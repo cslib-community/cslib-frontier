@@ -37,7 +37,7 @@ open Cslib.Orthogonal Turing.MultiTapeTM
 
 /-- Listed graphs retain binary vertex labels; edge positions use unary counters. -/
 abbrev encSourceIndex : ((Graph × Graph.OrthogonalDrawing) × ℕ) ↪ List Bool :=
-  encPair (encPair encGraph Graph.encOrthogonalDrawing) encUnary
+  encProd (encProd encGraph Graph.encOrthogonalDrawing) encUnary
 
 local instance : ListEncoding encPoint encRoute :=
   inferInstanceAs (ListEncoding encPoint (encList encPoint))
@@ -53,7 +53,7 @@ theorem computableInPolyTime_drawingPosition :
     ComputableInPolyTime
       (fun p : (Graph × Graph.OrthogonalDrawing) × ℕ =>
         Graph.drawingPosition p.1.1 p.1.2 p.2)
-      (encPair (encPair encGraph Graph.encOrthogonalDrawing) encNat) encPoint := by
+      (encProd (encProd encGraph Graph.encOrthogonalDrawing) encNat) encPoint := by
   unfold Graph.drawingPosition encGraph Graph.encOrthogonalDrawing encRoute
   fun_prop
 
@@ -65,7 +65,7 @@ theorem computableInPolyTime_sourceStart :
   have hp : ComputableInPolyTime
       (fun p : (Graph × Graph.OrthogonalDrawing) × ℕ =>
         (p.1, (p.1.1.edges.getD p.2 (0, 0)).2)) encSourceIndex
-      (encPair (encPair encGraph Graph.encOrthogonalDrawing) encNat) := by fun_prop
+      (encProd (encProd encGraph Graph.encOrthogonalDrawing) encNat) := by fun_prop
   simpa only [Function.comp_def, sourceStart] using
     (computableInPolyTime_drawingPosition.comp hp)
 
@@ -92,7 +92,7 @@ theorem computableInPolyTime_sourceDirection :
       (fun p : (Graph × Graph.OrthogonalDrawing) × ℕ =>
         (sourceStart p.1.1 p.1.2 p.2,
           (sourceRoute p.1.1 p.1.2 p.2).getD 1 (0, 0)))
-      encSourceIndex (encPair encPoint encPoint) := by fun_prop
+      encSourceIndex (encProd encPoint encPoint) := by fun_prop
   simpa only [Function.comp_def, sourceDirection] using
     (computableInPolyTime_direction.comp hp)
 

@@ -181,7 +181,7 @@ theorem solve_eq_true_iff (φ : CNF V) : solve φ = true ↔ φ.IsHorn ∧ φ.Sa
 @[fun_prop]
 theorem computableInPolyTime_step :
     ComputableInPolyTime (fun p : CNF ℕ × List ℕ => step p.1 p.2)
-      (encPair encCNF (encList encNat)) (encList encNat) := by
+      (encProd encCNF (encList encNat)) (encList encNat) := by
   simp only [step, enabled, List.contains_eq_mem]
   fun_prop
 
@@ -202,7 +202,7 @@ larger than every label occurring in the formula. -/
 @[fun_prop]
 theorem computableInPolyTime_assignment :
     ComputableInPolyTime (fun p : CNF ℕ × ℕ => assignment p.1 p.2)
-      (encPair encCNF encNat) encBool := by
+      (encProd encCNF encNat) encBool := by
   simp only [assignment, List.contains_eq_mem]
   exact ComputableInPolyTime.decide_mem
     (computableInPolyTime_forced.comp (.fst encCNF encNat)) (.snd encCNF encNat)

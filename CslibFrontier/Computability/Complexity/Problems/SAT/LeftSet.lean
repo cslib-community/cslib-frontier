@@ -14,10 +14,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Complexity.Problems.SAT.Units
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Data.List.Lex
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # The left set of `SAT`
@@ -221,7 +219,7 @@ theorem SAT.atLeast_append_mem_SAT_iff_mem_LeftSAT {φ : CNF ℕ} {a : List (Lit
 /-- `SAT.atLeast` is polynomial-time. -/
 @[fun_prop]
 theorem SAT.computableInPolyTime_atLeast :
-    ComputableInPolyTime atLeast (encList (encPair encNat encBool)) encCNF := by
+    ComputableInPolyTime atLeast (encList (encProd encNat encBool)) encCNF := by
   unfold atLeast encCNF
   fun_prop
 
@@ -235,14 +233,9 @@ theorem LeftSAT_polyTimeReducible_SAT :
         SAT.atLeast (x.formula.vars.zip x.word) ++ x.formula
       else [[]],
     ?_, fun ⟨φ, w⟩ => ?_⟩
-  · have hφ : ComputableInPolyTime (fun x : LeftSATInstance => x.formula) encLeftSAT
-        (encList (encList (encPair encNat encBool))) := by
-      change ComputableInPolyTime LeftSATInstance.formula encLeftSAT encCNF
-      fun_prop
-    have hw : ComputableInPolyTime (fun x : LeftSATInstance => x.word) encLeftSAT
-        (encList encBool) := ComputableInPolyTime.bitsToList.comp (by fun_prop)
-    unfold encCNF
-    fun_prop
+  · have : ComputableInPolyTime (fun x : LeftSATInstance => x.word) encLeftSAT (encList encBool) :=
+      ComputableInPolyTime.bitsToList.comp (by fun_prop)
+    fun_prop [encCNF]
   · rw [mem_LeftSAT_iff_atLeast]
     dsimp only
     split_ifs with h
@@ -281,22 +274,13 @@ private theorem strictVerifier_eq_true_iff {φ : CNF ℕ} {w : List Bool} :
   exact ⟨(CNF.eval_congr hcongr).trans hσ,
     List.map_congr_left fun v hv => (hcongr v hv).symm⟩
 
-private theorem computableInPolyTime_strictVerifier :
-    ComputableInPolyTime strictVerifier (encPair encCNF encBits) encBool := by
-  have hmap : ComputableInPolyTime
-      (fun p : CNF ℕ × List Bool => p.1.vars.map (assignment p.1 p.2))
-      (encPair encCNF encBits) encBits :=
-    ComputableInPolyTime.mapToBitsWithInput (by fun_prop) computableInPolyTime_assignment
-  exact ComputableInPolyTime.bool_and' computableInPolyTime_verifier
-    (ComputableInPolyTime.decide_eq' (ComputableInPolyTime.snd encCNF encBits) hmap)
-
 /-- **The binary witness tree of `SAT`**, with witnesses `φ.vars.map σ` of length `φ.vars.length`
 matching `LeftSAT`. -/
 def witnessTree : WitnessTree encCNF SAT where
   len φ := φ.vars.length
   verify := strictVerifier
-  len_polytime := computableInPolyTime_vars_length .id'
-  verify_polytime := computableInPolyTime_strictVerifier
+  len_polytime := by fun_prop
+  verify_polytime := by polytime [strictVerifier]
   mem_iff φ := by
     refine ⟨fun ⟨σ, hσ⟩ => ⟨φ.vars.map σ, List.length_map ..,
       strictVerifier_eq_true_iff.2 ⟨σ, hσ, rfl⟩⟩, ?_⟩
@@ -321,7 +305,7 @@ theorem mem_witnessTree_leftSet_iff {φ : CNF ℕ} {w : List Bool} :
 
 /-- **The left set of `SAT.witnessTree` reduces to `SAT`.** -/
 theorem witnessTree_leftSet_polyTimeReducible_SAT :
-    PolyTimeReducible (encPair encCNF encBits) encCNF witnessTree.leftSet SAT :=
+    PolyTimeReducible (encProd encCNF encBits) encCNF witnessTree.leftSet SAT :=
   PolyTimeReducible.trans
     ⟨fun p : CNF ℕ × List Bool => ⟨p.1, p.2⟩,
       ComputableInPolyTime.of_eq fun p => (encLeftSAT_apply ⟨p.1, p.2⟩).symm,
@@ -331,16 +315,12 @@ theorem witnessTree_leftSet_polyTimeReducible_SAT :
 /-- **The prefix set of `SAT.witnessTree` reduces to `SAT`:** fix the first `u.length` occurrences
 of `φ` to the bits of `u` via unit clauses. -/
 theorem witnessTree_prefixSet_polyTimeReducible_SAT :
-    PolyTimeReducible (encPair encCNF encBits) encCNF witnessTree.prefixSet SAT := by
+    PolyTimeReducible (encProd encCNF encBits) encCNF witnessTree.prefixSet SAT := by
   refine ⟨fun p => if p.2.length ≤ p.1.vars.length then units (p.1.vars.zip p.2) ++ p.1 else [[]],
     ?_, fun ⟨φ, u⟩ => ?_⟩
-  · have hφ : ComputableInPolyTime (fun p : CNF ℕ × List Bool => p.1) (encPair encCNF encBits)
-        (encList (encList (encPair encNat encBool))) :=
-      ComputableInPolyTime.fst encCNF encBits
-    have hu : ComputableInPolyTime (fun p : CNF ℕ × List Bool => p.2) (encPair encCNF encBits)
+  · have : ComputableInPolyTime (fun p : CNF ℕ × List Bool => p.2) (encProd encCNF encBits)
         (encList encBool) := ComputableInPolyTime.bitsToList.comp (by fun_prop)
-    unfold units encCNF
-    fun_prop
+    fun_prop [units, encCNF]
   · simp only [WitnessTree.prefixSet, witnessTree, Set.mem_ofPred_eq, strictVerifier_eq_true_iff]
     split_ifs with hlen
     · refine (and_iff_right hlen).trans ?_

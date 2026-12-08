@@ -48,8 +48,8 @@ open MultiTapeTM.Internal.NativeCompiler
 `false`, exactly as in `evalCodeStep interpretation false`. -/
 @[expose] noncomputable def evalCodeStepCompiler :
     NativeCompiler (evalCodeStep interpretation false)
-      (encPair encBits encGate) encBits := by
-  let encInput := encPair encBits encGate
+      (encProd encBits encGate) encBits := by
+  let encInput := encProd encBits encGate
   let values := first encBits encGate
   let gate := second encBits encGate
   let op := (first encOp (encList encNat)).comp gate
@@ -109,7 +109,7 @@ open MultiTapeTM.Internal.NativeCompiler
 @[expose] noncomputable def evalCodeSMax
     (input : List Bool × List (Op × List ℕ)) : ℕ :=
   let nextCompiler := evalCodeStepCompiler
-  let emitCompiler := const (encPair encBits encGate) encUnit ()
+  let emitCompiler := const (encProd encBits encGate) encUnit ()
   let finishCompiler := identity encBits
   let K := streamFoldPairTapeCount nextCompiler emitCompiler finishCompiler
   (Finset.range input.2.length).sup fun j =>
@@ -136,9 +136,9 @@ not installed code; every framed gate is scanned by the concrete stream machine.
     NativeCompiler
       (fun input : List Bool × List (Op × List ℕ) =>
         evalCode interpretation false input.1 input.2)
-      (encPair encBits (encList encGate)) encBits := by
+      (encProd encBits (encList encGate)) encBits := by
   let nextCompiler := evalCodeStepCompiler
-  let emitCompiler := const (encPair encBits encGate) encUnit ()
+  let emitCompiler := const (encProd encBits encGate) encUnit ()
   let finishCompiler := identity encBits
   apply streamFoldPair nextCompiler emitCompiler finishCompiler
     (sMax := evalCodeSMax) (lMax := evalCodeLMax)
@@ -190,7 +190,7 @@ code occurrences in that table. -/
         if hj : j < input.2.length then (encNat input.2[j]).length else 0)
   let outputsCompiler : NativeCompiler
       (fun input : List Bool × List ℕ => input.2.map (input.1.getD · false))
-      (encPair encBits (encList encNat)) encBits := by
+      (encProd encBits (encList encNat)) encBits := by
     apply streamFoldPair nextCompiler emitCompiler finishCompiler
       (sMax := outputSMax) (lMax := outputLMax)
     · rintro ⟨values, outputs⟩
@@ -208,7 +208,7 @@ code occurrences in that table. -/
         Finset.le_sup_of_le (Finset.mem_range.mpr (Nat.lt_succ_of_le hj)) (by simp [hj])
     · intro input j hj
       exact le_max_of_le_right (Finset.le_sup_of_le (Finset.mem_range.mpr hj) (by simp [hj]))
-  let encRuntime := encPair encBits encCode
+  let encRuntime := encProd encBits encCode
   let values := first encBits encCode
   let code := second encBits encCode
   let gates := (first (encList encGate) (encList encNat)).comp code

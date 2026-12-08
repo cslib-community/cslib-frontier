@@ -100,18 +100,6 @@ theorem computableInPolyTime_numVars [DecidableEq V] (encRel : Rel ↪ List Bool
   exact (CNF.computableInPolyTime_numVars encV).comp
     (computableInPolyTime_varCNF encRel encV)
 
-/-- Dense variable relabeling `CSP.denseRelabel` is computable in polynomial time. -/
-@[fun_prop]
-theorem computableInPolyTime_denseRelabel [DecidableEq V] (encRel : Rel ↪ List Bool)
-    (encV : V ↪ List Bool) :
-    ComputableInPolyTime (CSP.denseRelabel (Rel := Rel) (V := V))
-      (encCSP encRel encV) (encCSP encRel encNat) := by
-  have hunary : ComputableInPolyTime (CSP.denseRelabel (Rel := Rel) (V := V))
-      (encCSP encRel encV) (encCSP encRel encUnary) := by
-    unfold CSP.denseRelabel CSP.relabel Constraint.relabel
-    fun_prop
-  exact (computableInPolyTime_unary_to_binary encRel).comp hunary
-
 /-- The executable arity and variable-range guard `CSP.validDeclaredCSP k` is computable in
 polynomial time. -/
 @[fun_prop]
@@ -208,7 +196,7 @@ polynomial space. -/
 theorem exists_declaredCounter (encRel : Rel ↪ List Bool) (k : ℕ)
     (sem : Rel → List Bool → Bool)
     (hsem : ComputableInPolyTime (fun p : Rel × List Bool => sem p.1 p.2)
-      (encPair encRel encBits) encBool) :
+      (encProd encRel encBits) encBool) :
     ∃ (count : DeclaredCSP Rel → ℕ) (T S : DeclaredCSP Rel → ℕ) (A c e a b : ℕ),
       ComputableInO count (encDeclaredCSP encRel) encNat T S ∧
       (∀ x, count x = if validDeclaredCSP k x.numVars x.formula then
@@ -265,7 +253,7 @@ computes `F.modelCount sem` on every instance `F : CSP Rel V` of constraint arit
 theorem exists_modelCounter [DecidableEq V] (encRel : Rel ↪ List Bool)
     (encV : V ↪ List Bool) (k : ℕ) (sem : Rel → List Bool → Bool)
     (hsem : ComputableInPolyTime (fun p : Rel × List Bool => sem p.1 p.2)
-      (encPair encRel encBits) encBool) :
+      (encProd encRel encBits) encBool) :
     ∃ (count : CSP Rel V → ℕ) (T S : CSP Rel V → ℕ) (A c e a b : ℕ),
       ComputableInO count (encCSP encRel encV) encNat T S ∧
       (∀ F : CSP Rel V, (∀ c ∈ F, c.scope.length ≤ k) → count F = F.modelCount sem) ∧
@@ -339,7 +327,7 @@ computable relation semantics `sem`, variable encoding `encV`, and arity bound `
 theorem decidableInSubexpTime_KCSP [DecidableEq V] (encRel : Rel ↪ List Bool)
     (encV : V ↪ List Bool) (k : ℕ) (sem : Rel → List Bool → Bool)
     (hsem : ComputableInPolyTime (fun p : Rel × List Bool => sem p.1 p.2)
-      (encPair encRel encBits) encBool) :
+      (encProd encRel encBits) encBool) :
     DecidableInSubexpTime (KCSP k sem) (encCSP encRel encV) CSP.numVars :=
   decidableInSubexpTime_KCSP_of_forall encRel encV k sem fun w _ =>
     hsem.comp (id'.prod (const w))

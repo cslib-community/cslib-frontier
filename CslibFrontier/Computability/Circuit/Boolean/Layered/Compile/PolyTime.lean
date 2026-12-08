@@ -128,9 +128,9 @@ private theorem computableInPolyTime_mapActiveGate {inputCount level : α → �
     (hgates : ComputableInPolyTime gates input (encList encGate))
     (hdepths : ComputableInPolyTime depths input (encList encUnary))
     (hlevel : ComputableInPolyTime level input encUnary)
-    (hon : ComputableInPolyTime (fun p : α × ℕ => onActive p.1 p.2) (encPair input encUnary)
+    (hon : ComputableInPolyTime (fun p : α × ℕ => onActive p.1 p.2) (encProd input encUnary)
       encNode)
-    (hoff : ComputableInPolyTime (fun p : α × ℕ => onIdle p.1 p.2) (encPair input encUnary)
+    (hoff : ComputableInPolyTime (fun p : α × ℕ => onIdle p.1 p.2) (encProd input encUnary)
       encNode) :
     ComputableInPolyTime (fun a => (List.range (gates a).length).map fun j =>
         if (depths a).getD (inputCount a + j) 0 = level a then onActive a j else onIdle a j)

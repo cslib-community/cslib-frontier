@@ -117,7 +117,7 @@ theorem isPPTOn_expansionOracle {α : Type} {input : α ↪ List Bool}
     (hdepth : ComputableInPolyTime depth input encUnary)
     (hquery : ComputableInPolyTime query input encBits)
     (hcache : ComputableInPolyTime cache input cacheEncoding) :
-    IsPPTOn input (encPair encBits cacheEncoding) (fun a =>
+    IsPPTOn input (encProd encBits cacheEncoding) (fun a =>
       expansionOracle generator (sample a) (width a) (depth a) (query a) (cache a)) := by
   have := computableInPolyTime_eval hgenerator
   unfold expansionOracle cacheEncoding

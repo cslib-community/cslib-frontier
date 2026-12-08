@@ -70,8 +70,8 @@ theorem NonuniformPRG.advicePRG {generator : List Bool → List Bool} {length : 
     (h : NonuniformPRG generator length) {α : Type} (enc : α ↪ List Bool) :
     GMW.AdvicePRG enc generator length := by
   refine ⟨h.polyTime, h.length_eq, fun test htest a w z ha hw hz => ?_⟩
-  let encAdvice := encPair enc (encPair encBits encBits)
-  have hshift : IsPPTOn (encPair (encPair encUnary encAdvice) encBits) encBool
+  let encAdvice := encProd enc (encProd encBits encBits)
+  have hshift : IsPPTOn (encProd (encProd encUnary encAdvice) encBits) encBool
       (fun input : (ℕ × (α × (List Bool × List Bool))) × List Bool =>
         test ((input.1.1 - 7, input.1.2), input.2)) :=
     htest.preprocess
@@ -84,7 +84,7 @@ theorem NonuniformPRG.advicePRG {generator : List Bool → List Bool} {length : 
   have hz' := hz.comp hsub
   have hadvice : PolynomiallyBounded (fun m =>
       (encAdvice (a (m - 7), w (m - 7), z (m - 7))).length) := by
-    simp only [encAdvice, length_encPair, encBits, Function.Embedding.coe_refl, id]
+    simp only [encAdvice, length_encProd, encBits, Function.Embedding.coe_refl, id]
     fun_prop
   have hneg := ((h.secure _ hadvice).negligible_encoded hshift).shift 7
   refine hneg.congr' (Filter.Eventually.of_forall fun n => ?_)

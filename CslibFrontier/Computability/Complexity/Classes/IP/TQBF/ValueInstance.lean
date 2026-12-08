@@ -106,13 +106,6 @@ structure ValueInstance where
   /-- The index of the bit of the value that the instance asks for. -/
   bit : ℕ
 
-/-- The length of a list encoding whose elements all have encodings of length `k`: the formula
-`length_encList` with equal summands. -/
-theorem length_encList_of_forall {α : Type} (enc : α ↪ List Bool) (l : List α) {k : ℕ}
-    (h : ∀ a ∈ l, (enc a).length = k) : (encList enc l).length = l.length * (2 * k + 1) := by
-  rw [length_encList, List.map_congr_left fun a ha => by rw [h a ha], List.map_const',
-    List.sum_replicate, smul_eq_mul]
-
 /-! ### Validity -/
 
 /-- **Validity of an instance for a formula `e`**: the tokens of the input are those of `e`, the
@@ -241,7 +234,7 @@ private lemma arity_pt :
 
 private lemma firstStep_pt :
     ComputableInPolyTime (fun p : (ℕ × ℕ) × (ArithQBF.Kind × ℕ) => firstStep p.1 p.2)
-      (encPair (encPair encUnary encUnary) encArithToken) (encPair encUnary encUnary) := by
+      (encProd (encProd encUnary encUnary) encArithToken) (encProd encUnary encUnary) := by
   have := arity_pt
   unfold firstStep
   fun_prop
@@ -252,13 +245,13 @@ theorem computableInPolyTime_firstLen :
     ComputableInPolyTime firstLen (encList encArithToken) encUnary := by
   have hfold : ComputableInPolyTime
       (fun ts : List (ArithQBF.Kind × ℕ) => ts.foldl firstStep (1, 0))
-      (encList encArithToken) (encPair encUnary encUnary) :=
+      (encList encArithToken) (encProd encUnary encUnary) :=
     foldl_of_bounded_growth (list := id) (encA := encArithToken) id' (const (1, 0)) firstStep_pt
       (growth := 3) fun st t => by
         unfold firstStep
         split_ifs
         · omega
-        · simp only [length_encPair, encUnary_apply, List.length_replicate]
+        · simp only [length_encProd, encUnary_apply, List.length_replicate]
           cases t.1 <;> simp [ArithQBF.Kind.arity] <;> omega
   unfold firstLen
   exact (snd encUnary encUnary).comp hfold

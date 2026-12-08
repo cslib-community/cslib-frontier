@@ -54,9 +54,9 @@ private theorem lexLe_eq_decide (x y : List Bool) : lexLe x y = decide (x ≤ y)
 /-- **Lexicographic comparison of bit strings** is polynomial-time. -/
 theorem ComputableInPolyTime.bits_lex_le :
     ComputableInPolyTime (fun p : List Bool × List Bool => decide (p.1 ≤ p.2))
-      (encPair encBits encBits) encBool := by
+      (encProd encBits encBits) encBool := by
   have hzip : ComputableInPolyTime (fun p : List Bool × List Bool => p.1.zip p.2)
-      (encPair encBits encBits) (encList (encPair encBool encBool)) :=
+      (encProd encBits encBits) (encList (encProd encBool encBool)) :=
     (ComputableInPolyTime.zip encBool encBool).comp
       ((ComputableInPolyTime.bitsToList.comp (.fst _ _)).prod
         (ComputableInPolyTime.bitsToList.comp (.snd _ _)))
@@ -65,7 +65,7 @@ theorem ComputableInPolyTime.bits_lex_le :
     ((ComputableInPolyTime.of_finite fun q : Bool × Bool => q.1 != q.2).comp (.snd _ _))
   have hlen : ComputableInPolyTime
       (fun p : List Bool × List Bool => decide (p.1.length ≤ p.2.length))
-      (encPair encBits encBits) encBool := by
+      (encProd encBits encBits) encBool := by
     fun_prop
   have h := ComputableInPolyTime.optionElimWithInput (body := fun _ q => !q.1) hfind hlen
     ((ComputableInPolyTime.of_finite fun q : Bool × Bool => !q.1).comp (.snd _ _))

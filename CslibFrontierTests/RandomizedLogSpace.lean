@@ -67,7 +67,7 @@ private theorem haltAtOnce_runsInTime (input : List Bool) : haltAtOnce.RunsInTim
 -- with `s = 0` is a halting time.
 example (input : List Bool) :
     haltAtOnce.RunsInTime input
-      (2 ^ (2 * MultiTapeNTM.coreLengthBound 0 Unit input.length 0 + 1)) :=
+      (2 ^ (MultiTapeNTM.coreLengthBound 0 Unit input.length 0 + 1) - 1) :=
   MultiTapeNTM.runsInTime_of_runsInSpace (MultiTapeNTM.runsInSpace_zero_tapes _ _ _)
     (haltAtOnce_runsInTime input)
 

@@ -39,36 +39,36 @@ enc_structure encResult : Result where
 
 private theorem insert_polyTime :
     ComputableInPolyTime (fun p : Result × ℕ => insert p.2 p.1)
-      (encPair encResult encNat) encResult := by
+      (encProd encResult encNat) encResult := by
   have ha := ComputableInPolyTime.snd encResult encNat
   have hk : ComputableInPolyTime (fun p : Result × ℕ => p.1.sortedKeys)
-      (encPair encResult encNat) (encList encNat) := by fun_prop
+      (encProd encResult encNat) (encList encNat) := by fun_prop
   have hp : ComputableInPolyTime
       (fun p : (Result × ℕ) × ℕ => decide (p.2 < p.1.2))
-      (encPair (encPair encResult encNat) encNat) encBool := by fun_prop
+      (encProd (encProd encResult encNat) encNat) encBool := by fun_prop
   have ht := ComputableInPolyTime.takeWhileWithInput (pred := fun p b => decide (b < p.2)) hk hp
   have hd := ComputableInPolyTime.dropWhileWithInput (pred := fun p b => decide (b < p.2)) hk hp
   have ho : ComputableInPolyTime
       (fun p : Result × ℕ => List.orderedInsert (· ≤ ·) p.2 p.1.sortedKeys)
-      (encPair encResult encNat) (encList encNat) := by
+      (encProd encResult encNat) (encList encNat) := by
     convert ComputableInPolyTime.listAppend' ht (ComputableInPolyTime.cons' ha hd) using 1
     funext p
     simp [List.orderedInsert_eq_take_drop]
   have hn : ComputableInPolyTime
       (fun p : Result × ℕ => (p.1.sortedKeys.takeWhile (fun b => b<p.2)).length)
-      (encPair encResult encNat) encUnary := by fun_prop
+      (encProd encResult encNat) encUnary := by fun_prop
   have hru := ComputableInPolyTime.range.comp hn
   have hnew : ComputableInPolyTime
       (fun p : Result × ℕ => List.range (p.1.sortedKeys.takeWhile (fun b => b<p.2)).length)
-      (encPair encResult encNat) (encList encNat) := by
+      (encProd encResult encNat) (encList encNat) := by
     convert (ComputableInPolyTime.mapWithInput (f := fun (_ : Result × ℕ) (n : ℕ) => n) hru
         (ComputableInPolyTime.unary_to_binary.comp
-          (ComputableInPolyTime.snd (encPair encResult encNat) encUnary))) using 1
+          (ComputableInPolyTime.snd (encProd encResult encNat) encUnary))) using 1
     funext p
     simp
   have hold : ComputableInPolyTime
       (fun p : Result × ℕ => p.1.requests.map Nat.succ)
-      (encPair encResult encNat) (encList encNat) := by
+      (encProd encResult encNat) (encList encNat) := by
     apply ComputableInPolyTime.mapWithInput (by fun_prop)
     simpa only [Nat.succ_eq_add_one] using
       (ComputableInPolyTime.binary_add' (ComputableInPolyTime.snd _ _)
@@ -112,7 +112,7 @@ private theorem prefix_size (keys consumed : List ℕ) (hp : consumed <+: keys.r
       (S*S)*(2*S+1) :=
     (length_encList_le encNat _ hwidth).trans ((Nat.mul_le_mul_right _ hcount).trans
       (Nat.mul_le_mul (Nat.mul_le_mul hPS hPS) (by omega)))
-  rw [encResult_apply, encResultFields, length_encPair]
+  rw [encResult_apply, encResultFields, length_encProd]
   change 2*(encList encNat (compute consumed.reverse).sortedKeys).length+1+
     (encList encNat (compute consumed.reverse).requests).length ≤ 16*(S+1)^3
   nlinarith [Nat.zero_le (S*S*S), Nat.zero_le (S*S)]

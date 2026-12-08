@@ -46,9 +46,9 @@ decoders (with the `|Γ| ^ -(q - 1)` reduction factor).
 
 * `Cslib.Code.exists_decodingMatching_of_nonadaptivePlan`: hypergraph matching extraction from a
   smooth distribution over non-adaptive query plans.
-* `Cslib.Code.IsSmoothDecoder.exists_decodingMatching_of_nonadaptivePlan`,
-  `Cslib.Code.IsSmoothDecoder.exists_decodingMatching_of_nonadaptive`: extraction from non-adaptive
-  smooth decoders.
+* `Cslib.Code.IsSmoothDecoder.exists_decodingMatching`,
+  `Cslib.Code.IsSmoothCode.exists_decodingMatching`: extraction from `(q, c, ε)` smooth decoders
+  and smooth codes.
 * `Cslib.Code.IsLocalDecoder.exists_decodingMatching_of_nonadaptivePlan`,
   `Cslib.Code.IsLocalDecoder.exists_decodingMatching`: extraction from non-adaptive and general
   adaptive local decoders.
@@ -335,39 +335,41 @@ private theorem average_acc_of_isSmoothDecoder [Fintype ι] [DecidableEq ι] [Fi
         Finset.sum_le_sum fun x _ =>
           mul_le_mul_of_nonneg_left (hA.correct x i) ENNReal.toReal_nonneg
 
-/-- **Hypergraph matching extraction from a non-adaptive smooth decoder** [KatzTrevisan2000],
-[Yekhanin2012]: a `(q, c, ε)` smooth decoder given by `nonadaptivePlan` yields, for every message
-bit `i`, a `DecodingMatching` of accuracy `1 / 2 + ε / 2` and size satisfying
-`ε |P| ≤ q c |M|`. -/
-theorem IsSmoothDecoder.exists_decodingMatching_of_nonadaptivePlan [Fintype ι] [DecidableEq ι]
-    [Fintype P] [DecidableEq P] [Finite Γ] {C : (ι → Bool) → P → Γ} {q : ℕ} {c ε : ℝ}
-    {planLaw : ι → ProbComp (NonadaptivePlan P Γ q)}
-    (hA : IsSmoothDecoder C q c ε fun i => nonadaptivePlan (planLaw i))
-    (hε : 0 < ε) (i : ι) :
+/-- **Hypergraph matching extraction from a smooth decoder** [KatzTrevisan2000], [Yekhanin2012]:
+every `(q, c, ε)` smooth decoder (`IsSmoothDecoder`) yields, for every message bit `i`, a
+`DecodingMatching` of accuracy `1 / 2 + ε / 2` and size satisfying `ε |P| ≤ q c |M|`. -/
+theorem IsSmoothDecoder.exists_decodingMatching [Fintype ι] [DecidableEq ι] [Fintype P]
+    [DecidableEq P] [Finite Γ] {C : (ι → Bool) → P → Γ} {q : ℕ} {c ε : ℝ}
+    {A : LocalDecoder ι P Γ} (hA : IsSmoothDecoder C q c ε A) (hε : 0 < ε) (i : ι) :
     ∃ M : DecodingMatching C i q (ε / 2),
       ε * Fintype.card P ≤ q * c * M.edges.card := by
+  choose planLaw htrace using fun i => (hA.isNonadaptive i).2
+  have hA' : IsSmoothDecoder C q c ε fun i => nonadaptivePlan (planLaw i) :=
+    { isQueryBounded := fun i => isQueryBounded_nonadaptivePlan (planLaw i)
+      isNonadaptive := fun i => isNonadaptive_nonadaptivePlan (planLaw i)
+      correct := fun x i => by
+        simpa only [← decodeLaw_eq_of_decodeTraceLaw_eq (C x) (htrace i (C x))] using
+          hA.correct x i
+      smooth := fun x i j => by
+        simpa only [← expectedReads_eq_of_decodeTraceLaw_eq (htrace i (C x)) j] using
+          hA.smooth x i j }
   obtain ⟨M, hM⟩ := Code.exists_decodingMatching_of_nonadaptivePlan (C := C) (c := c) (ε := ε)
     (η := ε / 2) i (ProbComp.eval (planLaw i)) (by linarith)
-    (average_acc_of_isSmoothDecoder hA i) fun j =>
+    (average_acc_of_isSmoothDecoder hA' i) fun j =>
       (toReal_toOuterMeasure_mem_querySet_le_expectedReads (planLaw i)
-        (C fun _ => false) j).trans (hA.smooth _ i j)
+        (C fun _ => false) j).trans (hA'.smooth _ i j)
   exact ⟨M, by linarith⟩
 
-/-- Hypergraph matching extraction from a `Code.nonadaptive` smooth decoder. -/
-theorem IsSmoothDecoder.exists_decodingMatching_of_nonadaptive [Fintype ι] [DecidableEq ι]
-    [Fintype P] [DecidableEq P] [Finite Γ] [Nonempty Γ] {R : Type} {C : (ι → Bool) → P → Γ}
-    {q : ℕ} {c ε : ℝ} {coins : ι → ProbComp R} {Q : ι → R → Fin q → P}
-    {output : ι → R → (Fin q → Γ) → Bool}
-    (hA : IsSmoothDecoder C q c ε fun i => nonadaptive (coins i) (Q i) (output i))
-    (hε : 0 < ε) (i : ι) :
+/-- **Hypergraph matching extraction from a smooth code** [KatzTrevisan2000], [Yekhanin2012]:
+every `(q, c, ε)` smooth code yields, for every message bit `i`, a `DecodingMatching` of accuracy
+`1 / 2 + ε / 2` and size satisfying `ε |P| ≤ q c |M|`. -/
+theorem IsSmoothCode.exists_decodingMatching [Fintype ι] [DecidableEq ι] [Fintype P]
+    [DecidableEq P] [Finite Γ] {C : (ι → Bool) → P → Γ} {q : ℕ} {c ε : ℝ}
+    (hC : IsSmoothCode C q c ε) (hε : 0 < ε) (i : ι) :
     ∃ M : DecodingMatching C i q (ε / 2),
-      ε * Fintype.card P ≤ q * c * M.edges.card :=
-  IsSmoothDecoder.exists_decodingMatching_of_nonadaptivePlan
-    (planLaw := fun i => nonadaptivePlanOf (coins i) (Q i) (output i))
-    { isQueryBounded := fun _ => isQueryBounded_nonadaptivePlan _
-      correct := fun x i => by simpa only [decodeLaw_nonadaptivePlanOf] using hA.correct x i
-      smooth := fun x i j => by simpa only [expectedReads_nonadaptivePlanOf] using hA.smooth x i j }
-    hε i
+      ε * Fintype.card P ≤ q * c * M.edges.card := by
+  obtain ⟨A, hA⟩ := isSmoothCode_iff.mp hC
+  exact hA.exists_decodingMatching hε i
 
 /-- Hypergraph matching extraction from a non-adaptive `(q, δ, ε)` local decoder: smooths with no
 advantage loss (`c = q / δ`) to obtain a matching with `δ ε |P| ≤ q ^ 2 |M|`. -/
@@ -380,7 +382,7 @@ theorem IsLocalDecoder.exists_decodingMatching_of_nonadaptivePlan [Fintype ι] [
       δ * ε * Fintype.card P ≤ (q : ℝ) ^ 2 * M.edges.card := by
   classical
   obtain ⟨M, hM⟩ := (isSmoothDecoder_mask_nonadaptivePlan hA hδ
-    (C fun _ => false)).exists_decodingMatching_of_nonadaptivePlan hε i
+    (C fun _ => false)).exists_decodingMatching hε i
   refine ⟨M, ?_⟩
   linarith [mul_le_mul_of_nonneg_left hM hδ.le,
     show δ * ((q : ℝ) * ((q : ℝ) / δ) * M.edges.card) = (q : ℝ) ^ 2 * M.edges.card by
@@ -400,7 +402,7 @@ theorem IsLocalDecoder.exists_decodingMatching [Fintype ι] [DecidableEq ι] [Fi
   have hΓ : (0 : ℝ) < (Fintype.card Γ : ℝ) ^ (q - 1) :=
     pow_pos (Nat.cast_pos.mpr Fintype.card_pos) _
   obtain ⟨M, hM⟩ := (hA.isSmoothDecoder_adaptive hδ
-    (C fun _ => false)).exists_decodingMatching_of_nonadaptivePlan (div_pos hε hΓ) i
+    (C fun _ => false)).exists_decodingMatching (div_pos hε hΓ) i
   refine ⟨⟨M.edges, M.pairwiseDisjoint, M.nonempty_of_mem, M.card_le_of_mem, M.predict,
     fun e he => by simpa only [div_div, mul_comm _ (2 : ℝ)] using M.correct e he⟩, ?_⟩
   linarith [mul_le_mul_of_nonneg_left hM (mul_pos hδ hΓ).le,

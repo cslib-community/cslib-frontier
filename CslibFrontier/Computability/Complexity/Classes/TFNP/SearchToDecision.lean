@@ -91,16 +91,16 @@ def prefixSearch (R : α → List Bool → Prop) (x : α × List Bool) (v : List
   R x.1 (x.2 ++ v)
 
 /-- The prefix problem of an `FNP` relation is in `FNP`. -/
-theorem prefixSearch_mem_FNP (hR : R ∈ FNP enc) : prefixSearch R ∈ FNP (encPair enc encBits) := by
+theorem prefixSearch_mem_FNP (hR : R ∈ FNP enc) : prefixSearch R ∈ FNP (encProd enc encBits) := by
   obtain ⟨⟨p, hp⟩, V, hV, hRV⟩ := mem_FNP.mp hR
   refine mem_FNP.mpr
     ⟨⟨p, fun x v h => ?_⟩, fun y => V (y.1.1, y.1.2 ++ y.2), ?_, fun x v => hRV _ _⟩
   · have h₁ := hp _ _ h
-    have h₂ := Polynomial.eval_mono p (length_le_encPair_left enc encBits x)
+    have h₂ := Polynomial.eval_mono p (length_le_encProd_left enc encBits x)
     simp only [List.length_append] at h₁
     omega
-  · exact (hV.comp ((fst (encPair enc encBits) encBits).fst'.prod
-      (bitsAppend (fst (encPair enc encBits) encBits).snd' (snd (encPair enc encBits) encBits))))
+  · exact (hV.comp ((fst (encProd enc encBits) encBits).fst'.prod
+      (bitsAppend (fst (encProd enc encBits) encBits).snd' (snd (encProd enc encBits) encBits))))
 
 /-! ### Search through prefixes -/
 
@@ -188,13 +188,13 @@ end Correctness
 
 /-- The search through prefixes is polynomial-time when `V`, `D` and the number of steps are. -/
 private theorem computableInPolyTime_prefixSearchRun {V D : α × List Bool → Bool} {n : α → ℕ}
-    (hV : ComputableInPolyTime V (encPair enc encBits) encBool)
-    (hD : ComputableInPolyTime D (encPair enc encBits) encBool)
+    (hV : ComputableInPolyTime V (encProd enc encBits) encBool)
+    (hD : ComputableInPolyTime D (encProd enc encBits) encBool)
     (hn : ComputableInPolyTime n enc encUnary) :
     ComputableInPolyTime (prefixSearchRun V D n) enc encBits := by
   have hstep : ComputableInPolyTime
       (fun y : (α × List Bool) × Bool => prefixSearchStep V D y.1.1 y.1.2)
-      (encPair (encPair enc encBits) encBool) encBits := by
+      (encProd (encProd enc encBits) encBool) encBits := by
     polytime [prefixSearchStep]
   unfold prefixSearchRun
   refine foldlWithInput_of_bounded_growth (const []) ⟨(bitsReplicate false).comp hn, hstep,
@@ -208,7 +208,7 @@ private theorem computableInPolyTime_prefixSearchRun {V D : α × List Bool → 
 polynomial time, the relation is in `FPSearch`: the solver searches through prefixes and checks
 the result. -/
 theorem mem_FPSearch_of_prefixSearch_mem_P (hR : R ∈ FNP enc)
-    (hP : searchDomain (prefixSearch R) ∈ P (encPair enc encBits)) : R ∈ FPSearch enc := by
+    (hP : searchDomain (prefixSearch R) ∈ P (encProd enc encBits)) : R ∈ FPSearch enc := by
   obtain ⟨⟨p, hp⟩, V, hV, hRV⟩ := mem_FNP.mp hR
   obtain ⟨D, hD, hDR⟩ := mem_P.mp hP
   let n : α → ℕ := fun a => p.eval (enc a).length
@@ -232,7 +232,7 @@ theorem mem_FPSearch_of_prefixSearch_mem_P (hR : R ∈ FNP enc)
 `P`, every `FNP` relation is in `FPSearch`. The solver decides the prefix problem, searches through
 prefixes, and checks the result. -/
 theorem FNP_subset_FPSearch_of_NP_subset_P
-    (h : NP (encPair enc encBits) ⊆ P (encPair enc encBits)) : FNP enc ⊆ FPSearch enc :=
+    (h : NP (encProd enc encBits) ⊆ P (encProd enc encBits)) : FNP enc ⊆ FPSearch enc :=
   fun _ hR =>
     mem_FPSearch_of_prefixSearch_mem_P hR (h (searchDomain_mem_NP (prefixSearch_mem_FNP hR)))
 
@@ -241,7 +241,7 @@ theorem FNP_subset_FPSearch_iff :
     (∀ {α : Type} (enc : α ↪ List Bool), FNP enc ⊆ FPSearch enc) ↔
       ∀ {α : Type} (enc : α ↪ List Bool), NP enc ⊆ P enc :=
   ⟨fun h _ enc => NP_subset_P_of_FNP_subset_FPSearch (h enc),
-    fun h _ enc => FNP_subset_FPSearch_of_NP_subset_P (h (encPair enc encBits))⟩
+    fun h _ enc => FNP_subset_FPSearch_of_NP_subset_P (h (encProd enc encBits))⟩
 
 /-- **`FPSearch = FNP` exactly when `SAT ∈ P`**, by the Cook–Levin theorem. -/
 theorem FNP_subset_FPSearch_iff_SAT_mem_P :

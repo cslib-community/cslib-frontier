@@ -22,7 +22,7 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.QueryReplay.Load
 
-open MultiTapeNTM.ChoiceTable MultiTapeNTM.ConfigurationGraph
+open MultiTapeNTM.ConfigurationGraph
 
 variable {k s : ℕ} {Q : Type}
 
@@ -135,7 +135,7 @@ theorem length_runFrom_load_le (M : MultiTapeTM k Bool Q) (w : List Bool)
     (hinput : J none = (positive : ℤ) - negative) (t : ℕ) :
     (encConfig ((machine M).runFrom w (load (w.length, b, (positive, negative), raw)) t)).length ≤
       1024 * (k + 1) * (b + Nat.log2 w.length + Nat.card (Option Q) +
-        Nat.card OutputTrack + 1) := by
+        Nat.card OutputSummary + 1) := by
   rw [load_eq_loadView w.length b positive negative raw hcanonical J hinput]
   exact length_runFrom_loadView_le M w b J (raw.toView b) t
 

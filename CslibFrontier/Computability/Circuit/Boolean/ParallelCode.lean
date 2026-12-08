@@ -95,9 +95,9 @@ private theorem computableInPolyTime_rangeCode {α : Type} {enc : α ↪ List Bo
     ComputableInPolyTime
       (fun p : (((ℕ × ℕ) × (ℕ × Code)) × Code) =>
         parallelFamilyCodeStep p.1.1 p.1.2 p.2)
-      (encPair (encPair (encPair encUnary encUnary) (encPair encUnary encCode)) encCode)
-      (encPair encUnary encCode) := by
-  let stepEnc := encPair (encPair (encPair encUnary encUnary) (encPair encUnary encCode)) encCode
+      (encProd (encProd (encProd encUnary encUnary) (encProd encUnary encCode)) encCode)
+      (encProd encUnary encCode) := by
+  let stepEnc := encProd (encProd (encProd encUnary encUnary) (encProd encUnary encCode)) encCode
   have hblock : ComputableInPolyTime (fun p : ((ℕ × ℕ) × (ℕ × Code)) × Code =>
       p.1.2.1 * p.1.1.1 + p.1.1.1) stepEnc encNat := unary_to_binary.comp (by fun_prop)
   have hin : ComputableInPolyTime (fun p : ((ℕ × ℕ) × (ℕ × Code)) × Code =>

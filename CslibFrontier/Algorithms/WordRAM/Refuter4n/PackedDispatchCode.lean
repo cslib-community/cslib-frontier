@@ -298,7 +298,8 @@ private theorem exec_branchCode {w b N E n : ℕ} {P : PackedState} {c : StepCho
       (haddr.of_le (by dsimp only [Layout.phiAddr]; omega)) (by rw [m₁]; exact hI') hP
     dsimp only [Layout.eqnAddr, Layout.phiAddr, Layout.pairAddr, Nat.add_zero] at ey Iy ry my
     exact ⟨y, (e₁.seq ey).mono (by omega), by rw [pApplyStep_deleteConstantGate P hc]; exact Iy,
-      by regs_frame, by regs_frame, by regs_frame, by regs_frame,
+      (ry (by decide)).trans (by regs_frame), (ry (by decide)).trans (by regs_frame),
+      (ry (by decide)).trans (by regs_frame), (ry (by decide)).trans (by regs_frame),
       fun a ha => by rw [my a (by omega), m₁, hS.mem]⟩
   case deleteDeadGate J =>
     obtain ⟨y, ey, Iy, ry, my⟩ := exec_deleteDeadGateCode (L := ⟨b, N, E, n⟩) x (by regs_frame)
@@ -315,7 +316,8 @@ private theorem exec_branchCode {w b N E n : ℕ} {P : PackedState} {c : StepCho
       (haddr.of_le (by dsimp only [Layout.phiAddr]; omega)) (by rw [m₁]; exact hI') hP
     dsimp only [Layout.eqnAddr, Layout.phiAddr, Layout.pairAddr, Nat.add_zero] at ey Iy ry my
     exact ⟨y, (e₁.seq ey).mono (by omega), by rw [pApplyStep_deleteShortEqn P]; exact Iy,
-      by regs_frame, by regs_frame, by regs_frame, by regs_frame,
+      (ry (by decide)).trans (by regs_frame), (ry (by decide)).trans (by regs_frame),
+      (ry (by decide)).trans (by regs_frame), (ry (by decide)).trans (by regs_frame),
       fun a ha => by rw [my a (by omega), m₁, hS.mem]⟩
   case deleteUnitParam p e =>
     obtain ⟨x₁, e₁, m₁, v₁, r₁⟩ := exec_copyReg (w := w) (v := e) Reg.eqnIdx Reg.argQ x

@@ -293,7 +293,7 @@ theorem depth_toCircuit_le (G : Graph) : (toCircuit G).2.depth ≤ 3 :=
 
 /-- Listing the positions of the ends of the edges is polynomial-time. -/
 theorem computableInPolyTime_edgeIndices :
-    ComputableInPolyTime edgeIndices encGraph (encList (encPair encUnary encUnary)) := by
+    ComputableInPolyTime edgeIndices encGraph (encList (encProd encUnary encUnary)) := by
   unfold edgeIndices
   fun_prop
 
@@ -349,9 +349,9 @@ theorem computableInPolyTime_toWCS :
       (fun x : IndependentSetInstance =>
         ((x.graph.distinctVertices.length, circuitCode x.graph), x.m))
       encIndependentSetInstance
-      (encPair (encPair encUnary (Circuit.encCode Unbounded.encOp)) encNat)).of_enc_eq
+      (encProd (encProd encUnary (Circuit.encCode Unbounded.encOp)) encNat)).of_enc_eq
     fun ⟨G, k⟩ => ?_
-  simp only [toWCS, encWCS_apply, encPair_apply, encWeftCircuit_apply, Circuit.encCircuit_apply,
+  simp only [toWCS, encWCS_apply, encProd_apply, encWeftCircuit_apply, Circuit.encCircuit_apply,
     code_toCircuit]
   rfl
 

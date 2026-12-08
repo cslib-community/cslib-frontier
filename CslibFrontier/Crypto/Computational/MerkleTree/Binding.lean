@@ -77,7 +77,7 @@ with a fixed number `n` of items; here:
 open the queried positions ([Barak and Goldreich][BarakGoldreich2001], Construction 3.4, steps
 P1.3 and V3). That tree differs from this one, which is [BonehShoup2023]'s Figure 8.12: its leaf
 labels are the proof bits themselves, not their hashes, and an internal label hashes the plain
-concatenation `ℓ_γ0 ℓ_γ1` of its children's labels, not their `encPair` pairing. Its prover sends
+concatenation `ℓ_γ0 ℓ_γ1` of its children's labels, not their `encProd` pairing. Its prover sends
 both child labels at every level of a path rather than only the siblings, and the verifier checks
 the same hash equations along the path. Barak and Goldreich's hashing family resists non-uniform
 circuits.
@@ -338,16 +338,16 @@ position in unary, the leaf and the path. -/
 @[program_certificate]
 theorem computableInPolyTime_merkleVerify
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ k x, (H k x).length = k.length) :
     ComputableInPolyTime
       (fun p : (List Bool × ℕ) × (List Bool × ℕ) × (List Bool × List (List Bool)) =>
         merkleVerify H p.1.1 p.1.2 p.2.1.1 p.2.1.2 p.2.2.1 p.2.2.2)
-      (encPair (encPair encBits encUnary)
-        (encPair (encPair encBits encUnary) (encPair encBits (encList encBits)))) encBool := by
+      (encProd (encProd encBits encUnary)
+        (encProd (encProd encBits encUnary) (encProd encBits (encList encBits)))) encBool := by
   let T := (List Bool × ℕ) × (List Bool × ℕ) × (List Bool × List (List Bool))
-  let E := encPair (encPair encBits encUnary)
-    (encPair (encPair encBits encUnary) (encPair encBits (encList encBits)))
+  let E := encProd (encProd encBits encUnary)
+    (encProd (encProd encBits encUnary) (encProd encBits (encList encBits)))
   have hroot : ComputableInPolyTime
       (fun p : T => merkleRootOfPath H p.1.1 p.2.2.1 p.2.1.2 p.2.2.2 == p.2.1.1) E encBool :=
     ComputableInPolyTime.beq ((computableInPolyTime_merkleRootOfPath hH hlen).comp
@@ -396,12 +396,12 @@ def encMerkleBindingOutput : MerkleBindingOutput ↪ List Bool :=
       invFun | ((root, position), first, second) => ⟨root, position, first, second⟩
       left_inv _ := rfl
       right_inv | ((_, _), _, _) => rfl }
-    (encPair (encPair encBits encUnary) (encPair encMerkleOpening encMerkleOpening))
+    (encProd (encProd encBits encUnary) (encProd encMerkleOpening encMerkleOpening))
 
 @[simp]
 theorem encMerkleBindingOutput_apply (out : MerkleBindingOutput) :
     encMerkleBindingOutput out =
-      encPair (encPair encBits encUnary) (encPair encMerkleOpening encMerkleOpening)
+      encProd (encProd encBits encUnary) (encProd encMerkleOpening encMerkleOpening)
         ((out.root, out.position), out.first, out.second) := rfl
 
 section Fields
@@ -412,7 +412,7 @@ private theorem encMerkleBindingOutput_fields_polyTime :
     ComputableInPolyTime
       (fun out : MerkleBindingOutput => ((out.root, out.position), out.first, out.second))
       encMerkleBindingOutput
-      (encPair (encPair encBits encUnary) (encPair encMerkleOpening encMerkleOpening)) :=
+      (encProd (encProd encBits encUnary) (encProd encMerkleOpening encMerkleOpening)) :=
   ComputableInPolyTime.of_eq fun _ => rfl
 
 @[scoped fun_prop]
@@ -536,16 +536,16 @@ theorem succProbability_merkleBindingGame_le (hlen : ∀ k x, (H k x).length = k
 strict PPT, for a polynomial-time `H` that returns `k.length` bits. -/
 theorem isPPT_merkleCollisionFinder
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ k x, (H k x).length = k.length) {adversary : MerkleBindingAdversary}
     (hadversary : IsPPT encMerkleBindingOutput adversary) :
-    IsPPT (encPair encBits encBits) (merkleCollisionFinder H adversary) := by
+    IsPPT (encProd encBits encBits) (merkleCollisionFinder H adversary) := by
   have hpost := (computableInPolyTime_extractMerkleCollision hH hlen).comp
     (show ComputableInPolyTime
       (fun p : (ℕ × List Bool) × MerkleBindingOutput =>
         (p.1.2, (p.2.first.leaf, p.2.second.leaf), p.2.position, p.2.first.path,
           p.2.second.path))
-      (encPair (encPair encUnary encBits) encMerkleBindingOutput) _ by fun_prop)
+      (encProd (encProd encUnary encBits) encMerkleBindingOutput) _ by fun_prop)
   exact hadversary.bind_with hpost.isPPTOn
 
 /-- Position binding gives negligible success probability to every strict PPT adversary. -/
@@ -588,7 +588,7 @@ and it is strict PPT (`isPPT_merkleCollisionFinder`). -/
 theorem CollisionResistantOn.merklePositionBinding {H : List Bool → List Bool → List Bool}
     {leafSpace : ℕ → List Bool → Bool} (hCR : CollisionResistantOn H (merkleHashDomain leafSpace))
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ k x, (H k x).length = k.length) : MerklePositionBinding H leafSpace :=
   MerklePositionBinding.of_negligible fun adversary hadversary =>
     negligible_of_le (hCR.negligible _ (isPPT_merkleCollisionFinder hH hlen hadversary))

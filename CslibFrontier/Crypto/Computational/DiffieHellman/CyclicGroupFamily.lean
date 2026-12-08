@@ -78,6 +78,8 @@ polynomial-time selector finds a polynomially bounded prime factor infinitely of
 * `Cslib.Crypto.CyclicGroupFamily.not_ddh_of_polynomiallyBounded_minFac`: DDH fails when the
   smallest prime factor of `F.order d` is polynomially bounded infinitely often (Exercise 16.2(a)).
 * `Cslib.Crypto.CyclicGroupFamily.isPPT_ddhParityDistinguisher`: the parity test is PPT.
+* `Cslib.Crypto.CyclicGroupFamily.advantage_ddhParityDistinguisher_eq_half`: the parity test has
+  exact distinguishing advantage `1 / 2` when every group supported at `n` has even order.
 * `Cslib.Crypto.CyclicGroupFamily.not_ddh_of_even_order`: DDH does not hold when every group the
   setup law can produce has even order.
 
@@ -243,12 +245,12 @@ both yield the same failure theorem. -/
   fun n d => Crypto.ddhSmallFactorDistinguisher (F.order d) (factor n d)
 
 /-- **The small-factor test is efficient**: whenever `factor` is computable in polynomial time on
-`encPair encUnary F.encDesc → encNat`, one uniform strict PPT machine computes
+`encProd encUnary F.encDesc → encNat`, one uniform strict PPT machine computes
 `ddhSmallFactorDistinguisher F factor` on `encDDHInput`. It divides `F.order d` by `factor n d`
 and multiplies each encoded element by the quotient using `F.smul`. -/
 theorem isPPT_ddhSmallFactorDistinguisher (factor : ℕ → F.Desc → ℕ)
     (hfactor : ComputableInPolyTime (fun p : ℕ × F.Desc => factor p.1 p.2)
-      (encPair encUnary F.encDesc) encNat) :
+      (encProd encUnary F.encDesc) encNat) :
     (ddhSmallFactorDistinguisher F factor).IsPPT := by
   refine (ComputableInPolyTime.isPPTOn (f := fun x : F.DDHInput =>
     decide (F.encode x.groupParameters
@@ -302,7 +304,7 @@ many security parameters `n`, a prime divisor of `F.order d` at most `bound n` a
 theorem not_ddh_of_prime_factor {setup : ℕ → PMF F.Desc}
     (factor : ℕ → F.Desc → ℕ)
     (hfactor : ComputableInPolyTime (fun p : ℕ × F.Desc => factor p.1 p.2)
-      (encPair encUnary F.encDesc) encNat)
+      (encProd encUnary F.encDesc) encNat)
     (bound : ℕ → ℕ) (hbound : PolynomiallyBounded bound)
     (hle : ∃ᶠ n in atTop, ∀ d ∈ (setup n).support,
       (factor n d).Prime ∧ factor n d ∣ F.order d ∧ factor n d ≤ bound n) :
@@ -331,9 +333,9 @@ private theorem findGreatest_polyTime (C D : ℕ) :
     ComputableInPolyTime
       (fun p : ℕ × F.Desc =>
         Nat.findGreatest (fun i => i.Prime ∧ F.order p.2 % i = 0) (C * (p.1 + 1) ^ D))
-      (encPair encUnary F.encDesc) encNat := by
+      (encProd encUnary F.encDesc) encNat := by
   have hmod : ComputableInPolyTime (fun p : (ℕ × F.Desc) × ℕ => F.order p.1.2 % p.2)
-      (encPair (encPair encUnary F.encDesc) encUnary) encNat :=
+      (encProd (encProd encUnary F.encDesc) encUnary) encNat :=
     .binary_mod' (F.computableInPolyTime_order_comp
       ((ComputableInPolyTime.snd _ _).comp (.fst _ _)))
       (ComputableInPolyTime.unary_to_binary.comp (.snd _ _))
@@ -376,6 +378,24 @@ family: in the group selected by `d` it runs `Cslib.Crypto.ddhParityDistinguishe
 element by it with `F.smul` and compares the results with the encoded identity. -/
 theorem isPPT_ddhParityDistinguisher : (ddhParityDistinguisher F).IsPPT :=
   isPPT_ddhSmallFactorDistinguisher F (fun _ _ => 2) (ComputableInPolyTime.const 2)
+
+/-- Across any setup supported on groups of even order at `n`, `ddhParityDistinguisher F` has exact
+distinguishing advantage `1 / 2` between `F.ddhRealGame setup` and `F.ddhRandomGame setup`. -/
+theorem advantage_ddhParityDistinguisher_eq_half (setup : ℕ → PMF F.Desc) (n : ℕ)
+    (heven : ∀ d ∈ (setup n).support, Even (F.order d)) :
+    Game.advantage (F.ddhRealGame setup (ddhParityDistinguisher F) n)
+      (F.ddhRandomGame setup (ddhParityDistinguisher F) n) = 1 / 2 := by
+  have hreal : F.ddhRealGame setup (ddhParityDistinguisher F) n = PMF.pure true :=
+    (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun d hd =>
+      eval_ddhRealExperiment_ddhParityDistinguisher (F.order d) (F.generator d)
+        (heven d hd) (F.smul_generator_injective d)).trans (PMF.bind_const _ _)
+  have hrand : F.ddhRandomGame setup (ddhParityDistinguisher F) n = PMF.uniformOfFintype Bool :=
+    (PMF.bind_congr_on_support _ _ (fun _ => PMF.uniformOfFintype Bool) fun d hd =>
+      eval_ddhRandomExperiment_ddhParityDistinguisher (F.order d) (F.generator d)
+        (heven d hd) (F.smul_generator_injective d)).trans (PMF.bind_const _ _)
+  rw [hreal, hrand, Game.advantage_pure_true_left]
+  simp only [Game.failProbability, PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat,
+    ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat, one_div]
 
 variable {F} in
 /-- **DDH fails in families of even order** ([BonehShoup2023], Exercise 10.24, p. 431): when every

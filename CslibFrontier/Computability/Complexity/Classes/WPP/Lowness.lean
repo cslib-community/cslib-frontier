@@ -113,7 +113,7 @@ namespace Cslib.Complexity
 open _root_.Turing (MultiTapePTM)
 open _root_.Turing.MultiTapeTM
   (ComputableInPolyTime encBits encBits_apply encBool encBool_apply
-    encFiniteConfig encIntBin encList encPair encUnary length_encPair)
+    encFiniteConfig encIntBin encList encProd encUnary length_encProd)
 open _root_.Turing.MultiTapeMachine (FiniteConfig)
 open _root_.Turing.MultiTapePTM (replyStep)
 open Probability.AdaptiveWeights Finset
@@ -293,12 +293,12 @@ private theorem sharpPWithOracle_mem_GapP_of_mem_SPP (hA : A ∈ SPP encBits)
   let T : α → ℕ := fun a => c₀ * (2 * (enc a).length + 1 + r a + 1) ^ d₀
   have hr : ComputableInPolyTime r enc encUnary := by dsimp [r]; fun_prop
   have hT : ComputableInPolyTime T enc encUnary := by dsimp [T]; fun_prop
-  let input : α × List Bool → List Bool := encPair enc encBits
+  let input : α × List Bool → List Bool := encProd enc encBits
   let T' : α × List Bool → ℕ := fun x => T x.1
   let D' : α × List Bool → ℤ := fun _ => 1
   let H' : (α × List Bool) × List Bool → ℤ := fun x => g x.2
   let F := weightedReplay machine input T' D' H'
-  have hF : F ∈ GapP (encPair enc encBits) :=
+  have hF : F ∈ GapP (encProd enc encBits) :=
     GapP.weightedReplay_mem machine (by dsimp [input]; fun_prop) (by dsimp [T']; fun_prop)
       GapP.one_mem (GapP.comp_mem hg (by fun_prop))
   convert GapP.sum_bits_mem hF hr using 1
@@ -308,7 +308,7 @@ private theorem sharpPWithOracle_mem_GapP_of_mem_SPP (hA : A ∈ SPP encBits)
     have hout : OracleComp.interpret (m := Id) (languageOracle A)
         (machine.run (pure false) (fun op word => OracleComp.query (op, word))
           (T a) (input (a, List.ofFn w))) = encBool (V (a, List.ofFn w)) := by
-      simpa only [input, T, r, length_encPair, encBits_apply, List.length_ofFn, hV] using
+      simpa only [input, T, r, length_encProd, encBits_apply, List.length_ofFn, hV] using
         hrun (a, List.ofFn w) (languageOracle A)
     simpa only [F, input, T', D', hout, encBool_apply, List.headD_cons, one_pow, one_mul] using
       weightedReplay_eq_exact (A := A) machine input T' D' H' (a, List.ofFn w) fun q _ => hg_eq q
@@ -395,24 +395,24 @@ private theorem exists_mul_mem_GapP_of_sharpPWithOracle_of_mem_LWPP (hA : A ∈ 
     (((List.range (bound (enc x.1).length)).filter (fun i => decide (i ≠ x.2.length))).map f).prod
   have hlist : ComputableInPolyTime
       (fun x : α × List Bool => List.range (bound (enc x.1).length))
-      (encPair enc encBits) (encList encUnary) :=
+      (encProd enc encBits) (encList encUnary) :=
     ((ComputableInPolyTime.range.comp hbound).comp (.encoding_length enc)).comp
       (.fst enc encBits)
-  have hK : ComputableInPolyTime K (encPair enc encBits) encIntBin :=
+  have hK : ComputableInPolyTime K (encProd enc encBits) encIntBin :=
     ComputableInPolyTime.intBin_prod.comp
       ((ComputableInPolyTime.map hf).comp
         (ComputableInPolyTime.filterWithInput hlist (by fun_prop)))
   let H : α × List Bool → ℤ := fun x => g x.2 * K x
-  have hH : H ∈ GapP (encPair enc encBits) :=
+  have hH : H ∈ GapP (encProd enc encBits) :=
     GapP.mul_mem (GapP.comp_mem hg (by fun_prop)) (mem_GapP_of_polyTime hK)
-  let input : α × List Bool → List Bool := encPair enc encBits
+  let input : α × List Bool → List Bool := encProd enc encBits
   let T' : α × List Bool → ℕ := fun x => T x.1
   let D' : α × List Bool → ℤ := fun x => D (enc x.1).length
   let H' : (α × List Bool) × List Bool → ℤ := fun x => H (x.1.1, x.2)
   let F := weightedReplay machine input T' D' H'
-  have hF : F ∈ GapP (encPair enc encBits) :=
+  have hF : F ∈ GapP (encProd enc encBits) :=
     GapP.weightedReplay_mem machine
-      (by fun_prop : ComputableInPolyTime (encPair enc encBits) (encPair enc encBits) encBits)
+      (by fun_prop : ComputableInPolyTime (encProd enc encBits) (encProd enc encBits) encBits)
       (hT.comp (.fst enc encBits))
       (mem_GapP_of_polyTime ((hD.comp (.encoding_length enc)).comp (.fst enc encBits)))
       (GapP.comp_mem hH (by fun_prop))
@@ -435,7 +435,7 @@ private theorem exists_mul_mem_GapP_of_sharpPWithOracle_of_mem_LWPP (hA : A ∈ 
     have hout : OracleComp.interpret (m := Id) (languageOracle A)
         (machine.run (pure false) (fun op word => OracleComp.query (op, word))
           (T a) (input (a, List.ofFn w))) = encBool (V (a, List.ofFn w)) := by
-      simpa only [input, T, τ, r, length_encPair, encBits_apply, List.length_ofFn, hV] using
+      simpa only [input, T, τ, r, length_encProd, encBits_apply, List.length_ofFn, hV] using
         hrun (a, List.ofFn w) (languageOracle A)
     simpa only [F, S, T, input, T', D', H', hout, encBool_apply, List.headD_cons] using
       weightedReplay_eq_exact (A := A) machine input T' D' H' (a, List.ofFn w) hH_exact

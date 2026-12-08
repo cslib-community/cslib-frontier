@@ -211,14 +211,14 @@ theorem rpReducibleWithError_compl_iff {s : α → ℝ} :
 open Classical in
 /-- **Seeded-function characterization of `RPReducible`** [Ilango, Section 2, p. 34:11][Ilango2020]:
 `X` is `RPReducible` to `Y` if and only if there are a polynomial `p` and a function
-`f : α × List Bool → β`, computable in polynomial time with respect to `encPair encA encBits` and
+`f : α × List Bool → β`, computable in polynomial time with respect to `encProd encA encBits` and
 `encB`, such that for every `a ∈ X.yes` and every random string `r` of length `p(|a|)` we have
 `f(a, r) ∈ Y.yes`, and for every `a ∈ X.no` at least two thirds of the random strings `r` of length
 `p(|a|)` satisfy `f(a, r) ∈ Y.no`. -/
 theorem rpReducible_iff_exists_seeded :
     RPReducible encA encB X Y ↔
       ∃ (p : Polynomial ℕ) (f : α × List Bool → β),
-        ComputableInPolyTime f (encPair encA encBits) encB ∧
+        ComputableInPolyTime f (encProd encA encBits) encB ∧
         (∀ a ∈ X.yes, ∀ r : Fin (p.eval (encA a).length) → Bool, f (a, List.ofFn r) ∈ Y.yes) ∧
         ∀ a ∈ X.no, 2 * 2 ^ p.eval (encA a).length ≤
           3 * (Finset.univ.filter fun r : Fin (p.eval (encA a).length) → Bool =>

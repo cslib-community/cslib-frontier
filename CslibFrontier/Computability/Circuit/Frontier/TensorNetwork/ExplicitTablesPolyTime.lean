@@ -46,7 +46,7 @@ open Turing.MultiTapeTM ComputableInPolyTime
 framed, then its table, the entries of both framed binary numbers (`encNat`). This is
 `DescribedNetwork.encVertex (encList encNat)`, named here so that clients need not import
 `DescribedContraction`. -/
-abbrev encVertex : List ℕ × List ℕ ↪ List Bool := encPair (encList encNat) (encList encNat)
+abbrev encVertex : List ℕ × List ℕ ↪ List Bool := encProd (encList encNat) (encList encNat)
 
 variable {α : Type} {inp : α ↪ List Bool}
 

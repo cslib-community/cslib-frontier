@@ -236,7 +236,7 @@ theorem exists_act_eq_succ {e : ℕ} (h : ∀ N, ∃ n ≥ N, accepts e n = true
 /-! ### The problem is in `E` -/
 
 private theorem computableInPolyTime_accepts :
-    ComputableInPolyTime (fun p : ℕ × ℕ => accepts p.1 p.2) (encPair encUnary encUnary)
+    ComputableInPolyTime (fun p : ℕ × ℕ => accepts p.1 p.2) (encProd encUnary encUnary)
       encBool := by
   unfold accepts
   fun_prop

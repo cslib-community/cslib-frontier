@@ -184,7 +184,7 @@ theorem instanceOfTableau_polyTime {α : Type} {enc : α ↪ List Bool} {k : ℕ
     [Fintype State] {tab : α → CNF (CookLevin.Var k State)} {w n : α → ℕ}
     (i : ℕ) (r : Bool)
     (htab : ComputableInPolyTime tab enc
-      (encList (encList (encPair CookLevin.encVar encBool))))
+      (encList (encList (encProd CookLevin.encVar encBool))))
     (hw : ComputableInPolyTime w enc encUnary) (hn : ComputableInPolyTime n enc encUnary) :
     ComputableInPolyTime (fun a => instanceOfTableau (tab a) (w a) (n a) i r)
       enc encPrenexQBF := by

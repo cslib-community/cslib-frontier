@@ -80,11 +80,11 @@ namespace Turing.MultiTapeTM.ComputableInPolyTime
   have hmod := binary_max' hp (const 1)
   have hstep : ComputableInPolyTime
       (fun q : ((ℕ × ℕ) × ℕ) × ℕ => (q.2 + q.1.1.2 * q.1.2) % q.1.1.1)
-      (encPair (encPair (encPair encNat encNat) encNat) encNat) encNat := by
+      (encProd (encProd (encProd encNat encNat) encNat) encNat) encNat := by
     exact binary_mod' (binary_add' (snd _ _) (binary_mul' (by fun_prop) (by fun_prop)))
       (by fun_prop)
   have hfold := foldlWith (encA := encNat) (encB := encNat) (encL := encList encNat)
-    (encP := encPair encNat encNat)
+    (encP := encProd encNat encNat)
     (par := fun x => (max (p x) 1, z x)) (list := fun x => (l x).reverse) (init := fun _ => 0)
     (step := fun par acc a => (a + par.2 * acc) % par.1)
     (hmod.prod hz) (listReverseWithInput hl) (const 0) hstep

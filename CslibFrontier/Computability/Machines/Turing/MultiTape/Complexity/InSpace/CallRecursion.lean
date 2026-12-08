@@ -59,7 +59,7 @@ variable {body : (((φ × Option β) × List φ) × σ) × α → ((φ × φ) �
   {encF : φ ↪ List Bool} {encB : β ↪ List Bool} {encS : σ ↪ List Bool} {a : α} {W : ℕ}
 
 private theorem runs {A : ℕ} {T : (((φ × Option β) × List φ) × σ) × α → ℕ} {b N : ℕ}
-    (hT : ∀ q, T (q, a) = (encPair (encPair (encPair encF (encOption encB)) (encList encF))
+    (hT : ∀ q, T (q, a) = (encProd (encProd (encProd encF (encSilentOption encB)) (encList encF))
       encS q).length + A) (hb : ∀ v : β, (encB v).length ≤ b) {l : List φ}
     {c : (φ × Option β) × σ} {n : ℕ} {r : β × σ} (h : Calls body encF encS a W l c n r)
     (hN : cost encF l + n ≤ N) :
@@ -68,12 +68,12 @@ private theorem runs {A : ℕ} {T : (((φ × Option β) × List φ) × σ) × α
       (hs : (encS s).length ≤ W) (hl : cost encF l + n ≤ N) :
       T ((((f, o), l), s), a) ≤ n + (20 * W + 20 * b + 20 * N + A + 40) + cost encF l := by
     have hl' := CallStack.length_encList_le encF l
-    have ho : (encOption encB o).length ≤ b + 1 := by
+    have ho : (encSilentOption encB o).length ≤ b + 1 := by
       rcases o with _ | v
       · simp
       · simpa using hb v
     rw [hT]
-    simp only [length_encPair]
+    simp only [length_encProd]
     omega
   induction h with
   | @ret l c s s' v n hbody hf hs => exact .ret hbody (hfit (o := c.2) hf hs hN)
@@ -96,15 +96,15 @@ and states of length at most `W a` and waiting frames of cost at most `B a`, the
 final state are computable within space `O(S + W + B + log n)` on inputs of length `n`. -/
 theorem recWithCalls {body : (((φ × Option β) × List φ) × σ) × α → ((φ × φ) ⊕ β) × σ}
     {init : α → φ × σ} {f : α → β × σ} {S W B : α → ℕ} {b : ℕ}
-    (hinit : ComputableInSpace init encA (encPair encF encS) S)
+    (hinit : ComputableInSpace init encA (encProd encF encS) S)
     (hbody : ComputableInSpace body
-      (encPair (encPair (encPair (encPair encF (encOption encB)) (encList encF)) encS) encA)
-      (encPair (encSum (encPair encF encF) encB) encS) fun p =>
-        (encPair (encPair (encPair encF (encOption encB)) (encList encF)) encS p.1).length +
+      (encProd (encProd (encProd (encProd encF (encSilentOption encB)) (encList encF)) encS) encA)
+      (encProd (encSum (encProd encF encF) encB) encS) fun p =>
+        (encProd (encProd (encProd encF (encSilentOption encB)) (encList encF)) encS p.1).length +
           Nat.log2 (encA p.2).length)
     (hb : ∀ v : β, (encB v).length ≤ b)
     (h : ∀ a, Calls body encF encS a (W a) [] (((init a).1, none), (init a).2) (B a) (f a)) :
-    ComputableInSpace f encA (encPair encB encS)
+    ComputableInSpace f encA (encProd encB encS)
       fun a => S a + W a + B a + Nat.log2 (encA a).length := by
   refine (recWithRuns hinit hbody fun a => (h a).runs (A := Nat.log2 (encA a).length) (fun _ =>
       rfl) hb

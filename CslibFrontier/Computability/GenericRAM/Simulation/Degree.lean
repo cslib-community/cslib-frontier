@@ -148,7 +148,8 @@ theorem evalOpCertificate_hasDegree (enc : M.Encoding)
     (evalOpCertificate enc N config c o).HasDegree D := by
   have h1 : 1 ≤ D := by omega
   have hNone :
-      (const (α := α) (ei := ei) (em := encOption (encoding (r := r) enc)) none).HasDegree D :=
+      (const (α := α) (ei := ei) (em := encSilentOption (encoding (r := r) enc)) none).HasDegree
+        D :=
     const_hasDegree none h1
   cases o with
   | const d literal =>
@@ -245,12 +246,12 @@ theorem pcEquals_hasDegree (enc : M.Encoding) (c : NativeCertificate s ei (encod
     (pcEquals enc c pc).HasDegree D := by
   have heq : (⟨fun p : ℕ × ℕ => ((encNat p.1).length + 1) *
       ((encNat p.1).length + (encNat p.2).length + 1),
-    fun p : ℕ × ℕ => (encPair encNat encNat p).length,
+    fun p : ℕ × ℕ => (encProd encNat encNat p).length,
     ComputableInO.eq encNat⟩ : NativeCertificate (fun p : ℕ × ℕ => decide (p.1 = p.2))
-      (encPair encNat encNat) encBool).HasDegree D := by
+      (encProd encNat encNat) encBool).HasDegree D := by
     refine hasDegree_of_space_linear _ (DegreeBounded.mono_deg ⟨1, fun p => ?_⟩ hD)
       ⟨1, fun p => by simp⟩ (by omega)
-    simp only [length_encPair, one_mul, sq]
+    simp only [length_encProd, one_mul, sq]
     exact Nat.mul_le_mul (by omega) (by omega)
   exact comp_hasDegree _ _ heq (prod_hasDegree _ _ (fst_hasDegree _ (fields_hasDegree enc c hc))
     (const_hasDegree pc (by omega)))
@@ -312,7 +313,7 @@ theorem length_loopEncoding_iterate_round (enc : M.Encoding) (p : Program M r) (
     (k : M.Config) (s : FiniteState M r) :
     (loopEncoding enc ((round p)^[j] (k, Option.some (.inl s)))).length =
       2 * (enc.config k).length + 1 + (resultEncoding enc (run k p j s)).length := by
-  rw [iterate_round_inl, length_encPair]
+  rw [iterate_round_inl, length_encProd]
 
 /-- Per-round cost and state-length bounds for `n` clocked rounds when the step outcomes have
 encoded length at most `B`. Shared by `runTime_le` and `runSpace_le`. -/
@@ -322,7 +323,7 @@ private theorem round_bounds (enc : M.Encoding) (p : Program M r) {n C B : ℕ}
     (hB : ∀ j ≤ n, (resultEncoding enc (run k p j s)).length ≤ B) :
     (∀ j ≤ n, cost ((round p)^[j] (k, Option.some (.inl s))) ≤
         C * (2 * (enc.config k).length + B + 2) ^ D) ∧
-      maxStateLength (encPair enc.config (resultEncoding enc)) (round p) n
+      maxStateLength (encProd enc.config (resultEncoding enc)) (round p) n
         (k, Option.some (.inl s)) ≤ 2 * (enc.config k).length + B + 2 := by
   have hloop : ∀ j ≤ n,
       (loopEncoding enc ((round p)^[j] (k, Option.some (.inl s)))).length + 1 ≤

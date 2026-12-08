@@ -95,31 +95,31 @@ private theorem compileAuxPDA_replayOrFrame_inSpace {α ρ : Type} {encA : α �
       Fin (compiledGateCount mStack mState k (encA p.2).length (s p) (t p))}
     {bits : ρ × α → List Bool}
     (hContext : CoversContext encR encA budget)
-    (hs : ComputableInSpace s (encPair encR encA) encNat budget) (hRadius : s ≼ budget)
-    (ht : ComputableInSpace t (encPair encR encA) encNat budget)
-    (hg : ComputableInSpace (fun p => (parent p).val) (encPair encR encA) encNat budget)
-    (hb : ComputableInSpace bits (encPair encR encA) encBits budget) :
+    (hs : ComputableInSpace s (encProd encR encA) encNat budget) (hRadius : s ≼ budget)
+    (ht : ComputableInSpace t (encProd encR encA) encNat budget)
+    (hg : ComputableInSpace (fun p => (parent p).val) (encProd encR encA) encNat budget)
+    (hb : ComputableInSpace bits (encProd encR encA) encBits budget) :
     ComputableInSpace (fun p =>
       let count := compiledGateCount mStack mState k (encA p.2).length (s p) (t p)
       let C : LayeredSemiUnboundedCircuit (Fin count) :=
         compileAuxPDA M eStack eState (encA p.2) (s p) (t p)
       @replayOrFrame count C (fun g c => Classical.propDecidable (C.orChild g c))
         (parent p) (bits p))
-      (encPair encR encA) (encOption encBits) budget := by
+      (encProd encR encA) (encSilentOption encBits) budget := by
   let count (p : ρ × α) := compiledGateCount mStack mState k (encA p.2).length (s p) (t p)
   let checked (p : ρ × α) := decodeFinWord (N := count p) (bits p)
   let child (p : ρ × α) : Fin (count p) := (checked p).getD ⟨0, Nat.zero_lt_succ _⟩
-  have hcount : ComputableInSpace count (encPair encR encA) encNat budget :=
+  have hcount : ComputableInSpace count (encProd encR encA) encNat budget :=
     compiledGateCount_inSpace mStack mState k (budget_inputLength hContext) hs hRadius ht
   have hdecode := decodeFinWord_inSpace hcount hb
-  have hchild : ComputableInSpace (fun p => (child p).val) (encPair encR encA) encNat budget :=
+  have hchild : ComputableInSpace (fun p => (child p).val) (encProd encR encA) encNat budget :=
     decodeFinWord_getD_inSpace (fun _ => Nat.zero_lt_succ _) hdecode
   have hedge := compileAuxPDA_orChild_inSpace M eStack eState hContext hs hRadius ht hg hchild
   have hframe := budget_comp_linear bitsReverse hb
   refine (budget_ite ((budget_optionIsSome hdecode).of_enc_eq
     (g := fun p => (checked p).isSome) fun p => by simp [checked])
     (budget_ite hedge (budget_optionSome hframe) (budget_const none))
-    (budget_const none)).of_enc_eq fun p => congrArg (encOption encBits) ?_
+    (budget_const none)).of_enc_eq fun p => congrArg (encSilentOption encBits) ?_
   cases h : checked p with
   | none => simp [replayOrFrame, replayOrChild, checked, h, count]
   | some g =>
@@ -151,14 +151,14 @@ theorem compileAuxPDA_replayOrWords_inSpace {α : Type} {encA : α ↪ List Bool
     {s t budget : (List Bool × List Bool) × α → ℕ} {k mStack mState : ℕ} {StackSym State : Type}
     (M : AuxPDA k Bool StackSym State) (eStack : StackSym ≃ Fin mStack)
     (eState : State ≃ Fin mState)
-    (hContext : CoversContext (encPair encBits encBits) encA budget)
-    (hs : ComputableInSpace s (encPair (encPair encBits encBits) encA) encNat budget)
+    (hContext : CoversContext (encProd encBits encBits) encA budget)
+    (hs : ComputableInSpace s (encProd (encProd encBits encBits) encA) encNat budget)
     (hRadius : s ≼ budget)
-    (ht : ComputableInSpace t (encPair (encPair encBits encBits) encA) encNat budget) :
+    (ht : ComputableInSpace t (encProd (encProd encBits encBits) encA) encNat budget) :
     ComputableInSpace (fun p =>
       let C := compileAuxPDA M eStack eState (encA p.2) (s p) (t p)
       @replayOrWords _ C (fun g c => Classical.propDecidable (C.orChild g c)) p.1)
-      (encPair (encPair encBits encBits) encA) (encOption encBits) budget := by
+      (encProd (encProd encBits encBits) encA) (encSilentOption encBits) budget := by
   let count (p : (List Bool × List Bool) × α) :=
     compiledGateCount mStack mState k (encA p.2).length (s p) (t p)
   let checked (p : (List Bool × List Bool) × α) := decodeFinWord (N := count p) p.1.1
@@ -174,7 +174,7 @@ theorem compileAuxPDA_replayOrWords_inSpace {α : Type} {encA : α ↪ List Bool
   have hcheck := compileAuxPDA_replayOrFrame_inSpace M eStack eState
     hContext hs hRadius ht hparent hguess
   refine (budget_ite (budget_optionIsSome hdecode) hcheck (budget_const none)).of_enc_eq
-    fun p => congrArg (encOption encBits) ?_
+    fun p => congrArg (encSilentOption encBits) ?_
   cases h : checked p with
   | none => simp [replayOrWords, checked, count, h]
   | some g => simp [replayOrWords, parent, checked, count, h]
@@ -182,34 +182,34 @@ theorem compileAuxPDA_replayOrWords_inSpace {α : Type} {encA : α ↪ List Bool
 open MultiTapeTM MultiTapeTM.ComputableInSpace in
 private theorem mapGateKind_inSpace {ρ G H : Type} {encR : ρ ↪ List Bool}
     {encG : G ↪ List Bool} {encH : H ↪ List Bool} {f : ρ × G → H}
-    (hf : ComputableInSpace f (encPair encR encG) encH
-      (fun p => (encPair encR encG p).length)) :
+    (hf : ComputableInSpace f (encProd encR encG) encH
+      (fun p => (encProd encR encG p).length)) :
     ComputableInSpace (fun p : ρ × GateKind G => p.2.map (fun g => f (p.1, g)))
-      (encPair encR (encGateKind encG)) (encGateKind encH)
-      (fun p => (encPair encR (encGateKind encG) p).length) := by
+      (encProd encR (encGateKind encG)) (encGateKind encH)
+      (fun p => (encProd encR (encGateKind encG) p).length) := by
   have hleaf : ComputableInSpace (fun p : ρ × Bool => GateKind.leaf p.2)
-      (encPair encR encBool) (encGateKind encH)
-      (fun p => (encPair encR encBool p).length) :=
-    (budget_sumInl (encC := encSum (encSum encH (encPair encH encH)) encUnit)
+      (encProd encR encBool) (encGateKind encH)
+      (fun p => (encProd encR encBool p).length) :=
+    (budget_sumInl (encC := encSum (encSum encH (encProd encH encH)) encUnit)
       (snd encR encBool)).of_enc_eq fun _ => rfl
   have hunary : ComputableInSpace (fun p : ρ × G => GateKind.and (.unary (f p)))
-      (encPair encR encG) (encGateKind encH) (fun p => (encPair encR encG p).length) :=
+      (encProd encR encG) (encGateKind encH) (fun p => (encProd encR encG p).length) :=
     (budget_sumInr (encB := encBool) (budget_sumInl (encC := encUnit)
-      (budget_sumInl (encC := encPair encH encH) hf))).of_enc_eq fun _ => rfl
-  let encChildren := encPair encG encG
+      (budget_sumInl (encC := encProd encH encH) hf))).of_enc_eq fun _ => rfl
+  let encChildren := encProd encG encG
   have hleft := budget_comp_linear hf
     (budget_prod (fst encR encChildren) (budget_comp_linear (fst encG encG) (snd encR encChildren)))
   have hright := budget_comp_linear hf
     (budget_prod (fst encR encChildren) (budget_comp_linear (snd encG encG) (snd encR encChildren)))
   have hbinary : ComputableInSpace (fun p : ρ × (G × G) =>
       GateKind.and (.binary (f (p.1, p.2.1)) (f (p.1, p.2.2))))
-      (encPair encR encChildren) (encGateKind encH)
-      (fun p => (encPair encR encChildren p).length) :=
+      (encProd encR encChildren) (encGateKind encH)
+      (fun p => (encProd encR encChildren p).length) :=
     (budget_sumInr (encB := encBool) (budget_sumInl (encC := encUnit)
       (budget_sumInr (encB := encH) (budget_prod hleft hright)))).of_enc_eq fun _ => rfl
   have hor : ComputableInSpace (fun _ : ρ × Unit => GateKind.or)
-      (encPair encR encUnit) (encGateKind encH)
-      (fun p => (encPair encR encUnit p).length) := budget_const (GateKind.or : GateKind H)
+      (encProd encR encUnit) (encGateKind encH)
+      (fun p => (encProd encR encUnit p).length) := budget_const (GateKind.or : GateKind H)
   refine ((sumElimSnd hleaf (sumElimSnd (sumElimSnd hunary hbinary) hor)).of_encIn_eq
     (fun p : ρ × GateKind G => (p.1, GateKind.equivSum G p.2)) (fun _ => rfl)).of_enc_eq ?_
   rintro ⟨_, kind⟩
@@ -284,19 +284,19 @@ theorem compileAuxPDA_replayGateKind_inSpace {α : Type} {encA : α ↪ List Boo
     {s t budget : List Bool × α → ℕ} {k mStack mState : ℕ} {StackSym State : Type}
     (M : AuxPDA k Bool StackSym State) (eStack : StackSym ≃ Fin mStack)
     (eState : State ≃ Fin mState) (hContext : CoversContext encBits encA budget)
-    (hs : ComputableInSpace s (encPair encBits encA) encNat budget) (hRadius : s ≼ budget)
-    (ht : ComputableInSpace t (encPair encBits encA) encNat budget) :
+    (hs : ComputableInSpace s (encProd encBits encA) encNat budget) (hRadius : s ≼ budget)
+    (ht : ComputableInSpace t (encProd encBits encA) encNat budget) :
     ComputableInSpace (fun p =>
       replayGateKind (compileAuxPDA M eStack eState (encA p.2) (s p) (t p)) p.1)
-      (encPair encBits encA) (encGateKind encBits) budget := by
+      (encProd encBits encA) (encGateKind encBits) budget := by
   let count (p : List Bool × α) := compiledGateCount mStack mState k (encA p.2).length (s p) (t p)
   let decoded (p : List Bool × α) := decodeFinWord (N := count p) p.1
   let gate (p : List Bool × α) : Fin (count p) := (decoded p).getD ⟨0, Nat.zero_lt_succ _⟩
   have hn := budget_inputLength hContext
-  have hcount : ComputableInSpace count (encPair encBits encA) encNat budget :=
+  have hcount : ComputableInSpace count (encProd encBits encA) encNat budget :=
     compiledGateCount_inSpace mStack mState k hn hs hRadius ht
   have hdecode := decodeFinWord_inSpace hcount (budget_registers hContext)
-  have hgate : ComputableInSpace (fun p => (gate p).val) (encPair encBits encA) encNat budget :=
+  have hgate : ComputableInSpace (fun p => (gate p).val) (encProd encBits encA) encNat budget :=
     decodeFinWord_getD_inSpace (fun _ => Nat.zero_lt_succ _) hdecode
   have hkind := compileAuxPDA_replayKind_inSpace M eStack eState hn hs hRadius ht hgate
   refine (budget_ite (budget_optionIsSome hdecode) hkind (budget_const (.leaf false))).of_enc_eq
@@ -320,7 +320,7 @@ enc_structure encReplayWeightState : ReplayWeightState where
 open MultiTapeTM in
 /-- The framed popped gate word followed by the encoded seed and running total. -/
 abbrev encReplayWeightQuery : List Bool × ReplayWeightState ↪ List Bool :=
-  encPair encBits encReplayWeightState
+  encProd encBits encReplayWeightState
 
 /-- Append the popped gate's contribution to the running total. Invalid gate words
 leave the total unchanged, and the seed is preserved on every input. -/
@@ -348,7 +348,7 @@ private theorem gateKindAnd_inSpace :
       | .and _ => true
       | _ => false) (encGateKind encNat) encBool
       (fun kind => (encGateKind encNat kind).length) := by
-  let encArgs := encSum encNat (encPair encNat encNat)
+  let encArgs := encSum encNat (encProd encNat encNat)
   let encTail := encSum encArgs encUnit
   have htail : ComputableInSpace (fun x : (ℕ ⊕ (ℕ × ℕ)) ⊕ Unit => x.isLeft)
       encTail encBool (fun x => (encTail x).length) :=
@@ -420,19 +420,19 @@ theorem compileAuxPDA_replayWeightAdvance_inSpace {α : Type} {encA : α ↪ Lis
     {k mStack mState : ℕ} {StackSym State : Type}
     (M : AuxPDA k Bool StackSym State) (eStack : StackSym ≃ Fin mStack)
     (eState : State ≃ Fin mState) (hContext : CoversContext encReplayWeightQuery encA budget)
-    (hs : ComputableInSpace s (encPair encReplayWeightQuery encA) encNat budget)
+    (hs : ComputableInSpace s (encProd encReplayWeightQuery encA) encNat budget)
     (hRadius : s ≼ budget)
-    (ht : ComputableInSpace t (encPair encReplayWeightQuery encA) encNat budget) :
+    (ht : ComputableInSpace t (encProd encReplayWeightQuery encA) encNat budget) :
     ComputableInSpace (fun p =>
       replayWeightAdvance (compileAuxPDA M eStack eState (encA p.2) (s p) (t p)) p.1)
-      (encPair encReplayWeightQuery encA) encReplayWeightState budget := by
+      (encProd encReplayWeightQuery encA) encReplayWeightState budget := by
   let count (p : (List Bool × ReplayWeightState) × α) :=
     compiledGateCount mStack mState k (encA p.2).length (s p) (t p)
   let decoded (p : (List Bool × ReplayWeightState) × α) := decodeFinWord (N := count p) p.1.1
   let gate (p : (List Bool × ReplayWeightState) × α) := (decoded p).getD ⟨0, Nat.zero_lt_succ _⟩
   have hn := budget_inputLength hContext
   have hr := budget_registers hContext
-  have hcount : ComputableInSpace count (encPair encReplayWeightQuery encA) encNat budget :=
+  have hcount : ComputableInSpace count (encProd encReplayWeightQuery encA) encNat budget :=
     compiledGateCount_inSpace mStack mState k hn hs hRadius ht
   have hword := budget_comp_linear (fst encBits encReplayWeightState) hr
   have hstate := budget_comp_linear (snd encBits encReplayWeightState) hr

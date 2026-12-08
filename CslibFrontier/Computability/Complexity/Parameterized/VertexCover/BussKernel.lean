@@ -418,14 +418,14 @@ private theorem length_encode_le_of_accept (h : accept x = true) :
     · exact (length_encNat_le_self i).trans ((List.mem_range.1 hi).le.trans hV)
     · rw [List.length_range]
       exact Nat.mul_le_mul_right _ hV
-  have hedge : (encList (encPair encNat encNat) (edges x)).length ≤
+  have hedge : (encList (encProd encNat encNat) (edges x)).length ≤
       K * K * (2 * (2 * K + 1 + K) + 1) := by
     refine (length_encList_le _ _ (b := 2 * K + 1 + K) fun e he => ?_).trans ?_
     · obtain ⟨i, j⟩ := e
       obtain ⟨hi, hj, -⟩ := mem_edges.1 he
       have := length_encNat_le_self i
       have := length_encNat_le_self j
-      rw [length_encPair]
+      rw [length_encProd]
       dsimp only
       omega
     · refine Nat.mul_le_mul_right _ (hE.trans ?_)
@@ -435,7 +435,7 @@ private theorem length_encode_le_of_accept (h : accept x = true) :
   have := length_encNat_le_self (param x)
   rw [encVertexCoverInstance_apply]
   dsimp only [encVertexCoverInstanceFields, graph]
-  simp only [encGraph_apply, length_encPair]
+  simp only [encGraph_apply, length_encProd]
   exact le_trans (by omega) (size_arith (k := x.k) (K := K) le_rfl)
 
 end VertexCover.Buss
@@ -455,14 +455,14 @@ open ComputableInPolyTime
 @[fun_prop]
 theorem computableInPolyTime_degree :
     ComputableInPolyTime (fun p : Graph × ℕ => degree p.1 p.2)
-      (encPair encGraph encNat) encUnary := by
+      (encProd encGraph encNat) encUnary := by
   fun_prop [degree]
 
 /-- Testing for a high vertex is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_isHigh :
     ComputableInPolyTime (fun p : VertexCoverInstance × ℕ => isHigh p.1 p.2)
-      (encPair encVertexCoverInstance encNat) encBool := by
+      (encProd encVertexCoverInstance encNat) encBool := by
   fun_prop [isHigh]
 
 /-- Listing the high vertices is polynomial-time. -/
@@ -481,7 +481,7 @@ theorem computableInPolyTime_low :
 @[fun_prop]
 theorem computableInPolyTime_isActive :
     ComputableInPolyTime (fun p : VertexCoverInstance × ℕ => isActive p.1 p.2)
-      (encPair encVertexCoverInstance encNat) encBool := by
+      (encProd encVertexCoverInstance encNat) encBool := by
   fun_prop [isActive]
 
 /-- Listing the active vertices is polynomial-time. -/
@@ -518,7 +518,7 @@ theorem computableInPolyTime_accept :
 @[fun_prop]
 theorem computableInPolyTime_edges :
     ComputableInPolyTime edges encVertexCoverInstance
-      (encList (encPair encNat encNat)) := by
+      (encList (encProd encNat encNat)) := by
   polytime [edges]
 
 /-- Building the kernel graph is polynomial-time. -/

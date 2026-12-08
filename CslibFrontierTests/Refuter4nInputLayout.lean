@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.InputLayout
 public meta import CslibFrontier.Algorithms.WordRAM.Refuter4n.InputLayout
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n
+public import CslibFrontierTests.Refuter4nCircuits
+public meta import CslibFrontierTests.Refuter4nCircuits
 
 /-!
 # Tests for the input layout and charged initial state of the `4n - 9d` refuter
@@ -24,39 +26,15 @@ namespace CslibFrontierTests.Refuter4nInputLayout
 open Cslib Cslib.Circuits Cslib.Circuits.Boolean Cslib.WordRAM
 open Cslib.Circuits.Boolean.AffineDisperser4n Cslib.Circuits.Boolean.SemiCircuit
 open Cslib.Algorithms.WordRAM.Refuter4n
-
-/-- A `0`-line circuit on `2` bits: the output is `x₀`. -/
-def projCircuit : Circuit (fullSignature 2 Bool) 2 1 :=
-  ⟨Program.empty, fun _ => Wire.input ⟨0, by decide⟩⟩
-
-/-- One XOR line on `3` bits (gate name `3`). -/
-def xor3Circuit : Circuit (fullSignature 2 Bool) 3 1 :=
-  ⟨Program.gate Program.empty
-    ⟨FullOp.fn fun xs => xs 0 ^^ xs 1,
-      fun i => if _ : i.val = 0 then Wire.input ⟨0, by decide⟩ else Wire.input ⟨1, by decide⟩⟩,
-    fun _ => Wire.gate ⟨0, by decide⟩⟩
-
-/-- Three lines on `2` bits: `g₀ = ¬x₀` (a unary line, folded into the literal `¬x₀`),
-`g₁ = g₀ ∧ x₁` (binary; the negation is absorbed into its truth table) and the constant
-`g₂ = true`; the output is `g₁`. -/
-def mixCircuit : Circuit (fullSignature 2 Bool) 2 1 :=
-  let p1 := (Program.empty : Program (fullSignature 2 Bool) 2 0).gate
-    ⟨FullOp.fn fun xs => !xs 0, fun _ => Wire.input ⟨0, by decide⟩⟩
-  let p2 := p1.gate ⟨FullOp.fn fun xs => xs 0 && xs 1,
-    fun i => if _ : i.val = 0 then Wire.gate ⟨0, by decide⟩ else Wire.input ⟨1, by decide⟩⟩
-  let p3 := p2.gate ⟨FullOp.con true, fun i => i.elim0⟩
-  ⟨p3, fun _ => Wire.gate ⟨1, by decide⟩⟩
-
-/-- No inputs and one constant line `g₀ = true` (the `phi` loop runs no iteration). -/
-def constCircuit : Circuit (fullSignature 2 Bool) 0 1 :=
-  ⟨(Program.empty : Program (fullSignature 2 Bool) 0 0).gate ⟨FullOp.con true, fun i => i.elim0⟩,
-    fun _ => Wire.gate ⟨0, by decide⟩⟩
+open CslibFrontierTests.Refuter4nCircuits (projCircuit constCircuit xor3Circuit mixCircuit)
 
 /-! The input layout: `[n, s]`, three words per line, the output wire word. -/
 
 #guard encode projCircuit == [2, 0, 0]
 #guard encode constCircuit == [0, 1, 17, 0, 0, 0]
 #guard encode xor3Circuit == [3, 1, 6, 0, 1, 3]
+-- `mixCircuit`: the unary line `g₀ = ¬x₀` is folded into the literal `¬x₀`, the binary line
+-- `g₁ = g₀ ∧ x₁` absorbs the negation into its truth table, and `g₂` is the constant `true`
 #guard encode mixCircuit == [2, 3, 3, 0, 0, 8, 2, 1, 17, 0, 0, 3]
 
 /-- Whether `mem` holds the words of `P` at the addresses of `L` (`Stored`, as a check). -/

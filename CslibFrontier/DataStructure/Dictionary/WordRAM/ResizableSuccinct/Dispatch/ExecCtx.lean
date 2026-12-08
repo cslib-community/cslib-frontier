@@ -8,8 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Shared Register Context, Retained Witnesses, and Active-Epoch Prologues
@@ -955,33 +953,6 @@ noncomputable def inEpochCharge : ℕ :=
 
 /-! ## Section 6: Low-Level Execution and Frame Helpers -/
 
-theorem execBoundedExact_mem_eq_of_ge {B : Basis} {r w L n : ℕ}
-    {c : Code B r} {x y : Data r}
-    (h : ExecBoundedExact w L c x y n) {a : ℕ} (ha : L ≤ a) :
-    y.mem a = x.mem a := by
-  induction h with
-  | @op o x₀ y₀ hb ho =>
-    cases o with
-    | const d v =>
-      dsimp only [Op.eval, Data.put] at ho; split_ifs at ho; injection ho with hy; subst hy; rfl
-    | copy d s => injection ho with hy; subst hy; rfl
-    | alu f d args =>
-      dsimp only [Op.eval] at ho
-      cases h_i : B.interp w f (x₀.regs ∘ args) with
-      | none => simp [h_i] at ho
-      | some v =>
-        simp only [h_i, bind, Option.bind, Data.put] at ho
-        split_ifs at ho; injection ho with hy; subst hy; rfl
-    | load d addr => injection ho with hy; subst hy; rfl
-    | store addr src =>
-      change x₀.regs addr < L at hb
-      injection ho with hy; subst hy
-      exact Function.update_of_ne (by omega : a ≠ x₀.regs addr) _ _
-  | seq _ _ ih₁ ih₂ => exact ih₂.trans ih₁
-  | branch_pos _ _ ih | branch_neg _ _ ih => exact ih
-  | loop_exit _ => rfl
-  | loop_iter _ _ _ ihb ihl => exact ihl.trans ihb
-
 theorem execWitness {r k l : ℕ} {δ α : Type}
     {p : δ → Memory.Prog α} {input : δ ↪ (Fin k → ℕ)} {output : α ↪ (Fin l → ℕ)}
     {safe : ℕ → δ → Memory.State → Prop}
@@ -1014,7 +985,7 @@ theorem execWitness {r k l : ℕ} {δ α : Type}
   have hy_fr : yd.regs rFr ≤ x.frontier := (congrArg Memory.State.frontier hm).le.trans hnoalloc
   have hy_bdd : (⟨yd.regs, yd.mem, x.frontier⟩ : RData r).Bounded w :=
     ⟨hy_ex.bounded hx.1, hx.2.1, fun a ha =>
-      (execBoundedExact_mem_eq_of_ge hy_ex (hy_fr.trans ha)).trans (hx.zero_above ha)⟩
+      (hy_ex.mem_eq_of_ge (hy_fr.trans ha)).trans (hx.zero_above ha)⟩
   have hT : W.factor * (memoryCost (p d) (memoryState rFr x.toData) + 0 + 1) ≤
       factor * (memoryCost (p d) (memoryState rFr x.toData) + 1) :=
     Nat.mul_le_mul_right _ hfac
@@ -1139,37 +1110,10 @@ private theorem params_hash_of_agree {U V w N base : ℕ} {θ : QuotHashSeed U N
   have heh : epochHdrWords = 225 := rfl
   refine ⟨⟨fun i => (hout _ ?_ ?_ ?_).trans (hpar.hp_eq i),
       fun i => (hout _ ?_ ?_ ?_).trans (hpar.cp_eq i)⟩,
-    ReducedKWise.tableRep_congr hhash.1 fun a h₁ h₂ => (hout a ?_ ?_ ?_).symm,
-    ReducedKWise.seedRep_congr (w := w) hhash.2 fun a h₁ h₂ => (hout a ?_ ?_ ?_).symm⟩
+    epochHashRep_congr hhash fun a hlo hhi => hout a (by omega) hhi (Or.inr hlo)⟩
   all_goals dsimp only [offHashParams, offCompParams, offScratch, offCompLM, epochHashSpace, qBits,
     hashB, epochQBits, epochHashB] at *
   all_goals omega
-
-/-- The fixed coupling and the global metadata survive writes below `base + offCompLM`. -/
-private theorem fixedCoupled_of_agree {U V w N base : ℕ} {s_fix s s' : Memory.State} (hw : 0 < w)
-    (hcpl : FixedCoupled base (base + offCompItems U w N) U V w N s_fix s)
-    (hout : ∀ a, base + offCompLM U w N ≤ a → s'.mem a = s.mem a) :
-    FixedCoupled base (base + offCompItems U w N) U V w N s_fix s' ∧
-      compGmAt base U w N s'.mem = compGmAt base U w N s.mem := by
-  have h₁ : offCompLM U w N ≤ offCompGM U w N := Nat.le_add_right _ _
-  have h₂ : offCompGM U w N ≤ offTailToDense U w N := Nat.le_add_right _ _
-  have h₃ : offTailToDense U w N ≤ offDenseToTail U w N := Nat.le_add_right _ _
-  have h₄ : offDenseToTail U w N ≤ offCompItems U w N := Nat.le_add_right _ _
-  have hlm := compLmAt_congr (metaBase := base) (U := U) (N := N) hw fun a ha => hout a ha.1
-  have hgm := compGmAt_congr (metaBase := base) (U := U) (N := N) hw fun a ha => hout a (by omega)
-  have htd := compTDAt_congr (metaBase := base) (U := U) (N := N) hw fun a ha => hout a (by omega)
-  have hdt := compDTAt_congr (metaBase := base) (U := U) (N := N) hw fun a ha => hout a (by omega)
-  have hq : ∀ m, compQuotAt (base + offCompItems U w N) U V w N m s'.mem =
-      compQuotAt (base + offCompItems U w N) U V w N m s.mem := fun _ =>
-    compQuotAt_congr hw fun a ha => hout a (by omega)
-  have hv : ∀ m, compValAt (base + offCompItems U w N) U V w N m s'.mem =
-      compValAt (base + offCompItems U w N) U V w N m s.mem := fun _ =>
-    compValAt_congr hw fun a ha => hout a (by omega)
-  refine ⟨⟨hgm.trans hcpl.gm_eq, hlm.trans hcpl.lm_eq, by rw [hgm, htd, hdt]; exact hcpl.win_inv,
-    fun i => by rw [htd]; exact hcpl.td_lt i, fun i => by rw [hdt]; exact hcpl.dt_lt i,
-    fun d hd => ?_, fun d hd => ?_⟩, hgm⟩
-  · rw [hgm, hq, hdt]; exact hcpl.quot_eq d (by simpa only [epochTotalSlots, hgm] using hd)
-  · rw [hgm, hv, hdt]; exact hcpl.val_eq d (by simpa only [epochTotalSlots, hgm] using hd)
 
 theorem compactedSplitRep_of_scratch_mod {U V w N n n_init base : ℕ}
     {θ : QuotHashSeed U N} {s_abs : Dictionary.State U} {s₀ s₁ : Memory.State}
@@ -1182,7 +1126,8 @@ theorem compactedSplitRep_of_scratch_mod {U V w N n n_init base : ℕ}
   obtain ⟨s_fix, hinv, htot, hcpl⟩ := hsplit.coupled
   obtain ⟨hpar, hhash⟩ := params_hash_of_agree hsplit.params_stored hsplit.hash_rep
     fun a _ _ h => hout a h
-  obtain ⟨hcpl₁, hgm⟩ := fixedCoupled_of_agree hw hcpl fun a ha => hout a (Or.inr (by omega))
+  obtain ⟨hgm, hcpl₁⟩ := fixedCoupled_of_above_lm hw le_rfl hcpl
+    fun a ha => hout a (Or.inr (by omega))
   exact ⟨rootHeaderValid_of_agree hsplit.root_hdr fun a ha => hout a (Or.inl (by
       unfold offScratch; omega)), hpar, hhash, hsplit.card_eq, hsplit.vals_lt, s_fix, hinv,
     hgm ▸ htot, hcpl₁⟩
@@ -1200,8 +1145,7 @@ theorem hdr_params_hash_of_opFrame {U V w N n n_init m_cap base : ℕ}
       (totalMicroBits N) 3 θ s'.mem ∧
     (∀ addr < base, s'.mem addr = s.mem addr) := by
   have h_lm_ge : epochHdrWords ≤ offCompLM U w N := Nat.le_add_right _ _
-  have h_lm_le : offCompLM U w N ≤ offCompItems U w N := by
-    unfold offCompItems offDenseToTail offTailToDense offCompGM; omega
+  have h_lm_le := offCompLM_le_offCompItems U w N
   have heh : epochHdrWords = 225 := rfl
   have hbelow : ∀ a < base + offCompLM U w N, s'.mem a = s.mem a := fun a ha =>
     hfr.outside_eq a (by omega) (by omega)
@@ -1229,7 +1173,7 @@ theorem update_hdr_n_preserves_split {U V w N n_old n_new n_init base : ℕ}
   have hout : ∀ a, a ≠ base + 6 → mem' a = mem a := fun a hne =>
     Function.update_of_ne hne n_new mem
   obtain ⟨hpar', hhash'⟩ := params_hash_of_agree hpar hhash fun a h _ _ => hout a (by omega)
-  obtain ⟨hcpl', hgm⟩ := fixedCoupled_of_agree (s' := ⟨mem', fr⟩) hw hcpl fun a ha =>
+  obtain ⟨hgm, hcpl'⟩ := fixedCoupled_of_above_lm (s₁ := ⟨mem', fr⟩) hw le_rfl hcpl fun a ha =>
     hout a (by unfold epochHdrWords at h₀; omega)
   refine ⟨⟨?_, hpar', hhash', hcard, hvals, s_fix, hinv, ?_, hcpl'⟩, hgm⟩
   · obtain ⟨h₁, h₂, h₃, h₄, h₅, h₆, h₇, h₈, h₉, -, h₁₁⟩ := hhdr
@@ -1300,8 +1244,7 @@ theorem loadActiveCtxCode_exec {U V w N n n_init base L_peak : ℕ}
         hx₁_reg (eReg c) hrc (fun j => hpReg_ne_eReg j hc)]
   set x₃ := x₂.set rFr 0
   have hx₂_hL : x₂.frontier ≤ L_peak := by rw [hx₂f, hx₁f]; exact hL
-  have hex₃ := RDemonicExec.const (B := .exact) (d := rFr) (x := x₂) hx₂_hL (fits_zero w)
-  have hx₃b : x₃.Bounded w := hx₂b.set (fits_zero w)
+  obtain ⟨hex₃, hx₃b⟩ := RDemonicExec.const_bdd rFr 0 hx₂b hx₂_hL (fits_zero w)
   have hin_iw : x₃.regs ∘ srcItemWords = WordEncoding.encode (mkCompParams U V w N, n) := by
     refine (regs_pairSrc (regs_cp_eq fun i => ?_) (regs_reg1_eq rCnt ?_)).eq
     · simp only [x₃, RData.set_regs, Function.update_of_ne (cpReg_ne_eReg (c := 1) i (by decide))]
@@ -1354,34 +1297,28 @@ theorem loadActiveCtxCode_exec {U V w N n n_init base L_peak : ℕ}
   have hfit_eh : Fits w epochHdrWords := hfit_fr.of_le (by unfold epochHdrWords; omega)
   have hfit_bh : Fits w (base + epochHdrWords) := hfit_fr.of_le (by unfold epochHdrWords; omega)
   have hfit_bi : Fits w (base + offCompItems U w N) := hfit_fr.of_le (by omega)
-  set x₅ := x₄.set rIdx offScratch
-  set x₆ := x₅.set rScratchBase (base + offScratch)
-  set x₇ := x₆.set rIdx epochHdrWords
-  set x₈ := x₇.set rHashBase (base + epochHdrWords)
-  set x₉ := x₈.set rItemBase (base + offCompItems U w N)
-  set y := x₉.set rFr x.frontier
   have hx₄_hL : x₄.frontier ≤ L_peak := hx₄_ff.le.trans hL
-  have s5 := RDemonicExec.const (B := .exact) (d := rIdx) (x := x₄) hx₄_hL hfit_sc
-  have s6 := RDemonicExec.exactBin (f := .add) (d := rScratchBase) (i := rBase) (j := rIdx)
-    (w := w) (L_peak := L_peak) (x := x₅) hx₄_hL (v := base + offScratch)
-    (by simp [BinOp.evalExact, x₅, hx₄_base]) hfit_bs
-  have s7 := RDemonicExec.const (B := .exact) (d := rIdx) (x := x₆) hx₄_hL hfit_eh
-  have s8 := RDemonicExec.exactBin (f := .add) (d := rHashBase) (i := rBase) (j := rIdx)
-    (w := w) (L_peak := L_peak) (x := x₇) hx₄_hL (v := base + epochHdrWords)
-    (by simp [BinOp.evalExact, x₇, x₆, x₅, hx₄_base]) hfit_bh
-  have s9 := RDemonicExec.exactBin (f := .add) (d := rItemBase) (i := rBase)
-    (j := cpReg ⟨34, by decide⟩) (w := w) (L_peak := L_peak) (x := x₈) hx₄_hL
-    (v := base + offCompItems U w N)
-    (by simp [BinOp.evalExact, x₈, x₇, x₆, x₅, hx₄_base, hx₄_cp 34, mkCompParams,
+  obtain ⟨s5, hx₅b⟩ := RDemonicExec.const_bdd rIdx offScratch hx₄b hx₄_hL hfit_sc
+  set x₅ := x₄.set rIdx offScratch
+  obtain ⟨s6, hx₆b⟩ := RDemonicExec.add_bdd rScratchBase rBase rIdx (base + offScratch)
+    hx₅b hx₄_hL (by simp [x₅, hx₄_base]) hfit_bs
+  set x₆ := x₅.set rScratchBase (base + offScratch)
+  obtain ⟨s7, hx₇b⟩ := RDemonicExec.const_bdd rIdx epochHdrWords hx₆b hx₄_hL hfit_eh
+  set x₇ := x₆.set rIdx epochHdrWords
+  obtain ⟨s8, hx₈b⟩ := RDemonicExec.add_bdd rHashBase rBase rIdx (base + epochHdrWords)
+    hx₇b hx₄_hL (by simp [x₇, x₆, x₅, hx₄_base]) hfit_bh
+  set x₈ := x₇.set rHashBase (base + epochHdrWords)
+  obtain ⟨s9, hx₉b⟩ := RDemonicExec.add_bdd rItemBase rBase (cpReg ⟨34, by decide⟩)
+    (base + offCompItems U w N) hx₈b hx₄_hL
+    (by simp [x₈, x₇, x₆, x₅, hx₄_base, hx₄_cp 34, mkCompParams,
       Function.update_of_ne (cpReg_ne_eReg _ _)]) hfit_bi
-  have s10 := RDemonicExec.exactBin (f := .add) (d := rFr) (i := rItemBase) (j := rCur)
-    (w := w) (L_peak := L_peak) (x := x₉) hx₄_hL (v := x.frontier)
-    (by simp [BinOp.evalExact, x₉, x₈, x₇, x₆, x₅, hx₄_cur, hfr_pos]) hfit_fr
+  set x₉ := x₈.set rItemBase (base + offCompItems U w N)
+  obtain ⟨s10, hyb⟩ := RDemonicExec.add_bdd rFr rItemBase rCur x.frontier hx₉b hx₄_hL
+    (by simp [x₉, x₈, x₇, x₆, x₅, hx₄_cur, hfr_pos]) hfit_fr
+  set y := x₉.set rFr x.frontier
   have hex_all :=
     hex₁.seq_eq (hex₂.seq_eq (hex₃.seq_eq (hex₄.seq_eq
       (s5.seq_eq (s6.seq_eq (s7.seq_eq (s8.seq_eq (s9.seq_eq s10))))))))
-  have hyb : y.Bounded w :=
-    (((((hx₄b.set hfit_sc).set hfit_bs).set hfit_eh).set hfit_bh).set hfit_bi).set hfit_fr
   refine ⟨y, hex_all.mono (by omega) (fun _ h => h), hyb, hx₄m, hx₄_ff, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     ?_, ?_, fun i => ?_, fun i => ?_⟩ <;>
     simp [y, x₉, x₈, x₇, x₆, x₅, hx₄_base, hpres₄_eReg, hcnt, hx₄_hp, hx₄_cp,
@@ -1424,8 +1361,7 @@ theorem runEvalHashAtQuot {U V w N n n_init base L_peak q : ℕ}
     omega
   have hfr_h : (base + epochHdrWords) +
       ReducedKWise.space w (qBits U N) (hashB N) (totalMicroBits N) 3 ≤ x.frontier := by
-    have : offCompLM U w N ≤ offCompItems U w N := by
-      unfold offCompItems offDenseToTail offTailToDense offCompGM; omega
+    have := offCompLM_le_offCompItems U w N
     dsimp only [offCompLM, epochHashSpace, qBits, hashB, epochQBits, epochHashB] at *
     omega
   have hfit_h : Fits w ((base + epochHdrWords) +

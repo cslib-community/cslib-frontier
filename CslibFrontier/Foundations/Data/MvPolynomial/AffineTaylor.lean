@@ -171,15 +171,12 @@ in the formal variables `X`. -/
 theorem totalDegree_coeff_affineInput_le [Fintype ι]
     (row : ι → Polynomial A) (t : A) (x : ι → Bool) (j : ℕ) :
     ((affineInput row t x).coeff j).totalDegree ≤ j := by
-  rw [affineInput, Polynomial.coeff_add]
-  refine (MvPolynomial.totalDegree_add _ _).trans (max_le ?_ ?_)
-  · rcases eq_or_ne j 0 with rfl | hj
-    · simp only [Polynomial.coeff_C_zero, MvPolynomial.totalDegree_C, le_rfl]
-    · rw [Polynomial.coeff_C_of_ne_zero hj]
-      exact Nat.zero_le j
-  · rw [Polynomial.finsetSum_coeff]
-    exact MvPolynomial.totalDegree_finsetSum_le fun i _ =>
-      MvPolynomial.totalDegree_coeff_X_mul_map_le i _ (coeff_zero_taylor_sub_C_eval t (row i)) j
+  rw [affineInput, Polynomial.coeff_add, Polynomial.finsetSum_coeff]
+  refine MvPolynomial.totalDegree_add_le
+    (by rw [Polynomial.coeff_C]; split_ifs <;>
+      simp only [MvPolynomial.totalDegree_C, MvPolynomial.totalDegree_zero, Nat.zero_le]) ?_
+  exact MvPolynomial.totalDegree_finsetSum_le fun i _ =>
+    MvPolynomial.totalDegree_coeff_X_mul_map_le i _ (coeff_zero_taylor_sub_C_eval t (row i)) j
 
 /-- Every outer Taylor coefficient `j` of `affineFactor` has multivariate total degree at most `j`
 in the formal variables `X`. -/

@@ -71,19 +71,19 @@ theorem isPPTOn_selectPredictor {α : Type} {input : α ↪ List Bool}
     {predict : α → ℕ → List Bool → ProbComp Bool} {observation : α → List Bool}
     (hcount : ComputableInPolyTime count input encUnary)
     (htrials : ComputableInPolyTime trials input encUnary)
-    (hsource : IsPPTOn input (encPair encBits encBool) source)
-    (hpredict : IsPPTOn (encPair (encPair input encUnary) encBits)
+    (hsource : IsPPTOn input (encProd encBits encBool) source)
+    (hpredict : IsPPTOn (encProd (encProd input encUnary) encBits)
       encBool (fun x => predict x.1.1 x.1.2 x.2))
     (hobservation : ComputableInPolyTime observation input encBits) :
     IsPPTOn input encBool (fun a =>
       selectPredictor (count a) (trials a) (source a) (predict a) (observation a)) := by
   have htrial := hpredict.preprocess
-    (input := encPair (encPair input encUnary) (encPair encBits encBool))
+    (input := encProd (encProd input encUnary) (encProd encBits encBool))
     (prepare := fun x : (α × ℕ) × (List Bool × Bool) => (x.1, x.2.1)) (by fun_prop)
   exact IsPPTOn.bind_with (left := encUnary)
     (IsPPTOn.selectBest ((hsource.preprocess (by fun_prop)).bind_with
       (htrial.map_with (by fun_prop))) hcount htrials)
-    (hpredict.preprocess (input := encPair input encUnary)
+    (hpredict.preprocess (input := encProd input encUnary)
       (prepare := fun x : α × ℕ => (x, observation x.1)) (by fun_prop))
 
 attribute [program_certificate] isPPTOn_selectPredictor
@@ -123,7 +123,7 @@ theorem HasGapWithAdvice.eventually_indexed_error_ge {pair : SamplablePair} {gap
     {advice : ℕ → List Bool} (hgap : pair.HasGapWithAdvice gap advice)
     (predict : ℕ × List Bool → ℕ → List Bool → ProbComp Bool)
     (hpredict : IsPPTOn
-      (encPair (encPair (encPair encUnary encBits) encUnary) encBits) encBool
+      (encProd (encProd (encProd encUnary encBits) encUnary) encBits) encBool
       (fun ((a, i), word) => predict a i word))
     {count inverseTolerance : ℕ → ℕ}
     (hcount : ComputableInPolyTime count encUnary encUnary)

@@ -22,6 +22,8 @@ include the option tag and a possible default. These facts do not require a comp
   list.
 * `Turing.MultiTapeTM.length_enc_getD_le`: bound an encoded selected value by the option and its
   default.
+* `Turing.MultiTapeTM.length_encOption_encBool_le`: an encoded optional Boolean has at most two
+  symbols.
 -/
 
 public section
@@ -32,20 +34,24 @@ variable {β γ : Type} {encB : β ↪ List Bool} {encC : γ ↪ List Bool}
 
 /-- The encoded optional head is bounded by the encoded list plus its option tag. -/
 theorem length_encOption_head?_le (l : List β) :
-    (encOption encB l.head?).length ≤ (encList encB l).length + 1 := by
+    (encSilentOption encB l.head?).length ≤ (encList encB l).length + 1 := by
   cases l with
   | nil => simp
   | cons b l =>
     have := SizedListEncoding.length_elem_le (encA := encB) (encL := encList encB)
       (b :: l) b List.mem_cons_self
-    simp only [List.head?_cons, encOption_some, List.length_cons]
+    simp only [List.head?_cons, encSilentOption_some, List.length_cons]
     omega
+
+/-- An encoded optional Boolean has at most two symbols: the tag and the bit. -/
+theorem length_encOption_encBool_le (o : Option Bool) : (encSilentOption encBool o).length ≤ 2 := by
+  cases o <;> simp
 
 /-- Selecting an option value or its default charges the option and the encoded default. -/
 theorem length_enc_getD_le [Inhabited γ] (o : Option γ) :
-    (encC (o.getD default)).length ≤ (encOption encC o).length + (encC default).length := by
+    (encC (o.getD default)).length ≤ (encSilentOption encC o).length + (encC default).length := by
   cases o with
   | none => simp
-  | some c => simp only [Option.getD_some, encOption_some, List.length_cons]; omega
+  | some c => simp only [Option.getD_some, encSilentOption_some, List.length_cons]; omega
 
 end Turing.MultiTapeTM

@@ -102,11 +102,11 @@ theorem interpret_readBitsProgram (A : Set (List Bool)) (req : α → ℕ → Li
 open ComputableInPolyTime in
 theorem isOraclePPTOn_readBitsProgram {encA : α ↪ List Bool} {req : α → ℕ → List Bool}
     {count : α → ℕ}
-    (hreq : ComputableInPolyTime (fun p : α × ℕ => req p.1 p.2) (encPair encA encUnary) encBits)
+    (hreq : ComputableInPolyTime (fun p : α × ℕ => req p.1 p.2) (encProd encA encUnary) encBits)
     (hcount : ComputableInPolyTime count encA encUnary) :
     IsOraclePPTOn encA encBits
       (fun a => OracleComp.interpret ProbOracleComp.query (readBitsProgram req count a)) := by
-  have hstep : IsOraclePPTOn (encPair encA encBits) encBits
+  have hstep : IsOraclePPTOn (encProd encA encBits) encBits
       (fun pair => OracleComp.interpret ProbOracleComp.query (readBitStep req pair.1 pair.2)) :=
     ((isOraclePPTOn_queryBit (hreq.comp ((fst encA encBits).prod
       (length_bits.comp (snd encA encBits))))).map_with

@@ -20,7 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 
 The declared-input guard `Cslib.Logic.PL.CNF.validDeclaredInput k N φ` checks that every clause
 of `φ` has width at most `k` and every variable of `φ` is below the declared bound `N`. This
-module shows that the guard is polynomial-time computable on `encPair encP encCNF` when the
+module shows that the guard is polynomial-time computable on `encProd encP encCNF` when the
 declared bound is computed from the parameter in unary. Both the native sparse leaf counter and the
 uniform counting-sparsification resources use it.
 
@@ -43,15 +43,15 @@ when the declared variable bound `NOf` is. -/
 theorem computableInPolyTime_validDeclaredInput (k : ℕ)
     (hNOf : ComputableInPolyTime NOf encP encUnary) :
     ComputableInPolyTime (fun x : P × CNF ℕ => validDeclaredInput k (NOf x.1) x.2)
-      (encPair encP encCNF) encBool := by
+      (encProd encP encCNF) encBool := by
   have hN_nat := unary_to_binary.comp' (hNOf.comp' (fst encP encCNF))
   have h1 := allWithEncoding
     (unary_le' (SAT.computableInPolyTime_clause_length
-      (snd (encPair encP encCNF) (encList (encPair encNat encBool)))) (.const k))
-    id' (snd encP (encList (encList (encPair encNat encBool))))
+      (snd (encProd encP encCNF) (encList (encProd encNat encBool)))) (.const k))
+    id' (snd encP (encList (encList (encProd encNat encBool))))
   have h2 := allWithEncoding
-    (binary_lt' (snd (encPair encP encCNF) encNat)
-      (hN_nat.comp' (fst (encPair encP encCNF) encNat)))
+    (binary_lt' (snd (encProd encP encCNF) encNat)
+      (hN_nat.comp' (fst (encProd encP encCNF) encNat)))
     id' (SAT.computableInPolyTime_vars.comp' (snd encP encCNF))
   exact h1.bool_and' h2
 

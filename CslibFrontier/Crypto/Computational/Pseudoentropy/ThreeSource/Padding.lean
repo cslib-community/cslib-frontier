@@ -99,11 +99,11 @@ theorem isPolyTime_paddedGenerate {pair : SamplablePair} (saved : pair.SeedReali
     ComputableInPolyTime (fun input => paddedGenerate input.1.1 (saved.length input.1.1)
       (observationBound input.1.1) (densityBound input.1.1) (common input.1.1) input.1.2
       (saved.evaluate input.1.1) input.2)
-      (encPair (encPair encUnary encUnary) encBits) encBits := by
-  have hp1 := ComputableInPolyTime.fst (encPair encUnary encUnary) encBits
+      (encProd (encProd encUnary encUnary) encBits) encBits := by
+  have hp1 := ComputableInPolyTime.fst (encProd encUnary encUnary) encBits
   have hn := hp1.fst'
   have hgen :=
-    ((ComputableInPolyTime.fst (encPair (encPair encUnary encUnary) encBits) encBits).fst'.prod
+    ((ComputableInPolyTime.fst (encProd (encProd encUnary encUnary) encBits) encBits).fst'.prod
       (.snd _ _)).trans (isPolyTime_generate_of_realization saved hobservation hdensity)
   exact GeneratorPadding.isPolyTime_generate
     (isPolyTime_seedLength hn (hn.trans saved.length_isPolyTime) (hn.trans hobservation)
@@ -133,7 +133,7 @@ theorem exists_secure_padded_choice_withAdvice {pair : SamplablePair} {gap : ℕ
     (hgap : ∀ᶠ n in atTop, 4 / (dyadicSize (densityBound n) : ℝ) ≤ gap n) :
     ∃ choose : ℕ → ℕ,
       (∀ᶠ n in atTop, choose n < size (saved.length n) (densityBound n)) ∧
-      IndistinguishableWithAdvice (fun n => encPair encBits encUnary (advice n, choose n))
+      IndistinguishableWithAdvice (fun n => encProd encBits encUnary (advice n, choose n))
         (fun n => (uniformList (common n)).map (paddedGenerate n (saved.length n)
           (observationBound n) (densityBound n) (common n) (choose n) (saved.evaluate n)))
         (fun n => uniformList (common n + 1)) := by
@@ -141,7 +141,7 @@ theorem exists_secure_padded_choice_withAdvice {pair : SamplablePair} {gap : ℕ
   obtain ⟨choose, hchoose, hsecure⟩ :=
     exists_secure_choice_withAdvice hpair saved hobservation hdensity hfits hgap
   refine ⟨choose, hchoose, IndistinguishableWithAdvice.of_negligible_encoded fun test htest => ?_⟩
-  have hp1 := ComputableInPolyTime.fst (encPair encUnary (encPair encBits encUnary)) encBits
+  have hp1 := ComputableInPolyTime.fst (encProd encUnary (encProd encBits encUnary)) encBits
   have hn := hp1.fst'
   refine (hsecure.negligible_encoded
     (test := fun input => GeneratorPadding.test

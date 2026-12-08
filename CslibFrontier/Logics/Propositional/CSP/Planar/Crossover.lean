@@ -133,6 +133,14 @@ namespace Cslib.Logic.PL.CSP.Crossover
 
 open Cslib.BitString
 
+/-- A common Boolean complement makes each of the language's relations self-complementary. -/
+theorem isSelfComplementary_of_hasComplement {Rel : Type} {ar : Rel → ℕ}
+    {s : Rel → List Bool → Bool}
+    (hnot : HasPolymorphism ar s (fun a : Fin 1 → Bool => !(a 0))) (r : Rel) :
+    IsSelfComplementary (booleanRelation ar s r) := fun x =>
+  ⟨fun hx => hnot r (fun _ => x) (fun _ => hx),
+    fun hx => by simpa only [Bool.not_not] using hnot r (fun _ i => !(x i)) (fun _ => hx)⟩
+
 /-- The alphabet for Figure 1(a): the given four-ary relation and binary disequality. -/
 inductive Symbol where
   /-- The standardized relation. -/

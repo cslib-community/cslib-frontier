@@ -16,8 +16,8 @@ public import CslibFrontier.Computability.Circuit.Quantum.PhaseCode
 `PhaseGateCode.relabel` applies a total map of natural-numbered wire labels to the target and
 controls of a phase gate code. When that map agrees on the source register with an embedding into
 a larger register, decoding the relabelled codes gives exactly the original circuit mapped along
-the embedding (`Circuit.ofPhaseCodes_map_relabel`). This permits non-contiguous register layouts;
-the existing `GateCode.shift` covers only contiguous blocks.
+the embedding (`Circuit.ofPhaseCodes_map_relabel`), delegating ordinary gate codes to
+`GateCode.toPlacedGate?_relabel`. This permits non-contiguous register layouts.
 
 ## Main definitions
 
@@ -48,59 +48,14 @@ embedding with which the total relabelling agrees on the source register. -/
 theorem toPlacedGate?_relabel (e : Fin m ↪ Fin N) (ρ : ℕ → ℕ)
     (hρ : ∀ i : Fin m, ρ i = (e i : ℕ)) {c : PhaseGateCode} (hc : c.WellFormed m) :
     toPlacedGate? N (c.relabel ρ) = (toPlacedGate? m c).map (PlacedGate.mapWires e) := by
-  have hlt {i : ℕ} (hi : i < m) : ρ i < N := by
-    rw [hρ ⟨i, hi⟩]
-    exact (e ⟨i, hi⟩).isLt
+  have hlt {i : ℕ} (hi : i < m) : ρ i < N := by rw [hρ ⟨i, hi⟩]; exact (e ⟨i, hi⟩).isLt
   have hinj {i j : ℕ} (hi : i < m) (hj : j < m) (hij : i ≠ j) : ρ i ≠ ρ j := by
-    rw [hρ ⟨i, hi⟩, hρ ⟨j, hj⟩, Ne, Fin.val_inj, e.injective.eq_iff, Fin.mk.injEq]
-    exact hij
+    rw [hρ ⟨i, hi⟩, hρ ⟨j, hj⟩, Ne, Fin.val_inj, e.injective.eq_iff, Fin.mk.injEq]; exact hij
   have hemb {k : ℕ} (A : Fin k ↪ Fin m) (A' : Fin k ↪ Fin N) (hA : ∀ i, (A' i : ℕ) = ρ (A i)) :
       A' = A.trans e :=
     Function.Embedding.ext fun i => Fin.ext ((hA i).trans (hρ (A i)))
-  have key {k : ℕ} (U : Gate k) (A : Fin k ↪ Fin m) (A' : Fin k ↪ Fin N)
-      (hA : ∀ i, (A' i : ℕ) = ρ (A i)) :
-      (⟨k, U, A'⟩ : PlacedGate N) = PlacedGate.mapWires e ⟨k, U, A⟩ := by
-    rw [hemb A A' hA]
-    rfl
   match c, hc with
-  | (false, true, t, []), hc =>
-    have ht : t < m := hc.1
-    simp only [relabel, toPlacedGate?, GateCode.toPlacedGate?, ht, hlt ht, ↓reduceDIte,
-      List.map_nil, Option.map_some, Option.some.injEq]
-    exact key _ _ _ fun i => by fin_cases i; rfl
-  | (false, true, t, _ :: _), hc => exact absurd hc.2 (List.cons_ne_nil _ _)
-  | (false, false, t, []), hc =>
-    have ht : t < m := hc.2.2 t (List.mem_cons_self ..)
-    simp only [relabel, toPlacedGate?, GateCode.toPlacedGate?, ht, hlt ht, ↓reduceDIte,
-      List.map_nil, Option.map_some, Option.some.injEq]
-    exact key _ _ _ fun i => by fin_cases i; rfl
-  | (false, false, t, [c]), hc =>
-    obtain ⟨-, hnd, hw⟩ := hc
-    have ht : t < m := hw t (by simp)
-    have hcontrol : c < m := hw c (by simp)
-    have hct : c ≠ t := by simp at hnd; omega
-    simp only [relabel, toPlacedGate?, GateCode.toPlacedGate?, List.map_cons, List.map_nil,
-      dite_eq_left (show c < m ∧ t < m ∧ c ≠ t from ⟨hcontrol, ht, hct⟩),
-      dite_eq_left (show ρ c < N ∧ ρ t < N ∧ ρ c ≠ ρ t from
-        ⟨hlt hcontrol, hlt ht, hinj hcontrol ht hct⟩), Option.map_some, Option.some.injEq]
-    exact key _ _ _ fun i => by fin_cases i <;> rfl
-  | (false, false, t, [c₁, c₂]), hc =>
-    obtain ⟨-, hnd, hw⟩ := hc
-    have ht : t < m := hw t (by simp)
-    have hc₁ : c₁ < m := hw c₁ (by simp)
-    have hc₂ : c₂ < m := hw c₂ (by simp)
-    simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, List.nodup_nil,
-      not_false_eq_true, and_true] at hnd
-    simp only [relabel, toPlacedGate?, GateCode.toPlacedGate?, List.map_cons, List.map_nil,
-      dite_eq_left (show c₁ < m ∧ c₂ < m ∧ t < m ∧ c₁ ≠ c₂ ∧ c₁ ≠ t ∧ c₂ ≠ t by
-        omega),
-      dite_eq_left (show ρ c₁ < N ∧ ρ c₂ < N ∧ ρ t < N ∧ ρ c₁ ≠ ρ c₂ ∧ ρ c₁ ≠ ρ t ∧
-        ρ c₂ ≠ ρ t by
-          exact ⟨hlt hc₁, hlt hc₂, hlt ht, hinj hc₁ hc₂ (by omega),
-            hinj hc₁ ht (by omega), hinj hc₂ ht (by omega)⟩),
-      Option.map_some, Option.some.injEq]
-    exact key _ _ _ fun i => by fin_cases i <;> rfl
-  | (false, false, _, _ :: _ :: _ :: _), hc => exact absurd hc.1 (by simp)
+  | (false, _, _, _), hc => exact GateCode.toPlacedGate?_relabel e ρ hρ hc
   | (true, inv, t, []), hc =>
     have ht : t < m := hc.2.2 t (List.mem_cons_self ..)
     simp only [relabel, toPlacedGate?, ht, hlt ht, ↓reduceDIte, List.map_nil, Option.map_some,

@@ -20,8 +20,8 @@ The encrypted-key KEM of [BonehShoup2023], Exercise 12.5(f), has the advantage o
 adversary in the equal-length PKE CCA experiment restricted to the ciphertext space `ctSpace`. The
 reduction samples two independent keys, retains the first, and forwards the KEM adversary's
 adaptive decapsulation queries unchanged. Both experiments reject the exact challenge word and any
-word outside `ctSpace` with `[]` (`encOption encBits none`), and preserve `Option` replies inside
-`ctSpace`, including the distinction between `none` (`[]`) and `some []` (`[true]`).
+word outside `ctSpace` with `[]` (`encSilentOption encBits none`), and preserve `Option` replies
+inside `ctSpace`, including the distinction between `none` (`[]`) and `some []` (`[true]`).
 
 Only postchallenge KEM queries are claimed. The source PKE notion permits queries in both
 phases; this reduction uses zero queries in its first phase. Correctness and honest algorithm
@@ -217,7 +217,7 @@ theorem isPPTOn_kemCCAGames_encryptKeyEncaps
     (hencrypt : IsPPTOn (encProd encUnary (encProd encBits encBits)) encBits
       (fun p => encrypt p.1 p.2.1 p.2.2))
     (hdecrypt : ComputableInPolyTime (fun p => decrypt p.1 p.2.1 p.2.2)
-      (encProd encUnary (encProd encBits encBits)) (encOption encBits))
+      (encProd encUnary (encProd encBits encBits)) (encSilentOption encBits))
     (hdist : IsOraclePPT encBool distinguisher) :
     IsPPTOn encUnary encBool
       (kemCCARealGame ctSpace keyGen (encryptKeyEncaps keyLen encrypt) decrypt distinguisher) ∧
@@ -236,7 +236,7 @@ theorem isPPTOn_kemCCAGames_encryptKeyEncaps
   have hdecOn : ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool => if ctSpace p.1 p.2.2 then decrypt p.1 p.2.1 p.2.2
         else none)
-      (encProd encUnary (encProd encBits encBits)) (encOption encBits) :=
+      (encProd encUnary (encProd encBits encBits)) (encSilentOption encBits) :=
     ComputableInPolyTime.ite hspace hdecrypt (.const none)
   have hgame := isPPTOn_cca2GameOn
     (valid := fun _ _ (m₀ m₁ : List Bool) => m₀.length == m₁.length)

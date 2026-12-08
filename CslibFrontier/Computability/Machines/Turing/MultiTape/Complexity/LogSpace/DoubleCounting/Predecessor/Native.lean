@@ -31,7 +31,7 @@ namespace Turing.DoubleCounting.Predecessor
 open Cslib.DoubleCounting MultiTapeTM ComputableInSpace
 
 /-- One option tag followed by the binary predecessor count on success. -/
-abbrev encCountResult : Option ℕ ↪ List Bool := encOption encNat
+abbrev encCountResult : Option ℕ ↪ List Bool := encSilentOption encNat
 
 /-- Emit the result at a caller halt; active callees never finish the composite. -/
 @[expose] def finishResult {τ : Type} : State ⊕ (State × τ) → List Bool
@@ -135,7 +135,7 @@ theorem compute_of_callees {α τ : Type} {n : ℕ} (enc : α ↪ List Bool)
       (fun p => (QueryMachine.encStateRead encT p).length))
     (hh : ComputableInSpace N.halted encT encBool (fun t => (encT t).length))
     (hs : ComputableInSpace start encState encT (fun q => (encState q).length))
-    (ha : ComputableInSpace answer encT (encOption encBool) (fun t => (encT t).length))
+    (ha : ComputableInSpace answer encT (encSilentOption encBool) (fun t => (encT t).length))
     (D S : α → ℕ)
     (ht : ∀ a p, p.context = ctx → Bounded p → halted p = false →
       ∃ T, (∀ i < T, N.halted (N.runFrom (enc a) (start p) i) = false) ∧

@@ -95,13 +95,13 @@ structure WordSignatureScheme where
   /-- Deterministically verify a candidate signature `sig` on `msg` under public key `pk`. -/
   verify : List Bool → List Bool → List Bool → Bool
   /-- Key generation is uniformly strict PPT in the unary security parameter. -/
-  keyGen_ppt : IsPPTOn encUnary (encPair encBits encBits) keyGen
+  keyGen_ppt : IsPPTOn encUnary (encProd encBits encBits) keyGen
   /-- Signing is uniformly strict PPT in the encoded secret key and message. -/
-  sign_ppt : IsPPTOn (encPair encBits encBits) encBits (fun ⟨sk, msg⟩ => sign sk msg)
+  sign_ppt : IsPPTOn (encProd encBits encBits) encBits (fun ⟨sk, msg⟩ => sign sk msg)
   /-- Verification is computable in plain polynomial time on `(pk, msg, sig)`. -/
   verify_polyTime : ComputableInPolyTime
     (fun ⟨pk, msg, sig⟩ => verify pk msg sig)
-    (encPair encBits (encPair encBits encBits)) encBool
+    (encProd encBits (encProd encBits encBits)) encBool
   /-- Every signature produced by `sign` on any bit-string message under a supported key pair at
   security parameter `n` is accepted by `verify`. -/
   verify_sign : ∀ n pk sk, (pk, sk) ∈ (ProbComp.eval (keyGen n)).support →
@@ -115,7 +115,7 @@ attribute [program_certificate] keyGen_ppt sign_ppt verify_polyTime
 @[program_certificate, fun_prop]
 theorem isPPTOn_keyGen_comp (S : WordSignatureScheme) {γ : Type} {encIn : γ ↪ List Bool}
     {n : γ → ℕ} (hn : ComputableInPolyTime n encIn encUnary) :
-    IsPPTOn encIn (encPair encBits encBits) (fun a => S.keyGen (n a)) :=
+    IsPPTOn encIn (encProd encBits encBits) (fun a => S.keyGen (n a)) :=
   S.keyGen_ppt.preprocess hn
 
 @[program_certificate, fun_prop]
@@ -160,9 +160,9 @@ def eufCmaGame (S : WordSignatureScheme) (adversary : Forger) (n : ℕ) :
 -/
 @[program_certificate]
 theorem isPPTOn_run_signingOracle (S : WordSignatureScheme) {adversary : Forger}
-    (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
-    IsPPTOn (encPair encUnary (encPair encBits encBits))
-      (encPair (encPair encBits encBits) (encList encBits))
+    (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
+    IsPPTOn (encProd encUnary (encProd encBits encBits))
+      (encProd (encProd encBits encBits) (encList encBits))
       (fun ⟨n, pk, sk⟩ =>
         (OracleComp.interpret
           (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
@@ -173,12 +173,12 @@ theorem isPPTOn_run_signingOracle (S : WordSignatureScheme) {adversary : Forger}
 any oracle-PPT forger. -/
 @[program_certificate]
 theorem isPPTOn_eufCmaGame (S : WordSignatureScheme) {adversary : Forger}
-    (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
+    (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     IsPPTOn encUnary encBool (S.eufCmaGame adversary) := by
   let P := (ℕ × (List Bool × List Bool)) × ((List Bool × List Bool) × List (List Bool))
   let encP : P ↪ List Bool :=
-    encPair (encPair encUnary (encPair encBits encBits))
-      (encPair (encPair encBits encBits) (encList encBits))
+    encProd (encProd encUnary (encProd encBits encBits))
+      (encProd (encProd encBits encBits) (encList encBits))
   have hfresh : ComputableInPolyTime (fun pair : P => !pair.2.2.contains pair.2.1.1)
       encP encBool := by
     refine (ComputableInPolyTime.decide_not (ComputableInPolyTime.decide_mem
@@ -192,7 +192,7 @@ theorem isPPTOn_eufCmaGame (S : WordSignatureScheme) {adversary : Forger}
 auxiliary input. -/
 @[program_certificate]
 theorem isPPT_eufCmaGame (S : WordSignatureScheme) {adversary : Forger}
-    (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
+    (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     IsPPT encBool (fun n _ => S.eufCmaGame adversary n) :=
   ((S.isPPTOn_eufCmaGame hadversary).preprocess (ComputableInPolyTime.fst _ _)).isPPT
 
@@ -206,19 +206,19 @@ def EUFCMA (S : WordSignatureScheme) : Prop :=
   Game.Indistinguishable
     (fun adversary n => ProbComp.eval (S.eufCmaGame adversary n))
     (fun _ _ => PMF.pure false)
-    (IsOraclePPT (encPair encBits encBits))
+    (IsOraclePPT (encProd encBits encBits))
 
 /-- Unrestricted-message EUF-CMA security gives negligible forgery probability for every oracle-PPT
 forger. -/
 theorem EUFCMA.negligible {S : WordSignatureScheme} (h : S.EUFCMA)
-    (adversary : Forger) (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
+    (adversary : Forger) (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     Negligible (fun n => Game.succProbability (ProbComp.eval (S.eufCmaGame adversary n))) := by
   simpa only [Game.advantage_pure_false] using h adversary hadversary
 
 /-- Establish unrestricted-message EUF-CMA security by bounding every oracle-PPT forger's success
 probability. -/
 theorem EUFCMA.of_negligible {S : WordSignatureScheme}
-    (h : ∀ adversary, IsOraclePPT (encPair encBits encBits) adversary →
+    (h : ∀ adversary, IsOraclePPT (encProd encBits encBits) adversary →
       Negligible (fun n => Game.succProbability (ProbComp.eval (S.eufCmaGame adversary n)))) :
     S.EUFCMA := by
   intro adversary hadversary

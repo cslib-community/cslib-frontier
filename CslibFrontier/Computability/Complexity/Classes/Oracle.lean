@@ -196,11 +196,11 @@ and polynomially long certificates: `Cslib.Complexity.NP` with an oracle
 [Arora and Barak, Section 3.4][AroraBarak09]. -/
 def NPWithOracle (A : Set (List Bool)) (enc : α ↪ List Bool) : Set (Set α) :=
   {L | ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-    ComputableInPolyTimeWithOracle A V (encPair enc encBits) encBool ∧ IsVerifier enc p V L}
+    ComputableInPolyTimeWithOracle A V (encProd enc encBits) encBool ∧ IsVerifier enc p V L}
 
 theorem mem_NPWithOracle {A : Set (List Bool)} {enc : α ↪ List Bool} {L : Set α} :
     L ∈ NPWithOracle A enc ↔ ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-      ComputableInPolyTimeWithOracle A V (encPair enc encBits) encBool ∧ IsVerifier enc p V L :=
+      ComputableInPolyTimeWithOracle A V (encProd enc encBits) encBool ∧ IsVerifier enc p V L :=
   Iff.rfl
 
 /-- Every problem in `P` is in `P` relative to every oracle. -/

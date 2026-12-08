@@ -16,14 +16,7 @@ public import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Probabilistic.CoinTape
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
@@ -33,6 +26,7 @@ import Mathlib.Data.List.GetD
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Equivalence between one-way functions and one-time digital signatures, and necessity for EUF-CMA
@@ -121,11 +115,6 @@ namespace Cslib.Crypto
 open Filter ProbComp Probability Turing.MultiTapeTM
 open scoped NNReal ENNReal
 
-private theorem uConstMul {γ : Type} {encIn : γ ↪ List Bool} (c : ℕ) {f : γ → ℕ}
-    (hf : ComputableInPolyTime f encIn encUnary) :
-    ComputableInPolyTime (fun a => c * f a) encIn encUnary :=
-  ComputableInPolyTime.unary_mul.comp ((ComputableInPolyTime.const c).prod hf)
-
 private theorem computableInPolyTime_frames {γ : Type} {encIn : γ ↪ List Bool}
     {w : γ → List Bool} (hw : ComputableInPolyTime w encIn encBits) :
     ComputableInPolyTime (fun a => frames (w a)) encIn (encList encBits) :=
@@ -149,7 +138,7 @@ private noncomputable def sigToOwfForgerBody (S : SignatureScheme)
     (evaluate : ℕ → List Bool → List Bool × List Bool) (schedule : ℕ → ℕ)
     (adversary : Inverter) (n : ℕ) (pk : List Bool) : ProbComp (List Bool × List Bool) := do
   let size ← sampleDyadicIndex (schedule (n + 1))
-  let cand ← adversary size (encPair encUnary encBits (n, pk))
+  let cand ← adversary size (encProd encUnary encBits (n, pk))
   let msg := List.replicate n false
   let sig ← S.sign (evaluate n cand).2 msg
   return (msg, sig)
@@ -157,47 +146,14 @@ private noncomputable def sigToOwfForgerBody (S : SignatureScheme)
 private theorem isPPTOn_sigToOwfForgerBody (S : SignatureScheme)
     {evaluate : ℕ → List Bool → List Bool × List Bool}
     (heval : ComputableInPolyTime (fun p : ℕ × List Bool => evaluate p.1 p.2)
-      (encPair encUnary encBits) (encPair encBits encBits))
+      (encProd encUnary encBits) (encProd encBits encBits))
     {schedule : ℕ → ℕ} (hsched : ComputableInPolyTime schedule encUnary encUnary)
     {adversary : Inverter} (hadversary : IsPPT encBits adversary) :
-    IsPPTOn (encPair encUnary encBits) (encPair encBits encBits)
+    IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
       (fun p : ℕ × List Bool => sigToOwfForgerBody S evaluate schedule adversary p.1 p.2) := by
-  unfold sigToOwfForgerBody
-  have hidx : IsPPTOn (encPair encUnary encBits) encUnary
-      (fun p : ℕ × List Bool => sampleDyadicIndex (schedule (p.1 + 1))) :=
-    isPPTOn_sampleDyadicIndex (by fun_prop)
-  have hprep_cand : ComputableInPolyTime
-      (fun q : (ℕ × List Bool) × ℕ => (q.2, encPair encUnary encBits (q.1.1, q.1.2)))
-      (encPair (encPair encUnary encBits) encUnary) (encPair encUnary encBits) :=
-    (ComputableInPolyTime.snd (encPair encUnary encBits) encUnary).prod
-      (ComputableInPolyTime.fst (encPair encUnary encBits) encUnary).encoding_comp
-  have hcand : IsPPTOn (encPair (encPair encUnary encBits) encUnary) encBits
-      (fun q : (ℕ × List Bool) × ℕ =>
-        adversary q.2 (encPair encUnary encBits (q.1.1, q.1.2))) :=
-    hadversary.on.preprocess hprep_cand
-  have hn : ComputableInPolyTime
-      (fun r : ((ℕ × List Bool) × ℕ) × List Bool => r.1.1.1)
-      (encPair (encPair (encPair encUnary encBits) encUnary) encBits) encUnary := by
-    fun_prop
-  have hsk : ComputableInPolyTime
-      (fun r : ((ℕ × List Bool) × ℕ) × List Bool => (evaluate r.1.1.1 r.2).2)
-      (encPair (encPair (encPair encUnary encBits) encUnary) encBits) encBits :=
-    (ComputableInPolyTime.snd encBits encBits).comp (heval.comp
-      (hn.prod (ComputableInPolyTime.snd
-        (encPair (encPair encUnary encBits) encUnary) encBits)))
-  have hmsg : ComputableInPolyTime
-      (fun r : ((ℕ × List Bool) × ℕ) × List Bool => List.replicate r.1.1.1 false)
-      (encPair (encPair (encPair encUnary encBits) encUnary) encBits) encBits :=
-    (ComputableInPolyTime.bitsReplicate false).comp hn
-  have hsig : IsPPTOn (encPair (encPair (encPair encUnary encBits) encUnary) encBits)
-      (encPair encBits encBits)
-      (fun r : ((ℕ × List Bool) × ℕ) × List Bool => do
-        let sig ← S.sign (evaluate r.1.1.1 r.2).2 (List.replicate r.1.1.1 false)
-        return (List.replicate r.1.1.1 false, sig)) :=
-    (S.isPPTOn_sign_comp hsk hmsg).bind_with
-      ((hmsg.comp (ComputableInPolyTime.fst _ encBits)).prod
-        (ComputableInPolyTime.snd _ encBits)).isPPTOn
-  exact hidx.bind_with (hcand.bind_with hsig)
+  have := isPPTOn_sampleDyadicIndex (input := encProd encUnary encBits)
+    (bound := fun p : ℕ × List Bool => schedule (p.1 + 1)) (by realize_ppt)
+  realize_ppt [sigToOwfForgerBody]
 
 /-- Any digital signature scheme that is existentially unforgeable under one-time chosen-message
 attack (`OneTimeEUFCMA`) implies the existence of a one-way function. -/
@@ -207,24 +163,18 @@ theorem SignatureScheme.OneTimeEUFCMA.exists_oneWay {S : SignatureScheme}
   let schedule (n : ℕ) : ℕ := c * (n + 1) ^ d + n + 1
   let param (size : ℕ) : ℕ := GeneratorReindex.parameter schedule size
   let f (seed : List Bool) : List Bool :=
-    encPair encUnary encBits (param seed.length, (evaluate (param seed.length) seed).1)
+    encProd encUnary encBits (param seed.length, (evaluate (param seed.length) seed).1)
   have hsched : ComputableInPolyTime schedule encUnary encUnary := by
-    dsimp only [schedule]; fun_prop
+    realize_ppt [schedule]
   have hparam_unary : ComputableInPolyTime param encUnary encUnary :=
     GeneratorReindex.isPolyTime_parameter hsched .id'
-  have hparam : ComputableInPolyTime (fun seed : List Bool => param seed.length)
-      encBits encUnary :=
-    hparam_unary.comp ComputableInPolyTime.length_bits
-  have hpk : ComputableInPolyTime
-      (fun seed : List Bool => (evaluate (param seed.length) seed).1) encBits encBits :=
-    (ComputableInPolyTime.fst encBits encBits).comp (heval.comp (hparam.prod .id'))
-  have hf : ComputableInPolyTime f encBits encBits :=
-    (hparam.prod hpk).encoding_comp
+  have hf : ComputableInPolyTime f encBits encBits := by
+    realize_ppt [f]
   refine ⟨f, OneWay.of_inversion_negligible hf ?_⟩
   intro adversary hadversary
   let forger : Forger := fun n pk =>
     ProbOracleComp.sample (sigToOwfForgerBody S evaluate schedule adversary n pk)
-  have hforger : IsOraclePPT (encPair encBits encBits) forger :=
+  have hforger : IsOraclePPT (encProd encBits encBits) forger :=
     (isPPTOn_sigToOwfForgerBody S heval hsched hadversary).isOraclePPTOn.isOraclePPT
   have hforger_neg := hS.negligible forger hforger
   have hscaled : Negligible (fun n =>
@@ -249,7 +199,7 @@ theorem SignatureScheme.OneTimeEUFCMA.exists_oneWay {S : SignatureScheme}
     (GeneratorReindex.lt_length_succ_parameter hge size).trans (lt_dyadicSize (schedule (n + 1)))
   let trial (idx : ℕ) : PMF Bool := do
     let keys ← ProbComp.eval (S.keyGen n)
-    let cand ← ProbComp.eval (adversary idx (encPair encUnary encBits (n, keys.1)))
+    let cand ← ProbComp.eval (adversary idx (encProd encUnary encBits (n, keys.1)))
     (ProbComp.eval (S.sign (evaluate n cand).2 (List.replicate n false))).map fun sig =>
       S.verify keys.1 (List.replicate n false) sig
   have hgame_eq : ProbComp.eval (S.eufOneTimeGame forger n) =
@@ -268,13 +218,13 @@ theorem SignatureScheme.OneTimeEUFCMA.exists_oneWay {S : SignatureScheme}
     simp only [pmf_norm, BitString.eval_sampleList]
     refine PMF.bind_apply_mono_on_support _ true fun seed hseed => ?_
     have hseed_len : seed.length = size := BitString.length_of_mem_support_uniformList hseed
-    have hf_seed : f seed = encPair encUnary encBits (n, (evaluate n seed).1) := by
+    have hf_seed : f seed = encProd encUnary encBits (n, (evaluate n seed).1) := by
       simp [f, hseed_len, n]
     rw [hf_seed]
     refine PMF.bind_apply_mono_on_support _ true fun cand _ => ?_
-    by_cases hwin : (f cand == encPair encUnary encBits (n, (evaluate n seed).1)) = true
+    by_cases hwin : (f cand == encProd encUnary encBits (n, (evaluate n seed).1)) = true
     · rw [hwin]
-      have hinj := (encPair encUnary encBits).injective (beq_iff_eq.mp hwin)
+      have hinj := (encProd encUnary encBits).injective (beq_iff_eq.mp hwin)
       have hparam_cand : param cand.length = n := congrArg Prod.fst hinj
       have hpk_cand : (evaluate n cand).1 = (evaluate n seed).1 :=
         hparam_cand ▸ congrArg Prod.snd hinj
@@ -331,87 +281,26 @@ be on a fresh message and `lamportInverter` uses the same `frames` decoder. -/
       (sigWords.getD i []).length == msg.length &&
         f (sigWords.getD i []) == pkWords.getD (2 * i + (msg.getD i false).toNat) []
 
-private theorem computableInPolyTime_lamportSlot {γ : Type} {encIn : γ ↪ List Bool}
-    {words : γ → List (List Bool)} {msg : γ → List Bool}
-    (hwords : ComputableInPolyTime words encIn (encList encBits))
-    (hmsg : ComputableInPolyTime msg encIn encBits) :
-    ComputableInPolyTime
-      (fun a : γ × ℕ => (words a.1).getD (2 * a.2 + ((msg a.1).getD a.2 false).toNat) [])
-      (encPair encIn encUnary) encBits := by
-  have hp1 := ComputableInPolyTime.fst encIn encUnary
-  have hi := ComputableInPolyTime.snd encIn encUnary
-  exact ComputableInPolyTime.listGetDWithInput (hwords.comp hp1)
-    (ComputableInPolyTime.unary_add.comp ((uConstMul 2 hi).prod
-      ((ComputableInPolyTime.of_finite Bool.toNat).comp
-        (ComputableInPolyTime.bitsGetDWithInput (hmsg.comp hp1) hi false))))
-    []
+attribute [local fun_prop] computableInPolyTime_frames IsPPTOn.replicate
 
 @[program_certificate]
 theorem isPPTOn_lamportKeyGen {f : List Bool → List Bool}
     (hf : ComputableInPolyTime f encBits encBits) :
-    IsPPTOn encUnary (encPair encBits encBits) (lamportKeyGen f) := by
-  unfold lamportKeyGen
-  have hrep : IsPPTOn encUnary (encList encBits)
-      (fun n : ℕ => OracleComp.replicate (2 * n) (BitString.sampleList n)) :=
-    (ComputableInPolyTime.id'.sampleList).replicate (uConstMul 2 .id')
-  have hpost : ComputableInPolyTime
-      (fun skWords : List (List Bool) => (encList encBits (skWords.map f), encList encBits skWords))
-      (encList encBits) (encPair encBits encBits) :=
-    (ComputableInPolyTime.map hf).encoding_comp.prod ComputableInPolyTime.id'.encoding_comp
-  exact hrep.bind hpost.isPPTOn
+    IsPPTOn encUnary (encProd encBits encBits) (lamportKeyGen f) := by
+  ppt [lamportKeyGen]
 
 @[program_certificate]
 theorem isPPTOn_lamportSign :
-    IsPPTOn (encPair encBits encBits) encBits (fun p => lamportSign p.1 p.2) := by
-  have hsk := computableInPolyTime_frames (ComputableInPolyTime.fst encBits encBits)
-  have hmsg := ComputableInPolyTime.snd encBits encBits
-  have hmsg_len := ComputableInPolyTime.length_bits.comp hmsg
-  have hbody := (ComputableInPolyTime.mapWithInput (encA := encUnary)
-      (f := fun (p : List Bool × List Bool) i =>
-        (frames p.1).getD (2 * i + (p.2.getD i false).toNat) [])
-      (ComputableInPolyTime.range.comp hmsg_len)
-      (computableInPolyTime_lamportSlot hsk hmsg)).encoding_comp
-  exact (ComputableInPolyTime.ite'
-    (ComputableInPolyTime.unary_beq
-      ((ComputableInPolyTime.length_list encBits).comp hsk)
-      (uConstMul 2 hmsg_len))
-    hbody (.const [])).isPPTOn
+    IsPPTOn (encProd encBits encBits) encBits (fun p => lamportSign p.1 p.2) := by
+  realize_ppt [lamportSign]
 
 @[program_certificate]
 theorem computableInPolyTime_lamportVerify {f : List Bool → List Bool}
     (hf : ComputableInPolyTime f encBits encBits) :
     ComputableInPolyTime
       (fun p : List Bool × List Bool × List Bool => lamportVerify f p.1 p.2.1 p.2.2)
-      (encPair encBits (encPair encBits encBits)) encBool := by
-  let encIn := encPair encBits (encPair encBits encBits)
-  have hpk := computableInPolyTime_frames
-    (ComputableInPolyTime.fst encBits (encPair encBits encBits))
-  have hrest := ComputableInPolyTime.snd encBits (encPair encBits encBits)
-  have hmsg := (ComputableInPolyTime.fst encBits encBits).comp hrest
-  have hsig := computableInPolyTime_frames
-    ((ComputableInPolyTime.snd encBits encBits).comp hrest)
-  have hmsg_len := ComputableInPolyTime.length_bits.comp hmsg
-  have hp1 := ComputableInPolyTime.fst encIn encUnary
-  have hi := ComputableInPolyTime.snd encIn encUnary
-  have hsigWord := ComputableInPolyTime.listGetDWithInput (hsig.comp hp1) hi []
-  have hlenCheck := ComputableInPolyTime.unary_beq
-    (ComputableInPolyTime.length_bits.comp hsigWord) (hmsg_len.comp hp1)
-  have hfCheck := (hf.comp hsigWord).beq (computableInPolyTime_lamportSlot hpk hmsg)
-  have hall := ComputableInPolyTime.allWithInput (encA := encUnary)
-    (test := fun (p : List Bool × List Bool × List Bool) i =>
-      ((frames p.2.2).getD i []).length == p.2.1.length &&
-        f ((frames p.2.2).getD i []) ==
-          (frames p.1).getD (2 * i + (p.2.1.getD i false).toNat) [])
-    (ComputableInPolyTime.range.comp hmsg_len)
-    (ComputableInPolyTime.bool_and.comp (hlenCheck.prod hfCheck))
-  exact ComputableInPolyTime.bool_and.comp
-    ((ComputableInPolyTime.bool_and.comp
-      ((ComputableInPolyTime.unary_beq
-        ((ComputableInPolyTime.length_list encBits).comp hpk)
-        (uConstMul 2 hmsg_len)).prod
-        (ComputableInPolyTime.unary_beq
-          ((ComputableInPolyTime.length_list encBits).comp hsig)
-          hmsg_len))).prod hall)
+      (encProd encBits (encProd encBits encBits)) encBool := by
+  realize_ppt [lamportVerify]
 
 @[simp]
 private theorem frames_encList_bits (l : List (List Bool)) :
@@ -546,37 +435,9 @@ private theorem exists_unqueried_index {n : ℕ} (hn : 1 ≤ n) {msg : List Bool
 @[program_certificate]
 theorem isPPTOn_lamportSimKeys {f : List Bool → List Bool}
     (hf : ComputableInPolyTime f encBits encBits) :
-    IsPPTOn (encPair (encPair encUnary encBits) encUnary) (encPair encBits encBits)
+    IsPPTOn (encProd (encProd encUnary encBits) encUnary) (encProd encBits encBits)
       (fun q : (ℕ × List Bool) × ℕ => lamportSimKeys f q.1.1 q.2 q.1.2) := by
-  unfold lamportSimKeys
-  let encQ := encPair (encPair encUnary encBits) encUnary
-  let encR := encPair encQ (encList encBits)
-  have hq1 := ComputableInPolyTime.fst (encPair encUnary encBits) encUnary
-  have hn := (ComputableInPolyTime.fst encUnary encBits).comp hq1
-  have hj := ComputableInPolyTime.snd (encPair encUnary encBits) encUnary
-  have hfront : IsPPTOn encQ (encList encBits)
-      (fun q : (ℕ × List Bool) × ℕ => OracleComp.replicate q.2 (BitString.sampleList q.1.1)) :=
-    hn.sampleList.replicate hj
-  have hp1 := ComputableInPolyTime.fst encQ (encList encBits)
-  have hn' := hn.comp hp1
-  have hcnt := ComputableInPolyTime.unary_sub.comp
-    ((ComputableInPolyTime.unary_sub.comp
-      ((uConstMul 2 hn').prod (hj.comp hp1))).prod (.const 1))
-  have hback : IsPPTOn encR (encList encBits)
-      (fun r : ((ℕ × List Bool) × ℕ) × List (List Bool) =>
-        OracleComp.replicate (2 * r.1.1.1 - r.1.2 - 1) (BitString.sampleList r.1.1.1)) :=
-    hn'.sampleList.replicate hcnt
-  have hs1 := ComputableInPolyTime.fst encR (encList encBits)
-  have hfront_proj := (ComputableInPolyTime.snd encQ (encList encBits)).comp hs1
-  have hback_proj := ComputableInPolyTime.snd encR (encList encBits)
-  have hy_proj := (ComputableInPolyTime.snd encUnary encBits).comp (hq1.comp (hp1.comp hs1))
-  have hmap_f := ComputableInPolyTime.map hf
-  have hpk_list := ComputableInPolyTime.listAppend' (hmap_f.comp hfront_proj)
-    (ComputableInPolyTime.cons' hy_proj (hmap_f.comp hback_proj))
-  have hsk_list := ComputableInPolyTime.listAppend' hfront_proj
-    (ComputableInPolyTime.cons' (ComputableInPolyTime.const []) hback_proj)
-  have hpost := hpk_list.encoding_comp.prod hsk_list.encoding_comp
-  exact hfront.bind_with (hback.bind_with hpost.isPPTOn)
+  realize_ppt [lamportSimKeys]
 
 /-- Reduction that inverts `f` on challenge `y` at security parameter `n` by embedding `y` at a
 uniformly sampled index `j < dyadicSize (2 * n)`. When `j < 2 * n`, embed `y` in slot `j` of a
@@ -586,43 +447,27 @@ Lamport public key and run a one-time forger; otherwise return the empty word. -
     (n : ℕ) (y : List Bool) : ProbComp (List Bool) := do
   let j ← sampleDyadicIndex (2 * n)
   if j < 2 * n then do
-    let keys ← lamportSimKeys f n j y
-    let out ← (OracleComp.interpret
+    let (pk, sk) ← lamportSimKeys f n j y
+    let ((_, sig), _) ← (OracleComp.interpret
       (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-        ((lamportScheme f hf).oneTimeSigningOracle n keys.2)) (adversary n keys.1)).run []
-    let msig := out.1
-    return (frames msig.2).getD (j / 2) []
+        ((lamportScheme f hf).oneTimeSigningOracle n sk)) (adversary n pk)).run []
+    return (frames sig).getD (j / 2) []
   else
     return []
 
 theorem isPPT_lamportInverter {f : List Bool → List Bool}
     (hf : ComputableInPolyTime f encBits encBits) {adversary : Forger}
-    (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
+    (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     IsPPT encBits (lamportInverter f hf adversary) := by
-  have hrun_base := (lamportScheme f hf).isPPTOn_run_oneTimeSigningOracle hadversary
-  have hj : IsPPTOn (encPair encUnary encBits) encUnary
-      (fun p : ℕ × List Bool => sampleDyadicIndex (2 * p.1)) :=
-    isPPTOn_sampleDyadicIndex (by fun_prop)
-  have hkeys := isPPTOn_lamportSimKeys hf
-  let encQ := encPair (encPair encUnary encBits) encUnary
-  let encCallIn := encPair encQ (encPair encBits encBits)
-  let encOut := encPair (encPair encBits encBits) (encList encBits)
-  have hp1 := ComputableInPolyTime.fst encQ (encPair encBits encBits)
-  have hq_n := (ComputableInPolyTime.fst encUnary encBits).comp
-    (ComputableInPolyTime.fst (encPair encUnary encBits) encUnary)
-  have hq_j := ComputableInPolyTime.snd (encPair encUnary encBits) encUnary
-  have hprep := (hq_n.comp hp1).prod
-    (ComputableInPolyTime.snd encQ (encPair encBits encBits))
-  have hsig := (ComputableInPolyTime.snd encBits encBits).comp
-    ((ComputableInPolyTime.fst (encPair encBits encBits) (encList encBits)).comp
-      (ComputableInPolyTime.snd encCallIn encOut))
-  have hj_proj := hq_j.comp (hp1.comp (ComputableInPolyTime.fst encCallIn encOut))
-  have hpost := ComputableInPolyTime.listGetDWithInput (computableInPolyTime_frames hsig)
-    ((ComputableInPolyTime.unary_div_const 2).comp hj_proj) []
-  exact (hj.bind_with (IsPPTOn.ite
-    (ComputableInPolyTime.unary_lt' hq_j (uConstMul 2 hq_n))
-    (hkeys.bind_with ((hrun_base.preprocess hprep).bind_with hpost.isPPTOn))
-    (ComputableInPolyTime.const []).isPPTOn)).isPPT
+  have := (lamportScheme f hf).isPPTOn_run_oneTimeSigningOracle hadversary
+  have := isPPTOn_lamportSimKeys hf
+  have hj := isPPTOn_sampleDyadicIndex (input := encProd encUnary encBits)
+    (bound := fun p : ℕ × List Bool => 2 * p.1) (by realize_ppt)
+  have := ComputableInPolyTime.unary_div_const 2
+  unfold lamportInverter
+  exact (hj.bind_with
+    (IsPPTOn.ite (ComputableInPolyTime.unary_lt' (by realize_ppt) (by realize_ppt))
+      (by realize_ppt) (by realize_ppt))).isPPT
 
 private theorem map_true_le_sum_of_pointwise {β : Type*} {m : ℕ}
     (p : PMF β) (win : β → Bool) (q : ℕ → PMF β) (invWin : ℕ → β → Bool)
@@ -800,9 +645,7 @@ theorem succProbability_eufOneTimeGame_lamport_le {f : List Bool → List Bool}
         μ.bind (fun w => (runWith (pkOf w) (dummySkOf w j)).map (invWin w j)) = trial j := by
       dsimp only [μ, trial, inverterAt]
       rw [eval_replicate_split (BitString.sampleList n) hj]
-      simp only [hj, ↓reduceIte, BitString.eval_sampleList, lamportSimKeys, ProbComp.eval_bind,
-        ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.bind_bind, PMF.bind_map, PMF.pure_bind,
-        PMF.map_bind, Function.comp_def]
+      simp only [hj, ↓reduceIte, BitString.eval_sampleList, lamportSimKeys, pmf_norm]
       refine PMF.bind_congr_on_support _ _ _ fun xStar _ => ?_
       refine PMF.bind_congr_on_support _ _ _ fun front hfront => ?_
       have hfront_len : front.length = j :=
@@ -818,7 +661,7 @@ theorem succProbability_eufOneTimeGame_lamport_le {f : List Bool → List Bool}
         rw [← hfront_len, List.getD_append_right _ _ _ _ le_rfl,
           Nat.sub_self, List.getD_cons_zero]
       simp only [runWith, lamportRunWith, S, invWin, lamportInvWin, hpk_eq, hsk_eq, hget_eq,
-        PMF.map, PMF.pure_bind, Function.comp_def]
+        PMF.map, Function.comp_def]
     have hgame_real : ProbComp.eval (S.eufOneTimeGame adversary n) =
         μ.bind (fun w => (runWith (pkOf w) (realSkOf w)).map (win w)) := by
       simp only [SignatureScheme.eufOneTimeGame, S, lamportScheme, lamportKeyGen, μ, pkOf,

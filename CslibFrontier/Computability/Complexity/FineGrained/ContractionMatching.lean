@@ -232,9 +232,9 @@ private theorem permanentRow_polyTime :
       (fun p : List (List Bool) × ℕ => (⟨(),
         ((List.range p.1.length).filter (rowEntry p.1 p.2)).map
           fun j => p.2 * p.1.length + j⟩ : Constraint Unit ℕ))
-      (encPair (encList encBits) encUnary) (encConstraint encUnit encUnary) := by
+      (encProd (encList encBits) encUnary) (encConstraint encUnit encUnary) := by
   have hlen := (length_list encBits).comp (fst (encList encBits) encUnary)
-  have hp := id' (encIn := encPair (encPair (encList encBits) encUnary) encUnary)
+  have hp := id' (encIn := encProd (encProd (encList encBits) encUnary) encUnary)
   exact encConstraint_mk_polyTime (const ()) (mapWithInput (filterWithInput
     (test := fun (p : List (List Bool) × ℕ) j => rowEntry p.1 p.2 j) (range.comp hlen)
     (rowEntry_polyTime hp.fst'.fst' hp.fst'.snd' hp.snd'))
@@ -245,9 +245,9 @@ private theorem permanentColumn_polyTime :
       (fun p : List (List Bool) × ℕ => (⟨(),
         ((List.range p.1.length).filter fun i => rowEntry p.1 i p.2).map
           fun i => i * p.1.length + p.2⟩ : Constraint Unit ℕ))
-      (encPair (encList encBits) encUnary) (encConstraint encUnit encUnary) := by
+      (encProd (encList encBits) encUnary) (encConstraint encUnit encUnary) := by
   have hlen := (length_list encBits).comp (fst (encList encBits) encUnary)
-  have hp := id' (encIn := encPair (encPair (encList encBits) encUnary) encUnary)
+  have hp := id' (encIn := encProd (encProd (encList encBits) encUnary) encUnary)
   exact encConstraint_mk_polyTime (const ()) (mapWithInput (filterWithInput
     (test := fun (p : List (List Bool) × ℕ) i => rowEntry p.1 i p.2) (range.comp hlen)
     (rowEntry_polyTime hp.fst'.fst' hp.snd' hp.fst'.snd'))

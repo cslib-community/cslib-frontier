@@ -13,6 +13,7 @@ public import CslibFrontier.Logics.Propositional.Frege.Resolution
 public import CslibFrontier.Logics.Propositional.Resolution.Pigeonhole
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Logics.Propositional.Frege.Counting
+import CslibFrontier.Tactic.CircuitBound
 
 /-!
 # Polynomial-size Frege refutations of the pigeonhole principle
@@ -146,12 +147,7 @@ private def hyb (n ℓ t : ℕ) : ℕ → Formula (Fin (n + 1) × Fin n) :=
   fun i => if i < n + 1 then (if i < t then qf n i (ℓ + 1) else qf n i ℓ) else ⊥
 
 private theorem hyb_size {n ℓ : ℕ} (hℓ : ℓ ≤ n) (t i : ℕ) : (hyb n ℓ t i).size ≤ 2 * n + 3 := by
-  unfold hyb
-  split
-  · split
-    · rw [qf_size]; omega
-    · rw [qf_size]; omega
-  · simp only [Proposition.size]; omega
+  circuit_bound [hyb, qf_size, Proposition.size]
 
 private theorem hyb_succ_agree (n ℓ t i : ℕ) (hi : i ≠ t) : hyb n ℓ t i = hyb n ℓ (t + 1) i := by
   unfold hyb
@@ -296,11 +292,8 @@ private theorem php_row {n : ℕ} (i : ℕ) (hi : i < n + 1) :
     (List.finRange n).map fun j => Proposition.neg (var (⟨i, hi⟩, j))
   have hΔ_len : Δ.length = n := by simp [Δ]
   have hΔ_sz : proofSize Δ ≤ 3 * n := by
-    have h := proofSize_le_mul (L := Δ) (w := 3) fun δ hδ => by
-      obtain ⟨j, _, rfl⟩ := List.mem_map.mp hδ
-      simp [Proposition.size]
-    rw [hΔ_len, Nat.mul_comm] at h
-    exact h
+    circuit_bound [proofSize, Δ, List.map_map, Function.comp_apply, Proposition.size,
+      List.length_finRange]
   have hcl : DerivableInSizeAndWidth Γ' (imps Δ ⊥) 1 (4 * n + 1) := by
     have h0 := DerivableInSizeAndWidth.hyp (Γ := Γ') hcl_mem
     rw [htoF] at h0
@@ -564,50 +557,6 @@ private theorem php_refute {n D : ℕ} (hD : n + 1 ≤ 2 ^ D) :
 
 /-! ### Explicit polynomial symbol-size bound -/
 
-/-- `PolyPow2 Z a e k`: `a ≤ 2 ^ e * Z ^ k` (keeping all exponents small in the kernel). -/
-private def PolyPow2 (Z a e k : ℕ) : Prop := a ≤ 2 ^ e * Z ^ k
-
-private theorem PolyPow2.weaken {Z a e k e' k' : ℕ} (hZ : 1 ≤ Z) (h : PolyPow2 Z a e k)
-    (he : e ≤ e') (hk : k ≤ k') : PolyPow2 Z a e' k' :=
-  Nat.le_trans h
-    (Nat.mul_le_mul (Nat.pow_le_pow_right (by decide) he) (Nat.pow_le_pow_right hZ hk))
-
-private theorem PolyPow2.mul {Z a b e₁ e₂ k₁ k₂ : ℕ} (h₁ : PolyPow2 Z a e₁ k₁)
-    (h₂ : PolyPow2 Z b e₂ k₂) : PolyPow2 Z (a * b) (e₁ + e₂) (k₁ + k₂) := by
-  have h := Nat.mul_le_mul h₁ h₂
-  unfold PolyPow2
-  rw [Nat.pow_add, Nat.pow_add, Nat.mul_mul_mul_comm]
-  exact h
-
-private theorem PolyPow2.add_of {Z a b e₁ e₂ k₁ k₂ : ℕ} (hZ : 1 ≤ Z) (h₁ : PolyPow2 Z a e₁ k₁)
-    (h₂ : PolyPow2 Z b e₂ k₂) : PolyPow2 Z (a + b) (max e₁ e₂ + 1) (max k₁ k₂) := by
-  have h₁' := h₁.weaken hZ (le_max_left e₁ e₂) (le_max_left k₁ k₂)
-  have h₂' := h₂.weaken hZ (le_max_right e₁ e₂) (le_max_right k₁ k₂)
-  unfold PolyPow2 at h₁' h₂' ⊢
-  rw [Nat.pow_succ, Nat.mul_two, Nat.add_mul]
-  exact Nat.add_le_add h₁' h₂'
-
-private theorem PolyPow2.const {Z : ℕ} (_hZ : 1 ≤ Z) (c e : ℕ) (hc : c ≤ 2 ^ e) :
-    PolyPow2 Z c e 0 := by
-  unfold PolyPow2
-  rw [Nat.pow_zero, Nat.mul_one]
-  exact hc
-
-private theorem PolyPow2.of_le {Z a b e k : ℕ} (h : a ≤ b) (hb : PolyPow2 Z b e k) :
-    PolyPow2 Z a e k :=
-  Nat.le_trans h hb
-
-private theorem PolyPow2.self (Z : ℕ) : PolyPow2 Z Z 0 1 := by
-  unfold PolyPow2
-  rw [Nat.pow_zero, Nat.one_mul, Nat.pow_one]
-
-private theorem PolyPow2.pow {Z a e k : ℕ} (h : PolyPow2 Z a e k) (m : ℕ) :
-    PolyPow2 Z (a ^ m) (e * m) (k * m) := by
-  have h' := Nat.pow_le_pow_left h m
-  unfold PolyPow2
-  rw [Nat.pow_mul, Nat.pow_mul, ← Nat.mul_pow]
-  exact h'
-
 private theorem exists_height (m : ℕ) (hm : 1 ≤ m) : ∃ D : ℕ, m ≤ 2 ^ D ∧ 2 ^ D ≤ 2 * m := by
   refine ⟨Nat.log 2 m + 1, (Nat.lt_pow_succ_log_self (by decide : 1 < 2) m).le, ?_⟩
   rw [Nat.pow_succ, Nat.mul_comm]
@@ -618,128 +567,96 @@ private theorem php_size_bound {n D : ℕ} (h₂ : 2 ^ D ≤ 2 * (n + 1)) :
   set Z : ℕ := 2 * (n + 2)
   have hZ : 1 ≤ Z := by omega
   have hDlt : D < 2 ^ D := Nat.lt_two_pow_self
-  have hQ : PolyPow2 Z (2 ^ D) 0 1 := PolyPow2.of_le (by omega) (PolyPow2.self Z)
-  have hD : PolyPow2 Z D 0 1 := PolyPow2.of_le (by omega) (PolyPow2.self Z)
-  have hn : PolyPow2 Z n 0 1 := PolyPow2.of_le (by omega) (PolyPow2.self Z)
-  -- `90 ^ D ≤ 128 ^ D = (2 ^ D) ^ 7 ≤ Z ^ 7`
-  have h90 : PolyPow2 Z (90 ^ D) 0 7 := by
-    have e : (128 : ℕ) ^ D = (2 ^ D) ^ 7 := by
-      rw [show (128 : ℕ) = 2 ^ 7 by decide, ← Nat.pow_mul, Nat.mul_comm 7 D, Nat.pow_mul]
-    have h : PolyPow2 Z ((2 ^ D) ^ 7) 0 7 := (hQ.pow 7).weaken hZ (by omega) (by omega)
-    rw [← e] at h
-    exact PolyPow2.of_le (Nat.pow_le_pow_left (by decide) D) h
-  have hE : PolyPow2 Z (phpE n D) 1 8 := by
-    unfold phpE
-    have h3 : PolyPow2 Z (2 * n + 3) 0 1 := PolyPow2.of_le (by omega) (PolyPow2.self Z)
-    exact (((PolyPow2.const hZ 2 1 (by decide)).mul h90).mul h3).weaken hZ (by omega) (by omega)
-  have hp1 : PolyPow2 Z (2 ^ (D + 1)) 1 1 := by
-    rw [Nat.pow_succ]
-    exact (hQ.mul (PolyPow2.const hZ 2 1 (by decide))).weaken hZ (by omega) (by omega)
-  have hp2 : PolyPow2 Z (2 ^ (2 * D + 4)) 4 2 := by
-    rw [Nat.pow_add, Nat.two_mul, Nat.pow_add]
-    exact ((hQ.mul hQ).mul (PolyPow2.const hZ (2 ^ 4) 4 le_rfl)).weaken hZ (by omega) (by omega)
-  have hp3 : PolyPow2 Z (2 ^ (3 * D + 5)) 5 3 := by
-    rw [Nat.pow_add, show 3 * D = D + D + D by omega, Nat.pow_add, Nat.pow_add]
-    exact (((hQ.mul hQ).mul hQ).mul (PolyPow2.const hZ (2 ^ 5) 5 le_rfl)).weaken hZ
-      (by omega) (by omega)
-  -- `ttSize D (phpE n D)` and `phpW n D`
-  have htt : PolyPow2 Z (ttSize D (phpE n D)) 8 10 := by
-    unfold ttSize
-    have h1 := ((PolyPow2.const hZ 2 1 (by decide)).mul hE).add_of hZ
-      (PolyPow2.const hZ 8 3 (by decide))
-    exact (hp2.mul h1).weaken hZ (by omega) (by omega)
-  have hW : PolyPow2 Z (phpW n D) 25 10 := by
-    unfold phpW countWidth
-    have h35 : PolyPow2 Z (3 * D + 5) 4 1 :=
-      (((PolyPow2.const hZ 3 2 (by decide)).mul hD).add_of hZ
-        (PolyPow2.const hZ 5 3 (by decide))).weaken hZ (by omega) (by omega)
-    have h1 : PolyPow2 Z ((3 * D + 5) * phpE n D) 5 9 :=
-      (h35.mul hE).weaken hZ (by omega) (by omega)
-    have h2 : PolyPow2 Z (3 * (3 * D + 5)) 6 1 :=
-      ((PolyPow2.const hZ 3 2 (by decide)).mul h35).weaken hZ (by omega) (by omega)
-    have h3 : PolyPow2 Z (4 * ttSize D (phpE n D) + 12) 11 10 :=
-      (((PolyPow2.const hZ 4 2 (by decide)).mul htt).add_of hZ
-        (PolyPow2.const hZ 12 4 (by decide))).weaken hZ (by omega) (by omega)
-    have hsum : PolyPow2 Z
-        ((3 * D + 5) * phpE n D + 3 * (3 * D + 5) + (4 * ttSize D (phpE n D) + 12)) 12 10 :=
-      ((h1.add_of hZ h2).add_of hZ h3).weaken hZ (by omega) (by omega)
-    exact (((PolyPow2.const hZ 3000 12 (by decide)).mul hsum).add_of hZ
-      (PolyPow2.const hZ 8000 13 (by decide))).weaken hZ (by omega) (by omega)
-  -- `bacLines D`
-  have htm : PolyPow2 Z (ttSize D (90 * 2 ^ D)) 13 3 := by
-    unfold ttSize
-    have ha := ((PolyPow2.const hZ 2 1 (by decide)).mul
-      ((PolyPow2.const hZ 90 7 (by decide)).mul hQ)).add_of hZ
-        (PolyPow2.const hZ 8 3 (by decide))
-    exact (hp2.mul ha).weaken hZ (by omega) (by omega)
-  have hbac : PolyPow2 Z (bacLines D) 37 7 := by
-    unfold bacLines
-    have h36 : PolyPow2 Z (3 * D + 6) 4 1 :=
-      (((PolyPow2.const hZ 3 2 (by decide)).mul hD).add_of hZ
-        (PolyPow2.const hZ 6 3 (by decide))).weaken hZ (by omega) (by omega)
-    have h4t : PolyPow2 Z (4 * ttSize D (90 * 2 ^ D) + 12) 16 3 :=
-      (((PolyPow2.const hZ 4 2 (by decide)).mul htm).add_of hZ
-        (PolyPow2.const hZ 12 4 (by decide))).weaken hZ (by omega) (by omega)
-    have hinner : PolyPow2 Z
-        (2020 * (3 * D + 6) * (4 * ttSize D (90 * 2 ^ D) + 12) + 6702) 32 4 :=
-      ((((PolyPow2.const hZ 2020 11 (by decide)).mul h36).mul h4t).add_of hZ
-        (PolyPow2.const hZ 6702 13 (by decide))).weaken hZ (by omega) (by omega)
-    exact (hp3.mul hinner).weaken hZ (by omega) (by omega)
-  -- `stepLines`, `phaseLines`, `initLines`, `phpLines`
-  have hcs : ∀ c e : ℕ, PolyPow2 Z c e 7 → PolyPow2 Z ((2 ^ (D + 1) - 1) * c) (e + 1) 8 :=
-    fun c e h =>
-      PolyPow2.of_le (Nat.mul_le_mul_right c (Nat.sub_le _ _))
-        ((hp1.mul h).weaken hZ (by omega) (by omega))
-  have hst : PolyPow2 Z (stepLines n D) 41 8 := by
-    unfold stepLines
-    have hD1 : PolyPow2 Z (D + 1) 0 1 := PolyPow2.of_le (by omega) (PolyPow2.self Z)
-    have hb1 : PolyPow2 Z (bacLines D + 1) 38 7 :=
-      (hbac.add_of hZ (PolyPow2.const hZ 1 0 (by decide))).weaken hZ (by omega) (by omega)
-    have h1 : PolyPow2 Z ((D + 1) * (bacLines D + 1)) 38 8 :=
-      (hD1.mul hb1).weaken hZ (by omega) (by omega)
-    have h2 : PolyPow2 Z (80 * n + 320) 10 1 :=
-      (((PolyPow2.const hZ 80 7 (by decide)).mul hn).add_of hZ
-        (PolyPow2.const hZ 320 9 (by decide))).weaken hZ (by omega) (by omega)
-    exact (((h1.add_of hZ hbac).add_of hZ h2).add_of hZ
-      (PolyPow2.const hZ 3 2 (by decide))).weaken hZ (by omega) (by omega)
-  have hph : PolyPow2 Z (phaseLines n D) 43 9 := by
-    unfold phaseLines
-    have hn1 : PolyPow2 Z (n + 1) 0 1 := PolyPow2.of_le (by omega) (PolyPow2.self Z)
-    have h1 : PolyPow2 Z ((n + 1) * stepLines n D) 41 9 :=
-      (hn1.mul hst).weaken hZ (by omega) (by omega)
-    exact ((h1.add_of hZ hbac).add_of hZ
-      (PolyPow2.const hZ 1 0 (by decide))).weaken hZ (by omega) (by omega)
-  have hin : PolyPow2 Z (initLines D) 42 8 := by
-    unfold initLines
-    have harg : PolyPow2 Z (8 + bacLines D + 2) 39 7 :=
-      (((PolyPow2.const hZ 8 3 (by decide)).add_of hZ hbac).add_of hZ
-        (PolyPow2.const hZ 2 1 (by decide))).weaken hZ (by omega) (by omega)
-    exact (((hcs _ 39 harg).add_of hZ hbac).add_of hZ
-      (PolyPow2.const hZ 1 0 (by decide))).weaken hZ (by omega) (by omega)
+  have hQ : 2 ^ D ≤ Z := by omega
+  have h90 : 90 ^ D ≤ Z ^ 7 := by
+    have h128 : (90 : ℕ) ^ D ≤ (2 ^ D) ^ 7 := by
+      rw [← Nat.pow_mul, Nat.mul_comm D 7, Nat.pow_mul]
+      exact Nat.pow_le_pow_left (by decide) D
+    exact h128.trans (Nat.pow_le_pow_left hQ 7)
+  have hp1 : 2 ^ (D + 1) ≤ 2 * Z := by circuit_bound [Nat.pow_succ]
+  have hp2 : 2 ^ (2 * D + 4) ≤ 16 * Z ^ 2 := by circuit_bound [Nat.pow_add, Nat.two_mul, pow_two]
+  have hp3 : 2 ^ (3 * D + 5) ≤ 32 * Z ^ 3 := by
+    rw [show 3 * D + 5 = D * 3 + 5 by omega, Nat.pow_add, Nat.pow_mul]
+    circuit_bound
+  have hE : phpE n D ≤ 2 * Z ^ 8 := by
+    have : 2 * Z ^ 7 * (2 * n + 3) ≤ 2 * Z ^ 7 * Z := Nat.mul_le_mul_left _ (by omega)
+    have : 2 * Z ^ 7 * Z = 2 * (Z ^ 7 * Z) := by ring
+    have : Z ^ 8 = Z ^ 7 * Z := pow_succ Z 7
+    circuit_bound [phpE]
+  have htt : ttSize D (phpE n D) ≤ 192 * Z ^ 10 := by
+    have h1 : 2 * phpE n D + 8 ≤ 12 * Z ^ 8 := by have := Nat.one_le_pow 8 Z hZ; circuit_bound
+    have h2 : Z ^ 10 = Z ^ 2 * Z ^ 8 := Nat.pow_add Z 2 8
+    exact (Nat.mul_le_mul hp2 h1).trans_eq (by rw [h2]; ring)
+  have hW : phpW n D ≤ 2 ^ 25 * Z ^ 10 := by
+    have := Nat.mul_le_mul_right (2 * Z ^ 8) (by omega : 3 * D + 5 ≤ 8 * Z)
+    have : 8 * Z * (2 * Z ^ 8) = 16 * (Z * Z ^ 8) := by ring
+    have : Z * Z ^ 8 = Z ^ 9 := (pow_succ' Z 8).symm
+    have : Z ^ 9 ≤ Z ^ 10 := Nat.pow_le_pow_right hZ (by decide)
+    have : Z ≤ Z ^ 10 := by simpa using Nat.pow_le_pow_right hZ (by decide : 1 ≤ 10)
+    have := Nat.one_le_pow 10 Z hZ
+    circuit_bound [phpW, countWidth]
+  have htm : ttSize D (90 * 2 ^ D) ≤ 3008 * Z ^ 3 := by
+    have h1 : 2 * (90 * 2 ^ D) + 8 ≤ 188 * Z := by circuit_bound
+    have : Z ^ 3 = Z ^ 2 * Z := pow_succ Z 2
+    exact (Nat.mul_le_mul hp2 h1).trans_eq (by rw [this]; ring)
+  have hbac : bacLines D ≤ 2 ^ 37 * Z ^ 7 := by
+    have hinner : 2020 * (3 * D + 6) * (4 * (3008 * Z ^ 3) + 12) + 6702 ≤ 2 ^ 28 * Z ^ 4 := by
+      have h1 : Z * Z ^ 3 = Z ^ 4 := (pow_succ' Z 3).symm
+      have h2 : Z ≤ Z ^ 4 := by simpa using Nat.pow_le_pow_right hZ (by decide : 1 ≤ 4)
+      have h3 := Nat.one_le_pow 4 Z hZ
+      have h4 : 3 * D + 6 ≤ 9 * Z := by omega
+      nlinarith only [h1, h2, h3, h4]
+    have hmul : 32 * Z ^ 3 * (2020 * (3 * D + 6) * (4 * (3008 * Z ^ 3) + 12) + 6702) ≤
+        2 ^ 33 * Z ^ 7 :=
+      (Nat.mul_le_mul_left _ hinner).trans_eq (by
+        rw [show Z ^ 7 = Z ^ 3 * Z ^ 4 by rw [← Nat.pow_add]]; ring)
+    circuit_bound [bacLines]
+  have hsub : 2 ^ (D + 1) - 1 ≤ 2 * Z := (Nat.sub_le _ _).trans hp1
+  have hst : stepLines n D ≤ 2 ^ 39 * Z ^ 8 := by
+    have := Nat.mul_le_mul_right (2 ^ 37 * Z ^ 7 + 1) (by omega : D + 1 ≤ Z)
+    have : Z * (2 ^ 37 * Z ^ 7 + 1) = 2 ^ 37 * (Z * Z ^ 7) + Z := by ring
+    have : Z * Z ^ 7 = Z ^ 8 := (pow_succ' Z 7).symm
+    have : Z ≤ Z ^ 8 := by simpa using Nat.pow_le_pow_right hZ (by decide : 1 ≤ 8)
+    have : Z ^ 7 ≤ Z ^ 8 := Nat.pow_le_pow_right hZ (by decide)
+    have := Nat.one_le_pow 8 Z hZ
+    circuit_bound [stepLines]
+  have hph : phaseLines n D ≤ 2 ^ 41 * Z ^ 9 := by
+    have := Nat.mul_le_mul_right (2 ^ 39 * Z ^ 8) (by omega : n + 1 ≤ Z)
+    have : Z * (2 ^ 39 * Z ^ 8) = 2 ^ 39 * (Z * Z ^ 8) := by ring
+    have : Z * Z ^ 8 = Z ^ 9 := (pow_succ' Z 8).symm
+    have : Z ^ 7 ≤ Z ^ 9 := Nat.pow_le_pow_right hZ (by decide)
+    have := Nat.one_le_pow 9 Z hZ
+    circuit_bound [phaseLines]
+  have hin : initLines D ≤ 2 ^ 40 * Z ^ 8 := by
+    have : 2 * Z * (8 + 2 ^ 37 * Z ^ 7 + 2) = 2 ^ 38 * (Z * Z ^ 7) + 20 * Z := by ring
+    have : Z * Z ^ 7 = Z ^ 8 := (pow_succ' Z 7).symm
+    have : Z ^ 7 ≤ Z ^ 8 := Nat.pow_le_pow_right hZ (by decide)
+    have : Z ≤ Z ^ 8 := by simpa using Nat.pow_le_pow_right hZ (by decide : 1 ≤ 8)
+    have := Nat.one_le_pow 8 Z hZ
+    circuit_bound [initLines]
   have hrow :
-      PolyPow2 Z ((2 ^ (D + 1) - 1) * ((140 * n ^ 2 + 160 * n + 22) + bacLines D + 2)) 40 8 := by
-    have hn2 : PolyPow2 Z (n ^ 2) 0 2 := (hn.pow 2).weaken hZ (by omega) (by omega)
-    have hpoly : PolyPow2 Z (140 * n ^ 2 + 160 * n + 22) 10 2 :=
-      ((((PolyPow2.const hZ 140 8 (by decide)).mul hn2).add_of hZ
-        ((PolyPow2.const hZ 160 8 (by decide)).mul hn)).add_of hZ
-          (PolyPow2.const hZ 22 5 (by decide))).weaken hZ (by omega) (by omega)
-    have harg : PolyPow2 Z ((140 * n ^ 2 + 160 * n + 22) + bacLines D + 2) 39 7 :=
-      ((hpoly.add_of hZ hbac).add_of hZ (PolyPow2.const hZ 2 1 (by decide))).weaken hZ
-        (by omega) (by omega)
-    exact (hcs _ 39 harg).weaken hZ (by omega) (by omega)
-  have hlines : PolyPow2 Z (phpLines n D) 47 10 := by
-    unfold phpLines
-    have hnp : PolyPow2 Z (n * phaseLines n D) 43 10 :=
-      (hn.mul hph).weaken hZ (by omega) (by omega)
-    have hmid : PolyPow2 Z (initLines D + n * phaseLines n D) 44 10 :=
-      (hin.add_of hZ hnp).weaken hZ (by omega) (by omega)
-    exact (((hrow.add_of hZ hmid).add_of hZ hbac).add_of hZ
-      (PolyPow2.const hZ 2 1 (by decide))).weaken hZ (by omega) (by omega)
-  -- combine `phpLines n D * phpW n D` and convert `Z ^ 20 = 2 ^ 20 * (n + 2) ^ 20`
+      (2 ^ (D + 1) - 1) * ((140 * n ^ 2 + 160 * n + 22) + bacLines D + 2) ≤ 2 ^ 40 * Z ^ 8 := by
+    have harg : (140 * n ^ 2 + 160 * n + 22) + bacLines D + 2 ≤ (2 ^ 37 + 324) * Z ^ 7 := by
+      have : n ^ 2 ≤ Z ^ 2 := Nat.pow_le_pow_left (by omega) 2
+      have : Z ^ 2 ≤ Z ^ 7 := Nat.pow_le_pow_right hZ (by decide)
+      have : Z ≤ Z ^ 7 := by simpa using Nat.pow_le_pow_right hZ (by decide : 1 ≤ 7)
+      have := Nat.one_le_pow 7 Z hZ
+      circuit_bound
+    exact (Nat.mul_le_mul hsub harg).trans (by
+      rw [show 2 * Z * ((2 ^ 37 + 324) * Z ^ 7) = (2 ^ 38 + 648) * (Z * Z ^ 7) by ring,
+        show Z * Z ^ 7 = Z ^ 8 from (pow_succ' Z 7).symm]
+      omega)
+  have hlines : phpLines n D ≤ 2 ^ 47 * Z ^ 10 := by
+    have := Nat.mul_le_mul_right (2 ^ 41 * Z ^ 9) (by omega : n ≤ Z)
+    have : Z * (2 ^ 41 * Z ^ 9) = 2 ^ 41 * (Z * Z ^ 9) := by ring
+    have : Z * Z ^ 9 = Z ^ 10 := (pow_succ' Z 9).symm
+    have : Z ^ 8 ≤ Z ^ 10 := Nat.pow_le_pow_right hZ (by decide)
+    have : Z ^ 7 ≤ Z ^ 10 := Nat.pow_le_pow_right hZ (by decide)
+    have := Nat.one_le_pow 10 Z hZ
+    circuit_bound [phpLines]
   have hprod : phpLines n D * phpW n D ≤ 2 ^ 72 * Z ^ 20 :=
-    (hlines.mul hW).weaken hZ (by omega) (by omega)
-  have hZpow : Z ^ 20 = 2 ^ 20 * (n + 2) ^ 20 := by
-    rw [Nat.mul_pow]
+    (Nat.mul_le_mul hlines hW).trans_eq (by rw [Nat.mul_mul_mul_comm, ← Nat.pow_add, ← Nat.pow_add])
+  have hZpow : Z ^ 20 = 2 ^ 20 * (n + 2) ^ 20 := by rw [Nat.mul_pow]
   rw [hZpow, ← Nat.mul_assoc, ← Nat.pow_add] at hprod
   exact hprod
 

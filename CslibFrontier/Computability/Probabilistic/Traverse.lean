@@ -61,12 +61,12 @@ theorem IsPPTOn.mapM {α β : Type} {input : α ↪ List Bool} {output : β ↪ 
   have hcount : ComputableInPolyTime (List.length (α := α)) (encList input) encUnary := by fun_prop
   have hrun : ComputableInPolyTime (fun p : List α × List Bool =>
       p.1.zipIdx.map (fun q => evaluate q.1 (BitString.listRow (budget p.1) q.2 p.2)))
-      (encPair (encList input) encBits) (encList output) :=
+      (encProd (encList input) encBits) (encList output) :=
     ComputableInPolyTime.mapWithInput (by fun_prop) (hevaluate.comp (show ComputableInPolyTime
       (fun p : (List α × List Bool) × (α × ℕ) =>
         (p.2.1, BitString.listRow (budget p.1.1) p.2.2 p.1.2))
-      (encPair (encPair (encList input) encBits) (encPair input encUnary))
-      (encPair input encBits) by fun_prop))
+      (encProd (encProd (encList input) encBits) (encProd input encUnary))
+      (encProd input encBits) by fun_prop))
   refine (((ComputableInPolyTime.unary_mul.comp (hcount.prod hbudget)).sampleList).map_with
     (f := fun list tape => list.zipIdx.map
       (fun q => evaluate q.1 (BitString.listRow (budget list) q.2 tape))) hrun).congr fun list => ?_
@@ -84,11 +84,11 @@ charges for repeated captured data as well as all elements of the computed list.
 theorem IsPPTOn.mapMWith {α β γ : Type} {input : α ↪ List Bool}
     {element : β ↪ List Bool} {output : γ ↪ List Bool} {list : α → List β}
     {program : α → β → ProbComp γ}
-    (hprogram : IsPPTOn (encPair input element) output (fun p => program p.1 p.2))
+    (hprogram : IsPPTOn (encProd input element) output (fun p => program p.1 p.2))
     (hlist : ComputableInPolyTime list input (encList element)) :
     IsPPTOn input (encList output) (fun a => (list a).mapM (program a)) := by
   have hpairs : ComputableInPolyTime (fun a => (list a).map fun b => (a, b))
-      input (encList (encPair input element)) :=
+      input (encList (encProd input element)) :=
     ComputableInPolyTime.mapWithInput hlist ComputableInPolyTime.id'
   exact (hprogram.mapM.preprocess hpairs).congr fun a => by
     simp only [List.mapM_map, Function.comp_def]

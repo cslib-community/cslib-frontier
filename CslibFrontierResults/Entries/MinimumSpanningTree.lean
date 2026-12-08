@@ -65,6 +65,8 @@ register_result "pettie-ramachandran-optimal-mst-wordram" where
     driver theorem optimalMSF_wordRAM_spec outputs a minimum spanning forest in \
     C * (optDepthMN m n + m + n + 1) instructions (covering m > n.choose 2 saturation and \
     isolated vertices). Unlike the paper's distinct real weights, Lean uses word-representable \
-    natural weights with ties and an additive + 1 small-input term; Section 6's pointer-machine \
-    realization and the downstream linear-time DLMST objective remain separate and open under \
-    #8624."
+    natural weights with ties and an additive + 1 small-input term; the downstream word-sized \
+    natural-weight Word-RAM linear-time composition in \
+    Algorithms.WordRAM.MinimumSpanningForest.LinearTime remains unregistered toward #8624, while \
+    the comparison-only opaque-key Theorem 1.1 / Corollary 4.2 objective and Section 6's \
+    pointer-machine realization remain open in #8624."

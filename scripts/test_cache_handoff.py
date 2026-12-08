@@ -77,6 +77,7 @@ class HandoffTests(unittest.TestCase):
                     "GITHUB_EVENT_NAME": "merge_group", "GITHUB_RUN_ID": "101",
                     "GITHUB_RUN_ATTEMPT": "1", "RUNNER_OS": "Linux", "RUNNER_ARCH": "X64",
                     "ImageOS": "ubuntu24", "ImageVersion": "20261017.1",
+                    "PACKAGES_CACHE_OUTCOME": "success", "PACKAGES_CACHE_HIT": "true",
                     "GITHUB_OUTPUT": str(self.base / "outputs")}
         self.build = self.root / ".lake/build"
         (self.build / "lib/lean").mkdir(parents=True)
@@ -186,6 +187,62 @@ class HandoffTests(unittest.TestCase):
         with self.assertRaises(handoff.Rejected):
             self.pack()
         self.assertFalse((self.base / "outputs").exists())
+
+    def test_pack_requires_restored_packages_cache(self):
+        # Local dependency builds (cache miss, partway download failure, step failure, skipped,
+        # or missing env wiring) must never stage a handoff or emit artifact-name (#9983).
+        rejected_cases = (
+            {"PACKAGES_CACHE_OUTCOME": "success", "PACKAGES_CACHE_HIT": ""},
+            {"PACKAGES_CACHE_OUTCOME": "success", "PACKAGES_CACHE_HIT": "false"},
+            {"PACKAGES_CACHE_OUTCOME": "success", "PACKAGES_CACHE_HIT": "1"},
+            {"PACKAGES_CACHE_OUTCOME": "success", "PACKAGES_CACHE_HIT": "TRUE"},
+            {"PACKAGES_CACHE_OUTCOME": "failure", "PACKAGES_CACHE_HIT": ""},
+            {"PACKAGES_CACHE_OUTCOME": "failure", "PACKAGES_CACHE_HIT": "true"},
+            {"PACKAGES_CACHE_OUTCOME": "skipped", "PACKAGES_CACHE_HIT": ""},
+            {"PACKAGES_CACHE_OUTCOME": "", "PACKAGES_CACHE_HIT": "true"},
+            {"PACKAGES_CACHE_OUTCOME": None, "PACKAGES_CACHE_HIT": "true"},
+            {"PACKAGES_CACHE_OUTCOME": "success", "PACKAGES_CACHE_HIT": None},
+            {"PACKAGES_CACHE_OUTCOME": None, "PACKAGES_CACHE_HIT": None},
+        )
+        for index, overrides in enumerate(rejected_cases):
+            with self.subTest(overrides=overrides):
+                env = dict(self.env)
+                for key, value in overrides.items():
+                    if value is None:
+                        env.pop(key, None)
+                    else:
+                        env[key] = value
+                gh_output = self.base / f"outputs-reject-{index}"
+                env["GITHUB_OUTPUT"] = str(gh_output)
+                out_dir = self.base / f"packed-reject-{index}"
+                with self.assertRaisesRegex(handoff.Rejected, "Actions packages cache"):
+                    handoff.pack(self.root, out_dir, env)
+                self.assertFalse(out_dir.exists())
+                self.assertFalse(gh_output.exists())
+
+        # CLI treats the rejection as a non-fatal warning and leaves artifact-name unset.
+        cli_output = self.base / "outputs-cli-miss"
+        cli_dir = self.base / "packed-cli-miss"
+        cli_env = {**self.env, "PACKAGES_CACHE_OUTCOME": "success", "PACKAGES_CACHE_HIT": "",
+                   "GITHUB_OUTPUT": str(cli_output), "GITHUB_ACTIONS": "true"}
+        with patch.object(handoff, "ROOT", self.root), \
+                patch.dict(os.environ, cli_env, clear=True), \
+                patch("sys.argv", ["cache_handoff.py", "pack", "--output", str(cli_dir)]), \
+                contextlib.redirect_stdout(io.StringIO()) as stdout:
+            self.assertEqual(handoff.main(), 0)
+        self.assertIn("::warning title=Build handoff unavailable::", stdout.getvalue())
+        self.assertIn("Actions packages cache", stdout.getvalue())
+        self.assertFalse(cli_dir.exists())
+        self.assertFalse(cli_output.exists())
+
+        # Normal case: restored packages cache allows packing; consumers do not need those vars.
+        name = self.pack()
+        self.assertIn(f"artifact-name={name}\n", (self.base / "outputs").read_text())
+        restore_env = {k: v for k, v in self.env.items()
+                       if k not in ("PACKAGES_CACHE_OUTCOME", "PACKAGES_CACHE_HIT")}
+        restore_env.update({"GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/heads/main"})
+        with contextlib.redirect_stdout(io.StringIO()):
+            handoff.restore(self.root, restore_env, api=self.api, downloader=self.download)
 
     @unittest.skipUnless(shutil.which("pigz"), "parallel gzip is optional")
     def test_parallel_and_fallback_compression_write_the_same_tar(self):
@@ -912,11 +969,84 @@ class HandoffTests(unittest.TestCase):
         self.assertIn("--slurp", command)
         self.assertEqual(command[command.index("--hostname") + 1], "github.com")
 
-    def test_default_download_uses_the_handoff_budget(self):
-        with patch.object(handoff, "gh_download_artifact") as download:
-            handoff.download_handoff("o/r", 7, "lean-build-x", Path("/tmp/d"))
+    def ranged(self, env=None, listing=None, fetch=None):
+        destination = self.base / "ranged"
+        destination.mkdir(exist_ok=True)
+        calls = []
+
+        def api(endpoint):
+            calls.append(endpoint)
+            return {"artifacts": [{"name": "lean-build-x", "id": 9}]} if listing is None else listing
+
+        def fetched(repository, artifact_id, target, limits, *, token, seconds):
+            calls.append((repository, artifact_id, target, limits, token, seconds))
+            (target / "build.tar.gz").write_bytes(b"partial")
+            return fetch()
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            reason = handoff.ranged_download(
+                "o/r", 7, "lean-build-x", destination, {"GH_TOKEN": "secret"} if env is None else env,
+                api=api, fetch=fetched)
+        return reason, calls, destination, output.getvalue()
+
+    def test_ranged_download_fetches_the_named_artifact_within_the_handoff_limits(self):
+        reason, calls, destination, output = self.ranged(fetch=lambda: 4321)
+        self.assertIsNone(reason)
+        self.assertEqual(calls, [
+            "repos/o/r/actions/runs/7/artifacts?name=lean-build-x&per_page=100",
+            ("o/r", 9, destination, {"build.tar.gz": handoff.MAX_ARCHIVE_BYTES,
+                                     "metadata.json": handoff.MAX_METADATA_BYTES},
+             "secret", handoff.RANGED_SECONDS)])
+        self.assertEqual(output, "Build handoff download: 4321 bytes over parallel range requests\n")
+        self.assertNotIn("secret", output)
+
+    def test_ranged_download_reports_why_it_cannot_serve_and_leaves_nothing_behind(self):
+        def fail(error):
+            def fetch():
+                raise error
+            return fetch
+        other = {"name": "lean-build-y", "id": 8}
+        match = {"name": "lean-build-x", "id": 9}
+        for arguments, pattern in (
+                ({"env": {"GH_TOKEN": "secret", "HANDOFF_DOWNLOAD": " GH "}}, "HANDOFF_DOWNLOAD"),
+                ({"env": {}}, "no GH_TOKEN"),
+                ({"listing": {"artifacts": [other]}}, "exactly one artifact"),
+                ({"listing": {"artifacts": [match, match]}}, "exactly one artifact"),
+                ({"listing": {"artifacts": ["lean-build-x", None]}}, "exactly one artifact"),
+                ({"listing": {"artifacts": None}}, "not iterable"),
+                ({"listing": {"artifacts": [{"name": "lean-build-x", "id": True}]}}, "exactly one"),
+                ({"listing": []}, "list indices"),
+                ({"fetch": fail(handoff.ranged_artifact.Unavailable("the server ignored the range"))},
+                 "ignored the range"),
+                ({"fetch": fail(OSError("disk full"))}, "disk full"),
+                ({"fetch": fail(subprocess.TimeoutExpired("gh", 60))}, "timed out")):
+            with self.subTest(pattern=pattern):
+                reason, _, destination, output = self.ranged(**arguments)
+                self.assertRegex(reason, pattern)
+                self.assertEqual((list(destination.iterdir()), output), ([], ""))
+
+    def test_ranged_download_accepts_the_token_of_either_variable(self):
+        _, calls, _, _ = self.ranged(env={"GITHUB_TOKEN": "other"}, fetch=lambda: 1)
+        self.assertEqual(calls[1][4], "other")
+
+    def test_download_falls_back_to_gh_with_the_rest_of_the_handoff_budget(self):
+        clock = iter((1000.0, 1100.5))
+        with patch.object(handoff, "gh_download_artifact") as download, \
+                patch.object(handoff, "ranged_download", return_value="no redirect") as ranged, \
+                patch.object(handoff.time, "monotonic", lambda: next(clock)), \
+                contextlib.redirect_stdout(io.StringIO()) as output:
+            handoff.download_handoff("o/r", 7, "lean-build-x", Path("/tmp/d"), {"GH_TOKEN": "t"})
+        ranged.assert_called_once_with("o/r", 7, "lean-build-x", Path("/tmp/d"), {"GH_TOKEN": "t"})
         download.assert_called_once_with("o/r", 7, "lean-build-x", Path("/tmp/d"),
-                                         timeout=handoff.DOWNLOAD_SECONDS)
+                                         timeout=handoff.DOWNLOAD_SECONDS - 101)
+        self.assertEqual(output.getvalue(),
+                         "Build handoff download: using `gh run download` (no redirect)\n")
+        self.assertLess(handoff.RANGED_SECONDS, handoff.DOWNLOAD_SECONDS)
+
+    def test_download_does_not_call_gh_after_a_ranged_download(self):
+        with patch.object(handoff, "gh_download_artifact") as download, \
+                patch.object(handoff, "ranged_download", return_value=None):
+            handoff.download_handoff("o/r", 7, "lean-build-x", Path("/tmp/d"), {})
+        download.assert_not_called()
 
     def test_limits_hold_a_measured_full_build(self):
         # Full build measured on 2026-11-21 (`merge_group` handoff); limits must keep headroom.
@@ -1293,8 +1423,10 @@ class AncestorHandoffTests(unittest.TestCase):
         self.downloads = []
         with contextlib.redirect_stdout(io.StringIO()) as output:
             handoff.restore(self.root, env, api=self.api, downloader=self.download)
-        self.assertEqual(output.getvalue(), "Build handoff restored from run 200 attempt 1; "
-                                            "normal build and checks still run\n")
+        timing, report = output.getvalue().splitlines()
+        self.assertRegex(timing, r"^Build handoff timing: download \d+\.\d s, unpack \d+\.\d s$")
+        self.assertEqual(report, "Build handoff restored from run 200 attempt 1; "
+                                 "normal build and checks still run")
         self.assertEqual((self.build / self.olean).read_bytes(), b"built 0 back")
         prefix, sha = f"repos/{REPOSITORY}/actions/", self.chain[0]
         listing = (f"{prefix}workflows/7/runs?head_sha={sha}&event=merge_group&per_page=100", True)

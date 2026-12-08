@@ -38,31 +38,18 @@ private theorem abs_prod_sub_prod_le {ι R : Type*}
   induction s using Finset.induction_on with
   | empty => simp
   | @insert x s hx ih =>
+    have hmem {i} (hi : i ∈ s) : i ∈ insert x s := Finset.mem_insert_of_mem hi
+    have hpa := ih (fun _ hi => ha _ (hmem hi)) (fun _ hi => hb _ (hmem hi))
+      (fun _ hi => hd _ (hmem hi))
+    have hpb : |∏ i ∈ s, b i| ≤ 1 := Finset.abs_prod_le_one s fun _ hi => hb _ (hmem hi)
+    have h1 := (abs_mul (a x) _).trans_le <|
+      (mul_le_of_le_one_left (abs_nonneg _) (ha x (Finset.mem_insert_self x s))).trans hpa
+    have h2 := (abs_mul (a x - b x) _).trans_le <|
+      (mul_le_of_le_one_right (abs_nonneg _) hpb).trans (hd x (Finset.mem_insert_self x s))
     rw [Finset.prod_insert hx, Finset.prod_insert hx, Finset.card_insert_of_notMem hx]
-    set pa := ∏ i ∈ s, a i
-    set pb := ∏ i ∈ s, b i
-    have hsplit : a x * pa - b x * pb = a x * (pa - pb) + (a x - b x) * pb := by ring
-    rw [hsplit]
-    have hpa : |pa - pb| ≤ (s.card : R) * ε :=
-      ih (fun i hi => ha i (Finset.mem_insert_of_mem hi))
-        (fun i hi => hb i (Finset.mem_insert_of_mem hi))
-        (fun i hi => hd i (Finset.mem_insert_of_mem hi))
-    have hpb : |pb| ≤ 1 := Finset.abs_prod_le_one s fun i hi =>
-      hb i (Finset.mem_insert_of_mem hi)
-    have h1 : |a x * (pa - pb)| ≤ (s.card : R) * ε := by
-      rw [abs_mul]
-      calc |a x| * |pa - pb|
-          ≤ 1 * ((s.card : R) * ε) :=
-            mul_le_mul (ha x (Finset.mem_insert_self x s)) hpa (abs_nonneg _) zero_le_one
-        _ = (s.card : R) * ε := one_mul _
-    have h2 : |(a x - b x) * pb| ≤ ε := by
-      rw [abs_mul, mul_comm]
-      calc |pb| * |a x - b x|
-          ≤ 1 * ε :=
-            mul_le_mul hpb (hd x (Finset.mem_insert_self x s)) (abs_nonneg _) zero_le_one
-        _ = ε := one_mul _
-    calc |a x * (pa - pb) + (a x - b x) * pb|
-        ≤ |a x * (pa - pb)| + |(a x - b x) * pb| := abs_add_le _ _
+    calc |a x * ∏ i ∈ s, a i - b x * ∏ i ∈ s, b i|
+        = |a x * (∏ i ∈ s, a i - ∏ i ∈ s, b i) + (a x - b x) * ∏ i ∈ s, b i| := by ring_nf
+      _ ≤ |a x * (∏ i ∈ s, a i - ∏ i ∈ s, b i)| + |(a x - b x) * ∏ i ∈ s, b i| := abs_add_le _ _
       _ ≤ (s.card : R) * ε + ε := add_le_add h1 h2
       _ = ((s.card + 1 : ℕ) : R) * ε := by push_cast; ring
 

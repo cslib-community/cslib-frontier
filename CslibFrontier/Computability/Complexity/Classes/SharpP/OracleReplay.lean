@@ -78,18 +78,18 @@ private theorem replayStepFactor_mem_SharpP [Finite Control] [Finite Operation]
     {fYes fNo : List Bool → ℕ}
     (hinput : ComputableInPolyTime input enc encBits)
     (hYes : fYes ∈ SharpP encBits) (hNo : fNo ∈ SharpP encBits) :
-    replayStepFactor machine input fYes fNo ∈ SharpP (encPair (encPair enc encBits) encUnary) := by
+    replayStepFactor machine input fYes fNo ∈ SharpP (encProd (encProd enc encBits) encUnary) := by
   -- reindex to the argument shape of the replay-prefix polynomial-time lemmas; the
   -- compositions are elaborated without an expected type, which keeps unification first-order
   have hreplay : ComputableInPolyTime
       (fun x : (α × List Bool) × ℕ => ((input x.1.1, x.1.2), x.2))
-      (encPair (encPair enc encBits) encUnary) (encPair (encPair encBits encBits) encUnary) := by
+      (encProd (encProd enc encBits) encUnary) (encProd (encProd encBits encBits) encUnary) := by
     fun_prop
   have hquery := machine.replayPrefix_isQuery_pt.comp hreplay
   have hreq := machine.replayPrefix_pendingRequest_pt.comp hreplay
   have hbit : ComputableInPolyTime
       (fun x : (α × List Bool) × ℕ => x.1.2.getD x.2 false)
-      (encPair (encPair enc encBits) encUnary) encBool := by
+      (encProd (encProd enc encBits) encUnary) encBool := by
     fun_prop
   exact SharpP.ite_mem hquery
     (SharpP.ite_mem hbit (SharpP.comp_mem hYes hreq)
@@ -102,7 +102,7 @@ theorem replayPathCount_mem_SharpP [Finite Control] [Finite Operation]
     {fYes fNo : List Bool → ℕ}
     (hinput : ComputableInPolyTime input enc encBits)
     (hYes : fYes ∈ SharpP encBits) (hNo : fNo ∈ SharpP encBits) :
-    replayPathCount machine input fYes fNo ∈ SharpP (encPair enc encBits) :=
+    replayPathCount machine input fYes fNo ∈ SharpP (encProd enc encBits) :=
   SharpP.prod_range_mem (replayStepFactor_mem_SharpP machine hinput hYes hNo)
     (r := fun x : α × List Bool => x.2.length) (by fun_prop)
 
@@ -174,15 +174,15 @@ theorem replayWeightedSum_mem_SharpP [Finite Control] [Finite Operation]
     (hinput : ComputableInPolyTime input enc encBits)
     (hT : ComputableInPolyTime T enc encUnary)
     (hYes : fYes ∈ SharpP encBits) (hNo : fNo ∈ SharpP encBits)
-    (hF : F ∈ SharpP (encPair enc encBits)) :
+    (hF : F ∈ SharpP (encProd enc encBits)) :
     replayWeightedSum machine input T fYes fNo F ∈ SharpP enc := by
   have hpath := replayPathCount_mem_SharpP machine hinput hYes hNo
   have hpair : ComputableInPolyTime
       (fun x : α × List Bool => (input x.1, x.2))
-      (encPair enc encBits) (encPair encBits encBits) := by
+      (encProd enc encBits) (encProd encBits encBits) := by
     fun_prop
   have hout : (fun x : α × List Bool => F (x.1, machine.replayOutput (input x.1) x.2)) ∈
-      SharpP (encPair enc encBits) :=
+      SharpP (encProd enc encBits) :=
     SharpP.comp_mem hF ((ComputableInPolyTime.fst enc encBits).prod
       (machine.computableInPolyTime_replayOutput.comp hpair))
   exact SharpP.sum_bits_mem (SharpP.mul_mem hpath hout) hT

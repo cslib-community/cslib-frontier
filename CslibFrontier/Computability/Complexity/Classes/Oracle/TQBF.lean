@@ -213,16 +213,16 @@ private theorem wellFormed_pt : ComputableInPolyTime wellFormed
     (ComputableInPolyTime.unary_lt' (.const 0) .id').of_enc_eq
       fun _ => by simp [Nat.pos_iff_ne_zero]
   have hstep : ComputableInPolyTime (fun p : (Bool × ℕ) × (QBF.Kind × ℕ) => wfStep p.1 p.2)
-      (encPair (encPair encBool encUnary) encToken) (encPair encBool encUnary) := by
+      (encProd (encProd encBool encUnary) encToken) (encProd encBool encUnary) := by
     unfold wfStep
     fun_prop
   have hfold := ComputableInPolyTime.foldl_of_bounded_growth
-    (encB := encPair encBool encUnary)
+    (encB := encProd encBool encUnary)
     (encIn := encList encToken) (encL := encList encToken)
     (list := fun ts : List (QBF.Kind × ℕ) => ts) (init := fun _ => (true, 1))
     ComputableInPolyTime.id' (ComputableInPolyTime.const _) hstep (growth := 2)
     (fun state t => by
-      simp only [wfStep, length_encPair, encBool_apply, List.length_singleton, encUnary_apply,
+      simp only [wfStep, length_encProd, encBool_apply, List.length_singleton, encUnary_apply,
         List.length_replicate]
       have : arity t.1 ≤ 2 := by cases t.1 <;> simp [arity]
       omega)

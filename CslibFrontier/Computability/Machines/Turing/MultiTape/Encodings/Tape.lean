@@ -49,48 +49,51 @@ variable {Symbol : Type}
 
 /-- Encode the finite stored list, retaining interior blank cells. -/
 def encStackTape (enc : Symbol ↪ List Bool) : StackTape Symbol ↪ List Bool where
-  toFun tape := encList (encOption enc) tape.toList
+  toFun tape := encList (encSilentOption enc) tape.toList
   inj' := fun _ _ h => StackTape.ext ((encList _).injective h)
 
 @[simp] theorem encStackTape_apply (enc : Symbol ↪ List Bool) (tape : StackTape Symbol) :
-    encStackTape enc tape = encList (encOption enc) tape.toList := rfl
+    encStackTape enc tape = encList (encSilentOption enc) tape.toList := rfl
 
 /-- Encode the current cell, left side and right side with their standard framing. -/
 def encBiTape (enc : Symbol ↪ List Bool) : BiTape Symbol ↪ List Bool where
-  toFun tape := encPair (encOption enc) (encPair (encStackTape enc) (encStackTape enc))
+  toFun tape := encProd (encSilentOption enc) (encProd (encStackTape enc) (encStackTape enc))
     (tape.head, tape.left, tape.right)
   inj' := fun _ _ h =>
-    let heq := (encPair _ _).injective h
+    let heq := (encProd _ _).injective h
     BiTape.ext (congrArg Prod.fst heq) (congrArg (Prod.fst ∘ Prod.snd) heq)
       (congrArg (Prod.snd ∘ Prod.snd) heq)
 
 @[simp] theorem encBiTape_apply (enc : Symbol ↪ List Bool) (tape : BiTape Symbol) :
-    encBiTape enc tape = encPair (encOption enc) (encPair (encStackTape enc) (encStackTape enc))
+    encBiTape enc tape = encProd (encSilentOption enc) (encProd (encStackTape enc)
+      (encStackTape enc))
       (tape.head, tape.left, tape.right) := rfl
 
 /-- Bounded symbol encodings give a linear bound for the stored stack. -/
 theorem length_encStackTape_le (enc : Symbol ↪ List Bool) (tape : StackTape Symbol)
     {bound : ℕ} (hbound : ∀ symbol, (enc symbol).length ≤ bound) :
     (encStackTape enc tape).length ≤ tape.length * (2 * bound + 3) := by
-  have hoption (symbol : Option Symbol) : (encOption enc symbol).length ≤ bound + 1 := by
+  have hoption (symbol : Option Symbol) : (encSilentOption enc symbol).length ≤ bound + 1 := by
     cases symbol with
     | none => simp
     | some symbol =>
-      simpa only [encOption_some, List.length_cons] using Nat.add_le_add_right (hbound symbol) 1
-  exact length_encList_le (encOption enc) tape.toList (fun symbol _ => hoption symbol)
+      simpa only [encSilentOption_some, List.length_cons] using
+        Nat.add_le_add_right (hbound symbol) 1
+  exact length_encList_le (encSilentOption enc) tape.toList (fun symbol _ => hoption symbol)
 
 /-- The encoding charges all stored cells, including blanks between nonblank cells. -/
 theorem length_encBiTape_le (enc : Symbol ↪ List Bool) (tape : BiTape Symbol)
     {bound : ℕ} (hbound : ∀ symbol, (enc symbol).length ≤ bound) :
     (encBiTape enc tape).length ≤ 4 * (bound + 2) * tape.spaceUsed := by
-  have hhead : (encOption enc tape.head).length ≤ bound + 1 := by
+  have hhead : (encSilentOption enc tape.head).length ≤ bound + 1 := by
     cases tape.head with
     | none => simp
     | some symbol =>
-      simpa only [encOption_some, List.length_cons] using Nat.add_le_add_right (hbound symbol) 1
+      simpa only [encSilentOption_some, List.length_cons] using
+        Nat.add_le_add_right (hbound symbol) 1
   have hleft := length_encStackTape_le enc tape.left hbound
   have hright := length_encStackTape_le enc tape.right hbound
-  simp only [encBiTape_apply, length_encPair, BiTape.spaceUsed]
+  simp only [encBiTape_apply, length_encProd, BiTape.spaceUsed]
   nlinarith
 
 end Turing.MultiTapeTM

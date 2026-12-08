@@ -177,7 +177,7 @@ theorem isVerifier :
 @[fun_prop]
 theorem computableInPolyTime_verifier :
     ComputableInPolyTime verifier
-      (encPair encCliqueInstance encBits) encBool := by
+      (encProd encCliqueInstance encBits) encBool := by
   fun_prop [verifier]
 
 /-- `Clique` belongs to `NP`. -/

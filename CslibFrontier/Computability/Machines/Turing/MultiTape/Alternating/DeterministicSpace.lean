@@ -125,7 +125,9 @@ theorem gameValue_eq_true_iff (input : List Bool) (n : ℕ) (u : List Bool) :
 private theorem haltedAfter_of_runsInTime {input : List Bool} {t : ℕ}
     (h : atm.toPTM.toNTM.RunsInTime input t) {u : List Bool} (hu : u.length = t) :
     atm.haltedAfter (input, u) = true := by
-  rw [haltedAfter, cfgAfter, state_stepCoins_eq_none h (by simpa using hu)]
+  have hhalted := atm.toPTM.halted_stepCoins (coins := u.reverse) h
+    (by simpa only [List.length_reverse] using hu.ge)
+  rw [haltedAfter, cfgAfter, hhalted]
   rfl
 
 /-- **Membership is the value of the game.** Under a time bound `t`, `a ∈ A` exactly when the
@@ -143,15 +145,15 @@ open ComputableInSpace
 
 /-- The input and the moves in the order of their replay, within the length of the pair. -/
 private theorem replayArgs :
-    ComputableInSpace (fun p : α × List Bool => (p.2.reverse, enc p.1)) (encPair enc encBits)
-      (encPair encBits encBits) fun p => (encPair enc encBits p).length := by
+    ComputableInSpace (fun p : α × List Bool => (p.2.reverse, enc p.1)) (encProd enc encBits)
+      (encProd encBits encBits) fun p => (encProd enc encBits p).length := by
   exact budget_prod (budget_comp_linear bitsReverse (snd enc encBits))
     ((fst enc encBits).of_enc_eq fun _ => rfl)
 
 /-- A flag of the state reached by the moves, within the length of the pair. -/
 private theorem stateFlag (φ : Option State → Bool) :
     ComputableInSpace (fun p : α × List Bool => φ (atm.cfgAfter (enc p.1) p.2).state)
-      (encPair enc encBits) encBool fun p => (encPair enc encBits p).length :=
+      (encProd enc encBits) encBool fun p => (encProd enc encBits p).length :=
   (budget_comp_linear (f := fun p : α × List Bool => (p.2.reverse, enc p.1))
     (g := fun p : List Bool × List Bool =>
       φ (atm.toPTM.stepCoins p.1 (Cfg.init atm.toPTM.initial p.2)).state)
@@ -160,20 +162,20 @@ private theorem stateFlag (φ : Option State → Bool) :
 /-- The leaf test is computable within the length of the instance and the moves. -/
 private theorem computableInSpace_haltedAfter :
     ComputableInSpace (fun p : α × List Bool => atm.haltedAfter (enc p.1, p.2))
-      (encPair enc encBits) encBool fun p => (encPair enc encBits p).length :=
+      (encProd enc encBits) encBool fun p => (encProd enc encBits p).length :=
   atm.stateFlag Option.isNone
 
 /-- The player to move is computable within the length of the instance and the moves. -/
 private theorem computableInSpace_existentialAfter :
     ComputableInSpace (fun p : α × List Bool => atm.existentialAfter (enc p.1, p.2))
-      (encPair enc encBits) encBool fun p => (encPair enc encBits p).length :=
+      (encProd enc encBits) encBool fun p => (encProd enc encBits p).length :=
   atm.stateFlag fun s => s.elim false fun q => !atm.universal q
 
 /-- The value of a leaf is computable within the length of the instance and the moves: the halting
 flag and a test of the replayed output. -/
 private theorem computableInSpace_acceptedAfter :
     ComputableInSpace (fun p : α × List Bool => atm.acceptedAfter (enc p.1, p.2))
-      (encPair enc encBits) encBool fun p => (encPair enc encBits p).length := by
+      (encProd enc encBits) encBool fun p => (encProd enc encBits p).length := by
   have hout := budget_comp_linear (of_inO (MultiTapePTM.computableInO_decide_runClosedCoins
     (enc := enc) atm.toPTM))
     (budget_prod (fst enc encBits) (budget_comp_linear bitsReverse (snd enc encBits)))
@@ -194,7 +196,7 @@ theorem computableInSpace_gameValue {m : α → ℕ}
     fun a u hu => ?_).weaken (.of_le_linear 7 3 fun a => by
       have := Nat.log2_le_self (enc a).length
       omega)
-  simp only [encPair_apply, List.length_append, length_delimit, encBits_apply]
+  simp only [encProd_apply, List.length_append, length_delimit, encBits_apply]
   omega
 
 end Turing.MultiTapeATM

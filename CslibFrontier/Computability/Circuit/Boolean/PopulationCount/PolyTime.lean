@@ -83,7 +83,7 @@ private theorem treeStepCode_polyTime {α : Type} {enc : α ↪ List Bool}
   have hr : ComputableInPolyTime
       (fun a => ([], (List.range (p a)).map (fun i => p a + i))) enc encCode := by
     have hi : ComputableInPolyTime (fun a : α × ℕ => p a.1 + a.2)
-        (encPair enc encUnary) encNat := by
+        (encProd enc encUnary) encNat := by
       have hleft := hp'.comp (fst enc encUnary)
       have hright := unary_to_binary.comp (snd enc encUnary)
       fun_prop
@@ -99,15 +99,15 @@ private theorem treeStepCode_polyTime {α : Type} {enc : α ↪ List Bool}
 /-- Generate the power-of-two tree selected by an arbitrary unary input count. -/
 theorem computableInPolyTime_tree :
     ComputableInPolyTime (fun n => (tree (Nat.clog 2 (n + 1))).code) encUnary encCode := by
-  let stateEnc := encPair (encPair encUnary encUnary) encCode
+  let stateEnc := encProd (encProd encUnary encUnary) encCode
   let init : (ℕ × ℕ) × (List (Op × List ℕ) × List ℕ) := ((0, 1), ([], [0]))
   let next (state : (ℕ × ℕ) × (List (Op × List ℕ) × List ℕ)) :=
     ((state.1.1 + 1, state.1.2 + state.1.2),
       treeStepCode state.1.2 (state.1.1 + 1) state.2)
   have hn : ComputableInPolyTime next stateEnc stateEnc := by
-    have hh := (fst (encPair encUnary encUnary) encCode).fst'
-    have hp := (fst (encPair encUnary encUnary) encCode).snd'
-    have hc := snd (encPair encUnary encUnary) encCode
+    have hh := (fst (encProd encUnary encUnary) encCode).fst'
+    have hp := (fst (encProd encUnary encUnary) encCode).snd'
+    have hc := snd (encProd encUnary encUnary) encCode
     have hw : ComputableInPolyTime
         (fun a : (ℕ × ℕ) × (List (Op × List ℕ) × List ℕ) => a.1.1 + 1)
         stateEnc encUnary := by fun_prop
@@ -139,9 +139,9 @@ theorem computableInPolyTime_tree :
           2 * (462 * (n + 1)) * (23 + 8 * (2 * (n + 1) + 462 * (n + 1))) + 1 +
             (n + 2) * (2 * (2 * (n + 1) + 462 * (n + 1)) + 1) :=
         (length_encCode_le (tree i)).trans (by gcongr)
-      change (encPair (encPair encUnary encUnary) encCode
+      change (encProd (encProd encUnary encUnary) encCode
         ((i, 2 ^ i), (tree i).code)).length ≤ _
-      rw [length_encPair, length_encPair]
+      rw [length_encProd, length_encProd]
       simp only [encUnary_apply, List.length_replicate]
       dsimp only [bound]
       ring_nf at hbound ⊢
@@ -160,12 +160,12 @@ private theorem pad_code (n m : ℕ) :
 /-- Generate padding from unary input and output counts. -/
 theorem computableInPolyTime_pad :
     ComputableInPolyTime (fun p : ℕ × ℕ => (pad p.1 p.2).code)
-      (encPair encUnary encUnary) encCode := by
+      (encProd encUnary encUnary) encCode := by
   have hwire : ComputableInPolyTime
       (fun p : (ℕ × ℕ) × ℕ => if p.2 < p.1.1 then p.2 else p.1.1)
-      (encPair (encPair encUnary encUnary) encUnary) encNat := by
-    have hn := unary_to_binary.comp ((fst (encPair encUnary encUnary) encUnary).fst')
-    have hi := unary_to_binary.comp (snd (encPair encUnary encUnary) encUnary)
+      (encProd (encProd encUnary encUnary) encUnary) encNat := by
+    have hn := unary_to_binary.comp ((fst (encProd encUnary encUnary) encUnary).fst')
+    have hi := unary_to_binary.comp (snd (encProd encUnary encUnary) encUnary)
     fun_prop
   simpa only [pad_code, Function.comp_def] using
     (const (encOut := encList encGate) [(Op.const false, [])]).prod

@@ -145,10 +145,6 @@ private theorem fs1_moveLast_invs {c U V n_max b loc_del loc_last : ℕ}
     dsimp [st_last, fs1, fastDeleteRemove]; omega
   have hrk_u_lt : fpReducedKey c U n_max θ.2 u < 2 ^ (cTabWhp c * bCharWhp n_max) :=
     fpReducedKey_lt c U n_max θ.2 u
-  have hfp_lt (salt : ℕ) : fpOfSalt c U n_max θ.2 salt u < 2 ^ fpBitsWhp n_max := by
-    unfold fpOfSalt
-    split_ifs with hs
-    exacts [fpHash_lt c U n_max θ.2 ⟨_, hs⟩ u, Nat.two_pow_pos _]
   refine ⟨hll_tl,
     fun k hk => (hv.backPtr_valid b hb k (by omega)).1,
     fun i _ => (hv.qv_global i).1,
@@ -172,28 +168,31 @@ private theorem fs1_moveLast_invs {c U V n_max b loc_del loc_last : ℕ}
     · exact ⟨hna1, hia1, m1, hv1⟩
   · -- `liveSlice` in `fs1`
     change ∃ lm1, ValidWhpSlice n_max (fs.liveInsCount b) (fs1.slices (fs.liveSliceIdx b)) lm1
-    dsimp only [fs1, fastDeleteRemove]
+    dsimp only [fs1, fastDeleteRemove, fastDeleteLiveSlice, fastDeleteOvermarsSlice,
+      fastDeleteRebuildSlice]
     rw [ite_update_apply_of_ne hne_lr, ite_update_apply_of_ne hne_lo, ite_update_apply_self]
     split_ifs
-    exacts [⟨_, hv_l.delete_spec hv.hth hlic_le (hfp_lt _)⟩, ⟨lm, hv_l⟩]
+    exacts [⟨_, hv_l.delete_spec hv.hth hlic_le (fpOfSalt_lt θ.2 _ u)⟩, ⟨lm, hv_l⟩]
   · -- `overmarsSlice` in `fs1`
     obtain ⟨hins_om, om, hv_om⟩ := hom_fn ha1
     refine ⟨hins_om, ?_⟩
     change ∃ om1, ValidWhpSlice n_max (fs.overmarsInsCount b)
       (fs1.slices (fs.overmarsSliceIdx b)) om1
-    dsimp only [fs1, fastDeleteRemove]
+    dsimp only [fs1, fastDeleteRemove, fastDeleteLiveSlice, fastDeleteOvermarsSlice,
+      fastDeleteRebuildSlice]
     rw [ite_update_apply_of_ne hne_or, ite_update_apply_self, ite_update_apply_of_ne hne_lo.symm]
     split_ifs
-    exacts [⟨_, hv_om.delete_spec hv.hth hins_om.le (hfp_lt _)⟩, ⟨om, hv_om⟩]
+    exacts [⟨_, hv_om.delete_spec hv.hth hins_om.le (fpOfSalt_lt θ.2 _ u)⟩, ⟨om, hv_om⟩]
   · -- `rebSlice` in `fs1`
     obtain ⟨hins_r, rm, hv_r⟩ := hreb_fn hrbt
     refine ⟨(of_decide_eq_true hrbt).2.2.2.1, hins_r, ?_⟩
     change ∃ rm1, ValidWhpSlice n_max fs.rebInsCount (fs1.slices (fs.rebSliceIdx b)) rm1
-    dsimp only [fs1, fastDeleteRemove]
+    dsimp only [fs1, fastDeleteRemove, fastDeleteLiveSlice, fastDeleteOvermarsSlice,
+      fastDeleteRebuildSlice]
     rw [ite_update_apply_self, ite_update_apply_of_ne hne_or.symm,
       ite_update_apply_of_ne hne_lr.symm]
     split_ifs
-    exacts [⟨_, hv_r.delete_spec hv.hth hins_r.le (hfp_lt _)⟩, ⟨rm, hv_r⟩]
+    exacts [⟨_, hv_r.delete_spec hv.hth hins_r.le (fpOfSalt_lt θ.2 _ u)⟩, ⟨rm, hv_r⟩]
 
 private theorem reb_valid_after_moveSlices {c n_max b loc_del loc_last fp : ℕ}
     {fs1 : FastState} (buf' : ℕ → BufTrie) {P : Prop}
@@ -217,7 +216,7 @@ private theorem reb_valid_after_moveSlices {c n_max b loc_del loc_last fp : ℕ}
   have hne_lr1 : fs1b.liveSliceIdx b ≠ fs1.rebSliceIdx b := hne_lr
   have hne_or1 : fs1b.overmarsSliceIdx b ≠ fs1.rebSliceIdx b := hne_or
   have hsl_r_eq : omPair.1 (fs1.rebSliceIdx b) = fs1.slices (fs1.rebSliceIdx b) := by
-    dsimp only [omPair, fastDeleteMoveSlices]
+    dsimp only [omPair, fastDeleteMoveSlices, fastDeleteMoveLiveSlice]
     split_ifs <;>
       simp only [Function.update_of_ne hne_or1.symm, Function.update_of_ne hne_lr1.symm] <;>
       rfl

@@ -467,7 +467,7 @@ private theorem computableInPolyTime_mulXSubMod {m k : γ → ℕ} {l : γ → L
     ComputableInPolyTime (fun x => mulXSubMod (m x) (k x) (l x)) encIn (encList encUnary) := by
   unfold mulXSubMod
   have hz : ComputableInPolyTime (fun x => (0 :: l x).zip (l x ++ [0])) encIn
-      (encList (encPair encUnary encUnary)) :=
+      (encList (encProd encUnary encUnary)) :=
     (zip encUnary encUnary).comp ((cons' (const 0) hl).prod (listAppend' hl (const [0])))
   exact mapWithInput hz (by fun_prop)
 
@@ -479,14 +479,14 @@ private theorem computableInPolyTime_basisMod {m D j : γ → ℕ} (hm0 : ∀ x,
     ComputableInPolyTime (fun x => basisMod (m x) (D x) (j x)) encIn (encList encUnary) := by
   have hr : ComputableInPolyTime (fun x => List.range (D x + 1)) encIn (encList encUnary) := by
     fun_prop
-  have hpar : ComputableInPolyTime (fun x => (m x, j x)) encIn (encPair encUnary encUnary) :=
+  have hpar : ComputableInPolyTime (fun x => (m x, j x)) encIn (encProd encUnary encUnary) :=
     hm.prod hj
   have hinit : ComputableInPolyTime (fun x => [1 % m x]) encIn (encList encUnary) := by
     fun_prop
   have hstep : ComputableInPolyTime
       (fun q : ((ℕ × ℕ) × List ℕ) × ℕ =>
         if q.2 == q.1.1.2 then q.1.2 else mulXSubMod q.1.1.1 q.2 q.1.2)
-      (encPair (encPair (encPair encUnary encUnary) (encList encUnary)) encUnary)
+      (encProd (encProd (encProd encUnary encUnary) (encList encUnary)) encUnary)
       (encList encUnary) := by
     fun_prop
   refine (foldlWith_spec (encA := encUnary) (encL := encList encUnary)
@@ -520,7 +520,7 @@ private theorem computableInPolyTime_addListMod {m : γ → ℕ} {a b : γ → L
     ComputableInPolyTime (fun x => addListMod (m x) (a x) (b x)) encIn (encList encUnary) := by
   unfold addListMod
   have hz : ComputableInPolyTime (fun x => (a x).zip (b x)) encIn
-      (encList (encPair encUnary encUnary)) := (zip encUnary encUnary).comp (ha.prod hb)
+      (encList (encProd encUnary encUnary)) := (zip encUnary encUnary).comp (ha.prod hb)
   exact mapWithInput hz (by fun_prop)
 
 /-- Scaling a coefficient list modulo `m` is polynomial-time. -/
@@ -584,17 +584,17 @@ private theorem computableInPolyTime_interpModAux {m D : γ → ℕ} {vals : γ 
       (fun q : (γ × List ℕ) × ℕ => addListMod (m q.1.1) q.1.2
         (scaleMod (m q.1.1) (weightMod (m q.1.1) (D q.1.1) (vals q.1.1) q.2)
           (basisMod (m q.1.1) (D q.1.1) q.2)))
-      (encPair (encPair encIn (encList encUnary)) encUnary) (encList encUnary) := by
+      (encProd (encProd encIn (encList encUnary)) encUnary) (encList encUnary) := by
     have hm' : ComputableInPolyTime (fun q : (γ × List ℕ) × ℕ => m q.1.1)
-        (encPair (encPair encIn (encList encUnary)) encUnary) encUnary := by fun_prop
+        (encProd (encProd encIn (encList encUnary)) encUnary) encUnary := by fun_prop
     have hD' : ComputableInPolyTime (fun q : (γ × List ℕ) × ℕ => D q.1.1)
-        (encPair (encPair encIn (encList encUnary)) encUnary) encUnary := by fun_prop
+        (encProd (encProd encIn (encList encUnary)) encUnary) encUnary := by fun_prop
     have hvals' : ComputableInPolyTime (fun q : (γ × List ℕ) × ℕ => vals q.1.1)
-        (encPair (encPair encIn (encList encUnary)) encUnary) (encList encUnary) := by fun_prop
+        (encProd (encProd encIn (encList encUnary)) encUnary) (encList encUnary) := by fun_prop
     have hj' : ComputableInPolyTime (fun q : (γ × List ℕ) × ℕ => q.2)
-        (encPair (encPair encIn (encList encUnary)) encUnary) encUnary := by fun_prop
+        (encProd (encProd encIn (encList encUnary)) encUnary) encUnary := by fun_prop
     have hacc : ComputableInPolyTime (fun q : (γ × List ℕ) × ℕ => q.1.2)
-        (encPair (encPair encIn (encList encUnary)) encUnary) (encList encUnary) := by fun_prop
+        (encProd (encProd encIn (encList encUnary)) encUnary) (encList encUnary) := by fun_prop
     exact computableInPolyTime_addListMod hm' hacc
       (computableInPolyTime_scaleMod hm'
         (computableInPolyTime_weightMod (fun q => hm0 _) hm' hD' hvals' hj')

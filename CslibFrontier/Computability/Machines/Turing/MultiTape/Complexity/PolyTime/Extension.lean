@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 import CslibFrontier.Computability.Machines.Turing.MultiTape.TrackedRun
 
 /-!
@@ -27,7 +28,7 @@ step bound via `Turing.MultiTapeTM.trackedRun` and accepts when the tracked outp
 * `Turing.MultiTapeTM.ComputableInPolyTime.exists_bool_extension`: extend a polynomial-time Boolean
   function from `enc` to `encBits`.
 * `Turing.MultiTapeTM.ComputableInPolyTime.exists_pair_bool_extension`: extend a polynomial-time
-  pair verifier from `encPair enc encBits` to `encPair encBits encBits`.
+  pair verifier from `encProd enc encBits` to `encProd encBits encBits`.
 -/
 
 public section
@@ -61,15 +62,15 @@ theorem exists_bool_extension {f : α → Bool} (hf : ComputableInPolyTime f enc
     cases f a <;> rfl
 
 /-- **Extension of a pair verifier to raw bit words.** A Boolean function computable in polynomial
-time on `encPair enc encBits` extends to one computable in polynomial time on
-`encPair encBits encBits` that agrees with it on `(enc a, w)`. -/
+time on `encProd enc encBits` extends to one computable in polynomial time on
+`encProd encBits encBits` that agrees with it on `(enc a, w)`. -/
 theorem exists_pair_bool_extension {V : α × List Bool → Bool}
-    (hV : ComputableInPolyTime V (encPair enc encBits) encBool) :
+    (hV : ComputableInPolyTime V (encProd enc encBits) encBool) :
     ∃ W : List Bool × List Bool → Bool,
-      ComputableInPolyTime W (encPair encBits encBits) encBool ∧
+      ComputableInPolyTime W (encProd encBits encBits) encBool ∧
         ∀ a w, W (enc a, w) = V (a, w) := by
   obtain ⟨g, hg, hagree⟩ := hV.exists_bool_extension
-  exact ⟨fun x => g (encPair encBits encBits x),
+  exact ⟨fun x => g (encProd encBits encBits x),
     hg.comp (ComputableInPolyTime.of_eq fun _ => rfl), fun a w => hagree (a, w)⟩
 
 end Turing.MultiTapeTM.ComputableInPolyTime

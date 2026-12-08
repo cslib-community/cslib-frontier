@@ -11,13 +11,11 @@ public import CslibFrontier.Computability.Complexity.Problems.StatisticalDiffere
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.SetLowerBound
 import CslibFrontier.Computability.Complexity.Problems.StatisticalDifference.Overlap
 import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Probabilistic.AffineHash
 import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Probability.BitString.AffineHash.Overlap
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Certifying overlap between two circuit output distributions
@@ -81,59 +79,16 @@ private def hasWitness (x : SDInstance) (w : List Bool) : Bool :=
   tag.any id && (pairCheck x j y (seeds.take M) (cert.take (n + n)) &&
     pairCheck x j y (seeds.drop M) (cert.drop (n + n)))
 
-private theorem computableInPolyTime_preimageCheck {α : Type} {enc : α ↪ List Bool}
-    {code : α → CircuitCode} {j n : α → ℕ} {y seed u : α → List Bool}
-    (hcode : ComputableInPolyTime code enc encCode) (hj : ComputableInPolyTime j enc encUnary)
-    (hn : ComputableInPolyTime n enc encUnary) (hy : ComputableInPolyTime y enc encBits)
-    (hs : ComputableInPolyTime seed enc encBits) (hu : ComputableInPolyTime u enc encBits) :
-    ComputableInPolyTime (fun a => preimageCheck (code a) (j a) (n a) (y a) (seed a) (u a))
-      enc encBool :=
-  ComputableInPolyTime.bool_and'
-    ((computableInPolyTime_evalCircuitOutputs hcode hu).decide_eq' hy)
-    (computableInPolyTime_hashZero hj hn (ComputableInPolyTime.bitsTakeWithInput hs
-      (ComputableInPolyTime.unary_add' (ComputableInPolyTime.unary_mul' hj hn) hj)) hu)
-
-private theorem computableInPolyTime_pairCheck {α : Type} {enc : α ↪ List Bool}
-    {x : α → SDInstance} {j : α → ℕ} {y seed w : α → List Bool}
-    (hx : ComputableInPolyTime x enc encSDInstance) (hj : ComputableInPolyTime j enc encUnary)
-    (hy : ComputableInPolyTime y enc encBits) (hs : ComputableInPolyTime seed enc encBits)
-    (hw : ComputableInPolyTime w enc encBits) :
-    ComputableInPolyTime (fun a => pairCheck (x a) (j a) (y a) (seed a) (w a)) enc encBool :=
-  let h := computableInPolyTime_parts hx
-  let hn := h.fst'.fst'
-  ComputableInPolyTime.bool_and' (computableInPolyTime_preimageCheck h.snd'.fst' hj hn hy hs
-    (ComputableInPolyTime.bitsTakeWithInput hw hn))
-    (computableInPolyTime_preimageCheck h.snd'.snd' hj hn hy hs
-      (ComputableInPolyTime.bitsDropWithInput hw hn))
-
 private theorem computableInPolyTime_hasWitness {α : Type} {enc : α ↪ List Bool}
     {x : α → SDInstance} {w : α → List Bool} (hx : ComputableInPolyTime x enc encSDInstance)
     (hw : ComputableInPolyTime w enc encBits) :
     ComputableInPolyTime (fun a => hasWitness (x a) (w a)) enc encBool := by
   have h := computableInPolyTime_parts hx
-  have hn := h.fst'.fst'
-  have hm := h.fst'.snd'
-  have hM := ComputableInPolyTime.unary_add' (ComputableInPolyTime.unary_mul' hn hn) hn
-  have hseeds := ComputableInPolyTime.unary_add' hM hM
-  have htag := ComputableInPolyTime.unary_add' hn (ComputableInPolyTime.const 1)
-  have hground := ComputableInPolyTime.unary_add' hm (ComputableInPolyTime.unary_add' htag
-    (ComputableInPolyTime.unary_add' hseeds (ComputableInPolyTime.const 6)))
-  have hg := ComputableInPolyTime.bitsTakeWithInput hw hground
-  have hc := ComputableInPolyTime.bitsDropWithInput hw hground
-  have hy := ComputableInPolyTime.bitsTakeWithInput hg hm
-  have hts := ComputableInPolyTime.bitsDropWithInput hg hm
-  have ht := ComputableInPolyTime.bitsTakeWithInput hts htag
-  have hs := ComputableInPolyTime.bitsTakeWithInput
-    (ComputableInPolyTime.bitsDropWithInput hts htag) hseeds
-  have hj := ComputableInPolyTime.unary_sub' hn (ComputableInPolyTime.idxOfWithInput
-    (encA := encBool) (ComputableInPolyTime.bitsToList.comp ht) (ComputableInPolyTime.const true))
-  have hpair := ComputableInPolyTime.unary_add' hn hn
-  exact ComputableInPolyTime.bool_and' (ComputableInPolyTime.bitsAnyWithInput (test := fun _ b => b)
-    ht (ComputableInPolyTime.snd _ encBool)) (ComputableInPolyTime.bool_and'
-    (computableInPolyTime_pairCheck hx hj hy (ComputableInPolyTime.bitsTakeWithInput hs hM)
-      (ComputableInPolyTime.bitsTakeWithInput hc hpair))
-    (computableInPolyTime_pairCheck hx hj hy (ComputableInPolyTime.bitsDropWithInput hs hM)
-      (ComputableInPolyTime.bitsDropWithInput hc hpair)))
+  have := h.fst'.fst'
+  have := h.fst'.snd'
+  have := h.snd'.fst'
+  have := h.snd'.snd'
+  polytime [hasWitness, pairCheck, preimageCheck, groundWidth, hashWidth]
 
 private theorem exists_append (n m : ℕ) (P : List Bool → Prop) :
     (∃ z : BitString (n + m), P (List.ofFn z)) ↔
@@ -264,28 +219,23 @@ public theorem reducibleToSD_subset_coAM {α : Type} {enc : α ↪ List Bool} :
     (mem_PromiseReducibleToSD_iff_polyTimeReducible (hi := 2047 / 2048) (lo := 1 / 2048)
       (by norm_num) (by norm_num) (by norm_num) (by norm_num)).mp hA
   have h := computableInPolyTime_parts hf
-  have hn := h.fst'.fst'
-  have hm := h.fst'.snd'
-  have hM := ComputableInPolyTime.unary_add' (ComputableInPolyTime.unary_mul' hn hn) hn
-  have hK := ComputableInPolyTime.binary_two_pow.comp
-    (ComputableInPolyTime.unary_add' (ComputableInPolyTime.unary_add' hn hM) hM)
-  have hground : ComputableInPolyTime (fun a => (f a).groundWidth) enc encUnary := by
-    unfold groundWidth hashWidth
-    fun_prop
-  have hcert : ComputableInPolyTime (fun a => certWidth (f a).inputs) enc encUnary := by
-    unfold certWidth
-    fun_prop
+  have := h.fst'.fst'
+  have := h.fst'.snd'
   change Aᶜ ∈ AM enc
-  refine mem_AM_of_card_certifiedSet_of_length hground hcert
-    (computableInPolyTime_hasWitness (hf.comp (ComputableInPolyTime.fst enc encBits))
-      (ComputableInPolyTime.snd enc encBits)) hK (fun a => Nat.two_pow_pos _) ?_ ?_
+  refine mem_AM_of_card_certifiedSet_of_length
+    (N := fun a => (f a).groundWidth)
+    (c := fun a => certWidth (f a).inputs)
+    (R := fun p => hasWitness (f p.1) p.2)
+    (K := fun a => 2 ^ ((f a).inputs + hashWidth (f a).inputs + hashWidth (f a).inputs))
+    (by polytime [groundWidth, hashWidth])
+    (by polytime [certWidth])
+    (computableInPolyTime_hasWitness (by polytime) (by polytime))
+    (by polytime [hashWidth]) (fun a => Nat.two_pow_pos _) ?_ ?_
   · intro a ha
-    simp only [Function.comp_apply]
     rw [card_eq_mul_affineOverlapCount (f a)]
     exact le_mul_affineOverlapCount_of_close ((mem_no_statisticalDifference
       (by norm_num : (1 / 2048 : ℝ) < 2047 / 2048)).mp (hno ha))
   · intro a ha
-    simp only [Function.comp_apply]
     rw [card_eq_mul_affineOverlapCount (f a)]
     exact mul_affineOverlapCount_le_of_far (mem_yes_statisticalDifference.mp
       (hyes (Set.notMem_compl_iff.mp ha)))

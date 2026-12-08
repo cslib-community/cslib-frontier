@@ -46,9 +46,9 @@ theorem optionElim_le {α β γ : Type} {encA : α ↪ List Bool}
     {encB : β ↪ List Bool} {encC : γ ↪ List Bool}
     {value : α → Option β} {fallback : α → γ} {body : α → β → γ}
     {dv ev dn en db eb d e : ℕ}
-    (hv : ComputableInDegree value encA (encOption encB) dv ev)
+    (hv : ComputableInDegree value encA (encSilentOption encB) dv ev)
     (hn : ComputableInDegree fallback encA encC dn en)
-    (hb : ComputableInDegree (fun p : α × β => body p.1 p.2) (encPair encA encB) encC db eb)
+    (hb : ComputableInDegree (fun p : α × β => body p.1 p.2) (encProd encA encB) encC db eb)
     (hd : max (max 1 (max dv dn)) (max ev (max 1 ev * db)) ≤ d)
     (he : max (max 1 ev * eb) en ≤ e) :
     ComputableInDegree (fun a => (value a).elim (fallback a) (body a)) encA encC d e := by
@@ -71,23 +71,23 @@ and the value. -/
 theorem optionElim_one {α β γ : Type} {encA : α ↪ List Bool}
     {encB : β ↪ List Bool} {encC : γ ↪ List Bool}
     {value : α → Option β} {fallback : α → γ} {body : α → β → γ}
-    (hv : ComputableInDegree value encA (encOption encB) 1 1)
+    (hv : ComputableInDegree value encA (encSilentOption encB) 1 1)
     (hn : ComputableInDegree fallback encA encC 1 1)
-    (hb : ComputableInDegree (fun p : α × β => body p.1 p.2) (encPair encA encB) encC 1 1) :
+    (hb : ComputableInDegree (fun p : α × β => body p.1 p.2) (encProd encA encB) encC 1 1) :
     ComputableInDegree (fun a => (value a).elim (fallback a) (body a)) encA encC 1 1 :=
   optionElim_le hv hn hb (by omega) (by omega)
 
 /-- **Convert a standard encoded option to a framed list**, without an inhabitant of the element
 type. -/
 theorem optionToList {α : Type} (enc : α ↪ List Bool) :
-    ComputableInDegree (Option.toList (α := α)) (encOption enc) (encList enc) 1 1 := by
-  have hraw : ComputableInDegree (encOption enc) (encOption enc) encBits 1 1 :=
+    ComputableInDegree (Option.toList (α := α)) (encSilentOption enc) (encList enc) 1 1 := by
+  have hraw : ComputableInDegree (encSilentOption enc) (encSilentOption enc) encBits 1 1 :=
     of_eq fun _ => rfl
-  have htail : ComputableInDegree (fun o : Option α => (encOption enc o).tail)
-      (encOption enc) encBits 1 1 :=
+  have htail : ComputableInDegree (fun o : Option α => (encSilentOption enc o).tail)
+      (encSilentOption enc) encBits 1 1 :=
     (Internal.DecoderWords.tail_degree.comp hraw).mono
-  have hframe : ComputableInDegree (fun o : Option α => delimit (encOption enc o).tail)
-      (encOption enc) encBits 1 1 :=
+  have hframe : ComputableInDegree (fun o : Option α => delimit (encSilentOption enc o).tail)
+      (encSilentOption enc) encBits 1 1 :=
     ((of_delimit (f := delimit) (encIn := encBits) (encMid := encBits)
       fun _ => rfl).comp htail).mono
   exact (ite_le (isSome enc) hframe (const []) (by decide) (by decide)).of_enc_eq fun o => by
@@ -96,7 +96,7 @@ theorem optionToList {α : Type} (enc : α ↪ List Bool) :
 /-- **The head of a framed list**, as an option, in linear time and space. -/
 @[fun_prop]
 theorem head?_one {β : Type} [Inhabited β] {enc : β ↪ List Bool} :
-    ComputableInDegree (fun l : List β => l.head?) (encList enc) (encOption enc) 1 1 := by
+    ComputableInDegree (fun l : List β => l.head?) (encList enc) (encSilentOption enc) 1 1 := by
   have h : (fun l : List β => l.head?) =
       fun l => if l.isEmpty then none else some (l.headD default) := by
     funext l

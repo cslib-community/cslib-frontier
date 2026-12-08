@@ -44,7 +44,7 @@ The equation count is binary. The inequality count is unary because it determine
 size of the auxiliary variable block. The common bounds need only hold for rows in range. -/
 noncomputable def Controlled.indexedFeasibility {α : Type} {n : α → ℕ}
     {enc : α ↪ List Bool} {a : ℕ} {P Q : (q : α × ℕ) → MvPolynomial (Fin (n q.1)) ℤ}
-    (CP : Controlled P (encPair enc encNat) a) (CQ : Controlled Q (encPair enc encNat) a)
+    (CP : Controlled P (encProd enc encNat) a) (CQ : Controlled Q (encProd enc encNat) a)
     (E : Decoder enc) (e k D b cutoff : α → ℕ)
     (he : ComputableInPolyTime e enc encNat) (hk : ComputableInPolyTime k enc encUnary)
     (hD : ComputableInPolyTime D enc encNat) (hb : ComputableInPolyTime b enc encNat)

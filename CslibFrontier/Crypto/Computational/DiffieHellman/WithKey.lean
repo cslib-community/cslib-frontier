@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.DiffieHellman
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Sampling
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -59,10 +60,10 @@ variable (F : PrimeOrderGroupFamily)
 
 /-- The family `F` with a public word `k` attached to every group description. Its parameters
 are pairs `(d, k)`; the group, its order, generator, encoding and operations at `(d, k)` are those
-of `F` at `d`, and the parameters are encoded as `encPair F.encDesc encBits`. -/
+of `F` at `d`, and the parameters are encoded as `encProd F.encDesc encBits`. -/
 abbrev withKey : PrimeOrderGroupFamily where
   Desc := F.Desc × List Bool
-  encDesc := encPair F.encDesc encBits
+  encDesc := encProd F.encDesc encBits
   order p := F.order p.1
   prime_order p := F.prime_order p.1
   Carrier p := F.Carrier p.1
@@ -83,11 +84,11 @@ abbrev withKey : PrimeOrderGroupFamily where
     F.computableInPolyTime_generator.comp (ComputableInPolyTime.fst F.encDesc encBits)
   computableInPolyTime_add := by
     have hp := ComputableInPolyTime.id'
-      (encIn := encPair (encPair F.encDesc encBits) (encPair encBits encBits))
+      (encIn := encProd (encProd F.encDesc encBits) (encProd encBits encBits))
     exact F.computableInPolyTime_add.comp (hp.fst'.fst'.prod hp.snd')
   computableInPolyTime_smul := by
     have hp := ComputableInPolyTime.id'
-      (encIn := encPair (encPair F.encDesc encBits) (encPair encNat encBits))
+      (encIn := encProd (encProd F.encDesc encBits) (encProd encNat encBits))
     exact F.computableInPolyTime_smul.comp (hp.fst'.fst'.prod hp.snd')
 
 /-- Draw group parameters `d ← setup n`, then an independent uniform `keyLen n`-bit key `k`, and
@@ -130,8 +131,7 @@ theorem ddhRealGame_ddhSampleKey (setup : ℕ → PMF F.Desc) (keyLen : ℕ → 
     (distinguisher : F.withKey.DDHDistinguisher) (n : ℕ) :
     F.ddhRealGame setup (F.ddhSampleKey keyLen distinguisher) n =
       F.withKey.ddhRealGame (F.withKeySetup setup keyLen) distinguisher n := by
-  simp only [ddhRealGame, withKeySetup, Game.withSetup, PMF.bind_bind, ddhRealExperiment,
-    ddhSampleKey, ProbComp.eval_bind, PMF.bind_map]
+  simp only [ddhRealGame, withKeySetup, Game.withSetup, ddhRealExperiment, ddhSampleKey, pmf_norm]
   pmf_swap
 
 /-- In the random DDH game, `ddhSampleKey` plays the random DDH game of `F.withKey` under
@@ -140,8 +140,8 @@ theorem ddhRandomGame_ddhSampleKey (setup : ℕ → PMF F.Desc) (keyLen : ℕ �
     (distinguisher : F.withKey.DDHDistinguisher) (n : ℕ) :
     F.ddhRandomGame setup (F.ddhSampleKey keyLen distinguisher) n =
       F.withKey.ddhRandomGame (F.withKeySetup setup keyLen) distinguisher n := by
-  simp only [ddhRandomGame, withKeySetup, Game.withSetup, PMF.bind_bind, ddhRandomExperiment,
-    ddhSampleKey, ProbComp.eval_bind, PMF.bind_map]
+  simp only [ddhRandomGame, withKeySetup, Game.withSetup, ddhRandomExperiment, ddhSampleKey,
+    pmf_norm]
   pmf_swap
 
 /-- **DDH ignores an attached key**: DDH for `F` under `setup` gives DDH for `F.withKey` under

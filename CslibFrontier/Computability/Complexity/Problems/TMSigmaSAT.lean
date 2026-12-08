@@ -79,7 +79,7 @@ noncomputable def verifier (k : ℕ) (q : TMSATInstance × List Bool) : Bool :=
     (takeBlocks (List.replicate k (q.1.witnessLength, (encTMSATInstance q.1).length)) q.2))
 
 theorem computableInPolyTime_verifier (k : ℕ) :
-    ComputableInPolyTime (verifier k) (encPair encTMSATInstance encBits) encBool := by
+    ComputableInPolyTime (verifier k) (encProd encTMSATInstance encBits) encBool := by
   refine TMSATInstance.computableInPolyTime_decide_accepts (.fst _ _) ?_
   simpa only [List.map_replicate] using computableInPolyTime_takeBlocks
     (List.replicate k (fun q : TMSATInstance × List Bool => q.1.witnessLength,

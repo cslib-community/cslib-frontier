@@ -96,7 +96,7 @@ returned so far.
 * On an encryption query `(false, msg)` with `msg.length = n`, encrypt `msg` under `k`, record the
   ciphertext and return it; on other lengths return `[]`.
 * On a decryption query `(true, ct)`, return `[]` if `ct` was returned by an earlier encryption
-  query, and `encOption encBits (E.decrypt n k ct)` otherwise. -/
+  query, and `encSilentOption encBits (E.decrypt n k ct)` otherwise. -/
 @[expose]
 noncomputable def aeRealOracle (E : SymmetricCipher) (n : ℕ) (k : List Bool)
     (request : Bool × List Bool) : StateT (List (List Bool)) ProbComp (List Bool) :=
@@ -105,7 +105,7 @@ noncomputable def aeRealOracle (E : SymmetricCipher) (n : ℕ) (k : List Bool)
       if queriedCiphertexts.contains request.2 then
         return ([], queriedCiphertexts)
       else
-        return (encOption encBits (E.decrypt n k request.2), queriedCiphertexts)
+        return (encSilentOption encBits (E.decrypt n k request.2), queriedCiphertexts)
     else
       if request.2.length == n then do
         let ct ← E.encrypt n k request.2
@@ -203,17 +203,17 @@ private theorem isOraclePPTOn_run_unitHandler {Operation β : Type} [DecidableEq
     {program : ℕ → List Bool → WordOracleComp Operation β} (hprogram : IsOraclePPT output program)
     {handler : ℕ → Operation × List Bool → StateT Unit (WordOracleComp Bool) (List Bool)}
     {bound : ℕ → List Bool → ℕ}
-    (hhandler : IsOraclePPTOn (encPair (encPair encUnary encBits)
-        (encPair (encPair operationEncoding encBits) (encFinEnum Unit)))
-      (encPair encBits (encFinEnum Unit))
+    (hhandler : IsOraclePPTOn (encProd (encProd encUnary encBits)
+        (encProd (encProd operationEncoding encBits) (encFinEnum Unit)))
+      (encProd encBits (encFinEnum Unit))
       (fun pair : (ℕ × List Bool) × ((Operation × List Bool) × Unit) =>
         handler pair.1.1 pair.2.1 pair.2.2))
     (hbound : ComputableInPolyTime
       (fun pair : (ℕ × List Bool) × List Bool => bound pair.1.1 pair.2)
-      (encPair (encPair encUnary encBits) encBits) encUnary)
+      (encProd (encProd encUnary encBits) encBits) encUnary)
     (hreply : ∀ n request state, ∀ result ∈ OracleComp.support (handler n request state),
       result.1.length ≤ bound n request.2) :
-    IsOraclePPTOn (encPair encUnary encBits) (encPair output (encFinEnum Unit))
+    IsOraclePPTOn (encProd encUnary encBits) (encProd output (encFinEnum Unit))
       (fun caller : ℕ × List Bool =>
         (OracleComp.interpret
           (OracleComp.sumHandler
@@ -236,9 +236,9 @@ theorem isOraclePPT_cpaToAEAdversary {ctBound : ℕ → ℕ}
     (hctBound : ComputableInPolyTime ctBound encUnary encUnary) (bit : Bool)
     {adversary : OracleDistinguisher} (hadversary : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (cpaToAEAdversary ctBound bit adversary) := by
-  have hhandler : IsOraclePPTOn (encPair (encPair encUnary encBits)
-        (encPair (encPair (encFinEnum Unit) encBits) (encFinEnum Unit)))
-      (encPair encBits (encFinEnum Unit))
+  have hhandler : IsOraclePPTOn (encProd (encProd encUnary encBits)
+        (encProd (encProd (encFinEnum Unit) encBits) (encFinEnum Unit)))
+      (encProd encBits (encFinEnum Unit))
       (fun pair : (ℕ × List Bool) × ((Unit × List Bool) × Unit) =>
         cpaToAEHandler pair.1.1 (ctBound pair.1.1) bit pair.2.1 pair.2.2) := by
     ppt [cpaToAEHandler]
@@ -390,9 +390,9 @@ theorem isOraclePPT_ciToAEAdversary {ctBound : ℕ → ℕ}
     (hctBound : ComputableInPolyTime ctBound encUnary encUnary)
     {adversary : CIAdversary} (hadversary : IsOraclePPT encBits adversary) :
     IsOraclePPT encBool (ciToAEAdversary ctBound adversary) := by
-  have hhandler : IsOraclePPTOn (encPair (encPair encUnary encBits)
-        (encPair (encPair (encFinEnum Unit) encBits) (encFinEnum Unit)))
-      (encPair encBits (encFinEnum Unit))
+  have hhandler : IsOraclePPTOn (encProd (encProd encUnary encBits)
+        (encProd (encProd (encFinEnum Unit) encBits) (encFinEnum Unit)))
+      (encProd encBits (encFinEnum Unit))
       (fun pair : (ℕ × List Bool) × ((Unit × List Bool) × Unit) =>
         ciToAEHandler (ctBound pair.1.1) pair.2.1 pair.2.2) := by
     ppt [ciToAEHandler]
@@ -407,7 +407,7 @@ theorem isOraclePPT_ciToAEAdversary {ctBound : ℕ → ℕ}
   have hrun := isOraclePPTOn_run_unitHandler (handler := fun n => ciToAEHandler (ctBound n))
     (bound := fun n _ => ctBound n) hadversary hhandler (hctBound.comp (by fun_prop)) hreply
   have hcont : IsOraclePPTOn
-      (encPair (encPair encUnary encBits) (encPair encBits (encFinEnum Unit)))
+      (encProd (encProd encUnary encBits) (encProd encBits (encFinEnum Unit)))
       encBool (fun pair : (ℕ × List Bool) × (List Bool × Unit) =>
         (fun reply => reply == [true]) <$>
           (List.take 1 <$> ProbOracleComp.query (true, pair.2.1))) :=
@@ -544,18 +544,18 @@ noncomputable def aeToCCAAdversary (ctBound : ℕ → ℕ) (decBound : ℕ → L
 private theorem isOraclePPTOn_aeToCCAHandler {ctBound : ℕ → ℕ} {decBound : ℕ → List Bool → ℕ}
     (hctBound : ComputableInPolyTime ctBound encUnary encUnary)
     (hdecBound : ComputableInPolyTime (fun p : ℕ × List Bool => decBound p.1 p.2)
-      (encPair encUnary encBits) encUnary) :
-    IsOraclePPTOn (encPair (encPair encUnary encBits)
-        (encPair (encPair encBool encBits) (encFinEnum Unit)))
-      (encPair encBits (encFinEnum Unit))
+      (encProd encUnary encBits) encUnary) :
+    IsOraclePPTOn (encProd (encProd encUnary encBits)
+        (encProd (encProd encBool encBits) (encFinEnum Unit)))
+      (encProd encBits (encFinEnum Unit))
       (fun pair : (ℕ × List Bool) × ((Bool × List Bool) × Unit) =>
         aeToCCAHandler pair.1.1 (ctBound pair.1.1) decBound pair.2.1 pair.2.2) := by
-  let EIn := encPair (encPair encUnary encBits)
-    (encPair (encPair encBool encBits) (encFinEnum Unit))
+  let EIn := encProd (encProd encUnary encBits)
+    (encProd (encProd encBool encBits) (encFinEnum Unit))
   have hop : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × ((Bool × List Bool) × Unit) => p.2.1.1) EIn encBool := by
     dsimp only [EIn]; fun_prop
-  have hdecQuery : IsOraclePPTOn EIn (encPair encBits (encFinEnum Unit))
+  have hdecQuery : IsOraclePPTOn EIn (encProd encBits (encFinEnum Unit))
       (fun p : (ℕ × List Bool) × ((Bool × List Bool) × Unit) =>
         (fun reply => (reply, ())) <$>
           (List.take (decBound p.1.1 p.2.1.2) <$> ProbOracleComp.query (true, p.2.1.2))) := by
@@ -564,7 +564,7 @@ private theorem isOraclePPTOn_aeToCCAHandler {ctBound : ℕ → ℕ} {decBound :
   have hrequest := ComputableInPolyTime.bitsAppend
     (ComputableInPolyTime.delimit.comp hp.snd'.fst'.snd')
     ((ComputableInPolyTime.bitsReplicate false).comp hp.fst'.fst')
-  have hencQuery : IsOraclePPTOn EIn (encPair encBits (encFinEnum Unit))
+  have hencQuery : IsOraclePPTOn EIn (encProd encBits (encFinEnum Unit))
       (fun p : (ℕ × List Bool) × ((Bool × List Bool) × Unit) =>
         (fun ct => (ct, ())) <$> (List.take (ctBound p.1.1) <$>
           ProbOracleComp.query (false, delimit p.2.1.2 ++ List.replicate p.1.1 false))) :=
@@ -592,7 +592,7 @@ private theorem length_of_mem_support_aeToCCAHandler {ctBound : ℕ → ℕ}
 theorem isOraclePPT_aeToCCAAdversary {ctBound : ℕ → ℕ} {decBound : ℕ → List Bool → ℕ}
     (hctBound : ComputableInPolyTime ctBound encUnary encUnary)
     (hdecBound : ComputableInPolyTime (fun p : ℕ × List Bool => decBound p.1 p.2)
-      (encPair encUnary encBits) encUnary)
+      (encProd encUnary encBits) encUnary)
     {adversary : CCAAdversary} (hadversary : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (aeToCCAAdversary ctBound decBound adversary) := by
   have hrun := isOraclePPTOn_run_unitHandler
@@ -601,10 +601,10 @@ theorem isOraclePPT_aeToCCAAdversary {ctBound : ℕ → ℕ} {decBound : ℕ →
     (isOraclePPTOn_aeToCCAHandler hctBound hdecBound)
     (ComputableInPolyTime.unary_add'
       (hctBound.comp (show ComputableInPolyTime (fun pair : (ℕ × List Bool) × List Bool => pair.1.1)
-        (encPair (encPair encUnary encBits) encBits) encUnary by fun_prop))
+        (encProd (encProd encUnary encBits) encBits) encUnary by fun_prop))
       (hdecBound.comp (show ComputableInPolyTime
         (fun pair : (ℕ × List Bool) × List Bool => (pair.1.1, pair.2))
-        (encPair (encPair encUnary encBits) encBits) (encPair encUnary encBits) by fun_prop)))
+        (encProd (encProd encUnary encBits) encBits) (encProd encUnary encBits) by fun_prop)))
     length_of_mem_support_aeToCCAHandler
   unfold aeToCCAAdversary
   simpa only [bind_pure_comp] using (hrun.map (ComputableInPolyTime.fst _ _)).isOraclePPT
@@ -615,7 +615,7 @@ private theorem map_aeRealOracle_eq_runWith_aeToCCAHandler (E : SymmetricCipher)
     (ctBound : ℕ → ℕ) (decBound : ℕ → List Bool → ℕ) (n : ℕ) (k : List Bool)
     (hctBound : ∀ msg, msg.length = n →
       ∀ ct ∈ (ProbComp.eval (E.encrypt n k msg)).support, ct.length ≤ ctBound n)
-    (hdecBound : ∀ ct, (encOption encBits (E.decrypt n k ct)).length ≤ decBound n ct)
+    (hdecBound : ∀ ct, (encSilentOption encBits (E.decrypt n k ct)).length ≤ decBound n ct)
     (request : Bool × List Bool) (queried : List (List Bool)) :
     (ProbComp.eval (E.aeRealOracle n k request queried)).map (fun x => (x.1, (), x.2)) =
       (ProbOracleComp.runWith (fun q s => ProbComp.eval (E.ccaOracle n k false q s))
@@ -648,7 +648,7 @@ theorem eval_ccaGame_aeToCCAAdversary (E : SymmetricCipher) (ctBound : ℕ → �
     (decBound : ℕ → List Bool → ℕ) (adversary : CCAAdversary) (n : ℕ)
     (hctBound : E.CiphertextLengthLE n (ctBound n))
     (hdecBound : ∀ k ∈ (ProbComp.eval (E.keyGen n)).support,
-      ∀ ct, (encOption encBits (E.decrypt n k ct)).length ≤ decBound n ct) :
+      ∀ ct, (encSilentOption encBits (E.decrypt n k ct)).length ≤ decBound n ct) :
     ProbComp.eval (E.ccaGame (aeToCCAAdversary ctBound decBound adversary) false n) =
       ProbComp.eval (E.aeRealGame adversary n) := by
   simp only [ccaGame, aeRealGame, aeToCCAAdversary, runWith_norm, pmf_norm]
@@ -710,7 +710,7 @@ theorem advantage_aeRealGame_aeIdealGame_le (E : SymmetricCipher) (ctBound Qd : 
     (hq : IsDecryptionQueryBounded (aeToCCAAdversary ctBound decBound adversary n []) (Qd n))
     (hctBound : E.CiphertextLengthLE n (ctBound n))
     (hdecBound : ∀ k ∈ (ProbComp.eval (E.keyGen n)).support,
-      ∀ ct, (encOption encBits (E.decrypt n k ct)).length ≤ decBound n ct) :
+      ∀ ct, (encSilentOption encBits (E.decrypt n k ct)).length ≤ decBound n ct) :
     (Game.advantage (ProbComp.eval (E.aeRealGame adversary n))
         (ProbComp.eval (E.aeIdealGame adversary n)) : ℝ) ≤
       (Game.advantage

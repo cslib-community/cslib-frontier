@@ -38,17 +38,17 @@ at most `L`, and can be much smaller.
   literals, and `Cslib.Complexity.satExponent k` is its exponent `s_k` [ImpagliazzoPaturi2001]: the
   infimum of the `δ ≥ 0` for which `k`-SAT is decidable within time `2 ^ (δ * n)` times a
   polynomial.
-* `Cslib.Complexity.ETH`, **the exponential time hypothesis** [ImpagliazzoPaturi2001]: for some
-  `δ > 0`, 3SAT is not decidable within time `2 ^ (δ * n)` times any polynomial in `L`.
+* `Cslib.Complexity.ETH`, **the exponential time hypothesis** [ImpagliazzoPaturi2001], rules out
+  subexponential-time decidability of 3SAT in the number of distinct variables.
 * `Cslib.Complexity.SETH`, **the strong exponential time hypothesis**: for every `ε > 0` some
   `k`-SAT is not decidable within time `2 ^ ((1 - ε) * n)` times any polynomial in `L`.
 * `Cslib.Complexity.OV`, the orthogonal vectors problem, and `Cslib.Complexity.OVH`, **the
   orthogonal vectors hypothesis** in its moderate-dimension form: for every `ε > 0`, `OV` is not
   decidable within time `N ^ (2 - ε)` times any polynomial in the dimension `d`, on `N` vectors.
 
-The negation of `ETH` is `Cslib.Complexity.DecidableInSubexpTime`: decidability within time
-`2 ^ (δ * n)` times a polynomial for every `δ > 0`, by a decider that may depend on `δ`
-(`Cslib.Complexity.ETH_iff_not_decidableInSubexpTime`).
+`Cslib.Complexity.DecidableInSubexpTime` allows a different decider for each positive rate `δ`.
+Equivalently, `ETH` says that for some `δ > 0`, no decider for 3SAT runs within time
+`2 ^ (δ * n)` times a polynomial in `L` (`Cslib.Complexity.ETH_iff_exists_not_decidableInExpTime`).
 
 The companion CountingNativeEndpoint module proves subexponential decidability of k-SAT for each
 fixed width using an exact-counting algorithm with polynomial workspace. It derives zero SAT
@@ -73,7 +73,7 @@ conditional consequences can still be stated.
   Boolean functions computable within time `O(T)`, which compose.
 * `Cslib.Complexity.DecidableInTimeO.inter`: restricting to a set decided in polynomial time.
 * `Cslib.Complexity.DecidableInExpTime.mono`: larger exponents allow more problems.
-* `Cslib.Complexity.ETH_iff_not_decidableInSubexpTime`.
+* `Cslib.Complexity.ETH_iff_exists_not_decidableInExpTime` gives the positive-rate formulation.
 
 ## References
 
@@ -266,10 +266,9 @@ the encoded formula, on formulas with `n` variables. Exhaustive search puts `1` 
 noncomputable def satExponent (k : ℕ) : ℝ :=
   rateExponent (DecidableInExpTime (KSAT k) encCNF CNF.numVars)
 
-/-- **The exponential time hypothesis** [ImpagliazzoPaturi2001]: for some `δ > 0`, 3SAT is not
-decidable within time `2 ^ (δ * n)` times any polynomial in the length of the encoded formula, on
-formulas with `n` variables. -/
-def ETH : Prop := ∃ δ : ℝ, 0 < δ ∧ ¬DecidableInExpTime ThreeSAT encCNF CNF.numVars δ
+/-- **The exponential time hypothesis** [ImpagliazzoPaturi2001] rules out subexponential-time
+decidability of 3SAT in the number of distinct variables. -/
+def ETH : Prop := ¬DecidableInSubexpTime ThreeSAT encCNF CNF.numVars
 
 /-- **The strong exponential time hypothesis** [ImpagliazzoPaturi2001]: for every `ε > 0` there is
 a width `k` such that `k`-SAT is not decidable within time `2 ^ ((1 - ε) * n)` times any polynomial
@@ -277,10 +276,9 @@ in the length of the encoded formula, on formulas with `n` variables. -/
 def SETH : Prop :=
   ∀ ε : ℝ, 0 < ε → ∃ k : ℕ, ¬DecidableInExpTime (KSAT k) encCNF CNF.numVars (1 - ε)
 
-/-- The exponential time hypothesis says that 3SAT is not decidable in subexponential time in the
-number of variables. -/
-theorem ETH_iff_not_decidableInSubexpTime :
-    ETH ↔ ¬DecidableInSubexpTime ThreeSAT encCNF CNF.numVars := by
+/-- ETH holds exactly when some positive exponential rate is unattainable for 3SAT. -/
+theorem ETH_iff_exists_not_decidableInExpTime :
+    ETH ↔ ∃ δ : ℝ, 0 < δ ∧ ¬DecidableInExpTime ThreeSAT encCNF CNF.numVars δ := by
   simp only [ETH, DecidableInSubexpTime, not_forall, exists_prop]
 
 /-! ### Orthogonal vectors -/
@@ -308,7 +306,7 @@ instance : DecidablePred (· ∈ OV) := fun p =>
 
 /-- Instances of the orthogonal vectors problem, encoded as pairs of lists of bit vectors. -/
 def encOV : List (List Bool) × List (List Bool) ↪ List Bool :=
-  encPair (encList encBits) (encList encBits)
+  encProd (encList encBits) (encList encBits)
 
 /-- The dimension of an instance of the orthogonal vectors problem: the length of its longest
 vector. -/

@@ -151,13 +151,13 @@ theorem computableInPolyTime_bcsFindTraceConflict
     ComputableInPolyTime
       (fun a => bcsFindTraceConflict iop encSym hFS (tr_MT a) (x a) (prf a))
       encIn
-      (encOption (encProd (encIOPQuery r d) (encMerkleOpeningOf Sym encSym))) :=
+      (encSilentOption (encProd (encIOPQuery r d) (encMerkleOpeningOf Sym encSym))) :=
   ComputableInPolyTime.findWithInput
     ((ComputableInPolyTime.zip (encIOPQuery r d) (encMerkleOpeningOf Sym encSym)).comp
       ((hqueries.comp (hx.prod (computableInPolyTime_bcsChallenge hhFS hx
         (encBCSProof_roots_polyTime r Sym encSym hprf)))).prod
         (encBCSProof_openings_polyTime r Sym encSym hprf)))
-    (ComputableInPolyTime.bne (encB := encOption encBits)
+    (ComputableInPolyTime.bne (encB := encSilentOption encBits)
       (computableInPolyTime_extractLeafFromTrace d (htr.comp (.fst _ _))
         (ComputableInPolyTime.finFn_apply'
           ((encBCSProof_roots_polyTime r Sym encSym hprf).comp (.fst _ _)) (by fun_prop))

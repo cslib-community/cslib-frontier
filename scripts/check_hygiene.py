@@ -33,11 +33,13 @@ Checks enforced by default (see AGENTS.md):
 
 7. (Default selection and explicit paths.) No `set_option maxHeartbeats N` exceeds the 200000
    default unless its file is listed in `scripts/heartbeat_allowlist.txt` with a cap of at least
-   `N` (one `<path> <cap>` entry per line, `#` comments allowed). Zero means unlimited in Lean
-   and requires an explicit zero cap; finite caps never permit it. Unparsed values fail closed.
-   Inline and multiline settings and decimal/hexadecimal numerals are checked. With the default
-   selection, an entry whose file no longer needs it (no budget above the default, or a cap above the largest
-   budget) is reported as stale, so the allowlist only shrinks as budgets are reduced (#1528).
+   `N`, and no `set_option maxRecDepth N` exceeds the 512 default unless its file is listed in
+   `scripts/rec_depth_allowlist.txt` with a cap of at least `N` (one `<path> <cap>` entry per
+   line, `#` comments allowed). Zero means unlimited in Lean and requires an explicit zero cap;
+   finite caps never permit it. Unparsed values fail closed. Inline and multiline settings and
+   decimal/hexadecimal numerals are checked. With the default selection, an entry whose file no
+   longer needs it (no budget above the default, or a cap above the largest budget) is reported as
+   stale, so each allowlist only shrinks as budgets are reduced (#1528).
 8. (Default selection or `--check-metadata`.) `ROADMAP.md` and the per-area files under `roadmap/` list
    directions by scope only (CONTRIBUTING.md, Documentation): they have no link reference
    definitions (`[label]: https://…`), since every PR
@@ -49,23 +51,35 @@ Checks enforced by default (see AGENTS.md):
    after `CRLF`→`LF` normalization (matching the committed Git blob across LF and CRLF checkouts),
    since some agent clients load only that much of it.
 
-Opt-in heuristic checks:
-10. (`--check-simp`) Flag non-terminal bare `simp` tactics in `-- upstream: candidate` modules
-   under CslibFrontier/.
-11. (`--max-lines N`) Flag Lean files exceeding N lines.
+10. (Heuristic, on by default as in CI; `--no-check-simp` skips it.) Flag non-terminal bare `simp`
+   tactics in `-- upstream: candidate` modules under CslibFrontier/.
+11. No bare umbrella `import Mathlib` or bare `import Mathlib.Tactic` (#12239) in Lean module
+   headers (parsed via `scripts/ci/select_guide.py`, covering `public`/`private`/`meta`/`all`
+   import variants, comments, multiline imports, and guillemet-escaped identifiers). With the
+   default selection, umbrella imports are checked across all maintained Lean source sets
+   (`CslibFrontier`, `CslibFrontierTests`, `CslibFrontierKiCadTests`, `CslibFrontierResults`,
+   `guide`, `scripts`, `tools`, plus top-level root aggregates) while other hygiene checks keep
+   their current scope. Import specific `Mathlib.*` or `Mathlib.Tactic.*` modules instead.
+
+Opt-in checks:
+12. (`--max-lines N`) Flag Lean files exceeding N lines.
 """
 
 from __future__ import annotations
 
 import argparse
 from concurrent.futures import ProcessPoolExecutor
+from dataclasses import dataclass
 import os
 import pathlib
 import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "scripts"))
+_SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent
+for _dir in (str(_SCRIPTS_DIR / "ci"), str(_SCRIPTS_DIR)):
+    if _dir not in sys.path:
+        sys.path.insert(0, _dir)
 from proof_lengths import (  # noqa: E402
     CHAR_LITERAL,
     COMMAND,
@@ -74,6 +88,7 @@ from proof_lengths import (  # noqa: E402
     STRING_SPECIAL,
     masks,
 )
+from select_guide import AmbiguousHeader, parse_header_spans_text  # noqa: E402
 from upstream import upstream_markers  # noqa: E402
 
 UPSTREAM_STATUS_RE = re.compile(
@@ -95,7 +110,54 @@ SET_OPTION_RE = re.compile(r"\bset_option\s+(maxHeartbeats|maxRecDepth)\b(?:\s+\
 HEARTBEAT_VALUE_RE = re.compile(r"\bset_option\s+maxHeartbeats\b\s*([^\s;,)]+)?")
 DEFAULT_MAX_HEARTBEATS = 200000
 HEARTBEAT_ALLOWLIST = ROOT / "scripts" / "heartbeat_allowlist.txt"
+REC_DEPTH_VALUE_RE = re.compile(r"\bset_option\s+maxRecDepth\b\s*([^\s;,)]+)?")
+DEFAULT_MAX_REC_DEPTH = 512
+REC_DEPTH_ALLOWLIST = ROOT / "scripts" / "rec_depth_allowlist.txt"
+
+
+@dataclass(frozen=True)
+class OptionLimit:
+    option: str
+    default: int
+    allowlist_rel: str
+    value_re: re.Pattern[str]
+    advice: str
+
+
+HEARTBEAT_LIMIT = OptionLimit(
+    "maxHeartbeats",
+    DEFAULT_MAX_HEARTBEATS,
+    "scripts/heartbeat_allowlist.txt",
+    HEARTBEAT_VALUE_RE,
+    "reduce the proof's cost",
+)
+REC_DEPTH_LIMIT = OptionLimit(
+    "maxRecDepth",
+    DEFAULT_MAX_REC_DEPTH,
+    "scripts/rec_depth_allowlist.txt",
+    REC_DEPTH_VALUE_RE,
+    "reduce recursion depth",
+)
 AGENTS_MAX_BYTES = 32 * 1024
+DEFAULT_TARGETS = (
+    "CslibFrontier",
+    "CslibFrontierTests",
+    "CslibFrontierKiCadTests",
+)
+# Additional maintained Lean source sets checked for umbrella Mathlib imports on default runs
+# while keeping the other hygiene checks scoped to `DEFAULT_TARGETS`.
+EXTRA_UMBRELLA_IMPORT_DIRS = (
+    "CslibFrontierResults",
+    "guide",
+    "scripts",
+    "tools",
+)
+EXTRA_UMBRELLA_IMPORT_FILES = (
+    "CslibFrontier.lean",
+    "CslibFrontierResults.lean",
+)
+_SKIP_DIRS = frozenset({".lake", ".git", "node_modules"})
+UMBRELLA_MATHLIB_IMPORTS = frozenset({"Mathlib", "Mathlib.Tactic"})
 # cslib pads some keys with spaces.
 BIB_KEY_RE = re.compile(r"^@\w+\s*\{\s*([^,\s]+)\s*,", re.M)
 
@@ -386,9 +448,16 @@ BARE_SIMP_RE = re.compile(
 )
 
 
-# Finishing tactics that do not depend on the exact shape of a `simp` normal form; Mathlib's
-# flexible-tactic linter accepts them after `simp`, so a `simp` they close counts as terminal.
-FINISHING_RE = re.compile(r"^(?:omega|linarith|nlinarith|norm_num|ring|grind|tauto)\b")
+# Finishing tactics that do not depend on the exact shape of a `simp` normal form: the built-in
+# and Mathlib tactics accepted by Mathlib's `linter.flexible`, plus CDCL-mode `lrat_tauto`
+# (excluding query `lrat_tauto?` and fixed-certificate `lrat_tauto ... using`). Note that
+# `linter.flexible` (enabled via `lakefile.toml`) does not list `lrat_tauto` and still flags bare
+# `simp` on the goal or on a hypothesis named in `lrat_tauto [...]`; only `simp at h` followed by
+# `lrat_tauto` without naming `h` compiles under `--wfail`.
+FINISHING_RE = re.compile(
+    r"^(?:(?:omega|linarith|nlinarith|norm_num|ring|grind|tauto)\b"
+    r"|lrat_tauto(?![\w'!?])(?!.*\busing\b))"
+)
 
 
 def closes_block(lines: list[str], j: int) -> bool:
@@ -445,7 +514,7 @@ def find_nonterminal_bare_simps(code: str) -> list[int]:
     return violations
 
 
-def load_heartbeat_allowlist(path: pathlib.Path = HEARTBEAT_ALLOWLIST) -> dict[str, int]:
+def load_option_allowlist(path: pathlib.Path) -> dict[str, int]:
     """Parse `<path> <cap>` lines (blank lines and `#` comments ignored) into a cap per file."""
     caps: dict[str, int] = {}
     if not path.exists():
@@ -460,11 +529,21 @@ def load_heartbeat_allowlist(path: pathlib.Path = HEARTBEAT_ALLOWLIST) -> dict[s
     return caps
 
 
-def heartbeat_budgets(code_lines: list[str]) -> list[tuple[int, int | None]]:
-    """Find inline/multiline budgets in masked code; None denotes an unparsed value."""
+def load_heartbeat_allowlist(path: pathlib.Path = HEARTBEAT_ALLOWLIST) -> dict[str, int]:
+    """Parse `scripts/heartbeat_allowlist.txt` into a maxHeartbeats cap per file."""
+    return load_option_allowlist(path)
+
+
+def load_rec_depth_allowlist(path: pathlib.Path = REC_DEPTH_ALLOWLIST) -> dict[str, int]:
+    """Parse `scripts/rec_depth_allowlist.txt` into a maxRecDepth cap per file."""
+    return load_option_allowlist(path)
+
+
+def option_budgets(code_lines: list[str], value_re: re.Pattern[str]) -> list[tuple[int, int | None]]:
+    """Find inline/multiline `set_option` budgets in masked code; None denotes an unparsed value."""
     code = "\n".join(code_lines)
     budgets: list[tuple[int, int | None]] = []
-    for match in HEARTBEAT_VALUE_RE.finditer(code):
+    for match in value_re.finditer(code):
         token = (match.group(1) or "").replace("_", "")
         try:
             value = int(token, 16 if token.lower().startswith("0x") else 10)
@@ -476,26 +555,130 @@ def heartbeat_budgets(code_lines: list[str]) -> list[tuple[int, int | None]]:
     return budgets
 
 
-def check_heartbeat_allowlist_stale(caps: dict[str, int], root: pathlib.Path = ROOT) -> list[str]:
+def check_option_allowlist_stale(
+    spec: OptionLimit,
+    caps: dict[str, int],
+    root: pathlib.Path = ROOT,
+) -> list[str]:
     """Report allowlist entries whose file no longer needs them, so the list only shrinks."""
     errors: list[str] = []
     for rel, cap in sorted(caps.items()):
         path = root / rel
         if not path.exists():
-            errors.append(f"scripts/heartbeat_allowlist.txt: `{rel}` does not exist; remove it")
+            errors.append(f"{spec.allowlist_rel}: `{rel}` does not exist; remove it")
             continue
         code, _ = masks(path.read_text(encoding="utf-8"))
-        values = [v for _, v in heartbeat_budgets(code.split("\n")) if v is not None]
+        values = [v for _, v in option_budgets(code.split("\n"), spec.value_re) if v is not None]
         # Lean's zero means unlimited, above every finite cap.
         if 0 in values:
             continue
         largest = max(values, default=0)
-        if largest <= DEFAULT_MAX_HEARTBEATS:
-            errors.append(f"scripts/heartbeat_allowlist.txt: `{rel}` has no budget above "
-                          f"{DEFAULT_MAX_HEARTBEATS}; remove its entry")
+        if largest <= spec.default:
+            errors.append(f"{spec.allowlist_rel}: `{rel}` has no budget above "
+                          f"{spec.default}; remove its entry")
         elif cap == 0 or cap > largest:
-            errors.append(f"scripts/heartbeat_allowlist.txt: `{rel}` cap {cap} exceeds its "
+            errors.append(f"{spec.allowlist_rel}: `{rel}` cap {cap} exceeds its "
                           f"largest budget {largest}; lower the cap to {largest}")
+    return errors
+
+
+def check_heartbeat_allowlist_stale(caps: dict[str, int], root: pathlib.Path = ROOT) -> list[str]:
+    """Report `heartbeat_allowlist.txt` entries whose file no longer needs them."""
+    return check_option_allowlist_stale(HEARTBEAT_LIMIT, caps, root)
+
+
+def check_rec_depth_allowlist_stale(caps: dict[str, int], root: pathlib.Path = ROOT) -> list[str]:
+    """Report `rec_depth_allowlist.txt` entries whose file no longer needs them."""
+    return check_option_allowlist_stale(REC_DEPTH_LIMIT, caps, root)
+
+
+def check_option_budgets(
+    spec: OptionLimit,
+    rel: pathlib.Path,
+    code: str,
+    code_lines: list[str],
+    caps: dict[str, int],
+) -> list[str]:
+    if spec.option not in code:
+        return []
+    errors: list[str] = []
+    cap = caps.get(rel.as_posix(), spec.default)
+    for line_no, value in option_budgets(code_lines, spec.value_re):
+        if value is None:
+            errors.append(f"{rel}:{line_no}: cannot parse `set_option {spec.option}` budget")
+        elif cap != 0 and (value == 0 or value > cap):
+            errors.append(
+                f"{rel}:{line_no}: `set_option {spec.option} {value}` exceeds "
+                + (f"its allowlisted cap {cap}" if cap > spec.default else
+                   f"the {spec.default} default; {spec.advice}, or add "
+                   f"the file to {spec.allowlist_rel} with review")
+            )
+    return errors
+
+
+def find_umbrella_mathlib_imports(raw: str) -> list[tuple[int, str]]:
+    """Return `(line_no, module)` for bare `Mathlib` or `Mathlib.Tactic` header imports in Lean
+    source, delegating header parsing to `scripts/ci/select_guide.parse_header_spans_text`."""
+    _, spans = parse_header_spans_text(raw, resolve_module_paths=False)
+    return [
+        (raw.count("\n", 0, start) + 1, imp.module)
+        for start, imp in spans
+        if imp.module in UMBRELLA_MATHLIB_IMPORTS
+    ]
+
+
+def check_umbrella_mathlib_imports(rel: pathlib.Path, raw: str) -> list[str]:
+    """Reject bare `Mathlib` and bare `Mathlib.Tactic` umbrella imports."""
+    if "Mathlib" not in raw or "import" not in raw:
+        return []
+    try:
+        found = find_umbrella_mathlib_imports(raw)
+    except AmbiguousHeader as err:
+        return [f"{rel}: cannot parse module header for umbrella import check ({err})"]
+    errors: list[str] = []
+    for line_no, mod in found:
+        replacement = "Mathlib.Tactic.*" if mod == "Mathlib.Tactic" else "Mathlib.*"
+        errors.append(
+            f"{rel}:{line_no}: forbidden umbrella import `{mod}` "
+            f"(import specific `{replacement}` modules instead)"
+        )
+    return errors
+
+
+def check_extra_umbrella_imports(root: pathlib.Path = ROOT) -> list[str]:
+    """Scan additional maintained Lean source sets for forbidden umbrella Mathlib imports."""
+    errors: list[str] = []
+    for rel_file in EXTRA_UMBRELLA_IMPORT_FILES:
+        path = root / rel_file
+        if path.is_file() and not path.is_symlink():
+            errors.extend(
+                check_umbrella_mathlib_imports(
+                    pathlib.Path(rel_file),
+                    path.read_text(encoding="utf-8"),
+                )
+            )
+    for rel_dir in EXTRA_UMBRELLA_IMPORT_DIRS:
+        base = root / rel_dir
+        if not base.is_dir() or base.is_symlink():
+            continue
+        for dirpath, dirnames, filenames in os.walk(base, followlinks=False):
+            current = pathlib.Path(dirpath)
+            dirnames[:] = sorted(
+                d for d in dirnames
+                if d not in _SKIP_DIRS and not (current / d).is_symlink()
+            )
+            for fname in sorted(filenames):
+                if not fname.endswith(".lean"):
+                    continue
+                path = current / fname
+                if path.is_symlink():
+                    continue
+                errors.extend(
+                    check_umbrella_mathlib_imports(
+                        path.relative_to(root),
+                        path.read_text(encoding="utf-8"),
+                    )
+                )
     return errors
 
 
@@ -506,6 +689,7 @@ def check_file(
     max_lines: int | None = None,
     bib_keys: frozenset[str] | None = None,
     heartbeat_caps: dict[str, int] | None = None,
+    rec_depth_caps: dict[str, int] | None = None,
 ) -> list[str]:
     rel = path.relative_to(root) if path.is_relative_to(root) else path
     raw = path.read_text(encoding="utf-8")
@@ -525,6 +709,8 @@ def check_file(
         errors.extend(check_docstring_links(raw, rel, root, docstrings=docstrings))
     if bib_keys is not None and docstrings:
         errors.extend(check_docstring_citations(raw, rel, bib_keys, docstrings=docstrings))
+
+    errors.extend(check_umbrella_mathlib_imports(rel, raw))
 
     if "sorry" in syntax or "native_decide" in syntax:
         for m in FORBIDDEN_TOKEN_RE.finditer(syntax):
@@ -546,18 +732,10 @@ def check_file(
                     f"{rel}:{idx + 1}: `set_option {match.group(1)}` requires a justifying comment"
                 )
 
-    if heartbeat_caps is not None and "maxHeartbeats" in code:
-        cap = heartbeat_caps.get(rel.as_posix(), DEFAULT_MAX_HEARTBEATS)
-        for line_no, value in heartbeat_budgets(code_lines):
-            if value is None:
-                errors.append(f"{rel}:{line_no}: cannot parse `set_option maxHeartbeats` budget")
-            elif cap != 0 and (value == 0 or value > cap):
-                errors.append(
-                    f"{rel}:{line_no}: `set_option maxHeartbeats {value}` exceeds "
-                    + (f"its allowlisted cap {cap}" if cap > DEFAULT_MAX_HEARTBEATS else
-                       f"the {DEFAULT_MAX_HEARTBEATS} default; reduce the proof's cost, or add "
-                       "the file to scripts/heartbeat_allowlist.txt with review")
-                )
+    if heartbeat_caps is not None:
+        errors.extend(check_option_budgets(HEARTBEAT_LIMIT, rel, code, code_lines, heartbeat_caps))
+    if rec_depth_caps is not None:
+        errors.extend(check_option_budgets(REC_DEPTH_LIMIT, rel, code, code_lines, rec_depth_caps))
 
     if check_simp and "simp" in syntax and any(re.match(r"candidate\b", status) for status in markers):
         for line_no in find_nonterminal_bare_simps(syntax):
@@ -711,12 +889,14 @@ def _init_worker(
     max_lines: int | None,
     bib_keys: frozenset[str] | None,
     heartbeat_caps: dict[str, int] | None,
+    rec_depth_caps: dict[str, int] | None,
 ) -> None:
     _WORKER_STATE["root"] = root
     _WORKER_STATE["check_simp"] = check_simp
     _WORKER_STATE["max_lines"] = max_lines
     _WORKER_STATE["bib_keys"] = bib_keys
     _WORKER_STATE["heartbeat_caps"] = heartbeat_caps
+    _WORKER_STATE["rec_depth_caps"] = rec_depth_caps
 
 
 def _check_file_worker(path: pathlib.Path) -> list[str]:
@@ -727,6 +907,7 @@ def _check_file_worker(path: pathlib.Path) -> list[str]:
         max_lines=_WORKER_STATE["max_lines"],  # type: ignore[arg-type]
         bib_keys=_WORKER_STATE["bib_keys"],  # type: ignore[arg-type]
         heartbeat_caps=_WORKER_STATE["heartbeat_caps"],  # type: ignore[arg-type]
+        rec_depth_caps=_WORKER_STATE["rec_depth_caps"],  # type: ignore[arg-type]
     )
 
 
@@ -742,6 +923,7 @@ def check_paths(
     bib_keys: frozenset[str] | None = None,
     heartbeat_caps: dict[str, int] | None = None,
     jobs: int | None = None,
+    rec_depth_caps: dict[str, int] | None = None,
 ) -> list[str]:
     errors: list[str] = []
     files: list[pathlib.Path] = []
@@ -767,7 +949,14 @@ def check_paths(
                 max_workers=workers,
                 mp_context=ctx,
                 initializer=_init_worker,
-                initargs=(root, check_simp, max_lines, bib_keys, heartbeat_caps),
+                initargs=(
+                    root,
+                    check_simp,
+                    max_lines,
+                    bib_keys,
+                    heartbeat_caps,
+                    rec_depth_caps,
+                ),
             ) as pool:
                 for file_errors in pool.map(_check_file_worker, files, chunksize=64):
                     pool_errors.extend(file_errors)
@@ -777,11 +966,12 @@ def check_paths(
             pass
     for f in files:
         errors.extend(check_file(f, root=root, check_simp=check_simp, max_lines=max_lines,
-                                 bib_keys=bib_keys, heartbeat_caps=heartbeat_caps))
+                                 bib_keys=bib_keys, heartbeat_caps=heartbeat_caps,
+                                 rec_depth_caps=rec_depth_caps))
     return errors
 
 
-def main() -> int:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "paths",
@@ -791,8 +981,9 @@ def main() -> int:
     )
     parser.add_argument(
         "--check-simp",
-        action="store_true",
-        help="Also flag non-terminal bare `simp` calls in candidate modules",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Flag non-terminal bare `simp` calls in candidate modules (default: on, as in CI)",
     )
     parser.add_argument(
         "--max-lines",
@@ -804,35 +995,45 @@ def main() -> int:
                         help="check bibliography and roadmaps, plus any explicitly selected sources")
     parser.add_argument("--jobs", type=int, default=None,
                         help="worker processes for large file batches (default: up to 8 CPUs)")
-    args = parser.parse_args()
+    return parser.parse_args(argv)
+
+
+def main(
+    argv: list[str] | None = None,
+    root: pathlib.Path = ROOT,
+) -> int:
+    args = parse_args(argv)
 
     if args.paths:
         targets = [pathlib.Path(p).resolve() for p in args.paths]
     elif args.check_metadata:
         targets = []
     else:
-        targets = [ROOT / "CslibFrontier", ROOT / "CslibFrontierTests",
-                   ROOT / "CslibFrontierKiCadTests"]
+        targets = [root / name for name in DEFAULT_TARGETS]
 
-    bibliography = (ROOT / "references.bib").read_text(encoding="utf-8")
-    heartbeat_caps = load_heartbeat_allowlist()
+    bibliography = (root / "references.bib").read_text(encoding="utf-8")
+    heartbeat_caps = load_heartbeat_allowlist(root / HEARTBEAT_LIMIT.allowlist_rel)
+    rec_depth_caps = load_rec_depth_allowlist(root / REC_DEPTH_LIMIT.allowlist_rel)
     errors = check_paths(
         targets,
-        root=ROOT,
+        root=root,
         check_simp=args.check_simp,
         max_lines=args.max_lines,
         bib_keys=bibliography_keys(bibliography),
         heartbeat_caps=heartbeat_caps,
+        rec_depth_caps=rec_depth_caps,
         jobs=args.jobs,
     ) if targets else []
     if not args.paths and not args.check_metadata:
-        errors += check_heartbeat_allowlist_stale(heartbeat_caps)
+        errors += check_extra_umbrella_imports(root=root)
+        errors += check_heartbeat_allowlist_stale(heartbeat_caps, root=root)
+        errors += check_rec_depth_allowlist_stale(rec_depth_caps, root=root)
     if not args.paths or args.check_metadata:
         errors += check_bibliography(bibliography)
-        errors += check_agents_size()
-        for roadmap in roadmap_files():
+        errors += check_agents_size(root / "AGENTS.md")
+        for roadmap in roadmap_files(root):
             errors += check_roadmap(roadmap.read_text(encoding="utf-8"),
-                                    roadmap.relative_to(ROOT).as_posix())
+                                    roadmap.relative_to(root).as_posix())
     if errors:
         for err in errors:
             print(f"ERROR: {err}", file=sys.stderr)

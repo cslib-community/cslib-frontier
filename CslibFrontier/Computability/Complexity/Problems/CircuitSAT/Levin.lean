@@ -136,7 +136,7 @@ theorem isWitness_ofCircuitWitness {φ : CNF ℕ} {w : List Bool}
 
 /-- The forward witness map is polynomial-time. -/
 theorem computableInPolyTime_toCircuitWitness :
-    ComputableInPolyTime toCircuitWitness (encPair encCNF encBits) encBits := by
+    ComputableInPolyTime toCircuitWitness (encProd encCNF encBits) encBits := by
   have := computableInPolyTime_vars
   have hcirc := (encoding_comp computableInPolyTime_toCircuit).comp (fst encCNF encBits)
   unfold toCircuitWitness List.rightpad
@@ -145,7 +145,7 @@ theorem computableInPolyTime_toCircuitWitness :
 
 /-- The backward witness map is polynomial-time. -/
 theorem computableInPolyTime_ofCircuitWitness :
-    ComputableInPolyTime ofCircuitWitness (encPair encCNF encBits) encBits := by
+    ComputableInPolyTime ofCircuitWitness (encProd encCNF encBits) encBits := by
   fun_prop [ofCircuitWitness]
 
 /-- **SAT Levin-reduces to circuit satisfiability.** The instance map is `toCircuit`; both

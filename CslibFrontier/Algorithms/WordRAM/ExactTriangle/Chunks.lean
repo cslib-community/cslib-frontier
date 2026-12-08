@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Notation
 public import CslibFrontier.Foundations.Data.Nat.CeilDiv
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
 import CslibFrontier.Tactic.UpdateSimp
 
 /-!
@@ -79,36 +78,6 @@ def program : Code .standard 14 :=
 /-- Fixed code and no physical-width reads. -/
 theorem program_fixed : program.size ≤ 48 ∧ ¬program.ReadsWidth := by decide
 
-private theorem body_preserves : ∀ i : Fin 14,
-    (i.val < 5 ∨ i = one ∨ i = three) → body.Preserves i := by decide +kernel
-
-private theorem exec_body {w : ℕ} (x : Data 14) (ho : x.regs one = 1)
-    (hthree : x.regs three = 3) (hp : x.regs pos < x.regs total)
-    (hcle : x.regs count ≤ x.regs pos)
-    (hptr : x.regs ptr = x.regs queries + 2 * x.regs pos)
-    (hfit : Fits w (x.regs dst + 3 * x.regs total + 3))
-    (hquery : Fits w (x.regs queries + 2 * x.regs total)) :
-    ∃ y, ExecWithin w body x y 15 ∧
-      y.regs pos = x.regs pos + min (x.regs capacity) (x.regs total - x.regs pos) ∧
-      y.regs count = x.regs count + 1 ∧
-      y.regs ptr = x.regs queries +
-        2 * (x.regs pos + min (x.regs capacity) (x.regs total - x.regs pos)) ∧
-      y.mem = Function.update (Function.update (Function.update x.mem
-        (x.regs dst + 3 * x.regs count) (x.regs residue))
-          (x.regs dst + 3 * x.regs count + 1) (x.regs queries + 2 * x.regs pos))
-            (x.regs dst + 3 * x.regs count + 2)
-              (min (x.regs capacity) (x.regs total - x.regs pos)) := by
-  have haddr' : x.regs count * 3 + x.regs dst = x.regs dst + 3 * x.regs count := by omega
-  wram_exec [body, ho, hthree, hptr]
-  · have hmin : min (x.regs capacity) (x.regs total - x.regs pos) = x.regs capacity :=
-      min_eq_left hc.le
-    refine ⟨by wram_simp [hmin], by wram_simp, by wram_simp [hmin]; omega, ?_⟩
-    simp only [hmin, Data.set_mem, Data.write_mem, haddr']
-  · have hmin : min (x.regs capacity) (x.regs total - x.regs pos) = x.regs total - x.regs pos :=
-      min_eq_right (by omega)
-    refine ⟨by wram_simp [hmin], by wram_simp, by wram_simp [hmin]; omega, ?_⟩
-    simp only [hmin, Data.set_mem, Data.write_mem, haddr']
-
 /-- Write the exact nonempty chunks of one class. Descriptor `k` names the query slice beginning
 at pair `k * capacity`, with its final length truncated to the class size. All other memory is
 preserved, so placing the query array outside the descriptor block preserves its coordinates.
@@ -125,79 +94,61 @@ theorem exec {w : ℕ} (x : Data 14) (hcap : 0 < x.regs capacity)
         y.mem (x.regs dst + 3 * k + 2) =
           min (x.regs capacity) (x.regs total - k * x.regs capacity)) ∧
       (∀ a, ¬(x.regs dst ≤ a ∧ a < x.regs dst + 3 * y.regs count) → y.mem a = x.mem a) := by
-  let N := x.regs total
-  let Q := x.regs capacity
-  let d := x.regs dst
-  let b := x.regs queries
-  change 0 < Q at hcap
-  let I (y : Data 14) : Prop :=
-    (∀ i : Fin 14, i.val < 5 → y.regs i = x.regs i) ∧
-      y.regs one = 1 ∧ y.regs three = 3 ∧ y.regs pos ≤ N ∧
-      y.regs pos = min N (y.regs count * Q) ∧ y.regs count ≤ y.regs pos ∧
-      (y.regs count = 0 ∨ (y.regs count - 1) * Q < N) ∧
+  set N := x.regs total
+  set Q := x.regs capacity
+  set d := x.regs dst
+  set b := x.regs queries
+  have hceil_le : N ⌈/⌉ Q ≤ N := (Nat.ceilDiv_le_iff hcap).mpr (Nat.le_mul_of_pos_right N hcap)
+  refine WP.exists_execWithin ?_
+  wram_exec [program]
+  wram_fold (fun rest y =>
+      y.regs count + rest.length = N ⌈/⌉ Q ∧
+      y.regs pos = min N (y.regs count * Q) ∧
       y.regs ptr = b + 2 * y.regs pos ∧
       (∀ k < y.regs count,
         y.mem (d + 3 * k) = x.regs residue ∧
         y.mem (d + 3 * k + 1) = b + 2 * (k * Q) ∧
         y.mem (d + 3 * k + 2) = min Q (N - k * Q)) ∧
-      (∀ a, ¬(d ≤ a ∧ a < d + 3 * y.regs count) → y.mem a = x.mem a)
-  have hbody (y : Data 14) (hy : I y) (hc : (Cond.lt pos total).Holds y) :
-      ∃ z, ExecWithin w body y z 15 ∧ I z ∧ N - z.regs pos < N - y.regs pos := by
-    obtain ⟨hyr, hyo, hyt, hyp, hymin, hyc, hylast, hyptr, hycells, hyframe⟩ := hy
-    have hyN : y.regs total = N := hyr total (by decide)
-    have hyQ : y.regs capacity = Q := hyr capacity (by decide)
-    have hyd : y.regs dst = d := hyr dst (by decide)
-    have hyb : y.regs queries = b := hyr queries (by decide)
-    have hyrho : y.regs residue = x.regs residue := hyr residue (by decide)
-    have hlt : y.regs pos < N := by simpa only [Cond.holds_lt, hyN] using hc
-    have hprod : y.regs pos = y.regs count * Q := by
-      by_cases h : y.regs count * Q ≤ N
-      · simpa only [min_eq_right h] using hymin
-      · rw [min_eq_left (by omega)] at hymin; omega
-    let L := min Q (N - y.regs pos)
-    have hL : 0 < L := lt_min hcap (by omega)
-    have hLle : L ≤ N - y.regs pos := min_le_right ..
-    obtain ⟨z, he, hzp, hzc, hzptr, hzmem⟩ := exec_body y hyo hyt
-      (by simpa only [hyN] using hlt) hyc (by simpa only [hyb] using hyptr)
-      (by simpa only [hyd, hyN] using hfit) (by simpa only [hyb, hyN] using hquery)
-    simp only [hyN, hyQ, hyb, hyd, hyrho] at hzp hzptr hzmem
-    have hzmin : z.regs pos = min N (z.regs count * Q) := by
-      rw [hzp, hzc, Nat.add_mul, Nat.one_mul, ← hprod]; omega
-    have hpres (i : Fin 14) (hi : i.val < 5 ∨ i = one ∨ i = three) :
-        z.regs i = y.regs i := he.regs_eq (body_preserves i hi)
-    refine ⟨z, he, ⟨fun i hi => (hpres i (Or.inl hi)).trans (hyr i hi),
-      (hpres one (by simp)).trans hyo, (hpres three (by simp)).trans hyt,
-      by omega, hzmin, by omega, Or.inr (by rw [hzc, Nat.add_sub_cancel, ← hprod]; exact hlt),
-      by simpa only [hzp] using hzptr, ?_, ?_⟩, by omega⟩
-    · intro k hk; rw [hzc] at hk; rw [hzmem]
-      by_cases h : k = y.regs count
-      · subst k; exact ⟨by update_simp, by update_simp; rw [hprod], by update_simp; rw [hprod]⟩
-      · obtain ⟨h0, h1, h2⟩ := hycells k (by omega)
-        exact ⟨by update_simp; exact h0, by update_simp; exact h1, by update_simp; exact h2⟩
-    · intro a ha; rw [hzmem]; update_simp; exact hyframe a (by omega)
-  refine WP.exists_execWithin ?_
-  wram_exec [program]
-  have hx₀ : I (((((x.set one 1).set three 3).set pos 0).set count 0).set ptr b) :=
-    ⟨fun i hi => by
-      have hne : i ≠ one ∧ i ≠ three ∧ i ≠ pos ∧ i ≠ count ∧ i ≠ ptr := by revert i hi; decide
-      wram_simp [hne.1, hne.2.1, hne.2.2.1, hne.2.2.2.1, hne.2.2.2.2],
-     by wram_simp, by wram_simp, by wram_simp; exact Nat.zero_le _,
-     by wram_simp [Nat.zero_mul, Nat.min_zero], by wram_simp, Or.inl (by wram_simp),
-     by wram_simp, fun _ hk => by wram_simp at hk, fun _ _ => rfl⟩
-  wram_call (ExecWithin.loop_invariant I (fun y => N - y.regs pos) hbody hx₀)
-    with y ⟨⟨hyr, -, -, hyp, hymin, hyc, hylast, -, hycells, hyframe⟩, hc⟩
-  have hyN : y.regs total = N := hyr total (by decide)
-  have hend : y.regs pos = N := by simp only [Cond.holds_lt, hyN] at hc; omega
-  have hcover : N ≤ y.regs count * Q := by omega
-  have hcount : y.regs count = N ⌈/⌉ Q := by
-    apply Nat.le_antisymm
-    · rcases hylast with h | h
-      · omega
-      · have hcov := Nat.le_ceilDiv_mul hcap (a := N)
-        by_contra hgt
-        have hm : (N ⌈/⌉ Q) * Q ≤ (y.regs count - 1) * Q := Nat.mul_le_mul_right Q (by omega)
-        omega
-    · exact (Nat.ceilDiv_le_iff hcap).mpr hcover
-  refine ⟨by wram_simp; dsimp [N]; omega, hcount, hyr, hycells, hyframe⟩
+      ∀ a, ¬(d ≤ a ∧ a < d + 3 * y.regs count) → y.mem a = x.mem a)
+    over (List.replicate (N ⌈/⌉ Q) ()) cost (fun _ => 15)
+  case init =>
+    wram_simp
+    exact ⟨by simp, by simp, by simp [b], fun _ h => h.elim, fun _ _ => trivial⟩
+  case exit =>
+    rintro v m ⟨hk, hpos, -⟩
+    have hcov : N ≤ (N ⌈/⌉ Q) * Q := Nat.le_ceilDiv_mul hcap
+    rw [hk] at hpos
+    omega
+  case step =>
+    rintro _ as v m ⟨hk, hpos, hptr, hcells, hframe⟩
+    have hprod_lt : v count * Q < N := by
+      by_contra hge
+      have := (Nat.ceilDiv_le_iff hcap).mpr (not_lt.mp hge)
+      omega
+    have hpos_eq : v pos = v count * Q := by rw [hpos, min_eq_right hprod_lt.le]
+    have hcle : v count ≤ v pos := by
+      rw [hpos_eq]; exact Nat.le_mul_of_pos_right _ hcap
+    have haddr_eq : v count * 3 + d = d + 3 * v count := by omega
+    refine ⟨by omega, ?_⟩
+    wram_exec [body, hptr, hpos_eq, haddr_eq]
+    all_goals
+      wram_simp [Data.write_mem]
+      refine ⟨by omega, by rw [Nat.add_mul, Nat.one_mul]; omega, by omega, ?_, ?_⟩
+      · intro k hk'
+        by_cases h : k = v count
+        · subst k
+          exact ⟨by update_simp, by update_simp, by update_simp; omega⟩
+        · obtain ⟨h0, h1, h2⟩ := hcells k (by omega)
+          exact ⟨by update_simp; exact h0, by update_simp; exact h1, by update_simp; exact h2⟩
+      · intro a ha; update_simp; exact hframe a (by omega)
+  case post =>
+    rintro v m ⟨hk, -, -, hcells, hframe⟩
+    have hcnt : v count = N ⌈/⌉ Q := by omega
+    refine ⟨by simp [List.sum_replicate]; omega, hcnt, fun i hi => by
+        have h : body.Preserves i ∧ i ≠ one ∧ i ≠ three ∧ i ≠ pos ∧ i ≠ count ∧ i ≠ ptr := by
+          revert i hi; decide
+        rw [Data.havoc_regs_of_preserves h.1]
+        wram_simp [h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2],
+      hcells, hframe⟩
 
 end Cslib.Algorithms.WordRAM.ExactTriangle.Chunks

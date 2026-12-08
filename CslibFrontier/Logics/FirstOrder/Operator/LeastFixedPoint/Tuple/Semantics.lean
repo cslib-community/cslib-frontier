@@ -32,21 +32,15 @@ variable {M N : Type} [L.Structure M] [L'.Structure N]
   (hf : ∀ {α : Type} (φ : L'.Formula α) (v : α × Fin d → M),
     (f φ).Realize v ↔ φ.Realize (fun a => e (fun i => v (a, i))))
 
-private theorem append_singleton {Γ : List ℕ} {A : Type} {k : ℕ}
-    (R : Set (Fin k → A)) (ρ : Operator.RelEnv Γ A) :
-    @Operator.RelEnv.append Γ [k] A (@Operator.RelEnv.cons [] A k R
-      (@Operator.RelEnv.empty A)) ρ = @Operator.RelEnv.cons Γ A k R ρ := by
-  funext n r
-  cases r <;> rfl
-
 private theorem realize_lfp_prefixed {A : Type} [L.Structure A] {Γ : List ℕ}
     {α : Type} {k : ℕ} (body : RawFormula L (k :: Γ) (α ⊕ Fin k))
     (args : Fin k → L.Term α) (ρ : Operator.RelEnv Γ A) (v : α → A) :
     (lfp body args).Realize interpretation ρ v ↔
       ∀ R : Set (Fin k → A),
-        (∀ xs, body.Realize interpretation (Operator.RelEnv.cons R ρ)
+        (∀ xs, body.Realize interpretation (ScopedEnv.cons R ρ)
           (Sum.elim v xs) → xs ∈ R) → (fun i => (args i).realize v) ∈ R := by
-  simp only [lfp, Operator.Formula.Realize, interpretation, append_singleton]
+  simp only [lfp, Operator.Formula.Realize, interpretation, ScopedEnv.append_cons,
+    ScopedEnv.append_empty]
   rfl
 
 /-- An element bijection carries the intersection of all pre-fixed relations to that of the
@@ -89,17 +83,17 @@ theorem realize_onFormula {Γ : List ℕ} {α : Type} (φ : RawFormula L' Γ α)
     change (applyTerms f args (lfp b (fun i => .var (.inr i)))).Realize
       interpretation ρs v ↔ (lfp (body 0) args).Realize interpretation ρt vt
     rw [realize_applyTerms f e hf, realize_lfp_prefixed, realize_lfp_prefixed]
-    change (∀ S, (∀ ys, b.Realize interpretation (Operator.RelEnv.cons S ρs)
+    change (∀ S, (∀ ys, b.Realize interpretation (ScopedEnv.cons S ρs)
       (Sum.elim (Sum.elim v xs) ys) → ys ∈ S) → xs ∈ S) ↔
-      ∀ R, (∀ ys, (body 0).Realize interpretation (Operator.RelEnv.cons R ρt)
+      ∀ R, (∀ ys, (body 0).Realize interpretation (ScopedEnv.cons R ρt)
         (Sum.elim vt ys) → ys ∈ R) → (fun i => (args i).realize vt) ∈ R
     simpa only [xs, Equiv.apply_symm_apply] using prefixed_equiv ea
-      (fun S ys => b.Realize interpretation (Operator.RelEnv.cons S ρs)
+      (fun S ys => b.Realize interpretation (ScopedEnv.cons S ρs)
         (Sum.elim (Sum.elim v xs) ys))
-      (fun R ys => (body 0).Realize interpretation (Operator.RelEnv.cons R ρt)
+      (fun R ys => (body 0).Realize interpretation (ScopedEnv.cons R ρt)
         (Sum.elim vt ys)) (fun R ys => by
         simp only [b, Operator.Formula.realize_relabel]
-        rw [ih 0 (Operator.RelEnv.cons (ea ⁻¹' R) ρs) (Operator.RelEnv.cons R ρt)
+        rw [ih 0 (ScopedEnv.cons (ea ⁻¹' R) ρs) (ScopedEnv.cons R ρt)
           fun {_} r zs => by cases r with | here => rfl | there r => exact hρ r zs]
         exact iff_of_eq (congrArg _ (funext fun a => by cases a <;> rfl))) xs
 

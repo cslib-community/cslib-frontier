@@ -8,8 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.Scan
+public import CslibFrontier.Computability.WordRAM.Realization.Structure
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Word-RAM bag inclusion and erasure routines
@@ -60,14 +62,11 @@ structure SubsetBagArgs where
   /-- Length of the bag list. -/
   bagLen : ℕ
 
-/-- Tuple equivalence encoding `SubsetBagArgs` into Word-RAM registers. -/
-@[expose] def SubsetBagArgs.equiv : SubsetBagArgs ≃ ((ℕ × ℕ) × ℕ) × ℕ where
-  toFun a := (((a.scopePtr, a.scopeLen), a.bagPtr), a.bagLen)
-  invFun := fun (((sp, sl), bp), bl) => ⟨sp, sl, bp, bl⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful four-word encoding of `SubsetBagArgs`. -/
+word_enc_structure encSubsetBagArgs : SubsetBagArgs where
+  scopePtr : wordWords, scopeLen : wordWords, bagPtr : wordWords, bagLen : wordWords
 
-instance : WordEncoding SubsetBagArgs := .ofEquiv SubsetBagArgs.equiv
+instance : WordEncoding SubsetBagArgs := ⟨4, encSubsetBagArgs⟩
 
 /-- Loop cursor and accumulator flag used by `subsetBagProg` and constraint scans. -/
 structure SubScanState where
@@ -76,14 +75,11 @@ structure SubScanState where
   /-- Boolean-in-`ℕ` accumulator flag (`1` while all entries pass, `0` once falsified). -/
   found : ℕ
 
-/-- Tuple equivalence encoding `SubScanState` into Word-RAM registers. -/
-@[expose] def SubScanState.equiv : SubScanState ≃ ℕ × ℕ where
-  toFun s := (s.cur, s.found)
-  invFun := fun (cur, found) => ⟨cur, found⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful two-word encoding of `SubScanState`. -/
+word_enc_structure encSubScanState : SubScanState where
+  cur : wordWords, found : wordWords
 
-instance : WordEncoding SubScanState := .ofEquiv SubScanState.equiv
+instance : WordEncoding SubScanState := ⟨2, encSubScanState⟩
 
 private def subsetBagStep (p : (ℕ × ℕ) × SubScanState) : Memory.Prog SubScanState := do
   let bagPtr := p.1.1
@@ -170,20 +166,11 @@ theorem subsetBagProg_realizes :
         st.cur + j = d.scopePtr + d.scopeLen ∧ st.found ≤ 1)
       (fun j st m ⟨hcur, hfd⟩ => ?_)
       ⟨rfl, le_rfl⟩
-    have hbm_safe : Fits w 1 ∧ Fits w (d.bagPtr + d.bagLen) := ⟨h1, hfit_bg⟩
-    have hfit_cur1 : Fits w (st.cur + 1) := hfit_sc.of_le (by omega)
-    have hfit_fd : Fits w st.found := h1.of_le hfd
     obtain ⟨_, hres_ev⟩ := subsetBagStep_eval d.bagPtr d.bagLen st m
-    refine ⟨?_, ?_, ?_⟩
-    · dsimp only [subsetBagStep]
-      repeat (
-        first
-        | split
-        | exact hbm_safe
-        | assumption
-        | refine And.intro ?_ ?_)
-    · rw [hres_ev]; dsimp only; omega
-    · rw [hres_ev]; dsimp only; split_ifs <;> omega
+    refine ⟨?_, by rw [hres_ev]; dsimp only; omega,
+      by rw [hres_ev]; dsimp only; split_ifs <;> omega⟩
+    dsimp only [subsetBagStep]
+    repeat (first | split | wram_omega)
 
 /-! ### Materialized bag erasure (`eraseBagProg`) -/
 
@@ -192,13 +179,10 @@ private structure EraseState where
   dstCur : ℕ
   skipped : ℕ
 
-private def EraseState.equiv : EraseState ≃ (ℕ × ℕ) × ℕ where
-  toFun s := ((s.srcCur, s.dstCur), s.skipped)
-  invFun := fun ((sc, dc), sk) => ⟨sc, dc, sk⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encEraseState : EraseState where
+  srcCur : wordWords, dstCur : wordWords, skipped : wordWords
 
-private instance : WordEncoding EraseState := .ofEquiv EraseState.equiv
+private instance : WordEncoding EraseState := ⟨3, encEraseState⟩
 
 private def eraseCopyStep (env : ℕ × EraseState) : Memory.Prog EraseState := do
   let target := env.1
@@ -357,19 +341,11 @@ theorem eraseBagProg_realizes :
       (List.drop_eq_getElem_cons hidx_lt).trans (congrArg (_ :: xs.drop ·) (by omega))
     obtain ⟨_, hmem_cur, hrest_t⟩ := HoldsIn.cons_iff.mp (hdrop_cons ▸ hdrop_t)
     have hx_fit : Fits w (t.mem st.srcCur) := hmem_cur ▸ hfit_elems _ (List.getElem_mem hidx_lt)
-    have hfit_src1 : Fits w (st.srcCur + 1) := hfit_fr.of_le (by omega)
-    have hfit_dst : Fits w st.dstCur := hfit_fr.of_le (by omega)
-    have hfit_dst1 : Fits w (st.dstCur + 1) := hfit_fr.of_le (by omega)
-    have hfit_sk : Fits w st.skipped := h1.of_le hsk_le
     obtain ⟨hst_ev, hres_ev⟩ := eraseCopyStep_eval d.target st t
     dsimp only at hst_ev hres_ev
     refine ⟨?_, Nat.le_of_succ_le hj_le, ?_⟩
     · dsimp only [eraseCopyStep]
-      repeat (
-        first
-        | split
-        | assumption
-        | refine And.intro ?_ ?_)
+      repeat (first | split | wram_omega)
     · rw [hst_ev, hres_ev]
       by_cases hc : st.skipped = 0 ∧ t.mem st.srcCur = d.target
       · rw [ite_eq_left hc, ite_eq_left hc]

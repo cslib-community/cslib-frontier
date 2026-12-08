@@ -54,7 +54,7 @@ theorem criticalJacobianEntryValue_mem (E : Decoder enc) {p n ell u i j : α →
     (hell : ComputableInPolyTime ell enc encNat) (hu : ComputableInPolyTime u enc encNat)
     (hi : ComputableInPolyTime i enc encNat) (hj : ComputableInPolyTime j enc encNat)
     (hz : ComputableInPolyTime z enc (encList encNat))
-    (hv : value ∈ CountingFunction a (encPair enc (encList encNat)) encNat) :
+    (hv : value ∈ CountingFunction a (encProd enc (encList encNat)) encNat) :
     (fun w => criticalJacobianEntryValue (p w) (n w) (ell w) (u w) (i w) (j w) (z w)
       (fun y => value (w, y))) ∈ CountingFunction (a + 1) enc encNat := by
   have htest := ComputableInPolyTime.decide_eq' hi hj
@@ -78,7 +78,7 @@ theorem criticalJacobianValue_mem (E : Decoder enc) {p n ell u : α → ℕ}
     (hp : ComputableInPolyTime p enc encNat) (hn : ComputableInPolyTime n enc encUnary)
     (hell : ComputableInPolyTime ell enc encNat) (hu : ComputableInPolyTime u enc encNat)
     (hz : ComputableInPolyTime z enc (encList encNat))
-    (hv : value ∈ CountingFunction a (encPair enc (encList encNat)) encNat) :
+    (hv : value ∈ CountingFunction a (encProd enc (encList encNat)) encNat) :
     (fun w => criticalJacobianValue (p w) (n w) (ell w) (u w) (z w) (fun y => value (w, y))) ∈
       CountingFunction (a + 1) enc encNat := by
   have hf := ComputableInPolyTime.fst enc encNat
@@ -87,7 +87,7 @@ theorem criticalJacobianValue_mem (E : Decoder enc) {p n ell u : α → ℕ}
   have hi := ComputableInPolyTime.binary_div' hk hnb
   have hj := ComputableInPolyTime.binary_mod.comp (hk.prod hnb)
   have hv' := CountingFunction.preprocess
-    (input := encPair (encPair enc encNat) (encList encNat)) hv
+    (input := encProd (encProd enc encNat) (encList encNat)) hv
     (g := fun q : (α × ℕ) × List ℕ => (q.1.1, q.2)) (by fun_prop)
   have hentry := criticalJacobianEntryValue_mem (Decoder.pair E Decoder.nat)
     (hp.comp hf) (hn.comp hf) (hell.comp hf) (hu.comp hf) hi hj (hz.comp hf) hv'

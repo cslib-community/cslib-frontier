@@ -74,10 +74,7 @@ example :
     ComputableInPolyTime remaining (encProd encNat encNat) encNat ∧
     remaining (10, 3) = 6 ∧ remaining (3, 10) = 0 ∧ remaining (65537, 65536) = 0 := by
   dsimp only
-  have hsub : ComputableInO (fun p : ℕ × ℕ => p.1 - p.2) (encProd encNat encNat) encNat
-      (fun p => (encProd encNat encNat p).length) (fun p => (encProd encNat encNat p).length) :=
-    .of_linear ComputableInDegree.natSub
-  have h := ComputableInO.natPred.comp hsub
+  have h := ComputableInO.natPred.comp (ComputableInO.of_linear ComputableInDegree.natSub)
   have hlen (p : ℕ × ℕ) :
       (encNat (p.1 - p.2)).length ≤ (encProd encNat encNat p).length := by
     have hsize : (encNat (p.1 - p.2)).length ≤ (encNat p.1).length := by

@@ -105,20 +105,20 @@ theorem traceGap_mem_GapP (V : UniformVerifierFamily) {d : α → ℕ}
   let reg : (α × List Bool) × ℕ → List Bool := fun x =>
     enc x.1.1 ++ BitString.listBlock (m x.1.1) x.1.2 x.2 ++
       List.replicate (V.width (enc x.1.1).length - ((enc x.1.1).length + m x.1.1)) false
-  have hreg : ComputableInPolyTime reg (encPair (encPair enc encBits) encUnary) encBits := by
+  have hreg : ComputableInPolyTime reg (encProd (encProd enc encBits) encUnary) encBits := by
     dsimp only [reg, BitString.listBlock]
     fun_prop
   let gs : (α × List Bool) × ℕ → List GateCode := fun x => V.gates (enc x.1.1).length
-  have hgs : ComputableInPolyTime gs (encPair (encPair enc encBits) encUnary)
+  have hgs : ComputableInPolyTime gs (encProd (encProd enc encBits) encUnary)
       (encList encGateCode) := by dsimp only [gs]; fun_prop
   let reg' : (α × List Bool) × ℕ → List Bool := fun x => reg (x.1, x.2 + 1)
-  have hreg' : ComputableInPolyTime reg' (encPair (encPair enc encBits) encUnary) encBits :=
+  have hreg' : ComputableInPolyTime reg' (encProd (encProd enc encBits) encUnary) encBits :=
     hreg.comp (by fun_prop)
   have hprod := GapP.prod_range_mem (onesPairGap_mem_GapP [0] hgs hreg hreg')
     (r := fun x : α × List Bool => d x.1) (by fun_prop)
   let closed : α × List Bool → Bool := fun x =>
     decide (BitString.listBlock (m x.1) x.2 0 = BitString.listBlock (m x.1) x.2 (d x.1))
-  have hclosed : ComputableInPolyTime closed (encPair enc encBits) encBool := by
+  have hclosed : ComputableInPolyTime closed (encProd enc encBits) encBool := by
     dsimp only [closed, BitString.listBlock]
     fun_prop
   have hsum := GapP.sum_bits_mem (GapP.ite_mem hclosed hprod GapP.zero_mem)

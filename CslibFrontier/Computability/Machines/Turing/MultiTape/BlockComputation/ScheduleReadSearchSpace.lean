@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleReadSearch
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleReadWindow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Bounds
 
 /-!
 # Native space for streamed predecessor search
@@ -28,18 +27,18 @@ open MultiTapeTM MultiTapeTM.ComputableInSpace
 
 /-- Binary schedule, target interval and target port. -/
 @[expose] noncomputable def encSearchArgs : SearchArgs ↪ List Bool :=
-  encPair encNat (encPair encNat encNat)
+  encProd encNat (encProd encNat encNat)
 
 /-- Immutable search arguments, binary cursor and optional last matching interval. -/
 @[expose] noncomputable def encSearchState : SearchState ↪ List Bool :=
-  encPair encSearchArgs (encPair encNat (encOption encNat))
+  encProd encSearchArgs (encProd encNat (encSilentOption encNat))
 
 /-- A search step uses native space linear in its actual encoded state. -/
 theorem searchStep_inSpace (k c : ℕ) :
     ComputableInSpace (searchStep k c) encSearchState encSearchState
       (fun a => (encSearchState a).length) := by
-  have ha := fst encSearchArgs (encPair encNat (encOption encNat))
-  have hr := snd encSearchArgs (encPair encNat (encOption encNat))
+  have ha := fst encSearchArgs (encProd encNat (encSilentOption encNat))
+  have hr := snd encSearchArgs (encProd encNat (encSilentOption encNat))
   have hj := hr.fst'
   have hlast := hr.snd'
   have hwargs := budget_prod ha.fst'
@@ -53,32 +52,35 @@ theorem searchStep_inSpace (k c : ℕ) :
 /-- A predecessor search stores only binary counters and the latest witness, with native
 space linear in the actual schedule/target/port encoding. -/
 theorem search_inSpace (k c : ℕ) :
-    ComputableInSpace (search k c) encSearchArgs (encOption encNat)
+    ComputableInSpace (search k c) encSearchArgs (encSilentOption encNat)
       (fun a => (encSearchArgs a).length) := by
   have ha : ComputableInSpace (fun a : SearchArgs => a) encSearchArgs encSearchArgs
       (fun a => (encSearchArgs a).length) := of_inO (ComputableInO.of_eq (f := id) fun _ => rfl)
   have hn := ha.snd'.fst'
   have hinit := budget_prod ha (budget_prod
     (budget_const (encB := encNat) 0)
-    (budget_const (encB := encOption encNat) none))
+    (budget_const (encB := encSilentOption encNat) none))
   have hstates (a : SearchArgs) (j : ℕ) (hj : j ≤ a.2.1) :
       (encSearchState ((searchStep k c)^[j] (a, 0, none))).length ≤
         8 * (encSearchArgs a).length + 8 := by
-    have hcursor := searchIterate_cursor k c a j
-    have hcontext := searchIterate_context k c a j
+    rcases a with ⟨σ, i, δ⟩
+    dsimp only at hj
+    have hcursor := searchIterate_cursor k c (σ, i, δ) j
+    have hcontext := searchIterate_context k c (σ, i, δ) j
     have hc := length_encNat_mono hj
     have hlatest :
-        (encOption encNat (((searchStep k c)^[j] (a, 0, none)).2.2)).length ≤
-          (encNat a.2.1).length + 1 := by
-      cases hl : ((searchStep k c)^[j] (a, 0, none)).2.2 with
+        (encSilentOption encNat ((searchStep k c)^[j] ((σ, i, δ), 0, none)).latest).length ≤
+          (encNat i).length + 1 := by
+      cases hl : ((searchStep k c)^[j] ((σ, i, δ), 0, none)).latest with
       | none => simp
       | some v =>
-        have hv := searchIterate_latest_bound k c a j v hl
+        have hv := searchIterate_latest_bound k c (σ, i, δ) j v hl
         have hb := length_encNat_mono (hv.le.trans hj)
-        simpa only [encOption_some, List.length_cons] using Nat.add_le_add_right hb 1
-    simp only [encSearchState, length_encPair, hcontext, hcursor]
-    have harg : 2 * (encNat a.2.1).length ≤ (encSearchArgs a).length := by
-      simp only [encSearchArgs, length_encPair]
+        simpa only [encSilentOption_some, List.length_cons] using Nat.add_le_add_right hb 1
+    simp only [SearchState.args, SearchState.cursor, SearchState.latest] at hcontext hcursor hlatest
+    simp only [encSearchState, length_encProd, hcontext, hcursor]
+    have harg : 2 * (encNat i).length ≤ (encSearchArgs (σ, i, δ)).length := by
+      simp only [encSearchArgs, length_encProd]
       omega
     omega
   have hrun := budget_iterate hn hinit (searchStep_inSpace k c) hstates

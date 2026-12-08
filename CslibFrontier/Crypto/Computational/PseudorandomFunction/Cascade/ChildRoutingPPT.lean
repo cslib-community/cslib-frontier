@@ -67,7 +67,7 @@ private abbrev RouterCaller := (ℕ × List Bool) × ℕ
 
 /-- Framed security parameter and auxiliary word, followed by unary depth. -/
 private abbrev encRouterCaller : RouterCaller ↪ List Bool :=
-  encPair (encPair encUnary encBits) encUnary
+  encProd (encProd encUnary encBits) encUnary
 
 private abbrev RouterCall := RouterCaller × (Unit × List Bool) × CascadeChildRouterState
 
@@ -105,17 +105,17 @@ private theorem isOraclePPTOn_route
     {valid : ℕ → List Bool → Bool} {inLen : ℕ → ℕ}
     {family : List Bool → List Bool → List Bool}
     (hvalid : ComputableInPolyTime (fun p : ℕ × List Bool => valid p.1 p.2)
-      (encPair encUnary encBits) encBool)
+      (encProd encUnary encBits) encBool)
     (hIn : ComputableInPolyTime inLen encUnary encUnary)
     (hCascade : ComputableInPolyTime (fun p : List Bool × List Bool =>
-      cascadeFamily inLen family p.1 p.2) (encPair encBits encBits) encBits) :
-    IsOraclePPTOn encRouterCall (encPair encBits encRouterState)
+      cascadeFamily inLen family p.1 p.2) (encProd encBits encBits) encBits) :
+    IsOraclePPTOn encRouterCall (encProd encBits encRouterState)
       (fun x : RouterCall => ProbOracleComp.simulate forwardChild
         (cascadeChildRoute (valid x.1.1.1) inLen family x.1.1.1 x.1.2 x.2.1.2 x.2.2)) := by
   let hcaller := ComputableInPolyTime.fst encRouterCaller
-    (encPair (encPair (encFinEnum Unit) encBits) encRouterState)
+    (encProd (encProd (encFinEnum Unit) encBits) encRouterState)
   let hport := ComputableInPolyTime.snd encRouterCaller
-    (encPair (encPair (encFinEnum Unit) encBits) encRouterState)
+    (encProd (encProd (encFinEnum Unit) encBits) encRouterState)
   let hn := hcaller.fst'.fst'
   let hq := hport.fst'.snd'
   let hstate := hport.snd'
@@ -155,7 +155,7 @@ private theorem isOraclePPTOn_route
       (cascadeFamily inLen family reply ((x.2.1.2.drop cut).drop (inLen x.1.1.1)),
         { x.2.2 with parents })
     have hfinish : ComputableInPolyTime (fun p => finish p.1 p.2)
-        (encPair encRouterCall encBits) (encPair encBits encRouterState) :=
+        (encProd encRouterCall encBits) (encProd encBits encRouterState) :=
       (hCascade.comp (hreply.prod (hrest.comp hin))).prod
         (encRouterState_mk_polyTime (hupdated.comp hin) (hcache.comp hin))
     simpa only [forwardChild, finish, bind_pure_comp, Functor.map_map, Function.comp_def] using
@@ -163,9 +163,9 @@ private theorem isOraclePPTOn_route
   · have hshort := IsPPTOn.memoize (compute := fun (x : RouterCall) (_ : List Bool) =>
         BitString.sampleList x.1.1.1) hn.sampleList hq hcache
     let hin := ComputableInPolyTime.fst encRouterCall
-      (encPair encBits (encMemoCache encBits encBits))
+      (encProd encBits (encMemoCache encBits encBits))
     let hout := ComputableInPolyTime.snd encRouterCall
-      (encPair encBits (encMemoCache encBits encBits))
+      (encProd encBits (encMemoCache encBits encBits))
     let hfinish := hout.fst'.prod (encRouterState_mk_polyTime (hparents.comp hin) hout.snd')
     simpa only [cachedRandomFunctionOracle, cachedSamplerOracle, ↓reduceIte,
       ProbOracleComp.sample_map, bind_pure_comp] using
@@ -193,7 +193,7 @@ private theorem route_bounds (valid : List Bool → Bool) (inLen : ℕ → ℕ)
       refine ⟨hwidth, (length_cascadeFamily hLen _ _).trans_le (List.length_take_le _ _), ?_⟩
       split
       · have h := List.length_take_le' (depth * inLen n) query
-        simp only [encRouterState_apply, length_encPair, length_encList, List.map_append,
+        simp only [encRouterState_apply, length_encProd, length_encList, List.map_append,
           List.map_cons, List.map_nil, List.sum_append, List.sum_cons, List.sum_nil,
           encBits_apply]
         omega
@@ -215,7 +215,7 @@ private theorem route_bounds (valid : List Bool → Bool) (inLen : ℕ → ℕ)
           (BitString.length_of_mem_support_uniformList hw).le) (label, cache) hcache
       simp only [encBits_apply] at hlabel hwidth'
       refine ⟨hwidth', hlabel, ?_⟩
-      simp only [encRouterState_apply, length_encPair, encBits_apply] at hgrowth ⊢
+      simp only [encRouterState_apply, length_encProd, encBits_apply] at hgrowth ⊢
       omega
   · simp only [OracleComp.support, OracleComp.supportWith_pure, Set.mem_singleton_iff] at hresult
     subst result
@@ -229,13 +229,13 @@ theorem isOraclePPTOn_encodedCascadeChildRouter
     {valid : ℕ → List Bool → Bool} {inLen : ℕ → ℕ}
     {family : List Bool → List Bool → List Bool} {adversary : OracleDistinguisher}
     (hvalid : ComputableInPolyTime (fun p : ℕ × List Bool => valid p.1 p.2)
-      (encPair encUnary encBits) encBool)
+      (encProd encUnary encBits) encBool)
     (hIn : ComputableInPolyTime inLen encUnary encUnary)
     (hLen : ∀ key block, block.length = inLen key.length → (family key block).length = key.length)
     (hEval : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hA : IsOraclePPT encBool adversary) :
-    IsOraclePPTOn (encPair (encPair encUnary encBits) encUnary) encBool
+    IsOraclePPTOn (encProd (encProd encUnary encBits) encUnary) encBool
       (fun p : (ℕ × List Bool) × ℕ =>
         encodedCascadeChildRouter (valid p.1.1) inLen family p.1.1 p.2
           (adversary p.1.1 p.1.2)) := by

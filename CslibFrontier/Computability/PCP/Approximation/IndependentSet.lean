@@ -14,9 +14,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Clique
 public import CslibFrontier.Computability.Complexity.Problems.VertexCover
 import CslibFrontier.Computability.PCP.Completeness
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.IndepNum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -248,8 +246,7 @@ theorem computableInPolyTime_fglssToIndependentSet {enc : α ↪ List Bool} (hV 
     ComputableInPolyTime V.fglssToIndependentSet enc encIndependentSetInstance := by
   have hgraph := V.computableInPolyTime_fglssEdgeList hV hcoins hq
   have htarget : ComputableInPolyTime (fun a => 2 ^ V.coins a) enc encNat :=
-    ComputableInPolyTime.binary_two_pow.comp
-      (.binary_to_unary_bounded hV.coins (by fun_prop) hcoins)
+    ComputableInPolyTime.binary_two_pow.comp hV.coins
   unfold fglssToIndependentSet
   fun_prop
 

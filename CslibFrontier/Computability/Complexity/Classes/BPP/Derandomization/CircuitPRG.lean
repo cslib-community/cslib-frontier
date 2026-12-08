@@ -231,7 +231,7 @@ every instance `x` with `n = |enc x|`, both `p(n)` and the circuit complexity of
 `c (n + 1) ^ a` (`Cslib.Circuits.Boolean.PPoly.exists_of_polyTime`,
 `Cslib.Circuits.Boolean.complexity_le_of_append_take`). -/
 theorem exists_complexity_verifierTest_le (p : Polynomial ℕ) {V : α × List Bool → Bool}
-    (hV : ComputableInPolyTime V (encPair enc encBits) encBool) :
+    (hV : ComputableInPolyTime V (encProd enc encBits) encBool) :
     ∃ c a : ℕ, ∀ x : α, p.eval (enc x).length ≤ c * ((enc x).length + 1) ^ a ∧
       ∀ L, p.eval (enc x).length ≤ L →
         complexity interpretation (single fun y : BitString L =>
@@ -246,7 +246,7 @@ theorem exists_complexity_verifierTest_le (p : Polynomial ℕ) {V : α × List B
   refine ⟨c, a, fun x => ⟨by have := hB (enc x).length; omega, fun L hL => ?_⟩⟩
   have h := length_delimit (enc x) ▸ complexity_le_of_append_take L' (delimit (enc x)) hL
     (f := fun y : BitString L => V (x, (List.ofFn y).take (p.eval (enc x).length))) fun y => by
-      rw [hVL', encPair_apply, encBits_apply]
+      rw [hVL', encProd_apply, encBits_apply]
   have := hB (enc x).length
   dsimp only [Tc] at this
   omega
@@ -318,7 +318,7 @@ theorem BPP_subset_DTIME_two_pow_rpow_of_polyStretch_circuitSecurePRG
   set seed : α → ℕ := fun x => r (enc x).length + (K + 1)
   set gen : α → List Bool → List Bool := fun x z => (G z).take (p.eval (enc x).length)
   -- the running time
-  have hgen : ComputableInPolyTime (fun q : α × List Bool => gen q.1 q.2) (encPair enc encBits)
+  have hgen : ComputableInPolyTime (fun q : α × List Bool => gen q.1 q.2) (encProd enc encBits)
       encBits :=
     ComputableInPolyTime.bitsTakeWithInput (hG.polyTime.comp (by fun_prop)) (by fun_prop)
   have hseed : ComputableInPolyTime seed enc encUnary := by

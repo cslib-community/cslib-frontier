@@ -70,7 +70,7 @@ clock and workspace expose the kernel bound and every cleanup term. -/
     (stateEncoding : State ↪ ℕ)
     (run_eq : ∀ input, transducer.run transducer.q₀ (encFirst input.1) (encSecond input.2) =
       encOut (f input)) :
-    NativeCompiler f (encPair encFirst encSecond) encOut := by
+    NativeCompiler f (encProd encFirst encSecond) encOut := by
   let clearCount := (List.finRange 1).length
   let RawState := ZipTransducer.State State
   let CompilerState := ((Option RawState ⊕ ClearListState clearCount) ⊕ RewindState)
@@ -87,7 +87,7 @@ clock and workspace expose the kernel bound and every cleanup term. -/
         (clearListStateEncoding clearCount))
       rewindStateEncoding
     time := fun input =>
-      let inputLength := (encPair encFirst encSecond input).length
+      let inputLength := (encProd encFirst encSecond input).length
       let rawSpace := (encFirst input.1).length + 2
       2 * (3 * inputLength + 1) + 3 * rawSpace + 2 * 1 + 4
     workspace := fun input =>
@@ -99,7 +99,7 @@ clock and workspace expose the kernel bound and every cleanup term. -/
       have htidy :=
         MultiTapeMachine.ComputesInTimeAndSpace.computesTidily_tidy
           (machine := transducer.toMachine) (m₀ := false) (m₁ := true) (by decide) h
-      simpa only [ZipTransducer.toTM, encPair_apply, run_eq input] using htidy
+      simpa only [ZipTransducer.toTM, encProd_apply, run_eq input] using htidy
   }
 
 /-- Compare two words, remembering whether their lengths and every symbol agree. -/
@@ -137,7 +137,7 @@ theorem wordEqT_run_q₀ (first second : List Bool) :
 /-- Equality of two values under a shared injective encoding, with one-bit Boolean output. -/
 @[expose] def wordEqBool {Alpha : Type*} (enc : Alpha ↪ List Bool) :
     NativeCompiler (fun input : Alpha × Alpha => decide (enc input.1 = enc input.2))
-      (encPair enc enc) encBool :=
+      (encProd enc enc) encBool :=
   ofZipTransducer enc enc encBool wordEqT Universal.eBit fun input => by
     change wordEqT.run wordEqT.q₀ (enc input.1) (enc input.2) =
       [decide (enc input.1 = enc input.2)]
@@ -146,7 +146,7 @@ theorem wordEqT_run_q₀ (first second : List Bool) :
 /-- Equality in the empty/nonempty branch-test encoding, with the conversion explicitly retained. -/
 @[expose] def wordEqTest {Alpha : Type*} (enc : Alpha ↪ List Bool) :
     NativeCompiler (fun input : Alpha × Alpha => decide (enc input.1 = enc input.2))
-      (encPair enc enc) encTest :=
+      (encProd enc enc) encTest :=
   boolToTest.comp (wordEqBool enc)
 
 end Turing.MultiTapeTM.Internal.NativeCompiler

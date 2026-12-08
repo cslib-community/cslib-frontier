@@ -16,10 +16,10 @@ public import Mathlib.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Computability.Communication.Discrepancy.Transport
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Data.BitString.Sign
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
+import Mathlib.Algebra.BigOperators.Group.Finset.Preimage
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -44,7 +44,8 @@ communication complexity lower bound at error `1/3`.
   `Cslib.Communication.greaterThanDistExplicit`: the hard joint distribution on pairs of bit
   strings, defined both recursively on the most significant bit and via an explicit three-step
   sampling procedure (draw a split coordinate `k` uniformly from `0, …, n - 1`, sample a shared
-  prefix above `k`, set opposing bits at `k`, and sample remaining suffix bits uniformly).
+  prefix above `k`, set opposing bits at `k`, and sample remaining suffix bits uniformly, via
+  `Cslib.Communication.greaterThanSplitAt`).
 
 ## Main results
 
@@ -101,25 +102,44 @@ theorem greaterThanBits_snoc {n : ℕ} (x y : BitString n) (a b : Bool) :
 
 /-! ### The hard distribution `μ_n` for Greater-Than -/
 
+/-- Append the bit `z` as the new most significant bit of both strings. -/
+private def snocPair {m : ℕ} (z : Bool) (q : BitString m × BitString m) :
+    BitString (m + 1) × BitString (m + 1) :=
+  (Fin.snoc (α := fun _ => Bool) q.1 z, Fin.snoc (α := fun _ => Bool) q.2 z)
+
+/-- A pair of `(m + 1)`-bit strings is the top bit and the lower bits of the first string, the
+lower bits of the second string, and (last) the top bit of the second string. -/
+private def snocPairEquiv (m : ℕ) :
+    (Bool × BitString m × BitString m) × Bool ≃ BitString (m + 1) × BitString (m + 1) :=
+  ((Equiv.prodAssoc _ _ _).symm.prodCongr (Equiv.refl _)).trans <|
+    (Equiv.prodAssoc _ _ _).trans <|
+      (Fin.snocEquiv fun _ => Bool).prodCongr
+        ((Equiv.prodComm _ _).trans (Fin.snocEquiv fun _ => Bool))
+
+/-- Forward action of `snocPairEquiv`. -/
+private theorem snocPairEquiv_apply (m : ℕ) (w b : Bool) (u v : BitString m) :
+    snocPairEquiv m ((w, u, v), b) =
+      (Fin.snoc (α := fun _ => Bool) u w, Fin.snoc (α := fun _ => Bool) v b) :=
+  rfl
+
 /-- The distribution on `BitString (m + 1) × BitString (m + 1)` where the most significant bits
 are opposite uniform bits `(w, !w)` and the lower `m` bits are independent uniform strings. -/
 private noncomputable def gtDiffMSB (m : ℕ) : PMF (BitString (m + 1) × BitString (m + 1)) :=
-  (PMF.uniformOfFintype (Bool × BitString m × BitString m)).map fun ⟨w, x', y'⟩ =>
-    (Fin.snoc (α := fun _ => Bool) x' w, Fin.snoc (α := fun _ => Bool) y' !w)
+  (PMF.uniformOfFintype (Bool × BitString m × BitString m)).map fun t => snocPairEquiv m (t, !t.1)
+
+/-- The coin showing `true` (split at the new top bit) with probability `1 / (m + 2)`. -/
+private noncomputable def topCoin (m : ℕ) : PMF Bool :=
+  Cslib.Probability.PMF.coin ⟨((m + 2 : ℕ) : ℝ)⁻¹, inv_nonneg.mpr (Nat.cast_nonneg _),
+    inv_le_one_of_one_le₀ (by exact_mod_cast (by omega : 1 ≤ m + 2))⟩
 
 /-- Recursive construction of the hard distribution `μ_{m+1}` on
 `BitString (m + 1) × BitString (m + 1)`. -/
 noncomputable def greaterThanDistSucc : (m : ℕ) → PMF (BitString (m + 1) × BitString (m + 1))
   | 0 => gtDiffMSB 0
   | m + 1 =>
-    let p : Set.Icc (0 : ℝ) 1 :=
-      ⟨((m + 2 : ℕ) : ℝ)⁻¹, inv_nonneg.mpr (Nat.cast_nonneg _),
-        inv_le_one_of_one_le₀ (by exact_mod_cast (by omega : 1 ≤ m + 2))⟩
-    (Cslib.Probability.PMF.coin p).bind fun isTop =>
+    (topCoin m).bind fun isTop =>
       if isTop then gtDiffMSB (m + 1)
-      else (PMF.uniformOfFintype Bool).bind fun z =>
-        (greaterThanDistSucc m).map fun ⟨x', y'⟩ =>
-          (Fin.snoc (α := fun _ => Bool) x' z, Fin.snoc (α := fun _ => Bool) y' z)
+      else (PMF.uniformOfFintype Bool).bind fun z => (greaterThanDistSucc m).map (snocPair z)
 
 /-- The hard distribution `μ_n` for `GT_n` on `BitString n × BitString n`, defined for `n ≥ 1`. -/
 @[expose] noncomputable def greaterThanDist (n : ℕ) (hn : 0 < n) :
@@ -128,6 +148,13 @@ noncomputable def greaterThanDistSucc : (m : ℕ) → PMF (BitString (m + 1) × 
     (Equiv.arrowCongr (finCongr (Nat.sub_add_cancel hn)) (Equiv.refl Bool))
     (Equiv.arrowCongr (finCongr (Nat.sub_add_cancel hn)) (Equiv.refl Bool)))
 
+/-- The pair map of `greaterThanDistExplicit` at split position `k`: keep `q.1`, and let the second
+string copy `q.1` above `k`, flip it at `k`, and take `q.2` below `k`. -/
+@[expose] def greaterThanSplitAt {m : ℕ} (k : Fin (m + 1))
+    (q : BitString (m + 1) × BitString (m + 1)) :
+    BitString (m + 1) × BitString (m + 1) :=
+  (q.1, fun i => if k.val < i.val then q.1 i else if i = k then !q.1 k else q.2 i)
+
 /-- Explicit three-step sampling definition of `μ_{m+1}`:
 sample `k : Fin (m + 1)` uniformly, sample a shared prefix `z` above `k`, opposite bits `(w, !w)`
 at `k`, and independent suffixes `(x', y')` below `k` (here `Fin.last` is the most significant
@@ -135,59 +162,54 @@ bit, matching `BitString.equivFin`). -/
 @[expose] noncomputable def greaterThanDistExplicit (m : ℕ) :
     PMF (BitString (m + 1) × BitString (m + 1)) :=
   (PMF.uniformOfFintype (Fin (m + 1))).bind fun k =>
-    (PMF.uniformOfFintype (BitString (m + 1) × BitString (m + 1))).map fun ⟨a, b⟩ =>
-      (a,
-       fun i : Fin (m + 1) => if k.val < i.val then a i else if i = k then !a k else b i)
-
-/-- Injectivity of `(w, x', y') ↦ (Fin.snoc x' w, Fin.snoc y' !w)`. -/
-private theorem snoc_diff_injective (m : ℕ) :
-    Function.Injective (fun t : Bool × BitString m × BitString m =>
-      (Fin.snoc (α := fun _ => Bool) t.2.1 t.1, Fin.snoc (α := fun _ => Bool) t.2.2 !t.1)) := by
-  rintro ⟨w₁, x₁, y₁⟩ ⟨w₂, x₂, y₂⟩ h
-  have h1 := congrArg Prod.fst h
-  have h2 := congrArg Prod.snd h
-  have hw : w₁ = w₂ := by
-    have := congrFun h1 (Fin.last m)
-    simpa [Fin.snoc_last] using this
-  have hx : x₁ = x₂ := by
-    have := congrArg Fin.init h1
-    simpa [Fin.init_snoc] using this
-  have hy : y₁ = y₂ := by
-    have := congrArg Fin.init h2
-    simpa [Fin.init_snoc] using this
-  subst hw hx hy
-  rfl
+    (PMF.uniformOfFintype (BitString (m + 1) × BitString (m + 1))).map (greaterThanSplitAt k)
 
 /-- Mass of `gtDiffMSB m` at `(Fin.snoc x' a, Fin.snoc y' b)`. -/
 private theorem gtDiffMSB_apply_snoc (m : ℕ) (x' y' : BitString m) (a b : Bool) :
     gtDiffMSB m (Fin.snoc (α := fun _ => Bool) x' a, Fin.snoc (α := fun _ => Bool) y' b) =
       if a = !b then ((2 * 2 ^ m * 2 ^ m : ℕ) : ℝ≥0∞)⁻¹ else 0 := by
-  classical
-  rw [gtDiffMSB, PMF.map_apply]
-  by_cases hab : a = !b
+  have hinj : Function.Injective fun t : Bool × BitString m × BitString m =>
+      snocPairEquiv m (t, !t.1) :=
+    (snocPairEquiv m).injective.comp fun _ _ h => (Prod.mk.inj h).1
+  split_ifs with hab
   · subst hab
-    simp only [↓reduceIte]
-    rw [tsum_eq_single (!b, x', y')]
-    · simp only [Bool.not_not, ↓reduceIte, PMF.uniformOfFintype_apply, Fintype.card_prod,
-        Fintype.card_bool, BitString.card, mul_assoc]
-    · rintro ⟨w, u, v⟩ hne
-      simp only [ite_eq_right_iff]
-      intro heq
-      exfalso
-      apply hne
-      have h' : (Fin.snoc (α := fun _ => Bool) u w, Fin.snoc (α := fun _ => Bool) v !w) =
-          (Fin.snoc (α := fun _ => Bool) x' !b, Fin.snoc (α := fun _ => Bool) y' !(!b)) := by
-        simpa [Bool.not_not] using heq.symm
-      exact snoc_diff_injective m h'
-  · simp only [hab, ↓reduceIte]
-    refine tsum_eq_zero_iff.mpr fun ⟨w, u, v⟩ => ?_
-    simp only [ite_eq_right_iff]
-    intro heq
-    exfalso
-    have h1 := congrFun (congrArg Prod.fst heq) (Fin.last m)
-    have h2 := congrFun (congrArg Prod.snd heq) (Fin.last m)
-    simp only [Fin.snoc_last] at h1 h2
-    exact hab (by rw [h1, h2, Bool.not_not])
+    rw [gtDiffMSB, show (Fin.snoc (α := fun _ => Bool) x' !b, Fin.snoc (α := fun _ => Bool) y' b) =
+      snocPairEquiv m ((!b, x', y'), !!b) by simp [snocPairEquiv_apply],
+      Cslib.Probability.PMF.map_apply_of_injective _ hinj]
+    simp [Fintype.card_prod, mul_assoc]
+  · rw [PMF.apply_eq_zero_iff, gtDiffMSB, PMF.support_map]
+    rintro ⟨⟨w, u, v⟩, -, h⟩
+    have h' := (snocPairEquiv m).injective (h.trans (snocPairEquiv_apply m a b x' y').symm)
+    cases h'
+    exact hab (Bool.not_not _).symm
+
+/-- Mass of a law pushed through `snocPair z` at `(Fin.snoc x' a, Fin.snoc y' b)`. -/
+private theorem map_snocPair_apply {m : ℕ} (D : PMF (BitString m × BitString m)) (z : Bool)
+    (x' y' : BitString m) (a b : Bool) :
+    D.map (snocPair z) (Fin.snoc (α := fun _ => Bool) x' a, Fin.snoc (α := fun _ => Bool) y' b) =
+      if a = z ∧ b = z then D (x', y') else 0 := by
+  split_ifs with hz
+  · obtain ⟨rfl, rfl⟩ := hz
+    refine Cslib.Probability.PMF.map_apply_of_injective D (fun q q' h => ?_) (x', y')
+    have h1 := congrArg Fin.init (congrArg Prod.fst h)
+    have h2 := congrArg Fin.init (congrArg Prod.snd h)
+    simp only [snocPair, Fin.init_snoc] at h1 h2
+    exact Prod.ext h1 h2
+  · rw [PMF.apply_eq_zero_iff, PMF.support_map]
+    rintro ⟨q, -, h⟩
+    have h1 := congrFun (congrArg Prod.fst h) (Fin.last m)
+    have h2 := congrFun (congrArg Prod.snd h) (Fin.last m)
+    simp only [snocPair, Fin.snoc_last] at h1 h2
+    exact hz ⟨h1.symm, h2.symm⟩
+
+/-- Masses of `topCoin m`. -/
+private theorem topCoin_apply (m : ℕ) (b : Bool) :
+    topCoin m b =
+      if b then ((m + 2 : ℕ) : ℝ≥0∞)⁻¹ else ((m + 1 : ℕ) : ℝ≥0∞) / ((m + 2 : ℕ) : ℝ≥0∞) := by
+  have h1sub : (1 - ((m + 2 : ℕ) : ℝ)⁻¹ : ℝ) = ((m + 1 : ℕ) : ℝ) / ((m + 2 : ℕ) : ℝ) := by
+    field_simp; push_cast; ring
+  rw [topCoin, Cslib.Probability.PMF.coin_apply, h1sub, ENNReal.ofReal_inv_of_pos (by positivity),
+    ENNReal.ofReal_div_of_pos (by positivity), ENNReal.ofReal_natCast, ENNReal.ofReal_natCast]
 
 /-- Point masses of `greaterThanDistSucc 0`: opposite `1`-bit strings each have mass `1 / 2`,
 and equal `1`-bit strings have mass `0`. -/
@@ -210,326 +232,95 @@ theorem greaterThanDistSucc_succ_apply_snoc (m : ℕ) (x' y' : BitString (m + 1)
         ((m + 1 : ℕ) : ℝ≥0∞) / ((2 * (m + 2) : ℕ) : ℝ≥0∞) * greaterThanDistSucc m (x', y')
       else
         ((2 * (m + 2) * 2 ^ (m + 1) * 2 ^ (m + 1) : ℕ) : ℝ≥0∞)⁻¹ := by
-  classical
-  rw [greaterThanDistSucc, PMF.bind_apply, tsum_fintype, Fintype.sum_bool]
-  simp only [↓reduceIte, Bool.false_eq_true, Cslib.Probability.PMF.coin_apply]
-  have h1sub : (1 - ((m + 2 : ℕ) : ℝ)⁻¹ : ℝ) = ((m + 1 : ℕ) : ℝ) / ((m + 2 : ℕ) : ℝ) := by
-    have hm : ((m + 2 : ℕ) : ℝ) ≠ 0 := by positivity
-    field_simp [hm]; push_cast; ring
   have hsame :
-      ((PMF.uniformOfFintype Bool).bind fun z =>
-          (greaterThanDistSucc m).map fun q =>
-            (Fin.snoc (α := fun _ => Bool) q.1 z, Fin.snoc (α := fun _ => Bool) q.2 z))
-        (Fin.snoc (α := fun _ => Bool) x' a, Fin.snoc (α := fun _ => Bool) y' b) =
-      if a = b then (2 : ℝ≥0∞)⁻¹ * greaterThanDistSucc m (x', y') else 0 := by
-    rw [PMF.bind_apply, tsum_fintype, Fintype.sum_bool]
-    have hmap (z : Bool) :
-        ((greaterThanDistSucc m).map fun q =>
-            (Fin.snoc (α := fun _ => Bool) q.1 z, Fin.snoc (α := fun _ => Bool) q.2 z))
-          (Fin.snoc (α := fun _ => Bool) x' a, Fin.snoc (α := fun _ => Bool) y' b) =
-        if a = z ∧ b = z then greaterThanDistSucc m (x', y') else 0 := by
-      rw [PMF.map_apply]
-      by_cases hz : a = z ∧ b = z
-      · rcases hz with ⟨rfl, rfl⟩
-        simp only [and_self, ↓reduceIte]
-        rw [tsum_eq_single (x', y')]
-        · simp
-        · rintro ⟨u, v⟩ hne
-          simp only [ite_eq_right_iff]
-          intro heq
-          exfalso
-          apply hne
-          have h1 := congrArg Fin.init (congrArg Prod.fst heq)
-          have h2 := congrArg Fin.init (congrArg Prod.snd heq)
-          simp only [Fin.init_snoc] at h1 h2
-          exact Prod.ext h1.symm h2.symm
-      · simp only [hz, ↓reduceIte]
-        refine tsum_eq_zero_iff.mpr fun ⟨u, v⟩ => ?_
-        simp only [ite_eq_right_iff]
-        intro heq
-        exfalso
-        have h1 := congrFun (congrArg Prod.fst heq) (Fin.last (m + 1))
-        have h2 := congrFun (congrArg Prod.snd heq) (Fin.last (m + 1))
-        simp only [Fin.snoc_last] at h1 h2
-        exact hz ⟨h1, h2⟩
-    simp only [hmap, PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat]
-    cases a <;> cases b <;> simp
-  rw [gtDiffMSB_apply_snoc, hsame, h1sub]
-  have hcoe_inv : ENNReal.ofReal (((m + 2 : ℕ) : ℝ)⁻¹) = ((m + 2 : ℕ) : ℝ≥0∞)⁻¹ := by
-    rw [ENNReal.ofReal_inv_of_pos (by positivity), ENNReal.ofReal_natCast]
-  have hcoe_div : ENNReal.ofReal (((m + 1 : ℕ) : ℝ) / ((m + 2 : ℕ) : ℝ)) =
-      ((m + 1 : ℕ) : ℝ≥0∞) / ((m + 2 : ℕ) : ℝ≥0∞) := by
-    rw [ENNReal.ofReal_div_of_pos (by positivity), ENNReal.ofReal_natCast, ENNReal.ofReal_natCast]
-  rw [hcoe_inv, hcoe_div]
-  cases a <;> cases b <;> simp only [↓reduceIte, Bool.false_eq_true, Bool.not_false, Bool.not_true,
-    mul_zero, zero_add, add_zero]
-  · rw [div_eq_mul_inv, div_eq_mul_inv, Nat.cast_mul, Nat.cast_ofNat,
-      ENNReal.mul_inv (Or.inl two_ne_zero) (Or.inl ENNReal.ofNat_ne_top)]
-    ring
-  · rw [← ENNReal.mul_inv (Or.inl (by positivity)) (Or.inr (by simp))]
-    push_cast; ring_nf
-  · rw [← ENNReal.mul_inv (Or.inl (by positivity)) (Or.inr (by simp))]
-    push_cast; ring_nf
-  · simp only [show (true = false) ↔ False by decide, ↓reduceIte, mul_zero, zero_add]
+      ((m + 1 : ℕ) : ℝ≥0∞) / ((m + 2 : ℕ) : ℝ≥0∞) * (2⁻¹ * greaterThanDistSucc m (x', y')) =
+        ((m + 1 : ℕ) : ℝ≥0∞) / ((2 * (m + 2) : ℕ) : ℝ≥0∞) * greaterThanDistSucc m (x', y') := by
     rw [div_eq_mul_inv, div_eq_mul_inv, Nat.cast_mul, Nat.cast_ofNat,
       ENNReal.mul_inv (Or.inl two_ne_zero) (Or.inl ENNReal.ofNat_ne_top)]
     ring
+  have hdiff : ((m + 2 : ℕ) : ℝ≥0∞)⁻¹ * ((2 * 2 ^ (m + 1) * 2 ^ (m + 1) : ℕ) : ℝ≥0∞)⁻¹ =
+      ((2 * (m + 2) * 2 ^ (m + 1) * 2 ^ (m + 1) : ℕ) : ℝ≥0∞)⁻¹ := by
+    rw [← ENNReal.mul_inv (Or.inl (by positivity)) (Or.inr (by simp))]
+    push_cast; ring_nf
+  simp only [greaterThanDistSucc, PMF.bind_apply, tsum_fintype, Fintype.sum_bool,
+    topCoin_apply, ↓reduceIte, Bool.false_eq_true, gtDiffMSB_apply_snoc,
+    PMF.uniformOfFintype_apply, Fintype.card_bool, map_snocPair_apply]
+  cases a <;> cases b <;> simp only [↓reduceIte, Bool.false_eq_true, Bool.true_eq_false,
+    Bool.not_false, Bool.not_true, and_self, and_false, false_and, mul_zero, zero_add, add_zero,
+    Nat.cast_ofNat, hsame, hdiff]
 
 /-- Helper: splitting a uniform distribution on `Fin (m + 2)` into `Fin.last (m + 1)` vs
 `Fin.castSucc`. -/
 private theorem uniform_fin_succ_eq_bernoulli (m : ℕ) :
     PMF.uniformOfFintype (Fin (m + 2)) =
-      (Cslib.Probability.PMF.coin ⟨((m + 2 : ℕ) : ℝ)⁻¹,
-          inv_nonneg.mpr (Nat.cast_nonneg _),
-          inv_le_one_of_one_le₀ (by exact_mod_cast (by omega : 1 ≤ m + 2))⟩).bind fun isTop =>
+      (topCoin m).bind fun isTop =>
         if isTop then PMF.pure (Fin.last (m + 1))
         else (PMF.uniformOfFintype (Fin (m + 1))).map Fin.castSucc := by
-  classical
   ext i
-  rw [PMF.uniformOfFintype_apply, Fintype.card_fin, PMF.bind_apply, tsum_fintype,
-    Fintype.sum_bool]
-  simp only [↓reduceIte, Bool.false_eq_true, Cslib.Probability.PMF.coin_apply, PMF.pure_apply]
-  have h1sub : (1 - ((m + 2 : ℕ) : ℝ)⁻¹ : ℝ) = ((m + 1 : ℕ) : ℝ) / ((m + 2 : ℕ) : ℝ) := by
-    have hm : ((m + 2 : ℕ) : ℝ) ≠ 0 := by positivity
-    field_simp [hm]; push_cast; ring
-  rw [h1sub, ENNReal.ofReal_inv_of_pos (by positivity), ENNReal.ofReal_div_of_pos (by positivity),
-    ENNReal.ofReal_natCast, ENNReal.ofReal_natCast]
+  simp only [PMF.uniformOfFintype_apply, Fintype.card_fin, PMF.bind_apply, tsum_fintype,
+    Fintype.sum_bool, topCoin_apply, ↓reduceIte, Bool.false_eq_true, PMF.pure_apply]
   refine Fin.lastCases ?_ (fun j => ?_) i
-  · have hcast :
-        ((PMF.uniformOfFintype (Fin (m + 1))).map Fin.castSucc) (Fin.last (m + 1)) = 0 := by
-      rw [PMF.map_apply]
-      refine tsum_eq_zero_iff.mpr fun j => ?_
-      simp [(Fin.castSucc_ne_last j).symm]
-    simp [hcast]
-  · have hne : Fin.castSucc j ≠ Fin.last (m + 1) := Fin.castSucc_ne_last j
-    have hcast : ((PMF.uniformOfFintype (Fin (m + 1))).map Fin.castSucc) (Fin.castSucc j) =
-        ((m + 1 : ℕ) : ℝ≥0∞)⁻¹ := by
-      rw [PMF.map_apply, tsum_eq_single j]
-      · simp [PMF.uniformOfFintype_apply]
-      · intro j' hj'
-        have hne' : Fin.castSucc j ≠ Fin.castSucc j' :=
-          fun h => hj' (Fin.castSucc_injective _ h.symm)
-        simp [hne']
-    simp only [hne, ↓reduceIte, hcast, mul_zero, zero_add]
+  · simp [PMF.map_apply, (Fin.castSucc_ne_last _).symm]
+  · rw [Cslib.Probability.PMF.map_apply_of_injective _ (Fin.castSucc_injective _)]
+    simp only [Fin.castSucc_ne_last, ↓reduceIte, mul_zero, zero_add, PMF.uniformOfFintype_apply,
+      Fintype.card_fin]
     rw [div_eq_mul_inv, mul_right_comm, ENNReal.mul_inv_cancel (by positivity) (by simp), one_mul]
+
+/-- A uniform pair pushed through a map that ignores the top bit of the second string. -/
+private theorem uniformOfFintype_map_of_snocPairEquiv {m : ℕ} {β : Type*}
+    (f : BitString (m + 1) × BitString (m + 1) → β) (g : Bool × BitString m × BitString m → β)
+    (h : ∀ t, f (snocPairEquiv m t) = g t.1) :
+    (PMF.uniformOfFintype _).map f = (PMF.uniformOfFintype _).map g := by
+  rw [← Cslib.Probability.PMF.uniformOfFintype_map_equiv (snocPairEquiv m), PMF.map_comp,
+    ← Cslib.Probability.PMF.uniformOfFintype_prod_map_fst (α := Bool × BitString m × BitString m)
+      (β := Bool), PMF.map_comp]
+  exact congrArg (PMF.map · _) (funext h)
+
+/-- Splitting at the most significant bit samples opposite top bits: this is `gtDiffMSB`. -/
+private theorem uniformOfFintype_map_greaterThanSplitAt_last (m : ℕ) :
+    (PMF.uniformOfFintype _).map (greaterThanSplitAt (Fin.last m)) = gtDiffMSB m := by
+  refine uniformOfFintype_map_of_snocPairEquiv _ _ fun ⟨⟨w, u, v⟩, b⟩ => ?_
+  simp only [greaterThanSplitAt, snocPairEquiv_apply, Prod.mk.injEq, true_and]
+  funext i
+  refine Fin.lastCases ?_ (fun i' => ?_) i
+  · simp [Fin.snoc_last]
+  · simp [Fin.snoc_castSucc, Fin.castSucc_ne_last i', i'.isLt.not_gt]
+
+/-- Splitting below the most significant bit samples a shared uniform top bit above a split of
+the lower bits. -/
+private theorem uniformOfFintype_map_greaterThanSplitAt_castSucc {m : ℕ} (j : Fin (m + 1)) :
+    (PMF.uniformOfFintype _).map (greaterThanSplitAt j.castSucc) =
+      (PMF.uniformOfFintype Bool).bind fun z =>
+        ((PMF.uniformOfFintype _).map (greaterThanSplitAt j)).map (snocPair z) := by
+  simp only [PMF.map_comp, Function.comp_def, Cslib.Probability.PMF.uniformOfFintype_bind_map]
+  refine uniformOfFintype_map_of_snocPairEquiv _ _ fun ⟨⟨z, u, v⟩, w⟩ => ?_
+  simp only [greaterThanSplitAt, snocPair, snocPairEquiv_apply, Prod.mk.injEq, true_and]
+  funext i
+  refine Fin.lastCases ?_ (fun i' => ?_) i
+  · simp [Fin.snoc_last, j.isLt]
+  · simp [Fin.snoc_castSucc, Fin.castSucc_inj]
 
 /-- The explicit three-step sampling distribution agrees identically with the recursive
 definition `greaterThanDistSucc`. -/
 theorem greaterThanDistExplicit_eq_greaterThanDistSucc (m : ℕ) :
     greaterThanDistExplicit m = greaterThanDistSucc m := by
+  unfold greaterThanDistExplicit
   induction m with
   | zero =>
-    ext ⟨x, y⟩
-    rw [greaterThanDistSucc_zero_apply]
-    rw [greaterThanDistExplicit, PMF.bind_apply, tsum_fintype, Fin.sum_univ_one]
-    simp only [PMF.uniformOfFintype_apply, Fintype.card_fin, PMF.map_apply, tsum_fintype]
-    have hcard : Fintype.card (BitString 1 × BitString 1) = 4 := by
-      simp [Fintype.card_prod]
-    simp only [hcard, Nat.cast_ofNat]
-    have hsum :
-        (∑ q : BitString 1 × BitString 1,
-          if (x, y) =
-              (q.1,
-               fun i : Fin 1 => if (0 : Fin 1).val < i.val then q.1 i
-                else if i = 0 then !q.1 0 else q.2 i)
-          then (4 : ℝ≥0∞)⁻¹ else 0) =
-        if x 0 = !y 0 then (2 : ℝ≥0∞)⁻¹ else 0 := by
-      have hcond (q : BitString 1 × BitString 1) :
-          ((x, y) =
-            (q.1,
-             fun i : Fin 1 => if (0 : Fin 1).val < i.val then q.1 i
-              else if i = 0 then !q.1 0 else q.2 i)) ↔
-            q.1 0 = x 0 ∧ (!q.1 0) = y 0 := by
-        rw [Prod.mk.injEq, funext_iff, funext_iff]
-        constructor
-        · rintro ⟨h1, h2⟩
-          have h10 := h1 0
-          have h20 := h2 0
-          simp only [Fin.val_zero, lt_self_iff_false, ↓reduceIte] at h20
-          exact ⟨h10.symm, h20.symm⟩
-        · rintro ⟨h1, h2⟩
-          refine ⟨fun i => ?_, fun i => ?_⟩
-          · have hi : i = 0 := Fin.eq_zero i
-            subst hi
-            exact h1.symm
-          · have hi : i = 0 := Fin.eq_zero i
-            subst hi
-            simp only [Fin.val_zero, lt_self_iff_false, ↓reduceIte, h2]
-      simp_rw [hcond]
-      split_ifs with hxy
-      · have hcount :
-            (Finset.univ.filter fun q : BitString 1 × BitString 1 =>
-              q.1 0 = x 0 ∧ (!q.1 0) = y 0).card = 2 := by
-          have : (Finset.univ.filter fun q : BitString 1 × BitString 1 =>
-              q.1 0 = x 0 ∧ (!q.1 0) = y 0) =
-            Finset.univ.image (fun b : Bool => ((fun _ : Fin 1 => x 0), (fun _ : Fin 1 => b))) := by
-            ext ⟨a, b⟩
-            simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_image,
-              Prod.mk.injEq, funext_iff, Fin.forall_fin_one]
-            constructor
-            · rintro ⟨ha, _⟩; exact ⟨b 0, ha.symm, rfl⟩
-            · rintro ⟨c, ha, _⟩
-              refine ⟨ha.symm, ?_⟩
-              simp [← ha, hxy]
-          rw [this, Finset.card_image_of_injective]
-          · simp
-          · intro b₁ b₂ h
-            have := congrFun (congrArg Prod.snd h) 0
-            simpa using this
-        rw [← Finset.sum_filter, Finset.sum_const, hcount, nsmul_eq_mul, Nat.cast_ofNat]
-        rw [show (4 : ℝ≥0∞) = 2 * 2 by norm_num, ENNReal.mul_inv (Or.inl two_ne_zero)
-          (Or.inl ENNReal.ofNat_ne_top), ← mul_assoc, ENNReal.mul_inv_cancel two_ne_zero
-          ENNReal.ofNat_ne_top, one_mul]
-      · refine Finset.sum_eq_zero fun q _ => ?_
-        simp only [ite_eq_right_iff]
-        rintro ⟨h1, h2⟩
-        exfalso
-        apply hxy
-        rw [← h1, ← h2, Bool.not_not]
-    rw [hsum]
-    norm_num
+    have hfin : PMF.uniformOfFintype (Fin 1) = PMF.pure (Fin.last 0) := by
+      ext i; simp [Fin.fin_one_eq_zero i]
+    rw [hfin, PMF.pure_bind, uniformOfFintype_map_greaterThanSplitAt_last]
+    rfl
   | succ m ih =>
-    rw [greaterThanDistExplicit, uniform_fin_succ_eq_bernoulli m, PMF.bind_bind,
-      greaterThanDistSucc]
+    rw [uniform_fin_succ_eq_bernoulli m, PMF.bind_bind, greaterThanDistSucc]
     refine congrArg (PMF.bind _) (funext fun isTop => ?_)
-    let e : (Bool × Bool) × (BitString (m + 1) × BitString (m + 1)) ≃
-        BitString (m + 2) × BitString (m + 2) :=
-      { toFun := fun ⟨⟨a, b⟩, ⟨u, v⟩⟩ =>
-          (Fin.snoc (α := fun _ => Bool) u a, Fin.snoc (α := fun _ => Bool) v b)
-        invFun := fun ⟨x, y⟩ => ((x (Fin.last _), y (Fin.last _)), (Fin.init x, Fin.init y))
-        left_inv := fun ⟨⟨a, b⟩, ⟨u, v⟩⟩ => by simp [Fin.snoc_last, Fin.init_snoc]
-        right_inv := fun ⟨x, y⟩ => by simp [Fin.snoc_init_self] }
     cases isTop
-    · -- `isTop = false`: `k = Fin.castSucc j`, MSB agrees
-      simp only [Bool.false_eq_true, ↓reduceIte, PMF.bind_map, ← ih, greaterThanDistExplicit]
-      have hrhs :
-          ((PMF.uniformOfFintype Bool).bind fun z =>
-            ((PMF.uniformOfFintype (Fin (m + 1))).bind fun k =>
-              (PMF.uniformOfFintype (BitString (m + 1) × BitString (m + 1))).map fun q =>
-                (q.1,
-                 fun i : Fin (m + 1) => if k.val < i.val then q.1 i
-                  else if i = k then !q.1 k else q.2 i)).map
-              fun q => (Fin.snoc (α := fun _ => Bool) q.1 z,
-                        Fin.snoc (α := fun _ => Bool) q.2 z)) =
-          (PMF.uniformOfFintype (Fin (m + 1))).bind fun j =>
-            (PMF.uniformOfFintype Bool).bind fun z =>
-              ((PMF.uniformOfFintype (BitString (m + 1) × BitString (m + 1))).map fun q =>
-                (q.1,
-                 fun i : Fin (m + 1) => if j.val < i.val then q.1 i
-                  else if i = j then !q.1 j else q.2 i)).map
-                fun q => (Fin.snoc (α := fun _ => Bool) q.1 z,
-                          Fin.snoc (α := fun _ => Bool) q.2 z) := by
-        simp_rw [PMF.map_bind]
-        exact PMF.bind_comm _ _ _
-      rw [hrhs]
-      refine congrArg (PMF.bind _) (funext fun j => ?_)
-      dsimp only [Function.comp_apply]
-      rw [← Cslib.Probability.PMF.uniformOfFintype_map_equiv e, PMF.map_comp]
-      have hprod :
-          PMF.uniformOfFintype ((Bool × Bool) × (BitString (m + 1) × BitString (m + 1))) =
-            (PMF.uniformOfFintype Bool).bind fun z =>
-              (PMF.uniformOfFintype Bool).bind fun w =>
-                (PMF.uniformOfFintype (BitString (m + 1) × BitString (m + 1))).map
-                  fun q => ((z, w), q) := by
-        ext ⟨⟨z, w⟩, q⟩
-        simp only [PMF.uniformOfFintype_apply, PMF.bind_apply, PMF.map_apply, tsum_fintype,
-          Fintype.card_prod, Fintype.card_bool, Nat.cast_mul, Nat.cast_ofNat]
-        rw [Finset.sum_eq_single z _ (fun h => absurd (Finset.mem_univ _) h)]
-        · rw [Finset.sum_eq_single w _ (fun h => absurd (Finset.mem_univ _) h)]
-          · rw [Finset.sum_eq_single q _ (fun h => absurd (Finset.mem_univ _) h)]
-            · simp only [↓reduceIte, mul_assoc]
-              rw [← ENNReal.mul_inv (Or.inl two_ne_zero) (Or.inl ENNReal.ofNat_ne_top),
-                ← ENNReal.mul_inv (Or.inl two_ne_zero) (Or.inl ENNReal.ofNat_ne_top)]
-            · intro q' _ hq'; simp [hq'.symm]
-          · intro w' _ hw'
-            refine mul_eq_zero_of_right _ (Finset.sum_eq_zero fun q' _ => ?_)
-            simp [hw'.symm]
-        · intro z' _ hz'
-          refine mul_eq_zero_of_right _ (Finset.sum_eq_zero fun w' _ => ?_)
-          refine mul_eq_zero_of_right _ (Finset.sum_eq_zero fun q' _ => ?_)
-          simp [hz'.symm]
-      rw [hprod, PMF.map_bind]
-      refine congrArg (PMF.bind _) (funext fun z => ?_)
-      rw [PMF.map_bind]
-      have hconst :
-          (fun w : Bool =>
-            ((PMF.uniformOfFintype (BitString (m + 1) × BitString (m + 1))).map
-              fun q => ((z, w), q)).map
-              ((fun q : BitString (m + 2) × BitString (m + 2) =>
-                (q.1,
-                 fun i : Fin (m + 2) => if j.castSucc.val < i.val then q.1 i
-                  else if i = j.castSucc then !q.1 j.castSucc else q.2 i)) ∘
-                e)) =
-          fun _ : Bool =>
-            ((PMF.uniformOfFintype (BitString (m + 1) × BitString (m + 1))).map fun q =>
-              (q.1,
-               fun i : Fin (m + 1) => if j.val < i.val then q.1 i
-                else if i = j then !q.1 j else q.2 i)).map
-              fun q => (Fin.snoc (α := fun _ => Bool) q.1 z,
-                        Fin.snoc (α := fun _ => Bool) q.2 z) := by
-        funext w
-        rw [PMF.map_comp, PMF.map_comp]
-        refine congrArg (fun f => PMF.map f _) (funext fun ⟨u, v⟩ => ?_)
-        simp only [Function.comp_apply, e, Equiv.coe_fn_mk, Prod.mk.injEq, true_and]
-        funext i
-        refine Fin.lastCases ?_ (fun i' => ?_) i
-        · simp [Fin.snoc_last, j.isLt]
-        · simp [Fin.snoc_castSucc, Fin.castSucc_inj]
-      rw [hconst, PMF.bind_const]
-    · -- `isTop = true`: `k = Fin.last (m + 1)`, MSB differs
-      simp only [↓reduceIte, PMF.pure_bind, gtDiffMSB]
-      rw [← Cslib.Probability.PMF.uniformOfFintype_map_equiv e, PMF.map_comp]
-      have hfactor :
-          PMF.uniformOfFintype ((Bool × Bool) × (BitString (m + 1) × BitString (m + 1))) =
-            (PMF.uniformOfFintype (Bool × BitString (m + 1) × BitString (m + 1))).bind
-              fun ⟨w, u, v⟩ => (PMF.uniformOfFintype Bool).map fun w' => ((w, w'), (u, v)) := by
-        ext ⟨⟨w, w'⟩, ⟨u, v⟩⟩
-        simp only [PMF.uniformOfFintype_apply, PMF.bind_apply, PMF.map_apply, tsum_fintype,
-          Fintype.card_prod, Fintype.card_bool, Nat.cast_mul, Nat.cast_ofNat]
-        rw [Finset.sum_eq_single (w, u, v) _ (fun h => absurd (Finset.mem_univ _) h)]
-        · rw [Finset.sum_eq_single w' _ (fun h => absurd (Finset.mem_univ _) h)]
-          · simp only [↓reduceIte]
-            rw [mul_comm _ (2 : ℝ≥0∞)⁻¹,
-              ← ENNReal.mul_inv (Or.inl two_ne_zero) (Or.inl ENNReal.ofNat_ne_top)]
-            congr 1
-            ring
-          · intro b _ hb; simp [hb.symm]
-        · rintro ⟨a, u', v'⟩ _ hne
-          refine mul_eq_zero_of_right _ (Finset.sum_eq_zero fun b _ => ?_)
-          have : ¬(((w, w'), (u, v)) = ((a, b), (u', v'))) := by
-            intro h
-            apply hne
-            rcases Prod.mk.inj h with ⟨h1, h2⟩
-            rcases Prod.mk.inj h1 with ⟨ha, _⟩
-            rcases Prod.mk.inj h2 with ⟨hu, hv⟩
-            simp [ha, hu, hv]
-          simp [this]
-      rw [hfactor, PMF.map_bind]
-      change ((PMF.uniformOfFintype (Bool × BitString (m + 1) × BitString (m + 1))).bind _) =
-        (PMF.uniformOfFintype (Bool × BitString (m + 1) × BitString (m + 1))).bind
-          (fun t : Bool × BitString (m + 1) × BitString (m + 1) =>
-            PMF.pure (Fin.snoc (α := fun _ => Bool) t.2.1 t.1,
-              Fin.snoc (α := fun _ => Bool) t.2.2 !t.1))
-      refine congrArg (PMF.bind _) (funext fun ⟨w, u, v⟩ => ?_)
-      rw [PMF.map_comp]
-      have hconst :
-          ((fun q : BitString (m + 2) × BitString (m + 2) =>
-              (q.1,
-               fun i : Fin (m + 2) => if (Fin.last (m + 1)).val < i.val then q.1 i
-                else if i = Fin.last (m + 1) then !q.1 (Fin.last (m + 1)) else q.2 i)) ∘
-            e) ∘ (fun w' : Bool => ((w, w'), (u, v))) =
-          Function.const Bool
-            (Fin.snoc (α := fun _ => Bool) u w, Fin.snoc (α := fun _ => Bool) v !w) := by
-        funext w'
-        simp only [Function.comp_apply, Function.const_apply, e, Equiv.coe_fn_mk, Prod.mk.injEq,
-          true_and]
-        funext i
-        refine Fin.lastCases ?_ (fun i' => ?_) i
-        · simp [Fin.snoc_last]
-        · have hlt : ¬(m + 1 < i'.val) := by omega
-          have hne : i'.castSucc ≠ Fin.last (m + 1) := Fin.castSucc_ne_last i'
-          simp [Fin.snoc_castSucc, hlt, hne]
-      rw [hconst, PMF.map_const]
+    · -- `k = Fin.castSucc j`: the top bits agree
+      simp only [Bool.false_eq_true, ↓reduceIte, PMF.bind_map, Function.comp_def,
+        uniformOfFintype_map_greaterThanSplitAt_castSucc, ← ih, PMF.map_bind]
+      exact PMF.bind_comm _ _ _
+    · -- `k = Fin.last (m + 1)`: the top bits differ
+      simp only [↓reduceIte, PMF.pure_bind, uniformOfFintype_map_greaterThanSplitAt_last]
 
 /-! ### Elementary algebraic inequalities for the Greater-Than induction -/
 
@@ -715,55 +506,28 @@ private theorem gt_induction_step_lt {n : ℕ} (hn : 2 ≤ n) {s t p q : ℝ}
 
 /-! ### Rectangle discrepancy induction for `GT_n` -/
 
-/-- Injectivity of `Fin.snoc · b` on any subset of `BitString m`. -/
-private theorem snoc_injOn (m : ℕ) (b : Bool) (S : Finset (BitString (m + 1))) :
-    Set.InjOn (fun u : BitString m => Fin.snoc (α := fun _ => Bool) u b)
-      ((fun u : BitString m => Fin.snoc (α := fun _ => Bool) u b) ⁻¹'
-        (S : Set (BitString (m + 1)))) := by
-  intro u₁ _ u₂ _ h
-  simpa [Fin.init_snoc] using congrArg Fin.init h
+/-- Restrict a bitstring set to a fixed most significant bit and remove that bit. -/
+private noncomputable def highBitSlice {m : ℕ} (S : Finset (BitString (m + 1))) (b : Bool) :
+    Finset (BitString m) :=
+  S.preimage (fun u => Fin.snoc (α := fun _ => Bool) u b)
+    (Fin.snoc_left_injective (α := fun _ => Bool) b).injOn
 
-/-- Helper: splitting a sum over a `Finset (BitString (m + 1))` by the most significant bit
-`Fin.last m`. -/
+/-- Split a sum according to the most significant bit. -/
 private theorem sum_bitString_succ_split {m : ℕ} (S : Finset (BitString (m + 1)))
     (g : BitString (m + 1) → ℝ) :
-    ∑ x ∈ S, g x =
-      (∑ x' ∈ S.preimage (fun u => Fin.snoc (α := fun _ => Bool) u false)
-          (snoc_injOn m false S), g (Fin.snoc (α := fun _ => Bool) x' false)) +
-      (∑ x' ∈ S.preimage (fun u => Fin.snoc (α := fun _ => Bool) u true)
-          (snoc_injOn m true S), g (Fin.snoc (α := fun _ => Bool) x' true)) := by
+    ∑ x ∈ S, g x = (∑ u ∈ highBitSlice S false, g (Fin.snoc u false)) +
+      ∑ u ∈ highBitSlice S true, g (Fin.snoc u true) := by
   classical
-  have hdisj : Disjoint (S.filter fun x => x (Fin.last m) = false)
-      (S.filter fun x => x (Fin.last m) = true) := by
-    rw [Finset.disjoint_left]
-    intro x h0 h1
-    simp only [Finset.mem_filter] at h0 h1
-    exact Bool.false_ne_true (h0.2.symm.trans h1.2)
-  have hunion : S = (S.filter fun x => x (Fin.last m) = false) ∪
-      (S.filter fun x => x (Fin.last m) = true) := by
-    ext x
-    simp only [Finset.mem_union, Finset.mem_filter]
-    cases hx : x (Fin.last m) <;> simp
-  conv_lhs => rw [hunion, Finset.sum_union hdisj]
-  have hside (b : Bool) :
-      ∑ x ∈ S.filter (fun x => x (Fin.last m) = b), g x =
-        ∑ x' ∈ S.preimage (fun u => Fin.snoc (α := fun _ => Bool) u b)
-          (snoc_injOn m b S), g (Fin.snoc (α := fun _ => Bool) x' b) := by
-    refine Finset.sum_bij (fun x _ => Fin.init x) (fun x hx => ?_) ?_ ?_ ?_
-    · simp only [Finset.mem_filter] at hx
-      rw [Finset.mem_preimage, ← hx.2, Fin.snoc_init_self]
-      exact hx.1
-    · intro x₁ hx₁ x₂ hx₂ hinit
-      simp only [Finset.mem_filter] at hx₁ hx₂
-      rw [← Fin.snoc_init_self x₁, ← Fin.snoc_init_self x₂, hinit, hx₁.2, hx₂.2]
-    · intro u hu
-      rw [Finset.mem_preimage] at hu
-      exact ⟨Fin.snoc (α := fun _ => Bool) u b,
-        Finset.mem_filter.mpr ⟨hu, Fin.snoc_last _ _⟩, Fin.init_snoc _ _⟩
-    · intro x hx
-      simp only [Finset.mem_filter] at hx
-      rw [← hx.2, Fin.snoc_init_self]
-  rw [hside false, hside true]
+  have hrange (b : Bool) (x : BitString (m + 1)) :
+      x ∈ Set.range (fun u : BitString m => Fin.snoc (α := fun _ => Bool) u b) ↔
+        x (Fin.last m) = b := by
+    constructor
+    · rintro ⟨u, rfl⟩
+      exact Fin.snoc_last _ _
+    · intro hx
+      exact ⟨Fin.init x, hx ▸ Fin.snoc_init_self x⟩
+  simp only [highBitSlice, Finset.sum_preimage', hrange]
+  simpa using (Finset.sum_filter_add_sum_filter_not S (fun x => x (Fin.last m) = false) g).symm
 
 /-- Nonempty strict rectangle discrepancy bound: for every `m : ℕ` and
 nonempty rectangle `S × T` in `BitString (m + 1) × BitString (m + 1)`, the rectangle
@@ -779,53 +543,27 @@ theorem discrepancy_greaterThanSucc_rect_lt (m : ℕ) (S T : Finset (BitString (
   | zero =>
     have hS1 : (1 : ℝ) ≤ S.card := by exact_mod_cast hS.card_pos
     have hT1 : (1 : ℝ) ≤ T.card := by exact_mod_cast hT.card_pos
-    have hprod_ge : (1 / 4 : ℝ) ≤ (S.card / (2 ^ 1 : ℝ)) * (T.card / (2 ^ 1 : ℝ)) := by
-      nlinarith
     have hsqrt_ge : (1 / 2 : ℝ) ≤
         Real.sqrt ((S.card / (2 ^ 1 : ℝ)) * (T.card / (2 ^ 1 : ℝ))) := by
-      rw [show (1 / 2 : ℝ) = Real.sqrt (1 / 4) by
-        rw [show (1 / 4 : ℝ) = (1 / 2) ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]]
-      exact Real.sqrt_le_sqrt hprod_ge
-    have hsum_le :
-        |∑ x ∈ S, ∑ y ∈ T, (greaterThanDistSucc 0 (x, y)).toReal *
-            signVal (greaterThanBits 1 x y)| ≤ 1 := by
-      calc
-        |∑ x ∈ S, ∑ y ∈ T, (greaterThanDistSucc 0 (x, y)).toReal *
-            signVal (greaterThanBits 1 x y)|
-          ≤ ∑ x ∈ S, |∑ y ∈ T, (greaterThanDistSucc 0 (x, y)).toReal *
-              signVal (greaterThanBits 1 x y)| := Finset.abs_sum_le_sum_abs _ _
-        _ ≤ ∑ x ∈ S, ∑ y ∈ T, |(greaterThanDistSucc 0 (x, y)).toReal *
-              signVal (greaterThanBits 1 x y)| :=
-            Finset.sum_le_sum fun _ _ => Finset.abs_sum_le_sum_abs _ _
-        _ = ∑ x ∈ S, ∑ y ∈ T, (greaterThanDistSucc 0 (x, y)).toReal := by
-            refine Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun y _ => ?_
-            rw [abs_mul, abs_signVal, mul_one, abs_of_nonneg ENNReal.toReal_nonneg]
-        _ ≤ ∑ x : BitString 1, ∑ y : BitString 1, (greaterThanDistSucc 0 (x, y)).toReal := by
-            refine (Finset.sum_le_sum fun x _ =>
-              Finset.sum_le_univ_sum_of_nonneg fun _ => ENNReal.toReal_nonneg).trans ?_
-            exact Finset.sum_le_univ_sum_of_nonneg fun _ =>
-              Finset.sum_nonneg fun _ _ => ENNReal.toReal_nonneg
-        _ = 1 := by
-            rw [← Fintype.sum_prod_type', Cslib.Probability.PMF.sum_toReal]
+      apply (Real.le_sqrt (by norm_num) (by positivity)).2
+      nlinarith
+    have hsum := abs_sum_le_discrepancy (greaterThanDistSucc 0) (greaterThanBits 1) S T
+    rw [discrepancy_eq_viewProtocol] at hsum
+    have hsum_le := hsum.trans ViewProtocol.discrepancy_le_one
     simp only [zero_add, Nat.cast_one, Real.sqrt_one, div_one]
     linarith
   | succ m ih =>
-    let S₀ : Finset (BitString (m + 1)) :=
-      S.preimage (fun u => Fin.snoc (α := fun _ => Bool) u false) (snoc_injOn (m + 1) false S)
-    let S₁ : Finset (BitString (m + 1)) :=
-      S.preimage (fun u => Fin.snoc (α := fun _ => Bool) u true) (snoc_injOn (m + 1) true S)
-    let T₀ : Finset (BitString (m + 1)) :=
-      T.preimage (fun u => Fin.snoc (α := fun _ => Bool) u false) (snoc_injOn (m + 1) false T)
-    let T₁ : Finset (BitString (m + 1)) :=
-      T.preimage (fun u => Fin.snoc (α := fun _ => Bool) u true) (snoc_injOn (m + 1) true T)
-    have hScard : S₀.card + S₁.card = S.card := by
-      have := sum_bitString_succ_split S (fun _ => (1 : ℝ))
+    let S₀ := highBitSlice S false
+    let S₁ := highBitSlice S true
+    let T₀ := highBitSlice T false
+    let T₁ := highBitSlice T true
+    have card_split (A : Finset (BitString (m + 2))) :
+        (highBitSlice A false).card + (highBitSlice A true).card = A.card := by
+      have := sum_bitString_succ_split A (fun _ => (1 : ℝ))
       simp only [Finset.sum_const, nsmul_eq_mul, mul_one] at this
       exact_mod_cast this.symm
-    have hTcard : T₀.card + T₁.card = T.card := by
-      have := sum_bitString_succ_split T (fun _ => (1 : ℝ))
-      simp only [Finset.sum_const, nsmul_eq_mul, mul_one] at this
-      exact_mod_cast this.symm
+    have hScard : S₀.card + S₁.card = S.card := card_split S
+    have hTcard : T₀.card + T₁.card = T.card := card_split T
     let n : ℕ := m + 2
     have hn2 : 2 ≤ n := by omega
     have hSpos : (0 : ℝ) < S.card := by exact_mod_cast hS.card_pos
@@ -862,30 +600,18 @@ theorem discrepancy_greaterThanSucc_rect_lt (m : ℕ) (S T : Finset (BitString (
         field_simp [hApos.ne']
     obtain ⟨hs1, hs₀_eq, hs₁_eq⟩ := hdens S S₀ S₁ hSpos hScard
     obtain ⟨ht1, ht₀_eq, ht₁_eq⟩ := hdens T T₀ T₁ hTpos hTcard
-    -- Split the rectangle sum into the 4 quadrant rectangles `S₀×T₀`, `S₁×T₁`, `S₀×T₁`, `S₁×T₀`.
-    have hsplit :
-        (∑ x ∈ S, ∑ y ∈ T, (greaterThanDistSucc (m + 1) (x, y)).toReal *
-            signVal (greaterThanBits (m + 2) x y)) =
-          ((m + 1 : ℕ) : ℝ) / (2 * (n : ℝ)) *
-            (∑ x' ∈ S₀, ∑ y' ∈ T₀, (greaterThanDistSucc m (x', y')).toReal *
-              signVal (greaterThanBits (m + 1) x' y')) +
-          ((m + 1 : ℕ) : ℝ) / (2 * (n : ℝ)) *
-            (∑ x' ∈ S₁, ∑ y' ∈ T₁, (greaterThanDistSucc m (x', y')).toReal *
-              signVal (greaterThanBits (m + 1) x' y')) +
-          (2 / (n : ℝ)) * (p - q) * s * t := by
-      rw [sum_bitString_succ_split S]
-      simp_rw [sum_bitString_succ_split T, Finset.sum_add_distrib]
+    let weight (k : ℕ) (x y : BitString (k + 1)) :=
+      (greaterThanDistSucc k (x, y)).toReal * signVal (greaterThanBits (k + 1) x y)
+    let rect (k : ℕ) (A B : Finset (BitString (k + 1))) := ∑ x ∈ A, ∑ y ∈ B, weight k x y
+    let quadrant (b c : Bool) (A B : Finset (BitString (m + 1))) :=
+      ∑ x ∈ A, ∑ y ∈ B, weight (m + 1) (Fin.snoc x b) (Fin.snoc y c)
+    let coeff := ((m + 1 : ℕ) : ℝ) / (2 * (n : ℝ))
+    -- Matching high bits retain the shorter rectangle sum. Opposite bits have a constant sign.
+    have hsplit : rect (m + 1) S T = coeff * rect m S₀ T₀ + coeff * rect m S₁ T₁ +
+        (2 / (n : ℝ)) * (p - q) * s * t := by
       have hdiag (b : Bool) (A B : Finset (BitString (m + 1))) :
-          (∑ x' ∈ A, ∑ y' ∈ B,
-            (greaterThanDistSucc (m + 1)
-                (Fin.snoc (α := fun _ => Bool) x' b,
-                 Fin.snoc (α := fun _ => Bool) y' b)).toReal *
-              signVal (greaterThanBits (m + 2)
-                (Fin.snoc (α := fun _ => Bool) x' b)
-                (Fin.snoc (α := fun _ => Bool) y' b))) =
-          ((m + 1 : ℕ) : ℝ) / (2 * (n : ℝ)) *
-            (∑ x' ∈ A, ∑ y' ∈ B, (greaterThanDistSucc m (x', y')).toReal *
-              signVal (greaterThanBits (m + 1) x' y')) := by
+          quadrant b b A B = coeff * rect m A B := by
+        dsimp only [quadrant, rect, weight, coeff]
         rw [Finset.mul_sum]
         refine Finset.sum_congr rfl fun x' _ => ?_
         rw [Finset.mul_sum]
@@ -897,32 +623,18 @@ theorem discrepancy_greaterThanSucc_rect_lt (m : ℕ) (S T : Finset (BitString (
       have hoff (b : Bool) (A B : Finset (BitString (m + 1))) (u v : ℝ)
           (hA : (A.card : ℝ) / (2 ^ (m + 1) : ℝ) = 2 * u * s)
           (hB : (B.card : ℝ) / (2 ^ (m + 1) : ℝ) = 2 * v * t) :
-          (∑ x' ∈ A, ∑ y' ∈ B,
-            (greaterThanDistSucc (m + 1)
-                (Fin.snoc (α := fun _ => Bool) x' b,
-                 Fin.snoc (α := fun _ => Bool) y' !b)).toReal *
-              signVal (greaterThanBits (m + 2)
-                (Fin.snoc (α := fun _ => Bool) x' b)
-                (Fin.snoc (α := fun _ => Bool) y' !b))) =
-          signVal b * ((2 / (n : ℝ)) * u * v * s * t) := by
-        have hconst : ∀ x' ∈ A, ∀ y' ∈ B,
-            (greaterThanDistSucc (m + 1)
-                (Fin.snoc (α := fun _ => Bool) x' b,
-                 Fin.snoc (α := fun _ => Bool) y' !b)).toReal *
-              signVal (greaterThanBits (m + 2)
-                (Fin.snoc (α := fun _ => Bool) x' b)
-                (Fin.snoc (α := fun _ => Bool) y' !b)) =
-            signVal b * (2 * (n : ℝ) * (2 ^ (m + 1) : ℝ) * (2 ^ (m + 1) : ℝ))⁻¹ := by
-          intro x' _ y' _
+          quadrant b (!b) A B = signVal b * ((2 / (n : ℝ)) * u * v * s * t) := by
+        have hconst (x y : BitString (m + 1)) :
+            weight (m + 1) (Fin.snoc x b) (Fin.snoc y (!b)) =
+              signVal b * (2 * (n : ℝ) * (2 ^ (m + 1) : ℝ) * (2 ^ (m + 1) : ℝ))⁻¹ := by
+          dsimp only [weight]
           rw [greaterThanDistSucc_succ_apply_snoc, greaterThanBits_snoc]
           cases b <;>
             simp only [Bool.not_false, Bool.not_true, Bool.false_eq_true, Bool.true_eq_false,
               ↓reduceIte, signVal_false, signVal_true, one_mul, neg_one_mul, mul_one, mul_neg_one,
               ENNReal.toReal_inv, ENNReal.toReal_natCast] <;>
             (push_cast [n]; rfl)
-        rw [Finset.sum_congr rfl fun x' hx' =>
-              Finset.sum_congr rfl fun y' hy' => hconst x' hx' y' hy']
-        simp only [Finset.sum_const, nsmul_eq_mul]
+        simp only [quadrant, hconst, Finset.sum_const, nsmul_eq_mul]
         have h1 : (A.card : ℝ) = 2 * u * s * (2 ^ (m + 1) : ℝ) := by
           rw [← hA, div_mul_cancel₀ _ (by positivity)]
         have h2 : (B.card : ℝ) = 2 * v * t * (2 ^ (m + 1) : ℝ) := by
@@ -933,58 +645,39 @@ theorem discrepancy_greaterThanSucc_rect_lt (m : ℕ) (S T : Finset (BitString (
       have h01 := hoff false S₀ T₁ p (1 - q) hs₀_eq ht₁_eq
       have h10 := hoff true S₁ T₀ (1 - p) q hs₁_eq ht₀_eq
       simp only [Bool.not_false, Bool.not_true, signVal_false, signVal_true] at h01 h10
+      unfold rect
+      rw [sum_bitString_succ_split S]
+      simp_rw [sum_bitString_succ_split T, Finset.sum_add_distrib]
+      change (quadrant false false S₀ T₀ + quadrant false true S₀ T₁) +
+        (quadrant true false S₁ T₀ + quadrant true true S₁ T₁) = _
       rw [hdiag false S₀ T₀, hdiag true S₁ T₁, h01, h10]
       ring
     -- Apply the induction hypothesis to `(S₀, T₀)` and `(S₁, T₁)`.
     have hbound_diag (A B : Finset (BitString (m + 1))) (u v : ℝ)
         (hA : (A.card : ℝ) / (2 ^ (m + 1) : ℝ) = 2 * u * s)
         (hB : (B.card : ℝ) / (2 ^ (m + 1) : ℝ) = 2 * v * t) :
-        |∑ x' ∈ A, ∑ y' ∈ B, (greaterThanDistSucc m (x', y')).toReal *
-            signVal (greaterThanBits (m + 1) x' y')| ≤
+        |rect m A B| ≤
           20 * Real.sqrt (2 * u * s * (2 * v * t)) / Real.sqrt ((m + 1 : ℕ) : ℝ) := by
       rw [← hA, ← hB]
       by_cases hne : A.Nonempty ∧ B.Nonempty
       · exact (ih A B hne.1 hne.2).le
       · rw [not_and_or, Finset.not_nonempty_iff_eq_empty, Finset.not_nonempty_iff_eq_empty] at hne
-        rcases hne with rfl | rfl <;> simp
+        rcases hne with rfl | rfl <;> simp [rect]
     have hbound00 := hbound_diag S₀ T₀ p q hs₀_eq ht₀_eq
     have hbound11 := hbound_diag S₁ T₁ (1 - p) (1 - q) hs₁_eq ht₁_eq
-    have hcoeff_nonneg : (0 : ℝ) ≤ ((m + 1 : ℕ) : ℝ) / (2 * (n : ℝ)) := by positivity
-    have htri :
-        |∑ x ∈ S, ∑ y ∈ T, (greaterThanDistSucc (m + 1) (x, y)).toReal *
-            signVal (greaterThanBits (m + 2) x y)| ≤
-          ((m + 1 : ℕ) : ℝ) / (2 * (n : ℝ)) *
-            (20 * Real.sqrt (2 * p * s * (2 * q * t)) / Real.sqrt ((m + 1 : ℕ) : ℝ)) +
-          ((m + 1 : ℕ) : ℝ) / (2 * (n : ℝ)) *
-            (20 * Real.sqrt (2 * (1 - p) * s * (2 * (1 - q) * t)) / Real.sqrt ((m + 1 : ℕ) : ℝ)) +
-          (2 / (n : ℝ)) * |p - q| * s * t := by
-      rw [hsplit]
-      have h1 := abs_add_le
-        (((m + 1 : ℕ) : ℝ) / (2 * (n : ℝ)) *
-            (∑ x' ∈ S₀, ∑ y' ∈ T₀, (greaterThanDistSucc m (x', y')).toReal *
-              signVal (greaterThanBits (m + 1) x' y')) +
-          ((m + 1 : ℕ) : ℝ) / (2 * (n : ℝ)) *
-            (∑ x' ∈ S₁, ∑ y' ∈ T₁, (greaterThanDistSucc m (x', y')).toReal *
-              signVal (greaterThanBits (m + 1) x' y')))
-        ((2 / (n : ℝ)) * (p - q) * s * t)
-      have h2 := abs_add_le
-        (((m + 1 : ℕ) : ℝ) / (2 * (n : ℝ)) *
-            (∑ x' ∈ S₀, ∑ y' ∈ T₀, (greaterThanDistSucc m (x', y')).toReal *
-              signVal (greaterThanBits (m + 1) x' y')))
-        (((m + 1 : ℕ) : ℝ) / (2 * (n : ℝ)) *
-            (∑ x' ∈ S₁, ∑ y' ∈ T₁, (greaterThanDistSucc m (x', y')).toReal *
-              signVal (greaterThanBits (m + 1) x' y')))
-      have h3 : |(2 / (n : ℝ)) * (p - q) * s * t| = (2 / (n : ℝ)) * |p - q| * s * t := by
-        rw [abs_mul, abs_mul, abs_mul, abs_of_nonneg (by positivity : (0 : ℝ) ≤ 2 / (n : ℝ)),
-          abs_of_pos hs0, abs_of_pos ht0]
-      rw [abs_mul, abs_mul, abs_of_nonneg hcoeff_nonneg] at h2
-      have hm1 := mul_le_mul_of_nonneg_left hbound00 hcoeff_nonneg
-      have hm2 := mul_le_mul_of_nonneg_left hbound11 hcoeff_nonneg
-      linarith
+    have hcoeff : 0 ≤ coeff := by dsimp [coeff]; positivity
     have hstep := gt_induction_step_lt hn2 hs0 hs1 ht0 ht1 hp0 hp1 hq0 hq1
-    have hsub : n - 1 = m + 1 := rfl
-    rw [hsub] at hstep
-    exact htri.trans_lt hstep
+    rw [show n - 1 = m + 1 by rfl] at hstep
+    change |rect (m + 1) S T| < _
+    rw [hsplit]
+    refine lt_of_le_of_lt ?_ hstep
+    refine (abs_add_le ..).trans (add_le_add ?_ ?_)
+    · refine (abs_add_le ..).trans ?_
+      rw [abs_mul, abs_mul, abs_of_nonneg hcoeff]
+      exact add_le_add (mul_le_mul_of_nonneg_left hbound00 hcoeff)
+        (mul_le_mul_of_nonneg_left hbound11 hcoeff)
+    · rw [abs_mul, abs_mul, abs_mul, abs_of_nonneg (by positivity : (0 : ℝ) ≤ 2 / (n : ℝ)),
+        abs_of_pos hs0, abs_of_pos ht0]
 
 /-- General non-strict rectangle discrepancy bound for possibly empty rectangles. -/
 theorem discrepancy_greaterThanSucc_rect_le (m : ℕ) (S T : Finset (BitString (m + 1))) :

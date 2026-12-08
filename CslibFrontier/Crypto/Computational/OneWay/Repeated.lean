@@ -196,11 +196,11 @@ private enc_structure encInverterCtx : InverterCtx where
 polynomial-time. -/
 theorem isPPT_repeatedInverter {f : List Bool → List Bool} {t : ℕ → ℕ}
     (hf : ComputableInPolyTime f encBits encBits) (ht : ComputableInPolyTime t encUnary encUnary)
-    {adversary : RevealInverter} (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
+    {adversary : RevealInverter} (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     IsPPT encBits (repeatedInverter f t adversary) := by
-  let encNY := encPair encUnary encBits
-  let encNYG := encPair encNY encUnary
-  let encF := encPair encNYG (encList encBits)
+  let encNY := encProd encUnary encBits
+  let encNYG := encProd encNY encUnary
+  let encF := encProd encNYG (encList encBits)
   let encAll := encInverterCtx
   have ht_ny : ComputableInPolyTime (fun p : ℕ × List Bool => t p.1) encNY encUnary :=
     ht.comp (by polytime)
@@ -236,7 +236,7 @@ theorem isPPT_repeatedInverter {f : List Bool → List Bool} {t : ℕ → ℕ}
       ComputableInPolyTime l encAll (encList encBits) →
       ComputableInPolyTime (fun ctx => (l ctx).map f) encAll (encList encBits) := fun hl =>
     ComputableInPolyTime.mapWithInput hl (hf.comp (ComputableInPolyTime.snd encAll encBits))
-  have hprepare : ComputableInPolyTime prepare encAll (encPair encUnary encBits) :=
+  have hprepare : ComputableInPolyTime prepare encAll (encProd encUnary encBits) :=
     ha_n.prod (ComputableInPolyTime.encoding_comp (ComputableInPolyTime.listAppend'
       (hmap_f ha_front) (ComputableInPolyTime.cons' ha_y (hmap_f ha_back))))
   let seeds (ctx : InverterCtx) : List (List Bool) :=
@@ -247,11 +247,11 @@ theorem isPPT_repeatedInverter {f : List Bool → List Bool} {t : ℕ → ℕ}
       (request : Unit × List Bool) (_ : Unit) : ProbComp (List Bool × Unit) :=
     pure (if request.2.length = ctx.slot then []
       else (seeds ctx).getD request.2.length [], ())
-  have hhandler : IsPPTOn (encHandlerCall encAll encUnit encUnit) (encPair encBits encUnit)
+  have hhandler : IsPPTOn (encHandlerCall encAll encUnit encUnit) (encProd encBits encUnit)
       (fun ⟨ctx, request, s⟩ => handler ctx request s) := by
     let encCall := encHandlerCall encAll encUnit encUnit
     have hca : ComputableInPolyTime (fun q : _ => q.1) encCall encAll :=
-      ComputableInPolyTime.fst encAll (encPair (encPair encUnit encBits) encUnit)
+      ComputableInPolyTime.fst encAll (encProd (encProd encUnit encBits) encUnit)
     have hcreq : ComputableInPolyTime (fun q : _ => q.2.1.2) encCall encBits := by polytime
     have hans : ComputableInPolyTime
         (fun q : _ => if q.2.1.2.length = q.1.slot then []
@@ -265,7 +265,7 @@ theorem isPPT_repeatedInverter {f : List Bool → List Bool} {t : ℕ → ℕ}
     exact (hans.prod (.const ())).isPPTOn
   have hresources : ComputableInPolyTime
       (fun pair : InverterCtx × List Bool => (encList encBits (seeds pair.1)).length)
-      (encPair encAll encBits) encUnary :=
+      (encProd encAll encBits) encUnary :=
     ComputableInPolyTime.length_bits_comp
       (ComputableInPolyTime.encoding_comp
         (hseeds.comp (ComputableInPolyTime.fst encAll encBits)))
@@ -289,8 +289,8 @@ theorem isPPT_repeatedInverter {f : List Bool → List Bool} {t : ℕ → ℕ}
   have hpost : ComputableInPolyTime
       (fun q : InverterCtx × ((List Bool × List Bool) × Unit) =>
         if q.2.1.1.length = q.1.slot then q.2.1.2 else [])
-      (encPair encAll (encPair (encPair encBits encBits) encUnit)) encBits := by
-    have hq_all := ComputableInPolyTime.fst encAll (encPair (encPair encBits encBits) encUnit)
+      (encProd encAll (encProd (encProd encBits encBits) encUnit)) encBits := by
+    have hq_all := ComputableInPolyTime.fst encAll (encProd (encProd encBits encBits) encUnit)
     exact ComputableInPolyTime.ite_decide
       (ComputableInPolyTime.unary_decide_eq
         (ComputableInPolyTime.length_bits_comp (by polytime))
@@ -424,7 +424,7 @@ theorem OneWayOn.repeatedInversion_negligible {f : List Bool → List Bool}
     {valid : ℕ → List Bool → Bool} (hf : OneWayOn f valid)
     (hvalid : ∀ n (x : List Bool), x.length = n → valid n x = true)
     {t : ℕ → ℕ} (ht : ComputableInPolyTime t encUnary encUnary)
-    (adversary : RevealInverter) (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
+    (adversary : RevealInverter) (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     Negligible fun n =>
       Game.succProbability (ProbComp.eval (repeatedInversionGameOn f valid t adversary n)) := by
   have hinv_neg := hf.negligible (repeatedInverter f t adversary)

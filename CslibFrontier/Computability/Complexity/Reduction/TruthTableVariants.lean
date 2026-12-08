@@ -92,8 +92,8 @@ def PolyTimeKTruthTableReducible (k : ℕ) (encA : α ↪ List Bool) (encB : β 
     (L : Set α) (B : Set β) : Prop :=
   ∃ (r : α → ℕ) (q : α × ℕ → β) (d : α × List Bool → Bool),
     (ComputableInPolyTime r encA encUnary ∧
-      ComputableInPolyTime q (encPair encA encUnary) encB ∧
-      ComputableInPolyTime d (encPair encA encBits) encBool ∧
+      ComputableInPolyTime q (encProd encA encUnary) encB ∧
+      ComputableInPolyTime d (encProd encA encBits) encBool ∧
       ∀ a, r a ≤ k) ∧
     ∀ a, a ∈ L ↔ d (a, truthTableAnswers (q ⁻¹' B) r a) = true
 
@@ -209,14 +209,14 @@ theorem PolyTimeBTTReducible.trans (hLB : PolyTimeBTTReducible encA encB L B)
 def PolyTimeDTTReducible (encA : α ↪ List Bool) (encB : β ↪ List Bool) (L : Set α)
     (B : Set β) : Prop :=
   ∃ (r : α → ℕ) (q : α × ℕ → β),
-    (ComputableInPolyTime r encA encUnary ∧ ComputableInPolyTime q (encPair encA encUnary) encB) ∧
+    (ComputableInPolyTime r encA encUnary ∧ ComputableInPolyTime q (encProd encA encUnary) encB) ∧
     ∀ a, a ∈ L ↔ ∃ i < r a, q (a, i) ∈ B
 
 /-- `a ∈ L` exactly when every one of the `r a` queries `q (a, i)` is in `B`. -/
 def PolyTimeCTTReducible (encA : α ↪ List Bool) (encB : β ↪ List Bool) (L : Set α)
     (B : Set β) : Prop :=
   ∃ (r : α → ℕ) (q : α × ℕ → β),
-    (ComputableInPolyTime r encA encUnary ∧ ComputableInPolyTime q (encPair encA encUnary) encB) ∧
+    (ComputableInPolyTime r encA encUnary ∧ ComputableInPolyTime q (encProd encA encUnary) encB) ∧
     ∀ a, a ∈ L ↔ ∀ i < r a, q (a, i) ∈ B
 
 /-- Disjunctive reductions of `L` to `B` are the conjunctive reductions of `Lᶜ` to `Bᶜ`, with the
@@ -250,18 +250,18 @@ theorem PolyTimeCTTReducible.refl (encA : α ↪ List Bool) (L : Set α) :
 private theorem computableInPolyTime_dttComp {r : α → ℕ} {q : α × ℕ → β}
     {r' : β → ℕ} {q' : β × ℕ → γ}
     (hr : ComputableInPolyTime r encA encUnary)
-    (hq : ComputableInPolyTime q (encPair encA encUnary) encB)
+    (hq : ComputableInPolyTime q (encProd encA encUnary) encB)
     (hr' : ComputableInPolyTime r' encB encUnary)
-    (hq' : ComputableInPolyTime q' (encPair encB encUnary) encC) :
+    (hq' : ComputableInPolyTime q' (encProd encB encUnary) encC) :
     ComputableInPolyTime (fun a => (truthTableCompPairs r q r' a).length) encA encUnary ∧
-      ComputableInPolyTime (dttCompQuery r q r' q') (encPair encA encUnary) encC := by
+      ComputableInPolyTime (dttCompQuery r q r' q') (encProd encA encUnary) encC := by
   have hpairs : ComputableInPolyTime (truthTableCompPairs r q r') encA
-      (encList (encPair encUnary encUnary)) := by
+      (encList (encProd encUnary encUnary)) := by
     unfold truthTableCompPairs
     fun_prop
   have hij : ComputableInPolyTime
       (fun x : α × ℕ => (truthTableCompPairs r q r' x.1)[x.2]?.getD (0, 0))
-      (encPair encA encUnary) (encPair encUnary encUnary) := by
+      (encProd encA encUnary) (encProd encUnary encUnary) := by
     fun_prop
   exact ⟨by fun_prop, by unfold dttCompQuery; fun_prop⟩
 
@@ -289,16 +289,16 @@ def PolyTimePTTReducible (encA : α ↪ List Bool) (encB : β ↪ List Bool) (L 
     (B : Set β) : Prop :=
   ∃ (r : α → ℕ) (q : α × ℕ → β) (d : α × List Bool → Bool),
     (ComputableInPolyTime r encA encUnary ∧
-      ComputableInPolyTime q (encPair encA encUnary) encB ∧
-      ComputableInPolyTime d (encPair encA encBits) encBool ∧
+      ComputableInPolyTime q (encProd encA encUnary) encB ∧
+      ComputableInPolyTime d (encProd encA encBits) encBool ∧
       ∀ a u v, List.Forall₂ (· ≤ ·) u v → d (a, u) ≤ d (a, v)) ∧
     ∀ a, a ∈ L ↔ d (a, truthTableAnswers (q ⁻¹' B) r a) = true
 
 private theorem polyTimePTTReducible_iff_pttReducibleBy :
     PolyTimePTTReducible encA encB L B ↔
       PTTReducibleBy (fun r q d => ComputableInPolyTime r encA encUnary ∧
-        ComputableInPolyTime q (encPair encA encUnary) encB ∧
-        ComputableInPolyTime d (encPair encA encBits) encBool) L B :=
+        ComputableInPolyTime q (encProd encA encUnary) encB ∧
+        ComputableInPolyTime d (encProd encA encBits) encBool) L B :=
   exists₃_congr fun _ _ _ => and_congr_left fun _ =>
     ⟨fun ⟨hr, hq, hd, hm⟩ => ⟨⟨hr, hq, hd⟩, hm⟩, fun ⟨⟨hr, hq, hd⟩, hm⟩ => ⟨hr, hq, hd, hm⟩⟩
 

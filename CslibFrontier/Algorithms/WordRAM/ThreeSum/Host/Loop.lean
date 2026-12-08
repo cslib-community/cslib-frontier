@@ -7,12 +7,10 @@ Authors: Anthropic, PBC, Erik Demaine
 module
 -- upstream: candidate
 
-import CslibFrontier.Computability.WordRAM.Call
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Host.Prepare
 
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.SymbolicExec.CanonicalCall
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 
 /-!
 # The native Convolution-3SUM instance loop
@@ -120,15 +118,8 @@ def round {r : ℕ} (solver : Code .standard (r + 7)) : Code .standard (64 + (r 
 def loop {r : ℕ} (solver : Code .standard (r + 7)) : Code .standard (64 + (r + 7)) :=
   .loop (.lt (hostRegisters inst) (hostRegisters stop)) (round solver)
 
-private theorem fill_injective : fillRegisters.Injective := by
-  intro i j h
-  exact Fin.ext (congrArg (fun k : Fin 64 => k.val) h)
-
-private theorem parameters_of_regs {N U src workspace : ℕ} {x y : Data 64}
-    (hx : ParametersAt N U src workspace x)
-    (h : ∀ i : Fin 64, 34 ≤ i.val → i ≠ inst → i ≠ found → y.regs i = x.regs i) :
-    ParametersAt N U src workspace y := by
-  regs_frame
+private theorem fill_injective : fillRegisters.Injective :=
+  fun _ _ h => Fin.ext (congrArg (Fin.val : Fin 64 → ℕ) h)
 
 /-- All eight argument copies and the complete matrix builder are charged. Memory before
 the matrix blocks is preserved; the result contains the three actual serialized matrices. -/
@@ -149,87 +140,21 @@ theorem exec_fill_at {w N U src workspace s : ℕ} (μ : ℕ → ℤ) (x : Data 
     simp only [encode, show ¬(2 * (U : ℤ) + 1 < 0) from by omega, ↓reduceIte]; omega
   refine WP.exists_execWithin ?_
   wram_exec [fill, fillSetup, hp.len, hp.base, hp.encodedFiller, hp.side, hs, hp.ab, hp.bc, hp.ac]
-  wram_call (Fill.exec (instanceArgsAt N U src workspace s μ) _
-    (by wram_simp [fillRegisters, instanceArgsAt])
-    (by wram_simp [fillRegisters, instanceArgsAt])
-    (by wram_simp [fillRegisters, instanceArgsAt])
-    (by wram_simp [fillRegisters, instanceArgsAt])
-    (by wram_simp [fillRegisters, instanceArgsAt])
-    (by wram_simp [fillRegisters, instanceArgsAt])
-    (by wram_simp [fillRegisters, instanceArgsAt])
-    (by wram_simp [fillRegisters, instanceArgsAt, henc])
-    (by wram_simp; exact hmem) hidx hF hnF hμ
-    (hsize.of_le (by dsimp [instanceArgsAt]; omega))
-    (hsize.of_le (by dsimp [instanceArgsAt]; omega))
-    (hsize.of_le (by dsimp [instanceArgsAt]; omega))
-    (hsize.of_le (by dsimp [instanceArgsAt]; omega))
-    (by dsimp [instanceArgsAt]; omega) (by dsimp [instanceArgsAt]; omega)
-    (by dsimp [instanceArgsAt]; omega)) canonical fill_injective with a ⟨hm, _⟩
+  wram_call (Fill.exec (instanceArgsAt N U src workspace s μ) _ ..)
+      canonical fill_injective [fillRegisters, instanceArgsAt, henc, hmem, hidx, hF, hnF, hμ,
+        hsize, hbelow] with a ⟨hm, _⟩
   refine ⟨by dsimp only [instanceArgsAt]; omega, ?_, by wram_simp [hs], by wram_simp,
-    by wram_simp [hm]; rfl, ?_⟩
-  · constructor <;> wram_simp [hp.len, hp.upper, hp.base, hp.ab, hp.bc, hp.ac, hp.free,
-      hp.side, hp.stop, hp.filler, hp.encodedFiller, hp.one]
-  · intro addr haddr
-    wram_simp [hm]
-    apply Fill.Args.outside_filled
-    all_goals dsimp [instanceArgsAt]; omega
+    by wram_simp [hm]; rfl, fun addr haddr => by
+      wram_simp [hm]; apply Fill.Args.outside_filled <;> (dsimp [instanceArgsAt]; omega)⟩
+  constructor <;> wram_simp [hp.len, hp.upper, hp.base, hp.ab, hp.bc, hp.ac, hp.free,
+    hp.side, hp.stop, hp.filler, hp.encodedFiller, hp.one]
 
 /-- The host register bank is embedded injectively. -/
-theorem hostRegisters_injective {r : ℕ} : (hostRegisters (r := r)).Injective := by
-  intro i j h
-  exact Fin.ext (congrArg (fun k : Fin (64 + r) => k.val) h)
+theorem hostRegisters_injective {r : ℕ} : (hostRegisters (r := r)).Injective :=
+  fun _ _ h => Fin.ext (congrArg (Fin.val : Fin (64 + r) → ℕ) h)
 
-private theorem solver_injective {r : ℕ} : (solverRegisters (r := r)).Injective := by
-  intro i j h
-  apply Fin.ext
-  have := congrArg Fin.val h
-  dsimp only [solverRegisters] at this
-  omega
-
-private theorem hostRegisters_eq_iff {r : ℕ} {i j : Fin 64} :
-    hostRegisters (r := r) i = hostRegisters j ↔ i = j :=
-  hostRegisters_injective.eq_iff
-
-private theorem callRegisters_eq_iff {r : ℕ} {i j : Fin 7} :
-    callRegisters (r := r) i = callRegisters j ↔ i = j := by
-  simp [callRegisters, solverRegisters, solverArg, Fin.ext_iff]
-
-private theorem call_ne_host {r : ℕ} (i : Fin 7) (j : Fin 64) :
-    callRegisters (r := r) i ≠ hostRegisters (r := r + 7) j :=
-  Fin.ne_of_val_ne (by dsimp [callRegisters, solverRegisters, solverArg, hostRegisters]; omega)
-
-private theorem host_ne_call {r : ℕ} (j : Fin 64) (i : Fin 7) :
-    hostRegisters (r := r + 7) j ≠ callRegisters (r := r) i :=
-  (call_ne_host i j).symm
-
-private theorem exec_solverSetup {w r : ℕ} (x : Data (64 + (r + 7))) :
-    ∃ y, ExecWithin w solverSetup x y 6 ∧
-      (∀ i, y.regs (hostRegisters i) = x.regs (hostRegisters i)) ∧ y.mem = x.mem ∧
-      y.regs (callRegisters 0) = x.regs (hostRegisters side) ∧
-      y.regs (callRegisters 1) = x.regs (hostRegisters filler) ∧
-      y.regs (callRegisters 2) = x.regs (hostRegisters matAB) ∧
-      y.regs (callRegisters 3) = x.regs (hostRegisters matBC) ∧
-      y.regs (callRegisters 4) = x.regs (hostRegisters matAC) ∧
-      y.regs (callRegisters 5) = x.regs (hostRegisters free) := by
-  refine WP.exists_execWithin ?_
-  wram_exec [solverSetup]
-  simp +decide [Data.set_regs, callRegisters_eq_iff, host_ne_call]
-
-private theorem exec_finish {w r s : ℕ} (x : Data (64 + (r + 7)))
-    (ho : x.regs (hostRegisters one) = 1) (hi : x.regs (hostRegisters inst) = s)
-    (hfit : Fits w (s + 1)) :
-    ∃ y, ExecWithin w finish x y 4 ∧
-      y.regs (hostRegisters inst) = s + 1 ∧
-      y.regs (hostRegisters found) =
-        (if x.regs (callRegisters 6) = 1 then 1 else x.regs (hostRegisters found)) ∧
-      (∀ i : Fin 64, i ≠ inst → i ≠ found →
-        y.regs (hostRegisters i) = x.regs (hostRegisters i)) ∧ y.mem = x.mem := by
-  refine WP.exists_execWithin ?_
-  wram_exec [finish, Function.update_apply, hostRegisters_eq_iff, ho, hi] <;>
-    exact ⟨by wram_simp [Function.update_apply, hostRegisters_eq_iff],
-      by wram_simp [Function.update_apply, hostRegisters_eq_iff, hc],
-      fun i hni hnf => by wram_simp [Function.update_apply, hostRegisters_eq_iff, hni, hnf],
-      by wram_simp⟩
+private theorem solver_injective {r : ℕ} : (solverRegisters (r := r)).Injective :=
+  fun _ _ h => Fin.ext (Nat.add_left_cancel (congrArg (Fin.val : Fin (64 + r) → ℕ) h))
 
 /-- One generated instance, with the concrete solver's native execution proof supplied by the
 caller. The solver may overwrite matrices and scratch, but preserves the memory prefix below
@@ -263,44 +188,34 @@ theorem exec_round_at {w r N U src workspace s T : ℕ} (μ : ℕ → ℤ)
       y.regs (hostRegisters found) ≤ 1 ∧
       (y.regs (hostRegisters found) = 1 ↔ x.regs (hostRegisters found) = 1 ∨ hit N U s μ) ∧
       (∀ a < workspace, y.mem a = x.mem a) := by
-  obtain ⟨y, hy, ⟨hyp, hysi, hyf, ham, -⟩, -⟩ := ExecWithin.rename_post hostRegisters_injective
-    (exec_fill_at μ (x.comap hostRegisters) hp hs hmem hidx hF hnF hμ hsize hbelow)
-  obtain ⟨b, hb, hbr, hbm, hb0, hb1, hb2, hb3, hb4, hb5⟩ := exec_solverSetup (w := w + 2) y
-  have hbp : ParametersAt N U src workspace (b.comap hostRegisters) :=
-    parameters_of_regs hyp (fun i _ _ _ => hbr i)
-  obtain ⟨z, hz, ⟨hcans, hchit, hcm⟩, -⟩ :=
-    ExecWithin.rename_post solver_injective (hsolver (b.comap solverRegisters) x.mem
-      (hb0.trans hyp.side) (hb1.trans hyp.filler) (hb2.trans hyp.ab)
-      (hb3.trans hyp.bc) (hb4.trans hyp.ac) (hb5.trans hyp.free)
-      (hbm.trans ham))
-  have hzr (i : Fin 64) : z.regs (hostRegisters i) = b.regs (hostRegisters i) := by
-    exact hz.regs_eq (solver.preserves_rename_of_offset solverRegisters (fun _ => rfl) _
-      (Or.inl i.isLt))
-  have hzp : ParametersAt N U src workspace (z.comap hostRegisters) :=
-    parameters_of_regs hbp (fun i _ _ _ => hzr i)
-  have hzsi : z.regs (hostRegisters inst) = s :=
-    (hzr inst).trans ((hbr inst).trans hysi)
-  have hzf : z.regs (hostRegisters found) = x.regs (hostRegisters found) :=
-    (hzr found).trans ((hbr found).trans hyf)
-  change z.regs (callRegisters 6) ≤ 1 at hcans
-  change (z.regs (callRegisters 6) = 1 ↔ hit N U s μ) at hchit
-  have hinc : Fits (w + 2) (s + 1) := hsize.of_le (by
-    have := Nat.le_mul_self (sideLength N)
-    omega)
-  obtain ⟨q, hq, hqi, hqf, hqr, hqm⟩ := exec_finish z hzp.one hzsi hinc
-  have hqp : ParametersAt N U src workspace (q.comap hostRegisters) :=
-    parameters_of_regs hzp (fun i _ hi hf => hqr i hi hf)
-  refine ⟨q, ?_, hqp, hqi, ?_, ?_, ?_⟩
-  · exact (hy.seq (hb.seq (hz.seq hq))).mono (by omega)
-  · rw [hqf, hzf]
-    split_ifs <;> omega
-  · rw [hqf, hzf]
-    by_cases h : z.regs (callRegisters 6) = 1
-    · simp only [h, ↓reduceIte, hchit.mp h, or_true]
-    · simp only [h, ↓reduceIte, hchit.not.mp h, or_false]
-  · intro a ha
-    rw [hqm]
-    exact hcm a ha
+  have hinc : Fits (w + 2) (s + 1) := by fits [Nat.le_mul_self (sideLength N)]
+  have hdisj (j : Fin 64) (k : Fin (r + 7)) : solverRegisters k ≠ hostRegisters j :=
+    Fin.ne_of_val_ne (by dsimp [solverRegisters, hostRegisters]; omega)
+  have hne (i : Fin 7) (j : Fin 64) : hostRegisters (r := r + 7) j ≠ callRegisters (r := r) i :=
+    (hdisj j (solverArg i)).symm
+  have hhost_ext (s : Data (64 + (r + 7))) (z : Data (r + 7)) (j : Fin 64) :
+      (z.extend solverRegisters s).regs (hostRegisters j) = s.regs (hostRegisters j) :=
+    Data.extend_regs_of_forall_ne _ _ _ (hdisj j)
+  have hcall_ext (s : Data (64 + (r + 7))) (z : Data (r + 7)) (i : Fin 7) :
+      (z.extend solverRegisters s).regs (callRegisters i) = z.regs (solverArg i) :=
+    solver_injective.extend_apply ..
+  refine WP.exists_execWithin ?_
+  unfold round solverSetup finish
+  wram_call (exec_fill_at μ (x.comap hostRegisters) hp hs hmem hidx hF hnF hμ hsize hbelow)
+    canonical hostRegisters_injective with y ⟨hyp, hysi, hyf, ham, -⟩
+  wram_exec [hyp.side, hyp.filler, hyp.ab, hyp.bc, hyp.ac, hyp.free,
+    callRegisters, solverRegisters, solverArg, hostRegisters]
+  wram_call (hsolver _ x.mem ..) canonical solver_injective
+      [callRegisters, solverRegisters, solverArg, hostRegisters, ham] with z ⟨hcans, hchit, hcm⟩
+  wram_exec [hhost_ext, hcall_ext, hne, hyp.one, hysi, hyf, hinc, hostRegisters_injective.eq_iff]
+  all_goals
+    refine ⟨?_, by wram_simp [hostRegisters_injective.eq_iff],
+      by wram_simp [hostRegisters_injective.eq_iff, hf], ?_, fun a ha => by wram_simp [hcm a ha]⟩
+    · constructor <;>
+        wram_simp [hostRegisters_injective.eq_iff, hhost_ext, hne, hyp.len, hyp.upper, hyp.base,
+          hyp.ab, hyp.bc, hyp.ac, hyp.free, hyp.side, hyp.stop, hyp.filler, hyp.encodedFiller,
+          hyp.one]
+    · wram_simp [hostRegisters_injective.eq_iff, hchit.mp, hchit.not.mp, hc]; tauto
 
 /-- The complete native instance loop. Its invariant records exactly the instances already
 examined, retains the original input, and charges every solver call and loop instruction. -/
@@ -332,9 +247,7 @@ theorem exec_loop_at {w r N U src workspace T : ℕ} (μ : ℕ → ℤ)
       y.regs (hostRegisters found) ≤ 1 ∧
       (y.regs (hostRegisters found) = 1 ↔ ∃ s < 2 * sideLength N, hit N U s μ) ∧
       (∀ a < workspace, y.mem a = x.mem a) := by
-  have hnF : GenericRAM.Signed.Fits w (-(2 * (U : ℤ) + 1)) := by
-    obtain ⟨hw, -, hlt⟩ := hF
-    exact ⟨hw, by omega, by omega⟩
+  have hnF : GenericRAM.Signed.Fits w (-(2 * (U : ℤ) + 1)) := by fits
   let P (j : ℕ) (y : Data (64 + (r + 7))) : Prop :=
     ParametersAt N U src workspace (y.comap hostRegisters) ∧
       y.regs (hostRegisters found) ≤ 1 ∧
@@ -347,29 +260,13 @@ theorem exec_loop_at {w r N U src workspace T : ℕ} (μ : ℕ → ℤ)
         P (y.regs (hostRegisters inst) + 1) z ∧
         z.regs (hostRegisters inst) = y.regs (hostRegisters inst) + 1 := by
     obtain ⟨hyp, hyf, hyans, hym⟩ := hy
-    have hyinput : ∀ i < N, y.mem (src + i) = encode (μ i) := by
-      intro i hi
-      rw [hym _ (by omega)]
-      exact hmem i hi
-    obtain ⟨z, hz, hzp, hzsi, hzf, hzans, hzm⟩ := exec_round_at μ solver y hyp rfl hlt
-      hyf hyinput (hidx _ hlt) hF hnF hμ hsize hbelow (hsolver _ hlt)
-    refine ⟨z, hz, ⟨hzp, hzf, ?_, ?_⟩, hzsi⟩
-    · rw [hzans, hyans]
-      constructor
-      · rintro (⟨s, hs, hh⟩ | hh)
-        · exact ⟨s, by omega, hh⟩
-        · exact ⟨_, by omega, hh⟩
-      · rintro ⟨s, hs, hh⟩
-        by_cases h : s < y.regs (hostRegisters inst)
-        · exact Or.inl ⟨s, h, hh⟩
-        · have he : s = y.regs (hostRegisters inst) := by omega
-          exact Or.inr (he ▸ hh)
-    · intro a ha
-      exact (hzm a ha).trans (hym a ha)
-  have hx : P (x.regs (hostRegisters inst)) x :=
-    ⟨hp, by omega, by simp [hi, hf], fun _ _ => rfl⟩
+    obtain ⟨z, hz, hzp, hzsi, hzf, hzans, hzm⟩ := exec_round_at μ solver y hyp rfl hlt hyf
+      (fun i hi => (hym _ (by omega)).trans (hmem i hi)) (hidx _ hlt) hF hnF hμ hsize hbelow
+      (hsolver _ hlt)
+    refine ⟨z, hz, ⟨hzp, hzf, ?_, fun a ha => (hzm a ha).trans (hym a ha)⟩, hzsi⟩
+    simp only [hzans, hyans, Nat.lt_succ_iff_lt_or_eq, or_and_right, exists_or, exists_eq_left]
   obtain ⟨y, he, ⟨hyp, hyf, hyans, hym⟩, hend⟩ := ExecWithin.loop_count P
-    (fun _ hy => hy.1.stop) hbody (by simp [hi]) hx
+    (fun _ hy => hy.1.stop) hbody (by simp [hi]) ⟨hp, by omega, by simp [hi, hf], fun _ _ => rfl⟩
   exact ⟨y, by simpa only [loop, hi, Nat.sub_zero, Nat.add_assoc, Nat.reduceAdd] using he,
     hyp, hend, hyf, hyans, hym⟩
 

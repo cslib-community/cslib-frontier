@@ -87,7 +87,7 @@ theorem isOraclePPTOn_readRow {α : Type} {enc : α ↪ List Bool} {external cha
   apply ProofWord.isOraclePPTOn_readValues _ hw
   have hi := ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd enc encUnary)
   have ha : ComputableInPolyTime (fun q : α × ℕ => (⟨external q.1, challenges q.1, q.2⟩ : Address))
-      (encPair enc encUnary) encAddress := by fun_prop
+      (encProd enc encUnary) encAddress := by fun_prop
   have hbody := ComputableInPolyTime.bitsCons (ComputableInPolyTime.const true)
     (ComputableInPolyTime.bitsCons (ComputableInPolyTime.const true)
       (ComputableInPolyTime.bitsCons (ComputableInPolyTime.const false)

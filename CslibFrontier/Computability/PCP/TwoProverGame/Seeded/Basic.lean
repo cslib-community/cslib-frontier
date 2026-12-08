@@ -55,7 +55,9 @@ def AcceptsRound : R × A × B → Prop
 /-- The probability of winning `G` when the answers to questions `(x, y)` are drawn from
 `ans x y`. -/
 noncomputable def answersWinProb (ans : X → Y → PMF (A × B)) : ℝ :=
-  ((G.seed.bind fun r => (ans (G.query r).1 (G.query r).2).map fun ab => (r, ab)).toOuterMeasure
+  ((G.seed.bind fun r =>
+      let (x, y) := G.query r
+      (ans x y).map fun ab => (r, ab)).toOuterMeasure
     {z | G.AcceptsRound z}).toReal
 
 theorem answersWinProb_nonneg (ans : X → Y → PMF (A × B)) : 0 ≤ G.answersWinProb ans :=
@@ -94,7 +96,7 @@ theorem answersWinProb_pullbackSeed {T : Type*} (law : PMF T) (f : T → R)
   unfold answersWinProb
   rw [PMF.bind_map]
   let project : T × A × B → R × A × B := fun (t, ab) => (f t, ab)
-  let sample (t : T) := (ans (G.query (f t)).1 (G.query (f t)).2).map fun ab => (t, ab)
+  let sample (t : T) := let (x, y) := G.query (f t); (ans x y).map fun ab => (t, ab)
   calc _ = (((law.bind sample).map project).toOuterMeasure {z | G.AcceptsRound z}).toReal := by
         rw [PMF.toOuterMeasure_map_apply]; rfl
     _ = _ := by simp only [PMF.map_bind, sample, PMF.map_comp]; rfl
@@ -182,7 +184,7 @@ variable {X Y A B : Type*} (G : TwoProverGame X Y A B)
 def toSeeded : SeededGame (X × Y) X Y A B where
   seed := G.questions
   query := id
-  accepts q a b := G.accepts q.1 q.2 a b
+  accepts := fun (x, y) a b => G.accepts x y a b
 
 end TwoProverGame
 

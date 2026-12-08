@@ -67,7 +67,7 @@ variable {α : Type} {enc : α ↪ List Bool} {A : Set (List Bool)}
 The oracle is fixed for correctness; its resource certificate applies to arbitrary replies. -/
 def SharpPWithOracle (A : Set (List Bool)) (enc : α ↪ List Bool) : Set (α → ℕ) :=
   {f | ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-    ComputableInPolyTimeWithOracle A V (encPair enc encBits) encBool ∧
+    ComputableInPolyTimeWithOracle A V (encProd enc encBits) encBool ∧
       ∀ a, f a = acceptCount V a (p.eval (enc a).length)}
 
 /-- Integer differences of two counting functions relative to the same language oracle. -/
@@ -100,24 +100,24 @@ theorem GapPWithOracle_eq_GapP (hA : A ∈ P encBits) (enc : α ↪ List Bool) :
 /-- Oracle verifiers can run on disjoint parts of a witness and conjoin their results. -/
 theorem computableInPolyTimeWithOracle_andVerifier {k : α → ℕ}
     {V₁ V₂ : α × List Bool → Bool} (hk : ComputableInPolyTime k enc encUnary)
-    (h₁ : ComputableInPolyTimeWithOracle A V₁ (encPair enc encBits) encBool)
-    (h₂ : ComputableInPolyTimeWithOracle A V₂ (encPair enc encBits) encBool) :
-    ComputableInPolyTimeWithOracle A (andVerifier k V₁ V₂) (encPair enc encBits) encBool := by
+    (h₁ : ComputableInPolyTimeWithOracle A V₁ (encProd enc encBits) encBool)
+    (h₂ : ComputableInPolyTimeWithOracle A V₂ (encProd enc encBits) encBool) :
+    ComputableInPolyTimeWithOracle A (andVerifier k V₁ V₂) (encProd enc encBits) encBool := by
   unfold andVerifier
-  exact ((h₁.preprocess (input := encPair enc encBits)
+  exact ((h₁.preprocess (input := encProd enc encBits)
       (g := fun x : α × List Bool => (x.1, x.2.take (k x.1))) (by fun_prop)).prod
-    (h₂.preprocess (input := encPair enc encBits)
+    (h₂.preprocess (input := encProd enc encBits)
       (g := fun x : α × List Bool => (x.1, x.2.drop (k x.1))) (by fun_prop))).map
       (g := fun b => b.1 && b.2) (output := encBool) (by fun_prop)
 
 /-- The first witness bit selects between two oracle verifier results. Both certified programs
 may be run sequentially, so the resource bound remains valid for arbitrary stateful replies. -/
 theorem computableInPolyTimeWithOracle_selectVerifier {V₀ V₁ : α × List Bool → Bool}
-    (h₀ : ComputableInPolyTimeWithOracle A V₀ (encPair enc encBits) encBool)
-    (h₁ : ComputableInPolyTimeWithOracle A V₁ (encPair enc encBits) encBool) :
-    ComputableInPolyTimeWithOracle A (selectVerifier V₀ V₁) (encPair enc encBits) encBool := by
+    (h₀ : ComputableInPolyTimeWithOracle A V₀ (encProd enc encBits) encBool)
+    (h₁ : ComputableInPolyTimeWithOracle A V₁ (encProd enc encBits) encBool) :
+    ComputableInPolyTimeWithOracle A (selectVerifier V₀ V₁) (encProd enc encBits) encBool := by
   unfold selectVerifier
-  exact (((h₀.prod h₁).preprocess (input := encPair enc encBits)
+  exact (((h₀.prod h₁).preprocess (input := encProd enc encBits)
       (g := fun x : α × List Bool => (x.1, x.2.tail)))
     (by fun_prop)).map_with (g := fun x b => if x.2.headD false then b.2 else b.1)
       (output := encBool) (by fun_prop)
@@ -125,8 +125,8 @@ theorem computableInPolyTimeWithOracle_selectVerifier {V₀ V₁ : α × List Bo
 /-- Padding an oracle verifier keeps it polynomial-time relative to the oracle. -/
 theorem computableInPolyTimeWithOracle_padVerifier {k : α → ℕ} {V : α × List Bool → Bool}
     (hk : ComputableInPolyTime k enc encUnary)
-    (hV : ComputableInPolyTimeWithOracle A V (encPair enc encBits) encBool) :
-    ComputableInPolyTimeWithOracle A (padVerifier k V) (encPair enc encBits) encBool :=
+    (hV : ComputableInPolyTimeWithOracle A V (encProd enc encBits) encBool) :
+    ComputableInPolyTimeWithOracle A (padVerifier k V) (encProd enc encBits) encBool :=
   computableInPolyTimeWithOracle_andVerifier hk hV
     (computableInPolyTime_allFalseVerifier.computableInPolyTimeWithOracle A)
 
@@ -134,9 +134,9 @@ theorem computableInPolyTimeWithOracle_padVerifier {k : α → ℕ} {V : α × L
 theorem computableInPolyTimeWithOracle_sumVerifier {k₁ k₂ : α → ℕ}
     {V₁ V₂ : α × List Bool → Bool} (hk₁ : ComputableInPolyTime k₁ enc encUnary)
     (hk₂ : ComputableInPolyTime k₂ enc encUnary)
-    (h₁ : ComputableInPolyTimeWithOracle A V₁ (encPair enc encBits) encBool)
-    (h₂ : ComputableInPolyTimeWithOracle A V₂ (encPair enc encBits) encBool) :
-    ComputableInPolyTimeWithOracle A (sumVerifier k₁ k₂ V₁ V₂) (encPair enc encBits) encBool :=
+    (h₁ : ComputableInPolyTimeWithOracle A V₁ (encProd enc encBits) encBool)
+    (h₂ : ComputableInPolyTimeWithOracle A V₂ (encProd enc encBits) encBool) :
+    ComputableInPolyTimeWithOracle A (sumVerifier k₁ k₂ V₁ V₂) (encProd enc encBits) encBool :=
   computableInPolyTimeWithOracle_selectVerifier
     (computableInPolyTimeWithOracle_padVerifier hk₁ h₁)
     (computableInPolyTimeWithOracle_padVerifier hk₂ h₂)

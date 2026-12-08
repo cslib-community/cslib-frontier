@@ -205,10 +205,7 @@ private theorem sum_min_update_fin_le :
         rcases lt_max_iff.mp (show 0 < μ_max g from hg) with hg0 | hg1
         · exact ⟨Fin.cons false g, hg0, by simp [Fin.tail_cons]⟩
         · exact ⟨Fin.cons true g, hg1, by simp [Fin.tail_cons]⟩
-      have hsh' : SetShatters {f : Fin (n + 1) → Bool | 0 < μ f} ↑(W.map (Fin.succEmb n)) := by
-        rw [coe_map]
-        exact SetShatters.image_of_comp (hW.superset hsub)
-      simpa only [card_map] using hsh _ hsh'
+      exact (hW.superset hsub).card_le_of_comp hsh
     have hsh_min : ∀ W : Finset (Fin n),
         SetShatters {g : Fin n → Bool | 0 < μ_min g} ↑W → W.card + 1 ≤ d := by
       intro W hW

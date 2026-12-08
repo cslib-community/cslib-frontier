@@ -62,7 +62,7 @@ theorem SharpPHard.mem_PWithOracle_bitGraph_of_testBit (hg : SharpPHard encβ g)
     L ∈ PWithOracle (bitGraph encβ g) enc := by
   classical
   obtain ⟨r, hr, hfr⟩ := hg enc f hf
-  have hq : ComputableInPolyTime (fun a => encPair encβ encNat (r a, p.eval (enc a).length))
+  have hq : ComputableInPolyTime (fun a => encProd encβ encNat (r a, p.eval (enc a).length))
       enc encBits :=
     ComputableInPolyTime.encoding_comp (f := fun a => (r a, p.eval (enc a).length))
       (hr.prod (ComputableInPolyTime.unary_to_binary.comp (f := fun n : ℕ => n)

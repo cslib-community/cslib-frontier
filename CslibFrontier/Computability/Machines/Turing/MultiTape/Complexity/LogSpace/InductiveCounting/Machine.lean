@@ -72,10 +72,11 @@ structure Runtime where
 
 /-- The state encoding omits the input and every proof-level choice history. -/
 def encRuntime : Runtime ↪ List Bool :=
-  ⟨fun s => encPair encNat (encPair encNat (encPair encBool (encOption encState)))
+  ⟨fun s => encProd encNat (encProd encNat (encProd encBool (encSilentOption encState)))
       (s.length, s.radix, s.checked, s.counting), by
     intro s t h
-    have h' := (encPair encNat (encPair encNat (encPair encBool (encOption encState)))).injective h
+    have h' := (encProd encNat (encProd encNat (encProd encBool
+      (encSilentOption encState)))).injective h
     cases s
     cases t
     simp only [Prod.mk.injEq] at h'
@@ -152,7 +153,7 @@ selected; the runtime input does not supply code or advice. -/
 noncomputable def queryMachine : NondeterministicQueryMachine Runtime where
   init := ⟨0, 0, false, none⟩
   query := runtimeQuery k
-  next p := runtimeNext ntm p.1 p.2.1 p.2.2
+  next := fun (s, symbol, choice) => runtimeNext ntm s symbol choice
   halted := runtimeHalted
   accept := runtimeAccept
 

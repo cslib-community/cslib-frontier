@@ -365,4 +365,21 @@ error: realize: the goal is not a `Realizes` certificate:
 example : True := by
   realize
 
+/-! ## Core relaxations: local query-payment hypotheses and `with hv` -/
+
+/-- A loop whose opaque step has a supplied `1 ≤ memoryCost` fact absorbs control work. -/
+example (step : (ℕ × ℕ) × ℕ → Memory.Prog ℕ)
+    (hStep : Realizes .exact step WordEncoding.encode WordEncoding.encode
+      (fun _ _ _ => True) (fun _ _ => 0))
+    (hCost : ∀ x s, 1 ≤ memoryCost (step x) s) :
+    Realizes .exact (fun ((a, b), n) => iterate step (a, b) n 0)
+      WordEncoding.encode WordEncoding.encode (fun _ _ _ => True) (fun _ _ => 0) := by
+  realize [hStep, hCost]
+
+/-- `realize with hv` retains the client's valid history in zero-work goals. -/
+example : Realizes .exact (fun a : ℕ => Memory.write a (a + 1))
+    WordEncoding.encode WordEncoding.encode (fun _ _ _ => True) (fun _ _ => 0) := by
+  realize with hv
+  exact hv.1.2
+
 end CslibFrontierTests.WordRAMRealize

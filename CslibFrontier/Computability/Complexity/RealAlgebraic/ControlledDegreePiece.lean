@@ -75,7 +75,7 @@ private noncomputable def degreePieceWithCutoff (C : Controlled P enc a) (E : De
   let indexed := liftedFirstCoefficient (C.preprocess Prod.fst hw) (Decoder.pair E Decoder.nat)
     (hn.comp hw) Prod.snd hj
   let zero := Controlled.constant (a := a + 1) (hArity.comp hw) (fun _ => (0 : ℤ)) (.const 0)
-  let guarded : Controlled (fun q : α × ℕ => term q.1 q.2) (encPair enc encNat) (a + 1) :=
+  let guarded : Controlled (fun q : α × ℕ => term q.1 q.2) (encProd enc encNat) (a + 1) :=
     indexed.ite zero (fun (w, j) => decide (k w < j)) (binary_lt' (hk.comp hw) hj)
   let U (w : α) := max (C.cutoff w) (max (C.degreeBound w) (N w)) + 1
   have hU : ComputableInPolyTime U enc encNat :=
@@ -216,7 +216,7 @@ The arity and all three access bounds are determined by the source family. -/
 @[expose] noncomputable def wordDegreePiece (C : Controlled P enc a) (E : Decoder enc)
     (hn : ComputableInPolyTime n enc encUnary) :
     Controlled (fun q : α × List Bool => degreePiecePolynomial (P q.1) (C.degreeBound q.1)
-      (decodeDegreeChoice (C.degreeBound q.1) q.2).val) (encPair enc encBits) (a + 2) :=
+      (decodeDegreeChoice (C.degreeBound q.1) q.2).val) (encProd enc encBits) (a + 2) :=
   have hinput := fst enc encBits
   (C.preprocess Prod.fst hinput).boundedDegreePiece (Decoder.pair E Decoder.bits) (hn.comp hinput)
     (fun q => (decodeDegreeChoice (C.degreeBound q.1) q.2).val)

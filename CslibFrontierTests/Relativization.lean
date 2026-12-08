@@ -108,13 +108,13 @@ example : [true] ∉ unaryLengthLanguage {[], [true, true]} := fun h => by
 
 open BakerGillSolovay in
 /-- A zero-clock candidate issues no requests and returns the empty word, against every oracle. -/
-example (A : Set (List Bool)) (n : ℕ) :
+example (A : Set (List Bool)) (x : List Bool) :
     OracleComp.queriesWith (languageOracle A)
-      (Candidate.output ⟨0, 1, ⟨0, fun _ _ _ _ _ => .step ⟨0, fun i => i.elim0, none, none⟩
-        (fun _ => none) (fun _ => 0)⟩, 0, 0⟩ n) = [] ∧
+      (Candidate.outputOn ⟨0, 1, ⟨0, fun _ _ _ _ _ => .step ⟨0, fun i => i.elim0, none, none⟩
+        (fun _ => none) (fun _ => 0)⟩, 0, 0⟩ x) = [] ∧
     OracleComp.interpret (m := Id) (languageOracle A)
-      (Candidate.output ⟨0, 1, ⟨0, fun _ _ _ _ _ => .step ⟨0, fun i => i.elim0, none, none⟩
-        (fun _ => none) (fun _ => 0)⟩, 0, 0⟩ n) = [] := by
+      (Candidate.outputOn ⟨0, 1, ⟨0, fun _ _ _ _ _ => .step ⟨0, fun i => i.elim0, none, none⟩
+        (fun _ => none) (fun _ => 0)⟩, 0, 0⟩ x) = [] := by
   constructor <;> rfl
 
 /-- `NP` relative to an oracle is closed under reductions: prepending `true` reduces to the unary

@@ -97,21 +97,21 @@ structure AdversaryOf (Msg : Type) where
 it. -/
 abbrev encChoiceOut {Msg : Type} (encMsg : Msg ↪ List Bool) :
     (Msg × Msg) × List Bool ↪ List Bool :=
-  encPair (encPair encMsg encMsg) encBits
+  encProd (encProd encMsg encMsg) encBits
 
 /-- Guessing-stage input `(1ⁿ, state, ct)`: the security parameter `n` in unary, then the state
 saved by message selection and the challenge ciphertext, both as bit words. The parameter and the
 state are framed. The layout is that of the keyed-algorithm input `Cslib.Crypto.encKeyedInput
 encBits`; the name records the role. -/
 abbrev encGuessInput : ℕ × List Bool × List Bool ↪ List Bool :=
-  encPair encUnary (encPair encBits encBits)
+  encProd encUnary (encProd encBits encBits)
 
 /-- Input `(1ⁿ, pk, (m₀, m₁))` of a challenge-pair admissibility predicate `valid`: the security
 parameter `n` in unary, the public key as a bit word, and the two challenge messages, each encoded
 by `encMsg`. The parameter, the public key and `m₀` are framed. -/
 abbrev encChallengePairInput {Msg : Type} (encMsg : Msg ↪ List Bool) :
     ℕ × List Bool × Msg × Msg ↪ List Bool :=
-  encPair encUnary (encPair encBits (encPair encMsg encMsg))
+  encProd encUnary (encProd encBits (encProd encMsg encMsg))
 
 /-- One finite-machine certificate for each whole stage over message encoding `encMsg`, including
 the full saved-state cost. There is no parameter-dependent advice or separate algorithm for each

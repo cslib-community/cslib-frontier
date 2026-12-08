@@ -29,13 +29,13 @@ namespace Turing.MultiTapeTM.ComputableInDegree
 
 /-- Take a unary number of bits with linear time, workspace and output length. -/
 public theorem bitsTake : ComputableInDegree (fun p : List Bool × ℕ => p.1.take p.2)
-    (encPair encBits encUnary) encBits 1 1 :=
+    (encProd encBits encUnary) encBits 1 1 :=
   listToBits.comp ((takeUnary encBool).comp
     ((bitsToList.comp (fst encBits encUnary)).prod (snd encBits encUnary)))
 
 /-- Drop a unary number of bits with linear time, workspace and output length. -/
 public theorem bitsDrop : ComputableInDegree (fun p : List Bool × ℕ => p.1.drop p.2)
-    (encPair encBits encUnary) encBits 1 1 :=
+    (encProd encBits encUnary) encBits 1 1 :=
   listToBits.comp ((dropUnary encBool).comp
     ((bitsToList.comp (fst encBits encUnary)).prod (snd encBits encUnary)))
 

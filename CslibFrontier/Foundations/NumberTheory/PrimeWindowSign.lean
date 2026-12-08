@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Foundations.NumberTheory.CRTSign
 public import CslibFrontier.Foundations.NumberTheory.PrimeWindowBounds
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -84,32 +84,27 @@ theorem precision_error_lt (m L : ℕ) :
     (Fintype.card (primes m L) : ℚ) / (2 : ℚ) ^ ((cutoff m L).size + 10) < 1 / 1024 := by
   have hcard : #(primes m L) ≤ cutoff m L :=
     (Finset.card_le_card Finset.sdiff_subset).trans (Nat.card_primesLE_le _)
-  have hlt : (#(primes m L) : ℚ) < (2 : ℚ) ^ (cutoff m L).size := by
-    exact_mod_cast hcard.trans_lt (Nat.lt_size_self _)
   rw [Fintype.card_coe, div_lt_iff₀ (by positivity), pow_add]
   norm_num
-  nlinarith
+  cast_nlinarith [hcard.trans_lt (Nat.lt_size_self _)]
 
 /-- The magnitude hypothesis implies the strict starting bound for the CRT doubling argument. -/
 theorem magnitude_lt (m L : ℕ) (X : ℤ) (hX : |X| ≤ (2 : ℤ) ^ m) :
     |(X : ℚ)| < (1 / 6 : ℚ) * (∏ p : primes m L, modulus m L p : ℤ) := by
-  have hprodq : (6 : ℚ) * 2 ^ m < (∏ p ∈ primes m L, p : ℕ) := by
-    exact_mod_cast Nat.six_mul_two_pow_lt_prod_primesLE_sdiff (le_max_left _ _)
-      ((le_max_right m L).trans (le_max_right _ _))
-      ((le_max_left m L).trans (le_max_right _ _))
+  have hprod := Nat.six_mul_two_pow_lt_prod_primesLE_sdiff (le_max_left _ _)
+    ((le_max_right m L).trans (le_max_right _ _))
+    ((le_max_left m L).trans (le_max_right _ _))
   have hXq : |(X : ℚ)| ≤ (2 : ℚ) ^ m := by exact_mod_cast hX
-  rw [prod_modulus_eq, Int.cast_natCast]
-  linarith
+  rw [prod_modulus_eq, Int.cast_natCast, primes, cutoff]
+  cast_linarith
 
 /-- The manuscript doubling limit is large enough to reach the magnitude window. -/
 theorem product_cutoff_le (m L : ℕ) :
     (1 / 6 : ℚ) * (∏ p : primes m L, modulus m L p : ℤ) ≤
       (2 : ℚ) ^ (cutoff m L * (cutoff m L).size + 1) := by
-  have hprodq : (∏ p ∈ primes m L, p : ℕ) ≤ (2 : ℚ) ^ (cutoff m L * (cutoff m L).size) := by
-    exact_mod_cast Nat.prod_primesLE_sdiff_le_two_pow (cutoff m L) L
-  have hp : (0 : ℚ) ≤ (∏ p ∈ primes m L, p : ℕ) := by positivity
-  rw [prod_modulus_eq, Int.cast_natCast, pow_succ]
-  linarith
+  rw [prod_modulus_eq, Int.cast_natCast, pow_succ, primes]
+  cast_linarith [Nat.prod_primesLE_sdiff_le_two_pow (cutoff m L) L,
+    pow_nonneg (by norm_num : (0 : ℚ) ≤ 2) (cutoff m L * (cutoff m L).size)]
 
 /-- Mathematical first-flag correctness from supplied weighted coefficients.
 The local congruences are the sole component-specific premise: all prime-window, magnitude,

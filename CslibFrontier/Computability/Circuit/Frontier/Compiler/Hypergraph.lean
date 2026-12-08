@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.AverageCase
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Certificates
 public import CslibFrontier.Computability.Circuit.Frontier.LowerBound
 public import CslibFrontier.Computability.Circuit.Frontier.Nondeterministic
+import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 
 /-!
@@ -256,9 +257,7 @@ private theorem eventually_lt_of_hyperSupply {U : Type u} [Finite U] [Nontrivial
     ((n : ℝ) - Real.logb q (S n).ncard) / (1 - c_n) + errTerm r a b (Real.logb q (K n))
   have he : e =o[atTop] fun n => (n : ℝ) :=
     (((isLittleO_sub_logb_ncard hSK.isLittleO_deficit).const_mul_left (1 / (1 - c_n))).congr_left
-      fun n => by ring).add (isLittleO_errTerm r a b
-        ((hSK.isLittleO_log.const_mul_left (1 / Real.log q)).congr_left fun n => by
-          simp only [Real.logb]; ring))
+      fun n => by ring).add (isLittleO_errTerm r a b (hSK.isLittleO_log.logb q))
   obtain ⟨η₀, hη₀, H⟩ :=
     eventually_lt_of_demand hA (zero_le_one.trans (le_max_left _ _) : 0 ≤ kappa c_n) hε
   refine ⟨η₀ * (1 - c_n), mul_pos hη₀ h1c_n, fun C => ?_⟩
@@ -514,11 +513,9 @@ theorem eventually_agreement_le_multiarySize_of_cert {r K₀ : ℕ} {a b : ℚ}
   have hlogbK : (fun n => Real.logb q (K' n)) =o[atTop] fun n => (n : ℝ) :=
     isLittleO_logb_max_two hK q
   set e : ℕ → ℝ := fun n => errTerm r a b (Real.logb q (K' n))
-  have hsmall : ∀ᶠ n : ℕ in atTop, 1 + 2 * Real.logb q (K' n) ≤ (1 - 1 / 2) * n := by
-    filter_upwards [((isLittleO_const_id_atTop 1).natCast_atTop.add
-      (hlogbK.const_mul_left 2)).bound (by norm_num : (0 : ℝ) < 1 / 2)] with n hn
-    simp only [Real.norm_eq_abs, Nat.abs_cast] at hn
-    linarith [le_abs_self (1 + 2 * Real.logb q (K' n))]
+  have hsmall : ∀ᶠ n : ℕ in atTop, 1 + 2 * Real.logb q (K' n) ≤ (1 - 1 / 2) * n :=
+    ((isLittleO_const_id_atTop 1).natCast_atTop.add (hlogbK.const_mul_left 2)).eventually_le_mul
+      (by norm_num : (0 : ℝ) < 1 - 1 / 2)
   filter_upwards [H (C / (1 - c_n)) e (isLittleO_errTerm r a b hlogbK), hbias, hsmall] with
     n hn hbiasn hsmalln σ I Acc c hfan hsize
   obtain ⟨lay, hlay⟩ := hC c hfan

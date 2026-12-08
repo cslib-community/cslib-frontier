@@ -16,6 +16,9 @@ and `macToPrfDistinguisher` on concrete inputs.
 
 `OneTimeSUFCMA` rejects the trivial scheme, and rejects the randomized-tag scheme through one
 signing query and a flipped tag bit; the same forger always loses the fresh-message one-time game.
+A two-channel client checks `macChannelLogHandlerOn`, `isQueryBounded_macChannelLogHandlerOn`,
+`isOraclePPTOn_run_macChannelLogHandlerOn`, and `eval_run_macChannelLogHandlerOn` across both a
+valid call and a rejected call.
 -/
 
 namespace CslibFrontierTests.Crypto.MAC
@@ -55,6 +58,26 @@ example : echoPrfMAC.verify [true, false] [false, true] [true, true] = false := 
 example : echoPrfMAC.verify [true, false] [false] [false] = false := by
   rfl
 
+/-- A scheduled MAC with three-bit keys, two-bit messages and one-bit tags at level three. -/
+private noncomputable def scheduledMAC : MACScheme :=
+  prfMACOver (fun _ => 2) (by polytime)
+    (fun _ msg => msg.take 1) (by polytime)
+
+example : scheduledMAC.sign [true, false, true] [false, true] = pure [false] := by
+  rfl
+
+example : scheduledMAC.verify [true, false, true] [false, true] [false] = true := by
+  rfl
+
+example : scheduledMAC.verify [true, false, true] [false, true, false] [false] = false := by
+  rfl
+
+-- The one-bit tag check ignores the extra bit returned by the external oracle.
+example : (macToPrfOnDistinguisher (fun _ msg => msg.length == 2) (fun _ => 1)
+      (fun _ _ => pure ([false, true], [false])) 3 []).run (fun _ => pure [false, true]) =
+    pure true := by
+  simp [macToPrfOnDistinguisher, ProbOracleComp.run, ProbOracleComp.interpret_query]
+
 -- A wrong-length query to `echoPrfMAC.oneTimeSigningOracle 2` returns `[]` and leaves the log
 -- empty, so the single answer is still available to a 2-bit query.
 example : echoPrfMAC.oneTimeSigningOracle 2 [true, false] ((), [true]) [] = pure ([], []) := by
@@ -83,7 +106,16 @@ example (n : ℕ) : trivialMACScheme.eufOneTimeGame
 -- verification query.
 example (n : ℕ) : macToPrfDistinguisher
       (fun _ _ => ProbOracleComp.sample (pure ([], []))) (n + 1) [] = pure false := by
-  simp [macToPrfDistinguisher]
+  simp [macToPrfDistinguisher, macToPrfOnDistinguisher]
+
+-- Sampling a coin costs no signing query. The wrapper can check the fresh candidate
+-- with one external PRF query.
+example : (macToPrfDistinguisher
+      (fun _ _ => ProbOracleComp.sample (do
+        let coin ← ProbComp.unifFin 2
+        pure ([false], [coin.val == 1]))) 1 []).IsQueryBounded 1 :=
+  isQueryBounded_macToPrfDistinguisher (Q := 0)
+    (ProbOracleComp.IsQueryBounded.sample _)
 
 /-- The trivial MAC scheme is not one-time EUF-CMA secure: a zero-query PPT forger that outputs
 `(0^n, [])` succeeds with probability `1`. -/
@@ -292,5 +324,118 @@ example : GeneratorReindex.parameter (fun k => 2 * k) 10 = 5 := by
 example {family : List Bool → List Bool → List Bool} (hprf : PseudorandomFunction family) :
     ((prfMAC family hprf.polyTime).reindex (fun n => 2 * n) computableInPolyTime_double).SUFCMA :=
   hprf.sufCma_prfMAC.reindex computableInPolyTime_double strictMono_double
+
+/-! ### Two-channel logging and signing oracle (`macChannelLogHandlerOn`) -/
+
+private def twoChannelValid : ℕ → List Bool → Bool :=
+  fun n msg => msg.length == n
+
+private def twoChannelClient :
+    ℕ → List Bool → WordOracleComp Bool (List (List Bool)) :=
+  fun n _ => do
+    let t0 ← List.take n <$> ProbOracleComp.query (false, List.replicate n true)
+    let bad ← List.take n <$> ProbOracleComp.query (true, [false])
+    let t1 ← List.take n <$> ProbOracleComp.query (true, List.replicate n false)
+    pure [t0, bad, t1]
+
+private def twoChannelOracle : Bool × List Bool → List Bool :=
+  fun ⟨ch, msg⟩ => List.replicate msg.length ch
+
+private theorem isQueryBounded_twoChannelClient (n : ℕ) (aux : List Bool) :
+    (twoChannelClient n aux).IsQueryBounded 3 := by
+  have hq (req : Bool × List Bool) :
+      ((List.take n <$> ProbOracleComp.query req : WordOracleComp Bool (List Bool))).IsQueryBounded
+        1 :=
+    (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query req)
+  unfold twoChannelClient
+  rw [show (3 : ℕ) = 1 + (1 + (1 + 0)) from rfl]
+  exact (hq _).bind fun _ => (hq _).bind fun _ => (hq _).bind fun _ =>
+    OracleComp.IsCostBounded.pure _ 0
+
+theorem isQueryBounded_run_twoChannelClient (n : ℕ) (aux : List Bool) :
+    ((OracleComp.interpret
+      (OracleComp.sumHandler
+        (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+        (macChannelLogHandlerOn twoChannelValid id id n))
+      (twoChannelClient n aux)).run []).IsQueryBounded 3 :=
+  ProbOracleComp.IsCostBounded.run_interpret
+    (isQueryBounded_macChannelLogHandlerOn twoChannelValid id id n)
+    (isQueryBounded_twoChannelClient n aux) []
+
+theorem isQueryBounded_run_twoChannelRejected :
+    ((OracleComp.interpret
+      (OracleComp.sumHandler
+        (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+        (macChannelLogHandlerOn twoChannelValid id id 2))
+      (ProbOracleComp.query (true, [false]) : WordOracleComp Bool (List Bool))).run
+      []).IsQueryBounded 0 := by
+  simp only [ProbOracleComp.interpret_query, StateT.run, macChannelLogHandlerOn, twoChannelValid]
+  exact OracleComp.IsCostBounded.pure _ 0
+
+theorem isQueryBounded_run_twoChannelClient_two :
+    ((OracleComp.interpret
+      (OracleComp.sumHandler
+        (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+        (macChannelLogHandlerOn twoChannelValid id id 2))
+      (twoChannelClient 2 [])).run []).IsQueryBounded 2 := by
+  have h1 : ∀ req s,
+      ((macChannelLogHandlerOn twoChannelValid id id 2 req).run s :
+        WordOracleComp Bool (List Bool × List (Bool × List Bool))).IsQueryBounded 1 :=
+    isQueryBounded_macChannelLogHandlerOn twoChannelValid id id 2
+  have hrej : ∀ s,
+      ((macChannelLogHandlerOn twoChannelValid id id 2 (true, [false])).run s :
+        WordOracleComp Bool (List Bool × List (Bool × List Bool))).IsQueryBounded 0 := fun s => by
+    dsimp only [StateT.run, macChannelLogHandlerOn]
+    rw [ite_eq_right (by decide : twoChannelValid 2 [false] ≠ true)]
+    exact OracleComp.IsCostBounded.pure _ 0
+  simp only [twoChannelClient, bind_assoc, map_eq_bind_pure_comp, Function.comp_def, pure_bind,
+    OracleComp.interpret_bind, OracleComp.interpret_pure, ProbOracleComp.interpret_query,
+    StateT.run_bind, StateT.run_pure]
+  rw [show (2 : ℕ) = 1 + (0 + (1 + 0)) from rfl]
+  refine (h1 (false, [true, true]) []).bind fun _ => ?_
+  refine (hrej _).bind fun _ => ?_
+  refine (h1 (true, [false, false]) _).bind fun _ => ?_
+  exact OracleComp.IsCostBounded.pure _ 0
+
+private theorem isOraclePPT_twoChannelClient :
+    IsOraclePPT (encList encBits) twoChannelClient := by
+  ppt [twoChannelClient]
+
+theorem isOraclePPTOn_run_twoChannelClient :
+    IsOraclePPTOn (encProd encUnary encBits)
+      (encProd (encList encBits) (encList (encProd encBool encBits)))
+      (fun caller : ℕ × List Bool =>
+        (OracleComp.interpret
+          (OracleComp.sumHandler
+            (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+            (macChannelLogHandlerOn twoChannelValid id id caller.1))
+          (twoChannelClient caller.1 caller.2)).run []) := by
+  refine isOraclePPTOn_run_macChannelLogHandlerOn (by polytime [twoChannelValid])
+    ComputableInPolyTime.id' encBool ComputableInPolyTime.id'
+    isOraclePPT_twoChannelClient ComputableInPolyTime.id'
+
+theorem eval_run_twoChannelClient_two :
+    ProbComp.eval (OracleComp.interpret
+      (OracleComp.sumHandler ProbComp.unifFin (fun request => pure (twoChannelOracle request)))
+      ((OracleComp.interpret
+        (OracleComp.sumHandler
+          (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+          (macChannelLogHandlerOn twoChannelValid id id 2))
+        (twoChannelClient 2 [])).run [])) =
+    PMF.pure ([[false, false], [], [true, true]],
+      [(true, [false, false]), (false, [true, true])]) := by
+  rw [eval_run_macChannelLogHandlerOn id 2 twoChannelOracle
+    (fun request hv => by
+      simp only [twoChannelOracle, List.length_replicate]
+      simp only [twoChannelValid, beq_iff_eq] at hv
+      exact hv.le)
+    (twoChannelClient 2 []) []]
+  unfold twoChannelClient
+  simp only [List.reduceReplicate, bind_pure_comp, Functor.map_map, bind_map_left,
+    OracleComp.interpret_bind, ProbOracleComp.interpret_query, OracleComp.interpret_map,
+    StateT.run_bind, StateT.run_map, ProbComp.eval_bind, ProbComp.eval_map]
+  dsimp [StateT.run, Bind.bind, StateT.bind, Functor.map, StateT.map,
+    macChannelSigningOracleOn, twoChannelValid, twoChannelOracle]
+  simp [pmf_norm]
 
 end CslibFrontierTests.Crypto.MAC

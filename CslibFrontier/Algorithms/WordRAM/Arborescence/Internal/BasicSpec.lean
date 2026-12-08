@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.BasicProg
 public import CslibFrontier.Algorithms.Lean.Arborescence.Table
+public import CslibFrontier.DataStructure.Memory.TripleFrame
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.List.RowMajor
 
 /-!
@@ -16,7 +18,8 @@ import CslibFrontier.Foundations.Data.List.RowMajor
 
 Proves admissibility, frame preservation, `O(n²)`/`O(n)` memory cost, and functional
 correctness for `copyWordsProg`, `zeroWordsProg`, `argMinArrayProg`, `selectParentsProg`,
-`findCycleProg`, and `cycleMaskProg`.
+`findCycleProg`, and `cycleMaskProg`. The framed row contract `fillCandidateRow_spec` applies to the
+parent-selection, cycle-entry and cycle-exit candidate scans.
 -/
 
 namespace Cslib.Algorithms.WordRAM.Arborescence.Internal
@@ -224,6 +227,66 @@ public theorem argMinArrayProg_spec {w n : ℕ} (predBase costBase : ℕ)
   simp only [client_simps]
   exact hbi_n.trans (by simp [argMinFin, stepFn, htake])
 
+attribute [local wram_arith] curAdjBase curCostBase candPredBase candCostBase
+  frameBase frameParentBase wsSize WsFits
+
+/-- The two consecutive candidate arrays for feasibility flags and costs in the workspace. -/
+public abbrev candidateRegion (ws n : ℕ) : Set ℕ :=
+  Set.Ico (candPredBase ws n) (candCostBase ws n + n)
+
+attribute [local region_simps] candidateRegion
+
+/-- Writing a flag and its cost touches only the candidate arrays and advances the row index. -/
+public theorem writeCandidate_spec {w ws n pred cost : ℕ} {t : Memory.State} (x : Fin n)
+    (hf : ws + wsSize n ≤ t.frontier) (hp : Fits w pred) (hc : Fits w cost) :
+    Memory.FramedTriple w t (do
+      Memory.write (candPredBase ws n + x.val) pred
+      Memory.write (candCostBase ws n + x.val) cost
+      pure (x.val + 1)) 2 (candidateRegion ws n) fun r t' =>
+        r = x.val + 1 ∧ t' = ⟨Function.update
+          (Function.update t.mem (candPredBase ws n + x.val) pred)
+          (candCostBase ws n + x.val) cost, t.frontier⟩ := by
+  apply Memory.FramedTriple.write_bind_of_mem (by region_omega) hp (by region_omega)
+  apply Memory.FramedTriple.write_bind_of_mem (by region_omega) hc (by region_omega)
+  exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
+
+/-- A scan that writes the flag and cost for its current candidate fills both arrays with
+at most `budget * n` memory accesses and preserves the allocation frontier. -/
+public theorem fillCandidateRow_spec {δ : Type} {body : δ × ℕ → Memory.Prog ℕ}
+    {safe : ℕ → δ × ℕ → Memory.State → Prop} {d : δ} {ws w n budget : ℕ} {s : Memory.State}
+    (pred cost : Fin n → ℕ)
+    (step : ∀ (x : Fin n) (t : Memory.State), t.frontier = s.frontier →
+      Memory.Modifies (candidateRegion ws n) s t → safe w (d, x.val) t ∧
+      Memory.FramedTriple w t (body (d, x.val)) budget (candidateRegion ws n) fun r t' =>
+        r = x.val + 1 ∧ t' = ⟨Function.update
+          (Function.update t.mem (candPredBase ws n + x.val) (pred x))
+          (candCostBase ws n + x.val) (cost x), t.frontier⟩) :
+    iterationSafe body safe w d n 0 s ∧
+      Memory.FramedTriple w s (iterate body d n 0) (budget * n) (candidateRegion ws n) fun _ t =>
+        t.frontier = s.frontier ∧ ∀ x : Fin n,
+          t.mem (candPredBase ws n + x.val) = pred x ∧
+          t.mem (candCostBase ws n + x.val) = cost x := by
+  refine Memory.FramedTriple.iterate
+    (fun k idx t => idx = k ∧ t.frontier = s.frontier ∧ ∀ z : Fin n, z.val < k →
+      t.mem (candPredBase ws n + z.val) = pred z ∧ t.mem (candCostBase ws n + z.val) = cost z)
+    ⟨rfl, rfl, by simp⟩ (fun k hk idx t ⟨hi, hfr, hprev⟩ hm => ?_)
+    fun _ _ ⟨_, hfr, hdone⟩ _ => ⟨hfr, fun z => hdone z z.isLt⟩
+  subst idx
+  obtain ⟨hs, ht⟩ := step ⟨k, hk⟩ t hfr hm
+  refine ⟨hs, ht.mono le_rfl ?_⟩
+  rintro r t' ⟨hr, ht'⟩
+  subst r
+  subst t'
+  refine ⟨rfl, hfr, fun z hz => ?_⟩
+  dsimp only
+  by_cases heq : z.val = k
+  · obtain rfl : z = ⟨k, hk⟩ := Fin.ext heq
+    rw [Function.update_of_ne (by region_omega), Function.update_self, Function.update_self]
+    exact ⟨rfl, rfl⟩
+  · rw [Function.update_of_ne (by region_omega), Function.update_of_ne (by omega),
+      Function.update_of_ne (by omega), Function.update_of_ne (by region_omega)]
+    exact hprev z (by omega)
+
 private theorem fillSelectRowProg_spec {w n ws : ℕ} (vFin : Fin n)
     (a : AdjTable n) (c : CostTable ℤ n) (s : Memory.State)
     (hws : WsFits w ws n) (hf : ws + wsSize n ≤ s.frontier)
@@ -234,103 +297,30 @@ private theorem fillSelectRowProg_spec {w n ws : ℕ} (vFin : Fin n)
     (hfit_c : ∀ u col : Fin n, Fits w (Signed.encode c[u.val][col.val])) :
     let rowArgs : SelectRowArgs :=
       ⟨n, vFin.val, curAdjBase ws n, curCostBase ws n, candPredBase ws n, candCostBase ws n⟩
-    let s1 := (Memory.spec 0).clientState s (fillSelectRowProg rowArgs)
     iterationSafe selectRowStep SelectRowStepSafe w rowArgs n 0 s ∧
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (fillSelectRowProg rowArgs)) ∧
-      memoryCost (fillSelectRowProg rowArgs) s ≤ 4 * n ∧
-      s1.frontier = s.frontier ∧
-      (∀ x, ¬(candPredBase ws n ≤ x ∧ x < candCostBase ws n + n) → s1.mem x = s.mem x) ∧
-      (∀ u col : Fin n, s1.mem (curAdjBase ws n + u.val * n + col.val) =
-        if a[u.val][col.val] then 1 else 0) ∧
-      (∀ u col : Fin n, s1.mem (curCostBase ws n + u.val * n + col.val) =
-        Signed.encode c[u.val][col.val]) ∧
-      (∀ col : Fin n,
-        s1.mem (candPredBase ws n + col.val) =
-          (if a[vFin.val][col.val] && col != vFin then 1 else 0) ∧
-        s1.mem (candCostBase ws n + col.val) = Signed.encode c[vFin.val][col.val]) := by
-  let rowArgs : SelectRowArgs :=
-    ⟨n, vFin.val, curAdjBase ws n, curCostBase ws n, candPredBase ws n, candCostBase ws n⟩
-  have h1 : Fits w 1 := hws.of_le (by dsimp only [wsSize]; omega)
-  have hv_lt := vFin.isLt
-  have hrow := iterate_spec selectRowStep SelectRowStepSafe w rowArgs 4 n
-    (fun col idx sr => idx = col ∧ sr.frontier = s.frontier ∧
-      (∀ u c0 : Fin n, sr.mem (curAdjBase ws n + u.val * n + c0.val) =
-        if a[u.val][c0.val] then 1 else 0) ∧
-      (∀ u c0 : Fin n, sr.mem (curCostBase ws n + u.val * n + c0.val) =
-        Signed.encode c[u.val][c0.val]) ∧
-      (∀ c0 : Fin n, c0.val < col →
-        sr.mem (candPredBase ws n + c0.val) =
-          (if a[vFin.val][c0.val] && c0 != vFin then 1 else 0) ∧
-        sr.mem (candCostBase ws n + c0.val) = Signed.encode c[vFin.val][c0.val]))
-    (fun x => candPredBase ws n ≤ x ∧ x < candCostBase ws n + n)
-    (fun col hcol idx sr ⟨hidx_c, hfr_r, ha_r, hc_r, hdone⟩ => by
-      subst idx
-      have ha_mc : sr.mem (curAdjBase ws n + vFin.val * n + col) =
-          if a[vFin.val][col] then 1 else 0 := ha_r vFin ⟨col, hcol⟩
-      have hc_mc : sr.mem (curCostBase ws n + vFin.val * n + col) =
-          Signed.encode c[vFin.val][col] := hc_r vFin ⟨col, hcol⟩
-      have hout : ∀ x, ¬(candPredBase ws n ≤ x ∧ x < candCostBase ws n + n) →
-          ((Memory.spec 0).clientState sr (selectRowStep (rowArgs, col))).mem x = sr.mem x := by
-        intro x hx
-        dsimp only [candPredBase, candCostBase] at hx
-        simp only [selectRowStep, rowArgs, client_simps, candPredBase, candCostBase]
-        rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
-      refine ⟨by dsimp only [SelectRowStepSafe, rowArgs]; exact ⟨h1,
-          hws.of_le (by dsimp only [wsSize, curAdjBase]; nlinarith),
-          hws.of_le (by dsimp only [wsSize, curCostBase]; nlinarith),
-          hws.of_le (by dsimp only [wsSize, candPredBase]; nlinarith),
-          hws.of_le (by dsimp only [wsSize, candCostBase]; nlinarith),
-          hws.of_le (by dsimp only [wsSize]; nlinarith)⟩, ?_, ?_, ?_, hout, ?_, ?_,
-        fun u c0 => (hout _ (by
-          have := List.mul_add_lt_sq u.isLt c0.isLt
-          dsimp only [curAdjBase, candPredBase, candCostBase]; omega)).trans (ha_r u c0),
-        fun u c0 => (hout _ (by
-          have := List.mul_add_lt_sq u.isLt c0.isLt
-          dsimp only [curCostBase, candPredBase, candCostBase]; omega)).trans (hc_r u c0), ?_⟩
-      · unfold selectRowStep
-        dsimp only [rowArgs]
-        exact validHistory_read_bind
-          (by dsimp only [wsSize, curAdjBase] at hf hfr_r ⊢; nlinarith)
-          (validHistory_read_bind
-            (by dsimp only [wsSize, curCostBase] at hf hfr_r ⊢; nlinarith)
-            (validHistory_write_bind
-              (by dsimp only [wsSize, candPredBase] at hf hfr_r ⊢; nlinarith)
-              (by split_ifs <;> first | exact h1 | exact fits_zero w)
-              (validHistory_write_bind
-                (by dsimp only [wsSize, candCostBase] at hf hfr_r ⊢; nlinarith)
-                (hc_mc ▸ hfit_c vFin ⟨col, hcol⟩)
-                (validHistory_pure w _ _))))
-      · unfold selectRowStep
-        dsimp only [rowArgs]
-        rw [memoryCost_bind', memoryCost_read, clientResult_read, clientState_read,
-          memoryCost_bind', memoryCost_read, clientResult_read, clientState_read,
-          memoryCost_bind', memoryCost_write, memoryCost_bind', memoryCost_write]
-        simp [client_simps]
-      · simp [selectRowStep, rowArgs, client_simps]
-      · simp [selectRowStep, rowArgs, client_simps]
-      · simpa [selectRowStep, rowArgs, client_simps] using hfr_r
-      · intro c0 hc0
-        simp only [selectRowStep, rowArgs, client_simps]
-        by_cases heq : c0.val = col
-        · have hc0_eq : c0 = ⟨col, hcol⟩ := Fin.ext heq
-          subst hc0_eq
-          simp only [Function.update_self]
-          rw [Function.update_of_ne (by dsimp only [candPredBase, candCostBase]; omega),
-            Function.update_self]
-          simp only [ha_mc, hc_mc]
-          refine ⟨?_, trivial⟩
-          by_cases hab : a[vFin.val][col] = true <;> by_cases hne : col = vFin.val <;>
-            simp [hab, hne, bne_iff_ne, Fin.ext_iff]
-        · rw [Function.update_of_ne (by dsimp only [candPredBase, candCostBase]; omega),
-            Function.update_of_ne (by omega),
-            Function.update_of_ne (by omega),
-            Function.update_of_ne (by dsimp only [candPredBase, candCostBase]; omega)]
-          exact hdone c0 (by omega))
-    0 s ⟨rfl, rfl, ha_s, hc_s, fun _ h => absurd h (Nat.not_lt_zero _)⟩
-  unfold fillSelectRowProg
-  exact ⟨hrow.1, hrow.2.1, hrow.2.2.1, hrow.2.2.2.1, hrow.2.2.2.2.1,
-    hrow.2.2.2.2.2.2.2.1, hrow.2.2.2.2.2.2.2.2.1,
-    fun col => hrow.2.2.2.2.2.2.2.2.2 col col.isLt⟩
+      Memory.FramedTriple w s (fillSelectRowProg rowArgs) (4 * n)
+        (candidateRegion ws n) fun _ t => t.frontier = s.frontier ∧ ∀ col : Fin n,
+          t.mem (candPredBase ws n + col.val) =
+            (if a[vFin.val][col.val] && col != vFin then 1 else 0) ∧
+          t.mem (candCostBase ws n + col.val) = Signed.encode c[vFin.val][col.val] := by
+  intro rowArgs
+  apply fillCandidateRow_spec
+  intro col t hfr hmod
+  have hcell := List.mul_add_lt_sq vFin.isLt col.isLt
+  have ha := (hmod.mem_eq_of_not_mem (by region_omega) (by region_omega)).trans (ha_s vFin col)
+  have hc := (hmod.mem_eq_of_not_mem (by region_omega) (by region_omega)).trans (hc_s vFin col)
+  refine ⟨?_, ?_⟩
+  · dsimp only [SelectRowStepSafe, rowArgs]
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> apply hws.of_le <;> region_omega
+  · unfold selectRowStep
+    dsimp only [rowArgs]
+    repeat' refine Memory.FramedTriple.read_bind (by region_omega) ?_
+    rw [ha, hc]
+    have hguard : ((if a[vFin.val][col.val] then 1 else 0 : ℕ) = 1 ∧ col.val ≠ vFin.val) ↔
+        (a[vFin.val][col.val] && col != vFin) := by simp [bne_iff_ne, Fin.ext_iff]
+    simp only [hguard]
+    exact writeCandidate_spec col (hfr ▸ hf)
+      (by split_ifs <;> apply hws.of_le <;> region_omega) (hfit_c vFin col)
 
 public theorem selectParentsProg_spec {w n ws k : ℕ} (r : Fin n)
     (a : AdjTable n) (c : CostTable ℤ n) (s₀ : Memory.State)
@@ -360,6 +350,7 @@ public theorem selectParentsProg_spec {w n ws k : ℕ} (r : Fin n)
   have h2 : Fits w 2 := hws.of_le (by dsimp only [wsSize]; omega)
   have hn_pos : 0 < n := r.pos
   have hf_pos : 0 < s₀.frontier := by dsimp only [wsSize] at hf; nlinarith
+  have hframe := frame_le_frames hk
   have h := iterate_spec selectOuterStep SelectOuterStepSafe w sa (6 * n + 2) n
     (fun m st s =>
       let feasM := ((List.finRange n).take m).foldl (fun acc v => acc && (optFn v).isSome) true
@@ -379,19 +370,23 @@ public theorem selectParentsProg_spec {w n ws k : ℕ} (r : Fin n)
       set vFin : Fin n := ⟨m, hm⟩
       let rowArgs : SelectRowArgs :=
         ⟨n, m, curAdjBase ws n, curCostBase ws n, candPredBase ws n, candCostBase ws n⟩
-      have hrow := fillSelectRowProg_spec vFin a c s hws (by rw [hfr]; exact hf) ha_s hc_s hfit_c
+      obtain ⟨hrow_safe, hrow⟩ := fillSelectRowProg_spec vFin a c s hws (hfr ▸ hf) ha_s hc_s hfit_c
       set s1 := (Memory.spec 0).clientState s (fillSelectRowProg rowArgs)
-      have harg := argMinArrayProg_spec (candPredBase ws n) (candCostBase ws n)
-        (fun col => a[m][col.val] && col != vFin) (fun col => c[m][col.val]) s1
-        h2
-        (hws.of_le (by dsimp only [wsSize, candPredBase]; nlinarith))
-        (hws.of_le (by dsimp only [wsSize, candCostBase]; nlinarith))
-        (hws.of_le (by dsimp only [wsSize]; nlinarith))
-        (by dsimp only [wsSize, candPredBase] at hf hfr ⊢; rw [hrow.2.2.2.1]; nlinarith)
-        (by dsimp only [wsSize, candCostBase] at hf hfr ⊢; rw [hrow.2.2.2.1]; nlinarith)
-        (fun col => (hrow.2.2.2.2.2.2.2 col).1)
-        (fun col => (hrow.2.2.2.2.2.2.2 col).2)
-      refine ⟨by dsimp only [SelectOuterStepSafe, sa]; exact ⟨hm, hk, hws, hrow.1, harg.1⟩,
+      obtain ⟨hrow_vh, hrow_mc, hrow_fr, hchanged, hvalues⟩ := hrow.realization_of_frontier_eq
+      have hrow_mod (addr : ℕ) (hout : addr ∉ candidateRegion ws n) : s1.mem addr = s.mem addr :=
+        by_contra fun hne => hout (hchanged addr hne)
+      obtain ⟨harg_safe, harg_vh, harg_mc, harg_s, harg_r⟩ := argMinArrayProg_spec
+        (candPredBase ws n) (candCostBase ws n) (fun col => a[m][col.val] && col != vFin)
+        (fun col => c[m][col.val]) s1 h2
+        (hws.of_le (by dsimp only [wsSize, candPredBase]; omega))
+        (hws.of_le (by dsimp only [wsSize, candCostBase]; omega))
+        (hws.of_le (by dsimp only [wsSize]; omega))
+        (by dsimp only [wsSize, candPredBase] at hf hfr ⊢; rw [hrow_fr]; omega)
+        (by dsimp only [wsSize, candCostBase] at hf hfr ⊢; rw [hrow_fr]; omega)
+        (fun col => (hvalues col).1)
+        (fun col => (hvalues col).2)
+      dsimp only [s1, rowArgs, vFin] at harg_s harg_r hrow_fr hrow_mod hrow_mc harg_mc
+      refine ⟨by dsimp only [SelectOuterStepSafe, sa]; exact ⟨hm, hk, hws, hrow_safe, harg_safe⟩,
         ?_, ?_, ?_, ?_, ?_⟩
       · unfold selectOuterStep
         dsimp only [sa]
@@ -399,16 +394,16 @@ public theorem selectParentsProg_spec {w n ws k : ℕ} (r : Fin n)
         by_cases hmr : m = r.val
         · simp only [hmr, ↓reduceIte]
           exact validHistory_write_bind
-            (by dsimp only [wsSize, frameParentBase, frameBase] at hf hfr ⊢; nlinarith)
+            (by dsimp only [wsSize, frameParentBase, frameBase] at hf hfr ⊢; omega)
             (hws.of_le (by dsimp only [wsSize]; omega))
             (validHistory_pure w _ _)
         · simp only [hmr, ↓reduceIte]
-          refine validHistory_bind_step hrow.2.1 ?_
-          refine validHistory_bind_step harg.2.1 ?_
-          rw [harg.2.2.2.1]
+          refine validHistory_bind_step hrow_vh ?_
+          refine validHistory_bind_step harg_vh ?_
+          rw [harg_s]
           split_ifs <;> exact validHistory_write_bind
             (by dsimp only [wsSize, frameParentBase, frameBase] at hf hfr ⊢;
-                rw [hrow.2.2.2.1]; nlinarith)
+                rw [hrow_fr]; omega)
             (hws.of_le (by dsimp only [wsSize]; omega))
             (validHistory_pure w _ _)
       · unfold selectOuterStep
@@ -418,22 +413,14 @@ public theorem selectParentsProg_spec {w n ws k : ℕ} (r : Fin n)
         · simp only [hmr, ↓reduceIte, memoryCost_bind', memoryCost_write, client_simps]
           omega
         · simp only [hmr, ↓reduceIte]
-          rw [memoryCost_bind', memoryCost_bind', harg.2.2.2.1]
-          have hc_row : memoryCost (fillSelectRowProg rowArgs) s ≤ 4 * n := hrow.2.2.1
-          have hc_arg :
-              memoryCost (argMinArrayProg ⟨n, candPredBase ws n, candCostBase ws n⟩) s1 ≤
-                2 * n := harg.2.2.1
-          dsimp only [rowArgs, s1] at hc_row hc_arg ⊢
+          rw [memoryCost_bind', memoryCost_bind', harg_s]
           split_ifs <;>
             simp only [memoryCost_bind', memoryCost_write, memoryCost_pure] <;> omega
       · unfold selectOuterStep
         dsimp only [sa]
         by_cases hmr : m = r.val
         · simp [hmr, client_simps, hfr]
-        · have harg_s := harg.2.2.2.1
-          have hrow_fr := hrow.2.2.2.1
-          dsimp only [s1, rowArgs, vFin] at harg_s hrow_fr
-          rw [StateTransitionSpec.clientState] at harg_s hrow_fr
+        · rw [StateTransitionSpec.clientState] at harg_s hrow_fr
           simp only [hmr, ↓reduceIte, client_simps]
           split_ifs <;> simp [client_simps, harg_s, hrow_fr, hfr]
       · intro x hx
@@ -446,11 +433,7 @@ public theorem selectParentsProg_spec {w n ws k : ℕ} (r : Fin n)
         · simp only [hmr, ↓reduceIte, client_simps]
           rw [hmr] at hx_p
           exact Function.update_of_ne hx_p _ _
-        · have harg_s := harg.2.2.2.1
-          dsimp only [s1, rowArgs] at harg_s
-          have hs1_x : ((Memory.spec 0).clientState s (fillSelectRowProg rowArgs)).mem x =
-              s.mem x := hrow.2.2.2.2.1 x (fun hcand => hx (Or.inl hcand))
-          dsimp only [rowArgs] at hs1_x
+        · have hs1_x := hrow_mod x (fun hcand => hx (Or.inl hcand))
           rw [StateTransitionSpec.clientState] at harg_s hs1_x
           simp only [hmr, ↓reduceIte, client_simps]
           split_ifs <;> simp [client_simps, harg_s, Function.update_of_ne hx_p, hs1_x]
@@ -484,13 +467,12 @@ public theorem selectParentsProg_spec {w n ws k : ℕ} (r : Fin n)
           have hopt_v : optFn vFin =
               argMinFin n (fun col => a[m][col.val] && col != vFin) (fun col => c[m][col.val]) := by
             simp [optFn, hvr, vFin]
-          have harg_s := harg.2.2.2.1
-          have harg_r := harg.2.2.2.2
-          dsimp only [s1, rowArgs, vFin] at harg_s harg_r
           simp only [hmr, ↓reduceIte, client_simps, harg_s, harg_r]
           rw [show (⟨m, hm⟩ : Fin n) = vFin from rfl, ← hopt_v]
-          obtain ⟨-, -, -, hrow_fr, hrow_mod, hrow_a, hrow_c, -⟩ := hrow
-          dsimp only [rowArgs, vFin] at hrow_fr hrow_mod hrow_a hrow_c
+          have hrow_a (u col : Fin n) := (hrow_mod (curAdjBase ws n + u.val * n + col.val)
+            (by have := List.mul_add_lt_sq u.isLt col.isLt; region_omega)).trans (ha_s u col)
+          have hrow_c (u col : Fin n) := (hrow_mod (curCostBase ws n + u.val * n + col.val)
+            (by have := List.mul_add_lt_sq u.isLt col.isLt; region_omega)).trans (hc_s u col)
           cases hopt_case : optFn vFin <;>
             simp only [optFinIdx, Fin.is_lt, lt_irrefl, ↓reduceIte, client_simps,
               Option.isSome_some, Option.isSome_none, Bool.and_true, Bool.and_false] <;>
@@ -502,8 +484,7 @@ public theorem selectParentsProg_spec {w n ws k : ℕ} (r : Fin n)
           all_goals first
             | (obtain rfl : j = vFin := Fin.ext hjm
                simp [hopt_case, vFin])
-            | (rw [Function.update_of_ne (by omega), hrow_mod _ (by
-                dsimp only [candPredBase, candCostBase, frameParentBase, frameBase]; omega)]
+            | (rw [Function.update_of_ne (by omega), hrow_mod _ (by region_omega)]
                exact hpar j (by omega)))
     ⟨0, 1⟩ s₀ ⟨rfl, rfl, rfl, ha, hc, fun _ h => absurd h (Nat.not_lt_zero _)⟩
   have htake : (List.finRange n).take n = List.finRange n := List.take_of_length_le (by simp)
@@ -516,12 +497,7 @@ public theorem selectParentsProg_spec {w n ws k : ℕ} (r : Fin n)
     ?_, ?_⟩
   · simp only [client_simps]
     rw [hfeas_it, htake]
-    unfold selectParents
-    have hopts : (Vector.ofFn optFn) =
-        (Vector.ofFn fun v : Fin n =>
-          if v = r then some r
-          else argMinFin n (fun w => a[v.val][w.val] && w != v) (fun w => c[v.val][w.val])) := rfl
-    simp [← hopts]
+    simp [selectParents, optFn]
   · intro v
     simp only [client_simps]
     rw [hpar_it v v.isLt]

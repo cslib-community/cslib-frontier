@@ -61,8 +61,8 @@ def indexedProductVerifier (r k : α → ℕ) (V : (α × ℕ) × List Bool → 
 theorem polyTime_indexedProductVerifier {r k : α → ℕ} {V : (α × ℕ) × List Bool → Bool}
     (hr : ComputableInPolyTime r enc encUnary)
     (hk : ComputableInPolyTime k enc encUnary)
-    (hV : ComputableInPolyTime V (encPair (encPair enc encUnary) encBits) encBool) :
-    ComputableInPolyTime (indexedProductVerifier r k V) (encPair enc encBits) encBool := by
+    (hV : ComputableInPolyTime V (encProd (encProd enc encUnary) encBits) encBool) :
+    ComputableInPolyTime (indexedProductVerifier r k V) (encProd enc encBits) encBool := by
   unfold indexedProductVerifier
   fun_prop
 
@@ -83,16 +83,16 @@ theorem acceptCount_indexedProductVerifier (r k : α → ℕ)
 polynomial-time unary range. If the original certificate polynomial is `p`, a common row width
 is `p(2|a|+1+r(a))`, and the unpadded total length is `r(a)` times that width. -/
 theorem prod_range_mem {f : α × ℕ → ℕ} {r : α → ℕ}
-    (hf : f ∈ SharpP (encPair enc encUnary))
+    (hf : f ∈ SharpP (encProd enc encUnary))
     (hr : ComputableInPolyTime r enc encUnary) :
     (fun a => ∏ i ∈ range (r a), f (a, i)) ∈ SharpP enc := by
   obtain ⟨p, V, hV, hf⟩ := mem_SharpP.mp hf
-  let width : α × ℕ → ℕ := fun x => p.eval ((encPair enc encUnary) x).length
+  let width : α × ℕ → ℕ := fun x => p.eval ((encProd enc encUnary) x).length
   let k : α → ℕ := fun a => p.eval (2 * (enc a).length + 1 + r a)
   let W := padVerifier width V
   have hk : ComputableInPolyTime k enc encUnary := by dsimp [k]; fun_prop
   have hW : ComputableInPolyTime W
-      (encPair (encPair enc encUnary) encBits) encBool := by dsimp [W, width]; fun_prop
+      (encProd (encProd enc encUnary) encBits) encBool := by dsimp [W, width]; fun_prop
   convert mem_SharpP_of_polyTime_length
     (polyTime_indexedProductVerifier hr hk hW)
     ((ComputableInPolyTime.unary_mul.comp (hr.prod hk))) using 1
@@ -102,7 +102,7 @@ theorem prod_range_mem {f : α × ℕ → ℕ} {r : α → ℕ}
   apply prod_congr rfl
   intro i hi
   have hle : width (a, i) ≤ k a := by
-    simp only [width, k, length_encPair, encUnary_apply, List.length_replicate]
+    simp only [width, k, length_encProd, encUnary_apply, List.length_replicate]
     exact p.eval_mono (by lia [mem_range.mp hi])
   rw [acceptCount_padVerifier_of_le width V hle, hf]
 
@@ -112,7 +112,7 @@ end SharpP
 polynomial-time unary range. Boolean expansion uses certified #P products and a polynomial-time
 parity sign, so no general GapP product closure is assumed. -/
 theorem GapP.prod_range_mem {g : α × ℕ → ℤ} {r : α → ℕ}
-    (hg : g ∈ GapP (encPair enc encUnary))
+    (hg : g ∈ GapP (encProd enc encUnary))
     (hr : ComputableInPolyTime r enc encUnary) :
     (fun a => ∏ i ∈ range (r a), g (a, i)) ∈ GapP enc := by
   obtain ⟨f₁, h₁, f₂, h₂, hg⟩ := hg
@@ -120,13 +120,13 @@ theorem GapP.prod_range_mem {g : α × ℕ → ℤ} {r : α → ℕ}
     if x.1.2.getD x.2 false then f₂ (x.1.1, x.2) else f₁ (x.1.1, x.2)
   have hreindex : ComputableInPolyTime
       (fun x : (α × List Bool) × ℕ => (x.1.1, x.2))
-      (encPair (encPair enc encBits) encUnary) (encPair enc encUnary) := by fun_prop
-  have hselect : select ∈ SharpP (encPair (encPair enc encBits) encUnary) :=
+      (encProd (encProd enc encBits) encUnary) (encProd enc encUnary) := by fun_prop
+  have hselect : select ∈ SharpP (encProd (encProd enc encBits) encUnary) :=
     SharpP.ite_mem (by fun_prop) (SharpP.comp_mem h₂ hreindex) (SharpP.comp_mem h₁ hreindex)
   have hprod := SharpP.prod_range_mem hselect (hr.comp (.fst enc encBits))
   have hsign : ComputableInPolyTime
       (fun x : α × List Bool => (-1 : ℤ) ^ x.2.countP id)
-      (encPair enc encBits) encIntBin := by fun_prop
+      (encProd enc encBits) encIntBin := by fun_prop
   have hsum := GapP.sum_bits_mem
     (GapP.mul_mem (mem_GapP_of_polyTime hsign) (SharpP.natCast_mem_GapP hprod)) hr
   convert hsum using 1

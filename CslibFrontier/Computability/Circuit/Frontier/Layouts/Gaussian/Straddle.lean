@@ -63,6 +63,8 @@ Hence `v` straddles `t` with probability at most
 open MeasureTheory ProbabilityTheory Real Set
 open scoped RealInnerProductSpace Interval
 
+open SimpleGraph (closedBall)
+
 namespace Cslib.Circuits.Frontier.Gaussian
 
 /-- The bound `(3 / (2π)) arccos ((1 + 3 ρ₀)/4)` on the probability that a vertex straddles a

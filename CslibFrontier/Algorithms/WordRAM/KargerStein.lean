@@ -17,11 +17,11 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Karger.Graph
 public import CslibFrontier.Algorithms.WordRAM.Karger.Contract
 public import CslibFrontier.Algorithms.Karger.FastCut
-public import CslibFrontier.Algorithms.WordRAM.Karger.OutputLaw
 public import CslibFrontier.Computability.WordRAM.Copy
 public import CslibFrontier.Computability.WordRAM.Randomized.LoopSegmentLaw
 public import CslibFrontier.Algorithms.Lean.Karger.FastCut
 public import CslibFrontier.Computability.WordRAM.Time
+import CslibFrontier.Algorithms.WordRAM.Karger.OutputLaw
 import CslibFrontier.Probability.PMF.Map
 
 /-!
@@ -2032,6 +2032,8 @@ theorem fastCutHighProbCode_law {n w : ℕ} {W : Fin n → Fin n → ℕ}
   exact (ExecRandLaw.seq_det ⟨n_s, hn_s, e_s⟩ hloop).mono
     (fun _ h => h.modifies_ws) le_rfl le_rfl
 
+-- Use the support and failure theorems for the amplified law without expanding its oracle trials.
+attribute [local irreducible] Lean.Karger.fastCutHighProbLaw in
 /-- Structured `ProbComp` specification of `fastCutHighProbCode`. -/
 theorem fastCutHighProbCode_spec {n w : ℕ} {W : Fin n → Fin n → ℕ}
     (hn : 2 ≤ n) (hW : IsMultigraph W)

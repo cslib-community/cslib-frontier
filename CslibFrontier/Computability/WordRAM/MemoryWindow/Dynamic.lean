@@ -138,7 +138,7 @@ theorem dynamicWidth_fits {W b widthCoeff S : ℕ} (hc : 1 ≤ widthCoeff) (hS :
 theorem size_withDynamicModulus {R : ℕ} (scratch : Fin 5 → Fin R) (widthCoeff : ℕ)
     (cont : Code .standard R) :
     (withDynamicModulus scratch widthCoeff cont).size = 20 + cont.size := by
-  simp only [withDynamicModulus, Code.size, Code.size_rename]
+  simp only [withDynamicModulus, Program.Code.size, Code.size_rename]
   change 9 + (3 + (8 + cont.size)) = 20 + cont.size
   omega
 
@@ -228,7 +228,8 @@ and normalize all `r` source registers modulo `2 ^ (widthCoeff * Nat.clog 2 S)`.
 /-- Code size of `dynamicSetup`. -/
 theorem size_dynamicSetup {r : ℕ} (scratch : Fin 5 → Fin (r + 3)) (widthCoeff : ℕ) :
     (dynamicSetup scratch widthCoeff).size = r + 22 := by
-  simp only [dynamicSetup, size_withDynamicModulus, Code.size, size_normalizeRegisters]; omega
+  simp only [dynamicSetup, size_withDynamicModulus, Program.Code.size,
+    size_normalizeRegisters]; omega
 
 /-- `dynamicSetup` never reads the physical word width. -/
 theorem dynamicSetup_not_readsWidth {r : ℕ} (scratch : Fin 5 → Fin (r + 3)) (widthCoeff : ℕ) :
@@ -281,7 +282,7 @@ modulus into `winBank`, and normalize the `r` embedded source registers. -/
 theorem size_dynamicSetupBank {r R : ℕ} (winBank : Fin (r + 3) → Fin R)
     (scratch : Fin 5 → Fin R) (baseReg : Fin R) (widthCoeff : ℕ) :
     (dynamicSetupBank winBank scratch baseReg widthCoeff).size = r + 23 := by
-  simp only [dynamicSetupBank, size_withDynamicModulus, Code.size, Code.size_rename,
+  simp only [dynamicSetupBank, size_withDynamicModulus, Program.Code.size, Code.size_rename,
     size_normalizeRegisters]
   omega
 
@@ -363,7 +364,7 @@ theorem size_dynamicCallBank {r R : ℕ} (winBank : Fin (r + 3) → Fin R)
     (dynamicCallBank winBank scratch baseReg widthCoeff callee).size ≤
       r + 23 + 3 * callee.size := by
   have hc := size_compile callee
-  simp only [dynamicCallBank, Code.size, size_dynamicSetupBank, Code.size_rename]; omega
+  simp only [dynamicCallBank, Program.Code.size, size_dynamicSetupBank, Code.size_rename]; omega
 
 /-- `dynamicCallBank` never reads the physical word width when `callee` does not. -/
 theorem dynamicCallBank_not_readsWidth {r R : ℕ} (winBank : Fin (r + 3) → Fin R)

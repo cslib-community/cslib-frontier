@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Node
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Scan
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Push
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 
 /-!
 # Computed nonempty-child transitions of the native controller
@@ -67,15 +67,13 @@ theorem exec_loadScanChild {w L f a0 b0 d N k : ℕ} (x : Data registers)
       Modifies ((Block.mk (f + 4 * (L + 1) + (d + 1) * 10 ^ L) (10 ^ L)).footprint ∪
         (Block.mk (f + 4 * (L + 1) + 2 * (L + 1) * 10 ^ L) (10 ^ L)).footprint)
         x.mem v.mem := by
-  have hpow : 1 ≤ (10 : ℕ) ^ L := Nat.one_le_pow L _ (by decide)
-  have hL : L + 1 ≤ (L + 1) * 10 ^ L := by nlinarith only [hpow]
-  have hmul : (d + 1) * 10 ^ L ≤ (L + 1) * 10 ^ L := Nat.mul_le_mul_right _ (by omega)
+  obtain ⟨hpow, hL, hmul⟩ := depth_span_bounds hdL.le
   obtain ⟨u, hu, humem, huf', huc, hup', hstride', hut, hul', _, hun', huch', _, hureg⟩ :=
     hregs.exec_loadFrame hd hdL.le (hw.of_le (by omega))
   have hus' : u.regs stamps = f + 4 * (L + 1) + 2 * (L + 1) * 10 ^ L := by regs_frame
   have huc' : u.regs count = N := huc.trans hN
   have hut' : u.regs term = k := hut.trans hterm
-  have hue : u.regs epoch = x.regs epoch := hureg epoch (by decide)
+  have hue : u.regs epoch = x.regs epoch := by regs_frame
   obtain ⟨v, hv, _, hve, hvc, htable, _, hscanFrame, hvreg⟩ :=
     exec_scan (N := N) (capacity := 10 ^ L) true u input huc'
       (by simpa only [hul', humem] using hinput)
@@ -85,32 +83,27 @@ theorem exec_loadScanChild {w L f a0 b0 d N k : ℕ} (x : Data registers)
       (Or.inl (by rw [hul', hus']; nlinarith only [hcap, hmul, hpow]))
       (by simpa only [hus', humem, hue] using hmarks)
       (by regs_frame) (by regs_frame) (by regs_frame)
-      (hw.of_le (by
-        rw [hul', huch', hus', hue]
-        nlinarith only [hcap, hmul, hpow, hL]))
-  refine ⟨v, ?_,
+      (hw.of_le (by rw [hul', huch', hus', hue]; nlinarith only [hcap, hmul, hpow, hL]))
+  refine ⟨v, fun htail => WP.execWithin ?_,
     by regs_frame, by regs_frame, by regs_frame, by regs_frame, by regs_frame, by regs_frame,
-    by regs_frame, by regs_frame,
-    by simpa only [hue] using hve,
+    by regs_frame, by regs_frame, hue ▸ hve,
     by regs_frame, by regs_frame, by regs_frame, by regs_frame,
-    by simpa only [hut'] using hvc,
-    by simpa only [huch', hus', hue, hut'] using htable, ?_⟩
-  · intro y T htail
-    have hcall : ExecWithin w dispatch u y (20 * N + 5 + T + 1) :=
-      (hv.seq htail).branch_pos
-        (by simpa only [Cond.holds_lt, hut', (hureg ten (by decide)).trans hregs.ten_eq] using hk)
-    obtain ⟨hum, hu0, hu1⟩ : u.regs mode = 1 ∧ u.regs nil = 0 ∧ u.regs one = 1 := by regs_frame
-    have hbranch : ExecWithin w
-        (ram[ if mode = nil then [ ⟪enter⟫ ] else [
-          if mode = one then [ ⟪dispatch⟫ ] else [ ⟪accumulate⟫ ] ] ]) u y (20 * N + 5 + T + 4) :=
-      (hcall.branch_pos (by simp only [Cond.holds_eq, hum, hu1])).branch_neg
-        (by simp only [Cond.holds_eq, hum, hu0]; decide)
-    exact (hu.seq hbranch).mono (by omega)
-  · intro c hc
-    obtain ⟨h1, h2⟩ := Finset.notMem_union.mp hc
+    hut' ▸ hvc, by simpa only [huch', hus', hue, hut'] using htable, fun c hc => ?_⟩
+  · unfold step
+    wram_call hu
+    refine WP.branch_eq (by regs_frame : u.regs mode = 1) (by regs_frame : u.regs nil = 0)
+      (fun h => by omega) (fun _ => ?_)
+    refine WP.branch_eq (by regs_frame : u.regs mode = 1) (by regs_frame : u.regs one = 1)
+      (fun _ => ?_) (fun h => by omega)
+    unfold dispatch
+    refine WP.branch_lt hut' (by regs_frame : u.regs ten = 10)
+      (fun _ => ?_) (fun h => absurd hk h)
+    wram_call hv
+    wram_call htail
+    exact ⟨by omega, trivial⟩
+  · obtain ⟨h1, h2⟩ := Finset.notMem_union.mp hc
     rw [hscanFrame c (by simpa only [Block.mem_footprint, huch'] using h1)
-      (by simpa only [Block.mem_footprint, hus'] using h2)]
-    exact congrFun humem c
+      (by simpa only [Block.mem_footprint, hus'] using h2), humem]
 
 /-- Any four-word frame write below `f + 4 * (L + 1)` preserves the scanned child-list and stamp
 blocks and composes with the scan footprint. -/
@@ -166,9 +159,7 @@ theorem exec_node_child {w L f a0 b0 d N p k : ℕ} (x : Data registers)
       y.mem (f + 4 * (d + 1) + 2) = 10 ^ (d + 1) ∧
       y.mem (f + 4 * (d + 1) + 3) = 0 ∧
       Modifies (childWrites L f d) x.mem y.mem := by
-  have hpow : 1 ≤ (10 : ℕ) ^ L := Nat.one_le_pow L _ (by decide)
-  have hL : L + 1 ≤ (L + 1) * 10 ^ L := by nlinarith only [hpow]
-  have hmul : (d + 1) * 10 ^ L ≤ (L + 1) * 10 ^ L := Nat.mul_le_mul_right _ (by omega)
+  obtain ⟨hpow, hL, hmul⟩ := depth_span_bounds hdL.le
   have hnext : (10 : ℕ) ^ d * 10 ≤ 10 ^ L := by
     simpa only [← pow_succ] using
       Nat.pow_le_pow_right (by decide : 1 ≤ (10 : ℕ)) (by omega : d + 1 ≤ L)
@@ -176,19 +167,14 @@ theorem exec_node_child {w L f a0 b0 d N p k : ℕ} (x : Data registers)
   obtain ⟨v, hstep, hvf, _, _, hvn, hvp, hvst, hvt, hva, hve,
       hv0, hv1, hv4, hv10, hvc', htable', hscanMod⟩ :=
     exec_loadScanChild x hregs hd hdL hm hN hcap hterm hk input hinput hcodes hmarks hw
-  rw [hpref] at hvp
-  rw [hstride] at hvst
+  rw [hpref] at hvp; rw [hstride] at hvst
   obtain ⟨y, hy, hyl, hym, _, _, _, hmem, hpushFrame, _⟩ := exec_push v hv0 hv1 hv4 hv10
     (hw.of_le (by
-      rw [hvf, hvn, hvp, hvst, hvt]
-      nlinarith only [hcap, hpow, hL, hmul, hnext, hnewp]))
-  have hnonempty : (Cond.lt nil childCount).Holds v := by
-    simpa only [Cond.holds_lt, hv0, hvc'] using Finset.card_pos.mpr hne
-  have he : ExecWithin w step x y (20 * N + 42) := (hstep (hy.branch_pos hnonempty)).mono (by omega)
+      rw [hvf, hvn, hvp, hvst, hvt]; nlinarith only [hcap, hpow, hL, hmul, hnext, hnewp]))
+  have he : ExecWithin w step x y (20 * N + 42) := (hstep (hy.branch_pos
+    (by simpa only [Cond.holds_lt, hv0, hvc'] using Finset.card_pos.mpr hne))).mono (by omega)
   have hfbase : v.regs frames + v.regs nextLevel * 4 = f + 4 * (d + 1) := by rw [hvf, hvn]; omega
-  have hchildFrame : Modifies (Block.mk (f + 4 * (d + 1)) 4).footprint v.mem y.mem := by
-    simpa only [hfbase] using hpushFrame
-  obtain ⟨hymem, hymod, _⟩ := postScan_memory htable' hscanMod hchildFrame (by omega)
+  obtain ⟨hymem, hymod, _⟩ := postScan_memory htable' hscanMod (hfbase ▸ hpushFrame) (by omega)
   refine ⟨y, he, hregs.of_step he, hyl.trans hvn, hym, by regs_frame, by regs_frame,
     hymem, ?_, ?_, ?_, ?_, hymod⟩ <;> rw [hmem, hfbase] <;> simp [hvc', hvp, hvt, hvst, pow_succ]
 

@@ -91,9 +91,9 @@ theorem SigmaTwoTIME_subset_NTIME {t t' τ : ℕ → ℕ} (ht : TimeConstructibl
   -- the universal block, as a verifier on the framed instance followed by the certificate
   have htriple : ComputableInO
       (fun x : List Bool × List Bool => (undelimit x.1, dropDelimited x.1, x.2))
-      (encPair encBits encBits) (encPair encBits (encPair encBits encBits))
-      (fun x => (encPair encBits encBits x).length)
-      fun x => (encPair encBits encBits x).length :=
+      (encProd encBits encBits) (encProd encBits (encProd encBits encBits))
+      (fun x => (encProd encBits encBits x).length)
+      fun x => (encProd encBits encBits x).length :=
     .mono (by fun_prop) 3 (fun _ => by omega) fun _ => by omega
   have hW := (hV.comp_linear htriple).not'
   have hℓ : ComputableInO (fun z : List Bool => (dropDelimited z).length) encBits encUnary
@@ -103,7 +103,7 @@ theorem SigmaTwoTIME_subset_NTIME {t t' τ : ℕ → ℕ} (ht : TimeConstructibl
     enc_len [id_eq] at hv ⊢
   -- the universal block is decided deterministically within `t'`
   have hdec := computableInO_indicator_of_mem_DTIME (hN hB)
-  have hV₂ := (hdec.of_encIn_eq (encD := encPair encBits encBits)
+  have hV₂ := (hdec.of_encIn_eq (encD := encProd encBits encBits)
     (fun x : List Bool × List Bool => delimit x.1 ++ x.2) fun _ => rfl).not'
   -- the certificate length, from the time-constructibility of `t`
   have hL : ComputableInO (fun y : List Bool => c * 2 ^ Nat.size (t y.length)) encBits encUnary

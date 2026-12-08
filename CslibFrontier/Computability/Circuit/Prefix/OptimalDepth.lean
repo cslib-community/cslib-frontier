@@ -313,13 +313,13 @@ with wire fanout bounded by `k` ([Sergeev2025PrefixDepth], p. 2). -/
 theorem exists_optimalPrefixCircuit_depth_eq {N k : ℕ} (hk : 2 ≤ k) (hN : 1 ≤ N) :
     ∃ c : PrefixCircuit N,
       IsOptimalPrefixCircuit c ∧ FanoutAtMost c k ∧ c.depth = optimalPrefixDepth N k := by
-  obtain ⟨c₀, _, hopt₀, hfan₀, _⟩ := exists_rippleOptimalPrefixCircuit hk hN
+  obtain ⟨c₀, hopt₀, hfan₀, -⟩ := exists_rippleOptimalPrefixCircuit hk hN
   exact Nat.sInf_mem (s := {D : ℕ | ∃ c : PrefixCircuit N,
     IsOptimalPrefixCircuit c ∧ FanoutAtMost c k ∧ c.depth = D}) ⟨c₀.depth, c₀, hopt₀, hfan₀, rfl⟩
 
 /-- On a single input `N = 1`, the minimal depth of an optimal fanout-`k` prefix circuit is `0`. -/
 theorem optimalPrefixDepth_one {k : ℕ} (hk : 2 ≤ k) : optimalPrefixDepth 1 k = 0 := by
-  obtain ⟨c₀, _, hopt₀, hfan₀, hd₀⟩ := exists_rippleOptimalPrefixCircuit hk (le_rfl : 1 ≤ 1)
+  obtain ⟨c₀, hopt₀, hfan₀, hd₀⟩ := exists_rippleOptimalPrefixCircuit hk (le_rfl : 1 ≤ 1)
   have hle : optimalPrefixDepth 1 k ≤ c₀.depth := Nat.sInf_le ⟨c₀, hopt₀, hfan₀, rfl⟩
   omega
 

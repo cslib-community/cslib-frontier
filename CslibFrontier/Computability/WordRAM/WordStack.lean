@@ -44,6 +44,8 @@ This module provides:
   equality-frame preservation, and reverse-indexed characterization of `WordStack.Holds`.
 * `Cslib.WordRAM.WordStack.pushWords_exec`, `Cslib.WordRAM.WordStack.push_exec`: exact
   `2 * k + 2`-instruction push at the single-slot and typed-stack levels.
+  `Cslib.WordRAM.WordStack.push_within` states the typed push as a bounded run with pointwise
+  frames.
 * `Cslib.WordRAM.WordStack.popWords_exec`, `Cslib.WordRAM.WordStack.pop_exec`: exact
   `2 * k + 2`-instruction pop at the single-slot and typed-stack levels.
 -/
@@ -285,6 +287,28 @@ theorem push_exec {α : Type*} {k w baseAddr cap : ℕ} [NeZero k] (R : RecordSp
     fun a ha => hmod_slot a (mt (fun ha => ?_) ha), hyregs⟩
   simp only [Block.mem_footprint, Block.Owns] at ha ⊢
   omega
+
+/-- `push_exec` as a bounded run, with the memory frame stated for the addresses outside the
+stack and the register frame for every register other than `top` and `cursor`. -/
+theorem push_within {α : Type*} {k w baseAddr cap : ℕ} [NeZero k] (R : RecordSpec α k)
+    (base top cursor width one : Fin r) (fields : Fin k → Fin r)
+    (items : List α) (v : α) (x : Data r)
+    (hbase_cur : base ≠ cursor) (htop_cur : top ≠ cursor) (hone_cur : one ≠ cursor)
+    (hfields_cur : ∀ i, fields i ≠ cursor)
+    (hbase : x.regs base = baseAddr) (htop : x.regs top = items.length)
+    (hwidth : x.regs width = k) (hone : x.regs one = 1)
+    (hfields : ∀ i, x.regs (fields i) = R.toWords v i)
+    (hstack : Holds R baseAddr items x.mem) (hcap : items.length < cap)
+    (hfit : Fits w (baseAddr + cap * k)) :
+    ∃ y, ExecWithin w (push base top cursor width one fields) x y (2 * k + 2) ∧
+      y.regs top = items.length + 1 ∧ Holds R baseAddr (v :: items) y.mem ∧
+      (∀ b, b < baseAddr ∨ baseAddr + cap * k ≤ b → y.mem b = x.mem b) ∧
+      ∀ i, i ≠ top → i ≠ cursor → y.regs i = x.regs i := by
+  obtain ⟨y, hy, htop', hs', -, hmod, hregs⟩ := push_exec R base top cursor width one fields
+    items v x hbase_cur htop_cur hone_cur hfields_cur hbase htop hwidth hone hfields hstack hcap
+    hfit
+  exact ⟨y, hy.within, htop', hs', Modifies.block_iff.mp hmod,
+    fun i h₁ h₂ => hregs i (by simp only [PushLocal]; tauto)⟩
 
 /-- Single-slot execution of `WordStack.pop` in exact `2 * k + 2` instructions. -/
 theorem popWords_exec {k w F n : ℕ} [NeZero k] (base top cursor width one : Fin r)

@@ -90,7 +90,7 @@ private abbrev nwGen {α : Type} (g : List Bool → Bool) (seed block overlap ou
   listGenerator g (block x) ((greedyMasks (seed x) (block x) (overlap x)).take (out x))
 
 private theorem computableInPolyTime_seedDecider_nwGen {α : Type} (enc : α ↪ List Bool)
-    {V : α × List Bool → Bool} (hV : ComputableInPolyTime V (encPair enc encBits) encBool)
+    {V : α × List Bool → Bool} (hV : ComputableInPolyTime V (encProd enc encBits) encBool)
     {g : List Bool → Bool} {k : ℕ}
     (hg : ComputableInO g encBits encBool (fun y => 2 ^ (k * y.length))
       fun y => 2 ^ (k * y.length))
@@ -175,7 +175,7 @@ theorem PromiseBPP_subset_PromiseP_of_isAverageCaseHard {L : Language Bool} {c :
   set test : BooleanFunction m := fun r => V (x, List.ofFn r) with htest_def
   have htest : complexity interpretation (single test) ≤ Tc N + 2 := by
     have h := complexity_le_of_append_take L' (delimit (enc x)) le_rfl (f := test) fun r => by
-      rw [htest_def, List.take_of_length_le (by simp), hVL', encPair_apply, encBits_apply]
+      rw [htest_def, List.take_of_length_le (by simp), hVL', encProd_apply, encBits_apply]
     rwa [length_delimit] at h
   have hgap := abs_card_div_sub_card_div_lt (Design.greedy _ _ _ _ hlen) hhard hs hεs test htest
   refine seedDecider_eq_of_boundedError (fun h => boundedErrorAt_true_iff.1 (h ▸ hans))

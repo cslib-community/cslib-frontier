@@ -71,7 +71,7 @@ open Probability Turing.MultiTapeTM Encryption
 
 private theorem computableInPolyTime_elemGuard {F : PrimeOrderGroupFamily}
     {isElem : F.Desc × List Bool → Bool}
-    (hisElem : ComputableInPolyTime isElem (encPair F.encDesc encBits) encBool) :
+    (hisElem : ComputableInPolyTime isElem (encProd F.encDesc encBits) encBool) :
     ComputableInPolyTime
       (fun p : ℕ × F.Desc × List Bool × List Bool × List Bool =>
         isElem (p.2.1, p.2.2.2.1) && isElem (p.2.1, p.2.2.2.2))
@@ -80,7 +80,7 @@ private theorem computableInPolyTime_elemGuard {F : PrimeOrderGroupFamily}
 
 private theorem computableInPolyTime_groupValidHelper {F : PrimeOrderGroupFamily}
     {isElem : F.Desc × List Bool → Bool} {d : ℕ → F.Desc}
-    (hisElem : ComputableInPolyTime isElem (encPair F.encDesc encBits) encBool)
+    (hisElem : ComputableInPolyTime isElem (encProd F.encDesc encBits) encBool)
     (hd : ComputableInPolyTime d encUnary F.encDesc) :
     ComputableInPolyTime
       (fun ⟨n, _pk, m₀, m₁⟩ => isElem (d n, m₀) && isElem (d n, m₁))

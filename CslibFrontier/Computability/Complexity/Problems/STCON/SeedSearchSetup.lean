@@ -62,9 +62,9 @@ private theorem setup_inSpace :
     (encSeedSearchParameters_graph_budget hid)
     (encSubdivisionSize_chainBound_budget (encSeedSearchSize_subdivision_budget
       (encSeedSearchParameters_search_budget hid))))
-  have he := snd encSeedSearchParameters (encPair encNat encNat)
+  have he := snd encSeedSearchParameters (encProd encNat encNat)
   have h := budget_comp_linear (encSeedSearchSetup_mk_budget
-    (fst encSeedSearchParameters (encPair encNat encNat))
+    (fst encSeedSearchParameters (encProd encNat encNat))
     (budget_comp_linear (fst encNat encNat) he)
     (budget_comp_linear (snd encNat encNat) he)) (budget_prod hid hids)
   exact h
@@ -76,8 +76,8 @@ private theorem setup_inSpace :
 /-- Lookup uses linear native workspace in the encoded setup and binary source position. -/
 theorem originalSourceID_inSpace :
     ComputableInSpace (fun p : SeedSearchSetup × ℕ => p.1.originalSourceID p.2)
-      (encPair encSeedSearchSetup encNat) encNat
-      (fun p => (encPair encSeedSearchSetup encNat p).length) :=
+      (encProd encSeedSearchSetup encNat) encNat
+      (fun p => (encProd encSeedSearchSetup encNat p).length) :=
   (budget_comp_linear rootID_inSpace (budget_prod (snd encSeedSearchSetup encNat)
     (encSubdivisionSize_chainBound_budget (encSeedSearchSize_subdivision_budget
       (encSeedSearchParameters_search_budget (encSeedSearchSetup_parameters_budget

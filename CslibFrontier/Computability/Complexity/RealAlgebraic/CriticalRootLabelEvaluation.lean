@@ -72,7 +72,7 @@ theorem criticalRootLabelResidue_mem {α : Type} {enc : α ↪ List Bool} {a : �
     (hd : ComputableInPolyTime d enc encNat) (hb : ComputableInPolyTime b enc encNat)
     (hz : ComputableInPolyTime z enc encNat)
     (hdata : ComputableInPolyTime data enc encRootLabelCode)
-    (hv : value ∈ CountingFunction a (encPair enc (encList encNat)) encNat) :
+    (hv : value ∈ CountingFunction a (encProd enc (encList encNat)) encNat) :
     (fun w => criticalRootLabelResidue (p w) (n w) (d w) (b w) (z w) (data w)
       (fun y => value (w, y))) ∈ CountingFunction (a + 13) enc encNat := by
   have hell := binary_add' hd (.const 1)
@@ -85,7 +85,7 @@ theorem criticalRootLabelResidue_mem {α : Type} {enc : α ↪ List Bool} {a : �
   have hf := fst enc encNat
   have hi := snd enc encNat
   have hv' := CountingFunction.preprocess hv
-    (input := encPair (encPair enc encNat) (encList encNat))
+    (input := encProd (encProd enc encNat) (encList encNat))
     (g := fun q : (α × ℕ) × List ℕ => (q.1.1, q.2)) (by fun_prop)
   have hcoeff := criticalCoefficientValue_mem (Decoder.pair E Decoder.nat)
     (hp.comp hf) (hn.comp hf) (hd.comp hf) (hu.comp hf) hi hv'

@@ -50,6 +50,6 @@ open Turing.MultiTapeTM
 /-- Encode a gate kind using the supplied child encoding and tagged sums. -/
 @[expose] def encGateKind {G : Type*} (child : G ↪ List Bool) : GateKind G ↪ List Bool :=
   (GateKind.equivSum G).toEmbedding.trans
-    (encSum encBool (encSum (encSum child (encPair child child)) encUnit))
+    (encSum encBool (encSum (encSum child (encProd child child)) encUnit))
 
 end Cslib.Circuits.Boolean

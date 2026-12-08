@@ -37,8 +37,10 @@ A scheme instantiates it by supplying its transformation and the reply that worl
 
 ## Main results
 
-* `Cslib.Crypto.Encryption.isPPT_maulAdversary`: the adversary is strict oracle PPT when its
-  message choices, transformation and target are polynomial-time.
+* `Cslib.Crypto.Encryption.isPPT_maulAdversary`,
+  `Cslib.Crypto.Encryption.isQueryBounded_maulAdversary`: the adversary is strict oracle PPT
+  when its message choices, transformation and target are polynomial-time, and makes `0` Phase 1
+  queries and at most `1` Phase 2 query.
 * `Cslib.Crypto.Encryption.eval_cca2GameOn_maulAdversary`: if the challenge pair is admissible
   under every honest public key, and on every honest key pair and challenge ciphertext of world
   `bit` the transformation changes the ciphertext and its decryption encodes to `target` exactly
@@ -78,25 +80,38 @@ are computable in polynomial time. -/
 theorem isPPT_maulAdversary {Msg : Type} {encMsg : Msg ↪ List Bool}
     {msg₀ msg₁ : ℕ → List Bool → Msg} {maul : ℕ → List Bool → List Bool → List Bool}
     {target : ℕ → List Bool → List Bool}
-    (hmsg₀ : ComputableInPolyTime (fun ⟨n, pk⟩ => msg₀ n pk) (encPair encUnary encBits) encMsg)
-    (hmsg₁ : ComputableInPolyTime (fun ⟨n, pk⟩ => msg₁ n pk) (encPair encUnary encBits) encMsg)
+    (hmsg₀ : ComputableInPolyTime (fun ⟨n, pk⟩ => msg₀ n pk) (encProd encUnary encBits) encMsg)
+    (hmsg₁ : ComputableInPolyTime (fun ⟨n, pk⟩ => msg₁ n pk) (encProd encUnary encBits) encMsg)
     (hmaul : ComputableInPolyTime (fun ⟨n, pk, ct⟩ => maul n pk ct) encGuessInput encBits)
-    (htarget : ComputableInPolyTime (fun ⟨n, pk⟩ => target n pk) (encPair encUnary encBits)
+    (htarget : ComputableInPolyTime (fun ⟨n, pk⟩ => target n pk) (encProd encUnary encBits)
       encBits) :
     (maulAdversary msg₀ msg₁ maul target).IsPPT encMsg where
   choose :=
     ((hmsg₀.prod hmsg₁).prod (ComputableInPolyTime.snd encUnary encBits)).isOraclePPTOn.isOraclePPT
   guess := by
     have hst : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => (p.1, p.2.1))
-        encGuessInput (encPair encUnary encBits) := by
+        encGuessInput (encProd encUnary encBits) := by
       fun_prop
     have ht := htarget.comp hst
     have hout : ComputableInPolyTime
         (fun p : (ℕ × List Bool × List Bool) × List Bool => p.2 == target p.1.1 p.1.2.1)
-        (encPair encGuessInput encBits) encBool :=
+        (encProd encGuessInput encBits) encBool :=
       (ComputableInPolyTime.snd encGuessInput encBits).beq
         (ht.comp (ComputableInPolyTime.fst encGuessInput encBits))
     exact (IsOraclePPTOn.query_take () hmaul (by fun_prop)).bind_with hout.isOraclePPTOn
+
+/-- The malleability attacker `maulAdversary` makes `0` Phase 1 decryption queries and at most `1`
+Phase 2 decryption query. -/
+theorem isQueryBounded_maulAdversary {Msg : Type} (msg₀ msg₁ : ℕ → List Bool → Msg)
+    (maul : ℕ → List Bool → List Bool → List Bool) (target : ℕ → List Bool → List Bool) :
+    (maulAdversary msg₀ msg₁ maul target).IsQueryBounded (fun _ => 0) (fun _ => 1) := by
+  refine ⟨fun _ _ => ?_, fun n state ct => ?_⟩
+  · dsimp only [maulAdversary]
+    exact OracleComp.IsCostBounded.pure _ 0
+  · dsimp only [maulAdversary]
+    exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr
+      (ProbOracleComp.IsQueryBounded.query ((), maul n state ct))).bind fun _ =>
+        OracleComp.IsCostBounded.pure _ 0
 
 /-- Reading a prefix one bit longer than `l` decides equality with `l`. -/
 private theorem take_length_succ_beq (l r : List Bool) :
@@ -127,7 +142,7 @@ theorem eval_cca2GameOn_maulAdversary {Msg Out : Type} {valid : ℕ → List Boo
       ∀ ct ∈ (ProbComp.eval
         (encrypt n keys.1 (if bit then msg₁ n keys.1 else msg₀ n keys.1))).support,
         maul n keys.1 ct ≠ ct ∧
-          (encOption encOut (decrypt n keys.2 (maul n keys.1 ct)) = target n keys.1 ↔
+          (encSilentOption encOut (decrypt n keys.2 (maul n keys.1 ct)) = target n keys.1 ↔
             bit = true)) :
     ProbComp.eval (cca2GameOn valid encOut keyGen encrypt decrypt
       (maulAdversary msg₀ msg₁ maul target) bit n) = PMF.pure bit := by
@@ -159,7 +174,7 @@ theorem advantage_cca2GameOn_maulAdversary {Msg Out : Type}
       ∀ ct ∈ (ProbComp.eval
         (encrypt n keys.1 (if bit then msg₁ n keys.1 else msg₀ n keys.1))).support,
         maul n keys.1 ct ≠ ct ∧
-          (encOption encOut (decrypt n keys.2 (maul n keys.1 ct)) = target n keys.1 ↔
+          (encSilentOption encOut (decrypt n keys.2 (maul n keys.1 ct)) = target n keys.1 ↔
             bit = true)) :
     Game.advantage
       (ProbComp.eval (cca2GameOn valid encOut keyGen encrypt decrypt
@@ -181,10 +196,10 @@ theorem not_indcca2On_of_maulAdversary {Msg Out : Type}
     {decrypt : ℕ → List Bool → List Bool → Option Out}
     {msg₀ msg₁ : ℕ → List Bool → Msg} {maul : ℕ → List Bool → List Bool → List Bool}
     {target : ℕ → List Bool → List Bool}
-    (hmsg₀ : ComputableInPolyTime (fun ⟨n, pk⟩ => msg₀ n pk) (encPair encUnary encBits) encMsg)
-    (hmsg₁ : ComputableInPolyTime (fun ⟨n, pk⟩ => msg₁ n pk) (encPair encUnary encBits) encMsg)
+    (hmsg₀ : ComputableInPolyTime (fun ⟨n, pk⟩ => msg₀ n pk) (encProd encUnary encBits) encMsg)
+    (hmsg₁ : ComputableInPolyTime (fun ⟨n, pk⟩ => msg₁ n pk) (encProd encUnary encBits) encMsg)
     (hmaulPoly : ComputableInPolyTime (fun ⟨n, pk, ct⟩ => maul n pk ct) encGuessInput encBits)
-    (htarget : ComputableInPolyTime (fun ⟨n, pk⟩ => target n pk) (encPair encUnary encBits)
+    (htarget : ComputableInPolyTime (fun ⟨n, pk⟩ => target n pk) (encProd encUnary encBits)
       encBits)
     (hvalid : ∀ n, ∀ keys ∈ (ProbComp.eval (keyGen n)).support,
       valid n keys.1 (msg₀ n keys.1) (msg₁ n keys.1) = true)
@@ -192,7 +207,7 @@ theorem not_indcca2On_of_maulAdversary {Msg Out : Type}
       ∀ ct ∈ (ProbComp.eval
         (encrypt n keys.1 (if bit then msg₁ n keys.1 else msg₀ n keys.1))).support,
         maul n keys.1 ct ≠ ct ∧
-          (encOption encOut (decrypt n keys.2 (maul n keys.1 ct)) = target n keys.1 ↔
+          (encSilentOption encOut (decrypt n keys.2 (maul n keys.1 ct)) = target n keys.1 ↔
             bit = true)) :
     ¬ INDCCA2On valid encMsg encOut keyGen encrypt decrypt := by
   intro hcca

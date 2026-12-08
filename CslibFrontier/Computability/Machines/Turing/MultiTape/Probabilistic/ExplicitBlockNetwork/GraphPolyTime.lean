@@ -94,7 +94,7 @@ theorem computableInPolyTime_firstAfterNum {q σ c i δ : α → ℕ}
     (hc : ComputableInPolyTime c input encUnary) (hi : ComputableInPolyTime i input encUnary)
     (hδ : ComputableInPolyTime δ input encUnary) :
     ComputableInPolyTime (fun a => firstAfterNum k (q a) (σ a) (c a) (i a) (δ a)) input
-      (encOption encUnary) :=
+      (encSilentOption encUnary) :=
   findWithInput (range.comp hq) <| bool_and' (unary_lt' (hi.comp (fst _ _)) (snd _ _)) <|
     computableInPolyTime_inWindowNum (hσ.comp (fst _ _)) (hc.comp (fst _ _))
       (hi.comp (fst _ _)) (hδ.comp (fst _ _)) (snd _ _)

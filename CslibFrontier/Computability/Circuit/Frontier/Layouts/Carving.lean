@@ -16,8 +16,8 @@ import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
 import CslibFrontier.Foundations.Probability.Gaussian.Real
 import CslibFrontier.Foundations.Probability.UnionBound
 import CslibFrontier.Foundations.Probability.WeightedSecondMoment
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.IntervalCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -69,6 +69,8 @@ public section
 
 open MeasureTheory ProbabilityTheory Real Set
 open scoped RealInnerProductSpace
+
+open SimpleGraph (closedBall)
 
 namespace Cslib.Circuits.Frontier.Carving
 
@@ -364,10 +366,9 @@ private theorem exists_greedy_flipped [Finite V] [Finite E] {G : Multigraph V E}
     have hcompl : (Sᶜ).ncard = ((insert v S)ᶜ).ncard + 1 := by
       rw [← ncard_insert_of_notMem (show v ∉ (insert v S)ᶜ by simp) (toFinite _)]
       congr 1; ext x; by_cases hx : x = v <;> simp [hx, hv]
-    have hlt : ((G.edgeCut (insert v S)).ncard : ℝ) + 1 ≤ (G.edgeCut S).ncard := by
-      exact_mod_cast (by omega : (G.edgeCut (insert v S)).ncard + 1 ≤ (G.edgeCut S).ncard)
+    have hlt : (G.edgeCut (insert v S)).ncard + 1 ≤ (G.edgeCut S).ncard := by omega
     refine ⟨by omega, by omega, ?_, ?_, by omega, by omega⟩ <;>
-      simp only [lyap, G.edgeCut_compl, hins, hcompl, Nat.cast_add, Nat.cast_one] <;> nlinarith
+      simp only [lyap, G.edgeCut_compl, hins, hcompl] <;> cast_nlinarith only [hμ, hlt]
   refine ⟨A, hA.1, hA.2.1, hA.2.2.1, hA.2.2.2.1, hA.2.2.2.2, fun v hv => ?_, fun v hv => ?_⟩ <;>
     by_contra hgt
   · obtain ⟨hlt, hle⟩ :=
@@ -383,19 +384,6 @@ end GreedyFlips
 
 section Helpers
 
-/-- Under `Measure.pi (gaussianReal 0 1)`, a unit inner-product projection has law
-`gaussianReal 0 1`. -/
-private theorem pi_gaussianReal_map_inner_unit {ι : Type*} [Fintype ι] {u : EuclideanSpace ℝ ι}
-    (hu : ‖u‖ = 1) :
-    (Measure.pi fun _ : ι => gaussianReal 0 1).map (fun ω => ⟪u, WithLp.toLp 2 ω⟫) =
-      gaussianReal 0 1 := by
-  have hcomp : (fun ω : ι → ℝ => ⟪u, WithLp.toLp 2 ω⟫) =
-      (fun x : EuclideanSpace ℝ ι => ⟪u, x⟫) ∘ WithLp.toLp 2 := rfl
-  have hnn : ‖u‖₊ ^ 2 = 1 := by
-    ext; simp [hu]
-  rw [hcomp, ← Measure.map_map (by fun_prop) (by fun_prop),
-    (measurePreserving_toLp_pi_gaussianReal ι).map_eq, stdGaussian_map_inner, hnn]
-
 /-- Under `Measure.pi (gaussianReal 0 1)`, `{ω | ⟪u, ω⟫ < t}` has probability `Φ(t)`. -/
 private theorem measureReal_inner_lt_eq_cdf {ι : Type*} [Fintype ι] {u : EuclideanSpace ℝ ι}
     (hu : ‖u‖ = 1) (t : ℝ) :
@@ -404,8 +392,8 @@ private theorem measureReal_inner_lt_eq_cdf {ι : Type*} [Fintype ι] {u : Eucli
   have := nullSingletonClass_gaussianReal (μ := 0) (v := 1) one_ne_zero
   have hpre : {ω : ι → ℝ | ⟪u, WithLp.toLp 2 ω⟫ < t} =
       (fun ω => ⟪u, WithLp.toLp 2 ω⟫) ⁻¹' Iio t := rfl
-  rw [hpre, ← map_measureReal_apply (by fun_prop) measurableSet_Iio,
-    pi_gaussianReal_map_inner_unit hu, measureReal_congr Iio_ae_eq_Iic, ← cdf_eq_real]
+  rw [hpre, (measurePreserving_inner_toLp_pi_gaussianReal_of_norm_eq_one hu).measureReal_preimage
+    measurableSet_Iio.nullMeasurableSet, measureReal_congr Iio_ae_eq_Iic, ← cdf_eq_real]
 
 /-- At a degree-`3` vertex `v` of a loopless subcubic multigraph `G`, `v` belongs to
 `lowSide G (edgeScore G q R ·) 0` with probability `1 / 2`. -/
@@ -1284,15 +1272,10 @@ private theorem bisect_compressed_zero {V E : Type*} [Finite V] [Finite E] {G : 
           1 ≤ (Q.incidenceSet B).ncard ∧ (Q.incidenceSet B).ncard ≤ 2).card : ℝ) +
         (((Finset.univ.filter fun B : cmp.blocks =>
           (Q.incidenceSet B).ncard = 3).card : ℝ) * straddleBound ρ₀ + η * h) := by
-    have hnat : ((Q.edgeCut S_Q).ncard : ℝ) ≤
-        ((2 * (Finset.univ.filter fun B : cmp.blocks =>
-            1 ≤ (Q.incidenceSet B).ncard ∧ (Q.incidenceSet B).ncard ≤ 2).card +
-          {B : cmp.blocks | ω ∈ blockStradEvent Q q R B}.ncard : ℕ) : ℝ) :=
-      Nat.cast_le.mpr (ncard_edgeCut_blockSideEvent_le cmp.quotient_maxDegreeLE q R ω)
+    have hnat := ncard_edgeCut_blockSideEvent_le cmp.quotient_maxDegreeLE q R ω
     have hst := ncard_blockStradEvent_le cmp.quotient_loopless cmp.quotient_maxDegreeLE hq hρ₀
       hρ hωS
-    push_cast at hnat
-    linarith only [hnat, hst]
+    cast_linarith only [hnat, hst]
   have hq3_le_h : ((Finset.univ.filter fun B : cmp.blocks =>
       (Q.incidenceSet B).ncard = 3).card : ℝ) ≤ h :=
     (Nat.cast_le.mpr ((Finset.card_filter_le _ _).trans_eq (by simp))).trans hcards_le_h
@@ -1401,11 +1384,10 @@ private theorem bisect_subset_zero {V E : Type*} [Finite V] [Finite E] {G : Mult
     rw [← Set.ncard_eq_toFinset_card']
     exact Nat.cast_le.mpr (ncard_le_card Y)
   have hFe_le : (Fe.card : ℝ) ≤ 3 / 2 * h := by
-    have h2r : (2 * (G.edgeCut Y).ncard : ℝ) ≤ 3 * Nat.card V := by
-      exact_mod_cast (Nat.mul_le_mul_left 2 (ncard_le_card (G.edgeCut Y))).trans
-        (two_mul_card_edges_eq_cubic hloop h3).le
+    have h2r := (Nat.mul_le_mul_left 2 (ncard_le_card (G.edgeCut Y))).trans
+      (two_mul_card_edges_eq_cubic hloop h3).le
     rw [← Set.ncard_eq_toFinset_card']
-    linarith only [h2r, (rfl : h = (Nat.card V : ℝ))]
+    cast_linarith only [h2r, (rfl : h = (Nat.card V : ℝ))]
   obtain ⟨ω, hω⟩ := exists_notMem_of_measureReal_lt_one (((measureReal_union_le _ _).trans
     (add_le_add ((measureReal_union_le _ _).trans (add_le_add hdevV hdevE)) hdevS)).trans_lt
     (by
@@ -1582,10 +1564,8 @@ private theorem exists_binTree_of_subset {V E : Type*} [Finite V] [Finite E] {G 
           simp_rw [hv3]
           rw [Finset.sum_const, smul_eq_mul, Nat.mul_comm, ← Set.ncard_eq_toFinset_card']
         exact hsum3.le
-      have hS_le_Y : (S.ncard : ℝ) ≤ (Y.ncard : ℝ) :=
-        Nat.cast_le.mpr (ncard_le_ncard hsub (toFinite Y))
-      have hcut_r : ((G.edgeCut S).ncard : ℝ) ≤ 3 * (S.ncard : ℝ) := by exact_mod_cast hcut_3S
-      calc ((G.edgeCut S).ncard : ℝ) ≤ 3 * (Y.ncard : ℝ) := by linarith
+      have hS_le_Y := ncard_le_ncard hsub (toFinite Y)
+      calc ((G.edgeCut S).ncard : ℝ) ≤ 3 * (Y.ncard : ℝ) := by cast_linarith only [hS_le_Y, hcut_3S]
         _ ≤ 3 * (α * Nat.card V) := by gcongr
         _ = (3 * α) * Nat.card V := by ring
         _ ≤ β * Nat.card V := mul_le_mul_of_nonneg_right hpeel hh_pos.le
@@ -1671,10 +1651,9 @@ private theorem exists_levelZero_partition {V E : Type*} [Finite V] [Finite E] {
       (fun v => closedBall G.toSimpleGraph v (R + 1)) (fun v => dependsOn_straddleEvent q R t₀ v)
       (fun v => card_not_disjoint_closedBall_le hdeg (by norm_num) R v) hc_pos
   have hE_card : (Fintype.card E : ℝ) = 3 / 2 * h := by
-    have hr : ((2 * Nat.card E : ℕ) : ℝ) = ((3 * Nat.card V : ℕ) : ℝ) := by
-      exact_mod_cast two_mul_card_edges_eq_cubic hloop h3
+    have hr := two_mul_card_edges_eq_cubic hloop h3
     rw [Nat.card_eq_fintype_card (α := E)] at hr
-    push_cast at hr; linarith
+    cast_linarith only [hr, (rfl : h = (Nat.card V : ℝ))]
   have hV_card : (Fintype.card V : ℝ) = h := by rw [← Nat.card_eq_fintype_card]
   rw [hE_card] at hdevE
   rw [hV_card] at hdevS
@@ -1807,12 +1786,8 @@ private theorem exists_levelZero_partition {V E : Type*} [Finite V] [Finite E] {
     exists_greedy_flipped hloop h3 hμ_lt.le A₀
   refine ⟨A, Aᶜ, disjoint_compl_right, union_compl_self A, ?_, ?_, ?_,
     hLA.trans hlyap_A₀, hLAc.trans hlyap_R₀, hminA, by simpa only [G.edgeCut_compl] using hminAc⟩
-  · have hr : (A.ncard : ℝ) + ((G.edgeCut A).ncard : ℝ) ≤
-        (A₀.ncard : ℝ) + ((G.edgeCut A₀).ncard : ℝ) := by exact_mod_cast hsumA
-    linarith only [hr, Nat.cast_nonneg (α := ℝ) (G.edgeCut A).ncard, hsum_A₀_b]
-  · have hr : ((Aᶜ).ncard : ℝ) + ((G.edgeCut A).ncard : ℝ) ≤
-        ((A₀ᶜ).ncard : ℝ) + ((G.edgeCut A₀).ncard : ℝ) := by exact_mod_cast hsumAc
-    linarith only [hr, Nat.cast_nonneg (α := ℝ) (G.edgeCut A).ncard, hsum_R₀_b]
+  · cast_linarith only [hsumA, hsum_A₀_b]
+  · cast_linarith only [hsumAc, hsum_R₀_b]
   · exact (Nat.cast_le.mpr hbA).trans hcut_carv
 
 end LevelZero
@@ -1840,7 +1815,7 @@ theorem exists_carvingWidth_le_carvingAt {t₀ : ℝ} (ht₀ : t₀ ∈ Icc (-3 
   set M₁ : ℕ := ⌈768 / δ⌉₊ + 2
   have hM₁_2 : 2 ≤ M₁ := by omega
   have hM₁_real : 768 / δ ≤ (M₁ : ℝ) := by
-    dsimp [M₁]; push_cast; linarith [Nat.le_ceil (768 / δ)]
+    dsimp [M₁]; cast_linarith only [Nat.le_ceil (768 / δ)]
   set η₁ := min (δ / 16) (1 / 1000)
   have hη₁ : 0 < η₁ := lt_min (by positivity) (by norm_num)
   have hη₁_δ : η₁ ≤ δ / 16 := min_le_left _ _

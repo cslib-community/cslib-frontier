@@ -63,13 +63,13 @@ variable {k r : ℕ} {State : Type} [Fintype State]
 @[expose] def maxEncodedRowBits (stateEncoding : State ↪ ℕ)
     (machine : MultiTapePTM k Bool State (Fin r)) : ℕ :=
   ((table stateEncoding machine).map fun row =>
-    (encPair Universal.eKey Universal.eBranches row).length).foldr max 0
+    (encProd Universal.eKey Universal.eBranches row).length).foldr max 0
 
 private theorem encoded_row_le_maxEncodedRowBits (stateEncoding : State ↪ ℕ)
     (machine : MultiTapePTM k Bool State (Fin r))
     {row : Universal.Key × Universal.Branches}
     (hrow : row ∈ table stateEncoding machine) :
-    (encPair Universal.eKey Universal.eBranches row).length ≤
+    (encProd Universal.eKey Universal.eBranches row).length ≤
       maxEncodedRowBits stateEncoding machine :=
   List.le_max_of_le (List.mem_map_of_mem hrow) le_rfl
 
@@ -94,10 +94,10 @@ theorem descLen_ofMachine_le (stateEncoding : State ↪ ℕ)
     Universal.descLen (ofMachine stateEncoding machine) ≤
       descriptionBitsBound stateEncoding machine := by
   have htable := Turing.MultiTapeTM.length_encList_le
-    (encPair Universal.eKey Universal.eBranches) (ofMachine stateEncoding machine).table
+    (encProd Universal.eKey Universal.eBranches) (ofMachine stateEncoding machine).table
     (fun _ hrow => encoded_row_le_maxEncodedRowBits stateEncoding machine hrow)
   rw [table_length_ofMachine] at htable
-  simp only [Universal.descLen, Universal.eDesc_apply, length_encPair, encUnary_apply,
+  simp only [Universal.descLen, Universal.eDesc_apply, length_encProd, encUnary_apply,
     List.length_replicate] at htable ⊢
   unfold descriptionBitsBound structuralBitsBound
   omega

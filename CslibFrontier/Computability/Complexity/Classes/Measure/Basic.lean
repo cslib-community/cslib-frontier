@@ -246,7 +246,7 @@ that the dyadic rational `dhat (r, w) / 2 ^ r` is within `2 ^ (-r)` of `d w`. -/
 structure IsPMartingale (d : List Bool → ℝ) : Prop where
   isMartingale : IsMartingale d
   exists_approx : ∃ dhat : ℕ × List Bool → ℕ,
-    ComputableInPolyTime dhat (encPair encUnary encBits) encNat ∧
+    ComputableInPolyTime dhat (encProd encUnary encBits) encNat ∧
       ∀ r w, |(dhat (r, w) : ℝ) / 2 ^ r - d w| ≤ 1 / 2 ^ r
 
 /-- A constant nonnegative natural number is a p-martingale. -/

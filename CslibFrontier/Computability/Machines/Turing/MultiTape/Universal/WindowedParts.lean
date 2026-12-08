@@ -52,7 +52,7 @@ private lemma length_eTape_cut_le (r : ℕ) (t : Tape) :
   have h₁ := one_le_length_encIntUnary t.head
   have h₂ := length_encList_take_le eSym t.left r
   have h₃ := length_encList_take_le eSym t.right (r + 1)
-  simp only [cut, eTape_apply, length_encPair, encIntUnary_zero, List.length_singleton]
+  simp only [cut, eTape_apply, length_encProd, encIntUnary_zero, List.length_singleton]
   omega
 
 /-- Pasting gives a window no longer than the two windows together. -/
@@ -61,7 +61,7 @@ private lemma length_eTape_paste_le (r : ℕ) (o i : Tape) :
   have h₁ := one_le_length_encIntUnary o.head
   have h₂ := length_encList_sublist eSym (List.drop_sublist r o.left)
   have h₃ := length_encList_sublist eSym (List.drop_sublist (r + 1) o.right)
-  simp only [paste, eTape_apply, length_encPair, encIntUnary_zero, List.length_singleton,
+  simp only [paste, eTape_apply, length_encProd, encIntUnary_zero, List.length_singleton,
     encList_append, List.length_append]
   omega
 
@@ -87,32 +87,32 @@ private lemma length_encList_zipWith_le {α β γ : Type} {encA : α ↪ List Bo
 
 /-- Cutting a window, in linear time. -/
 private lemma cut_inO : ComputableInO (fun q : ℕ × Tape => cut q.1 q.2)
-    (encPair encUnary eTape) eTape (fun q => (encPair encUnary eTape q).length)
-    fun q => (encPair encUnary eTape q).length := by
+    (encProd encUnary eTape) eTape (fun q => (encProd encUnary eTape q).length)
+    fun q => (encProd encUnary eTape q).length := by
   unfold cut
   refine .mono (by fun_prop) 32 (fun q => ?_) fun q => ?_ <;>
-  · simp only [eTape_apply, length_encPair, encUnary_apply, List.length_replicate]
+  · simp only [eTape_apply, length_encProd, encUnary_apply, List.length_replicate]
     omega
 
 /-- Pasting a window back, in linear time. -/
 private lemma paste_inO : ComputableInO (fun q : ℕ × Tape × Tape => paste q.1 q.2.1 q.2.2)
-    (encPair encUnary (encPair eTape eTape)) eTape
-    (fun q => (encPair encUnary (encPair eTape eTape) q).length)
-    fun q => (encPair encUnary (encPair eTape eTape) q).length := by
+    (encProd encUnary (encProd eTape eTape)) eTape
+    (fun q => (encProd encUnary (encProd eTape eTape) q).length)
+    fun q => (encProd encUnary (encProd eTape eTape) q).length := by
   unfold paste
   refine .mono (by fun_prop) 64 (fun q => ?_) fun q => ?_ <;>
   · have h₁ := length_encList_sublist eSym (List.drop_sublist q.1 q.2.1.left)
     have h₂ := length_encList_sublist eSym (List.drop_sublist (q.1 + 1) q.2.1.right)
-    simp only [eTape_apply, length_encPair, encUnary_apply, List.length_replicate] at *
+    simp only [eTape_apply, length_encProd, encUnary_apply, List.length_replicate] at *
     omega
 
 /-! ### Cutting and pasting all windows -/
 
 /-- **Cutting windows** of radius `r`, in time linear in the encoded windows for each window. -/
 theorem extract_inO :
-    ComputableInO (fun p : ℕ × Win => extract p.1 p.2) (encPair encUnary eWin) eWin
-      (fun p => (p.2.2.length + 1) * ((encPair encUnary eWin p).length + 1))
-      (fun p => (p.2.2.length + 1) * ((encPair encUnary eWin p).length + 1)) := by
+    ComputableInO (fun p : ℕ × Win => extract p.1 p.2) (encProd encUnary eWin) eWin
+      (fun p => (p.2.2.length + 1) * ((encProd encUnary eWin p).length + 1))
+      (fun p => (p.2.2.length + 1) * ((encProd encUnary eWin p).length + 1)) := by
   have hw := snd encUnary eWin
   have hmap := ComputableInO.mapWith (encP := encUnary) (enc := eTape) (encB := eTape) cut_inO
     (fst encUnary eWin) hw.snd'
@@ -121,15 +121,15 @@ theorem extract_inO :
   all_goals
     obtain ⟨r, s, ts⟩ := p
     have h₁ := length_encList_map_le eTape eTape (l := ts) fun t _ => length_eTape_cut_le r t
-    have h₂ : listMax (fun a => (encPair encUnary eTape (r, a)).length) ts ≤
+    have h₂ : listMax (fun a => (encProd encUnary eTape (r, a)).length) ts ≤
         2 * (encUnary r).length + 1 + (encList eTape ts).length :=
       listMax_le fun a ha => by
         have := length_le_encList_of_mem eTape ha
-        simp only [length_encPair]
+        simp only [length_encProd]
         omega
-    have hN : (encPair encUnary eWin (r, s, ts)).length =
+    have hN : (encProd encUnary eWin (r, s, ts)).length =
         2 * (encUnary r).length + 1 + (2 * (eSym s).length + 1 + (encList eTape ts).length) := by
-      simp only [length_encPair]
+      simp only [length_encProd]
     simp only [hN] at *
     nlinarith
 
@@ -144,9 +144,10 @@ private lemma zipFold_pasteOne (r : ℕ) (outer rest : List Tape) :
 
 attribute [local fun_prop] paste_inO in
 private lemma pasteOne_inO : ComputableInO (fun q : ℕ × Tape × Option Tape =>
-    pasteOne q.1 q.2.1 q.2.2) (encPair encUnary (encPair eTape (encOption eTape)))
-    (encOption eTape) (fun q => (encPair encUnary (encPair eTape (encOption eTape)) q).length)
-    fun q => (encPair encUnary (encPair eTape (encOption eTape)) q).length := by
+    pasteOne q.1 q.2.1 q.2.2) (encProd encUnary (encProd eTape (encSilentOption eTape)))
+    (encSilentOption eTape)
+    (fun q => (encProd encUnary (encProd eTape (encSilentOption eTape)) q).length)
+    fun q => (encProd encUnary (encProd eTape (encSilentOption eTape)) q).length := by
   have e : (fun q : ℕ × Tape × Option Tape => pasteOne q.1 q.2.1 q.2.2) = fun q =>
       if q.2.2.isSome then some (paste q.1 q.2.1 (q.2.2.getD default)) else none := by
     funext ⟨r, t, b⟩
@@ -155,36 +156,36 @@ private lemma pasteOne_inO : ComputableInO (fun q : ℕ × Tape × Option Tape =
   refine .mono (by fun_prop) 1024 (fun q => ?_) fun q => ?_
   all_goals
     obtain ⟨r, t, _ | i⟩ := q
-    · simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, length_encPair]
+    · simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, length_encProd]
       omega
     have hpaste := length_eTape_paste_le r t i
-    simp only [Option.isSome_some, ↓reduceIte, Option.getD_some, length_encPair, encOption_some,
-      List.length_cons] at *
+    simp only [Option.isSome_some, ↓reduceIte, Option.getD_some, length_encProd,
+      encSilentOption_some, List.length_cons] at *
     omega
 
 /-- **Pasting windows back**, in time linear in the encoded windows for each window. -/
 theorem restore_inO :
     ComputableInO (fun p : ℕ × Win × Win => restore p.1 p.2.1 p.2.2)
-      (encPair encUnary (encPair eWin eWin)) eWin
-      (fun p => (p.2.1.2.length + 1) * ((encPair encUnary (encPair eWin eWin) p).length + 1))
-      (fun p => (p.2.1.2.length + 1) * ((encPair encUnary (encPair eWin eWin) p).length + 1)) := by
+      (encProd encUnary (encProd eWin eWin)) eWin
+      (fun p => (p.2.1.2.length + 1) * ((encProd encUnary (encProd eWin eWin) p).length + 1))
+      (fun p => (p.2.1.2.length + 1) * ((encProd encUnary (encProd eWin eWin) p).length + 1)) := by
   have hzip := ComputableInO.zipFold pasteOne_inO 2 fun q i => by
     obtain ⟨r, o, w⟩ := q
     have h₁ := length_encList_zipWith_le (length_eTape_paste_le r) (o.take i) w
     have h₂ := length_encList_take_le eTape o i
     rw [zipFold_pasteOne]
-    simp only [length_encPair] at *
+    simp only [length_encProd] at *
     omega
-  have hr := fst encUnary (encPair eWin eWin)
-  have ho := (snd encUnary (encPair eWin eWin)).fst'
-  have hi := (snd encUnary (encPair eWin eWin)).snd'
+  have hr := fst encUnary (encProd eWin eWin)
+  have ho := (snd encUnary (encProd eWin eWin)).fst'
+  have hi := (snd encUnary (encProd eWin eWin)).snd'
   refine ((hi.fst'.prod (hzip.comp (hr.prod (ho.snd'.prod hi.snd')))).of_enc_eq (encOut := eWin)
     (g := fun p : ℕ × Win × Win => restore p.1 p.2.1 p.2.2) fun ⟨r, o, i⟩ => ?_).mono 16
     (fun p => ?_) fun p => ?_
   · simp only [restore, Function.comp_apply, zipFold_pasteOne]
   all_goals
     obtain ⟨r, ⟨so, o⟩, ⟨si, w⟩⟩ := p
-    simp only [length_encPair] at *
+    simp only [length_encProd] at *
     nlinarith
 
 /-! ### Halving in unary -/
@@ -220,7 +221,7 @@ private lemma isEnd_inO : ComputableInO (fun c : Option ℕ => decide (c = some 
   refine ((ComputableInO.eq eSym).comp ((of_linear (.of_eq fun _ => rfl) :
     ComputableInO (fun c : Option ℕ => c) eSym eSym _ _).prod
       (const (some 0)))).mono 8 (fun c => ?_) fun c => ?_ <;>
-  · simp only [length_encPair, encOption_some, encUnary_apply, List.length_cons,
+  · simp only [length_encProd, encSilentOption_some, encUnary_apply, List.length_cons,
       List.length_replicate]
     nlinarith
 
@@ -242,7 +243,7 @@ private lemma inSym_inO : ComputableInO inSym eSym eSym
     hsome (const none))).of_enc_eq (g := inSym) fun c => by rw [inSym_eq]; rfl).mono 4
     (fun c => ?_) fun c => ?_ <;>
   · have : (eSym c).length ≤ ((eSym c).length + 1) ^ 2 := by nlinarith
-    have : (encOption encUnary c).length = (eSym c).length := rfl
+    have : (encSilentOption encUnary c).length = (eSym c).length := rfl
     split_ifs <;> omega
 
 /-! #### The step -/
@@ -270,11 +271,11 @@ private lemma moveIn_eq (t : Tape) (p p' : ℕ) : moveIn t p p' =
 
 /-- Reassembling the windowed configuration after a step, in quadratic time. -/
 private lemma wFin_inO : ComputableInO wFin
-    (encPair (encPair eTape encNat) (encPair eCfg eSym)) (encPair eWin eSym)
-    (fun y => ((encPair (encPair eTape encNat) (encPair eCfg eSym) y).length + 1) ^ 2)
-    fun y => (encPair (encPair eTape encNat) (encPair eCfg eSym) y).length := by
-  have hy₁ := fst (encPair eTape encNat) (encPair eCfg eSym)
-  have hy₂ := snd (encPair eTape encNat) (encPair eCfg eSym)
+    (encProd (encProd eTape encNat) (encProd eCfg eSym)) (encProd eWin eSym)
+    (fun y => ((encProd (encProd eTape encNat) (encProd eCfg eSym) y).length + 1) ^ 2)
+    fun y => (encProd (encProd eTape encNat) (encProd eCfg eSym) y).length := by
+  have hy₁ := fst (encProd eTape encNat) (encProd eCfg eSym)
+  have hy₂ := snd (encProd eTape encNat) (encProd eCfg eSym)
   have ht := hy₁.fst'
   have hp := hy₁.snd'
   have hf := hy₂.fst'.of_enc_eq (encOut := eCfgFields)
@@ -296,7 +297,7 @@ private lemma wFin_inO : ComputableInO wFin
     obtain ⟨⟨t, p⟩, ⟨s, p', ws⟩, o⟩ := y
     have h₁ := length_encNat_add_le p 1
     have h₂ := length_encNat_add_le p' 1
-    simp only [Function.comp_apply, length_encPair, eCfg_apply] at *
+    simp only [Function.comp_apply, length_encProd, eCfg_apply] at *
     split_ifs <;> nlinarith
 
 /-! #### Sizes -/
@@ -311,36 +312,36 @@ private lemma length_read_headD_le (l : List Tape) :
     omega
 
 private lemma length_eWCtx_wCtx_le (x : Desc × Win) :
-    (eWCtx (wCtx x)).length ≤ 4 * (encPair eDesc eWin x).length + 8 := by
+    (eWCtx (wCtx x)).length ≤ 4 * (encProd eDesc eWin x).length + 8 := by
   have h₁ := length_inSym_le (wHead x).read
   have h₂ := length_read_headD_le x.2.2
   have h₃ := length_encList_sublist eTape (List.tail_sublist x.2.2)
   have h₄ : (encNat (inPos (wHead x).read)).length ≤ 1 :=
-    (length_encNat_le _).trans (inPos_le _)
-  simp only [wCtx, wHead, eCfg_apply, length_encPair] at *
+    (length_encNat_le_self _).trans (inPos_le _)
+  simp only [wCtx, wHead, eCfg_apply, length_encProd] at *
   omega
 
 private lemma wTime_wCtx_le (x : Desc × Win) :
-    wTime (wCtx x) ≤ 32 * ((encPair eDesc eWin x).length + 1) ^ 3 := by
+    wTime (wCtx x) ≤ 32 * ((encProd eDesc eWin x).length + 1) ^ 3 := by
   have hW := length_eWCtx_wCtx_le x
   have h₁ : (wCtx x).1.2.workTapes.length ≤ (encList eTape x.2.2).length := by
     have := length_le_length_encList eTape x.2.2
     simp only [wCtx, List.length_tail]
     omega
   have h₂ : (wCtx x).1.1.table.length ≤ (eDesc x.1).length := by
-    have := length_le_length_encList (encPair eKey eAct) x.1.table
-    simp only [wCtx, eDesc_apply, length_encPair]
+    have := length_le_length_encList (encProd eKey eAct) x.1.table
+    simp only [wCtx, eDesc_apply, length_encProd]
     omega
   have h₃ : (encNat (wCtx x).1.2.inputPos).length ≤ 1 :=
-    (length_encNat_le _).trans (inPos_le _)
-  have hN : (encList eTape x.2.2).length + (eDesc x.1).length ≤ (encPair eDesc eWin x).length := by
-    simp only [length_encPair]
+    (length_encNat_le_self _).trans (inPos_le _)
+  have hN : (encList eTape x.2.2).length + (eDesc x.1).length ≤ (encProd eDesc eWin x).length := by
+    simp only [length_encProd]
     omega
-  have hD : (eDesc (wCtx x).1.1).length ≤ (encPair eDesc eWin x).length := by
-    simp only [wCtx, length_encPair]
+  have hD : (eDesc (wCtx x).1.1).length ≤ (encProd eDesc eWin x).length := by
+    simp only [wCtx, length_encProd]
     omega
   unfold wTime
-  generalize (encPair eDesc eWin x).length = N at *
+  generalize (encProd eDesc eWin x).length = N at *
   generalize (eWCtx (wCtx x)).length = W at *
   generalize (eDesc (wCtx x).1.1).length = D at *
   generalize (encNat (wCtx x).1.2.inputPos).length = P at *
@@ -356,8 +357,8 @@ step, in cubic time and linear space. -/
 private lemma wArgs_inO : ComputableInO
     (fun x : Desc × Win => ((wHead x, inPos (wHead x).read),
       stepWith (wCtx x).1.1 (wCtx x).1.2 (wCtx x).2))
-    (encPair eDesc eWin) (encPair (encPair eTape encNat) (encPair eCfg eSym))
-    (fun x => ((encPair eDesc eWin x).length + 1) ^ 3) fun x => (encPair eDesc eWin x).length := by
+    (encProd eDesc eWin) (encProd (encProd eTape encNat) (encProd eCfg eSym))
+    (fun x => ((encProd eDesc eWin x).length + 1) ^ 3) fun x => (encProd eDesc eWin x).length := by
   have hd := fst eDesc eWin
   have hw := snd eDesc eWin
   have hhead := (ComputableInDegree.listHeadD eTape default).inO_one.comp_linear hw.snd'
@@ -376,10 +377,10 @@ private lemma wArgs_inO : ComputableInO
     have h₁ := length_read_headD_le x.2.2
     have h₂ := wTime_wCtx_le x
     have h₃ := length_eWCtx_wCtx_le x
-    have hL : (encList eTape x.2.2).length ≤ (encPair eDesc eWin x).length := by
-      simp only [length_encPair]; omega
+    have hL : (encList eTape x.2.2).length ≤ (encProd eDesc eWin x).length := by
+      simp only [length_encProd]; omega
     simp only [Function.comp_apply] at *
-    generalize (encPair eDesc eWin x).length = N at *
+    generalize (encProd eDesc eWin x).length = N at *
     generalize (eSym (x.2.2.headD default).read).length = C at *
     generalize wTime (wCtx x) = Wt at *
     generalize (eWCtx (wCtx x)).length = W at *
@@ -391,9 +392,9 @@ private lemma wArgs_inO : ComputableInO
 
 /-- **A windowed step**, in time cubic in the encoded description and windows. -/
 theorem wstep_inO :
-    ComputableInO (fun p : Desc × Win => wstep p.1 p.2) (encPair eDesc eWin) (encPair eWin eSym)
-      (fun p => ((encPair eDesc eWin p).length + 1) ^ 3)
-      (fun p => ((encPair eDesc eWin p).length + 1) ^ 3) := by
+    ComputableInO (fun p : Desc × Win => wstep p.1 p.2) (encProd eDesc eWin) (encProd eWin eSym)
+      (fun p => ((encProd eDesc eWin p).length + 1) ^ 3)
+      (fun p => ((encProd eDesc eWin p).length + 1) ^ 3) := by
   obtain ⟨c, hc⟩ := wArgs_inO.length_le
   have hw := snd eDesc eWin
   have hempty := (ComputableInDegree.listIsEmpty eTape).inO_one.comp_linear hw.snd'
@@ -402,8 +403,8 @@ theorem wstep_inO :
     (4 * (c + 2) ^ 2) (fun x => ?_) fun x => ?_
   all_goals
     have h := hc x
-    generalize (encPair eDesc eWin x).length = N at *
-    generalize (encPair (encPair eTape encNat) (encPair eCfg eSym) _).length = G at *
+    generalize (encProd eDesc eWin x).length = N at *
+    generalize (encProd (encProd eTape encNat) (encProd eCfg eSym) _).length = G at *
     have hG : G + 1 ≤ (c + 1) * (N + 1) := by nlinarith
     have hG2 := Nat.mul_le_mul hG hG
     have h₁ : (N + 1) ^ 2 ≤ (N + 1) ^ 3 := Nat.pow_le_pow_right (Nat.succ_pos _) (by omega)

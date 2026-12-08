@@ -14,6 +14,7 @@ public import CslibFrontier.Crypto.Computational.RSAUnitInversion
 public import Mathlib.Data.Nat.Dist
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 
@@ -67,7 +68,7 @@ The statements differ from the book's in four ways.
 
 * The bound is `≤`, where the proof shows `CRadv[A, H_rsa] = uRSAadv[B', ℓ, e]`. `rsaHashToRSA`
   does not test the pair it receives, so it also wins on some pairs that the collision game
-  rejects: `encPair encNat encNat (1, 0) ++ [false]` is not a valid word, but it decodes to
+  rejects: `encProd encNat encNat (1, 0) ++ [false]` is not a valid word, but it decodes to
   `(1, 0)`. The bound (10.3) needs only `≤`.
 * The domain `ℤₙ* × I_e` is a set of words. `validRSAHashInput` requires the word to be the
   encoding of the pair it decodes to, so that distinct valid words are distinct pairs.
@@ -116,7 +117,7 @@ enc_structure encRSAHashKey : RSAHashKey where
   publicKey : encRSAPublicKey, base : encNat
 
 /-- Messages of the RSA hash are read as pairs of binary numbers. -/
-@[expose] def rsaHashDecoder : Decoder (encPair encNat encNat) := Decoder.nat.pair Decoder.nat
+@[expose] def rsaHashDecoder : Decoder (encProd encNat encNat) := Decoder.nat.pair Decoder.nat
 
 /-- The key law of the RSA hash ([BonehShoup2023], §10.6.2, p. 415): draw `desc ← gen n` and a
 uniform unit `y` modulo `N`, and return the public key with base `y`. -/
@@ -134,7 +135,7 @@ noncomputable def rsaHashSetup (gen : RSAGen) (n : ℕ) : PMF RSAHashKey := do
 /-- The domain `ℤₙ* × I_e` of the RSA hash ([BonehShoup2023], §10.6.2, p. 415) on words: `m` is
 the encoding of the pair `(a, b)` it decodes to, `a < N` is coprime to `N`, and `b < e`. -/
 @[expose] def validRSAHashInput (_n : ℕ) (k : RSAHashKey) (m : List Bool) : Bool :=
-  (encPair encNat encNat (rsaHashDecoder.decode m) == m) &&
+  (encProd encNat encNat (rsaHashDecoder.decode m) == m) &&
     decide ((rsaHashDecoder.decode m).1 < k.publicKey.N) &&
     decide (Nat.Coprime (rsaHashDecoder.decode m).1 k.publicKey.N) &&
     decide ((rsaHashDecoder.decode m).2 < k.publicKey.e)
@@ -228,12 +229,12 @@ theorem computableInPolyTime_rsaHashRoot {α : Type} {enc : α ↪ List Bool}
 /-- `rsaHashToRSA A` is a PPT `RSAInverter` whenever the collision finder `A` is PPT on
 `(1ⁿ, k)`. -/
 theorem isPPT_rsaHashToRSA {A : CollisionFinderFor RSAHashKey}
-    (hA : IsPPTOn (encPair encUnary encRSAHashKey) (encPair encBits encBits)
+    (hA : IsPPTOn (encProd encUnary encRSAHashKey) (encProd encBits encBits)
       (fun p => A p.1 p.2)) : (rsaHashToRSA A).IsPPT := by
   have hrun := hA.preprocess
     (prepare := fun x : RSAInput => (x.secParam, (⟨x.publicKey, x.challenge⟩ : RSAHashKey)))
     (by fun_prop)
-  have hsnd := ComputableInPolyTime.snd encRSAInput (encPair encBits encBits)
+  have hsnd := ComputableInPolyTime.snd encRSAInput (encProd encBits encBits)
   have hd₁ := rsaHashDecoder.computableInPolyTime.comp hsnd.fst'
   have hd₂ := rsaHashDecoder.computableInPolyTime.comp hsnd.snd'
   have hroot := computableInPolyTime_rsaHashRoot
@@ -249,11 +250,11 @@ theorem isPPT_rsaHashToRSA {A : CollisionFinderFor RSAHashKey}
 /-- The RSA hash is computable in polynomial time from the key and the word. -/
 theorem computableInPolyTime_rsaHash :
     ComputableInPolyTime (fun p : RSAHashKey × List Bool => rsaHash p.1 p.2)
-      (encPair encRSAHashKey encBits) encNat := by
+      (encProd encRSAHashKey encBits) encNat := by
   have hd := rsaHashDecoder.computableInPolyTime.comp
     (ComputableInPolyTime.snd encRSAHashKey encBits)
   have hN : ComputableInPolyTime (fun p : RSAHashKey × List Bool => p.1.publicKey.N)
-      (encPair encRSAHashKey encBits) encNat := by fun_prop
+      (encProd encRSAHashKey encBits) encNat := by fun_prop
   exact ComputableInPolyTime.binary_mod'
     (ComputableInPolyTime.binary_mul'
       (computableInPolyTime_powMod hN hd.fst' (by fun_prop))
@@ -263,11 +264,11 @@ theorem computableInPolyTime_rsaHash :
 theorem computableInPolyTime_validRSAHashInput :
     ComputableInPolyTime
       (fun p : (ℕ × RSAHashKey) × List Bool => validRSAHashInput p.1.1 p.1.2 p.2)
-      (encPair (encPair encUnary encRSAHashKey) encBits) encBool := by
+      (encProd (encProd encUnary encRSAHashKey) encBits) encBool := by
   have hd := rsaHashDecoder.computableInPolyTime.comp
-    (ComputableInPolyTime.snd (encPair encUnary encRSAHashKey) encBits)
+    (ComputableInPolyTime.snd (encProd encUnary encRSAHashKey) encBits)
   have hN : ComputableInPolyTime (fun p : (ℕ × RSAHashKey) × List Bool => p.1.2.publicKey.N)
-      (encPair (encPair encUnary encRSAHashKey) encBits) encNat := by fun_prop
+      (encProd (encProd encUnary encRSAHashKey) encBits) encNat := by fun_prop
   exact (((hd.encoding_comp.beq (ComputableInPolyTime.snd _ _)).bool_and'
     (hd.fst'.binary_lt' hN)).bool_and'
     (ComputableInPolyTime.decide_eq' (hd.fst'.binary_gcd' hN) (.const 1))).bool_and'
@@ -298,7 +299,7 @@ private theorem rsaEval_rsaHashRoot_of_isCollisionFor (desc : RSADesc) (he : des
     have haa : a = a' := congrArg Fin.val ((rsaEval_bijective_fin desc).injective
       (a₁ := ⟨a, ha₁⟩) (a₂ := ⟨a', ha₂⟩)
       (Fin.ext (Nat.ModEq.cancel_right_of_coprime (hyN.pow_left b).symm (hbb ▸ hmod))))
-    exact hne (hc₁.symm.trans ((congrArg (encPair encNat encNat) (Prod.ext haa hbb)).trans hc₂))
+    exact hne (hc₁.symm.trans ((congrArg (encProd encNat encNat) (Prod.ext haa hbb)).trans hc₂))
   have hef : Nat.Coprime desc.e (b.dist b') :=
     (Nat.Prime.coprime_iff_not_dvd he).mpr
       (Nat.not_dvd_of_pos_of_lt (Nat.dist_pos_of_ne hbb') (by unfold Nat.dist; omega))
@@ -318,10 +319,8 @@ theorem succProbability_collisionGameFor_rsaHash_le_rsaUnitInversionGame (gen : 
       Game.succProbability (rsaUnitInversionGame gen (rsaHashToRSA A) n) := by
   refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_
   rw [rsaUnitInversionGame_eq]
-  dsimp only [collisionGameFor, Game.withSetup, collisionExperiment, rsaHashSetup,
-    rsaHashToRSA, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_map,
-    PMF.bind_bind, PMF.pure_bind, PMF.bind_map, Function.comp_def]
+  dsimp only [collisionGameFor, Game.withSetup, collisionExperiment, rsaHashSetup, rsaHashToRSA]
+  simp only [pmf_norm]
   refine PMF.bind_apply_mono_on_support (gen n) true fun desc hdesc => ?_
   have hinj := (rsaEval_bijective_fin desc).injective
   have hchal (x : (ZMod desc.modulus)ˣ) :

@@ -105,7 +105,7 @@ length `n` taking at most `(n + 1) * (2 * n + 1)` bits: at most `n + 1` instance
 in the list encoding. -/
 theorem exists_advice_polyTime_of_mem_PSel {α : Type} {enc : α ↪ List Bool} {A : Set α}
     (hA : A ∈ PSel enc) :
-    ∃ D : List α × α → Bool, ComputableInPolyTime D (encPair (encList enc) enc) encBool ∧
+    ∃ D : List α × α → Bool, ComputableInPolyTime D (encProd (encList enc) enc) encBool ∧
       ∃ adv : ℕ → List α, (∀ n, (encList enc (adv n)).length ≤ (n + 1) * (2 * n + 1)) ∧
         ∀ a, a ∈ A ↔ D (adv (enc a).length, a) = true := by
   classical
@@ -114,10 +114,10 @@ theorem exists_advice_polyTime_of_mem_PSel {α : Type} {enc : α ↪ List Bool} 
   refine ⟨fun p => p.1.any fun y => decide (f p.2 y = p.2 ∨ f y p.2 = p.2), ?_, adv,
     fun n => ?_, fun a => ?_⟩
   · have hx : ComputableInPolyTime (fun q : (List α × α) × α => q.1.2)
-        (encPair (encPair (encList enc) enc) enc) enc :=
+        (encProd (encProd (encList enc) enc) enc) enc :=
       (ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _)
     have hy : ComputableInPolyTime (fun q : (List α × α) × α => q.2)
-        (encPair (encPair (encList enc) enc) enc) enc := ComputableInPolyTime.snd _ _
+        (encProd (encProd (encList enc) enc) enc) enc := ComputableInPolyTime.snd _ _
     exact ComputableInPolyTime.anyWithInput (ComputableInPolyTime.fst _ _)
       (ComputableInPolyTime.decide_or
         (ComputableInPolyTime.decide_eq' (hf.comp (hx.prod hy)) hx)
@@ -139,6 +139,6 @@ theorem PSel_subset_PPolyOn {α : Type} {enc : α ↪ List Bool} : PSel enc ⊆ 
   refine ⟨{x | delimit (encList enc (adv x.length)) ++ x ∈ M}, PPoly.of_advice hM _
     ((show PolynomiallyBounded fun n => (n + 1) * (2 * n + 1) by fun_prop).mono_of_le hadv)
     (fun _ => Iff.rfl), fun a => ?_⟩
-  exact (hA a).trans ((hDM (adv (enc a).length, a)).trans (by rw [encPair_apply]; rfl))
+  exact (hA a).trans ((hDM (adv (enc a).length, a)).trans (by rw [encProd_apply]; rfl))
 
 end Cslib.Complexity

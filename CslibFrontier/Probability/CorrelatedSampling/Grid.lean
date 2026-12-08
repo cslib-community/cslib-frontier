@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.Symmetry
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Data.Fintype.Perm
 
@@ -107,21 +108,6 @@ theorem first_of_subset (σ : Enumeration β) {S T : Finset β} (hS : S.Nonempty
     (hST : S ⊆ T) (h : first σ T hT ∈ S) : first σ S hS = first σ T hT :=
   (first_eq_iff σ hS).2 ⟨h, fun i hi => ((first_eq_iff σ hT).1 rfl).2 i (hST hi)⟩
 
-/-- All elements of `S` are equally likely to come first: each is first in the same number of
-enumerations. -/
-private theorem card_first_eq (S : Finset β) (hS : S.Nonempty) {a b : β} (ha : a ∈ S)
-    (hb : b ∈ S) :
-    #(univ.filter fun σ : Enumeration β => first σ S hS = b) =
-      #(univ.filter fun σ : Enumeration β => first σ S hS = a) := by
-  have hτ : ∀ y, Equiv.swap b a y ∈ S ↔ y ∈ S := fun y => by
-    rw [Equiv.swap_apply_def]
-    split_ifs with h₁ h₂ <;> simp_all
-  refine card_equiv (Equiv.equivCongr (Equiv.refl _) (Equiv.swap b a)) fun σ => ?_
-  change σ ∈ _ ↔ σ.trans (Equiv.swap b a) ∈ _
-  simp only [mem_filter, mem_univ, true_and, first_trans σ hS _ hτ]
-  rw [← (Equiv.swap b a).eq_symm_apply]
-  simp
-
 /-- **The first element is uniform.** Under a uniformly random enumeration, the first element of
 `S` lies in `R` with probability `#(S ∩ R) / #S`. -/
 theorem toOuterMeasure_first_mem (S : Finset β) (hS : S.Nonempty) (R : Set β)
@@ -129,26 +115,18 @@ theorem toOuterMeasure_first_mem (S : Finset β) (hS : S.Nonempty) (R : Set β)
     ((PMF.uniformOfFintype (Enumeration β)).toOuterMeasure {σ | first σ S hS ∈ R}).toReal =
       #(S.filter (· ∈ R)) / #S := by
   classical
-  obtain ⟨a, ha⟩ := id hS
-  set F := #(univ.filter fun σ : Enumeration β => first σ S hS = a) with hF
-  have hfib : ∀ t ⊆ S, #(univ.filter fun σ : Enumeration β => first σ S hS ∈ t) = #t * F := by
-    intro t ht
-    rw [card_eq_sum_card_fiberwise (s := univ.filter fun σ => first σ S hS ∈ t)
-      (f := fun σ => first σ S hS) (t := t) (fun σ hσ => (mem_filter.1 hσ).2),
-      sum_congr rfl fun b hb => ?_, sum_const, smul_eq_mul]
-    rw [filter_filter, hF, ← card_first_eq S hS ha (ht hb)]
-    exact congrArg card (filter_congr fun σ _ => ⟨And.right, fun h => ⟨h ▸ hb, h⟩⟩)
-  have hall := hfib S Subset.rfl
-  rw [filter_true_of_mem fun σ _ => first_mem σ hS, card_univ] at hall
-  have hfilter : (univ.filter fun σ : Enumeration β => σ ∈ {σ | first σ S hS ∈ R}) =
-      univ.filter fun σ => first σ S hS ∈ S.filter (· ∈ R) :=
-    Finset.ext fun σ => by simp [first_mem]
-  rw [PMF.toOuterMeasure_uniformOfFintype_toReal, hall, hfilter,
-    hfib (S.filter (· ∈ R)) (filter_subset _ _)]
-  have hF : (F : ℝ) ≠ 0 :=
-    Nat.cast_ne_zero.2 (Nat.pos_of_mul_pos_left (hall ▸ Fintype.card_pos : 0 < #S * F)).ne'
-  push_cast
-  field_simp
+  have hmap : (PMF.uniformOfFintype (Enumeration β)).map (fun σ => first σ S hS) =
+      PMF.uniformOfFinset S hS :=
+    PMF.uniformOfFintype_map_eq_uniformOfFinset_of_equiv _ S hS (fun σ => first_mem σ hS)
+      fun a ha b hb => by
+        have hτ : ∀ y, Equiv.swap a b y ∈ S ↔ y ∈ S := fun y => by
+          rw [Equiv.swap_apply_def]; split_ifs <;> simp_all
+        refine ⟨Equiv.equivCongr (Equiv.refl _) (Equiv.swap a b), fun σ => ?_⟩
+        change first (σ.trans (Equiv.swap a b)) S hS = b ↔ first σ S hS = a
+        rw [first_trans σ hS _ hτ, ← (Equiv.swap a b).eq_symm_apply]
+        simp
+  rw [show {σ | first σ S hS ∈ R} = (fun σ => first σ S hS) ⁻¹' R from rfl,
+    ← PMF.toOuterMeasure_map_apply, hmap, PMF.toOuterMeasure_uniformOfFinset_toReal]
 
 end First
 

@@ -206,10 +206,10 @@ def body : Code .standard 128 :=
   let n₀ := slot 2
   let n₁ := slot 4
   let n₂ := slot 6
-  let skip := Code.op (B := Basis.standard) (.copy f f)
-  .seq popFrame (.branch (.eq f zero) skip
-    (.branch (.eq n₀ zero) skip (.branch (.eq n₁ zero) skip
-      (.branch (.eq n₂ zero) skip (.seq visit pushChildren)))))
+  let selfCopy := Code.op (B := Basis.standard) (.copy f f)
+  .seq popFrame (.branch (.eq f zero) selfCopy
+    (.branch (.eq n₀ zero) selfCopy (.branch (.eq n₁ zero) selfCopy
+      (.branch (.eq n₂ zero) selfCopy (.seq visit pushChildren)))))
 
 /-- The actual pending-word stack, including zero-fuel and empty entries, controls the loop. -/
 def loop : Code .standard 128 := .loop (.lt zero (registers WordStack.len)) body

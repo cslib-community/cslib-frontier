@@ -93,7 +93,7 @@ def IsAMGameVerifier (enc : α ↪ List Bool) (G : List (GamePlayer × Polynomia
 [Babai and Moran][BabaiMoran1988]. -/
 def AMGameClass (enc : α ↪ List Bool) (π : List GamePlayer) : Set (Set α) :=
   {A | ∃ (G : List (GamePlayer × Polynomial ℕ)) (V : α × List Bool → Bool),
-    G.map Prod.fst = π ∧ ComputableInPolyTime V (encPair enc encBits) encBool ∧
+    G.map Prod.fst = π ∧ ComputableInPolyTime V (encProd enc encBits) encBool ∧
       IsAMGameVerifier enc G V A}
 
 /-- `AM[k]`: `k` alternating moves, Arthur (verifier) first. -/
@@ -317,17 +317,17 @@ theorem MAk_two {enc : α ↪ List Bool} : MAk enc 2 = MA enc := AMGameClass_mer
 /-- Prepending a polynomially bounded existential quantifier over words prepends a Merlin move
 to a public-coin game. -/
 theorem mem_AMGameClass_cons_merlin {enc : α ↪ List Bool} {B : Set (α × List Bool)}
-    {π : List GamePlayer} (hB : B ∈ AMGameClass (encPair enc encBits) π) (p : Polynomial ℕ) :
+    {π : List GamePlayer} (hB : B ∈ AMGameClass (encProd enc encBits) π) (p : Polynomial ℕ) :
     {a | ∃ w : List Bool, w.length = p.eval (enc a).length ∧ (a, w) ∈ B} ∈
       AMGameClass enc (.prover :: π) := by
   obtain ⟨G, VB, hG, hVB, hB'⟩ := hB
   set L : Polynomial ℕ := 2 * Polynomial.X + 1 + p with hLdef
   have hL (a : α) (y : Fin (p.eval (enc a).length) → Bool) :
-      (encPair enc encBits (a, List.ofFn y)).length = L.eval (enc a).length := by
-    simp only [length_encPair, encBits_apply, List.length_ofFn, hLdef, Polynomial.eval_add,
+      (encProd enc encBits (a, List.ofFn y)).length = L.eval (enc a).length := by
+    simp only [length_encProd, encBits_apply, List.length_ofFn, hLdef, Polynomial.eval_add,
       Polynomial.eval_mul, Polynomial.eval_X, Polynomial.eval_one, Polynomial.eval_ofNat]
   have hp : ComputableInPolyTime (fun x : α × List Bool => p.eval (enc x.1).length)
-      (encPair enc encBits) encUnary :=
+      (encProd enc encBits) encUnary :=
     ((ComputableInPolyTime.unary_eval p).comp (.encoding_length enc)).comp (.fst _ _)
   refine ⟨(.prover, p) :: G.map (fun x => (x.1, x.2.comp L)),
     fun x => VB ((x.1, x.2.take (p.eval (enc x.1).length)),

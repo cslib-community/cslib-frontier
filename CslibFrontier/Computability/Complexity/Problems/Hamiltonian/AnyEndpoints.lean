@@ -99,15 +99,15 @@ private theorem isVerifier_anyVerifier {r : Graph → ℕ → ℕ → Bool} {R :
 /-- The verifier of `isVerifier_anyVerifier` is polynomial-time for a polynomial-time edge test. -/
 private theorem computableInPolyTime_anyVerifier {r : Graph → ℕ → ℕ → Bool}
     (hr : ComputableInPolyTime (fun q : (Graph × ℕ) × ℕ => r q.1.1 q.1.2 q.2)
-      (encPair (encPair encGraph encNat) encNat) encBool) :
+      (encProd (encProd encGraph encNat) encNat) encBool) :
     ComputableInPolyTime
       (Graph.verifyOrdering (fun G => G.vertices) fun G p =>
         decide (p ≠ []) && Graph.chainBool (r G) p)
-      (encPair encGraph encBits) encBool := by
+      (encProd encGraph encBits) encBool := by
   have hproj : ComputableInPolyTime
       (fun q : ((Graph × List ℕ) × ℕ) × ℕ => ((q.1.1.1, q.1.2), q.2))
-      (encPair (encPair (encPair encGraph (encList encNat)) encNat) encNat)
-      (encPair (encPair encGraph encNat) encNat) := by
+      (encProd (encProd (encProd encGraph (encList encNat)) encNat) encNat)
+      (encProd (encProd encGraph encNat) encNat) := by
     fun_prop
   refine Graph.computableInPolyTime_verifyOrdering (by unfold encGraph; fun_prop)
     (bool_and' ?_ (Graph.computableInPolyTime_chainBool (hr.comp hproj) (snd _ _)))
@@ -157,7 +157,7 @@ theorem isVerifier : IsVerifier encGraph (Polynomial.X ^ 2) verifier DirHamPathA
 /-- The `DirHamPathAny` verifier is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_verifier :
-    ComputableInPolyTime verifier (encPair encGraph encBits) encBool :=
+    ComputableInPolyTime verifier (encProd encGraph encBits) encBool :=
   computableInPolyTime_anyVerifier Graph.computableInPolyTime_arcBool
 
 /-- `DirHamPathAny` belongs to `NP`. -/
@@ -423,7 +423,7 @@ theorem isVerifier : IsVerifier encGraph (Polynomial.X ^ 2) verifier HamPathAny 
 /-- The `HamPathAny` verifier is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_verifier :
-    ComputableInPolyTime verifier (encPair encGraph encBits) encBool :=
+    ComputableInPolyTime verifier (encProd encGraph encBits) encBool :=
   computableInPolyTime_anyVerifier Graph.computableInPolyTime_adjBool
 
 /-- `HamPathAny` belongs to `NP`. -/

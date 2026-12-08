@@ -175,7 +175,7 @@ theorem accepts_iff_alternation (atm : MultiTapeATM k Bool State) {input : List 
     atm.Accepts input ↔ Alternation true (List.replicate (2 * t) 1)
       fun w => atm.strict.runClosedCoins w input = [true] := by
   rw [accepts_iff_acceptsWithin ht,
-    acceptsWithin_iff_alternation atm fun _ hlen => state_stepCoins_eq_none ht hlen]
+    acceptsWithin_iff_alternation atm fun _ hlen => atm.toPTM.halted_stepCoins ht hlen.ge]
   exact alternation_congr fun w => by
     rw [MultiTapePTM.runClosedCoins, MultiTapePTM.tapes_runClosedConfigFromCoins,
       initialConfig_strict]
@@ -231,7 +231,7 @@ variable {α : Type} {enc : α ↪ List Bool} {A : Set α}
 /-- **Every problem in `AP` has a polynomial-time game verifier.** -/
 theorem exists_isGameVerifier_of_mem_AP (h : A ∈ AP enc) :
     ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-      ComputableInPolyTime V (encPair enc encBits) encBool ∧ IsGameVerifier enc p V A := by
+      ComputableInPolyTime V (encProd enc encBits) encBool ∧ IsGameVerifier enc p V A := by
   obtain ⟨t, ht, k, State, hfinite, atm, hdecides⟩ := h
   obtain ⟨c, d, hle⟩ := ht.exists_le
   exact ⟨_, atm.gameVerifier enc, atm.computableInPolyTime_gameVerifier,

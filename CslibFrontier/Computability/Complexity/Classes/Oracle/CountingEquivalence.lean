@@ -66,7 +66,7 @@ theorem PWithPPOracle_subset_PWithSharpPOracle :
   rintro L ⟨β, encβ, B, hB, program, hprogram, hL⟩
   obtain ⟨f, hf, p, hp⟩ := exists_SharpP_testBit_of_mem_PP hB
   let request : List Bool → List Bool :=
-    fun w => encPair encBits encNat (w, p.eval w.length)
+    fun w => encProd encBits encNat (w, p.eval w.length)
   have hrequest : ComputableInPolyTime request encBits encBits :=
     ComputableInPolyTime.encoding_comp
       (ComputableInPolyTime.id'.prod

@@ -54,16 +54,16 @@ variable [Finite Q]
 
 /-- Every numeric argument is binary; the decoded windows remain explicit fixed tape families. -/
 @[expose] noncomputable def encArgs : Args k Q ↪ List Bool :=
-  encPair encNat (encPair encNat (encPair (encPair encNat encNat) encRawResult))
+  encProd encNat (encProd encNat (encProd (encProd encNat encNat) encRawResult))
 
 /-- All initialization is charged to actual encoded arguments. The certificate is uniform in
 input length, block width and both binary parts of the signed origin. -/
 theorem load_inSpace : ComputableInSpace (load (k := k) (Q := Q)) encArgs encConfig
     (fun a => (encArgs a).length) := by
   classical
-  have hN := fst encNat (encPair encNat (encPair (encPair encNat encNat)
+  have hN := fst encNat (encProd encNat (encProd (encProd encNat encNat)
     (encRawResult (k := k) (Q := Q))))
-  have hrest := snd encNat (encPair encNat (encPair (encPair encNat encNat)
+  have hrest := snd encNat (encProd encNat (encProd (encProd encNat encNat)
     (encRawResult (k := k) (Q := Q))))
   have hb := hrest.fst'
   have horigin := hrest.snd'.fst'

@@ -139,17 +139,12 @@ theorem rel_edgePartition_iff_reachable {n : ℕ} {W : Type}
     (es : List (WeightedEdge n W)) (x y : Fin n) :
     (edgePartition es).rel x y = true ↔ (toSimpleGraph es).Reachable x y := by
   rw [rel_edgePartition_iff_eqvGen]
-  refine ⟨fun h => ?_, ?_⟩
-  · induction h with
-    | rel u v huv =>
-      obtain ⟨e, he, rfl, rfl⟩ := huv
-      rcases eq_or_ne e.u e.v with heq | hne
-      · rw [heq]
-      · exact SimpleGraph.Adj.reachable ((toSimpleGraph_adj es e.u e.v).mpr
-          ⟨List.mem_map_of_mem he, hne⟩)
-    | refl _ => exact SimpleGraph.Reachable.rfl
-    | symm _ _ _ ih => exact ih.symm
-    | trans _ _ _ _ _ ih₁ ih₂ => exact ih₁.trans ih₂
+  refine ⟨fun h => (SimpleGraph.reachable_is_equivalence _).eqvGen_iff.mp (h.mono ?_), ?_⟩
+  · rintro _ _ ⟨e, he, rfl, rfl⟩
+    rcases eq_or_ne e.u e.v with heq | hne
+    · rw [heq]
+    · exact SimpleGraph.Adj.reachable ((toSimpleGraph_adj es e.u e.v).mpr
+        ⟨List.mem_map_of_mem he, hne⟩)
   · rintro ⟨w⟩
     induction w with
     | nil => exact .refl _

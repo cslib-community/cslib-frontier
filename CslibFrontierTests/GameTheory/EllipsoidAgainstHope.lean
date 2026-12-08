@@ -105,7 +105,7 @@ example : ∃ (N : ℕ) (α : Fin N → ℝ), IsMixedStrategy α ∧
         (3 * (Fintype.card (Deviation (Fin 2) (fun _ => Bool)) : ℝ) * (2 * (1 : ℝ) + 1) /
           (1 / 10 : ℝ))))
   obtain ⟨α, hα, _, σ, _, hce⟩ :=
-    ellipsoidAgainstHope_approx pennies (B := 1) (ε := 1 / 10) zero_le_one hB (by norm_num) hN
+    ellipsoidAgainstHope_approx pennies (B := 1) (ε := 1 / 10) hB (by norm_num) hN
   refine ⟨N, α, hα, σ, ?_⟩
   simpa using hce
 

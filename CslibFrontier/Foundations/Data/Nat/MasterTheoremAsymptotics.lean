@@ -93,16 +93,13 @@ theorem le_mul_rpow (h : DivideConquerBound T a b n₀ T₀ fun n => c * n ^ d)
     simpa [Nat.cast_sub hlt.le] using
       (Nat.cast_le (α := ℝ)).mpr (h.sub_mul_le_pow_clog ha hb hn₀ n)
   have hT : (T n : ℝ) ≤ (T₀ + c * n₀ ^ d * b ^ d / (a - b ^ d)) * ((a ^ clog b n : ℕ) : ℝ) := by
-    have he : (T₀ + c * n₀ ^ d * b ^ d / (a - b ^ d)) * ((a ^ clog b n : ℕ) : ℝ) =
-        (((a : ℝ) - b ^ d) * T₀ + c * n₀ ^ d * b ^ d) * ((a ^ clog b n : ℕ) : ℝ) /
-          (a - b ^ d) := by
-      field_simp
-    rw [he, le_div_iff₀ hpos]
+    rw [show (T₀ + c * n₀ ^ d * b ^ d / (a - b ^ d)) * ((a ^ clog b n : ℕ) : ℝ) =
+      (((a : ℝ) - b ^ d) * T₀ + c * n₀ ^ d * b ^ d) * ((a ^ clog b n : ℕ) : ℝ) / (a - b ^ d) by
+      field_simp, le_div_iff₀ hpos]
     linarith
   calc (T n : ℝ) ≤ _ := hT
     _ ≤ (T₀ + c * n₀ ^ d * b ^ d / (a - b ^ d)) * (a * (n : ℝ) ^ Real.logb b a) := by
-        gcongr
-        exact pow_clog_le_mul_rpow_logb hb ha hn
+        gcongr; exact pow_clog_le_mul_rpow_logb hb ha hn
     _ = _ := by ring
 
 /-- **Master theorem, case 1**: if `b ^ d < a`, then `T = O(n ^ log_b a)`. -/
@@ -131,19 +128,14 @@ theorem isBigO_pow_mul_log (h : DivideConquerBound T a b n₀ T₀ fun n => c * 
     exact_mod_cast h.le_mul_pow_mul_clog ha hb hn₀ had (by omega : n ≠ 0)
   have hinner : (T₀ : ℝ) + c * n₀ ^ d * (clog b n : ℝ) ≤
       (T₀ / Real.log b + c * n₀ ^ d * 2 / Real.log b) * Real.log n := by
-    have e : (T₀ / Real.log b + c * n₀ ^ d * 2 / Real.log b) * Real.log n =
-        T₀ * Real.logb b n + c * n₀ ^ d * (2 * Real.logb b n) := by
-      rw [Real.logb]
-      field_simp
-    rw [e]
+    rw [show (T₀ / Real.log b + c * n₀ ^ d * 2 / Real.log b) * Real.log n =
+      T₀ * Real.logb b n + c * n₀ ^ d * (2 * Real.logb b n) by rw [Real.logb]; field_simp]
     linarith [le_mul_of_one_le_right (Nat.cast_nonneg T₀) hL,
       mul_le_mul_of_nonneg_left (clog_le_two_mul_logb hb hn) (by positivity : (0 : ℝ) ≤ c * n₀ ^ d)]
-  calc (T n : ℝ) ≤ _ := hmain
-    _ ≤ ((b : ℝ) * n) ^ d * ((T₀ / Real.log b + c * n₀ ^ d * 2 / Real.log b) * Real.log n) :=
-        mul_le_mul_of_nonneg_left hinner (by positivity)
-    _ = _ := by
-        rw [mul_pow]
-        ring
+  calc (T n : ℝ) ≤ ((b : ℝ) * n) ^ d *
+        ((T₀ / Real.log b + c * n₀ ^ d * 2 / Real.log b) * Real.log n) :=
+      hmain.trans (mul_le_mul_of_nonneg_left hinner (by positivity))
+    _ = _ := by rw [mul_pow]; ring
 
 /-- **Master theorem, case 3**: if `a < b ^ d`, then `T = O(n ^ d)`. -/
 theorem isBigO_pow (h : DivideConquerBound T a b n₀ T₀ fun n => c * n ^ d)
@@ -153,11 +145,9 @@ theorem isBigO_pow (h : DivideConquerBound T a b n₀ T₀ fun n => c * n ^ d)
   have hpos : (0 : ℝ) < ((b ^ d - a : ℕ) : ℝ) := by exact_mod_cast Nat.sub_pos_of_lt hlt
   refine IsBigO.of_bound ((K : ℝ) * (b : ℝ) ^ d / ((b ^ d - a : ℕ) : ℝ)) ?_
   filter_upwards [eventually_ge_atTop 1] with n hn
-  rw [Real.norm_natCast, Real.norm_of_nonneg (by positivity)]
-  have hmain : ((b ^ d - a : ℕ) : ℝ) * T n ≤ K * (((b * n) ^ d : ℕ) : ℝ) := by
-    exact_mod_cast h.pow_sub_mul_le_mul_pow ha hb hn₀ (by omega : n ≠ 0)
-  rw [Nat.cast_pow, Nat.cast_mul, mul_pow] at hmain
-  rw [div_mul_eq_mul_div, le_div_iff₀ hpos]
+  rw [Real.norm_natCast, Real.norm_of_nonneg (by positivity), div_mul_eq_mul_div, le_div_iff₀ hpos]
+  have hmain : ((b ^ d - a : ℕ) : ℝ) * T n ≤ K * ((b : ℝ) ^ d * n ^ d) := by
+    exact_mod_cast (mul_pow b n d ▸ h.pow_sub_mul_le_mul_pow ha hb hn₀ (by omega : n ≠ 0))
   linarith
 
 /-- **Master theorem, case 3 (general regularity condition)**: if `f` is monotone, not identically
@@ -168,9 +158,9 @@ theorem isBigO_of_regular {f : ℕ → ℕ} (h : DivideConquerBound T a b n₀ T
     (hreg : ∀ᶠ n in atTop, (a : ℝ) * (f (n / b) : ℝ) ≤ c * (f n : ℝ)) :
     (fun n => (T n : ℝ)) =O[atTop] fun n => (f n : ℝ) := by
   rcases Nat.eq_zero_or_pos a with rfl | ha
-  · refine IsBigO.of_bound 1 ?_
+  · refine Filter.Eventually.isBigO ?_
     filter_upwards [eventually_gt_atTop n₀] with n hn
-    rw [one_mul, Real.norm_natCast, Real.norm_natCast]
+    rw [Real.norm_natCast]
     obtain ⟨S, hS⟩ := h.exists_mono_threshold (n₁ := max n₀ ((n + b - 1) / b)) (le_max_left _ _)
     exact_mod_cast (h.step n hn S fun r hr => hS.base r (hr.trans (le_max_right _ _))).trans_eq
       (by simp)
@@ -180,38 +170,26 @@ theorem isBigO_of_regular {f : ℕ → ℕ} (h : DivideConquerBound T a b n₀ T
     obtain ⟨T₁, h₁⟩ := h.exists_mono_threshold (n₁ := M) (by omega)
     obtain ⟨r, hcr, hr1⟩ := exists_rat_btwn (max_lt hc zero_lt_one)
     have hr0 : (0 : ℚ) < r := by
-      have : (0 : ℝ) < (r : ℝ) := lt_of_le_of_lt (le_max_right c 0) hcr
-      exact_mod_cast this
-    have hc_le : c ≤ (r : ℝ) := (le_max_left c 0).trans hcr.le
+      exact_mod_cast lt_of_le_of_lt (le_max_right c 0) hcr
     set p : ℕ := r.num.natAbs
     set q : ℕ := r.den
-    have hq_pos : 0 < q := r.pos
-    have hp_cast : (p : ℝ) = (r.num : ℝ) := by
-      rw [← Int.cast_natCast, Int.natAbs_of_nonneg (Rat.num_nonneg.mpr hr0.le)]
     have hr_eq : (r : ℝ) = (p : ℝ) / q := by
-      rw [Rat.cast_def, hp_cast]
-    have hpq : p < q := by
-      have h1 : (p : ℝ) / q < 1 := hr_eq ▸ hr1
-      have h2 : (p : ℝ) < q := (div_lt_one (by exact_mod_cast hq_pos)).mp h1
-      exact_mod_cast h2
-    have hreg_nat : RegularityCondition f a b M p q := by
-      refine ⟨hpq, hf, fun n hn => ?_⟩
-      have hreal : (a : ℝ) * (f (n / b) : ℝ) ≤ ((p : ℝ) / q) * (f n : ℝ) := by
-        calc (a : ℝ) * (f (n / b) : ℝ) ≤ c * (f n : ℝ) := hN₁ n (by omega)
-          _ ≤ (r : ℝ) * (f n : ℝ) :=
-            mul_le_mul_of_nonneg_right hc_le (Nat.cast_nonneg _)
-          _ = ((p : ℝ) / q) * (f n : ℝ) := by rw [hr_eq]
-      have hmul : ((q * a * f (n / b) : ℕ) : ℝ) ≤ ((p * f n : ℕ) : ℝ) := by
-        have hq0 : (0 : ℝ) < q := by exact_mod_cast hq_pos
-        have hmul' := mul_le_mul_of_nonneg_left hreal hq0.le
-        rw [← mul_assoc (q : ℝ) ((p : ℝ) / q), mul_div_cancel₀ _ hq0.ne'] at hmul'
-        push_cast
-        linarith
-      exact_mod_cast hmul
-    have hfM : 0 < f (M + 1) := hN.trans_le (hf (by omega))
+      rw [Rat.cast_def, show (p : ℝ) = (r.num : ℝ) by
+        rw [← Int.cast_natCast, Int.natAbs_of_nonneg (Rat.num_nonneg.mpr hr0.le)]]
+    have hq0 : (0 : ℝ) < q := Nat.cast_pos.mpr r.pos
+    have hpq : p < q := by exact_mod_cast (div_lt_one hq0).mp (hr_eq ▸ hr1)
+    have hreg_nat : RegularityCondition f a b M p q := ⟨hpq, hf, fun n hn => by
+      have hreal : (a : ℝ) * (f (n / b) : ℝ) ≤ ((p : ℝ) / q) * (f n : ℝ) :=
+        (hN₁ n (by omega)).trans <| hr_eq ▸ mul_le_mul_of_nonneg_right
+          ((le_max_left c 0).trans hcr.le) (Nat.cast_nonneg _)
+      have hmul := mul_le_mul_of_nonneg_left hreal hq0.le
+      rw [← mul_assoc (q : ℝ) ((p : ℝ) / q), mul_div_cancel₀ _ hq0.ne'] at hmul
+      exact_mod_cast
+        (by push_cast; linarith : ((q * a * f (n / b) : ℕ) : ℝ) ≤ ((p * f n : ℕ) : ℝ))⟩
     set D : ℕ := (q - p) * f (M + 1)
     set K : ℕ := (q - p) * a ^ 2 * T₁ + (q - p + a * q) * f (M + 1)
-    have hD : (0 : ℝ) < (D : ℝ) := by exact_mod_cast Nat.mul_pos (Nat.sub_pos_of_lt hpq) hfM
+    have hD : (0 : ℝ) < (D : ℝ) := by
+      exact_mod_cast Nat.mul_pos (Nat.sub_pos_of_lt hpq) (hN.trans_le (hf (by omega)))
     refine IsBigO.of_bound ((K : ℝ) / (D : ℝ)) ?_
     filter_upwards [eventually_gt_atTop M] with n hn
     rw [Real.norm_natCast, Real.norm_natCast, div_mul_eq_mul_div, le_div_iff₀ hD]
@@ -235,29 +213,21 @@ theorem rpow_le_mul (h : DivideConquerLower T a b n₀ T₀ f)
   set k := Nat.log b (n / n₀)
   have hlt : n < n₀ * b ^ (k + 1) := by
     have hq : n / n₀ < b ^ (k + 1) := Nat.lt_pow_succ_log_self hb (n / n₀)
-    have hmod : n % n₀ < n₀ := Nat.mod_lt n (by omega)
-    have hdiv := Nat.div_add_mod n n₀
-    nlinarith
+    have hmod := Nat.mod_lt n (by omega : 0 < n₀)
+    nlinarith [Nat.div_add_mod n n₀]
   have hlog_nn : 0 ≤ Real.logb b (a : ℝ) :=
     Real.logb_nonneg (by exact_mod_cast hb) (by exact_mod_cast ha)
   have hb0 : (0 : ℝ) < b := by exact_mod_cast (by omega : 0 < b)
-  have hb1 : (b : ℝ) ≠ 1 := by exact_mod_cast (by omega : b ≠ 1)
-  have ha0 : (0 : ℝ) < a := by exact_mod_cast (by omega : 0 < a)
-  have hpow : ((b : ℝ) ^ (k + 1)) ^ Real.logb b a = a * (a : ℝ) ^ k := by
-    rw [← Real.rpow_natCast (b : ℝ), ← Real.rpow_mul hb0.le, mul_comm,
-      Real.rpow_mul hb0.le, Real.rpow_logb hb0 hb1 ha0, Real.rpow_natCast, pow_succ, mul_comm]
-  have hrpow : (n : ℝ) ^ Real.logb b a ≤ (n₀ : ℝ) ^ Real.logb b a * (a * (a : ℝ) ^ k) := by
-    calc (n : ℝ) ^ Real.logb b a
-        ≤ ((n₀ : ℝ) * (b : ℝ) ^ (k + 1)) ^ Real.logb b a :=
-          Real.rpow_le_rpow (Nat.cast_nonneg n) (by exact_mod_cast hlt.le) hlog_nn
-      _ = (n₀ : ℝ) ^ Real.logb b a * ((b : ℝ) ^ (k + 1)) ^ Real.logb b a :=
-          Real.mul_rpow (Nat.cast_nonneg n₀) (by positivity)
-      _ = (n₀ : ℝ) ^ Real.logb b a * (a * (a : ℝ) ^ k) := by rw [hpow]
-  have hT : (a : ℝ) ^ k * T₀ ≤ (T n : ℝ) := by
-    exact_mod_cast h.pow_log_mul_le ha hb hnb hn
+  have hrpow : (n : ℝ) ^ Real.logb b a ≤ (n₀ : ℝ) ^ Real.logb b a * (a * (a : ℝ) ^ k) :=
+    (Real.rpow_le_rpow (Nat.cast_nonneg n)
+      (by exact_mod_cast hlt.le : (n : ℝ) ≤ (n₀ : ℝ) * (b : ℝ) ^ (k + 1)) hlog_nn).trans_eq <| by
+      rw [Real.mul_rpow (Nat.cast_nonneg n₀) (by positivity), ← Real.rpow_natCast (b : ℝ),
+        ← Real.rpow_mul hb0.le, mul_comm ((k + 1 : ℕ) : ℝ), Real.rpow_mul hb0.le,
+        Real.rpow_logb hb0 (by exact_mod_cast (by omega : b ≠ 1)) (by positivity),
+        Real.rpow_natCast, pow_succ, mul_comm (a : ℝ)]
+  have hT : (a : ℝ) ^ k * T₀ ≤ (T n : ℝ) := by exact_mod_cast h.pow_log_mul_le ha hb hnb hn
   calc (T₀ : ℝ) * (n : ℝ) ^ Real.logb b a
-      ≤ (T₀ : ℝ) * ((n₀ : ℝ) ^ Real.logb b a * (a * (a : ℝ) ^ k)) :=
-        mul_le_mul_of_nonneg_left hrpow (Nat.cast_nonneg T₀)
+      ≤ (T₀ : ℝ) * ((n₀ : ℝ) ^ Real.logb b a * (a * (a : ℝ) ^ k)) := by gcongr
     _ = (n₀ : ℝ) ^ Real.logb b a * a * ((a : ℝ) ^ k * T₀) := by ring
     _ ≤ (n₀ : ℝ) ^ Real.logb b a * a * (T n : ℝ) := by gcongr
 
@@ -277,71 +247,47 @@ theorem rpow_isBigO (h : DivideConquerLower T a b n₀ T₀ f)
 theorem pow_mul_log_isBigO (h : DivideConquerLower T a b n₀ T₀ fun n => c * n ^ d)
     (hb : 1 < b) (hn₀ : 1 ≤ n₀) (hc : 1 ≤ c) (had : a = b ^ d) :
     (fun n : ℕ => (n : ℝ) ^ d * Real.log n) =O[atTop] fun n => (T n : ℝ) := by
-  have hb' : (1 : ℝ) < b := by exact_mod_cast hb
-  have hlogb : 0 < Real.log b := Real.log_pos hb'
+  have hlogb : 0 < Real.log b := Real.log_pos (by exact_mod_cast hb)
   have hcpos : (0 : ℝ) < c := by exact_mod_cast (by omega : 0 < c)
   refine IsBigO.of_bound (3 * (b : ℝ) ^ d * Real.log b / c) ?_
   filter_upwards [eventually_ge_atTop (n₀ ^ 2 * b)] with n hn
-  have hnpos : 0 < n := by
-    have : 1 ≤ n₀ ^ 2 * b := Nat.mul_pos (Nat.pow_pos hn₀) (by omega)
-    omega
+  have hnpos : 0 < n := (Nat.mul_pos (Nat.pow_pos hn₀) (by omega)).trans_le hn
   rw [Real.norm_of_nonneg (mul_nonneg (by positivity) (Real.log_natCast_nonneg n)),
-    Real.norm_natCast]
+    Real.norm_natCast, div_mul_eq_mul_div, le_div_iff₀ hcpos]
   set k := Nat.log b (n / n₀)
-  have hdiv_ge : n₀ * b ≤ n / n₀ :=
-    (Nat.le_div_iff_mul_le (by omega)).mpr (by nlinarith)
+  have hdiv_ge : n₀ * b ≤ n / n₀ := (Nat.le_div_iff_mul_le (by omega)).mpr (by nlinarith)
   have hq_lt : n / n₀ < b ^ (k + 1) := Nat.lt_pow_succ_log_self hb (n / n₀)
-  have hn₀_lt_bk : n₀ < b ^ k := by
-    rw [pow_succ] at hq_lt
-    exact Nat.lt_of_mul_lt_mul_right (hdiv_ge.trans_lt hq_lt)
-  have hk_pos : 1 ≤ k := by
-    by_contra hk0
-    have h0 : k = 0 := by omega
-    rw [h0, pow_zero] at hn₀_lt_bk
-    omega
+  have hn₀_lt_bk : n₀ < b ^ k :=
+    Nat.lt_of_mul_lt_mul_right (hdiv_ge.trans_lt (pow_succ b k ▸ hq_lt))
+  have hk_pos : 1 ≤ k := Nat.log_pos hb ((Nat.le_mul_of_pos_left b hn₀).trans hdiv_ge)
   have hn_lt_step : n < n₀ * b ^ (k + 1) := by
-    have hmod : n % n₀ < n₀ := Nat.mod_lt n (by omega)
-    have hdiv := Nat.div_add_mod n n₀
-    nlinarith
-  have hn_le_b3k : n ≤ b ^ (3 * k) := by
-    calc n ≤ n₀ * b ^ (k + 1) := hn_lt_step.le
-      _ ≤ b ^ k * b ^ (k + 1) := Nat.mul_le_mul_right _ hn₀_lt_bk.le
+    nlinarith [Nat.mod_lt n (by omega : 0 < n₀), Nat.div_add_mod n n₀]
+  have hn_le_b3k : n ≤ b ^ (3 * k) :=
+    calc n ≤ b ^ k * b ^ (k + 1) := hn_lt_step.le.trans (Nat.mul_le_mul_right _ hn₀_lt_bk.le)
       _ = b ^ (2 * k + 1) := by rw [← pow_add]; congr 1; omega
       _ ≤ b ^ (3 * k) := Nat.pow_le_pow_right (by omega) (by omega)
   have hlog_le : Real.log n ≤ 3 * Real.log b * k := by
     calc Real.log n ≤ Real.log ((b : ℝ) ^ (3 * k)) :=
           Real.log_le_log (by exact_mod_cast hnpos) (by exact_mod_cast hn_le_b3k)
       _ = 3 * Real.log b * k := by rw [Real.log_pow]; push_cast; ring
-  have hdiv_pos : n / n₀ ≠ 0 := by
-    have : 1 ≤ n₀ * b := Nat.mul_pos hn₀ (by omega)
-    omega
   have hnbk_le : n₀ * b ^ k ≤ n :=
-    (Nat.mul_le_mul_left n₀ (Nat.pow_log_le_self b hdiv_pos)).trans (Nat.mul_div_le n n₀)
-  have hT_nat : c * k * (n₀ * b ^ k) ^ d ≤ T n := h.mul_pow_mul_le hb hn₀ had k n hnbk_le
-  have hT : (c : ℝ) * k * ((n₀ * b ^ k : ℕ) : ℝ) ^ d ≤ (T n : ℝ) := by exact_mod_cast hT_nat
+    (Nat.mul_le_mul_left n₀ (Nat.pow_log_le_self b
+      ((Nat.mul_pos hn₀ (by omega)).trans_le hdiv_ge).ne')).trans (Nat.mul_div_le n n₀)
+  have hT : (c : ℝ) * k * ((n₀ * b ^ k : ℕ) : ℝ) ^ d ≤ (T n : ℝ) := by
+    exact_mod_cast h.mul_pow_mul_le hb hn₀ had k n hnbk_le
   have hnd : (n : ℝ) ^ d ≤ (b : ℝ) ^ d * ((n₀ * b ^ k : ℕ) : ℝ) ^ d := by
-    have h1 : n ≤ b * (n₀ * b ^ k) := by
-      calc n ≤ n₀ * b ^ (k + 1) := hn_lt_step.le
-        _ = b * (n₀ * b ^ k) := by rw [pow_succ]; ring
-    calc (n : ℝ) ^ d ≤ ((b * (n₀ * b ^ k) : ℕ) : ℝ) ^ d := by gcongr
-      _ = (b : ℝ) ^ d * ((n₀ * b ^ k : ℕ) : ℝ) ^ d := by push_cast; ring
-  have hprod : (n : ℝ) ^ d * Real.log n ≤
-      (b : ℝ) ^ d * ((n₀ * b ^ k : ℕ) : ℝ) ^ d * (3 * Real.log b * k) :=
-    mul_le_mul hnd hlog_le (Real.log_natCast_nonneg n) (by positivity)
-  rw [div_mul_eq_mul_div, le_div_iff₀ hcpos]
+    have h1 : n ≤ b * (n₀ * b ^ k) := hn_lt_step.le.trans_eq (by rw [pow_succ]; ring)
+    exact_mod_cast (Nat.pow_le_pow_left h1 d).trans_eq (mul_pow b _ d)
   calc (n : ℝ) ^ d * Real.log n * c
-      ≤ ((b : ℝ) ^ d * ((n₀ * b ^ k : ℕ) : ℝ) ^ d * (3 * Real.log b * k)) * c :=
-        mul_le_mul_of_nonneg_right hprod hcpos.le
+      ≤ ((b : ℝ) ^ d * ((n₀ * b ^ k : ℕ) : ℝ) ^ d) * (3 * Real.log b * k) * c := by gcongr
     _ = 3 * (b : ℝ) ^ d * Real.log b * ((c : ℝ) * k * ((n₀ * b ^ k : ℕ) : ℝ) ^ d) := by ring
     _ ≤ 3 * (b : ℝ) ^ d * Real.log b * (T n : ℝ) := by gcongr
 
 /-- **Master theorem lower bound, case 3**: `T = Ω(f)`. -/
 theorem isBigO_self (h : DivideConquerLower T a b n₀ T₀ f) :
-    (fun n => (f n : ℝ)) =O[atTop] fun n => (T n : ℝ) := by
-  refine IsBigO.of_bound 1 ?_
-  filter_upwards [eventually_gt_atTop n₀] with n hn
-  rw [one_mul, Real.norm_natCast, Real.norm_natCast]
-  exact_mod_cast h.le_of_lt hn
+    (fun n => (f n : ℝ)) =O[atTop] fun n => (T n : ℝ) :=
+  Filter.Eventually.isBigO <| (eventually_gt_atTop n₀).mono fun n hn => by
+    rw [Real.norm_natCast]; exact_mod_cast h.le_of_lt hn
 
 end DivideConquerLower
 
@@ -391,15 +337,9 @@ theorem isTheta_pow (h : DivideConquerEq T a b n₀ Tmin Tmax fun n => c * n ^ d
   have htheta := h.isTheta_of_regular hb hreg_nat.mono ⟨1, by simp; omega⟩
     ((div_lt_one hbd_pos).mpr (by exact_mod_cast hlt)) hreg
   have hscale : (fun n : ℕ => ((c * n ^ d : ℕ) : ℝ)) =Θ[atTop] fun n => (n : ℝ) ^ d := by
-    have hcpos : (0 : ℝ) < c := by exact_mod_cast (by omega : 0 < c)
-    refine ⟨IsBigO.of_bound c ?_, IsBigO.of_bound (1 / c) ?_⟩
-    · filter_upwards with n
-      rw [Real.norm_natCast, Real.norm_of_nonneg (by positivity)]
-      push_cast; exact le_rfl
-    · filter_upwards with n
-      rw [Real.norm_of_nonneg (by positivity), Real.norm_natCast, one_div_mul_eq_div,
-        le_div_iff₀ hcpos]
-      push_cast; linarith
+    simpa only [Nat.cast_mul, Nat.cast_pow] using
+      (isTheta_const_mul_left (by positivity : (c : ℝ) ≠ 0)).mpr
+        (isTheta_refl (fun n : ℕ => (n : ℝ) ^ d) atTop)
   exact htheta.trans hscale
 
 end DivideConquerEq

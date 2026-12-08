@@ -286,39 +286,31 @@ private theorem one_div_mul_one_sub_pow_le {n : ℕ} (hn : 0 < n) {p : ℝ} (hp0
     1 / (n * (1 - p) ^ (n - 1)) ≤ Real.exp (n * p - Real.log n + 2 * (Real.log n ^ 2 / n)) := by
   have hq : 0 < 1 - p := by linarith
   have hn0 : (0 : ℝ) < n := by exact_mod_cast hn
-  have h1 : -(p / (1 - p)) ≤ Real.log (1 - p) := by
-    have := Real.one_sub_inv_le_log_of_pos hq
-    rwa [show 1 - (1 - p)⁻¹ = -(p / (1 - p)) by field_simp; ring] at this
-  have h1' : Real.exp (-(p / (1 - p))) ≤ 1 - p :=
-    (Real.exp_le_exp.2 h1).trans_eq (Real.exp_log hq)
-  have h2 : p / (1 - p) ≤ p + 2 * p ^ 2 := by
-    rw [div_le_iff₀ hq]
-    nlinarith [sq_nonneg p]
-  have h3 : n * p ^ 2 ≤ Real.log n ^ 2 / n := by
-    rw [le_div_iff₀ hn0]
-    have := mul_self_le_mul_self (mul_nonneg hn0.le hp0) hL
-    nlinarith
-  have h4 : Real.exp (-(n * (p / (1 - p)))) ≤ (1 - p) ^ (n - 1) := by
-    have hr : 0 ≤ p / (1 - p) := div_nonneg hp0 hq.le
-    calc Real.exp (-(n * (p / (1 - p)))) ≤ Real.exp (-((n - 1 : ℕ) * (p / (1 - p)))) :=
-          Real.exp_le_exp.2 (by cast_nlinarith [Nat.sub_le n 1])
-      _ = Real.exp (-(p / (1 - p))) ^ (n - 1) := by rw [← Real.exp_natCast_mul]; ring_nf
-      _ ≤ (1 - p) ^ (n - 1) := pow_le_pow_left₀ (Real.exp_pos _).le h1' _
+  have h1 : Real.exp (-(p / (1 - p))) ≤ 1 - p :=
+    (Real.exp_le_exp.2 <| by
+      have := Real.one_sub_inv_le_log_of_pos hq
+      rwa [show 1 - (1 - p)⁻¹ = -(p / (1 - p)) by field_simp; ring] at this).trans_eq
+      (Real.exp_log hq)
+  have h2 : p / (1 - p) ≤ p + 2 * p ^ 2 := (div_le_iff₀ hq).2 (by nlinarith [sq_nonneg p])
+  have h3 : n * p ^ 2 ≤ Real.log n ^ 2 / n :=
+    (le_div_iff₀ hn0).2 (by nlinarith [mul_self_le_mul_self (mul_nonneg hn0.le hp0) hL])
   have h5 : Real.exp (-(n * p + 2 * (Real.log n ^ 2 / n))) ≤ (1 - p) ^ (n - 1) := by
-    refine le_trans (Real.exp_le_exp.2 ?_) h4
-    have := mul_le_mul_of_nonneg_left h2 hn0.le
-    nlinarith
-  have e : Real.exp (n * p - Real.log n + 2 * (Real.log n ^ 2 / n)) * n =
-      Real.exp (n * p + 2 * (Real.log n ^ 2 / n)) := by
-    rw [show n * p - Real.log n + 2 * (Real.log n ^ 2 / n) =
-        (n * p + 2 * (Real.log n ^ 2 / n)) + -Real.log n by ring, Real.exp_add, Real.exp_neg,
-      Real.exp_log hn0]
-    field_simp
+    calc Real.exp (-(n * p + 2 * (Real.log n ^ 2 / n)))
+        ≤ Real.exp (-((n - 1 : ℕ) * (p / (1 - p)))) := Real.exp_le_exp.2 <| by
+          have := mul_le_mul_of_nonneg_left h2 hn0.le
+          have : 0 ≤ p / (1 - p) := div_nonneg hp0 hq.le
+          cast_nlinarith [Nat.sub_le n 1]
+      _ = Real.exp (-(p / (1 - p))) ^ (n - 1) := by rw [← Real.exp_natCast_mul]; ring_nf
+      _ ≤ (1 - p) ^ (n - 1) := pow_le_pow_left₀ (Real.exp_pos _).le h1 _
   rw [div_le_iff₀ (by positivity)]
-  calc (1 : ℝ) = Real.exp (n * p + 2 * (Real.log n ^ 2 / n)) *
-        Real.exp (-(n * p + 2 * (Real.log n ^ 2 / n))) := by rw [← Real.exp_add]; simp
-    _ ≤ Real.exp (n * p + 2 * (Real.log n ^ 2 / n)) * (1 - p) ^ (n - 1) := by gcongr
-    _ = _ := by rw [← e]; ring
+  calc (1 : ℝ) = Real.exp (n * p - Real.log n + 2 * (Real.log n ^ 2 / n)) * n *
+        Real.exp (-(n * p + 2 * (Real.log n ^ 2 / n))) := by
+        rw [mul_right_comm, ← Real.exp_add, show n * p - Real.log n + 2 * (Real.log n ^ 2 / n) +
+          -(n * p + 2 * (Real.log n ^ 2 / n)) = -Real.log n by ring, Real.exp_neg,
+          Real.exp_log hn0, inv_mul_cancel₀ hn0.ne']
+    _ ≤ Real.exp (n * p - Real.log n + 2 * (Real.log n ^ 2 / n)) * n * (1 - p) ^ (n - 1) := by
+        gcongr
+    _ = _ := by ring
 
 /-- **Isolated vertices above the threshold**, the `G(n, p)` form of
 [Frieze and Karoński, Lemma 1.11][FriezeKaronski2016]: if `n p(n) - log n → ∞`, then `G(n, p(n))`
@@ -329,28 +321,22 @@ theorem tendsto_binomialRandom_real_exists_isIsolated_atTop {p : ℕ → I}
   have hy : Tendsto (fun n : ℕ => (n : ℝ) * Real.exp (-(n * (p n : ℝ)))) atTop (𝓝 0) := by
     refine (Real.tendsto_exp_neg_atTop_nhds_zero.comp hp).congr' ?_
     filter_upwards [eventually_gt_atTop 0] with n hn
-    have hn0 : (0 : ℝ) < n := by exact_mod_cast hn
     simp only [Function.comp_apply, neg_sub]
-    rw [Real.exp_sub, Real.exp_log hn0, Real.exp_neg, div_eq_mul_inv]
-  have h := hy.const_mul (Real.exp 1)
-  rw [mul_zero] at h
-  refine tendsto_of_tendsto_of_tendsto_of_le_of_le tendsto_const_nhds h
-    (fun n => measureReal_nonneg) (fun n => ?_)
+    rw [Real.exp_sub, Real.exp_log (by positivity), Real.exp_neg, div_eq_mul_inv]
+  refine squeeze_zero (fun _ => measureReal_nonneg) (fun n => ?_)
+    (by simpa only [mul_zero] using hy.const_mul (Real.exp 1))
   refine (binomialRandom_real_exists_isIsolated_le (p n)).trans ?_
   rw [Fintype.card_fin]
   rcases Nat.eq_zero_or_pos n with rfl | hn
   · simp
-  have hp1 : (p n : ℝ) ≤ 1 := unitInterval.le_one (p n)
-  have h1 : (1 - p n : ℝ) ^ (n - 1) ≤ Real.exp (-(p n * ((n : ℝ) - 1))) := by
+  have h1 : (1 - p n : ℝ) ^ (n - 1) ≤ Real.exp 1 * Real.exp (-(n * p n)) :=
     calc (1 - p n : ℝ) ^ (n - 1) ≤ Real.exp (-(p n : ℝ)) ^ (n - 1) :=
-          pow_le_pow_left₀ (by linarith) (Real.one_sub_le_exp_neg _) _
-      _ = _ := by rw [← Real.exp_natCast_mul, Nat.cast_sub hn, Nat.cast_one]; congr 1; ring
-  have h2 : Real.exp (-(p n * ((n : ℝ) - 1))) ≤ Real.exp 1 * Real.exp (-(n * p n)) := by
-    rw [← Real.exp_add]
-    exact Real.exp_le_exp.2 (by nlinarith)
-  calc (n : ℝ) * (1 - p n) ^ (n - 1) ≤ n * (Real.exp 1 * Real.exp (-(n * p n))) := by
-        gcongr
-        exact h1.trans h2
+          pow_le_pow_left₀ (by linarith [unitInterval.le_one (p n)]) (Real.one_sub_le_exp_neg _) _
+      _ = Real.exp (-((n - 1 : ℕ) * (p n : ℝ))) := by rw [← Real.exp_natCast_mul]; ring_nf
+      _ ≤ Real.exp (1 + -(n * p n)) := Real.exp_le_exp.2 <| by
+          rw [Nat.cast_sub hn, Nat.cast_one]; nlinarith [unitInterval.le_one (p n)]
+      _ = Real.exp 1 * Real.exp (-(n * p n)) := Real.exp_add _ _
+  calc (n : ℝ) * (1 - p n) ^ (n - 1) ≤ n * (Real.exp 1 * Real.exp (-(n * p n))) := by gcongr
     _ = _ := by ring
 
 /-- **No isolated vertex is unlikely below the threshold**: if `n p(n) - log n → -∞`, then
@@ -358,46 +344,35 @@ theorem tendsto_binomialRandom_real_exists_isIsolated_atTop {p : ℕ → I}
 theorem tendsto_binomialRandom_real_forall_not_isIsolated {p : ℕ → I}
     (hp : Tendsto (fun n : ℕ => n * (p n : ℝ) - Real.log n) atTop atBot) :
     Tendsto (fun n : ℕ => G(Fin n, p n).real {G | ∀ v, ¬G.IsIsolated v}) atTop (𝓝 0) := by
-  have hle : ∀ᶠ n : ℕ in atTop, (n : ℝ) * p n ≤ Real.log n := by
-    filter_upwards [hp.eventually (eventually_le_atBot 0)] with n hn
-    linarith
-  have hlog1 : Tendsto (fun n : ℕ => Real.log n / n) atTop (𝓝 0) := by
-    simpa [Function.comp_def] using (Real.tendsto_pow_log_div_mul_add_atTop 1 0 1
-      one_ne_zero).comp tendsto_natCast_atTop_atTop
-  have hlog2 : Tendsto (fun n : ℕ => Real.log n ^ 2 / n) atTop (𝓝 0) := by
-    simpa [Function.comp_def] using (Real.tendsto_pow_log_div_mul_add_atTop 1 0 2
-      one_ne_zero).comp tendsto_natCast_atTop_atTop
+  have hle : ∀ᶠ n : ℕ in atTop, (n : ℝ) * p n ≤ Real.log n :=
+    (hp.eventually (eventually_le_atBot 0)).mono fun _ hn => by linarith
+  have hlog : ∀ m : ℕ, Tendsto (fun n : ℕ => Real.log n ^ m / n) atTop (𝓝 0) := fun m => by
+    simpa only [Function.comp_def, one_mul, add_zero] using
+      (Real.tendsto_pow_log_div_mul_add_atTop 1 0 m one_ne_zero).comp tendsto_natCast_atTop_atTop
   have hp0 : Tendsto (fun n => (p n : ℝ)) atTop (𝓝 0) := by
-    refine tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds hlog1
-      (Eventually.of_forall fun n => unitInterval.nonneg (p n)) ?_
+    refine squeeze_zero' (Eventually.of_forall fun n => unitInterval.nonneg (p n)) ?_
+      (by simpa only [pow_one] using hlog 1)
     filter_upwards [hle, eventually_gt_atTop 0] with n hn hn0
-    have : (0 : ℝ) < n := by exact_mod_cast hn0
-    rw [le_div_iff₀ this]
-    linarith
+    exact (le_div_iff₀ (by positivity)).2 (by linarith)
   have hhalf : ∀ᶠ n in atTop, (p n : ℝ) ≤ 1 / 2 :=
     hp0.eventually (eventually_le_nhds (by norm_num))
   have hratio : Tendsto (fun n => (p n : ℝ) / (1 - p n)) atTop (𝓝 0) := by
     simpa only [sub_zero, div_one, Pi.div_def] using
       hp0.div (tendsto_const_nhds (x := (1 : ℝ)).sub hp0) (by norm_num)
-  have hexp : Tendsto (fun n : ℕ => n * (p n : ℝ) - Real.log n + 2 * (Real.log n ^ 2 / n))
-      atTop atBot := by
-    simpa using hp.atBot_add (hlog2.const_mul 2)
-  have hinv : Tendsto (fun n : ℕ => 1 / (n * (1 - p n : ℝ) ^ (n - 1))) atTop (𝓝 0) := by
-    refine tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds
-      (Real.tendsto_exp_atBot.comp hexp) ?_ ?_
-    · filter_upwards [hhalf] with n hn
-      have : (0 : ℝ) < 1 - p n := by linarith
-      positivity
-    · filter_upwards [hle, hhalf, eventually_gt_atTop 0] with n hn hn' hn0
-      exact one_div_mul_one_sub_pow_le hn0 (unitInterval.nonneg (p n)) hn' hn
-  have hsum := hinv.add hratio
-  rw [add_zero] at hsum
-  refine tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds hsum
-    (Eventually.of_forall fun n => measureReal_nonneg) ?_
+  have hinv : Tendsto (fun n : ℕ => 1 / (n * (1 - p n : ℝ) ^ (n - 1))) atTop (𝓝 0) :=
+    squeeze_zero'
+      (hhalf.mono fun n hn => by have : (0 : ℝ) < 1 - p n := by linarith
+                                 positivity)
+      (by filter_upwards [hle, hhalf, eventually_gt_atTop 0] with n hn hn' hn0
+          exact one_div_mul_one_sub_pow_le hn0 (unitInterval.nonneg (p n)) hn' hn)
+      (Real.tendsto_exp_atBot.comp
+        (by simpa only [mul_zero] using hp.atBot_add ((hlog 2).const_mul 2)))
+  refine squeeze_zero' (Eventually.of_forall fun _ => measureReal_nonneg) ?_
+    (by simpa only [add_zero] using hinv.add hratio)
   filter_upwards [hhalf, eventually_gt_atTop 0] with n hn hn0
   have : Nonempty (Fin n) := ⟨⟨0, hn0⟩⟩
-  have h := binomialRandom_real_forall_not_isIsolated_le (V := Fin n) (p n) (by linarith)
-  rwa [Fintype.card_fin] at h
+  simpa only [Fintype.card_fin] using
+    binomialRandom_real_forall_not_isIsolated_le (V := Fin n) (p n) (by linarith)
 
 /-- **Isolated vertices below the threshold**, the `G(n, p)` form of
 [Frieze and Karoński, Lemma 1.11][FriezeKaronski2016]: if `n p(n) - log n → -∞`, then
@@ -409,21 +384,18 @@ theorem tendsto_binomialRandom_real_exists_isIsolated_atBot {p : ℕ → I}
   rw [sub_zero] at h
   refine h.congr fun n => ?_
   rw [← probReal_compl_eq_one_sub .of_discrete]
-  congr 1
-  ext G
-  simp
+  congr 1; ext G; simp
 
 /-- **Disconnection below the threshold**, the `G(n, p)` form of the case `c_n → -∞` of
 [Frieze and Karoński, Theorem 4.1][FriezeKaronski2016]: if `n p(n) - log n → -∞`, then
 `G(n, p(n))` is connected with probability tending to `0`. -/
 theorem tendsto_binomialRandom_real_connected_atBot {p : ℕ → I}
     (hp : Tendsto (fun n : ℕ => n * (p n : ℝ) - Real.log n) atTop atBot) :
-    Tendsto (fun n : ℕ => G(Fin n, p n).real {G | G.Connected}) atTop (𝓝 0) := by
-  refine tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds
+    Tendsto (fun n : ℕ => G(Fin n, p n).real {G | G.Connected}) atTop (𝓝 0) :=
+  squeeze_zero' (Eventually.of_forall fun _ => measureReal_nonneg)
+    ((eventually_ge_atTop 2).mono fun n hn =>
+      have : Nontrivial (Fin n) := Fin.nontrivial_iff_two_le.2 hn
+      measureReal_mono setOf_connected_subset (measure_ne_top _ _))
     (tendsto_binomialRandom_real_forall_not_isIsolated hp)
-    (Eventually.of_forall fun n => measureReal_nonneg) ?_
-  filter_upwards [eventually_ge_atTop 2] with n hn
-  have : Nontrivial (Fin n) := Fin.nontrivial_iff_two_le.2 hn
-  exact measureReal_mono setOf_connected_subset (measure_ne_top _ _)
 
 end SimpleGraph

@@ -44,7 +44,7 @@ theorem exists_AWPP_queryWeights {α : Type} {enc : α ↪ List Bool} {A : Set (
     (hA : A ∈ AWPP encBits) {T e : α → ℕ}
     (hT : ComputableInPolyTime T enc encUnary)
     (he : ComputableInPolyTime e enc encUnary) :
-    ∃ H ∈ GapP (encPair enc encBits), ∃ R : α → ℕ,
+    ∃ H ∈ GapP (encProd enc encBits), ∃ R : α → ℕ,
       ComputableInPolyTime R enc encUnary ∧ ∀ a w,
         let D := (2 : ℤ) ^ R a
         (0 ≤ H (a, w) ∧ H (a, w) ≤ D) ∧
@@ -52,12 +52,12 @@ theorem exists_AWPP_queryWeights {α : Type} {enc : α ↪ List Bool} {A : Set (
           (w.take (T a) ∉ A → (2 : ℤ) ^ e a * H (a, w) ≤ D) := by
   obtain ⟨g, hg, p, hA⟩ := hA
   let query : α × List Bool → List Bool := fun x => x.2.take (T x.1)
-  have hquery : ComputableInPolyTime query (encPair enc encBits) encBits := by fun_prop
+  have hquery : ComputableInPolyTime query (encProd enc encBits) encBits := by fun_prop
   have he' : ComputableInPolyTime (fun x : α × List Bool => e x.1)
-      (encPair enc encBits) encUnary := he.comp (.fst enc encBits)
+      (encProd enc encBits) encUnary := he.comp (.fst enc encBits)
   let H₀ : α × List Bool → ℤ := fun x => AWPPAmplification.majorityPolynomial
     (g (query x)) ((2 : ℤ) ^ p.eval (query x).length) (6 * e x.1)
-  have hH₀ : H₀ ∈ GapP (encPair enc encBits) := by
+  have hH₀ : H₀ ∈ GapP (encProd enc encBits) := by
     apply AWPPAmplification.majorityPolynomial_mem (GapP.comp_mem hg hquery)
     · simpa only [Function.comp_def, encBits_apply] using
         GapP.comp_mem (GapP.two_pow_mem (enc := encBits) p) hquery
@@ -65,9 +65,9 @@ theorem exists_AWPP_queryWeights {α : Type} {enc : α ↪ List Bool} {A : Set (
   let padding : α × List Bool → ℕ := fun x =>
     12 * e x.1 * (p.eval (T x.1) - p.eval (query x).length)
   have hpow : ComputableInPolyTime (fun x => 2 ^ padding x)
-      (encPair enc encBits) encNat := by fun_prop
+      (encProd enc encBits) encNat := by fun_prop
   let H : α × List Bool → ℤ := fun x => H₀ x * (2 : ℤ) ^ padding x
-  have hH : H ∈ GapP (encPair enc encBits) := by
+  have hH : H ∈ GapP (encProd enc encBits) := by
     simpa [H, Pi.mul_def] using
       GapP.mul_mem hH₀ (SharpP.natCast_mem_GapP (mem_SharpP_of_polyTime hpow))
   refine ⟨H, hH, fun a => 12 * e a * p.eval (T a), by fun_prop, fun a w => ?_⟩

@@ -1,0 +1,408 @@
+/-
+Copyright (c) 2026 Edward Lockhart. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Edward Lockhart
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Init
+public import CslibFrontier.Probability.BinaryKL
+public import CslibFrontier.Probability.MutualInformation
+import CslibFrontier.Probability.Entropy.Fano
+import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.Coin
+import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.ToReal
+import Mathlib.Analysis.Calculus.MeanValue
+import Mathlib.Analysis.SpecialFunctions.BinaryEntropy
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.Positivity
+
+/-!
+# Single-Bit Strong Data Processing Inequality for the Binary Symmetric Channel
+
+Proves the single-bit KL strong data processing inequality for the binary symmetric channel (BSC),
+together with the resulting single-bit mutual-information contraction `I(U; N_ρ(X)) ≤ ρ² I(U; X)`
+and binary erasure channel (BEC) identity `I(U; E_η(X)) = η I(U; X)`.
+
+These single-bit steps support the heterogeneous vector-channel tensorization in
+`CslibFrontier.Probability.SDPI.VectorChannel`, specializing the BSC/BEC case of
+[PolyanskiyWu2017], §6.2, Theorem 20.
+
+## Main definitions
+
+* `Cslib.Probability.noisyBitChannel`: single-bit BSC `N_ρ` with flip probability `(1 - ρ) / 2`.
+* `Cslib.Probability.erasureBitChannel`: single-bit BEC `E_η` with retention probability `η`.
+
+## Main results
+
+* `Cslib.Probability.binaryKL_bsc_le`: 1-bit KL contraction
+  `D((1 - ρ)/2 + ρ q ‖ (1 - ρ)/2 + ρ p) ≤ ρ² D(q ‖ p)`.
+* `Cslib.Probability.mutualInfo_noisyBit_le`: 1-bit BSC SDPI `I(U; N_ρ(X)) ≤ ρ² I(U; X)`.
+* `Cslib.Probability.mutualInfo_erasureBit_eq`: 1-bit BEC identity `I(U; E_η(X)) = η I(U; X)`.
+
+## References
+
+* [Y. Polyanskiy and Y. Wu, *Strong Data-Processing Inequalities for Channels and Bayesian
+  Networks*, Convexity and Concentration, Springer, 2017, §6.2, Theorem 20][PolyanskiyWu2017]
+-/
+
+public section
+
+namespace Cslib.Probability
+
+open scoped ENNReal unitInterval
+open Cslib.Probability Cslib.Probability.PMF
+
+variable {α β υ : Type*}
+
+section SingleBitSDPI
+
+private lemma binaryKL_eq_neg_binEntropy_sub {q p : ℝ} (hp0 : 0 < p) (hp1 : p < 1) :
+    binaryKL q p = -Real.binEntropy q - q * Real.log p - (1 - q) * Real.log (1 - p) := by
+  rw [binaryKL_eq_mul_log hp0 hp1, Real.binEntropy_eq_negMulLog_add_negMulLog_one_sub]
+  have hlog_div {a b : ℝ} (hb : b ≠ 0) :
+      a * Real.log (a / b) = -Real.negMulLog a - a * Real.log b := by
+    rcases eq_or_ne a 0 with rfl | ha
+    · simp
+    · rw [Real.log_div ha hb, Real.negMulLog]; ring
+  rw [hlog_div hp0.ne', hlog_div (sub_pos.mpr hp1).ne']
+  ring
+
+private lemma hasDerivAt_binaryKL_left {p x : ℝ}
+    (hp0 : 0 < p) (hp1 : p < 1) (hx0 : 0 < x) (hx1 : x < 1) :
+    HasDerivAt (fun t : ℝ => binaryKL t p)
+      (Real.log x - Real.log (1 - x) - (Real.log p - Real.log (1 - p))) x := by
+  have heq : (fun t : ℝ => binaryKL t p) =ᶠ[nhds x]
+      fun t => -Real.binEntropy t - t * Real.log p - (1 - t) * Real.log (1 - p) :=
+    Filter.Eventually.of_forall fun _ => binaryKL_eq_neg_binEntropy_sub hp0 hp1
+  have hd_ent := (Real.hasDerivAt_binEntropy hx0.ne' hx1.ne).neg
+  have hd_lin1 := (hasDerivAt_id' x).mul_const (Real.log p)
+  have hd_lin2 := ((hasDerivAt_const x (1 : ℝ)).sub (hasDerivAt_id' x)).mul_const
+    (Real.log (1 - p))
+  refine (((hd_ent.sub hd_lin1).sub hd_lin2).congr_of_eventuallyEq heq).congr_deriv ?_
+  ring
+
+private lemma hasDerivAt_logit {x : ℝ} (hx0 : 0 < x) (hx1 : x < 1) :
+    HasDerivAt (fun t : ℝ => Real.log t - Real.log (1 - t)) (1 / (x * (1 - x))) x := by
+  have h1x : 1 - x ≠ 0 := (sub_pos.mpr hx1).ne'
+  have hd1 := Real.hasDerivAt_log hx0.ne'
+  have hd2 := (Real.hasDerivAt_log h1x).comp x ((hasDerivAt_const x (1 : ℝ)).sub (hasDerivAt_id' x))
+  refine (hd1.sub hd2).congr_deriv ?_
+  field_simp [hx0.ne', h1x]
+  ring
+
+/-- **1-bit BSC KL strong data processing inequality**:
+for `p ∈ (0, 1)`, `q ∈ [0, 1]`, and `ρ ∈ [0, 1]`, putting `T(x) = (1 - ρ)/2 + ρ * x`,
+we have `binaryKL (T q) (T p) ≤ ρ^2 * binaryKL q p`. -/
+theorem binaryKL_bsc_le {p q ρ : ℝ}
+    (hp0 : 0 < p) (hp1 : p < 1) (hq : q ∈ Set.Icc (0 : ℝ) 1) (hρ0 : 0 ≤ ρ) (hρ1 : ρ ≤ 1) :
+    binaryKL ((1 - ρ) / 2 + ρ * q) ((1 - ρ) / 2 + ρ * p) ≤ ρ ^ 2 * binaryKL q p := by
+  rcases hρ0.eq_or_lt with rfl | hρ_pos
+  · simp
+  rcases hρ1.eq_or_lt with rfl | hρ_lt1
+  · simp
+  let T (x : ℝ) : ℝ := (1 - ρ) / 2 + ρ * x
+  let logit (t : ℝ) : ℝ := Real.log t - Real.log (1 - t)
+  have hT {x : ℝ} (hx0 : 0 ≤ x) (hx1 : x ≤ 1) : T x ∈ Set.Ioo (0 : ℝ) 1 :=
+    ⟨by dsimp [T]; nlinarith, by dsimp [T]; nlinarith⟩
+  have hdT (x : ℝ) : HasDerivAt T ρ x :=
+    ((hasDerivAt_const x ((1 - ρ) / 2)).add ((hasDerivAt_id' x).const_mul ρ)).congr_deriv (by ring)
+  have hTp := hT hp0.le hp1.le
+  let F (x : ℝ) : ℝ := ρ ^ 2 * binaryKL x p - binaryKL (T x) (T p)
+  let F' (x : ℝ) : ℝ := ρ ^ 2 * (logit x - logit p) - ρ * (logit (T x) - logit (T p))
+  have hF_cont : ContinuousOn F (Set.Icc (0 : ℝ) 1) :=
+    ((continuous_const.mul (continuous_binaryKL_left p)).sub
+      ((continuous_binaryKL_left (T p)).comp (by fun_prop))).continuousOn
+  have hF_deriv {x : ℝ} (hx : x ∈ Set.Ioo (0 : ℝ) 1) : HasDerivAt F (F' x) x := by
+    have hTx := hT hx.1.le hx.2.le
+    refine (((hasDerivAt_binaryKL_left hp0 hp1 hx.1 hx.2).const_mul (ρ ^ 2)).sub
+      ((hasDerivAt_binaryKL_left hTp.1 hTp.2 hTx.1 hTx.2).comp x (hdT x))).congr_deriv ?_
+    dsimp [F', logit]; ring
+  have hF'_deriv {x : ℝ} (hx : x ∈ Set.Ioo (0 : ℝ) 1) :
+      HasDerivAt F' (ρ ^ 2 * (1 / (x * (1 - x)) - 1 / (T x * (1 - T x)))) x := by
+    have hTx := hT hx.1.le hx.2.le
+    have h1 := ((hasDerivAt_logit hx.1 hx.2).sub_const (logit p)).const_mul (ρ ^ 2)
+    have h2 := (((hasDerivAt_logit hTx.1 hTx.2).comp x (hdT x)).sub_const (logit (T p))).const_mul ρ
+    exact (h1.sub h2).congr_deriv (by ring)
+  have hF'_mono : MonotoneOn F' (Set.Ioo (0 : ℝ) 1) :=
+    monotoneOn_of_hasDerivWithinAt_nonneg (convex_Ioo 0 1)
+      (fun x hx => (hF'_deriv hx).continuousAt.continuousWithinAt)
+      (fun x hx => (hF'_deriv (by simpa using hx)).hasDerivWithinAt) fun x hx => by
+        rw [interior_Ioo] at hx
+        have hgap : T x * (1 - T x) - x * (1 - x) = (1 - ρ ^ 2) * (x - 1 / 2) ^ 2 := by
+          dsimp [T]; ring
+        have hle : x * (1 - x) ≤ T x * (1 - T x) := by
+          nlinarith [sq_nonneg (x - 1 / 2), show 0 ≤ 1 - ρ ^ 2 by nlinarith]
+        exact mul_nonneg (sq_nonneg ρ)
+          (sub_nonneg.mpr (one_div_le_one_div_of_le (mul_pos hx.1 (sub_pos.mpr hx.2)) hle))
+  have hF'p : F' p = 0 := by simp [F']
+  have hF_left : AntitoneOn F (Set.Icc (0 : ℝ) p) := antitoneOn_of_hasDerivWithinAt_nonpos
+    (convex_Icc 0 p) (hF_cont.mono (Set.Icc_subset_Icc_right hp1.le))
+    (fun x hx => by
+      rw [interior_Icc] at hx; exact (hF_deriv ⟨hx.1, hx.2.trans hp1⟩).hasDerivWithinAt)
+    fun x hx => by
+      rw [interior_Icc] at hx; exact hF'p ▸ hF'_mono ⟨hx.1, hx.2.trans hp1⟩ ⟨hp0, hp1⟩ hx.2.le
+  have hF_right : MonotoneOn F (Set.Icc p 1) := monotoneOn_of_hasDerivWithinAt_nonneg
+    (convex_Icc p 1) (hF_cont.mono (Set.Icc_subset_Icc_left hp0.le))
+    (fun x hx => by
+      rw [interior_Icc] at hx; exact (hF_deriv ⟨hp0.trans hx.1, hx.2⟩).hasDerivWithinAt)
+    fun x hx => by
+      rw [interior_Icc] at hx; exact hF'p ▸ hF'_mono ⟨hp0, hp1⟩ ⟨hp0.trans hx.1, hx.2⟩ hx.1.le
+  have hFp : F p = 0 := by simp [F]
+  have hFq : 0 ≤ F q := by
+    rcases le_total q p with hqp | hpq
+    · exact hFp ▸ hF_left ⟨hq.1, hqp⟩ ⟨hp0.le, le_rfl⟩ hqp
+    · exact hFp ▸ hF_right ⟨le_rfl, hp1.le⟩ ⟨hpq, hq.2⟩ hpq
+  dsimp [F] at hFq; linarith
+
+end SingleBitSDPI
+
+section ChannelDefs
+
+/-- Noise flip probability `(1 - ρ) / 2` in `[0, 1]` for bias parameter `ρ ∈ [0, 1]`. -/
+private noncomputable def noisyFlipProb (ρ : ℝ) (hρ : ρ ∈ Set.Icc (0 : ℝ) 1) : I :=
+  ⟨(1 - ρ) / 2, by linarith [hρ.1, hρ.2], by linarith [hρ.1, hρ.2]⟩
+
+/-- Single-bit noisy channel `N_ρ`: flips bit `b` with probability `(1 - ρ) / 2`. -/
+noncomputable def noisyBitChannel (ρ : ℝ) (hρ : ρ ∈ Set.Icc (0 : ℝ) 1) (b : Bool) : PMF Bool :=
+  (coin (noisyFlipProb ρ hρ)).map (fun flip => xor b flip)
+
+lemma noisyBitChannel_apply_toReal (ρ : ℝ) (hρ : ρ ∈ Set.Icc (0 : ℝ) 1) (b c : Bool) :
+    (noisyBitChannel ρ hρ b c).toReal = if c = b then (1 + ρ) / 2 else (1 - ρ) / 2 := by
+  rw [noisyBitChannel, PMF.map_apply, tsum_fintype, Fintype.sum_bool]
+  cases b <;> cases c <;> simp [coin_apply_toReal, noisyFlipProb] <;> ring
+
+private lemma bind_noisyBitChannel_true_toReal (p : PMF Bool)
+    (ρ : ℝ) (hρ : ρ ∈ Set.Icc (0 : ℝ) 1) :
+    (p.bind (noisyBitChannel ρ hρ) true).toReal = (1 - ρ) / 2 + ρ * (p true).toReal := by
+  rw [PMF.bind_apply, tsum_fintype, Fintype.sum_bool,
+    ENNReal.toReal_add (ENNReal.mul_ne_top (p.apply_ne_top _) (PMF.apply_ne_top _ _))
+      (ENNReal.mul_ne_top (p.apply_ne_top _) (PMF.apply_ne_top _ _)),
+    ENNReal.toReal_mul, ENNReal.toReal_mul, noisyBitChannel_apply_toReal,
+    noisyBitChannel_apply_toReal, toReal_false_eq_one_sub]
+  simp only [↓reduceIte, Bool.true_eq_false]
+  ring
+
+/-- Single-bit erasure channel `E_η`: outputs `some b` with probability `η` and `none` with
+probability `1 - η`. -/
+noncomputable def erasureBitChannel (η : ℝ) (hη : η ∈ Set.Icc (0 : ℝ) 1) (b : Bool) :
+    PMF (Option Bool) :=
+  (coin ⟨η, hη⟩).map (fun keep => if keep then some b else none)
+
+lemma erasureBitChannel_apply_toReal (η : ℝ) (hη : η ∈ Set.Icc (0 : ℝ) 1)
+    (b : Bool) (z : Option Bool) :
+    (erasureBitChannel η hη b z).toReal =
+      match z with
+      | none => 1 - η
+      | some c => if c = b then η else 0 := by
+  rw [erasureBitChannel, PMF.map_apply, tsum_fintype, Fintype.sum_bool]
+  cases z with
+  | none => simp [coin_apply_toReal]
+  | some c => cases b <;> cases c <;> simp [coin_apply_toReal]
+
+end ChannelDefs
+
+section SingleBitMutualInfo
+
+private lemma map_snd_true_toReal_eq_sum [Fintype υ] (ν : PMF (υ × Bool)) :
+    (ν.map Prod.snd true).toReal =
+      ∑ u : υ, (ν.map Prod.fst u).toReal * (conditionalSnd ν u true).toReal := by
+  conv_lhs => rw [← bind_conditionalSnd ν, PMF.map_bind]
+  simp only [PMF.map_comp, Function.comp_def, show (fun x : Bool => x) = id from rfl, PMF.map_id,
+    PMF.bind_apply, tsum_fintype]
+  rw [ENNReal.toReal_sum fun u _ =>
+    ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)]
+  exact Finset.sum_congr rfl fun _ _ => ENNReal.toReal_mul
+
+/-- When the `Bool` marginal takes value `0` or `1`, every supported conditional equals it. -/
+private lemma conditionalSnd_true_eq_of_boundary [Finite υ] (ν : PMF (υ × Bool))
+    (hc01 : (ν.map Prod.snd true).toReal = 0 ∨ (ν.map Prod.snd true).toReal = 1)
+    (u : υ) :
+    (ν.map Prod.fst u).toReal = 0 ∨
+      (conditionalSnd ν u true).toReal = (ν.map Prod.snd true).toReal := by
+  let := Fintype.ofFinite υ
+  have hsum := (map_snd_true_toReal_eq_sum ν).symm
+  have hw1 : ∑ v : υ, (ν.map Prod.fst v).toReal = 1 := sum_toReal _
+  rcases hc01 with h0 | h1
+  · exact (mul_eq_zero.mp <| (Finset.sum_eq_zero_iff_of_nonneg fun _ _ =>
+      mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg).mp (hsum.trans h0) u
+        (Finset.mem_univ u)).imp_right fun h => h.trans h0.symm
+  · have hsum1 :
+        ∑ v : υ, (ν.map Prod.fst v).toReal * (1 - (conditionalSnd ν v true).toReal) = 0 := by
+      simp_rw [mul_one_sub, Finset.sum_sub_distrib, hw1, hsum.trans h1, sub_self]
+    exact (mul_eq_zero.mp <| (Finset.sum_eq_zero_iff_of_nonneg fun _ _ =>
+      mul_nonneg ENNReal.toReal_nonneg (sub_nonneg.mpr (toReal_apply_le_one _ _))).mp
+        hsum1 u (Finset.mem_univ u)).imp_right fun h => (sub_eq_zero.mp h).symm.trans h1.symm
+
+private lemma mutualInfo_eq_sum_binaryKL [Fintype υ] (ν : PMF (υ × Bool)) :
+    Real.log 2 * mutualInfo ν =
+      ∑ u : υ, (ν.map Prod.fst u).toReal *
+        binaryKL (conditionalSnd ν u true).toReal (ν.map Prod.snd true).toReal := by
+  set w : υ → ℝ := fun u => (ν.map Prod.fst u).toReal
+  set q : υ → ℝ := fun u => (conditionalSnd ν u true).toReal
+  set p_bar : ℝ := (ν.map Prod.snd true).toReal
+  have hlog2 : Real.log 2 ≠ 0 := (Real.log_pos one_lt_two).ne'
+  rw [mutualInfo_eq_entropy_map_snd_sub_conditionalEntropy, PMF.entropy_bool,
+    conditionalEntropy_eq_sum]
+  change Real.log 2 * (Real.binEntropy p_bar / Real.log 2 -
+    ∑ u, w u * entropy (conditionalSnd ν u)) = ∑ u, w u * binaryKL (q u) p_bar
+  by_cases hbd : p_bar = 0 ∨ p_bar = 1
+  · have hq := conditionalSnd_true_eq_of_boundary ν hbd
+    have hbin : Real.binEntropy p_bar = 0 := by rcases hbd with h | h <;> simp [h]
+    have hcond : ∑ u : υ, w u * entropy (conditionalSnd ν u) = 0 :=
+      Finset.sum_eq_zero fun u _ => (hq u).elim (fun hw => by simp only [w, hw, zero_mul])
+        fun hqu => by
+          rw [PMF.entropy_bool]
+          change w u * (Real.binEntropy (q u) / Real.log 2) = 0
+          simp only [q, p_bar, hqu] at hbin ⊢
+          rw [hbin, zero_div, mul_zero]
+    have hrhs : ∑ u : υ, w u * binaryKL (q u) p_bar = 0 :=
+      Finset.sum_eq_zero fun u _ => (hq u).elim (fun hw => by simp only [w, hw, zero_mul])
+        fun hqu => by simp only [q, p_bar, hqu, binaryKL_self, mul_zero]
+    simp [hbin, hcond, hrhs]
+  · push Not at hbd
+    have hp_pos : 0 < p_bar := lt_of_le_of_ne ENNReal.toReal_nonneg hbd.1.symm
+    have hp_lt1 : p_bar < 1 := lt_of_le_of_ne (toReal_apply_le_one _ _) hbd.2
+    have hp_sum : p_bar = ∑ u : υ, w u * q u := map_snd_true_toReal_eq_sum ν
+    have h1p_sum : 1 - p_bar = ∑ u : υ, w u * (1 - q u) := by
+      have hw1 : ∑ u : υ, w u = 1 := sum_toReal (ν.map Prod.fst)
+      simp_rw [mul_one_sub, Finset.sum_sub_distrib, hw1, hp_sum]
+    rw [mul_sub, mul_div_cancel₀ _ hlog2, Finset.mul_sum]
+    have hlhs : ∑ u : υ, Real.log 2 * (w u * entropy (conditionalSnd ν u)) =
+        ∑ u : υ, w u * Real.binEntropy (q u) := Finset.sum_congr rfl fun u _ => by
+      rw [PMF.entropy_bool]
+      change Real.log 2 * (w u * (Real.binEntropy (q u) / Real.log 2)) = _
+      field_simp [hlog2]
+    have hterm (u : υ) : w u * binaryKL (q u) p_bar =
+        -(w u * Real.binEntropy (q u)) -
+          (w u * q u * Real.log p_bar + w u * (1 - q u) * Real.log (1 - p_bar)) := by
+      rw [binaryKL_eq_neg_binEntropy_sub hp_pos hp_lt1]; ring
+    rw [hlhs]
+    simp_rw [hterm, Finset.sum_sub_distrib, Finset.sum_add_distrib, ← Finset.sum_mul,
+      ← hp_sum, ← h1p_sum]
+    rw [Finset.sum_neg_distrib, Real.binEntropy_eq_negMulLog_add_negMulLog_one_sub,
+      Real.negMulLog, Real.negMulLog]
+    ring
+
+private lemma noisyBit_joint_eq_bind (ν : PMF (υ × Bool)) (ρ : ℝ) (hρ : ρ ∈ Set.Icc (0 : ℝ) 1) :
+    (ν.bind fun p => (noisyBitChannel ρ hρ p.2).map (p.1, ·)) =
+      (ν.map Prod.fst).bind fun u =>
+        ((conditionalSnd ν u).bind (noisyBitChannel ρ hρ)).map (u, ·) := by
+  conv_lhs => rw [← bind_conditionalSnd ν, PMF.bind_bind]
+  congr 1 with u : 1
+  simp [PMF.bind_map, PMF.map_bind, Function.comp_def]
+
+private lemma apply_noisyBit_snd_true_toReal (ν : PMF (υ × Bool))
+    (ρ : ℝ) (hρ : ρ ∈ Set.Icc (0 : ℝ) 1) :
+    ((ν.bind fun p => (noisyBitChannel ρ hρ p.2).map (p.1, ·)).map Prod.snd true).toReal =
+      (1 - ρ) / 2 + ρ * (ν.map Prod.snd true).toReal := by
+  have hsnd : (ν.bind fun p => (noisyBitChannel ρ hρ p.2).map (p.1, ·)).map Prod.snd =
+      (ν.map Prod.snd).bind (noisyBitChannel ρ hρ) := by
+    simp [PMF.map_bind, PMF.bind_map, PMF.map_comp, Function.comp_def,
+      show (fun x : Bool => x) = id from rfl, PMF.map_id]
+  rw [hsnd, bind_noisyBitChannel_true_toReal]
+
+private lemma apply_noisyBit_conditionalSnd_true_toReal (ν : PMF (υ × Bool))
+    (ρ : ℝ) (hρ : ρ ∈ Set.Icc (0 : ℝ) 1) {u : υ} (hu : (ν.map Prod.fst u).toReal ≠ 0) :
+    (conditionalSnd (ν.bind fun p => (noisyBitChannel ρ hρ p.2).map (p.1, ·)) u true).toReal =
+      (1 - ρ) / 2 + ρ * (conditionalSnd ν u true).toReal := by
+  have hmem : u ∈ (ν.map Prod.fst).support :=
+    (PMF.mem_support_iff _ _).mpr fun h0 => hu (by simp [h0])
+  rw [noisyBit_joint_eq_bind, conditionalSnd_bind_pair _ _ u hmem,
+    bind_noisyBitChannel_true_toReal]
+
+/-- **1-bit BSC strong data processing inequality for mutual information**:
+if `Y ~ N_ρ(X)`, then `I(U; Y) ≤ ρ^2 * I(U; X)`. -/
+theorem mutualInfo_noisyBit_le [Finite υ] (ν : PMF (υ × Bool))
+    (ρ : ℝ) (hρ : ρ ∈ Set.Icc (0 : ℝ) 1) :
+    mutualInfo (ν.bind fun p => (noisyBitChannel ρ hρ p.2).map (p.1, ·)) ≤
+      ρ ^ 2 * mutualInfo ν := by
+  let := Fintype.ofFinite υ
+  refine le_of_mul_le_mul_left ?_ (Real.log_pos one_lt_two)
+  set jointY := ν.bind fun p => (noisyBitChannel ρ hρ p.2).map (p.1, ·)
+  have hfst : jointY.map Prod.fst = ν.map Prod.fst := by
+    dsimp only [jointY]; rw [noisyBit_joint_eq_bind, map_fst_bind_pair]
+  rw [show Real.log 2 * (ρ ^ 2 * mutualInfo ν) = ρ ^ 2 * (Real.log 2 * mutualInfo ν) by ring,
+    mutualInfo_eq_sum_binaryKL jointY, mutualInfo_eq_sum_binaryKL ν, Finset.mul_sum]
+  refine Finset.sum_le_sum fun u _ => ?_
+  rw [hfst]
+  by_cases hu : (ν.map Prod.fst u).toReal = 0
+  · rw [hu, zero_mul, zero_mul, mul_zero]
+  rw [apply_noisyBit_conditionalSnd_true_toReal ν ρ hρ hu, apply_noisyBit_snd_true_toReal,
+    mul_left_comm]
+  refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
+  by_cases hbd : (ν.map Prod.snd true).toReal = 0 ∨ (ν.map Prod.snd true).toReal = 1
+  · have hqu := (conditionalSnd_true_eq_of_boundary ν hbd u).resolve_left hu
+    simp [hqu]
+  · push Not at hbd
+    exact binaryKL_bsc_le (lt_of_le_of_ne ENNReal.toReal_nonneg hbd.1.symm)
+      (lt_of_le_of_ne (toReal_apply_le_one _ _) hbd.2)
+      ⟨ENNReal.toReal_nonneg, toReal_apply_le_one _ _⟩ hρ.1 hρ.2
+
+private lemma mutualInfo_eq_zero_of_snd_const [Finite α] [Finite β] (m : PMF (α × β)) (b0 : β)
+    (hb : ∀ p ∈ m.support, p.2 = b0) : mutualInfo m = 0 := by
+  have hsnd : (m.map Prod.snd).support.Subsingleton := fun _ h₁ _ h₂ => by
+    obtain ⟨p₁, hp₁, rfl⟩ := (PMF.mem_support_map_iff ..).mp h₁
+    obtain ⟨p₂, hp₂, rfl⟩ := (PMF.mem_support_map_iff ..).mp h₂
+    exact (hb p₁ hp₁).trans (hb p₂ hp₂).symm
+  linarith [mutualInfo_nonneg m,
+    entropy_eq_zero_of_subsingleton_support _ hsnd ▸ mutualInfo_le_entropy_map_snd m]
+
+/-- **1-bit erasure identity for mutual information**:
+if `Z ~ E_η(X)` (`Z = some X` with probability `η`, `none` with probability `1 - η`),
+then `I(U; Z) = η * I(U; X)`. -/
+theorem mutualInfo_erasureBit_eq [Finite υ] (ν : PMF (υ × Bool))
+    (η : ℝ) (hη : η ∈ Set.Icc (0 : ℝ) 1) :
+    mutualInfo (ν.bind fun p => (erasureBitChannel η hη p.2).map (p.1, ·)) =
+      η * mutualInfo ν := by
+  classical
+  let jointZ := ν.bind fun p => (erasureBitChannel η hη p.2).map (p.1, ·)
+  let K (keep : Bool) : PMF (υ × Option Bool) :=
+    ν.map fun p => (p.1, if keep then some p.2 else none)
+  have hpair : (jointZ.map fun ω => (ω.2.isSome, ω)) =
+      (coin ⟨η, hη⟩).bind fun keep => (K keep).map (keep, ·) := by
+    dsimp [jointZ, erasureBitChannel, K]
+    simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
+    simp only [← PMF.bind_pure_comp]
+    rw [PMF.bind_comm]
+    congr 1 with keep : 1; congr 1 with p : 1; cases keep <;> rfl
+  have hB : (jointZ.map fun ω => ω.2.isSome) = coin ⟨η, hη⟩ := by
+    simpa only [PMF.map_comp, Function.comp_def, map_fst_bind_pair] using
+      congrArg (PMF.map Prod.fst) hpair
+  have hAB : (jointZ.map fun ω => (ω.1, ω.2.isSome)) =
+      (ν.map Prod.fst).bind fun u => (coin ⟨η, hη⟩).map (u, ·) := by
+    dsimp [jointZ, erasureBitChannel]
+    simp only [PMF.map_bind, PMF.bind_map, PMF.map_comp, Function.comp_def]
+    refine bind_congr_on_support ν _ _ fun p _ =>
+      congrArg (PMF.map · (coin ⟨η, hη⟩)) (funext fun keep => by cases keep <;> rfl)
+  have hchain := mutualInfo_map_eq_add_sum jointZ Prod.fst Prod.snd
+    (fun ω => ω.2.isSome) Option.isSome (fun _ => rfl)
+  simp only [show (fun ω : υ × Option Bool => (ω.1, ω.2)) = id from rfl, PMF.map_id, hB,
+    hAB, mutualInfo_bind_map_prodMk, zero_add, hpair, Fintype.sum_bool] at hchain
+  have hfalse : (coin ⟨η, hη⟩ false).toReal *
+      mutualInfo (conditionalSnd ((coin ⟨η, hη⟩).bind fun b => (K b).map (b, ·)) false) = 0 := by
+    by_cases hf : coin ⟨η, hη⟩ false = 0
+    · simp [hf]
+    · have hK0 : mutualInfo (K false) = 0 := mutualInfo_eq_zero_of_snd_const (K false) none
+        fun _ hp => by obtain ⟨_, _, rfl⟩ := (PMF.mem_support_map_iff ..).mp hp; rfl
+      rw [conditionalSnd_bind_pair _ _ false hf, hK0, mul_zero]
+  rw [hfalse, add_zero] at hchain
+  by_cases ht : coin ⟨η, hη⟩ true = 0
+  · have hη0 : η = 0 := by simpa [coin_apply_toReal] using congrArg ENNReal.toReal ht
+    rw [ht, ENNReal.toReal_zero, zero_mul] at hchain
+    exact hchain.trans (by rw [hη0, zero_mul])
+  · rw [conditionalSnd_bind_pair _ _ true ht, coin_apply_toReal] at hchain
+    have hKtrue : mutualInfo (K true) = mutualInfo ν := by
+      simpa only [K, show (fun p : υ × Bool => (p.1, p.2)) = id from rfl, PMF.map_id,
+        ↓reduceIte] using
+        mutualInfo_map_congr ν Prod.fst (T := Prod.snd) (Option.some_injective Bool)
+          (fun _ _ => rfl)
+    simpa only [↓reduceIte, hKtrue] using hchain
+
+end SingleBitMutualInfo
+
+end Cslib.Probability

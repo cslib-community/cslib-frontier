@@ -82,23 +82,23 @@ abbrev State (k : ℕ) (Q : Type) :=
 
 /-- All parameters are explicitly retained beside the runtime output count. -/
 @[expose] noncomputable def encParams : Params ↪ List Bool :=
-  encPair (QueryGate.encParams Interpolation.encContext) encNat
+  encProd (QueryGate.encParams Interpolation.encContext) encNat
 
 /-- The growing prefix is charged by its actual framed natural-number encoding. -/
 @[expose] noncomputable def encCaller : CallerState ↪ List Bool :=
-  encPair encParams (encPair encNat (encList encNat))
+  encProd encParams (encProd encNat (encList encNat))
 
 variable [Finite Q]
 
 /-- A suspended caller pays for its complete interpolation state. -/
 @[expose] noncomputable def encState : State k Q ↪ List Bool :=
-  encSum encCaller (encPair encCaller Interpolation.encState)
+  encSum encCaller (encProd encCaller Interpolation.encState)
 
 /-- Replacing the requested chunk retains the actual point and assignment limit. -/
 theorem setChunk_inSpace : ComputableInSpace (fun a => setChunk a.1 a.2)
-    (encPair (QueryGate.encParams Interpolation.encContext) encNat)
+    (encProd (QueryGate.encParams Interpolation.encContext) encNat)
     (QueryGate.encParams Interpolation.encContext)
-    (fun a => (encPair (QueryGate.encParams Interpolation.encContext) encNat a).length) := by
+    (fun a => (encProd (QueryGate.encParams Interpolation.encContext) encNat a).length) := by
   have hpar := fst (QueryGate.encParams Interpolation.encContext) encNat
   have hchunk := snd (QueryGate.encParams Interpolation.encContext) encNat
   have hctx := QueryGate.encParams_context_budget Interpolation.encContext hpar
@@ -118,41 +118,25 @@ theorem setChunk_inSpace : ComputableInSpace (fun a => setChunk a.1 a.2)
 /-- Preparing one coordinate is native in the actual caller-state storage. -/
 theorem start_inSpace : ComputableInSpace (start (k := k) (Q := Q)) encCaller
     Interpolation.encState (fun a => (encCaller a).length) := by
-  have hparams := fst encParams (encPair encNat (encList encNat))
-  have hchunk := (snd encParams (encPair encNat (encList encNat))).fst'
-  have hargs : ComputableInSpace
-      (fun q : CallerState => (q.1.1, q.2.1)) encCaller
-      (encPair (QueryGate.encParams Interpolation.encContext) encNat)
-      (fun a => (encCaller a).length) :=
-    budget_prod (f := fun q : CallerState => q.1.1) (g := fun q => q.2.1)
-      hparams.fst' hchunk
-  have hchunked : ComputableInSpace
-      (fun q : CallerState => setChunk q.1.1 q.2.1) encCaller
-      (QueryGate.encParams Interpolation.encContext) (fun a => (encCaller a).length) :=
-    budget_comp_linear (f := fun q : CallerState => (q.1.1, q.2.1))
-      (g := fun a => setChunk a.1 a.2) (encIn := encCaller)
-      (encB := encPair (QueryGate.encParams Interpolation.encContext) encNat)
-      (encC := QueryGate.encParams Interpolation.encContext) setChunk_inSpace hargs
-  exact (budget_comp_linear
-    (f := fun q : CallerState => setChunk q.1.1 q.2.1)
-    (g := Interpolation.initial (k := k) (Q := Q)) (encIn := encCaller)
-    (encB := QueryGate.encParams Interpolation.encContext)
-    (encC := Interpolation.encState (k := k) (Q := Q))
-    (Interpolation.initial_inSpace (k := k) (Q := Q)) hchunked).of_enc_eq fun _ => rfl
+  have hparams := fst encParams (encProd encNat (encList encNat))
+  have hchunk := (snd encParams (encProd encNat (encList encNat))).fst'
+  have hchunked := budget_comp_linear setChunk_inSpace (budget_prod hparams.fst' hchunk)
+  exact (budget_comp_linear (Interpolation.initial_inSpace (k := k) (Q := Q)) hchunked).of_enc_eq
+    fun _ => rfl
 
 /-- Reading a completed accumulator needs no output stream. -/
 theorem answer_inSpace : ComputableInSpace (answer (k := k) (Q := Q))
     Interpolation.encState encNat (fun a => (Interpolation.encState a).length) := by
   have hleft := QueryGate.encState_acc_budget Interpolation.encContext (budget_id (.refl _))
   exact sumElim hleft
-    (budget_const (encIn := encPair (QueryGate.encState Interpolation.encContext)
+    (budget_const (encIn := encProd (QueryGate.encState Interpolation.encContext)
       (SupplierChunk.encState (k := k) (Q := Q))) (encB := encNat) 0)
 
 /-- Resumption charges the appended returned coordinate and the retained output prefix. -/
 theorem resume_inSpace : ComputableInSpace
     (fun a : CallerState × Interpolation.State k Q => resume a.1 a.2)
-    (encPair encCaller Interpolation.encState) encCaller
-    (fun a => (encPair encCaller Interpolation.encState a).length) := by
+    (encProd encCaller Interpolation.encState) encCaller
+    (fun a => (encProd encCaller Interpolation.encState a).length) := by
   have hc := fst encCaller (Interpolation.encState (k := k) (Q := Q))
   have ht := snd encCaller (Interpolation.encState (k := k) (Q := Q))
   have hparams := hc.fst'
@@ -166,98 +150,41 @@ theorem resume_inSpace : ComputableInSpace
 
 /-- A call is requested only while a coordinate remains. -/
 theorem request_inSpace : ComputableInSpace (request (k := k) (Q := Q)) encCaller
-    (encOption Interpolation.encState) (fun a => (encCaller a).length) := by
-  have hparams := fst encParams (encPair encNat (encList encNat))
-  have hcount := hparams.snd'
-  have hchunk := (snd encParams (encPair encNat (encList encNat))).fst'
-  have hSome : ComputableInSpace (fun q => some (start (k := k) (Q := Q) q))
-      encCaller (encOption (Interpolation.encState (k := k) (Q := Q)))
-      (fun a => (encCaller a).length) :=
-    budget_comp_linear (f := start (k := k) (Q := Q)) (g := Option.some)
-      (encIn := encCaller) (encB := Interpolation.encState (k := k) (Q := Q))
-      (encC := encOption (Interpolation.encState (k := k) (Q := Q)))
-      (of_inO (ComputableInDegree.optionSome
-        (enc₁ := Interpolation.encState (k := k) (Q := Q))).inO_one)
-      (start_inSpace (k := k) (Q := Q))
-  refine (budget_ite (budget_natLt hchunk hcount) hSome
-    (budget_const (encB := encOption Interpolation.encState) none)).of_enc_eq ?_
+    (encSilentOption Interpolation.encState) (fun a => (encCaller a).length) := by
+  have hcount := (fst encParams (encProd encNat (encList encNat))).snd'
+  have hchunk := (snd encParams (encProd encNat (encList encNat))).fst'
+  refine (budget_ite (budget_natLt hchunk hcount)
+    (budget_optionSome (start_inSpace (k := k) (Q := Q)))
+    (budget_const (encB := encSilentOption Interpolation.encState) none)).of_enc_eq ?_
   rintro ⟨⟨params, count⟩, chunk, values⟩
   by_cases h : chunk < count <;> simp [request, h]
 
 /-- Runtime vector parameters initialize only fresh small counters and an empty prefix. -/
 theorem initial_inSpace : ComputableInSpace (initial (k := k) (Q := Q)) encParams encState
     (fun a => (encParams a).length) := by
-  have hid : ComputableInSpace (fun a : Params => a) encParams encParams
-      (fun a => (encParams a).length) := of_inO (ComputableInO.of_eq (f := id) fun _ => rfl)
-  have hcaller := budget_prod hid (budget_prod
+  have hcaller := budget_prod (budget_id (enc := encParams) (.refl _)) (budget_prod
     (budget_const (encB := encNat) 0)
     (budget_const (encB := encList encNat) []))
   exact (budget_comp_linear
     (of_inO (ComputableInO.inl encCaller
-      (encPair encCaller (Interpolation.encState (k := k) (Q := Q))))) hcaller).of_enc_eq
+      (encProd encCaller (Interpolation.encState (k := k) (Q := Q))))) hcaller).of_enc_eq
         fun _ => rfl
 
-private theorem caller_query_inSpace : ComputableInSpace caller.query encCaller encNat
-    (fun a => (encCaller a).length) := budget_const 0
-
-private theorem caller_next_inSpace : ComputableInSpace caller.next
-    (encPair encCaller (encOption encBool)) encCaller
-    (fun a => (encPair encCaller (encOption encBool) a).length) :=
-  fst encCaller (encOption encBool)
-
-private theorem caller_emit_inSpace : ComputableInSpace caller.emit
-    (encPair encCaller (encOption encBool)) encBits
-    (fun a => (encPair encCaller (encOption encBool) a).length) := budget_const []
-
-private theorem caller_halted_inSpace : ComputableInSpace caller.halted encCaller encBool
-    (fun a => (encCaller a).length) := by
-  have hparams := fst encParams (encPair encNat (encList encNat))
-  have hcount := hparams.snd'
-  have hchunk := (snd encParams (encPair encNat (encList encNat))).fst'
-  exact (budget_finite (encC := encBool) Bool.not (budget_natLt hchunk hcount)).of_enc_eq
-    fun ⟨⟨_, count⟩, chunk, _⟩ => by
-      by_cases h : count ≤ chunk
-      · have hn : ¬chunk < count := by omega
-        simp [caller, h, hn]
-      · have hn : chunk < count := by omega
-        simp [caller, h, hn]
-
-private theorem caller_finish_inSpace : ComputableInSpace caller.finish encCaller encBits
-    (fun a => (encCaller a).length) := budget_const []
-
-/-- The active interpolation callee reads the same original query input. -/
-theorem machine_query_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).query encState encNat (fun a => (encState a).length) :=
-  QueryMachine.withCalls_query_inSpace caller (Interpolation.machine M e) request resume
-    encCaller Interpolation.encState caller_query_inSpace
-    (Interpolation.machine_query_inSpace M e) request_inSpace
-
-/-- One transition either enters a coordinate call, advances it, or appends its returned value. -/
-theorem machine_next_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).next (encPair encState (encOption encBool)) encState
-      (fun a => (encPair encState (encOption encBool) a).length) :=
-  QueryMachine.withCalls_next_inSpace caller (Interpolation.machine M e) request resume
-    encCaller Interpolation.encState caller_next_inSpace
-    (Interpolation.machine_next_inSpace M e) (Interpolation.machine_halted_inSpace M e)
-    request_inSpace resume_inSpace
-
-/-- Calls and returns do not retain output streams. -/
-theorem machine_emit_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).emit (encPair encState (encOption encBool)) encBits
-      (fun a => (encPair encState (encOption encBool) a).length) :=
-  QueryMachine.withCalls_emit_inSpace caller (Interpolation.machine M e) request resume
-    encCaller Interpolation.encState caller_emit_inSpace request_inSpace
-
-/-- Completion depends only on the caller's actual cursor and coordinate count. -/
-theorem machine_halted_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).halted encState encBool (fun a => (encState a).length) :=
-  QueryMachine.withCalls_halted_inSpace caller (Interpolation.machine M e) request resume
-    encCaller Interpolation.encState caller_halted_inSpace
-
-/-- The final coordinate vector remains in the returned state, not an output stream. -/
-theorem machine_finish_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).finish encState encBits (fun a => (encState a).length) :=
-  QueryMachine.withCalls_finish_inSpace caller (Interpolation.machine M e) request resume
-    encCaller Interpolation.encState caller_finish_inSpace
+/-- Native linear-space certificates for all five components of `machine`, covering entry,
+coordinate interpolation calls, resumption and completion. -/
+theorem machine_linearSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
+    (machine M e).LinearSpace encState := by
+  have hcaller : caller.LinearSpace encCaller :=
+    { query := budget_const 0
+      next := fst encCaller (encSilentOption encBool)
+      emit := budget_const []
+      halted := by
+        have hcount := (fst encParams (encProd encNat (encList encNat))).snd'
+        have hchunk := (snd encParams (encProd encNat (encList encNat))).fst'
+        exact (budget_finite (encC := encBool) Bool.not (budget_natLt hchunk hcount)).of_enc_eq
+          fun ⟨⟨_, count⟩, chunk, _⟩ => by simp [caller, ← decide_not]
+      finish := budget_const [] }
+  have hinterp := Interpolation.machine_linearSpace M e
+  exact hcaller.withCalls hinterp.query hinterp.next hinterp.halted request_inSpace resume_inSpace
 
 end Turing.MultiTapePTM.BlockComputation.QueryReplay.GateVector

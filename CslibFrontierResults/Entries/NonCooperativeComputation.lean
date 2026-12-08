@@ -6,13 +6,42 @@ Authors: Samuel Schlesinger
 
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
+import CslibFrontier.GameTheory.Bayesian.Mediated
 import CslibFrontier.GameTheory.RationalCrypto.NonCooperativeComputation
 
 /-!
-# Collected results: correlated equilibrium min-max bound and non-cooperatively computable functions
+# Correlated equilibria and non-cooperatively computable functions in Dodis and Rabin
 -/
 
 namespace CslibFrontierResults.Entries.NonCooperativeComputation
+
+open Cslib.GameTheory.Bayesian in
+register_result "resilient-correlated-equilibrium-separations" where
+  title := "Two separations between 2-resilient ex-ante and interim correlated equilibria"
+  topic := "game theory"
+  sources := [
+    { paper := DodisRabin2007, theorem := "Unnumbered existence observation on 2-resilient CEs",
+      locator := "Section 8.4.1, printed p. 192, paragraph on k-resiliency" }
+  ]
+  theorems := [
+    evenParityUniform_isExAnte2ResilientCE,
+    not_exists_isInterim2ResilientCE_parityAntiCoordGame,
+    none_isInterim2ResilientCE_safeParityAntiCoordGame,
+    expectedPayoff_eq_zero_of_isInterim2ResilientCE_safeParityAntiCoordGame,
+    evenParityUniformSome_isExAnte2ResilientCE_safeParityAntiCoordGame
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent agent codex-parity-independent checked the witnesses and deviation \
+    models against Dodis and Rabin, Algorithmic Game Theory (2007), §8.4.1, p. 192, in \
+    https://github.com/cslib-community/cslib-frontier/pull/10651#issuecomment-7367463334."
+  scope := "The chapter asserts that games with each separation exist. The formalization supplies \
+    three-player complete-information witnesses and checks deviations for each member of each \
+    coalition of at most two. Ex-ante switches see individual recommendations, while interim \
+    deviations may use all recommendations in the coalition. The Boolean parity game admits a \
+    2-resilient ex-ante correlated equilibrium and has no 2-resilient interim correlated \
+    equilibrium. In the opt-out game an all-abstain 2-resilient interim equilibrium exists, every \
+    2-resilient interim equilibrium pays each player zero, and the lifted 2-resilient ex-ante \
+    equilibrium pays each player 3/2."
 
 register_result "ce-minmax-payoff-lower-bound" where
   title := "Correlated equilibrium conditional payoff min-max lower bound"

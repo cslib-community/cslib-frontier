@@ -69,17 +69,17 @@ theorem isPPTOn_cascadePrefixHybridGame {valid : ℕ → List Bool → Bool}
     {inLen : ℕ → ℕ} {family : List Bool → List Bool → List Bool}
     {adversary : OracleDistinguisher}
     (hValid : ComputableInPolyTime (fun p : ℕ × List Bool => valid p.1 p.2)
-      (encPair encUnary encBits) encBool)
+      (encProd encUnary encBits) encBool)
     (hIn : ComputableInPolyTime inLen encUnary encUnary)
     (hLen : ∀ key block, block.length = inLen key.length → (family key block).length = key.length)
     (hEval : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hAdversary : IsOraclePPT encBool adversary) :
-    IsPPTOn (encPair encUnary encUnary) encBool
+    IsPPTOn (encProd encUnary encUnary) encBool
       (fun p => cascadePrefixHybridGame valid inLen family adversary p.1 p.2) := by
   have hGame := isPPTOn_prefixHybridGame hValid (computableInPolyTime_cascadeFamily hIn hLen hEval)
     (fun seed suffix => (length_cascadeFamily hLen seed suffix).le) hAdversary
   exact hGame.preprocess (show ComputableInPolyTime (fun p : ℕ × ℕ => (p.1, p.2 * inLen p.1))
-    (encPair encUnary encUnary) (encPair encUnary encUnary) by fun_prop)
+    (encProd encUnary encUnary) (encProd encUnary encUnary) by fun_prop)
 
 end Cslib.Crypto

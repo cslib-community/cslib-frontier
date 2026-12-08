@@ -95,9 +95,9 @@ theorem one_le_allowance {A M r a u : ℕ} (h : ¬Open A M r a u) : 1 ≤ allowa
     exact_mod_cast not_lt.1 h
   linarith
 
-/-- The cost of a smaller source exponent, in norms. -/
-theorem rate_div_rpow (u u' : ℕ) : (rate u' / rate u) ^ (4⁻¹ : ℝ) = (2 : ℝ) ^ ((u : ℝ) - u') := by
-  rw [rate_div_eq, ← Real.rpow_mul (by norm_num)]
+/-- The cost of a smaller source exponent, as the fourth power of its cost in norms. -/
+theorem rate_div_eq_pow (u u' : ℕ) : rate u' / rate u = ((2 : ℝ) ^ ((u : ℝ) - u')) ^ 4 := by
+  rw [rate_div_eq, ← Real.rpow_natCast, ← Real.rpow_mul (by norm_num)]
   congr 1
   simp only [lineOffset]
   push_cast

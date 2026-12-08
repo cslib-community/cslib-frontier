@@ -76,10 +76,10 @@ private theorem exists_machine_of_mem_NTIME {H : Set (List Bool)}
   refine exists_congr fun w => and_congr_right fun hw => ?_
   have hrun := (htm (x, w)).runFrom_of_le (J := (c' + 1) * ((delimit x).length + L + 1)) (by
     beta_reduce
-    rw [length_encPair, encBits_apply, encBits_apply, hw, length_delimit]
+    rw [length_encProd, encBits_apply, encBits_apply, hw, length_delimit]
     exact Nat.mul_le_mul_right _ (Nat.le_succ c'))
   change V (x, w) = true ↔ OutView.ofList (tm.runFrom
-    (tm.initCfg ((encPair encBits encBits) (x, w)))
+    (tm.initCfg ((encProd encBits encBits) (x, w)))
     ((c' + 1) * ((delimit x).length + L + 1))).output = OutView.one true
   rw [hrun.2, OutView.ofList_eq_one_iff]
   simp [encBool_apply]

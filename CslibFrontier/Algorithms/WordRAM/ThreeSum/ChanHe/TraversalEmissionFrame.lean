@@ -22,6 +22,8 @@ compact heavy buffers with the existing finite recursion's children.
 * `Emission.controls`, `Emission.loaded`: retained caller registers and current entry.
 * `Emission.stored`: preservation of any live array around the reserved gap.
 * `Emission.children_tasks`: the exact ordered mathematical worklist after child pushes.
+* `Emission.worklist_step`: shared potential, depth, capacity, validity, gap-avoidance,
+  preorder-output and allocation-budget step for live transitions.
 
 These memory-frame and representation proofs are original.
 -/
@@ -266,5 +268,58 @@ theorem Emission.math_step {Q : Finset ℕ} {Λ : ℕ} {e : Entry}
   | succ f =>
     have hfuel : e.task.fuel = f + 1 := he
     simp only [Math.step, hfuel, hempty, ↓reduceIte, Nat.add_sub_cancel]
+
+/-- Shared worklist consequences of a live emission: potential decrease, stack-depth and
+serialized-capacity bounds, pending validity and gap avoidance, preorder output step, and the
+single-node heap-budget update. Used by both catalogue traversal and the fused decision visitor. -/
+theorem Emission.worklist_step {a : Arena} {e : Entry} {es : List Entry} {p q : Data 128}
+    {published : Bool} (em : Emission (Nat.primesLE a.m) a.Λ e p q published)
+    (ha : a.Separated) (hc : a.Controls p) (hl : e.Loaded p)
+    (hf : e.fuel ≠ 0) (hn : ∀ j, (e.data j).length ≠ 0)
+    (hdepth : Math.Bounded a.fuel ((e :: es).map Entry.task))
+    (hvalid : ∀ d ∈ e :: es, d.Valid a.n a.U)
+    (haround : ∀ d ∈ e :: es, d.Around a.stack (a.floor - a.stack))
+    (hfloor : a.floor ≤ p.regs heap)
+    (hbudget : p.regs heap + Math.potential ((e :: es).map Entry.task) *
+      allocationSize a.n a.m a.N ≤ a.ceiling) :
+    Math.potential ((em.children ++ es).map Entry.task) + 1 ≤
+        Math.potential ((e :: es).map Entry.task) ∧
+      Math.Bounded a.fuel ((em.children ++ es).map Entry.task) ∧
+      21 + (es.flatMap Entry.words).length ≤ a.capacity ∧
+      (∀ d ∈ em.children ++ es, d.Valid a.n a.U) ∧
+      (∀ d ∈ em.children ++ es, d.Around a.stack (a.floor - a.stack)) ∧
+      Math.output (Nat.primesLE a.m) a.Λ ((e :: es).map Entry.task) =
+        e.task.node (Nat.primesLE a.m) a.Λ ::
+          Math.output (Nat.primesLE a.m) a.Λ ((em.children ++ es).map Entry.task) ∧
+      ∀ h' ≤ (recordLayout p em.M).endpoint,
+        h' + Math.potential ((em.children ++ es).map Entry.task) *
+          allocationSize a.n a.m a.N ≤ a.ceiling := by
+  have mathStep := em.math_step es hf hn
+  have hdec : Math.potential ((em.children ++ es).map Entry.task) + 1 ≤
+      Math.potential ((e :: es).map Entry.task) := by
+    have hstep := Math.potential_step (Nat.primesLE a.m) a.Λ e.task (es.map Entry.task)
+    rwa [mathStep] at hstep
+  have depth : Math.Bounded a.fuel ((em.children ++ es).map Entry.task) := by
+    have hd := Math.bounded_step (Nat.primesLE a.m) a.Λ e.task (es.map Entry.task) hdepth
+    rwa [mathStep] at hd
+  refine ⟨hdec, depth, ?_,
+    fun d hd => (List.mem_append.mp hd).elim (em.children_valid (hvalid e (by simp)) d)
+      (hvalid d ∘ .tail e),
+    fun d hd => (List.mem_append.mp hd).elim
+      (em.children_around (haround e (by simp)) (by have := ha.2.1; have := ha.2.2.1; omega) d)
+      (haround d ∘ .tail e),
+    ?_, fun h' hh' => ?_⟩
+  · have hd : (em.children ++ es).length ≤ 2 * a.fuel + 1 := by
+      simpa only [List.length_map] using depth.length_le
+    simp only [Emission.children, List.length_append, List.length_cons, List.length_nil] at hd
+    have := ha.2.2.2; rw [length_serialized]; omega
+  · have he := Math.output_step (Nat.primesLE a.m) a.Λ e.task (es.map Entry.task)
+    rw [mathStep] at he
+    simpa only [List.map_cons, Option.toList_some, List.singleton_append] using he
+  · have halloc := allocation_le p a.n a.m a.N em.M
+      (fun j => (hl.2.2 j).trans_le ((hvalid e (by simp)).length_le j))
+      hc.2.2.2.1.le (by simpa only [hc.1] using em.upper)
+    have hd := Nat.mul_le_mul_right (allocationSize a.n a.m a.N) hdec
+    rw [Nat.add_mul, Nat.one_mul] at hd; omega
 
 end Cslib.Algorithms.WordRAM.ThreeSum.ChanHe.Traversal

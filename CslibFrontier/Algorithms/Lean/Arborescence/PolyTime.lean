@@ -14,15 +14,18 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Op
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.ArgMin
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.Nat.BinarySize
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 import Mathlib.Logic.Equiv.Fin.Basic
@@ -46,7 +49,7 @@ the contraction stack and all reachable `ContractState`s bounded by a polynomial
   `.BranchingInstance`, `.BranchingDecInstance`: structured inputs and decision instances encoded
   with `enc_structure`.
 * `Cslib.Algorithms.Lean.Arborescence.ContractLevel`, `.ContractState`: structured contraction
-  frames and forward-pass state for `iterateWith` and `foldl'`.
+  frames and forward-pass state for `iterateWith` and `foldl_inv`.
 * `Cslib.Algorithms.Lean.Arborescence.edmondsList`, `.edmondsOutList`, `.optimumBranchingList`:
   list-table solvers for minimum-cost spanning in-arborescences, out-arborescences, and
   maximum-weight branchings.
@@ -86,7 +89,7 @@ abbrev encIntTable : List (List ℤ) ↪ List Bool :=
 
 /-- Encoding of an optional list of unary vertex indices (`Option (List ℕ)`). -/
 abbrev encParentOption : Option (List ℕ) ↪ List Bool :=
-  encOption (encList encUnary)
+  encSilentOption (encList encUnary)
 
 /-- Instance of the minimum-cost spanning arborescence problem on vertices `0, …, n - 1` (`n =
 adj.length`), given by a Boolean adjacency table, a binary integer cost table, and a binary root
@@ -154,7 +157,7 @@ structure ContractLevel where
 /-- Encoding of `ContractLevel` with unary vertex indices bounded by `n`. -/
 enc_structure encContractLevel : ContractLevel where
   parent : (encList encUnary), inCycle : (encList encBool),
-  bestEntry : (encList (encOption encUnary)), bestExit : (encList (encOption encUnary)),
+  bestEntry : (encList (encSilentOption encUnary)), bestExit : (encList (encSilentOption encUnary)),
   rep : encUnary
 
 /-- Forward contraction state of the list-based Chu–Liu/Edmonds solver. -/
@@ -215,7 +218,7 @@ structure ContractWork where
 enc_structure encContractWork : ContractWork where
   state : encContractState, parent : (encList encUnary), rep : encUnary,
   inCycle : (encList encBool), other : (encList encIntBin),
-  bestEntry : (encList (encOption encUnary)), bestExit : (encList (encOption encUnary))
+  bestEntry : (encList (encSilentOption encUnary)), bestExit : (encList (encSilentOption encUnary))
 
 /-! ### Table semantics and decision problems -/
 
@@ -478,34 +481,25 @@ on fallback arcs incident to vertex `n`. -/
 
 /-! ### Polynomial-time certificates for list operations -/
 
-private theorem length_encOption_unary_le {o : Option ℕ} {n : ℕ}
-    (ho : ∀ x, o = some x → x ≤ n) :
-    (encOption encUnary o).length ≤ n + 1 := by
-  cases o with
-  | none => simp
-  | some x =>
-    have hx := ho x rfl
-    simp [encOption_some, encUnary_apply]
-    omega
+private theorem argMinStep_lt {pred : ℕ → Bool} {key : ℕ → ℤ} {n j : ℕ} {acc : Option ℕ}
+    (hj : j < n) (hacc : ∀ cur, acc = some cur → cur < n) :
+    ∀ res, argMinStep pred key acc j = some res → res < n := by
+  intro res hres
+  unfold argMinStep at hres
+  split_ifs at hres
+  · cases acc with
+    | none => exact (Option.some_injective _ hres) ▸ hj
+    | some c =>
+      simp only [Option.elim_some] at hres
+      split_ifs at hres <;>
+        exact (Option.some_injective _ hres) ▸ (by first | exact hj | exact hacc c rfl)
+  · exact hacc res hres
 
-private theorem foldl_argMinStep_lt (pred : ℕ → Bool) (key : ℕ → ℤ) (n : ℕ) :
-    ∀ (l : List ℕ), (∀ j ∈ l, j < n) →
-      ∀ (acc : Option ℕ), (∀ cur, acc = some cur → cur < n) →
-        ∀ res, l.foldl (argMinStep pred key) acc = some res → res < n
-  | [], _, acc, hacc, res, hres => hacc res hres
-  | j :: l, hl, acc, hacc, res, hres => by
-    refine foldl_argMinStep_lt pred key n l (fun y hy => hl y (List.mem_cons_of_mem _ hy))
-      (argMinStep pred key acc j) (fun cur hcur => ?_) res (by simpa using hres)
-    have hj : j < n := hl j List.mem_cons_self
-    unfold argMinStep at hcur
-    split_ifs at hcur
-    · cases acc with
-      | none => exact (Option.some_injective _ hcur) ▸ hj
-      | some c =>
-        simp only [Option.elim_some] at hcur
-        split_ifs at hcur <;>
-          exact (Option.some_injective _ hcur) ▸ (by first | exact hj | exact hacc c rfl)
-    · exact hacc cur hcur
+private theorem foldl_argMinStep_lt (pred : ℕ → Bool) (key : ℕ → ℤ) (n : ℕ)
+    (l : List ℕ) (hl : ∀ j ∈ l, j < n) (acc : Option ℕ) (hacc : ∀ cur, acc = some cur → cur < n) :
+    ∀ res, l.foldl (argMinStep pred key) acc = some res → res < n :=
+  l.foldlRecOn (motive := fun a => ∀ res, a = some res → res < n) _ hacc
+    fun _ ih j hj => argMinStep_lt (hl j hj) ih
 
 private theorem computableInPolyTime_argMinRange {γ π : Type}
     {encIn : γ ↪ List Bool} {encPar : π ↪ List Bool}
@@ -517,40 +511,36 @@ private theorem computableInPolyTime_argMinRange {γ π : Type}
     (hkey : ComputableInPolyTime (fun p : π × ℕ => key p.1 p.2)
       (encProd encPar encUnary) encIntBin) :
     ComputableInPolyTime (fun x => argMinRange (bound x) (pred (par x)) (key (par x)))
-      encIn (encOption encUnary) := by
-  let Q := encProd (encProd encPar (encOption encUnary)) encUnary
+      encIn (encSilentOption encUnary) := by
+  let Q := encProd (encProd encPar (encSilentOption encUnary)) encUnary
   have hstep : ComputableInPolyTime
       (fun q : (π × Option ℕ) × ℕ => argMinStep (pred q.1.1) (key q.1.1) q.1.2 q.2)
-      Q (encOption encUnary) := by
+      Q (encSilentOption encUnary) := by
     have hparq : ComputableInPolyTime (fun q : (π × Option ℕ) × ℕ => q.1.1) Q encPar := by polytime
     have hacc : ComputableInPolyTime (fun q : (π × Option ℕ) × ℕ => q.1.2) Q
-        (encOption encUnary) := by polytime
+        (encSilentOption encUnary) := by polytime
     have hj : ComputableInPolyTime (fun q : (π × Option ℕ) × ℕ => q.2) Q encUnary := by polytime
     have hbody : ComputableInPolyTime
         (fun r : ((π × Option ℕ) × ℕ) × ℕ =>
           if decide (key r.1.1.1 r.1.2 < key r.1.1.1 r.2) then some r.1.2 else some r.2)
-        (encProd Q encUnary) (encOption encUnary) :=
+        (encProd Q encUnary) (encSilentOption encUnary) :=
       ite (intBin_lt.comp
           ((hkey.comp ((hparq.comp (fst _ _)).prod (hj.comp (fst _ _)))).prod
            (hkey.comp ((hparq.comp (fst _ _)).prod (snd _ _)))))
         ((optionSome encUnary).comp (hj.comp (fst _ _))) ((optionSome encUnary).comp (snd _ _))
     exact ite (hpred.comp (hparq.prod hj))
       (optionElimWithInput hacc ((optionSome encUnary).comp hj) hbody) hacc
-  have hB : PolyBounded (fun x => (encIn x).length) (fun x => bound x + 1) := by
-    obtain ⟨c, d, hcd⟩ := hbound.polyBounded.exists_le
-    refine PolyBounded.of_forall_le (c + 1) d fun x => ?_
-    have h1 := hcd x
-    have hpow : 1 ≤ ((encIn x).length + 1) ^ d := Nat.one_le_pow _ _ (Nat.succ_pos _)
-    nlinarith
-  refine ComputableInPolyTime.foldlWith (encA := encUnary) (encB := encOption encUnary)
+  exact foldlWith_inv (encA := encUnary) (encB := encSilentOption encUnary)
     (encL := encList encUnary) (encP := encPar)
     (par := par) (list := fun x => List.range (bound x)) (init := fun _ => none)
     (step := fun p acc j => argMinStep (pred p) (key p) acc j)
-    hpar (by fun_prop) (const none) hstep hB fun x i _ =>
-      length_encOption_unary_le fun res hres => Nat.le_of_lt <|
-        foldl_argMinStep_lt (pred (par x)) (key (par x)) (bound x)
-          ((List.range (bound x)).take i) (fun j hj => List.mem_range.mp (List.mem_of_mem_take hj))
-          none (fun _ h => by simp at h) res hres
+    hpar (by fun_prop) (const none) hstep
+    (fun x acc => ∀ res, acc = some res → res < bound x)
+    (fun _ _ h => by simp at h)
+    (fun _ _ _ hj hacc => argMinStep_lt (List.mem_range.mp hj) hacc)
+    (size := fun x => bound x + 1) (by growth_poly)
+    fun x acc hacc => length_encOption_le encUnary fun res hres => by
+      simpa only [encUnary_apply, List.length_replicate] using (hacc res hres).le
 
 private theorem computableInPolyTime_adjAt' {γ : Type} {encIn : γ ↪ List Bool}
     {a : γ → List (List Bool)} {u w : γ → ℕ}
@@ -575,13 +565,13 @@ attribute [local fun_prop] computableInPolyTime_adjAt' computableInPolyTime_cost
 private theorem computableInPolyTime_selectParentsState :
     ComputableInPolyTime
       (fun s : ContractState => selectParentsList s.adj s.cost s.root)
-      encContractState (encOption (encList encUnary)) := by
+      encContractState (encSilentOption (encList encUnary)) := by
   have hopts : ComputableInPolyTime
       (fun s : ContractState => (List.range s.adj.length).map fun v =>
         if v == s.root then some s.root
         else argMinRange s.adj.length (fun w => adjAt s.adj v w && (w != v))
           (fun w => costAt s.cost v w))
-      encContractState (encList (encOption encUnary)) :=
+      encContractState (encList (encSilentOption encUnary)) :=
     mapWithInput (range.comp (show ComputableInPolyTime
       (fun s : ContractState => s.adj.length) encContractState encUnary by fun_prop)) <|
       ite (by fun_prop) (by fun_prop)
@@ -611,27 +601,13 @@ private theorem computableInPolyTime_followParent_iterate :
     ComputableInPolyTime
       (fun p : (List ℕ × ℕ) × ℕ => (followParent p.1.1)^[p.2] p.1.2)
       (encProd (encProd (encList encUnary) encUnary) encUnary) encUnary := by
-  let E := encProd (encProd (encList encUnary) encUnary) encUnary
   have hstep : ComputableInPolyTime (fun q : List ℕ × ℕ => followParent q.1 q.2)
       (encProd (encList encUnary) encUnary) encUnary :=
     listGetDWithInput (fst _ _) (snd _ _) 0
-  have hB : PolyBounded (fun p => (E p).length)
-      (fun p => p.1.2 + (encList encUnary p.1.1).length) :=
-    PolyBounded.of_forall_le 2 1 fun p => by
-      have hx : p.1.2 ≤ (E p).length := by
-        have h := (length_le_encProd_right (encList encUnary) encUnary p.1).trans
-          (length_le_encProd_left (encProd (encList encUnary) encUnary) encUnary p)
-        simpa only [E, encUnary_apply, List.length_replicate] using h
-      have hf : (encList encUnary p.1.1).length ≤ (E p).length :=
-        (length_le_encProd_left (encList encUnary) encUnary p.1).trans
-          (length_le_encProd_left (encProd (encList encUnary) encUnary) encUnary p)
-      have := pow_one ((E p).length + 1)
-      omega
-  refine ComputableInPolyTime.iterateWith (by fun_prop) (by fun_prop) (by fun_prop) hstep hB
+  refine ComputableInPolyTime.iterateWith (by fun_prop) (by fun_prop) (by fun_prop) hstep
+    (bound := fun p => max p.1.2 (encList encUnary p.1.1).length) (by growth_poly)
     fun p i _ => by
-      simpa only [encUnary_apply, List.length_replicate] using
-        (followParent_iterate_le p.1.1 p.1.2 i).trans
-          (max_le (Nat.le_add_right _ _) (Nat.le_add_left _ _))
+      simpa only [encUnary_apply, List.length_replicate] using followParent_iterate_le p.1.1 p.1.2 i
 
 private theorem computableInPolyTime_hasCycleFromList :
     ComputableInPolyTime
@@ -646,7 +622,7 @@ private theorem computableInPolyTime_hasCycleFromList :
 private theorem computableInPolyTime_findCycleList :
     ComputableInPolyTime
       (fun p : (ℕ × ℕ) × List ℕ => findCycleList p.1.1 p.1.2 p.2)
-      (encProd (encProd encUnary encUnary) (encList encUnary)) (encOption encUnary) := by
+      (encProd (encProd encUnary encUnary) (encList encUnary)) (encSilentOption encUnary) := by
   unfold findCycleList
   exact findWithInput (range.comp (by fun_prop)) <|
     bool_and' (by fun_prop) (computableInPolyTime_hasCycleFromList.comp (show ComputableInPolyTime
@@ -693,7 +669,7 @@ private theorem computableInPolyTime_bestEntryWork :
     ComputableInPolyTime
       (fun w : ContractWork =>
         bestEntryList w.state.adj.length w.state.adj w.state.cost w.inCycle)
-      encContractWork (encList (encOption encUnary)) := by
+      encContractWork (encList (encSilentOption encUnary)) := by
   unfold bestEntryList
   refine mapWithInput (range.comp workVertexCount_polyTime) ?_
   refine computableInPolyTime_argMinRange (encPar := encProd encContractWork encUnary)
@@ -707,7 +683,7 @@ private theorem computableInPolyTime_bestExitWork :
     ComputableInPolyTime
       (fun w : ContractWork =>
         bestExitList w.state.adj.length w.state.adj w.state.cost w.inCycle w.other)
-      encContractWork (encList (encOption encUnary)) := by
+      encContractWork (encList (encSilentOption encUnary)) := by
   unfold bestExitList
   refine mapWithInput (range.comp workVertexCount_polyTime) ?_
   refine computableInPolyTime_argMinRange (encPar := encProd encContractWork encUnary)
@@ -915,25 +891,10 @@ private theorem contractCostList_natAbs_le {n : ℕ} {inCycle : List Bool} {c : 
 
 private theorem encListBool_table_le (a : List (List Bool)) (n : ℕ)
     (h1 : a.length ≤ n) (h2 : ∀ r ∈ a, r.length ≤ n) :
-    (encList (encList encBool) a).length ≤ n * (6 * n + 1) := by
-  have hle := length_encList_le (encList encBool) a (b := 3 * n) fun r hr => by
-    have hr1 := length_encList_le encBool r (b := 1) fun b _ => by simp [encBool_apply]
-    have hr2 := h2 r hr
-    nlinarith
-  nlinarith
-
-private theorem encListUnary_le (l : List ℕ) (n B : ℕ)
-    (h1 : l.length ≤ n) (h2 : ∀ x ∈ l, x ≤ B) :
-    (encList encUnary l).length ≤ n * (2 * B + 1) := by
-  refine (length_encList_le encUnary l (b := B) fun x hx => ?_).trans
-    (Nat.mul_le_mul_right _ h1)
-  simpa [encUnary_apply] using h2 x hx
-
-private theorem encListOptUnary_le (l : List (Option ℕ)) (n B : ℕ)
-    (h1 : l.length ≤ n) (h2 : ∀ o ∈ l, ∀ x, o = some x → x ≤ B) :
-    (encList (encOption encUnary) l).length ≤ n * (2 * (B + 1) + 1) :=
-  (length_encList_le (encOption encUnary) l (b := B + 1) fun o ho =>
-    length_encOption_unary_le (h2 o ho)).trans (Nat.mul_le_mul_right _ h1)
+    (encList (encList encBool) a).length ≤ n * (6 * n + 1) :=
+  (length_encList_le_mul (encList encBool) h1 (b := 3 * n) fun r hr =>
+    (length_encList_le_mul encBool (h2 r hr) (b := 1) fun _ _ => by simp [encBool_apply]).trans
+      (by omega)).trans (by nlinarith)
 
 private structure StateBoundInv (x : TableAuxInput) (M₀ i : ℕ) (s : ContractState) : Prop where
   adj_len : s.adj.length = x.adj.length
@@ -1088,9 +1049,10 @@ private theorem length_encContractState_le (x : TableAuxInput) {i : ℕ} (hi : i
       L + L * (2 * (L * (2 * (L * (L + 1) + 1 + L + 1) + 1)) + 1) := by
     rcases hinv.cost_rows with heq_cost | ⟨hrows_len, hrows_each⟩
     · exact heq_cost ▸ hcost_in.trans (Nat.le_add_right _ _)
-    · refine ((length_encList_le (encList encIntBin) s.cost
+    · refine (length_encList_le_mul (encList encIntBin) (hrows_len ▸ hn)
           (b := L * (2 * (L * (L + 1) + 1 + L + 1) + 1)) fun row hrow =>
-        (length_encList_le encIntBin row (b := L * (L + 1) + 1 + L + 1) fun z hz => by
+        length_encList_le_mul encIntBin (hrows_each row hrow ▸ hn)
+          (b := L * (L + 1) + 1 + L + 1) fun z hz => by
           rw [length_encIntBin]
           have hs1 : z.natAbs.size ≤ ((x.adj.length + 1) ^ i * M₀).size :=
             Nat.size_le_size (hinv.cost_abs row hrow z hz)
@@ -1101,43 +1063,35 @@ private theorem length_encContractState_le (x : TableAuxInput) {i : ℕ} (hi : i
           have hs4 : (x.adj.length + 1).size ≤ L + 1 := (Nat.size_le_self _).trans (by omega)
           have hmul : i * (x.adj.length + 1).size ≤ L * (L + 1) :=
             Nat.mul_le_mul (hi.trans hfuel) hs4
-          omega).trans (Nat.mul_le_mul_right _ (hrows_each row hrow ▸ hn))).trans
-        (Nat.mul_le_mul_right _ (hrows_len ▸ hn))).trans (Nat.le_add_left _ _)
-  have hroot_code : (encUnary s.root).length ≤ L := by
-    simpa [encUnary_apply, hinv.root_eq] using hroot
-  have hdone_code : (encBool s.done).length = 1 := by simp [encBool_apply]
-  have hres_code : (encOption (encList encUnary) s.result).length ≤ 1 + L * (2 * L + 1) := by
-    cases hr : s.result with
-    | none => simp
-    | some f =>
-      simp only [encOption_some, List.length_cons]
-      have hf := hinv.result_bound f hr
-      have hlen := encListUnary_le f L L (hf.1.trans hn) fun v hv =>
-        (hf.2 v hv).trans (max_le hroot hn)
-      omega
+          omega).trans (Nat.le_add_left _ _)
+  have hroot_code : s.root ≤ L := hinv.root_eq ▸ hroot
+  have hres_code : (encSilentOption (encList encUnary) s.result).length ≤ 1 + L * (2 * L + 1) := by
+    have := length_encOption_le (encList encUnary) (o := s.result) (b := L * (2 * L + 1))
+      fun f hf =>
+        let h := hinv.result_bound f hf
+        length_encList_unary_le (h.1.trans hn) fun v hv => (h.2 v hv).trans (max_le hroot hn)
+    omega
   have hstack_code : (encList encContractLevel s.stack).length ≤
       L * (2 * (2 * (L * (2 * L + 1)) + 1 + (2 * (3 * L) + 1 +
         (2 * (L * (2 * (L + 1) + 1)) + 1 +
         (2 * (L * (2 * (L + 1) + 1)) + 1 + L)))) + 1) := by
-    refine (length_encList_le encContractLevel s.stack fun lvl hlvl => ?_).trans
-      (Nat.mul_le_mul_right _ (hinv.stack_len.trans (hi.trans hfuel)))
+    refine length_encList_le_mul encContractLevel (hinv.stack_len.trans (hi.trans hfuel))
+      fun lvl hlvl => ?_
     obtain ⟨hp1, hp2, hic, hbe1, hbe2, hbx1, hbx2, hrep⟩ := hinv.stack_bound lvl hlvl
-    rw [encContractLevel_apply, length_encProd, length_encProd, length_encProd, length_encProd]
-    have c1 := encListUnary_le lvl.parent L L (hp1.trans hn) fun v hv =>
+    have c1 := length_encList_unary_le (hp1.trans hn) fun v hv =>
       (hp2 v hv).trans (max_le hroot hn)
     have c2 : (encList encBool lvl.inCycle).length ≤ 3 * L :=
-      (length_encList_le encBool lvl.inCycle (b := 1) fun _ _ => by simp [encBool_apply]).trans
-        (by have := hic.trans hn; omega)
-    have c3 := encListOptUnary_le lvl.bestEntry L L (hbe1.trans hn) fun o ho v hv =>
-      (hbe2 o ho v hv).trans hn
-    have c4 := encListOptUnary_le lvl.bestExit L L (hbx1.trans hn) fun o ho v hv =>
-      (hbx2 o ho v hv).trans hn
-    have c5 : (encUnary lvl.rep).length ≤ L := by simpa [encUnary_apply] using hrep.trans hn
-    dsimp only; omega
-  rw [encContractState_apply, length_encProd, length_encProd, length_encProd, length_encProd,
-    length_encProd]
-  dsimp only [tableAuxStateBound, encAdjTable, encIntTable, encParentOption] at *
-  omega
+      (length_encList_le_mul encBool (hic.trans hn) (b := 1) fun _ _ => by
+        simp [encBool_apply]).trans (by omega)
+    have c3 := length_encList_le_mul (encSilentOption encUnary) (hbe1.trans hn) fun o ho =>
+      length_encOption_le encUnary fun v hv => by
+        simpa only [encUnary_apply, List.length_replicate] using (hbe2 o ho v hv).trans hn
+    have c4 := length_encList_le_mul (encSilentOption encUnary) (hbx1.trans hn) fun o ho =>
+      length_encOption_le encUnary fun v hv => by
+        simpa only [encUnary_apply, List.length_replicate] using (hbx2 o ho v hv).trans hn
+    have c5 : lvl.rep ≤ L := hrep.trans hn
+    enc_len [encContractLevel_apply]
+  enc_len [encContractState_apply, tableAuxStateBound, encAdjTable, encIntTable, encParentOption]
 
 private theorem expandLevelList_bound {n B : ℕ} {lvl : ContractLevel} {q : List ℕ}
     (hp : ∀ v ∈ lvl.parent, v ≤ B) (hic : lvl.inCycle.length ≤ n)
@@ -1161,81 +1115,54 @@ private theorem expandLevelList_bound {n B : ℕ} {lvl : ContractLevel} {q : Lis
     · rw [hdef]; exact (Nat.le_of_lt (lt_of_lt_of_le (List.mem_range.mp hidx) hic)).trans hnB
   · exact List.getD_le_of_forall_le hq idx
 
-private theorem foldl_expandLevelList_bound {n B : ℕ} (stack : List ContractLevel)
-    (hstack : ∀ lvl ∈ stack, (∀ v ∈ lvl.parent, v ≤ B) ∧ lvl.inCycle.length ≤ n ∧
-      (∀ o ∈ lvl.bestEntry, ∀ v, o = some v → v ≤ B))
-    (hnB : n ≤ B) :
-    ∀ (l : List ContractLevel), (∀ lvl ∈ l, lvl ∈ stack) → ∀ (q : List ℕ), (∀ v ∈ q, v ≤ B) →
-      l = [] ∨ ((l.foldl (fun acc lvl => expandLevelList lvl acc) q).length ≤ n ∧
-        ∀ v ∈ l.foldl (fun acc lvl => expandLevelList lvl acc) q, v ≤ B)
-  | [], _, _, _ => Or.inl rfl
-  | lvl :: ls, hl, q, hq => by
-    obtain ⟨hp, hic, hbe⟩ := hstack lvl (hl lvl List.mem_cons_self)
-    have hstep := expandLevelList_bound hp hic hbe hnB hq
-    rcases ls with _ | ⟨lvl2, ls2⟩
-    · exact Or.inr hstep
-    · rcases foldl_expandLevelList_bound stack hstack hnB (lvl2 :: ls2)
-        (fun m hm => hl m (List.mem_cons_of_mem _ hm)) (expandLevelList lvl q) hstep.2 with
-        h | h
-      · simp at h
-      · exact Or.inr h
-
 theorem computableInPolyTime_edmondsTableAuxList :
     ComputableInPolyTime
       (fun x : TableAuxInput => edmondsTableAuxList x.fuel x.root x.adj x.cost)
       encTableAuxInput encParentOption := by
-  have hpoly : PolyBounded (fun x => (encTableAuxInput x).length)
-      (fun x => tableAuxStateBound (encTableAuxInput x).length) :=
-    PolyBounded.of_forall_le 1000 4 fun x => by
-      set L := (encTableAuxInput x).length
-      dsimp only [tableAuxStateBound]
-      rw [show 1000 * (L + 1) ^ 4 =
-        1000 + 4000 * L + 6000 * L ^ 2 + 4000 * L ^ 3 + 1000 * L ^ 4 by ring]
-      ring_nf; omega
   have hiter : ComputableInPolyTime
       (fun x : TableAuxInput => contractStep^[x.fuel] ⟨x.adj, x.cost, x.root, false, none, []⟩)
       encTableAuxInput encContractState :=
     ComputableInPolyTime.iterate (by polytime) (by polytime)
-      computableInPolyTime_contractStep hpoly (fun x _ hi => length_encContractState_le x hi)
+      computableInPolyTime_contractStep (by growth_poly)
+      (fun x _ hi => length_encContractState_le x hi)
   refine optionMapWithInput (by polytime) ?_
-  have hB : PolyBounded (fun p : TableAuxInput × List ℕ =>
-      (encProd encTableAuxInput (encList encUnary) p).length)
-      (fun p => max (encList encUnary p.2).length
-        ((encTableAuxInput p.1).length *
-          (2 * ((encList encUnary p.2).length + (encTableAuxInput p.1).length) + 1))) :=
-    PolyBounded.of_forall_le 4 2 fun p => by
-      rw [length_encProd]
-      set L := (encTableAuxInput p.1).length; set M := (encList encUnary p.2).length
-      rcases le_total M (L * (2 * (M + L) + 1)) with h | h <;>
-        [rw [max_eq_right h]; rw [max_eq_left h]] <;> nlinarith
   have hlist_f : ComputableInPolyTime
       (fun p : TableAuxInput × List ℕ =>
         (contractStep^[p.1.fuel] ⟨p.1.adj, p.1.cost, p.1.root, false, none, []⟩).stack)
       (encProd encTableAuxInput (encList encUnary)) (encList encContractLevel) := by
     have := hiter.comp (fst encTableAuxInput (encList encUnary)); polytime
-  refine ComputableInPolyTime.foldl' (encA := encContractLevel) (encB := encList encUnary)
-    (encL := encList encContractLevel)
-    hlist_f (snd _ _) computableInPolyTime_expandLevelList hB fun p k _ => ?_
-  set x := p.1; set base := p.2
-  have hinv := stateBoundInv_iterate x x.fuel
-  have hL_adj : x.adj.length ≤ (encTableAuxInput x).length :=
+  have hL_adj (x : TableAuxInput) : x.adj.length ≤ (encTableAuxInput x).length :=
     (SizedListEncoding.length_le (encA := encList encBool)
       (encL := encList (encList encBool)) x.adj).trans (encTableAuxInput_adj_length_le x)
-  have hL_root : x.root ≤ (encTableAuxInput x).length := by
-    simpa only [encUnary_apply, List.length_replicate] using encTableAuxInput_root_length_le x
-  set B_val := (encList encUnary base).length + (encTableAuxInput x).length
-  rcases foldl_expandLevelList_bound (n := x.adj.length) (B := B_val) _ (fun lvl hlvl => by
+  refine foldl_inv (encA := encContractLevel) (encB := encList encUnary)
+    (encL := encList encContractLevel)
+    hlist_f (snd _ _) computableInPolyTime_expandLevelList
+    (fun p acc =>
+      (∀ v ∈ acc, v ≤ (encList encUnary p.2).length + (encTableAuxInput p.1).length) ∧
+        (acc = p.2 ∨ acc.length ≤ p.1.adj.length))
+    (fun p => ⟨fun v hv => by
+      have h : (encUnary v).length ≤ (encList encUnary p.2).length :=
+        SizedListEncoding.length_elem_le p.2 v hv
+      simp only [encUnary_apply, List.length_replicate] at h; omega, Or.inl rfl⟩)
+    (fun p acc lvl hlvl ⟨hacc, _⟩ => by
+      have hinv := stateBoundInv_iterate p.1 p.1.fuel
+      have := hL_adj p.1
+      have hL_root : p.1.root ≤ (encTableAuxInput p.1).length := by
+        simpa only [encUnary_apply, List.length_replicate] using encTableAuxInput_root_length_le p.1
       obtain ⟨_, hp2, hic, _, hbe2, _⟩ := hinv.stack_bound lvl hlvl
-      exact ⟨fun v hv => (hp2 v hv).trans (max_le (by omega) (by omega)), hic,
-        fun o ho v hv => (hbe2 o ho v hv).trans (by omega)⟩)
-      (by omega) _ (fun _ hl => List.mem_of_mem_take hl) base (fun v hv => by
-        have h : (encUnary v).length ≤ (encList encUnary base).length :=
-          SizedListEncoding.length_elem_le base v hv
-        simp only [encUnary_apply, List.length_replicate] at h; omega)
-    with hnil | ⟨hlen, helem⟩
-  · rw [hnil, List.foldl_nil]; exact le_max_left _ _
-  · exact (encListUnary_le _ (encTableAuxInput x).length B_val (hlen.trans hL_adj) helem).trans
-      (le_max_right _ _)
+      have hs := expandLevelList_bound
+        (B := (encList encUnary p.2).length + (encTableAuxInput p.1).length)
+        (fun v hv => (hp2 v hv).trans (max_le (by omega) (by omega))) hic
+        (fun o ho v hv => (hbe2 o ho v hv).trans (by omega)) (by omega) hacc
+      exact ⟨hs.2, Or.inr hs.1⟩)
+    (size := fun p => max (encList encUnary p.2).length
+      ((encTableAuxInput p.1).length *
+        (2 * ((encList encUnary p.2).length + (encTableAuxInput p.1).length) + 1)))
+    (by growth_poly)
+    (fun p acc ⟨hacc, hlen⟩ => by
+      rcases hlen with rfl | hlen
+      · exact le_max_left _ _
+      · exact (length_encList_unary_le (hlen.trans (hL_adj p.1)) hacc).trans (le_max_right _ _))
 
 /-! ### Polynomial-time certificates for solvers and deciders -/
 

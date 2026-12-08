@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpHashProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Frame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Internal
+import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -385,9 +386,9 @@ theorem writeBackPtrGenProg_fastStep {c U V w n_max base b k pSlot : ℕ}
     exact readPacked_writePacked_self _ _ _ s.mem idxW hp_g
   · subst hbb
     exact (readPacked_writePacked_of_ne hw s.mem
-      (fun heq => hkk (mul_add_inj_right hk' hk heq).2) pSlot).trans (hbptr0 _ hb' k' hk')
+      (fun heq => hkk (Nat.mul_add_inj_right hk' hk heq).2) pSlot).trans (hbptr0 _ hb' k' hk')
   · exact (readPacked_writePacked_of_ne hw s.mem
-      (fun heq => hbb (mul_add_inj_right hk' hk heq).1) pSlot).trans (hbptr0 b' hb' k' hk')
+      (fun heq => hbb (Nat.mul_add_inj_right hk' hk heq).1) pSlot).trans (hbptr0 b' hb' k' hk')
 
 /-! ## Section 3: Composite Coordinate Helpers (`physSlot`, `rKeyAt`, `fpAt`) -/
 
@@ -532,7 +533,7 @@ private theorem coordHashPrefix_spec {c U V w n_max base b loc : ℕ}
   have hstep : CostBoundedStep w (base + largeSpaceWhp c U V w n_max) s prog s res (C + 4) :=
     .mono (.bind ⟨hps_st, hps_res, hps_mc, hps_vp⟩ <|
       .bind ⟨hrq_st, hrq_res, hrq_mc.le, hrq_vp⟩ <|
-      .bind ⟨hmh_st, hmh_res, hmh_mc.le, hmh_vp⟩ ⟨hc_st, hc_res, hc_mc, hc_vp⟩) (by omega)
+      .bind ⟨hmh_st, hmh_res, hmh_mc.le, hmh_vp⟩ ⟨hc_st, hc_res, hc_mc, hc_vp⟩)
   exact ⟨hstep.clientState_eq, hstep.clientResult_eq, hstep.memoryCost_le, hstep.validProg⟩
 
 private theorem coordHashPre_goals {w base b loc : ℕ} {wp : WhpParams} {s : Memory.State}

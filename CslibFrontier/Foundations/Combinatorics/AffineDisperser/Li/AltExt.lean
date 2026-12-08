@@ -9,22 +9,20 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Li.SumsetCorrelationBreaker
-import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 public import CslibFrontier.Probability.Extractor.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
-import CslibFrontier.Foundations.Data.BitString.Block
-import CslibFrontier.Probability.Conditioning
-import CslibFrontier.Probability.Extractor.TwoSource
+import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
+import CslibFrontier.Probability.Conditioning.Observation
 import CslibFrontier.Probability.MinEntropy.ChainRule
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.StatisticalDistance
+import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -234,62 +232,6 @@ end ImperfectSeed
 
 section CondEngine
 
-/-- Support-preserving uniform-lifting: refines
-`exists_dist_le_and_le_minEntropy_map_of_dist_uniform` so that `A'.support ⊆ A.support`. -/
-private theorem exists_support_subset_lift_uniform {α β : Type*}
-    [Fintype α] [Fintype β] [Nonempty β]
-    (A : PMF α) (f : α → β) {γ : ℝ} (hγ1 : γ < 1)
-    (hdist : dist (A.map f) (PMF.uniformOfFintype β) ≤ γ) :
-    ∃ A' : PMF α, A'.support ⊆ A.support ∧ dist A A' ≤ γ ∧
-      Real.logb 2 (Fintype.card β) + Real.logb 2 (1 - γ) ≤ minEntropy (A'.map f) := by
-  classical
-  let Sub := {a : α // a ∈ A.support}
-  have hsum : ∑ a : Sub, A a.val = 1 := by
-    have htsum : ∑' a : α, A a = 1 := A.tsum_coe
-    rw [tsum_fintype] at htsum
-    rw [← htsum]
-    have hfilter : ∑ a : Sub, A a.val = ∑ a ∈ Finset.univ.filter (fun x => x ∈ A.support), A a := by
-      rw [← Finset.sum_coe_sort (Finset.univ.filter fun x => x ∈ A.support)]
-      exact Fintype.sum_equiv (Equiv.subtypeEquivRight fun x => by simp) _ _ fun _ => rfl
-    rw [hfilter]
-    refine Finset.sum_subset (Finset.filter_subset _ _) fun x _ hx => ?_
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hx
-    exact (A.apply_eq_zero_iff x).mpr hx
-  let Asub : PMF Sub := PMF.ofFintype (fun a => A a.val) hsum
-  have hval : Asub.map Subtype.val = A := by
-    ext a
-    rw [PMF.map_apply]
-    by_cases ha : a ∈ A.support
-    · rw [tsum_eq_single ⟨a, ha⟩]
-      · simp [Asub]
-      · intro b hb
-        have hne : a ≠ b.val := fun h => hb (Subtype.ext h.symm)
-        simp [hne]
-    · rw [(A.apply_eq_zero_iff a).mpr ha]
-      have hzero : ∀ b : Sub, (if a = b.val then Asub b else 0) = 0 := fun b => by
-        have hne : a ≠ b.val := fun h => ha (h ▸ b.property)
-        simp [hne]
-      simp [hzero]
-  have hdist_sub : dist (Asub.map (f ∘ Subtype.val)) (PMF.uniformOfFintype β) ≤ γ := by
-    have hcomp : Asub.map (f ∘ Subtype.val) = (Asub.map Subtype.val).map f := by
-      rw [PMF.map_comp]
-    rw [hcomp, hval]
-    exact hdist
-  obtain ⟨Asub', hd, hmin⟩ :=
-    exists_dist_le_and_le_minEntropy_map_of_dist_uniform Asub (f ∘ Subtype.val) hγ1 hdist_sub
-  refine ⟨Asub'.map Subtype.val, ?_, ?_, ?_⟩
-  · intro a ha
-    rw [PMF.mem_support_map_iff] at ha
-    obtain ⟨b, -, rfl⟩ := ha
-    exact b.property
-  · calc dist A (Asub'.map Subtype.val)
-        = dist (Asub.map Subtype.val) (Asub'.map Subtype.val) := by rw [hval]
-      _ ≤ dist Asub Asub' := dist_map_le Asub Asub' Subtype.val
-      _ ≤ γ := hd
-  · have hcomp : (Asub'.map Subtype.val).map f = Asub'.map (f ∘ Subtype.val) := by
-      rw [PMF.map_comp]
-    rwa [hcomp]
-
 /-- A conditioned product state `(μ, PX, PY)` together with a high-probability good transcript set
 `good` whose complement has probability at most `bad`. -/
 private structure CondState (α β T : Type) where
@@ -344,45 +286,6 @@ private noncomputable def swap {α β T : Type} (S : CondState α β T) : CondSt
 private noncomputable def seedErrX {α β T Seed : Type} [Fintype T] [Fintype Seed] [Nonempty Seed]
     (S : CondState α β T) (seed : T → α → Seed) : ℝ :=
   S.swap.seedErrY seed
-
-private theorem seedErrY_nonneg {α β T Seed : Type} [Fintype T] [Fintype Seed] [Nonempty Seed]
-    (S : CondState α β T) (seed : T → β → Seed) : 0 ≤ S.seedErrY seed :=
-  Finset.sum_nonneg fun _ _ => by
-    split_ifs
-    · exact mul_nonneg ENNReal.toReal_nonneg dist_nonneg
-    · exact le_rfl
-
-private theorem seedErrY_equiv {α β T Seed1 Seed2 : Type}
-    [Fintype T] [Fintype Seed1] [Nonempty Seed1] [Fintype Seed2] [Nonempty Seed2]
-    (S : CondState α β T) (seed : T → β → Seed1) (e : Seed1 ≃ Seed2) :
-    S.seedErrY (fun τ y => e (seed τ y)) = S.seedErrY seed := by
-  classical
-  refine Finset.sum_congr rfl fun τ _ => ?_
-  split_ifs
-  · congr 1
-    have hmap : (S.PY τ).map (fun y => e (seed τ y)) = ((S.PY τ).map (seed τ)).map e :=
-      (PMF.map_comp _ _ _).symm
-    rw [hmap, ← PMF.uniformOfFintype_map_equiv e]
-    exact le_antisymm (dist_map_le _ _ e) (by
-      have hback := dist_map_le (((S.PY τ).map (seed τ)).map e)
-        ((PMF.uniformOfFintype Seed1).map e) e.symm
-      simpa only [PMF.map_comp, ← Function.comp_assoc, Equiv.symm_comp_self,
-        Function.id_comp, PMF.map_id] using hback)
-  · rfl
-
-private theorem seedErrY_fst_le {α β T A B : Type}
-    [Fintype T] [Fintype A] [Nonempty A] [Fintype B] [Nonempty B]
-    (S : CondState α β T) (f : T → β → A) (g : T → β → B) :
-    S.seedErrY f ≤ S.seedErrY (fun τ y => (f τ y, g τ y)) := by
-  classical
-  refine Finset.sum_le_sum fun τ _ => ?_
-  split_ifs
-  · refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-    have hm : (S.PY τ).map (f τ) = ((S.PY τ).map fun y => (f τ y, g τ y)).map Prod.fst := by
-      rw [PMF.map_comp]; rfl
-    rw [hm, ← uniformOfFintype_prod_map_fst (α := A) (β := B)]
-    exact dist_map_le _ _ Prod.fst
-  · exact le_rfl
 
 private theorem swap_joint {α β T : Type} (S : CondState α β T) :
     S.swap.joint = S.joint.map fun ⟨τ, x, y⟩ => (τ, (y, x)) := by
@@ -519,8 +422,8 @@ private theorem condY_support {α β T L : Type} [Fintype T] [Fintype L]
     have hnz : (S.condY leak hδ).μ (τ, ℓ) ≠ 0 := hp
     simp only [condY, bind_map_prodMk_apply, mul_ne_zero_iff] at hnz
     exact hnz
-  have hmy := mem_support_and_eq_of_conditionalSnd_map (S.PY τ) (leak τ) hp'.2 hy
-  exact ⟨hp'.1, hx, hmy.1, hmy.2⟩
+  exact ⟨hp'.1, hx, (mem_support_conditionalSnd_map_iff (S.PY τ) (leak τ)
+    (by simpa only [map_fst_map_prodMk, PMF.mem_support_iff] using hp'.2) y).mp hy⟩
 
 private theorem condY_fst_mem_support {α β T L : Type} [Fintype T] [Fintype L]
     (S : CondState α β T) (leak : T → β → L) {δ : ℝ} (hδ : 0 ≤ δ)
@@ -801,10 +704,9 @@ private theorem extractX_dist_le {α β T Seed Obs : Type} {nX m : ℕ}
   have hR : ((S.joint.map fun ⟨τ, _, y⟩ => obsOut τ y).bind fun o =>
         (PMF.uniformOfFintype (BitString m)).map fun u => (o, u)) =
       (S.μ.bind fun τ => (Q τ).map (τ, ·)).map f := by
-    simp only [joint, Q, f, PMF.map_bind, PMF.bind_bind, PMF.bind_map, PMF.map_comp,
-      Function.comp_def]
-    refine congrArg (S.μ.bind ·) (funext fun τ => ?_)
-    exact PMF.bind_const (S.PX τ) _
+    simp only [joint, Q, f, PMF.map_bind, PMF.map_comp, Function.comp_def, PMF.bind_const]
+    rw [PMF.bind_bind]
+    simp only [PMF.bind_map, Function.comp_def]
   rw [hL, hR]
   refine (dist_map_le _ _ f).trans ?_
   rw [dist_bind_pair]
@@ -812,169 +714,6 @@ private theorem extractX_dist_le {α β T Seed Obs : Type} {nX m : ℕ}
     fun _ => dist_le_one _ _
   have hgood := extractX_good_sum S projX hε hext hX seed shift
   linarith [S.hbad]
-
-/-- **Seed readout**: if `seed : T → β → Output` has `S.seedErrY seed ≤ η`, then
-`(obs τ x, seed τ y)` is within `S.bad + η` of `(obs τ x, U)` because `PX τ` and `PY τ` are
-conditionally independent. -/
-private theorem seedErrY_dist_le {α β T Output Obs : Type}
-    [Fintype T] [Finite α] [Fintype Output] [Nonempty Output] [Fintype Obs]
-    (S : CondState α β T) (seed : T → β → Output) (obsOut : T → α → Obs) :
-    dist
-      (S.joint.map fun ⟨τ, x, y⟩ => (obsOut τ x, seed τ y))
-      ((S.joint.map fun ⟨τ, x, _⟩ => obsOut τ x).bind fun o =>
-        (PMF.uniformOfFintype Output).map fun u => (o, u)) ≤
-      S.bad + S.seedErrY seed := by
-  classical
-  let _ := Fintype.ofFinite α
-  let P (τ : T) : PMF (α × Output) :=
-    (S.PX τ).bind fun x => ((S.PY τ).map (seed τ)).map (x, ·)
-  let Q (τ : T) : PMF (α × Output) :=
-    (S.PX τ).bind fun x => (PMF.uniformOfFintype Output).map (x, ·)
-  let f : T × (α × Output) → Obs × Output := fun ⟨τ, x, z⟩ => (obsOut τ x, z)
-  have hL : (S.joint.map fun ⟨τ, x, y⟩ => (obsOut τ x, seed τ y)) =
-      (S.μ.bind fun τ => (P τ).map (τ, ·)).map f := by
-    simp only [joint, P, f, PMF.map_bind, PMF.map_comp, Function.comp_def]
-  have hR : ((S.joint.map fun ⟨τ, x, _⟩ => obsOut τ x).bind fun o =>
-        (PMF.uniformOfFintype Output).map fun u => (o, u)) =
-      (S.μ.bind fun τ => (Q τ).map (τ, ·)).map f := by
-    simp only [joint, Q, f, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
-    refine congrArg (S.μ.bind ·) (funext fun τ => congrArg ((S.PX τ).bind ·) (funext fun x => ?_))
-    exact PMF.bind_const (S.PY τ) _
-  rw [hL, hR]
-  refine (dist_map_le _ _ f).trans ?_
-  rw [dist_bind_pair]
-  have hPQ (τ : T) :
-      dist (P τ) (Q τ) = dist ((S.PY τ).map (seed τ)) (PMF.uniformOfFintype Output) := by
-    rw [dist_bind_pair, ← Finset.sum_mul, PMF.sum_toReal, one_mul]
-  simp_rw [hPQ]
-  exact (sum_mul_le_compl_add S.μ S.good _ fun _ => dist_le_one _ _).trans
-    (add_le_add S.hbad le_rfl)
-
-/-- **Support-preserving uniform-lifting on `CondState`**:
-if `(g τ y, f τ y)` has `S.seedErrY ≤ η` on `BitString d1 × BitString m1`, there is a nearby state
-`S'` with the same `μ, PX`, support `(S'.PY τ).support ⊆ (S.PY τ).support`, `dist S.joint S'.joint
-≤ η`, `S'.bad = S.bad + 2 * η`, `S'.seedErrY g ≤ 2 * η`, and exact min-entropy `m1 - 1` on
-`(S'.PY τ).map (f τ)` for every `τ ∈ S'.good`. -/
-private theorem liftY_pair {α β T : Type} {d1 m1 : ℕ} [Fintype α] [Fintype β] [Fintype T]
-    (S : CondState α β T) (g : T → β → BitString d1) (f : T → β → BitString m1)
-    {η : ℝ} (hη : S.seedErrY (fun τ y => (g τ y, f τ y)) ≤ η) :
-    ∃ S' : CondState α β T,
-      S'.μ = S.μ ∧ S'.PX = S.PX ∧ S'.good ⊆ S.good ∧
-      S'.bad = S.bad + 2 * η ∧
-      (∀ τ, (S'.PY τ).support ⊆ (S.PY τ).support) ∧
-      dist S.joint S'.joint ≤ η ∧
-      S'.seedErrY g ≤ 2 * η ∧
-      (∀ τ ∈ S'.good, (m1 : ℝ) - 1 ≤ minEntropy ((S'.PY τ).map (f τ))) := by
-  classical
-  let e (τ : T) : ℝ :=
-    dist ((S.PY τ).map fun y => (g τ y, f τ y))
-      (PMF.uniformOfFintype (BitString d1 × BitString m1))
-  let good' : Set T := {τ | τ ∈ S.good ∧ e τ ≤ 1 / 2}
-  have he_snd (τ : T) : dist ((S.PY τ).map (f τ)) (PMF.uniformOfFintype (BitString m1)) ≤ e τ := by
-    have hm : (S.PY τ).map (f τ) = ((S.PY τ).map fun y => (g τ y, f τ y)).map Prod.snd := by
-      rw [PMF.map_comp]; rfl
-    rw [hm, ← uniformOfFintype_prod_map_snd (α := BitString d1) (β := BitString m1)]
-    exact dist_map_le _ _ Prod.snd
-  have he_fst (τ : T) : dist ((S.PY τ).map (g τ)) (PMF.uniformOfFintype (BitString d1)) ≤ e τ := by
-    have hm : (S.PY τ).map (g τ) = ((S.PY τ).map fun y => (g τ y, f τ y)).map Prod.fst := by
-      rw [PMF.map_comp]; rfl
-    rw [hm, ← uniformOfFintype_prod_map_fst (α := BitString d1) (β := BitString m1)]
-    exact dist_map_le _ _ Prod.fst
-  have hlifted (τ : T) :
-      ∃ q : PMF β, q.support ⊆ (S.PY τ).support ∧
-        (τ ∈ good' → dist (S.PY τ) q ≤ e τ ∧ (m1 : ℝ) - 1 ≤ minEntropy (q.map (f τ))) ∧
-        (τ ∉ good' → q = S.PY τ) := by
-    by_cases hG : τ ∈ good'
-    · have he_lt : e τ < 1 := lt_of_le_of_lt hG.2 (by norm_num)
-      obtain ⟨q, hsupp, hd, hmin⟩ :=
-        exists_support_subset_lift_uniform (S.PY τ) (f τ) he_lt (he_snd τ)
-      refine ⟨q, hsupp, fun _ => ⟨hd, ?_⟩, fun h => absurd hG h⟩
-      have hcard : Real.logb 2 (Fintype.card (BitString m1)) = (m1 : ℝ) := by
-        simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow,
-          Nat.cast_ofNat, Real.logb_two_pow]
-      have hlog_ge : (-1 : ℝ) ≤ Real.logb 2 (1 - e τ) := by
-        have hhalf : Real.logb 2 (2 : ℝ)⁻¹ = -1 := by
-          rw [Real.logb_inv, Real.logb_self_eq_one (by norm_num)]
-        rw [← hhalf]
-        exact Real.logb_le_logb_of_le one_lt_two (by norm_num) (by linarith [hG.2])
-      linarith
-    · exact ⟨S.PY τ, Set.Subset.rfl, fun h => absurd h hG, fun _ => rfl⟩
-  choose PY' hsupp' hgood' hbad_eq using hlifted
-  have hbad' : (S.μ.toOuterMeasure good'ᶜ).toReal ≤ S.bad + 2 * η := by
-    rw [toOuterMeasure_apply_toReal]
-    have hpt (τ : T) :
-        (if τ ∈ good'ᶜ then (S.μ τ).toReal else 0) ≤
-        (if τ ∈ S.goodᶜ then (S.μ τ).toReal else 0) +
-        2 * (if τ ∈ S.good then (S.μ τ).toReal * e τ else 0) := by
-      by_cases hG : τ ∈ S.good
-      · by_cases he : e τ ≤ 1 / 2
-        · have hnot : τ ∉ good'ᶜ := fun h => h ⟨hG, he⟩
-          have hnotG : τ ∉ S.goodᶜ := not_not.mpr hG
-          simp only [hnot, hnotG, hG, ↓reduceIte, zero_add]
-          exact mul_nonneg zero_le_two (mul_nonneg ENNReal.toReal_nonneg dist_nonneg)
-        · have hmem : τ ∈ good'ᶜ := fun h => he h.2
-          have hnotG : τ ∉ S.goodᶜ := not_not.mpr hG
-          have hgt : 1 / 2 < e τ := not_le.mp he
-          simp only [hmem, hnotG, hG, ↓reduceIte, zero_add]
-          nlinarith [ENNReal.toReal_nonneg (a := S.μ τ)]
-      · have hmem : τ ∈ good'ᶜ := fun h => hG h.1
-        have hmemG : τ ∈ S.goodᶜ := hG
-        simp [hmem, hmemG, hG]
-    refine (Finset.sum_le_sum fun τ _ => by convert hpt τ).trans ?_
-    rw [Finset.sum_add_distrib, ← Finset.mul_sum]
-    have h1 : (∑ τ : T, if τ ∈ S.goodᶜ then (S.μ τ).toReal else 0) =
-        (S.μ.toOuterMeasure S.goodᶜ).toReal := by
-      rw [toOuterMeasure_apply_toReal]
-      exact Finset.sum_congr rfl fun τ _ => by convert rfl
-    have h2 : (∑ τ : T, if τ ∈ S.good then (S.μ τ).toReal * e τ else 0) =
-        S.seedErrY (fun τ y => (g τ y, f τ y)) :=
-      Finset.sum_congr rfl fun τ _ => by convert rfl
-    rw [h1, h2]
-    linarith [S.hbad, hη]
-  let S' : CondState α β T := ⟨S.μ, S.PX, PY', good', S.bad + 2 * η, hbad'⟩
-  refine ⟨S', rfl, rfl, fun _ h => h.1, rfl, hsupp', ?_, ?_, fun τ hτ => (hgood' τ hτ).2⟩
-  · have hj (P : T → PMF β) :
-        (S.μ.bind fun τ => (S.PX τ).bind fun x => (P τ).map fun y => (τ, (x, y))) =
-        S.μ.bind fun τ => ((S.PX τ).bind fun x => (P τ).map fun y => (x, y)).map (τ, ·) := by
-      refine congrArg (S.μ.bind ·) (funext fun τ => ?_)
-      simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
-    change dist (S.μ.bind fun τ => (S.PX τ).bind fun x => (S.PY τ).map fun y => (τ, (x, y)))
-        (S.μ.bind fun τ => (S.PX τ).bind fun x => (PY' τ).map fun y => (τ, (x, y))) ≤ η
-    rw [hj S.PY, hj PY', dist_bind_pair]
-    have hinner (τ : T) :
-        dist ((S.PX τ).bind fun x => (S.PY τ).map fun y => (x, y))
-          ((S.PX τ).bind fun x => (PY' τ).map fun y => (x, y)) = dist (S.PY τ) (PY' τ) := by
-      rw [dist_bind_pair, ← Finset.sum_mul, PMF.sum_toReal, one_mul]
-    simp_rw [hinner]
-    calc ∑ τ : T, (S.μ τ).toReal * dist (S.PY τ) (PY' τ)
-        ≤ S.seedErrY (fun τ y => (g τ y, f τ y)) := by
-          refine Finset.sum_le_sum fun τ _ => ?_
-          by_cases hG : τ ∈ good'
-          · simp only [hG.1, ↓reduceIte]
-            exact mul_le_mul_of_nonneg_left (hgood' τ hG).1 ENNReal.toReal_nonneg
-          · rw [hbad_eq τ hG, dist_self, mul_zero]
-            split_ifs
-            · exact mul_nonneg ENNReal.toReal_nonneg dist_nonneg
-            · exact le_rfl
-      _ ≤ η := hη
-  · calc S'.seedErrY g
-        ≤ ∑ τ : T, 2 * (if τ ∈ S.good then (S.μ τ).toReal * e τ else 0) := by
-          refine Finset.sum_le_sum fun τ _ => ?_
-          by_cases hG : τ ∈ good'
-          · simp only [S', hG, hG.1, ↓reduceIte]
-            have htri := dist_triangle ((PY' τ).map (g τ)) ((S.PY τ).map (g τ))
-              (PMF.uniformOfFintype (BitString d1))
-            have h1 : dist ((PY' τ).map (g τ)) ((S.PY τ).map (g τ)) ≤ e τ := by
-              rw [dist_comm]
-              exact (dist_map_le _ _ (g τ)).trans (hgood' τ hG).1
-            have h2 := he_fst τ
-            nlinarith [ENNReal.toReal_nonneg (a := S.μ τ)]
-          · simp only [S', hG, ↓reduceIte]
-            split_ifs
-            · exact mul_nonneg zero_le_two (mul_nonneg ENNReal.toReal_nonneg dist_nonneg)
-            · norm_num
-      _ = 2 * S.seedErrY (fun τ y => (g τ y, f τ y)) := (Finset.mul_sum ..).symm
-      _ ≤ 2 * η := by linarith
 
 end CondState
 
@@ -1067,6 +806,38 @@ theorem altExtS_add_source {nX nY d1 d2 : ℕ}
       ext2 y₂ (altExtR ext1 ext2 x (y₁ + y₂) s0 k) := by
   rw [altExtS_succ, h2.2]
 
+/-- `altExtS` is the `Nat.rec` iterate of any step `F` that agrees with one full round
+`s ↦ ext2 y (ext1 x s)`. -/
+private theorem natRec_eq_altExtS {nX nY d1 d2 : ℕ}
+    {ext1 : BitString nX → BitString d1 → BitString d2}
+    {ext2 : BitString nY → BitString d2 → BitString d1}
+    {x : BitString nX} {y : BitString nY} {F : BitString d1 → BitString d1}
+    (hF : ∀ s, F s = ext2 y (ext1 x s)) (s0 : BitString d1) (i : ℕ) :
+    Nat.rec (motive := fun _ => BitString d1) s0 (fun _ prev => F prev) i =
+      altExtS ext1 ext2 x y s0 i := by
+  induction i with
+  | zero => rfl
+  | succ i ih => rw [altExtS_succ, altExtR_eq, ← ih, ← hF]
+
+/-- Min-entropy left on a source of min-entropy `kSrc` after round `k` of the look-ahead engine:
+`(k + 1) * r + k` revealed `d`-bit strings, `k` shift leaks of log-size `c`, and `k + 1`
+conditioning losses of `log₂ δ⁻¹`. -/
+private noncomputable def roundBudget (kSrc : ℝ) (r d k : ℕ) (c δ : ℝ) : ℝ :=
+  kSrc - (((k + 1) * r + k) * d : ℕ) - k * c - (k + 1 : ℕ) * Real.logb 2 δ⁻¹
+
+private theorem roundBudget_succ (kSrc : ℝ) (r d k : ℕ) (c δ : ℝ) :
+    roundBudget kSrc r d (k + 1) c δ =
+      roundBudget kSrc r d k c δ - ((r + 1) * d : ℕ) - c - Real.logb 2 δ⁻¹ := by
+  simp only [roundBudget]; push_cast; ring
+
+/-- Log-size of one half-round leak: a `d`-bit string, its shift encoding, and `r` look-ahead
+`d`-bit strings. -/
+private theorem logb_card_leak (r d : ℕ) (L : Type) [Fintype L] [Nonempty L] :
+    Real.logb 2 (Fintype.card ((BitString d × L) × (Fin r → BitString d))) =
+      (((r + 1) * d : ℕ) : ℝ) + Real.logb 2 (Fintype.card L) := by
+  rw [logb_card_prod, logb_card_prod, BitString.logb_card, logb_card_fin_bitString]
+  push_cast; ring
+
 /-- Generic alternating-extraction look-ahead engine parameterized by shift encodings
 (`LShiftX = Unit, LShiftY = Unit` yields two-source `altExt`; `LShiftX = BitString d2,
 LShiftY = BitString d1` yields sumset `altExt`). -/
@@ -1091,10 +862,8 @@ private theorem altExt_round_state {α β LShiftX LShiftY : Type} {nX nY d1 d2 r
       ((PY₀.map fun y => fun j => s0' j y).bind fun s' =>
         (PMF.uniformOfFintype (BitString d1)).map (s', ·)) ≤ η0)
     (k : ℕ)
-    (hX_ent : k1 ≤ kX - (((k + 1) * r + k) * d2 : ℕ) -
-      (k : ℝ) * Real.logb 2 (Fintype.card LShiftY) - (k + 1 : ℕ) * Real.logb 2 δ⁻¹)
-    (hY_ent : k2 ≤ kY - (((k + 1) * r + k) * d1 : ℕ) -
-      (k : ℝ) * Real.logb 2 (Fintype.card LShiftX) - (k + 1 : ℕ) * Real.logb 2 δ⁻¹) :
+    (hX_ent : k1 ≤ roundBudget kX r d2 k (Real.logb 2 (Fintype.card LShiftY)) δ)
+    (hY_ent : k2 ≤ roundBudget kY r d1 k (Real.logb 2 (Fintype.card LShiftX)) δ) :
     let fR (x : α) (y : β) (s : BitString d1) : BitString d2 :=
       ext1 (projX x) s + shXDec (shXEnc y s)
     let fS (x : α) (y : β) (q : BitString d2) : BitString d1 :=
@@ -1113,13 +882,11 @@ private theorem altExt_round_state {α β LShiftX LShiftY : Type} {nX nY d1 d2 r
       S.bad ≤ (2 * k + 2 : ℕ) * δ ∧
       S.seedErrY curS ≤ η0 + k * (ε1 + ε2) ∧
       (∀ τ ∈ S.good, τ ∈ S.μ.support →
-        kX - (((k + 1) * r + k) * d2 : ℕ) -
-          (k : ℝ) * Real.logb 2 (Fintype.card LShiftY) - (k + 1 : ℕ) * Real.logb 2 δ⁻¹ ≤
-            minEntropy ((S.PX τ).map projX)) ∧
+        roundBudget kX r d2 k (Real.logb 2 (Fintype.card LShiftY)) δ ≤
+          minEntropy ((S.PX τ).map projX)) ∧
       (∀ τ ∈ S.good, τ ∈ S.μ.support →
-        kY - (((k + 1) * r + k) * d1 : ℕ) -
-          (k : ℝ) * Real.logb 2 (Fintype.card LShiftX) - (k + 1 : ℕ) * Real.logb 2 δ⁻¹ ≤
-            minEntropy ((S.PY τ).map projY)) ∧
+        roundBudget kY r d1 k (Real.logb 2 (Fintype.card LShiftX)) δ ≤
+          minEntropy ((S.PY τ).map projY)) ∧
       (∀ τ ∈ S.μ.support, ∀ x ∈ (S.PX τ).support, ∀ y ∈ (S.PY τ).support,
         obs x y = τ ∧
         curS τ y = recS x y k ∧
@@ -1128,17 +895,7 @@ private theorem altExt_round_state {α β LShiftX LShiftY : Type} {nX nY d1 d2 r
   classical
   let _ := Fintype.ofFinite α
   let _ := Fintype.ofFinite β
-  dsimp only
-  let fR (x : α) (y : β) (s : BitString d1) : BitString d2 :=
-    ext1 (projX x) s + shXDec (shXEnc y s)
-  let fS (x : α) (y : β) (q : BitString d2) : BitString d1 :=
-    ext2 (projY y) q + shYDec (shYEnc x q)
-  let recS (x : α) (y : β) : ℕ → BitString d1 := fun i =>
-    Nat.rec (s0 y) (fun _ prev => fS x y (fR x y prev)) i
-  let recR (x : α) (y : β) (i : ℕ) : BitString d2 := fR x y (recS x y i)
-  let recS' (j : Fin r) (x : α) (y : β) : ℕ → BitString d1 := fun i =>
-    Nat.rec (s0' j y) (fun _ prev => tS j y (tR j x prev)) i
-  let recR' (j : Fin r) (x : α) (y : β) (i : ℕ) : BitString d2 := tR j x (recS' j x y i)
+  intro fR fS recS recR recS' recR'
   have hlogδ : 0 ≤ Real.logb 2 δ⁻¹ :=
     Real.logb_nonneg one_lt_two ((one_le_inv₀ hδ).mpr hδ1)
   have hlogShX : 0 ≤ Real.logb 2 (Fintype.card LShiftX) :=
@@ -1162,73 +919,46 @@ private theorem altExt_round_state {α β LShiftX LShiftY : Type} {nX nY d1 d2 r
         leakY0, leakX0, obs]
     · simp only [S2, S1, S0, CondState.condX, CondState.condY, CondState.swap, CondState.init]
       norm_num; linarith
-    · have h12 : S2.seedErrY (fun _ y => s0 y) ≤ S1.seedErrY (fun _ y => s0 y) :=
-        CondState.condX_seedErrY_le S1 leakX0 hδ.le (fun _ y => s0 y)
-      have hdist_eq :
-          dist (PY₀.map fun y => ((fun j => s0' j y), s0 y))
-            ((PY₀.map fun y => fun j => s0' j y).bind fun s' =>
-              (PMF.uniformOfFintype (BitString d1)).map (s', ·)) =
-          ∑ s' : Fin r → BitString d1,
-            ((PY₀.map fun y => fun j => s0' j y) s').toReal *
-              dist ((conditionalSnd (PY₀.map fun y => (leakY0 () y, y)) s').map s0)
-                (PMF.uniformOfFintype (BitString d1)) := by
-        let J := PY₀.map fun y => (leakY0 () y, y)
-        have hJfst : J.map Prod.fst = PY₀.map fun y => fun j => s0' j y := by
-          rw [PMF.map_comp]; rfl
-        have hL : (PY₀.map fun y => ((fun j => s0' j y), s0 y)) =
-            (J.map Prod.fst).bind fun s' => ((conditionalSnd J s').map s0).map (s', ·) := by
-          have h := congrArg (PMF.map fun ⟨s', y⟩ => (s', s0 y)) (bind_conditionalSnd J)
-          simp only [J, PMF.map_bind, PMF.map_comp, Function.comp_def, leakY0] at h ⊢
-          exact h.symm
-        rw [hL, hJfst]
-        exact dist_bind_pair _ _ _
-      refine h12.trans (le_trans ?_ (le_trans hη0 (by simp)))
+    · -- `η0` bounds the average over revealed `S'₀ = s'` of the conditional seed's distance.
+      refine (CondState.condX_seedErrY_le S1 leakX0 hδ.le (fun _ y => s0 y)).trans
+        (le_trans ?_ (hη0.trans (by simp)))
+      let J := PY₀.map fun y => (leakY0 () y, y)
+      have hL : (PY₀.map fun y => ((fun j => s0' j y), s0 y)) =
+          (J.map Prod.fst).bind fun s' => ((conditionalSnd J s').map s0).map (s', ·) := by
+        have h := congrArg (PMF.map fun ⟨s', y⟩ => (s', s0 y)) (bind_conditionalSnd J)
+        simp only [J, PMF.map_bind, PMF.map_comp, Function.comp_def, leakY0] at h ⊢
+        exact h.symm
+      have hJfst : J.map Prod.fst = PY₀.map fun y => fun j => s0' j y := by
+        rw [PMF.map_comp]; rfl
+      rw [hL, ← hJfst, dist_bind_pair]
       simp only [CondState.seedErrY, S1, S0, CondState.condY, CondState.init]
       rw [Fintype.sum_prod_type, Fintype.sum_unique]
-      refine (Finset.sum_le_sum fun s' _ => ?_).trans_eq hdist_eq.symm
-      have hμeq : ((PMF.pure ()).bind fun τ =>
-          (((PY₀.map fun y => (leakY0 τ y, y)).map Prod.fst).map (τ, ·))) (default, s') =
-          (PY₀.map fun y => fun j => s0' j y) s' := by
-        simp only [PMF.pure_bind, PMF.map_comp, Function.comp_def, PMF.map_apply, leakY0]
-        exact tsum_congr fun y => by simp [Subsingleton.elim default ()]
+      refine Finset.sum_le_sum fun s' _ => ?_
       split_ifs
-      · rw [hμeq]
+      · simp only [bind_map_prodMk_apply, PMF.pure_apply, ↓reduceIte, one_mul, J, le_refl]
       · exact mul_nonneg ENNReal.toReal_nonneg dist_nonneg
     · intro p hpG hpS
       have h := CondState.condX_minEntropy_X S1 leakX0 hδ projX (fun _ _ _ => hPX₀) hpG hpS
       rw [logb_card_fin_bitString] at h
-      simpa using h
+      simpa [roundBudget] using h
     · intro p hpG hpS
       have h := CondState.condX_minEntropy_Y S1 leakX0 hδ.le projY
         (fun τ hτG hτS => CondState.condY_minEntropy_Y S0 leakY0 hδ projY
           (fun _ _ _ => hPY₀) hτG hτS) hpG hpS
       rw [logb_card_fin_bitString] at h
-      simpa using h
-    · intro ⟨⟨⟨⟩, a⟩, b⟩ hp x hx y hy
-      obtain ⟨h1, hx1, hy1, hle1⟩ := CondState.condX_support S1 leakX0 hδ.le hp hx hy
-      obtain ⟨-, -, -, hle2⟩ := CondState.condY_support S0 leakY0 hδ.le h1 hx1 hy1
-      have ha : a = fun j => s0' j y := hle2.symm
-      have hb : b = fun j => tR j x (s0' j y) := by
-        rw [← hle1]; simp only [leakX0, ha]
-      refine ⟨Prod.ext (Prod.ext rfl ha.symm) hb.symm, rfl, fun i => Fin.elim0 i, fun i j => ?_⟩
-      have hi0 : i.val = 0 := by omega
-      simp only [hb]
-      rw [hi0]
+      simpa [roundBudget] using h
+    · rintro ⟨⟨⟨⟩, a⟩, b⟩ hp x hx y hy
+      obtain ⟨h1, hx1, hy1, rfl⟩ := CondState.condX_support S1 leakX0 hδ.le hp hx hy
+      obtain ⟨-, -, -, rfl⟩ := CondState.condY_support S0 leakY0 hδ.le h1 hx1 hy1
+      refine ⟨rfl, rfl, fun i => Fin.elim0 i, fun i j => ?_⟩
+      rw [Fin.val_eq_zero i]
       rfl
   | succ k ih =>
-    have hent_prev {k0 kSrc : ℝ} {d : ℕ} {c : ℝ} (hc : 0 ≤ c)
-        (h : k0 ≤ kSrc - (((k + 1 + 1) * r + (k + 1)) * d : ℕ) -
-          ((k + 1 : ℕ) : ℝ) * c - (k + 1 + 1 : ℕ) * Real.logb 2 δ⁻¹) :
-        k0 ≤ kSrc - (((k + 1) * r + k) * d : ℕ) -
-          (k : ℝ) * c - (k + 1 : ℕ) * Real.logb 2 δ⁻¹ := by
-      have hnat : ((k + 1) * r + k) * d ≤ ((k + 1 + 1) * r + (k + 1)) * d :=
-        Nat.mul_le_mul_right d (by nlinarith)
-      have hcast : ((((k + 1) * r + k) * d : ℕ) : ℝ) ≤ (((k + 1 + 1) * r + (k + 1)) * d : ℕ) :=
-        Nat.cast_le.mpr hnat
-      push_cast at h hcast ⊢
-      nlinarith
-    have hX_prev := hent_prev hlogShY hX_ent
-    have hY_prev := hent_prev hlogShX hY_ent
+    have hbudget_le (kSrc : ℝ) (d : ℕ) {c : ℝ} (hc : 0 ≤ c) :
+        roundBudget kSrc r d (k + 1) c δ ≤ roundBudget kSrc r d k c δ := by
+      rw [roundBudget_succ]; linarith [Nat.cast_nonneg (α := ℝ) ((r + 1) * d)]
+    have hX_prev := hX_ent.trans (hbudget_le kX d2 hlogShY)
+    have hY_prev := hY_ent.trans (hbudget_le kY d1 hlogShX)
     obtain ⟨T, hFT, S, obs, curS, histR, histR', hJ, hbad, herr, hminX, hminY, hsupp⟩ :=
       ih hX_prev hY_prev
     -- Half-step 1: extract `R_k = ext1 (projX x) (curS τ y) + shiftX`,
@@ -1239,26 +969,15 @@ private theorem altExt_round_state {α β LShiftX LShiftY : Type} {nX nY d1 d2 r
     let S1 := S.condY leakY hδ.le
     let curR : T × LY → α → BitString d2 := fun ⟨_, ⟨⟨s, sh⟩, _⟩⟩ x =>
       ext1 (projX x) s + shXDec sh
-    have hS1_err : S1.seedErrX curR ≤ S.seedErrY curS + ε1 := by
-      have h := CondState.extractX_condY_seedErrX_le S projX hε1 hδ.le hext1
+    have hS1_err : S1.seedErrX curR ≤ S.seedErrY curS + ε1 :=
+      CondState.extractX_condY_seedErrX_le S projX hε1 hδ.le hext1
         (fun τ hG hS => hX_prev.trans (hminX τ hG hS)) leakY
         (fun ⟨_, ⟨⟨s, _⟩, _⟩⟩ => s) (fun ⟨_, ⟨⟨_, sh⟩, _⟩⟩ => shXDec sh)
-      exact h
-    have hlogLY : Real.logb 2 (Fintype.card LY) =
-        (((r + 1) * d1 : ℕ) : ℝ) + Real.logb 2 (Fintype.card LShiftX) := by
-      dsimp only [LY]
-      rw [logb_card_prod, logb_card_prod, BitString.logb_card, logb_card_fin_bitString]
-      push_cast; ring
     have hS1_minY : ∀ τ1 ∈ S1.good, τ1 ∈ S1.μ.support →
-        kY - (((k + 1 + 1) * r + (k + 1)) * d1 : ℕ) -
-          ((k + 1 : ℕ) : ℝ) * Real.logb 2 (Fintype.card LShiftX) -
-          (k + 1 + 1 : ℕ) * Real.logb 2 δ⁻¹ ≤ minEntropy ((S1.PY τ1).map projY) := by
-      intro τ1 hG hS
+        roundBudget kY r d1 (k + 1) (Real.logb 2 (Fintype.card LShiftX)) δ ≤
+          minEntropy ((S1.PY τ1).map projY) := fun τ1 hG hS => by
       have h := CondState.condY_minEntropy_Y S leakY hδ projY hminY hG hS
-      rw [hlogLY] at h
-      have hmul : ((k + 1 + 1) * r + (k + 1)) * d1 = ((k + 1) * r + k) * d1 + (r + 1) * d1 := by
-        ring
-      rw [hmul]; push_cast at h ⊢; linarith
+      rw [logb_card_leak, roundBudget_succ] at *; linarith
     -- Half-step 2: extract `S_{k+1} = ext2 (projY y) (curR τ1 x) + shiftY`,
     -- reveal `(R_k, shY, R'_{k+1})`.
     let LX := (BitString d2 × LShiftY) × (Fin r → BitString d2)
@@ -1272,11 +991,6 @@ private theorem altExt_round_state {α β LShiftX LShiftY : Type} {nX nY d1 d2 r
       CondState.extractY_condX_seedErrY_le S1 projY hε2 hδ.le hext2
         (fun τ1 hG hS => hY_ent.trans (hS1_minY τ1 hG hS)) leakX
         (fun ⟨_, ⟨⟨q, _⟩, _⟩⟩ => q) (fun ⟨_, ⟨⟨_, sh⟩, _⟩⟩ => shYDec sh)
-    have hlogLX : Real.logb 2 (Fintype.card LX) =
-        (((r + 1) * d2 : ℕ) : ℝ) + Real.logb 2 (Fintype.card LShiftY) := by
-      dsimp only [LX]
-      rw [logb_card_prod, logb_card_prod, BitString.logb_card, logb_card_fin_bitString]
-      push_cast; ring
     let obs2 : α → β → (T × LY) × LX := fun x y =>
       let τ := obs x y
       let ly := leakY τ y
@@ -1289,61 +1003,28 @@ private theorem altExt_round_state {α β LShiftX LShiftY : Type} {nX nY d1 d2 r
       ?_, ?_, ?_, ?_, ?_, ?_⟩
     · rw [CondState.condX_joint, CondState.condY_joint, hJ]
       simp only [CondState.realJoint, PMF.map_bind, PMF.map_comp, Function.comp_def, obs2]
-    · have hb2 : S2.bad = S.bad + δ + δ := rfl
-      rw [hb2]; push_cast at hbad ⊢; linarith
-    · push_cast; linarith
+    · change S.bad + δ + δ ≤ _
+      cast_linarith
+    · cast_linarith
     · intro τ2 hG hS
       have h1 := CondState.condX_minEntropy_X S1 leakX hδ projX
         (fun τ1 hG1 hS1 => CondState.condY_minEntropy_X S leakY hδ.le projX hminX hG1 hS1) hG hS
-      rw [hlogLX] at h1
-      have hmul : ((k + 1 + 1) * r + (k + 1)) * d2 = ((k + 1) * r + k) * d2 + (r + 1) * d2 := by
-        ring
-      rw [hmul]; push_cast at h1 ⊢; linarith
+      rw [logb_card_leak, roundBudget_succ] at *; linarith
     · intro τ2 hG hS
       exact CondState.condX_minEntropy_Y S1 leakX hδ.le projY hS1_minY hG hS
-    · intro ⟨⟨τ, ⟨⟨s, shX⟩, s'⟩⟩, ⟨⟨q, shY⟩, r'⟩⟩ hp x hx y hy
-      obtain ⟨h1, hx1, hy1, hleX⟩ := CondState.condX_support S1 leakX hδ.le hp hx hy
-      obtain ⟨h0, hx0, hy0, hleY⟩ := CondState.condY_support S leakY hδ.le h1 hx1 hy1
-      obtain ⟨hobs, hcurS, hhistR, hhistR'⟩ := hsupp τ h0 x hx0 y hy0
-      have hobs2 : obs2 x y = ((τ, ((s, shX), s')), ((q, shY), r')) := by
-        dsimp only [obs2]
-        rw [hobs, hleY, hleX]
-      have hs : s = recS x y k := by
-        have h := congrArg (fun p : LY => p.1.1) hleY
-        exact h.symm.trans hcurS
-      have hshX : shX = shXEnc y (recS x y k) := by
-        have h := congrArg (fun p : LY => p.1.2) hleY
-        change shXEnc y (curS τ y) = shX at h
-        rw [← h, hcurS]
-      have hs' (j : Fin r) : s' j = recS' j x y (k + 1) := by
-        have h := congrFun (congrArg Prod.snd hleY) j
-        have hlast := hhistR' (Fin.last k) j
-        change tS j y (histR' τ (Fin.last k) j) = s' j at h
-        rw [← h, hlast]
+    · rintro ⟨⟨τ, ly⟩, lx⟩ hp x hx y hy
+      obtain ⟨h1, hx1, hy1, rfl⟩ := CondState.condX_support S1 leakX hδ.le hp hx hy
+      obtain ⟨h0, hx0, hy0, rfl⟩ := CondState.condY_support S leakY hδ.le h1 hx1 hy1
+      obtain ⟨rfl, hcurS, hhistR, hhistR'⟩ := hsupp τ h0 x hx0 y hy0
+      refine ⟨rfl, ?_, fun i => ?_, fun i j => ?_⟩
+      · simp only [curS_next, leakX, curR, leakY, hcurS]
         rfl
-      have hq : q = recR x y k := by
-        have h := congrArg (fun p : LX => p.1.1) hleX
-        change ext1 (projX x) s + shXDec shX = q at h
-        rw [← h, hs, hshX]
-      have hshY : shY = shYEnc x (recR x y k) := by
-        have h := congrArg (fun p : LX => p.1.2) hleX
-        change shYEnc x (ext1 (projX x) s + shXDec shX) = shY at h
-        rw [← h, hs, hshX]
-      have hr' (j : Fin r) : r' j = recR' j x y (k + 1) := by
-        have h := congrFun (congrArg Prod.snd hleX) j
-        change tR j x (s' j) = r' j at h
-        rw [← h, hs' j]
-      refine ⟨hobs2, ?_, ?_, ?_⟩
-      · simp only [curS_next, hq, hshY]
-        rfl
-      · intro i
-        refine Fin.lastCases ?_ (fun m => ?_) i
-        · simp only [histR_next, Fin.lastCases_last, hq, Fin.val_last]; rfl
-        · simp only [histR_next, Fin.lastCases_castSucc, hhistR m, Fin.val_castSucc]
-      · intro i j
-        refine Fin.lastCases ?_ (fun m => ?_) i
-        · simp only [histR'_next, Fin.lastCases_last, hr' j, Fin.val_last]; rfl
-        · simp only [histR'_next, Fin.lastCases_castSucc, hhistR' m j, Fin.val_castSucc]
+      · refine Fin.lastCases ?_ (fun m => ?_) i <;>
+          simp only [histR_next, leakX, curR, leakY, Fin.lastCases_last, Fin.lastCases_castSucc,
+            hcurS, hhistR, Fin.val_last, Fin.val_castSucc, recR, fR]
+      · refine Fin.lastCases ?_ (fun m => ?_) i <;>
+          simp only [histR'_next, leakX, leakY, Fin.lastCases_last, Fin.lastCases_castSucc,
+            hhistR', Fin.val_last, Fin.val_castSucc, recR', recS']
 
 /-- **Two-source alternating-extraction look-ahead theorem**:
 for independent `PX` (with `(X, X')` where `X` has min-entropy `≥ kX`) and `PY` (with `(Y, Y',
@@ -1386,32 +1067,22 @@ theorem dist_altExt_lookAhead_le {nX nY d1 d2 r : ℕ}
         (PMF.uniformOfFintype (BitString d2)).map fun u => (v, u)) ≤
       η0 + (k + 1 : ℕ) * ε1 + k * ε2 + (2 * k + 2 : ℕ) * δ := by
   classical
-  have hlogU : Real.logb 2 (Fintype.card Unit) = 0 := by simp
+  have hX_ent' : k1 ≤ roundBudget kX r d2 k (Real.logb 2 (Fintype.card Unit)) δ := by
+    simpa [roundBudget] using hX_ent
   obtain ⟨T, hFT, S, obs, curS, histR, histR', hJ, hbad, herr, hminX, -, hsupp⟩ :=
     altExt_round_state (LShiftX := Unit) (LShiftY := Unit)
       hε1 hε2 hδ hδ1 hext1 hext2 PX PY Prod.fst (fun ⟨⟨y, _⟩, _⟩ => y)
       (fun _ _ => ()) (fun _ => 0) (fun _ _ => ()) (fun _ => 0)
       (fun j ⟨_, x'⟩ s => ext1 (x' j) s) (fun j ⟨⟨_, y'⟩, _⟩ q => ext2 (y' j) q)
       (fun ⟨_, ⟨s0, _⟩⟩ => s0) (fun j ⟨_, ⟨_, s0'⟩⟩ => s0' j)
-      hPX hPY hη0 k (by simpa [hlogU] using hX_ent) (by simpa [hlogU] using hY_ent)
-  have hrecS_eq (x : BitString nX) (y : BitString nY) (s : BitString d1) (i : ℕ) :
-      Nat.rec s (fun _ prev => ext2 y (ext1 x prev + 0) + 0) i = altExtS ext1 ext2 x y s i := by
-    induction i with
-    | zero => rfl
-    | succ i ih =>
-      dsimp only
-      rw [add_zero, add_zero, ih, altExtS_succ, altExtR_eq]
-  have hrecS'_eq (x : BitString nX) (y : BitString nY) (s : BitString d1) (i : ℕ) :
-      Nat.rec s (fun _ prev => ext2 y (ext1 x prev)) i = altExtS ext1 ext2 x y s i := by
-    induction i with
-    | zero => rfl
-    | succ i ih =>
-      dsimp only
-      rw [ih, altExtS_succ, altExtR_eq]
-  have hX_ent' : k1 ≤ kX - (((k + 1) * r + k) * d2 : ℕ) - (k + 1 : ℕ) * Real.logb 2 δ⁻¹ :=
-    hX_ent
+      hPX hPY hη0 k hX_ent' (by simpa [roundBudget] using hY_ent)
+  have hrecS_eq (x : BitString nX) (y : BitString nY) :=
+    natRec_eq_altExtS (ext1 := ext1) (ext2 := ext2) (x := x) (y := y)
+      (F := fun s => ext2 y (ext1 x s + 0) + 0) fun _ => by simp only [add_zero]
+  have hrecS'_eq (x : BitString nX) (y : BitString nY) :=
+    natRec_eq_altExtS (ext1 := ext1) (ext2 := ext2) (x := x) (y := y) (F := _) fun _ => rfl
   have hstep := CondState.extractX_dist_le S Prod.fst hε1 hext1
-    (fun τ hG hS => le_trans (by simpa [hlogU] using hX_ent') (hminX τ hG hS))
+    (fun τ hG hS => hX_ent'.trans (hminX τ hG hS))
     curS (fun _ _ => 0) (fun τ y => (y, (histR τ, histR' τ)))
   have hL :
       (S.joint.map fun ⟨τ, x, y⟩ => ((y, (histR τ, histR' τ)), ext1 x.1 (curS τ y) + 0)) =
@@ -1463,8 +1134,7 @@ theorem dist_altExt_lookAhead_le {nX nY d1 d2 r : ℕ}
       congrArg (PY.map ·) (funext fun ⟨⟨y, y'⟩, ⟨s0, s0'⟩⟩ => rfl)))
   rw [hL, hR] at hstep
   refine hstep.trans ?_
-  push_cast at hbad herr ⊢
-  linarith
+  cast_linarith
 
 /-- **Sumset alternating-extraction look-ahead theorem**:
 when `ext1` and `ext2` are `𝔽₂`-linear strong extractors (`IsLinearStrongExtractor`), running
@@ -1512,27 +1182,22 @@ theorem dist_altExt_sumset_lookAhead_le {n d1 d2 : ℕ}
       rw [hconst, PMF.pure_bind]; rfl
     rw [hL, hR]
     exact (dist_map_le _ _ e).trans hη0
-  have hA' : k1 ≤ kA - (((k + 1) * 0 + k) * d2 : ℕ) -
-      (k : ℝ) * Real.logb 2 (Fintype.card (BitString d1)) - (k + 1 : ℕ) * Real.logb 2 δ⁻¹ := by
-    rw [BitString.logb_card]; push_cast at hA_ent ⊢; linarith
-  have hB' : k2 ≤ kB - (((k + 1) * 0 + k) * d1 : ℕ) -
-      (k : ℝ) * Real.logb 2 (Fintype.card (BitString d2)) - (k + 1 : ℕ) * Real.logb 2 δ⁻¹ := by
-    rw [BitString.logb_card]; push_cast at hB_ent ⊢; linarith
+  have hA' : k1 ≤ roundBudget kA 0 d2 k (Real.logb 2 (Fintype.card (BitString d1))) δ := by
+    rw [roundBudget, BitString.logb_card]
+    cast_linarith
+  have hB' : k2 ≤ roundBudget kB 0 d1 k (Real.logb 2 (Fintype.card (BitString d2))) δ := by
+    rw [roundBudget, BitString.logb_card]
+    cast_linarith
   obtain ⟨T, hFT, S, obs, curS, histR, _, hJ, hbad, herr, hminX, _, hsupp⟩ :=
     altExt_round_state (LShiftX := BitString d2) (LShiftY := BitString d1) (r := 0)
       hε1 hε2 hδ hδ1 hext1.1 hext2.1 A JB id Prod.fst
       (fun bs s => ext1 bs.1 s) id (fun a q => ext2 a q) id
       (fun j => Fin.elim0 j) (fun j => Fin.elim0 j) Prod.snd (fun j _ => Fin.elim0 j)
       (by rwa [PMF.map_id]) hB hη0' k hA' hB'
-  have hrecS_eq (a b : BitString n) (s : BitString d1) (i : ℕ) :
-      Nat.rec s (fun _ prev => ext2 b (ext1 a prev + ext1 b prev) +
-        ext2 a (ext1 a prev + ext1 b prev)) i =
-      altExtS ext1 ext2 (a + b) (a + b) s i := by
-    induction i with
-    | zero => rfl
-    | succ i ih =>
-      simp only [ih]
-      rw [altExtS_succ, altExtR_eq, hext1.2, hext2.2, add_comm (ext2 b _)]
+  have hrecS_eq (a b : BitString n) :=
+    natRec_eq_altExtS (ext1 := ext1) (ext2 := ext2) (x := a + b) (y := a + b)
+      (F := fun s => ext2 b (ext1 a s + ext1 b s) + ext2 a (ext1 a s + ext1 b s))
+      fun _ => by rw [hext1.2, hext2.2, add_comm (ext2 b _)]
   have hstep := CondState.extractX_dist_le S id hε1 hext1.1
     (fun τ hG hS => hA'.trans (hminX τ hG hS))
     curS (fun τ bs => ext1 bs.1 (curS τ bs)) (fun τ bs => (bs, histR τ))
@@ -1572,8 +1237,7 @@ theorem dist_altExt_sumset_lookAhead_le {n d1 d2 : ℕ}
     simpa only [PMF.map_bind, PMF.map_comp, Function.comp_def] using hfst
   rw [hL, hR] at hstep
   refine hstep.trans ?_
-  push_cast at hbad herr ⊢
-  linarith
+  cast_linarith
 
 end AltExt
 
@@ -1604,16 +1268,8 @@ theorem isLinearWeakSeedCB_vander {t ℓ : ℕ} (hℓ : ℓ ≠ 0) (ht : t + 1 �
   let evalB (b : BitString ((t + 1) * ℓ)) (a : BinaryField ℓ) : BinaryField ℓ :=
     ∑ i : Fin (t + 1), (BinaryField.equivBits hℓ).symm (BitString.block b i) * a ^ i.val
   refine ⟨fun y α b₁ b₂ => ?_, ?_⟩
-  · unfold vanderCB
-    have hadd : evalB (b₁ + b₂) ((BinaryField.equivBits hℓ).symm α) =
-        evalB b₁ ((BinaryField.equivBits hℓ).symm α) +
-        evalB b₂ ((BinaryField.equivBits hℓ).symm α) := by
-      simp only [evalB, ← Finset.sum_add_distrib, ← add_mul, ← map_add]
-      rfl
-    change BinaryField.equivBits hℓ (evalB (b₁ + b₂) ((BinaryField.equivBits hℓ).symm α)) ⬝ᵥ y =
-      BinaryField.equivBits hℓ (evalB b₁ ((BinaryField.equivBits hℓ).symm α)) ⬝ᵥ y +
-      BinaryField.equivBits hℓ (evalB b₂ ((BinaryField.equivBits hℓ).symm α)) ⬝ᵥ y
-    rw [hadd, map_add, add_dotProduct]
+  · simp only [vanderCB, ← add_dotProduct, ← map_add, ← Finset.sum_add_distrib, ← add_mul]
+    rfl
   intro r hr α α' hα' B J hB hJ
   let a₀ : BinaryField ℓ := (BinaryField.equivBits hℓ).symm α
   let a' : Fin r → BinaryField ℓ := fun j => (BinaryField.equivBits hℓ).symm (α' j)
@@ -1624,22 +1280,13 @@ theorem isLinearWeakSeedCB_vander {t ℓ : ℕ} (hℓ : ℓ ≠ 0) (ht : t + 1 �
   have hS₀_sub : S₀ ⊆ U := fun x hx => by
     obtain ⟨j, -, rfl⟩ := Finset.mem_image.mp hx
     exact Finset.mem_erase.mpr ⟨ha'_ne j, Finset.mem_univ _⟩
-  have hS₀_card : S₀.card ≤ t := (Finset.card_image_le.trans (by simp)).trans hr
-  have hU_card : t ≤ U.card := by
-    have hcard : Fintype.card (BinaryField ℓ) = 2 ^ ℓ := BinaryField.card hℓ
-    have hU : U.card = Fintype.card (BinaryField ℓ) - 1 := by simp [U, Finset.card_erase_of_mem]
-    omega
+  have hS₀_card : S₀.card ≤ t := by finset_card
   have hdiff_card : t - S₀.card ≤ (U \ S₀).card := by
-    rw [Finset.card_sdiff_of_subset hS₀_sub]; omega
+    finset_card [BinaryField.card hℓ]
   obtain ⟨extra, hextra_sub, hextra_card⟩ := Finset.exists_subset_card_eq hdiff_card
   let pts : Finset (BinaryField ℓ) := S₀ ∪ extra
-  have hpts_card : pts.card = t := by
-    rw [Finset.card_union_of_disjoint (Finset.disjoint_sdiff.mono_right hextra_sub), hextra_card]
-    omega
-  have ha₀_notMem : a₀ ∉ pts := fun hm => by
-    rcases Finset.mem_union.mp hm with h | h
-    · exact (Finset.mem_erase.mp (hS₀_sub h)).1 rfl
-    · exact (Finset.mem_erase.mp (Finset.mem_sdiff.mp (hextra_sub h)).1).1 rfl
+  have hpts_card : pts.card = t := by finset_card
+  have ha₀_notMem : a₀ ∉ pts := by finset_card
   have ha'_mem (j : Fin r) : a' j ∈ pts :=
     Finset.mem_union_left _ (Finset.mem_image_of_mem a' (Finset.mem_univ j))
   let Leak := pts → BinaryField ℓ
@@ -1678,7 +1325,7 @@ theorem isLinearWeakSeedCB_vander {t ℓ : ℕ} (hℓ : ℓ ≠ 0) (ht : t + 1 �
   refine dist_bind_le_of_compl_le μ P Q G (by positivity)
     (hGc ▸ toOuterMeasure_badLeak_le μ hδ.le) fun rest hrest hsupp => ?_
   have hfix : ∀ b ∈ (conditionalSnd JB rest).support, leak b = rest := fun b hb =>
-    (mem_support_and_eq_of_conditionalSnd_map B leak hsupp hb).2
+    eq_of_mem_support_conditionalSnd_map B leak (by rwa [← map_fst_map_prodMk]) hb
   have hinj : Set.InjOn (fun b => BinaryField.equivBits hℓ (evalB b a₀))
       (conditionalSnd JB rest).support := by
     intro b₁ hb₁ b₂ hb₂ heq
@@ -1713,23 +1360,23 @@ theorem isLinearWeakSeedCB_vander {t ℓ : ℕ} (hℓ : ℓ ≠ 0) (ht : t + 1 �
       (hB_id ▸ hB) hrest
     rwa [PMF.map_id, hlog_leak] at hchain
   let tamper (j : Fin r) : BitString ℓ := BinaryField.equivBits hℓ (rest ⟨a' j, ha'_mem j⟩)
+  have hvander_tamper {b} (hb : b ∈ (conditionalSnd JB rest).support) (y' : Fin r → BitString ℓ) :
+      (fun j => vanderCB t ℓ hℓ b (y' j) (α' j)) = fun j => tamper j ⬝ᵥ y' j :=
+    funext fun j => by
+      have hrestj := congrFun (hfix b hb) ⟨a' j, ha'_mem j⟩
+      simp only [vanderCB, evalB, tamper, leak, a'] at hrestj ⊢
+      rw [hrestj]
   have hP_eq : P rest = (conditionalSnd JB rest).bind fun b =>
       J.map fun ⟨y, y'⟩ =>
         (BinaryField.equivBits hℓ (evalB b a₀) ⬝ᵥ y, fun j => tamper j ⬝ᵥ y' j) :=
-    PMF.bind_congr_on_support _ _ _ fun b hb => congrArg (J.map ·) (funext fun ⟨y, y'⟩ =>
-      Prod.ext rfl (funext fun j => by
-        have hrestj := congrFun (hfix b hb) ⟨a' j, ha'_mem j⟩
-        simp only [vanderCB, evalB, tamper, leak, a'] at hrestj ⊢
-        rw [hrestj]))
+    PMF.bind_congr_on_support _ _ _ fun b hb => congrArg (J.map ·)
+      (funext fun ⟨_, y'⟩ => Prod.ext rfl (hvander_tamper hb y'))
   have hQ_eq : Q rest = (PMF.uniformOfFintype Bool).bind fun u =>
       (conditionalSnd JB rest).bind fun _ =>
         J.map fun ⟨_, y'⟩ => (u, fun j => tamper j ⬝ᵥ y' j) :=
-    congrArg ((PMF.uniformOfFintype Bool).bind ·) (funext fun u =>
-      PMF.bind_congr_on_support _ _ _ fun b hb => congrArg (J.map ·) (funext fun ⟨_, y'⟩ =>
-        Prod.ext rfl (funext fun j => by
-          have hrestj := congrFun (hfix b hb) ⟨a' j, ha'_mem j⟩
-          simp only [vanderCB, evalB, tamper, leak, a'] at hrestj ⊢
-          rw [hrestj])))
+    congrArg ((PMF.uniformOfFintype Bool).bind ·) (funext fun _ =>
+      PMF.bind_congr_on_support _ _ _ fun b hb => congrArg (J.map ·)
+        (funext fun ⟨_, y'⟩ => Prod.ext rfl (hvander_tamper hb y')))
   rw [hP_eq, hQ_eq]
   refine (dist_dotProduct_fiber_le _ J _ tamper hkα hJ).trans_eq ?_
   congr 2; push_cast; ring

@@ -103,58 +103,47 @@ Boolean state. A zero-width word halts immediately after initialization. -/
 @[expose] def evaluate (δ : Bool × Bool → Bool) (p : Runtime.Input) : Bool :=
   value δ p (2 * width p.data)
 
-/-- The initialized accessor is held fixed while the consumer runs. -/
-@[expose] def loaded (p : Runtime.Input) : Runtime.State :=
-  { header := (encData p.data).reverse, cursor := 2 * (encData p.data).length + 1,
-    payload := false, ready := true, bit := some (p.original.getD p.data.address false) }
-
 /-- Initialization has exactly the accessor's states, with a constant suspended consumer. -/
 theorem run_initializing (δ : Bool × Bool → Bool) (p : Runtime.Input) {t : ℕ}
     (ht : t ≤ 2 * (encData p.data).length + 2) :
     (machine δ).run (Runtime.encInput p) t =
       ⟨Runtime.machine.run (Runtime.encInput p) t, 0, false⟩ := by
-  induction t with
-  | zero => rfl
-  | succ t ih =>
-    rw [QueryMachine.run_succ, ih (by omega)]
-    have h := (Runtime.first_halt p).2 t (by omega)
-    simp only [QueryMachine.step, machine, h, Bool.false_and, Bool.false_eq_true,
-      ↓reduceIte, QueryMachine.read, QueryMachine.run_succ]
+  refine Runtime.run_initializing (machine δ) p (fun s => ⟨s, 0, false⟩) rfl ?_ ht
+  intro s hs
+  simp only [QueryMachine.step, machine, hs, Bool.false_and, Bool.false_eq_true,
+    ↓reduceIte, QueryMachine.read]
 
 /-- Every consumer read is redirected to the original read-only tail. -/
 theorem read_loaded (δ : Bool × Bool → Bool) (p : Runtime.Input) (k : ℕ) (a : Bool) :
-    (machine δ).read (Runtime.encInput p) ⟨loaded p, k, a⟩ =
+    (machine δ).read (Runtime.encInput p) ⟨Runtime.loaded p, k, a⟩ =
       p.original[k % width p.data]? := by
-  change (delimit (encData p.data) ++ p.original)[(machine δ).query ⟨loaded p, k, a⟩]? = _
-  simp only [machine, loaded, Runtime.machine, Option.isSome_some, ↓reduceIte, address, data,
-    List.reverse_reverse, Runtime.decode_encData]
-  rw [List.getElem?_append_right (by simp)]
-  simp
+  simpa only [QueryMachine.read, machine, Runtime.loaded, Runtime.machine, Option.isSome_some,
+    ↓reduceIte, address, data, List.reverse_reverse, Runtime.decode_encData] using
+    Runtime.getElem?_loaded p (k % width p.data)
 
 /-- The unbounded read-loop invariant: exactly one finite transition per virtual bit. -/
 theorem run_scanning (δ : Bool × Bool → Bool) (p : Runtime.Input) {k : ℕ}
     (hk : k ≤ 2 * width p.data) :
     (machine δ).run (Runtime.encInput p) (2 * (encData p.data).length + 2 + k) =
-      ⟨loaded p, k, value δ p k⟩ := by
+      ⟨Runtime.loaded p, k, value δ p k⟩ := by
   induction k with
   | zero =>
     rw [Nat.add_zero, run_initializing δ p le_rfl]
-    rcases p with ⟨d, x⟩
-    rw [Runtime.run_halted]
-    rfl
+    rw [Runtime.run_halted, value]
   | succ k ih =>
     rw [show 2 * (encData p.data).length + 2 + (k + 1) =
       (2 * (encData p.data).length + 2 + k) + 1 by omega,
       QueryMachine.run_succ, ih (by omega)]
     have hlt : k < 2 * width p.data := by omega
-    have hh : (machine δ).halted ⟨loaded p, k, value δ p k⟩ = false := by
-      simp only [machine, loaded, data, Runtime.machine, List.reverse_reverse,
+    have hh : (machine δ).halted ⟨Runtime.loaded p, k, value δ p k⟩ = false := by
+      simp only [machine, Runtime.loaded, data, Runtime.machine, List.reverse_reverse,
         Runtime.decode_encData, Option.isSome_some, hlt, decide_true, Bool.not_true, Bool.true_and]
     rw [QueryMachine.step, hh]
     simp only [Bool.false_eq_true, ↓reduceIte]
     rw [read_loaded]
-    simp only [machine, loaded, Runtime.machine, Option.isSome_some, ↓reduceIte, bit, address,
-      data, List.reverse_reverse, Runtime.decode_encData, value, List.getD_eq_getElem?_getD]
+    simp only [machine, Runtime.loaded, Runtime.machine, Option.isSome_some, ↓reduceIte, bit,
+      address, data, List.reverse_reverse, Runtime.decode_encData, value,
+      List.getD_eq_getElem?_getD]
 
 /-- Exact first halt, including the empty virtual word. -/
 theorem first_halt (δ : Bool × Bool → Bool) (p : Runtime.Input) :
@@ -164,7 +153,7 @@ theorem first_halt (δ : Bool × Bool → Bool) (p : Runtime.Input) :
   dsimp only
   constructor
   · rw [run_scanning δ p le_rfl]
-    simp only [machine, loaded, data, Runtime.machine, List.reverse_reverse,
+    simp only [machine, Runtime.loaded, data, Runtime.machine, List.reverse_reverse,
       Runtime.decode_encData, Option.isSome_some, lt_self_iff_false, decide_false,
       Bool.not_false, Bool.and_self]
   · intro t ht
@@ -173,7 +162,7 @@ theorem first_halt (δ : Bool × Bool → Bool) (p : Runtime.Input) :
       simp only [machine, (Runtime.first_halt p).2 t hi, Bool.false_and]
     · rw [show t = 2 * (encData p.data).length + 2 +
         (t - (2 * (encData p.data).length + 2)) by omega, run_scanning δ p (by omega)]
-      simp only [machine, loaded, data, Runtime.machine, List.reverse_reverse,
+      simp only [machine, Runtime.loaded, data, Runtime.machine, List.reverse_reverse,
         Runtime.decode_encData, Option.isSome_some,
         show t - (2 * (encData p.data).length + 2) < 2 * width p.data by omega,
         decide_true, Bool.not_true, Bool.true_and]
@@ -218,10 +207,10 @@ theorem address_inSpace : ComputableInSpace address encState encNat
 /-- All five consumer components have actual native linear-space realizations. -/
 theorem components_inSpace (δ : Bool × Bool → Bool) :
     ComputableInSpace (machine δ).query encState encNat (fun s => (encState s).length) ∧
-    ComputableInSpace (machine δ).next (encPair encState (encOption encBool)) encState
-      (fun p => (encPair encState (encOption encBool) p).length) ∧
-    ComputableInSpace (machine δ).emit (encPair encState (encOption encBool)) encBits
-      (fun p => (encPair encState (encOption encBool) p).length) ∧
+    ComputableInSpace (machine δ).next (encProd encState (encSilentOption encBool)) encState
+      (fun p => (encProd encState (encSilentOption encBool) p).length) ∧
+    ComputableInSpace (machine δ).emit (encProd encState (encSilentOption encBool)) encBits
+      (fun p => (encProd encState (encSilentOption encBool) p).length) ∧
     ComputableInSpace (machine δ).halted encState encBool (fun s => (encState s).length) ∧
     ComputableInSpace (machine δ).finish encState encBits (fun s => (encState s).length) := by
   have hid := budget_id (enc := encState) (.refl _)
@@ -234,14 +223,14 @@ theorem components_inSpace (δ : Bool × Bool → Bool) :
   have hhalt := budget_finite (encC := encBool) (fun p : Bool × Bool => p.1 && !p.2)
     (budget_prod hh hn)
   have hfinish := budget_finite (encC := encBits) (fun b => [b]) (encState_acc_budget hid)
-  have hp := fst encState (encOption encBool)
+  have hp := fst encState (encSilentOption encBool)
   have hrt := encState_runtime_budget hp
   have hpos := encState_pos_budget hp
   have hacc := encState_acc_budget hp
   have hd := budget_comp_linear data_inSpace hp
   have ha := budget_comp_linear address_inSpace hp
   have hb := budget_finite (encC := encBool) (fun b : Option Bool => b.getD false)
-    (snd encState (encOption encBool))
+    (snd encState (encSilentOption encBool))
   have hbit := budget_comp_linear answer_inSpace
     (budget_prod (encData_mk_budget (encData_cut_budget hd) (encData_suffix_budget hd) ha) hb)
   have hδ := budget_finite (encC := encBool) δ (budget_prod hacc hbit)
@@ -249,7 +238,7 @@ theorem components_inSpace (δ : Bool × Bool → Bool) :
   have hnext := budget_ite hready
     (encState_mk_budget hrt (budget_natSucc hpos) hδ)
     (encState_mk_budget (budget_comp_linear Runtime.next_inSpace
-      (budget_prod hrt (snd encState (encOption encBool)))) hpos hacc)
+      (budget_prod hrt (snd encState (encSilentOption encBool)))) hpos hacc)
   refine ⟨hq, hnext, budget_const [], ?_, hfinish⟩
   simpa only [machine, two_mul] using hhalt
 
@@ -257,7 +246,7 @@ theorem components_inSpace (δ : Bool × Bool → Bool) :
 theorem length_encState (s : State) :
     (encState s).length = 2 * (Runtime.encState s.runtime).length +
       2 * (encNat s.pos).length + 3 := by
-  simp only [encState_apply, encStateFields, length_encPair, encBool_apply, List.length_singleton]
+  simp only [encState_apply, encStateFields, length_encProd, encBool_apply, List.length_singleton]
   omega
 
 /-- All live states fit a uniform budget; oversized cuts cost binary bits, not unary storage. -/
@@ -297,11 +286,9 @@ theorem length_run_le (δ : Bool × Bool → Bool) (p : Runtime.Input) {t : ℕ}
       (t - (2 * (encData p.data).length + 2)) by omega, run_scanning δ p hk, length_encState]
     have h := Runtime.length_run_le p (t := 2 * (encData p.data).length + 2) le_rfl
     have hn := hcounter _ hk
-    rcases p with ⟨d, x⟩
-    dsimp only at h hn hk ⊢
     rw [Runtime.run_halted] at h
-    dsimp only [loaded] at h ⊢
-    omega
+    dsimp only
+    lia
 
 /-- One actual native evaluator handles all runtime inputs with shared constants. -/
 theorem evaluate_inSpace (δ : Bool × Bool → Bool) :

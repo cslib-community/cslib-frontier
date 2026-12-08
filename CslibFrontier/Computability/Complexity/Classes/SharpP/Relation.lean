@@ -90,7 +90,7 @@ theorem searchCount_mem_SharpP {R : α → List Bool → Prop} (hR : R ∈ FNP e
   have hf := delimit.comp (undelimit.comp (snd enc encBits))
   have hpad : ComputableInPolyTime
       (fun x : α × List Bool => paddedSolution (q.eval (enc x.1).length) (undelimit x.2))
-      (encPair enc encBits) encBits :=
+      (encProd enc encBits) encBits :=
     bitsAppend hf ((bitsReplicate false).comp
       (unary_sub' ((unary_eval q).comp ((encoding_length enc).comp (fst enc encBits)))
         (length_bits.comp hf)))

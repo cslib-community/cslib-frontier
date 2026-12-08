@@ -12,9 +12,8 @@ public import CslibFrontier.Computability.Complexity.Problems.DominatingSet
 public import CslibFrontier.Computability.Complexity.Problems.TSP.Approximation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import Mathlib.Basic.Real.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -318,50 +317,29 @@ theorem decideDominatingSet_iff {A : KCenterInstance → List ℕ} {ρ : ℝ} (h
 /-- The distance matrix of a graph is computable in polynomial time, with binary entries. -/
 theorem computableInPolyTime_domMatrix :
     ComputableInPolyTime domMatrix encGraph encDistMatrix := by
-  have hV : ComputableInPolyTime Graph.distinctVertices encGraph (encList encNat) :=
-    Graph.computableInPolyTime_distinctVertices
-  have hentry : ComputableInPolyTime
-      (fun q : (Graph × ℕ) × ℕ => if q.1.2 = q.2 then 0 else if q.1.1.adjBool q.1.2 q.2 then 1
-        else 2) (encProd (encProd encGraph encNat) encNat) encNat :=
-    ite_decide (decide_eq' ((snd _ _).comp (fst _ _)) (snd _ _)) (const 0)
-      ((Graph.computableInPolyTime_adjBool_comp ((fst _ _).comp (fst _ _))
-        ((snd _ _).comp (fst _ _)) (snd _ _)).ite (const 1) (const 2))
-  have hrow : ComputableInPolyTime
-      (fun p : Graph × ℕ => p.1.distinctVertices.map fun v =>
-        if p.2 = v then 0 else if p.1.adjBool p.2 v then 1 else 2)
-      (encProd encGraph encNat) (encList encNat) :=
-    mapWithInput (hV.comp (fst _ _)) hentry
-  exact mapWithInput hV hrow
+  have := Graph.computableInPolyTime_distinctVertices
+  polytime [domMatrix]
 
 /-- The decider built from a polynomial-time k-center algorithm is polynomial-time. -/
 theorem computableInPolyTime_decideDominatingSet {A : KCenterInstance → List ℕ}
     (hA : ComputableInPolyTime A encKCenter (encList encNat)) :
     ComputableInPolyTime (decideDominatingSet A) encDominatingSet encBool := by
-  have hg : ComputableInPolyTime DominatingSetInstance.graph encDominatingSet encGraph := by
-    fun_prop
-  have hb : ComputableInPolyTime DominatingSetInstance.bound encDominatingSet encNat := by
-    fun_prop
+  have := computableInPolyTime_domMatrix
   have hV : ComputableInPolyTime (fun x : DominatingSetInstance => x.graph.distinctVertices)
       encDominatingSet (encList encNat) :=
-    Graph.computableInPolyTime_distinctVertices.comp hg
-  have hAx : ComputableInPolyTime (fun x : DominatingSetInstance => A ⟨domMatrix x.graph, x.bound⟩)
-      encDominatingSet (encList encNat) :=
-    hA.comp (encKCenter_mk_polyTime (computableInPolyTime_domMatrix.comp hg) hb)
+    Graph.computableInPolyTime_distinctVertices.comp (by polytime)
+  have hlen : ComputableInPolyTime
+      (fun x : DominatingSetInstance => x.graph.distinctVertices.length)
+      encDominatingSet encNat := (length_list_binary encNat).comp hV
+  have hfilter : ComputableInPolyTime (fun x : DominatingSetInstance =>
+      (A ⟨domMatrix x.graph, x.bound⟩).filter fun i =>
+        decide (i < x.graph.distinctVertices.length))
+      encDominatingSet (encList encNat) := by polytime
   have hlabels : ComputableInPolyTime (fun x : DominatingSetInstance =>
-      centerLabels A x.graph x.bound) encDominatingSet (encList encNat) := by
-    unfold centerLabels
-    have hfilter : ComputableInPolyTime (fun x : DominatingSetInstance =>
-        (A ⟨domMatrix x.graph, x.bound⟩).filter fun i =>
-          decide (i < x.graph.distinctVertices.length))
-        encDominatingSet (encList encNat) :=
-      filterWithInput hAx (binary_lt' (snd _ _)
-        ((length_list_binary encNat).comp (hV.comp (fst _ _))))
-    exact mapWithInput hfilter (listGetD_binary 0 (hV.comp (fst _ _)) (snd _ _))
-  unfold decideDominatingSet
-  exact bool_and' (bool_and' (binary_le' hb ((length_list_binary encNat).comp hV))
-    (bool_or.comp (((length_list_binary encNat).comp hV |>.decide_eq' (const 0)).prod
-      (binary_lt' (const 0) hb))))
-    (DominatingSet.computableInPolyTime_isDominating.comp (hg.prod hlabels))
+      centerLabels A x.graph x.bound) encDominatingSet (encList encNat) :=
+    mapWithInput hfilter (listGetD_binary 0 (by polytime) (by polytime))
+  have := DominatingSet.computableInPolyTime_isDominating
+  polytime [decideDominatingSet]
 
 end KCenter
 

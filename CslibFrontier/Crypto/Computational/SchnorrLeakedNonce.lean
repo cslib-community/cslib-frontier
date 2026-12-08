@@ -54,6 +54,8 @@ game and bound.
 * `schnorrRelatedNonceExtractWord_schnorrSignCoins`: `schnorrRelatedNonceExtractWord` at `a = 0`,
   `b = r` recovers `F.encScalar d α` on an honest signature when the challenge word is nonzero
   modulo `F.order d`.
+* `isQueryBounded_schnorrLeakedNonceWordAdversary`: `schnorrLeakedNonceWordAdversary` makes at
+  most one external oracle query.
 * `isOraclePPTOn_schnorrLeakedNonceWordAdversary`: `schnorrLeakedNonceWordAdversary` is uniform
   strict oracle PPT with unary `m`.
 * `one_sub_inv_two_pow_le_succProbability_schnorrLeakedNonceWordGame`: against an `m`-bit stateful
@@ -102,29 +104,37 @@ def schnorrLeakedNonceWordAdversary (F : PrimeOrderGroupFamily) :
   | (d, m, msg, sig, rBits) =>
     let sigPair := (Decoder.bits.pair Decoder.bits).decode sig
     (fun roOut => F.schnorrRelatedNonceExtractWord (d, [], rBits, [], [], roOut, sigPair.2)) <$>
-      (List.take m <$> ProbOracleComp.query ((), encPair encBits encBits (msg, sigPair.1)))
+      (List.take m <$> ProbOracleComp.query ((), encProd encBits encBits (msg, sigPair.1)))
+
+/-- `schnorrLeakedNonceWordAdversary` makes at most one external oracle query on every input. -/
+theorem isQueryBounded_schnorrLeakedNonceWordAdversary (F : PrimeOrderGroupFamily)
+    (input : F.Desc × ℕ × List Bool × List Bool × List Bool) :
+    (F.schnorrLeakedNonceWordAdversary input).IsQueryBounded 1 := by
+  unfold schnorrLeakedNonceWordAdversary
+  simp only [ProbOracleComp.IsQueryBounded, OracleComp.isCostBounded_map_iff]
+  exact ProbOracleComp.IsQueryBounded.query _
 
 /-- Efficiency certificate: `schnorrLeakedNonceWordAdversary` is uniform strict oracle PPT
 with `m` encoded in unary. -/
 theorem isOraclePPTOn_schnorrLeakedNonceWordAdversary (F : PrimeOrderGroupFamily) :
     IsOraclePPTOn
-      (encPair F.encDesc (encPair encUnary (encPair encBits (encPair encBits encBits))))
+      (encProd F.encDesc (encProd encUnary (encProd encBits (encProd encBits encBits))))
       encBits F.schnorrLeakedNonceWordAdversary := by
   have hdef : F.schnorrLeakedNonceWordAdversary = fun input =>
       (fun roOut => F.schnorrRelatedNonceExtractWord (input.1, [], input.2.2.2.2, [], [], roOut,
         ((Decoder.bits.pair Decoder.bits).decode input.2.2.2.1).2)) <$>
-        (List.take input.2.1 <$> ProbOracleComp.query ((), encPair encBits encBits
+        (List.take input.2.1 <$> ProbOracleComp.query ((), encProd encBits encBits
           (input.2.2.1, ((Decoder.bits.pair Decoder.bits).decode input.2.2.2.1).1))) := by
     funext ⟨d, m, msg, sig, rBits⟩
     rfl
   rw [hdef]
-  let E := encPair F.encDesc (encPair encUnary (encPair encBits (encPair encBits encBits)))
+  let E := encProd F.encDesc (encProd encUnary (encProd encBits (encProd encBits encBits)))
   have hreq : ComputableInPolyTime
       (fun x : F.Desc × ℕ × List Bool × List Bool × List Bool =>
-        encPair encBits encBits
+        encProd encBits encBits
           (x.2.2.1, ((Decoder.bits.pair Decoder.bits).decode x.2.2.2.1).1))
       E encBits :=
-    ((by fun_prop : ComputableInPolyTime _ E (encPair encBits encBits))).encoding_comp
+    ((by fun_prop : ComputableInPolyTime _ E (encProd encBits encBits))).encoding_comp
   refine (IsOraclePPTOn.query_take () hreq (by fun_prop)).map_with ?_
   exact F.computableInPolyTime_schnorrRelatedNonceExtractWord.comp
     (g := fun p : (F.Desc × ℕ × List Bool × List Bool × List Bool) × List Bool =>
@@ -149,8 +159,8 @@ noncomputable def schnorrLeakedNonceWordGame (F : PrimeOrderGroupFamily) (n : �
       (ROMSignature.oracle (BitString m) q.2 cache).map (Prod.map List.ofFn id))
     (do
       let t := F.schnorrCommitBits (d, rBits)
-      let answer ← ProbOracleComp.query ((), encPair encBits encBits (msg, t))
-      let sig := encPair encBits encBits
+      let answer ← ProbOracleComp.query ((), encProd encBits encBits (msg, t))
+      let sig := encProd encBits encBits
         (F.schnorrSignCoins (d, keys.2, msg, rBits, answer.take m))
       let sk' ← adversary (d, m, msg, sig, rBits)
       return decide (sk' = keys.2))
@@ -187,8 +197,8 @@ theorem one_sub_inv_two_pow_le_succProbability_schnorrLeakedNonceWordGame
         (ROMSignature.oracle (BitString m) q.2 cache).map (Prod.map List.ofFn id))
       (do
         let t := F.schnorrCommitBits (d, (r % F.order d).bits)
-        let answer ← ProbOracleComp.query ((), encPair encBits encBits (msg, t))
-        let sig := encPair encBits encBits
+        let answer ← ProbOracleComp.query ((), encProd encBits encBits (msg, t))
+        let sig := encProd encBits encBits
           (F.schnorrSignCoins (d, F.encScalar d α, msg, (r % F.order d).bits, answer.take m))
         let sk' ← F.schnorrLeakedNonceWordAdversary
           (d, m, msg, sig, (r % F.order d).bits)

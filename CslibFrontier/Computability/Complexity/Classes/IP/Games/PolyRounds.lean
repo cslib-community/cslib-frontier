@@ -430,7 +430,7 @@ private theorem computableInPolyTime_truncShape {g₀ : ℕ → GameShape}
     (hgp₀ : ComputableInPolyTime g₀ encUnary encGameShape) :
     ComputableInPolyTime (truncShape g₀) encUnary encGameShape :=
   have hlen : ComputableInPolyTime (fun n => (g₀ n).length) encUnary encUnary :=
-    (ComputableInPolyTime.length_list (encPair encGamePlayer encUnary)).comp hgp₀
+    (ComputableInPolyTime.length_list (encProd encGamePlayer encUnary)).comp hgp₀
   ((computableInPolyTime_unaryOdd hlen).ite
     (ComputableInPolyTime.listTakeWithInput hgp₀ (hlen.unary_sub' (.const 1))) hgp₀).of_enc_eq
     fun n => by simp only [truncShape, decide_eq_true_eq]
@@ -451,8 +451,8 @@ private theorem computableInPolyTime_truncDec {enc : α ↪ List Bool} {g₀ : �
     (hdec₀ : ComputableInPolyTime dec₀ (encDecInput enc) encBool) :
     ComputableInPolyTime (truncDec enc g₀ msg₀ dec₀) (encDecInput enc) encBool := by
   have hg₀n := hgp₀.comp ((ComputableInPolyTime.encoding_length enc).comp
-    (.fst enc (encPair encBits encBits)))
-  have hlen := (ComputableInPolyTime.length_list (encPair encGamePlayer encUnary)).comp hg₀n
+    (.fst enc (encProd encBits encBits)))
+  have hlen := (ComputableInPolyTime.length_list (encProd encGamePlayer encUnary)).comp hg₀n
   have hsub := hlen.unary_sub' (.const 1)
   have hlast : ComputableInPolyTime (fun x : α × List Bool × List Bool =>
       ((g₀ (enc x.1).length).getLastD (.verifier, 0)).2) (encDecInput enc) encUnary :=
@@ -590,11 +590,11 @@ private theorem computableInPolyTime_gsReveal {enc : α ↪ List Bool}
     (hR : ComputableInPolyTime R encUnary encUnary)
     (hmsg₀ : ComputableInPolyTime msg₀ (encMsgInput enc) encBits)
     (hdec₁ : ComputableInPolyTime dec₁ (encDecInput enc) encBool)
-    (hq : ComputableInPolyTime q (encPair enc encBits) encBits) :
+    (hq : ComputableInPolyTime q (encProd enc encBits) encBits) :
     ComputableInPolyTime (fun x : α × List Bool => gsReveal enc g₁ ρ₀ msg₀ dec₁ R x.1 (q x))
-      (encPair enc encBits) encBool := by
+      (encProd enc encBits) encBool := by
   have hn : ComputableInPolyTime (fun x : α × List Bool => (enc x.1).length)
-      (encPair enc encBits) encUnary := (ComputableInPolyTime.encoding_length enc).comp (.fst _ _)
+      (encProd enc encBits) encUnary := (ComputableInPolyTime.encoding_length enc).comp (.fst _ _)
   have haM : ComputableInPolyTime (fun y : α × List Bool × ℕ × List Bool => y.1)
       (encMsgInput enc) enc := .fst _ _
   have hnM := (ComputableInPolyTime.encoding_length enc).comp haM
@@ -625,12 +625,12 @@ private theorem computableInPolyTime_gsVAM {enc : α ↪ List Bool} {g₀ : ℕ 
     (hρ : ComputableInPolyTime ρ₀ encUnary encUnary)
     (hmsg₀ : ComputableInPolyTime msg₀ (encMsgInput enc) encBits)
     (hdec₀ : ComputableInPolyTime dec₀ (encDecInput enc) encBool) :
-    ComputableInPolyTime (gsVAM enc g₀ ρ₀ msg₀ dec₀) (encPair enc encBits) encBool := by
+    ComputableInPolyTime (gsVAM enc g₀ ρ₀ msg₀ dec₀) (encProd enc encBits) encBool := by
   have hg₁ := computableInPolyTime_truncShape hgp₀
   have hdec₁ := computableInPolyTime_truncDec hgp₀ hmsg₀ hdec₀
   have hR := computableInPolyTime_gsR hg₁ hρ
   have hn : ComputableInPolyTime (fun x : α × List Bool => (enc x.1).length)
-      (encPair enc encBits) encUnary := (ComputableInPolyTime.encoding_length enc).comp (.fst _ _)
+      (encProd enc encBits) encUnary := (ComputableInPolyTime.encoding_length enc).comp (.fst _ _)
   exact computableInPolyTime_check ((computableInPolyTime_gsB hg₁ hρ).comp hn)
     ((computableInPolyTime_gsZ hg₁ hρ).comp hn) ((computableInPolyTime_gsK hg₁ hρ).comp hn)
     ((computableInPolyTime_gsRep hg₁ hρ).comp hn)

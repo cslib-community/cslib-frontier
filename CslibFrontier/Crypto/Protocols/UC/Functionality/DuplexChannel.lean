@@ -19,14 +19,57 @@ between party `0 : Fin 2` and party `1 : Fin 2` in the execution model of
 slot `s.get i` read by its peer `1 - i`, while the adversary may inspect either slot (`leak i`)
 and release it (`release i`) without modifying the recorded word.
 
+## Functionality box (textbook style)
+
+```text
++-----------------------------------------------------------------------------------------+
+| Ideal Functionality fauthDuplex (dom : N -> List Bool -> Bool)                          |
+| Parties: 0, 1 : Fin 2. Static C routed externally by corruptRouter C.                   |
+| State:   secParam := kappa, slot0 : AuthSlot := {} (0 -> 1),                            |
+|          slot1 : AuthSlot := {} (1 -> 0).                                               |
++-----------------------------------------------------------------------------------------+
+| Party i -- AuthInput.send w:                                                            |
+|   On outgoing slot s.get i: if msg = none and dom kappa w = true, set msg := some w;    |
+|   else no-op.  Return none.                                                             |
+| Party i -- AuthInput.recv:                                                              |
+|   Read peer slot s.get (1 - i): return msg if released = true, else none.               |
+|   (Non-consuming poll.)                                                                 |
+| Backdoor -- DuplexBackdoor.leak i:                                                      |
+|   Return (s.get i).msg without changing state.                                          |
+| Backdoor -- DuplexBackdoor.release i:                                                   |
+|   On slot s.get i: if msg is some _, set released := true; else no-op.  Return none.    |
++-----------------------------------------------------------------------------------------+
+```
+
+*The Lean definitions below are authoritative; the box above is a reading aid.*
+
+## Model-specific mechanics (pull vs. textbook push)
+
 This is an original construction of this library adapted from the message authentication
 functionality of Canetti's universal composability framework ([Canetti2020], section
-"Authenticated Communication"), not a direct transcription of that definition: backdoor access is
-queried (pulled), corruption is static (and the functionality does not branch on the corrupted
-set), each direction accepts only its first valid submission in `dom κ`, and both directions are
-packaged into one functionality for single-subroutine composition (`UC.compose`). Multi-message,
-multi-session, adaptive-corruption, and push-based extensions are tracked in #8377; computational
-polynomial-time realizations and efficiency witnesses are tracked in #8377 and #5293.
+"Authenticated Communication"), not a direct transcription of that definition:
+
+* *Bundled two-way packaging.* Both directions (`slot0` for `0 → 1` and `slot1` for `1 → 0`) live
+  in one `IdealFunctionality` so two-way protocols (such as `DHKeyExchange`) fit single-subroutine
+  composition (`UC.compose`).
+* *Queried backdoor and non-consuming polling.* The adversary polls `DuplexBackdoor.leak i` and
+  triggers delivery via `DuplexBackdoor.release i` instead of receiving push-model notifications;
+  each party polls `AuthInput.recv` non-consumingly for its peer's released message.
+* *Static corruption and first-valid-wins.* `fauthDuplex` does not branch on `C` (corrupted party
+  ports are routed externally by `corruptRouter C`). Each direction accepts only its first valid
+  submission in `dom κ` and silently ignores later or out-of-domain words; delivery is
+  adversary-scheduled with no built-in liveness guarantee.
+
+Multi-message, multi-session, adaptive-corruption, and push-based extensions are tracked in #8377;
+computational polynomial-time realizations and efficiency witnesses are tracked in #8377 and #5293.
+
+## How to audit this file
+
+See `manual/workflows/uc-tcb-audit.md` for the full UC TCB checklist. The security meaning of any
+theorem mentioning `fauthDuplex` depends on `DuplexState.input`, `DuplexState.backdoor`, and
+`AuthSlot` (`CslibFrontier/Crypto/Protocols/UC/Functionality/Channel.lean`), together with any
+realizing theorem's `Profile` and any companion completeness check (e.g., the honest-run tests in
+`CslibFrontierTests.Crypto.UCDHKeyExchange`).
 
 ## Main definitions
 

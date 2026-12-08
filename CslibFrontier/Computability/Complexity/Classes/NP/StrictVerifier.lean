@@ -93,8 +93,8 @@ computability. -/
 @[fun_prop]
 theorem computableInPolyTime_strictVerifier (enc : α ↪ List Bool) (p : Polynomial ℕ)
     {V : α × List Bool → Bool}
-    (hV : ComputableInPolyTime V (encPair enc encBits) encBool) :
-    ComputableInPolyTime (strictVerifier enc p V) (encPair enc encBits) encBool := by
+    (hV : ComputableInPolyTime V (encProd enc encBits) encBool) :
+    ComputableInPolyTime (strictVerifier enc p V) (encProd enc encBits) encBool := by
   unfold strictVerifier
   fun_prop
 

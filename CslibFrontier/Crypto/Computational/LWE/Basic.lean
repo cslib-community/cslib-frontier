@@ -308,13 +308,13 @@ variable (n m w)
 row-major binary word of `[b | A]` (`encInput_apply`). Its matrix part is the word `realEnsemble`
 and `uniformEnsemble` sample. -/
 def encInput : Input n m w ↪ List Bool :=
-  (⟨Input.words, Input.words_injective⟩ : Input n m w ↪ _).trans (encPair encUnary encBits)
+  (⟨Input.words, Input.words_injective⟩ : Input n m w ↪ _).trans (encProd encUnary encBits)
 
 /-- The decision-LWE input layout. -/
 theorem encInput_apply (x : Input n m w) :
     encInput n m w x =
       delimit (encUnary x.secParam) ++ Matrix.toBinary (augmentedMatrix x.matrix x.target) := by
-  simp [encInput, Input.words, encPair, encBits]
+  simp [encInput, Input.words, encProd, encBits]
 
 variable {n m w} in
 /-- The security parameter of a decision-LWE input is computable in polynomial time from its
@@ -493,7 +493,7 @@ theorem decisionLWE_iff_encoded (n m w : ℕ → ℕ) (noise : (κ : ℕ) → PM
     simpa only [LWE.distinguishingGame_realEnsemble, LWE.distinguishingGame_uniformEnsemble]
       using h _ hD
   · intro h D hD
-    obtain ⟨W, hW, hWD⟩ := hD.exists_bool_factor (words := encPair encUnary encBits)
+    obtain ⟨W, hW, hWD⟩ := hD.exists_bool_factor (words := encProd encUnary encBits)
       (toWords := LWE.Input.words) fun _ => rfl
     let W' : Distinguisher := fun κ word => W (κ, word)
     obtain rfl : D = LWE.Distinguisher.ofWords W' := funext₃ fun κ A b => hWD ⟨κ, A, b⟩

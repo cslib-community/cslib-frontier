@@ -74,7 +74,7 @@ theorem leakingEncaps_ppt :
 theorem leakingDecaps_polyTime :
     ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool => leakingDecaps p.1 p.2.1 p.2.2)
-      (encProd encUnary (encProd encBits encBits)) (encOption encBits) := by
+      (encProd encUnary (encProd encBits encBits)) (encSilentOption encBits) := by
   unfold leakingDecaps
   fun_prop
 
@@ -185,7 +185,7 @@ example : ComputableInPolyTime
     (fun p : ℕ × List Bool × List Bool =>
       hybridDecrypt (fun _ _ => true) leakingDecaps
         (fun n k ct => some (otpDecrypt n k ct)) p.1 p.2.1 p.2.2)
-    (encProd encUnary (encProd encBits encBits)) (encOption encBool) :=
+    (encProd encUnary (encProd encBits encBits)) (encSilentOption encBool) :=
   computableInPolyTime_hybridDecrypt (ComputableInPolyTime.const true) leakingDecaps_polyTime
     ((ComputableInPolyTime.optionSome encBool).comp computableInPolyTime_otpDecrypt)
 
@@ -210,7 +210,7 @@ example (n : ℕ) (pk sk ct : List Bool) (bit : Bool)
 example (bit : Bool) :
     hybridDecrypt (fun _ _ => true) leakingDecaps (fun n k ct => some (otpDecrypt n k ct)) 4 []
       (encProd encBits encBits ([true, false], [true ^^ bit])) = some bit := by
-  rw [hybridDecrypt_encPair]
+  rw [hybridDecrypt_encProd]
   simp [leakingDecaps, otpDecrypt]
 
 /-- In `kemRealGame`, `eqKemDistinguisher` always outputs `true` on `leakingEncaps`. -/
@@ -335,7 +335,7 @@ theorem advantage_kem_sameLengthLeaking (n : ℕ) :
   rw [Game.advantage, Game.succProbability, Game.succProbability,
     eval_kemRealGame_sameLengthLeaking, eval_kemIdealGame_sameLengthLeaking_true,
     PMF.pure_apply_self, ENNReal.toNNReal_one, ENNReal.toNNReal_inv, ENNReal.toNNReal_pow,
-    ENNReal.toNNReal_ofNat, NNReal.nndist_eq, tsub_eq_zero_of_le hle, max_eq_left zero_le]
+    ENNReal.toNNReal_ofNat, NNReal.nnDist_eq, tsub_eq_zero_of_le hle, max_eq_left zero_le]
 
 /-- At `n = 1` the advantage is `1 / 2`. -/
 example :

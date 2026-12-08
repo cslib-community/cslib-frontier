@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Quantum.PauliEPR
 import CslibFrontier.Computability.PCP.TwoProverGame.Naimark
 import CslibFrontier.Foundations.Quantum.Algebra.Expect
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.PiL2
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Kronecker
 import Mathlib.LinearAlgebra.Matrix.Bilinear
 
 /-!
@@ -53,6 +54,14 @@ open Matrix Finset Quantum
 open scoped BigOperators Kronecker ComplexOrder InnerProductSpace MatrixOrder
   Matrix.Norms.L2Operator Real
 
+private abbrev BraidingAnswer := (Bool × Bool) ⊕ Bool
+
+private theorem isometry_kronecker {I K L M : Type*} [Fintype L] [Fintype M]
+    [DecidableEq I] [DecidableEq K]
+    {V : Matrix L I ℂ} {W : Matrix M K ℂ} (hV : Vᴴ * V = 1) (hW : Wᴴ * W = 1) :
+    (V ⊗ₖ W)ᴴ * (V ⊗ₖ W) = 1 := by
+  simp only [conjTranspose_kronecker, ← mul_kronecker_mul, hV, hW, one_kronecker_one]
+
 private theorem squared_disagreement_after_local_isometries
     {I K L M : Type*} [Fintype I] [DecidableEq I] [Fintype K] [DecidableEq K]
     [Fintype L] [DecidableEq L] [Fintype M] [DecidableEq M]
@@ -70,11 +79,9 @@ private theorem squared_disagreement_after_local_isometries
         (φ (oneKronecker (DBᴴ * DB))).re) := by
   intro T D DA DB φ
   let C := kroneckerOne (κ := K) A - oneKronecker (ι := I) B
-  have ha : DA ⊗ₖ W = (V * A) ⊗ₖ W - (A' * V) ⊗ₖ W := Matrix.ext fun ⟨_, _⟩ ⟨_, _⟩ => sub_mul ..
-  have hb : V ⊗ₖ DB = V ⊗ₖ (W * B) - V ⊗ₖ (B' * W) := Matrix.ext fun ⟨_, _⟩ ⟨_, _⟩ => mul_sub ..
   have hD : D = T * C + V ⊗ₖ DB - DA ⊗ₖ W := by
-    simp only [D, T, C, Matrix.sub_mul, Matrix.mul_sub, ha, hb, kroneckerOne_apply,
-      oneKronecker_apply, ← mul_kronecker_mul, Matrix.mul_one, Matrix.one_mul]
+    simp only [D, T, C, DA, DB, Matrix.sub_mul, Matrix.mul_sub, sub_kronecker, kronecker_sub,
+      kroneckerOne_apply, oneKronecker_apply, ← mul_kronecker_mul, Matrix.mul_one, Matrix.one_mul]
     abel
   let applyState (E : Matrix (L × M) (I × K) ℂ) : EuclideanSpace ℂ (L × M) :=
     WithLp.toLp 2 (E *ᵥ ψ.ofLp)
@@ -89,11 +96,9 @@ private theorem squared_disagreement_after_local_isometries
     rw [norm_toLp_mulVec_sq_eq, AlgState.vector_apply, conjTranspose_kronecker,
       ← mul_kronecker_mul, hW, kroneckerOne_apply]
   have hv : ‖v‖ ^ 2 = φ.norm C ^ 2 := by
-    have hT : Tᴴ * T = 1 := by
-      simp only [T, conjTranspose_kronecker, ← mul_kronecker_mul, hV, hW, one_kronecker_one]
     rw [norm_toLp_mulVec_sq_eq, AlgState.norm_sq, AlgState.vector_apply,
       Matrix.star_eq_conjTranspose, conjTranspose_mul, Matrix.mul_assoc,
-      ← Matrix.mul_assoc Tᴴ T, hT, Matrix.one_mul]
+      ← Matrix.mul_assoc Tᴴ T, isometry_kronecker hV hW, Matrix.one_mul]
   have hw : ‖w‖ ^ 2 = (φ (oneKronecker (DBᴴ * DB))).re := by
     rw [norm_toLp_mulVec_sq_eq, AlgState.vector_apply, conjTranspose_kronecker,
       ← mul_kronecker_mul, hV, oneKronecker_apply]
@@ -257,38 +262,28 @@ theorem norm_sub_extractedEprProjection_sq_le
       EuclideanSpace ℂ (((Fin n → Bool) × J) × (Fin n → Bool) × L))‖ ^ 2 ≤
       3 * ξ + 2 * η := by
   intro T E
-  have hT : Tᴴ * T = 1 := by
-    simp only [T, conjTranspose_kronecker, ← mul_kronecker_mul, hA.isometry, hB.isometry,
-      one_kronecker_one]
+  have hT : Tᴴ * T = 1 := isometry_kronecker hA.isometry hB.isometry
   let ψ' : EuclideanSpace ℂ (((Fin n → Bool) × J) × (Fin n → Bool) × L) :=
     WithLp.toLp 2 (T *ᵥ ψ.ofLp)
   have hψ' : ‖ψ'‖ = 1 := (norm_toLp_mulVec_of_conjTranspose_mul_self hT ψ).trans hψ
   let ρ := AlgState.vector ψ' hψ'
   let e := extractedRegisterEmbedding (Q := Fin n → Bool) (J := J) (K := L)
   let σ := ρ.comap e (OrderHomClass.mono _)
-  let ideal (b : Bool) (x : Fin n → Bool) := cond b (pauliZPow x) (pauliXPow x)
-  let I₁ (b : Bool) (x : Fin n → Bool) := ideal b x ⊗ₖ (1 : Matrix J J ℂ)
-  let I₂ (b : Bool) (x : Fin n → Bool) := ideal b x ⊗ₖ (1 : Matrix L L ℂ)
+  let I₁ (x : Fin n → Bool) := pauliXPow x ⊗ₖ (1 : Matrix J J ℂ)
+  let I₂ (x : Fin n → Bool) := pauliXPow x ⊗ₖ (1 : Matrix L L ℂ)
   let φ := AlgState.vector ψ hψ
-  let errorA (b : Bool) (x : Fin n → Bool) :=
-    let D := V * P b x - I₁ b x * V
-    (φ (kroneckerOne (Dᴴ * D))).re
-  let errorB (b : Bool) (x : Fin n → Bool) :=
-    let D := W * Q b x - I₂ b x * W
-    (φ (oneKronecker (Dᴴ * D))).re
-  have hA0 : (𝔼 x, errorA false x) ≤ ξ := hA.intertwinesX
-  have hB0 : (𝔼 x, errorB false x) ≤ ξ := hB.intertwinesX
   have ht (x : Fin n → Bool) :
-      σ.norm (kroneckerOne (ideal false x) - oneKronecker (ideal false x)) ^ 2 ≤
-        3 * (errorA false x + φ.norm (kroneckerOne (P false x) - oneKronecker (Q false x)) ^ 2 +
-          errorB false x) := by
+      σ.norm (kroneckerOne (pauliXPow x) - oneKronecker (pauliXPow x)) ^ 2 ≤
+        3 * ((φ (kroneckerOne ((V * P false x - I₁ x * V)ᴴ * (V * P false x - I₁ x * V)))).re +
+          φ.norm (kroneckerOne (P false x) - oneKronecker (Q false x)) ^ 2 +
+          (φ (oneKronecker ((W * Q false x - I₂ x * W)ᴴ * (W * Q false x - I₂ x * W)))).re) := by
     simp only [σ, AlgState.norm_comap, map_sub, e, extractedRegisterEmbedding_left,
       extractedRegisterEmbedding_right, ρ, AlgState.norm_vector]
-    change ‖(WithLp.toLp 2 ((kroneckerOne (I₁ false x) - oneKronecker (I₂ false x)) *ᵥ
-      (T *ᵥ ψ.ofLp)) : EuclideanSpace ℂ (((Fin n → Bool) × J) × (Fin n → Bool) × L))‖ ^ 2 ≤ _
+    change ‖(WithLp.toLp 2 ((kroneckerOne (I₁ x) - oneKronecker (I₂ x)) *ᵥ (T *ᵥ ψ.ofLp)) :
+      EuclideanSpace ℂ (((Fin n → Bool) × J) × (Fin n → Bool) × L))‖ ^ 2 ≤ _
     rw [mulVec_mulVec]
     exact squared_disagreement_after_local_isometries ψ hψ V W hA.isometry hB.isometry
-      (P false x) (Q false x) (I₁ false x) (I₂ false x)
+      (P false x) (Q false x) (I₁ x) (I₂ x)
   have htZ (x : Fin n → Bool) :
       σ.norm (kroneckerOne (pauliZPow x) - oneKronecker (pauliZPow x)) ^ 2 =
       φ.norm (kroneckerOne (P true x) - oneKronecker (Q true x)) ^ 2 := by
@@ -297,8 +292,8 @@ theorem norm_sub_extractedEprProjection_sq_le
       oneKronecker (pauliZPow x ⊗ₖ (1 : Matrix L L ℂ))
     have hDC : D * T = T * C := by
       simp only [D, T, C, Matrix.sub_mul, Matrix.mul_sub, kroneckerOne_apply,
-        oneKronecker_apply, ← mul_kronecker_mul, Matrix.mul_one, Matrix.one_mul]
-      rw [← hA.intertwinesZ x, ← hB.intertwinesZ x]
+        oneKronecker_apply, ← mul_kronecker_mul, Matrix.mul_one, Matrix.one_mul,
+        ← hA.intertwinesZ x, ← hB.intertwinesZ x]
     simp only [σ, AlgState.norm_comap, map_sub, e, extractedRegisterEmbedding_left,
       extractedRegisterEmbedding_right, ρ, φ, AlgState.norm_vector]
     change ‖(WithLp.toLp 2 (D *ᵥ (T *ᵥ ψ.ofLp)) :
@@ -309,11 +304,12 @@ theorem norm_sub_extractedEprProjection_sq_le
   have hX := expect_le_expect (s := (univ : Finset (Fin n → Bool))) fun x _ => ht x
   have hZ := expect_le_expect (s := (univ : Finset (Fin n → Bool))) fun x _ => (htZ x).le
   rw [← mul_expect, expect_add_distrib, expect_add_distrib] at hX
-  have hE := norm_sub_eprProjector_sq_le σ
-  simp only [ideal, Bool.cond_false] at hX
-  have hbound : σ.norm (pureState (maxEntangled (Fin n → Bool)) - 1) ^ 2 ≤
-      3 * ξ + 2 * η := by
-    linarith only [hE, hX, hZ, hA0, hB0, hcross false, hcross true]
+  have hA0 : (𝔼 x, (φ (kroneckerOne ((V * P false x - I₁ x * V)ᴴ *
+      (V * P false x - I₁ x * V)))).re) ≤ ξ := hA.intertwinesX
+  have hB0 : (𝔼 x, (φ (oneKronecker ((W * Q false x - I₂ x * W)ᴴ *
+      (W * Q false x - I₂ x * W)))).re) ≤ ξ := hB.intertwinesX
+  have hbound : σ.norm (pureState (maxEntangled (Fin n → Bool)) - 1) ^ 2 ≤ 3 * ξ + 2 * η := by
+    linarith only [norm_sub_eprProjector_sq_le σ, hX, hZ, hA0, hB0, hcross false, hcross true]
   simp only [σ, AlgState.norm_comap, map_sub, map_one, ρ, AlgState.norm_vector] at hbound
   change ‖(WithLp.toLp 2 ((E - 1) *ᵥ (T *ᵥ ψ.ofLp)) :
       EuclideanSpace ℂ (((Fin n → Bool) × J) × (Fin n → Bool) × L))‖ ^ 2 ≤ _ at hbound
@@ -363,6 +359,61 @@ structure PauliBraidingExtraction
       else 2 * (pauliBraidingRoundingError (3 * ε) + pauliBraidingRoundedConsistencyError (3 * ε) +
         pauliBraidingTwistedCommutationError (3 * ε))
 
+omit [Nonempty (Fin n)] in
+private theorem expect_norm_extracted_side_sq_le
+    {η J' H₀ H₁ H₂ : Type*} [Fintype η] [DecidableEq η] [Fintype J'] [DecidableEq J']
+    [Fintype H₀] [DecidableEq H₀] [Fintype H₁] [DecidableEq H₁] [Fintype H₂] [DecidableEq H₂]
+    (a₀ : BraidingAnswer) (ψ : EuclideanSpace ℂ H₀) (F : Matrix H₁ H₀ ℂ) (D : Matrix H₂ H₁ ℂ)
+    (hD : Dᴴ * D = 1) (hψ' : ‖(WithLp.toLp 2 (F *ᵥ ψ.ofLp) : EuclideanSpace ℂ H₁)‖ = 1)
+    (eS : Matrix η η ℂ →⋆ₐ[ℂ] Matrix H₀ H₀ ℂ)
+    (eT : Matrix (η × BraidingAnswer) (η × BraidingAnswer) ℂ →⋆ₐ[ℂ] Matrix H₁ H₁ ℂ)
+    (eOut : Matrix ((Fin n → Bool) × J') ((Fin n → Bool) × J') ℂ →⋆ₐ[ℂ] Matrix H₂ H₂ ℂ)
+    (M₀ : PauliBraidingQuestion n Bool → POVM BraidingAnswer η)
+    (MS : PauliBraidingQuestion n Bool → Measurement BraidingAnswer (Matrix H₀ H₀ ℂ))
+    (MT : PauliBraidingQuestion n Bool → Measurement BraidingAnswer (Matrix H₁ H₁ ℂ))
+    (hMS : ∀ q a, (MS q).effect a = eS ((M₀ q).toMeasurement.effect a))
+    (hMT : ∀ q a, (MT q).effect a = eT (((M₀ q).dilate a₀).toMeasurement.effect a))
+    (P : Bool → Measurement (Fin n → Bool) (Matrix (η × BraidingAnswer) (η × BraidingAnswer) ℂ))
+    (O : (Fin n → Bool) → Matrix H₁ H₁ ℂ) {δ η_err ξ : ℝ} (b : Bool)
+    (hComm : ∀ x, Commute (eT (ancillaEmbed a₀ * (ancillaEmbed a₀)ᴴ)) (O x))
+    (hEmbed : ∀ X, eT (ancillaEmbed a₀ * (ancillaEmbed a₀)ᴴ * X) * F =
+      F * eS ((ancillaEmbed a₀)ᴴ * X * ancillaEmbed a₀))
+    (hZ : ∀ x, D * eT ((P true).charObs x) = eOut (pauliZPow x ⊗ₖ (1 : Matrix J' J' ℂ)) * D) :
+    let φ := AlgState.vector (WithLp.toLp 2 (F *ᵥ ψ.ofLp)) hψ'
+    (𝔼 x, φ.norm ((𝔼 d, pauliBraidingBasisObservable MT b x d) - eT ((P b).charObs x)) ^ 2) ≤ δ →
+    (𝔼 x, φ.norm (eT ((P b).charObs x) - O x) ^ 2) ≤ η_err →
+    (𝔼 x, let N := D * eT ((P false).charObs x) - eOut (pauliXPow x ⊗ₖ (1 : Matrix J' J' ℂ)) * D
+      (φ (Nᴴ * N)).re) ≤ ξ →
+    (𝔼 x, ‖(WithLp.toLp 2 (((D * F) * (𝔼 d, pauliBraidingBasisObservable MS b x d) -
+        eOut ((cond b (pauliZPow x) (pauliXPow x)) ⊗ₖ (1 : Matrix J' J' ℂ)) * (D * F)) *ᵥ ψ.ofLp) :
+      EuclideanSpace ℂ H₂)‖ ^ 2) ≤ if b then δ + η_err else 2 * (δ + η_err + ξ) := by
+  intro φ hclose hcross hinterX
+  let e := ancillaEmbed (ι := η) a₀
+  let G := eT (e * eᴴ)
+  have he : eᴴ * e = 1 := conjTranspose_ancillaEmbed_mul a₀
+  have hG : Gᴴ = G := by
+    rw [← Matrix.star_eq_conjTranspose, ← map_star, Matrix.star_eq_conjTranspose,
+      conjTranspose_mul, conjTranspose_conjTranspose]
+  have hGG : G * G = G := by
+    simp only [G, ← map_mul, Matrix.mul_assoc, ← Matrix.mul_assoc eᴴ e, he, Matrix.one_mul]
+  have hGF : G * F = F := by
+    simpa only [G, e, Matrix.mul_one, Matrix.one_mul, conjTranspose_ancillaEmbed_mul, map_one]
+      using hEmbed 1
+  have hcompress (x : Fin n → Bool) :
+      G * (𝔼 d, pauliBraidingBasisObservable MT b x d) * F =
+        F * (𝔼 d, pauliBraidingBasisObservable MS b x d) := by
+    rw [← map_average_basisObservable eT.toLinearMap _ MT hMT b x,
+      ← map_average_basisObservable eS.toLinearMap _ MS hMS b x]
+    change G * eT _ * F = F * eS _
+    rw [← map_mul, hEmbed, compress_average_basisObservable M₀ a₀ b x]
+  exact expect_norm_compressed_action_sub_sq_le ψ F D hD G hG hGG hGF
+    (fun x => 𝔼 d, pauliBraidingBasisObservable MT b x d) O (fun x => eT ((P b).charObs x))
+    (fun x => 𝔼 d, pauliBraidingBasisObservable MS b x d)
+    (fun x => eOut ((cond b (pauliZPow x) (pauliXPow x)) ⊗ₖ (1 : Matrix J' J' ℂ)))
+    hComm hcompress hψ' hclose hcross b
+    (fun hb x => by subst hb; exact hZ x)
+    (fun hb => by obtain rfl := Bool.eq_false_iff.2 hb; exact hinterX)
+
 /-- A strategy near the optimal CHSH braiding score has one pair of local isometries
 certifying the EPR state and the dummy-averaged basis observables. The conclusion applies
 to arbitrary finite-dimensional POVMs, with errors independent of the width. -/
@@ -377,7 +428,7 @@ theorem exists_pauliBraidingExtraction
       (V : Matrix ((Fin n → Bool) × J) I ℂ)
       (W : Matrix ((Fin n → Bool) × L) K ℂ),
       PauliBraidingExtraction S V W ε := by
-  let a₀ : (Bool × Bool) ⊕ Bool := .inl (false, false)
+  let a₀ : BraidingAnswer := .inl (false, false)
   let T := S.dilate a₀ a₀
   have hscore :
       (pauliBraidingGame n TwoProverGame.chsh id (fun _ => id)).quantumWinProb T =
@@ -392,133 +443,65 @@ theorem exists_pauliBraidingExtraction
   have h := norm_sub_extractedEprProjection_sq_le T.state T.norm_state
     (fun b => (P b).charObs) (fun b => (Q b).charObs) V W hV hW hcross
   let E := extractedEprProjection (Q := Fin n → Bool) (J := J) (K := L)
-  let e₁ := ancillaEmbed (ι := I) a₀
-  let e₂ := ancillaEmbed (ι := K) a₀
-  let U := V * e₁
-  let R := W * e₂
   let D := V ⊗ₖ W
   let F := QuantumStrategy.dilateEmbed (ι := I) (κ := K) a₀ a₀
-  have he₁ : e₁ᴴ * e₁ = 1 := conjTranspose_ancillaEmbed_mul a₀
-  have he₂ : e₂ᴴ * e₂ = 1 := conjTranspose_ancillaEmbed_mul a₀
-  have hD : Dᴴ * D = 1 := by
-    simp only [D, conjTranspose_kronecker, ← mul_kronecker_mul, hV.isometry, hW.isometry,
-      one_kronecker_one]
-  have hDF : D * F = U ⊗ₖ R := (mul_kronecker_mul V e₁ W e₂).symm
-  let η := pauliBraidingRoundedConsistencyError (3 * ε)
-  let ξ := pauliBraidingTwistedCommutationError (3 * ε)
-  refine ⟨J, inferInstance, inferInstance, L, inferInstance, inferInstance, U, R,
-    ⟨?_, ?_, ?_, ?_, ?_⟩⟩
+  have hD : Dᴴ * D = 1 := isometry_kronecker hV.isometry hW.isometry
+  have hDF : D * F = (V * ancillaEmbed a₀) ⊗ₖ (W * ancillaEmbed a₀) :=
+    (mul_kronecker_mul V (ancillaEmbed a₀) W (ancillaEmbed a₀)).symm
+  refine ⟨J, inferInstance, inferInstance, L, inferInstance, inferInstance,
+    V * ancillaEmbed a₀, W * ancillaEmbed a₀, ⟨?_, ?_, ?_, ?_, ?_⟩⟩
   · rw [conjTranspose_mul, Matrix.mul_assoc, ← Matrix.mul_assoc Vᴴ, hV.isometry,
-      Matrix.one_mul, he₁]
+      Matrix.one_mul, conjTranspose_ancillaEmbed_mul]
   · rw [conjTranspose_mul, Matrix.mul_assoc, ← Matrix.mul_assoc Wᴴ, hW.isometry,
-      Matrix.one_mul, he₂]
+      Matrix.one_mul, conjTranspose_ancillaEmbed_mul]
   · change ‖(WithLp.toLp 2 (((E - 1) * (V ⊗ₖ W)) *ᵥ
       (QuantumStrategy.dilateEmbed a₀ a₀ *ᵥ S.state.ofLp)) :
         EuclideanSpace ℂ (((Fin n → Bool) × J) × (Fin n → Bool) × L))‖ ^ 2 ≤ _ at h
     rwa [mulVec_mulVec, Matrix.mul_assoc, QuantumStrategy.dilateEmbed, ← mul_kronecker_mul] at h
   · intro b
-    let A (x : Fin n → Bool) := 𝔼 d, pauliBraidingBasisObservable T.toCommuting.alice b x d
-    let A₀ (x : Fin n → Bool) := 𝔼 d, pauliBraidingBasisObservable S.toCommuting.alice b x d
-    let M (x : Fin n → Bool) :=
-      kroneckerOne (κ := K × ((Bool × Bool) ⊕ Bool)) ((P b).charObs x)
-    let O (x : Fin n → Bool) :=
-      oneKronecker (ι := I × ((Bool × Bool) ⊕ Bool)) ((Q b).charObs x)
-    let C (x : Fin n → Bool) := (cond b (pauliZPow x) (pauliXPow x)) ⊗ₖ
-      (1 : Matrix J J ℂ)
-    let G := kroneckerOne (κ := K × ((Bool × Bool) ⊕ Bool)) (e₁ * e₁ᴴ)
-    have hG : Gᴴ = G := by
-      simp only [G, kroneckerOne_apply, conjTranspose_kronecker, conjTranspose_mul,
-        conjTranspose_conjTranspose, conjTranspose_one]
-    have hGG : G * G = G := by
-      simp only [G, ← map_mul, Matrix.mul_assoc, ← Matrix.mul_assoc e₁ᴴ e₁,
-        he₁, Matrix.one_mul]
-    have hGF : G * F = F := by
-      simp only [G, F, QuantumStrategy.dilateEmbed, kroneckerOne_apply, ← mul_kronecker_mul,
-        Matrix.mul_assoc, e₁, he₁, Matrix.mul_one, Matrix.one_mul]
-    have hcompress (x : Fin n → Bool) : G * A x * F = F * A₀ x := by
-      dsimp only [A, A₀]
-      have hT := map_average_basisObservable kroneckerOne.toLinearMap
-        (fun q => (T.alice q).toMeasurement) T.toCommuting.alice (fun _ _ => rfl) b x
-      have hS := map_average_basisObservable kroneckerOne.toLinearMap
-        (fun q => (S.alice q).toMeasurement) S.toCommuting.alice (fun _ _ => rfl) b x
-      change kroneckerOne _ = _ at hT hS
-      rw [← hT, ← hS]
-      simp only [G, F, QuantumStrategy.dilateEmbed, kroneckerOne_apply, ← mul_kronecker_mul,
-        Matrix.one_mul, Matrix.mul_one]
-      congr 1
-      rw [Matrix.mul_assoc e₁ e₁ᴴ, Matrix.mul_assoc e₁]
-      exact congrArg (e₁ * ·) (compress_average_basisObservable S.alice a₀ b x)
-    have he (hb : b) (x : Fin n → Bool) : D * M x = kroneckerOne (C x) * D := by
-      subst hb
-      simp only [D, M, C, Bool.cond_true, kroneckerOne_apply, ← mul_kronecker_mul,
-        Matrix.mul_one, Matrix.one_mul, hV.intertwinesZ]
-    have hi (hb : ¬b) : (𝔼 x, let N := D * M x - kroneckerOne (C x) * D
-        (T.toCommuting.state (Nᴴ * N)).re) ≤ ξ := by
-      obtain rfl := Bool.eq_false_iff.2 hb
-      have hg (x : Fin n → Bool) :
-          D * M x - kroneckerOne (C x) * D = (V * (P false).charObs x - C x * V) ⊗ₖ W := by
-        simp only [D, M, kroneckerOne_apply, ← mul_kronecker_mul, Matrix.mul_one, Matrix.one_mul]
-        exact Matrix.ext fun ⟨_, _⟩ ⟨_, _⟩ => (sub_mul ..).symm
-      simp only [hg, conjTranspose_kronecker, ← mul_kronecker_mul, hW.isometry,
-        ← kroneckerOne_apply]
-      exact hV.intertwinesX
-    have hh := expect_norm_compressed_action_sub_sq_le S.state F D hD G hG hGG hGF
-      A O M A₀ (kroneckerOne ∘ C) (fun _ => commute_kroneckerOne_oneKronecker _ _)
-      hcompress T.norm_state (hclose b).1 (hcross b) b he hi
-    rwa [hDF] at hh
+    rw [← hDF]
+    exact expect_norm_extracted_side_sq_le a₀ S.state F D hD T.norm_state
+      kroneckerOne kroneckerOne kroneckerOne S.alice S.toCommuting.alice T.toCommuting.alice
+      (fun _ _ => rfl) (fun _ _ => rfl) P (fun x => oneKronecker ((Q b).charObs x)) b
+      (fun _ => commute_kroneckerOne_oneKronecker _ _)
+      (fun _ => by
+        simp only [F, QuantumStrategy.dilateEmbed, kroneckerOne_apply, ← mul_kronecker_mul,
+          Matrix.mul_one, Matrix.one_mul, Matrix.mul_assoc])
+      (fun _ => by
+        simp only [D, kroneckerOne_apply, ← mul_kronecker_mul, Matrix.mul_one, Matrix.one_mul,
+          hV.intertwinesZ])
+      (hclose b).1 (hcross b) (by
+        refine (expect_congr rfl fun x _ =>
+          congrArg (fun M => (T.toCommuting.state M).re) ?_).trans_le hV.intertwinesX
+        have hg : D * kroneckerOne ((P false).charObs x) -
+            kroneckerOne (pauliXPow x ⊗ₖ (1 : Matrix J J ℂ)) * D =
+            (V * (P false).charObs x - (pauliXPow x ⊗ₖ (1 : Matrix J J ℂ)) * V) ⊗ₖ W := by
+          simp only [D, kroneckerOne_apply, ← mul_kronecker_mul, Matrix.mul_one, Matrix.one_mul,
+            ← sub_kronecker]
+        rw [hg, conjTranspose_kronecker, ← mul_kronecker_mul, hW.isometry, ← kroneckerOne_apply])
   · intro b
-    let A (x : Fin n → Bool) := 𝔼 d, pauliBraidingBasisObservable T.toCommuting.bob b x d
-    let A₀ (x : Fin n → Bool) := 𝔼 d, pauliBraidingBasisObservable S.toCommuting.bob b x d
-    let M (x : Fin n → Bool) :=
-      oneKronecker (ι := I × ((Bool × Bool) ⊕ Bool)) ((Q b).charObs x)
-    let O (x : Fin n → Bool) :=
-      kroneckerOne (κ := K × ((Bool × Bool) ⊕ Bool)) ((P b).charObs x)
-    let C (x : Fin n → Bool) := (cond b (pauliZPow x) (pauliXPow x)) ⊗ₖ
-      (1 : Matrix L L ℂ)
-    let G := oneKronecker (ι := I × ((Bool × Bool) ⊕ Bool)) (e₂ * e₂ᴴ)
-    let φ := T.toCommuting.state
-    have hG : Gᴴ = G := by
-      simp only [G, oneKronecker_apply, conjTranspose_kronecker, conjTranspose_mul,
-        conjTranspose_conjTranspose, conjTranspose_one]
-    have hGG : G * G = G := by
-      simp only [G, ← map_mul, Matrix.mul_assoc, ← Matrix.mul_assoc e₂ᴴ e₂,
-        he₂, Matrix.one_mul]
-    have hGF : G * F = F := by
-      simp only [G, F, QuantumStrategy.dilateEmbed, oneKronecker_apply, ← mul_kronecker_mul,
-        Matrix.mul_assoc, e₂, he₂, Matrix.mul_one, Matrix.one_mul]
-    have hcompress (x : Fin n → Bool) : G * A x * F = F * A₀ x := by
-      dsimp only [A, A₀]
-      have hT := map_average_basisObservable oneKronecker.toLinearMap
-        (fun q => (T.bob q).toMeasurement) T.toCommuting.bob (fun _ _ => rfl) b x
-      have hS := map_average_basisObservable oneKronecker.toLinearMap
-        (fun q => (S.bob q).toMeasurement) S.toCommuting.bob (fun _ _ => rfl) b x
-      change oneKronecker _ = _ at hT hS
-      rw [← hT, ← hS]
-      simp only [G, F, QuantumStrategy.dilateEmbed, oneKronecker_apply, ← mul_kronecker_mul,
-        Matrix.one_mul, Matrix.mul_one]
-      congr 1
-      rw [Matrix.mul_assoc e₂ e₂ᴴ, Matrix.mul_assoc e₂]
-      exact congrArg (e₂ * ·) (compress_average_basisObservable S.bob a₀ b x)
-    have hc : (𝔼 x, φ.norm (M x - O x) ^ 2) ≤ η := by
-      simpa only [φ.norm_sub_comm (M _) (O _)] using hcross b
-    have he (hb : b) (x : Fin n → Bool) : D * M x = oneKronecker (C x) * D := by
-      subst hb
-      simp only [D, M, C, Bool.cond_true, oneKronecker_apply, ← mul_kronecker_mul,
-        Matrix.mul_one, Matrix.one_mul, hW.intertwinesZ]
-    have hi (hb : ¬b) : (𝔼 x, let N := D * M x - oneKronecker (C x) * D
-        (φ (Nᴴ * N)).re) ≤ ξ := by
-      obtain rfl := Bool.eq_false_iff.2 hb
-      have hg (x : Fin n → Bool) :
-          D * M x - oneKronecker (C x) * D = V ⊗ₖ (W * (Q false).charObs x - C x * W) := by
-        simp only [D, M, oneKronecker_apply, ← mul_kronecker_mul, Matrix.mul_one, Matrix.one_mul]
-        exact Matrix.ext fun ⟨_, _⟩ ⟨_, _⟩ => (mul_sub ..).symm
-      simp only [hg, conjTranspose_kronecker, ← mul_kronecker_mul, hV.isometry,
-        ← oneKronecker_apply]
-      exact hW.intertwinesX
-    have hh := expect_norm_compressed_action_sub_sq_le S.state F D hD G hG hGG hGF
-      A O M A₀ (oneKronecker ∘ C) (fun _ => (commute_kroneckerOne_oneKronecker _ _).symm)
-      hcompress T.norm_state (hclose b).2 hc b he hi
-    rwa [hDF] at hh
+    rw [← hDF]
+    exact expect_norm_extracted_side_sq_le a₀ S.state F D hD T.norm_state
+      oneKronecker oneKronecker oneKronecker S.bob S.toCommuting.bob T.toCommuting.bob
+      (fun _ _ => rfl) (fun _ _ => rfl) Q (fun x => kroneckerOne ((P b).charObs x)) b
+      (fun _ => (commute_kroneckerOne_oneKronecker _ _).symm)
+      (fun _ => by
+        simp only [F, QuantumStrategy.dilateEmbed, oneKronecker_apply, ← mul_kronecker_mul,
+          Matrix.mul_one, Matrix.one_mul, Matrix.mul_assoc])
+      (fun _ => by
+        simp only [D, oneKronecker_apply, ← mul_kronecker_mul, Matrix.mul_one, Matrix.one_mul,
+          hW.intertwinesZ])
+      (hclose b).2
+      ((expect_congr rfl fun _ _ => congrArg (· ^ 2)
+        (T.toCommuting.state.norm_sub_comm _ _)).trans_le (hcross b)) (by
+        refine (expect_congr rfl fun x _ =>
+          congrArg (fun M => (T.toCommuting.state M).re) ?_).trans_le hW.intertwinesX
+        have hg : D * oneKronecker ((Q false).charObs x) -
+            oneKronecker (pauliXPow x ⊗ₖ (1 : Matrix L L ℂ)) * D =
+            V ⊗ₖ (W * (Q false).charObs x - (pauliXPow x ⊗ₖ (1 : Matrix L L ℂ)) * W) := by
+          simp only [D, oneKronecker_apply, ← mul_kronecker_mul, Matrix.mul_one, Matrix.one_mul,
+            ← kronecker_sub]
+        rw [hg, conjTranspose_kronecker, ← mul_kronecker_mul, hV.isometry, ← oneKronecker_apply])
 
 end Game
 

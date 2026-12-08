@@ -115,7 +115,7 @@ private theorem isOraclePPTOn_prepare {α : Type} (input : α ↪ List Bool) :
 /-- A native certificate for preparation, all adaptive rounds and terminal measurement. It
 quantifies over arbitrary stateful word oracles, not only the intended quantum handler. -/
 theorem isOraclePPT_program : IsOraclePPT encBool program := by
-  refine IsOraclePPTOn.isOraclePPT ((isOraclePPTOn_prepare (encPair encUnary encBits)).bind_with
+  refine IsOraclePPTOn.isOraclePPT ((isOraclePPTOn_prepare (encProd encUnary encBits)).bind_with
     ((isOraclePPTOn_walk.preprocess (by fun_prop)).bind ((isOraclePPTOn_gate encBool _).bind
       (isOraclePPTOn_requestBit encUnit (.inl .measure) (.const (encUnary 0))))))
 

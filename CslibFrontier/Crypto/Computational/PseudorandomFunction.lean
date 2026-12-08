@@ -86,7 +86,7 @@ theorem computableInPolyTime_prfOracle_comp {γ : Type} {encIn : γ ↪ List Boo
     {family : List Bool → List Bool → List Bool}
     (hfamily : ComputableInPolyTime
       (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     {n : γ → ℕ} {key query : γ → List Bool}
     (hn : ComputableInPolyTime n encIn encUnary)
     (hkey : ComputableInPolyTime key encIn encBits)
@@ -229,7 +229,7 @@ structure PseudorandomFunctionOver (inLen outLen : ℕ → ℕ)
     (family : List Bool → List Bool → List Bool) : Prop where
   /-- One deterministic machine evaluates the family from the encoded key and query. -/
   polyTime : ComputableInPolyTime (fun pair => family pair.1 pair.2)
-    (encPair encBits encBits) encBits
+    (encProd encBits encBits) encBits
   /-- Valid queries receive answers of the declared width. -/
   length_eq : ∀ key query, query.length = inLen key.length →
     (family key query).length = outLen key.length

@@ -254,14 +254,6 @@ theorem clauseAdj_irrefl (g : Fin 34) : clauseAdj g g = false := by
 private theorem baseL_lt_baseR (g : Fin 34) : baseL g < baseR g ∧ baseR g < 128 := by
   revert g; decide
 
-private theorem base_endpoints_disjoint (g h : Fin 34) (hne : g ≠ h) :
-    baseL g ≠ baseL h ∧ baseL g ≠ baseR h ∧ baseR g ≠ baseL h ∧ baseR g ≠ baseR h := by
-  revert g h hne; decide
-
-private theorem base_outside_slots (g : Fin 34) (r : Fin 3) (isTrue : Bool) (off : Fin 10) :
-    baseL g ≠ slotBase r.val isTrue + off.val ∧ baseR g ≠ slotBase r.val isTrue + off.val := by
-  revert g r isTrue off; decide
-
 theorem clauseDomList_valid (b0 b1 b2 : Bool) (hsat : b0 = true ∨ b1 = true ∨ b2 = true) :
     (clauseDomList b0 b1 b2).Nodup ∧
     (clauseDomList b0 b1 b2).length = 7 ∧
@@ -324,11 +316,6 @@ private theorem base_not_in_claw (g : Fin 34) (r : Fin 3) (isTrue : Bool) :
     ¬ (slotBase r.val isTrue + 1 ≤ baseL g ∧ baseL g ≤ slotBase r.val isTrue + 9) ∧
     ¬ (slotBase r.val isTrue + 1 ≤ baseR g ∧ baseR g ≤ slotBase r.val isTrue + 9) := by
   revert g r isTrue; decide
-
-private theorem slotBase_disjoint (r1 r2 : Fin 3) (b1 b2 : Bool) (o1 o2 : Fin 10)
-    (h : slotBase r1.val b1 + o1.val = slotBase r2.val b2 + o2.val) :
-    r1 = r2 ∧ b1 = b2 ∧ o1 = o2 := by
-  revert r1 r2 b1 b2 o1 o2 h; decide
 
 private theorem slotBase_sep (r1 r2 : Fin 3) (b1 b2 : Bool) (h : r1 ≠ r2 ∨ b1 ≠ b2) :
     slotBase r1.val b1 + 9 < slotBase r2.val b2 ∨
@@ -515,22 +502,6 @@ private lemma connOff_lt_10 (s : Bool) (q : ℕ) : connOff s q < 10 := by
   cases s <;> (rcases q with _ | _ | _ | _ | _ <;>
     simp only [connOff, Bool.false_eq_true, ↓reduceIte] <;> omega)
 
-private lemma connOff_pos {s : Bool} {q : ℕ} (h : s = true ∨ q ≠ 0) : 0 < connOff s q := by
-  cases s <;> rcases q with _ | _ | _ | _ | _
-  · exfalso; rcases h with h | h <;> simp at h
-  all_goals simp only [connOff, Bool.false_eq_true, ↓reduceIte]; omega
-
-private lemma connOff_injective {s1 s2 : Bool} {q1 q2 : ℕ}
-    (hq1 : q1 < 5) (hq2 : q2 < 5)
-    (h1 : s1 = true ∨ q1 ≠ 0) (h2 : s2 = true ∨ q2 ≠ 0)
-    (heq : connOff s1 q1 = connOff s2 q2) : q1 = q2 ∧ s1 = s2 := by
-  cases s1 <;> cases s2 <;>
-    rcases (show q1 = 0 ∨ q1 = 1 ∨ q1 = 2 ∨ q1 = 3 ∨ q1 = 4 by omega) with
-      rfl | rfl | rfl | rfl | rfl <;>
-    rcases (show q2 = 0 ∨ q2 = 1 ∨ q2 = 2 ∨ q2 = 3 ∨ q2 = 4 by omega) with
-      rfl | rfl | rfl | rfl | rfl <;>
-    simp_all [connOff]
-
 private lemma connOff_claw_bounds {q : ℕ} (hq1 : 1 ≤ q) (hq5 : q < 5) :
     1 ≤ connOff true q ∧ connOff true q < connOff false q ∧ connOff false q ≤ 9 := by
   rcases (show q = 1 ∨ q = 2 ∨ q = 3 ∨ q = 4 by omega) with rfl | rfl | rfl | rfl <;> decide
@@ -577,6 +548,29 @@ private lemma chordR_conn_zero {φ : CNF ℕ} {idx idx' b : ℕ} (hb : b < 2)
   obtain ⟨hge, hoff, hmod5, hdiv2, hmod2⟩ := conn_index_parts φ.length idx b 0 hb (by decide)
   simp only [chordR, hge, ↓reduceIte, hoff, hmod5, hdiv2, hmod2, hnext]
 
+/-- Within one clause block, a point belongs to a base chord or to one of the six
+literal slots. Both endpoints of every connector retain their connector index and side. -/
+private inductive ClauseEndpoint where
+  | base (g : Fin 34) (left : Bool)
+  | slot (r : Fin 3) (truth : Bool) (q : Fin 5) (left : Bool)
+
+private def ClauseEndpoint.offset : ClauseEndpoint → Fin 128
+  | .base g left => ⟨if left then baseL g else baseR g, by
+      have := baseL_lt_baseR g
+      cases left <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> omega⟩
+  | .slot r truth q left => ⟨slotBase r truth + connOff left q,
+      slotBase_lt_128 r truth ⟨_, connOff_lt_10 left q⟩⟩
+
+private theorem ClauseEndpoint.offset_injective : Function.Injective ClauseEndpoint.offset := by
+  intro a b
+  cases a <;> cases b <;>
+    simp only [ClauseEndpoint.base.injEq, ClauseEndpoint.slot.injEq, reduceCtorEq] <;>
+    decide +revert
+
+private def ClauseEndpoint.point : ℕ × ClauseEndpoint ↪ ℕ :=
+  ((Function.Embedding.refl ℕ).prodMap ⟨_, ClauseEndpoint.offset_injective⟩).trans
+    (Nat.divModEquiv 128).symm.toEmbedding
+
 /-- Exact chord endpoint bounds and pairwise disjointness for `reductionGraph φ`. -/
 private theorem reductionGraph_isCircleChordPlacement {φ : CNF ℕ} (hφ : φ.IsExactThreeDistinct) :
     IsCircleChordPlacement (reductionGraph φ).induced
@@ -603,189 +597,73 @@ private theorem reductionGraph_isCircleChordPlacement {φ : CNF ℕ} (hφ : φ.I
           slotBase_lt_128 ⟨idx' % 3, Nat.mod_lt _ (by decide)⟩ _ 0
         simp only [connOff, ↓reduceIte] at *; omega
       · rw [chordR_conn_claw φ hb hq1 hq]
-        rcases (show q = 1 ∨ q = 2 ∨ q = 3 ∨ q = 4 by omega) with rfl | rfl | rfl | rfl <;>
-          (simp only [connOff, Bool.false_eq_true, ↓reduceIte] at *; omega)
-  -- Helper: decompose any endpoint of `v ∈ redVertices φ` into `(clause, slot_or_base)`
-  -- and prove injectivity across distinct vertices.
-  have hdisj : ∀ u ∈ redVertices φ, ∀ v ∈ redVertices φ, u ≠ v →
-      chordL φ u ≠ chordL φ v ∧ chordL φ u ≠ chordR φ v ∧
-      chordR φ u ≠ chordL φ v ∧ chordR φ u ≠ chordR φ v := by
-    have htag : ∀ u ∈ redVertices φ, ∀ v ∈ redVertices φ,
-        (∀ su sv : Bool,
-          (if su then chordL φ u else chordR φ u) = (if sv then chordL φ v else chordR φ v) →
-          u = v ∧ su = sv) := by
-      have hmod_clause : ∀ w ∈ redVertices φ, ∀ sw : Bool,
-          let p := if sw then chordL φ w else chordR φ w
-          (w < 34 * φ.length →
-            p / 128 = w / 34 ∧
-              p % 128 = (if sw then baseL else baseR) ⟨w % 34, Nat.mod_lt _ (by decide)⟩) ∧
-          (∀ idx b q, w = 34 * φ.length + 5 * (2 * idx + b) + q → idx < 3 * φ.length → b < 2 →
-            q < 5 → (sw = true ∨ q ≠ 0) →
-            p / 128 = idx / 3 ∧
-            p % 128 = slotBase (idx % 3) (decide (b = 0)) + connOff sw q) := by
-        intro w hw sw
-        rcases mem_redVertices_iff.mp hw with hcl | ⟨idx, hidx, hnext, b, hb, q, hq, rfl⟩
-        · have hlt := baseL_lt_baseR ⟨w % 34, Nat.mod_lt _ (by decide)⟩
-          cases sw <;> simp only [chordL, chordR, hcl, Bool.false_eq_true, ↓reduceIte]
-          · exact ⟨fun _ ↦ ⟨by omega, by omega⟩, fun _ _ _ h _ _ _ _ ↦ by omega⟩
-          · exact ⟨fun _ ↦ ⟨by omega, by omega⟩, fun _ _ _ h _ _ _ _ ↦ by omega⟩
-        · have hsb9 : slotBase (idx % 3) (decide (b = 0)) + 9 < 128 :=
-            slotBase_lt_128 ⟨idx % 3, Nat.mod_lt _ (by decide)⟩ (decide (b = 0)) 9
-          refine ⟨fun h ↦ by omega, fun idx2 b2 q2 heq _ hb2 hq2 hne ↦ ?_⟩
-          have hidx_eq : idx2 = idx := by omega
-          have hb_eq : b2 = b := by omega
-          have hq_eq : q2 = q := by omega
-          subst hidx_eq hb_eq hq_eq
-          have hco := connOff_lt_10 sw q2
-          cases sw
-          · have hq0 : 1 ≤ q2 := by have := hne.resolve_left (by decide); omega
-            simp only [Bool.false_eq_true, ↓reduceIte, chordR_conn_claw φ hb hq0 hq]
-            exact ⟨by omega, by omega⟩
-          · simp only [↓reduceIte, chordL_conn φ hb hq]
-            exact ⟨by omega, by omega⟩
-      have hRe : ∀ idx b, b < 2 → (nextOcc φ idx).isSome →
-          let w := 34 * φ.length + 5 * (2 * idx + b) + 0
-          ∃ idx' isTrue', nextOcc φ idx = some idx' ∧
-            isTrue' = (if decide ((literalAt φ idx).2 = (literalAt φ idx').2) then !decide (b = 0)
-              else decide (b = 0)) ∧
-            (chordR φ w) / 128 = idx' / 3 ∧
-            (chordR φ w) % 128 = slotBase (idx' % 3) isTrue' + 0 := by
-        intro idx b hb hnext
-        obtain ⟨idx', hnext_eq⟩ := Option.isSome_iff_exists.mp hnext
-        let isTrue' := if decide ((literalAt φ idx).2 = (literalAt φ idx').2) then !decide (b = 0)
-          else decide (b = 0)
-        have hsb' : slotBase (idx' % 3) isTrue' + 0 < 128 :=
-          slotBase_lt_128 ⟨idx' % 3, Nat.mod_lt _ (by decide)⟩ isTrue' 0
-        refine ⟨idx', isTrue', hnext_eq, rfl, ?_, ?_⟩ <;>
-          (rw [chordR_conn_zero hb hnext_eq]; dsimp only [isTrue'] at hsb' ⊢; omega)
-      have hclause_ne_conn : ∀ {u v : ℕ} (hu : u ∈ redVertices φ) (hu_cl : u < 34 * φ.length)
-          {iv bv qv : ℕ} (hiv : iv < 3 * φ.length) (hnv : (nextOcc φ iv).isSome)
-          (hbv : bv < 2) (hqv : qv < 5) (hv : v ∈ redVertices φ)
-          (hv_eq : v = 34 * φ.length + 5 * (2 * iv + bv) + qv) (su sv : Bool),
-          (if su then chordL φ u else chordR φ u) ≠
-            (if sv then chordL φ v else chordR φ v) := by
-        intro u v hu hu_cl iv bv qv hiv hnv hbv hqv hv hv_eq su sv heq
-        have hmod_eq : (if su then chordL φ u else chordR φ u) % 128 =
-            (if sv then chordL φ v else chordR φ v) % 128 := by rw [heq]
-        obtain ⟨_, hum⟩ := (hmod_clause u hu su).1 hu_cl
-        by_cases hR : sv = false ∧ qv = 0
-        · rcases hR with ⟨rfl, rfl⟩
-          subst hv_eq
-          obtain ⟨iv', isT', _, _, _, hvm⟩ := hRe iv bv hbv hnv
-          have hbo := base_outside_slots ⟨u % 34, Nat.mod_lt _ (by decide)⟩
-            ⟨iv' % 3, Nat.mod_lt _ (by decide)⟩ isT' ⟨0, by decide⟩
-          dsimp only [Fin.val] at hbo
-          cases su <;> simp only [Bool.false_eq_true, ↓reduceIte] at hum hmod_eq
-          · exact hbo.2 (by omega)
-          · exact hbo.1 (by omega)
-        · obtain ⟨_, hvm⟩ := (hmod_clause v hv sv).2 iv bv qv hv_eq hiv hbv hqv
-            (by cases sv <;> simp at hR ⊢; omega)
-          have hbo := base_outside_slots ⟨u % 34, Nat.mod_lt _ (by decide)⟩
-            ⟨iv % 3, Nat.mod_lt _ (by decide)⟩ (decide (bv = 0))
-            ⟨connOff sv qv, connOff_lt_10 sv qv⟩
-          dsimp only [Fin.val] at hbo
-          cases su <;> simp only [Bool.false_eq_true, ↓reduceIte] at hum hmod_eq
-          · exact hbo.2 (by omega)
-          · exact hbo.1 (by omega)
-      have hR0_ne_other : ∀ {iu bu iv bv qv : ℕ} (hbu : bu < 2) (hnu : (nextOcc φ iu).isSome)
-          (hiv : iv < 3 * φ.length) (hbv : bv < 2) (hqv : qv < 5) (sv : Bool)
-          (hv : 34 * φ.length + 5 * (2 * iv + bv) + qv ∈ redVertices φ)
-          (hsvq : sv = true ∨ qv ≠ 0),
-          chordR φ (34 * φ.length + 5 * (2 * iu + bu) + 0) ≠
-            (if sv then chordL φ (34 * φ.length + 5 * (2 * iv + bv) + qv)
-             else chordR φ (34 * φ.length + 5 * (2 * iv + bv) + qv)) := by
-        intro iu bu iv bv qv hbu hnu hiv hbv hqv sv hv hsvq heq
-        have hmod_eq : (chordR φ (34 * φ.length + 5 * (2 * iu + bu) + 0)) % 128 =
-            (if sv then chordL φ (34 * φ.length + 5 * (2 * iv + bv) + qv)
-             else chordR φ (34 * φ.length + 5 * (2 * iv + bv) + qv)) % 128 := by rw [heq]
-        obtain ⟨iu', isTu', _, _, _, hum⟩ := hRe iu bu hbu hnu
-        obtain ⟨_, hvm⟩ := (hmod_clause _ hv sv).2 iv bv qv rfl hiv hbv hqv hsvq
-        have hsd := slotBase_disjoint ⟨iu' % 3, Nat.mod_lt _ (by decide)⟩
-          ⟨iv % 3, Nat.mod_lt _ (by decide)⟩ isTu' (decide (bv = 0)) ⟨0, by decide⟩
-          ⟨connOff sv qv, connOff_lt_10 sv qv⟩ (by dsimp [Fin.val]; omega)
-        have hpos := connOff_pos hsvq
-        have := congrArg Fin.val hsd.2.2; dsimp at this; omega
-      intro u hu v hv su sv heq
-      have hdiv_eq : (if su then chordL φ u else chordR φ u) / 128 =
-          (if sv then chordL φ v else chordR φ v) / 128 := by rw [heq]
-      have hmod_eq : (if su then chordL φ u else chordR φ u) % 128 =
-          (if sv then chordL φ v else chordR φ v) % 128 := by rw [heq]
-      rcases mem_redVertices_iff.mp hu with hu_cl | ⟨iu, hiu, hnu, bu, hbu, qu, hqu, rfl⟩ <;>
-      rcases mem_redVertices_iff.mp hv with hv_cl | ⟨iv, hiv, hnv, bv, hbv, qv, hqv, rfl⟩
-      · -- Both clause vertices
-        obtain ⟨hud, hum⟩ := (hmod_clause u hu su).1 hu_cl
-        obtain ⟨hvd, hvm⟩ := (hmod_clause v hv sv).1 hv_cl
-        have hj_eq : u / 34 = v / 34 := by omega
-        have hbmod : (if su then baseL else baseR) ⟨u % 34, Nat.mod_lt _ (by decide)⟩ =
-            (if sv then baseL else baseR) ⟨v % 34, Nat.mod_lt _ (by decide)⟩ := by omega
-        by_cases hg_eq : (⟨u % 34, Nat.mod_lt _ (by decide)⟩ : Fin 34) =
-          ⟨v % 34, Nat.mod_lt _ (by decide)⟩
-        · have huv : u = v := by have := congrArg Fin.val hg_eq; dsimp at this; omega
-          refine ⟨huv, ?_⟩
-          subst huv; cases su <;> cases sv
-          · rfl
-          · exfalso; exact ne_of_gt (baseL_lt_baseR _).1 hbmod
-          · exfalso; exact ne_of_lt (baseL_lt_baseR _).1 hbmod
-          · rfl
-        · exfalso
-          have hd := base_endpoints_disjoint _ _ hg_eq
-          cases su <;> cases sv <;> simp only [Bool.false_eq_true, ↓reduceIte] at hbmod
-          · exact hd.2.2.2 hbmod
-          · exact hd.2.2.1 hbmod
-          · exact hd.2.1 hbmod
-          · exact hd.1 hbmod
-      · exact absurd heq (hclause_ne_conn hu hu_cl hiv hnv hbv hqv hv rfl su sv)
-      · exact absurd heq.symm (hclause_ne_conn hv hv_cl hiu hnu hbu hqu hu rfl sv su)
-      · -- Both connection vertices
-        by_cases hRu : su = false ∧ qu = 0 <;> by_cases hRv : sv = false ∧ qv = 0
-        · rcases hRu with ⟨rfl, rfl⟩; rcases hRv with ⟨rfl, rfl⟩
-          simp only [Bool.false_eq_true, ↓reduceIte] at hdiv_eq hmod_eq
-          obtain ⟨iu', isTu', hnu_eq, hisTu, hud, hum⟩ := hRe iu bu hbu hnu
-          obtain ⟨iv', isTv', hnv_eq, hisTv, hvd, hvm⟩ := hRe iv bv hbv hnv
-          have hsd := slotBase_disjoint ⟨iu' % 3, Nat.mod_lt _ (by decide)⟩
-            ⟨iv' % 3, Nat.mod_lt _ (by decide)⟩ isTu' isTv' ⟨0, by decide⟩ ⟨0, by decide⟩
-            (by dsimp [Fin.val]; omega)
-          have hi'_eq : iu' = iv' := by
-            have := congrArg Fin.val hsd.1; dsimp at this; omega
-          subst hi'_eq
-          have hi_eq : iu = iv := nextOcc_injective hφ hnu_eq hnv_eq
-          subst hi_eq
-          have hb_eq : bu = bv := by
-            have h := hsd.2.1; rw [hisTu, hisTv] at h
-            by_cases hbu0 : bu = 0 <;> by_cases hbv0 : bv = 0 <;>
-              cases hp : decide ((literalAt φ iu).2 =
-                (literalAt φ iu').2) <;> simp [hbu0, hbv0, hp] at h <;> omega
-          subst hb_eq; exact ⟨rfl, rfl⟩
-        · rcases hRu with ⟨rfl, rfl⟩
-          exact absurd heq (hR0_ne_other hbu hnu hiv hbv hqv sv hv
-            (by cases sv <;> simp at hRv ⊢; omega))
-        · rcases hRv with ⟨rfl, rfl⟩
-          exact absurd heq.symm (hR0_ne_other hbv hnv hiu hbu hqu su hu
-            (by cases su <;> simp at hRu ⊢; omega))
-        · have hsuq : su = true ∨ qu ≠ 0 := by cases su <;> simp at hRu ⊢; omega
-          have hsvq : sv = true ∨ qv ≠ 0 := by cases sv <;> simp at hRv ⊢; omega
-          obtain ⟨hud, hum⟩ := (hmod_clause _ hu su).2 iu bu qu rfl hiu hbu hqu hsuq
-          obtain ⟨hvd, hvm⟩ := (hmod_clause _ hv sv).2 iv bv qv rfl hiv hbv hqv hsvq
-          have hsd := slotBase_disjoint ⟨iu % 3, Nat.mod_lt _ (by decide)⟩
-            ⟨iv % 3, Nat.mod_lt _ (by decide)⟩ (decide (bu = 0)) (decide (bv = 0))
-            ⟨connOff su qu, connOff_lt_10 su qu⟩ ⟨connOff sv qv, connOff_lt_10 sv qv⟩
-            (by dsimp [Fin.val]; omega)
-          have hi_eq : iu = iv := by have := congrArg Fin.val hsd.1; dsimp at this; omega
-          have hb_eq : bu = bv := by
-            have h := hsd.2.1; by_cases hbu0 : bu = 0 <;> by_cases hbv0 : bv =
-              0 <;> simp [hbu0, hbv0] at h <;> omega
-          have hoff_eq := congrArg Fin.val hsd.2.2; dsimp at hoff_eq
-          obtain ⟨hq_eq, hs_eq⟩ := connOff_injective hqu hqv hsuq hsvq hoff_eq
-          subst hi_eq hb_eq hq_eq hs_eq; exact ⟨rfl, rfl⟩
-    intro u hu v hv hne
-    refine ⟨fun h ↦ hne (htag u hu v hv true true h).1,
-      fun h ↦ hne (htag u hu v hv true false h).1,
-      fun h ↦ hne (htag u hu v hv false true h).1,
-      fun h ↦ hne (htag u hu v hv false false h).1⟩
-  refine ⟨fun v ↦ hbounds v.val v.property, fun u v huv ↦
-    hdisj u.val u.property v.val v.property (Subtype.coe_ne_coe.mpr huv),
-    fun u v huv ↦ ?_⟩
-  rw [Graph.induced_adj, reductionGraph_adj_iff u.property v.property (Subtype.coe_ne_coe.mpr huv)]
+        have := connOff_claw_bounds hq1 hq
+        omega
+  -- Recover the owner of a point. Only the right endpoint of connector zero lives
+  -- in the next occurrence, so its owner must be read from the unique predecessor.
+  let prev (i : ℕ) := Function.invFun (nextOcc φ) (some i)
+  have hprev {i j} (h : nextOcc φ i = some j) : prev j = i :=
+    nextOcc_injective hφ (Function.invFun_eq ⟨i, h⟩) h
+  let flip (i j : ℕ) (b : Bool) :=
+    if (literalAt φ i).2 = (literalAt φ j).2 then !b else b
+  have hflip (i j : ℕ) (b : Bool) : flip i j (flip i j b) = b := by
+    simp only [flip]; split <;> simp
+  let owner : ℕ × ClauseEndpoint → ℕ
+    | (j, .base g _) => 34 * j + g
+    | (j, .slot r truth q left) =>
+      let i := 3 * j + r
+      let (source, sign) := if left = false ∧ q = 0 then (prev i, flip (prev i) i truth)
+        else (i, truth)
+      34 * φ.length + 5 * (2 * source + (if sign then 0 else 1)) + q
+  have : Nonempty ClauseEndpoint := ⟨.base 0 true⟩
+  let decode := owner ∘ Function.invFun ClauseEndpoint.point
+  have hdecode (p : ℕ × ClauseEndpoint) : decode (ClauseEndpoint.point p) = owner p :=
+    congrArg owner (Function.leftInverse_invFun ClauseEndpoint.point.injective p)
+  have howner (v) (hv : v ∈ redVertices φ) (left : Bool) :
+      decode (if left then chordL φ v else chordR φ v) = v := by
+    rcases mem_redVertices_iff.mp hv with hcl | ⟨i, _, hn, b, hb, q, hq, rfl⟩
+    · let g : Fin 34 := ⟨v % 34, Nat.mod_lt _ (by decide)⟩
+      convert hdecode (v / 34, .base g left) using 1
+      · congr 1
+        cases left <;> simp only [chordL, chordR, hcl, ↓reduceIte] <;>
+          simp [ClauseEndpoint.point, ClauseEndpoint.offset, Nat.divModEquiv, g, Nat.mul_comm]
+      · dsimp only [owner, g]
+        omega
+    · obtain ⟨j, hj⟩ := Option.isSome_iff_exists.mp hn
+      let p (i : ℕ) (t : Bool) := (i / 3, ClauseEndpoint.slot
+        ⟨i % 3, Nat.mod_lt _ (by decide)⟩ t ⟨q, hq⟩ left)
+      have hp (i : ℕ) (t : Bool) : ClauseEndpoint.point (p i t) =
+          128 * (i / 3) + slotBase (i % 3) t + connOff left q := by
+        simp [p, ClauseEndpoint.point, ClauseEndpoint.offset, Nat.divModEquiv,
+          Nat.mul_comm, Nat.add_assoc]
+      have hb' : (if b = 0 then 0 else 1) = b := by split <;> omega
+      by_cases moved : left = false ∧ q = 0
+      · obtain ⟨rfl, rfl⟩ := moved
+        have h := hdecode (p j (flip i j (decide (b = 0))))
+        rw [hp] at h
+        simp only [Bool.false_eq_true, ↓reduceIte, chordR_conn_zero hb hj]
+        simpa [connOff, p, owner, Nat.div_add_mod, hprev hj, hflip, hb', flip]
+          using h
+      · have h := hdecode (p i (decide (b = 0)))
+        rw [hp] at h
+        have howner' : owner (p i (decide (b = 0))) =
+            34 * φ.length + 5 * (2 * i + b) + q := by
+          simp [owner, p, Nat.div_add_mod, moved, hb']
+        rw [howner'] at h
+        cases left
+        · have hq1 : 1 ≤ q := by simp at moved; omega
+          simpa only [Bool.false_eq_true, ↓reduceIte, chordR_conn_claw φ hb hq1 hq] using h
+        · simpa only [↓reduceIte, chordL_conn φ hb hq] using h
+  refine ⟨fun v ↦ hbounds v.val v.property, fun u v huv ↦ ?_, fun u v huv ↦ ?_⟩
+  · have disj (a b : Bool) :
+        (if a then chordL φ u.val else chordR φ u.val) ≠
+          (if b then chordL φ v.val else chordR φ v.val) := by
+      intro h
+      exact huv (Subtype.ext ((howner _ u.property a).symm.trans
+        ((congrArg decode h).trans (howner _ v.property b))))
+    exact ⟨disj true true, disj true false, disj false true, disj false false⟩
+  · rw [Graph.induced_adj,
+      reductionGraph_adj_iff u.property v.property (Subtype.coe_ne_coe.mpr huv)]
 
 /-- Intermediate step toward Theorem 2 of
 [Alambardar Meybodi and Poureidi][AlambardarMeybodiPoureidi2024] (§3, pp. 18–21, Figs. 10–13), not

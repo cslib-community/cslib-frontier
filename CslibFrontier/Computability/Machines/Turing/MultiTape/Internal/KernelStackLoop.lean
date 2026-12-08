@@ -563,14 +563,15 @@ variable {γ : Type*} {encG : γ ↪ List Bool}
 private lemma runs_pop_stack (ea : List Bool) (stk : List γ) :
     RunsBetween (popM (kk := kk))
       (cfgS input ea [] [] [] (encList encG stk) 0 (-((encList encG stk).length : ℤ)) 0 0 [])
-      (cfgS input ea [] (delimit (encOption encG stk.head?)) [] (encList encG stk.tail) 0
-        (-((encList encG stk.tail).length : ℤ)) (delimit (encOption encG stk.head?)).length 0 [])
-      (delimit (encOption encG stk.head?)).length
-      (2 * ((delimit (encOption encG stk.head?)).length + 1) + (kk + 6 - 2)) := by
+      (cfgS input ea [] (delimit (encSilentOption encG stk.head?)) [] (encList encG stk.tail) 0
+        (-((encList encG stk.tail).length : ℤ)) (delimit (encSilentOption encG stk.head?)).length 0
+          [])
+      (delimit (encSilentOption encG stk.head?)).length
+      (2 * ((delimit (encSilentOption encG stk.head?)).length + 1) + (kk + 6 - 2)) := by
   cases stk with
   | nil =>
     have := runs_pop_nil (input := input) (kk := kk) ea [] [] 0 0 []
-    simpa [encOption_none, delimit_nil] using this
+    simpa [encSilentOption_none, delimit_nil] using this
   | cons g t =>
     have := runs_pop_delimit (input := input) (kk := kk) ea [] [] (encG g) (encList encG t) 0
       (-((encList encG (g :: t)).length : ℤ)) []
@@ -579,7 +580,7 @@ private lemma runs_pop_stack (ea : List Bool) (stk : List γ) :
       simp only [encList_cons, List.length_append, Nat.cast_add]
       ring
     rw [ho] at this
-    refine (by simpa [encOption_some] using this : RunsBetween _ _ _ _ _).mono ?_ ?_
+    refine (by simpa [encSilentOption_some] using this : RunsBetween _ _ _ _ _).mono ?_ ?_
     · simp [length_delimit]
     · simp [length_delimit]
 
@@ -617,7 +618,7 @@ private def cfgL (encA : α ↪ List Bool) (encG : γ ↪ List Bool) (halt : α 
     (round : Option γ × α → List γ × α)
     (TH : α → ℕ) (TP TN : Option γ × α → ℕ) (s : ℕ → α × List γ) (i : ℕ) : ℕ :=
   TP (zIn s i) + TN (zIn s i) + TH (round (zIn s i)).2 +
-    9 * ((delimit (encOption encG (s i).2.head?)).length + (encA (s i).1).length +
+    9 * ((delimit (encSilentOption encG (s i).2.head?)).length + (encA (s i).1).length +
       (encA (round (zIn s i)).2).length + (encList encG (round (zIn s i)).1).length + 2) + 42
 
 /-- A bound on the space of round `i`. -/
@@ -625,7 +626,7 @@ private def cfgL (encA : α ↪ List Bool) (encG : γ ↪ List Bool) (halt : α 
     (round : Option γ × α → List γ × α)
     (SH' : α → ℕ) (SP' SN' : Option γ × α → ℕ) (kk : ℕ) (s : ℕ → α × List γ) (i : ℕ) : ℕ :=
   SP' (zIn s i) + SN' (zIn s i) + SH' (round (zIn s i)).2 +
-    12 * ((delimit (encOption encG (s i).2.head?)).length + (encA (s i).1).length +
+    12 * ((delimit (encSilentOption encG (s i).2.head?)).length + (encA (s i).1).length +
       (encA (round (zIn s i)).2).length + (encList encG (round (zIn s i)).1).length + 2) +
     21 * kk + 220
 
@@ -637,10 +638,10 @@ theorem runs_stackLoop
     (hH : ∀ a, TransformsTapes tH (fun inp ws => inp = encA a ∧ ws = fun _ => [])
       (fun _ _ ws' e => ws' = (fun _ => []) ∧ e = [halt a]) (TH a) (SH' a))
     (hP : ∀ z, TransformsTapes tP
-      (fun inp ws => inp = delimit (encOption encG z.1) ++ encA z.2 ∧ ws = fun _ => [])
+      (fun inp ws => inp = delimit (encSilentOption encG z.1) ++ encA z.2 ∧ ws = fun _ => [])
       (fun _ _ ws' e => ws' = (fun _ => []) ∧ e = encList encG (round z).1) (TP z) (SP' z))
     (hN : ∀ z, TransformsTapes tN
-      (fun inp ws => inp = delimit (encOption encG z.1) ++ encA z.2 ∧ ws = fun _ => [])
+      (fun inp ws => inp = delimit (encSilentOption encG z.1) ++ encA z.2 ∧ ws = fun _ => [])
       (fun _ _ ws' e => ws' = (fun _ => []) ∧ e = encA (round z).2) (TN z) (SN' z))
     {tinit sinit : ℕ} (s : ℕ → α × List γ) (n : ℕ)
     (hI : TransformsTapes tI (fun inp ws => inp = input ∧ ws = fun _ => [])

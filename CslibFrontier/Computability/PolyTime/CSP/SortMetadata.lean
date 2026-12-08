@@ -166,17 +166,17 @@ its own prefix bound; the executor proves actual CROSS growth, including initial
 malformed table entries and fixed template symbol payload. -/
 theorem computableInPolyTime_sortBoundaryMetadata (encRel : Rel ↪ List Bool) :
     ComputableInPolyTime (fun p : State Rel × List ℕ => sortBoundaryMetadata g w p.1 p.2)
-      (encPair (encState encRel) (encList encNat)) (encState encRel) := by
+      (encProd (encState encRel) (encList encNat)) (encState encRel) := by
   have hi := ComputableInPolyTime.fst (encState encRel) (encList encNat)
   have hk := ComputableInPolyTime.snd (encState encRel) (encList encNat)
   have hr := computableInPolyTime_compute.comp hk
   have hj : ComputableInPolyTime
       (fun p : State Rel × List ℕ => (compute p.2).requests)
-      (encPair (encState encRel) (encList encNat)) (encList encNat) := by fun_prop
+      (encProd (encState encRel) (encList encNat)) (encList encNat) := by fun_prop
   have hex := (computableInPolyTime_transposeSchedule g w encRel).comp (hi.prod hj)
   have hg : ComputableInPolyTime
       (fun p : State Rel × List ℕ => decide (p.2.length=p.1.ports.length))
-      (encPair (encState encRel) (encList encNat)) encBool :=
+      (encProd (encState encRel) (encList encNat)) encBool :=
     ((ComputableInPolyTime.length_list encNat).comp hk).decide_eq'
       ((ComputableInPolyTime.length_list encNat).comp (encState_ports_polyTime encRel hi))
   exact ComputableInPolyTime.ite_decide hg hex hi

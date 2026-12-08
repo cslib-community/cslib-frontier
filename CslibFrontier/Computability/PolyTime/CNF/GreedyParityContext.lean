@@ -58,18 +58,18 @@ variable {C : Type} (encC : C ↪ List Bool)
 /-- Counter input: the pair `(c, rows)` of the framed context `c`, then the concatenation of the
 framed rows, each row a bit string written as is (`encBits`). -/
 abbrev encContextRows : C × List (List Bool) ↪ List Bool :=
-  encPair encC (encList encBits)
+  encProd encC (encList encBits)
 
 /-- Full selector input: context, unary width and tuple length, and retained rows. -/
 def encInput : (C × ℕ × ℕ × List (List Bool)) ↪ List Bool :=
-  encPair encC encSelectBestIn
+  encProd encC encSelectBestIn
 
 /-- Full greedy input: context, unary round parameter, width and tuple length, and rows. -/
 def encGreedyInput : (C × ℕ × ℕ × ℕ × List (List Bool)) ↪ List Bool :=
-  encPair encC encGreedyIn
+  encProd encC encGreedyIn
 
 /-- The original selector accumulator with the counter's runtime context retained. -/
-private def encAcc : (C × SelectBestAcc) ↪ List Bool := encPair encC encSelectBestAcc
+private def encAcc : (C × SelectBestAcc) ↪ List Bool := encProd encC encSelectBestAcc
 
 variable {encC}
 
@@ -86,7 +86,7 @@ private def augment (s : ℕ × C × SelectBestAcc) : C × List (List Bool) :=
   (s.2.1, augCandidateRows (s.1, s.2.2))
 
 private theorem augment_polyTime : ComputableInPolyTime (augment (C := C))
-    (encPair encNat (encAcc encC)) (encPair encC (encList encBits)) := by
+    (encProd encNat (encAcc encC)) (encProd encC (encList encBits)) := by
   have := computableInPolyTime_augCandidateRows
   fun_prop [augment, encAcc]
 
@@ -94,7 +94,7 @@ private def finish (p : (ℕ × C × SelectBestAcc) × ℕ) : C × SelectBestAcc
   (p.1.2.1, finishSelectBestStep ((p.1.1, p.1.2.2), p.2))
 
 private theorem finish_polyTime : ComputableInPolyTime (finish (C := C))
-    (encPair (encPair encNat (encAcc encC)) encNat) (encAcc encC) := by
+    (encProd (encProd encNat (encAcc encC)) encNat) (encAcc encC) := by
   have := computableInPolyTime_finishSelectBestStep
   fun_prop [finish, encAcc]
 
@@ -103,8 +103,8 @@ private def step (count : C × List (List Bool) → ℕ)
   (s.2.1, selectBestStep (fun rows => count (s.2.1, rows)) (s.1, s.2.2))
 
 private noncomputable def stepCertificate {count : C × List (List Bool) → ℕ}
-    (cCount : NativeCertificate count (encPair encC (encList encBits)) encNat) :
-    NativeCertificate (step count) (encPair encNat (encAcc encC)) (encAcc encC) :=
+    (cCount : NativeCertificate count (encProd encC (encList encBits)) encNat) :
+    NativeCertificate (step count) (encProd encNat (encAcc encC)) (encAcc encC) :=
   let cId := NativeCertificate.linear (ComputableInO.of_linear
     (.of_eq fun _ : ℕ × C × SelectBestAcc => rfl))
   ((NativeCertificate.ofPolyTime finish_polyTime).comp
@@ -151,7 +151,7 @@ private def extract (r : ℕ × C × SelectBestAcc) : List Bool :=
   r.2.2.2.2.elim (List.replicate r.2.2.1.1 false) Prod.fst
 
 private theorem extract_polyTime :
-    ComputableInPolyTime (extract (C := C)) (encPair encNat (encAcc encC)) encBits := by
+    ComputableInPolyTime (extract (C := C)) (encProd encNat (encAcc encC)) encBits := by
   fun_prop [extract]
 
 private theorem selectCertificate_eq (count : C × List (List Bool) → ℕ)
@@ -182,7 +182,7 @@ private def appendRow (p : (C × ℕ × ℕ × List (List Bool)) × List Bool) :
   (p.1.1, p.1.2.1, p.1.2.2.1, p.1.2.2.2 ++ [p.2])
 
 private theorem appendRow_polyTime : ComputableInPolyTime (appendRow (C := C))
-    (encPair (encInput encC) encBits) (encInput encC) := by
+    (encProd (encInput encC) encBits) (encInput encC) := by
   fun_prop [appendRow, encInput, encSelectBestIn]
 
 private def outerStep (count : C × List (List Bool) → ℕ)
@@ -199,7 +199,7 @@ private theorem outerStep_iterate (count : C × List (List Bool) → ℕ) (c : C
   | succ i ih => rw [Function.iterate_succ_apply', ih, outerStep, greedyParityRowsAt_succ]
 
 private noncomputable def outerCertificate {count : C × List (List Bool) → ℕ}
-    (cCount : NativeCertificate count (encPair encC (encList encBits)) encNat) :
+    (cCount : NativeCertificate count (encProd encC (encList encBits)) encNat) :
     NativeCertificate (outerStep count) (encInput encC) (encInput encC) :=
   let cId := NativeCertificate.linear (ComputableInO.of_linear
     (.of_eq fun _ : C × ℕ × ℕ × List (List Bool) => rfl))
@@ -257,7 +257,7 @@ private theorem input_le (c : C) (m P : ℕ) (rows : List (List Bool)) :
     m ≤ (encInput encC (c, m, P, rows)).length ∧
     P ≤ (encInput encC (c, m, P, rows)).length ∧
     (encList encBits rows).length ≤ (encInput encC (c, m, P, rows)).length := by
-  simp only [encInput, encSelectBestIn, length_encPair, encUnary_apply, List.length_replicate]
+  simp only [encInput, encSelectBestIn, length_encProd, encUnary_apply, List.length_replicate]
   exact ⟨by omega, by omega, by omega, by omega⟩
 
 section
@@ -354,8 +354,8 @@ private theorem AdditiveBounds.computableInO {f : α → β} {c : NativeCertific
 end
 
 private theorem select_bounds {count : C × List (List Bool) → ℕ}
-    (cCount : NativeCertificate count (encPair encC (encList encBits)) encNat)
-    (hSpace : PolyBounded (fun r => (encPair encC (encList encBits) r).length) cCount.space) :
+    (cCount : NativeCertificate count (encProd encC (encList encBits)) encNat)
+    (hSpace : PolyBounded (fun r => (encProd encC (encList encBits) r).length) cCount.space) :
     AdditiveBounds (selectCertificate cCount)
       (fun a => candidateTupleCount a.2.1 a.2.2.1 + 1)
       (fun a R => ∀ j ≤ candidateTupleCount a.2.1 a.2.2.1,
@@ -375,15 +375,15 @@ private theorem select_bounds {count : C × List (List Bool) → ℕ}
       (fun _ => le_rfl)).comp_ofPolyTime (fun _ => le_rfl) finish_polyTime
   have hRound : AdditiveBounds (IndexFold.roundCertificate (stepCertificate cCount))
       (fun _ => 1) (fun s R => cCount.time (augment s) ≤ R) :=
-    ⟨fun p => (encPair encNat (encAcc encC) p).length + ((encNat p.1).length + 1) ^ 2 + Ps p,
+    ⟨fun p => (encProd encNat (encAcc encC) p).length + ((encNat p.1).length + 1) ^ 2 + Ps p,
       by growth_poly, fun p => ⟨by
       have := (hBs p).1; have : (encNat p.1).length + 1 ≤ ((encNat p.1).length + 1) ^ 2 := by
         rw [sq]; nlinarith
-      change (encPair encNat (encAcc encC) p).length + ((encNat p.1).length + 1) +
+      change (encProd encNat (encAcc encC) p).length + ((encNat p.1).length + 1) +
         (stepCertificate cCount).space p ≤ _; dsimp only; omega,
       fun R hR => by
         have h := (hBs p).2 R hR; rw [one_mul] at h ⊢
-        change (encPair encNat (encAcc encC) p).length + ((encNat p.1).length + 1) ^ 2 +
+        change (encProd encNat (encAcc encC) p).length + ((encNat p.1).length + 1) ^ 2 +
           (stepCertificate cCount).time p ≤ _; dsimp only; omega⟩⟩
   let qSys (L : ℕ) := pSp (5 * L + 2); let vBound (L : ℕ) := cOut * (qSys L + 1)
   let bAcc (L : ℕ) := 12 * L + vBound L + 7; let lIdx (L : ℕ) := 2 * L * L + 1
@@ -392,7 +392,7 @@ private theorem select_bounds {count : C × List (List Bool) → ℕ}
       (fun a => bFull (encInput encC a).length) :=
     .of_polynomiallyBounded _ (by dsimp only [bFull, lIdx, bAcc, vBound, qSys]; fun_prop)
   have hbFull : ∀ a : C × ℕ × ℕ × List (List Bool), ∀ j ≤ countIn a,
-      (encPair encNat (encAcc encC) ((IndexFold.step (step count))^[j] (0, initIn a))).length ≤
+      (encProd encNat (encAcc encC) ((IndexFold.step (step count))^[j] (0, initIn a))).length ≤
         bFull (encInput encC a).length := by
     rintro ⟨c, m, P, rows⟩ j hj
     obtain ⟨hc_le, hm_le, hP_le, hrows_le⟩ := input_le (encC := encC) c m P rows
@@ -409,7 +409,7 @@ private theorem select_bounds {count : C × List (List Bool) → ℕ}
         bAcc L := by
       have hb := length_encSelectBestAcc_run_le (fun r => count (c, r)) m P j rows
         (fun i _ => hv_i i)
-      simp only [run_eq, encAcc, length_encPair]; dsimp only [bAcc]; omega
+      simp only [run_eq, encAcc, length_encProd]; dsimp only [bAcc]; omega
     exact (IndexFold.length_run_le (step count) (c, (m, P), rows, none) hj hbAcc).trans
       (by dsimp only [bFull]; omega)
   have hLoop := AdditiveBounds.iterate
@@ -460,7 +460,7 @@ private theorem greedy_input_le (c : C) (n m P : ℕ) (rows : List (List Bool)) 
     m ≤ (encGreedyInput encC (c, n, m, P, rows)).length ∧
     P ≤ (encGreedyInput encC (c, n, m, P, rows)).length ∧
     (encList encBits rows).length ≤ (encGreedyInput encC (c, n, m, P, rows)).length := by
-  simp only [encGreedyInput, encGreedyIn, encSelectBestIn, length_encPair,
+  simp only [encGreedyInput, encGreedyIn, encSelectBestIn, length_encProd,
     encUnary_apply, List.length_replicate]
   exact ⟨by omega, by omega, by omega, by omega, by omega⟩
 
@@ -491,7 +491,7 @@ private theorem greedy_bounds {count : C × List (List Bool) → ℕ}
     obtain ⟨hc_le, hn_le, hm_le, hP_le, hrows0_le⟩ := greedy_input_le (encC := encC) c n m P rows₀
     set L := (encGreedyInput encC (c, n, m, P, rows₀)).length
     dsimp only [roundCount, outerInit] at hi ⊢
-    simp only [outerStep_iterate, encInput, encSelectBestIn, length_encPair,
+    simp only [outerStep_iterate, encInput, encSelectBestIn, length_encProd,
       encUnary_apply, List.length_replicate, length_encList_greedyParityRowsAt]
     have hgrow : i * (2 * m + 1) ≤ (3 * L) * (2 * L + 1) :=
       Nat.mul_le_mul (by omega) (by omega)
@@ -578,13 +578,13 @@ private theorem unitCounter_space {countSys : List (List Bool) → ℕ}
 
 /-- Re-encode a fixed-counter input as a unit-context input. -/
 private theorem unitInput {α : Type} (enc : α ↪ List Bool) :
-    ComputableInO (fun a : α => ((), a)) enc (encPair encUnit enc)
+    ComputableInO (fun a : α => ((), a)) enc (encProd encUnit enc)
       (fun a => (enc a).length + (enc a).length) (fun a => (enc a).length + (enc a).length) :=
   (ComputableInO.const ()).prod ComputableInO.id'
 
 private theorem length_unitInput {α : Type} (enc : α ↪ List Bool) (a : α) :
-    (encPair encUnit enc ((), a)).length = (enc a).length + 1 := by
-  simp only [length_encPair, encUnit_apply, List.length_nil]; omega
+    (encProd encUnit enc ((), a)).length = (enc a).length + 1 := by
+  simp only [length_encProd, encUnit_apply, List.length_nil]; omega
 
 /-- **Fixed-counter per-round `ComputableInO` time and polynomial-workspace bound for
 `selectBestTestRow`** (with `countSys` and `cCount` fixed before runtime inputs `(m, P, rows)`). -/

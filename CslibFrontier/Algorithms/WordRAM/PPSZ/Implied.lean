@@ -355,7 +355,7 @@ theorem incD_spec (t : List ℕ) (y : Data 32) (hf : ImpFrame w φ τ x b C Tb s
       (∀ t', nextSection (List.replicate s (clauseAddrs C φ)) t = some t' →
         z.regs contO = 1 ∧ HoldsList Db t' z.mem) ∧
       (nextSection (List.replicate s (clauseAddrs C φ)) t = none → z.regs contO = 0) := by
-  obtain ⟨hlen, hA⟩ := mem_sections_replicate.mp ht
+  obtain ⟨hlen, hA⟩ := List.mem_sections_replicate.mp ht
   refine odometer_step_spec (by decide) hf ?_
   obtain ⟨z, hz, hzf, hzm, hzs, hzn⟩ := incDLoop_spec t (y.set jR 0) (hf.set (by decide) 0)
     (by simp [hlen]) hA (by simpa using hl)
@@ -414,7 +414,7 @@ theorem initE_spec (t : List ℕ) (y : Data 32) (hf : ImpFrame w φ τ x b C Tb 
       (∀ a, a < Db + s ∨ Db + 2 * s ≤ a → z.mem a = y.mem a) ∧
       HoldsList (Db + s) (t.map (· + 1)) z.mem ∧
       z.regs sat = (t.all fun a => (clauseOf C φ a).length != 0).toNat := by
-  obtain ⟨hlen, hA⟩ := mem_sections_replicate.mp ht
+  obtain ⟨hlen, hA⟩ := List.mem_sections_replicate.mp ht
   have hcl_le := hf.clauses_le
   wram_exec [initE, initELoop, hf.one_eq, hf.zero_eq]
   wram_fold (fun rest z => z.regs jR + rest.length = s ∧
@@ -552,7 +552,7 @@ theorem incE_spec (t e : List ℕ) (y : Data 32) (hf : ImpFrame w φ τ x b C Tb
       (∀ e', nextSection (t.map (litAddrs C φ)) e = some e' →
         z.regs contI = 1 ∧ HoldsList (Db + s) e' z.mem) ∧
       (nextSection (t.map (litAddrs C φ)) e = none → z.regs contI = 0) := by
-  obtain ⟨hlen, hA⟩ := mem_sections_replicate.mp ht
+  obtain ⟨hlen, hA⟩ := List.mem_sections_replicate.mp ht
   refine odometer_step_spec (by decide) hf ?_
   obtain ⟨z, hz, hzf, hzm, hzs, hzn⟩ := incELoop_spec t e (y.set jR 0) (hf.set (by decide) 0)
     (by simp [hlen]) hA (by simpa using hl) (by simpa using hle) he
@@ -880,7 +880,7 @@ theorem litOk_congr {t : List ℕ} (ht : t ∈ (List.replicate s (clauseAddrs C 
     (hle : C + (encodeClauses φ).length ≤ Db) (hTb : Tb + n ≤ Db) (hm : ∀ a < Db, m₂ a = m₁ a)
     {e : List ℕ} (he : e ∈ (t.map (litAddrs C φ)).sections) :
     litOk m₂ Tb x b e = litOk m₁ Tb x b e := by
-  obtain ⟨-, htA⟩ := mem_sections_replicate.mp ht
+  obtain ⟨-, htA⟩ := List.mem_sections_replicate.mp ht
   have hlt : ∀ p ∈ e, p < Db := fun p hp => by
     obtain ⟨a, ha, hpa⟩ := mem_litAddrs_of_mem_sections he hp
     have := lt_of_mem_litAddrs (htA a ha) hpa
@@ -904,7 +904,7 @@ private theorem innerLoop_spec (t : List ℕ)
       ImpFrame w φ τ x b C Tb s Db z ∧
       (∀ a, a < Db + s ∨ Db + 2 * s ≤ a → z.mem a = y.mem a) ∧
       z.regs sat = ((e :: xs).any (litOk y.mem Tb x b)).toNat := by
-  obtain ⟨htlen, htA⟩ := mem_sections_replicate.mp ht
+  obtain ⟨htlen, htA⟩ := List.mem_sections_replicate.mp ht
   have he' := hmem e (by simp)
   have hcond : (Cond.lt zero contI).Holds y := by simp [Cond.holds_lt, hf.zero_eq, hc]
   have hlen : e.length = s := by rw [List.mem_sections_length he', List.length_map, htlen]
@@ -960,7 +960,7 @@ theorem innerSearch_spec (t : List ℕ) (ht : t ∈ (List.replicate s (clauseAdd
       ImpFrame w φ τ x b C Tb s Db z ∧
       (∀ a, a < Db + s ∨ Db + 2 * s ≤ a → z.mem a = y.mem a) ∧
       z.regs sat = ((t.map (litAddrs C φ)).sections.any (litOk y.mem Tb x b)).toNat := by
-  obtain ⟨htlen, htA⟩ := mem_sections_replicate.mp ht
+  obtain ⟨htlen, htA⟩ := List.mem_sections_replicate.mp ht
   have hcount : (t.map (litAddrs C φ)).sections.length ≤ (encodeClauses φ).length ^ s := by
     have := length_sections_le (m := (encodeClauses φ).length) (L := t.map (litAddrs C φ))
       (by
@@ -1079,7 +1079,7 @@ private theorem outerLoop_spec (xs : List (List ℕ)) (t : List ℕ) (y : Data 3
     exact ⟨by simp only [outerIter] at hiter ⊢; omega, by struct_frame hz₁f,
       fun a ha => by mem_frame, by wram_simp [hz₁s]; simp [hok]⟩
   · wram_exec [hz₁s, hok, hf.zero_eq]
-    have htlen := (mem_sections_replicate.mp ht).1
+    have htlen := (List.mem_sections_replicate.mp ht).1
     wram_call (incD_spec t _ hz₁f ht (by wram_simp; ram_keep hl using hz₁m)) framed
       with v₂ m₂ ⟨hz₂f, hz₂m, hz₂s, hz₂n⟩
     match hxs : xs with
@@ -1216,7 +1216,7 @@ theorem impScan_spec (y : Data 32) (hf : ImpFrame w φ τ x b C Tb s Db y) :
       rw [Bool.eq_iff_iff]
       simp only [List.all_eq_true, Bool.not_eq_true', List.any_eq_false]
       refine forall₂_congr fun D hD => ?_
-      have hD' := (mem_sections_replicate.mp hD).2
+      have hD' := (List.mem_sections_replicate.mp hD).2
       have hmap : (D.map fun p => List.range' (p + 1) (y.mem p)) =
           D.map (litAddrs C (c₀ :: φ')) :=
         List.map_congr_left fun p hp => by

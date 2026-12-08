@@ -51,7 +51,7 @@ private theorem feasibilityWitnessTest_mem (C : Controlled P enc a) (E : Decoder
     (hd : ComputableInPolyTime d enc encNat) :
     (fun (w, word) => decide
       (criticalFeasibilityDeterminant (ell := d w + 1) (by omega) (C.massExponent w) (P w)
-        (hdegree w) word < 0)) ∈ CountingFunction (a + 24) (encPair enc encBits) encBool := by
+        (hdegree w) word < 0)) ∈ CountingFunction (a + 24) (encProd enc encBits) encBool := by
   have hf := fst enc encBits
   have hdecode := decodeCriticalFeasibilityWitness_polyTime.comp (snd enc encBits)
   let C' := C.preprocess Prod.fst hf
@@ -120,7 +120,7 @@ from lean-canny's `BoundedTwoTestDecision` at `970f28a5ecefc1327402ade16c068aa4b
 theorem boundedFeasibilityTests_mem {n₁ n₂ : α × List Bool → ℕ}
     {P₁ : (q : α × List Bool) → MvPolynomial (Fin (n₁ q)) ℤ}
     {P₂ : (q : α × List Bool) → MvPolynomial (Fin (n₂ q)) ℤ}
-    (C₁ : Controlled P₁ (encPair enc encBits) a) (C₂ : Controlled P₂ (encPair enc encBits) a)
+    (C₁ : Controlled P₁ (encProd enc encBits) a) (C₂ : Controlled P₂ (encProd enc encBits) a)
     (E : Decoder enc) (width : α → ℕ) (hw : ComputableInPolyTime width enc encUnary) :
     {w | ∃ word : List Bool, word.length = width w ∧
       (∃ x : Fin (n₁ (w, word)) → ℝ, eval₂ (Int.castRingHom ℝ) x (P₁ (w, word)) = 0) ∧

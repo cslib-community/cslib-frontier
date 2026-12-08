@@ -100,15 +100,15 @@ variable names to unary. -/
 @[fun_prop]
 theorem computableInPolyTime_incidenceGraph (enc : V ↪ List Bool) :
     ComputableInPolyTime (incidenceGraph (V := V))
-      (encList (encList (encPair enc encBool))) encGraph := by
+      (encList (encList (encProd enc encBool))) encGraph := by
   have hd := CNF.computableInPolyTime_distinctVars enc
   have ho := Cslib.Logic.PL.computableInPolyTime_occurrences enc
   have hu : ComputableInPolyTime (fun φ : CNF V =>
       (List.range (φ.distinctVars.length + φ.length),
         (Cslib.Logic.PL.occurrences φ).map fun o =>
           (φ.distinctVars.idxOf o.lit.1, φ.distinctVars.length + o.clause)))
-      (encList (encList (encPair enc encBool)))
-      (encPair (encList encUnary) (encList (encPair encUnary encUnary))) := by fun_prop
+      (encList (encList (encProd enc encBool)))
+      (encProd (encList encUnary) (encList (encProd encUnary encUnary))) := by fun_prop
   open ComputableInPolyTime in
   have hc := (encGraph_mk_polyTime ((map unary_to_binary).comp (fst _ _))
     ((map ((unary_to_binary.comp (fst _ _)).prod (unary_to_binary.comp (snd _ _)))).comp

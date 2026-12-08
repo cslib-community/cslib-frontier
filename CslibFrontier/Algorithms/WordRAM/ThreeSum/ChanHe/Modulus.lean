@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Search
 import CslibFrontier.Algorithms.ThreeSum.ChanHe.SelectorBounds
 import CslibFrontier.Computability.GenericRAM.Signed.Fits
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
 # Native setup of the two Chan–He prime searches
@@ -155,16 +155,6 @@ def budget (x : Data 64) : ℕ :=
     (n + 1) ^ 2 * (3 * x.regs digits + x.regs CollisionTest.card + 1) +
     x.regs Search.limit ^ 2 + x.regs Search.limit + 100
 
-private theorem length_le_sum (x : Data 64) (j : Fin 3) : x.regs (CountCall.length j) ≤
-    x.regs (CountCall.length 0) + x.regs (CountCall.length 1) +
-      x.regs (CountCall.length 2) := by
-  fin_cases j <;> dsimp [CountCall.length] <;> omega
-
-private theorem source_le_sum (x : Data 64) (j : Fin 3) : x.regs (CountCall.source j) ≤
-    x.regs (CountCall.source 0) + x.regs (CountCall.source 1) +
-      x.regs (CountCall.source 2) := by
-  fin_cases j <;> dsimp [CountCall.source] <;> omega
-
 private theorem budget_bounds (x : Data 64) (j : Fin 3) :
     x.regs (CountCall.source j) + x.regs (CountCall.length j) ≤ budget x ∧
     x.regs CountCall.scratch + x.regs (CountCall.length j) ≤ budget x ∧
@@ -178,28 +168,39 @@ private theorem budget_bounds (x : Data 64) (j : Fin 3) :
   let n := x.regs (CountCall.length 0) + x.regs (CountCall.length 1) +
     x.regs (CountCall.length 2)
   let poly := (n + 1) ^ 2 * (3 * x.regs digits + x.regs CollisionTest.card + 1)
-  have hn : x.regs (CountCall.length j) ≤ n := length_le_sum x j
-  have hs := source_le_sum x j
-  have hsq := Nat.pow_le_pow_left hn 2
+  have hn : x.regs (CountCall.length j) ≤ n := by
+    fin_cases j <;> dsimp [CountCall.length, n] <;> omega
+  have hs : x.regs (CountCall.source j) ≤ x.regs (CountCall.source 0) +
+      x.regs (CountCall.source 1) + x.regs (CountCall.source 2) := by
+    fin_cases j <;> dsimp [CountCall.source] <;> omega
   have hexp : (n + 1) ^ 2 = n ^ 2 + 2 * n + 1 := by ring
+  have hsq : x.regs (CountCall.length j) ^ 2 ≤ n ^ 2 := Nat.pow_le_pow_left hn 2
   have hpoly : (n + 1) ^ 2 ≤ poly := Nat.le_mul_of_pos_right _ (by omega)
   have hrhs : 3 * x.regs digits + x.regs CollisionTest.card + 1 ≤ poly :=
     Nat.le_mul_of_pos_left _ (by positivity)
-  have hsquare : x.regs (CountCall.length j) ^ 2 ≤ (n + 1) ^ 2 := by omega
   have hcard : x.regs (CountCall.length j) ^ 2 * x.regs CollisionTest.card ≤ poly :=
-    Nat.mul_le_mul hsquare (by omega)
+    Nat.mul_le_mul (by omega) (by omega)
   have hcut : 3 * x.regs digits * x.regs (CountCall.length j) ^ 2 ≤ poly :=
-    Nat.mul_comm _ (x.regs (CountCall.length j) ^ 2) ▸ Nat.mul_le_mul hsquare (by omega)
+    Nat.mul_comm _ (x.regs (CountCall.length j) ^ 2) ▸ Nat.mul_le_mul (by omega) (by omega)
   dsimp only [budget, poly, n] at *
   omega
 
-private theorem same_length {x y : Data 64} (h : Same x y) (j : Fin 3) :
-    y.regs (CountCall.length j) = x.regs (CountCall.length j) :=
-  h.1 _ (by dsimp [Parameter, CountCall.length]; omega)
+private theorem preserves_param : ∀ i : Fin 64, Parameter i → program.Preserves i := by
+  decide +kernel
 
-private theorem same_source {x y : Data 64} (h : Same x y) (j : Fin 3) :
-    y.regs (CountCall.source j) = x.regs (CountCall.source j) :=
-  h.1 _ (by dsimp [Parameter, CountCall.source]; omega)
+private theorem same_regs {x y : Data 64} (hy : Same x y) :
+    (∀ j, y.regs (CountCall.length j) = x.regs (CountCall.length j)) ∧
+    (∀ j, y.regs (CountCall.source j) = x.regs (CountCall.source j)) ∧
+    y.regs CountCall.scratch = x.regs CountCall.scratch ∧
+    y.regs CountCall.histogram = x.regs CountCall.histogram ∧
+    y.regs Search.limit = x.regs Search.limit ∧
+    y.regs Search.primes = x.regs Search.primes ∧
+    y.regs CollisionTest.card = x.regs CollisionTest.card ∧
+    y.regs digits = x.regs digits :=
+  ⟨fun j => hy.1 _ (by dsimp [Parameter, CountCall.length]; omega),
+   fun j => hy.1 _ (by dsimp [Parameter, CountCall.source]; omega),
+   hy.1 _ (by decide), hy.1 _ (by decide), hy.1 _ (by decide),
+   hy.1 _ (by decide), hy.1 _ (by decide), hy.1 _ (by decide)⟩
 
 private theorem same_input {x y : Data 64} {values : Fin 3 → ℕ → ℤ} (hy : Same x y)
     (hsk : ∀ j, x.regs (CountCall.source j) + x.regs (CountCall.length j) ≤
@@ -207,34 +208,11 @@ private theorem same_input {x y : Data 64} {values : Fin 3 → ℕ → ℤ} (hy 
     (hinput : ∀ j i, i < x.regs (CountCall.length j) →
       x.mem (x.regs (CountCall.source j) + i) = encode (values j i)) :
     ∀ j i, i < y.regs (CountCall.length j) →
-      y.mem (y.regs (CountCall.source j) + i) = encode (values j i) := by
-  intro j i hi
-  rw [same_length hy] at hi
-  rw [same_source hy, hy.2 _ (by have := hsk j; omega)]
+      y.mem (y.regs (CountCall.source j) + i) = encode (values j i) := fun j i hi => by
+  obtain ⟨hl, hs, -⟩ := same_regs hy
+  rw [hl] at hi
+  rw [hs, hy.2 _ (by have := hsk j; omega)]
   exact hinput j i hi
-
-private structure LocalFits (w : ℕ) (x : Data 64) : Prop where
-  source : ∀ j, Fits (w + 2) (x.regs (CountCall.source j) + x.regs (CountCall.length j))
-  scratch : ∀ j, Fits (w + 2) (x.regs CountCall.scratch + x.regs (CountCall.length j))
-  histogram : Fits (w + 2) (x.regs CountCall.histogram + x.regs Search.limit ^ 2)
-  bitmap : Fits (w + 2) (x.regs Search.primes + (x.regs Search.limit + 1))
-  limit : Fits (w + 2) (x.regs Search.limit + 3)
-  total : ∀ j, Fits (w + 2)
-    (x.regs (CountCall.length j) ^ 2 + x.regs (CountCall.length j) + 1)
-  product : ∀ j, Fits (w + 2) (x.regs (CountCall.length j) ^ 2 * x.regs CollisionTest.card)
-  cutoff : ∀ j, Fits (w + 2) (3 * x.regs digits * x.regs (CountCall.length j) ^ 2)
-  triple : Fits (w + 2) (3 * x.regs digits)
-  three : Fits (w + 2) 3
-
-private theorem localFits_of_budget {w : ℕ} (x : Data 64) (h : Fits (w + 2) (budget x)) :
-    LocalFits w x := by
-  have hb := budget_bounds x 0
-  exact ⟨fun j => h.of_le (budget_bounds x j).1, fun j => h.of_le (budget_bounds x j).2.1,
-    h.of_le hb.2.2.1, h.of_le hb.2.2.2.1, h.of_le hb.2.2.2.2.1,
-    fun j => h.of_le (budget_bounds x j).2.2.2.2.2.1,
-    fun j => h.of_le (budget_bounds x j).2.2.2.2.2.2.1,
-    fun j => h.of_le (budget_bounds x j).2.2.2.2.2.2.2.1,
-    h.of_le hb.2.2.2.2.2.2.2.2.1, h.of_le hb.2.2.2.2.2.2.2.2.2⟩
 
 /-- One search with its factor bounded by the largest candidate. -/
 def searchTime (x : Data 64) : ℕ :=
@@ -244,7 +222,7 @@ def searchTime (x : Data 64) : ℕ :=
 
 private theorem exec_search {w : ℕ} (x y : Data 64) (values : Fin 3 → ℕ → ℤ)
     (hmod : GenericRAM.Signed.Fits w ((x.regs Search.limit ^ 2 : ℕ) : ℤ))
-    (hfits : LocalFits w x) (hy : Same x y)
+    (hbudget : Fits (w + 2) (budget x)) (hy : Same x y)
     (hfactor : 0 < y.regs Search.factor) (hfactorle : y.regs Search.factor ≤ x.regs Search.limit)
     (hbefore : x.regs Search.primes + (x.regs Search.limit + 1) ≤ x.regs CountCall.scratch)
     (hbitmap : ∀ q ≤ x.regs Search.limit,
@@ -263,87 +241,28 @@ private theorem exec_search {w : ℕ} (x y : Data 64) (values : Fin 3 → ℕ �
         coll ((Finset.range (x.regs (CountCall.length j))).image (values j))
           (y.regs Search.factor * q) * x.regs CollisionTest.card ≤
             y.regs (CollisionTest.threshold j)} := by
-  have hl := same_length hy
-  have hs := same_source hy
-  have hk : y.regs CountCall.scratch = x.regs CountCall.scratch := hy.1 _ (by decide)
-  have hd : y.regs CountCall.histogram = x.regs CountCall.histogram := hy.1 _ (by decide)
-  have hm : y.regs Search.limit = x.regs Search.limit := hy.1 _ (by decide)
-  have hp : y.regs Search.primes = x.regs Search.primes := hy.1 _ (by decide)
-  have hc : y.regs CollisionTest.card = x.regs CollisionTest.card := hy.1 _ (by decide)
+  obtain ⟨hl, hs, hk, hd, hm, hp, hc, -⟩ := same_regs hy
+  have hb := budget_bounds x
   have hM : y.regs Search.factor * x.regs Search.limit ≤ x.regs Search.limit ^ 2 := by
     simpa only [pow_two] using Nat.mul_le_mul_right (x.regs Search.limit) hfactorle
-  have hybitmap (q : ℕ) (hq : q ≤ y.regs Search.limit) :
-      y.mem (y.regs Search.primes + q) = if q.Prime then 1 else 0 := by
-    rw [hp, hy.2 _ (by omega), hbitmap q (hm ▸ hq)]
-  obtain ⟨z, he, hr, hmem, ha⟩ := Search.exec y values hfactor
-    (by rw [hm]; exact hmod.of_natAbs_le hM)
-    (by simpa only [hm] using hfits.limit) (by simpa only [hp, hm] using hfits.bitmap)
+  obtain ⟨z, he, hr, hmem, ha⟩ := Search.exec (w := w) y values hfactor
+    (hm ▸ hmod.of_natAbs_le hM)
+    (by rw [hm]; fits [(hb 0).2.2.2.2.1])
+    (by rw [hp, hm]; fits [(hb 0).2.2.2.1])
     (by simpa only [hp, hm, hk] using hbefore)
-    hybitmap
-    (by simpa only [hl] using hvalues) (by simpa only [hs, hl] using hfits.source)
-    (by simpa only [hk, hl] using hfits.scratch)
-    (by rw [hd, hm]; exact hfits.histogram.of_le (Nat.add_le_add_left hM _))
-    (by simpa only [hl, pow_two] using hfits.total)
-    (by simpa only [hl, hc, pow_two] using hfits.product)
+    (fun q hq => by rw [hp, hy.2 _ (by omega)]; exact hbitmap q (hm ▸ hq))
+    (by simpa only [hl] using hvalues)
+    (fun j => by rw [hs, hl]; fits [(hb j).1])
+    (fun j => by rw [hk, hl]; fits [(hb j).2.1])
+    (by rw [hd, hm]; fits [(hb 0).2.2.1, hM])
+    (fun j => by rw [hl, ← pow_two]; fits [(hb j).2.2.2.2.2.1])
+    (fun j => by rw [hl, hc, ← pow_two]; fits [(hb j).2.2.2.2.2.2.1])
     (by simpa only [hs, hl, hk] using hsk) (by simpa only [hk, hl, hd] using hkd)
     (same_input hy hsk hinput) (by simpa only [hl] using hinj)
-  refine ⟨z, he.mono ?_, ?_, by simpa only [hm, hl, hc] using ha⟩
-  · simp only [hm, hl, searchTime]
-    gcongr
-  · refine ⟨fun i hi => ?_, fun a ha => (hmem a (hk ▸ ha)).trans (hy.2 a ha)⟩
-    rcases eq_or_ne i digits with rfl | hid
-    · exact (he.regs_eq (Search.preserves_caller _ (by decide))).trans (hy.1 _ hi)
-    · exact (hr i (by dsimp only [Parameter] at hi; omega)).trans (hy.1 i hi)
-
-private theorem same_set {x y : Data 64} (h : Same x y) (i : Fin 64)
-    (hi : ¬Parameter i) (v : ℕ) : Same x (y.set i v) := by
-  refine ⟨fun j hj => ?_, h.2⟩
-  have hji : j ≠ i := fun e => hi (e ▸ hj)
-  simpa only [Data.set_regs, Function.update_of_ne hji] using h.1 j hj
-
-private theorem firstSetup_preserves (i : Fin 64) (hi : Parameter i) :
-    firstSetup.Preserves i := by
-  fin_cases i <;> norm_num [Parameter, digits] at hi <;> decide
-
-private theorem secondSetup_preserves (i : Fin 64) (hi : Parameter i) :
-    secondSetup.Preserves i := by
-  fin_cases i <;> norm_num [Parameter, digits] at hi <;> decide
-
-private theorem exec_counts {w M : ℕ} (x y : Data 64) (values : Fin 3 → ℕ → ℤ)
-    (hM : 0 < M) (hMle : M ≤ x.regs Search.limit ^ 2)
-    (hmod : GenericRAM.Signed.Fits w ((x.regs Search.limit ^ 2 : ℕ) : ℤ))
-    (hfits : LocalFits w x) (hy : Same x y)
-    (hmodreg : y.regs CountCall.modulus = encode (M : ℤ))
-    (hvalues : ∀ j i, i < x.regs (CountCall.length j) → GenericRAM.Signed.Fits w (values j i))
-    (hsk : ∀ j, x.regs (CountCall.source j) + x.regs (CountCall.length j) ≤
-      x.regs CountCall.scratch)
-    (hkd : ∀ j, x.regs CountCall.scratch + x.regs (CountCall.length j) ≤
-      x.regs CountCall.histogram)
-    (hinput : ∀ j i, i < x.regs (CountCall.length j) →
-      x.mem (x.regs (CountCall.source j) + i) = encode (values j i))
-    (hinj : ∀ j, Set.InjOn (values j)
-      (↑(Finset.range (x.regs (CountCall.length j))) : Set ℕ)) :
-    ∃ z, ExecWithin (w + 2) CountTriple.program y z
-        (34 * (x.regs (CountCall.length 0) + x.regs (CountCall.length 1) +
-          x.regs (CountCall.length 2)) + 15 * M + 72) ∧ Same x z ∧
-      (∀ j, z.regs (CountCall.result j) = coll
-        ((Finset.range (x.regs (CountCall.length j))).image (values j)) M) ∧
-      ∀ i, ((28 ≤ i.val ∧ i.val < 37) ∨ 40 ≤ i.val) → z.regs i = y.regs i := by
-  have hl := same_length hy
-  have hs := same_source hy
-  have hk : y.regs CountCall.scratch = x.regs CountCall.scratch := hy.1 _ (by decide)
-  have hd : y.regs CountCall.histogram = x.regs CountCall.histogram := hy.1 _ (by decide)
-  obtain ⟨z, he, hv, hr, hmem⟩ := CountTriple.exec y values hM
-    (hmod.of_natAbs_le hMle) hmodreg (by simpa only [hl] using hvalues)
-    (by simpa only [hs, hl] using hfits.source)
-    (by simpa only [hk, hl] using hfits.scratch)
-    (by rw [hd]; exact hfits.histogram.of_le (Nat.add_le_add_left hMle _))
-    (by simpa only [hl, pow_two] using hfits.total)
-    (by simpa only [hs, hl, hk] using hsk) (by simpa only [hk, hl, hd] using hkd)
-    (same_input hy hsk hinput) (by simpa only [hl] using hinj)
-  refine ⟨z, by simpa only [hl] using he, ⟨fun i hi => (hr i ?_).trans (hy.1 i hi),
-    fun a ha => (hmem a (hk ▸ ha)).trans (hy.2 a ha)⟩, by simpa only [hl] using hv, hr⟩
-  rcases hi with hi | hi | rfl <;> first | omega | decide
+  refine ⟨z, he.mono (by simp only [hm, hl, searchTime]; gcongr),
+    ⟨fun i hi => (he.regs_eq (preserves_param i hi).2.1).trans (hy.1 i hi),
+      fun a ha => (hmem a (hk ▸ ha)).trans (hy.2 a ha)⟩,
+    by simpa only [hm, hl, hc] using ha⟩
 
 /-- Both searches, a baseline collision count, scalar setup and the final product. -/
 def cost (x : Data 64) : ℕ :=
@@ -394,68 +313,75 @@ theorem exec {w : ℕ} (x : Data 64) (values : Fin 3 → ℕ → ℤ)
   let q := secondP Q (x.regs digits) (S 0) (S 1) (S 2) p
   have hp : 1 ≤ p ∧ p ≤ x.regs Search.limit := selector_bounds (by omega) _
   have hq : 1 ≤ q ∧ q ≤ x.regs Search.limit := selector_bounds (by omega) _
-  have hfits := localFits_of_budget x hbudget
-  let a := firstState x
-  have ha : ExecWithin (w + 2) firstSetup x a 9 := exec_firstSetup x hfits.three hfits.triple
-    (fun j => (hfits.total j).of_le (by omega)) hfits.cutoff
-  have has : Same x a := ⟨fun i hi => ha.regs_eq (firstSetup_preserves i hi), fun _ _ => rfl⟩
-  have haf : a.regs Search.factor = 1 := by rfl
-  have hacut (j : Fin 3) : a.regs (CollisionTest.threshold j) =
-      3 * x.regs digits * x.regs (CountCall.length j) ^ 2 := by fin_cases j <;> rfl
-  obtain ⟨b, hb, hbs, hbp⟩ := exec_search x a values hmod hfits has
-    (by rw [haf]; omega) (by rw [haf]; omega) hbefore hbitmap hvalues hsk hkd hinput hinj
-  have hbanswer : b.regs Search.answer = p := by
-    simp only [haf, Nat.one_mul, hacut, hcard] at hbp
-    exact hbp.trans (first_selector x values hinj)
-  let c := ((b.set first p).set Search.two 2).set CountCall.modulus (2 * p)
-  have hpf : GenericRAM.Signed.Fits w (p : ℤ) :=
-    hmod.of_natAbs_le (hp.2.trans (Nat.le_self_pow two_ne_zero _))
+  have hb := budget_bounds x
+  have hple : p ≤ x.regs Search.limit ^ 2 := hp.2.trans (Nat.le_self_pow two_ne_zero _)
+  have hpf : GenericRAM.Signed.Fits w (p : ℤ) := hmod.of_natAbs_le hple
   have henc : encode (p : ℤ) = 2 * p := by simp [encode]
   have hencoded : Fits (w + 2) (2 * p) := henc ▸ (encode_fits hpf).mono (by omega)
-  have htwo : Fits (w + 2) 2 := hfits.three.of_le (by omega)
-  have hc : ExecWithin (w + 2)
-      (ram[ first ← Search.answer; Search.two ← #2; CountCall.modulus ← first * Search.two ])
-      b c 3 := by
-    dsimp only [c]
-    wram_exec [hbanswer, Nat.mul_comm _ 2]
-  have hcs : Same x c := same_set (same_set (same_set hbs first (by decide) _)
-    Search.two (by decide) _) CountCall.modulus (by decide) _
-  obtain ⟨d, hd, hds, hdcounts, hdr⟩ := exec_counts x c values (by omega)
-    (hp.2.trans (Nat.le_self_pow two_ne_zero _)) hmod hfits hcs henc.symm
-    hvalues hsk hkd hinput hinj
-  have hdvalue : d.regs first = p := by regs_frame
+  have h3 : Fits (w + 2) 3 := hbudget.of_le (hb 0).2.2.2.2.2.2.2.2.2
+  have h3d : Fits (w + 2) (3 * x.regs digits) := hbudget.of_le (hb 0).2.2.2.2.2.2.2.2.1
+  have hne_mid : ∀ i : Fin 64, Parameter i →
+      i ≠ first ∧ i ≠ Search.two ∧ i ≠ CountCall.modulus ∧ i ≠ output := by decide +kernel
+  have ha : ExecWithin (w + 2) firstSetup x (firstState x) 9 :=
+    exec_firstSetup x h3 h3d (fun j => by fits [(hb j).2.2.2.2.2.1])
+      (fun j => hbudget.of_le (hb j).2.2.2.2.2.2.2.1)
+  refine WP.exists_execWithin ?_
+  unfold program
+  wram_call ha
+  wram_call (exec_search x (firstState x) values hmod hbudget
+      ⟨fun i hi => ha.regs_eq (preserves_param i hi).1, fun _ _ => rfl⟩
+      (by change 0 < 1; omega) (by change 1 ≤ _; omega)
+      hbefore hbitmap hvalues hsk hkd hinput hinj) with b ⟨hbs, hbp⟩
+  have hbanswer : b.regs Search.answer = p := by
+    have hacut (j : Fin 3) : (firstState x).regs (CollisionTest.threshold j) =
+        3 * x.regs digits * x.regs (CountCall.length j) ^ 2 := by fin_cases j <;> rfl
+    simp only [show (firstState x).regs Search.factor = 1 from rfl, Nat.one_mul,
+      hacut, hcard] at hbp
+    exact hbp.trans (first_selector x values hinj)
+  wram_exec [hbanswer, hencoded, Nat.mul_comm, show Fits (w + 2) 2 by fits]
+  have hcs : Same x (((b.set first p).set Search.two 2).set CountCall.modulus (2 * p)) :=
+    ⟨fun i hi => by have h := hne_mid i hi; wram_simp [h.1, h.2.1, h.2.2.1, hbs.1 i hi], hbs.2⟩
+  obtain ⟨hlc, hsc, hkc, hdc, -⟩ := same_regs hcs
+  wram_call (CountTriple.exec (w := w) _ values (by omega) hpf (by wram_simp [henc])
+      (by simpa only [hlc] using hvalues) (fun j => by rw [hsc, hlc]; fits [(hb j).1])
+      (fun j => by rw [hkc, hlc]; fits [(hb j).2.1]) (by rw [hdc]; fits [(hb 0).2.2.1, hple])
+      (fun j => by rw [hlc, ← pow_two]; fits [(hb j).2.2.2.2.2.1]) ..)
+      [hlc, hsc, hkc, hdc, hsk, hkd, hinj, same_input hcs hsk hinput]
+    with d ⟨hdcounts, hdr, hdm⟩
+  have hds : Same x d := ⟨fun i hi => (hdr i (by
+      rcases hi with h | h | rfl <;> first | omega | decide)).trans (hcs.1 i hi),
+    fun a ha' => (hdm a (hkc ▸ ha')).trans (hcs.2 a ha')⟩
   have hddigits : d.regs digits = x.regs digits := hds.1 _ (by decide)
-  have hcoll (j : Fin 3) : coll (S j) p ≤ x.regs (CountCall.length j) ^ 2 :=
-    (coll_le_sq _ _).trans
-      (Nat.pow_le_pow_left (Finset.card_image_le.trans_eq (Finset.card_range _)) 2)
-  let e := secondState d
-  have he : ExecWithin (w + 2) secondSetup d e 6 := exec_secondSetup d hfits.three
-    (hddigits.symm ▸ hfits.triple) fun j => by
-      simpa only [hddigits, hdcounts] using (hfits.cutoff j).of_le (Nat.mul_le_mul_left _ (hcoll j))
-  have hes : Same x e := ⟨fun i hi => (he.regs_eq (secondSetup_preserves i hi)).trans
-    (hds.1 i hi), hds.2⟩
-  have hecut (j : Fin 3) : e.regs (CollisionTest.threshold j) =
+  have he : ExecWithin (w + 2) secondSetup d (secondState d) 6 :=
+    exec_secondSetup d h3 (hddigits.symm ▸ h3d) fun j => by
+      rw [hddigits, hdcounts j, hlc j]
+      have hcoll : coll (S j) p ≤ x.regs (CountCall.length j) ^ 2 := (coll_le_sq _ _).trans
+        (Nat.pow_le_pow_left (Finset.card_image_le.trans_eq (Finset.card_range _)) 2)
+      exact hbudget.of_le ((Nat.mul_le_mul_left _ hcoll).trans (hb j).2.2.2.2.2.2.2.1)
+  wram_call he
+  have hfirst : (secondState d).regs first = p := by
+    change d.regs first = p; rw [hdr first (by decide)]; wram_simp
+  refine WP.seq ?_
+  wram_call (exec_search x (secondState d) values hmod hbudget
+      ⟨fun i hi => (he.regs_eq (preserves_param i hi).2.2.2.2.1).trans (hds.1 i hi), hds.2⟩
+      (by change d.regs first > 0; exact hfirst.symm ▸ hp.1)
+      (by change d.regs first ≤ _; exact hfirst.symm ▸ hp.2)
+      hbefore hbitmap hvalues hsk hkd hinput hinj) framed with v₃ m₃ ⟨hfs, hfq⟩
+  have hecut (j : Fin 3) : (secondState d).regs (CollisionTest.threshold j) =
       3 * x.regs digits * coll (S j) p := by
-    rw [← hddigits, ← hdcounts]
+    rw [← hddigits, ← show d.regs (CountCall.result j) = coll (S j) p by
+      simpa only [hlc j] using hdcounts j]
     fin_cases j <;> rfl
-  have hefactor : e.regs Search.factor = p := hdvalue
-  obtain ⟨f, hf, hfs, hfq⟩ := exec_search x e values hmod hfits hes (hefactor.symm ▸ hp.1)
-    (hefactor.symm ▸ hp.2) hbefore hbitmap hvalues hsk hkd hinput hinj
-  have hfanswer : f.regs Search.answer = q := by
-    simpa only [hefactor, hecut, hcard, forall_three, q, secondP] using hfq
-  have hfvalue : f.regs first = p :=
-    (hf.regs_eq (Search.preserves_caller first (by decide))).trans hdvalue
-  have hprod : Fits (w + 2) (f.regs first * f.regs Search.answer) :=
-    hfvalue.symm ▸ hfanswer.symm ▸ hfits.histogram.of_le
-      (by simpa only [pow_two] using (Nat.mul_le_mul hp.2 hq.2).trans (Nat.le_add_left _ _))
-  have hfinish : ExecWithin (w + 2) (ram[ output ← first * Search.answer ]) f
-      (f.set output (p * q)) 1 := by
-    simpa only [BinOp.eval, hfvalue, hfanswer] using
-      (ExecWithin.bin (f := .mul) (d := output) (i := first) (j := Search.answer) hprod)
-  have hsame : Same x (f.set output (p * q)) := same_set hfs output (by decide) _
-  exact ⟨f.set output (p * q),
-    (ha.seq (hb.seq (hc.seq (hd.seq (he.seq (hf.seq hfinish)))))).mono (by dsimp [cost]; omega),
-    hsame.1, hsame.2, by simpa +decide [output, first] using hfvalue, rfl⟩
+  have hfanswer : v₃ Search.answer = q := by
+    simpa only [show (secondState d).regs Search.factor = p from hfirst, hecut, hcard,
+      forall_three, q, secondP] using hfq
+  have hprod : Fits (w + 2) (p * q) :=
+    hbudget.of_le ((show p * q ≤ x.regs Search.limit ^ 2 by
+      simpa only [pow_two] using Nat.mul_le_mul hp.2 hq.2).trans (by have := (hb 0).2.2.1; omega))
+  wram_exec [hfanswer, hfirst, hprod]
+  refine ⟨by simp only [(same_regs hbs).1, cost]; omega,
+    fun i hi => by have := (hne_mid i hi).2.2.2; wram_simp [this, hfs.1 i hi],
+    hfs.2, by wram_simp [hfirst]; rfl, by wram_simp [hfirst]; rfl⟩
 
 /-- The finite selector program never reads the word width. -/
 theorem not_readsWidth : ¬program.ReadsWidth := by decide

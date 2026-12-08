@@ -46,13 +46,10 @@ private structure ElimLoopEnv where
   dom : ℕ
   orderPtr : ℕ
 
-private def ElimLoopEnv.equiv : ElimLoopEnv ≃ ℕ × ℕ where
-  toFun e := (e.dom, e.orderPtr)
-  invFun := fun (dom, orderPtr) => ⟨dom, orderPtr⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encElimLoopEnv : ElimLoopEnv where
+  dom : wordWords, orderPtr : wordWords
 
-private instance : WordEncoding ElimLoopEnv := .ofEquiv ElimLoopEnv.equiv
+private instance : WordEncoding ElimLoopEnv := ⟨2, encElimLoopEnv⟩
 
 /-- Loop-carried state tracking live descriptor/remaining arrays and cursors. -/
 structure ElimLoopState where
@@ -69,16 +66,12 @@ structure ElimLoopState where
   /-- Field `remLen` of `ElimLoopState`. -/
   remLen : ℕ
 
-/-- Product equivalence encoding `ElimLoopState` as words. -/
-@[expose] def ElimLoopState.equiv :
-    ElimLoopState ≃ ((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun s := (((((s.idx, s.scalar), s.livePtr), s.liveLen), s.remPtr), s.remLen)
-  invFun := fun (((((idx, scalar), livePtr), liveLen), remPtr), remLen) =>
-    ⟨idx, scalar, livePtr, liveLen, remPtr, remLen⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful six-word encoding of `ElimLoopState`. -/
+word_enc_structure encElimLoopState : ElimLoopState where
+  idx : wordWords, scalar : wordWords, livePtr : wordWords, liveLen : wordWords,
+  remPtr : wordWords, remLen : wordWords
 
-instance : WordEncoding ElimLoopState := .ofEquiv ElimLoopState.equiv
+instance : WordEncoding ElimLoopState := ⟨6, encElimLoopState⟩
 
 /-- Arguments for driving `elimOrderLoop` across an elimination order. -/
 structure ElimOrderArgs where
@@ -99,17 +92,12 @@ structure ElimOrderArgs where
   /-- Field `remLen` of `ElimOrderArgs`. -/
   remLen : ℕ
 
-/-- Product equivalence encoding `ElimOrderArgs` as words. -/
-@[expose] def ElimOrderArgs.equiv :
-    ElimOrderArgs ≃ ((((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun s := (((((((s.dom, s.orderPtr), s.orderLen), s.scalar), s.livePtr), s.liveLen), s.remPtr),
-    s.remLen)
-  invFun := fun (((((((dom, orderPtr), orderLen), scalar), livePtr), liveLen), remPtr), remLen) =>
-    ⟨dom, orderPtr, orderLen, scalar, livePtr, liveLen, remPtr, remLen⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful eight-word encoding of `ElimOrderArgs`. -/
+word_enc_structure encElimOrderArgs : ElimOrderArgs where
+  dom : wordWords, orderPtr : wordWords, orderLen : wordWords, scalar : wordWords,
+  livePtr : wordWords, liveLen : wordWords, remPtr : wordWords, remLen : wordWords
 
-instance : WordEncoding ElimOrderArgs := .ofEquiv ElimOrderArgs.equiv
+instance : WordEncoding ElimOrderArgs := ⟨8, encElimOrderArgs⟩
 
 private def elimOrderStep : ElimLoopEnv × ElimLoopState → Memory.Prog ElimLoopState :=
   fun ⟨env, st⟩ =>

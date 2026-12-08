@@ -38,7 +38,7 @@ The shared interactive execution core (`world`, `logSigning`, `runLoggedForger`,
 `liftOracleForger`, `worldRealize`, `worldGame`) realizes the forger's signing/hash interface and
 the verifier's hash interface inside a single `Cslib.Interactive.World` whose state is the shared
 random-oracle cache `List (Query × Digest)`, with local signing-pair logging `List (M × Sig)`.
-Projecting the pair log recovers `handler` (`runWith_world_runLoggedForger_liftOracleForger`), and
+Projecting the pair log recovers `handler` (`runWith_world_runLoggedForger`), and
 specializing the post-verification acceptance predicate yields:
 
 * `eufCmaGame`, which gates only the final forged message `msg` by `FreshOutputsOnFinalMessage`,
@@ -94,6 +94,7 @@ its forgery experiments are instances of `worldGame`.
   lookup, monotonicity, growth bounds, and deterministic replay for `oracle`.
 * `Cslib.Crypto.Protocols.ROMSignature.runWith_world_liftProver`,
   `Cslib.Crypto.Protocols.ROMSignature.runWith_world_liftVerify`,
+  `Cslib.Crypto.Protocols.ROMSignature.runWith_world_runLoggedForger`,
   `Cslib.Crypto.Protocols.ROMSignature.runWith_world_runLoggedForger_liftOracleForger`,
   `Cslib.Crypto.Protocols.ROMSignature.eval_world_worldRealize`,
   `Cslib.Crypto.Protocols.ROMSignature.eval_world_worldRealize_liftOracleForger`: exact execution
@@ -407,6 +408,22 @@ theorem runWith_world_liftVerify (scheme : Scheme PK SK M Sig Query Digest) (sk 
   congr 2 with x s : 2
   simp [world, sumHandler]
 
+/-- Projecting the signing-pair log of a probabilistic forger to its messages gives the run
+of the same forger under the message-logging handler, with the same final oracle cache. -/
+theorem runWith_world_runLoggedForger
+    (scheme : Scheme PK SK M Sig Query Digest) (sk : SK)
+    (forger : ProbOracleComp (ForgerSpec M Query Sig Digest) (M × Sig))
+    (cache : List (Query × Digest)) :
+    (ProbOracleComp.runWith (forgerWorldImpl scheme sk) (runLoggedForger forger) cache).map
+        (fun ⟨⟨msig, pairs⟩, cache'⟩ => (msig, (cache', pairs.map Prod.fst))) =
+      ProbOracleComp.runWith (handler scheme sk) forger (cache, []) := by
+  rw [runLoggedForger, ProbOracleComp.runWith_run_interpret, PMF.map_comp]
+  refine ProbOracleComp.runWith_map_state _ _
+    (fun (state : List (M × Sig) × List (Query × Digest)) => (state.2, state.1.map Prod.fst))
+    (fun q ⟨pairs, curCache⟩ => ?_) forger ([], cache)
+  cases q <;> simp [logSigning, handler, forgerWorldImpl, sumHandler, StateT.run, PMF.map,
+    Function.comp_def, ProbOracleComp.runWith_query]
+
 /-- Running `runLoggedForger (liftOracleForger prog)` against `forgerWorldImpl scheme sk` and
 projecting the logged `(message, signature)` pairs to their first components reproduces
 `handler scheme sk`. -/
@@ -418,16 +435,10 @@ theorem runWith_world_runLoggedForger_liftOracleForger
       (runLoggedForger (liftOracleForger prog)) cache).map
         (fun ⟨⟨msig, pairs⟩, cache'⟩ => (msig, (cache', pairs.map Prod.fst))) =
     (interpret (handler scheme sk) prog).run (cache, []) := by
-  rw [runLoggedForger, ProbOracleComp.runWith_run_interpret, PMF.map_comp, liftOracleForger,
-    ProbOracleComp.runWith_interpret]
-  rw [OracleComp.runWith_eq_run_interpret]
-  refine OracleComp.run_interpret_map_state (oracle' := handler scheme sk)
-    (represent := fun (state : List (M × Sig) × List (Query × Digest)) =>
-      (state.2, state.1.map Prod.fst)) (step := fun q ⟨pairs, curCache⟩ => ?_) (program := prog)
-    (s := ([], cache))
-  rw [ProbOracleComp.runWith_query]
-  cases q <;> simp [logSigning, handler, forgerWorldImpl, sumHandler, StateT.run, PMF.map,
-    Function.comp_def]
+  rw [runWith_world_runLoggedForger, liftOracleForger, ProbOracleComp.runWith_interpret,
+    OracleComp.runWith_eq_run_interpret]
+  congr 2 with q state : 2
+  exact ProbOracleComp.runWith_query ..
 
 /-- Evaluating `worldRealize` on any `ProbOracleComp` forger in `world scheme sk` matches running
 `runLoggedForger forger` against `forgerWorldImpl scheme sk` and then running `scheme.verify` on

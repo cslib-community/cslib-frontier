@@ -10,14 +10,11 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Relation
 public import CslibFrontier.Computability.Complexity.Problems.ThreeSAT
 public import CslibFrontier.Computability.Complexity.Reduction.Levin
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListLookup
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Logics.Propositional.CNF.ThreeCNF.PolyTime
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # The Levin reduction from SAT to 3SAT
@@ -135,50 +132,37 @@ theorem computableInPolyTime_to3CNFAssignment :
         let (state, v) := p
         let (φ, w) := state
         φ.to3CNFAssignment (SAT.assignment φ w) v)
-      (encPair (encPair encCNF encBits) (encSum encNat (encPair encUnary encUnary))) encBool := by
+      (encProd (encProd encCNF encBits) (encSum encNat (encProd encUnary encUnary))) encBool := by
   simp only [to3CNFAssignment_eq_elim]
   refine ComputableInPolyTime.sumElimWithInput (.snd _ _) (by fun_prop [SAT.assignment]) ?_
-  have hclause : ComputableInPolyTime
-      (fun p : ((CNF ℕ × List Bool) × (ℕ ⊕ (ℕ × ℕ))) × (ℕ × ℕ) =>
-        (p.1.1.1.getD p.2.1 []).drop (p.2.2 + 2))
-      (encPair (encPair (encPair encCNF encBits) (encSum encNat (encPair encUnary encUnary)))
-        (encPair encUnary encUnary)) (encList (encPair encNat encBool)) :=
-    (ComputableInPolyTime.dropUnary (encA := encPair encNat encBool)).comp
-      ((ComputableInPolyTime.listGetDWithInput
-        (by fun_prop)
-        (ComputableInPolyTime.snd _ _).fst' []).prod
-        (f := _) (g := fun p => p.2.2 + 2) (by fun_prop))
-  exact SAT.computableInPolyTime_clause.comp
-    (ComputableInPolyTime.prod (f := fun p => p.1.1) (by fun_prop) hclause)
+  refine SAT.computableInPolyTime_clause.comp (ComputableInPolyTime.prod (by fun_prop) ?_)
+  exact (ComputableInPolyTime.dropUnary (encA := encProd encNat encBool)).comp
+    (g := fun p : ((CNF ℕ × List Bool) × (ℕ ⊕ (ℕ × ℕ))) × (ℕ × ℕ) =>
+      (p.1.1.1.getD p.2.1 [], p.2.2 + 2)) (by fun_prop)
 
 /-- The forward witness map is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_toThreeSATWitness :
-    ComputableInPolyTime toThreeSATWitness (encPair encCNF encBits) encBits := by
-  have hvars : ComputableInPolyTime (fun x : CNF ℕ × List Bool => x.1.to3CNF.vars)
-      (encPair encCNF encBits) (encList (encSum encNat (encPair encUnary encUnary))) :=
-    (CNF.computableInPolyTime_vars _).comp ((CNF.isPolyTime_to3CNF encNat).comp (.fst _ _))
-  exact SAT.computableInPolyTime_padCertificate (computableInPolyTime_toThreeSAT.comp (.fst _ _))
-    (ComputableInPolyTime.mapToBitsWithInput hvars computableInPolyTime_to3CNFAssignment)
+    ComputableInPolyTime toThreeSATWitness (encProd encCNF encBits) encBits := by
+  have := CNF.isPolyTime_to3CNF encNat
+  exact SAT.computableInPolyTime_padCertificate (by polytime)
+    (ComputableInPolyTime.mapToBitsWithInput (by polytime) computableInPolyTime_to3CNFAssignment)
 
 /-- The backward witness map is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_ofThreeSATWitness :
-    ComputableInPolyTime ofThreeSATWitness (encPair encCNF encBits) encBits := by
-  have hvars : ComputableInPolyTime (fun x : CNF ℕ × List Bool => x.1.vars)
-      (encPair encCNF encBits) (encList encNat) :=
-    SAT.computableInPolyTime_vars.comp (.fst _ _)
-  have hbody : ComputableInPolyTime
-      (fun p : (CNF ℕ × List Bool) × ℕ =>
-        SAT.assignment (toThreeSAT p.1.1) p.1.2 (splitVarToNat (.inl p.2)))
-      (encPair (encPair encCNF encBits) encNat) encBool :=
-    let hinput := ComputableInPolyTime.fst (encPair encCNF encBits) encNat
-    SAT.computableInPolyTime_assignment.comp
-      (((computableInPolyTime_toThreeSAT.comp hinput.fst').prod hinput.snd').prod
-        (computableInPolyTime_splitVarToNat.comp
-          ((ComputableInPolyTime.sumInl _ (encPair encUnary encUnary)).comp (.snd _ _))))
-  exact SAT.computableInPolyTime_padCertificate (.fst _ _)
-    (ComputableInPolyTime.mapToBitsWithInput hvars hbody)
+    ComputableInPolyTime ofThreeSATWitness (encProd encCNF encBits) encBits := by
+  unfold ofThreeSATWitness
+  refine SAT.computableInPolyTime_padCertificate (.fst _ _)
+    (ComputableInPolyTime.mapToBitsWithInput (by polytime) ?_)
+  have hvar : ComputableInPolyTime
+      (fun p : (CNF ℕ × List Bool) × ℕ => splitVarToNat (.inl p.2))
+      (encProd (encProd encCNF encBits) encNat) encNat :=
+    computableInPolyTime_splitVarToNat.comp
+      ((ComputableInPolyTime.sumInl encNat (encProd encUnary encUnary)).comp (.snd _ _))
+  exact SAT.computableInPolyTime_assignment.comp
+    ((show ComputableInPolyTime (fun p : (CNF ℕ × List Bool) × ℕ => (toThreeSAT p.1.1, p.1.2))
+      (encProd (encProd encCNF encBits) encNat) (encProd encCNF encBits) by polytime).prod hvar)
 
 /-! ### The Levin reduction -/
 

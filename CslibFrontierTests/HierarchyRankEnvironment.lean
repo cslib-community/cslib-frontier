@@ -6,6 +6,7 @@ Authors: Christian Reitwiessner
 module
 
 import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyRankEnvironment
+import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.EnvironmentCode
 
 /-! Arbitrary-prime clients exercise full spectator coordinates and nonconstant dense rows. -/
 
@@ -70,5 +71,12 @@ example :
   dsimp only [HierarchyTask.rawRequests, gridChannel, HierarchyTask.correctionAtomTask]
   norm_num [rate]
   rfl
+
+-- The three unit frame vectors at modulus two give a valid code. Clearing the middle
+-- frame vector invalidates it even though the other two frames are still present.
+example :
+    ValidCoords (H4RankEnvironment.digit 2 (2 ^ 4 + 2 ^ 12 + 2 ^ 20)) ∧
+      ¬ ValidCoords (H4RankEnvironment.digit 2 (2 ^ 4 + 2 ^ 20)) := by
+  decide
 
 end CslibFrontierTests.HierarchyRankEnvironment

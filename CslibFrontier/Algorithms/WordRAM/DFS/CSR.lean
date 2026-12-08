@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Algorithms.Lean.DFS.SCC
 public import CslibFrontier.Computability.WordRAM.Allocation
 public import CslibFrontier.Computability.WordRAM.Notation
+public import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.CountingLoop
-import CslibFrontier.Computability.WordRAM.SymbolicExec
 import Mathlib.Algebra.BigOperators.Fin
 
 /-!
@@ -89,7 +89,20 @@ end Reg
 
 open Reg
 
-local macro "mem_upd" : tactic =>
+/-- Discharge register inequality goals on `Fin 28`. -/
+scoped macro (name := regNe) "reg_ne" : tactic =>
+  `(tactic| exact Fin.ne_of_val_ne (by simp only [ne_eq, Fin.ext_iff] at *; omega))
+
+/-- Rewrite register reads past non-overlapping register/memory updates. -/
+scoped macro (name := regsLt) "regs_lt" : tactic =>
+  `(tactic| (
+    repeat (first
+      | rw [Data.write_regs_apply]
+      | rw [Data.set_regs_of_ne (by reg_ne)])
+    try rfl))
+
+/-- Normalize memory reads across `Data.set` and `Data.write`. -/
+scoped macro (name := memUpd) "mem_upd" : tactic =>
   `(tactic| simp only [Data.set_mem, Data.set_mem_apply, Data.write_mem])
 
 /-- Address of the forward CSR offset array in the scratch layout based at `wb`. -/
@@ -137,7 +150,9 @@ theorem csrOffset_mono {N : ℕ} (adj : Fin N → List (Fin N)) {a b : ℕ} (hab
   rw [← h, List.map_append, List.sum_append]
   exact Nat.le_add_right _ _
 
-private theorem csrOffset_add_lt {N : ℕ} (adj : Fin N → List (Fin N)) (u : Fin N)
+/-- Every edge slot `csrOffset adj u + k` (`k < (adj u).length`) lies below the total arc count
+`csrOffset adj N`. -/
+theorem csrOffset_add_lt {N : ℕ} (adj : Fin N → List (Fin N)) (u : Fin N)
     {k : ℕ} (hk : k < (adj u).length) : csrOffset adj u.val + k < csrOffset adj N := by
   refine (Nat.add_lt_add_left hk _).trans_le ?_
   rw [← csrOffset_succ adj u.isLt]
@@ -155,7 +170,8 @@ theorem csrOffset_eq_outDegreeSum {N : ℕ} (adj : Fin N → List (Fin N)) :
     ∀ (u : Fin N) (k : ℕ) (hk : k < (adj u).length),
       mem (edgeBase + csrOffset adj u.val + k) = ((adj u)[k]).val
 
-private theorem CSRAt.of_eqOn {N : ℕ} {adj : Fin N → List (Fin N)} {offBase edgeBase : ℕ}
+/-- `CSRAt` transfers to any memory agreeing on the offset and edge slices. -/
+theorem CSRAt.of_eqOn {N : ℕ} {adj : Fin N → List (Fin N)} {offBase edgeBase : ℕ}
     {mem₁ mem₂ : ℕ → ℕ} (h : CSRAt adj offBase edgeBase mem₁)
     (hoff : ∀ u ≤ N, mem₂ (offBase + u) = mem₁ (offBase + u))
     (hedge : ∀ e < csrOffset adj N, mem₂ (edgeBase + e) = mem₁ (edgeBase + e)) :
@@ -315,6 +331,11 @@ theorem not_readsWidth_prefixSumCode : ¬ prefixSumCode.ReadsWidth := by decide 
 
 /-- `prefixSumCode` is `rand`-free. -/
 theorem isRandFree_prefixSumCode : prefixSumCode.IsRandFree := by decide +kernel
+
+/-- `prefixSumCode` preserves every register outside `{iReg, pReg, uReg, addr}`. -/
+theorem preserves_prefixSumCode (r : Fin 28) (hr : r ≠ iReg ∧ r ≠ pReg ∧ r ≠ uReg ∧ r ≠ addr) :
+    prefixSumCode.Preserves r := by
+  revert r hr; decide +kernel
 
 theorem prefixSumCode_spec {N w : ℕ} (targetAdj : Fin N → List (Fin N))
     (degBase offBase Mc : ℕ) (hdisj : offBase + N + 1 ≤ degBase)
@@ -495,8 +516,8 @@ theorem backfillStepCode_spec {N w : ℕ}
   · mem_upd; exact hstep.2 a ha
   · wram_simp [h1, h2]
 
--- Shared purely mathematical offset identity used by both `Transpose` and `Kosaraju`.
-private theorem csrOffset_transposeAdj_eq {N : ℕ} (adj : Fin N → List (Fin N)) :
+/-- Transposing an adjacency list preserves its total arc count `csrOffset _ N`. -/
+theorem csrOffset_transposeAdj_eq {N : ℕ} (adj : Fin N → List (Fin N)) :
     csrOffset (transposeAdj adj (List.finRange N)) N = csrOffset adj N := by
   rw [csrOffset_eq_outDegreeSum, csrOffset_eq_outDegreeSum, outDegreeSum, ← Fin.sum_univ_def,
     sum_length_transposeAdj]

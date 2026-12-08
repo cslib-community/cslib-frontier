@@ -211,8 +211,8 @@ def CommitmentScheme.Binding {Key : Type}
     (S : CommitmentScheme Key) (keyDist : ℕ → PMF Key) : Prop :=
   ∀ adversary : ℕ → List Bool →
       ProbComp (List Bool × (List Bool × List Bool) × (List Bool × List Bool)),
-    IsPPTOn (encPair encUnary encBits)
-      (encPair encBits (encPair (encPair encBits encBits) (encPair encBits encBits)))
+    IsPPTOn (encProd encUnary encBits)
+      (encProd encBits (encProd (encProd encBits encBits) (encProd encBits encBits)))
       (fun input => adversary input.1 input.2) →
     Negligible fun n => Game.succProbability (S.bindingGame keyDist adversary n)
 

@@ -42,7 +42,7 @@ variable {α : Type} {enc : α ↪ List Bool}
 
 private theorem exists_quarter_estimate {f : α → ℕ} (hf : f ∈ SharpP enc) :
     ∃ (p : Polynomial ℕ) (E : α × List Bool → ℕ),
-      ComputableInPolyTimeWithOracle (encCNF '' SAT) E (encPair enc encBits) encNat ∧
+      ComputableInPolyTimeWithOracle (encCNF '' SAT) E (encProd enc encBits) encNat ∧
       ∀ a, 7 / 8 ≤ dens {r : BitString (p.eval (enc a).length) |
         |(E (a, List.ofFn r) : ℚ) - f a| ≤ f a / 4} := by
   classical
@@ -50,11 +50,11 @@ private theorem exists_quarter_estimate {f : α → ℕ} (hf : f ∈ SharpP enc)
   have hpad := SharpP.comp_mem hf (ComputableInPolyTime.snd encBits enc)
   obtain ⟨p, E, hE, hbad⟩ := SharpP.exists_approxCount_SAT hpad 4 (by simp)
   let pad (a : α) : List Bool × α := ([true], a)
-  have hlen (a : α) : (encPair encBits enc (pad a)).length = 3 + (enc a).length := by
+  have hlen (a : α) : (encProd encBits enc (pad a)).length = 3 + (enc a).length := by
     simp [pad]
     omega
   let L : Polynomial ℕ := p.comp (3 + Polynomial.X)
-  have hL (a : α) : L.eval (enc a).length = p.eval (encPair encBits enc (pad a)).length := by
+  have hL (a : α) : L.eval (enc a).length = p.eval (encProd encBits enc (pad a)).length := by
     rw [hlen]
     simp [L, Polynomial.eval_comp]
   refine ⟨L, fun z => E (pad z.1, z.2), hE.preprocess ?_, fun a => ?_⟩
@@ -63,13 +63,13 @@ private theorem exists_quarter_estimate {f : α → ℕ} (hf : f ∈ SharpP enc)
   · rw [hL]
     have hb := hbad (pad a)
     simp only [Function.comp_apply, pad, Polynomial.eval_ofNat, Nat.cast_ofNat] at hb
-    have hpow : (8 : ℚ≥0) ≤ 2 ^ (encPair encBits enc (pad a)).length := by
+    have hpow : (8 : ℚ≥0) ≤ 2 ^ (encProd encBits enc (pad a)).length := by
       calc
         8 = (2 : ℚ≥0) ^ 3 := by decide
         _ ≤ _ := pow_le_pow_right₀ (by decide) (by rw [hlen]; omega)
     have hfailure := hb.trans (inv_anti₀ (by norm_num : (0 : ℚ≥0) < 8) hpow)
     have hsum := dens_filter_add_dens_filter_not_eq_dens
-      (s := (univ : Finset (BitString (p.eval (encPair encBits enc (pad a)).length))))
+      (s := (univ : Finset (BitString (p.eval (encProd encBits enc (pad a)).length))))
       (fun r => |(E (pad a, List.ofFn r) : ℚ) - f a| ≤ f a / 4)
     simp only [not_le, dens_univ] at hsum
     apply le_of_add_le_add_right
@@ -82,7 +82,7 @@ private theorem exists_quarter_estimate {f : α → ℕ} (hf : f ∈ SharpP enc)
 The encoded SAT language is NP-complete. On every encoded input the comparison of two
 SAT-oracle estimates agrees with membership with probability at least two thirds. -/
 theorem BPPpath_subset_BPOp_PWithOracle_SAT :
-    BPPpath enc ⊆ BPOp enc (PWithOracle (encCNF '' SAT) (encPair enc encBits)) := by
+    BPPpath enc ⊆ BPOp enc (PWithOracle (encCNF '' SAT) (encProd enc encBits)) := by
   classical
   rintro A ⟨acc, hacc, rej, hrej, hgap⟩
   obtain ⟨p, E, hE, hp⟩ := exists_quarter_estimate hacc
@@ -90,9 +90,9 @@ theorem BPPpath_subset_BPOp_PWithOracle_SAT :
   let k (a : α) := p.eval (enc a).length
   let accept (z : α × List Bool) :=
     decide (F (z.1, z.2.drop (k z.1)) < E (z.1, z.2.take (k z.1)))
-  have hk : ComputableInPolyTime (fun z : α × List Bool => k z.1) (encPair enc encBits)
+  have hk : ComputableInPolyTime (fun z : α × List Bool => k z.1) (encProd enc encBits)
       encUnary := by dsimp [k]; fun_prop
-  have hV : ComputableInPolyTimeWithOracle (encCNF '' SAT) accept (encPair enc encBits)
+  have hV : ComputableInPolyTimeWithOracle (encCNF '' SAT) accept (encProd enc encBits)
       encBool := by
     have hleft := hF.preprocess ((ComputableInPolyTime.fst enc encBits).prod
       (ComputableInPolyTime.bitsDropWithInput (.snd enc encBits) hk))

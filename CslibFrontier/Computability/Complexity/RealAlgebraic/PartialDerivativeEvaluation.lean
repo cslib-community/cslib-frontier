@@ -54,7 +54,7 @@ private theorem secondPartialAddress_get {n k : ℕ} (i j : ℕ) (hk : k < n) :
 private theorem indicator_eq_polyTime {α : Type} {enc : α ↪ List Bool} {i : α → ℕ}
     (hi : ComputableInPolyTime i enc encNat) :
     ComputableInPolyTime (fun q : α × ℕ => if q.2 = i q.1 then (1 : ℕ) else 0)
-      (encPair enc encUnary) encNat := by
+      (encProd enc encUnary) encNat := by
   have hk := ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd enc encUnary)
   have htest := ComputableInPolyTime.decide_eq' hk (hi.comp (ComputableInPolyTime.fst enc encUnary))
   simpa only [Function.comp_apply, decide_eq_true_eq] using
@@ -93,7 +93,7 @@ theorem firstPartialResidue_mem {α : Type} {enc : α ↪ List Bool} {a : ℕ}
     (hn : ComputableInPolyTime n enc encUnary)
     (hi : ComputableInPolyTime i enc encNat)
     (hz : ComputableInPolyTime z enc (encList encNat))
-    (hv : value ∈ CountingFunction a (encPair enc (encList encNat)) encNat) :
+    (hv : value ∈ CountingFunction a (encProd enc (encList encNat)) encNat) :
     (fun w => firstPartialResidue (p w) (n w) (i w) (z w) (fun y => value (w, y))) ∈
       CountingFunction (a + 1) enc encNat :=
   translatedCoefficientResidue_mem E hp hn (firstPartialAddress_polyTime hn hi) hz hv
@@ -105,7 +105,7 @@ theorem secondPartialResidue_mem {α : Type} {enc : α ↪ List Bool} {a : ℕ}
     (hi : ComputableInPolyTime i enc encNat)
     (hj : ComputableInPolyTime j enc encNat)
     (hz : ComputableInPolyTime z enc (encList encNat))
-    (hv : value ∈ CountingFunction a (encPair enc (encList encNat)) encNat) :
+    (hv : value ∈ CountingFunction a (encProd enc (encList encNat)) encNat) :
     (fun w => secondPartialResidue (p w) (n w) (i w) (j w) (z w) (fun y => value (w, y))) ∈
       CountingFunction (a + 1) enc encNat := by
   classical

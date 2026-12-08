@@ -139,24 +139,24 @@ theorem isPPT_test {α : Type} {input : α ↪ List Bool}
     {generator : α → List Bool → List Bool} {seedBits count : α → ℕ}
     {adversary : α → List Bool → ProbComp Bool} {challenge : α → List Bool}
     (hgenerator : ComputableInPolyTime (fun pair => generator pair.1 pair.2)
-      (encPair input encBits) encBits)
+      (encProd input encBits) encBits)
     (hseedBits : ComputableInPolyTime seedBits input encUnary)
     (hcount : ComputableInPolyTime count input encUnary)
-    (hadversary : IsPPTOn (encPair input encBits) encBool
+    (hadversary : IsPPTOn (encProd input encBits) encBool
       (fun pair => adversary pair.1 pair.2))
     (hchallenge : ComputableInPolyTime challenge input encBits) :
     IsPPTOn input encBool
       (fun a => test (generator a) (seedBits a) (count a) (adversary a) (challenge a)) := by
   have ha := ComputableInPolyTime.fst input encUnary
   have hi := ComputableInPolyTime.snd input encUnary
-  have houter := ComputableInPolyTime.fst (encPair input encUnary) encBits
+  have houter := ComputableInPolyTime.fst (encProd input encUnary) encBits
   have hha : ComputableInPolyTime (fun p : (α × ℕ) × List Bool => p.1.1)
-      (encPair (encPair input encUnary) encBits) input := ha.comp houter
+      (encProd (encProd input encUnary) encBits) input := ha.comp houter
   have hprepare : ComputableInPolyTime
       (fun p : (α × ℕ) × List Bool => (p.1.1,
         iterate (generator p.1.1) (seedBits p.1.1) (count p.1.1 - (p.1.2 + 1))
-          (challenge p.1.1 ++ p.2))) (encPair (encPair input encUnary) encBits)
-      (encPair input encBits) := by
+          (challenge p.1.1 ++ p.2))) (encProd (encProd input encUnary) encBits)
+      (encProd input encBits) := by
     refine hha.prod (polyTime_iterate ?_ (hseedBits.comp hha) ?_ ?_)
     · exact hgenerator.comp
         ((hha.comp (ComputableInPolyTime.fst _ _)).prod (ComputableInPolyTime.snd _ _))
@@ -168,7 +168,7 @@ theorem isPPT_test {α : Type} {input : α ↪ List Bool}
       (count p.1 - (p.2 + 1)) (challenge p.1 ++ suffix)))
     (by simpa only [Function.comp_def] using hadversary.preprocess hprepare)
   have hbranch := IsPPTOn.ite (ComputableInPolyTime.unary_lt' hi (hcount.comp ha)) hyes
-    (ComputableInPolyTime.const (encIn := encPair input encUnary) false).isPPTOn
+    (ComputableInPolyTime.const (encIn := encProd input encUnary) false).isPPTOn
   simpa only [test, reduction, hop, Function.comp_def] using
     (isPPTOn_sampleBoundedIndex hcount).bind_with hbranch
 
@@ -306,11 +306,11 @@ theorem indexed_indistinguishable {κ : Type} {encContext : κ ↪ List Bool}
     {generator : ℕ → κ → List Bool → List Bool} {seedBits count : ℕ → ℕ} {choose : ℕ → κ}
     (hgenerator : ComputableInPolyTime
       (fun ((n, context), seed) => generator n context seed)
-      (encPair (encPair encUnary encContext) encBits) encBits)
+      (encProd (encProd encUnary encContext) encBits) encBits)
     (hseedBits : ComputableInPolyTime seedBits encUnary encUnary)
     (hcount : ComputableInPolyTime count encUnary encUnary)
     (hsecure : ∀ adversary : ℕ → κ → List Bool → ProbComp Bool,
-      IsPPTOn (encPair (encPair encUnary encContext) encBits)
+      IsPPTOn (encProd (encProd encUnary encContext) encBits)
         encBool (fun ((n, context), word) => adversary n context word) →
       Negligible (fun n => Game.advantage
         (((uniformList (seedBits n)).map (generator n (choose n))).bind
@@ -318,7 +318,7 @@ theorem indexed_indistinguishable {κ : Type} {encContext : κ ↪ List Bool}
         ((uniformList (seedBits n + 1)).bind
           (fun word => ProbComp.eval (adversary n (choose n) word))))) :
     ∀ adversary : ℕ → κ → List Bool → ProbComp Bool,
-      IsPPTOn (encPair (encPair encUnary encContext) encBits)
+      IsPPTOn (encProd (encProd encUnary encContext) encBits)
         encBool (fun ((n, context), word) => adversary n context word) →
       Negligible (fun n => Game.advantage
         (((uniformList (seedBits n)).map
@@ -331,13 +331,13 @@ theorem indexed_indistinguishable {κ : Type} {encContext : κ ↪ List Bool}
     test (generator n context) (seedBits n) (count n) (adversary n context)
   have hprepare : ComputableInPolyTime
       (fun p : ((ℕ × κ) × List Bool) × List Bool => (p.1.1, p.2))
-      (encPair (encPair (encPair encUnary encContext) encBits) encBits)
-      (encPair (encPair encUnary encContext) encBits) :=
+      (encProd (encProd (encProd encUnary encContext) encBits) encBits)
+      (encProd (encProd encUnary encContext) encBits) :=
     (ComputableInPolyTime.fst _ _).fst'.prod (ComputableInPolyTime.snd _ _)
   have hparameter : ComputableInPolyTime (fun p : (ℕ × κ) × List Bool => p.1.1)
-      (encPair (encPair encUnary encContext) encBits) encUnary :=
+      (encProd (encProd encUnary encContext) encBits) encUnary :=
     (ComputableInPolyTime.fst _ _).fst'
-  have hreduce : IsPPTOn (encPair (encPair encUnary encContext) encBits)
+  have hreduce : IsPPTOn (encProd (encProd encUnary encContext) encBits)
       encBool (fun ((n, context), word) => reduction n context word) :=
     isPPT_test (hgenerator.comp hprepare) (hseedBits.comp hparameter)
       (hcount.comp hparameter) (hadversary.preprocess hprepare) (ComputableInPolyTime.snd _ _)

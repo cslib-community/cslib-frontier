@@ -74,13 +74,13 @@ def decOp : Decoder encOp where
       simp only [encOp, Function.Embedding.coeFn_mk, toNat_opOfNat]).exists_degree
 
 /-- Total polynomial-time decoder for `(gates, outputWire)` pairs. -/
-def decGatesOutput : Decoder (encPair (encList encGate) encNat) :=
+def decGatesOutput : Decoder (encProd (encList encGate) encNat) :=
   Decoder.pair (Decoder.list (Decoder.pair decOp (Decoder.list Decoder.nat))) Decoder.nat
 
 /-- The gates and the output wire of a single-output circuit, encoded: the word that
 `decGatesOutput` reads. -/
 @[expose] def gatesOutputWord {n : ℕ} (C : Circuit signature n 1) : List Bool :=
-  encPair (encList encGate) encNat (C.code.1, (C.outputs 0).toNat)
+  encProd (encList encGate) encNat (C.code.1, (C.outputs 0).toNat)
 
 /-- `decGatesOutput` reads the gates and the output wire back from `gatesOutputWord`. -/
 @[simp] theorem decode_gatesOutputWord {n : ℕ} (C : Circuit signature n 1) :
@@ -99,7 +99,7 @@ theorem length_gatesOutputWord_le {n : ℕ} (C : Circuit signature n 1) :
       (Nat.size_le.2 (Nat.lt_pow_succ_log_self (by decide : 1 < 2) (n + C.size + 1))))
   have hgates := length_encList_encGate_le C hwire
   have hout := hwire (C.outputs 0)
-  rw [gatesOutputWord, length_encPair]
+  rw [gatesOutputWord, length_encProd]
   dsimp only
   omega
 

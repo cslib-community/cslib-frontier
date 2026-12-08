@@ -19,12 +19,21 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Computing Nash equilibria in tree and acyclic graphical games
+# Nash equilibrium table semantics for tree and acyclic graphical games
 
-This module formalizes the two-pass dynamic programming algorithm **`TreeNash`** and its
-`τ`-grid approximation **`ApproximateTreeNash`** from [Kearns2007], §7.3 (Figure 7.1, Theorem 7.3,
-Lemma 7.4, and the equilibrium correctness/completeness step of Theorem 7.5, pp. 164–168), together
-with the forest extension to arbitrary finite acyclic graphs.
+This module proves the table invariant and output characterization underlying **`TreeNash`**
+([Kearns2007], §7.3, Figure 7.1 and Theorem 7.3, pp. 164–166). The source assumes a finite
+table representation and leaves witness selection nondeterministic. Here tables and witnesses
+are predicates over real-valued strategies, and selection of one output uses classical choice.
+An executable finite realization remains open under #7789. The semantics generalize the
+source's binary-action, `[0, 1]`-payoff convention to arbitrary finite action sets and real payoffs,
+and extend to finite acyclic graphs via their connected components.
+
+The module also proves the `τ`-grid rounding bound of Lemma 7.4 and the correctness and
+per-player `L₁`-closeness steps for **`ApproximateTreeNash`** ([Kearns2007], §7.3.1, pp. 166–168).
+Theorem 7.5 bounds the number of upstream parents per vertex by `d` and describes closeness in
+`L₁`. The Lean steps bound graph degree by `d` and prove closeness separately for each player's
+strategy.
 
 ## Orientation and subtree semantics
 
@@ -32,12 +41,13 @@ Given a tree `G : SimpleGraph ι` (`hT : G.IsTree`) rooted at `r : ι`, Kearns's
 at the bottom and the leaves at the top ([Kearns2007], §7.3, p. 164):
 * for `v ≠ r`, `hT.parent r v` is the unique **downstream neighbor** ("child" `W` of `V`);
 * `UpstreamNeighbors hT r v = {u : ι // u ≠ r ∧ hT.parent r u = v}` is the set of **upstream
-  neighbors** ("parents" `U_1, …, U_k` of `V`);
+  neighbors** ("parents" `U_1, …, U_k` of `V`), each adjacent to `v` (`UpstreamNeighbors.adj`);
 * `hT.treeSide v (hT.parent r v)` is the upstream vertex set `UP_G(v)` (containing `v` and isolated
   from the rest of `G` once the strategy of `hT.parent r v` is fixed,
-  `SimpleGraph.IsTree.eq_of_mem_treeSide_of_adj_notMem`).
+  `SimpleGraph.IsTree.eq_of_mem_treeSide_of_adj_notMem`), made of `v` and the subtrees
+  `hT.treeSide c.1 v` of its upstream neighbors (`mem_treeSide_parent_iff`).
 
-## Parameterized two-pass dynamic program
+## Parameterized two-pass table semantics
 
 Both exact `TreeNash` and discretized `ApproximateTreeNash` are instances of one parameterized
 two-pass recurrence over `(allowed : ∀ i, Set (S i → ℝ))` and additive best-response slack `ε : ℝ`:
@@ -58,9 +68,9 @@ two-pass recurrence over `(allowed : ∀ i, Set (S i → ℝ))` and additive bes
 ## Main results
 
 * `Cslib.GameTheory.GraphicalGame.isTreeNashOutput_iff_isMixedNash`,
-  `Cslib.GameTheory.GraphicalGame.treeNash_isMixedNash`: **[Kearns2007], Theorem 7.3 (p. 166)** —
-  exact `TreeNash` computes a mixed Nash equilibrium of any finite tree graphical game with nonempty
-  action sets, and its downstream tables and witness sets represent *all* mixed Nash equilibria.
+  `Cslib.GameTheory.GraphicalGame.treeNash_isMixedNash`: semantic steps underlying [Kearns2007],
+  Theorem 7.3 (p. 166). The downstream table and witness predicates characterize *all* mixed Nash
+  equilibria. With nonempty action sets, classical choice gives an output satisfying the predicates.
 * `Cslib.GameTheory.GraphicalGame.acyclicNash_isMixedNash`,
   `Cslib.GameTheory.GraphicalGame.isMixedNash_iff_component_treeNash`: extension of `TreeNash` to
   arbitrary finite acyclic graphical games (forests) via connected tree components.
@@ -71,10 +81,11 @@ two-pass recurrence over `(allowed : ∀ i, Set (S i → ℝ))` and additive bes
   (p. 167)** — rounding an exact Nash equilibrium of a degree-`d`, `[0, 1]`-payoff binary graphical
   game to the `L₁`-nearest strategy on the `(τ = 1 / m)`-grid yields a `(d * τ)`-Nash equilibrium.
 * `Cslib.GameTheory.GraphicalGame.approxTreeNash_isApproxNash`,
-  `Cslib.GameTheory.GraphicalGame.exists_approxTreeNashOutput_of_isMixedNash`: equilibrium
-  correctness and `L₁`-closeness completeness step of **[Kearns2007], Theorem 7.5 (pp. 167–168)**
-  (formalizing the mathematical equilibrium guarantees of `ApproximateTreeNash`; machine
-  running-time bounds remain separate).
+  `Cslib.GameTheory.GraphicalGame.exists_approxTreeNashOutput_of_isMixedNash`: equilibrium steps
+  underlying [Kearns2007], Theorem 7.5 (pp. 167–168). With `ε > 0` and at most `d` neighbors
+  per vertex, the noncomputable selection is a grid `ε`-Nash equilibrium. Each exact equilibrium
+  has a grid `ε`-Nash equilibrium among the specified outputs within `τ` in each player's `L₁`
+  distance, at the spacing `τ` chosen so that `d * τ ≤ ε`.
 
 ## References
 
@@ -100,6 +111,11 @@ theorem UpstreamNeighbors.parent_eq {ι : Type*} {G : SimpleGraph ι} {hT : G.Is
     (c : UpstreamNeighbors hT r v) : hT.parent r c.val = v :=
   c.property.2
 
+/-- Every upstream neighbor `c` of `v` in a tree rooted at `r` is adjacent to `v`. -/
+theorem UpstreamNeighbors.adj {ι : Type*} {G : SimpleGraph ι} {hT : G.IsTree} {r v : ι}
+    (c : UpstreamNeighbors hT r v) : G.Adj c.val v :=
+  ((hT.adj_iff_parent r).mpr (Or.inr c.property)).symm
+
 /-- A non-root vertex's neighbors other than its downstream parent `hT.parent r v` are precisely its
 upstream neighbors in `UpstreamNeighbors hT r v`. -/
 theorem upstream_neighbor_iff {ι : Type*} {G : SimpleGraph ι} (hT : G.IsTree) (r : ι) {v c : ι}
@@ -116,8 +132,8 @@ theorem upstream_unique_of_mem_treeSide {ι : Type*} {G : SimpleGraph ι} {hT : 
     {r v : ι} {c c' : UpstreamNeighbors hT r v} {z : ι}
     (hz : z ∈ hT.treeSide c.val v) (hz' : z ∈ hT.treeSide c'.val v) : c = c' :=
   by_contra fun hne => Set.disjoint_left.mp
-    (hT.disjoint_treeSide_of_adj ((hT.adj_iff_parent r).mpr (Or.inr c.property))
-      ((hT.adj_iff_parent r).mpr (Or.inr c'.property)) fun h => hne (Subtype.ext h)) hz hz'
+    (hT.disjoint_treeSide_of_adj c.adj.symm
+      c'.adj.symm fun h => hne (Subtype.ext h)) hz hz'
 
 /-- Moving from `v` to an upstream neighbor `c` strictly decreases
 `Fintype.card ι - (hT.pathTo r ·).length`. -/
@@ -129,14 +145,24 @@ theorem UpstreamNeighbors.card_sub_length_pathTo_lt {ι : Type*} [Fintype ι] {G
   rw [c.property.2] at hstep
   omega
 
+/-- **Upstream decomposition of a subtree.** For a non-root vertex `v ≠ r`, the upstream vertex
+set `hT.treeSide v (hT.parent r v)` consists of `v` and the subtrees `hT.treeSide c.1 v` of its
+upstream neighbors `c`. -/
+theorem mem_treeSide_parent_iff {ι : Type*} {G : SimpleGraph ι} (hT : G.IsTree) {r v z : ι}
+    (hv : v ≠ r) :
+    z ∈ hT.treeSide v (hT.parent r v) ↔
+      z = v ∨ ∃ c : UpstreamNeighbors hT r v, z ∈ hT.treeSide c.val v := by
+  rw [hT.treeSide_eq_insert_biUnion (hT.adj_parent r hv)]
+  simp only [Set.mem_insert_iff, Set.mem_iUnion, Set.mem_ofPred_eq, exists_prop, Subtype.exists,
+    upstream_neighbor_iff hT r hv]
+
 /-- For a non-root vertex `v ≠ r`, each upstream neighbor's subtree `hT.treeSide c.1 v` is
 contained in `hT.treeSide v (hT.parent r v)`. -/
 theorem UpstreamNeighbors.treeSide_subset {ι : Type*} {G : SimpleGraph ι} {hT : G.IsTree}
     {r v : ι} (hv : v ≠ r) (c : UpstreamNeighbors hT r v) :
-    hT.treeSide c.val v ⊆ hT.treeSide v (hT.parent r v) := fun _ hw => by
-  rw [hT.treeSide_eq_insert_biUnion (hT.adj_parent r hv)]
-  exact Set.mem_insert_of_mem v
-    (mem_iUnion₂.mpr ⟨c.val, (upstream_neighbor_iff hT r hv).mpr c.property, hw⟩)
+    hT.treeSide c.val v ⊆ hT.treeSide v (hT.parent r v) :=
+  let ⟨hadj, hne⟩ := (upstream_neighbor_iff hT r hv).mpr c.property
+  (hT.treeSide_ssubset_of_adj (hT.adj_parent r hv) hadj hne).subset
 
 /-- Every non-root vertex `z ≠ r` lies in the subtree `hT.treeSide c.1 r` of some upstream
 neighbor `c` of the root `r`. -/
@@ -329,21 +355,16 @@ theorem treePassTable_iff_exists_subtreeEquilibrium {M : GraphicalGame ι S}
       have hq_v : q v = xv := by simp [q]
       have hq_on_child : ∀ (c : UpstreamNeighbors hT r v) {z : ι},
           z ∈ hT.treeSide c.val v → q z = qc c z := fun c z hz => by
-        have hzv : z ≠ v := fun h =>
-          hT.not_mem_treeSide_other ((hT.adj_iff_parent r).mpr (Or.inr c.property)).symm (h ▸ hz)
+        have hzv : z ≠ v := fun h => hT.not_mem_treeSide_other c.adj (h ▸ hz)
         have hzp : z ≠ hT.parent r v := fun h => hp_notMem (hsub_up c (h ▸ hz))
         have hex : ∃ c' : UpstreamNeighbors hT r v, z ∈ hT.treeSide c'.val v := ⟨c, hz⟩
         simp only [q, hzv, hzp, hex, ↓reduceDIte]
         rw [upstream_unique_of_mem_treeSide (Classical.choose_spec hex) hz]
       refine ⟨hxw, q, hq_p, hq_v, fun z hz => ?_, fun z hz => ?_⟩
-      · rw [hT.treeSide_eq_insert_biUnion hadj_vp] at hz
-        rcases mem_insert_iff.mp hz with rfl | hz_union
+      · rcases (mem_treeSide_parent_iff hT hv).mp hz with rfl | ⟨c, hzc⟩
         · rwa [hq_v]
-        · obtain ⟨c₀, hc₀, hzc⟩ := mem_iUnion₂.mp hz_union
-          let c : UpstreamNeighbors hT r v := ⟨c₀, (upstream_neighbor_iff hT r hv).mp hc₀⟩
-          simpa only [hq_on_child c hzc] using hqc_allow c z hzc
-      · rw [hT.treeSide_eq_insert_biUnion hadj_vp] at hz
-        rcases mem_insert_iff.mp hz with rfl | hz_union
+        · simpa only [hq_on_child c hzc] using hqc_allow c z hzc
+      · rcases (mem_treeSide_parent_iff hT hv).mp hz with rfl | ⟨c, hzc⟩
         · have hnbr : (fun j : M.graph.neighborSet z => q j.val) =
               assembleNeighbors hT r hv xw u := funext fun ⟨j, hj⟩ => by
             rcases eq_or_ne j (hT.parent r z) with rfl | hjp
@@ -352,15 +373,11 @@ theorem treePassTable_iff_exists_subtreeEquilibrium {M : GraphicalGame ι S}
                 (hq_on_child ⟨j, ((hT.adj_iff_parent r).mp hj).resolve_left fun h => hjp h.2.symm⟩
                   (hT.self_mem_treeSide_of_adj hj.symm)).trans (hqc_c _)
           rwa [hq_v, hnbr]
-        · obtain ⟨c₀, hc₀, hzc⟩ := mem_iUnion₂.mp hz_union
-          let c : UpstreamNeighbors hT r v := ⟨c₀, (upstream_neighbor_iff hT r hv).mp hc₀⟩
-          have hnbr : (fun j : M.graph.neighborSet z => q j.val) =
+        · have hnbr : (fun j : M.graph.neighborSet z => q j.val) =
               (fun j : M.graph.neighborSet z => qc c j.val) := funext fun ⟨j, hj⟩ => by
             by_cases hjc : j ∈ hT.treeSide c.val v
             · exact hq_on_child c hjc
-            · have hadj_cv' : M.graph.Adj c.val v := by
-                simpa [c.property.2] using hT.adj_parent r c.property.1
-              obtain ⟨_, rfl⟩ := hT.eq_of_mem_treeSide_of_adj_notMem hadj_cv' hzc hjc hj
+            · obtain ⟨_, rfl⟩ := hT.eq_of_mem_treeSide_of_adj_notMem c.adj hzc hjc hj
               exact hq_v.trans (hqc_par c).symm
           simpa only [hq_on_child c hzc, hnbr] using hqc_br c z hzc
     · rintro ⟨hxw, q, hq_p, hq_v, hq_allow, hq_br⟩
@@ -405,7 +422,7 @@ theorem rootPassTable_iff_exists_isApproxNash {M : GraphicalGame ι S} {hT : M.g
     have hq_on_child : ∀ (c : UpstreamNeighbors hT r r) {z : ι},
         z ∈ hT.treeSide c.val r → q z = qc c z := fun c z hz => by
       have hzr : z ≠ r := fun h =>
-        hT.not_mem_treeSide_other ((hT.adj_iff_parent r).mpr (Or.inr c.property)).symm (h ▸ hz)
+        hT.not_mem_treeSide_other c.adj (h ▸ hz)
       simp only [q, hzr, ↓reduceDIte]
       rw [upstream_unique_of_mem_treeSide (Classical.choose_spec (hcover z hzr)) hz]
     refine ⟨q, hq_r, fun i => ?_, M.isApproxNash_iff_local.mpr fun z => ?_⟩
@@ -421,12 +438,11 @@ theorem rootPassTable_iff_exists_isApproxNash {M : GraphicalGame ι S} {hT : M.g
         rwa [hq_r, hnbr]
       · let c := Classical.choose (hcover z hzr)
         have hzc := Classical.choose_spec (hcover z hzr)
-        have hadj_cr : M.graph.Adj c.val r := ((hT.adj_iff_parent r).mpr (Or.inr c.property)).symm
         have hnbr : (fun j : M.graph.neighborSet z => q j.val) =
             (fun j : M.graph.neighborSet z => qc c j.val) := funext fun ⟨j, hj⟩ => by
           by_cases hjc : j ∈ hT.treeSide c.val r
           · exact hq_on_child c hjc
-          · obtain ⟨_, rfl⟩ := hT.eq_of_mem_treeSide_of_adj_notMem hadj_cr hzc hjc hj
+          · obtain ⟨_, rfl⟩ := hT.eq_of_mem_treeSide_of_adj_notMem c.adj hzc hjc hj
             exact hq_r.trans (hqc_r c).symm
         simpa only [hq_on_child c hzc, hnbr] using hqc_br c z hzc
   · rintro ⟨q, rfl, hq_allow, hq_nash⟩
@@ -461,7 +477,7 @@ theorem isTreePassOutput_iff_isApproxNash {M : GraphicalGame ι S} {hT : M.graph
     · simpa only [assembleRootNeighbors_restrict] using hp_loc r
     · simpa only [assembleNeighbors_restrict] using hp_loc v
 
-/-! ### Constructive upstream pass -/
+/-! ### Upstream pass by classical choice -/
 
 private structure NodeChoice (M : GraphicalGame ι S) (hT : M.graph.IsTree) (r : ι)
     (allowed : ∀ i, Set (S i → ℝ)) (ε : ℝ) (i : ι) where
@@ -502,9 +518,9 @@ decreasing_by
   have hstep := hT.length_pathTo_parent r hi
   omega
 
-/-- Constructive upstream pass ([Kearns2007], Figure 7.1 Step (iii), p. 165): given a valid root
-entry `xr` (`rootPassTable M hT r allowed ε xr`), recursively assigns strategies from `r` to the
-leaves using chosen witnesses at each vertex. -/
+/-- Given a valid root entry `xr` (`rootPassTable M hT r allowed ε xr`), recursively assign
+strategies from `r` to the leaves by choosing witnesses with `Classical.choose`. This models
+[Kearns2007], Figure 7.1 Step (iii), p. 165. -/
 noncomputable def treePassUpstream {M : GraphicalGame ι S} (hT : M.graph.IsTree) {r : ι}
     {allowed : ∀ i, Set (S i → ℝ)} {ε : ℝ} {xr : S r → ℝ}
     (hroot : rootPassTable M hT r allowed ε xr) (i : ι) : S i → ℝ :=
@@ -545,20 +561,22 @@ theorem treePassUpstream_isApproxNash {M : GraphicalGame ι S} (hT : M.graph.IsT
       M.IsApproxNash ε (treePassUpstream hT hroot) :=
   isTreePassOutput_iff_isApproxNash.mp (isTreePassOutput_treePassUpstream hT hroot)
 
-/-! ### Exact `TreeNash` on trees ([Kearns2007], Theorem 7.3, p. 166) -/
+/-! ### Exact `TreeNash` semantics ([Kearns2007], §7.3, pp. 165–166) -/
 
-/-- Exact root table `T(z)` of algorithm `TreeNash` ([Kearns2007], §7.3, p. 166). -/
+/-- Exact root table predicate `T(z)` from [Kearns2007], §7.3, p. 166. -/
 @[expose] def treeNashRootTable (M : GraphicalGame ι S) (hT : M.graph.IsTree) (r : ι)
     (xr : S r → ℝ) : Prop :=
   rootPassTable M hT r (fun i => {x : S i → ℝ | IsMixedStrategy x}) 0 xr
 
-/-- Nondeterministic output predicate of exact `TreeNash` ([Kearns2007], Theorem 7.3, p. 166). -/
+/-- Nondeterministic output predicate for the exact table semantics of [Kearns2007], §7.3,
+pp. 165–166. -/
 @[expose] def IsTreeNashOutput (M : GraphicalGame ι S) (hT : M.graph.IsTree) (r : ι)
     (p : ∀ i, S i → ℝ) : Prop :=
   IsTreePassOutput M hT r (fun i => {x : S i → ℝ | IsMixedStrategy x}) 0 p
 
-/-- **`TreeNash` completeness** ([Kearns2007], Theorem 7.3, second sentence, p. 166): the downstream
-tables and witness sets of `TreeNash` represent *all* mixed Nash equilibria of `(G, M)`. -/
+/-- Output characterization underlying [Kearns2007], Theorem 7.3 (p. 166). A profile satisfies the
+exact table and witness predicates if and only if it is a mixed Nash equilibrium. The finite
+realization of the predicates is a separate step. -/
 theorem isTreeNashOutput_iff_isMixedNash {M : GraphicalGame ι S} (hT : M.graph.IsTree) (r : ι)
     {p : ∀ i, S i → ℝ} :
     M.IsTreeNashOutput hT r p ↔ M.toCostGame.IsMixedNash p := by
@@ -574,22 +592,22 @@ theorem exists_treeNashRootTable (M : GraphicalGame ι S) (hT : M.graph.IsTree) 
   exact ⟨p r, rootPassTable_iff_exists_isApproxNash.mpr
     ⟨p, rfl, hp.1, M.isApproxNash_zero_iff.mpr hp⟩⟩
 
-/-- Algorithm **`TreeNash`** ([Kearns2007], Figure 7.1 & Theorem 7.3, pp. 165–166): computes an
-exact mixed Nash equilibrium of a finite tree graphical game by running the downstream table pass to
-root `r` followed by the upstream witness pass. -/
+/-- Noncomputable selection of a profile from the exact `TreeNash` table and witness predicates.
+It chooses a valid root strategy and each successive upstream witness by classical choice
+([Kearns2007], §7.3, pp. 165–166). -/
 noncomputable def treeNash (M : GraphicalGame ι S) (hT : M.graph.IsTree) (r : ι)
     [∀ i, Nonempty (S i)] : ∀ i, S i → ℝ :=
   treePassUpstream hT (Classical.choose_spec (M.exists_treeNashRootTable hT r))
 
-/-- **`TreeNash` soundness** ([Kearns2007], Theorem 7.3, first sentence, p. 166): `M.treeNash hT r`
-is a mixed Nash equilibrium of `(G, M)` (and is produced by `TreeNash`'s tables and witnesses). -/
+/-- The profile `M.treeNash hT r` selected by classical choice satisfies the exact table and witness
+predicates. -/
 theorem treeNash_isTreeNashOutput (M : GraphicalGame ι S) (hT : M.graph.IsTree) (r : ι)
     [∀ i, Nonempty (S i)] :
     M.IsTreeNashOutput hT r (M.treeNash hT r) :=
   isTreePassOutput_treePassUpstream hT (Classical.choose_spec (M.exists_treeNashRootTable hT r))
 
-/-- **`TreeNash` soundness** ([Kearns2007], Theorem 7.3, p. 166): `M.treeNash hT r` is an exact
-mixed Nash equilibrium of `M.toCostGame`. -/
+/-- Equilibrium correctness step underlying [Kearns2007], Theorem 7.3 (p. 166). The profile
+`M.treeNash hT r` selected by classical choice is a mixed Nash equilibrium of `M.toCostGame`. -/
 theorem treeNash_isMixedNash (M : GraphicalGame ι S) (hT : M.graph.IsTree) (r : ι)
     [∀ i, Nonempty (S i)] :
     M.toCostGame.IsMixedNash (M.treeNash hT r) :=
@@ -666,8 +684,9 @@ theorem isApproxNash_iff_forall_componentGame {M : GraphicalGame ι S} {ε : ℝ
   have hi : i ∈ C.supp := (SimpleGraph.ConnectedComponent.mem_supp_iff C i).mpr rfl
   simpa only [hpay C ⟨i, hi⟩] using h C ⟨i, hi⟩
 
-/-- On an acyclic graphical game `M` (`hA : M.graph.IsAcyclic`), running `TreeNash` independently on
-each connected tree component characterizes *all* mixed Nash equilibria of `M`. -/
+/-- On an acyclic graphical game `M` (`hA : M.graph.IsAcyclic`), a profile is a mixed Nash
+equilibrium if and only if it satisfies the exact table and witness predicates on every connected
+component. -/
 theorem isMixedNash_iff_component_treeNash {M : GraphicalGame ι S} (hA : M.graph.IsAcyclic)
     (rootOf : ∀ C : M.graph.ConnectedComponent, C.supp) {p : ∀ i, S i → ℝ} :
     M.toCostGame.IsMixedNash p ↔
@@ -681,8 +700,8 @@ theorem isMixedNash_iff_component_treeNash {M : GraphicalGame ι S} (hA : M.grap
   rw [(M.componentGame C).isApproxNash_zero_iff,
     (M.componentGame C).isTreeNashOutput_iff_isMixedNash (M.isTree_componentGame hA C) (rootOf C)]
 
-/-- Two-pass **`TreeNash` on acyclic graphical games (forests)**: runs `treeNash` independently on
-every connected tree component of `M.graph`. -/
+/-- Noncomputable profile assembled by applying `treeNash` independently on each connected tree
+component of `M.graph`. -/
 noncomputable def acyclicNash (M : GraphicalGame ι S) (hA : M.graph.IsAcyclic)
     [∀ i, Nonempty (S i)] : ∀ i, S i → ℝ := by
   classical
@@ -1011,12 +1030,12 @@ theorem isApproxNash_nearestGridStrategy {ι : Type*} [Fintype ι] [DecidableEq 
     (q : ι → Bool → ℝ) : Prop :=
   IsTreePassOutput M hT r (fun _ => binaryTauGrid m) ε q
 
-/-- Equilibrium completeness step, not the full polynomial-time endpoint, for discretized
-`ApproximateTreeNash` (a step of [Kearns2007], Theorem 7.5, pp. 167–168, without the machine
-running-time bound): with grid resolution `m = max 1 ⌈(d : ℝ) / ε⌉₊` (`τ = 1 / m ≤ ε / d`), for
-every exact mixed Nash equilibrium `p` of a degree-`d`, `[0, 1]`-payoff binary tree graphical game
-`M`, the `τ`-grid tables and witnesses of `ApproximateTreeNash` contain an `ε`-Nash equilibrium `q`
-within `L₁` distance `1 / m` of `p`. -/
+/-- Grid rounding step underlying [Kearns2007], Theorem 7.5 (pp. 167–168). For a binary tree game
+with payoffs in `[0, 1]`, at most `d` neighbors per vertex, and `ε > 0`, set
+`m = max 1 ⌈(d : ℝ) / ε⌉₊` and `τ = 1 / m`, so that `d * τ ≤ ε`. Every exact mixed Nash
+equilibrium `p` has a grid `ε`-Nash equilibrium `q` satisfying `IsApproxTreeNashOutput` and
+`∑ b : Bool, |p i b - q i b| ≤ τ` for each player `i`. The source bounds upstream parent count and
+describes closeness in `L₁`. -/
 theorem exists_approxTreeNashOutput_of_isMixedNash {ι : Type*} [Fintype ι] [DecidableEq ι]
     (M : GraphicalGame ι (fun _ => Bool)) [DecidableRel M.graph.Adj]
     (hT : M.graph.IsTree) (r : ι) {d : ℕ} {ε : ℝ} (hε : 0 < ε)
@@ -1056,9 +1075,8 @@ theorem exists_approxTreeNashRootTable {ι : Type*} [Fintype ι] [DecidableEq ι
   obtain ⟨q, hq_out, _, _⟩ := M.exists_approxTreeNashOutput_of_isMixedNash hT r hε hpay hdeg hp
   exact ⟨q r, fun c => q c.val, hq_out.1⟩
 
-/-- Discretized algorithm **`ApproximateTreeNash`** ([Kearns2007], §7.3.1, p. 167): runs the
-two-pass dynamic program restricted to `binaryTauGrid (max 1 ⌈(d : ℝ) / ε⌉₊)` with `ε`-best
-responses. -/
+/-- Noncomputable selection from the **`ApproximateTreeNash`** predicates ([Kearns2007], §7.3.1,
+p. 167), restricted to `binaryTauGrid (max 1 ⌈(d : ℝ) / ε⌉₊)` with `ε`-best responses. -/
 noncomputable def approxTreeNash {ι : Type*} [Fintype ι] [DecidableEq ι]
     (M : GraphicalGame ι (fun _ => Bool)) [DecidableRel M.graph.Adj]
     (hT : M.graph.IsTree) (r : ι) {d : ℕ} {ε : ℝ} (hε : 0 < ε)
@@ -1068,9 +1086,10 @@ noncomputable def approxTreeNash {ι : Type*} [Fintype ι] [DecidableEq ι]
   treePassUpstream hT
     (Classical.choose_spec (M.exists_approxTreeNashRootTable hT r hε hpay hdeg))
 
-/-- Equilibrium correctness step, not the full polynomial-time endpoint, for discretized
-`ApproximateTreeNash` (a step of [Kearns2007], Theorem 7.5, pp. 167–168, without the machine
-running-time bound): `approxTreeNash` outputs a `τ`-grid `ε`-Nash equilibrium of `M`. -/
+/-- Equilibrium correctness step underlying [Kearns2007], Theorem 7.5 (pp. 167–168).
+When each vertex of the binary tree game has at most `d` neighbors, payoffs lie in `[0, 1]`, and
+`ε > 0`, the profile selected by `approxTreeNash` is an `ε`-Nash equilibrium on the `τ`-grid, with
+`τ = 1 / max 1 ⌈(d : ℝ) / ε⌉₊`. -/
 theorem approxTreeNash_isApproxNash {ι : Type*} [Fintype ι] [DecidableEq ι]
     (M : GraphicalGame ι (fun _ => Bool)) [DecidableRel M.graph.Adj]
     (hT : M.graph.IsTree) (r : ι) {d : ℕ} {ε : ℝ} (hε : 0 < ε)

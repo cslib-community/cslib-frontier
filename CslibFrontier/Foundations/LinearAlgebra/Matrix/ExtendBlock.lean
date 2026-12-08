@@ -15,7 +15,8 @@ public import Mathlib.Data.Matrix.Mul
 
 `Matrix.extendBlock` puts a matrix on specified rows and columns of a larger square matrix and
 fills the remaining entries with zero. When the index maps are injective, this extension
-preserves addition and subtraction, and preserves multiplication along a shared middle map.
+preserves addition and subtraction, preserves multiplication along a shared middle map, and
+restricts bilinear forms to the supported block.
 
 ## Main definitions
 
@@ -27,6 +28,7 @@ preserves addition and subtraction, and preserves multiplication along a shared 
 * `Matrix.eq_extendBlock`: a matrix is determined by the block it extends and its zero entries.
 * `Matrix.extendBlock_zero`, `Matrix.extendBlock_add`, `Matrix.extendBlock_sub` and
   `Matrix.extendBlock_mul`: extension commutes with the matrix operations.
+* `Matrix.dotProduct_mulVec_eq_of_submatrix`: bilinear forms restrict to the supported block.
 -/
 
 public section
@@ -125,5 +127,19 @@ theorem extendBlock_mul {α : Type*} [NonUnitalNonAssocSemiring α] [Fintype κ'
     rcases hij with hi | hj
     · rw [extendBlock_eq_zero R (Or.inl hi), zero_mul]
     · rw [extendBlock_eq_zero S (Or.inr hj), mul_zero]
+
+/-- If `M` carries `R` on the rows `f` and the columns `g`, both injective, and vanishes elsewhere,
+the bilinear form of `M` at `v` and `w` equals the bilinear form of `R` at `v ∘ f` and `w ∘ g`. -/
+theorem dotProduct_mulVec_eq_of_submatrix {ι' α : Type*} [NonUnitalNonAssocSemiring α]
+    [Fintype ι] [Fintype ι'] [Fintype κ] [Fintype κ']
+    {R : Matrix κ κ' α} {M : Matrix ι ι' α} {f : κ → ι} {g : κ' → ι'}
+    (hf : Function.Injective f) (hg : Function.Injective g) (hMR : M.submatrix f g = R)
+    (hM : ∀ i j, i ∉ Set.range f ∨ j ∉ Set.range g → M i j = 0) (v : ι → α) (w : ι' → α) :
+    v ⬝ᵥ M *ᵥ w = (v ∘ f) ⬝ᵥ R *ᵥ (w ∘ g) := by
+  simp only [dotProduct, mulVec, Function.comp_apply]
+  refine (Fintype.sum_of_injective f hf _ _ (fun i hi => by simp [hM i _ (Or.inl hi)])
+    fun a => congrArg (v (f a) * ·) ?_).symm
+  exact Fintype.sum_of_injective g hg _ _ (fun j hj => by simp [hM _ j (Or.inr hj)])
+    fun b => by rw [← hMR, submatrix_apply]
 
 end Matrix

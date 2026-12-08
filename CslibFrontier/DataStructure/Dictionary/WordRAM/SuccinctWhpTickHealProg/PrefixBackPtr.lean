@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpTickHealProg.HealRt
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctStepSpec
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Internal
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -204,13 +206,8 @@ theorem bpPrefixLoop_spec {c U V w n_max base : ℕ} {fbStart : ℕ → ℕ}
   intro rt M bp rem b₀ s hle hev hodd hout
   have hw := henv.2.1
   obtain ⟨_, _, _, _, _, _, _, hgk⟩ := hl_bounds henv
-  have hseg := WhpLargeEnv.seg_end_le c U V w n_max
-  have hbm_b : base + offBktMeta c U V w n_max +
-      packedWords (16 * M) (globalPtrBits n_max) w ≤ base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg.2.2.2.2.1 _
-  have hfb_b : base + offFbStart c U V w n_max +
-      packedWords (M + 1) (globalPtrBits n_max) w ≤ base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg.2.2.2.2.2.1 _
+  have hbm_b := seg_add_le (base := base) (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.1
+  have hfb_b := seg_add_le (base := base) (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.2.1
   have hbm_end : offBktMeta c U V w n_max +
       packedWords (16 * M) (globalPtrBits n_max) w = offFbStart c U V w n_max := rfl
   obtain ⟨_, hbp_adj, _, hbp_mono⟩ := backPrefix_spec M (capFrontWhp n_max) fbStart
@@ -265,8 +262,8 @@ theorem bpPrefixLoop_spec {c U V w n_max base : ℕ} {fbStart : ℕ → ℕ}
           simp only [hlo_hi, hcf, ↓reduceIte]
           dsimp only [m1]; rw [hbp1_same]
           exact (StepSpec.writePackedGen hw hgk hidx_ev hbm_b).bind (StepSpec.pure _ _)
-      refine ⟨trivial, hs1.2.2, ?_⟩
-      rw [hs1.1, hs1.2.1]
+      refine ⟨trivial, hs1.valid, ?_⟩
+      rw [hs1.state_eq, hs1.result_eq]
       refine ⟨show b + 1 = _ by omega, rfl, fun x (hx : x ≤ b + 1) => ?_,
         fun idx hidx hmod => ?_, fun a ha => ?_, hfr⟩
       · dsimp only [m1]
@@ -405,10 +402,7 @@ private theorem fillBackPtrInnerLoop_spec {c U V w n_max base b remBack bp_b : �
   intro rt M cb
   have hw := henv.2.1
   obtain ⟨_, _, _, _, _, _, _, hgk⟩ := hl_bounds henv
-  have hseg := (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.2.2.1
-  have hbp_b_seg : base + offBackPtr c U V w n_max +
-      packedWords (M * cb) (globalPtrBits n_max) w ≤ base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg _
+  have hbp_b_seg := seg_add_le (base := base) (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.2.2.1
   have hbp_end : offBackPtr c U V w n_max +
       packedWords (M * cb) (globalPtrBits n_max) w = offBackAux c U V w n_max := rfl
   unfold fillBackPtrInnerLoopProg
@@ -449,8 +443,8 @@ private theorem fillBackPtrInnerLoop_spec {c U V w n_max base b remBack bp_b : �
         · simp only [hkr, ↓reduceIte]
           dsimp only [m1, vVal]; simp only [hkr, ↓reduceIte]
           exact (StepSpec.writePackedGen hw hgk hidx hbp_b_seg).bind (StepSpec.pure _ _)
-      refine ⟨trivial, hs1.2.2, ?_⟩
-      rw [hs1.1, hs1.2.1]
+      refine ⟨trivial, hs1.valid, ?_⟩
+      rw [hs1.state_eq, hs1.result_eq]
       refine ⟨rfl, fun j hj => ?_, fun b' hb' hne j hj => ?_, fun a ha => ?_, hfr⟩
       · dsimp only [m1]
         rcases Nat.lt_succ_iff_lt_or_eq.mp hj with hlt | rfl
@@ -609,13 +603,8 @@ theorem fillBackPtrOuterLoop_spec {c U V w n_max base : ℕ} {fbStart : ℕ → 
         s'.mem a = s₀.mem a) := by
   intro rt M cf cb bp rem b₀ s hle hprev hout
   have hw := henv.2.1
-  have hseg := WhpLargeEnv.seg_end_le c U V w n_max
-  have hbm_b : base + offBktMeta c U V w n_max +
-      packedWords (16 * M) (globalPtrBits n_max) w ≤ base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg.2.2.2.2.1 _
-  have hfb_b : base + offFbStart c U V w n_max +
-      packedWords (M + 1) (globalPtrBits n_max) w ≤ base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg.2.2.2.2.2.1 _
+  have hbm_b := seg_add_le (base := base) (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.1
+  have hfb_b := seg_add_le (base := base) (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.2.1
   have hbm_end : offBktMeta c U V w n_max +
       packedWords (16 * M) (globalPtrBits n_max) w = offFbStart c U V w n_max := rfl
   have hfb_end : offFbStart c U V w n_max +
@@ -676,8 +665,8 @@ theorem fillBackPtrOuterLoop_spec {c U V w n_max base : ℕ} {fbStart : ℕ → 
           dsimp only [inProg] at hin_step
           rw [hrem0] at hin_step
           exact hin_step.bind (StepSpec.pure _ _)
-      refine ⟨trivial, hs1.2.2, ?_⟩
-      rw [hs1.1, hs1.2.1]
+      refine ⟨trivial, hs1.valid, ?_⟩
+      rw [hs1.state_eq, hs1.result_eq]
       refine ⟨by omega, fun b' hb' j hj => ?_, fun a ha => (hin_out a ha).trans (hout a ha),
         hin_f.trans hfr⟩
       rcases Nat.lt_succ_iff_lt_or_eq.mp hb' with hlt | rfl

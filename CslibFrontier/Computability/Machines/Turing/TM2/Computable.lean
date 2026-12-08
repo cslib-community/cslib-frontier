@@ -13,17 +13,16 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Comp
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Bits
 public import Mathlib.Computability.Partrec
 import CslibFrontier.Foundations.Data.Nat.Primrec
+import CslibFrontier.Foundations.Computability.StateTransition
+import CslibFrontier.Foundations.Computability.StateTransition.Steps
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Partrec
 import CslibFrontier.Computability.Machines.Turing.TM2.PolyTime
 import CslibFrontier.Computability.Machines.Turing.TM2.Simulation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeFinitePrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListToBits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeOptionPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeTermination
-import Mathlib.Computability.PartrecBasis
-import Mathlib.Computability.TuringMachine.Config
 
 /-!
 # Computable functions are computed by multi-tape Turing machines
@@ -59,54 +58,6 @@ open MultiTapeTM ComputableInPolyTime StateTransition
 
 variable {K : Type} [DecidableEq K] {Γ : K → Type} {Λ σ : Type} {M : Λ → Stmt Γ Λ σ}
 
-/-- A path to a configuration is a number of padded steps, all from unhalted configurations. -/
-private theorem exists_iterate_of_reaches {a b : Cfg Γ Λ σ}
-    (h : StateTransition.Reaches (step M) a b) :
-    ∃ T, (stepTotal M)^[T] a = b ∧ ∀ n < T, ((stepTotal M)^[n] a).l.isSome := by
-  induction h with
-  | refl => exact ⟨0, rfl, fun n hn => absurd hn (Nat.not_lt_zero n)⟩
-  | @tail c d _ hcd ih =>
-    obtain ⟨T, hT, hlt⟩ := ih
-    have hc : c.l.isSome := by
-      rcases c with ⟨_ | _, _, _⟩
-      · exact absurd hcd (by simp [step])
-      · rfl
-    refine ⟨T + 1, ?_, fun n hn => ?_⟩
-    · rw [Function.iterate_succ_apply', hT, stepTotal_of_step, Option.mem_def.1 hcd,
-        Option.getD_some]
-    · rcases Nat.lt_succ_iff_lt_or_eq.1 hn with hn | rfl
-      · exact hlt n hn
-      · rwa [hT]
-
-/-- One round of the native loop: advance an unhalted configuration, and stop after a halted
-one. -/
-private def round (M : Λ → Stmt Γ Λ σ) (o : Option (Cfg Γ Λ σ)) : Option (Cfg Γ Λ σ) :=
-  o.elim none fun c => if c.l.isSome then some (stepTotal M c) else none
-
-section Finite
-
-variable [Fintype K] [Finite Λ] [Finite σ] [∀ k, Finite (Γ k)]
-
-private theorem round_polyTime :
-    ComputableInPolyTime (round M) (encOption encCfg) (encOption encCfg) := by
-  refine optionElimWithInput (body := fun _ c => if c.l.isSome then some (stepTotal M c) else none)
-    id' (const none) ?_
-  have hc := snd (encOption (encCfg (Γ := Γ) (Λ := Λ) (σ := σ))) (encCfg (Γ := Γ) (Λ := Λ) (σ := σ))
-  exact ite' (encC := encBool) ((of_finite Option.isSome).comp (cfg_label.comp hc))
-    ((optionSome encCfg).comp ((stepTotal_polyTime M).comp hc)) (const none)
-
-end Finite
-
-private theorem iterate_round {a : Cfg Γ Λ σ} {T : ℕ}
-    (hlt : ∀ n < T, ((stepTotal M)^[n] a).l.isSome) :
-    ∀ n ≤ T, (round M)^[n] (some a) = some ((stepTotal M)^[n] a) := by
-  intro n hn
-  induction n with
-  | zero => rfl
-  | succ n ih =>
-    rw [Function.iterate_succ_apply', ih (by omega), Function.iterate_succ_apply']
-    simp [round, hlt n (by omega)]
-
 /-- **Halting stack-machine runs are natively computable.** Suppose a stack machine with finite
 labels, state and alphabets halts from a configuration `start a` computed in polynomial time, and a
 polynomial-time `read` of the halted configuration is the encoded value `f a`. Then `f` is computed
@@ -119,29 +70,35 @@ theorem isComputable_of_eval [Fintype K] [Finite Λ] [Finite σ] [∀ k, Finite 
     (hf : ∀ a, ∃ b ∈ StateTransition.eval (step M) (start a), read b = encOut (f a)) :
     IsComputable f encIn encOut := by
   choose b hb hread_eq using hf
-  have hrun (a : α) := exists_iterate_of_reaches (mem_eval.1 (hb a)).1
+  have hrun (a : α) :
+      ∃ T, (stepTotal M)^[T] (start a) = b a ∧
+        ∀ n < T, ((stepTotal M)^[n] (start a)).l.isSome := by
+    obtain ⟨run⟩ := reaches_iff_nonempty_evalsTo.mp (mem_eval.1 (hb a)).1
+    rw [funext (stepTotal_of_step M)]
+    exact ⟨run.steps, run.iterate_getD.1, fun n hn =>
+      label_isSome_of_step (run.iterate_getD.2 n hn)⟩
   choose T hT hlt using hrun
-  have hiter (a : α) := iterate_round (M := M) (hlt a)
+  have hiter (a : α) := iterate_haltRound (M := M) (hlt a)
   have hhalt (a : α) : (b a).l = none := by
     rcases hba : b a with ⟨_ | _, _, _⟩
     · rfl
     · exact absurd (hba ▸ (mem_eval.1 (hb a)).2) (by simp [step])
   let fin : Option (Cfg Γ Λ σ) → List Bool := fun o => (o.map read).getD []
-  have hfin : ComputableInPolyTime fin (encOption encCfg) encBits :=
+  have hfin : ComputableInPolyTime fin (encSilentOption encCfg) encBits :=
     optionGetDWithInput (optionMapWithInput (f := fun _ c => read c) id'
       (hread.comp (snd _ _))) (const [])
   obtain ⟨c, d, hc⟩ := exists_computableInTimeAndSpace_iterateWhile
-    (init := fun a => some (start a)) (step := round M) (fin := fin)
-    ((optionSome encCfg).comp hstart) round_polyTime hfin (r := T)
+    (init := fun a => some (start a)) (step := haltRound M) (fin := fin)
+    ((optionSome encCfg).comp hstart) haltRound_polyTime hfin (r := T)
     (l := fun a => (Finset.range (T a + 1)).sup fun n =>
-      (encOption encCfg ((round M)^[n] (some (start a)))).length)
+      (encSilentOption encCfg ((haltRound M)^[n] (some (start a)))).length)
     (fun a n hn => Finset.le_sup (f := fun n =>
-      (encOption encCfg ((round M)^[n] (some (start a)))).length)
+      (encSilentOption encCfg ((haltRound M)^[n] (some (start a)))).length)
       (Finset.mem_range.2 (Nat.lt_succ_of_le hn)))
     (fun a n hn => by rw [hiter a (n + 1) hn]; simp)
     (fun a => by
       rw [Function.iterate_succ_apply', hiter a (T a) le_rfl, hT a]
-      simp [round, hhalt a])
+      simp [haltRound, hhalt a])
   obtain ⟨k, State, hState, tm, htm⟩ := hc
   exact ComputableInTimeAndSpace.isComputable ⟨k, State, hState, tm, fun a => by
     simpa [fin, hiter a (T a) le_rfl, hT a, hread_eq a] using htm a⟩

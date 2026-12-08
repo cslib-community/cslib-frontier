@@ -209,23 +209,13 @@ theorem condLaw_eq_map_conditionalSnd (ν : PMF Ω) (C : Ω → γ) (A : Ω → 
     (hc : c ∈ (ν.map C).support) :
     condLaw ν C A c = (conditionalSnd (ν.map fun ω ↦ (C ω, ω)) c).map A := by
   classical
-  have hfst : (ν.map fun ω ↦ (C ω, ω)).map Prod.fst = ν.map C := by rw [PMF.map_comp]; rfl
-  have hc' : c ∈ ((ν.map fun ω ↦ (C ω, ω)).map Prod.fst).support := by rwa [hfst]
   ext a
   rw [condLaw_apply ν C A hc]
   have hterm (ω : Ω) :
       (if a = A ω then conditionalSnd (ν.map fun ω' ↦ (C ω', ω')) c ω else 0) =
         (if (c, a) = (C ω, A ω) then ν ω else 0) / (ν.map C) c := by
-    by_cases hA : a = A ω
-    · rw [ite_eq_left hA, conditionalSnd_apply _ _ hc', hfst]
-      rw [PMF.map_apply, tsum_eq_single ω (fun ω' hω' ↦ by simp [Ne.symm hω'])]
-      by_cases hC : c = C ω
-      · simp [hC, hA]
-      · have hne1 : (c, ω) ≠ (C ω, ω) := fun h ↦ hC (congrArg Prod.fst h)
-        have hne2 : (c, a) ≠ (C ω, A ω) := fun h ↦ hC (congrArg Prod.fst h)
-        rw [ite_eq_right hne1, ite_eq_right hne2]
-    · have hpair : ¬ ((c, a) = (C ω, A ω)) := fun h ↦ hA (congrArg Prod.snd h)
-      rw [ite_eq_right hA, ite_eq_right hpair, ENNReal.zero_div]
+    rw [conditionalSnd_map_prodMk_apply ν C hc]
+    by_cases hA : a = A ω <;> simp [hA, eq_comm (a := c) (b := C ω)]
   conv_lhs => rw [PMF.map_apply]
   conv_rhs => rw [PMF.map_apply, tsum_congr hterm]
   simp_rw [div_eq_mul_inv]

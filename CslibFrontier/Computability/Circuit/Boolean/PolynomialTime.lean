@@ -152,11 +152,11 @@ variable {α : Type} {enc : α ↪ List Bool} {p : Polynomial ℕ} {V : α × Li
   {L : Language Bool}
 
 /-- The verifier on an encoded instance, as the framed slice of the language deciding it. -/
-theorem verifier_eq_true_iff (hVL : ∀ y, V y = true ↔ encPair enc encBits y ∈ L) {n : ℕ}
+theorem verifier_eq_true_iff (hVL : ∀ y, V y = true ↔ encProd enc encBits y ∈ L) {n : ℕ}
     {x : Fin n → Bool} {a : α} (ha : enc a = List.ofFn x) (r : List Bool) {P : ℕ}
     (r' : Fin P → Bool) (hr : r = List.ofFn r') :
     V (a, r) = true ↔ framedSlice L n P (Fin.append x r') = true := by
-  rw [hVL, framedSlice_append_eq_true, encPair_apply, encBits_apply, ha, hr]
+  rw [hVL, framedSlice_append_eq_true, encProd_apply, encBits_apply, ha, hr]
 
 /-- **BPP ⊆ P/poly.** A problem in `BPP`, with any encoding `enc` of its instances, is the
 preimage under `enc` of a language in `P/poly`. -/

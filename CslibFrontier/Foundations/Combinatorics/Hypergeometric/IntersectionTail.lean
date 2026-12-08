@@ -13,6 +13,7 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Foundations.Combinatorics.CentralBinomial
 import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Tactic.Linarith
@@ -47,31 +48,24 @@ theorem card_inter_filter_powersetCard {α : Type*} [DecidableEq α]
   by_cases hg : g ≤ m
   · have hbij : ((R.powersetCard m).filter fun B => (A ∩ B).card = g).card =
         (A.powersetCard g ×ˢ (R \ A).powersetCard (m - g)).card := by
-      have hU (B : Finset α) : A ∩ B ∪ B \ A = B := by
-        ext x; simp only [Finset.mem_union, Finset.mem_inter, Finset.mem_sdiff]; tauto
+      have hU (B : Finset α) : A ∩ B ∪ B \ A = B := by finset_card
       refine Finset.card_bij (fun B _ => (A ∩ B, B \ A)) (fun B hB => ?_)
         (fun B₁ _ B₂ _ heq => by simpa only [hU] using congrArg (fun p => p.1 ∪ p.2) heq) ?_
       · simp only [Finset.mem_filter, Finset.mem_powersetCard] at hB
         simp only [Finset.mem_product, Finset.mem_powersetCard]
         exact ⟨⟨Finset.inter_subset_left, hB.2⟩, Finset.sdiff_subset_sdiff hB.1.1 subset_rfl,
-          by rw [Finset.card_sdiff, hB.1.2, hB.2]⟩
+          by finset_card⟩
       · rintro ⟨P, Q⟩ hmem; simp only [Finset.mem_product, Finset.mem_powersetCard] at hmem
         obtain ⟨⟨hPA, hPc⟩, ⟨hQR, hQc⟩⟩ := hmem
-        have hAQ : Disjoint A Q := Finset.disjoint_of_subset_right hQR Finset.disjoint_sdiff
-        have hi : A ∩ (P ∪ Q) = P := by
-          rw [Finset.inter_union_distrib_left, Finset.inter_eq_right.mpr hPA,
-            Finset.disjoint_iff_inter_eq_empty.mp hAQ, Finset.union_empty]
+        have hi : A ∩ (P ∪ Q) = P := by finset_card
         refine ⟨P ∪ Q, Finset.mem_filter.mpr ⟨Finset.mem_powersetCard.mpr
-          ⟨Finset.union_subset (hPA.trans hsub) (hQR.trans Finset.sdiff_subset), ?_⟩,
-            by rw [hi, hPc]⟩, Prod.ext hi ?_⟩
-        · rw [Finset.card_union_of_disjoint (hAQ.mono_left hPA), hPc, hQc]; omega
-        · rw [Finset.union_sdiff_distrib, Finset.sdiff_eq_empty_iff_subset.mpr hPA,
-            Finset.empty_union, Finset.sdiff_eq_self_of_disjoint hAQ.symm]
+          ⟨by finset_card, by finset_card⟩, by rw [hi, hPc]⟩,
+          Prod.ext hi (by dsimp only; finset_card)⟩
     rw [hbij, Finset.card_product, Finset.card_powersetCard, Finset.card_powersetCard,
       Finset.card_sdiff, Finset.inter_eq_left.mpr hsub, hA]
   · rw [Nat.choose_eq_zero_of_lt (by omega), zero_mul, Finset.card_eq_zero,
       Finset.filter_eq_empty_iff]
-    intro B _; have := Finset.card_le_card (Finset.inter_subset_left (s₁ := A) (s₂ := B)); omega
+    intro B _; finset_card
 
 /-- Exact cardinality decomposition of `{B ∈ R.powersetCard m | k ≤ (A ∩ B).card}` for `A ⊆ R`
 with `A.card = m` ([LiLiangYuZhou2023], Section 4.3, Claim 4.6, p. 19 / PDF p. 20). -/

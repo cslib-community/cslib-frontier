@@ -293,7 +293,7 @@ theorem _root_.Cslib.Logic.PL.Occurrence.computableInPolyTime_vertex :
 @[fun_prop]
 theorem _root_.Cslib.Logic.PL.Occurrence.computableInPolyTime_conflict :
     ComputableInPolyTime (fun p : Occurrence ℕ × Occurrence ℕ => decide (p.1.Conflict p.2))
-      (encPair encOccurrence encOccurrence) encBool := by
+      (encProd encOccurrence encOccurrence) encBool := by
   unfold Occurrence.Conflict
   fun_prop
 
@@ -325,7 +325,7 @@ theorem isVerifier :
 @[fun_prop]
 theorem computableInPolyTime_verifier :
     ComputableInPolyTime verifier
-      (encPair encIndependentSetInstance encBits) encBool := by
+      (encProd encIndependentSetInstance encBits) encBool := by
   fun_prop [verifier]
 
 /-- `IndependentSet` belongs to `NP`. -/

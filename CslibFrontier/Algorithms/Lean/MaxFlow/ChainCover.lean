@@ -31,7 +31,7 @@ duality this certifies both as optimal (`card_le_card_antichain_of_isAntichain`,
 `card_antichain_le_of_isChain_fibre`), which is the algorithmic content of Dilworth's theorem.
 
 Machine-checked `O(n^{5/2})` word-RAM running-time bounds for minimum chain cover and maximum
-antichain live in `CslibFrontier.Algorithms.WordRAM.HopcroftKarp`.
+antichain live in `CslibFrontier.Algorithms.WordRAM.ChainCover`.
 
 ## Main definitions
 
@@ -183,14 +183,11 @@ theorem chainLabels_eq_foldl_rowMate {M : Finset (Fin n × Fin n)}
       cases rm i <;> simp [List.mem_finRange]
   exact houter (List.finRange n) labels₀
 
-/-- One merge step on the label table is `mergeLabel` on the label function. -/
-private theorem vget_mergeChains (e : Fin n ≃ α) (labels : Vector (Fin n) n)
-    (p : Fin n × Fin n) :
-    (fun x => vget (mergeChains labels p) (e.symm x)) =
-      mergeLabel (fun x => vget labels (e.symm x)) (e p.1, e p.2) := by
-  funext x
-  simp only [mergeChains, mergeLabel, vget, Vector.getElem_ofFn, Equiv.symm_apply_apply]
-  rfl
+/-- Pointwise lookup of `mergeChains`: one merge step on the label table applies `mergeLabel` to
+the label function `vget labels`. -/
+theorem vget_mergeChains (labels : Vector (Fin n) n) (p : Fin n × Fin n) (k : Fin n) :
+    vget (mergeChains labels p) k = mergeLabel (vget labels) p k := by
+  simp only [mergeChains, mergeLabel, vget, Vector.getElem_ofFn]
 
 private theorem chainLabels_spec (e : Fin n ≃ α) (M : Finset (Fin n × Fin n))
     (ps : List (Fin n × Fin n)) (labels : Vector (Fin n) n) :
@@ -200,7 +197,10 @@ private theorem chainLabels_spec (e : Fin n ≃ α) (M : Finset (Fin n × Fin n)
   induction ps generalizing labels with
   | nil => rfl
   | cons p ps ih =>
-    by_cases hp : p ∈ M <;> simp [chainLabels, hp, ih, vget_mergeChains, Prod.map_def]
+    have hstep : (fun x => vget (mergeChains labels p) (e.symm x)) =
+        mergeLabel (fun x => vget labels (e.symm x)) (e p.1, e p.2) :=
+      funext fun x => by simp only [vget_mergeChains, mergeLabel, Equiv.symm_apply_apply]
+    by_cases hp : p ∈ M <;> simp [chainLabels, hp, ih, hstep, Prod.map_def]
 
 /-- Scanning all pairs of indices visits each element of `M` exactly once. -/
 private theorem nodup_filter_pairs (M : Finset (Fin n × Fin n)) :

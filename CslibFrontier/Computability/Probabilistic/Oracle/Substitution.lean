@@ -60,11 +60,11 @@ open Turing.MultiTapeTM
 
 /-- The input of a stateful oracle handler: the caller's input, then the request (an operation
 and its word), then the handler's state. Each pair frames its first part, so this is
-`encPair input (encPair (encPair operationEncoding encBits) stateEncoding)`. -/
+`encProd input (encProd (encProd operationEncoding encBits) stateEncoding)`. -/
 abbrev encHandlerCall {Caller Operation State : Type} (input : Caller ↪ List Bool)
     (operationEncoding : Operation ↪ List Bool) (stateEncoding : State ↪ List Bool) :
     Caller × (Operation × List Bool) × State ↪ List Bool :=
-  encPair input (encPair (encPair operationEncoding encBits) stateEncoding)
+  encProd input (encProd (encProd operationEncoding encBits) stateEncoding)
 
 /-- Substitute a stateful handler with its own external calls into an oracle program. The
 substituted program is strict oracle PPT and preserves the joint law of the result, the
@@ -84,17 +84,17 @@ theorem IsOraclePPTOn.run_interpret_preprocess_open_of_polyBounded
     (hprogram : IsOraclePPTOn source output program)
     (hprepare : ComputableInPolyTime prepare input source)
     (hhandler : IsOraclePPTOn (encHandlerCall input operationEncoding stateEncoding)
-      (encPair encBits stateEncoding)
+      (encProd encBits stateEncoding)
       (fun ⟨caller, request, state⟩ => handler caller request state))
     (hinitial : ComputableInPolyTime initial input stateEncoding)
     (invariant : Caller → State → Prop) (hinit : ∀ a, invariant a (initial a))
-    (hresources : PolyBounded (fun pair => (encPair input encBits pair).length)
+    (hresources : PolyBounded (fun pair => (encProd input encBits pair).length)
       (fun pair => resources pair.1 pair.2))
     (hpreserve : ∀ a request state, invariant a state →
       ∀ result ∈ OracleComp.support (handler a request state),
         invariant a result.2 ∧ result.1.length ≤ resources a request.2 ∧
         (stateEncoding result.2).length ≤ (stateEncoding state).length + resources a request.2) :
-    IsOraclePPTOn input (encPair output stateEncoding) (fun a =>
+    IsOraclePPTOn input (encProd output stateEncoding) (fun a =>
       (OracleComp.interpret
         (OracleComp.sumHandler
           (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n))) (handler a))
@@ -104,7 +104,7 @@ theorem IsOraclePPTOn.run_interpret_preprocess_open_of_polyBounded
   have hbound' (a : Caller) (query : List Bool) :
       resources a query ≤ allowance ((input a).length + query.length) := by
     have h := hbound (a, query)
-    simp only [length_encPair, encBits_apply] at h
+    simp only [length_encProd, encBits_apply] at h
     exact h.trans (Nat.mul_le_mul_left resourceCoeff
       (Nat.pow_le_pow_left (by lia) resourceDegree))
   obtain ⟨hfiniteOp, k, Control, hfinite, machine, c, d, hrealize⟩ := hprogram
@@ -126,11 +126,11 @@ theorem IsOraclePPTOn.run_interpret_preprocess_open_of_polyBounded
         hgrowth.trans (Nat.add_le_add_left (hbound' a request.2) _)⟩
   refine IsOraclePPTOn.iff_encoded.mpr
     ((IsOraclePPTOn.iff_encoded.mp hrun).congr fun a External' oracle e => ?_)
-  have hout : encPair output stateEncoding <$> (OracleComp.interpret
+  have hout : encProd output stateEncoding <$> (OracleComp.interpret
       (OracleComp.sumHandler
         (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n))) (handler a))
         (program (prepare a))).run (initial a) =
-      encPair encBits stateEncoding <$> (OracleComp.interpret
+      encProd encBits stateEncoding <$> (OracleComp.interpret
         (OracleComp.sumHandler
           (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n))) (handler a))
           (output <$> program (prepare a))).run (initial a) := by
@@ -156,17 +156,17 @@ theorem IsOraclePPTOn.run_interpret_preprocess_open
     (hprogram : IsOraclePPTOn source output program)
     (hprepare : ComputableInPolyTime prepare input source)
     (hhandler : IsOraclePPTOn (encHandlerCall input operationEncoding stateEncoding)
-      (encPair encBits stateEncoding)
+      (encProd encBits stateEncoding)
       (fun ⟨caller, request, state⟩ => handler caller request state))
     (hinitial : ComputableInPolyTime initial input stateEncoding)
     (invariant : Caller → State → Prop) (hinit : ∀ a, invariant a (initial a))
     (hresources : ComputableInPolyTime (fun pair => resources pair.1 pair.2)
-      (encPair input encBits) encUnary)
+      (encProd input encBits) encUnary)
     (hpreserve : ∀ a request state, invariant a state →
       ∀ result ∈ OracleComp.support (handler a request state),
         invariant a result.2 ∧ result.1.length ≤ resources a request.2 ∧
         (stateEncoding result.2).length ≤ (stateEncoding state).length + resources a request.2) :
-    IsOraclePPTOn input (encPair output stateEncoding) (fun a =>
+    IsOraclePPTOn input (encProd output stateEncoding) (fun a =>
       (OracleComp.interpret
         (OracleComp.sumHandler
           (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n))) (handler a))
@@ -189,17 +189,17 @@ theorem IsOraclePPTOn.interpret_preprocess_open'
     {prepare : Caller → α} {resources : Caller → List Bool → ℕ}
     (hprogram : IsOraclePPTOn source output program)
     (hprepare : ComputableInPolyTime prepare input source)
-    (hhandler : IsOraclePPTOn (encPair input (encPair operationEncoding encBits)) encBits
+    (hhandler : IsOraclePPTOn (encProd input (encProd operationEncoding encBits)) encBits
       (fun pair => handler pair.1 pair.2))
     (hresources : ComputableInPolyTime (fun pair => resources pair.1 pair.2)
-      (encPair input encBits) encUnary)
+      (encProd input encBits) encUnary)
     (hbound : ∀ a request reply, reply ∈ OracleComp.support (handler a request) →
       reply.length ≤ resources a request.2) :
     IsOraclePPTOn input output (fun a => OracleComp.interpret
       (OracleComp.sumHandler (fun n => ProbOracleComp.sample (ProbComp.unifFin n)) (handler a))
       (program (prepare a))) := by
-  let EIn := encPair input (encPair (encPair operationEncoding encBits) (encFinEnum Unit))
-  have hlift : IsOraclePPTOn EIn (encPair encBits (encFinEnum Unit))
+  let EIn := encProd input (encProd (encProd operationEncoding encBits) (encFinEnum Unit))
+  have hlift : IsOraclePPTOn EIn (encProd encBits (encFinEnum Unit))
       (fun p : Caller × ((Operation × List Bool) × Unit) =>
         (fun reply => (reply, p.2.2)) <$> handler p.1 p.2.1) :=
     (hhandler.preprocess (input := EIn) (prepare := fun p => (p.1, p.2.1))

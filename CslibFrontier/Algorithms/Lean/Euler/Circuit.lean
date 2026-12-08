@@ -192,14 +192,9 @@ theorem mem_of_isEulerCircuit {H : List (α × α)} {u : α} {w : List α} (h : 
     simp only [undirected_mk, Sym2.eq_iff] at hfe
     rcases hfe with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
     exacts [hf12, hf12.symm]
-  suffices ∀ a b, Relation.EqvGen (fun a b => (a, b) ∈ H) a b → (a ∈ w ↔ b ∈ w) from
-    (this x u hx).2 (List.mem_of_mem_head? h.head)
-  intro a b hab
-  induction hab with
-  | rel a b hab => exact ⟨fun _ => (hedge _ hab).2, fun _ => (hedge _ hab).1⟩
-  | refl => exact Iff.rfl
-  | symm _ _ _ ih => exact ih.symm
-  | trans _ _ _ _ _ ih1 ih2 => exact ih1.trans ih2
+  refine (congrArg (Quot.lift (· ∈ w) fun a b hab => propext ?_) (Quot.eqvGen_sound hx)).mpr
+    (List.mem_of_mem_head? h.head)
+  exact ⟨fun _ => (hedge _ hab).2, fun _ => (hedge _ hab).1⟩
 
 /-- For a symmetric weight `δ`, an Euler circuit of `H` weighs as much as `H`. -/
 theorem sum_map_consecutivePairs_eq {β : Type*} [AddCommMonoid β] {δ : α → α → β}
@@ -403,27 +398,22 @@ theorem eq_nil_of_forall_not_touches {H R : List (α × α)} {w : List α} {u : 
     (hconn : ∀ e ∈ H, Relation.EqvGen (fun a b => (a, b) ∈ H) e.1 u)
     (hperm : (H.map undirected).Perm ((w.consecutivePairs ++ R).map undirected))
     (hnt : ∀ x ∈ w, ∀ e ∈ R, touches x e = false) : R = [] := by
-  have key : ∀ y z, Relation.EqvGen (fun a b => (a, b) ∈ H) y z → (y ∈ w ↔ z ∈ w) := by
-    intro y z h
-    induction h with
-    | rel a b hab =>
-      obtain ⟨⟨f1, f2⟩, hf, hfe⟩ := List.mem_map.mp (hperm.subset (List.mem_map_of_mem hab))
-      simp only [undirected_mk, Sym2.eq_iff] at hfe
-      rcases List.mem_append.mp hf with hf | hf
-      · have hf1 := List.fst_mem_of_mem_consecutivePairs hf
-        have hf2 := List.snd_mem_of_mem_consecutivePairs hf
-        rcases hfe with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> simp_all
-      · have n1 : f1 ∉ w := fun hm => by simpa [touches] using hnt f1 hm _ hf
-        have n2 : f2 ∉ w := fun hm => by simpa [touches] using hnt f2 hm _ hf
-        rcases hfe with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> simp [n1, n2]
-    | refl => exact Iff.rfl
-    | symm _ _ _ ih => exact ih.symm
-    | trans _ _ _ _ _ ih1 ih2 => exact ih1.trans ih2
+  have hinv (a b : α) (hab : (a, b) ∈ H) : a ∈ w ↔ b ∈ w := by
+    obtain ⟨⟨f1, f2⟩, hf, hfe⟩ := List.mem_map.mp (hperm.subset (List.mem_map_of_mem hab))
+    simp only [undirected_mk, Sym2.eq_iff] at hfe
+    rcases List.mem_append.mp hf with hf | hf
+    · have hf1 := List.fst_mem_of_mem_consecutivePairs hf
+      have hf2 := List.snd_mem_of_mem_consecutivePairs hf
+      rcases hfe with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> simp_all
+    · have n1 : f1 ∉ w := fun hm => by simpa [touches] using hnt f1 hm _ hf
+      have n2 : f2 ∉ w := fun hm => by simpa [touches] using hnt f2 hm _ hf
+      rcases hfe with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> simp [n1, n2]
   rcases R with _ | ⟨⟨c, d⟩, R'⟩
   · rfl
   · obtain ⟨⟨a, b⟩, hh, hhe⟩ :=
       List.mem_map.mp (hperm.symm.subset (a := undirected (c, d)) (by simp))
-    have hfa := hnt a ((key _ _ (hconn _ hh)).mpr hu) (c, d) List.mem_cons_self
+    have hfa := hnt a ((congrArg (Quot.lift (· ∈ w) fun a b hab => propext (hinv a b hab))
+      (Quot.eqvGen_sound (hconn _ hh))).mpr hu) (c, d) List.mem_cons_self
     rw [undirected_mk, undirected_mk, Sym2.eq_iff] at hhe
     rcases hhe with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> simp [touches] at hfa
 

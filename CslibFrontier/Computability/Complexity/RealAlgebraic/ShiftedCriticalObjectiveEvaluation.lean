@@ -51,7 +51,7 @@ theorem criticalShiftedObjectiveResidue_mem {α : Type} {enc : α ↪ List Bool}
     (he : ComputableInPolyTime e enc encNat)
     (hz : ComputableInPolyTime z enc (encList encNat))
     (hdata : ComputableInPolyTime data enc encRootLabelCode)
-    (hv : value ∈ CountingFunction a (encPair enc (encList encNat)) encNat) :
+    (hv : value ∈ CountingFunction a (encProd enc (encList encNat)) encNat) :
     (fun w => criticalShiftedObjectiveResidue (p w) (n w) (d w) (b w) (e w) (z w)
       (data w) (fun y => value (w, y))) ∈ CountingFunction (a + 13) enc encNat := by
   have hell := binary_add' hd (.const 1)
@@ -61,7 +61,7 @@ theorem criticalShiftedObjectiveResidue_mem {α : Type} {enc : α ↪ List Bool}
   have hlabel := criticalRootLabelResidue_mem (Decoder.pair E Decoder.nat)
     (hp.comp hf) (hn.comp hf) (hd.comp hf) (hb.comp hf) (snd enc encNat) (hdata.comp hf)
     (CountingFunction.preprocess hv
-      ((fst (encPair enc encNat) (encList encNat)).fst'.prod (snd _ _)))
+      ((fst (encProd enc encNat) (encList encNat)).fst'.prod (snd _ _)))
   have hcomp := CountingFunction.comp_with hlabel
     (CountingFunction.mono (by omega : a ≤ a + 13) hobjective)
   have hD := binary_pow' (hbase := hell) (hexponent := hn)

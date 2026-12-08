@@ -900,19 +900,26 @@ theorem isRestriction_mm_of_le {n n' : ℕ} (h : n ≤ n') :
   ext ⟨_, _⟩ ⟨_, _⟩ ⟨_, _⟩
   simp [restrict_incl, Fin.castLE_inj]
 
-/-- Tensor powers of matrix multiplication are matrix multiplication of the power. -/
-theorem isRestriction_mm_pow_tpow (v m : ℕ) :
-    IsRestriction (mm (v ^ m) (v ^ m) (v ^ m) : Tensor R _ _ _) (tpow m (mm v v v)) := by
+/-- Grouping the `m` row and column indices identifies the tensor power with matrix
+multiplication of side `v ^ m`. The same bijection reindexes all three legs. -/
+theorem exists_reindex_mm_pow (v m : ℕ) :
+    ∃ e : (Fin m → Fin v × Fin v) ≃ Fin (v ^ m) × Fin (v ^ m),
+      (mm (v ^ m) (v ^ m) (v ^ m) : Tensor R _ _ _) = reindex e e e (tpow m (mm v v v)) := by
   let e : (Fin m → Fin v × Fin v) ≃ Fin (v ^ m) × Fin (v ^ m) :=
     (Equiv.arrowProdEquivProdArrow (Fin m) (fun _ => Fin v) (fun _ => Fin v)).trans
       (Equiv.prodCongr finFunctionFinEquiv finFunctionFinEquiv)
-  suffices (mm (v ^ m) (v ^ m) (v ^ m) : Tensor R _ _ _) = reindex e e e (tpow m (mm v v v)) from
-    this ▸ isRestriction_reindex _ _ _ _
+  refine ⟨e, ?_⟩
   have he (p) : e.symm p = fun i =>
       (finFunctionFinEquiv.symm p.1 i, finFunctionFinEquiv.symm p.2 i) := rfl
   funext a b c
   simp only [reindex_apply, he, tpow_apply, mm_apply, Fintype.prod_ite_zero, Finset.prod_const_one]
   exact if_congr (by simp only [forall_and, ← funext_iff, EmbeddingLike.apply_eq_iff_eq]) rfl rfl
+
+/-- Tensor powers of matrix multiplication are matrix multiplication of the power. -/
+theorem isRestriction_mm_pow_tpow (v m : ℕ) :
+    IsRestriction (mm (v ^ m) (v ^ m) (v ^ m) : Tensor R _ _ _) (tpow m (mm v v v)) := by
+  obtain ⟨e, h⟩ := exists_reindex_mm_pow (R := R) v m
+  exact h ▸ isRestriction_reindex e e e _
 
 /-- `mm 1 1 1` is the unit tensor `unit 1`, up to reindexing. -/
 theorem mm_one_one_one :

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.BooleanAnalysis.Mobius
 public import CslibFrontier.Foundations.BooleanAnalysis.MultilinearExtension
 public import Mathlib.Data.ZMod.Basic
+import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 
 /-!
 # The degree of OR over a ring
@@ -107,13 +108,9 @@ theorem eval_orPoly (x : ι → Bool) :
     simp [bitPoint, h]
 
 /-- `1 - ∏ᵢ (1 - Xᵢ)` has total degree at most the number of variables. -/
-theorem totalDegree_orPoly_le : (orPoly ι R).totalDegree ≤ Fintype.card ι := by
-  refine (totalDegree_sub _ _).trans (max_le (by simp) ?_)
-  refine (totalDegree_finsetProd _ _).trans ?_
-  calc ∑ i, (1 - X i : MvPolynomial ι R).totalDegree ≤ ∑ _i : ι, 1 :=
-        Finset.sum_le_sum fun i _ => (totalDegree_sub _ _).trans
-          (max_le (by simp) ((totalDegree_monomial_le _ _).trans (by simp)))
-    _ = Fintype.card ι := by simp
+theorem totalDegree_orPoly_le : (orPoly ι R).totalDegree ≤ Fintype.card ι :=
+  totalDegree_sub_le (by simp) <|
+    (totalDegree_finsetProd_le_card_mul fun i _ => totalDegree_one_sub_X_le i).trans_eq (by simp)
 
 /-- **The bound is attained**: over a nontrivial commutative ring, `1 - ∏ᵢ (1 - Xᵢ)` has total
 degree exactly the number of variables. -/

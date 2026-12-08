@@ -538,7 +538,7 @@ end SyncTheorems
 
 /-- A deterministic multi-party asynchronous authenticated message-passing protocol on `P` with
 inputs and write-once outputs in `V`, local states `S`, and message payloads `M`. Global states
-(`AsyncByzantine.State`), authenticated envelopes (`AsyncByzantine.Envelope`), transition actions
+(`AsyncByzantine.State`), authenticated envelopes (`Cslib.Distributed.Envelope`), transition actions
 (`AsyncByzantine.Action`), and fairness (`AsyncByzantine.Protocol.Fair`) are reused directly from
 `Cslib.Distributed.AsyncByzantine`. -/
 structure AsyncProtocol (P V S M : Type*) where
@@ -762,28 +762,6 @@ theorem solvesUnitAsyncApproxAgreement_ownInput.{u, v} {P : Type u} {K : Type v}
 
 /-! ### Asynchronous `2 ≤ |P| ≤ 3 * t` split-brain impossibility -/
 
-omit [Field K] [LinearOrder K] in
-private lemma start_msgs_count_of_notMem [Fintype P] (F : Finset P) (x : P → K)
-    {e : Envelope P M} (hnot : e.src ∉ F) :
-    (πK.start F x).msgs.count e =
-      ((πK.initMsgs e.src (x e.src)).map (tagSender e.src)).count e := by
-  simp only [start, Multiset.count_bind, Finset.sum_map_val]
-  rw [Finset.sum_eq_single e.src (fun p _ hne => ?_) (by simp)]
-  · simp [hnot]
-  split_ifs
-  · exact Multiset.count_zero _
-  · refine Multiset.count_eq_zero_of_notMem fun hmem => hne ?_
-    obtain ⟨_, _, rfl⟩ := Multiset.mem_map.mp hmem
-    rfl
-
-private lemma extract_isHonest_of_forall {P' M' : Type*} (xs : ωSequence (Action P' M'))
-    {n : ℕ} (hhon : ∀ k, (xs k).IsHonest) :
-    ∀ a ∈ xs.extract 0 n, a.IsHonest := by
-  intro a ha
-  obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem ha
-  rw [xs.get_extract (by simpa using hi)]
-  exact hhon (0 + i)
-
 /-- **Split-brain impossibility for unit-interval asynchronous `ε`-approximate Byzantine agreement**
 (`ε < 1`): if `P` is partitioned into pairwise disjoint groups `A, B, C` each of size at most `t`
 with `a₀ ∈ A` and `c₀ ∈ C` (`B` may be empty), no protocol solves
@@ -839,7 +817,7 @@ theorem not_solvesUnitAsyncApproxAgreement_of_partition [Fintype P] [IsStrictOrd
         (∀ p ∉ G, u'.proc p = u.proc p) ∧
         (∀ e : Envelope P M, e.src ∉ G → u'.msgs.count e = u.msgs.count e) := by
     refine (πK.toBroadcast (fun _ => c) a₀).replay_subset_mTr hBG hmtr
-      (extract_isHonest_of_forall xs hhon)
+      (forall_mem_extract fun j _ => hhon j)
       (fun e he => hcovG e.src
         ((πK.toBroadcast (fun _ => c) a₀).start_msgs_src_notMem F_other none he))
       hcovG (fun p hpG => ?_) (fun e heG _ => ?_)
@@ -848,9 +826,9 @@ theorem not_solvesUnitAsyncApproxAgreement_of_partition [Fintype P] [IsStrictOrd
     · have hnotF : e.src ∉ F_other := Finset.disjoint_right.mp hFG heG
       have hnotB : e.src ∉ B := Finset.disjoint_right.mp hBG heG
       refine le_trans ?_ (hmsgG e heG)
-      rw [πK.toBroadcast_start F_other (fun _ => c) a₀ none,
-        πK.start_msgs_count_of_notMem F_other (fun _ => c) hnotF,
-        πK.start_msgs_count_of_notMem B x_split hnotB, hxG e.src heG]
+      dsimp only [u₀]
+      rw [πK.toBroadcast_start F_other (fun _ => c) a₀ none, start, start,
+        count_bind_tagSender_ite F_other _ hnotF, count_bind_tagSender_ite B _ hnotB, hxG e.src heG]
   obtain ⟨yl₀, u₁, hyl₀, hu₁_C, hu₁_out, hu₁_msg⟩ :=
     hreplay C A 0 u₀ hBC hAC hcoverA
       (fun p hpC => ite_eq_right (Finset.disjoint_right.mp hAC hpC))
@@ -1196,9 +1174,8 @@ private lemma asyncInv_start (F : Finset P) (t R : ℕ) (x : P → K) :
     rcases Multiset.mem_bind.mp he with ⟨p, -, hp⟩
     split_ifs at hp with hpF
     · exact (Multiset.notMem_zero e hp).elim
-    · obtain ⟨_, hmem, rfl⟩ := Multiset.mem_map.mp hp
-      obtain ⟨_, _, rfl⟩ := Multiset.mem_map.mp hmem
-      exact ⟨hpF, rfl⟩
+    · obtain ⟨hsrc, hbody⟩ := mem_map_tagSender_broadcastAll.mp hp
+      exact ⟨hsrc ▸ hpF, by simp [hsrc, hbody, localProposal]⟩
   · rintro _ _ _ _ _ _ ⟨⟩
   · exact fun h1 _ _ => Or.inr (by
       simp [AsyncProtocol.start, asyncApproxProtocol, asyncApproxInit, roundSenders]; omega)

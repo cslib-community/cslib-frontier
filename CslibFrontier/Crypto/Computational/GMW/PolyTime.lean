@@ -346,7 +346,7 @@ theorem isOraclePPTOn_gmwVerifier {α : Type} {enc : α ↪ List Bool}
     (hg : ComputableInPolyTime generator encBits encBits)
     (hlen : ∀ s, (generator s).length = length s.length)
     (hf : ComputableInPolyTime f enc encCNF) :
-    IsOraclePPTOn (encPair encUnary enc) encBool
+    IsOraclePPTOn (encProd encUnary enc) encBool
       (fun p : ℕ × α => gmwVerifier generator length f p.1 p.2) := by
   have hlength := PRG.polyTime_length hg hlen
   ppt [gmwVerifier]
@@ -371,18 +371,18 @@ theorem isPPTOn_runTwoRound {α β Caller : Type} {enc : α ↪ List Bool} {encB
     {bound : Caller → ℕ}
     (hV : IsOraclePPTOn (encInstanceAuxInput enc) encB (fun (n, a, z) => Vstar n a z))
     (hprep : ComputableInPolyTime prepare input (encInstanceAuxInput enc))
-    (hr1 : ComputableInPolyTime reply1 (encPair input encBits) encBits)
-    (hr2 : ComputableInPolyTime reply2 (encPair input encBits) encBits)
+    (hr1 : ComputableInPolyTime reply1 (encProd input encBits) encBits)
+    (hr2 : ComputableInPolyTime reply2 (encProd input encBits) encBits)
     (hbound : ComputableInPolyTime bound input encUnary)
     (hle1 : ∀ c q, (reply1 (c, q)).length ≤ bound c)
     (hle2 : ∀ c q, (reply2 (c, q)).length ≤ bound c) :
-    IsPPTOn input (encPair encB encTwoRoundState)
+    IsPPTOn input (encProd encB encTwoRoundState)
       (fun c => runTwoRound (fun q => reply1 (c, q)) (fun q => reply2 (c, q))
         (Vstar (prepare c).1 (prepare c).2.1 (prepare c).2.2) .init) := by
   have hlen_state : ∀ s : TwoRoundState, s.round ≤ 2 → s.challenge.length = 3 →
       (encTwoRoundState s).length ≤ 9 := by
     intro s hs1 hs2
-    simp only [encTwoRoundState_apply, encTwoRoundStateFields, length_encPair, encUnary_apply,
+    simp only [encTwoRoundState_apply, encTwoRoundStateFields, length_encProd, encUnary_apply,
       List.length_replicate, encBits_apply, hs2]; omega
   refine hV.run_interpret_preprocess (operationEncoding := encFinEnum Unit)
     (stateEncoding := encTwoRoundState)
@@ -422,7 +422,7 @@ theorem isPPTOn_runTwoRound_prover {α β Caller : Type} {enc : α ↪ List Bool
     (hch : ComputableInPolyTime ch_guess input encBits)
     (hseeds : ComputableInPolyTime seeds input (encList encBits))
     (hpads : ComputableInPolyTime pads input (encList encBits)) :
-    IsPPTOn input (encPair encB encTwoRoundState)
+    IsPPTOn input (encProd encB encTwoRoundState)
       (fun c => runTwoRound
         (fun r => proverReply1 generator (m c) r (openFlags c) (bits c) (seeds c) (pads c))
         (fun _ => proverReply2 (s c) (φ c) (ch_guess c) (bits c) (seeds c))
@@ -442,19 +442,20 @@ theorem isPPTOn_runTwoRound_prover {α β Caller : Type} {enc : α ↪ List Bool
 theorem computableInPolyTime_firstSuccess {α β : Type} {input : α ↪ List Bool}
     {enc : β ↪ List Bool} {d : α → β} {attempts : α → List (Option β)}
     (hd : ComputableInPolyTime d input enc)
-    (ha : ComputableInPolyTime attempts input (encList (encOption enc))) :
+    (ha : ComputableInPolyTime attempts input (encList (encSilentOption enc))) :
     ComputableInPolyTime (fun a => firstSuccess (d a) (attempts a)) input enc :=
-  let hfilt := (ComputableInPolyTime.headD (encA := encOption enc) none).comp'
+  let hfilt := (ComputableInPolyTime.headD (encA := encSilentOption enc) none).comp'
     (ha.filterWithInput
-      (ComputableInPolyTime.snd input (encOption enc)).optionIsSome)
+      (ComputableInPolyTime.snd input (encSilentOption enc)).optionIsSome)
   (hfilt.optionGetDWithInput hd)
 
 @[fun_prop]
 theorem computableInPolyTime_acceptGuess {α β : Type} {input : α ↪ List Bool}
     {encB : β ↪ List Bool} {ch_guess : α → List Bool} {result : α → β × TwoRoundState}
     (hch : ComputableInPolyTime ch_guess input encBits)
-    (hres : ComputableInPolyTime result input (encPair encB encTwoRoundState)) :
-    ComputableInPolyTime (fun a => acceptGuess (ch_guess a) (result a)) input (encOption encB) := by
+    (hres : ComputableInPolyTime result input (encProd encB encTwoRoundState)) :
+    ComputableInPolyTime (fun a => acceptGuess (ch_guess a) (result a)) input
+      (encSilentOption encB) := by
   polytime [acceptGuess]
 
 /-- Sample the GMW simulator's random strings and commitment seeds for a guessed challenge
@@ -509,7 +510,7 @@ theorem isPPTOn_gmwSimWithPads {α β : Type} {enc : α ↪ List Bool} {encB : �
     (hg : ComputableInPolyTime generator encBits encBits)
     (hlen : ∀ s, (generator s).length = length s.length) (hf : ComputableInPolyTime f enc encCNF)
     (hV : IsOraclePPTOn (encInstanceAuxInput enc) encB (fun (n, a, z) => Vstar n a z)) :
-    IsPPTOn (encPair (encInstanceAuxInput enc) (encList encBits)) (encOption encB)
+    IsPPTOn (encProd (encInstanceAuxInput enc) (encList encBits)) (encSilentOption encB)
       (fun p : (ℕ × α × List Bool) × List (List Bool) =>
         gmwSimWithPads generator (p.1.1 + 7) (length (p.1.1 + 7))
           (f p.1.2.1) (Vstar p.1.1 p.1.2.1 p.1.2.2) p.2) := by
@@ -522,7 +523,7 @@ theorem isPPTOn_gmwSimAttempt {α β : Type} {enc : α ↪ List Bool} {encB : β
     (hg : ComputableInPolyTime generator encBits encBits)
     (hlen : ∀ s, (generator s).length = length s.length) (hf : ComputableInPolyTime f enc encCNF)
     (hV : IsOraclePPTOn (encInstanceAuxInput enc) encB (fun (n, a, z) => Vstar n a z)) :
-    IsPPTOn (encInstanceAuxInput enc) (encOption encB)
+    IsPPTOn (encInstanceAuxInput enc) (encSilentOption encB)
       (fun p : ℕ × α × List Bool =>
         gmwSimAttempt generator (p.1 + 7) (length (p.1 + 7))
           (f p.2.1) (Vstar p.1 p.2.1 p.2.2)) := by
@@ -576,7 +577,7 @@ theorem isPPTOn_runTwoRound_honest {α Caller : Type} {enc : α ↪ List Bool}
     (hm : ComputableInPolyTime m input encUnary) (ha : ComputableInPolyTime a input enc)
     (hz : ComputableInPolyTime z input encBits) (hφ : ComputableInPolyTime φ input encCNF)
     (hcoins : ComputableInPolyTime coins input encProverCoins) :
-    IsPPTOn input (encPair encBits encTwoRoundState)
+    IsPPTOn input (encProd encBits encTwoRoundState)
       (fun c => runTwoRound (honestReply1 generator (m c) (φ c) (coins c))
         (honestReply2 (s c) (φ c) (coins c)) (Vstar (n c) (a c) (z c)) .init) :=
   isPPTOn_runTwoRound hV (prepare := fun c => (n c, a c, z c))

@@ -79,18 +79,18 @@ open Circuits Circuits.Boolean Turing.MultiTapeTM ComputableInPolyTime
 The pair of counts is the common input count in unary, framed, followed by the common output
 count in unary; the pair of codes is the binary code (`Cslib.Circuits.Circuit.code`) of the left
 circuit, framed, followed by the code of the right circuit. The pair of counts is itself framed,
-since `encPair` frames its first component. -/
+since `encProd` frames its first component. -/
 def encSDInstance : SDInstance ↪ List Bool :=
-  ⟨fun x => encPair (encPair encUnary encUnary) (encPair encCode encCode)
+  ⟨fun x => encProd (encProd encUnary encUnary) (encProd encCode encCode)
       ((x.inputs, x.outputs), (x.left.code, x.right.code)), by
     rintro ⟨n, m, C₀, C₁⟩ ⟨n', m', C₀', C₁'⟩ h
-    have h := (encPair (encPair encUnary encUnary) (encPair encCode encCode)).injective h
+    have h := (encProd (encProd encUnary encUnary) (encProd encCode encCode)).injective h
     simp only [Prod.mk.injEq] at h
     obtain ⟨⟨rfl, rfl⟩, h₀, h₁⟩ := h
     rw [Circuit.code_injective h₀, Circuit.code_injective h₁]⟩
 
 theorem encSDInstance_apply (x : SDInstance) :
-    encSDInstance x = encPair (encPair encUnary encUnary) (encPair encCode encCode)
+    encSDInstance x = encProd (encProd encUnary encUnary) (encProd encCode encCode)
       ((x.inputs, x.outputs), (x.left.code, x.right.code)) := by
   rfl
 
@@ -101,7 +101,7 @@ theorem computableInPolyTime_parts {α : Type} {enc : α ↪ List Bool} {x : α 
     (hx : ComputableInPolyTime x enc encSDInstance) :
     ComputableInPolyTime (fun a => (((x a).inputs, (x a).outputs),
       ((x a).left.code, (x a).right.code))) enc
-        (encPair (encPair encUnary encUnary) (encPair encCode encCode)) :=
+        (encProd (encProd encUnary encUnary) (encProd encCode encCode)) :=
   (ComputableInPolyTime.of_eq (fun a => (encSDInstance_apply a).symm)).comp hx
 
 
@@ -207,7 +207,7 @@ non-strict and the error is `2⁻⁽ᵏ⁺¹⁾`. -/
 theorem exists_computableInPolyTime_polarize_unary {α β : ℝ} (hβ : 0 ≤ β) (hβα : β < α ^ 2)
     (hα : 0 ≤ α) (hα1 : α ≤ 1) :
     ∃ f : SDInstance × ℕ → SDInstance,
-      ComputableInPolyTime f (encPair encSDInstance encUnary) encSDInstance ∧
+      ComputableInPolyTime f (encProd encSDInstance encUnary) encSDInstance ∧
       ∀ (x : SDInstance) (k : ℕ),
         (α ≤ x.distance → 1 - (1 / 2) ^ (k + 1) ≤ (f (x, k)).distance) ∧
         (x.distance ≤ β → (f (x, k)).distance ≤ (1 / 2) ^ (k + 1)) := by

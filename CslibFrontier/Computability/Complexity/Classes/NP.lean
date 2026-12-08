@@ -17,7 +17,7 @@ public import Mathlib.Algebra.Polynomial.Eval.Defs
 
 `NP` is defined through polynomial-time verifiers [Arora and Barak, Definition 2.1][AroraBarak09]:
 `A ∈ NP enc` when there are a polynomial `p` and a function `V : α × List Bool → Bool`, computable
-in polynomial time on inputs `encPair enc encBits (a, w) = delimit (enc a) ++ w`, such that `a ∈ A`
+in polynomial time on inputs `encProd enc encBits (a, w) = delimit (enc a) ++ w`, such that `a ∈ A`
 exactly when some certificate `w` of length `p (enc a).length` makes `V (a, w)` true.
 
 Two details follow the textbook and matter for reductions. The certificate length is fixed, so the
@@ -79,11 +79,11 @@ def IsVerifier (enc : α ↪ List Bool) (p : Polynomial ℕ) (V : α × List Boo
 the encoding `enc` of instances [Arora and Barak, Definition 2.1][AroraBarak09]. -/
 def NP (enc : α ↪ List Bool) : Set (Set α) :=
   {A | ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-    ComputableInPolyTime V (encPair enc encBits) encBool ∧ IsVerifier enc p V A}
+    ComputableInPolyTime V (encProd enc encBits) encBool ∧ IsVerifier enc p V A}
 
 theorem mem_NP {enc : α ↪ List Bool} {A : Set α} :
     A ∈ NP enc ↔ ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-      ComputableInPolyTime V (encPair enc encBits) encBool ∧ IsVerifier enc p V A :=
+      ComputableInPolyTime V (encProd enc encBits) encBool ∧ IsVerifier enc p V A :=
   Iff.rfl
 
 /-- **`NP` in upstream terms:** `A ∈ NP enc` exactly when, for a polynomial `p`, some verifier for
@@ -93,7 +93,7 @@ encoded pair of an instance and a certificate. -/
 theorem mem_NP_iff_exists_computableInTimeAndSpaceOfLength {enc : α ↪ List Bool} {A : Set α} :
     A ∈ NP enc ↔ ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool) (t s : ℕ → ℕ),
       PolynomiallyBounded t ∧ PolynomiallyBounded s ∧
-        ComputableInTimeAndSpaceOfLength V (encPair enc encBits) encBool t s ∧
+        ComputableInTimeAndSpaceOfLength V (encProd enc encBits) encBool t s ∧
           IsVerifier enc p V A :=
   ⟨fun ⟨p, V, ⟨t, s, ht, hs, hV⟩, hA⟩ => ⟨p, V, t, s, ht, hs, hV, hA⟩,
     fun ⟨p, V, t, s, ht, hs, hV, hA⟩ => ⟨p, V, ⟨t, s, ht, hs, hV⟩, hA⟩⟩

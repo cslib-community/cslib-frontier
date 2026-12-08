@@ -454,13 +454,7 @@ theorem Expr.eval_inSpace : ∀ e : Expr,
     budget_comp natAdd h (.add h.length_le (.const 1 _))
   | .sub a b => budget_natSub (Expr.eval_inSpace a) (Expr.eval_inSpace b)
   | .bit a i =>
-    have h : ComputableInSpace
-        (fun regs => (a.eval regs).testBit (i.eval regs)) (encList encNat) encBool
-        (fun regs => (encList encNat regs).length) :=
-      budget_comp_lin (g := fun p : ℕ × ℕ => p.1.testBit p.2)
-        (f := fun regs => (a.eval regs, i.eval regs)) natTestBit (linear_mul 32)
-        (budget_prod (Expr.eval_inSpace a) (Expr.eval_inSpace i))
-    budget_finite Bool.toNat h
+    budget_finite Bool.toNat (budget_natTestBit (Expr.eval_inSpace a) (Expr.eval_inSpace i))
   | .mul a b =>
     have h := budget_prod (Expr.eval_inSpace a) (Expr.eval_inSpace b)
     budget_comp natMul h (.const_mul 32 (.add h.length_le (.const 1 _)))
@@ -476,15 +470,16 @@ namespace Simulation
 /-! The parts of the simulation of a counter program by a query machine. -/
 
 /-- The encoding of configurations: the label and the registers, in binary. -/
-abbrev encConfig : Config ↪ List Bool := encPair encNat (encList encNat)
+abbrev encConfig : Config ↪ List Bool := encProd encNat (encList encNat)
 
 /-- The encoding of a configuration with the bit read. -/
-abbrev encConfigRead : Config × Option Bool ↪ List Bool := encPair encConfig (encOption encBool)
+abbrev encConfigRead : Config × Option Bool ↪ List Bool := encProd encConfig
+  (encSilentOption encBool)
 
 theorem evalConfig_inSpace (e : Expr) :
     ComputableInSpace (fun s : Config => e.eval s.2) encConfig encNat
       fun s => (encConfig s).length :=
-  budget_comp (e.eval_inSpace) (snd _ _) (.of_le fun s => by simp only [length_encPair]; omega)
+  budget_comp (e.eval_inSpace) (snd _ _) (.of_le fun s => by simp only [length_encProd]; omega)
 
 theorem fst_inSpace :
     ComputableInSpace (fun x : Config × Option Bool => x.1) encConfigRead encConfig
@@ -499,7 +494,7 @@ theorem evalConfigRead_inSpace (e : Expr) :
     ComputableInSpace (fun x : Config × Option Bool => e.eval x.1.2) encConfigRead encNat
       fun x => (encConfigRead x).length :=
   budget_comp (e.eval_inSpace) regs_inSpace
-    (.of_le fun x => by simp only [length_encPair]; omega)
+    (.of_le fun x => by simp only [length_encProd]; omega)
 
 theorem query_inSpace :
     ComputableInSpace P.query encConfig encNat fun s => (encConfig s).length :=
@@ -622,7 +617,7 @@ theorem Simulation.length_encConfig_le {N d : ℕ} {s : Config} (hl : s.1 ≤ P.
     obtain ⟨r, hr', rfl⟩ := List.mem_map.mp hx
     have := length_encNat_le_of_le_pow (hr r hr')
     nlinarith
-  simp only [length_encPair]
+  simp only [length_encProd]
   nlinarith
 
 /-- **Counter programs run in logarithmic space.** Let a counter program halt on every encoded

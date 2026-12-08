@@ -41,6 +41,9 @@ before `post` names its parts, so that it speaks of `v`, `m` and the caller's da
 
 * `Cslib.WordRAM.ExecWithin.eq_havoc`: a run of `c` from `x` ends in `x.havoc c v m`.
 * `Cslib.WordRAM.WP.of_spec_havoc`: the rule of the framed call.
+* `Cslib.WordRAM.WP.loop_invariant`, `Cslib.WordRAM.WP.loop_potential`,
+  `Cslib.WordRAM.WP.loop_count`: invariant/measure, potential-amortized, and counting loop rules
+  in `WP` whose iterations and continuations keep unwritten registers via `Data.havoc`.
 -/
 
 public section
@@ -110,6 +113,80 @@ theorem WP.of_spec_havoc {w T : ℕ} {c : Code B r} {x : Data r} {P : Data r →
   obtain ⟨y, hy, hP⟩ := h
   have he := hy.eq_havoc
   exact WP.of_execWithin hy (he ▸ hQ y.regs y.mem (he ▸ hP))
+
+/-- **Invariant-and-measure loop rule with havoc frame.** Runs `.loop cond body` from `x` with
+every iteration starting at `x.havoc body v m` (keeping all registers `body` does not write),
+decreasing `μ` within `T` instructions per iteration, and passing the final havoc state and total
+budget `μ x * (T + 2) + 2` to `post`. -/
+theorem WP.loop_invariant {w T : ℕ} {cond : Cond r} {body : Code B r} {x : Data r}
+    {Q : Data r → ℕ → Prop} (I : Data r → Prop) (μ : Data r → ℕ)
+    (init : I x)
+    (step : ∀ v m, I (x.havoc body v m) → cond.Holds (x.havoc body v m) →
+      WP w body (x.havoc body v m) fun z t =>
+        t ≤ T ∧ I z ∧ μ z < μ (x.havoc body v m))
+    (post : ∀ v m, I (x.havoc body v m) → ¬cond.Holds (x.havoc body v m) →
+      Q (x.havoc body v m) (μ x * (T + 2) + 2)) :
+    WP w (.loop cond body) x Q := by
+  obtain ⟨y, hy, ⟨⟨v, m, rfl⟩, hI⟩, hstop⟩ :=
+    ExecWithin.loop_invariant (fun y => (∃ v m, y = x.havoc body v m) ∧ I y) μ
+      (fun y ⟨⟨v, m, hy⟩, hIy⟩ hc => by
+        subst hy
+        obtain ⟨z, t, hz, ht, hIz, hμ⟩ := step v m hIy hc
+        exact ⟨z, hz.mono ht, ⟨⟨z.regs, z.mem, by rw [← Data.havoc_havoc]; exact hz.eq_havoc⟩,
+          hIz⟩, hμ⟩)
+      ⟨⟨x.regs, x.mem, (Data.havoc_self body x).symm⟩, init⟩
+  exact WP.of_execWithin hy (post v m hI hstop)
+
+/-- **Potential-amortized loop rule with havoc frame.** Runs `.loop cond body` from `x` with
+every iteration starting at `x.havoc body v m` (keeping all registers `body` does not write),
+paying `t + 2 + Φ z ≤ Φ (x.havoc body v m)`, and passing the final havoc state and total budget
+`Φ x + 2` to `post`. -/
+theorem WP.loop_potential {w : ℕ} {cond : Cond r} {body : Code B r} {x : Data r}
+    {Q : Data r → ℕ → Prop} (I : Data r → Prop) (Φ : Data r → ℕ)
+    (init : I x)
+    (step : ∀ v m, I (x.havoc body v m) → cond.Holds (x.havoc body v m) →
+      WP w body (x.havoc body v m) fun z t =>
+        I z ∧ t + 2 + Φ z ≤ Φ (x.havoc body v m))
+    (post : ∀ v m, I (x.havoc body v m) → ¬cond.Holds (x.havoc body v m) →
+      Q (x.havoc body v m) (Φ x + 2)) :
+    WP w (.loop cond body) x Q := by
+  obtain ⟨y, hy, ⟨⟨v, m, rfl⟩, hI⟩, hstop⟩ :=
+    ExecWithin.loop_potential (fun y => (∃ v m, y = x.havoc body v m) ∧ I y) Φ
+      (fun y ⟨⟨v, m, hy⟩, hIy⟩ hc => by
+        subst hy
+        obtain ⟨z, t, hz, hIz, hΦ⟩ := step v m hIy hc
+        exact ⟨z, t, hz, ⟨⟨z.regs, z.mem, by rw [← Data.havoc_havoc]; exact hz.eq_havoc⟩,
+          hIz⟩, hΦ⟩)
+      ⟨⟨x.regs, x.mem, (Data.havoc_self body x).symm⟩, init⟩
+  exact WP.of_execWithin hy (post v m hI hstop)
+
+/-- **Counting loop rule with havoc frame.** Runs `.loop (.lt index limit) body` from `x` with
+`x.regs index ≤ N` and preserved limit register `x.regs limit = N`. Every iteration starts at
+`x.havoc body v m` (keeping all registers `body` does not write), advances `index` by `1` within
+`T` instructions, and maintains `I k`. The postcondition receives the final havoc state with
+`index = N` and total budget `(N - x.regs index) * (T + 2) + 2`. -/
+theorem WP.loop_count {w N T : ℕ} {index limit : Fin r} {body : Code B r} {x : Data r}
+    {Q : Data r → ℕ → Prop} (I : ℕ → Data r → Prop)
+    (hpres : body.Preserves limit) (hlim : x.regs limit = N) (hle : x.regs index ≤ N)
+    (init : I (x.regs index) x)
+    (step : ∀ k < N, ∀ v m, (x.havoc body v m).regs index = k → I k (x.havoc body v m) →
+      WP w body (x.havoc body v m) fun z t =>
+        t ≤ T ∧ z.regs index = k + 1 ∧ I (k + 1) z)
+    (post : ∀ v m, (x.havoc body v m).regs index = N → I N (x.havoc body v m) →
+      Q (x.havoc body v m) ((N - x.regs index) * (T + 2) + 2)) :
+    WP w (.loop (.lt index limit) body) x Q :=
+  WP.loop_invariant (fun y => y.regs index ≤ N ∧ I (y.regs index) y) (fun y => N - y.regs index)
+    ⟨hle, init⟩
+    (fun v m ⟨_, hIy⟩ hc => by
+      have hlt : (x.havoc body v m).regs index < N := by
+        simpa only [Cond.holds_lt, Data.havoc_regs_of_preserves hpres, hlim] using hc
+      exact (step _ hlt v m rfl hIy).mono fun z t ⟨ht, hz, hIz⟩ =>
+        ⟨ht, ⟨by omega, hz ▸ hIz⟩, by omega⟩)
+    (fun v m ⟨hyle, hIy⟩ hstop => by
+      have hend : (x.havoc body v m).regs index = N := by
+        simp only [Cond.holds_lt, Data.havoc_regs_of_preserves hpres, hlim] at hstop
+        omega
+      exact post v m hend (hend ▸ hIy))
 
 /-- Apply a routine contract and keep the registers the routine does not write: the data reached
 is the caller's data `x` with the registers the routine writes replaced by `v` and memory by `m`

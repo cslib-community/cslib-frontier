@@ -141,9 +141,9 @@ theorem isPPTOn_extractLabels_list {Param Observation Label Seed Output : Type}
     {samples : Param → List (Observation × Label)}
     (hseed : IsPPTOn input key seed)
     (hhash : ComputableInPolyTime (fun pair => hash pair.1.1 pair.1.2 pair.2)
-      (encPair (encPair input key) (encList label)) output)
-    (hsamples : ComputableInPolyTime samples input (encList (encPair observation label))) :
-    IsPPTOn input (encPair (encList observation) (encPair key output))
+      (encProd (encProd input key) (encList label)) output)
+    (hsamples : ComputableInPolyTime samples input (encList (encProd observation label))) :
+    IsPPTOn input (encProd (encList observation) (encProd key output))
       (fun a => extractLabels (seed a) (hash a) (samples a)) :=
   let p0 := ComputableInPolyTime.fst input key; let p1 := ComputableInPolyTime.snd input key
   let hs := p0.trans hsamples
@@ -158,9 +158,9 @@ theorem isPPTOn_extractLabels {Param Observation Seed Output : Type} {input : Pa
     {samples : Param → List (Observation × Bool)}
     (hseed : IsPPTOn input key seed)
     (hhash : ComputableInPolyTime (fun pair => hash pair.1.1 pair.1.2 pair.2)
-      (encPair (encPair input key) encBits) output)
-    (hsamples : ComputableInPolyTime samples input (encList (encPair observation encBool))) :
-    IsPPTOn input (encPair (encList observation) (encPair key output))
+      (encProd (encProd input key) encBits) output)
+    (hsamples : ComputableInPolyTime samples input (encList (encProd observation encBool))) :
+    IsPPTOn input (encProd (encList observation) (encProd key output))
       (fun a => extractLabels (seed a) (hash a) (samples a)) :=
   isPPTOn_extractLabels_list hseed
     (((ComputableInPolyTime.fst _ _).prod
@@ -290,7 +290,7 @@ theorem extractLabels_indistinguishable {Observation Label Seed : ℕ → Type}
   apply negligible_of_eventually_le ExtractionSchedule.error_negligible
   filter_upwards [hbudget] with n hn
   apply NNReal.coe_le_coe.mp
-  rw [Game.advantage_eq_nndist, coe_nndist]
+  rw [Game.advantage_eq_nnDist, coe_nnDist]
   rcases hn with hzero | hbudget
   · have : Subsingleton (BitString (outputBits n)) := by rw [hzero]; infer_instance
     rw [eval_extractLabels_of_subsingleton, dist_self]

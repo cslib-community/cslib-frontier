@@ -58,7 +58,7 @@ open Probability BitString Turing.MultiTapeTM
 then the hash seed and the digest as bit words. The list and the seed are framed; within the list,
 each observation is framed. -/
 abbrev encWordExtractionOutput : List (List Bool) × List Bool × List Bool ↪ List Bool :=
-  encPair (encList encBits) (encPair encBits encBits)
+  encProd (encList encBits) (encProd encBits encBits)
 
 /-- Extract labels using an explicitly sampled matrix, retaining observations and the full seed. -/
 noncomputable def extractWordLabels (count outputBits : ℕ) (samples : List (List Bool × Bool)) :
@@ -108,11 +108,11 @@ theorem. Sampling, padding, hashing, and encoding the public data are all charge
 The test and dimensions may depend on any encoded runtime parameter. -/
 theorem isPPTOn_extractedWordTest {α : Type} {input : α ↪ List Bool} {count outputBits : α → ℕ}
     (test : α → List (List Bool) × List Bool × List Bool → ProbComp Bool)
-    (htest : IsPPTOn (encPair input encWordExtractionOutput) encBool
+    (htest : IsPPTOn (encProd input encWordExtractionOutput) encBool
       (fun input => test input.1 input.2))
     (hcount : ComputableInPolyTime count input encUnary)
     (houtput : ComputableInPolyTime outputBits input encUnary) :
-    IsPPTOn (encPair input encLabeledSamples) encBool
+    IsPPTOn (encProd input encLabeledSamples) encBool
       (fun input => do
         let result ← extractLabels
           (ProbComp.uniform (BitString (outputBits input.1 * count input.1)))
@@ -121,8 +121,8 @@ theorem isPPTOn_extractedWordTest {α : Type} {input : α ↪ List Bool} {count 
             (ofList (count input.1) bits)) input.2
         test input.1
           (result.1, List.ofFn (extractedSeed result), List.ofFn (extractedDigest result))) := by
-  let sampleEnc := encList (encPair encBits encBool)
-  let resultEnc := encPair (encList encBits) (encPair encBits encBits)
+  let sampleEnc := encList (encProd encBits encBool)
+  let resultEnc := encProd (encList encBits) (encProd encBits encBits)
   have hparam := ComputableInPolyTime.fst input sampleEnc
   have hword := (isPPTOn_extractWordLabels (hcount.comp hparam) (houtput.comp hparam)
     (.snd input sampleEnc)).bind_with (second := fun p => test p.1)
@@ -140,10 +140,10 @@ theorem SamplablePair.HasGapWithAdvice.extract_indexed_word_labels {pair : Sampl
     {candidates inverseSlack densityBound : ℕ → ℕ} {outputBits numerator : ℕ → ℕ → ℕ}
     (hcandidates : ComputableInPolyTime candidates encUnary encUnary)
     (houtput : ComputableInPolyTime (fun input => outputBits input.1 input.2)
-      (encPair encUnary encUnary) encUnary)
+      (encProd encUnary encUnary) encUnary)
     (hslack : ComputableInPolyTime inverseSlack encUnary encUnary)
     (hnumerator : ComputableInPolyTime (fun input => numerator input.1 input.2)
-      (encPair encUnary encUnary) encUnary)
+      (encProd encUnary encUnary) encUnary)
     (hdensity : ComputableInPolyTime densityBound encUnary encUnary)
     (hchoose : ∀ᶠ n in atTop, choose n < candidates n)
     (hvalid : ∀ᶠ n in atTop, 0 < numerator n (choose n) ∧
@@ -156,7 +156,7 @@ theorem SamplablePair.HasGapWithAdvice.extract_indexed_word_labels {pair : Sampl
         realization.sampleCount inverseSlack n *
           ((numerator n (choose n) : ℝ) / dyadicSize (densityBound n)))
     (test : ℕ × List Bool → ℕ → List (List Bool) × List Bool × List Bool → ProbComp Bool)
-    (htest : IsPPTOn (encPair (encPair (encPair encUnary encBits) encUnary)
+    (htest : IsPPTOn (encProd (encProd (encProd encUnary encBits) encUnary)
       encWordExtractionOutput) encBool (fun ((a, i), result) => test a i result)) :
     let count := realization.sampleCount inverseSlack
     Negligible (fun n => Game.advantage
@@ -168,7 +168,7 @@ theorem SamplablePair.HasGapWithAdvice.extract_indexed_word_labels {pair : Sampl
         (outputBits n (choose n)) >>= test (n, advice n) (choose n)))) := by
   let count := realization.sampleCount inverseSlack
   have hcount := realization.isPolyTime_sampleCount hslack
-  have hn := (ComputableInPolyTime.fst (encPair encUnary encBits) encUnary).fst'
+  have hn := (ComputableInPolyTime.fst (encProd encUnary encBits) encUnary).fst'
   have h := hpair.extract_indexed_labels_of_isPPTOn realization choose
     (inverseSlack := inverseSlack)
     (fun n i => ProbComp.uniform (BitString (outputBits n i * count n)))
@@ -212,7 +212,7 @@ theorem SamplablePair.HasGapWithAdvice.extract_word_labels {pair : SamplablePair
         realization.sampleCount inverseSlack n *
           ((numerator n : ℝ) / dyadicSize (densityBound n)))
     (test : ℕ × List Bool → List (List Bool) × List Bool × List Bool → ProbComp Bool)
-    (htest : IsPPTOn (encPair (encPair encUnary encBits) encWordExtractionOutput) encBool
+    (htest : IsPPTOn (encProd (encProd encUnary encBits) encWordExtractionOutput) encBool
       (fun input => test input.1 input.2)) :
     let count := realization.sampleCount inverseSlack
     Negligible (fun n => Game.advantage
@@ -223,8 +223,8 @@ theorem SamplablePair.HasGapWithAdvice.extract_word_labels {pair : SamplablePair
       (ProbComp.eval (extractWordLabelsIdeal (Prod.fst <$> pair.sample n) (count n)
         (outputBits n) >>= test (n, advice n)))) := by
   have hn := ComputableInPolyTime.fst encUnary encUnary
-  have houter := ComputableInPolyTime.fst (encPair (encPair encUnary encBits) encUnary)
-    (encPair (encList encBits) (encPair encBits encBits))
+  have houter := ComputableInPolyTime.fst (encProd (encProd encUnary encBits) encUnary)
+    (encProd (encList encBits) (encProd encBits encBits))
   exact hpair.extract_indexed_word_labels realization (fun _ => 0)
     (outputBits := fun n _ => outputBits n) (numerator := fun n _ => numerator n)
     (.const 1) (houtput.comp hn) hslack (hnumerator.comp hn) hdensity

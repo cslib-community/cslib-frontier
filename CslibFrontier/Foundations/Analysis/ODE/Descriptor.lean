@@ -71,6 +71,9 @@ every consistent initial state (`IndexOneDecoupling.exists_isSolutionOn_Ici_iff`
 
 * `DescriptorSystem.IsEquilibrium.isSolutionOn_iff`: deviations from an equilibrium solve the
   system with `b = 0`.
+* `DescriptorSystem.IsSolutionOn.midpoint`, `DescriptorSystem.IsSolutionOn.half_sub`: the
+  half sum of two solutions solves the system, and their half difference the system with
+  `b = 0`, with the half sum and the half difference of the inputs.
 * `DescriptorSystem.IndexOneDecoupling.isSolutionOn_iff`: `z` solves `S` exactly when it is
   reconstructed from `x = Q₁' z` and the input, and `x` solves `ẋ = A x + B u + c`.
 * `DescriptorSystem.IndexOneDecoupling.isSolutionOn_reconstruct`: conversely every solution of
@@ -83,8 +86,9 @@ every consistent initial state (`IndexOneDecoupling.exists_isSolutionOn_Ici_iff`
 * `DescriptorSystem.IndexOneDecoupling.isSolutionOn_iff_realization`: after the equilibrium
   shift, solutions of `S` are the solutions of the proper realization
   `ẋ = A x + B u`, `y = (H Q₁) x - (H Q₂ P₂ G) u` with output `H (z - z₀)`.
-* `DescriptorSystem.IndexOneDecoupling.isExponentiallyStableAt`: if `ẋ = A x` is exponentially
-  stable, so is every equilibrium of `S`.
+* `DescriptorSystem.IndexOneDecoupling.exists_norm_le_exp`,
+  `DescriptorSystem.IndexOneDecoupling.isExponentiallyStableAt`: if `ẋ = A x` decays at the rate
+  `α` (is exponentially stable), so does (is) every equilibrium of `S`.
 * `DescriptorSystem.IndexOneDecoupling.A_ofSchur`, `Q₁'_ofSchur`: the state matrix
   `E₁₁⁻¹ (F₁₁ - F₁₂ K)` and the differential coordinates of the Schur-form decoupling.
 * `DescriptorSystem.IndexOneDecoupling.P₁_ofSchur`, `P₂_ofSchur`, `Q₁_ofSchur`, `Q₂_ofSchur`: the
@@ -158,6 +162,31 @@ theorem IsEquilibrium.isSolutionOn_iff {z₀ : ι → ℝ} (h : S.IsEquilibrium 
   convert h.add_const (S.E *ᵥ z₀) using 1
   funext τ
   simp
+
+/-- **Midpoint of two solutions.** If `z₁` and `z₂` solve `S` with inputs `u₁` and `u₂`, then
+`(z₁ + z₂) / 2` solves `S` with input `(u₁ + u₂) / 2`. -/
+theorem IsSolutionOn.midpoint {u₁ u₂ : ℝ → m → ℝ} {z₁ z₂ : ℝ → ι → ℝ} {s : Set ℝ}
+    (h₁ : S.IsSolutionOn u₁ z₁ s) (h₂ : S.IsSolutionOn u₂ z₂ s) :
+    S.IsSolutionOn (fun t => (2⁻¹ : ℝ) • (u₁ t + u₂ t)) (fun t => (2⁻¹ : ℝ) • (z₁ t + z₂ t)) s :=
+  fun t ht => by
+    convert ((h₁ t ht).add (h₂ t ht)).const_smul (2⁻¹ : ℝ) using 1
+    · funext τ
+      simp [mulVec_smul, mulVec_add]
+    · simp only [mulVec_smul, mulVec_add, smul_add]
+      module
+
+/-- **Half difference of two solutions.** If `z₁` and `z₂` solve `S` with inputs `u₁` and `u₂`,
+then `(z₁ - z₂) / 2` solves the deviation system (`b = 0`) with input `(u₁ - u₂) / 2`. -/
+theorem IsSolutionOn.half_sub {u₁ u₂ : ℝ → m → ℝ} {z₁ z₂ : ℝ → ι → ℝ} {s : Set ℝ}
+    (h₁ : S.IsSolutionOn u₁ z₁ s) (h₂ : S.IsSolutionOn u₂ z₂ s) :
+    S.deviation.IsSolutionOn (fun t => (2⁻¹ : ℝ) • (u₁ t - u₂ t))
+      (fun t => (2⁻¹ : ℝ) • (z₁ t - z₂ t)) s :=
+  fun t ht => by
+    convert ((h₁ t ht).sub (h₂ t ht)).const_smul (2⁻¹ : ℝ) using 1
+    · funext τ
+      simp [deviation, mulVec_smul, mulVec_sub]
+    · simp only [deviation, mulVec_smul, mulVec_sub, smul_sub, add_zero]
+      module
 
 variable (S) in
 /-- An index-one decoupling of `S`: row operations `P = [P₁; P₂]` with left inverse
@@ -246,38 +275,42 @@ private theorem E_mulVec (z : ι → ℝ) : S.E *ᵥ z = (S.E * D.Q₁) *ᵥ (D.
   rw [mulVec_mulVec, ← E_eq_mul_Q₁_mul_Q₁']
 
 omit [Fintype m] in
-private theorem P₁_E : D.P₁ * S.E = D.Q₁' := by
+/-- `P₁ E = Q₁'`: the differential rows of `E` read the differential coordinates. -/
+theorem P₁_mul_E : D.P₁ * S.E = D.Q₁' := by
   rw [E_eq_mul_Q₁_mul_Q₁' (D := D), ← Matrix.mul_assoc, ← Matrix.mul_assoc, D.E₁₁,
     Matrix.one_mul]
 
 omit [Fintype m] in
-private theorem P₂_E : D.P₂ * S.E = 0 := by
+/-- `P₂ E = 0`: the algebraic rows of `E` vanish. -/
+theorem P₂_mul_E : D.P₂ * S.E = 0 := by
   rw [E_eq_mul_Q₁_mul_Q₁' (D := D), ← Matrix.mul_assoc, ← Matrix.mul_assoc, D.E₂₁,
     Matrix.zero_mul]
 
 omit [Fintype m] in
-private theorem P₁_F : D.P₁ * S.F = D.A * D.Q₁' := by
+/-- `P₁ F = A Q₁'`: the differential rows of `F` factor through the differential coordinates. -/
+theorem P₁_mul_F : D.P₁ * S.F = D.A * D.Q₁' := by
   rw [mul_Q_inv (D := D) (D.P₁ * S.F), D.F₁₂, Matrix.zero_mul, add_zero, A]
 
 omit [Fintype m] in
-private theorem P₂_F : D.P₂ * S.F = D.Q₂' := by
+/-- `P₂ F = Q₂'`: the algebraic rows of `F` read the algebraic coordinates. -/
+theorem P₂_mul_F : D.P₂ * S.F = D.Q₂' := by
   rw [mul_Q_inv (D := D) (D.P₂ * S.F), D.F₂₁, D.F₂₂, Matrix.zero_mul, zero_add, Matrix.one_mul]
 
 omit [Fintype m] in
 private theorem P₁_E_mulVec (z : ι → ℝ) : D.P₁ *ᵥ (S.E *ᵥ z) = D.Q₁' *ᵥ z := by
-  rw [mulVec_mulVec, P₁_E]
+  rw [mulVec_mulVec, P₁_mul_E]
 
 omit [Fintype m] in
 private theorem P₂_E_mulVec (z : ι → ℝ) : D.P₂ *ᵥ (S.E *ᵥ z) = 0 := by
-  rw [mulVec_mulVec, P₂_E, zero_mulVec]
+  rw [mulVec_mulVec, P₂_mul_E, zero_mulVec]
 
 omit [Fintype m] in
 private theorem P₁_F_mulVec (z : ι → ℝ) : D.P₁ *ᵥ (S.F *ᵥ z) = D.A *ᵥ (D.Q₁' *ᵥ z) := by
-  rw [mulVec_mulVec, mulVec_mulVec, P₁_F]
+  rw [mulVec_mulVec, mulVec_mulVec, P₁_mul_F]
 
 omit [Fintype m] in
 private theorem P₂_F_mulVec (z : ι → ℝ) : D.P₂ *ᵥ (S.F *ᵥ z) = D.Q₂' *ᵥ z := by
-  rw [mulVec_mulVec, P₂_F]
+  rw [mulVec_mulVec, P₂_mul_F]
 
 omit [Fintype m] in
 private theorem P₂_F_Q₁ (x : κ → ℝ) : D.P₂ *ᵥ (S.F *ᵥ (D.Q₁ *ᵥ x)) = 0 := by
@@ -301,7 +334,7 @@ private theorem eq_of_P (v : ι → ℝ) : v = D.P₁' *ᵥ (D.P₁ *ᵥ v) + D.
 
 private theorem P₁_rhs (z : ι → ℝ) (v : m → ℝ) :
     D.P₁ *ᵥ (S.F *ᵥ z + S.G *ᵥ v + S.b) = D.A *ᵥ (D.Q₁' *ᵥ z) + D.B *ᵥ v + D.c := by
-  simp only [mulVec_add, mulVec_mulVec, P₁_F, B, c]
+  simp only [mulVec_add, mulVec_mulVec, P₁_mul_F, B, c]
 
 /-- The differential coordinates of a reconstructed vector are the given ones. -/
 @[simp]
@@ -460,17 +493,19 @@ private theorem exists_norm_mulVec_le {α β : Type*} [Fintype α] [Fintype β] 
   exact ⟨‖LinearMap.toContinuousLinearMap f‖, fun v =>
     (LinearMap.toContinuousLinearMap f).le_opNorm (WithLp.toLp 2 v)⟩
 
-/-- **Stability of the descriptor system from the reduced ODE.** If `ẋ = A x` is exponentially
-stable in the Euclidean norm, then every equilibrium `z₀` of `S` is exponentially stable: all
-solutions with zero input converge to `z₀`, with constants from those of `A` and the norms of
-`Q₁` and `Q₁'`. Solutions exist through every consistent initial state
-(`exists_isSolutionOn_Ici_iff`), so this is not vacuous. -/
-theorem isExponentiallyStableAt {z₀ : ι → ℝ} (hz₀ : S.IsEquilibrium z₀)
-    (hA : (toEuclideanCLM (𝕜 := ℝ) D.A).IsExponentiallyStable) : S.IsExponentiallyStableAt z₀ := by
-  obtain ⟨M, α, hα, hM⟩ := hA
+/-- **Decay of the descriptor system at the rate of the reduced ODE.** If every trajectory of
+`ẋ = A x` satisfies `‖x t‖ ≤ M exp (-α t) ‖x 0‖` in the Euclidean norm, then for every
+equilibrium `z₀` of `S` there is a constant `M'` (from `M` and the norms of `Q₁` and `Q₁'`) such
+that every solution with zero input satisfies `‖z t - z₀‖ ≤ M' exp (-α t) ‖z 0 - z₀‖`, with the
+same rate `α`. -/
+theorem exists_norm_le_exp {z₀ : ι → ℝ} (hz₀ : S.IsEquilibrium z₀) {M α : ℝ}
+    (hM : ∀ x : ℝ → EuclideanSpace ℝ κ, (toEuclideanCLM (𝕜 := ℝ) D.A).IsTrajectoryOn x (Ici 0) →
+      ∀ t ≥ 0, ‖x t‖ ≤ M * Real.exp (-(α * t)) * ‖x 0‖) :
+    ∃ M' : ℝ, ∀ z : ℝ → ι → ℝ, S.IsSolutionOn 0 z (Ici 0) → ∀ t ≥ 0,
+      ‖WithLp.toLp 2 (z t - z₀)‖ ≤ M' * Real.exp (-(α * t)) * ‖WithLp.toLp 2 (z 0 - z₀)‖ := by
   obtain ⟨K₁, hK₁⟩ := exists_norm_mulVec_le D.Q₁
   obtain ⟨K₂, hK₂⟩ := exists_norm_mulVec_le D.Q₁'
-  refine ⟨|K₁| * |M| * |K₂|, α, hα, fun z hz t ht => ?_⟩
+  refine ⟨|K₁| * |M| * |K₂|, fun z hz t ht => ?_⟩
   obtain ⟨hrec, hx⟩ := (isSolutionOn_iff_realization (D := D) (0 : Matrix Unit ι ℝ) hz₀
     (uniqueDiffOn_Ici 0)).1 hz
   set x := fun t => D.Q₁' *ᵥ (z t - z₀)
@@ -495,6 +530,17 @@ theorem isExponentiallyStableAt {z₀ : ι → ℝ} (hz₀ : S.IsEquilibrium z�
         refine h3.trans (mul_le_mul_of_nonneg_left (h1.trans ?_) (abs_nonneg _))
         exact mul_le_mul_of_nonneg_left h2 (by positivity)
     _ = |K₁| * |M| * |K₂| * Real.exp (-(α * t)) * ‖WithLp.toLp 2 (z 0 - z₀)‖ := by ring
+
+/-- **Stability of the descriptor system from the reduced ODE.** If `ẋ = A x` is exponentially
+stable in the Euclidean norm, then every equilibrium `z₀` of `S` is exponentially stable: all
+solutions with zero input converge to `z₀`, with constants from those of `A` and the norms of
+`Q₁` and `Q₁'` (`exists_norm_le_exp`). Solutions exist through every consistent initial state
+(`exists_isSolutionOn_Ici_iff`), so this is not vacuous. -/
+theorem isExponentiallyStableAt {z₀ : ι → ℝ} (hz₀ : S.IsEquilibrium z₀)
+    (hA : (toEuclideanCLM (𝕜 := ℝ) D.A).IsExponentiallyStable) : S.IsExponentiallyStableAt z₀ := by
+  obtain ⟨M, α, hα, hM⟩ := hA
+  obtain ⟨M', hM'⟩ := exists_norm_le_exp hz₀ hM
+  exact ⟨M', α, hα, hM'⟩
 
 end IndexOneDecoupling
 

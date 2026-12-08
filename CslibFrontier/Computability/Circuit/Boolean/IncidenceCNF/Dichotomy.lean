@@ -9,9 +9,10 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Unconditional
 public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Vandermonde
-public import CslibFrontier.Foundations.Data.Nat.CeilDiv
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Analysis.Asymptotics.PowerAbsorption
+import CslibFrontier.Foundations.Data.Nat.CeilDiv
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.CharP.Algebra
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 
@@ -44,8 +45,9 @@ where the manuscript gets `ε / 2` by projecting sparse Hamiltonian cycle polyno
 bound also gives the sharper `log s = Ω(N ^ (1 / 4) / (log N) ^ (5 / 4))`
 (`Cslib.Circuits.IncidenceCNF.exists_mul_sqrt_le_of_noPortsCutBound`).
 
-This is not Theorem 1: the two bounds are steps of its proof that are not formalized here, adapted
-from the papers as hypotheses. Theorem 12.2 bounds border complexity
+This is not Theorem 1 or Corollaries 2 and 3: the two bounds are steps of the proof of Theorem 1
+that are not formalized here (their proofs remain open under #8623), adapted from the papers as
+hypotheses. Theorem 12.2 bounds border complexity
 uniformly over the fields of a characteristic that admits ports, and Proposition 13 is proved for an
 uncountable algebraically closed field of characteristic two without ports; the case split on
 ports is left to the layer that proves the two bounds.
@@ -56,21 +58,25 @@ ports is left to the layer that proves the two bounds.
 
 ## Main results
 
-* `Cslib.Circuits.IncidenceCNF.exists_rpow_le_size_of_bound`: the `2 ^ (N ^ δ)` bound.
+* `Cslib.Circuits.IncidenceCNF.exists_rpow_le_size_of_bound`: the `2 ^ (N ^ δ)` bound from either
+  case bound (a step of Theorem 1, not Theorem 1).
 * `Cslib.Circuits.IncidenceCNF.rpow_le_size_of_hcBound`: the ports case, for every `δ < ε / 4`.
 * `Cslib.Circuits.IncidenceCNF.exists_mul_sqrt_le_of_noPortsCutBound`: the sharper bound
   `log s = Ω(N ^ (1 / 4) / (log N) ^ (5 / 4))` from the cut bound.
-* `Cslib.Circuits.IncidenceCNF.exists_rpow_le_size_of_isDeterministicDecomposable`: for
-  deterministic decomposable circuits (Corollary 2).
-* `Cslib.Circuits.IncidenceCNF.exists_rpow_le_wireCount_of_isReadOnce`: for read-once parity
-  branching programs over a field of characteristic two (Corollary 3).
-* `Cslib.Circuits.IncidenceCNF.exists_rpow_le_of_charTwo`: in characteristic two, with the case
-  bounds over a chosen infinite extension field, circuits and read-once parity branching programs.
+* `Cslib.Circuits.IncidenceCNF.exists_rpow_le_size_of_isDeterministicDecomposable_of_bound`: the
+  same step for deterministic decomposable circuits (a step of Corollary 2, not Corollary 2).
+* `Cslib.Circuits.IncidenceCNF.exists_rpow_le_wireCount_of_isReadOnce_of_bound`: the same step for
+  read-once parity branching programs over a field of characteristic two (a step of Corollary 3, not
+  Corollary 3).
+* `Cslib.Circuits.IncidenceCNF.exists_rpow_le_of_charTwo_of_bound`: in characteristic two, with the
+  case bounds over a chosen infinite extension field, circuits and read-once parity branching
+  programs (a step of Theorem 1 and Corollary 3, not those results).
 
 ## References
 
 * [Anonymous, *A Monotone 2-CNF with an Exponential Lower Bound for Syntactically Multilinear
-  Circuits*, Theorem 1, Proposition 9 and Proposition 13][Anonymous2026MonotoneCNF]
+  Circuits*, Theorem 1, Corollaries 2 and 3, Proposition 9 and
+  Proposition 13][Anonymous2026MonotoneCNF]
 * [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Section 2.2 and
   Theorem 12.2][OpenAI2026HamiltonianPermanent]
 -/
@@ -106,70 +112,52 @@ theorem eventually_floor_sqrt (m₀ : ℕ) :
     ∀ᶠ n : ℕ in atTop, m₀ ≤ ⌊(n : ℝ) ^ (1 / 2 : ℝ) / 8⌋₊ ∧ 2 ≤ ⌊(n : ℝ) ^ (1 / 2 : ℝ) / 8⌋₊ ∧
       64 * ⌊(n : ℝ) ^ (1 / 2 : ℝ) / 8⌋₊ ^ 2 ≤ n ∧
         (n : ℝ) ^ (1 / 2 : ℝ) / 16 ≤ ⌊(n : ℝ) ^ (1 / 2 : ℝ) / 8⌋₊ := by
-  have ht := (tendsto_rpow_atTop (by norm_num : (0 : ℝ) < 1 / 2)).comp
-    (tendsto_natCast_atTop_atTop (R := ℝ))
-  filter_upwards [ht.eventually_ge_atTop (16 * m₀ + 32)] with n hn
+  filter_upwards [((tendsto_rpow_atTop (by norm_num : (0 : ℝ) < 1 / 2)).comp
+    (tendsto_natCast_atTop_atTop (R := ℝ))).eventually_ge_atTop (16 * m₀ + 32)] with n hn
   simp only [Function.comp_apply] at hn
   set x := (n : ℝ) ^ (1 / 2 : ℝ)
-  have hx0 : 0 ≤ x := by positivity
-  have hsq : (n : ℝ) = x ^ 2 := by
-    rw [← rpow_natCast, ← rpow_mul (Nat.cast_nonneg n)]; norm_num
-  set m := ⌊x / 8⌋₊
-  have hm : (m : ℝ) ≤ x / 8 := Nat.floor_le (by positivity)
-  have hm' : x / 8 < m + 1 := Nat.lt_floor_add_one _
-  have hxm : x / 16 ≤ m := by linarith
-  have hm0 : (0 : ℝ) ≤ m := Nat.cast_nonneg m
-  refine ⟨?_, ?_, ?_, hxm⟩
-  · have : (m₀ : ℝ) ≤ m := by linarith
-    exact_mod_cast this
-  · have : (2 : ℝ) ≤ m := by linarith
-    exact_mod_cast this
-  · have : (64 * m ^ 2 : ℝ) ≤ n := by rw [hsq]; nlinarith
-    exact_mod_cast this
+  have hsq : (n : ℝ) = x ^ 2 := by rw [← rpow_natCast, ← rpow_mul (Nat.cast_nonneg n)]; norm_num
+  have hm : (⌊x / 8⌋₊ : ℝ) ≤ x / 8 := Nat.floor_le (by positivity)
+  have hm' : x / 8 < ⌊x / 8⌋₊ + 1 := Nat.lt_floor_add_one _
+  refine ⟨by exact_mod_cast (by linarith : (m₀ : ℝ) ≤ ⌊x / 8⌋₊),
+    by exact_mod_cast (by linarith : (2 : ℝ) ≤ ⌊x / 8⌋₊),
+    by exact_mod_cast (by nlinarith : (64 * ⌊x / 8⌋₊ ^ 2 : ℝ) ≤ n), by linarith⟩
 
 /-- `log (2 d) ^ (5 / 4) (d ^ (1 / 3) log 2) < c √d` for every large `d`. -/
 private theorem eventually_log_rpow_mul_lt {c : ℝ} (hc : 0 < c) :
     ∀ᶠ d : ℕ in atTop,
       log (2 * d) ^ (5 / 4 : ℝ) * ((d : ℝ) ^ (1 / 3 : ℝ) * log 2) < c * √(d : ℝ) := by
-  have h1 : (fun x : ℝ => log (2 * x) ^ (5 / 4 : ℝ)) =o[atTop] fun x => (2 * x) ^ (1 / 6 : ℝ) :=
-    (isLittleO_log_rpow_rpow_atTop (5 / 4) (by norm_num)).comp_tendsto
-      (tendsto_id.const_mul_atTop (by norm_num))
-  have h2 : (fun x : ℝ => (2 * x) ^ (1 / 6 : ℝ)) =O[atTop] fun x => x ^ (1 / 6 : ℝ) := by
-    refine Asymptotics.IsBigO.of_bound ((2 : ℝ) ^ (1 / 6 : ℝ)) ?_
-    filter_upwards [eventually_ge_atTop 0] with x hx
-    rw [mul_rpow (by norm_num) hx, norm_mul, Real.norm_of_nonneg (by positivity),
-      Real.norm_of_nonneg (by positivity)]
-  have h3 := (h1.trans_isBigO h2).mul_isBigO
-    (Asymptotics.isBigO_refl (fun x : ℝ => x ^ (1 / 3 : ℝ)) atTop)
-  have h4 := h3.def (by positivity : 0 < c / 2)
-  have h5 := (tendsto_natCast_atTop_atTop (R := ℝ)).eventually (h4.and (eventually_gt_atTop 0))
-  filter_upwards [h5] with d ⟨hd, hpos⟩
-  have hsq : (d : ℝ) ^ (1 / 6 : ℝ) * (d : ℝ) ^ (1 / 3 : ℝ) = √(d : ℝ) := by
-    rw [← rpow_add hpos, sqrt_eq_rpow]; norm_num
-  have hl : 0 ≤ log (2 * d) ^ (5 / 4 : ℝ) := by
-    apply rpow_nonneg; apply log_nonneg; nlinarith [show (1 : ℝ) ≤ d from by
-      exact_mod_cast Nat.one_le_iff_ne_zero.mpr (by rintro rfl; simp at hpos)]
-  rw [norm_mul, norm_mul, Real.norm_of_nonneg hl, Real.norm_of_nonneg (by positivity),
-    Real.norm_of_nonneg (by positivity), hsq] at hd
+  have h := ((isLittleO_log_rpow_rpow_atTop (5 / 4 : ℝ)
+      (by norm_num : (0 : ℝ) < 1 / 6)).comp_tendsto
+    ((tendsto_natCast_atTop_atTop (R := ℝ)).const_mul_atTop two_pos)).bound
+      (by positivity : 0 < c / (2 * (2 : ℝ) ^ (1 / 6 : ℝ)))
+  filter_upwards [h, eventually_ge_atTop 1] with d hd hd1
+  have hpos : (0 : ℝ) < d := by positivity
+  have hl : 0 ≤ log (2 * d) ^ (5 / 4 : ℝ) :=
+    rpow_nonneg (log_nonneg (by cast_linarith [hd1])) _
+  dsimp only [Function.comp_apply] at hd
+  rw [Real.norm_of_nonneg hl,
+    Real.norm_of_nonneg (rpow_nonneg (by positivity : (0 : ℝ) ≤ 2 * d) _),
+    mul_rpow (by norm_num : (0 : ℝ) ≤ 2) hpos.le] at hd
+  have hbd : log (2 * d) ^ (5 / 4 : ℝ) ≤ c / 2 * (d : ℝ) ^ (1 / 6 : ℝ) := by
+    refine hd.trans_eq ?_; field_simp
   have hlog2 : log 2 < 1 := by
-    have := log_lt_sub_one_of_pos (by norm_num : (0 : ℝ) < 2) (by norm_num); linarith
-  have hsd : 0 < √(d : ℝ) := sqrt_pos.mpr hpos
+    linarith [log_lt_sub_one_of_pos two_pos (by norm_num : (2 : ℝ) ≠ 1)]
   calc log (2 * d) ^ (5 / 4 : ℝ) * ((d : ℝ) ^ (1 / 3 : ℝ) * log 2)
       ≤ log (2 * d) ^ (5 / 4 : ℝ) * (d : ℝ) ^ (1 / 3 : ℝ) := by
-        rw [← mul_assoc]
-        exact mul_le_of_le_one_right (by positivity) hlog2.le
-    _ ≤ c / 2 * √(d : ℝ) := hd
-    _ < c * √(d : ℝ) := by nlinarith [mul_pos hc hsd]
+        rw [← mul_assoc]; exact mul_le_of_le_one_right (by positivity) hlog2.le
+    _ ≤ c / 2 * (d : ℝ) ^ (1 / 6 : ℝ) * (d : ℝ) ^ (1 / 3 : ℝ) := by gcongr
+    _ = c / 2 * √(d : ℝ) := by rw [mul_assoc, ← rpow_add hpos, sqrt_eq_rpow]; norm_num
+    _ < c * √(d : ℝ) := by nlinarith [sqrt_pos.mpr hpos]
 
 /-- `2 log n ≤ n ^ r` for every large `n`. -/
 private theorem eventually_two_mul_log_le {r : ℝ} (hr : 0 < r) :
     ∀ᶠ n : ℕ in atTop, 2 * log n ≤ (n : ℝ) ^ r := by
-  have h := ((isLittleO_log_rpow_atTop hr).bound (by norm_num : (0 : ℝ) < 1 / 2)).filter_mono
-    le_rfl
-  filter_upwards [(tendsto_natCast_atTop_atTop (R := ℝ)).eventually h, eventually_ge_atTop 1]
-    with n hn hn1
-  have h1 : (1 : ℝ) ≤ n := by exact_mod_cast hn1
-  rw [Real.norm_of_nonneg (log_nonneg h1), Real.norm_of_nonneg (by positivity)] at hn
+  filter_upwards [(tendsto_natCast_atTop_atTop (R := ℝ)).eventually
+    ((isLittleO_log_rpow_atTop hr).bound (by norm_num : (0 : ℝ) < 1 / 2)),
+    eventually_ge_atTop 1] with n hn hn1
+  rw [Real.norm_of_nonneg (log_nonneg (by exact_mod_cast hn1)),
+    Real.norm_of_nonneg (by positivity)] at hn
   linarith
 
 /-- The inputs of the 2-CNF are at most `n²`. -/
@@ -199,31 +187,22 @@ theorem eventually_rpow_le_of_log {κ γ δ : ℝ} (hκ : 0 < κ) (hδ : 0 < δ)
       ((log 2 + 1) / (κ * log 2)) (log 54 / (κ * log 2)),
       eventually_two_mul_log_le (by positivity : 0 < 2 * δ), eventually_ge_atTop 1]
     with n hC hlog hn1 s hs
-  have h1 : (1 : ℝ) ≤ n := by exact_mod_cast hn1
-  have hn0 : (0 : ℝ) < n := by linarith
-  -- `N ^ δ ≤ n ^ (2 δ)`.
-  have hN : ((n + n.choose 2 : ℕ) : ℝ) ^ δ ≤ (n : ℝ) ^ (2 * δ) := by
-    calc ((n + n.choose 2 : ℕ) : ℝ) ^ δ ≤ ((n : ℝ) ^ 2) ^ δ :=
-          rpow_le_rpow (Nat.cast_nonneg _) (by exact_mod_cast add_choose_two_le_sq n) hδ.le
-      _ = (n : ℝ) ^ (2 * δ) := by
-          rw [← rpow_natCast, ← rpow_mul hn0.le]; norm_num
-  rw [log_mul (by positivity) (by positivity), log_mul (by norm_num) (by positivity),
-    log_pow] at hs
+  have hN : ((n + n.choose 2 : ℕ) : ℝ) ^ δ ≤ (n : ℝ) ^ (2 * δ) :=
+    (rpow_le_rpow (Nat.cast_nonneg _)
+      (by exact_mod_cast add_choose_two_le_sq n : ((n + n.choose 2 : ℕ) : ℝ) ≤ (n : ℝ) ^ 2)
+      hδ.le).trans_eq <| by
+      rw [← rpow_natCast, ← rpow_mul (Nat.cast_nonneg n)]; norm_num
+  rw [log_mul (by positivity) (by positivity), log_mul (by norm_num) (by positivity), log_pow] at hs
   push_cast at hs
-  have h54 : log 54 = log 2 + log 27 := by
-    rw [← log_mul (by norm_num) (by norm_num)]; norm_num
+  have h54 : log 54 = log 2 + log 27 := by rw [← log_mul (by norm_num) (by norm_num)]; norm_num
   have hκl : 0 < κ * log 2 := mul_pos hκ hl
   have hC' := mul_le_mul_of_nonneg_left hC hκl.le
   rw [mul_add, ← mul_assoc, mul_div_cancel₀ _ hκl.ne', mul_div_cancel₀ _ hκl.ne'] at hC'
-  -- `(N ^ δ + 1) log 2 ≤ log (s + 1)`.
-  have hkey : (((n + n.choose 2 : ℕ) : ℝ) ^ δ + 1) * log 2 ≤ log ((s : ℝ) + 1) := by
-    nlinarith
   set X := ((n + n.choose 2 : ℕ) : ℝ) ^ δ
   have hX : (1 : ℝ) ≤ (2 : ℝ) ^ X := one_le_rpow (by norm_num) (by positivity)
-  have h2 : (2 : ℝ) ^ (X + 1) ≤ s + 1 := by
-    rw [← exp_log (by positivity : (0 : ℝ) < 2 ^ (X + 1)), ← exp_log (by positivity :
-      (0 : ℝ) < s + 1), exp_le_exp, log_rpow (by norm_num)]
-    exact hkey
+  have h2 : (2 : ℝ) ^ (X + 1) ≤ s + 1 :=
+    (log_le_log_iff (by positivity) (by positivity)).mp <| by
+      rw [log_rpow (by norm_num)]; nlinarith
   rw [rpow_add (by norm_num), rpow_one] at h2
   linarith
 
@@ -296,35 +275,27 @@ theorem exists_mul_sqrt_le_of_noPortsCutBound (h : NoPortsCutBound K) :
   obtain ⟨L, hL, hrep⟩ := exists_vandermondeCutRepresentable (K := K) (inputEquiv n) A hA hf g
     (a := d ⌈/⌉ 3) (b := d - d ⌈/⌉ 3) (by omega) (by omega) (by omega) (by omega)
   have hcd := hcut (even_two_mul _) L hrep
-  have hd1 : (4 : ℝ) ≤ d := by exact_mod_cast hd4
-  have hdn : (d : ℝ) ≤ n := by exact_mod_cast (by omega : d ≤ n)
-  have hnd : (n : ℝ) / 4 ≤ d := by
-    have : (n : ℝ) ≤ 4 * d := by exact_mod_cast (by omega : n ≤ 4 * d)
-    linarith
-  have hsd : 0 < √(d : ℝ) := sqrt_pos.mpr (by linarith)
-  -- The list is not empty.
   have hL0 : 1 ≤ L := by
-    rcases Nat.eq_zero_or_pos L with rfl | h
+    rcases Nat.eq_zero_or_pos L with rfl | hL0
     · simp only [Nat.cast_zero, mul_zero, log_zero] at hcd
+      have : 0 < √(d : ℝ) := sqrt_pos.mpr (by cast_linarith [hd4])
       nlinarith
-    · exact h
-  have hL1 : (1 : ℝ) ≤ L := by exact_mod_cast hL0
-  have hlogL : 0 ≤ log (2 * L) := log_nonneg (by linarith)
+    · exact hL0
   have hsqrt : √(n : ℝ) / 2 ≤ √(d : ℝ) := by
-    have := sqrt_le_sqrt hnd
-    rwa [sqrt_div' _ (by norm_num : (0 : ℝ) ≤ 4),
-      show √(4 : ℝ) = 2 by rw [show (4 : ℝ) = 2 ^ 2 by norm_num, sqrt_sq (by norm_num)]] at this
+    have := sqrt_le_sqrt (show (n : ℝ) / 4 ≤ d by cast_linarith [show n ≤ 4 * d by omega])
+    rwa [sqrt_div' _ (by norm_num),
+      show √(4 : ℝ) = 2 by rw [show (4 : ℝ) = 2 ^ 2 by norm_num, sqrt_sq two_pos.le]] at this
+  have hlogL : 0 ≤ log (2 * L) := log_nonneg (by cast_linarith [hL0])
   have hlog : log (2 * d) ^ (5 / 4 : ℝ) ≤ log (2 * n) ^ (5 / 4 : ℝ) :=
-    rpow_le_rpow (log_nonneg (by linarith)) (log_le_log (by linarith) (by linarith))
-      (by norm_num)
-  have h2L : log (2 * L) ≤ log (4 * A.size + 2) := by
-    have : (L : ℝ) ≤ 2 * A.size + 1 := by exact_mod_cast hL
-    exact log_le_log (by linarith) (by linarith)
+    rpow_le_rpow (log_nonneg (by cast_linarith [hd4]))
+      (log_le_log (by cast_linarith [hd4]) (by cast_linarith [show d ≤ n by omega])) (by norm_num)
+  have h2L : log (2 * L) ≤ log (4 * A.size + 2) :=
+    log_le_log (by cast_linarith [hL0]) (by cast_linarith [hL])
   calc c / 2 * √(n : ℝ) = c * (√(n : ℝ) / 2) := by ring
-    _ ≤ c * √(d : ℝ) := mul_le_mul_of_nonneg_left hsqrt hc.le
+    _ ≤ c * √(d : ℝ) := by gcongr
     _ ≤ log (2 * d) ^ (5 / 4 : ℝ) * log (2 * L) := hcd
-    _ ≤ log (2 * n) ^ (5 / 4 : ℝ) * log (4 * A.size + 2) :=
-        mul_le_mul hlog h2L hlogL (rpow_nonneg (log_nonneg (by linarith)) _)
+    _ ≤ log (2 * n) ^ (5 / 4 : ℝ) * log (4 * A.size + 2) := by
+        gcongr; exact rpow_nonneg (log_nonneg (by cast_linarith [hd4, show d ≤ n by omega])) _
 
 /-- In the no-ports case, every large `n` has `n ^ (1 / 3) log 2 ≤ log (27 n² (s + 1))` for every
 syntactically multilinear circuit with `s` gates computing the multilinear representative of the
@@ -336,27 +307,25 @@ private theorem eventually_log_of_noPorts (h : NoPortsCutBound K) :
   obtain ⟨c, hc, hb⟩ := exists_mul_sqrt_le_of_noPortsCutBound (F := F) h
   filter_upwards [hb, eventually_log_rpow_mul_lt hc, eventually_ge_atTop 1]
     with n hn hlt hn1 A hA hf
-  have h1 : (1 : ℝ) ≤ n := by exact_mod_cast hn1
-  have hlogpos : 0 < log (2 * n) ^ (5 / 4 : ℝ) := rpow_pos_of_pos (log_pos (by linarith)) _
+  have hlogpos : 0 < log (2 * n) ^ (5 / 4 : ℝ) :=
+    rpow_pos_of_pos (log_pos (by cast_linarith [hn1])) _
   have hbig : (n : ℝ) ^ (1 / 3 : ℝ) * log 2 < log (4 * A.size + 2) := by
-    by_contra hcon
-    push Not at hcon
-    have := mul_le_mul_of_nonneg_left hcon hlogpos.le
-    linarith [hn A hA hf]
-  have hs : (4 : ℝ) * A.size + 2 ≤ 27 * (n : ℝ) ^ 2 * (A.size + 1) := by
-    have h2 : (1 : ℝ) ≤ (n : ℝ) ^ 2 := one_le_pow₀ h1
-    have : (0 : ℝ) ≤ A.size := Nat.cast_nonneg _
-    nlinarith
-  exact hbig.le.trans (log_le_log (by positivity) hs)
+    by_contra! hcon
+    linarith [hn A hA hf, mul_le_mul_of_nonneg_left hcon hlogpos.le]
+  exact hbig.le.trans <| log_le_log (by positivity) <| by
+    have : (1 : ℝ) ≤ (n : ℝ) ^ 2 := one_le_pow₀ (by exact_mod_cast hn1)
+    cast_nlinarith
 
 /-! ### The main theorem -/
 
 /-- **The exponential bound from either case of ports.** This is not Theorem 1 of
 [Anonymous][Anonymous2026MonotoneCNF]: it assumes, for an infinite field `K`, the Hamiltonian cycle
-bound of the ports case or the cut bound of the no-ports case, both adapted from the papers. From
-either, for some `δ > 0` and every large `n`, every syntactically multilinear arithmetic circuit
-over a subfield `F` of `K` computing the multilinear representative of the incidence-graph 2-CNF on
-`N = n + n (n - 1) / 2` bits has at least `2 ^ (N ^ δ)` gates. -/
+bound of the ports case (`Cslib.Circuits.IncidenceCNF.PortsHCBound`) or the cut bound of the
+no-ports case (`Cslib.Circuits.NoPortsCutBound`), both adapted from the papers, steps of its proof
+whose proofs remain open under #8623. From either, for some `δ > 0` and every large `n`, every
+syntactically multilinear arithmetic circuit over a subfield `F` of `K` computing the multilinear
+representative of the incidence-graph 2-CNF on `N = n + n (n - 1) / 2` bits has at least
+`2 ^ (N ^ δ)` gates. -/
 theorem exists_rpow_le_size_of_bound (F K : Type) [Field F] [Field K] [Algebra F K] [Infinite K]
     (h : PortsHCBound K ∨ NoPortsCutBound K) :
     ∃ δ : ℝ, 0 < δ ∧ ∀ᶠ n : ℕ in atTop, ∀ A : Circuit (arithSignature F) (n + n.choose 2) 1,
@@ -387,24 +356,30 @@ theorem rpow_le_size_of_isDeterministicDecomposable_of_rpow_le (K : Type) [Field
   rw [show (fun z => c.eval Boolean.interpretation z 0) = fn n from funext hf] at hAf
   exact (hn A hA hAf).trans (by exact_mod_cast hs)
 
-/-- **Deterministic decomposable circuits** [Anonymous, Corollary 2][Anonymous2026MonotoneCNF], from
-either bound over an infinite field `K`: for some `δ > 0` and every large `n`, a deterministic
+/-- **Deterministic decomposable circuits, from either case bound.** This is not Corollary 2 of
+[Anonymous][Anonymous2026MonotoneCNF]: it assumes, for an infinite field `K`, the Hamiltonian cycle
+bound of the ports case (`Cslib.Circuits.IncidenceCNF.PortsHCBound`) or the cut bound of the
+no-ports case (`Cslib.Circuits.NoPortsCutBound`), steps of the proof of Theorem 1 whose proofs
+remain open under #8623. From either, for some `δ > 0` and every large `n`, a deterministic
 decomposable circuit computing the 2-CNF on `N = n + n (n - 1) / 2` bits has at least
 `2 ^ (N ^ δ) / 4` gates. -/
-theorem exists_rpow_le_size_of_isDeterministicDecomposable (K : Type) [Field K] [Infinite K]
-    (h : PortsHCBound K ∨ NoPortsCutBound K) :
+theorem exists_rpow_le_size_of_isDeterministicDecomposable_of_bound (K : Type) [Field K]
+    [Infinite K] (h : PortsHCBound K ∨ NoPortsCutBound K) :
     ∃ δ : ℝ, 0 < δ ∧ ∀ᶠ n : ℕ in atTop, ∀ c : Circuit Boolean.signature (n + n.choose 2) 1,
       c.IsDeterministicDecomposable → (∀ z, c.eval Boolean.interpretation z 0 = fn n z) →
         (2 : ℝ) ^ (((n + n.choose 2 : ℕ) : ℝ) ^ δ) ≤ 4 * c.size := by
   obtain ⟨δ, hδ, h⟩ := exists_rpow_le_size_of_bound K K h
   exact ⟨δ, hδ, rpow_le_size_of_isDeterministicDecomposable_of_rpow_le K h⟩
 
-/-- **Read-once parity branching programs** [Anonymous, Corollary 3][Anonymous2026MonotoneCNF], from
-either bound over an infinite field `K` of characteristic two: for some `δ > 0` and every large `n`,
-a syntactic read-once parity branching program computing the 2-CNF on `N = n + n (n - 1) / 2` bits
-with `w` wires has `2 ^ (N ^ δ) ≤ 2 + 5 w`. -/
-theorem exists_rpow_le_wireCount_of_isReadOnce (K : Type) [Field K] [Infinite K] [CharP K 2]
-    (h : PortsHCBound K ∨ NoPortsCutBound K) :
+/-- **Read-once parity branching programs, from either case bound.** This is not Corollary 3 of
+[Anonymous][Anonymous2026MonotoneCNF]: it assumes, for an infinite field `K` of characteristic two,
+the Hamiltonian cycle bound of the ports case (`Cslib.Circuits.IncidenceCNF.PortsHCBound`) or the
+cut bound of the no-ports case (`Cslib.Circuits.NoPortsCutBound`), steps of the proof of Theorem 1
+whose proofs remain open under #8623. From either, for some `δ > 0` and every large `n`, a syntactic
+read-once parity branching program computing the 2-CNF on `N = n + n (n - 1) / 2` bits with `w`
+wires has `2 ^ (N ^ δ) ≤ 2 + 5 w`. -/
+theorem exists_rpow_le_wireCount_of_isReadOnce_of_bound (K : Type) [Field K] [Infinite K]
+    [CharP K 2] (h : PortsHCBound K ∨ NoPortsCutBound K) :
     ∃ δ : ℝ, 0 < δ ∧ ∀ᶠ n : ℕ in atTop, ∀ {k : ℕ}
       (B : BranchingPrograms.NBP (Fin (n + n.choose 2)) Bool k), B.IsReadOnce →
         (∀ z, B.AcceptsParity z ↔ fn n z = true) →
@@ -420,19 +395,20 @@ theorem exists_rpow_le_wireCount_of_isReadOnce (K : Type) [Field K] [Infinite K]
         exact ((Bool.not_eq_true _).mp fun h' => ha ((hf z).mpr h')).symm] at hAf
   exact (hn A hA hAf).trans (by exact_mod_cast hs)
 
-/-- **Characteristic two, relative to HC.** This is not Theorem 1 of
+/-- **Characteristic two, from either case bound.** This is not Theorem 1 or Corollary 3 of
 [Anonymous][Anonymous2026MonotoneCNF]: over a field `F` of characteristic two, it assumes the
-Hamiltonian cycle bound or the cut bound over a chosen infinite extension field `K` of `F` (both
-adapted from the papers). Proposition 13 is posed over an uncountable algebraically closed field of
-characteristic two, which is one choice of `K`; the algebraic closure of `F` is another, countable
-when `F` is finite. From either, for some `δ > 0` and every large `n`, with
-`N = n + n (n - 1) / 2`:
+Hamiltonian cycle bound of the ports case (`Cslib.Circuits.IncidenceCNF.PortsHCBound`) or the cut
+bound of the no-ports case (`Cslib.Circuits.NoPortsCutBound`) over a chosen infinite extension field
+`K` of `F`, steps of the proof of Theorem 1 whose proofs remain open under #8623. Proposition 13 is
+posed over an uncountable algebraically closed field of characteristic two, which is one choice of
+`K`; the algebraic closure of `F` is another, countable when `F` is finite. From either, for some
+`δ > 0` and every large `n`, with `N = n + n (n - 1) / 2`:
 * every syntactically multilinear arithmetic circuit over `F` computing the multilinear
-  representative of the 2-CNF has at least `2 ^ (N ^ δ)` gates;
+  representative of the 2-CNF has at least `2 ^ (N ^ δ)` gates (a step of Theorem 1);
 * every syntactic read-once parity branching program computing the 2-CNF with `w` wires has
-  `2 ^ (N ^ δ) ≤ 2 + 5 w` [Anonymous, Corollary 3][Anonymous2026MonotoneCNF]. -/
-theorem exists_rpow_le_of_charTwo (F K : Type) [Field F] [CharP F 2] [Field K] [Algebra F K]
-    [Infinite K] (h : PortsHCBound K ∨ NoPortsCutBound K) :
+  `2 ^ (N ^ δ) ≤ 2 + 5 w` (a step of Corollary 3). -/
+theorem exists_rpow_le_of_charTwo_of_bound (F K : Type) [Field F] [CharP F 2] [Field K]
+    [Algebra F K] [Infinite K] (h : PortsHCBound K ∨ NoPortsCutBound K) :
     ∃ δ : ℝ, 0 < δ ∧ ∀ᶠ n : ℕ in atTop,
       (∀ A : Circuit (arithSignature F) (n + n.choose 2) 1, A.IsSyntacticallyMultilinear →
         A.ComputesMultilinear (fn n) →
@@ -442,7 +418,7 @@ theorem exists_rpow_le_of_charTwo (F K : Type) [Field F] [CharP F 2] [Field K] [
           (2 : ℝ) ^ (((n + n.choose 2 : ℕ) : ℝ) ^ δ) ≤ 2 + 5 * B.wireCount := by
   have : CharP K 2 := charP_of_injective_algebraMap (algebraMap F K).injective 2
   obtain ⟨δ₁, hδ₁, h₁⟩ := exists_rpow_le_size_of_bound F K h
-  obtain ⟨δ₂, hδ₂, h₂⟩ := exists_rpow_le_wireCount_of_isReadOnce K h
+  obtain ⟨δ₂, hδ₂, h₂⟩ := exists_rpow_le_wireCount_of_isReadOnce_of_bound K h
   refine ⟨min δ₁ δ₂, lt_min hδ₁ hδ₂, ?_⟩
   filter_upwards [h₁, h₂, eventually_ge_atTop 1] with n hn₁ hn₂ hn
   have hN : (1 : ℝ) ≤ ((n + n.choose 2 : ℕ) : ℝ) := by

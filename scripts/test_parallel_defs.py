@@ -241,6 +241,9 @@ class ReportTests(unittest.TestCase):
         self.assertIn("Statement-key equality cannot find specializations", text)
 
     def test_annotations_are_escaped(self) -> None:
+        import proof_lengths
+
+        self.assertIs(p.escape, proof_lengths.escape_github)
         finding = p.Finding("a", "CslibFrontier/x,y:z.lean", 3, "b%", "CslibFrontier/O.lean", 4, 300,
                             0.5)
         [line] = p.annotations([finding], 10)

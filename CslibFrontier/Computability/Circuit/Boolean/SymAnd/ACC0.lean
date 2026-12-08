@@ -17,6 +17,7 @@ public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Choose
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
+import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import CslibFrontier.Foundations.Data.Nat.Choose.PrimePowerDvd
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 import CslibFrontier.Probability.SmallBias.Powering
@@ -249,16 +250,6 @@ theorem length_towerS (P : Program Unbounded.extSignature n g) (m ℓ d : ℕ) :
 /-- `(1 - z) % 2 ≠ 0` iff `z` is even. -/
 private theorem one_sub_emod_two_ne_zero_iff (z : ℤ) : (1 - z) % 2 ≠ 0 ↔ z % 2 = 0 := by omega
 
-/-- `1 - ∏ (1 - b_i)` is odd iff some `b_i` is true. -/
-private theorem one_sub_prod_emod_two {α : Type*} (A : Finset α) (b : α → Bool) :
-    (1 - ∏ a ∈ A, (1 - bitVal ℤ (b a))) % 2 ≠ 0 ↔ ∃ a ∈ A, b a = true := by
-  classical
-  by_cases h : ∃ a ∈ A, b a = true
-  · obtain ⟨a, ha, hb⟩ := h
-    rw [Finset.prod_eq_zero ha (by simp [hb])]
-    exact iff_of_true (by decide) ⟨a, ha, hb⟩
-  · simp_all [Finset.prod_eq_one]
-
 /-- `1 - b` is odd iff `b` is false. -/
 private theorem decide_one_sub_bitVal (b : Bool) : decide ((1 - bitVal ℤ b) % 2 ≠ 0) = !b := by
   cases b <;> simp
@@ -315,8 +306,12 @@ private theorem linePoly_correct (r : Seed ℓ) (k : Fin g) (op : Unbounded.ExtO
       (univ.image ws) y).trans (hgood.trans (himg _))
   · -- MOD_m
     simp only [linePoly, Unbounded.extInterpretation_gate, modGate]
+    have hdigits := bitVal_decide_exists_mem (R := ℤ) (rel m) fun pi => u (.inr (k, pi)) = true
+    simp only [Bool.decide_eq_true] at hdigits
+    refine ((congrArg (fun z : ℤ => decide (z % 2 ≠ 0)) hdigits.symm).trans
+      (decide_bitVal_emod (p := 2) (by decide) _)).trans ?_
     refine decide_eq_decide.2 ?_
-    rw [one_sub_prod_emod_two, Nat.mod_ne_zero_iff_exists_not_dvd_choose hm]
+    rw [Nat.mod_ne_zero_iff_exists_not_dvd_choose hm]
     constructor
     · rintro ⟨pi, hpi, h⟩
       rw [haux pi hpi, decide_eq_true_iff] at h

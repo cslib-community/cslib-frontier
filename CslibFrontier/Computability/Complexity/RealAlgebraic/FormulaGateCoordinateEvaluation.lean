@@ -73,11 +73,11 @@ theorem formulaWordGateKroneckerCoordinates_mem {enc : α ↪ List Bool} {a : �
     (hinner : ComputableInPolyTime inner enc encNat)
     (hvalue : value ∈ CountingFunction a (encFormulaGateCoordinateQuery enc) encNat) :
     (fun ((w, p), z) => formulaWordGateKroneckerCoordinates (word w) w p z (inner w) value) ∈
-      CountingFunction a (encPair (encPair enc encNat) encNat) (encList encNat) := by
-  let packedQuery := encPair (encPair enc encNat) encNat
-  have hcontext := (fst enc encNat).comp (fst (encPair enc encNat) encNat)
-  have hp := (snd enc encNat).comp (fst (encPair enc encNat) encNat)
-  have hz := snd (encPair enc encNat) encNat
+      CountingFunction a (encProd (encProd enc encNat) encNat) (encList encNat) := by
+  let packedQuery := encProd (encProd enc encNat) encNat
+  have hcontext := (fst enc encNat).comp (fst (encProd enc encNat) encNat)
+  have hp := (snd enc encNat).comp (fst (encProd enc encNat) encNat)
+  have hz := snd (encProd enc encNat) encNat
   have hmod := binary_max' hp (.const 1)
   have hradix := formulaWordGateKroneckerRadix_polyTime (hword.comp hcontext)
     (hinner.comp hcontext)

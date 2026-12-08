@@ -9,10 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Computational.MLDSA.SecretExpansionLaw
 public import CslibFrontier.Crypto.Computational.MLDSA.PublicPairSigning
--- Reads private `vectors`, `uniform_vector_pair`, and `uniformPrefixes_secretRows`.
-import all CslibFrontier.Crypto.Computational.MLDSA.SecretExpansionLaw
 import CslibFrontier.Crypto.Computational.MLDSA.RandomXofMatrix
-import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # The short-secret key switch after separating FIPS secret expansion
@@ -34,7 +33,7 @@ Caution: this splitter routes solely by bit length (`x.length = 528`). It is saf
 generation (`fullPairExperiment`); do not apply it to signing or verification, where pure-mode
 `representativeInput tr (formatMessage [] [])` (for 64-byte `tr`) and Algorithm 34's
 `Xofs.expandMask` (`ExpandMask`) queries are also 66 bytes (528 bits). -/
-def Xofs.withExpandSStream (H secret : Xofs) : Xofs :=
+@[expose] def Xofs.withExpandSStream (H secret : Xofs) : Xofs :=
   {H with h256 := {
     read x n := if x.length = 528 then secret.h256.read x n else H.h256.read x n
     length_read x n := by split <;> exact ExtendableOutput.length_read _ _ _
@@ -43,11 +42,14 @@ def Xofs.withExpandSStream (H secret : Xofs) : Xofs :=
       · exact secret.h256.take_read x h
       · exact H.h256.take_read x h }}
 
-private theorem seed_keep (H G : Xofs) (s : Level) (seed : FixedBytes 32) :
+/-- Routing 528-bit SHAKE256 inputs to `G` leaves the 272-bit key-seed expansion unchanged. -/
+theorem Xofs.expandKeySeed_withExpandSStream (H G : Xofs) (s : Level) (seed : FixedBytes 32) :
     (H.withExpandSStream G).expandKeySeed s seed = H.expandKeySeed s seed := by
   simp [Xofs.expandKeySeed, Xofs.withExpandSStream, length_keySeedInput]
 
-private theorem separate_secret (H G : Xofs) (s : Level) (rho : List Byte) (hr : rho.length = 64) :
+/-- Routing 528-bit SHAKE256 inputs to `G` makes `expandS` read entirely from `G`. -/
+theorem Xofs.expandS_withExpandSStream (H G : Xofs) (s : Level) (rho : List Byte)
+    (hr : rho.length = 64) :
     (H.withExpandSStream G).expandS s rho = G.expandS s rho := by
   obtain ⟨r, rfl⟩ := FixedBytes.exists_toList hr
   have agree (i : ℕ) :
@@ -56,9 +58,12 @@ private theorem separate_secret (H G : Xofs) (s : Level) (rho : List Byte) (hr :
       length_nonceInput_bits, ↓reduceIte]
   simp only [Xofs.expandS, agree]
 
-private abbrev PostKey (s : Level) := Xofs → FixedBytes 32 → MLDSA.PublicKey s.params → Game
+/-- Post-key-generation game continuation taking the raw XOFs, public seed, and unrounded pair. -/
+abbrev PostKey (s : Level) := Xofs → FixedBytes 32 → MLDSA.PublicKey s.params → Game
 
-private noncomputable def observePair {s : Level} (matrix : Option (PublicMatrix s))
+/-- Run `run` on the full public pair `(A, A s₁ + s₂)` when both matrix and secret expansion
+succeed, returning `false` on either setup failure. -/
+@[expose] noncomputable def observePair {s : Level} (matrix : Option (PublicMatrix s))
     (vectors : Option ((Fin s.params.ℓ → Poly) × (Fin s.params.k → Poly)))
     (run : MLDSA.PublicKey s.params → Game) : Game :=
   ((do let A ← matrix
@@ -76,7 +81,7 @@ vectors. This reproduces secret expansion's finite rejection cap in the pair tes
 noncomputable def withSecretExpansionSuccess (s : Level) (g : Game) : Game :=
   (PMF.uniformOfFintype (Fin s.params.ℓ → FixedBytes 481)).bind fun x =>
     (PMF.uniformOfFintype (Fin s.params.k → FixedBytes 481)).bind fun y =>
-      if (vectors s (x, y)).isSome then g else PMF.pure false
+      if (secretVectors s (x, y)).isSome then g else PMF.pure false
 
 /-- Dropping an independent secret-expansion failure can only increase a game's success. -/
 theorem withSecretExpansionSuccess_le (s : Level) (g : Game) :
@@ -89,10 +94,7 @@ private theorem bind_secretSuccess {α : Type} (p : PMF α) (s : Level) (g : α 
     (p.bind fun v => withSecretExpansionSuccess s (g v)) =
       withSecretExpansionSuccess s (p.bind g) := by
   unfold withSecretExpansionSuccess
-  rw [PMF.bind_comm p]
-  refine congrArg (PMF.bind _ ·) (funext fun _ => ?_)
-  rw [PMF.bind_comm p]
-  refine congrArg (PMF.bind _ ·) (funext fun _ => ?_)
+  pmf_swap with _ _
   split_ifs <;> simp
 
 private theorem expandS_observe_eq (s : Level) (base : Xofs) (rho : List Byte)
@@ -104,18 +106,15 @@ private theorem expandS_observe_eq (s : Level) (base : Xofs) (rho : List Byte)
   let use v := observePair matrix v run
   have eq := congrArg (PMF.bind · use)
     ((uniformPrefixes_secretRows base s r ha hb).trans (uniform_vector_pair s))
-  simp only [PMF.bind_map, Function.comp_def, PMF.bind_bind] at eq
+  simp only [pmf_norm] at eq
   refine eq.trans ?_
   unfold withSecretExpansionSuccess
   congr 1 with x : 1
   congr 1 with y : 1
-  change ((if (vectors s (x, y)).isSome then (MatrixOracle.shortVectorLaw s s.params.ℓ).bind
-      fun x => (MatrixOracle.shortVectorLaw s s.params.k).map fun e => some (x, e)
-    else PMF.pure none).bind use) =
-    if (vectors s (x, y)).isSome then idealShortPair matrix run else PMF.pure false
-  split_ifs
-  · simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def, idealShortPair, use]
-  · rw [PMF.pure_bind]
+  dsimp only [secretVectors]
+  split_ifs with h
+  · simp only [h, ↓reduceIte, pmf_norm, idealShortPair, use]
+  · simp only [h, pmf_norm, use]
     cases matrix <;> rfl
 
 /-- Fresh-digest success with native key generation using an independent secret-expansion stream.
@@ -140,18 +139,17 @@ private theorem source_eq_matrixGame (C : QuantumSigningForger) {s : Level} (bas
   intro run
   unfold QuantumSigningForger.independentExpandSGame
   rw [← bind_secretSuccess]
-  refine congrArg (PMF.bind (base.uniformPrefixes a b) ·) (funext fun H => ?_)
-  simp_rw [Xofs.fullPairExperiment_eq_expand, seed_keep]
+  congr 1 with H : 1
+  simp_rw [Xofs.fullPairExperiment_eq_expand, Xofs.expandKeySeed_withExpandSStream]
   rw [PMF.bind_comm, ← bind_secretSuccess]
-  refine congrArg (PMF.bind (PMF.uniformOfFintype (FixedBytes 32)) ·) (funext fun seed => ?_)
-  let ex := H.expandKeySeed s seed
-  have hr : ((ex.drop 32).take 64).length = 64 := by
-    simp [show ex.length = 128 from H.h256.length_read ..]
-  change ((base.uniformPrefixes a b).bind fun G => observePair (H.expandA s (ex.take 32))
-    ((H.withExpandSStream G).expandS s ((ex.drop 32).take 64))
-    (run H (fun j => (ex.take 32)[j.val]!))) = _
-  simp_rw [separate_secret H _ s _ hr]
-  exact expandS_observe_eq s base _ hr ha hb _ _
+  congr 1 with seed : 1
+  have hr : (((H.expandKeySeed s seed).drop 32).take 64).length = 64 := by
+    simp [show (H.expandKeySeed s seed).length = 128 from H.h256.length_read ..]
+  have he : ∀ G, (H.withExpandSStream G).expandA s ((H.expandKeySeed s seed).take 32) =
+      H.expandA s ((H.expandKeySeed s seed).take 32) := fun _ => rfl
+  simpa only [matrixGame, observePair, he, Xofs.expandS_withExpandSStream H _ s _ hr] using
+    expandS_observe_eq s base _ hr ha hb (H.expandA s ((H.expandKeySeed s seed).take 32))
+      (run H (fun j => ((H.expandKeySeed s seed).take 32)[j.val]!))
 
 /-- Install a supplied lattice matrix at the public seed for an arbitrary subsequent computation
 on the raw XOFs and the full pair. The original SHAKE128 rows decide matrix exhaustion. -/
@@ -172,14 +170,10 @@ private theorem planted_real {s : Level} (H : Xofs) (seed : FixedBytes 32) (run 
       (MLDSA.keyLaw s.params (MatrixOracle.shortCoefficientLaw s)).bind
         (H.withProgrammedMLWEPair seed run) := by
   intro rho
-  let U := PMF.uniformOfFintype (MatrixPrefixes s)
-  let M := PMF.uniformOfFintype (PublicMatrix s)
-  let S := MatrixOracle.shortVectorLaw s s.params.ℓ
-  let E := MatrixOracle.shortVectorLaw s s.params.k
   let use (p : Xofs × Option (PublicMatrix s)) :=
     idealShortPair p.2 (run p.1 (fun j => rho[j.val]!))
   have eq := congrArg (PMF.bind · use) (uniform_expandA_programMatrixPrefixes H s rho)
-  simp only [PMF.bind_map, Function.comp_def] at eq
+  simp only [pmf_norm] at eq
   have hgame (t : MatrixPrefixes s) :
       matrixGame (H.withMatrixPrefixes s rho t) seed run =
         use (H.withMatrixPrefixes s rho t, (H.withMatrixPrefixes s rho t).expandA s rho) := by
@@ -187,23 +181,10 @@ private theorem planted_real {s : Level} (H : Xofs) (seed : FixedBytes 32) (run 
   simp_rw [hgame]
   refine eq.symm.trans ?_
   rw [← PMF.uniformOfFintype_prod]
-  simp only [MLDSA.keyLaw, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-    PMF.bind_bind, PMF.bind_map, PMF.pure_bind, Function.comp_def]
-  let g (A : PublicMatrix s) (t : MatrixPrefixes s) :=
-    H.withMatrixPrefixes s rho (programMatrixPrefixes s t A)
-  let mat (t : MatrixPrefixes s) := (H.withMatrixPrefixes s rho t).expandA s rho
-  change (U.bind fun t => M.bind fun A => S.bind fun x => E.bind fun e =>
-      observePair ((mat t).map fun _ => A) (some (x, e)) (run (g A t) (fun j => rho[j.val]!))) =
-    M.bind fun A => S.bind fun x => E.bind fun e => U.bind fun t =>
-      if (mat t).isSome then run (g A t) (fun j => rho[j.val]!) ⟨A, ModuleLWE.sample A x e⟩
-      else PMF.pure false
-  rw [PMF.bind_comm U M]
-  refine congrArg (PMF.bind M ·) (funext fun A => ?_)
-  rw [PMF.bind_comm U S]
-  refine congrArg (PMF.bind S ·) (funext fun x => ?_)
-  rw [PMF.bind_comm U E]
-  refine congrArg (PMF.bind E ·) (funext fun e => congrArg (PMF.bind U ·) (funext fun t => ?_))
-  cases mat t <;> rfl
+  simp only [MLDSA.keyLaw, Xofs.withProgrammedMLWEPair, idealShortPair, MatrixOracle.shortVectorLaw,
+    MatrixOracle.shortPolyLaw, use, pmf_norm]
+  pmf_swap with A x e t
+  cases (H.withMatrixPrefixes s rho t).expandA s rho <;> rfl
 
 private theorem matrixGame_eq_real {s : Level} (base : Xofs) {a b : ℕ}
     (ha : 272 ≤ a) (hb : 894 ≤ b) (run : PostKey s) :
@@ -215,8 +196,7 @@ private theorem matrixGame_eq_real {s : Level} (base : Xofs) {a b : ℕ}
             H.withProgrammedMLWEPair seed run pk) := by
   rw [← uniformPrefixes_resampleMatrix base s ha hb (fun H seed => matrixGame H seed run)]
   simp_rw [planted_real]
-  simp_rw [PMF.bind_comm (PMF.uniformOfFintype (FixedBytes 32))]
-  rw [PMF.bind_comm (base.uniformPrefixes a b)]
+  pmf_swap
 
 namespace QuantumSigningForger
 

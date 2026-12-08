@@ -468,28 +468,30 @@ variable {V : ℕ → Type*} [∀ l, Fintype (V l)] [∀ l, DecidableEq (V l)]
   {C E : ∀ l, Matrix (V l) (V l) ℝ} {P : ∀ l, Matrix (V (l + 1)) (V l) ℝ}
 
 /-- **The stage bound from per-stage rates.** If the entries of `C 0` are at most one, each stage
-divides the entry bound by `q = 2 ^ (c + 1)`, and each stage at most doubles a cover of the
-support, then along primary copies `0 ≤ p (z 0) - W l (z l) ≤ n * (2 ^ c)⁻¹ ^ l`, where `n`
-bounds the initial cover. `Matrix.copyStage_rates` provides the per-stage rates
-[OpenAI2026LogSpace, Proposition 4.7]. -/
+before `l` divides the entry bound by `q = 2 ^ (c + 1)` and at most doubles a cover, and the cover
+of stage `l` contains the nonzero columns, then along primary copies
+`0 ≤ p (z 0) - W l (z l) ≤ n * (2 ^ c)⁻¹ ^ l`, where `n` bounds the initial cover.
+`Matrix.copyStage_rates` provides the per-stage rates [OpenAI2026LogSpace, Proposition 4.7]. -/
 theorem sub_rewardTransport_mulVec_le_of_rates (hP : ∀ l i j, 0 ≤ P l i j)
-    (hP1 : ∀ l, P l *ᵥ 1 ≤ 1) (hC : ∀ l i j, 0 ≤ C l i j)
-    (hstep : ∀ l, C (l + 1) * P l = P l * (C l - E l + E l * C l)) {p e : V 0 → ℝ}
+    (hP1 : ∀ l, P l *ᵥ 1 ≤ 1) {l : ℕ} (hC : ∀ i j, 0 ≤ C l i j)
+    (hstep : ∀ l' < l, C (l' + 1) * P l' = P l' * (C l' - E l' + E l' * C l')) {p e : V 0 → ℝ}
     (hp : (1 - C 0) *ᵥ p = e) (hp0 : 0 ≤ p) (hp1 : p ≤ 1) {z : ∀ l, V l}
     (hz : ∀ l w, P l (z (l + 1)) w = if w = z l then 1 else 0) {c n : ℕ}
     (hε0 : ∀ x y, C 0 x y ≤ 1)
-    (hεs : ∀ l, (∀ x y, C l x y ≤ ((2 : ℝ) ^ (c + 1))⁻¹ ^ l) →
-      ∀ x y, C (l + 1) x y ≤ ((2 : ℝ) ^ (c + 1))⁻¹ ^ (l + 1))
-    (A : ∀ l, Finset (V l)) (hA : ∀ l x y, C l x y ≠ 0 → y ∈ A l) (hA0 : #(A 0) ≤ n)
-    (hAs : ∀ l, #(A (l + 1)) ≤ 2 * #(A l)) (l : ℕ) :
+    (hεs : ∀ l' < l, (∀ x y, C l' x y ≤ ((2 : ℝ) ^ (c + 1))⁻¹ ^ l') →
+      ∀ x y, C (l' + 1) x y ≤ ((2 : ℝ) ^ (c + 1))⁻¹ ^ (l' + 1))
+    (A : ∀ l, Finset (V l)) (hA : ∀ x y, C l x y ≠ 0 → y ∈ A l) (hA0 : #(A 0) ≤ n)
+    (hAs : ∀ l' < l, #(A (l' + 1)) ≤ 2 * #(A l')) :
     0 ≤ p (z 0) - (rewardTransport P E l *ᵥ e) (z l) ∧
       p (z 0) - (rewardTransport P E l *ᵥ e) (z l) ≤ n * ((2 : ℝ) ^ c)⁻¹ ^ l := by
-  have hε : ∀ l x y, C l x y ≤ ((2 : ℝ) ^ (c + 1))⁻¹ ^ l :=
-    Nat.rec (by simpa using hε0) hεs
-  have hAn : ∀ l, #(A l) ≤ 2 ^ l * n :=
-    Nat.rec (by simpa only [pow_zero, one_mul] using hA0)
-      fun l ih => (hAs l).trans ((Nat.mul_le_mul_left 2 ih).trans_eq (by rw [pow_succ', mul_assoc]))
-  exact sub_rewardTransport_mulVec_le_pow hP hP1 hC hstep hp hp0 hp1 hz hε A hA hAn l
+  have hε : ∀ l' ≤ l, ∀ x y, C l' x y ≤ ((2 : ℝ) ^ (c + 1))⁻¹ ^ l' :=
+    Nat.rec (fun _ => by simpa using hε0) fun l' ih hl' => hεs l' hl' (ih (Nat.le_of_succ_le hl'))
+  have hAn : ∀ l' ≤ l, #(A l') ≤ 2 ^ l' * n :=
+    Nat.rec (fun _ => by simpa only [pow_zero, one_mul] using hA0) fun l' ih hl' =>
+      (hAs l' hl').trans ((Nat.mul_le_mul_left 2 (ih (Nat.le_of_succ_le hl'))).trans_eq
+        (by rw [pow_succ', mul_assoc]))
+  exact sub_rewardTransport_mulVec_le_pow hP hP1 hC hstep hp hp0 hp1 hz (hε l le_rfl) (A l) hA
+    (hAn l le_rfl)
 
 end Hierarchy
 

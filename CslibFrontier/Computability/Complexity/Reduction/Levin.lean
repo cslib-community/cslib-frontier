@@ -76,10 +76,10 @@ structure LevinReduction (R : NPRelation encA) (S : NPRelation encB) where
   computableInPolyTime_toFun : ComputableInPolyTime toFun encA encB
   /-- The forward witness map is computable in polynomial time. -/
   computableInPolyTime_forwardWitness :
-    ComputableInPolyTime forwardWitness (encPair encA encBits) encBits
+    ComputableInPolyTime forwardWitness (encProd encA encBits) encBits
   /-- The backward witness map is computable in polynomial time. -/
   computableInPolyTime_backwardWitness :
-    ComputableInPolyTime backwardWitness (encPair encA encBits) encBits
+    ComputableInPolyTime backwardWitness (encProd encA encBits) encBits
   /-- The forward map sends witnesses to witnesses. -/
   isWitness_forwardWitness :
     ∀ a w, R.IsWitness a w → S.IsWitness (toFun a) (forwardWitness (a, w))

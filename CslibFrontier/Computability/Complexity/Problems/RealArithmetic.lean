@@ -54,7 +54,7 @@ before the formula word. Existential variables precede universal variables; eith
 be empty. Noncanonical and malformed words are rejected. -/
 @[expose] def ExistsForallTheory : Set (List Bool) :=
   ⋃ r, ⋃ s, {p : Formula (r + s) | p.existsForallSolutionSet.Nonempty}.image (fun p =>
-    encPair encUnary encBits (r, encFormula (r + s) p))
+    encProd encUnary encBits (r, encFormula (r + s) p))
 
 /-- An encoded formula belongs to ETR exactly when its real solution set is nonempty.
 Omitting the ambient dimension from the word does not change satisfiability. -/
@@ -85,13 +85,13 @@ theorem mem_ETR_iff_ofWord (word : List Bool) :
 /-- The two-block encoding has exactly the advertised truth condition, including when a
 representing formula has extra unused universal coordinates. -/
 theorem encFormula_mem_ExistsForallTheory {r s : ℕ} (p : Formula (r + s)) :
-    encPair encUnary encBits (r, encFormula (r + s) p) ∈ ExistsForallTheory ↔
+    encProd encUnary encBits (r, encFormula (r + s) p) ∈ ExistsForallTheory ↔
       p.existsForallSolutionSet.Nonempty := by
   refine ⟨fun hp => ?_, fun hp => Set.mem_iUnion.mpr ⟨r, Set.mem_iUnion.mpr
-    ⟨s, Set.mem_image_of_mem (fun q => encPair encUnary encBits (r, encFormula (r + s) q)) hp⟩⟩⟩
+    ⟨s, Set.mem_image_of_mem (fun q => encProd encUnary encBits (r, encFormula (r + s) q)) hp⟩⟩⟩
   obtain ⟨r', hp⟩ := Set.mem_iUnion.mp hp
   obtain ⟨t, q, hq, heq⟩ := Set.mem_iUnion.mp hp
-  obtain ⟨rfl, hword⟩ := Prod.mk.inj ((encPair encUnary encBits).injective heq.symm)
+  obtain ⟨rfl, hword⟩ := Prod.mk.inj ((encProd encUnary encBits).injective heq.symm)
   let f := Fin.castLE (Nat.add_le_add_left (Nat.le_max_left s t) r)
   let g := Fin.castLE (Nat.add_le_add_left (Nat.le_max_right s t) r)
   have hpq : p.rename f = q.rename g := (encFormula (r + max s t)).injective <| by
@@ -101,7 +101,7 @@ theorem encFormula_mem_ExistsForallTheory {r s : ℕ} (p : Formula (r + s)) :
 
 /-- Decode the framed unary existential-block length and the raw matrix word in polynomial
 time. Reencoding checks the frame. Matrix syntax is handled by `existsForallWordMatrix`. -/
-def existsForallWordDecoder : PartialDecoder (encPair encUnary encBits) :=
+def existsForallWordDecoder : PartialDecoder (encProd encUnary encBits) :=
   .ofDecoder (.pair Decoder.unary Decoder.bits)
 
 /-- View the raw matrix with `r` existential coordinates followed by `word.length`
@@ -119,7 +119,7 @@ theorem existsForallWordMatrix_of_not_valid (r : ℕ) {word : List Bool}
   rfl
 
 private theorem mem_ExistsForallTheory_frame (r : ℕ) (word : List Bool) :
-    encPair encUnary encBits (r, word) ∈ ExistsForallTheory ↔
+    encProd encUnary encBits (r, word) ∈ ExistsForallTheory ↔
       (existsForallWordMatrix r word).existsForallSolutionSet.Nonempty := by
   by_cases h : validFormulaWord word = true
   · have hword : encFormula (r + word.length) (existsForallWordMatrix r word) = word := by
@@ -127,11 +127,11 @@ private theorem mem_ExistsForallTheory_frame (r : ℕ) (word : List Bool) :
         encFormula_rename (Fin.castLE (Nat.le_add_left word.length r)) (fun _ => rfl),
         encFormula_ofWord, normalizeFormulaWord, ite_eq_left h]
     simpa only [hword] using encFormula_mem_ExistsForallTheory (existsForallWordMatrix r word)
-  · have hreject : encPair encUnary encBits (r, word) ∉ ExistsForallTheory := by
+  · have hreject : encProd encUnary encBits (r, word) ∉ ExistsForallTheory := by
       intro hw
       obtain ⟨r', hw⟩ := Set.mem_iUnion.mp hw
       obtain ⟨s, p, _, hp⟩ := Set.mem_iUnion.mp hw
-      have hword := congrArg Prod.snd ((encPair encUnary encBits).injective hp)
+      have hword := congrArg Prod.snd ((encProd encUnary encBits).injective hp)
       change encFormula (r' + s) p = word at hword
       rw [← hword] at h
       exact h (validFormulaWord_encFormula p)
@@ -151,7 +151,7 @@ theorem mem_ExistsForallTheory_iff_decode (word : List Bool) :
     refine ⟨fun hw => ?_, False.elim⟩
     obtain ⟨r, hw⟩ := Set.mem_iUnion.mp hw
     obtain ⟨s, p, _, hp⟩ := Set.mem_iUnion.mp hw
-    change encPair encUnary encBits (r, encFormula (r + s) p) = word at hp
+    change encProd encUnary encBits (r, encFormula (r + s) p) = word at hp
     rw [← hp, existsForallWordDecoder.decode_enc] at h
     cases h
   | some decoded =>

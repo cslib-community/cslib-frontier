@@ -15,6 +15,7 @@ public import CslibFrontier.Probability.Extractor.Basic
 public import CslibFrontier.Probability.Resilience
 public import CslibFrontier.Probability.SmallBias
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
+import CslibFrontier.Probability.Conditioning.Observation
 import CslibFrontier.Probability.Extractor.LeftoverHash
 import CslibFrontier.Probability.Extractor.TwoSource
 import CslibFrontier.Probability.MinEntropy.ChainRule
@@ -317,22 +318,6 @@ theorem bind_conditionalSnd_of_map {α β : Type*} (P : PMF α) (f : α → β) 
     exact PMF.map_id _
   simpa only [hsimp] using h
 
-/-- Every element in the support of `P` conditioned on `f x = ℓ` satisfies `f x = ℓ` and lies in
-`P.support`. -/
-theorem mem_support_and_eq_of_conditionalSnd_map {α β : Type*} (P : PMF α) (f : α → β) {ℓ : β}
-    (hℓ : ℓ ∈ ((P.map fun x => (f x, x)).map Prod.fst).support)
-    {x : α} (hx : x ∈ (conditionalSnd (P.map fun x => (f x, x)) ℓ).support) :
-    x ∈ P.support ∧ f x = ℓ := by
-  have hpair : (ℓ, x) ∈ (P.map fun a => (f a, a)).support :=
-    (mem_support_conditionalSnd_iff _ ℓ hℓ x).mp hx
-  rw [PMF.mem_support_map_iff] at hpair
-  obtain ⟨x', hx', heq⟩ := hpair
-  have h1 := congrArg Prod.fst heq
-  have h2 := congrArg Prod.snd heq
-  dsimp only at h1 h2
-  rw [← h2]
-  exact ⟨hx', h1⟩
-
 /-- Chor–Goldreich distance bound for a conditioned fiber with fixed tampered outputs. -/
 theorem dist_dotProduct_fiber_le {n ℓ r : ℕ} {kSrc kSeed : ℝ}
     (B : PMF (BitString n)) (J : PMF (BitString ℓ × (Fin r → BitString ℓ)))
@@ -438,7 +423,7 @@ theorem isLinearWeakSeedCB_blockDot {D ℓ : ℕ} (hD : 1 ≤ D) (t : ℕ) {kSrc
     (hGcompl ▸ toOuterMeasure_badLeak_le μ hδ.le) fun rest hrest hsupp => ?_
   -- Conditioned on `rest`, all blocks other than `α` are fixed to `rest`.
   have hfix : ∀ b ∈ (conditionalSnd JB rest).support, leak b = rest := fun b hb =>
-    (mem_support_and_eq_of_conditionalSnd_map B leak hsupp hb).2
+    eq_of_mem_support_conditionalSnd_map B leak (by rwa [← map_fst_map_prodMk]) hb
   have hinj : Set.InjOn (fun b => BitString.block b α) (conditionalSnd JB rest).support := by
     intro b₁ hb₁ b₂ hb₂ hαeq
     apply BitString.blocksEquiv.injective
@@ -589,7 +574,7 @@ theorem dist_sumsetTable_coord_le {n m t : ℕ} {Seed : Type*} [Fintype Seed] [N
       rw [PMF.map_id] at hchain
       linarith
     have hBℓ_fix : ∀ b ∈ Bℓ.support, LExt b s₀ = ℓ.1 ∧ ∀ j, LExt b (s' j) = ℓ.2 j := fun b hb => by
-      have h := (mem_support_and_eq_of_conditionalSnd_map B leakB hsuppB hb).2
+      have h := eq_of_mem_support_conditionalSnd_map B leakB (by rwa [← map_fst_map_prodMk]) hb
       exact ⟨congrArg Prod.fst h, fun j => congrFun (congrArg Prod.snd h) j⟩
     -- Step 2b: Condition `A'` on `A'`'s linear correlation-breaker outputs.
     let LeakA := Bool × (Fin r → Bool)
@@ -629,7 +614,7 @@ theorem dist_sumsetTable_coord_le {n m t : ℕ} {Seed : Type*} [Fintype Seed] [N
       (hGAc ▸ toOuterMeasure_badLeak_le μA hδA.le) fun w hw hsuppA => ?_
     let Aw := conditionalSnd JA w
     have hAw_fix : ∀ a ∈ Aw.support, leakA a = w := fun a ha =>
-      (mem_support_and_eq_of_conditionalSnd_map A' leakA hsuppA ha).2
+      eq_of_mem_support_conditionalSnd_map A' leakA (by rwa [← map_fst_map_prodMk]) ha
     let Jw : PMF (BitString m × (Fin r → BitString m)) := Aw.map seedOf
     have hJw_min : kSeed ≤ minEntropy (Jw.map Prod.fst) := by
       have hmarg : (JA.map Prod.snd).map (Prod.fst ∘ seedOf) =

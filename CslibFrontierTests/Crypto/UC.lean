@@ -105,12 +105,12 @@ example (b : Bool) : RealizesWithin (bitFunc b).toProtocol (bitFunc b) Polynomia
     (fun _ _ _ => 0) :=
   EmulatesWithin.refl _
 
-/-- Transitivity composes concrete emulations; the zero error is monotone in the adversary's
-budget, and the composed error is zero again. -/
+/-- Transitivity composes concrete emulations without requiring a monotonicity premise on the
+second error, and the composed error is zero again. -/
 theorem emulatesWithin_trans_self (b : Bool) :
     EmulatesWithin (bitFunc b).toProtocol (bitFunc b).toProtocol
       (Polynomial.X.comp (Polynomial.X + Polynomial.X)) (fun _ _ _ => 0 + 0) :=
-  (EmulatesWithin.refl _).trans (EmulatesWithin.refl _) fun _ _ _ _ _ => le_rfl
+  (EmulatesWithin.refl _).trans (EmulatesWithin.refl _)
 
 /-- Zero errors are negligible, so concrete emulation gives asymptotic emulation, which composes. -/
 example (b : Bool) : Realizes (bitFunc b).toProtocol (bitFunc b) :=

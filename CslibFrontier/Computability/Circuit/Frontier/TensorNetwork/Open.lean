@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork
 public import Mathlib.Data.Set.Card
+import CslibFrontier.Foundations.Data.Set.Card
 import Mathlib.Algebra.BigOperators.GroupWithZero.Finset
 import Mathlib.Algebra.BigOperators.Pi
 import Mathlib.Data.Fintype.BigOperators
@@ -20,6 +21,8 @@ An open network has one exterior wire per named input bit. Its contraction is a 
 these bits. The table at a vertex may read only its incident internal wires and exterior bits.
 In the volume convention of [OpenAI2026MatrixExponentNineFourths, Theorem 2.2], each internal
 wire, exterior wire and vertex costs one. A loop contributes two incidences at its vertex.
+The size of [OpenAI2026MatrixExponentNineFourths, §2.1] omits the internal wires; for a
+trivalent network the two differ by at most a factor of three.
 
 Contracting an exterior bit against a unary table sums it out locally at its incident vertex.
 This includes pinning a bit and taking a signed sum over its two values. Several such
@@ -27,6 +30,7 @@ contractions can be made simultaneously on the same graph.
 
 ## Main results
 
+* `OpenBitNetwork.Trivalent.volume_le_three_mul_size` compares volume and size.
 * `OpenBitNetwork.contraction_cap` computes the resulting exterior table.
 * `OpenBitNetwork.Trivalent.cap` and `OpenBitNetwork.volume_cap_le` bound its arity and volume.
 * `OpenBitNetwork.exists_pin` keeps an injectively named subset of the exterior bits and fixes
@@ -59,6 +63,32 @@ incidence at its vertex. -/
 @[expose] noncomputable def volume (_ : OpenBitNetwork R I V E) : ℕ :=
   Nat.card V + Nat.card E + Nat.card I
 
+/-- Number of vertices plus the number of named exterior bits. -/
+@[expose] noncomputable def size (_ : OpenBitNetwork R I V E) : ℕ :=
+  Nat.card V + Nat.card I
+
+/-- Adding the internal wires can only increase the cost. -/
+theorem size_le_volume (N : OpenBitNetwork R I V E) : N.size ≤ N.volume := by
+  simp only [size, volume]
+  lia
+
+private theorem sum_ncard_fiber {A B : Type*} [Finite A] [Fintype B] (f : A → B) :
+    ∑ v, {a : A | f a = v}.ncard = Nat.card A := by
+  simpa using (Set.ncard_eq_sum_ncard_fiberwise (s := Set.univ) (f := f) (t := Finset.univ)
+    Set.finite_univ (fun _ _ => Finset.mem_univ _)).symm
+
+/-- In a trivalent network the volume is at most three times the size. Each internal edge
+has both ends in the incidence sum, including when the edge is a loop. -/
+theorem Trivalent.volume_le_three_mul_size
+    {N : OpenBitNetwork R I V E} (ht : N.Trivalent) : N.volume ≤ 3 * N.size := by
+  classical
+  let := Fintype.ofFinite V
+  have h := Finset.sum_le_sum (s := Finset.univ) (fun v _ => ht v)
+  simp only [Finset.sum_add_distrib, sum_ncard_fiber, Finset.sum_const, Finset.card_univ,
+    nsmul_eq_mul, ← Nat.card_eq_fintype_card] at h
+  simp only [size, volume]
+  lia
+
 variable [Finite J] [Fintype H] [CommSemiring R]
 
 open scoped Classical in
@@ -83,6 +113,12 @@ noncomputable def cap (legs : J ⊕ H ≃ I) (weight : H → Bool → R) : OpenB
     obtain ⟨j | j, rfl⟩ := legs.surjective i
     · simpa only [Function.comp_apply, Equiv.symm_apply_apply, Sum.elim_inl] using h j hi
     · simp only [Function.comp_apply, Equiv.symm_apply_apply, Sum.elim_inr]
+
+@[simp] theorem toMultigraph_cap (legs : J ⊕ H ≃ I) (weight : H → Bool → R) :
+    (N.cap legs weight).toMultigraph = N.toMultigraph := (rfl)
+
+@[simp] theorem site_cap (legs : J ⊕ H ≃ I) (weight : H → Bool → R) (j : J) :
+    (N.cap legs weight).site j = N.site (legs (.inl j)) := (rfl)
 
 theorem Trivalent.cap {N : OpenBitNetwork R I V E} (hN : N.Trivalent)
     (legs : J ⊕ H ≃ I) (weight : H → Bool → R) : (N.cap legs weight).Trivalent := by

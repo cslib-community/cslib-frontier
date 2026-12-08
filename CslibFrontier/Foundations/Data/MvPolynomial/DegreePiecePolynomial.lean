@@ -85,17 +85,10 @@ theorem totalDegree_degreePiecePolynomial_le (P : MvPolynomial (Fin (m + 1)) R) 
   let a (j : ℕ) := rename Fin.succ ((finSuccEquiv R m P).coeff j)
   have ha (j : ℕ) : (a j).totalDegree ≤ P.totalDegree :=
     (totalDegree_rename_le _ _).trans (totalDegree_coeff_finSuccEquiv_le P j)
-  have hinverse : (a k * X 0 - 1).totalDegree ≤ P.totalDegree + 1 := by
-    have hmul := (totalDegree_mul (a k) (X 0)).trans
-      (Nat.add_le_add (ha k) (totalDegree_X_le 0))
-    apply (totalDegree_sub _ _).trans
-    rw [totalDegree_one]
-    exact max_le hmul (Nat.zero_le _)
-  rw [degreePiecePolynomial]
-  apply (totalDegree_add _ _).trans
-  refine max_le ((totalDegree_pow _ _).trans (Nat.mul_le_mul_left 2 hinverse)) ?_
-  exact totalDegree_finsetSum_le fun j _ =>
-    (totalDegree_pow _ _).trans (Nat.mul_le_mul_left 2 ((ha j).trans (Nat.le_succ _)))
+  exact totalDegree_add_le
+    (totalDegree_pow_le <| totalDegree_sub_le (totalDegree_mul_le (ha k) (totalDegree_X_le 0))
+      (by simp))
+    (totalDegree_finsetSum_le fun j _ => totalDegree_pow_le ((ha j).trans (Nat.le_succ _)))
 
 /-- A coefficient norm exponent shared by all lifts with coefficient cutoff `N`
 and source coefficient norm at most `2 ^ b`. -/

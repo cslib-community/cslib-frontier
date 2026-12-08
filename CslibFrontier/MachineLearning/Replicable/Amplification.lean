@@ -156,21 +156,17 @@ private theorem thresholdRound_union_disagree_le {ι : Type*} [Fintype ι] {a b 
     (hab : a < b) (N : ℕ) [NeZero N] {x₁ x₂ μ : ι → ℝ}
     (hx₁ : ∀ j, |x₁ j - μ j| ≤ δ) (hx₂ : ∀ j, |x₂ j - μ j| ≤ δ)
     {E : Set (Fin N)}
-    (hpre : E ⊆ ⋃ j ∈ (Finset.univ : Finset ι),
-      {i : Fin N | thresholdRound a b N i (x₁ j) ≠ thresholdRound a b N i (x₂ j)}) :
+    (hpre : ∀ i ∈ E, ∃ j : ι, thresholdRound a b N i (x₁ j) ≠ thresholdRound a b N i (x₂ j)) :
     ((Probability.PMF.uniformOfFintype (Fin N)).toOuterMeasure E).toReal ≤
       (Fintype.card ι : ℝ) * (2 * δ / (b - a) + 1 / N) := by
-  refine ((Probability.PMF.toOuterMeasure_toReal_mono _ hpre).trans
-    (Probability.PMF.toOuterMeasure_toReal_biUnion_finset_le _ Finset.univ _)).trans ?_
-  calc ∑ j : ι, ((Probability.PMF.uniformOfFintype (Fin N)).toOuterMeasure
-          {i : Fin N | thresholdRound a b N i (x₁ j) ≠ thresholdRound a b N i (x₂ j)}).toReal
-      ≤ ∑ _j : ι, (2 * δ / (b - a) + 1 / N) := Finset.sum_le_sum fun j _ => by
-        have hdist : |x₁ j - x₂ j| ≤ 2 * δ := (abs_sub_le (x₁ j) (μ j) (x₂ j)).trans
-          (by rw [abs_sub_comm (μ j)]; linarith [hx₁ j, hx₂ j])
-        have hba : 0 < b - a := sub_pos.mpr hab
-        exact (thresholdRound_disagree_le hab (x₁ j) (x₂ j)).trans (by gcongr)
-    _ = (Fintype.card ι : ℝ) * (2 * δ / (b - a) + 1 / N) := by
-        simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+  rw [← Finset.card_univ]
+  exact Probability.PMF.toOuterMeasure_toReal_le_card_mul _ Finset.univ
+    (fun j => {i : Fin N | thresholdRound a b N i (x₁ j) ≠ thresholdRound a b N i (x₂ j)})
+    (fun i hi => let ⟨j, hj⟩ := hpre i hi; ⟨j, Finset.mem_univ j, hj⟩) fun j _ => by
+      have hdist : |x₁ j - x₂ j| ≤ 2 * δ := (abs_sub_le (x₁ j) (μ j) (x₂ j)).trans
+        (by rw [abs_sub_comm (μ j)]; linarith [hx₁ j, hx₂ j])
+      have hba : 0 < b - a := sub_pos.mpr hab
+      exact (thresholdRound_disagree_le hab (x₁ j) (x₂ j)).trans (by gcongr)
 
 private theorem paired_bind_disagree_le {β α : Type*} {N : ℕ} [NeZero N]
     (μ : PMF β) (good : Set β) (f : Fin N → β → α) {e₁ e₂ : ℝ}
@@ -340,13 +336,10 @@ private theorem empFreq_all_concentrates [Fintype α] [DecidableEq α] (q : PMF 
     ((Probability.PMF.iid q k).toOuterMeasure
       {v : Fin k → α | ∃ y : α, δ < |empFreq k v y - (q y).toReal|}).toReal ≤
       (Fintype.card α : ℝ) * (2 * Real.exp (-2 * (k : ℝ) * δ ^ 2)) := by
-  have hunion : {v : Fin k → α | ∃ y : α, δ < |empFreq k v y - (q y).toReal|} =
-      ⋃ y ∈ (Finset.univ : Finset α), {v : Fin k → α | δ < |empFreq k v y - (q y).toReal|} := by
-    ext v; simp only [Set.mem_ofPred_eq, Set.mem_iUnion, Finset.mem_univ, exists_true_left]
-  rw [hunion]
-  refine (Probability.PMF.toOuterMeasure_toReal_biUnion_finset_le _ Finset.univ _).trans ?_
-  refine (Finset.sum_le_sum fun y _ => empFreq_concentrates q k hδ y).trans_eq ?_
-  simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+  rw [← Finset.card_univ]
+  exact Probability.PMF.toOuterMeasure_toReal_le_card_mul _ Finset.univ
+    (fun y => {v : Fin k → α | δ < |empFreq k v y - (q y).toReal|})
+    (fun _ ⟨y, hy⟩ => ⟨y, Finset.mem_univ y, hy⟩) fun y _ => empFreq_concentrates q k hδ y
 
 /-- **Strong replicability of `amplifyFinite`**: for any `a < b`, `k, N ≥ 1`, and `δ ≥ 0`,
 `amplifyFinite A a b k N` is strongly `ρ`-replicable over **all** distributions `D : PMF X` with
@@ -366,11 +359,11 @@ theorem isReplicable_amplifyFinite [Fintype α] [Nonempty α] [LinearOrder α]
       empFreq_all_concentrates (A.marginal D) k hδ
   have hba : 0 < b - a := sub_pos.mpr hab
   refine paired_bind_disagree_le _ good (fun i v => pickThresholded a b N k i v) hgoodc
-    (by positivity) fun v₁ hv₁ v₂ hv₂ => thresholdRound_union_disagree_le hab N hv₁ hv₂ ?_
-  intro i hi
-  simp only [Set.mem_ofPred_eq, ne_eq, Set.mem_iUnion, Finset.mem_univ, exists_true_left] at hi ⊢
-  contrapose! hi
-  simp only [pickThresholded, hi]
+    (by positivity) fun v₁ hv₁ v₂ hv₂ =>
+      thresholdRound_union_disagree_le hab N hv₁ hv₂ fun i hi => by
+        simp only [Set.mem_ofPred_eq, ne_eq] at hi
+        contrapose! hi
+        simp only [pickThresholded, hi]
 
 /-- **Accuracy of `amplifyFinite`**: if `A` errs with probability at most `β₀ < 1 / (|α| + 1)`
 on `𝒟` and the threshold window `[a, b)` satisfies `β₀ + δ < a ≤ b ≤ (1 - β₀) / |α| - δ`, then
@@ -863,8 +856,7 @@ theorem disagreeProb_amplifyReplicability_le [DecidableEq α] (A : Algorithm X �
     (goodTrials_fail_le A D hδ ha_half T k₁ k₂ rs) (by positivity) fun tr₁ htr₁ tr₂ htr₂ => ?_
   simpa only [Fintype.card_fin] using thresholdRound_union_disagree_le hab N
     (fun t => (htr₁ t).1) (fun t => (htr₂ t).1) fun i hi => by
-      simp only [Set.mem_ofPred_eq, ne_eq, Set.mem_iUnion, Finset.mem_univ, exists_true_left]
-        at hi ⊢
+      simp only [Set.mem_ofPred_eq, ne_eq] at hi
       contrapose! hi
       exact pickFirstThresholded_eq_of_rounds_eq A D hab.le hb_acc ht₀ htr₁ htr₂ i hi
 
@@ -899,10 +891,9 @@ theorem isAccurateFor_amplifyReplicability [DecidableEq α] (A : Algorithm X Ω 
       (Finset.sum_le_sum fun _ _ => seed_markov_err_lt A D (good D) had_pos (hacc D hD)).trans_eq
         (by simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul])
   have hgoodRS_c : (seeds.toOuterMeasure (goodSeeds ∩ badErrSeedsᶜ)ᶜ).toReal ≤
-      (ρ₀ / (1 - θ_acc)) ^ T + (T : ℝ) * (β₀ / (a - δ)) := by
-    rw [Set.compl_inter, compl_compl]
-    exact (ENNReal.toReal_le_add (MeasureTheory.measure_union_le goodSeedsᶜ badErrSeeds)
-      (Probability.PMF.toOuterMeasure_ne_top _ _) (Probability.PMF.toOuterMeasure_ne_top _ _)).trans
+      (ρ₀ / (1 - θ_acc)) ^ T + (T : ℝ) * (β₀ / (a - δ)) :=
+    (Probability.PMF.toOuterMeasure_toReal_le_add seeds fun _ h => by
+      simpa only [Set.compl_inter, compl_compl, Set.mem_union] using h).trans
       (add_le_add hbad_coll hbad_err)
   let trialFail : ℝ := (T : ℝ) * (2 * Real.exp (-2 * (k₁ : ℝ) * δ ^ 2) +
     2 * Real.exp (-2 * (k₂ : ℝ) * ((a - δ - 1 / 2) / 2) ^ 2))

@@ -9,6 +9,7 @@ import CslibFrontier.Computability.Probabilistic.OracleSimulation
 import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 import CslibFrontier.Computability.Probabilistic.Presample
 import CslibFrontier.Computability.Probabilistic.Memoize
+import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Tactic.PPT
@@ -310,5 +311,26 @@ example : IsPPTOn (encProd encBits (encList encBits))
   refine ⟨trivial, List.length_take_le _ _, ?_⟩
   simp only [encBits_apply, List.length_append, List.length_take]
   lia
+
+-- `optionElim`, `sumElimSnd`, and `sumElim` handle empty payload types without dummy defaults.
+example (eE : Empty ↪ List Bool) :
+    IsOraclePPTOn (Operation := Unit) encBool encBool
+      (fun b : Bool => (none : Option Empty).elim (pure b) fun x => pure x.elim) ∧
+    IsOraclePPTOn (Operation := Unit) (encProd encBool (encSum eE eE)) encBool
+      (fun z : Bool × (Empty ⊕ Empty) =>
+        z.2.elim (fun x => pure x.elim) (fun x => pure x.elim)) ∧
+    IsOraclePPTOn (Operation := Unit) (encProd encBool (encSum eE encBool)) encBool
+      (fun z : Bool × (Empty ⊕ Bool) =>
+        z.2.elim (fun x => pure x.elim) (fun b => pure (z.1 && b))) := by
+  refine ⟨IsOraclePPTOn.optionElim (payload := eE) (.const none)
+      ComputableInPolyTime.id'.isOraclePPTOn
+      (ComputableInPolyTime.of_finite (fun p : Bool × Empty => p.2.elim)).isOraclePPTOn,
+    IsOraclePPTOn.sumElimSnd
+      (ComputableInPolyTime.of_finite (fun p : Bool × Empty => p.2.elim)).isOraclePPTOn
+      (ComputableInPolyTime.of_finite (fun p : Bool × Empty => p.2.elim)).isOraclePPTOn,
+    IsOraclePPTOn.sumElimSnd
+      (ComputableInPolyTime.of_finite (fun p : Bool × Empty => p.2.elim)).isOraclePPTOn
+      (ComputableInPolyTime.bool_and' (ComputableInPolyTime.fst encBool encBool)
+        (ComputableInPolyTime.snd encBool encBool)).isOraclePPTOn⟩
 
 end CslibFrontierTests.OraclePPT

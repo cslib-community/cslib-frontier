@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.CorrelatedSampling
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Probability.StatisticalDistance.Coupling
 
@@ -82,20 +82,15 @@ theorem dist_localSample_le (KX : X → PMF S) (KY : Y → PMF S) (K : X × Y �
       _ = (shared F).map fun l => (sAB l, sAB l) := PMF.map_comp _ _ _
   rw [hK, localSample]
   refine (Cslib.Probability.PMF.dist_map_map_le _ _ _).trans ?_
-  have hsub : {l | (sA l, sB l) ≠ (sAB l, sAB l)} ⊆
-      {l | sample F (.inl x) l ≠ sample F (.inr (.inr (x, y))) l} ∪
-        {l | sample F (.inr (.inl y)) l ≠ sample F (.inr (.inr (x, y))) l} := by
-    intro l hl
-    by_contra h
-    simp only [Set.mem_union, Set.mem_ofPred_eq, not_or, not_not] at h
-    exact hl (Prod.ext h.1 h.2)
-  have hA := disagree_le (P := F) (.inl x) (.inr (.inr (x, y)))
-  have hB := disagree_le (P := F) (.inr (.inl y)) (.inr (.inr (x, y)))
-  exact (ENNReal.toReal_le_add
-    ((MeasureTheory.measure_mono (μ := (shared F).toOuterMeasure) hsub).trans
-      (MeasureTheory.measure_union_le _ _))
-    (PMF.toOuterMeasure_ne_top _ _) (PMF.toOuterMeasure_ne_top _ _)).trans
-      (add_le_add hA hB)
+  refine (PMF.toOuterMeasure_toReal_le_add (shared F)
+    (s := {l | sample F (.inl x) l ≠ sample F (.inr (.inr (x, y))) l})
+    (t := {l | sample F (.inr (.inl y)) l ≠ sample F (.inr (.inr (x, y))) l})
+    fun l hl => by
+      by_contra h
+      simp only [Set.mem_ofPred_eq, not_or, not_not] at h
+      exact hl (Prod.ext h.1 h.2)).trans
+    (add_le_add (disagree_le (P := F) (.inl x) (.inr (.inr (x, y))))
+      (disagree_le (P := F) (.inr (.inl y)) (.inr (.inr (x, y)))))
 
 /-- **Holenstein's embedding lemma** [Holenstein, Lemma 5.2][Holenstein2009]. Draw `(x, y)` from
 `P`. If Alice and Bob sample from their own kernels with shared randomness, the result

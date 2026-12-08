@@ -230,7 +230,7 @@ theorem isPPTOn_collisionPairReduction {I : Type} {encI : I ↪ List Bool}
     (hA : IsPPTOn encI (encList encM) A) (fallback : M) :
     IsPPTOn encI (encCollisionGuess encM) (fun x => collisionPairReduction fallback (A x)) := by
   let encL := encList encM
-  let encO := encProd encL (encOption encUnary)
+  let encO := encProd encL (encSilentOption encUnary)
   have hlen := length_list encM
   have hbound := hlen.unary_mul' (hlen.unary_sub' (.const 1))
   have hdecode : ComputableInPolyTime (fun p : List M × ℕ => decodeCollisionPair fallback p.1 p.2)
@@ -248,9 +248,9 @@ theorem isPPTOn_collisionPairReduction {I : Type} {encI : I ↪ List Bool}
     exact (hlookup.comp ((fst encL encUnary).prod hdivMod)).of_enc_eq fun p => by
       simp only [decodeCollisionPair, Function.comp_apply, decide_eq_true_eq]
   exact hA.bind ((isPPTOn_sampleUniformInterval hbound hlen).map_with
-    (optionElimWithInput (snd encL (encOption encUnary))
+    (optionElimWithInput (snd encL (encSilentOption encUnary))
       (.const (CollisionGuess.mk fallback fallback))
-      (hdecode.comp (((fst encL (encOption encUnary)).comp (fst encO encUnary)).prod
+      (hdecode.comp (((fst encL (encSilentOption encUnary)).comp (fst encO encUnary)).prod
         (snd encO encUnary)))))
 
 private def pairSlot (s i j : ℕ) : ℕ :=

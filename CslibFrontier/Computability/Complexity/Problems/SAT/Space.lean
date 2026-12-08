@@ -114,7 +114,7 @@ theorem streamAcceptCount_distinctVerifier_eq (φ : CNF ℕ) :
 /-- `distinctVerifier` is computable in polynomial time on encoded formulas and certificates. -/
 @[fun_prop]
 theorem computableInPolyTime_distinctVerifier :
-    ComputableInPolyTime distinctVerifier (encPair encCNF encBits) encBool := by
+    ComputableInPolyTime distinctVerifier (encProd encCNF encBits) encBool := by
   fun_prop [distinctVerifier]
 
 end SAT

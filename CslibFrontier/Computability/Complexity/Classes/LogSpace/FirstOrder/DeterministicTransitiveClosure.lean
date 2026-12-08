@@ -64,7 +64,7 @@ is decided by one deterministic machine, `blockDecider` around the compiled sent
 logarithmic space. -/
 theorem encodedLanguage_mem_L {φ : Formula (language L) TC.shape [] Empty} {K : Query L}
     (hφ : ∀ M : Ordered.Structure L,
-      M ∈ K ↔ φ.Realize (M := M) DTC.interpretation RelEnv.empty Empty.elim) :
+      M ∈ K ↔ φ.Realize (M := M) DTC.interpretation ScopedEnv.empty Empty.elim) :
     K.encodedLanguage v ∈ Complexity.L encStructure :=
   mem_L_of_decidingBlock v (k := TC.width φ) (s := scratch φ)
     (length_compile v (fun e : Empty => e.elim) 3 φ) (fun _ h => ⟨h.1, h.2.1⟩)
@@ -75,7 +75,7 @@ theorem encodedLanguage_mem_L {φ : Formula (language L) TC.shape [] Empty} {K :
       have hE : Env v a (((encStructure a).length + 1) ^ (v.maxArity + TC.width φ)) :=
         ⟨fun fv base val => ModelChecker.atomicCompiler_correct hwf fv base val, hB1, hnB⟩
       obtain ⟨res, regs', hres, hreach, hk⟩ := correct hE φ rfl hwidth (fun e : Empty => e.elim)
-        3 Empty.elim RelEnv.empty b T F regs hP (by decide) (fun e => e.elim) (by omega) h0
+        3 Empty.elim ScopedEnv.empty b T F regs hP (by decide) (fun e => e.elim) (by omega) h0
         (fun e => e.elim) hB
       refine ⟨res, regs', ?_, hreach, hk.bounded⟩
       rw [hres]

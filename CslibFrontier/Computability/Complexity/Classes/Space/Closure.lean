@@ -127,12 +127,12 @@ theorem PolyTimeReducible.mem_PSPACE {β : Type} {encB : β ↪ List Bool} {B : 
 are streamed in place by `ComputableInO.exists_bits`, reusing the decider's workspace without a
 polynomial-time assumption on that decider. -/
 theorem setOf_exists_mem_PSPACE {β : Type} {encB : β ↪ List Bool} {B : Set (β × List Bool)}
-    {ℓ : β → ℕ} (hB : B ∈ PSPACE (encPair encB encBits))
+    {ℓ : β → ℕ} (hB : B ∈ PSPACE (encProd encB encBits))
     (hℓ : ComputableInPolyTime ℓ encB encUnary) :
     {x | ∃ w : List Bool, w.length = ℓ x ∧ (x, w) ∈ B} ∈ PSPACE encB := by
   obtain ⟨f, T, S, hf, hS, hB⟩ := mem_PSPACE_iff_computableInO.mp hB
   obtain ⟨c, d, hs⟩ := hS.exists_le
-  let space := fun p : β × ℕ => c * ((encPair encB encUnary p).length + 1) ^ d
+  let space := fun p : β × ℕ => c * ((encProd encB encUnary p).length + 1) ^ d
   obtain ⟨overhead, ho, h⟩ := hf.exists_bits
     (T := fun p => listMax (fun w => T (p.1, w)) (BitString.enumList p.2)) (S := space)
     (fun p _ hw => le_listMax (f := fun w => T (p.1, w)) (BitString.mem_enumList.mpr hw))

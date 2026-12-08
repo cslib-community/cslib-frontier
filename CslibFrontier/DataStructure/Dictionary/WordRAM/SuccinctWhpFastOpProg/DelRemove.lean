@@ -133,19 +133,8 @@ private theorem delRemCoreGenProg_fastStep {c U V w n_max base b loc_del : ℕ}
       else if st_del = 3 then
         Function.update fs.buf 1 (bufDelete (cTabWhp c) (bCharWhp n_max) (fs.buf 1) rKey_u)
       else fs.buf
-    let slices1 :=
-      if inLiveTree fs.rebStage fs.oldEp (fs.rebDoneFlag b) st_del then
-        Function.update fs.slices (fs.liveSliceIdx b)
-          (btreeDelete (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
-            (fs.slices (fs.liveSliceIdx b)) fp_live_u)
-      else fs.slices
-    let slices2 :=
-      if fs.overmarsActive b = 1 ∧ loc_del < fs.overmarsCursor b ∧
-          inLiveTree fs.rebStage fs.oldEp (fs.rebDoneFlag b) st_del then
-        Function.update slices1 (fs.overmarsSliceIdx b)
-          (btreeDelete (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
-            (slices1 (fs.overmarsSliceIdx b)) fp_live_u)
-      else slices1
+    let slices1 := fastDeleteLiveSlice n_max b st_del fp_live_u fs
+    let slices2 := fastDeleteOvermarsSlice n_max b loc_del st_del fp_live_u fs slices1
     let fs_o : FastState := { fs with buf := buf1, slices := slices2 }
     let prog := delRemCoreGenProg
       ((((mkWhpCoreParams c U V w n_max, base), b), loc_del), (st_del, (rKey_u, fp_live_u)))
@@ -163,10 +152,7 @@ private theorem delRemCoreGenProg_fastStep {c U V w n_max base b loc_del : ℕ}
   set cp := mkWhpCoreParams c U V w n_max
   obtain ⟨hb0, hb1, _, _, hr_lt, hne_lo, hne_lr, hne_or, ⟨hlic_le, lm, hv_l⟩, hom_fn, hreb_fn⟩ :=
     validFastState_delete_bounds hv hb
-  have hfp_lt : fpOfSalt c U n_max θ.2 (fs.bktSalt b) u < 2 ^ fpBitsWhp n_max := by
-    unfold fpOfSalt
-    split_ifs with hs
-    exacts [fpHash_lt c U n_max θ.2 ⟨_, hs⟩ u, Nat.two_pow_pos _]
+  have hfp_lt := fpOfSalt_lt θ.2 (fs.bktSalt b) u
   set st_del := fs.locState b loc_del
   set rKey_u := fpReducedKey c U n_max θ.2 u
   set fp_live_u := fpOfSalt c U n_max θ.2 (fs.bktSalt b) u
@@ -185,12 +171,7 @@ private theorem delRemCoreGenProg_fastStep {c U V w n_max base b loc_del : ℕ}
     (hv.roles_valid b hb).1 hlic_le hv_l hfp_lt hst1.2.1 hst1.2.2.1 (st_del := st_del) (s := s1)
   set s2 := (Memory.spec 0).clientState s1
     (delRemLiveGenProg (((cp, base), b), (st_del, fp_live_u)))
-  set slices1 :=
-    if inLiveTree fs.rebStage fs.oldEp (fs.rebDoneFlag b) st_del then
-      Function.update fs.slices (fs.liveSliceIdx b)
-        (btreeDelete (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
-          (fs.slices (fs.liveSliceIdx b)) fp_live_u)
-    else fs.slices
+  set slices1 := fastDeleteLiveSlice n_max b st_del fp_live_u fs
   set fs_l : FastState := { fs_b with slices := slices1 }
   have hom_fn2 : fs_l.overmarsActive b = 1 →
       fs_l.overmarsInsCount b ≤ 8 * (slabScale n_max) ^ 12 ∧
@@ -199,7 +180,7 @@ private theorem delRemCoreGenProg_fastStep {c U V w n_max base b loc_del : ℕ}
     obtain ⟨hins_o, om, hv_o⟩ := hom_fn ha1
     refine ⟨hins_o.le, om, ?_⟩
     change ValidWhpSlice n_max (fs.overmarsInsCount b) (slices1 (fs.overmarsSliceIdx b)) om
-    dsimp only [slices1]
+    dsimp only [slices1, fastDeleteLiveSlice]
     rwa [ite_update_apply_of_ne hne_lo.symm]
   obtain ⟨hmc3, hvp3, hst3⟩ := delRemOmGenProg_fastStep (fs := fs_l) henv hv.curEp_or hb
     (hv.roles_valid b hb).2.1 hom_fn2 hfp_lt hst2.2.1 hst2.2.2.1
@@ -211,14 +192,16 @@ private theorem delRemCoreGenProg_fastStep {c U V w n_max base b loc_del : ℕ}
       (2 * cTabWhp c + 573) := by
     unfold delRemCoreGenProg
     exact .mono (.bind ⟨rfl, rfl, hmc1, hvp1⟩ <|
-      .bind ⟨rfl, rfl, hmc2, hvp2⟩ ⟨rfl, rfl, hmc3, hvp3⟩) (by omega)
+      .bind ⟨rfl, rfl, hmc2, hvp2⟩ ⟨rfl, rfl, hmc3, hvp3⟩)
   dsimp only
   rw [hcore.clientState_eq]
   refine ⟨hfp_lt, hcore, (hst1.trans hst2).trans hst3, hv.curEp_or, hr_lt, fun hrbt => ?_⟩
   obtain ⟨hins_r, rm, hv_r⟩ := hreb_fn hrbt
   refine ⟨hins_r.le, rm, ?_⟩
   change ValidWhpSlice n_max fs.rebInsCount ((ite _ _ _ : _ → _) (fs.rebSliceIdx b)) rm
-  rwa [ite_update_apply_of_ne hne_or.symm, ite_update_apply_of_ne hne_lr.symm]
+  rw [ite_update_apply_of_ne hne_or.symm]
+  dsimp only [fastDeleteLiveSlice]
+  rwa [ite_update_apply_of_ne hne_lr.symm]
 
 /-- Complete Substep 1 (`fastDeleteRemove`): remove `(u, loc_del)` from epoch buffers and slices
 (`d = ((((wp, base), b), loc_del), u_val)`). -/

@@ -122,7 +122,7 @@ theorem computableInSingleSubexpTime_SharpDeclaredKSAT (k : ℕ) :
   obtain ⟨count, T, S, A, c, e, _, _, hcountO, hspec, hT, -⟩ :=
     CountingNativeEndpoint.exists_declaredCounter k
   have htoPair : ComputableInPolyTime (fun x : DeclaredCNF => (x.numVars, x.formula))
-      encDeclaredCNF (encPair encUnary encCNF) :=
+      encDeclaredCNF (encProd encUnary encCNF) :=
     encDeclaredCNF_fields_deg.computableInPolyTime
   obtain ⟨dg, _, hdg⟩ := htoPair.exists_degree
   obtain ⟨p, q, hp⟩ := htoPair.polyBounded_length.exists_le
@@ -139,21 +139,21 @@ theorem computableInSingleSubexpTime_SharpDeclaredKSAT (k : ℕ) :
   have hdg_le : ((L : ℝ) + 1) ^ dg ≤ M :=
     (pow_le_pow_right₀ hLR1 (Nat.le_add_right _ _)).trans
       (le_mul_of_one_le_left (by positivity) hX1)
-  have hpowR : (((encPair encUnary encCNF (x.numVars, x.formula)).length : ℝ) + 1) ^ e ≤
+  have hpowR : (((encProd encUnary encCNF (x.numVars, x.formula)).length : ℝ) + 1) ^ e ≤
       ((p + 1) ^ e : ℕ) * ((L : ℝ) + 1) ^ (dg + q * e) :=
-    calc (((encPair encUnary encCNF (x.numVars, x.formula)).length : ℝ) + 1) ^ e
+    calc (((encProd encUnary encCNF (x.numVars, x.formula)).length : ℝ) + 1) ^ e
         ≤ ((p + 1) ^ e : ℕ) * ((L : ℝ) + 1) ^ (q * e) := by
           exact_mod_cast Nat.add_one_pow_le_of_le_mul_pow (Nat.le_add_left 1 L) (hp x) e
       _ ≤ ((p + 1) ^ e : ℕ) * ((L : ℝ) + 1) ^ (dg + q * e) := by
           gcongr; exact Nat.le_add_left _ _
-  have hmul : X * (((encPair encUnary encCNF (x.numVars, x.formula)).length : ℝ) + 1) ^ e ≤
+  have hmul : X * (((encProd encUnary encCNF (x.numVars, x.formula)).length : ℝ) + 1) ^ e ≤
       ((p + 1) ^ e : ℕ) * M :=
-    calc X * (((encPair encUnary encCNF (x.numVars, x.formula)).length : ℝ) + 1) ^ e
+    calc X * (((encProd encUnary encCNF (x.numVars, x.formula)).length : ℝ) + 1) ^ e
         ≤ X * (((p + 1) ^ e : ℕ) * ((L : ℝ) + 1) ^ (dg + q * e)) := by gcongr
       _ = ((p + 1) ^ e : ℕ) * M := by simp only [M]; ring
   calc ((((encDeclaredCNF x).length + 1) ^ dg + T (x.numVars, x.formula) : ℕ) : ℝ)
       = ((L : ℝ) + 1) ^ dg + T (x.numVars, x.formula) := by push_cast; rfl
-    _ ≤ M + (c * (X * (((encPair encUnary encCNF (x.numVars, x.formula)).length : ℝ) + 1) ^ e) +
+    _ ≤ M + (c * (X * (((encProd encUnary encCNF (x.numVars, x.formula)).length : ℝ) + 1) ^ e) +
         c) := add_le_add hdg_le (hT (x.numVars, x.formula))
     _ ≤ M + (c * (((p + 1) ^ e : ℕ) * M) + c) := by gcongr
     _ = ((1 + c * (p + 1) ^ e : ℕ) : ℝ) * M + c := by push_cast; ring

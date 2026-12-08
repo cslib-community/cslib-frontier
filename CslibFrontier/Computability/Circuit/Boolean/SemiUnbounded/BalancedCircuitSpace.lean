@@ -270,7 +270,7 @@ private theorem budget_andUnary {child : α → ℕ}
     (hc : ComputableInSpace child enc encNat budget) :
     ComputableInSpace (fun x => GateKind.and (.unary (child x))) enc (encGateKind encNat) budget :=
   (budget_sumInr (encB := encBool) (budget_sumInl (encC := encUnit)
-    (budget_sumInl (encC := encPair encNat encNat) hc))).of_enc_eq fun _ => rfl
+    (budget_sumInl (encC := encProd encNat encNat) hc))).of_enc_eq fun _ => rfl
 
 @[fun_prop]
 private theorem budget_andBinary {left right : α → ℕ}

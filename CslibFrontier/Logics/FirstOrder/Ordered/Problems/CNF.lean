@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Logics.FirstOrder.Ordered.Projection.Reduction
 public import CslibFrontier.Logics.FirstOrder.Problems.CNF
+import CslibFrontier.Foundations.Data.Set.Card
 import CslibFrontier.Logics.FirstOrder.Ordered.Projection.Tagged
 import CslibFrontier.Tactic.FirstOrder
 
@@ -112,93 +113,65 @@ private def allThreeSATTags : List ThreeSATTag :=
 private abbrev pay0 : Fin (3 + 2) := Fin.natAdd 3 0
 private abbrev pay1 : Fin (3 + 2) := Fin.natAdd 3 1
 
-private noncomputable def isVarXZero : qfNumericLanguage.Formula (Fin 2 × Fin (3 + 2)) :=
-  hasBinaryTag 2 (tagCode .posStart) 1 ⊓
-    (QFNumeric.isZero (1, pay0) ⊓ QFNumeric.isZero (1, pay1))
+private noncomputable def isVarX (p1 : qfNumericLanguage.Formula (Fin 2 × Fin (3 + 2))) :
+    qfNumericLanguage.Formula (Fin 2 × Fin (3 + 2)) :=
+  hasBinaryTag 2 (tagCode .posStart) 1 ⊓ (QFNumeric.isZero (1, pay0) ⊓ p1)
 
-private noncomputable def isVarXSucc : qfNumericLanguage.Formula (Fin 2 × Fin (3 + 2)) :=
-  hasBinaryTag 2 (tagCode .posStart) 1 ⊓
-    (QFNumeric.isZero (1, pay0) ⊓ QFNumeric.varSucc (0, pay1) (1, pay1))
-
-private noncomputable def isVarPosZero : qfNumericLanguage.Formula (Fin 2 × Fin (3 + 2)) :=
-  hasBinaryTag 2 (tagCode .posStep) 1 ⊓
-    (QFNumeric.varEq (0, pay0) (1, pay0) ⊓ QFNumeric.isZero (1, pay1))
-
-private noncomputable def isVarPosSame : qfNumericLanguage.Formula (Fin 2 × Fin (3 + 2)) :=
-  hasBinaryTag 2 (tagCode .posStep) 1 ⊓
-    (QFNumeric.varEq (0, pay0) (1, pay0) ⊓ QFNumeric.varEq (0, pay1) (1, pay1))
-
-private noncomputable def isVarPosSucc : qfNumericLanguage.Formula (Fin 2 × Fin (3 + 2)) :=
-  hasBinaryTag 2 (tagCode .posStep) 1 ⊓
-    (QFNumeric.varEq (0, pay0) (1, pay0) ⊓ QFNumeric.varSucc (0, pay1) (1, pay1))
-
-private noncomputable def isVarPosMax : qfNumericLanguage.Formula (Fin 2 × Fin (3 + 2)) :=
-  hasBinaryTag 2 (tagCode .posStep) 1 ⊓
-    (QFNumeric.varEq (0, pay0) (1, pay0) ⊓ QFNumeric.isMax (1, pay1))
-
-private noncomputable def isVarNegZero : qfNumericLanguage.Formula (Fin 2 × Fin (3 + 2)) :=
-  hasBinaryTag 2 (tagCode .bridge) 1 ⊓
-    (QFNumeric.varEq (0, pay0) (1, pay0) ⊓ QFNumeric.isZero (1, pay1))
-
-private noncomputable def isVarNegSame : qfNumericLanguage.Formula (Fin 2 × Fin (3 + 2)) :=
-  hasBinaryTag 2 (tagCode .bridge) 1 ⊓
-    (QFNumeric.varEq (0, pay0) (1, pay0) ⊓ QFNumeric.varEq (0, pay1) (1, pay1))
-
-private noncomputable def isVarNegSucc : qfNumericLanguage.Formula (Fin 2 × Fin (3 + 2)) :=
-  hasBinaryTag 2 (tagCode .bridge) 1 ⊓
-    (QFNumeric.varEq (0, pay0) (1, pay0) ⊓ QFNumeric.varSucc (0, pay1) (1, pay1))
-
-private noncomputable def isVarNegMax : qfNumericLanguage.Formula (Fin 2 × Fin (3 + 2)) :=
-  hasBinaryTag 2 (tagCode .bridge) 1 ⊓
-    (QFNumeric.varEq (0, pay0) (1, pay0) ⊓ QFNumeric.isMax (1, pay1))
+private noncomputable def isRelay (t : ThreeSATTag)
+    (p1 : qfNumericLanguage.Formula (Fin 2 × Fin (3 + 2))) :
+    qfNumericLanguage.Formula (Fin 2 × Fin (3 + 2)) :=
+  hasBinaryTag 2 (tagCode t) 1 ⊓ (QFNumeric.varEq (0, pay0) (1, pay0) ⊓ p1)
 
 private noncomputable def tautHalf :
     ProjectionFormula qfNumericLanguage FO.cnf (Fin 2 × Fin (3 + 2)) :=
-  .guardAnd isVarXZero (.const true)
+  .guardAnd (isVarX (QFNumeric.isZero (1, pay1))) (.const true)
 
 private noncomputable def posBranch : ThreeSATTag →
     ProjectionFormula qfNumericLanguage FO.cnf (Fin 2 × Fin (3 + 2))
   | .posStart =>
     .branch (QFNumeric.isZero (0, pay1))
-      (.guardAnd isVarXZero (.posLit FO.cnf.pos ![(0, pay0), (0, pay1)]))
+      (.guardAnd (isVarX (QFNumeric.isZero (1, pay1))) (.posLit FO.cnf.pos ![(0, pay0), (0, pay1)]))
       tautHalf
   | .posStep =>
     .branch (QFNumeric.isMax (0, pay1)).not
-      (.branch isVarPosSame (.const true)
-        (.guardAnd isVarXSucc (.posLit FO.cnf.pos ![(0, pay0), (1, pay1)])))
+      (.branch (isRelay .posStep (QFNumeric.varEq (0, pay1) (1, pay1))) (.const true)
+        (.guardAnd (isVarX (QFNumeric.varSucc (0, pay1) (1, pay1)))
+          (.posLit FO.cnf.pos ![(0, pay0), (1, pay1)])))
       tautHalf
   | .bridge =>
     .branch (QFNumeric.isZero (0, pay1))
-      (.guardAnd isVarPosMax (.const true))
+      (.guardAnd (isRelay .posStep (QFNumeric.isMax (1, pay1))) (.const true))
       tautHalf
   | .negStep =>
     .branch (QFNumeric.isMax (0, pay1)).not
-      (.guardAnd isVarNegSame (.const true))
+      (.guardAnd (isRelay .bridge (QFNumeric.varEq (0, pay1) (1, pay1))) (.const true))
       tautHalf
   | .goal =>
     .branch (QFNumeric.isZero (0, pay1))
-      (.guardAnd isVarNegMax (.const true))
+      (.guardAnd (isRelay .bridge (QFNumeric.isMax (1, pay1))) (.const true))
       tautHalf
 
 private noncomputable def negBranch : ThreeSATTag →
     ProjectionFormula qfNumericLanguage FO.cnf (Fin 2 × Fin (3 + 2))
   | .posStart =>
     .branch (QFNumeric.isZero (0, pay1))
-      (.guardAnd isVarPosZero (.const true))
+      (.guardAnd (isRelay .posStep (QFNumeric.isZero (1, pay1))) (.const true))
       tautHalf
   | .posStep =>
     .branch (QFNumeric.isMax (0, pay1)).not
-      (.guardAnd isVarPosSucc (.const true))
+      (.guardAnd (isRelay .posStep (QFNumeric.varSucc (0, pay1) (1, pay1))) (.const true))
       tautHalf
   | .bridge =>
     .branch (QFNumeric.isZero (0, pay1))
-      (.branch isVarNegZero (.const true)
-        (.guardAnd isVarXZero (.posLit FO.cnf.neg ![(0, pay0), (0, pay1)])))
+      (.branch (isRelay .bridge (QFNumeric.isZero (1, pay1))) (.const true)
+        (.guardAnd (isVarX (QFNumeric.isZero (1, pay1)))
+          (.posLit FO.cnf.neg ![(0, pay0), (0, pay1)])))
       tautHalf
   | .negStep =>
     .branch (QFNumeric.isMax (0, pay1)).not
-      (.branch isVarNegSucc (.const true)
-        (.guardAnd isVarXSucc (.posLit FO.cnf.neg ![(0, pay0), (1, pay1)])))
+      (.branch (isRelay .bridge (QFNumeric.varSucc (0, pay1) (1, pay1))) (.const true)
+        (.guardAnd (isVarX (QFNumeric.varSucc (0, pay1) (1, pay1)))
+          (.posLit FO.cnf.neg ![(0, pay0), (1, pay1)])))
       tautHalf
   | .goal =>
     .branch (QFNumeric.isZero (0, pay1))
@@ -222,38 +195,28 @@ theorem isQFProjection_satToThreeSATInterpretation :
     satToThreeSATInterpretation.IsQFProjection := by
   refine FullTupleInterpretation.isQFProjection_ofQFProjection satToThreeSATFormula fun R => ?_
   cases R <;> refine isQF_dispatchBinaryTag (m := 2) 0 tagCode allThreeSATTags (fun t _ => ?_)
-    (by fo_qf [tautHalf, isVarXZero])
-  all_goals cases t <;> fo_qf [posBranch, negBranch, tautHalf, isVarXZero, isVarXSucc,
-    isVarPosZero, isVarPosSame, isVarPosSucc, isVarPosMax,
-    isVarNegZero, isVarNegSame, isVarNegSucc, isVarNegMax]
+    (by fo_qf [tautHalf, isVarX])
+  all_goals cases t <;> fo_qf [posBranch, negBranch, tautHalf, isVarX, isRelay]
 
 /-! ### Tuple-level variable and clause semantics -/
 
-private def varX {n : ℕ} [Fact (2 ≤ n)] (x : Fin n) : Fin (3 + 2) → Fin n :=
+private abbrev varX {n : ℕ} [Fact (2 ≤ n)] (x : Fin n) : Fin (3 + 2) → Fin n :=
   mkTagged (tagCode .posStart) ![0, x]
 
-private def varPos {n : ℕ} [Fact (2 ≤ n)] (c x : Fin n) : Fin (3 + 2) → Fin n :=
+private abbrev varPos {n : ℕ} [Fact (2 ≤ n)] (c x : Fin n) : Fin (3 + 2) → Fin n :=
   mkTagged (tagCode .posStep) ![c, x]
 
-private def varNeg {n : ℕ} [Fact (2 ≤ n)] (c x : Fin n) : Fin (3 + 2) → Fin n :=
+private abbrev varNeg {n : ℕ} [Fact (2 ≤ n)] (c x : Fin n) : Fin (3 + 2) → Fin n :=
   mkTagged (tagCode .bridge) ![c, x]
 
 private theorem eq_mkTagged_two {n : ℕ} [Fact (2 ≤ n)] {bs : Fin 3 → Bool}
     {v : Fin (3 + 2) → Fin n} {a b : Fin n} :
-    (MatchBinaryTag bs v ∧ (v pay0 = a ∧ v pay1 = b)) ↔ v = mkTagged bs ![a, b] := by
-  constructor
-  · rintro ⟨hm, h0, h1⟩
+    (MatchBinaryTag bs v ∧ (v pay0 = a ∧ v pay1 = b)) ↔ v = mkTagged bs ![a, b] :=
+  ⟨fun ⟨hm, h0, h1⟩ => by
     rw [eq_mkTagged_of_matchBinaryTag hm, mkTagged_inj]
-    refine ⟨rfl, funext fun j => ?_⟩
-    cases j using Fin.cases with
-    | zero => exact h0
-    | succ j' =>
-      have hj : j' = 0 := Subsingleton.elim _ _
-      subst hj
-      exact h1
-  · rintro rfl
-    exact ⟨(matchBinaryTag_mkTagged bs bs ![a, b]).mpr rfl,
-      mkTagged_payload bs ![a, b] 0, mkTagged_payload bs ![a, b] 1⟩
+    exact ⟨rfl, funext (Fin.cases h0 fun j => Subsingleton.elim j 0 ▸ h1)⟩,
+   fun h => h ▸ ⟨(matchBinaryTag_mkTagged bs bs ![a, b]).mpr rfl,
+     mkTagged_payload bs ![a, b] 0, mkTagged_payload bs ![a, b] 1⟩⟩
 
 private theorem succ_fin_of_ne_max {n : ℕ} [Fact (2 ≤ n)] {x : Fin n}
     (hx : x ≠ QFNumeric.maxFin n) : x.val + 1 < n := by
@@ -274,73 +237,52 @@ private theorem mem_allThreeSATTags (t : ThreeSATTag) : t ∈ allThreeSATTags :=
 private theorem realize_tautHalf {n : ℕ} [Fact (2 ≤ n)] [FO.cnf.Structure (Fin n)]
     (u v : Fin (3 + 2) → Fin n) :
     tautHalf.toFormula.Realize (fun p : Fin 2 × Fin (3 + 2) => (![u, v] p.1) p.2) ↔ v = varX 0 := by
-  fo_simp [tautHalf, isVarXZero, varX, eq_mkTagged_two]
+  fo_simp [tautHalf, isVarX, eq_mkTagged_two]
 
-private theorem realize_isVarXZero {n : ℕ} [Fact (2 ≤ n)] (u v : Fin (3 + 2) → Fin n) :
-    isVarXZero.Realize (fun p : Fin 2 × Fin (3 + 2) => (![u, v] p.1) p.2) ↔ v = varX 0 := by
-  fo_simp [isVarXZero, varX, eq_mkTagged_two]
+private theorem realize_isVarX_zero {n : ℕ} [Fact (2 ≤ n)] (u v : Fin (3 + 2) → Fin n) :
+    (isVarX (QFNumeric.isZero (1, pay1))).Realize
+        (fun p : Fin 2 × Fin (3 + 2) => (![u, v] p.1) p.2) ↔ v = varX 0 := by
+  fo_simp [isVarX, eq_mkTagged_two]
 
-private theorem realize_isVarXSucc {n : ℕ} [Fact (2 ≤ n)] {u v : Fin (3 + 2) → Fin n}
+private theorem realize_isVarX_succ {n : ℕ} [Fact (2 ≤ n)] {u v : Fin (3 + 2) → Fin n}
     (hx : u pay1 ≠ QFNumeric.maxFin n) :
-    isVarXSucc.Realize (fun p : Fin 2 × Fin (3 + 2) => (![u, v] p.1) p.2) ↔
+    (isVarX (QFNumeric.varSucc (0, pay1) (1, pay1))).Realize
+        (fun p : Fin 2 × Fin (3 + 2) => (![u, v] p.1) p.2) ↔
       v = varX (nextFin (u pay1) hx) := by
-  fo_simp [isVarXSucc, varX, val_eq_succ_iff_eq_nextFin hx, eq_mkTagged_two]
+  fo_simp [isVarX, val_eq_succ_iff_eq_nextFin hx, eq_mkTagged_two]
 
-private theorem realize_isVarPosZero {n : ℕ} [Fact (2 ≤ n)] (u v : Fin (3 + 2) → Fin n) :
-    isVarPosZero.Realize (fun p : Fin 2 × Fin (3 + 2) => (![u, v] p.1) p.2) ↔
-      v = varPos (u pay0) 0 := by
-  fo_simp [isVarPosZero, varPos, eq_comm (a := u pay0), eq_mkTagged_two]
+private theorem realize_isRelay_zero {n : ℕ} [Fact (2 ≤ n)] (t : ThreeSATTag)
+    (u v : Fin (3 + 2) → Fin n) :
+    (isRelay t (QFNumeric.isZero (1, pay1))).Realize
+        (fun p : Fin 2 × Fin (3 + 2) => (![u, v] p.1) p.2) ↔
+      v = mkTagged (tagCode t) ![u pay0, 0] := by
+  fo_simp [isRelay, eq_comm (a := u pay0), eq_mkTagged_two]
 
-private theorem realize_isVarPosSame {n : ℕ} [Fact (2 ≤ n)] (u v : Fin (3 + 2) → Fin n) :
-    isVarPosSame.Realize (fun p : Fin 2 × Fin (3 + 2) => (![u, v] p.1) p.2) ↔
-      v = varPos (u pay0) (u pay1) := by
-  fo_simp [isVarPosSame, varPos, eq_comm (a := u pay0), eq_comm (a := u pay1), eq_mkTagged_two]
+private theorem realize_isRelay_same {n : ℕ} [Fact (2 ≤ n)] (t : ThreeSATTag)
+    (u v : Fin (3 + 2) → Fin n) :
+    (isRelay t (QFNumeric.varEq (0, pay1) (1, pay1))).Realize
+        (fun p : Fin 2 × Fin (3 + 2) => (![u, v] p.1) p.2) ↔
+      v = mkTagged (tagCode t) ![u pay0, u pay1] := by
+  fo_simp [isRelay, eq_comm (a := u pay0), eq_comm (a := u pay1), eq_mkTagged_two]
 
-private theorem realize_isVarPosSucc {n : ℕ} [Fact (2 ≤ n)] {u v : Fin (3 + 2) → Fin n}
-    (hx : u pay1 ≠ QFNumeric.maxFin n) :
-    isVarPosSucc.Realize (fun p : Fin 2 × Fin (3 + 2) => (![u, v] p.1) p.2) ↔
-      v = varPos (u pay0) (nextFin (u pay1) hx) := by
-  fo_simp [isVarPosSucc, varPos, eq_comm (a := u pay0), val_eq_succ_iff_eq_nextFin hx,
-    eq_mkTagged_two]
+private theorem realize_isRelay_succ {n : ℕ} [Fact (2 ≤ n)] {t : ThreeSATTag}
+    {u v : Fin (3 + 2) → Fin n} (hx : u pay1 ≠ QFNumeric.maxFin n) :
+    (isRelay t (QFNumeric.varSucc (0, pay1) (1, pay1))).Realize
+        (fun p : Fin 2 × Fin (3 + 2) => (![u, v] p.1) p.2) ↔
+      v = mkTagged (tagCode t) ![u pay0, nextFin (u pay1) hx] := by
+  fo_simp [isRelay, eq_comm (a := u pay0), val_eq_succ_iff_eq_nextFin hx, eq_mkTagged_two]
 
-private theorem realize_isVarPosMax {n : ℕ} [Fact (2 ≤ n)] (u v : Fin (3 + 2) → Fin n) :
-    isVarPosMax.Realize (fun p : Fin 2 × Fin (3 + 2) => (![u, v] p.1) p.2) ↔
-      v = varPos (u pay0) (QFNumeric.maxFin n) := by
-  fo_simp [isVarPosMax, varPos, eq_comm (a := u pay0), eq_mkTagged_two]
+private theorem realize_isRelay_max {n : ℕ} [Fact (2 ≤ n)] (t : ThreeSATTag)
+    (u v : Fin (3 + 2) → Fin n) :
+    (isRelay t (QFNumeric.isMax (1, pay1))).Realize
+        (fun p : Fin 2 × Fin (3 + 2) => (![u, v] p.1) p.2) ↔
+      v = mkTagged (tagCode t) ![u pay0, QFNumeric.maxFin n] := by
+  fo_simp [isRelay, eq_comm (a := u pay0), eq_mkTagged_two]
 
-private theorem realize_isVarNegZero {n : ℕ} [Fact (2 ≤ n)] (u v : Fin (3 + 2) → Fin n) :
-    isVarNegZero.Realize (fun p : Fin 2 × Fin (3 + 2) => (![u, v] p.1) p.2) ↔
-      v = varNeg (u pay0) 0 := by
-  fo_simp [isVarNegZero, varNeg, eq_comm (a := u pay0), eq_mkTagged_two]
-
-private theorem realize_isVarNegSame {n : ℕ} [Fact (2 ≤ n)] (u v : Fin (3 + 2) → Fin n) :
-    isVarNegSame.Realize (fun p : Fin 2 × Fin (3 + 2) => (![u, v] p.1) p.2) ↔
-      v = varNeg (u pay0) (u pay1) := by
-  fo_simp [isVarNegSame, varNeg, eq_comm (a := u pay0), eq_comm (a := u pay1), eq_mkTagged_two]
-
-private theorem realize_isVarNegSucc {n : ℕ} [Fact (2 ≤ n)] {u v : Fin (3 + 2) → Fin n}
-    (hx : u pay1 ≠ QFNumeric.maxFin n) :
-    isVarNegSucc.Realize (fun p : Fin 2 × Fin (3 + 2) => (![u, v] p.1) p.2) ↔
-      v = varNeg (u pay0) (nextFin (u pay1) hx) := by
-  fo_simp [isVarNegSucc, varNeg, eq_comm (a := u pay0), val_eq_succ_iff_eq_nextFin hx,
-    eq_mkTagged_two]
-
-private theorem realize_isVarNegMax {n : ℕ} [Fact (2 ≤ n)] (u v : Fin (3 + 2) → Fin n) :
-    isVarNegMax.Realize (fun p : Fin 2 × Fin (3 + 2) => (![u, v] p.1) p.2) ↔
-      v = varNeg (u pay0) (QFNumeric.maxFin n) := by
-  fo_simp [isVarNegMax, varNeg, eq_comm (a := u pay0), eq_mkTagged_two]
-
-private theorem varPos_ne_varX {n : ℕ} [Fact (2 ≤ n)] (c x y : Fin n) :
-    varPos c x ≠ varX y := by
-  intro h
-  have ht := (mkTagged_inj.mp h).1
-  exact ThreeSATTag.noConfusion (tagCode_injective ht)
-
-private theorem varNeg_ne_varX {n : ℕ} [Fact (2 ≤ n)] (c x y : Fin n) :
-    varNeg c x ≠ varX y := by
-  intro h
-  have ht := (mkTagged_inj.mp h).1
-  exact ThreeSATTag.noConfusion (tagCode_injective ht)
+private theorem mkTagged_tagCode_ne {n : ℕ} [Fact (2 ≤ n)] {t₁ t₂ : ThreeSATTag} (ht : t₁ ≠ t₂)
+    (p₁ p₂ : Fin 2 → Fin n) :
+    mkTagged (tagCode t₁) p₁ ≠ mkTagged (tagCode t₂) p₂ :=
+  fun h => ht (tagCode_injective (mkTagged_inj.mp h).1)
 
 /-- The image's literal relation of polarity `b` dispatches on the clause tag to that polarity's
 branch formulas, with `tautHalf` on untagged clauses. -/
@@ -372,140 +314,119 @@ private theorem relMap_on_tagged (M : Structure FO.cnf) (b : Bool) (t : ThreeSAT
   · intro hb
     exact Or.inl ⟨t, mem_allThreeSATTags t, hm, hb⟩
 
-private theorem relMap_on_untagged (M : Structure FO.cnf) (b : Bool)
-    (u v : Fin (3 + 2) → Fin M.size) (hun : ∀ t, ¬ MatchBinaryTag (tagCode t) u) :
-    (satToThreeSATInterpretation.tupleStructure M).RelMap (FO.cnf.lit b) ![u, v] ↔ v = varX 0 := by
-  rw [relMap_lit]
-  exact ⟨fun | .inl ⟨t, _, hm, _⟩ => False.elim (hun t hm) | .inr ⟨_, hv⟩ => hv,
-    fun hv => .inr ⟨fun t _ => hun t, hv⟩⟩
+/-- Payload-coordinate guard selecting the active clauses of each `ThreeSATTag`. -/
+private def tagActive {n : ℕ} [Fact (2 ≤ n)] : ThreeSATTag → Fin n → Prop
+  | .posStart | .bridge | .goal => fun x => x = 0
+  | .posStep | .negStep => fun x => x ≠ QFNumeric.maxFin n
 
-private theorem encard_le_three_of_subset_triple {α : Type*} {s : Set α} (a b d : α)
-    (hs : s ⊆ {a, b, d}) : s.encard ≤ 3 := by
-  calc
-    s.encard ≤ ({a, b, d} : Set α).encard := Set.encard_mono hs
-    _ ≤ ({b, d} : Set α).encard + 1 := Set.encard_insert_le {b, d} a
-    _ ≤ ({d} : Set α).encard + 1 + 1 := add_le_add (Set.encard_insert_le {d} b) le_rfl
-    _ = 3 := by rw [Set.encard_singleton]; rfl
+/-- Exact literal relation of an active tagged clause at payload `(c, x)`. -/
+private def activeLit (M : Structure FO.cnf) (t : ThreeSATTag) (c x : Fin M.size)
+    (hact : tagActive t x) (b : Bool) (v : Fin (3 + 2) → Fin M.size) : Prop :=
+  match t, b with
+  | .posStart, true => v = varX 0 ∧ RelMap (M := M) FO.cnf.pos ![c, 0]
+  | .posStart, false => v = varPos c 0
+  | .posStep, true =>
+    v = varPos c x ∨
+      (v = varX (nextFin x hact) ∧ RelMap (M := M) FO.cnf.pos ![c, nextFin x hact])
+  | .posStep, false => v = varPos c (nextFin x hact)
+  | .bridge, true => v = varPos c (QFNumeric.maxFin M.size)
+  | .bridge, false => v = varNeg c 0 ∨ (v = varX 0 ∧ RelMap (M := M) FO.cnf.neg ![c, 0])
+  | .negStep, true => v = varNeg c x
+  | .negStep, false =>
+    v = varNeg c (nextFin x hact) ∨
+      (v = varX (nextFin x hact) ∧ RelMap (M := M) FO.cnf.neg ![c, nextFin x hact])
+  | .goal, true => v = varNeg c (QFNumeric.maxFin M.size)
+  | .goal, false => False
+
+/-- Every untagged or inactive tagged tuple carries the 2-literal tautology `varX 0 ∨ ¬ varX 0`. -/
+private theorem relMap_of_not_active (M : Structure FO.cnf) {u : Fin (3 + 2) → Fin M.size}
+    (h : ¬ ∃ t, MatchBinaryTag (tagCode t) u ∧ tagActive t (u pay1)) (b : Bool)
+    (v : Fin (3 + 2) → Fin M.size) :
+    (satToThreeSATInterpretation.tupleStructure M).RelMap (FO.cnf.lit b) ![u, v] ↔ v = varX 0 := by
+  by_cases htag : ∃ t, MatchBinaryTag (tagCode t) u
+  · obtain ⟨t, hm⟩ := htag
+    have hna : ¬ tagActive t (u pay1) := fun ha => h ⟨t, hm, ha⟩
+    rw [relMap_on_tagged M b t u v hm]
+    cases t <;>
+    · simp only [tagActive, not_not] at hna
+      cases b <;> fo_simp [posBranch, negBranch, hna, realize_tautHalf]
+  · rw [relMap_lit]
+    exact ⟨fun | .inl ⟨t, _, hm, _⟩ => (htag ⟨t, hm⟩).elim | .inr ⟨_, hv⟩ => hv,
+      fun hv => .inr ⟨fun t _ hm => htag ⟨t, hm⟩, hv⟩⟩
+
+/-- On an active tagged tuple `u` with payload `(c, x)`, the image's literal relation equals
+`activeLit`. -/
+private theorem relMap_of_active (M : Structure FO.cnf) {t : ThreeSATTag}
+    {u : Fin (3 + 2) → Fin M.size} {c x : Fin M.size}
+    (hm : MatchBinaryTag (tagCode t) u) (h0 : u pay0 = c) (h1 : u pay1 = x)
+    (hact : tagActive t x) (b : Bool) (v : Fin (3 + 2) → Fin M.size) :
+    (satToThreeSATInterpretation.tupleStructure M).RelMap (FO.cnf.lit b) ![u, v] ↔
+      activeLit M t c x hact b v := by
+  subst h0
+  subst h1
+  rw [relMap_on_tagged M b t u v hm]
+  have hor {r : Fin (3 + 2) → Fin M.size} {y : Fin M.size} (P : Fin M.size → Prop)
+      (hne : varX y ≠ r) :
+      (v = r ∨ ¬ v = r ∧ v = varX y ∧ P (v pay1)) ↔ v = r ∨ v = varX y ∧ P y := by
+    have hpay : (varX y) pay1 = y := mkTagged_payload _ _ 1
+    exact or_congr_right
+      ⟨fun ⟨_, hv, hP⟩ => ⟨hv, hpay ▸ hv ▸ hP⟩,
+       fun ⟨hv, hP⟩ => ⟨hv ▸ hne, hv, hv.symm ▸ hpay.symm ▸ hP⟩⟩
+  cases t <;> dsimp only [tagActive] at hact <;> cases b
+  · fo_simp [activeLit, negBranch, hact, realize_isRelay_zero]
+  · fo_simp [activeLit, posBranch, hact, realize_isVarX_zero]
+  · fo_simp [activeLit, negBranch, hact, realize_isRelay_succ hact]
+  · fo_simp [activeLit, posBranch, hact, realize_isRelay_same, realize_isVarX_succ hact]
+    exact hor (fun z => RelMap (M := M) FO.cnf.pos ![u pay0, z])
+      (mkTagged_tagCode_ne (by decide) _ _)
+  · fo_simp [activeLit, negBranch, hact, realize_isRelay_zero, realize_isVarX_zero]
+    exact hor (fun _ => RelMap (M := M) FO.cnf.neg ![u pay0, 0])
+      (mkTagged_tagCode_ne (by decide) _ _)
+  · fo_simp [activeLit, posBranch, hact, realize_isRelay_max]
+  · fo_simp [activeLit, negBranch, hact, realize_isRelay_succ hact, realize_isVarX_succ hact]
+    exact hor (fun z => RelMap (M := M) FO.cnf.neg ![u pay0, z])
+      (mkTagged_tagCode_ne (by decide) _ _)
+  · fo_simp [activeLit, posBranch, hact, realize_isRelay_same]
+  · fo_simp [activeLit, negBranch, hact]
+  · fo_simp [activeLit, posBranch, hact, realize_isRelay_max]
 
 private theorem isThreeCNF_tupleStructure (M : Structure FO.cnf) :
     letI := satToThreeSATInterpretation.tupleStructure M
     FO.cnf.IsThreeCNF (Fin (3 + 2) → Fin M.size) := by
   let _ := satToThreeSATInterpretation.tupleStructure M
   intro u
-  by_cases htag : ∃ t : ThreeSATTag, MatchBinaryTag (tagCode t) u
-  · obtain ⟨t, hm⟩ := htag
+  by_cases hact : ∃ t, MatchBinaryTag (tagCode t) u ∧ tagActive t (u pay1)
+  · obtain ⟨t, hm, hact⟩ := hact
+    have hsub (l₁ l₂ l₃ : Bool × (Fin (3 + 2) → Fin M.size))
+        (h : ∀ b v, activeLit M t (u pay0) (u pay1) hact b v → (b, v) ∈ ({l₁, l₂, l₃} : Set _)) :
+        (FO.cnf.literals u).encard ≤ 3 :=
+      Set.encard_le_three_of_subset l₁ l₂ l₃ fun ⟨b, v⟩ hbv =>
+        h b v ((relMap_of_active M hm rfl rfl hact b v).mp hbv)
+    have h12 {a b₁ b₂ : Fin (3 + 2) → Fin M.size} {P : Prop}
+        (ht : ∀ v, activeLit M t (u pay0) (u pay1) hact true v → v = a)
+        (hf : ∀ v, activeLit M t (u pay0) (u pay1) hact false v → v = b₁ ∨ v = b₂ ∧ P) :
+        (FO.cnf.literals u).encard ≤ 3 :=
+      hsub (true, a) (false, b₁) (false, b₂) fun
+        | true, v, h => (ht v h) ▸ .inl rfl
+        | false, v, h => (hf v h).elim (fun hv => hv ▸ .inr (.inl rfl))
+            (fun ⟨hv, _⟩ => hv ▸ .inr (.inr rfl))
     cases t
-    · by_cases hz : u pay1 = 0
-      · refine encard_le_three_of_subset_triple
-          (true, varX 0) (false, varPos (u pay0) 0) (false, varPos (u pay0) 0) ?_
-        rintro ⟨b, v⟩ hbv
-        rw [FO.cnf.mem_literals, relMap_on_tagged M b .posStart u v hm] at hbv
-        cases b
-        · fo_simp [negBranch, hz, realize_isVarPosZero] at hbv
-          simp [hbv]
-        · fo_simp [posBranch, hz, realize_isVarXZero] at hbv
-          simp [hbv.1]
-      · refine encard_le_three_of_subset_triple
-          (true, varX 0) (false, varX 0) (false, varX 0) ?_
-        rintro ⟨b, v⟩ hbv
-        rw [FO.cnf.mem_literals, relMap_on_tagged M b .posStart u v hm] at hbv
-        cases b <;>
-        · fo_simp [posBranch, negBranch, hz, realize_tautHalf] at hbv
-          simp [hbv]
-    · by_cases hx : u pay1 ≠ QFNumeric.maxFin M.size
-      · refine encard_le_three_of_subset_triple
-          (true, varPos (u pay0) (u pay1))
-          (true, varX (nextFin (u pay1) hx))
-          (false, varPos (u pay0) (nextFin (u pay1) hx)) ?_
-        rintro ⟨b, v⟩ hbv
-        rw [FO.cnf.mem_literals, relMap_on_tagged M b .posStep u v hm] at hbv
-        cases b
-        · fo_simp [negBranch, hx, realize_isVarPosSucc hx] at hbv
-          simp [hbv]
-        · fo_simp [posBranch, hx, realize_isVarPosSame, realize_isVarXSucc hx] at hbv
-          rcases hbv with rfl | ⟨_, rfl, -⟩ <;> simp
-      · push Not at hx
-        refine encard_le_three_of_subset_triple
-          (true, varX 0) (false, varX 0) (false, varX 0) ?_
-        rintro ⟨b, v⟩ hbv
-        rw [FO.cnf.mem_literals, relMap_on_tagged M b .posStep u v hm] at hbv
-        cases b <;>
-        · fo_simp [posBranch, negBranch, hx, realize_tautHalf] at hbv
-          simp [hbv]
-    · by_cases hz : u pay1 = 0
-      · refine encard_le_three_of_subset_triple
-          (true, varPos (u pay0) (QFNumeric.maxFin M.size))
-          (false, varNeg (u pay0) 0)
-          (false, varX 0) ?_
-        rintro ⟨b, v⟩ hbv
-        rw [FO.cnf.mem_literals, relMap_on_tagged M b .bridge u v hm] at hbv
-        cases b
-        · fo_simp [negBranch, hz, realize_isVarNegZero, realize_isVarXZero] at hbv
-          rcases hbv with rfl | ⟨_, rfl, -⟩ <;> simp
-        · fo_simp [posBranch, hz, realize_isVarPosMax] at hbv
-          simp [hbv]
-      · refine encard_le_three_of_subset_triple
-          (true, varX 0) (false, varX 0) (false, varX 0) ?_
-        rintro ⟨b, v⟩ hbv
-        rw [FO.cnf.mem_literals, relMap_on_tagged M b .bridge u v hm] at hbv
-        cases b <;>
-        · fo_simp [posBranch, negBranch, hz, realize_tautHalf] at hbv
-          simp [hbv]
-    · by_cases hx : u pay1 ≠ QFNumeric.maxFin M.size
-      · refine encard_le_three_of_subset_triple
-          (true, varNeg (u pay0) (u pay1))
-          (false, varNeg (u pay0) (nextFin (u pay1) hx))
-          (false, varX (nextFin (u pay1) hx)) ?_
-        rintro ⟨b, v⟩ hbv
-        rw [FO.cnf.mem_literals, relMap_on_tagged M b .negStep u v hm] at hbv
-        cases b
-        · fo_simp [negBranch, hx, realize_isVarNegSucc hx, realize_isVarXSucc hx] at hbv
-          rcases hbv with rfl | ⟨_, rfl, -⟩ <;> simp
-        · fo_simp [posBranch, hx, realize_isVarNegSame] at hbv
-          simp [hbv]
-      · push Not at hx
-        refine encard_le_three_of_subset_triple
-          (true, varX 0) (false, varX 0) (false, varX 0) ?_
-        rintro ⟨b, v⟩ hbv
-        rw [FO.cnf.mem_literals, relMap_on_tagged M b .negStep u v hm] at hbv
-        cases b <;>
-        · fo_simp [posBranch, negBranch, hx, realize_tautHalf] at hbv
-          simp [hbv]
-    · by_cases hz : u pay1 = 0
-      · refine encard_le_three_of_subset_triple
-          (true, varNeg (u pay0) (QFNumeric.maxFin M.size))
-          (true, varNeg (u pay0) (QFNumeric.maxFin M.size))
-          (true, varNeg (u pay0) (QFNumeric.maxFin M.size)) ?_
-        rintro ⟨b, v⟩ hbv
-        rw [FO.cnf.mem_literals, relMap_on_tagged M b .goal u v hm] at hbv
-        cases b
-        · fo_simp [negBranch, hz] at hbv
-        · fo_simp [posBranch, hz, realize_isVarNegMax] at hbv
-          simp [hbv]
-      · refine encard_le_three_of_subset_triple
-          (true, varX 0) (false, varX 0) (false, varX 0) ?_
-        rintro ⟨b, v⟩ hbv
-        rw [FO.cnf.mem_literals, relMap_on_tagged M b .goal u v hm] at hbv
-        cases b <;>
-        · fo_simp [posBranch, negBranch, hz, realize_tautHalf] at hbv
-          simp [hbv]
-  · push Not at htag
-    refine encard_le_three_of_subset_triple
-      (true, varX 0) (false, varX 0) (false, varX 0) ?_
-    rintro ⟨b, v⟩ hbv
-    rw [FO.cnf.mem_literals, relMap_on_untagged M b u v htag] at hbv
-    cases b <;> simp [hbv]
-
-private theorem tautology_clauseSatisfied (M : Structure FO.cnf)
-    (B : (Fin (3 + 2) → Fin M.size) → Prop) (u : Fin (3 + 2) → Fin M.size)
-    (hp : (satToThreeSATInterpretation.tupleStructure M).RelMap FO.cnf.pos ![u, varX 0])
-    (hn : (satToThreeSATInterpretation.tupleStructure M).RelMap FO.cnf.neg ![u, varX 0]) :
-    letI := satToThreeSATInterpretation.tupleStructure M
-    FO.cnf.ClauseSatisfied B u := by
-  let _ := satToThreeSATInterpretation.tupleStructure M
-  by_cases hB : B (varX 0)
-  · exact ⟨varX 0, .inl ⟨hp, hB⟩⟩
-  · exact ⟨varX 0, .inr ⟨hn, hB⟩⟩
+    · exact hsub (true, varX 0) (false, varPos (u pay0) 0) (false, varPos (u pay0) 0)
+        fun | true, _, ⟨rfl, _⟩ => .inl rfl | false, _, rfl => .inr (.inl rfl)
+    · exact hsub (true, varPos (u pay0) (u pay1)) (true, varX (nextFin (u pay1) hact))
+        (false, varPos (u pay0) (nextFin (u pay1) hact)) fun
+        | true, _, .inl rfl => .inl rfl
+        | true, _, .inr ⟨rfl, _⟩ => .inr (.inl rfl)
+        | false, _, rfl => .inr (.inr rfl)
+    · exact h12 (fun _ => id) (fun _ => id)
+    · exact h12 (fun _ => id) (fun _ => id)
+    · exact hsub (true, varNeg (u pay0) (QFNumeric.maxFin M.size))
+        (true, varNeg (u pay0) (QFNumeric.maxFin M.size))
+        (true, varNeg (u pay0) (QFNumeric.maxFin M.size)) fun | true, _, rfl => .inl rfl
+  · exact Set.encard_le_three_of_subset (true, varX 0) (false, varX 0) (false, varX 0)
+      fun ⟨b, v⟩ hbv => by
+        have hv := (relMap_of_not_active M hact b v).mp hbv
+        cases b <;> simp [hv]
 
 private theorem satisfiable_satToThreeSAT_of_satisfiable (M : Structure FO.cnf)
     (hM : FO.cnf.Satisfiable M) :
@@ -523,182 +444,72 @@ private theorem satisfiable_satToThreeSAT_of_satisfiable (M : Structure FO.cnf)
       (MatchBinaryTag (tagCode .posStep) v ∧ PosUpTo (v pay0) (v pay1)) ∨
       (MatchBinaryTag (tagCode .bridge) v ∧ NegUpTo (v pay0) (v pay1))
   have hB_varX (x : Fin M.size) : B (varX x) ↔ A x := by
-    simp only [B, varX, matchBinaryTag_mkTagged, mkTagged_payload, Matrix.cons_val_zero,
-      Matrix.cons_val_one, Matrix.cons_val_fin_one, tagCode_injective.eq_iff]
-    simp
+    simp [B, tagCode_injective.eq_iff]
   have hB_varPos (c x : Fin M.size) : B (varPos c x) ↔ PosUpTo c x := by
-    simp only [B, varPos, matchBinaryTag_mkTagged, mkTagged_payload, Matrix.cons_val_zero,
-      Matrix.cons_val_one, Matrix.cons_val_fin_one, tagCode_injective.eq_iff]
-    simp
+    simp [B, tagCode_injective.eq_iff]
   have hB_varNeg (c x : Fin M.size) : B (varNeg c x) ↔ NegUpTo c x := by
-    simp only [B, varNeg, matchBinaryTag_mkTagged, mkTagged_payload, Matrix.cons_val_zero,
-      Matrix.cons_val_one, Matrix.cons_val_fin_one, tagCode_injective.eq_iff]
-    simp
-  have hle_max (y : Fin M.size) : y ≤ QFNumeric.maxFin M.size := by
-    change y.val ≤ M.size - 1
-    have := y.isLt
-    omega
+    simp [B, tagCode_injective.eq_iff]
   refine ⟨B, fun u => ?_⟩
-  by_cases htag : ∃ t : ThreeSATTag, MatchBinaryTag (tagCode t) u
-  · obtain ⟨t, hm⟩ := htag
+  by_cases hact : ∃ t, MatchBinaryTag (tagCode t) u ∧ tagActive t (u pay1)
+  · obtain ⟨t, hm, hact⟩ := hact
+    have hPos {v} (hl : activeLit M t (u pay0) (u pay1) hact true v) (hv : B v) :
+        FO.cnf.ClauseSatisfied B u :=
+      ⟨v, .inl ⟨(relMap_of_active M hm rfl rfl hact true v).mpr hl, hv⟩⟩
+    have hNeg {v} (hl : activeLit M t (u pay0) (u pay1) hact false v) (hv : ¬ B v) :
+        FO.cnf.ClauseSatisfied B u :=
+      ⟨v, .inr ⟨(relMap_of_active M hm rfl rfl hact false v).mpr hl, hv⟩⟩
     cases t
-    · by_cases hz : u pay1 = 0
-      · by_cases hp0 : B (varPos (u pay0) 0)
-        · obtain ⟨y, hy0, hpos, hAy⟩ := (hB_varPos (u pay0) 0).mp hp0
-          have hy : y = 0 := Fin.ext (Nat.eq_zero_of_le_zero hy0)
-          subst hy
-          refine ⟨varX 0, .inl ⟨?_, (hB_varX 0).mpr hAy⟩⟩
-          rw [← FO.cnf.lit_true, relMap_on_tagged M true .posStart u (varX 0) hm]
-          fo_simp [posBranch, hz, realize_isVarXZero, hpos]
-        · refine ⟨varPos (u pay0) 0, .inr ⟨?_, hp0⟩⟩
-          rw [← FO.cnf.lit_false, relMap_on_tagged M false .posStart u (varPos (u pay0) 0) hm]
-          fo_simp [negBranch, hz, realize_isVarPosZero]
-      · refine tautology_clauseSatisfied M B u ?_ ?_
-        · rw [← FO.cnf.lit_true, relMap_on_tagged M true .posStart u (varX 0) hm]
-          fo_simp [posBranch, hz, realize_tautHalf]
-        · rw [← FO.cnf.lit_false, relMap_on_tagged M false .posStart u (varX 0) hm]
-          fo_simp [negBranch, hz, realize_tautHalf]
-    · by_cases hx : u pay1 ≠ QFNumeric.maxFin M.size
-      · let x' := nextFin (u pay1) hx
-        by_cases hnext : B (varPos (u pay0) x')
-        · obtain ⟨y, hy_le, hpos, hAy⟩ := (hB_varPos (u pay0) x').mp hnext
-          by_cases hyle : y ≤ u pay1
-          · refine ⟨varPos (u pay0) (u pay1), .inl ⟨?_,
-              (hB_varPos (u pay0) (u pay1)).mpr ⟨y, hyle, hpos, hAy⟩⟩⟩
-            rw [← FO.cnf.lit_true,
-              relMap_on_tagged M true .posStep u (varPos (u pay0) (u pay1)) hm]
-            fo_simp [posBranch, hx, realize_isVarPosSame]
-          · have hy_eq : y = x' := by
-              apply Fin.ext
-              change y.val ≤ (u pay1).val + 1 at hy_le
-              change ¬ y.val ≤ (u pay1).val at hyle
-              change y.val = (u pay1).val + 1
-              omega
-            subst hy_eq
-            refine ⟨varX x', .inl ⟨?_, (hB_varX x').mpr hAy⟩⟩
-            rw [← FO.cnf.lit_true, relMap_on_tagged M true .posStep u (varX x') hm]
-            have hne : varX x' ≠ varPos (u pay0) (u pay1) := (varPos_ne_varX _ _ _).symm
-            have hpay : (varX x') pay1 = x' := mkTagged_payload (tagCode .posStart) ![0, x'] 1
-            dsimp only [x'] at hne hpay ⊢
-            fo_simp [posBranch, hx, realize_isVarPosSame, hne, realize_isVarXSucc hx, hpay]
-            exact hpos
-        · refine ⟨varPos (u pay0) x', .inr ⟨?_, hnext⟩⟩
-          rw [← FO.cnf.lit_false, relMap_on_tagged M false .posStep u (varPos (u pay0) x') hm]
-          fo_simp [negBranch, hx, x', realize_isVarPosSucc hx]
-      · push Not at hx
-        refine tautology_clauseSatisfied M B u ?_ ?_
-        · rw [← FO.cnf.lit_true, relMap_on_tagged M true .posStep u (varX 0) hm]
-          fo_simp [posBranch, hx, realize_tautHalf]
-        · rw [← FO.cnf.lit_false, relMap_on_tagged M false .posStep u (varX 0) hm]
-          fo_simp [negBranch, hx, realize_tautHalf]
-    · by_cases hz : u pay1 = 0
-      · by_cases hn0 : B (varNeg (u pay0) 0)
-        · rcases (hB_varNeg (u pay0) 0).mp hn0 with ⟨y, hpos, hAy⟩ | ⟨y, hy0, hneg, hnAy⟩
-          · refine ⟨varPos (u pay0) (QFNumeric.maxFin M.size), .inl ⟨?_,
-              (hB_varPos _ _).mpr ⟨y, hle_max y, hpos, hAy⟩⟩⟩
-            rw [← FO.cnf.lit_true, relMap_on_tagged M true .bridge u _ hm]
-            fo_simp [posBranch, hz, realize_isVarPosMax]
-          · have hy : y = 0 := Fin.ext (Nat.eq_zero_of_le_zero hy0)
-            subst hy
-            refine ⟨varX 0, .inr ⟨?_, fun hA0 => hnAy ((hB_varX 0).mp hA0)⟩⟩
-            rw [← FO.cnf.lit_false, relMap_on_tagged M false .bridge u (varX 0) hm]
-            have hne : varX 0 ≠ varNeg (u pay0) 0 := (varNeg_ne_varX _ _ _).symm
-            fo_simp [negBranch, hz, realize_isVarNegZero, hne, realize_isVarXZero, hneg]
-        · refine ⟨varNeg (u pay0) 0, .inr ⟨?_, hn0⟩⟩
-          rw [← FO.cnf.lit_false, relMap_on_tagged M false .bridge u (varNeg (u pay0) 0) hm]
-          fo_simp [negBranch, hz, realize_isVarNegZero]
-      · refine tautology_clauseSatisfied M B u ?_ ?_
-        · rw [← FO.cnf.lit_true, relMap_on_tagged M true .bridge u (varX 0) hm]
-          fo_simp [posBranch, hz, realize_tautHalf]
-        · rw [← FO.cnf.lit_false, relMap_on_tagged M false .bridge u (varX 0) hm]
-          fo_simp [negBranch, hz, realize_tautHalf]
-    · by_cases hx : u pay1 ≠ QFNumeric.maxFin M.size
-      · let x' := nextFin (u pay1) hx
-        by_cases hnext : B (varNeg (u pay0) x')
-        · rcases (hB_varNeg (u pay0) x').mp hnext with ⟨y, hpos, hAy⟩ | ⟨y, hy_le, hneg, hnAy⟩
-          · refine ⟨varNeg (u pay0) (u pay1), .inl ⟨?_,
-              (hB_varNeg _ _).mpr (.inl ⟨y, hpos, hAy⟩)⟩⟩
-            rw [← FO.cnf.lit_true,
-              relMap_on_tagged M true .negStep u (varNeg (u pay0) (u pay1)) hm]
-            fo_simp [posBranch, hx, realize_isVarNegSame]
-          · by_cases hyle : y ≤ u pay1
-            · refine ⟨varNeg (u pay0) (u pay1), .inl ⟨?_,
-                (hB_varNeg _ _).mpr (.inr ⟨y, hyle, hneg, hnAy⟩)⟩⟩
-              rw [← FO.cnf.lit_true,
-                relMap_on_tagged M true .negStep u (varNeg (u pay0) (u pay1)) hm]
-              fo_simp [posBranch, hx, realize_isVarNegSame]
-            · have hy_eq : y = x' := by
-                apply Fin.ext
-                change y.val ≤ (u pay1).val + 1 at hy_le
-                change ¬ y.val ≤ (u pay1).val at hyle
-                change y.val = (u pay1).val + 1
-                omega
-              subst hy_eq
-              refine ⟨varX x', .inr ⟨?_, fun hAx' => hnAy ((hB_varX x').mp hAx')⟩⟩
-              rw [← FO.cnf.lit_false, relMap_on_tagged M false .negStep u (varX x') hm]
-              have hne : varX x' ≠ varNeg (u pay0) x' := (varNeg_ne_varX _ _ _).symm
-              have hpay : (varX x') pay1 = x' := mkTagged_payload (tagCode .posStart) ![0, x'] 1
-              dsimp only [x'] at hne hpay ⊢
-              fo_simp [negBranch, hx, realize_isVarNegSucc hx, hne, realize_isVarXSucc hx, hpay]
-              exact hneg
-        · refine ⟨varNeg (u pay0) x', .inr ⟨?_, hnext⟩⟩
-          rw [← FO.cnf.lit_false, relMap_on_tagged M false .negStep u (varNeg (u pay0) x') hm]
-          fo_simp [negBranch, hx, x', realize_isVarNegSucc hx]
-      · push Not at hx
-        refine tautology_clauseSatisfied M B u ?_ ?_
-        · rw [← FO.cnf.lit_true, relMap_on_tagged M true .negStep u (varX 0) hm]
-          fo_simp [posBranch, hx, realize_tautHalf]
-        · rw [← FO.cnf.lit_false, relMap_on_tagged M false .negStep u (varX 0) hm]
-          fo_simp [negBranch, hx, realize_tautHalf]
-    · by_cases hz : u pay1 = 0
-      · obtain ⟨y, ⟨hpos, hAy⟩ | ⟨hneg, hnAy⟩⟩ := hA (u pay0)
-        · refine ⟨varNeg (u pay0) (QFNumeric.maxFin M.size), .inl ⟨?_,
-            (hB_varNeg _ _).mpr (.inl ⟨y, hpos, hAy⟩)⟩⟩
-          rw [← FO.cnf.lit_true, relMap_on_tagged M true .goal u _ hm]
-          fo_simp [posBranch, hz, realize_isVarNegMax]
-        · refine ⟨varNeg (u pay0) (QFNumeric.maxFin M.size), .inl ⟨?_,
-            (hB_varNeg _ _).mpr (.inr ⟨y, hle_max y, hneg, hnAy⟩)⟩⟩
-          rw [← FO.cnf.lit_true, relMap_on_tagged M true .goal u _ hm]
-          fo_simp [posBranch, hz, realize_isVarNegMax]
-      · refine tautology_clauseSatisfied M B u ?_ ?_
-        · rw [← FO.cnf.lit_true, relMap_on_tagged M true .goal u (varX 0) hm]
-          fo_simp [posBranch, hz, realize_tautHalf]
-        · rw [← FO.cnf.lit_false, relMap_on_tagged M false .goal u (varX 0) hm]
-          fo_simp [negBranch, hz, realize_tautHalf]
-  · push Not at htag
-    exact tautology_clauseSatisfied M B u
-      ((relMap_on_untagged M true u (varX 0) htag).mpr rfl)
-      ((relMap_on_untagged M false u (varX 0) htag).mpr rfl)
+    · by_cases hp0 : B (varPos (u pay0) 0)
+      · obtain ⟨y, hy0, hpos, hAy⟩ := (hB_varPos (u pay0) 0).mp hp0
+        obtain rfl : y = 0 := Fin.ext (Nat.eq_zero_of_le_zero hy0)
+        exact hPos ⟨rfl, hpos⟩ ((hB_varX 0).mpr hAy)
+      · exact hNeg rfl hp0
+    · let x' := nextFin (u pay1) hact
+      by_cases hnext : B (varPos (u pay0) x')
+      · obtain ⟨y, hy_le, hpos, hAy⟩ := (hB_varPos (u pay0) x').mp hnext
+        by_cases hyle : y ≤ u pay1
+        · exact hPos (.inl rfl) ((hB_varPos (u pay0) (u pay1)).mpr ⟨y, hyle, hpos, hAy⟩)
+        · obtain rfl : y = x' := Fin.ext (Nat.le_antisymm hy_le (Nat.not_le.mp hyle))
+          exact hPos (.inr ⟨rfl, hpos⟩) ((hB_varX x').mpr hAy)
+      · exact hNeg rfl hnext
+    · by_cases hn0 : B (varNeg (u pay0) 0)
+      · rcases (hB_varNeg (u pay0) 0).mp hn0 with ⟨y, hpos, hAy⟩ | ⟨y, hy0, hneg, hnAy⟩
+        · exact hPos rfl ((hB_varPos _ _).mpr ⟨y, Nat.le_sub_one_of_lt y.isLt, hpos, hAy⟩)
+        · obtain rfl : y = 0 := Fin.ext (Nat.eq_zero_of_le_zero hy0)
+          exact hNeg (.inr ⟨rfl, hneg⟩) (mt (hB_varX 0).mp hnAy)
+      · exact hNeg (.inl rfl) hn0
+    · let x' := nextFin (u pay1) hact
+      by_cases hnext : B (varNeg (u pay0) x')
+      · rcases (hB_varNeg (u pay0) x').mp hnext with ⟨y, hpos, hAy⟩ | ⟨y, hy_le, hneg, hnAy⟩
+        · exact hPos rfl ((hB_varNeg _ _).mpr (.inl ⟨y, hpos, hAy⟩))
+        · by_cases hyle : y ≤ u pay1
+          · exact hPos rfl ((hB_varNeg _ _).mpr (.inr ⟨y, hyle, hneg, hnAy⟩))
+          · obtain rfl : y = x' := Fin.ext (Nat.le_antisymm hy_le (Nat.not_le.mp hyle))
+            exact hNeg (.inr ⟨rfl, hneg⟩) (mt (hB_varX x').mp hnAy)
+      · exact hNeg (.inl rfl) hnext
+    · obtain ⟨y, ⟨hpos, hAy⟩ | ⟨hneg, hnAy⟩⟩ := hA (u pay0)
+      · exact hPos rfl ((hB_varNeg _ _).mpr (.inl ⟨y, hpos, hAy⟩))
+      · exact hPos rfl ((hB_varNeg _ _).mpr (.inr ⟨y, Nat.le_sub_one_of_lt y.isLt, hneg, hnAy⟩))
+  · by_cases hB : B (varX 0)
+    · exact ⟨varX 0, .inl ⟨(relMap_of_not_active M hact true (varX 0)).mpr rfl, hB⟩⟩
+    · exact ⟨varX 0, .inr ⟨(relMap_of_not_active M hact false (varX 0)).mpr rfl, hB⟩⟩
 
-/-- A satisfying assignment of the image satisfies a literal of the clause with tag `t` at payload
-`(c, x)`, read through that tag's branch formulas. -/
-private theorem exists_branch_of_satisfies (M : Structure FO.cnf)
+/-- A satisfying assignment of the image satisfies some literal of an active tagged clause at
+payload `(c, x)`, read through `activeLit`. -/
+private theorem exists_activeLit_of_satisfies (M : Structure FO.cnf)
     {B : (Fin (3 + 2) → Fin M.size) → Prop}
     (hB : letI := satToThreeSATInterpretation.tupleStructure M; FO.cnf.Satisfies B)
-    (t : ThreeSATTag) (c x : Fin M.size) :
-    ∃ u : Fin (3 + 2) → Fin M.size, u pay0 = c ∧ u pay1 = x ∧ ∃ v,
-      ((posBranch t).toFormula.Realize (fun p : Fin 2 × Fin (3 + 2) => (![u, v] p.1) p.2) ∧
-          B v) ∨
-        ((negBranch t).toFormula.Realize (fun p : Fin 2 × Fin (3 + 2) => (![u, v] p.1) p.2) ∧
-          ¬ B v) := by
+    (t : ThreeSATTag) (c x : Fin M.size) (hact : tagActive t x) :
+    ∃ v, (activeLit M t c x hact true v ∧ B v) ∨
+      (activeLit M t c x hact false v ∧ ¬ B v) := by
   let _ := satToThreeSATInterpretation.tupleStructure M
   let u := mkTagged (tagCode t) ![c, x]
   have hm : MatchBinaryTag (tagCode t) u := (matchBinaryTag_mkTagged _ _ _).mpr rfl
-  refine ⟨u, mkTagged_payload _ ![c, x] 0, mkTagged_payload _ ![c, x] 1, ?_⟩
+  have h0 : u pay0 = c := mkTagged_payload _ ![c, x] 0
+  have h1 : u pay1 = x := mkTagged_payload _ ![c, x] 1
   obtain ⟨v, ⟨hp, hBv⟩ | ⟨hn, hnBv⟩⟩ := hB u
-  · rw [← FO.cnf.lit_true, relMap_on_tagged M true t u v hm] at hp
-    exact ⟨v, .inl ⟨hp, hBv⟩⟩
-  · rw [← FO.cnf.lit_false, relMap_on_tagged M false t u v hm] at hn
-    exact ⟨v, .inr ⟨hn, hnBv⟩⟩
-
-/-- Position `k` of a chain is not the last one when `k + 1` is a position. -/
-private theorem exists_nextFin_eq {n : ℕ} [Fact (2 ≤ n)] {k : ℕ} (hk : k + 1 < n) {x : Fin n}
-    (hx : x.val = k) : ∃ hmax : x ≠ QFNumeric.maxFin n, nextFin x hmax = ⟨k + 1, hk⟩ := by
-  have hmax : x ≠ QFNumeric.maxFin n := fun h => by
-    have hv := congrArg Fin.val h
-    change x.val = n - 1 at hv
-    omega
-  exact ⟨hmax, Fin.ext (congrArg (· + 1) hx)⟩
+  · exact ⟨v, .inl ⟨(relMap_of_active M hm h0 h1 hact true v).mp hp, hBv⟩⟩
+  · exact ⟨v, .inr ⟨(relMap_of_active M hm h0 h1 hact false v).mp hn, hnBv⟩⟩
 
 private theorem satisfiable_of_satisfiable_satToThreeSAT (M : Structure FO.cnf)
     (h : letI := satToThreeSATInterpretation.tupleStructure M;
@@ -713,69 +524,44 @@ private theorem satisfiable_of_satisfiable_satToThreeSAT (M : Structure FO.cnf)
     intro k
     induction k with
     | zero =>
-      intro hk hBp
-      obtain ⟨u, hu0, hu1, v, ⟨hp, hBv⟩ | ⟨hn, hnBv⟩⟩ :=
-        exists_branch_of_satisfies M hB .posStart c 0
-      · fo_simp [posBranch, hu0, hu1, realize_isVarXZero] at hp
-        obtain ⟨rfl, hrel⟩ := hp
-        exact ⟨0, .inl ⟨hrel, hBv⟩⟩
-      · fo_simp [negBranch, hu0, hu1, realize_isVarPosZero] at hn
-        subst hn
-        exact False.elim (hnBv hBp)
+      intro _ hBp
+      obtain ⟨v, ⟨⟨rfl, hrel⟩, hBv⟩ | ⟨rfl, hnBv⟩⟩ :=
+        exists_activeLit_of_satisfies M hB .posStart c 0 rfl
+      · exact ⟨0, .inl ⟨hrel, hBv⟩⟩
+      · exact False.elim (hnBv hBp)
     | succ k ih =>
       intro hk hBp
-      obtain ⟨u, hu0, hu1, v, hlit⟩ := exists_branch_of_satisfies M hB .posStep c ⟨k, by omega⟩
-      obtain ⟨hx_u, hnext_eq⟩ := exists_nextFin_eq hk (congrArg Fin.val hu1)
-      rcases hlit with ⟨hp, hBv⟩ | ⟨hn, hnBv⟩
-      · fo_simp [posBranch, hu0, hx_u, realize_isVarPosSame, realize_isVarXSucc hx_u] at hp
-        rcases hp with rfl | ⟨_, rfl, hrel⟩
-        · rw [hu1] at hBv
-          exact ih (by omega) hBv
-        · rw [hnext_eq] at hBv hrel
-          have hpay : (varX (⟨k + 1, hk⟩ : Fin M.size)) pay1 = ⟨k + 1, hk⟩ :=
-            mkTagged_payload (tagCode .posStart) ![0, ⟨k + 1, hk⟩] 1
-          rw [hpay] at hrel
-          exact ⟨⟨k + 1, hk⟩, .inl ⟨hrel, hBv⟩⟩
-      · fo_simp [negBranch, hu0, hx_u, realize_isVarPosSucc hx_u, hnext_eq] at hn
-        subst hn
-        exact False.elim (hnBv hBp)
+      have hmax : (⟨k, by omega⟩ : Fin M.size) ≠ QFNumeric.maxFin M.size :=
+        Fin.ne_of_val_ne (Nat.ne_of_lt (Nat.lt_sub_of_add_lt hk))
+      obtain ⟨v, ⟨rfl | ⟨rfl, hrel⟩, hBv⟩ | ⟨rfl, hnBv⟩⟩ :=
+        exists_activeLit_of_satisfies M hB .posStep c ⟨k, by omega⟩ hmax
+      · exact ih (by omega) hBv
+      · exact ⟨⟨k + 1, hk⟩, .inl ⟨hrel, hBv⟩⟩
+      · exact False.elim (hnBv hBp)
   have hneg_chain : ∀ k : ℕ, (hk : k < M.size) → B (varNeg c ⟨k, hk⟩) →
       FO.cnf.ClauseSatisfied A c := by
     intro k
     induction k with
     | zero =>
-      intro hk hBn
-      obtain ⟨u, hu0, hu1, v, ⟨hp, hBv⟩ | ⟨hn, hnBv⟩⟩ :=
-        exists_branch_of_satisfies M hB .bridge c 0
-      · fo_simp [posBranch, hu0, hu1, realize_isVarPosMax] at hp
-        subst hp
-        exact hpos_chain (M.size - 1) (NumericFunction.index_lt M.size_ge_two .max) hBv
-      · fo_simp [negBranch, hu0, hu1, realize_isVarNegZero, realize_isVarXZero] at hn
-        rcases hn with rfl | ⟨_, rfl, hrel⟩
-        · exact False.elim (hnBv hBn)
-        · exact ⟨0, .inr ⟨hrel, hnBv⟩⟩
+      intro _ hBn
+      obtain ⟨v, ⟨rfl, hBv⟩ | ⟨rfl | ⟨rfl, hrel⟩, hnBv⟩⟩ :=
+        exists_activeLit_of_satisfies M hB .bridge c 0 rfl
+      · exact hpos_chain (M.size - 1) (NumericFunction.index_lt M.size_ge_two .max) hBv
+      · exact False.elim (hnBv hBn)
+      · exact ⟨0, .inr ⟨hrel, hnBv⟩⟩
     | succ k ih =>
       intro hk hBn
-      obtain ⟨u, hu0, hu1, v, hlit⟩ := exists_branch_of_satisfies M hB .negStep c ⟨k, by omega⟩
-      obtain ⟨hx_u, hnext_eq⟩ := exists_nextFin_eq hk (congrArg Fin.val hu1)
-      rcases hlit with ⟨hp, hBv⟩ | ⟨hn, hnBv⟩
-      · fo_simp [posBranch, hu0, hx_u, realize_isVarNegSame] at hp
-        subst hp
-        rw [hu1] at hBv
-        exact ih (by omega) hBv
-      · fo_simp [negBranch, hu0, hx_u, realize_isVarNegSucc hx_u, realize_isVarXSucc hx_u,
-          hnext_eq] at hn
-        rcases hn with rfl | ⟨_, rfl, hrel⟩
-        · exact False.elim (hnBv hBn)
-        · have hpay : (varX (⟨k + 1, hk⟩ : Fin M.size)) pay1 = ⟨k + 1, hk⟩ :=
-            mkTagged_payload (tagCode .posStart) ![0, ⟨k + 1, hk⟩] 1
-          rw [hpay] at hrel
-          exact ⟨⟨k + 1, hk⟩, .inr ⟨hrel, hnBv⟩⟩
-  obtain ⟨u, hu0, hu1, v, ⟨hp, hBv⟩ | ⟨hn, -⟩⟩ := exists_branch_of_satisfies M hB .goal c 0
-  · fo_simp [posBranch, hu0, hu1, realize_isVarNegMax] at hp
-    subst hp
-    exact hneg_chain (M.size - 1) (NumericFunction.index_lt M.size_ge_two .max) hBv
-  · fo_simp [negBranch, hu1] at hn
+      have hmax : (⟨k, by omega⟩ : Fin M.size) ≠ QFNumeric.maxFin M.size :=
+        Fin.ne_of_val_ne (Nat.ne_of_lt (Nat.lt_sub_of_add_lt hk))
+      obtain ⟨v, ⟨rfl, hBv⟩ | ⟨rfl | ⟨rfl, hrel⟩, hnBv⟩⟩ :=
+        exists_activeLit_of_satisfies M hB .negStep c ⟨k, by omega⟩ hmax
+      · exact ih (by omega) hBv
+      · exact False.elim (hnBv hBn)
+      · exact ⟨⟨k + 1, hk⟩, .inr ⟨hrel, hnBv⟩⟩
+  obtain ⟨v, ⟨rfl, hBv⟩ | ⟨hfalse, -⟩⟩ :=
+    exists_activeLit_of_satisfies M hB .goal c 0 rfl
+  · exact hneg_chain (M.size - 1) (NumericFunction.index_lt M.size_ge_two .max) hBv
+  · exact hfalse.elim
 
 end SatToThreeSAT
 

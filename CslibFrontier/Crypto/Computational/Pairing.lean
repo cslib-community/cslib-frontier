@@ -66,6 +66,8 @@ Diffie–Hellman key exchange ([BonehShoup2023], Sections 15.4–15.6 and 15.8) 
 
 ## Main results
 
+* `Cslib.Crypto.PairingGroupFamily.pair_right_generator_injective`: pairing with `g₁` is
+  injective on `G₀`.
 * `Cslib.Crypto.PairingGroupFamily.computableInPolyTime_encode_pair`: `fun_prop` certificate showing
   that the encoded pairing of polynomial-time computed elements is computable in polynomial time
   (original infrastructure).
@@ -121,7 +123,7 @@ structure Companion (F : PrimeOrderGroupFamily) where
     ComputableInPolyTime add (encDescBitsPair F.encDesc) encBits
   /-- Multiplication by a binary natural number is computable in polynomial time. -/
   computableInPolyTime_smul :
-    ComputableInPolyTime smul (encPair F.encDesc (encPair encNat encBits)) encBits
+    ComputableInPolyTime smul (encProd F.encDesc (encProd encNat encBits)) encBits
 
 attribute [instance] Companion.addCommGroup Companion.module
 
@@ -350,6 +352,16 @@ theorem pair_smul_generator_smul_generator {d : P.G₀.Desc} (α β : ZMod (P.G�
 theorem pair_generator_ne_zero {d : P.G₀.Desc} :
     P.pair d (P.G₀.generator d) (P.G₁.generator d) ≠ 0 :=
   P.pair_generator d ▸ P.GT.generator_ne_zero d
+
+/-- **Non-degeneracy / unique-pairing rule**: pairing with `g₁` is injective on `G₀`
+(`e(σ₁, g₁) = e(σ₂, g₁) ↔ σ₁ = σ₂`). -/
+theorem pair_right_generator_injective (d : P.G₀.Desc) :
+    Function.Injective (fun σ : P.G₀.Carrier d => P.pair d σ (P.G₁.generator d)) := by
+  intro σ₁ σ₂ h
+  obtain ⟨a₁, rfl⟩ := P.G₀.smul_generator_surjective d σ₁
+  obtain ⟨a₂, rfl⟩ := P.G₀.smul_generator_surjective d σ₂
+  simp only [map_smul, LinearMap.smul_apply, P.pair_generator] at h
+  rw [P.GT.toFamily.smul_generator_injective d h]
 
 /-- The encoded pairing of computed elements. -/
 @[fun_prop] theorem computableInPolyTime_encode_pair {α : Type} {enc : α ↪ List Bool}

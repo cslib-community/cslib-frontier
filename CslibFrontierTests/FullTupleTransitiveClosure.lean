@@ -58,7 +58,7 @@ example : ¬ TC.Positive (pairs.onTCSentence reach.neg) true := fun h =>
 /-- A reflexive closure query holds on every canonical structure after pullback. -/
 example {n : ℕ} [Fact (2 ≤ n)] [Language.graph.Structure (Fin n)] :
     (pairs.onTCSentence (TC.tc emptyBody (TC.pair ![max _] ![max _]))).Realize
-      (M := Fin n) TC.interpretation Operator.RelEnv.empty Empty.elim := by
+      (M := Fin n) TC.interpretation ScopedEnv.empty Empty.elim := by
   rw [pairs.realize_onTCSentence (by decide)]
   let := pairs.inputStructure (n := n)
   let : Fact (2 ≤ n ^ 2) := ⟨FullTupleInterpretation.two_le_pow (n := n) (by decide)⟩
@@ -67,7 +67,7 @@ example {n : ℕ} [Fact (2 ≤ n)] [Language.graph.Structure (Fin n)] :
 /-- Without edges, `max` is not reachable from `0`, before or after pullback. -/
 example {n : ℕ} [Fact (2 ≤ n)] [Language.graph.Structure (Fin n)] :
     ¬ (pairs.onTCSentence (TC.tc emptyBody (TC.pair ![zero _] ![max _]))).Realize
-      (M := Fin n) TC.interpretation Operator.RelEnv.empty Empty.elim := by
+      (M := Fin n) TC.interpretation ScopedEnv.empty Empty.elim := by
   rw [pairs.realize_onTCSentence (by decide)]
   let := pairs.inputStructure (n := n)
   let : Fact (2 ≤ n ^ 2) := ⟨FullTupleInterpretation.two_le_pow (n := n) (by decide)⟩

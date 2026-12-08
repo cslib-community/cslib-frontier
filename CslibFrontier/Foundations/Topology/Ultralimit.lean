@@ -1,0 +1,248 @@
+/-
+Copyright (c) 2026 Vincent Liew. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Vincent Liew
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Init
+public import Mathlib.Topology.MetricSpace.Cauchy
+public import Mathlib.Topology.MetricSpace.Basic
+public import Mathlib.Topology.Order.Compact
+public import Mathlib.Order.Filter.Ultrafilter.Defs
+public import Mathlib.Topology.Instances.Real.Lemmas
+import Mathlib.Order.Filter.AtTopBot.Basic
+
+/-!
+# Pointed ultralimits of metric spaces
+
+For a family of pseudometric spaces `X k` with base points `o k` and an ultrafilter `ω` on the
+index type, the *pointed ultralimit* (`Cslib.Ultralimit`) consists of the families `x k ∈ X k`
+at bounded distance from the base points, with distance `lim_ω |x_k y_k|`. Families at distance
+zero are identified. Bounded real families converge along an ultrafilter
+(`Cslib.Ultralimit.tendsto_ulim`), so the distance is defined and satisfies the triangle
+inequality in the limit.
+
+For a non-principal ultrafilter on ℕ (`(ω : Filter ℕ) ≤ atTop`), the ultralimit is complete
+(`Cslib.Ultralimit.completeSpace`). The proof is the usual diagonal argument: for a sequence `u`
+with `|u_n u_m| < 2^{-N}` for `n, m ≥ N`, the indices `k` at which the first `N` terms are
+`2^{-i}`-close are `ω`-large; at each `k` take the last `N ≤ k` with this property, and read the
+limit sequence from `u_N` there.
+
+Pointed ultralimits are among the closure properties of the classes of Hadamard spaces in
+[OpenAI2026HamiltonianPermanent, Sections 6 and 7]: the tangent cones of Section 7.4 are realized
+in ultralimits of rescaled spaces, and the cone of distance tables in the proof of Lemma 7.3 is
+closed because the class is closed under ultralimits.
+
+## Main definitions
+
+* `Cslib.Ultralimit.ulim`: the limit of a real sequence along an ultrafilter.
+* `Cslib.Ultralimit.Seq`: the sequences at bounded distance from the base points.
+* `Cslib.Ultralimit`: the pointed ultralimit, a metric space.
+* `Cslib.Ultralimit.mk`: the point of a bounded sequence.
+
+## Main results
+
+* `Cslib.Ultralimit.dist_mk`: the distance is the limit of the distances.
+* `Cslib.Ultralimit.completeSpace`: completeness for a non-principal ultrafilter.
+
+## References
+
+* [M. R. Bridson and A. Haefliger, *Metric Spaces of Non-Positive Curvature*, I.5.53 and
+  II.3.10][BridsonHaefliger1999]
+* [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Sections 6 and
+  7.4][OpenAI2026HamiltonianPermanent]
+-/
+
+public section
+
+open Filter Topology
+
+namespace Cslib
+
+variable {ι : Type*}
+
+namespace Ultralimit
+
+/-! ### Limits of bounded real sequences -/
+
+/-- The limit of a real sequence along an ultrafilter; for a bounded sequence it exists
+(`Cslib.Ultralimit.tendsto_ulim`). -/
+@[expose] noncomputable def ulim (ω : Ultrafilter ι) (f : ι → ℝ) : ℝ :=
+  limUnder (ω : Filter ι) f
+
+/-- **A bounded real sequence converges along an ultrafilter.** -/
+theorem tendsto_ulim (ω : Ultrafilter ι) {f : ι → ℝ} {C : ℝ} (hf : ∀ k, |f k| ≤ C) :
+    Tendsto f ω (𝓝 (ulim ω f)) := by
+  refine tendsto_nhds_limUnder ?_
+  obtain ⟨x, -, hx⟩ := (isCompact_Icc (a := -C) (b := C)).ultrafilter_le_nhds (ω.map f)
+    (by
+      rw [Ultrafilter.coe_map, le_principal_iff]
+      exact Filter.mem_map.2 (univ_mem' fun k => abs_le.1 (hf k)))
+  exact ⟨x, hx⟩
+
+theorem ulim_eq (ω : Ultrafilter ι) {f : ι → ℝ} {a : ℝ} (h : Tendsto f ω (𝓝 a)) :
+    ulim ω f = a :=
+  h.limUnder_eq
+
+/-! ### Bounded sequences -/
+
+variable {X : ι → Type*} [∀ k, PseudoMetricSpace (X k)]
+
+/-- The sequences at bounded distance from the base points `o`. -/
+@[expose] def Seq (_ω : Ultrafilter ι) (o : ∀ k, X k) : Type _ :=
+  {x : ∀ k, X k // ∃ C, ∀ k, dist (o k) (x k) ≤ C}
+
+variable {ω : Ultrafilter ι} {o : ∀ k, X k}
+
+namespace Seq
+
+/-- The distances of two bounded sequences are bounded. -/
+private theorem exists_bound (x y : Seq ω o) : ∃ C, ∀ k, |dist (x.val k) (y.val k)| ≤ C := by
+  obtain ⟨Cx, hx⟩ := x.property
+  obtain ⟨Cy, hy⟩ := y.property
+  refine ⟨Cx + Cy, fun k => ?_⟩
+  rw [abs_of_nonneg dist_nonneg]
+  linarith [dist_triangle_left (x.val k) (y.val k) (o k), hx k, hy k]
+
+private theorem tendsto_dist (x y : Seq ω o) :
+    Tendsto (fun k => dist (x.val k) (y.val k)) ω
+      (𝓝 (ulim ω fun k => dist (x.val k) (y.val k))) :=
+  tendsto_ulim ω (exists_bound x y).choose_spec
+
+/-- The distance of two bounded sequences, the limit of their distances. -/
+noncomputable instance : PseudoMetricSpace (Seq ω o) where
+  dist x y := ulim ω fun k => dist (x.val k) (y.val k)
+  dist_self x := by
+    refine ulim_eq ω ?_
+    simp only [dist_self]
+    exact tendsto_const_nhds
+  dist_comm x y := by
+    simp only [dist_comm (x.val _)]
+  dist_triangle x y z := by
+    exact le_of_tendsto_of_tendsto' (tendsto_dist x z) ((tendsto_dist x y).add (tendsto_dist y z))
+      fun k => dist_triangle _ _ _
+
+/-- A bound that holds `ω`-almost everywhere bounds the limit distance. -/
+private theorem dist_le_of_eventually {x y : Seq ω o} {c : ℝ}
+    (h : ∀ᶠ k in (ω : Filter ι), dist (x.val k) (y.val k) ≤ c) : dist x y ≤ c := by
+  change (ulim ω fun k => dist (x.val k) (y.val k)) ≤ c
+  exact le_of_tendsto (tendsto_dist x y) h
+
+/-- A distance below `c` in the limit is below `c` at `ω`-almost every index. -/
+private theorem eventually_dist_lt {x y : Seq ω o} {c : ℝ} (h : dist x y < c) :
+    ∀ᶠ k in (ω : Filter ι), dist (x.val k) (y.val k) < c := by
+  change (ulim ω fun k => dist (x.val k) (y.val k)) < c at h
+  exact (tendsto_dist x y).eventually (gt_mem_nhds h)
+
+/-- **Completeness.** For a non-principal ultrafilter, the bounded sequences form a complete
+space: the diagonal argument. -/
+private theorem completeSpace {X : ℕ → Type*} [∀ k, PseudoMetricSpace (X k)] {ω : Ultrafilter ℕ}
+    {o : ∀ k, X k} (hω : (ω : Filter ℕ) ≤ atTop) : CompleteSpace (Seq ω o) := by
+  classical
+  refine Metric.complete_of_convergent_controlled_sequences (fun N => (1 / 2 : ℝ) ^ N)
+    (fun N => by positivity) fun u hu => ?_
+  -- The indices at which the first `N` terms are close.
+  let A : ℕ → Set ℕ := fun N => {k | N ≤ k ∧ ∀ i j, i ≤ j → j ≤ N →
+    dist ((u i).val k) ((u j).val k) < (1 / 2 : ℝ) ^ i}
+  have hA : ∀ N, A N ∈ (ω : Filter ℕ) := by
+    intro N
+    have hge : {k | N ≤ k} ∈ (ω : Filter ℕ) := hω (mem_atTop N)
+    have hpairs : ∀ i j, i ≤ j → j ≤ N →
+        {k | dist ((u i).val k) ((u j).val k) < (1 / 2 : ℝ) ^ i} ∈ (ω : Filter ℕ) :=
+      fun i j hij _ => eventually_dist_lt (hu i i j le_rfl hij)
+    have hfin : {k | ∀ i j, i ≤ j → j ≤ N →
+        dist ((u i).val k) ((u j).val k) < (1 / 2 : ℝ) ^ i} ∈ (ω : Filter ℕ) := by
+      have : {k | ∀ i j, i ≤ j → j ≤ N →
+          dist ((u i).val k) ((u j).val k) < (1 / 2 : ℝ) ^ i} =
+          ⋂ i ∈ Finset.range (N + 1), ⋂ j ∈ Finset.range (N + 1),
+            {k | i ≤ j → dist ((u i).val k) ((u j).val k) < (1 / 2 : ℝ) ^ i} := by
+        ext k
+        simp only [Set.mem_ofPred_eq, Set.mem_iInter, Finset.mem_range]
+        exact ⟨fun h i _ j hj hij => h i j hij (Nat.lt_succ_iff.1 hj),
+          fun h i j hij hj => h i (Nat.lt_succ_of_le (hij.trans hj)) j (Nat.lt_succ_of_le hj) hij⟩
+      rw [this]
+      refine (Finset.iInter_mem_sets _).2 fun i _ => (Finset.iInter_mem_sets _).2 fun j hj => ?_
+      have hjN : j ≤ N := Nat.lt_succ_iff.1 (Finset.mem_range.1 hj)
+      by_cases hij : i ≤ j
+      · exact mem_of_superset (hpairs i j hij hjN) fun k hk _ => hk
+      · exact univ_mem' fun k h => absurd h hij
+    exact inter_mem hge hfin
+  -- The last `N ≤ k` at which the first `N` terms are close.
+  let n : ℕ → ℕ := fun k => Nat.findGreatest (fun N => k ∈ A N) k
+  have hA0 : ∀ k, k ∈ A 0 := fun k => ⟨Nat.zero_le k, fun i j hij hj => by
+    have hi : i = 0 := by omega
+    have hj0 : j = 0 := by omega
+    subst hi hj0
+    simp⟩
+  have hn : ∀ k, k ∈ A (n k) := fun k => Nat.findGreatest_spec (P := fun N => k ∈ A N)
+    (Nat.zero_le k) (hA0 k)
+  have hle : ∀ N k, k ∈ A N → N ≤ n k := fun N k hk =>
+    Nat.le_findGreatest hk.1 hk
+  -- The limit sequence.
+  have hbound : ∃ C, ∀ k, dist (o k) ((u (n k)).val k) ≤ C := by
+    obtain ⟨C, hC⟩ := (u 0).property
+    refine ⟨C + 1, fun k => ?_⟩
+    have h0 := (hn k).2 0 (n k) (Nat.zero_le _) le_rfl
+    simp only [pow_zero] at h0
+    linarith [dist_triangle (o k) ((u 0).val k) ((u (n k)).val k), hC k]
+  let q : Seq ω o := ⟨fun k => (u (n k)).val k, hbound⟩
+  refine ⟨q, Metric.tendsto_atTop.2 fun ε hε => ?_⟩
+  obtain ⟨N, hN⟩ := exists_pow_lt_of_lt_one hε (by norm_num : (1 / 2 : ℝ) < 1)
+  refine ⟨N + 1, fun M hM => ?_⟩
+  have hclose : dist (u M) q ≤ (1 / 2 : ℝ) ^ M := by
+    refine dist_le_of_eventually (Filter.mem_of_superset (hA M) fun k hk => ?_)
+    exact ((hn k).2 M (n k) (hle M k hk) le_rfl).le
+  calc dist (u M) q ≤ (1 / 2 : ℝ) ^ M := hclose
+    _ ≤ (1 / 2 : ℝ) ^ N := pow_le_pow_of_le_one (by norm_num) (by norm_num) (by omega)
+    _ < ε := hN
+
+end Seq
+
+end Ultralimit
+
+variable {X : ι → Type*} [∀ k, PseudoMetricSpace (X k)]
+
+/-- The *pointed ultralimit* of the spaces `X k` with base points `o k` along `ω`: the bounded
+sequences, with sequences at distance zero identified. -/
+@[expose] def Ultralimit (ω : Ultrafilter ι) (o : ∀ k, X k) : Type _ :=
+  SeparationQuotient (Ultralimit.Seq ω o)
+
+namespace Ultralimit
+
+variable {ω : Ultrafilter ι} {o : ∀ k, X k}
+
+noncomputable instance : MetricSpace (Ultralimit ω o) :=
+  inferInstanceAs (MetricSpace (SeparationQuotient (Seq ω o)))
+
+/-- The point of the ultralimit given by a bounded sequence. -/
+@[expose] noncomputable def mk (x : Seq ω o) : Ultralimit ω o := SeparationQuotient.mk x
+
+theorem mk_surjective : Function.Surjective (mk : Seq ω o → Ultralimit ω o) :=
+  SeparationQuotient.surjective_mk
+
+/-- **The distance in the ultralimit** is the limit of the distances. -/
+theorem dist_mk (x y : Seq ω o) :
+    dist (mk x) (mk y) = ulim ω fun k => dist (x.val k) (y.val k) :=
+  rfl
+
+theorem tendsto_dist_mk (x y : Seq ω o) :
+    Tendsto (fun k => dist (x.val k) (y.val k)) ω (𝓝 (dist (mk x) (mk y))) := by
+  rw [dist_mk]
+  exact Seq.tendsto_dist x y
+
+/-- The base point of the ultralimit. -/
+@[expose] noncomputable def base (ω : Ultrafilter ι) (o : ∀ k, X k) : Ultralimit ω o :=
+  mk ⟨o, 0, fun k => by simp⟩
+
+/-- **Completeness** of the pointed ultralimit for a non-principal ultrafilter. -/
+theorem completeSpace {X : ℕ → Type*} [∀ k, PseudoMetricSpace (X k)] {ω : Ultrafilter ℕ}
+    {o : ∀ k, X k} (hω : (ω : Filter ℕ) ≤ atTop) : CompleteSpace (Ultralimit ω o) :=
+  haveI := Seq.completeSpace (o := o) hω
+  inferInstanceAs (CompleteSpace (SeparationQuotient (Seq ω o)))
+
+end Ultralimit
+
+end Cslib

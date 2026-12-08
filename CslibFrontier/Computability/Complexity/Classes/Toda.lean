@@ -64,7 +64,7 @@ by a problem in `⊕P` about pairs of an instance and a random string, there are
 `#P` and a polynomial `p` such that bit `p (enc a).length` of `f a` is set exactly when `a` is in
 the problem. In the proof, `p` is one more than the polynomial length of the random strings. -/
 theorem exists_SharpP_testBit_of_mem_BPOp_ParityP {L : Set α}
-    (hL : L ∈ BPOp enc (ParityP (encPair enc encBits))) :
+    (hL : L ∈ BPOp enc (ParityP (encProd enc encBits))) :
     ∃ f ∈ SharpP enc, ∃ p : Polynomial ℕ, ∀ a, a ∈ L ↔ (f a).testBit (p.eval (enc a).length) := by
   obtain ⟨ρ, L', hL'P, hdec⟩ := hL
   obtain ⟨ζ, V, hV, hL'⟩ := mem_ParityP.1 hL'P
@@ -79,8 +79,8 @@ theorem exists_SharpP_testBit_of_mem_BPOp_ParityP {L : Set α}
         (ρ.eval (enc a).length + 1) * Zp.eval (enc a).length)) + 1 + 1 := by
     simp only [hpF, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_one]
   have hZlen (r : List Bool) (hr : r.length = ρ.eval (enc a).length) :
-      ζ.eval (encPair enc encBits (a, r)).length = Zp.eval (enc a).length := by
-    rw [length_encPair, hZp, Polynomial.eval_comp]
+      ζ.eval (encProd enc encBits (a, r)).length = Zp.eval (enc a).length := by
+    rw [length_encProd, hZp, Polynomial.eval_comp]
     simp [hr]
   obtain ⟨hyes, hno⟩ := hdec a
   dsimp only [BoundedErrorAt] at hyes hno
@@ -107,7 +107,7 @@ theorem exists_SharpP_testBit_of_mem_BPOp_ParityP {L : Set α}
 an instance and a random string is in `P^#P`. The program of the proof asks for one bit of a
 function in `#P`; membership in `PWithSharpPOracle` does not record the number of queries. -/
 theorem BPOp_ParityP_subset_PWithSharpPOracle :
-    BPOp enc (ParityP (encPair enc encBits)) ⊆ PWithSharpPOracle enc := fun _ hL =>
+    BPOp enc (ParityP (encProd enc encBits)) ⊆ PWithSharpPOracle enc := fun _ hL =>
   let ⟨_, hf, _, h⟩ := exists_SharpP_testBit_of_mem_BPOp_ParityP hL
   mem_PWithSharpPOracle_of_testBit hf h
 

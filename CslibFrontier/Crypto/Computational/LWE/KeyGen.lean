@@ -536,7 +536,7 @@ theorem computableInPolyTime_publicRowHead {inputs : α → SerializedKeyInputs}
     ((encSerializedKeyInputs_publicPart_polyTime hinputs).prod hi)
   have hproduct : ComputableInPolyTime
       (fun p : α × ℕ => ((inputs p.1).publicPart.getD (i p.1) []).getD p.2 0 *
-        (inputs p.1).secret.getD p.2 0) (encPair input encUnary) encNat :=
+        (inputs p.1).secret.getD p.2 0) (encProd input encUnary) encNat :=
     binary_mul'
       ((listGetD (encA := encNat) 0).comp
         ((hrow.comp (fst input encUnary)).prod (snd input encUnary)))
@@ -547,7 +547,7 @@ theorem computableInPolyTime_publicRowHead {inputs : α → SerializedKeyInputs}
     (mapWithInput (f := fun a j => ((inputs a).publicPart.getD (i a) []).getD j 0 *
       (inputs a).secret.getD j 0) (range.comp hn) hproduct)
   have hadd := (by fun_prop : ComputableInPolyTime (fun p : ℤ × ℤ => p.1 + p.2)
-    (encPair encIntBin encIntBin) encIntBin).comp
+    (encProd encIntBin encIntBin) encIntBin).comp
       ((intBin_natCast.comp hsum).prod
         ((listGetD (encA := encIntBin) 0).comp
           ((encSerializedKeyInputs_error_polyTime hinputs).prod hi)))
@@ -573,8 +573,8 @@ theorem computableInPolyTime_publicMatrixSerialized {inputs : α → SerializedK
       (((encSerializedKeyInputs_publicPart_polyTime hinputs).comp
         (fst input encUnary)).prod (snd input encUnary))
     have hentry := (listGetD (encA := encNat) 0).comp
-      ((hrow.comp (fst (encPair input encUnary) encUnary)).prod
-        (snd (encPair input encUnary) encUnary))
+      ((hrow.comp (fst (encProd input encUnary) encUnary)).prod
+        (snd (encProd input encUnary) encUnary))
     exact binary_mod.comp (hentry.prod (binary_pow' (const 2) (by fun_prop)))
 
 /-- Normalize and write the declared number of binary secret coordinates. -/
@@ -606,7 +606,7 @@ theorem computableInPolyTime_secretProductResidue {secretWord ciphertextWord : �
   have hterm : ComputableInPolyTime
       (fun p : α × ℕ => Cslib.Matrix.binaryEntry (n p.1 + 1) (w p.1) (ciphertextWord p.1)
         (i p.1) (p.2 + 1) * Cslib.Matrix.binaryEntry (n p.1) (w p.1) (secretWord p.1) 0 p.2)
-      (encPair input encUnary) encNat :=
+      (encProd input encUnary) encNat :=
     binary_mul'
       (matrixBinaryEntry (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop))
       (matrixBinaryEntry (by fun_prop) (by fun_prop) (by fun_prop) (const 0) (snd input encUnary))
@@ -630,7 +630,7 @@ theorem isPPTOn_keyGenSerialized
     (hm : ComputableInPolyTime m input encUnary)
     (hw : ComputableInPolyTime w input encUnary)
     (hη : ComputableInPolyTime η input encUnary) :
-    IsPPTOn input (encPair encBits encBits)
+    IsPPTOn input (encProd encBits encBits)
       (fun a => keyGenSerialized (n a) (m a) (w a) (η a)) := by
   have hsample := isPPTOn_sampleKeyInputsSerialized hn hm hw hη
   unfold keyGenSerialized

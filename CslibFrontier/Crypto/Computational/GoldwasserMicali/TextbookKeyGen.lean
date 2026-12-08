@@ -336,11 +336,11 @@ theorem isPPTOn_sampleNonresidueModPrime {α : Type} {input : α ↪ List Bool}
   have hcond := computableInPolyTime_isNonresidueModPrime hp1 ha
   have hyes : ComputableInPolyTime
       (fun pair : α × List Bool => (some (BitString.binaryValue pair.2) : Option ℕ))
-      (encProd input encBits) (encOption encNat) :=
+      (encProd input encBits) (encSilentOption encNat) :=
     (ComputableInPolyTime.optionSome encNat).comp ha
   have hattempt : ComputableInPolyTime
       (fun pair : α × List Bool => (qnrRejectionSpec (p pair.1)).attempt pair.2)
-      (encProd input encBits) (encOption encNat) :=
+      (encProd input encBits) (encSilentOption encNat) :=
     ComputableInPolyTime.ite hcond hyes (.const none)
   exact isPPTOn_sampleBlockCapped htrials hwidth hattempt (.const 1)
 

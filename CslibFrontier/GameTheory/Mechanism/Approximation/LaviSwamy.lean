@@ -13,7 +13,7 @@ public import Mathlib.Analysis.Convex.Hull
 public import Mathlib.Probability.ProbabilityMassFunction.Constructions
 public import Mathlib.Topology.Compactness.Compact
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
-import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.Simplex
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.FieldSimp
@@ -135,18 +135,6 @@ theorem expectedVal_dotProduct [Fintype κ] (p : PMF Ω) (embed : Ω → κ → 
   rw [Finset.sum_comm]
   exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
 
-/-- Convert a real probability vector on a finite type into a `PMF`. -/
-noncomputable def pmfOfRealWeights (μ : Ω → ℝ) (hnonneg : ∀ ω, 0 ≤ μ ω)
-    (hsum : ∑ ω : Ω, μ ω = 1) : PMF Ω :=
-  PMF.ofFintype (fun ω => ENNReal.ofReal (μ ω)) (by
-    rw [← ENNReal.ofReal_sum_of_nonneg (fun ω _ => hnonneg ω), hsum, ENNReal.ofReal_one])
-
-@[simp]
-theorem pmfOfRealWeights_toReal (μ : Ω → ℝ) (hnonneg : ∀ ω, 0 ≤ μ ω)
-    (hsum : ∑ ω : Ω, μ ω = 1) (ω : Ω) :
-    (pmfOfRealWeights μ hnonneg hsum ω).toReal = μ ω := by
-  simp only [pmfOfRealWeights, PMF.ofFintype_apply, ENNReal.toReal_ofReal (hnonneg ω)]
-
 end ExpectedVal
 
 /-! ### Carr–Vempala / Lavi–Swamy Convex Decomposition Lemma -/
@@ -191,9 +179,10 @@ theorem exists_convex_decomposition_of_integralityGap (embed : Ω → κ → ℝ
     linarith
   have hsum : ∑ ω : Ω, μ ω = 1 := by
     simpa only [mulVec, dotProduct, A, b, Sum.elim_inr, one_mul] using congr_fun hAμ (.inr ())
-  refine ⟨pmfOfRealWeights μ hμ_nonneg hsum, funext fun k => ?_⟩
+  refine ⟨Cslib.Probability.PMF.ofRealWeights (w := μ) ⟨hμ_nonneg, hsum⟩, funext fun k => ?_⟩
   simpa only [mulVec, dotProduct, A, b, Sum.elim_inl, Finset.sum_apply, Pi.smul_apply,
-    smul_eq_mul, pmfOfRealWeights_toReal, mul_comm _ (μ _)] using congr_fun hAμ (.inl k)
+    smul_eq_mul, Cslib.Probability.PMF.ofRealWeights_toReal, mul_comm _ (μ _)] using
+    congr_fun hAμ (.inl k)
 
 omit [Fintype Ω] in
 /-- The scaled fractional point `(1 / α) • x` lies in `convexHull ℝ (Set.range embed)` whenever

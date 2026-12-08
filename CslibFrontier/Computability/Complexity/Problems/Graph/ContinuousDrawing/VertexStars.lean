@@ -14,11 +14,11 @@ import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Cert
 import CslibFrontier.Foundations.Geometry.ArcStar
 import CslibFrontier.Foundations.Geometry.ComplementLogarithm
 import CslibFrontier.Foundations.Geometry.Polygonal.AnnularPaths
+import CslibFrontier.Foundations.Topology.ClosedBallSeparation
 import CslibFrontier.Foundations.Topology.FirstContact
 import CslibFrontier.Foundations.Topology.RelativeComponents
 import Mathlib.Algebra.Order.Field.Pi
 import Mathlib.Analysis.Normed.Module.Convex
-import Mathlib.Analysis.Normed.Module.RCLike.Real
 import Mathlib.Topology.Subpath
 
 /-!
@@ -158,12 +158,6 @@ private theorem IsEmbedding.endArcs_disjoint_with_access (h : D.IsEmbedding)
   · exact endArc_avoids_center h hv b ht (endArc_meet h b a hab.symm t u he)
   · exact hp u hu (he ▸ endArc_mem_support b t)
   · exact hij rfl
-
-private theorem radius_lt_of_closedBall_subset_ball {z : ℂ} {r ε : ℝ} (hε : 0 ≤ ε)
-    (h : closedBall z r ⊆ ball z ε) : r < ε := by
-  obtain ⟨w, hw⟩ := (NormedSpace.sphere_nonempty (E := ℂ) (x := z)).mpr hε
-  have hdist := mem_sphere.mp hw
-  exact lt_of_not_ge fun hle => (mem_ball.mp (h (mem_closedBall.mpr (hdist.trans_le hle)))).ne hdist
 
 private theorem exists_stable_path_contact_order {z : ℂ} {x : Fin 3 → ℂ}
     (p : ∀ i, Path z (x i))

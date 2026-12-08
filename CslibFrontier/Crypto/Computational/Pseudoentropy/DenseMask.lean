@@ -59,14 +59,14 @@ allows arbitrary choices of index in the proof without supplying that choice to 
 theorem HasGapWithAdvice.eventually_exists_indexed_mask {pair : SamplablePair} {gap : ℕ → ℝ}
     {advice : ℕ → List Bool} (hpair : pair.HasGapWithAdvice gap advice)
     (test : ℕ × List Bool → ℕ → List (List Bool × Bool) → ProbComp Bool)
-    (htest : IsPPTOn (encPair (encPair (encPair encUnary encBits) encUnary)
+    (htest : IsPPTOn (encProd (encProd (encProd encUnary encBits) encUnary)
       encLabeledSamples) encBool
         (fun ((a, i), samples) => test a i samples))
     {candidates count densityBound inverseGap : ℕ → ℕ} {numerator : ℕ → ℕ → ℕ}
     (hcandidates : ComputableInPolyTime candidates encUnary encUnary)
     (hcount : ComputableInPolyTime count encUnary encUnary)
     (hnumerator : ComputableInPolyTime (fun input => numerator input.1 input.2)
-      (encPair encUnary encUnary) encUnary)
+      (encProd encUnary encUnary) encUnary)
     (hdensity : ComputableInPolyTime densityBound encUnary encUnary)
     (hinverseGap : ComputableInPolyTime inverseGap encUnary encUnary)
     (hgap : ∀ n, 0 < inverseGap n) :
@@ -89,7 +89,7 @@ theorem HasGapWithAdvice.eventually_exists_indexed_mask {pair : SamplablePair} {
   classical
   let source : ℕ → ProbComp (List Bool × Bool) := fun n => (fun value : pair.Observation n × Bool =>
     (pair.encode n value.1, value.2)) <$> pair.latentSample n
-  have hsource : IsPPTOn encUnary (encPair encBits encBool) source :=
+  have hsource : IsPPTOn encUnary (encProd encBits encBool) source :=
     pair.efficient.congr fun n => by
       simp only [source, pair.eval_sample, ProbComp.eval_map, pair.eval_latentSample]
   obtain ⟨sizeCoeff, sizeDegree, hsize⟩ := hsource.length_le
@@ -102,7 +102,7 @@ theorem HasGapWithAdvice.eventually_exists_indexed_mask {pair : SamplablePair} {
     have h := hsize n (pair.encode n value.1, value.2)
       (by simpa only [source, ProbComp.eval_map, pair.eval_latentSample] using
         (PMF.mem_support_map_iff _ _ _).mpr ⟨value, hvalue, rfl⟩)
-    simp only [length_encPair, encBits, Function.Embedding.refl_apply,
+    simp only [length_encProd, encBits, Function.Embedding.refl_apply,
       encBool_apply, List.length_singleton,
       encUnary_apply, List.length_replicate] at h
     dsimp only [width]
@@ -110,11 +110,11 @@ theorem HasGapWithAdvice.eventually_exists_indexed_mask {pair : SamplablePair} {
   obtain ⟨c, d, evaluate, hevaluate, hrealize⟩ :=
     SequenceLearner.exists_evaluator
       (test := fun input : (ℕ × List Bool) × ℕ => test input.1 input.2) htest
-  let base := encPair (encPair encUnary encBits) encUnary
+  let base := encProd (encProd encUnary encBits) encUnary
   let params := fun (a : ℕ × List Bool) (i : ℕ) =>
     SequenceLearner.parameters a.1 (numerator a.1 i) (densityBound a.1) (inverseGap a.1)
       (SavedPrediction.codeBound (base (a, i)).length (count a.1) c d (width a.1) + 1)
-  have hn_base := (ComputableInPolyTime.fst (encPair encUnary encBits) encUnary).fst'
+  have hn_base := (ComputableInPolyTime.fst (encProd encUnary encBits) encUnary).fst'
   have hparams : ComputableInPolyTime (fun input : (ℕ × List Bool) × ℕ =>
       params input.1 input.2) base Parameters.encoding :=
     SequenceLearner.isPolyTime_parameters hn_base
@@ -133,7 +133,7 @@ theorem HasGapWithAdvice.eventually_exists_indexed_mask {pair : SamplablePair} {
       (inverseGap a.1) (params a i) observation
   have h1 := ComputableInPolyTime.fst base encBits
   have hn_adv := h1.fst'.fst'
-  have hadversary : IsPPTOn (encPair base encBits) encBool
+  have hadversary : IsPPTOn (encProd base encBits) encBool
       (fun input => adversary input.1.1 input.1.2 input.2) :=
     SequenceLearner.isPPTOn_predict c d hevaluate (hsource.preprocess hn_adv)
       (h1.trans (.of_eq fun _ => rfl)) (.snd base encBits) (hn_adv.trans hcount)
@@ -229,7 +229,7 @@ bounded below by the configured dyadic rate. The statement exposes no boosting s
 theorem HasGapWithAdvice.eventually_exists_mask {pair : SamplablePair} {gap : ℕ → ℝ}
     {advice : ℕ → List Bool} (hpair : pair.HasGapWithAdvice gap advice)
     (test : ℕ × List Bool → List (List Bool × Bool) → ProbComp Bool)
-    (htest : IsPPTOn (encPair (encPair encUnary encBits) encLabeledSamples) encBool
+    (htest : IsPPTOn (encProd (encProd encUnary encBits) encLabeledSamples) encBool
         (fun input => test input.1 input.2))
     {count numerator densityBound inverseGap : ℕ → ℕ}
     (hcount : ComputableInPolyTime count encUnary encUnary)
@@ -252,8 +252,8 @@ theorem HasGapWithAdvice.eventually_exists_mask {pair : SamplablePair} {gap : �
           (ProbComp.eval (OracleComp.replicate (count n) (maskedSample (pair.latentSample n)
             (fun value => pair.encode n value.1) Prod.snd mask) >>= test (n, advice n))) : ℝ) <
               (dyadicSize (count n) : ℝ) / inverseGap n := by
-  have hp1 := ComputableInPolyTime.fst (encPair (encPair encUnary encBits) encUnary)
-    (encList (encPair encBits encBool))
+  have hp1 := ComputableInPolyTime.fst (encProd (encProd encUnary encBits) encUnary)
+    (encList (encProd encBits encBool))
   have htest' := htest.preprocess (hp1.fst'.prod (.snd _ _))
   have hnum' := (ComputableInPolyTime.fst encUnary encUnary).trans hnumerator
   have h := hpair.eventually_exists_indexed_mask (fun a _ => test a) htest'

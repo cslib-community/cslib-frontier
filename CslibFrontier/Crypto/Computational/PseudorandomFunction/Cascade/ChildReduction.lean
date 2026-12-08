@@ -110,18 +110,18 @@ private abbrev ChallengeCall := ChallengeParameters × (ℕ × List Bool) × Cas
 
 /-- The parameters, framed child request and current state. -/
 private abbrev encChallengeCall : ChallengeCall ↪ List Bool :=
-  encPair encChallengeParameters (encPair encCascadeChildRequest encChallengeState)
+  encProd encChallengeParameters (encProd encCascadeChildRequest encChallengeState)
 
 private theorem isOraclePPTOn_challengeHandler {family : List Bool → List Bool → List Bool}
     (hEval : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits) :
-    IsOraclePPTOn encChallengeCall (encPair encBits encChallengeState)
+      (encProd encBits encBits) encBits) :
+    IsOraclePPTOn encChallengeCall (encProd encBits encChallengeState)
       (fun x : ChallengeCall => cascadeChildChallengeHandler family x.1.width x.1.security
         x.1.count x.1.selected x.1.keys x.2.1 x.2.2) := by
   let hparams := ComputableInPolyTime.fst encChallengeParameters
-    (encPair encCascadeChildRequest encChallengeState)
+    (encProd encCascadeChildRequest encChallengeState)
   let hrequestState := ComputableInPolyTime.snd encChallengeParameters
-    (encPair encCascadeChildRequest encChallengeState)
+    (encProd encCascadeChildRequest encChallengeState)
   let hchannel := hrequestState.fst'.fst'
   let hchannelBin := ComputableInPolyTime.unary_to_binary.comp hchannel
   let hstate := hrequestState.snd'
@@ -145,9 +145,9 @@ private theorem isOraclePPTOn_challengeHandler {family : List Bool → List Bool
   · have hsample := IsPPTOn.memoize (compute := fun (x : ChallengeCall) (_ : ℕ × List Bool) =>
         BitString.sampleList x.1.security) hn.sampleList (hchannel.prod hblock) hcache
     let hin := ComputableInPolyTime.fst encChallengeCall
-      (encPair encBits (encMemoCache encCascadeChildRequest encBits))
+      (encProd encBits (encMemoCache encCascadeChildRequest encBits))
     let hout := ComputableInPolyTime.snd encChallengeCall
-      (encPair encBits (encMemoCache encCascadeChildRequest encBits))
+      (encProd encBits (encMemoCache encCascadeChildRequest encBits))
     simpa only [ProbOracleComp.sample_map, bind_pure_comp] using
       (hsample.isOraclePPTOn (Operation := Unit)).map_with
         (f := fun x out =>
@@ -195,18 +195,18 @@ private theorem challengeHandler_bounds (family : List Bool → List Bool → Li
         (fun word hw => by simpa only [encBits_apply] using
           (BitString.length_of_mem_support_uniformList hw).le) (reply, cache) hcache
       refine ⟨hwidth', hreply, ?_⟩
-      simp only [encChallengeState_apply, length_encPair, encUnary_apply, List.length_replicate,
+      simp only [encChallengeState_apply, length_encProd, encUnary_apply, List.length_replicate,
         encCascadeChildRequest, encBits_apply, BitString.length_listRow] at hgrowth ⊢
       omega
     · split at hresult
       · obtain ⟨reply, _, hreply⟩ := OracleComp.mem_supportWith_bind_iff.mp hresult
         obtain rfl := OracleComp.eq_of_mem_supportWith_pure hreply
         refine ⟨hwidth, List.length_take_le _ _, ?_⟩
-        simp only [encChallengeState_apply, length_encPair, encUnary_apply, List.length_replicate]
+        simp only [encChallengeState_apply, length_encProd, encUnary_apply, List.length_replicate]
         omega
       · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hresult
         refine ⟨hwidth, List.length_take_le _ _, ?_⟩
-        simp only [encChallengeState_apply, length_encPair, encUnary_apply, List.length_replicate]
+        simp only [encChallengeState_apply, length_encProd, encUnary_apply, List.length_replicate]
         omega
   · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hresult
     exact ⟨hwidth, Nat.zero_le _, Nat.le_add_right _ _⟩
@@ -228,8 +228,8 @@ private def decodeChildRequest (word : List Bool) : ℕ × List Bool :=
 private theorem decodeChildRequest_encode (request : ℕ × List Bool) :
     decodeChildRequest (encCascadeChildRequest request) = request := by
   rcases request with ⟨channel, block⟩
-  simp only [decodeChildRequest, encCascadeChildRequest, undelimit_encPair,
-    dropDelimited_encPair_encBits, encUnary_apply, List.length_replicate]
+  simp only [decodeChildRequest, encCascadeChildRequest, undelimit_encProd,
+    dropDelimited_encProd_encBits, encUnary_apply, List.length_replicate]
 
 private def forwardChildRequest (request : ℕ × List Bool) : WordOracleComp Unit (List Bool) :=
   ProbOracleComp.query ((), encCascadeChildRequest request)
@@ -237,26 +237,26 @@ private def forwardChildRequest (request : ℕ × List Bool) : WordOracleComp Un
 private theorem isOraclePPTOn_challengeAt {α : Type} {input : α ↪ List Bool}
     {program : α → WordOracleComp ℕ Bool} {family : List Bool → List Bool → List Bool}
     (hEval : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hprogram : IsOraclePPTOn input encBool
       (fun a => ProbOracleComp.simulate forwardChildRequest (program a))) :
-    IsOraclePPTOn (encPair input encChallengeParameters) encBool (fun x : α × ChallengeParameters =>
+    IsOraclePPTOn (encProd input encChallengeParameters) encBool (fun x : α × ChallengeParameters =>
       cascadeChildChallengeAtProgram family x.2.width x.2.security x.2.count
         x.2.selected x.2.keys (program x.1)) := by
-  let encCaller := encPair input encChallengeParameters
+  let encCaller := encProd input encChallengeParameters
   let encCall := encHandlerCall encCaller (encFinEnum Unit) encChallengeState
   let params := ComputableInPolyTime.snd input encChallengeParameters
   let hparams := params.comp (ComputableInPolyTime.fst encCaller
-    (encPair (encPair (encFinEnum Unit) encBits) encChallengeState))
+    (encProd (encProd (encFinEnum Unit) encBits) encChallengeState))
   let hrequestState := ComputableInPolyTime.snd encCaller
-    (encPair (encPair (encFinEnum Unit) encBits) encChallengeState)
+    (encProd (encProd (encFinEnum Unit) encBits) encChallengeState)
   let hword := hrequestState.fst'.snd'
   let hdecode := ((ComputableInPolyTime.undelimit.comp hword).length_bits_comp).prod
     (ComputableInPolyTime.dropDelimited.comp hword)
   let handler (x : α × ChallengeParameters) (request : Unit × List Bool) state :=
     cascadeChildChallengeHandler family x.2.width x.2.security x.2.count x.2.selected
       x.2.keys (decodeChildRequest request.2) state
-  have hhandler : IsOraclePPTOn encCall (encPair encBits encChallengeState)
+  have hhandler : IsOraclePPTOn encCall (encProd encBits encChallengeState)
       (fun x => handler x.1 x.2.1 x.2.2) :=
     (isOraclePPTOn_challengeHandler hEval).preprocess (hparams.prod
       (hdecode.prod hrequestState.snd'))
@@ -299,7 +299,7 @@ theorem isOraclePPTOn_cascadeChildChallengeWithIndex {α : Type} {input : α ↪
     {program : α → WordOracleComp ℕ Bool} {family : List Bool → List Bool → List Bool}
     {width n count selected : α → ℕ}
     (hEval : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hprogram : IsOraclePPTOn input encBool (fun a => ProbOracleComp.simulate
       (fun request => ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
         ((), encCascadeChildRequest request)) (program a)))
@@ -335,7 +335,7 @@ theorem isOraclePPTOn_cascadeChildChallengeProgram {α : Type} {input : α ↪ L
     {program : α → WordOracleComp ℕ Bool} {family : List Bool → List Bool → List Bool}
     {width n count indexBits : α → ℕ}
     (hEval : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hprogram : IsOraclePPTOn input encBool (fun a => ProbOracleComp.simulate
       (fun request => ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
         ((), encCascadeChildRequest request)) (program a)))
@@ -382,16 +382,8 @@ theorem isQueryBounded_cascadeChildChallengeWithIndex
     (by simp)
   unfold cascadeChildChallengeAtProgram
   apply (OracleComp.isCostBounded_map_iff _ _ _).mpr
-  refine OracleComp.IsCostBounded.run_interpret (fun query state => ?_) hbudget _
-  cases query with
-  | inl k =>
-    change ((StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k))).run state).IsQueryBounded 0
-    rw [StateT.run_lift, bind_pure_comp]
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      (ProbOracleComp.IsQueryBounded.sample _)
-  | inr request =>
-    exact isQueryBounded_cascadeChildChallengeHandler family width n count selected keys
-      request state
+  exact ProbOracleComp.IsCostBounded.run_interpret
+    (isQueryBounded_cascadeChildChallengeHandler family width n count selected keys) hbudget _
 
 /-- Local key and answer sampling consumes no external queries. The challenge channel forwards
 at most one external query per client query. -/

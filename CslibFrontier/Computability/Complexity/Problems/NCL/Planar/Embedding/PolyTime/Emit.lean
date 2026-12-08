@@ -58,15 +58,12 @@ open Diagram _root_.Turing.MultiTapeTM
   (List.range x.initial.length).flatMap fun e =>
     [wire x.graph bits ⟨e, false⟩, wire x.graph bits ⟨e, true⟩]
 
-private def firstPort (v : Vertex ℕ) (i : ℕ) : Port ℕ :=
-  (v.ports.getD i ⟨⟨0, false⟩, 0⟩).port
-
 /-- Source instructions, with three consecutive output stubs at each vertex. -/
-def sources (x : AndOrNCL.Instance) (bits : List Bool) : Program :=
+@[expose] def sources (x : AndOrNCL.Instance) (bits : List Bool) : Program :=
   x.graph.vertices.zipIdx.map fun p =>
-    let a := wire x.graph bits (firstPort p.1 0)
-    let b := wire x.graph bits (firstPort p.1 1)
-    let c := wire x.graph bits (firstPort p.1 2)
+    let a := wire x.graph bits (p.1.ports.getD 0 ⟨⟨0, false⟩, 0⟩).port
+    let b := wire x.graph bits (p.1.ports.getD 1 ⟨⟨0, false⟩, 0⟩).port
+    let c := wire x.graph bits (p.1.ports.getD 2 ⟨⟨0, false⟩, 0⟩).port
     (3 * p.2, Opcode.source a.color b.color c.color a.bit b.bit c.bit)
 
 /-- Cap one consecutive pair at a time at the leftmost remaining position. -/
@@ -88,10 +85,10 @@ private theorem computableInPolyTime_edgeColor {α : Type} {input : α ↪ List 
   have hl : ComputableInPolyTime (fun a => (g a).vertices.flatMap Vertex.ports) input
       (encWeightedPorts encNat) := by fun_prop
   have hp : ComputableInPolyTime (fun p : α × WeightedPort ℕ => p.2.port.edge)
-      (encPair input (encWeightedPort encNat)) encNat := by fun_prop
+      (encProd input (encWeightedPort encNat)) encNat := by fun_prop
   have he' := he.comp (ComputableInPolyTime.fst input (encWeightedPort encNat))
   have hw : ComputableInPolyTime (fun p : α × WeightedPort ℕ => p.2.weight)
-      (encPair input (encWeightedPort encNat)) encNat := by fun_prop
+      (encProd input (encWeightedPort encNat)) encNat := by fun_prop
   have ht := ComputableInPolyTime.bool_and' (hp.beq he') (hw.beq (.const 2))
   have hc : ComputableInPolyTime (fun b => if b then Color.blue else Color.red)
       encBool encColor := .of_finite _
@@ -110,39 +107,30 @@ private theorem computableInPolyTime_wire {α : Type} {input : α ↪ List Bool}
   fun_prop
 
 @[fun_prop]
-private theorem computableInPolyTime_firstPort {α : Type} {input : α ↪ List Bool}
-    {v : α → Vertex ℕ} {i : α → ℕ}
-    (hv : ComputableInPolyTime v input (encVertex encNat))
-    (hi : ComputableInPolyTime i input encUnary) :
-    ComputableInPolyTime (fun a => firstPort (v a) (i a)) input (encPort encNat) := by
-  unfold firstPort
-  fun_prop
-
-@[fun_prop]
 private theorem computableInPolyTime_sources :
     ComputableInPolyTime (fun p : AndOrNCL.Instance × List Bool => sources p.1 p.2)
-      (encPair encAndOrNCL (encList encBool)) encProgram := by
+      (encProd encAndOrNCL (encList encBool)) encProgram := by
   unfold sources encProgram Word.Fixed.Language.encProgram
   fun_prop
 
 @[fun_prop]
 private theorem computableInPolyTime_caps :
     ComputableInPolyTime (fun p : AndOrNCL.Instance × List Bool => caps p.1 p.2)
-      (encPair encAndOrNCL (encList encBool)) encProgram := by
+      (encProd encAndOrNCL (encList encBool)) encProgram := by
   unfold caps encProgram Word.Fixed.Language.encProgram
   fun_prop
 
 @[fun_prop]
 private theorem computableInPolyTime_requested :
     ComputableInPolyTime (fun p : AndOrNCL.Instance × List Bool => requested p.1 p.2)
-      (encPair encAndOrNCL (encList encBool)) encWires := by
+      (encProd encAndOrNCL (encList encBool)) encWires := by
   unfold requested
   fun_prop
 
 @[fun_prop]
 private theorem computableInPolyTime_available :
     ComputableInPolyTime (fun p : AndOrGraph × List Bool => available p.1 p.2)
-      (encPair encAndOrGraph (encList encBool)) encWires := by
+      (encProd encAndOrGraph (encList encBool)) encWires := by
   unfold available
   fun_prop
 
@@ -150,7 +138,7 @@ private theorem computableInPolyTime_available :
 @[fun_prop]
 theorem computableInPolyTime_program :
     ComputableInPolyTime (fun p : AndOrNCL.Instance × List Bool => program p.1 p.2)
-      (encPair encAndOrNCL (encList encBool)) encProgram := by
+      (encProd encAndOrNCL (encList encBool)) encProgram := by
   unfold program
   fun_prop
 

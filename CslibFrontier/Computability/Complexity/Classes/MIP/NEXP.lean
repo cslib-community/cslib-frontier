@@ -120,7 +120,7 @@ abbrev TaggedHistory := List TaggedEntry
 
 /-- Encoding of a tagged transcript entry, with the channel index in unary. -/
 abbrev encTaggedEntry : TaggedEntry ↪ List Bool :=
-  encPair encUnary (encPair encBits encBits)
+  encProd encUnary (encProd encBits encBits)
 
 /-- Encoding of multi-channel tagged transcripts. -/
 abbrev encTaggedHistory : TaggedHistory ↪ List Bool := encList encTaggedEntry
@@ -146,7 +146,7 @@ theorem projHistory_cons_of_ne {i j : ℕ} (hne : j ≠ i) (my : List Bool × Li
 @[fun_prop]
 theorem computableInPolyTime_projHistory :
     Turing.MultiTapeTM.ComputableInPolyTime (fun p : ℕ × TaggedHistory => projHistory p.1 p.2)
-      (encPair encUnary encTaggedHistory) encHistory := by
+      (encProd encUnary encTaggedHistory) encHistory := by
   unfold projHistory
   fun_prop
 
@@ -155,14 +155,15 @@ theorem computableInPolyTime_projHistory :
 /-- One step of the left-fold implementation of `consistentHist`: `s = (rest₂, active, ok)`. -/
 def consistentHistStep (s : History × Bool × Bool) (e₁ : List Bool × List Bool) :
     History × Bool × Bool :=
-  if !s.2.1 || s.1.isEmpty then (s.1, false, s.2.2)
-  else if e₁.1 == (s.1.headD ([], [])).1 then
-    (s.1.tail, true, s.2.2 && (e₁.2 == (s.1.headD ([], [])).2))
+  let ⟨rest₂, active, ok⟩ := s
+  if !active || rest₂.isEmpty then (rest₂, false, ok)
+  else if e₁.1 == (rest₂.headD ([], [])).1 then
+    (rest₂.tail, true, ok && (e₁.2 == (rest₂.headD ([], [])).2))
   else
-    (s.1.tail, false, s.2.2)
+    (rest₂.tail, false, ok)
 
 theorem foldl_consistentHistStep_false (h₁ h₂ : History) (ok : Bool) :
-    (h₁.foldl consistentHistStep (h₂, false, ok)).2.2 = ok := by
+    (let ⟨_, _, res⟩ := h₁.foldl consistentHistStep (h₂, false, ok); res) = ok := by
   induction h₁ generalizing h₂ with
   | nil => rfl
   | cons e₁ rest₁ ih =>
@@ -170,58 +171,61 @@ theorem foldl_consistentHistStep_false (h₁ h₂ : History) (ok : Bool) :
     exact ih h₂
 
 theorem foldl_consistentHistStep_true (h₁ h₂ : History) (ok : Bool) :
-    (h₁.foldl consistentHistStep (h₂, true, ok)).2.2 = (ok && consistentHist h₁ h₂) := by
+    (let ⟨_, _, res⟩ := h₁.foldl consistentHistStep (h₂, true, ok); res) =
+      (ok && consistentHist h₁ h₂) := by
   fun_induction consistentHist h₁ h₂ generalizing ok with
   | case1 => simp -- [], _
   | case2 h₁ hne => -- _ :: _, []
-    cases h₁
-    · exact absurd rfl hne
-    · simp [consistentHistStep, foldl_consistentHistStep_false]
+    cases h₁ with
+    | nil => exact absurd rfl hne
+    | cons _ tail => simpa [consistentHistStep] using foldl_consistentHistStep_false tail [] ok
   -- same query: compare replies
   | case3 q₁ r₁ rest₁ q₂ r₂ rest₂ hq ih => simp [consistentHistStep, hq, ih, Bool.and_assoc]
   -- different queries: stop
-  | case4 => simp_all [consistentHistStep, foldl_consistentHistStep_false]
+  | case4 q₁ r₁ rest₁ q₂ r₂ rest₂ hq =>
+    simpa [consistentHistStep, hq] using foldl_consistentHistStep_false rest₁ rest₂ ok
 
 theorem consistentHistStep_suffix {h₂ : History} {s : History × Bool × Bool}
     (hs : s.1 <:+ h₂) (e₁ : List Bool × List Bool) :
     (consistentHistStep s e₁).1 <:+ h₂ := by
-  unfold consistentHistStep
+  obtain ⟨rest₂, active, ok⟩ := s
+  simp only [consistentHistStep]
   split_ifs
   · exact hs
-  · exact (List.tail_suffix s.1).trans hs
-  · exact (List.tail_suffix s.1).trans hs
+  · exact (List.tail_suffix rest₂).trans hs
+  · exact (List.tail_suffix rest₂).trans hs
 
 /-- `consistentHist` is computable in polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_consistentHist :
     Turing.MultiTapeTM.ComputableInPolyTime (fun p : History × History => consistentHist p.1 p.2)
-      (encPair encHistory encHistory) encBool := by
+      (encProd encHistory encHistory) encBool := by
   have hstep : ComputableInPolyTime
       (fun q : (History × Bool × Bool) × (List Bool × List Bool) => consistentHistStep q.1 q.2)
-      (encPair (encPair encHistory (encPair encBool encBool)) (encPair encBits encBits))
-      (encPair encHistory (encPair encBool encBool)) := by
+      (encProd (encProd encHistory (encProd encBool encBool)) (encProd encBits encBits))
+      (encProd encHistory (encProd encBool encBool)) := by
     unfold consistentHistStep
     fun_prop
-  have hfold := (foldl_spec (encIn := encPair encHistory encHistory)
-    (encA := encPair encBits encBits) (encL := encHistory)
-    (encB := encPair encHistory (encPair encBool encBool))
+  have hfold := (foldl_spec (encIn := encProd encHistory encHistory)
+    (encA := encProd encBits encBits) (encL := encHistory)
+    (encB := encProd encHistory (encProd encBool encBool))
     (list := Prod.fst) (init := fun p => (p.2, true, true)) (step := consistentHistStep)
     (by fun_prop) (by fun_prop) hstep
     (fun p _ s => s.1 <:+ p.2)
     (fun p => List.suffix_refl p.2)
     (fun _ _ s e₁ _ hs => consistentHistStep_suffix hs e₁)
-    (size := fun p => 2 * (encPair encHistory encHistory p).length + 6)
+    (size := fun p => 2 * (encProd encHistory encHistory p).length + 6)
     (PolyBounded.of_forall_le 8 1 fun p => by simp only [pow_one]; lia)
     (fun p _ s _ hs => by
-      have hlen := length_encList_sublist (encPair encBits encBits) hs.sublist
-      have hp := length_le_encPair_right encHistory encHistory p
-      simp only [length_encPair, encBool_apply, List.length_singleton]
+      have hlen := length_encList_sublist (encProd encBits encBits) hs.sublist
+      have hp := length_le_encProd_right encHistory encHistory p
+      simp only [length_encProd, encBool_apply, List.length_singleton]
       lia)).1
   have hres : ComputableInPolyTime
       (fun p : History × History => (p.1.foldl consistentHistStep (p.2, true, true)).2.2)
-      (encPair encHistory encHistory) encBool := by fun_prop
-  exact hres.of_enc_eq fun p => by
-    rw [foldl_consistentHistStep_true, Bool.true_and]
+      (encProd encHistory encHistory) encBool := by fun_prop
+  exact hres.of_enc_eq fun p => congrArg encBool <|
+    ((foldl_consistentHistStep_true p.1 p.2 true).trans (Bool.true_and _)).symm
 
 /-! ### Multi-channel live replay in polynomial time -/
 
@@ -253,7 +257,7 @@ abbrev accepts (x r : List Bool) (th : TaggedHistory) : Bool :=
 theorem computableInPolyTime_accepts [Finite Control] :
     Turing.MultiTapeTM.ComputableInPolyTime (fun q : List Bool × List Bool × TaggedHistory =>
       accepts M q.1 q.2.1 q.2.2)
-      (encPair encBits (encPair encBits encTaggedHistory)) encBool :=
+      (encProd encBits (encProd encBits encTaggedHistory)) encBool :=
   (Interaction.computableInPolyTime_accepts matchTaggedOp Prod.snd M
     (fun op => by unfold matchTaggedOp; fun_prop) (.snd _ _))
 
@@ -267,10 +271,10 @@ theorem aliveStep_sound (t : ℕ) (D : Fin p → DetProver)
     (cfg : MultiTapeMachine.FiniteConfig k Bool Control (Fin p)) (th : TaggedHistory)
     (s : ∀ i : Fin p, (D i).State) (b : Bool)
     (hvalid : ∀ i : Fin p, (D i).ValidFrom (s i) (projHistory i.val th))
-    (hlive : (aliveStep M t (cfg, th, true) b).2.2 = true) :
+    (hlive : (let ⟨_, _, live⟩ := aliveStep M t (cfg, th, true) b; live) = true) :
     ∃ s' : ∀ i : Fin p, (D i).State,
-      (∀ i : Fin p,
-        (D i).ValidFrom (s' i) (projHistory i.val (aliveStep M t (cfg, th, true) b).2.1)) ∧
+      (∀ i : Fin p, (D i).ValidFrom (s' i)
+        (projHistory i.val (let ⟨_, th', _⟩ := aliveStep M t (cfg, th, true) b; th'))) ∧
       ((OracleComp.interpret (Prover.independent fun i => (D i).toProver).respond
         (coinStep M t cfg b)).run s) =
         PMF.pure ((aliveStep M t (cfg, th, true) b).1, s') := by
@@ -321,10 +325,10 @@ theorem foldl_aliveStep_sound (t : ℕ) (D : Fin p → DetProver) (l : List Bool
     (cfg : MultiTapeMachine.FiniteConfig k Bool Control (Fin p)) (th : TaggedHistory)
     (s : ∀ i : Fin p, (D i).State)
     (hvalid : ∀ i : Fin p, (D i).ValidFrom (s i) (projHistory i.val th))
-    (hlive : (l.foldl (aliveStep M t) (cfg, th, true)).2.2 = true) :
+    (hlive : (let ⟨_, _, live⟩ := l.foldl (aliveStep M t) (cfg, th, true); live) = true) :
     ∃ s' : ∀ i : Fin p, (D i).State,
       (∀ i : Fin p, (D i).ValidFrom (s' i)
-        (projHistory i.val (l.foldl (aliveStep M t) (cfg, th, true)).2.1)) ∧
+        (projHistory i.val (let ⟨_, th', _⟩ := l.foldl (aliveStep M t) (cfg, th, true); th'))) ∧
       ((OracleComp.interpret (Prover.independent fun i => (D i).toProver).respond
         (l.foldlM (coinStep M t) cfg)).run s) =
         PMF.pure ((l.foldl (aliveStep M t) (cfg, th, true)).1, s') := by
@@ -501,22 +505,23 @@ theorem bounds_canonicalTrace {n i t : ℕ} (D : Fin p → DetProver)
     (s : ∀ j : Fin p, (D j).State) (l : List Bool) :
     (canonicalTrace M t D cfg s l).length ≤ l.length ∧
       ∀ e ∈ canonicalTrace M t D cfg s l,
-        e.1 ≤ p ∧ e.2.1.length ≤ i + l.length ∧ e.2.2.length ≤ t := by
+        let ⟨p', q, r⟩ := e
+        p' ≤ p ∧ q.length ≤ i + l.length ∧ r.length ≤ t := by
   induction l generalizing i cfg s with
   | nil => simp [canonicalTrace]
   | cons b l ih =>
     rcases hs : cfg.tapes.state with _ | c
     · simp only [canonicalTrace, hs, List.length_cons]
       obtain ⟨hlen, hmem⟩ := ih (hspace.mono le_rfl (Nat.le_succ i) le_rfl) s
-      refine ⟨Nat.le_succ_of_le hlen, fun e he => ?_⟩
-      obtain ⟨h1, h2, h3⟩ := hmem e he
+      refine ⟨Nat.le_succ_of_le hlen, fun ⟨p', q, r⟩ he => ?_⟩
+      obtain ⟨h1, h2, h3⟩ := hmem _ he
       exact ⟨h1, by lia, h3⟩
     · rcases htr : M.tr c cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols cfg.answerSymbols b with
         ⟨action, symbol, move⟩ | ⟨op, next⟩
       · simp only [canonicalTrace, hs, htr, List.length_cons]
         obtain ⟨hlen, hmem⟩ := ih (hspace.step action symbol move) s
-        refine ⟨Nat.le_succ_of_le hlen, fun e he => ?_⟩
-        obtain ⟨h1, h2, h3⟩ := hmem e he
+        refine ⟨Nat.le_succ_of_le hlen, fun ⟨p', q, r⟩ he => ?_⟩
+        obtain ⟨h1, h2, h3⟩ := hmem _ he
         exact ⟨h1, by lia, h3⟩
       · simp only [canonicalTrace, hs, htr, List.length_cons]
         have hrec := hspace.receive op next
@@ -527,7 +532,8 @@ theorem bounds_canonicalTrace {n i t : ℕ} (D : Fin p → DetProver)
         rcases List.mem_cons.mp he with rfl | he
         · have hq := hspace.query op
           exact ⟨Nat.le_of_lt op.isLt, by lia, List.length_take_le _ _⟩
-        · obtain ⟨h1, h2, h3⟩ := hmem e he
+        · obtain ⟨p', q, r⟩ := e
+          obtain ⟨h1, h2, h3⟩ := hmem _ he
           exact ⟨h1, by lia, h3⟩
 
 end Replay
@@ -539,7 +545,7 @@ abbrev Cert := List (List Bool × TaggedHistory)
 
 /-- Encoding of a single `(coinString, taggedHistory)` certificate entry. -/
 abbrev encCertEntry : (List Bool × TaggedHistory) ↪ List Bool :=
-  encPair encBits encTaggedHistory
+  encProd encBits encTaggedHistory
 
 /-- Encoding of multiprover certificates. -/
 abbrev encCert : Cert ↪ List Bool := encList encCertEntry
@@ -583,17 +589,17 @@ variable [Finite Control]
 @[fun_prop]
 theorem computableInPolyTime_checkCert (c d : ℕ) :
     Turing.MultiTapeTM.ComputableInPolyTime (fun q : List Bool × Cert => checkCert M c d q.1 q.2)
-      (encPair encBits encCert) encBool := by
+      (encProd encBits encCert) encBool := by
   dsimp only [checkCert]
   have ht : ComputableInPolyTime (fun q : List Bool × Cert => c * (q.1.length + 1) ^ d)
-      (encPair encBits encCert) encUnary := by fun_prop
+      (encProd encBits encCert) encUnary := by fun_prop
   refine ComputableInPolyTime.bool_and' (ComputableInPolyTime.bool_and'
     (ComputableInPolyTime.bool_and' ?_ ?_) ?_) ?_ <;> fun_prop
 
 /-- `checkPaddedCert` is computable in polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_checkPaddedCert (c d : ℕ) :
-    Turing.MultiTapeTM.ComputableInPolyTime (checkPaddedCert M c d) (encPair encBits encCert)
+    Turing.MultiTapeTM.ComputableInPolyTime (checkPaddedCert M c d) (encProd encBits encCert)
       encBool := by
   unfold checkPaddedCert
   have := computableInPolyTime_checkCert M c d
@@ -761,9 +767,9 @@ theorem exists_checkCert_of_detProver {c d : ℕ} (x : List Bool) (D : Fin p →
         (fun i => (D i).init) (List.ofFn f)
       rw [hlen_r, Nat.zero_add] at hbounds
       have htag : ∀ te ∈ traceOf (List.ofFn f), (encTaggedEntry te).length ≤ 3 * B := by
-        intro te hte
-        obtain ⟨h1, h2, h3⟩ := hbounds.2 te hte
-        simp only [encTaggedEntry, length_encPair, encUnary_apply, List.length_replicate,
+        intro ⟨ch, q, r⟩ hte
+        obtain ⟨h1, h2, h3⟩ := hbounds.2 _ hte
+        simp only [encTaggedEntry, length_encProd, encUnary_apply, List.length_replicate,
           encBits_apply]
         simp only [B]
         lia
@@ -771,7 +777,7 @@ theorem exists_checkCert_of_detProver {c d : ℕ} (x : List Bool) (D : Fin p →
         refine (length_encList_le encTaggedEntry _ htag).trans ?_
         have hlen_th : (traceOf (List.ofFn f)).length ≤ B := hbounds.1.trans (by simp [B]; lia)
         exact Nat.mul_le_mul_right (2 * (3 * B) + 1) hlen_th
-      simp only [encCertEntry, length_encPair, encBits_apply, hlen_r]
+      simp only [encCertEntry, length_encProd, encBits_apply, hlen_r]
       have hB1 : 1 ≤ B := by simp [B]
       have htB : t + 1 ≤ B := by simp [B]
       have hsq : 2 * t + 1 + B * (2 * (3 * B) + 1) ≤ 9 * B ^ 2 := by nlinarith

@@ -67,10 +67,10 @@ private theorem exists_advice_budget_le {advice : ℕ → List Bool}
     (hadvice : PolynomiallyBounded (fun n => (advice n).length)) (c d : ℕ) :
     ∃ c' d' : ℕ, ∀ n word,
       c * ((encAdvisedInput ((n, advice n), word)).length + 1) ^ d ≤
-        c' * ((encPair encUnary encBits (n, word)).length + 1) ^ d' := by
+        c' * ((encProd encUnary encBits (n, word)).length + 1) ^ d' := by
   obtain ⟨C, D, hC⟩ := polynomiallyBounded_iff_le.mp hadvice
   refine ⟨c * (2 * C + 4) ^ d, (D + 1) * d, fun n word => ?_⟩
-  simp only [encAdvisedInput, length_encPair, encUnary_apply, List.length_replicate, encBits_apply]
+  simp only [encAdvisedInput, length_encProd, encUnary_apply, List.length_replicate, encBits_apply]
   set L := 2 * n + 1 + word.length + 1 with hL
   have hLD : L ≤ L ^ (D + 1) := Nat.le_self_pow (Nat.succ_ne_zero D) L
   have hCL : C * (n + 1) ^ D ≤ C * L ^ (D + 1) :=
@@ -114,8 +114,8 @@ theorem eventually_prediction_entropy_le_withAdvice {f : List Bool → List Bool
     (fun ((((_, word), _), (m, observation)), tape) => (((m, word), observation), tape) :
       (((ℕ × List Bool) × List Bool) × (ℕ × List Bool)) × List Bool →
         ((ℕ × List Bool) × List Bool) × List Bool)
-    (encPair (encPair encAdvisedInput (encPair encUnary encBits))
-      encBits) (encPair encAdvisedInput encBits) by fun_prop)
+    (encProd (encProd encAdvisedInput (encProd encUnary encBits))
+      encBits) (encProd encAdvisedInput encBits) by fun_prop)
   have hloss : Negligible (fun n => 128 * (dyadicSize (16 * hashCount n) : ℝ≥0) ^ 2 *
       Game.succProbability (ProbComp.eval (inversionGame f
         (fun n image => wordInverter f (advisedEvaluate ((n, advice n), image)) c' d' 3 n image)

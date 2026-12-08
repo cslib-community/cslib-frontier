@@ -103,10 +103,10 @@ structure CyclicGroupFamily where
     ComputableInPolyTime (fun d => encode d (generator d)) encDesc encBits
   /-- Addition is computable in polynomial time. -/
   computableInPolyTime_add :
-    ComputableInPolyTime add (encPair encDesc (encPair encBits encBits)) encBits
+    ComputableInPolyTime add (encProd encDesc (encProd encBits encBits)) encBits
   /-- Multiplication by a binary natural number is computable in polynomial time. -/
   computableInPolyTime_smul :
-    ComputableInPolyTime smul (encPair encDesc (encPair encNat encBits)) encBits
+    ComputableInPolyTime smul (encProd encDesc (encProd encNat encBits)) encBits
 
 /-- A prime-order family as a cyclic group family: a prime is nonzero, and
 `PrimeOrderGroupFamily.smul_generator_injective` supplies the injectivity. The other fields are

@@ -48,20 +48,20 @@ noncomputable def generatorTest (x : ℕ × ℕ) : Bool :=
 
 private theorem computableInPolyTime_generatorIndexTest :
     ComputableInPolyTime generatorIndexTest
-      (encPair (encPair encNat encNat) encBits) encBool := by
+      (encProd (encProd encNat encNat) encBits) encBool := by
   have hp : ComputableInPolyTime (fun x : ((ℕ × ℕ) × List Bool) × ℕ => x.1.1.1)
-      (encPair (encPair (encPair encNat encNat) encBits) encNat) encNat := by fun_prop
+      (encProd (encProd (encProd encNat encNat) encBits) encNat) encNat := by fun_prop
   have hg : ComputableInPolyTime (fun x : ((ℕ × ℕ) × List Bool) × ℕ => x.1.1.2)
-      (encPair (encPair (encPair encNat encNat) encBits) encNat) encNat := by fun_prop
+      (encProd (encProd (encProd encNat encNat) encBits) encNat) encNat := by fun_prop
   have hd : ComputableInPolyTime
       (fun x : ((ℕ × ℕ) × List Bool) × ℕ => BitString.binaryValue x.1.2)
-      (encPair (encPair (encPair encNat encNat) encBits) encNat) encNat := by fun_prop
+      (encProd (encProd (encProd encNat encNat) encBits) encNat) encNat := by fun_prop
   have hpost : ComputableInPolyTime
       (fun pair : ((ℕ × ℕ) × List Bool) × ℕ =>
         let ((p, g), word) := pair.1
         let d := BitString.binaryValue word
         decide (0 < g ∧ g < p ∧ (d = 0 ∨ p - 1 ≤ d ∨ pair.2 ≠ 1)))
-      (encPair (encPair (encPair encNat encNat) encBits) encNat) encBool :=
+      (encProd (encProd (encProd encNat encNat) encBits) encNat) encBool :=
     .decide_and (.binary_lt' (.const 0) hg) (.decide_and (.binary_lt' hg hp)
       (.decide_or (hd.decide_eq' (.const 0))
         (.decide_or (.binary_le' (.binary_sub' hp (.const 1)) hd)
@@ -74,7 +74,7 @@ private theorem computableInPolyTime_generatorIndexTest :
 /-- A single universal short-index check puts the complete generator test in F_1.
 All arithmetic and prime-divisor tests are performed by its one polynomial-time evaluator. -/
 theorem generatorTest_mem_CountingFunction :
-    generatorTest ∈ CountingFunction 1 (encPair encNat encNat) encBool :=
+    generatorTest ∈ CountingFunction 1 (encProd encNat encNat) encBool :=
   CountingFunction.forall_bits (Decoder.pair Decoder.nat Decoder.nat)
     (CountingFunction.of_polyTime computableInPolyTime_generatorIndexTest)
     (ComputableInPolyTime.binary_size.comp (ComputableInPolyTime.fst encNat encNat))

@@ -11,9 +11,9 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman.Finite
 public import CslibFrontier.Crypto.Protocols.MPC.Advantage
 public import CslibFrontier.Crypto.Protocols.MPC.BatchOT
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Uniform.Translate
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
 
@@ -561,8 +561,8 @@ theorem evalWith_ddhOTProtocolWith (g : G) (q : ℕ) [Module (ZMod q) G]
       return (ddhOTViewsWith g proj₀ proj₁ x raw₀ raw₁, otOutputs x) := by
   rw [Protocol.evalWith_eq, eval_pi_ddhOTSampleCoins]
   simp only [evalWith_ddhOTSteps, pmf_norm]
-  refine congrArg (ProbComp.eval sample₀).bind (funext fun raw₀ =>
-    congrArg (ProbComp.eval sample₁).bind (funext fun raw₁ => congrArg PMF.pure (Prod.ext ?_ ?_)))
+  peel_binds raw₀ raw₁
+  refine congrArg PMF.pure (Prod.ext ?_ ?_)
   · funext i
     fin_cases i
     · exact ddhOTReceivedWith_zero g proj₀ proj₁ x raw₀ raw₁
@@ -657,8 +657,7 @@ theorem realJoint_ddhOT_sender (g : G) (q : ℕ) [NeZero q] [Module (ZMod q) G]
         otOutputs x) := by
   rw [Protocol.realJoint, evalWith_ddhOTProtocolWith]
   simp only [pmf_norm, ProbComp.eval_uniform]
-  refine congrArg (PMF.bind _) (funext fun c₀ =>
-    congrArg (PMF.bind _) (funext fun b => congrArg PMF.pure ?_))
+  peel_binds c₀ b
   simp [Prod.map, restrict_singleton, ddhOTViewsWith]
 
 /-- **Perfect privacy against a corrupted sender**: the ideal joint distribution with
@@ -867,15 +866,6 @@ noncomputable abbrev ddhOTReceiverSim (g : G) (q : ℕ) [NeZero q] [Module (ZMod
     CoalitionSimulator (ddhOTSchedule G) (OTIn G) (DDHOTCoins q) (OTOut G) {1} :=
   ddhOTReceiverSimOf g q (ProbComp.uniform (ZMod q)) id
 
-/-- Moving two outer binds over `p` inside `p₁` and two inner binds over `p`. -/
-private theorem bind_two_three_comm {C₁ α β : Type} (p : PMF α) (p₁ : PMF C₁)
-    (f : α → α → C₁ → α → α → PMF β) :
-    p.bind (fun x₁ => p.bind (fun x₂ => p₁.bind (fun y₁ => p.bind (fun y₂ => p.bind (fun y₃ =>
-      f x₁ x₂ y₁ y₂ y₃))))) =
-    p₁.bind (fun y₁ => p.bind (fun y₂ => p.bind (fun y₃ => p.bind (fun x₁ => p.bind (fun x₂ =>
-      f x₁ x₂ y₁ y₂ y₃))))) := by
-  pmf_swap
-
 omit [DecidableEq G] in
 /-- For any receiver coin sampler `sample₁` and projection `proj₁`, when `g` generates `G`, the
 ideal execution for a corrupted receiver with `ddhOTReceiverSimOf` equals `ddhRandomExperiment q g`
@@ -892,14 +882,11 @@ theorem ideal_receiver_eq_ddhRandomExperiment_of (g : G) (q : ℕ) [NeZero q] [M
       ProbComp.eval (ddhRandomExperiment q g (ddhOTReductionOf g q sample₁ proj₁ x D)) := by
   simp only [idealJoint, otFunctionality, Functionality.ofDeterministic, ddhOTReceiverSimOf,
     ddhOTReceiverSimWithCoinsOf, ddhRandomExperiment, ddhOTReductionOf,
-    ddhOTReductionWithCoinsOf, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform,
-    PMF.pure_bind, PMF.bind_bind]
-  refine congrArg (PMF.bind _) (funext fun a => ?_)
-  conv_rhs => rw [bind_two_three_comm]
-  refine congrArg (PMF.bind _) (funext fun raw₁ =>
-    congrArg (PMF.bind _) (funext fun r =>
-      congrArg (PMF.bind _) (funext fun s =>
-        congrArg (PMF.bind _) (funext fun k => ?_))))
+    ddhOTReductionWithCoinsOf, pmf_norm, ProbComp.eval_uniform]
+  peel_binds a raw₁
+  pmf_hoist (occ := 8) (PMF.uniformOfFintype (ZMod q))
+  pmf_hoist (occ := 8) (PMF.uniformOfFintype (ZMod q))
+  peel_binds r s k
   have hshift (c : ZMod q) (m : G) :
       c • g - (proj₁ raw₁) • k • g + m = c • g + (m - (proj₁ raw₁) • k • g) := by abel
   simp_rw [hshift]
@@ -996,12 +983,9 @@ theorem succProbability_ddhOTUncheckedIdealGame_le
       ProbComp.eval_uniform]
     refine PMF.bind_apply_le_on_support _ fun ⟨τ, guess⟩ _ => ?_
     cases τ <;> simp only [Bool.false_eq_true, ↓reduceIte]
-    · refine PMF.bind_apply_le_on_support _ fun m₀ _ => ?_
-      rw [PMF.bind_comm]
-      exact PMF.bind_apply_le_on_support _ fun pair _ =>
-        PMF.uniformOfFintype_bind_pure_apply_true_le fun _ _ _ _ => by simp_all
-    · rw [PMF.bind_comm]
-      refine PMF.bind_apply_le_on_support _ fun m₁ _ => ?_
+    on_goal 2 => rw [PMF.bind_comm]
+    all_goals
+      refine PMF.bind_apply_le_on_support _ fun m _ => ?_
       rw [PMF.bind_comm]
       exact PMF.bind_apply_le_on_support _ fun pair _ =>
         PMF.uniformOfFintype_bind_pure_apply_true_le fun _ _ _ _ => by simp_all

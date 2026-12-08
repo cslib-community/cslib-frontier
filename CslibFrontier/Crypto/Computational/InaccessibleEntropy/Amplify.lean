@@ -164,7 +164,7 @@ structure ShrinkingCollisionGrid where
   /-- Plain polynomial-time uniform grid-evaluation certificate. -/
   polyTime_evalGrid : ComputableInPolyTime
     (fun ⟨n, q, raw⟩ => evalGrid n q raw)
-    (encPair encUnary (encPair encUnary encBits)) encBits
+    (encProd encUnary (encProd encUnary encBits)) encBits
   /-- Nonempty candidate range at every security parameter. -/
   gridCount_pos : ∀ n, 1 ≤ gridCount n
   /-- Strict positive shrinkage (`≥ 1` bit) at every security parameter. -/
@@ -238,7 +238,7 @@ theorem computableInPolyTime_ampRepOutLen (F : AdversaryInaccessibleEntropyFamil
 @[fun_prop]
 theorem computableInPolyTime_ampRepEvalWord (F : AdversaryInaccessibleEntropyFamily) :
     ComputableInPolyTime (fun p : ℕ × List Bool => ampRepEvalWord F p.1 p.2)
-      (encPair encUnary encBits) encBits := by
+      (encProd encUnary encBits) encBits := by
   unfold ampRepEvalWord
   exact .ite_decide (by fun_prop) (by fun_prop) (by fun_prop)
 

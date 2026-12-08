@@ -211,7 +211,7 @@ def PromiseNP (enc : α ↪ List Bool) : Set (PromiseProblem α) := promiseClass
 polynomial-time verifier accepts some certificate for every yes-instance and none for any
 no-instance. -/
 theorem mem_PromiseNP_iff : Q ∈ PromiseNP enc ↔ ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-    ComputableInPolyTime V (encPair enc encBits) encBool ∧
+    ComputableInPolyTime V (encProd enc encBits) encBool ∧
       (∀ a ∈ Q.yes, ∃ w : List Bool, w.length = p.eval (enc a).length ∧ V (a, w) = true) ∧
       ∀ a ∈ Q.no, ∀ w : List Bool, w.length = p.eval (enc a).length → V (a, w) = false := by
   constructor

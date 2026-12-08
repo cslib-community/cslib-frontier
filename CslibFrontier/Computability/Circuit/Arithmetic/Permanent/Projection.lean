@@ -49,16 +49,6 @@ universe u
 
 variable {K : Type u} [CommSemiring K] {m : ℕ} {σ : Type*}
 
-/-- Applying a projection `ρ` to `(genericMatrix K m).permanent` gives the permanent of the
-specialized matrix. -/
-private theorem projection_permanent_genericMatrix (ρ : Fin (m * m) → σ ⊕ K) :
-    projection ρ (genericMatrix K m).permanent =
-      (Matrix.of fun i j : Fin m =>
-        Sum.elim X (fun a => C a) (ρ (finProdFinEquiv (i, j)))).permanent := by
-  rw [AlgHom.map_permanent]
-  exact congrArg Matrix.permanent (Matrix.ext fun i j => by
-    simp only [genericMatrix, Matrix.map_apply, Matrix.of_apply, projection_X])
-
 namespace IsSubstMatrix
 
 /-- The permanent of a square specialization matrix indexed by `α` is a projection of the
@@ -66,15 +56,8 @@ namespace IsSubstMatrix
 theorem isProjection_permanent {α : Type*} [Fintype α] [DecidableEq α]
     {M : Matrix α α (MvPolynomial σ K)} (hM : IsSubstMatrix M) :
     IsProjection M.permanent (genericMatrix K (Fintype.card α)).permanent := by
-  choose ρ hρ using hM
-  let e := (Fintype.equivFin α).symm
-  refine ⟨fun idx =>
-    let pq := finProdFinEquiv.symm idx
-    ρ (e pq.1) (e pq.2), ?_⟩
-  rw [projection_permanent_genericMatrix, ← M.permanent_submatrix_equiv e]
-  exact congrArg Matrix.permanent (Matrix.ext fun i j => by
-    simpa only [Matrix.of_apply, Matrix.submatrix_apply, Equiv.symm_apply_apply] using
-      hρ (e i) (e j))
+  obtain ⟨ρ, hρ⟩ := hM.exists_projection_map_genericMatrix
+  exact ⟨ρ, by rw [AlgHom.map_permanent, hρ, M.permanent_submatrix_equiv]⟩
 
 end IsSubstMatrix
 
@@ -82,15 +65,12 @@ end IsSubstMatrix
 permanent of an `m × m` specialization matrix. -/
 theorem isProjection_permanent_iff_exists_isSubstMatrix {P : MvPolynomial σ K} {m : ℕ} :
     IsProjection P (genericMatrix K m).permanent ↔
-      ∃ M : Matrix (Fin m) (Fin m) (MvPolynomial σ K), IsSubstMatrix M ∧ M.permanent = P := by
-  constructor
-  · rintro ⟨ρ, rfl⟩
-    exact ⟨Matrix.of fun i j => Sum.elim X (fun a => C a) (ρ (finProdFinEquiv (i, j))),
-      fun i j => ⟨ρ (finProdFinEquiv (i, j)), rfl⟩,
-      (projection_permanent_genericMatrix ρ).symm⟩
-  · rintro ⟨M, hM, rfl⟩
-    have h := hM.isProjection_permanent
-    rwa [Fintype.card_fin] at h
+      ∃ M : Matrix (Fin m) (Fin m) (MvPolynomial σ K), IsSubstMatrix M ∧ M.permanent = P :=
+  ⟨fun ⟨ρ, hρ⟩ => ⟨_, .map_projection_genericMatrix ρ, by rw [← hρ, AlgHom.map_permanent]⟩,
+    fun ⟨_, hM, hP⟩ => by
+      subst hP
+      have h := hM.isProjection_permanent
+      rwa [Fintype.card_fin] at h⟩
 
 /-- **Multiplicative closure of permanent projections**: if `P` is a projection of the `m × m`
 generic permanent and `Q` is a projection of the `k × k` generic permanent, then `P * Q` is a
@@ -109,10 +89,8 @@ projection of `(genericMatrix K m).permanent`, then `P` is a projection of
 `(genericMatrix K k).permanent`. -/
 theorem isProjection_permanent_mono {P : MvPolynomial σ K} {m k : ℕ} (hmk : m ≤ k)
     (hP : IsProjection P (genericMatrix K m).permanent) :
-    IsProjection P (genericMatrix K k).permanent := by
-  have hone : IsProjection (1 : MvPolynomial σ K) (genericMatrix K (k - m)).permanent :=
-    isProjection_permanent_iff_exists_isSubstMatrix.mpr ⟨1, .one, Matrix.permanent_one⟩
-  have h := hP.permanent_mul hone
-  rwa [mul_one, Nat.add_sub_of_le hmk] at h
+    IsProjection P (genericMatrix K k).permanent :=
+  Nat.add_sub_of_le hmk ▸ mul_one P ▸ hP.permanent_mul (k := k - m)
+    (isProjection_permanent_iff_exists_isSubstMatrix.mpr ⟨1, .one, Matrix.permanent_one⟩)
 
 end Cslib.Circuits.Arithmetic

@@ -16,8 +16,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Fi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
-import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Executable constraint graphs for 3-SAT
@@ -110,7 +110,7 @@ theorem isPolyTime_cnfEdge :
   have hliteral := ComputableInPolyTime.getElem? (encA := encProd encUnary encBool)
     hclause (hindex.comp ((snd _ _).snd'))
   unfold cnfEdge
-  refine Edge.isPolyTime_mk (by fun_prop) (by fun_prop) ?_
+  refine Edge.encoding_mk_polyTime _ (by fun_prop) (by fun_prop) ?_
   refine pi fun a => pi fun b => ?_
   have ha : ComputableInPolyTime a (encFinEnum (Fin 3)) encBool := .of_finite _
   fun_prop

@@ -403,13 +403,6 @@ theorem run_flaggedOverwriteProgramHandler_map_fst [BEq Query]
     (overwriteProgramStep_map_fst dist active inactive samplePre point finish)
     program st b
 
-private theorem grow_length_memoize {Query Digest : Type} [BEq Query]
-    (dist : PMF Digest) (key : Query) (cache : List (Query × Digest))
-    (x : Digest × List (Query × Digest))
-    (hx : x ∈ (memoize (fun _ => dist) key cache).support) :
-    x.2.length ≤ cache.length + 1 := by
-  rcases (mem_support_memoize_iff _ _ _ _).mp hx with ⟨-, h⟩ | ⟨-, -, h⟩ <;> simp [h]
-
 private theorem step_bad_flaggedLazyProgramHandler_le [BEq Query] [LawfulBEq Query]
     (dist : PMF Digest) (active : Req → Bool)
     (inactive : (req : Req) → active req = false → Log → PMF (Reply req × Log))
@@ -466,11 +459,11 @@ private theorem length_cache_flaggedLazyProgramHandler_le [BEq Query]
   | inl req =>
     supp_cases hmem [lazyProgramStep] with
       ⟨_, ts, -, res, hm, -, ⟨rfl, -⟩, -⟩ | ⟨_, res, -, -, ⟨rfl, -⟩, -⟩
-    · exact grow_length_memoize dist _ cache res hm
+    · exact length_le_of_mem_support_memoize _ _ cache hm
     · exact Nat.le_succ _
   | inr q =>
     supp_cases hmem [lazyProgramStep] with ⟨res, hm, -, ⟨rfl, -⟩, -⟩
-    exact grow_length_memoize dist q cache res hm
+    exact length_le_of_mem_support_memoize _ q cache hm
 
 /-- **Sharpened adaptive RO programming collision bound (`OracleComp`)**: for a program making at
 most `q_S` `.inl` calls and `q_H` `.inr` random-oracle calls from `(cache, log)`, the probability
@@ -791,7 +784,7 @@ theorem toOuterMeasure_not_nodup_snd_memoize_le {Query Digest α : Type} [BEq Qu
   OracleComp.toOuterMeasure_bad_choose_two_le
     (bad := fun c : List (Query × Digest) => ¬(c.map Prod.snd).Nodup) List.length δ
     (step_not_nodup_snd_memoize_le dist hdist)
-    (fun key c _ x hx _ => grow_length_memoize dist key c x hx)
+    (fun key c _ _ hx _ => length_le_of_mem_support_memoize _ key c hx)
     hq (not_not.mpr hcache)
 
 /-- **Min-entropy random-oracle output-collision bound (`ProbOracleComp.runWith`)**: lifts
@@ -806,7 +799,7 @@ theorem toOuterMeasure_not_nodup_snd_runWith_memoize_le {Query Digest α : Type}
   ProbOracleComp.toOuterMeasure_bad_choose_two_le
     (bad := fun c : List (Query × Digest) => ¬(c.map Prod.snd).Nodup) List.length δ
     (step_not_nodup_snd_memoize_le dist hdist)
-    (fun key c _ x hx _ => grow_length_memoize dist key c x hx)
+    (fun key c _ _ hx _ => length_le_of_mem_support_memoize _ key c hx)
     hq (not_not.mpr hcache)
 
 /-- **Random-oracle birthday bound (`OracleComp`, `Nodup` form)**: a `q`-query adaptive program

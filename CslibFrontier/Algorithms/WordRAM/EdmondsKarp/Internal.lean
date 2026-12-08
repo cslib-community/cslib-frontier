@@ -17,7 +17,7 @@ import Mathlib.Tactic.Linarith
 /-!
 # Internal subroutines, realization, frames, and distance relation for Edmonds–Karp
 
-Cross-submodule internal subroutines (`capAddr`, `flowAddr`, `predAddr`, `readResCap`,
+Cross-submodule internal subroutines (`capAddr`, `flowAddr`, `readResCap`,
 `bfsInnerStep`..`cutOuterStep`), exact-basis realization proofs, state-preservation lemmas, and
 the `DistRel` distance invariant for `Cslib.Algorithms.WordRAM.EdmondsKarp`. Imported privately
 by `Bounds`, `BfsSemantics`, `Spec`, and `UniformBipartite` so none of these helpers enter
@@ -42,11 +42,8 @@ abbrev capAddr (c : Ctx) (u v : ℕ) : ℕ := c.matBase + u * c.n + v
 /-- Address of the flow on the arc `(u, v)`. -/
 abbrev flowAddr (c : Ctx) (u v : ℕ) : ℕ := c.scratchBase + u * c.n + v
 
-/-- Address of the breadth-first-search parent of `x`. -/
-abbrev predAddr (c : Ctx) (x : ℕ) : ℕ := c.scratchBase + c.n * c.n + c.n + x
-
 /-- `omega` after unfolding the layout abbreviations and reducing projections. -/
-local macro "ek_omega" : tactic => `(tactic| (
+scoped macro (name := ekOmega) "ek_omega" : tactic => `(tactic| (
   dsimp -failIfUnchanged only [CtxFits, ekScratch, ekBound, capAddr, flowAddr, distAddr,
     predAddr, Prod.fst, Prod.snd] at *
   omega))
@@ -219,11 +216,8 @@ private theorem bfsMidStep_realizes :
   all_goals
     obtain ⟨⟨hlay, hws, hwb⟩, hl, hu⟩ := h
     try ek_side
-  refine iterationSafe_of_stepInv _ _ w _ (fun rem (v : ℕ) _ => v + rem = d.1.1.n)
-    (fun _ _ _ _ => ?_) (Nat.zero_add _)
-  dsimp only at *
-  refine ⟨⟨⟨hlay, hws, hwb⟩, hl, hu, by omega⟩, ?_⟩
-  rw [clientResult_bfsInnerStep]; omega
+  exact iterationSafe_of_stateless_step _ _ (fun _ hv _ => ⟨⟨hlay, hws, hwb⟩, hl, hu, hv⟩)
+    (fun _ _ _ => by exact clientResult_bfsInnerStep _ _) _ _ _ (Nat.zero_add _).le
 
 private theorem bfsLayerStep_realizes :
     Realizes .exact bfsLayerStep (WordEncoding.encode (α := Ctx × ℕ))
@@ -234,13 +228,11 @@ private theorem bfsLayerStep_realizes :
   all_goals
     obtain ⟨⟨hlay, hws, hwb⟩, hl⟩ := h
     try ek_side
-  refine iterationSafe_of_stepInv _ _ w _ (fun rem (u : ℕ) _ => u + rem = d.1.n)
-    (fun _ _ _ _ => ?_) (Nat.zero_add _)
-  dsimp only at *
-  refine ⟨⟨⟨hlay, hws, hwb⟩, hl, by omega⟩, ?_⟩
-  rw [clientResult_bfsMidStep]; omega
+  exact iterationSafe_of_stateless_step _ _ (fun _ hu _ => ⟨⟨hlay, hws, hwb⟩, hl, hu⟩)
+    (fun _ _ _ => by exact clientResult_bfsMidStep _ _) _ _ _ (Nat.zero_add _).le
 
-private theorem bfsProg_realizes :
+/-- The dense residual search compiles to exact-basis RAM code with zero extra work grade. -/
+theorem bfsProg_realizes :
     Realizes .exact bfsProg (WordEncoding.encode (α := Ctx × ℕ))
       (WordEncoding.encode (α := Unit))
       (fun w d _ => CtxFits w d.1 ∧ d.2 < d.1.n) (fun _ _ => 0) := by
@@ -249,11 +241,9 @@ private theorem bfsProg_realizes :
   all_goals
     obtain ⟨⟨hlay, hws, hwb⟩, hs⟩ := h
     try ek_side
-  refine iterationSafe_of_stepInv _ _ w _ (fun rem (layer : ℕ) _ => layer + rem = d.1.n - 1)
-    (fun _ _ _ _ => ?_) (Nat.zero_add _)
-  dsimp only at *
-  refine ⟨⟨⟨hlay, hws, hwb⟩, by omega⟩, ?_⟩
-  simp only [bfsLayerStep, ResidualBfs.visitLayer, client_simps]; omega
+  exact iterationSafe_of_stateless_step _ _ (fun _ hl _ => ⟨⟨hlay, hws, hwb⟩, by dsimp only; omega⟩)
+    (fun _ _ _ => by simp only [bfsLayerStep, ResidualBfs.visitLayer, client_simps])
+    _ _ _ (Nat.zero_add _).le
 
 private theorem bnStep_realizes :
     Realizes .exact bnStep (WordEncoding.encode (α := Ctx × (ℕ × ℕ)))
@@ -311,11 +301,9 @@ theorem cutOuterStep_realizes :
   all_goals
     obtain ⟨⟨hlay, hws, hwb⟩, hu⟩ := h
     try ek_side
-  refine iterationSafe_of_stepInv _ _ w _ (fun rem (va : ℕ × ℕ) _ => va.1 + rem = d.1.n)
-    (fun _ _ _ _ => ?_) (Nat.zero_add _)
-  dsimp only at *
-  refine ⟨⟨⟨hlay, hws, hwb⟩, hu, by omega⟩, ?_⟩
-  rw [clientResult_cutInnerStep_fst]; omega
+  exact iterationSafe_of_stepInv _ _ w _ (fun rem (va : ℕ × ℕ) _ => va.1 + rem = d.1.n)
+    (fun _ _ _ h => ⟨⟨⟨hlay, hws, hwb⟩, hu, by dsimp only; omega⟩,
+      by rw [clientResult_cutInnerStep_fst]; dsimp only; omega⟩) (Nat.zero_add _)
 
 /-! ### State preservation and distance-monotonicity relation -/
 

@@ -224,10 +224,10 @@ abbrev Eavesdropper (T : Type) (K : T → Type) : Type :=
 
 /-- Eavesdropper input `(1ⁿ, view)`: the security parameter in unary, then the view encoded by
 `encView encT encK`. For a constant key encoding these are the words of
-`encPair encUnary (encPair encT encK)` on `(n, (transcript, key))`. -/
+`encProd encUnary (encProd encT encK)` on `(n, (transcript, key))`. -/
 abbrev encEavInput (encT : T ↪ List Bool) (encK : (t : T) → K t ↪ List Bool) :
     ℕ × View T K ↪ List Bool :=
-  encPair encUnary (encView encT encK)
+  encProd encUnary (encView encT encK)
 
 /-- An eavesdropper is PPT when one uniform strict PPT machine reads `encEavInput encT encK` and
 writes the adversary's bit. -/
@@ -482,7 +482,7 @@ theorem isPPTOn_dhExecutionProb {γ : Type} {encIn : γ ↪ List Bool}
     (hd : ComputableInPolyTime d encIn F.encDesc) :
     IsPPTOn encIn (KeyExchange.encOutcome F.encDHTranscript F.encDHKey)
       (fun a => F.dhExecutionProb (n a) (d a)) := by
-  have hfst : ComputableInPolyTime Prod.fst (encPair encIn encNat) encIn := .fst _ _
+  have hfst : ComputableInPolyTime Prod.fst (encProd encIn encNat) encIn := .fst _ _
   exact (F.isPPTOn_sampleExp hn hd).bind_with
     ((F.isPPTOn_sampleExp (hn.comp hfst) (hd.comp hfst)).bind_with
       (ComputableInPolyTime.isPPTOn (by fun_prop)))

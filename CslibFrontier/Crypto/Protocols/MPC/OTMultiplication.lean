@@ -13,8 +13,10 @@ public import CslibFrontier.Crypto.Protocols.MPC.SharedMul
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Two-Party Multiplication over `ZMod q` and Beaver Triple Generation from Batched 1-out-of-2 OT
@@ -170,15 +172,9 @@ theorem otMul2ZMod_correct {q : ℕ} [NeZero q] (a b : ZMod q)
   rw [otMul2_correct, val_equivFin_zmodToBits, ZMod.natCast_zmod_val]
 
 private def otMul2MaskEquiv {R : Type*} [Ring R] {k : ℕ} (a : R) (bits : BitString k) :
-    (Fin k → R) ≃ (Fin k → R) where
-  toFun r i := otMul2SenderPairs a r i (bits i)
-  invFun t i := otMul2SenderPairs a t i (bits i)
-  left_inv r := by
-    ext i
-    simp [otMul2SenderPairs]
-  right_inv t := by
-    ext i
-    simp [otMul2SenderPairs]
+    (Fin k → R) ≃ (Fin k → R) :=
+  Function.Involutive.toPerm (fun r i => otMul2SenderPairs a r i (bits i)) fun _ =>
+    funext fun _ => sub_sub_cancel _ _
 
 private theorem otMul2SenderPairs_maskEquiv {R : Type*} [Ring R] {k : ℕ} (a : R)
     (bits : BitString k) (t : Fin k → R) :
@@ -195,49 +191,23 @@ private theorem otMul2Share0_maskEquiv {R : Type*} [Ring R] {k : ℕ} (a : R)
 
 /-! ### Simulation helper lemmas for shifted additive share sums -/
 
-private theorem bind_uniform_sampleAdditiveShares_sub_map {k q : ℕ} [NeZero q] [NeZero k]
-    {β : Type*} (shift : ZMod q) (F : (Fin k → ZMod q) → ZMod q → β) :
+private theorem bind_uniform_sampleAdditiveShares_bind {k q : ℕ} [NeZero q] [NeZero k]
+    {β : Type*} (G : (Fin k → ZMod q) → ZMod q → PMF β) :
     ((PMF.uniformOfFintype (ZMod q)).bind fun u =>
-      (ProbComp.eval (ProbComp.sampleAdditiveShares k (u - shift))).map fun v => F v u) =
-      (PMF.uniformOfFintype (Fin k → ZMod q)).map fun v => F v (shift + ∑ i : Fin k, v i) := by
-  have h := congrArg (PMF.map fun p : (Fin k → ZMod q) × ZMod q => F p.1 (shift + p.2))
+      (ProbComp.eval (ProbComp.sampleAdditiveShares k u)).bind fun v => G v u) =
+      (PMF.uniformOfFintype (Fin k → ZMod q)).bind fun v => G v (∑ i : Fin k, v i) := by
+  have h := congrArg (PMF.bind · fun p : (Fin k → ZMod q) × ZMod q => G p.1 p.2)
     (ProbComp.eval_uniform_pi_sum_eq_bind_sampleAdditiveShares k (G := ZMod q))
-  simp only [PMF.map_comp, Function.comp_def, PMF.map_bind, ProbComp.eval_uniform] at h
-  rw [← PMF.uniformOfFintype_map_equiv (Equiv.subRight shift), PMF.bind_map] at h
-  simpa only [Function.comp_def, Equiv.subRight_apply, add_sub_cancel] using h.symm
+  simpa only [pmf_norm, ProbComp.eval_uniform] using h.symm
 
-private theorem bind_uniform_sampleAdditiveShares_target_sub_map {k q : ℕ} [NeZero q] [NeZero k]
-    {β : Type*} (target shift : ZMod q) (F : (Fin k → ZMod q) → ZMod q → β) :
+private theorem bind_uniform_sampleAdditiveShares_sub_bind {k q : ℕ} [NeZero q] [NeZero k]
+    {β : Type*} (shift : ZMod q) (G : (Fin k → ZMod q) → ZMod q → PMF β) :
     ((PMF.uniformOfFintype (ZMod q)).bind fun u =>
-      (ProbComp.eval (ProbComp.sampleAdditiveShares k (target - u - shift))).map fun v =>
-        F v u) =
-      (PMF.uniformOfFintype (Fin k → ZMod q)).map fun v =>
-        F v (target - (shift + ∑ i : Fin k, v i)) := by
-  rw [← PMF.uniformOfFintype_map_equiv (Equiv.subLeft target), PMF.bind_map]
-  simp only [Function.comp_def, Equiv.subLeft_apply, sub_sub_cancel]
-  exact bind_uniform_sampleAdditiveShares_sub_map shift (fun v c₁ => F v (target - c₁))
-
-private theorem bind_uniform_sampleAdditiveShares_sub_eq_map_mask {k q : ℕ} [NeZero q] [NeZero k]
-    {β : Type*} (a : ZMod q) (bits : BitString k) (shift : ZMod q)
-    (F : (Fin k → ZMod q) → ZMod q → β) (G : (Fin k → ZMod q) → β)
-    (hFG : ∀ t, F t (shift + ∑ i : Fin k, t i) = G (otMul2MaskEquiv a bits t)) :
-    ((PMF.uniformOfFintype (ZMod q)).bind fun u =>
-      (ProbComp.eval (ProbComp.sampleAdditiveShares k (u - shift))).map fun t => F t u) =
-      (PMF.uniformOfFintype (Fin k → ZMod q)).map G := by
-  rw [bind_uniform_sampleAdditiveShares_sub_map]
-  conv_rhs => rw [← PMF.uniformOfFintype_map_equiv (otMul2MaskEquiv a bits), PMF.map_comp]
-  exact congrArg (PMF.map · _) (funext hFG)
-
-private theorem bind_uniform_sampleAdditiveShares_target_sub_eq_map_mask {k q : ℕ}
-    [NeZero q] [NeZero k] {β : Type*} (a : ZMod q) (bits : BitString k) (target shift : ZMod q)
-    (F : (Fin k → ZMod q) → ZMod q → β) (G : (Fin k → ZMod q) → β)
-    (hFG : ∀ t, F t (target - (shift + ∑ i : Fin k, t i)) = G (otMul2MaskEquiv a bits t)) :
-    ((PMF.uniformOfFintype (ZMod q)).bind fun u =>
-      (ProbComp.eval (ProbComp.sampleAdditiveShares k (target - u - shift))).map fun t => F t u) =
-      (PMF.uniformOfFintype (Fin k → ZMod q)).map G := by
-  rw [bind_uniform_sampleAdditiveShares_target_sub_map]
-  conv_rhs => rw [← PMF.uniformOfFintype_map_equiv (otMul2MaskEquiv a bits), PMF.map_comp]
-  exact congrArg (PMF.map · _) (funext hFG)
+      (ProbComp.eval (ProbComp.sampleAdditiveShares k (u - shift))).bind fun v => G v u) =
+      (PMF.uniformOfFintype (Fin k → ZMod q)).bind fun v => G v (shift + ∑ i : Fin k, v i) := by
+  rw [← PMF.uniformOfFintype_map_equiv (Equiv.addLeft shift), PMF.bind_map]
+  simp only [Function.comp_def, Equiv.coe_addLeft, add_sub_cancel_left]
+  exact bind_uniform_sampleAdditiveShares_bind (k := k) (q := q) fun v u => G v (shift + u)
 
 /-! ### 2. `otMul2BitsProtocol` and `otMul2Protocol` in `batchOTWorld` -/
 
@@ -363,32 +333,19 @@ noncomputable def otMul2BitsSim (k q : ℕ) [NeZero q] (I : Finset (Fin 2)) :
       else
         pure fun i => otMul2BitsView i.val (xI i) (fun _ => 0) (fun _ => 0)
 
-private instance instFintypeOTMultCoins (k q : ℕ) [NeZero q] (i : Fin 2) :
-    Fintype (OTMultCoins k q i) :=
-  Fin.cases (inferInstanceAs (Fintype (Fin k → ZMod q))) (fun _ => inferInstanceAs (Fintype Unit)) i
-
 private theorem eval_pi_otMul2Coins (k q : ℕ) [NeZero q] :
     ProbComp.eval (OracleComp.pi (otMul2BitsProtocol k q).sampleCoins) =
       (PMF.uniformOfFintype (Fin k → ZMod q)).map otMul2Coins := by
-  classical
-  ext c
-  rw [ProbComp.eval_pi, PMF.pi_apply, Fin.prod_univ_two, PMF.map_apply]
-  have hc : c = otMul2Coins (c 0) := by
-    ext i
-    fin_cases i <;> rfl
-  have h0 : ProbComp.eval ((otMul2BitsProtocol k q).sampleCoins 0) (c 0) =
-      PMF.uniformOfFintype (Fin k → ZMod q) (c 0) :=
-    congrFun (congrArg DFunLike.coe (ProbComp.eval_uniform (α := Fin k → ZMod q))) (c 0)
-  have h1 : ProbComp.eval ((otMul2BitsProtocol k q).sampleCoins 1) (c 1) = 1 :=
-    PMF.pure_apply_self ()
-  rw [h0, h1, mul_one]
-  symm
-  let r₀ : Fin k → ZMod q := c 0
-  rw [tsum_eq_single r₀]
-  · simp only [r₀, ← hc, ↓reduceIte]
-  · intro r hr
-    have hne : c ≠ otMul2Coins r := fun h => hr (congrFun h 0).symm
-    simp [hne]
+  have hs0 : ProbComp.eval ((otMul2BitsProtocol k q).sampleCoins 0) =
+      PMF.uniformOfFintype (Fin k → ZMod q) := ProbComp.eval_uniform (α := Fin k → ZMod q)
+  have hs1 : ProbComp.eval ((otMul2BitsProtocol k q).sampleCoins (Fin.succ 0)) =
+      PMF.pure (() : OTMultCoins k q (Fin.succ 0)) := rfl
+  simp only [OracleComp.pi_succ, OracleComp.pi_zero, pmf_norm, hs0, hs1, ← PMF.bind_pure_comp]
+  peel_binds r
+  erw [PMF.pure_bind]
+  simp only [pmf_norm]
+  refine congrArg PMF.pure (funext (β := OTMultCoins k q) fun i => ?_)
+  fin_cases i <;> rfl
 
 private theorem evalWith_otMul2BitsProtocol (k q : ℕ) [NeZero q]
     (x : (i : Fin 2) → OTMultBitsIn k q i) :
@@ -400,19 +357,11 @@ private theorem evalWith_otMul2BitsProtocol (k q : ℕ) [NeZero q]
   rw [Protocol.evalWith_eq, eval_pi_otMul2Coins]
   simp only [pmf_norm, Protocol.outputOfView, otMul2BitsProtocol, batchOTWorld,
     Steps.evalWith_oracle, Steps.evalWith_done, Steps.outputAt]
-  refine congrArg (PMF.map · (PMF.uniformOfFintype (Fin k → ZMod q))) (funext fun r => ?_)
-  refine Prod.ext (funext fun i => ?_) (funext fun i => ?_)
-  · fin_cases i
-    · refine PartyView.ext rfl rfl (Prod.ext ?_ rfl)
-      refine Round.received_oracle_ext fun s hs => ?_
-      fin_cases s
-      · rfl
-      · simp at hs
-    · refine PartyView.ext rfl rfl (Prod.ext ?_ rfl)
-      refine Round.received_oracle_ext fun s hs => ?_
-      fin_cases s
-      · simp at hs
-      · rfl
+  refine congrArg (PMF.map · _) (funext fun r => Prod.ext (funext fun i => ?_) (funext fun i => ?_))
+  · fin_cases i <;>
+      refine PartyView.ext rfl rfl (Prod.ext (Round.received_oracle_ext fun s hs => ?_) rfl) <;>
+      fin_cases s <;>
+      rfl
   · fin_cases i <;> rfl
 
 /-- **Perfect semi-honest security of `otMul2BitsProtocol`:** for every `[NeZero q]`, every
@@ -426,85 +375,60 @@ theorem perfectSemiHonestPrivate_otMul2Bits (k q : ℕ) [NeZero q] [NeZero k] :
   let bits : BitString k := x 1
   let target : ZMod q := a * (BitString.equivFin k bits : ℕ)
   rw [eval_idealJoint, otMul2BitsFunctionality, ProbComp.eval_sampleAdditiveShares_two,
-    Protocol.realJoint, evalWith_otMul2BitsProtocol, PMF.bind_map, PMF.map_comp]
-  have hsum1 : ∀ r : Fin k → ZMod q,
+    Protocol.realJoint, evalWith_otMul2BitsProtocol]
+  simp only [pmf_norm, Finset.restrict_def, Prod.map_apply, id_eq, ← PMF.bind_pure_comp]
+  have hsum1 (r : Fin k → ZMod q) :
       (∑ i : Fin k, otMul2SenderPairs a r i (bits i)) = target - ∑ i : Fin k, r i :=
-    fun r => eq_sub_of_add_eq' (otMul2_correct a bits r)
+    eq_sub_of_add_eq' (otMul2_correct a bits r)
+  have hout (r : Fin k → ZMod q) :
+      (fun i : Fin 2 => Fin.cases (motive := fun _ => ZMod q) (∑ j : Fin k, r j)
+          (fun _ => target - ∑ j : Fin k, r j) i) =
+        (fun i : Fin 2 => Fin.cases (motive := fun _ => ZMod q) (∑ j : Fin k, r j)
+          (fun _ => ∑ j : Fin k, otMul2SenderPairs a r j (bits j)) i) := by
+    funext i
+    fin_cases i
+    exacts [rfl, (hsum1 r).symm]
   by_cases h0 : (0 : Fin 2) ∈ I
   · by_cases h1 : (1 : Fin 2) ∈ I
-    · simp only [otMul2BitsSim, h0, h1, ↓reduceDIte, bind_pure_comp, ProbComp.eval_map,
-        PMF.map_comp, Function.comp_def, Finset.restrict_def, Fin.cases_zero, Prod.map_apply, id_eq]
-      have hsim := bind_uniform_sampleAdditiveShares_sub_map (k := k) (q := q) 0
-        (fun r u₀ =>
-          (fun i : I =>
-            otMul2BitsView i.val (x i.val) r (fun j => otMul2SenderPairs a r j (bits j)),
-           fun i : Fin 2 => Fin.cases (motive := fun _ => ZMod q) u₀ (fun _ => target - u₀) i))
-      simp only [sub_zero, zero_add] at hsim
-      rw [hsim]
-      refine congrArg (PMF.map · _) (funext fun r => Prod.ext rfl (funext fun i => ?_))
+    · simp only [otMul2BitsSim, h0, h1, ↓reduceDIte, pmf_norm, Fin.cases_zero]
+      rw [bind_uniform_sampleAdditiveShares_bind]
+      peel_binds r
+      exact congrArg PMF.pure (Prod.ext rfl (hout r))
+    · simp only [otMul2BitsSim, h0, h1, ↓reduceDIte, pmf_norm, Fin.cases_zero]
+      rw [bind_uniform_sampleAdditiveShares_bind]
+      peel_binds r
+      refine congrArg PMF.pure (Prod.ext (funext fun ⟨i, hi⟩ => ?_) (hout r))
       fin_cases i
-      · rfl
-      · exact (hsum1 r).symm
-    · simp only [otMul2BitsSim, h0, h1, ↓reduceDIte, bind_pure_comp, ProbComp.eval_map,
-        PMF.map_comp, Function.comp_def, Finset.restrict_def, Fin.cases_zero, Prod.map_apply, id_eq]
-      have hsim := bind_uniform_sampleAdditiveShares_sub_map (k := k) (q := q) 0
-        (fun r u₀ =>
-          (fun i : I => otMul2BitsView i.val (x i.val) r (fun _ => 0),
-           fun i : Fin 2 => Fin.cases (motive := fun _ => ZMod q) u₀ (fun _ => target - u₀) i))
-      simp only [sub_zero, zero_add] at hsim
-      rw [hsim]
-      refine congrArg (PMF.map · _) (funext fun r => Prod.ext (funext fun ⟨i, hi⟩ => ?_)
-        (funext fun i => ?_))
-      · fin_cases i
-        · exact otMul2BitsView_zero_congr (x 0) r _ _
-        · exact (h1 hi).elim
-      · fin_cases i
-        · rfl
-        · exact (hsum1 r).symm
+      exacts [otMul2BitsView_zero_congr (x 0) r _ _, (h1 hi).elim]
   · by_cases h1 : (1 : Fin 2) ∈ I
-    · simp only [otMul2BitsSim, h0, h1, ↓reduceDIte, bind_pure_comp, ProbComp.eval_map,
-        PMF.map_comp, Function.comp_def, Finset.restrict_def, Prod.map_apply, id_eq]
-      have hsim := bind_uniform_sampleAdditiveShares_target_sub_eq_map_mask (k := k) (q := q)
-        a bits target 0
-        (fun t u₀ =>
-          (fun i : I => otMul2BitsView i.val (x i.val) (fun _ => 0) t,
-           fun i : Fin 2 => Fin.cases (motive := fun _ => ZMod q) u₀ (fun _ => target - u₀) i))
-        (fun r =>
-          (fun i : I =>
-            otMul2BitsView i.val (x i.val) r (fun j => otMul2SenderPairs a r j (bits j)),
-           fun i : Fin 2 => Fin.cases (motive := fun _ => ZMod q) (∑ j : Fin k, r j)
-             (fun _ => ∑ j : Fin k, otMul2SenderPairs a r j (bits j)) i))
-        fun t => by
-          refine Prod.ext (funext fun ⟨i, hi⟩ => ?_) (funext fun i => ?_)
-          · fin_cases i
-            · exact (h0 hi).elim
-            · change otMul2BitsView 1 (x 1) (fun _ => 0) t =
-                otMul2BitsView 1 (x 1) (otMul2MaskEquiv a bits t)
-                  (fun j => otMul2SenderPairs a (otMul2MaskEquiv a bits t) j (bits j))
-              rw [otMul2SenderPairs_maskEquiv]
-              rfl
-          · fin_cases i
-            · simpa [target] using (otMul2Share0_maskEquiv a bits t).symm
-            · dsimp only
-              rw [sub_sub_cancel, zero_add, otMul2SenderPairs_maskEquiv]
-              rfl
-      have hfc1 : ∀ (u v : ZMod q),
-          Fin.cases (motive := fun _ => ZMod q) u (fun _ => v) (1 : Fin 2) = v :=
-        fun _ _ => rfl
-      simpa only [sub_zero, hfc1] using hsim
-    · simp only [otMul2BitsSim, h0, h1, ↓reduceDIte, ProbComp.eval_pure, PMF.pure_map,
-        Function.comp_def, Finset.restrict_def, Prod.map_apply, id_eq]
-      change (PMF.uniformOfFintype (ZMod q)).map _ = _
-      rw [← Cslib.Probability.PMF.uniformOfFintype_map_sum (ι := Fin k) (G := ZMod q)
-        Finset.univ Finset.univ_nonempty, PMF.map_comp]
-      refine congrArg (PMF.map · _) (funext fun r => Prod.ext (funext fun ⟨i, hi⟩ => ?_)
-        (funext fun i => ?_))
+    · simp only [otMul2BitsSim, h0, h1, ↓reduceDIte, pmf_norm]
+      have hfc1 (u v : ZMod q) :
+          Fin.cases (motive := fun _ => ZMod q) u (fun _ => v) (1 : Fin 2) = v := rfl
+      simp only [hfc1]
+      rw [← PMF.uniformOfFintype_map_equiv (Equiv.subLeft target), PMF.bind_map]
+      simp only [Function.comp_def, Equiv.subLeft_apply, target, a, bits, sub_sub_cancel]
+      rw [bind_uniform_sampleAdditiveShares_bind]
+      relabel_uniform (otMul2MaskEquiv a bits) with t
+      refine congrArg PMF.pure (Prod.ext (funext fun ⟨i, hi⟩ => ?_) (funext fun i => ?_))
       · fin_cases i
         · exact (h0 hi).elim
-        · exact (h1 hi).elim
+        · change otMul2BitsView 1 (x 1) (fun _ => 0) t =
+            otMul2BitsView 1 (x 1) (otMul2MaskEquiv a bits t)
+              (fun j => otMul2SenderPairs a (otMul2MaskEquiv a bits t) j (bits j))
+          rw [otMul2SenderPairs_maskEquiv]
+          rfl
       · fin_cases i
-        · rfl
-        · exact (hsum1 r).symm
+        · simpa [target] using (otMul2Share0_maskEquiv a bits t).symm
+        · change ∑ j : Fin k, t j =
+            ∑ j : Fin k, otMul2SenderPairs a (otMul2MaskEquiv a bits t) j (bits j)
+          rw [otMul2SenderPairs_maskEquiv]
+    · simp only [otMul2BitsSim, h0, h1, ↓reduceDIte, pmf_norm]
+      rw [← PMF.uniformOfFintype_map_sum (ι := Fin k) (G := ZMod q)
+        Finset.univ Finset.univ_nonempty, PMF.bind_map]
+      peel_binds r
+      refine congrArg PMF.pure (Prod.ext (funext fun ⟨i, hi⟩ => ?_) (hout r))
+      fin_cases i
+      exacts [(h0 hi).elim, (h1 hi).elim]
 
 /-! #### Specialization to `ZMod q × ZMod q` via `Protocol.mapInput` -/
 
@@ -775,27 +699,13 @@ private theorem evalWith_shareMulFromOTProtocol (q : ℕ) [NeZero q]
   rw [Protocol.evalWith_eq, eval_pi_shareMulFromOTCoins]
   simp only [pmf_norm, Protocol.outputOfView, shareMulFromOTProtocol, batchOTWorld,
     Steps.evalWith_oracle, Steps.evalWith_done, Steps.outputAt]
-  refine congrArg (PMF.map · _) (funext fun p => ?_)
-  refine Prod.ext (funext fun i => ?_) (funext fun i => ?_)
-  · fin_cases i
-    · refine PartyView.ext rfl rfl (Prod.ext ?_ (Prod.ext ?_ rfl))
-      · refine Round.received_oracle_ext fun s hs => ?_
-        fin_cases s
-        · rfl
-        · simp at hs
-      · refine Round.received_oracle_ext fun s hs => ?_
-        fin_cases s
-        · simp at hs
-        · rfl
-    · refine PartyView.ext rfl rfl (Prod.ext ?_ (Prod.ext ?_ rfl))
-      · refine Round.received_oracle_ext fun s hs => ?_
-        fin_cases s
-        · simp at hs
-        · rfl
-      · refine Round.received_oracle_ext fun s hs => ?_
-        fin_cases s
-        · rfl
-        · simp at hs
+  refine congrArg (PMF.map · _) (funext fun p => Prod.ext (funext fun i => ?_) (funext fun i => ?_))
+  · fin_cases i <;>
+      refine PartyView.ext rfl rfl (Prod.ext
+        (Round.received_oracle_ext fun s hs => by fin_cases s <;> first | rfl | simp at hs)
+        (Prod.ext
+          (Round.received_oracle_ext fun s hs => by fin_cases s <;> first | rfl | simp at hs)
+          rfl))
   · fin_cases i <;> rfl
 
 /-- **Perfect semi-honest security of `shareMulFromOTProtocol`:** for every `q > 1`
@@ -811,115 +721,97 @@ theorem perfectSemiHonestPrivate_shareMulFromOT (q : ℕ) [NeZero q] (hq : 1 < q
   let target : ZMod q := (∑ i : Fin 2, (x i).1) * (∑ i : Fin 2, (x i).2)
   have htarget : target = ((x 0).1 + (x 1).1) * ((x 0).2 + (x 1).2) := by
     simp [target, Fin.sum_univ_two]
-  have hcorr : ∀ r₀ r₁ : Fin (otBitWidth q) → ZMod q,
+  have hcorr (r₀ r₁ : Fin (otBitWidth q) → ZMod q) :
       shareMulFromOTOut (x 0) r₀ (fun i => otMul2SenderPairs (x 1).1 r₁ i (zmodToBits (x 0).2 i)) +
         shareMulFromOTOut (x 1) r₁
           (fun i => otMul2SenderPairs (x 0).1 r₀ i (zmodToBits (x 1).2 i)) = target := by
-    intro r₀ r₁
     rw [htarget]
     exact shareMulFromOT_correct (x 0) (x 1) r₀ r₁
   let t₀Of (r₁ : Fin (otBitWidth q) → ZMod q) : Fin (otBitWidth q) → ZMod q :=
     fun k => otMul2SenderPairs (x 1).1 r₁ k (zmodToBits (x 0).2 k)
   let shift₀Of (r₁ : Fin (otBitWidth q) → ZMod q) : ZMod q :=
     (x 0).1 * (x 0).2 + ∑ k : Fin (otBitWidth q), t₀Of r₁ k
-  have hc₀_eq : ∀ r₀ r₁ : Fin (otBitWidth q) → ZMod q,
+  have hc₀_eq (r₀ r₁ : Fin (otBitWidth q) → ZMod q) :
       shift₀Of r₁ + ∑ k : Fin (otBitWidth q), r₀ k = shareMulFromOTOut (x 0) r₀ (t₀Of r₁) := by
-    intro r₀ r₁
     dsimp only [shift₀Of, shareMulFromOTOut]
     ring
+  have hout (r₀ r₁ : Fin (otBitWidth q) → ZMod q) :
+      (fun i : Fin 2 => Fin.cases (motive := fun _ => ZMod q)
+          (shift₀Of r₁ + ∑ k : Fin (otBitWidth q), r₀ k)
+          (fun _ => target - (shift₀Of r₁ + ∑ k : Fin (otBitWidth q), r₀ k)) i) =
+        (fun i : Fin 2 => Fin.cases (motive := fun _ => ZMod q)
+          (shareMulFromOTOut (x 0) r₀ (t₀Of r₁))
+          (fun _ => shareMulFromOTOut (x 1) r₁
+            (fun i => otMul2SenderPairs (x 0).1 r₀ i (zmodToBits (x 1).2 i))) i) := by
+    funext i
+    fin_cases i
+    · exact hc₀_eq r₀ r₁
+    · rw [hc₀_eq r₀ r₁]
+      exact (eq_sub_of_add_eq' (hcorr r₀ r₁)).symm
   rw [eval_idealJoint, sharedMulFunctionality, ProbComp.eval_sampleAdditiveShares_two,
-    Protocol.realJoint, evalWith_shareMulFromOTProtocol, PMF.bind_map, PMF.map_comp]
-  conv_rhs =>
-    rw [← PMF.uniformOfFintype_map_equiv (Equiv.prodComm _ _), PMF.map_comp,
-      ← PMF.uniformOfFintype_prod, PMF.map_bind]
-    simp only [PMF.map_comp, Function.comp_def, Equiv.prodComm_apply, Prod.fst_swap, Prod.snd_swap]
+    Protocol.realJoint, evalWith_shareMulFromOTProtocol]
+  conv_rhs => rw [← PMF.uniformOfFintype_prod]
+  simp only [pmf_norm, Finset.restrict_def, Prod.map_apply, id_eq, ← PMF.bind_pure_comp]
   by_cases h0 : (0 : Fin 2) ∈ I
   · by_cases h1 : (1 : Fin 2) ∈ I
-    · simp only [shareMulFromOTSim, h0, h1, ↓reduceDIte, bind_pure_comp, ProbComp.eval_bind,
-        ProbComp.eval_map, ProbComp.eval_uniform, PMF.map_bind, PMF.map_comp, Function.comp_def,
-        Finset.restrict_def, Fin.cases_zero, Prod.map_apply, id_eq]
-      conv_lhs => rw [PMF.bind_comm]
-      refine congrArg (PMF.bind (PMF.uniformOfFintype (Fin (otBitWidth q) → ZMod q)))
-        (funext fun r₁ => ?_)
-      rw [bind_uniform_sampleAdditiveShares_sub_map (k := otBitWidth q) (q := q) (shift₀Of r₁)]
-      refine congrArg (PMF.map · _) (funext fun r₀ => Prod.ext (funext fun ⟨i, hi⟩ => ?_)
-        (funext fun i => ?_))
-      · fin_cases i <;> rfl
-      · fin_cases i
-        · exact hc₀_eq r₀ r₁
-        · dsimp only
-          rw [hc₀_eq r₀ r₁]
-          exact (eq_sub_of_add_eq' (hcorr r₀ r₁)).symm
-    · simp only [shareMulFromOTSim, h0, h1, ↓reduceDIte, bind_pure_comp, ProbComp.eval_bind,
-        ProbComp.eval_map, ProbComp.eval_uniform, PMF.map_bind, PMF.map_comp, Function.comp_def,
-        Finset.restrict_def, Fin.cases_zero, Prod.map_apply, id_eq]
-      conv_lhs => rw [PMF.bind_comm]
-      conv_rhs =>
-        simp only [PMF.map]
-        rw [PMF.bind_comm]
-      refine congrArg (PMF.bind (PMF.uniformOfFintype (Fin (otBitWidth q) → ZMod q)))
-        (funext fun r₀ => ?_)
-      apply bind_uniform_sampleAdditiveShares_sub_eq_map_mask (k := otBitWidth q) (q := q)
-        (x 1).1 (zmodToBits (x 0).2) ((x 0).1 * (x 0).2 + ∑ i : Fin (otBitWidth q), r₀ i)
-      intro t₀
-      refine Prod.ext (funext fun ⟨i, hi⟩ => ?_) (funext fun i => ?_)
+    · simp only [shareMulFromOTSim, h0, h1, ↓reduceDIte, pmf_norm, ProbComp.eval_uniform,
+        Fin.cases_zero]
+      conv_rhs => rw [PMF.bind_comm]
+      peel_binds r₁
+      rw [bind_uniform_sampleAdditiveShares_sub_bind (shift := shift₀Of r₁)]
+      peel_binds r₀
+      refine congrArg PMF.pure (Prod.ext (funext fun ⟨i, hi⟩ => ?_) (hout r₀ r₁))
+      fin_cases i <;> rfl
+    · simp only [shareMulFromOTSim, h0, h1, ↓reduceDIte, pmf_norm, ProbComp.eval_uniform,
+        Fin.cases_zero]
+      peel_binds r₀
+      rw [bind_uniform_sampleAdditiveShares_sub_bind]
+      relabel_uniform (otMul2MaskEquiv (x 1).1 (zmodToBits (x 0).2)) with t₀
+      refine congrArg PMF.pure (Prod.ext (funext fun ⟨i, hi⟩ => ?_) (funext fun i => ?_))
       · fin_cases i
         · simp [otMul2SenderPairs_maskEquiv]
         · exact (h1 hi).elim
       · fin_cases i
-        · simp [shareMulFromOTOut, otMul2SenderPairs_maskEquiv]
+        · simp [shareMulFromOTOut, otMul2SenderPairs_maskEquiv, add_assoc]
         · change target - shareMulFromOTOut (x 0) r₀ t₀ = _
           rw [htarget]
           exact shareMulFromOTOut_maskEquiv (x 0) (x 1) r₀ t₀
   · by_cases h1 : (1 : Fin 2) ∈ I
-    · simp only [shareMulFromOTSim, h0, h1, ↓reduceDIte, bind_pure_comp, ProbComp.eval_bind,
-        ProbComp.eval_map, ProbComp.eval_uniform, PMF.map_bind, PMF.map_comp, Function.comp_def,
-        Finset.restrict_def, Prod.map_apply, id_eq]
-      conv_lhs => rw [PMF.bind_comm]
-      refine congrArg (PMF.bind (PMF.uniformOfFintype (Fin (otBitWidth q) → ZMod q)))
-        (funext fun r₁ => ?_)
-      apply bind_uniform_sampleAdditiveShares_target_sub_eq_map_mask (k := otBitWidth q) (q := q)
-        (x 0).1 (zmodToBits (x 1).2) target ((x 1).1 * (x 1).2 + ∑ i : Fin (otBitWidth q), r₁ i)
-      intro t₁
-      refine Prod.ext (funext fun ⟨i, hi⟩ => ?_) (funext fun i => ?_)
+    · simp only [shareMulFromOTSim, h0, h1, ↓reduceDIte, pmf_norm, ProbComp.eval_uniform]
+      conv_rhs => rw [PMF.bind_comm]
+      peel_binds r₁
+      have hfc1 (u v : ZMod q) :
+          Fin.cases (motive := fun _ => ZMod q) u (fun _ => v) (1 : Fin 2) = v := rfl
+      simp only [hfc1]
+      rw [← PMF.uniformOfFintype_map_equiv (Equiv.subLeft target), PMF.bind_map]
+      simp only [Function.comp_def, Equiv.subLeft_apply, target, sub_sub_cancel]
+      rw [bind_uniform_sampleAdditiveShares_sub_bind]
+      relabel_uniform (otMul2MaskEquiv (x 0).1 (zmodToBits (x 1).2)) with t₁
+      refine congrArg PMF.pure (Prod.ext (funext fun ⟨i, hi⟩ => ?_) (funext fun i => ?_))
       · fin_cases i
         · exact (h0 hi).elim
-        · change shareMulFromOTView 1 (x 1) r₁ t₁ =
-            shareMulFromOTView 1 (x 1) r₁
-              (fun i => otMul2SenderPairs (x 0).1
-                (otMul2MaskEquiv (x 0).1 (zmodToBits (x 1).2) t₁) i (zmodToBits (x 1).2 i))
+        · change shareMulFromOTView 1 (x 1) r₁ t₁ = _
           rw [otMul2SenderPairs_maskEquiv]
+          rfl
       · fin_cases i
         · change target - shareMulFromOTOut (x 1) r₁ t₁ = _
           rw [htarget, add_comm (x 0).1, add_comm (x 0).2]
           exact shareMulFromOTOut_maskEquiv (x 1) (x 0) r₁ t₁
-        · change target - (target - shareMulFromOTOut (x 1) r₁ t₁) =
-            shareMulFromOTOut (x 1) r₁
-              (fun i => otMul2SenderPairs (x 0).1
-                (otMul2MaskEquiv (x 0).1 (zmodToBits (x 1).2) t₁) i (zmodToBits (x 1).2 i))
-          rw [sub_sub_cancel, otMul2SenderPairs_maskEquiv]
-    · simp only [shareMulFromOTSim, h0, h1, ↓reduceDIte, ProbComp.eval_pure, PMF.pure_map,
-        Function.comp_def, Finset.restrict_def, Prod.map_apply, id_eq]
+        · change shareMulFromOTOut (x 1) r₁ t₁ = _
+          rw [otMul2SenderPairs_maskEquiv]
+          rfl
+    · simp only [shareMulFromOTSim, h0, h1, ↓reduceDIte, pmf_norm]
+      conv_rhs => rw [PMF.bind_comm]
       refine (PMF.bind_const (PMF.uniformOfFintype (Fin (otBitWidth q) → ZMod q)) _).symm.trans ?_
-      refine congrArg (PMF.bind (PMF.uniformOfFintype (Fin (otBitWidth q) → ZMod q)))
-        (funext fun r₁ => ?_)
-      change (PMF.uniformOfFintype (ZMod q)).map _ =
-        (PMF.uniformOfFintype (Fin (otBitWidth q) → ZMod q)).map _
-      conv_lhs =>
-        rw [← Cslib.Probability.PMF.uniformOfFintype_map_add_left (shift₀Of r₁),
-          ← Cslib.Probability.PMF.uniformOfFintype_map_sum (ι := Fin (otBitWidth q))
-            (G := ZMod q) Finset.univ Finset.univ_nonempty,
-          PMF.map_comp, PMF.map_comp]
-      refine congrArg (PMF.map · _) (funext fun r₀ => Prod.ext (funext fun ⟨i, hi⟩ => ?_)
-        (funext fun i => ?_))
-      · fin_cases i
-        · exact (h0 hi).elim
-        · exact (h1 hi).elim
-      · fin_cases i
-        · exact hc₀_eq r₀ r₁
-        · dsimp only [Function.comp_def]
-          rw [hc₀_eq r₀ r₁]
-          exact (eq_sub_of_add_eq' (hcorr r₀ r₁)).symm
+      peel_binds r₁
+      rw [← PMF.uniformOfFintype_map_add_left (shift₀Of r₁),
+        ← PMF.uniformOfFintype_map_sum (ι := Fin (otBitWidth q)) (G := ZMod q)
+          Finset.univ Finset.univ_nonempty,
+        PMF.map_comp, PMF.bind_map]
+      peel_binds r₀
+      refine congrArg PMF.pure (Prod.ext (funext fun ⟨i, hi⟩ => ?_) (hout r₀ r₁))
+      fin_cases i
+      exacts [(h0 hi).elim, (h1 hi).elim]
 
 /-! ### 4. Beaver multiplication triple generation (`tripleFromOTMul`) -/
 
@@ -979,28 +871,12 @@ private theorem evalWith_tripleFromOTMulProtocol (q : ℕ) [NeZero q] :
         ((Fin 2 → ZMod q × ZMod q) × (Fin 2 → Fin (otBitWidth q) → ZMod q)) :=
     { toFun := fun c => (fun i => ((c i).a, (c i).b), fun i => (c i).otMask)
       invFun := fun (ab, r) i => ⟨(ab i).1, (ab i).2, r i⟩
-      left_inv := fun c => rfl
+      left_inv := fun _ => rfl
       right_inv := fun _ => rfl }
-  have hcoins :
-      ProbComp.eval (OracleComp.pi (tripleFromOTMulProtocol q).sampleCoins) =
-        (PMF.uniformOfFintype (Fin 2 → ZMod q × ZMod q)).bind fun ab =>
-          (ProbComp.eval (OracleComp.pi (shareMulFromOTProtocol q).sampleCoins)).map
-            fun r i => ⟨(ab i).1, (ab i).2, r i⟩ := by
-    have h1 : ProbComp.eval (OracleComp.pi (tripleFromOTMulProtocol q).sampleCoins) =
-        PMF.uniformOfFintype (Fin 2 → TripleFromOTMulCoins q) := by
-      simp only [tripleFromOTMulProtocol, ProbComp.eval_pi, ProbComp.eval_uniform,
-        PMF.pi_uniformOfFintype]
-    have h2 : ProbComp.eval (OracleComp.pi (shareMulFromOTProtocol q).sampleCoins) =
-        PMF.uniformOfFintype (Fin 2 → Fin (otBitWidth q) → ZMod q) := by
-      simp only [shareMulFromOTProtocol, ProbComp.eval_pi, ProbComp.eval_uniform]
-      exact PMF.pi_uniformOfFintype (α := fun _ : Fin 2 => Fin (otBitWidth q) → ZMod q)
-    rw [h1, h2, ← PMF.uniformOfFintype_map_equiv eCoins.symm, ← PMF.uniformOfFintype_prod,
-      PMF.map_bind]
-    simp only [PMF.map_comp]
-    rfl
-  rw [Protocol.evalWith_eq, hcoins]
-  simp only [pmf_norm, Protocol.outputOfView, Protocol.evalWith_eq, tripleFromOTMulProtocol,
-    shareMulFromOTProtocol, Steps.evalWith_oracle, Steps.evalWith_done, Steps.outputAt]
+  simp only [Protocol.evalWith_eq, tripleFromOTMulProtocol, shareMulFromOTProtocol,
+    ProbComp.eval_pi, ProbComp.eval_uniform, PMF.pi_uniformOfFintype, pmf_norm,
+    Protocol.outputOfView, Steps.evalWith_oracle, Steps.evalWith_done, Steps.outputAt]
+  relabel_uniform eCoins
 
 /-- Every supported execution of `tripleFromOTMulProtocol q` outputs valid
 `Beaver.TripleShare (ZMod q)` shares in the support of `Beaver.beaverTripleFunctionality q 2`. -/
@@ -1010,15 +886,10 @@ theorem mem_support_tripleFromOTMulProtocol (q : ℕ) [NeZero q]
     (hres : res ∈ ((tripleFromOTMulProtocol q).evalWith
       (batchOTWorld (otBitWidth q) (ZMod q)) (fun _ => ())).support) :
     res.2 ∈ (ProbComp.eval (Beaver.beaverTripleFunctionality q 2 (fun _ => ()))).support := by
-  rw [evalWith_tripleFromOTMulProtocol, PMF.mem_support_bind_iff] at hres
-  obtain ⟨ab, _, hres⟩ := hres
-  rw [PMF.mem_support_map_iff] at hres
-  obtain ⟨inner, hinner, rfl⟩ := hres
+  supp_cases hres [evalWith_tripleFromOTMulProtocol, evalWith_shareMulFromOTProtocol]
   rw [Beaver.mem_support_beaverTripleFunctionality_iff, Fin.sum_univ_two, Fin.sum_univ_two,
     Fin.sum_univ_two]
-  rw [evalWith_shareMulFromOTProtocol, PMF.mem_support_map_iff] at hinner
-  obtain ⟨p, _, rfl⟩ := hinner
-  exact shareMulFromOT_correct (ab 0) (ab 1) p.1 p.2
+  exact shareMulFromOT_correct ..
 
 /-- **Perfect semi-honest security of `tripleFromOTMulProtocol`:** for every `q > 1`
 (`0 < otBitWidth q`) and every static coalition `I : Finset (Fin 2)`,
@@ -1030,22 +901,19 @@ theorem perfectSemiHonestPrivate_tripleFromOTMul (q : ℕ) [NeZero q] (hq : 1 < 
       (tripleFromOTMulSim q) := by
   intro I _
   rw [eval_idealJoint, Beaver.eval_beaverTripleFunctionality_eq_bind_sharedMul,
-    Protocol.realJoint, evalWith_tripleFromOTMulProtocol, PMF.map_bind]
-  simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def]
-  refine congrArg (PMF.bind (PMF.uniformOfFintype (Fin 2 → ZMod q × ZMod q))) (funext fun ab => ?_)
+    Protocol.realJoint, evalWith_tripleFromOTMulProtocol]
+  simp only [pmf_norm]
+  peel_binds ab
   have hpriv := perfectSemiHonestPrivate_shareMulFromOT q hq I ab
   rw [eval_idealJoint, Protocol.realJoint] at hpriv
-  have hmap := congrArg (PMF.map fun p :
-      ((i : I) → PartyView (fun _ => ZMod q × ZMod q) (fun _ => Fin (otBitWidth q) → ZMod q)
-        (shareMulFromOTSchedule q) i.val) × (Fin 2 → ZMod q) =>
+  have hmap := congrArg (PMF.map fun p =>
       ((fun i : I => (⟨(), ⟨(ab i.val).1, (ab i.val).2, (p.1 i).coins⟩, (p.1 i).received⟩ :
           PartyView (fun _ => Unit) (fun _ => TripleFromOTMulCoins q)
             (shareMulFromOTSchedule q) i.val)),
        fun i : Fin 2 => (⟨(ab i).1, (ab i).2, p.2 i⟩ : Beaver.TripleShare (ZMod q)))) hpriv
-  simp only [PMF.map_bind, PMF.map_comp, Function.comp_def, Prod.map_fst, Prod.map_snd, id_eq,
-    Finset.restrict_def] at hmap
-  simpa only [tripleFromOTMulSim, bind_pure_comp, ProbComp.eval_map, PMF.map_comp,
-    Function.comp_def, Finset.restrict_def, Prod.mk.eta, Prod.map_apply, id_eq] using hmap
+  simp only [pmf_norm, Prod.map_fst, Prod.map_snd, id_eq, Finset.restrict_def] at hmap
+  simpa only [tripleFromOTMulSim, pmf_norm, Finset.restrict_def, Prod.mk.eta, Prod.map_apply,
+    id_eq, ← PMF.bind_pure_comp] using hmap
 
 /-- For every proper coalition `I ≠ Finset.univ` (`q > 1`), the marginal distribution of `I`'s
 generated `Beaver.TripleShare (ZMod q)` shares in `tripleFromOTMulProtocol q` is uniform on
@@ -1058,14 +926,7 @@ theorem eval_restrict_output_tripleFromOTMul (q : ℕ) [NeZero q] (hq : 1 < q)
       PMF.uniformOfFintype ((i : I) → Beaver.TripleShare (ZMod q)) := by
   have hpriv := perfectSemiHonestPrivate_tripleFromOTMul q hq I (fun _ => ())
   have hmarg := congrArg (PMF.map (fun p => I.restrict p.2)) hpriv
-  simp only [idealJoint, Protocol.realJoint, pmf_norm, Prod.map, id_eq] at hmarg
-  have hconst : ∀ y : Fin 2 → Beaver.TripleShare (ZMod q),
-      ((ProbComp.eval (tripleFromOTMulSim q I (I.restrict fun _ => ()) (I.restrict y))).bind
-        fun _ => PMF.pure (I.restrict y)) =
-      PMF.pure (I.restrict y) := by
-    intro y
-    rw [PMF.bind_const]
-  simp_rw [hconst] at hmarg
+  simp only [idealJoint, Protocol.realJoint, pmf_norm, Prod.map, id_eq, PMF.bind_const] at hmarg
   rw [← hmarg]
   exact Beaver.eval_restrict_beaverTripleFunctionality I hI (fun _ => ())
 

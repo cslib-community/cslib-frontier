@@ -97,10 +97,11 @@ variable {n : ℕ} {Q A : Type*}
 the bit function on the checked string, also when the two strings are equal. -/
 theorem PauliConsistencyQuestion.braidingCheckedBit_braidingStrings
     (q : PauliConsistencyQuestion (Fin n)) (f : (Fin n → Bool) → Bool) :
-    q.braidingCheckedBit (f q.braidingStrings.1, f q.braidingStrings.2) =
+    q.braidingCheckedBit (f q.braidingStrings.fst, f q.braidingStrings.snd) =
       f (if q.basis then q.zString else q.xString) := by
   by_cases h : lexSwap q.xString q.zString <;> cases hb : q.basis <;>
-    simp [braidingStrings, braidingCheckedBit, checkedBit, h, hb]
+    simp only [braidingStrings, braidingCheckedBit, checkedBit, h, hb, Bool.cond_true,
+      Bool.cond_false, id_eq, Prod.swap_prod_mk, ite_true, ite_false, Bool.false_eq_true]
 
 /-- Away from a Z-basis tie, the consistency and linearity conventions give the same
 sorted question and read the same coordinate. -/
@@ -110,7 +111,7 @@ theorem PauliConsistencyQuestion.ofChecked_braiding (basis : Bool)
     q.toBraidingQuestion =
         (.basis basis (cond (lexSwap c dummy) Prod.swap id (c, dummy)) :
           PauliBraidingQuestion n Q) ∧
-      q.braidingCheckedBit = fun r => (cond (lexSwap c dummy) Prod.swap id r).1 := by
+      q.braidingCheckedBit = fun r => (cond (lexSwap c dummy) Prod.swap id r).fst := by
   intro q
   cases basis
   · exact ⟨rfl, rfl⟩
@@ -121,8 +122,8 @@ theorem PauliConsistencyQuestion.ofChecked_braiding (basis : Bool)
     rw [hswap]
     cases lexSwap c dummy <;> rfl
   · funext r
-    change (cond (lexSwap dummy c) Prod.swap id r).2 =
-      (cond (lexSwap c dummy) Prod.swap id r).1
+    change (cond (lexSwap dummy c) Prod.swap id r).snd =
+      (cond (lexSwap c dummy) Prod.swap id r).fst
     rw [hswap]
     cases lexSwap c dummy <;> rfl
 
@@ -130,7 +131,7 @@ theorem PauliConsistencyQuestion.ofChecked_braiding (basis : Bool)
 @[expose] def pauliBraidingSameBasisQuestions (swapRoles basis : Bool)
     (p : ↥(oddPairs (Fin n))) (dummy : Fin n → Bool) :
     PauliConsistencyQuestion (Fin n) × PauliConsistencyQuestion (Fin n) :=
-  let q : PauliConsistencyQuestion (Fin n) := ⟨p.val.1, p.val.2, basis⟩
+  let q : PauliConsistencyQuestion (Fin n) := ⟨p.val.fst, p.val.snd, basis⟩
   let r := PauliConsistencyQuestion.ofChecked basis (if basis then q.zString else q.xString) dummy
   cond swapRoles Prod.swap id (q, r)
 
@@ -159,8 +160,6 @@ in the special branch when the sampled question would otherwise be accepted auto
     (branch : Fin 3) :
     SeededGame (PauliBraidingSeed n Q) (PauliBraidingQuestion n Q) (PauliBraidingQuestion n Q)
       ((Bool × Bool) ⊕ A) ((Bool × Bool) ⊕ A) :=
-  let pairQuestion (basis : Bool) (p : ↥(oddPairs (Fin n))) :
-      PauliConsistencyQuestion (Fin n) := ⟨p.val.1, p.val.2, basis⟩
   letI := oddPairs_nonempty (ι := Fin n)
   let odd := Probability.PMF.uniformOfFintype ↥(oddPairs (Fin n))
   let uniformBit := Probability.PMF.uniformOfFintype Bool
@@ -183,8 +182,8 @@ in the special branch when the sampled question would otherwise be accepted auto
     | .anticommutation roles p x y =>
       cond roles Prod.swap id (.anticommutation false x p, .anticommutation true y p)
     | .special roles basis p y =>
-      cond roles Prod.swap id
-        ((pairQuestion basis p).toBraidingQuestion, .anticommutation true y p)
+      let q : PauliConsistencyQuestion (Fin n) := ⟨p.val.fst, p.val.snd, basis⟩
+      cond roles Prod.swap id (q.toBraidingQuestion, .anticommutation true y p)
     | .sameBasis roles basis p dummy =>
       let (q, r) := pauliBraidingSameBasisQuestions roles basis p dummy
       (q.toBraidingQuestion, r.toBraidingQuestion)
@@ -198,7 +197,8 @@ in the special branch when the sampled question would otherwise be accepted auto
     | .special roles basis p y, a, b =>
       match cond roles Prod.swap id (a, b) with
       | (.inl bits, .inr answer) =>
-        y = special basis → (pairQuestion basis p).braidingCheckedBit bits = decode basis answer
+        let q : PauliConsistencyQuestion (Fin n) := ⟨p.val.fst, p.val.snd, basis⟩
+        y = special basis → q.braidingCheckedBit bits = decode basis answer
       | _ => False
     | .sameBasis roles basis p dummy, .inl a, .inl b =>
       let (q, r) := pauliBraidingSameBasisQuestions roles basis p dummy

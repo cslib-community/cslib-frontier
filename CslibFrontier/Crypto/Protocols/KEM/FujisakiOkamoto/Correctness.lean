@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game.CloseTo
 public import CslibFrontier.Crypto.Protocols.PKE.ExplicitCoin
+import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # Shared correctness facts for Fujisaki--Okamoto transforms
@@ -68,37 +69,19 @@ theorem advantage_bind_keyGen_le [Fintype M] [Nonempty M]
       (loss : ℝ) * δ := by
   set E : ℝ≥0∞ := P.keyGen.expect fun keys =>
     ENNReal.ofReal (P.keyPairMaxFailProb keys.1 keys.2) with hE
-  have hmix : CloseTo
-      ((ProbComp.eval P.keyGen).bind fun keys => real keys.1 keys.2)
-      ((ProbComp.eval P.keyGen).bind fun keys => simulated keys.1 keys.2)
-      ((loss : ℝ≥0∞) * E) := by
-    refine (CloseTo.bind_right_tsum _ (err := fun keys : PK × SK =>
-      (loss : ℝ≥0∞) * ENNReal.ofReal (P.keyPairMaxFailProb keys.1 keys.2))
-      fun keys _ => hclose keys.1 keys.2).mono (le_of_eq ?_)
-    rw [hE, ProbComp.expect, ← ENNReal.tsum_mul_left]
-    refine tsum_congr fun keys => ?_
-    ring
-  have hadv := Game.closeTo_iff_coe_advantage_le.mp hmix
-  have hEtop : E ≠ ⊤ := by
-    refine ne_top_of_le_ne_top ENNReal.one_ne_top ?_
-    rw [hE, ProbComp.expect]
-    calc ∑' keys, ProbComp.eval P.keyGen keys *
-          ENNReal.ofReal (P.keyPairMaxFailProb keys.1 keys.2)
-        ≤ ∑' keys, ProbComp.eval P.keyGen keys * 1 := by
-          gcongr with keys
-          exact ENNReal.ofReal_le_one.mpr (P.keyPairMaxFailProb_le_one keys.1 keys.2)
-      _ = 1 := by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-  calc (Game.advantage
+  have hEtop : E ≠ ⊤ := P.keyGen_expect_maxFailProb_ne_top
+  have hadv : (Game.advantage
         ((ProbComp.eval P.keyGen).bind fun keys => real keys.1 keys.2)
-        ((ProbComp.eval P.keyGen).bind fun keys => simulated keys.1 keys.2) : ℝ)
-      = ((Game.advantage
-          ((ProbComp.eval P.keyGen).bind fun keys => real keys.1 keys.2)
-          ((ProbComp.eval P.keyGen).bind fun keys => simulated keys.1 keys.2) : ℝ≥0∞)).toReal := by
-            rw [ENNReal.coe_toReal]
-    _ ≤ ((loss : ℝ≥0∞) * E).toReal :=
-      ENNReal.toReal_mono (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) hEtop) hadv
-    _ = (loss : ℝ) * E.toReal := by rw [ENNReal.toReal_mul, ENNReal.toReal_natCast]
-    _ ≤ (loss : ℝ) * δ := mul_le_mul_of_nonneg_left hδ (Nat.cast_nonneg _)
+        ((ProbComp.eval P.keyGen).bind fun keys => simulated keys.1 keys.2) : ℝ≥0∞) ≤
+      (loss : ℝ≥0∞) * E := by
+    refine Game.closeTo_iff_coe_advantage_le.mp <|
+      (CloseTo.bind_right_tsum _ (err := fun keys : PK × SK =>
+        (loss : ℝ≥0∞) * ENNReal.ofReal (P.keyPairMaxFailProb keys.1 keys.2))
+        fun keys _ => hclose keys.1 keys.2).mono (le_of_eq ?_)
+    rw [hE, ProbComp.expect, ← ENNReal.tsum_mul_left]
+    exact tsum_congr fun keys => by ring
+  ennreal_to_real at hadv
+  exact hadv.trans (mul_le_mul_of_nonneg_left hδ (Nat.cast_nonneg _))
 
 end ExplicitCoinPKE
 

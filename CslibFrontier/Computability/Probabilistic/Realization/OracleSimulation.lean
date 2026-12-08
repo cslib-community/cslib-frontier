@@ -106,11 +106,11 @@ theorem isPPTOn_step [Fintype Operation] {input : α ↪ List Bool}
     (machine : MultiTapePTM k Bool Control Operation)
     {handler : α → Operation × List Bool → State → ProbComp (List Bool × State)}
     (hhandler : IsPPTOn
-      (encPair input (encPair (encPair operationEncoding encBits) stateEncoding))
-      (encPair encBits stateEncoding)
+      (encProd input (encProd (encProd operationEncoding encBits) stateEncoding))
+      (encProd encBits stateEncoding)
       (fun ⟨caller, request, state⟩ => handler caller request state)) :
-    IsPPTOn (encPair input (encPair encFiniteConfig stateEncoding))
-      (encPair encFiniteConfig stateEncoding)
+    IsPPTOn (encProd input (encProd encFiniteConfig stateEncoding))
+      (encProd encFiniteConfig stateEncoding)
       (fun pair => step machine handler pair.1 pair.2) :=
   ((OpenOracleSimulation.isOraclePPTOn_step (External := Empty)
     (handler := fun a request state => ProbOracleComp.sample (handler a request state)) machine
@@ -126,8 +126,8 @@ theorem isPPTOn_run [Finite Operation] {input : α ↪ List Bool}
     {initial : α → State} (hword : ComputableInPolyTime word input encBits)
     (hcount : ComputableInPolyTime count input encUnary)
     (hhandler : IsPPTOn
-      (encPair input (encPair (encPair operationEncoding encBits) stateEncoding))
-      (encPair encBits stateEncoding)
+      (encProd input (encProd (encProd operationEncoding encBits) stateEncoding))
+      (encProd encBits stateEncoding)
       (fun ⟨caller, request, state⟩ => handler caller request state))
     (hinitial : ComputableInPolyTime initial input stateEncoding)
     (invariant : α → State → Prop) (hinit : ∀ a, invariant a (initial a))
@@ -138,7 +138,7 @@ theorem isPPTOn_run [Finite Operation] {input : α ↪ List Bool}
         result.1.length ≤ resources ((input a).length + request.2.length) ∧
         (stateEncoding result.2).length ≤ (stateEncoding state).length +
           resources ((input a).length + request.2.length)) :
-    IsPPTOn input (encPair encBits stateEncoding) (fun a =>
+    IsPPTOn input (encProd encBits stateEncoding) (fun a =>
       (OracleComp.interpret
         (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifFin n))
           (handler a)) (machine.runOracle (count a) (word a))).run (initial a)) := by

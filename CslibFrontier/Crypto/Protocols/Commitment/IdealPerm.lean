@@ -14,12 +14,10 @@ public import CslibFrontier.Languages.Probabilistic.RandomPermutation
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.CloseTo.UntilBad
 import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Probability.PMF.UniformSubset
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.Finset.Card
 
@@ -60,6 +58,8 @@ inverse `π⁻¹` queries), this module formalizes two information-theoretic sec
 
 * `Cslib.Crypto.Protocols.Commitment.IdealPerm.PermCommitmentSpec`: commitment encoding into
   `State` and output decomposition `State ≃ Digest × Tail`.
+* `Cslib.Crypto.Protocols.Commitment.IdealPerm.digestFintypeOfStateEquiv`: `Fintype Digest`
+  induced by `State ≃ Digest × Tail` on a finite nonempty `State`.
 * `Cslib.Crypto.Protocols.Commitment.IdealPerm.permComHidingWorld`: bidirectional ideal-permutation
   hiding experiment for a fixed message.
 * `Cslib.Crypto.Protocols.Commitment.IdealPerm.permFwdCost`,
@@ -72,6 +72,8 @@ inverse `π⁻¹` queries), this module formalizes two information-theoretic sec
 
 * `Cslib.Crypto.Protocols.Commitment.IdealPerm.permComHiding_advantage_le`: static hiding bound
   `2 * Q * (|Opening|⁻¹ + |Tail|⁻¹)`.
+* `Cslib.Crypto.Protocols.Commitment.IdealPerm.card_digest_fiber`: cardinality `|Tail|` of each
+  `stateEquiv`-fiber over a digest.
 * `Cslib.Crypto.Protocols.Commitment.IdealPerm.permComTargetPreimage_succProbability_le`:
   fixed-target preimage bound
   `((Q_fwd + 1) * |Tail| + Q_inv * |Valid|) / (|State| - (Q_fwd + Q_inv + 1))`.
@@ -94,6 +96,16 @@ structure PermCommitmentSpec (Msg Opening Digest Tail State : Type) where
   encode : Msg → Opening → State
   /-- Distinct openings map to distinct permutation states for each fixed message. -/
   encode_inj : ∀ m, Function.Injective (encode m)
+
+/-- A decomposition `State ≃ Digest × Tail` on a finite nonempty `State` yields `Fintype Digest`. -/
+@[expose, instance_reducible] noncomputable def digestFintypeOfStateEquiv
+    {Digest Tail State : Type} [Fintype State] [Nonempty State]
+    (stateEquiv : State ≃ Digest × Tail) : Fintype Digest :=
+  have : Nonempty Tail := ⟨(stateEquiv (Classical.arbitrary State)).2⟩
+  have : Finite Digest := Finite.of_injective
+    (fun d : Digest => stateEquiv.symm (d, Classical.arbitrary Tail))
+    fun _ _ h => (Prod.mk.inj (stateEquiv.symm.injective h)).1
+  Fintype.ofFinite Digest
 
 section PermHiding
 
@@ -268,36 +280,21 @@ private theorem badPermQuery_prob_le
     rw [← PMF.toOuterMeasure_map_apply, Probability.PMF.uniformOfFintype_prod_map_snd]
     exact Probability.PMF.toOuterMeasure_uniformOfFintype_le_of_subsingleton
       fun _ ha _ hb => (Prod.mk.inj (spec.stateEquiv.symm.injective (ha.trans hb.symm))).2
-  cases q with
-  | forward x =>
-    have hsplit : {rz : Opening × Tail | badPermQuery π (spec.encode m rz.1)
-        (spec.stateEquiv.symm (cStar, rz.2)) (.forward x) = true} =
-        {rz | spec.encode m rz.1 = x} ∪
-          {rz | spec.stateEquiv.symm (cStar, rz.2) = π x} := by
-      ext rz
-      simp only [Set.mem_ofPred_eq, Set.mem_union, badPermQuery, Bool.decide_or, Bool.or_eq_true,
-        decide_eq_true_eq]
-      constructor <;> rintro (h | h) <;> [exact Or.inl h.symm; exact Or.inr h.symm;
-        exact Or.inl h.symm; exact Or.inr h.symm]
-    rw [hsplit]
-    exact (MeasureTheory.measure_union_le _ _).trans
-      (add_le_add (hr_singleton x) (hz_singleton (π x)))
-  | inverse y =>
-    have hsplit : {rz : Opening × Tail | badPermQuery π (spec.encode m rz.1)
-        (spec.stateEquiv.symm (cStar, rz.2)) (.inverse y) = true} =
-        {rz | spec.encode m rz.1 = π.symm y} ∪
-          {rz | spec.stateEquiv.symm (cStar, rz.2) = y} := by
-      ext rz
-      simp only [Set.mem_ofPred_eq, Set.mem_union, badPermQuery, Bool.decide_or, Bool.or_eq_true,
-        decide_eq_true_eq]
-      constructor <;> rintro (h | h)
-      · exact Or.inl (by rw [Equiv.eq_symm_apply]; exact h.symm)
-      · exact Or.inr h.symm
-      · exact Or.inl (by rw [eq_comm, ← Equiv.eq_symm_apply]; exact h)
-      · exact Or.inr h.symm
-    rw [hsplit]
-    exact (MeasureTheory.measure_union_le _ _).trans
-      (add_le_add (hr_singleton (π.symm y)) (hz_singleton y))
+  -- Each query is bad exactly when `xStar` or `yStar` equals one fixed point it touches.
+  obtain ⟨x₀, y₀, hbad⟩ : ∃ x₀ y₀ : State,
+      ∀ xs ys, badPermQuery π xs ys q = true ↔ xs = x₀ ∨ ys = y₀ := by
+    cases q with
+    | forward x => exact ⟨x, π x, fun _ _ => by
+        simpa only [badPermQuery, decide_eq_true_eq] using or_congr eq_comm eq_comm⟩
+    | inverse y => exact ⟨π.symm y, y, fun _ _ => by
+        simpa only [badPermQuery, decide_eq_true_eq, Equiv.eq_symm_apply] using
+          or_congr eq_comm eq_comm⟩
+  rw [show {rz : Opening × Tail | badPermQuery π (spec.encode m rz.1)
+      (spec.stateEquiv.symm (cStar, rz.2)) q = true} =
+      {rz | spec.encode m rz.1 = x₀} ∪ {rz | spec.stateEquiv.symm (cStar, rz.2) = y₀} from
+    Set.ext fun _ => hbad _ _]
+  exact (MeasureTheory.measure_union_le _ _).trans
+    (add_le_add (hr_singleton x₀) (hz_singleton y₀))
 
 private theorem permComHidingWorld_closeTo_ideal
     (spec : PermCommitmentSpec Msg Opening Digest Tail State) (m : Msg)
@@ -306,10 +303,7 @@ private theorem permComHidingWorld_closeTo_ideal
     Probability.CloseTo (permComHidingWorld spec m A) (permComHidingIdeal spec A)
       ((Q : ℝ≥0∞) * ((Fintype.card Opening : ℝ≥0∞)⁻¹ + (Fintype.card Tail : ℝ≥0∞)⁻¹)) := by
   have : Nonempty Digest := ⟨(spec.stateEquiv (Classical.arbitrary State)).1⟩
-  have : Finite Digest := Finite.of_injective
-    (fun d : Digest => spec.stateEquiv.symm (d, Classical.arbitrary Tail))
-    fun _ _ h => (Prod.mk.inj (spec.stateEquiv.symm.injective h)).1
-  let : Fintype Digest := Fintype.ofFinite Digest
+  let : Fintype Digest := digestFintypeOfStateEquiv spec.stateEquiv
   have hy_split :
       PMF.uniformOfFintype State =
         (PMF.uniformOfFintype (Digest × Tail)).map spec.stateEquiv.symm := by
@@ -456,7 +450,8 @@ private def HasTargetHit (stateEquiv : State ≃ Digest × Tail) (Valid : Finset
   ∃ e ∈ cache, e.1 ∈ Valid ∧ (stateEquiv e.2).1 = cStar
 
 omit [DecidableEq State] [Nonempty State] in
-private lemma card_digest_fiber (stateEquiv : State ≃ Digest × Tail) (cStar : Digest) :
+/-- Every `stateEquiv`-fiber over a digest `cStar` has cardinality `|Tail|`. -/
+theorem card_digest_fiber (stateEquiv : State ≃ Digest × Tail) (cStar : Digest) :
     (Finset.univ.filter fun y : State => (stateEquiv y).1 = cStar).card = Fintype.card Tail := by
   classical
   have hset : Finset.univ.filter (fun y : State => (stateEquiv y).1 = cStar) =
@@ -471,6 +466,41 @@ private lemma card_digest_fiber (stateEquiv : State ≃ Digest × Tail) (cStar :
       simp
   rw [hset, Finset.card_image_of_injective _ fun _ _ h => by
     simpa using congrArg stateEquiv h, Finset.card_univ]
+
+omit [DecidableEq Digest] [Nonempty State] in
+/-- A fresh answer `a` to a query `q` missing a hit-free cache creates a target hit only through the
+new entry: a forward query must land in the `|Tail|` outputs with digest `cStar`, and an inverse
+query must land in `Valid`. -/
+private theorem hasTargetHit_fresh_prob_le (stateEquiv : State ≃ Digest × Tail)
+    (Valid : Finset State) (cStar : Digest) {B : ℕ} {cache : Cache State} {q : PermQuery State}
+    (hne : (freshAnswers cache q).Nonempty) (hlen : cache.length < B)
+    (hnot : ¬ HasTargetHit stateEquiv Valid cStar cache) :
+    (PMF.uniformOfFinset _ hne).toOuterMeasure
+        {a | HasTargetHit stateEquiv Valid cStar (PermQuery.toCacheEntry ⟨q, a⟩ :: cache)} ≤
+      ((permFwdCost State q * Fintype.card Tail + permInvCost State q * Valid.card : ℕ) :
+        ℝ≥0∞) * ((Fintype.card State - B : ℕ) : ℝ≥0∞)⁻¹ := by
+  classical
+  have hnew (a : State)
+      (ha : HasTargetHit stateEquiv Valid cStar (PermQuery.toCacheEntry ⟨q, a⟩ :: cache)) :
+      (PermQuery.toCacheEntry ⟨q, a⟩).1 ∈ Valid ∧
+        (stateEquiv (PermQuery.toCacheEntry ⟨q, a⟩).2).1 = cStar := by
+    obtain ⟨e, he, hex, hec⟩ := ha
+    rcases List.mem_cons.mp he with rfl | heold
+    · exact ⟨hex, hec⟩
+    · exact (hnot ⟨e, heold, hex, hec⟩).elim
+  rw [Probability.PMF.toOuterMeasure_uniformOfFinset]
+  refine mul_le_mul' (Nat.cast_le.mpr ?_) (ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr ?_))
+  · cases q with
+    | forward x =>
+      simp only [permFwdCost, permInvCost, one_mul, zero_mul, add_zero]
+      refine (Finset.card_le_card fun a ha => ?_).trans_eq (card_digest_fiber stateEquiv cStar)
+      exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, (hnew a (Finset.mem_filter.mp ha).2).2⟩
+    | inverse y =>
+      simp only [permFwdCost, permInvCost, one_mul, zero_mul, zero_add]
+      exact Finset.card_le_card fun a ha => (hnew a (Finset.mem_filter.mp ha).2).1
+  · refine (Nat.sub_le_sub_left hlen.le _).trans ?_
+    cases q
+    exacts [card_unusedRange_ge cache, card_unusedDomain_ge cache]
 
 omit [DecidableEq Digest] in
 private theorem hasTargetHit_answer_prob_le (stateEquiv : State ≃ Digest × Tail)
@@ -496,18 +526,11 @@ private theorem hasTargetHit_answer_prob_le (stateEquiv : State ≃ Digest × Ta
     simp [hnot]
   | query_bind q cont ih =>
     intro cache q_f q_i hqf hqi htot hpb hnot
-    dsimp only [OracleComp.IsQueryBounded] at htot
-    change IsCostBounded (permFwdCost State)
-      (PFunctor.FreeM.liftBind (P := ⟨PermQuery State, PermOracleSpec State⟩) q cont) q_f at hqf
-    change IsCostBounded (permInvCost State)
-      (PFunctor.FreeM.liftBind (P := ⟨PermQuery State, PermOracleSpec State⟩) q cont) q_i at hqi
-    change IsCostBounded (fun _ => 1)
-      (PFunctor.FreeM.liftBind (P := ⟨PermQuery State, PermOracleSpec State⟩) q cont)
-      (B - cache.length) at htot
-    have hlt_len : cache.length < B := by
-      rw [IsCostBounded.liftBind_iff] at htot
-      omega
+    change IsCostBounded _
+      (PFunctor.FreeM.liftBind (P := ⟨PermQuery State, PermOracleSpec State⟩) q cont) _
+      at hqf hqi htot
     rw [IsCostBounded.liftBind_iff] at hqf hqi htot
+    have hlen : cache.length < B := by have := htot.1; omega
     change ((answer q cache).bind fun res =>
       (OracleComp.interpret answer (cont res.1)).run res.2).toOuterMeasure
       {r | HasTargetHit stateEquiv Valid cStar r.2} ≤ _
@@ -518,166 +541,19 @@ private theorem hasTargetHit_answer_prob_le (stateEquiv : State ≃ Digest × Ta
         ((htot.2 a).mono (by omega)) hpb hnot
     | none =>
       have hne := hpb.freshAnswers_nonempty hca
+      obtain ⟨q_f, rfl⟩ := Nat.exists_eq_add_of_le hqf.1
+      obtain ⟨q_i, rfl⟩ := Nat.exists_eq_add_of_le hqi.1
       rw [answer_of_cachedAnswer_eq_none hca hne, PMF.bind_map, Function.comp_def]
-      let den : ℝ≥0∞ := ((Fintype.card State - B : ℕ) : ℝ≥0∞)⁻¹
-      cases q with
-      | forward x =>
-        rcases q_f with _ | q_f'
-        · simp [permFwdCost] at hqf
-        have hstep_le :
-            (PMF.uniformOfFinset (unusedRange cache) hne).toOuterMeasure
-              {y | HasTargetHit stateEquiv Valid cStar ((x, y) :: cache)} ≤
-              (Fintype.card Tail : ℝ≥0∞) * den := by
-          by_cases hx : x ∈ Valid
-          · have hsub : (unusedRange cache).filter
-                (fun y => HasTargetHit stateEquiv Valid cStar ((x, y) :: cache)) ⊆
-                Finset.univ.filter fun y : State => (stateEquiv y).1 = cStar := by
-              intro y hy
-              rw [Finset.mem_filter] at hy ⊢
-              rcases hy.2 with ⟨e, he, hex, hec⟩
-              rcases List.mem_cons.mp he with rfl | heold
-              · exact ⟨Finset.mem_univ _, hec⟩
-              · exact (hnot ⟨e, heold, hex, hec⟩).elim
-            have hnum : ((unusedRange cache).filter
-                (fun y => HasTargetHit stateEquiv Valid cStar ((x, y) :: cache))).card ≤
-                Fintype.card Tail :=
-              (Finset.card_le_card hsub).trans_eq (card_digest_fiber stateEquiv cStar)
-            have hden : Fintype.card State - B ≤ (unusedRange cache).card :=
-              (Nat.sub_le_sub_left hlt_len.le _).trans (card_unusedRange_ge cache)
-            have hmeas := Probability.PMF.toOuterMeasure_uniformOfFinset
-              (freshAnswers cache (.forward x)) hne
-              {y | HasTargetHit stateEquiv Valid cStar ((x, y) :: cache)}
-            dsimp only [freshAnswers] at hmeas
-            rw [hmeas]
-            exact mul_le_mul' (Nat.cast_le.mpr hnum)
-              (ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr hden))
-          · have hempty : {y : State | HasTargetHit stateEquiv Valid cStar ((x, y) :: cache)} =
-                ∅ := by
-              ext y
-              simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false]
-              rintro ⟨e, he, hex, hec⟩
-              rcases List.mem_cons.mp he with rfl | heold
-              · exact hx hex
-              · exact hnot ⟨e, heold, hex, hec⟩
-            rw [hempty, MeasureTheory.measure_empty]
-            exact zero_le
-        have hfail := Probability.PMF.toOuterMeasure_bind_failure_le
-          (PMF.uniformOfFinset (unusedRange cache) hne)
-          (fun y => (OracleComp.interpret answer (cont y)).run ((x, y) :: cache))
-          {y | ¬ HasTargetHit stateEquiv Valid cStar ((x, y) :: cache)}
-          {r | HasTargetHit stateEquiv Valid cStar r.2}
-          (((q_f' : ℝ≥0∞) * (Fintype.card Tail : ℝ≥0∞) +
-            (q_i : ℝ≥0∞) * (Valid.card : ℝ≥0∞)) * den)
-          fun y hy hnot' => ih y ((x, y) :: cache)
-            (by simpa [permFwdCost] using hqf.2 y)
-            (by simpa [permInvCost] using hqi.2 y)
-            (by
-              have ht := htot.2 y
-              simp only [List.length_cons]
-              exact ht.mono (by omega))
-            (hpb.cons_toCacheEntry hca (by
-              by_contra hy'
-              exact hy (by
-                change (PMF.uniformOfFinset (freshAnswers cache (PermQuery.forward x)) hne) y = 0
-                rw [PMF.uniformOfFinset_apply (freshAnswers cache (PermQuery.forward x)) hne]
-                simp [hy'])))
-            hnot'
-        have hcompl : ({y : State |
-            ¬ HasTargetHit stateEquiv Valid cStar ((x, y) :: cache)} : Set State)ᶜ =
-            {y | HasTargetHit stateEquiv Valid cStar ((x, y) :: cache)} := by
-          ext y
-          simp
-        rw [hcompl] at hfail
-        refine hfail.trans ?_
-        calc (PMF.uniformOfFinset (unusedRange cache) hne).toOuterMeasure
-              {y | HasTargetHit stateEquiv Valid cStar ((x, y) :: cache)} +
-              ((q_f' : ℝ≥0∞) * (Fintype.card Tail : ℝ≥0∞) +
-                (q_i : ℝ≥0∞) * (Valid.card : ℝ≥0∞)) * den
-            ≤ (Fintype.card Tail : ℝ≥0∞) * den +
-              ((q_f' : ℝ≥0∞) * (Fintype.card Tail : ℝ≥0∞) +
-                (q_i : ℝ≥0∞) * (Valid.card : ℝ≥0∞)) * den := add_le_add hstep_le le_rfl
-          _ = (((q_f' + 1 : ℕ) : ℝ≥0∞) * (Fintype.card Tail : ℝ≥0∞) +
-                (q_i : ℝ≥0∞) * (Valid.card : ℝ≥0∞)) * den := by
-              push_cast
-              ring
-      | inverse y =>
-        rcases q_i with _ | q_i'
-        · simp [permInvCost] at hqi
-        have hstep_le :
-            (PMF.uniformOfFinset (unusedDomain cache) hne).toOuterMeasure
-              {x | HasTargetHit stateEquiv Valid cStar ((x, y) :: cache)} ≤
-              (Valid.card : ℝ≥0∞) * den := by
-          by_cases hy : (stateEquiv y).1 = cStar
-          · have hsub : (unusedDomain cache).filter
-                (fun x => HasTargetHit stateEquiv Valid cStar ((x, y) :: cache)) ⊆ Valid := by
-              intro x hx
-              rw [Finset.mem_filter] at hx
-              rcases hx.2 with ⟨e, he, hex, hec⟩
-              rcases List.mem_cons.mp he with rfl | heold
-              · exact hex
-              · exact (hnot ⟨e, heold, hex, hec⟩).elim
-            have hnum : ((unusedDomain cache).filter
-                (fun x => HasTargetHit stateEquiv Valid cStar ((x, y) :: cache))).card ≤
-                Valid.card :=
-              Finset.card_le_card hsub
-            have hden : Fintype.card State - B ≤ (unusedDomain cache).card :=
-              (Nat.sub_le_sub_left hlt_len.le _).trans (card_unusedDomain_ge cache)
-            have hmeas := Probability.PMF.toOuterMeasure_uniformOfFinset
-              (freshAnswers cache (.inverse y)) hne
-              {x | HasTargetHit stateEquiv Valid cStar ((x, y) :: cache)}
-            dsimp only [freshAnswers] at hmeas
-            rw [hmeas]
-            exact mul_le_mul' (Nat.cast_le.mpr hnum)
-              (ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr hden))
-          · have hempty : {x : State | HasTargetHit stateEquiv Valid cStar ((x, y) :: cache)} =
-                ∅ := by
-              ext x
-              simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false]
-              rintro ⟨e, he, hex, hec⟩
-              rcases List.mem_cons.mp he with rfl | heold
-              · exact hy hec
-              · exact hnot ⟨e, heold, hex, hec⟩
-            rw [hempty, MeasureTheory.measure_empty]
-            exact zero_le
-        have hfail := Probability.PMF.toOuterMeasure_bind_failure_le
-          (PMF.uniformOfFinset (unusedDomain cache) hne)
-          (fun x => (OracleComp.interpret answer (cont x)).run ((x, y) :: cache))
-          {x | ¬ HasTargetHit stateEquiv Valid cStar ((x, y) :: cache)}
-          {r | HasTargetHit stateEquiv Valid cStar r.2}
-          (((q_f : ℝ≥0∞) * (Fintype.card Tail : ℝ≥0∞) +
-            (q_i' : ℝ≥0∞) * (Valid.card : ℝ≥0∞)) * den)
-          fun x hx hnot' => ih x ((x, y) :: cache)
-            (by simpa [permFwdCost] using hqf.2 x)
-            (by simpa [permInvCost] using hqi.2 x)
-            (by
-              have ht := htot.2 x
-              simp only [List.length_cons]
-              exact ht.mono (by omega))
-            (hpb.cons_toCacheEntry hca (by
-              by_contra hx'
-              exact hx (by
-                change (PMF.uniformOfFinset (freshAnswers cache (PermQuery.inverse y)) hne) x = 0
-                rw [PMF.uniformOfFinset_apply (freshAnswers cache (PermQuery.inverse y)) hne]
-                simp [hx'])))
-            hnot'
-        have hcompl : ({x : State |
-            ¬ HasTargetHit stateEquiv Valid cStar ((x, y) :: cache)} : Set State)ᶜ =
-            {x | HasTargetHit stateEquiv Valid cStar ((x, y) :: cache)} := by
-          ext x
-          simp
-        rw [hcompl] at hfail
-        refine hfail.trans ?_
-        calc (PMF.uniformOfFinset (unusedDomain cache) hne).toOuterMeasure
-              {x | HasTargetHit stateEquiv Valid cStar ((x, y) :: cache)} +
-              ((q_f : ℝ≥0∞) * (Fintype.card Tail : ℝ≥0∞) +
-                (q_i' : ℝ≥0∞) * (Valid.card : ℝ≥0∞)) * den
-            ≤ (Valid.card : ℝ≥0∞) * den +
-              ((q_f : ℝ≥0∞) * (Fintype.card Tail : ℝ≥0∞) +
-                (q_i' : ℝ≥0∞) * (Valid.card : ℝ≥0∞)) * den := add_le_add hstep_le le_rfl
-          _ = ((q_f : ℝ≥0∞) * (Fintype.card Tail : ℝ≥0∞) +
-                ((q_i' + 1 : ℕ) : ℝ≥0∞) * (Valid.card : ℝ≥0∞)) * den := by
-              push_cast
-              ring
+      refine (Probability.PMF.toOuterMeasure_bind_le_add _ _
+        {a | HasTargetHit stateEquiv Valid cStar (PermQuery.toCacheEntry ⟨q, a⟩ :: cache)} _ _
+        fun a ha hnot' =>
+        ih a _ (by simpa using hqf.2 a) (by simpa using hqi.2 a)
+          ((htot.2 a).mono (by simp only [List.length_cons]; omega))
+          (hpb.cons_toCacheEntry hca (by simpa using ha)) hnot').trans ?_
+      refine (add_le_add (hasTargetHit_fresh_prob_le stateEquiv Valid cStar hne hlen hnot)
+        le_rfl).trans_eq ?_
+      push_cast
+      ring
 
 private def checkTargetProg (stateEquiv : State ≃ Digest × Tail) (Valid : Finset State)
     (cStar : Digest) (p : OracleComp (PermOracleSpec State) State) :
@@ -685,6 +561,31 @@ private def checkTargetProg (stateEquiv : State ≃ Digest × Tail) (Valid : Fin
   let x ← p
   let y ← OracleComp.query (.forward x)
   return decide (x ∈ Valid ∧ (stateEquiv y).1 = cStar)
+
+omit [Fintype Tail] [Fintype State] [Nonempty State] in
+/-- Checking the output costs one extra forward query. -/
+private theorem isCostBounded_checkTargetProg (stateEquiv : State ≃ Digest × Tail)
+    (Valid : Finset State) (cStar : Digest) {cost : PermQuery State → ℕ} {c : ℕ}
+    (hc : ∀ x, cost (.forward x) ≤ c) {p : OracleComp (PermOracleSpec State) State} {n : ℕ}
+    (hp : IsCostBounded cost p n) :
+    IsCostBounded cost (checkTargetProg stateEquiv Valid cStar p) (n + c) :=
+  hp.bind fun x => ((IsCostBounded.query (PermQuery.forward x)).bind fun _ => .pure _ 0).mono
+    (by simpa using hc x)
+
+omit [Fintype Tail] [DecidableEq Digest] in
+/-- A supported `answer` step records its answer: the entry `toCacheEntry ⟨q, a⟩` is in the new
+cache, whether it was already cached or freshly sampled. -/
+private theorem toCacheEntry_mem_of_mem_support_answer {cache : Cache State}
+    (hpb : IsPartialBijection cache) {q : PermQuery State} {a : State} {cache' : Cache State}
+    (h : (a, cache') ∈ (answer q cache).support) :
+    PermQuery.toCacheEntry ⟨q, a⟩ ∈ cache' := by
+  cases hq : cachedAnswer cache q with
+  | some b =>
+    supp_cases h [answer_of_cachedAnswer_eq_some hq]
+    exact toCacheEntry_mem_of_cachedAnswer_eq_some hq
+  | none =>
+    supp_cases h [answer_of_cachedAnswer_eq_none hq (hpb.freshAnswers_nonempty hq)]
+    exact List.mem_cons_self
 
 omit [Fintype Tail] in
 private theorem mem_support_checkTargetProg_true (stateEquiv : State ≃ Digest × Tail)
@@ -694,49 +595,13 @@ private theorem mem_support_checkTargetProg_true (stateEquiv : State ≃ Digest 
       (checkTargetProg stateEquiv Valid cStar p)).run []).support)
     (htrue : res.1 = true) :
     HasTargetHit stateEquiv Valid cStar res.2 := by
-  have hrun : ∀ (q : OracleComp (PermOracleSpec State) State) (cache : Cache State),
-      IsPartialBijection cache →
-      ∀ r ∈ ((OracleComp.interpret answer (do
-        let x ← q
-        let y ← OracleComp.query (.forward x)
-        return decide (x ∈ Valid ∧ (stateEquiv y).1 = cStar))).run cache).support,
-        r.1 = true → HasTargetHit stateEquiv Valid cStar r.2 := by
-    intro q
-    induction q using OracleComp.induction with
-    | pure x =>
-      intro cache hpb r hr hrt
-      change r ∈ ((answer (.forward x) cache).map fun p =>
-        (decide (x ∈ Valid ∧ (stateEquiv p.1).1 = cStar), p.2)).support at hr
-      rw [PMF.mem_support_map_iff] at hr
-      obtain ⟨⟨y, cache'⟩, hyc, rfl⟩ := hr
-      simp only [decide_eq_true_eq] at hrt
-      cases hca : cachedAnswer cache (.forward x) with
-      | some y₀ =>
-        rw [answer_of_cachedAnswer_eq_some hca, PMF.mem_support_pure_iff, Prod.mk.injEq] at hyc
-        rcases hyc with ⟨hy_eq, rfl⟩
-        rw [← hy_eq] at hca
-        exact ⟨(x, y), mem_of_lookup_eq_some hca, hrt.1, hrt.2⟩
-      | none =>
-        rw [answer_of_cachedAnswer_eq_none hca (hpb.freshAnswers_nonempty hca),
-          PMF.mem_support_map_iff] at hyc
-        obtain ⟨y', _, hy'⟩ := hyc
-        rw [Prod.mk.injEq] at hy'
-        rcases hy' with ⟨hy_eq, rfl⟩
-        dsimp only
-        rw [PermQuery.toCacheEntry_forward, hy_eq]
-        exact ⟨(x, y), List.mem_cons_self, hrt.1, hrt.2⟩
-    | query_bind q' cont ih =>
-      intro cache hpb r hr hrt
-      rw [PFunctor.FreeM.bind_eq_bind, bind_assoc] at hr
-      change r ∈ ((answer q' cache).bind fun res =>
-        (OracleComp.interpret answer (do
-          let x ← cont res.1
-          let y ← OracleComp.query (.forward x)
-          return decide (x ∈ Valid ∧ (stateEquiv y).1 = cStar))).run res.2).support at hr
-      rw [PMF.mem_support_bind_iff] at hr
-      obtain ⟨⟨a, cache₁⟩, ha, hr₁⟩ := hr
-      exact ih a cache₁ (answer_preserve_isPartialBijection q' cache hpb a cache₁ ha) r hr₁ hrt
-  exact hrun p [] isPartialBijection_nil res hmem htrue
+  simp only [checkTargetProg, OracleComp.run_interpret_bind, OracleComp.run_interpret_query,
+    OracleComp.run_interpret_pure] at hmem
+  supp_cases hmem with ⟨⟨x, c₁⟩, hx, ⟨y, c₂⟩, hy, rfl⟩
+  have hpb := OracleComp.run_interpret_invariant answer IsPartialBijection
+    answer_preserve_isPartialBijection p [] isPartialBijection_nil x c₁ hx
+  simp only [decide_eq_true_eq] at htrue
+  exact ⟨(x, y), toCacheEntry_mem_of_mem_support_answer hpb hy, htrue⟩
 
 /-- Bidirectional ideal-permutation fixed-target preimage bound: any adversary making at most
 `Q_fwd` forward queries and `Q_inv` inverse queries to `π ← uniform (Equiv.Perm State)` outputs
@@ -752,17 +617,10 @@ theorem permComTargetPreimage_succProbability_le
       (((Q_fwd + 1 : ℕ) : ℝ≥0∞) * (Fintype.card Tail : ℝ≥0∞) +
         (Q_inv : ℝ≥0∞) * (Valid.card : ℝ≥0∞)) *
         ((Fintype.card State - (Q_fwd + Q_inv + 1) : ℕ) : ℝ≥0∞)⁻¹ := by
-  have hsum_le : ProbOracleComp.IsQueryBounded A (Q_fwd + Q_inv) := by
-    have hsplit : Sum.elim (fun _ : ℕ => 0) (fun _ : PermQuery State => 1) =
-        fun x => Sum.elim (fun _ => 0) (permFwdCost State) x +
-          Sum.elim (fun _ => 0) (permInvCost State) x := by
-      funext x
-      rcases x with _ | q
-      · rfl
-      · cases q <;> rfl
-    change IsCostBounded (Sum.elim (fun _ => 0) (fun _ => 1)) A (Q_fwd + Q_inv)
-    rw [hsplit]
-    exact hFwd.add hInv
+  have hsum_le : ProbOracleComp.IsQueryBounded A (Q_fwd + Q_inv) :=
+    (hFwd.add hInv).of_le fun
+      | .inl _ => le_rfl
+      | .inr q => by cases q <;> exact le_rfl
   have hgame_eq :
       permComTargetPreimageGame stateEquiv Valid cStar A =
         (ProbOracleComp.coinLaw A).bind fun ω =>
@@ -781,80 +639,28 @@ theorem permComTargetPreimage_succProbability_le
       simp only [checkTargetProg, OracleComp.interpret_bind, OracleComp.interpret_query,
         OracleComp.interpret_pure, evalPerm_forward, Probability.PMF.monad_bind_eq_bind,
         Probability.PMF.monad_pure_eq_pure, PMF.pure_bind]
-    calc permComTargetPreimageGame stateEquiv Valid cStar A
-        = (PMF.uniformOfFintype (Equiv.Perm State)).bind fun π =>
-            (ProbOracleComp.coinLaw A).bind fun ω =>
-              OracleComp.interpret (fun q => PMF.pure (evalPerm π q))
-                (checkTargetProg stateEquiv Valid cStar (ProbOracleComp.fixCoins A ω)) := by
-          simp only [permComTargetPreimageGame, Probability.PMF.monad_bind_eq_bind,
-            Probability.PMF.monad_pure_eq_pure]
-          exact congrArg _ (funext hinner)
-      _ = _ := PMF.bind_comm _ _ _
-  have hsucc :
-      (Game.succProbability (permComTargetPreimageGame stateEquiv Valid cStar A) : ℝ≥0∞) =
-        permComTargetPreimageGame stateEquiv Valid cStar A true := by
-    simp only [Game.succProbability]
-    exact ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)
-  rw [hsucc, hgame_eq]
-  rw [← PMF.toOuterMeasure_apply_singleton]
+    rw [PMF.bind_comm (ProbOracleComp.coinLaw A)]
+    simp only [permComTargetPreimageGame, Probability.PMF.monad_bind_eq_bind,
+      Probability.PMF.monad_pure_eq_pure]
+    exact congrArg _ (funext hinner)
+  rw [Game.coe_succProbability_ennreal, hgame_eq, ← PMF.toOuterMeasure_apply_singleton]
   refine Probability.PMF.toOuterMeasure_bind_le _ _ _ fun ω => ?_
   have hlazy := uniform_interpret_eq_lazy
     (checkTargetProg stateEquiv Valid cStar (ProbOracleComp.fixCoins A ω))
   simp only [Probability.PMF.monad_bind_eq_bind] at hlazy
   rw [hlazy, PMF.toOuterMeasure_map_apply]
-  have hp_f : IsCostBounded (permFwdCost State)
-      (checkTargetProg stateEquiv Valid cStar (ProbOracleComp.fixCoins A ω)) (Q_fwd + 1) :=
-    (ProbOracleComp.isCostBounded_fixCoins hFwd ω).bind fun x =>
-      (IsCostBounded.query (PermQuery.forward x)).bind fun _ => IsCostBounded.pure _ 0
-  have hp_i : IsCostBounded (permInvCost State)
-      (checkTargetProg stateEquiv Valid cStar (ProbOracleComp.fixCoins A ω)) Q_inv := by
-    have hz : IsCostBounded (permInvCost State)
-        (checkTargetProg stateEquiv Valid cStar (ProbOracleComp.fixCoins A ω)) (Q_inv + 0) :=
-      (ProbOracleComp.isCostBounded_fixCoins hInv ω).bind fun x =>
-        (IsCostBounded.query (cost := permInvCost State) (PermQuery.forward x)).bind fun _ =>
-          IsCostBounded.pure _ 0
-    simpa only [add_zero] using hz
-  have hp_tot :
-      (checkTargetProg stateEquiv Valid cStar (ProbOracleComp.fixCoins A ω)).IsQueryBounded
-        (Q_fwd + Q_inv + 1) := by
-    have hq : IsCostBounded (fun _ => 1)
-        (checkTargetProg stateEquiv Valid cStar (ProbOracleComp.fixCoins A ω))
-        ((Q_fwd + Q_inv) + (1 + 0)) :=
-      (ProbOracleComp.isQueryBounded_fixCoins hsum_le ω).bind fun x =>
-        (IsCostBounded.query (PermQuery.forward x)).bind fun _ => IsCostBounded.pure _ 0
-    simpa only [add_zero] using hq
-  have hsub :
-      (Prod.fst ⁻¹' ({true} : Set Bool) ∩
-        ((OracleComp.interpret answer
-          (checkTargetProg stateEquiv Valid cStar (ProbOracleComp.fixCoins A ω))).run []).support) ⊆
-        {r | HasTargetHit stateEquiv Valid cStar r.2} := by
-    rintro r ⟨htrue, hmem⟩
-    exact mem_support_checkTargetProg_true stateEquiv Valid cStar (ProbOracleComp.fixCoins A ω)
-      hmem htrue
-  have hmono :
-      ((OracleComp.interpret answer
-        (checkTargetProg stateEquiv Valid cStar (ProbOracleComp.fixCoins A ω))).run
-          []).toOuterMeasure (Prod.fst ⁻¹' {true}) ≤
-        ((OracleComp.interpret answer
-          (checkTargetProg stateEquiv Valid cStar (ProbOracleComp.fixCoins A ω))).run
-            []).toOuterMeasure {r | HasTargetHit stateEquiv Valid cStar r.2} := by
-    rw [PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply]
-    refine tsum_le_tsum fun r => ?_
-    by_cases hmem : r ∈ ((OracleComp.interpret answer
-        (checkTargetProg stateEquiv Valid cStar (ProbOracleComp.fixCoins A ω))).run []).support
-    · by_cases hfst : r.1 = true
-      · have hhit := hsub ⟨by simpa using hfst, hmem⟩
-        simp [hfst, hhit]
-      · simp [hfst]
-    · have hz : ((OracleComp.interpret answer
-          (checkTargetProg stateEquiv Valid cStar (ProbOracleComp.fixCoins A ω))).run []) r = 0 :=
-        (PMF.apply_eq_zero_iff _ _).mpr hmem
-      simp only [Set.indicator, hz]
-      split_ifs <;> rfl
-  refine hmono.trans ?_
-  exact hasTargetHit_answer_prob_le stateEquiv Valid cStar
-    (checkTargetProg stateEquiv Valid cStar (ProbOracleComp.fixCoins A ω)) []
-    hp_f hp_i (by simpa using hp_tot) isPartialBijection_nil (fun ⟨_, he, _⟩ => nomatch he)
+  have hp_f := isCostBounded_checkTargetProg stateEquiv Valid cStar (c := 1) (fun _ => le_rfl)
+    (ProbOracleComp.isCostBounded_fixCoins hFwd ω)
+  have hp_i := isCostBounded_checkTargetProg stateEquiv Valid cStar (c := 0) (fun _ => le_rfl)
+    (ProbOracleComp.isCostBounded_fixCoins hInv ω)
+  have hp_tot := isCostBounded_checkTargetProg stateEquiv Valid cStar (c := 1) (fun _ => le_rfl)
+    (ProbOracleComp.isQueryBounded_fixCoins hsum_le ω)
+  rw [← PMF.toOuterMeasure_apply_inter_support]
+  refine le_trans ?_ (hasTargetHit_answer_prob_le stateEquiv Valid cStar _ [] hp_f
+    (by simpa using hp_i) (by simpa using hp_tot) isPartialBijection_nil
+    (fun ⟨_, he, _⟩ => nomatch he))
+  exact MeasureTheory.measure_mono fun r ⟨htrue, hmem⟩ =>
+    mem_support_checkTargetProg_true stateEquiv Valid cStar _ hmem htrue
 
 end PermTargetPreimage
 

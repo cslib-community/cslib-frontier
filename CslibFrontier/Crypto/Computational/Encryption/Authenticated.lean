@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 public import CslibFrontier.Computability.Probabilistic.Parameter
+public import CslibFrontier.Crypto.Encoding
 public import CslibFrontier.Crypto.Computational.Encryption.SymmetricCPA
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction
 public import CslibFrontier.Crypto.Game.HiddenBit
@@ -18,6 +19,7 @@ public import CslibFrontier.Languages.Probabilistic.UntilBad.PlantedQuery
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
@@ -58,7 +60,7 @@ Chapter 5 (Sections 5.3 and 5.10) and Chapter 9 (Sections 9.1 and 9.2.2–9.2.3)
    Definition 5.2, and Example 5.1, printed pp. 181–182; Exercise 5.10(a), printed p. 211):
    a uniform symmetric cipher on `n`-bit messages at security parameter `n` consists of strict PPT
    key generation `keyGen`, strict PPT encryption `encrypt`, and deterministic polynomial-time
-   decryption `decrypt` returning `Option (List Bool)` (encoded via `encOption encBits`). In
+   decryption `decrypt` returning `Option (List Bool)` (encoded via `encSilentOption encBits`). In
    `cpaGame`, an adaptive `OracleDistinguisher` submits left-or-right pairs `(m0, m1)` of `n`-bit
    messages and receives `encrypt n k (if bit then m1 else m0)`; `cpaOneTimeGame` and
    `OneTimeINDCPA` restrict the oracle to at most one valid encryption query. We also formalize
@@ -90,7 +92,7 @@ Chapter 5 (Sections 5.3 and 5.10) and Chapter 9 (Sections 9.1 and 9.2.2–9.2.3)
    `ccaOneTimeGame`), a two-channel `CCAAdversary` (`Operation = Bool`) may interleave
    left-or-right encryption queries (`false`, recording challenge ciphertexts) with decryption
    queries (`true`, rejecting recorded challenge ciphertexts and returning
-   `encOption encBits (decrypt n k ct)` on all other ciphertexts). Using the difference lemma
+   `encSilentOption encBits (decrypt n k ct)` on all other ciphertexts). Using the difference lemma
    (`OracleComp.IdenticalUntilBad.advantage_le`, [BonehShoup2023], Theorem 4.7) between `ccaGame`
    and `ccaRejectGame` (and between `ccaOneTimeGame` and `ccaOneTimeRejectGame`), we prove both
    `AE ⇒ CCA` (`AuthenticatedEncryption.indcca`) and `1AE ⇒ 1CCA`
@@ -120,9 +122,9 @@ Section 5.4.1, Example 5.2 and Theorem 5.2, printed pp. 183–187) are formalize
   the text stipulates that "The restriction we impose is that the adversary may not ask for the
   decryptions of any of these ciphertexts." In
   `ccaOracle`, decryption queries on previously returned challenge ciphertexts
-  (`queriedCiphertexts`) are instead answered with `[] = encOption encBits none` (rejection), which
-  is equivalent for adversaries respecting the restriction and makes `ccaOracle` a total function on
-  all queries.
+  (`queriedCiphertexts`) are instead answered with `[] = encSilentOption encBits none` (rejection),
+  which is equivalent for adversaries respecting the restriction and makes `ccaOracle` a total
+  function on all queries.
 * **Power-of-two index range in Theorem 9.1**: in equations (9.3) and (9.4) of [BonehShoup2023]
   (printed pp. 363–364), the CI term has coefficients `2 * Qd` and `Qd`, where `Qd` bounds the
   decryption queries (`IsDecryptionQueryBounded`), and $B_{\mathrm{ci}}$ guesses the forging
@@ -142,6 +144,10 @@ Section 5.4.1, Example 5.2 and Theorem 5.2, printed pp. 183–187) are formalize
   chosen-ciphertext adversaries.
 * `Cslib.Crypto.SymmetricCipher`: uniform symmetric cipher on `n`-bit messages, with a ciphertext
   space outside which decryption rejects.
+* `Cslib.Crypto.SymmetricCipher.decryptChecked`,
+  `Cslib.Crypto.SymmetricCipher.decryptChecked_filter_length`,
+  `Cslib.Crypto.SymmetricCipher.decryptChecked_length_eq`: length-checked decryption accepting
+  only `κ`-bit plaintexts, together with its filter idempotence and output-length invariant.
 * `Cslib.Crypto.SymmetricCipher.CiphertextLength`, `CiphertextLengthLE`: exact and bounded
   ciphertext length on `n`-bit messages under keys supported by `keyGen n`.
 * `Cslib.Crypto.SymmetricCipher.cpaGame`, `INDCPA`, `cpaOneTimeGame`, `OneTimeINDCPA`,
@@ -165,6 +171,8 @@ Section 5.4.1, Example 5.2 and Theorem 5.2, printed pp. 183–187) are formalize
 
 ## Main results
 
+* `Cslib.Crypto.SymmetricCipher.computable_decryptChecked`: polynomial-time computability of
+  length-checked decryption `SymmetricCipher.decryptChecked`.
 * `Cslib.Crypto.SymmetricCipher.exists_ciphertext_length_bound`,
   `Cslib.Crypto.SymmetricCipher.exists_ciphertext_length_bound_of_length_eq`: a native cap indexed
   by the security parameter and actual message length (including messages outside the security
@@ -253,12 +261,12 @@ structure SymmetricCipher where
   /-- Key generation is uniformly strict PPT in the unary security parameter. -/
   keyGen_ppt : IsPPTOn encUnary encBits keyGen
   /-- Encryption is uniformly strict PPT in `(n, k, msg)`. -/
-  encrypt_ppt : IsPPTOn (encPair encUnary (encPair encBits encBits)) encBits
+  encrypt_ppt : IsPPTOn (encProd encUnary (encProd encBits encBits)) encBits
     (fun ⟨n, k, msg⟩ => encrypt n k msg)
   /-- Decryption is computable in plain polynomial time on `(n, k, ct)`. -/
   decrypt_polyTime : ComputableInPolyTime
     (fun ⟨n, k, ct⟩ => decrypt n k ct)
-    (encPair encUnary (encPair encBits encBits)) (encOption encBits)
+    (encProd encUnary (encProd encBits encBits)) (encSilentOption encBits)
   /-- Every ciphertext produced by `encrypt` on an `n`-bit message under a supported secret key at
   security parameter `n` decrypts to `some msg`. -/
   decrypt_encrypt : ∀ n k, k ∈ (ProbComp.eval (keyGen n)).support →
@@ -299,8 +307,44 @@ theorem computableInPolyTime_decrypt_comp (E : SymmetricCipher)
     (hn : ComputableInPolyTime n encIn encUnary)
     (hk : ComputableInPolyTime k encIn encBits)
     (hct : ComputableInPolyTime ct encIn encBits) :
-    ComputableInPolyTime (fun a => E.decrypt (n a) (k a) (ct a)) encIn (encOption encBits) :=
+    ComputableInPolyTime (fun a => E.decrypt (n a) (k a) (ct a)) encIn (encSilentOption encBits) :=
   E.decrypt_polyTime.comp (hn.prod (hk.prod hct))
+
+/-- Decrypt `c` under `(κ, k)` and accept only plaintexts of exact bit length `κ`. -/
+def decryptChecked (E : SymmetricCipher) (κ : ℕ) (k c : List Bool) : Option (List Bool) :=
+  (E.decrypt κ k c).filter (fun m => m.length == κ)
+
+/-- Applying the exact-length filter `(fun m => m.length == κ)` to `E.decryptChecked κ k c` is
+idempotent. -/
+theorem decryptChecked_filter_length (E : SymmetricCipher) (κ : ℕ) (k c : List Bool) :
+    (E.decryptChecked κ k c).filter (fun m => m.length == κ) = E.decryptChecked κ k c := by
+  unfold decryptChecked
+  cases E.decrypt κ k c with
+  | none => rfl
+  | some m => by_cases h : (m.length == κ) = true <;> simp [Option.filter, h]
+
+/-- Any plaintext accepted by `E.decryptChecked κ k c` has exact bit length `κ`. -/
+theorem decryptChecked_length_eq (E : SymmetricCipher) (κ : ℕ) (k c m : List Bool)
+    (hm : E.decryptChecked κ k c = some m) : m.length = κ :=
+  beq_iff_eq.mp (Option.filter_eq_some_iff.mp hm).2
+
+/-- Length-checked decryption `E.decryptChecked` is computable in polynomial time. -/
+theorem computable_decryptChecked (E : SymmetricCipher) :
+    ComputableInPolyTime (fun x : ℕ × List Bool × List Bool => E.decryptChecked x.1 x.2.1 x.2.2)
+      (encKeyedInput encBits) (encSilentOption encBits) := by
+  have hbody : ComputableInPolyTime
+      (fun p : (ℕ × List Bool × List Bool) × List Bool =>
+        if p.2.length == p.1.1 then some p.2 else none)
+      (encProd (encProd encUnary (encProd encBits encBits)) encBits) (encSilentOption encBits) :=
+    ComputableInPolyTime.ite (by polytime)
+      ((ComputableInPolyTime.optionSome encBits).comp (by fun_prop))
+      (ComputableInPolyTime.const none)
+  exact (ComputableInPolyTime.optionElimWithInput
+    (body := fun (x : ℕ × List Bool × List Bool) (m : List Bool) =>
+      if m.length == x.1 then some m else none)
+    E.decrypt_polyTime (ComputableInPolyTime.const (none : Option (List Bool))) hbody).of_enc_eq
+    fun ⟨κ, k, c⟩ => by
+      unfold decryptChecked; cases h : E.decrypt κ k c <;> simp [h, Option.filter_some]
 
 /-! ### Adaptive Chosen-Plaintext Security (`cpaGame`, `INDCPA`) -/
 
@@ -331,7 +375,7 @@ outside the cipher's correctness and security domain of `n`-bit messages. -/
 theorem exists_ciphertext_length_bound (E : SymmetricCipher) :
     ∃ ctBound : ℕ → ℕ → ℕ,
       ComputableInPolyTime (fun p : ℕ × ℕ => ctBound p.1 p.2)
-        (encPair encUnary encUnary) encUnary ∧
+        (encProd encUnary encUnary) encUnary ∧
       ∀ (n ℓ : ℕ) (k : List Bool), k ∈ (ProbComp.eval (E.keyGen n)).support →
         ∀ (msg : List Bool), msg.length = ℓ →
         ∀ ct ∈ (ProbComp.eval (E.encrypt n k msg)).support, ct.length ≤ ctBound n ℓ := by
@@ -341,7 +385,7 @@ theorem exists_ciphertext_length_bound (E : SymmetricCipher) :
     by fun_prop, fun n ℓ k hk msg hmsg ct hct => ?_⟩
   have hkLen := hlenKey n k hk
   have hctLen := hlenEnc (n, k, msg) ct hct
-  simp only [length_encPair, encUnary_apply, List.length_replicate, encBits_apply, hmsg]
+  simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply, hmsg]
     at hkLen hctLen
   exact hctLen.trans (Nat.mul_le_mul_left ce (Nat.pow_le_pow_left (by lia) de))
 
@@ -360,16 +404,16 @@ It bounds rejection and successful empty messages without identifying their enco
 theorem exists_decryption_length_bound (E : SymmetricCipher) :
     ∃ decBound : ℕ → List Bool → ℕ,
       ComputableInPolyTime (fun p : ℕ × List Bool => decBound p.1 p.2)
-        (encPair encUnary encBits) encUnary ∧
+        (encProd encUnary encBits) encUnary ∧
       ∀ n k, k ∈ (ProbComp.eval (E.keyGen n)).support →
-        ∀ ct, (encOption encBits (E.decrypt n k ct)).length ≤ decBound n ct := by
+        ∀ ct, (encSilentOption encBits (E.decrypt n k ct)).length ≤ decBound n ct := by
   obtain ⟨ck, dk, hlenKey⟩ := E.keyGen_ppt.length_le
   obtain ⟨cd, dd, hlenDec⟩ := E.decrypt_polyTime.polyBounded_length.exists_le
   refine ⟨fun n ct => cd * (2 * n + 2 * (ck * (n + 1) ^ dk) + ct.length + 4) ^ dd,
     by fun_prop, fun n k hk ct => ?_⟩
   have hkLen := hlenKey n k hk
   have hdecLen := hlenDec (n, k, ct)
-  simp only [length_encPair, encUnary_apply, List.length_replicate, encBits_apply] at hkLen hdecLen
+  simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply] at hkLen hdecLen
   exact hdecLen.trans (Nat.mul_le_mul_left cd (Nat.pow_le_pow_left (by lia) dd))
 
 private theorem length_ite_undelimit_dropDelimited {bit : Bool} {req : List Bool} {n : ℕ}
@@ -435,7 +479,7 @@ in `(n, k)` for each challenge bit `bit`. -/
 @[program_certificate]
 theorem isPPTOn_run_oneTimeCPAEncryptionOracle (E : SymmetricCipher)
     {adversary : OracleDistinguisher} (hadversary : IsOraclePPT encBool adversary) (bit : Bool) :
-    IsPPTOn (encPair encUnary encBits) (encPair encBool encBool)
+    IsPPTOn (encProd encUnary encBits) (encProd encBool encBool)
       (fun caller : ℕ × List Bool =>
         (OracleComp.interpret
           (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
@@ -508,7 +552,7 @@ theorem isOraclePPT_oneTimeFilter {β : Type} {encOut : β ↪ List Bool}
     {accept : ℕ → List Bool → Bool} {ctBound : ℕ → ℕ}
     {post : List Bool → List Bool}
     (haccept : ComputableInPolyTime (fun p : ℕ × List Bool => accept p.1 p.2)
-      (encPair encUnary encBits) encBool)
+      (encProd encUnary encBits) encBool)
     (hctBound : ComputableInPolyTime ctBound encUnary encUnary)
     (hpost : ComputableInPolyTime post encBits encBits)
     {adversary : ℕ → List Bool → WordOracleComp Unit β}
@@ -526,7 +570,7 @@ theorem isOraclePPT_oneTimeFilter {β : Type} {encOut : β ↪ List Bool}
         (adversary n [])).run false
       return out.1) := by
   have hrun := hadversary.run_interpret_preprocess_open_of_state_le
-    (input := encPair encUnary encBits) (operationEncoding := encFinEnum Unit)
+    (input := encProd encUnary encBits) (operationEncoding := encFinEnum Unit)
     (stateEncoding := encBool)
     (handler := fun (caller : ℕ × List Bool) (request : Unit × List Bool)
         (alreadyQueried : Bool) =>
@@ -676,8 +720,8 @@ def detCPAAdversary (ctBound : ℕ → ℕ) : OracleDistinguisher :=
   fun n _ => do
     let m0 := List.replicate n false
     let m1 := List.replicate n true
-    let c₁ ← List.take (ctBound n) <$> ProbOracleComp.query ((), encPair encBits encBits (m0, m1))
-    let c₂ ← List.take (ctBound n) <$> ProbOracleComp.query ((), encPair encBits encBits (m0, m0))
+    let c₁ ← List.take (ctBound n) <$> ProbOracleComp.query ((), encProd encBits encBits (m0, m1))
+    let c₂ ← List.take (ctBound n) <$> ProbOracleComp.query ((), encProd encBits encBits (m0, m0))
     return (c₁ == c₂)
 
 /-- `detCPAAdversary ctBound` is uniformly strict oracle-PPT whenever `ctBound` is computable in
@@ -704,7 +748,7 @@ private theorem eval_cpaGame_detCPAAdversary_true (E : SymmetricCipher) (ctBound
     obtain ⟨m, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by lia : n ≠ 0)
     simp
   refine PMF.bind_eq_pure_of_forall_mem_support fun ke hke => ?_
-  simp only [symmetricCPAReplyOn, undelimit_encPair_encBits, dropDelimited_encPair_encBits,
+  simp only [symmetricCPAReplyOn, undelimit_encProd_encBits, dropDelimited_encProd_encBits,
     List.length_replicate, beq_self_eq_true, Bool.and_self, ↓reduceIte]
   refine PMF.bind_eq_pure_of_forall_mem_support fun c₁ hc₁ => ?_
   have hc₁Len : c₁.length ≤ ctBound n :=
@@ -800,15 +844,15 @@ noncomputable def ciGame (E : SymmetricCipher) (adversary : CIAdversary) (n : �
 
 The full-query and one-time ciphertext-integrity and chosen-ciphertext games differ only in when
 an encryption query is answered: always, or only while no ciphertext has been returned. The
-private oracles `ciEncryptionOracleOn`, `ccaOracleOn` and `ccaRejectOracleOn` take this admission
-policy `allow` on the ciphertext log as a parameter, so that the PPT certificates and the
-bad-event argument of Theorem 9.1 are proved once. The public full-query oracles are the
-instances at `fun _ => true` by definition, and the one-time oracles are equal to the instances at
-`List.isEmpty`. -/
+oracles `ciEncryptionOracleOn`, `ccaOracleOn` and `ccaRejectOracleOn` take this admission policy
+`allow` on the ciphertext log as a parameter, so that the PPT certificates, the bad-event argument
+of Theorem 9.1 and the simulations of reductions to these games are proved once. The public
+full-query oracles are the instances at `fun _ => true` by definition, and the one-time oracles are
+equal to the instances at `List.isEmpty`. -/
 
 /-- `ciEncryptionOracle` answering an encryption query only when `allow` admits the current
 ciphertext log. -/
-private noncomputable def ciEncryptionOracleOn (E : SymmetricCipher)
+noncomputable def ciEncryptionOracleOn (E : SymmetricCipher)
     (allow : List (List Bool) → Bool) (n : ℕ) (k : List Bool) (request : Unit × List Bool) :
     StateT (List (List Bool)) ProbComp (List Bool) :=
   fun queriedCiphertexts =>
@@ -839,10 +883,10 @@ theorem isPPTOn_run_loggingEncryptionOracle (E : SymmetricCipher)
     (hallow : ComputableInPolyTime allow (encList encBits) encBool)
     {logEntry : List Bool → List Bool → List Bool}
     (hlogEntry : ComputableInPolyTime (fun p : List Bool × List Bool => logEntry p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     {adversary : ℕ → List Bool → WordOracleComp Unit β}
     (hadversary : IsOraclePPT encOut adversary) :
-    IsPPTOn (encPair encUnary encBits) (encPair encOut (encList encBits))
+    IsPPTOn (encProd encUnary encBits) (encProd encOut (encList encBits))
       (fun caller : ℕ × List Bool =>
         (OracleComp.interpret
           (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
@@ -859,7 +903,7 @@ theorem isPPTOn_run_loggingEncryptionOracle (E : SymmetricCipher)
     2 * (c₂ * (2 * query.length +
       c * (2 * caller.1 + 2 * caller.2.length + query.length + 4) ^ d + 3) ^ d₂) + 2
   have hgrowth : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool => growth p.1 p.2)
-      (encPair (encPair encUnary encBits) encBits) encUnary := by dsimp only [growth]; fun_prop
+      (encProd (encProd encUnary encBits) encBits) encUnary := by dsimp only [growth]; fun_prop
   apply hadversary.run_interpret_preprocess_of_bounded_growth
     (operationEncoding := encFinEnum Unit)
     (prepare := fun caller : ℕ × List Bool => (caller.1, ([] : List Bool)))
@@ -872,7 +916,7 @@ theorem isPPTOn_run_loggingEncryptionOracle (E : SymmetricCipher)
   supp_cases hresult [apply_ite ProbComp.eval] with ⟨-, ct, hct, rfl, rfl⟩ | ⟨-, rfl, rfl⟩
   · have hctLen := hlen (caller.1, caller.2, request.2) ct hct
     have hEntry := hlogLen (request.2, ct)
-    simp only [length_encPair, encUnary_apply, List.length_replicate, encBits_apply]
+    simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply]
       at hctLen hEntry
     have hbound : ct.length ≤ c * (2 * caller.1 + 2 * caller.2.length + request.2.length + 4) ^ d :=
       hctLen.trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by lia) d))
@@ -888,7 +932,7 @@ theorem isPPTOn_run_loggingEncryptionOracle (E : SymmetricCipher)
 @[program_certificate]
 theorem isPPTOn_run_ciEncryptionOracle (E : SymmetricCipher) {adversary : CIAdversary}
     (hadversary : IsOraclePPT encBits adversary) :
-    IsPPTOn (encPair encUnary encBits) (encPair encBits (encList encBits))
+    IsPPTOn (encProd encUnary encBits) (encProd encBits (encList encBits))
       (fun caller : ℕ × List Bool =>
         (OracleComp.interpret
           (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
@@ -900,7 +944,7 @@ private theorem computableInPolyTime_ciPost (E : SymmetricCipher) :
     ComputableInPolyTime
       (fun pair : (ℕ × List Bool) × (List Bool × List (List Bool)) =>
         !pair.2.2.contains pair.2.1 && (E.decrypt pair.1.1 pair.1.2 pair.2.1).isSome)
-      (encPair (encPair encUnary encBits) (encPair encBits (encList encBits))) encBool := by
+      (encProd (encProd encUnary encBits) (encProd encBits (encList encBits))) encBool := by
   polytime
 
 /-- The ciphertext-integrity experiment is uniformly strict PPT in the unary security parameter. -/
@@ -979,7 +1023,8 @@ noncomputable def ciOneTimeGame (E : SymmetricCipher) (adversary : CIAdversary) 
       (E.oneTimeCIEncryptionOracle n k)) (adversary n [])).run []
   return !out.2.contains out.1 && (E.decrypt n k out.1).isSome
 
-private theorem oneTimeCIEncryptionOracle_eq_on (E : SymmetricCipher) :
+/-- `oneTimeCIEncryptionOracle` is `ciEncryptionOracleOn` under the policy `List.isEmpty`. -/
+theorem oneTimeCIEncryptionOracle_eq_on (E : SymmetricCipher) :
     E.oneTimeCIEncryptionOracle = E.ciEncryptionOracleOn List.isEmpty := by
   funext n k request queried
   cases queried <;> rfl
@@ -994,7 +1039,7 @@ in `(n, k)`. -/
 @[program_certificate]
 theorem isPPTOn_run_oneTimeCIEncryptionOracle (E : SymmetricCipher) {adversary : CIAdversary}
     (hadversary : IsOraclePPT encBits adversary) :
-    IsPPTOn (encPair encUnary encBits) (encPair encBits (encList encBits))
+    IsPPTOn (encProd encUnary encBits) (encProd encBits (encList encBits))
       (fun caller : ℕ × List Bool =>
         (OracleComp.interpret
           (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
@@ -1133,10 +1178,10 @@ theorem AuthenticatedEncryption.oneTimeAuthenticatedEncryption {E : SymmetricCip
   if both have length `n`, encrypt `if bit then m1 else m0` under `k`, prepend the resulting
   ciphertext `ct` to `queriedCiphertexts`, and return `ct`; otherwise return `[]`.
 * On a decryption query `(true, ct)`: if `queriedCiphertexts.contains ct` is `true`, return `[]`
-  (prohibited challenge ciphertext); otherwise return `encOption encBits (E.decrypt n k ct)`.
+  (prohibited challenge ciphertext); otherwise return `encSilentOption encBits (E.decrypt n k ct)`.
 
 Attack Game 9.2 takes decryption queries from the ciphertext space `C = E.ctSpace n`. A query
-outside `C` is answered here with the rejection `[] = encOption encBits none`
+outside `C` is answered here with the rejection `[] = encSilentOption encBits none`
 (`decrypt_eq_none_of_ctSpace_eq_false`), and a query inside `C` as in the source, so an adversary
 that asks only the source's queries sees the source's oracle and `INDCCA` implies CCA security on
 `C`. Conversely, when `C` is efficiently recognizable, as [BonehShoup2023], Definition 2.10
@@ -1149,7 +1194,7 @@ noncomputable def ccaOracle (E : SymmetricCipher) (n : ℕ) (k : List Bool) (bit
       if queriedCiphertexts.contains request.2 then
         return ([], queriedCiphertexts)
       else
-        return (encOption encBits (E.decrypt n k request.2), queriedCiphertexts)
+        return (encSilentOption encBits (E.decrypt n k request.2), queriedCiphertexts)
     else
       let m0 := undelimit request.2
       let m1 := dropDelimited request.2
@@ -1179,7 +1224,7 @@ private noncomputable def ccaOracleOn (E : SymmetricCipher) (allow : List (List 
       if queriedCiphertexts.contains request.2 then
         return ([], queriedCiphertexts)
       else
-        return (encOption encBits (E.decrypt n k request.2), queriedCiphertexts)
+        return (encSilentOption encBits (E.decrypt n k request.2), queriedCiphertexts)
     else
       let m0 := undelimit request.2
       let m1 := dropDelimited request.2
@@ -1210,7 +1255,7 @@ private theorem ccaGame_eq_on (E : SymmetricCipher) : E.ccaGame = E.ccaGameOn (f
 private theorem isPPTOn_run_ccaOracleOn (E : SymmetricCipher) {allow : List (List Bool) → Bool}
     (hallow : ComputableInPolyTime allow (encList encBits) encBool) {adversary : CCAAdversary}
     (hadversary : IsOraclePPT encBool adversary) (bit : Bool) :
-    IsPPTOn (encPair encUnary encBits) (encPair encBool (encList encBits))
+    IsPPTOn (encProd encUnary encBits) (encProd encBool (encList encBits))
       (fun caller : ℕ × List Bool =>
         (OracleComp.interpret
           (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
@@ -1218,14 +1263,14 @@ private theorem isPPTOn_run_ccaOracleOn (E : SymmetricCipher) {allow : List (Lis
   obtain ⟨ce, de, hlenEnc⟩ := E.encrypt_ppt.length_le
   have hdec : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × ((Bool × List Bool) × List (List Bool)) =>
-        encOption encBits (E.decrypt p.1.1 p.1.2 p.2.1.2))
-      (encPair (encPair encUnary encBits) (encPair (encPair encBool encBits) (encList encBits)))
+        encSilentOption encBits (E.decrypt p.1.1 p.1.2 p.2.1.2))
+      (encProd (encProd encUnary encBits) (encProd (encProd encBool encBits) (encList encBits)))
       encBits :=
     (E.computableInPolyTime_decrypt_comp (by fun_prop) (by fun_prop) (by fun_prop)).encoding_comp
   let growth (caller : ℕ × List Bool) (_ : List Bool) : ℕ :=
     2 * (ce * (3 * caller.1 + 2 * caller.2.length + 4) ^ de) + 2
   have hgrowth : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool => growth p.1 p.2)
-      (encPair (encPair encUnary encBits) encBits) encUnary := by dsimp only [growth]; fun_prop
+      (encProd (encProd encUnary encBits) encBits) encUnary := by dsimp only [growth]; fun_prop
   apply hadversary.run_interpret_preprocess_of_bounded_growth
     (operationEncoding := encBool)
     (prepare := fun caller : ℕ × List Bool => (caller.1, ([] : List Bool)))
@@ -1242,7 +1287,7 @@ private theorem isPPTOn_run_ccaOracleOn (E : SymmetricCipher) {allow : List (Lis
   · simp only [Bool.and_eq_true, beq_iff_eq] at hcond
     have hctLen := hlenEnc (caller.1, caller.2,
       if bit then dropDelimited request.2 else undelimit request.2) ct hct
-    simp only [length_encPair, encUnary_apply, List.length_replicate, encBits_apply,
+    simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply,
       length_ite_undelimit_dropDelimited hcond.1.2 hcond.2] at hctLen
     have hbound : ct.length ≤ ce * (3 * caller.1 + 2 * caller.2.length + 4) ^ de :=
       hctLen.trans (Nat.mul_le_mul_left ce (Nat.pow_le_pow_left (by lia) de))
@@ -1254,7 +1299,7 @@ each challenge bit `bit`. -/
 @[program_certificate]
 theorem isPPTOn_run_ccaOracle (E : SymmetricCipher) {adversary : CCAAdversary}
     (hadversary : IsOraclePPT encBool adversary) (bit : Bool) :
-    IsPPTOn (encPair encUnary encBits) (encPair encBool (encList encBits))
+    IsPPTOn (encProd encUnary encBits) (encProd encBool (encList encBits))
       (fun caller : ℕ × List Bool =>
         (OracleComp.interpret
           (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
@@ -1299,7 +1344,8 @@ def INDCCA (E : SymmetricCipher) : Prop :=
   have length `n`, encrypt `if bit then m1 else m0` under `k`, record `[ct]`, and return `ct`;
   otherwise return `[]`.
 * On a decryption query `(true, ct)`: if `queriedCiphertexts.contains ct` is `true`, return `[]`
-  (prohibited challenge ciphertext); otherwise return `encOption encBits (E.decrypt n k ct)`. -/
+  (prohibited challenge ciphertext); otherwise return
+  `encSilentOption encBits (E.decrypt n k ct)`. -/
 noncomputable def oneTimeCCAOracle (E : SymmetricCipher) (n : ℕ) (k : List Bool) (bit : Bool)
     (request : Bool × List Bool) : StateT (List (List Bool)) ProbComp (List Bool) :=
   fun queriedCiphertexts =>
@@ -1307,7 +1353,7 @@ noncomputable def oneTimeCCAOracle (E : SymmetricCipher) (n : ℕ) (k : List Boo
       if queriedCiphertexts.contains request.2 then
         return ([], queriedCiphertexts)
       else
-        return (encOption encBits (E.decrypt n k request.2), queriedCiphertexts)
+        return (encSilentOption encBits (E.decrypt n k request.2), queriedCiphertexts)
     else
       let m0 := undelimit request.2
       let m1 := dropDelimited request.2
@@ -1343,7 +1389,7 @@ private theorem ccaOneTimeGame_eq_on (E : SymmetricCipher) :
 @[program_certificate]
 theorem isPPTOn_run_oneTimeCCAOracle (E : SymmetricCipher) {adversary : CCAAdversary}
     (hadversary : IsOraclePPT encBool adversary) (bit : Bool) :
-    IsPPTOn (encPair encUnary encBits) (encPair encBool (encList encBits))
+    IsPPTOn (encProd encUnary encBits) (encProd encBool (encList encBits))
       (fun caller : ℕ × List Bool =>
         (OracleComp.interpret
           (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
@@ -1413,11 +1459,11 @@ theorem isOraclePPT_ccaLimitToOneEncryptionQuery {ctBound : ℕ → ℕ}
     {decBound : ℕ → List Bool → ℕ}
     (hctBound : ComputableInPolyTime ctBound encUnary encUnary)
     (hdecBound : ComputableInPolyTime (fun p : ℕ × List Bool => decBound p.1 p.2)
-      (encPair encUnary encBits) encUnary)
+      (encProd encUnary encBits) encUnary)
     {adversary : CCAAdversary} (hadversary : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (ccaLimitToOneEncryptionQuery ctBound decBound adversary) := by
   have hrun := hadversary.run_interpret_preprocess_open_of_state_le
-    (input := encPair encUnary encBits) (operationEncoding := encBool) (stateEncoding := encBool)
+    (input := encProd encUnary encBits) (operationEncoding := encBool) (stateEncoding := encBool)
     (handler := fun (caller : ℕ × List Bool) =>
       ccaOneTimeFilterHandler caller.1 (ctBound caller.1) decBound)
     (prepare := fun caller : ℕ × List Bool => (caller.1, ([] : List Bool)))
@@ -1428,14 +1474,15 @@ theorem isOraclePPT_ccaLimitToOneEncryptionQuery {ctBound : ℕ → ℕ}
   simpa only [bind_pure_comp] using (hrun.map (ComputableInPolyTime.fst _ _)).isOraclePPT
 
 /-- When `ctBound n` bounds all ciphertext lengths produced by `E.encrypt n k` on `n`-bit messages
-and `decBound n ct` bounds all encoded decryption replies `encOption encBits (E.decrypt n k ct)`,
-running `ccaLimitToOneEncryptionQuery ctBound decBound adversary` in `ccaGame` has the exact same
-output distribution as `ccaOneTimeGame adversary`. -/
+and `decBound n ct` bounds all encoded decryption replies
+`encSilentOption encBits (E.decrypt n k ct)`, running
+`ccaLimitToOneEncryptionQuery ctBound decBound adversary` in `ccaGame` has the exact same output
+distribution as `ccaOneTimeGame adversary`. -/
 theorem eval_ccaGame_ccaLimitToOneEncryptionQuery (E : SymmetricCipher) (ctBound : ℕ → ℕ)
     (decBound : ℕ → List Bool → ℕ) (adversary : CCAAdversary) (bit : Bool) (n : ℕ)
     (hctBound : E.CiphertextLengthLE n (ctBound n))
     (hdecBound : ∀ k ∈ (ProbComp.eval (E.keyGen n)).support,
-      ∀ ct, (encOption encBits (E.decrypt n k ct)).length ≤ decBound n ct) :
+      ∀ ct, (encSilentOption encBits (E.decrypt n k ct)).length ≤ decBound n ct) :
     ProbComp.eval (E.ccaGame (ccaLimitToOneEncryptionQuery ctBound decBound adversary) bit n) =
       ProbComp.eval (E.ccaOneTimeGame adversary bit n) := by
   simp only [ccaGame, ccaOneTimeGame, ccaLimitToOneEncryptionQuery,
@@ -1616,7 +1663,7 @@ theorem isOraclePPT_ccaToCPAAdversary {ctBound : ℕ → ℕ}
     {adversary : CCAAdversary} (hadversary : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (ccaToCPAAdversary ctBound adversary) := by
   have hrun := hadversary.run_interpret_preprocess_open_of_state_le
-    (input := encPair encUnary encBits) (operationEncoding := encBool)
+    (input := encProd encUnary encBits) (operationEncoding := encBool)
     (stateEncoding := encFinEnum Unit)
     (handler := fun (caller : ℕ × List Bool) => ccaToCPAHandler caller.1 (ctBound caller.1))
     (prepare := fun caller : ℕ × List Bool => (caller.1, ([] : List Bool)))
@@ -1709,7 +1756,7 @@ private theorem eval_cpaGame_ccaToCPAAdversary_on (E : SymmetricCipher) (ctBound
   exact E.eval_cpaGame_ccaToCPAAdversary ctBound adversary bit n hctBound
 
 /-- Multi-tape encoding of `ProbOracleComp.PlantedState (List Bool)`, matching the right-nested
-tuple layout `encPair encUnary (encPair encBool encBits)` definitionally (`rfl`). -/
+tuple layout `encProd encUnary (encProd encBool encBits)` definitionally (`rfl`). -/
 enc_structure encCCAToCIState : ProbOracleComp.PlantedState (List Bool) where
   rem : encUnary, hasCaptured : encBool, candidate : encBits
 
@@ -1795,10 +1842,10 @@ theorem isOraclePPT_ccaToCIAdversary {ctBound Qd : ℕ → ℕ}
     (hQd : ComputableInPolyTime Qd encUnary encUnary) (bit : Bool)
     {adversary : CCAAdversary} (hadversary : IsOraclePPT encBool adversary) :
     IsOraclePPT encBits (ccaToCIAdversary ctBound Qd bit adversary) := by
-  have hsample := (isPPTOn_sampleDyadicIndex (input := encPair encUnary encBits)
+  have hsample := (isPPTOn_sampleDyadicIndex (input := encProd encUnary encBits)
     (bound := fun p : ℕ × List Bool => Qd p.1 - 1) (by polytime)).isOraclePPTOn (Operation := Unit)
-  let ECaller := encPair (encPair encUnary encBits) encUnary
-  have hrun : IsOraclePPTOn ECaller (encPair encBool encCCAToCIState)
+  let ECaller := encProd (encProd encUnary encBits) encUnary
+  have hrun : IsOraclePPTOn ECaller (encProd encBool encCCAToCIState)
       (fun caller : (ℕ × List Bool) × ℕ =>
         (OracleComp.interpret
           (OracleComp.sumHandler
@@ -1815,7 +1862,7 @@ theorem isOraclePPT_ccaToCIAdversary {ctBound Qd : ℕ → ℕ}
       (by dsimp only [ECaller, ProbOracleComp.PlantedState.init]; fun_prop)
       (fun _ _ => True) (fun _ => trivial)
       (PolyBounded.of_forall_le 4 1 fun ⟨_, w⟩ => by
-        simp only [length_encPair, encBits_apply, pow_one]; lia)
+        simp only [length_encProd, encBits_apply, pow_one]; lia)
     intro caller request state _ result hresult
     supp_cases hresult [ccaToCIHandler] with
       ⟨-, rfl, rfl⟩ |
@@ -1870,7 +1917,7 @@ private noncomputable def ccaBadStepOn (E : SymmetricCipher)
       PMF.pure ([], ⟨st.queried, false⟩)
     else
       let dec := E.decrypt n k request.2
-      PMF.pure (if reveal then encOption encBits dec else [], ⟨st.queried, dec.isSome⟩)
+      PMF.pure (if reveal then encSilentOption encBits dec else [], ⟨st.queried, dec.isSome⟩)
   else
     let m0 := undelimit request.2
     let m1 := dropDelimited request.2
@@ -1911,7 +1958,7 @@ private theorem identicalUntilBad_ccaBadStepOn (E : SymmetricCipher)
     split_ifs
     · rfl
     · cases hdec : E.decrypt n k request.2
-      · simp [Option.isSome, encOption]
+      · simp [Option.isSome, encSilentOption]
       · simp only [Option.isSome, PMF.pure_apply, Prod.mk.injEq]
         have hne : s' ≠ ⟨st.queried, true⟩ := fun h => by
           rw [h] at hs'

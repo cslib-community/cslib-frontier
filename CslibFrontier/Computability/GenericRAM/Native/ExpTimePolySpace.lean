@@ -131,7 +131,7 @@ theorem ofPolyTime (hf : ComputableInPolyTime f enc eβ) :
 theorem congr {f' : α → β} (h : c.FactorTimePolySpace K) (hfg : ∀ a, f a = f' a) :
     (c.congr hfg).FactorTimePolySpace K := h
 
-theorem snd {f : α → β × γ} {c : NativeCertificate f enc (encPair eβ eγ)}
+theorem snd {f : α → β × γ} {c : NativeCertificate f enc (encProd eβ eγ)}
     (h : c.FactorTimePolySpace K) : c.snd.FactorTimePolySpace K := h
 
 /-- **Pairs add the time factors** while retaining polynomial workspace. -/
@@ -194,9 +194,9 @@ theorem branch {condition : α → Bool} {f₁ f₂ : α → β}
 `(a, b)` with `value a = Option.some b`, whose encoded length is polynomially bounded by `cVal`'s
 workspace. -/
 theorem option {value : α → Option β} {fallback : α → γ} {body : α × β → γ}
-    {cVal : NativeCertificate value enc (encOption eβ)}
+    {cVal : NativeCertificate value enc (encSilentOption eβ)}
     {cNone : NativeCertificate fallback enc eγ}
-    {cSome : NativeCertificate body (encPair enc eβ) eγ} {Ksome : α × β → ℕ}
+    {cSome : NativeCertificate body (encProd enc eβ) eγ} {Ksome : α × β → ℕ}
     (hK : ∀ a, 1 ≤ K a) (hval : cVal.FactorTimePolySpace K)
     (hnone : cNone.FactorTimePolySpace K) (hsome : cSome.FactorTimePolySpace Ksome)
     (hcond : ∀ a b, value a = Option.some b → Ksome (a, b) ≤ K a) :

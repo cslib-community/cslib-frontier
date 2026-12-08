@@ -84,11 +84,12 @@ section Monomial
 
 /-- The block degree of a monomial at block `i` is the sum of its exponents on the variables of
 block `i`. -/
-private theorem mapDomain_apply_eq_sum (blk : σ → Fin d) (m : σ →₀ ℕ) (i : Fin d) :
-    m.mapDomain blk i = ∑ v ∈ m.support with blk v = i, m v := by
+private theorem mapDomain_apply_eq_filter_sum (blk : σ → Fin d) (m : σ →₀ ℕ) (i : Fin d) :
+    m.mapDomain blk i = (m.filter (blk · = i)).sum fun _ n => n := by
   classical
-  rw [Finsupp.mapDomain, Finsupp.sum_apply, Finsupp.sum, sum_filter]
-  exact sum_congr rfl fun v _ => Finsupp.single_apply
+  rw [Finsupp.mapDomain, Finsupp.sum_apply, Finsupp.sum, Finsupp.sum, Finsupp.support_filter,
+    sum_filter]
+  exact sum_congr rfl fun v _ => by by_cases h : blk v = i <;> simp [h]
 
 /-- The indicator vector of a set of blocks. -/
 private theorem sum_single_one_apply (S : Finset (Fin d)) (i : Fin d) :
@@ -103,8 +104,20 @@ private theorem sum_single_one_injective {S T : Finset (Fin d)}
     (h : (∑ j ∈ S, Finsupp.single j 1 : Fin d →₀ ℕ) = ∑ j ∈ T, Finsupp.single j 1) : S = T := by
   ext i
   have h' := DFunLike.congr_fun h i
-  rw [sum_single_one_apply, sum_single_one_apply] at h'
-  by_cases hS : i ∈ S <;> by_cases hT : i ∈ T <;> simp_all
+  by_cases hS : i ∈ S <;> by_cases hT : i ∈ T <;> simp [sum_single_one_apply, hS, hT] at h' ⊢
+
+/-- A family of `ℕ`-valued finitely supported functions whose total weights are the indicator of `S`
+consists of a unit vector on each block in `S` and `0` outside `S`. -/
+private theorem exists_eq_single_of_sum_eq_ite {α : Type*} {S : Finset (Fin d)}
+    {g : Fin d → α →₀ ℕ} (hg : ∀ i, (g i).sum (fun _ n => n) = if i ∈ S then 1 else 0) :
+    ∃ f : S → α, ∀ i, g i = if h : i ∈ S then Finsupp.single (f ⟨i, h⟩) 1 else 0 := by
+  have hex (i : S) : ∃ a, g i = Finsupp.single a 1 :=
+    (Finsupp.sum_eq_one_iff _).1 ((hg i).trans (ite_eq_left i.property))
+  choose f hf using hex
+  refine ⟨f, fun i => ?_⟩
+  split_ifs with hS
+  · exact hf ⟨i, hS⟩
+  · exact (Finsupp.degree_eq_zero_iff _).1 ((hg i).trans (ite_eq_right hS))
 
 /-- **Block-degree characterization.** A monomial is set-multilinear on `S`, that is, it takes
 exactly one variable with exponent one from each block of `S` and no other variable, if and only
@@ -119,45 +132,18 @@ theorem mem_range_blockMonomial_iff {blk : σ → Fin d} {S : Finset (Fin d)} {m
     simp only [Finsupp.mapDomain_single, (x _).property]
     exact sum_coe_sort S fun i => Finsupp.single i 1
   · intro h
-    have hm (i : Fin d) : ∑ v ∈ m.support with blk v = i, m v = if i ∈ S then 1 else 0 := by
-      rw [← mapDomain_apply_eq_sum, h, sum_single_one_apply]
-    -- Each exponent is at most the block degree of its block.
-    have hle {v : σ} (hv : v ∈ m.support) : m v ≤ if blk v ∈ S then 1 else 0 :=
-      hm (blk v) ▸ single_le_sum (fun _ _ => Nat.zero_le _) (mem_filter.2 ⟨hv, rfl⟩)
-    -- Two variables of `m` in the same block coincide.
-    have hinj {v w : σ} (hv : v ∈ m.support) (hw : w ∈ m.support) (hvw : blk v = blk w) :
-        v = w := by
-      by_contra hne
-      have hsub : ({v, w} : Finset σ) ⊆ {u ∈ m.support | blk u = blk v} := by
-        intro u hu
-        rcases mem_insert.1 hu with rfl | hu
-        · exact mem_filter.2 ⟨hv, rfl⟩
-        · exact mem_filter.2 ⟨mem_singleton.1 hu ▸ hw, (mem_singleton.1 hu ▸ hvw.symm)⟩
-      have h₂ := (sum_le_sum_of_subset hsub).trans_eq (hm (blk v))
-      rw [sum_pair hne] at h₂
-      have := Finsupp.mem_support_iff.1 hv
-      have := Finsupp.mem_support_iff.1 hw
-      split_ifs at h₂ <;> omega
-    have hex (i : S) : ∃ v ∈ m.support, blk v = i := by
-      by_contra hne
-      have h₀ := hm i
-      rw [filter_false_of_mem fun v hv h => hne ⟨v, hv, h⟩, sum_empty, ite_eq_left i.property] at h₀
-      exact zero_ne_one h₀
-    choose x hx using hex
-    refine ⟨fun i => ⟨x i, (hx i).2⟩, ?_⟩
-    ext v
+    obtain ⟨x, hx⟩ := exists_eq_single_of_sum_eq_ite (g := fun i => m.filter (blk · = i))
+      fun i => by rw [← mapDomain_apply_eq_filter_sum, h, sum_single_one_apply]
+    have hblk (i : S) : blk (x i) = i := by
+      have hmem : x i ∈ (m.filter (blk · = i)).support := by
+        rw [hx i, dite_eq_left i.property]; simp
+      rw [Finsupp.support_filter] at hmem
+      exact (mem_filter.1 hmem).2
+    refine ⟨fun i => ⟨x i, hblk i⟩, Finsupp.ext fun v => ?_⟩
     rw [blockMonomial_apply]
-    split_ifs with hS hxv
-    · have hv : v ∈ m.support := hxv ▸ (hx _).1
-      have := (hle hv).trans_eq (ite_eq_left hS)
-      have := Finsupp.mem_support_iff.1 hv
-      omega
-    · by_contra hne
-      have hv : v ∈ m.support := Finsupp.mem_support_iff.2 (Ne.symm hne)
-      exact hxv (hinj (hx _).1 hv (hx _).2)
-    · by_contra hne
-      have := (hle (Finsupp.mem_support_iff.2 (Ne.symm hne))).trans_eq (ite_eq_right hS)
-      exact hne (by omega)
+    by_cases hS : blk v ∈ S <;>
+      simpa [hS, Finsupp.filter_apply, Finsupp.single_apply] using
+        (DFunLike.congr_fun (hx (blk v)) v).symm
 
 /-- The weight that sends each variable to the unit vector of its block computes the block
 degrees of a monomial. -/
@@ -209,13 +195,9 @@ variable {ι}
 `S`. -/
 theorem mem_blockSplits {S : Finset (Fin d)} {T : ι → Finset (Fin d)} :
     T ∈ blockSplits ι S ↔ Pairwise (Disjoint on T) ∧ univ.biUnion T = S := by
-  rw [blockSplits, mem_filter, Fintype.mem_piFinset]
-  constructor
-  · rintro ⟨-, h, hU⟩
-    exact ⟨fun j k hjk => h j k hjk, hU⟩
-  · rintro ⟨h, rfl⟩
-    exact ⟨fun j => mem_powerset.2 (subset_biUnion_of_mem T (mem_univ j)),
-      fun j k hjk => h hjk, rfl⟩
+  simp only [blockSplits, mem_filter, Fintype.mem_piFinset, mem_powerset, Pairwise, onFun]
+  exact ⟨fun ⟨_, h⟩ => h, fun ⟨h, hU⟩ =>
+    ⟨fun j => hU ▸ subset_biUnion_of_mem T (mem_univ j), h, hU⟩⟩
 
 /-- A family of block-degree vectors sums to the indicator of `S` exactly when it is the family of
 indicators of an ordered split of `S`. -/
@@ -225,39 +207,25 @@ private theorem sum_eq_sum_single_one_iff {S : Finset (Fin d)} (u : ι → Fin d
   classical
   constructor
   · intro h
-    have hi (i : Fin d) : ∑ j, u j i = if i ∈ S then 1 else 0 := by
-      rw [← sum_single_one_apply, ← h, Finsupp.finsetSum_apply]
-    have hle (j : ι) (i : Fin d) : u j i ≤ 1 :=
-      (single_le_sum (fun _ _ => Nat.zero_le _) (mem_univ j)).trans
-        ((hi i).trans_le (by split_ifs <;> omega))
+    obtain ⟨f, hf⟩ := exists_eq_single_of_sum_eq_ite (S := S)
+      (g := fun i => Finsupp.equivFunOnFinite.symm fun j => u j i) fun i => by
+        rw [Finsupp.sum_fintype _ _ fun _ => rfl]
+        change ∑ j, u j i = _
+        rw [← Finsupp.finsetSum_apply, h, sum_single_one_apply]
+    have hu (j : ι) (i : Fin d) :
+        u j i = if hS : i ∈ S then if f ⟨i, hS⟩ = j then 1 else 0 else 0 := by
+      by_cases hS : i ∈ S <;> simpa [hS, Finsupp.single_apply] using DFunLike.congr_fun (hf i) j
+    have hsupp {j : ι} {i : Fin d} : i ∈ (u j).support ↔ ∃ hS : i ∈ S, f ⟨i, hS⟩ = j := by
+      by_cases hS : i ∈ S <;> simp [Finsupp.mem_support_iff, hu, hS]
     refine ⟨fun j => (u j).support, mem_blockSplits.2 ⟨fun j k hjk => ?_, ?_⟩, fun j => ?_⟩
     · refine disjoint_left.2 fun i hj hk => ?_
-      have h₂ := (sum_le_sum_of_subset (f := fun j => u j i) (subset_univ {j, k})).trans_eq (hi i)
-      rw [sum_pair hjk] at h₂
-      have := Finsupp.mem_support_iff.1 hj
-      have := Finsupp.mem_support_iff.1 hk
-      split_ifs at h₂ <;> omega
+      obtain ⟨hS, rfl⟩ := hsupp.1 hj
+      exact hjk (hsupp.1 hk).2
     · ext i
-      rw [mem_biUnion]
-      have hsum := hi i
-      constructor
-      · rintro ⟨j, -, hj⟩
-        by_contra hS
-        rw [ite_eq_right hS, sum_eq_zero_iff] at hsum
-        exact Finsupp.mem_support_iff.1 hj (hsum j (mem_univ j))
-      · intro hS
-        rw [ite_eq_left hS] at hsum
-        by_contra hne
-        rw [sum_eq_zero fun j _ => Finsupp.notMem_support_iff.1 fun hj =>
-          hne ⟨j, mem_univ j, hj⟩] at hsum
-        exact zero_ne_one hsum
+      simp only [mem_biUnion, mem_univ, true_and, hsupp]
+      exact ⟨fun ⟨_, hS, _⟩ => hS, fun hS => ⟨f ⟨i, hS⟩, hS, rfl⟩⟩
     · ext i
-      rw [sum_single_one_apply]
-      have := hle j i
-      by_cases h0 : u j i = 0
-      · rw [ite_eq_right (Finsupp.notMem_support_iff.2 h0), h0]
-      · rw [ite_eq_left (Finsupp.mem_support_iff.2 h0)]
-        omega
+      by_cases hS : i ∈ S <;> simp [sum_single_one_apply, hsupp, hu, hS]
   · rintro ⟨T, hT, hu⟩
     obtain ⟨hdisj, rfl⟩ := mem_blockSplits.1 hT
     rw [sum_biUnion fun j _ k _ hjk => hdisj hjk]
@@ -276,20 +244,15 @@ theorem sum_mem_range_blockMonomial_iff {blk : σ → Fin d} {S : Finset (Fin d)
 the two-factor statements below be read off from their `ι`-indexed versions at `ι = Fin 2`. -/
 private theorem mem_blockSplits_two {S : Finset (Fin d)} {T : Fin 2 → Finset (Fin d)} :
     T ∈ blockSplits (Fin 2) S ↔ T 0 ⊆ S ∧ T 1 = S \ T 0 := by
-  have hpair : Pairwise (Disjoint on T) ↔ Disjoint (T 0) (T 1) := by
-    refine ⟨fun h => h Fin.zero_ne_one, fun h j k hjk => ?_⟩
-    fin_cases j <;> fin_cases k
-    exacts [absurd rfl hjk, h, h.symm, absurd rfl hjk]
-  have hunion : univ.biUnion T = T 0 ∪ T 1 := by
+  have hU : univ.biUnion T = T 0 ∪ T 1 := by
     ext i
     simp only [mem_biUnion, mem_univ, true_and, Fin.exists_fin_two, mem_union]
-  rw [mem_blockSplits, hpair, hunion]
-  constructor
-  · rintro ⟨hdisj, rfl⟩
-    exact ⟨subset_union_left, (union_sdiff_cancel_left hdisj).symm⟩
-  · rintro ⟨hT, h1⟩
-    rw [h1]
-    exact ⟨disjoint_sdiff, union_sdiff_of_subset hT⟩
+  rw [mem_blockSplits, hU]
+  simp only [Pairwise, onFun, Fin.forall_fin_two, ne_eq, not_true_eq_false, IsEmpty.forall_iff,
+    Fin.zero_ne_one, Fin.zero_ne_one.symm, not_false_eq_true, forall_const, true_and, and_true,
+    disjoint_comm (a := T 1), and_self]
+  exact ⟨fun ⟨hdisj, hU⟩ => ⟨hU ▸ subset_union_left, hU ▸ (union_sdiff_cancel_left hdisj).symm⟩,
+    fun ⟨hT, h1⟩ => h1 ▸ ⟨disjoint_sdiff, union_sdiff_of_subset hT⟩⟩
 
 /-- Two monomials multiply to a set-multilinear monomial on `S` exactly when they are
 set-multilinear on complementary parts of `S` (original). This is the case `ι = Fin 2` of
@@ -300,14 +263,9 @@ theorem add_mem_range_blockMonomial_iff {blk : σ → Fin d} {S : Finset (Fin d)
         b ∈ Set.range (blockMonomial blk (S \ T)) := by
   have h := sum_mem_range_blockMonomial_iff (blk := blk) (S := S) ![a, b]
   simp only [Fin.sum_univ_two, Fin.forall_fin_two, Matrix.cons_val_zero,
-    Matrix.cons_val_one] at h
-  rw [h]
-  constructor
-  · rintro ⟨T, hT, ha, hb⟩
-    obtain ⟨hT0, hT1⟩ := mem_blockSplits_two.1 hT
-    exact ⟨T 0, mem_powerset.2 hT0, ha, hT1 ▸ hb⟩
-  · rintro ⟨T, hT, ha, hb⟩
-    exact ⟨![T, S \ T], mem_blockSplits_two.2 ⟨mem_powerset.1 hT, rfl⟩, ha, hb⟩
+    Matrix.cons_val_one, mem_blockSplits_two] at h
+  exact h.trans ⟨fun ⟨T, ⟨hT0, hT1⟩, ha, hb⟩ => ⟨T 0, mem_powerset.2 hT0, ha, hT1 ▸ hb⟩,
+    fun ⟨T, hT, ha, hb⟩ => ⟨![T, S \ T], ⟨mem_powerset.1 hT, rfl⟩, ha, hb⟩⟩
 
 end Splits
 
@@ -364,17 +322,8 @@ theorem smProj_monomial (m : σ →₀ ℕ) (a : K) [Decidable (m ∈ Set.range 
     smProj blk S (monomial m a) =
       if m ∈ Set.range (blockMonomial blk S) then monomial m a else 0 := by
   classical
-  ext n
-  by_cases hn : n ∈ Set.range (blockMonomial blk S)
-  · rw [coeff_smProj_of_mem hn]
-    split_ifs with hm
-    · rfl
-    · rw [coeff_monomial, ite_eq_right fun (h : m = n) => hm (h ▸ hn),
-        AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply]
-  · rw [coeff_smProj_of_notMem hn]
-    split_ifs with hm
-    · rw [coeff_monomial, ite_eq_right fun (h : m = n) => hn (h ▸ hm)]
-    · rw [AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply]
+  rw [smProj, weightedHomogeneousComponent_of_mem (isWeightedHomogeneous_monomial _ m a rfl)]
+  simp only [mem_range_blockMonomial_iff_weight, eq_comm]
 
 /-- The projection of a monomial, with the condition in the coefficient. -/
 private theorem smProj_monomial' (m : σ →₀ ℕ) (a : K)
@@ -382,9 +331,7 @@ private theorem smProj_monomial' (m : σ →₀ ℕ) (a : K)
     smProj blk S (monomial m a) =
       monomial m (if m ∈ Set.range (blockMonomial blk S) then a else 0) := by
   rw [smProj_monomial]
-  split_ifs
-  · rfl
-  · rw [monomial_zero]
+  split_ifs <;> simp
 
 /-- The projection is set-multilinear on `S`. -/
 theorem isSetMultilinear_smProj (blk : σ → Fin d) (S : Finset (Fin d)) (f : MvPolynomial σ K) :
@@ -425,18 +372,7 @@ theorem smProj_C_mul (c : K) : smProj blk S (C c * f) = C c * smProj blk S f := 
 /-- **The projection on no blocks is the constant coefficient** [Forbes2024, p. 31:13]. -/
 theorem smProj_empty (blk : σ → Fin d) (f : MvPolynomial σ K) :
     smProj blk ∅ f = C (constantCoeff f) := by
-  classical
-  have h0 : Set.range (blockMonomial blk ∅) = {0} := by
-    refine Set.eq_singleton_iff_unique_mem.2 ⟨⟨fun i => absurd i.property (notMem_empty _), ?_⟩, ?_⟩
-    · exact sum_of_isEmpty _
-    · rintro m ⟨x, rfl⟩
-      exact sum_of_isEmpty _
-  ext m
-  rw [coeff_C, constantCoeff_eq]
-  by_cases hm : m = 0
-  · subst hm
-    rw [coeff_smProj_of_mem (h0 ▸ rfl), ite_eq_left rfl]
-  · rw [coeff_smProj_of_notMem (h0 ▸ hm), ite_eq_right (Ne.symm hm)]
+  simp [smProj, constantCoeff_eq]
 
 /-- The projection of a constant is the constant on no blocks and zero otherwise. -/
 theorem smProj_C (blk : σ → Fin d) (S : Finset (Fin d)) (c : K) :
@@ -477,24 +413,20 @@ theorem smProj_prod {ι : Type*} [Fintype ι] [DecidableEq ι] (blk : σ → Fin
       ∑ T ∈ blockSplits ι S, ∏ j, (if y j ∈ Set.range (blockMonomial blk (T j)) then x j else 0) =
         if ∑ j, y j ∈ Set.range (blockMonomial blk S) then ∏ j, x j else 0 := by
     simp only [Fintype.prod_ite_zero]
-    by_cases h : ∑ j, y j ∈ Set.range (blockMonomial blk S)
+    split_ifs with h
     · obtain ⟨T₀, hT₀, hy⟩ := (sum_mem_range_blockMonomial_iff y).1 h
-      rw [ite_eq_left h, sum_eq_single_of_mem T₀ hT₀ fun T _ hT => ite_eq_right fun h' =>
+      rw [sum_eq_single_of_mem T₀ hT₀ fun T _ hT => ite_eq_right fun h' =>
         hT (funext fun j => eq_of_mem_range_blockMonomial (h' j) (hy j)), ite_eq_left hy]
-    · rw [ite_eq_right h]
-      exact sum_eq_zero fun T hT =>
+    · exact sum_eq_zero fun T hT =>
         ite_eq_right fun h' => h ((sum_mem_range_blockMonomial_iff y).2 ⟨T, hT, h'⟩)
   have hexp (s : ι → Finset (σ →₀ ℕ)) (x : ι → (σ →₀ ℕ) → K) :
       ∏ j, ∑ m ∈ s j, monomial m (x j m) =
         ∑ y ∈ Fintype.piFinset s, monomial (∑ j, y j) (∏ j, x j (y j)) := by
     rw [prod_univ_sum]
     exact sum_congr rfl fun y _ => (monomial_sum_prod _ _ _).symm
-  have hT (T : ι → Finset (Fin d)) : ∏ j, smProj blk (T j) (f j) =
-      ∑ y ∈ Fintype.piFinset fun j => (f j).support, monomial (∑ j, y j)
-        (∏ j, if y j ∈ Set.range (blockMonomial blk (T j)) then (f j).coeff (y j) else 0) := by
-    rw [prod_congr rfl fun j _ => smProj_eq_sum (blk := blk) (S := T j) (f j), hexp]
-  rw [sum_congr rfl fun T _ => hT T, sum_comm,
-    prod_congr rfl fun j _ => (f j).as_sum, hexp, map_sum]
+  rw [sum_congr rfl fun T _ => by
+      rw [prod_congr rfl fun j _ => smProj_eq_sum (blk := blk) (S := T j) (f j), hexp],
+    sum_comm, prod_congr rfl fun j _ => (f j).as_sum, hexp, map_sum]
   refine sum_congr rfl fun y _ => ?_
   rw [smProj_monomial', ← map_sum, key]
 
@@ -507,14 +439,13 @@ theorem smProj_mul (blk : σ → Fin d) (S : Finset (Fin d)) (f g : MvPolynomial
   have h := smProj_prod blk S ![f, g]
   simp only [Fin.prod_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one] at h
   rw [h]
-  refine sum_nbij' (fun T => T 0) (fun T => ![T, S \ T]) (fun T hT => ?_)
-    (fun T hT => mem_blockSplits_two.2 ⟨mem_powerset.1 hT, rfl⟩) (fun T hT => ?_)
-    (fun T _ => rfl) (fun T hT => ?_)
-  · exact mem_powerset.2 (mem_blockSplits_two.1 hT).1
-  · funext j
-    fin_cases j
-    exacts [rfl, (mem_blockSplits_two.1 hT).2.symm]
-  · rw [(mem_blockSplits_two.1 hT).2]
+  refine sum_nbij' (· 0) (fun T => ![T, S \ T])
+    (fun _ hT => mem_powerset.2 (mem_blockSplits_two.1 hT).1)
+    (fun _ hT => mem_blockSplits_two.2 ⟨mem_powerset.1 hT, rfl⟩) (fun T hT => ?_)
+    (fun _ _ => rfl) (fun _ hT => by rw [(mem_blockSplits_two.1 hT).2])
+  funext j
+  fin_cases j
+  exacts [rfl, (mem_blockSplits_two.1 hT).2.symm]
 
 /-- **The projection commutes with renaming along the blocks** (original): if the renaming `e`
 sends each variable to a variable of the same block, then renaming the part of `f` on `S` gives
@@ -525,11 +456,8 @@ theorem rename_smProj {τ : Type*} {blk' : τ → Fin d} (e : σ → τ) (he : �
   classical
   induction f using MvPolynomial.induction_on' with
   | monomial m a =>
-    rw [smProj_monomial, rename_monomial, smProj_monomial,
+    simp only [smProj_monomial, apply_ite (rename e), rename_monomial, map_zero,
       mapDomain_mem_range_blockMonomial_iff e he]
-    split_ifs
-    · exact rename_monomial e m a
-    · exact map_zero _
-  | add f g hf hg => rw [map_add, map_add, hf, hg, map_add, map_add]
+  | add f g hf hg => simp only [map_add, hf, hg]
 
 end MvPolynomial

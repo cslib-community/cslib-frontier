@@ -5,7 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Composition.Space
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.PairSampler
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.PairSampler.Composition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Id
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 import CslibFrontier.Probability.PMF.Bind
@@ -49,12 +49,9 @@ example (input : List Bool) :
 private theorem copy_halted (word : List Bool) : ∀ final ∈ (ProbComp.eval
     ((ofDeterministic (MultiTapeTM.copyInput (Symbol := Bool))).runClosedConfigFrom
       (word.length + 1) ((ofDeterministic MultiTapeTM.copyInput).initialConfig word))).support,
-    final.tapes.state = none := by
-  intro final hfinal
-  rw [eval_runClosedConfigFrom_ofDeterministic, PMF.support_pure,
-    Set.mem_singleton_iff] at hfinal
-  subst final
-  exact ((MultiTapeTM.CopyInput.computesInTimeAndSpace word).runFrom_of_le le_rfl).1
+    final.tapes.state = none :=
+  ofDeterministic_halted _
+    ((MultiTapeTM.CopyInput.computesInTimeAndSpace word).runFrom_of_le le_rfl).1
 
 -- The same compiled machine really copies the sampled pair; its output law is not an assumed
 -- consumer contract. The complete clock includes the native buffer handoff.
@@ -126,5 +123,43 @@ example : ((ofDeterministic (MultiTapeTM.copyInput (Symbol := Bool))).comp
     (uniformListMachine_halted []) (by simp) (fun word hword => by
       rw [eval_uniformListMachine] at hword
       exact (BitString.length_of_mem_support_uniformList hword).le) (fun _ _ => by simp)
+
+-- The preparer copies the empty frame and its unary allocation; the consumer copies the
+-- actual sampled bit after the frame. Both stages are ordinary deterministic tables.
+private noncomputable abbrev sampleAndCopy :=
+  sampleAndReplay (MultiTapeTM.copyInput (Symbol := Bool)) MultiTapeTM.copyInput
+
+private theorem sampleAndCopy_eval (budget : ℕ) :
+    ProbComp.eval (sampleAndCopy.runClosed (5 * budget + 18)
+      (delimit [] ++ List.replicate budget true)) =
+      (BitString.uniformList budget).map (delimit [] ++ ·) := by
+  have h := comp_pairSampler_of_computesInTimeAndSpace MultiTapeTM.copyInput MultiTapeTM.copyInput
+    (y := []) (budget := budget) (f := (delimit [] ++ ·)) (tr := budget + 2) (sr := 0)
+    (MultiTapeTM.CopyInput.computesInTimeAndSpace _) (fun w hw => by
+      simpa [hw, delimit] using MultiTapeTM.CopyInput.computesInTimeAndSpace (delimit [] ++ w))
+  convert h.2.1 using 1
+  congr 2
+  simp only [delimit, List.flatMap_nil, List.length_append, List.length_cons, List.length_nil,
+    List.length_replicate]
+  omega
+
+-- Zero allocation never adds a bit.
+example : ProbComp.eval (sampleAndCopy.runClosed 18 [false]) = PMF.pure [false] := by
+  simpa [delimit] using sampleAndCopy_eval 0
+
+-- At one bit, both output words occur and no other word is supported.
+example (word : List Bool) :
+    word ∈ (ProbComp.eval (sampleAndCopy.runClosed 23 [false, true])).support ↔
+      word = [false, false] ∨ word = [false, true] := by
+  rw [show ProbComp.eval (sampleAndCopy.runClosed 23 [false, true]) = _ from sampleAndCopy_eval 1,
+    PMF.mem_support_map_iff]
+  constructor
+  · rintro ⟨w, hw, rfl⟩
+    have h := BitString.length_of_mem_support_uniformList hw
+    obtain ⟨b, rfl⟩ := List.length_eq_one_iff.mp h
+    cases b <;> decide
+  · rintro (rfl | rfl)
+    · exact ⟨[false], BitString.mem_support_uniformList_iff.mpr rfl, rfl⟩
+    · exact ⟨[true], BitString.mem_support_uniformList_iff.mpr rfl, rfl⟩
 
 end CslibFrontierTests.ProbabilisticCompositionSpace

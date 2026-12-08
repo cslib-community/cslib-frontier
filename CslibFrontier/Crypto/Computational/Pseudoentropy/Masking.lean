@@ -156,7 +156,7 @@ theorem isPPTOn_maskBit {α : Type} {input : α ↪ List Bool} {mask : α → Pr
     (htruth : ComputableInPolyTime truth input encBool) :
     IsPPTOn input encBool (fun a => maskBit (mask a) (truth a)) :=
   hmask.bind_with (IsPPTOn.cond (.snd input encBool)
-    (isPPTOn_uniform_bool (encPair input encBool))
+    (isPPTOn_uniform_bool (encProd input encBool))
     ((ComputableInPolyTime.fst input encBool).trans htruth).isPPTOn)
 
 /-- Masked sampling composes a certified source, observation, label, and mask. All callbacks may
@@ -167,14 +167,14 @@ theorem isPPTOn_maskedSample {α β γ : Type} {input : α ↪ List Bool}
     {observe : α → β → γ} {truth : α → β → Bool} {mask : α → β → ProbComp Bool}
     (hsource : IsPPTOn input sample source)
     (hobserve : ComputableInPolyTime (fun pair : α × β => observe pair.1 pair.2)
-      (encPair input sample) output)
+      (encProd input sample) output)
     (htruth : ComputableInPolyTime (fun pair : α × β => truth pair.1 pair.2)
-      (encPair input sample) encBool)
-    (hmask : IsPPTOn (encPair input sample) encBool (fun pair => mask pair.1 pair.2)) :
-    IsPPTOn input (encPair output encBool)
+      (encProd input sample) encBool)
+    (hmask : IsPPTOn (encProd input sample) encBool (fun pair => mask pair.1 pair.2)) :
+    IsPPTOn input (encProd output encBool)
       (fun a => maskedSample (source a) (observe a) (truth a) (mask a)) :=
   hsource.bind_with ((isPPTOn_maskBit hmask htruth).map_with
-    (((ComputableInPolyTime.fst (encPair input sample) encBool).trans hobserve).prod
+    (((ComputableInPolyTime.fst (encProd input sample) encBool).trans hobserve).prod
       (.snd _ encBool)))
 
 /-- Predict from one public observation by simulating a random-coordinate masked hybrid.
@@ -216,23 +216,23 @@ theorem isPPTOn_maskedSequencePredictor {Param α β : Type} {input : Param ↪ 
     {observation : Param → β}
     (hsource : IsPPTOn input sample source)
     (hobserve : ComputableInPolyTime (fun pair : Param × α => observe pair.1 pair.2)
-      (encPair input sample) output)
+      (encProd input sample) output)
     (htruth : ComputableInPolyTime (fun pair : Param × α => truth pair.1 pair.2)
-      (encPair input sample) encBool)
-    (hmask : IsPPTOn (encPair input sample) encBool (fun pair => mask pair.1 pair.2))
+      (encProd input sample) encBool)
+    (hmask : IsPPTOn (encProd input sample) encBool (fun pair => mask pair.1 pair.2))
     (hcount : ComputableInPolyTime count input encUnary)
-    (htest : IsPPTOn (encPair input (encList (encPair output encBool))) encBool
+    (htest : IsPPTOn (encProd input (encList (encProd output encBool))) encBool
       (fun pair => test pair.1 pair.2))
     (hobservation : ComputableInPolyTime observation input output) :
     IsPPTOn input encBool (fun a => maskedSequencePredictor (source a) (observe a)
       (truth a) (mask a) (count a) (test a) (observation a)) :=
   let p1 := ComputableInPolyTime.fst input encBool
-  let eL := encList (encPair output encBool)
+  let eL := encList (encProd output encBool)
   isPPTOn_bitPredictor (isPPTOn_sequenceTest
     ((isPPTOn_maskedSample hsource hobserve htruth hmask).preprocess p1)
     ((hsource.map_with (f := fun a x => (observe a x, truth a x))
       (hobserve.prod htruth)).preprocess p1) (p1.trans hcount)
-    (htest.preprocess ((ComputableInPolyTime.fst (encPair input encBool) eL).fst'.prod
+    (htest.preprocess ((ComputableInPolyTime.fst (encProd input encBool) eL).fst'.prod
       (.snd _ eL))) ((p1.trans hobservation).prod (.snd input encBool)))
 
 end Cslib.Crypto.Pseudoentropy

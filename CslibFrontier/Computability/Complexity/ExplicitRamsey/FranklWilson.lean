@@ -190,7 +190,7 @@ theorem franklWilsonGraph_adj_iff_franklWilsonAdj {p : ℕ}
 
 /-- Names are recognized in polynomial time in the binary lengths of `n`, `d` and the name. -/
 theorem computableInPolyTime_isSubsetLabel :
-    ComputableInPolyTime isSubsetLabel (encPair encNat (encPair encNat (encList encNat)))
+    ComputableInPolyTime isSubsetLabel (encProd encNat (encProd encNat (encList encNat)))
       encBool := by
   unfold isSubsetLabel List.isSortedLT
   fun_prop
@@ -198,9 +198,9 @@ theorem computableInPolyTime_isSubsetLabel :
 /-- Adjacency on names is polynomial time in the binary lengths of `p`, `d` and the two names. -/
 theorem computableInPolyTime_subsetAdj :
     ComputableInPolyTime subsetAdj
-      (encPair encNat (encPair encNat (encPair (encList encNat) (encList encNat)))) encBool := by
+      (encProd encNat (encProd encNat (encProd (encList encNat) (encList encNat)))) encBool := by
   unfold subsetAdj
-  let enc := encPair encNat (encPair encNat (encPair (encList encNat) (encList encNat)))
+  let enc := encProd encNat (encProd encNat (encProd (encList encNat) (encList encNat)))
   have hleft : ComputableInPolyTime (fun q : ℕ × ℕ × List ℕ × List ℕ =>
         (q.2.2.1.filter fun x => decide (x ∈ q.2.2.2)).length % q.1)
       enc encNat := ComputableInPolyTime.binary_mod' (by fun_prop) (by fun_prop)
@@ -211,14 +211,14 @@ theorem computableInPolyTime_subsetAdj :
 /-- Names of vertices of the Frankl–Wilson graph are recognized in polynomial time, uniformly in
 the prime `p`. -/
 theorem computableInPolyTime_franklWilsonIsLabel :
-    ComputableInPolyTime franklWilsonIsLabel (encPair encNat (encList encNat)) encBool := by
+    ComputableInPolyTime franklWilsonIsLabel (encProd encNat (encList encNat)) encBool := by
   unfold franklWilsonIsLabel isSubsetLabel List.isSortedLT
   fun_prop
 
 /-- Adjacency in the Frankl–Wilson graph is polynomial time on names, uniformly in the prime `p`. -/
 theorem computableInPolyTime_franklWilsonAdj :
     ComputableInPolyTime franklWilsonAdj
-      (encPair encNat (encPair (encList encNat) (encList encNat))) encBool := by
+      (encProd encNat (encProd (encList encNat) (encList encNat))) encBool := by
   unfold franklWilsonAdj
   exact computableInPolyTime_subsetAdj.comp (by fun_prop)
 

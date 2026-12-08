@@ -11,6 +11,8 @@ public import CslibFrontier.Init
 public import Cslib.Foundations.Semantics.LTS.OmegaExecution
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Finset.Max
+import CslibFrontier.Foundations.Semantics.LTS.PartialStep
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Fintype.Card
@@ -317,9 +319,9 @@ def filterStep? {n : ℕ} (s : FilterState n) (μ : FilterAction n) : Option (Fi
 
 /-- Computable multi-step trace evaluator for `filterStep?`. -/
 @[expose]
-def filterStepTrace? {n : ℕ} (s : FilterState n) : List (FilterAction n) → Option (FilterState n)
-  | [] => some s
-  | μ :: μs => (filterStep? s μ).bind (fun s' => filterStepTrace? s' μs)
+def filterStepTrace? {n : ℕ} (s : FilterState n) (μs : List (FilterAction n)) :
+    Option (FilterState n) :=
+  μs.foldlM filterStep? s
 
 /-- Labelled transition system of Peterson's `n`-process filter lock [Peterson1981]. -/
 @[expose]
@@ -327,12 +329,8 @@ def filterLock (n : ℕ) : LTS (FilterState n) (FilterAction n) where
   Tr s μ s' := filterStep? s μ = some s'
 
 theorem filterStepTrace?_eq_some_iff {n : ℕ} {s s' : FilterState n} {μs : List (FilterAction n)} :
-    filterStepTrace? s μs = some s' ↔ (filterLock n).MTr s μs s' := by
-  induction μs generalizing s with
-  | nil => simp [filterStepTrace?]
-  | cons μ μs ih =>
-    simp only [filterStepTrace?, Option.bind_eq_some_iff, LTS.MTr.cons_iff]
-    exact exists_congr fun s₁ => and_congr_right fun _ => ih
+    filterStepTrace? s μs = some s' ↔ (filterLock n).MTr s μs s' :=
+  LTS.foldlM_eq_some_iff_mTr filterStep? s s' μs
 
 namespace FilterState
 
@@ -774,13 +772,8 @@ theorem card_at_level_le {n : ℕ} {s : FilterState n} (hr : s.Reachable)
     by_cases hv_ab : s.victim r ∈ aboveRoomSet s r
     · have hsub : aboveRoomSet s r ⊆ {s.victim r} := fun q hq => Finset.mem_singleton.mpr <|
         by_contra fun hne_q => hinv.victim_unique_above r hv_ab q hne_q (hab_at hq)
-      have := (Finset.card_le_card hsub).trans_eq (Finset.card_singleton _)
-      omega
-    · have hsub : aboveRoomSet s r ⊆ (s.atLevel r.val).erase (s.victim r) := fun q hq =>
-        Finset.mem_erase.mpr ⟨fun heq => hv_ab (heq ▸ hq), atRoomSet_subset_prev s r (hab_at hq)⟩
-      have := (Finset.card_le_card hsub).trans_eq
-        (Finset.card_erase_of_mem (atRoomSet_subset_prev s r hv_at))
-      omega
+      finset_card
+    · finset_card [atRoomSet_subset_prev s r]
 
 /-- **Mutual Exclusion for Peterson's Filter Lock** ([Peterson1981], Fig. 3, p. 116): in every
 reachable state of `filterLock n`, at most one process is in `CriticalSection`. -/
@@ -940,8 +933,7 @@ theorem filterLock_step_progress {n : ℕ} {s : FilterState n} (hr : s.Reachable
         split_ifs with hall_cl <;> simp only [hp₁_ph, FilterPhase.potential]
         · exact nextAfterRoom_potential_gt r_max cl₁.card
             ((Finset.card_lt_univ_of_notMem (hnot_mem p₁ cl₁ hp₁_ph)).trans_eq (Fintype.card_fin n))
-        · rw [Finset.card_insert_of_notMem (hq.resolve_right hall_cl)]
-          omega
+        · finset_card [hq.resolve_right hall_cl]
 
 private theorem trying_step_leads_to_trying_or_cs {n : ℕ} {s s' : FilterState n}
     {μ : FilterAction n} (htry_act : s.isTrying μ.actor) (htr : (filterLock n).Tr s μ s') :
@@ -1177,10 +1169,9 @@ def step? [DecidableEq P] [DecidableEq Reg]
 /-- Computable multi-step trace evaluator for `π.step?`. -/
 @[expose]
 def stepTrace? [DecidableEq P] [DecidableEq Reg]
-    (π : MutexProtocol P Reg Val State) (c : MutexConfig P Reg Val State) :
-    List (MutexAction P) → Option (MutexConfig P Reg Val State)
-  | [] => some c
-  | μ :: μs => (π.step? c μ).bind (fun c' => π.stepTrace? c' μs)
+    (π : MutexProtocol P Reg Val State) (c : MutexConfig P Reg Val State)
+    (μs : List (MutexAction P)) : Option (MutexConfig P Reg Val State) :=
+  μs.foldlM π.step? c
 
 /-- Labelled transition system of `π`. -/
 @[expose]
@@ -1191,12 +1182,8 @@ def lts [DecidableEq P] [DecidableEq Reg] (π : MutexProtocol P Reg Val State) :
 theorem stepTrace?_eq_some_iff [DecidableEq P] [DecidableEq Reg]
     (π : MutexProtocol P Reg Val State) {c c' : MutexConfig P Reg Val State}
     {μs : List (MutexAction P)} :
-    π.stepTrace? c μs = some c' ↔ π.lts.MTr c μs c' := by
-  induction μs generalizing c with
-  | nil => simp [stepTrace?]
-  | cons μ μs ih =>
-    simp only [stepTrace?, Option.bind_eq_some_iff, LTS.MTr.cons_iff]
-    exact exists_congr fun c₁ => and_congr_right fun _ => ih
+    π.stepTrace? c μs = some c' ↔ π.lts.MTr c μs c' :=
+  LTS.foldlM_eq_some_iff_mTr π.step? c c' μs
 
 /-- Reachability from `π.initConfig` in `π.lts`. -/
 @[expose]

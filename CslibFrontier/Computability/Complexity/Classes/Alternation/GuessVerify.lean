@@ -36,7 +36,7 @@ and acceptance specification (`Turing.MultiTapeATM.guessVerify_spec`).
 For a game verifier `V`, `prep` writes the frame of `2 * p (enc a).length` bits followed by
 `enc a`, by a polynomial-time machine with its output redirected to tape `B`
 (`Turing.MultiTapeTM.outputToWord`), and `verify` runs a polynomial-time machine computing
-`V (a, z)` from the word on tape `B`, which is the encoded pair `encPair encBits enc (z, a)` of the
+`V (a, z)` from the word on tape `B`, which is the encoded pair `encProd encBits enc (z, a)` of the
 moves `z` and the instance (`Turing.MultiTapeTM.inputFromWord`). The machine therefore runs within
 polynomial time, and it accepts `enc a` exactly when the existential player wins the game, proving
 that every problem with a polynomial-time game verifier is in `AP`
@@ -184,7 +184,7 @@ private theorem decidableInTime_guessVerify {L : α → ℕ} {W : List Bool × �
     (hTg : ∀ a, ∃ s, Tg.ComputesTidilyInTimeAndSpace (enc a)
       (encBits (delimit (List.replicate (L a) true) ++ enc a)) (tg a) s)
     (hTv : ∀ a (z : List Bool), z.length = L a →
-      ∃ s, Tv.ComputesTidilyInTimeAndSpace (encPair encBits enc (z, a)) (encBool (W (z, a)))
+      ∃ s, Tv.ComputesTidilyInTimeAndSpace (encProd encBits enc (z, a)) (encBool (W (z, a)))
         (tv a) s)
     (hA : ∀ a, a ∈ A ↔ Alternation true (List.replicate (L a) 1) fun z => W (z, a) = true) :
     MultiTapeATM.DecidableInTime A enc fun a =>
@@ -228,7 +228,7 @@ Stockmeyer][ChandraKozenStockmeyer1981]: a problem with a polynomial-time game v
 in polynomial time by the guess-then-verify machine, which writes the moves of the two players,
 alternately, and then runs the verifier. -/
 theorem IsGameVerifier.mem_AP {p : Polynomial ℕ} {V : α × List Bool → Bool}
-    (hV : Turing.MultiTapeTM.ComputableInPolyTime V (encPair enc encBits) encBool)
+    (hV : Turing.MultiTapeTM.ComputableInPolyTime V (encProd enc encBits) encBool)
     (h : IsGameVerifier enc p V A) : A ∈ AP enc := by
   -- the number of moves, and the word prepared on tape `B`
   set L : α → ℕ := fun a => 2 * p.eval (enc a).length
@@ -239,7 +239,7 @@ theorem IsGameVerifier.mem_AP {p : Polynomial ℕ} {V : α × List Bool → Bool
   have hLb : PolyBounded (fun a => (enc a).length) L := by growth_poly
   have hgl : PolyBounded (fun a => (enc a).length) fun a => (g a).length := by growth_poly
   have hV' : ComputableInPolyTime (fun x : List Bool × α => V (x.2, x.1))
-      (encPair encBits enc) encBool :=
+      (encProd encBits enc) encBool :=
     hV.comp ((ComputableInPolyTime.snd encBits enc).prod
       (ComputableInPolyTime.fst encBits enc))
   obtain ⟨cg, dg, k₁, S₁, _, Tg, hTg⟩ := Internal.NormalForm.polyTime hg
@@ -272,17 +272,17 @@ the statement only applies to time bounds `t n ≥ n` up to constants. -/
 theorem mem_ATIME_of_alternation {L : α → ℕ} {V : α × List Bool → Bool} {t : ℕ → ℕ}
     {TL SL : α → ℕ} {TV SV : α × List Bool → ℕ} {C : ℕ}
     (hL : ComputableInO L enc encUnary TL SL)
-    (hV : ComputableInO V (encPair enc encBits) encBool TV SV)
+    (hV : ComputableInO V (encProd enc encBits) encBool TV SV)
     (hA : ∀ a, a ∈ A ↔ Alternation true (List.replicate (L a) 1) fun z => V (a, z) = true)
     (hTL : ∀ a, (enc a).length + L a + TL a ≤ C * t (enc a).length + C)
     (hTV : ∀ a z, z.length = L a → TV (a, z) ≤ C * t (enc a).length + C) :
     A ∈ ATIME enc t := by
-  have hg : ComputableInO (fun a => (L a, a)) enc (encPair encUnary enc)
+  have hg : ComputableInO (fun a => (L a, a)) enc (encProd encUnary enc)
       (fun a => TL a + (enc a).length) (fun a => SL a + (enc a).length) :=
     hL.prod ComputableInO.id'
-  have hV' : ComputableInO (fun x : List Bool × α => V (x.2, x.1)) (encPair encBits enc) encBool
-      (fun x => (encPair encBits enc x).length + (encPair encBits enc x).length + TV (x.2, x.1))
-      (fun x => (encPair encBits enc x).length + (encPair encBits enc x).length +
+  have hV' : ComputableInO (fun x : List Bool × α => V (x.2, x.1)) (encProd encBits enc) encBool
+      (fun x => (encProd encBits enc x).length + (encProd encBits enc x).length + TV (x.2, x.1))
+      (fun x => (encProd encBits enc x).length + (encProd encBits enc x).length +
         SV (x.2, x.1)) :=
     hV.comp' ((ComputableInO.snd encBits enc).prod (ComputableInO.fst encBits enc))
   obtain ⟨cg, k₁, S₁, _, Tg, hTg⟩ := Internal.NormalForm.bigO hg.computableInBigO
@@ -292,7 +292,7 @@ theorem mem_ATIME_of_alternation {L : α → ℕ} {V : α × List Bool → Bool}
       (tg := fun a => cg * (TL a + (enc a).length + 1))
       (tv := fun a => cv * (2 * (2 * L a + 1 + (enc a).length) + (C * t (enc a).length + C) + 1))
       (fun a => ⟨_, hTg a⟩) (fun a z hz => ⟨_, (hTv (z, a)).mono (Nat.mul_le_mul_left cv (by
-        have hlen := length_encPair (enc₁ := encBits) (enc₂ := enc) (z, a)
+        have hlen := length_encProd (enc₁ := encBits) (enc₂ := enc) (z, a)
         have hT := hTV a z hz
         simp only [encBits_apply] at hlen
         dsimp only

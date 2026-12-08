@@ -102,7 +102,7 @@ workspace in the word length. -/
 theorem saksZhouSweepSize_inSpace_context {α : Type} (enc : α ↪ List Bool)
     (k : ℕ) (State : Type) [Fintype State] (c clk : ℕ) :
     ComputableInSpace (fun p : α × List Bool => saksZhouSweepSize k State c clk p.2.length)
-      (encPair enc encBits) encSaksZhouSweepSize fun p => (enc p.1).length + Nat.log2 p.2.length :=
+      (encProd enc encBits) encSaksZhouSweepSize fun p => (enc p.1).length + Nat.log2 p.2.length :=
   (saksZhouSweepSize_inSpace k State c clk).comp_logSpace_context
     (S := fun w => Nat.log2 w.length) (ComputableInLogSpace.snd enc encBits)
     (.of_le fun p => Nat.le_add_left _ _) fun w => by simp [encBits_apply]

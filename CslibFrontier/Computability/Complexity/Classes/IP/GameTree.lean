@@ -74,13 +74,22 @@ variable {X : Type} (D N cap : ℕ) (first : X) (next : X → X) (last : X → B
 maximum over the earlier replies to the current message. -/
 abbrev Frame (X : Type) := X × X × ℕ × ℕ
 
+/-- The current reply of a frame of the evaluator. -/
+abbrev Frame.reply {X : Type} (f : Frame X) : X := f.2.1
+
+/-- The capped sum over the earlier messages, in a frame of the evaluator. -/
+abbrev Frame.total {X : Type} (f : Frame X) : ℕ := f.2.2.1
+
+/-- The maximum over the earlier replies to the current message, in a frame of the evaluator. -/
+abbrev Frame.best {X : Type} (f : Frame X) : ℕ := f.2.2.2
+
 /-- The messages and replies leading to the node of a stack, the most recent first. -/
-def history (st : List (Frame X)) : List (X × X) := st.map fun f => (f.1, f.2.1)
+def history (st : List (Frame X)) : List (X × X) := st.map fun f => (f.1, f.reply)
 
 @[simp] theorem history_nil : history ([] : List (Frame X)) = [] := rfl
 
 @[simp] theorem history_cons (f : Frame X) (st : List (Frame X)) :
-    history (f :: st) = (f.1, f.2.1) :: history st := rfl
+    history (f :: st) = (f.1, f.reply) :: history st := rfl
 
 @[simp] theorem length_history (st : List (Frame X)) : (history st).length = st.length :=
   List.length_map _
@@ -246,7 +255,7 @@ structure Good (P : X → Prop) (state : List (Frame X) × Option ℕ) : Prop wh
   /-- At most `D` frames. -/
   length : state.1.length ≤ D
   /-- The frames store messages and replies satisfying `P`, and numbers at most `cap`. -/
-  frames : ∀ f ∈ state.1, P f.1 ∧ P f.2.1 ∧ f.2.2.1 ≤ cap ∧ f.2.2.2 ≤ cap
+  frames : ∀ f ∈ state.1, P f.1 ∧ P f.reply ∧ f.total ≤ cap ∧ f.best ≤ cap
   /-- The returned value is at most `cap`. -/
   value : ∀ v ∈ state.2, v ≤ cap
 

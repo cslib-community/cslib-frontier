@@ -16,8 +16,8 @@ import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Spec
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Gomory–Hu trees on the Word-RAM
@@ -117,9 +117,7 @@ private abbrev ghScratch (n : ℕ) : ℕ := 2 * n + ekScratch n
 /-- Edmonds–Karp context: matrix at `3`, scratch area at `scrBase n`, capacity bound `B`. -/
 private abbrev ghCtx (n B : ℕ) : Ctx := ⟨n, 3, scrBase n, B⟩
 
-private theorem input_add_ghScratch (n : ℕ) : 3 + n * n + ghScratch n = ghWorkspace n := by
-  unfold ghWorkspace ghScratch ekScratch
-  ring
+attribute [local wram_arith] ghWorkspace parBase wtBase scrBase distBase ghScratch ekScratch ekBound
 
 /-! ### Programs -/
 
@@ -198,6 +196,17 @@ private def ghProg (_ : Unit) : Memory.Prog ℕ := do
 
 /-! ### Realization -/
 
+private theorem clientResult_rehangStep (d : ((ℕ × ℕ) × ℕ) × ℕ) (st : Memory.State) :
+    (Memory.spec 0).clientResult st (rehangStep d) = d.2 + 1 := by
+  unfold rehangStep
+  rw [clientResult_bind_read, clientResult_bind_read]
+  split_ifs <;> rfl
+
+private theorem clientResult_ghStep (n r B k : ℕ) (st : Memory.State) :
+    (Memory.spec 0).clientResult st (ghStep ((n, r, B), k)) = k + 1 := by
+  unfold ghStep
+  repeat (first | rfl | split_ifs | rw [clientResult_bind_read] | rw [clientResult_bind])
+
 private theorem maxStep_realizes :
     Realizes .exact maxStep (WordEncoding.encode (α := ℕ × (ℕ × ℕ)))
       (WordEncoding.encode (α := ℕ × ℕ))
@@ -215,8 +224,7 @@ private theorem rehangStep_realizes :
   realize
   all_goals
     obtain ⟨hw, hs, hz⟩ := h
-    dsimp -failIfUnchanged only [ghWorkspace, parBase, wtBase, scrBase, distBase] at *
-    first | omega | (apply hw.of_le; omega)
+    wram_omega
 
 private theorem ghStep_realizes :
     Realizes .exact ghStep (WordEncoding.encode (α := (ℕ × ℕ × ℕ) × ℕ))
@@ -227,19 +235,10 @@ private theorem ghStep_realizes :
   realize [ekProg_realizes, rehangStep_realizes]
   all_goals
     obtain ⟨hw, hB, hs⟩ := h
-    dsimp -failIfUnchanged only [ghWorkspace, parBase, wtBase, scrBase, distBase] at *
-    try omega
-    try (apply hw.of_le; omega)
-  · exact ⟨by dsimp only [ghCtx]; omega,
-      hw.of_le (by dsimp only [ghCtx, ekScratch]; omega), hB⟩
-  · refine iterationSafe_of_stepInv _ _ w _
-      (fun rem (z : ℕ) _ => z + rem = d.1.1) ?_ (Nat.zero_add _)
-    intro rem z t hsum
-    dsimp only at hsum ⊢
-    refine ⟨⟨hw, hs, by omega⟩, ?_⟩
-    dsimp only [rehangStep]
-    rw [clientResult_bind_read, clientResult_bind_read]
-    split_ifs <;> simp only [clientResult_bind_write, clientResult_pure] <;> omega
+    try (first | omega | wram_omega)
+  · exact ⟨by wram_omega, by wram_omega, hB⟩
+  · exact iterationSafe_of_stateless_step _ _ (fun _ hz _ => ⟨hw, hs, hz⟩)
+      (fun _ _ _ => by exact clientResult_rehangStep _ _) _ _ _ (Nat.zero_add _).le
 
 /-- The maximum scan over `len` words from `base` returns an upper bound of those words, and it
 is below every common bound `B` of them. -/
@@ -284,44 +283,20 @@ private theorem ghMain_realizes :
   realize [maxStep_realizes, realizes_fillConstProg_of_fits, ghStep_realizes]
   all_goals
     obtain ⟨hfr, hw, B, hB, hwB⟩ := h
-    dsimp -failIfUnchanged only [ghWorkspace, parBase, wtBase, scrBase, distBase, ghScratch,
-      ekScratch] at *
-    try omega
-    try (apply hw.of_le; omega)
-  · refine iterationSafe_of_stepInv _ _ w _
-      (fun rem (ia : ℕ × ℕ) _ => ia.1 + rem = d.1 * d.1) ?_ (Nat.zero_add _)
-    intro rem ia t hsum
-    dsimp only at hsum ⊢
-    refine ⟨⟨hw.of_le (by omega), hw.of_le (by omega), hw.of_le (by nlinarith)⟩, ?_⟩
-    dsimp only [maxStep]
-    rw [clientResult_bind_read]
-    split_ifs <;> simp only [clientResult_pure] <;> omega
+    try wram_omega
+  · exact iterationSafe_of_stepInv _ _ w _ (fun rem (ia : ℕ × ℕ) _ => ia.1 + rem = d.1 * d.1)
+      (fun _ _ _ hsum => ⟨⟨by wram_omega, by wram_omega, by wram_omega⟩, by
+        dsimp only [maxStep]; rw [clientResult_bind_read]
+        split_ifs <;> simp only [clientResult_pure] <;> omega⟩) (Nat.zero_add _)
   · have hclr : ∀ i < d.1 * d.1,
         clear s.mem s.frontier (ghScratch d.1) (3 + i) ≤ B := fun i hi => by
       rw [clear_of_not_owns fun h => absurd h.1 (by change ¬s.frontier ≤ 3 + i; omega)]
       exact hB i hi
     have hM := (maxScan_spec (st := ⟨clear s.mem s.frontier (ghScratch d.1),
       s.frontier + ghScratch d.1⟩) hclr).1
-    refine iterationSafe_of_stepInv _ _ w _
-      (fun rem (z : ℕ) _ => z + rem = d.1) ?_ (Nat.zero_add _)
-    intro rem z t hsum
-    dsimp only at hsum ⊢
-    refine ⟨⟨hw, hwB.of_le (by unfold ekBound; gcongr), by omega⟩, ?_⟩
-    dsimp only [ghStep]
-    rw [clientResult_bind_read]
-    split_ifs
-    · rw [clientResult_pure]; omega
-    · rw [clientResult_bind_read]
-      split_ifs
-      · rw [clientResult_bind, clientResult_bind, clientResult_bind_read]
-        split_ifs
-        · rw [clientResult_bind_read]
-          split_ifs
-          · rw [clientResult_bind_read, clientResult_bind_write, clientResult_bind_write,
-              clientResult_bind_write, clientResult_bind_write, clientResult_pure]; omega
-          · rw [clientResult_bind_write, clientResult_pure]; omega
-        · rw [clientResult_pure]; omega
-      · rw [clientResult_pure]; omega
+    exact iterationSafe_of_stateless_step _ _
+      (fun _ hz _ => ⟨hw, hwB.of_le (by unfold ekBound; gcongr), hz⟩)
+      (fun _ _ _ => by exact clientResult_ghStep _ _ _ _ _) _ _ _ (Nat.zero_add _).le
 
 private theorem ghProg_realizes :
     Realizes .exact ghProg (WordEncoding.encode (α := Unit))
@@ -333,9 +308,7 @@ private theorem ghProg_realizes :
   realize [ghMain_realizes]
   all_goals
     obtain ⟨hfr, hw, B, hB, hwB⟩ := h
-    first
-      | exact hfr | exact hw | exact ⟨B, hB, hwB⟩
-      | (apply hw.of_le; dsimp only [ghWorkspace]; omega)
+    first | exact hfr | exact hw | exact ⟨B, hB, hwB⟩ | wram_omega
 
 /-! ### State-level effect of the loop steps -/
 
@@ -359,7 +332,7 @@ private theorem rehang_spec (n s t : ℕ) (st : Memory.State) :
       have hpz : u.mem (parBase n + z) = st.mem (parBase n + z) :=
         (hpar z hz).trans (ite_eq_right fun h => absurd h.1 (lt_irrefl z))
       have hdz : u.mem (distBase n + z) = st.mem (distBase n + z) :=
-        hfr _ (Or.inr (by dsimp only [distBase, parBase]; omega))
+        hfr _ (Or.inr (by wram_omega))
       unfold rehangStep
       dsimp only
       rw [clientResult_bind_read, clientState_bind_read, clientResult_bind_read,
@@ -387,25 +360,6 @@ private theorem rehang_spec (n s t : ℕ) (st : Memory.State) :
   rw [hpar z hz, ite_and]
   simp only [show z < (Memory.spec 0).clientResult st (iterate rehangStep ((n, s), t) n 0) by
     omega, ↓reduceIte]
-
-private theorem clientResult_ghStep (n r B k : ℕ) (st : Memory.State) :
-    (Memory.spec 0).clientResult st (ghStep ((n, r, B), k)) = k + 1 := by
-  unfold ghStep
-  dsimp only
-  rw [clientResult_bind_read]
-  split_ifs
-  · rfl
-  · rw [clientResult_bind_read]
-    split_ifs
-    · rw [clientResult_bind, clientResult_bind, clientResult_bind_read]
-      split_ifs
-      · rw [clientResult_bind_read]
-        split_ifs
-        · rw [clientResult_bind_read, clientResult_bind_write, clientResult_bind_write,
-            clientResult_bind_write, clientResult_bind_write, clientResult_pure]
-        · rw [clientResult_bind_write, clientResult_pure]
-      · rfl
-    · rfl
 
 /-- State-level effect of one step of Gusfield's algorithm on a non-root vertex `k` with parent
 `t`, in terms of the state `st1` and value `v` left by the Edmonds–Karp run. -/
@@ -439,16 +393,15 @@ private theorem ghStep_spec {n r B k t : ℕ} {st : Memory.State} (hk : k < n) (
   have hP2 : ∀ y < n, st2.mem (parBase n + y) =
       if y ≠ k ∧ y ≠ t ∧ st.mem (parBase n + y) = t ∧ st1.mem (distBase n + y) < n then k
       else st.mem (parBase n + y) := fun y hy => by
-    rw [h2par y hy, h1 _ (by dsimp only [scrBase, parBase]; omega)]
+    rw [h2par y hy, h1 _ (by wram_omega)]
   have hPt2 : st2.mem (parBase n + t) = st.mem (parBase n + t) := by
     rw [hP2 t ht, ite_eq_right (fun h => h.2.1 rfl)]
   have hD2 : ∀ y, st2.mem (distBase n + y) = st1.mem (distBase n + y) := fun y =>
-    h2fr _ (Or.inr (by dsimp only [distBase, parBase]; omega))
+    h2fr _ (Or.inr (by wram_omega))
   have hW2 : ∀ y < n, st2.mem (wtBase n + y) = st.mem (wtBase n + y) := fun y hy => by
-    rw [h2fr _ (Or.inr (by dsimp only [wtBase, parBase]; omega)),
-      h1 _ (by dsimp only [scrBase, wtBase]; omega)]
+    rw [h2fr _ (Or.inr (by wram_omega)), h1 _ (by wram_omega)]
   have hlow2 : ∀ a < parBase n, st2.mem a = st.mem a := fun a ha => by
-    rw [h2fr _ (Or.inl ha), h1 _ (by dsimp only [scrBase, parBase] at ha ⊢; omega)]
+    rw [h2fr _ (Or.inl ha), h1 _ (by wram_omega)]
   have key : st' = if st1.mem (distBase n + st.mem (parBase n + t)) < n then
       ⟨Function.update (Function.update (Function.update (Function.update st2.mem
         (parBase n + t) k) (parBase n + k) (st.mem (parBase n + t))) (wtBase n + t) v)
@@ -467,7 +420,7 @@ private theorem ghStep_spec {n r B k t : ℕ} {st : Memory.State} (hk : k < n) (
         StateTransitionSpec.clientState_pure]
   refine ⟨fun a ha => ?_, fun z hz => ?_, fun z hz => ?_⟩
   · have hne : ∀ b, a ≠ parBase n + b := fun b => by omega
-    have hne' : ∀ b, a ≠ wtBase n + b := fun b => by dsimp only [wtBase, parBase] at ha ⊢; omega
+    have hne' : ∀ b, a ≠ wtBase n + b := fun b => by wram_omega
     rw [key]
     split_ifs
     · dsimp only
@@ -479,23 +432,23 @@ private theorem ghStep_spec {n r B k t : ℕ} {st : Memory.State} (hk : k < n) (
     · rw [key, ite_eq_left hX]
       simp only [Function.update_apply, hX, ↓reduceIte]
       by_cases hzk : z = k
-      · subst hzk; simp only [parBase, wtBase] at *; split_ifs <;> omega
+      · subst hzk; split_ifs <;> first | omega | wram_omega
       by_cases hzt : z = t
-      · subst hzt; simp only [parBase, wtBase] at *; split_ifs <;> omega
-      rw [hP2 z hz]; simp only [parBase, wtBase] at *; split_ifs <;> omega
+      · subst hzt; split_ifs <;> first | omega | wram_omega
+      rw [hP2 z hz]; split_ifs <;> first | omega | wram_omega
     · rw [key, ite_eq_right hX]
-      simp only [Function.update_apply, hX, ↓reduceIte]
+      dsimp only
+      rw [Function.update_of_ne (by wram_omega), hP2 z hz]
       by_cases hzk : z = k
-      · subst hzk; rw [hP2 z hz]; simp only [parBase, wtBase] at *; split_ifs <;> omega
-      by_cases hzt : z = t
-      · subst hzt; rw [hP2 z hz]; simp only [parBase, wtBase] at *; split_ifs <;> omega
-      rw [hP2 z hz]; simp only [parBase, wtBase] at *; split_ifs <;> omega
+      · subst hzk; simp [htdef, hX]
+      · by_cases hzt : z = t
+        · subst hzt; simp [hzk, hX]
+        · simp [hzk, hzt]
   · by_cases hX : st1.mem (distBase n + st.mem (parBase n + t)) < n
     all_goals
       rw [key]
       simp only [hX, ↓reduceIte, Function.update_apply, hW2 z hz]
-      simp only [parBase, wtBase] at *
-      split_ifs <;> omega
+      split_ifs <;> first | omega | wram_omega
 
 /-! ### Gusfield's algorithm on prefixes of the vertex order -/
 
@@ -616,7 +569,7 @@ private theorem gusfieldAt_ghStep {n : ℕ} {W : Fin n → Fin n → ℕ} {r : F
       IsMinCutBetween (cutWeight W) ⟨k, hk⟩ (res.1 ⟨k, hk⟩) X ∧
         (Memory.spec 0).clientResult st (ekProg (ghCtx n M, (k, (res.1 ⟨k, hk⟩).val))) =
           cutWeight W X := fun hne =>
-    let h := ekProg_spec (mb := 3) (sb := scrBase n) hne hWM (by dsimp only [scrBase]; omega) hW
+    let h := ekProg_spec (mb := 3) (sb := scrBase n) hne hWM (by wram_omega) hW
     ⟨h.2.1, h.2.2⟩
   let C' : Fin n → Fin n → Finset (Fin n) := fun a b =>
     if a = ⟨k, hk⟩ ∧ b = res.1 ⟨k, hk⟩ then X else C a b
@@ -650,7 +603,7 @@ private theorem gusfieldAt_ghStep {n : ℕ} {W : Fin n → Fin n → ℕ} {r : F
     simp only [C', val', and_self, ↓reduceIte]
   refine ⟨fun u v => ?_, C', val', hC', hval', fun z => ?_⟩
   · have huv : u.val * n + v.val < n * n := by nlinarith [u.isLt, v.isLt]
-    rw [hlow _ (by dsimp only [parBase]; omega)]
+    rw [hlow _ (by wram_omega)]
     exact hW u v
   · rw [hnew]
     refine ⟨(hpar' z.val z.isLt).trans ?_, (hwt' z.val z.isLt).trans ?_⟩
@@ -702,18 +655,17 @@ private theorem init_le {n : ℕ} {W : Fin n → Fin n → ℕ} (r : Fin n) {B :
 private theorem inputFits_encodeInput {n : ℕ} {W : Fin n → Fin n → ℕ} (r : Fin n) {B w : ℕ}
     (hB : ∀ u v, W u v ≤ B) (hw : Fits w (ghWorkspace n)) (hwB : Fits w (ekBound n B)) :
     InputFits w (encodeInput W r) := by
-  have hBw : Fits w B := hwB.of_le (by unfold ekBound; omega)
-  refine ⟨hw.of_le ?_, fun x hx => ?_⟩
-  · simp only [encodeInput, List.length_cons, length_flattenMatrix, ghWorkspace]
-    omega
-  · simp only [encodeInput, List.mem_cons] at hx
-    rcases hx with rfl | rfl | hx
-    · exact hw.of_le (by unfold ghWorkspace; omega)
-    · exact hw.of_le (by unfold ghWorkspace; omega)
-    · obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hx
-      rw [length_flattenMatrix] at hi
-      rw [← init_mem_matrix W r hi]
-      exact hBw.of_le (init_le r hB hi)
+  have hBw : Fits w B := by wram_omega
+  refine ⟨by simp only [encodeInput, List.length_cons, length_flattenMatrix]; wram_omega,
+    fun x hx => ?_⟩
+  simp only [encodeInput, List.mem_cons] at hx
+  rcases hx with rfl | rfl | hx
+  · wram_omega
+  · wram_omega [r.isLt]
+  · obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hx
+    rw [length_flattenMatrix] at hi
+    rw [← init_mem_matrix W r hi]
+    exact hBw.of_le (init_le r hB hi)
 
 /-! ### Admissibility -/
 
@@ -725,10 +677,8 @@ private theorem validHistory_maxScan {w n : ℕ} {st : Memory.State} (hs : MemRe
       ((Memory.spec w).clientHistory st (iterate maxStep 3 (n * n) (0, 0))) := by
   refine validHistory_iterate_fst (Inv := MemReady w n) (n * n) 0 0
     (fun i hi b u hu => ⟨?_, ?_⟩) hs
-  · have hfr := hu.2
-    unfold maxStep
-    dsimp only [ghWorkspace] at hfr ⊢
-    refine validHistory_read_bind (by omega) ?_
+  · unfold maxStep
+    refine validHistory_read_bind (by wram_omega [hu.2]) ?_
     exact validHistory_ite (fun _ => validHistory_pure _ _ _) (fun _ => validHistory_pure _ _ _)
   · unfold maxStep
     rw [clientResult_bind_read]
@@ -740,24 +690,18 @@ private theorem validHistory_rehang {w n s t : ℕ} {st : Memory.State} (hs : Me
       ((Memory.spec w).clientHistory st (iterate rehangStep ((n, s), t) n 0)) := by
   refine validHistory_iterate_nat (Inv := MemReady w n) n 0 (fun z hz u hu => ⟨?_, ?_⟩) hs
   · have hfit : Fits w (ghWorkspace n) := hu.1.frontier_fits.of_le hu.2
-    have hfr := hu.2
     unfold rehangStep
-    dsimp only [ghWorkspace, parBase, distBase] at hfr hfit ⊢
-    refine validHistory_read_bind (by omega) ?_
-    refine validHistory_read_bind (by omega) ?_
+    refine validHistory_read_bind (by wram_omega [hu.2]) ?_
+    refine validHistory_read_bind (by wram_omega [hu.2]) ?_
     refine validHistory_ite (fun _ => ?_) (fun _ => validHistory_pure _ _ _)
-    exact validHistory_write_bind (by omega) (hfit.of_le (by omega)) (validHistory_pure _ _ _)
-  · unfold rehangStep
-    rw [clientResult_bind_read, clientResult_bind_read]
-    split_ifs <;> rfl
+    exact validHistory_write_bind (by wram_omega [hu.2]) (by wram_omega) (validHistory_pure _ _ _)
+  · exact clientResult_rehangStep _ _
 
 private theorem ekProg_result_le_ekBound (n B k t : ℕ) (st : Memory.State) :
     (Memory.spec 0).clientResult st (ekProg (ghCtx n B, (k, t))) ≤ ekBound n B := by
   have h := ekProg_result_le (ghCtx n B) k t st
   dsimp only [ghCtx] at h ⊢
-  have : n * n * (n + B) = n * n * n + n * n * B := Nat.mul_add _ _ _
-  unfold ekBound
-  omega
+  wram_omega
 
 private theorem validHistory_ghStep {w n r B k : ℕ} {st : Memory.State} (hs : MemReady w n st)
     (hB : Fits w (ekBound n B)) (hk : k < n) :
@@ -765,34 +709,29 @@ private theorem validHistory_ghStep {w n r B k : ℕ} {st : Memory.State} (hs : 
   have hfit : Fits w (ghWorkspace n) := hs.1.frontier_fits.of_le hs.2
   have hfr := hs.2
   unfold ghStep
-  dsimp only [ghWorkspace, parBase, wtBase, distBase, scrBase] at hfr hfit ⊢
-  refine validHistory_read_bind (by omega) ?_
+  refine validHistory_read_bind (by wram_omega) ?_
   refine validHistory_ite (fun _ => validHistory_pure _ _ _) (fun _ => ?_)
-  refine validHistory_read_bind (by omega) ?_
+  refine validHistory_read_bind (by wram_omega) ?_
   refine validHistory_ite (fun ht => ?_) (fun _ => validHistory_pure _ _ _)
-  have hek := validHistory_ekProg (c := ghCtx n B) (src := k) (snk := st.mem (3 + n * n + k))
-    ⟨by dsimp only [ghCtx, scrBase]; omega,
-      hfit.of_le (by dsimp only [ghCtx, ekScratch, scrBase]; omega), hB⟩
-    hk ht hs.1 (by dsimp only [ghCtx, ekScratch, scrBase]; omega)
+  have hek := validHistory_ekProg (c := ghCtx n B) (src := k) (snk := st.mem (parBase n + k))
+    ⟨by wram_omega, by wram_omega, hB⟩ hk ht hs.1 (by wram_omega)
   refine validHistory_bind_step hek ?_
   have hs1 := MonotoneMemInv.pres hs hek
-  have hr := validHistory_rehang (t := st.mem (3 + n * n + k)) hs1 hk
+  have hr := validHistory_rehang (t := st.mem (parBase n + k)) hs1 hk
   refine validHistory_bind_step hr ?_
   have hs2 := MonotoneMemInv.pres hs1 hr
-  have hv := hB.of_le (ekProg_result_le_ekBound n B k (st.mem (3 + n * n + k)) st)
+  have hv := hB.of_le (ekProg_result_le_ekBound n B k (st.mem (parBase n + k)) st)
   have hfr2 := hs2.2
-  dsimp only [ghWorkspace] at hfr2
-  refine validHistory_read_bind (by omega) ?_
+  refine validHistory_read_bind (by wram_omega) ?_
   refine validHistory_ite (fun _ => ?_) (fun _ => validHistory_pure _ _ _)
-  refine validHistory_read_bind (by omega) ?_
+  refine validHistory_read_bind (by wram_omega) ?_
   refine validHistory_ite (fun _ => ?_) (fun _ => ?_)
-  · refine validHistory_read_bind (by omega) ?_
-    refine validHistory_write_bind (by omega) (hfit.of_le (by omega)) ?_
-    refine validHistory_write_bind (by dsimp only; omega) (hs2.1.mem_fits _) ?_
-    refine validHistory_write_bind (by dsimp only; omega) hv ?_
-    exact validHistory_write_bind (by dsimp only; omega) (hs2.1.mem_fits _)
-      (validHistory_pure _ _ _)
-  · exact validHistory_write_bind (by omega) hv (validHistory_pure _ _ _)
+  · refine validHistory_read_bind (by wram_omega) ?_
+    refine validHistory_write_bind (by wram_omega) (by wram_omega) ?_
+    refine validHistory_write_bind (by wram_omega) (hs2.1.mem_fits _) ?_
+    refine validHistory_write_bind (by wram_omega) hv ?_
+    exact validHistory_write_bind (by wram_omega) (hs2.1.mem_fits _) (validHistory_pure _ _ _)
+  · exact validHistory_write_bind (by wram_omega) hv (validHistory_pure _ _ _)
 
 private theorem clientState_maxScan (n : ℕ) (st : Memory.State) :
     (Memory.spec 0).clientState st (iterate maxStep 3 (n * n) (0, 0)) = st :=
@@ -809,12 +748,11 @@ private theorem validHistory_ghMain {w n r B : ℕ} {st : Memory.State}
   dsimp only
   have halloc : (Memory.spec w).ValidHistory st
       ((Memory.spec w).clientHistory st (Memory.alloc (ghScratch n))) :=
-    validHistory_alloc (by rw [hfr, input_add_ghScratch]; exact hw)
+    validHistory_alloc (by wram_omega)
   refine validHistory_bind_step halloc ?_
-  have hs1 : MemReady w n ((Memory.spec 0).clientState st (Memory.alloc (ghScratch n))) := by
-    refine ⟨wellFormed_clientState hwf halloc, ?_⟩
-    change ghWorkspace n ≤ st.frontier + ghScratch n
-    rw [hfr, input_add_ghScratch]
+  have hs1 : MemReady w n ((Memory.spec 0).clientState st (Memory.alloc (ghScratch n))) :=
+    ⟨wellFormed_clientState hwf halloc,
+      by change ghWorkspace n ≤ st.frontier + ghScratch n; wram_omega⟩
   have hal : ∀ i < n * n,
       ((Memory.spec 0).clientState st (Memory.alloc (ghScratch n))).mem (3 + i) ≤ B :=
     fun i hi => (Memory.mem_step_of_lt_frontier st (.alloc (ghScratch n))
@@ -823,17 +761,12 @@ private theorem validHistory_ghMain {w n r B : ℕ} {st : Memory.State}
   have hmx := validHistory_maxScan hs1
   refine validHistory_bind_step hmx ?_
   rw [clientState_maxScan]
-  have hfr1 := hs1.2
-  dsimp only [ghWorkspace] at hfr1
   have hf1 := validHistory_fillConstProg (base := parBase n) (val := r) (count := n) hs1.1
-    (by dsimp only [parBase]; omega) hr
+    (by wram_omega [hs1.2]) hr
   refine validHistory_bind_step hf1 ?_
   have hs3 := MonotoneMemInv.pres hs1 hf1
-  have hfr3 := hs3.2
-  dsimp only [ghWorkspace] at hfr3
   have hf2 := validHistory_fillConstProg (base := wtBase n) (val := 0) (count := n) hs3.1
-    (by dsimp only [wtBase]; omega)
-    (fits_zero w)
+    (by wram_omega [hs3.2]) (fits_zero w)
   refine validHistory_bind_step hf2 ?_
   have hs4 := MonotoneMemInv.pres hs3 hf2
   refine validHistory_bind_step (validHistory_iterate_nat (Inv := MemReady w n) n 0
@@ -847,17 +780,13 @@ private theorem validHistory_ghProg {n : ℕ} {W : Fin n → Fin n → ℕ} (r :
   have hfr := init_frontier W r
   have hin := inputFits_encodeInput r hB hw hwB
   have hwf : Memory.WellFormed w (Memory.State.init (encodeInput W r)) :=
-    Memory.wellFormed_init hin (by rw [← init_frontier W r] at hfr; exact hw.of_le (by
-      simp only [encodeInput, List.length_cons, length_flattenMatrix, ghWorkspace]
-      omega))
+    Memory.wellFormed_init hin
+      (by simp only [encodeInput, List.length_cons, length_flattenMatrix]; wram_omega)
   unfold ghProg
   refine validHistory_read_bind (by omega) ?_
   refine validHistory_read_bind (by omega) ?_
-  exact validHistory_ghMain hwf hfr hw (hw.of_le (by
-    change r.val ≤ ghWorkspace n
-    have := r.isLt
-    unfold ghWorkspace
-    omega)) (fun i hi => init_le r hB hi) hwB
+  exact validHistory_ghMain hwf hfr hw (by change Fits w r.val; wram_omega [r.isLt])
+    (fun i hi => init_le r hB hi) hwB
 
 /-! ### Memory-operation counts -/
 
@@ -971,8 +900,7 @@ private theorem gusfieldAt_ghProg {n : ℕ} {W : Fin n → Fin n → ℕ} (r : F
   rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_pure]
   have hWw : MatrixLoaded W s_w := fun u v => by
     have hlt : u.val * n + v.val < n * n := by nlinarith [u.isLt, v.isLt]
-    rw [hw1fr _ (Or.inl (by dsimp only [wtBase]; omega)),
-      hp1fr _ (Or.inl (by dsimp only [parBase]; omega)), hal _ (by omega)]
+    rw [hw1fr _ (Or.inl (by wram_omega)), hp1fr _ (Or.inl (by wram_omega)), hal _ (by omega)]
     exact hW0 u v
   have hG0 : GusfieldAt W r 0 s_w := by
     have hex : ∀ a b : Fin n, a ≠ b → ∃ X, IsMinCutBetween (cutWeight W) a b X :=
@@ -981,7 +909,7 @@ private theorem gusfieldAt_ghProg {n : ℕ} {W : Fin n → Fin n → ℕ} (r : F
     refine ⟨C₀, fun a b => cutWeight W (C₀ a b), hC₀, fun _ _ _ => rfl, fun z => ?_⟩
     rw [List.take_zero]
     refine ⟨?_, ?_⟩
-    · rw [hw1fr _ (Or.inl (by dsimp only [parBase, wtBase]; omega)), hp1 z.val z.isLt]
+    · rw [hw1fr _ (Or.inl (by wram_omega)), hp1 z.val z.isLt]
       rfl
     · rw [hw1 z.val z.isLt]
       rfl
@@ -1020,9 +948,8 @@ theorem exists_gomoryHu_program :
   refine ⟨R, 41 * C₀ + 2, pc, by omega, prog, ?_⟩
   intro n W r B w hW hB hw hwB
   have hfr := init_frontier W r
-  have hlen : Fits w ((encodeInput W r).length + 1) := hw.of_le (by
-    simp only [encodeInput, List.length_cons, length_flattenMatrix, ghWorkspace]
-    omega)
+  have hlen : Fits w ((encodeInput W r).length + 1) := by
+    simp only [encodeInput, List.length_cons, length_flattenMatrix]; wram_omega
   obtain ⟨y, steps, hruns, hhalt, hmem, _, hbound⟩ :=
     hprog w () (encodeInput W r) (fun j => Fin.elim0 j) (Nat.zero_le _) hlen
       (inputFits_encodeInput r hB hw hwB) ⟨hfr, hw, B, fun i hi => init_le r hB hi, hwB⟩

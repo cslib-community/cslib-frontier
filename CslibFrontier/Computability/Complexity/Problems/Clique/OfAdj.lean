@@ -134,9 +134,9 @@ computed in polynomial time. -/
 theorem computableInPolyTime_ofAdj {vs : γ → List V} {adj : γ → V → V → Bool}
     (hvs : ComputableInPolyTime vs encIn (encList encV))
     (hadj : ComputableInPolyTime (fun p : γ × (V × V) => adj p.1 p.2.1 p.2.2)
-      (encPair encIn (encPair encV encV)) encBool) :
+      (encProd encIn (encProd encV encV)) encBool) :
     ComputableInPolyTime (fun a => ofAdj (vs a) (adj a)) encIn encGraph := by
-  have hz : ComputableInPolyTime (fun a => (vs a).zipIdx) encIn (encList (encPair encV encUnary)) :=
+  have hz : ComputableInPolyTime (fun a => (vs a).zipIdx) encIn (encList (encProd encV encUnary)) :=
     (ComputableInPolyTime.zipIdx encV).comp hvs
   have hb := ComputableInPolyTime.unary_to_binary
   have hlen : ComputableInPolyTime (fun a => (vs a).length) encIn encUnary := by fun_prop

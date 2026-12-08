@@ -351,7 +351,7 @@ theorem exists_verifier_eq_true_iff (a : EncodedStructure) :
         ℓ.verifier v (a, w) = true) ↔
       v.WellFormed a ∧ (letI := v.decode a; Φ.Realize (Fin a.1)) := by
   have hN : 0 < (encStructure a).length := by
-    simp only [encStructure, length_encPair]; omega
+    simp only [encStructure, length_encProd]; omega
   rw [realize_iff_exists_certificate ℓ (card_le_length_encStructure a) hN]
   simp only [verifier, Bool.and_eq_true, v.checkShape_eq_true_iff, eval_polynomial]
   constructor
@@ -450,7 +450,7 @@ theorem computableInPolyTime_eval {k : ℕ}
 /-- **The verifier is polynomial-time.** -/
 @[fun_prop]
 theorem computableInPolyTime_verifier :
-    ComputableInPolyTime (ℓ.verifier v) (encPair encStructure encBits) encBool :=
+    ComputableInPolyTime (ℓ.verifier v) (encProd encStructure encBits) encBool :=
   bool_and' (v.computableInPolyTime_checkShape.comp (fst encStructure encBits))
     (ℓ.computableInPolyTime_eval Φ.matrix (fst encStructure encBits)
       ((encoding_length encStructure).comp (fst encStructure encBits))

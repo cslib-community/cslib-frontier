@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.Hungarian.MemLayout
-import CslibFrontier.Foundations.Data.List.RowMajor
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 import CslibFrontier.Foundations.Data.Matrix.PairChunks
 
 /-!
@@ -77,289 +78,86 @@ theorem exec_extendCode {w n bC M W : ℕ} {C : Fin n × Fin n → ℕ} {r j₁ 
         (fun j => if vget (vset s.used j₁ true) j = false ∧
           hgRed (fun p => (C p : ℤ)) s.y s.z i₀ j < vget s.minv j then i₀ else bestRow j) y.mem ∧
       (∀ a, a < bC + n * n ∨ bC + n * n + 7 * n ≤ a → y.mem a = x.mem a) := by
-  let c : Fin n × Fin n → ℤ := fun p => (C p : ℤ)
   let used' := vset s.used j₁ true
   let tree' := vset s.tree i₀ true
   let bestRow' : Fin n → Fin n := fun j =>
-    if vget used' j = false ∧ hgRed c s.y s.z i₀ j < vget s.minv j then i₀ else bestRow j
-  have hf_u1 : Fits w (bC + n * n + 3 * n + j₁.val) := hfit.of_le (by have := j₁.isLt; omega)
-  have hf_t0 : Fits w (bC + n * n + 4 * n + i₀.val) := hfit.of_le (by have := i₀.isLt; omega)
-  have hstep₀ : ∃ y₀,
-      ExecWithin w (ram[ addr ← baseUsed + rj1; *addr ← one; addr ← baseTree + ri0; *addr ← one ])
-        x y₀ 4 ∧
-      (∀ i : Fin 28, i.val < 21 → y₀.regs i = x.regs i) ∧
-      y₀.mem = Function.update (Function.update x.mem (bC + n * n + 3 * n + j₁.val) 1)
-        (bC + n * n + 4 * n + i₀.val) 1 := by
+    if vget used' j = false ∧ hgRed (fun p => (C p : ℤ)) s.y s.z i₀ j < vget s.minv j then
+      i₀
+    else bestRow j
+  have hflag_upd (m : ℕ → ℕ) (b : ℕ) (v : Vector Bool n) (k₀ k : Fin n)
+      (hv : m (b + k.val) = if vget v k = true then 1 else 0) :
+      Function.update m (b + k₀.val) 1 (b + k.val) =
+        if vget (vset v k₀ true) k = true then 1 else 0 := by
+    rcases eq_or_ne k k₀ with rfl | hne
+    · simp
+    · rw [Function.update_of_ne (fun h => hne (Fin.ext (by omega))), hv, vget_vset_ne _ _ hne.symm]
+  let m₀ := Function.update (Function.update x.mem (bC + n * n + 3 * n + j₁.val) 1)
+    (bC + n * n + 4 * n + i₀.val) 1
+  have hused₀ (j : Fin n) : m₀ (bC + n * n + 3 * n + j.val) =
+      if vget used' j = true then 1 else 0 :=
+    (Function.update_of_ne (by omega) _ _).trans (hflag_upd x.mem _ s.used j₁ j (hSM.hused j))
+  have htree₀ (i : Fin n) : m₀ (bC + n * n + 4 * n + i.val) =
+      if vget tree' i = true then 1 else 0 :=
+    hflag_upd _ _ s.tree i₀ i ((Function.update_of_ne (by omega) _ _).trans (hSM.htree i))
+  have hout₀ (a : ℕ) (ha : ¬(bC + n * n + 3 * n ≤ a ∧ a < bC + n * n + 5 * n)) :
+      m₀ a = x.mem a :=
+    (Function.update_of_ne (by omega) _ _).trans (Function.update_of_ne (by omega) _ _)
+  have hflag (j : Fin n) : (if vget (vset s.used j₁ true) j = true then 1 else 0 : ℕ) = 0 ↔
+      vget (vset s.used j₁ true) j = false := by simp
+  have hlt_red (j : Fin n) :
+      (hgRed (fun p => (C p : ℤ)) s.y s.z i₀ j).toNat < (vget s.minv j).toNat ↔
+        hgRed (fun p => (C p : ℤ)) s.y s.z i₀ j < vget s.minv j := by
+    rw [Int.toNat_lt (hSI.feas i₀ j), Int.toNat_of_nonneg (hSI.minv_bounds j).1]
+  have hrelax_ctx (y : Data 28) (hlt : y.regs idx < n)
+      (hlo : ∀ a, a < bC + n * n + 5 * n → y.mem a = m₀ a)
+      (hmi : y.mem (bC + n * n + 5 * n + y.regs idx) = m₀ (bC + n * n + 5 * n + y.regs idx)) :=
+    And.intro ((hlo (bC + n * n + 3 * n + y.regs idx) (by omega)).trans (hused₀ ⟨y.regs idx, hlt⟩))
+      (And.intro (hmi.trans ((hout₀ _ (by omega)).trans (hSM.hminv ⟨y.regs idx, hlt⟩)))
+        (And.intro
+          (id (α := i₀.val * n + y.regs idx < n * n)
+            (Cslib.Matrix.pairIndex_lt (i₀, ⟨y.regs idx, hlt⟩)))
+          (hSM.toOuterMem.hgRed_nat_eq hC (m := y.mem)
+            (fun a _ ha => (hlo a (by omega)).trans (hout₀ a (by omega)))
+            i₀ ⟨y.regs idx, hlt⟩ (hCW i₀ _) (hSI.y_bounds i₀) (hSI.z_bounds _) (hSI.feas i₀ _))))
+  refine WP.exists_execWithin ?_
+  wram_exec * [extendCode]
+  unfold relaxBestRowCode relaxMinvCode
+  wram_call (exec_prefixWriteLoop (T := 23) (d := bC + n * n + 6 * n)
+      (e := fun j => (bestRow' j).val))
+    with y₁ ⟨hr₁, hbest₁, hf₁⟩
+  · wram_call (exec_prefixWriteLoop (T := 21) (d := bC + n * n + 5 * n)
+        (e := fun j => (vget (hgExtend (fun p => (C p : ℤ)) s j₁ i₀).minv j).toNat))
+      with y₂ ⟨hr₂, hminv₂, hf₂⟩
+    · refine ⟨by omega, fun i hi => by wram_simp [hr₂ i hi, hr₁ i hi], ?_, by mem_frame⟩
+      struct_frame hSM
+      · exact (hf₂ _ (by omega)).trans ((hf₁ _ (by omega)).trans (hused₀ j))
+      · exact (hf₂ _ (by omega)).trans ((hf₁ _ (by omega)).trans (htree₀ i))
+    · intro y hr hlt hf
+      set j : Fin n := ⟨y.regs idx, hlt⟩
+      obtain ⟨hu_j, hm_j, hmul, hle_sub, hsum, hred⟩ :=
+        hrelax_ctx y hlt
+          (fun a ha => (hf a (by omega)).trans (hf₁ a (by omega)))
+          ((hf _ (by omega)).trans (hf₁ _ (by omega)))
+      refine WP.exists_execWithin ?_
+      wram_exec * [relaxMinvBody, hred, hle_sub] <;>
+        refine ⟨?_, fun i hi => by wram_simp [hr i hi], by wram_simp⟩
+      all_goals wram_simp [hgExtend, hgRelax_minv, j]
+      case pos.pos hu => simp [(hflag j).mp hu, min_eq_right ((hlt_red j).mp hc).le, j]
+      case pos.neg hu => simp [(hflag j).mp hu, min_eq_left (not_lt.mp (mt (hlt_red j).mpr hc)), j]
+      case neg => simp [Bool.eq_true_of_not_eq_false (mt (hflag j).mpr hc), j]
+  · intro y hr hlt hf
+    set j : Fin n := ⟨y.regs idx, hlt⟩
+    have hbest_j : y.mem (bC + n * n + 6 * n + y.regs idx) = (bestRow j).val :=
+      (hf _ (by omega)).trans ((hout₀ _ (by omega)).trans (hSM.hbest j))
+    obtain ⟨hu_j, hm_j, hmul, hle_sub, hsum, hred⟩ :=
+      hrelax_ctx y hlt (fun a ha => hf a (by omega)) (hf _ (by omega))
+    dsimp only at hle_sub hsum hred
     refine WP.exists_execWithin ?_
-    wram_exec [hb.hbaseUsed, hb.hbaseTree, hb.hone, hrj1, hri0, hf_u1, hf_t0]
-    exact ⟨fun i hi => by wram_simp, rfl⟩
-  obtain ⟨y₀, he₀, hr₀, hm₀⟩ := hstep₀
-  have hused₀ : ∀ j : Fin n, y₀.mem (bC + n * n + 3 * n + j.val) =
-      if vget used' j = true then 1 else 0 := by
-    intro j
-    rw [hm₀, Function.update_of_ne (by have := j.isLt; have := i₀.isLt; omega)]
-    by_cases hjj : j = j₁
-    · subst hjj
-      simp [used']
-    · have hne : bC + n * n + 3 * n + j.val ≠ bC + n * n + 3 * n + j₁.val := fun h =>
-        hjj (Fin.ext (by omega))
-      rw [Function.update_of_ne hne, hSM.hused j]
-      simp [used', vget_vset_ne _ _ (Ne.symm hjj)]
-  have htree₀ : ∀ i : Fin n, y₀.mem (bC + n * n + 4 * n + i.val) =
-      if vget tree' i = true then 1 else 0 := by
-    intro i
-    rw [hm₀]
-    by_cases hii : i = i₀
-    · subst hii
-      simp [tree']
-    · have hne : bC + n * n + 4 * n + i.val ≠ bC + n * n + 4 * n + i₀.val := fun h =>
-        hii (Fin.ext (by omega))
-      rw [Function.update_of_ne hne,
-        Function.update_of_ne (by have := i.isLt; have := j₁.isLt; omega), hSM.htree i]
-      simp [tree', vget_vset_ne _ _ (Ne.symm hii)]
-  have hout₀ : ∀ a, ¬(bC + n * n + 3 * n ≤ a ∧ a < bC + n * n + 5 * n) → y₀.mem a = x.mem a := by
-    intro a ha
-    rw [hm₀, Function.update_of_ne (by have := i₀.isLt; omega),
-      Function.update_of_ne (by have := j₁.isLt; omega)]
-  -- Loop 1: relaxBestRowCode
-  let dB := bC + n * n + 6 * n
-  let eB : ℕ → ℕ := fun k => if hk : k < n then (bestRow' ⟨k, hk⟩).val else 0
-  let PB (k : ℕ) (y : Data 28) : Prop :=
-    (∀ i : Fin 28, i.val < 21 → y.regs i = x.regs i) ∧
-      (∀ j < k, y.mem (dB + j) = eB j) ∧
-      (∀ a, ¬(dB ≤ a ∧ a < dB + k) → y.mem a = y₀.mem a)
-  have hbodyB (y : Data 28) (hy : PB (y.regs idx) y) (hlt : y.regs idx < n) :
-      ∃ z, ExecWithin w relaxBestRowBody y z 23 ∧ PB (y.regs idx + 1) z ∧
-        z.regs idx = y.regs idx + 1 := by
-    obtain ⟨hr, hm, hf⟩ := hy
-    let j : Fin n := ⟨y.regs idx, hlt⟩
-    have hby : BaseRegs n bC M y := hb.of_eq fun i hi => hr i (by omega)
-    have hri0_y : y.regs ri0 = i₀.val := (hr ri0 (by decide)).trans hri0
-    have hbest_j : y.mem (bC + n * n + 6 * n + y.regs idx) = (bestRow j).val := by
-      rw [hf _ (by simp only [dB]; omega), hout₀ _ (by have := j.isLt; omega)]
-      exact hSM.hbest j
-    have hu_j : y.mem (bC + n * n + 3 * n + y.regs idx) =
-        if vget used' j = true then 1 else 0 := by
-      rw [hf _ (by simp only [dB]; omega)]
-      exact hused₀ j
-    have hmul : i₀.val * n + y.regs idx < n * n := Cslib.Matrix.pairIndex_lt (i₀, j)
-    obtain ⟨hle_sub, hsum_le, hred_eq⟩ := hgRed_nat_eq (hCW i₀ j) (hSI.y_bounds i₀)
-      (hSI.z_bounds j) (hSI.feas i₀ j)
-    have hC_ij : y.mem (bC + (i₀.val * n + y.regs idx)) = C (i₀, j) := by
-      rw [hf _ (by simp only [dB]; omega), hout₀ _ (by omega)]
-      exact hC i₀ j
-    have hnz_j : y.mem (bC + n * n + n + y.regs idx) = (-vget s.z j).toNat := by
-      rw [hf _ (by simp only [dB]; omega), hout₀ _ (by omega)]
-      exact hSM.hnz j
-    have hy_i : y.mem (bC + n * n + i₀.val) = (vget s.y i₀).toNat := by
-      rw [hf _ (by simp only [dB]; omega), hout₀ _ (by have := i₀.isLt; omega)]
-      exact hSM.hy i₀
-    have hm_j : y.mem (bC + n * n + 5 * n + y.regs idx) = (vget s.minv j).toNat := by
-      rw [hf _ (by simp only [dB]; omega), hout₀ _ (by omega)]
-      exact hSM.hminv j
-    have hm_nonneg := (hSI.minv_bounds j).1
-    have hred_nonneg : 0 ≤ hgRed c s.y s.z i₀ j := hSI.feas i₀ j
-    have hred_eq' : C (i₀, j) + (-vget s.z j).toNat - (vget s.y i₀).toNat =
-        (hgRed c s.y s.z i₀ j).toNat := hred_eq
-    have hf1 : Fits w (dB + y.regs idx) := hfit.of_le (by simp only [dB]; omega)
-    have hf2 : Fits w (bC + n * n + 3 * n + y.regs idx) := hfit.of_le (by omega)
-    have hf3 : Fits w (i₀.val * n) := hfit.of_le (by omega)
-    have hf4 : Fits w (i₀.val * n + y.regs idx) := hfit.of_le (by omega)
-    have hf5 : Fits w (bC + (i₀.val * n + y.regs idx)) := hfit.of_le (by omega)
-    have hf6 : Fits w (bC + n * n + n + y.regs idx) := hfit.of_le (by omega)
-    have hf7 : Fits w (C (i₀, j) + (-vget s.z j).toNat) := hfit.of_le (by omega)
-    have hf8 : Fits w (bC + n * n + i₀.val) := hfit.of_le (by have := i₀.isLt; omega)
-    have hf9 : Fits w (C (i₀, j) + (-vget s.z j).toNat - (vget s.y i₀).toNat) :=
-      hfit.of_le (by omega)
-    have hf10 : Fits w (bC + n * n + 5 * n + y.regs idx) := hfit.of_le (by omega)
-    have hf11 : Fits w (y.regs idx + 1) := hfit.of_le (by omega)
-    have hstep : ∃ z, ExecWithin w relaxBestRowBody y z 23 ∧
-        z.mem = Function.update y.mem (dB + y.regs idx) (eB (y.regs idx)) ∧
-        (∀ i : Fin 28, i.val < 21 → z.regs i = x.regs i) ∧
-        z.regs idx = y.regs idx + 1 := by
-      refine WP.exists_execWithin ?_
-      unfold relaxBestRowBody
-      by_cases hu : vget used' j = true
-      · have hu_val : (if vget used' j = true then 1 else 0) = 1 := ite_eq_left hu
-        have heq_e : (bestRow j).val = eB (y.regs idx) := by
-          simp only [eB, hlt, dite_true]
-          change _ = (bestRow' j).val
-          simp [bestRow', hu]
-        wram_exec [hby.hbaseBestRow, hby.hbaseUsed, hby.hzero, hby.hone,
-          hbest_j, hu_j, hu_val, hf1, hf2, hf11]
-        exact ⟨by wram_simp [dB, heq_e], fun i hi => by wram_simp [hr i hi], by wram_simp⟩
-      · have huf : vget used' j = false := Bool.eq_false_iff.mpr hu
-        have hu_val : (if vget used' j = true then 1 else 0) = 0 := ite_eq_right hu
-        by_cases hlt_r : C (i₀, j) + (-vget s.z j).toNat - (vget s.y i₀).toNat <
-            (vget s.minv j).toNat
-        · have hlt_z : hgRed c s.y s.z i₀ j < vget s.minv j := by
-            rw [hred_eq'] at hlt_r
-            omega
-          have heq_e : i₀.val = eB (y.regs idx) := by
-            simp only [eB, hlt, dite_true]
-            change _ = (bestRow' j).val
-            simp [bestRow', huf, hlt_z]
-          wram_exec [hby.hbaseBestRow, hby.hbaseUsed, hby.hzero, hby.hone, hby.hrn, hby.hbaseC,
-            hby.hbaseNZ, hby.hbaseY, hby.hbaseMinv, hri0_y, hbest_j, hu_j, hu_val,
-            hC_ij, hnz_j, hy_i, hm_j, hle_sub, hlt_r,
-            hf1, hf2, hf3, hf4, hf5, hf6, hf7, hf8, hf9, hf10, hf11]
-          exact ⟨by wram_simp [dB, heq_e], fun i hi => by wram_simp [hr i hi], by wram_simp⟩
-        · have hlt_z : ¬hgRed c s.y s.z i₀ j < vget s.minv j := by
-            rw [hred_eq'] at hlt_r
-            omega
-          have heq_e : (bestRow j).val = eB (y.regs idx) := by
-            simp only [eB, hlt, dite_true]
-            change _ = (bestRow' j).val
-            simp [bestRow', huf, hlt_z]
-          wram_exec [hby.hbaseBestRow, hby.hbaseUsed, hby.hzero, hby.hone, hby.hrn, hby.hbaseC,
-            hby.hbaseNZ, hby.hbaseY, hby.hbaseMinv, hri0_y, hbest_j, hu_j, hu_val,
-            hC_ij, hnz_j, hy_i, hm_j, hle_sub, hlt_r,
-            hf1, hf2, hf3, hf4, hf5, hf6, hf7, hf8, hf9, hf10, hf11]
-          exact ⟨by wram_simp [dB, heq_e], fun i hi => by wram_simp [hr i hi], by wram_simp⟩
-    obtain ⟨z, he, hmz, hrz, hiz⟩ := hstep
-    obtain ⟨hm', hf'⟩ := prefix_write_step hm hf hmz
-    exact ⟨z, he, ⟨hrz, hm', hf'⟩, hiz⟩
-  have hexecB : ∃ y₁, ExecWithin w relaxBestRowCode y₀ y₁ (25 * n + 3) ∧
-      (∀ i : Fin 28, i.val < 21 → y₁.regs i = x.regs i) ∧
-      (∀ j : Fin n, y₁.mem (dB + j.val) = (bestRow' j).val) ∧
-      (∀ a, ¬(dB ≤ a ∧ a < dB + n) → y₁.mem a = y₀.mem a) := by
-    obtain ⟨y₁, he₁, hr₁, hm₁, hf₁⟩ := exec_forLoop PB
-      (fun y hy => (hy.1 rn (by decide)).trans hb.hrn) hbodyB (x := y₀)
-      ⟨fun i hi => by wram_simp [hr₀ i hi], fun _ hj => by omega, fun _ _ => rfl⟩
-    refine ⟨y₁, he₁.mono (by omega), hr₁, fun j => ?_, hf₁⟩
-    simpa [dB, eB, j.isLt] using hm₁ j.val j.isLt
-  obtain ⟨y₁, he₁, hr₁, hbest₁, hf₁⟩ := hexecB
-  -- Loop 2: relaxMinvCode
-  let dM := bC + n * n + 5 * n
-  let eM : ℕ → ℕ := fun k =>
-    if hk : k < n then (vget (hgExtend c s j₁ i₀).minv ⟨k, hk⟩).toNat else 0
-  let PM (k : ℕ) (y : Data 28) : Prop :=
-    (∀ i : Fin 28, i.val < 21 → y.regs i = x.regs i) ∧
-      (∀ j < k, y.mem (dM + j) = eM j) ∧
-      (∀ a, ¬(dM ≤ a ∧ a < dM + k) → y.mem a = y₁.mem a)
-  have hbodyM (y : Data 28) (hy : PM (y.regs idx) y) (hlt : y.regs idx < n) :
-      ∃ z, ExecWithin w relaxMinvBody y z 21 ∧ PM (y.regs idx + 1) z ∧
-        z.regs idx = y.regs idx + 1 := by
-    obtain ⟨hr, hm, hf⟩ := hy
-    let j : Fin n := ⟨y.regs idx, hlt⟩
-    have hby : BaseRegs n bC M y := hb.of_eq fun i hi => hr i (by omega)
-    have hri0_y : y.regs ri0 = i₀.val := (hr ri0 (by decide)).trans hri0
-    have hm_j : y.mem (bC + n * n + 5 * n + y.regs idx) = (vget s.minv j).toNat := by
-      rw [hf _ (by simp only [dM]; omega), hf₁ _ (by simp only [dB]; omega),
-        hout₀ _ (by omega)]
-      exact hSM.hminv j
-    have hu_j : y.mem (bC + n * n + 3 * n + y.regs idx) =
-        if vget used' j = true then 1 else 0 := by
-      rw [hf _ (by simp only [dM]; omega), hf₁ _ (by simp only [dB]; omega)]
-      exact hused₀ j
-    have hmul : i₀.val * n + y.regs idx < n * n := Cslib.Matrix.pairIndex_lt (i₀, j)
-    obtain ⟨hle_sub, hsum_le, hred_eq⟩ := hgRed_nat_eq (hCW i₀ j) (hSI.y_bounds i₀)
-      (hSI.z_bounds j) (hSI.feas i₀ j)
-    have hC_ij : y.mem (bC + (i₀.val * n + y.regs idx)) = C (i₀, j) := by
-      rw [hf _ (by simp only [dM]; omega), hf₁ _ (by simp only [dB]; omega), hout₀ _ (by omega)]
-      exact hC i₀ j
-    have hnz_j : y.mem (bC + n * n + n + y.regs idx) = (-vget s.z j).toNat := by
-      rw [hf _ (by simp only [dM]; omega), hf₁ _ (by simp only [dB]; omega), hout₀ _ (by omega)]
-      exact hSM.hnz j
-    have hy_i : y.mem (bC + n * n + i₀.val) = (vget s.y i₀).toNat := by
-      rw [hf _ (by simp only [dM]; have := i₀.isLt; omega),
-        hf₁ _ (by simp only [dB]; have := i₀.isLt; omega),
-        hout₀ _ (by have := i₀.isLt; omega)]
-      exact hSM.hy i₀
-    have hm_nonneg := (hSI.minv_bounds j).1
-    have hred_nonneg : 0 ≤ hgRed c s.y s.z i₀ j := hSI.feas i₀ j
-    have hred_eq' : C (i₀, j) + (-vget s.z j).toNat - (vget s.y i₀).toNat =
-        (hgRed c s.y s.z i₀ j).toNat := hred_eq
-    have hf1 : Fits w (dM + y.regs idx) := hfit.of_le (by simp only [dM]; omega)
-    have hf2 : Fits w (bC + n * n + 3 * n + y.regs idx) := hfit.of_le (by omega)
-    have hf3 : Fits w (i₀.val * n) := hfit.of_le (by omega)
-    have hf4 : Fits w (i₀.val * n + y.regs idx) := hfit.of_le (by omega)
-    have hf5 : Fits w (bC + (i₀.val * n + y.regs idx)) := hfit.of_le (by omega)
-    have hf6 : Fits w (bC + n * n + n + y.regs idx) := hfit.of_le (by omega)
-    have hf7 : Fits w (C (i₀, j) + (-vget s.z j).toNat) := hfit.of_le (by omega)
-    have hf8 : Fits w (bC + n * n + i₀.val) := hfit.of_le (by have := i₀.isLt; omega)
-    have hf9 : Fits w (C (i₀, j) + (-vget s.z j).toNat - (vget s.y i₀).toNat) :=
-      hfit.of_le (by omega)
-    have hf10 : Fits w (y.regs idx + 1) := hfit.of_le (by omega)
-    have hminv_ext : vget (hgExtend c s j₁ i₀).minv j =
-        if vget used' j = true then vget s.minv j
-        else min (vget s.minv j) (hgRed c s.y s.z i₀ j) := by
-      simpa only [hgExtend] using hgRelax_minv (c := c) _ i₀ j₁ j
-    have hstep : ∃ z, ExecWithin w relaxMinvBody y z 21 ∧
-        z.mem = Function.update y.mem (dM + y.regs idx) (eM (y.regs idx)) ∧
-        (∀ i : Fin 28, i.val < 21 → z.regs i = x.regs i) ∧
-        z.regs idx = y.regs idx + 1 := by
-      refine WP.exists_execWithin ?_
-      unfold relaxMinvBody
-      by_cases hu : vget used' j = true
-      · have hu_val : (if vget used' j = true then 1 else 0) = 1 := ite_eq_left hu
-        have heq_e : (vget s.minv j).toNat = eM (y.regs idx) := by
-          simp only [eM, hlt, dite_true]
-          change _ = (vget (hgExtend c s j₁ i₀).minv j).toNat
-          rw [hminv_ext, ite_eq_left hu]
-        wram_exec [hby.hbaseMinv, hby.hbaseUsed, hby.hzero, hby.hone,
-          hm_j, hu_j, hu_val, hf1, hf2, hf10]
-        exact ⟨by wram_simp [dM, heq_e], fun i hi => by wram_simp [hr i hi], by wram_simp⟩
-      · have hu_val : (if vget used' j = true then 1 else 0) = 0 := ite_eq_right hu
-        by_cases hlt_r : C (i₀, j) + (-vget s.z j).toNat - (vget s.y i₀).toNat <
-            (vget s.minv j).toNat
-        · have heq_e : C (i₀, j) + (-vget s.z j).toNat - (vget s.y i₀).toNat =
-              eM (y.regs idx) := by
-            simp only [eM, hlt, dite_true]
-            change _ = (vget (hgExtend c s j₁ i₀).minv j).toNat
-            rw [hminv_ext, ite_eq_right hu, hred_eq']
-            simp only [min_def]
-            split_ifs <;> omega
-          wram_exec [hby.hbaseMinv, hby.hbaseUsed, hby.hzero, hby.hone, hby.hrn, hby.hbaseC,
-            hby.hbaseNZ, hby.hbaseY, hri0_y, hm_j, hu_j, hu_val,
-            hC_ij, hnz_j, hy_i, hle_sub, hlt_r,
-            hf1, hf2, hf3, hf4, hf5, hf6, hf7, hf8, hf9, hf10]
-          exact ⟨by wram_simp [dM, heq_e], fun i hi => by wram_simp [hr i hi], by wram_simp⟩
-        · have heq_e : (vget s.minv j).toNat = eM (y.regs idx) := by
-            simp only [eM, hlt, dite_true]
-            change _ = (vget (hgExtend c s j₁ i₀).minv j).toNat
-            rw [hminv_ext, ite_eq_right hu]
-            rw [hred_eq'] at hlt_r
-            simp only [min_def]
-            split_ifs <;> omega
-          wram_exec [hby.hbaseMinv, hby.hbaseUsed, hby.hzero, hby.hone, hby.hrn, hby.hbaseC,
-            hby.hbaseNZ, hby.hbaseY, hri0_y, hm_j, hu_j, hu_val,
-            hC_ij, hnz_j, hy_i, hle_sub, hlt_r,
-            hf1, hf2, hf3, hf4, hf5, hf6, hf7, hf8, hf9, hf10]
-          exact ⟨by wram_simp [dM, heq_e], fun i hi => by wram_simp [hr i hi], by wram_simp⟩
-    obtain ⟨z, he, hmz, hrz, hiz⟩ := hstep
-    obtain ⟨hm', hf'⟩ := prefix_write_step hm hf hmz
-    exact ⟨z, he, ⟨hrz, hm', hf'⟩, hiz⟩
-  have hexecM : ∃ y₂, ExecWithin w relaxMinvCode y₁ y₂ (23 * n + 3) ∧
-      (∀ i : Fin 28, i.val < 21 → y₂.regs i = x.regs i) ∧
-      (∀ j : Fin n, y₂.mem (dM + j.val) = (vget (hgExtend c s j₁ i₀).minv j).toNat) ∧
-      (∀ a, ¬(dM ≤ a ∧ a < dM + n) → y₂.mem a = y₁.mem a) := by
-    obtain ⟨y₂, he₂, hr₂, hm₂, hf₂⟩ := exec_forLoop PM
-      (fun y hy => (hy.1 rn (by decide)).trans hb.hrn) hbodyM (x := y₁)
-      ⟨fun i hi => by wram_simp [hr₁ i hi], fun _ hj => by omega, fun _ _ => rfl⟩
-    refine ⟨y₂, he₂.mono (by omega), hr₂, fun j => ?_, hf₂⟩
-    simpa [dM, eM, j.isLt] using hm₂ j.val j.isLt
-  obtain ⟨y₂, he₂, hr₂, hminv₂, hf₂⟩ := hexecM
-  have hout : ∀ a, ¬(bC + n * n + 3 * n ≤ a ∧ a < bC + n * n + 7 * n) → y₂.mem a = x.mem a :=
-    fun a ha => (hf₂ a (by simp only [dM]; omega)).trans
-      ((hf₁ a (by simp only [dB]; omega)).trans (hout₀ a (by omega)))
-  refine ⟨y₂, (he₀.seq (he₁.seq he₂)).mono (by omega), hr₂,
-    ⟨⟨fun i => ?_, fun j => ?_, fun j => ?_, fun j i hm => ?_, fun i hm => ?_⟩,
-      fun j => ?_, fun i => ?_, hminv₂, fun j => ?_⟩,
-    fun a ha => hout a (by omega)⟩
-  · exact (hout _ (by have := i.isLt; omega)).trans (hSM.hy i)
-  · exact (hout _ (by have := j.isLt; omega)).trans (hSM.hnz j)
-  · exact (hout _ (by have := j.isLt; omega)).trans (hSM.hcol j)
-  · exact (hout _ (by have := i.isLt; omega)).trans (hSM.hrow_some j i hm)
-  · exact (hout _ (by have := i.isLt; omega)).trans (hSM.hrow_none i hm)
-  · rw [hf₂ _ (by simp only [dM]; have := j.isLt; omega),
-      hf₁ _ (by simp only [dB]; have := j.isLt; omega)]
-    exact hused₀ j
-  · rw [hf₂ _ (by simp only [dM]; have := i.isLt; omega),
-      hf₁ _ (by simp only [dB]; have := i.isLt; omega)]
-    exact htree₀ i
-  · rw [hf₂ _ (by simp only [dM]; have := j.isLt; omega)]
-    exact hbest₁ j
-
+    wram_exec * [relaxBestRowBody, hred, hle_sub] <;>
+      refine ⟨?_, fun i hi => by wram_simp [hr i hi], by wram_simp⟩
+    all_goals wram_simp [bestRow', used', j]
+    case pos.pos hu => simp [(hflag j).mp hu, (hlt_red j).mp hc, j]
+    case pos.neg => simp [mt (hlt_red j).mpr hc, j]
+    case neg => simp [mt (hflag j).mpr hc, j]
 
 end Cslib.Algorithms.WordRAM.Hungarian

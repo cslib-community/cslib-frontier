@@ -17,7 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 
 `PWithAdvice length` consists of bit languages decided in polynomial time given an advice
 string of exactly `length n` bits at input length `n`. The advice family is arbitrary and need
-not be computable. Advice and input are encoded by `encPair encBits encBits`, with framed
+not be computable. Advice and input are encoded by `encProd encBits encBits`, with framed
 advice first; the decider's time is polynomial in that complete encoded pair length.
 
 This is the exact-length advice convention of Goldreich's January 2007 draft Definition 3.5
@@ -45,7 +45,7 @@ open Turing.MultiTapeTM
 The decider reads the framed advice/input pair; the advice family need not be computable. -/
 @[expose] def PWithAdvice (length : ℕ → ℕ) : Set (Set (List Bool)) :=
   {L | ∃ advice : ℕ → List Bool, (∀ n, (advice n).length = length n) ∧
-    ∃ A ∈ P (encPair encBits encBits), ∀ x, x ∈ L ↔ (advice x.length, x) ∈ A}
+    ∃ A ∈ P (encProd encBits encBits), ∀ x, x ∈ L ↔ (advice x.length, x) ∈ A}
 
 /-- A polynomial-time decider may ignore advice of any specified length. -/
 theorem P_subset_PWithAdvice (length : ℕ → ℕ) : P encBits ⊆ PWithAdvice length := by

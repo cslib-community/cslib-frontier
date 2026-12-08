@@ -75,7 +75,7 @@ structure SelfReducible (enc : α ↪ List Bool) (W : α → Finset (List Bool))
   len_polytime : ComputableInPolyTime len enc encUnary
   /-- The reduction step is polynomial-time. -/
   child_polytime :
-    ComputableInPolyTime (fun p : α × Bool => child p.1 p.2) (encPair enc encBool) enc
+    ComputableInPolyTime (fun p : α × Bool => child p.1 p.2) (encProd enc encBool) enc
   /-- Membership of the empty word is polynomial-time; it decides the base case `len x = 0`. -/
   nil_mem_polytime : ComputableInPolyTime (fun x => decide ([] ∈ W x)) enc encBool
 

@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.Market.GrossSubstitutes
 public import Mathlib.Analysis.Convex.Function
-import CslibFrontier.Foundations.Analysis.Brouwer.Simplex
+import CslibFrontier.GameTheory.Market.GaleNikaidoDebreu
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -40,8 +40,8 @@ discrete-tâtonnement pipeline:
 3. **Phantom Cobb–Douglas regularization `M' → M̂` (`Lemma 6.6`, pp. 143–144; `Exercise 6.4`,
    p. 158):** adjoining an extra trader `none` with uniform endowment `(η, …, η)` (`0 < η ≤ 1`) and
    uniform Cobb–Douglas utility guarantees:
-   * `(1)` existence of a positive Walrasian equilibrium in `Δ = [η/(2n), 1]^G` via Brouwer's
-     fixed-point theorem on a trimmed price simplex
+   * `(1)` existence of a positive Walrasian equilibrium in `Δ = [η/(2n), 1]^G` via the
+     Gale–Nikaido–Debreu lemma on a trimmed price simplex
      (`exists_mem_tatonnementBox_isWalrasianEquilibrium`),
    * `(2)` equilibrium price-ratio bound `p j / p k ≤ 2n / η`
      (`priceRatio_le_of_isWalrasianEquilibrium_phantomExcessDemand`),
@@ -138,6 +138,11 @@ private theorem mul_expenditure_le_of_le {G : Type*} [Fintype G] {p q x : G → 
     c * expenditure q x ≤ expenditure p x := by
   simp only [expenditure_eq_sum, mul_sum, ← mul_assoc]
   exact sum_le_sum fun g _ => mul_le_mul_of_nonneg_right (hpq g) (hx g)
+
+private theorem expenditure_div_left {G : Type*} [Fintype G] (p W z : G → ℝ) :
+    expenditure (fun g => p g / W g) z = expenditure p (fun g => z g / W g) := by
+  simp only [expenditure_eq_sum]
+  exact sum_congr rfl fun g _ => by ring
 
 private theorem expenditure_div_mul_self {G : Type*} [Fintype G] {W p z : G → ℝ}
     (hW : ∀ g, 0 < W g) :
@@ -253,7 +258,7 @@ theorem isWeakApproxEquilibrium_of_priceRatio_le {xHat : I → G → ℝ} {pHat 
   · refine ⟨hμ, hp_nn, xHat, fun i => ⟨hμ, fun g => isEmptyElim g, by simp [expenditure_eq_sum],
       fun y _ => ?_⟩, fun g => isEmptyElim g⟩
     obtain rfl : y = xHat i := funext isEmptyElim
-    nlinarith [hu_nn i (xHat i) isEmptyElim]
+    exact le_mul_of_one_le_left (hu_nn i (xHat i) isEmptyElim) hμ
   · obtain ⟨gMin, hgMin⟩ := Finite.exists_min (fun g => p g / pHat g)
     obtain ⟨gMax, hgMax⟩ := Finite.exists_max (fun g => p g / pHat g)
     set αMin := p gMin / pHat gMin
@@ -267,9 +272,8 @@ theorem isWeakApproxEquilibrium_of_priceRatio_le {xHat : I → G → ℝ} {pHat 
       fun g => (div_le_iff₀ (hpHat g)).1 (hgMax g)
     have hp_ge_min : ∀ g, αMin * pHat g ≤ p g :=
       fun g => (le_div_iff₀ (hpHat g)).1 (hgMin g)
-    refine ⟨hμ, hp_nn, xHat, fun i => ?_, fun g => ?_⟩
-    swap
-    · nlinarith [heq.isFeasibleAllocation.2 g, E.totalSupply_nonneg g]
+    refine ⟨hμ, hp_nn, xHat, fun i => ?_, fun g =>
+      (heq.isFeasibleAllocation.2 g).trans (le_mul_of_one_le_left (E.totalSupply_nonneg g) hμ)⟩
     have hdem_i := (E.mem_demandSet).1 (heq.2.1 i)
     rw [E.income_eq, Market.mem_demandSet] at hdem_i
     have hx_nn : ∀ g, 0 ≤ xHat i g := hdem_i.1.1
@@ -332,6 +336,33 @@ theorem unitRescale_totalSupply (E : ExchangeMarket I G) {g : G} (hW : 0 < E.tot
   rw [totalSupply_eq_sum, sum_congr rfl fun i _ => E.unitRescale_endowment i g, ← sum_div,
     ← totalSupply_eq_sum, div_self hW.ne']
 
+private theorem isBudgetFeasible_unitRescale_iff (E : ExchangeMarket I G)
+    (hW : ∀ g, 0 < E.totalSupply g) (p : G → ℝ) (i : I) (b : G → ℝ) :
+    Market.IsBudgetFeasible p (E.unitRescale.income p i) b ↔
+      Market.IsBudgetFeasible (fun g => p g / E.totalSupply g)
+        (E.income (fun g => p g / E.totalSupply g) i) (fun g => E.totalSupply g * b g) := by
+  have hendow : expenditure (fun g => p g / E.totalSupply g) (E.endowment i) =
+      expenditure p (E.unitRescale.endowment i) :=
+    expenditure_div_left p E.totalSupply (E.endowment i)
+  simp only [Market.IsBudgetFeasible, ExchangeMarket.income_eq,
+    expenditure_div_mul_self hW, hendow]
+  exact and_congr
+    ⟨fun hb g => mul_nonneg (hW g).le (hb g),
+      fun hb g => nonneg_of_mul_nonneg_right (hb g) (hW g)⟩
+    Iff.rfl
+
+private theorem forall_isBudgetFeasible_unitRescale_iff (E : ExchangeMarket I G)
+    (hW : ∀ g, 0 < E.totalSupply g) (p : G → ℝ) (i : I) (P : (G → ℝ) → Prop) :
+    (∀ y, Market.IsBudgetFeasible p (E.unitRescale.income p i) y →
+        P (fun g => E.totalSupply g * y g)) ↔
+      ∀ y, Market.IsBudgetFeasible (fun g => p g / E.totalSupply g)
+        (E.income (fun g => p g / E.totalSupply g) i) y → P y := by
+  refine ⟨fun h y hy => ?_, fun h y hy => h _ ((E.isBudgetFeasible_unitRescale_iff hW p i y).1 hy)⟩
+  have hrec : (fun g => E.totalSupply g * (y g / E.totalSupply g)) = y :=
+    funext fun g => mul_div_cancel₀ _ (hW g).ne'
+  exact hrec ▸ h (fun g => y g / E.totalSupply g)
+    ((E.isBudgetFeasible_unitRescale_iff hW p i _).2 (hrec.symm ▸ hy))
+
 /-- **Lemma 6.5 (i)** ([CodenottiVaradarajan2007], p. 143): `b` is a `μ`-approximate demand at
 prices `p` for trader `i` in `E.unitRescale` if and only if `(fun g => E.totalSupply g * b g)` is a
 `μ`-approximate demand at prices `(fun g => p g / E.totalSupply g)` in `E`. -/
@@ -340,29 +371,15 @@ theorem isApproxDemand_unitRescale_iff (E : ExchangeMarket I G)
     IsApproxDemand (E.unitRescale.utility i) μ p (E.unitRescale.endowment i) b ↔
       IsApproxDemand (E.utility i) μ (fun g => p g / E.totalSupply g) (E.endowment i)
         (fun g => E.totalSupply g * b g) := by
-  have hexp_endow : expenditure (fun g => p g / E.totalSupply g) (E.endowment i) =
-      expenditure p (E.unitRescale.endowment i) := by
-    simp only [expenditure_eq_sum, unitRescale_endowment]
-    exact sum_congr rfl fun g _ => by ring
-  have hnn_iff : (∀ g, 0 ≤ b g) ↔ ∀ g, 0 ≤ E.totalSupply g * b g :=
+  have hendow : expenditure (fun g => p g / E.totalSupply g) (E.endowment i) =
+      expenditure p (E.unitRescale.endowment i) :=
+    expenditure_div_left p E.totalSupply (E.endowment i)
+  simp only [IsApproxDemand, unitRescale_utility, ← E.income_eq, ← E.unitRescale.income_eq]
+  rw [E.forall_isBudgetFeasible_unitRescale_iff hW p i (P := fun y => E.utility i y ≤ _)]
+  simp only [ExchangeMarket.income_eq, expenditure_div_mul_self hW, hendow]
+  exact and_congr_right fun _ => and_congr_left fun _ =>
     ⟨fun hb g => mul_nonneg (hW g).le (hb g),
       fun hb g => nonneg_of_mul_nonneg_right (hb g) (hW g)⟩
-  constructor
-  · rintro ⟨hμ, hb_nn, hexp, hopt⟩
-    refine ⟨hμ, hnn_iff.1 hb_nn, by rwa [expenditure_div_mul_self hW, hexp_endow], fun y hy => ?_⟩
-    let y' : G → ℝ := fun g => y g / E.totalSupply g
-    have hy_rec : (fun g => E.totalSupply g * y' g) = y :=
-      funext fun g => mul_div_cancel₀ _ (hW g).ne'
-    simpa only [unitRescale_utility, hy_rec] using hopt y'
-      ⟨fun g => div_nonneg (hy.1 g) (hW g).le, by
-        rw [← expenditure_div_mul_self hW, hy_rec, ← hexp_endow]
-        exact hy.2⟩
-  · rintro ⟨hμ, hb_nn, hexp, hopt⟩
-    refine ⟨hμ, hnn_iff.2 hb_nn, by rwa [← expenditure_div_mul_self hW, ← hexp_endow],
-      fun y' hy' => ?_⟩
-    exact hopt (fun g => E.totalSupply g * y' g)
-      ⟨fun g => mul_nonneg (hW g).le (hy'.1 g),
-        by simpa only [expenditure_div_mul_self hW, hexp_endow] using hy'.2⟩
 
 /-- **Lemma 6.5 (ii)** ([CodenottiVaradarajan2007], p. 143): `p` is a weak `μ`-approximate
 equilibrium for `E.unitRescale` if and only if `(fun g => p g / E.totalSupply g)` is a weak
@@ -437,6 +454,11 @@ theorem tatonnementBox_subset_outerBox {η : ℝ} (hη : 0 ≤ η) :
     · exact div_le_div_of_nonneg_left hη (by positivity) (by linarith)
   have : 0 ≤ η / (4 * (Fintype.card G : ℝ)) := by positivity
   exact ⟨hquarter_le_half.trans (hp g).1, (hp g).2.trans (by linarith)⟩
+
+private theorem pos_of_mem_tatonnementOuterBox [Nonempty G] {η : ℝ} (hη0 : 0 < η)
+    {p : G → ℝ} (hp : p ∈ tatonnementOuterBox G η) (g : G) : 0 < p g := by
+  have : (0 : ℝ) < Fintype.card G := Nat.cast_pos.2 Fintype.card_pos
+  exact (by positivity : 0 < η / (4 * (Fintype.card G : ℝ))).trans_le (hp g).1
 
 theorem priceRatio_le_of_mem_tatonnementOuterBox [Nonempty G] {η : ℝ} (hη0 : 0 < η) (hη1 : η ≤ 1)
     {p : G → ℝ} (hp : p ∈ tatonnementOuterBox G η) (j k : G) :
@@ -565,9 +587,9 @@ theorem mem_tatonnementBox_smul_of_isWalrasianEquilibrium [Nonempty G]
 /-- **Lemma 6.6 (1)** ([CodenottiVaradarajan2007], p. 144): if `Z'` is homogeneous of degree `0`,
 satisfies Walras's law, has nonnegative underlying demand (`∀ g, -1 ≤ Z' p g`), and is continuous on
 strictly positive price vectors, then `phantomExcessDemand Z' η` (`0 < η ≤ 1`) admits a Walrasian
-equilibrium `pStar ∈ tatonnementBox G η`. Proved directly from
-`Cslib.Brouwer.exists_isFixedPt_pi_simplex` via Gale–Nikaido price adjustment on the trimmed simplex
-`{p | ∑ g, p g = 1 ∧ ∀ g, δ ≤ p g}` with `δ = η / (8 |G|^2)`. -/
+equilibrium `pStar ∈ tatonnementBox G η`. Proved via
+`Cslib.GameTheory.Market.exists_excessDemand_le_zero_of_continuousOn` applied to the mean-shifted
+excess demand on the affine trimmed simplex `y ↦ δ + (1 - |G| * δ) * y` with `δ = η / (3 |G|)`. -/
 theorem exists_mem_tatonnementBox_isWalrasianEquilibrium [Nonempty G]
     {Z' : (G → ℝ) → G → ℝ} {η : ℝ} (hη0 : 0 < η) (hη1 : η ≤ 1)
     (hH : IsHomogeneousDegZero Z') (hW : SatisfiesWalrasLaw Z')
@@ -576,181 +598,63 @@ theorem exists_mem_tatonnementBox_isWalrasianEquilibrium [Nonempty G]
     ∃ pStar ∈ tatonnementBox G η,
       IsWalrasianEquilibrium (phantomExcessDemand Z' η) pStar := by
   set n : ℝ := (Fintype.card G : ℝ)
-  have hn_ge_1 : 1 ≤ n := Nat.one_le_cast.2 Fintype.card_pos
-  have hn_pos : 0 < n := by linarith
+  have hn_pos : 0 < n := Nat.cast_pos.2 Fintype.card_pos
   set Z := phantomExcessDemand Z' η
   have hWZ : SatisfiesWalrasLaw Z := satisfiesWalrasLaw_phantomExcessDemand hW η
-  set δ : ℝ := η / (8 * n ^ 2)
+  set δ : ℝ := η / (3 * n)
   have hδ_pos : 0 < δ := by positivity
-  have hnδ_eq : n * δ = η / (8 * n) := by dsimp only [δ]; field_simp [hn_pos.ne']
-  have h1_sub_pos : 0 < 1 - n * δ := by
-    rw [sub_pos, hnδ_eq, div_lt_one (by positivity)]
-    linarith
-  set τ : ℝ := δ / 2
-  have hτ_pos : 0 < τ := half_pos hδ_pos
-  -- Affine bijection between the standard simplex on `G` and the trimmed simplex `S_δ`.
+  have hnδ : n * δ = η / 3 := by dsimp only [δ]; field_simp [hn_pos.ne']
+  have h1_sub_pos : 0 < 1 - n * δ := by linarith
   let toTrimmed : (G → ℝ) → G → ℝ := fun y g => δ + (1 - n * δ) * y g
-  let fromTrimmed : (G → ℝ) → G → ℝ := fun p g => (p g - δ) / (1 - n * δ)
-  let posPart : (G → ℝ) → G → ℝ := fun p g => max 0 (Z p g)
-  let gnMap : (G → ℝ) → G → ℝ := fun p g =>
-    (p g + τ * posPart p g) / (1 + τ * ∑ k : G, posPart p k)
-  -- Key invariance: `gnMap` maps `{p | (∀ g, δ ≤ p g) ∧ ∑ g, p g = 1}` into itself.
-  have hgn_maps : ∀ p : G → ℝ, (∀ g, δ ≤ p g) → ∑ g : G, p g = 1 →
-      (∀ g, δ ≤ gnMap p g) ∧ ∑ g : G, gnMap p g = 1 := by
-    intro p hp_low hp_sum
-    have hp_pos : ∀ g, 0 < p g := fun g => hδ_pos.trans_le (hp_low g)
-    have hsum_pos_nn : 0 ≤ ∑ k : G, posPart p k := sum_nonneg fun k _ => le_max_left 0 _
-    have hden_pos : 0 < 1 + τ * ∑ k : G, posPart p k := by positivity
-    -- Upper bound `∑ k, posPart p k ≤ 2 / δ`:
-    have hZ_lower : ∀ k, -(1 + η) ≤ Z p k :=
-      neg_one_add_le_phantomExcessDemand hη0.le hX_nn hp_pos
-    have hpos_le_X : ∑ k : G, posPart p k ≤ 2 / δ := by
-      have hmul_le : δ * ∑ k : G, (Z p k + (1 + η)) ≤ ∑ k : G, p k * (Z p k + (1 + η)) := by
-        rw [mul_sum]
-        exact sum_le_sum fun k _ =>
-          mul_le_mul_of_nonneg_right (hp_low k) (by linarith [hZ_lower k])
-      have hwal : ∑ k : G, p k * (Z p k + (1 + η)) = 1 + η := by
-        have hw0 : ∑ k : G, p k * Z p k = 0 := expenditure_eq_sum p (Z p) ▸ hWZ hp_pos
-        calc
-          ∑ k : G, p k * (Z p k + (1 + η)) =
-              (∑ k : G, p k * Z p k) + (∑ k : G, p k) * (1 + η) := by
-            simp only [mul_add, sum_add_distrib, ← sum_mul]
-          _ = 1 + η := by rw [hw0, hp_sum, zero_add, one_mul]
-      calc ∑ k : G, posPart p k
-          ≤ ∑ k : G, (Z p k + (1 + η)) :=
-            sum_le_sum fun k _ => max_le (by linarith [hZ_lower k])
-              (le_add_of_nonneg_right (add_nonneg zero_le_one hη0.le))
-        _ ≤ 2 / δ := (le_div_iff₀' hδ_pos).2 (hmul_le.trans (by linarith))
-    have hden_le_2 : 1 + τ * ∑ k : G, posPart p k ≤ 2 := by
-      have := mul_le_mul_of_nonneg_left hpos_le_X hτ_pos.le
-      have h1 : τ * (2 / δ) = 1 := by dsimp only [τ]; field_simp [hδ_pos.ne']
-      linarith
-    refine ⟨fun g => ?_, ?_⟩
-    · dsimp only [gnMap]
-      by_cases hpg2 : 2 * δ ≤ p g
-      · have hnum : 2 * δ ≤ p g + τ * posPart p g := by
-          linarith [mul_nonneg hτ_pos.le (le_max_left 0 (Z p g))]
-        calc
-          δ = (2 * δ) / 2 := by ring
-          _ ≤ (p g + τ * posPart p g) / 2 := by linarith
-          _ ≤ (p g + τ * posPart p g) / (1 + τ * ∑ k : G, posPart p k) :=
-            div_le_div_of_nonneg_left (by linarith) hden_pos hden_le_2
-      · push Not at hpg2
-        -- Note `n ≥ 2` since if `Fintype.card G = 1`, `p g = 1 > 2 * δ`.
-        have hn_ge_2 : 2 ≤ n := by
-          rcases Nat.eq_or_lt_of_le (Fintype.card_pos (α := G)) with hcard1 | hcard2
-          · exfalso
-            have := Fintype.card_le_one_iff_subsingleton.1 hcard1.symm.le
-            have hpg1 : p g = 1 := by
-              rw [← hp_sum, sum_eq_single g (fun k _ hne => (hne (Subsingleton.elim k g)).elim)
-                (fun h => (h (mem_univ g)).elim)]
-            have : n * δ ≤ 1 / 8 :=
-              hnδ_eq ▸ div_le_div₀ zero_le_one hη1 (by positivity) (by linarith)
-            linarith [le_mul_of_one_le_left hδ_pos.le hn_ge_1]
-          · exact Nat.ofNat_le_cast.2 (Nat.succ_le_of_lt hcard2)
-        have hexp_η : expenditure p (fun _ => η) = η := by
-          rw [expenditure_eq_sum, ← sum_mul, hp_sum, one_mul]
-        have hph_gt : 4 * n < phantomDemand η p g := by
-          rw [phantomDemand_apply, hexp_η]
-          have hpg_lt : p g < η / (4 * n ^ 2) := hpg2.trans_eq (by dsimp only [δ]; ring)
-          calc 4 * n = ((1 / n) * η) / (η / (4 * n ^ 2)) := by field_simp [hη0.ne', hn_pos.ne']
-            _ < (1 / n) * η / p g := div_lt_div_of_pos_left (by positivity) (hp_pos g) hpg_lt
-        have hZg_ge_2 : 2 ≤ posPart p g := by
-          refine le_trans ?_ (le_max_right 0 (Z p g))
-          simp only [Z, phantomExcessDemand_apply]
-          linarith [hX_nn hp_pos g]
-        have hnum : 2 * δ ≤ p g + τ * posPart p g := by
-          dsimp only [τ]
-          nlinarith [hp_low g]
-        calc
-          δ = (2 * δ) / 2 := by ring
-          _ ≤ (p g + τ * posPart p g) / 2 := by linarith
-          _ ≤ (p g + τ * posPart p g) / (1 + τ * ∑ k : G, posPart p k) :=
-            div_le_div_of_nonneg_left (by linarith) hden_pos hden_le_2
-    · dsimp only [gnMap]
-      rw [← sum_div, sum_add_distrib, hp_sum, ← mul_sum]
-      exact div_self hden_pos.ne'
-  -- Apply `Cslib.Brouwer.exists_isFixedPt_simplex` to the conjugated map on the simplex.
-  let F : (G → ℝ) → G → ℝ := fun y => fromTrimmed (gnMap (toTrimmed y))
-  have htoTrimmed : ∀ y : G → ℝ, (∀ g, 0 ≤ y g) → ∑ g : G, y g = 1 →
-      (∀ g, δ ≤ toTrimmed y g) ∧ ∑ g : G, toTrimmed y g = 1 := fun y hy0 hy1 =>
-    ⟨fun g => le_add_of_nonneg_right (mul_nonneg h1_sub_pos.le (hy0 g)), by
-      simp only [toTrimmed, sum_add_distrib, sum_const, card_univ, nsmul_eq_mul, ← mul_sum, hy1,
-        mul_one, n]
-      ring⟩
-  have hF_maps : Set.MapsTo F
-      {y : G → ℝ | (∀ g, 0 ≤ y g) ∧ ∑ g, y g = 1}
-      {y : G → ℝ | (∀ g, 0 ≤ y g) ∧ ∑ g, y g = 1} := fun y hy => by
-    have ht := htoTrimmed y hy.1 hy.2
-    have hg := hgn_maps (toTrimmed y) ht.1 ht.2
-    refine ⟨fun g => div_nonneg (sub_nonneg.2 (hg.1 g)) h1_sub_pos.le, ?_⟩
-    simp only [F, fromTrimmed, ← sum_div, sum_sub_distrib, hg.2, sum_const, card_univ,
-      nsmul_eq_mul]
-    exact div_self h1_sub_pos.ne'
-  have hcont_Z : ContinuousOn Z {p : G → ℝ | ∀ g, 0 < p g} := by
-    refine continuousOn_pi.2 fun g => ?_
+  let z : (G → ℝ) → G → ℝ := fun y g => Z (toTrimmed y) g - expenditure y (Z (toTrimmed y))
+  have hto_pos : ∀ y ∈ priceSimplex G, ∀ g, 0 < toTrimmed y g := fun y hy g =>
+    add_pos_of_pos_of_nonneg hδ_pos (mul_nonneg h1_sub_pos.le (hy.1 g))
+  have hZ_cont : ContinuousOn Z {p : G → ℝ | ∀ g, 0 < p g} := continuousOn_pi.2 fun g => by
     simp_rw [Z, phantomExcessDemand_apply, phantomDemand_apply]
-    have hnum_cont : Continuous fun p : G → ℝ =>
-        (1 / (Fintype.card G : ℝ)) * expenditure p (fun _ => η) := by
-      simp only [expenditure_eq_sum]
-      exact continuous_const.mul
-        (continuous_finsetSum univ fun k _ => (continuous_apply k).mul continuous_const)
     exact ((continuous_apply g).comp_continuousOn hcont).add
-      (((hnum_cont.continuousOn.div₀ (continuous_apply g).continuousOn fun p hp => (hp g).ne')).sub
-        continuousOn_const)
-  have hcont_gn : ContinuousOn gnMap {p : G → ℝ | ∀ g, 0 < p g} := by
-    have hcont_pos : ∀ k : G, ContinuousOn (fun p : G → ℝ => posPart p k)
-        {p : G → ℝ | ∀ g, 0 < p g} := fun k =>
-      (continuous_const.max (continuous_apply k)).comp_continuousOn hcont_Z
-    refine continuousOn_pi.2 fun g =>
-      ((continuous_apply g).continuousOn.add (continuousOn_const.mul (hcont_pos g))).div₀
-        (continuousOn_const.add (continuousOn_const.mul
-          (continuousOn_finsetSum univ fun k _ => hcont_pos k)))
-        fun p _ => by
-          have : 0 ≤ ∑ k : G, posPart p k := sum_nonneg fun k _ => le_max_left 0 _
-          positivity
-  have hF_cont : ContinuousOn F {y : G → ℝ | (∀ g, 0 ≤ y g) ∧ ∑ g, y g = 1} := by
-    have hto_cont : Continuous toTrimmed :=
-      continuous_pi fun g => continuous_const.add (continuous_const.mul (continuous_apply g))
-    have hfrom_cont : Continuous fromTrimmed :=
-      continuous_pi fun g => ((continuous_apply g).sub continuous_const).div_const _
-    have hto_maps : Set.MapsTo toTrimmed
-        {y : G → ℝ | (∀ g, 0 ≤ y g) ∧ ∑ g, y g = 1}
-        {p : G → ℝ | ∀ g, 0 < p g} := fun y hy g =>
-      hδ_pos.trans_le ((htoTrimmed y hy.1 hy.2).1 g)
-    exact hfrom_cont.comp_continuousOn (hcont_gn.comp hto_cont.continuousOn hto_maps)
-  obtain ⟨yFix, hyFix_mem, hyFix_pt⟩ := Cslib.Brouwer.exists_isFixedPt_simplex hF_maps hF_cont
-  set pFix := toTrimmed yFix
-  -- Deduce `Z pFix g ≤ 0` for all `g` from `gnMap pFix = pFix` and Walras's law `hWZ`.
-  have hpFix_pos : ∀ g, 0 < pFix g := fun g =>
-    hδ_pos.trans_le ((htoTrimmed yFix hyFix_mem.1 hyFix_mem.2).1 g)
-  have hgn_fix : gnMap pFix = pFix := funext fun g => by
-    have hfg := congrFun hyFix_pt g
-    dsimp only [F, fromTrimmed, pFix, toTrimmed] at hfg ⊢
-    linarith [(div_eq_iff h1_sub_pos.ne').1 hfg]
-  have hpFix_eq : IsWalrasianEquilibrium Z pFix := by
-    refine ⟨hpFix_pos, fun g => ?_⟩
-    set S := ∑ k : G, posPart pFix k
-    have hS_nn : 0 ≤ S := sum_nonneg fun k _ => le_max_left 0 _
-    have hden_pos : 0 < 1 + τ * S := by positivity
-    have hcoord : ∀ k : G, posPart pFix k = pFix k * S := fun k => by
-      have hk := (div_eq_iff hden_pos.ne').1 (congrFun hgn_fix k)
-      exact mul_left_cancel₀ hτ_pos.ne' (by linarith)
-    have hsq0 : ∑ k : G, (posPart pFix k) ^ 2 = 0 := by
-      have hterm : ∀ k : G, (posPart pFix k) ^ 2 = Z pFix k * posPart pFix k := fun k => by
-        dsimp only [posPart]
-        rcases le_total (Z pFix k) 0 with hle | hge
-        · rw [max_eq_left hle]; ring
-        · rw [max_eq_right hge]; ring
-      calc ∑ k : G, (posPart pFix k) ^ 2
-          = (∑ k : G, pFix k * Z pFix k) * S := by
-            rw [sum_mul]
-            exact sum_congr rfl fun k _ => by rw [hterm k, hcoord k]; ring
-        _ = 0 := by rw [← expenditure_eq_sum, hWZ hpFix_pos, zero_mul]
-    have hpos0 : posPart pFix g = 0 := sq_eq_zero_iff.1 <|
-      (sum_eq_zero_iff_of_nonneg fun k _ => sq_nonneg (posPart pFix k)).1 hsq0 g (mem_univ g)
-    linarith [le_max_right 0 (Z pFix g)]
-  exact mem_tatonnementBox_smul_of_isWalrasianEquilibrium hη0 hη1 hH hX_nn hpFix_eq
+      (((continuous_const.mul (continuous_expenditure_left _)).continuousOn.div₀
+        (continuous_apply g).continuousOn fun p hp => (hp g).ne').sub continuousOn_const)
+  have hZt_cont : ContinuousOn (fun y => Z (toTrimmed y)) (priceSimplex G) :=
+    hZ_cont.comp (continuous_pi fun g =>
+      continuous_const.add (continuous_const.mul (continuous_apply g))).continuousOn hto_pos
+  have hz_cont : ContinuousOn z (priceSimplex G) := continuousOn_pi.2 fun g =>
+    ((continuous_apply g).comp_continuousOn hZt_cont).sub
+      (continuous_expenditure.comp_continuousOn (continuousOn_id.prodMk hZt_cont))
+  have hz_walras : ∀ y ∈ priceSimplex G, expenditure y (z y) ≤ 0 := fun y hy => le_of_eq <| by
+    simp only [z, expenditure_eq_sum, mul_sub, sum_sub_distrib, ← sum_mul, hy.2, one_mul, sub_self]
+  obtain ⟨y, hy, hz_le⟩ := exists_excessDemand_le_zero_of_continuousOn hz_cont hz_walras
+  set p := toTrimmed y
+  have hp_pos : ∀ g, 0 < p g := hto_pos y hy
+  have hp_sum : ∑ g : G, p g = 1 := by
+    simp only [p, toTrimmed, sum_add_distrib, sum_const, card_univ, nsmul_eq_mul, ← mul_sum, hy.2,
+      mul_one, n]
+    ring
+  set M := expenditure y (Z p)
+  have hZ_le : ∀ g, Z p g ≤ M := fun g => sub_nonpos.1 (hz_le g)
+  have hM_le : M ≤ 0 := by
+    by_contra hM_pos
+    push Not at hM_pos
+    have hcomp0 : ∑ g : G, y g * (M - Z p g) = 0 := by
+      simp only [mul_sub, sum_sub_distrib, ← sum_mul, hy.2, one_mul, ← expenditure_eq_sum, M,
+        sub_self]
+    have hZ_pos : ∀ g, 0 < Z p g := fun g => by
+      have hterm := (sum_eq_zero_iff_of_nonneg fun k _ =>
+        mul_nonneg (hy.1 k) (sub_nonneg.2 (hZ_le k))).1 hcomp0 g (mem_univ g)
+      rcases mul_eq_zero.1 hterm with hy0 | hZM
+      · have hpg : p g = δ := by simp only [p, toTrimmed, hy0, mul_zero, add_zero]
+        have hph : phantomDemand η p g = 3 := by
+          rw [phantomDemand_apply, expenditure_eq_sum, ← sum_mul, hp_sum, one_mul, hpg]
+          change (1 / n) * η / δ = 3
+          dsimp only [δ]
+          field_simp [hn_pos.ne', hη0.ne']
+        simp only [Z, phantomExcessDemand_apply, hph]
+        linarith [hX_nn hp_pos g]
+      · linarith
+    have hpos : 0 < ∑ g : G, p g * Z p g :=
+      sum_pos (fun g _ => mul_pos (hp_pos g) (hZ_pos g)) univ_nonempty
+    linarith [expenditure_eq_sum p (Z p) ▸ hWZ hp_pos]
+  exact mem_tatonnementBox_smul_of_isWalrasianEquilibrium hη0 hη1 hH hX_nn
+    ⟨hp_pos, fun g => (hZ_le g).trans hM_le⟩
 
 namespace ExchangeMarket
 
@@ -847,44 +751,28 @@ noncomputable def tatonnementMu (n : ℕ) (η δ : ℝ) : ℝ :=
     tatonnementMu n η δ = min ((δ / tatonnementBoundL n η) ^ 2) ((η / (4 * (n : ℝ))) ^ 2) := by
   rfl
 
-private theorem pow_one_add_div_six_lt {n : ℕ} (hn : 2 ≤ n) {ε : ℝ} (hε0 : 0 < ε) (hε1 : ε ≤ 1) :
+private theorem pow_one_add_div_six_lt {n : ℕ} (hn : 1 ≤ n) {ε : ℝ} (hε0 : 0 < ε) (hε1 : ε ≤ 1) :
     (1 + ε / (6 * (n : ℝ))) ^ (n - 1) < 1 + ε / 3 := by
-  have hn_pos : (0 : ℝ) < n := by exact_mod_cast (by omega : 0 < n)
-  -- Prove by induction on `k ≤ n` that `(1 + ε / (6n))^k ≤ 1 + k * (ε / (3n))`.
-  have hind : ∀ k : ℕ, k ≤ n →
-      (1 + ε / (6 * (n : ℝ))) ^ k ≤ 1 + (k : ℝ) * (ε / (3 * (n : ℝ))) := by
-    intro k
-    induction k with
-    | zero => intro _; simp
-    | succ k ih =>
-      intro hk_succ
-      have hprev := ih (by omega)
-      have hk_cast : (k : ℝ) ≤ n := by exact_mod_cast (by omega : k ≤ n)
-      have hsq : ε ^ 2 ≤ ε := by nlinarith
-      have hk_eps : (k : ℝ) * ε ^ 2 ≤ (n : ℝ) * ε :=
-        calc (k : ℝ) * ε ^ 2
-            ≤ (n : ℝ) * ε ^ 2 := mul_le_mul_of_nonneg_right hk_cast (sq_nonneg ε)
-          _ ≤ (n : ℝ) * ε := mul_le_mul_of_nonneg_left hsq hn_pos.le
-      have hquad : ((k : ℝ) * ε ^ 2) / (18 * (n : ℝ) ^ 2) ≤ ε / (6 * (n : ℝ)) := by
-        rw [div_le_div_iff₀ (by positivity) (by positivity)]
-        nlinarith [hk_eps]
-      calc (1 + ε / (6 * (n : ℝ))) ^ (k + 1)
-          = (1 + ε / (6 * (n : ℝ))) ^ k * (1 + ε / (6 * (n : ℝ))) := pow_succ _ _
-        _ ≤ (1 + (k : ℝ) * (ε / (3 * (n : ℝ)))) * (1 + ε / (6 * (n : ℝ))) :=
-            mul_le_mul_of_nonneg_right hprev (by positivity)
-        _ = 1 + (k : ℝ) * (ε / (3 * (n : ℝ))) + ε / (6 * (n : ℝ)) +
-              ((k : ℝ) * ε ^ 2) / (18 * (n : ℝ) ^ 2) := by ring
-        _ ≤ 1 + ((k + 1 : ℕ) : ℝ) * (ε / (3 * (n : ℝ))) := by
-            have : ((k : ℝ) + 1) * (ε / (3 * (n : ℝ))) =
-                (k : ℝ) * (ε / (3 * (n : ℝ))) + 2 * (ε / (6 * (n : ℝ))) := by ring
-            push_cast; linarith
-  have h1 := hind (n - 1) (by omega)
-  have hcast : ((n - 1 : ℕ) : ℝ) = (n : ℝ) - 1 := by
-    rw [Nat.cast_sub (one_le_two.trans hn), Nat.cast_one]
-  have hlt : ((n - 1 : ℕ) : ℝ) * (ε / (3 * (n : ℝ))) = ε / 3 - ε / (3 * (n : ℝ)) := by
-    rw [hcast]; field_simp [hn_pos.ne']
-  have : 0 < ε / (3 * (n : ℝ)) := by positivity
-  linarith
+  have hn_pos : (0 : ℝ) < n := Nat.cast_pos.2 hn
+  have hn1 : (1 : ℝ) ≤ n := Nat.one_le_cast.2 hn
+  set x := ε / (6 * (n : ℝ))
+  have hx_le : x ≤ 1 / 6 := (div_le_div_iff₀ (by positivity) (by positivity)).2 (by linarith)
+  have hnx : ((n - 1 : ℕ) : ℝ) * x < ε / 6 :=
+    (mul_lt_mul_of_pos_right (Nat.cast_lt.2 (Nat.sub_lt hn one_pos)) (by positivity)).trans_eq
+      (by dsimp only [x]; field_simp [hn_pos.ne'])
+  have hbern : 1 - ε / 6 < (1 - x) ^ (n - 1) := by
+    have h := one_add_mul_le_pow (a := -x) (by linarith) (n - 1)
+    rw [← sub_eq_add_neg, mul_neg] at h
+    linarith
+  have hlt1 : (1 - ε / 6) * (1 + x) ^ (n - 1) < 1 :=
+    (mul_lt_mul_of_pos_right hbern (by positivity)).trans_le <| by
+      rw [← mul_pow]
+      exact pow_le_one₀ (mul_nonneg (by linarith) (by positivity))
+        (by linarith [sq_nonneg x, show (1 - x) * (1 + x) = 1 - x ^ 2 by ring])
+  have hgt1 : 1 < (1 - ε / 6) * (1 + ε / 3) := by
+    have : 0 < ε * (3 - ε) / 18 := div_pos (mul_pos hε0 (by linarith)) (by positivity)
+    linarith [show (1 - ε / 6) * (1 + ε / 3) = 1 + ε * (3 - ε) / 18 by ring]
+  exact lt_of_mul_lt_mul_left (hlt1.trans hgt1) (by linarith)
 
 /-- **Lemma 6.7** ([CodenottiVaradarajan2007], Section 6.3.1, pp. 145–146): suppose `E` is a
 unit-supply market (`∀ g, E.totalSupply g = 1`) with ray-concave nonnegative utilities whose
@@ -914,49 +802,47 @@ theorem expenditure_phantomExcessDemand_ge_delta [Nonempty G]
   set n := Fintype.card G
   have hn_pos : 0 < n := Fintype.card_pos
   have hn_rpos : (0 : ℝ) < n := Nat.cast_pos.2 hn_pos
+  have hn_ge_1 : (1 : ℝ) ≤ n := Nat.one_le_cast.2 hn_pos
   set Z := phantomExcessDemand Z' η
   have hHZ : IsHomogeneousDegZero Z := isHomogeneousDegZero_phantomExcessDemand hH' η
   have hWZ : SatisfiesWalrasLaw Z := satisfiesWalrasLaw_phantomExcessDemand hW' η
   have hWGSZ : IsWeakGrossSubstitutes Z := isWeakGrossSubstitutes_phantomExcessDemand hη0.le hWGS'
   have hpHat_pos : ∀ g, 0 < pHat g := heqHat.1
-  have hp_pos : ∀ g, 0 < p g := fun g =>
-    lt_of_lt_of_le (by positivity : 0 < η / (4 * (n : ℝ))) (hp_box g).1
+  have hp_pos : ∀ g, 0 < p g := pos_of_mem_tatonnementOuterBox hη0 hp_box
   -- Construct the exact competitive equilibrium `(xHat, pHat)` of `M̂ = E.withPhantomTrader η`.
   let xHat : Option I → G → ℝ
     | some i => d i pHat
     | none => phantomDemand η pHat
   have hMhat_eq : (E.withPhantomTrader η hη0.le).IsCompetitiveEquilibrium xHat pHat := by
-    have hz0 := hWZ.eq_zero_of_isWalrasianEquilibrium heqHat
-    have hex_eq : ∀ g : G, (E.withPhantomTrader η hη0.le).excessDemand xHat g = Z pHat g :=
-      fun g => by
-        rw [ExchangeMarket.excessDemand_eq, Fintype.sum_option,
-          E.withPhantomTrader_totalSupply η hη0.le g]
-        simp only [xHat, Z, phantomExcessDemand_apply, hZ'_eq hpHat_pos g]; ring
-    refine ⟨fun g => (hpHat_pos g).le, ?_, fun g => le_of_eq ((hex_eq g).trans (congrFun hz0 g)),
-      fun g => by rw [hex_eq, hz0, Pi.zero_apply, mul_zero]⟩
+    have hex0 (g : G) : (E.withPhantomTrader η hη0.le).excessDemand xHat g = 0 := by
+      have hz0 := congrFun (hWZ.eq_zero_of_isWalrasianEquilibrium heqHat) g
+      rw [ExchangeMarket.excessDemand_eq, Fintype.sum_option,
+        E.withPhantomTrader_totalSupply η hη0.le g]
+      simp only [xHat, Z, phantomExcessDemand_apply, hZ'_eq hpHat_pos g, Pi.zero_apply] at hz0 ⊢
+      linarith
+    refine ⟨fun g => (hpHat_pos g).le, ?_, fun g => (hex0 g).le,
+      fun g => by rw [hex0 g, mul_zero]⟩
     rintro (rfl | i)
-    · rw [ExchangeMarket.mem_demandSet, ExchangeMarket.withPhantomTrader_utility_none,
-        ExchangeMarket.income_eq]
+    · simp only [ExchangeMarket.mem_demandSet, ExchangeMarket.withPhantomTrader_utility_none,
+        ExchangeMarket.income_eq, ExchangeMarket.withPhantomTrader_endowment_none]
       exact cobbDouglasDemand_mem_demandSet (fun _ => by positivity) sum_uniformWeight
         hpHat_pos (expenditure_nonneg (fun g => (hpHat_pos g).le) fun _ => hη0.le)
     · rw [ExchangeMarket.mem_demandSet, ExchangeMarket.withPhantomTrader_utility_some,
         ExchangeMarket.income_eq, ExchangeMarket.withPhantomTrader_endowment_some, ← E.income_eq]
       exact (E.mem_demandSet).1 (hd hpHat_pos i)
-  -- Contrapositive of Exercise 6.5 gives a pair of goods violating `(1 + ε / 3)`.
-  have hspread : ∃ j l : G, (1 + ε / 3) * (p l / pHat l) < p j / pHat j := by
-    by_contra hall
-    push Not at hall
-    exact hnot ((E.withPhantomTrader η hη0.le).isWeakApproxEquilibrium_of_priceRatio_le
-      (fun | some i => hray i | none => isRayConcave_cobbDouglasUtility sum_uniformWeight)
-      (fun | some i, b, hb => hu_nn i b hb | none, b, hb => cobbDouglasUtility_nonneg hb)
-      hMhat_eq hpHat_pos hp_pos hε0.le hall)
   set σ := sortedPriceRatioEquiv pHat p
   set α := fun t : Fin n => p (σ t) / pHat (σ t)
   set q := fun t : Fin n => hybridPrice pHat p (α t)
   set sFirst : Fin n := ⟨0, hn_pos⟩
-  set sLast : Fin n := ⟨n - 1, Nat.sub_lt hn_pos Nat.zero_lt_one⟩
+  set sLast : Fin n := ⟨n - 1, Nat.sub_lt hn_pos one_pos⟩
+  have hα_pos (t : Fin n) : 0 < α t := div_pos (hp_pos _) (hpHat_pos _)
+  -- Contrapositive of Exercise 6.5 gives a gap `(1 + ε / 3) * α_0 < α_{n-1}`.
   have hα_spread : (1 + ε / 3) * α sFirst < α sLast := by
-    obtain ⟨j, l, hjl⟩ := hspread
+    by_contra hle
+    refine hnot ((E.withPhantomTrader η hη0.le).isWeakApproxEquilibrium_of_priceRatio_le
+      (fun | some i => hray i | none => isRayConcave_cobbDouglasUtility sum_uniformWeight)
+      (fun | some i, b, hb => hu_nn i b hb | none, b, hb => cobbDouglasUtility_nonneg hb)
+      hMhat_eq hpHat_pos hp_pos hε0.le fun j l => ?_)
     obtain ⟨tj, rfl⟩ := σ.surjective j
     obtain ⟨tl, rfl⟩ := σ.surjective l
     have h1 := mul_le_mul_of_nonneg_left
@@ -964,138 +850,107 @@ theorem expenditure_phantomExcessDemand_ge_delta [Nonempty G]
       (by positivity : 0 ≤ 1 + ε / 3)
     have h2 : α tj ≤ α sLast := monotone_sortedPriceRatio pHat p (Nat.le_sub_one_of_lt tj.isLt)
     linarith
-  have hn_ge_2 : 2 ≤ n := by
-    by_contra hlt2
-    have heq_idx : sFirst = sLast := Fin.ext (by simp [sFirst, sLast]; omega)
-    rw [heq_idx] at hα_spread
-    nlinarith [div_pos (hp_pos (σ sLast)) (hpHat_pos (σ sLast))]
   -- Find consecutive sorted indices `k, k + 1` with `(1 + ε / (6n)) * α_k ≤ α_{k+1}`.
-  have hex_gap : ∃ k : Fin (n - 1),
+  obtain ⟨kGap, hkGap⟩ : ∃ k : Fin (n - 1),
       (1 + ε / (6 * (n : ℝ))) * α ⟨k.val, by omega⟩ ≤ α ⟨k.val + 1, by omega⟩ := by
-    by_contra hall
-    push Not at hall
-    have hind : ∀ (m : ℕ) (hm : m < n),
-        α ⟨m, hm⟩ ≤ (1 + ε / (6 * (n : ℝ))) ^ m * α sFirst := by
+    by_contra! hall
+    have hind : ∀ (m : ℕ) (hm : m < n), α ⟨m, hm⟩ ≤ (1 + ε / (6 * (n : ℝ))) ^ m * α sFirst := by
       intro m
       induction m with
       | zero => intro _; simp [sFirst]
       | succ k ih =>
         intro hk
-        calc α ⟨k + 1, hk⟩
-            ≤ (1 + ε / (6 * (n : ℝ))) * α ⟨k, by omega⟩ := (hall ⟨k, by omega⟩).le
-          _ ≤ (1 + ε / (6 * (n : ℝ))) * ((1 + ε / (6 * (n : ℝ))) ^ k * α sFirst) :=
-              mul_le_mul_of_nonneg_left (ih (by omega)) (by positivity)
-          _ = (1 + ε / (6 * (n : ℝ))) ^ (k + 1) * α sFirst := by rw [pow_succ']; ring
-    have hlast_le := hind (n - 1) (Nat.sub_lt hn_pos Nat.zero_lt_one)
-    have hlt := mul_lt_mul_of_pos_right (pow_one_add_div_six_lt hn_ge_2 hε0 hε1)
-      (div_pos (hp_pos (σ sFirst)) (hpHat_pos (σ sFirst)))
+        rw [pow_succ', mul_assoc]
+        exact (hall ⟨k, by omega⟩).le.trans
+          (mul_le_mul_of_nonneg_left (ih (by omega)) (by positivity))
+    have hlast := hind (n - 1) (Nat.sub_lt hn_pos one_pos)
+    have hlt := mul_lt_mul_of_pos_right (pow_one_add_div_six_lt hn_pos hε0 hε1) (hα_pos sFirst)
     linarith
-  obtain ⟨kGap, hkGap⟩ := hex_gap
   set s : Fin n := ⟨kGap.val, by omega⟩
   set s' : Fin n := ⟨kGap.val + 1, by omega⟩
   have hss' : s ≤ s' := Nat.le_succ kGap.val
-  have hαs_pos : 0 < α s := div_pos (hp_pos _) (hpHat_pos _)
-  have hαs'_pos : 0 < α s' := div_pos (hp_pos _) (hpHat_pos _)
-  have hα0_pos : 0 < α sFirst := div_pos (hp_pos _) (hpHat_pos _)
   -- Bound `1 - α s / α s' ≥ ε / (12 n)`.
   have h1_sub_ge : ε / (12 * (n : ℝ)) ≤ 1 - α s / α s' := by
-    have hdiv_le : α s / α s' ≤ 1 / (1 + ε / (6 * (n : ℝ))) := by
-      rw [div_le_div_iff₀ hαs'_pos (by positivity), one_mul]; linarith
-    have h6n_le_2 : 1 + ε / (6 * (n : ℝ)) ≤ 2 := by
-      have : (1 : ℝ) ≤ n := Nat.one_le_cast.2 hn_pos
-      have h6n_pos : (0 : ℝ) < 6 * n := by positivity
-      linarith [(div_le_one h6n_pos).2 (by linarith : ε ≤ 6 * n)]
-    calc ε / (12 * (n : ℝ))
-        = (ε / (6 * (n : ℝ))) / 2 := by ring
-      _ ≤ (ε / (6 * (n : ℝ))) / (1 + ε / (6 * (n : ℝ))) :=
-          div_le_div_of_nonneg_left (by positivity) (by positivity) h6n_le_2
-      _ = 1 - 1 / (1 + ε / (6 * (n : ℝ))) := by
-          have : 1 + ε / (6 * (n : ℝ)) ≠ 0 := by positivity
-          field_simp; ring
-      _ ≤ 1 - α s / α s' := by linarith
-  -- Bound the phantom trader's income jump and demand jump on `g₀ = σ sFirst`.
-  have hinc_jump : (ε / (6 * (n : ℝ))) * α s * pHat (σ sLast) * η ≤
+    have hu1 : ε / (6 * (n : ℝ)) ≤ 1 := (div_le_one (by positivity)).2 (by linarith)
+    have hmul : 1 ≤ (1 - ε / (12 * (n : ℝ))) * (1 + ε / (6 * (n : ℝ))) := by
+      have : 0 ≤ (ε / (6 * (n : ℝ))) * (1 - ε / (6 * (n : ℝ))) / 2 := by positivity
+      linarith [show (1 - ε / (12 * (n : ℝ))) * (1 + ε / (6 * (n : ℝ))) =
+        1 + (ε / (6 * (n : ℝ))) * (1 - ε / (6 * (n : ℝ))) / 2 by ring]
+    have hle : α s ≤ (1 - ε / (12 * (n : ℝ))) * α s' :=
+      (le_mul_of_one_le_left (hα_pos s).le hmul).trans <| by
+        rw [mul_assoc]
+        exact mul_le_mul_of_nonneg_left hkGap
+          (sub_nonneg.2 ((div_le_one (by positivity)).2 (by linarith)))
+    linarith [(div_le_iff₀ (hα_pos s')).2 hle]
+  -- Bound the phantom trader's income jump and `pHat`-weighted demand jump on `g₀ = σ sFirst`.
+  have hinc : (ε * η ^ 2 / (12 * (n : ℝ) ^ 2)) * α sFirst ≤
       expenditure (q s') (fun _ => η) - expenditure (q s) (fun _ => η) := by
     have hqs_le := hybridPrice_mono pHat p (monotone_sortedPriceRatio pHat p hss')
       fun g => (hpHat_pos g).le
-    rw [expenditure_eq_sum, expenditure_eq_sum, ← sum_sub_distrib]
-    simp_rw [← sub_mul]
-    have hsingle := single_le_sum (f := fun g => (q s' g - q s g) * η)
-      (fun g _ => mul_nonneg (sub_nonneg.2 (hqs_le g)) hη0.le) (mem_univ (σ sLast))
     have hs'_last : s' ≤ sLast := Nat.succ_le_of_lt kGap.isLt
-    have hq_s'_last : q s' (σ sLast) = α s' * pHat (σ sLast) :=
-      hybridPrice_sorted_of_ge hpHat_pos hs'_last
-    have hq_s_last : q s (σ sLast) = α s * pHat (σ sLast) :=
-      hybridPrice_sorted_of_ge hpHat_pos (hss'.trans hs'_last)
-    rw [hq_s'_last, hq_s_last] at hsingle
-    have := mul_le_mul_of_nonneg_right (show ε / (6 * (n : ℝ)) * α s ≤ α s' - α s by linarith)
-      (mul_nonneg (hpHat_pos (σ sLast)).le hη0.le)
-    linarith
-  have hZ_jump_g0 :
-      (ε * α s * pHat (σ sLast) * η) / (6 * (n : ℝ) ^ 2 * p (σ sFirst)) ≤
-        Z (q s') (σ sFirst) - Z (q s) (σ sFirst) := by
-    have h0_le_s : sFirst ≤ s := Nat.zero_le _
-    have hZ'_nn := sub_nonneg.2
-      (excessDemand_hybridPrice_le_succ_of_le hWGS' hpHat_pos hp_pos hss' h0_le_s)
-    have hph_diff : phantomDemand η (q s') (σ sFirst) - phantomDemand η (q s) (σ sFirst) =
-        (1 / (n : ℝ)) * (expenditure (q s') (fun _ => η) - expenditure (q s) (fun _ => η)) /
-          p (σ sFirst) := by
+    have hsingle : (α s' - α s) * (pHat (σ sLast) * η) ≤
+        expenditure (q s') (fun _ => η) - expenditure (q s) (fun _ => η) := by
+      rw [expenditure_eq_sum, expenditure_eq_sum, ← sum_sub_distrib]
+      simp_rw [← sub_mul]
+      have h : (q s' (σ sLast) - q s (σ sLast)) * η ≤ ∑ g, (q s' g - q s g) * η :=
+        single_le_sum (fun g _ => mul_nonneg (sub_nonneg.2 (hqs_le g)) hη0.le)
+          (mem_univ (σ sLast))
+      have hq_s' : q s' (σ sLast) = α s' * pHat (σ sLast) :=
+        hybridPrice_sorted_of_ge hpHat_pos hs'_last
+      have hq_s : q s (σ sLast) = α s * pHat (σ sLast) :=
+        hybridPrice_sorted_of_ge hpHat_pos (hss'.trans hs'_last)
+      rwa [hq_s', hq_s, ← sub_mul, mul_assoc] at h
+    have hα_diff : ε / (6 * (n : ℝ)) * α sFirst ≤ α s' - α s := by
+      have := mul_le_mul_of_nonneg_left
+        (monotone_sortedPriceRatio pHat p (show sFirst ≤ s from Nat.zero_le s.val))
+        (by positivity : 0 ≤ ε / (6 * (n : ℝ)))
+      linarith
+    calc (ε * η ^ 2 / (12 * (n : ℝ) ^ 2)) * α sFirst
+        = (ε / (6 * (n : ℝ)) * α sFirst) * ((η / (2 * (n : ℝ))) * η) := by
+          field_simp [hn_rpos.ne']; ring
+      _ ≤ (α s' - α s) * (pHat (σ sLast) * η) :=
+          mul_le_mul hα_diff (mul_le_mul_of_nonneg_right (hpHat_box (σ sLast)).1 hη0.le)
+            (by positivity)
+            (by linarith [mul_pos (by positivity : 0 < ε / (6 * (n : ℝ))) (hα_pos sFirst)])
+      _ ≤ _ := hsingle
+  have hZ_jump : ε * η ^ 2 / (12 * (n : ℝ) ^ 3) ≤
+      pHat (σ sFirst) * (Z (q s') (σ sFirst) - Z (q s) (σ sFirst)) := by
+    have hZ'_le := excessDemand_hybridPrice_le_succ_of_le hWGS' hpHat_pos hp_pos hss'
+      (show sFirst ≤ s from Nat.zero_le _)
+    have hph : ε * η ^ 2 / (12 * (n : ℝ) ^ 3) ≤
+        pHat (σ sFirst) *
+          (phantomDemand η (q s') (σ sFirst) - phantomDemand η (q s) (σ sFirst)) := by
       simp only [phantomDemand_apply, q, α, σ,
-        hybridPrice_sorted_of_le hpHat_pos (h0_le_s.trans hss'),
-        hybridPrice_sorted_of_le hpHat_pos h0_le_s]
-      ring
-    have hp0_pos := hp_pos (σ sFirst)
-    have hph_ge : (ε * α s * pHat (σ sLast) * η) / (6 * (n : ℝ) ^ 2 * p (σ sFirst)) ≤
-        phantomDemand η (q s') (σ sFirst) - phantomDemand η (q s) (σ sFirst) := by
-      rw [hph_diff]
-      calc (ε * α s * pHat (σ sLast) * η) / (6 * (n : ℝ) ^ 2 * p (σ sFirst))
-          = (1 / (n : ℝ)) * ((ε / (6 * (n : ℝ))) * α s * pHat (σ sLast) * η) / p (σ sFirst) := by
-            field_simp [hn_rpos.ne', hp0_pos.ne']
-        _ ≤ _ := div_le_div_of_nonneg_right
-            (mul_le_mul_of_nonneg_left hinc_jump (by positivity)) hp0_pos.le
-    simp only [Z, phantomExcessDemand_apply]; linarith
-  -- Plug `t = sFirst` into Equation `(6.5)` (`expenditure_hybridPrice_step_ge`) at `kGap`.
-  have hstep_k : tatonnementDelta n ε η ≤
-      expenditure pHat (Z (q s')) - expenditure pHat (Z (q s)) := by
-    have hge65 :=
-      expenditure_hybridPrice_step_ge hHZ hWZ hWGSZ heqHat hp_pos (s := s) (s' := s') rfl
-    have hsum_ge := single_le_sum
-      (f := fun t => pHat (σ t) * (Z (q s') (σ t) - Z (q s) (σ t)))
+        hybridPrice_sorted_of_le hpHat_pos (show sFirst ≤ s' from Nat.zero_le _),
+        hybridPrice_sorted_of_le hpHat_pos (show sFirst ≤ s from Nat.zero_le _)]
+      rw [← sub_div, ← mul_sub, mul_div_assoc']
+      refine (le_of_eq ?_).trans (div_le_div_of_nonneg_right
+        (mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left hinc (by positivity))
+          (hpHat_pos _).le) (hp_pos _).le)
+      have hpHat0 : pHat (σ sFirst) ≠ 0 := (hpHat_pos _).ne'
+      have hp0 : p (σ sFirst) ≠ 0 := (hp_pos _).ne'
+      dsimp only [α, σ, n] at hpHat0 hp0 ⊢
+      field_simp [hn_rpos.ne', hpHat0, hp0]
+    exact hph.trans (mul_le_mul_of_nonneg_left
+      (by simp only [Z, phantomExcessDemand_apply]; linarith) (hpHat_pos _).le)
+  -- Telescoping over `Fin (n - 1)`, isolate step `kGap` and apply Equation `(6.5)` at `t = sFirst`.
+  rw [expenditure_eq_sum_hybridPrice_steps hHZ hWZ heqHat hp_pos hn_pos]
+  refine le_trans ?_ (single_le_sum (fun k _ =>
+    expenditure_hybridPrice_step_nonneg hHZ hWZ hWGSZ heqHat hp_pos
+      (s := ⟨k.val, by omega⟩) (s' := ⟨k.val + 1, by omega⟩) rfl) (mem_univ kGap))
+  have hsum_ge : pHat (σ sFirst) * (Z (q s') (σ sFirst) - Z (q s) (σ sFirst)) ≤
+      ∑ t ∈ univ.filter (· ≤ s), pHat (σ t) * (Z (q s') (σ t) - Z (q s) (σ t)) :=
+    single_le_sum (f := fun t => pHat (σ t) * (Z (q s') (σ t) - Z (q s) (σ t)))
       (fun t ht => mul_nonneg (hpHat_pos (σ t)).le
         (sub_nonneg.2 (excessDemand_hybridPrice_le_succ_of_le hWGSZ hpHat_pos hp_pos hss'
           (mem_filter.1 ht).2)))
       (mem_filter.2 ⟨mem_univ sFirst, Nat.zero_le _⟩)
-    have hratio_ge_1 : 1 ≤ pHat (σ sFirst) * α s / p (σ sFirst) := by
-      have hp0_eq : p (σ sFirst) = α sFirst * pHat (σ sFirst) :=
-        (div_mul_cancel₀ _ (hpHat_pos (σ sFirst)).ne').symm
-      rw [hp0_eq, mul_comm (pHat _), mul_div_mul_right _ _ (hpHat_pos (σ sFirst)).ne']
-      exact (one_le_div hα0_pos).2 (monotone_sortedPriceRatio pHat p (Nat.zero_le _))
-    have hp0_pos := hp_pos (σ sFirst)
-    have hpHat0_pos := hpHat_pos (σ sFirst)
-    have hpHatL_pos := hpHat_pos (σ sLast)
-    have hterm_ge : ε ^ 2 * η ^ 2 / (144 * (n : ℝ) ^ 4) ≤
-        (ε / (12 * (n : ℝ))) * (pHat (σ sFirst) *
-          ((ε * α s * pHat (σ sLast) * η) / (6 * (n : ℝ) ^ 2 * p (σ sFirst)))) := by
-      calc ε ^ 2 * η ^ 2 / (144 * (n : ℝ) ^ 4)
-          = (ε / (12 * (n : ℝ))) *
-              (1 * ((ε * (η / (2 * (n : ℝ))) * η) / (6 * (n : ℝ) ^ 2))) := by
-            field_simp [hn_rpos.ne']; ring
-        _ ≤ (ε / (12 * (n : ℝ))) * ((pHat (σ sFirst) * α s / p (σ sFirst)) *
-              ((ε * pHat (σ sLast) * η) / (6 * (n : ℝ) ^ 2))) := by
-            gcongr
-            exact (hpHat_box (σ sLast)).1
-        _ = _ := by field_simp [hn_rpos.ne', hp0_pos.ne']
-    have hε12_pos : 0 < ε / (12 * (n : ℝ)) := by positivity
-    have hprod_ge := mul_le_mul h1_sub_ge
-      ((mul_le_mul_of_nonneg_left hZ_jump_g0 hpHat0_pos.le).trans hsum_ge)
-      (by positivity) (by linarith)
-    rw [tatonnementDelta_eq]
-    exact hterm_ge.trans (hprod_ge.trans hge65)
-  -- Sum over all `k : Fin (n - 1)`: all steps are `≥ 0` and step `kGap` is `≥ δ`.
-  rw [expenditure_eq_sum_hybridPrice_steps hHZ hWZ heqHat hp_pos hn_pos]
-  exact hstep_k.trans (single_le_sum (fun k _ =>
-    expenditure_hybridPrice_step_nonneg hHZ hWZ hWGSZ heqHat hp_pos
-      (s := ⟨k.val, by omega⟩) (s' := ⟨k.val + 1, by omega⟩) rfl) (mem_univ kGap))
+  have hδ_eq : tatonnementDelta n ε η =
+      (ε / (12 * (n : ℝ))) * (ε * η ^ 2 / (12 * (n : ℝ) ^ 3)) := by
+    rw [tatonnementDelta_eq]; field_simp [hn_rpos.ne']; ring
+  exact (hδ_eq ▸ mul_le_mul h1_sub_ge (hZ_jump.trans hsum_ge) (by positivity)
+    (by linarith [show 0 < ε / (12 * (n : ℝ)) by positivity])).trans
+    (expenditure_hybridPrice_step_ge hHZ hWZ hWGSZ heqHat hp_pos (s := s) (s' := s') rfl)
 
 /-- **Lemma 6.8** ([CodenottiVaradarajan2007], Section 6.3.1, pp. 146–147): for any
 `p ∈ tatonnementOuterBox G η` (`0 < η ≤ 1`), when `Z'` satisfies Walras's law and `∀ g, -1 ≤ Z' p g`
@@ -1112,66 +967,46 @@ theorem sum_sq_phantomExcessDemand_le [Nonempty G] {Z' : (G → ℝ) → G → �
   have hn_ge_1 : 1 ≤ n := Nat.one_le_cast.2 Fintype.card_pos
   have hn_pos : 0 < n := by linarith
   set Z := phantomExcessDemand Z' η
-  have hWZ : SatisfiesWalrasLaw Z := satisfiesWalrasLaw_phantomExcessDemand hW' η
-  have hp_pos : ∀ g, 0 < p g := fun g => (by positivity : 0 < η / (4 * n)).trans_le (hp g).1
-  let X : G → ℝ := fun g => Z p g + (1 + η)
-  have hX_pos : ∀ g, 0 ≤ X g := fun g => by
-    have := neg_one_add_le_phantomExcessDemand hη0.le hX_nn hp_pos g
-    dsimp only [X, Z]
-    linarith
-  obtain ⟨gMin, hgMin⟩ := Finite.exists_min p
-  obtain ⟨gMax, hgMax⟩ := Finite.exists_max p
-  -- Bound `∑ g, X g ≤ (p gMax / p gMin) * ∑ g, (1 + η)`.
-  have hX_sum_le : ∑ g : G, X g ≤ (5 * n / η) * (2 * n) := by
-    have h1 : p gMin * ∑ g : G, X g ≤ ∑ g : G, p g * X g := by
-      rw [mul_sum]
-      exact sum_le_sum fun g _ => mul_le_mul_of_nonneg_right (hgMin g) (hX_pos g)
-    have hwal : ∑ g : G, p g * X g = ∑ g : G, p g * (1 + η) := by
-      have hw0 : ∑ g : G, p g * Z p g = 0 := expenditure_eq_sum p (Z p) ▸ hWZ hp_pos
-      calc ∑ g : G, p g * X g
-          = (∑ g : G, p g * Z p g) + ∑ g : G, p g * (1 + η) := by
-            simp only [X, mul_add, sum_add_distrib]
-        _ = ∑ g : G, p g * (1 + η) := by rw [hw0, zero_add]
-    have h2 : ∑ g : G, p g * (1 + η) ≤ p gMax * (2 * n) :=
-      calc ∑ g : G, p g * (1 + η)
-          ≤ ∑ _g : G, p gMax * 2 :=
-            sum_le_sum fun g _ =>
-              mul_le_mul (hgMax g) (by linarith) (by positivity) (hp_pos gMax).le
-        _ = p gMax * (2 * n) := by
-            simp only [sum_const, card_univ, nsmul_eq_mul, n]
-            ring
-    have hdiv : ∑ g : G, X g ≤ (p gMax / p gMin) * (2 * n) := by
-      rw [div_mul_eq_mul_div]
-      exact (le_div_iff₀' (hp_pos gMin)).2 (h1.trans (hwal ▸ h2))
-    exact hdiv.trans (mul_le_mul_of_nonneg_right
-      (priceRatio_le_of_mem_tatonnementOuterBox hη0 hη1 hp gMax gMin) (by positivity))
-  -- Bound `∑ g, |Z p g| ≤ ∑ g, X g + ∑ g, (1 + η) ≤ 12 n^2 / η`.
+  have hp_pos : ∀ g, 0 < p g := pos_of_mem_tatonnementOuterBox hη0 hp
+  have hsum_p : ∑ g : G, p g ≤ 5 * n / 4 :=
+    calc ∑ g : G, p g ≤ ∑ _g : G, (1 + η / (4 * n)) := sum_le_sum fun g _ => (hp g).2
+      _ = n + η / 4 := by
+          simp only [sum_const, card_univ, nsmul_eq_mul, n]
+          field_simp [hn_pos.ne']
+      _ ≤ 5 * n / 4 := by linarith
+  have hwal : ∑ g : G, p g * (Z p g + (1 + η)) = (∑ g : G, p g) * (1 + η) := by
+    have hw0 : ∑ g : G, p g * Z p g = 0 :=
+      expenditure_eq_sum p (Z p) ▸ satisfiesWalrasLaw_phantomExcessDemand hW' η hp_pos
+    simp only [mul_add, sum_add_distrib, ← sum_mul, hw0, zero_add]
+  have hX_sum : ∑ g : G, (Z p g + (1 + η)) ≤ 10 * n ^ 2 / η :=
+    calc ∑ g : G, (Z p g + (1 + η))
+        ≤ (∑ g : G, p g) * (1 + η) / (η / (4 * n)) := by
+          rw [le_div_iff₀' (by positivity : 0 < η / (4 * n)), mul_sum, ← hwal]
+          exact sum_le_sum fun g _ => mul_le_mul_of_nonneg_right (hp g).1
+            (by linarith [neg_one_add_le_phantomExcessDemand hη0.le hX_nn hp_pos g])
+      _ ≤ (5 * n / 4) * 2 / (η / (4 * n)) :=
+          div_le_div_of_nonneg_right
+            (mul_le_mul hsum_p (by linarith) (by positivity) (by positivity)) (by positivity)
+      _ = 10 * n ^ 2 / η := by field_simp [hη0.ne', hn_pos.ne']; ring
   have hl1_le : ∑ g : G, |Z p g| ≤ tatonnementBoundL (Fintype.card G) η := by
-    have hsum_abs : ∑ g : G, |Z p g| ≤ (∑ g : G, X g) + 2 * n := by
-      have habs (g : G) : |Z p g| ≤ X g + (1 + η) := by
-        have hZ_eq : Z p g = X g - (1 + η) := by dsimp only [X]; ring
-        rw [hZ_eq]
-        exact (abs_sub _ _).trans (by rw [abs_of_nonneg (hX_pos g), abs_of_nonneg (by positivity)])
+    have hsum_abs : ∑ g : G, |Z p g| ≤ (∑ g : G, (Z p g + (1 + η))) + n * (1 + η) :=
       calc ∑ g : G, |Z p g|
-          ≤ ∑ g : G, (X g + (1 + η)) := sum_le_sum fun g _ => habs g
-        _ = (∑ g : G, X g) + n * (1 + η) := by
-            simp only [sum_add_distrib, sum_const, card_univ, nsmul_eq_mul, n]
-            ring
-        _ ≤ (∑ g : G, X g) + 2 * n := by nlinarith
-    have h2n : 2 * n ≤ 2 * n ^ 2 / η := (le_div_iff₀ hη0).2 (by nlinarith)
-    have hbound : (5 * n / η) * (2 * n) + 2 * n ≤ 12 * n ^ 2 / η :=
-      calc (5 * n / η) * (2 * n) + 2 * n
-          = 10 * n ^ 2 / η + 2 * n := by ring
-        _ ≤ 10 * n ^ 2 / η + 2 * n ^ 2 / η := by linarith
-        _ = 12 * n ^ 2 / η := by ring
+          ≤ ∑ g : G, (Z p g + (1 + η) + (1 + η)) := sum_le_sum fun g _ =>
+            abs_le.2 ⟨by linarith [neg_one_add_le_phantomExcessDemand hη0.le hX_nn hp_pos g],
+              by linarith⟩
+        _ = _ := by rw [sum_add_distrib, sum_const, card_univ, nsmul_eq_mul]
+    have hn_sq : n * (1 + η) ≤ 2 * n ^ 2 / η :=
+      (le_div_iff₀ hη0).2 <|
+        calc n * (1 + η) * η ≤ n * 2 * 1 := by gcongr; linarith
+          _ = 2 * n := by ring
+          _ ≤ 2 * n ^ 2 := mul_le_mul_of_nonneg_left (le_self_pow₀ hn_ge_1 (by decide)) zero_le_two
     rw [tatonnementBoundL_eq]
-    exact hsum_abs.trans (by linarith)
-  -- Finally `∑ g, (Z p g)^2 ≤ (∑ g, |Z p g|)^2 ≤ L^2`.
-  have hl2_le_l1 : ∑ g : G, (Z p g) ^ 2 ≤ (∑ g : G, |Z p g|) ^ 2 := by
-    rw [sum_congr rfl fun g _ => (sq_abs (Z p g)).symm, sq, sum_mul]
-    exact sum_le_sum fun g hg => (sq |Z p g|).symm ▸ mul_le_mul_of_nonneg_left
-      (single_le_sum (fun k _ => abs_nonneg (Z p k)) hg) (abs_nonneg (Z p g))
-  exact hl2_le_l1.trans (pow_le_pow_left₀ (sum_nonneg fun g _ => abs_nonneg _) hl1_le 2)
+    have h12 : 10 * n ^ 2 / η + 2 * n ^ 2 / η = 12 * n ^ 2 / η := by ring
+    change _ ≤ 12 * n ^ 2 / η
+    linarith
+  refine (le_trans ?_ (sum_sq_le_sq_sum_of_nonneg fun g _ => abs_nonneg (Z p g))).trans
+    (pow_le_pow_left₀ (sum_nonneg fun g _ => abs_nonneg _) hl1_le 2)
+  exact le_of_eq (sum_congr rfl fun g _ => (sq_abs (Z p g)).symm)
 
 /-- Componentwise projection `max (η / (2 |G|)) (min 1 (p g))` onto `tatonnementBox G η` (`Δ`)
 ([CodenottiVaradarajan2007], Section 6.3.1, p. 144). -/
@@ -1244,108 +1079,90 @@ theorem exists_le_tatonnementIter_sep_lt [Nonempty G] {Z : (G → ℝ) → G →
       μ ≤ pot p - pot (tatonnementStep Z η δ p) := by
     intro p hfail
     by_cases hp_in : p ∈ tatonnementOuterBox G η
-    · have hsep_ge : δ ≤ expenditure pStar (Z p) :=
-        not_lt.1 fun hlt => hfail ⟨hp_in, hlt⟩
+    · have hsep_ge : δ ≤ expenditure pStar (Z p) := not_lt.1 fun hlt => hfail ⟨hp_in, hlt⟩
       rw [tatonnementStep_of_mem Z η δ hp_in]
-      have hp_pos : ∀ g, 0 < p g := fun g =>
-        (by positivity : 0 < η / (4 * (n : ℝ))).trans_le (hp_in g).1
       set s := δ / L ^ 2
       have hquad : pot p - pot (p + s • Z p) =
           2 * s * (expenditure pStar (Z p) - expenditure p (Z p)) -
             s ^ 2 * ∑ g : G, (Z p g) ^ 2 := by
         simp only [pot, expenditure_eq_sum, Pi.add_apply, Pi.smul_apply, smul_eq_mul,
-          ← sum_sub_distrib]
-        have hpt : ∀ g : G, (pStar g - p g) ^ 2 - (pStar g - (p g + s * Z p g)) ^ 2 =
-            2 * s * (pStar g * Z p g - p g * Z p g) - s ^ 2 * (Z p g) ^ 2 := fun _ => by ring
-        simp_rw [hpt, sum_sub_distrib, ← mul_sum, sum_sub_distrib]
-      rw [hquad, hWZ hp_pos, sub_zero]
-      have h1 := mul_le_mul_of_nonneg_left hsep_ge (by positivity : 0 ≤ 2 * s)
-      have h2 := mul_le_mul_of_nonneg_left (hnorm p hp_in) (sq_nonneg s)
+          mul_sub, mul_sum, ← sum_sub_distrib]
+        exact sum_congr rfl fun g _ => by ring
+      rw [hquad, hWZ (pos_of_mem_tatonnementOuterBox hη0 hp_in), sub_zero]
       have h3 : 2 * s * δ - s ^ 2 * L ^ 2 = (δ / L) ^ 2 := by
         dsimp only [s]
         field_simp [hL_pos.ne']
         ring
-      exact (min_le_left _ _).trans (by linarith)
+      exact (min_le_left _ _).trans (by
+        linarith [mul_le_mul_of_nonneg_left hsep_ge (by positivity : 0 ≤ 2 * s),
+          mul_le_mul_of_nonneg_left (hnorm p hp_in) (sq_nonneg s)])
     · -- Projection step `p ∉ Δ⁺`: clamping to `[η/(2n), 1]` drops `pot` by `≥ (η/(4n))^2`.
       rw [tatonnementStep_of_not_mem Z η δ hp_in]
       set low := η / (2 * (n : ℝ))
-      have hlow_le_1 : low ≤ 1 := by
-        have : (1 : ℝ) ≤ n := by exact_mod_cast Fintype.card_pos
-        exact (div_le_one (by positivity)).2 (by linarith)
-      -- Every coordinate projection is nonexpansive toward `pStar g ∈ [low, 1]`.
-      have hcoord_ge : ∀ g : G,
-          (max 0 (low - p g)) ^ 2 + (max 0 (p g - 1)) ^ 2 ≤
-            (pStar g - p g) ^ 2 - (pStar g - projectTatonnementBox η p g) ^ 2 := by
-        intro g
-        rw [projectTatonnementBox_apply]
-        change _ ≤ (pStar g - p g) ^ 2 - (pStar g - max low (min 1 (p g))) ^ 2
-        have ⟨hps_low, hps_1⟩ := hpStar g
-        rcases lt_or_ge (p g) low with hlt | hge
-        · rw [max_eq_left ((min_le_right 1 _).trans hlt.le), max_eq_right (by linarith),
-            max_eq_left (by linarith)]
-          nlinarith
-        · rcases le_or_gt (p g) 1 with hle1 | hgt1
-          · rw [min_eq_right hle1, max_eq_right hge, max_eq_left (by linarith),
-              max_eq_left (by linarith)]
-            linarith
-          · rw [min_eq_left hgt1.le, max_eq_right hlow_le_1, max_eq_left (by linarith),
-              max_eq_right (by linarith)]
-            nlinarith
-      -- At least one coordinate violates `Δ⁺`, contributing `≥ (η / (4n))^2`.
+      have hlow_le_1 : low ≤ 1 :=
+        (div_le_one (by positivity)).2
+          (by linarith [show (1 : ℝ) ≤ n from Nat.one_le_cast.2 Fintype.card_pos])
+      -- Pythagorean inequality for coordinatewise clamping onto `[low, 1]`.
+      have hcoord (g : G) : (projectTatonnementBox η p g - p g) ^ 2 ≤
+          (pStar g - p g) ^ 2 - (pStar g - projectTatonnementBox η p g) ^ 2 := by
+        set q := projectTatonnementBox η p g
+        have hprod : 0 ≤ (pStar g - q) * (q - p g) := by
+          have ⟨hps_low, hps_1⟩ := hpStar g
+          simp only [q, projectTatonnementBox_apply]
+          rcases lt_or_ge (p g) low with hlt | hge
+          · rw [max_eq_left ((min_le_right 1 _).trans hlt.le)]
+            exact mul_nonneg (by linarith) (by linarith)
+          · rcases le_or_gt (p g) 1 with hle1 | hgt1
+            · rw [min_eq_right hle1, max_eq_right hge, sub_self, mul_zero]
+            · rw [min_eq_left hgt1.le, max_eq_right hlow_le_1]
+              exact mul_nonneg_of_nonpos_of_nonpos (by linarith) (by linarith)
+        linarith [show (pStar g - p g) ^ 2 - (pStar g - q) ^ 2 =
+          (q - p g) ^ 2 + 2 * ((pStar g - q) * (q - p g)) by ring]
       obtain ⟨g₀, hviol⟩ : ∃ g₀ : G,
           p g₀ < η / (4 * (n : ℝ)) ∨ 1 + η / (4 * (n : ℝ)) < p g₀ := by
         by_contra! hall
         exact hp_in hall
-      have hg₀_drop : (η / (4 * (n : ℝ))) ^ 2 ≤
-          (pStar g₀ - p g₀) ^ 2 - (pStar g₀ - projectTatonnementBox η p g₀) ^ 2 := by
-        have hr_pos : 0 < η / (4 * (n : ℝ)) := by positivity
+      have hg₀_drop : (η / (4 * (n : ℝ))) ^ 2 ≤ (projectTatonnementBox η p g₀ - p g₀) ^ 2 := by
+        have hq_lo : low ≤ projectTatonnementBox η p g₀ := le_max_left _ _
+        have hq_hi : projectTatonnementBox η p g₀ ≤ 1 := max_le hlow_le_1 (min_le_left _ _)
         have hlow_eq : low = 2 * (η / (4 * (n : ℝ))) := by dsimp only [low]; ring
-        refine le_trans ?_ (hcoord_ge g₀)
-        rcases hviol with hsmall | hlarge
-        · have : η / (4 * (n : ℝ)) ≤ max 0 (low - p g₀) :=
-            le_trans (by linarith) (le_max_right _ _)
-          nlinarith [sq_nonneg (max 0 (p g₀ - 1))]
-        · have : η / (4 * (n : ℝ)) ≤ max 0 (p g₀ - 1) :=
-            le_trans (by linarith) (le_max_right _ _)
-          nlinarith [sq_nonneg (max 0 (low - p g₀))]
+        have habs : η / (4 * (n : ℝ)) ≤ |projectTatonnementBox η p g₀ - p g₀| := by
+          rcases hviol with h | h
+          · exact le_trans (by linarith) (le_abs_self _)
+          · exact le_trans (by linarith) (neg_le_abs _)
+        rw [← sq_abs (projectTatonnementBox η p g₀ - p g₀)]
+        exact pow_le_pow_left₀ (by positivity) habs 2
       refine (min_le_right _ _).trans ?_
       dsimp only [pot]
       rw [← sum_sub_distrib]
-      exact hg₀_drop.trans (single_le_sum (fun g _ =>
-        (by positivity : 0 ≤ (max 0 (low - p g)) ^ 2 + (max 0 (p g - 1)) ^ 2).trans (hcoord_ge g))
-        (mem_univ g₀))
+      exact (hg₀_drop.trans (hcoord g₀)).trans (single_le_sum
+        (fun g _ => (sq_nonneg _).trans (hcoord g)) (mem_univ g₀))
   -- Now telescope over `K + 1` steps where `K = ⌊n / μ⌋` if all `k ≤ K` failed.
   set K := Nat.floor ((n : ℝ) / μ)
   by_contra hnone
   push Not at hnone
-  have htelescope : ∀ m : ℕ, m ≤ K + 1 →
+  have htelescope : ∀ m ≤ K + 1,
       (m : ℝ) * μ ≤ pot p₀ - pot (tatonnementIter Z η δ p₀ m) := by
     intro m
     induction m with
     | zero => intro _; simp
     | succ m ih =>
       intro hm_succ
-      have hstep_m := hdrop (tatonnementIter Z η δ p₀ m)
+      have := hdrop (tatonnementIter Z η δ p₀ m)
         fun h => not_lt_of_ge (hnone m (by omega) h.1) h.2
-      calc ((m + 1 : ℕ) : ℝ) * μ
-          = (m : ℝ) * μ + μ := by push_cast; ring
-        _ ≤ (pot p₀ - pot (tatonnementIter Z η δ p₀ m)) +
-              (pot (tatonnementIter Z η δ p₀ m) - pot (tatonnementIter Z η δ p₀ (m + 1))) := by
-            rw [tatonnementIter_succ]
-            linarith [ih (by omega)]
-        _ = pot p₀ - pot (tatonnementIter Z η δ p₀ (m + 1)) := by ring
-  have hpot0_le : pot p₀ ≤ n :=
-    calc ∑ g : G, (pStar g - p₀ g) ^ 2
-        ≤ ∑ _g : G, (1 : ℝ) := sum_le_sum fun g _ => by
-          have := hpStar g
-          have := hp₀ g
-          have : 0 ≤ η / (2 * (n : ℝ)) := by positivity
-          nlinarith
-      _ = n := by simp [n]
+      rw [tatonnementIter_succ]
+      push_cast
+      linarith [ih (by omega)]
+  have hpot0_le : pot p₀ ≤ n := by
+    refine (sum_le_sum (g := fun _ => (1 : ℝ)) fun g _ => ?_).trans_eq (by simp [n])
+    have := hpStar g
+    have := hp₀ g
+    have : 0 ≤ η / (2 * (n : ℝ)) := by positivity
+    exact (sq_le_one_iff_abs_le_one _).2 (abs_le.2 ⟨by linarith, by linarith⟩)
   have hpot_nn : 0 ≤ pot (tatonnementIter Z η δ p₀ (K + 1)) := sum_nonneg fun _ _ => sq_nonneg _
   have hle_n : ((K + 1 : ℕ) : ℝ) * μ ≤ n := by linarith [htelescope (K + 1) le_rfl]
-  push_cast at hle_n
-  exact not_lt_of_ge ((le_div_iff₀ hμ_pos).2 hle_n) (Nat.lt_floor_add_one ((n : ℝ) / μ))
+  exact not_lt_of_ge ((le_div_iff₀ hμ_pos).2 (by exact_mod_cast hle_n))
+    (Nat.lt_floor_add_one ((n : ℝ) / μ))
 
 /-- **Theorem 6.9** ([CodenottiVaradarajan2007], Section 6.3.1, p. 147): for a unit-supply WGS
 exchange economy `E` with continuous Marshallian demands `d i`, parameters `0 < η ≤ 1` and
@@ -1428,22 +1245,14 @@ theorem ExchangeMarket.unitRescale_wgs_transfer
     hu_nn i _ fun g => mul_nonneg (hW g).le (hb g)
   have hd' : ∀ ⦃q : G → ℝ⦄, (∀ g, 0 < q g) → ∀ i, d' i q ∈ E.unitRescale.demandSet q i := by
     intro q hq i
-    have hmem := (E.mem_demandSet).1 (hd (fun l => div_pos (hq l) (hW l)) i)
-    rw [E.income_eq, Market.mem_demandSet] at hmem
-    rw [ExchangeMarket.mem_demandSet, ExchangeMarket.income_eq, Market.mem_demandSet]
-    have hendow_rec : (fun l => E.totalSupply l * E.unitRescale.endowment i l) = E.endowment i :=
+    have hmem := (Market.mem_demandSet).1 <|
+      (E.mem_demandSet).1 (hd (fun l => div_pos (hq l) (hW l)) i)
+    have hrec : (fun l => E.totalSupply l * d' i q l) = d i (fun l => q l / E.totalSupply l) :=
       funext fun l => mul_div_cancel₀ _ (hW l).ne'
-    have hd'_rec : (fun l => E.totalSupply l * d' i q l) = d i (fun l => q l / E.totalSupply l) :=
-      funext fun l => mul_div_cancel₀ _ (hW l).ne'
-    refine ⟨⟨fun g => div_nonneg (hmem.1.1 g) (hW g).le, by
-        rw [← expenditure_div_mul_self (z := d' i q) hW,
-          ← expenditure_div_mul_self (z := E.unitRescale.endowment i) hW, hd'_rec, hendow_rec]
-        exact hmem.1.2⟩,
-      fun b hb => by
-        rw [E.unitRescale_utility, E.unitRescale_utility, hd'_rec]
-        refine hmem.2 (fun l => E.totalSupply l * b l) ⟨fun l => mul_nonneg (hW l).le (hb.1 l), ?_⟩
-        rw [expenditure_div_mul_self hW, ← hendow_rec, expenditure_div_mul_self hW]
-        exact hb.2⟩
+    rw [ExchangeMarket.mem_demandSet, Market.mem_demandSet,
+      E.isBudgetFeasible_unitRescale_iff hW q i (d' i q), E.unitRescale_utility, hrec]
+    simp only [E.unitRescale_utility]
+    rwa [E.forall_isBudgetFeasible_unitRescale_iff hW q i (P := fun y => E.utility i y ≤ _)]
   have hsup' : ∀ g, E.unitRescale.totalSupply g = 1 := fun g => E.unitRescale_totalSupply (hW g)
   have hZ'_eq : ∀ ⦃q : G → ℝ⦄, (∀ g, 0 < q g) → ∀ g,
       Z' q g = (∑ i : I, d' i q g) - E.unitRescale.totalSupply g := fun q hq g => by
@@ -1455,10 +1264,8 @@ theorem ExchangeMarket.unitRescale_wgs_transfer
       funext fun l => by simp [Pi.smul_apply, smul_eq_mul, mul_div_assoc]
     rw [hsmul, hH hc fun l => div_pos (hq l) (hW l)]
   have hW' : SatisfiesWalrasLaw Z' := fun q hq => by
-    have hw := hWalras fun l => div_pos (hq l) (hW l)
-    rw [expenditure_eq_sum] at hw ⊢
-    convert hw using 1
-    exact sum_congr rfl fun g _ => by dsimp only [Z']; field_simp [(hW g).ne']
+    rw [← expenditure_div_left]
+    exact hWalras fun l => div_pos (hq l) (hW l)
   have hcont' : ContinuousOn Z' {q : G → ℝ | ∀ g, 0 < q g} := by
     have hcomp := hcont.comp (s := {q : G → ℝ | ∀ g, 0 < q g})
       (continuous_pi fun l => (continuous_apply l).div_const (E.totalSupply l)).continuousOn
@@ -1527,15 +1334,11 @@ theorem toExchangeMarket_utility_nonneg (i : I) {b : G → ℝ} (hb : ∀ g, 0 �
 
 theorem continuousOn_excessDemandFn :
     ContinuousOn E.excessDemandFn {q : G → ℝ | ∀ g, 0 < q g} := by
-  rw [continuousOn_pi]
-  intro g
+  refine continuousOn_pi.2 fun g => ?_
   simp_rw [E.excessDemandFn_eq]
-  refine (continuousOn_finsetSum univ fun i _ => ?_).sub continuousOn_const
-  have hnum : Continuous fun q : G → ℝ => E.weight i g * expenditure q (E.endowment i) := by
-    simp only [expenditure_eq_sum]
-    exact continuous_const.mul
-      (continuous_finsetSum univ fun k _ => (continuous_apply k).mul continuous_const)
-  exact hnum.continuousOn.div₀ (continuous_apply g).continuousOn fun q hq => (hq g).ne'
+  exact (continuousOn_finsetSum univ fun i _ =>
+    (continuous_const.mul (continuous_expenditure_left _)).continuousOn.div₀
+      (continuous_apply g).continuousOn fun q hq => (hq g).ne').sub continuousOn_const
 
 omit [Fintype I] in
 theorem cobbDouglasDemand_mem_toExchangeMarket_demandSet {q : G → ℝ} (hq : ∀ g, 0 < q g) (i : I) :

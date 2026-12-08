@@ -115,15 +115,15 @@ example (P : Set Bool) [DecidablePred (· ∈ P)] :
 
 /-! ### 3. Non-vacuity witness for `exists_pos_shifted_inCut_ratio_lt` -/
 
-/-- Concrete `(4 / 5)`-correlated Gaussian scores on `dirTheta` satisfying every hypothesis of
-`DirectedShift.exists_pos_shifted_inCut_ratio_lt` (including `c 0 < 1 / 2` and `HasDerivAt c 0 0`),
-plus the tie-cusp witness `DirectedShift.tie_mem_edgeCut_shiftedCut`. -/
+/-- A tied score in `(-d, d]` separates the two endpoints of edge zero in `dirTheta`. -/
 example {M : Bool → ℝ} {d : ℝ} (hsrc : 0 < dirTheta.divergence false)
     (htgt : ¬ 0 < dirTheta.divergence true) (htie : M false = M true)
     (hlo : -d < M false) (hhi : M false ≤ d) :
     (0 : Fin 3) ∈ dirTheta.edgeCut (DirectedShift.shiftedCut dirTheta M d) :=
   DirectedShift.tie_mem_edgeCut_shiftedCut dirTheta M hsrc htgt htie hlo hhi
 
+/-- Scores of correlation `4 / 5` on `dirTheta` satisfy the marginal and crossing-rate
+hypotheses of `DirectedShift.exists_pos_shifted_inCut_ratio_lt`. -/
 example :
     let P := correlatedGaussian (4 / 5)
     let M : ℝ × ℝ → Bool → ℝ := fun p v => if v then p.2 else p.1

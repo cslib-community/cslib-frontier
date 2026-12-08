@@ -774,7 +774,7 @@ theorem computableInPolyTime_parallelExtractWord
       (fun input : I × List Bool × List Bool × List Bool × List Bool × List Bool × List Bool =>
         (List.range (frames input.2.2.2.1).length).find?
           fun idx => (frames input.2.2.2.1).getD idx [] != (frames input.2.2.2.2.2.1).getD idx [])
-      encIn (encOption encUnary) := by
+      encIn (encSilentOption encUnary) := by
     simp only [bne]
     exact ComputableInPolyTime.findWithInput (by fun_prop)
       (ComputableInPolyTime.bool_not.comp

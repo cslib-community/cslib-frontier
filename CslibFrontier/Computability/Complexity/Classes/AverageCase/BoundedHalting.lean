@@ -264,7 +264,7 @@ theorem input_polyTime : ComputableInPolyTime input encBits encBits := by
 
 /-- Forming headers is computable in polynomial time. -/
 theorem header_polyTime : ComputableInPolyTime (fun p : List Bool × List Bool => header p.1 p.2)
-    (encPair encBits encBits) encBits := by
+    (encProd encBits encBits) encBits := by
   have hl := lenWord_polyTime.comp
     (ComputableInPolyTime.length_bits.comp (ComputableInPolyTime.snd encBits encBits))
   unfold header
@@ -307,7 +307,7 @@ def verifier (yw : List Bool × List Bool) : Bool :=
       (steps yw.1) = some [true])
 
 /-- The verifier for `BH` is computable in polynomial time. -/
-theorem verifier_polyTime : ComputableInPolyTime verifier (encPair encBits encBits) encBool := by
+theorem verifier_polyTime : ComputableInPolyTime verifier (encProd encBits encBits) encBool := by
   have hp := parseHeader_polyTime
   have hi := input_polyTime
   have hs : ComputableInPolyTime steps encBits encUnary := by
@@ -323,7 +323,7 @@ theorem verifier_polyTime : ComputableInPolyTime verifier (encPair encBits encBi
   have hheader : ComputableInPolyTime
       (fun yw : List Bool × List Bool =>
         parseHeader yw.1 ++ List.replicate (steps yw.1) true)
-      (encPair encBits encBits) encBits :=
+      (encProd encBits encBits) encBits :=
     ComputableInPolyTime.bitsAppend (hp.comp hy)
       ((ComputableInPolyTime.bitsReplicate true).comp hsteps)
   unfold verifier

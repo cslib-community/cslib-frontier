@@ -209,7 +209,7 @@ theorem preserves_truncatingProgram (w : ℕ) (bs ds : List (Fin (r + 4)))
 theorem size_truncatingProgram (w : ℕ) (bs ds : List (Fin (r + 4)))
     (hlen : bs.length = ds.length) :
     (truncatingProgram w bs ds).size = 7 * ds.length + 8 := by
-  simp only [truncatingProgram, Code.size, size_program w bs ds hlen, Schoolbook.size_clear]
+  simp only [truncatingProgram, Program.Code.size, size_program w bs ds hlen, Schoolbook.size_clear]
   omega
 
 /-- General natural-number subtraction, including underflow. The result is `Nat.sub`,

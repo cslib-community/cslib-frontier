@@ -37,21 +37,21 @@ theorem computableInPolyTime_reindex {α : Type} {input : α ↪ List Bool}
     (hc : ComputableInPolyTime table input encRotationCertificate)
     (hn : ComputableInPolyTime count input encUnary)
     (hf : ComputableInPolyTime (fun p : α × ℕ => forward p.1 p.2)
-      (encPair input encNat) encNat)
+      (encProd input encNat) encNat)
     (hb : ComputableInPolyTime (fun p : α × ℕ => back p.1 p.2)
-      (encPair input encNat) encNat) :
+      (encProd input encNat) encNat) :
     ComputableInPolyTime (fun x => reindex (table x) (count x) (forward x) (back x))
       input encRotationCertificate := by
   unfold reindex
   apply encRotationCertificate_mk_polyTime
   apply ComputableInPolyTime.mapWithInput (encA := encUnary) (by fun_prop)
   have hback : ComputableInPolyTime (fun p : α × ℕ => back p.1 p.2)
-      (encPair input encUnary) encNat :=
+      (encProd input encUnary) encNat :=
     hb.comp ((ComputableInPolyTime.fst input encUnary).prod
       (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd input encUnary)))
   have hread : ComputableInPolyTime
       (fun p : α × ℕ => (table p.1).successor.getD (back p.1 p.2) 0)
-      (encPair input encUnary) encNat := by fun_prop
+      (encProd input encUnary) encNat := by fun_prop
   exact hf.comp ((ComputableInPolyTime.fst input encUnary).prod hread)
 
 /-- Exchange two computed binary-indexed outgoing entries. Even invalid corner indices

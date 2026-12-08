@@ -109,7 +109,7 @@ theorem length_encRegisters_le (encContext : κ ↪ List Bool) {context : κ} {s
   have hc' := length_encNat_mono hc
   have hs' := length_encNat_mono hs
   simp only [encRegisters_apply, encRegistersFields, encTally_apply, encTallyFields,
-    length_encPair, registerStateBound, hr.1]
+    length_encProd, registerStateBound, hr.1]
   omega
 
 /-- A scalar round's returned update fits the loop's tally, radius and fuel invariant. -/
@@ -219,7 +219,7 @@ theorem roundStateBound_le (r : Registers κ)
   simp only [n, ← Nat.log2_eq_log_two] at hl
   simp only [SourceRound.roundStateBound, SourceRound.callerStateBound, roundContext, hr.1,
     SourceRound.encContext_apply, SourceRound.encContextFields, encTally_apply, encTallyFields,
-    length_encPair]
+    length_encProd]
   omega
 
 /-- Compose the single-round state envelope with the retained loop and membership states.
@@ -267,22 +267,22 @@ theorem withSourceRound_exists_routines {α : Type} (enc : α ↪ List Bool) (S 
     (hcalleeStart : ComputableInSpace
       (fun q : SourceRound.State => calleeStart q.context (SourceRound.request q))
       SourceRound.encState encCallee (fun q => (SourceRound.encState q).length))
-    (hcalleeReply : ComputableInSpace calleeReply encCallee (encOption encBool)
+    (hcalleeReply : ComputableInSpace calleeReply encCallee (encSilentOption encBool)
       (fun t => (encCallee t).length))
     (hcalleeQuery : ComputableInSpace callee.query encCallee encNat (fun t => (encCallee t).length))
     (hcalleeHalt : ComputableInSpace callee.halted encCallee encBool
       (fun t => (encCallee t).length))
-    (hcalleeNext : ComputableInSpace callee.next (encPair encCallee encReadChoice)
-      encCallee (fun p => (encPair encCallee encReadChoice p).length))
+    (hcalleeNext : ComputableInSpace callee.next (encProd encCallee encReadChoice)
+      encCallee (fun p => (encProd encCallee encReadChoice p).length))
     (hmemberStart : ComputableInSpace memberStart (encRegisters encContext) encMember
       (fun r => (encRegisters encContext r).length))
-    (hmemberReply : ComputableInSpace memberReply encMember (encOption encBool)
+    (hmemberReply : ComputableInSpace memberReply encMember (encSilentOption encBool)
       (fun s => (encMember s).length))
     (hmemberQuery : ComputableInSpace member.query encMember encNat (fun s => (encMember s).length))
     (hmemberHalt : ComputableInSpace member.halted encMember encBool
       (fun s => (encMember s).length))
-    (hmemberNext : ComputableInSpace member.next (encPair encMember encReadChoice) encMember
-      (fun p => (encPair encMember encReadChoice p).length))
+    (hmemberNext : ComputableInSpace member.next (encProd encMember encReadChoice) encMember
+      (fun p => (encProd encMember encReadChoice p).length))
     (hstates : ∃ c, ∀ a bits, (encState encContext (SourceRound.encMachineState τ encCallee)
       encMember ((withSourceRound size source callee calleeStart calleeReply
         (contextOf a) (limitOf a) member memberStart memberReply).run (enc a) bits)).length ≤

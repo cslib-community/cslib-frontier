@@ -120,7 +120,7 @@ theorem size_digits (bs ds : List (Fin (r + 4))) (hlen : bs.length = ds.length) 
     | nil => simp_all
     | cons d ds =>
       simp only [List.length_cons, Nat.add_right_cancel_iff] at hlen
-      simp only [digits, Code.size, cell, ih ds hlen, List.length_cons]
+      simp only [digits, Program.Code.size, cell, ih ds hlen, List.length_cons]
       omega
 
 /-- Execute an entire subtraction, retaining a possible final borrow. Source digits and
@@ -181,7 +181,7 @@ def program (w : ℕ) (bs ds : List (Fin (r + 4))) : Code .standard (r + 4) :=
 /-- Exact instruction count of `program`, including the three constant-setup instructions. -/
 theorem size_program (w : ℕ) (bs ds : List (Fin (r + 4)))
     (hlen : bs.length = ds.length) : (program w bs ds).size = 6 * ds.length + 4 := by
-  simp only [program, Code.size, size_digits bs ds hlen]
+  simp only [program, Program.Code.size, size_digits bs ds hlen]
   omega
 
 /-- Only destinations and the four named workspace registers are written. -/

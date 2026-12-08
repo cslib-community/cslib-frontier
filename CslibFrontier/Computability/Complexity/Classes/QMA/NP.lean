@@ -127,9 +127,9 @@ theorem mem_frameCodes {n p o : ℕ} {g : GateCode} :
   simp only [frameCodes, List.mem_append, List.mem_flatMap, List.mem_range, List.mem_cons,
     List.not_mem_nil, or_false, List.mem_map, @eq_comm GateCode _ g]
 
-theorem nodup_frameCodes (n p o : ℕ) : ((frameCodes n p o).map fun g => g.2.1).Nodup := by
+theorem nodup_frameCodes (n p o : ℕ) : ((frameCodes n p o).map target).Nodup := by
   rw [frameCodes, List.map_append, List.map_flatMap, List.map_map]
-  simp only [List.map_cons, List.map_nil, Function.comp_def]
+  simp only [List.map_cons, List.map_nil, Function.comp_def, target_mk]
   refine List.nodup_append.mpr ⟨?_, ?_, ?_⟩
   · refine List.nodup_flatMap.mpr ⟨fun i _ => by simp, ?_⟩
     refine (List.nodup_range).pairwise_of_forall_ne fun i _ j _ hij => ?_

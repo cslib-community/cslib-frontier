@@ -47,7 +47,7 @@ theorem exists_computableInO_searchStep {σ ν γ : Type} {encS : σ ↪ List Bo
     (hleaf : ComputableInPolyTime isLeaf encS encBool)
     (htop : ComputableInPolyTime top encS encN)
     (hexpand : ComputableInPolyTime expand encS encS)
-    (hrecord : ComputableInPolyTime record (encPair encS encG) encS)
+    (hrecord : ComputableInPolyTime record (encProd encS encG) encS)
     (hg : ComputableInO g encN encG t s) :
     ∃ d, ComputableInO
       (fun x => if done x then x else if isLeaf x then record (x, g (top x)) else expand x)
@@ -77,7 +77,7 @@ theorem exists_computableInO_searchStep {σ ν γ : Type} {encS : σ ↪ List Bo
   have h := hE'.ite hI' (hL'.ite (hR'.comp (hI'.prod (hg.comp hT'))) hX')
   -- the recorded pair costs at most `4 ^ D` times the stated polynomial in state and answer
   have hpair_le (x : σ) (c : γ) :
-      ((encPair encS encG (x, c)).length + 1) ^ D ≤
+      ((encProd encS encG (x, c)).length + 1) ^ D ≤
         4 ^ D * ((encS x).length + (encG c).length + 1) ^ D := by
     rw [← mul_pow]
     refine Nat.pow_le_pow_left ?_ D

@@ -68,7 +68,7 @@ private theorem isOraclePPTOn_decoderRound :
     (ComputableInPolyTime.unary_lt' (ComputableInPolyTime.const 0) hL)
   have halg := isOraclePPTOn_arithmeticRound (ComputableInPolyTime.id' (encIn := encSuccinct3CNF))
     (p := prime) (precision := precision) hp hprec
-  have hnext : IsOraclePPTOn (encPair encSuccinct3CNF encBool) encBool (fun q =>
+  have hnext : IsOraclePPTOn (encProd encSuccinct3CNF encBool) encBool (fun q =>
       if q.2 then arithmeticRound q.1 (prime q.1) (precision q.1) else pure false) :=
     IsOraclePPTOn.cond (ComputableInPolyTime.snd encSuccinct3CNF encBool)
       (halg.preprocess (ComputableInPolyTime.fst encSuccinct3CNF encBool))

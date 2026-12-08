@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Execution
-public import CslibFrontier.Crypto.Protocols.UC.WordInterface
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.FirstWriteTable
+public import CslibFrontier.Crypto.Protocols.UC.PortCodec
 
 /-!
 # Ideal UC Public-Key Encryption Functionality
@@ -35,6 +36,66 @@ an error (unlike Figure 14). This keeps `fpke` scheme-independent, parameterized
 validity `validMsg` and leakage function `dummy`. Static corruptions (`0 ∈ C`) are captured in
 `PKEState.decryptorCorrupt` at `init κ C`.
 
+## Functionality box (textbook style)
+
+```text
++-----------------------------------------------------------------------------------------+
+| Ideal Functionality fpke (validMsg : N -> List Bool -> Bool,                            |
+|                           dummy : N -> List Bool -> List Bool)                          |
+|   Special case: fpkeWord accepts all bit strings; dummy _ m = List.replicate |m| false. |
+| Parties: 0 (decryptor / key owner), 1 (encryptor).                                      |
+| Init:    secParam := kappa, decryptorCorrupt := (0 in C), pk := none,                   |
+|          pending0/ready0/pending1/ready1 := none, table := [].                          |
++-----------------------------------------------------------------------------------------+
+| Party 0 (decryptor):                                                                    |
+|   keyGen:    if pk = none and pending0 = none, set pending0 := some .keyGen; -> none.   |
+|   decrypt c: if pk is some _ and pending0 = none, set pending0 := some (.decrypt c);    |
+|              -> none.                                                                   |
+|   poll:      non-consuming read of ready0:                                              |
+|                none              -> none                                                |
+|                publicKey pk'     -> some (.publicKey pk')                               |
+|                decryptTable c    -> some (.plaintext (table.lookup c))  [poll-time]     |
+|                plaintext m?      -> some (.plaintext m?)                                |
+| Party 1 (encryptor):                                                                    |
+|   encrypt pk' m: if pending1 = none and validMsg kappa m = true,                        |
+|                    set pending1 := some (pk', m); -> none.  (Invalid m ignored.)        |
+|   poll:          return ready1.  (Non-consuming poll.)                                  |
+|   (Cross-role party inputs are no-ops returning none.)                                  |
++-----------------------------------------------------------------------------------------+
+| Backdoor -- PKEBackQ:                                                                   |
+|   readPending0:   returns pending0, masking (.decrypt c) as .decryptRecorded when       |
+|                   !decryptorCorrupt and (table.lookup c).isSome.                        |
+|   readPending1:   returns pending1, masking m as (dummy kappa m) when                   |
+|                   !decryptorCorrupt and pk = some pk'; else reveals (pk', m).           |
+|   deliverKeyGen pk': if pk = none and pending0 = some .keyGen,                          |
+|       set pk := some pk', pending0 := none, ready0 := some (.publicKey pk'); -> ack.    |
+|   deliverEncrypt c: if pending1 = some (pk', m), clear pending1,                        |
+|       set ready1 := some (.ciphertext c); if !decryptorCorrupt and pk = some pk',       |
+|       insert (c, m) into table via insertTableIfAbsent (first-write-wins); -> ack.      |
+|   deliverDecrypt m?: if pending0 = some (.decrypt c), clear pending0, set ready0 :=     |
+|       some (if !decryptorCorrupt and (table.lookup c).isSome                            |
+|             then .decryptTable c else .plaintext m?); -> ack.                           |
++-----------------------------------------------------------------------------------------+
+```
+
+*The Lean definitions below are authoritative; the box above is a reading aid.*
+
+## Model-specific mechanics (pull vs. textbook push)
+
+* **Single pending and ready slots with non-consuming `poll`**: each party has one pending slot
+  (`pending0`, `pending1`) and one ready slot (`ready0`, `ready1`); overlapping submissions while
+  pending and invalid messages (`validMsg κ m = false`) are silently ignored, `poll` is
+  non-consuming, and later deliveries overwrite the previous ready output.
+* **Poll-time `table` lookup (`PKEReady0.decryptTable`)**: on `deliverDecrypt` for a recorded
+  honest-owner ciphertext `c`, `fpke` stores `PKEReady0.decryptTable c` and resolves
+  `table.lookup c` at `poll` time, keeping `onBackdoor .deliverDecrypt` state growth `O(1)` beyond
+  `c` (matching the additive state-growth obligation of `IdealFunctionality.PPTCertificate`; no
+  strict-PPT certificate for `fpke` is proved yet).
+* **Per-request pull backdoor vs. registered algorithms**: instead of Canetti–Herzog Figure 14's
+  push-model algorithm registration, the backdoor polls `readPending0`/`readPending1` and answers
+  each request individually via `deliverKeyGen`/`deliverEncrypt`/`deliverDecrypt`. Delivery is
+  adversary-scheduled (no built-in liveness).
+
 ## Observable differences from Canetti–Herzog (Appendix B.2, Figure 14)
 
 * **First-write-wins collision rule**: if the backdoor delivers the same ciphertext `c` for two
@@ -51,16 +112,26 @@ validity `validMsg` and leakage function `dummy`. Static corruptions (`0 ∈ C`)
   backdoor may read a pending message before registration and deliver its ciphertext after
   registering a matching key). Generic `fpke validMsg dummy` makes no length-only leakage promise;
   `fpkeWord` specializes `validMsg` to accept all bit strings and `dummy` to leak only `m.length`.
-* **Per-request backdoor powers**: the backdoor answers individual pending requests
-  (`deliverKeyGen`, `deliverEncrypt`, `deliverDecrypt`) rather than registering fixed formal
-  encryption and decryption algorithms once. For an honest owner's recorded ciphertext,
-  `readPending0` returns `decryptRecorded` (hiding both ciphertext and plaintext), `deliverDecrypt`
-  ignores its supplied answer, and `poll` defers table lookup via `PKEReady0.decryptTable c` (so
-  `onBackdoor .deliverDecrypt` has `O(1)` state growth beyond the pending ciphertext). On
-  unrecorded decryption misses (or when `0 ∈ C`), the backdoor sees `c` and may supply an arbitrary
-  answer (`none` or `some m`, not forced to match across repeated calls), whereas the canonical
-  simulator `pkeSim` decrypts misses with its saved secret key. The zero call budget below counts
+* **Per-request backdoor powers**: for an honest owner's recorded ciphertext, `readPending0`
+  returns `decryptRecorded` (hiding both ciphertext and plaintext), `deliverDecrypt` ignores its
+  supplied answer, and `poll` defers table lookup via `PKEReady0.decryptTable c`. On unrecorded
+  decryption misses (or when `0 ∈ C`), the backdoor sees `c` and may supply an arbitrary answer
+  (`none` or `some m`, not forced to match across repeated calls), whereas the canonical simulator
+  `pkeSim` decrypts misses with its saved secret key. The zero call budget below counts
   deterministic oracle calls, not constant running time for `table` lookup.
+
+## How to audit this file
+
+See `manual/workflows/uc-tcb-audit.md` for the full UC TCB checklist. Typed statements about
+`fpke` or `fpkeWord` (such as `fpke_isBounded`, `fpke_polyBounded`, or state-transition lemmas)
+depend only on `fpke` and `insertTableIfAbsent` (`FirstWriteTable.lean`) below. Word-level
+statements on the unrouted functionality ports depend on `pkePartyPort` and `pkeBackPort`, while
+`pkeIdealNetPort` enters when the backdoor is combined with corruption routing (for example in
+`pkeSim_isPPT` and `pkeTargetProfile`). Computational realization theorems in
+`CslibFrontier/Crypto/Protocols/UC/Constructions/UCPKE/Realize.lean` additionally depend on
+`pkeSourceProfile` (e.g., reply-fit conditions) and `pkeTargetProfile`, together with each
+theorem's hardness premise (`Encryption.INDCCA2On` in `emulatesOn_pkeProtocol_admissibleTesters`,
+and `Encryption.WordINDCCA2` in `emulatesOn_pkeProtocol_wordINDCCA2_admissibleTesters`).
 
 ## Main definitions
 
@@ -69,7 +140,6 @@ validity `validMsg` and leakage function `dummy`. Static corruptions (`0 ∈ C`)
   `Cslib.Crypto.Protocols.UC.PKEReady0`, `Cslib.Crypto.Protocols.UC.PKEBackPending0`,
   `Cslib.Crypto.Protocols.UC.PKEBackQ`, `Cslib.Crypto.Protocols.UC.PKEBackR`,
   `Cslib.Crypto.Protocols.UC.PKEState`: typed interface and state of `fpke`.
-* `Cslib.Crypto.Protocols.UC.insertTableIfAbsent`: first-write-wins ciphertext-table insertion.
 * `Cslib.Crypto.Protocols.UC.fpke`, `Cslib.Crypto.Protocols.UC.fpkeWord`: scheme-independent ideal
   public-key encryption functionality and its bit-string specialization.
 * `Cslib.Crypto.Protocols.UC.pkeInputPort`, `Cslib.Crypto.Protocols.UC.pkePartyPort`,
@@ -79,9 +149,6 @@ validity `validMsg` and leakage function `dummy`. Static corruptions (`0 ∈ C`)
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.lookup_insertTableIfAbsent_of_some`,
-  `Cslib.Crypto.Protocols.UC.isSome_lookup_insertTableIfAbsent_self`: immutability and presence
-  properties of `insertTableIfAbsent`.
 * `Cslib.Crypto.Protocols.UC.fpke_isBounded`, `Cslib.Crypto.Protocols.UC.fpke_polyBounded`: zero
   oracle call budget for `fpke`.
 
@@ -146,33 +213,6 @@ inductive PKEBackQ : Type
 inductive PKEBackR : Type
   | pending0 (p : Option PKEBackPending0) | pending1 (p : Option (List Bool × List Bool)) | ack
   deriving DecidableEq, Repr
-
-/-- Insert `(c, m)` into `table` only if `c` has no prior recorded entry, making `table.lookup c`
-immutable once present. -/
-def insertTableIfAbsent (table : List (List Bool × List Bool)) (c m : List Bool) :
-    List (List Bool × List Bool) :=
-  if (table.lookup c).isSome then table else (c, m) :: table
-
-/-- Existing entries in `table` are preserved by `insertTableIfAbsent`. -/
-theorem lookup_insertTableIfAbsent_of_some {table : List (List Bool × List Bool)}
-    {c m : List Bool} (h : table.lookup c = some m) (c' m' : List Bool) :
-    (insertTableIfAbsent table c' m').lookup c = some m := by
-  unfold insertTableIfAbsent
-  split_ifs with hsome
-  · exact h
-  · have hne : (c == c') = false := by
-      cases hEq : (c == c') with
-      | false => rfl
-      | true =>
-        obtain rfl : c = c' := eq_of_beq hEq
-        simp [h] at hsome
-    simp [List.lookup, hne, h]
-
-/-- After `insertTableIfAbsent table c m`, looking up `c` always returns `some _`. -/
-theorem isSome_lookup_insertTableIfAbsent_self (table : List (List Bool × List Bool))
-    (c m : List Bool) : ((insertTableIfAbsent table c m).lookup c).isSome = true := by
-  unfold insertTableIfAbsent
-  split_ifs with hsome <;> simp_all [List.lookup]
 
 /-- Private state of `fpke`. Captures `secParam` and `decryptorCorrupt := decide ((0 : Fin 2) ∈ C)`
 at `init κ C`. -/
@@ -308,106 +348,63 @@ theorem fpke_polyBounded (validMsg : ℕ → List Bool → Bool) (dummy : ℕ �
 /-! ### Total `WordPort` codecs -/
 
 /-- Equivalence presenting `PKENetQ` as `Bool`. -/
-def pkeNetQEquiv : PKENetQ ≃ Bool where
-  toFun | .deliver0 => false | .deliver1 => true
-  invFun | false => .deliver0 | true => .deliver1
-  left_inv x := by cases x <;> rfl
-  right_inv b := by cases b <;> rfl
+port_equiv pkeNetQEquiv : PKENetQ ≃ Bool where
+  | .deliver0 <=> false
+  | .deliver1 <=> true
 
-/-- Equivalence presenting `PKEBackPending0` as a sum of standard encoded types. -/
-def pkeBackPending0Equiv : PKEBackPending0 ≃ Unit ⊕ List Bool ⊕ Unit where
-  toFun | .keyGen => .inl () | .decrypt c => .inr (.inl c) | .decryptRecorded => .inr (.inr ())
-  invFun | .inl () => .keyGen | .inr (.inl c) => .decrypt c | .inr (.inr ()) => .decryptRecorded
-  left_inv x := by cases x <;> rfl
-  right_inv x := by rcases x with ⟨⟩ | _ | ⟨⟩ <;> rfl
+/-- Right-nested sum encoding of `PKEInput` in constructor order. -/
+dec_inductive encPKEInput decPKEInput pkeInputEquiv : PKEInput where
+  | keyGen
+  | encrypt : Decoder.bits, Decoder.bits
+  | decrypt : Decoder.bits
+  | poll
 
-/-- Equivalence presenting `PKEBackQ` as a sum of standard encoded types. -/
-def pkeBackQEquiv : PKEBackQ ≃ Unit ⊕ Unit ⊕ List Bool ⊕ List Bool ⊕ Option (List Bool) where
-  toFun
-    | .readPending0 => .inl () | .readPending1 => .inr (.inl ())
-    | .deliverKeyGen pk => .inr (.inr (.inl pk))
-    | .deliverEncrypt c => .inr (.inr (.inr (.inl c)))
-    | .deliverDecrypt m? => .inr (.inr (.inr (.inr m?)))
-  invFun
-    | .inl () => .readPending0 | .inr (.inl ()) => .readPending1
-    | .inr (.inr (.inl pk)) => .deliverKeyGen pk
-    | .inr (.inr (.inr (.inl c))) => .deliverEncrypt c
-    | .inr (.inr (.inr (.inr m?))) => .deliverDecrypt m?
-  left_inv x := by cases x <;> rfl
-  right_inv x := by rcases x with ⟨⟩ | ⟨⟩ | _ | _ | _ <;> rfl
+/-- Right-nested sum encoding of `PKEOutput` in constructor order. -/
+dec_inductive encPKEOutput decPKEOutput pkeOutputEquiv : PKEOutput where
+  | publicKey : Decoder.bits
+  | ciphertext : Decoder.bits
+  | plaintext : (Decoder.option Decoder.bits)
 
-/-- Equivalence presenting `PKEBackR` as a sum of standard encoded types. -/
-def pkeBackREquiv : PKEBackR ≃ Option PKEBackPending0 ⊕ Option (List Bool × List Bool) ⊕ Unit where
-  toFun | .pending0 p => .inl p | .pending1 p => .inr (.inl p) | .ack => .inr (.inr ())
-  invFun | .inl p => .pending0 p | .inr (.inl p) => .pending1 p | .inr (.inr ()) => .ack
-  left_inv x := by cases x <;> rfl
-  right_inv x := by rcases x with _ | _ | ⟨⟩ <;> rfl
+/-- Right-nested sum encoding of `PKEBackPending0` in constructor order. -/
+dec_inductive encPKEBackPending0 decPKEBackPending0 pkeBackPending0Equiv : PKEBackPending0 where
+  | keyGen
+  | decrypt : Decoder.bits
+  | decryptRecorded
+
+/-- Right-nested sum encoding of `PKEBackQ` in constructor order. -/
+dec_inductive encPKEBackQ decPKEBackQ pkeBackQEquiv : PKEBackQ where
+  | readPending0
+  | readPending1
+  | deliverKeyGen : Decoder.bits
+  | deliverEncrypt : Decoder.bits
+  | deliverDecrypt : (Decoder.option Decoder.bits)
+
+/-- Right-nested sum encoding of `PKEBackR` in constructor order. -/
+dec_inductive encPKEBackR decPKEBackR pkeBackREquiv : PKEBackR where
+  | pending0 : (Decoder.option decPKEBackPending0)
+  | pending1 : (Decoder.option (Decoder.bits.pair Decoder.bits))
+  | ack
 
 /-- Total binary word port for individual `PKEInput` / `PKEOutput` messages. An input is coded as
 a value of `Unit ⊕ (List Bool × List Bool) ⊕ List Bool ⊕ Unit` (key generation, encryption,
 decryption, poll) and an output as a value of `List Bool ⊕ List Bool ⊕ Option (List Bool)` (public
 key, ciphertext, plaintext). -/
-def pkeInputPort : WordPort PKEInput PKEOutput :=
-  let inputEquiv : PKEInput ≃ Unit ⊕ (List Bool × List Bool) ⊕ List Bool ⊕ Unit :=
-    { toFun := fun
-        | .keyGen => .inl () | .encrypt pk m => .inr (.inl (pk, m))
-        | .decrypt c => .inr (.inr (.inl c)) | .poll => .inr (.inr (.inr ()))
-      invFun := fun
-        | .inl () => .keyGen | .inr (.inl (pk, m)) => .encrypt pk m
-        | .inr (.inr (.inl c)) => .decrypt c | .inr (.inr (.inr ())) => .poll
-      left_inv := fun x => by cases x <;> rfl
-      right_inv := fun x => by rcases x with ⟨⟩ | ⟨_, _⟩ | _ | ⟨⟩ <;> rfl }
-  let outputEquiv : PKEOutput ≃ List Bool ⊕ List Bool ⊕ Option (List Bool) :=
-    { toFun := fun
-        | .publicKey pk => .inl pk | .ciphertext c => .inr (.inl c)
-        | .plaintext m? => .inr (.inr m?)
-      invFun := fun
-        | .inl pk => .publicKey pk | .inr (.inl c) => .ciphertext c
-        | .inr (.inr m?) => .plaintext m?
-      left_inv := fun x => by cases x <;> rfl
-      right_inv := fun x => by rcases x with _ | _ | _ <;> rfl }
-  let encIn := encSum encUnit (encSum (encProd encBits encBits) (encSum encBits encUnit))
-  let decIn := Decoder.sum Decoder.unit
-    (Decoder.sum (Decoder.pair Decoder.bits Decoder.bits)
-      (Decoder.sum Decoder.bits Decoder.unit))
-  let encOut := encSum encBits (encSum encBits (encOption encBits))
-  let decOut := Decoder.sum Decoder.bits (Decoder.sum Decoder.bits (Decoder.option Decoder.bits))
-  { query := inputEquiv.toEmbedding.trans encIn
-    queryDecoder := decIn.mapEquiv inputEquiv
-    reply := outputEquiv.toEmbedding.trans encOut
-    replyDecoder := decOut.mapEquiv outputEquiv }
+def pkeInputPort : WordPort PKEInput PKEOutput := .ofDecoder decPKEInput decPKEOutput
 
 /-- Total binary word port for two-party `PKEInput` / `Option PKEOutput` party ports. -/
 abbrev pkePartyPort : WordPort (Fin 2 × PKEInput) (Option PKEOutput) :=
   WordPort.party pkeInputPort
 
 /-- Total binary word port for `pkeProtocol`'s delivery-scheduling network queries. -/
-def pkeNetPort : WordPort PKENetQ Unit where
-  query := pkeNetQEquiv.toEmbedding.trans encBool
-  queryDecoder := Decoder.bool.mapEquiv pkeNetQEquiv
-  reply := encUnit
-  replyDecoder := Decoder.unit
+def pkeNetPort : WordPort PKENetQ Unit :=
+  .ofDecoder (Decoder.bool.mapEquiv pkeNetQEquiv) .unit
 
 /-- Routed real network word port combining corrupted party inputs and delivery queries. -/
 def pkeRealNetPort : WordPort (RoutedNetQ 2 PKEInput PKENetQ) (RoutedNetR PKEOutput Unit) :=
   WordPort.sum pkePartyPort pkeNetPort
 
 /-- Total binary word port for `fpke`'s backdoor interface. -/
-def pkeBackPort : WordPort PKEBackQ PKEBackR :=
-  let encP0 := pkeBackPending0Equiv.toEmbedding.trans (encSum encUnit (encSum encBits encUnit))
-  let decP0 := (Decoder.sum Decoder.unit (Decoder.sum Decoder.bits Decoder.unit)).mapEquiv
-    pkeBackPending0Equiv
-  let encQ := encSum encUnit (encSum encUnit
-    (encSum encBits (encSum encBits (encOption encBits))))
-  let decQ := Decoder.sum Decoder.unit (Decoder.sum Decoder.unit
-    (Decoder.sum Decoder.bits (Decoder.sum Decoder.bits (Decoder.option Decoder.bits))))
-  let encR := encSum (encOption encP0) (encSum (encOption (encProd encBits encBits)) encUnit)
-  let decR := Decoder.sum (Decoder.option decP0)
-    (Decoder.sum (Decoder.option (Decoder.pair Decoder.bits Decoder.bits)) Decoder.unit)
-  { query := pkeBackQEquiv.toEmbedding.trans encQ
-    queryDecoder := decQ.mapEquiv pkeBackQEquiv
-    reply := pkeBackREquiv.toEmbedding.trans encR
-    replyDecoder := decR.mapEquiv pkeBackREquiv }
+def pkeBackPort : WordPort PKEBackQ PKEBackR := .ofDecoder decPKEBackQ decPKEBackR
 
 /-- Routed ideal network word port combining corrupted party inputs and `fpke` backdoor queries. -/
 def pkeIdealNetPort : WordPort (RoutedNetQ 2 PKEInput PKEBackQ) (RoutedNetR PKEOutput PKEBackR) :=

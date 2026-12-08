@@ -50,11 +50,11 @@ theorem translatedPoint_polyTime {α : Type} {enc : α ↪ List Bool}
   have hf := ComputableInPolyTime.fst enc encUnary
   have hi := ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd enc encUnary)
   have hzval : ComputableInPolyTime (fun q : α × ℕ => (z q.1)[q.2]?.getD 0)
-      (encPair enc encUnary) encNat := by
+      (encProd enc encUnary) encNat := by
     simpa only [List.getD_eq_getElem?_getD, Function.comp_apply] using
       ComputableInPolyTime.listGetD_binary 0 (hz.comp hf) hi
   have hyval : ComputableInPolyTime (fun q : α × ℕ => (y q.1)[q.2]?.getD 0)
-      (encPair enc encUnary) encNat := by
+      (encProd enc encUnary) encNat := by
     simpa only [List.getD_eq_getElem?_getD, Function.comp_apply] using
       ComputableInPolyTime.listGetD_binary 0 (hy.comp hf) hi
   have hsum := ComputableInPolyTime.binary_add' hzval hyval

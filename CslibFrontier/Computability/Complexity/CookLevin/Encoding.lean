@@ -73,7 +73,7 @@ theorem computableInPolyTime_featureIndex :
 @[fun_prop]
 theorem computableInPolyTime_inRead :
     ComputableInPolyTime (Feature.inRead (k := k) (State := State))
-      (encOption encBool) encFeature := ComputableInPolyTime.of_finite _
+      (encSilentOption encBool) encFeature := ComputableInPolyTime.of_finite _
 
 /-- Construct an input-head feature from a unary position. -/
 @[fun_prop]
@@ -103,10 +103,10 @@ theorem computableInPolyTime_cell (i : Fin k) (s : Option Bool) :
 @[fun_prop]
 theorem computableInPolyTime_holds :
     ComputableInPolyTime (fun p : ℕ × Feature k State => Var.holds p.1 p.2)
-      (encPair encUnary encFeature) encVar := by
+      (encProd encUnary encFeature) encVar := by
   have h : ComputableInPolyTime
       (fun p : ℕ × Feature k State => Nat.pair 0 (Nat.pair p.1 (featureIndex p.2)))
-      (encPair encUnary encFeature) encUnary := by fun_prop
+      (encProd encUnary encFeature) encUnary := by fun_prop
   exact h.of_enc_eq fun _ => rfl
 
 /-- Construct a certificate variable from its unary index. -/

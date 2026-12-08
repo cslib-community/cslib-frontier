@@ -36,7 +36,7 @@ open Turing.MultiTapeTM ComputableInPolyTime MvPolynomial MvPolynomial.CriticalS
 
 private theorem addressedCoordinate_polyTime {α : Type} {n : α → ℕ} {enc : α ↪ List Bool}
     (harity : ComputableInPolyTime n enc encUnary) :
-    ComputableInPolyTime (fun q : α × ℕ => q.2 % n q.1) (encPair enc encNat) encNat :=
+    ComputableInPolyTime (fun q : α × ℕ => q.2 % n q.1) (encProd enc encNat) encNat :=
   binary_mod' (snd enc encNat) ((unary_to_binary.comp harity).comp (fst enc encNat))
 
 /-- Label the roots of the leading deformation coefficient at coordinate `j % n`, using
@@ -62,7 +62,7 @@ noncomputable def Controlled.wordCoordinateFingerprintLabels {α : Type} {n : α
     (word : α → List Bool) (hword : ComputableInPolyTime word enc encBits) :
     Controlled (fun q : α × ℕ => (MvPolynomial.uniqueAlgEquiv ℤ (Fin 1)).symm
       (wordCoordinateFingerprintLabel (F q.1) (hF q.1) (C.massExponent q.1)
-        (hn q.1) (word q.1) q.2)) (encPair enc encNat) (a + 20) := by
+        (hn q.1) (word q.1) q.2)) (encProd enc encNat) (a + 20) := by
   have hw := fst enc encNat
   have hj := snd enc encNat
   let CQ := C.preprocess (fun q : α × ℕ => q.1) hw
@@ -114,7 +114,7 @@ noncomputable def Controlled.wordCoordinateFingerprintTests {α : Type} {n : α 
     (word : α → List Bool) (hword : ComputableInPolyTime word enc encBits) :
     Controlled (fun q : α × ℕ =>
       wordCoordinateFingerprintTest (F q.1) (hF q.1) (C.massExponent q.1) (hn q.1) (word q.1) q.2)
-      (encPair enc encNat) (a + 20) :=
+      (encProd enc encNat) (a + 20) :=
   (C.wordCoordinateFingerprintLabels E hn hdpos hF hd word hword).onCoordinate
     (C.arity_computable.comp (fst enc encNat)) (fun q => ⟨q.2 % n q.1, Nat.mod_lt _ (hn q.1)⟩)
     (addressedCoordinate_polyTime C.arity_computable)
@@ -166,7 +166,7 @@ noncomputable def Controlled.indexedCoordinateEquations {α : Type} {n : α → 
     (hn : ∀ w, 0 < n w) (hdpos : ∀ w, 1 ≤ d w)
     (hF : ∀ w, (F w).totalDegree ≤ d w + 1) (hd : ComputableInPolyTime d enc encNat) :
     Controlled (fun q : α × ℕ => indexedCoordinateEquation (F q.1) (hF q.1) (hn q.1) q.2)
-      (encPair enc encNat) (a + 18) := by
+      (encProd enc encNat) (a + 18) := by
   let i (q : α × ℕ) : Fin (n q.1) := ⟨q.2 % n q.1, Nat.mod_lt _ (hn q.1)⟩
   have hw := fst enc encNat
   have hi := addressedCoordinate_polyTime C.arity_computable

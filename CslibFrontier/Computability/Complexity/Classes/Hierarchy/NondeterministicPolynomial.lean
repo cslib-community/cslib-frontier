@@ -28,9 +28,8 @@ polynomial padding (`Cslib.Complexity.NTIME_pow_mul_subset_of_subset`), which pr
 `a * (k + 2)`, and every class at a degree `a * j` with `j ≥ 3 * a + 2` collapses to the class at
 degree `D = a * (3 * a + 2)`. This contradicts the coarse hierarchy obtained by lazy
 diagonalization (`Cslib.Complexity.NTIME_succ_pow_ssubset_NTIME_succ_pow_of_le`), which separates
-degree `D` from degree `6 * D + 14`. Unlike the deterministic case
-(`Cslib.Complexity.DTIME_pow_ssubset_DTIME_pow`), the linear degree `a = 1` needs no separate
-argument: the transfer already loses a degree, and the amplification absorbs it.
+degree `D` from degree `6 * D + 14`. The same argument covers the linear degree `a = 1`:
+the transfer already loses a degree, and the amplification absorbs it.
 
 The hierarchy is a classical consequence of the nondeterministic time hierarchy theorem
 [Arora and Barak, Theorem 3.3][AroraBarak07]. The proof combines native polynomial padding with the

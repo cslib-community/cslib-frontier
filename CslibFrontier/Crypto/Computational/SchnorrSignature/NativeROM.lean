@@ -61,22 +61,22 @@ noncomputable def schnorrROMSign (n : ℕ) (d : F.Desc) (m : ℕ) (sk msg : List
   let r ← ProbOracleComp.sample (F.sampleExp n d)
   let nonce := (r % F.order d).bits
   let t := F.schnorrCommitBits (d, nonce)
-  let c ← List.take m <$> ProbOracleComp.query ((), encPair encBits encBits (msg, t))
-  return encPair encBits encBits (t, F.schnorrRespondBits (d, sk, nonce, c))
+  let c ← List.take m <$> ProbOracleComp.query ((), encProd encBits encBits (msg, t))
+  return encProd encBits encBits (t, F.schnorrRespondBits (d, sk, nonce, c))
 
 /-- Decode the signature with the existing total pair decoder, hash its message/commitment point,
 and invoke the sole native verifier. Only the first `m` reply bits are read. -/
 def schnorrROMVerify (d : F.Desc) (m : ℕ) (pk msg sig : List Bool) :
     WordOracleComp Unit Bool := do
   let tz := (Decoder.bits.pair Decoder.bits).decode sig
-  let c ← List.take m <$> ProbOracleComp.query ((), encPair encBits encBits (msg, tz.1))
+  let c ← List.take m <$> ProbOracleComp.query ((), encProd encBits encBits (msg, tz.1))
   return F.schnorrSigVerifyBits (d, pk, msg, tz, c)
 
 /-- The actual signer is uniformly strict oracle-PPT in the full security parameter, group
 description, challenge width, secret key and message. Both numeric parameters are unary. -/
 theorem isOraclePPTOn_schnorrROMSign :
     IsOraclePPTOn
-      (encPair encUnary (encPair F.encDesc (encPair encUnary (encPair encBits encBits)))) encBits
+      (encProd encUnary (encProd F.encDesc (encProd encUnary (encProd encBits encBits)))) encBits
       (fun p : ℕ × F.Desc × ℕ × List Bool × List Bool =>
         F.schnorrROMSign p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2) := by
   ppt [PrimeOrderGroupFamily.schnorrROMSign]
@@ -85,7 +85,7 @@ theorem isOraclePPTOn_schnorrROMSign :
 width, public key, message and signature word, for every external oracle reply. -/
 theorem isOraclePPTOn_schnorrROMVerify :
     IsOraclePPTOn
-      (encPair F.encDesc (encPair encUnary (encPair encBits (encPair encBits encBits)))) encBool
+      (encProd F.encDesc (encProd encUnary (encProd encBits (encProd encBits encBits)))) encBool
       (fun p : F.Desc × ℕ × List Bool × List Bool × List Bool =>
         F.schnorrROMVerify p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2) := by
   have := (Decoder.bits.pair Decoder.bits).computableInPolyTime
@@ -105,7 +105,7 @@ theorem runWith_schnorrROMSign (n : ℕ) (x : ZMod (F.order d)) (u : F.Carrier d
       ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).bind fun r =>
         (OracleComp.runWith reply ((F.schnorrWordROMScheme d hm).sign (x, u) msg
           (F.encode d (r • F.generator d), r)) state).map
-            (Prod.map (encPair encBits encBits) id) := by
+            (Prod.map (encProd encBits encBits) id) := by
   unfold schnorrROMSign
   rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, PMF.bind_map, PMF.bind_map]
   congr 1 with r : 1
@@ -148,7 +148,7 @@ theorem closeTo_runWith_schnorrROMSign (n : ℕ) (x : ZMod (F.order d)) (u : F.C
     CloseTo
       (((F.schnorrWordROMScheme d hm).signCoins (x, u) msg).bind fun coins =>
         (OracleComp.runWith reply ((F.schnorrWordROMScheme d hm).sign (x, u) msg coins)
-          state).map (Prod.map (encPair encBits encBits) id))
+          state).map (Prod.map (encProd encBits encBits) id))
       (ProbOracleComp.runWith
         (fun (q : Unit × List Bool) st => (reply q.2 st).map (Prod.map List.ofFn id))
         (F.schnorrROMSign n d m (F.encScalar d x) msg) state)
@@ -157,7 +157,7 @@ theorem closeTo_runWith_schnorrROMSign (n : ℕ) (x : ZMod (F.order d)) (u : F.C
   have h := (F.closeTo_uniform_sampleExp n d).bind_left fun r =>
     (OracleComp.runWith reply ((F.schnorrWordROMScheme d hm).sign (x, u) msg
       (F.encode d (r • F.generator d), r)) state).map
-        (Prod.map (encPair encBits encBits) id)
+        (Prod.map (encProd encBits encBits) id)
   simpa only [schnorrWordROMScheme, fiatShamir, schnorrWordSigma, schnorrBitSigma, schnorr,
     linear, PMF.bind_map, PMF.map_comp, Function.comp_def, Prod.map_apply, id_eq,
     LinearMap.toSpanSingleton_apply] using h

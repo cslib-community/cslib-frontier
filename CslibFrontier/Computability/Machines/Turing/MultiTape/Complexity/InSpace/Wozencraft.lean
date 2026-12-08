@@ -59,8 +59,8 @@ theorem bitWith_inSpace {encContext : Context ↪ List Bool}
     {mul : Context → List Bool → List Bool → List Bool}
     (hmul : ComputableInSpace
       (fun p : Context × List Bool × List Bool => mul p.1 p.2.1 p.2.2)
-      (encPair encContext (encPair (encList encBool) (encList encBool))) (encList encBool)
-      (fun p => (encPair encContext (encPair (encList encBool) (encList encBool)) p).length)) :
+      (encProd encContext (encProd (encList encBool) (encList encBool))) (encList encBool)
+      (fun p => (encProd encContext (encProd (encList encBool) (encList encBool)) p).length)) :
     ComputableInSpace
       (fun p : BitInput Context =>
         wozencraftBitWith (mul p.context) p.point p.evaluation p.half p.bit)

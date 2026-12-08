@@ -23,7 +23,7 @@ hypothesis `Interpreter.CutHyp` at the scales `v ^ H` with `H = 16 h`, `h ≥ 17
 `v` with `(lg v) ^ (C a) ≤ v`, no nontrivial commutative `A`-algebra has an accelerator of size
 `v ^ a` at the scale `v` (`Interpreter.HasAcc`). The proof has four parts:
 
-* reduce to a finite field, using `Cslib.finite_of_finiteType_int`;
+* reduce to a finite field, using `Cslib.finite_quotient_of_finiteType_int`;
 * over a finite ring the powers `c ^ 2 ^ j` are periodic;
 * lift the accelerator to all scales with `Interpreter.prop_next`;
 * contradict the diagonal program `Interpreter.diagF`.
@@ -57,21 +57,11 @@ private theorem thm_noacc_finite_field [Algebra.FiniteType ℤ A] [Nontrivial R]
   have h1 : IsAccT θ H v t K' B D := by
     rw [← hK'] at h
     exact h.of_map Subtype.val_injective
-  have f1 : (Int.castRingHom A).FiniteType := by
-    rw [← algebraMap_int_eq, RingHom.finiteType_algebraMap]
-    infer_instance
-  have f2 : (algebraMap A S).FiniteType := by
-    rw [RingHom.finiteType_algebraMap]
-    exact .adjoin_of_finite K.consts_finite
+  have hS : Algebra.FiniteType A S := .adjoin_of_finite K.consts_finite
+  have : Algebra.FiniteType ℤ S := .trans (S := A) inferInstance hS
   obtain ⟨I, hI⟩ := Ideal.exists_maximal S
-  have f3 : (Ideal.Quotient.mk I).FiniteType :=
-      RingHom.FiniteType.of_surjective _ Ideal.Quotient.mk_surjective
-  have f4 : (Int.castRingHom (S ⧸ I)).FiniteType := by
-    have := (f3.comp f2).comp f1
-    rwa [Subsingleton.elim (((Ideal.Quotient.mk I).comp (algebraMap A S)).comp (Int.castRingHom A))
-      (Int.castRingHom (S ⧸ I))] at this
   let _ : Field (S ⧸ I) := Ideal.Quotient.field I
-  refine ⟨S ⧸ I, inferInstance, inferInstance, finite_of_finiteType_int _ f4,
+  refine ⟨S ⧸ I, inferInstance, inferInstance, finite_quotient_of_finiteType_int I,
       K'.map (Ideal.Quotient.mkₐ A I), h1.map _, ?_, ?_⟩
   · rw [KT.nds_map, ← hK', KT.nds_map]
   · rw [KT.ht_map, ← hK', KT.ht_map]
@@ -123,13 +113,8 @@ private theorem thm_noacc_diagonal {h : ℕ} (hh : 17 ≤ h)
   have pu : ∀ a, v ^ (a + 1) = v * v ^ a := pow_succ' v
   obtain ⟨pbig, ppos⟩ := scale_bounds hv4
   set nB := (K.expand B').nds with hnB
-  have hnB1 : nB ≤ K.nds * (2 * X) := (KT.nds_expand B' K).trans (Nat.mul_le_mul_left _ (by omega))
-  have hnBX : ∀ c, c * X ^ 2 ≤ 1000 * X ^ 3 → nB * (c * X) ≤ 2 * v ^ 2 := by
-    intro c hc
-    calc nB * (c * X) ≤ K.nds * (2 * X) * (c * X) := Nat.mul_le_mul_right _ hnB1
-      _ = K.nds * (2 * (c * X ^ 2)) := by ring
-      _ ≤ v * (2 * v) := Nat.mul_le_mul hK (by omega)
-      _ = 2 * v ^ 2 := by ring
+  have hnBX : ∀ c, c * X ^ 2 ≤ 1000 * X ^ 3 → nB * (c * X) ≤ 2 * v ^ 2 := fun c hc =>
+    nds_expand_mul_le (m := 1) (hK.trans_eq (pow_one v).symm) (by omega) hXv hc
   have hJX : J + 1 ≤ X := by omega
   -- the program
   set g : Fm := gt red J B' K [] with hg
@@ -164,28 +149,21 @@ private theorem thm_noacc_diagonal {h : ℕ} (hh : 17 ≤ h)
     · obtain ⟨c, hc⟩ := hq.lk
       rw [List.nil_append, hc, hc, hred]
     · exact hq.inB (lt_of_lt_of_le (hM i) (le_max_right _ _))
-  have hqs : ∀ q ∈ (K.expand B').budg J, q.1.ht ≤ K.ht + B' + J + 1 ∧ q.1.nds ≤ nB * (J + 1) := by
-    intro q hq
-    have h1 := KT.ht_budg hq
-    have h2 := KT.ht_expand B' K
-    exact ⟨by omega, KT.nds_budg hq⟩
-  have hn4 : 4 * (nB * (J + 1)) ≤ 2 * v ^ 2 := by
-    have := hnBX 4 (by omega)
-    calc 4 * (nB * (J + 1)) ≤ 4 * (nB * X) := Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ hJX)
-      _ = nB * (4 * X) := by ring
-      _ ≤ _ := this
+  have hqs : ∀ q ∈ (K.expand B').budg J, q.1.ht ≤ K.ht + B' + J + 1 ∧ q.1.nds ≤ nB * (J + 1) :=
+    fun _ hq => budg_expand_bounds hq
+  have hn4 : 4 * (nB * (J + 1)) ≤ v ^ 3 :=
+    mul_nds_expand_mul_le (m := 1) (hK.trans_eq (pow_one v).symm) (by omega) hJX hXv (by omega)
   have hsz : ∀ q ∈ (K.expand B').budg J, (zq p p q.1).size ≤ v ^ (16 * h - 32) := by
     intro q hq
-    have h1 := Bt.size_enc q.1
+    have h1 := size_zq_le p p q.1
     have h2 := (hqs q hq).2
-    have s1 : v ^ 2 ≤ v ^ (4 * h + 1) := Nat.pow_le_pow_right hv1 (by omega)
+    have s1 : v ^ 3 ≤ v ^ (4 * h + 1) := Nat.pow_le_pow_right hv1 (by omega)
     have s2 : sW + 10 ≤ v ^ (4 * h + 1) := by
       calc sW + 10 ≤ v ^ 1 := by rw [pow_one]; omega
         _ ≤ _ := Nat.pow_le_pow_right hv1 (by omega)
     have s3 := pbig (4 * h + 1)
     have s4 : v ^ (4 * h + 1 + 1) ≤ v ^ (16 * h - 32) := Nat.pow_le_pow_right hv1 (by omega)
-    simp only [zq, Tree.size]
-    rw [← hsW]
+    rw [← hsW] at h1
     omega
   -- its runs
   obtain ⟨lg, eg, rg⟩ := hgev p
@@ -223,8 +201,8 @@ private theorem thm_noacc_diagonal {h : ℕ} (hh : 17 ≤ h)
     refine Plain.of_le pl ?_
     have hht := KT.ht_expand B' K
     have m1 : 1000 + 100 * ((K.expand B').ht + J + 1) + 2 ≤ v := by omega
-    have m2 : 40 * (nB * (J + 1)) ≤ 20 * v ^ 2 := by omega
-    have m3 : v ^ 2 ≤ v ^ (16 * h - 16) := Nat.pow_le_pow_right hv1 (by omega)
+    have m2 : 40 * (nB * (J + 1)) ≤ 10 * v ^ 3 := by omega
+    have m3 : v ^ 3 ≤ v ^ (16 * h - 16) := Nat.pow_le_pow_right hv1 (by omega)
     have m4 := pbig (16 * h - 16)
     have m5 : 16 * h - 15 = 16 * h - 16 + 1 := by omega
     have m6 : 1 ≤ v ^ (16 * h - 16) := ppos _

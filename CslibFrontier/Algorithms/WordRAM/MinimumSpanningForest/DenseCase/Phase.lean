@@ -243,7 +243,7 @@ theorem realizes_ftPhaseProg : Realizes .exact
 
 /-- The cells a phase may change: the Fibonacci heap block, the auxiliary block and the reserved
 slice of the selection buffer. -/
-private abbrev ftWorkSet (n selLen0 : ℕ) (ctx : FTCtx) : Set ℕ :=
+@[region_simps] private def ftWorkSet (n selLen0 : ℕ) (ctx : FTCtx) : Set ℕ :=
   Set.Ico ctx.fhBase (ctx.fhBase + (9 * n + 5)) ∪ Set.Ico ctx.auxBase (ctx.auxBase + 5 * n) ∪
     Set.Ico (ctx.selBufBase + selLen0) (ctx.selBufBase + selLen0 + n)
 
@@ -421,19 +421,12 @@ private theorem ftPhaseBody_spec {w n K mRef selLen0 : ℕ} {ctx : FTCtx}
       fun _ hx => by rw [hvis0] at hx; simp at hx,
       fun c => absurd c.isLt (by omega)⟩
   -- Stage 2: grow a tree from every root not yet in a tree.
-  obtain ⟨hsafe₂, hv₂, hc₂, hmod₂, hinv₂⟩ :=
-    iterate_potential_spec ftTreeStep ftTreeStepSafe w ctx 0 ctx.n
-    (FTTreeLoopInv w n K selLen0 hs.hn hs.hK ctx es s₁) (fun k _ t => phasePot ctx n mRef k t.mem)
-    (ftWorkSet n selLen0 ctx) (fun k hk acc t h => by
-      obtain ⟨hsafe, c, hft⟩ := ftTreeStep_spec hs₁' hk h
-      obtain ⟨hv, hc, hm, hinv, hpot⟩ := framedTriple_iff_realization.mp hft
-      exact ⟨hsafe, hv, by omega, hm, hinv⟩)
-    ⟨0, 0, selLen0⟩ s₁ ⟨rfl, rfl, hwf₁, .refl _ _, hinv₁, habs₁.trans hfh_empty,
-      hpot₁.trans hfh_pot, [], hphase₀⟩
-  have hft₂ : FramedTriple w s₁ (iterate ftTreeStep ctx ctx.n ⟨0, 0, selLen0⟩)
-      (phasePot ctx n mRef 0 s₁.mem) (ftWorkSet n selLen0 ctx)
-      (FTTreeLoopInv w n K selLen0 hs.hn hs.hK ctx es s₁ ctx.n) :=
-    framedTriple_iff_realization.mpr ⟨hv₂, by omega, hmod₂, hinv₂⟩
+  obtain ⟨hsafe₂, hft₂⟩ := FramedTriple.iterate_state_potential (B := 0) (body := ftTreeStep)
+    (safe := ftTreeStepSafe) (d := ctx) (n := ctx.n) (a₀ := ⟨0, 0, selLen0⟩)
+    (S := ftWorkSet n selLen0 ctx) (Q := FTTreeLoopInv w n K selLen0 hs.hn hs.hK ctx es s₁ ctx.n)
+    (fun k _ t => phasePot ctx n mRef k t.mem) (FTTreeLoopInv w n K selLen0 hs.hn hs.hK ctx es s₁)
+    ⟨rfl, rfl, hwf₁, .refl _ _, hinv₁, habs₁.trans hfh_empty, hpot₁.trans hfh_pot, [], hphase₀⟩
+    (fun _ hk _ _ h _ => ftTreeStep_spec hs₁' hk h) fun _ _ h _ => h
   obtain ⟨res₂, s₂, -, hs₂, h₂, -, -, hfr₂, hwf₂, hmod₂, -, -, -, sel, hphF⟩ := hft₂.exists_eq
   have hvis_univ : visitedSet ctx.auxBase n ctx.n s₂.mem = Finset.univ := by
     ext v; simp only [mem_visitedSet, Finset.mem_univ, iff_true]

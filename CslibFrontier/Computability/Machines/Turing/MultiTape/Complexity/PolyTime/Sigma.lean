@@ -39,7 +39,7 @@ its index and code. The encoded words are the same. -/
 theorem sigmaView (encI : ι ↪ List Bool) (e : γ ↪ List Bool) (code : ∀ i, β i → γ)
     (h : ∀ i b, enc i b = e (code i b)) :
     ComputableInPolyTime (fun x : Σ i, β i => (x.1, code x.1 x.2)) (encSigma encI enc)
-      (encPair encI e) :=
+      (encProd encI e) :=
   (ComputableInDegree.sigmaView encI e code h).computableInPolyTime
 
 /-- The index of a dependent pair, under any family of encodings. -/

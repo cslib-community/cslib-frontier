@@ -51,16 +51,16 @@ private theorem depthInterpretation_eq_gateDepth (op : Op) (f : ℕ → ℕ) :
   cases op <;> simp [depthInterpretation, gateDepth, Fin.foldl_succ]
 
 private theorem computableInPolyTime_gateDepth :
-    ComputableInPolyTime gateDepth (encPair encOp (encPair encUnary encUnary))
+    ComputableInPolyTime gateDepth (encProd encOp (encProd encUnary encUnary))
       encUnary := by
   have hc := (of_finite (encIn := encOp) (encOut := encBool) fun
-    | .const _ => true | _ => false).comp (fst encOp (encPair encUnary encUnary))
+    | .const _ => true | _ => false).comp (fst encOp (encProd encUnary encUnary))
   have hn := (of_finite (encIn := encOp) (encOut := encBool) fun
-    | .not => true | _ => false).comp (fst encOp (encPair encUnary encUnary))
+    | .not => true | _ => false).comp (fst encOp (encProd encUnary encUnary))
   have ha : ComputableInPolyTime (fun p : Op × ℕ × ℕ => p.2.1 + 1)
-      (encPair encOp (encPair encUnary encUnary)) encUnary := by fun_prop
+      (encProd encOp (encProd encUnary encUnary)) encUnary := by fun_prop
   have hab : ComputableInPolyTime (fun p : Op × ℕ × ℕ => max p.2.1 p.2.2 + 1)
-      (encPair encOp (encPair encUnary encUnary)) encUnary := by fun_prop
+      (encProd encOp (encProd encUnary encUnary)) encUnary := by fun_prop
   convert hc.ite (const 1) (hn.ite ha hab) using 1
   funext ⟨op, a, b⟩
   cases op <;> rfl
@@ -69,9 +69,9 @@ private theorem computableInPolyTime_depthStep :
     ComputableInPolyTime (fun p : List ℕ × (Op × List ℕ) =>
       p.1 ++ [depthInterpretation (σ := signature) 1 p.2.1 fun a =>
         p.2.2[a.val]?.elim 0 (p.1.getD · 0)])
-      (encPair (encList encUnary) encGate) (encList encUnary) := by
+      (encProd (encList encUnary) encGate) (encList encUnary) := by
   have hargs (i : ℕ) : ComputableInPolyTime (fun p : List ℕ × (Op × List ℕ) =>
-      p.2.2[i]?.elim 0 (p.1.getD · 0)) (encPair (encList encUnary) encGate) encUnary :=
+      p.2.2[i]?.elim 0 (p.1.getD · 0)) (encProd (encList encUnary) encGate) encUnary :=
     optionElimWithInput (getElem? (snd _ _).snd' (const i)) (const 0)
       (listGetD_binary 0 (fst _ _).fst' (snd _ _))
   have hvalue := computableInPolyTime_gateDepth.comp
@@ -123,11 +123,11 @@ theorem computableInPolyTime_depthCode {α : Type} {input : α ↪ List Bool}
     growth_poly
   have hget : ComputableInPolyTime
       (fun p : (List ℕ × ℕ) × ℕ => p.1.1.getD p.2 0)
-      (encPair (encPair (encList encUnary) encUnary) encNat) encUnary :=
-    listGetD_binary 0 (fst (encPair (encList encUnary) encUnary) encNat).fst' (snd _ _)
+      (encProd (encProd (encList encUnary) encUnary) encNat) encUnary :=
+    listGetD_binary 0 (fst (encProd (encList encUnary) encUnary) encNat).fst' (snd _ _)
   have hstep : ComputableInPolyTime
       (fun p : (List ℕ × ℕ) × ℕ => max p.1.2 (p.1.1.getD p.2 0))
-      (encPair (encPair (encList encUnary) encUnary) encNat) encUnary := by fun_prop
+      (encProd (encProd (encList encUnary) encUnary) encNat) encUnary := by fun_prop
   exact foldlWith_of_bounded_growth (encA := encNat) (encB := encUnary)
     (step := fun table depth i => max depth (table.getD i 0))
     htable hcode.snd' (const 0) hstep hbound

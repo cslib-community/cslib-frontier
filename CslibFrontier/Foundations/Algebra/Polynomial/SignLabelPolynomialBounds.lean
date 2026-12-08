@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Algebra.Polynomial.SignLabelPolynomial
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffNorm1
 public import Mathlib.Data.Nat.Size
 import CslibFrontier.Foundations.Algebra.Polynomial.DyadicSignProductBounds
+import Mathlib.Tactic.ComputeDegree
 
 /-!
 # Uniform size bounds for integer sign labels
@@ -30,6 +31,60 @@ namespace Polynomial
 
 open Finset
 
+private theorem coeffNorm1_sq_le_two_pow {q : ℤ[X]} {k : ℕ} (hq : q.coeffNorm1 ≤ 2 ^ k) :
+    (q ^ 2).coeffNorm1 ≤ 2 ^ (2 * k) :=
+  (coeffNorm1_pow_le q 2).trans
+    ((Nat.pow_le_pow_left hq 2).trans_eq (by rw [← pow_mul, Nat.mul_comm]))
+
+private theorem coeffNorm1_add_le_two_pow {p q : ℤ[X]} {a b k : ℕ}
+    (hp : p.coeffNorm1 ≤ 2 ^ a) (hq : q.coeffNorm1 ≤ 2 ^ b) (ha : a ≤ k) (hb : b ≤ k) :
+    (p + q).coeffNorm1 ≤ 2 ^ (k + 1) :=
+  (coeffNorm1_add_le p q).trans
+    ((Nat.add_le_add (hp.trans (Nat.pow_le_pow_right (by decide) ha))
+      (hq.trans (Nat.pow_le_pow_right (by decide) hb))).trans_eq (by rw [pow_succ, Nat.mul_two]))
+
+private theorem coeffNorm1_sub_le_two_pow {p q : ℤ[X]} {a b k : ℕ}
+    (hp : p.coeffNorm1 ≤ 2 ^ a) (hq : q.coeffNorm1 ≤ 2 ^ b) (ha : a ≤ k) (hb : b ≤ k) :
+    (p - q).coeffNorm1 ≤ 2 ^ (k + 1) := by
+  rw [sub_eq_add_neg]
+  exact coeffNorm1_add_le_two_pow hp (by rwa [coeffNorm1_neg]) ha hb
+
+private theorem prod_bounds {ι : Type*} (s : Finset ι) (f : ι → ℤ[X]) {K H : ℕ}
+    (hf : ∀ i ∈ s, (f i).natDegree ≤ K ∧ (f i).coeffNorm1 ≤ 2 ^ H) :
+    (∏ i ∈ s, f i).natDegree ≤ s.card * K ∧ (∏ i ∈ s, f i).coeffNorm1 ≤ 2 ^ (s.card * H) :=
+  ⟨(natDegree_prod_le s f).trans
+      ((sum_le_sum fun i hi => (hf i hi).1).trans_eq
+        (by simp only [sum_const, nsmul_eq_mul, Nat.cast_id])),
+    (coeffNorm1_prod_le s f).trans ((prod_le_prod fun i hi => (hf i hi).2).trans_eq
+      (by rw [prod_const, ← pow_mul, Nat.mul_comm]))⟩
+
+private theorem mul_prod_erase_bounds {k : ℕ} (i : Fin k) (q : ℤ[X]) (d : Fin k → ℤ[X])
+    {K H₁ H₂ : ℕ} (hqD : q.natDegree ≤ K) (hqN : q.coeffNorm1 ≤ 2 ^ H₁)
+    (hd : ∀ j, (d j).natDegree ≤ K ∧ (d j).coeffNorm1 ≤ 2 ^ H₂) (hH : H₂ ≤ H₁) :
+    (q * ∏ j ∈ univ.erase i, d j).natDegree ≤ k * K ∧
+      (q * ∏ j ∈ univ.erase i, d j).coeffNorm1 ≤ 2 ^ (k * H₁) := by
+  have ⟨hpD, hpN⟩ := prod_bounds (univ.erase i) d fun j _ => hd j
+  have hcard : (univ.erase i).card + 1 = k := by
+    rw [card_erase_of_mem (mem_univ i), card_univ, Fintype.card_fin]
+    exact Nat.sub_add_cancel (Fin.pos i)
+  refine ⟨natDegree_mul_le.trans ((Nat.add_le_add hqD hpD).trans_eq ?_),
+    (coeffNorm1_mul_le _ _).trans ((Nat.mul_le_mul hqN hpN).trans ?_)⟩
+  · rw [Nat.add_comm, ← Nat.add_one_mul, hcard]
+  · rw [← pow_add]
+    exact Nat.pow_le_pow_right (by decide)
+      ((Nat.add_le_add_left (Nat.mul_le_mul_left _ hH) _).trans_eq
+        (by rw [Nat.add_comm, ← Nat.add_one_mul, hcard]))
+
+private theorem sq_sub_four_mul_bounds {P Q : ℤ[X]} {D a c : ℕ}
+    (hPD : P.natDegree ≤ D) (hQD : Q.natDegree ≤ 2 * D)
+    (hPN : P.coeffNorm1 ≤ 2 ^ a) (hQN : Q.coeffNorm1 ≤ 2 ^ c) (hac : 2 * a ≤ c + 2) :
+    (P ^ 2 - C (4 : ℤ) * Q).natDegree ≤ 2 * D ∧
+      (P ^ 2 - C (4 : ℤ) * Q).coeffNorm1 ≤ 2 ^ (c + 3) := by
+  refine ⟨by compute_degree!,
+    coeffNorm1_sub_le_two_pow (coeffNorm1_sq_le_two_pow hPN) ?_ hac le_rfl⟩
+  exact (coeffNorm1_C_mul_le 4 Q).trans ((Nat.mul_le_mul_left 4 hQN).trans_eq
+    (by rw [show (4 : ℕ) = 2 ^ 2 from rfl, ← pow_add, Nat.add_comm 2]))
+
 private theorem dyadicSignProduct_sum_sub_comp_bounds (B s : ℕ) (g : ℤ[X]) {D b : ℕ}
     (hD : g.natDegree ≤ D) (hb : g.coeffNorm1 ≤ 2 ^ b) :
     let p := dyadicSignProduct B s
@@ -41,16 +96,13 @@ private theorem dyadicSignProduct_sum_sub_comp_bounds (B s : ℕ) (g : ℤ[X]) {
     ((a + a').natDegree ≤ K ∧ (a + a').coeffNorm1 ≤ 2 ^ (H + 1)) ∧
       ((a - a').natDegree ≤ K ∧ (a - a').coeffNorm1 ≤ 2 ^ (H + 1)) := by
   intro p a a' n K H
-  have hp : a.natDegree ≤ K ∧ a.coeffNorm1 ≤ 2 ^ H :=
+  have ⟨hpD, hpN⟩ : a.natDegree ≤ K ∧ a.coeffNorm1 ≤ 2 ^ H :=
     dyadicSignProduct_comp_bounds B s g hD hb
-  have hn : a'.natDegree ≤ K ∧ a'.coeffNorm1 ≤ 2 ^ H :=
+  have ⟨hnD, hnN⟩ : a'.natDegree ≤ K ∧ a'.coeffNorm1 ≤ 2 ^ H :=
     dyadicSignProduct_comp_bounds B s (-g)
       (by simpa only [natDegree_neg] using hD) (by simpa only [coeffNorm1_neg] using hb)
-  have hsum := (Nat.add_le_add hp.2 hn.2).trans_eq
-    (show 2 ^ H + 2 ^ H = 2 ^ (H + 1) by rw [pow_succ, Nat.mul_two])
-  exact ⟨⟨(natDegree_add_le _ _).trans (max_le hp.1 hn.1),
-      (coeffNorm1_add_le _ _).trans hsum⟩,
-    ⟨(natDegree_sub_le _ _).trans (max_le hp.1 hn.1), (coeffNorm1_sub_le _ _).trans hsum⟩⟩
+  exact ⟨⟨by compute_degree!, coeffNorm1_add_le_two_pow hpN hnN le_rfl le_rfl⟩,
+    ⟨by compute_degree!, coeffNorm1_sub_le_two_pow hpN hnN le_rfl le_rfl⟩⟩
 
 /-- A degree bound for the integer label of `m` tests of degree at most `D`. -/
 @[expose] def signLabelDegreeBound (m B D : ℕ) : ℕ :=
@@ -83,69 +135,34 @@ theorem signLabelPolynomial_bounds {m : ℕ} (B : ℕ) (g : Fin m → ℤ[X])
       ((d i).natDegree ≤ K ∧ (d i).coeffNorm1 ≤ 2 ^ (H + 1)) ∧
       ((a i - a' i).natDegree ≤ K ∧ (a i - a' i).coeffNorm1 ≤ 2 ^ (H + 1)) :=
     dyadicSignProduct_sum_sub_comp_bounds B (m + 1) (g i) (hD i) (hb i)
-  have hdouble (k : ℕ) : 2 ^ k + 2 ^ k = 2 ^ (k + 1) := by rw [pow_succ, Nat.mul_two]
-  have hDen (i : Fin m) : (d i).natDegree ≤ K ∧ (d i).coeffNorm1 ≤ 2 ^ (H + 1) :=
-    (hFactors i).1
   have hDev (i : Fin m) : (dev i).natDegree ≤ K ∧ (dev i).coeffNorm1 ≤ 2 ^ (H + 2) := by
-    obtain ⟨hsubDegree, hsubNorm⟩ := (hFactors i).2
+    have ⟨⟨hdD, hdN⟩, ⟨hsD, hsN⟩⟩ := hFactors i
     have ht : (target i : ℤ).natAbs ≤ 1 := by cases target i <;> decide
-    refine ⟨(natDegree_sub_le _ _).trans (max_le hsubDegree
-      ((natDegree_C_mul_le _ _).trans (hDen i).1)), ?_⟩
     have hct := (coeffNorm1_C_mul_le (target i : ℤ) (d i)).trans
-      ((Nat.mul_le_mul ht (hDen i).2).trans_eq (Nat.one_mul _))
-    exact (coeffNorm1_sub_le _ _).trans
-      ((Nat.add_le_add hsubNorm hct).trans_eq (hdouble (H + 1)))
-  have hProd (I : Finset (Fin m)) :
-      (∏ i ∈ I, d i).natDegree ≤ m * K ∧ (∏ i ∈ I, d i).coeffNorm1 ≤ 2 ^ (m * (H + 1)) := by
-    have hI : I.card ≤ m := by simpa only [Fintype.card_fin] using I.card_le_univ
-    constructor
-    · refine (natDegree_prod_le _ _).trans (le_trans ?_ (Nat.mul_le_mul_right K hI))
-      simpa only [sum_const, nsmul_eq_mul, Nat.cast_id] using
-        sum_le_sum (fun i (_ : i ∈ I) => (hDen i).1)
-    · refine (coeffNorm1_prod_le _ _).trans ((prod_le_prod fun i _ => (hDen i).2).trans ?_)
-      rw [prod_const, ← pow_mul, Nat.mul_comm (H + 1) I.card]
-      exact Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_right _ hI)
-  have hE (i : Fin m) : (e i).natDegree ≤ (m + 1) * K ∧ (e i).coeffNorm1 ≤ 2 ^ L := by
-    have hp := hProd (univ.erase i)
-    refine ⟨natDegree_mul_le.trans ((Nat.add_le_add (hDev i).1 hp.1).trans_eq (by
-      rw [Nat.add_mul, Nat.one_mul, Nat.add_comm])), ?_⟩
-    refine (coeffNorm1_mul_le _ _).trans ((Nat.mul_le_mul (hDev i).2 hp.2).trans ?_)
-    rw [← pow_add]
-    exact Nat.pow_le_pow_right (by decide) (by
-      calc
-        H + 2 + m * (H + 1) ≤ H + 2 + m * (H + 2) :=
-          Nat.add_le_add_left (Nat.mul_le_mul_left m (by omega)) _
-        _ = L := by
-          dsimp only [L]
-          rw [Nat.add_mul, Nat.one_mul, Nat.add_comm])
-  have hPdeg : P.natDegree ≤ (m + 1) * K :=
-    (hProd univ).1.trans (Nat.mul_le_mul_right K (Nat.le_succ m))
-  have hPnorm : P.coeffNorm1 ≤ 2 ^ L :=
-    (hProd univ).2.trans (Nat.pow_le_pow_right (by decide)
-      (Nat.mul_le_mul (Nat.le_succ m) (by omega)))
-  have hSq (q : ℤ[X]) (hq : q.coeffNorm1 ≤ 2 ^ L) :
-      (q ^ 2).coeffNorm1 ≤ 2 ^ (2 * L) :=
-    (coeffNorm1_pow_le _ _).trans ((Nat.pow_le_pow_left hq 2).trans_eq (by
-      rw [← pow_mul, Nat.mul_comm L 2]))
+      ((Nat.mul_le_mul ht hdN).trans_eq (Nat.one_mul _))
+    refine ⟨?_, coeffNorm1_sub_le_two_pow hsN hct le_rfl le_rfl⟩
+    dsimp only [dev]
+    generalize a i - a' i = s at hsD
+    compute_degree!
+  have hP := prod_bounds univ d fun i _ => (hFactors i).1
+  simp only [card_univ, Fintype.card_fin] at hP
+  have hE (i : Fin m) :=
+    mul_prod_erase_bounds i (dev i) d (hDev i).1 (hDev i).2 (fun j => (hFactors j).1) (by omega)
   have hSdeg : S.natDegree ≤ 2 * ((m + 1) * K) :=
     natDegree_sum_le_of_forall_le _ _ fun i _ =>
-      natDegree_pow_le.trans (Nat.mul_le_mul_left _ (hE i).1)
+      have := (hE i).1.trans (Nat.mul_le_mul_right K (Nat.le_succ m))
+      by compute_degree!
   have hSnorm : S.coeffNorm1 ≤ 2 ^ (m.size + 2 * L) := by
-    refine (coeffNorm1_sum_le _ _).trans ((sum_le_sum fun i _ => hSq (e i) (hE i).2).trans ?_)
+    refine (coeffNorm1_sum_le _ _).trans ((sum_le_sum fun i _ =>
+      (coeffNorm1_sq_le_two_pow (hE i).2).trans (Nat.pow_le_pow_right (by decide)
+        (Nat.mul_le_mul_left 2 (Nat.mul_le_mul_right _ (Nat.le_succ m))))).trans ?_)
     simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
     exact (Nat.mul_le_mul_right _ m.lt_size_self.le).trans_eq (pow_add _ _ _).symm
+  have hmL : m * (H + 1) ≤ L := Nat.mul_le_mul (Nat.le_succ m) (Nat.le_succ _)
   change (P ^ 2 - C 4 * S).natDegree ≤ 2 * ((m + 1) * K) ∧
     (P ^ 2 - C 4 * S).coeffNorm1 ≤ 2 ^ (m.size + 2 * L + 3)
-  refine ⟨(natDegree_sub_le _ _).trans (max_le
-    (natDegree_pow_le.trans (Nat.mul_le_mul_left _ hPdeg))
-    ((natDegree_C_mul_le _ _).trans hSdeg)), ?_⟩
-  have hscaled : (C 4 * S).coeffNorm1 ≤ 2 ^ (m.size + 2 * L + 2) := by
-    refine (coeffNorm1_C_mul_le _ _).trans ((Nat.mul_le_mul_left 4 hSnorm).trans_eq ?_)
-    rw [show (4 : ℕ) = 2 ^ 2 from rfl, ← pow_add, Nat.add_comm 2]
-  have hfirst := (hSq P hPnorm).trans
-    (show 2 ^ (2 * L) ≤ 2 ^ (m.size + 2 * L + 2) from Nat.pow_le_pow_right (by decide) (by omega))
-  exact (coeffNorm1_sub_le _ _).trans ((Nat.add_le_add hfirst hscaled).trans_eq
-    (by simpa only [Nat.add_assoc] using hdouble (m.size + 2 * L + 2)))
+  exact sq_sub_four_mul_bounds (hP.1.trans (Nat.mul_le_mul_right K (Nat.le_succ m)))
+    hSdeg hP.2 hSnorm (by omega)
 
 /-- A degree bound for a weighted fingerprint label with `m` weighted tests and one
 qualifying test of degree at most `D`, using a total weight budget `M`. -/
@@ -178,83 +195,43 @@ theorem fingerprintLabelPolynomial_bounds {m : ℕ} (B M : ℕ) (g : Fin (m + 1)
   let P := ∏ i, d i
   let T (i : Fin (m + 1)) := (a i - a' i) * ∏ j ∈ univ.erase i, d j
   let S := ∑ i, C (w i : ℤ) * T i.succ
-  have hdouble (k : ℕ) : 2 ^ k + 2 ^ k = 2 ^ (k + 1) := by rw [pow_succ, Nat.mul_two]
+  let Q := (S - C target * P) ^ 2 + (T 0 - P) ^ 2
   have hFactors (i : Fin (m + 1)) :
       ((d i).natDegree ≤ K ∧ (d i).coeffNorm1 ≤ 2 ^ (H + 1)) ∧
       ((a i - a' i).natDegree ≤ K ∧ (a i - a' i).coeffNorm1 ≤ 2 ^ (H + 1)) :=
     dyadicSignProduct_sum_sub_comp_bounds B (M + 1) (g i) (hD i) (hb i)
-  have hprod (f : Fin (m + 1) → ℤ[X])
-      (hf : ∀ i, (f i).natDegree ≤ K ∧ (f i).coeffNorm1 ≤ 2 ^ (H + 1)) :
-      (∏ i, f i).natDegree ≤ (m + 1) * K ∧ (∏ i, f i).coeffNorm1 ≤ 2 ^ L := by
-    constructor
-    · apply (natDegree_prod_le _ _).trans
-      simpa only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, Nat.cast_id] using
-        sum_le_sum (fun i (_ : i ∈ univ) => (hf i).1)
-    · refine (coeffNorm1_prod_le _ _).trans ((prod_le_prod fun i _ => (hf i).2).trans_eq ?_)
-      rw [prod_const, card_univ, Fintype.card_fin, ← pow_mul, Nat.mul_comm (H + 1)]
-  have hP := hprod d fun i => (hFactors i).1
-  have hT (i : Fin (m + 1)) : (T i).natDegree ≤ (m + 1) * K ∧ (T i).coeffNorm1 ≤ 2 ^ L := by
-    let f (j : Fin (m + 1)) := if j = i then a j - a' j else d j
-    have hTf : T i = ∏ j, f j := by
-      rw [← univ.mul_prod_erase f (mem_univ i)]
-      unfold T
-      rw [show f i = a i - a' i by simp only [f, ite_eq_left rfl]]
-      congr 1
-      exact prod_congr rfl fun j hj => by simp only [f, ite_eq_right (mem_erase.mp hj).1]
-    rw [hTf]
-    exact hprod f fun j => by
-      by_cases h : j = i
-      · simpa only [f, ite_eq_left h] using (hFactors j).2
-      · simpa only [f, ite_eq_right h] using (hFactors j).1
+  have hP := prod_bounds univ d fun i _ => (hFactors i).1
+  simp only [card_univ, Fintype.card_fin] at hP
+  have hT (i : Fin (m + 1)) :=
+    mul_prod_erase_bounds i (a i - a' i) d (hFactors i).2.1 (hFactors i).2.2
+      (fun j => (hFactors j).1) le_rfl
   have hSdeg : S.natDegree ≤ (m + 1) * K :=
     natDegree_sum_le_of_forall_le _ _ fun i _ => (natDegree_C_mul_le _ _).trans (hT i.succ).1
   have hS : S.coeffNorm1 ≤ 2 ^ (M.size + L) := by
-    apply (coeffNorm1_sum_le _ _).trans
+    refine (coeffNorm1_sum_le _ _).trans ?_
     calc
-      _ ≤ ∑ i : Fin m, w i * 2 ^ L := by
-        refine sum_le_sum fun i _ => (coeffNorm1_C_mul_le _ _).trans ?_
-        simpa only [Int.natAbs_natCast] using Nat.mul_le_mul_left (w i) (hT i.succ).2
+      _ ≤ ∑ i : Fin m, w i * 2 ^ L := sum_le_sum fun i _ => (coeffNorm1_C_mul_le _ _).trans
+        (by simpa only [Int.natAbs_natCast] using Nat.mul_le_mul_left (w i) (hT i.succ).2)
       _ = (∑ i, w i) * 2 ^ L := (sum_mul _ _ _).symm
       _ ≤ 2 ^ M.size * 2 ^ L := Nat.mul_le_mul_right _ (hw.trans M.lt_size_self.le)
       _ = _ := (pow_add 2 _ _).symm
   have htarget : (C target * P).coeffNorm1 ≤ 2 ^ (M.size + L) :=
     (coeffNorm1_C_mul_le _ _).trans
       ((Nat.mul_le_mul (ht.trans M.lt_size_self.le) hP.2).trans_eq (pow_add 2 _ _).symm)
-  have hpad : 2 ^ L ≤ 2 ^ (M.size + L) := Nat.pow_le_pow_right (by decide) (by omega)
   have hweighted : (S - C target * P).coeffNorm1 ≤ 2 ^ U :=
-    (coeffNorm1_sub_le _ _).trans ((Nat.add_le_add hS htarget).trans_eq (hdouble _))
+    coeffNorm1_sub_le_two_pow hS htarget le_rfl le_rfl
   have hqualifier : (T 0 - P).coeffNorm1 ≤ 2 ^ U :=
-    (coeffNorm1_sub_le _ _).trans
-      ((Nat.add_le_add ((hT 0).2.trans hpad) (hP.2.trans hpad)).trans_eq (hdouble _))
-  have hsquare (q : ℤ[X]) (hq : q.coeffNorm1 ≤ 2 ^ U) : (q ^ 2).coeffNorm1 ≤ 2 ^ (2 * U) :=
-    (coeffNorm1_pow_le _ _).trans ((Nat.pow_le_pow_left hq 2).trans_eq (by
-      rw [← pow_mul, Nat.mul_comm U 2]))
-  let Q := (S - C target * P) ^ 2 + (T 0 - P) ^ 2
-  have hweightedDegree : (S - C target * P).natDegree ≤ (m + 1) * K :=
-    (natDegree_sub_le _ _).trans (max_le hSdeg ((natDegree_C_mul_le _ _).trans hP.1))
-  have hqualifierDegree : (T 0 - P).natDegree ≤ (m + 1) * K :=
-    (natDegree_sub_le _ _).trans (max_le (hT 0).1 hP.1)
-  have hQDegree : Q.natDegree ≤ 2 * ((m + 1) * K) :=
-    (natDegree_add_le _ _).trans (max_le
-      (natDegree_pow_le.trans (Nat.mul_le_mul_left _ hweightedDegree))
-      (natDegree_pow_le.trans (Nat.mul_le_mul_left _ hqualifierDegree)))
-  change (P ^ 2 - C 4 * Q).natDegree ≤ 2 * ((m + 1) * K) ∧
-    (P ^ 2 - C 4 * Q).coeffNorm1 ≤ 2 ^ (2 * U + 4)
-  refine ⟨(natDegree_sub_le _ _).trans (max_le
-    (natDegree_pow_le.trans (Nat.mul_le_mul_left _ hP.1))
-    ((natDegree_C_mul_le _ _).trans hQDegree)), ?_⟩
+    coeffNorm1_sub_le_two_pow (hT 0).2 hP.2 (by omega) (by omega)
   have hQ : Q.coeffNorm1 ≤ 2 ^ (2 * U + 1) :=
-    (coeffNorm1_add_le _ _).trans
-      ((Nat.add_le_add (hsquare _ hweighted) (hsquare _ hqualifier)).trans_eq (hdouble _))
-  have hscaled : (C 4 * Q).coeffNorm1 ≤ 2 ^ (2 * U + 3) := by
-    refine (coeffNorm1_C_mul_le _ _).trans ((Nat.mul_le_mul_left 4 hQ).trans_eq ?_)
-    rw [show (4 : ℕ) = 2 ^ 2 from rfl, ← pow_add]
-    congr 1
-    omega
-  have hPnorm : P.coeffNorm1 ≤ 2 ^ U :=
-    (hP.2.trans hpad).trans (Nat.pow_le_pow_right (by decide) (Nat.le_succ _))
-  have hfirst : (P ^ 2).coeffNorm1 ≤ 2 ^ (2 * U + 3) :=
-    (hsquare P hPnorm).trans (Nat.pow_le_pow_right (by decide) (by omega))
-  exact (coeffNorm1_sub_le _ _).trans ((Nat.add_le_add hfirst hscaled).trans_eq (hdouble _))
+    coeffNorm1_add_le_two_pow (coeffNorm1_sq_le_two_pow hweighted)
+      (coeffNorm1_sq_le_two_pow hqualifier) le_rfl le_rfl
+  have hQdeg : Q.natDegree ≤ 2 * ((m + 1) * K) := by
+    have := hP.1
+    have := (hT 0).1
+    dsimp only [Q]
+    compute_degree!
+  change (P ^ 2 - C 4 * Q).natDegree ≤ 2 * ((m + 1) * K) ∧
+    (P ^ 2 - C 4 * Q).coeffNorm1 ≤ 2 ^ (2 * U + 1 + 3)
+  exact sq_sub_four_mul_bounds hP.1 hQdeg hP.2 hQ (by omega)
 
 end Polynomial

@@ -47,7 +47,7 @@ variable {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     (A : Set α) (B : Set β) : Prop :=
   ∃ (r : α → ℕ) (q : α × ℕ → β),
     (ComputableInLogSpace r encA encUnary ∧
-      ComputableInLogSpace q (encPair encA encUnary) encB ∧ ∀ a, r a ≤ k) ∧
+      ComputableInLogSpace q (encProd encA encUnary) encB ∧ ∀ a, r a ≤ k) ∧
     ∀ a, a ∈ A ↔ ∃ i < r a, q (a, i) ∈ B
 
 /-- Conjunctive reduction with at most `k` active queries, using the existing indexed data. -/
@@ -55,7 +55,7 @@ variable {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     (A : Set α) (B : Set β) : Prop :=
   ∃ (r : α → ℕ) (q : α × ℕ → β),
     (ComputableInLogSpace r encA encUnary ∧
-      ComputableInLogSpace q (encPair encA encUnary) encB ∧ ∀ a, r a ≤ k) ∧
+      ComputableInLogSpace q (encProd encA encUnary) encB ∧ ∀ a, r a ≤ k) ∧
     ∀ a, a ∈ A ↔ ∀ i < r a, q (a, i) ∈ B
 
 /-- Forgetting the query bound gives disjunctive reducibility. -/

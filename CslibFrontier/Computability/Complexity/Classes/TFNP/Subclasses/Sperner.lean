@@ -268,7 +268,7 @@ theorem eq_endOfLineRel :
 /-- Grid triangles encoded as triples, for the polynomial-time proofs below. (`enc_structure` would
 add public `ComputableInO` rules that these proofs do not use.) -/
 private def encTri : GridTriangle ↪ List Bool :=
-  equivProd.toEmbedding.trans (encPair encBool (encPair encNat encNat))
+  equivProd.toEmbedding.trans (encProd encBool (encProd encNat encNat))
 
 private theorem mk_tri {α : Type} {enc : α ↪ List Bool} {l : α → Bool} {x y : α → ℕ}
     (hl : ComputableInPolyTime l enc encBool) (hx : ComputableInPolyTime x enc encNat)
@@ -279,7 +279,7 @@ private theorem mk_tri {α : Type} {enc : α ↪ List Bool} {l : α → Bool} {x
 private theorem toTriple {α : Type} {enc : α ↪ List Bool} {t : α → GridTriangle}
     (ht : ComputableInPolyTime t enc encTri) :
     ComputableInPolyTime (fun a => ((t a).lower, (t a).x, (t a).y)) enc
-      (encPair encBool (encPair encNat encNat)) :=
+      (encProd encBool (encProd encNat encNat)) :=
   ht.of_enc_eq fun _ => rfl
 
 private theorem lower_tri {α : Type} {enc : α ↪ List Bool} {t : α → GridTriangle}
@@ -307,7 +307,7 @@ private theorem corner_eq (t : GridTriangle) (k : Fin 3) :
 
 private theorem corner_tri {α : Type} {enc : α ↪ List Bool} {t : α → GridTriangle} (k : Fin 3)
     (ht : ComputableInPolyTime t enc encTri) :
-    ComputableInPolyTime (fun a => (t a).corner k) enc (encPair encNat encNat) := by
+    ComputableInPolyTime (fun a => (t a).corner k) enc (encProd encNat encNat) := by
   simp only [corner_eq]
   fun_prop
 
@@ -315,7 +315,7 @@ attribute [local fun_prop] corner_tri
 
 private theorem color_poly {α : Type} {enc : α ↪ List Bool} {a : α → Sperner2DInstance}
     {p : α → ℕ × ℕ} (ha : ComputableInPolyTime a enc encSperner2D)
-    (hp : ComputableInPolyTime p enc (encPair encNat encNat)) :
+    (hp : ComputableInPolyTime p enc (encProd encNat encNat)) :
     ComputableInPolyTime (fun b => color (a b) (p b)) enc (encFinEnum (Fin 3)) := by
   have hx := hp.fst'
   have hy := hp.snd'
@@ -426,13 +426,13 @@ attribute [local fun_prop] decodeTriangle_tri encodeTriangle_tri
 
 /-- The successor function of the door graph is computable in polynomial time. -/
 theorem computableInPolyTime_succ :
-    ComputableInPolyTime succ (encPair encSperner2D encBits) encBits := by
+    ComputableInPolyTime succ (encProd encSperner2D encBits) encBits := by
   unfold succ
   fun_prop
 
 /-- The predecessor function of the door graph is computable in polynomial time. -/
 theorem computableInPolyTime_pred :
-    ComputableInPolyTime pred (encPair encSperner2D encBits) encBits := by
+    ComputableInPolyTime pred (encProd encSperner2D encBits) encBits := by
   unfold pred
   fun_prop
 

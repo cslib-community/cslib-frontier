@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.ParseLoop
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Util
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Tape.WordCode
+import CslibFrontier.Foundations.Data.BitString.Binary
 
 /-!
 # The program of an accelerator
@@ -37,7 +38,7 @@ public section
 
 namespace Cslib.Circuits.Arithmetic.Separation.Interpreter
 
-open Cslib.BitString (lsbValue)
+open Cslib.BitString (length_lowBits lowBits lsbValue lsbValue_lowBits)
 
 open Cslib.Circuits.Arithmetic.Separation.Interpreter.Tree
 
@@ -282,9 +283,9 @@ theorem accF_kv {M m N d s : ℕ} {p : MvPolynomial (Fin N × Option Bool) R}
           (∑ i ∈ Finset.range (d + 1), (line (codeB R N (tbits z)) p).coeff i)
           (d * (800 * (M + m) + 4000) + (z.size + 2) * (40 * m + 60) + 10 * m + 100) := by
   obtain ⟨k, lam, P, o, ho, rfl, hE⟩ := exists_series hp hs
-  obtain ⟨out, hout, hval⟩ := exists_word ho
+  let out := lowBits M o
   set K := accK M m N (MvPolynomial.constantCoeff (P o)) k lam with hK
-  refine ⟨K, out, hout, nds_accK, ht_accK, fun A _ _ θ z hz => ?_⟩
+  refine ⟨K, out, length_lowBits _ _, nds_accK, ht_accK, fun A _ _ θ z hz => ?_⟩
   have hzm : z.size < 2 ^ m := hz.trans_le hNm
   have hT : ∀ p : List Bool, p.length = m → look p (pairTree m z) = .nil ∨
       ∃ c : List Bool, c.length = 2 ∧ look p (pairTree m z) = ofBits c := by
@@ -329,7 +330,7 @@ theorem accF_kv {M m N d s : ℕ} {p : MvPolynomial (Fin N × Option Bool) R}
     (fun g l r hg hl hr => accK_k hg hl hr) ha
     (fun g p c hg hp hc =>
         (accK_l (γ := MvPolynomial.constantCoeff (P o)) (k := k) (lam := lam) hg hp hc).2) hT
-    (2 * (d - 1) + 1) (d - 1) [out] (by simp) (by simpa using hout)
+    (2 * (d - 1) + 1) (d - 1) [out] (by simp) (by simp [out])
   have h1 := KV.mul (κ := K.lk) (S := {q | K.InB 1 q})
       (Gives.quote (θ := θ) (ofBits [true, false]) z) (by
     rw [path_ofBits]
@@ -348,6 +349,6 @@ theorem accF_kv {M m N d s : ℕ} {p : MvPolynomial (Fin N × Option Bool) R}
     have h5 : m * (40 * (z.size + 2) + 10) = 40 * ((z.size + 2) * m) + 10 * m := by ring
     have h6 : (z.size + 2) * (40 * m + 60) = 40 * ((z.size + 2) * m) + 60 * (z.size + 2) := by ring
     omega
-  · rw [sum_coeff_line _ _ _ _ hd, List.map_singleton, hval]
+  · rw [sum_coeff_line _ _ _ _ hd, List.map_singleton, lsbValue_lowBits ho]
 
 end Cslib.Circuits.Arithmetic.Separation.Interpreter

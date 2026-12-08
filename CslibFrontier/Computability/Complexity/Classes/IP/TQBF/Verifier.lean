@@ -96,7 +96,7 @@ instance : FinEnum ArithQBF.Kind :=
 
 /-- Tokens of arithmetic formulas, the kind framed before the variable in binary. -/
 abbrev encArithToken : ArithQBF.Kind × ℕ ↪ List Bool :=
-  encPair (encFinEnum ArithQBF.Kind) encNat
+  encProd (encFinEnum ArithQBF.Kind) encNat
 
 /-- The parameters of the machine. -/
 structure Params where
@@ -157,7 +157,7 @@ enc_structure encVState : VState where
 abbrev StepData := LoopInput × VState
 
 /-- The encoding of the data of a step. -/
-private abbrev encStepData : StepData ↪ List Bool := encPair encLoopInput encVState
+private abbrev encStepData : StepData ↪ List Bool := encProd encLoopInput encVState
 
 namespace StepData
 
@@ -190,7 +190,7 @@ end StepData
 
 /-- The message of a step: the remaining tokens and the point of the claim on top of the stack. -/
 def message (a : StepData) : List Bool :=
-  encPair (encList encArithToken) encPt (a.tokens, a.top.point)
+  encProd (encList encArithToken) encPt (a.tokens, a.top.point)
 
 /-- The state after a failed check: the token and the claim are dropped. -/
 def reject (a : StepData) : VState := ⟨a.tokens.tail, a.below, false⟩
@@ -347,7 +347,7 @@ private lemma reject_pt :
 
 private lemma replyOf_pt :
     ComputableInPolyTime (fun pair : StepData × List Bool => replyOf pair.1 pair.2)
-      (encPair encStepData encBits) (encList encUnary) := by
+      (encProd encStepData encBits) (encList encUnary) := by
   unfold replyOf
   fun_prop
 
@@ -355,19 +355,19 @@ attribute [local fun_prop] message_pt reject_pt replyOf_pt
 
 private lemma binNext_pt (o : ArithQBF.Connective) :
     ComputableInPolyTime (fun pair : StepData × List Bool => binNext o pair.1 pair.2)
-      (encPair encStepData encBits) encVState := by
+      (encProd encStepData encBits) encVState := by
   unfold binNext
   fun_prop
 
 private lemma opCheck_pt (o : ArithQBF.Operator) :
     ComputableInPolyTime (fun pair : StepData × List Bool => opCheck o pair.1 pair.2)
-      (encPair encStepData encBits) encBool := by
+      (encProd encStepData encBits) encBool := by
   unfold opCheck
   fun_prop
 
 private lemma opNext_pt :
     ComputableInPolyTime (fun q : (StepData × List Bool) × ℕ => opNext q.1.1 q.1.2 q.2)
-      (encPair (encPair encStepData encBits) encUnary) encVState := by
+      (encProd (encProd encStepData encBits) encUnary) encVState := by
   unfold opNext
   fun_prop
 
@@ -375,7 +375,7 @@ private lemma ask_pt : IsOraclePPTOn encStepData encBits ask :=
   IsOraclePPTOn.query_take () message_pt (by fun_prop)
 
 private lemma opCont_pt (o : ArithQBF.Operator) :
-    IsOraclePPTOn (encPair encStepData encBits) encVState (fun pair => opCont o pair.1 pair.2) :=
+    IsOraclePPTOn (encProd encStepData encBits) encVState (fun pair => opCont o pair.1 pair.2) :=
   IsOraclePPTOn.cond (opCheck_pt o)
     (((isPPTOn_sampleMod (by fun_prop)).isOraclePPTOn).map_with opNext_pt)
     (ComputableInPolyTime.isOraclePPTOn (f := fun pair : StepData × List Bool => reject pair.1)
@@ -416,7 +416,7 @@ private theorem length_encPt_map_le (xs : List ℕ) (f : ℕ → ℕ) {q : ℕ} 
   induction xs with
   | nil => simp
   | cons x xs ih =>
-    simp only [List.map_cons, encList_cons, List.length_append, length_delimit, encPair_apply,
+    simp only [List.map_cons, encList_cons, List.length_append, length_delimit, encProd_apply,
       encUnary_apply, List.length_replicate, Nat.add_mul] at ih ⊢
     have := hf x
     nlinarith
@@ -426,7 +426,7 @@ private theorem length_encClaim_map_le (I : LoopInput) (f : ℕ → ℕ)
     (encClaim ⟨I.xs.map fun x => (x, f x), v⟩).length ≤ claimBound I := by
   have := length_encPt_map_le I.xs f (q := I.modulusPred) fun x => Nat.le_of_lt_succ (hf x)
   have hv' : v ≤ I.modulusPred := Nat.le_of_lt_succ hv
-  simp only [encClaim_apply, encClaimFields, length_encPair, encUnary_apply,
+  simp only [encClaim_apply, encClaimFields, length_encProd, encUnary_apply,
     List.length_replicate, claimBound]
   nlinarith
 
@@ -516,7 +516,7 @@ private lemma growth_claimBound :
 
 /-- **The machine started at any claim is strict oracle PPT** in its encoded input and claim. -/
 theorem isOraclePPTOn_loopFrom : IsOraclePPTOn encClaimInput encVState loopFrom := by
-  have hstep : IsOraclePPTOn (encPair encClaimInput encVState) encVState
+  have hstep : IsOraclePPTOn (encProd encClaimInput encVState) encVState
       (fun pair : ClaimInput × VState => step pair.1.input pair.2) :=
     isOraclePPTOn_step.preprocess
       (prepare := fun pair : ClaimInput × VState => (pair.1.input, pair.2)) (by fun_prop)
@@ -607,7 +607,7 @@ private lemma loopInput_pt : ComputableInPolyTime loopInput encQBF encLoopInput 
   have := linVars_pt
   have := modulus_qbf_pt
   have hexpand : ComputableInPolyTime (fun p : QBF ℕ × (QBF.Kind × ℕ) =>
-      QBF.expandToken (linVars p.1) p.2) (encPair encQBF encToken) (encList encArithToken) := by
+      QBF.expandToken (linVars p.1) p.2) (encProd encQBF encToken) (encList encArithToken) := by
     unfold QBF.expandToken
     fun_prop
   unfold loopInput degreeBound

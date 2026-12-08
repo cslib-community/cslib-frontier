@@ -63,14 +63,14 @@ structure Seeded (S : IndexedSignatureScheme) where
   /-- The number of coins signing `msg` at index `u` under `sk` needs. -/
   signBudget : List Bool → ℕ → List Bool → ℕ
   keyGenWith_polyTime : ComputableInPolyTime (fun p : ℕ × List Bool => keyGenWith p.1 p.2)
-    (encPair encUnary encBits) (encPair encBits encBits)
+    (encProd encUnary encBits) (encProd encBits encBits)
   keyGenBudget_polyTime : ComputableInPolyTime keyGenBudget encUnary encUnary
   keyGenWith_mem_support : ∀ n coins, keyGenWith n coins ∈ (ProbComp.eval (S.keyGen n)).support
   eval_keyGen : ∀ n length, keyGenBudget n ≤ length →
     ProbComp.eval (S.keyGen n) = (BitString.uniformList length).map (keyGenWith n)
   signWith_polyTime : ComputableInPolyTime
     (fun p : (List Bool × ℕ × List Bool) × List Bool => signWith p.1.1 p.1.2.1 p.1.2.2 p.2)
-    (encPair encIndexedSignInput encBits) encBits
+    (encProd encIndexedSignInput encBits) encBits
   signBudget_polyTime : ComputableInPolyTime
     (fun p : List Bool × ℕ × List Bool => signBudget p.1 p.2.1 p.2.2)
     encIndexedSignInput encUnary
@@ -92,7 +92,7 @@ theorem computableInPolyTime_coinBudget {α : Type} (enc : α ↪ List Bool) (c 
 theorem exists_keyGenWith (S : IndexedSignatureScheme) :
     ∃ (keyGenWith : ℕ → List Bool → List Bool × List Bool) (budget : ℕ → ℕ),
       ComputableInPolyTime (fun p : ℕ × List Bool => keyGenWith p.1 p.2)
-        (encPair encUnary encBits) (encPair encBits encBits) ∧
+        (encProd encUnary encBits) (encProd encBits encBits) ∧
       ComputableInPolyTime budget encUnary encUnary ∧
       (∀ n coins, keyGenWith n coins ∈ (ProbComp.eval (S.keyGen n)).support) ∧
       ∀ n length, budget n ≤ length →
@@ -107,7 +107,7 @@ theorem exists_signWith (S : IndexedSignatureScheme) :
     ∃ (signWith : List Bool × ℕ × List Bool → List Bool → List Bool)
       (budget : List Bool × ℕ × List Bool → ℕ),
       ComputableInPolyTime (fun p : (List Bool × ℕ × List Bool) × List Bool => signWith p.1 p.2)
-        (encPair encIndexedSignInput encBits) encBits ∧
+        (encProd encIndexedSignInput encBits) encBits ∧
       ComputableInPolyTime budget encIndexedSignInput encUnary ∧
       (∀ a coins,
         let (sk, u, msg) := a
@@ -118,7 +118,7 @@ theorem exists_signWith (S : IndexedSignatureScheme) :
           (BitString.uniformList length).map (signWith a) := by
   obtain ⟨c, d, evaluate, hpoly, hsupport, hlaw⟩ :=
     IsPPTOn.exists_total_seeded_evaluator S.sign_ppt
-  exact ⟨evaluate, fun a => c * ((encPair encBits (encPair encUnary encBits) a).length + 1) ^ d,
+  exact ⟨evaluate, fun a => c * ((encProd encBits (encProd encUnary encBits) a).length + 1) ^ d,
     hpoly, computableInPolyTime_coinBudget _ c d, hsupport, hlaw⟩
 
 /-- The seeded algorithms of any indexed scheme, read off its strict-PPT certificates. -/

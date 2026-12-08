@@ -82,7 +82,7 @@ against which the challenge bit affects the run only when a fresh encryption non
 * "(or plaintext) integrity" is read as `SymmetricCipher.EncForge`.
 * The proof uses the inverse queries of a strong PRP: every unlogged decryption request of length
   `2 n` becomes one, while logged challenge ciphertexts are answered `[]` and other lengths are
-  answered `encOption encBits none` locally without querying the oracle.
+  answered `encSilentOption encBits none` locally without querying the oracle.
 * Parts (b) and (c) of Exercise 9.12 are not formalized.
 
 ## References
@@ -119,10 +119,10 @@ private noncomputable def ccaToStrongPRPHandler (n : ℕ) (bit : Bool) (request 
       if queried.contains request.2 then
         pure ([], queried)
       else if request.2.length == 2 * n then
-        (fun block => (encOption encBits (some (block.drop n)), queried)) <$>
+        (fun block => (encSilentOption encBits (some (block.drop n)), queried)) <$>
           (List.take (2 * n) <$> ProbOracleComp.query (true, request.2))
       else
-        pure (encOption encBits none, queried)
+        pure (encSilentOption encBits none, queried)
     else
       if ((undelimit request.2).length == n) && ((dropDelimited request.2).length == n) then do
         let r ← ProbOracleComp.sample (BitString.sampleList n)
@@ -319,7 +319,7 @@ theorem isOraclePPT_ccaToStrongPRPAdversary {adversary : CCAAdversary}
         obtain ⟨raw, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hblock
         have := List.length_take_le (2 * caller.1) raw
         refine ⟨trivial, ?_, by lia⟩
-        simp only [encOption_some, encBits_apply, List.length_cons, List.length_drop]
+        simp only [encSilentOption_some, encBits_apply, List.length_cons, List.length_drop]
         lia
       · rw [OracleComp.eq_of_mem_supportWith_pure hresult]
         exact ⟨trivial, by simp, by lia⟩
@@ -349,10 +349,10 @@ private def coupledStep (n : ℕ) (bit : Bool) (request : Bool × List Bool) (s 
     if s.1.contains request.2 then ([], s, false)
     else if request.2.length == 2 * n then
       match invLookup (coupledCache n false s.2) (BitString.ofList (2 * n) request.2) with
-      | some x => (encOption encBits (some ((List.ofFn x).drop n)), s, false)
-      | none => (encOption encBits (some ((List.ofFn z).drop n)),
+      | some x => (encSilentOption encBits (some ((List.ofFn x).drop n)), s, false)
+      | none => (encSilentOption encBits (some ((List.ofFn z).drop n)),
           (s.1, (z, z, BitString.ofList (2 * n) request.2) :: s.2), false)
-    else (encOption encBits none, s, false)
+    else (encSilentOption encBits none, s, false)
   else
     if ((undelimit request.2).length == n) && ((dropDelimited request.2).length == n) then
       if r ∈ s.2.map (fun t => (List.ofFn t.1).take n) then
@@ -822,7 +822,7 @@ leaves the definition of a strongly secure block cipher to the reader (§4.1.3, 
 it is `BlockCipher.StrongPRP`. Attack Game 9.2 forbids a decryption query on a returned
 ciphertext; here it is answered `[]`. The reduction sends every unlogged `2 * n`-bit decryption
 request to the inverse channel of the strong-PRP oracle, answering logged challenge ciphertexts
-with `[]` and other lengths with `encOption encBits none` locally. -/
+with `[]` and other lengths with `encSilentOption encBits none` locally. -/
 theorem BlockCipher.StrongPRP.indcca_halfBlockCipher {F : BlockCipher} (hF : F.StrongPRP)
     (hblock : ∀ n, F.blockLen n = 2 * n) : (F.halfBlockCipher hblock).INDCCA := by
   have hbl : F.blockLen = fun n => 2 * n := funext hblock

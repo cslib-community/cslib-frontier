@@ -510,7 +510,7 @@ theorem computableInPolyTime_inputHashEvalWord {α : Type} {encode : α ↪ List
     (hn : ComputableInPolyTime n encode encUnary)
     (hj : ComputableInPolyTime j encode encUnary)
     (heval₁ : ComputableInPolyTime (fun p : ℕ × List Bool => evalWord₁ p.1 p.2)
-      (encPair encUnary encBits) encBits)
+      (encProd encUnary encBits) encBits)
     (hu : ComputableInPolyTime u encode encBits) :
     ComputableInPolyTime
       (fun a => inputHashEvalWord (n₁ a) (m₁ a) (evalWord₁ (n a)) (j a) (u a))
@@ -538,7 +538,7 @@ theorem computableInPolyTime_shrunkHashEvalWord {α : Type} {encode : α ↪ Lis
     (hj : ComputableInPolyTime j encode encUnary)
     (hs : ComputableInPolyTime s encode encUnary)
     (heval₁ : ComputableInPolyTime (fun p : ℕ × List Bool => evalWord₁ p.1 p.2)
-      (encPair encUnary encBits) encBits)
+      (encProd encUnary encBits) encBits)
     (hraw : ComputableInPolyTime raw encode encBits) :
     ComputableInPolyTime
       (fun a => shrunkHashEvalWord (n₁ a) (m₁ a) (evalWord₁ (n a)) (j a) (s a) (raw a))
@@ -627,7 +627,7 @@ theorem isPPT_shrunkHashEscapeInverter {n₁ m₁ s : ℕ → ℕ}
   refine (ComputableInPolyTime.sampleList
     (by unfold outHashLen inputHashOutLen inputHashInLen; fun_prop)).bind_with ?_
   have hp := ComputableInPolyTime.id'
-    (encIn := encPair (encPair (encPair encUnary encBits) encBits) encBits)
+    (encIn := encProd (encProd (encProd encUnary encBits) encBits) encBits)
   have hparam := hp.fst'.fst'.fst'
   have hwidth := hn₁.comp hparam
   have hprep := ComputableInPolyTime.bitsAppend

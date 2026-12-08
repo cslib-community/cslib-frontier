@@ -65,7 +65,7 @@ theorem mem_NP_image {β : Type} {encB : β ↪ List Bool} (D : Decoder encB) {B
     (hB : B ∈ NP encB) : encB '' B ∈ NP encBits := by
   obtain ⟨p, V, hV, hBV⟩ := mem_NP.mp hB
   have hdec : ComputableInPolyTime (fun x : List Bool × List Bool => D.decode x.1)
-      (encPair encBits encBits) encB := D.computableInPolyTime.comp (.fst _ _)
+      (encProd encBits encBits) encB := D.computableInPolyTime.comp (.fst _ _)
   have henc : ComputableInPolyTime (fun b => encB b) encB encBits := .of_eq fun _ => rfl
   refine mem_NP.mpr
     ⟨p, fun x => decide (encB (D.decode x.1) = x.1) && V (D.decode x.1, x.2), by fun_prop,

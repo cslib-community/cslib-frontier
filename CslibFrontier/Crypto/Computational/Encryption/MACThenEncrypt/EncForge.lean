@@ -144,7 +144,7 @@ private theorem computableInPolyTime_mteMACPost {S : Type} (encS : S ↪ List Bo
   have hdec : ComputableInPolyTime
       (fun p : ((ℕ × List Bool) × List Bool) × (List Bool × S) =>
         E.decrypt (ptLen p.1.1.1) p.1.2 p.2.1)
-      EPost (encOption encBits) :=
+      EPost (encSilentOption encBits) :=
     E.decrypt_polyTime.comp hdecArg
   have hpt := hdec.optionGetDWithInput (ComputableInPolyTime.const [])
   have hmsgLen : ComputableInPolyTime

@@ -46,8 +46,8 @@ open scoped NNReal
 zero words. The complete public keys and every encrypted link are given to the native test. -/
 theorem negligible_publicKeyChainHybrid {E : Scheme}
     (hsecure : Encryption.INDCPA E.keyGen E.encrypt)
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) E.keyGen)
-    (hencrypt : IsPPTOn (encPair encUnary (encPair encBits encBool)) encBits
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) E.keyGen)
+    (hencrypt : IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
       (fun (n, pk, bit) => E.encrypt n pk bit))
     {width depth : ℕ → ℕ}
     (hwidth : ∀ n keys, keys ∈ (ProbComp.eval (E.keyGen n)).support →
@@ -55,7 +55,7 @@ theorem negligible_publicKeyChainHybrid {E : Scheme}
     (hdepth : ComputableInPolyTime depth encUnary encUnary)
     {test : ℕ → (List (List Bool) × List (List (List Bool))) → ProbComp Bool}
     (htest : IsPPTOn
-      (encPair encUnary (encPair (encList encBits) (encList (encList encBits)))) encBool
+      (encProd encUnary (encProd (encList encBits) (encList (encList encBits)))) encBool
       (fun p => test p.1 p.2)) :
     Negligible (fun n => Game.advantage
       (ProbComp.eval (E.publicKeyChainHybrid n (depth n) (depth n) >>= test n))

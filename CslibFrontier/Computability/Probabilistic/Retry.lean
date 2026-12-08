@@ -85,22 +85,22 @@ variable {α β : Type} {input : α ↪ List Bool} {output : β ↪ List Bool}
 /-- **Bounded retries are strict PPT.** If `program` is strict PPT, `good` is decided in
 polynomial time and the fuel is computed in unary, then running `program` at most `fuel a` times
 and returning the first good result is strict PPT, with the optional result encoded by
-`encOption`. -/
+`encSilentOption`. -/
 @[program_certificate]
 theorem IsPPTOn.retry {program : α → ProbComp β} {good : β → Bool} {fuel : α → ℕ}
     (hprogram : IsPPTOn input output program) (hgood : ComputableInPolyTime good output encBool)
     (hfuel : ComputableInPolyTime fuel input encUnary) :
-    IsPPTOn input (encOption output)
+    IsPPTOn input (encSilentOption output)
       (fun a => OracleComp.retry (fun b => good b) (program a) (fuel a)) := by
   obtain ⟨c, d, hlen⟩ := hprogram.length_le
   have hkeep : ComputableInPolyTime (fun b : β => if good b then some b else none) output
-      (encOption output) := by fun_prop
-  have hstep : IsPPTOn (encPair input (encOption output)) (encOption output)
+      (encSilentOption output) := by fun_prop
+  have hstep : IsPPTOn (encProd input (encSilentOption output)) (encSilentOption output)
       (fun pair : α × Option β => OracleComp.retryStep good (program pair.1) pair.2) :=
     IsPPTOn.cond (by fun_prop)
-      (ComputableInPolyTime.snd input (encOption output)).isPPTOn
-      ((hprogram.preprocess (ComputableInPolyTime.fst input (encOption output))).map hkeep)
-  have hloop := IsPPTOn.iterateWith_spec (input := input) (stateEncoding := encOption output)
+      (ComputableInPolyTime.snd input (encSilentOption output)).isPPTOn
+      ((hprogram.preprocess (ComputableInPolyTime.fst input (encSilentOption output))).map hkeep)
+  have hloop := IsPPTOn.iterateWith_spec (input := input) (stateEncoding := encSilentOption output)
     (step := fun a => OracleComp.retryStep good (program a)) hfuel (.const none) hstep
     (fun a _ o => ∀ b, o = some b → b ∈ (ProbComp.eval (program a)).support)
     (fun _ _ hb => nomatch hb)
@@ -121,9 +121,9 @@ theorem IsPPTOn.retry {program : α → ProbComp β} {good : β → Bool} {fuel 
     (by growth_poly)
     (fun a i o _ ho => by
       cases o with
-      | none => simp [encOption_none]
+      | none => simp [encSilentOption_none]
       | some b =>
-        rw [encOption_some, List.length_cons]
+        rw [encSilentOption_some, List.length_cons]
         exact Nat.succ_le_succ (hlen a b (ho b rfl)))
   exact hloop.1.congr fun a => by rw [OracleComp.retry_eq_iterate]
 

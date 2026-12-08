@@ -12,8 +12,8 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Pair
 /-!
 # Exact interval certificate shard 7 for matched-pair Gaussian majorant
 
-Shard 7 of 8 discharging 68 leaf subtrees (`7`
-intermediate sub-boxes) of the `6`-dimensional matched-pair certificate.
+Shard 7 of 8: subdivision proofs for 7 intermediate sub-boxes of the `6`-dimensional
+matched-pair certificate, which refer to 68 separately certified leaf boxes.
 
 ## Main definitions
 
@@ -23,7 +23,7 @@ intermediate sub-boxes) of the `6`-dimensional matched-pair certificate.
 ## Main results
 
 * `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.midCert_7_0` ..
-  `midCert_7_6`: `Certified2` witnesses for shard 7.
+  `midCert_7_6`: the intermediate sub-boxes of shard 7 are `Certified`.
 -/
 
 public section
@@ -34,9177 +34,1615 @@ private def leafBox_0 : BoxI :=
   ⟨94280000, 95710000, 94280000, 95710000, 82498250, 84998500,
    0, 2500250, 0, 2500250, (-1356428), 1310497⟩
 
-private def leafProg_0 : Prog :=
-  .seq (.step .clamp)
-  (.step .empty)
-
-private theorem leafCert_0 : Certified1 leafBox_0 :=
-  ⟨leafProg_0, by decide⟩
+private theorem leafCert_0 : Certified leafBox_0 :=
+  .of_steps []
+    [.clamp, .empty]
+    (by decide +kernel)
 
 private def leafBox_1 : BoxI :=
   ⟨94280000, 95710000, 95710000, 97140000, 82498250, 83748374,
    0, 2500250, 0, 2500250, (-1355391), 1310099⟩
 
-private def leafProg_1 : Prog :=
-  .seq (.seq (.seq (.seq (.step .clamp)
-  (.step (.split 0 94995000)))
-  (.seq (.step (.schur false))
-  (.seq (.step (.split 1 96425000))
-  (.step (.schur false)))))
-  (.seq (.seq (.step (.split 1 96782500))
-  (.seq (.step (.schur false))
-  (.step (.split 4 1250124))))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨false, 2, 3, 3, 2, 2, 2,
-    1, 67055275, 67055275, 80727023, 50784944, 53287956,
-    52055097, 63909450, 0, 100000000, 5938196214⟩))
-  (.step (.split 2 83123312))))))
-  (.seq (.seq (.seq (.step (.schur false))
-  (.step (.split 0 95352500)))
-  (.seq (.step (.schur false))
-  (.seq (.step .clamp)
-  (.step (.split 3 1250124)))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 2, 3, 3, 1, 2, 3,
-    1, 67951539, 67951539, 79113211, 50957807, 52307576,
-    51637970, 64171142, 0, 100000000, 6390330821⟩))
-  (.seq (.step (.split 3 1875186))
-  (.step .clamp)))
-  (.seq (.step (.planar
-    ⟨false, 2, 3, 10, 1, 2, 2,
-    1, 67808531, 67808531, 80488262, 50957807, 52307576,
-    51637970, 64425942, 0, 100000000, 6532042323⟩))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 2, 3, 10, 1, 2, 2,
-    1, 63654176, 63654176, 80752883, 50957807, 52307576,
-    51637970, 64837199, 0, 100000000, 6748750754⟩))))))
-
-private theorem leafCert_1 : Certified1 leafBox_1 :=
-  ⟨leafProg_1, by decide⟩
+private theorem leafCert_1 : Certified leafBox_1 :=
+  .of_steps []
+    [.clamp, .split 0, .schur false, .split 1, .schur false, .split 1, .schur false, .split 4,
+     .clamp, .ext .det 2 3 3 2 2 2 6706 6706 8073, .split 2, .schur false, .split 0, .schur false,
+     .clamp, .split 3, .ext .det 2 3 3 1 2 3 6795 6795 7911, .split 3, .clamp,
+     .ext .det 2 3 10 1 2 2 6781 6781 8049, .clamp, .ext .det 2 3 10 1 2 2 6365 6365 8075]
+    (by decide +kernel)
 
 private def leafBox_2 : BoxI :=
   ⟨94280000, 94995000, 95710000, 96425000, 83748374, 84998500,
    0, 2500250, 0, 2500250, (-544423), 499706⟩
 
-private def leafProg_2 : Prog :=
-  .seq (.step .clamp)
-  (.step .empty)
-
-private theorem leafCert_2 : Certified1 leafBox_2 :=
-  ⟨leafProg_2, by decide⟩
+private theorem leafCert_2 : Certified leafBox_2 :=
+  .of_steps []
+    [.clamp, .empty]
+    (by decide +kernel)
 
 private def leafBox_3 : BoxI :=
   ⟨94995000, 95710000, 95710000, 96425000, 83748374, 84373436,
    0, 2500250, 0, 2500250, (-522776), 479544⟩
 
-private def leafProg_3 : Prog :=
-  .seq (.step .clamp)
-  (.step .empty)
-
-private theorem leafCert_3 : Certified1 leafBox_3 :=
-  ⟨leafProg_3, by decide⟩
+private theorem leafCert_3 : Certified leafBox_3 :=
+  .of_steps []
+    [.clamp, .empty]
+    (by decide +kernel)
 
 private def leafBox_4 : BoxI :=
   ⟨94995000, 95352500, 95710000, 96425000, 84373436, 84998500,
    0, 1250124, 0, 1250124, (-478459), 467697⟩
 
-private def leafProg_4 : Prog :=
-  .seq (.seq (.seq (.step .clamp)
-  (.step (.split 3 625062)))
-  (.seq (.step .clamp)
-  (.step (.split 1 96067500))))
-  (.seq (.seq (.step (.schur false))
-  (.step (.planar
-    ⟨true, 2, 2, 3, 2, 3, 3,
-    1, 70187394, 70187394, 87888455, 48304248, 49740850,
-    49028726, 63751604, 0, 100000000, 5024174195⟩)))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 2, 3, 2, 3, 3,
-    1, 70187394, 70187394, 90108586, 48123515, 49740850,
-    48939699, 63804999, 0, 100000000, 5083942561⟩))))
-
-private theorem leafCert_4 : Certified1 leafBox_4 :=
-  ⟨leafProg_4, by decide⟩
+private theorem leafCert_4 : Certified leafBox_4 :=
+  .of_steps []
+    [.clamp, .split 3, .clamp, .split 1, .schur false, .int .det 2 2 3 2 3 3 7019 7019 8789, .clamp,
+     .int .det 2 2 3 2 3 3 7019 7019 9011]
+    (by decide +kernel)
 
 private def leafBox_5 : BoxI :=
   ⟨95352500, 95710000, 95710000, 96425000, 84373436, 84998500,
    0, 1250124, 0, 1250124, (-478459), 467697⟩
 
-private def leafProg_5 : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.seq (.step (.split 4 625062))
-  (.seq (.step (.split 1 96067500))
-  (.step .clamp)))
-  (.seq (.step (.planar
-    ⟨true, 2, 0, 3, 2, 3, 3,
-    1, 70187394, 70187394, 95909033, 48304909, 49741492,
-    49029378, 63707394, 0, 100000000, 4912062998⟩))
-  (.seq (.step (.split 0 95531250))
-  (.step .clamp))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 2, 2, 3, 2, 3, 3,
-    1, 70187394, 70187394, 90731249, 48485295, 49829006,
-    49162695, 64292998, 0, 100000000, 5095082536⟩))
-  (.seq (.step .clamp)
-  (.step (.split 2 84685968))))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 3, 2, 3, 3,
-    1, 70187394, 70187394, 92567949, 49118403, 49917007,
-    49519521, 63925346, 0, 100000000, 5170254848⟩))
-  (.step (.split 1 96246250))))))
-  (.seq (.seq (.seq (.step (.split 4 312530))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 2, 3, 3, 3, 3,
-    1, 71753454, 71753454, 93674648, 48575566, 49296302,
-    48937490, 64208188, 0, 100000000, 5036904601⟩))))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 3, 2, 3, 3,
-    1, 70187394, 70187394, 93543298, 48575566, 49296302,
-    48937490, 64264456, 0, 100000000, 5072157488⟩))
-  (.step (.split 2 84842234)))))
-  (.seq (.seq (.step .clamp)
-  (.seq (.step (.split 3 312530))
-  (.step (.planar
-    ⟨true, 2, 2, 3, 3, 3, 3,
-    1, 62972927, 62972927, 91394739, 48937346, 49384928,
-    49161688, 64517204, 0, 100000000, 5203677177⟩))))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 3, 2, 3, 3,
-    1, 62189897, 62189897, 91435985, 48937346, 49384928,
-    49161688, 64557115, 0, 100000000, 5221522779⟩))
-  (.step (.split 1 96335624)))))))
-  (.seq (.seq (.seq (.seq (.step .clamp)
-  (.seq (.step (.split 3 312530))
-  (.step (.planar
-    ⟨true, 2, 2, 3, 3, 3, 3,
-    1, 62972927, 62972927, 91950631, 48665424, 49071445,
-    48868908, 64773792, 0, 100000000, 5159988946⟩))))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 3, 2, 3, 3,
-    1, 62189897, 62189897, 91994183, 48665424, 49071445,
-    48868908, 64818496, 0, 100000000, 5178359081⟩))
-  (.step (.planar
-    ⟨true, 2, 3, 3, 3, 3, 3,
-    1, 0, 0, 90895914, 48710289, 49115982,
-    48913609, 65607492, 0, 100000000, 5307000465⟩)))))
-  (.seq (.seq (.step (.split 1 96067500))
-  (.seq (.step .clamp)
-  (.step (.split 3 625062))))
-  (.seq (.step (.planar
-    ⟨true, 2, 0, 3, 2, 2, 3,
-    1, 68621335, 68621335, 95161957, 48304909, 49741492,
-    49029378, 63730943, 0, 100000000, 4977157494⟩))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 0, 3, 2, 3, 3,
-    1, 70187394, 70187394, 95847242, 48304909, 49741492,
-    49029378, 63778134, 0, 100000000, 5039270351⟩))))))
-  (.seq (.seq (.seq (.step (.split 3 625062))
-  (.seq (.step (.split 2 84685968))
-  (.step .clamp)))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 3, 2, 2, 3,
-    1, 68621335, 68621335, 90866401, 49029132, 49917007,
-    49475227, 63995626, 0, 100000000, 5247482469⟩))
-  (.seq (.step (.split 0 95531250))
-  (.step .clamp))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 2, 2, 3, 2, 3, 3,
-    1, 70187394, 70187394, 89950772, 48485295, 49295978,
-    48892526, 64392042, 0, 100000000, 5175098957⟩))
-  (.seq (.step .clamp)
-  (.step (.split 1 96246250))))
-  (.seq (.step .clamp)
-  (.seq (.step (.split 4 937592))
-  (.step .clamp)))))))
-  (.seq (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨true, 2, 2, 3, 2, 3, 3,
-    1, 70187394, 70187394, 93151182, 48575566, 49296302,
-    48937490, 64309019, 0, 100000000, 5103568822⟩))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 3, 2, 2, 3,
-    1, 68621335, 68621335, 92559894, 48575566, 49296302,
-    48937490, 64361473, 0, 100000000, 5147600163⟩))
-  (.step (.split 2 84842234))))
-  (.seq (.step .clamp)
-  (.seq (.step (.split 4 937592))
-  (.step .clamp))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 2, 2, 3, 2, 3, 3,
-    1, 70187394, 70187394, 90934233, 48937346, 49384928,
-    49161688, 64618527, 0, 100000000, 5256318937⟩))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 2, 3, 2, 2, 3,
-    1, 61406868, 61406868, 90333426, 48937346, 49384928,
-    49161688, 64685252, 0, 100000000, 5304386712⟩))))
-  (.seq (.step (.split 1 96335624))
-  (.seq (.step .clamp)
-  (.step (.split 4 937592))))))
-  (.seq (.seq (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 3, 2, 3, 3,
-    1, 62189897, 62189897, 91488283, 48665424, 49071445,
-    48868908, 64891435, 0, 100000000, 5213214523⟩))
-  (.step (.planar
-    ⟨true, 2, 2, 3, 2, 3, 3,
-    1, 62189897, 62189897, 90884063, 48665424, 49071445,
-    48868908, 64969683, 0, 100000000, 5261263598⟩))))
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 3, 2, 3, 3,
-    1, 0, 0, 90085210, 48710289, 49115982,
-    48913609, 65818319, 0, 100000000, 5398390872⟩))
-  (.seq (.step (.split 2 84685968))
-  (.step .clamp))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 2, 2, 3, 2, 3, 3,
-    1, 70187394, 70187394, 91508866, 49029132, 49917007,
-    49475227, 64097624, 0, 100000000, 5315690892⟩))
-  (.seq (.step (.split 3 937592))
-  (.step (.split 0 95531250))))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 3, 2, 3, 3,
-    1, 70187394, 70187394, 90368065, 48485295, 49295978,
-    48892526, 64459972, 0, 100000000, 5204311372⟩))
-  (.step .clamp))))))
-  (.seq (.seq (.seq (.seq (.step (.split 1 96246250))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 2, 3, 2, 3, 3,
-    1, 70187394, 70187394, 93328856, 48575566, 49296302,
-    48937490, 64425540, 0, 100000000, 5177456728⟩))))
-  (.seq (.step (.split 2 84842234))
-  (.seq (.step .clamp)
-  (.step (.split 4 937592)))))
-  (.seq (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 3, 2, 3, 3,
-    1, 62189897, 62189897, 91369026, 48937346, 49384928,
-    49161688, 64678921, 0, 100000000, 5286124085⟩))
-  (.step (.planar
-    ⟨true, 2, 2, 10, 2, 3, 3,
-    1, 62901423, 62901423, 90765346, 48937346, 49384928,
-    49161688, 64764776, 0, 100000000, 5336085092⟩))))
-  (.seq (.step (.split 1 96335624))
-  (.seq (.step .clamp)
-  (.step (.split 4 937592))))))
-  (.seq (.seq (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 3, 2, 3, 3,
-    1, 62189897, 62189897, 91931030, 48665424, 49071445,
-    48868908, 64962687, 0, 100000000, 5243873818⟩))
-  (.step (.planar
-    ⟨true, 2, 2, 10, 2, 3, 3,
-    1, 62901423, 62901423, 91323885, 48665424, 49071445,
-    48868908, 65065077, 0, 100000000, 5294044374⟩))))
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 10, 2, 3, 3,
-    1, 0, 0, 90520363, 48710289, 49115982,
-    48913609, 65947006, 0, 100000000, 5434782609⟩))
-  (.seq (.step .clamp)
-  (.step (.split 1 96246250)))))
-  (.seq (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 2, 3, 3,
-    1, 71610446, 71610446, 92563144, 48485295, 49296302,
-    48892689, 64522267, 0, 100000000, 5221095748⟩))
-  (.step (.split 1 96335624))))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 2, 3, 3,
-    1, 62901423, 62901423, 90891004, 48575237, 49340635,
-    48959661, 65205484, 0, 100000000, 5342020587⟩))
-  (.step (.planar
-    ⟨true, 2, 3, 10, 2, 3, 3,
-    1, 65555134, 65555134, 89759052, 48620146, 49384928,
-    49004258, 66143214, 0, 100000000, 5488543645⟩))))))))
-
-private theorem leafCert_5 : Certified1 leafBox_5 :=
-  ⟨leafProg_5, by decide⟩
+private theorem leafCert_5 : Certified leafBox_5 :=
+  .of_steps []
+    [.split 4, .split 1, .clamp, .int .det 2 0 3 2 3 3 7019 7019 9591, .split 0, .clamp,
+     .int .det 2 2 3 2 3 3 7019 7019 9073, .clamp, .split 2, .clamp,
+     .int .det 2 2 3 2 3 3 7019 7019 9257, .split 1, .split 4, .clamp,
+     .int .det 2 2 3 3 3 3 7175 7175 9367, .clamp, .int .det 2 2 3 2 3 3 7019 7019 9354, .split 2,
+     .clamp, .split 3, .int .det 2 2 3 3 3 3 6297 6297 9139, .clamp,
+     .int .det 2 2 3 2 3 3 6219 6219 9144, .split 1, .clamp, .split 3,
+     .int .det 2 2 3 3 3 3 6297 6297 9195, .clamp, .int .det 2 2 3 2 3 3 6219 6219 9199,
+     .int .det 2 3 3 3 3 3 0 0 9090, .split 1, .clamp, .split 3,
+     .int .det 2 0 3 2 2 3 6862 6862 9516, .clamp, .int .det 2 0 3 2 3 3 7019 7019 9585, .split 3,
+     .split 2, .clamp, .int .det 2 2 3 2 2 3 6862 6862 9087, .split 0, .clamp,
+     .int .det 2 2 3 2 3 3 7019 7019 8995, .clamp, .split 1, .clamp, .split 4, .clamp,
+     .int .det 2 2 3 2 3 3 7019 7019 9315, .int .det 2 2 3 2 2 3 6862 6862 9256, .split 2, .clamp,
+     .split 4, .clamp, .int .det 2 2 3 2 3 3 7019 7019 9093, .clamp,
+     .int .det 2 2 3 2 2 3 6141 6141 9033, .split 1, .clamp, .split 4, .clamp,
+     .int .det 2 2 3 2 3 3 6219 6219 9149, .int .det 2 2 3 2 3 3 6219 6219 9088,
+     .int .det 2 3 3 2 3 3 0 0 9009, .split 2, .clamp, .int .det 2 2 3 2 3 3 7019 7019 9151,
+     .split 3, .split 0, .clamp, .int .det 2 2 3 2 3 3 7019 7019 9037, .clamp, .split 1, .clamp,
+     .int .det 2 2 3 2 3 3 7019 7019 9333, .split 2, .clamp, .split 4, .clamp,
+     .int .det 2 2 3 2 3 3 6219 6219 9137, .int .det 2 2 10 2 3 3 6290 6290 9077, .split 1, .clamp,
+     .split 4, .clamp, .int .det 2 2 3 2 3 3 6219 6219 9193, .int .det 2 2 10 2 3 3 6290 6290 9132,
+     .int .det 2 3 10 2 3 3 0 0 9052, .clamp, .split 1, .clamp,
+     .int .det 2 2 10 2 3 3 7161 7161 9256, .split 1, .clamp, .int .det 2 2 10 2 3 3 6290 6290 9089,
+     .int .det 2 3 10 2 3 3 6556 6556 8976]
+    (by decide +kernel)
 
 private def leafBox_6 : BoxI :=
   ⟨94995000, 95710000, 95710000, 96425000, 84373436, 84998500,
    0, 1250124, 1250124, 2500250, (-522472), 478472⟩
 
-private def leafProg_6 : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.seq (.step (.split 4 1875186))
-  (.step (.split 0 95352500)))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 2, 10, 2, 2, 3,
-    1, 70044386, 70044386, 88234442, 48123515, 49740850,
-    48939699, 63903665, 0, 100000000, 5219104320⟩))))
-  (.seq (.seq (.step (.split 1 96067500))
-  (.step .clamp))
-  (.seq (.step (.split 3 625062))
-  (.seq (.step (.planar
-    ⟨true, 2, 0, 3, 2, 2, 3,
-    1, 68621335, 68621335, 93649927, 48304909, 49741492,
-    49029378, 63766331, 0, 100000000, 5091053158⟩))
-  (.step .clamp)))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨true, 2, 0, 10, 2, 2, 3,
-    1, 70044386, 70044386, 94324324, 48304909, 49741492,
-    49029378, 63853401, 0, 100000000, 5157860761⟩))
-  (.step (.split 3 625062)))
-  (.seq (.step (.split 0 95531250))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 2, 3, 2, 2, 3,
-    1, 68621335, 68621335, 88396002, 48485295, 49829006,
-    49162695, 64532953, 0, 100000000, 5313739326⟩)))))
-  (.seq (.seq (.step .clamp)
-  (.step (.split 1 96246250)))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 3, 2, 2, 3,
-    1, 68621335, 68621335, 91317190, 48575566, 49829326,
-    49207413, 64494677, 0, 100000000, 5277945160⟩))
-  (.step (.split 2 84685968)))))))
-  (.seq (.seq (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 2, 3, 2, 2, 3,
-    1, 68621335, 68621335, 89083100, 49207269, 49917007,
-    49563635, 64068741, 0, 100000000, 5377665504⟩)))
-  (.seq (.step (.split 4 1562654))
-  (.seq (.step .clamp)
-  (.step (.split 1 96335624)))))
-  (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 2, 3, 2, 2, 3,
-    1, 61406868, 61406868, 90083078, 48665424, 49340635,
-    49004431, 65064558, 0, 100000000, 5324046830⟩)))
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 3, 2, 2, 3,
-    1, 64060578, 64060578, 88943721, 48710289, 49384928,
-    49049008, 65954111, 0, 100000000, 5467583792⟩))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 2, 2, 3,
-    1, 62118393, 62118393, 88489875, 48665424, 49384928,
-    49026725, 66116074, 0, 100000000, 5555384096⟩))
-  (.step (.split 2 84685968))))))
-  (.seq (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 2, 10, 2, 2, 3,
-    1, 70044386, 70044386, 89938964, 49029132, 49917007,
-    49475227, 64254812, 0, 100000000, 5456502932⟩)))
-  (.seq (.step (.split 0 95531250))
-  (.seq (.step .clamp)
-  (.step (.split 3 937592)))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 2, 2, 3,
-    1, 70044386, 70044386, 88779492, 48485295, 49295978,
-    48892526, 64639723, 0, 100000000, 5347058430⟩))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 2, 3, 3,
-    1, 71610446, 71610446, 89255076, 48485295, 49295978,
-    48892526, 64777462, 0, 100000000, 5393442002⟩))
-  (.seq (.step .clamp)
-  (.step (.split 4 1562654))))))))
-  (.seq (.seq (.seq (.seq (.seq (.step .clamp)
-  (.step (.split 1 96246250)))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 2, 10, 2, 3, 3,
-    1, 71610446, 71610446, 92442951, 48575566, 49296302,
-    48937490, 64618294, 0, 100000000, 5281698327⟩))))
-  (.seq (.seq (.step (.split 1 96335624))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 2, 3, 3,
-    1, 62901423, 62901423, 90746188, 48665424, 49340635,
-    49004431, 65343640, 0, 100000000, 5408804262⟩))
-  (.seq (.step (.split 3 937592))
-  (.step (.planar
-    ⟨true, 2, 3, 10, 2, 3, 3,
-    1, 65555134, 65555134, 89370970, 48710289, 49384928,
-    49049008, 66115693, 0, 100000000, 5507155691⟩))))))
-  (.seq (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 3, 10, 2, 3, 3,
-    1, 65555134, 65555134, 89866876, 48710289, 49384928,
-    49049008, 66323449, 0, 100000000, 5561824725⟩)))
-  (.seq (.step (.split 3 937592))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 2, 2, 3,
-    1, 70044386, 70044386, 90065356, 48575566, 49384928,
-    48982128, 66322094, 0, 100000000, 5600241936⟩))
-  (.step .clamp))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 2, 2, 3,
-    1, 70044386, 70044386, 90566509, 48575566, 49384928,
-    48982128, 66579039, 0, 100000000, 5660206084⟩))
-  (.step (.split 0 95352500)))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 2, 2, 3,
-    1, 70044386, 70044386, 85936333, 48123515, 49740850,
-    48939699, 64045427, 0, 100000000, 5426214749⟩))
-  (.step .clamp))))))
-  (.seq (.seq (.seq (.seq (.step (.split 1 96067500))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨true, 2, 0, 10, 2, 2, 3,
-    1, 70044386, 70044386, 91579947, 48304909, 49741492,
-    49029378, 63989698, 0, 100000000, 5340268318⟩))
-  (.seq (.step (.split 2 84685968))
-  (.step .clamp))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 2, 2, 3,
-    1, 70044386, 70044386, 87145719, 49029132, 49917007,
-    49475227, 64510842, 0, 100000000, 5674586666⟩))
-  (.step .clamp))
-  (.seq (.step (.split 3 625062))
-  (.seq (.step (.split 4 2187718))
-  (.step .clamp)))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 2, 2, 3,
-    1, 70044386, 70044386, 87503845, 48485295, 49384928,
-    48937347, 66347999, 0, 100000000, 5669112787⟩))
-  (.step (.planar
-    ⟨true, 2, 2, 10, 2, 2, 10,
-    1, 62829919, 62829919, 86056488, 48485295, 49384928,
-    48937347, 66584976, 0, 100000000, 5802295495⟩)))
-  (.seq (.step .clamp)
-  (.seq (.step (.split 4 2187718))
-  (.step .clamp))))
-  (.seq (.seq (.step (.split 3 937592))
-  (.step (.planar
-    ⟨true, 2, 2, 10, 2, 2, 3,
-    1, 70044386, 70044386, 87917403, 48485295, 49384928,
-    48937347, 66595253, 0, 100000000, 5717647279⟩)))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 2, 2, 3,
-    1, 70044386, 70044386, 88397299, 48485295, 49384928,
-    48937347, 66915745, 0, 100000000, 5784310168⟩))
-  (.step (.planar
-    ⟨true, 2, 2, 10, 2, 2, 3,
-    1, 70044386, 70044386, 86678565, 48485295, 49384928,
-    48937347, 67306429, 0, 100000000, 5933594906⟩))))))))
-
-private theorem leafCert_6 : Certified1 leafBox_6 :=
-  ⟨leafProg_6, by decide⟩
+private theorem leafCert_6 : Certified leafBox_6 :=
+  .of_steps []
+    [.split 4, .split 0, .clamp, .int .det 2 2 10 2 2 3 7004 7004 8823, .split 1, .clamp, .split 3,
+     .int .det 2 0 3 2 2 3 6862 6862 9365, .clamp, .int .det 2 0 10 2 2 3 7004 7004 9432, .split 3,
+     .split 0, .clamp, .int .det 2 2 3 2 2 3 6862 6862 8840, .clamp, .split 1, .clamp,
+     .int .det 2 2 3 2 2 3 6862 6862 9132, .split 2, .clamp, .int .det 2 2 3 2 2 3 6862 6862 8908,
+     .split 4, .clamp, .split 1, .clamp, .int .det 2 2 3 2 2 3 6141 6141 9008,
+     .int .det 2 3 3 2 2 3 6406 6406 8894, .int .det 2 2 10 2 2 3 6212 6212 8849, .split 2, .clamp,
+     .int .det 2 2 10 2 2 3 7004 7004 8994, .split 0, .clamp, .split 3,
+     .int .det 2 2 10 2 2 3 7004 7004 8878, .clamp, .int .det 2 2 10 2 3 3 7161 7161 8926, .clamp,
+     .split 4, .clamp, .split 1, .clamp, .int .det 2 2 10 2 3 3 7161 7161 9244, .split 1, .clamp,
+     .int .det 2 2 10 2 3 3 6290 6290 9075, .split 3, .int .det 2 3 10 2 3 3 6556 6556 8937, .clamp,
+     .int .det 2 3 10 2 3 3 6556 6556 8987, .split 3, .int .det 2 2 10 2 2 3 7004 7004 9007, .clamp,
+     .int .det 2 2 10 2 2 3 7004 7004 9057, .split 0, .clamp, .int .det 2 2 10 2 2 3 7004 7004 8594,
+     .clamp, .split 1, .clamp, .int .det 2 0 10 2 2 3 7004 7004 9158, .split 2, .clamp,
+     .int .det 2 2 10 2 2 3 7004 7004 8715, .clamp, .split 3, .split 4, .clamp,
+     .int .det 2 2 10 2 2 3 7004 7004 8750, .int .det 2 2 10 2 2 10 6283 6283 8606, .clamp,
+     .split 4, .clamp, .split 3, .int .det 2 2 10 2 2 3 7004 7004 8792, .clamp,
+     .int .det 2 2 10 2 2 3 7004 7004 8840, .int .det 2 2 10 2 2 3 7004 7004 8668]
+    (by decide +kernel)
 
 private def leafBox_7 : BoxI :=
   ⟨94995000, 95710000, 95710000, 96425000, 84373436, 84998500,
    1250124, 2500250, 1250124, 2500250, (-522472), 478472⟩
 
-private def leafProg_7 : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.step .clamp)
-  (.seq (.step (.split 3 1875186))
-  (.step (.split 0 95352500))))
-  (.seq (.step .clamp)
-  (.seq (.step (.split 4 1875186))
-  (.step .clamp))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 2, 3, 3,
-    1, 71610446, 71610446, 89813937, 48123515, 49740850,
-    48939699, 64033703, 0, 100000000, 5327823661⟩))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 1, 3, 3,
-    1, 70940650, 70940650, 87474690, 48123515, 49740850,
-    48939699, 64266274, 0, 100000000, 5547001963⟩))
-  (.step (.split 4 1875186))))
-  (.seq (.seq (.step (.split 1 96067500))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨true, 2, 0, 10, 2, 3, 3,
-    1, 71610446, 71610446, 95718012, 48304909, 49741492,
-    49029378, 63982543, 0, 100000000, 5273246605⟩))
-  (.step (.split 3 1562654))))))
-  (.seq (.seq (.seq (.step (.split 0 95531250))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 2, 10, 2, 3, 3,
-    1, 71610446, 71610446, 89910911, 48485295, 49829006,
-    49162695, 64933772, 0, 100000000, 5452770214⟩))))
-  (.seq (.step .clamp)
-  (.seq (.step (.split 2 84685968))
-  (.step .clamp))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 2, 3, 3,
-    1, 71610446, 71610446, 91808958, 49118403, 49917007,
-    49519521, 64338714, 0, 100000000, 5509913678⟩))
-  (.seq (.step (.split 1 96246250))
-  (.step .clamp)))
-  (.seq (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 2, 3, 3,
-    1, 62901423, 62901423, 92937927, 48575566, 49296302,
-    48937490, 64884401, 0, 100000000, 5419278147⟩))
-  (.step (.split 4 1562654)))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 2, 10, 2, 3, 3,
-    1, 62901423, 62901423, 91124363, 48665424, 49384928,
-    49026725, 66567734, 0, 100000000, 5632037845⟩)))))))
-  (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 2, 3, 3,
-    1, 62901423, 62901423, 90080601, 48665424, 49384928,
-    49026725, 66870470, 0, 100000000, 5733884629⟩))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 2, 10, 1, 3, 3,
-    1, 70940650, 70940650, 91146533, 48485295, 49917007,
-    49207270, 67264635, 0, 100000000, 5834996950⟩))))
-  (.seq (.step (.split 1 96067500))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 0, 10, 1, 3, 3,
-    1, 70940650, 70940650, 93351920, 48304909, 49741492,
-    49029378, 64187925, 0, 100000000, 5465623440⟩)))))
-  (.seq (.seq (.step (.split 0 95531250))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 2, 10, 1, 3, 3,
-    1, 70940650, 70940650, 87846635, 48485295, 49829006,
-    49162695, 65638369, 0, 100000000, 5775331837⟩))))
-  (.seq (.seq (.step .clamp)
-  (.step (.split 5 (-20332))))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 2, 10, 1, 3, 3,
-    1, 70940650, 70940650, 89717425, 48575566, 49917007,
-    49251805, 65576744, 0, 100000000, 5894910851⟩))))))
-  (.seq (.seq (.seq (.step (.split 5 218814))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 1, 2, 3,
-    1, 69374590, 69374590, 89717425, 48575566, 49917007,
-    49251805, 65291489, 0, 100000000, 5869268295⟩))
-  (.step (.planar
-    ⟨false, 2, 2, 10, 1, 2, 3,
-    1, 0, 123566991, 89717425, 48575566, 49917007,
-    49251805, 68203601, 0, 100000000, 6131047669⟩))))
-  (.seq (.seq (.step (.split 0 95352500))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 1, 3, 3,
-    1, 70940650, 70940650, 89338207, 48123515, 49740850,
-    48939699, 64620087, 0, 100000000, 5731623782⟩))
-  (.step (.split 4 2187718)))))
-  (.seq (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 1, 3, 3,
-    1, 70940650, 70940650, 93277561, 48304909, 49917007,
-    49118405, 68232072, 0, 100000000, 6103350286⟩))
-  (.step .clamp)))
-  (.seq (.seq (.step (.split 3 2187718))
-  (.step (.planar
-    ⟨true, 2, 2, 10, 1, 3, 3,
-    1, 70940650, 70940650, 91825388, 48304909, 49917007,
-    49118405, 68879973, 0, 100000000, 6284710865⟩)))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 2, 5, 1, 3, 3,
-    1, 73285941, 73285941, 93081463, 48304909, 49917007,
-    49118405, 69613748, 0, 100000000, 6454299956⟩)))))))
-
-private theorem leafCert_7 : Certified1 leafBox_7 :=
-  ⟨leafProg_7, by decide⟩
+private theorem leafCert_7 : Certified leafBox_7 :=
+  .of_steps []
+    [.clamp, .split 3, .split 0, .clamp, .split 4, .clamp, .int .det 2 2 10 2 3 3 7161 7161 8981,
+     .int .det 2 2 10 1 3 3 7094 7094 8747, .split 4, .split 1, .clamp,
+     .int .det 2 0 10 2 3 3 7161 7161 9572, .split 3, .split 0, .clamp,
+     .int .det 2 2 10 2 3 3 7161 7161 8991, .clamp, .split 2, .clamp,
+     .int .det 2 2 10 2 3 3 7161 7161 9181, .split 1, .clamp, .int .det 2 2 10 2 3 3 6290 6290 9294,
+     .split 4, .clamp, .int .det 2 2 10 2 3 3 6290 6290 9112, .int .det 2 2 10 2 3 3 6290 6290 9008,
+     .clamp, .int .det 2 2 10 1 3 3 7094 7094 9115, .split 1, .clamp,
+     .int .det 2 0 10 1 3 3 7094 7094 9335, .split 0, .clamp, .int .det 2 2 10 1 3 3 7094 7094 8785,
+     .clamp, .split 5, .clamp, .int .det 2 2 10 1 3 3 7094 7094 8972, .split 5,
+     .int .det 2 2 10 1 2 3 6937 6937 8972, .ext .det 2 2 10 1 2 3 0 12357 8972, .split 0, .clamp,
+     .int .det 2 2 10 1 3 3 7094 7094 8934, .splitAt 4 2187718, .clamp,
+     .int .det 2 2 10 1 3 3 7094 7094 9328, .clamp, .split 3, .int .det 2 2 10 1 3 3 7094 7094 9183,
+     .clamp, .int .det 2 2 5 1 3 3 7329 7329 9308]
+    (by decide +kernel)
 
 private def leafBox_8 : BoxI :=
   ⟨94280000, 94995000, 96425000, 97140000, 83748374, 84998500,
    0, 2500250, 0, 2500250, (-1354330), 1309466⟩
 
-private def leafProg_8 : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.seq (.step .clamp)
-  (.step (.split 2 84373436)))
-  (.seq (.step .clamp)
-  (.step .empty)))
-  (.seq (.seq (.step (.split 4 1250124))
-  (.step (.split 0 94637500)))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 1, 3, 3, 2, 3, 3,
-    1, 70187394, 70187394, 76036939, 48120859, 49737637,
-    48936761, 63956596, 0, 100000000, 5319751025⟩)))))
-  (.seq (.seq (.seq (.step (.split 1 96782500))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨true, 1, 3, 3, 2, 3, 3,
-    1, 70187394, 70187394, 80808206, 48302925, 49739564,
-    49027422, 63862861, 0, 100000000, 5173159680⟩))
-  (.step (.split 3 625062))))
-  (.seq (.seq (.step .clamp)
-  (.step (.split 4 625062)))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 1, 3, 3, 2, 3, 3,
-    1, 63437048, 63437048, 76522012, 48482659, 49914446,
-    49204673, 66168174, 0, 100000000, 5543932327⟩))
-  (.step (.planar
-    ⟨true, 1, 3, 3, 2, 2, 3,
-    1, 68621335, 68621335, 75715264, 48482659, 49914446,
-    49204673, 66448201, 0, 100000000, 5666927667⟩)))))))
-  (.seq (.seq (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 1, 3, 3, 2, 3, 3,
-    1, 70187394, 70187394, 76179390, 48482659, 49914446,
-    49204673, 66814692, 0, 100000000, 5754543928⟩)))
-  (.seq (.step (.split 3 1250124))
-  (.step .clamp)))
-  (.seq (.seq (.step (.split 0 94637500))
-  (.step .clamp))
-  (.seq (.step (.split 1 96782500))
-  (.seq (.step (.schur false))
-  (.step .clamp)))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨false, 1, 3, 10, 2, 2, 3,
-    1, 70044386, 70044386, 70656434, 48300940, 49737637,
-    49025467, 64311057, 0, 100000000, 5784406937⟩))
-  (.step (.split 1 96782500)))
-  (.seq (.step .clamp)
-  (.step (.split 4 1875186))))
-  (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 1, 3, 10, 2, 2, 3,
-    1, 70044386, 70044386, 78767553, 48302925, 49739564,
-    49027422, 63973420, 0, 100000000, 5326311964⟩)))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨false, 1, 3, 10, 2, 2, 3,
-    1, 70044386, 70044386, 76368632, 48302925, 49739564,
-    49027422, 64140506, 0, 100000000, 5564407256⟩))
-  (.step (.split 2 84685968))))))))
-  (.seq (.seq (.seq (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 1, 3, 10, 2, 2, 3,
-    1, 70044386, 70044386, 73131912, 49026525, 49914446,
-    49472644, 64889453, 0, 100000000, 6024315011⟩)))
-  (.seq (.step .clamp)
-  (.step (.split 4 1875186))))
-  (.seq (.seq (.step .clamp)
-  (.step (.split 3 625062)))
-  (.seq (.step (.planar
-    ⟨true, 1, 3, 10, 2, 2, 3,
-    1, 63365544, 63365544, 74047369, 48482659, 49382340,
-    48934736, 66869337, 0, 100000000, 5882047653⟩))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 1, 3, 10, 2, 3, 3,
-    1, 64148574, 64148574, 74506347, 48482659, 49382340,
-    48934736, 67449270, 0, 100000000, 5992000029⟩))))))
-  (.seq (.seq (.seq (.step (.split 3 625062))
-  (.step (.planar
-    ⟨true, 1, 3, 10, 2, 2, 10,
-    1, 64077070, 64077070, 71487608, 48482659, 49382340,
-    48934736, 67505565, 0, 100000000, 6222834395⟩)))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 1, 3, 10, 2, 2, 3,
-    1, 63365544, 63365544, 71930720, 48482659, 49382340,
-    48934736, 68399216, 0, 100000000, 6367747783⟩))))
-  (.seq (.seq (.step (.split 4 1875186))
-  (.step .clamp))
-  (.seq (.step (.split 1 96782500))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 1, 3, 10, 2, 3, 3,
-    1, 71610446, 71610446, 78667271, 48120859, 49739564,
-    48937740, 64181503, 0, 100000000, 5438719781⟩)))))))
-  (.seq (.seq (.seq (.seq (.step (.split 1 96961250))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨true, 1, 3, 10, 2, 3, 3,
-    1, 64148574, 64148574, 75297547, 48300940, 49827082,
-    49070859, 65628539, 0, 100000000, 5736620058⟩))
-  (.step (.planar
-    ⟨true, 1, 3, 10, 2, 3, 3,
-    1, 64148574, 64148574, 72965460, 48390730, 49914446,
-    49159405, 68463049, 0, 100000000, 6187711281⟩))))
-  (.seq (.seq (.step (.split 0 94637500))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨true, 1, 3, 10, 1, 3, 3,
-    1, 70940650, 70940650, 73304936, 48120859, 49737637,
-    48936761, 65115306, 0, 100000000, 6096201178⟩))
-  (.seq (.step .clamp)
-  (.step (.split 1 96782500))))))
-  (.seq (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 1, 3, 10, 1, 3, 3,
-    1, 70940650, 70940650, 78318361, 48302925, 49739564,
-    49027422, 64799453, 0, 100000000, 5862103818⟩)))
-  (.seq (.step (.split 4 2187718))
-  (.step .clamp)))
-  (.seq (.seq (.step (.planar
-    ⟨true, 1, 3, 10, 1, 3, 3,
-    1, 70940650, 70940650, 73926172, 48482659, 49914446,
-    49204673, 69419448, 0, 100000000, 6479315406⟩))
-  (.step (.split 3 1875186)))
-  (.seq (.step (.planar
-    ⟨true, 1, 3, 10, 1, 2, 3,
-    1, 63030646, 63030646, 72088853, 48482659, 49914446,
-    49204673, 69572405, 0, 100000000, 6587220804⟩))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 1, 3, 10, 1, 3, 3,
-    1, 63813676, 63813676, 73492071, 48482659, 49914446,
-    49204673, 71152651, 0, 100000000, 6905096012⟩))))))))
-
-private theorem leafCert_8 : Certified1 leafBox_8 :=
-  ⟨leafProg_8, by decide⟩
+private theorem leafCert_8 : Certified leafBox_8 :=
+  .of_steps []
+    [.clamp, .split 2, .clamp, .empty, .split 4, .split 0, .clamp,
+     .ext .det 1 3 3 2 3 3 7019 7019 7604, .split 1, .clamp, .int .det 1 3 3 2 3 3 7019 7019 8081,
+     .splitAt 3 625062, .clamp, .split 4, .clamp, .int .det 1 3 3 2 3 3 6344 6344 7652,
+     .int .det 1 3 3 2 2 3 6862 6862 7572, .clamp, .int .det 1 3 3 2 3 3 7019 7019 7618, .split 3,
+     .clamp, .split 0, .clamp, .split 1, .schur false, .clamp,
+     .ext .det 1 3 10 2 2 3 7004 7004 7066, .split 1, .clamp, .split 4, .clamp,
+     .int .det 1 3 10 2 2 3 7004 7004 7877, .clamp, .ext .det 1 3 10 2 2 3 7004 7004 7637, .split 2,
+     .clamp, .int .det 1 3 10 2 2 3 7004 7004 7313, .clamp, .split 4, .clamp, .split 3,
+     .int .det 1 3 10 2 2 3 6337 6337 7405, .clamp, .int .det 1 3 10 2 3 3 6415 6415 7451, .split 3,
+     .int .det 1 3 10 2 2 10 6408 6408 7149, .clamp, .int .det 1 3 10 2 2 3 6337 6337 7193,
+     .split 4, .clamp, .split 1, .clamp, .int .det 1 3 10 2 3 3 7161 7161 7867, .split 1, .clamp,
+     .int .det 1 3 10 2 3 3 6415 6415 7530, .int .det 1 3 10 2 3 3 6415 6415 7297, .split 0, .clamp,
+     .int .det 1 3 10 1 3 3 7094 7094 7330, .clamp, .split 1, .clamp,
+     .int .det 1 3 10 1 3 3 7094 7094 7832, .split 4, .clamp, .int .det 1 3 10 1 3 3 7094 7094 7393,
+     .split 3, .int .det 1 3 10 1 2 3 6303 6303 7209, .clamp, .int .det 1 3 10 1 3 3 6381 6381 7349]
+    (by decide +kernel)
 
 private def leafBox_9 : BoxI :=
   ⟨94995000, 95710000, 96425000, 97140000, 83748374, 84373436,
    0, 1250124, 0, 1250124, (-1280705), 1269678⟩
 
-private def leafProg_9 : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.step (.split 1 96782500))
-  (.step .clamp))
-  (.seq (.step (.split 0 95352500))
-  (.seq (.step .clamp)
-  (.step .empty))))
-  (.seq (.seq (.step (.split 4 625062))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 3, 2, 2, 2,
-    1, 67055275, 67055275, 87154286, 49740847, 51130087,
-    50441139, 64430159, 0, 100000000, 5494422558⟩))
-  (.seq (.step .clamp)
-  (.step (.split 1 96603750))))))
-  (.seq (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 3, 3, 2, 2, 3,
-    1, 68621335, 68621335, 87747498, 49740847, 51044490,
-    50397813, 63814018, 0, 100000000, 5429653035⟩)))
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 3, 2, 2, 3,
-    1, 68621335, 68621335, 85423239, 49828522, 51130087,
-    50484427, 64737311, 0, 100000000, 5664563302⟩))
-  (.seq (.step (.split 0 95352500))
-  (.step .clamp))))
-  (.seq (.seq (.step (.split 3 625062))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 2, 3, 3, 2, 2, 3,
-    1, 68621335, 68621335, 79014670, 49739561, 51128837,
-    50439872, 64713662, 0, 100000000, 5720827544⟩))))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨false, 2, 3, 3, 2, 2, 2,
-    1, 67055275, 67055275, 79009575, 49739561, 51128837,
-    50439872, 64907234, 0, 100000000, 5796444045⟩))
-  (.step .clamp))))))
-  (.seq (.seq (.seq (.seq (.step (.split 1 96961250))
-  (.step .clamp))
-  (.seq (.step (.split 3 625062))
-  (.seq (.step .clamp)
-  (.step (.split 4 625062)))))
-  (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 3, 3, 2, 2, 2,
-    1, 63277549, 63277549, 83635300, 49916044, 51215540,
-    50570893, 66114664, 0, 100000000, 5802881615⟩)))
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 3, 2, 2, 3,
-    1, 64060578, 64060578, 82825295, 49916044, 51215540,
-    50570893, 66377992, 0, 100000000, 5917885014⟩))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 3, 3, 2, 2, 2,
-    1, 67055275, 67055275, 83385509, 49916044, 51215540,
-    50570893, 66734472, 0, 100000000, 6015044395⟩))))))
-  (.seq (.seq (.seq (.step (.split 2 84060904))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨false, 2, 3, 3, 2, 2, 2,
-    1, 63277549, 63277549, 81098178, 50527047, 51300851,
-    50915620, 65843515, 0, 100000000, 6120015222⟩))
-  (.seq (.step (.split 0 95531250))
-  (.step .clamp))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 2, 3, 3, 2, 3, 3,
-    1, 64843608, 64843608, 80290509, 50003412, 50700318,
-    50353294, 66899264, 0, 100000000, 6093597439⟩))
-  (.seq (.step (.split 2 84217170))
-  (.step .clamp)))
-  (.seq (.step (.planar
-    ⟨false, 2, 3, 3, 2, 3, 3,
-    1, 64843608, 64843608, 81925305, 50353629, 50787124,
-    50570882, 67680823, 0, 100000000, 6292420186⟩))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 2, 3, 3, 2, 3, 3,
-    1, 0, 0, 81923839, 50091346, 50527574,
-    50309974, 70390207, 0, 100000000, 6546864059⟩)))))))
-
-private theorem leafCert_9 : Certified1 leafBox_9 :=
-  ⟨leafProg_9, by decide⟩
+private theorem leafCert_9 : Certified leafBox_9 :=
+  .of_steps []
+    [.split 1, .clamp, .split 0, .clamp, .empty, .split 4, .clamp,
+     .int .det 2 3 3 2 2 2 6706 6706 8715, .clamp, .split 1, .clamp,
+     .int .det 2 3 3 2 2 3 6862 6862 8775, .int .det 2 3 3 2 2 3 6862 6862 8542, .split 0, .clamp,
+     .split 3, .clamp, .ext .det 2 3 3 2 2 3 6862 6862 7901, .clamp,
+     .ext .det 2 3 3 2 2 2 6706 6706 7901, .clamp, .split 1, .clamp, .split 3, .clamp, .split 4,
+     .clamp, .int .det 2 3 3 2 2 2 6328 6328 8364, .int .det 2 3 3 2 2 3 6406 6406 8283, .clamp,
+     .int .det 2 3 3 2 2 2 6706 6706 8339, .split 2, .clamp, .ext .det 2 3 3 2 2 2 6328 6328 8110,
+     .split 0, .clamp, .ext .det 2 3 3 2 3 3 6484 6484 8029, .split 2, .clamp,
+     .ext .det 2 3 3 2 3 3 6484 6484 8193, .clamp, .ext .det 2 3 3 2 3 3 0 0 8192]
+    (by decide +kernel)
 
 private def leafBox_10 : BoxI :=
   ⟨94995000, 95352500, 96425000, 96782500, 84373436, 84998500,
    0, 1250124, 0, 1250124, (-878621), 867675⟩
 
-private def leafProg_10 : Prog :=
-  .seq (.seq (.seq (.seq (.step .clamp)
-  (.seq (.step (.split 4 625062))
-  (.step (.split 1 96603750))))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 3, 2, 3, 3,
-    1, 64843608, 64843608, 84956239, 48484307, 49828525,
-    49161964, 64351589, 0, 100000000, 5131242266⟩))
-  (.step (.split 5 (-1332))))))
-  (.seq (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 3, 2, 3, 3,
-    1, 64843608, 64843608, 82744123, 48574086, 49916047,
-    49250589, 65722454, 0, 100000000, 5385458323⟩))
-  (.step .clamp)))
-  (.seq (.seq (.step (.planar
-    ⟨true, 2, 3, 3, 3, 3, 3,
-    1, 65626638, 65626638, 82744123, 48574086, 49916047,
-    49250589, 65827544, 0, 100000000, 5394069676⟩))
-  (.step (.split 2 84685968)))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 3, 3, 2, 3, 3,
-    1, 70187394, 70187394, 83279670, 49028155, 49916047,
-    49474259, 64187308, 0, 100000000, 5395796909⟩))))))
-  (.seq (.seq (.seq (.step .clamp)
-  (.seq (.step (.split 1 96603750))
-  (.step .clamp)))
-  (.seq (.seq (.step (.split 3 625062))
-  (.step (.planar
-    ⟨true, 2, 3, 3, 2, 3, 3,
-    1, 64843608, 64843608, 84167614, 48484307, 49295492,
-    48891791, 64460082, 0, 100000000, 5216405310⟩)))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 3, 10, 2, 3, 3,
-    1, 65555134, 65555134, 84730458, 48484307, 49295492,
-    48891791, 64624704, 0, 100000000, 5285754846⟩)))))
-  (.seq (.seq (.step (.split 4 937592))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 3, 3, 2, 3, 3,
-    1, 64843608, 64843608, 82299697, 48574086, 49383958,
-    48980905, 66060546, 0, 100000000, 5472084232⟩))))
-  (.seq (.seq (.step (.split 3 625062))
-  (.step (.planar
-    ⟨true, 2, 3, 3, 2, 2, 3,
-    1, 64060578, 64060578, 81606117, 48574086, 49383958,
-    48980905, 66065316, 0, 100000000, 5498573993⟩)))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 3, 10, 2, 3, 3,
-    1, 65555134, 65555134, 82149826, 48574086, 49383958,
-    48980905, 66390867, 0, 100000000, 5584588146⟩))))))
-
-private theorem leafCert_10 : Certified1 leafBox_10 :=
-  ⟨leafProg_10, by decide⟩
+private theorem leafCert_10 : Certified leafBox_10 :=
+  .of_steps []
+    [.clamp, .split 4, .split 1, .clamp, .int .det 2 3 3 2 3 3 6484 6484 8496, .split 5, .clamp,
+     .int .det 2 3 3 2 3 3 6484 6484 8274, .clamp, .int .det 2 3 3 3 3 3 6563 6563 8274, .split 2,
+     .clamp, .int .det 2 3 3 2 3 3 7019 7019 8328, .clamp, .split 1, .clamp, .split 3,
+     .int .det 2 3 3 2 3 3 6484 6484 8417, .clamp, .int .det 2 3 10 2 3 3 6556 6556 8473, .split 4,
+     .clamp, .int .det 2 3 3 2 3 3 6484 6484 8230, .split 3, .int .det 2 3 3 2 2 3 6406 6406 8161,
+     .clamp, .int .det 2 3 10 2 3 3 6556 6556 8215]
+    (by decide +kernel)
 
 private def leafBox_11 : BoxI :=
   ⟨95352500, 95710000, 96425000, 96782500, 84373436, 84685968,
    0, 1250124, 0, 1250124, (-869549), 858787⟩
 
-private def leafProg_11 : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.step .clamp)
-  (.step (.split 4 625062)))
-  (.seq (.step (.split 0 95531250))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 3, 3, 2, 3, 3,
-    1, 70187394, 70187394, 86293300, 49206864, 50004054,
-    49607266, 65013035, 0, 100000000, 5432296157⟩)))))
-  (.seq (.seq (.step .clamp)
-  (.seq (.step (.split 1 96603750))
-  (.step .clamp)))
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 3, 2, 3, 3,
-    1, 64843608, 64843608, 89193523, 49295975, 50004533,
-    49651744, 64945336, 0, 100000000, 5390072007⟩))
-  (.seq (.step (.split 2 84529702))
-  (.step .clamp)))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨true, 2, 3, 3, 2, 3, 3,
-    1, 64843608, 64843608, 86871288, 49651521, 50091907,
-    49872242, 65439197, 0, 100000000, 5580673440⟩))
-  (.step (.planar
-    ⟨true, 2, 3, 3, 2, 3, 3,
-    1, 0, 0, 86871015, 49384521, 49827757,
-    49606676, 66984414, 0, 100000000, 5713073273⟩)))
-  (.seq (.step .clamp)
-  (.seq (.step (.split 1 96603750))
-  (.step (.split 0 95531250)))))
-  (.seq (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 3, 2, 3, 3,
-    1, 70187394, 70187394, 86857496, 49206864, 49916607,
-    49563232, 64123941, 0, 100000000, 5346447023⟩))
-  (.step .clamp)))
-  (.seq (.step (.split 3 625062))
-  (.seq (.step (.split 3 312530))
-  (.step (.planar
-    ⟨true, 2, 3, 3, 2, 2, 3,
-    1, 64060578, 64060578, 88332485, 49295975, 50004533,
-    49651744, 64994870, 0, 100000000, 5456746637⟩)))))))
-  (.seq (.seq (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 3, 3, 2, 2, 3,
-    1, 64060578, 64060578, 88489299, 49295975, 50004533,
-    49651744, 65092736, 0, 100000000, 5480048528⟩)))
-  (.seq (.step (.split 3 937592))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 3, 3, 2, 3, 3,
-    1, 64843608, 64843608, 88805451, 49295975, 50004533,
-    49651744, 65203338, 0, 100000000, 5515022702⟩)))))
-  (.seq (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 10, 2, 3, 3,
-    1, 65555134, 65555134, 88954743, 49295975, 50004533,
-    49651744, 65332231, 0, 100000000, 5562254897⟩))
-  (.step (.split 3 625062))))
-  (.seq (.step (.split 1 96693124))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 3, 3, 2, 2, 3,
-    1, 64060578, 64060578, 85766922, 49295489, 50048239,
-    49673516, 66080463, 0, 100000000, 5640901773⟩))))))
-  (.seq (.seq (.seq (.step (.split 4 937592))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 3, 3, 2, 2, 3,
-    1, 64060578, 64060578, 84874769, 49339741, 50091907,
-    49717472, 67179091, 0, 100000000, 5765436723⟩))))
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 3, 2, 2, 3,
-    1, 64060578, 64060578, 84256542, 49339741, 50091907,
-    49717472, 67359871, 0, 100000000, 5832515219⟩))
-  (.seq (.step (.split 0 95531250))
-  (.step .clamp))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 2, 3, 3, 2, 3, 3,
-    1, 64843608, 64843608, 84919282, 49295489, 50004054,
-    49651261, 65420719, 0, 100000000, 5609574065⟩))
-  (.seq (.step .clamp)
-  (.step (.split 2 84529702))))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 3, 2, 3, 3,
-    1, 64843608, 64843608, 86665204, 49651521, 50091907,
-    49872242, 65929815, 0, 100000000, 5770233819⟩))
-  (.step (.planar
-    ⟨true, 2, 3, 3, 2, 3, 3,
-    1, 0, 0, 86662676, 49384521, 49827757,
-    49606676, 67750111, 0, 100000000, 5931819990⟩)))))))
-
-private theorem leafCert_11 : Certified1 leafBox_11 :=
-  ⟨leafProg_11, by decide⟩
+private theorem leafCert_11 : Certified leafBox_11 :=
+  .of_steps []
+    [.clamp, .split 4, .split 0, .clamp, .int .det 2 3 3 2 3 3 7019 7019 8629, .clamp, .split 1,
+     .clamp, .int .det 2 3 3 2 3 3 6484 6484 8919, .split 2, .clamp,
+     .int .det 2 3 3 2 3 3 6484 6484 8687, .int .det 2 3 3 2 3 3 0 0 8687, .clamp, .split 1,
+     .split 0, .clamp, .int .det 2 3 3 2 3 3 7019 7019 8686, .clamp, .split 3, .split 3,
+     .int .det 2 3 3 2 2 3 6406 6406 8833, .clamp, .int .det 2 3 3 2 2 3 6406 6406 8849, .split 3,
+     .clamp, .int .det 2 3 3 2 3 3 6484 6484 8881, .clamp, .int .det 2 3 10 2 3 3 6556 6556 8895,
+     .split 3, .split 1, .clamp, .int .det 2 3 3 2 2 3 6406 6406 8577, .split 4, .clamp,
+     .int .det 2 3 3 2 2 3 6406 6406 8487, .int .det 2 3 3 2 2 3 6406 6406 8426, .split 0, .clamp,
+     .int .det 2 3 3 2 3 3 6484 6484 8492, .clamp, .split 2, .clamp,
+     .int .det 2 3 3 2 3 3 6484 6484 8667, .int .det 2 3 3 2 3 3 0 0 8666]
+    (by decide +kernel)
 
 private def leafBox_12 : BoxI :=
   ⟨95352500, 95710000, 96425000, 96782500, 84685968, 84998500,
    0, 1250124, 0, 1250124, (-869549), 858787⟩
 
-private def leafProg_12 : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.seq (.step (.split 4 625062))
-  (.step (.split 1 96603750)))
-  (.seq (.step .clamp)
-  (.seq (.step (.split 0 95531250))
-  (.step .clamp))))
-  (.seq (.seq (.step (.split 1 96514374))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 3, 3, 3, 3,
-    1, 65626638, 65626638, 87983338, 48665014, 49340270,
-    49004044, 64870206, 0, 100000000, 5206638740⟩))
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 3, 3, 3, 3,
-    1, 65626638, 65626638, 86859926, 48709838, 49384524,
-    49048580, 65681046, 0, 100000000, 5341334711⟩))
-  (.step (.split 2 84842234))))))
-  (.seq (.seq (.seq (.step (.split 0 95620624))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 3, 3, 3, 3,
-    1, 65626638, 65626638, 88740718, 49026540, 49428980,
-    49228223, 65280623, 0, 100000000, 5362412101⟩))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 2, 3, 3, 3, 3, 3,
-    1, 0, 0, 89652627, 49071279, 49473396,
-    49272800, 66206098, 0, 100000000, 5495086156⟩)))))
-  (.seq (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨false, 2, 3, 3, 3, 3, 3,
-    1, 0, 0, 89192949, 48755115, 49204933,
-    48980583, 68037129, 0, 100000000, 5647644802⟩))
-  (.step (.split 0 95531250))))
-  (.seq (.step .clamp)
-  (.seq (.step (.split 2 84842234))
-  (.step .clamp))))))
-  (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨true, 2, 3, 3, 3, 3, 3,
-    1, 65626638, 65626638, 85147186, 49026052, 49472912,
-    49250030, 66330181, 0, 100000000, 5542739955⟩))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨false, 2, 3, 3, 3, 3, 3,
-    1, 0, 0, 85146870, 48754624, 49204446,
-    48980093, 68202426, 0, 100000000, 5699787146⟩))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 2, 3, 3, 3, 3, 3,
-    1, 0, 0, 86870595, 48844642, 49561706,
-    49204709, 72142322, 0, 100000000, 6154108347⟩)))))
-  (.seq (.seq (.step (.split 1 96603750))
-  (.step .clamp))
-  (.seq (.step (.split 3 625062))
-  (.seq (.step (.split 0 95531250))
-  (.step .clamp)))))
-  (.seq (.seq (.seq (.step (.split 4 937592))
-  (.step .clamp))
-  (.seq (.step (.split 3 312530))
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 3, 2, 3, 3,
-    1, 64843608, 64843608, 86838030, 48665014, 49384524,
-    49026318, 65673386, 0, 100000000, 5358638222⟩))
-  (.step .clamp))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 2, 3, 3, 2, 3, 3,
-    1, 64843608, 64843608, 86989803, 48665014, 49384524,
-    49026318, 65770484, 0, 100000000, 5381090175⟩))
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 3, 2, 2, 3,
-    1, 64060578, 64060578, 86286798, 48665014, 49384524,
-    49026318, 65902154, 0, 100000000, 5438478484⟩))
-  (.step .clamp)))
-  (.seq (.step (.split 2 84842234))
-  (.seq (.step .clamp)
-  (.step (.split 1 96514374))))))))
-  (.seq (.seq (.seq (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 3, 3, 2, 3, 3,
-    1, 64843608, 64843608, 88953561, 49026540, 49429182,
-    49228324, 65443108, 0, 100000000, 5437192107⟩)))
-  (.seq (.step (.planar
-    ⟨false, 2, 3, 3, 2, 3, 3,
-    1, 0, 0, 87797954, 49071076, 49473396,
-    49272699, 66480206, 0, 100000000, 5598047742⟩))
-  (.seq (.step (.planar
-    ⟨false, 2, 3, 3, 2, 3, 3,
-    1, 0, 0, 88368331, 48755115, 49204933,
-    48980583, 68433691, 0, 100000000, 5764382967⟩))
-  (.step (.split 0 95531250)))))
-  (.seq (.seq (.step (.split 4 937592))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 3, 2, 3, 3,
-    1, 64843608, 64843608, 87295752, 48665014, 49384524,
-    49026318, 65883791, 0, 100000000, 5415065417⟩))
-  (.seq (.step .clamp)
-  (.step (.split 3 937592))))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨true, 2, 3, 10, 2, 3, 3,
-    1, 65555134, 65555134, 86684893, 48665014, 49384524,
-    49026318, 66033819, 0, 100000000, 5474379638⟩))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 10, 2, 3, 3,
-    1, 65555134, 65555134, 87146676, 48665014, 49384524,
-    49026318, 66204021, 0, 100000000, 5524103149⟩))
-  (.seq (.step .clamp)
-  (.step (.split 2 84842234)))))
-  (.seq (.seq (.step .clamp)
-  (.seq (.step (.split 1 96514374))
-  (.step (.split 3 937592))))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 3, 2, 3, 3,
-    1, 64843608, 64843608, 89377722, 49026540, 49429182,
-    49228324, 65558423, 0, 100000000, 5472330030⟩))
-  (.step .clamp))))))
-  (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨true, 2, 3, 10, 2, 3, 3,
-    1, 0, 0, 89535044, 49026540, 49429182,
-    49228324, 65705389, 0, 100000000, 5521071351⟩))
-  (.step (.planar
-    ⟨false, 2, 3, 10, 2, 3, 3,
-    1, 0, 0, 88437135, 49071076, 49473396,
-    49272699, 66843325, 0, 100000000, 5692763604⟩)))
-  (.seq (.step (.planar
-    ⟨false, 2, 3, 10, 2, 3, 3,
-    1, 0, 0, 89019461, 48755115, 49204933,
-    48980583, 68976162, 0, 100000000, 5876966496⟩))
-  (.seq (.step (.split 0 95531250))
-  (.step .clamp))))
-  (.seq (.seq (.step (.split 2 84842234))
-  (.seq (.step .clamp)
-  (.step (.split 1 96693124))))
-  (.seq (.step .clamp)
-  (.seq (.step (.split 3 625062))
-  (.step (.planar
-    ⟨true, 2, 3, 3, 2, 3, 3,
-    1, 0, 0, 84905253, 49026052, 49428738,
-    49227858, 65525325, 0, 100000000, 5481036220⟩))))))
-  (.seq (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 3, 10, 2, 3, 3,
-    1, 65555134, 65555134, 85499383, 49026052, 49428738,
-    49227858, 65798266, 0, 100000000, 5564148841⟩)))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨false, 2, 3, 3, 2, 3, 3,
-    1, 0, 0, 83959621, 49070547, 49472912,
-    49272192, 67009612, 0, 100000000, 5747506124⟩))
-  (.step .clamp))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 2, 3, 3, 2, 3, 3,
-    1, 0, 0, 84538067, 48754624, 49204446,
-    48980093, 69222928, 0, 100000000, 5940186454⟩))
-  (.seq (.step .clamp)
-  (.step (.split 3 625062))))
-  (.seq (.step (.planar
-    ⟨false, 2, 3, 3, 2, 3, 3,
-    1, 0, 0, 86030699, 48844642, 49561706,
-    49204709, 72883054, 0, 100000000, 6313830916⟩))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 3, 10, 2, 3, 3,
-    1, 0, 0, 86658769, 48844642, 49561706,
-    49204709, 73835314, 0, 100000000, 6469815934⟩))))))))
-
-private theorem leafCert_12 : Certified1 leafBox_12 :=
-  ⟨leafProg_12, by decide⟩
+private theorem leafCert_12 : Certified leafBox_12 :=
+  .of_steps []
+    [.split 4, .split 1, .clamp, .split 0, .clamp, .split 1, .clamp,
+     .int .det 2 3 3 3 3 3 6563 6563 8798, .int .det 2 3 3 3 3 3 6563 6563 8686, .split 2, .split 0,
+     .clamp, .int .det 2 3 3 3 3 3 6563 6563 8874, .clamp, .ext .det 2 3 3 3 3 3 0 0 8965, .clamp,
+     .ext .det 2 3 3 3 3 3 0 0 8919, .split 0, .clamp, .split 2, .clamp,
+     .int .det 2 3 3 3 3 3 6563 6563 8515, .clamp, .ext .det 2 3 3 3 3 3 0 0 8515, .clamp,
+     .ext .det 2 3 3 3 3 3 0 0 8687, .split 1, .clamp, .split 3, .split 0, .clamp, .split 4, .clamp,
+     .split 3, .int .det 2 3 3 2 3 3 6484 6484 8684, .clamp, .int .det 2 3 3 2 3 3 6484 6484 8699,
+     .int .det 2 3 3 2 2 3 6406 6406 8629, .clamp, .split 2, .clamp, .split 1, .clamp,
+     .int .det 2 3 3 2 3 3 6484 6484 8895, .ext .det 2 3 3 2 3 3 0 0 8780,
+     .ext .det 2 3 3 2 3 3 0 0 8837, .split 0, .split 4, .clamp,
+     .int .det 2 3 3 2 3 3 6484 6484 8730, .clamp, .split 3, .int .det 2 3 10 2 3 3 6556 6556 8668,
+     .clamp, .int .det 2 3 10 2 3 3 6556 6556 8715, .clamp, .split 2, .clamp, .split 1, .split 3,
+     .clamp, .int .det 2 3 3 2 3 3 6484 6484 8938, .clamp, .int .det 2 3 10 2 3 3 0 0 8954,
+     .ext .det 2 3 10 2 3 3 0 0 8844, .ext .det 2 3 10 2 3 3 0 0 8902, .split 0, .clamp, .split 2,
+     .clamp, .split 1, .clamp, .split 3, .int .det 2 3 3 2 3 3 0 0 8491, .clamp,
+     .int .det 2 3 10 2 3 3 6556 6556 8550, .clamp, .ext .det 2 3 3 2 3 3 0 0 8396, .clamp,
+     .ext .det 2 3 3 2 3 3 0 0 8454, .clamp, .split 3, .ext .det 2 3 3 2 3 3 0 0 8603, .clamp,
+     .int .det 2 3 10 2 3 3 0 0 8666]
+    (by decide +kernel)
 
 private def leafBox_13 : BoxI :=
   ⟨94995000, 95710000, 96782500, 97140000, 84373436, 84998500,
    0, 1250124, 0, 1250124, (-1280497), 1269525⟩
 
-private def leafProg_13 : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.seq (.step (.split 0 95352500))
-  (.step .clamp))
-  (.seq (.step (.split 1 96961250))
-  (.step .clamp)))
-  (.seq (.seq (.step (.split 4 625062))
-  (.step (.split 1 96871874)))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 3, 2, 3, 3,
-    1, 64843608, 64843608, 81045446, 48663700, 49959749,
-    49316953, 66985168, 0, 100000000, 5567424761⟩))
-  (.step (.split 2 84685968))))))
-  (.seq (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 2, 3, 3, 2, 3, 3,
-    1, 64843608, 64843608, 79893340, 49249817, 50003415,
-    49628273, 65142599, 0, 100000000, 5493013211⟩)))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 3, 3, 3, 3,
-    1, 59499822, 59499822, 79892522, 48708444, 49472266,
-    49092070, 68511631, 0, 100000000, 5778127045⟩))
-  (.step (.split 2 84685968)))))
-  (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 2, 3, 3, 2, 3, 3,
-    1, 64843608, 64843608, 79854250, 49205564, 50003415,
-    49606300, 65609219, 0, 100000000, 5680717943⟩)))
-  (.seq (.step (.split 0 95173750))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 3, 3, 2, 3, 3,
-    1, 64843608, 64843608, 79104485, 48663700, 49383230,
-    49025014, 66537833, 0, 100000000, 5654864088⟩)))))))
-  (.seq (.seq (.seq (.seq (.step (.split 2 84842234))
-  (.step .clamp))
-  (.seq (.step (.split 3 625062))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 3, 3, 2, 3, 3,
-    1, 0, 0, 80398204, 49025400, 49472266,
-    49249381, 66772756, 0, 100000000, 5722981911⟩)))))
-  (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 3, 10, 2, 3, 3,
-    1, 0, 0, 80938336, 49025400, 49472266,
-    49249381, 67164459, 0, 100000000, 5816903586⟩)))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨false, 2, 3, 3, 2, 3, 3,
-    1, 0, 0, 80592063, 48753969, 49203797,
-    48979441, 69505398, 0, 100000000, 6022129834⟩))
-  (.step (.split 2 84685968))))))
-  (.seq (.seq (.seq (.step .clamp)
-  (.step (.split 1 97050624)))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨false, 2, 3, 3, 2, 3, 3,
-    1, 64843608, 64843608, 78604279, 49294031, 50047042,
-    49672189, 66775766, 0, 100000000, 5871999716⟩))
-  (.step .clamp))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 2, 3, 3, 2, 3, 3,
-    1, 59499822, 59499822, 77409761, 49338204, 50090631,
-    49716066, 68346303, 0, 100000000, 6107219000⟩))
-  (.step (.split 0 95173750)))
-  (.seq (.step .clamp)
-  (.seq (.step (.split 2 84842234))
-  (.step .clamp)))))))
-  (.seq (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨false, 2, 3, 3, 2, 3, 3,
-    1, 0, 0, 77289165, 49024585, 49471459,
-    49248570, 67443087, 0, 100000000, 5913330724⟩))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨false, 2, 3, 3, 2, 3, 3,
-    1, 0, 0, 77287266, 48753149, 49202985,
-    48978626, 69882187, 0, 100000000, 6129780507⟩))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 2, 3, 3, 2, 3, 3,
-    1, 0, 0, 78743445, 48843334, 49560417,
-    49203410, 74991381, 0, 100000000, 6705823788⟩)))))
-  (.seq (.seq (.step (.split 2 84685968))
-  (.step .clamp))
-  (.seq (.step (.split 1 96961250))
-  (.seq (.step .clamp)
-  (.step (.split 0 95531250))))))
-  (.seq (.seq (.seq (.step .clamp)
-  (.step (.split 2 84529702)))
-  (.seq (.step (.split 3 625062))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 2, 3, 3, 2, 3, 3,
-    1, 64843608, 64843608, 82500657, 49650958, 50091349,
-    49871681, 65754578, 0, 100000000, 5744565519⟩)))))
-  (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 2, 3, 3, 2, 3, 3,
-    1, 64843608, 64843608, 82542976, 49650958, 50091349,
-    49871681, 66053895, 0, 100000000, 5832019253⟩)))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨false, 2, 3, 3, 2, 3, 3,
-    1, 0, 0, 82708762, 49383955, 49827196,
-    49606112, 67988460, 0, 100000000, 6005166666⟩))
-  (.step .clamp))))))
-  (.seq (.seq (.seq (.seq (.step (.split 2 84529702))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨false, 2, 3, 3, 2, 3, 3,
-    1, 0, 0, 84393653, 49739435, 50179129,
-    49959807, 68934955, 0, 100000000, 6214897564⟩))
-  (.seq (.step (.planar
-    ⟨false, 2, 3, 3, 2, 3, 3,
-    1, 0, 0, 84392340, 49472909, 49915440,
-    49694709, 72046118, 0, 100000000, 6498028960⟩))
-  (.step (.split 0 95531250)))))
-  (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 2, 3, 3, 2, 3, 3,
-    1, 0, 0, 80287310, 49472263, 50178492,
-    49826854, 72494696, 0, 100000000, 6608474591⟩)))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨false, 2, 3, 3, 2, 3, 3,
-    1, 0, 0, 81921576, 49561140, 50266199,
-    49915139, 79684264, 0, 100000000, 7417385364⟩))
-  (.step (.split 1 96961250))))))
-  (.seq (.seq (.seq (.step (.split 0 95531250))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨false, 2, 3, 3, 2, 3, 3,
-    1, 0, 0, 82706565, 48844070, 49561143,
-    49204140, 74372084, 0, 100000000, 6574396038⟩))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 2, 3, 3, 2, 3, 3,
-    1, 0, 0, 84390312, 48934005, 49649860,
-    49293459, 82653598, 0, 100000000, 7460817027⟩)))))
-  (.seq (.seq (.step (.split 3 625062))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨false, 2, 3, 3, 2, 3, 3,
-    2, 0, 0, 80874644, 48933352, 49737856,
-    49337451, 86487622, 0, 75430551, 8932845177⟩))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 3, 10, 2, 3, 3,
-    2, 0, 0, 80896006, 48933352, 49737856,
-    49337451, 87678470, 0, 77784676, 9438583564⟩))))))))
-
-private theorem leafCert_13 : Certified1 leafBox_13 :=
-  ⟨leafProg_13, by decide⟩
+private theorem leafCert_13 : Certified leafBox_13 :=
+  .of_steps []
+    [.split 0, .clamp, .split 1, .clamp, .split 4, .split 1, .clamp,
+     .int .det 2 3 3 2 3 3 6484 6484 8105, .split 2, .clamp, .ext .det 2 3 3 2 3 3 6484 6484 7989,
+     .clamp, .int .det 2 3 3 3 3 3 5950 5950 7989, .split 2, .clamp,
+     .ext .det 2 3 3 2 3 3 6484 6484 7985, .split 0, .clamp, .int .det 2 3 3 2 3 3 6484 6484 7910,
+     .split 2, .clamp, .split 3, .clamp, .int .det 2 3 3 2 3 3 0 0 8040, .clamp,
+     .int .det 2 3 10 2 3 3 0 0 8094, .clamp, .ext .det 2 3 3 2 3 3 0 0 8059, .split 2, .clamp,
+     .split 1, .clamp, .ext .det 2 3 3 2 3 3 6484 6484 7860, .clamp,
+     .ext .det 2 3 3 2 3 3 5950 5950 7741, .split 0, .clamp, .split 2, .clamp,
+     .ext .det 2 3 3 2 3 3 0 0 7729, .clamp, .ext .det 2 3 3 2 3 3 0 0 7729, .clamp,
+     .ext .det 2 3 3 2 3 3 0 0 7874, .split 2, .clamp, .split 1, .clamp, .split 0, .clamp, .split 2,
+     .split 3, .clamp, .ext .det 2 3 3 2 3 3 6484 6484 8250, .clamp,
+     .ext .det 2 3 3 2 3 3 6484 6484 8254, .clamp, .ext .det 2 3 3 2 3 3 0 0 8271, .clamp, .split 2,
+     .clamp, .ext .det 2 3 3 2 3 3 0 0 8439, .ext .det 2 3 3 2 3 3 0 0 8439, .split 0, .clamp,
+     .ext .det 2 3 3 2 3 3 0 0 8029, .clamp, .ext .det 2 3 3 2 3 3 0 0 8192, .split 1, .split 0,
+     .clamp, .ext .det 2 3 3 2 3 3 0 0 8271, .clamp, .ext .det 2 3 3 2 3 3 0 0 8439, .split 3,
+     .clamp, .ext .corr 2 3 3 2 3 3 0 0 8087, .clamp, .int .corr 2 3 10 2 3 3 0 0 8090]
+    (by decide +kernel)
 
 private def leafBox_14 : BoxI :=
   ⟨94995000, 95710000, 96425000, 97140000, 83748374, 84998500,
    0, 1250124, 1250124, 2500250, (-1325772), 1280705⟩
 
-private def leafProg_14 : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.seq (.step (.split 2 84373436))
-  (.seq (.step (.split 1 96782500))
-  (.step .clamp)))
-  (.seq (.step (.split 0 95352500))
-  (.seq (.step .clamp)
-  (.step .empty))))
-  (.seq (.seq (.step .clamp)
-  (.seq (.step (.split 4 1875186))
-  (.step .clamp)))
-  (.seq (.step (.split 3 625062))
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 3, 2, 2, 3,
-    1, 68621335, 68621335, 84792891, 49740847, 51130087,
-    50441139, 64711774, 0, 100000000, 5747221352⟩))
-  (.step .clamp)))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨true, 2, 3, 3, 2, 2, 3,
-    1, 68621335, 68621335, 85369403, 49740847, 51130087,
-    50441139, 64996510, 0, 100000000, 5836388104⟩))
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 10, 1, 2, 3,
-    1, 69374590, 69374590, 82572485, 49740847, 51130087,
-    50441139, 65444611, 0, 100000000, 6106991225⟩))
-  (.step (.split 0 95352500))))
-  (.seq (.step .clamp)
-  (.seq (.step (.split 4 1875186))
-  (.step .clamp))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 2, 3, 3, 2, 2, 3,
-    1, 64060578, 64060578, 77081116, 49739561, 51128837,
-    50439872, 65269339, 0, 100000000, 6001920923⟩))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 2, 3, 10, 1, 2, 3,
-    1, 69374590, 69374590, 74586324, 49739561, 51128837,
-    50439872, 65761484, 0, 100000000, 6320006553⟩))))
-  (.seq (.step .clamp)
-  (.seq (.step (.split 4 1875186))
-  (.step (.split 2 84060904)))))))
-  (.seq (.seq (.seq (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 3, 2, 2, 3,
-    1, 64060578, 64060578, 80165996, 50440585, 51300851,
-    50872698, 66334439, 0, 100000000, 6344380765⟩))
-  (.step (.split 1 96961250))))
-  (.seq (.step .clamp)
-  (.seq (.step (.split 3 625062))
-  (.step .clamp))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 2, 3, 3, 2, 2, 3,
-    1, 64060578, 64060578, 81154783, 49916044, 50700948,
-    50310230, 66764800, 0, 100000000, 6116465362⟩))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 3, 10, 2, 2, 3,
-    1, 64772104, 64772104, 81709469, 49916044, 50700948,
-    50310230, 67323450, 0, 100000000, 6235524082⟩))))
-  (.seq (.step (.split 0 95531250))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 3, 3, 2, 2, 3,
-    1, 64060578, 64060578, 78067297, 50003412, 50700318,
-    50353294, 67554838, 0, 100000000, 6334317693⟩))))))
-  (.seq (.seq (.seq (.step (.split 2 84217170))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 3, 3, 2, 2, 3,
-    1, 0, 0, 79676784, 50353629, 50787124,
-    50570882, 68457881, 0, 100000000, 6548969634⟩))))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨false, 2, 3, 3, 2, 2, 3,
-    1, 0, 0, 79651396, 50091346, 50527574,
-    50309974, 71607113, 0, 100000000, 6854945151⟩))
-  (.step (.split 2 84060904)))))
-  (.seq (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 10, 1, 2, 3,
-    1, 64437206, 64437206, 77618953, 50440585, 51300851,
-    50872698, 67048147, 0, 100000000, 6692445048⟩))
-  (.step (.split 1 96961250))))
-  (.seq (.seq (.step .clamp)
-  (.step (.split 3 625062)))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 3, 10, 2, 2, 3,
-    1, 64772104, 64772104, 78596355, 49916044, 50700948,
-    50310230, 67334204, 0, 100000000, 6425323528⟩))))))))
-  (.seq (.seq (.seq (.seq (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 10, 1, 2, 3,
-    1, 64437206, 64437206, 79133554, 49916044, 50700948,
-    50310230, 68176713, 0, 100000000, 6577381783⟩))
-  (.step (.split 0 95531250))))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 10, 1, 2, 3,
-    1, 64437206, 64437206, 75446302, 50003412, 50700318,
-    50353294, 68523887, 0, 100000000, 6711258251⟩))
-  (.step .clamp))))
-  (.seq (.seq (.step (.split 2 84217170))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 3, 10, 1, 2, 3,
-    1, 0, 0, 77026709, 50353629, 50787124,
-    50570882, 69605515, 0, 100000000, 6950480469⟩))))
-  (.seq (.step (.planar
-    ⟨false, 2, 3, 10, 1, 2, 3,
-    1, 0, 0, 76972206, 50091346, 50527574,
-    50309974, 73454815, 0, 100000000, 7344012765⟩))
-  (.seq (.step (.split 5 (-9348)))
-  (.step (.split 5 (-653968)))))))
-  (.seq (.seq (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨false, 2, 3, 3, 1, 3, 10,
-    2, 141881300, 0, 79720611, 48484307, 50266199,
-    49383956, 90587289, 26021356, 83303550, 11598150011⟩))
-  (.step (.split 5 (-331658)))))
-  (.seq (.step (.planar
-    ⟨false, 2, 3, 10, 2, 2, 3,
-    1, 129544208, 0, 79720611, 48484307, 50266199,
-    49383956, 70137740, 0, 100000000, 7068770835⟩))
-  (.seq (.step (.split 5 (-170502)))
-  (.step (.planar
-    ⟨false, 2, 3, 10, 2, 2, 3,
-    1, 129544208, 0, 79720611, 48484307, 50266199,
-    49383956, 65156461, 0, 100000000, 6566737041⟩)))))
-  (.seq (.seq (.step (.split 4 1875186))
-  (.seq (.step (.split 1 96782500))
-  (.step (.split 3 625062))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 2, 3, 3, 2, 2, 3,
-    1, 64060578, 64060578, 83031604, 48484307, 50091907,
-    49295490, 63963789, 0, 100000000, 5696087306⟩))
-  (.step (.planar
-    ⟨true, 2, 3, 10, 2, 3, 3,
-    1, 65555134, 65555134, 83599471, 48484307, 50091907,
-    49295490, 63883901, 0, 100000000, 5755306321⟩)))
-  (.seq (.step (.planar
-    ⟨false, 2, 3, 10, 2, 2, 3,
-    1, 64772104, 64772104, 78466211, 48663700, 50266199,
-    49472265, 64012527, 0, 100000000, 6153059778⟩))
-  (.step (.split 1 96782500)))))))
-  (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨true, 2, 3, 10, 2, 2, 3,
-    1, 64772104, 64772104, 80737615, 48484307, 50091907,
-    49295490, 63997242, 0, 100000000, 6005491531⟩))
-  (.seq (.step (.planar
-    ⟨false, 2, 3, 10, 2, 2, 3,
-    1, 64772104, 64772104, 75817467, 48663700, 50266199,
-    49472265, 64049264, 0, 100000000, 6448929204⟩))
-  (.step (.split 5 635446))))
-  (.seq (.step (.split 5 313048))
-  (.seq (.step (.split 5 151850))
-  (.step (.split 4 1875186)))))
-  (.seq (.seq (.step (.split 1 96782500))
-  (.seq (.step (.split 3 625062))
-  (.step (.planar
-    ⟨true, 2, 3, 10, 2, 2, 3,
-    1, 64772104, 64772104, 83031604, 48484307, 50091907,
-    49295490, 64054258, 0, 100000000, 5704143684⟩))))
-  (.seq (.step (.split 0 95352500))
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 10, 2, 2, 3,
-    1, 64772104, 64772104, 82005740, 48484307, 49916047,
-    49206296, 64209700, 0, 100000000, 5551017227⟩))
-  (.step (.planar
-    ⟨true, 2, 3, 10, 2, 2, 3,
-    1, 64772104, 64772104, 85289050, 48665014, 50091907,
-    49384523, 64254304, 0, 100000000, 5785859053⟩))))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨true, 2, 3, 10, 2, 2, 3,
-    1, 64772104, 64772104, 78466211, 48663700, 50266199,
-    49472265, 64337311, 0, 100000000, 6184278890⟩))
-  (.seq (.step (.split 3 625062))
-  (.step (.planar
-    ⟨true, 2, 3, 10, 2, 2, 3,
-    1, 64772104, 64772104, 78117824, 48484307, 50266199,
-    49383956, 64228355, 0, 100000000, 6398566882⟩))))
-  (.seq (.step (.split 0 95352500))
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 10, 2, 2, 3,
-    1, 70044386, 70044386, 77140442, 48484307, 50090631,
-    49294842, 64529357, 0, 100000000, 6240621737⟩))
-  (.step (.planar
-    ⟨true, 2, 3, 10, 2, 2, 3,
-    1, 64772104, 64772104, 80250355, 48665014, 50266199,
-    49472911, 64598312, 0, 100000000, 6504211215⟩)))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 2, 3, 10, 2, 2, 3,
-    1, 0, 129544208, 79720611, 48484307, 50266199,
-    49383956, 66186235, 0, 100000000, 6670521861⟩))
-  (.seq (.step (.planar
-    ⟨false, 2, 3, 10, 2, 2, 3,
-    1, 0, 129544208, 79720611, 48484307, 50266199,
-    49383956, 72583528, 0, 100000000, 7315267424⟩))
-  (.step .clamp)))
-  (.seq (.seq (.step (.split 1 96782500))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨false, 2, 3, 10, 2, 2, 3,
-    1, 0, 129544208, 82104295, 48484307, 50091907,
-    49295490, 79008256, 0, 100000000, 7414122824⟩))
-  (.step (.planar
-    ⟨false, 2, 3, 10, 2, 2, 3,
-    2, 0, 140088773, 77263474, 48663700, 50266199,
-    49472265, 93865178, 32282441, 89250017, 14211945613⟩))))))))
-
-private theorem leafCert_14 : Certified1 leafBox_14 :=
-  ⟨leafProg_14, by decide⟩
+private theorem leafCert_14 : Certified leafBox_14 :=
+  .of_steps []
+    [.split 2, .split 1, .clamp, .split 0, .clamp, .empty, .clamp, .split 4, .clamp, .split 3,
+     .int .det 2 3 3 2 2 3 6862 6862 8479, .clamp, .int .det 2 3 3 2 2 3 6862 6862 8537,
+     .int .det 2 3 10 1 2 3 6937 6937 8257, .split 0, .clamp, .split 4, .clamp,
+     .int .det 2 3 3 2 2 3 6406 6406 7708, .clamp, .ext .det 2 3 10 1 2 3 6937 6937 7459, .clamp,
+     .split 4, .split 2, .clamp, .int .det 2 3 3 2 2 3 6406 6406 8017, .split 1, .clamp, .split 3,
+     .clamp, .int .det 2 3 3 2 2 3 6406 6406 8115, .clamp, .int .det 2 3 10 2 2 3 6477 6477 8171,
+     .split 0, .clamp, .int .det 2 3 3 2 2 3 6406 6406 7807, .split 2, .clamp,
+     .int .det 2 3 3 2 2 3 0 0 7968, .clamp, .ext .det 2 3 3 2 2 3 0 0 7965, .split 2, .clamp,
+     .int .det 2 3 10 1 2 3 6444 6444 7762, .split 1, .clamp, .split 3, .clamp,
+     .int .det 2 3 10 2 2 3 6477 6477 7860, .clamp, .int .det 2 3 10 1 2 3 6444 6444 7913, .split 0,
+     .clamp, .int .det 2 3 10 1 2 3 6444 6444 7545, .clamp, .split 2, .clamp,
+     .int .det 2 3 10 1 2 3 0 0 7703, .ext .det 2 3 10 1 2 3 0 0 7697, .split 5, .split 5, .clamp,
+     .ext .corr 2 3 3 1 3 10 14188 0 7972, .split 5, .ext .det 2 3 10 2 2 3 12954 0 7972, .split 5,
+     .ext .det 2 3 10 2 2 3 12954 0 7972, .split 4, .split 1, .split 3,
+     .int .det 2 3 3 2 2 3 6406 6406 8303, .int .det 2 3 10 2 3 3 6556 6556 8360,
+     .ext .det 2 3 10 2 2 3 6477 6477 7847, .split 1, .int .det 2 3 10 2 2 3 6477 6477 8074,
+     .ext .det 2 3 10 2 2 3 6477 6477 7582, .split 5, .split 5, .split 5, .split 4, .split 1,
+     .split 3, .int .det 2 3 10 2 2 3 6477 6477 8303, .split 0,
+     .int .det 2 3 10 2 2 3 6477 6477 8201, .int .det 2 3 10 2 2 3 6477 6477 8529,
+     .int .det 2 3 10 2 2 3 6477 6477 7847, .split 3, .int .det 2 3 10 2 2 3 6477 6477 7812,
+     .split 0, .int .det 2 3 10 2 2 3 7004 7004 7714, .int .det 2 3 10 2 2 3 6477 6477 8025,
+     .ext .det 2 3 10 2 2 3 0 12954 7972, .ext .det 2 3 10 2 2 3 0 12954 7972, .clamp, .split 1,
+     .clamp, .ext .det 2 3 10 2 2 3 0 12954 8210, .ext .corr 2 3 10 2 2 3 0 14009 7726]
+    (by decide +kernel)
 
 private def leafBox_15 : BoxI :=
   ⟨94995000, 95710000, 96425000, 97140000, 83748374, 84998500,
    1250124, 2500250, 1250124, 2500250, (-1325772), 1280705⟩
 
-private def leafProg_15 : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.step (.split 5 (-27790)))
-  (.seq (.step (.split 5 (-676208)))
-  (.step (.split 1 96782500))))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨false, 2, 3, 10, 1, 3, 3,
-    1, 130440472, 0, 84458400, 48484307, 51130087,
-    49828522, 76064280, 0, 100000000, 7498477027⟩))
-  (.step .clamp))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 2, 3, 10, 1, 3, 3,
-    2, 130440472, 0, 79472048, 48663700, 51300851,
-    50003413, 91934920, 23206085, 85775865, 13094570022⟩))
-  (.seq (.step (.split 5 (-351998)))
-  (.step (.planar
-    ⟨false, 2, 3, 10, 1, 3, 3,
-    1, 130440472, 0, 82002586, 48484307, 51300851,
-    49916044, 70232077, 0, 100000000, 7435817750⟩))))
-  (.seq (.seq (.step (.split 5 (-189894)))
-  (.step (.planar
-    ⟨true, 2, 3, 10, 1, 3, 3,
-    1, 130440472, 0, 82002586, 48484307, 51300851,
-    49916044, 65027405, 0, 100000000, 6884773365⟩)))
-  (.seq (.step (.split 3 1875186))
-  (.step (.split 5 (-108842)))))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨true, 2, 3, 10, 1, 3, 3,
-    1, 130440472, 0, 81223771, 48484307, 51300851,
-    49916044, 63933188, 0, 100000000, 6573259681⟩))
-  (.seq (.step (.split 4 1875186))
-  (.step (.split 2 84373436))))
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 10, 1, 3, 3,
-    1, 70940650, 70940650, 82405399, 49564063, 51300851,
-    50440585, 63769529, 0, 100000000, 6231285564⟩))
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 4, 1, 3, 3,
-    1, 130440472, 0, 82369112, 48484307, 50266199,
-    49383956, 63786306, 0, 100000000, 6258072253⟩))
-  (.step (.split 2 84373436)))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 2, 3, 4, 1, 2, 3,
-    1, 64437206, 64437206, 79900708, 49564063, 51300851,
-    50440585, 63905218, 0, 100000000, 6528422152⟩))
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 10, 1, 3, 3,
-    1, 65220236, 65220236, 79748286, 48484307, 50266199,
-    49383956, 63938714, 0, 100000000, 6573827786⟩))
-  (.step .clamp)))
-  (.seq (.seq (.step (.planar
-    ⟨true, 2, 3, 10, 1, 3, 3,
-    1, 130440472, 0, 81525380, 48484307, 51300851,
-    49916044, 64240523, 0, 100000000, 6801462200⟩))
-  (.step (.split 5 621156)))
-  (.seq (.step (.split 5 296682))
-  (.step (.split 4 1875186)))))))
-  (.seq (.seq (.seq (.seq (.step .clamp)
-  (.seq (.step (.split 1 96782500))
-  (.step (.split 4 1562654))))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 10, 2, 3, 3,
-    1, 65555134, 65555134, 84924655, 48484307, 51130087,
-    49828522, 65253510, 0, 100000000, 5842062379⟩))
-  (.step (.split 2 84373436)))))
-  (.seq (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 10, 1, 2, 3,
-    1, 64437206, 64437206, 84274774, 49564063, 51130087,
-    50353975, 65461840, 0, 100000000, 5993829532⟩))
-  (.step (.planar
-    ⟨true, 2, 3, 10, 1, 3, 3,
-    1, 65220236, 65220236, 84219513, 48484307, 50091907,
-    49295490, 65716029, 0, 100000000, 6039678147⟩))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 2, 3, 10, 1, 3, 3,
-    1, 65220236, 65220236, 79917161, 48663700, 51300851,
-    50003413, 66004149, 0, 100000000, 6471305941⟩))
-  (.step (.split 5 134446)))
-  (.seq (.step (.split 3 1875186))
-  (.step (.split 4 2187718))))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨true, 2, 3, 10, 1, 2, 3,
-    1, 69374590, 69374590, 80554966, 48484307, 51300851,
-    49916044, 64726275, 0, 100000000, 6486262859⟩))
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 10, 1, 2, 3,
-    1, 64437206, 64437206, 79036296, 48484307, 51300851,
-    49916044, 64963066, 0, 100000000, 6679146065⟩))
-  (.step (.split 1 96782500))))
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 10, 1, 3, 3,
-    1, 65220236, 65220236, 84051549, 48484307, 51130087,
-    49828522, 65357933, 0, 100000000, 6443036835⟩))
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 10, 1, 3, 3,
-    1, 65220236, 65220236, 78920010, 48663700, 51300851,
-    50003413, 65606445, 0, 100000000, 6936754583⟩))
-  (.step (.planar
-    ⟨true, 2, 3, 10, 1, 2, 3,
-    1, 0, 128874412, 80591773, 48484307, 51300851,
-    49916044, 68026134, 0, 100000000, 7202263596⟩)))))
-  (.seq (.seq (.step (.split 3 1875186))
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 10, 1, 2, 3,
-    1, 0, 138749181, 81223771, 48484307, 51300851,
-    49916044, 74402452, 0, 100000000, 7649651940⟩))
-  (.step .clamp)))
-  (.seq (.seq (.step (.planar
-    ⟨false, 2, 3, 10, 1, 2, 2,
-    1, 0, 135617062, 81525380, 48484307, 51300851,
-    49916044, 77551870, 0, 100000000, 8210800530⟩))
-  (.step (.split 5 945608)))
-  (.seq (.step (.planar
-    ⟨false, 2, 3, 10, 1, 2, 2,
-    2, 0, 135617062, 82002586, 48484307, 51300851,
-    49916044, 88292189, 32627203, 78973930, 10987684215⟩))
-  (.step (.planar
-    ⟨false, 2, 3, 10, 2, 2, 2,
-    0, 0, 127978149, 82002586, 48484307, 51300851,
-    49916044, 100000000, 0, 100000000, 0⟩)))))))
-
-private theorem leafCert_15 : Certified1 leafBox_15 :=
-  ⟨leafProg_15, by decide⟩
+private theorem leafCert_15 : Certified leafBox_15 :=
+  .of_steps []
+    [.splitAt 5 (-27790), .split 5, .split 1, .clamp, .ext .det 2 3 10 1 3 3 13044 0 8446, .clamp,
+     .ext .corr 2 3 10 1 3 3 13044 0 7947, .split 5, .ext .det 2 3 10 1 3 3 13044 0 8200, .split 5,
+     .int .det 2 3 10 1 3 3 13044 0 8200, .split 3, .split 5, .int .det 2 3 10 1 3 3 13044 0 8122,
+     .split 4, .split 2, .int .det 2 3 10 1 3 3 7094 7094 8241, .int .det 2 3 4 1 3 3 13044 0 8237,
+     .split 2, .int .det 2 3 4 1 2 3 6444 6444 7990, .int .det 2 3 10 1 3 3 6522 6522 7975, .clamp,
+     .int .det 2 3 10 1 3 3 13044 0 8153, .split 5, .split 5, .split 4, .clamp, .split 1, .split 4,
+     .clamp, .int .det 2 3 10 2 3 3 6556 6556 8492, .split 2, .clamp,
+     .int .det 2 3 10 1 2 3 6444 6444 8427, .int .det 2 3 10 1 3 3 6522 6522 8422,
+     .int .det 2 3 10 1 3 3 6522 6522 7992, .split 5, .split 3, .split 4,
+     .int .det 2 3 10 1 2 3 6937 6937 8055, .int .det 2 3 10 1 2 3 6444 6444 7904, .split 1,
+     .int .det 2 3 10 1 3 3 6522 6522 8405, .int .det 2 3 10 1 3 3 6522 6522 7892,
+     .int .det 2 3 10 1 2 3 0 12887 8059, .split 3, .int .det 2 3 10 1 2 3 0 13875 8122, .clamp,
+     .ext .det 2 3 10 1 2 2 0 13562 8153, .split 5, .ext .corr 2 3 10 1 2 2 0 13562 8200,
+     .ext .unit 2 3 10 2 2 2 0 12798 8200]
+    (by decide +kernel)
 
 private def leafBox_16 : BoxI :=
   ⟨95710000, 97140000, 94280000, 95710000, 82498250, 83748374,
    0, 2500250, 0, 2500250, (-1356296), 1310464⟩
 
-private def leafProg_16 : Prog :=
-  .seq (.seq (.seq (.seq (.step .clamp)
-  (.step (.split 1 94995000)))
-  (.seq (.step (.schur false))
-  (.step (.split 0 96425000))))
-  (.seq (.seq (.step (.schur false))
-  (.step (.split 0 96782500)))
-  (.seq (.step (.schur false))
-  (.seq (.step (.split 4 1250124))
-  (.step .clamp)))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨false, 3, 2, 3, 2, 2, 2,
-    1, 67055275, 67055275, 123874257, 50784944, 53287956,
-    52055097, 63909450, 0, 100000000, 5938196214⟩))
-  (.step .clamp))
-  (.seq (.step (.split 3 1250124))
-  (.step (.planar
-    ⟨true, 3, 2, 3, 1, 2, 3,
-    1, 67951539, 67951539, 120815134, 50784944, 53287956,
-    52055097, 64204730, 0, 100000000, 6237585913⟩))))
-  (.seq (.seq (.step (.split 3 1875186))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 3, 1, 2, 2,
-    1, 66385479, 66385479, 123922870, 50784944, 53287956,
-    52055097, 64481639, 0, 100000000, 6442368269⟩))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 3, 2, 10, 1, 2, 2,
-    1, 67808531, 67808531, 126448103, 50784944, 53287956,
-    52055097, 64947609, 0, 100000000, 6767579201⟩))))))
-
-private theorem leafCert_16 : Certified1 leafBox_16 :=
-  ⟨leafProg_16, by decide⟩
+private theorem leafCert_16 : Certified leafBox_16 :=
+  .of_steps []
+    [.clamp, .split 1, .schur false, .split 0, .schur false, .split 0, .schur false, .split 4,
+     .clamp, .ext .det 3 2 3 2 2 2 6706 6706 12387, .clamp, .split 3,
+     .int .det 3 2 3 1 2 3 6795 6795 12082, .split 3, .clamp, .int .det 3 2 3 1 2 2 6639 6639 12392,
+     .clamp, .ext .det 3 2 10 1 2 2 6781 6781 12645]
+    (by decide +kernel)
 
 private def leafBox_17 : BoxI :=
   ⟨95710000, 96425000, 94280000, 94995000, 83748374, 84998500,
    0, 2500250, 0, 2500250, (-543570), 499481⟩
 
-private def leafProg_17 : Prog :=
-  .seq (.step .clamp)
-  (.step .empty)
-
-private theorem leafCert_17 : Certified1 leafBox_17 :=
-  ⟨leafProg_17, by decide⟩
+private theorem leafCert_17 : Certified leafBox_17 :=
+  .of_steps []
+    [.clamp, .empty]
+    (by decide +kernel)
 
 private def leafBox_18 : BoxI :=
   ⟨95710000, 96425000, 94995000, 95710000, 83748374, 84373436,
    0, 2500250, 0, 2500250, (-522793), 479551⟩
 
-private def leafProg_18 : Prog :=
-  .seq (.step .clamp)
-  (.step .empty)
-
-private theorem leafCert_18 : Certified1 leafBox_18 :=
-  ⟨leafProg_18, by decide⟩
+private theorem leafCert_18 : Certified leafBox_18 :=
+  .of_steps []
+    [.clamp, .empty]
+    (by decide +kernel)
 
 private def leafBox_19 : BoxI :=
   ⟨95710000, 96425000, 94995000, 95352500, 84373436, 84998500,
    0, 1250124, 0, 1250124, (-478461), 467697⟩
 
-private def leafProg_19 : Prog :=
-  .seq (.seq (.step .clamp)
-  (.step (.split 3 625062)))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 3, 2, 3, 3,
-    1, 70187394, 70187394, 110528757, 48123515, 49740850,
-    48939699, 63750716, 0, 100000000, 5007956452⟩))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 2, 3, 2, 3, 3,
-    1, 70187394, 70187394, 110977216, 48123515, 49740850,
-    48939699, 63805824, 0, 100000000, 5084008263⟩))))
-
-private theorem leafCert_19 : Certified1 leafBox_19 :=
-  ⟨leafProg_19, by decide⟩
+private theorem leafCert_19 : Certified leafBox_19 :=
+  .of_steps []
+    [.clamp, .split 3, .int .det 2 2 3 2 3 3 7019 7019 11053, .clamp,
+     .int .det 2 2 3 2 3 3 7019 7019 11098]
+    (by decide +kernel)
 
 private def leafBox_20 : BoxI :=
   ⟨95710000, 96425000, 95352500, 95710000, 84373436, 84998500,
    0, 1250124, 0, 1250124, (-478461), 467697⟩
 
-private def leafProg_20 : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.seq (.step (.split 4 625062))
-  (.step (.split 0 96067500)))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 0, 2, 3, 2, 3, 3,
-    1, 70187394, 70187394, 104265466, 48304909, 49741492,
-    49029378, 63707394, 0, 100000000, 4912062998⟩))
-  (.step (.split 1 95531250)))))
-  (.seq (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 3, 2, 3, 3,
-    1, 70187394, 70187394, 110215611, 48485295, 49829006,
-    49162695, 64292998, 0, 100000000, 5095082536⟩))
-  (.step .clamp)))
-  (.seq (.step (.split 2 84685968))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 2, 3, 2, 3, 3,
-    1, 70187394, 70187394, 108028751, 49118403, 49917007,
-    49519521, 63925346, 0, 100000000, 5170254848⟩))))))
-  (.seq (.seq (.seq (.step (.split 0 96246250))
-  (.seq (.step (.split 4 312530))
-  (.step .clamp)))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 3, 3, 3, 3,
-    1, 71753454, 71753454, 106752469, 48575566, 49296302,
-    48937490, 64208188, 0, 100000000, 5036904601⟩))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 2, 3, 2, 3, 3,
-    1, 70187394, 70187394, 106641044, 48575566, 49296302,
-    48937490, 64264456, 0, 100000000, 5072157488⟩)))))
-  (.seq (.seq (.step (.split 2 84842234))
-  (.seq (.step .clamp)
-  (.step (.split 3 312530))))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 3, 3, 3, 3,
-    1, 62972927, 62972927, 109252488, 48937346, 49384928,
-    49161688, 64516544, 0, 100000000, 5200580002⟩))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 2, 3, 2, 3, 3,
-    1, 62189897, 62189897, 109366132, 48937346, 49384928,
-    49161688, 64557115, 0, 100000000, 5221522779⟩)))))))
-  (.seq (.seq (.seq (.seq (.step (.split 0 96335624))
-  (.step .clamp))
-  (.seq (.step (.split 3 312530))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 3, 3, 3, 3,
-    1, 62972927, 62972927, 108591147, 48665424, 49071445,
-    48868908, 64770994, 0, 100000000, 5157311980⟩))
-  (.step .clamp))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 2, 2, 3, 2, 3, 3,
-    1, 62189897, 62189897, 108702525, 48665424, 49071445,
-    48868908, 64818496, 0, 100000000, 5178359081⟩))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 3, 3, 3, 3,
-    1, 0, 0, 110015947, 48710289, 49115982,
-    48913609, 65607492, 0, 100000000, 5307000465⟩))
-  (.step (.split 0 96067500))))
-  (.seq (.step .clamp)
-  (.seq (.step (.split 3 625062))
-  (.step (.planar
-    ⟨true, 0, 2, 3, 2, 2, 3,
-    1, 68621335, 68621335, 103519992, 48304909, 49741492,
-    49029378, 63731807, 0, 100000000, 4971618495⟩))))))
-  (.seq (.seq (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 0, 2, 3, 2, 3, 3,
-    1, 70187394, 70187394, 104332684, 48304909, 49741492,
-    49029378, 63778134, 0, 100000000, 5039270351⟩))
-  (.step (.split 3 625062))))
-  (.seq (.step (.split 2 84685968))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 2, 3, 2, 2, 3,
-    1, 68621335, 68621335, 108361377, 49029132, 49917007,
-    49475227, 63994191, 0, 100000000, 5234884663⟩)))))
-  (.seq (.seq (.step (.split 1 95531250))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 2, 3, 2, 3, 3,
-    1, 70187394, 70187394, 109439363, 48485295, 49295978,
-    48892526, 64389017, 0, 100000000, 5159714193⟩))))
-  (.seq (.step .clamp)
-  (.seq (.step (.split 0 96246250))
-  (.step .clamp)))))))
-  (.seq (.seq (.seq (.seq (.seq (.step (.split 3 312530))
-  (.step (.planar
-    ⟨true, 2, 2, 3, 2, 2, 3,
-    1, 68621335, 68621335, 105897793, 48575566, 49296302,
-    48937490, 64286962, 0, 100000000, 5116177246⟩)))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 3, 2, 3, 3,
-    1, 70187394, 70187394, 106119049, 48575566, 49296302,
-    48937490, 64351583, 0, 100000000, 5137943006⟩))
-  (.step (.split 2 84842234)))))
-  (.seq (.seq (.step .clamp)
-  (.seq (.step (.split 4 937592))
-  (.step .clamp)))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 3, 2, 3, 3,
-    1, 70187394, 70187394, 108821043, 48937346, 49384928,
-    49161688, 64615366, 0, 100000000, 5251026184⟩))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 2, 3, 2, 2, 3,
-    1, 61406868, 61406868, 108223332, 48937346, 49384928,
-    49161688, 64680440, 0, 100000000, 5291375631⟩))))))
-  (.seq (.seq (.seq (.step (.split 0 96335624))
-  (.seq (.step .clamp)
-  (.step (.split 4 937592))))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 3, 2, 3, 3,
-    1, 62189897, 62189897, 108156036, 48665424, 49071445,
-    48868908, 64888570, 0, 100000000, 5208615927⟩))
-  (.step (.planar
-    ⟨true, 2, 2, 3, 2, 3, 3,
-    1, 62189897, 62189897, 107554735, 48665424, 49071445,
-    48868908, 64964536, 0, 100000000, 5250012961⟩)))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 3, 2, 3, 2, 3, 3,
-    1, 0, 0, 109209021, 48710289, 49115982,
-    48913609, 65805814, 0, 100000000, 5384521396⟩))
-  (.seq (.step (.split 2 84685968))
-  (.step .clamp)))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 3, 2, 3, 3,
-    1, 70187394, 70187394, 109279028, 49029132, 49917007,
-    49475227, 64097624, 0, 100000000, 5315690892⟩))
-  (.seq (.step (.split 3 937592))
-  (.step (.split 1 95531250)))))))
-  (.seq (.seq (.seq (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 3, 2, 3, 3,
-    1, 70187394, 70187394, 110059586, 48485295, 49295978,
-    48892526, 64455751, 0, 100000000, 5195173225⟩))
-  (.step .clamp)))
-  (.seq (.step (.split 0 96246250))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 2, 3, 2, 3, 3,
-    1, 70187394, 70187394, 106565752, 48575566, 49296302,
-    48937490, 64423547, 0, 100000000, 5172121678⟩)))))
-  (.seq (.seq (.step (.split 2 84842234))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 2, 3, 2, 3, 3,
-    1, 70187394, 70187394, 109171166, 48937346, 49384928,
-    49161688, 64762139, 0, 100000000, 5328277421⟩))))
-  (.seq (.step (.split 0 96335624))
-  (.seq (.step .clamp)
-  (.step (.split 4 937592))))))
-  (.seq (.seq (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 3, 2, 3, 3,
-    1, 62189897, 62189897, 108777200, 48665424, 49071445,
-    48868908, 64962687, 0, 100000000, 5243873818⟩))
-  (.step (.planar
-    ⟨true, 2, 2, 10, 2, 3, 3,
-    1, 62901423, 62901423, 108172446, 48665424, 49071445,
-    48868908, 65061802, 0, 100000000, 5287306167⟩))))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 2, 3, 3,
-    1, 0, 0, 109850999, 48710289, 49115982,
-    48913609, 65940766, 0, 100000000, 5426534314⟩))
-  (.seq (.step .clamp)
-  (.step (.split 0 96246250)))))
-  (.seq (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 2, 3, 3,
-    1, 71610446, 71610446, 108034360, 48485295, 49296302,
-    48892689, 64522267, 0, 100000000, 5221095748⟩))
-  (.step (.split 0 96335624))))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 2, 3, 3,
-    1, 62901423, 62901423, 110021889, 48575237, 49340635,
-    48959661, 65205484, 0, 100000000, 5342020587⟩))
-  (.step (.planar
-    ⟨true, 3, 2, 10, 2, 3, 3,
-    1, 65555134, 65555134, 111409376, 48620146, 49384928,
-    49004258, 66143214, 0, 100000000, 5488543645⟩))))))))
-
-private theorem leafCert_20 : Certified1 leafBox_20 :=
-  ⟨leafProg_20, by decide⟩
+private theorem leafCert_20 : Certified leafBox_20 :=
+  .of_steps []
+    [.split 4, .split 0, .clamp, .int .det 0 2 3 2 3 3 7019 7019 10427, .split 1, .clamp,
+     .int .det 2 2 3 2 3 3 7019 7019 11022, .clamp, .split 2, .clamp,
+     .int .det 2 2 3 2 3 3 7019 7019 10803, .split 0, .split 4, .clamp,
+     .int .det 2 2 3 3 3 3 7175 7175 10675, .clamp, .int .det 2 2 3 2 3 3 7019 7019 10664, .split 2,
+     .clamp, .split 3, .int .det 2 2 3 3 3 3 6297 6297 10925, .clamp,
+     .int .det 2 2 3 2 3 3 6219 6219 10937, .split 0, .clamp, .split 3,
+     .int .det 2 2 3 3 3 3 6297 6297 10859, .clamp, .int .det 2 2 3 2 3 3 6219 6219 10870,
+     .int .det 3 2 3 3 3 3 0 0 11002, .split 0, .clamp, .split 3,
+     .int .det 0 2 3 2 2 3 6862 6862 10352, .clamp, .int .det 0 2 3 2 3 3 7019 7019 10433, .split 3,
+     .split 2, .clamp, .int .det 2 2 3 2 2 3 6862 6862 10836, .split 1, .clamp,
+     .int .det 2 2 3 2 3 3 7019 7019 10944, .clamp, .split 0, .clamp, .split 3,
+     .int .det 2 2 3 2 2 3 6862 6862 10590, .clamp, .int .det 2 2 3 2 3 3 7019 7019 10612, .split 2,
+     .clamp, .split 4, .clamp, .int .det 2 2 3 2 3 3 7019 7019 10882, .clamp,
+     .int .det 2 2 3 2 2 3 6141 6141 10822, .split 0, .clamp, .split 4, .clamp,
+     .int .det 2 2 3 2 3 3 6219 6219 10816, .int .det 2 2 3 2 3 3 6219 6219 10755,
+     .int .det 3 2 3 2 3 3 0 0 10921, .split 2, .clamp, .int .det 2 2 3 2 3 3 7019 7019 10928,
+     .split 3, .split 1, .clamp, .int .det 2 2 3 2 3 3 7019 7019 11006, .clamp, .split 0, .clamp,
+     .int .det 2 2 3 2 3 3 7019 7019 10657, .split 2, .clamp, .int .det 2 2 3 2 3 3 7019 7019 10917,
+     .split 0, .clamp, .split 4, .clamp, .int .det 2 2 3 2 3 3 6219 6219 10878,
+     .int .det 2 2 10 2 3 3 6290 6290 10817, .int .det 3 2 10 2 3 3 0 0 10985, .clamp, .split 0,
+     .clamp, .int .det 2 2 10 2 3 3 7161 7161 10803, .split 0, .clamp,
+     .int .det 2 2 10 2 3 3 6290 6290 11002, .int .det 3 2 10 2 3 3 6556 6556 11141]
+    (by decide +kernel)
 
 private def leafBox_21 : BoxI :=
   ⟨95710000, 96425000, 94995000, 95710000, 84373436, 84998500,
    0, 1250124, 1250124, 2500250, (-522489), 478459⟩
 
-private def leafProg_21 : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.seq (.step (.split 4 1875186))
-  (.step (.split 1 95352500)))
-  (.seq (.step .clamp)
-  (.step (.split 0 96067500))))
-  (.seq (.seq (.step (.schur false))
-  (.step (.planar
-    ⟨true, 2, 2, 10, 2, 2, 3,
-    1, 70044386, 70044386, 111510648, 48304248, 49740850,
-    49028726, 63900195, 0, 100000000, 5185037247⟩)))
-  (.seq (.step (.split 3 625062))
-  (.seq (.step (.split 0 96067500))
-  (.step .clamp)))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨true, 0, 2, 3, 2, 2, 3,
-    1, 68621335, 68621335, 102012704, 48304909, 49741492,
-    49029378, 63767164, 0, 100000000, 5075292159⟩))
-  (.step (.split 1 95531250)))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 3, 2, 2, 3,
-    1, 68621335, 68621335, 107895444, 48485295, 49829006,
-    49162695, 64519243, 0, 100000000, 5269730911⟩))
-  (.step (.split 0 96246250)))))
-  (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 2, 3, 2, 2, 3,
-    1, 68621335, 68621335, 104424480, 48575566, 49829326,
-    49207413, 64484701, 0, 100000000, 5252039994⟩)))
-  (.seq (.step .clamp)
-  (.seq (.step (.split 2 84685968))
-  (.step .clamp))))))
-  (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨true, 2, 2, 3, 2, 2, 3,
-    1, 68621335, 68621335, 106981044, 49207269, 49917007,
-    49563635, 64065085, 0, 100000000, 5342096812⟩))
-  (.step (.split 2 84842234)))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 2, 2, 3,
-    1, 70044386, 70044386, 106942102, 48937346, 49384928,
-    49161688, 64843339, 0, 100000000, 5409437315⟩))
-  (.step (.split 0 96335624)))))
-  (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 2, 10, 2, 2, 3,
-    1, 62118393, 62118393, 106265673, 48665424, 49071445,
-    48868908, 65155900, 0, 100000000, 5370680815⟩)))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 2, 2, 3,
-    1, 0, 0, 107577015, 48710289, 49115982,
-    48913609, 66081680, 0, 100000000, 5514854967⟩))
-  (.seq (.step (.split 0 96067500))
-  (.step .clamp)))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨true, 0, 2, 10, 2, 2, 3,
-    1, 70044386, 70044386, 102813562, 48304909, 49741492,
-    49029378, 63853917, 0, 100000000, 5147668365⟩))
-  (.step (.split 2 84685968)))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 2, 2, 3,
-    1, 70044386, 70044386, 107717100, 49029132, 49917007,
-    49475227, 64248537, 0, 100000000, 5433097865⟩))
-  (.step (.split 1 95531250)))))
-  (.seq (.seq (.step .clamp)
-  (.step (.split 3 937592)))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 2, 2, 3,
-    1, 70044386, 70044386, 108480961, 48485295, 49295978,
-    48892526, 64625915, 0, 100000000, 5309169075⟩))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 2, 10, 2, 3, 3,
-    1, 71610446, 71610446, 109192512, 48485295, 49295978,
-    48892526, 64764853, 0, 100000000, 5364572187⟩))))))))
-  (.seq (.seq (.seq (.seq (.seq (.step .clamp)
-  (.step (.split 4 1562654)))
-  (.seq (.step .clamp)
-  (.seq (.step (.split 0 96246250))
-  (.step .clamp))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 2, 3, 3,
-    1, 71610446, 71610446, 105756799, 48575566, 49296302,
-    48937490, 64615414, 0, 100000000, 5274420067⟩))
-  (.step (.split 2 84842234)))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 2, 3, 3,
-    1, 62901423, 62901423, 108365975, 48937346, 49384928,
-    49161688, 65002902, 0, 100000000, 5438478484⟩))
-  (.step (.split 3 937592))))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 2, 3, 3,
-    1, 62901423, 62901423, 108023886, 48665424, 49115982,
-    48891264, 66100796, 0, 100000000, 5488047700⟩))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 2, 3, 3,
-    1, 62901423, 62901423, 108750515, 48665424, 49115982,
-    48891264, 66315493, 0, 100000000, 5551017227⟩))
-  (.seq (.step (.split 3 937592))
-  (.step (.planar
-    ⟨true, 2, 2, 10, 2, 2, 3,
-    1, 70044386, 70044386, 105704878, 48575566, 49384928,
-    48982128, 66289523, 0, 100000000, 5565441276⟩)))))
-  (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 2, 10, 2, 2, 3,
-    1, 70044386, 70044386, 106395627, 48575566, 49384928,
-    48982128, 66552317, 0, 100000000, 5633556962⟩)))
-  (.seq (.step (.split 1 95352500))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 2, 10, 2, 2, 3,
-    1, 70044386, 70044386, 106646404, 48123515, 49740850,
-    48939699, 64033271, 0, 100000000, 5341487106⟩)))))))
-  (.seq (.seq (.seq (.seq (.step (.split 0 96067500))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨true, 0, 2, 10, 2, 2, 3,
-    1, 70044386, 70044386, 100000445, 48304909, 49741492,
-    49029378, 63985288, 0, 100000000, 5313139276⟩))
-  (.seq (.step (.split 2 84685968))
-  (.step .clamp))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 2, 2, 3,
-    1, 70044386, 70044386, 104775357, 49029132, 49917007,
-    49475227, 64493590, 0, 100000000, 5611958581⟩))
-  (.step .clamp))
-  (.seq (.step (.split 3 625062))
-  (.seq (.step (.split 4 2187718))
-  (.step .clamp)))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 2, 2, 3,
-    1, 70044386, 70044386, 105027052, 48485295, 49384928,
-    48937347, 66290933, 0, 100000000, 5609221062⟩))
-  (.step (.planar
-    ⟨true, 2, 2, 10, 2, 2, 10,
-    1, 62829919, 62829919, 103598337, 48485295, 49384928,
-    48937347, 66501397, 0, 100000000, 5717180041⟩)))
-  (.seq (.step .clamp)
-  (.seq (.step (.split 4 2187718))
-  (.step .clamp))))
-  (.seq (.seq (.step (.split 3 937592))
-  (.step (.planar
-    ⟨true, 2, 2, 10, 2, 2, 3,
-    1, 70044386, 70044386, 105621168, 48485295, 49384928,
-    48937347, 66541214, 0, 100000000, 5662928166⟩)))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 2, 2, 3,
-    1, 70044386, 70044386, 106312663, 48485295, 49384928,
-    48937347, 66864428, 0, 100000000, 5737375349⟩))
-  (.step (.planar
-    ⟨true, 2, 2, 10, 2, 2, 3,
-    1, 70044386, 70044386, 104495339, 48485295, 49384928,
-    48937347, 67219625, 0, 100000000, 5860492907⟩))))))))
-
-private theorem leafCert_21 : Certified1 leafBox_21 :=
-  ⟨leafProg_21, by decide⟩
+private theorem leafCert_21 : Certified leafBox_21 :=
+  .of_steps []
+    [.split 4, .split 1, .clamp, .split 0, .schur false, .int .det 2 2 10 2 2 3 7004 7004 11151,
+     .split 3, .split 0, .clamp, .int .det 0 2 3 2 2 3 6862 6862 10201, .split 1, .clamp,
+     .int .det 2 2 3 2 2 3 6862 6862 10790, .split 0, .clamp, .int .det 2 2 3 2 2 3 6862 6862 10442,
+     .clamp, .split 2, .clamp, .int .det 2 2 3 2 2 3 6862 6862 10698, .split 2, .clamp,
+     .int .det 2 2 10 2 2 3 7004 7004 10694, .split 0, .clamp,
+     .int .det 2 2 10 2 2 3 6212 6212 10627, .int .det 3 2 10 2 2 3 0 0 10758, .split 0, .clamp,
+     .int .det 0 2 10 2 2 3 7004 7004 10281, .split 2, .clamp,
+     .int .det 2 2 10 2 2 3 7004 7004 10772, .split 1, .clamp, .split 3,
+     .int .det 2 2 10 2 2 3 7004 7004 10848, .clamp, .int .det 2 2 10 2 3 3 7161 7161 10919, .clamp,
+     .split 4, .clamp, .split 0, .clamp, .int .det 2 2 10 2 3 3 7161 7161 10576, .split 2, .clamp,
+     .int .det 2 2 10 2 3 3 6290 6290 10837, .split 3, .int .det 2 2 10 2 3 3 6290 6290 10802,
+     .clamp, .int .det 2 2 10 2 3 3 6290 6290 10875, .split 3,
+     .int .det 2 2 10 2 2 3 7004 7004 10570, .clamp, .int .det 2 2 10 2 2 3 7004 7004 10640,
+     .split 1, .clamp, .int .det 2 2 10 2 2 3 7004 7004 10665, .split 0, .clamp,
+     .int .det 0 2 10 2 2 3 7004 7004 10000, .split 2, .clamp,
+     .int .det 2 2 10 2 2 3 7004 7004 10478, .clamp, .split 3, .split 4, .clamp,
+     .int .det 2 2 10 2 2 3 7004 7004 10503, .int .det 2 2 10 2 2 10 6283 6283 10360, .clamp,
+     .split 4, .clamp, .split 3, .int .det 2 2 10 2 2 3 7004 7004 10562, .clamp,
+     .int .det 2 2 10 2 2 3 7004 7004 10631, .int .det 2 2 10 2 2 3 7004 7004 10450]
+    (by decide +kernel)
 
 private def leafBox_22 : BoxI :=
   ⟨95710000, 96425000, 94995000, 95710000, 84373436, 84998500,
    1250124, 2500250, 1250124, 2500250, (-522489), 478459⟩
 
-private def leafProg_22 : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.step (.split 3 1875186))
-  (.seq (.step (.split 1 95352500))
-  (.step .clamp)))
-  (.seq (.step (.split 4 1875186))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 2, 10, 2, 3, 3,
-    1, 71610446, 71610446, 111341294, 48123515, 49740850,
-    48939699, 64034612, 0, 100000000, 5327899280⟩)))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 1, 3, 3,
-    1, 70940650, 70940650, 109018811, 48123515, 49740850,
-    48939699, 64253502, 0, 100000000, 5493759201⟩))
-  (.seq (.step (.split 4 1875186))
-  (.step (.split 0 96067500))))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 0, 2, 10, 2, 3, 3,
-    1, 71610446, 71610446, 104473544, 48304909, 49741492,
-    49029378, 63982543, 0, 100000000, 5273246605⟩))
-  (.step (.split 3 1562654))))))
-  (.seq (.seq (.seq (.step (.split 1 95531250))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 2, 10, 2, 3, 3,
-    1, 71610446, 71610446, 110163756, 48485295, 49829006,
-    49162695, 64928228, 0, 100000000, 5436227923⟩))))
-  (.seq (.step .clamp)
-  (.seq (.step (.split 2 84685968))
-  (.step .clamp))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 2, 3, 3,
-    1, 71610446, 71610446, 107881903, 49118403, 49917007,
-    49519521, 64336794, 0, 100000000, 5496663165⟩))
-  (.seq (.step (.split 0 96246250))
-  (.step .clamp)))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 2, 3, 3,
-    1, 62901423, 62901423, 106559888, 48575566, 49296302,
-    48937490, 64879074, 0, 100000000, 5409595613⟩))
-  (.seq (.step (.split 4 1562654))
-  (.step .clamp))))))
-  (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 2, 3, 3,
-    1, 62901423, 62901423, 109740136, 48665424, 49384928,
-    49026725, 66567734, 0, 100000000, 5632037845⟩))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 2, 3, 3,
-    1, 62901423, 62901423, 108701213, 48665424, 49384928,
-    49026725, 66852273, 0, 100000000, 5718675608⟩))
-  (.step .clamp)))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 1, 3, 3,
-    1, 70940650, 70940650, 109713444, 48485295, 49917007,
-    49207270, 67264635, 0, 100000000, 5834996950⟩))
-  (.seq (.step (.split 0 96067500))
-  (.step .clamp))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 0, 2, 10, 1, 3, 3,
-    1, 70940650, 70940650, 102114323, 48304909, 49741492,
-    49029378, 64185359, 0, 100000000, 5448640707⟩))
-  (.seq (.step (.split 5 (-20424)))
-  (.step .clamp)))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 1, 3, 3,
-    1, 70940650, 70940650, 107146790, 48485295, 49917007,
-    49207270, 65577971, 0, 100000000, 5857978516⟩))
-  (.seq (.step .clamp)
-  (.step (.split 5 220102))))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 1, 2, 3,
-    1, 69374590, 69374590, 107146790, 48485295, 49917007,
-    49207270, 65286256, 0, 100000000, 5831920074⟩))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 10, 1, 2, 3,
-    1, 0, 123566991, 107146790, 48485295, 49917007,
-    49207270, 68191589, 0, 100000000, 6091449039⟩))
-  (.step (.split 1 95352500))))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 1, 3, 3,
-    1, 70940650, 70940650, 111934192, 48123515, 49740850,
-    48939699, 64620087, 0, 100000000, 5731623782⟩))
-  (.step (.split 4 2187718)))))
-  (.seq (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 1, 3, 3,
-    1, 70940650, 70940650, 107206920, 48304909, 49917007,
-    49118405, 68232072, 0, 100000000, 6103350286⟩))
-  (.step .clamp)))
-  (.seq (.seq (.step (.split 3 2187718))
-  (.step (.planar
-    ⟨true, 2, 2, 10, 1, 3, 3,
-    1, 70940650, 70940650, 105760231, 48304909, 49917007,
-    49118405, 68836546, 0, 100000000, 6257092132⟩)))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 2, 5, 1, 3, 3,
-    1, 73285941, 73285941, 107432776, 48304909, 49917007,
-    49118405, 69613748, 0, 100000000, 6454299956⟩)))))))
-
-private theorem leafCert_22 : Certified1 leafBox_22 :=
-  ⟨leafProg_22, by decide⟩
+private theorem leafCert_22 : Certified leafBox_22 :=
+  .of_steps []
+    [.split 3, .split 1, .clamp, .split 4, .clamp, .int .det 2 2 10 2 3 3 7161 7161 11134,
+     .int .det 2 2 10 1 3 3 7094 7094 10902, .split 4, .split 0, .clamp,
+     .int .det 0 2 10 2 3 3 7161 7161 10447, .split 3, .split 1, .clamp,
+     .int .det 2 2 10 2 3 3 7161 7161 11016, .clamp, .split 2, .clamp,
+     .int .det 2 2 10 2 3 3 7161 7161 10788, .split 0, .clamp,
+     .int .det 2 2 10 2 3 3 6290 6290 10656, .split 4, .clamp,
+     .int .det 2 2 10 2 3 3 6290 6290 10974, .int .det 2 2 10 2 3 3 6290 6290 10870, .clamp,
+     .int .det 2 2 10 1 3 3 7094 7094 10971, .split 0, .clamp,
+     .int .det 0 2 10 1 3 3 7094 7094 10211, .split 5, .clamp,
+     .int .det 2 2 10 1 3 3 7094 7094 10715, .clamp, .split 5,
+     .int .det 2 2 10 1 2 3 6937 6937 10715, .ext .det 2 2 10 1 2 3 0 12357 10715, .split 1, .clamp,
+     .int .det 2 2 10 1 3 3 7094 7094 11193, .splitAt 4 2187718, .clamp,
+     .int .det 2 2 10 1 3 3 7094 7094 10721, .clamp, .split 3,
+     .int .det 2 2 10 1 3 3 7094 7094 10576, .clamp, .int .det 2 2 5 1 3 3 7329 7329 10743]
+    (by decide +kernel)
 
 private def leafBox_23 : BoxI :=
   ⟨96425000, 97140000, 94280000, 94995000, 83748374, 84998500,
    0, 2500250, 0, 2500250, (-1353529), 1309254⟩
 
-private def leafProg_23 : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.seq (.step .clamp)
-  (.step (.split 2 84373436)))
-  (.seq (.step .clamp)
-  (.step .empty)))
-  (.seq (.seq (.step (.split 4 1250124))
-  (.step (.split 1 94637500)))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 3, 1, 3, 2, 3, 3,
-    1, 70187394, 70187394, 131515026, 48120859, 49737637,
-    48936761, 63956596, 0, 100000000, 5319751025⟩)))))
-  (.seq (.seq (.seq (.step (.split 0 96782500))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨true, 3, 1, 3, 2, 3, 3,
-    1, 70187394, 70187394, 123749808, 48302925, 49739564,
-    49027422, 63862861, 0, 100000000, 5173159680⟩))
-  (.step (.split 3 625062))))
-  (.seq (.seq (.step .clamp)
-  (.step (.split 4 625062)))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 3, 1, 3, 2, 3, 3,
-    1, 63437048, 63437048, 130681352, 48482659, 49914446,
-    49204673, 66168174, 0, 100000000, 5543932327⟩))
-  (.step (.planar
-    ⟨true, 3, 1, 3, 2, 2, 3,
-    1, 68621335, 68621335, 129885170, 48482659, 49914446,
-    49204673, 66402521, 0, 100000000, 5618864302⟩)))))))
-  (.seq (.seq (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 3, 1, 3, 2, 3, 3,
-    1, 70187394, 70187394, 131269101, 48482659, 49914446,
-    49204673, 66814692, 0, 100000000, 5754543928⟩)))
-  (.seq (.step (.split 3 1250124))
-  (.step .clamp)))
-  (.seq (.seq (.step (.split 1 94637500))
-  (.step .clamp))
-  (.seq (.step (.split 0 96782500))
-  (.seq (.step (.schur false))
-  (.step .clamp)))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨false, 3, 1, 10, 2, 2, 3,
-    1, 70044386, 70044386, 132224365, 48300940, 49737637,
-    49025467, 64262613, 0, 100000000, 5555384096⟩))
-  (.step (.split 0 96782500)))
-  (.seq (.step .clamp)
-  (.step (.split 4 1875186))))
-  (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 3, 1, 10, 2, 2, 3,
-    1, 70044386, 70044386, 121736868, 48302925, 49739564,
-    49027422, 63966632, 0, 100000000, 5270682384⟩)))
-  (.seq (.step (.planar
-    ⟨false, 3, 1, 10, 2, 2, 3,
-    1, 70044386, 70044386, 119394812, 48302925, 49739564,
-    49027422, 64115635, 0, 100000000, 5415859520⟩))
-  (.seq (.step (.split 1 94816250))
-  (.step .clamp)))))))
-  (.seq (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨true, 3, 1, 10, 2, 2, 3,
-    1, 70044386, 70044386, 128819410, 48482659, 49826120,
-    49159933, 65576928, 0, 100000000, 5773502692⟩))
-  (.step (.split 2 84685968)))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 3, 1, 10, 2, 2, 3,
-    1, 70044386, 70044386, 126531539, 49116126, 49914446,
-    49517102, 64753421, 0, 100000000, 5801709552⟩))))
-  (.seq (.seq (.step .clamp)
-  (.step (.split 4 1875186)))
-  (.seq (.step .clamp)
-  (.step (.split 3 625062)))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨true, 3, 1, 10, 2, 2, 3,
-    1, 63365544, 63365544, 127100244, 48573264, 49382340,
-    48979682, 66639534, 0, 100000000, 5734355975⟩))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨true, 3, 1, 10, 2, 3, 3,
-    1, 64148574, 64148574, 128467207, 48573264, 49382340,
-    48979682, 67241592, 0, 100000000, 5888877112⟩))
-  (.step (.planar
-    ⟨true, 3, 1, 10, 2, 2, 3,
-    1, 70044386, 70044386, 125101132, 48573264, 49382340,
-    48979682, 68021191, 0, 100000000, 6105283724⟩))))
-  (.seq (.seq (.step (.split 3 1875186))
-  (.step (.split 1 94637500)))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 3, 1, 10, 1, 3, 3,
-    1, 70940650, 70940650, 131989537, 48120859, 49737637,
-    48936761, 64577601, 0, 100000000, 5764478739⟩))
-  (.step .clamp))))))
-  (.seq (.seq (.seq (.seq (.step (.split 0 96782500))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨true, 3, 1, 10, 1, 3, 3,
-    1, 70940650, 70940650, 123795275, 48302925, 49739564,
-    49027422, 64365413, 0, 100000000, 5588336572⟩))
-  (.step (.split 0 96961250))))
-  (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 3, 1, 10, 1, 3, 3,
-    1, 70940650, 70940650, 129341015, 48482659, 49827082,
-    49160420, 66045410, 0, 100000000, 5913434114⟩)))
-  (.seq (.step (.split 4 1875186))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 3, 1, 10, 2, 3, 3,
-    1, 64148574, 64148574, 134648640, 48572278, 49914446,
-    49248886, 68200341, 0, 100000000, 6159943507⟩))))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨true, 3, 1, 10, 1, 3, 3,
-    1, 63813676, 63813676, 132082574, 48572278, 49914446,
-    49248886, 69261382, 0, 100000000, 6411442068⟩))
-  (.step (.split 0 96782500)))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 3, 1, 10, 1, 3, 3,
-    1, 63813676, 63813676, 128685464, 48120859, 49739564,
-    48937740, 64889970, 0, 100000000, 5877270994⟩))))
-  (.seq (.seq (.step (.split 3 2187718))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨true, 3, 1, 10, 1, 3, 3,
-    1, 70940650, 70940650, 135714997, 48300940, 49914446,
-    49115152, 70455297, 0, 100000000, 6671412471⟩))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 3, 1, 5, 1, 3, 3,
-    1, 64986321, 64986321, 137811179, 48300940, 49914446,
-    49115152, 71572425, 0, 100000000, 6954681425⟩))))))))
-
-private theorem leafCert_23 : Certified1 leafBox_23 :=
-  ⟨leafProg_23, by decide⟩
+private theorem leafCert_23 : Certified leafBox_23 :=
+  .of_steps []
+    [.clamp, .split 2, .clamp, .empty, .split 4, .split 1, .clamp,
+     .ext .det 3 1 3 2 3 3 7019 7019 13152, .split 0, .clamp, .int .det 3 1 3 2 3 3 7019 7019 12375,
+     .splitAt 3 625062, .clamp, .split 4, .clamp, .int .det 3 1 3 2 3 3 6344 6344 13068,
+     .int .det 3 1 3 2 2 3 6862 6862 12989, .clamp, .int .det 3 1 3 2 3 3 7019 7019 13127, .split 3,
+     .clamp, .split 1, .clamp, .split 0, .schur false, .clamp,
+     .ext .det 3 1 10 2 2 3 7004 7004 13222, .split 0, .clamp, .split 4, .clamp,
+     .int .det 3 1 10 2 2 3 7004 7004 12174, .ext .det 3 1 10 2 2 3 7004 7004 11939, .split 1,
+     .clamp, .int .det 3 1 10 2 2 3 7004 7004 12882, .split 2, .clamp,
+     .ext .det 3 1 10 2 2 3 7004 7004 12653, .clamp, .split 4, .clamp, .split 3,
+     .int .det 3 1 10 2 2 3 6337 6337 12710, .clamp, .int .det 3 1 10 2 3 3 6415 6415 12847,
+     .int .det 3 1 10 2 2 3 7004 7004 12510, .split 3, .split 1, .clamp,
+     .int .det 3 1 10 1 3 3 7094 7094 13199, .clamp, .split 0, .clamp,
+     .int .det 3 1 10 1 3 3 7094 7094 12380, .split 0, .clamp,
+     .int .det 3 1 10 1 3 3 7094 7094 12934, .split 4, .clamp,
+     .int .det 3 1 10 2 3 3 6415 6415 13465, .int .det 3 1 10 1 3 3 6381 6381 13208, .split 0,
+     .clamp, .int .det 3 1 10 1 3 3 6381 6381 12869, .split 3, .clamp,
+     .int .det 3 1 10 1 3 3 7094 7094 13571, .clamp, .int .det 3 1 5 1 3 3 6499 6499 13781]
+    (by decide +kernel)
 
 private def leafBox_24 : BoxI :=
   ⟨96425000, 97140000, 94995000, 95710000, 83748374, 84373436,
    0, 1250124, 0, 1250124, (-1280723), 1269680⟩
 
-private def leafProg_24 : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.step (.split 0 96782500))
-  (.step .clamp))
-  (.seq (.step (.split 1 95352500))
-  (.seq (.step .clamp)
-  (.step .empty))))
-  (.seq (.seq (.step (.split 4 625062))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 3, 2, 3, 2, 2, 2,
-    1, 67055275, 67055275, 114739051, 49740847, 51130087,
-    50441139, 64430159, 0, 100000000, 5494422558⟩))))
-  (.seq (.step .clamp)
-  (.seq (.step (.split 3 625062))
-  (.step (.planar
-    ⟨true, 3, 2, 3, 2, 2, 3,
-    1, 68621335, 68621335, 113964202, 49740847, 51130087,
-    50441139, 64540528, 0, 100000000, 5564665707⟩))))))
-  (.seq (.seq (.seq (.step .clamp)
-  (.step (.split 2 84060904)))
-  (.seq (.step .clamp)
-  (.seq (.step .empty)
-  (.step (.planar
-    ⟨true, 3, 2, 3, 2, 3, 3,
-    1, 70187394, 70187394, 114996334, 49740847, 50614626,
-    50179802, 64721570, 0, 100000000, 5663836400⟩)))))
-  (.seq (.seq (.step (.split 1 95352500))
-  (.seq (.step .clamp)
-  (.step (.split 3 625062))))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨false, 3, 2, 3, 2, 2, 3,
-    1, 68621335, 68621335, 125789880, 49739561, 51128837,
-    50439872, 64698330, 0, 100000000, 5681634765⟩))
-  (.step .clamp))))))
-  (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨false, 3, 2, 3, 2, 2, 2,
-    1, 67055275, 67055275, 126566939, 49739561, 51128837,
-    50439872, 64907234, 0, 100000000, 5796444045⟩))
-  (.step .clamp))
-  (.seq (.step (.split 0 96961250))
-  (.seq (.step .clamp)
-  (.step (.split 3 625062)))))
-  (.seq (.seq (.step .clamp)
-  (.seq (.step (.split 4 625062))
-  (.step .clamp)))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 3, 2, 2, 2,
-    1, 63277549, 63277549, 119566738, 49916044, 51215540,
-    50570893, 66114664, 0, 100000000, 5802881615⟩))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 3, 2, 2, 3,
-    1, 64060578, 64060578, 118763447, 49916044, 51215540,
-    50570893, 66351933, 0, 100000000, 5887550133⟩))
-  (.step .clamp)))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨true, 3, 2, 3, 2, 2, 2,
-    1, 67055275, 67055275, 119924915, 49916044, 51215540,
-    50570893, 66734472, 0, 100000000, 6015044395⟩))
-  (.seq (.step (.split 2 84060904))
-  (.step .clamp)))
-  (.seq (.step (.planar
-    ⟨false, 3, 2, 3, 2, 2, 2,
-    1, 63277549, 63277549, 123307333, 50527047, 51300851,
-    50915620, 65843515, 0, 100000000, 6120015222⟩))
-  (.seq (.step (.split 1 95531250))
-  (.step .clamp))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 3, 2, 3, 2, 3, 3,
-    1, 64843608, 64843608, 124547722, 50003412, 50700318,
-    50353294, 66899264, 0, 100000000, 6093597439⟩))
-  (.seq (.step (.split 2 84217170))
-  (.step .clamp)))
-  (.seq (.step (.planar
-    ⟨false, 3, 2, 3, 2, 3, 3,
-    1, 64843608, 64843608, 122062408, 50353629, 50787124,
-    50570882, 67680823, 0, 100000000, 6292420186⟩))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 3, 2, 3, 2, 3, 3,
-    1, 0, 0, 122064592, 50091346, 50527574,
-    50309974, 70390207, 0, 100000000, 6546864059⟩)))))))
-
-private theorem leafCert_24 : Certified1 leafBox_24 :=
-  ⟨leafProg_24, by decide⟩
+private theorem leafCert_24 : Certified leafBox_24 :=
+  .of_steps []
+    [.split 0, .clamp, .split 1, .clamp, .empty, .split 4, .clamp,
+     .int .det 3 2 3 2 2 2 6706 6706 11474, .clamp, .split 3, .int .det 3 2 3 2 2 3 6862 6862 11396,
+     .clamp, .split 2, .clamp, .empty, .int .det 3 2 3 2 3 3 7019 7019 11500, .split 1, .clamp,
+     .split 3, .clamp, .ext .det 3 2 3 2 2 3 6862 6862 12579, .clamp,
+     .ext .det 3 2 3 2 2 2 6706 6706 12657, .clamp, .split 0, .clamp, .split 3, .clamp, .split 4,
+     .clamp, .int .det 3 2 3 2 2 2 6328 6328 11957, .int .det 3 2 3 2 2 3 6406 6406 11876, .clamp,
+     .int .det 3 2 3 2 2 2 6706 6706 11992, .split 2, .clamp, .ext .det 3 2 3 2 2 2 6328 6328 12331,
+     .split 1, .clamp, .ext .det 3 2 3 2 3 3 6484 6484 12455, .split 2, .clamp,
+     .ext .det 3 2 3 2 3 3 6484 6484 12206, .clamp, .ext .det 3 2 3 2 3 3 0 0 12206]
+    (by decide +kernel)
 
 private def leafBox_25 : BoxI :=
   ⟨96425000, 96782500, 94995000, 95352500, 84373436, 84998500,
    0, 1250124, 0, 1250124, (-878520), 867648⟩
 
-private def leafProg_25 : Prog :=
-  .seq (.seq (.seq (.seq (.step .clamp)
-  (.seq (.step (.split 4 625062))
-  (.step .clamp)))
-  (.seq (.step (.split 0 96603750))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 3, 2, 3, 2, 3, 3,
-    1, 64843608, 64843608, 117707659, 48484307, 49828525,
-    49161964, 64351589, 0, 100000000, 5131242266⟩)))))
-  (.seq (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 3, 3, 3, 3,
-    1, 65626638, 65626638, 120854505, 48574086, 49916047,
-    49250589, 65827544, 0, 100000000, 5394069676⟩))
-  (.step (.split 3 625062))))
-  (.seq (.step (.split 0 96603750))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 3, 2, 3, 2, 2, 3,
-    1, 68621335, 68621335, 116934367, 48484307, 49828525,
-    49161964, 64452465, 0, 100000000, 5194402205⟩))))))
-  (.seq (.seq (.seq (.step .clamp)
-  (.seq (.step (.split 2 84685968))
-  (.step .clamp)))
-  (.seq (.step (.planar
-    ⟨false, 3, 2, 3, 2, 2, 3,
-    1, 64060578, 64060578, 120071483, 49116940, 49916047,
-    49518312, 64058467, 0, 100000000, 5302969434⟩))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 3, 2, 3, 3,
-    1, 64843608, 64843608, 120055140, 48574086, 49383958,
-    48980905, 66039547, 0, 100000000, 5469219030⟩))
-  (.step .clamp))))
-  (.seq (.seq (.step (.split 0 96603750))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 3, 2, 3, 2, 3, 3,
-    1, 70187394, 70187394, 118017384, 48484307, 49828525,
-    49161964, 64624704, 0, 100000000, 5285754846⟩))))
-  (.seq (.seq (.step (.split 0 96693124))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 3, 2, 3, 3,
-    1, 64843608, 64843608, 120404783, 48574086, 49872304,
-    49228448, 65367512, 0, 100000000, 5420631483⟩))
-  (.step (.planar
-    ⟨true, 3, 2, 3, 2, 3, 3,
-    1, 64843608, 64843608, 122079190, 48618914, 49916047,
-    49272720, 66390109, 0, 100000000, 5584326909⟩))))))
-
-private theorem leafCert_25 : Certified1 leafBox_25 :=
-  ⟨leafProg_25, by decide⟩
+private theorem leafCert_25 : Certified leafBox_25 :=
+  .of_steps []
+    [.clamp, .split 4, .clamp, .split 0, .clamp, .int .det 3 2 3 2 3 3 6484 6484 11771, .clamp,
+     .int .det 3 2 3 3 3 3 6563 6563 12085, .split 3, .split 0, .clamp,
+     .int .det 3 2 3 2 2 3 6862 6862 11693, .clamp, .split 2, .clamp,
+     .ext .det 3 2 3 2 2 3 6406 6406 12007, .int .det 3 2 3 2 3 3 6484 6484 12006, .clamp, .split 0,
+     .clamp, .int .det 3 2 3 2 3 3 7019 7019 11802, .split 0, .clamp,
+     .int .det 3 2 3 2 3 3 6484 6484 12040, .int .det 3 2 3 2 3 3 6484 6484 12208]
+    (by decide +kernel)
 
 private def leafBox_26 : BoxI :=
   ⟨96425000, 96782500, 95352500, 95710000, 84373436, 84685968,
    0, 1250124, 0, 1250124, (-869558), 858789⟩
 
-private def leafProg_26 : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.step (.split 4 625062))
-  (.step (.split 1 95531250)))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 3, 2, 3, 3,
-    1, 70187394, 70187394, 115883853, 49206864, 50004054,
-    49607266, 65013035, 0, 100000000, 5432296157⟩))
-  (.step .clamp))))
-  (.seq (.seq (.step (.split 0 96603750))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 3, 2, 3, 2, 3, 3,
-    1, 64843608, 64843608, 112115765, 49295975, 50004533,
-    49651744, 64945336, 0, 100000000, 5390072007⟩))))
-  (.seq (.step (.split 2 84529702))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 3, 2, 3, 2, 3, 3,
-    1, 64843608, 64843608, 115112833, 49651521, 50091907,
-    49872242, 65439197, 0, 100000000, 5580673440⟩))))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨true, 3, 2, 3, 2, 3, 3,
-    1, 0, 0, 115113194, 49384521, 49827757,
-    49606676, 66984414, 0, 100000000, 5713073273⟩))
-  (.step (.split 0 96603750)))
-  (.seq (.step (.split 1 95531250))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 3, 2, 3, 2, 3, 3,
-    1, 70187394, 70187394, 113985851, 49206864, 49916607,
-    49563232, 64123941, 0, 100000000, 5346447023⟩)))))
-  (.seq (.seq (.step .clamp)
-  (.seq (.step (.split 3 625062))
-  (.step (.split 3 312530))))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 3, 2, 2, 3,
-    1, 64060578, 64060578, 111224500, 49295975, 50004533,
-    49651744, 64984337, 0, 100000000, 5435023415⟩))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 3, 2, 3, 2, 2, 3,
-    1, 64060578, 64060578, 111473920, 49295975, 50004533,
-    49651744, 65083346, 0, 100000000, 5462442361⟩)))))))
-  (.seq (.seq (.seq (.seq (.step (.split 3 937592))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 3, 2, 3, 3,
-    1, 64843608, 64843608, 111977837, 49295975, 50004533,
-    49651744, 65197369, 0, 100000000, 5504485231⟩))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 3, 2, 10, 2, 3, 3,
-    1, 65555134, 65555134, 112416715, 49295975, 50004533,
-    49651744, 65332231, 0, 100000000, 5562254897⟩)))))
-  (.seq (.seq (.step .clamp)
-  (.seq (.step (.split 3 625062))
-  (.step (.split 0 96693124))))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 3, 2, 2, 3,
-    1, 64060578, 64060578, 114699778, 49295489, 50048239,
-    49673516, 66061521, 0, 100000000, 5619662758⟩))
-  (.step (.split 4 937592))))))
-  (.seq (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 3, 2, 3, 2, 2, 3,
-    1, 64060578, 64060578, 116545983, 49339741, 50091907,
-    49717472, 67166050, 0, 100000000, 5755211005⟩)))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 3, 2, 2, 3,
-    1, 64060578, 64060578, 115933240, 49339741, 50091907,
-    49717472, 67328532, 0, 100000000, 5806989434⟩))
-  (.seq (.step (.split 1 95531250))
-  (.step .clamp))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 3, 2, 3, 2, 3, 3,
-    1, 64843608, 64843608, 117758886, 49295489, 50004054,
-    49651261, 65420719, 0, 100000000, 5609574065⟩))
-  (.seq (.step .clamp)
-  (.step (.split 2 84529702))))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 3, 2, 3, 3,
-    1, 64843608, 64843608, 115386563, 49651521, 50091907,
-    49872242, 65929815, 0, 100000000, 5770233819⟩))
-  (.step (.planar
-    ⟨true, 3, 2, 3, 2, 3, 3,
-    1, 0, 0, 115389929, 49384521, 49827757,
-    49606676, 67750111, 0, 100000000, 5931819990⟩)))))))
-
-private theorem leafCert_26 : Certified1 leafBox_26 :=
-  ⟨leafProg_26, by decide⟩
+private theorem leafCert_26 : Certified leafBox_26 :=
+  .of_steps []
+    [.split 4, .split 1, .clamp, .int .det 3 2 3 2 3 3 7019 7019 11588, .clamp, .split 0, .clamp,
+     .int .det 3 2 3 2 3 3 6484 6484 11212, .split 2, .clamp, .int .det 3 2 3 2 3 3 6484 6484 11511,
+     .int .det 3 2 3 2 3 3 0 0 11511, .split 0, .split 1, .clamp,
+     .int .det 3 2 3 2 3 3 7019 7019 11399, .clamp, .split 3, .split 3,
+     .int .det 3 2 3 2 2 3 6406 6406 11122, .clamp, .int .det 3 2 3 2 2 3 6406 6406 11147, .split 3,
+     .clamp, .int .det 3 2 3 2 3 3 6484 6484 11198, .clamp, .int .det 3 2 10 2 3 3 6556 6556 11242,
+     .clamp, .split 3, .split 0, .clamp, .int .det 3 2 3 2 2 3 6406 6406 11470, .split 4, .clamp,
+     .int .det 3 2 3 2 2 3 6406 6406 11655, .int .det 3 2 3 2 2 3 6406 6406 11593, .split 1, .clamp,
+     .int .det 3 2 3 2 3 3 6484 6484 11776, .clamp, .split 2, .clamp,
+     .int .det 3 2 3 2 3 3 6484 6484 11539, .int .det 3 2 3 2 3 3 0 0 11539]
+    (by decide +kernel)
 
 private def leafBox_27 : BoxI :=
   ⟨96425000, 96782500, 95352500, 95710000, 84685968, 84998500,
    0, 1250124, 0, 1250124, (-869558), 858789⟩
 
-private def leafProg_27 : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.seq (.step (.split 4 625062))
-  (.step (.split 0 96603750)))
-  (.seq (.step .clamp)
-  (.seq (.step (.split 1 95531250))
-  (.step (.split 3 312530)))))
-  (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 3, 2, 3, 3, 3, 3,
-    1, 65626638, 65626638, 114287438, 48665014, 49384524,
-    49026318, 65603662, 0, 100000000, 5315916211⟩)))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 3, 2, 3, 3,
-    1, 64843608, 64843608, 114425300, 48665014, 49384524,
-    49026318, 65675424, 0, 100000000, 5340877608⟩))
-  (.step (.split 2 84842234))))))
-  (.seq (.seq (.seq (.step .clamp)
-  (.step (.split 0 96514374)))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 3, 3, 3, 3,
-    1, 65626638, 65626638, 111402718, 49026540, 49429182,
-    49228324, 65261095, 0, 100000000, 5346217800⟩))
-  (.step (.planar
-    ⟨false, 3, 2, 3, 3, 3, 3,
-    1, 0, 0, 112843534, 49071076, 49473396,
-    49272699, 66220096, 0, 100000000, 5496248031⟩)))))
-  (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 3, 2, 3, 3, 3, 3,
-    1, 0, 0, 112116485, 48755115, 49204933,
-    48980583, 68037129, 0, 100000000, 5647644802⟩)))
-  (.seq (.step (.split 1 95531250))
-  (.seq (.step .clamp)
-  (.step (.split 2 84842234)))))))
-  (.seq (.seq (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 3, 2, 3, 3, 3, 3,
-    1, 65626638, 65626638, 117443694, 49026052, 49472912,
-    49250030, 66330181, 0, 100000000, 5542739955⟩)))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨false, 3, 2, 3, 3, 3, 3,
-    1, 0, 0, 117444130, 48754624, 49204446,
-    48980093, 68202426, 0, 100000000, 5699787146⟩))
-  (.step .clamp))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 3, 2, 3, 3, 3, 3,
-    1, 0, 0, 115113751, 48844642, 49561706,
-    49204709, 72142322, 0, 100000000, 6154108347⟩))
-  (.step (.split 0 96603750)))
-  (.seq (.step .clamp)
-  (.seq (.step (.split 3 625062))
-  (.step (.split 1 95531250))))))
-  (.seq (.seq (.seq (.step .clamp)
-  (.step (.split 0 96514374)))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 3, 2, 3, 3,
-    1, 64843608, 64843608, 112860813, 48665014, 49340270,
-    49004044, 65013083, 0, 100000000, 5276034858⟩))
-  (.step .clamp))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 3, 2, 3, 2, 2, 3,
-    1, 64060578, 64060578, 114321983, 48709838, 49384524,
-    49048580, 65882494, 0, 100000000, 5416971851⟩))
-  (.seq (.step .clamp)
-  (.step (.split 2 84842234))))
-  (.seq (.step .clamp)
-  (.seq (.step (.split 0 96514374))
-  (.step .clamp)))))))
-  (.seq (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨true, 3, 2, 3, 2, 3, 3,
-    1, 64843608, 64843608, 110596092, 49026540, 49429182,
-    49228324, 65434252, 0, 100000000, 5421507712⟩))
-  (.step (.planar
-    ⟨false, 3, 2, 3, 2, 3, 3,
-    1, 0, 0, 112027955, 49071076, 49473396,
-    49272699, 66460662, 0, 100000000, 5579023034⟩)))
-  (.seq (.step (.planar
-    ⟨false, 3, 2, 3, 2, 3, 3,
-    1, 0, 0, 111296413, 48755115, 49204933,
-    48980583, 68399869, 0, 100000000, 5743428432⟩))
-  (.seq (.step (.split 1 95531250))
-  (.step (.split 3 937592)))))
-  (.seq (.seq (.step .clamp)
-  (.step (.split 4 937592)))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 3, 2, 3, 3,
-    1, 64843608, 64843608, 114553111, 48665014, 49384524,
-    49026318, 65883791, 0, 100000000, 5415065417⟩))
-  (.step (.planar
-    ⟨true, 3, 2, 10, 2, 3, 3,
-    1, 65555134, 65555134, 113946103, 48665014, 49384524,
-    49026318, 66023457, 0, 100000000, 5461709054⟩))))))
-  (.seq (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 3, 2, 10, 2, 3, 3,
-    1, 65555134, 65555134, 114749069, 48665014, 49384524,
-    49026318, 66204021, 0, 100000000, 5524103149⟩)))
-  (.seq (.step .clamp)
-  (.seq (.step (.split 2 84842234))
-  (.step .clamp))))
-  (.seq (.seq (.step (.split 0 96514374))
-  (.step (.split 3 937592)))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 3, 2, 3, 3,
-    1, 64843608, 64843608, 111254579, 49026540, 49429182,
-    49228324, 65552901, 0, 100000000, 5462931396⟩))
-  (.step .clamp))))))
-  (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 2, 3, 3,
-    1, 0, 0, 111688112, 49026540, 49429182,
-    49228324, 65705389, 0, 100000000, 5521071351⟩))
-  (.step (.planar
-    ⟨false, 3, 2, 10, 2, 3, 3,
-    1, 0, 0, 113074671, 49071076, 49473396,
-    49272699, 66843325, 0, 100000000, 5692763604⟩)))
-  (.seq (.step (.planar
-    ⟨false, 3, 2, 10, 2, 3, 3,
-    1, 0, 0, 112334987, 48755115, 49204933,
-    48980583, 68976162, 0, 100000000, 5876966496⟩))
-  (.seq (.step (.split 1 95531250))
-  (.step .clamp))))
-  (.seq (.seq (.step (.split 2 84842234))
-  (.step .clamp))
-  (.seq (.step (.split 0 96693124))
-  (.seq (.step .clamp)
-  (.step (.split 3 625062))))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨true, 3, 2, 3, 2, 3, 3,
-    1, 0, 0, 115845598, 49026052, 49428738,
-    49227858, 65508256, 0, 100000000, 5457884356⟩))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 2, 3, 3,
-    1, 65555134, 65555134, 116959909, 49026052, 49428738,
-    49227858, 65798266, 0, 100000000, 5564148841⟩))
-  (.seq (.step (.planar
-    ⟨false, 3, 2, 3, 2, 3, 3,
-    1, 0, 0, 117857875, 49070547, 49472912,
-    49272192, 67009612, 0, 100000000, 5747506124⟩))
-  (.step .clamp))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 3, 2, 3, 2, 3, 3,
-    1, 0, 0, 117046683, 48754624, 49204446,
-    48980093, 69222928, 0, 100000000, 5940186454⟩))
-  (.seq (.step .clamp)
-  (.step (.split 3 625062))))
-  (.seq (.step (.planar
-    ⟨false, 3, 2, 3, 2, 3, 3,
-    1, 0, 0, 114279451, 48844642, 49561706,
-    49204709, 72794488, 0, 100000000, 6280990706⟩))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 3, 2, 10, 2, 3, 3,
-    1, 0, 0, 115395131, 48844642, 49561706,
-    49204709, 73835314, 0, 100000000, 6469815934⟩))))))))
-
-private theorem leafCert_27 : Certified1 leafBox_27 :=
-  ⟨leafProg_27, by decide⟩
+private theorem leafCert_27 : Certified leafBox_27 :=
+  .of_steps []
+    [.split 4, .split 0, .clamp, .split 1, .split 3, .clamp, .int .det 3 2 3 3 3 3 6563 6563 11429,
+     .clamp, .int .det 3 2 3 2 3 3 6484 6484 11443, .split 2, .clamp, .split 0, .clamp,
+     .int .det 3 2 3 3 3 3 6563 6563 11140, .ext .det 3 2 3 3 3 3 0 0 11284, .clamp,
+     .ext .det 3 2 3 3 3 3 0 0 11212, .split 1, .clamp, .split 2, .clamp,
+     .int .det 3 2 3 3 3 3 6563 6563 11744, .clamp, .ext .det 3 2 3 3 3 3 0 0 11744, .clamp,
+     .ext .det 3 2 3 3 3 3 0 0 11511, .split 0, .clamp, .split 3, .split 1, .clamp, .split 0,
+     .clamp, .int .det 3 2 3 2 3 3 6484 6484 11286, .clamp, .int .det 3 2 3 2 2 3 6406 6406 11432,
+     .clamp, .split 2, .clamp, .split 0, .clamp, .int .det 3 2 3 2 3 3 6484 6484 11060,
+     .ext .det 3 2 3 2 3 3 0 0 11203, .ext .det 3 2 3 2 3 3 0 0 11130, .split 1, .split 3, .clamp,
+     .split 4, .clamp, .int .det 3 2 3 2 3 3 6484 6484 11455,
+     .int .det 3 2 10 2 3 3 6556 6556 11395, .clamp, .int .det 3 2 10 2 3 3 6556 6556 11475, .clamp,
+     .split 2, .clamp, .split 0, .split 3, .clamp, .int .det 3 2 3 2 3 3 6484 6484 11125, .clamp,
+     .int .det 3 2 10 2 3 3 0 0 11169, .ext .det 3 2 10 2 3 3 0 0 11307,
+     .ext .det 3 2 10 2 3 3 0 0 11233, .split 1, .clamp, .split 2, .clamp, .split 0, .clamp,
+     .split 3, .int .det 3 2 3 2 3 3 0 0 11585, .clamp, .int .det 3 2 10 2 3 3 6556 6556 11696,
+     .ext .det 3 2 3 2 3 3 0 0 11786, .clamp, .ext .det 3 2 3 2 3 3 0 0 11705, .clamp, .split 3,
+     .ext .det 3 2 3 2 3 3 0 0 11428, .clamp, .int .det 3 2 10 2 3 3 0 0 11540]
+    (by decide +kernel)
 
 private def leafBox_28 : BoxI :=
   ⟨96782500, 97140000, 94995000, 95710000, 84373436, 84998500,
    0, 1250124, 0, 1250124, (-1280517), 1269531⟩
 
-private def leafProg_28 : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.seq (.step (.split 1 95352500))
-  (.step .clamp))
-  (.seq (.step (.split 0 96961250))
-  (.step .clamp)))
-  (.seq (.seq (.step (.split 4 625062))
-  (.step (.split 0 96871874)))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 3, 2, 3, 3,
-    1, 64843608, 64843608, 123387562, 48663700, 49959749,
-    49316953, 66985168, 0, 100000000, 5567424761⟩))
-  (.step (.split 2 84685968))))))
-  (.seq (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 3, 2, 3, 2, 3, 3,
-    1, 64843608, 64843608, 125166878, 49249817, 50003415,
-    49628273, 65142599, 0, 100000000, 5493013211⟩)))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 3, 3, 3, 3,
-    1, 59499822, 59499822, 125168160, 48708444, 49472266,
-    49092070, 68511631, 0, 100000000, 5778127045⟩))
-  (.step (.split 2 84685968)))))
-  (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 3, 2, 3, 2, 3, 3,
-    1, 64843608, 64843608, 123932063, 49205564, 50003415,
-    49606300, 65609219, 0, 100000000, 5680717943⟩)))
-  (.seq (.step (.split 1 95173750))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 3, 2, 3, 2, 3, 3,
-    1, 64843608, 64843608, 125084997, 48663700, 49383230,
-    49025014, 66537833, 0, 100000000, 5654864088⟩)))))))
-  (.seq (.seq (.seq (.seq (.step (.split 2 84842234))
-  (.step .clamp))
-  (.seq (.step (.split 3 625062))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 3, 2, 3, 2, 3, 3,
-    1, 0, 0, 122288682, 49025400, 49472266,
-    49249381, 66734542, 0, 100000000, 5686593283⟩)))))
-  (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 3, 2, 10, 2, 3, 3,
-    1, 0, 0, 123550847, 49025400, 49472266,
-    49249381, 67164459, 0, 100000000, 5816903586⟩)))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨false, 3, 2, 3, 2, 3, 3,
-    1, 0, 0, 122754106, 48753969, 49203797,
-    48979441, 69505398, 0, 100000000, 6022129834⟩))
-  (.step (.split 2 84685968))))))
-  (.seq (.seq (.seq (.step .clamp)
-  (.step (.split 3 625062)))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 3, 2, 3, 3,
-    1, 64843608, 64843608, 127679364, 49294031, 50090631,
-    49694133, 67757865, 0, 100000000, 5952380953⟩))
-  (.step .clamp))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 3, 2, 3, 2, 3, 3,
-    1, 64843608, 64843608, 128534004, 49294031, 50090631,
-    49694133, 68305370, 0, 100000000, 6103805047⟩))
-  (.step (.split 1 95173750)))
-  (.seq (.step .clamp)
-  (.seq (.step (.split 3 625062))
-  (.step .clamp)))))))
-  (.seq (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨true, 3, 2, 3, 2, 3, 3,
-    1, 0, 0, 128858267, 48753149, 49471459,
-    49113846, 69131402, 0, 100000000, 5958717994⟩))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 2, 3, 3,
-    1, 0, 0, 129751801, 48753149, 49471459,
-    49113846, 69829731, 0, 100000000, 6125179260⟩))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 3, 2, 3, 2, 3, 3,
-    1, 0, 0, 126994697, 48843334, 49560417,
-    49203410, 74991381, 0, 100000000, 6705823788⟩)))))
-  (.seq (.seq (.step (.split 2 84685968))
-  (.step .clamp))
-  (.seq (.step (.split 0 96961250))
-  (.seq (.step .clamp)
-  (.step (.split 1 95531250))))))
-  (.seq (.seq (.seq (.step .clamp)
-  (.step (.split 2 84529702)))
-  (.seq (.step (.split 3 625062))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 3, 2, 3, 2, 3, 3,
-    1, 64843608, 64843608, 120453906, 49650958, 50091349,
-    49871681, 65732229, 0, 100000000, 5712607154⟩)))))
-  (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 3, 2, 3, 2, 3, 3,
-    1, 64843608, 64843608, 121149012, 49650958, 50091349,
-    49871681, 66053895, 0, 100000000, 5832019253⟩)))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨false, 3, 2, 3, 2, 3, 3,
-    1, 0, 0, 120906174, 49383955, 49827196,
-    49606112, 67988460, 0, 100000000, 6005166666⟩))
-  (.step .clamp))))))
-  (.seq (.seq (.seq (.seq (.step (.split 2 84529702))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨false, 3, 2, 3, 2, 3, 3,
-    1, 0, 0, 118492323, 49739435, 50179129,
-    49959807, 68934955, 0, 100000000, 6214897564⟩))
-  (.seq (.step (.planar
-    ⟨false, 3, 2, 3, 2, 3, 3,
-    1, 0, 0, 118494166, 49472909, 49915440,
-    49694709, 72046118, 0, 100000000, 6498028960⟩))
-  (.step (.split 1 95531250)))))
-  (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 3, 2, 3, 2, 3, 3,
-    1, 0, 0, 124552685, 49472263, 50178492,
-    49826854, 72494696, 0, 100000000, 6608474591⟩)))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨false, 3, 2, 3, 2, 3, 3,
-    1, 0, 0, 122067964, 49561140, 50266199,
-    49915139, 79684264, 0, 100000000, 7417385364⟩))
-  (.step (.split 0 96961250))))))
-  (.seq (.seq (.seq (.step (.split 1 95531250))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨false, 3, 2, 3, 2, 3, 3,
-    1, 0, 0, 120909387, 48844070, 49561143,
-    49204140, 74372084, 0, 100000000, 6574396038⟩))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 3, 2, 3, 2, 3, 3,
-    1, 0, 0, 118497014, 48934005, 49649860,
-    49293459, 82653598, 0, 100000000, 7460817027⟩)))))
-  (.seq (.seq (.step (.split 3 625062))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨false, 3, 2, 3, 2, 3, 3,
-    2, 0, 0, 122823242, 48933352, 49737856,
-    49337451, 86262733, 0, 74978333, 8810316225⟩))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 3, 2, 10, 2, 3, 3,
-    2, 0, 0, 123615497, 48933352, 49737856,
-    49337451, 87678470, 0, 77784676, 9438583564⟩))))))))
-
-private theorem leafCert_28 : Certified1 leafBox_28 :=
-  ⟨leafProg_28, by decide⟩
+private theorem leafCert_28 : Certified leafBox_28 :=
+  .of_steps []
+    [.split 1, .clamp, .split 0, .clamp, .split 4, .split 0, .clamp,
+     .int .det 3 2 3 2 3 3 6484 6484 12339, .split 2, .clamp, .ext .det 3 2 3 2 3 3 6484 6484 12517,
+     .clamp, .int .det 3 2 3 3 3 3 5950 5950 12517, .split 2, .clamp,
+     .int .det 3 2 3 2 3 3 6484 6484 12393, .split 1, .clamp, .int .det 3 2 3 2 3 3 6484 6484 12508,
+     .split 2, .clamp, .split 3, .clamp, .int .det 3 2 3 2 3 3 0 0 12229, .clamp,
+     .int .det 3 2 10 2 3 3 0 0 12355, .clamp, .ext .det 3 2 3 2 3 3 0 0 12275, .split 2, .clamp,
+     .split 3, .clamp, .int .det 3 2 3 2 3 3 6484 6484 12768, .clamp,
+     .int .det 3 2 3 2 3 3 6484 6484 12853, .split 1, .clamp, .split 3, .clamp,
+     .int .det 3 2 3 2 3 3 0 0 12886, .clamp, .int .det 3 2 10 2 3 3 0 0 12975, .clamp,
+     .ext .det 3 2 3 2 3 3 0 0 12699, .split 2, .clamp, .split 0, .clamp, .split 1, .clamp,
+     .split 2, .split 3, .clamp, .ext .det 3 2 3 2 3 3 6484 6484 12045, .clamp,
+     .ext .det 3 2 3 2 3 3 6484 6484 12115, .clamp, .ext .det 3 2 3 2 3 3 0 0 12091, .clamp,
+     .split 2, .clamp, .ext .det 3 2 3 2 3 3 0 0 11849, .ext .det 3 2 3 2 3 3 0 0 11849, .split 1,
+     .clamp, .ext .det 3 2 3 2 3 3 0 0 12455, .clamp, .ext .det 3 2 3 2 3 3 0 0 12207, .split 0,
+     .split 1, .clamp, .ext .det 3 2 3 2 3 3 0 0 12091, .clamp, .ext .det 3 2 3 2 3 3 0 0 11850,
+     .split 3, .clamp, .ext .corr 3 2 3 2 3 3 0 0 12282, .clamp, .int .corr 3 2 10 2 3 3 0 0 12362]
+    (by decide +kernel)
 
 private def leafBox_29 : BoxI :=
   ⟨96425000, 97140000, 94995000, 95710000, 83748374, 84373436,
    0, 1250124, 1250124, 2500250, (-1299498), 1280690⟩
 
-private def leafProg_29 : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.step .clamp)
-  (.seq (.step (.split 0 96782500))
-  (.step .clamp)))
-  (.seq (.seq (.step (.split 1 95352500))
-  (.step .clamp))
-  (.seq (.step .empty)
-  (.step .clamp))))
-  (.seq (.seq (.step (.split 4 1875186))
-  (.seq (.step .clamp)
-  (.step (.split 3 625062))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 3, 2, 3, 2, 2, 3,
-    1, 68621335, 68621335, 112398481, 49740847, 51130087,
-    50441139, 64689503, 0, 100000000, 5683928762⟩))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 3, 2, 2, 3,
-    1, 68621335, 68621335, 113413437, 49740847, 51130087,
-    50441139, 64979204, 0, 100000000, 5794789351⟩))
-  (.step (.planar
-    ⟨true, 3, 2, 10, 1, 2, 3,
-    1, 69374590, 69374590, 110377500, 49740847, 51130087,
-    50441139, 65381018, 0, 100000000, 5994475640⟩))))))
-  (.seq (.seq (.seq (.step (.split 1 95352500))
-  (.seq (.step .clamp)
-  (.step (.split 4 1875186))))
-  (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 3, 2, 3, 2, 2, 3,
-    1, 64060578, 64060578, 124174767, 49739561, 51128837,
-    50439872, 65229600, 0, 100000000, 5927025252⟩)))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 3, 2, 10, 1, 2, 3,
-    1, 69374590, 69374590, 121744078, 49739561, 51128837,
-    50439872, 65628848, 0, 100000000, 6116465362⟩)))))
-  (.seq (.seq (.seq (.step (.split 4 1875186))
-  (.step (.split 2 84060904)))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 3, 2, 3, 2, 2, 3,
-    1, 68621335, 68621335, 119323417, 50440585, 51300851,
-    50872698, 66279281, 0, 100000000, 6275422835⟩))))
-  (.seq (.seq (.step (.split 0 96961250))
-  (.step .clamp))
-  (.seq (.step (.split 3 625062))
-  (.step .clamp))))))
-  (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨true, 3, 2, 3, 2, 2, 3,
-    1, 64060578, 64060578, 117115272, 49916044, 50700948,
-    50310230, 66676661, 0, 100000000, 6028473409⟩))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 3, 2, 10, 2, 2, 3,
-    1, 64772104, 64772104, 118272727, 49916044, 50700948,
-    50310230, 67256706, 0, 100000000, 6176841958⟩))))
-  (.seq (.seq (.step (.split 1 95531250))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨false, 3, 2, 3, 2, 2, 3,
-    1, 64060578, 64060578, 122353867, 50003412, 50700318,
-    50353294, 67461927, 0, 100000000, 6255867628⟩))
-  (.step .clamp))))
-  (.seq (.seq (.step (.split 2 84217170))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 3, 2, 3, 2, 2, 3,
-    1, 0, 0, 119840616, 50353629, 50787124,
-    50570882, 68350000, 0, 100000000, 6472932579⟩))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 3, 2, 3, 2, 2, 3,
-    1, 0, 0, 119819277, 50091346, 50527574,
-    50309974, 71413067, 0, 100000000, 6766959375⟩))
-  (.step (.split 2 84060904)))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 3, 2, 10, 1, 2, 3,
-    1, 64437206, 64437206, 116830979, 50440585, 51300851,
-    50872698, 66863389, 0, 100000000, 6503248371⟩))))))
-  (.seq (.seq (.seq (.step (.split 0 96961250))
-  (.seq (.step .clamp)
-  (.step (.split 3 625062))))
-  (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 3, 2, 10, 2, 2, 3,
-    1, 64772104, 64772104, 114610900, 49916044, 50700948,
-    50310230, 67127569, 0, 100000000, 6238556895⟩)))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 3, 2, 10, 1, 2, 3,
-    1, 64437206, 64437206, 115743605, 49916044, 50700948,
-    50310230, 67963418, 0, 100000000, 6415927163⟩)))))
-  (.seq (.seq (.seq (.step .clamp)
-  (.step (.split 3 625062)))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 2, 2, 3,
-    1, 64772104, 64772104, 118059509, 50003412, 50787124,
-    50396994, 71243981, 0, 100000000, 6825501299⟩))
-  (.step .clamp)))
-  (.seq (.seq (.step (.split 4 2187718))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 1, 2, 3,
-    1, 64437206, 64437206, 120031217, 50003412, 50787124,
-    50396994, 72057287, 0, 100000000, 6915490413⟩))
-  (.step (.planar
-    ⟨true, 3, 2, 10, 1, 2, 3,
-    1, 64437206, 64437206, 118499391, 50003412, 50787124,
-    50396994, 72806419, 0, 100000000, 7092020223⟩)))))))
-
-private theorem leafCert_29 : Certified1 leafBox_29 :=
-  ⟨leafProg_29, by decide⟩
+private theorem leafCert_29 : Certified leafBox_29 :=
+  .of_steps []
+    [.clamp, .split 0, .clamp, .split 1, .clamp, .empty, .clamp, .split 4, .clamp, .split 3,
+     .int .det 3 2 3 2 2 3 6862 6862 11240, .clamp, .int .det 3 2 3 2 2 3 6862 6862 11341,
+     .int .det 3 2 10 1 2 3 6937 6937 11038, .split 1, .clamp, .split 4, .clamp,
+     .int .det 3 2 3 2 2 3 6406 6406 12417, .clamp, .ext .det 3 2 10 1 2 3 6937 6937 12174,
+     .split 4, .split 2, .clamp, .int .det 3 2 3 2 2 3 6862 6862 11932, .split 0, .clamp, .split 3,
+     .clamp, .int .det 3 2 3 2 2 3 6406 6406 11712, .clamp, .int .det 3 2 10 2 2 3 6477 6477 11827,
+     .split 1, .clamp, .ext .det 3 2 3 2 2 3 6406 6406 12235, .clamp, .split 2, .clamp,
+     .int .det 3 2 3 2 2 3 0 0 11984, .ext .det 3 2 3 2 2 3 0 0 11982, .split 2, .clamp,
+     .int .det 3 2 10 1 2 3 6444 6444 11683, .split 0, .clamp, .split 3, .clamp,
+     .int .det 3 2 10 2 2 3 6477 6477 11461, .clamp, .int .det 3 2 10 1 2 3 6444 6444 11574, .clamp,
+     .split 3, .int .det 3 2 10 2 2 3 6477 6477 11806, .clamp, .split 4, .clamp,
+     .int .det 3 2 10 1 2 3 6444 6444 12003, .int .det 3 2 10 1 2 3 6444 6444 11850]
+    (by decide +kernel)
 
 private def leafBox_30 : BoxI :=
   ⟨96425000, 96782500, 94995000, 95352500, 84373436, 84998500,
    0, 1250124, 1250124, 2500250, (-897044), 878505⟩
 
-private def leafProg_30 : Prog :=
-  .seq (.seq (.seq (.seq (.step .clamp)
-  (.seq (.step (.split 4 1875186))
-  (.step (.split 2 84685968))))
-  (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 3, 2, 10, 2, 2, 3,
-    1, 70044386, 70044386, 117321788, 49028155, 49916047,
-    49474259, 64364964, 0, 100000000, 5508325240⟩)))
-  (.seq (.step .clamp)
-  (.step (.split 3 625062)))))
-  (.seq (.seq (.seq (.step (.split 0 96603750))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 2, 2, 3,
-    1, 64772104, 64772104, 115346459, 48484307, 49295492,
-    48891791, 64588898, 0, 100000000, 5301478789⟩))
-  (.step (.planar
-    ⟨true, 3, 2, 10, 2, 2, 3,
-    1, 64772104, 64772104, 118439178, 48574086, 49383958,
-    48980905, 66330420, 0, 100000000, 5594367294⟩))))
-  (.seq (.seq (.step .clamp)
-  (.step (.split 0 96603750)))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 3, 2, 10, 2, 3, 3,
-    1, 65555134, 65555134, 116426803, 48484307, 49295492,
-    48891791, 64860858, 0, 100000000, 5403195639⟩))))))
-  (.seq (.seq (.seq (.step (.split 3 937592))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 2, 2, 3,
-    1, 64772104, 64772104, 119201180, 48574086, 49383958,
-    48980905, 66553269, 0, 100000000, 5649447031⟩))
-  (.step .clamp)))
-  (.seq (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 2, 3, 3,
-    1, 65555134, 65555134, 120090314, 48574086, 49383958,
-    48980905, 66846503, 0, 100000000, 5726358855⟩))
-  (.step (.split 0 96603750)))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 3, 2, 10, 2, 2, 3,
-    1, 70044386, 70044386, 113377588, 48484307, 49828525,
-    49161964, 65230421, 0, 100000000, 5581368786⟩)))))
-  (.seq (.seq (.seq (.step .clamp)
-  (.step (.split 3 625062)))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 2, 2, 3,
-    1, 64772104, 64772104, 116027043, 48574086, 49916047,
-    49250589, 66727613, 0, 100000000, 5780153696⟩))
-  (.step (.split 2 84685968))))
-  (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 3, 2, 10, 1, 2, 3,
-    1, 64437206, 64437206, 117198482, 49116940, 49916047,
-    49518312, 64562588, 0, 100000000, 5669932859⟩)))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 3, 2, 10, 2, 2, 3,
-    1, 64772104, 64772104, 117115782, 48574086, 49383958,
-    48980905, 67499356, 0, 100000000, 5938615045⟩))))))
-
-private theorem leafCert_30 : Certified1 leafBox_30 :=
-  ⟨leafProg_30, by decide⟩
+private theorem leafCert_30 : Certified leafBox_30 :=
+  .of_steps []
+    [.clamp, .split 4, .split 2, .clamp, .int .det 3 2 10 2 2 3 7004 7004 11732, .clamp, .split 3,
+     .split 0, .clamp, .int .det 3 2 10 2 2 3 6477 6477 11535,
+     .int .det 3 2 10 2 2 3 6477 6477 11844, .clamp, .split 0, .clamp,
+     .int .det 3 2 10 2 3 3 6556 6556 11643, .split 3, .int .det 3 2 10 2 2 3 6477 6477 11920,
+     .clamp, .int .det 3 2 10 2 3 3 6556 6556 12009, .split 0, .clamp,
+     .int .det 3 2 10 2 2 3 7004 7004 11338, .clamp, .split 3,
+     .int .det 3 2 10 2 2 3 6477 6477 11603, .split 2, .clamp,
+     .ext .det 3 2 10 1 2 3 6444 6444 11720, .clamp, .int .det 3 2 10 2 2 3 6477 6477 11712]
+    (by decide +kernel)
 
 private def leafBox_31 : BoxI :=
   ⟨96425000, 96782500, 95352500, 95710000, 84373436, 84998500,
    0, 1250124, 1250124, 1875186, (-887905), 869549⟩
 
-private def leafProg_31 : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.seq (.step (.split 2 84685968))
-  (.step .clamp))
-  (.seq (.step (.split 0 96603750))
-  (.seq (.step .clamp)
-  (.step (.split 3 625062)))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 3, 2, 3, 2, 2, 3,
-    1, 64060578, 64060578, 110866528, 49206864, 50004533,
-    49607508, 65329169, 0, 100000000, 5590432002⟩))
-  (.step .clamp))
-  (.seq (.step (.split 3 937592))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 2, 2, 3,
-    1, 64772104, 64772104, 111525039, 49206864, 50004533,
-    49607508, 65488596, 0, 100000000, 5637404929⟩))
-  (.step .clamp)))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 2, 2, 3,
-    1, 64772104, 64772104, 112292186, 49206864, 50004533,
-    49607508, 65698474, 0, 100000000, 5703215924⟩))
-  (.step .clamp))
-  (.seq (.step (.split 3 625062))
-  (.seq (.step (.split 0 96693124))
-  (.step .clamp))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 3, 2, 3, 2, 2, 3,
-    1, 64060578, 64060578, 113073736, 49295489, 50048239,
-    49673516, 66360450, 0, 100000000, 5754829790⟩))
-  (.step (.planar
-    ⟨true, 3, 2, 3, 2, 2, 3,
-    1, 64060578, 64060578, 114620284, 49339741, 50091907,
-    49717472, 67745942, 0, 100000000, 5956392063⟩)))
-  (.seq (.step (.split 1 95531250))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 3, 2, 10, 2, 2, 3,
-    1, 64772104, 64772104, 116122217, 49295489, 50004054,
-    49651261, 65769970, 0, 100000000, 5744375958⟩)))))))
-  (.seq (.seq (.seq (.seq (.step .clamp)
-  (.step (.split 2 84529702)))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 2, 2, 3,
-    1, 64772104, 64772104, 113729431, 49651521, 50091907,
-    49872242, 66347490, 0, 100000000, 5917988643⟩))
-  (.step (.planar
-    ⟨true, 3, 2, 10, 2, 2, 3,
-    1, 0, 0, 113714536, 49384521, 49827757,
-    49606676, 68396232, 0, 100000000, 6104373642⟩)))))
-  (.seq (.seq (.step (.split 0 96603750))
-  (.step .clamp))
-  (.seq (.step (.split 3 625062))
-  (.seq (.step (.split 1 95531250))
-  (.step .clamp)))))
-  (.seq (.seq (.seq (.step (.split 3 312530))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 3, 2, 2, 3,
-    1, 64060578, 64060578, 111867983, 48665014, 49384524,
-    49026318, 65931254, 0, 100000000, 5504985646⟩))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 3, 2, 10, 2, 2, 3,
-    1, 64772104, 64772104, 112125313, 48665014, 49384524,
-    49026318, 66136527, 0, 100000000, 5542058945⟩)))))
-  (.seq (.seq (.step .clamp)
-  (.seq (.step (.split 2 84842234))
-  (.step .clamp)))
-  (.seq (.step (.split 4 1562654))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 3, 2, 3, 2, 2, 3,
-    1, 64060578, 64060578, 110154486, 49026540, 49473396,
-    49250517, 66616266, 0, 100000000, 5640991521⟩))))))))
-  (.seq (.seq (.seq (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 3, 2, 10, 2, 2, 3,
-    1, 64772104, 64772104, 109121500, 49026540, 49473396,
-    49250517, 66798402, 0, 100000000, 5717834207⟩)))
-  (.seq (.step (.planar
-    ⟨false, 3, 2, 10, 2, 2, 3,
-    1, 0, 0, 109637869, 48755115, 49204933,
-    48980583, 68921887, 0, 100000000, 5902196439⟩))
-  (.seq (.step (.split 1 95531250))
-  (.step .clamp))))
-  (.seq (.seq (.step (.split 4 1562654))
-  (.step .clamp))
-  (.seq (.step (.split 3 937592))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 2, 3, 3,
-    1, 65555134, 65555134, 113131692, 48665014, 49384524,
-    49026318, 66185540, 0, 100000000, 5521407971⟩))
-  (.step .clamp)))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 2, 3, 3,
-    1, 65555134, 65555134, 113928919, 48665014, 49384524,
-    49026318, 66408810, 0, 100000000, 5588074809⟩))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 2, 2, 3,
-    1, 64772104, 64772104, 112465376, 48665014, 49384524,
-    49026318, 66663990, 0, 100000000, 5668657345⟩))
-  (.seq (.step .clamp)
-  (.step (.split 2 84842234)))))
-  (.seq (.seq (.step .clamp)
-  (.seq (.step (.split 0 96514374))
-  (.step .clamp)))
-  (.seq (.step (.split 3 937592))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 2, 2, 3,
-    1, 64772104, 64772104, 109613704, 49026540, 49429182,
-    49228324, 65850651, 0, 100000000, 5595856125⟩))
-  (.step .clamp))))))
-  (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 2, 3, 3,
-    1, 65555134, 65555134, 110369543, 49026540, 49429182,
-    49228324, 66085441, 0, 100000000, 5662201894⟩))
-  (.step (.planar
-    ⟨false, 3, 2, 10, 2, 3, 3,
-    1, 0, 0, 111410026, 49071076, 49473396,
-    49272699, 67376352, 0, 100000000, 5850855253⟩)))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 2, 3, 3,
-    1, 0, 0, 110660965, 48755115, 49204933,
-    48980583, 69777643, 0, 100000000, 6063725032⟩))
-  (.seq (.step (.split 1 95531250))
-  (.step (.split 2 84842234)))))
-  (.seq (.seq (.step .clamp)
-  (.step (.split 3 625062)))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 2, 2, 3,
-    1, 64772104, 64772104, 114980237, 49026052, 49472912,
-    49250030, 66918291, 0, 100000000, 5759409383⟩))
-  (.step .clamp)))))
-  (.seq (.seq (.seq (.step (.split 3 937592))
-  (.step (.planar
-    ⟨true, 3, 2, 10, 2, 2, 3,
-    1, 64772104, 64772104, 115711827, 49026052, 49472912,
-    49250030, 67173306, 0, 100000000, 5817887951⟩)))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 2, 3, 3,
-    1, 65555134, 65555134, 116565277, 49026052, 49472912,
-    49250030, 67504166, 0, 100000000, 5899217374⟩))
-  (.step .clamp))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 3, 2, 10, 2, 2, 3,
-    1, 0, 0, 115373978, 48754624, 49204446,
-    48980093, 70087712, 0, 100000000, 6128974541⟩))
-  (.seq (.step .clamp)
-  (.step (.split 3 625062))))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 2, 2, 3,
-    1, 0, 0, 112592304, 48844642, 49561706,
-    49204709, 73750097, 0, 100000000, 6489813310⟩))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 3, 2, 10, 2, 3, 3,
-    1, 0, 0, 113691513, 48844642, 49561706,
-    49204709, 75291597, 0, 100000000, 6728098055⟩))))))))
-
-private theorem leafCert_31 : Certified1 leafBox_31 :=
-  ⟨leafProg_31, by decide⟩
+private theorem leafCert_31 : Certified leafBox_31 :=
+  .of_steps []
+    [.split 2, .clamp, .split 0, .clamp, .split 3, .int .det 3 2 3 2 2 3 6406 6406 11087, .clamp,
+     .split 3, .int .det 3 2 10 2 2 3 6477 6477 11153, .clamp,
+     .int .det 3 2 10 2 2 3 6477 6477 11229, .clamp, .split 3, .split 0, .clamp,
+     .int .det 3 2 3 2 2 3 6406 6406 11307, .int .det 3 2 3 2 2 3 6406 6406 11462, .split 1, .clamp,
+     .int .det 3 2 10 2 2 3 6477 6477 11612, .clamp, .split 2, .clamp,
+     .int .det 3 2 10 2 2 3 6477 6477 11373, .int .det 3 2 10 2 2 3 0 0 11371, .split 0, .clamp,
+     .split 3, .split 1, .clamp, .split 3, .clamp, .int .det 3 2 3 2 2 3 6406 6406 11187, .clamp,
+     .int .det 3 2 10 2 2 3 6477 6477 11213, .clamp, .split 2, .clamp, .split 4, .clamp,
+     .int .det 3 2 3 2 2 3 6406 6406 11015, .clamp, .int .det 3 2 10 2 2 3 6477 6477 10912,
+     .ext .det 3 2 10 2 2 3 0 0 10964, .split 1, .clamp, .split 4, .clamp, .split 3,
+     .int .det 3 2 10 2 3 3 6556 6556 11313, .clamp, .int .det 3 2 10 2 3 3 6556 6556 11393, .clamp,
+     .int .det 3 2 10 2 2 3 6477 6477 11247, .clamp, .split 2, .clamp, .split 0, .clamp, .split 3,
+     .int .det 3 2 10 2 2 3 6477 6477 10961, .clamp, .int .det 3 2 10 2 3 3 6556 6556 11037,
+     .ext .det 3 2 10 2 3 3 0 0 11141, .int .det 3 2 10 2 3 3 0 0 11066, .split 1, .split 2, .clamp,
+     .split 3, .clamp, .int .det 3 2 10 2 2 3 6477 6477 11498, .clamp, .split 3,
+     .int .det 3 2 10 2 2 3 6477 6477 11571, .clamp, .int .det 3 2 10 2 3 3 6556 6556 11657, .clamp,
+     .ext .det 3 2 10 2 2 3 0 0 11537, .clamp, .split 3, .int .det 3 2 10 2 2 3 0 0 11259, .clamp,
+     .int .det 3 2 10 2 3 3 0 0 11369]
+    (by decide +kernel)
 
 private def leafBox_32 : BoxI :=
   ⟨96425000, 96782500, 95352500, 95710000, 84373436, 84998500,
    0, 1250124, 1875186, 2500250, (-887905), 869549⟩
 
-private def leafProg_32 : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.step (.split 2 84685968))
-  (.seq (.step .clamp)
-  (.step (.split 0 96603750))))
-  (.seq (.step .clamp)
-  (.seq (.step (.split 3 625062))
-  (.step .clamp))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 2, 2, 3,
-    1, 64772104, 64772104, 108424271, 49206864, 50004533,
-    49607508, 65612284, 0, 100000000, 5776391611⟩))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 3, 2, 10, 1, 2, 3,
-    1, 64437206, 64437206, 109410226, 49206864, 50004533,
-    49607508, 66176122, 0, 100000000, 5910231548⟩))))
-  (.seq (.seq (.step (.split 1 95531250))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 2, 2, 3,
-    1, 64772104, 64772104, 112945195, 49295489, 50004054,
-    49651261, 66310503, 0, 100000000, 5950062432⟩))
-  (.step .clamp)))))
-  (.seq (.seq (.seq (.step (.split 2 84529702))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 3, 2, 10, 2, 2, 3,
-    1, 64772104, 64772104, 110540023, 49651521, 50091907,
-    49872242, 66994326, 0, 100000000, 6144458485⟩))))
-  (.seq (.step (.split 3 625062))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 2, 2, 3,
-    1, 0, 0, 110096898, 49384521, 49827757,
-    49606676, 68264830, 0, 100000000, 6173074730⟩))
-  (.step .clamp))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 1, 2, 3,
-    1, 0, 0, 111154104, 49384521, 49827757,
-    49606676, 69278997, 0, 100000000, 6359887238⟩))
-  (.seq (.step (.split 3 625062))
-  (.step (.split 0 96603750))))
-  (.seq (.seq (.step .clamp)
-  (.step (.split 1 95531250)))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 3, 2, 10, 2, 2, 10,
-    1, 65483630, 65483630, 109489188, 48665014, 49384524,
-    49026318, 66546032, 0, 100000000, 5733319166⟩)))))))
-  (.seq (.seq (.seq (.seq (.step .clamp)
-  (.seq (.step (.split 2 84842234))
-  (.step .clamp)))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 2, 2, 10,
-    1, 65483630, 65483630, 107157808, 49026540, 49473396,
-    49250517, 67265733, 0, 100000000, 5924944206⟩))
-  (.seq (.step (.planar
-    ⟨false, 3, 2, 10, 2, 2, 10,
-    1, 0, 0, 107101901, 48755115, 49204933,
-    48980583, 69653703, 0, 100000000, 6140287094⟩))
-  (.step (.split 1 95531250)))))
-  (.seq (.seq (.step .clamp)
-  (.seq (.step (.split 4 2187718))
-  (.step .clamp)))
-  (.seq (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 2, 2, 3,
-    1, 64772104, 64772104, 113152792, 48754624, 49472912,
-    49115309, 69439243, 0, 100000000, 6055159423⟩))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 2, 2, 10,
-    1, 0, 0, 111658931, 48754624, 49472912,
-    49115309, 69843231, 0, 100000000, 6182269453⟩))
-  (.step .clamp)))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 2, 2, 10,
-    1, 0, 0, 110013078, 48844642, 49561706,
-    49204709, 75149055, 0, 100000000, 6806186641⟩))
-  (.seq (.step (.split 5 (-12360)))
-  (.step .clamp)))
-  (.seq (.step (.split 5 (-449868)))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 3, 2, 10, 1, 3, 10,
-    1, 131863523, 0, 110790703, 48665014, 49561706,
-    49115574, 73324059, 0, 100000000, 6748597071⟩)))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 1, 2, 3,
-    1, 64437206, 64437206, 110790703, 48665014, 49561706,
-    49115574, 65578553, 0, 100000000, 6035716403⟩))
-  (.seq (.step (.split 5 425312))
-  (.step (.split 4 2187718))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 2, 2, 3,
-    1, 64772104, 64772104, 111513774, 48665014, 49561706,
-    49115574, 66781259, 0, 100000000, 6050059594⟩))
-  (.step (.planar
-    ⟨true, 3, 2, 10, 2, 2, 3,
-    1, 64772104, 64772104, 110008777, 48665014, 49561706,
-    49115574, 67077353, 0, 100000000, 6173662905⟩)))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 3, 2, 10, 2, 2, 3,
-    1, 0, 129544208, 110790703, 48665014, 49561706,
-    49115574, 77572115, 0, 100000000, 7139579517⟩)))))))
-
-private theorem leafCert_32 : Certified1 leafBox_32 :=
-  ⟨leafProg_32, by decide⟩
+private theorem leafCert_32 : Certified leafBox_32 :=
+  .of_steps []
+    [.split 2, .clamp, .split 0, .clamp, .split 3, .clamp, .int .det 3 2 10 2 2 3 6477 6477 10842,
+     .clamp, .int .det 3 2 10 1 2 3 6444 6444 10941, .split 1, .clamp,
+     .int .det 3 2 10 2 2 3 6477 6477 11295, .clamp, .split 2, .clamp,
+     .int .det 3 2 10 2 2 3 6477 6477 11054, .split 3, .int .det 3 2 10 2 2 3 0 0 11010, .clamp,
+     .int .det 3 2 10 1 2 3 0 0 11115, .split 3, .split 0, .clamp, .split 1, .clamp,
+     .int .det 3 2 10 2 2 10 6548 6548 10949, .clamp, .split 2, .clamp,
+     .int .det 3 2 10 2 2 10 6548 6548 10716, .ext .det 3 2 10 2 2 10 0 0 10710, .split 1, .clamp,
+     .split 4, .clamp, .int .det 3 2 10 2 2 3 6477 6477 11315, .clamp,
+     .int .det 3 2 10 2 2 10 0 0 11166, .clamp, .int .det 3 2 10 2 2 10 0 0 11001, .split 5, .clamp,
+     .split 5, .clamp, .ext .det 3 2 10 1 3 10 13186 0 11079,
+     .int .det 3 2 10 1 2 3 6444 6444 11079, .split 5, .split 4,
+     .int .det 3 2 10 2 2 3 6477 6477 11151, .int .det 3 2 10 2 2 3 6477 6477 11001, .clamp,
+     .ext .det 3 2 10 2 2 3 0 12954 11079]
+    (by decide +kernel)
 
 private def leafBox_33 : BoxI :=
   ⟨96782500, 97140000, 94995000, 95710000, 84373436, 84998500,
    0, 1250124, 1250124, 2500250, (-1299227), 1280495⟩
 
-private def leafProg_33 : Prog :=
-  .seq (.seq (.seq (.seq (.step (.split 5 (-9288)))
-  (.step (.split 5 (-653796))))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 3, 2, 3, 1, 3, 10,
-    2, 130440472, 0, 120502074, 48663700, 50266199,
-    49472265, 89294153, 27322505, 80885132, 10597597585⟩))))
-  (.seq (.seq (.step (.split 5 (-331542)))
-  (.step (.planar
-    ⟨false, 3, 2, 10, 2, 2, 3,
-    1, 129544208, 0, 120502074, 48663700, 50266199,
-    49472265, 69710956, 0, 100000000, 6823594201⟩)))
-  (.seq (.step (.split 4 1875186))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 2, 2, 3,
-    1, 64772104, 64772104, 121679562, 48663700, 50266199,
-    49472265, 64985419, 0, 100000000, 6178728161⟩))
-  (.step (.planar
-    ⟨true, 3, 2, 10, 2, 2, 3,
-    1, 64772104, 64772104, 119095492, 48663700, 50266199,
-    49472265, 65067147, 0, 100000000, 6369039180⟩))))))
-  (.seq (.seq (.seq (.step (.split 5 635402))
-  (.step (.split 5 313056)))
-  (.seq (.step (.split 4 1875186))
-  (.seq (.step (.split 1 95352500))
-  (.step (.planar
-    ⟨true, 3, 2, 10, 2, 2, 3,
-    1, 64772104, 64772104, 124093264, 48663700, 50090631,
-    49383229, 65423121, 0, 100000000, 5959141183⟩)))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 2, 2, 3,
-    1, 64772104, 64772104, 119217152, 48844070, 50266199,
-    49561141, 65579273, 0, 100000000, 6232374643⟩))
-  (.step (.planar
-    ⟨true, 3, 2, 10, 2, 2, 3,
-    1, 64772104, 64772104, 119095492, 48663700, 50266199,
-    49472265, 66023503, 0, 100000000, 6462651205⟩)))
-  (.seq (.step (.planar
-    ⟨false, 3, 2, 10, 2, 2, 3,
-    1, 0, 129544208, 120502074, 48663700, 50266199,
-    49472265, 71946599, 0, 100000000, 7042428153⟩))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 3, 2, 10, 2, 2, 3,
-    2, 0, 129544208, 120502074, 48663700, 50266199,
-    49472265, 92473655, 32054859, 86752622, 12528416923⟩))))))
-
-private theorem leafCert_33 : Certified1 leafBox_33 :=
-  ⟨leafProg_33, by decide⟩
+private theorem leafCert_33 : Certified leafBox_33 :=
+  .of_steps []
+    [.split 5, .split 5, .clamp, .ext .corr 3 2 3 1 3 10 13044 0 12050, .split 5,
+     .ext .det 3 2 10 2 2 3 12954 0 12050, .split 4, .int .det 3 2 10 2 2 3 6477 6477 12168,
+     .int .det 3 2 10 2 2 3 6477 6477 11910, .split 5, .split 5, .split 4, .split 1,
+     .int .det 3 2 10 2 2 3 6477 6477 12409, .int .det 3 2 10 2 2 3 6477 6477 11922,
+     .int .det 3 2 10 2 2 3 6477 6477 11910, .ext .det 3 2 10 2 2 3 0 12954 12050, .clamp,
+     .ext .corr 3 2 10 2 2 3 0 12954 12050]
+    (by decide +kernel)
 
 private def leafBox_34 : BoxI :=
   ⟨96425000, 97140000, 94995000, 95710000, 83748374, 84998500,
    1250124, 2500250, 1250124, 2500250, (-1325862), 1280690⟩
 
-private def leafProg_34 : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.step (.split 5 (-27832)))
-  (.step (.split 5 (-676254))))
-  (.seq (.step (.split 0 96782500))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 3, 2, 10, 1, 3, 3,
-    1, 130440472, 0, 118401486, 48484307, 51130087,
-    49828522, 76049315, 0, 100000000, 7497001799⟩)))))
-  (.seq (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨false, 3, 2, 10, 1, 3, 3,
-    2, 130440472, 0, 125830405, 48663700, 51300851,
-    50003413, 91920397, 23206085, 85749449, 13083357956⟩))
-  (.step (.split 5 (-352042)))))
-  (.seq (.step (.planar
-    ⟨false, 3, 2, 10, 1, 3, 3,
-    1, 130440472, 0, 121947373, 48484307, 51300851,
-    49916044, 70234019, 0, 100000000, 7436023327⟩))
-  (.seq (.step (.split 5 (-189936)))
-  (.step (.planar
-    ⟨true, 3, 2, 10, 1, 3, 3,
-    1, 130440472, 0, 121947373, 48484307, 51300851,
-    49916044, 65027405, 0, 100000000, 6884773365⟩))))))
-  (.seq (.seq (.seq (.step (.split 3 1875186))
-  (.seq (.step (.split 4 1875186))
-  (.step (.split 2 84373436))))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 1, 3, 3,
-    1, 70940650, 70940650, 121351272, 49564063, 51300851,
-    50440585, 63906153, 0, 100000000, 6244635821⟩))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 1, 3, 3,
-    1, 130440472, 0, 121404732, 48484307, 50266199,
-    49383956, 63900274, 0, 100000000, 6269253644⟩))
-  (.step (.planar
-    ⟨true, 3, 2, 10, 1, 2, 3,
-    1, 138749181, 0, 118847799, 48484307, 51300851,
-    49916044, 63928487, 0, 100000000, 6458740943⟩)))))
-  (.seq (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 1, 3, 3,
-    1, 130440472, 0, 122661188, 48484307, 51300851,
-    49916044, 64239037, 0, 100000000, 6801304888⟩))
-  (.step (.split 5 621138))))
-  (.seq (.step (.split 5 296652))
-  (.seq (.step (.split 3 1875186))
-  (.step (.split 5 134410)))))))
-  (.seq (.seq (.seq (.seq (.step (.split 4 1875186))
-  (.step (.split 0 96782500)))
-  (.seq (.step (.split 2 84373436))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 1, 2, 2,
-    1, 67808531, 67808531, 117921554, 49564063, 51130087,
-    50353975, 64380377, 0, 100000000, 5894808430⟩))
-  (.step (.planar
-    ⟨true, 3, 2, 10, 2, 3, 3,
-    1, 65555134, 65555134, 117964787, 48484307, 50091907,
-    49295490, 64422426, 0, 100000000, 5920788683⟩)))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 1, 3, 3,
-    1, 65220236, 65220236, 125129571, 48663700, 51300851,
-    50003413, 64522852, 0, 100000000, 6326073761⟩))
-  (.seq (.step (.split 3 1562654))
-  (.step (.planar
-    ⟨true, 3, 2, 10, 1, 2, 3,
-    1, 69374590, 69374590, 118134372, 48484307, 51300851,
-    49916044, 64655795, 0, 100000000, 6420157038⟩))))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 1, 2, 3,
-    1, 69374590, 69374590, 119651557, 48484307, 51300851,
-    49916044, 64914904, 0, 100000000, 6558399401⟩))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 1, 2, 3,
-    1, 0, 128874412, 120224580, 48484307, 51300851,
-    49916044, 66733682, 0, 100000000, 6742151858⟩))
-  (.step .clamp)))))
-  (.seq (.seq (.seq (.step (.split 0 96782500))
-  (.seq (.step (.split 3 2187718))
-  (.step (.planar
-    ⟨true, 3, 2, 10, 1, 3, 3,
-    1, 65220236, 65220236, 117958485, 48484307, 51130087,
-    49828522, 66815533, 0, 100000000, 6441566265⟩))))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 1, 3, 3,
-    1, 65220236, 65220236, 119309856, 48484307, 51130087,
-    49828522, 67393200, 0, 100000000, 6643675044⟩))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 1, 3, 3,
-    1, 65220236, 65220236, 126710577, 48663700, 51300851,
-    50003413, 67981946, 0, 100000000, 7187922935⟩))
-  (.step (.split 3 1875186)))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 3, 2, 10, 1, 2, 3,
-    1, 0, 138749181, 120224580, 48484307, 51300851,
-    49916044, 73937615, 0, 100000000, 7469970386⟩))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 3, 2, 10, 1, 2, 2,
-    1, 0, 135617062, 122661188, 48484307, 51300851,
-    49916044, 77551870, 0, 100000000, 8210800530⟩))))
-  (.seq (.step (.split 5 945600))
-  (.seq (.step (.planar
-    ⟨false, 3, 2, 10, 1, 2, 2,
-    2, 0, 135617062, 121947373, 48484307, 51300851,
-    49916044, 88292189, 32627203, 78973930, 10987684215⟩))
-  (.step (.planar
-    ⟨false, 3, 2, 10, 2, 2, 2,
-    0, 0, 127978149, 121947373, 48484307, 51300851,
-    49916044, 100000000, 0, 100000000, 0⟩)))))))
-
-private theorem leafCert_34 : Certified1 leafBox_34 :=
-  ⟨leafProg_34, by decide⟩
+private theorem leafCert_34 : Certified leafBox_34 :=
+  .of_steps []
+    [.splitAt 5 (-27832), .split 5, .split 0, .clamp, .ext .det 3 2 10 1 3 3 13044 0 11840, .clamp,
+     .ext .corr 3 2 10 1 3 3 13044 0 12583, .split 5, .ext .det 3 2 10 1 3 3 13044 0 12195,
+     .split 5, .int .det 3 2 10 1 3 3 13044 0 12195, .split 3, .split 4, .split 2,
+     .int .det 3 2 10 1 3 3 7094 7094 12135, .int .det 3 2 10 1 3 3 13044 0 12140,
+     .int .det 3 2 10 1 2 3 13875 0 11885, .clamp, .int .det 3 2 10 1 3 3 13044 0 12266, .split 5,
+     .split 5, .split 3, .split 5, .split 4, .split 0, .split 2,
+     .int .det 3 2 10 1 2 2 6781 6781 11792, .int .det 3 2 10 2 3 3 6556 6556 11796,
+     .int .det 3 2 10 1 3 3 6522 6522 12513, .split 3, .int .det 3 2 10 1 2 3 6937 6937 11813,
+     .int .det 3 2 10 1 2 3 6937 6937 11965, .int .det 3 2 10 1 2 3 0 12887 12022, .clamp, .split 0,
+     .split 3, .int .det 3 2 10 1 3 3 6522 6522 11796, .int .det 3 2 10 1 3 3 6522 6522 11931,
+     .int .det 3 2 10 1 3 3 6522 6522 12671, .split 3, .ext .det 3 2 10 1 2 3 0 13875 12022, .clamp,
+     .ext .det 3 2 10 1 2 2 0 13562 12266, .split 5, .ext .corr 3 2 10 1 2 2 0 13562 12195,
+     .ext .unit 3 2 10 2 2 2 0 12798 12195]
+    (by decide +kernel)
 
 private def leafBox_35 : BoxI :=
   ⟨95710000, 97140000, 95710000, 97140000, 82498250, 84998500,
    0, 2500250, 0, 2500250, (-1882486), (-96272)⟩
 
-private def leafProg_35 : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.step (.split 5 (-989222)))
-  (.seq (.step (.split 2 83748374))
-  (.step (.planar
-    ⟨false, 3, 3, 3, 1, 3, 3,
-    0, 139035197, 0, 100000000, 50614333, 53945192,
-    52308796, 100000000, 0, 100000000, 0⟩))))
-  (.seq (.step (.split 3 1250124))
-  (.seq (.step (.split 0 96425000))
-  (.step (.planar
-    ⟨false, 2, 3, 3, 1, 3, 3,
-    0, 139035197, 0, 94066515, 48485625, 51643162,
-    50092542, 100000000, 0, 100000000, 0⟩)))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 3, 3, 3, 1, 3, 3,
-    0, 134324841, 0, 104105324, 48845050, 51983217,
-    50441786, 100000000, 0, 100000000, 0⟩))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 3, 3, 10, 1, 3, 3,
-    0, 141881300, 0, 100000000, 48485625, 51983217,
-    50267467, 100000000, 0, 100000000, 0⟩))))
-  (.seq (.seq (.step (.split 5 (-542746)))
-  (.step (.split 4 1250124)))
-  (.seq (.step .clamp)
-  (.step (.split 0 96425000))))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨false, 2, 3, 3, 2, 3, 3,
-    2, 140374788, 0, 95309746, 48485625, 53617582,
-    51130709, 81479482, 22666938, 64533789, 8539837322⟩))
-  (.seq (.step (.planar
-    ⟨false, 3, 3, 3, 2, 3, 3,
-    2, 134994637, 0, 105457995, 48845050, 53945192,
-    51472909, 85030562, 24872529, 72451054, 10625678654⟩))
-  (.step (.split 3 1250124))))
-  (.seq (.seq (.step (.split 5 (-765984)))
-  (.step (.planar
-    ⟨false, 3, 3, 3, 1, 2, 3,
-    2, 135903078, 0, 96654664, 48485625, 53945192,
-    51302094, 87977389, 30818526, 78365801, 12752571098⟩)))
-  (.seq (.step (.planar
-    ⟨false, 3, 3, 3, 1, 2, 3,
-    2, 135903078, 0, 96654664, 48485625, 53945192,
-    51302094, 79949230, 20280098, 60683277, 9966667404⟩))
-  (.step (.split 5 (-765984))))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 3, 3, 10, 1, 3, 3,
-    2, 141881300, 0, 100000000, 48485625, 53945192,
-    51302094, 89308096, 25802486, 80911481, 14571006316⟩))
-  (.seq (.step (.split 0 96425000))
-  (.step (.planar
-    ⟨false, 2, 3, 10, 1, 3, 3,
-    1, 130440472, 0, 94996068, 48485625, 53617582,
-    51130709, 75652004, 0, 100000000, 8900235682⟩))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 3, 3, 10, 1, 3, 3,
-    2, 135747893, 0, 105881411, 48845050, 53945192,
-    51472909, 80299366, 16795642, 61596741, 10833784751⟩))
-  (.step (.split 4 1250124)))
-  (.seq (.step .clamp)
-  (.step (.split 5 (-319508))))))))
-  (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨false, 3, 3, 3, 2, 3, 3,
-    1, 134994637, 0, 100000000, 48485625, 53945192,
-    51302094, 69392103, 0, 100000000, 7988249938⟩))
-  (.seq (.step (.split 4 625062))
-  (.step .clamp)))
-  (.seq (.step (.planar
-    ⟨true, 3, 3, 3, 2, 2, 2,
-    1, 134110550, 0, 100000000, 48485625, 53945192,
-    51302094, 65355943, 0, 100000000, 7262219661⟩))
-  (.seq (.step (.split 1 96425000))
-  (.step (.split 0 96425000)))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 2, 2, 3, 2, 2, 3,
-    1, 137242669, 0, 99526500, 48485625, 53289155,
-    50959060, 64788655, 0, 100000000, 5909199571⟩))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 3, 2, 2, 3,
-    1, 128121157, 0, 110130840, 48845050, 53617582,
-    51301783, 65091506, 0, 100000000, 6665629872⟩))
-  (.step (.planar
-    ⟨true, 3, 3, 3, 2, 2, 3,
-    1, 133428578, 0, 94283565, 48845050, 53945192,
-    51472909, 65481464, 0, 100000000, 7533076912⟩))))
-  (.seq (.seq (.step (.split 3 1250124))
-  (.step (.split 5 (-319508))))
-  (.seq (.step (.planar
-    ⟨false, 3, 3, 3, 1, 2, 3,
-    1, 135903078, 0, 96654664, 48485625, 53945192,
-    51302094, 70517156, 0, 100000000, 8774293180⟩))
-  (.step (.split 5 (-207890)))))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨false, 3, 3, 3, 1, 2, 3,
-    1, 135903078, 0, 96654664, 48485625, 53945192,
-    51302094, 65809043, 0, 100000000, 8188473175⟩))
-  (.seq (.step (.split 4 1875186))
-  (.step (.planar
-    ⟨true, 3, 3, 3, 1, 2, 3,
-    1, 135903078, 0, 97817531, 48485625, 53945192,
-    51302094, 64466842, 0, 100000000, 7654580695⟩))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 3, 3, 3, 1, 2, 3,
-    1, 135903078, 0, 95262071, 48485625, 53945192,
-    51302094, 64548890, 0, 100000000, 8031675134⟩))
-  (.step (.split 3 1875186)))
-  (.seq (.step (.split 5 (-319508)))
-  (.step (.planar
-    ⟨false, 3, 3, 10, 1, 2, 3,
-    1, 134181834, 0, 98811187, 48485625, 53945192,
-    51302094, 69710268, 0, 100000000, 8946777359⟩)))))
-  (.seq (.seq (.step (.split 4 1875186))
-  (.seq (.step (.planar
-    ⟨true, 3, 3, 10, 1, 2, 2,
-    1, 135617062, 0, 100000000, 48485625, 53945192,
-    51302094, 65183837, 0, 100000000, 7983157339⟩))
-  (.step (.planar
-    ⟨true, 3, 3, 10, 1, 2, 3,
-    1, 134181834, 0, 97387523, 48485625, 53945192,
-    51302094, 65073023, 0, 100000000, 8351622534⟩))))
-  (.seq (.seq (.step .clamp)
-  (.step (.split 5 (-319508))))
-  (.seq (.step (.planar
-    ⟨false, 3, 3, 10, 1, 3, 3,
-    1, 135747893, 0, 100000000, 48485625, 53945192,
-    51302094, 68810637, 0, 100000000, 9254896268⟩))
-  (.step (.planar
-    ⟨true, 3, 3, 10, 1, 2, 2,
-    1, 135617062, 0, 100000000, 48485625, 53945192,
-    51302094, 64824413, 0, 100000000, 8718757004⟩)))))))
-
-private theorem leafCert_35 : Certified1 leafBox_35 :=
-  ⟨leafProg_35, by decide⟩
+private theorem leafCert_35 : Certified leafBox_35 :=
+  .of_steps []
+    [.split 5, .split 2, .ext .unit 3 3 3 1 3 3 13904 0 10000, .split 3, .split 0,
+     .ext .unit 2 3 3 1 3 3 13904 0 9407, .ext .unit 3 3 3 1 3 3 13432 0 10411, .clamp,
+     .ext .unit 3 3 10 1 3 3 14188 0 10000, .split 5, .split 4, .clamp, .split 0,
+     .ext .corr 2 3 3 2 3 3 14037 0 9531, .ext .corr 3 3 3 2 3 3 13499 0 10546, .split 3, .split 5,
+     .ext .corr 3 3 3 1 2 3 13590 0 9665, .ext .corr 3 3 3 1 2 3 13590 0 9665, .split 5,
+     .ext .corr 3 3 10 1 3 3 14188 0 10000, .split 0, .ext .det 2 3 10 1 3 3 13044 0 9500,
+     .ext .corr 3 3 10 1 3 3 13575 0 10588, .split 4, .clamp, .split 5,
+     .ext .det 3 3 3 2 3 3 13499 0 10000, .split 4, .clamp, .int .det 3 3 3 2 2 2 13411 0 10000,
+     .split 1, .split 0, .int .det 2 2 3 2 2 3 13724 0 9953, .int .det 3 2 3 2 2 3 12812 0 11013,
+     .int .det 3 3 3 2 2 3 13343 0 9428, .split 3, .split 5, .ext .det 3 3 3 1 2 3 13590 0 9665,
+     .split 5, .ext .det 3 3 3 1 2 3 13590 0 9665, .split 4, .int .det 3 3 3 1 2 3 13590 0 9782,
+     .int .det 3 3 3 1 2 3 13590 0 9526, .split 3, .split 5, .ext .det 3 3 10 1 2 3 13418 0 9881,
+     .split 4, .int .det 3 3 10 1 2 2 13562 0 10000, .int .det 3 3 10 1 2 3 13418 0 9739, .clamp,
+     .split 5, .ext .det 3 3 10 1 3 3 13575 0 10000, .int .det 3 3 10 1 2 2 13562 0 10000]
+    (by decide +kernel)
 
 private def leafBox_36 : BoxI :=
   ⟨95710000, 97140000, 95710000, 97140000, 82498250, 84998500,
    0, 2500250, 0, 1250124, (-96272), 796792⟩
 
-private def leafProg_36 : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.seq (.seq (.step .clamp)
-  (.step (.split 5 350260)))
-  (.seq (.step (.split 2 83748374))
-  (.step (.split 5 126994))))
-  (.seq (.seq (.step (.split 0 96425000))
-  (.step (.split 1 96425000)))
-  (.seq (.step (.split 4 625062))
-  (.step .clamp))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨true, 2, 2, 2, 2, 2, 2,
-    1, 65489216, 65489216, 100000000, 50614333, 53289155,
-    51972407, 63722734, 0, 100000000, 5646924394⟩))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 3, 2, 2, 2,
-    1, 67055275, 67055275, 99544960, 50614333, 53289155,
-    51972407, 63809331, 0, 100000000, 5801807197⟩))
-  (.step (.split 1 96782500))))
-  (.seq (.seq (.step (.split 3 625062))
-  (.step (.planar
-    ⟨true, 2, 3, 2, 2, 2, 2,
-    1, 65489216, 65489216, 92628648, 50958747, 53453621,
-    52224673, 63934379, 0, 100000000, 6059382067⟩)))
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 3, 1, 2, 2,
-    1, 66385479, 66385479, 92809727, 50958747, 53453621,
-    52224673, 64039917, 0, 100000000, 6146895726⟩))
-  (.step (.planar
-    ⟨false, 2, 3, 3, 2, 2, 2,
-    1, 63277549, 63277549, 87810609, 51130084, 53617582,
-    52392175, 64091046, 0, 100000000, 6538881356⟩))))))
-  (.seq (.seq (.seq (.seq (.step (.split 1 96425000))
-  (.step (.split 3 625062)))
-  (.seq (.step (.split 0 96782500))
-  (.step (.planar
-    ⟨true, 3, 2, 2, 2, 2, 2,
-    1, 65489216, 65489216, 107331873, 50958747, 53453621,
-    52224673, 63934065, 0, 100000000, 6050391799⟩))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 3, 2, 2, 2, 2, 2,
-    1, 65489216, 65489216, 113485870, 51130084, 53617582,
-    52392175, 63966960, 0, 100000000, 6423732510⟩))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 3, 1, 2, 2,
-    1, 66385479, 66385479, 110758708, 50958747, 53617582,
-    52308491, 64092180, 0, 100000000, 6540699402⟩))
-  (.step (.planar
-    ⟨false, 3, 3, 3, 2, 2, 2,
-    1, 65931259, 65931259, 100000000, 51302094, 53945192,
-    52643642, 64202589, 0, 100000000, 7352941177⟩)))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨false, 3, 3, 3, 2, 2, 2,
-    1, 0, 134110550, 100000000, 50614333, 53945192,
-    52308796, 66587922, 0, 100000000, 7635145140⟩))
-  (.step (.split 0 96425000)))
-  (.seq (.step (.split 1 96425000))
-  (.step (.split 5 126994))))
-  (.seq (.seq (.step (.split 4 625062))
-  (.step .clamp))
-  (.seq (.step (.split 2 84373436))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 3, 2, 2, 2,
-    1, 67055275, 67055275, 100000000, 49565352, 51302097,
-    50441852, 63863898, 0, 100000000, 5661657373⟩))
-  (.step (.split 0 96067500))))))))
-  (.seq (.seq (.seq (.seq (.seq (.step (.split 1 96067500))
-  (.step (.split 2 84685968)))
-  (.seq (.step (.planar
-    ⟨true, 0, 0, 3, 2, 3, 3,
-    1, 70187394, 70187394, 100000000, 49029458, 49917327,
-    49475550, 63829549, 0, 100000000, 5140861617⟩))
-  (.step (.split 3 312530))))
-  (.seq (.seq (.step (.split 0 95888750))
-  (.step (.planar
-    ⟨true, 0, 0, 3, 3, 3, 3,
-    1, 71753454, 71753454, 98857640, 48485625, 49296464,
-    48892934, 63807636, 0, 100000000, 5011036434⟩)))
-  (.seq (.step (.split 1 95888750))
-  (.step (.planar
-    ⟨true, 0, 0, 3, 3, 3, 3,
-    1, 71753454, 71753454, 102126249, 48575731, 49296464,
-    48937653, 63805893, 0, 100000000, 5010281627⟩)))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨true, 0, 0, 3, 3, 3, 3,
-    1, 63351650, 63351650, 99925681, 48665751, 49385252,
-    49027051, 63812627, 0, 100000000, 5124231263⟩))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨true, 0, 0, 3, 2, 3, 3,
-    1, 70187394, 70187394, 100000000, 48485625, 49385252,
-    48937674, 63831850, 0, 100000000, 5141880908⟩))
-  (.step (.split 2 84685968))))
-  (.seq (.seq (.step (.split 3 312530))
-  (.step (.planar
-    ⟨true, 0, 2, 3, 2, 3, 3,
-    1, 70187394, 70187394, 95476829, 49207513, 50092545,
-    49652166, 63828978, 0, 100000000, 5377276751⟩)))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 0, 2, 3, 2, 3, 3,
-    1, 70187394, 70187394, 95533490, 49207513, 50092545,
-    49652166, 63846966, 0, 100000000, 5395090113⟩))
-  (.step (.split 0 95888750)))))))
-  (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨true, 0, 2, 3, 3, 3, 3,
-    1, 63162289, 63162289, 94520430, 48665670, 49473720,
-    49071566, 63839134, 0, 100000000, 5275961426⟩))
-  (.step (.planar
-    ⟨true, 0, 2, 3, 3, 3, 3,
-    1, 63162289, 63162289, 96602230, 48755606, 49562351,
-    49160842, 63846719, 0, 100000000, 5396032569⟩)))
-  (.seq (.step (.split 1 96067500))
-  (.step (.split 2 84685968))))
-  (.seq (.seq (.step (.split 3 312530))
-  (.step (.planar
-    ⟨true, 2, 0, 3, 2, 3, 3,
-    1, 70187394, 70187394, 104581878, 49207513, 50092545,
-    49652166, 63829061, 0, 100000000, 5375567237⟩)))
-  (.seq (.step (.planar
-    ⟨true, 2, 0, 3, 2, 3, 3,
-    1, 70187394, 70187394, 104675334, 49207513, 50092545,
-    49652166, 63846966, 0, 100000000, 5395090113⟩))
-  (.step (.split 0 96246250)))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨true, 2, 0, 3, 3, 3, 3,
-    1, 63162289, 63162289, 103436697, 48665670, 49473881,
-    49071648, 63838685, 0, 100000000, 5264251690⟩))
-  (.step (.planar
-    ⟨true, 2, 0, 3, 3, 3, 3,
-    1, 63162289, 63162289, 105934924, 48755442, 49562351,
-    49160760, 63846719, 0, 100000000, 5396032569⟩)))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 3, 2, 3, 3,
-    1, 62189897, 62189897, 100000000, 48845378, 50267470,
-    49562430, 63867266, 0, 100000000, 5663291407⟩))
-  (.step (.split 4 937592))))
-  (.seq (.seq (.step .clamp)
-  (.step (.split 2 84373436)))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 3, 2, 2, 3,
-    1, 68621335, 68621335, 99614804, 49565352, 51302097,
-    50441852, 63922990, 0, 100000000, 5729835840⟩))
-  (.seq (.step (.split 3 468796))
-  (.step (.split 2 84685968)))))))))
-  (.seq (.seq (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨true, 2, 2, 3, 2, 2, 3,
-    1, 68621335, 68621335, 99436044, 49029458, 50267470,
-    49652247, 63872895, 0, 100000000, 5684387895⟩))
-  (.step (.split 0 96067500)))
-  (.seq (.step (.split 1 96067500))
-  (.step (.planar
-    ⟨true, 0, 0, 3, 2, 3, 3,
-    1, 70187394, 70187394, 99445237, 48485625, 49385252,
-    48937674, 63835968, 0, 100000000, 5159988946⟩))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 0, 2, 3, 2, 3, 3,
-    1, 62379259, 62379259, 94970674, 48665670, 49562351,
-    49116224, 63854361, 0, 100000000, 5418005343⟩))
-  (.step (.planar
-    ⟨true, 2, 2, 3, 2, 3, 3,
-    1, 62189897, 62189897, 101768262, 48665670, 49739141,
-    49205419, 63872632, 0, 100000000, 5685490268⟩)))
-  (.seq (.step (.split 2 84685968))
-  (.step (.split 4 781326)))))
-  (.seq (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 2, 3, 2, 3, 3,
-    1, 70187394, 70187394, 99894167, 49029458, 50267470,
-    49652247, 63890713, 0, 100000000, 5693870858⟩)))
-  (.seq (.step (.split 3 703194))
-  (.step (.planar
-    ⟨true, 2, 2, 3, 2, 3, 3,
-    1, 70187394, 70187394, 99596692, 49029458, 50267470,
-    49652247, 63896701, 0, 100000000, 5704607733⟩))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 2, 2, 3, 2, 3, 3,
-    1, 70187394, 70187394, 99932703, 49029458, 50267470,
-    49652247, 63925175, 0, 100000000, 5732565476⟩))
-  (.step (.split 0 96067500)))
-  (.seq (.step (.split 1 96067500))
-  (.step (.planar
-    ⟨true, 0, 0, 3, 2, 3, 3,
-    1, 70187394, 70187394, 99883403, 48485625, 49385252,
-    48937674, 63879450, 0, 100000000, 5200158088⟩))))))
-  (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨true, 0, 2, 3, 2, 3, 3,
-    1, 62379259, 62379259, 95386064, 48665670, 49562351,
-    49116224, 63902133, 0, 100000000, 5460324725⟩))
-  (.step (.split 1 96067500)))
-  (.seq (.step (.planar
-    ⟨true, 2, 0, 3, 2, 3, 3,
-    1, 62379259, 62379259, 104582656, 48665670, 49562351,
-    49116224, 63902133, 0, 100000000, 5460324725⟩))
-  (.step (.planar
-    ⟨false, 2, 2, 3, 2, 3, 3,
-    1, 0, 0, 99873803, 48845378, 49739141,
-    49294452, 63926448, 0, 100000000, 5733601877⟩))))
-  (.seq (.seq (.step (.split 3 625062))
-  (.step (.planar
-    ⟨true, 2, 2, 3, 2, 2, 3,
-    1, 68621335, 68621335, 98892346, 48485625, 51302097,
-    49917324, 63917577, 0, 100000000, 5748550650⟩)))
-  (.seq (.step (.split 3 937592))
-  (.step (.planar
-    ⟨true, 2, 2, 3, 2, 2, 3,
-    1, 68621335, 68621335, 99404648, 48485625, 51302097,
-    49917324, 63967831, 0, 100000000, 5786633962⟩)))))
-  (.seq (.seq (.seq (.step (.split 2 84373436))
-  (.step (.planar
-    ⟨true, 2, 2, 3, 2, 2, 2,
-    1, 67055275, 67055275, 100000000, 49565352, 51302097,
-    50441852, 64015613, 0, 100000000, 5829244177⟩)))
-  (.seq (.step (.split 0 96067500))
-  (.step (.split 1 96067500))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 0, 0, 10, 2, 3, 3,
-    1, 71610446, 71610446, 100000000, 48485625, 49917327,
-    49207595, 63960910, 0, 100000000, 5284942795⟩))
-  (.step (.planar
-    ⟨true, 0, 2, 10, 2, 3, 3,
-    1, 63090785, 63090785, 95442049, 48665670, 50092545,
-    49385170, 63991225, 0, 100000000, 5553756019⟩)))
-  (.seq (.step (.split 1 96067500))
-  (.seq (.step (.planar
-    ⟨true, 2, 0, 10, 2, 3, 3,
-    1, 63090785, 63090785, 104775621, 48665670, 50092545,
-    49385170, 63991225, 0, 100000000, 5553756019⟩))
-  (.step (.planar
-    ⟨true, 2, 2, 10, 2, 3, 3,
-    1, 62901423, 62901423, 100000000, 48845378, 50267470,
-    49562430, 64023848, 0, 100000000, 5836288703⟩))))))))
-  (.seq (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨false, 2, 2, 3, 2, 3, 3,
-    1, 0, 140374788, 100000000, 48485625, 51302097,
-    49917324, 65517945, 0, 100000000, 5975716226⟩))
-  (.step (.split 5 126994)))
-  (.seq (.step (.split 1 96782500))
-  (.step (.split 4 625062))))
-  (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 3, 3, 2, 3, 3,
-    1, 64843608, 64843608, 92917534, 48845050, 51472912,
-    50179922, 63889140, 0, 100000000, 5974862857⟩)))
-  (.seq (.step (.split 1 96603750))
-  (.step (.split 3 625062)))))
-  (.seq (.seq (.seq (.step (.split 2 84373436))
-  (.step (.planar
-    ⟨true, 2, 3, 3, 2, 2, 3,
-    1, 64060578, 64060578, 93321940, 49917004, 51387575,
-    50658512, 63923020, 0, 100000000, 5896345311⟩)))
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 3, 2, 2, 3,
-    1, 64060578, 64060578, 93286347, 48845050, 50354704,
-    49606526, 63927769, 0, 100000000, 5902813362⟩))
-  (.step (.planar
-    ⟨true, 2, 3, 3, 2, 3, 3,
-    1, 64843608, 64843608, 94037577, 48845050, 51387575,
-    50136251, 64045362, 0, 100000000, 5995768481⟩))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 2, 3, 3, 2, 2, 3,
-    1, 64060578, 64060578, 91098110, 48934494, 51472912,
-    50223555, 64064359, 0, 100000000, 6168023353⟩))
-  (.step (.planar
-    ⟨false, 2, 3, 3, 2, 3, 3,
-    1, 64843608, 64843608, 87802757, 49023775, 51643162,
-    50354226, 64118321, 0, 100000000, 6563907161⟩)))
-  (.seq (.step (.planar
-    ⟨false, 2, 3, 3, 2, 3, 3,
-    1, 0, 129687216, 90373719, 48845050, 51643162,
-    50267150, 66017560, 0, 100000000, 6760461458⟩))
-  (.seq (.step (.split 1 96425000))
-  (.step (.split 5 126994)))))))
-  (.seq (.seq (.seq (.seq (.step (.split 0 96782500))
-  (.step (.split 4 625062)))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 3, 2, 3, 2, 3, 3,
-    1, 64843608, 64843608, 107622313, 48845050, 51472912,
-    50179922, 63889140, 0, 100000000, 5974862857⟩))))
-  (.seq (.seq (.step (.split 3 625062))
-  (.step (.split 2 84373436)))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 3, 2, 2, 3,
-    1, 64060578, 64060578, 106801768, 49917004, 51472912,
-    50701733, 63938315, 0, 100000000, 6056491936⟩))
-  (.step (.planar
-    ⟨true, 3, 2, 3, 2, 2, 3,
-    1, 64060578, 64060578, 106767164, 48845050, 50441789,
-    49650662, 63944408, 0, 100000000, 6063056276⟩)))))
-  (.seq (.seq (.seq (.step (.split 2 84373436))
-  (.step (.planar
-    ⟨true, 3, 2, 3, 2, 2, 2,
-    1, 67055275, 67055275, 107756142, 49917004, 51472912,
-    50701733, 64054449, 0, 100000000, 6157373992⟩)))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 3, 2, 3, 3,
-    1, 64843608, 64843608, 107762718, 48845050, 50441789,
-    49650662, 64066420, 0, 100000000, 6169079592⟩))
-  (.step (.planar
-    ⟨false, 3, 2, 3, 2, 3, 3,
-    1, 64843608, 64843608, 113891641, 49023775, 51643162,
-    50354226, 64118321, 0, 100000000, 6563907161⟩))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 3, 2, 3, 2, 3, 3,
-    1, 0, 129687216, 110651638, 48845050, 51643162,
-    50267150, 66017560, 0, 100000000, 6760461458⟩))
-  (.step (.planar
-    ⟨false, 3, 3, 3, 2, 3, 3,
-    1, 0, 0, 100000000, 49203150, 51983217,
-    50615820, 66664220, 0, 100000000, 7663566530⟩)))
-  (.seq (.step (.split 5 573526))
-  (.seq (.step (.planar
-    ⟨false, 3, 3, 3, 2, 2, 2,
-    1, 0, 131862518, 100000000, 48485625, 53945192,
-    51302094, 71776795, 0, 100000000, 8262769909⟩))
-  (.step (.planar
-    ⟨false, 3, 3, 3, 2, 2, 2,
-    2, 0, 131862518, 100000000, 48485625, 53945192,
-    51302094, 80670206, 26736286, 62541817, 9392673754⟩)))))))))
-
-private theorem leafCert_36 : Certified1 leafBox_36 :=
-  ⟨leafProg_36, by decide⟩
+private theorem leafCert_36 : Certified leafBox_36 :=
+  .of_steps []
+    [.clamp, .split 5, .split 2, .split 5, .split 0, .split 1, .split 4, .clamp,
+     .int .det 2 2 2 2 2 2 6549 6549 10000, .clamp, .int .det 2 2 3 2 2 2 6706 6706 9954, .split 1,
+     .split 3, .int .det 2 3 2 2 2 2 6549 6549 9263, .int .det 2 3 3 1 2 2 6639 6639 9281,
+     .ext .det 2 3 3 2 2 2 6328 6328 8781, .split 1, .split 3, .split 0,
+     .int .det 3 2 2 2 2 2 6549 6549 10733, .ext .det 3 2 2 2 2 2 6549 6549 11349, .clamp,
+     .int .det 3 2 3 1 2 2 6639 6639 11076, .ext .det 3 3 3 2 2 2 6593 6593 10000,
+     .ext .det 3 3 3 2 2 2 0 13411 10000, .split 0, .split 1, .split 5, .split 4, .clamp, .split 2,
+     .int .det 2 2 3 2 2 2 6706 6706 10000, .split 0, .split 1, .split 2,
+     .int .det 0 0 3 2 3 3 7019 7019 10000, .split 3, .split 0,
+     .int .det 0 0 3 3 3 3 7175 7175 9886, .split 1, .int .det 0 0 3 3 3 3 7175 7175 10213,
+     .int .det 0 0 3 3 3 3 6335 6335 9993, .clamp, .int .det 0 0 3 2 3 3 7019 7019 10000, .split 2,
+     .split 3, .int .det 0 2 3 2 3 3 7019 7019 9548, .clamp, .int .det 0 2 3 2 3 3 7019 7019 9553,
+     .split 0, .int .det 0 2 3 3 3 3 6316 6316 9452, .int .det 0 2 3 3 3 3 6316 6316 9660, .split 1,
+     .split 2, .split 3, .int .det 2 0 3 2 3 3 7019 7019 10458,
+     .int .det 2 0 3 2 3 3 7019 7019 10468, .split 0, .int .det 2 0 3 3 3 3 6316 6316 10344,
+     .int .det 2 0 3 3 3 3 6316 6316 10593, .int .det 2 2 3 2 3 3 6219 6219 10000, .split 4, .clamp,
+     .split 2, .int .det 2 2 3 2 2 3 6862 6862 9961, .split 3, .split 2,
+     .int .det 2 2 3 2 2 3 6862 6862 9944, .split 0, .split 1, .int .det 0 0 3 2 3 3 7019 7019 9945,
+     .int .det 0 2 3 2 3 3 6238 6238 9497, .int .det 2 2 3 2 3 3 6219 6219 10177, .split 2,
+     .split 4, .clamp, .int .det 2 2 3 2 3 3 7019 7019 9989, .split 3,
+     .int .det 2 2 3 2 3 3 7019 7019 9960, .int .det 2 2 3 2 3 3 7019 7019 9993, .split 0, .split 1,
+     .int .det 0 0 3 2 3 3 7019 7019 9988, .int .det 0 2 3 2 3 3 6238 6238 9539, .split 1,
+     .int .det 2 0 3 2 3 3 6238 6238 10458, .ext .det 2 2 3 2 3 3 0 0 9987, .split 3,
+     .int .det 2 2 3 2 2 3 6862 6862 9889, .split 3, .int .det 2 2 3 2 2 3 6862 6862 9940, .split 2,
+     .int .det 2 2 3 2 2 2 6706 6706 10000, .split 0, .split 1,
+     .int .det 0 0 10 2 3 3 7161 7161 10000, .int .det 0 2 10 2 3 3 6309 6309 9544, .split 1,
+     .int .det 2 0 10 2 3 3 6309 6309 10478, .int .det 2 2 10 2 3 3 6290 6290 10000,
+     .ext .det 2 2 3 2 3 3 0 14037 10000, .split 5, .split 1, .split 4, .clamp,
+     .int .det 2 3 3 2 3 3 6484 6484 9292, .split 1, .split 3, .split 2,
+     .int .det 2 3 3 2 2 3 6406 6406 9332, .int .det 2 3 3 2 2 3 6406 6406 9329,
+     .int .det 2 3 3 2 3 3 6484 6484 9404, .int .det 2 3 3 2 2 3 6406 6406 9110,
+     .ext .det 2 3 3 2 3 3 6484 6484 8780, .ext .det 2 3 3 2 3 3 0 12969 9037, .split 1, .split 5,
+     .split 0, .split 4, .clamp, .int .det 3 2 3 2 3 3 6484 6484 10762, .split 3, .split 2,
+     .int .det 3 2 3 2 2 3 6406 6406 10680, .int .det 3 2 3 2 2 3 6406 6406 10677, .split 2,
+     .int .det 3 2 3 2 2 2 6706 6706 10776, .int .det 3 2 3 2 3 3 6484 6484 10776,
+     .ext .det 3 2 3 2 3 3 6484 6484 11389, .ext .det 3 2 3 2 3 3 0 12969 11065,
+     .ext .det 3 3 3 2 3 3 0 0 10000, .split 5, .ext .det 3 3 3 2 2 2 0 13186 10000,
+     .ext .corr 3 3 3 2 2 2 0 13186 10000]
+    (by decide +kernel)
 
 private def leafBox_37 : BoxI :=
   ⟨95710000, 97140000, 95710000, 97140000, 82498250, 83748374,
    0, 2500250, 1250124, 2500250, (-96272), 796792⟩
 
-private def leafProg_37 : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.seq (.step (.split 1 96425000))
-  (.step (.split 0 96425000)))
-  (.seq (.step (.split 2 83123312))
-  (.step (.schur false))))
-  (.seq (.seq (.step (.split 2 83435842))
-  (.step (.schur false)))
-  (.seq (.step (.split 0 96067500))
-  (.seq (.step (.schur false))
-  (.step (.split 1 96067500))))))
-  (.seq (.seq (.seq (.step (.schur false))
-  (.step (.split 0 96246250)))
-  (.seq (.step (.schur false))
-  (.step (.split 1 96246250))))
-  (.seq (.seq (.step (.schur false))
-  (.step .clamp))
-  (.seq (.step (.split 4 1875186))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 2, 3, 1, 2, 3,
-    1, 67951539, 67951539, 98377910, 51130787, 51808837,
-    51471146, 64042171, 0, 100000000, 6076697974⟩)))))))
-  (.seq (.seq (.seq (.seq (.step (.split 3 1250124))
-  (.step (.planar
-    ⟨false, 2, 2, 3, 1, 2, 3,
-    1, 67951539, 67951539, 95414798, 51130787, 51808837,
-    51471146, 64021769, 0, 100000000, 6138088949⟩)))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 2, 2, 10, 1, 2, 2,
-    1, 67808531, 67808531, 98607989, 51130787, 51808837,
-    51471146, 64594362, 0, 100000000, 6534691645⟩))))
-  (.seq (.seq (.step (.split 5 350260))
-  (.step (.split 3 1250124)))
-  (.seq (.step (.split 5 126994))
-  (.seq (.step (.split 4 1875186))
-  (.step (.split 2 83123312))))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨true, 3, 2, 3, 1, 2, 2,
-    1, 66385479, 66385479, 108579673, 51972099, 53617582,
-    52801873, 64224556, 0, 100000000, 6683172207⟩))
-  (.step (.planar
-    ⟨true, 3, 2, 3, 1, 2, 3,
-    1, 67951539, 67951539, 108501815, 50958747, 52643341,
-    51808525, 64248099, 0, 100000000, 6701606099⟩)))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 3, 1, 2, 3,
-    1, 67951539, 67951539, 106087644, 50958747, 53617582,
-    52308491, 64455979, 0, 100000000, 6943607351⟩))
-  (.seq (.step (.planar
-    ⟨false, 3, 2, 3, 1, 2, 3,
-    1, 0, 135903078, 107423810, 50958747, 53617582,
-    52308491, 66949121, 0, 100000000, 7212184460⟩))
-  (.step (.split 3 1875186)))))
-  (.seq (.seq (.step (.split 5 126994))
-  (.step (.split 4 1875186)))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 3, 1, 2, 2,
-    1, 66385479, 66385479, 111142323, 50958747, 53617582,
-    52308491, 64539826, 0, 100000000, 6921782794⟩))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 1, 2, 2,
-    1, 67808531, 67808531, 108629599, 50958747, 53617582,
-    52308491, 64924217, 0, 100000000, 7191639545⟩))
-  (.step (.planar
-    ⟨false, 3, 2, 10, 1, 2, 2,
-    1, 0, 135617062, 109997781, 50958747, 53617582,
-    52308491, 68060716, 0, 100000000, 7539068793⟩))))))))
-  (.seq (.seq (.seq (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 3, 2, 10, 1, 2, 2,
-    1, 0, 135617062, 111771151, 50958747, 53617582,
-    52308491, 69657249, 0, 100000000, 8044398896⟩)))
-  (.seq (.step (.split 5 573526))
-  (.step (.planar
-    ⟨false, 3, 2, 10, 1, 2, 2,
-    1, 0, 135617062, 108872205, 50958747, 53617582,
-    52308491, 77480337, 0, 100000000, 8947851767⟩))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 3, 2, 10, 1, 2, 2,
-    2, 0, 135617062, 108872205, 50958747, 53617582,
-    52308491, 85492750, 29658049, 73409400, 10827432487⟩))
-  (.step (.split 5 350260)))
-  (.seq (.step (.split 3 1250124))
-  (.seq (.step (.split 5 126994))
-  (.step (.split 4 1875186))))))
-  (.seq (.seq (.seq (.step (.split 0 96425000))
-  (.step (.split 2 83123312)))
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 3, 1, 2, 2,
-    1, 66385479, 66385479, 88306447, 51972099, 53617582,
-    52801873, 64231001, 0, 100000000, 6722166931⟩))
-  (.step (.planar
-    ⟨true, 2, 3, 3, 1, 2, 3,
-    1, 67951539, 67951539, 88221663, 50958747, 52643341,
-    51808525, 64255311, 0, 100000000, 6742458354⟩))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 3, 3, 3, 1, 2, 2,
-    1, 65596361, 65596361, 97690292, 51302094, 53945192,
-    52643642, 64406351, 0, 100000000, 7581416162⟩))
-  (.step (.planar
-    ⟨true, 3, 3, 3, 1, 2, 3,
-    1, 67951539, 67951539, 90036187, 50958747, 53945192,
-    52476334, 64699211, 0, 100000000, 7948281877⟩)))
-  (.seq (.step (.planar
-    ⟨false, 3, 3, 3, 1, 2, 3,
-    1, 0, 135903078, 91445731, 50958747, 53945192,
-    52476334, 68039386, 0, 100000000, 8358621590⟩))
-  (.seq (.step (.split 3 1875186))
-  (.step (.split 5 126994)))))))
-  (.seq (.seq (.seq (.seq (.step (.split 4 1875186))
-  (.step (.split 0 96425000)))
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 3, 1, 2, 2,
-    1, 66385479, 66385479, 89974725, 50958747, 53617582,
-    52308491, 64539826, 0, 100000000, 6921782794⟩))
-  (.step (.planar
-    ⟨true, 3, 3, 3, 1, 2, 2,
-    1, 65596361, 65596361, 100000000, 51302094, 53945192,
-    52643642, 64772907, 0, 100000000, 7836451556⟩))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 3, 3, 10, 1, 2, 2,
-    1, 66307887, 66307887, 91952565, 50958747, 53945192,
-    52476334, 65318129, 0, 100000000, 8250948656⟩))
-  (.step (.planar
-    ⟨true, 3, 3, 10, 1, 2, 2,
-    1, 0, 132615774, 93392111, 50958747, 53945192,
-    52476334, 69571042, 0, 100000000, 8788174153⟩)))
-  (.seq (.step .clamp)
-  (.seq (.step (.split 0 96425000))
-  (.step (.planar
-    ⟨true, 2, 3, 10, 1, 2, 2,
-    1, 0, 135617062, 89468525, 50958747, 53617582,
-    52308491, 69657249, 0, 100000000, 8044398896⟩))))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨true, 3, 3, 10, 1, 2, 2,
-    1, 0, 132615774, 100000000, 51302094, 53945192,
-    52643642, 71666041, 0, 100000000, 9413458630⟩))
-  (.step (.split 0 96425000)))
-  (.seq (.step (.split 5 573526))
-  (.seq (.step (.planar
-    ⟨false, 2, 3, 10, 1, 2, 2,
-    1, 0, 135617062, 88089261, 50958747, 53617582,
-    52308491, 77480337, 0, 100000000, 8947851767⟩))
-  (.step (.planar
-    ⟨false, 2, 3, 10, 1, 2, 2,
-    2, 0, 135617062, 88089261, 50958747, 53617582,
-    52308491, 85492750, 29735685, 73409400, 10827432487⟩)))))
-  (.seq (.seq (.step (.split 5 573526))
-  (.step (.split 3 1250124)))
-  (.seq (.step (.planar
-    ⟨false, 3, 3, 3, 1, 1, 2,
-    1, 0, 130522927, 96458371, 51302094, 53945192,
-    52643642, 74832023, 0, 100000000, 9178561888⟩))
-  (.seq (.step (.planar
-    ⟨false, 3, 3, 10, 1, 2, 2,
-    2, 0, 132615774, 100000000, 51302094, 53945192,
-    52643642, 81504675, 22738656, 64594393, 10954012999⟩))
-  (.step (.planar
-    ⟨false, 3, 3, 10, 1, 2, 2,
-    2, 0, 132615774, 97741934, 51302094, 53945192,
-    52643642, 90566541, 32567772, 83265129, 15099608473⟩))))))))
-
-private theorem leafCert_37 : Certified1 leafBox_37 :=
-  ⟨leafProg_37, by decide⟩
+private theorem leafCert_37 : Certified leafBox_37 :=
+  .of_steps []
+    [.split 1, .split 0, .split 2, .schur false, .split 2, .schur false, .split 0, .schur false,
+     .split 1, .schur false, .split 0, .schur false, .split 1, .schur false, .clamp, .split 4,
+     .clamp, .int .det 2 2 3 1 2 3 6795 6795 9838, .split 3, .ext .det 2 2 3 1 2 3 6795 6795 9541,
+     .clamp, .int .det 2 2 10 1 2 2 6781 6781 9861, .split 5, .split 3, .split 5, .split 4,
+     .split 2, .int .det 3 2 3 1 2 2 6639 6639 10858, .int .det 3 2 3 1 2 3 6795 6795 10850,
+     .int .det 3 2 3 1 2 3 6795 6795 10609, .ext .det 3 2 3 1 2 3 0 13590 10742, .split 3, .split 5,
+     .split 4, .int .det 3 2 3 1 2 2 6639 6639 11114, .int .det 3 2 10 1 2 2 6781 6781 10863,
+     .ext .det 3 2 10 1 2 2 0 13562 11000, .clamp, .int .det 3 2 10 1 2 2 0 13562 11177, .split 5,
+     .ext .det 3 2 10 1 2 2 0 13562 10887, .ext .corr 3 2 10 1 2 2 0 13562 10887, .split 5,
+     .split 3, .split 5, .split 4, .split 0, .split 2, .int .det 2 3 3 1 2 2 6639 6639 8831,
+     .int .det 2 3 3 1 2 3 6795 6795 8822, .int .det 3 3 3 1 2 2 6560 6560 9769,
+     .int .det 3 3 3 1 2 3 6795 6795 9004, .ext .det 3 3 3 1 2 3 0 13590 9145, .split 3, .split 5,
+     .split 4, .split 0, .int .det 2 3 3 1 2 2 6639 6639 8997,
+     .int .det 3 3 3 1 2 2 6560 6560 10000, .int .det 3 3 10 1 2 2 6631 6631 9195,
+     .int .det 3 3 10 1 2 2 0 13262 9339, .clamp, .split 0, .int .det 2 3 10 1 2 2 0 13562 8947,
+     .int .det 3 3 10 1 2 2 0 13262 10000, .split 0, .split 5, .ext .det 2 3 10 1 2 2 0 13562 8809,
+     .ext .corr 2 3 10 1 2 2 0 13562 8809, .split 5, .split 3, .ext .det 3 3 3 1 1 2 0 13052 9646,
+     .ext .corr 3 3 10 1 2 2 0 13262 10000, .ext .corr 3 3 10 1 2 2 0 13262 9774]
+    (by decide +kernel)
 
 private def leafBox_38 : BoxI :=
   ⟨95710000, 97140000, 95710000, 97140000, 83748374, 84998500,
    0, 1250124, 1250124, 2500250, (-96272), 796792⟩
 
-private def leafProg_38 : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.seq (.step (.split 5 350260))
-  (.step (.split 1 96425000)))
-  (.seq (.step (.split 0 96425000))
-  (.step (.split 5 126994))))
-  (.seq (.seq (.step (.split 4 1875186))
-  (.step (.split 3 625062)))
-  (.seq (.step (.split 2 84373436))
-  (.step (.planar
-    ⟨true, 2, 2, 3, 2, 2, 3,
-    1, 68621335, 68621335, 97671695, 49565352, 51302097,
-    50441852, 63970666, 0, 100000000, 5882251174⟩)))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨true, 2, 2, 3, 2, 2, 3,
-    1, 68621335, 68621335, 97569543, 48485625, 50267470,
-    49385250, 63980468, 0, 100000000, 5895627950⟩))
-  (.step (.split 2 84373436)))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 3, 2, 2, 3,
-    1, 68621335, 68621335, 98429634, 49565352, 51302097,
-    50441852, 64151200, 0, 100000000, 5978492202⟩))
-  (.step (.split 4 1562654))))
-  (.seq (.seq (.step (.split 2 84685968))
-  (.step (.planar
-    ⟨true, 2, 2, 10, 2, 2, 3,
-    1, 70044386, 70044386, 98862280, 49029458, 50267470,
-    49652247, 64087092, 0, 100000000, 5902196439⟩)))
-  (.seq (.step (.split 0 96067500))
-  (.step (.split 1 96067500))))))
-  (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨true, 0, 0, 10, 2, 3, 3,
-    1, 71610446, 71610446, 98881190, 48485625, 49385252,
-    48937674, 64017162, 0, 100000000, 5341258519⟩))
-  (.step (.planar
-    ⟨true, 0, 2, 10, 2, 3, 3,
-    1, 63090785, 63090785, 94305237, 48665670, 49562351,
-    49116224, 64054043, 0, 100000000, 5618775606⟩)))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 2, 3, 3,
-    1, 62901423, 62901423, 101212336, 48665670, 49739141,
-    49205419, 64093364, 0, 100000000, 5907034180⟩))
-  (.step (.planar
-    ⟨true, 2, 2, 10, 2, 2, 3,
-    1, 70044386, 70044386, 97815752, 48485625, 50267470,
-    49385250, 64174171, 0, 100000000, 5997062160⟩))))
-  (.seq (.seq (.step (.split 3 625062))
-  (.step (.planar
-    ⟨true, 2, 2, 10, 2, 2, 3,
-    1, 70044386, 70044386, 95184215, 48485625, 51302097,
-    49917324, 64065282, 0, 100000000, 6120359085⟩)))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 1, 2, 3,
-    1, 69374590, 69374590, 95938673, 48485625, 51302097,
-    49917324, 64374484, 0, 100000000, 6236736676⟩))
-  (.step (.split 2 84373436)))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨false, 2, 2, 10, 2, 2, 3,
-    1, 0, 140088773, 96864830, 49565352, 51302097,
-    50441852, 66337681, 0, 100000000, 6398173966⟩))
-  (.step (.planar
-    ⟨true, 2, 2, 10, 2, 2, 3,
-    1, 0, 140088773, 96725837, 48485625, 50267470,
-    49385250, 66434966, 0, 100000000, 6436360526⟩)))
-  (.seq (.step (.split 5 126994))
-  (.step (.split 4 1875186))))
-  (.seq (.seq (.step (.split 0 96782500))
-  (.step (.split 3 625062)))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 3, 2, 2, 3,
-    1, 64060578, 64060578, 105089943, 48845050, 51472912,
-    50179922, 64014433, 0, 100000000, 6216458477⟩))
-  (.seq (.step (.split 2 84373436))
-  (.step (.planar
-    ⟨true, 3, 2, 3, 2, 2, 3,
-    1, 64060578, 64060578, 106081718, 49917004, 51472912,
-    50701733, 64203424, 0, 100000000, 6314208496⟩))))))))
-  (.seq (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 2, 2, 3,
-    1, 64772104, 64772104, 106014646, 48845050, 50441789,
-    49650662, 64228819, 0, 100000000, 6334190619⟩))
-  (.step (.planar
-    ⟨true, 3, 2, 3, 2, 2, 3,
-    1, 64060578, 64060578, 111552999, 49023775, 51643162,
-    50354226, 64298496, 0, 100000000, 6740313757⟩)))
-  (.seq (.step (.split 3 625062))
-  (.step (.planar
-    ⟨true, 3, 2, 10, 2, 2, 3,
-    1, 64772104, 64772104, 105328997, 48845050, 51643162,
-    50267150, 64159427, 0, 100000000, 6851887099⟩))))
-  (.seq (.seq (.step (.split 2 84373436))
-  (.step (.planar
-    ⟨true, 3, 2, 10, 1, 2, 3,
-    1, 64437206, 64437206, 106431357, 49917004, 51643162,
-    50788064, 64501625, 0, 100000000, 6977329114⟩)))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 2, 2, 3,
-    1, 64772104, 64772104, 106248037, 48845050, 50615507,
-    49738818, 64548453, 0, 100000000, 7014478799⟩))
-  (.step (.split 2 84373436)))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨false, 3, 2, 10, 2, 2, 3,
-    1, 0, 140088773, 107228827, 49917004, 51643162,
-    50788064, 67061053, 0, 100000000, 7254189825⟩))
-  (.step (.planar
-    ⟨true, 3, 2, 10, 2, 2, 3,
-    1, 0, 129544208, 107083350, 48845050, 50615507,
-    49738818, 67181681, 0, 100000000, 7300631605⟩)))
-  (.seq (.step (.split 0 96425000))
-  (.step (.split 5 126994))))
-  (.seq (.seq (.step (.split 4 1875186))
-  (.step (.split 1 96782500)))
-  (.seq (.step (.split 3 625062))
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 3, 2, 2, 3,
-    1, 64060578, 64060578, 90373280, 48845050, 51472912,
-    50179922, 64017143, 0, 100000000, 6244757580⟩))
-  (.step (.split 2 84373436)))))))
-  (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨true, 2, 3, 3, 2, 2, 3,
-    1, 64060578, 64060578, 91120948, 49917004, 51472912,
-    50701733, 64205638, 0, 100000000, 6331904595⟩))
-  (.step (.planar
-    ⟨true, 2, 3, 10, 2, 2, 3,
-    1, 64772104, 64772104, 91041236, 48845050, 50441789,
-    49650662, 64232683, 0, 100000000, 6352824761⟩)))
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 3, 2, 2, 3,
-    1, 64060578, 64060578, 85445943, 49023775, 51643162,
-    50354226, 64305279, 0, 100000000, 6785159986⟩))
-  (.step (.split 4 2187718))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 2, 3, 10, 2, 2, 3,
-    1, 64772104, 64772104, 86149700, 48845050, 51643162,
-    50267150, 64433467, 0, 100000000, 6945616885⟩))
-  (.step (.planar
-    ⟨true, 2, 3, 10, 1, 2, 3,
-    1, 64437206, 64437206, 84550911, 48845050, 51643162,
-    50267150, 64579654, 0, 100000000, 7139033685⟩)))
-  (.seq (.step (.split 1 96782500))
-  (.step (.planar
-    ⟨true, 2, 3, 10, 2, 2, 3,
-    1, 0, 129544208, 89443265, 48845050, 51472912,
-    50179922, 66795403, 0, 100000000, 6876629364⟩)))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨false, 2, 3, 10, 2, 2, 3,
-    1, 0, 129544208, 84185090, 49023775, 51643162,
-    50354226, 67296609, 0, 100000000, 7432120280⟩))
-  (.step (.split 4 1875186)))
-  (.seq (.step (.planar
-    ⟨true, 3, 3, 10, 2, 2, 3,
-    1, 0, 0, 97497297, 49203150, 51983217,
-    50615820, 67349569, 0, 100000000, 7978328381⟩))
-  (.step (.planar
-    ⟨true, 3, 3, 10, 2, 2, 3,
-    1, 0, 0, 94555981, 49203150, 51983217,
-    50615820, 68327701, 0, 100000000, 8468496512⟩))))
-  (.seq (.seq (.step (.split 5 573526))
-  (.step (.split 0 96425000)))
-  (.seq (.step (.planar
-    ⟨false, 2, 3, 10, 2, 2, 3,
-    1, 0, 140088773, 91959786, 48485625, 51643162,
-    50092542, 72758851, 0, 100000000, 8058491284⟩))
-  (.seq (.step (.planar
-    ⟨false, 3, 3, 10, 2, 2, 3,
-    1, 0, 134851629, 101807438, 48845050, 51983217,
-    50441786, 75728978, 0, 100000000, 9403880466⟩))
-  (.step (.planar
-    ⟨false, 3, 3, 10, 2, 2, 3,
-    2, 0, 140088773, 96511810, 48485625, 51983217,
-    50267467, 84851107, 27096141, 72075337, 11428011703⟩))))))))
-
-private theorem leafCert_38 : Certified1 leafBox_38 :=
-  ⟨leafProg_38, by decide⟩
+private theorem leafCert_38 : Certified leafBox_38 :=
+  .of_steps []
+    [.split 5, .split 1, .split 0, .split 5, .split 4, .split 3, .split 2,
+     .int .det 2 2 3 2 2 3 6862 6862 9767, .int .det 2 2 3 2 2 3 6862 6862 9757, .split 2,
+     .int .det 2 2 3 2 2 3 6862 6862 9843, .split 4, .split 2,
+     .int .det 2 2 10 2 2 3 7004 7004 9886, .split 0, .split 1,
+     .int .det 0 0 10 2 3 3 7161 7161 9888, .int .det 0 2 10 2 3 3 6309 6309 9431,
+     .int .det 2 2 10 2 3 3 6290 6290 10121, .int .det 2 2 10 2 2 3 7004 7004 9782, .split 3,
+     .int .det 2 2 10 2 2 3 7004 7004 9518, .int .det 2 2 10 1 2 3 6937 6937 9594, .split 2,
+     .ext .det 2 2 10 2 2 3 0 14009 9686, .int .det 2 2 10 2 2 3 0 14009 9673, .split 5, .split 4,
+     .split 0, .split 3, .int .det 3 2 3 2 2 3 6406 6406 10509, .split 2,
+     .int .det 3 2 3 2 2 3 6406 6406 10608, .int .det 3 2 10 2 2 3 6477 6477 10601,
+     .int .det 3 2 3 2 2 3 6406 6406 11155, .split 3, .int .det 3 2 10 2 2 3 6477 6477 10533,
+     .split 2, .int .det 3 2 10 1 2 3 6444 6444 10643, .int .det 3 2 10 2 2 3 6477 6477 10625,
+     .split 2, .ext .det 3 2 10 2 2 3 0 14009 10723, .int .det 3 2 10 2 2 3 0 12954 10708, .split 0,
+     .split 5, .split 4, .split 1, .split 3, .int .det 2 3 3 2 2 3 6406 6406 9037, .split 2,
+     .int .det 2 3 3 2 2 3 6406 6406 9112, .int .det 2 3 10 2 2 3 6477 6477 9104,
+     .int .det 2 3 3 2 2 3 6406 6406 8545, .split 4, .int .det 2 3 10 2 2 3 6477 6477 8615,
+     .int .det 2 3 10 1 2 3 6444 6444 8455, .split 1, .int .det 2 3 10 2 2 3 0 12954 8944,
+     .ext .det 2 3 10 2 2 3 0 12954 8419, .split 4, .int .det 3 3 10 2 2 3 0 0 9750,
+     .int .det 3 3 10 2 2 3 0 0 9456, .split 5, .split 0, .ext .det 2 3 10 2 2 3 0 14009 9196,
+     .ext .det 3 3 10 2 2 3 0 13485 10181, .ext .corr 3 3 10 2 2 3 0 14009 9651]
+    (by decide +kernel)
 
 private def leafBox_39 : BoxI :=
   ⟨95710000, 97140000, 95710000, 97140000, 83748374, 84998500,
    1250124, 2500250, 1250124, 2500250, (-96272), 796792⟩
 
-private def leafProg_39 : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.seq (.step (.split 0 96425000))
-  (.step (.split 5 350260)))
-  (.seq (.step (.split 1 96425000))
-  (.seq (.step (.split 3 1875186))
-  (.step (.split 5 126994)))))
-  (.seq (.seq (.step (.split 4 1875186))
-  (.seq (.step (.split 3 1562654))
-  (.step (.split 5 15360))))
-  (.seq (.step (.split 4 1562654))
-  (.seq (.step (.split 0 96067500))
-  (.step (.planar
-    ⟨true, 0, 2, 10, 1, 3, 3,
-    1, 70940650, 70940650, 97712353, 48485625, 51130711,
-    49829484, 63772492, 0, 100000000, 5650890058⟩))))))
-  (.seq (.seq (.seq (.step (.split 2 84373436))
-  (.step (.planar
-    ⟨true, 2, 2, 10, 1, 3, 3,
-    1, 70940650, 70940650, 102453285, 49741489, 51302097,
-    50528627, 63774056, 0, 100000000, 5925360240⟩)))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 2, 3, 3,
-    1, 62901423, 62901423, 102457783, 48665670, 50267470,
-    49473879, 63783597, 0, 100000000, 5941654228⟩))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 1, 3, 3,
-    1, 70940650, 70940650, 98977286, 48485625, 51302097,
-    49917324, 63834382, 0, 100000000, 6029897997⟩))
-  (.step (.planar
-    ⟨true, 2, 2, 10, 1, 3, 3,
-    1, 0, 141881300, 99515520, 48485625, 51302097,
-    49917324, 64297777, 0, 100000000, 6073670976⟩)))))
-  (.seq (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 1, 3, 3,
-    1, 70940650, 70940650, 100000000, 48485625, 51302097,
-    49917324, 64442251, 0, 100000000, 6169901486⟩))
-  (.step (.planar
-    ⟨true, 2, 2, 10, 1, 2, 3,
-    1, 69374590, 69374590, 97503022, 48485625, 51302097,
-    49917324, 64813156, 0, 100000000, 6433562659⟩))))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 1, 2, 3,
-    1, 0, 138749181, 98863379, 48485625, 51302097,
-    49917324, 67404592, 0, 100000000, 6690797050⟩))
-  (.seq (.step .clamp)
-  (.step (.split 5 126994)))))))
-  (.seq (.seq (.seq (.seq (.step (.split 3 2187718))
-  (.step (.planar
-    ⟨true, 2, 2, 10, 1, 3, 3,
-    1, 70940650, 70940650, 99278403, 48485625, 51302097,
-    49917324, 65096647, 0, 100000000, 6568720137⟩)))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 1, 3, 3,
-    1, 70940650, 70940650, 100000000, 48485625, 51302097,
-    49917324, 65439136, 0, 100000000, 6734503009⟩))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 10, 1, 3, 3,
-    1, 0, 141881300, 100000000, 48485625, 51302097,
-    49917324, 68754239, 0, 100000000, 7075668493⟩))
-  (.step (.split 4 1875186)))))
-  (.seq (.seq (.step .clamp)
-  (.seq (.step (.split 5 126994))
-  (.step (.split 2 84373436))))
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 10, 1, 2, 2,
-    1, 67808531, 67808531, 89944109, 49917004, 51643162,
-    50788064, 64589978, 0, 100000000, 6954008760⟩))
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 10, 2, 3, 3,
-    1, 65555134, 65555134, 89921203, 48845050, 50615507,
-    49738818, 64648363, 0, 100000000, 6989931266⟩))
-  (.step (.planar
-    ⟨false, 2, 3, 10, 1, 3, 3,
-    1, 0, 130440472, 89932929, 48845050, 51643162,
-    50267150, 67378467, 0, 100000000, 7285116485⟩))))))
-  (.seq (.seq (.seq (.step (.split 5 126994))
-  (.seq (.step (.split 1 96782500))
-  (.step (.split 3 1875186))))
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 10, 1, 2, 3,
-    1, 64437206, 64437206, 89869941, 48845050, 51472912,
-    50179922, 64943502, 0, 100000000, 6847548478⟩))
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 10, 1, 3, 3,
-    1, 65220236, 65220236, 92145229, 48845050, 51472912,
-    50179922, 65634580, 0, 100000000, 7170716078⟩))
-  (.step (.planar
-    ⟨true, 2, 3, 10, 1, 2, 3,
-    1, 64437206, 64437206, 85355802, 49023775, 51643162,
-    50354226, 65927037, 0, 100000000, 7722525791⟩)))))
-  (.seq (.seq (.step (.split 2 84373436))
-  (.seq (.step (.planar
-    ⟨true, 2, 3, 10, 1, 2, 3,
-    1, 0, 128874412, 88217185, 49917004, 51643162,
-    50788064, 70017443, 0, 100000000, 8146521242⟩))
-  (.step (.planar
-    ⟨true, 2, 3, 10, 1, 3, 3,
-    1, 0, 130440472, 88113210, 48845050, 50615507,
-    49738818, 70442198, 0, 100000000, 8263334094⟩))))
-  (.seq (.step (.split 1 96425000))
-  (.seq (.step (.split 5 573526))
-  (.step (.planar
-    ⟨false, 2, 2, 10, 1, 2, 2,
-    1, 0, 135617062, 100000000, 48485625, 51302097,
-    49917324, 74739486, 0, 100000000, 7691625034⟩))))))))
-  (.seq (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨false, 2, 2, 10, 1, 2, 2,
-    2, 0, 135617062, 100000000, 48485625, 51302097,
-    49917324, 82537048, 29863144, 67014177, 8827119023⟩))
-  (.step (.split 5 573526)))
-  (.seq (.step (.split 1 96782500))
-  (.seq (.step (.planar
-    ⟨false, 2, 3, 10, 1, 2, 2,
-    1, 0, 135617062, 92370278, 48845050, 51472912,
-    50179922, 76459585, 0, 100000000, 8353370650⟩))
-  (.step (.planar
-    ⟨false, 2, 3, 10, 1, 2, 2,
-    1, 0, 127308353, 86919898, 49023775, 51643162,
-    50354226, 79042709, 0, 100000000, 9258862369⟩)))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 2, 3, 10, 1, 2, 2,
-    2, 0, 135617062, 89685794, 48845050, 51643162,
-    50267150, 86843043, 32759861, 76140080, 11520156307⟩))
-  (.seq (.step (.split 1 96425000))
-  (.step (.split 5 350260))))
-  (.seq (.step (.split 4 1875186))
-  (.seq (.step .clamp)
-  (.step (.split 5 126994))))))
-  (.seq (.seq (.seq (.step (.split 2 84373436))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 1, 2, 2,
-    1, 67808531, 67808531, 111180155, 49917004, 51643162,
-    50788064, 64589978, 0, 100000000, 6954008760⟩))
-  (.step (.planar
-    ⟨true, 3, 2, 10, 2, 3, 3,
-    1, 65555134, 65555134, 111208476, 48845050, 50615507,
-    49738818, 64648363, 0, 100000000, 6989931266⟩))))
-  (.seq (.step (.planar
-    ⟨false, 3, 2, 10, 1, 3, 3,
-    1, 0, 130440472, 111193976, 48845050, 51643162,
-    50267150, 67378467, 0, 100000000, 7285116485⟩))
-  (.seq (.step (.split 5 126994))
-  (.step (.split 3 1875186)))))
-  (.seq (.seq (.step (.split 2 84373436))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 1, 2, 3,
-    1, 64437206, 64437206, 108504284, 49917004, 51643162,
-    50788064, 65013670, 0, 100000000, 7240296361⟩))
-  (.step (.planar
-    ⟨true, 3, 2, 10, 1, 2, 3,
-    1, 64437206, 64437206, 108410353, 48845050, 50615507,
-    49738818, 65114335, 0, 100000000, 7294607741⟩))))
-  (.seq (.step (.split 2 84373436))
-  (.seq (.step (.planar
-    ⟨true, 3, 2, 10, 1, 2, 2,
-    1, 63654176, 63654176, 111854089, 49917004, 51643162,
-    50788064, 65768139, 0, 100000000, 7652115127⟩))
-  (.step (.planar
-    ⟨true, 3, 2, 10, 1, 3, 3,
-    1, 65220236, 65220236, 111916567, 48845050, 50615507,
-    49738818, 65954031, 0, 100000000, 7736842599⟩)))))))
-  (.seq (.seq (.seq (.seq (.step (.split 0 96782500))
-  (.step (.planar
-    ⟨true, 3, 2, 10, 1, 2, 3,
-    1, 0, 128874412, 106787108, 48845050, 51472912,
-    50179922, 69415724, 0, 100000000, 7583814000⟩)))
-  (.seq (.step (.planar
-    ⟨false, 3, 2, 10, 1, 2, 3,
-    1, 0, 128874412, 113494977, 49023775, 51643162,
-    50354226, 70375915, 0, 100000000, 8243656114⟩))
-  (.seq (.step (.split 5 573526))
-  (.step (.split 0 96782500)))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 3, 2, 10, 1, 2, 2,
-    1, 0, 135617062, 108259931, 48845050, 51472912,
-    50179922, 76459585, 0, 100000000, 8353370650⟩))
-  (.seq (.step (.planar
-    ⟨false, 3, 2, 10, 1, 2, 2,
-    1, 0, 127308353, 115048455, 49023775, 51643162,
-    50354226, 79042709, 0, 100000000, 9258862369⟩))
-  (.step (.planar
-    ⟨false, 3, 2, 10, 1, 2, 2,
-    2, 0, 135617062, 111500379, 48845050, 51643162,
-    50267150, 86843043, 32759861, 76140080, 11520156307⟩))))
-  (.seq (.step (.split 2 84373436))
-  (.seq (.step (.split 0 96782500))
-  (.step (.split 1 96782500))))))
-  (.seq (.seq (.seq (.step (.split 5 350260))
-  (.seq (.step (.split 3 1875186))
-  (.step (.planar
-    ⟨true, 3, 3, 10, 1, 2, 3,
-    1, 0, 0, 98725471, 50267467, 51643471,
-    50960994, 68171704, 0, 100000000, 7553680238⟩))))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨false, 3, 3, 10, 1, 2, 2,
-    1, 0, 0, 100000000, 50267467, 51643471,
-    50960994, 69779420, 0, 100000000, 8028050848⟩))
-  (.step (.split 3 1875186)))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 3, 3, 10, 1, 2, 2,
-    2, 0, 132615774, 98725471, 50267467, 51643471,
-    50960994, 82641827, 23078379, 67253370, 9532026604⟩))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 3, 3, 10, 1, 2, 2,
-    2, 0, 132615774, 100000000, 50267467, 51643471,
-    50960994, 85608921, 27782888, 73648254, 10827432487⟩))))
-  (.seq (.step (.planar
-    ⟨false, 3, 3, 10, 1, 2, 2,
-    2, 0, 0, 94111442, 50441786, 51813469,
-    51133104, 88203432, 0, 78802862, 12747389443⟩))
-  (.seq (.step (.planar
-    ⟨false, 3, 3, 10, 1, 2, 2,
-    2, 0, 0, 103174929, 50441786, 51983217,
-    51219098, 91256614, 0, 84536988, 15760250452⟩))
-  (.step (.planar
-    ⟨false, 3, 3, 10, 1, 3, 3,
-    2, 0, 0, 100000000, 49203150, 50962420,
-    50091166, 92312683, 0, 86461400, 16932136537⟩))))))))
-
-private theorem leafCert_39 : Certified1 leafBox_39 :=
-  ⟨leafProg_39, by decide⟩
+private theorem leafCert_39 : Certified leafBox_39 :=
+  .of_steps []
+    [.split 0, .split 5, .split 1, .split 3, .split 5, .split 4, .split 3, .split 5, .split 4,
+     .split 0, .int .det 0 2 10 1 3 3 7094 7094 9771, .split 2,
+     .int .det 2 2 10 1 3 3 7094 7094 10245, .int .det 2 2 10 2 3 3 6290 6290 10246,
+     .int .det 2 2 10 1 3 3 7094 7094 9898, .int .det 2 2 10 1 3 3 0 14188 9952, .clamp,
+     .int .det 2 2 10 1 3 3 7094 7094 10000, .int .det 2 2 10 1 2 3 6937 6937 9750,
+     .int .det 2 2 10 1 2 3 0 13875 9886, .clamp, .split 5, .split 3,
+     .int .det 2 2 10 1 3 3 7094 7094 9928, .int .det 2 2 10 1 3 3 7094 7094 10000,
+     .ext .det 2 2 10 1 3 3 0 14188 10000, .split 4, .clamp, .split 5, .split 2,
+     .int .det 2 3 10 1 2 2 6781 6781 8994, .int .det 2 3 10 2 3 3 6556 6556 8992,
+     .ext .det 2 3 10 1 3 3 0 13044 8993, .split 5, .split 1, .split 3,
+     .int .det 2 3 10 1 2 3 6444 6444 8987, .int .det 2 3 10 1 3 3 6522 6522 9215,
+     .int .det 2 3 10 1 2 3 6444 6444 8536, .split 2, .int .det 2 3 10 1 2 3 0 12887 8822,
+     .int .det 2 3 10 1 3 3 0 13044 8811, .split 1, .split 5, .ext .det 2 2 10 1 2 2 0 13562 10000,
+     .ext .corr 2 2 10 1 2 2 0 13562 10000, .split 5, .split 1, .ext .det 2 3 10 1 2 2 0 13562 9237,
+     .ext .det 2 3 10 1 2 2 0 12731 8692, .ext .corr 2 3 10 1 2 2 0 13562 8969, .split 1, .split 5,
+     .split 4, .clamp, .split 5, .split 2, .int .det 3 2 10 1 2 2 6781 6781 11118,
+     .int .det 3 2 10 2 3 3 6556 6556 11121, .ext .det 3 2 10 1 3 3 0 13044 11119, .split 5,
+     .split 3, .split 2, .int .det 3 2 10 1 2 3 6444 6444 10850,
+     .int .det 3 2 10 1 2 3 6444 6444 10841, .split 2, .int .det 3 2 10 1 2 2 6365 6365 11185,
+     .int .det 3 2 10 1 3 3 6522 6522 11192, .split 0, .int .det 3 2 10 1 2 3 0 12887 10679,
+     .ext .det 3 2 10 1 2 3 0 12887 11349, .split 5, .split 0, .ext .det 3 2 10 1 2 2 0 13562 10826,
+     .ext .det 3 2 10 1 2 2 0 12731 11505, .ext .corr 3 2 10 1 2 2 0 13562 11150, .split 2,
+     .split 0, .split 1, .split 5, .split 3, .int .det 3 3 10 1 2 3 0 0 9873, .clamp,
+     .ext .det 3 3 10 1 2 2 0 0 10000, .split 3, .ext .corr 3 3 10 1 2 2 0 13262 9873, .clamp,
+     .ext .corr 3 3 10 1 2 2 0 13262 10000, .ext .corr 3 3 10 1 2 2 0 0 9411,
+     .ext .corr 3 3 10 1 2 2 0 0 10317, .ext .corr 3 3 10 1 3 3 0 0 10000]
+    (by decide +kernel)
 
 private def leafBox_40 : BoxI :=
   ⟨95710000, 97140000, 95710000, 97140000, 82498250, 84998500,
    0, 2500250, 0, 2500250, 796792, 1689856⟩
 
-private def leafProg_40 : Prog :=
-  .seq (.seq (.seq (.seq (.step (.split 5 1243302))
-  (.step (.split 4 1250124)))
-  (.seq (.step .clamp)
-  (.seq (.step (.split 0 96425000))
-  (.step (.planar
-    ⟨false, 2, 3, 3, 2, 2, 2,
-    2, 0, 134110550, 95309746, 48485625, 53617582,
-    51130709, 91398065, 37143909, 84796222, 12307284500⟩)))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 3, 3, 3, 2, 2, 2,
-    2, 0, 131862518, 105457995, 48845050, 53945192,
-    51472909, 97206013, 40689379, 95137366, 23775851719⟩))
-  (.step (.split 1 96425000)))
-  (.seq (.step (.split 2 83748374))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 3, 2, 10, 1, 2, 2,
-    2, 0, 135617062, 103083793, 50614333, 53617582,
-    52140720, 88437283, 37613211, 79252935, 12085088527⟩))))))
-  (.seq (.seq (.seq (.step (.split 5 1020046))
-  (.step (.split 0 96425000)))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 10, 2, 2, 3,
-    2, 0, 140088773, 97961704, 48485625, 51302097,
-    49917324, 89696307, 37657718, 81642649, 11346068248⟩))
-  (.seq (.step (.planar
-    ⟨false, 3, 2, 10, 2, 2, 3,
-    2, 0, 140088773, 108726126, 48845050, 51643162,
-    50267150, 95879880, 41244409, 92814521, 20064308848⟩))
-  (.step (.planar
-    ⟨false, 3, 2, 10, 2, 2, 2,
-    0, 0, 136956654, 102927043, 48485625, 51643162,
-    50092542, 100000000, 0, 100000000, 0⟩)))))
-  (.seq (.seq (.step (.split 0 96425000))
-  (.seq (.step (.split 5 1020046))
-  (.step (.planar
-    ⟨false, 2, 3, 10, 1, 2, 2,
-    2, 0, 135617062, 87991358, 48845050, 53617582,
-    51301783, 95879880, 41310884, 92814521, 20064308848⟩))))
-  (.seq (.step (.planar
-    ⟨false, 2, 3, 10, 2, 2, 2,
-    0, 0, 127978149, 87991358, 48845050, 53617582,
-    51301783, 100000000, 0, 100000000, 0⟩))
-  (.seq (.step (.planar
-    ⟨false, 3, 3, 10, 2, 2, 2,
-    0, 0, 133285570, 97649239, 49203150, 53945192,
-    51643468, 100000000, 0, 100000000, 0⟩))
-  (.step (.planar
-    ⟨false, 3, 3, 10, 2, 2, 2,
-    0, 0, 133285570, 100000000, 48485625, 53945192,
-    51302094, 100000000, 0, 100000000, 0⟩))))))
-
-private theorem leafCert_40 : Certified1 leafBox_40 :=
-  ⟨leafProg_40, by decide⟩
+private theorem leafCert_40 : Certified leafBox_40 :=
+  .of_steps []
+    [.split 5, .split 4, .clamp, .split 0, .ext .corr 2 3 3 2 2 2 0 13411 9531,
+     .ext .corr 3 3 3 2 2 2 0 13186 10546, .split 1, .split 2, .clamp,
+     .ext .corr 3 2 10 1 2 2 0 13562 10308, .split 5, .split 0,
+     .ext .corr 2 2 10 2 2 3 0 14009 9796, .ext .corr 3 2 10 2 2 3 0 14009 10873,
+     .ext .unit 3 2 10 2 2 2 0 13696 10293, .split 0, .split 5,
+     .ext .corr 2 3 10 1 2 2 0 13562 8799, .ext .unit 2 3 10 2 2 2 0 12798 8799,
+     .ext .unit 3 3 10 2 2 2 0 13329 9765, .ext .unit 3 3 10 2 2 2 0 13329 10000]
+    (by decide +kernel)
 
 private def leafBox_41 : BoxI :=
   ⟨94280000, 100000000, 94280000, 100000000, 79998000, 84998500,
    0, 5000500, 5000500, 10001000, (-3427006), 1792015⟩
 
-private def leafProg_41 : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.seq (.step (.split 2 82498250))
-  (.step .clamp))
-  (.seq (.step .empty)
-  (.step (.split 4 7500750))))
-  (.seq (.seq (.step (.split 3 2500250))
-  (.step (.split 2 83748374)))
-  (.seq (.step .clamp)
-  (.step .empty))))
-  (.seq (.seq (.seq (.step (.split 3 1250124))
-  (.step (.split 2 84373436)))
-  (.seq (.step .clamp)
-  (.step .empty)))
-  (.seq (.seq (.step (.split 4 6250624))
-  (.step (.split 1 97140000)))
-  (.seq (.step (.split 4 5625562))
-  (.seq (.step (.split 3 625062))
-  (.step .clamp))))))
-  (.seq (.seq (.seq (.seq (.step (.split 2 84685968))
-  (.step .clamp))
-  (.seq (.step .empty)
-  (.step (.split 0 97140000))))
-  (.seq (.seq (.step (.split 4 5313030))
-  (.step (.split 1 95710000)))
-  (.seq (.step (.split 3 312530))
-  (.step .clamp))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨false, 2, 1, 5, 1, 1, 5,
-    1, 63098854, 63098854, 80682535, 47025891, 49737856,
-    48398483, 67522035, 0, 100000000, 9384398269⟩))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨false, 2, 1, 5, 1, 1, 10,
-    2, 72473137, 72473137, 80836530, 47025891, 49737856,
-    48398483, 82492651, 15799148, 66912494, 11961688258⟩))
-  (.step (.split 0 95710000))))
-  (.seq (.seq (.step (.split 1 96425000))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨false, 1, 2, 5, 1, 1, 5,
-    1, 74818429, 74818429, 58722101, 47758659, 49384928,
-    48578193, 80404507, 0, 100000000, 11446713663⟩))
-  (.seq (.step (.split 1 96782500))
-  (.step (.planar
-    ⟨false, 1, 3, 5, 1, 1, 5,
-    2, 65752565, 65752565, 49107703, 48120859, 49561706,
-    48846519, 88844056, 0, 80030986, 17868542248⟩))))))))
-  (.seq (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨false, 1, 3, 5, 1, 1, 5,
-    0, 65752565, 65752565, 41472890, 48300940, 49737856,
-    49024586, 100000000, 0, 100000000, 0⟩))
-  (.step (.split 3 312530)))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 3, 3, 5, 1, 1, 5,
-    1, 69812836, 69812836, 63501848, 48485625, 50441370,
-    49472118, 81879983, 0, 100000000, 21698151831⟩))))
-  (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 3, 3, 5, 1, 1, 10,
-    0, 0, 137280381, 63641627, 48485625, 50441370,
-    49472118, 100000000, 0, 100000000, 0⟩)))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 2, 2, 5, 1, 1, 5,
-    0, 0, 149636857, 65329412, 47025891, 50441370,
-    48758552, 100000000, 0, 100000000, 0⟩)))))
-  (.seq (.seq (.seq (.step (.split 0 98570000))
-  (.step (.split 1 95710000)))
-  (.seq (.step (.split 0 97855000))
-  (.step (.planar
-    ⟨false, 3, 1, 5, 1, 1, 5,
-    2, 65752565, 65752565, 104792751, 48480353, 50088298,
-    49290482, 89080284, 0, 80480133, 18024602348⟩))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 4, 1, 5, 1, 1, 5,
-    2, 0, 0, 124792054, 48837200, 50436303,
-    49642793, 98601817, 0, 97569795, 59339082910⟩))
-  (.step (.planar
-    ⟨false, 4, 3, 5, 1, 1, 5,
-    0, 0, 0, 80140775, 49201851, 51135208,
-    50176812, 100000000, 0, 100000000, 0⟩)))
-  (.seq (.step (.planar
-    ⟨false, 5, 2, 5, 1, 1, 5,
-    0, 0, 0, 173341658, 49191460, 51819754,
-    50520413, 100000000, 0, 100000000, 0⟩))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 3, 2, 13, 1, 1, 10,
-    0, 0, 152909773, 85861853, 47025891, 52327080,
-    49737855, 100000000, 0, 100000000, 0⟩)))))))
-  (.seq (.seq (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 3, 2, 13, 1, 1, 5,
-    0, 0, 157600356, 72829243, 47025891, 52327080,
-    49737855, 100000000, 0, 100000000, 0⟩)))
-  (.seq (.step (.split 0 97140000))
-  (.step (.split 1 98570000))))
-  (.seq (.seq (.step (.split 1 97855000))
-  (.step (.planar
-    ⟨false, 2, 3, 5, 1, 1, 10,
-    0, 59499822, 59499822, 41547597, 48480353, 51306988,
-    49913383, 100000000, 0, 100000000, 0⟩)))
-  (.seq (.step (.planar
-    ⟨false, 2, 4, 5, 1, 1, 10,
-    0, 0, 0, 22532882, 48837200, 51649258,
-    50262600, 100000000, 0, 100000000, 0⟩))
-  (.step .gram))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨false, 4, 4, 5, 1, 1, 10,
-    0, 0, 0, 63384828, 49912922, 53676097,
-    51824686, 100000000, 0, 100000000, 0⟩))
-  (.step .clamp))
-  (.seq (.step .empty)
-  (.step .clamp)))
-  (.seq (.seq (.step (.planar
-    ⟨false, 3, 3, 13, 1, 1, 10,
-    0, 0, 141262130, 85354855, 47025891, 54646225,
-    50962418, 100000000, 0, 100000000, 0⟩))
-  (.step .clamp))
-  (.seq (.step .empty)
-  (.seq (.step .clamp)
-  (.step .empty)))))))
-
-private theorem leafCert_41 : Certified1 leafBox_41 :=
-  ⟨leafProg_41, by decide⟩
+private theorem leafCert_41 : Certified leafBox_41 :=
+  .of_steps []
+    [.split 2, .clamp, .empty, .split 4, .split 3, .split 2, .clamp, .empty, .split 3, .split 2,
+     .clamp, .empty, .split 4, .split 1, .split 4, .split 3, .clamp, .split 2, .clamp, .empty,
+     .split 0, .split 4, .split 1, .split 3, .clamp, .ext .det 2 1 5 1 1 5 6310 6310 8068, .clamp,
+     .ext .corr 2 1 5 1 1 10 7247 7247 8084, .split 0, .split 1, .clamp,
+     .ext .det 1 2 5 1 1 5 7482 7482 5872, .split 1, .ext .corr 1 3 5 1 1 5 6575 6575 4911,
+     .ext .unit 1 3 5 1 1 5 6575 6575 4147, .split 3, .clamp, .ext .det 3 3 5 1 1 5 6981 6981 6350,
+     .clamp, .ext .unit 3 3 5 1 1 10 0 13728 6364, .clamp, .ext .unit 2 2 5 1 1 5 0 14964 6533,
+     .split 0, .split 1, .split 0, .ext .corr 3 1 5 1 1 5 6575 6575 10479,
+     .ext .corr 4 1 5 1 1 5 0 0 12479, .ext .unit 4 3 5 1 1 5 0 0 8014,
+     .ext .unit 5 2 5 1 1 5 0 0 17334, .clamp, .ext .unit 3 2 13 1 1 10 0 15291 8586, .clamp,
+     .ext .unit 3 2 13 1 1 5 0 15760 7283, .split 0, .split 1, .split 1,
+     .ext .unit 2 3 5 1 1 10 5950 5950 4155, .ext .unit 2 4 5 1 1 10 0 0 2253, .gram,
+     .ext .unit 4 4 5 1 1 10 0 0 6338, .clamp, .empty, .clamp,
+     .ext .unit 3 3 13 1 1 10 0 14126 8535, .clamp, .empty, .clamp, .empty]
+    (by decide +kernel)
 
 private def leafBox_42 : BoxI :=
   ⟨94280000, 95710000, 94280000, 95710000, 84998500, 86248624,
    0, 2500250, 2500250, 5000500, (-2164512), (-69808)⟩
 
-private def leafProg_42 : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.seq (.step .clamp)
-  (.step (.split 4 3750374)))
-  (.seq (.step .clamp)
-  (.seq (.step (.split 1 94995000))
-  (.step .clamp))))
-  (.seq (.seq (.step (.split 0 94995000))
-  (.step (.schur false)))
-  (.seq (.step (.split 2 85623562))
-  (.seq (.step (.schur false))
-  (.step (.split 1 94637500))))))
-  (.seq (.seq (.seq (.step (.schur false))
-  (.step (.split 0 95352500)))
-  (.seq (.step (.schur false))
-  (.seq (.step (.split 3 1250124))
-  (.step .clamp))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 2, 1, 5, 2, 2, 10,
-    1, 147625458, 0, 98417032, 45463230, 47002379,
-    46240179, 63795956, 0, 100000000, 5134826268⟩))
-  (.seq (.step (.split 4 3125312))
-  (.step (.planar
-    ⟨true, 2, 1, 5, 1, 3, 10,
-    1, 149417986, 0, 103736292, 45463230, 47002379,
-    46240179, 64224721, 0, 100000000, 5192091200⟩))))
-  (.seq (.step (.planar
-    ⟨false, 2, 1, 5, 1, 3, 10,
-    1, 149417986, 0, 99513011, 45463230, 47002379,
-    46240179, 64654187, 0, 100000000, 5507322724⟩))
-  (.seq (.step (.split 0 94995000))
-  (.step .clamp))))))
-  (.seq (.seq (.seq (.seq (.step (.split 2 85623562))
-  (.step (.schur false)))
-  (.seq (.step (.split 0 94637500))
-  (.seq (.step (.schur false))
-  (.step (.split 1 95352500)))))
-  (.seq (.seq (.step (.schur false))
-  (.seq (.step (.split 3 1250124))
-  (.step .clamp)))
-  (.seq (.step (.planar
-    ⟨false, 1, 2, 5, 2, 2, 10,
-    1, 147625458, 0, 83338153, 45463230, 47002379,
-    46240179, 63805431, 0, 100000000, 5287823577⟩))
-  (.seq (.step (.split 4 3125312))
-  (.step (.planar
-    ⟨true, 1, 2, 5, 1, 3, 10,
-    1, 149417986, 0, 87754838, 45463230, 47002379,
-    46240179, 64232804, 0, 100000000, 5235171600⟩))))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨false, 1, 2, 5, 1, 3, 10,
-    1, 149417986, 0, 83464067, 45463230, 47002379,
-    46240179, 64696140, 0, 100000000, 5623838007⟩))
-  (.step (.split 5 (-502058))))
-  (.seq (.step .clamp)
-  (.seq (.step (.split 3 1250124))
-  (.step .clamp))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 2, 2, 10, 1, 2, 10,
-    1, 141595284, 0, 90568038, 45463582, 48485628,
-    47002717, 74252052, 0, 100000000, 6664001599⟩))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 5, 1, 3, 10,
-    1, 149417986, 0, 93409543, 45463582, 48485628,
-    47002717, 73332628, 0, 100000000, 6965132754⟩))
-  (.step (.split 3 1250124))))
-  (.seq (.step (.split 5 (-285932)))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 10, 1, 2, 10,
-    1, 141595284, 0, 90568038, 45463582, 48485628,
-    47002717, 66456157, 0, 100000000, 5964332581⟩))
-  (.step (.split 4 3125312))))))))
-  (.seq (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 2, 2, 10,
-    1, 142934876, 0, 92511139, 45463582, 48485628,
-    47002717, 64423642, 0, 100000000, 5421029717⟩))
-  (.step (.planar
-    ⟨true, 2, 2, 5, 1, 2, 10,
-    1, 146285867, 0, 88370707, 45463582, 48485628,
-    47002717, 64530234, 0, 100000000, 5791484208⟩)))
-  (.seq (.step (.split 5 (-285932)))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 5, 1, 3, 10,
-    1, 149417986, 0, 93409543, 45463582, 48485628,
-    47002717, 65503367, 0, 100000000, 6221509478⟩))
-  (.step (.split 4 3125312)))))
-  (.seq (.seq (.step (.split 3 1875186))
-  (.seq (.step (.split 2 85623562))
-  (.step (.planar
-    ⟨true, 2, 2, 5, 1, 3, 10,
-    1, 74708993, 74708993, 94528187, 46630120, 48485628,
-    47567613, 63946036, 0, 100000000, 5456909124⟩))))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 5, 1, 3, 10,
-    1, 64450697, 64450697, 94234181, 45463582, 47373060,
-    46428846, 63956769, 0, 100000000, 5506153813⟩))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 5, 1, 3, 3,
-    1, 146571882, 0, 96673320, 45463582, 48485628,
-    47002717, 64345497, 0, 100000000, 5730306189⟩))
-  (.step (.split 3 1875186))))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨true, 2, 2, 5, 1, 2, 10,
-    1, 73142933, 73142933, 90160990, 45463582, 48485628,
-    47002717, 64216047, 0, 100000000, 5896345311⟩))
-  (.step (.planar
-    ⟨true, 2, 2, 5, 1, 3, 10,
-    1, 149417986, 0, 92346606, 45463582, 48485628,
-    47002717, 64903208, 0, 100000000, 6164506472⟩)))
-  (.seq (.step (.split 0 94995000))
-  (.seq (.step .clamp)
-  (.step (.split 3 1250124)))))
-  (.seq (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨false, 1, 1, 5, 1, 2, 5,
-    1, 150976449, 0, 78398229, 44691771, 48123518,
-    46442873, 64243299, 0, 100000000, 6754598492⟩))
-  (.step (.split 4 4375436))))
-  (.seq (.step (.planar
-    ⟨false, 1, 1, 5, 1, 2, 10,
-    1, 146285867, 0, 83441295, 44691771, 48123518,
-    46442873, 65703291, 0, 100000000, 6336988013⟩))
-  (.seq (.step (.planar
-    ⟨false, 1, 1, 13, 1, 2, 10,
-    1, 77124683, 77124683, 77345473, 44691771, 48123518,
-    46442873, 67458547, 0, 100000000, 7452731890⟩))
-  (.step (.split 1 94995000)))))))
-  (.seq (.seq (.seq (.seq (.step .clamp)
-  (.step (.split 4 4375436)))
-  (.seq (.step (.split 3 1250124))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 2, 1, 5, 1, 2, 10,
-    1, 73142933, 73142933, 91774804, 45078619, 48123518,
-    46629778, 63921195, 0, 100000000, 5545381242⟩)))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 2, 1, 5, 1, 2, 10,
-    1, 73142933, 73142933, 94703017, 45078619, 48123518,
-    46629778, 65432213, 0, 100000000, 6013847794⟩))
-  (.seq (.step (.planar
-    ⟨false, 2, 1, 5, 1, 2, 10,
-    1, 73142933, 73142933, 86793063, 45078619, 48123518,
-    46629778, 66678844, 0, 100000000, 6757682362⟩))
-  (.step (.split 5 (-522376)))))
-  (.seq (.step .clamp)
-  (.seq (.step (.split 3 1250124))
-  (.step .clamp)))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨false, 2, 2, 5, 1, 2, 5,
-    2, 150976449, 0, 80032112, 45463582, 48485628,
-    47002717, 82176373, 11925128, 66182222, 9454600464⟩))
-  (.step (.planar
-    ⟨false, 2, 2, 5, 1, 2, 10,
-    1, 146285867, 0, 82543059, 45463582, 48485628,
-    47002717, 79846508, 0, 100000000, 9408041291⟩)))
-  (.seq (.step (.split 5 (-296092)))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 5, 1, 2, 10,
-    1, 146285867, 0, 80946628, 45463582, 48485628,
-    47002717, 69197354, 0, 100000000, 8153287794⟩))
-  (.step (.split 4 4375436)))))
-  (.seq (.seq (.step (.split 3 1250124))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 5, 1, 2, 10,
-    1, 73142933, 73142933, 83130424, 45463582, 48485628,
-    47002717, 64780933, 0, 100000000, 6353209380⟩))
-  (.step (.split 2 85623562))))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 5, 1, 2, 10,
-    1, 73142933, 73142933, 86127905, 46630120, 48485628,
-    47567613, 65473087, 0, 100000000, 6649841686⟩))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 5, 1, 2, 10,
-    1, 146285867, 0, 85325068, 45463582, 47373060,
-    46428846, 65849583, 0, 100000000, 6834901174⟩))
-  (.step (.planar
-    ⟨false, 2, 2, 5, 1, 2, 10,
-    1, 146285867, 0, 77439675, 45463582, 48485628,
-    47002717, 67671555, 0, 100000000, 7973508175⟩))))))))
-
-private theorem leafCert_42 : Certified1 leafBox_42 :=
-  ⟨leafProg_42, by decide⟩
+private theorem leafCert_42 : Certified leafBox_42 :=
+  .of_steps []
+    [.clamp, .split 4, .clamp, .split 1, .clamp, .split 0, .schur false, .split 2, .schur false,
+     .split 1, .schur false, .split 0, .schur false, .split 3, .clamp,
+     .ext .det 2 1 5 2 2 10 14763 0 9842, .split 4, .int .det 2 1 5 1 3 10 14942 0 10374,
+     .ext .det 2 1 5 1 3 10 14942 0 9951, .split 0, .clamp, .split 2, .schur false, .split 0,
+     .schur false, .split 1, .schur false, .split 3, .clamp, .ext .det 1 2 5 2 2 10 14763 0 8334,
+     .split 4, .int .det 1 2 5 1 3 10 14942 0 8775, .ext .det 1 2 5 1 3 10 14942 0 8346, .split 5,
+     .clamp, .split 3, .clamp, .ext .det 2 2 10 1 2 10 14160 0 9057,
+     .ext .det 2 2 5 1 3 10 14942 0 9341, .split 3, .split 5, .ext .det 2 2 10 1 2 10 14160 0 9057,
+     .split 4, .int .det 2 2 10 2 2 10 14293 0 9251, .int .det 2 2 5 1 2 10 14629 0 8837, .split 5,
+     .ext .det 2 2 5 1 3 10 14942 0 9341, .split 4, .split 3, .split 2,
+     .int .det 2 2 5 1 3 10 7471 7471 9453, .int .det 2 2 5 1 3 10 6445 6445 9423,
+     .int .det 2 2 5 1 3 3 14657 0 9667, .split 3, .int .det 2 2 5 1 2 10 7314 7314 9016,
+     .int .det 2 2 5 1 3 10 14942 0 9235, .split 0, .clamp, .split 3, .clamp,
+     .ext .det 1 1 5 1 2 5 15098 0 7840, .split 4, .ext .det 1 1 5 1 2 10 14629 0 8344,
+     .ext .det 1 1 13 1 2 10 7712 7712 7735, .split 1, .clamp, .split 4, .split 3, .clamp,
+     .ext .det 2 1 5 1 2 10 7314 7314 9177, .ext .det 2 1 5 1 2 10 7314 7314 9470,
+     .ext .det 2 1 5 1 2 10 7314 7314 8679, .split 5, .clamp, .split 3, .clamp,
+     .ext .corr 2 2 5 1 2 5 15098 0 8003, .ext .det 2 2 5 1 2 10 14629 0 8254, .split 5,
+     .ext .det 2 2 5 1 2 10 14629 0 8095, .split 4, .split 3, .ext .det 2 2 5 1 2 10 7314 7314 8313,
+     .split 2, .ext .det 2 2 5 1 2 10 7314 7314 8613, .ext .det 2 2 5 1 2 10 14629 0 8533,
+     .ext .det 2 2 5 1 2 10 14629 0 7744]
+    (by decide +kernel)
 
 private def leafBox_43 : BoxI :=
   ⟨94280000, 95710000, 94280000, 95710000, 86248624, 87498750,
    0, 2500250, 2500250, 5000500, (-2163368), (-1116588)⟩
 
-private def leafProg_43 : Prog :=
-  .seq (.seq (.seq (.step (.split 5 (-1638942)))
-  (.step (.planar
-    ⟨false, 1, 1, 5, 1, 3, 5,
-    0, 154108568, 0, 86217202, 42191803, 46225275,
-    44257485, 100000000, 0, 100000000, 0⟩)))
-  (.seq (.step (.split 4 3750374))
-  (.seq (.step (.split 3 1250124))
-  (.step (.planar
-    ⟨false, 1, 1, 10, 2, 3, 5,
-    2, 150757577, 0, 90112621, 42191803, 46225275,
-    44257485, 98572807, 32647335, 97519328, 26880166529⟩)))))
-  (.seq (.seq (.step (.split 3 1875186))
-  (.seq (.step (.planar
-    ⟨false, 1, 1, 5, 1, 10, 5,
-    2, 156954671, 0, 92024444, 42191803, 46225275,
-    44257485, 95676158, 28759820, 92456283, 16039570313⟩))
-  (.step (.planar
-    ⟨false, 1, 1, 5, 1, 10, 10,
-    2, 152264089, 0, 94365834, 42191803, 46225275,
-    44257485, 95543742, 24861767, 92223204, 16453244612⟩))))
-  (.seq (.step (.split 3 1250124))
-  (.seq (.step (.planar
-    ⟨false, 1, 1, 5, 1, 3, 13,
-    0, 162072067, 0, 78997269, 42191803, 46225275,
-    44257485, 100000000, 0, 100000000, 0⟩))
-  (.step (.planar
-    ⟨false, 1, 1, 5, 1, 3, 5,
-    0, 154108568, 0, 81594869, 42191803, 46225275,
-    44257485, 100000000, 0, 100000000, 0⟩)))))
-
-private theorem leafCert_43 : Certified1 leafBox_43 :=
-  ⟨leafProg_43, by decide⟩
+private theorem leafCert_43 : Certified leafBox_43 :=
+  .of_steps []
+    [.splitAt 5 (-1638942), .ext .unit 1 1 5 1 3 5 15411 0 8622, .split 4, .split 3,
+     .ext .corr 1 1 10 2 3 5 15076 0 9011, .split 3, .ext .corr 1 1 5 1 10 5 15695 0 9202,
+     .ext .corr 1 1 5 1 10 10 15226 0 9437, .split 3, .ext .unit 1 1 5 1 3 13 16207 0 7900,
+     .ext .unit 1 1 5 1 3 5 15411 0 8159]
+    (by decide +kernel)
 
 private def leafBox_44 : BoxI :=
   ⟨94280000, 95710000, 94280000, 95710000, 86248624, 87498750,
    0, 2500250, 2500250, 3750374, (-1116588), (-593198)⟩
 
-private def leafProg_44 : Prog :=
-  .seq (.seq (.seq (.step (.split 3 1250124))
-  (.step (.split 5 (-854892))))
-  (.seq (.step (.planar
-    ⟨false, 1, 1, 5, 2, 3, 5,
-    2, 155448160, 0, 90112621, 42191803, 46225275,
-    44257485, 82286856, 23005634, 66438516, 7961117323⟩))
-  (.seq (.step (.split 0 94995000))
-  (.step (.planar
-    ⟨false, 1, 1, 5, 2, 3, 5,
-    1, 155448160, 0, 86942354, 42191803, 45845314,
-    44060156, 72105875, 0, 100000000, 6220185407⟩)))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 2, 1, 5, 2, 3, 5,
-    1, 129103360, 0, 93639109, 42601359, 46225275,
-    44453939, 73797278, 0, 100000000, 6857523531⟩))
-  (.seq (.step (.split 5 (-854892)))
-  (.step (.planar
-    ⟨false, 1, 1, 5, 1, 10, 10,
-    2, 152264089, 0, 93075717, 42191803, 46225275,
-    44257485, 80855914, 14698251, 63007079, 8192044309⟩))))
-  (.seq (.step (.split 0 94995000))
-  (.seq (.step (.planar
-    ⟨false, 1, 1, 5, 1, 3, 10,
-    1, 149417986, 0, 89620301, 42191803, 45845314,
-    44060156, 70227012, 0, 100000000, 6408150199⟩))
-  (.step (.planar
-    ⟨false, 2, 1, 5, 1, 3, 10,
-    1, 149417986, 0, 96945125, 42601359, 46225275,
-    44453939, 71712810, 0, 100000000, 7114239957⟩)))))
-
-private theorem leafCert_44 : Certified1 leafBox_44 :=
-  ⟨leafProg_44, by decide⟩
+private theorem leafCert_44 : Certified leafBox_44 :=
+  .of_steps []
+    [.split 3, .split 5, .ext .corr 1 1 5 2 3 5 15545 0 9011, .split 0,
+     .ext .det 1 1 5 2 3 5 15545 0 8694, .ext .det 2 1 5 2 3 5 12910 0 9364, .split 5,
+     .ext .corr 1 1 5 1 10 10 15226 0 9308, .split 0, .ext .det 1 1 5 1 3 10 14942 0 8962,
+     .ext .det 2 1 5 1 3 10 14942 0 9695]
+    (by decide +kernel)
 
 private def leafBox_45 : BoxI :=
   ⟨94280000, 95710000, 94280000, 95710000, 86248624, 87498750,
    0, 2500250, 2500250, 3750374, (-593198), (-69808)⟩
 
-private def leafProg_45 : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.seq (.seq (.step (.split 3 1250124))
-  (.step (.split 1 94995000)))
-  (.seq (.step (.split 0 94995000))
-  (.step (.split 2 86873686))))
-  (.seq (.seq (.step (.schur true))
-  (.step (.split 5 (-289314))))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 1, 1, 5, 2, 3, 5,
-    1, 126290239, 0, 90363616, 42191803, 44257489,
-    43237744, 65726259, 0, 100000000, 5045873684⟩)))))
-  (.seq (.seq (.seq (.step (.split 4 3125312))
-  (.step (.planar
-    ⟨true, 1, 1, 5, 2, 3, 5,
-    1, 126290239, 0, 92350661, 42191803, 44257489,
-    43237744, 64231267, 0, 100000000, 4626705147⟩)))
-  (.seq (.step (.planar
-    ⟨true, 1, 1, 5, 2, 3, 5,
-    1, 126290239, 0, 88115292, 42191803, 44257489,
-    43237744, 64309176, 0, 100000000, 4937082815⟩))
-  (.step (.split 4 3125312))))
-  (.seq (.seq (.step (.split 5 (-331502)))
-  (.step (.planar
-    ⟨false, 2, 1, 5, 2, 3, 5,
-    1, 129103360, 0, 99649699, 42601359, 45845314,
-    44257124, 66602633, 0, 100000000, 5182181954⟩)))
-  (.seq (.step (.split 4 2812780))
-  (.step (.planar
-    ⟨true, 2, 1, 5, 2, 3, 10,
-    1, 126758069, 0, 100570120, 42601359, 45845314,
-    44257124, 64496621, 0, 100000000, 4896375307⟩))))))
-  (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨true, 2, 1, 5, 2, 3, 5,
-    1, 129103360, 0, 98667354, 42601359, 45845314,
-    44257124, 64538491, 0, 100000000, 5021576363⟩))
-  (.step (.split 4 3437842)))
-  (.seq (.step (.split 2 86873686))
-  (.step (.planar
-    ⟨true, 2, 1, 5, 2, 3, 5,
-    1, 129103360, 0, 96821563, 43861939, 45845314,
-    44865321, 66718559, 0, 100000000, 5285311863⟩))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 2, 1, 5, 2, 3, 5,
-    1, 64551680, 64551680, 96176528, 42601359, 44649531,
-    43638217, 66790006, 0, 100000000, 5347822984⟩))
-  (.step (.planar
-    ⟨true, 2, 1, 5, 2, 3, 5,
-    1, 129103360, 0, 94078025, 42601359, 45845314,
-    44257124, 67023380, 0, 100000000, 5548794940⟩)))
-  (.seq (.step (.split 5 (-331502)))
-  (.step (.split 2 86873686)))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨false, 1, 2, 5, 2, 3, 5,
-    1, 129103360, 0, 86394206, 43861939, 46225275,
-    45059479, 67834241, 0, 100000000, 6200663631⟩))
-  (.step (.planar
-    ⟨false, 1, 2, 5, 2, 3, 5,
-    1, 129103360, 0, 85791520, 42601359, 45039581,
-    43837810, 67986993, 0, 100000000, 6317609768⟩)))
-  (.seq (.step (.split 4 3125312))
-  (.step (.split 3 625062))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 1, 2, 5, 2, 3, 5,
-    1, 129103360, 0, 87965612, 42601359, 46225275,
-    44453939, 64706092, 0, 100000000, 5482189204⟩))
-  (.step (.split 2 86873686)))
-  (.seq (.step (.planar
-    ⟨true, 1, 2, 5, 2, 3, 10,
-    1, 126758069, 0, 88870655, 43861939, 46225275,
-    45059479, 64349110, 0, 100000000, 5478156941⟩))
-  (.seq (.step (.planar
-    ⟨true, 1, 2, 5, 2, 3, 5,
-    1, 129103360, 0, 88420284, 42601359, 45039581,
-    43837810, 64342185, 0, 100000000, 5534414840⟩))
-  (.step (.split 4 3437842))))))))
-  (.seq (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨true, 1, 2, 5, 2, 3, 5,
-    1, 129103360, 0, 84937171, 42601359, 46225275,
-    44453939, 64820741, 0, 100000000, 5776295243⟩))
-  (.step (.planar
-    ⟨true, 1, 2, 5, 2, 3, 5,
-    1, 129103360, 0, 82380829, 42601359, 46225275,
-    44453939, 64923838, 0, 100000000, 6032969775⟩)))
-  (.seq (.step (.split 1 94995000))
-  (.step (.split 0 94995000))))
-  (.seq (.seq (.step (.split 2 86873686))
-  (.step (.schur true)))
-  (.seq (.step (.split 5 (-305884)))
-  (.step .clamp))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨false, 1, 1, 5, 2, 3, 10,
-    1, 150757577, 0, 93259880, 42191803, 44257489,
-    43237744, 65093002, 0, 100000000, 5285828688⟩))
-  (.step (.split 4 3125312)))
-  (.seq (.step (.split 3 1875186))
-  (.step (.planar
-    ⟨true, 1, 1, 5, 2, 3, 10,
-    1, 150757577, 0, 94261274, 42191803, 44257489,
-    43237744, 63999790, 0, 100000000, 4715564913⟩))))
-  (.seq (.seq (.step (.split 2 87186218))
-  (.step (.planar
-    ⟨true, 1, 1, 13, 2, 3, 10,
-    1, 127926698, 0, 96651805, 42833898, 44257489,
-    43551424, 64345961, 0, 100000000, 4871619356⟩)))
-  (.seq (.step (.planar
-    ⟨true, 1, 1, 13, 2, 10, 10,
-    1, 129349749, 0, 96540488, 42191803, 43638584,
-    42921202, 64416952, 0, 100000000, 4908038269⟩))
-  (.seq (.step (.split 5 (-187846)))
-  (.step (.planar
-    ⟨false, 1, 1, 13, 2, 3, 10,
-    1, 158721076, 0, 90939495, 42191803, 44257489,
-    43237744, 64308112, 0, 100000000, 5222092317⟩)))))))
-  (.seq (.seq (.seq (.seq (.step (.split 3 1875186))
-  (.step (.split 0 94637500)))
-  (.seq (.step (.planar
-    ⟨false, 1, 1, 13, 2, 3, 10,
-    1, 79360538, 79360538, 88351258, 42191803, 44060159,
-    43137045, 64233907, 0, 100000000, 4859237938⟩))
-  (.step (.planar
-    ⟨true, 1, 1, 13, 2, 3, 10,
-    1, 127926698, 0, 91608721, 42397075, 44257489,
-    43338209, 64259289, 0, 100000000, 5033330336⟩))))
-  (.seq (.seq (.step (.split 3 2187718))
-  (.step (.planar
-    ⟨true, 1, 1, 13, 2, 3, 10,
-    1, 127926698, 0, 91523475, 42191803, 44257489,
-    43237744, 64596116, 0, 100000000, 5150740234⟩)))
-  (.seq (.step (.planar
-    ⟨false, 1, 1, 13, 1, 3, 10,
-    1, 157381484, 0, 92873520, 42191803, 44257489,
-    43237744, 65006785, 0, 100000000, 5278827538⟩))
-  (.step (.split 5 (-331502))))))
-  (.seq (.seq (.seq (.step (.split 0 95352500))
-  (.step (.planar
-    ⟨false, 2, 1, 5, 1, 3, 10,
-    1, 149417986, 0, 99025860, 42601359, 45654848,
-    44158750, 65733211, 0, 100000000, 5541633442⟩)))
-  (.seq (.step (.planar
-    ⟨false, 2, 1, 5, 1, 3, 10,
-    1, 149417986, 0, 103306369, 42804667, 45845314,
-    44355281, 65946400, 0, 100000000, 5811891089⟩))
-  (.step (.split 2 86873686))))
-  (.seq (.seq (.step (.split 4 3125312))
-  (.step (.split 3 1875186)))
-  (.seq (.step (.planar
-    ⟨true, 2, 1, 5, 2, 3, 10,
-    1, 126758069, 0, 102097478, 43861939, 45845314,
-    44865321, 63999325, 0, 100000000, 5060065272⟩))
-  (.seq (.step (.split 0 95352500))
-  (.step (.planar
-    ⟨true, 2, 1, 5, 1, 3, 10,
-    1, 74708993, 74708993, 102648157, 43861939, 45654848,
-    44768283, 64306108, 0, 100000000, 5033139072⟩)))))))))
-  (.seq (.seq (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨true, 2, 1, 5, 1, 3, 10,
-    1, 126088273, 0, 107168875, 44059431, 45845314,
-    44962149, 64351817, 0, 100000000, 5268195005⟩))
-  (.step (.split 3 1875186)))
-  (.seq (.step (.planar
-    ⟨true, 2, 1, 5, 1, 3, 10,
-    1, 74708993, 74708993, 97812709, 43861939, 45845314,
-    44865321, 64225348, 0, 100000000, 5378132120⟩))
-  (.step (.split 0 95352500))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 1, 3, 10,
-    1, 157381484, 0, 98317975, 43861939, 45654848,
-    44768283, 64801798, 0, 100000000, 5371688033⟩))
-  (.step (.planar
-    ⟨true, 2, 1, 13, 1, 3, 10,
-    1, 130070022, 0, 102694319, 44059431, 45845314,
-    44962149, 64882416, 0, 100000000, 5621793638⟩)))
-  (.seq (.step (.split 4 3125312))
-  (.step (.split 3 1875186)))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨true, 2, 1, 5, 2, 3, 10,
-    1, 126758069, 0, 101767918, 42601359, 44649531,
-    43638217, 64039007, 0, 100000000, 5115106244⟩))
-  (.step (.split 0 95352500)))
-  (.seq (.step (.planar
-    ⟨true, 2, 1, 13, 2, 10, 10,
-    1, 132162870, 0, 102469453, 42601359, 44453942,
-    43538444, 64441098, 0, 100000000, 5105697027⟩))
-  (.step (.planar
-    ⟨true, 2, 1, 13, 2, 10, 10,
-    1, 132162870, 0, 107015640, 42804667, 44649531,
-    43737762, 64494908, 0, 100000000, 5346065001⟩))))
-  (.seq (.seq (.step (.split 3 1875186))
-  (.step (.planar
-    ⟨true, 2, 1, 13, 2, 3, 5,
-    1, 133085109, 0, 97203429, 42601359, 44649531,
-    43638217, 64349196, 0, 100000000, 5469055440⟩)))
-  (.seq (.step (.split 2 87186218))
-  (.seq (.step (.planar
-    ⟨true, 2, 1, 13, 1, 3, 10,
-    1, 130070022, 0, 100097190, 43237372, 44649531,
-    43949039, 65043213, 0, 100000000, 5697658858⟩))
-  (.step (.planar
-    ⟨true, 2, 1, 13, 1, 3, 10,
-    1, 130070022, 0, 99850140, 42601359, 44036137,
-    43324601, 65189478, 0, 100000000, 5761990213⟩)))))))
-  (.seq (.seq (.seq (.seq (.step (.split 0 94995000))
-  (.step (.split 5 (-331502))))
-  (.seq (.step (.split 0 94637500))
-  (.step (.planar
-    ⟨false, 1, 2, 5, 1, 3, 10,
-    1, 149417986, 0, 84074281, 42601359, 45654148,
-    44158388, 65878547, 0, 100000000, 5737469781⟩))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 1, 2, 5, 1, 3, 10,
-    1, 149417986, 0, 87209012, 42805414, 45845314,
-    44355641, 66068706, 0, 100000000, 5967411440⟩))
-  (.step (.split 2 86873686)))
-  (.seq (.step (.split 4 3125312))
-  (.step (.split 3 1875186)))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨true, 1, 2, 5, 2, 3, 10,
-    1, 126758069, 0, 86994450, 43861939, 45845314,
-    44865321, 64009520, 0, 100000000, 5137061614⟩))
-  (.step (.split 0 94637500)))
-  (.seq (.step (.planar
-    ⟨false, 1, 2, 5, 1, 3, 10,
-    1, 149417986, 0, 87379952, 43861939, 45654148,
-    44767926, 64328017, 0, 100000000, 5117986088⟩))
-  (.step (.planar
-    ⟨true, 1, 2, 5, 1, 3, 10,
-    1, 149417986, 0, 90676564, 44060156, 45845314,
-    44962505, 64364843, 0, 100000000, 5316141559⟩))))
-  (.seq (.seq (.step (.split 3 1875186))
-  (.step (.planar
-    ⟨false, 1, 2, 5, 1, 3, 10,
-    1, 149417986, 0, 82633968, 43861939, 45845314,
-    44865321, 64259902, 0, 100000000, 5537383787⟩)))
-  (.seq (.step (.split 1 95352500))
-  (.seq (.step (.planar
-    ⟨false, 1, 2, 13, 1, 3, 10,
-    1, 157381484, 0, 86626549, 43861939, 45654848,
-    44768283, 64826505, 0, 100000000, 5428852850⟩))
-  (.step (.planar
-    ⟨true, 1, 2, 13, 1, 3, 10,
-    1, 130070022, 0, 82368911, 44059431, 45845314,
-    44962149, 64940515, 0, 100000000, 5754162845⟩))))))))
-  (.seq (.seq (.seq (.seq (.seq (.step (.split 4 3125312))
-  (.step (.split 3 1875186)))
-  (.seq (.step (.planar
-    ⟨true, 1, 2, 5, 2, 3, 10,
-    1, 126758069, 0, 86615934, 42601359, 44649531,
-    43638217, 64052182, 0, 100000000, 5199595696⟩))
-  (.step (.split 2 87186218))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 1, 2, 13, 2, 10, 10,
-    1, 132162870, 0, 88789080, 43237372, 44649531,
-    43949039, 64455122, 0, 100000000, 5369209745⟩))
-  (.step (.planar
-    ⟨true, 1, 2, 13, 2, 10, 10,
-    1, 132162870, 0, 88647862, 42601359, 44036137,
-    43324601, 64535911, 0, 100000000, 5413636912⟩)))
-  (.seq (.step (.split 5 (-200654)))
-  (.step (.planar
-    ⟨false, 1, 2, 13, 2, 3, 10,
-    1, 130739818, 0, 82860637, 42601359, 44649531,
-    43638217, 64343520, 0, 100000000, 5831126832⟩)))))
-  (.seq (.seq (.seq (.step (.split 3 1875186))
-  (.step (.split 0 94637500)))
-  (.seq (.step (.planar
-    ⟨true, 1, 2, 13, 2, 3, 10,
-    1, 130739818, 0, 80511149, 42601359, 44453223,
-    43538077, 64342038, 0, 100000000, 5436147598⟩))
-  (.step (.planar
-    ⟨true, 1, 2, 13, 2, 3, 10,
-    1, 130739818, 0, 83496888, 42805414, 44649531,
-    43738127, 64373609, 0, 100000000, 5628646610⟩))))
-  (.seq (.seq (.step (.split 3 2187718))
-  (.step (.planar
-    ⟨true, 1, 2, 13, 2, 3, 10,
-    1, 130739818, 0, 83382218, 42601359, 44649531,
-    43638217, 64778565, 0, 100000000, 5766586935⟩)))
-  (.seq (.step (.planar
-    ⟨true, 1, 2, 13, 1, 3, 10,
-    1, 130070022, 0, 84587252, 42601359, 44649531,
-    43638217, 65270000, 0, 100000000, 5915089089⟩))
-  (.seq (.step (.split 4 3125312))
-  (.step (.split 5 (-331502))))))))
-  (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨false, 2, 2, 5, 2, 3, 10,
-    1, 129571189, 0, 94863320, 43008501, 46225275,
-    44649886, 66153281, 0, 100000000, 6045745904⟩))
-  (.step (.split 3 1875186)))
-  (.seq (.step (.split 2 86873686))
-  (.step (.planar
-    ⟨true, 2, 2, 5, 2, 3, 10,
-    1, 64785595, 64785595, 93904225, 44257486, 46225275,
-    45252804, 64079469, 0, 100000000, 5571916989⟩))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 2, 2, 5, 2, 3, 10,
-    1, 64785595, 64785595, 93531319, 43008501, 45039581,
-    44036499, 64098064, 0, 100000000, 5637404929⟩))
-  (.step (.split 2 86873686)))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 5, 1, 3, 10,
-    1, 128901393, 0, 96377033, 44257486, 46225275,
-    45252804, 64481216, 0, 100000000, 5812185583⟩))
-  (.step (.planar
-    ⟨true, 2, 2, 13, 2, 10, 10,
-    1, 134975990, 0, 96146116, 43008501, 45039581,
-    44036499, 64654659, 0, 100000000, 5908786932⟩)))))
-  (.seq (.seq (.seq (.step (.split 5 (-331502)))
-  (.step (.planar
-    ⟨false, 2, 2, 5, 1, 3, 10,
-    1, 128901393, 0, 90051744, 43008501, 46225275,
-    44649886, 66180535, 0, 100000000, 6520645258⟩)))
-  (.seq (.step (.split 3 1875186))
-  (.step (.split 2 86873686))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 2, 2, 5, 1, 3, 10,
-    1, 64450697, 64450697, 89295696, 44257486, 46225275,
-    45252804, 64332149, 0, 100000000, 5995876256⟩))
-  (.step (.planar
-    ⟨false, 2, 2, 13, 2, 3, 5,
-    1, 135898230, 0, 88622233, 43008501, 45039581,
-    44036499, 64481161, 0, 100000000, 6113949851⟩)))
-  (.seq (.step (.split 4 3437842))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 13, 1, 3, 10,
-    1, 132883143, 0, 92720156, 43008501, 46225275,
-    44649886, 65015616, 0, 100000000, 6150266213⟩))
-  (.step (.planar
-    ⟨true, 2, 2, 13, 1, 3, 10,
-    1, 132883143, 0, 89961673, 43008501, 46225275,
-    44649886, 65488077, 0, 100000000, 6452418667⟩)))))))))
-
-private theorem leafCert_45 : Certified1 leafBox_45 :=
-  ⟨leafProg_45, by decide⟩
+private theorem leafCert_45 : Certified leafBox_45 :=
+  .of_steps []
+    [.split 3, .split 1, .split 0, .split 2, .schur true, .split 5, .clamp,
+     .ext .det 1 1 5 2 3 5 12629 0 9036, .split 4, .int .det 1 1 5 2 3 5 12629 0 9235,
+     .int .det 1 1 5 2 3 5 12629 0 8812, .split 4, .split 5, .ext .det 2 1 5 2 3 5 12910 0 9965,
+     .split 4, .int .det 2 1 5 2 3 10 12676 0 10057, .int .det 2 1 5 2 3 5 12910 0 9867, .split 4,
+     .split 2, .int .det 2 1 5 2 3 5 12910 0 9682, .int .det 2 1 5 2 3 5 6455 6455 9618,
+     .int .det 2 1 5 2 3 5 12910 0 9408, .split 5, .split 2, .ext .det 1 2 5 2 3 5 12910 0 8639,
+     .ext .det 1 2 5 2 3 5 12910 0 8579, .split 4, .split 3, .int .det 1 2 5 2 3 5 12910 0 8797,
+     .split 2, .int .det 1 2 5 2 3 10 12676 0 8887, .int .det 1 2 5 2 3 5 12910 0 8842, .split 4,
+     .int .det 1 2 5 2 3 5 12910 0 8494, .int .det 1 2 5 2 3 5 12910 0 8238, .split 1, .split 0,
+     .split 2, .schur true, .split 5, .clamp, .ext .det 1 1 5 2 3 10 15076 0 9326, .split 4,
+     .split 3, .int .det 1 1 5 2 3 10 15076 0 9426, .split 2, .int .det 1 1 13 2 3 10 12793 0 9665,
+     .int .det 1 1 13 2 10 10 12935 0 9654, .split 5, .ext .det 1 1 13 2 3 10 15872 0 9094,
+     .split 3, .split 0, .ext .det 1 1 13 2 3 10 7936 7936 8835,
+     .int .det 1 1 13 2 3 10 12793 0 9161, .split 3, .int .det 1 1 13 2 3 10 12793 0 9152,
+     .ext .det 1 1 13 1 3 10 15738 0 9287, .split 5, .split 0, .ext .det 2 1 5 1 3 10 14942 0 9903,
+     .ext .det 2 1 5 1 3 10 14942 0 10331, .split 2, .split 4, .split 3,
+     .int .det 2 1 5 2 3 10 12676 0 10210, .split 0, .int .det 2 1 5 1 3 10 7471 7471 10265,
+     .int .det 2 1 5 1 3 10 12609 0 10717, .split 3, .int .det 2 1 5 1 3 10 7471 7471 9781,
+     .split 0, .ext .det 2 1 13 1 3 10 15738 0 9832, .int .det 2 1 13 1 3 10 13007 0 10269,
+     .split 4, .split 3, .int .det 2 1 5 2 3 10 12676 0 10177, .split 0,
+     .int .det 2 1 13 2 10 10 13216 0 10247, .int .det 2 1 13 2 10 10 13216 0 10702, .split 3,
+     .int .det 2 1 13 2 3 5 13309 0 9720, .split 2, .int .det 2 1 13 1 3 10 13007 0 10010,
+     .int .det 2 1 13 1 3 10 13007 0 9985, .split 0, .split 5, .split 0,
+     .ext .det 1 2 5 1 3 10 14942 0 8407, .ext .det 1 2 5 1 3 10 14942 0 8721, .split 2, .split 4,
+     .split 3, .int .det 1 2 5 2 3 10 12676 0 8699, .split 0, .ext .det 1 2 5 1 3 10 14942 0 8738,
+     .int .det 1 2 5 1 3 10 14942 0 9068, .split 3, .ext .det 1 2 5 1 3 10 14942 0 8263, .split 1,
+     .ext .det 1 2 13 1 3 10 15738 0 8663, .int .det 1 2 13 1 3 10 13007 0 8237, .split 4, .split 3,
+     .int .det 1 2 5 2 3 10 12676 0 8662, .split 2, .int .det 1 2 13 2 10 10 13216 0 8879,
+     .int .det 1 2 13 2 10 10 13216 0 8865, .split 5, .ext .det 1 2 13 2 3 10 13074 0 8286,
+     .split 3, .split 0, .int .det 1 2 13 2 3 10 13074 0 8051, .int .det 1 2 13 2 3 10 13074 0 8350,
+     .split 3, .int .det 1 2 13 2 3 10 13074 0 8338, .int .det 1 2 13 1 3 10 13007 0 8459, .split 4,
+     .split 5, .ext .det 2 2 5 2 3 10 12957 0 9486, .split 3, .split 2,
+     .int .det 2 2 5 2 3 10 6479 6479 9390, .int .det 2 2 5 2 3 10 6479 6479 9353, .split 2,
+     .int .det 2 2 5 1 3 10 12890 0 9638, .int .det 2 2 13 2 10 10 13498 0 9615, .split 5,
+     .ext .det 2 2 5 1 3 10 12890 0 9005, .split 3, .split 2, .int .det 2 2 5 1 3 10 6445 6445 8930,
+     .ext .det 2 2 13 2 3 5 13590 0 8862, .split 4, .int .det 2 2 13 1 3 10 13288 0 9272,
+     .int .det 2 2 13 1 3 10 13288 0 8996]
+    (by decide +kernel)
 
 private def leafBox_46 : BoxI :=
   ⟨94280000, 95710000, 94280000, 95710000, 86248624, 87498750,
    0, 2500250, 3750374, 5000500, (-1116588), (-69808)⟩
 
-private def leafProg_46 : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.seq (.step (.split 3 1250124))
-  (.step (.split 5 (-593198))))
-  (.seq (.step (.split 5 (-854892)))
-  (.seq (.step (.split 0 94995000))
-  (.step (.planar
-    ⟨false, 1, 1, 5, 1, 3, 5,
-    2, 154108568, 0, 76089772, 42191803, 45845314,
-    44060156, 89794614, 21779106, 81827051, 12748425269⟩)))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 2, 1, 5, 1, 3, 5,
-    2, 154108568, 0, 82223687, 42601359, 46225275,
-    44453939, 92689053, 23477576, 87141504, 15909131997⟩))
-  (.seq (.step (.split 0 94995000))
-  (.step (.planar
-    ⟨false, 1, 1, 5, 1, 2, 5,
-    2, 150976449, 0, 76089772, 42191803, 45845314,
-    44060156, 80713571, 11369340, 62650925, 9402217681⟩))))
-  (.seq (.step (.planar
-    ⟨false, 2, 1, 5, 1, 2, 5,
-    2, 150976449, 0, 82223687, 42601359, 46225275,
-    44453939, 82408816, 12374978, 66719938, 10477093304⟩))
-  (.seq (.step (.split 1 94995000))
-  (.step (.split 5 (-331502)))))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨false, 1, 1, 5, 1, 2, 5,
-    1, 150976449, 0, 83268137, 42191803, 45845314,
-    44060156, 69085759, 0, 100000000, 7104896606⟩))
-  (.step (.split 4 4375436)))
-  (.seq (.step (.split 0 94995000))
-  (.seq (.step (.planar
-    ⟨false, 1, 1, 5, 2, 2, 5,
-    1, 152316041, 0, 83288106, 42191803, 45463585,
-    43862303, 64682134, 0, 100000000, 5419994493⟩))
-  (.step (.split 2 86873686)))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 2, 1, 5, 2, 2, 5,
-    1, 127537300, 0, 90391706, 43861939, 45845314,
-    44865321, 64797305, 0, 100000000, 5721295677⟩))
-  (.seq (.step (.planar
-    ⟨false, 2, 1, 5, 2, 2, 5,
-    1, 63768650, 63768650, 89313616, 42601359, 44649531,
-    43638217, 64847136, 0, 100000000, 5844456503⟩))
-  (.step (.planar
-    ⟨false, 1, 1, 13, 1, 2, 5,
-    1, 158939948, 0, 79760045, 42191803, 45845314,
-    44060156, 65217034, 0, 100000000, 6707030305⟩))))
-  (.seq (.step (.split 4 4375436))
-  (.seq (.step (.split 5 (-331502)))
-  (.step (.planar
-    ⟨false, 1, 2, 5, 2, 2, 5,
-    1, 127537300, 0, 77923744, 42601359, 46225275,
-    44453939, 69195426, 0, 100000000, 7177547003⟩)))))))
-  (.seq (.seq (.seq (.seq (.step (.split 2 86873686))
-  (.step (.planar
-    ⟨false, 1, 2, 5, 2, 2, 5,
-    1, 127537300, 0, 78476434, 43861939, 46225275,
-    45059479, 65161794, 0, 100000000, 6580656556⟩)))
-  (.seq (.step (.planar
-    ⟨false, 1, 2, 5, 2, 2, 5,
-    1, 127537300, 0, 77333149, 42601359, 45039581,
-    43837810, 65247597, 0, 100000000, 6768044183⟩))
-  (.seq (.step (.split 5 (-331502)))
-  (.step (.planar
-    ⟨false, 1, 2, 5, 1, 2, 5,
-    1, 126867505, 0, 70592923, 42601359, 46225275,
-    44453939, 71825586, 0, 100000000, 8804509064⟩)))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 1, 2, 13, 1, 2, 5,
-    1, 130849254, 0, 70592923, 42601359, 46225275,
-    44453939, 65908989, 0, 100000000, 8079242009⟩))
-  (.seq (.step (.split 5 (-593198)))
-  (.step (.split 4 4375436))))
-  (.seq (.step (.split 5 (-854892)))
-  (.seq (.step (.planar
-    ⟨false, 1, 1, 13, 1, 3, 5,
-    2, 162072067, 0, 84980782, 42191803, 46225275,
-    44257485, 82141909, 12738810, 66102003, 9499285206⟩))
-  (.step (.planar
-    ⟨false, 1, 1, 13, 1, 3, 5,
-    1, 129602193, 0, 84980782, 42191803, 46225275,
-    44257485, 72322035, 0, 100000000, 8097497815⟩))))))
-  (.seq (.seq (.seq (.step (.split 3 1875186))
-  (.seq (.step (.planar
-    ⟨false, 1, 1, 13, 1, 3, 5,
-    2, 162072067, 0, 76915515, 42191803, 46225275,
-    44257485, 85320443, 5615692, 73053651, 11942054430⟩))
-  (.step (.planar
-    ⟨false, 1, 1, 13, 1, 3, 5,
-    2, 162072067, 0, 78872487, 42191803, 46225275,
-    44257485, 84882654, 0, 66672072, 11389403445⟩))))
-  (.seq (.step (.split 1 94995000))
-  (.seq (.step (.split 0 94995000))
-  (.step .clamp))))
-  (.seq (.seq (.step (.split 2 86873686))
-  (.seq (.step (.schur true))
-  (.step (.split 4 4375436))))
-  (.seq (.step (.split 3 1875186))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 1, 1, 13, 1, 3, 5,
-    1, 129602193, 0, 84459117, 42191803, 44257489,
-    43237744, 64748024, 0, 100000000, 5549649350⟩))))))))
-  (.seq (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨false, 1, 1, 13, 1, 3, 5,
-    1, 162072067, 0, 86552049, 42191803, 44257489,
-    43237744, 66005381, 0, 100000000, 5850354594⟩))
-  (.step (.planar
-    ⟨false, 1, 1, 13, 1, 3, 5,
-    1, 162072067, 0, 78442815, 42191803, 44257489,
-    43237744, 67914769, 0, 100000000, 6819150517⟩)))
-  (.seq (.step (.split 5 (-331502)))
-  (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 1, 3, 5,
-    1, 162072067, 0, 89737027, 42601359, 45845314,
-    44257124, 66254541, 0, 100000000, 7188851547⟩))
-  (.step (.split 4 4375436)))))
-  (.seq (.seq (.step (.split 5 (-200654)))
-  (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 1, 3, 5,
-    1, 132415313, 0, 93073337, 42601359, 45845314,
-    44257124, 64979031, 0, 100000000, 6252320628⟩))
-  (.step (.split 2 86873686))))
-  (.seq (.step (.split 3 1875186))
-  (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 1, 3, 10,
-    1, 65035011, 65035011, 92409110, 43861939, 45845314,
-    44865321, 64642873, 0, 100000000, 5849854063⟩))
-  (.step (.planar
-    ⟨false, 2, 1, 13, 1, 3, 10,
-    1, 130070022, 0, 94888836, 43861939, 45845314,
-    44865321, 65813077, 0, 100000000, 6178610223⟩))))))
-  (.seq (.seq (.seq (.step (.split 3 1875186))
-  (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 1, 3, 5,
-    1, 66207657, 66207657, 91425727, 42601359, 44649531,
-    43638217, 64869575, 0, 100000000, 6001812822⟩))
-  (.step (.split 0 95352500))))
-  (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 1, 3, 10,
-    1, 130070022, 0, 91996452, 42601359, 44453942,
-    43538444, 66071133, 0, 100000000, 6063613557⟩))
-  (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 1, 3, 10,
-    1, 65035011, 65035011, 96201601, 42804667, 44649531,
-    43737762, 66239637, 0, 100000000, 6346935995⟩))
-  (.step (.split 2 86873686)))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 1, 2, 5,
-    1, 130849254, 0, 86706329, 43861939, 45845314,
-    44865321, 67424008, 0, 100000000, 7049774403⟩))
-  (.seq (.step (.split 0 95352500))
-  (.step (.planar
-    ⟨false, 2, 1, 13, 1, 3, 5,
-    1, 132415313, 0, 83411019, 42601359, 44453942,
-    43538444, 67995748, 0, 100000000, 7036846399⟩))))
-  (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 1, 3, 5,
-    1, 66207657, 66207657, 87224678, 42804667, 44649531,
-    43737762, 68294219, 0, 100000000, 7363498741⟩))
-  (.seq (.step (.split 4 4375436))
-  (.step (.split 5 (-331502))))))))
-  (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨false, 1, 2, 13, 1, 3, 5,
-    1, 132415313, 0, 80462147, 42601359, 46225275,
-    44453939, 66416446, 0, 100000000, 7355128635⟩))
-  (.step (.split 2 86873686)))
-  (.seq (.step (.split 3 1875186))
-  (.seq (.step (.planar
-    ⟨false, 1, 2, 13, 1, 3, 5,
-    1, 132415313, 0, 80080374, 43861939, 46225275,
-    45059479, 64951417, 0, 100000000, 6723230337⟩))
-  (.step (.split 0 94995000)))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 1, 2, 13, 1, 3, 10,
-    1, 157381484, 0, 78839184, 43861939, 45845314,
-    44865321, 66025957, 0, 100000000, 6482173418⟩))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 1, 3, 10,
-    1, 66441571, 66441571, 85627098, 44257486, 46225275,
-    45252804, 66345124, 0, 100000000, 7061189058⟩))
-  (.step (.split 3 1875186))))
-  (.seq (.step (.planar
-    ⟨false, 1, 2, 13, 1, 3, 5,
-    1, 132415313, 0, 79006701, 42601359, 45039581,
-    43837810, 65277944, 0, 100000000, 6951152110⟩))
-  (.seq (.step (.split 1 95352500))
-  (.step (.planar
-    ⟨false, 1, 2, 6, 1, 3, 5,
-    1, 132415313, 0, 83402718, 42601359, 44844980,
-    43738310, 66721840, 0, 100000000, 6853818024⟩))))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨false, 1, 2, 6, 1, 3, 5,
-    1, 132415313, 0, 78647604, 42804667, 45039581,
-    43937085, 67137264, 0, 100000000, 7396053188⟩))
-  (.seq (.step (.split 5 (-331502)))
-  (.step (.planar
-    ⟨false, 1, 2, 13, 1, 3, 5,
-    1, 132415313, 0, 72892521, 42601359, 46225275,
-    44453939, 66969429, 0, 100000000, 8764851202⟩))))
-  (.seq (.step (.split 5 (-200654)))
-  (.seq (.step (.planar
-    ⟨false, 1, 2, 13, 1, 3, 5,
-    1, 132415313, 0, 72892521, 42601359, 46225275,
-    44453939, 67571677, 0, 100000000, 8843672472⟩))
-  (.step (.split 2 86873686)))))
-  (.seq (.seq (.step (.split 0 94995000))
-  (.seq (.step (.planar
-    ⟨false, 1, 2, 13, 1, 2, 5,
-    1, 79469974, 79469974, 70758173, 43861939, 45845314,
-    44865321, 68187647, 0, 100000000, 7753102832⟩))
-  (.step (.planar
-    ⟨false, 2, 2, 13, 1, 2, 5,
-    1, 133662374, 0, 76915158, 44257486, 46225275,
-    45252804, 68779038, 0, 100000000, 8431691216⟩))))
-  (.seq (.step (.split 4 4687968))
-  (.seq (.step (.planar
-    ⟨false, 1, 2, 13, 1, 3, 5,
-    1, 66207657, 66207657, 74211306, 42601359, 45039581,
-    43837810, 68708391, 0, 100000000, 8191769441⟩))
-  (.step (.planar
-    ⟨false, 1, 2, 13, 1, 3, 5,
-    1, 66207657, 66207657, 69760196, 42601359, 45039581,
-    43837810, 71055351, 0, 100000000, 9299610030⟩))))))))
-
-private theorem leafCert_46 : Certified1 leafBox_46 :=
-  ⟨leafProg_46, by decide⟩
+private theorem leafCert_46 : Certified leafBox_46 :=
+  .of_steps []
+    [.split 3, .split 5, .split 5, .split 0, .ext .corr 1 1 5 1 3 5 15411 0 7609,
+     .ext .corr 2 1 5 1 3 5 15411 0 8222, .split 0, .ext .corr 1 1 5 1 2 5 15098 0 7609,
+     .ext .corr 2 1 5 1 2 5 15098 0 8222, .split 1, .split 5, .ext .det 1 1 5 1 2 5 15098 0 8327,
+     .split 4, .split 0, .ext .det 1 1 5 2 2 5 15232 0 8329, .split 2,
+     .ext .det 2 1 5 2 2 5 12754 0 9039, .ext .det 2 1 5 2 2 5 6377 6377 8931,
+     .ext .det 1 1 13 1 2 5 15894 0 7976, .split 4, .split 5, .ext .det 1 2 5 2 2 5 12754 0 7792,
+     .split 2, .ext .det 1 2 5 2 2 5 12754 0 7848, .ext .det 1 2 5 2 2 5 12754 0 7733, .split 5,
+     .ext .det 1 2 5 1 2 5 12687 0 7059, .ext .det 1 2 13 1 2 5 13085 0 7059, .split 5, .split 4,
+     .split 5, .ext .corr 1 1 13 1 3 5 16207 0 8498, .ext .det 1 1 13 1 3 5 12960 0 8498, .split 3,
+     .ext .corr 1 1 13 1 3 5 16207 0 7692, .ext .corr 1 1 13 1 3 5 16207 0 7887, .split 1, .split 0,
+     .clamp, .split 2, .schur true, .split 4, .split 3, .clamp, .ext .det 1 1 13 1 3 5 12960 0 8446,
+     .ext .det 1 1 13 1 3 5 16207 0 8655, .ext .det 1 1 13 1 3 5 16207 0 7844, .split 5,
+     .ext .det 2 1 13 1 3 5 16207 0 8974, .split 4, .split 5, .ext .det 2 1 13 1 3 5 13242 0 9307,
+     .split 2, .split 3, .ext .det 2 1 13 1 3 10 6504 6504 9241,
+     .ext .det 2 1 13 1 3 10 13007 0 9489, .split 3, .ext .det 2 1 13 1 3 5 6621 6621 9143,
+     .split 0, .ext .det 2 1 13 1 3 10 13007 0 9200, .ext .det 2 1 13 1 3 10 6504 6504 9620,
+     .split 2, .ext .det 2 1 13 1 2 5 13085 0 8671, .split 0, .ext .det 2 1 13 1 3 5 13242 0 8341,
+     .ext .det 2 1 13 1 3 5 6621 6621 8722, .split 4, .split 5, .ext .det 1 2 13 1 3 5 13242 0 8046,
+     .split 2, .split 3, .ext .det 1 2 13 1 3 5 13242 0 8008, .split 0,
+     .ext .det 1 2 13 1 3 10 15738 0 7884, .ext .det 2 2 13 1 3 10 6644 6644 8563, .split 3,
+     .ext .det 1 2 13 1 3 5 13242 0 7901, .split 1, .ext .det 1 2 6 1 3 5 13242 0 8340,
+     .ext .det 1 2 6 1 3 5 13242 0 7865, .split 5, .ext .det 1 2 13 1 3 5 13242 0 7289, .split 5,
+     .ext .det 1 2 13 1 3 5 13242 0 7289, .split 2, .split 0, .ext .det 1 2 13 1 2 5 7947 7947 7076,
+     .ext .det 2 2 13 1 2 5 13366 0 7692, .split 4, .ext .det 1 2 13 1 3 5 6621 6621 7421,
+     .ext .det 1 2 13 1 3 5 6621 6621 6976]
+    (by decide +kernel)
 
 private def leafBox_47 : BoxI :=
   ⟨94280000, 95710000, 94280000, 94995000, 84998500, 86248624,
    0, 2500250, 2500250, 3750374, (-69808), 887568⟩
 
-private def leafProg_47 : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.step .clamp)
-  (.step (.split 0 94995000)))
-  (.seq (.step (.schur false))
-  (.step (.split 2 85623562))))
-  (.seq (.seq (.step (.schur false))
-  (.step (.split 1 94637500)))
-  (.seq (.step (.schur false))
-  (.step (.split 0 95352500)))))
-  (.seq (.seq (.seq (.step (.schur false))
-  (.step (.split 2 85936092)))
-  (.seq (.step (.schur false))
-  (.step (.split 1 94816250))))
-  (.seq (.seq (.step (.schur false))
-  (.step (.split 0 95531250)))
-  (.seq (.step (.schur false))
-  (.step .clamp)))))
-  (.seq (.seq (.seq (.seq (.step (.split 2 86092358))
-  (.step .clamp))
-  (.seq (.step .empty)
-  (.step (.split 3 1250124))))
-  (.seq (.seq (.step (.split 4 3125312))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨true, 2, 1, 5, 2, 2, 10,
-    1, 62596005, 62596005, 100221427, 45654583, 46138095,
-    45897021, 64123341, 0, 100000000, 4892916027⟩))
-  (.step (.planar
-    ⟨false, 2, 1, 5, 2, 2, 10,
-    1, 62596005, 62596005, 95979116, 45654583, 46138095,
-    45897021, 64367971, 0, 100000000, 5172329229⟩)))))
-  (.seq (.seq (.seq (.step .clamp)
-  (.step (.split 4 3125312)))
-  (.seq (.step .clamp)
-  (.step (.split 3 1875186))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 2, 1, 5, 2, 3, 10,
-    1, 63379034, 63379034, 102494240, 45654583, 46138095,
-    45897021, 64446746, 0, 100000000, 5030145450⟩))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨true, 2, 1, 5, 1, 3, 10,
-    1, 63044136, 63044136, 105291235, 45654583, 46138095,
-    45897021, 64974397, 0, 100000000, 5244306463⟩))
-  (.step (.planar
-    ⟨true, 2, 1, 5, 1, 3, 10,
-    1, 74708993, 74708993, 99356614, 45654583, 46138095,
-    45897021, 65775652, 0, 100000000, 5590694096⟩))))))
-
-private theorem leafCert_47 : Certified1 leafBox_47 :=
-  ⟨leafProg_47, by decide⟩
+private theorem leafCert_47 : Certified leafBox_47 :=
+  .of_steps []
+    [.clamp, .split 0, .schur false, .split 2, .schur false, .split 1, .schur false, .split 0,
+     .schur false, .split 2, .schur false, .split 1, .schur false, .split 0, .schur false, .clamp,
+     .split 2, .clamp, .empty, .split 3, .split 4, .clamp, .int .det 2 1 5 2 2 10 6260 6260 10022,
+     .ext .det 2 1 5 2 2 10 6260 6260 9598, .clamp, .split 4, .clamp, .split 3,
+     .int .det 2 1 5 2 3 10 6338 6338 10249, .clamp, .int .det 2 1 5 1 3 10 6304 6304 10529,
+     .int .det 2 1 5 1 3 10 7471 7471 9936]
+    (by decide +kernel)
 
 private def leafBox_48 : BoxI :=
   ⟨94280000, 95710000, 94995000, 95710000, 84998500, 86248624,
    0, 2500250, 2500250, 3750374, (-69808), 887568⟩
 
-private def leafProg_48 : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.seq (.step (.split 0 94995000))
-  (.step .clamp))
-  (.seq (.step (.split 2 85623562))
-  (.seq (.step (.schur false))
-  (.step (.split 0 94637500)))))
-  (.seq (.seq (.step (.schur false))
-  (.seq (.step (.split 1 95352500))
-  (.step (.schur false))))
-  (.seq (.step (.split 2 85936092))
-  (.seq (.step (.schur false))
-  (.step (.split 0 94816250))))))
-  (.seq (.seq (.seq (.step (.schur false))
-  (.step .clamp))
-  (.seq (.step (.split 1 95531250))
-  (.seq (.step (.schur false))
-  (.step (.split 2 86092358)))))
-  (.seq (.seq (.step .clamp)
-  (.seq (.step .empty)
-  (.step (.split 3 1250124))))
-  (.seq (.step (.split 4 3125312))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 1, 2, 5, 2, 2, 10,
-    1, 62596005, 62596005, 84884727, 45654583, 46138095,
-    45897021, 64139819, 0, 100000000, 4977465759⟩)))))))
-  (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨false, 1, 2, 5, 2, 2, 10,
-    1, 62596005, 62596005, 80548919, 45654583, 46138095,
-    45897021, 64410526, 0, 100000000, 5327370017⟩))
-  (.step .clamp))
-  (.seq (.step (.split 4 3125312))
-  (.seq (.step .clamp)
-  (.step (.split 3 1875186)))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 1, 2, 5, 2, 3, 10,
-    1, 63379034, 63379034, 86523424, 45654583, 46138095,
-    45897021, 64468248, 0, 100000000, 5099850858⟩))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨true, 1, 2, 5, 1, 3, 10,
-    1, 63044136, 63044136, 88517693, 45654583, 46138095,
-    45897021, 64998043, 0, 100000000, 5288415090⟩))))
-  (.seq (.step (.planar
-    ⟨true, 1, 2, 5, 1, 3, 10,
-    1, 74708993, 74708993, 82955235, 45654583, 46138095,
-    45897021, 65867777, 0, 100000000, 5711675260⟩))
-  (.seq (.step (.split 5 402772))
-  (.step (.split 3 1250124))))))
-  (.seq (.seq (.seq (.step (.split 4 3125312))
-  (.seq (.step (.split 5 166482))
-  (.step (.split 3 625062))))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 10, 2, 2, 10,
-    1, 71467438, 71467438, 92252412, 45463582, 48485628,
-    47002717, 64217888, 0, 100000000, 5332821408⟩))
-  (.seq (.step (.split 2 85623562))
-  (.step (.planar
-    ⟨true, 2, 2, 10, 2, 2, 10,
-    1, 71467438, 71467438, 93122768, 46630120, 48485628,
-    47567613, 64607945, 0, 100000000, 5395247155⟩)))))
-  (.seq (.seq (.step (.split 0 95352500))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 5, 2, 2, 10,
-    1, 73812729, 73812729, 90967032, 45463582, 47188084,
-    46334738, 64596403, 0, 100000000, 5214986459⟩))
-  (.step (.planar
-    ⟨true, 2, 2, 5, 2, 2, 10,
-    1, 64002565, 64002565, 94663973, 45654845, 47373060,
-    46522764, 64668765, 0, 100000000, 5434541836⟩))))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 5, 2, 2, 10,
-    1, 0, 147625458, 92511139, 45463582, 48485628,
-    47002717, 66806358, 0, 100000000, 5621527145⟩))
-  (.seq (.step (.split 5 166482))
-  (.step (.split 3 625062))))))))
-  (.seq (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨true, 2, 2, 5, 2, 2, 10,
-    1, 64002565, 64002565, 88123561, 45463582, 48485628,
-    47002717, 64383901, 0, 100000000, 5702381327⟩))
-  (.step (.planar
-    ⟨true, 2, 2, 5, 1, 2, 10,
-    1, 73142933, 73142933, 88787280, 45463582, 48485628,
-    47002717, 65071585, 0, 100000000, 5840069521⟩)))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 5, 2, 2, 10,
-    1, 0, 147625458, 88370707, 45463582, 48485628,
-    47002717, 67746947, 0, 100000000, 6080179004⟩))
-  (.seq (.step (.split 4 3125312))
-  (.step (.split 5 166482)))))
-  (.seq (.seq (.step (.split 3 1875186))
-  (.seq (.step (.split 2 85623562))
-  (.step (.planar
-    ⟨true, 2, 2, 5, 1, 2, 3,
-    1, 71719882, 71719882, 94528187, 46630120, 48485628,
-    47567613, 65199681, 0, 100000000, 5563890462⟩))))
-  (.seq (.step (.split 3 1562654))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 5, 2, 3, 10,
-    1, 64785595, 64785595, 93789764, 45463582, 47373060,
-    46428846, 64982178, 0, 100000000, 5523850308⟩))
-  (.step (.planar
-    ⟨true, 2, 2, 5, 1, 3, 10,
-    1, 64450697, 64450697, 94732802, 45463582, 47373060,
-    46428846, 65342332, 0, 100000000, 5625439505⟩))))))
-  (.seq (.seq (.seq (.step (.split 5 48336))
-  (.seq (.step (.split 4 2812780))
-  (.step (.planar
-    ⟨true, 2, 2, 5, 1, 3, 3,
-    1, 73285941, 73285941, 97594226, 45463582, 48485628,
-    47002717, 64832529, 0, 100000000, 5628468294⟩))))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 5, 1, 3, 3,
-    1, 73285941, 73285941, 95690162, 45463582, 48485628,
-    47002717, 65147284, 0, 100000000, 5801709552⟩))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 5, 1, 3, 3,
-    1, 0, 146571882, 96673320, 45463582, 48485628,
-    47002717, 66301060, 0, 100000000, 5904459433⟩))
-  (.step (.split 3 1875186)))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 2, 2, 5, 1, 3, 10,
-    1, 0, 128901393, 94385301, 45463582, 48485628,
-    47002717, 68092478, 0, 100000000, 5862204544⟩))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 5, 1, 3, 3,
-    1, 0, 146571882, 96673320, 45463582, 48485628,
-    47002717, 69911289, 0, 100000000, 6225969385⟩))
-  (.step (.split 5 166482))))
-  (.seq (.step (.split 3 1875186))
-  (.seq (.step (.split 3 1562654))
-  (.step (.planar
-    ⟨true, 2, 2, 5, 1, 2, 10,
-    1, 73142933, 73142933, 89746531, 45463582, 48485628,
-    47002717, 65536204, 0, 100000000, 5941654228⟩)))))))
-  (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨true, 2, 2, 5, 1, 2, 10,
-    1, 73142933, 73142933, 90625822, 45463582, 48485628,
-    47002717, 66098520, 0, 100000000, 6069194838⟩))
-  (.step (.split 4 3437842)))
-  (.seq (.step (.split 2 85623562))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 5, 1, 3, 3,
-    1, 73285941, 73285941, 93702414, 46630120, 48485628,
-    47567613, 66547825, 0, 100000000, 6028911637⟩))
-  (.step (.planar
-    ⟨true, 2, 2, 5, 1, 3, 10,
-    1, 64450697, 64450697, 93345243, 45463582, 47373060,
-    46428846, 66886273, 0, 100000000, 6136355237⟩)))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 2, 2, 5, 1, 3, 10,
-    1, 74708993, 74708993, 91092702, 45463582, 48485628,
-    47002717, 67626898, 0, 100000000, 6423202434⟩))
-  (.seq (.step (.split 3 1875186))
-  (.step (.planar
-    ⟨false, 2, 2, 5, 1, 2, 10,
-    1, 0, 146285867, 90160990, 45463582, 48485628,
-    47002717, 69698495, 0, 100000000, 6399746064⟩))))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 5, 1, 3, 10,
-    1, 0, 149417986, 92346606, 45463582, 48485628,
-    47002717, 72579509, 0, 100000000, 6893601468⟩))
-  (.seq (.step (.split 2 85623562))
-  (.step (.schur false))))))
-  (.seq (.seq (.seq (.step (.split 0 95352500))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 2, 2, 5, 2, 2, 10,
-    1, 0, 147625458, 89578466, 45463582, 47188084,
-    46334738, 73766428, 0, 100000000, 6689748957⟩))))
-  (.seq (.step (.split 1 95352500))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 2, 2, 5, 2, 2, 10,
-    1, 0, 147625458, 95446207, 45654845, 47188084,
-    46428760, 73341333, 0, 100000000, 6562210988⟩)))))
-  (.seq (.seq (.step (.split 5 637288))
-  (.seq (.step (.split 4 3125312))
-  (.step (.planar
-    ⟨false, 2, 2, 5, 2, 2, 10,
-    1, 0, 147625458, 93167151, 45845660, 47373060,
-    46616578, 75708368, 0, 100000000, 6717766763⟩))))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 5, 2, 2, 10,
-    2, 0, 147625458, 88701091, 45845660, 47373060,
-    46616578, 80259797, 19173776, 61494574, 7629587537⟩))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 2, 2, 5, 2, 2, 10,
-    2, 0, 147625458, 91073084, 45845660, 47373060,
-    46616578, 86570722, 29185462, 75597000, 9190959073⟩))))))))
-
-private theorem leafCert_48 : Certified1 leafBox_48 :=
-  ⟨leafProg_48, by decide⟩
+private theorem leafCert_48 : Certified leafBox_48 :=
+  .of_steps []
+    [.split 0, .clamp, .split 2, .schur false, .split 0, .schur false, .split 1, .schur false,
+     .split 2, .schur false, .split 0, .schur false, .clamp, .split 1, .schur false, .split 2,
+     .clamp, .empty, .split 3, .split 4, .clamp, .int .det 1 2 5 2 2 10 6260 6260 8488,
+     .ext .det 1 2 5 2 2 10 6260 6260 8055, .clamp, .split 4, .clamp, .split 3,
+     .int .det 1 2 5 2 3 10 6338 6338 8652, .clamp, .int .det 1 2 5 1 3 10 6304 6304 8852,
+     .int .det 1 2 5 1 3 10 7471 7471 8296, .split 5, .split 3, .split 4, .split 5, .split 3,
+     .int .det 2 2 10 2 2 10 7147 7147 9225, .split 2, .int .det 2 2 10 2 2 10 7147 7147 9312,
+     .split 0, .int .det 2 2 5 2 2 10 7381 7381 9097, .int .det 2 2 5 2 2 10 6400 6400 9466,
+     .ext .det 2 2 5 2 2 10 0 14763 9251, .split 5, .split 3, .int .det 2 2 5 2 2 10 6400 6400 8812,
+     .int .det 2 2 5 1 2 10 7314 7314 8879, .ext .det 2 2 5 2 2 10 0 14763 8837, .split 4, .split 5,
+     .split 3, .split 2, .int .det 2 2 5 1 2 3 7172 7172 9453, .split 3,
+     .int .det 2 2 5 2 3 10 6479 6479 9379, .int .det 2 2 5 1 3 10 6445 6445 9473, .split 5,
+     .split 4, .int .det 2 2 5 1 3 3 7329 7329 9759, .int .det 2 2 5 1 3 3 7329 7329 9569,
+     .int .det 2 2 5 1 3 3 0 14657 9667, .split 3, .int .det 2 2 5 1 3 10 0 12890 9439,
+     .ext .det 2 2 5 1 3 3 0 14657 9667, .split 5, .split 3, .split 3,
+     .int .det 2 2 5 1 2 10 7314 7314 8975, .int .det 2 2 5 1 2 10 7314 7314 9063, .split 4,
+     .split 2, .int .det 2 2 5 1 3 3 7329 7329 9370, .int .det 2 2 5 1 3 10 6445 6445 9335,
+     .int .det 2 2 5 1 3 10 7471 7471 9109, .split 3, .ext .det 2 2 5 1 2 10 0 14629 9016,
+     .ext .det 2 2 5 1 3 10 0 14942 9235, .split 2, .schur false, .split 0, .clamp,
+     .ext .det 2 2 5 2 2 10 0 14763 8958, .split 1, .clamp, .ext .det 2 2 5 2 2 10 0 14763 9545,
+     .split 5, .split 4, .ext .det 2 2 5 2 2 10 0 14763 9317, .ext .corr 2 2 5 2 2 10 0 14763 8870,
+     .clamp, .ext .corr 2 2 5 2 2 10 0 14763 9107]
+    (by decide +kernel)
 
 private def leafBox_49 : BoxI :=
   ⟨94280000, 95710000, 94280000, 95710000, 86248624, 87498750,
    0, 1250124, 2500250, 3750374, (-69808), 979682⟩
 
-private def leafProg_49 : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.seq (.step (.split 5 454936))
-  (.step (.split 1 94995000)))
-  (.seq (.step (.split 0 94995000))
-  (.seq (.step (.split 2 86873686))
-  (.step (.schur false)))))
-  (.seq (.seq (.step (.split 4 3125312))
-  (.seq (.step (.split 3 625062))
-  (.step (.planar
-    ⟨true, 1, 1, 5, 3, 3, 5,
-    1, 63928149, 63928149, 92087091, 42191803, 44257489,
-    43237744, 65740067, 0, 100000000, 4673713709⟩))))
-  (.seq (.step (.split 4 2812780))
-  (.seq (.step (.split 0 94637500))
-  (.step .clamp)))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨false, 1, 1, 5, 2, 3, 10,
-    1, 75378789, 75378789, 92119420, 42191803, 44060159,
-    43137045, 64016248, 0, 100000000, 4338813341⟩))
-  (.seq (.step (.planar
-    ⟨true, 1, 1, 5, 2, 3, 10,
-    1, 75378789, 75378789, 95362429, 42397075, 44257489,
-    43338209, 66309524, 0, 100000000, 4652068636⟩))
-  (.step (.planar
-    ⟨true, 1, 1, 5, 2, 3, 10,
-    1, 75378789, 75378789, 91828412, 42191803, 44257489,
-    43237744, 66664554, 0, 100000000, 4801979592⟩))))
-  (.seq (.step (.split 3 625062))
-  (.seq (.step (.planar
-    ⟨true, 1, 1, 5, 2, 2, 5,
-    1, 76158020, 76158020, 87863810, 42191803, 44257489,
-    43237744, 66216649, 0, 100000000, 5017276634⟩))
-  (.step (.split 4 3437842)))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 1, 1, 5, 2, 3, 5,
-    1, 77724080, 77724080, 89702847, 42191803, 44257489,
-    43237744, 67069954, 0, 100000000, 4975247527⟩))
-  (.seq (.step (.planar
-    ⟨true, 1, 1, 13, 2, 3, 5,
-    1, 65135994, 65135994, 87304976, 42191803, 44257489,
-    43237744, 67566220, 0, 100000000, 5187129478⟩))
-  (.step (.split 4 3125312))))
-  (.seq (.step (.split 5 192564))
-  (.seq (.step (.split 3 625062))
-  (.step (.split 2 86873686)))))))
-  (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨true, 2, 1, 5, 2, 2, 10,
-    1, 62596005, 62596005, 99561918, 43861939, 45845314,
-    44865321, 64259250, 0, 100000000, 4886952833⟩))
-  (.step (.planar
-    ⟨true, 2, 1, 5, 3, 3, 5,
-    1, 65334710, 65334710, 99094147, 42601359, 44649531,
-    43638217, 64296092, 0, 100000000, 4927663126⟩)))
-  (.seq (.step (.split 2 86873686))
-  (.seq (.step (.split 0 95352500))
-  (.step (.planar
-    ⟨true, 2, 1, 5, 2, 3, 10,
-    1, 75378789, 75378789, 98442831, 43861939, 45654848,
-    44768283, 64647447, 0, 100000000, 4783977164⟩)))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 2, 1, 5, 2, 3, 10,
-    1, 63379034, 63379034, 102445618, 44059431, 45845314,
-    44962149, 64722182, 0, 100000000, 4986306461⟩))
-  (.seq (.step (.split 0 95352500))
-  (.step (.planar
-    ⟨true, 2, 1, 5, 2, 3, 10,
-    1, 63379034, 63379034, 98020783, 42601359, 44453942,
-    43538444, 64732377, 0, 100000000, 4831312523⟩))))
-  (.seq (.step (.planar
-    ⟨true, 2, 1, 5, 2, 3, 10,
-    1, 63379034, 63379034, 102019198, 42804667, 44649531,
-    43737762, 64813042, 0, 100000000, 5035627204⟩))
-  (.seq (.step (.split 2 86873686))
-  (.step (.planar
-    ⟨false, 2, 1, 5, 2, 2, 10,
-    1, 0, 147625458, 99868565, 43861939, 45845314,
-    44865321, 66963301, 0, 100000000, 5165562144⟩))))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨false, 2, 1, 5, 2, 3, 10,
-    1, 0, 126758069, 99416882, 42601359, 44649531,
-    43638217, 67164124, 0, 100000000, 5225870218⟩))
-  (.seq (.step (.split 5 192564))
-  (.step (.split 3 625062))))
-  (.seq (.step (.planar
-    ⟨true, 2, 1, 5, 2, 2, 5,
-    1, 63768650, 63768650, 95028134, 42601359, 45845314,
-    44257124, 64479009, 0, 100000000, 5258207896⟩))
-  (.seq (.step (.split 2 86873686))
-  (.step (.planar
-    ⟨true, 2, 1, 5, 2, 2, 10,
-    1, 73812729, 73812729, 96173058, 43861939, 45845314,
-    44865321, 65118883, 0, 100000000, 5320127434⟩)))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 2, 1, 5, 2, 3, 5,
-    1, 64551680, 64551680, 95478369, 42601359, 44649531,
-    43638217, 65272322, 0, 100000000, 5403826724⟩))
-  (.seq (.step (.planar
-    ⟨true, 2, 1, 5, 2, 2, 5,
-    1, 0, 152316041, 95328972, 42601359, 45845314,
-    44257124, 68208677, 0, 100000000, 5646924394⟩))
-  (.step (.split 0 94995000))))
-  (.seq (.step (.split 4 3125312))
-  (.seq (.step (.split 5 192564))
-  (.step (.split 2 86873686))))))))
-  (.seq (.seq (.seq (.seq (.seq (.step (.split 3 625062))
-  (.step (.planar
-    ⟨true, 1, 2, 5, 2, 2, 10,
-    1, 73812729, 73812729, 85132643, 43861939, 45845314,
-    44865321, 64285063, 0, 100000000, 4991894752⟩)))
-  (.seq (.step (.split 4 2812780))
-  (.seq (.step (.planar
-    ⟨true, 1, 2, 5, 2, 3, 10,
-    1, 63379034, 63379034, 86651596, 43861939, 45845314,
-    44865321, 64613939, 0, 100000000, 4939129874⟩))
-  (.step (.planar
-    ⟨true, 1, 2, 5, 2, 3, 10,
-    1, 63379034, 63379034, 84765454, 43861939, 45845314,
-    44865321, 64777883, 0, 100000000, 5091317086⟩)))))
-  (.seq (.seq (.step (.split 4 2812780))
-  (.seq (.step (.planar
-    ⟨true, 1, 2, 5, 2, 3, 10,
-    1, 63379034, 63379034, 85857643, 42601359, 44649531,
-    43638217, 64691984, 0, 100000000, 4984571705⟩))
-  (.step (.planar
-    ⟨true, 1, 2, 5, 2, 3, 5,
-    1, 64551680, 64551680, 83861034, 42601359, 44649531,
-    43638217, 64877054, 0, 100000000, 5151081893⟩))))
-  (.seq (.step (.split 2 86873686))
-  (.seq (.step (.planar
-    ⟨false, 1, 2, 5, 2, 2, 10,
-    1, 0, 147625458, 85358850, 43861939, 45845314,
-    44865321, 67101006, 0, 100000000, 5273906581⟩))
-  (.step (.planar
-    ⟨false, 1, 2, 5, 2, 3, 10,
-    1, 0, 126758069, 84892932, 42601359, 44649531,
-    43638217, 67321292, 0, 100000000, 5345148480⟩))))))
-  (.seq (.seq (.seq (.step (.split 5 192564))
-  (.seq (.step (.split 2 86873686))
-  (.step (.split 3 625062))))
-  (.seq (.step (.planar
-    ⟨true, 1, 2, 5, 2, 2, 5,
-    1, 63768650, 63768650, 80865483, 43861939, 45845314,
-    44865321, 64477859, 0, 100000000, 5375955620⟩))
-  (.seq (.step (.planar
-    ⟨true, 1, 2, 5, 2, 2, 10,
-    1, 73812729, 73812729, 81442302, 43861939, 45845314,
-    44865321, 65219961, 0, 100000000, 5504235075⟩))
-  (.step (.split 4 3437842)))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 1, 2, 5, 2, 3, 5,
-    1, 64551680, 64551680, 81585291, 42601359, 44649531,
-    43638217, 65106068, 0, 100000000, 5355486602⟩))
-  (.seq (.step (.planar
-    ⟨true, 1, 2, 5, 2, 3, 5,
-    1, 64551680, 64551680, 79006298, 42601359, 44649531,
-    43638217, 65395984, 0, 100000000, 5609309307⟩))
-  (.step (.split 2 86873686))))
-  (.seq (.step (.planar
-    ⟨false, 1, 2, 5, 2, 2, 10,
-    1, 0, 147625458, 81080351, 43861939, 45845314,
-    44865321, 68187012, 0, 100000000, 5754639211⟩))
-  (.seq (.step (.planar
-    ⟨false, 1, 2, 5, 2, 2, 5,
-    1, 0, 127537300, 80335441, 42601359, 44649531,
-    43638217, 68582815, 0, 100000000, 5882658278⟩))
-  (.step (.split 4 3125312)))))))
-  (.seq (.seq (.seq (.seq (.step (.split 5 192564))
-  (.step (.split 3 625062)))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 5, 2, 3, 5,
-    1, 65958240, 65958240, 91373197, 43008501, 46225275,
-    44649886, 64424998, 0, 100000000, 5441215068⟩))
-  (.seq (.step (.split 2 86873686))
-  (.step (.planar
-    ⟨true, 2, 2, 5, 2, 3, 10,
-    1, 64785595, 64785595, 92357656, 44257486, 46225275,
-    45252804, 64945108, 0, 100000000, 5512340787⟩)))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 2, 2, 5, 2, 3, 10,
-    1, 64785595, 64785595, 91902168, 43008501, 45039581,
-    44036499, 65058615, 0, 100000000, 5576680237⟩))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 5, 2, 3, 10,
-    1, 0, 129571189, 91657363, 43008501, 46225275,
-    44649886, 67938159, 0, 100000000, 5823508385⟩))
-  (.step (.split 5 192564))))
-  (.seq (.step (.split 4 3437842))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 5, 2, 3, 5,
-    1, 65958240, 65958240, 88281870, 43008501, 46225275,
-    44649886, 65318254, 0, 100000000, 5795373199⟩))
-  (.step (.planar
-    ⟨true, 2, 2, 5, 2, 2, 5,
-    1, 65175210, 65175210, 85655429, 43008501, 46225275,
-    44649886, 65645003, 0, 100000000, 6066290650⟩))))))
-  (.seq (.seq (.seq (.step (.split 2 86873686))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 5, 2, 2, 10,
-    1, 0, 128005130, 87380140, 44257486, 46225275,
-    45252804, 68947071, 0, 100000000, 6272582746⟩))
-  (.step (.planar
-    ⟨false, 2, 2, 5, 2, 2, 5,
-    1, 0, 130350421, 86612500, 43008501, 45039581,
-    44036499, 69402808, 0, 100000000, 6413551529⟩))))
-  (.seq (.step (.split 5 717308))
-  (.seq (.step (.split 1 94995000))
-  (.step (.planar
-    ⟨false, 1, 1, 5, 2, 2, 10,
-    1, 0, 147625458, 93951207, 42191803, 45845314,
-    44060156, 73602357, 0, 100000000, 6121849828⟩)))))
-  (.seq (.seq (.step (.split 4 3125312))
-  (.seq (.step (.planar
-    ⟨false, 1, 2, 5, 2, 3, 10,
-    1, 0, 126758069, 88221304, 42601359, 46225275,
-    44453939, 73314460, 0, 100000000, 6306168116⟩))
-  (.step (.planar
-    ⟨false, 1, 2, 5, 2, 2, 10,
-    1, 0, 147625458, 83697800, 42601359, 46225275,
-    44453939, 76723199, 0, 100000000, 7129411240⟩))))
-  (.seq (.step (.split 0 94995000))
-  (.seq (.step (.planar
-    ⟨false, 1, 1, 5, 2, 2, 10,
-    2, 0, 147625458, 86942354, 42191803, 45845314,
-    44060156, 82296793, 26451395, 66461506, 7350159960⟩))
-  (.step (.planar
-    ⟨false, 2, 1, 5, 2, 2, 10,
-    2, 0, 147625458, 93639109, 42601359, 46225275,
-    44453939, 84497678, 28251891, 71329112, 8440697190⟩))))))))
-
-private theorem leafCert_49 : Certified1 leafBox_49 :=
-  ⟨leafProg_49, by decide⟩
+private theorem leafCert_49 : Certified leafBox_49 :=
+  .of_steps []
+    [.split 5, .split 1, .split 0, .split 2, .schur false, .split 4, .split 3,
+     .int .det 1 1 5 3 3 5 6393 6393 9209, .split 4, .split 0, .clamp,
+     .ext .det 1 1 5 2 3 10 7538 7538 9212, .int .det 1 1 5 2 3 10 7538 7538 9536,
+     .int .det 1 1 5 2 3 10 7538 7538 9183, .split 3, .int .det 1 1 5 2 2 5 7616 7616 8786,
+     .split 4, .int .det 1 1 5 2 3 5 7772 7772 8970, .int .det 1 1 13 2 3 5 6514 6514 8730,
+     .split 4, .split 5, .split 3, .split 2, .int .det 2 1 5 2 2 10 6260 6260 9956,
+     .int .det 2 1 5 3 3 5 6533 6533 9909, .split 2, .split 0,
+     .int .det 2 1 5 2 3 10 7538 7538 9844, .int .det 2 1 5 2 3 10 6338 6338 10245, .split 0,
+     .int .det 2 1 5 2 3 10 6338 6338 9802, .int .det 2 1 5 2 3 10 6338 6338 10202, .split 2,
+     .ext .det 2 1 5 2 2 10 0 14763 9987, .ext .det 2 1 5 2 3 10 0 12676 9942, .split 5, .split 3,
+     .int .det 2 1 5 2 2 5 6377 6377 9503, .split 2, .int .det 2 1 5 2 2 10 7381 7381 9617,
+     .int .det 2 1 5 2 3 5 6455 6455 9548, .int .det 2 1 5 2 2 5 0 15232 9533, .split 0, .split 4,
+     .split 5, .split 2, .split 3, .int .det 1 2 5 2 2 10 7381 7381 8513, .split 4,
+     .int .det 1 2 5 2 3 10 6338 6338 8665, .int .det 1 2 5 2 3 10 6338 6338 8477, .split 4,
+     .int .det 1 2 5 2 3 10 6338 6338 8586, .int .det 1 2 5 2 3 5 6455 6455 8386, .split 2,
+     .ext .det 1 2 5 2 2 10 0 14763 8536, .ext .det 1 2 5 2 3 10 0 12676 8489, .split 5, .split 2,
+     .split 3, .int .det 1 2 5 2 2 5 6377 6377 8087, .int .det 1 2 5 2 2 10 7381 7381 8144,
+     .split 4, .int .det 1 2 5 2 3 5 6455 6455 8159, .int .det 1 2 5 2 3 5 6455 6455 7901, .split 2,
+     .ext .det 1 2 5 2 2 10 0 14763 8108, .ext .det 1 2 5 2 2 5 0 12754 8034, .split 4, .split 5,
+     .split 3, .int .det 2 2 5 2 3 5 6596 6596 9137, .split 2,
+     .int .det 2 2 5 2 3 10 6479 6479 9236, .int .det 2 2 5 2 3 10 6479 6479 9190,
+     .int .det 2 2 5 2 3 10 0 12957 9166, .split 5, .split 4, .int .det 2 2 5 2 3 5 6596 6596 8828,
+     .int .det 2 2 5 2 2 5 6518 6518 8566, .split 2, .ext .det 2 2 5 2 2 10 0 12801 8738,
+     .ext .det 2 2 5 2 2 5 0 13035 8661, .split 5, .split 1, .ext .det 1 1 5 2 2 10 0 14763 9395,
+     .split 4, .ext .det 1 2 5 2 3 10 0 12676 8822, .ext .det 1 2 5 2 2 10 0 14763 8370, .split 0,
+     .ext .corr 1 1 5 2 2 10 0 14763 8694, .ext .corr 2 1 5 2 2 10 0 14763 9364]
+    (by decide +kernel)
 
 private def leafBox_50 : BoxI :=
   ⟨94280000, 94995000, 94280000, 94995000, 86248624, 87498750,
    1250124, 2500250, 2500250, 3750374, (-69808), 979682⟩
 
-private def leafProg_50 : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.seq (.step .clamp)
-  (.step (.split 2 86873686)))
-  (.seq (.step (.schur false))
-  (.step (.split 0 94637500))))
-  (.seq (.seq (.step .clamp)
-  (.step (.split 1 94637500)))
-  (.seq (.step (.schur false))
-  (.seq (.step (.split 2 87186218))
-  (.step (.schur false))))))
-  (.seq (.seq (.seq (.step (.split 0 94458750))
-  (.step (.schur false)))
-  (.seq (.step .clamp)
-  (.seq (.step (.split 1 94816250))
-  (.step (.schur false)))))
-  (.seq (.seq (.step (.split 2 87342484))
-  (.step (.schur false)))
-  (.seq (.step (.split 4 3125312))
-  (.seq (.step .clamp)
-  (.step (.split 3 1875186)))))))
-  (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨true, 1, 1, 13, 2, 3, 10,
-    1, 63963349, 63963349, 90517197, 42601640, 43123375,
-    42863349, 64459994, 0, 100000000, 4560176399⟩))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨true, 1, 1, 13, 2, 10, 10,
-    1, 64674875, 64674875, 92761240, 42601640, 43123375,
-    42863349, 65018903, 0, 100000000, 4741360372⟩))
-  (.seq (.step (.split 3 1875186))
-  (.step (.planar
-    ⟨false, 1, 1, 13, 2, 3, 5,
-    1, 65135994, 65135994, 85995740, 42601640, 43123375,
-    42863349, 64933512, 0, 100000000, 4887886794⟩)))))
-  (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 1, 1, 13, 2, 3, 10,
-    1, 79360538, 79360538, 88127690, 42601640, 43123375,
-    42863349, 65851918, 0, 100000000, 5109561194⟩)))
-  (.seq (.step (.split 1 94637500))
-  (.seq (.step (.split 2 87186218))
-  (.step (.schur false))))))
-  (.seq (.seq (.seq (.step (.split 1 94458750))
-  (.step (.schur false)))
-  (.seq (.step (.split 0 94816250))
-  (.seq (.step (.schur false))
-  (.step (.split 2 87342484)))))
-  (.seq (.seq (.step (.schur false))
-  (.step .clamp))
-  (.seq (.step (.split 4 3125312))
-  (.seq (.step .clamp)
-  (.step (.split 3 1875186))))))))
-  (.seq (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨true, 1, 1, 13, 2, 3, 10,
-    1, 63963349, 63963349, 97685610, 42601640, 43123375,
-    42863349, 64448918, 0, 100000000, 4531246460⟩))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨true, 1, 1, 13, 2, 10, 10,
-    1, 64674875, 64674875, 100298887, 42601640, 43123375,
-    42863349, 65009862, 0, 100000000, 4723027502⟩))
-  (.step (.split 3 1875186))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 1, 1, 13, 2, 3, 5,
-    1, 65135994, 65135994, 93203376, 42601640, 43123375,
-    42863349, 64902844, 0, 100000000, 4828326876⟩))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨false, 1, 1, 13, 2, 3, 10,
-    1, 79360538, 79360538, 95696745, 42601640, 43123375,
-    42863349, 65809330, 0, 100000000, 5058964378⟩))
-  (.seq (.step (.split 5 195976))
-  (.step (.split 4 3125312))))))
-  (.seq (.seq (.seq (.step (.split 3 1875186))
-  (.step (.split 3 1562654)))
-  (.seq (.step (.planar
-    ⟨true, 1, 1, 5, 2, 3, 10,
-    1, 61972474, 61972474, 93646550, 42601734, 44257489,
-    43438534, 64965605, 0, 100000000, 4712108406⟩))
-  (.seq (.step (.planar
-    ⟨true, 1, 1, 13, 2, 3, 10,
-    1, 63963349, 63963349, 94609474, 42601734, 44257489,
-    43438534, 65318107, 0, 100000000, 4796452705⟩))
-  (.step (.split 4 2812780)))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 1, 1, 13, 2, 10, 10,
-    1, 64674875, 64674875, 97468069, 42601734, 44257489,
-    43438534, 65789184, 0, 100000000, 4870868022⟩))
-  (.step (.split 2 87186218)))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨true, 1, 1, 13, 2, 3, 10,
-    1, 63963349, 63963349, 95534663, 43237742, 44257489,
-    43750775, 65763690, 0, 100000000, 4959802501⟩))
-  (.step (.planar
-    ⟨true, 1, 1, 13, 2, 3, 10,
-    1, 63963349, 63963349, 95386292, 42601734, 43638584,
-    43123466, 66249241, 0, 100000000, 5026966601⟩)))))))
-  (.seq (.seq (.seq (.seq (.step (.split 3 1875186))
-  (.step (.split 3 1562654)))
-  (.seq (.step (.planar
-    ⟨true, 1, 1, 13, 2, 3, 10,
-    1, 63963349, 63963349, 89216522, 42601734, 44257489,
-    43438534, 65499095, 0, 100000000, 5055020018⟩))
-  (.seq (.step (.planar
-    ⟨true, 1, 1, 13, 2, 3, 10,
-    1, 63963349, 63963349, 90133895, 42601734, 44257489,
-    43438534, 66044193, 0, 100000000, 5160332448⟩))
-  (.step (.split 4 3437842)))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 1, 1, 13, 2, 3, 10,
-    1, 79360538, 79360538, 93181870, 42601734, 44257489,
-    43438534, 66813492, 0, 100000000, 5217257177⟩))
-  (.step (.planar
-    ⟨true, 1, 1, 13, 1, 3, 10,
-    1, 78690742, 78690742, 90607761, 42601734, 44257489,
-    43438534, 67519093, 0, 100000000, 5451473672⟩)))
-  (.seq (.step (.split 2 87186218))
-  (.seq (.step (.schur false))
-  (.step .clamp)))))
-  (.seq (.seq (.seq (.step (.split 4 3125312))
-  (.step .clamp))
-  (.seq (.step (.split 3 1875186))
-  (.seq (.step (.planar
-    ⟨false, 1, 1, 13, 2, 3, 10,
-    1, 0, 127926698, 94006342, 42601734, 43638584,
-    43123466, 67826007, 0, 100000000, 4980613339⟩))
-  (.step .clamp))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 1, 1, 13, 2, 3, 10,
-    1, 0, 127926698, 96440077, 42601734, 43638584,
-    43123466, 69454363, 0, 100000000, 5270169988⟩))
-  (.step (.split 3 1875186)))
-  (.seq (.step (.planar
-    ⟨false, 1, 1, 13, 2, 3, 10,
-    1, 0, 127926698, 89479699, 42601734, 43638584,
-    43123466, 69405191, 0, 100000000, 5422942459⟩))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 1, 1, 13, 2, 3, 10,
-    1, 0, 127926698, 91796243, 42601734, 43638584,
-    43123466, 71970881, 0, 100000000, 5810909765⟩))))))))
-
-private theorem leafCert_50 : Certified1 leafBox_50 :=
-  ⟨leafProg_50, by decide⟩
+private theorem leafCert_50 : Certified leafBox_50 :=
+  .of_steps []
+    [.clamp, .split 2, .schur false, .split 0, .clamp, .split 1, .schur false, .split 2,
+     .schur false, .split 0, .schur false, .clamp, .split 1, .schur false, .split 2, .schur false,
+     .split 4, .clamp, .split 3, .int .det 1 1 13 2 3 10 6396 6396 9052, .clamp,
+     .int .det 1 1 13 2 10 10 6467 6467 9276, .split 3, .ext .det 1 1 13 2 3 5 6514 6514 8600,
+     .clamp, .ext .det 1 1 13 2 3 10 7936 7936 8813, .split 1, .split 2, .schur false, .split 1,
+     .schur false, .split 0, .schur false, .split 2, .schur false, .clamp, .split 4, .clamp,
+     .split 3, .int .det 1 1 13 2 3 10 6396 6396 9769, .clamp,
+     .int .det 1 1 13 2 10 10 6467 6467 10030, .split 3, .ext .det 1 1 13 2 3 5 6514 6514 9320,
+     .clamp, .ext .det 1 1 13 2 3 10 7936 7936 9570, .split 5, .split 4, .split 3, .split 3,
+     .int .det 1 1 5 2 3 10 6197 6197 9365, .int .det 1 1 13 2 3 10 6396 6396 9461, .split 4,
+     .int .det 1 1 13 2 10 10 6467 6467 9747, .split 2, .clamp,
+     .int .det 1 1 13 2 3 10 6396 6396 9553, .int .det 1 1 13 2 3 10 6396 6396 9539, .split 3,
+     .split 3, .int .det 1 1 13 2 3 10 6396 6396 8922, .int .det 1 1 13 2 3 10 6396 6396 9013,
+     .split 4, .int .det 1 1 13 2 3 10 7936 7936 9318, .int .det 1 1 13 1 3 10 7869 7869 9061,
+     .split 2, .schur false, .clamp, .split 4, .clamp, .split 3,
+     .ext .det 1 1 13 2 3 10 0 12793 9401, .clamp, .ext .det 1 1 13 2 3 10 0 12793 9644, .split 3,
+     .ext .det 1 1 13 2 3 10 0 12793 8948, .clamp, .ext .det 1 1 13 2 3 10 0 12793 9180]
+    (by decide +kernel)
 
 private def leafBox_51 : BoxI :=
   ⟨94995000, 95710000, 94280000, 94995000, 86248624, 87498750,
    1250124, 2500250, 2500250, 3750374, (-69808), 979682⟩
 
-private def leafProg_51 : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.seq (.step (.split 5 454936))
-  (.step (.split 4 3125312)))
-  (.seq (.step (.split 3 1875186))
-  (.seq (.step (.split 5 192564))
-  (.step (.split 2 86873686)))))
-  (.seq (.seq (.step (.split 4 2812780))
-  (.seq (.step (.split 0 95352500))
-  (.step (.planar
-    ⟨true, 2, 1, 5, 2, 3, 10,
-    1, 63379034, 63379034, 100961938, 43861939, 45654848,
-    44768283, 65016042, 0, 100000000, 4809805066⟩))))
-  (.seq (.step (.planar
-    ⟨true, 2, 1, 5, 2, 3, 10,
-    1, 63379034, 63379034, 105187106, 44059431, 45845314,
-    44962149, 65124904, 0, 100000000, 5026141088⟩))
-  (.seq (.step (.planar
-    ⟨true, 2, 1, 5, 2, 3, 10,
-    1, 63379034, 63379034, 101122767, 43861939, 45845314,
-    44865321, 65419232, 0, 100000000, 5172329229⟩))
-  (.step (.split 4 2812780))))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨true, 2, 1, 5, 2, 3, 10,
-    1, 63379034, 63379034, 102739375, 42601359, 44649531,
-    43638217, 65288011, 0, 100000000, 5088218514⟩))
-  (.step (.planar
-    ⟨true, 2, 1, 5, 2, 3, 10,
-    1, 63379034, 63379034, 100730770, 42601359, 44649531,
-    43638217, 65606938, 0, 100000000, 5240344554⟩)))
-  (.seq (.step (.split 2 86873686))
-  (.seq (.step (.planar
-    ⟨false, 2, 1, 5, 2, 3, 10,
-    1, 0, 150757577, 102097478, 43861939, 45845314,
-    44865321, 68300341, 0, 100000000, 5400122261⟩))
-  (.step (.planar
-    ⟨true, 2, 1, 13, 2, 3, 10,
-    1, 0, 130739818, 101767918, 42601359, 44649531,
-    43638217, 68674992, 0, 100000000, 5485404927⟩)))))
-  (.seq (.seq (.step (.split 5 192564))
-  (.seq (.step (.split 2 86873686))
-  (.step (.split 5 61378))))
-  (.seq (.step (.split 4 2812780))
-  (.seq (.step (.split 0 95352500))
-  (.step (.planar
-    ⟨true, 2, 1, 5, 2, 3, 10,
-    1, 63379034, 63379034, 103571257, 43861939, 45654848,
-    44768283, 64776447, 0, 100000000, 4955172636⟩)))))))
-  (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨true, 2, 1, 5, 2, 3, 10,
-    1, 63379034, 63379034, 108123006, 44059431, 45845314,
-    44962149, 64864520, 0, 100000000, 5191321551⟩))
-  (.step (.planar
-    ⟨true, 2, 1, 5, 1, 3, 10,
-    1, 74708993, 74708993, 103836318, 43861939, 45845314,
-    44865321, 65206447, 0, 100000000, 5348205384⟩)))
-  (.seq (.step (.planar
-    ⟨true, 2, 1, 5, 2, 3, 10,
-    1, 0, 150757577, 104837184, 43861939, 45845314,
-    44865321, 66413233, 0, 100000000, 5447185472⟩))
-  (.seq (.step (.split 4 2812780))
-  (.step (.split 3 2187718)))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 2, 1, 13, 2, 3, 4,
-    1, 65369909, 65369909, 104820280, 42601359, 44649531,
-    43638217, 65701504, 0, 100000000, 5212435442⟩))
-  (.seq (.step (.planar
-    ⟨true, 2, 1, 13, 2, 10, 10,
-    1, 66081435, 66081435, 106605377, 42601359, 44649531,
-    43638217, 66204153, 0, 100000000, 5365807694⟩))
-  (.step (.split 2 87186218))))
-  (.seq (.step (.planar
-    ⟨true, 2, 1, 13, 2, 3, 4,
-    1, 65369909, 65369909, 103664859, 43237372, 44649531,
-    43949039, 66578061, 0, 100000000, 5494256697⟩))
-  (.seq (.step (.planar
-    ⟨true, 2, 1, 13, 2, 3, 10,
-    1, 65369909, 65369909, 103540553, 42601359, 44036137,
-    43324601, 66761943, 0, 100000000, 5545807610⟩))
-  (.step (.split 2 86873686))))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨true, 2, 1, 13, 2, 3, 10,
-    1, 0, 130739818, 104837184, 43861939, 45845314,
-    44865321, 70215275, 0, 100000000, 5759027332⟩))
-  (.seq (.step (.split 0 95352500))
-  (.step (.planar
-    ⟨true, 2, 1, 13, 2, 3, 10,
-    1, 0, 130739818, 102469453, 42601359, 44453942,
-    43538444, 70133018, 0, 100000000, 5556670432⟩))))
-  (.seq (.step (.planar
-    ⟨true, 2, 1, 13, 2, 3, 10,
-    1, 0, 130739818, 107015640, 42804667, 44649531,
-    43737762, 70778796, 0, 100000000, 5866944532⟩))
-  (.seq (.step (.split 5 192564))
-  (.step (.split 3 1875186)))))
-  (.seq (.seq (.step (.split 2 86873686))
-  (.seq (.step (.split 3 1562654))
-  (.step (.planar
-    ⟨true, 2, 1, 5, 2, 3, 10,
-    1, 63379034, 63379034, 97317208, 43861939, 45845314,
-    44865321, 65588214, 0, 100000000, 5417369278⟩))))
-  (.seq (.step (.planar
-    ⟨true, 2, 1, 5, 1, 3, 10,
-    1, 74708993, 74708993, 98369269, 43861939, 45845314,
-    44865321, 66156542, 0, 100000000, 5539847395⟩))
-  (.seq (.step (.split 4 3437842))
-  (.step (.planar
-    ⟨true, 2, 1, 13, 2, 3, 10,
-    1, 65369909, 65369909, 98450936, 42601359, 44649531,
-    43638217, 65994583, 0, 100000000, 5424537958⟩))))))))
-  (.seq (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨true, 2, 1, 13, 2, 3, 10,
-    1, 65369909, 65369909, 95880527, 42601359, 44649531,
-    43638217, 66472754, 0, 100000000, 5649537188⟩))
-  (.step (.split 2 86873686)))
-  (.seq (.step (.split 4 3437842))
-  (.seq (.step (.split 0 95352500))
-  (.step (.planar
-    ⟨true, 2, 1, 13, 1, 3, 10,
-    1, 65035011, 65035011, 99500234, 43861939, 45654848,
-    44768283, 66675044, 0, 100000000, 5359099902⟩)))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 2, 1, 13, 1, 3, 10,
-    1, 65035011, 65035011, 103915794, 44059431, 45845314,
-    44962149, 66935394, 0, 100000000, 5625617534⟩))
-  (.seq (.step (.split 0 95352500))
-  (.step (.planar
-    ⟨true, 2, 1, 13, 1, 3, 10,
-    1, 65035011, 65035011, 97065317, 43861939, 45654848,
-    44768283, 67319765, 0, 100000000, 5580412752⟩))))
-  (.seq (.step (.planar
-    ⟨true, 2, 1, 13, 1, 3, 10,
-    1, 65035011, 65035011, 101400285, 44059431, 45845314,
-    44962149, 67636139, 0, 100000000, 5860392270⟩))
-  (.seq (.step (.split 4 3437842))
-  (.step (.split 3 2187718))))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨true, 2, 1, 13, 2, 3, 10,
-    1, 65369909, 65369909, 100444982, 42601359, 44649531,
-    43638217, 66644377, 0, 100000000, 5576593524⟩))
-  (.step (.planar
-    ⟨true, 2, 1, 13, 2, 3, 10,
-    1, 65369909, 65369909, 102155568, 42601359, 44649531,
-    43638217, 67451360, 0, 100000000, 5765915895⟩)))
-  (.seq (.step (.split 3 2187718))
-  (.seq (.step (.planar
-    ⟨true, 2, 1, 13, 2, 3, 10,
-    1, 65369909, 65369909, 97822512, 42601359, 44649531,
-    43638217, 67294180, 0, 100000000, 5822027744⟩))
-  (.step (.planar
-    ⟨true, 2, 1, 13, 1, 3, 10,
-    1, 65035011, 65035011, 99488436, 42601359, 44649531,
-    43638217, 68316209, 0, 100000000, 6038356699⟩)))))
-  (.seq (.seq (.step (.split 3 1875186))
-  (.seq (.step (.split 2 86873686))
-  (.step (.planar
-    ⟨false, 2, 1, 13, 2, 3, 10,
-    1, 0, 130739818, 97812709, 43861939, 45845314,
-    44865321, 69862210, 0, 100000000, 5850154366⟩))))
-  (.seq (.step (.planar
-    ⟨true, 2, 1, 13, 2, 3, 10,
-    1, 0, 130739818, 97203429, 42601359, 44649531,
-    43638217, 70500925, 0, 100000000, 5991892463⟩))
-  (.seq (.step (.split 5 323750))
-  (.step (.split 2 86873686)))))))
-  (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 1, 3, 10,
-    1, 0, 130070022, 100437437, 43861939, 45845314,
-    44865321, 69912092, 0, 100000000, 6072886937⟩))
-  (.step (.planar
-    ⟨false, 2, 1, 13, 2, 3, 10,
-    1, 0, 130739818, 99975828, 42601359, 44649531,
-    43638217, 70763218, 0, 100000000, 6254643843⟩)))
-  (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 2, 3, 10,
-    1, 0, 158721076, 100214444, 42601359, 45845314,
-    44257124, 74031245, 0, 100000000, 6543499359⟩))
-  (.seq (.step (.split 2 86873686))
-  (.step .clamp))))
-  (.seq (.seq (.step (.split 3 1875186))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 2, 1, 13, 2, 3, 10,
-    1, 0, 130739818, 100085087, 43861939, 45845314,
-    44865321, 74940742, 0, 100000000, 6275422835⟩))))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 2, 3, 10,
-    1, 0, 158721076, 102770793, 43861939, 45845314,
-    44865321, 79753533, 0, 100000000, 6927759868⟩))
-  (.step (.split 5 717308))))))
-  (.seq (.seq (.seq (.step (.split 4 3125312))
-  (.seq (.step (.split 3 1875186))
-  (.step (.planar
-    ⟨false, 2, 1, 13, 2, 3, 10,
-    1, 0, 130739818, 101767918, 42601359, 44649531,
-    43638217, 73932980, 0, 100000000, 5905385954⟩))))
-  (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 2, 3, 10,
-    1, 0, 158721076, 104670504, 42601359, 44649531,
-    43638217, 78055491, 0, 100000000, 6483944559⟩))
-  (.seq (.step (.split 3 1875186))
-  (.step (.planar
-    ⟨false, 2, 1, 13, 2, 3, 10,
-    1, 0, 130739818, 97203429, 42601359, 44649531,
-    43638217, 77586429, 0, 100000000, 6594091440⟩)))))
-  (.seq (.seq (.step (.split 0 95352500))
-  (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 2, 3, 10,
-    2, 0, 158721076, 97848059, 42601359, 44453942,
-    43538444, 80758315, 30264880, 62763202, 6894092915⟩))
-  (.step (.planar
-    ⟨false, 2, 1, 13, 2, 3, 10,
-    2, 0, 130739818, 102242058, 42804667, 44649531,
-    43737762, 81830215, 31361839, 65370502, 7414122824⟩))))
-  (.seq (.step (.split 4 3125312))
-  (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 2, 3, 10,
-    2, 0, 158721076, 103067939, 42601359, 44649531,
-    43638217, 84688757, 34277025, 71733604, 7590365137⟩))
-  (.step (.planar
-    ⟨false, 2, 1, 13, 2, 3, 10,
-    2, 0, 158721076, 98445141, 42601359, 44649531,
-    43638217, 89126081, 36903391, 80566986, 9499285206⟩))))))))
-
-private theorem leafCert_51 : Certified1 leafBox_51 :=
-  ⟨leafProg_51, by decide⟩
+private theorem leafCert_51 : Certified leafBox_51 :=
+  .of_steps []
+    [.split 5, .split 4, .split 3, .split 5, .split 2, .split 4, .split 0,
+     .int .det 2 1 5 2 3 10 6338 6338 10096, .int .det 2 1 5 2 3 10 6338 6338 10519,
+     .int .det 2 1 5 2 3 10 6338 6338 10112, .split 4, .int .det 2 1 5 2 3 10 6338 6338 10274,
+     .int .det 2 1 5 2 3 10 6338 6338 10073, .split 2, .ext .det 2 1 5 2 3 10 0 15076 10210,
+     .int .det 2 1 13 2 3 10 0 13074 10177, .split 5, .split 2, .split 5, .split 4, .split 0,
+     .int .det 2 1 5 2 3 10 6338 6338 10357, .int .det 2 1 5 2 3 10 6338 6338 10812,
+     .int .det 2 1 5 1 3 10 7471 7471 10384, .int .det 2 1 5 2 3 10 0 15076 10484, .split 4,
+     .split 3, .int .det 2 1 13 2 3 4 6537 6537 10482, .int .det 2 1 13 2 10 10 6608 6608 10661,
+     .split 2, .int .det 2 1 13 2 3 4 6537 6537 10366, .int .det 2 1 13 2 3 10 6537 6537 10354,
+     .split 2, .int .det 2 1 13 2 3 10 0 13074 10484, .split 0,
+     .int .det 2 1 13 2 3 10 0 13074 10247, .int .det 2 1 13 2 3 10 0 13074 10702, .split 5,
+     .split 3, .split 2, .split 3, .int .det 2 1 5 2 3 10 6338 6338 9732,
+     .int .det 2 1 5 1 3 10 7471 7471 9837, .split 4, .int .det 2 1 13 2 3 10 6537 6537 9845,
+     .int .det 2 1 13 2 3 10 6537 6537 9588, .split 2, .split 4, .split 0,
+     .int .det 2 1 13 1 3 10 6504 6504 9950, .int .det 2 1 13 1 3 10 6504 6504 10392, .split 0,
+     .int .det 2 1 13 1 3 10 6504 6504 9707, .int .det 2 1 13 1 3 10 6504 6504 10140, .split 4,
+     .split 3, .int .det 2 1 13 2 3 10 6537 6537 10044, .int .det 2 1 13 2 3 10 6537 6537 10216,
+     .split 3, .int .det 2 1 13 2 3 10 6537 6537 9782, .int .det 2 1 13 1 3 10 6504 6504 9949,
+     .split 3, .split 2, .ext .det 2 1 13 2 3 10 0 13074 9781, .int .det 2 1 13 2 3 10 0 13074 9720,
+     .split 5, .split 2, .ext .det 2 1 13 1 3 10 0 13007 10044,
+     .ext .det 2 1 13 2 3 10 0 13074 9998, .ext .det 2 1 13 2 3 10 0 15872 10021, .split 2, .clamp,
+     .split 3, .clamp, .ext .det 2 1 13 2 3 10 0 13074 10009, .clamp,
+     .ext .det 2 1 13 2 3 10 0 15872 10277, .split 5, .split 4, .split 3,
+     .ext .det 2 1 13 2 3 10 0 13074 10177, .ext .det 2 1 13 2 3 10 0 15872 10467, .split 3,
+     .ext .det 2 1 13 2 3 10 0 13074 9720, .split 0, .ext .corr 2 1 13 2 3 10 0 15872 9785,
+     .ext .corr 2 1 13 2 3 10 0 13074 10224, .split 4, .ext .corr 2 1 13 2 3 10 0 15872 10307,
+     .ext .corr 2 1 13 2 3 10 0 15872 9845]
+    (by decide +kernel)
 
 private def leafBox_52 : BoxI :=
   ⟨94280000, 95710000, 94995000, 95710000, 86248624, 87498750,
    1250124, 2500250, 2500250, 3750374, (-69808), 454936⟩
 
-private def leafProg_52 : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.seq (.seq (.step (.split 0 94995000))
-  (.step (.split 4 3125312)))
-  (.seq (.step (.split 3 1875186))
-  (.step (.split 5 192564))))
-  (.seq (.seq (.step (.split 2 86873686))
-  (.step (.split 4 2812780)))
-  (.seq (.step (.split 0 94637500))
-  (.step (.planar
-    ⟨true, 1, 2, 5, 2, 3, 10,
-    1, 75378789, 75378789, 86399685, 43861939, 45654148,
-    44767926, 65061564, 0, 100000000, 4893091746⟩)))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨true, 1, 2, 5, 2, 3, 10,
-    1, 63379034, 63379034, 89519708, 44060156, 45845314,
-    44962505, 65154829, 0, 100000000, 5078301678⟩))
-  (.step (.planar
-    ⟨true, 1, 2, 5, 2, 3, 10,
-    1, 75378789, 75378789, 86005744, 43861939, 45845314,
-    44865321, 65474706, 0, 100000000, 5254649631⟩)))
-  (.seq (.step (.split 4 2812780))
-  (.step (.planar
-    ⟨true, 1, 2, 5, 2, 3, 10,
-    1, 63379034, 63379034, 87600226, 42601359, 44649531,
-    43638217, 65324781, 0, 100000000, 5146236705⟩))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 1, 2, 5, 2, 3, 10,
-    1, 63379034, 63379034, 85563093, 42601359, 44649531,
-    43638217, 65674674, 0, 100000000, 5331305454⟩))
-  (.step (.split 2 86873686)))
-  (.seq (.step (.planar
-    ⟨false, 1, 2, 5, 2, 3, 10,
-    1, 0, 150757577, 86994450, 43861939, 45845314,
-    44865321, 68457192, 0, 100000000, 5494007932⟩))
-  (.seq (.step (.planar
-    ⟨true, 1, 2, 13, 2, 3, 10,
-    1, 0, 130739818, 86615934, 42601359, 44649531,
-    43638217, 68861392, 0, 100000000, 5589995260⟩))
-  (.step (.split 5 192564)))))))
-  (.seq (.seq (.seq (.seq (.step (.split 2 86873686))
-  (.step (.split 5 61378)))
-  (.seq (.step (.split 4 2812780))
-  (.step (.planar
-    ⟨true, 1, 2, 5, 2, 3, 10,
-    1, 75378789, 75378789, 89930199, 43861939, 45845314,
-    44865321, 64899966, 0, 100000000, 5223516977⟩))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 1, 2, 5, 1, 3, 10,
-    1, 74708993, 74708993, 87972692, 43861939, 45845314,
-    44865321, 65234710, 0, 100000000, 5398862904⟩))
-  (.step (.planar
-    ⟨true, 1, 2, 5, 2, 3, 10,
-    1, 0, 150757577, 88984008, 43861939, 45845314,
-    44865321, 66465653, 0, 100000000, 5500736461⟩)))
-  (.seq (.step (.split 4 2812780))
-  (.seq (.step (.split 3 2187718))
-  (.step (.planar
-    ⟨true, 1, 2, 13, 2, 3, 4,
-    1, 65369909, 65369909, 89113854, 42601359, 44649531,
-    43638217, 65734947, 0, 100000000, 5256609414⟩))))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨true, 1, 2, 13, 2, 10, 10,
-    1, 66081435, 66081435, 90401721, 42601359, 44649531,
-    43638217, 66226812, 0, 100000000, 5391246869⟩))
-  (.step (.split 3 2187718)))
-  (.seq (.step (.planar
-    ⟨true, 1, 2, 13, 2, 3, 10,
-    1, 65369909, 65369909, 87041521, 42601359, 44649531,
-    43638217, 66195636, 0, 100000000, 5454716763⟩))
-  (.step (.planar
-    ⟨true, 1, 2, 13, 2, 3, 4,
-    1, 65369909, 65369909, 88299439, 42601359, 44649531,
-    43638217, 66826480, 0, 100000000, 5605782769⟩))))
-  (.seq (.seq (.step (.split 2 86873686))
-  (.step (.planar
-    ⟨true, 1, 2, 13, 2, 3, 10,
-    1, 0, 158721076, 88984008, 43861939, 45845314,
-    44865321, 70352600, 0, 100000000, 5822422471⟩)))
-  (.seq (.step (.split 1 95352500))
-  (.seq (.step (.planar
-    ⟨true, 1, 2, 13, 2, 3, 10,
-    1, 0, 130739818, 90750518, 42601359, 44453942,
-    43538444, 70199023, 0, 100000000, 5586679360⟩))
-  (.step (.planar
-    ⟨true, 1, 2, 13, 2, 3, 10,
-    1, 0, 130739818, 86643038, 42804667, 44649531,
-    43737762, 70942130, 0, 100000000, 5937463471⟩))))))))
-  (.seq (.seq (.seq (.seq (.seq (.step (.split 5 192564))
-  (.step (.split 2 86873686)))
-  (.seq (.step (.split 3 1875186))
-  (.step (.split 4 3437842))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 1, 2, 5, 2, 3, 10,
-    1, 63379034, 63379034, 83828142, 43861939, 45845314,
-    44865321, 65845493, 0, 100000000, 5460080541⟩))
-  (.step (.planar
-    ⟨true, 1, 2, 5, 1, 3, 10,
-    1, 63044136, 63044136, 81365494, 43861939, 45845314,
-    44865321, 66313886, 0, 100000000, 5714379012⟩)))
-  (.seq (.step (.split 4 3437842))
-  (.step (.split 1 95352500)))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨true, 1, 2, 13, 1, 3, 10,
-    1, 65035011, 65035011, 87823329, 43861939, 45654848,
-    44768283, 66719367, 0, 100000000, 5399413764⟩))
-  (.step (.planar
-    ⟨true, 1, 2, 13, 1, 3, 10,
-    1, 65035011, 65035011, 83617158, 44059431, 45845314,
-    44962149, 67043387, 0, 100000000, 5719143213⟩)))
-  (.seq (.step (.split 1 95352500))
-  (.step (.planar
-    ⟨true, 1, 2, 13, 1, 3, 10,
-    1, 65035011, 65035011, 85356147, 43861939, 45654848,
-    44768283, 67402585, 0, 100000000, 5644584968⟩))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 1, 2, 13, 1, 3, 10,
-    1, 65035011, 65035011, 81042030, 44059431, 45845314,
-    44962149, 67836937, 0, 100000000, 6010805118⟩))
-  (.step (.split 3 1875186)))
-  (.seq (.step (.split 4 3437842))
-  (.seq (.step (.split 0 94637500))
-  (.step (.planar
-    ⟨true, 1, 2, 13, 2, 3, 10,
-    1, 65369909, 65369909, 81771489, 42601359, 44453223,
-    43538077, 65923561, 0, 100000000, 5341487106⟩)))))))
-  (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨true, 1, 2, 13, 2, 3, 10,
-    1, 65369909, 65369909, 84787977, 42805414, 44649531,
-    43738127, 66068398, 0, 100000000, 5543165714⟩))
-  (.step (.split 0 94637500)))
-  (.seq (.step (.planar
-    ⟨true, 1, 2, 13, 2, 3, 10,
-    1, 65369909, 65369909, 79170714, 42601359, 44453223,
-    43538077, 66438626, 0, 100000000, 5613284627⟩))
-  (.step (.planar
-    ⟨true, 1, 2, 13, 2, 3, 10,
-    1, 65369909, 65369909, 82124025, 42805414, 44649531,
-    43738127, 66611238, 0, 100000000, 5824298522⟩))))
-  (.seq (.seq (.step (.split 4 3437842))
-  (.step (.split 3 2187718)))
-  (.seq (.step (.planar
-    ⟨true, 1, 2, 13, 2, 3, 10,
-    1, 65369909, 65369909, 84679469, 42601359, 44649531,
-    43638217, 66776259, 0, 100000000, 5700713233⟩))
-  (.seq (.step (.planar
-    ⟨true, 1, 2, 13, 2, 3, 10,
-    1, 65369909, 65369909, 85903251, 42601359, 44649531,
-    43638217, 67589591, 0, 100000000, 5874025452⟩))
-  (.step (.split 3 2187718))))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨true, 1, 2, 13, 2, 3, 10,
-    1, 65369909, 65369909, 82002666, 42601359, 44649531,
-    43638217, 67526852, 0, 100000000, 6011239503⟩))
-  (.step (.split 0 94637500)))
-  (.seq (.step (.planar
-    ⟨true, 1, 2, 13, 1, 3, 10,
-    1, 65035011, 65035011, 81622966, 42601359, 44453223,
-    43538077, 68165295, 0, 100000000, 5936626384⟩))
-  (.step (.planar
-    ⟨true, 1, 2, 13, 1, 3, 10,
-    1, 65035011, 65035011, 84839350, 42805414, 44649531,
-    43738127, 68475010, 0, 100000000, 6184751984⟩))))
-  (.seq (.seq (.step (.split 3 1875186))
-  (.step (.split 4 3437842)))
-  (.seq (.step (.planar
-    ⟨true, 1, 2, 13, 2, 3, 10,
-    1, 0, 130739818, 83544216, 42601359, 45845314,
-    44257124, 69799574, 0, 100000000, 5870279488⟩))
-  (.seq (.step (.planar
-    ⟨true, 1, 2, 13, 2, 3, 10,
-    1, 0, 130739818, 81000190, 42601359, 45845314,
-    44257124, 71024101, 0, 100000000, 6228746599⟩))
-  (.step (.split 5 323750)))))))))
-  (.seq (.seq (.seq (.seq (.seq (.seq (.step (.split 4 3437842))
-  (.step (.planar
-    ⟨true, 1, 2, 13, 2, 3, 10,
-    1, 0, 130739818, 85512221, 42601359, 45845314,
-    44257124, 69745452, 0, 100000000, 6061385353⟩)))
-  (.seq (.step (.planar
-    ⟨false, 1, 2, 13, 1, 3, 10,
-    1, 0, 157381484, 82908266, 42601359, 45845314,
-    44257124, 71193231, 0, 100000000, 6451881458⟩))
-  (.step (.planar
-    ⟨false, 1, 2, 13, 2, 3, 10,
-    1, 0, 158721076, 84249885, 42601359, 45845314,
-    44257124, 74707596, 0, 100000000, 6770370531⟩))))
-  (.seq (.seq (.step (.split 4 3125312))
-  (.step (.split 3 1875186)))
-  (.seq (.step (.split 5 192564))
-  (.step (.split 2 86873686)))))
-  (.seq (.seq (.seq (.step (.split 3 1562654))
-  (.step (.planar
-    ⟨true, 2, 2, 5, 2, 3, 10,
-    1, 64785595, 64785595, 93436999, 44257486, 46225275,
-    45252804, 65315817, 0, 100000000, 5603670037⟩)))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 5, 2, 3, 10,
-    1, 64785595, 64785595, 94428873, 44257486, 46225275,
-    45252804, 65760805, 0, 100000000, 5718114633⟩))
-  (.step (.split 4 2812780))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 2, 2, 5, 2, 3, 10,
-    1, 64785595, 64785595, 94571223, 43008501, 45039581,
-    44036499, 65586469, 0, 100000000, 5601999151⟩))
-  (.step (.planar
-    ⟨true, 2, 2, 5, 2, 3, 10,
-    1, 64785595, 64785595, 92419278, 43008501, 45039581,
-    44036499, 65988445, 0, 100000000, 5803663384⟩)))
-  (.seq (.step (.split 2 86873686))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 5, 2, 3, 10,
-    1, 0, 129571189, 93904225, 44257486, 46225275,
-    45252804, 69323768, 0, 100000000, 6027925760⟩))
-  (.step (.planar
-    ⟨true, 2, 2, 13, 2, 3, 10,
-    1, 0, 133552939, 93531319, 43008501, 45039581,
-    44036499, 69798798, 0, 100000000, 6138782845⟩)))))))
-  (.seq (.seq (.seq (.seq (.step (.split 5 192564))
-  (.step (.split 2 86873686)))
-  (.seq (.step (.split 5 61378))
-  (.step (.split 3 2187718))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 2, 2, 5, 2, 3, 10,
-    1, 64785595, 64785595, 95661881, 44257486, 46225275,
-    45252804, 65046710, 0, 100000000, 5749595746⟩))
-  (.step (.planar
-    ⟨true, 2, 2, 5, 1, 3, 10,
-    1, 64450697, 64450697, 97163312, 44257486, 46225275,
-    45252804, 65483232, 0, 100000000, 5902504876⟩)))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 5, 2, 3, 10,
-    1, 0, 129571189, 96377033, 44257486, 46225275,
-    45252804, 66947687, 0, 100000000, 6034507425⟩))
-  (.seq (.step (.split 2 87186218))
-  (.step (.split 3 2187718))))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨true, 2, 2, 13, 2, 3, 4,
-    1, 66776469, 66776469, 95460307, 43638581, 45039581,
-    44344529, 66444918, 0, 100000000, 5908374380⟩))
-  (.step (.planar
-    ⟨true, 2, 2, 13, 2, 3, 10,
-    1, 66776469, 66776469, 97028262, 43638581, 45039581,
-    44344529, 67146619, 0, 100000000, 6092918752⟩)))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 2, 10, 10,
-    1, 0, 0, 96083426, 43008501, 44431571,
-    43725740, 67369621, 0, 100000000, 6156907153⟩))
-  (.step (.split 2 86873686))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 2, 2, 13, 2, 3, 10,
-    1, 0, 133552939, 96377033, 44257486, 46225275,
-    45252804, 71697575, 0, 100000000, 6462651205⟩))
-  (.step (.split 3 2187718)))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 13, 2, 3, 10,
-    1, 0, 133552939, 95388624, 43008501, 45039581,
-    44036499, 71030019, 0, 100000000, 6357187877⟩))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 13, 2, 3, 10,
-    1, 0, 133552939, 96980165, 43008501, 45039581,
-    44036499, 72559907, 0, 100000000, 6631247247⟩))
-  (.step (.split 5 192564))))))))
-  (.seq (.seq (.seq (.seq (.seq (.step (.split 3 1875186))
-  (.step (.split 2 86873686)))
-  (.seq (.step (.split 4 3437842))
-  (.step (.planar
-    ⟨true, 2, 2, 5, 2, 3, 10,
-    1, 64785595, 64785595, 90557290, 44257486, 46225275,
-    45252804, 66187138, 0, 100000000, 5941863999⟩))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 2, 2, 5, 1, 3, 10,
-    1, 64450697, 64450697, 87956056, 44257486, 46225275,
-    45252804, 66724653, 0, 100000000, 6218862181⟩))
-  (.step (.split 4 3437842)))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 13, 2, 3, 10,
-    1, 66776469, 66776469, 89967879, 43008501, 45039581,
-    44036499, 66487517, 0, 100000000, 6052829641⟩))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 13, 2, 3, 10,
-    1, 66776469, 66776469, 87191772, 43008501, 45039581,
-    44036499, 67127922, 0, 100000000, 6364909473⟩))
-  (.step (.split 2 86873686))))))
-  (.seq (.seq (.seq (.step (.split 4 3437842))
-  (.step (.split 0 95352500)))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 13, 1, 3, 10,
-    1, 66441571, 66441571, 90981806, 44257486, 46035687,
-    45156245, 67305934, 0, 100000000, 5977851249⟩))
-  (.step (.planar
-    ⟨true, 2, 2, 13, 1, 3, 10,
-    1, 66441571, 66441571, 95028941, 44453939, 46225275,
-    45349157, 67622416, 0, 100000000, 6277771907⟩))))
-  (.seq (.seq (.step (.split 0 95352500))
-  (.step (.planar
-    ⟨true, 2, 2, 13, 1, 3, 10,
-    1, 66441571, 66441571, 88353783, 44257486, 46035687,
-    45156245, 68159216, 0, 100000000, 6284959110⟩)))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 13, 1, 3, 10,
-    1, 66441571, 66441571, 92314336, 44453939, 46225275,
-    45349157, 68552857, 0, 100000000, 6604149767⟩))
-  (.seq (.step (.split 1 95352500))
-  (.step (.split 2 87186218)))))))
-  (.seq (.seq (.seq (.seq (.step (.split 3 2187718))
-  (.step (.planar
-    ⟨true, 2, 2, 13, 2, 3, 10,
-    1, 66776469, 66776469, 92803293, 43638581, 44844980,
-    44245988, 67337642, 0, 100000000, 6063502089⟩)))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 13, 1, 3, 10,
-    1, 66441571, 66441571, 94335250, 43638581, 44844980,
-    44245988, 68348024, 0, 100000000, 6280247467⟩))
-  (.step (.planar
-    ⟨false, 2, 2, 13, 2, 3, 10,
-    1, 0, 0, 93252033, 43008501, 44234296,
-    43625801, 68694387, 0, 100000000, 6370977749⟩))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 2, 3, 10,
-    1, 0, 0, 88747716, 43210632, 45039581,
-    44135507, 69304760, 0, 100000000, 6805713754⟩))
-  (.step (.split 3 1875186)))
-  (.seq (.step (.split 4 3437842))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 13, 2, 3, 10,
-    1, 0, 133552939, 90272058, 43008501, 46225275,
-    44649886, 70910776, 0, 100000000, 6455510226⟩))
-  (.step (.planar
-    ⟨true, 2, 2, 13, 2, 3, 10,
-    1, 0, 133552939, 87586408, 43008501, 46225275,
-    44649886, 72367562, 0, 100000000, 6861719611⟩))))))
-  (.seq (.seq (.seq (.step (.split 2 86873686))
-  (.step (.split 4 3437842)))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 1, 3, 10,
-    1, 0, 132883143, 92941963, 44257486, 46225275,
-    45252804, 73288454, 0, 100000000, 6820260624⟩))
-  (.step (.planar
-    ⟨false, 2, 2, 13, 1, 3, 10,
-    1, 0, 132883143, 90272229, 44257486, 46225275,
-    45252804, 75389593, 0, 100000000, 7283763614⟩))))
-  (.seq (.seq (.step (.split 5 323750))
-  (.step (.split 0 95352500)))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 2, 3, 10,
-    1, 0, 133552939, 89154161, 43008501, 44844980,
-    43937267, 71665077, 0, 100000000, 6735725076⟩))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 2, 3, 10,
-    1, 0, 0, 93171467, 43210632, 45039581,
-    44135507, 72442915, 0, 100000000, 7113879916⟩))
-  (.step (.planar
-    ⟨false, 2, 2, 13, 2, 3, 10,
-    1, 0, 133552939, 91099789, 43008501, 45039581,
-    44036499, 77068621, 0, 100000000, 7593428151⟩)))))))))
-
-private theorem leafCert_52 : Certified1 leafBox_52 :=
-  ⟨leafProg_52, by decide⟩
+private theorem leafCert_52 : Certified leafBox_52 :=
+  .of_steps []
+    [.split 0, .split 4, .split 3, .split 5, .split 2, .split 4, .split 0,
+     .int .det 1 2 5 2 3 10 7538 7538 8640, .int .det 1 2 5 2 3 10 6338 6338 8952,
+     .int .det 1 2 5 2 3 10 7538 7538 8601, .split 4, .int .det 1 2 5 2 3 10 6338 6338 8760,
+     .int .det 1 2 5 2 3 10 6338 6338 8556, .split 2, .ext .det 1 2 5 2 3 10 0 15076 8699,
+     .int .det 1 2 13 2 3 10 0 13074 8662, .split 5, .split 2, .split 5, .split 4,
+     .int .det 1 2 5 2 3 10 7538 7538 8993, .int .det 1 2 5 1 3 10 7471 7471 8797,
+     .int .det 1 2 5 2 3 10 0 15076 8898, .split 4, .split 3, .int .det 1 2 13 2 3 4 6537 6537 8911,
+     .int .det 1 2 13 2 10 10 6608 6608 9040, .split 3, .int .det 1 2 13 2 3 10 6537 6537 8704,
+     .int .det 1 2 13 2 3 4 6537 6537 8830, .split 2, .int .det 1 2 13 2 3 10 0 15872 8898,
+     .split 1, .int .det 1 2 13 2 3 10 0 13074 9075, .int .det 1 2 13 2 3 10 0 13074 8664, .split 5,
+     .split 2, .split 3, .split 4, .int .det 1 2 5 2 3 10 6338 6338 8383,
+     .int .det 1 2 5 1 3 10 6304 6304 8137, .split 4, .split 1,
+     .int .det 1 2 13 1 3 10 6504 6504 8782, .int .det 1 2 13 1 3 10 6504 6504 8362, .split 1,
+     .int .det 1 2 13 1 3 10 6504 6504 8536, .int .det 1 2 13 1 3 10 6504 6504 8104, .split 3,
+     .split 4, .split 0, .int .det 1 2 13 2 3 10 6537 6537 8177,
+     .int .det 1 2 13 2 3 10 6537 6537 8479, .split 0, .int .det 1 2 13 2 3 10 6537 6537 7917,
+     .int .det 1 2 13 2 3 10 6537 6537 8212, .split 4, .split 3,
+     .int .det 1 2 13 2 3 10 6537 6537 8468, .int .det 1 2 13 2 3 10 6537 6537 8590, .split 3,
+     .int .det 1 2 13 2 3 10 6537 6537 8200, .split 0, .int .det 1 2 13 1 3 10 6504 6504 8162,
+     .int .det 1 2 13 1 3 10 6504 6504 8484, .split 3, .split 4,
+     .int .det 1 2 13 2 3 10 0 13074 8354, .int .det 1 2 13 2 3 10 0 13074 8100, .split 5, .split 4,
+     .int .det 1 2 13 2 3 10 0 13074 8551, .ext .det 1 2 13 1 3 10 0 15738 8291,
+     .ext .det 1 2 13 2 3 10 0 15872 8425, .split 4, .split 3, .split 5, .split 2, .split 3,
+     .int .det 2 2 5 2 3 10 6479 6479 9344, .int .det 2 2 5 2 3 10 6479 6479 9443, .split 4,
+     .int .det 2 2 5 2 3 10 6479 6479 9457, .int .det 2 2 5 2 3 10 6479 6479 9242, .split 2,
+     .int .det 2 2 5 2 3 10 0 12957 9390, .int .det 2 2 13 2 3 10 0 13355 9353, .split 5, .split 2,
+     .split 5, .split 3, .int .det 2 2 5 2 3 10 6479 6479 9566,
+     .int .det 2 2 5 1 3 10 6445 6445 9716, .int .det 2 2 5 2 3 10 0 12957 9638, .split 2, .split 3,
+     .int .det 2 2 13 2 3 4 6678 6678 9546, .int .det 2 2 13 2 3 10 6678 6678 9703,
+     .ext .det 2 2 13 2 10 10 0 0 9608, .split 2, .int .det 2 2 13 2 3 10 0 13355 9638, .split 3,
+     .int .det 2 2 13 2 3 10 0 13355 9539, .int .det 2 2 13 2 3 10 0 13355 9698, .split 5, .split 3,
+     .split 2, .split 4, .int .det 2 2 5 2 3 10 6479 6479 9056,
+     .int .det 2 2 5 1 3 10 6445 6445 8796, .split 4, .int .det 2 2 13 2 3 10 6678 6678 8997,
+     .int .det 2 2 13 2 3 10 6678 6678 8719, .split 2, .split 4, .split 0,
+     .int .det 2 2 13 1 3 10 6644 6644 9098, .int .det 2 2 13 1 3 10 6644 6644 9503, .split 0,
+     .int .det 2 2 13 1 3 10 6644 6644 8835, .int .det 2 2 13 1 3 10 6644 6644 9231, .split 1,
+     .split 2, .split 3, .int .det 2 2 13 2 3 10 6678 6678 9280,
+     .int .det 2 2 13 1 3 10 6644 6644 9434, .ext .det 2 2 13 2 3 10 0 0 9325,
+     .ext .det 2 2 13 2 3 10 0 0 8875, .split 3, .split 4, .int .det 2 2 13 2 3 10 0 13355 9027,
+     .int .det 2 2 13 2 3 10 0 13355 8759, .split 2, .split 4, .ext .det 2 2 13 1 3 10 0 13288 9294,
+     .ext .det 2 2 13 1 3 10 0 13288 9027, .split 5, .split 0, .ext .det 2 2 13 2 3 10 0 13355 8915,
+     .ext .det 2 2 13 2 3 10 0 0 9317, .ext .det 2 2 13 2 3 10 0 13355 9110]
+    (by decide +kernel)
 
 private def leafBox_53 : BoxI :=
   ⟨94280000, 95710000, 94995000, 95710000, 86248624, 87498750,
    1250124, 2500250, 2500250, 3750374, 454936, 979682⟩
 
-private def leafProg_53 : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.step (.split 0 94995000))
-  (.step (.split 2 86873686)))
-  (.seq (.step .clamp)
-  (.seq (.step (.split 4 3125312))
-  (.step .clamp))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 1, 2, 13, 2, 3, 10,
-    1, 0, 130739818, 87889607, 43861939, 45845314,
-    44865321, 75446868, 0, 100000000, 6244027128⟩))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 1, 2, 13, 2, 3, 10,
-    2, 0, 158721076, 83484257, 43861939, 45845314,
-    44865321, 80447485, 25738865, 61976865, 7208623211⟩))))
-  (.seq (.step (.split 5 717308))
-  (.seq (.step (.split 4 3125312))
-  (.step (.split 5 586122))))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨false, 1, 2, 13, 2, 3, 10,
-    1, 0, 130739818, 87561383, 42601359, 44649531,
-    43638217, 74226912, 0, 100000000, 6226572812⟩))
-  (.seq (.step (.planar
-    ⟨false, 1, 2, 13, 2, 3, 10,
-    1, 0, 130739818, 87561383, 42601359, 44649531,
-    43638217, 78444544, 0, 100000000, 6580371599⟩))
-  (.step (.split 3 1875186))))
-  (.seq (.step (.planar
-    ⟨false, 1, 2, 13, 2, 3, 10,
-    1, 0, 130739818, 81965944, 42601359, 44649531,
-    43638217, 78835939, 0, 100000000, 6913837374⟩))
-  (.seq (.step (.split 0 94637500))
-  (.step (.planar
-    ⟨false, 1, 2, 13, 2, 3, 10,
-    2, 0, 158721076, 82405756, 42601359, 44453223,
-    43538077, 81605779, 30578463, 64836810, 7282604609⟩)))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 1, 2, 13, 2, 3, 10,
-    2, 0, 158721076, 85592768, 42805414, 44649531,
-    43738127, 82529202, 31508998, 66996221, 7745424532⟩))
-  (.seq (.step (.split 4 3125312))
-  (.step (.planar
-    ⟨false, 1, 2, 13, 2, 3, 10,
-    2, 0, 158721076, 87561383, 42601359, 44649531,
-    43638217, 85024305, 34511625, 72437989, 7746354020⟩))))
-  (.seq (.step (.planar
-    ⟨false, 1, 2, 13, 2, 3, 10,
-    2, 0, 158721076, 82860637, 42601359, 44649531,
-    43638217, 90210952, 37382134, 82604801, 10236642539⟩))
-  (.seq (.step (.split 4 3125312))
-  (.step (.split 5 717308)))))))
-  (.seq (.seq (.seq (.seq (.step (.split 3 1875186))
-  (.step (.planar
-    ⟨false, 2, 2, 13, 2, 3, 10,
-    1, 0, 133552939, 93723647, 43008501, 46225275,
-    44649886, 76648735, 0, 100000000, 6741232619⟩)))
-  (.seq (.step (.split 5 586122))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 2, 3, 10,
-    1, 0, 133552939, 96265349, 43008501, 46225275,
-    44649886, 76598904, 0, 100000000, 7000371030⟩))
-  (.step (.planar
-    ⟨false, 2, 2, 13, 2, 3, 10,
-    2, 0, 133552939, 96265349, 43008501, 46225275,
-    44649886, 80950380, 34022341, 63241807, 7510945791⟩)))))
-  (.seq (.seq (.step (.split 3 1875186))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 2, 3, 10,
-    2, 0, 133552939, 93723647, 43008501, 46225275,
-    44649886, 84053337, 36327401, 70378480, 7881593618⟩))
-  (.step (.planar
-    ⟨false, 2, 2, 13, 2, 3, 10,
-    2, 0, 158721076, 96265349, 43008501, 46225275,
-    44649886, 88050136, 39780835, 78506679, 9393088104⟩))))
-  (.seq (.step (.split 5 717308))
-  (.seq (.step (.split 3 1875186))
-  (.step (.split 2 86873686))))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 2, 3, 10,
-    2, 0, 133552939, 89295696, 44257486, 46225275,
-    45252804, 80097529, 27395435, 61072807, 7493422725⟩))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 2, 3, 10,
-    2, 0, 133552939, 88622233, 43008501, 45039581,
-    44036499, 81007495, 28006806, 63383106, 7804406364⟩))
-  (.step (.split 5 586122))))
-  (.seq (.step (.split 2 86873686))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 1, 3, 10,
-    2, 0, 132883143, 91647147, 44257486, 46225275,
-    45252804, 80313542, 31503406, 61633277, 7810593350⟩))
-  (.step (.planar
-    ⟨false, 2, 2, 13, 2, 3, 10,
-    2, 0, 133552939, 91099789, 43008501, 45039581,
-    44036499, 81502570, 32408873, 64589331, 8216341629⟩)))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 2, 3, 10,
-    2, 0, 133552939, 91382660, 43008501, 46225275,
-    44649886, 85207128, 37479710, 72818717, 9152000263⟩))
-  (.seq (.step (.split 3 1875186))
-  (.step (.planar
-    ⟨false, 2, 2, 13, 2, 3, 10,
-    2, 0, 133552939, 88969876, 43008501, 46225275,
-    44649886, 88420492, 39128202, 79220688, 9891782354⟩))))
-  (.seq (.step (.split 2 86873686))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 2, 3, 10,
-    2, 0, 133552939, 91647147, 44257486, 46225275,
-    45252804, 91969984, 43458138, 85839624, 11990028443⟩))
-  (.step (.planar
-    ⟨false, 2, 2, 13, 2, 3, 10,
-    2, 0, 158721076, 91099789, 43008501, 45039581,
-    44036499, 93879664, 44453313, 89275844, 13922500305⟩)))))))
-
-private theorem leafCert_53 : Certified1 leafBox_53 :=
-  ⟨leafProg_53, by decide⟩
+private theorem leafCert_53 : Certified leafBox_53 :=
+  .of_steps []
+    [.split 0, .split 2, .clamp, .split 4, .clamp, .ext .det 1 2 13 2 3 10 0 13074 8789, .clamp,
+     .ext .corr 1 2 13 2 3 10 0 15872 8348, .split 5, .split 4, .split 5,
+     .ext .det 1 2 13 2 3 10 0 13074 8756, .ext .det 1 2 13 2 3 10 0 13074 8756, .split 3,
+     .ext .det 1 2 13 2 3 10 0 13074 8197, .split 0, .ext .corr 1 2 13 2 3 10 0 15872 8241,
+     .ext .corr 1 2 13 2 3 10 0 15872 8559, .split 4, .ext .corr 1 2 13 2 3 10 0 15872 8756,
+     .ext .corr 1 2 13 2 3 10 0 15872 8286, .split 4, .split 5, .split 3,
+     .ext .det 2 2 13 2 3 10 0 13355 9372, .split 5, .ext .det 2 2 13 2 3 10 0 13355 9627,
+     .ext .corr 2 2 13 2 3 10 0 13355 9627, .split 3, .ext .corr 2 2 13 2 3 10 0 13355 9372,
+     .ext .corr 2 2 13 2 3 10 0 15872 9627, .split 5, .split 3, .split 2,
+     .ext .corr 2 2 13 2 3 10 0 13355 8930, .ext .corr 2 2 13 2 3 10 0 13355 8862, .split 5,
+     .split 2, .ext .corr 2 2 13 1 3 10 0 13288 9165, .ext .corr 2 2 13 2 3 10 0 13355 9110,
+     .ext .corr 2 2 13 2 3 10 0 13355 9138, .split 3, .ext .corr 2 2 13 2 3 10 0 13355 8897,
+     .split 2, .ext .corr 2 2 13 2 3 10 0 13355 9165, .ext .corr 2 2 13 2 3 10 0 15872 9110]
+    (by decide +kernel)
 
 private def leafBox_54 : BoxI :=
   ⟨94280000, 95710000, 94280000, 95710000, 84998500, 86248624,
    0, 2500250, 3750374, 5000500, (-69808), 979682⟩
 
-private def leafProg_54 : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.seq (.step (.split 0 94995000))
-  (.step .clamp))
-  (.seq (.step (.split 1 94995000))
-  (.seq (.step (.schur false))
-  (.step (.split 2 85623562)))))
-  (.seq (.seq (.step (.schur false))
-  (.seq (.step (.split 0 94637500))
-  (.step (.schur false))))
-  (.seq (.step .clamp)
-  (.seq (.step (.split 3 1250124))
-  (.step (.planar
-    ⟨false, 1, 2, 5, 1, 2, 5,
-    1, 75488224, 75488224, 74941219, 45271509, 47002379,
-    46145946, 65820442, 0, 100000000, 6803350796⟩))))))
-  (.seq (.seq (.seq (.step .clamp)
-  (.step (.split 4 4375436)))
-  (.seq (.step (.split 1 95352500))
-  (.seq (.step (.schur false))
-  (.step .clamp))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 1, 2, 13, 1, 2, 10,
-    1, 77124683, 77124683, 78004214, 45463230, 47002379,
-    46240179, 67416669, 0, 100000000, 6403812685⟩))
-  (.seq (.step (.planar
-    ⟨false, 1, 2, 13, 1, 2, 10,
-    1, 77124683, 77124683, 73566504, 45271509, 47002379,
-    46145946, 70540776, 0, 100000000, 7650771275⟩))
-  (.step (.split 1 94995000))))
-  (.seq (.step .clamp)
-  (.seq (.step (.split 2 85623562))
-  (.step (.schur false)))))))
-  (.seq (.seq (.seq (.seq (.step (.split 1 94637500))
-  (.step (.schur false)))
-  (.seq (.step .clamp)
-  (.seq (.step (.split 3 1250124))
-  (.step (.planar
-    ⟨false, 2, 1, 5, 1, 2, 5,
-    1, 75488224, 75488224, 86270691, 45271509, 47002379,
-    46145946, 65484901, 0, 100000000, 6238921130⟩)))))
-  (.seq (.seq (.step .clamp)
-  (.seq (.step (.split 4 4375436))
-  (.step .clamp)))
-  (.seq (.step (.split 3 1875186))
-  (.seq (.step (.planar
-    ⟨false, 2, 1, 5, 1, 2, 10,
-    1, 73142933, 73142933, 91129996, 45271509, 47002379,
-    46145946, 65648337, 0, 100000000, 5812774706⟩))
-  (.step .clamp)))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 1, 2, 10,
-    1, 77124683, 77124683, 93429407, 45271509, 47002379,
-    46145946, 67076128, 0, 100000000, 6145502662⟩))
-  (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 1, 2, 10,
-    1, 77124683, 77124683, 85655620, 45271509, 47002379,
-    46145946, 69484004, 0, 100000000, 7009651927⟩))
-  (.step (.split 3 1250124))))
-  (.seq (.step (.split 5 415710))
-  (.seq (.step (.split 5 172950))
-  (.step (.split 4 4375436)))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 2, 2, 5, 1, 2, 10,
-    1, 73142933, 73142933, 83130424, 45463582, 48485628,
-    47002717, 65761049, 0, 100000000, 6449331546⟩))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 5, 1, 1, 5,
-    1, 74818429, 74818429, 76564780, 45463582, 48485628,
-    47002717, 66904813, 0, 100000000, 7448595849⟩))
-  (.step (.planar
-    ⟨false, 2, 2, 5, 1, 2, 10,
-    1, 0, 146285867, 80032112, 45463582, 48485628,
-    47002717, 72550466, 0, 100000000, 8077133372⟩))))
-  (.seq (.step .clamp)
-  (.seq (.step (.split 4 4375436))
-  (.step .clamp)))))))
-  (.seq (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨false, 2, 2, 5, 2, 1, 10,
-    2, 0, 146285867, 83130424, 45463582, 48485628,
-    47002717, 83712179, 18968133, 69638528, 8699929183⟩))
-  (.step (.planar
-    ⟨false, 2, 2, 5, 1, 1, 10,
-    2, 0, 144946275, 76564780, 45463582, 48485628,
-    47002717, 90068862, 20103576, 82339939, 12490245805⟩)))
-  (.seq (.step .clamp)
-  (.seq (.step (.split 5 402792))
-  (.step (.split 4 4375436)))))
-  (.seq (.seq (.step (.split 5 166492))
-  (.seq (.step (.split 3 1875186))
-  (.step (.split 2 85623562))))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 5, 1, 2, 10,
-    1, 73142933, 73142933, 85222753, 46630120, 48485628,
-    47567613, 66883478, 0, 100000000, 6579374541⟩))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 5, 1, 2, 10,
-    1, 73142933, 73142933, 84381339, 45463582, 47373060,
-    46428846, 67319009, 0, 100000000, 6754906689⟩))
-  (.step (.split 4 4062904))))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨true, 2, 2, 5, 1, 2, 10,
-    1, 73142933, 73142933, 88358245, 45463582, 48485628,
-    47002717, 68580881, 0, 100000000, 6784535316⟩))
-  (.step (.split 2 85623562)))
-  (.seq (.step .clamp)
-  (.seq (.step .empty)
-  (.step (.planar
-    ⟨false, 2, 2, 13, 1, 2, 10,
-    1, 77124683, 77124683, 84857801, 45463582, 47373060,
-    46428846, 69857901, 0, 100000000, 7250947217⟩)))))
-  (.seq (.seq (.step (.split 4 4062904))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 5, 1, 2, 10,
-    1, 0, 146285867, 87206882, 45463582, 48485628,
-    47002717, 74566824, 0, 100000000, 7376709693⟩))
-  (.step (.planar
-    ⟨false, 2, 2, 13, 1, 2, 10,
-    1, 0, 154249365, 84185576, 45463582, 48485628,
-    47002717, 77339777, 0, 100000000, 8027533493⟩))))
-  (.seq (.step (.split 5 166492))
-  (.seq (.step (.split 3 1875186))
-  (.step (.planar
-    ⟨false, 2, 2, 13, 1, 2, 10,
-    1, 77124683, 77124683, 78115888, 45463582, 48485628,
-    47002717, 69615191, 0, 100000000, 7929269215⟩)))))))
-  (.seq (.seq (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 2, 2, 13, 1, 2, 10,
-    1, 0, 154249365, 80009516, 45463582, 48485628,
-    47002717, 74336344, 0, 100000000, 8758797430⟩)))
-  (.seq (.step (.split 3 1875186))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 1, 2, 10,
-    1, 0, 154249365, 78115888, 45463582, 48485628,
-    47002717, 77871941, 0, 100000000, 8869724707⟩))
-  (.step (.planar
-    ⟨false, 2, 2, 13, 1, 2, 10,
-    2, 0, 154249365, 80009516, 45463582, 48485628,
-    47002717, 83581578, 23075361, 69352817, 10412148486⟩)))))
-  (.seq (.seq (.step (.split 2 85623562))
-  (.seq (.step (.schur false))
-  (.step (.split 0 95352500))))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 1, 2, 10,
-    2, 0, 154249365, 80294657, 45463582, 47188084,
-    46334738, 84819977, 27205732, 72009946, 10321901850⟩))
-  (.step (.split 1 95352500))))))
-  (.seq (.seq (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 1, 2, 10,
-    2, 0, 154249365, 86331365, 45654845, 47188084,
-    46428760, 83214579, 28264153, 68542320, 9403880466⟩))
-  (.step .clamp)))
-  (.seq (.step (.split 4 4375436))
-  (.seq (.step .clamp)
-  (.step (.split 3 1875186)))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 1, 2, 10,
-    2, 0, 154249365, 83794523, 45845660, 47373060,
-    46616578, 86797895, 29601021, 76050291, 9771572267⟩))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 2, 2, 13, 1, 2, 10,
-    2, 0, 154249365, 85955142, 45845660, 47373060,
-    46616578, 91755093, 34813539, 85448448, 12626906807⟩))))
-  (.seq (.step (.split 3 1875186))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 1, 2, 10,
-    2, 0, 154249365, 76571692, 45845660, 47373060,
-    46616578, 94369035, 33347209, 90146454, 16572562309⟩))
-  (.step (.planar
-    ⟨false, 2, 2, 13, 1, 2, 10,
-    0, 0, 154249365, 78546072, 45845660, 47373060,
-    46616578, 100000000, 0, 100000000, 0⟩))))))))
-
-private theorem leafCert_54 : Certified1 leafBox_54 :=
-  ⟨leafProg_54, by decide⟩
+private theorem leafCert_54 : Certified leafBox_54 :=
+  .of_steps []
+    [.split 0, .clamp, .split 1, .schur false, .split 2, .schur false, .split 0, .schur false,
+     .clamp, .split 3, .ext .det 1 2 5 1 2 5 7549 7549 7494, .clamp, .split 4, .split 1,
+     .schur false, .clamp, .ext .det 1 2 13 1 2 10 7712 7712 7800,
+     .ext .det 1 2 13 1 2 10 7712 7712 7357, .split 1, .clamp, .split 2, .schur false, .split 1,
+     .schur false, .clamp, .split 3, .ext .det 2 1 5 1 2 5 7549 7549 8627, .clamp, .split 4, .clamp,
+     .split 3, .ext .det 2 1 5 1 2 10 7314 7314 9113, .clamp,
+     .ext .det 2 1 13 1 2 10 7712 7712 9343, .ext .det 2 1 13 1 2 10 7712 7712 8566, .split 3,
+     .splitAt 5 415710, .split 5, .split 4, .ext .det 2 2 5 1 2 10 7314 7314 8313,
+     .ext .det 2 2 5 1 1 5 7482 7482 7656, .ext .det 2 2 5 1 2 10 0 14629 8003, .clamp, .split 4,
+     .clamp, .ext .corr 2 2 5 2 1 10 0 14629 8313, .ext .corr 2 2 5 1 1 10 0 14495 7656, .clamp,
+     .split 5, .split 4, .split 5, .split 3, .split 2, .ext .det 2 2 5 1 2 10 7314 7314 8522,
+     .int .det 2 2 5 1 2 10 7314 7314 8438, .split 4, .int .det 2 2 5 1 2 10 7314 7314 8836,
+     .split 2, .clamp, .empty, .ext .det 2 2 13 1 2 10 7712 7712 8486, .split 4,
+     .ext .det 2 2 5 1 2 10 0 14629 8721, .ext .det 2 2 13 1 2 10 0 15425 8419, .split 5, .split 3,
+     .ext .det 2 2 13 1 2 10 7712 7712 7812, .clamp, .ext .det 2 2 13 1 2 10 0 15425 8001, .split 3,
+     .ext .det 2 2 13 1 2 10 0 15425 7812, .ext .corr 2 2 13 1 2 10 0 15425 8001, .split 2,
+     .schur false, .split 0, .clamp, .ext .corr 2 2 13 1 2 10 0 15425 8029, .split 1, .clamp,
+     .ext .corr 2 2 13 1 2 10 0 15425 8633, .clamp, .split 4, .clamp, .split 3,
+     .ext .corr 2 2 13 1 2 10 0 15425 8379, .clamp, .ext .corr 2 2 13 1 2 10 0 15425 8596, .split 3,
+     .ext .corr 2 2 13 1 2 10 0 15425 7657, .ext .unit 2 2 13 1 2 10 0 15425 7855]
+    (by decide +kernel)
 
 private def leafBox_55 : BoxI :=
   ⟨94280000, 95710000, 94280000, 95710000, 86248624, 87498750,
    0, 1250124, 3750374, 5000500, (-69808), 979682⟩
 
-private def leafProg_55 : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.seq (.step (.split 5 454936))
-  (.step (.split 1 94995000)))
-  (.seq (.step (.split 0 94995000))
-  (.seq (.step (.split 2 86873686))
-  (.step (.schur false)))))
-  (.seq (.seq (.step (.split 4 4375436))
-  (.step (.split 5 192564)))
-  (.seq (.step (.split 2 87186218))
-  (.seq (.step (.planar
-    ⟨false, 1, 1, 5, 2, 2, 5,
-    1, 76158020, 76158020, 83022238, 42833898, 44257489,
-    43551424, 65558362, 0, 100000000, 5432536632⟩))
-  (.step (.planar
-    ⟨false, 1, 1, 13, 2, 2, 5,
-    1, 64352965, 64352965, 82462467, 42191803, 43638584,
-    42921202, 65684475, 0, 100000000, 5503984952⟩))))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨false, 1, 1, 13, 2, 2, 5,
-    1, 0, 128705929, 82747187, 42191803, 44257489,
-    43237744, 69014865, 0, 100000000, 5783052614⟩))
-  (.step (.split 4 4687968)))
-  (.seq (.step (.planar
-    ⟨false, 1, 1, 13, 2, 2, 5,
-    1, 80139770, 80139770, 77838749, 42191803, 44257489,
-    43237744, 70128823, 0, 100000000, 6217299456⟩))
-  (.seq (.step (.planar
-    ⟨false, 1, 1, 13, 2, 2, 5,
-    1, 64352965, 64352965, 74064931, 42191803, 44257489,
-    43237744, 71724428, 0, 100000000, 6808394752⟩))
-  (.step (.split 4 4375436)))))
-  (.seq (.seq (.step (.split 5 192564))
-  (.step (.split 4 4062904)))
-  (.seq (.step (.planar
-    ⟨true, 2, 1, 5, 2, 2, 5,
-    1, 63768650, 63768650, 91352095, 42601359, 45845314,
-    44257124, 65574799, 0, 100000000, 5645034631⟩))
-  (.seq (.step (.planar
-    ⟨true, 2, 1, 5, 2, 2, 5,
-    1, 63768650, 63768650, 88304094, 42601359, 45845314,
-    44257124, 65964029, 0, 100000000, 5945118291⟩))
-  (.step (.planar
-    ⟨false, 2, 1, 13, 2, 2, 5,
-    1, 0, 131519050, 89870315, 42601359, 45845314,
-    44257124, 69881183, 0, 100000000, 6298158373⟩)))))))
-  (.seq (.seq (.seq (.seq (.step (.split 5 192564))
-  (.step (.split 2 86873686)))
-  (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 1, 2, 5,
-    1, 65424627, 65424627, 83804837, 43861939, 45845314,
-    44865321, 66677057, 0, 100000000, 6556848435⟩))
-  (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 2, 2, 5,
-    1, 65759525, 65759525, 82240534, 42601359, 44649531,
-    43638217, 67189169, 0, 100000000, 6828364945⟩))
-  (.step (.planar
-    ⟨false, 2, 1, 13, 2, 2, 5,
-    1, 0, 131519050, 83049638, 42601359, 45845314,
-    44257124, 73005048, 0, 100000000, 7419426640⟩)))))
-  (.seq (.seq (.step (.split 4 4375436))
-  (.step (.split 0 94995000)))
-  (.seq (.step (.split 5 192564))
-  (.seq (.step (.split 4 4062904))
-  (.step (.split 2 86873686))))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨false, 1, 2, 5, 2, 2, 5,
-    1, 76158020, 76158020, 77113405, 43861939, 45845314,
-    44865321, 65535141, 0, 100000000, 5787796909⟩))
-  (.step (.planar
-    ⟨false, 1, 2, 5, 2, 2, 5,
-    1, 63768650, 63768650, 76093227, 42601359, 44649531,
-    43638217, 65770073, 0, 100000000, 5930046666⟩)))
-  (.seq (.step (.planar
-    ⟨false, 1, 2, 5, 2, 2, 5,
-    1, 76158020, 76158020, 73449826, 42601359, 45845314,
-    44257124, 66280261, 0, 100000000, 6346169102⟩))
-  (.seq (.step (.split 2 86873686))
-  (.step (.planar
-    ⟨false, 1, 2, 5, 2, 2, 5,
-    1, 0, 127537300, 75627319, 43861939, 45845314,
-    44865321, 70032093, 0, 100000000, 6529674607⟩)))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 1, 2, 13, 2, 2, 5,
-    1, 0, 131519050, 74499337, 42601359, 44649531,
-    43638217, 70822767, 0, 100000000, 6781102715⟩))
-  (.step (.split 5 192564)))
-  (.seq (.step (.split 2 86873686))
-  (.seq (.step (.planar
-    ⟨true, 2, 2, 5, 2, 2, 5,
-    1, 65175210, 65175210, 81640380, 44257486, 46225275,
-    45252804, 66270362, 0, 100000000, 6641330355⟩))
-  (.step (.planar
-    ⟨false, 2, 2, 13, 2, 2, 5,
-    1, 67166085, 67166085, 80478523, 43008501, 45039581,
-    44036499, 66634988, 0, 100000000, 6849957805⟩))))))))
-  (.seq (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 2, 2, 5,
-    1, 0, 134332170, 81078529, 43008501, 46225275,
-    44649886, 71998510, 0, 100000000, 7401318293⟩))
-  (.step (.split 0 94995000)))
-  (.seq (.step (.split 5 192564))
-  (.seq (.step (.split 2 86873686))
-  (.step (.planar
-    ⟨false, 1, 2, 13, 1, 2, 5,
-    1, 65424627, 65424627, 68720710, 43861939, 45845314,
-    44865321, 67356115, 0, 100000000, 7273352448⟩)))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 1, 2, 13, 2, 2, 5,
-    1, 65759525, 65759525, 67051564, 42601359, 44649531,
-    43638217, 68121384, 0, 100000000, 7708288168⟩))
-  (.step (.planar
-    ⟨false, 1, 2, 13, 2, 2, 5,
-    1, 0, 160279539, 67916066, 42601359, 45845314,
-    44257124, 75922745, 0, 100000000, 8591052611⟩)))
-  (.seq (.step (.split 5 192564))
-  (.seq (.step (.split 2 86873686))
-  (.step (.planar
-    ⟨false, 2, 2, 13, 1, 2, 5,
-    1, 66831187, 66831187, 74386309, 44257486, 46225275,
-    45252804, 67835867, 0, 100000000, 7830923194⟩))))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 2, 2, 5,
-    1, 0, 0, 72670737, 43008501, 45039581,
-    44036499, 68677077, 0, 100000000, 8284574813⟩))
-  (.step (.split 2 86873686)))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 2, 2, 5,
-    1, 0, 134332170, 74386309, 44257486, 46225275,
-    45252804, 75532526, 0, 100000000, 8719419851⟩))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 2, 2, 5,
-    1, 0, 134332170, 72670737, 43008501, 45039581,
-    44036499, 77914514, 0, 100000000, 9398894755⟩))
-  (.step (.split 1 94995000)))))
-  (.seq (.seq (.step (.split 0 94995000))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨false, 1, 1, 13, 2, 2, 5,
-    1, 0, 128705929, 80222653, 42191803, 45463585,
-    43862303, 73185912, 0, 100000000, 6947125180⟩))
-  (.seq (.step (.split 5 717308))
-  (.step (.split 4 4375436)))))))
-  (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 2, 2, 5,
-    1, 0, 131519050, 89870315, 42601359, 45845314,
-    44257124, 77026049, 0, 100000000, 6942101346⟩))
-  (.step (.planar
-    ⟨false, 2, 1, 13, 2, 2, 5,
-    2, 0, 131519050, 83049638, 42601359, 45845314,
-    44257124, 82061250, 20459024, 65913752, 8603762216⟩)))
-  (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 2, 2, 5,
-    2, 0, 160279539, 86648822, 42601359, 45845314,
-    44257124, 90364075, 30501022, 82889582, 11566298640⟩))
-  (.seq (.step (.split 0 94995000))
-  (.step (.split 2 86873686)))))
-  (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 1, 2, 13, 2, 2, 5,
-    2, 0, 160279539, 72379664, 43861939, 45845314,
-    44865321, 83257781, 19774392, 68638331, 9453333006⟩)))
-  (.seq (.step (.split 4 4375436))
-  (.seq (.step (.split 4 4062904))
-  (.step (.planar
-    ⟨false, 1, 2, 13, 2, 2, 5,
-    2, 0, 131519050, 76093227, 42601359, 44649531,
-    43638217, 84012899, 19966444, 70291242, 8070028893⟩))))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨false, 1, 2, 13, 2, 2, 5,
-    2, 0, 131519050, 72805988, 42601359, 44649531,
-    43638217, 86670256, 20657867, 75795917, 9344978202⟩))
-  (.step (.split 4 4687968)))
-  (.seq (.step (.planar
-    ⟨false, 1, 2, 13, 2, 2, 5,
-    2, 0, 160279539, 69091184, 42601359, 44649531,
-    43638217, 90337009, 21491437, 82839292, 11716158059⟩))
-  (.seq (.step (.planar
-    ⟨false, 1, 2, 13, 2, 2, 5,
-    2, 0, 160279539, 64875418, 42601359, 44649531,
-    43638217, 95579898, 22509953, 92286866, 18705481323⟩))
-  (.step (.split 4 4375436)))))
-  (.seq (.seq (.step (.split 5 717308))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 2, 2, 5,
-    2, 0, 134332170, 81078529, 43008501, 46225275,
-    44649886, 81208556, 21079020, 63876917, 8505788032⟩))
-  (.step (.planar
-    ⟨false, 2, 2, 13, 2, 2, 5,
-    2, 0, 134332170, 81078529, 43008501, 46225275,
-    44649886, 89381170, 33240142, 81049479, 11172661322⟩))))
-  (.seq (.step (.split 5 717308))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 2, 2, 5,
-    2, 0, 160279539, 73558620, 43008501, 46225275,
-    44649886, 87687125, 22528442, 77801554, 12224244672⟩))
-  (.step (.planar
-    ⟨false, 2, 2, 13, 2, 2, 5,
-    2, 0, 160279539, 73558620, 43008501, 46225275,
-    44649886, 98820465, 35525780, 97950090, 38124642584⟩))))))))
-
-private theorem leafCert_55 : Certified1 leafBox_55 :=
-  ⟨leafProg_55, by decide⟩
+private theorem leafCert_55 : Certified leafBox_55 :=
+  .of_steps []
+    [.split 5, .split 1, .split 0, .split 2, .schur false, .split 4, .split 5, .split 2,
+     .ext .det 1 1 5 2 2 5 7616 7616 8302, .ext .det 1 1 13 2 2 5 6435 6435 8246,
+     .ext .det 1 1 13 2 2 5 0 12871 8275, .split 4, .ext .det 1 1 13 2 2 5 8014 8014 7784,
+     .ext .det 1 1 13 2 2 5 6435 6435 7406, .split 4, .split 5, .split 4,
+     .int .det 2 1 5 2 2 5 6377 6377 9135, .int .det 2 1 5 2 2 5 6377 6377 8830,
+     .ext .det 2 1 13 2 2 5 0 13152 8987, .split 5, .split 2, .ext .det 2 1 13 1 2 5 6542 6542 8380,
+     .ext .det 2 1 13 2 2 5 6576 6576 8224, .ext .det 2 1 13 2 2 5 0 13152 8305, .split 4, .split 0,
+     .split 5, .split 4, .split 2, .ext .det 1 2 5 2 2 5 7616 7616 7711,
+     .ext .det 1 2 5 2 2 5 6377 6377 7609, .ext .det 1 2 5 2 2 5 7616 7616 7345, .split 2,
+     .ext .det 1 2 5 2 2 5 0 12754 7563, .ext .det 1 2 13 2 2 5 0 13152 7450, .split 5, .split 2,
+     .int .det 2 2 5 2 2 5 6518 6518 8164, .ext .det 2 2 13 2 2 5 6717 6717 8048,
+     .ext .det 2 2 13 2 2 5 0 13433 8108, .split 0, .split 5, .split 2,
+     .ext .det 1 2 13 1 2 5 6542 6542 6872, .ext .det 1 2 13 2 2 5 6576 6576 6705,
+     .ext .det 1 2 13 2 2 5 0 16028 6792, .split 5, .split 2, .ext .det 2 2 13 1 2 5 6683 6683 7439,
+     .ext .det 2 2 13 2 2 5 0 0 7267, .split 2, .ext .det 2 2 13 2 2 5 0 13433 7439,
+     .ext .det 2 2 13 2 2 5 0 13433 7267, .split 1, .split 0, .clamp,
+     .ext .det 1 1 13 2 2 5 0 12871 8022, .split 5, .split 4, .ext .det 2 1 13 2 2 5 0 13152 8987,
+     .ext .corr 2 1 13 2 2 5 0 13152 8305, .ext .corr 2 1 13 2 2 5 0 16028 8665, .split 0, .split 2,
+     .clamp, .ext .corr 1 2 13 2 2 5 0 16028 7238, .split 4, .split 4,
+     .ext .corr 1 2 13 2 2 5 0 13152 7609, .ext .corr 1 2 13 2 2 5 0 13152 7281, .split 4,
+     .ext .corr 1 2 13 2 2 5 0 16028 6909, .ext .corr 1 2 13 2 2 5 0 16028 6488, .split 4, .split 5,
+     .ext .corr 2 2 13 2 2 5 0 13433 8108, .ext .corr 2 2 13 2 2 5 0 13433 8108, .split 5,
+     .ext .corr 2 2 13 2 2 5 0 16028 7356, .ext .corr 2 2 13 2 2 5 0 16028 7356]
+    (by decide +kernel)
 
 private def leafBox_56 : BoxI :=
   ⟨94280000, 94995000, 94280000, 95710000, 86248624, 87498750,
    1250124, 2500250, 3750374, 5000500, (-69808), 979682⟩
 
-private def leafProg_56 : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.seq (.step (.split 1 94995000))
-  (.seq (.step .clamp)
-  (.step (.split 2 86873686))))
-  (.seq (.seq (.step (.schur false))
-  (.step (.split 4 4375436)))
-  (.seq (.step (.split 5 201610))
-  (.step (.split 3 1875186)))))
-  (.seq (.seq (.seq (.step (.split 4 4062904))
-  (.step (.planar
-    ⟨true, 1, 1, 13, 2, 3, 5,
-    1, 65135994, 65135994, 85948599, 42191803, 44257489,
-    43237744, 66733099, 0, 100000000, 5455284899⟩)))
-  (.seq (.step (.planar
-    ⟨false, 1, 1, 13, 1, 3, 5,
-    1, 64801096, 64801096, 82882876, 42191803, 44257489,
-    43237744, 67444089, 0, 100000000, 5780733131⟩))
-  (.step (.split 0 94637500))))
-  (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 1, 1, 13, 1, 3, 10,
-    1, 78690742, 78690742, 84926264, 42191803, 44060159,
-    43137045, 67476966, 0, 100000000, 5746936622⟩)))
-  (.seq (.step (.split 4 4062904))
-  (.step (.split 1 94637500))))))
-  (.seq (.seq (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨false, 1, 1, 13, 1, 3, 10,
-    1, 78690742, 78690742, 91865115, 42397075, 44060159,
-    43237651, 66460852, 0, 100000000, 5308720179⟩))
-  (.step (.planar
-    ⟨false, 1, 1, 13, 1, 3, 10,
-    1, 78690742, 78690742, 87713529, 42601734, 44257489,
-    43438534, 68511436, 0, 100000000, 5751782790⟩))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 1, 1, 13, 1, 3, 10,
-    1, 78690742, 78690742, 86630398, 42397075, 44257489,
-    43338209, 69885334, 0, 100000000, 6168140686⟩))
-  (.step .clamp))
-  (.seq (.step (.split 3 1875186))
-  (.step (.planar
-    ⟨false, 1, 1, 13, 2, 3, 5,
-    1, 0, 163411658, 84459117, 42191803, 44257489,
-    43237744, 72485713, 0, 100000000, 6212858142⟩)))))
-  (.seq (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 1, 1, 13, 1, 3, 10,
-    1, 0, 157381484, 86552049, 42191803, 44257489,
-    43237744, 77199921, 0, 100000000, 6842577247⟩)))
-  (.seq (.step (.split 0 94637500))
-  (.step .clamp)))
-  (.seq (.seq (.step (.planar
-    ⟨false, 1, 1, 13, 1, 3, 5,
-    1, 81036033, 81036033, 76952236, 42191803, 44060159,
-    43137045, 70661365, 0, 100000000, 6817407157⟩))
-  (.step (.split 1 94637500)))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 1, 1, 13, 1, 3, 5,
-    1, 81036033, 81036033, 82203569, 42397075, 44060159,
-    43237651, 69913316, 0, 100000000, 6480403727⟩)))))))
-  (.seq (.seq (.seq (.seq (.step (.split 5 205114))
-  (.seq (.step (.split 3 1875186))
-  (.step (.planar
-    ⟨false, 1, 1, 13, 1, 2, 5,
-    1, 64018067, 64018067, 76877898, 42601734, 44257489,
-    43438534, 69506196, 0, 100000000, 6666666667⟩))))
-  (.seq (.seq (.step (.split 3 2187718))
-  (.step (.planar
-    ⟨false, 1, 1, 13, 1, 3, 5,
-    1, 64801096, 64801096, 78270769, 42601734, 44257489,
-    43438534, 71454566, 0, 100000000, 6957037290⟩)))
-  (.seq (.step (.planar
-    ⟨false, 1, 1, 13, 1, 3, 5,
-    1, 81036033, 81036033, 79458630, 42601734, 44257489,
-    43438534, 74002413, 0, 100000000, 7334524883⟩))
-  (.step .clamp))))
-  (.seq (.seq (.seq (.step (.split 3 1875186))
-  (.step (.planar
-    ⟨false, 1, 1, 13, 1, 2, 5,
-    1, 0, 128036133, 76877898, 42601734, 44257489,
-    43438534, 77426909, 0, 100000000, 7426379607⟩)))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 1, 1, 13, 1, 3, 5,
-    2, 0, 162072067, 78836790, 42601734, 44257489,
-    43438534, 82833032, 27321004, 67687087, 8572093372⟩))))
-  (.seq (.seq (.step (.split 5 454936))
-  (.step (.split 4 4375436)))
-  (.seq (.step (.split 5 192564))
-  (.step (.split 2 86873686))))))
-  (.seq (.seq (.seq (.seq (.step (.split 3 1875186))
-  (.step (.split 4 4062904)))
-  (.seq (.step (.planar
-    ⟨true, 1, 2, 13, 1, 3, 10,
-    1, 65035011, 65035011, 78591010, 43861939, 45845314,
-    44865321, 66918982, 0, 100000000, 6034617302⟩))
-  (.step (.planar
-    ⟨false, 1, 2, 13, 1, 2, 10,
-    1, 77124683, 77124683, 75470305, 43861939, 45845314,
-    44865321, 67729871, 0, 100000000, 6448124747⟩))))
-  (.seq (.seq (.step (.split 5 61378))
-  (.step (.split 3 2187718)))
-  (.seq (.step (.planar
-    ⟨false, 1, 2, 13, 1, 3, 10,
-    1, 78690742, 78690742, 78331228, 43861939, 45845314,
-    44865321, 66813532, 0, 100000000, 6450673228⟩))
-  (.step (.planar
-    ⟨false, 1, 2, 13, 1, 3, 10,
-    1, 78690742, 78690742, 79395926, 43861939, 45845314,
-    44865321, 67884047, 0, 100000000, 6664593560⟩)))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨false, 1, 2, 13, 1, 3, 10,
-    1, 0, 157381484, 78839184, 43861939, 45845314,
-    44865321, 70481773, 0, 100000000, 6919628205⟩))
-  (.step (.split 3 1875186)))
-  (.seq (.step (.split 4 4062904))
-  (.step (.split 0 94637500))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 1, 2, 13, 2, 3, 5,
-    1, 66542555, 66542555, 76232377, 42601359, 44453223,
-    43538077, 67116060, 0, 100000000, 5960517172⟩))
-  (.step (.planar
-    ⟨false, 1, 2, 13, 2, 3, 5,
-    1, 66542555, 66542555, 79115661, 42805414, 44649531,
-    43738127, 67324809, 0, 100000000, 6183096631⟩)))
-  (.seq (.step (.planar
-    ⟨false, 1, 2, 13, 1, 3, 5,
-    1, 66207657, 66207657, 74283672, 42601359, 44649531,
-    43638217, 68427212, 0, 100000000, 6698898926⟩))
-  (.step (.split 4 4062904))))))))
-  (.seq (.seq (.seq (.seq (.seq (.step (.split 5 61378))
-  (.seq (.step (.split 0 94637500))
-  (.step (.planar
-    ⟨false, 1, 2, 13, 1, 3, 10,
-    1, 65035011, 65035011, 78026296, 42601359, 44453223,
-    43538077, 67224873, 0, 100000000, 6154224888⟩))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 1, 2, 13, 1, 3, 10,
-    1, 65035011, 65035011, 81101566, 42805414, 44649531,
-    43738127, 67443719, 0, 100000000, 6398304930⟩))
-  (.step (.planar
-    ⟨false, 1, 2, 13, 1, 3, 10,
-    1, 0, 130070022, 79523302, 42601359, 44649531,
-    43638217, 69931309, 0, 100000000, 6661635332⟩)))
-  (.seq (.step (.split 5 61378))
-  (.step (.planar
-    ⟨false, 1, 2, 13, 1, 3, 10,
-    1, 65035011, 65035011, 76087884, 42601359, 44649531,
-    43638217, 68804342, 0, 100000000, 6960238368⟩)))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨false, 1, 2, 13, 1, 3, 10,
-    1, 0, 130070022, 76087884, 42601359, 44649531,
-    43638217, 71857779, 0, 100000000, 7269123642⟩))
-  (.step (.split 3 1875186)))
-  (.seq (.step (.split 4 4062904))
-  (.step (.planar
-    ⟨false, 1, 2, 13, 2, 3, 10,
-    1, 0, 158721076, 78130471, 42601359, 45845314,
-    44257124, 72689507, 0, 100000000, 6700703343⟩))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 1, 2, 13, 1, 2, 10,
-    1, 0, 154249365, 74897631, 42601359, 45845314,
-    44257124, 75079645, 0, 100000000, 7350159960⟩))
-  (.step (.split 5 323750)))
-  (.seq (.step (.split 3 2187718))
-  (.step (.planar
-    ⟨false, 1, 2, 13, 1, 3, 10,
-    1, 0, 157381484, 77845638, 42601359, 45845314,
-    44257124, 73359046, 0, 100000000, 7289760631⟩))))))
-  (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨false, 1, 2, 13, 1, 3, 10,
-    1, 0, 157381484, 78936110, 42601359, 45845314,
-    44257124, 76124476, 0, 100000000, 7700742118⟩))
-  (.step (.planar
-    ⟨false, 1, 2, 13, 1, 3, 10,
-    2, 0, 157381484, 78365722, 42601359, 45845314,
-    44257124, 80961686, 27408526, 63269815, 8316601454⟩)))
-  (.seq (.step (.split 5 192564))
-  (.step (.split 3 1875186))))
-  (.seq (.seq (.step (.split 4 4687968))
-  (.step (.split 2 86873686)))
-  (.seq (.step (.planar
-    ⟨false, 1, 2, 13, 1, 2, 5,
-    1, 65424627, 65424627, 71958338, 43861939, 45845314,
-    44865321, 68873816, 0, 100000000, 7001743652⟩))
-  (.step (.planar
-    ⟨false, 1, 2, 13, 1, 3, 5,
-    1, 66207657, 66207657, 70493471, 42601359, 44649531,
-    43638217, 69924734, 0, 100000000, 7369895180⟩)))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨false, 1, 2, 13, 1, 2, 5,
-    1, 79469974, 79469974, 67127161, 42601359, 45845314,
-    44257124, 72338732, 0, 100000000, 8369153247⟩))
-  (.step (.split 4 4687968)))
-  (.seq (.step (.split 5 61378))
-  (.step (.planar
-    ⟨false, 1, 2, 13, 1, 3, 10,
-    1, 78690742, 78690742, 72930699, 42601359, 45845314,
-    44257124, 70679245, 0, 100000000, 7698003590⟩))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 1, 2, 13, 1, 3, 10,
-    1, 0, 157381484, 72930699, 42601359, 45845314,
-    44257124, 74819659, 0, 100000000, 8148955259⟩))
-  (.step (.split 5 61378)))
-  (.seq (.step (.planar
-    ⟨false, 1, 2, 13, 1, 3, 5,
-    1, 81036033, 81036033, 68708438, 42601359, 45845314,
-    44257124, 73788296, 0, 100000000, 8821278595⟩))
-  (.step (.planar
-    ⟨false, 1, 2, 13, 1, 3, 5,
-    2, 0, 162072067, 68708438, 42601359, 45845314,
-    44257124, 79893173, 21099627, 60534989, 9562047439⟩)))))))
-  (.seq (.seq (.seq (.seq (.step (.split 3 1875186))
-  (.seq (.step (.split 4 4687968))
-  (.step (.planar
-    ⟨false, 1, 2, 13, 1, 2, 5,
-    1, 0, 158939948, 71252250, 42601359, 45845314,
-    44257124, 78825238, 0, 100000000, 8307986485⟩))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 1, 2, 13, 1, 2, 5,
-    2, 0, 158939948, 67127161, 42601359, 45845314,
-    44257124, 82446734, 21295818, 66807119, 9898564516⟩))
-  (.step (.split 4 4687968)))
-  (.seq (.step (.planar
-    ⟨false, 1, 2, 13, 1, 3, 10,
-    2, 0, 157381484, 72930699, 42601359, 45845314,
-    44257124, 84215776, 25360770, 70727675, 9808164773⟩))
-  (.step (.split 2 86873686)))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨false, 1, 2, 13, 1, 2, 10,
-    2, 0, 154249365, 69549549, 43861939, 45845314,
-    44865321, 85682949, 27661422, 73800050, 10727292232⟩))
-  (.step (.planar
-    ⟨false, 1, 2, 13, 1, 3, 5,
-    2, 0, 162072067, 67799825, 42601359, 44649531,
-    43638217, 89092928, 29377755, 80504118, 12830005982⟩)))
-  (.seq (.step (.split 4 4375436))
-  (.step (.split 2 86873686))))
-  (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 1, 2, 13, 1, 2, 10,
-    2, 0, 154249365, 77869552, 43861939, 45845314,
-    44865321, 85489976, 28502791, 73403686, 9203406628⟩)))
-  (.seq (.step (.split 5 717308))
-  (.step (.split 3 1875186))))))
-  (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨false, 1, 2, 13, 2, 3, 10,
-    2, 0, 158721076, 76011389, 42601359, 44649531,
-    43638217, 83584920, 29327570, 69360146, 8651930559⟩))
-  (.step (.planar
-    ⟨false, 1, 2, 13, 1, 3, 10,
-    2, 0, 157381484, 77857564, 42601359, 44649531,
-    43638217, 88915151, 34469599, 80166363, 10773885584⟩)))
-  (.seq (.step (.split 0 94637500))
-  (.step .clamp)))
-  (.seq (.seq (.step (.planar
-    ⟨false, 1, 2, 13, 2, 3, 10,
-    2, 0, 158721076, 75414023, 42601359, 44453223,
-    43538077, 92504591, 41156422, 86808532, 12467897531⟩))
-  (.step (.planar
-    ⟨false, 1, 2, 13, 2, 3, 10,
-    2, 0, 158721076, 78343315, 42805414, 44649531,
-    43738127, 97840848, 42387047, 96244875, 23603030824⟩)))
-  (.seq (.step (.split 2 86873686))
-  (.step .clamp))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨false, 1, 2, 13, 1, 2, 10,
-    2, 0, 154249365, 70758173, 43861939, 45845314,
-    44865321, 94766867, 32021805, 90851719, 17323973217⟩))
-  (.step (.split 5 717308)))
-  (.seq (.step (.split 3 1875186))
-  (.step (.planar
-    ⟨false, 1, 2, 13, 1, 2, 5,
-    2, 0, 158939948, 68412455, 42601359, 44649531,
-    43638217, 92131084, 33200045, 86132224, 14497321868⟩))))
-  (.seq (.seq (.step (.split 4 4687968))
-  (.step (.planar
-    ⟨false, 1, 2, 13, 1, 3, 10,
-    2, 0, 157381484, 72205626, 42601359, 44649531,
-    43638217, 93680119, 39591967, 88919800, 15154994660⟩)))
-  (.seq (.step (.planar
-    ⟨false, 1, 2, 13, 1, 2, 10,
-    0, 0, 154249365, 67799825, 42601359, 44649531,
-    43638217, 100000000, 0, 100000000, 0⟩))
-  (.step (.planar
-    ⟨false, 1, 2, 13, 1, 2, 10,
-    0, 0, 154249365, 69159205, 42601359, 44649531,
-    43638217, 100000000, 0, 100000000, 0⟩))))))))
-
-private theorem leafCert_56 : Certified1 leafBox_56 :=
-  ⟨leafProg_56, by decide⟩
+private theorem leafCert_56 : Certified leafBox_56 :=
+  .of_steps []
+    [.split 1, .clamp, .split 2, .schur false, .split 4, .splitAt 5 201610, .split 3, .split 4,
+     .int .det 1 1 13 2 3 5 6514 6514 8595, .ext .det 1 1 13 1 3 5 6480 6480 8288, .split 0, .clamp,
+     .ext .det 1 1 13 1 3 10 7869 7869 8493, .split 4, .split 1, .clamp,
+     .ext .det 1 1 13 1 3 10 7869 7869 9187, .ext .det 1 1 13 1 3 10 7869 7869 8771,
+     .ext .det 1 1 13 1 3 10 7869 7869 8663, .clamp, .split 3, .ext .det 1 1 13 2 3 5 0 16341 8446,
+     .clamp, .ext .det 1 1 13 1 3 10 0 15738 8655, .split 0, .clamp,
+     .ext .det 1 1 13 1 3 5 8104 8104 7695, .split 1, .clamp, .ext .det 1 1 13 1 3 5 8104 8104 8220,
+     .split 5, .split 3, .ext .det 1 1 13 1 2 5 6402 6402 7688, .split 3,
+     .ext .det 1 1 13 1 3 5 6480 6480 7827, .ext .det 1 1 13 1 3 5 8104 8104 7946, .clamp, .split 3,
+     .ext .det 1 1 13 1 2 5 0 12804 7688, .clamp, .ext .corr 1 1 13 1 3 5 0 16207 7884, .split 5,
+     .split 4, .split 5, .split 2, .split 3, .split 4, .int .det 1 2 13 1 3 10 6504 6504 7859,
+     .ext .det 1 2 13 1 2 10 7712 7712 7547, .split 5, .split 3,
+     .ext .det 1 2 13 1 3 10 7869 7869 7833, .ext .det 1 2 13 1 3 10 7869 7869 7940,
+     .ext .det 1 2 13 1 3 10 0 15738 7884, .split 3, .split 4, .split 0,
+     .int .det 1 2 13 2 3 5 6654 6654 7623, .ext .det 1 2 13 2 3 5 6654 6654 7912,
+     .ext .det 1 2 13 1 3 5 6621 6621 7428, .split 4, .split 5, .split 0,
+     .ext .det 1 2 13 1 3 10 6504 6504 7803, .ext .det 1 2 13 1 3 10 6504 6504 8110,
+     .ext .det 1 2 13 1 3 10 0 13007 7952, .split 5, .ext .det 1 2 13 1 3 10 6504 6504 7609,
+     .ext .det 1 2 13 1 3 10 0 13007 7609, .split 3, .split 4, .ext .det 1 2 13 2 3 10 0 15872 7813,
+     .ext .det 1 2 13 1 2 10 0 15425 7490, .split 5, .split 3, .ext .det 1 2 13 1 3 10 0 15738 7785,
+     .ext .det 1 2 13 1 3 10 0 15738 7894, .ext .corr 1 2 13 1 3 10 0 15738 7837, .split 5,
+     .split 3, .split 4, .split 2, .ext .det 1 2 13 1 2 5 6542 6542 7196,
+     .ext .det 1 2 13 1 3 5 6621 6621 7049, .ext .det 1 2 13 1 2 5 7947 7947 6713, .split 4,
+     .split 5, .ext .det 1 2 13 1 3 10 7869 7869 7293, .ext .det 1 2 13 1 3 10 0 15738 7293,
+     .split 5, .ext .det 1 2 13 1 3 5 8104 8104 6871, .ext .corr 1 2 13 1 3 5 0 16207 6871,
+     .split 3, .split 4, .ext .det 1 2 13 1 2 5 0 15894 7125, .ext .corr 1 2 13 1 2 5 0 15894 6713,
+     .split 4, .ext .corr 1 2 13 1 3 10 0 15738 7293, .split 2,
+     .ext .corr 1 2 13 1 2 10 0 15425 6955, .ext .corr 1 2 13 1 3 5 0 16207 6780, .split 4,
+     .split 2, .clamp, .ext .corr 1 2 13 1 2 10 0 15425 7787, .split 5, .split 3,
+     .ext .corr 1 2 13 2 3 10 0 15872 7601, .ext .corr 1 2 13 1 3 10 0 15738 7786, .split 0, .clamp,
+     .ext .corr 1 2 13 2 3 10 0 15872 7541, .ext .corr 1 2 13 2 3 10 0 15872 7834, .split 2, .clamp,
+     .ext .corr 1 2 13 1 2 10 0 15425 7076, .split 5, .split 3,
+     .ext .corr 1 2 13 1 2 5 0 15894 6841, .split 4, .ext .corr 1 2 13 1 3 10 0 15738 7221,
+     .ext .unit 1 2 13 1 2 10 0 15425 6780, .ext .unit 1 2 13 1 2 10 0 15425 6916]
+    (by decide +kernel)
 
 private def leafBox_57 : BoxI :=
   ⟨94995000, 95710000, 94280000, 95710000, 86248624, 87498750,
    1250124, 2500250, 3750374, 5000500, (-69808), 454936⟩
 
-private def leafProg_57 : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.seq (.seq (.step (.split 1 94995000))
-  (.step (.split 4 4375436)))
-  (.seq (.step (.split 5 192564))
-  (.step (.split 2 86873686))))
-  (.seq (.seq (.step (.split 3 1875186))
-  (.step (.split 4 4062904)))
-  (.seq (.step (.planar
-    ⟨true, 2, 1, 13, 1, 3, 10,
-    1, 65035011, 65035011, 93874787, 43861939, 45845314,
-    44865321, 66660809, 0, 100000000, 5785665374⟩))
-  (.step (.planar
-    ⟨false, 2, 1, 13, 1, 2, 10,
-    1, 64251981, 64251981, 90860916, 43861939, 45845314,
-    44865321, 67305088, 0, 100000000, 6090771069⟩)))))
-  (.seq (.seq (.seq (.step (.split 5 61378))
-  (.step (.split 4 4062904)))
-  (.seq (.step (.planar
-    ⟨true, 2, 1, 13, 1, 3, 10,
-    1, 65035011, 65035011, 96393844, 43861939, 45845314,
-    44865321, 66695509, 0, 100000000, 6004950120⟩))
-  (.step (.planar
-    ⟨false, 2, 1, 13, 1, 3, 10,
-    1, 65035011, 65035011, 93299098, 43861939, 45845314,
-    44865321, 67489239, 0, 100000000, 6335970350⟩))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 1, 3, 10,
-    1, 0, 157381484, 94888836, 43861939, 45845314,
-    44865321, 69810472, 0, 100000000, 6553890553⟩))
-  (.step (.split 3 1875186)))
-  (.seq (.step (.split 4 4062904))
-  (.seq (.step (.planar
-    ⟨true, 2, 1, 13, 2, 3, 5,
-    1, 66542555, 66542555, 92995452, 42601359, 44649531,
-    43638217, 67079159, 0, 100000000, 5927858284⟩))
-  (.step (.planar
-    ⟨false, 2, 1, 13, 1, 3, 5,
-    1, 66207657, 66207657, 89765375, 42601359, 44649531,
-    43638217, 67866945, 0, 100000000, 6279133103⟩)))))))
-  (.seq (.seq (.seq (.seq (.step (.split 4 4062904))
-  (.step (.split 3 2187718)))
-  (.seq (.step (.planar
-    ⟨true, 2, 1, 13, 1, 3, 10,
-    1, 65035011, 65035011, 94879001, 42601359, 44649531,
-    43638217, 68117943, 0, 100000000, 6128053825⟩))
-  (.step (.split 0 95352500))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 1, 3, 10,
-    1, 65035011, 65035011, 94383875, 42601359, 44453942,
-    43538444, 68849648, 0, 100000000, 6035496535⟩))
-  (.step (.planar
-    ⟨false, 2, 1, 13, 1, 3, 10,
-    1, 65035011, 65035011, 98744606, 42804667, 44649531,
-    43737762, 69305057, 0, 100000000, 6347319546⟩)))
-  (.seq (.step (.split 2 87186218))
-  (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 1, 3, 10,
-    1, 65035011, 65035011, 92582120, 43237372, 44649531,
-    43949039, 70332455, 0, 100000000, 6681381912⟩))
-  (.step (.planar
-    ⟨false, 2, 1, 13, 1, 3, 5,
-    1, 66207657, 66207657, 92059569, 42601359, 44036137,
-    43324601, 70935975, 0, 100000000, 6825501299⟩))))))
-  (.seq (.seq (.seq (.step (.split 3 1875186))
-  (.step (.split 2 86873686)))
-  (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 1, 2, 10,
-    1, 0, 154249365, 92409110, 43861939, 45845314,
-    44865321, 72372994, 0, 100000000, 6549390993⟩))
-  (.step (.planar
-    ⟨false, 2, 1, 13, 2, 3, 5,
-    1, 0, 133085109, 91425727, 42601359, 44649531,
-    43638217, 73560105, 0, 100000000, 6805871372⟩))))
-  (.seq (.seq (.step (.split 5 323750))
-  (.step (.split 1 94637500)))
-  (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 1, 3, 10,
-    1, 0, 157381484, 96670425, 42601359, 45654148,
-    44158388, 73134905, 0, 100000000, 6641769795⟩))
-  (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 1, 3, 10,
-    1, 0, 157381484, 92231324, 42805414, 45845314,
-    44355641, 74332281, 0, 100000000, 7122355371⟩))
-  (.step (.planar
-    ⟨false, 2, 1, 13, 1, 3, 10,
-    1, 0, 157381484, 94476039, 42601359, 45845314,
-    44257124, 79713720, 0, 100000000, 7670101085⟩))))))))
-  (.seq (.seq (.seq (.seq (.seq (.step (.split 5 192564))
-  (.step (.split 3 1875186)))
-  (.seq (.step (.split 2 86873686))
-  (.step (.planar
-    ⟨false, 2, 1, 13, 1, 2, 5,
-    1, 79469974, 79469974, 85675232, 43861939, 45845314,
-    44865321, 69309638, 0, 100000000, 6985666148⟩))))
-  (.seq (.seq (.step (.split 0 95352500))
-  (.step (.planar
-    ⟨false, 2, 1, 13, 1, 2, 5,
-    1, 65424627, 65424627, 82396351, 42601359, 44453942,
-    43538444, 69794497, 0, 100000000, 6969698890⟩)))
-  (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 1, 2, 5,
-    1, 65424627, 65424627, 86082008, 42804667, 44649531,
-    43737762, 70253061, 0, 100000000, 7286470111⟩))
-  (.step (.split 2 86873686)))))
-  (.seq (.seq (.seq (.step (.split 4 4687968))
-  (.step (.planar
-    ⟨false, 2, 1, 13, 1, 3, 10,
-    1, 78690742, 78690742, 89847150, 43861939, 45845314,
-    44865321, 71417376, 0, 100000000, 7042777453⟩)))
-  (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 1, 2, 10,
-    1, 77124683, 77124683, 85995005, 43861939, 45845314,
-    44865321, 73708893, 0, 100000000, 7706914509⟩))
-  (.step (.split 4 4687968))))
-  (.seq (.seq (.step (.split 0 95352500))
-  (.step (.planar
-    ⟨false, 2, 1, 13, 1, 3, 5,
-    1, 66207657, 66207657, 86652584, 42601359, 44453942,
-    43538444, 72017877, 0, 100000000, 6979538071⟩)))
-  (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 1, 3, 5,
-    1, 66207657, 66207657, 90689703, 42804667, 44649531,
-    43737762, 72760251, 0, 100000000, 7355526564⟩))
-  (.seq (.step (.split 0 95352500))
-  (.step (.planar
-    ⟨false, 2, 1, 13, 1, 3, 5,
-    1, 66207657, 66207657, 82549127, 42601359, 44453942,
-    43538444, 74750734, 0, 100000000, 7735916530⟩)))))))
-  (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 1, 3, 5,
-    1, 66207657, 66207657, 86460617, 42804667, 44649531,
-    43737762, 75757892, 0, 100000000, 8168233757⟩))
-  (.step (.split 3 1875186)))
-  (.seq (.step (.split 4 4687968))
-  (.step (.planar
-    ⟨false, 2, 1, 13, 1, 2, 5,
-    1, 0, 158939948, 86848870, 42601359, 45845314,
-    44257124, 76027502, 0, 100000000, 7428018441⟩))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 1, 2, 5,
-    1, 0, 158939948, 82955024, 42601359, 45845314,
-    44257124, 79766090, 0, 100000000, 8322071482⟩))
-  (.step (.split 4 4687968)))
-  (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 1, 3, 10,
-    2, 0, 157381484, 89250300, 42601359, 45845314,
-    44257124, 82091419, 24620560, 65984248, 8608861875⟩))
-  (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 1, 2, 10,
-    2, 0, 154249365, 85248787, 42601359, 45845314,
-    44257124, 85326113, 26635840, 73065385, 10117540353⟩))
-  (.step (.split 4 4375436))))))
-  (.seq (.seq (.seq (.step (.split 5 192564))
-  (.step (.split 3 1875186)))
-  (.seq (.step (.split 2 86873686))
-  (.step (.split 4 4062904))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 1, 3, 10,
-    1, 66441571, 66441571, 85027635, 44257486, 46225275,
-    45252804, 67416498, 0, 100000000, 6567303456⟩))
-  (.step (.planar
-    ⟨false, 2, 2, 13, 1, 2, 10,
-    1, 65658542, 65658542, 81736867, 44257486, 46225275,
-    45252804, 68347115, 0, 100000000, 7017068728⟩)))
-  (.seq (.step (.split 4 4062904))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 2, 3, 5,
-    1, 67949115, 67949115, 84058794, 43008501, 45039581,
-    44036499, 67972104, 0, 100000000, 6764481769⟩))
-  (.step (.planar
-    ⟨false, 2, 2, 13, 1, 3, 5,
-    1, 67614217, 67614217, 80527300, 43008501, 45039581,
-    44036499, 69134676, 0, 100000000, 7291892169⟩)))))))))
-  (.seq (.seq (.seq (.seq (.seq (.seq (.step (.split 2 86873686))
-  (.step (.split 4 4062904)))
-  (.seq (.step (.split 0 95352500))
-  (.step (.planar
-    ⟨true, 2, 2, 13, 1, 3, 10,
-    1, 66441571, 66441571, 85394658, 44257486, 46035687,
-    45156245, 69283835, 0, 100000000, 6677359002⟩))))
-  (.seq (.seq (.step (.planar
-    ⟨true, 2, 2, 13, 1, 3, 10,
-    1, 66441571, 66441571, 89258840, 44453939, 46225275,
-    45349157, 69780673, 0, 100000000, 7021737840⟩))
-  (.step (.split 1 95352500)))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 1, 3, 10,
-    1, 66441571, 66441571, 86335268, 44257486, 46035687,
-    45156245, 70437603, 0, 100000000, 6984984453⟩))
-  (.step (.planar
-    ⟨false, 2, 2, 13, 1, 3, 10,
-    1, 66441571, 66441571, 81371612, 44453939, 46225275,
-    45349157, 71469122, 0, 100000000, 7573584568⟩)))))
-  (.seq (.seq (.seq (.step (.split 1 95352500))
-  (.step (.split 2 87186218)))
-  (.seq (.step (.split 4 4062904))
-  (.step (.planar
-    ⟨false, 2, 2, 13, 1, 3, 10,
-    1, 66441571, 66441571, 89023363, 43638581, 44844980,
-    44245988, 69486760, 0, 100000000, 6650135764⟩))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 1, 3, 10,
-    1, 66441571, 66441571, 85545277, 43638581, 44844980,
-    44245988, 71022869, 0, 100000000, 7131586499⟩))
-  (.step (.planar
-    ⟨false, 2, 2, 13, 1, 3, 10,
-    1, 0, 0, 86828173, 43008501, 44234296,
-    43625801, 71705442, 0, 100000000, 7297909303⟩)))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 1, 3, 10,
-    1, 0, 0, 82139558, 43210632, 45039581,
-    44135507, 73013180, 0, 100000000, 7962126656⟩))
-  (.seq (.step (.split 3 1875186))
-  (.step (.split 5 323750)))))))
-  (.seq (.seq (.seq (.seq (.step (.split 2 86873686))
-  (.step (.planar
-    ⟨false, 2, 2, 13, 1, 2, 10,
-    1, 0, 131317083, 83430108, 44257486, 46225275,
-    45252804, 71270679, 0, 100000000, 7317225524⟩)))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 2, 3, 5,
-    1, 0, 135898230, 82345925, 43008501, 45039581,
-    44036499, 72479969, 0, 100000000, 7644732693⟩))
-  (.step (.planar
-    ⟨false, 2, 2, 13, 2, 2, 10,
-    1, 0, 131986879, 82906328, 43008501, 46225275,
-    44649886, 77229756, 0, 100000000, 8145710387⟩))))
-  (.seq (.seq (.step (.split 2 86873686))
-  (.step (.split 5 323750)))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 1, 3, 10,
-    1, 0, 132883143, 85627098, 44257486, 46225275,
-    45252804, 76116960, 0, 100000000, 8101217016⟩))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 1, 3, 10,
-    2, 0, 132883143, 85627098, 44257486, 46225275,
-    45252804, 81137056, 29102372, 63701946, 8789871466⟩))
-  (.step (.split 1 95352500))))))
-  (.seq (.seq (.seq (.step (.split 4 4062904))
-  (.step (.planar
-    ⟨false, 2, 2, 13, 1, 3, 10,
-    1, 0, 132883143, 88805633, 43008501, 44844980,
-    43937267, 77903088, 0, 100000000, 7539283053⟩)))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 1, 3, 10,
-    2, 0, 132883143, 85262637, 43008501, 44844980,
-    43937267, 80857935, 26180951, 63012114, 8344641030⟩))
-  (.step (.split 0 95352500))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 1, 3, 10,
-    2, 0, 0, 80341794, 43210632, 44844980,
-    44036408, 81295855, 25372291, 64089624, 8628387847⟩))
-  (.step (.planar
-    ⟨false, 2, 2, 13, 1, 3, 10,
-    2, 0, 0, 84052287, 43412192, 45039581,
-    44234385, 82321987, 26210709, 66519742, 9252519053⟩)))
-  (.seq (.step (.split 2 86873686))
-  (.seq (.step (.split 5 192564))
-  (.step (.split 3 1875186))))))))
-  (.seq (.seq (.seq (.seq (.seq (.step (.split 0 95352500))
-  (.step (.planar
-    ⟨false, 2, 2, 13, 1, 2, 5,
-    1, 66831187, 66831187, 74398345, 44257486, 46035687,
-    45156245, 70844775, 0, 100000000, 8021591095⟩)))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 1, 2, 5,
-    1, 66831187, 66831187, 77732513, 44453939, 46225275,
-    45349157, 71386546, 0, 100000000, 8387974896⟩))
-  (.step (.split 4 4687968))))
-  (.seq (.seq (.step (.split 0 95352500))
-  (.step (.planar
-    ⟨false, 2, 2, 13, 1, 3, 10,
-    1, 66441571, 66441571, 78328941, 44257486, 46035687,
-    45156245, 73072480, 0, 100000000, 7908165839⟩)))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 1, 3, 10,
-    1, 66441571, 66441571, 81968575, 44453939, 46225275,
-    45349157, 73926317, 0, 100000000, 8337966825⟩))
-  (.seq (.step (.split 0 95352500))
-  (.step (.planar
-    ⟨false, 2, 2, 13, 1, 2, 10,
-    1, 65658542, 65658542, 74113032, 44257486, 46035687,
-    45156245, 76627114, 0, 100000000, 8965455411⟩))))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 1, 2, 10,
-    1, 65658542, 65658542, 77623126, 44453939, 46225275,
-    45349157, 77839057, 0, 100000000, 9477076614⟩))
-  (.step (.split 3 1875186)))
-  (.seq (.step (.split 0 95352500))
-  (.step (.planar
-    ⟨false, 2, 2, 13, 1, 2, 5,
-    2, 0, 133662374, 74398345, 44257486, 46035687,
-    45156245, 80763876, 20906907, 62777136, 9260847333⟩))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 1, 2, 5,
-    2, 0, 133662374, 77732513, 44453939, 46225275,
-    45349157, 81619075, 21575956, 64868596, 9828988925⟩))
-  (.step (.split 3 2187718)))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 1, 2, 10,
-    2, 0, 154249365, 77439865, 44257486, 46225275,
-    45252804, 84793715, 26808657, 71954733, 11020998475⟩))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 1, 2, 10,
-    2, 0, 154249365, 78655298, 44257486, 46225275,
-    45252804, 88195103, 30010209, 78786793, 12673467103⟩))
-  (.step (.split 1 95352500)))))))
-  (.seq (.seq (.seq (.seq (.step (.split 0 95352500))
-  (.step (.split 5 192564)))
-  (.seq (.step (.split 3 1875186))
-  (.step (.planar
-    ⟨false, 2, 2, 13, 1, 2, 5,
-    1, 66831187, 66831187, 75276143, 43008501, 44649890,
-    43837901, 70678168, 0, 100000000, 7580109209⟩))))
-  (.seq (.seq (.step (.split 2 87186218))
-  (.step (.planar
-    ⟨false, 2, 2, 13, 1, 3, 5,
-    1, 67614217, 67614217, 77715613, 43638581, 44649890,
-    44147317, 75058851, 0, 100000000, 8163877365⟩)))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 1, 3, 5,
-    1, 0, 0, 76894939, 43008501, 44036500,
-    43525724, 76493904, 0, 100000000, 8495652401⟩))
-  (.seq (.step (.split 3 1875186))
-  (.step (.planar
-    ⟨false, 2, 2, 13, 1, 2, 5,
-    2, 0, 133662374, 75276143, 43008501, 44649890,
-    43837901, 80202841, 22100540, 61347054, 8645784458⟩))))))
-  (.seq (.seq (.seq (.step (.split 2 87186218))
-  (.step (.planar
-    ⟨false, 2, 2, 13, 1, 3, 10,
-    2, 0, 132883143, 77715613, 43638581, 44649890,
-    44147317, 84408732, 28787526, 71139960, 9852814502⟩)))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 1, 3, 5,
-    2, 0, 135228434, 76894939, 43008501, 44036500,
-    43525724, 85773923, 29665697, 73986166, 10510024776⟩))
-  (.step (.split 3 1875186))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 1, 2, 5,
-    2, 0, 0, 78685508, 43210632, 44844980,
-    44036408, 81005432, 8847067, 63378011, 9161212915⟩))
-  (.step (.planar
-    ⟨false, 2, 2, 13, 1, 3, 5,
-    2, 0, 0, 80984835, 43210632, 44844980,
-    44036408, 87081613, 15458531, 76612935, 11452717709⟩)))
-  (.seq (.step (.split 4 4687968))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 1, 3, 5,
-    2, 0, 0, 74867784, 43210632, 45039581,
-    44135507, 86148668, 8907266, 74747962, 11204877425⟩))
-  (.step (.planar
-    ⟨false, 2, 2, 13, 1, 2, 5,
-    2, 0, 0, 70145048, 43210632, 45039581,
-    44135507, 91247291, 10332995, 84519885, 15193428137⟩)))))))))
-
-private theorem leafCert_57 : Certified1 leafBox_57 :=
-  ⟨leafProg_57, by decide⟩
+private theorem leafCert_57 : Certified leafBox_57 :=
+  .of_steps []
+    [.split 1, .split 4, .split 5, .split 2, .split 3, .split 4,
+     .int .det 2 1 13 1 3 10 6504 6504 9387, .ext .det 2 1 13 1 2 10 6425 6425 9086, .split 5,
+     .split 4, .int .det 2 1 13 1 3 10 6504 6504 9639, .ext .det 2 1 13 1 3 10 6504 6504 9330,
+     .ext .det 2 1 13 1 3 10 0 15738 9489, .split 3, .split 4,
+     .int .det 2 1 13 2 3 5 6654 6654 9300, .ext .det 2 1 13 1 3 5 6621 6621 8977, .split 4,
+     .split 3, .int .det 2 1 13 1 3 10 6504 6504 9488, .split 0,
+     .ext .det 2 1 13 1 3 10 6504 6504 9438, .ext .det 2 1 13 1 3 10 6504 6504 9874, .split 2,
+     .ext .det 2 1 13 1 3 10 6504 6504 9258, .ext .det 2 1 13 1 3 5 6621 6621 9206, .split 3,
+     .split 2, .ext .det 2 1 13 1 2 10 0 15425 9241, .ext .det 2 1 13 2 3 5 0 13309 9143, .split 5,
+     .split 1, .ext .det 2 1 13 1 3 10 0 15738 9667, .ext .det 2 1 13 1 3 10 0 15738 9223,
+     .ext .det 2 1 13 1 3 10 0 15738 9448, .split 5, .split 3, .split 2,
+     .ext .det 2 1 13 1 2 5 7947 7947 8568, .split 0, .ext .det 2 1 13 1 2 5 6542 6542 8240,
+     .ext .det 2 1 13 1 2 5 6542 6542 8608, .split 2, .split 4,
+     .ext .det 2 1 13 1 3 10 7869 7869 8985, .ext .det 2 1 13 1 2 10 7712 7712 8600, .split 4,
+     .split 0, .ext .det 2 1 13 1 3 5 6621 6621 8665, .ext .det 2 1 13 1 3 5 6621 6621 9069,
+     .split 0, .ext .det 2 1 13 1 3 5 6621 6621 8255, .ext .det 2 1 13 1 3 5 6621 6621 8646,
+     .split 3, .split 4, .ext .det 2 1 13 1 2 5 0 15894 8685, .ext .det 2 1 13 1 2 5 0 15894 8296,
+     .split 4, .ext .corr 2 1 13 1 3 10 0 15738 8925, .ext .corr 2 1 13 1 2 10 0 15425 8525,
+     .split 4, .split 5, .split 3, .split 2, .split 4, .ext .det 2 2 13 1 3 10 6644 6644 8503,
+     .ext .det 2 2 13 1 2 10 6566 6566 8174, .split 4, .ext .det 2 2 13 2 3 5 6795 6795 8406,
+     .ext .det 2 2 13 1 3 5 6761 6761 8053, .split 2, .split 4, .split 0,
+     .int .det 2 2 13 1 3 10 6644 6644 8539, .int .det 2 2 13 1 3 10 6644 6644 8926, .split 1,
+     .ext .det 2 2 13 1 3 10 6644 6644 8634, .ext .det 2 2 13 1 3 10 6644 6644 8137, .split 1,
+     .split 2, .split 4, .ext .det 2 2 13 1 3 10 6644 6644 8902,
+     .ext .det 2 2 13 1 3 10 6644 6644 8555, .ext .det 2 2 13 1 3 10 0 0 8683,
+     .ext .det 2 2 13 1 3 10 0 0 8214, .split 3, .split 5, .split 2,
+     .ext .det 2 2 13 1 2 10 0 13132 8343, .ext .det 2 2 13 2 3 5 0 13590 8235,
+     .ext .det 2 2 13 2 2 10 0 13199 8291, .split 2, .split 5, .ext .det 2 2 13 1 3 10 0 13288 8563,
+     .ext .corr 2 2 13 1 3 10 0 13288 8563, .split 1, .split 4,
+     .ext .det 2 2 13 1 3 10 0 13288 8881, .ext .corr 2 2 13 1 3 10 0 13288 8526, .split 0,
+     .ext .corr 2 2 13 1 3 10 0 0 8034, .ext .corr 2 2 13 1 3 10 0 0 8405, .split 2, .split 5,
+     .split 3, .split 0, .ext .det 2 2 13 1 2 5 6683 6683 7440,
+     .ext .det 2 2 13 1 2 5 6683 6683 7773, .split 4, .split 0,
+     .ext .det 2 2 13 1 3 10 6644 6644 7833, .ext .det 2 2 13 1 3 10 6644 6644 8197, .split 0,
+     .ext .det 2 2 13 1 2 10 6566 6566 7411, .ext .det 2 2 13 1 2 10 6566 6566 7762, .split 3,
+     .split 0, .ext .corr 2 2 13 1 2 5 0 13366 7440, .ext .corr 2 2 13 1 2 5 0 13366 7773, .split 3,
+     .ext .corr 2 2 13 1 2 10 0 15425 7744, .ext .corr 2 2 13 1 2 10 0 15425 7866, .split 1,
+     .split 0, .split 5, .split 3, .ext .det 2 2 13 1 2 5 6683 6683 7528, .split 2,
+     .ext .det 2 2 13 1 3 5 6761 6761 7772, .ext .det 2 2 13 1 3 5 0 0 7689, .split 3,
+     .ext .corr 2 2 13 1 2 5 0 13366 7528, .split 2, .ext .corr 2 2 13 1 3 10 0 13288 7772,
+     .ext .corr 2 2 13 1 3 5 0 13523 7689, .split 3, .ext .corr 2 2 13 1 2 5 0 0 7869,
+     .ext .corr 2 2 13 1 3 5 0 0 8098, .split 4, .ext .corr 2 2 13 1 3 5 0 0 7487,
+     .ext .corr 2 2 13 1 2 5 0 0 7015]
+    (by decide +kernel)
 
 private def leafBox_58 : BoxI :=
   ⟨94995000, 95710000, 94280000, 95710000, 86248624, 87498750,
    1250124, 2500250, 3750374, 5000500, 454936, 979682⟩
 
-private def leafProg_58 : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.step (.split 4 4375436))
-  (.step (.split 1 94995000)))
-  (.seq (.step (.split 5 717308))
-  (.step (.split 3 1875186))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 2, 2, 10,
-    2, 0, 155588957, 91934001, 42601359, 45845314,
-    44257124, 81906633, 27932626, 65550864, 7799657135⟩))
-  (.step (.split 2 86873686)))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 1, 3, 10,
-    2, 0, 157381484, 94888836, 43861939, 45845314,
-    44865321, 83737749, 32699637, 69694304, 8334201525⟩))
-  (.step (.planar
-    ⟨false, 2, 1, 13, 1, 3, 10,
-    2, 0, 157381484, 94033337, 42601359, 44649531,
-    43638217, 86898511, 33820424, 76250259, 9468151811⟩))))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 2, 2, 10,
-    2, 0, 155588957, 93073337, 42601359, 45845314,
-    44257124, 95599995, 39254437, 92322245, 15941443037⟩))
-  (.step (.split 5 717308)))
-  (.seq (.step (.split 3 1875186))
-  (.step (.split 3 1562654))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 2, 2, 10,
-    2, 0, 131986879, 82482089, 43008501, 46225275,
-    44649886, 83372220, 30284471, 68891869, 9132134485⟩))
-  (.step (.planar
-    ⟨false, 2, 2, 6, 2, 2, 10,
-    2, 0, 155588957, 83382923, 43008501, 46225275,
-    44649886, 85892213, 32780713, 74227464, 10020563254⟩)))
-  (.seq (.step (.split 4 4062904))
-  (.seq (.step (.split 2 86873686))
-  (.step (.planar
-    ⟨false, 2, 2, 6, 1, 3, 10,
-    2, 0, 132883143, 87266693, 44257486, 46225275,
-    45252804, 86311999, 35389395, 75077622, 9732158452⟩)))))))
-  (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 2, 3, 10,
-    2, 0, 133552939, 86408773, 43008501, 45039581,
-    44036499, 88234137, 36620914, 78862075, 10706981784⟩))
-  (.step (.planar
-    ⟨false, 2, 2, 13, 1, 3, 10,
-    2, 0, 157381484, 83353581, 43008501, 46225275,
-    44649886, 92145295, 37667532, 86158009, 13745136371⟩)))
-  (.seq (.step (.split 3 1875186))
-  (.step (.planar
-    ⟨false, 2, 2, 13, 2, 2, 10,
-    2, 0, 155588957, 82906328, 43008501, 46225275,
-    44649886, 95328964, 42621758, 91844744, 16975995937⟩))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 1, 3, 10,
-    0, 0, 157381484, 85154674, 43008501, 46225275,
-    44649886, 100000000, 0, 100000000, 0⟩))
-  (.step (.split 5 717308)))
-  (.seq (.step (.split 1 94995000))
-  (.seq (.step (.split 3 1875186))
-  (.step (.planar
-    ⟨false, 2, 1, 13, 1, 2, 5,
-    2, 0, 158939948, 84956701, 42601359, 45845314,
-    44257124, 87621807, 31008036, 77674100, 10546199953⟩))))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 1, 2, 10,
-    2, 0, 154249365, 87305811, 42601359, 45845314,
-    44257124, 94958049, 36824478, 91189905, 16831105697⟩))
-  (.step (.split 3 1875186)))
-  (.seq (.step (.split 4 4687968))
-  (.step (.planar
-    ⟨false, 2, 2, 13, 1, 2, 10,
-    2, 0, 154249365, 77316461, 43008501, 46225275,
-    44649886, 89719817, 33950865, 81686775, 12497071343⟩))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 1, 2, 5,
-    2, 0, 158939948, 72982674, 43008501, 46225275,
-    44649886, 95119461, 36210883, 91475074, 19503147575⟩))
-  (.step (.split 4 4687968)))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 1, 2, 10,
-    2, 0, 154249365, 79413215, 43008501, 46225275,
-    44649886, 97278743, 40243934, 95264371, 24633231955⟩))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 1, 2, 10,
-    0, 0, 154249365, 74961900, 43008501, 46225275,
-    44649886, 100000000, 0, 100000000, 0⟩))
-  (.step (.planar
-    ⟨false, 2, 1, 13, 1, 2, 10,
-    0, 0, 154249365, 81218999, 42601359, 46225275,
-    44453939, 100000000, 0, 100000000, 0⟩)))))))
-
-private theorem leafCert_58 : Certified1 leafBox_58 :=
-  ⟨leafProg_58, by decide⟩
+private theorem leafCert_58 : Certified leafBox_58 :=
+  .of_steps []
+    [.split 4, .split 1, .split 5, .split 3, .ext .corr 2 1 13 2 2 10 0 15559 9193, .split 2,
+     .clamp, .ext .corr 2 1 13 1 3 10 0 15738 9489, .ext .corr 2 1 13 1 3 10 0 15738 9403,
+     .ext .corr 2 1 13 2 2 10 0 15559 9307, .split 5, .split 3, .split 3,
+     .ext .corr 2 2 13 2 2 10 0 13199 8248, .ext .corr 2 2 6 2 2 10 0 15559 8338, .split 4,
+     .split 2, .ext .corr 2 2 6 1 3 10 0 13288 8727, .ext .corr 2 2 13 2 3 10 0 13355 8641,
+     .ext .corr 2 2 13 1 3 10 0 15738 8335, .split 3, .ext .corr 2 2 13 2 2 10 0 15559 8291,
+     .ext .unit 2 2 13 1 3 10 0 15738 8515, .split 5, .split 1, .split 3,
+     .ext .corr 2 1 13 1 2 5 0 15894 8496, .ext .corr 2 1 13 1 2 10 0 15425 8731, .split 3,
+     .split 4, .ext .corr 2 2 13 1 2 10 0 15425 7732, .ext .corr 2 2 13 1 2 5 0 15894 7298,
+     .split 4, .ext .corr 2 2 13 1 2 10 0 15425 7941, .ext .unit 2 2 13 1 2 10 0 15425 7496,
+     .ext .unit 2 1 13 1 2 10 0 15425 8122]
+    (by decide +kernel)
 
 private def leafBox_59 : BoxI :=
   ⟨94280000, 95710000, 94280000, 95710000, 84998500, 87498750,
    0, 2500250, 2500250, 5000500, 979682, 2029174⟩
 
-private def leafProg_59 : Prog :=
-  .seq (.seq (.seq (.seq (.step (.split 2 86248624))
-  (.step (.schur false)))
-  (.seq (.step (.split 5 1499026))
-  (.step (.split 4 3750374))))
-  (.seq (.seq (.step (.split 5 1239354))
-  (.step (.split 3 1250124)))
-  (.seq (.step (.planar
-    ⟨false, 1, 1, 5, 3, 2, 10,
-    2, 0, 150757577, 90112621, 42191803, 46225275,
-    44257485, 92863501, 36093197, 87455799, 12270169564⟩))
-  (.seq (.step (.split 4 3125312))
-  (.step (.split 3 1875186))))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨false, 1, 1, 13, 2, 3, 10,
-    2, 0, 158721076, 94108864, 42191803, 46225275,
-    44257485, 92179964, 41256993, 86220896, 11143488019⟩))
-  (.step (.planar
-    ⟨false, 1, 1, 13, 2, 3, 3,
-    2, 0, 155874973, 96503289, 42191803, 46225275,
-    44257485, 97348835, 44322203, 95386737, 19570258585⟩)))
-  (.seq (.step (.split 0 94995000))
-  (.seq (.step (.planar
-    ⟨false, 1, 1, 13, 2, 3, 10,
-    2, 0, 158721076, 87295763, 42191803, 45845314,
-    44060156, 99293548, 43994133, 98772502, 37190400166⟩))
-  (.step (.planar
-    ⟨false, 2, 1, 13, 2, 3, 10,
-    0, 0, 158721076, 94486242, 42601359, 46225275,
-    44453939, 100000000, 0, 100000000, 0⟩)))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 1, 1, 13, 2, 2, 10,
-    0, 0, 155588957, 91190314, 42191803, 46225275,
-    44257485, 100000000, 0, 100000000, 0⟩))
-  (.step (.split 3 1250124)))
-  (.seq (.step (.planar
-    ⟨false, 1, 1, 13, 2, 2, 5,
-    0, 0, 160279539, 78997269, 42191803, 46225275,
-    44257485, 100000000, 0, 100000000, 0⟩))
-  (.seq (.step (.planar
-    ⟨false, 1, 1, 13, 2, 2, 10,
-    0, 0, 155588957, 81594869, 42191803, 46225275,
-    44257485, 100000000, 0, 100000000, 0⟩))
-  (.step (.planar
-    ⟨false, 1, 1, 13, 2, 2, 10,
-    0, 0, 155588957, 86217202, 42191803, 46225275,
-    44257485, 100000000, 0, 100000000, 0⟩))))))
-
-private theorem leafCert_59 : Certified1 leafBox_59 :=
-  ⟨leafProg_59, by decide⟩
+private theorem leafCert_59 : Certified leafBox_59 :=
+  .of_steps []
+    [.split 2, .schur false, .split 5, .split 4, .split 5, .split 3,
+     .ext .corr 1 1 5 3 2 10 0 15076 9011, .split 4, .split 3,
+     .ext .corr 1 1 13 2 3 10 0 15872 9411, .ext .corr 1 1 13 2 3 3 0 15587 9650, .split 0,
+     .ext .corr 1 1 13 2 3 10 0 15872 8730, .ext .unit 2 1 13 2 3 10 0 15872 9449,
+     .ext .unit 1 1 13 2 2 10 0 15559 9119, .split 3, .ext .unit 1 1 13 2 2 5 0 16028 7900,
+     .ext .unit 1 1 13 2 2 10 0 15559 8159, .ext .unit 1 1 13 2 2 10 0 15559 8622]
+    (by decide +kernel)
 
 private def leafBox_60 : BoxI :=
   ⟨95710000, 97140000, 94280000, 95710000, 87498750, 88748874,
    2500250, 5000500, 2500250, 5000500, (-2830936), (-475482)⟩
 
-private def leafProg_60 : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.step (.split 3 3750374))
-  (.step (.split 0 96425000)))
-  (.seq (.step (.split 1 94995000))
-  (.seq (.step (.split 5 (-1653208)))
-  (.step (.split 4 3750374)))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 1, 5, 5,
-    0, 136183656, 0, 122634235, 40364241, 43811439,
-    42127375, 100000000, 0, 100000000, 0⟩))
-  (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 1, 10, 5,
-    0, 133838365, 0, 106934936, 40364241, 43811439,
-    42127375, 100000000, 0, 100000000, 0⟩))
-  (.step (.split 4 3750374))))
-  (.seq (.step (.split 2 88123812))
-  (.seq (.step (.split 5 (-1064344)))
-  (.step (.split 5 (-1358776)))))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 1, 5, 5,
-    0, 136183656, 0, 122399796, 41711250, 43811439,
-    42775004, 100000000, 0, 100000000, 0⟩))
-  (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 1, 10, 10,
-    2, 131493074, 0, 122399796, 41711250, 43811439,
-    42775004, 90038692, 16324656, 82283625, 13483997250⟩))
-  (.step (.split 0 96067500))))
-  (.seq (.step (.planar
-    ⟨false, 0, 1, 13, 1, 10, 10,
-    1, 0, 0, 118786652, 41711250, 43612091,
-    42673213, 76088347, 0, 100000000, 8425703223⟩))
-  (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 1, 10, 10,
-    1, 0, 0, 126354730, 41918875, 43811439,
-    42876553, 79104352, 0, 100000000, 9462215931⟩))
-  (.step (.split 3 3125312)))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 1, 10, 5,
-    2, 0, 0, 118521720, 40364241, 42540183,
-    41467279, 97468569, 0, 95595698, 24147264421⟩))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 2, 1, 13, 1, 5, 5,
-    2, 0, 0, 124780567, 40364241, 42540183,
-    41467279, 96708121, 0, 94266933, 23986954645⟩))))
-  (.seq (.step (.split 2 88123812))
-  (.seq (.step (.split 5 (-1064344)))
-  (.step (.split 4 4375436)))))))
-  (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 1, 10, 5,
-    0, 133838365, 0, 111791609, 41711250, 43811439,
-    42775004, 100000000, 0, 100000000, 0⟩))
-  (.step .clamp))
-  (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 1, 10, 5,
-    2, 0, 0, 102377145, 41711250, 43811439,
-    42775004, 84740318, 6135120, 71842327, 13743838129⟩))
-  (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 1, 10, 5,
-    1, 0, 0, 107355602, 41711250, 43811439,
-    42775004, 80265033, 0, 100000000, 12052567411⟩))
-  (.step (.split 4 4375436)))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 1, 10, 5,
-    0, 0, 0, 111335345, 40364241, 42540183,
-    41467279, 100000000, 0, 100000000, 0⟩))
-  (.seq (.step (.planar
-    ⟨false, 2, 1, 14, 1, 10, 5,
-    0, 0, 0, 100990383, 40364241, 42540183,
-    41467279, 100000000, 0, 100000000, 0⟩))
-  (.step (.split 4 3750374))))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 1, 5, 5,
-    0, 0, 0, 111807845, 40795282, 44210327,
-    42541307, 100000000, 0, 100000000, 0⟩))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 1, 10, 5,
-    0, 0, 0, 94760335, 40795282, 44210327,
-    42541307, 100000000, 0, 100000000, 0⟩))
-  (.step (.split 4 3750374))))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨false, 3, 1, 13, 1, 5, 5,
-    0, 0, 0, 135272095, 40792149, 44604218,
-    42744528, 100000000, 0, 100000000, 0⟩))
-  (.seq (.step (.planar
-    ⟨false, 3, 1, 13, 1, 10, 5,
-    0, 0, 0, 116949894, 40792149, 44604218,
-    42744528, 100000000, 0, 100000000, 0⟩))
-  (.step .clamp)))
-  (.seq (.step (.split 0 96425000))
-  (.seq (.step (.split 2 88123812))
-  (.step (.split 4 4375436)))))
-  (.seq (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨false, 2, 1, 14, 1, 10, 10,
-    1, 0, 0, 122322449, 41711250, 44210327,
-    42979349, 77406564, 0, 100000000, 13993200957⟩))
-  (.step .clamp)))
-  (.seq (.step .empty)
-  (.seq (.step (.planar
-    ⟨false, 2, 1, 14, 1, 5, 5,
-    0, 0, 0, 126966760, 40364241, 42950879,
-    41678037, 100000000, 0, 100000000, 0⟩))
-  (.step (.planar
-    ⟨false, 3, 1, 14, 1, 10, 10,
-    0, 0, 0, 160094586, 40792149, 44604218,
-    42744528, 100000000, 0, 100000000, 0⟩)))))))
-
-private theorem leafCert_60 : Certified1 leafBox_60 :=
-  ⟨leafProg_60, by decide⟩
+private theorem leafCert_60 : Certified leafBox_60 :=
+  .of_steps []
+    [.split 3, .split 0, .split 1, .split 5, .split 4, .ext .unit 2 1 13 1 5 5 13618 0 12263,
+     .ext .unit 2 1 13 1 10 5 13384 0 10693, .split 4, .split 2, .split 5, .split 5,
+     .ext .unit 2 1 13 1 5 5 13618 0 12240, .ext .corr 2 1 13 1 10 10 13149 0 12240, .split 0,
+     .ext .det 0 1 13 1 10 10 0 0 11879, .ext .det 2 1 13 1 10 10 0 0 12635, .split 3,
+     .ext .corr 2 1 13 1 10 5 0 0 11852, .clamp, .ext .corr 2 1 13 1 5 5 0 0 12478, .split 2,
+     .split 5, .split 4, .ext .unit 2 1 13 1 10 5 13384 0 11179, .clamp,
+     .ext .corr 2 1 13 1 10 5 0 0 10238, .ext .det 2 1 13 1 10 5 0 0 10736, .split 4,
+     .ext .unit 2 1 13 1 10 5 0 0 11134, .ext .unit 2 1 14 1 10 5 0 0 10099, .split 4,
+     .ext .unit 2 2 13 1 5 5 0 0 11181, .ext .unit 2 2 13 1 10 5 0 0 9476, .split 4,
+     .ext .unit 3 1 13 1 5 5 0 0 13527, .ext .unit 3 1 13 1 10 5 0 0 11695, .clamp, .split 0,
+     .split 2, .split 4, .clamp, .ext .det 2 1 14 1 10 10 0 0 12232, .clamp, .empty,
+     .ext .unit 2 1 14 1 5 5 0 0 12697, .ext .unit 3 1 14 1 10 10 0 0 16009]
+    (by decide +kernel)
 
 private def leafBox_61 : BoxI :=
   ⟨95710000, 96425000, 94280000, 95710000, 87498750, 88748874,
    2500250, 3750374, 2500250, 5000500, (-475482), 1879234⟩
 
-private def leafProg_61 : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.seq (.step (.split 1 94995000))
-  (.seq (.step (.split 4 3750374))
-  (.step (.split 2 88123812))))
-  (.seq (.step .clamp)
-  (.seq (.step (.split 0 96067500))
-  (.step (.split 5 631970)))))
-  (.seq (.seq (.step (.split 5 78244))
-  (.seq (.step (.planar
-    ⟨false, 0, 1, 13, 1, 10, 10,
-    1, 0, 0, 118786652, 41711250, 43612091,
-    42673213, 76684055, 0, 100000000, 8491669513⟩))
-  (.step (.split 4 3125312))))
-  (.seq (.step .clamp)
-  (.seq (.step (.planar
-    ⟨false, 0, 1, 13, 2, 10, 10,
-    2, 0, 0, 117705844, 41711250, 43612091,
-    42673213, 82847652, 16994416, 67720105, 8168506263⟩))
-  (.step (.split 1 94637500))))))
-  (.seq (.seq (.seq (.step (.split 3 3125312))
-  (.seq (.step (.planar
-    ⟨false, 0, 1, 13, 2, 10, 10,
-    2, 0, 0, 114557572, 41711250, 43410724,
-    42570521, 86193421, 21293214, 74838429, 9205746179⟩))
-  (.step (.split 3 3437842))))
-  (.seq (.step (.planar
-    ⟨false, 0, 1, 14, 1, 10, 10,
-    2, 0, 0, 120409888, 41711250, 43410724,
-    42570521, 89820506, 27063985, 81875571, 11097419041⟩))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 0, 1, 14, 1, 10, 10,
-    2, 0, 0, 123711943, 41711250, 43410724,
-    42570521, 94377446, 33771455, 90161388, 15504341824⟩)))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 0, 1, 13, 2, 10, 10,
-    2, 0, 0, 113158360, 41920399, 43612091,
-    42775657, 96412969, 21941602, 93750042, 20145574101⟩))
-  (.seq (.step (.split 5 1185688))
-  (.step (.split 3 3125312))))
-  (.seq (.step (.split 1 94637500))
-  (.seq (.step (.split 5 908828))
-  (.step (.split 4 3125312)))))))
-  (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨false, 0, 1, 13, 2, 10, 10,
-    2, 0, 132541593, 120045768, 41711250, 43410724,
-    42570521, 89213283, 42904222, 80732168, 9746940551⟩))
-  (.seq (.step (.split 2 87811280))
-  (.step (.planar
-    ⟨false, 0, 1, 13, 2, 3, 10,
-    2, 0, 131118541, 114586599, 42365242, 43410724,
-    42891359, 93952300, 48027432, 89405292, 13464426852⟩))))
-  (.seq (.step (.planar
-    ⟨false, 0, 1, 14, 2, 3, 10,
-    2, 0, 0, 114527351, 41711250, 42775008,
-    42246671, 95270901, 48905367, 91742343, 15344716516⟩))
-  (.seq (.step (.split 4 3125312))
-  (.step (.planar
-    ⟨false, 0, 1, 13, 2, 10, 10,
-    2, 0, 132541593, 120045768, 41711250, 43410724,
-    42570521, 98076611, 55785655, 96655626, 22428065201⟩)))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 0, 1, 14, 2, 3, 10,
-    0, 0, 138588063, 114557572, 41711250, 43410724,
-    42570521, 100000000, 0, 100000000, 0⟩))
-  (.seq (.step (.split 4 3125312))
-  (.step (.planar
-    ⟨false, 0, 1, 13, 2, 10, 10,
-    0, 0, 0, 115324800, 41920399, 43612091,
-    42775657, 100000000, 0, 100000000, 0⟩))))
-  (.seq (.step (.planar
-    ⟨false, 0, 1, 14, 2, 3, 10,
-    0, 0, 0, 109660559, 41920399, 43612091,
-    42775657, 100000000, 0, 100000000, 0⟩))
-  (.seq (.step .clamp)
-  (.step (.split 2 87811280))))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨false, 0, 1, 14, 2, 10, 10,
-    0, 0, 140011115, 120020458, 42365242, 43612091,
-    42993284, 100000000, 0, 100000000, 0⟩))
-  (.seq (.step (.planar
-    ⟨false, 0, 1, 14, 2, 10, 10,
-    0, 0, 0, 120273201, 41711250, 42979354,
-    42350148, 100000000, 0, 100000000, 0⟩))
-  (.step (.planar
-    ⟨false, 0, 1, 14, 2, 3, 3,
-    0, 0, 137165012, 118786652, 41711250, 43612091,
-    42673213, 100000000, 0, 100000000, 0⟩))))
-  (.seq (.step (.split 3 3125312))
-  (.seq (.step (.split 4 3125312))
-  (.step (.planar
-    ⟨false, 2, 1, 13, 2, 10, 10,
-    0, 0, 0, 124714471, 41918875, 43811439,
-    42876553, 100000000, 0, 100000000, 0⟩)))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 2, 1, 13, 2, 10, 10,
-    0, 0, 0, 118877341, 41918875, 43811439,
-    42876553, 100000000, 0, 100000000, 0⟩))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 2, 1, 14, 1, 10, 10,
-    0, 0, 0, 128440105, 41918875, 43811439,
-    42876553, 100000000, 0, 100000000, 0⟩))))
-  (.seq (.step (.split 4 3125312))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 2, 1, 13, 2, 10, 10,
-    0, 0, 0, 121410868, 40364241, 42540183,
-    41467279, 100000000, 0, 100000000, 0⟩))))))))
-  (.seq (.seq (.seq (.seq (.seq (.step (.split 3 3125312))
-  (.seq (.step (.planar
-    ⟨false, 2, 1, 14, 2, 10, 10,
-    0, 0, 0, 115244214, 40364241, 42540183,
-    41467279, 100000000, 0, 100000000, 0⟩))
-  (.step (.planar
-    ⟨false, 2, 1, 14, 2, 10, 10,
-    0, 0, 0, 124780567, 40364241, 42540183,
-    41467279, 100000000, 0, 100000000, 0⟩))))
-  (.seq (.step (.split 2 88123812))
-  (.seq (.step (.split 0 96067500))
-  (.step (.split 4 4375436)))))
-  (.seq (.seq (.step (.split 1 94637500))
-  (.seq (.step (.split 3 3125312))
-  (.step (.split 5 488946))))
-  (.seq (.step (.planar
-    ⟨false, 0, 1, 13, 1, 3, 10,
-    2, 0, 0, 107602873, 41711250, 43410724,
-    42570521, 87918836, 0, 78252257, 10636492374⟩))
-  (.seq (.step (.split 2 87811280))
-  (.step .clamp)))))
-  (.seq (.seq (.seq (.step (.split 4 4062904))
-  (.seq (.step (.split 5 943658))
-  (.step (.split 3 2812780))))
-  (.seq (.step (.planar
-    ⟨false, 0, 1, 14, 2, 3, 10,
-    2, 0, 0, 108125936, 42365242, 43410724,
-    42891359, 94729550, 46883526, 90785655, 14408264646⟩))
-  (.seq (.step (.planar
-    ⟨false, 0, 1, 14, 1, 3, 10,
-    2, 0, 0, 111270380, 42365242, 43410724,
-    42891359, 98748654, 50864238, 97825205, 30137438734⟩))
-  (.step (.planar
-    ⟨false, 0, 1, 14, 2, 3, 10,
-    0, 0, 138588063, 109620743, 42365242, 43410724,
-    42891359, 100000000, 0, 100000000, 0⟩)))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 0, 1, 14, 1, 3, 10,
-    0, 0, 137918268, 105808738, 42365242, 43410724,
-    42891359, 100000000, 0, 100000000, 0⟩))
-  (.seq (.step (.planar
-    ⟨false, 0, 1, 14, 2, 3, 10,
-    0, 0, 0, 107430486, 41711250, 42775008,
-    42246671, 100000000, 0, 100000000, 0⟩))
-  (.step (.split 2 87811280))))
-  (.seq (.step (.split 5 379806))
-  (.seq (.step (.planar
-    ⟨false, 0, 1, 14, 1, 10, 10,
-    2, 0, 0, 115358852, 42365242, 43410724,
-    42891359, 91124048, 3666224, 84293596, 13247647924⟩))
-  (.step (.split 3 3437842)))))))
-  (.seq (.seq (.seq (.seq (.step (.planar
-    ⟨false, 0, 1, 14, 1, 3, 10,
-    0, 0, 0, 113162629, 42365242, 43410724,
-    42891359, 100000000, 0, 100000000, 0⟩))
-  (.seq (.step (.planar
-    ⟨false, 0, 1, 14, 1, 3, 10,
-    0, 0, 0, 117799903, 42365242, 43410724,
-    42891359, 100000000, 0, 100000000, 0⟩))
-  (.step (.planar
-    ⟨false, 0, 1, 14, 1, 10, 10,
-    0, 0, 0, 115325626, 41711250, 42775008,
-    42246671, 100000000, 0, 100000000, 0⟩))))
-  (.seq (.step (.split 5 491490))
-  (.seq (.step (.planar
-    ⟨false, 0, 1, 14, 1, 10, 10,
-    0, 0, 0, 105718766, 41920399, 43612091,
-    42775657, 100000000, 0, 100000000, 0⟩))
-  (.step (.planar
-    ⟨false, 0, 1, 14, 2, 3, 10,
-    0, 0, 0, 105718766, 41920399, 43612091,
-    42775657, 100000000, 0, 100000000, 0⟩)))))
-  (.seq (.seq (.step (.split 2 87811280))
-  (.seq (.step (.split 3 3125312))
-  (.step (.split 5 383850))))
-  (.seq (.step (.planar
-    ⟨false, 0, 1, 14, 1, 3, 5,
-    2, 0, 0, 96509908, 42365242, 43612091,
-    42993284, 94119458, 1428110, 89702889, 17672147847⟩))
-  (.seq (.step (.planar
-    ⟨false, 0, 1, 14, 1, 3, 10,
-    0, 0, 0, 96509908, 42365242, 43612091,
-    42993284, 100000000, 0, 100000000, 0⟩))
-  (.step (.planar
-    ⟨false, 0, 1, 14, 1, 3, 10,
-    0, 0, 0, 103262762, 42365242, 43612091,
-    42993284, 100000000, 0, 100000000, 0⟩))))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨false, 0, 1, 14, 1, 3, 10,
-    0, 0, 0, 98894704, 41711250, 42979354,
-    42350148, 100000000, 0, 100000000, 0⟩))
-  (.seq (.step (.split 4 4375436))
-  (.step (.planar
-    ⟨false, 2, 1, 14, 1, 3, 10,
-    0, 0, 0, 115470992, 41918875, 43811439,
-    42876553, 100000000, 0, 100000000, 0⟩))))
-  (.seq (.step (.planar
-    ⟨false, 2, 1, 14, 1, 3, 10,
-    0, 0, 0, 105818036, 41918875, 43811439,
-    42876553, 100000000, 0, 100000000, 0⟩))
-  (.seq (.step (.split 4 4375436))
-  (.step (.planar
-    ⟨false, 2, 1, 14, 2, 10, 10,
-    0, 0, 0, 111335345, 40364241, 42540183,
-    41467279, 100000000, 0, 100000000, 0⟩)))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 2, 1, 14, 1, 3, 5,
-    0, 0, 0, 100990383, 40364241, 42540183,
-    41467279, 100000000, 0, 100000000, 0⟩))
-  (.seq (.step (.split 4 3750374))
-  (.step (.split 2 88123812))))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 13, 2, 10, 10,
-    0, 0, 0, 111685915, 42128511, 44210327,
-    43182728, 100000000, 0, 100000000, 0⟩))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 14, 2, 10, 10,
-    0, 0, 0, 111940691, 40795282, 42950879,
-    41887735, 100000000, 0, 100000000, 0⟩))
-  (.step (.planar
-    ⟨false, 2, 2, 14, 1, 3, 10,
-    0, 0, 0, 94760335, 40795282, 44210327,
-    42541307, 100000000, 0, 100000000, 0⟩))))))))
-
-private theorem leafCert_61 : Certified1 leafBox_61 :=
-  ⟨leafProg_61, by decide⟩
+private theorem leafCert_61 : Certified leafBox_61 :=
+  .of_steps []
+    [.split 1, .split 4, .split 2, .clamp, .split 0, .split 5, .splitAt 5 78244,
+     .ext .det 0 1 13 1 10 10 0 0 11879, .split 4, .clamp, .ext .corr 0 1 13 2 10 10 0 0 11771,
+     .split 1, .split 3, .ext .corr 0 1 13 2 10 10 0 0 11456, .split 3,
+     .ext .corr 0 1 14 1 10 10 0 0 12041, .clamp, .ext .corr 0 1 14 1 10 10 0 0 12371,
+     .ext .corr 0 1 13 2 10 10 0 0 11316, .split 5, .split 3, .split 1, .split 5, .split 4,
+     .ext .corr 0 1 13 2 10 10 0 13254 12005, .split 2, .ext .corr 0 1 13 2 3 10 0 13112 11459,
+     .ext .corr 0 1 14 2 3 10 0 0 11453, .split 4, .ext .corr 0 1 13 2 10 10 0 13254 12005,
+     .ext .unit 0 1 14 2 3 10 0 13859 11456, .split 4, .ext .unit 0 1 13 2 10 10 0 0 11532,
+     .ext .unit 0 1 14 2 3 10 0 0 10966, .clamp, .split 2, .ext .unit 0 1 14 2 10 10 0 14001 12002,
+     .ext .unit 0 1 14 2 10 10 0 0 12027, .ext .unit 0 1 14 2 3 3 0 13717 11879, .split 3, .split 4,
+     .ext .unit 2 1 13 2 10 10 0 0 12471, .ext .unit 2 1 13 2 10 10 0 0 11888, .clamp,
+     .ext .unit 2 1 14 1 10 10 0 0 12844, .split 4, .clamp, .ext .unit 2 1 13 2 10 10 0 0 12141,
+     .split 3, .ext .unit 2 1 14 2 10 10 0 0 11524, .ext .unit 2 1 14 2 10 10 0 0 12478, .split 2,
+     .split 0, .split 4, .split 1, .split 3, .splitAt 5 488946, .ext .corr 0 1 13 1 3 10 0 0 10760,
+     .split 2, .clamp, .split 4, .split 5, .split 3, .ext .corr 0 1 14 2 3 10 0 0 10813,
+     .ext .corr 0 1 14 1 3 10 0 0 11127, .ext .unit 0 1 14 2 3 10 0 13859 10962,
+     .ext .unit 0 1 14 1 3 10 0 13792 10581, .ext .unit 0 1 14 2 3 10 0 0 10743, .split 2,
+     .splitAt 5 379806, .ext .corr 0 1 14 1 10 10 0 0 11536, .split 3,
+     .ext .unit 0 1 14 1 3 10 0 0 11316, .ext .unit 0 1 14 1 3 10 0 0 11780,
+     .ext .unit 0 1 14 1 10 10 0 0 11533, .split 5, .ext .unit 0 1 14 1 10 10 0 0 10572,
+     .ext .unit 0 1 14 2 3 10 0 0 10572, .split 2, .split 3, .splitAt 5 383850,
+     .ext .corr 0 1 14 1 3 5 0 0 9651, .ext .unit 0 1 14 1 3 10 0 0 9651,
+     .ext .unit 0 1 14 1 3 10 0 0 10326, .ext .unit 0 1 14 1 3 10 0 0 9889, .split 4,
+     .ext .unit 2 1 14 1 3 10 0 0 11547, .ext .unit 2 1 14 1 3 10 0 0 10582, .split 4,
+     .ext .unit 2 1 14 2 10 10 0 0 11134, .ext .unit 2 1 14 1 3 5 0 0 10099, .split 4, .split 2,
+     .ext .unit 2 2 13 2 10 10 0 0 11169, .ext .unit 2 2 14 2 10 10 0 0 11194,
+     .ext .unit 2 2 14 1 3 10 0 0 9476]
+    (by decide +kernel)
 
 private def leafBox_62 : BoxI :=
   ⟨96425000, 97140000, 94280000, 95710000, 87498750, 88748874,
    2500250, 3750374, 2500250, 5000500, (-475482), 1879234⟩
 
-private def leafProg_62 : Prog :=
-  .seq (.seq (.step (.split 4 3750374))
-  (.step (.split 1 94995000)))
-  (.seq (.step (.planar
-    ⟨false, 3, 1, 14, 2, 10, 10,
-    0, 0, 0, 141442593, 40792149, 44207437,
-    42538303, 100000000, 0, 100000000, 0⟩))
-  (.seq (.step (.planar
-    ⟨false, 3, 2, 14, 2, 10, 10,
-    0, 0, 0, 128871602, 41220268, 44604218,
-    42949762, 100000000, 0, 100000000, 0⟩))
-  (.step (.planar
-    ⟨false, 3, 1, 14, 1, 3, 10,
-    0, 0, 0, 116949894, 40792149, 44604218,
-    42744528, 100000000, 0, 100000000, 0⟩))))
-
-private theorem leafCert_62 : Certified1 leafBox_62 :=
-  ⟨leafProg_62, by decide⟩
+private theorem leafCert_62 : Certified leafBox_62 :=
+  .of_steps []
+    [.split 4, .split 1, .ext .unit 3 1 14 2 10 10 0 0 14144, .ext .unit 3 2 14 2 10 10 0 0 12887,
+     .ext .unit 3 1 14 1 3 10 0 0 11695]
+    (by decide +kernel)
 
 private def leafBox_63 : BoxI :=
   ⟨95710000, 97140000, 94280000, 95710000, 87498750, 88748874,
    3750374, 5000500, 2500250, 5000500, (-475482), 1879842⟩
 
-private def leafProg_63 : Prog :=
-  .seq (.seq (.seq (.step .clamp)
-  (.seq (.step (.split 0 96425000))
-  (.step (.split 1 94995000))))
-  (.seq (.seq (.step (.split 3 4375436))
-  (.step (.split 2 88123812)))
-  (.seq (.step (.split 4 4375436))
-  (.step (.split 2 87811280)))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨false, 2, 1, 14, 1, 10, 10,
-    0, 0, 0, 128796421, 42365242, 43811439,
-    43094319, 100000000, 0, 100000000, 0⟩))
-  (.step (.planar
-    ⟨false, 2, 1, 14, 1, 10, 10,
-    0, 0, 0, 129437221, 41711250, 43181623,
-    42452713, 100000000, 0, 100000000, 0⟩)))
-  (.seq (.step (.planar
-    ⟨false, 2, 1, 14, 1, 10, 10,
-    0, 0, 0, 118235429, 41711250, 43811439,
-    42775004, 100000000, 0, 100000000, 0⟩))
-  (.step (.planar
-    ⟨false, 2, 1, 14, 1, 10, 10,
-    0, 0, 0, 124842332, 40364241, 42540183,
-    41467279, 100000000, 0, 100000000, 0⟩))))
-  (.seq (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 2, 1, 16, 1, 10, 10,
-    0, 0, 0, 140080077, 40364241, 43811439,
-    42127375, 100000000, 0, 100000000, 0⟩)))
-  (.seq (.step (.planar
-    ⟨false, 2, 2, 14, 1, 10, 10,
-    0, 0, 0, 117847640, 40795282, 44210327,
-    42541307, 100000000, 0, 100000000, 0⟩))
-  (.step (.planar
-    ⟨false, 3, 1, 14, 1, 10, 10,
-    0, 0, 0, 160094586, 40792149, 44604218,
-    42744528, 100000000, 0, 100000000, 0⟩)))))
-
-private theorem leafCert_63 : Certified1 leafBox_63 :=
-  ⟨leafProg_63, by decide⟩
+private theorem leafCert_63 : Certified leafBox_63 :=
+  .of_steps []
+    [.clamp, .split 0, .split 1, .split 3, .split 2, .split 4, .split 2,
+     .ext .unit 2 1 14 1 10 10 0 0 12880, .ext .unit 2 1 14 1 10 10 0 0 12944,
+     .ext .unit 2 1 14 1 10 10 0 0 11824, .ext .unit 2 1 14 1 10 10 0 0 12484, .clamp,
+     .ext .unit 2 1 16 1 10 10 0 0 14008, .ext .unit 2 2 14 1 10 10 0 0 11785,
+     .ext .unit 3 1 14 1 10 10 0 0 16009]
+    (by decide +kernel)
 
 private def leafBox_64 : BoxI :=
   ⟨95710000, 97140000, 94280000, 95710000, 88748874, 89999000,
    2500250, 5000500, 2500250, 5000500, (-2830936), 1921238⟩
 
-private def leafProg_64 : Prog :=
-  .seq (.seq (.seq (.seq (.step (.split 4 3750374))
-  (.step .clamp))
-  (.seq (.step (.split 2 89373936))
-  (.step (.planar
-    ⟨false, 3, 1, 13, 2, 5, 5,
-    0, 0, 0, 126391119, 38960675, 42061917,
-    40540589, 100000000, 0, 100000000, 0⟩))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 3, 1, 14, 2, 5, 5,
-    0, 0, 0, 127265174, 37494194, 40716913,
-    39138353, 100000000, 0, 100000000, 0⟩))
-  (.step (.split 3 3750374)))
-  (.seq (.step (.split 2 89373936))
-  (.step (.planar
-    ⟨false, 3, 1, 14, 1, 10, 5,
-    0, 0, 0, 106555148, 38960675, 42061917,
-    40540589, 100000000, 0, 100000000, 0⟩)))))
-  (.seq (.seq (.seq (.step (.planar
-    ⟨false, 3, 1, 14, 1, 10, 5,
-    0, 0, 0, 105151899, 37494194, 40716913,
-    39138353, 100000000, 0, 100000000, 0⟩))
-  (.step .clamp))
-  (.seq (.step (.split 0 96425000))
-  (.step (.split 3 4375436))))
-  (.seq (.seq (.step (.planar
-    ⟨false, 2, 1, 14, 1, 5, 5,
-    0, 0, 0, 118495530, 37494194, 41643987,
-    39627578, 100000000, 0, 100000000, 0⟩))
-  (.step .clamp))
-  (.seq (.step (.shep 5 2 1 14 1 10 10))
-  (.step (.planar
-    ⟨false, 3, 1, 14, 1, 5, 5,
-    0, 0, 0, 175434898, 37954474, 42061917,
-    40064951, 100000000, 0, 100000000, 0⟩)))))
-
-private theorem leafCert_64 : Certified1 leafBox_64 :=
-  ⟨leafProg_64, by decide⟩
+private theorem leafCert_64 : Certified leafBox_64 :=
+  .of_steps []
+    [.split 4, .clamp, .split 2, .ext .unit 3 1 13 2 5 5 0 0 12639,
+     .ext .unit 3 1 14 2 5 5 0 0 12727, .split 3, .split 2, .ext .unit 3 1 14 1 10 5 0 0 10656,
+     .ext .unit 3 1 14 1 10 5 0 0 10515, .clamp, .split 0, .split 3,
+     .ext .unit 2 1 14 1 5 5 0 0 11850, .clamp, .shep 5 2 1 14 1 10 10,
+     .ext .unit 3 1 14 1 5 5 0 0 17543]
+    (by decide +kernel)
 
 private def leafBox_65 : BoxI :=
   ⟨95710000, 97140000, 95710000, 97140000, 87498750, 89999000,
    2500250, 5000500, 2500250, 5000500, (-2830936), 1941124⟩
 
-private def leafProg_65 : Prog :=
-  .seq (.seq (.step .clamp)
-  (.seq (.step (.split 2 88748874))
-  (.step (.split 3 3750374))))
-  (.seq (.step (.planar
-    ⟨false, 3, 3, 13, 1, 10, 5,
-    0, 0, 0, 90785573, 41221818, 45387374,
-    43357686, 100000000, 0, 100000000, 0⟩))
-  (.seq (.step (.planar
-    ⟨false, 3, 3, 14, 1, 10, 10,
-    0, 0, 0, 100000000, 41221818, 45387374,
-    43357686, 100000000, 0, 100000000, 0⟩))
-  (.step (.planar
-    ⟨false, 3, 3, 14, 1, 5, 5,
-    0, 0, 0, 100000000, 38415893, 42891518,
-    40718479, 100000000, 0, 100000000, 0⟩))))
-
-private theorem leafCert_65 : Certified1 leafBox_65 :=
-  ⟨leafProg_65, by decide⟩
+private theorem leafCert_65 : Certified leafBox_65 :=
+  .of_steps []
+    [.clamp, .split 2, .split 3, .ext .unit 3 3 13 1 10 5 0 0 9079,
+     .ext .unit 3 3 14 1 10 10 0 0 10000, .ext .unit 3 3 14 1 5 5 0 0 10000]
+    (by decide +kernel)
 
 private def leafBox_66 : BoxI :=
   ⟨94280000, 97140000, 97140000, 100000000, 89999000, 94999500,
    0, 10001000, 0, 10001000, (-3570500), 2860000⟩
 
-private def leafProg_66 : Prog :=
-  .seq (.seq (.seq (.seq (.step .clamp)
-  (.step (.split 3 5000500)))
-  (.seq (.step (.split 2 92499250))
-  (.step (.split 0 95710000))))
-  (.seq (.seq (.step (.split 4 5000500))
-  (.step (.split 2 91249124)))
-  (.seq (.step (.split 4 2500250))
-  (.seq (.step .clamp)
-  (.step (.planar
-    ⟨false, 1, 4, 13, 4, 5, 5,
-    0, 0, 0, 50398186, 35336766, 41057034,
-    38305596, 100000000, 0, 100000000, 0⟩))))))
-  (.seq (.seq (.seq (.step (.split 2 90624062))
-  (.step (.planar
-    ⟨false, 1, 4, 14, 2, 5, 13,
-    0, 0, 0, 61007365, 36910284, 41057034,
-    39036735, 100000000, 0, 100000000, 0⟩)))
-  (.seq (.step (.shep 0 1 3 5 1 2 10))
-  (.step (.shep 0 1 3 5 1 3 10))))
-  (.seq (.seq (.step .gram)
-  (.step (.shep 0 2 3 5 1 1 10)))
-  (.seq (.step (.shep 0 1 3 6 1 1 5))
-  (.seq (.step .clamp)
-  (.step (.shep 0 1 3 6 1 3 5))))))
-
-private theorem leafCert_66 : Certified1 leafBox_66 :=
-  ⟨leafProg_66, by decide⟩
+private theorem leafCert_66 : Certified leafBox_66 :=
+  .of_steps []
+    [.clamp, .split 3, .split 2, .split 0, .split 4, .split 2, .split 4, .clamp,
+     .ext .unit 1 4 13 4 5 5 0 0 5040, .split 2, .ext .unit 1 4 14 2 5 13 0 0 6101,
+     .shep 0 1 3 5 1 2 10, .shep 0 1 3 5 1 3 10, .gram, .shep 0 2 3 5 1 1 10, .shep 0 1 3 6 1 1 5,
+     .clamp, .shep 0 1 3 6 1 3 5]
+    (by decide +kernel)
 
 private def leafBox_67 : BoxI :=
   ⟨94280000, 100000000, 94280000, 100000000, 94999500, 100000000,
    0, 10001000, 0, 10001000, (-10001000), 10001000⟩
 
-private def leafProg_67 : Prog :=
-  .step (.shep 0 1 1 7 1 1 5)
+private theorem leafCert_67 : Certified leafBox_67 :=
+  .of_steps []
+    [.shep 0 1 1 7 1 1 5]
+    (by decide +kernel)
 
-private theorem leafCert_67 : Certified1 leafBox_67 :=
-  ⟨leafProg_67, by decide⟩
-
-private def localSubs : SubTree :=
-  .node 34
-  (.node 17
-  (.node 8
-  (.node 4
-  (.node 2
-  (.node 1
-  (.leaf 0 leafBox_0)
-  (.leaf 1 leafBox_1))
-  (.node 3
-  (.leaf 2 leafBox_2)
-  (.leaf 3 leafBox_3)))
-  (.node 6
-  (.node 5
-  (.leaf 4 leafBox_4)
-  (.leaf 5 leafBox_5))
-  (.node 7
-  (.leaf 6 leafBox_6)
-  (.leaf 7 leafBox_7))))
-  (.node 12
-  (.node 10
-  (.node 9
-  (.leaf 8 leafBox_8)
-  (.leaf 9 leafBox_9))
-  (.node 11
-  (.leaf 10 leafBox_10)
-  (.leaf 11 leafBox_11)))
-  (.node 14
-  (.node 13
-  (.leaf 12 leafBox_12)
-  (.leaf 13 leafBox_13))
-  (.node 15
-  (.leaf 14 leafBox_14)
-  (.node 16
-  (.leaf 15 leafBox_15)
-  (.leaf 16 leafBox_16))))))
-  (.node 25
-  (.node 21
-  (.node 19
-  (.node 18
-  (.leaf 17 leafBox_17)
-  (.leaf 18 leafBox_18))
-  (.node 20
-  (.leaf 19 leafBox_19)
-  (.leaf 20 leafBox_20)))
-  (.node 23
-  (.node 22
-  (.leaf 21 leafBox_21)
-  (.leaf 22 leafBox_22))
-  (.node 24
-  (.leaf 23 leafBox_23)
-  (.leaf 24 leafBox_24))))
-  (.node 29
-  (.node 27
-  (.node 26
-  (.leaf 25 leafBox_25)
-  (.leaf 26 leafBox_26))
-  (.node 28
-  (.leaf 27 leafBox_27)
-  (.leaf 28 leafBox_28)))
-  (.node 31
-  (.node 30
-  (.leaf 29 leafBox_29)
-  (.leaf 30 leafBox_30))
-  (.node 32
-  (.leaf 31 leafBox_31)
-  (.node 33
-  (.leaf 32 leafBox_32)
-  (.leaf 33 leafBox_33)))))))
-  (.node 51
-  (.node 42
-  (.node 38
-  (.node 36
-  (.node 35
-  (.leaf 34 leafBox_34)
-  (.leaf 35 leafBox_35))
-  (.node 37
-  (.leaf 36 leafBox_36)
-  (.leaf 37 leafBox_37)))
-  (.node 40
-  (.node 39
-  (.leaf 38 leafBox_38)
-  (.leaf 39 leafBox_39))
-  (.node 41
-  (.leaf 40 leafBox_40)
-  (.leaf 41 leafBox_41))))
-  (.node 46
-  (.node 44
-  (.node 43
-  (.leaf 42 leafBox_42)
-  (.leaf 43 leafBox_43))
-  (.node 45
-  (.leaf 44 leafBox_44)
-  (.leaf 45 leafBox_45)))
-  (.node 48
-  (.node 47
-  (.leaf 46 leafBox_46)
-  (.leaf 47 leafBox_47))
-  (.node 49
-  (.leaf 48 leafBox_48)
-  (.node 50
-  (.leaf 49 leafBox_49)
-  (.leaf 50 leafBox_50))))))
-  (.node 59
-  (.node 55
-  (.node 53
-  (.node 52
-  (.leaf 51 leafBox_51)
-  (.leaf 52 leafBox_52))
-  (.node 54
-  (.leaf 53 leafBox_53)
-  (.leaf 54 leafBox_54)))
-  (.node 57
-  (.node 56
-  (.leaf 55 leafBox_55)
-  (.leaf 56 leafBox_56))
-  (.node 58
-  (.leaf 57 leafBox_57)
-  (.leaf 58 leafBox_58))))
-  (.node 63
-  (.node 61
-  (.node 60
-  (.leaf 59 leafBox_59)
-  (.leaf 60 leafBox_60))
-  (.node 62
-  (.leaf 61 leafBox_61)
-  (.leaf 62 leafBox_62)))
-  (.node 65
-  (.node 64
-  (.leaf 63 leafBox_63)
-  (.leaf 64 leafBox_64))
-  (.node 66
-  (.leaf 65 leafBox_65)
-  (.node 67
-  (.leaf 66 leafBox_66)
-  (.leaf 67 leafBox_67)))))))
-
-private theorem localSubs_ok : SubTreeAll Certified1 localSubs :=
-  ⟨⟨⟨⟨⟨⟨leafCert_0,
-  leafCert_1⟩,
-  ⟨leafCert_2,
-  leafCert_3⟩⟩,
-  ⟨⟨leafCert_4,
-  leafCert_5⟩,
-  ⟨leafCert_6,
-  leafCert_7⟩⟩⟩,
-  ⟨⟨⟨leafCert_8,
-  leafCert_9⟩,
-  ⟨leafCert_10,
-  leafCert_11⟩⟩,
-  ⟨⟨leafCert_12,
-  leafCert_13⟩,
-  ⟨leafCert_14,
-  ⟨leafCert_15,
-  leafCert_16⟩⟩⟩⟩⟩,
-  ⟨⟨⟨⟨leafCert_17,
-  leafCert_18⟩,
-  ⟨leafCert_19,
-  leafCert_20⟩⟩,
-  ⟨⟨leafCert_21,
-  leafCert_22⟩,
-  ⟨leafCert_23,
-  leafCert_24⟩⟩⟩,
-  ⟨⟨⟨leafCert_25,
-  leafCert_26⟩,
-  ⟨leafCert_27,
-  leafCert_28⟩⟩,
-  ⟨⟨leafCert_29,
-  leafCert_30⟩,
-  ⟨leafCert_31,
-  ⟨leafCert_32,
-  leafCert_33⟩⟩⟩⟩⟩⟩,
-  ⟨⟨⟨⟨⟨leafCert_34,
-  leafCert_35⟩,
-  ⟨leafCert_36,
-  leafCert_37⟩⟩,
-  ⟨⟨leafCert_38,
-  leafCert_39⟩,
-  ⟨leafCert_40,
-  leafCert_41⟩⟩⟩,
-  ⟨⟨⟨leafCert_42,
-  leafCert_43⟩,
-  ⟨leafCert_44,
-  leafCert_45⟩⟩,
-  ⟨⟨leafCert_46,
-  leafCert_47⟩,
-  ⟨leafCert_48,
-  ⟨leafCert_49,
-  leafCert_50⟩⟩⟩⟩⟩,
-  ⟨⟨⟨⟨leafCert_51,
-  leafCert_52⟩,
-  ⟨leafCert_53,
-  leafCert_54⟩⟩,
-  ⟨⟨leafCert_55,
-  leafCert_56⟩,
-  ⟨leafCert_57,
-  leafCert_58⟩⟩⟩,
-  ⟨⟨⟨leafCert_59,
-  leafCert_60⟩,
-  ⟨leafCert_61,
-  leafCert_62⟩⟩,
-  ⟨⟨leafCert_63,
-  leafCert_64⟩,
-  ⟨leafCert_65,
-  ⟨leafCert_66,
-  leafCert_67⟩⟩⟩⟩⟩⟩⟩
+private def localSubs : List { c : BoxI // Certified c } :=
+  [⟨leafBox_0, leafCert_0⟩, ⟨leafBox_1, leafCert_1⟩, ⟨leafBox_2, leafCert_2⟩,
+   ⟨leafBox_3, leafCert_3⟩, ⟨leafBox_4, leafCert_4⟩, ⟨leafBox_5, leafCert_5⟩,
+   ⟨leafBox_6, leafCert_6⟩, ⟨leafBox_7, leafCert_7⟩, ⟨leafBox_8, leafCert_8⟩,
+   ⟨leafBox_9, leafCert_9⟩, ⟨leafBox_10, leafCert_10⟩, ⟨leafBox_11, leafCert_11⟩,
+   ⟨leafBox_12, leafCert_12⟩, ⟨leafBox_13, leafCert_13⟩, ⟨leafBox_14, leafCert_14⟩,
+   ⟨leafBox_15, leafCert_15⟩, ⟨leafBox_16, leafCert_16⟩, ⟨leafBox_17, leafCert_17⟩,
+   ⟨leafBox_18, leafCert_18⟩, ⟨leafBox_19, leafCert_19⟩, ⟨leafBox_20, leafCert_20⟩,
+   ⟨leafBox_21, leafCert_21⟩, ⟨leafBox_22, leafCert_22⟩, ⟨leafBox_23, leafCert_23⟩,
+   ⟨leafBox_24, leafCert_24⟩, ⟨leafBox_25, leafCert_25⟩, ⟨leafBox_26, leafCert_26⟩,
+   ⟨leafBox_27, leafCert_27⟩, ⟨leafBox_28, leafCert_28⟩, ⟨leafBox_29, leafCert_29⟩,
+   ⟨leafBox_30, leafCert_30⟩, ⟨leafBox_31, leafCert_31⟩, ⟨leafBox_32, leafCert_32⟩,
+   ⟨leafBox_33, leafCert_33⟩, ⟨leafBox_34, leafCert_34⟩, ⟨leafBox_35, leafCert_35⟩,
+   ⟨leafBox_36, leafCert_36⟩, ⟨leafBox_37, leafCert_37⟩, ⟨leafBox_38, leafCert_38⟩,
+   ⟨leafBox_39, leafCert_39⟩, ⟨leafBox_40, leafCert_40⟩, ⟨leafBox_41, leafCert_41⟩,
+   ⟨leafBox_42, leafCert_42⟩, ⟨leafBox_43, leafCert_43⟩, ⟨leafBox_44, leafCert_44⟩,
+   ⟨leafBox_45, leafCert_45⟩, ⟨leafBox_46, leafCert_46⟩, ⟨leafBox_47, leafCert_47⟩,
+   ⟨leafBox_48, leafCert_48⟩, ⟨leafBox_49, leafCert_49⟩, ⟨leafBox_50, leafCert_50⟩,
+   ⟨leafBox_51, leafCert_51⟩, ⟨leafBox_52, leafCert_52⟩, ⟨leafBox_53, leafCert_53⟩,
+   ⟨leafBox_54, leafCert_54⟩, ⟨leafBox_55, leafCert_55⟩, ⟨leafBox_56, leafCert_56⟩,
+   ⟨leafBox_57, leafCert_57⟩, ⟨leafBox_58, leafCert_58⟩, ⟨leafBox_59, leafCert_59⟩,
+   ⟨leafBox_60, leafCert_60⟩, ⟨leafBox_61, leafCert_61⟩, ⟨leafBox_62, leafCert_62⟩,
+   ⟨leafBox_63, leafCert_63⟩, ⟨leafBox_64, leafCert_64⟩, ⟨leafBox_65, leafCert_65⟩,
+   ⟨leafBox_66, leafCert_66⟩, ⟨leafBox_67, leafCert_67⟩]
 
 /-- Certified intermediate sub-box 7.0 of the 6D Gram domain. -/
 @[expose] def midBox7b0 : BoxI :=
   ⟨94280000, 95710000, 94280000, 97140000, 82498250, 84998500,
    0, 2500250, 0, 2500250, (-1903523), 1699019⟩
 
-private def midProg_0 : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.step .clamp)
-  (.step (.split 1 95710000)))
-  (.seq (.step (.subbox 0))
-  (.seq (.step .clamp)
-  (.step (.split 2 83748374)))))
-  (.seq (.seq (.step (.subbox 1))
-  (.seq (.step .clamp)
-  (.step (.split 1 96425000))))
-  (.seq (.step .clamp)
-  (.seq (.step (.split 0 94995000))
-  (.step (.subbox 2))))))
-  (.seq (.seq (.seq (.step .clamp)
-  (.seq (.step (.split 2 84373436))
-  (.step (.subbox 3))))
-  (.seq (.step .clamp)
-  (.seq (.step (.split 4 1250124))
-  (.step .clamp))))
-  (.seq (.seq (.step (.split 0 95352500))
-  (.seq (.step (.subbox 4))
-  (.step (.subbox 5))))
-  (.seq (.step .clamp)
-  (.seq (.step (.split 3 1250124))
-  (.step (.subbox 6)))))))
-  (.seq (.seq (.seq (.seq (.step (.subbox 7))
-  (.step .clamp))
-  (.seq (.step (.split 0 94995000))
-  (.seq (.step (.subbox 8))
-  (.step .clamp))))
-  (.seq (.seq (.step (.split 4 1250124))
-  (.seq (.step .clamp)
-  (.step (.split 2 84373436))))
-  (.seq (.step (.subbox 9))
-  (.seq (.step .clamp)
-  (.step (.split 1 96782500))))))
-  (.seq (.seq (.seq (.step .clamp)
-  (.seq (.step (.split 0 95352500))
-  (.step (.subbox 10))))
-  (.seq (.step .clamp)
-  (.seq (.step (.split 2 84685968))
-  (.step (.subbox 11)))))
-  (.seq (.seq (.step (.subbox 12))
-  (.seq (.step (.subbox 13))
-  (.step .clamp)))
-  (.seq (.step (.split 3 1250124))
-  (.seq (.step (.subbox 14))
-  (.step (.subbox 15)))))))
-
-theorem midCert_7_0 : Certified2 midBox7b0 :=
-  ⟨localSubs, midProg_0, localSubs_ok, by decide⟩
+theorem midCert_7_0 : Certified midBox7b0 :=
+  .of_steps localSubs
+    [.clamp, .split 1, .sub 0, .clamp, .splitAt 2 83748374, .sub 1, .clamp, .split 1, .clamp,
+     .split 0, .sub 2, .clamp, .splitAt 2 84373436, .sub 3, .clamp, .splitAt 4 1250124, .clamp,
+     .split 0, .sub 4, .sub 5, .clamp, .splitAt 3 1250124, .sub 6, .sub 7, .clamp, .split 0, .sub 8,
+     .clamp, .splitAt 4 1250124, .clamp, .splitAt 2 84373436, .sub 9, .clamp, .split 1, .clamp,
+     .split 0, .sub 10, .clamp, .split 2, .sub 11, .sub 12, .sub 13, .clamp, .splitAt 3 1250124,
+     .sub 14, .sub 15]
+    (by decide +kernel)
 
 /-- Certified intermediate sub-box 7.1 of the 6D Gram domain. -/
 @[expose] def midBox7b1 : BoxI :=
   ⟨95710000, 97140000, 94280000, 97140000, 82498250, 84998500,
    0, 2500250, 0, 2500250, (-1903523), 1699019⟩
 
-private def midProg_1 : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.seq (.step .clamp)
-  (.step (.split 1 95710000)))
-  (.seq (.step .clamp)
-  (.step (.split 2 83748374))))
-  (.seq (.seq (.step (.subbox 16))
-  (.step .clamp))
-  (.seq (.step (.split 0 96425000))
-  (.step .clamp))))
-  (.seq (.seq (.seq (.step (.split 1 94995000))
-  (.step (.subbox 17)))
-  (.seq (.step .clamp)
-  (.step (.split 2 84373436))))
-  (.seq (.seq (.step (.subbox 18))
-  (.step .clamp))
-  (.seq (.step (.split 4 1250124))
-  (.seq (.step .clamp)
-  (.step (.split 1 95352500)))))))
-  (.seq (.seq (.seq (.seq (.step (.subbox 19))
-  (.step (.subbox 20)))
-  (.seq (.step .clamp)
-  (.step (.split 3 1250124))))
-  (.seq (.seq (.step (.subbox 21))
-  (.step (.subbox 22)))
-  (.seq (.step .clamp)
-  (.seq (.step (.split 1 94995000))
-  (.step (.subbox 23))))))
-  (.seq (.seq (.seq (.step .clamp)
-  (.step (.split 4 1250124)))
-  (.seq (.step .clamp)
-  (.step (.split 2 84373436))))
-  (.seq (.seq (.step (.subbox 24))
-  (.step .clamp))
-  (.seq (.step (.split 0 96782500))
-  (.seq (.step .clamp)
-  (.step (.split 1 95352500))))))))
-  (.seq (.seq (.seq (.seq (.seq (.step (.subbox 25))
-  (.step .clamp))
-  (.seq (.step (.split 2 84685968))
-  (.step (.subbox 26))))
-  (.seq (.seq (.step (.subbox 27))
-  (.step (.subbox 28)))
-  (.seq (.step .clamp)
-  (.step (.split 3 1250124)))))
-  (.seq (.seq (.seq (.step .clamp)
-  (.step (.split 2 84373436)))
-  (.seq (.step (.subbox 29))
-  (.step .clamp)))
-  (.seq (.seq (.step (.split 0 96782500))
-  (.step .clamp))
-  (.seq (.step (.split 1 95352500))
-  (.seq (.step (.subbox 30))
-  (.step .clamp))))))
-  (.seq (.seq (.seq (.seq (.step (.split 4 1875186))
-  (.step (.subbox 31)))
-  (.seq (.step (.subbox 32))
-  (.step (.subbox 33))))
-  (.seq (.seq (.step (.subbox 34))
-  (.step .clamp))
-  (.seq (.step (.split 5 (-96272)))
-  (.seq (.step (.subbox 35))
-  (.step .clamp)))))
-  (.seq (.seq (.seq (.step (.split 5 796792))
-  (.step (.split 4 1250124)))
-  (.seq (.step (.subbox 36))
-  (.step (.split 2 83748374))))
-  (.seq (.seq (.step (.subbox 37))
-  (.step (.split 3 1250124)))
-  (.seq (.step (.subbox 38))
-  (.seq (.step (.subbox 39))
-  (.step (.subbox 40))))))))
-
-theorem midCert_7_1 : Certified2 midBox7b1 :=
-  ⟨localSubs, midProg_1, localSubs_ok, by decide⟩
+theorem midCert_7_1 : Certified midBox7b1 :=
+  .of_steps localSubs
+    [.clamp, .split 1, .clamp, .splitAt 2 83748374, .sub 16, .clamp, .split 0, .clamp, .split 1,
+     .sub 17, .clamp, .splitAt 2 84373436, .sub 18, .clamp, .splitAt 4 1250124, .clamp, .split 1,
+     .sub 19, .sub 20, .clamp, .splitAt 3 1250124, .sub 21, .sub 22, .clamp, .split 1, .sub 23,
+     .clamp, .splitAt 4 1250124, .clamp, .splitAt 2 84373436, .sub 24, .clamp, .split 0, .clamp,
+     .split 1, .sub 25, .clamp, .split 2, .sub 26, .sub 27, .sub 28, .clamp, .splitAt 3 1250124,
+     .clamp, .splitAt 2 84373436, .sub 29, .clamp, .split 0, .clamp, .split 1, .sub 30, .clamp,
+     .splitAt 4 1875186, .sub 31, .sub 32, .sub 33, .sub 34, .clamp, .splitAt 5 (-96272), .sub 35,
+     .clamp, .split 5, .splitAt 4 1250124, .sub 36, .splitAt 2 83748374, .sub 37,
+     .splitAt 3 1250124, .sub 38, .sub 39, .sub 40]
+    (by decide +kernel)
 
 /-- Certified intermediate sub-box 7.2 of the 6D Gram domain. -/
 @[expose] def midBox7b2 : BoxI :=
   ⟨94280000, 100000000, 94280000, 100000000, 79998000, 84998500,
    0, 5000500, 5000500, 10001000, (-3427006), 1792015⟩
 
-private def midProg_2 : Prog :=
-  .step (.subbox 41)
-
-theorem midCert_7_2 : Certified2 midBox7b2 :=
-  ⟨localSubs, midProg_2, localSubs_ok, by decide⟩
+theorem midCert_7_2 : Certified midBox7b2 :=
+  .of_steps localSubs
+    [.sub 41]
+    (by decide +kernel)
 
 /-- Certified intermediate sub-box 7.3 of the 6D Gram domain. -/
 @[expose] def midBox7b3 : BoxI :=
   ⟨94280000, 95710000, 94280000, 95710000, 84998500, 87498750,
    0, 2500250, 2500250, 5000500, (-2557557), 2041889⟩
 
-private def midProg_3 : Prog :=
-  .seq (.seq (.seq (.seq (.seq (.step .clamp)
-  (.step (.split 5 (-69808))))
-  (.seq (.step .clamp)
-  (.seq (.step (.split 2 86248624))
-  (.step (.subbox 42)))))
-  (.seq (.seq (.step .clamp)
-  (.step (.split 5 (-1116588))))
-  (.seq (.step (.subbox 43))
-  (.seq (.step (.split 4 3750374))
-  (.step (.split 5 (-593198)))))))
-  (.seq (.seq (.seq (.step (.subbox 44))
-  (.step (.subbox 45)))
-  (.seq (.step (.subbox 46))
-  (.seq (.step .clamp)
-  (.step (.split 5 979682)))))
-  (.seq (.seq (.step (.split 4 3750374))
-  (.step (.split 2 86248624)))
-  (.seq (.step .clamp)
-  (.seq (.step (.split 1 94995000))
-  (.step (.subbox 47)))))))
-  (.seq (.seq (.seq (.seq (.step (.subbox 48))
-  (.step (.split 3 1250124)))
-  (.seq (.step (.subbox 49))
-  (.seq (.step (.split 1 94995000))
-  (.step (.split 0 94995000)))))
-  (.seq (.seq (.step (.subbox 50))
-  (.step (.subbox 51)))
-  (.seq (.step (.split 5 454936))
-  (.seq (.step (.subbox 52))
-  (.step (.subbox 53))))))
-  (.seq (.seq (.seq (.step (.split 2 86248624))
-  (.step (.subbox 54)))
-  (.seq (.step (.split 3 1250124))
-  (.seq (.step (.subbox 55))
-  (.step (.split 0 94995000)))))
-  (.seq (.seq (.step (.subbox 56))
-  (.step (.split 5 454936)))
-  (.seq (.step (.subbox 57))
-  (.seq (.step (.subbox 58))
-  (.step (.subbox 59)))))))
-
-theorem midCert_7_3 : Certified2 midBox7b3 :=
-  ⟨localSubs, midProg_3, localSubs_ok, by decide⟩
+theorem midCert_7_3 : Certified midBox7b3 :=
+  .of_steps localSubs
+    [.clamp, .split 5, .clamp, .splitAt 2 86248624, .sub 42, .clamp, .split 5, .sub 43,
+     .splitAt 4 3750374, .split 5, .sub 44, .sub 45, .sub 46, .clamp, .splitAt 5 979682,
+     .splitAt 4 3750374, .splitAt 2 86248624, .clamp, .split 1, .sub 47, .sub 48,
+     .splitAt 3 1250124, .sub 49, .split 1, .split 0, .sub 50, .sub 51, .splitAt 5 454936, .sub 52,
+     .sub 53, .splitAt 2 86248624, .sub 54, .splitAt 3 1250124, .sub 55, .split 0, .sub 56,
+     .splitAt 5 454936, .sub 57, .sub 58, .sub 59]
+    (by decide +kernel)
 
 /-- Certified intermediate sub-box 7.4 of the 6D Gram domain. -/
 @[expose] def midBox7b4 : BoxI :=
   ⟨95710000, 97140000, 94280000, 97140000, 87498750, 89999000,
    2500250, 5000500, 2500250, 5000500, (-2830936), 2115480⟩
 
-private def midProg_4 : Prog :=
-  .seq (.seq (.seq (.seq (.step .clamp)
-  (.step (.split 1 95710000)))
-  (.seq (.step .clamp)
-  (.step (.split 2 88748874))))
-  (.seq (.seq (.step .clamp)
-  (.step (.split 5 (-475482))))
-  (.seq (.step (.subbox 60))
-  (.step .clamp))))
-  (.seq (.seq (.seq (.step (.split 3 3750374))
-  (.step .clamp))
-  (.seq (.step (.split 0 96425000))
-  (.step (.subbox 61))))
-  (.seq (.seq (.step (.subbox 62))
-  (.step (.subbox 63)))
-  (.seq (.step (.subbox 64))
-  (.step (.subbox 65)))))
-
-theorem midCert_7_4 : Certified2 midBox7b4 :=
-  ⟨localSubs, midProg_4, localSubs_ok, by decide⟩
+theorem midCert_7_4 : Certified midBox7b4 :=
+  .of_steps localSubs
+    [.clamp, .split 1, .clamp, .splitAt 2 88748874, .clamp, .split 5, .sub 60, .clamp,
+     .splitAt 3 3750374, .clamp, .split 0, .sub 61, .sub 62, .sub 63, .sub 64, .sub 65]
+    (by decide +kernel)
 
 /-- Certified intermediate sub-box 7.5 of the 6D Gram domain. -/
 @[expose] def midBox7b5 : BoxI :=
   ⟨94280000, 97140000, 97140000, 100000000, 89999000, 94999500,
    0, 10001000, 0, 10001000, (-3570500), 2860000⟩
 
-private def midProg_5 : Prog :=
-  .step (.subbox 66)
-
-theorem midCert_7_5 : Certified2 midBox7b5 :=
-  ⟨localSubs, midProg_5, localSubs_ok, by decide⟩
+theorem midCert_7_5 : Certified midBox7b5 :=
+  .of_steps localSubs
+    [.sub 66]
+    (by decide +kernel)
 
 /-- Certified intermediate sub-box 7.6 of the 6D Gram domain. -/
 @[expose] def midBox7b6 : BoxI :=
   ⟨94280000, 100000000, 94280000, 100000000, 94999500, 100000000,
    0, 10001000, 0, 10001000, (-10001000), 10001000⟩
 
-private def midProg_6 : Prog :=
-  .step (.subbox 67)
-
-theorem midCert_7_6 : Certified2 midBox7b6 :=
-  ⟨localSubs, midProg_6, localSubs_ok, by decide⟩
+theorem midCert_7_6 : Certified midBox7b6 :=
+  .of_steps localSubs
+    [.sub 67]
+    (by decide +kernel)
 
 end Cslib.Circuits.Frontier.Gaussian.PairBound.Cert

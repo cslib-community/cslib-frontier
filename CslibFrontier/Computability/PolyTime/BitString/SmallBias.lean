@@ -154,8 +154,8 @@ certificate includes the exhaustive modulus search, its trial divisions, the mul
 table and all powering evaluations. -/
 theorem poweringMasks_polyTime :
     ComputableInPolyTime (fun p : ℕ × ℕ => poweringMasks p.1 p.2)
-      (encPair encUnary encUnary) (encList encBits) := by
-  let enc := encPair encUnary encUnary
+      (encProd encUnary encUnary) (encList encBits) := by
+  let enc := encProd encUnary encUnary
   have hw : ComputableInPolyTime (fun p : ℕ × ℕ => smallBiasDegree p.1 p.2) enc encUnary := by
     unfold smallBiasDegree
     fun_prop

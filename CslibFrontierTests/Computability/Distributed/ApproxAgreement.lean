@@ -23,7 +23,7 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.Distributed.ApproxAgreement
 
-open Cslib Cslib.Distributed.AsyncByzantine Cslib.Distributed.ApproxAgreement
+open Cslib Cslib.Distributed Cslib.Distributed.AsyncByzantine Cslib.Distributed.ApproxAgreement
 
 /-! ### Part 1: Kernel-evaluated `trimmed`, `midTrim`, and `multisetMidTrim` over `ℚ` -/
 

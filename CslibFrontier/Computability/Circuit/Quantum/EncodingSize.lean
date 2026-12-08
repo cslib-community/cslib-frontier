@@ -37,7 +37,7 @@ open Turing.MultiTapeTM
 theorem length_encGateCode (hadamard : Bool) (target : ℕ) (controls : List ℕ) :
     (encGateCode (hadamard, target, controls)).length =
       4 + 2 * target + (encList encUnary controls).length := by
-  simp only [encGateCode, length_encPair, encUnary_apply, encBool_apply,
+  simp only [encGateCode, length_encProd, encUnary_apply, encBool_apply,
     List.length_singleton, List.length_replicate]
   omega
 

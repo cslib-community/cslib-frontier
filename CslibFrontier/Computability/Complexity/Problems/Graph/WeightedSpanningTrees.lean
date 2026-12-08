@@ -209,7 +209,7 @@ theorem computableInPolyTime_toGraph :
 @[fun_prop]
 theorem computableInPolyTime_pairWeight :
     ComputableInPolyTime (fun p : (WeightedGraph × ℕ) × ℕ => p.1.1.pairWeight p.1.2 p.2)
-      (encPair (encPair encWeightedGraph encNat) encNat) encIntBin := by
+      (encProd (encProd encWeightedGraph encNat) encNat) encIntBin := by
   unfold pairWeight
   fun_prop
 
@@ -225,7 +225,7 @@ private theorem computableInPolyTime_pairWeight_comp {γ : Type} {enc : γ ↪ L
 theorem computableInPolyTime_weightedLaplacianEntry :
     ComputableInPolyTime
       (fun p : (WeightedGraph × ℕ) × ℕ => p.1.1.weightedLaplacianEntry p.1.2 p.2)
-      (encPair (encPair encWeightedGraph encNat) encNat) encIntBin := by
+      (encProd (encProd encWeightedGraph encNat) encNat) encIntBin := by
   unfold weightedLaplacianEntry
   fun_prop
 

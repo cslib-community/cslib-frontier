@@ -101,9 +101,9 @@ theorem computableInPolyTime_cascadeFamily {inLen : ℕ → ℕ}
     (hIn : ComputableInPolyTime inLen encUnary encUnary)
     (hLen : ∀ key block, block.length = inLen key.length → (family key block).length = key.length)
     (hEval : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits) :
+      (encProd encBits encBits) encBits) :
     ComputableInPolyTime (fun p : List Bool × List Bool => cascadeFamily inLen family p.1 p.2)
-      (encPair encBits encBits) encBits := by
+      (encProd encBits encBits) encBits := by
   have hKey := ComputableInPolyTime.fst encBits encBits
   have hMsg := ComputableInPolyTime.snd encBits encBits
   have hWidth := hIn.comp (ComputableInPolyTime.length_bits.comp hKey)
@@ -112,11 +112,11 @@ theorem computableInPolyTime_cascadeFamily {inLen : ℕ → ℕ}
     hWidth hMsg
   unfold cascadeFamily
   refine ComputableInPolyTime.foldl' hBlocks hKey hEval
-    (B := fun p : List Bool × List Bool => (encPair encBits encBits p).length)
+    (B := fun p : List Bool × List Bool => (encProd encBits encBits p).length)
     PolyBounded.self fun p i _ => ?_
   rw [encBits_apply, length_cascadeFold hLen p.1
     (fun _ hb => BitString.length_of_mem_listRows (List.mem_of_mem_take hb))]
-  simp only [length_encPair, encBits_apply]
+  simp only [length_encProd, encBits_apply]
   omega
 
 end Cslib.Crypto

@@ -189,8 +189,6 @@ theorem isKWiseIndependentHash_hashFn (U n_max : ℕ) :
 @[expose, wram_arith] def space (n_max : ℕ) : ℕ :=
   KWise.space n_max 5 + 3 * tableSize n_max
 
-local macro "layout_omega" : tactic => `(tactic| first | omega | wram_omega)
-
 /-- `space n_max` is $O(n_{\max})$: specifically `space n_max ≤ 49 * max n_max 4 + 13`. -/
 theorem space_le (n_max : ℕ) : space n_max ≤ 49 * max n_max 4 + 13 := by
   have h1 := KWise.two_pow_two_mul_chunkBits_le n_max
@@ -1183,8 +1181,7 @@ theorem probeCheckCode_execWithin {U w base n_max : ℕ} (u : Fin U)
   have hts_pos : 0 < tableSize n_max := tableSize_pos n_max
   have hused : x.mem (usedBase base n_max + pos.val) = usedAt base n_max x.mem pos := rfl
   have hkey : x.mem (keyBase base n_max + pos.val) = keyAt base n_max x.mem pos := rfl
-  wram_exec (disch := first | fits | layout_omega) [probeCheckCode,
-    h1, h2, h4, h5, h10, hused, hkey]
+  wram_exec [probeCheckCode, h1, h2, h4, h5, h10, hused, hkey]
   all_goals wram_simp [h0, h1, h2, h3, h4, h5, h6, h10]
   all_goals split_ifs <;> omega
 /-- `probeSetupCode n_max` executes in at most `16` deterministic steps, initializing registers
@@ -1215,7 +1212,7 @@ theorem probeSetupCode_execWithin {U w base n_max : ℕ} (u : Fin U)
   have hub : base + KWise.space n_max 5 = usedBase base n_max := rfl
   have hkb : usedBase base n_max + tableSize n_max = keyBase base n_max := rfl
   have hvb : keyBase base n_max + tableSize n_max = valBase base n_max := rfl
-  wram_exec (disch := first | fits | layout_omega) [probeSetupCode, h0, hub, hkb, hvb]
+  wram_exec [probeSetupCode, h0, hub, hkb, hvb]
   wram_call (probeCheckCode_execWithin u pos (by regs_frame) (by regs_frame)
     (by regs_frame) (by wram_simp) (by wram_simp) (by wram_simp) (by wram_simp)
     (by wram_simp) hfit_space) with y hy
@@ -1256,7 +1253,7 @@ theorem probeBody_execWithin {U w base n_max : ℕ} (u : Fin U)
   have hpos'_lt : pos'.val < tableSize n_max := pos'.isLt
   have hand_eq : (pos.val + 1) &&& (tableSize n_max - 1) = pos'.val :=
     Nat.and_two_pow_sub_one_eq_mod (pos.val + 1) (tableLog n_max)
-  wram_exec (disch := first | fits | layout_omega) [probeBody, h2, h3, h10, hand_eq]
+  wram_exec [probeBody, h2, h3, h10, hand_eq]
   wram_call (probeCheckCode_execWithin u pos' (by regs_frame) (by regs_frame)
     (by wram_simp) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
     (by regs_frame) hfit_space) with y hy
@@ -1369,7 +1366,7 @@ theorem insertFinishCode_execWithin {U w base n_max : ℕ} (u : Fin U) (v : ℕ)
       y.regs 0 = base ∧
       y.regs 2 = 0 := by
   have hp_lt : p.val < tableSize n_max := p.isLt
-  wram_exec (disch := first | fits | layout_omega) [insertFinishCode, h1, h2, h4, h5, h6, h10, h23]
+  wram_exec [insertFinishCode, h1, h2, h4, h5, h6, h10, h23]
   exact ⟨rfl, by wram_simp [h0], by wram_simp⟩
 
 /-- `queryFinishCode` executes in at most `4` deterministic steps, writing `val[p] + 1` into `reg 2`
@@ -1404,7 +1401,7 @@ theorem queryFinishCode_execWithin {U V w base n_max : ℕ} {θ : Seed U n_max}
   · wram_exec [h9, h10, hp0]
     exact ⟨rfl, by wram_simp [h0], by wram_simp [decodeOp, hnone]⟩
   · have hv_lt : valAt base n_max x.mem p < V := hinv.values_bounded u _ hsome
-    wram_exec (disch := first | fits | layout_omega) [h2, h6, h9, h10, hp1, hval]
+    wram_exec [h2, h6, h9, h10, hp1, hval]
     exact ⟨rfl, by wram_simp [h0], by wram_simp [decodeOp, hsome]⟩
 
 /-- The key queried or updated by dictionary operation `o`. -/

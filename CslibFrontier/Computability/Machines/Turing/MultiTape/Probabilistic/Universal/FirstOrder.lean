@@ -77,7 +77,7 @@ deriving Inhabited
 
 /-- Encoding of the full first-order interpreter configuration. -/
 enc_structure eICfg : ICfg where
-  control : (encOption (encOption encUnary)), inputPos : encNat,
+  control : (encSilentOption (encSilentOption encUnary)), inputPos : encNat,
   workTapes : (encList eTape), output : (encList encUnary), channels : (encList eChannel)
 
 /-- Blank zipper used by every work tape initially. -/
@@ -422,8 +422,8 @@ def Command.equivSum (r : ℕ) :
 /-- Injective encoding of interpreted instructions. -/
 def eCommand (r : ℕ) : Command r ↪ List Bool :=
   encOfEquiv (Command.equivSum r)
-    (encSum eICfg (encPair (eOperation r)
-      (encPair (encList encUnary) (encPair encUnary eICfg))))
+    (encSum eICfg (encProd (eOperation r)
+      (encProd (encList encUnary) (encProd encUnary eICfg))))
 
 /-- Interpret one selected first-order action. Every operation and successor tag is validated
 before a query can expose a `Fin r` channel. -/

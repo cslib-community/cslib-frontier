@@ -99,10 +99,10 @@ def predictionGame (sample : ℕ → ProbComp (List Bool × Bool))
 /-- The complete prediction experiment is strict PPT whenever the sampler and predictor are. -/
 @[program_certificate]
 theorem isPPTOn_predictionGame {sample : ℕ → ProbComp (List Bool × Bool)}
-    (hsample : IsPPTOn encUnary (encPair encBits encBool) sample) {adversary : Distinguisher}
+    (hsample : IsPPTOn encUnary (encProd encBits encBool) sample) {adversary : Distinguisher}
     (hadversary : IsPPT encBool adversary) :
     IsPPTOn encUnary encBool (predictionGame sample adversary) :=
-  let e0 := encPair encBits encBool; let e1 := encPair encUnary e0
+  let e0 := encProd encBits encBool; let e1 := encProd encUnary e0
   let p0 := ComputableInPolyTime.fst encUnary e0; let p1 := ComputableInPolyTime.snd encUnary e0
   let hpred := hadversary.on.preprocess (p0.prod (p1.trans (.fst encBits encBool)))
   hsample.bind_with (hpred.bind_with ((ComputableInPolyTime.snd e1 encBool).beq
@@ -133,7 +133,7 @@ structure SamplablePair where
   /-- A word-level sampler with the strict fair-coin realization certified below. -/
   sample : ℕ → ProbComp (List Bool × Bool)
   /-- Its complete running time is bounded by one polynomial. -/
-  efficient : IsPPTOn encUnary (encPair encBits encBool) sample
+  efficient : IsPPTOn encUnary (encProd encBits encBool) sample
   /-- The sampler realizes the finite joint law exactly. -/
   eval_sample : ∀ n, ProbComp.eval (sample n) =
     (joint n).map (fun pair => (encode n pair.1, pair.2))
@@ -349,6 +349,6 @@ end SamplablePair
 sample is an observation word `x` paired with its label bit `b`, with `x` framed. The samples are
 framed and concatenated in order. -/
 abbrev encLabeledSamples : List (List Bool × Bool) ↪ List Bool :=
-  encList (encPair encBits encBool)
+  encList (encProd encBits encBool)
 
 end Cslib.Crypto.Pseudoentropy

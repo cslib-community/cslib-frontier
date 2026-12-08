@@ -33,6 +33,7 @@ lies within `2 ^ (w - M)` of `0` modulo `2 ^ w`. As `a` ranges over the odd mult
 
 ## Main results
 
+* `Cslib.Probability.multiplyShift_lt`: `multiplyShift w M b x < 2 ^ M` whenever `M ≤ w`.
 * `Cslib.Probability.card_filter_multiplyShift_eq_le`: at most `2 ^ (w - M)` of the
   `2 ^ (w - 1)` multipliers make two distinct inputs collide.
 * `Cslib.Probability.isUniversalHash_multiplyShift`: multiply-shift is `2 / 2 ^ M`-universal.
@@ -54,6 +55,13 @@ open scoped ENNReal
 the top `M` of the low `w` bits of the product. -/
 def multiplyShift (w M : ℕ) (b : Fin (2 ^ (w - 1))) (x : Fin (2 ^ w)) : ℕ :=
   (2 * b + 1) * x % 2 ^ w / 2 ^ (w - M)
+
+/-- Every multiply-shift hash value lies strictly below `2 ^ M` whenever `M ≤ w`. -/
+theorem multiplyShift_lt {w M : ℕ} (hM : M ≤ w) (b : Fin (2 ^ (w - 1))) (x : Fin (2 ^ w)) :
+    multiplyShift w M b x < 2 ^ M :=
+  Nat.div_lt_of_lt_mul <| by
+    rw [← pow_add, Nat.sub_add_cancel hM]
+    exact Nat.mod_lt _ (by positivity)
 
 /-- If `u` and `u + t` have the same quotient by `P` modulo `N`, then `t` is within `P` of `0`
 modulo `N`. -/

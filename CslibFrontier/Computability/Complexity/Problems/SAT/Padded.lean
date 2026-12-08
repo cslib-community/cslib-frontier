@@ -99,7 +99,7 @@ private theorem canonical_canonicalize (φ : CNF ℕ) (w : List Bool) :
 
 private theorem computableInPolyTime_canonicalize :
     ComputableInPolyTime (fun x : CNF ℕ × List Bool => canonicalize x.1 x.2 ++ [false])
-      (encPair encCNF encBits) encBits := by
+      (encProd encCNF encBits) encBits := by
   fun_prop [canonicalize]
 
 /-- The Levin reduction of the standard witness relation of `SAT` to the padded relation: keep

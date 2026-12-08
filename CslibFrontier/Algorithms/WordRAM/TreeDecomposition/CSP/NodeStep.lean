@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.Forget
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.Join
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.LeafIntro
+import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -68,17 +69,12 @@ structure NodeEnv where
   /-- Base address of the allocated 4-word-per-node descriptor table. -/
   descBase : ℕ
 
-/-- Tuple equivalence encoding `NodeEnv` into Word-RAM registers. -/
-@[expose] def NodeEnv.equiv :
-    NodeEnv ≃ (((((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) where
-  toFun e := (((((((e.mode, e.q), e.varsPtr), e.varsLen), e.treePtr), e.consRawPtr),
-    e.numCons), e.descBase)
-  invFun := fun (((((((md, q), vp), vl), tp), cp), nc), db) =>
-    ⟨md, q, vp, vl, tp, cp, nc, db⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful eight-word encoding of `NodeEnv`. -/
+word_enc_structure encNodeEnv : NodeEnv where
+  mode : wordWords, q : wordWords, varsPtr : wordWords, varsLen : wordWords,
+  treePtr : wordWords, consRawPtr : wordWords, numCons : wordWords, descBase : wordWords
 
-instance : WordEncoding NodeEnv := .ofEquiv NodeEnv.equiv
+instance : WordEncoding NodeEnv := ⟨8, encNodeEnv⟩
 
 /-- Dispatch one post-order nice-tree node `p.2` to `leafNodeProg`, `introNodeProg`,
 `forgetNodeProg`, or `joinNodeProg`. -/
@@ -221,15 +217,6 @@ theorem iterNodesProg_realizes :
       (fun _ _ => 0) :=
   Realizes.iterate₀ WordEncoding.encode WordEncoding.encode nodeStep_realizes (fun _ _ => by
     unfold nodeStep; dsimp only; rw [memoryCost_bind', memoryCost_read]; omega)
-
-/-- Running `n₁ + n₂` iterations runs `n₁` iterations and then `n₂` more. -/
-private theorem iterate_add {δ σ : Type} (body : δ × σ → Memory.Prog σ) (d : δ) (n₁ n₂ : ℕ)
-    (a : σ) : iterate body d (n₁ + n₂) a = iterate body d n₁ a >>= iterate body d n₂ := by
-  induction n₁ generalizing a with
-  | zero => rw [Nat.zero_add]; exact (pure_bind a _).symm
-  | succ n₁ ih =>
-    rw [Nat.succ_add]
-    exact (congrArg (body (d, a) >>= ·) (funext ih)).trans (bind_assoc _ _ _).symm
 
 theorem clientState_iterate_add {δ σ : Type} (body : δ × σ → Memory.Prog σ) (d : δ)
     (n₁ n₂ : ℕ) (a : σ) (s : Memory.State) :

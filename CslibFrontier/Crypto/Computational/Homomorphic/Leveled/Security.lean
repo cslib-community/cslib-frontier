@@ -100,8 +100,8 @@ theorem advantage_scheme_le_mul_leveledAdversary {E : Scheme}
 
 variable {E : Scheme}
   (hsecure : Encryption.INDCPA E.keyGen E.encrypt)
-  (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) E.keyGen)
-  (hencrypt : IsPPTOn (encPair encUnary (encPair encBits encBool)) encBits
+  (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) E.keyGen)
+  (hencrypt : IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
     (fun p => E.encrypt p.1 p.2.1 p.2.2))
   {width budget : ℕ → ℕ}
   (hwidth : ∀ n keys, keys ∈ (ProbComp.eval (E.keyGen n)).support → keys.2.length = width n)
@@ -117,7 +117,7 @@ theorem publicKey_indistinguishable_zero :
       (fun n => (ProbComp.eval (E.publicKeyChainHybrid n (2 * budget n) 0)).map encPublicKey) := by
   intro adversary hadversary
   have hpublic := (ComputableInPolyTime.snd encUnary encPublicKey).encoding_comp
-  have htest : IsPPTOn (encPair encUnary encPublicKey) encBool
+  have htest : IsPPTOn (encProd encUnary encPublicKey) encBool
       (fun p => adversary p.1 (encPublicKey p.2)) :=
     hadversary.on.preprocess ((ComputableInPolyTime.fst encUnary encPublicKey).prod hpublic)
   have hdepth : ComputableInPolyTime (fun n => 2 * budget n) encUnary encUnary := by

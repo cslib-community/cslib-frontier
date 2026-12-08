@@ -166,7 +166,7 @@ private def check (x : SimpleMaxCutInstance × List ℕ) : Bool :=
 
 /-- The check of a side of a cut is polynomial-time. -/
 private theorem computableInPolyTime_check :
-    ComputableInPolyTime check (encPair encSimpleMaxCut (encList encNat)) encBool := by
+    ComputableInPolyTime check (encProd encSimpleMaxCut (encList encNat)) encBool := by
   unfold check crossingPairs
   fun_prop
 
@@ -482,14 +482,14 @@ theorem exists_le_crossCount_formulaEdges_iff {φ : CNF ℕ} (hφ : ∀ c ∈ φ
 /-! ### Polynomial time -/
 
 private theorem computableInPolyTime_literalVertex :
-    ComputableInPolyTime literalVertex (encPair encNat encBool) encNat := by
+    ComputableInPolyTime literalVertex (encProd encNat encBool) encNat := by
   unfold literalVertex
   fun_prop
 
 attribute [local fun_prop] computableInPolyTime_literalVertex
 
 private theorem computableInPolyTime_variableEdge :
-    ComputableInPolyTime variableEdge (encPair encNat encBool) (encPair encNat encNat) := by
+    ComputableInPolyTime variableEdge (encProd encNat encBool) (encProd encNat encNat) := by
   unfold variableEdge
   fun_prop
 

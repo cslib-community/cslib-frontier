@@ -156,15 +156,6 @@ private theorem evalBExp_shiftBExp (k : ℕ) (σ : State) (b : BExp) :
   | and _ _ ih₁ ih₂ => simp [shiftBExp, evalBExp, ih₁, ih₂]
   | lt _ _ | eq _ _ => simp [shiftBExp, evalBExp]
 
-private theorem set_dropVars (k : ℕ) (σ : State) (v : ℕ) (z : ℤ) :
-    (σ.set (v + k) z).dropVars k = (σ.dropVars k).set v z := by
-  apply State.ext_get
-  intro w
-  by_cases h : w = v
-  · subst h; simp
-  · have h' : w + k ≠ v + k := by omega
-    simp [State.get_set_ne _ h, State.get_set_ne _ h']
-
 private theorem splice_set (k : ℕ) (σ τ : State) (v : ℕ) (z : ℤ) :
     State.splice k σ (τ.set v z) = (State.splice k σ τ).set (v + k) z := by
   apply State.ext_get
@@ -179,104 +170,58 @@ private theorem splice_set (k : ℕ) (σ τ : State) (v : ℕ) (z : ℤ) :
     · have hw' : w - k ≠ v := by omega
       rw [State.get_set_ne _ hw', State.get_set_ne _ hw, State.get_splice_ge hge]
 
+private theorem execStmt_shiftStmt (k fuel : ℕ) (s : Stmt) (σ : State) :
+    execStmt fuel (shiftStmt k s) σ =
+      (execStmt fuel s (σ.dropVars k)).map (State.splice k σ) := by
+  induction fuel generalizing s σ with
+  | zero => rfl
+  | succ fuel ih =>
+    have continueShift (t : Stmt) (τ : State) :
+        execStmt fuel (shiftStmt k t) (State.splice k σ τ) =
+          (execStmt fuel t τ).map (State.splice k σ) := by
+      have hsplice : State.splice k (State.splice k σ τ) = State.splice k σ :=
+        funext (splice_splice k σ τ)
+      rw [ih t, State.dropVars_splice, hsplice]
+    cases s with
+    | assign v e =>
+      simp only [shiftStmt, execStmt, evalAExp_shiftAExp, Option.map_some,
+        splice_set, State.splice_dropVars]
+    | seq s₁ s₂ =>
+      simp only [shiftStmt, execStmt, ih s₁]
+      cases execStmt fuel s₁ (σ.dropVars k) with
+      | none => rfl
+      | some τ => exact continueShift s₂ τ
+    | ifThen b s =>
+      simp only [shiftStmt, execStmt, evalBExp_shiftBExp]
+      split
+      · exact ih s σ
+      · simp only [Option.map_some, State.splice_dropVars]
+    | whileDo b s =>
+      simp only [shiftStmt, execStmt, evalBExp_shiftBExp]
+      split
+      · rw [ih s]
+        cases execStmt fuel s (σ.dropVars k) with
+        | none => rfl
+        | some τ => exact continueShift (.whileDo b s) τ
+      · simp only [Option.map_some, State.splice_dropVars]
+
 /-- Soundness of variable shifting: executing `shiftStmt k s` preserves every variable `< k`
 and executes `s` on the shifted state `dropVars k`. -/
 theorem evalStmt_shiftStmt_iff (k : ℕ) {s : Stmt} {σ π : State} :
     EvalStmt (shiftStmt k s) σ π ↔
       EvalStmt s (σ.dropVars k) (π.dropVars k) ∧ ∀ v < k, π.get v = σ.get v := by
+  simp only [evalStmt_iff_exists_execStmt, execStmt_shiftStmt, Option.map_eq_some_iff]
   constructor
-  · intro h
-    generalize hs : shiftStmt k s = s' at h
-    induction h generalizing s with
-    | assign v e σ =>
-      cases s with
-      | assign v₀ e₀ =>
-        cases hs
-        refine ⟨?_, fun w hw ↦ State.get_set_ne σ (by omega) _⟩
-        rw [evalAExp_shiftAExp, set_dropVars]
-        exact EvalStmt.assign v₀ e₀ (σ.dropVars k)
-      | _ => cases hs
-    | seq _ _ ih₁ ih₂ =>
-      cases s with
-      | seq s₁ s₂ =>
-        cases hs
-        obtain ⟨a₁, p₁⟩ := ih₁ rfl
-        obtain ⟨a₂, p₂⟩ := ih₂ rfl
-        exact ⟨EvalStmt.seq a₁ a₂, fun w hw ↦ (p₂ w hw).trans (p₁ w hw)⟩
-      | _ => cases hs
-    | ifTrue hb _ ih =>
-      cases s with
-      | ifThen b₀ s₀ =>
-        cases hs
-        obtain ⟨a₁, p₁⟩ := ih rfl
-        rw [evalBExp_shiftBExp] at hb
-        exact ⟨EvalStmt.ifTrue hb a₁, p₁⟩
-      | _ => cases hs
-    | ifFalse hb =>
-      cases s with
-      | ifThen b₀ s₀ =>
-        cases hs
-        rw [evalBExp_shiftBExp] at hb
-        exact ⟨EvalStmt.ifFalse hb, fun _ _ ↦ rfl⟩
-      | _ => cases hs
-    | whileFalse hb =>
-      cases s with
-      | whileDo b₀ s₀ =>
-        cases hs
-        rw [evalBExp_shiftBExp] at hb
-        exact ⟨EvalStmt.whileFalse hb, fun _ _ ↦ rfl⟩
-      | _ => cases hs
-    | whileTrue hb _ _ ih₁ ih₂ =>
-      cases s with
-      | whileDo b₀ s₀ =>
-        cases hs
-        obtain ⟨a₁, p₁⟩ := ih₁ rfl
-        obtain ⟨a₂, p₂⟩ := ih₂ (s := .whileDo b₀ s₀) rfl
-        rw [evalBExp_shiftBExp] at hb
-        exact ⟨EvalStmt.whileTrue hb a₁ a₂, fun w hw ↦ (p₂ w hw).trans (p₁ w hw)⟩
-      | _ => cases hs
-  · rintro ⟨hs, hpres⟩
-    have hπ : π = State.splice k σ (π.dropVars k) := by
-      apply State.ext_get
-      intro v
-      by_cases hv : v < k
-      · rw [State.get_splice_lt hv, hpres v hv]
-      · rw [State.get_splice_ge (not_lt.1 hv), State.get_dropVars]
-        congr 1; omega
-    rw [hπ]
-    suffices ∀ {s₀ : Stmt} {τ₁ τ₂ : State}, EvalStmt s₀ τ₁ τ₂ →
-        ∀ σ₀ : State, σ₀.dropVars k = τ₁ → EvalStmt (shiftStmt k s₀) σ₀ (State.splice k σ₀ τ₂) from
-      this hs σ rfl
-    intro s₀ τ₁ τ₂ hev
-    induction hev with
-    | assign v e τ =>
-      intro σ₀ hσ₀
-      have hset : State.splice k σ₀ (τ.set v (evalAExp τ e)) =
-          σ₀.set (v + k) (evalAExp σ₀ (shiftAExp k e)) := by
-        rw [← hσ₀, splice_set, State.splice_dropVars, evalAExp_shiftAExp]
-      rw [hset]
-      exact EvalStmt.assign (v + k) (shiftAExp k e) σ₀
-    | @seq s₁ s₂ σ₁ τ π₁ _ _ ih₁ ih₂ =>
-      intro σ₀ hσ₀
-      have h2 := ih₂ (State.splice k σ₀ τ) (State.dropVars_splice k σ₀ τ)
-      rw [splice_splice] at h2
-      exact EvalStmt.seq (ih₁ σ₀ hσ₀) h2
-    | @ifTrue b₀ _ _ _ hb _ ih =>
-      intro σ₀ hσ₀
-      exact EvalStmt.ifTrue (by rw [evalBExp_shiftBExp, hσ₀]; exact hb) (ih σ₀ hσ₀)
-    | @ifFalse b₀ _ _ hb =>
-      intro σ₀ hσ₀
-      rw [← hσ₀, State.splice_dropVars]
-      exact EvalStmt.ifFalse (by rw [evalBExp_shiftBExp, hσ₀]; exact hb)
-    | @whileFalse b₀ _ _ hb =>
-      intro σ₀ hσ₀
-      rw [← hσ₀, State.splice_dropVars]
-      exact EvalStmt.whileFalse (by rw [evalBExp_shiftBExp, hσ₀]; exact hb)
-    | @whileTrue b₀ s₁ σ₁ τ π₁ hb _ _ ih₁ ih₂ =>
-      intro σ₀ hσ₀
-      have h2 := ih₂ (State.splice k σ₀ τ) (State.dropVars_splice k σ₀ τ)
-      rw [splice_splice] at h2
-      exact EvalStmt.whileTrue (by rw [evalBExp_shiftBExp, hσ₀]; exact hb) (ih₁ σ₀ hσ₀) h2
+  · rintro ⟨fuel, τ, hτ, rfl⟩
+    exact ⟨⟨fuel, by simpa only [State.dropVars_splice] using hτ⟩,
+      fun _ hv ↦ State.get_splice_lt hv _ _⟩
+  · rintro ⟨⟨fuel, h⟩, hpres⟩
+    refine ⟨fuel, π.dropVars k, h, State.ext_get fun v ↦ ?_⟩
+    by_cases hv : v < k
+    · rw [State.get_splice_lt hv, hpres v hv]
+    · rw [State.get_splice_ge (not_lt.1 hv), State.get_dropVars]
+      congr 1
+      omega
 
 private theorem primrec_shiftAExp : Primrec₂ shiftAExp := by
   have hnat : Primrec₂ fun (k n : ℕ) ↦ shiftAExp k (decodeAExp n) := by

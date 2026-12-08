@@ -27,7 +27,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.BasicSolution
+import CslibFrontier.Foundations.Data.Nat.Radix.Unique
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.List.GetD
@@ -106,7 +106,7 @@ order matching from [PennockSami2007, §26.3.1, pp. 659–661]:
 
 public section
 
-open Finset Matrix Cslib.Logic.PL Cslib.Complexity Turing.MultiTapeTM ComputableInPolyTime
+open Finset Cslib.Logic.PL Cslib.Complexity Turing.MultiTapeTM ComputableInPolyTime
 open scoped List
 
 namespace Cslib.GameTheory.PredictionMarket
@@ -142,14 +142,8 @@ formulas of `O`, ordered by first occurrence. -/
 
 private theorem vars_orderCNF (O : List CompoundOrder) :
     CNF.vars (O.flatMap fun o => o.event ++ o.condition : CNF ℕ) = orderVars O := by
-  induction O with
-  | nil => rfl
-  | cons o O ih =>
-    simp only [List.flatMap_cons, orderVars]
-    have hvars_app : ∀ φ ψ : CNF ℕ, CNF.vars (φ ++ ψ) = CNF.vars φ ++ CNF.vars ψ := fun φ ψ => by
-      simp [CNF.vars]
-    rw [hvars_app, hvars_app]
-    exact congrArg (o.event.vars ++ o.condition.vars ++ ·) ih
+  simp [CNF.vars, orderVars, List.flatMap_def, List.map_flatten, List.flatten_flatten,
+    Function.comp_def]
 
 theorem mem_distinctOrderVars {O : List CompoundOrder} {v : ℕ} :
     v ∈ distinctOrderVars O ↔ v ∈ orderVars O := by
@@ -179,6 +173,55 @@ private theorem exists_distinctState_eq_orderPayoff (O : List CompoundOrder) (ω
   refine ⟨s, hs, fun o ho => orderPayoff_congr fun v hv => ?_⟩
   exact hseq v (mem_distinctOrderVars.mpr (List.mem_flatMap.mpr ⟨o, ho, hv⟩))
 
+private theorem auctioneerPayoff_nil (α : Fin ([] : List CompoundOrder).length → ℝ) (ω : ℕ → Bool) :
+    auctioneerPayoff [] α ω = 0 :=
+  Finset.sum_empty
+
+private theorem auctioneerPayoff_cons (o : CompoundOrder) (O : List CompoundOrder)
+    (α : Fin (o :: O).length → ℝ) (ω : ℕ → Bool) :
+    auctioneerPayoff (o :: O) α ω =
+      -(α 0) * orderPayoff o ω + auctioneerPayoff O (α ∘ Fin.succ) ω :=
+  Fin.sum_univ_succ _
+
+private theorem auctioneerPayoff_congr_orderPayoff {O : List CompoundOrder}
+    {α : Fin O.length → ℝ} {ω₁ ω₂ : ℕ → Bool}
+    (h : ∀ o ∈ O, orderPayoff o ω₁ = orderPayoff o ω₂) :
+    auctioneerPayoff O α ω₁ = auctioneerPayoff O α ω₂ :=
+  Finset.sum_congr rfl fun i _ => by rw [h O[i] (List.getElem_mem i.isLt)]
+
+private theorem orderPayoff_half (q : ℚ) (φ : CNF ℕ) (ω : ℕ → Bool) :
+    orderPayoff ⟨q, 1 / 2, φ, []⟩ ω =
+      (if φ.eval ω then (1 : ℝ) else -1) * ((q : ℝ) / 2) := by
+  simp only [orderPayoff, CNF.eval_nil, ↓reduceIte, Rat.cast_div, Rat.cast_one, Rat.cast_ofNat]
+  cases φ.eval ω <;> (simp only [↓reduceIte, Bool.false_eq_true]; ring)
+
+/-- Reindexing an indivisible match along `e : ι ≃ Fin O.length` and replacing `{0, 1}` weights
+with a Boolean acceptance indicator `b : ι → Bool`. -/
+private theorem hasIndivisibleMatch_iff_exists_bool {O : List CompoundOrder} {ι : Type*}
+    [Fintype ι] (e : ι ≃ Fin O.length) :
+    HasIndivisibleMatch O ↔
+      ∃ b : ι → Bool, (∃ i, b i = true) ∧
+        ∀ ω : ℕ → Bool, 0 ≤ ∑ i : ι, if b i then -orderPayoff O[e i] ω else 0 := by
+  constructor
+  · rintro ⟨α, h01, ⟨i₀, hi₀⟩, hpay⟩
+    refine ⟨fun i => decide (α (e i) = 1), ⟨e.symm i₀, by simp [hi₀]⟩, fun ω => ?_⟩
+    have hsum : ∑ i : ι, (if decide (α (e i) = 1) then -orderPayoff O[e i] ω else 0) =
+        auctioneerPayoff O α ω := by
+      rw [auctioneerPayoff, ← Equiv.sum_comp e]
+      refine Finset.sum_congr rfl fun i _ => ?_
+      rcases h01 (e i) with h | h <;> simp [h]
+    rw [hsum]
+    exact hpay ω
+  · rintro ⟨b, ⟨i₀, hi₀⟩, hpay⟩
+    refine ⟨fun j => if b (e.symm j) then 1 else 0, fun j => by dsimp only; split_ifs <;> simp,
+      ⟨e i₀, by simp [hi₀]⟩, fun ω => ?_⟩
+    have hsum : auctioneerPayoff O (fun j => if b (e.symm j) then 1 else 0) ω =
+        ∑ i : ι, if b i then -orderPayoff O[e i] ω else 0 := by
+      rw [auctioneerPayoff, ← Equiv.sum_comp e]
+      refine Finset.sum_congr rfl fun i _ => by simp; split_ifs <;> ring
+    rw [hsum]
+    exact hpay ω
+
 /-! ### Example 26.4 ([PennockSami2007, p. 660]) -/
 
 /-- The concrete 2-event, 2-order book of [PennockSami2007, Example 26.4, p. 660]:
@@ -192,15 +235,9 @@ yielding nonnegative auctioneer surplus `ϒ_auc = (0.1, 1.1, 0.1, 0.1)` across a
 theorem exampleTwoEventOrders_mem_IndivisibleOrderMatching :
     exampleTwoEventOrders ∈ IndivisibleOrderMatching := by
   refine ⟨fun _ => 1, fun _ => Or.inr rfl, ⟨⟨0, by decide⟩, rfl⟩, fun ω => ?_⟩
-  have hsum : auctioneerPayoff exampleTwoEventOrders (fun _ => 1) ω =
-      -(1 : ℝ) * orderPayoff ⟨1, 2 / 5, [[(0, true)], [(1, true)]], []⟩ ω +
-        -(1 : ℝ) * orderPayoff ⟨-1, 3 / 10, [[(0, true)]], []⟩ ω := by
-    change ∑ i : Fin 2, -(1 : ℝ) * orderPayoff exampleTwoEventOrders[i] ω = _
-    rw [Fin.sum_univ_two]
-    rfl
-  rw [hsum]
-  simp only [orderPayoff, CNF.eval_cons, CNF.eval_nil, Clause.eval_cons, Clause.eval_nil,
-    Literal.eval_mk, Bool.or_false, Bool.and_true, ↓reduceIte]
+  simp only [exampleTwoEventOrders, auctioneerPayoff_cons, auctioneerPayoff_nil,
+    Function.comp_apply, orderPayoff, CNF.eval_cons, CNF.eval_nil, Clause.eval_cons,
+    Clause.eval_nil, Literal.eval_mk, Bool.or_false, Bool.and_true, ↓reduceIte, add_zero]
   cases ω 0 <;> cases ω 1 <;> norm_num
 
 /-- Example 26.4 also lies in `LogBoundedIndivisibleOrderMatching 1 1` (`|E| = 2`, `2 ^ 2 = 4`). -/
@@ -208,21 +245,13 @@ theorem exampleTwoEventOrders_mem_LogBoundedIndivisibleOrderMatching :
     exampleTwoEventOrders ∈ LogBoundedIndivisibleOrderMatching 1 1 := by
   refine ⟨exampleTwoEventOrders_mem_IndivisibleOrderMatching, ?_⟩
   have hvars : (distinctOrderVars exampleTwoEventOrders).length = 2 := by
-    let φ : CNF ℕ := exampleTwoEventOrders.flatMap fun o => o.event ++ o.condition
-    have hto : φ.vars.toFinset = ({0, 1} : Finset ℕ) := by
-      rw [vars_orderCNF]
-      decide
-    rw [distinctOrderVars, CNF.length_distinctVars φ, CNF.numVars, hto]
+    rw [distinctOrderVars, CNF.length_distinctVars, CNF.numVars, vars_orderCNF]
     decide
   have hlen : 3 ≤ (encOrderList exampleTwoEventOrders).length := by
-    have h : (encCompoundOrder ⟨1, 2 / 5, [[(0, true)], [(1, true)]], []⟩).length ≤
-        (encOrderList exampleTwoEventOrders).length :=
-      length_le_encList_of_mem encCompoundOrder
-        (show (⟨1, 2 / 5, [[(0, true)], [(1, true)]], []⟩ : CompoundOrder) ∈
-            exampleTwoEventOrders by simp [exampleTwoEventOrders])
-    have hord : 3 ≤ (encCompoundOrder ⟨1, 2 / 5, [[(0, true)], [(1, true)]], []⟩).length := by
-      simp only [encCompoundOrder_apply, length_encProd]
-      omega
+    have h := length_le_encList_of_mem encCompoundOrder
+      (show (⟨1, 2 / 5, [[(0, true)], [(1, true)]], []⟩ : CompoundOrder) ∈ exampleTwoEventOrders by
+        simp [exampleTwoEventOrders])
+    simp only [encOrderList, encCompoundOrder_apply, length_encProd] at h ⊢
     omega
   simp only [LogBoundedEvents, hvars, pow_one, one_mul]
   omega
@@ -234,27 +263,18 @@ for exact integer verification of indivisible acceptance masks. -/
 private def commonDen (O : List CompoundOrder) : ℕ :=
   ((O.map fun o => ((o.quantity.den * o.price.den : ℕ) : ℤ)).prod).toNat
 
-private theorem commonDen_pos (O : List CompoundOrder) : 0 < commonDen O := by
-  suffices h : 0 < (O.map fun o => ((o.quantity.den * o.price.den : ℕ) : ℤ)).prod by
-    simp only [commonDen]
-    omega
-  induction O with
-  | nil => simp
-  | cons o O ih =>
-    simp only [List.map_cons, List.prod_cons]
-    have ho : (0 : ℤ) < ((o.quantity.den * o.price.den : ℕ) : ℤ) :=
-      Nat.cast_pos.mpr (Nat.mul_pos o.quantity.pos o.price.pos)
-    exact mul_pos ho ih
+private theorem commonDen_prod_pos (O : List CompoundOrder) :
+    0 < (O.map fun o => ((o.quantity.den * o.price.den : ℕ) : ℤ)).prod :=
+  List.prod_pos fun _ h => by
+    obtain ⟨o, -, rfl⟩ := List.mem_map.mp h
+    exact Nat.cast_pos.mpr (Nat.mul_pos o.quantity.pos o.price.pos)
+
+private theorem commonDen_pos (O : List CompoundOrder) : 0 < commonDen O :=
+  Int.lt_toNat.mpr (commonDen_prod_pos O)
 
 private theorem commonDen_cast_eq (O : List CompoundOrder) :
-    (commonDen O : ℤ) = (O.map fun o => ((o.quantity.den * o.price.den : ℕ) : ℤ)).prod := by
-  have h : 0 ≤ (O.map fun o => ((o.quantity.den * o.price.den : ℕ) : ℤ)).prod := by
-    induction O with
-    | nil => simp
-    | cons o O ih =>
-      simp only [List.map_cons, List.prod_cons]
-      exact mul_nonneg (Nat.cast_nonneg _) ih
-  exact Int.toNat_of_nonneg h
+    (commonDen O : ℤ) = (O.map fun o => ((o.quantity.den * o.price.den : ℕ) : ℤ)).prod :=
+  Int.toNat_of_nonneg (commonDen_prod_pos O).le
 
 private theorem den_dvd_commonDen {O : List CompoundOrder} {o : CompoundOrder} (ho : o ∈ O) :
     o.quantity.den * o.price.den ∣ commonDen O := by
@@ -283,7 +303,8 @@ private theorem scaledOrderPayoff_cast_eq {O : List CompoundOrder} {o : Compound
     exact_mod_cast hmul
   rw [Int.cast_mul, Int.cast_natCast, intOrderPayoff_cast_eq, ← mul_assoc, hmulR]
 
-private theorem sum_maskSelect_map_eq {α : Type*} (l : List α) (mask : List Bool) (f : α → ℝ) :
+private theorem sum_maskSelect_map_eq {α M : Type*} [AddCommMonoid M] (l : List α)
+    (mask : List Bool) (f : α → M) :
     ((maskSelect l mask).map f).sum =
       ∑ i : Fin l.length, if mask.getD i.val false then f l[i] else 0 := by
   induction l generalizing mask with
@@ -328,45 +349,24 @@ private theorem scaledAuctioneerPayoff_nonneg_iff (O : List CompoundOrder) (mask
 private theorem hasOneAccepted_iff (O : List CompoundOrder) (mask : List Bool) :
     (List.range O.length).any (fun i => mask.getD i false) = true ↔
       ∃ i : Fin O.length, (if mask.getD i.val false then (1 : ℝ) else 0) = 1 := by
-  simp only [List.any_eq_true, List.mem_range]
-  constructor
-  · rintro ⟨i, hi, hbit⟩
-    exact ⟨⟨i, hi⟩, by simp only [hbit, ↓reduceIte]⟩
-  · rintro ⟨⟨i, hi⟩, hbit⟩
-    refine ⟨i, hi, ?_⟩
-    by_cases h : mask.getD i false = true
-    · exact h
-    · exfalso
-      simp only [h] at hbit
-      norm_num at hbit
+  simp only [List.any_eq_true, List.mem_range, Fin.exists_iff]
+  refine exists_congr fun i =>
+    ⟨fun ⟨hi, h⟩ => ⟨hi, by simp only [h, ↓reduceIte]⟩, fun ⟨hi, h⟩ => ⟨hi, ?_⟩⟩
+  cases hb : mask.getD i false
+  · simp only [hb, Bool.false_eq_true, ↓reduceIte] at h
+    norm_num at h
+  · rfl
 
 @[local fun_prop]
 private theorem computableInPolyTime_distinctOrderVars :
     ComputableInPolyTime distinctOrderVars encOrderList (encList encNat) := by
-  have hcnf : ComputableInPolyTime
-      (fun O : List CompoundOrder => (O.flatMap fun o => o.event ++ o.condition : CNF ℕ))
-      encOrderList encCNF := by
-    have hbody : ComputableInPolyTime (fun o : CompoundOrder => o.event ++ o.condition)
-        encCompoundOrder encCNF := by fun_prop
-    exact (flatMapWith (hbody.comp (snd encOrderList encCompoundOrder)) id' id').of_enc_eq
-      fun _ => rfl
-  exact ((CNF.computableInPolyTime_distinctVars encNat).comp hcnf).of_enc_eq fun _ => rfl
+  fun_prop [distinctOrderVars]
 
 @[local fun_prop]
 private theorem computableInPolyTime_commonDen :
-    ComputableInPolyTime commonDen encOrderList encNat := by
-  have hmap : ComputableInPolyTime
-      (fun O : List CompoundOrder => O.map fun o => ((o.quantity.den * o.price.den : ℕ) : ℤ))
-      encOrderList (encList encIntBin) := by
-    apply mapWithInput id'
-    have hq : ComputableInPolyTime
-        (fun p : List CompoundOrder × CompoundOrder => p.2.quantity.den)
-        (encProd encOrderList encCompoundOrder) encNat := by fun_prop
-    have hp : ComputableInPolyTime
-        (fun p : List CompoundOrder × CompoundOrder => p.2.price.den)
-        (encProd encOrderList encCompoundOrder) encNat := by fun_prop
-    exact intBin_natCast.comp (binary_mul' hq hp)
-  exact intBin_toNat.comp (intBin_prod.comp hmap)
+    ComputableInPolyTime commonDen encOrderList encNat :=
+  intBin_toNat.comp (intBin_prod.comp
+    (mapWithInput id' (intBin_natCast.comp (binary_mul' (by fun_prop) (by fun_prop)))))
 
 private def stateBound (C c : ℕ) (O : List CompoundOrder) : ℕ :=
   C * ((encOrderList O).length + 1) ^ c
@@ -378,22 +378,20 @@ private theorem logBoundedCheck_eq_true_iff (C c : ℕ) (O : List CompoundOrder)
     logBoundedCheck C c O = true ↔ LogBoundedEvents C c O :=
   decide_eq_true_iff
 
+@[local fun_prop]
 private theorem computableInPolyTime_stateBound (C c : ℕ) :
     ComputableInPolyTime (stateBound C c) encOrderList encUnary := by
   let poly : Polynomial ℕ := Polynomial.C C * (Polynomial.X + 1) ^ c
-  have h := (unary_eval poly).comp (encoding_length encOrderList)
-  exact h.of_enc_eq fun O => congrArg encUnary (by simp [poly, stateBound])
+  exact ((unary_eval poly).comp (encoding_length encOrderList)).of_enc_eq fun O =>
+    congrArg encUnary (by simp [poly, stateBound])
 
+@[local fun_prop]
 private theorem computableInPolyTime_logBoundedCheck (C c : ℕ) :
-    ComputableInPolyTime (logBoundedCheck C c) encOrderList encBool := by
-  have hpow : ComputableInPolyTime (fun O : List CompoundOrder => 2 ^ (distinctOrderVars O).length)
-      encOrderList encNat :=
-    binary_two_pow.comp ((length_list encNat).comp computableInPolyTime_distinctOrderVars)
-  have hB : ComputableInPolyTime (fun O : List CompoundOrder => stateBound C c O)
-      encOrderList encNat :=
-    unary_to_binary.comp (computableInPolyTime_stateBound C c)
-  exact (binary_le' hpow hB).of_enc_eq fun _ => rfl
+    ComputableInPolyTime (logBoundedCheck C c) encOrderList encBool :=
+  (binary_le' (binary_two_pow.comp (by fun_prop))
+    (unary_to_binary.comp (computableInPolyTime_stateBound C c))).of_enc_eq fun _ => rfl
 
+@[local fun_prop]
 private theorem computableInPolyTime_stateCount (C c : ℕ) :
     ComputableInPolyTime
       (fun O : List CompoundOrder => min (stateBound C c O) (2 ^ (distinctOrderVars O).length))
@@ -402,36 +400,11 @@ private theorem computableInPolyTime_stateCount (C c : ℕ) :
     (binary_two_pow.comp ((length_list encNat).comp computableInPolyTime_distinctOrderVars))
 
 @[local fun_prop]
-private theorem computableInPolyTime_distinctState :
-    ComputableInPolyTime
-      (fun p : (List CompoundOrder × ℕ) × ℕ => distinctState p.1.1 p.1.2 p.2)
-      (encProd (encProd encOrderList encNat) encNat) encBool := by
-  have hvars : ComputableInPolyTime
-      (fun p : (List CompoundOrder × ℕ) × ℕ => distinctOrderVars p.1.1)
-      (encProd (encProd encOrderList encNat) encNat) (encList encNat) := by fun_prop
-  have hidx : ComputableInPolyTime
-      (fun p : (List CompoundOrder × ℕ) × ℕ => (distinctOrderVars p.1.1).idxOf p.2)
-      (encProd (encProd encOrderList encNat) encNat) encUnary :=
-    idxOfWithInput hvars (snd _ _)
-  have hs : ComputableInPolyTime (fun p : (List CompoundOrder × ℕ) × ℕ => p.1.2)
-      (encProd (encProd encOrderList encNat) encNat) encNat := by fun_prop
-  exact (binary_testBit hs hidx).of_enc_eq fun _ => rfl
-
-@[local fun_prop]
 private theorem computableInPolyTime_intOrderPayoff_distinctState :
     ComputableInPolyTime
       (fun p : (List CompoundOrder × ℕ) × CompoundOrder =>
         intOrderPayoff p.2 (distinctState p.1.1 p.1.2))
       (encProd (encProd encOrderList encNat) encCompoundOrder) encIntBin := by
-  have hassign : ComputableInPolyTime
-      (fun q : ((List CompoundOrder × ℕ) × CompoundOrder) × ℕ =>
-        distinctState q.1.1.1 q.1.1.2 q.2)
-      (encProd (encProd (encProd encOrderList encNat) encCompoundOrder) encNat) encBool :=
-    computableInPolyTime_distinctState.comp
-      (by fun_prop : ComputableInPolyTime
-        (fun q : ((List CompoundOrder × ℕ) × CompoundOrder) × ℕ => (q.1.1, q.2))
-        (encProd (encProd (encProd encOrderList encNat) encCompoundOrder) encNat)
-        (encProd (encProd encOrderList encNat) encNat))
   have heval (sel : CompoundOrder → CNF ℕ)
       (hsel : ComputableInPolyTime
         (fun p : (List CompoundOrder × ℕ) × CompoundOrder => sel p.2)
@@ -440,21 +413,11 @@ private theorem computableInPolyTime_intOrderPayoff_distinctState :
         (fun p : (List CompoundOrder × ℕ) × CompoundOrder =>
           (sel p.2).eval (distinctState p.1.1 p.1.2))
         (encProd (encProd encOrderList encNat) encCompoundOrder) encBool :=
-    CNF.computableInPolyTime_eval (encV := encNat) hsel hassign
-  have heval_cond := heval CompoundOrder.condition (by fun_prop)
-  have heval_event := heval CompoundOrder.event (by fun_prop)
-  have hqnum : ComputableInPolyTime
-      (fun p : (List CompoundOrder × ℕ) × CompoundOrder => p.2.quantity.num)
-      (encProd (encProd encOrderList encNat) encCompoundOrder) encIntBin := by fun_prop
-  have hpden : ComputableInPolyTime
-      (fun p : (List CompoundOrder × ℕ) × CompoundOrder => (p.2.price.den : ℤ))
-      (encProd (encProd encOrderList encNat) encCompoundOrder) encIntBin := by fun_prop
-  have hpnum : ComputableInPolyTime
-      (fun p : (List CompoundOrder × ℕ) × CompoundOrder => p.2.price.num)
-      (encProd (encProd encOrderList encNat) encCompoundOrder) encIntBin := by fun_prop
-  have hinner := intBin_mul' hqnum (intBin_sub' (ite' heval_event hpden (const 0)) hpnum)
-  exact (ite' heval_cond hinner (const 0)).of_enc_eq fun _ => congrArg encIntBin (by
-    simp only [intOrderPayoff])
+    (CNF.computableInPolyTime_eval_bitsAssignment encNat).comp
+      ((hsel.prod (by fun_prop)).prod (by fun_prop))
+  have := heval CompoundOrder.condition (by fun_prop)
+  have := heval CompoundOrder.event (by fun_prop)
+  fun_prop [intOrderPayoff]
 
 private theorem computableInPolyTime_scaledAuctioneerPayoff_of_payoff {β : Type}
     {encB : β ↪ List Bool} {assign : List CompoundOrder × β → ℕ → Bool}
@@ -465,41 +428,21 @@ private theorem computableInPolyTime_scaledAuctioneerPayoff_of_payoff {β : Type
       (fun p : (List CompoundOrder × List Bool) × β =>
         scaledAuctioneerPayoff p.1.1 p.1.2 (assign (p.1.1, p.2)))
       (encProd (encProd encOrderList encBits) encB) encIntBin := by
-  have hsel : ComputableInPolyTime
-      (fun p : (List CompoundOrder × List Bool) × β => maskSelect p.1.1 p.1.2)
-      (encProd (encProd encOrderList encBits) encB) encOrderList := by fun_prop
   have hmap : ComputableInPolyTime
       (fun p : (List CompoundOrder × List Bool) × β =>
         (maskSelect p.1.1 p.1.2).map fun o =>
           -(((commonDen p.1.1 / (o.quantity.den * o.price.den) : ℕ) : ℤ) *
             intOrderPayoff o (assign (p.1.1, p.2))))
       (encProd (encProd encOrderList encBits) encB) (encList encIntBin) := by
-    apply mapWithInput hsel
-    have hD : ComputableInPolyTime
-        (fun q : ((List CompoundOrder × List Bool) × β) × CompoundOrder => commonDen q.1.1.1)
-        (encProd (encProd (encProd encOrderList encBits) encB) encCompoundOrder) encNat := by
-      fun_prop
-    have hq : ComputableInPolyTime
-        (fun q : ((List CompoundOrder × List Bool) × β) × CompoundOrder => q.2.quantity.den)
-        (encProd (encProd (encProd encOrderList encBits) encB) encCompoundOrder) encNat := by
-      fun_prop
-    have hp : ComputableInPolyTime
-        (fun q : ((List CompoundOrder × List Bool) × β) × CompoundOrder => q.2.price.den)
-        (encProd (encProd (encProd encOrderList encBits) encB) encCompoundOrder) encNat := by
-      fun_prop
-    have hquot : ComputableInPolyTime
-        (fun q : ((List CompoundOrder × List Bool) × β) × CompoundOrder =>
-          ((commonDen q.1.1.1 / (q.2.quantity.den * q.2.price.den) : ℕ) : ℤ))
-        (encProd (encProd (encProd encOrderList encBits) encB) encCompoundOrder) encIntBin :=
-      intBin_natCast.comp (binary_div' hD (binary_mul' hq hp))
-    have harg : ComputableInPolyTime
-        (fun q : ((List CompoundOrder × List Bool) × β) × CompoundOrder =>
-          ((q.1.1.1, q.1.2), q.2))
-        (encProd (encProd (encProd encOrderList encBits) encB) encCompoundOrder)
-        (encProd (encProd encOrderList encB) encCompoundOrder) := by fun_prop
-    exact intBin_neg.comp (intBin_mul' hquot (hpay.comp harg))
+    apply mapWithInput (by fun_prop)
+    have hpay' := hpay.comp (by fun_prop : ComputableInPolyTime
+      (fun q : ((List CompoundOrder × List Bool) × β) × CompoundOrder => ((q.1.1.1, q.1.2), q.2))
+      (encProd (encProd (encProd encOrderList encBits) encB) encCompoundOrder)
+      (encProd (encProd encOrderList encB) encCompoundOrder))
+    fun_prop
   exact (intBin_sum.comp hmap).of_enc_eq fun _ => rfl
 
+@[local fun_prop]
 private theorem computableInPolyTime_scaledAuctioneerPayoff_distinctState :
     ComputableInPolyTime
       (fun p : (List CompoundOrder × List Bool) × ℕ =>
@@ -508,6 +451,7 @@ private theorem computableInPolyTime_scaledAuctioneerPayoff_distinctState :
   computableInPolyTime_scaledAuctioneerPayoff_of_payoff (assign := fun p => distinctState p.1 p.2)
     computableInPolyTime_intOrderPayoff_distinctState
 
+@[local fun_prop]
 private theorem computableInPolyTime_scaledAuctioneerPayoff_orderAssignment :
     ComputableInPolyTime
       (fun p : (List CompoundOrder × List Bool) × List Bool =>
@@ -533,6 +477,24 @@ private theorem exists_mask_of_zero_one (O : List CompoundOrder) (α : Fin O.len
   rw [hget]
   rcases h01 i with h | h <;> simp [h]
 
+/-- Equivalence between `HasIndivisibleMatch O` and a length-`|encOrderList O|` acceptance bitmask
+having at least one accepted order and nonnegative integer-scaled surplus in every state. -/
+private theorem hasIndivisibleMatch_iff_exists_mask (O : List CompoundOrder) :
+    HasIndivisibleMatch O ↔
+      ∃ mask : List Bool, mask.length = (encOrderList O).length ∧
+        (List.range O.length).any (fun i => mask.getD i false) = true ∧
+        ∀ ω : ℕ → Bool, 0 ≤ scaledAuctioneerPayoff O mask ω := by
+  constructor
+  · rintro ⟨α, h01, ⟨i₀, hi₀⟩, hpay⟩
+    obtain ⟨mask, hlen, hget⟩ := exists_mask_of_zero_one O α h01
+    refine ⟨mask, hlen, (hasOneAccepted_iff O mask).mpr ⟨i₀, by rw [hget i₀, hi₀]⟩, fun ω => ?_⟩
+    rw [scaledAuctioneerPayoff_nonneg_iff, funext hget]
+    exact hpay ω
+  · rintro ⟨mask, -, hone, hpay⟩
+    exact ⟨fun i => if mask.getD i.val false then 1 else 0,
+      fun i => by dsimp only; split_ifs <;> simp, (hasOneAccepted_iff O mask).mp hone,
+      fun ω => (scaledAuctioneerPayoff_nonneg_iff O mask ω).mp (hpay ω)⟩
+
 /-! ### Theorem 26.6(i): `O(log n)`-event divisible matching reduces to `LPFeasibility` -/
 
 /-- Explicit integer linear program encoding `LogBoundedDivisibleOrderMatching C c`:
@@ -553,6 +515,45 @@ private def logBoundedDivisibleToLP (C c : ℕ) (O : List CompoundOrder) : List 
   else
     [⟨[], -1⟩]
 
+/-- Divisible matching with denominators cleared: writing `α_i = (q_i.den * p_i.den) * x_i` and
+normalising, `O` has a divisible match iff some `x ≥ 0` with `∑ i, x i ≥ 1` makes every
+integer-scaled trader payoff `∑ i, intOrderPayoff O[i] ω * x i` nonpositive. -/
+private theorem hasDivisibleMatch_iff_exists_intOrderPayoff (O : List CompoundOrder) :
+    HasDivisibleMatch O ↔ ∃ x : Fin O.length → ℝ, 1 ≤ ∑ i, x i ∧ (∀ i, 0 ≤ x i) ∧
+      ∀ ω : ℕ → Bool, ∑ i, (intOrderPayoff O[i] ω : ℝ) * x i ≤ 0 := by
+  let d (i : Fin O.length) : ℝ := (O[i].quantity.den : ℝ) * O[i].price.den
+  have hd (i : Fin O.length) : 1 ≤ d i := one_le_den_mul_den O[i]
+  have hd₀ (i : Fin O.length) : 0 < d i := zero_lt_one.trans_le (hd i)
+  -- Under `α = d * y` the auctioneer surplus is the negated integer-scaled trader payoff.
+  have hpay (y : Fin O.length → ℝ) (ω : ℕ → Bool) :
+      auctioneerPayoff O (fun i => d i * y i) ω = -∑ i, (intOrderPayoff O[i] ω : ℝ) * y i := by
+    simp only [auctioneerPayoff, intOrderPayoff_cast_eq, ← sum_neg_distrib]
+    exact sum_congr rfl fun i _ => by ring
+  constructor
+  · rintro ⟨α, hα, ⟨i₀, hi₀⟩, hαpay⟩
+    have hαβ : α = fun i => d i * (α i / d i) :=
+      funext fun i => (mul_div_cancel₀ _ (hd₀ i).ne').symm
+    have hβ (i) : 0 ≤ α i / d i := div_nonneg (hα i).1 (hd₀ i).le
+    have ht : 0 < ∑ i, α i / d i :=
+      sum_pos' (fun i _ => hβ i) ⟨i₀, mem_univ _, div_pos hi₀ (hd₀ i₀)⟩
+    refine ⟨fun i => α i / d i / ∑ j, α j / d j, by rw [← sum_div, div_self ht.ne'],
+      fun i => div_nonneg (hβ i) ht.le, fun ω => ?_⟩
+    have h := hαpay ω
+    rw [hαβ, hpay] at h
+    simp only [mul_div_assoc', ← sum_div] at h ⊢
+    exact div_nonpos_of_nonpos_of_nonneg (by linarith) ht.le
+  · rintro ⟨x, hsum, hx, hxpay⟩
+    have hT : 0 < ∑ i, d i * x i := zero_lt_one.trans_le
+      (hsum.trans (sum_le_sum fun i _ => le_mul_of_one_le_left (hx i) (hd i)))
+    rw [hasDivisibleMatch_iff_exists_unit_sum]
+    refine ⟨fun i => d i * (x i / ∑ j, d j * x j),
+      fun i => mul_nonneg (hd₀ i).le (div_nonneg (hx i) hT.le), ?_, fun ω => ?_⟩
+    · simp only [mul_div_assoc', ← sum_div]
+      exact div_self hT.ne'
+    · rw [hpay]
+      simp only [mul_div_assoc', ← sum_div]
+      exact neg_nonneg.2 (div_nonpos_of_nonpos_of_nonneg (hxpay ω) hT.le)
+
 private theorem logBoundedDivisibleToLP_mem_iff (C c : ℕ) (O : List CompoundOrder) :
     O ∈ LogBoundedDivisibleOrderMatching C c ↔ logBoundedDivisibleToLP C c O ∈ LPFeasibility := by
   by_cases hlog : LogBoundedEvents C c O
@@ -560,211 +561,26 @@ private theorem logBoundedDivisibleToLP_mem_iff (C c : ℕ) (O : List CompoundOr
     have hmin : min (stateBound C c O) (2 ^ (distinctOrderVars O).length) =
         2 ^ (distinctOrderVars O).length := min_eq_right hlog
     simp only [LogBoundedDivisibleOrderMatching, Set.mem_ofPred_eq, hlog, and_true,
-      logBoundedDivisibleToLP, hchk, ↓reduceIte, hmin]
-    set S := 2 ^ (distinctOrderVars O).length
-    set LP : List LinearInequality :=
-      ⟨List.replicate O.length (-1 : ℤ), -1⟩ ::
-        (((List.range O.length).map fun i =>
-            ⟨(List.range O.length).map fun j => if j = i then (-1 : ℤ) else 0, 0⟩) ++
-          ((List.range S).map fun s => ⟨O.map fun o => intOrderPayoff o (distinctState O s), 0⟩))
-    have hLP_len : ∀ row ∈ LP, row.coeffs.length ≤ O.length := by
-      intro row hrow
-      simp only [LP, List.mem_cons, List.mem_append, List.mem_map, List.mem_range] at hrow
-      rcases hrow with rfl | ⟨i, _, rfl⟩ | ⟨s, _, rfl⟩ <;> simp
-    have hLP_iff : ∀ x : ℕ → ℚ,
-        (∀ row ∈ LP, ∑ j ∈ range row.coeffs.length, (row.coeffs.getD j 0 : ℚ) * x j ≤ row.bound) ↔
-          (1 ≤ ∑ j ∈ range O.length, x j) ∧
-          (∀ i < O.length, 0 ≤ x i) ∧
-          (∀ s < S, ∑ j ∈ range O.length,
-            (intOrderPayoff (O.getD j ⟨0, 0, [], []⟩) (distinctState O s) : ℚ) * x j ≤ 0) := by
-      intro x
-      simp only [LP, List.forall_mem_cons, List.forall_mem_append, List.forall_mem_map,
-        List.mem_range, List.length_replicate, List.length_map, List.length_range, Int.cast_neg,
-        Int.cast_one, Int.cast_zero]
-      have hsum_eq : ∑ j ∈ range O.length,
-          ((List.replicate O.length (-1 : ℤ)).getD j 0 : ℚ) * x j =
-          -(∑ j ∈ range O.length, x j) := by
-        rw [← Finset.sum_neg_distrib]
-        exact sum_congr rfl fun j hj => by simp [List.getD_eq_getElem?_getD, mem_range.mp hj]
-      have hunit_eq (i : ℕ) (hi : i < O.length) : ∑ j ∈ range O.length,
-          (((List.range O.length).map fun j => if j = i then (-1 : ℤ) else 0).getD j 0 : ℚ) *
-            x j = -x i := by
-        rw [Finset.sum_eq_single i]
-        · simp [List.getD_eq_getElem?_getD, hi]
-        · intro j hj hji
-          simp [List.getD_eq_getElem?_getD, mem_range.mp hj, hji]
-        · intro hnot; exact absurd (mem_range.mpr hi) hnot
-      have hstate_eq (s : ℕ) : ∑ j ∈ range O.length,
-          ((O.map fun o => intOrderPayoff o (distinctState O s)).getD j 0 : ℚ) * x j =
-          ∑ j ∈ range O.length,
-            (intOrderPayoff (O.getD j ⟨0, 0, [], []⟩) (distinctState O s) : ℚ) * x j :=
-        sum_congr rfl fun j hj => by simp [List.getD_eq_getElem?_getD, mem_range.mp hj]
-      constructor
-      · rintro ⟨hsum, hnn, hst⟩
-        refine ⟨by rw [hsum_eq] at hsum; linarith,
-          fun i hi => by have := hnn i hi; rw [hunit_eq i hi] at this; linarith,
-          fun s hs => by rw [← hstate_eq s]; exact hst s hs⟩
-      · rintro ⟨hsum, hnn, hst⟩
-        refine ⟨by rw [hsum_eq]; linarith,
-          fun i hi => by rw [hunit_eq i hi]; linarith [hnn i hi],
-          fun s hs => by rw [hstate_eq s]; exact hst s hs⟩
-    constructor
-    · intro hdiv
-      rw [DivisibleOrderMatching, Set.mem_ofPred_eq, hasDivisibleMatch_iff_exists_unit_sum] at hdiv
-      obtain ⟨α, hα_nn, hα_sum, hα_pay⟩ := hdiv
-      let d : Fin O.length → ℝ := fun i => (O[i].quantity.den : ℝ) * (O[i].price.den : ℝ)
-      have hd_pos (i : Fin O.length) : 0 < d i :=
-        mul_pos (Nat.cast_pos.mpr O[i].quantity.pos) (Nat.cast_pos.mpr O[i].price.pos)
-      let β₀ : Fin O.length → ℝ := fun i => α i / d i
-      have hβ₀_nn (i : Fin O.length) : 0 ≤ β₀ i := div_nonneg (hα_nn i) (hd_pos i).le
-      have hβ₀_pos : 0 < ∑ i : Fin O.length, β₀ i := by
-        have hpos_ex : ∃ i₀ : Fin O.length, 0 < α i₀ := by
-          by_contra hall
-          push Not at hall
-          have h0 : ∑ i : Fin O.length, α i = 0 :=
-            Finset.sum_eq_zero fun i _ => le_antisymm (hall i) (hα_nn i)
-          linarith
-        obtain ⟨i₀, hi₀⟩ := hpos_ex
-        exact Finset.sum_pos' (fun i _ => hβ₀_nn i) ⟨i₀, mem_univ i₀, div_pos hi₀ (hd_pos i₀)⟩
-      let β : Fin O.length → ℝ := fun i => β₀ i / ∑ j : Fin O.length, β₀ j
-      have hβ_nn (i : Fin O.length) : 0 ≤ β i := div_nonneg (hβ₀_nn i) hβ₀_pos.le
-      have hβ_sum : ∑ i : Fin O.length, β i = 1 := by
-        simp only [β, ← Finset.sum_div, div_self hβ₀_pos.ne']
-      have hβ_real : (LPFeasibility.matrix LP O.length).map (Int.cast : ℤ → ℝ) *ᵥ β ≤
-          fun r => (LPFeasibility.rhs LP r : ℝ) := by
-        intro r
-        have hr_mem : LP[r.val] ∈ LP := List.getElem_mem r.isLt
-        simp only [LPFeasibility.matrix, LPFeasibility.rhs, mulVec, dotProduct, Matrix.map_apply,
-          Matrix.of_apply]
-        have hr_cases :
-            LP[r.val] = ⟨List.replicate O.length (-1 : ℤ), -1⟩ ∨
-            (∃ i < O.length,
-              LP[r.val] = ⟨(List.range O.length).map fun j => if j = i then (-1 : ℤ) else 0, 0⟩) ∨
-            (∃ s < S, LP[r.val] = ⟨O.map fun o => intOrderPayoff o (distinctState O s), 0⟩) := by
-          simp only [LP, List.mem_cons, List.mem_append, List.mem_map, List.mem_range] at hr_mem
-          rcases hr_mem with h | ⟨i, hi, h⟩ | ⟨s, hs, h⟩
-          · exact Or.inl h
-          · exact Or.inr (Or.inl ⟨i, hi, h.symm⟩)
-          · exact Or.inr (Or.inr ⟨s, hs, h.symm⟩)
-        rcases hr_cases with hrow | ⟨i, hi, hrow⟩ | ⟨s, _, hrow⟩
-        · rw [hrow]
-          have hsum_eq : ∑ j : Fin O.length,
-              (((List.replicate O.length (-1 : ℤ)).getD j.val 0 : ℤ) : ℝ) * β j =
-              -(∑ j : Fin O.length, β j) := by
-            rw [← Finset.sum_neg_distrib]
-            refine sum_congr rfl fun j _ => ?_
-            simp [List.getD_eq_getElem?_getD, j.isLt]
-          rw [hsum_eq, hβ_sum]
-          norm_num
-        · rw [hrow]
-          have hterm : ∑ j : Fin O.length,
-              ((((List.range O.length).map fun j => if j = i then (-1 : ℤ) else 0).getD j.val 0 :
-                ℤ) : ℝ) * β j = -β ⟨i, hi⟩ := by
-            rw [Finset.sum_eq_single ⟨i, hi⟩]
-            · simp [List.getD_eq_getElem?_getD, hi]
-            · intro j _ hji
-              have hne : j.val ≠ i := fun h => hji (Fin.ext h)
-              simp [List.getD_eq_getElem?_getD, j.isLt, hne]
-            · intro h; exact absurd (mem_univ _) h
-          rw [hterm]
-          simpa using neg_nonpos.mpr (hβ_nn ⟨i, hi⟩)
-        · rw [hrow]
-          have hpay : ∑ j : Fin O.length,
-              (((O.map fun o => intOrderPayoff o (distinctState O s)).getD j.val 0 : ℤ) : ℝ) *
-                β j = -(auctioneerPayoff O α (distinctState O s)) / ∑ k, β₀ k := by
-            simp only [auctioneerPayoff, β, β₀, neg_div, ← Finset.sum_neg_distrib, Finset.sum_div]
-            refine sum_congr rfl fun j _ => ?_
-            simp only [List.getD_eq_getElem?_getD, List.getElem?_map,
-              List.getElem?_eq_getElem j.isLt, Option.map_some, Option.getD_some,
-              intOrderPayoff_cast_eq, Fin.getElem_fin]
-            have hdj : (O[j.val].quantity.den : ℝ) * (O[j.val].price.den : ℝ) ≠ 0 := by
-              have h := (hd_pos j).ne'
-              dsimp only [d] at h
-              simpa only [Fin.getElem_fin] using h
-            dsimp only [d]
-            simp only [Fin.getElem_fin]
-            field_simp [hdj, hβ₀_pos.ne']
-          rw [hpay]
-          simpa using div_nonpos_of_nonpos_of_nonneg
-            (neg_nonpos.mpr (hα_pay (distinctState O s))) hβ₀_pos.le
-      -- Extract a rational solution via `Matrix.exists_int_mulVec_le`.
-      let A := LPFeasibility.matrix LP O.length
-      let b := LPFeasibility.rhs LP
-      let B : ℕ :=
-        (Finset.univ.sup fun r : Fin LP.length =>
-          max (b r).natAbs (Finset.univ.sup fun j : Fin O.length => (A r j).natAbs))
-      have hA_le : ∀ r j, |A r j| ≤ (B : ℤ) := fun r j => by
-        rw [Int.abs_eq_natAbs]
-        exact_mod_cast (Finset.le_sup (f := fun j => (A r j).natAbs) (mem_univ j)).trans
-          ((le_max_right _ _).trans (Finset.le_sup (f := fun r =>
-            max (b r).natAbs (Finset.univ.sup fun j : Fin O.length => (A r j).natAbs))
-            (mem_univ r)))
-      have hb_le : ∀ r, |b r| ≤ (B : ℤ) := fun r => by
-        rw [Int.abs_eq_natAbs]
-        exact_mod_cast (le_max_left _ _).trans (Finset.le_sup (f := fun r =>
-          max (b r).natAbs (Finset.univ.sup fun j : Fin O.length => (A r j).natAbs)) (mem_univ r))
-      obtain ⟨denom, p, hdenom_pos, hAp, -, -⟩ :=
-        Matrix.exists_int_mulVec_le hA_le hb_le hβ_real
-      rw [LPFeasibility.mem_iff_exists_mulVec_le hLP_len]
-      refine ⟨fun j => (p j : ℚ) / (denom : ℚ), fun r => ?_⟩
-      have hdQ : (0 : ℚ) < (denom : ℚ) := by exact_mod_cast hdenom_pos
-      have hrow := hAp r
-      simp only [mulVec, dotProduct, Matrix.map_apply, Pi.smul_apply, smul_eq_mul] at hrow ⊢
-      have hmul_eq : (∑ j : Fin O.length, (A r j : ℚ) * ((p j : ℚ) / (denom : ℚ))) * (denom : ℚ) =
-          ((∑ j : Fin O.length, A r j * p j : ℤ) : ℚ) := by
-        rw [Finset.sum_mul]
-        push_cast
-        exact sum_congr rfl fun j _ => by rw [mul_assoc, div_mul_cancel₀ _ hdQ.ne']
-      have hle : ((∑ j : Fin O.length, A r j * p j : ℤ) : ℚ) ≤ (b r : ℚ) * (denom : ℚ) := by
-        rw [mul_comm]
-        exact_mod_cast hrow
-      exact le_of_mul_le_mul_right (hmul_eq ▸ hle) hdQ
-    · rintro ⟨x, hx⟩
-      obtain ⟨hsum, hnn, hst⟩ := (hLP_iff x).mp hx
-      let α' : Fin O.length → ℝ :=
-        fun i => ((O[i].quantity.den : ℝ) * (O[i].price.den : ℝ)) * (x i.val : ℝ)
-      have hα'_nn (i : Fin O.length) : 0 ≤ α' i :=
-        mul_nonneg (mul_nonneg (Nat.cast_nonneg _) (Nat.cast_nonneg _))
-          (by exact_mod_cast hnn i.val i.isLt)
-      have hα'_pos : 0 < ∑ i : Fin O.length, α' i := by
-        have hge : ∑ i : Fin O.length, (x i.val : ℝ) ≤ ∑ i : Fin O.length, α' i := by
-          refine Finset.sum_le_sum fun i _ => ?_
-          have h1 : (1 : ℝ) ≤ (O[i].quantity.den : ℝ) * (O[i].price.den : ℝ) := by
-            have hq : (1 : ℝ) ≤ O[i].quantity.den := by exact_mod_cast O[i].quantity.pos
-            have hp : (1 : ℝ) ≤ O[i].price.den := by exact_mod_cast O[i].price.pos
-            nlinarith
-          have hx_nn : (0 : ℝ) ≤ (x i.val : ℝ) := by exact_mod_cast hnn i.val i.isLt
-          dsimp only [α']
-          nlinarith
-        have hsumR : (1 : ℝ) ≤ ∑ i : Fin O.length, (x i.val : ℝ) := by
-          rw [Fin.sum_univ_eq_sum_range (fun j => (x j : ℝ))]
-          exact_mod_cast hsum
-        linarith
-      rw [DivisibleOrderMatching, Set.mem_ofPred_eq, hasDivisibleMatch_iff_exists_unit_sum]
-      refine ⟨fun i => α' i / ∑ j, α' j, fun i => div_nonneg (hα'_nn i) hα'_pos.le,
-        by rw [← Finset.sum_div, div_self hα'_pos.ne'], fun ω => ?_⟩
+      logBoundedDivisibleToLP, hchk, ↓reduceIte, hmin, DivisibleOrderMatching,
+      hasDivisibleMatch_iff_exists_intOrderPayoff]
+    rw [LPFeasibility.mem_iff_exists_forall_sum_le (K := ℝ) (n := O.length)
+      (by simp [or_imp, forall_and])]
+    refine exists_congr fun x => ?_
+    simp only [List.forall_mem_cons, List.forall_mem_append, List.forall_mem_map, List.mem_range,
+      List.getD_eq_getElem?_getD, List.length_replicate, List.length_map, List.length_range,
+      Fin.is_lt, getElem?_pos, Option.getD_some, List.getElem_replicate, List.getElem_map,
+      List.getElem_range, Fin.getElem_fin, Int.reduceNeg, Int.cast_neg, Int.cast_one, Int.cast_ite,
+      Int.cast_zero, ite_mul, neg_mul, one_mul, zero_mul, sum_neg_distrib, neg_le_neg_iff,
+      and_congr_right_iff]
+    refine fun _ => and_congr ?_ ⟨fun h s _ => h _, fun h ω => ?_⟩
+    · -- the unit rows `-x j ≤ 0`
+      rw [Fin.forall_iff]
+      refine forall₂_congr fun j hj => ?_
+      have hval (i : Fin O.length) : (i : ℕ) = j ↔ i = ⟨j, hj⟩ := (Fin.ext_iff (b := ⟨j, hj⟩)).symm
+      simp [hval]
+    · -- a state `ω` agrees on every order with one of the enumerated states `distinctState O s`
       obtain ⟨s, hs, hseq⟩ := exists_distinctState_eq_orderPayoff O ω
-      have hstR : ((∑ j ∈ range O.length,
-            (intOrderPayoff (O.getD j ⟨0, 0, [], []⟩) (distinctState O s) : ℚ) * x j : ℚ) :
-          ℝ) ≤ 0 := by exact_mod_cast hst s hs
-      have hpay_eq : auctioneerPayoff O (fun i => α' i / ∑ j, α' j) ω =
-          -(((∑ j ∈ range O.length,
-              (intOrderPayoff (O.getD j ⟨0, 0, [], []⟩) (distinctState O s) : ℚ) * x j : ℚ) :
-            ℝ)) / ∑ j, α' j := by
-        simp only [auctioneerPayoff, Rat.cast_sum, Rat.cast_mul, Rat.cast_intCast,
-          neg_div, ← Finset.sum_neg_distrib, Finset.sum_div]
-        rw [← Fin.sum_univ_eq_sum_range fun j =>
-          -((intOrderPayoff (O.getD j ⟨0, 0, [], []⟩) (distinctState O s) : ℝ) * (x j : ℝ) /
-            ∑ k, α' k)]
-        refine Finset.sum_congr rfl fun i _ => ?_
-        simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem i.isLt, Option.getD_some,
-          Fin.getElem_fin]
-        rw [← hseq O[i.val] (List.getElem_mem i.isLt), intOrderPayoff_cast_eq]
-        dsimp only [α']
-        simp only [Fin.getElem_fin]
-        ring
-      rw [hpay_eq]
-      exact div_nonneg (neg_nonneg.mpr hstR) hα'_pos.le
+      simpa only [intOrderPayoff_cast_eq, hseq _ (List.getElem_mem _)] using h s hs
   · have hchk : logBoundedCheck C c O = false :=
       Bool.eq_false_iff.mpr fun h => hlog ((logBoundedCheck_eq_true_iff C c O).mp h)
     simp only [LogBoundedDivisibleOrderMatching, Set.mem_ofPred_eq, hlog, and_false,
@@ -781,23 +597,18 @@ private theorem computableInPolyTime_logBoundedDivisibleToLP (C c : ℕ) :
           (⟨(List.range O.length).map fun j => if j = i then (-1 : ℤ) else 0, 0⟩ :
             LinearInequality))
       encOrderList LPFeasibility.encSystem := by
-    apply mapWithInput (range.comp (length_list encCompoundOrder))
-    have hcoeffs : ComputableInPolyTime
-        (fun p : List CompoundOrder × ℕ =>
-          (List.range p.1.length).map fun j => if j = p.2 then (-1 : ℤ) else 0)
-        (encProd encOrderList encUnary) (encList encIntBin) := by
-      apply mapWithInput (range.comp ((length_list encCompoundOrder).comp (fst _ _)))
-      have heq : ComputableInPolyTime
-          (fun q : (List CompoundOrder × ℕ) × ℕ => decide (q.2 = q.1.2))
-          (encProd (encProd encOrderList encUnary) encUnary) encBool := by fun_prop
-      exact (ite' heq (const (encOut := encIntBin) (-1 : ℤ))
-        (const (encOut := encIntBin) (0 : ℤ))).of_enc_eq fun _ => by simp
-    exact encLinearInequality_mk_polyTime hcoeffs (const (encOut := encIntBin) (0 : ℤ))
+    apply mapWithInput (by fun_prop)
+    refine encLinearInequality_mk_polyTime ?_ (const 0)
+    apply mapWithInput (by fun_prop)
+    exact (ite' (by fun_prop : ComputableInPolyTime
+      (fun q : (List CompoundOrder × ℕ) × ℕ => decide (q.2 = q.1.2))
+      (encProd (encProd encOrderList encUnary) encUnary) encBool)
+      (const (encOut := encIntBin) (-1 : ℤ)) (const (encOut := encIntBin) (0 : ℤ))).of_enc_eq
+      fun _ => by simp
   have hsum : ComputableInPolyTime
       (fun O : List CompoundOrder => (⟨List.replicate O.length (-1 : ℤ), -1⟩ : LinearInequality))
       encOrderList encLinearInequality :=
-    encLinearInequality_mk_polyTime
-      (replicate (length_list encCompoundOrder) (const (encOut := encIntBin) (-1 : ℤ)))
+    encLinearInequality_mk_polyTime (replicate (by fun_prop) (const (encOut := encIntBin) (-1 : ℤ)))
       (const (encOut := encIntBin) (-1 : ℤ))
   have hstates : ComputableInPolyTime
       (fun O : List CompoundOrder =>
@@ -805,37 +616,15 @@ private theorem computableInPolyTime_logBoundedDivisibleToLP (C c : ℕ) :
           (⟨O.map fun o => intOrderPayoff o (distinctState O s), 0⟩ : LinearInequality))
       encOrderList LPFeasibility.encSystem := by
     apply mapWithInput (range.comp (computableInPolyTime_stateCount C c))
-    have hcoeffs : ComputableInPolyTime
-        (fun p : List CompoundOrder × ℕ =>
-          p.1.map fun o => intOrderPayoff o (distinctState p.1 p.2))
-        (encProd encOrderList encUnary) (encList encIntBin) := by
-      apply mapWithInput (fst _ _)
-      have harg : ComputableInPolyTime
-          (fun q : (List CompoundOrder × ℕ) × CompoundOrder => ((q.1.1, q.1.2), q.2))
-          (encProd (encProd encOrderList encUnary) encCompoundOrder)
-          (encProd (encProd encOrderList encNat) encCompoundOrder) := by
-        have h1 : ComputableInPolyTime
-            (fun q : (List CompoundOrder × ℕ) × CompoundOrder => q.1.1)
-            (encProd (encProd encOrderList encUnary) encCompoundOrder) encOrderList := by fun_prop
-        have h2 : ComputableInPolyTime
-            (fun q : (List CompoundOrder × ℕ) × CompoundOrder => q.1.2)
-            (encProd (encProd encOrderList encUnary) encCompoundOrder) encNat :=
-          unary_to_binary.comp (by fun_prop)
-        exact (h1.prod h2).prod (snd _ _)
-      exact computableInPolyTime_intOrderPayoff_distinctState.comp harg
-    exact encLinearInequality_mk_polyTime hcoeffs (const (encOut := encIntBin) (0 : ℤ))
-  have hthen : ComputableInPolyTime
-      (fun O : List CompoundOrder =>
-        (⟨List.replicate O.length (-1 : ℤ), -1⟩ : LinearInequality) ::
-          (((List.range O.length).map fun i =>
-              ⟨(List.range O.length).map fun j => if j = i then (-1 : ℤ) else 0, 0⟩) ++
-            ((List.range (min (stateBound C c O) (2 ^ (distinctOrderVars O).length))).map fun s =>
-              ⟨O.map fun o => intOrderPayoff o (distinctState O s), 0⟩)))
-      encOrderList LPFeasibility.encSystem :=
-    (ComputableInPolyTime.cons encLinearInequality).comp
-      (hsum.prod ((listAppend encLinearInequality).comp (hnonneg.prod hstates)))
-  exact (ite' (computableInPolyTime_logBoundedCheck C c) hthen (const [⟨[], -1⟩])).of_enc_eq
-    fun _ => rfl
+    refine encLinearInequality_mk_polyTime ?_ (const 0)
+    apply mapWithInput (fst _ _)
+    exact computableInPolyTime_intOrderPayoff_distinctState.comp
+      ((((by fun_prop : ComputableInPolyTime
+          (fun q : (List CompoundOrder × ℕ) × CompoundOrder => q.1.1)
+          (encProd (encProd encOrderList encUnary) encCompoundOrder) encOrderList).prod
+        (unary_to_binary.comp (by fun_prop))).prod (snd _ _)))
+  exact (ite' (computableInPolyTime_logBoundedCheck C c)
+    (cons' hsum (listAppend' hnonneg hstates)) (const [⟨[], -1⟩])).of_enc_eq fun _ => rfl
 
 /-- **Polynomial-time reduction from `O(log n)`-event divisible matching to `LPFeasibility`**
 [PennockSami2007, Theorem 26.6(i) proof, pp. 660–661]: for every fixed `C, c : ℕ`,
@@ -887,16 +676,12 @@ private theorem computableInPolyTime_logBoundedIndivVerifier (C c : ℕ) :
             decide (0 ≤ scaledAuctioneerPayoff x.1 x.2 (distinctState x.1 s)) := rfl
   rw [hdef]
   apply bool_and'
-  · apply bool_and' ((computableInPolyTime_logBoundedCheck C c).comp (fst _ _))
-    apply anyWithInput (range.comp ((length_list encCompoundOrder).comp (fst _ _)))
-    exact bitsGetDWithInput (by fun_prop) (snd _ _) false
-  · apply allWithInput (range.comp ((computableInPolyTime_stateCount C c).comp (fst _ _)))
-    have harg : ComputableInPolyTime
-        (fun q : (List CompoundOrder × List Bool) × ℕ => (q.1, q.2))
-        (encProd (encProd encOrderList encBits) encUnary)
-        (encProd (encProd encOrderList encBits) encNat) :=
-      (fst _ _).prod (unary_to_binary.comp (snd _ _))
-    exact intBin_le' (const 0) (computableInPolyTime_scaledAuctioneerPayoff_distinctState.comp harg)
+  · apply bool_and' (by fun_prop)
+    exact anyWithInput (by fun_prop) (bitsGetDWithInput (by fun_prop) (snd _ _) false)
+  · exact allWithInput (range.comp ((computableInPolyTime_stateCount C c).comp (fst _ _)))
+      (intBin_le' (const 0)
+        (computableInPolyTime_scaledAuctioneerPayoff_distinctState.comp
+          ((fst _ _).prod (unary_to_binary.comp (snd _ _)))))
 
 /-- **`O(log n)`-event indivisible matching belongs to `NP`** [PennockSami2007, Theorem 26.7(i),
 p. 661]: an acceptance bitmask of length `|encOrderList O|` is verified in polynomial time across
@@ -907,28 +692,18 @@ theorem LogBoundedIndivisibleOrderMatching_mem_NP (C c : ℕ) :
     computableInPolyTime_logBoundedIndivVerifier C c, fun O => ?_⟩
   simp only [LogBoundedIndivisibleOrderMatching, IndivisibleOrderMatching, Set.mem_ofPred_eq,
     Polynomial.eval_X, logBoundedIndivVerifier, Bool.and_eq_true, List.all_eq_true,
-    List.mem_range, decide_eq_true_eq, logBoundedCheck_eq_true_iff]
+    List.mem_range, decide_eq_true_eq, logBoundedCheck_eq_true_iff,
+    hasIndivisibleMatch_iff_exists_mask]
   constructor
-  · rintro ⟨⟨α, h01, ⟨i₀, hi₀⟩, hpay⟩, hlog⟩
-    obtain ⟨mask, hmask_len, hmask_get⟩ := exists_mask_of_zero_one O α h01
-    refine ⟨mask, hmask_len, ⟨hlog, ?_⟩, fun s _ => ?_⟩
-    · rw [hasOneAccepted_iff]
-      exact ⟨i₀, by rw [hmask_get i₀, hi₀]⟩
-    · rw [scaledAuctioneerPayoff_nonneg_iff, funext hmask_get]
-      exact hpay (distinctState O s)
-  · rintro ⟨mask, -, ⟨hlog, hone⟩, hall⟩
-    have hmin : min (stateBound C c O) (2 ^ (distinctOrderVars O).length) =
-        2 ^ (distinctOrderVars O).length := min_eq_right hlog
-    rw [hmin] at hall
-    refine ⟨⟨fun i => if mask.getD i.val false then 1 else 0,
-      fun i => by dsimp only; split_ifs <;> simp, (hasOneAccepted_iff O mask).mp hone, fun ω => ?_⟩,
-      hlog⟩
+  · rintro ⟨⟨mask, hlen, hone, hpay⟩, hlog⟩
+    exact ⟨mask, hlen, ⟨hlog, hone⟩, fun s _ => hpay (distinctState O s)⟩
+  · rintro ⟨mask, hlen, ⟨hlog, hone⟩, hall⟩
+    rw [min_eq_right (show 2 ^ (distinctOrderVars O).length ≤ stateBound C c O from hlog)] at hall
+    refine ⟨⟨mask, hlen, hone, fun ω => ?_⟩, hlog⟩
     obtain ⟨s, hs, hseq⟩ := exists_distinctState_eq_orderPayoff O ω
-    have hpay_s := (scaledAuctioneerPayoff_nonneg_iff O mask (distinctState O s)).mp (hall s hs)
-    have heq : auctioneerPayoff O (fun i => if mask.getD i.val false then 1 else 0) ω =
-        auctioneerPayoff O (fun i => if mask.getD i.val false then 1 else 0) (distinctState O s) :=
-      Finset.sum_congr rfl fun i _ => by rw [hseq O[i] (List.getElem_mem i.isLt)]
-    rwa [heq]
+    rw [scaledAuctioneerPayoff_nonneg_iff, ← auctioneerPayoff_congr_orderPayoff hseq,
+      ← scaledAuctioneerPayoff_nonneg_iff]
+    exact hall s hs
 
 /-- Single-event (`X₀`) polynomial-time reduction from `SubsetSum` to `IndivisibleOrderMatching`
 (and `LogBoundedIndivisibleOrderMatching C c` for all `2 ≤ C * 2 ^ c`):
@@ -943,57 +718,29 @@ private def subsetSumToOrders (x : SubsetSumInstance) : List CompoundOrder :=
       (x.numbers.filter fun a => decide (0 < a)).map fun (a : ℕ) =>
         ⟨-((a : ℚ)), 1 / 2, [[(0, true)]], []⟩
 
-private theorem distinctOrderVars_subsetSumToOrders (x : SubsetSumInstance) :
-    distinctOrderVars (subsetSumToOrders x) = [0] := by
-  have h1 : ∀ (q : ℚ) (l : List ℕ),
-      distinctOrderVars (⟨q, 1 / 2, [[(0, true)]], []⟩ ::
-        l.map fun (a : ℕ) => ⟨-((a : ℚ)), 1 / 2, [[(0, true)]], []⟩) = [0] := by
-    intro q l
-    set O : List CompoundOrder :=
-      ⟨q, 1 / 2, [[(0, true)]], []⟩ ::
-        l.map fun (a : ℕ) => ⟨-((a : ℚ)), 1 / 2, [[(0, true)]], []⟩
-    have hsub : ∀ v ∈ distinctOrderVars O, v = 0 := by
-      intro v hv
-      rw [mem_distinctOrderVars, orderVars, List.mem_flatMap] at hv
-      obtain ⟨o, ho, hvo⟩ := hv
-      simp only [O, List.mem_cons, List.mem_map] at ho
-      rcases ho with rfl | ⟨a, _, rfl⟩ <;>
-        exact by simpa [CNF.vars] using hvo
-    have h0mem : 0 ∈ distinctOrderVars O := by
-      rw [mem_distinctOrderVars, orderVars, List.mem_flatMap]
-      exact ⟨⟨q, 1 / 2, [[(0, true)]], []⟩, List.mem_cons_self, by simp [CNF.vars]⟩
-    have hnodup := nodup_distinctOrderVars O
-    cases h : distinctOrderVars O with
-    | nil => rw [h] at h0mem; simp at h0mem
-    | cons a tl =>
-      rw [h] at hsub hnodup
-      have ha : a = 0 := hsub a List.mem_cons_self
-      subst ha
-      cases tl with
-      | nil => rfl
-      | cons b tl' =>
-        have hb : b = 0 := hsub b (List.mem_cons_of_mem _ List.mem_cons_self)
-        subst hb
-        simp [List.nodup_cons] at hnodup
-  unfold subsetSumToOrders
-  split_ifs
-  · exact h1 1 [1]
-  · exact h1 (x.target : ℚ) (x.numbers.filter fun a => decide (0 < a))
+private theorem length_distinctOrderVars_subsetSumToOrders (x : SubsetSumInstance) :
+    (distinctOrderVars (subsetSumToOrders x)).length = 1 := by
+  rw [← List.toFinset_card_of_nodup (nodup_distinctOrderVars _)]
+  have h : (distinctOrderVars (subsetSumToOrders x)).toFinset = {0} := by
+    ext v
+    simp only [List.mem_toFinset, mem_distinctOrderVars, orderVars, List.mem_flatMap,
+      Finset.mem_singleton, subsetSumToOrders]
+    split_ifs <;> simp [CNF.vars]
+  rw [h, Finset.card_singleton]
 
 private theorem logBoundedEvents_subsetSumToOrders {C c : ℕ} (hCc : 2 ≤ C * 2 ^ c)
     (x : SubsetSumInstance) :
     LogBoundedEvents C c (subsetSumToOrders x) := by
-  rw [LogBoundedEvents, distinctOrderVars_subsetSumToOrders]
+  rw [LogBoundedEvents, length_distinctOrderVars_subsetSumToOrders]
   have hne : 1 ≤ (subsetSumToOrders x).length := by
     unfold subsetSumToOrders
     split_ifs <;> simp
   have hlen : 1 ≤ (encOrderList (subsetSumToOrders x)).length :=
     hne.trans (length_le_length_encList encCompoundOrder _)
-  have hpow : 2 ^ c ≤ ((encOrderList (subsetSumToOrders x)).length + 1) ^ c :=
-    Nat.pow_le_pow_left (by omega) c
-  calc 2 ^ [0].length = 2 := by simp
+  calc 2 ^ 1 = 2 := by norm_num
     _ ≤ C * 2 ^ c := hCc
-    _ ≤ C * ((encOrderList (subsetSumToOrders x)).length + 1) ^ c := Nat.mul_le_mul_left C hpow
+    _ ≤ C * ((encOrderList (subsetSumToOrders x)).length + 1) ^ c :=
+      Nat.mul_le_mul_left C (Nat.pow_le_pow_left (by omega) c)
 
 private theorem subsetSumToOrders_mem_iff {C c : ℕ} (hCc : 2 ≤ C * 2 ^ c)
     (x : SubsetSumInstance) :
@@ -1003,161 +750,100 @@ private theorem subsetSumToOrders_mem_iff {C c : ℕ} (hCc : 2 ≤ C * 2 ^ c)
     and_true]
   by_cases ht : x.target = 0
   · simp only [subsetSumToOrders, ht, ↓reduceIte]
-    have hx_mem : x ∈ SubsetSum := ⟨0, Multiset.zero_le _, by simp [ht]⟩
-    refine iff_of_true hx_mem ⟨fun _ => 1, fun _ => Or.inr rfl, ⟨⟨0, by decide⟩, rfl⟩, fun ω => ?_⟩
-    have hsum : auctioneerPayoff
-        [⟨1, 1 / 2, [[(0, true)]], []⟩, ⟨-1, 1 / 2, [[(0, true)]], []⟩] (fun _ => 1) ω =
-        -(1 : ℝ) * orderPayoff ⟨1, 1 / 2, [[(0, true)]], []⟩ ω +
-          -(1 : ℝ) * orderPayoff ⟨-1, 1 / 2, [[(0, true)]], []⟩ ω := by
-      change ∑ i : Fin 2, -(1 : ℝ) *
-        orderPayoff ([⟨1, 1 / 2, [[(0, true)]], []⟩, ⟨-1, 1 / 2, [[(0, true)]], []⟩])[i] ω = _
-      rw [Fin.sum_univ_two]
-      rfl
-    rw [hsum]
-    simp only [orderPayoff, CNF.eval_cons, CNF.eval_nil, Clause.eval_cons, Clause.eval_nil,
-      Literal.eval_mk, Bool.or_false, Bool.and_true, ↓reduceIte]
-    cases ω 0 <;> norm_num
+    refine iff_of_true ⟨0, Multiset.zero_le _, by simp [ht]⟩
+      ⟨fun _ => 1, fun _ => Or.inr rfl, ⟨⟨0, by decide⟩, rfl⟩, fun ω => ?_⟩
+    simp only [auctioneerPayoff_cons, auctioneerPayoff_nil, Function.comp_apply,
+      orderPayoff_half, CNF.eval_cons, CNF.eval_nil, Clause.eval_cons, Clause.eval_nil,
+      Literal.eval_mk, Bool.or_false, Bool.and_true, Rat.cast_neg, Rat.cast_one, add_zero]
+    linarith
   · simp only [subsetSumToOrders, ht, ↓reduceIte]
     set pos := x.numbers.filter fun a => decide (0 < a)
     set O : List CompoundOrder :=
       ⟨(x.target : ℚ), 1 / 2, [[(0, true)]], []⟩ ::
         pos.map fun (a : ℕ) => ⟨-((a : ℚ)), 1 / 2, [[(0, true)]], []⟩
-    have hpos_gt : ∀ i : Fin pos.length, 0 < pos[i] := fun i => by
-      have hmem := List.getElem_mem i.isLt
-      simp only [pos, List.mem_filter, decide_eq_true_eq] at hmem
-      exact hmem.2
-    have hO_len : O.length = pos.length + 1 := by simp [O]
-    have hpay_eval (α : Fin O.length → ℝ) (b : Bool) :
-        auctioneerPayoff O α (fun _ => b) =
-          (if b then (1 / 2 : ℝ) else -(1 / 2 : ℝ)) *
-            ((∑ i : Fin pos.length, α ⟨i.val + 1, by omega⟩ * (pos[i] : ℝ)) -
-              α ⟨0, by omega⟩ * (x.target : ℝ)) := by
-      have hcast_eq : auctioneerPayoff O α (fun _ => b) =
-          ∑ i : Fin (pos.length + 1),
-            -(α (i.cast hO_len.symm)) * orderPayoff O[(i.cast hO_len.symm)] (fun _ => b) := by
-        rw [auctioneerPayoff]
-        exact (Equiv.sum_comp (Fin.castOrderIso hO_len.symm).toEquiv _).symm
-      rw [hcast_eq, Fin.sum_univ_succ]
-      have h0 : orderPayoff O[(0 : Fin (pos.length + 1)).cast hO_len.symm] (fun _ => b) =
-          (x.target : ℝ) * ((if b then (1 : ℝ) else 0) - 1 / 2) := by
-        simp [O, orderPayoff]
-      have hsucc (i : Fin pos.length) :
-          orderPayoff O[(i.succ).cast hO_len.symm] (fun _ => b) =
-            -((pos[i] : ℝ)) * ((if b then (1 : ℝ) else 0) - 1 / 2) := by
-        simp [O, orderPayoff]
-      have hcast0 : (0 : Fin (pos.length + 1)).cast hO_len.symm = ⟨0, by omega⟩ := rfl
-      rw [h0, hcast0]
-      simp_rw [hsucc]
-      cases b
-      · simp only [Bool.false_eq_true, ↓reduceIte, zero_sub]
-        have htail : ∑ i : Fin pos.length,
-            -(α (i.succ.cast hO_len.symm)) * (-(pos[i] : ℝ) * -(1 / 2 : ℝ)) =
-            ∑ i : Fin pos.length, -(1 / 2 : ℝ) * (α ⟨i.val + 1, by omega⟩ * (pos[i] : ℝ)) :=
-          Finset.sum_congr rfl fun i _ => by simp [Fin.succ]; ring
-        rw [htail, ← Finset.mul_sum]
-        ring
-      · simp only [↓reduceIte]
-        have htail : ∑ i : Fin pos.length,
-            -(α (i.succ.cast hO_len.symm)) * (-(pos[i] : ℝ) * (1 - 1 / 2 : ℝ)) =
-            ∑ i : Fin pos.length, (1 / 2 : ℝ) * (α ⟨i.val + 1, by omega⟩ * (pos[i] : ℝ)) :=
-          Finset.sum_congr rfl fun i _ => by simp [Fin.succ]; ring
-        rw [htail, ← Finset.mul_sum]
-        ring
+    let e : Option (Fin pos.length) ≃ Fin O.length :=
+      (finSuccEquiv pos.length).symm.trans (finCongr (by simp [O]))
+    rw [hasIndivisibleMatch_iff_exists_bool e]
+    have hpay (b : Option (Fin pos.length) → Bool) (ω : ℕ → Bool) :
+        (∑ i : Option (Fin pos.length), if b i then -orderPayoff O[e i] ω else 0) =
+          (if ω 0 then (1 : ℝ) else -1) / 2 *
+            ((∑ i : Fin pos.length, if b (some i) then (pos[i] : ℝ) else 0) -
+              if b none then (x.target : ℝ) else 0) := by
+      have hev0 : CNF.eval ω [[(0, true)]] = ω 0 := by simp
+      have h0 : (if b none then -orderPayoff O[e none] ω else 0) =
+          -((if ω 0 then (1 : ℝ) else -1) / 2 * (if b none then (x.target : ℝ) else 0)) := by
+        simp only [O, e, Equiv.trans_apply, finSuccEquiv_symm_none, finCongr_apply,
+          Fin.getElem_fin, Fin.val_cast, Fin.val_zero, List.getElem_cons_zero, orderPayoff_half,
+          hev0, Rat.cast_natCast]
+        cases b none <;> (simp only [↓reduceIte, Bool.false_eq_true]; ring)
+      have htail (i : Fin pos.length) :
+          (if b (some i) then -orderPayoff O[e (some i)] ω else 0) =
+            (if ω 0 then (1 : ℝ) else -1) / 2 * (if b (some i) then (pos[i] : ℝ) else 0) := by
+        simp only [O, e, Equiv.trans_apply, finSuccEquiv_symm_some, finCongr_apply,
+          Fin.getElem_fin, Fin.val_cast, Fin.val_succ, List.getElem_cons_succ, List.getElem_map,
+          orderPayoff_half, hev0, Rat.cast_neg, Rat.cast_natCast]
+        cases b (some i) <;> (simp only [↓reduceIte, Bool.false_eq_true]; ring)
+      rw [Fintype.sum_option, h0, Finset.sum_congr rfl fun i _ => htail i, ← Finset.mul_sum]
+      ring
+    have hcond (b : Option (Fin pos.length) → Bool) :
+        (∀ ω : ℕ → Bool,
+            0 ≤ ∑ i : Option (Fin pos.length), if b i then -orderPayoff O[e i] ω else 0) ↔
+          (∑ i : Fin pos.length, if b (some i) then pos[i] else 0) =
+            if b none then x.target else 0 := by
+      have hcast (p : Bool) (n : ℕ) :
+          (if p then (n : ℝ) else 0) = ((if p then n else 0 : ℕ) : ℝ) := by
+        cases p <;> simp
+      have hR_iff : (∑ i : Fin pos.length, if b (some i) then (pos[i] : ℝ) else 0) =
+          (if b none then (x.target : ℝ) else 0) ↔
+          (∑ i : Fin pos.length, if b (some i) then pos[i] else 0) =
+            if b none then x.target else 0 := by
+        simp_rw [hcast, ← Nat.cast_sum]
+        exact_mod_cast Iff.rfl
+      rw [← hR_iff]
+      refine ⟨fun h => ?_, fun heq ω => by rw [hpay, heq, sub_self, mul_zero]⟩
+      have hT := h (fun _ => true)
+      have hF := h (fun _ => false)
+      rw [hpay] at hT hF
+      simp only [↓reduceIte, Bool.false_eq_true] at hT hF
+      linarith
+    simp_rw [hcond, mem_SubsetSum_iff_sublist]
     constructor
-    · rw [mem_SubsetSum_iff_sublist]
-      rintro ⟨s, hs_sub, hs_sum⟩
-      have hpos_sub : s.filter (fun a => decide (0 < a)) <+ pos := hs_sub.filter _
+    · rintro ⟨s, hs_sub, hs_sum⟩
       have hpos_sum : (s.filter fun a => decide (0 < a)).sum = x.target := by
         rw [← hs_sum]
-        clear hs_sub hs_sum hpos_sub
+        clear hs_sub hs_sum
         induction s with
         | nil => simp
         | cons a s ih =>
           by_cases ha : 0 < a
           · simp [ha, ih]
-          · have ha0 : a = 0 := by omega
-            simp [ha0, ih]
-      obtain ⟨w, hw_len, hw_sel⟩ := exists_maskSelect_eq hpos_sub
-      let α : Fin O.length → ℝ := fun idx =>
-        if h0 : idx.val = 0 then 1
-        else if w.getD (idx.val - 1) false then 1 else 0
-      refine ⟨α, fun idx => by dsimp only [α]; split_ifs <;> simp,
-        ⟨⟨0, by omega⟩, by simp [α]⟩, fun ω => ?_⟩
-      have hcongr : auctioneerPayoff O α ω = auctioneerPayoff O α (fun _ => ω 0) :=
-        Finset.sum_congr rfl fun i _ => by
-          congr 1
-          refine orderPayoff_congr fun v hv => ?_
-          have hvO : v ∈ distinctOrderVars O :=
-            mem_distinctOrderVars.mpr (List.mem_flatMap.mpr ⟨O[i], List.getElem_mem i.isLt, hv⟩)
-          have hE : distinctOrderVars O = [0] := by
-            simpa [subsetSumToOrders, ht, pos, O] using distinctOrderVars_subsetSumToOrders x
-          rw [hE, List.mem_singleton] at hvO
-          subst hvO; rfl
-      rw [hcongr, hpay_eval α (ω 0)]
-      have hsum_eq : ∑ i : Fin pos.length, α ⟨i.val + 1, by omega⟩ * (pos[i] : ℝ) =
-          (x.target : ℝ) := by
-        have hms : ((maskSelect pos w).sum : ℝ) = (x.target : ℝ) := by
-          rw [hw_sel, hpos_sum]
-        rw [← hms]
-        have hcast : ((maskSelect pos w).sum : ℝ) =
-            ((maskSelect pos w).map (Nat.cast : ℕ → ℝ)).sum := by simp
-        rw [hcast, sum_maskSelect_map_eq]
-        refine Finset.sum_congr rfl fun i _ => ?_
-        simp only [α, Nat.add_eq_zero_iff, one_ne_zero, and_false, ↓reduceDIte,
-          Nat.add_sub_cancel]
-        split_ifs <;> ring
-      have hα0 : α ⟨0, by omega⟩ = 1 := by simp [α]
-      rw [hsum_eq, hα0, one_mul, sub_self, mul_zero]
-    · rintro ⟨α, h01, ⟨i₀, hi₀⟩, hpay⟩
-      have hT := hpay (fun _ => true)
-      have hF := hpay (fun _ => false)
-      rw [hpay_eval α true] at hT
-      rw [hpay_eval α false] at hF
-      simp only [↓reduceIte, Bool.false_eq_true] at hT hF
-      have heq : ∑ i : Fin pos.length, α ⟨i.val + 1, by omega⟩ * (pos[i] : ℝ) =
-          α ⟨0, by omega⟩ * (x.target : ℝ) := by linarith
-      have hα0_one : α ⟨0, by omega⟩ = 1 := by
-        rcases h01 ⟨0, by omega⟩ with h0 | h1
-        · exfalso
-          rw [h0, zero_mul] at heq
-          have hall0 : ∀ i : Fin pos.length, α ⟨i.val + 1, by omega⟩ = 0 := fun i => by
-            rcases h01 ⟨i.val + 1, by omega⟩ with hi | hi
-            · exact hi
-            · exfalso
-              have hle : α ⟨i.val + 1, by omega⟩ * (pos[i] : ℝ) ≤
-                  ∑ j : Fin pos.length, α ⟨j.val + 1, by omega⟩ * (pos[j] : ℝ) :=
-                Finset.single_le_sum
-                  (f := fun j : Fin pos.length => α ⟨j.val + 1, by omega⟩ * (pos[j] : ℝ))
-                  (fun j _ => mul_nonneg
-                    (by rcases h01 ⟨j.val + 1, by omega⟩ with h | h <;> linarith)
-                    (Nat.cast_nonneg _)) (mem_univ i)
-              have hposR : (0 : ℝ) < (pos[i] : ℝ) := Nat.cast_pos.mpr (hpos_gt i)
-              rw [hi, one_mul] at hle
-              linarith
-          rcases Nat.eq_zero_or_pos i₀.val with hzero | hpos_i0
-          · have : i₀ = ⟨0, by omega⟩ := Fin.ext hzero
-            rw [this] at hi₀; linarith
-          · have := hall0 ⟨i₀.val - 1, by omega⟩
-            have hidx : (⟨i₀.val - 1 + 1, by omega⟩ : Fin O.length) = i₀ :=
-              Fin.ext (show i₀.val - 1 + 1 = i₀.val by omega)
-            rw [hidx] at this; linarith
-        · exact h1
-      rw [hα0_one, one_mul] at heq
-      rw [mem_SubsetSum_iff_sublist]
-      let mask : List Bool := (List.range pos.length).map fun i =>
-        if h : i < pos.length then decide (α ⟨i + 1, by omega⟩ = 1) else false
-      refine ⟨maskSelect pos mask, (maskSelect_sublist pos mask).trans (List.filter_sublist), ?_⟩
-      have hsumR : ((maskSelect pos mask).sum : ℝ) = (x.target : ℝ) := by
-        rw [← heq]
-        have hcast : ((maskSelect pos mask).sum : ℝ) =
-            ((maskSelect pos mask).map (Nat.cast : ℕ → ℝ)).sum := by simp
-        rw [hcast, sum_maskSelect_map_eq]
-        refine Finset.sum_congr rfl fun i _ => ?_
-        have hget : mask.getD i.val false = decide (α ⟨i.val + 1, by omega⟩ = 1) := by
-          simp [mask, List.getD_eq_getElem?_getD, i.isLt]
-        rw [hget]
-        rcases h01 ⟨i.val + 1, by omega⟩ with h | h <;> simp [h]
-      exact_mod_cast hsumR
+          · simp [show a = 0 by omega, ih]
+      obtain ⟨w, -, hw_sel⟩ := exists_maskSelect_eq (hs_sub.filter fun a => decide (0 < a))
+      refine ⟨fun | none => true | some i => w.getD i.val false, ⟨none, rfl⟩, ?_⟩
+      have hms := sum_maskSelect_map_eq pos w id
+      simp only [List.map_id, id_eq] at hms
+      rw [← hms, hw_sel, hpos_sum]
+      rfl
+    · rintro ⟨b, ⟨i₀, hi₀⟩, heq⟩
+      have hb0 : b none = true := by
+        by_contra h0
+        simp only [Bool.not_eq_true] at h0
+        simp only [h0, Bool.false_eq_true, ↓reduceIte, Finset.sum_eq_zero_iff] at heq
+        cases i₀ with
+        | none => simp [h0] at hi₀
+        | some i =>
+          have hpos_i : 0 < pos[i] :=
+            of_decide_eq_true (List.mem_filter.mp (List.getElem_mem i.isLt)).2
+          have hzi := heq i (mem_univ i)
+          simp only [hi₀, ↓reduceIte] at hzi
+          omega
+      simp only [hb0, ↓reduceIte] at heq
+      let mask : List Bool := List.ofFn (b ∘ some)
+      refine ⟨maskSelect pos mask, (maskSelect_sublist pos mask).trans List.filter_sublist, ?_⟩
+      have hms := sum_maskSelect_map_eq pos mask id
+      simp only [List.map_id, id_eq, mask, List.getD_eq_getElem?_getD, List.getElem?_ofFn,
+        Fin.is_lt, ↓reduceDIte, Option.getD_some, Function.comp_apply, Fin.eta] at hms
+      exact hms.trans heq
 
 private theorem computableInPolyTime_subsetSumToOrders :
     ComputableInPolyTime subsetSumToOrders encSubsetSum encOrderList := by
@@ -1165,11 +851,6 @@ private theorem computableInPolyTime_subsetSumToOrders :
       encSubsetSum encBool :=
     (bool_not.comp (binary_pos.comp (encSubsetSum_target_polyTime id'))).of_enc_eq fun x =>
       congrArg encBool (by by_cases h : x.target = 0 <;> simp [h, Nat.pos_iff_ne_zero])
-  have hhead : ComputableInPolyTime
-      (fun x : SubsetSumInstance => (⟨(x.target : ℚ), 1 / 2, [[(0, true)]], []⟩ : CompoundOrder))
-      encSubsetSum encCompoundOrder :=
-    encCompoundOrder_mk_polyTime (rat_natCast.comp (encSubsetSum_target_polyTime id'))
-      (const (1 / 2 : ℚ)) (const [[(0, true)]]) (const [])
   have hpos : ComputableInPolyTime
       (fun x : SubsetSumInstance => x.numbers.filter fun a => decide (0 < a))
       encSubsetSum (encList encNat) :=
@@ -1178,20 +859,17 @@ private theorem computableInPolyTime_subsetSumToOrders :
       (fun x : SubsetSumInstance =>
         (x.numbers.filter fun a => decide (0 < a)).map fun (a : ℕ) =>
           (⟨-((a : ℚ)), 1 / 2, [[(0, true)]], []⟩ : CompoundOrder))
-      encSubsetSum encOrderList := by
-    apply mapWithInput hpos
-    exact encCompoundOrder_mk_polyTime (rat_neg.comp (rat_natCast.comp (snd _ _)))
-      (const (1 / 2 : ℚ)) (const [[(0, true)]]) (const [])
-  have helse : ComputableInPolyTime
-      (fun x : SubsetSumInstance =>
-        ⟨(x.target : ℚ), 1 / 2, [[(0, true)]], []⟩ ::
-          (x.numbers.filter fun a => decide (0 < a)).map fun (a : ℕ) =>
-            ⟨-((a : ℚ)), 1 / 2, [[(0, true)]], []⟩)
       encSubsetSum encOrderList :=
-    (ComputableInPolyTime.cons encCompoundOrder).comp (hhead.prod htail)
+    mapWithInput hpos (by fun_prop)
   exact (ite' hzero
-      (const [⟨1, 1 / 2, [[(0, true)]], []⟩, ⟨-1, 1 / 2, [[(0, true)]], []⟩]) helse).of_enc_eq
-    fun x => by simp [subsetSumToOrders]
+      (const (encOut := encOrderList)
+        [⟨1, 1 / 2, [[(0, true)]], []⟩, ⟨-1, 1 / 2, [[(0, true)]], []⟩])
+      (by fun_prop : ComputableInPolyTime
+        (fun x : SubsetSumInstance =>
+          (⟨(x.target : ℚ), 1 / 2, [[(0, true)]], []⟩ : CompoundOrder) ::
+            (x.numbers.filter fun a => decide (0 < a)).map fun (a : ℕ) =>
+              ⟨-((a : ℚ)), 1 / 2, [[(0, true)]], []⟩)
+        encSubsetSum encOrderList)).of_enc_eq fun x => by simp [subsetSumToOrders]
 
 /-- Polynomial-time many-one reduction `SubsetSum ≤ₚ LogBoundedIndivisibleOrderMatching C c`
 using a single base event `X₀`, valid for every nontrivial bound `2 ≤ C * 2 ^ c`
@@ -1234,25 +912,18 @@ private theorem computableInPolyTime_sigmaTwoVerifier :
       (fun x : List CompoundOrder × List Bool => (encOrderList x.1).length)
       (encProd encOrderList encBits) encUnary :=
     (encoding_length encOrderList).comp (fst _ _)
-  have hw₁ : ComputableInPolyTime
-      (fun x : List CompoundOrder × List Bool => x.2.take (encOrderList x.1).length)
-      (encProd encOrderList encBits) encBits :=
-    bitsTakeWithInput (snd _ _) hL
-  have hw₂ : ComputableInPolyTime
-      (fun x : List CompoundOrder × List Bool => x.2.drop (encOrderList x.1).length)
-      (encProd encOrderList encBits) encBits :=
-    bitsDropWithInput (snd _ _) hL
+  have hw₁ := bitsTakeWithInput (snd encOrderList encBits) hL
+  have hw₂ := bitsDropWithInput (snd encOrderList encBits) hL
   have hdef : sigmaTwoVerifier = fun x =>
       (List.range x.1.length).any (fun i => (x.2.take (encOrderList x.1).length).getD i false) &&
         decide (0 ≤ scaledAuctioneerPayoff x.1 (x.2.take (encOrderList x.1).length)
           (orderAssignment x.1 (x.2.drop (encOrderList x.1).length))) := rfl
   rw [hdef]
-  apply bool_and'
-  · apply anyWithInput (range.comp ((length_list encCompoundOrder).comp (fst _ _)))
-    exact bitsGetDWithInput (hw₁.comp (fst _ _)) (snd _ _) false
-  · exact intBin_le' (const 0)
+  exact bool_and'
+    (anyWithInput (by fun_prop) (bitsGetDWithInput (hw₁.comp (fst _ _)) (snd _ _) false))
+    (intBin_le' (const 0)
       (computableInPolyTime_scaledAuctioneerPayoff_orderAssignment.comp
-        (((fst _ _).prod hw₁).prod hw₂))
+        (((fst _ _).prod hw₁).prod hw₂)))
 
 /-- **General indivisible compound order matching belongs to `Σ₂ᵖ`**
 [PennockSami2007, Theorem 26.7(ii), p. 661]. -/
@@ -1263,7 +934,7 @@ theorem IndivisibleOrderMatching_mem_SigmaP_two :
   set L := (encOrderList O).length
   simp only [IndivisibleOrderMatching, Set.mem_ofPred_eq, List.map_cons, List.map_nil,
     Polynomial.eval_X, alternation_true_cons, alternation_false_cons, alternation_nil,
-    List.append_nil]
+    List.append_nil, hasIndivisibleMatch_iff_exists_mask]
   have hv (w₁ w₂ : List Bool) (hw₁ : w₁.length = L) :
       sigmaTwoVerifier (O, w₁ ++ w₂) = true ↔
         (List.range O.length).any (fun i => w₁.getD i false) = true ∧
@@ -1271,39 +942,28 @@ theorem IndivisibleOrderMatching_mem_SigmaP_two :
     have htake : (w₁ ++ w₂).take (encOrderList O).length = w₁ := List.take_left' hw₁
     have hdrop : (w₁ ++ w₂).drop (encOrderList O).length = w₂ := List.drop_left' hw₁
     simp only [sigmaTwoVerifier, htake, hdrop, Bool.and_eq_true, decide_eq_true_eq]
+  refine exists_congr fun w₁ => and_congr_right fun hw₁_len => ?_
   constructor
-  · rintro ⟨α, h01, ⟨i₀, hi₀⟩, hpay⟩
-    obtain ⟨w₁, hw₁_len, hw₁_get⟩ := exists_mask_of_zero_one O α h01
-    refine ⟨w₁, hw₁_len, fun w₂ _ => (hv w₁ w₂ hw₁_len).mpr ⟨?_, ?_⟩⟩
-    · rw [hasOneAccepted_iff]
-      exact ⟨i₀, by rw [hw₁_get i₀, hi₀]⟩
-    · rw [scaledAuctioneerPayoff_nonneg_iff, funext hw₁_get]
-      exact hpay (orderAssignment O w₂)
-  · rintro ⟨w₁, hw₁_len, hall⟩
-    have hrep := (hv w₁ (List.replicate L false) hw₁_len).mp
-      (hall (List.replicate L false) List.length_replicate)
-    refine ⟨fun i => if w₁.getD i.val false then 1 else 0,
-      fun i => by dsimp only; split_ifs <;> simp, (hasOneAccepted_iff O w₁).mp hrep.1, fun ω => ?_⟩
+  · rintro ⟨hone, hpay⟩ w₂ _
+    exact (hv w₁ w₂ hw₁_len).mpr ⟨hone, hpay (orderAssignment O w₂)⟩
+  · intro hall
+    refine ⟨((hv w₁ (List.replicate L false) hw₁_len).mp
+      (hall (List.replicate L false) List.length_replicate)).1, fun ω => ?_⟩
     have hvars_le : (orderVars O).length ≤ L := length_orderVars_le O
     let w₂ : List Bool := (orderVars O).map ω ++ List.replicate (L - (orderVars O).length) false
     have hw₂_len : w₂.length = L := by simp [w₂]; omega
-    have hpay_w₂ := (scaledAuctioneerPayoff_nonneg_iff O w₁ (orderAssignment O w₂)).mp
-      ((hv w₁ w₂ hw₁_len).mp (hall w₂ hw₂_len)).2
-    have heq : auctioneerPayoff O (fun i => if w₁.getD i.val false then 1 else 0) ω =
-        auctioneerPayoff O (fun i => if w₁.getD i.val false then 1 else 0)
-          (orderAssignment O w₂) := by
-      refine Finset.sum_congr rfl fun i _ => ?_
-      congr 1
+    have hpay_w₂ := ((hv w₁ w₂ hw₁_len).mp (hall w₂ hw₂_len)).2
+    rw [scaledAuctioneerPayoff_nonneg_iff,
+      auctioneerPayoff_congr_orderPayoff (ω₂ := orderAssignment O w₂),
+      ← scaledAuctioneerPayoff_nonneg_iff]
+    · exact hpay_w₂
+    · intro o ho
       refine orderPayoff_congr fun v hv => ?_
-      have hvO : v ∈ orderVars O := List.mem_flatMap.mpr ⟨O[i], List.getElem_mem i.isLt, hv⟩
-      have hidx : (orderVars O).idxOf v < (orderVars O).length :=
-        List.idxOf_lt_length_iff.mpr hvO
-      have hget : orderAssignment O w₂ v = orderAssignment O ((orderVars O).map ω) v := by
-        rw [orderAssignment, orderAssignment, List.getD_eq_getElem?_getD,
-          List.getD_eq_getElem?_getD, show w₂ = (orderVars O).map ω ++ _ from rfl,
-          List.getElem?_append_left (by simp [hidx])]
-      rw [hget, orderAssignment_vars_map O ω hvO]
-    rwa [heq]
+      have hvO : v ∈ orderVars O := List.mem_flatMap.mpr ⟨o, ho, hv⟩
+      have hidx : (orderVars O).idxOf v < (orderVars O).length := List.idxOf_lt_length_iff.mpr hvO
+      rw [← orderAssignment_vars_map O ω hvO, orderAssignment, orderAssignment,
+        List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
+        show w₂ = (orderVars O).map ω ++ _ from rfl, List.getElem?_append_left (by simp [hidx])]
 
 /-! #### Base-3 Cook–Levin reduction for `Σ₂ᵖ`-hardness (Theorem 26.7(ii)) -/
 
@@ -1314,62 +974,25 @@ private def modeVar : ℕ := Nat.pair 2 0
 /-- Fresh sign-flip variable (`Nat.pair 2 1`), disjoint from all Cook–Levin `Var.index` values. -/
 private def signVar : ℕ := Nat.pair 2 1
 
-/-- Base-3 digit uniqueness for digits in `{0, 1, 2}`. -/
-private theorem base3_unique {m : ℕ} {a b : ℕ → ℕ}
-    (ha : ∀ j < m, a j ≤ 2) (hb : ∀ j < m, b j ≤ 2)
-    (heq : ∑ j ∈ range m, a j * 3 ^ j = ∑ j ∈ range m, b j * 3 ^ j) :
-    ∀ j < m, a j = b j := by
-  induction m generalizing a b with
-  | zero => intro j hj; omega
-  | succ m ih =>
-    rw [Finset.sum_range_succ', Finset.sum_range_succ'] at heq
-    have hmul : ∀ f : ℕ → ℕ, ∑ k ∈ range m, f (k + 1) * 3 ^ (k + 1) =
-        3 * ∑ k ∈ range m, f (k + 1) * 3 ^ k := fun f => by
-      rw [Finset.mul_sum]
-      exact Finset.sum_congr rfl fun k _ => by rw [Nat.pow_succ]; ring
-    rw [hmul a, hmul b, pow_zero, mul_one, mul_one] at heq
-    have ha0 : a 0 ≤ 2 := ha 0 (Nat.zero_lt_succ m)
-    have hb0 : b 0 ≤ 2 := hb 0 (Nat.zero_lt_succ m)
-    have h0 : a 0 = b 0 := by omega
-    have hrest : ∑ k ∈ range m, a (k + 1) * 3 ^ k = ∑ k ∈ range m, b (k + 1) * 3 ^ k := by omega
-    have htail := ih (fun k hk => ha (k + 1) (by omega)) (fun k hk => hb (k + 1) (by omega)) hrest
-    intro j hj
-    cases j with
-    | zero => exact h0
-    | succ k => exact htail k (by omega)
+private def sigmaOrderM (m : ℕ) : CompoundOrder :=
+  ⟨((3 ^ (m + 1) - 5 : ℕ) : ℚ), 1 / 2, [[(modeVar, false)], [(signVar, true)]], []⟩
 
-/-- Geometric series identity `2 * ∑_{j < m} 3 ^ (j + 1) = 3 ^ (m + 1) - 3`. -/
-private theorem two_mul_sum_pow_three (m : ℕ) :
-    2 * ∑ j ∈ range m, 3 ^ (j + 1) = 3 ^ (m + 1) - 3 := by
-  induction m with
-  | zero => simp
-  | succ m ih =>
-    rw [Finset.sum_range_succ, Nat.mul_add, ih]
-    have hge : 3 ≤ 3 ^ (m + 1) := by
-      calc 3 = 3 ^ 1 := by norm_num
-        _ ≤ 3 ^ (m + 1) := Nat.pow_le_pow_right (by decide) (by omega)
-    have hpow : 3 ^ (m + 1 + 1) = 3 * 3 ^ (m + 1) := by rw [Nat.pow_succ]; ring
-    omega
+private def sigmaOrderC (φ : CNF ℕ) : CompoundOrder :=
+  ⟨2, 1 / 2, [(modeVar, true), (signVar, true)] :: φ.map ((modeVar, false) :: ·), []⟩
+
+private def sigmaLitOrder (j : ℕ) (p : Bool) : CompoundOrder :=
+  ⟨-((2 * 3 ^ (j + 1) : ℕ) : ℚ), 1 / 2,
+    [[(modeVar, false), (Nat.pair 1 j, p)], [(modeVar, true), (signVar, true)]], []⟩
 
 /-- Unconditional base-3 order book gadget for `∃ u ∈ {0,1}^m, ∀ ω, (ω|_{x} = u → φ(ω) = false)`
 where `x_j = Nat.pair 1 j`, assuming `1 ≤ m` and `modeVar ∉ φ.vars`. All orders have price `1/2`
 and empty conditioning formula. -/
 private def sigmaTwoOrders (m : ℕ) (φ : CNF ℕ) : List CompoundOrder :=
-  let orderM : CompoundOrder :=
-    ⟨((3 ^ (m + 1) - 5 : ℕ) : ℚ), 1 / 2, [[(modeVar, false)], [(signVar, true)]], []⟩
-  let orderC : CompoundOrder :=
-    ⟨2, 1 / 2, [(modeVar, true), (signVar, true)] :: φ.map ((modeVar, false) :: ·), []⟩
-  let litOrders : List CompoundOrder :=
-    (List.range m).flatMap fun j =>
-      [⟨-((2 * 3 ^ (j + 1) : ℕ) : ℚ), 1 / 2,
-          [[(modeVar, false), (Nat.pair 1 j, false)], [(modeVar, true), (signVar, true)]], []⟩,
-       ⟨-((2 * 3 ^ (j + 1) : ℕ) : ℚ), 1 / 2,
-          [[(modeVar, false), (Nat.pair 1 j, true)], [(modeVar, true), (signVar, true)]], []⟩]
-  orderM :: orderC :: litOrders
+  sigmaOrderM m :: sigmaOrderC φ ::
+    (List.range m).flatMap fun j => [sigmaLitOrder j false, sigmaLitOrder j true]
 
 private theorem eval_orderC_event (φ : CNF ℕ) (ω : ℕ → Bool) :
-    CNF.eval ω ([(modeVar, true), (signVar, true)] :: φ.map ((modeVar, false) :: ·)) =
-      if ω modeVar then φ.eval ω else ω signVar := by
+    CNF.eval ω (sigmaOrderC φ).event = if ω modeVar then φ.eval ω else ω signVar := by
   have hmap : CNF.eval ω (φ.map ((modeVar, false) :: ·)) =
       if ω modeVar then φ.eval ω else true := by
     induction φ with
@@ -1377,246 +1000,180 @@ private theorem eval_orderC_event (φ : CNF ℕ) (ω : ℕ → Bool) :
     | cons cl φ ih =>
       rw [List.map_cons, CNF.eval_cons, CNF.eval_cons, Clause.eval_cons, Literal.eval_mk, ih]
       cases ω modeVar <;> simp
-  rw [CNF.eval_cons, hmap, Clause.eval_cons, Clause.eval_cons, Clause.eval_nil,
-    Literal.eval_mk, Literal.eval_mk]
+  simp only [sigmaOrderC, CNF.eval_cons, hmap, Clause.eval_cons, Clause.eval_nil, Literal.eval_mk]
   cases ω modeVar <;> simp
+
+private theorem orderPayoff_sigmaLitOrder (j : ℕ) (p : Bool) (ω : ℕ → Bool) :
+    orderPayoff (sigmaLitOrder j p) ω =
+      -(if (if ω modeVar then (ω (Nat.pair 1 j) == p) else ω signVar) then (1 : ℝ) else -1) *
+        (3 ^ (j + 1) : ℝ) := by
+  have hev :
+      CNF.eval ω [[(modeVar, false), (Nat.pair 1 j, p)], [(modeVar, true), (signVar, true)]] =
+        if ω modeVar then (ω (Nat.pair 1 j) == p) else ω signVar := by
+    cases hm : ω modeVar <;> cases p <;> simp [hm]
+  rw [sigmaLitOrder, orderPayoff_half, hev]
+  push_cast
+  ring
 
 private theorem sigmaTwoOrders_length (m : ℕ) (φ : CNF ℕ) :
     (sigmaTwoOrders m φ).length = 2 + 2 * m := by
   simp [sigmaTwoOrders, List.length_flatMap]
   omega
 
-private theorem sigmaTwoOrders_getElem (m : ℕ) (φ : CNF ℕ) :
-    (∀ h0 : 0 < (sigmaTwoOrders m φ).length,
-      (sigmaTwoOrders m φ)[0]'h0 =
-        ⟨((3 ^ (m + 1) - 5 : ℕ) : ℚ), 1 / 2, [[(modeVar, false)], [(signVar, true)]], []⟩) ∧
-    (∀ h1 : 1 < (sigmaTwoOrders m φ).length,
-      (sigmaTwoOrders m φ)[1]'h1 =
-        ⟨2, 1 / 2, [(modeVar, true), (signVar, true)] :: φ.map ((modeVar, false) :: ·), []⟩) ∧
-    (∀ j (_ : j < m) (hT : 2 + 2 * j < (sigmaTwoOrders m φ).length),
-      (sigmaTwoOrders m φ)[2 + 2 * j]'hT =
-        ⟨-((2 * 3 ^ (j + 1) : ℕ) : ℚ), 1 / 2,
-          [[(modeVar, false), (Nat.pair 1 j, false)], [(modeVar, true), (signVar, true)]], []⟩) ∧
-    (∀ j (_ : j < m) (hF : 2 + 2 * j + 1 < (sigmaTwoOrders m φ).length),
-      (sigmaTwoOrders m φ)[2 + 2 * j + 1]'hF =
-        ⟨-((2 * 3 ^ (j + 1) : ℕ) : ℚ), 1 / 2,
-          [[(modeVar, false), (Nat.pair 1 j, true)], [(modeVar, true), (signVar, true)]], []⟩) := by
-  have hflat : ∀ (k : ℕ) (j : ℕ) (hj : j < k),
-      let L : List CompoundOrder := (List.range k).flatMap fun j =>
-        [⟨-((2 * 3 ^ (j + 1) : ℕ) : ℚ), 1 / 2,
-            [[(modeVar, false), (Nat.pair 1 j, false)], [(modeVar, true), (signVar, true)]], []⟩,
-         ⟨-((2 * 3 ^ (j + 1) : ℕ) : ℚ), 1 / 2,
-            [[(modeVar, false), (Nat.pair 1 j, true)], [(modeVar, true), (signVar, true)]], []⟩]
-      L[2 * j]? = some ⟨-((2 * 3 ^ (j + 1) : ℕ) : ℚ), 1 / 2,
-          [[(modeVar, false), (Nat.pair 1 j, false)], [(modeVar, true), (signVar, true)]], []⟩ ∧
-      L[2 * j + 1]? = some ⟨-((2 * 3 ^ (j + 1) : ℕ) : ℚ), 1 / 2,
-          [[(modeVar, false), (Nat.pair 1 j, true)], [(modeVar, true), (signVar, true)]], []⟩ := by
-    intro k
-    induction k with
-    | zero => intro j hj; omega
-    | succ k ih =>
-      intro j hj
-      dsimp only
-      rw [List.range_succ, List.flatMap_append, List.flatMap_singleton]
-      set pref := (List.range k).flatMap fun j =>
-        [(⟨-((2 * 3 ^ (j + 1) : ℕ) : ℚ), 1 / 2,
-            [[(modeVar, false), (Nat.pair 1 j, false)], [(modeVar, true), (signVar, true)]], []⟩ :
-            CompoundOrder),
-         ⟨-((2 * 3 ^ (j + 1) : ℕ) : ℚ), 1 / 2,
-            [[(modeVar, false), (Nat.pair 1 j, true)], [(modeVar, true), (signVar, true)]], []⟩]
-      have hpref_len : pref.length = 2 * k := by simp [pref, List.length_flatMap]; omega
-      rcases Nat.lt_succ_iff_lt_or_eq.mp hj with hjk | rfl
-      · rw [List.getElem?_append_left (by omega), List.getElem?_append_left (by omega)]
-        exact ih j hjk
-      · rw [List.getElem?_append_right (by omega), List.getElem?_append_right (by omega), hpref_len]
-        simp [show 2 * j + 1 - 2 * j = 1 by omega]
-  let litList : List CompoundOrder := (List.range m).flatMap fun j =>
-    [⟨-((2 * 3 ^ (j + 1) : ℕ) : ℚ), 1 / 2,
-        [[(modeVar, false), (Nat.pair 1 j, false)], [(modeVar, true), (signVar, true)]], []⟩,
-     ⟨-((2 * 3 ^ (j + 1) : ℕ) : ℚ), 1 / 2,
-        [[(modeVar, false), (Nat.pair 1 j, true)], [(modeVar, true), (signVar, true)]], []⟩]
-  refine ⟨fun _ => rfl, fun _ => rfl, fun j hj hT => ?_, fun j hj hF => ?_⟩
-  · have h1 := (hflat m j hj).1
-    have h2 : (sigmaTwoOrders m φ)[2 + 2 * j]? = some ((sigmaTwoOrders m φ)[2 + 2 * j]'hT) :=
-      List.getElem?_eq_getElem hT
-    have hidx : (sigmaTwoOrders m φ)[2 + 2 * j]? = litList[2 * j]? := by
-      simp only [sigmaTwoOrders, litList, show 2 + 2 * j = (2 * j + 1) + 1 by omega,
-        List.getElem?_cons_succ]
-    exact Option.some.inj (h2.symm.trans (hidx.trans h1))
-  · have h1 := (hflat m j hj).2
-    have h2 : (sigmaTwoOrders m φ)[2 + 2 * j + 1]? =
-        some ((sigmaTwoOrders m φ)[2 + 2 * j + 1]'hF) := List.getElem?_eq_getElem hF
-    have hidx : (sigmaTwoOrders m φ)[2 + 2 * j + 1]? = litList[2 * j + 1]? := by
-      simp only [sigmaTwoOrders, litList, show 2 + 2 * j + 1 = ((2 * j + 1) + 1) + 1 by omega,
-        List.getElem?_cons_succ]
-    exact Option.some.inj (h2.symm.trans (hidx.trans h1))
+/-- Structured index equivalence `Bool ⊕ (Fin m × Bool) ≃ Fin (2 + 2 * m)` pairing `.inl false`
+with `orderM`, `.inl true` with `orderC`, and `.inr (j, p)` with `sigmaLitOrder j p`. -/
+private def sigmaIdxEquiv (m : ℕ) : (Bool ⊕ (Fin m × Bool)) ≃ Fin (2 + 2 * m) where
+  toFun
+    | .inl false => ⟨0, by omega⟩
+    | .inl true => ⟨1, by omega⟩
+    | .inr (j, p) =>
+      ⟨2 + 2 * j.val + p.toNat, by
+        cases p <;> simp only [Bool.toNat_false, Bool.toNat_true] <;> omega⟩
+  invFun i :=
+    if h0 : i.val = 0 then .inl false
+    else if h1 : i.val = 1 then .inl true
+    else .inr (⟨(i.val - 2) / 2, by omega⟩, decide ((i.val - 2) % 2 = 1))
+  left_inv
+    | .inl false => rfl
+    | .inl true => rfl
+    | .inr (j, p) => by cases p <;> (simp [Fin.ext_iff]; omega)
+  right_inv i := by
+    ext
+    dsimp only
+    split_ifs with h0 h1
+    · exact h0.symm
+    · exact h1.symm
+    · dsimp only
+      cases hp : decide ((i.val - 2) % 2 = 1) <;> simp only [decide_eq_false_iff_not,
+        decide_eq_true_eq] at hp <;> simp [Bool.toNat] <;> omega
 
-private theorem sum_fin_two_add_two_mul {m : ℕ} (f : Fin (2 + 2 * m) → ℝ) :
-    ∑ i : Fin (2 + 2 * m), f i =
-      f ⟨0, by omega⟩ + f ⟨1, by omega⟩ +
-        ∑ j : Fin m, (f ⟨2 + 2 * j.val, by omega⟩ + f ⟨2 + 2 * j.val + 1, by omega⟩) := by
-  induction m with
-  | zero =>
-    simp [Fin.sum_univ_two]
-  | succ m ih =>
-    have hsplit : ∑ i : Fin (2 + 2 * (m + 1)), f i =
-        (∑ i : Fin (2 + 2 * m), f ⟨i.val, by omega⟩) +
-          f ⟨2 + 2 * m, by omega⟩ + f ⟨2 + 2 * m + 1, by omega⟩ := by
-      let e : Fin (2 + 2 * m + 1 + 1) ≃ Fin (2 + 2 * (m + 1)) :=
-        (Fin.castOrderIso (by omega)).toEquiv
-      rw [← Equiv.sum_comp e f, Fin.sum_univ_castSucc, Fin.sum_univ_castSucc]
-      rfl
-    rw [hsplit, ih (fun i => f ⟨i.val, by omega⟩), Fin.sum_univ_castSucc]
-    simp only [Fin.val_castSucc, Fin.val_last]
-    ring
+private abbrev sigmaEquiv (m : ℕ) (φ : CNF ℕ) :
+    (Bool ⊕ (Fin m × Bool)) ≃ Fin (sigmaTwoOrders m φ).length :=
+  (sigmaIdxEquiv m).trans (finCongr (sigmaTwoOrders_length m φ).symm)
+
+private theorem sigmaTwoOrders_getElem_equiv (m : ℕ) (φ : CNF ℕ) (x : Bool ⊕ (Fin m × Bool)) :
+    (sigmaTwoOrders m φ)[sigmaEquiv m φ x] =
+      match x with
+      | .inl false => sigmaOrderM m
+      | .inl true => sigmaOrderC φ
+      | .inr (j, p) => sigmaLitOrder j p := by
+  rcases x with (_ | _) | ⟨j, p⟩
+  · rfl
+  · rfl
+  · apply Option.some.inj
+    rw [Fin.getElem_fin, ← List.getElem?_eq_getElem]
+    have hidx : (sigmaEquiv m φ (.inr (j, p)) : ℕ) = (2 * j.val + p.toNat) + 1 + 1 := by
+      simp only [sigmaEquiv, sigmaIdxEquiv, Equiv.trans_apply, Equiv.coe_fn_mk, finCongr_apply,
+        Fin.val_cast]
+      omega
+    rw [hidx, sigmaTwoOrders, List.getElem?_cons_succ, List.getElem?_cons_succ]
+    clear hidx
+    obtain ⟨j, hj⟩ := j
+    dsimp only
+    induction m with
+    | zero => omega
+    | succ m ih =>
+      rw [List.range_succ, List.flatMap_append, List.flatMap_singleton]
+      have hlen :
+          ((List.range m).flatMap fun i => [sigmaLitOrder i false, sigmaLitOrder i true]).length =
+            2 * m := by
+        simp [List.length_flatMap]; omega
+      rcases Nat.lt_succ_iff_lt_or_eq.mp hj with hjm | rfl
+      · rw [List.getElem?_append_left (by
+          rw [hlen]; cases p <;> simp only [Bool.toNat_false, Bool.toNat_true] <;> omega)]
+        exact ih hjm
+      · rw [List.getElem?_append_right (by omega), hlen]
+        cases p <;> simp [show 2 * j + 1 - 2 * j = 1 by omega]
 
 private theorem sigmaTwoOrders_S_eq {m : ℕ} (hm : 1 ≤ m) :
     ((3 ^ (m + 1) - 5 : ℕ) : ℝ) / 2 = (∑ j : Fin m, (3 ^ (j.val + 1) : ℝ)) - 1 := by
-  have hgeo := two_mul_sum_pow_three m
-  have h3 : 5 ≤ 3 ^ (m + 1) := by
-    calc 5 ≤ 3 ^ 2 := by norm_num
-      _ ≤ 3 ^ (m + 1) := Nat.pow_le_pow_right (by decide) (by omega)
-  have hS_cast : (∑ j : Fin m, (3 ^ (j.val + 1) : ℝ)) =
-      ((∑ j ∈ range m, 3 ^ (j + 1) : ℕ) : ℝ) := by
-    rw [Fin.sum_univ_eq_sum_range (fun j => (3 : ℝ) ^ (j + 1))]
+  induction m, hm using Nat.le_induction with
+  | base => norm_num
+  | succ m hm ih =>
+    have h5 : 5 ≤ 3 ^ (m + 1) := by
+      calc 5 ≤ 3 ^ 2 := by norm_num
+        _ ≤ 3 ^ (m + 1) := Nat.pow_le_pow_right (by decide) (by omega)
+    have hstep : 3 ^ (m + 1 + 1) - 5 = (3 ^ (m + 1) - 5) + 2 * 3 ^ (m + 1) := by
+      have : 3 ^ (m + 1 + 1) = 3 * 3 ^ (m + 1) := by rw [Nat.pow_succ]; ring
+      omega
+    rw [hstep, Fin.sum_univ_castSucc]
+    simp only [Fin.val_castSucc, Fin.val_last]
     push_cast
-    rfl
-  have hgeoR : (2 : ℝ) * (∑ j : Fin m, (3 ^ (j.val + 1) : ℝ)) = (3 ^ (m + 1) : ℝ) - 3 := by
-    rw [hS_cast]
-    have h3' : 3 ≤ 3 ^ (m + 1) := by omega
-    have : ((2 * ∑ j ∈ range m, 3 ^ (j + 1) : ℕ) : ℝ) = ((3 ^ (m + 1) - 3 : ℕ) : ℝ) := by
-      exact_mod_cast hgeo
-    rw [Nat.cast_mul, Nat.cast_ofNat, Nat.cast_sub h3'] at this
-    simpa using this
-  rw [Nat.cast_sub h3]
-  push_cast
-  linarith
+    linarith
 
-private theorem sigmaTwoOrders_payoff_decomp (m : ℕ) (φ : CNF ℕ)
-    (α : Fin (sigmaTwoOrders m φ).length → ℝ) (ω : ℕ → Bool) :
-    let hlen := sigmaTwoOrders_length m φ
-    auctioneerPayoff (sigmaTwoOrders m φ) α ω =
-      -(α ⟨0, by omega⟩) * orderPayoff ((sigmaTwoOrders m φ)[0]'(by omega)) ω +
-        -(α ⟨1, by omega⟩) * orderPayoff ((sigmaTwoOrders m φ)[1]'(by omega)) ω +
-        ∑ j : Fin m,
-          (-(α ⟨2 + 2 * j.val, by omega⟩) *
-              orderPayoff ((sigmaTwoOrders m φ)[2 + 2 * j.val]'(by omega)) ω +
-            -(α ⟨2 + 2 * j.val + 1, by omega⟩) *
-              orderPayoff ((sigmaTwoOrders m φ)[2 + 2 * j.val + 1]'(by omega)) ω) := by
-  intro hlen
-  have hsum : auctioneerPayoff (sigmaTwoOrders m φ) α ω =
-      ∑ i : Fin (2 + 2 * m),
-        -(α (i.cast hlen.symm)) * orderPayoff (sigmaTwoOrders m φ)[(i.cast hlen.symm)] ω := by
-    rw [auctioneerPayoff]
-    exact (Equiv.sum_comp (Fin.castOrderIso hlen.symm).toEquiv _).symm
-  rw [hsum, sum_fin_two_add_two_mul]
-  simp only [Fin.cast_mk, Fin.getElem_fin]
+/-- Canonical acceptance indicator for bit vector `u : Fin m → Bool`: accepts `orderM`, `orderC`,
+and for each `j` the literal order `sigmaLitOrder j !(u j)` (i.e., `p ≠ u j`). -/
+private def sigmaAccept {m : ℕ} (u : Fin m → Bool) : Bool ⊕ (Fin m × Bool) → Bool
+  | .inl _ => true
+  | .inr (j, p) => u j != p
 
 private theorem sigmaTwoOrders_payoff_modeFalse {m : ℕ} (hm : 1 ≤ m) (φ : CNF ℕ)
-    (α : Fin (sigmaTwoOrders m φ).length → ℝ) (ω : ℕ → Bool) (hg : ω modeVar = false) :
-    let hlen := sigmaTwoOrders_length m φ
-    let S : ℝ := ∑ j : Fin m, (3 ^ (j.val + 1) : ℝ)
-    auctioneerPayoff (sigmaTwoOrders m φ) α ω =
+    (b : Bool ⊕ (Fin m × Bool) → Bool) (ω : ℕ → Bool) (hg : ω modeVar = false) :
+    (∑ x : Bool ⊕ (Fin m × Bool),
+        if b x then -orderPayoff (sigmaTwoOrders m φ)[sigmaEquiv m φ x] ω else 0) =
       (if ω signVar then (1 : ℝ) else -1) *
-        ((∑ j : Fin m, (α ⟨2 + 2 * j.val, by omega⟩ + α ⟨2 + 2 * j.val + 1, by omega⟩) *
+        ((∑ j : Fin m, (((b (.inr (j, false))).toNat + (b (.inr (j, true))).toNat : ℕ) : ℝ) *
             (3 ^ (j.val + 1) : ℝ)) -
-          α ⟨0, by omega⟩ * (S - 1) - α ⟨1, by omega⟩) := by
-  intro hlen S
-  have hS_eq : ((3 ^ (m + 1) - 5 : ℕ) : ℝ) / 2 = S - 1 := sigmaTwoOrders_S_eq hm
-  have hget := sigmaTwoOrders_getElem m φ
-  rw [sigmaTwoOrders_payoff_decomp]
-  have hM : -(α ⟨0, by omega⟩) * orderPayoff ((sigmaTwoOrders m φ)[0]'(by omega)) ω =
-      -(if ω signVar then (1 : ℝ) else -1) * (α ⟨0, by omega⟩ * (S - 1)) := by
-    rw [hget.1 (by omega)]
-    have hev : CNF.eval ω [[(modeVar, false)], [(signVar, true)]] = ω signVar := by
-      simp [hg]
-    simp only [orderPayoff, CNF.eval_nil, ↓reduceIte, hev, Rat.cast_natCast, Rat.cast_div,
-      Rat.cast_one, Rat.cast_ofNat]
-    rw [← hS_eq]
-    cases ω signVar <;> simp only [↓reduceIte, Bool.false_eq_true] <;> ring
-  have hC : -(α ⟨1, by omega⟩) * orderPayoff ((sigmaTwoOrders m φ)[1]'(by omega)) ω =
-      -(if ω signVar then (1 : ℝ) else -1) * α ⟨1, by omega⟩ := by
-    rw [hget.2.1 (by omega)]
-    simp only [orderPayoff, CNF.eval_nil, ↓reduceIte, eval_orderC_event, hg, Bool.false_eq_true,
-      Rat.cast_ofNat, Rat.cast_div, Rat.cast_one]
-    cases ω signVar <;> (simp only [↓reduceIte, Bool.false_eq_true]; ring)
-  have hTF (j : Fin m) :
-      -(α ⟨2 + 2 * j.val, by omega⟩) *
-          orderPayoff ((sigmaTwoOrders m φ)[2 + 2 * j.val]'(by omega)) ω +
-        -(α ⟨2 + 2 * j.val + 1, by omega⟩) *
-          orderPayoff ((sigmaTwoOrders m φ)[2 + 2 * j.val + 1]'(by omega)) ω =
-        (if ω signVar then (1 : ℝ) else -1) *
-          ((α ⟨2 + 2 * j.val, by omega⟩ + α ⟨2 + 2 * j.val + 1, by omega⟩) *
-            (3 ^ (j.val + 1) : ℝ)) := by
-    rw [hget.2.2.1 j.val j.isLt (by omega), hget.2.2.2 j.val j.isLt (by omega)]
-    have hevT : CNF.eval ω [[(modeVar, false), (Nat.pair 1 j.val, false)],
-        [(modeVar, true), (signVar, true)]] = ω signVar := by
-      simp [hg]
-    have hevF : CNF.eval ω [[(modeVar, false), (Nat.pair 1 j.val, true)],
-        [(modeVar, true), (signVar, true)]] = ω signVar := by
-      simp [hg]
-    simp only [orderPayoff, CNF.eval_nil, ↓reduceIte, hevT, hevF, Rat.cast_neg,
-      Nat.cast_mul, Nat.cast_ofNat, Nat.cast_pow, Rat.cast_div, Rat.cast_one]
-    cases ω signVar <;> (simp only [↓reduceIte, Bool.false_eq_true]; push_cast; ring)
-  rw [hM, hC]
-  simp_rw [hTF]
-  rw [← Finset.mul_sum]
+          ((b (.inl false)).toNat : ℝ) * ((∑ j : Fin m, (3 ^ (j.val + 1) : ℝ)) - 1) -
+          ((b (.inl true)).toNat : ℝ)) := by
+  have hS := sigmaTwoOrders_S_eq hm
+  have hite (p : Bool) (c : ℝ) : (if p then c else 0) = (p.toNat : ℝ) * c := by cases p <;> simp
+  have hM : -orderPayoff (sigmaOrderM m) ω =
+      -(if ω signVar then (1 : ℝ) else -1) * ((∑ j : Fin m, (3 ^ (j.val + 1) : ℝ)) - 1) := by
+    rw [sigmaOrderM, orderPayoff_half, show CNF.eval ω [[(modeVar, false)], [(signVar, true)]] =
+      ω signVar by simp [hg], Rat.cast_natCast, hS]
+    ring
+  have hC : -orderPayoff (sigmaOrderC φ) ω = -(if ω signVar then (1 : ℝ) else -1) := by
+    have hevC := eval_orderC_event φ ω
+    simp only [sigmaOrderC, hg, Bool.false_eq_true, ↓reduceIte] at hevC
+    rw [sigmaOrderC, orderPayoff_half, hevC]
+    norm_num
+  simp only [Fintype.sum_sum_type, Fintype.sum_bool, Fintype.sum_prod_type,
+    sigmaTwoOrders_getElem_equiv, hM, hC, orderPayoff_sigmaLitOrder, hg, Bool.false_eq_true,
+    ↓reduceIte, neg_mul, neg_neg, hite]
+  have htail (j : Fin m) :
+      ((b (.inr (j, true))).toNat : ℝ) *
+          ((if ω signVar then (1 : ℝ) else -1) * (3 ^ (j.val + 1) : ℝ)) +
+        ((b (.inr (j, false))).toNat : ℝ) *
+          ((if ω signVar then (1 : ℝ) else -1) * (3 ^ (j.val + 1) : ℝ)) =
+      (if ω signVar then (1 : ℝ) else -1) *
+        ((((b (.inr (j, false))).toNat + (b (.inr (j, true))).toNat : ℕ) : ℝ) *
+          (3 ^ (j.val + 1) : ℝ)) := by
+    push_cast; ring
+  rw [Finset.sum_congr rfl fun j _ => htail j, ← Finset.mul_sum]
   ring
 
 private theorem sigmaTwoOrders_payoff_modeTrue {m : ℕ} (hm : 1 ≤ m) (φ : CNF ℕ)
-    (α : Fin (sigmaTwoOrders m φ).length → ℝ) (ω : ℕ → Bool) (hg : ω modeVar = true)
-    (hM1 : α ⟨0, by rw [sigmaTwoOrders_length]; omega⟩ = 1)
-    (hC1 : α ⟨1, by rw [sigmaTwoOrders_length]; omega⟩ = 1)
-    (u : Fin m → Bool)
-    (hT_eq : ∀ j : Fin m, α ⟨2 + 2 * j.val, by rw [sigmaTwoOrders_length]; omega⟩ =
-      if u j then 1 else 0)
-    (hF_eq : ∀ j : Fin m, α ⟨2 + 2 * j.val + 1, by rw [sigmaTwoOrders_length]; omega⟩ =
-      if u j then 0 else 1) :
-    auctioneerPayoff (sigmaTwoOrders m φ) α ω =
+    (u : Fin m → Bool) (ω : ℕ → Bool) (hg : ω modeVar = true) :
+    (∑ x : Bool ⊕ (Fin m × Bool),
+        if sigmaAccept u x then -orderPayoff (sigmaTwoOrders m φ)[sigmaEquiv m φ x] ω else 0) =
       (2 * ∑ j : Fin m, if ω (Nat.pair 1 j.val) ≠ u j then (3 ^ (j.val + 1) : ℝ) else 0) +
         (if φ.eval ω then (-2 : ℝ) else 0) := by
-  have hlen := sigmaTwoOrders_length m φ
-  set S : ℝ := ∑ j : Fin m, (3 ^ (j.val + 1) : ℝ)
-  have hS_eq : ((3 ^ (m + 1) - 5 : ℕ) : ℝ) / 2 = S - 1 := sigmaTwoOrders_S_eq hm
-  have hget := sigmaTwoOrders_getElem m φ
-  rw [sigmaTwoOrders_payoff_decomp]
-  have hM : -(α ⟨0, by omega⟩) * orderPayoff ((sigmaTwoOrders m φ)[0]'(by omega)) ω = S - 1 := by
-    rw [hM1, hget.1 (by omega)]
-    have hev : CNF.eval ω [[(modeVar, false)], [(signVar, true)]] = false := by
-      simp [hg]
-    simp only [orderPayoff, CNF.eval_nil, ↓reduceIte, hev, Bool.false_eq_true, Rat.cast_natCast,
-      Rat.cast_div, Rat.cast_one, Rat.cast_ofNat]
-    linarith [hS_eq]
-  have hC : -(α ⟨1, by omega⟩) * orderPayoff ((sigmaTwoOrders m φ)[1]'(by omega)) ω =
-      if φ.eval ω then (-1 : ℝ) else 1 := by
-    rw [hC1, hget.2.1 (by omega)]
-    simp only [orderPayoff, CNF.eval_nil, ↓reduceIte, eval_orderC_event, hg,
-      Rat.cast_ofNat, Rat.cast_div, Rat.cast_one]
-    cases φ.eval ω <;> (simp only [↓reduceIte, Bool.false_eq_true]; norm_num)
-  have hTF (j : Fin m) :
-      -(α ⟨2 + 2 * j.val, by omega⟩) *
-          orderPayoff ((sigmaTwoOrders m φ)[2 + 2 * j.val]'(by omega)) ω +
-        -(α ⟨2 + 2 * j.val + 1, by omega⟩) *
-          orderPayoff ((sigmaTwoOrders m φ)[2 + 2 * j.val + 1]'(by omega)) ω =
-        -(3 ^ (j.val + 1) : ℝ) +
-          2 * (if ω (Nat.pair 1 j.val) ≠ u j then (3 ^ (j.val + 1) : ℝ) else 0) := by
-    rw [hT_eq j, hF_eq j, hget.2.2.1 j.val j.isLt (by omega), hget.2.2.2 j.val j.isLt (by omega)]
-    have hevT : CNF.eval ω [[(modeVar, false), (Nat.pair 1 j.val, false)],
-        [(modeVar, true), (signVar, true)]] = !(ω (Nat.pair 1 j.val)) := by
-      simp [hg]
-    have hevF : CNF.eval ω [[(modeVar, false), (Nat.pair 1 j.val, true)],
-        [(modeVar, true), (signVar, true)]] = ω (Nat.pair 1 j.val) := by
-      simp [hg]
-    simp only [orderPayoff, CNF.eval_nil, ↓reduceIte, hevT, hevF, Rat.cast_neg,
-      Nat.cast_mul, Nat.cast_ofNat, Nat.cast_pow, Rat.cast_div, Rat.cast_one]
+  have hS := sigmaTwoOrders_S_eq hm
+  have hM : -orderPayoff (sigmaOrderM m) ω = (∑ j : Fin m, (3 ^ (j.val + 1) : ℝ)) - 1 := by
+    rw [sigmaOrderM, orderPayoff_half, show CNF.eval ω [[(modeVar, false)], [(signVar, true)]] =
+      false by simp [hg], Rat.cast_natCast, hS]
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    ring
+  have hC : -orderPayoff (sigmaOrderC φ) ω = if φ.eval ω then (-1 : ℝ) else 1 := by
+    have hevC := eval_orderC_event φ ω
+    simp only [sigmaOrderC, hg, ↓reduceIte] at hevC
+    rw [sigmaOrderC, orderPayoff_half, hevC]
+    cases φ.eval ω <;> norm_num
+  have hpair (j : Fin m) :
+      (if u j != true then -orderPayoff (sigmaLitOrder j true) ω else 0) +
+        (if u j != false then -orderPayoff (sigmaLitOrder j false) ω else 0) =
+      -(3 ^ (j.val + 1) : ℝ) +
+        2 * (if ω (Nat.pair 1 j.val) ≠ u j then (3 ^ (j.val + 1) : ℝ) else 0) := by
+    simp only [orderPayoff_sigmaLitOrder, hg, ↓reduceIte, neg_mul, neg_neg]
     cases u j <;> cases ω (Nat.pair 1 j.val) <;>
-      (simp only [Bool.not_true, Bool.not_false, ↓reduceIte, Bool.false_eq_true, ne_eq,
-        not_true_eq_false, not_false_eq_true, Bool.true_eq_false]; push_cast; ring)
+      (simp only [bne_self_eq_false, bne_iff_ne, ne_eq, Bool.false_eq_true, not_false_eq_true,
+        not_true_eq_false, Bool.true_eq_false, beq_self_eq_true, beq_iff_eq, ↓reduceIte]; ring)
+  simp only [Fintype.sum_sum_type, Fintype.sum_bool, Fintype.sum_prod_type, sigmaAccept, ↓reduceIte,
+    sigmaTwoOrders_getElem_equiv]
   rw [hM, hC]
-  simp_rw [hTF]
+  simp_rw [hpair]
   rw [Finset.sum_add_distrib, Finset.sum_neg_distrib, ← Finset.mul_sum]
-  change (S - 1) + (if φ.eval ω then (-1 : ℝ) else 1) +
-      (-S + 2 * ∑ j : Fin m, if ω (Nat.pair 1 j.val) ≠ u j then (3 ^ (j.val + 1) : ℝ) else 0) = _
   cases φ.eval ω <;> (simp only [↓reduceIte, Bool.false_eq_true]; ring)
 
 private theorem sigmaTwoOrders_mem_iff {m : ℕ} (hm : 1 ≤ m) {φ : CNF ℕ}
@@ -1624,289 +1181,142 @@ private theorem sigmaTwoOrders_mem_iff {m : ℕ} (hm : 1 ≤ m) {φ : CNF ℕ}
     sigmaTwoOrders m φ ∈ IndivisibleOrderMatching ↔
       ∃ u : List Bool, u.length = m ∧
         ∀ ω : ℕ → Bool, (∀ j < m, ω (Nat.pair 1 j) = u.getD j false) → φ.eval ω = false := by
-  have hlen := sigmaTwoOrders_length m φ
-  rw [IndivisibleOrderMatching, Set.mem_ofPred_eq]
+  rw [IndivisibleOrderMatching, Set.mem_ofPred_eq,
+    hasIndivisibleMatch_iff_exists_bool (sigmaEquiv m φ)]
   constructor
-  · rintro ⟨α, h01, ⟨i₀, hi₀⟩, hpay⟩
+  · rintro ⟨b, ⟨x₀, hx₀⟩, hpay⟩
     -- Mode A (`ω modeVar = false`, `ω signVar = true` and `false`) forces the base-3 equation.
     have hModeT := hpay (fun v => decide (v = signVar))
     have hModeF := hpay (fun _ => false)
-    have hne_ms : modeVar ≠ signVar := by
-      simp only [modeVar, signVar, ne_eq, Nat.pair_eq_pair]
-      omega
-    rw [sigmaTwoOrders_payoff_modeFalse hm φ α _ (by simp [hne_ms])] at hModeT
-    rw [sigmaTwoOrders_payoff_modeFalse hm φ α _ rfl] at hModeF
+    rw [sigmaTwoOrders_payoff_modeFalse hm φ b _
+      (by simp only [modeVar, signVar, decide_eq_false_iff_not, Nat.pair_eq_pair]; omega)] at hModeT
+    rw [sigmaTwoOrders_payoff_modeFalse hm φ b _ rfl] at hModeF
     simp only [decide_true, ↓reduceIte, Bool.false_eq_true] at hModeT hModeF
-    set S : ℝ := ∑ j : Fin m, (3 ^ (j.val + 1) : ℝ)
-    have heqR : (∑ j : Fin m, (α ⟨2 + 2 * j.val, by omega⟩ + α ⟨2 + 2 * j.val + 1, by omega⟩) *
-          (3 ^ (j.val + 1) : ℝ)) = α ⟨0, by omega⟩ * (S - 1) + α ⟨1, by omega⟩ := by linarith
-    -- Convert to natural numbers via `0/1` indicators.
-    let aM : ℕ := if α ⟨0, by omega⟩ = 1 then 1 else 0
-    let aC : ℕ := if α ⟨1, by omega⟩ = 1 then 1 else 0
-    let aT : ℕ → ℕ := fun j => if h : j < m then if α ⟨2 + 2 * j, by omega⟩ = 1 then 1 else 0 else 0
-    let aF : ℕ → ℕ := fun j =>
-      if h : j < m then if α ⟨2 + 2 * j + 1, by omega⟩ = 1 then 1 else 0 else 0
-    have hαM_cast : α ⟨0, by omega⟩ = (aM : ℝ) := by
-      rcases h01 ⟨0, by omega⟩ with h | h <;> simp [aM, h]
-    have hαC_cast : α ⟨1, by omega⟩ = (aC : ℝ) := by
-      rcases h01 ⟨1, by omega⟩ with h | h <;> simp [aC, h]
-    have hαT_cast (j : Fin m) : α ⟨2 + 2 * j.val, by omega⟩ = (aT j.val : ℝ) := by
-      rcases h01 ⟨2 + 2 * j.val, by omega⟩ with h | h <;> simp [aT, j.isLt, h]
-    have hαF_cast (j : Fin m) : α ⟨2 + 2 * j.val + 1, by omega⟩ = (aF j.val : ℝ) := by
-      rcases h01 ⟨2 + 2 * j.val + 1, by omega⟩ with h | h <;> simp [aF, j.isLt, h]
-    have heqN : aM + ∑ j ∈ range m, (aT j + aF j) * 3 ^ (j + 1) =
-        aC + aM * ∑ j ∈ range m, 3 ^ (j + 1) := by
-      have hR : ((aM + ∑ j ∈ range m, (aT j + aF j) * 3 ^ (j + 1) : ℕ) : ℝ) =
-          ((aC + aM * ∑ j ∈ range m, 3 ^ (j + 1) : ℕ) : ℝ) := by
-        push_cast
-        have hLHS : ∑ j ∈ range m, ((aT j : ℝ) + (aF j : ℝ)) * (3 : ℝ) ^ (j + 1) =
-            ∑ j : Fin m, (α ⟨2 + 2 * j.val, by omega⟩ + α ⟨2 + 2 * j.val + 1, by omega⟩) *
-              (3 ^ (j.val + 1) : ℝ) := by
-          rw [← Fin.sum_univ_eq_sum_range (fun j => ((aT j : ℝ) + (aF j : ℝ)) * (3 : ℝ) ^ (j + 1))]
-          refine Finset.sum_congr rfl fun j _ => ?_
-          rw [hαT_cast j, hαF_cast j]
-        have hS_eq' : ∑ j ∈ range m, (3 : ℝ) ^ (j + 1) = S :=
-          (Fin.sum_univ_eq_sum_range (fun j => (3 : ℝ) ^ (j + 1)) m).symm
-        rw [hLHS, hS_eq', ← hαM_cast, ← hαC_cast]
+    let d : Fin (m + 1) → ℕ := Fin.cases (b (.inl false)).toNat
+      fun j => (b (.inr (j, false))).toNat + (b (.inr (j, true))).toNat
+    let d' : Fin (m + 1) → ℕ := Fin.cases (b (.inl true)).toNat fun _ => (b (.inl false)).toNat
+    have heqN : ∑ k : Fin (m + 1), d k * 3 ^ k.val = ∑ k : Fin (m + 1), d' k * 3 ^ k.val := by
+      have hR : ((∑ k : Fin (m + 1), d k * 3 ^ k.val : ℕ) : ℝ) =
+          ((∑ k : Fin (m + 1), d' k * 3 ^ k.val : ℕ) : ℝ) := by
+        rw [Fin.sum_univ_succ, Fin.sum_univ_succ]
+        simp only [d, d', Fin.cases_zero, Fin.cases_succ, Fin.val_zero, Fin.val_succ, pow_zero,
+          mul_one]
+        push_cast at hModeT hModeF ⊢
+        rw [← Finset.mul_sum]
         linarith
       exact_mod_cast hR
-    have haM_le : aM ≤ 1 := by dsimp [aM]; split_ifs <;> omega
-    have haC_le : aC ≤ 1 := by dsimp [aC]; split_ifs <;> omega
-    have hdiv3 : ∀ f : ℕ → ℕ, ∑ j ∈ range m, f j * 3 ^ (j + 1) =
-        3 * ∑ j ∈ range m, f j * 3 ^ j := fun f => by
-      rw [Finset.mul_sum]
-      exact Finset.sum_congr rfl fun j _ => by rw [Nat.pow_succ]; ring
-    have hS3 : ∑ j ∈ range m, 3 ^ (j + 1) = 3 * ∑ j ∈ range m, 3 ^ j := by
-      rw [Finset.mul_sum]
-      exact Finset.sum_congr rfl fun j _ => by rw [Nat.pow_succ]; ring
-    rw [hdiv3, hS3] at heqN
-    have hmul3 : aM * (3 * ∑ j ∈ range m, 3 ^ j) = 3 * (aM * ∑ j ∈ range m, 3 ^ j) := by ring
-    rw [hmul3] at heqN
-    have haMC : aM = aC := by omega
-    have hsum_eqN : ∑ j ∈ range m, (aT j + aF j) * 3 ^ j = ∑ j ∈ range m, aM * 3 ^ j := by
-      rw [← Finset.mul_sum]; omega
-    have hdigits : ∀ j < m, aT j + aF j = aM :=
-      base3_unique
-        (fun j hj => by dsimp [aT, aF]; split_ifs <;> omega)
-        (fun _ _ => by omega)
-        hsum_eqN
-    -- Cannot have `aM = 0`, because at least one order `i₀` is accepted.
-    have haM_one : aM = 1 := by
-      by_contra hne
-      have haM0 : aM = 0 := by omega
-      have haC0 : aC = 0 := by omega
-      have hα0 : ∀ i : Fin (sigmaTwoOrders m φ).length, α i = 0 := fun i => by
-        rcases lt_or_ge i.val 2 with hlt | hge
-        · have : i.val = 0 ∨ i.val = 1 := by omega
-          rcases this with h0 | h1
-          · have : i = ⟨0, by omega⟩ := Fin.ext h0
-            rw [this, hαM_cast, haM0]; simp
-          · have : i = ⟨1, by omega⟩ := Fin.ext h1
-            rw [this, hαC_cast, haC0]; simp
-        · set j := (i.val - 2) / 2
-          have hj : j < m := by omega
-          have hdj : aT j + aF j = 0 := by rw [hdigits j hj, haM0]
-          rcases Nat.even_or_odd (i.val - 2) with ⟨k, hk⟩ | ⟨k, hk⟩
-          · have hi_val : i.val = 2 + 2 * j := by omega
-            have hi_eq : i = ⟨2 + 2 * j, by omega⟩ := Fin.ext hi_val
-            rw [hi_eq, hαT_cast ⟨j, hj⟩]
-            have : aT j = 0 := by omega
-            simp [this]
-          · have hi_val : i.val = 2 + 2 * j + 1 := by omega
-            have hi_eq : i = ⟨2 + 2 * j + 1, by omega⟩ := Fin.ext hi_val
-            rw [hi_eq, hαF_cast ⟨j, hj⟩]
-            have : aF j = 0 := by omega
-            simp [this]
-      linarith [hα0 i₀]
-    have haC_one : aC = 1 := by omega
-    have hM1 : α ⟨0, by omega⟩ = 1 := by rw [hαM_cast, haM_one]; simp
-    have hC1 : α ⟨1, by omega⟩ = 1 := by rw [hαC_cast, haC_one]; simp
-    let uFn : Fin m → Bool := fun j => decide (aT j.val = 1)
-    have hT_eq (j : Fin m) : α ⟨2 + 2 * j.val, by omega⟩ = if uFn j then 1 else 0 := by
-      rw [hαT_cast j]
-      have hle : aT j.val ≤ 1 := by dsimp [aT]; split_ifs <;> omega
-      dsimp only [uFn]
-      by_cases h1 : aT j.val = 1
-      · simp [h1]
-      · have h0 : aT j.val = 0 := by omega
-        simp [h0]
-    have hF_eq (j : Fin m) : α ⟨2 + 2 * j.val + 1, by omega⟩ = if uFn j then 0 else 1 := by
-      rw [hαF_cast j]
-      have hsum1 : aT j.val + aF j.val = 1 := by rw [hdigits j.val j.isLt, haM_one]
-      have hle : aT j.val ≤ 1 := by dsimp [aT]; split_ifs <;> omega
-      dsimp only [uFn]
-      by_cases h1 : aT j.val = 1
-      · have h0 : aF j.val = 0 := by omega
-        simp [h1, h0]
-      · have h0 : aT j.val = 0 := by omega
-        have hF1 : aF j.val = 1 := by omega
-        simp [h1, hF1]
+    have hlt2 (p : Bool) : p.toNat < 2 := by cases p <;> decide
+    have hdigits (k : Fin (m + 1)) : d k = d' k :=
+      Nat.eq_of_sum_mul_pow_eq (B := 3) (e := Fin.val) Fin.val_injective.injOn
+        (fun i _ => by
+          cases i using Fin.cases with
+          | zero => exact (hlt2 _).trans (by decide)
+          | succ j =>
+            have := hlt2 (b (.inr (j, false))); have := hlt2 (b (.inr (j, true))); dsimp [d]; omega)
+        (fun i _ => by cases i using Fin.cases <;> exact (hlt2 _).trans (by decide))
+        heqN k (mem_univ k)
+    have hMC : b (.inl false) = b (.inl true) := by
+      have h0 := hdigits 0
+      cases h1 : b (.inl false) <;> cases h2 : b (.inl true) <;> simp [d, d', h1, h2] at h0 ⊢
+    have hbM : b (.inl false) = true := by
+      cases h0 : b (.inl false)
+      · exfalso
+        have hall0 : ∀ x, b x = false := by
+          rintro ((_ | _) | ⟨j, _ | _⟩)
+          · exact h0
+          · exact hMC.symm.trans h0
+          · exact (by simpa [d, d', h0] using hdigits j.succ : _ ∧ _).1
+          · exact (by simpa [d, d', h0] using hdigits j.succ : _ ∧ _).2
+        simp [hall0 x₀] at hx₀
+      · rfl
+    let uFn : Fin m → Bool := fun j => b (.inr (j, false))
+    have hb_eq : b = sigmaAccept uFn := by
+      funext x
+      rcases x with (_ | _) | ⟨j, _ | _⟩
+      · exact hbM
+      · exact hMC.symm.trans hbM
+      · simp [sigmaAccept, uFn]
+      · have hsum := hdigits j.succ
+        cases h1 : b (.inr (j, false)) <;> cases h2 : b (.inr (j, true)) <;>
+          simp [sigmaAccept, uFn, d, d', hbM, h1, h2] at hsum ⊢
+    rw [hb_eq] at hpay
     refine ⟨List.ofFn uFn, List.length_ofFn, fun ω hω => ?_⟩
-    -- Test `ω' = Function.update ω modeVar true` in Mode B.
     let ω' : ℕ → Bool := Function.update ω modeVar true
     have hModeB := hpay ω'
-    rw [sigmaTwoOrders_payoff_modeTrue hm φ α ω' (by simp [ω']) hM1 hC1 uFn hT_eq hF_eq] at hModeB
-    have hdis_zero :
-        ∑ j : Fin m, (if ω' (Nat.pair 1 j.val) ≠ uFn j then (3 ^ (j.val + 1) : ℝ) else 0) = 0 := by
-      refine Finset.sum_eq_zero fun j _ => ?_
-      have hne_g : Nat.pair 1 j.val ≠ modeVar := by
-        simp only [modeVar, ne_eq, Nat.pair_eq_pair]; omega
-      have hval : ω' (Nat.pair 1 j.val) = uFn j := by
-        simp only [ω', Function.update_of_ne hne_g]
-        have hj := hω j.val j.isLt
-        simpa [List.getD_eq_getElem?_getD, j.isLt] using hj
-      simp [hval]
-    have hφ_eq : φ.eval ω' = φ.eval ω :=
-      CNF.eval_congr fun v hv => by
-        have hne : v ≠ modeVar := fun h => hg_fresh (h ▸ hv)
-        simp [ω', Function.update_of_ne hne]
-    rw [hdis_zero, hφ_eq] at hModeB
-    cases h : φ.eval ω
-    · rfl
-    · simp [h] at hModeB; linarith
-  · rintro ⟨u, hu_len, hall⟩
+    rw [sigmaTwoOrders_payoff_modeTrue hm φ uFn ω' (by simp [ω']),
+      Finset.sum_eq_zero fun j _ => by
+        have hne : Nat.pair 1 j.val ≠ modeVar := by
+          simp only [modeVar, ne_eq, Nat.pair_eq_pair]; omega
+        have hval : ω' (Nat.pair 1 j.val) = uFn j := by
+          simpa [ω', Function.update_of_ne hne, List.getD_eq_getElem?_getD, j.isLt] using
+            hω j.val j.isLt
+        simp [hval],
+      CNF.eval_congr (τ := ω) fun v hv => by
+        simp [ω', Function.update_of_ne (show v ≠ modeVar from fun h => hg_fresh (h ▸ hv))]]
+      at hModeB
+    cases h : φ.eval ω <;> simp [h] at hModeB ⊢
+    linarith
+  · rintro ⟨u, -, hall⟩
     let uFn : Fin m → Bool := fun j => u.getD j.val false
-    let α : Fin (sigmaTwoOrders m φ).length → ℝ := fun i =>
-      if i.val = 0 then 1
-      else if i.val = 1 then 1
-      else if (i.val - 2) % 2 = 0 then
-        if h : (i.val - 2) / 2 < m then if uFn ⟨(i.val - 2) / 2, h⟩ then 1 else 0 else 0
-      else
-        if h : (i.val - 2) / 2 < m then if uFn ⟨(i.val - 2) / 2, h⟩ then 0 else 1 else 0
-    have hM1 : α ⟨0, by omega⟩ = 1 := by simp [α]
-    have hC1 : α ⟨1, by omega⟩ = 1 := by simp [α]
-    have hT_eq (j : Fin m) : α ⟨2 + 2 * j.val, by omega⟩ = if uFn j then 1 else 0 := by
-      dsimp only [α]
-      have h0 : ¬(2 + 2 * j.val = 0) := by omega
-      have h1 : ¬(2 + 2 * j.val = 1) := by omega
-      have h2 : (2 + 2 * j.val - 2) % 2 = 0 := by omega
-      have h3 : (2 + 2 * j.val - 2) / 2 < m := by omega
-      simp only [h0, h1, h2, h3, ↓reduceIte, ↓reduceDIte]
-      have hdiv : (⟨(2 + 2 * j.val - 2) / 2, h3⟩ : Fin m) = j :=
-        Fin.ext (show (2 + 2 * j.val - 2) / 2 = j.val by omega)
-      rw [hdiv]
-    have hF_eq (j : Fin m) : α ⟨2 + 2 * j.val + 1, by omega⟩ = if uFn j then 0 else 1 := by
-      dsimp only [α]
-      have h0 : ¬(2 + 2 * j.val + 1 = 0) := by omega
-      have h1 : ¬(2 + 2 * j.val + 1 = 1) := by omega
-      have h2 : ¬((2 + 2 * j.val + 1 - 2) % 2 = 0) := by omega
-      have h3 : (2 + 2 * j.val + 1 - 2) / 2 < m := by omega
-      simp only [h0, h1, h2, h3, ↓reduceIte, ↓reduceDIte]
-      have hdiv : (⟨(2 + 2 * j.val + 1 - 2) / 2, h3⟩ : Fin m) = j :=
-        Fin.ext (show (2 + 2 * j.val + 1 - 2) / 2 = j.val by omega)
-      rw [hdiv]
-    refine ⟨α, fun i => by dsimp only [α]; split_ifs <;> simp, ⟨⟨0, by omega⟩, hM1⟩, fun ω => ?_⟩
+    refine ⟨sigmaAccept uFn, ⟨.inl false, rfl⟩, fun ω => ?_⟩
     cases hg : ω modeVar
-    · rw [sigmaTwoOrders_payoff_modeFalse hm φ α ω hg, hM1, hC1]
-      have hpair (j : Fin m) :
-          (α ⟨2 + 2 * j.val, by omega⟩ + α ⟨2 + 2 * j.val + 1, by omega⟩) *
-            (3 ^ (j.val + 1) : ℝ) = (3 ^ (j.val + 1) : ℝ) := by
-        rw [hT_eq j, hF_eq j]
-        cases uFn j <;> simp
-      simp_rw [hpair]
+    · rw [sigmaTwoOrders_payoff_modeFalse hm φ _ ω hg]
+      have hpair (j : Fin m) : (uFn j != false).toNat + (uFn j != true).toNat = 1 := by
+        cases uFn j <;> decide
+      simp only [sigmaAccept, hpair, Bool.toNat_true, Nat.cast_one, one_mul]
       ring_nf; norm_num
-    · rw [sigmaTwoOrders_payoff_modeTrue hm φ α ω hg hM1 hC1 uFn hT_eq hF_eq]
+    · rw [sigmaTwoOrders_payoff_modeTrue hm φ uFn ω hg]
       by_cases hagree : ∀ j : Fin m, ω (Nat.pair 1 j.val) = uFn j
-      · have hφ0 : φ.eval ω = false := hall ω fun j hj => hagree ⟨j, hj⟩
-        have h0 : ∑ j : Fin m,
-            (if ω (Nat.pair 1 j.val) ≠ uFn j then (3 ^ (j.val + 1) : ℝ) else 0) = 0 :=
-          Finset.sum_eq_zero fun j _ => by simp [hagree j]
-        rw [h0, hφ0]; norm_num
+      · rw [Finset.sum_eq_zero fun j _ => by simp [hagree j],
+          hall ω fun j hj => hagree ⟨j, hj⟩]
+        norm_num
       · push Not at hagree
         obtain ⟨j₀, hj₀⟩ := hagree
-        have hge3 : (3 : ℝ) ≤
-            ∑ j : Fin m, if ω (Nat.pair 1 j.val) ≠ uFn j then (3 ^ (j.val + 1) : ℝ) else 0 := by
-          have hle := Finset.single_le_sum
-            (f := fun j : Fin m =>
-              if ω (Nat.pair 1 j.val) ≠ uFn j then (3 ^ (j.val + 1) : ℝ) else 0)
-            (fun j _ => by split_ifs <;> positivity) (mem_univ j₀)
-          simp only [hj₀, ne_eq, not_false_eq_true, ↓reduceIte] at hle
-          have h3pow : (3 : ℝ) ≤ (3 ^ (j₀.val + 1) : ℝ) := by
-            have : 3 ≤ 3 ^ (j₀.val + 1) := by
-              calc 3 = 3 ^ 1 := by norm_num
-                _ ≤ 3 ^ (j₀.val + 1) := Nat.pow_le_pow_right (by decide) (by omega)
-            exact_mod_cast this
-          linarith
+        have hle := Finset.single_le_sum
+          (f := fun j : Fin m =>
+            if ω (Nat.pair 1 j.val) ≠ uFn j then (3 ^ (j.val + 1) : ℝ) else 0)
+          (fun j _ => by split_ifs <;> positivity) (mem_univ j₀)
+        simp only [hj₀, ne_eq, not_false_eq_true, ↓reduceIte] at hle
+        have h3pow : (3 : ℝ) ≤ (3 ^ (j₀.val + 1) : ℝ) := by
+          exact_mod_cast Nat.pow_le_pow_right (n := 3) (by decide) (show 1 ≤ j₀.val + 1 by omega)
         cases φ.eval ω <;> simp only [↓reduceIte, Bool.false_eq_true] <;> linarith
 
 private theorem computableInPolyTime_sigmaTwoOrders :
     ComputableInPolyTime (fun p : ℕ × CNF ℕ => sigmaTwoOrders p.1 p.2)
       (encProd encUnary encCNF) encOrderList := by
-  have hM : ComputableInPolyTime
-      (fun p : ℕ × CNF ℕ =>
-        (⟨((3 ^ (p.1 + 1) - 5 : ℕ) : ℚ), 1 / 2, [[(modeVar, false)], [(signVar, true)]], []⟩ :
-          CompoundOrder))
+  have hM : ComputableInPolyTime (fun p : ℕ × CNF ℕ => sigmaOrderM p.1)
       (encProd encUnary encCNF) encCompoundOrder := by
     have hpow : ComputableInPolyTime (fun p : ℕ × CNF ℕ => 3 ^ (p.1 + 1))
         (encProd encUnary encCNF) encNat :=
-      binary_pow' (const 3) (unary_add.comp ((fst _ _).prod (const 1)))
+      binary_pow' (const 3) (by fun_prop)
     have hq : ComputableInPolyTime (fun p : ℕ × CNF ℕ => ((3 ^ (p.1 + 1) - 5 : ℕ) : ℚ))
         (encProd encUnary encCNF) encRat :=
       rat_natCast.comp (binary_sub' hpow (const 5))
     exact encCompoundOrder_mk_polyTime hq (const (1 / 2 : ℚ))
       (const [[(modeVar, false)], [(signVar, true)]]) (const [])
-  have hC : ComputableInPolyTime
-      (fun p : ℕ × CNF ℕ =>
-        (⟨2, 1 / 2, [(modeVar, true), (signVar, true)] :: p.2.map ((modeVar, false) :: ·), []⟩ :
-          CompoundOrder))
+  have hC : ComputableInPolyTime (fun p : ℕ × CNF ℕ => sigmaOrderC p.2)
       (encProd encUnary encCNF) encCompoundOrder := by
-    have hmap : ComputableInPolyTime
-        (fun p : ℕ × CNF ℕ => p.2.map ((modeVar, false) :: ·))
-        (encProd encUnary encCNF) encCNF := by
-      apply mapWithInput (snd _ _)
-      exact (ComputableInPolyTime.cons (encProd encNat encBool)).comp
-        ((const (modeVar, false)).prod (snd _ _))
-    have hev : ComputableInPolyTime
-        (fun p : ℕ × CNF ℕ => [(modeVar, true), (signVar, true)] :: p.2.map ((modeVar, false) :: ·))
-        (encProd encUnary encCNF) encCNF :=
-      (ComputableInPolyTime.cons (encClause encNat)).comp
-        ((const [(modeVar, true), (signVar, true)]).prod hmap)
-    exact encCompoundOrder_mk_polyTime (const (2 : ℚ)) (const (1 / 2 : ℚ)) hev (const [])
+    fun_prop [sigmaOrderC]
   have hlit : ComputableInPolyTime
       (fun p : ℕ × CNF ℕ =>
-        (List.range p.1).flatMap fun j =>
-          [(⟨-((2 * 3 ^ (j + 1) : ℕ) : ℚ), 1 / 2,
-              [[(modeVar, false), (Nat.pair 1 j, false)], [(modeVar, true), (signVar, true)]], []⟩ :
-              CompoundOrder),
-           ⟨-((2 * 3 ^ (j + 1) : ℕ) : ℚ), 1 / 2,
-              [[(modeVar, false), (Nat.pair 1 j, true)], [(modeVar, true), (signVar, true)]], []⟩])
+        (List.range p.1).flatMap fun j => [sigmaLitOrder j false, sigmaLitOrder j true])
       (encProd encUnary encCNF) encOrderList := by
-    apply flatMapWithInput (range.comp (fst _ _))
+    apply flatMapWithInput (by fun_prop)
     have hqty : ComputableInPolyTime
         (fun q : (ℕ × CNF ℕ) × ℕ => -((2 * 3 ^ (q.2 + 1) : ℕ) : ℚ))
         (encProd (encProd encUnary encCNF) encUnary) encRat :=
       rat_neg.comp (rat_natCast.comp
-        (binary_mul' (const 2) (binary_pow' (const 3) (unary_add.comp ((snd _ _).prod (const 1))))))
+        (binary_mul' (const 2) (binary_pow' (const 3) (by fun_prop))))
     have hxvar : ComputableInPolyTime
         (fun q : (ℕ × CNF ℕ) × ℕ => Nat.pair 1 q.2)
         (encProd (encProd encUnary encCNF) encUnary) encNat :=
       unary_to_binary.comp (unary_pair.comp ((const 1).prod (snd _ _)))
     have hmkPair (b : Bool) : ComputableInPolyTime
-        (fun q : (ℕ × CNF ℕ) × ℕ =>
-          (⟨-((2 * 3 ^ (q.2 + 1) : ℕ) : ℚ), 1 / 2,
-              [[(modeVar, false), (Nat.pair 1 q.2, b)], [(modeVar, true), (signVar, true)]], []⟩ :
-            CompoundOrder))
+        (fun q : (ℕ × CNF ℕ) × ℕ => sigmaLitOrder q.2 b)
         (encProd (encProd encUnary encCNF) encUnary) encCompoundOrder := by
-      have hcl : ComputableInPolyTime
-          (fun q : (ℕ × CNF ℕ) × ℕ => ([(modeVar, false), (Nat.pair 1 q.2, b)] : Clause ℕ))
-          (encProd (encProd encUnary encCNF) encUnary) (encClause encNat) :=
-        (ComputableInPolyTime.cons (encProd encNat encBool)).comp
-          ((const (modeVar, false)).prod
-            ((ComputableInPolyTime.cons (encProd encNat encBool)).comp
-              ((hxvar.prod (const b)).prod (const []))))
-      have hev : ComputableInPolyTime
-          (fun q : (ℕ × CNF ℕ) × ℕ =>
-            ([[(modeVar, false), (Nat.pair 1 q.2, b)], [(modeVar, true), (signVar, true)]] : CNF ℕ))
-          (encProd (encProd encUnary encCNF) encUnary) encCNF :=
-        (ComputableInPolyTime.cons (encClause encNat)).comp
-          (hcl.prod (const [[(modeVar, true), (signVar, true)]]))
-      exact encCompoundOrder_mk_polyTime hqty (const (1 / 2 : ℚ)) hev (const [])
-    exact (ComputableInPolyTime.cons encCompoundOrder).comp
-      ((hmkPair false).prod
-        ((ComputableInPolyTime.cons encCompoundOrder).comp ((hmkPair true).prod (const []))))
-  exact ((ComputableInPolyTime.cons encCompoundOrder).comp
-    (hM.prod ((ComputableInPolyTime.cons encCompoundOrder).comp (hC.prod hlit)))).of_enc_eq
-      fun _ => rfl
+      fun_prop [sigmaLitOrder]
+    fun_prop
+  fun_prop [sigmaTwoOrders]
 
 /-- **General indivisible compound order matching is `Σ₂ᵖ`-hard**
 [PennockSami2007, Theorem 26.7(ii), p. 661]: every language `A ∈ SigmaP 2 enc` reduces to
@@ -1930,13 +1340,11 @@ theorem IndivisibleOrderMatching_sigmaPHard_two :
   have hAW (a : α) :
       a ∈ A ↔ ∃ u : List Bool, u.length = p.eval (enc a).length ∧
         ∀ v : List Bool, v.length = p.eval (enc a).length → W (a, u ++ v) = false := by
-    have h1 := hAV₀ a
     have htrim := (alternation_trimUniformBlocks (q := true) (ps := List.replicate 2 p₀)
       (n := (enc a).length) (M := p.eval (enc a).length)
       (P := fun w => V₀ (a, w) = true) fun q hq => by
-        obtain rfl := List.eq_of_mem_replicate hq
-        simp [p]).symm
-    rw [h1, htrim, List.length_replicate]
+        obtain rfl := List.eq_of_mem_replicate hq; simp [p]).symm
+    rw [hAV₀ a, htrim, List.length_replicate]
     simp only [List.replicate_succ, List.replicate_zero, alternation_true_cons,
       alternation_false_cons, alternation_nil, List.append_nil, W, trim, Bool.not_eq_false']
   obtain ⟨c, d, k, State, hfin, tm, htm⟩ :=
@@ -1948,35 +1356,24 @@ theorem IndivisibleOrderMatching_sigmaPHard_two :
   let tab (a : α) : CNF (CookLevin.Var k State) :=
     CookLevin.tableau tm (delimit (enc a)) (2 * m a) (time a)
   let φ (a : α) : CNF ℕ := CNF.relabel CookLevin.Var.index (tab a)
-  let reduce (a : α) : List CompoundOrder := sigmaTwoOrders (m a) (φ a)
   have hm_poly : ComputableInPolyTime m enc encUnary :=
     (unary_eval p).comp (encoding_length enc)
-  have htab_poly : ComputableInPolyTime tab enc
-      (encList (encList (encProd CookLevin.encVar encBool))) := by
+  have htab_poly : ComputableInPolyTime tab enc (encCNFOver CookLevin.encVar) := by
     have hc := CookLevin.computableInPolyTime_tableau tm
     have hframe := bitsFrame enc
     unfold tab time
     fun_prop
-  have hφ_poly : ComputableInPolyTime φ enc encCNF :=
-    CookLevin.computableInPolyTime_relabel.comp htab_poly
-  refine ⟨reduce, computableInPolyTime_sigmaTwoOrders.comp (hm_poly.prod hφ_poly), fun a => ?_⟩
-  have hm_pos : 1 ≤ m a := by simp [m, p]
+  have hred : ComputableInPolyTime (fun a => sigmaTwoOrders (m a) (φ a)) enc encOrderList :=
+    computableInPolyTime_sigmaTwoOrders.comp
+      (hm_poly.prod (CookLevin.computableInPolyTime_relabel.comp htab_poly))
+  refine ⟨fun a => sigmaTwoOrders (m a) (φ a), hred, fun a => ?_⟩
   have hg_fresh : modeVar ∉ (φ a).vars := by
-    intro hmem
-    rw [show (φ a).vars = (tab a).vars.map CookLevin.Var.index from CNF.vars_relabel _ _,
-      List.mem_map] at hmem
-    obtain ⟨v, -, hv⟩ := hmem
-    cases v with
-    | holds t f =>
-      simp only [CookLevin.Var.index, modeVar, Nat.pair_eq_pair] at hv
-      omega
-    | cert j =>
-      simp only [CookLevin.Var.index, modeVar, Nat.pair_eq_pair] at hv
-      omega
-  rw [hAW a, sigmaTwoOrders_mem_iff hm_pos hg_fresh]
+    simp only [φ, CNF.vars_relabel, List.mem_map, not_exists, not_and]
+    rintro (_ | _) _ h <;> simp [CookLevin.Var.index, modeVar, Nat.pair_eq_pair] at h
+  rw [hAW a, sigmaTwoOrders_mem_iff (by simp [m, p]) hg_fresh]
   refine exists_congr fun u => and_congr_right fun hu => ?_
   have hu' : u.length = m a := hu
-  -- Connect `∀ v, W (a, u ++ v) = false` with `∀ ω, (ω|_x = u → (φ a).eval ω = false)`.
+  -- Negate both sides and match existential witnesses through the Cook–Levin tableau.
   have hW_iff (v : List Bool) (hv : v.length = m a) :
       W (a, u ++ v) = true ↔
         ∃ τ : CookLevin.Var k State → Bool,
@@ -1987,65 +1384,47 @@ theorem IndivisibleOrderMatching_sigmaPHard_two :
         2 * (enc a).length + 2 * m a + 1 := by
       simp only [length_encProd, encBits_apply, hlen_z]; omega
     rw [hlen_enc, encProd_apply, encBits_apply] at hrun
-    have htab_iff := CookLevin.exists_eval_tableau_iff (tm := tm) (u := delimit (enc a))
-      (T := time a) (z := u ++ v)
     change W (a, u ++ v) = true ↔
       ∃ τ, CookLevin.certWord τ (2 * m a) = u ++ v ∧
         (CookLevin.tableau tm (delimit (enc a)) (2 * m a) (time a)).eval τ = true
-    rw [← hlen_z, htab_iff, show time a = c * (2 * (enc a).length + 2 * m a + 1 + 1) ^ d from rfl,
-      hrun.2]
+    rw [← hlen_z, CookLevin.exists_eval_tableau_iff,
+      show time a = c * (2 * (enc a).length + 2 * m a + 1 + 1) ^ d from rfl, hrun.2]
     simpa only [encBool_apply, List.cons.injEq, and_true] using (and_iff_right hrun.1).symm
+  suffices hneg : (∃ v : List Bool, v.length = m a ∧ W (a, u ++ v) = true) ↔
+      ∃ ω : ℕ → Bool, (∀ j < m a, ω (Nat.pair 1 j) = u.getD j false) ∧ (φ a).eval ω = true by
+    simpa only [not_exists, not_and, Bool.not_eq_true] using not_congr hneg
   constructor
-  · intro hallV ω hω
-    by_contra htrue
-    have hev : (φ a).eval ω = true := Bool.eq_true_of_not_eq_false htrue
-    let τ : CookLevin.Var k State → Bool := ω ∘ CookLevin.Var.index
-    have hτ : (tab a).eval τ = true := by
-      simpa only [φ, CNF.eval_relabel, τ] using hev
+  · rintro ⟨v, hv, hWt⟩
+    obtain ⟨τ, hcert, hτ⟩ := (hW_iff v hv).mp hWt
+    let ω : ℕ → Bool := Function.extend CookLevin.Var.index τ (fun _ => false)
+    have hω_idx (x : CookLevin.Var k State) : ω (CookLevin.Var.index x) = τ x :=
+      CookLevin.Var.index_injective.extend_apply τ (fun _ => false) x
+    refine ⟨ω, fun j hj => ?_, ?_⟩
+    · have h2 : (CookLevin.certWord τ (2 * m a))[j]'(by simp; omega) =
+          (u ++ v)[j]'(by simp [hu', hv]; omega) := by simp [hcert]
+      rw [show Nat.pair 1 j = (CookLevin.Var.cert (k := k) (State := State) j).index from rfl,
+        hω_idx (.cert j)]
+      simpa only [CookLevin.certWord, List.getElem_map, List.getElem_range,
+        List.getElem_append_left (hu' ▸ hj), List.getD_eq_getElem?_getD,
+        List.getElem?_eq_getElem (hu' ▸ hj), Option.getD_some] using h2
+    · rw [show (φ a).eval ω = (tab a).eval (ω ∘ CookLevin.Var.index) from CNF.eval_relabel _ _ _,
+        show ω ∘ CookLevin.Var.index = τ from funext hω_idx]
+      exact hτ
+  · rintro ⟨ω, hω, hφ⟩
     let v : List Bool := (List.range (m a)).map fun j => ω (Nat.pair 1 (m a + j))
-    have hv_len : v.length = m a := by simp [v]
-    have hcert : CookLevin.certWord τ (2 * m a) = u ++ v := by
-      apply List.ext_getElem (by simp [hu', hv_len, two_mul])
-      intro j hj _
-      have hj_lt : j < 2 * m a := by simpa using hj
-      simp only [CookLevin.certWord, List.getElem_map, List.getElem_range, τ, Function.comp_apply,
-        CookLevin.Var.index]
-      by_cases hjm : j < m a
-      · rw [List.getElem_append_left (by omega)]
-        simpa [List.getD_eq_getElem?_getD, hu', hjm] using hω j hjm
-      · rw [List.getElem_append_right (by omega)]
-        simp only [v, List.getElem_map, List.getElem_range, hu']
-        congr 1; congr 1; omega
-    have hWt : W (a, u ++ v) = true := (hW_iff v hv_len).mpr ⟨τ, hcert, hτ⟩
-    rw [hallV v hv_len] at hWt
-    exact Bool.false_ne_true hWt
-  · intro hallω v hv
-    have hv' : v.length = m a := hv
-    by_contra hfalse
-    have hWt : W (a, u ++ v) = true := Bool.eq_true_of_not_eq_false hfalse
-    obtain ⟨τ, hcert, hτ⟩ := (hW_iff v hv').mp hWt
-    let ω : ℕ → Bool := fun n =>
-      if h : ∃ x : CookLevin.Var k State, CookLevin.Var.index x = n then τ h.choose else false
-    have hω_idx (x : CookLevin.Var k State) : ω (CookLevin.Var.index x) = τ x := by
-      have hex : ∃ y : CookLevin.Var k State, CookLevin.Var.index y = CookLevin.Var.index x :=
-        ⟨x, rfl⟩
-      simp only [ω, hex, ↓reduceDIte]
-      exact congrArg τ (CookLevin.Var.index_injective hex.choose_spec)
-    have hω_u : ∀ j < m a, ω (Nat.pair 1 j) = u.getD j false := fun j hj => by
-      have h1 : ω (Nat.pair 1 j) = τ (.cert j) := hω_idx (.cert j)
-      have h2 : (CookLevin.certWord τ (2 * m a))[j]'(by simp; omega) =
-          (u ++ v)[j]'(by simp [hu', hv']; omega) := by simp [hcert]
-      simp only [CookLevin.certWord, List.getElem_map, List.getElem_range] at h2
-      rw [List.getElem_append_left (by omega : j < u.length)] at h2
-      rw [h1, h2, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega : j < u.length),
-        Option.getD_some]
-    have hφ_false := hallω ω hω_u
-    have hφ_true : (φ a).eval ω = true := by
-      rw [show (φ a).eval ω = (tab a).eval (fun x => ω (CookLevin.Var.index x)) from
-        CNF.eval_relabel _ _ _]
-      simpa only [hω_idx] using hτ
-    rw [hφ_false] at hφ_true
-    exact Bool.false_ne_true hφ_true
+    refine ⟨v, by simp [v], (hW_iff v (by simp [v])).mpr ⟨ω ∘ CookLevin.Var.index, ?_,
+      by simpa only [φ, CNF.eval_relabel] using hφ⟩⟩
+    apply List.ext_getElem (by simp [v, hu', two_mul])
+    intro j hj _
+    have hj_lt : j < 2 * m a := by simpa using hj
+    simp only [CookLevin.certWord, List.getElem_map, List.getElem_range, Function.comp_apply,
+      CookLevin.Var.index]
+    by_cases hjm : j < m a
+    · rw [List.getElem_append_left (by omega)]
+      simpa [List.getD_eq_getElem?_getD, hu', hjm] using hω j hjm
+    · rw [List.getElem_append_right (by omega)]
+      simp only [v, List.getElem_map, List.getElem_range, hu']
+      congr 1; congr 1; omega
 
 /-- **Theorem 26.7(ii)** ([PennockSami2007, p. 661]): the indivisible order-matching problem for
 compound conditional securities with unlimited base events is **`Σ₂ᵖ`-complete**. -/

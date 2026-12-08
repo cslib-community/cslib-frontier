@@ -33,11 +33,11 @@ public theorem natSqrt : ComputableInSpace Nat.sqrt encNat encNat (fun n => (enc
   have hid : ComputableInSpace id encNat encNat (fun n => (encNat n).length) :=
     of_inO (ComputableInO.of_eq (f := id) fun _ => rfl)
   have hi := budget_natSucc (fst encNat encNat)
-  have htest : ComputableInSpace test (encPair encNat encNat) encBool
+  have htest : ComputableInSpace test (encProd encNat encNat) encBool
       (fun p => (encNat p.1).length + (encNat p.2).length) :=
     (budget_finite (encC := encBool) not (budget_natLt (snd encNat encNat)
       (budget_natMul hi hi))).weaken (.of_le_linear 2 2 fun p => by
-        simp only [length_encPair]; omega)
+        simp only [length_encProd]; omega)
   have hcount : ComputableInSpace (fun n => (List.range n).countP fun i => test (i, n))
       encNat encNat (fun n => (encNat n).length) :=
     (countWith hid htest).weaken (.of_le_linear 2 0 fun n => by

@@ -35,7 +35,7 @@ theorem matrixToBinary_one {α : Type} {input : α ↪ List Bool} {rows cols : �
     (hr : ComputableInPolyTime rows input encUnary)
     (hc : ComputableInPolyTime cols input encUnary)
     (he : ComputableInPolyTime (fun p : (α × ℕ) × ℕ => entry p.1.1 p.1.2 p.2)
-      (encPair (encPair input encUnary) encUnary) encBool)
+      (encProd (encProd input encUnary) encUnary) encBool)
     (hentry : ∀ a (i : Fin (rows a)) (j : Fin (cols a)),
       entry a i.val j.val = (M a i j).val.testBit 0) :
     ComputableInPolyTime (fun a => Cslib.Matrix.toBinary (w := 1) (M a)) input encBits := by

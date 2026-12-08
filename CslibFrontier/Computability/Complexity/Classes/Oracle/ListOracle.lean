@@ -59,31 +59,31 @@ words together, such that `F (a, ℓ)` is the encoded result `output (f a)` when
 theorem ComputableInPolyTimeWithOracle.exists_listOracle {f : α → β} {output : β ↪ List Bool}
     (hf : ComputableInPolyTimeWithOracle S f input output) :
     ∃ (F : α × List (List Bool) → List Bool) (q : Polynomial ℕ),
-      ComputableInPolyTime F (encPair input (encList encBits)) encBits ∧
+      ComputableInPolyTime F (encProd input (encList encBits)) encBits ∧
         ∀ a ℓ, (∀ w : List Bool, w.length ≤ q.eval (input a).length → (w ∈ ℓ ↔ w ∈ S)) →
           F (a, ℓ) = output (f a) := by
   obtain ⟨k, m, machine, q, hrun⟩ := hf.exists_replayOutput
   let T : α → ℕ := fun a => q.eval (input a).length
   have hT : ComputableInPolyTime (fun x : α × List (List Bool) => T x.1)
-      (encPair input (encList encBits)) encUnary := by
+      (encProd input (encList encBits)) encUnary := by
     dsimp only [T]
     fun_prop
   have hinput' : ComputableInPolyTime (fun x : α × List (List Bool) => input x.1)
-      (encPair input (encList encBits)) encBits :=
+      (encProd input (encList encBits)) encBits :=
     ComputableInPolyTime.comp (.of_eq fun _ => rfl) (g := Prod.fst) (.fst _ _)
   have hpar : ComputableInPolyTime (fun x : α × List (List Bool) => (input x.1, x.2))
-      (encPair input (encList encBits)) (encPair encBits (encList encBits)) :=
+      (encProd input (encList encBits)) (encProd encBits (encList encBits)) :=
     hinput'.prod (.snd _ _)
   have hiter : ComputableInPolyTime
       (fun x : α × List (List Bool) => (machine.listReplyStep (input x.1, x.2))^[T x.1] [])
-      (encPair input (encList encBits)) encBits :=
+      (encProd input (encList encBits)) encBits :=
     ComputableInPolyTime.iterateWith_of_bounded_growth hpar hT (ComputableInPolyTime.const [])
       machine.computableInPolyTime_listReplyStep (.const 1) fun x answers => by
         simp [Turing.MultiTapePTM.listReplyStep]
   have hout : ComputableInPolyTime
       (fun x : α × List (List Bool) =>
         machine.replayOutput (input x.1) ((machine.listReplyStep (input x.1, x.2))^[T x.1] []))
-      (encPair input (encList encBits)) encBits :=
+      (encProd input (encList encBits)) encBits :=
     machine.computableInPolyTime_replayOutput.comp (g := fun x : α × List (List Bool) =>
       (input x.1, (machine.listReplyStep (input x.1, x.2))^[T x.1] [])) (hinput'.prod hiter)
   refine ⟨_, q, hout, fun a ℓ hℓ => ?_⟩
@@ -98,7 +98,7 @@ theorem ComputableInPolyTimeWithOracle.exists_listOracle {f : α → β} {output
 theorem ComputableInPolyTimeWithOracle.exists_listOracle_bool {f : α → Bool}
     (hf : ComputableInPolyTimeWithOracle S f input encBool) :
     ∃ (F : α × List (List Bool) → Bool) (q : Polynomial ℕ),
-      ComputableInPolyTime F (encPair input (encList encBits)) encBool ∧
+      ComputableInPolyTime F (encProd input (encList encBits)) encBool ∧
         ∀ a ℓ, (∀ w : List Bool, w.length ≤ q.eval (input a).length → (w ∈ ℓ ↔ w ∈ S)) →
           F (a, ℓ) = f a := by
   obtain ⟨F, q, hF, hFS⟩ := hf.exists_listOracle

@@ -83,7 +83,7 @@ private theorem expansion_list (xs : List ℤ) (g : ℤ) :
 private theorem polyTime_selectedProduct {α : Type} {enc : α ↪ List Bool} {f : α → List ℤ}
     (hf : ComputableInPolyTime f enc (encList encIntBin)) :
     ComputableInPolyTime (fun x : α × List Bool => selectedProduct (f x.1) x.2)
-      (encPair enc encBits) encIntBin := by
+      (encProd enc encBits) encIntBin := by
   unfold selectedProduct
   exact ComputableInPolyTime.intBin_prod.comp
     (ComputableInPolyTime.mapWithInput
@@ -101,7 +101,7 @@ theorem GapP.prod_sub_mem {α : Type} {enc : α ↪ List Bool}
     (GapP.mul_mem (mem_GapP_of_polyTime (polyTime_selectedProduct hf))
       (GapP.pow_mem_polyTime (GapP.comp_mem (GapP.neg_mem hg) (.fst enc encBits))
         (by fun_prop : ComputableInPolyTime (fun x : α × List Bool => x.2.countP id)
-          (encPair enc encBits) encUnary)))
+          (encProd enc encBits) encUnary)))
     (by fun_prop : ComputableInPolyTime (fun a => (f a).length) enc encUnary) using 1
   ext a
   exact expansion_list _ _
@@ -159,7 +159,7 @@ def indexedTargets {α : Type} (f : α × ℕ → ℤ) (r : α → ℕ) (a : α)
 /-- Uniformly indexed binary integer targets over a unary-computable range form a polynomial-time
 target list. -/
 theorem polyTime_indexedTargets {α : Type} {enc : α ↪ List Bool} {f : α × ℕ → ℤ}
-    {r : α → ℕ} (hf : ComputableInPolyTime f (encPair enc encUnary) encIntBin)
+    {r : α → ℕ} (hf : ComputableInPolyTime f (encProd enc encUnary) encIntBin)
     (hr : ComputableInPolyTime r enc encUnary) :
     ComputableInPolyTime (indexedTargets f r) enc (encList encIntBin) :=
   ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp hr) hf
@@ -176,7 +176,7 @@ selecting an accepting index is assumed. This includes [Hemaspaandra et al., The
 [HemaspaandraEtAl2018] by taking `r a` to be a polynomial in encoded input length. -/
 theorem mem_WPP_of_indexed_targets {α : Type} {enc : α ↪ List Bool} {A : Set α}
     {g : α → ℤ} {f : α × ℕ → ℤ} {r : α → ℕ} (hg : g ∈ GapP enc)
-    (hf : ComputableInPolyTime f (encPair enc encUnary) encIntBin)
+    (hf : ComputableInPolyTime f (encProd enc encUnary) encIntBin)
     (hr : ComputableInPolyTime r enc encUnary)
     (hn : ∀ a i, i < r a → f (a, i) ≠ 0)
     (hy : ∀ a, a ∈ A → ∃ i < r a, g a = f (a, i))
@@ -191,7 +191,7 @@ on unary input length. Zero-based indexing translates the one-based family in
 [Hemaspaandra et al., Theorem 3.1][HemaspaandraEtAl2018]. -/
 theorem mem_LWPP_of_indexed_targets {α : Type} {enc : α ↪ List Bool} {A : Set α}
     {g : α → ℤ} {f : ℕ × ℕ → ℤ} {r : ℕ → ℕ} (hg : g ∈ GapP enc)
-    (hf : ComputableInPolyTime f (encPair encUnary encUnary) encIntBin)
+    (hf : ComputableInPolyTime f (encProd encUnary encUnary) encIntBin)
     (hr : ComputableInPolyTime r encUnary encUnary)
     (hn : ∀ n i, i < r n → f (n, i) ≠ 0)
     (hy : ∀ a, a ∈ A → ∃ i < r (enc a).length, g a = f ((enc a).length, i))

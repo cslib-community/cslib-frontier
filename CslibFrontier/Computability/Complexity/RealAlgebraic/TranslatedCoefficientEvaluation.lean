@@ -42,7 +42,7 @@ theorem translatedCoefficientResidue_mem {α : Type} {enc : α ↪ List Bool} {a
     (hn : ComputableInPolyTime n enc encUnary)
     (hβ : ComputableInPolyTime β enc (encList encNat))
     (hz : ComputableInPolyTime z enc (encList encNat))
-    (hv : value ∈ CountingFunction a (encPair enc (encList encNat)) encNat) :
+    (hv : value ∈ CountingFunction a (encProd enc (encList encNat)) encNat) :
     (fun w => translatedCoefficientResidue (p w) (n w) (β w) (z w)
       (fun y => value (w, y))) ∈ CountingFunction (a + 1) enc encNat := by
   have hf := ComputableInPolyTime.fst enc (encList encNat)

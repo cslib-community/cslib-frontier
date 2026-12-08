@@ -76,20 +76,20 @@ theorem exists_kilianArgument_of_npRelation (hH : HashFamily H) {enc : α ↪ Li
       V.PolyTime enc ∧
       (∀ x, V.coins x ≤ c * (Nat.log 2 (enc x).length + 1)) ∧
       (∀ x ρ, ρ.length = V.coins x → (V.queries (x, ρ)).length ≤ d) ∧
-      ComputableInPolyTime compile (encPair enc encBits) encBits ∧
+      ComputableInPolyTime compile (encProd enc encBits) encBits ∧
       ComputableInPolyTime
         (fun p : List Bool × α × List Bool =>
           let (key, state) := p
           let (x, w) := state
           kilianCommit H V key x (compile (x, w)))
-        (encPair encBits (encPair enc encBits)) encBits ∧
+        (encProd encBits (encProd enc encBits)) encBits ∧
       ComputableInPolyTime
         (fun p : (List Bool × α × List Bool) × List (List Bool) =>
           let (proverIn, ρs) := p
           let (key, state) := proverIn
           let (x, w) := state
           kilianRespond H V key x (compile (x, w)) ρs)
-        (encPair (encPair encBits (encPair enc encBits)) (encList encBits))
+        (encProd (encProd encBits (encProd enc encBits)) (encList encBits))
         encKilianResponse ∧
       (∀ x, x ∈ R.language ↔ ∃ table, V.tableVerifier (x, table) = true) ∧
       (∀ x w, R.IsWitness x w → V.tableVerifier (x, compile (x, w)) = true) ∧
@@ -123,23 +123,23 @@ theorem exists_kilianArgument_of_npRelation (hH : HashFamily H) {enc : α ↪ Li
   have hq : ∀ x ρ, ρ.length = V.coins x → (V.queries (x, ρ)).length ≤ d := fun x ρ hρ => by
     simpa using hpcp.length_queries_le x ρ hρ
   have hk : ComputableInPolyTime (fun p : List Bool × α × List Bool => p.1)
-      (encPair encBits (encPair enc encBits)) encBits := ComputableInPolyTime.fst _ _
+      (encProd encBits (encProd enc encBits)) encBits := ComputableInPolyTime.fst _ _
   have hsnd : ComputableInPolyTime (fun p : List Bool × α × List Bool => p.2)
-      (encPair encBits (encPair enc encBits)) (encPair enc encBits) :=
+      (encProd encBits (encProd enc encBits)) (encProd enc encBits) :=
     ComputableInPolyTime.snd _ _
   have hx : ComputableInPolyTime (fun p : List Bool × α × List Bool => p.2.1)
-      (encPair encBits (encPair enc encBits)) enc := (ComputableInPolyTime.fst _ _).comp hsnd
+      (encProd encBits (encProd enc encBits)) enc := (ComputableInPolyTime.fst _ _).comp hsnd
   have hin : ComputableInPolyTime
       (fun p : List Bool × α × List Bool =>
         ({ key := p.1, stmt := p.2.1, table := compile p.2 } : KilianProverInput α))
-      (encPair encBits (encPair enc encBits)) (encKilianProverInput enc) :=
+      (encProd encBits (encProd enc encBits)) (encKilianProverInput enc) :=
     encKilianProverInput_mk_polyTime enc hk hx (hcompile.comp hsnd)
   have hcommit : ComputableInPolyTime
       (fun p : List Bool × α × List Bool =>
         let (key, state) := p
         let (x, w) := state
         kilianCommit H V key x (compile (x, w)))
-      (encPair encBits (encPair enc encBits)) encBits := by
+      (encProd encBits (encProd enc encBits)) encBits := by
     simpa only [Function.comp_def] using
       (computableInPolyTime_kilianCommit hH.polyTime hH.length_eq hV hpcp.coins_le).comp hin
   have hrespond : ComputableInPolyTime
@@ -148,7 +148,7 @@ theorem exists_kilianArgument_of_npRelation (hH : HashFamily H) {enc : α ↪ Li
         let (key, state) := proverIn
         let (x, w) := state
         kilianRespond H V key x (compile (x, w)) ρs)
-      (encPair (encPair encBits (encPair enc encBits)) (encList encBits))
+      (encProd (encProd encBits (encProd enc encBits)) (encList encBits))
       encKilianResponse := by
     simpa only [Function.comp_def] using
       (computableInPolyTime_kilianRespond hH.polyTime hH.length_eq hV hpcp.coins_le).comp

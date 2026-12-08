@@ -122,13 +122,11 @@ theorem mem_APSPACE_of_wins_polySpace {π : Type} {encPos : π ↪ List Bool} {A
       (fun _ _ ws' em => ws' = Function.update (fun _ => []) N (F p) ∧ em = []) t
       (cU * ((encPos p).length + 1) ^ dU + 3 * (encPos p).length + 7 * (F p).length + 5 * K +
         3 * kU + 40) := by
-    have hE := (transformsTapes_nop K Bool).imp
-      (P' := fun _ ws => ws = Function.update (fun _ => []) N (encPos p))
-      (Q' := fun _ ws ws' em => ws' = ws ∧ em = []) (fun _ _ _ => trivial)
-      (fun _ _ _ _ _ h => h) le_rfl le_rfl
     have hNm := (hTU p).onWords_extendTapes true heUi heUo
     simp only [encBits_apply] at hNm
-    exact ⟨_, (transformsTapes_frozenRound hNO hNM hOM hE hNm).mono le_rfl (by omega)⟩
+    exact ⟨_, (transformsTapes_frozenRound hNO hNM hOM
+      (fun inp ws out _ => transformsTapes_nop _ Bool inp ws out trivial) hNm).mono le_rfl
+        (by omega)⟩
   choose tp htp using hround
   -- a common time bound for the rounds of an instance, over the finitely many short words
   let tRw : List Bool → ℕ := fun w => if h : ∃ p, encPos p = w then tp h.choose else 0

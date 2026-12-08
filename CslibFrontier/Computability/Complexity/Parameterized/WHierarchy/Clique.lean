@@ -66,11 +66,11 @@ open Circuits Circuits.Boolean Circuits.Boolean.Unbounded Turing.MultiTapeTM
 
 /-- Binary encoding of wire-value claim lists, with wires in unary. -/
 abbrev encClaimList : List (ℕ × Bool) ↪ List Bool :=
-  encList (encPair encUnary encBool)
+  encList (encProd encUnary encBool)
 
 /-- Binary encoding of bracket pair lists, with indices and positions in unary. -/
 abbrev encBracket : List (ℕ × ℕ) ↪ List Bool :=
-  encList (encPair encUnary encUnary)
+  encList (encProd encUnary encUnary)
 
 /-- The encoding of vertices, with wires, indices and positions in unary. -/
 enc_structure encVertex : Vertex where
@@ -88,7 +88,7 @@ attribute [local fun_prop] computableInPolyTime_know computableInPolyTime_consis
 private theorem computableInPolyTime_claimUniverse {n L : γ → ℕ}
     (hn : ComputableInPolyTime n encIn encUnary) (hL : ComputableInPolyTime L encIn encUnary) :
     ComputableInPolyTime (fun a => claimUniverse (n a) (L a)) encIn
-      (encList (encPair encUnary encBool)) := by
+      (encList (encProd encUnary encBool)) := by
   unfold claimUniverse
   fun_prop
 
@@ -96,7 +96,7 @@ private theorem computableInPolyTime_claimUniverse {n L : γ → ℕ}
 private theorem computableInPolyTime_pairs {n kk : γ → ℕ}
     (hn : ComputableInPolyTime n encIn encUnary) (hkk : ComputableInPolyTime kk encIn encUnary) :
     ComputableInPolyTime (fun a => pairs (n a) (kk a)) encIn
-      (encList (encPair encUnary encUnary)) := by
+      (encList (encProd encUnary encUnary)) := by
   unfold pairs
   fun_prop
 
@@ -107,7 +107,7 @@ private theorem computableInPolyTime_certs (d : ℕ) {n o : γ → ℕ}
     (hg : ComputableInPolyTime gates encIn (encList (Circuit.encGate encOp)))
     (ho : ComputableInPolyTime o encIn encNat) :
     ComputableInPolyTime (fun a => certs d (n a) (gates a) (o a)) encIn
-      (encList (encList (encPair encUnary encBool))) := by
+      (encList (encList (encProd encUnary encBool))) := by
   have hU := ComputableInPolyTime.listsUpTo
     (computableInPolyTime_claimUniverse (L := fun a => (gates a).length) hn (by fun_prop)) (2 ^ d)
   unfold certs
@@ -117,7 +117,7 @@ private theorem computableInPolyTime_certs (d : ℕ) {n o : γ → ℕ}
 private theorem computableInPolyTime_brackets (d : ℕ) {n kk : γ → ℕ}
     (hn : ComputableInPolyTime n encIn encUnary) (hkk : ComputableInPolyTime kk encIn encUnary) :
     ComputableInPolyTime (fun a => brackets d (n a) (kk a)) encIn
-      (encList (encList (encPair encUnary encUnary))) :=
+      (encList (encList (encProd encUnary encUnary))) :=
   ComputableInPolyTime.listsUpTo (computableInPolyTime_pairs hn hkk) _
 
 /-- Listing the index lists is polynomial-time for a fixed depth. -/
@@ -130,9 +130,9 @@ private theorem computableInPolyTime_indexLists (d : ℕ) {kk : γ → ℕ}
 @[local fun_prop]
 private theorem computableInPolyTime_knowList {n kk : γ → ℕ} {P : γ → List (ℕ × ℕ)}
     (hn : ComputableInPolyTime n encIn encUnary) (hkk : ComputableInPolyTime kk encIn encUnary)
-    (hP : ComputableInPolyTime P encIn (encList (encPair encUnary encUnary))) :
+    (hP : ComputableInPolyTime P encIn (encList (encProd encUnary encUnary))) :
     ComputableInPolyTime (fun a => knowList (n a) (kk a) (P a)) encIn
-      (encList (encOption encBool)) := by
+      (encList (encSilentOption encBool)) := by
   polytime [knowList]
 
 /-- Comparing with a negated value, as a decidable equality. -/
@@ -147,16 +147,16 @@ private theorem computableInPolyTime_refutes {n kk : γ → ℕ}
     {cl : γ → List (ℕ × Bool)} {P : γ → List (ℕ × ℕ)}
     (hn : ComputableInPolyTime n encIn encUnary) (hkk : ComputableInPolyTime kk encIn encUnary)
     (hg : ComputableInPolyTime gates encIn (encList (Circuit.encGate encOp)))
-    (hcl : ComputableInPolyTime cl encIn (encList (encPair encUnary encBool)))
-    (hP : ComputableInPolyTime P encIn (encList (encPair encUnary encUnary))) :
+    (hcl : ComputableInPolyTime cl encIn (encList (encProd encUnary encBool)))
+    (hP : ComputableInPolyTime P encIn (encList (encProd encUnary encUnary))) :
     ComputableInPolyTime (fun a => refutes (n a) (kk a) (gates a) (cl a) (P a)) encIn
       encBool := by
   unfold refutes
   simp only [beq_some_not_eq]
   refine ComputableInPolyTime.anyWithInput (WeftOne.computableInPolyTime_checks hn hg hcl) ?_
   have hval := ComputableInPolyTime.listGetD_binary
-    (encIn := encPair encIn (encPair encNat encBool)) (encA := encOption encBool)
-    (encL := encList (encOption encBool)) (i := fun p => p.2.1) none
+    (encIn := encProd encIn (encProd encNat encBool)) (encA := encSilentOption encBool)
+    (encL := encList (encSilentOption encBool)) (i := fun p => p.2.1) none
     ((computableInPolyTime_kleeneEval (computableInPolyTime_knowList hn hkk hP) hg).comp
       (ComputableInPolyTime.fst _ _)) (by fun_prop)
   polytime
@@ -174,7 +174,7 @@ private theorem computableInPolyTime_vadj {n kk : γ → ℕ} {gates : γ → Li
     (hn : ComputableInPolyTime n encIn encUnary) (hkk : ComputableInPolyTime kk encIn encUnary)
     (hg : ComputableInPolyTime gates encIn (encList (Circuit.encGate encOp))) :
     ComputableInPolyTime (fun p : γ × (Vertex × Vertex) => vadj (n p.1) (kk p.1) (gates p.1)
-      p.2.1 p.2.2) (encPair encIn (encPair encVertex encVertex)) encBool := by
+      p.2.1 p.2.2) (encProd encIn (encProd encVertex encVertex)) encBool := by
   open scoped Vertex in
   simp only [vadj_eq]
   polytime

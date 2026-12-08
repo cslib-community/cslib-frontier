@@ -7,6 +7,7 @@ module
 -- upstream: candidate
 public import CslibFrontier.Foundations.Data.BitString.List
 import Mathlib.Data.List.GetD
+import Mathlib.Data.List.Infix
 import Mathlib.Tactic.Linarith
 /-!
 # Fixed-width blocks of a padded bit list
@@ -39,6 +40,8 @@ without an incomplete last block. A list made of whole blocks is the concatenati
 * `Cslib.BitString.toBlocks_injOn`, `Cslib.BitString.toBlocks_append`,
   `Cslib.BitString.toBlocks_ofFn`: cutting is injective on lists of whole blocks and commutes
   with appending after whole blocks.
+* `Cslib.BitString.toBlocks_flatMap_ofFn`, `Cslib.BitString.flatMap_ofFn_prefix_iff`: concatenation
+  of positive-width blocks can be reversed and reflects the prefix relation.
 -/
 @[expose] public section
 namespace Cslib.BitString
@@ -144,4 +147,23 @@ theorem toBlocks_ofFn {n : ℕ} (hn : 0 < n) (m : BitString n) :
     funext i
     rw [List.getD_eq_getElem _ _ (by simp), List.getElem_ofFn]
   · simp
+
+/-- Cutting the concatenation of positive-width blocks recovers the original blocks. -/
+theorem toBlocks_flatMap_ofFn {n : ℕ} (hn : 0 < n) (blocks : List (BitString n)) :
+    toBlocks n (blocks.flatMap List.ofFn) = blocks := by
+  induction blocks with
+  | nil => exact List.eq_nil_of_length_eq_zero (by simp)
+  | cons block blocks ih =>
+    simp only [List.flatMap_cons, toBlocks_append (show n ∣ (List.ofFn block).length by simp),
+      toBlocks_ofFn hn, ih, List.singleton_append]
+
+/-- Concatenating positive-width blocks preserves and reflects the prefix relation. -/
+theorem flatMap_ofFn_prefix_iff {n : ℕ} (hn : 0 < n) {a b : List (BitString n)} :
+    a.flatMap List.ofFn <+: b.flatMap List.ofFn ↔ a <+: b := by
+  constructor
+  · rintro ⟨suffix, hs⟩
+    have ha : n ∣ (a.flatMap List.ofFn).length := by simp [List.length_flatMap]
+    refine ⟨toBlocks n suffix, ?_⟩
+    simpa only [toBlocks_append ha, toBlocks_flatMap_ofFn hn] using congrArg (toBlocks n) hs
+  · exact fun h => h.flatMap List.ofFn
 end Cslib.BitString

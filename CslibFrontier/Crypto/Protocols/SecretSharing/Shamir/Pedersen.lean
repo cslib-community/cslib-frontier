@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Feldman
 public import CslibFrontier.Probability.PMF
+import CslibFrontier.Foundations.Algebra.Module.TwoRepresentations
 import CslibFrontier.Probability.PMF.Uniform
 
 /-!
@@ -280,18 +281,10 @@ from colliding Pedersen openings `s₁ • g + u₁ • h = s₂ • g + u₂ �
 private theorem extractDLog_of_eq {g h : G} (hg : g ≠ 0) {s₁ u₁ s₂ u₂ : F}
     (heq : s₁ • g + u₁ • h = s₂ • g + u₂ • h) (hne : s₁ ≠ s₂) :
     u₂ ≠ u₁ ∧ extractDLog s₁ u₁ s₂ u₂ • g = h := by
-  have hsub : (s₁ - s₂) • g = (u₂ - u₁) • h := by
-    rw [sub_smul, sub_smul]
-    exact eq_sub_of_add_eq (by
-      calc (s₁ • g - s₂ • g) + u₁ • h = (s₁ • g + u₁ • h) - s₂ • g := by abel
-        _ = (s₂ • g + u₂ • h) - s₂ • g := by rw [heq]
-        _ = u₂ • h := by abel)
   have hune : u₂ ≠ u₁ := by
-    intro hueq
-    rw [hueq, sub_self, zero_smul] at hsub
-    exact hne (sub_eq_zero.mp ((smul_eq_zero.mp hsub).resolve_right hg))
-  refine ⟨hune, ?_⟩
-  rw [extractDLog, mul_smul, hsub, ← mul_smul, inv_mul_cancel₀ (sub_ne_zero.mpr hune), one_smul]
+    rintro rfl
+    exact hne (smul_left_injective F hg (add_right_cancel heq))
+  exact ⟨hune, inv_sub_mul_sub_smul_eq_of_smul_add_smul_eq heq.symm hune⟩
 
 /-- **Discrete-logarithm witness extraction from inconsistent verified shares (authorized
 coalitions)**: given `g ≠ 0` and two authorized sets `J₁, J₂` of verified shares `(σ₁, τ₁)` and

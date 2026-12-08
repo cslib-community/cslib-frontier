@@ -85,6 +85,12 @@ example (x : Data 2) : ∃ y, ExecWithin 8 spin x y 20 := by
   refine ⟨?y, ?run⟩
   case run => ram_eval 1 [spin]
 
+/-! The shared until-loop exits immediately at cost one. A zero-fuel run still tests its guard. -/
+
+example (x : Data 2) :
+    Exec 8 (.loopUntil (.eq a a) (.skip : Code .standard 2)) x x 1 := by
+  ram_eval
+
 /-! Exact subtraction below zero is undefined, so the exact interpreter returns `none`. -/
 
 /--

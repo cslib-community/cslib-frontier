@@ -311,14 +311,8 @@ theorem delRemRebGenProg_fastStep {c U V w n_max base b loc_del st_del : ℕ}
       decide (fs.rebStage = 2 ∧ fs.dirtyIdx < fs.dirtyCount ∧
         fs.dirtyBuckets fs.dirtyIdx = b ∧ fs.rebCandSalt < sMaxWhp c n_max ∧
         fs.rebCollision = 0)
-    let rIdx := fs.rebSliceIdx b
-    let slices3 :=
-      if rebActiveB && decide (loc_del < fs.rebScanCursor ∧
-          (st_del = 1 ∨ st_del = 2 + fs.oldEp)) then
-        Function.update fs.slices rIdx
-          (btreeDelete (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
-            (fs.slices rIdx) (fpOfSalt c U n_max θ.2 fs.rebCandSalt u))
-      else fs.slices
+    let slices3 := fastDeleteRebuildSlice n_max b loc_del st_del
+      (fpOfSalt c U n_max θ.2 fs.rebCandSalt u) fs rebActiveB fs.slices
     memoryCost prog s ≤ hashEvalCostWhp c + 290 ∧
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog ∧
     FastStateStep base c U V w n_max θ { fs with slices := slices3 } s s' := by
@@ -351,9 +345,9 @@ theorem delRemRebGenProg_fastStep {c U V w n_max base b loc_del st_del : ℕ}
     unfold delRemRebCheckProg; simp only [pure_bind]
     exact .mono (.bind ⟨hst_ra, hres_ra, hmc_ra, hvp_ra⟩ <|
       .bind ⟨hst_rc, hres_rc, hmc_rc.le, hvp_rc⟩ <|
-      .bind ⟨hst_o, hres_o, hmc_o.le, hvp_o⟩ (by split_ifs <;> exact .pure _ _)) (by omega)
+      .bind ⟨hst_o, hres_o, hmc_o.le, hvp_o⟩ (by split_ifs <;> exact .pure _ _))
   unfold delRemRebGenProg
-  simp only [hwp1, pure_bind]
+  simp only [hwp1, fastDeleteRebuildSlice, pure_bind]
   by_cases hcond : (rebActiveB && decide (loc_del < fs.rebScanCursor ∧
       (st_del = 1 ∨ st_del = 2 + fs.oldEp))) = true
   · rw [ite_eq_left hcond]
@@ -369,8 +363,7 @@ theorem delRemRebGenProg_fastStep {c U V w n_max base b loc_del st_del : ℕ}
     simp only [u.isLt, ↓reduceDIte] at hfp_res
     change _ = fpOfSalt c U n_max θ.2 fs.rebCandSalt u at hfp_res
     obtain ⟨hrs_st, hrs_res, hrs_mc, hrs_vp⟩ := readRebSliceIdxGenProg_spec henv hb hrep (s := s)
-    have hfp_lt : fpOfSalt c U n_max θ.2 fs.rebCandSalt u < 2 ^ fpBitsWhp n_max := by
-      simpa only [fpOfSalt, u.isLt, ↓reduceDIte] using fpOfSaltOpt_lt c U n_max _ u.val θ.2
+    have hfp_lt := fpOfSalt_lt θ.2 fs.rebCandSalt u
     obtain ⟨hbd_mc, hbd_vp, hbd_step⟩ :=
       btreeDeleteGenProg_fastStep henv hrIdx hins_r hseed hrep hv_r hfp_lt (s := s)
     have hact : CostBoundedStep w (base + largeSpaceWhp c U V w n_max) s
@@ -382,7 +375,7 @@ theorem delRemRebGenProg_fastStep {c U V w n_max base b loc_del st_del : ℕ}
       simp only [hwp1]
       exact .mono (.bind (.bind ⟨hst_cs, hres_cs, hmc_cs.le, hvp_cs⟩ <|
         .bind ⟨hmh_st, hmh_res, hmh_mc.le, hmh_vp⟩ ⟨hfp_st, hfp_res, hfp_mc, hfp_vp⟩) <|
-        .bind ⟨hrs_st, hrs_res, hrs_mc.le, hrs_vp⟩ ⟨rfl, rfl, hbd_mc, hbd_vp⟩) (by omega)
+        .bind ⟨hrs_st, hrs_res, hrs_mc.le, hrs_vp⟩ ⟨rfl, rfl, hbd_mc, hbd_vp⟩)
     exact CostBoundedStep.elim (.bind hck hact) (by omega) hbd_step
   · rw [ite_eq_right hcond]
     rw [ite_eq_right (fun h => hcond (hcond_iff.mp h))] at hck
@@ -484,7 +477,7 @@ theorem delRemReadInfoGenProg_spec {c U V w n_max base b loc_del : ℕ}
   exact .mono (.bind ⟨hst_l, hres_l, hmc_l.le, hvp_l⟩ <|
     .bind ⟨hmh_st, hmh_res, hmh_mc.le, hmh_vp⟩ <| .bind ⟨hrk_st, hrk_res, hrk_mc, hrk_vp⟩ <|
     .bind ⟨hs1_st, hs1_res, hs1_mc.le, hs1_vp⟩ <|
-    .bind ⟨hfp_st, hfp_res, hfp_mc, hfp_vp⟩ (.pure _ _)) (by omega)
+    .bind ⟨hfp_st, hfp_res, hfp_mc, hfp_vp⟩ (.pure _ _))
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 

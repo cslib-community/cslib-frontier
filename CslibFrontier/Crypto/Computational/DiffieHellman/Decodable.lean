@@ -76,9 +76,9 @@ namespace PrimeOrderGroupFamily
 variable (F : PrimeOrderGroupFamily)
 
 /-- Encoding of word-level CDH inputs `(n, d, u, v)`, with `n` in unary (`encUnary`) and every
-component except the last framed by `encPair`; `d` uses `F.encDesc` and `u`, `v` use `encBits`. -/
+component except the last framed by `encProd`; `d` uses `F.encDesc` and `u`, `v` use `encBits`. -/
 abbrev encWordCDHInput : (ℕ × F.Desc × List Bool × List Bool) ↪ List Bool :=
-  encPair encUnary (encPair F.encDesc (encPair encBits encBits))
+  encProd encUnary (encProd F.encDesc (encProd encBits encBits))
 
 /-- The word-level Computational Diffie–Hellman game: draw `d ← setup n` and uniform exponents
 `a, b : ZMod (F.order d)`, give `(d, encode (a • g), encode (b • g))` to `adversary n`, and accept
@@ -121,7 +121,7 @@ end PrimeOrderGroupFamily
 
 private theorem isPPT_wordToTypedHelper {F : PrimeOrderGroupFamily}
     {isElem : F.Desc × List Bool → Bool}
-    (hisElem : ComputableInPolyTime isElem (encPair F.encDesc encBits) encBool)
+    (hisElem : ComputableInPolyTime isElem (encProd F.encDesc encBits) encBool)
     {decode : ∀ d : F.Desc, List Bool → Option (F.Carrier d)}
     (henc : ∀ d w,
       F.encode d ((decode d w).getD 0) = if isElem (d, w) then w else F.encode d 0)
@@ -138,10 +138,10 @@ private theorem isPPT_wordToTypedHelper {F : PrimeOrderGroupFamily}
       (F.encCDHInput_apply x).symm
   have hgrp : ComputableInPolyTime
       (fun p : F.CDHInput × List Bool => p.1.groupParameters)
-      (encPair F.encCDHInput encBits) F.encDesc :=
-    (((ComputableInPolyTime.fst F.encDesc (encPair encBits encBits)).comp
+      (encProd F.encCDHInput encBits) F.encDesc :=
+    (((ComputableInPolyTime.fst F.encDesc (encProd encBits encBits)).comp
       ((ComputableInPolyTime.snd encUnary
-        (encPair F.encDesc (encPair encBits encBits))).comp hprep)).of_enc_eq
+        (encProd F.encDesc (encProd encBits encBits))).comp hprep)).of_enc_eq
       fun _ => rfl).comp (ComputableInPolyTime.fst F.encCDHInput encBits)
   have hmap : IsPPTOn F.encCDHInput encBits fun x =>
       (fun guess => if isElem (x.groupParameters, guess) then guess

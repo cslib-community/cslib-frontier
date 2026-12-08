@@ -56,14 +56,10 @@ theorem totalDegree_aeval_le_mul {g : τ → MvPolynomial σ R} {k : ℕ}
   rw [map_sum]
   refine totalDegree_finsetSum_le fun s hs => ?_
   rw [aeval_monomial, algebraMap_eq]
-  refine (totalDegree_mul _ _).trans ?_
-  rw [totalDegree_C, zero_add]
-  refine (totalDegree_finsetProd _ _).trans ?_
-  calc ∑ i ∈ s.support, (g i ^ s i).totalDegree
-      ≤ ∑ i ∈ s.support, s i * k :=
-        Finset.sum_le_sum fun i _ => (totalDegree_pow _ _).trans (Nat.mul_le_mul_left _ (hg i))
-    _ = (s.sum fun _ e => e) * k := by rw [Finsupp.sum, Finset.sum_mul]
-    _ ≤ P.totalDegree * k := Nat.mul_le_mul_right _ (le_totalDegree hs)
+  refine (totalDegree_C_mul_le ..).trans <|
+    (totalDegree_finsetProd_le fun i _ => totalDegree_pow_le (hg i)).trans ?_
+  rw [← Finset.sum_mul]
+  exact Nat.mul_le_mul_right k (le_totalDegree hs)
 
 /-- Substituting polynomials of total degree at most `1` for the variables does not raise the total
 degree. -/

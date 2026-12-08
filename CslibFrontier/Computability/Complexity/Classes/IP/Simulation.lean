@@ -70,7 +70,7 @@ namespace Interaction
 /-! ### A live replay -/
 
 /-- Histories, encoded as lists of pairs of words. -/
-abbrev encHistory : History ↪ List Bool := encList (encPair encBits encBits)
+abbrev encHistory : History ↪ List Bool := encList (encProd encBits encBits)
 
 variable {k : ℕ} {Control Operation Entry : Type} [DecidableEq Operation] [Inhabited Entry]
   (matchOp : Operation → Entry → Bool) (entryPair : Entry → List Bool × List Bool)
@@ -262,26 +262,26 @@ open ComputableInPolyTime
 
 variable [Finite Control] [Fintype Operation] {encEntry : Entry ↪ List Bool}
   (hmatch : ∀ op, ComputableInPolyTime (matchOp op) encEntry encBool)
-  (hpair : ComputableInPolyTime entryPair encEntry (encPair encBits encBits))
+  (hpair : ComputableInPolyTime entryPair encEntry (encProd encBits encBits))
 
 /-- Live replay states, encoded by their fields. -/
 noncomputable abbrev encAliveState (encEntry : Entry ↪ List Bool) :
     AliveState k Control Operation Entry ↪ List Bool :=
-  encPair encFiniteConfig (encPair (encList encEntry) encBool)
+  encProd encFiniteConfig (encProd (encList encEntry) encBool)
 
 omit [DecidableEq Operation] in
 /-- The instruction is polynomial-time: it reads finitely many observations. -/
 theorem computableInPolyTime_instruction :
     ComputableInPolyTime
       (fun p : MultiTapeMachine.FiniteConfig k Bool Control Operation × Bool =>
-        instruction M p.1 p.2) (encPair encFiniteConfig encBool)
+        instruction M p.1 p.2) (encProd encFiniteConfig encBool)
       (encFinite (Option (MultiTapeMachine.Action k Bool Control Operation))) := by
   have hobs : ComputableInPolyTime
       (fun p : MultiTapeMachine.FiniteConfig k Bool Control Operation × Bool =>
         (p.1.tapes.state, p.1.tapes.inputSymbol, p.1.tapes.workTapeSymbols, p.1.answerSymbols, p.2))
-      (encPair encFiniteConfig encBool)
-      (encPair (encFinite (Option Control)) (encPair (encFinEnum (Option Bool))
-        (encPair (encFinEnum (Fin k → Option Bool)) (encPair (encFinite (Operation → Option Bool))
+      (encProd encFiniteConfig encBool)
+      (encProd (encFinite (Option Control)) (encProd (encFinEnum (Option Bool))
+        (encProd (encFinEnum (Fin k → Option Bool)) (encProd (encFinite (Operation → Option Bool))
           encBool)))) := by
     fun_prop
   exact ((of_finite fun obs : Option Control × Option Bool × (Fin k → Option Bool) ×
@@ -294,7 +294,7 @@ private theorem computableInPolyTime_answerFromHistory (op : Operation) (next : 
     ComputableInPolyTime
       (fun p : (ℕ × AliveState k Control Operation Entry) × Bool =>
         answerFromHistory matchOp entryPair p.1.1 op next p.1.2)
-      (encPair (encPair encUnary (encAliveState encEntry)) encBool)
+      (encProd (encProd encUnary (encAliveState encEntry)) encBool)
       (encAliveState encEntry) := by
   fun_prop [answerFromHistory]
 
@@ -304,13 +304,13 @@ private theorem computableInPolyTime_aliveStep :
     ComputableInPolyTime
       (fun p : (ℕ × AliveState k Control Operation Entry) × Bool =>
         aliveStep matchOp entryPair M p.1.1 p.1.2 p.2)
-      (encPair (encPair encUnary (encAliveState encEntry)) encBool)
+      (encProd (encProd encUnary (encAliveState encEntry)) encBool)
       (encAliveState encEntry) := by
   unfold aliveStep
   refine finite_cases (tag := fun p : (ℕ × AliveState k Control Operation Entry) × Bool =>
       (p.1.2.2.2, instruction M p.1.2.1 p.2))
     (branch := fun tag p => taggedStep matchOp entryPair p.1.1 tag p.1.2)
-    (tagEncoding := encPair encBool (encFinite (Option (MultiTapeMachine.Action k Bool Control
+    (tagEncoding := encProd encBool (encFinite (Option (MultiTapeMachine.Action k Bool Control
       Operation)))) ?_ ?_
   · have h := computableInPolyTime_instruction M
     fun_prop
@@ -358,7 +358,7 @@ include hmatch hpair in
 theorem computableInPolyTime_aliveRun :
     ComputableInPolyTime (fun p : List Bool × List Bool × List Entry =>
       aliveRun matchOp entryPair M p.1 p.2.1 p.2.2)
-      (encPair encBits (encPair encBits (encList encEntry)))
+      (encProd encBits (encProd encBits (encList encEntry)))
       (encAliveState encEntry) := by
   obtain ⟨cf, hcf⟩ := length_encFiniteConfig_le (k := k) (State := Control) (Oracle := Operation)
   unfold aliveRun
@@ -373,14 +373,14 @@ theorem computableInPolyTime_aliveRun :
     (fun p => ⟨MultiTapeMachine.FiniteConfig.spaceBound_init _ _ _, List.suffix_refl _⟩)
     (fun p consumed s b _ hs => by simpa using aliveStep_spaceBound matchOp entryPair M hs b)
     (size := fun p => 2 * cf * (3 *
-      (encPair encBits (encPair encBits (encList encEntry)) p).length + 1) +
-      2 * (encPair encBits (encPair encBits (encList encEntry)) p).length + 3)
+      (encProd encBits (encProd encBits (encList encEntry)) p).length + 1) +
+      2 * (encProd encBits (encProd encBits (encList encEntry)) p).length + 3)
     (by growth_poly)
     (fun p consumed s hprefix hs => ?_)).1
   have hcfg := hcf _ _ _ _ hs.1
   have hhist := length_encList_sublist encEntry hs.2.sublist
   have hcons : consumed.length ≤ p.2.1.length := hprefix.length_le
-  simp only [encAliveState, length_encPair, encBool_apply, List.length_singleton, encBits_apply]
+  simp only [encAliveState, length_encProd, encBool_apply, List.length_singleton, encBits_apply]
     at hcfg hhist ⊢
   have hcfg' := Nat.mul_le_mul_left 2 (hcfg.trans (Nat.mul_le_mul_left cf
     (show p.1.length + consumed.length + p.2.1.length + 1 ≤ 3 * (2 * p.1.length + 1 +
@@ -394,7 +394,7 @@ include hmatch hpair in
 theorem computableInPolyTime_accepts [Finite Operation] :
     Turing.MultiTapeTM.ComputableInPolyTime (fun p : List Bool × List Bool × List Entry =>
       accepts matchOp entryPair M p.1 p.2.1 p.2.2)
-      (encPair encBits (encPair encBits (encList encEntry))) encBool := by
+      (encProd encBits (encProd encBits (encList encEntry))) encBool := by
   cases nonempty_fintype Operation
   have := computableInPolyTime_aliveRun matchOp entryPair M (encEntry := encEntry) hmatch hpair
   fun_prop [accepts]
@@ -428,14 +428,14 @@ theorem countAccepts_eq_accepted (q : α × History) :
 number of coins computed in polynomial time. -/
 theorem computableInPolySpace_countAccepts [Finite Control]
     (hfuel : Turing.MultiTapeTM.ComputableInPolyTime fuel enc encUnary) :
-    Turing.MultiTapeTM.ComputableInPolySpace (countAccepts MUnit enc fuel) (encPair enc encHistory)
+    Turing.MultiTapeTM.ComputableInPolySpace (countAccepts MUnit enc fuel) (encProd enc encHistory)
       encNat := by
   have hacc := computableInPolyTime_accepts (fun _ _ => true) id MUnit
-    (encEntry := encPair encBits encBits) (fun _ => .const true) .id'
+    (encEntry := encProd encBits encBits) (fun _ => .const true) .id'
   have hverify : ComputableInPolyTime
       (fun p : (α × History) × List Bool =>
         accepts (fun _ _ => true) id MUnit (enc p.1.1) p.2 p.1.2)
-      (encPair (encPair enc encHistory) encBits) encBool := by fun_prop
+      (encProd (encProd enc encHistory) encBits) encBool := by fun_prop
   exact (computableInPolySpace_acceptCount (.of_polyTime hverify)
     (hfuel.comp (.fst _ _))).congr fun q => (streamAcceptCount_eq_acceptCount _ q _).symm
 

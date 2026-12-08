@@ -757,9 +757,9 @@ variable {enc : α ↪ List Bool} {n : α → ℕ} {P S : α × List Bool → Li
 
 theorem endOfPotentialLinePromisedRel_mem_FNP
     (hn : ComputableInPolyTime n enc encUnary)
-    (hP : ComputableInPolyTime P (encPair enc encBits) encBits)
-    (hS : ComputableInPolyTime S (encPair enc encBits) encBits)
-    (hV : ComputableInPolyTime V (encPair enc encBits) encNat) :
+    (hP : ComputableInPolyTime P (encProd enc encBits) encBits)
+    (hS : ComputableInPolyTime S (encProd enc encBits) encBits)
+    (hV : ComputableInPolyTime V (encProd enc encBits) encNat) :
     endOfPotentialLinePromisedRel n P S V ∈ FNP enc := by
   obtain ⟨p, hp⟩ := (polyBounded hn).exists_polynomial
   exact ⟨⟨p, fun a u h => h.1 ▸ hp a⟩,
@@ -770,9 +770,9 @@ theorem endOfPotentialLinePromisedRel_mem_FNP
 
 theorem sinkOfPotentialLinePromisedRel_mem_FNP
     (hn : ComputableInPolyTime n enc encUnary)
-    (hP : ComputableInPolyTime P (encPair enc encBits) encBits)
-    (hS : ComputableInPolyTime S (encPair enc encBits) encBits)
-    (hV : ComputableInPolyTime V (encPair enc encBits) encNat) :
+    (hP : ComputableInPolyTime P (encProd enc encBits) encBits)
+    (hS : ComputableInPolyTime S (encProd enc encBits) encBits)
+    (hV : ComputableInPolyTime V (encProd enc encBits) encNat) :
     sinkOfPotentialLinePromisedRel n P S V ∈ FNP enc := by
   obtain ⟨p, hp⟩ := (polyBounded hn).exists_polynomial
   exact ⟨⟨p, fun a u h => h.1 ▸ hp a⟩,
@@ -789,33 +789,33 @@ theorem computableInPolyTime_normalizedPotentialWidth
 
 theorem computableInPolyTime_normalizedPotentialPred
     (hn : ComputableInPolyTime n enc encUnary)
-    (hP : ComputableInPolyTime P (encPair enc encBits) encBits)
-    (hS : ComputableInPolyTime S (encPair enc encBits) encBits)
-    (hV : ComputableInPolyTime V (encPair enc encBits) encNat) :
-    ComputableInPolyTime (normalizedPotentialPred n P S V) (encPair enc encBits) encBits := by
+    (hP : ComputableInPolyTime P (encProd enc encBits) encBits)
+    (hS : ComputableInPolyTime S (encProd enc encBits) encBits)
+    (hV : ComputableInPolyTime V (encProd enc encBits) encNat) :
+    ComputableInPolyTime (normalizedPotentialPred n P S V) (encProd enc encBits) encBits := by
   have := computableInPolyTime_potentialPred hn hP hS hV
   fun_prop [normalizedPotentialPred]
 
 theorem computableInPolyTime_normalizedPotentialSucc
     (hn : ComputableInPolyTime n enc encUnary)
-    (hP : ComputableInPolyTime P (encPair enc encBits) encBits)
-    (hS : ComputableInPolyTime S (encPair enc encBits) encBits)
-    (hV : ComputableInPolyTime V (encPair enc encBits) encNat) :
-    ComputableInPolyTime (normalizedPotentialSucc n P S V) (encPair enc encBits) encBits := by
+    (hP : ComputableInPolyTime P (encProd enc encBits) encBits)
+    (hS : ComputableInPolyTime S (encProd enc encBits) encBits)
+    (hV : ComputableInPolyTime V (encProd enc encBits) encNat) :
+    ComputableInPolyTime (normalizedPotentialSucc n P S V) (encProd enc encBits) encBits := by
   have := computableInPolyTime_potentialSucc hn hP hS hV
   fun_prop [normalizedPotentialSucc]
 
 theorem computableInPolyTime_normalizedPotential
-    (hV : ComputableInPolyTime V (encPair enc encBits) encNat) :
-    ComputableInPolyTime (normalizedPotential V) (encPair enc encBits) encNat := by
+    (hV : ComputableInPolyTime V (encProd enc encBits) encNat) :
+    ComputableInPolyTime (normalizedPotential V) (encProd enc encBits) encNat := by
   fun_prop [normalizedPotential]
 
 theorem computableInPolyTime_normalizedViolationBack
     (hn : ComputableInPolyTime n enc encUnary)
-    (hP : ComputableInPolyTime P (encPair enc encBits) encBits)
-    (hS : ComputableInPolyTime S (encPair enc encBits) encBits)
-    (hV : ComputableInPolyTime V (encPair enc encBits) encNat) :
-    ComputableInPolyTime (normalizedViolationBack n P S V) (encPair enc encBits) encBits := by
+    (hP : ComputableInPolyTime P (encProd enc encBits) encBits)
+    (hS : ComputableInPolyTime S (encProd enc encBits) encBits)
+    (hV : ComputableInPolyTime V (encProd enc encBits) encNat) :
+    ComputableInPolyTime (normalizedViolationBack n P S V) (encProd enc encBits) encBits := by
   have := computableInPolyTime_potentialLineBack hn hP hS hV
   fun_prop [normalizedViolationBack]
 
@@ -824,7 +824,7 @@ in binary, some unary polynomial-time `m'` (`m a + 1`) bounds `normalizedPotenti
 2 ^ m' a` on `{0, 1} ^ (n a + 1)`. -/
 theorem exists_normalizedPotentialBound
     (hn : ComputableInPolyTime n enc encUnary)
-    (hV : ComputableInPolyTime V (encPair enc encBits) encNat) :
+    (hV : ComputableInPolyTime V (encProd enc encBits) encNat) :
     ∃ m' : α → ℕ, ComputableInPolyTime m' enc encUnary ∧
       ∀ a w, w.length = normalizedPotentialWidth n a →
         normalizedPotential V (a, w) < 2 ^ m' a := by
@@ -888,9 +888,9 @@ search-reduces to the pure `(R1)/(R2)` relation of its promised-source normaliza
 `normalizedViolationBack`. -/
 theorem endOfPotentialLineViolationRel_searchReducible_promised_normalized
     (hn : ComputableInPolyTime n enc encUnary)
-    (hP : ComputableInPolyTime P (encPair enc encBits) encBits)
-    (hS : ComputableInPolyTime S (encPair enc encBits) encBits)
-    (hV : ComputableInPolyTime V (encPair enc encBits) encNat)
+    (hP : ComputableInPolyTime P (encProd enc encBits) encBits)
+    (hS : ComputableInPolyTime S (encProd enc encBits) encBits)
+    (hV : ComputableInPolyTime V (encProd enc encBits) encNat)
     (hP_len : PreservesWidth n P) (hS_len : PreservesWidth n S) :
     SearchReducible enc enc (endOfPotentialLineViolationRel n P S V)
       (endOfPotentialLinePromisedRel (normalizedPotentialWidth n)
@@ -905,9 +905,9 @@ search-reduces to the pure sink-only `(R1)/(R2)` relation of its promised-source
 `normalizedViolationBack`. -/
 theorem sinkOfPotentialLineViolationRel_searchReducible_promised_normalized
     (hn : ComputableInPolyTime n enc encUnary)
-    (hP : ComputableInPolyTime P (encPair enc encBits) encBits)
-    (hS : ComputableInPolyTime S (encPair enc encBits) encBits)
-    (hV : ComputableInPolyTime V (encPair enc encBits) encNat)
+    (hP : ComputableInPolyTime P (encProd enc encBits) encBits)
+    (hS : ComputableInPolyTime S (encProd enc encBits) encBits)
+    (hV : ComputableInPolyTime V (encProd enc encBits) encNat)
     (hS_len : PreservesWidth n S) :
     SearchReducible enc enc (sinkOfPotentialLineViolationRel n P S V)
       (sinkOfPotentialLinePromisedRel (normalizedPotentialWidth n)
@@ -926,9 +926,9 @@ theorem mem_EOPL_iff_promised {R : α → List Bool → Prop} :
     R ∈ EOPL enc ↔ R ∈ FNP enc ∧
       ∃ (n : α → ℕ) (P S : α × List Bool → List Bool) (V : α × List Bool → ℕ),
         ComputableInPolyTime n enc encUnary ∧
-        ComputableInPolyTime P (encPair enc encBits) encBits ∧
-        ComputableInPolyTime S (encPair enc encBits) encBits ∧
-        ComputableInPolyTime V (encPair enc encBits) encNat ∧
+        ComputableInPolyTime P (encProd enc encBits) encBits ∧
+        ComputableInPolyTime S (encProd enc encBits) encBits ∧
+        ComputableInPolyTime V (encProd enc encBits) encNat ∧
         PreservesWidth n P ∧ PreservesWidth n S ∧
         (∀ a, PromisedPotentialLine n P S V a) ∧
         SearchReducible enc enc R (endOfPotentialLinePromisedRel n P S V) := by
@@ -957,9 +957,9 @@ theorem mem_EOPL_iff_promised_bounded {R : α → List Bool → Prop} :
       ∃ (n m : α → ℕ) (P S : α × List Bool → List Bool) (V : α × List Bool → ℕ),
         ComputableInPolyTime n enc encUnary ∧
         ComputableInPolyTime m enc encUnary ∧
-        ComputableInPolyTime P (encPair enc encBits) encBits ∧
-        ComputableInPolyTime S (encPair enc encBits) encBits ∧
-        ComputableInPolyTime V (encPair enc encBits) encNat ∧
+        ComputableInPolyTime P (encProd enc encBits) encBits ∧
+        ComputableInPolyTime S (encProd enc encBits) encBits ∧
+        ComputableInPolyTime V (encProd enc encBits) encNat ∧
         PreservesWidth n P ∧ PreservesWidth n S ∧
         (∀ a u, u.length = n a → V (a, u) < 2 ^ m a) ∧
         (∀ a, PromisedPotentialLine n P S V a) ∧
@@ -978,9 +978,9 @@ theorem mem_SOPL_iff_promised {R : α → List Bool → Prop} :
     R ∈ SOPL enc ↔ R ∈ FNP enc ∧
       ∃ (n : α → ℕ) (P S : α × List Bool → List Bool) (V : α × List Bool → ℕ),
         ComputableInPolyTime n enc encUnary ∧
-        ComputableInPolyTime P (encPair enc encBits) encBits ∧
-        ComputableInPolyTime S (encPair enc encBits) encBits ∧
-        ComputableInPolyTime V (encPair enc encBits) encNat ∧
+        ComputableInPolyTime P (encProd enc encBits) encBits ∧
+        ComputableInPolyTime S (encProd enc encBits) encBits ∧
+        ComputableInPolyTime V (encProd enc encBits) encNat ∧
         PreservesWidth n P ∧ PreservesWidth n S ∧
         (∀ a, PromisedPotentialLine n P S V a) ∧
         SearchReducible enc enc R (sinkOfPotentialLinePromisedRel n P S V) := by
@@ -1007,9 +1007,9 @@ theorem mem_SOPL_iff_promised_bounded {R : α → List Bool → Prop} :
       ∃ (n m : α → ℕ) (P S : α × List Bool → List Bool) (V : α × List Bool → ℕ),
         ComputableInPolyTime n enc encUnary ∧
         ComputableInPolyTime m enc encUnary ∧
-        ComputableInPolyTime P (encPair enc encBits) encBits ∧
-        ComputableInPolyTime S (encPair enc encBits) encBits ∧
-        ComputableInPolyTime V (encPair enc encBits) encNat ∧
+        ComputableInPolyTime P (encProd enc encBits) encBits ∧
+        ComputableInPolyTime S (encProd enc encBits) encBits ∧
+        ComputableInPolyTime V (encProd enc encBits) encNat ∧
         PreservesWidth n P ∧ PreservesWidth n S ∧
         (∀ a u, u.length = n a → V (a, u) < 2 ^ m a) ∧
         (∀ a, PromisedPotentialLine n P S V a) ∧

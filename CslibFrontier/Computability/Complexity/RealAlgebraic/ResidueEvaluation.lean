@@ -66,8 +66,8 @@ theorem residueValue_mem {α : Type} {enc : α ↪ List Bool} {a : ℕ}
     (hn : ComputableInPolyTime n enc encUnary)
     (hell : ComputableInPolyTime ell enc encNat)
     (hB : ComputableInPolyTime B enc encNat)
-    (hv : v ∈ CountingFunction a (encPair enc (encList encNat)) encNat)
-    (hr : r ∈ CountingFunction a (encPair enc (encPair encNat (encList encNat))) encNat) :
+    (hv : v ∈ CountingFunction a (encProd enc (encList encNat)) encNat)
+    (hr : r ∈ CountingFunction a (encProd enc (encProd encNat (encList encNat))) encNat) :
     (fun w => residueValue (p w) (n w) (ell w) (B w)
       (fun z => v (w, z)) (fun i z => r (w, i, z))) ∈
         CountingFunction (a + 5) enc encNat := by
@@ -75,16 +75,16 @@ theorem residueValue_mem {α : Type} {enc : α ↪ List Bool} {a : ℕ}
   have hj := gridPoint_polyTime (.binary_add' (hB.comp fst) (.const 1)) (hn.comp fst)
     (.snd enc encNat)
   have hv' : (fun q : (α × ℕ) × List ℕ => v (q.1.1, q.2)) ∈
-      CountingFunction a (encPair (encPair enc encNat) (encList encNat)) encNat :=
+      CountingFunction a (encProd (encProd enc encNat) (encList encNat)) encNat :=
     CountingFunction.preprocess hv (by fun_prop)
   have hr' : (fun q : (α × ℕ) × (ℕ × List ℕ) => r (q.1.1, q.2)) ∈
-      CountingFunction a (encPair (encPair enc encNat) (encPair encNat (encList encNat))) encNat :=
+      CountingFunction a (encProd (encProd enc encNat) (encProd encNat (encList encNat))) encNat :=
     CountingFunction.preprocess hr (by fun_prop)
   have hc := powerProductCoefficient_mem (Decoder.pair E Decoder.nat) (hp.comp fst) (hn.comp fst)
     (residueAddress_polyTime (hell.comp fst) hj) hj hv' hr'
   have hguard : ComputableInPolyTime
       (fun q : α × ℕ => decide ((gridPoint (B q.1 + 1) (n q.1) q.2).sum ≤ B q.1))
-      (encPair enc encNat) encBool := by
+      (encProd enc encNat) encBool := by
     have hsum := ComputableInPolyTime.binary_sum.comp hj
     fun_prop
   simpa only [residueValue, decide_eq_true_eq, Function.comp_apply] using

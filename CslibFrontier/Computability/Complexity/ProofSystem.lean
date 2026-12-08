@@ -199,7 +199,7 @@ theorem PolynomiallyBounded.mem_NP {P : ProofSystem enc L} (hP : P.PolynomiallyB
   classical
   obtain ⟨p, hp⟩ := hP
   have hcheck : ComputableInPolyTime (fun x : α × List Bool => decide (P x.2 = x.1))
-      (encPair enc encBits) encBool :=
+      (encProd enc encBits) encBool :=
     decide_eq' (P.computable.comp (snd enc encBits)) (fst enc encBits)
   exact mem_NP_of_check Decoder.bits hcheck (fun a π h => (of_decide_eq_true h : P π = a) ▸ P.mem π)
     fun a ha => (hp a ha).imp fun _ h => ⟨decide_eq_true h.1, h.2⟩
@@ -222,7 +222,7 @@ def verifierAccepts (D : Decoder enc) (p : Polynomial ℕ) (V : α × List Bool 
 decoded into an instance and a certificate using the total decoder `D`, `undelimit` and
 `dropDelimited`. It proves the decoded instance if `V` accepts and the certificate has the
 prescribed length; otherwise it proves `a₀`. A malformed frame can pass these checks. -/
-def ofVerifier (D : Decoder enc) (hV : ComputableInPolyTime V (encPair enc encBits) encBool)
+def ofVerifier (D : Decoder enc) (hV : ComputableInPolyTime V (encProd enc encBits) encBool)
     (hVL : IsVerifier enc p V L) {a₀ : α} (ha₀ : a₀ ∈ L) : ProofSystem enc L where
   toFun π := if verifierAccepts D p V π then verifierInstance D π else a₀
   computable := by
@@ -255,7 +255,7 @@ def ofVerifier (D : Decoder enc) (hV : ComputableInPolyTime V (encPair enc encBi
 /-- A framed encoded instance followed by an accepted certificate of the prescribed length proves
 that instance. -/
 theorem ofVerifier_delimit_append (D : Decoder enc)
-    (hV : ComputableInPolyTime V (encPair enc encBits) encBool)
+    (hV : ComputableInPolyTime V (encProd enc encBits) encBool)
     (hVL : IsVerifier enc p V L) {a₀ : α} (ha₀ : a₀ ∈ L) {a : α} {w : List Bool}
     (hw : w.length = p.eval (enc a).length) (hVw : V (a, w) = true) :
     ofVerifier D hV hVL ha₀ (delimit (enc a) ++ w) = a := by
@@ -270,7 +270,7 @@ theorem ofVerifier_delimit_append (D : Decoder enc)
 /-- The proof system of a verifier is polynomially bounded: an instance `a` has a proof of length
 `2 * (enc a).length + 1 + p (enc a).length`. -/
 theorem polynomiallyBounded_ofVerifier (D : Decoder enc)
-    (hV : ComputableInPolyTime V (encPair enc encBits) encBool)
+    (hV : ComputableInPolyTime V (encProd enc encBits) encBool)
     (hVL : IsVerifier enc p V L) {a₀ : α} (ha₀ : a₀ ∈ L) :
     (ofVerifier D hV hVL ha₀).PolynomiallyBounded := by
   refine ⟨2 * .X + 1 + p, fun a ha => ?_⟩

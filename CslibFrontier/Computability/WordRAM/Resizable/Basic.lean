@@ -352,13 +352,15 @@ def RInstr.mapSimulates (φ : B.Simulates B') : RInstr B r → RInstr B' r
   | .grow dst => .grow dst | .shrink => .shrink
 
 /-- Structured programs of a Resizable Word RAM: bounds-checked data instructions, sequencing,
-conditionals, while loops, uniform random sampling (`rand`), single-word demonic `grow`, and
-single-word `shrink`. -/
+conditionals, while and until loops, uniform random sampling (`rand`), and single-word
+`grow` and `shrink` instructions. -/
 inductive RCode (B : Basis) (r : ℕ) where
+  | skip
   | op (o : Op B r)
   | seq (c₁ c₂ : RCode B r)
   | branch (c : Cond r) (pos neg : RCode B r)
   | loop (c : Cond r) (body : RCode B r)
+  | loopUntil (c : Cond r) (body : RCode B r)
   | rand (dst src : Fin r)
   | grow (dst : Fin r)
   | shrink
@@ -368,17 +370,23 @@ namespace RCode
 
 /-- Embed a standard structured `WordRAM.Code B r` into `RCode B r`. -/
 def ofCode : Code B r → RCode B r
+  | .skip => .skip
   | .op o => .op o | .seq c₁ c₂ => .seq (ofCode c₁) (ofCode c₂)
   | .branch c pos neg => .branch c (ofCode pos) (ofCode neg)
+  | .loopUntil c body => .loopUntil c (ofCode body)
   | .loop c body => .loop c (ofCode body) | .rand dst src => .rand dst src
 
 /-- Compiled flat instruction count of a structured `RCode B r`. -/
 @[simp] def size : RCode B r → ℕ
   | .seq c₁ c₂ => c₁.size + c₂.size | .branch _ pos neg => neg.size + pos.size + 2
+  | .skip => 0 | .loopUntil _ body => body.size + 2
   | .loop _ body => body.size + 3 | .op _ | .rand _ _ | .grow _ | .shrink => 1
 
 /-- Assemble a structured `RCode B r` at instruction index `pc`. -/
 def assemble : RCode B r → ℕ → RProgram B r
+  | .skip, _ => []
+  | .loopUntil c body, pc =>
+    .branch c (pc + (body.size + 2)) :: body.assemble (pc + 1) ++ [.jump pc]
   | .op o, _ => [.op o] | .rand dst src, _ => [.rand dst src]
   | .grow dst, _ => [.grow dst] | .shrink, _ => [.shrink]
   | .seq c₁ c₂, pc => c₁.assemble pc ++ c₂.assemble (pc + c₁.size)
@@ -401,14 +409,17 @@ def program (c : RCode B r) (out : Fin r) : RProgram B r := c.assemble 0 ++ [.ha
 /-- Whether a structured `RCode B r` inspects the ambient word width `w`. -/
 def ReadsWidth : RCode B r → Prop
   | .op o => o.ReadsWidth | .seq c₁ c₂ => c₁.ReadsWidth ∨ c₂.ReadsWidth
-  | .branch _ pos neg => pos.ReadsWidth ∨ neg.ReadsWidth | .loop _ body => body.ReadsWidth
-  | .rand _ _ | .grow _ | .shrink => False
+  | .branch _ pos neg => pos.ReadsWidth ∨ neg.ReadsWidth
+  | .loop _ body | .loopUntil _ body => body.ReadsWidth
+  | .skip | .rand _ _ | .grow _ | .shrink => False
 
 @[simp] theorem readsWidth_ofCode (c : Code B r) : (ofCode c).ReadsWidth ↔ c.ReadsWidth := by
   induction c <;> simp_all [ofCode, ReadsWidth, Code.ReadsWidth]
 
 /-- Map a basis simulation across `RCode B r`. -/
 def mapSimulates (φ : B.Simulates B') : RCode B r → RCode B' r
+  | .skip => .skip
+  | .loopUntil c body => .loopUntil c (body.mapSimulates φ)
   | .op o => .op (o.mapSimulates φ) | .seq c₁ c₂ => .seq (c₁.mapSimulates φ) (c₂.mapSimulates φ)
   | .branch c pos neg => .branch c (pos.mapSimulates φ) (neg.mapSimulates φ)
   | .loop c body => .loop c (body.mapSimulates φ) | .rand dst src => .rand dst src
@@ -418,14 +429,14 @@ def mapSimulates (φ : B.Simulates B') : RCode B r → RCode B' r
     (c.mapSimulates φ).size = c.size := by induction c <;> simp_all [mapSimulates, size]
 theorem mapSimulates_ofCode (φ : B.Simulates B') (c : Code B r) :
     (ofCode c).mapSimulates φ = ofCode (c.mapSimulates φ) := by
-  induction c <;> simp_all [ofCode, mapSimulates, Code.mapSimulates]
+  induction c <;> simp_all [ofCode, mapSimulates, Code.mapSimulates, Cslib.Program.Code.map]
 theorem readsWidth_of_mapSimulates (φ : B.Simulates B') {c : RCode B r}
     (h : (c.mapSimulates φ).ReadsWidth) : c.ReadsWidth := by
   induction c with
   | op o => exact Op.readsWidth_of_mapSimulates φ h
   | seq _ _ ih₁ ih₂ | branch _ _ _ ih₁ ih₂ => exact h.imp ih₁ ih₂
-  | loop _ _ ih => exact ih h
-  | rand _ _ | grow _ | shrink => exact h
+  | loop _ _ ih | loopUntil _ _ ih => exact ih h
+  | skip | rand _ _ | grow _ | shrink => exact h
 
 end RCode
 
@@ -483,6 +494,18 @@ theorem loop_back {c : Cond r} {body : RCode B r}
     p[pc + 2 + body.size]? = some (.jump pc) := by
   simpa using hp.cons_tail.cons_tail.append_right.head
 
+/-- The until loop falls through to its body when the test is false. -/
+theorem loopUntil_body {c : Cond r} {body : RCode B r}
+    (hp : p.Contains pc ((RCode.loopUntil c body).assemble pc)) :
+    p.Contains (pc + 1) (body.assemble (pc + 1)) :=
+  hp.cons_tail.append_left
+
+/-- The until loop jumps back to its test after the body. -/
+theorem loopUntil_back {c : Cond r} {body : RCode B r}
+    (hp : p.Contains pc ((RCode.loopUntil c body).assemble pc)) :
+    p[pc + 1 + body.size]? = some (.jump pc) := by
+  simpa using hp.cons_tail.append_right.head
+
 end RProgram.Contains
 
 /-! ## Big-step demonic execution (`RDemonicExec`) -/
@@ -493,6 +516,8 @@ most `T` instructions, keeps the active hardware word frontier `≤ L_peak` at e
 establishes postcondition `P y` on the resulting state `y : RData r` for **every** demonic choice
 of newly grown memory words (`DemonicGrow`) on `grow` instructions. -/
 inductive RDemonicExec (w L_peak : ℕ) : RCode B r → RData r → ℕ → (RData r → Prop) → Prop where
+  | skip {x : RData r} {P : RData r → Prop} :
+      x.frontier ≤ L_peak → P x → RDemonicExec w L_peak .skip x 0 P
   | op {o : Op B r} {x y : RData r} {P : RData r → Prop} :
       x.frontier ≤ L_peak → evalResizable w o x = some y → P y → RDemonicExec w L_peak (.op o) x 1 P
   | grow {dst : Fin r} {x : RData r} {P : RData r → Prop} :
@@ -522,6 +547,13 @@ inductive RDemonicExec (w L_peak : ℕ) : RCode B r → RData r → ℕ → (RDa
       c.Holds x.toData → RDemonicExec w L_peak body x T₁ Q →
       (∀ y, Q y → RDemonicExec w L_peak (.loop c body) y T₂ P) →
       RDemonicExec w L_peak (.loop c body) x (T₁ + 2 + T₂) P
+  | loopUntil_exit {c : Cond r} {body : RCode B r} {x : RData r} {P : RData r → Prop} :
+      x.frontier ≤ L_peak → c.Holds x.toData → P x → RDemonicExec w L_peak (.loopUntil c body) x 1 P
+  | loopUntil_iter {c : Cond r} {body : RCode B r} {x : RData r} {T₁ T₂ : ℕ}
+      {Q P : RData r → Prop} :
+      ¬c.Holds x.toData → RDemonicExec w L_peak body x T₁ Q →
+      (∀ y, Q y → RDemonicExec w L_peak (.loopUntil c body) y T₂ P) →
+      RDemonicExec w L_peak (.loopUntil c body) x (T₁ + 2 + T₂) P
   | mono {c : RCode B r} {x : RData r} {T₁ T₂ : ℕ} {P Q : RData r → Prop} :
       RDemonicExec w L_peak c x T₁ P → T₁ ≤ T₂ → (∀ y, P y → Q y) → RDemonicExec w L_peak c x T₂ Q
 
@@ -534,6 +566,7 @@ theorem frontier_le {c : RCode B r} {T : ℕ} {P : RData r → Prop}
     (h : RDemonicExec w L_peak c x T P) : x.frontier ≤ L_peak := by
   induction h with
   | grow hL _ _ => omega
+  | skip hL | loopUntil_exit hL | loopUntil_iter _ _ _ hL
   | op hL | shrink hL | rand hL | loop_exit hL | seq _ _ hL | branch_pos _ _ hL
   | branch_neg _ _ hL | loop_iter _ _ _ hL | mono _ _ _ hL => exact hL
 
@@ -541,6 +574,9 @@ theorem frontier_le {c : RCode B r} {T : ℕ} {P : RData r → Prop}
 theorem mono_peak {L₁ L₂ : ℕ} {c : RCode B r} {T : ℕ} {P : RData r → Prop}
     (hL : L₁ ≤ L₂) (h : RDemonicExec w L₁ c x T P) : RDemonicExec w L₂ c x T P := by
   induction h with
+  | skip hf hp => exact .skip (hf.trans hL) hp
+  | loopUntil_exit hf hc hp => exact .loopUntil_exit (hf.trans hL) hc hp
+  | loopUntil_iter hc _ _ ihb ihl => exact .loopUntil_iter hc ihb ihl
   | op hf he hp => exact .op (hf.trans hL) he hp
   | grow hf hfit hp => exact .grow (hf.trans hL) hfit hp
   | shrink hf hk hp => exact .shrink (hf.trans hL) hk hp
@@ -587,6 +623,35 @@ theorem exactBin {f : BinOp} {d i j : Fin r} (hL : x.frontier ≤ L_peak) {v : �
   change (do let val ← f.evalExact (x.regs i) (x.regs j); x.put w d val) = some (x.set d v)
   rw [hev]; exact RData.put_of_fits hfit
 
+/-- Execute `.op (.const d v)` and preserve `RData.Bounded`. -/
+theorem const_bdd (d : Fin r) (v : ℕ) (hx : x.Bounded w) (hL : x.frontier ≤ L_peak)
+    (hv : Fits w v) :
+    RDemonicExec (B := B) w L_peak (.op (.const d v)) x 1 (· = x.set d v) ∧
+      (x.set d v).Bounded w :=
+  ⟨const hL hv, hx.set hv⟩
+
+/-- Execute `.op (.copy d s)` with source value `x.regs s = v` and preserve `RData.Bounded`. -/
+theorem copy_bdd (d s : Fin r) (v : ℕ) (hx : x.Bounded w) (hL : x.frontier ≤ L_peak)
+    (hv : x.regs s = v) :
+    RDemonicExec (B := B) w L_peak (.op (.copy d s)) x 1 (· = x.set d v) ∧
+      (x.set d v).Bounded w :=
+  ⟨hv ▸ copy (B := B) (w := w) hL, hx.set (hv ▸ hx.regs_fits s)⟩
+
+/-- Execute `.op (.exactBin .add d i j)` and preserve `RData.Bounded`. -/
+theorem add_bdd (d i j : Fin r) (v : ℕ) (hx : x.Bounded w) (hL : x.frontier ≤ L_peak)
+    (hv : x.regs i + x.regs j = v) (hfit : Fits w v) :
+    RDemonicExec (B := .exact) w L_peak (.op (.exactBin .add d i j)) x 1 (· = x.set d v) ∧
+      (x.set d v).Bounded w :=
+  ⟨exactBin hL (congrArg some hv) hfit, hx.set hfit⟩
+
+/-- Execute `.op (.exactBin .sub d i j)` and preserve `RData.Bounded`. -/
+theorem sub_bdd (d i j : Fin r) (v : ℕ) (hx : x.Bounded w) (hL : x.frontier ≤ L_peak)
+    (hle : x.regs j ≤ x.regs i) (hv : x.regs i - x.regs j = v) :
+    RDemonicExec (B := .exact) w L_peak (.op (.exactBin .sub d i j)) x 1 (· = x.set d v) ∧
+      (x.set d v).Bounded w :=
+  let hfit : Fits w v := (hx.regs_fits i).of_le (hv ▸ Nat.sub_le _ _)
+  ⟨exactBin hL (by simp [BinOp.evalExact, hle, hv]) hfit, hx.set hfit⟩
+
 /-- Indexed relational loop rule for `RDemonicExec`. -/
 theorem loop_rel {cond : Cond r} {body : RCode B r} (P : ℕ → RData r → Prop) (k T : ℕ)
     (hc : ∀ i < k, ∀ z, P i z → cond.Holds z.toData)
@@ -614,6 +679,9 @@ theorem loop {cond : Cond r} {body : RCode B r} (xs : ℕ → RData r) (k T : �
 theorem mapSimulates (φ : B.Simulates B') {c : RCode B r} {T : ℕ} {P : RData r → Prop}
     (h : RDemonicExec w L_peak c x T P) : RDemonicExec w L_peak (c.mapSimulates φ) x T P := by
   induction h with
+  | skip hL hp => exact .skip hL hp
+  | loopUntil_exit hL hc hp => exact .loopUntil_exit hL hc hp
+  | loopUntil_iter hc _ _ ihb ihl => exact .loopUntil_iter hc ihb ihl
   | op hL he hp => exact .op hL (evalResizable_mapSimulates φ he) hp
   | grow hL hfit hp => exact .grow hL hfit hp
   | shrink hL hk hp => exact .shrink hL hk hp
@@ -641,6 +709,12 @@ theorem of_execBoundedExact {L n : ℕ} {c : Code B r} {y : Data r}
   | @loop_iter _ _ _ y _ m n hc _ _ ihb ihl =>
     subst hx0
     exact (RDemonicExec.loop_iter (T₂ := n) hc (ihb hL_peak hL rfl) fun _ hy =>
+      hy ▸ ihl (x := ⟨y.regs, y.mem, x.frontier⟩) hL_peak hL rfl).mono (by omega) fun _ h => h
+  | skip => subst hx0; exact .skip hL_peak (by cases x; rfl)
+  | loopUntil_exit hc => subst hx0; exact .loopUntil_exit hL_peak hc (by cases x; rfl)
+  | @loopUntil_iter _ _ _ y _ m n hc _ _ ihb ihl =>
+    subst hx0
+    exact (RDemonicExec.loopUntil_iter (T₂ := n) hc (ihb hL_peak hL rfl) fun _ hy =>
       hy ▸ ihl (x := ⟨y.regs, y.mem, x.frontier⟩) hL_peak hL rfl).mono (by omega) fun _ h => h
 
 /-- **Main `ExecBounded` → `RDemonicExec` bridge (`RDemonicExec.of_execBounded`).**

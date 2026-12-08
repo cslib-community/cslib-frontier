@@ -17,7 +17,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pa
 
 A machine reads a formula in disjunctive normal form through an encoding `enc : V ↪ List Bool`
 of its variables, dually to `Cslib.Logic.PL.encCNFOver`. A literal `(v, b)` is the framed `enc v`
-followed by its polarity bit `b` (`encPair enc encBool`); a term is the concatenation of its
+followed by its polarity bit `b` (`encProd enc encBool`); a term is the concatenation of its
 framed literals (`Cslib.Logic.PL.encTermOver`), and a formula the concatenation of its framed
 terms (`Cslib.Logic.PL.encDNFOver`). Both are reducible abbreviations, so `fun_prop` and the
 combinators' lemmas see through the names.
@@ -42,7 +42,7 @@ variable {V : Type}
 /-- Terms over variables encoded by `enc`: the concatenation of the framed literals, a literal
 `(v, b)` being the framed `enc v` followed by the polarity bit `b`. -/
 abbrev encTermOver (enc : V ↪ List Bool) : Term V ↪ List Bool :=
-  encList (encPair enc encBool)
+  encList (encProd enc encBool)
 
 /-- Formulas in disjunctive normal form over variables encoded by `enc`: the concatenation of the
 framed terms, each encoded by `encTermOver enc`. -/

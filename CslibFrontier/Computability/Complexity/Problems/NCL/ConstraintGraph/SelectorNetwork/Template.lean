@@ -85,7 +85,7 @@ namespace WireRef
 
 private theorem computableInPolyTime_resolve :
     ComputableInPolyTime (fun p : TemplateContext × WireRef => resolve p.1 p.2)
-      (encPair encTemplateContext encWireRef) encUnary := by
+      (encProd encTemplateContext encWireRef) encUnary := by
   unfold resolve
   fun_prop
 
@@ -103,7 +103,7 @@ namespace Template
 
 private theorem computableInPolyTime_instantiateVertex :
     ComputableInPolyTime (fun p : TemplateContext × Vertex WireRef => instantiateVertex p.1 p.2)
-      (encPair encTemplateContext (encVertex encWireRef)) (encVertex encUnary) := by
+      (encProd encTemplateContext (encVertex encWireRef)) (encVertex encUnary) := by
   unfold instantiateVertex Vertex.reorient Vertex.map
   simp only [List.map_map, Function.comp_def, WeightedPort.map, WeightedPort.reorient,
     Port.map, Port.reorient]
@@ -118,8 +118,8 @@ private theorem computableInPolyTime_instantiateVertex :
     have hp : ComputableInPolyTime
         (fun p : (TemplateContext × Vertex WireRef) × (WeightedPort WireRef) =>
           (p.1.1, p.2.port.edge))
-        (encPair (encPair encTemplateContext (encVertex encWireRef))
-          (encWeightedPort encWireRef)) (encPair encTemplateContext encWireRef) := by
+        (encProd (encProd encTemplateContext (encVertex encWireRef))
+          (encWeightedPort encWireRef)) (encProd encTemplateContext encWireRef) := by
       fun_prop
     have hr := WireRef.computableInPolyTime_resolve.comp hp
     fun_prop
@@ -128,22 +128,22 @@ private theorem computableInPolyTime_instantiateVertex :
 private theorem computableInPolyTime_mapVertices :
     ComputableInPolyTime
       (fun p : TemplateContext × List (Vertex WireRef) => p.2.map (instantiateVertex p.1))
-      (encPair encTemplateContext (encList (encVertex encWireRef)))
+      (encProd encTemplateContext (encList (encVertex encWireRef)))
       (encList (encVertex encUnary)) := by
   apply ComputableInPolyTime.mapWithInput
     (f := fun (p : TemplateContext × List (Vertex WireRef)) v => instantiateVertex p.1 v)
     (ComputableInPolyTime.snd encTemplateContext (encList (encVertex encWireRef)))
   have hf := ComputableInPolyTime.fst
-    (encPair encTemplateContext (encList (encVertex encWireRef))) (encVertex encWireRef)
+    (encProd encTemplateContext (encList (encVertex encWireRef))) (encVertex encWireRef)
   have hh := hf.fst'.prod
     (ComputableInPolyTime.snd
-      (encPair encTemplateContext (encList (encVertex encWireRef))) (encVertex encWireRef))
+      (encProd encTemplateContext (encList (encVertex encWireRef))) (encVertex encWireRef))
   simpa only [Function.comp_def] using computableInPolyTime_instantiateVertex.comp hh
 
 /-- Portable-template emission is polynomial-time in its structural data and unary addresses. -/
 theorem computableInPolyTime_instantiate :
     ComputableInPolyTime (fun p : Template × TemplateContext => instantiate p.1 p.2)
-      (encPair encTemplate encTemplateContext) (encList (encVertex encUnary)) := by
+      (encProd encTemplate encTemplateContext) (encList (encVertex encUnary)) := by
   have hv := encTemplate_vertices_polyTime
     (ComputableInPolyTime.fst encTemplate encTemplateContext)
   simpa only [instantiate, Function.comp_def] using computableInPolyTime_mapVertices.comp

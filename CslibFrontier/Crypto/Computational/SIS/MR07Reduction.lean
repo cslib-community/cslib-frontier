@@ -35,6 +35,7 @@ import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Data.Nat.Log
 
@@ -272,19 +273,11 @@ theorem mr07_singleCall_eta_le {n m β : ℕ} (κ c : ℕ)
     mr07SingleCallErr n m L prec maxTrials L ε ≤ 1 / (12 * K) := by
   intro L prec maxTrials ε K
   unfold mr07SingleCallErr
-  have hnR : (1 : ℝ) ≤ n := by exact_mod_cast hn
-  have hmR : (1 : ℝ) ≤ m := by exact_mod_cast hm
-  have hβR : (1 : ℝ) ≤ β := by exact_mod_cast hβ
   have hκc : (1 : ℝ) ≤ ((κ + 1 : ℝ) ^ c) := one_le_pow₀ (by linarith)
   have hKpos : 0 < K := by dsimp only [K]; positivity
   have hL_ge2 : 2 ≤ L := by dsimp only [L, mr07ErrBits]; omega
-  have hLR_ge2 : (2 : ℝ) ≤ L := by exact_mod_cast hL_ge2
   have h2L_ge : 96 * (m : ℝ) * (n : ℝ) * K ≤ (2 : ℝ) ^ L := by
-    have hclog : 48 * m ^ 2 * n * β * (κ + 1) ^ c + 1 ≤
-        2 ^ Nat.clog 2 (48 * m ^ 2 * n * β * (κ + 1) ^ c + 1) :=
-      Nat.le_pow_clog (by decide : 1 < 2) _
-    have hclogR : 48 * (m : ℝ) ^ 2 * (n : ℝ) * (β : ℝ) * ((κ + 1 : ℝ) ^ c) + 1 ≤
-        (2 : ℝ) ^ Nat.clog 2 (48 * m ^ 2 * n * β * (κ + 1) ^ c + 1) := by exact_mod_cast hclog
+    have hclog := Nat.le_pow_clog (by decide : 1 < 2) (48 * m ^ 2 * n * β * (κ + 1) ^ c + 1)
     have hpow : (2 : ℝ) ^ L =
         4 * (2 : ℝ) ^ Nat.clog 2 (48 * m ^ 2 * n * β * (κ + 1) ^ c + 1) := by
       dsimp only [L, mr07ErrBits]; rw [pow_add]; ring
@@ -292,13 +285,13 @@ theorem mr07_singleCall_eta_le {n m β : ℕ} (κ c : ℕ)
     have hident : 96 * (m : ℝ) * (n : ℝ) * K =
         4 * (48 * (m : ℝ) ^ 2 * (n : ℝ) * (β : ℝ) * ((κ + 1 : ℝ) ^ c)) := by
       dsimp only [K]; ring
-    linarith
+    cast_linarith only [hclog, hident]
   have hmn_div_2L : (m : ℝ) * (n : ℝ) / (2 : ℝ) ^ L ≤ 1 / (96 * K) := by
     rw [div_le_div_iff₀ (by positivity) (by positivity)]
     nlinarith
   have ht1 : 2 * (2 : ℝ) ^ (-(L : ℤ)) ≤ 2 / (96 * K) := by
     rw [zpow_neg, zpow_natCast]
-    have h1 : (1 : ℝ) ≤ (m : ℝ) * (n : ℝ) := by nlinarith
+    have h1 : (1 : ℝ) ≤ (m : ℝ) * (n : ℝ) := by cast_nlinarith only [hm, hn]
     have h2 : (1 : ℝ) / (2 : ℝ) ^ L ≤ 1 / (96 * K) :=
       (div_le_div_of_nonneg_right h1 (by positivity)).trans hmn_div_2L
     have h3 : 2 * ((2 : ℝ) ^ L)⁻¹ = 2 * ((1 : ℝ) / (2 : ℝ) ^ L) := by ring
@@ -310,8 +303,9 @@ theorem mr07_singleCall_eta_le {n m β : ℕ} (κ c : ℕ)
       (m : ℝ) * (n : ℝ) * (1 - 1 / (16 * (2 * (L : ℝ) + 6))) ^ maxTrials ≤ 1 / (96 * K) := by
     set d : ℝ := 16 * (2 * (L : ℝ) + 6)
     have hpow : (1 - 1 / d) ^ maxTrials ≤ Real.exp (-(L : ℝ)) :=
-      Real.one_sub_pow_le_exp (div_le_one_of_le₀ (by linarith) (by positivity)) <| le_of_eq <| by
-        dsimp only [maxTrials, mr07MaxTrials, d, L]; push_cast; field_simp
+      Real.one_sub_pow_le_exp
+        (div_le_one_of_le₀ (by cast_linarith only [hL_ge2]) (by positivity)) <|
+        le_of_eq <| by dsimp only [maxTrials, mr07MaxTrials, d, L]; push_cast; field_simp
     calc (m : ℝ) * (n : ℝ) * (1 - 1 / d) ^ maxTrials
         ≤ (m : ℝ) * (n : ℝ) * (1 / (2 : ℝ) ^ L) :=
           mul_le_mul_of_nonneg_left
@@ -321,8 +315,6 @@ theorem mr07_singleCall_eta_le {n m β : ℕ} (κ c : ℕ)
       _ ≤ 1 / (96 * K) := hmn_div_2L
   have ht4 : (m : ℝ) * (n : ℝ) * ((8 * (L : ℝ) + 24) / (2 : ℝ) ^ prec) ≤ 1 / (96 * K) := by
     set argN : ℕ := 48 * m ^ 2 * n * β * (κ + 1) ^ c * (8 * L + 24) + 1
-    have hclogR : (argN : ℝ) ≤ (2 : ℝ) ^ Nat.clog 2 argN := by
-      exact_mod_cast Nat.le_pow_clog (by decide : 1 < 2) argN
     have hpow : (2 : ℝ) ^ prec = 16 * (2 : ℝ) ^ Nat.clog 2 argN := by
       dsimp only [prec, mr07Prec, argN]; rw [pow_add]; ring
     have harg_eq : (argN : ℝ) = 24 * (m : ℝ) * (n : ℝ) * K * (8 * (L : ℝ) + 24) + 1 := by
@@ -332,8 +324,8 @@ theorem mr07_singleCall_eta_le {n m β : ℕ} (κ c : ℕ)
     have h2prec_ge : 96 * (m : ℝ) * (n : ℝ) * K * (8 * (L : ℝ) + 24) ≤ (2 : ℝ) ^ prec := by
       have hprod_nn : 0 ≤ (m : ℝ) * (n : ℝ) * K * (8 * (L : ℝ) + 24) :=
         mul_nonneg (mul_nonneg (mul_nonneg (Nat.cast_nonneg m) (Nat.cast_nonneg n)) hKpos.le)
-          (by linarith only [hLR_ge2])
-      linarith only [hclogR, hpow, harg_eq, hprod_nn]
+          (by cast_linarith only [hL_ge2])
+      cast_linarith only [Nat.le_pow_clog (by decide : 1 < 2) argN, hpow, harg_eq, hprod_nn]
     have hdiv : (m : ℝ) * (n : ℝ) * ((8 * (L : ℝ) + 24) / (2 : ℝ) ^ prec) =
         ((m : ℝ) * (n : ℝ) * (8 * (L : ℝ) + 24)) / (2 : ℝ) ^ prec := by ring
     rw [hdiv, div_le_div_iff₀ h2prec_pos h96K_pos]
@@ -345,17 +337,14 @@ theorem mr07_singleCall_eta_le {n m β : ℕ} (κ c : ℕ)
     have hε_le : ε ≤ 1 / 400 := by
       dsimp only [ε, mr07Eps]
       refine div_le_div_of_nonneg_left (by norm_num) (by norm_num) ?_
-      have hm2 : (1 : ℝ) ≤ (m : ℝ) ^ 2 := one_le_pow₀ hmR
-      have h1 : (1 : ℝ) ≤ (β : ℝ) * (m : ℝ) ^ 2 * ((κ + 1 : ℝ) ^ c) :=
-        one_le_mul_of_one_le_of_one_le (one_le_mul_of_one_le_of_one_le hβR hm2) hκc
-      linarith only [h1]
+      cast_linarith only [show 0 < β * m ^ 2 * (κ + 1) ^ c by positivity]
     have hfrac : (1 + ε) / (1 - ε) ≤ 3 / 2 := by
       rw [div_le_iff₀ (by linarith only [hε_le])]; linarith only [hε_le]
     have hexp_le : Real.exp (-Real.pi * (L : ℝ) ^ 2) ≤ (1 / 3 : ℝ) * (1 / (2 : ℝ) ^ L) := by
       have hpi3 : (3 : ℝ) < Real.pi := Real.pi_gt_three
-      have hsq : 2 * (L : ℝ) ≤ (L : ℝ) ^ 2 := by nlinarith only [hLR_ge2]
+      have hsq : 2 * (L : ℝ) ≤ (L : ℝ) ^ 2 := by cast_nlinarith only [hL_ge2]
       have harg : -Real.pi * (L : ℝ) ^ 2 ≤ -((L : ℝ) + 2) := by
-        nlinarith only [hpi3, hLR_ge2, hsq]
+        cast_nlinarith only [hpi3, hL_ge2, hsq]
       have h1 : Real.exp (-Real.pi * (L : ℝ) ^ 2) ≤ Real.exp (-((L : ℝ) + 2)) :=
         Real.exp_le_exp.mpr harg
       have hsplit : Real.exp (-((L : ℝ) + 2)) = Real.exp (-2 : ℝ) * Real.exp (-(L : ℝ)) := by
@@ -406,19 +395,17 @@ theorem mr07_singleCall_succProb_ge {m β : ℕ} (κ c : ℕ)
     1 / (12 * (2 * (β : ℝ) * (m : ℝ)) * ((κ + 1 : ℝ) ^ c)) ≤
       (1 / 3 : ℝ) * (adv / (2 * (β : ℝ) * (m : ℝ)) - (m : ℝ) * ε / (2 * (1 - ε))) - η := by
   intro ε
-  have hmR : (1 : ℝ) ≤ m := by exact_mod_cast hm
-  have hβR : (1 : ℝ) ≤ β := by exact_mod_cast hβ
   have hκc : (1 : ℝ) ≤ ((κ + 1 : ℝ) ^ c) := one_le_pow₀ (by linarith)
   set K : ℝ := 2 * (β : ℝ) * (m : ℝ) * ((κ + 1 : ℝ) ^ c)
   have hKpos : 0 < K := by dsimp only [K]; positivity
   have hsqrt_le_m : Real.sqrt (m : ℝ) ≤ (m : ℝ) := by
-    calc Real.sqrt (m : ℝ) ≤ Real.sqrt ((m : ℝ) ^ 2) := Real.sqrt_le_sqrt (by nlinarith)
-      _ = (m : ℝ) := Real.sqrt_sq (by linarith)
+    calc Real.sqrt (m : ℝ) ≤ Real.sqrt ((m : ℝ) ^ 2) := Real.sqrt_le_sqrt (by cast_nlinarith)
+      _ = (m : ℝ) := Real.sqrt_sq (Nat.cast_nonneg m)
   have hmax_le : max (1 : ℝ) (Real.sqrt m) ≤ (β : ℝ) * (m : ℝ) ^ 2 * ((κ + 1 : ℝ) ^ c) := by
-    have hbm1 : (1 : ℝ) ≤ (β : ℝ) * (m : ℝ) ^ 2 := by nlinarith only [hβR, hmR]
+    have hbm1 : (1 : ℝ) ≤ (β : ℝ) * (m : ℝ) ^ 2 := by cast_nlinarith only [hβ, hm]
     have h1 : (1 : ℝ) ≤ (β : ℝ) * (m : ℝ) ^ 2 * ((κ + 1 : ℝ) ^ c) := by nlinarith only [hbm1, hκc]
     have h2 : (m : ℝ) ≤ (β : ℝ) * (m : ℝ) ^ 2 * ((κ + 1 : ℝ) ^ c) := by
-      have hbm : (m : ℝ) ≤ (β : ℝ) * (m : ℝ) ^ 2 := by nlinarith only [hβR, hmR]
+      have hbm : (m : ℝ) ≤ (β : ℝ) * (m : ℝ) ^ 2 := by cast_nlinarith only [hβ, hm]
       nlinarith only [hbm, hκc]
     exact max_le h1 (hsqrt_le_m.trans h2)
   constructor
@@ -427,8 +414,11 @@ theorem mr07_singleCall_succProb_ge {m β : ℕ} (κ c : ℕ)
   · have hε_le_half : ε ≤ 1 / 2 := by
       dsimp only [ε, mr07Eps]
       rw [div_le_div_iff₀ (by positivity) (by norm_num)]
-      have hbm : (1 : ℝ) ≤ (β : ℝ) * (m : ℝ) ^ 2 := by nlinarith
+      have hbm : (1 : ℝ) ≤ (β : ℝ) * (m : ℝ) ^ 2 := by cast_nlinarith only [hβ, hm]
       nlinarith
+    have hmne : (m : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
+    have hβne : (β : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
+    have hκne : ((κ + 1 : ℝ) ^ c) ≠ 0 := by positivity
     have hmeps_le : (m : ℝ) * ε / (2 * (1 - ε)) ≤ 1 / (200 * K) := by
       have h1 : (m : ℝ) * ε / (2 * (1 - ε)) ≤ (m : ℝ) * ε := by
         rw [div_le_iff₀ (by linarith)]
@@ -436,18 +426,12 @@ theorem mr07_singleCall_succProb_ge {m β : ℕ} (κ c : ℕ)
         nlinarith
       have h2 : (m : ℝ) * ε = 1 / (200 * K) := by
         dsimp only [ε, mr07Eps, K]
-        have hmne : (m : ℝ) ≠ 0 := by linarith
-        have hβne : (β : ℝ) ≠ 0 := by linarith
-        have hκne : ((κ + 1 : ℝ) ^ c) ≠ 0 := by positivity
         field_simp [hmne, hβne, hκne]
         ring
       linarith
     have hadv_div : 1 / K ≤ adv / (2 * (β : ℝ) * (m : ℝ)) := by
       have heq : 1 / K = (1 / ((κ + 1 : ℝ) ^ c)) / (2 * (β : ℝ) * (m : ℝ)) := by
         dsimp only [K]
-        have hmne : (m : ℝ) ≠ 0 := by linarith
-        have hβne : (β : ℝ) ≠ 0 := by linarith
-        have hκne : ((κ + 1 : ℝ) ^ c) ≠ 0 := by positivity
         field_simp [hmne, hβne, hκne]
       rw [heq]
       exact div_le_div_of_nonneg_right hadv (by positivity)
@@ -465,8 +449,6 @@ theorem mr07_amp_round_failure_le {m β : ℕ} (κ c R : ℕ)
     (hp_ge : 1 / (12 * (2 * (β : ℝ) * (m : ℝ)) * ((κ + 1 : ℝ) ^ c)) ≤ p) (hp_le1 : p ≤ 1) :
     (1 - p) ^ (mr07AmpTrials m β κ c R) ≤
       (1 / 4 : ℝ) * (2 : ℝ) ^ (-(κ : ℤ)) / ((R : ℝ) + 1) := by
-  have hmR : (1 : ℝ) ≤ m := by exact_mod_cast hm
-  have hβR : (1 : ℝ) ≤ β := by exact_mod_cast hβ
   set P : ℝ := 12 * (2 * (β : ℝ) * (m : ℝ)) * ((κ + 1 : ℝ) ^ c)
   have hPpos : 0 < P := by dsimp only [P]; positivity
   set E : ℕ := κ + Nat.clog 2 (R + 1) + 2
@@ -833,11 +815,9 @@ theorem mr07GIVPReduction_succProb_ge
   set R : ℕ := MR07Shorten.shortenRoundBound n (intTableMaxColSqNorm B₀)
   set step := mr07GIVPShortenStep P c F ⟨κ, B₀⟩
   have hqR : 8 * (n : ℝ) * Real.sqrt (P.m κ) * (P.β κ : ℝ) ≤ (P.q κ : ℝ) := by
-    have hcast : 64 * (n : ℝ) ^ 2 * (P.m κ : ℝ) * (P.β κ : ℝ) ^ 2 ≤ (P.q κ : ℝ) ^ 2 := by
-      exact_mod_cast hq
     refine (pow_le_pow_iff_left₀ (by positivity) (by positivity) two_ne_zero).mp ?_
     rw [mul_pow, mul_pow, mul_pow, Real.sq_sqrt (Nat.cast_nonneg _)]
-    linarith
+    cast_linarith only [hq]
   let entryMat : IntTable → Matrix (Fin n) (Fin n) ℤ :=
     fun T => Matrix.of fun i j => T.entry i.val j.val
   let cols : IntTable → Fin (Module.finrank ℤ (intLattice B)) → EuclideanSpace ℝ (Fin n) :=
@@ -850,10 +830,9 @@ theorem mr07GIVPReduction_succProb_ge
   set trials : ℕ := mr07AmpTrials (P.m κ) (P.β κ) κ c R
   let roundErr : ℝ := (1 - pSingle) ^ trials
   have hp_le1 : pSingle ≤ 1 := by
-    have hm1 : (1 : ℝ) ≤ P.m κ := by exact_mod_cast hm
-    have hβ1 : (1 : ℝ) ≤ P.β κ := by exact_mod_cast hβ
     have hκc : (1 : ℝ) ≤ ((κ + 1 : ℝ) ^ c) := one_le_pow₀ (by linarith)
-    exact (div_le_one (by positivity)).mpr (by nlinarith [one_le_mul_of_one_le_of_one_le hβ1 hm1])
+    exact (div_le_one (by positivity)).mpr
+      (by cast_nlinarith [Nat.mul_le_mul hβ hm])
   have herr0 : 0 ≤ roundErr := pow_nonneg (by linarith) trials
   have hB₀_mat : (Matrix.of fun i j : Fin n => B₀.entry i.val j.val) = B := by
     ext i j; exact RowTable.entry_ofMatrix_of_lt B i.isLt j.isLt

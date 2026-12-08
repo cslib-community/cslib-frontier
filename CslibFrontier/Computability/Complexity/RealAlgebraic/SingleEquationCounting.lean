@@ -96,8 +96,8 @@ private noncomputable def equationControlled : Controlled equationPolynomial enc
   cutoff_computable := .const 0
   evaluate q := (Term.evalTermWord (max q.2.1 1) q.2.2 q.1).getD (1 % max q.2.1 1)
   evaluate_mem := by
-    have hword := fst encBits (encPair encNat (encList encNat))
-    have hdata := snd encBits (encPair encNat (encList encNat))
+    have hword := fst encBits (encProd encNat (encList encNat))
+    have hdata := snd encBits (encProd encNat (encList encNat))
     have hpoint := (snd encNat (encList encNat)).comp hdata
     have hmod := binary_max' ((fst encNat (encList encNat)).comp hdata) (.const 1)
     exact CountingFunction.of_polyTime (optionGetDWithInput

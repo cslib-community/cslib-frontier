@@ -65,17 +65,17 @@ theorem seed_length {gs : α → List GateCode} (p : SeededInput gs) :
 /-- Restrict the ordinary input/seed pair encoding; validity proofs contribute no symbols. -/
 @[expose] def encoding (enc : α ↪ List Bool) (gs : α → List GateCode) :
     SeededInput gs ↪ List Bool :=
-  (Function.Embedding.subtype _).trans (encPair enc encBits)
+  (Function.Embedding.subtype _).trans (encProd enc encBits)
 
 /-- A valid seeded input has exactly the existing pair's encoded word. -/
 @[simp] theorem encoding_apply (enc : α ↪ List Bool) (gs : α → List GateCode)
-    (p : SeededInput gs) : encoding enc gs p = encPair enc encBits (p.input, p.seed) := rfl
+    (p : SeededInput gs) : encoding enc gs p = encProd enc encBits (p.input, p.seed) := rfl
 
 /-- The only added data are pair framing and the prescribed number of seed bits. -/
 theorem length_encoding (enc : α ↪ List Bool) (gs : α → List GateCode) (p : SeededInput gs) :
     (encoding enc gs p).length =
       2 * (enc p.input).length + 1 + hadamardCount (gs p.input) := by
-  rw [encoding_apply, length_encPair, encBits_apply, seed_length]
+  rw [encoding_apply, length_encProd, encBits_apply, seed_length]
 
 end SeededInput
 
@@ -108,18 +108,18 @@ theorem exists_computableInO_decodeOutput_seeded {enc : α ↪ List Bool}
     exact List.countP_le_length.trans
       ((length_le_length_encList encGateCode (gs p.input)).trans (hcodes p.input))
   have hpair (p : SeededInput gs) :
-      (encPair enc encBits p.val).length + 1 ≤
+      (encProd enc encBits p.val).length + 1 ≤
         (C + 2) * ((enc p.input).length + 1) ^ (d + 1) := by
     have hbase : (enc p.input).length + 1 ≤ ((enc p.input).length + 1) ^ (d + 1) :=
       Nat.le_self_pow (Nat.succ_ne_zero d) _
     have hpow : ((enc p.input).length + 1) ^ d ≤ ((enc p.input).length + 1) ^ (d + 1) :=
       Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_succ d)
     have hs := hseed p
-    rw [length_encPair, encBits_apply]
+    rw [length_encProd, encBits_apply]
     change 2 * (enc p.input).length + 1 + p.seed.length + 1 ≤ _
     nlinarith
   have hpower (p : SeededInput gs) :
-      ((encPair enc encBits p.val).length + 1) ^ e ≤
+      ((encProd enc encBits p.val).length + 1) ^ e ≤
         (C + 2) ^ e * ((enc p.input).length + 1) ^ ((d + 1) * e) := by
     calc _ ≤ ((C + 2) * ((enc p.input).length + 1) ^ (d + 1)) ^ e :=
         Nat.pow_le_pow_left (hpair p) e

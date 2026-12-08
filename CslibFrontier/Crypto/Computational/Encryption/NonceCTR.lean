@@ -27,6 +27,7 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Crypto.Game.HiddenBit
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.BitString.List.Operations
+import CslibFrontier.Foundations.Data.BitString.List.ZipWith
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.BitString
@@ -306,7 +307,7 @@ theorem computableInPolyTime_decrypt_nonceCTRCipher {family : List Bool → List
     ComputableInPolyTime
       (fun ((n, k, ct, nonce) : ℕ × List Bool × List Bool × List Bool) =>
         (nonceCTRCipher family n (nonceLen n)).decrypt k ct () nonce)
-      (encKeyedInput (encProd encBits encBits)) (encOption encBits) := by
+      (encKeyedInput (encProd encBits encBits)) (encSilentOption encBits) := by
   have henc := computableInPolyTime_encrypt_nonceCTRCipher hpoly hnonceLen
   exact (ComputableInPolyTime.optionSome encBits).comp henc
 
@@ -854,11 +855,6 @@ theorem isOraclePPT_unscaledNonceCTRAdversary :
     IsOraclePPT encBool unscaledNonceCTRAdversary := by
   ppt [unscaledNonceCTRAdversary]
 
-private theorem zipWith_xor_replicate_false :
-    ∀ w : List Bool, List.zipWith Bool.xor (List.replicate w.length false) w = w
-  | [] => rfl
-  | b :: w => by simp [List.replicate_succ, zipWith_xor_replicate_false w]
-
 private theorem zipWith_xor_replicate_true_ne :
     ∀ w : List Bool, w ≠ [] → List.zipWith Bool.xor (List.replicate w.length true) w ≠ w
   | [], h => (h rfl).elim
@@ -919,7 +915,7 @@ theorem advantage_cpaExperiment_unscaledNonceCTRAdversary
       dsimp only [z2]
       simp only [List.length_replicate, hdiv2, hks j hj]
       rw [xorWithStream_eq_zipWith (hlenKs.trans List.length_replicate.symm), ← hlenKs]
-      exact zipWith_xor_replicate_false _
+      exact BitString.zipWith_xor_replicate_false_left _
     have hwordCall (m₀ m₁ nonce : List Bool) (seen : List (List Bool))
         (hv : blockPairValid n m₀ m₁ = true) (hvn' : nonceCTRValidNonce id n nonce = true)
         (hfresh : nonce ∉ seen) :
@@ -956,7 +952,7 @@ theorem advantage_cpaExperiment_unscaledNonceCTRAdversary
         have hrepLen : (List.replicate n true).length = (y 1).length := by simp [hyLen]
         rw [unscaledNonceCTRCipher, nonceStreamCipher_encrypt_eq, hm1Len, hdiv2, hks 1 htwoPow,
           xorWithStream_eq_zipWith hksLen, List.zipWith_append hrepLen,
-          ← hyLen 2, zipWith_xor_replicate_false]
+          ← hyLen 2, BitString.zipWith_xor_replicate_false_left]
       have hxorLen : (List.zipWith Bool.xor (List.replicate n true) (y 1)).length = n := by
         simp [hyLen]
       have hneBlock : List.zipWith Bool.xor (List.replicate n true) (y 1) ≠ y 1 :=

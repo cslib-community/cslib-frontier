@@ -105,6 +105,9 @@ client is the `(D1)` search: `pFindD1` scans the gate mask and reads only packed
   `7 · nameBound C` words.
 * `Cslib.Algorithms.WordRAM.Refuter4n.isDegenerateRow_rowOf`, `Rep.pFindD1_eq`,
   `rep_initialPacked`: the two clients.
+
+Supporting lemma, not a result: `litCode_div_two` (halving the code of a literal gives the code
+of its argument).
 -/
 
 public section
@@ -226,6 +229,10 @@ theorem rowLt_rowOf {g : Gate} {N : ℕ} (h : ∀ i, g.Reads i → i < N) : RowL
 /-- The word code of a literal: `2 · argCode + neg`. -/
 @[expose] def litCode (ℓ : Lit) : ℕ :=
   2 * argCode ℓ.arg + ℓ.neg.toNat
+
+/-- Halving the code of a literal gives the code of its argument. -/
+theorem litCode_div_two (ℓ : Lit) : litCode ℓ / 2 = argCode ℓ.arg := by
+  rw [litCode, ← Nat.bit_val, Nat.bit_div_two]
 
 /-- The code of a literal that reads only names below `N` is below `2 N + 4`. -/
 theorem litCode_lt {ℓ : Lit} {N : ℕ} (h : ∀ i, ℓ.Reads i → i < N) : litCode ℓ < 2 * N + 4 := by

@@ -162,14 +162,6 @@ theorem SharpTwoSAT_clauseWeightTwoSAT (φ : CNF ℕ) (r : ℕ) :
   · exact absurd (List.all_eq_true.mpr fun c hc =>
       decide_eq_true (length_clause_clauseWeightTwoSAT_le φ r hc)) h
 
-private theorem two_mul_ne_zVar (v r i : ℕ) : 2 * v ≠ zVar r i := by
-  unfold zVar
-  omega
-
-private theorem two_mul_ne_uVar (v r i j : ℕ) : 2 * v ≠ uVar r i j := by
-  unfold uVar
-  omega
-
 /-- Decoding of an odd auxiliary index `2 * (i * (r + 1) + k) + 1` with `k ≤ r`. -/
 private theorem auxVar_decode {r i k w : ℕ} (hk : k < r + 1)
     (hw : w = 2 * (i * (r + 1) + k) + 1) :
@@ -184,21 +176,6 @@ private theorem uVar_decode {r j : ℕ} (i : ℕ) (hj : j < r - 1) :
     uVar r i j % 2 ≠ 0 ∧ (uVar r i j - 1) / 2 / (r + 1) = i ∧
       (uVar r i j - 1) / 2 % (r + 1) = j + 1 :=
   auxVar_decode (by omega) (by unfold uVar; omega)
-
-private theorem zVar_ne_uVar {r i₁ i₂ j : ℕ} (hj : j < r - 1) :
-    zVar r i₁ ≠ uVar r i₂ j := fun h => by
-  have h1 := (zVar_decode r i₁).2.2
-  rw [h, (uVar_decode i₂ hj).2.2] at h1
-  omega
-
-private theorem zVar_inj {r i₁ i₂ : ℕ} (h : zVar r i₁ = zVar r i₂) : i₁ = i₂ := by
-  rw [← (zVar_decode r i₁).2.1, h, (zVar_decode r i₂).2.1]
-
-private theorem uVar_inj {r i₁ i₂ j₁ j₂ : ℕ} (hj₁ : j₁ < r - 1) (hj₂ : j₂ < r - 1)
-    (h : uVar r i₁ j₁ = uVar r i₂ j₂) : i₁ = i₂ ∧ j₁ = j₂ := by
-  have h1 := (uVar_decode i₁ hj₁).2.2
-  rw [h, (uVar_decode i₂ hj₂).2.2] at h1
-  exact ⟨by rw [← (uVar_decode i₁ hj₁).2.1, h, (uVar_decode i₂ hj₂).2.1], by omega⟩
 
 private theorem mem_vars_clauseWeightTwoSAT (φ : CNF ℕ) (r w : ℕ) :
     w ∈ (clauseWeightTwoSAT φ r).vars ↔
@@ -308,7 +285,7 @@ theorem numVars_clauseWeightTwoSAT_le (φ : CNF ℕ) (r : ℕ) :
           insert (zVar r i) ((Finset.range (r - 1)).image (uVar r i))).card :=
     (Finset.card_le_card hsub).trans (Finset.card_union_le ..)
   have hConstSum : ∑ _ ∈ Finset.range φ.length, (r + 1) = φ.length * (r + 1) := by
-    simp [Finset.sum_const, Finset.card_range, smul_eq_mul]
+    simp [Finset.sum_const, Finset.card_range]
   omega
 
 /-- Binary size bound for `SharpTwoSAT (clauseWeightTwoSAT φ r)` whenever `r ≤ φ.length`. -/
@@ -926,11 +903,11 @@ private theorem computableInPolyTime_uVar {α : Type} {enc : α ↪ List Bool} {
 
 private theorem computableInPolyTime_clauseWeightTwoSAT :
     ComputableInPolyTime (fun p : CNF ℕ × ℕ => clauseWeightTwoSAT p.1 p.2)
-      (encPair encCNF encUnary) encCNF := by
+      (encProd encCNF encUnary) encCNF := by
   have hd : ComputableInPolyTime (CNF.distinctVars (V := ℕ)) encCNF (encList encNat) :=
     SAT.computableInPolyTime_distinctVars
   have hgadget : ComputableInPolyTime (fun p : ℕ × (Clause ℕ × ℕ) => clauseWeightGadget p.1 p.2)
-      (encPair encUnary (encPair (encClause encNat) encUnary)) encCNF := by
+      (encProd encUnary (encProd (encClause encNat) encUnary)) encCNF := by
     polytime [clauseWeightGadget]
   polytime [clauseWeightTwoSAT, clauseWeightVarTauts]
 
@@ -943,15 +920,9 @@ theorem countingTuringReducible_SharpSAT_SharpTwoSAT :
     (List.range (φ.length + 1)).map (clauseWeightTwoSAT φ)
   let bound (φ : CNF ℕ) : ℕ :=
     φ.vars.length + φ.length * (φ.length + 1) + 1
-  have hqueries : ComputableInPolyTime queries encCNF (encList encCNF) := by
-    have := computableInPolyTime_clauseWeightTwoSAT
-    polytime
-  have hbound : ComputableInPolyTime bound encCNF encUnary := by
-    have hv := SAT.computableInPolyTime_vars_length ComputableInPolyTime.id'
-    have hm := SAT.computableInPolyTime_length ComputableInPolyTime.id'
-    fun_prop
+  have := computableInPolyTime_clauseWeightTwoSAT
   refine PolyTimeOracleProgram.of_batchNatBits queries bound clauseWeightCombine
-    hqueries hbound (by polytime [clauseWeightCombine]) ?_
+    (by polytime) (by polytime) (by polytime [clauseWeightCombine]) ?_
     (fun φ => by
       simpa only [queries, List.map_map, Function.comp_def] using clauseWeightCombine_spec φ)
   intro φ ψ hψ
@@ -975,8 +946,7 @@ theorem SharpTwoSAT_polyTime_implies_SAT_mem_P
     SAT ∈ P encCNF := by
   have hSS : ComputableInPolyTime SharpSAT encCNF encNat :=
     countingTuringReducible_SharpSAT_SharpTwoSAT.computableInPolyTime_of_decoder cnfDecoder h
-  refine ⟨fun φ => decide (0 < SharpSAT φ),
-    ComputableInPolyTime.binary_lt' (ComputableInPolyTime.const 0) hSS, fun φ => ?_⟩
+  refine ⟨fun φ => decide (0 < SharpSAT φ), by polytime, fun φ => ?_⟩
   rw [decide_eq_true_eq, SharpSAT, CNF.modelCount_pos_iff]
   rfl
 

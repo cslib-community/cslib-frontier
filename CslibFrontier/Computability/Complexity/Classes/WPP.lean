@@ -344,7 +344,7 @@ theorem mem_LWPP_of_polyTime_index {g : α → ℤ} {f : ℕ → ℤ} {k : α �
   let h (a : α) : ℤ :=
     (((List.range (bound (enc a).length)).filter (fun i => decide (i ≠ k a))).map f).prod
   have htest : ComputableInPolyTime
-      (fun x : α × ℕ => decide (x.2 ≠ k x.1)) (encPair enc encUnary) encBool := by
+      (fun x : α × ℕ => decide (x.2 ≠ k x.1)) (encProd enc encUnary) encBool := by
     simp only [ne_eq, decide_not]
     fun_prop
   have hh : ComputableInPolyTime h enc encIntBin :=

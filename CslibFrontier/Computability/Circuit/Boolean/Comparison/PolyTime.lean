@@ -122,18 +122,18 @@ private theorem val_keyBits (k p : ℕ) (i : Fin (k + k)) :
 key width `k` and payload width `p`. -/
 theorem computableInPolyTime_keyedMinCircuit :
     ComputableInPolyTime (fun q : ℕ × ℕ => (keyedMinCircuit q.1 q.2).code)
-      (encPair encUnary encUnary) encCode := by
+      (encProd encUnary encUnary) encCode := by
   unfold keyedMinCircuit
-  have hk : ComputableInPolyTime (fun q : ℕ × ℕ => q.1) (encPair encUnary encUnary) encNat :=
+  have hk : ComputableInPolyTime (fun q : ℕ × ℕ => q.1) (encProd encUnary encUnary) encNat :=
     unary_to_binary.comp (fst encUnary encUnary)
-  have hp : ComputableInPolyTime (fun q : ℕ × ℕ => q.2) (encPair encUnary encUnary) encNat :=
+  have hp : ComputableInPolyTime (fun q : ℕ × ℕ => q.2) (encProd encUnary encUnary) encNat :=
     unary_to_binary.comp (snd encUnary encUnary)
   have hkey : Circuit.ComputableCircuitCode
       (fun q : ℕ × ℕ => Circuit.wiring signature (keyBits q.1 q.2))
-      (encPair encUnary encUnary) encOp := by
+      (encProd encUnary encUnary) encOp := by
     apply Circuit.computableCircuitCode_wiring
     · fun_prop
-    · let encQ := Circuit.encWithFinUnary (encPair encUnary encUnary) fun q => q.1 + q.1
+    · let encQ := Circuit.encWithFinUnary (encProd encUnary encUnary) fun q => q.1 + q.1
       have hk' := hk.comp (Circuit.computableInPolyTime_withFinUnary_fst (id' (encIn := encQ)))
       have hp' := hp.comp (Circuit.computableInPolyTime_withFinUnary_fst (id' (encIn := encQ)))
       have hi' := Circuit.computableInPolyTime_withFinUnary_val_binary (id' (encIn := encQ))

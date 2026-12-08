@@ -874,19 +874,13 @@ theorem eval_nonneg [DecidableEq M] {f : BidFormula M} (hnn : ∀ b ∈ f.atoms,
     · exact hb
     · exact le_rfl
   | or f g ihf ihg =>
-    have hnnf : ∀ b ∈ f.atoms, 0 ≤ b.value := fun b hb =>
-      hnn b (by simp [atoms, hb])
-    have hnng : ∀ b ∈ g.atoms, 0 ≤ b.value := fun b hb =>
-      hnn b (by simp [atoms, hb])
+    obtain ⟨hnnf, hnng⟩ := List.forall_mem_append.mp hnn
     calc
       (0 : ℝ) = 0 + 0 := by ring
       _ ≤ f.eval ∅ + g.eval ∅ := add_le_add (ihf hnnf ∅) (ihg hnng ∅)
       _ ≤ orVal f.eval g.eval S :=
             le_orVal (empty_subset S) (empty_subset S) (disjoint_empty_left ∅)
-  | xor f g ihf _ =>
-    have hnnf : ∀ b ∈ f.atoms, 0 ≤ b.value := fun b hb =>
-      hnn b (by simp [atoms, hb])
-    exact (ihf hnnf S).trans (le_max_left _ _)
+  | xor f g ihf _ => exact (ihf (List.forall_mem_append.mp hnn).1 S).trans (le_max_left _ _)
 
 /-- If all atomic bids in `f` have nonnegative prices, `f.eval` is monotone. -/
 theorem eval_monotone [DecidableEq M] {f : BidFormula M} (hnn : ∀ b ∈ f.atoms, 0 ≤ b.value) :
@@ -897,9 +891,8 @@ theorem eval_monotone [DecidableEq M] {f : BidFormula M} (hnn : ∀ b ∈ f.atom
     exact fun _ _ hST => SingleMindedBid.eval_mono (hnn b (by simp [atoms])) hST
   | or f g _ _ => exact orVal_monotone f.eval g.eval
   | xor f g ihf ihg =>
-    exact xorVal_monotone
-      (ihf fun b hb => hnn b (by simp [atoms, hb]))
-      (ihg fun b hb => hnn b (by simp [atoms, hb]))
+    obtain ⟨hnnf, hnng⟩ := List.forall_mem_append.mp hnn
+    exact xorVal_monotone (ihf hnnf) (ihg hnng)
 
 /-- If all atomic bids in `f` have nonempty bundles, `f.eval ∅ = 0`. -/
 theorem eval_empty_of_nonempty [DecidableEq M] {f : BidFormula M}
@@ -908,13 +901,11 @@ theorem eval_empty_of_nonempty [DecidableEq M] {f : BidFormula M}
   | zero => rfl
   | atom b => exact SingleMindedBid.eval_empty_of_nonempty (hne b (by simp [atoms]))
   | or f g ihf ihg =>
-    simp only [eval, orVal_empty,
-      ihf fun b hb => hne b (by simp [atoms, hb]),
-      ihg fun b hb => hne b (by simp [atoms, hb]), add_zero]
+    obtain ⟨hnef, hneg⟩ := List.forall_mem_append.mp hne
+    simp only [eval, orVal_empty, ihf hnef, ihg hneg, add_zero]
   | xor f g ihf ihg =>
-    simp only [eval, xorVal_empty,
-      ihf fun b hb => hne b (by simp [atoms, hb]),
-      ihg fun b hb => hne b (by simp [atoms, hb]), max_self]
+    obtain ⟨hnef, hneg⟩ := List.forall_mem_append.mp hne
+    simp only [eval, xorVal_empty, ihf hnef, ihg hneg, max_self]
 
 /-- Predicate characterizing pure `XOR` formulae (built without `OR`). -/
 @[expose] def IsXorFormula : BidFormula M → Prop
@@ -1461,117 +1452,121 @@ private theorem sum_append_orCollection {l₁ l₂ : List (SingleMindedBid M)}
   · exact sum_congr rfl fun j _ => congrArg SingleMindedBid.value
       (getElem_appendIdxEquiv_inr l₁ l₂ j)
 
-/-- Split a valid `OR` collection on `l₁ ++ l₂` into its left (`l₁`) and right (`l₂`) parts,
-preserving compatibility, bundle inclusion, cross-disjointness, and weight sums. -/
-private theorem split_append_orCollection {l₁ l₂ : List (SingleMindedBid M)}
-    {S : Finset M} {W : Finset (Fin (l₁ ++ l₂).length)}
-    (hW : IsValidORCollection (l₁ ++ l₂) S W) :
-    let e := appendIdxEquiv l₁ l₂
-    let W₁ : Finset (Fin l₁.length) := (W.map e.symm.toEmbedding).toLeft
-    let W₂ : Finset (Fin l₂.length) := (W.map e.symm.toEmbedding).toRight
-    (∀ i ∈ W₁, e (.inl i) ∈ W) ∧
-    (∀ j ∈ W₂, e (.inr j) ∈ W) ∧
-    IsValidORCollection l₁ S W₁ ∧
-    IsValidORCollection l₂ S W₂ ∧
-    (∀ i ∈ W₁, ∀ j ∈ W₂, Disjoint (l₁[i]).bundle (l₂[j]).bundle) ∧
-    ∑ k ∈ W, ((l₁ ++ l₂)[k]).value =
-      ∑ i ∈ W₁, (l₁[i]).value + ∑ j ∈ W₂, (l₂[j]).value := by
-  intro e W₁ W₂
-  have hW₁_mem : ∀ i ∈ W₁, e (.inl i) ∈ W := by
-    intro i hi
-    simpa only [Finset.mem_map_equiv, Equiv.symm_symm] using Finset.mem_toLeft.mp hi
-  have hW₂_mem : ∀ j ∈ W₂, e (.inr j) ∈ W := by
-    intro j hj
-    simpa only [Finset.mem_map_equiv, Equiv.symm_symm] using Finset.mem_toRight.mp hj
-  refine ⟨hW₁_mem, hW₂_mem, ⟨?_, ?_⟩, ⟨?_, ?_⟩, ?_, ?_⟩
-  · intro i₁ hi₁ i₂ hi₂ hne
-    have hdj := hW.1 (hW₁_mem i₁ hi₁) (hW₁_mem i₂ hi₂)
-      (fun h => hne (Sum.inl.inj (e.injective h)))
-    dsimp only [Function.onFun] at hdj ⊢
-    rwa [getElem_appendIdxEquiv_inl, getElem_appendIdxEquiv_inl] at hdj
-  · intro i hi
-    have h := hW.2 (e (.inl i)) (hW₁_mem i hi)
-    rwa [getElem_appendIdxEquiv_inl] at h
-  · intro j₁ hj₁ j₂ hj₂ hne
-    have hdj := hW.1 (hW₂_mem j₁ hj₁) (hW₂_mem j₂ hj₂)
-      (fun h => hne (Sum.inr.inj (e.injective h)))
-    dsimp only [Function.onFun] at hdj ⊢
-    rwa [getElem_appendIdxEquiv_inr, getElem_appendIdxEquiv_inr] at hdj
-  · intro j hj
-    have h := hW.2 (e (.inr j)) (hW₂_mem j hj)
-    rwa [getElem_appendIdxEquiv_inr] at h
-  · intro i hi j hj
-    have hne : e (.inl i) ≠ e (.inr j) := fun h => by cases e.injective h
-    have hdj := hW.1 (hW₁_mem i hi) (hW₂_mem j hj) hne
-    dsimp only [Function.onFun] at hdj
-    rwa [getElem_appendIdxEquiv_inl, getElem_appendIdxEquiv_inr] at hdj
-  · have hW_eq : W = (W₁.disjSum W₂).map e.toEmbedding := by
-      dsimp only [W₁, W₂]
-      rw [Finset.toLeft_disjSum_toRight]
-      ext k
-      simp
-    rw [hW_eq]
-    exact sum_append_orCollection W₁ W₂
+/-- Every position set on `l₁ ++ l₂` is the transport of its left and right parts. -/
+private theorem exists_eq_map_appendIdxEquiv {α : Type*} {l₁ l₂ : List α}
+    (W : Finset (Fin (l₁ ++ l₂).length)) :
+    ∃ (W₁ : Finset (Fin l₁.length)) (W₂ : Finset (Fin l₂.length)),
+      W = (W₁.disjSum W₂).map (appendIdxEquiv l₁ l₂).toEmbedding :=
+  ⟨(W.map (appendIdxEquiv l₁ l₂).symm.toEmbedding).toLeft,
+    (W.map (appendIdxEquiv l₁ l₂).symm.toEmbedding).toRight,
+    by rw [Finset.toLeft_disjSum_toRight]; ext; simp⟩
 
-/-- Combine two valid `OR` collections on disjoint subbundles `R, T ⊆ S` into a valid collection
-on `l₁ ++ l₂`. -/
-private theorem disjSum_append_orCollection {l₁ l₂ : List (SingleMindedBid M)}
-    {S R T : Finset M} (hRS : R ⊆ S) (hTS : T ⊆ S) (hRT : Disjoint R T)
+/-- A transported position set on `l₁ ++ l₂` is a valid `OR` collection iff both parts are and the
+bundles selected on the two sides are disjoint. -/
+private theorem isValidORCollection_append_iff {l₁ l₂ : List (SingleMindedBid M)}
+    {S : Finset M} {W₁ : Finset (Fin l₁.length)} {W₂ : Finset (Fin l₂.length)} :
+    IsValidORCollection (l₁ ++ l₂) S ((W₁.disjSum W₂).map (appendIdxEquiv l₁ l₂).toEmbedding) ↔
+      IsValidORCollection l₁ S W₁ ∧ IsValidORCollection l₂ S W₂ ∧
+        ∀ i ∈ W₁, ∀ j ∈ W₂, Disjoint (l₁[i]).bundle (l₂[j]).bundle := by
+  simp only [IsValidORCollection, IsCompatible, Set.PairwiseDisjoint, Set.Pairwise, Finset.coe_map,
+    Set.forall_mem_image, Finset.mem_coe, Sum.forall, Finset.inl_mem_disjSum,
+    Finset.inr_mem_disjSum, Function.onFun, Equiv.coe_toEmbedding, getElem_appendIdxEquiv_inl,
+    getElem_appendIdxEquiv_inr, (appendIdxEquiv l₁ l₂).injective.ne_iff, ne_eq, Sum.inl.injEq,
+    Sum.inr.injEq, reduceCtorEq, not_false_eq_true, forall_const, Finset.forall_mem_map,
+    imp_and, forall_and]
+  constructor
+  · rintro ⟨⟨⟨h₁₁, -⟩, h₁₂, h₂₂⟩, hS₁, hS₂⟩
+    exact ⟨⟨h₁₁, hS₁⟩, ⟨h₂₂, hS₂⟩, h₁₂⟩
+  · rintro ⟨⟨h₁₁, hS₁⟩, ⟨h₂₂, hS₂⟩, h₁₂⟩
+    exact ⟨⟨⟨h₁₁, fun j hj i hi => (h₁₂ i hi j hj).symm⟩, h₁₂, h₂₂⟩, hS₁, hS₂⟩
+
+/-- A pairwise condition on a transported position set, read on left/right positions. -/
+private theorem forall_mem_map_appendIdxEquiv {α : Type*} {l₁ l₂ : List α}
     {W₁ : Finset (Fin l₁.length)} {W₂ : Finset (Fin l₂.length)}
-    (hW₁ : IsValidORCollection l₁ R W₁) (hW₂ : IsValidORCollection l₂ T W₂) :
-    let W := (W₁.disjSum W₂).map (appendIdxEquiv l₁ l₂).toEmbedding
-    IsValidORCollection (l₁ ++ l₂) S W ∧
-    ∑ k ∈ W, ((l₁ ++ l₂)[k]).value =
-      ∑ i ∈ W₁, (l₁[i]).value + ∑ j ∈ W₂, (l₂[j]).value := by
-  intro W
-  refine ⟨⟨?_, ?_⟩, ?_⟩
-  · intro x hx y hy hxy
-    rcases mem_map.mp hx with ⟨a, ha, rfl⟩
-    rcases mem_map.mp hy with ⟨b, hb, rfl⟩
-    have hab : a ≠ b := fun h => hxy (congrArg (appendIdxEquiv l₁ l₂).toEmbedding h)
-    dsimp only [Function.onFun, Equiv.coe_toEmbedding]
-    cases a with
-    | inl i₁ =>
-      cases b with
-      | inl i₂ =>
-        rw [getElem_appendIdxEquiv_inl, getElem_appendIdxEquiv_inl]
-        exact hW₁.1 (Finset.inl_mem_disjSum.mp ha) (Finset.inl_mem_disjSum.mp hb)
-          (fun h => hab (congrArg Sum.inl h))
-      | inr j₂ =>
-        rw [getElem_appendIdxEquiv_inl, getElem_appendIdxEquiv_inr]
-        exact hRT.mono (hW₁.2 i₁ (Finset.inl_mem_disjSum.mp ha))
-          (hW₂.2 j₂ (Finset.inr_mem_disjSum.mp hb))
-    | inr j₁ =>
-      cases b with
-      | inl i₂ =>
-        rw [getElem_appendIdxEquiv_inr, getElem_appendIdxEquiv_inl]
-        exact hRT.symm.mono (hW₂.2 j₁ (Finset.inr_mem_disjSum.mp ha))
-          (hW₁.2 i₂ (Finset.inl_mem_disjSum.mp hb))
-      | inr j₂ =>
-        rw [getElem_appendIdxEquiv_inr, getElem_appendIdxEquiv_inr]
-        exact hW₂.1 (Finset.inr_mem_disjSum.mp ha) (Finset.inr_mem_disjSum.mp hb)
-          (fun h => hab (congrArg Sum.inr h))
-  · intro x hx
-    rcases mem_map.mp hx with ⟨a, ha, rfl⟩
-    dsimp only [Equiv.coe_toEmbedding]
-    cases a with
-    | inl i =>
-      rw [getElem_appendIdxEquiv_inl]
-      exact (hW₁.2 i (Finset.inl_mem_disjSum.mp ha)).trans hRS
-    | inr j =>
-      rw [getElem_appendIdxEquiv_inr]
-      exact (hW₂.2 j (Finset.inr_mem_disjSum.mp ha)).trans hTS
-  · exact sum_append_orCollection W₁ W₂
+    (P : Fin (l₁ ++ l₂).length → Fin (l₁ ++ l₂).length → Prop) :
+    (∀ x ∈ (W₁.disjSum W₂).map (appendIdxEquiv l₁ l₂).toEmbedding,
+        ∀ y ∈ (W₁.disjSum W₂).map (appendIdxEquiv l₁ l₂).toEmbedding, P x y) ↔
+      ∀ a ∈ W₁.disjSum W₂, ∀ b ∈ W₁.disjSum W₂,
+        P (appendIdxEquiv l₁ l₂ a) (appendIdxEquiv l₁ l₂ b) := by
+  simp only [Finset.forall_mem_map, Equiv.coe_toEmbedding]
 
-private lemma appendIdxEquiv_inl_lt (f g : BidFormula M) (i : Fin f.atoms.length) :
-    (appendIdxEquiv f.atoms g.atoms (.inl i)).val < f.size := by
-  rw [← f.length_atoms]
-  exact i.isLt
+private lemma val_appendIdxEquiv_inl (f g : BidFormula M) (i : Fin f.atoms.length) :
+    (appendIdxEquiv f.atoms g.atoms (.inl i)).val = i.val :=
+  rfl
 
-private lemma appendIdxEquiv_inr_val (f g : BidFormula M) (j : Fin g.atoms.length) :
+private lemma val_appendIdxEquiv_inr (f g : BidFormula M) (j : Fin g.atoms.length) :
     (appendIdxEquiv f.atoms g.atoms (.inr j)).val = f.size + j.val := by
   rw [← f.length_atoms]
   rfl
+
+/-- `XOR` conflicts of an `OR` node, read on left/right atom positions: only positions on the same
+side can conflict, and then exactly as in that side's formula. -/
+private theorem xorConflict_or_appendIdxEquiv (f g : BidFormula M)
+    (a b : Fin f.atoms.length ⊕ Fin g.atoms.length) :
+    (f.or g).xorConflict (appendIdxEquiv f.atoms g.atoms a) (appendIdxEquiv f.atoms g.atoms b) ↔
+      Sum.LiftRel (fun i i' : Fin _ => f.xorConflict i i') (fun j j' : Fin _ => g.xorConflict j j')
+        a b := by
+  have hlt (i : Fin f.atoms.length) : (i : ℕ) < f.size := f.length_atoms ▸ i.isLt
+  rcases a with i | j <;> rcases b with i' | j' <;>
+    simp [BidFormula.xorConflict, val_appendIdxEquiv_inl, val_appendIdxEquiv_inr, hlt,
+      not_le.mpr (hlt _)]
+
+/-- `XOR` conflicts of an `XOR` node, read on left/right atom positions: positions on opposite
+sides always conflict, positions on the same side conflict as in that side's formula. -/
+private theorem xorConflict_xor_appendIdxEquiv (f g : BidFormula M)
+    (a b : Fin f.atoms.length ⊕ Fin g.atoms.length) :
+    (f.xor g).xorConflict (appendIdxEquiv f.atoms g.atoms a) (appendIdxEquiv f.atoms g.atoms b) ↔
+      Sum.LiftRel (fun i i' : Fin _ => f.xorConflict i i') (fun j j' : Fin _ => g.xorConflict j j')
+        a b ∨ a.isLeft ≠ b.isLeft := by
+  have hlt (i : Fin f.atoms.length) : (i : ℕ) < f.size := f.length_atoms ▸ i.isLt
+  rcases a with i | j <;> rcases b with i' | j' <;>
+    simp [BidFormula.xorConflict, val_appendIdxEquiv_inl, val_appendIdxEquiv_inr, hlt,
+      not_le.mpr (hlt _)]
+
+/-- Selections for `f OR g`: valid selections on both sides whose bundles are disjoint. -/
+private theorem isValidFormulaSelection_or_iff {f g : BidFormula M} {S : Finset M}
+    {W₁ : Finset (Fin f.atoms.length)} {W₂ : Finset (Fin g.atoms.length)} :
+    IsValidFormulaSelection (f.or g) S
+        ((W₁.disjSum W₂).map (appendIdxEquiv f.atoms g.atoms).toEmbedding) ↔
+      IsValidFormulaSelection f S W₁ ∧ IsValidFormulaSelection g S W₂ ∧
+        ∀ i ∈ W₁, ∀ j ∈ W₂, Disjoint (f.atoms[i]).bundle (g.atoms[j]).bundle := by
+  refine (and_congr isValidORCollection_append_iff
+    (forall_mem_map_appendIdxEquiv fun i j => ¬ (f.or g).xorConflict i j)).trans ?_
+  simp only [IsValidFormulaSelection, xorConflict_or_appendIdxEquiv, Sum.forall,
+    Finset.inl_mem_disjSum, Finset.inr_mem_disjSum, Sum.liftRel_inl_inl, Sum.liftRel_inr_inr,
+    Sum.not_liftRel_inl_inr, Sum.not_liftRel_inr_inl, not_false_eq_true, implies_true, and_true,
+    true_and]
+  tauto
+
+/-- Selections for `f XOR g`: a valid selection on one side and nothing on the other. -/
+private theorem isValidFormulaSelection_xor_iff {f g : BidFormula M} {S : Finset M}
+    {W₁ : Finset (Fin f.atoms.length)} {W₂ : Finset (Fin g.atoms.length)} :
+    IsValidFormulaSelection (f.xor g) S
+        ((W₁.disjSum W₂).map (appendIdxEquiv f.atoms g.atoms).toEmbedding) ↔
+      IsValidFormulaSelection f S W₁ ∧ IsValidFormulaSelection g S W₂ ∧ (W₁ = ∅ ∨ W₂ = ∅) := by
+  refine (and_congr isValidORCollection_append_iff
+    (forall_mem_map_appendIdxEquiv fun i j => ¬ (f.xor g).xorConflict i j)).trans ?_
+  simp only [IsValidFormulaSelection, xorConflict_xor_appendIdxEquiv, Sum.forall,
+    Finset.inl_mem_disjSum, Finset.inr_mem_disjSum, Sum.liftRel_inl_inl, Sum.liftRel_inr_inr,
+    Sum.not_liftRel_inl_inr, Sum.not_liftRel_inr_inl, Sum.isLeft_inl, Sum.isLeft_inr, ne_eq,
+    Bool.true_eq_false, Bool.false_eq_true, not_true_eq_false, not_false_eq_true, or_false,
+    false_or, imp_false, ← Finset.eq_empty_iff_forall_notMem, imp_and, forall_and]
+  constructor
+  · rintro ⟨⟨h₁, h₂, -⟩, ⟨hf, h₂₁⟩, -, hg⟩
+    exact ⟨⟨h₁, hf⟩, ⟨h₂, hg⟩, W₂.eq_empty_or_nonempty.symm.imp_left fun ⟨j, hj⟩ => h₂₁ j hj⟩
+  · rintro ⟨⟨h₁, hf⟩, ⟨h₂, hg⟩, rfl | rfl⟩ <;> simp_all
+
+/-- A valid selection for `R` stays valid for any larger bundle `S ⊇ R`. -/
+private theorem IsValidFormulaSelection.mono {f : BidFormula M} {R S : Finset M}
+    {W : Finset (Fin f.atoms.length)} (hRS : R ⊆ S) (hW : IsValidFormulaSelection f R W) :
+    IsValidFormulaSelection f S W :=
+  ⟨⟨hW.1.1, fun i hi => (hW.1.2 i hi).trans hRS⟩, hW.2⟩
+
+/-- A valid selection stays valid on the union of its own bundles. -/
+private theorem IsValidFormulaSelection.biUnion [DecidableEq M] {f : BidFormula M} {S : Finset M}
+    {W : Finset (Fin f.atoms.length)} (hW : IsValidFormulaSelection f S W) :
+    IsValidFormulaSelection f (W.biUnion fun i => (f.atoms[i]).bundle) W :=
+  ⟨⟨hW.1.1, fun _ hi => subset_biUnion_of_mem (fun i => (f.atoms[i]).bundle) hi⟩, hW.2⟩
 
 /-- Fundamental correspondence between `BidFormula.eval` and maximum-weight independent compatible
 atom selections in `f.xorConflict`. -/
@@ -1587,194 +1582,64 @@ private theorem bidFormula_eval_eq_max_selection [DecidableEq M] (f : BidFormula
     have hW : W = ∅ := eq_empty_of_forall_notMem fun i => Fin.elim0 i
     simp [hW, BidFormula.eval]
   | atom b =>
-    have hb : 0 ≤ b.value := hnn b (by simp [BidFormula.atoms])
-    let z0 : Fin (BidFormula.atom b).atoms.length := ⟨0, by simp [BidFormula.atoms]⟩
-    have hz_uniq : ∀ i : Fin (BidFormula.atom b).atoms.length, i = z0 := fun i => by
-      have hi : i.val < 1 := by simpa [BidFormula.atoms] using i.isLt
-      exact Fin.ext (show i.val = 0 by omega)
+    have hb : 0 ≤ b.value := hnn b (List.mem_singleton_self b)
+    have hget (i : Fin (BidFormula.atom b).atoms.length) : (BidFormula.atom b).atoms[i] = b :=
+      List.getElem_singleton _
+    have : Subsingleton (Fin (BidFormula.atom b).atoms.length) :=
+      inferInstanceAs (Subsingleton (Fin 1))
+    simp only [BidFormula.eval, SingleMindedBid.eval]
     constructor
-    · intro W hW
-      by_cases h0 : z0 ∈ W
-      · have hW_eq : W = {z0} := by
-          ext i
-          simp [hz_uniq i, h0]
-        have hsub : b.bundle ⊆ S := by
-          simpa [BidFormula.atoms, z0] using hW.1.2 z0 h0
-        rw [hW_eq, sum_singleton]
-        change b.value ≤ b.eval S
-        simp [SingleMindedBid.eval, hsub]
-      · have hW_eq : W = ∅ := eq_empty_of_forall_notMem fun i hi => h0 (hz_uniq i ▸ hi)
-        simp only [hW_eq, sum_empty, BidFormula.eval, SingleMindedBid.eval]
-        split_ifs
-        · exact hb
-        · exact le_rfl
+    · rintro W ⟨⟨-, hS⟩, -⟩
+      rcases W.eq_empty_or_nonempty with rfl | ⟨i, hi⟩
+      · split_ifs <;> simp [hb]
+      · have hsub : b.bundle ⊆ S := hget i ▸ hS i hi
+        rw [Finset.Nonempty.eq_univ ⟨i, hi⟩]
+        simp [hsub, hget, BidFormula.size]
     · by_cases hsub : b.bundle ⊆ S
-      · refine ⟨{z0}, ⟨⟨by simp [IsCompatible], ?_⟩, ?_⟩, ?_⟩
-        · intro i hi
-          rw [mem_singleton.mp hi]
-          exact hsub
-        · intro _ _ _ _
-          exact id
-        · rw [sum_singleton]
-          change b.eval S = b.value
-          simp [SingleMindedBid.eval, hsub]
-      · refine ⟨∅, isValidFormulaSelection_empty (.atom b) S, ?_⟩
-        simp [BidFormula.eval, SingleMindedBid.eval, hsub]
+      · refine ⟨univ, ⟨⟨Set.subsingleton_of_subsingleton.pairwise _, fun i _ => by rwa [hget]⟩,
+          fun _ _ _ _ => id⟩, ?_⟩
+        simp [hsub, hget, BidFormula.size]
+      · exact ⟨∅, isValidFormulaSelection_empty _ S, by simp [hsub]⟩
   | or f g ihf ihg =>
-    have hnnf : ∀ b ∈ f.atoms, 0 ≤ b.value := fun b hb => hnn b (by simp [BidFormula.atoms, hb])
-    have hnng : ∀ b ∈ g.atoms, 0 ≤ b.value := fun b hb => hnn b (by simp [BidFormula.atoms, hb])
+    obtain ⟨hnnf, hnng⟩ := List.forall_mem_append.mp hnn
     constructor
     · intro W hW
-      obtain ⟨hW₁_mem, hW₂_mem, hW₁_or, hW₂_or, hcross, hsum_split⟩ :=
-        split_append_orCollection (l₁ := f.atoms) (l₂ := g.atoms) hW.1
-      set e := appendIdxEquiv f.atoms g.atoms
-      set W₁ := (W.map e.symm.toEmbedding).toLeft
-      set W₂ := (W.map e.symm.toEmbedding).toRight
-      let R : Finset M := W₁.biUnion fun i => (f.atoms[i]).bundle
-      let T : Finset M := W₂.biUnion fun j => (g.atoms[j]).bundle
-      have hRT : Disjoint R T := by
-        rw [Finset.disjoint_left]
-        intro x hxR hxT
-        obtain ⟨i, hi, hxi⟩ := mem_biUnion.mp hxR
-        obtain ⟨j, hj, hxj⟩ := mem_biUnion.mp hxT
-        exact Finset.disjoint_left.mp (hcross i hi j hj) hxi hxj
-      have hW₁_valid : IsValidFormulaSelection f R W₁ :=
-        ⟨⟨hW₁_or.1, fun i hi => subset_biUnion_of_mem
-            (fun k : Fin f.atoms.length => (f.atoms[k]).bundle) hi⟩,
-          fun i₁ hi₁ i₂ hi₂ hconf => hW.2 (e (.inl i₁)) (hW₁_mem i₁ hi₁)
-            (e (.inl i₂)) (hW₁_mem i₂ hi₂)
-            (Or.inl ⟨appendIdxEquiv_inl_lt f g i₁, appendIdxEquiv_inl_lt f g i₂, hconf⟩)⟩
-      have hW₂_valid : IsValidFormulaSelection g T W₂ :=
-        ⟨⟨hW₂_or.1, fun j hj => subset_biUnion_of_mem
-            (fun k : Fin g.atoms.length => (g.atoms[k]).bundle) hj⟩,
-          fun j₁ hj₁ j₂ hj₂ hconf => hW.2 (e (.inr j₁)) (hW₂_mem j₁ hj₁)
-            (e (.inr j₂)) (hW₂_mem j₂ hj₂)
-            (Or.inr ⟨by rw [appendIdxEquiv_inr_val f g]; exact Nat.le_add_right _ _,
-              by rw [appendIdxEquiv_inr_val f g]; exact Nat.le_add_right _ _,
-              by simpa only [e, appendIdxEquiv_inr_val f g, Nat.add_sub_cancel_left] using hconf⟩)⟩
-      exact hsum_split.trans_le
-        ((add_le_add ((ihf hnnf R).1 W₁ hW₁_valid) ((ihg hnng T).1 W₂ hW₂_valid)).trans
-          (le_orVal (biUnion_subset.mpr hW₁_or.2) (biUnion_subset.mpr hW₂_or.2) hRT))
+      obtain ⟨W₁, W₂, rfl⟩ := exists_eq_map_appendIdxEquiv W
+      obtain ⟨hW₁, hW₂, hcross⟩ := isValidFormulaSelection_or_iff.mp hW
+      refine (sum_append_orCollection W₁ W₂).trans_le ?_
+      exact (add_le_add ((ihf hnnf _).1 W₁ hW₁.biUnion) ((ihg hnng _).1 W₂ hW₂.biUnion)).trans
+        (le_orVal (biUnion_subset.mpr hW₁.1.2) (biUnion_subset.mpr hW₂.1.2)
+          ((disjoint_biUnion_left _ _ _).mpr fun i hi =>
+            (disjoint_biUnion_right _ _ _).mpr fun j hj => hcross i hi j hj))
     · obtain ⟨R, hRS, T, hTS, hRT, hEq⟩ := exists_orVal_eq f.eval g.eval S
       obtain ⟨W₁, hW₁, hEq₁⟩ := (ihf hnnf R).2
       obtain ⟨W₂, hW₂, hEq₂⟩ := (ihg hnng T).2
-      obtain ⟨hvalid, hsum⟩ := disjSum_append_orCollection hRS hTS hRT hW₁.1 hW₂.1
-      refine ⟨(W₁.disjSum W₂).map (appendIdxEquiv f.atoms g.atoms).toEmbedding, ⟨hvalid, ?_⟩, ?_⟩
-      · intro x hx y hy hconf
-        rcases mem_map.mp hx with ⟨a, ha, rfl⟩
-        rcases mem_map.mp hy with ⟨b, hb, rfl⟩
-        change (f.or g).xorConflict (appendIdxEquiv f.atoms g.atoms a).val
-          (appendIdxEquiv f.atoms g.atoms b).val at hconf
-        cases a with
-        | inl i₁ =>
-          have hi₁ := appendIdxEquiv_inl_lt f g i₁
-          cases b with
-          | inl i₂ =>
-            rcases hconf with ⟨_, _, hc⟩ | ⟨hge, _, _⟩
-            · exact hW₁.2 i₁ (Finset.inl_mem_disjSum.mp ha) i₂ (Finset.inl_mem_disjSum.mp hb) hc
-            · omega
-          | inr j₂ =>
-            have hj₂ := appendIdxEquiv_inr_val f g j₂
-            rcases hconf with ⟨_, hlt, _⟩ | ⟨hge, _, _⟩ <;> omega
-        | inr j₁ =>
-          have hj₁ := appendIdxEquiv_inr_val f g j₁
-          cases b with
-          | inl i₂ =>
-            have hi₂ := appendIdxEquiv_inl_lt f g i₂
-            rcases hconf with ⟨hlt, _, _⟩ | ⟨_, hge, _⟩ <;> omega
-          | inr j₂ =>
-            rcases hconf with ⟨hlt, _, _⟩ | ⟨_, _, hc⟩
-            · omega
-            · exact hW₂.2 j₁ (Finset.inr_mem_disjSum.mp ha) j₂ (Finset.inr_mem_disjSum.mp hb)
-                (by simpa only [appendIdxEquiv_inr_val f g, Nat.add_sub_cancel_left] using hc)
-      · rw [BidFormula.eval, hEq, hEq₁, hEq₂]
-        exact hsum.symm
+      refine ⟨_, isValidFormulaSelection_or_iff.mpr ⟨hW₁.mono hRS, hW₂.mono hTS,
+        fun i hi j hj => hRT.mono (hW₁.1.2 i hi) (hW₂.1.2 j hj)⟩, ?_⟩
+      rw [BidFormula.eval, hEq, hEq₁, hEq₂]
+      exact (sum_append_orCollection W₁ W₂).symm
   | xor f g ihf ihg =>
-    have hnnf : ∀ b ∈ f.atoms, 0 ≤ b.value := fun b hb => hnn b (by simp [BidFormula.atoms, hb])
-    have hnng : ∀ b ∈ g.atoms, 0 ≤ b.value := fun b hb => hnn b (by simp [BidFormula.atoms, hb])
+    obtain ⟨hnnf, hnng⟩ := List.forall_mem_append.mp hnn
     constructor
     · intro W hW
-      obtain ⟨hW₁_mem, hW₂_mem, hW₁_or, hW₂_or, _, hsum_split⟩ :=
-        split_append_orCollection (l₁ := f.atoms) (l₂ := g.atoms) hW.1
-      have hnot_both : (W.map (appendIdxEquiv f.atoms g.atoms).symm.toEmbedding).toLeft = ∅ ∨
-          (W.map (appendIdxEquiv f.atoms g.atoms).symm.toEmbedding).toRight = ∅ := by
-        by_contra hboth
-        push Not at hboth
-        obtain ⟨i, hi⟩ := hboth.1
-        obtain ⟨j, hj⟩ := hboth.2
-        exact hW.2 (appendIdxEquiv f.atoms g.atoms (.inl i)) (hW₁_mem i hi)
-          (appendIdxEquiv f.atoms g.atoms (.inr j)) (hW₂_mem j hj)
-          (Or.inr (Or.inr (Or.inl ⟨appendIdxEquiv_inl_lt f g i,
-            by rw [appendIdxEquiv_inr_val f g]; exact Nat.le_add_right _ _⟩)))
-      refine hsum_split.trans_le ?_
-      rcases hnot_both with h1 | h2
-      · rw [h1, sum_empty, zero_add]
-        refine ((ihg hnng S).1 _ ⟨hW₂_or, fun j₁ hj₁ j₂ hj₂ hconf => ?_⟩).trans (le_max_right _ _)
-        exact hW.2 _ (hW₂_mem j₁ hj₁) _ (hW₂_mem j₂ hj₂)
-          (Or.inr (Or.inl ⟨by rw [appendIdxEquiv_inr_val f g]; exact Nat.le_add_right _ _,
-            by rw [appendIdxEquiv_inr_val f g]; exact Nat.le_add_right _ _,
-            by simpa only [appendIdxEquiv_inr_val f g, Nat.add_sub_cancel_left] using hconf⟩))
-      · rw [h2, sum_empty, add_zero]
-        refine ((ihf hnnf S).1 _ ⟨hW₁_or, fun i₁ hi₁ i₂ hi₂ hconf => ?_⟩).trans (le_max_left _ _)
-        exact hW.2 _ (hW₁_mem i₁ hi₁) _ (hW₁_mem i₂ hi₂)
-          (Or.inl ⟨appendIdxEquiv_inl_lt f g i₁, appendIdxEquiv_inl_lt f g i₂, hconf⟩)
+      obtain ⟨W₁, W₂, rfl⟩ := exists_eq_map_appendIdxEquiv W
+      refine (sum_append_orCollection W₁ W₂).trans_le ?_
+      obtain ⟨hW₁, hW₂, rfl | rfl⟩ := isValidFormulaSelection_xor_iff.mp hW
+      · rw [sum_empty, zero_add]
+        exact ((ihg hnng S).1 W₂ hW₂).trans (le_max_right _ _)
+      · rw [sum_empty, add_zero]
+        exact ((ihf hnnf S).1 W₁ hW₁).trans (le_max_left _ _)
     · rcases max_choice (f.eval S) (g.eval S) with hmax | hmax
       · obtain ⟨W₁, hW₁, hEq₁⟩ := (ihf hnnf S).2
-        obtain ⟨hvalid, hsum⟩ := disjSum_append_orCollection (l₁ := f.atoms) (l₂ := g.atoms)
-          Subset.rfl (empty_subset S) (disjoint_empty_right S) hW₁.1
-          (isValidORCollection_empty g.atoms ∅)
-        refine ⟨(W₁.disjSum ∅).map (appendIdxEquiv f.atoms g.atoms).toEmbedding, ⟨hvalid, ?_⟩, ?_⟩
-        · intro x hx y hy hconf
-          rcases mem_map.mp hx with ⟨a, ha, rfl⟩
-          rcases mem_map.mp hy with ⟨b, hb, rfl⟩
-          change (f.xor g).xorConflict (appendIdxEquiv f.atoms g.atoms a).val
-            (appendIdxEquiv f.atoms g.atoms b).val at hconf
-          cases a with
-          | inr j => exact (notMem_empty j (Finset.inr_mem_disjSum.mp ha)).elim
-          | inl i₁ =>
-            cases b with
-            | inr j => exact (notMem_empty j (Finset.inr_mem_disjSum.mp hb)).elim
-            | inl i₂ =>
-              have hlt₁ := appendIdxEquiv_inl_lt f g i₁
-              have hlt₂ := appendIdxEquiv_inl_lt f g i₂
-              rcases hconf with ⟨_, _, hc⟩ | ⟨hge, _, _⟩ | ⟨_, hge⟩ | ⟨hge, _⟩
-              · exact hW₁.2 i₁ (Finset.inl_mem_disjSum.mp ha) i₂ (Finset.inl_mem_disjSum.mp hb) hc
-              · omega
-              · omega
-              · omega
-        · rw [BidFormula.eval, xorVal, hmax, hEq₁]
-          exact (by simp : ∑ i ∈ W₁, (f.atoms[i]).value =
-            ∑ i ∈ W₁, (f.atoms[i]).value + ∑ j ∈ (∅ : Finset (Fin g.atoms.length)),
-              (g.atoms[j]).value).trans hsum.symm
+        refine ⟨_, isValidFormulaSelection_xor_iff.mpr
+          ⟨hW₁, isValidFormulaSelection_empty g S, Or.inr rfl⟩, ?_⟩
+        rw [BidFormula.eval, xorVal, hmax, hEq₁]
+        exact ((sum_append_orCollection W₁ ∅).trans (by rw [sum_empty, add_zero])).symm
       · obtain ⟨W₂, hW₂, hEq₂⟩ := (ihg hnng S).2
-        obtain ⟨hvalid, hsum⟩ := disjSum_append_orCollection (l₁ := f.atoms) (l₂ := g.atoms)
-          (empty_subset S) Subset.rfl (disjoint_empty_left S)
-          (isValidORCollection_empty f.atoms ∅) hW₂.1
-        refine ⟨((∅ : Finset (Fin f.atoms.length)).disjSum W₂).map
-          (appendIdxEquiv f.atoms g.atoms).toEmbedding, ⟨hvalid, ?_⟩, ?_⟩
-        · intro x hx y hy hconf
-          rcases mem_map.mp hx with ⟨a, ha, rfl⟩
-          rcases mem_map.mp hy with ⟨b, hb, rfl⟩
-          change (f.xor g).xorConflict (appendIdxEquiv f.atoms g.atoms a).val
-            (appendIdxEquiv f.atoms g.atoms b).val at hconf
-          cases a with
-          | inl i => exact (notMem_empty i (Finset.inl_mem_disjSum.mp ha)).elim
-          | inr j₁ =>
-            cases b with
-            | inl i => exact (notMem_empty i (Finset.inl_mem_disjSum.mp hb)).elim
-            | inr j₂ =>
-              have hge₁ := appendIdxEquiv_inr_val f g j₁
-              have hge₂ := appendIdxEquiv_inr_val f g j₂
-              rcases hconf with ⟨hlt, _, _⟩ | ⟨_, _, hc⟩ | ⟨hlt, _⟩ | ⟨_, hlt⟩
-              · omega
-              · exact hW₂.2 j₁ (Finset.inr_mem_disjSum.mp ha) j₂ (Finset.inr_mem_disjSum.mp hb)
-                  (by simpa only [appendIdxEquiv_inr_val f g, Nat.add_sub_cancel_left] using hc)
-              · omega
-              · omega
-        · rw [BidFormula.eval, xorVal, hmax, hEq₂]
-          exact (by simp : ∑ j ∈ W₂, (g.atoms[j]).value =
-            ∑ i ∈ (∅ : Finset (Fin f.atoms.length)), (f.atoms[i]).value +
-              ∑ j ∈ W₂, (g.atoms[j]).value).trans hsum.symm
+        refine ⟨_, isValidFormulaSelection_xor_iff.mpr
+          ⟨isValidFormulaSelection_empty f S, hW₂, Or.inl rfl⟩, ?_⟩
+        rw [BidFormula.eval, xorVal, hmax, hEq₂]
+        exact ((sum_append_orCollection ∅ W₂).trans (by rw [sum_empty, zero_add])).symm
 
 /-- **Theorem 11.21** ([BlumrosenNisan2007], §11.4.3, pp. 282–283): any valuation represented by
 an `OR`/`XOR` formula `f` of size `s` with nonnegative atomic prices can be represented by an `OR*`

@@ -43,7 +43,7 @@ abbrev encRecord := encOccurrenceRecord encNat
 abbrev Record := ℕ × ℕ × ℕ
 
 /-- A framed explicit-table CSP followed by its framed occurrence-bit buffer. -/
-abbrev encBuffer := encPair (encCSP encTable encNat) (encList encBool)
+abbrev encBuffer := encProd (encCSP encTable encNat) (encList encBool)
 
 /-- Global position in the actual incidence list, with no dependence on the variable's value. -/
 @[expose] def occurrenceIndex {F : CSP Table ℕ} (o : Occurrence F) : ℕ :=
@@ -77,12 +77,12 @@ The default makes this total even for a short buffer. -/
 
 theorem poly_zipIdx {α β : Type} {e : α ↪ List Bool} {eb : β ↪ List Bool}
     {f : α → List β} (hf : ComputableInPolyTime f e (encList eb)) :
-    ComputableInPolyTime (fun x => (f x).zipIdx) e (encList (encPair eb encUnary)) :=
+    ComputableInPolyTime (fun x => (f x).zipIdx) e (encList (encProd eb encUnary)) :=
   ((ComputableInPolyTime.zipIdx eb).comp hf)
 
 theorem poly_product {α β : Type} (ea : α ↪ List Bool) (eb : β ↪ List Bool) :
     ComputableInPolyTime (fun p : List α × List β => p.1.product p.2)
-      (encPair (encList ea) (encList eb)) (encList (encPair ea eb)) := by
+      (encProd (encList ea) (encList eb)) (encList (encProd ea eb)) := by
   unfold List.product
   fun_prop
 
@@ -104,7 +104,7 @@ attribute [local fun_prop] poly_records
 theorem poly_readRecord :
     ComputableInPolyTime (fun p : (CSP Table ℕ × List Bool) × Record =>
       readRecord p.1.1 p.1.2 p.2)
-      (encPair encBuffer encRecord) encBool := by
+      (encProd encBuffer encRecord) encBool := by
   unfold readRecord
   -- The realizing lookup saturates its binary index at the actual buffer length.
   exact ComputableInPolyTime.listGetD_binary false (by fun_prop)
@@ -140,7 +140,7 @@ theorem poly_valid :
 theorem poly_inconsistent :
     ComputableInPolyTime (fun p : (CSP Table ℕ × List Bool) × ℕ =>
       inconsistent p.1.1 p.1.2 p.2)
-      (encPair encBuffer encNat) encBool := by
+      (encProd encBuffer encNat) encBool := by
   unfold inconsistent
   apply ComputableInPolyTime.anyWithInput
   · exact (poly_product encRecord encRecord).comp
@@ -148,7 +148,7 @@ theorem poly_inconsistent :
   · fun_prop
 
 /-- Work on bounded unary indices, with binary names unchanged. -/
-abbrev encFlip := encPair (encList encBool) (encList encUnary)
+abbrev encFlip := encProd (encList encBool) (encList encUnary)
 
 theorem poly_flip :
     ComputableInPolyTime (fun p : List Bool × List ℕ => flip p.1 p.2)

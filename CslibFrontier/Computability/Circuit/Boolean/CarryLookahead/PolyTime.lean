@@ -158,12 +158,12 @@ theorem computableInPolyTime_stepCode {α : Type} {enc : α ↪ List Bool}
   have hn : ComputableInPolyTime (fun a => k a + k a) enc encNat := by fun_prop
   have hg : ComputableInPolyTime
       (fun p : α × ℕ => generateCode (k p.1) (distance p.1) p.2)
-      (encPair enc encUnary) encCode :=
+      (encProd enc encUnary) encCode :=
     generateCode_polyTime (hk'.comp (fst _ _)) (hd.comp (fst _ _))
       (unary_to_binary.comp (snd _ _))
   have hp : ComputableInPolyTime
       (fun p : α × ℕ => propagateCode (k p.1) (distance p.1) p.2)
-      (encPair enc encUnary) encCode :=
+      (encProd enc encUnary) encCode :=
     propagateCode_polyTime (hk'.comp (fst _ _)) (hd.comp (fst _ _))
       (unary_to_binary.comp (snd _ _))
   exact computableInPolyTime_appendCode hn
@@ -174,14 +174,14 @@ theorem computableInPolyTime_stepCode {α : Type} {enc : α ↪ List Bool}
 keeps the accumulated code and unary round counter, with polynomial intermediate encoded length. -/
 theorem computableInPolyTime_scan :
     ComputableInPolyTime (fun p : ℕ × ℕ => (scan p.1 p.2).code)
-      (encPair encUnary encUnary) encCode := by
-  let stateEnc := encPair encUnary encCode
+      (encProd encUnary encUnary) encCode := by
+  let stateEnc := encProd encUnary encCode
   let init (k : ℕ) : ℕ × (List (Op × List ℕ) × List ℕ) := (0, ([], List.range (k + k)))
   let next (k : ℕ) (state : ℕ × (List (Op × List ℕ) × List ℕ)) :=
     (state.1 + 1, compCode (k + k) (stepCode k (2 ^ state.1)) state.2)
   have hn : ComputableInPolyTime
       (fun p : ℕ × (ℕ × (List (Op × List ℕ) × List ℕ)) => next p.1 p.2)
-      (encPair encUnary stateEnc) stateEnc := by
+      (encProd encUnary stateEnc) stateEnc := by
     have hk := fst encUnary stateEnc
     have ht := (snd encUnary stateEnc).fst'
     have hc := (snd encUnary stateEnc).snd'
@@ -189,14 +189,14 @@ theorem computableInPolyTime_scan :
     have hk' := unary_to_binary.comp hk
     have ht' : ComputableInPolyTime
         (fun p : ℕ × (ℕ × (List (Op × List ℕ) × List ℕ)) => p.2.1 + 1)
-        (encPair encUnary stateEnc) encUnary := by fun_prop
+        (encProd encUnary stateEnc) encUnary := by fun_prop
     exact ht'.prod (computableInPolyTime_compCode
       (by fun_prop) (computableInPolyTime_stepCode hk hd) hc)
   have hi : ComputableInPolyTime (fun p : ℕ × ℕ => init p.1)
-      (encPair encUnary encUnary) stateEnc := by
+      (encProd encUnary encUnary) stateEnc := by
     have hr := unary_to_binary.map.comp
       (range.comp (show ComputableInPolyTime (fun p : ℕ × ℕ => p.1 + p.1)
-        (encPair encUnary encUnary) encUnary from by fun_prop))
+        (encProd encUnary encUnary) encUnary from by fun_prop))
     simpa only [Function.comp_def, List.map_id_fun', id_eq, init] using
       (const (encOut := encUnary) 0).prod ((const (encOut := encList encGate) []).prod hr)
   have heq (k t : ℕ) : (next k)^[t] (init k) = (t, (scan k t).code) := by
@@ -208,7 +208,7 @@ theorem computableInPolyTime_scan :
   let bound (p : ℕ × ℕ) := 2 * p.2 + 1 +
     (2 * (3 * p.1 * p.2) * (23 + 8 * ((p.1 + p.1) + 3 * p.1 * p.2)) + 1 +
       (p.1 + p.1) * (2 * ((p.1 + p.1) + 3 * p.1 * p.2) + 1))
-  have hb : PolyBounded (fun p : ℕ × ℕ => (encPair encUnary encUnary p).length) bound :=
+  have hb : PolyBounded (fun p : ℕ × ℕ => (encProd encUnary encUnary p).length) bound :=
     polyBounded (by unfold bound; fun_prop)
   have h := iterateWith (par := Prod.fst) (count := Prod.snd) (init := fun p => init p.1)
     (step := next) (fst _ _) (snd _ _) hi hn hb (fun p i hit => by
@@ -221,8 +221,8 @@ theorem computableInPolyTime_scan :
           2 * (3 * p.1 * p.2) * (23 + 8 * ((p.1 + p.1) + 3 * p.1 * p.2)) + 1 +
             (p.1 + p.1) * (2 * ((p.1 + p.1) + 3 * p.1 * p.2) + 1) :=
         hcode.trans (by gcongr)
-      change (encPair encUnary encCode (i, (scan p.1 i).code)).length ≤ _
-      rw [length_encPair]
+      change (encProd encUnary encCode (i, (scan p.1 i).code)).length ≤ _
+      rw [length_encProd]
       simp only [encUnary_apply, List.length_replicate]
       dsimp only [bound]
       omega)
@@ -275,11 +275,11 @@ private theorem initialCode_eq (w : ℕ) : initialCode w = (initial w).code := b
 theorem computableInPolyTime_initial :
     ComputableInPolyTime (fun w => (initial w).code) encUnary encCode := by
   have hg : ComputableInPolyTime (fun p : ℕ × ℕ => initialGenerateCode p.1 p.2)
-      (encPair encUnary encUnary) encCode := by
+      (encProd encUnary encUnary) encCode := by
     unfold initialGenerateCode
     fun_prop
   have hp : ComputableInPolyTime (fun p : ℕ × ℕ => initialPropagateCode p.1 p.2)
-      (encPair encUnary encUnary) encCode := by
+      (encProd encUnary encUnary) encCode := by
     unfold initialPropagateCode
     fun_prop
   have hn : ComputableInPolyTime (fun w : ℕ => w + w + 1) encUnary encNat := by fun_prop
@@ -295,7 +295,7 @@ theorem computableInPolyTime_carries :
     ComputableInPolyTime (fun w => (carries w).code) encUnary encCode := by
   have hn : ComputableInPolyTime (fun w : ℕ => w + w + 1) encUnary encNat := by fun_prop
   have harg : ComputableInPolyTime (fun w : ℕ => (w + 1, Nat.clog 2 (w + 1)))
-      encUnary (encPair encUnary encUnary) := by fun_prop
+      encUnary (encProd encUnary encUnary) := by fun_prop
   simpa only [Function.comp_def, compCode_code, carries] using
     computableInPolyTime_compCode hn (computableInPolyTime_scan.comp harg)
       computableInPolyTime_initial
@@ -347,7 +347,7 @@ private theorem finishCode_eq (w : ℕ) : finishCode w = (finish w).code := by
 theorem computableInPolyTime_finish :
     ComputableInPolyTime (fun w => (finish w).code) encUnary encCode := by
   have hs : ComputableInPolyTime (fun p : ℕ × ℕ => sumCode p.1 p.2)
-      (encPair encUnary encUnary) encCode := by
+      (encProd encUnary encUnary) encCode := by
     apply computableInPolyTime_formulaCode _ (by fun_prop)
     intro j
     fin_cases j

@@ -13,6 +13,7 @@ public import Mathlib.Algebra.MvPolynomial.Basic
 public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.Analysis.Asymptotics.Defs
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.MvPolynomial.Eval
@@ -139,10 +140,8 @@ private lemma exists_polyBSMProtocol_block {n t m : ℕ} (ht : 1 ≤ t)
   classical
   let q := (n + t - 1) / t
   have hqt : n ≤ q * t := by
-    have h1 : n + t - 1 < (q + 1) * t := by
-      have := Nat.lt_mul_div_succ (n + t - 1) (by omega : 0 < t)
-      simpa [q, Nat.mul_comm] using this
-    have h2 : (q + 1) * t = q * t + t := by ring
+    have h := Nat.lt_div_mul_add (a := n + t - 1) (by omega : 0 < t)
+    dsimp only [q]
     omega
   let NonemptySub := {S : Finset (Fin t) // S.Nonempty}
   let subEquiv : NonemptySub ≃ Fin (2 ^ t - 1) :=
@@ -157,36 +156,13 @@ private lemma exists_polyBSMProtocol_block {n t m : ℕ} (ht : 1 ≤ t)
     pairEquiv.toEmbedding.trans (Fin.castLEEmb hm)
   let coordVal (x : Fin n → Bool) (r : Fin q) (j : Fin t) : Bool :=
     if h : r.val * t + j.val < n then x ⟨r.val * t + j.val, h⟩ else false
-  let evalBlock (x : Fin n → Bool) (r : Fin q) (S : NonemptySub) : Bool :=
-    S.val.fold (· && ·) true (coordVal x r)
-  let encode (x : Fin n → Bool) : Fin m → Bool := fun idx =>
-    if h : ∃ p : Fin q × NonemptySub, msgIdx p = idx then
-      let p := Classical.choose h
-      evalBlock x p.fst p.snd
-    else false
-  have hencode : ∀ x (r : Fin q) (S : NonemptySub),
-      encode x (msgIdx (r, S)) = evalBlock x r S := by
-    intro x r S
-    have hex : ∃ p : Fin q × NonemptySub, msgIdx p = msgIdx (r, S) := ⟨(r, S), rfl⟩
-    simp only [encode, dite_eq_left hex]
-    have heq : Classical.choose hex = (r, S) := msgIdx.injective (Classical.choose_spec hex)
-    rw [heq]
-  have hevalBlock_ring : ∀ x (r : Fin q) (S : NonemptySub),
-      bitVal R (evalBlock x r S) = ∏ j ∈ S.val, bitVal R (coordVal x r j) := by
-    intro x r S
-    have hfold : ∀ (U : Finset (Fin t)) (g : Fin t → Bool),
-        bitVal R (U.fold (· && ·) true g) = ∏ j ∈ U, bitVal R (g j) := by
-      intro U g
-      induction U using Finset.induction_on with
-      | empty => simp [bitVal]
-      | insert a U ha ih =>
-        rw [Finset.fold_insert ha, Finset.prod_insert ha, ← ih]
-        cases g a <;> cases U.fold (· && ·) true g <;> simp [bitVal]
-    exact hfold S.val (coordVal x r)
-  let c1 (a : Fin n → Bool) (r : Fin q) (j : Fin t) : R :=
-    if h : r.val * t + j.val < n then if a ⟨r.val * t + j.val, h⟩ then 1 else -1 else 0
-  let c0 (a : Fin n → Bool) (r : Fin q) (j : Fin t) : R :=
-    if h : r.val * t + j.val < n then if a ⟨r.val * t + j.val, h⟩ then 0 else 1 else 1
+  let encode (x : Fin n → Bool) : Fin m → Bool :=
+    Function.extend msgIdx (fun p => ∏ j ∈ p.2.val, coordVal x p.1 j) (fun _ => false)
+  have hencode (x : Fin n → Bool) (r : Fin q) (S : NonemptySub) :
+      encode x (msgIdx (r, S)) = ∏ j ∈ S.val, coordVal x r j :=
+    msgIdx.injective.extend_apply _ _ _
+  let c1 (a : Fin n → Bool) (r : Fin q) (j : Fin t) : R := if coordVal a r j then 1 else -1
+  let c0 (a : Fin n → Bool) (r : Fin q) (j : Fin t) : R := if coordVal a r j then 0 else 1
   let blockPoly (side : Fin m → Fin m ⊕ Fin m) (a : Fin n → Bool) (r : Fin q) :
       MvPolynomial (Fin m ⊕ Fin m) R :=
     ∑ S : Finset (Fin t),
@@ -200,54 +176,27 @@ private lemma exists_polyBSMProtocol_block {n t m : ℕ} (ht : 1 ≤ t)
     refine MvPolynomial.totalDegree_finsetSum_le fun S _ => ?_
     dsimp only
     split_ifs with hne
-    · refine (MvPolynomial.totalDegree_mul _ _).trans ?_
-      rw [MvPolynomial.totalDegree_C, zero_add]
-      by_cases hnt : Nontrivial R
-      · exact (MvPolynomial.totalDegree_X _).le
-      · rw [not_nontrivial_iff_subsingleton] at hnt
-        rw [Subsingleton.elim (MvPolynomial.X _ : MvPolynomial (Fin m ⊕ Fin m) R) 0]
-        simp
-    · rw [MvPolynomial.totalDegree_C]
-      exact Nat.zero_le 1
+    · rw [MvPolynomial.C_mul_X_eq_monomial]
+      exact (MvPolynomial.totalDegree_monomial_le _ _).trans_eq (by simp)
+    · rw [MvPolynomial.totalDegree_C]; decide
   have hblock_eval : ∀ (side : Fin m → Fin m ⊕ Fin m) (env : Fin m ⊕ Fin m → R)
       (a x : Fin n → Bool) (r : Fin q),
       (∀ idx, env (side idx) = bitVal R (encode x idx)) →
       MvPolynomial.eval env (blockPoly side a r) =
-        ∏ j : Fin t,
-          if h : r.val * t + j.val < n then
-            bitVal R (decide (x ⟨r.val * t + j.val, h⟩ = a ⟨r.val * t + j.val, h⟩))
-          else 1 := by
+        ∏ j : Fin t, bitVal R (decide (coordVal x r j = coordVal a r j)) := by
     intro side env a x r henv
+    have factor (j : Fin t) : c1 a r j * bitVal R (coordVal x r j) + c0 a r j =
+        bitVal R (decide (coordVal x r j = coordVal a r j)) := by
+      cases ha : coordVal a r j <;> cases coordVal x r j <;> simp [c1, c0, ha]
     dsimp only [blockPoly]
-    rw [map_sum]
-    have hterm : ∀ S : Finset (Fin t),
-        MvPolynomial.eval env
-          (if hne : S.Nonempty then
-            MvPolynomial.C ((∏ j ∈ S, c1 a r j) * (∏ j ∈ Sᶜ, c0 a r j)) *
-              MvPolynomial.X (side (msgIdx (r, ⟨S, hne⟩)))
-          else
-            MvPolynomial.C ((∏ j ∈ S, c1 a r j) * (∏ j ∈ Sᶜ, c0 a r j))) =
-        (∏ j ∈ S, (c1 a r j * bitVal R (coordVal x r j))) * (∏ j ∈ Sᶜ, c0 a r j) := by
-      intro S
-      split_ifs with hne
-      · simp only [map_mul, MvPolynomial.eval_C, MvPolynomial.eval_X, henv, hencode,
-          hevalBlock_ring, Finset.prod_mul_distrib]
-        ring
-      · have hSe : S = ∅ := Finset.not_nonempty_iff_eq_empty.mp hne
-        simp [hSe]
-    simp_rw [hterm]
-    have hprod_add :
-        (∏ j : Fin t, (c1 a r j * bitVal R (coordVal x r j) + c0 a r j)) =
-        ∑ S : Finset (Fin t),
-          (∏ j ∈ S, (c1 a r j * bitVal R (coordVal x r j))) * (∏ j ∈ Sᶜ, c0 a r j) :=
-      Fintype.prod_add _ _
-    rw [← hprod_add]
-    refine Finset.prod_congr rfl fun j _ => ?_
-    dsimp only [c1, c0, coordVal]
-    split_ifs with hlt ha
-    · cases x ⟨r.val * t + j.val, hlt⟩ <;> simp [bitVal, ha]
-    · cases x ⟨r.val * t + j.val, hlt⟩ <;> simp [bitVal, ha]
-    · simp
+    simp_rw [← factor]
+    rw [map_sum, Fintype.prod_add]
+    refine Finset.sum_congr rfl fun S _ => ?_
+    split_ifs with hne
+    · simp only [map_mul, MvPolynomial.eval_C, MvPolynomial.eval_X, henv, hencode,
+        bitVal_prod, Finset.prod_mul_distrib]
+      ring
+    · simp [Finset.not_nonempty_iff_eq_empty.mp hne]
   let sidePoly (side : Fin m → Fin m ⊕ Fin m) (a : Fin n → Bool) :
       MvPolynomial (Fin m ⊕ Fin m) R :=
     ∏ r : Fin q, blockPoly side a r
@@ -265,30 +214,17 @@ private lemma exists_polyBSMProtocol_block {n t m : ℕ} (ht : 1 ≤ t)
     dsimp only [sidePoly]
     rw [map_prod]
     simp_rw [hblock_eval side env a x _ henv]
-    by_cases hxa : x = a
-    · subst hxa
-      simp [bitVal]
-    · simp only [hxa, decide_false, bitVal, Bool.false_eq_true, ↓reduceIte]
-      have hdiff : ∃ i : Fin n, x i ≠ a i := by
-        by_contra hall
-        push Not at hall
-        exact hxa (funext hall)
-      obtain ⟨i, hi⟩ := hdiff
-      have hr : i.val / t < q := by
-        have hlt : i.val < q * t := lt_of_lt_of_le i.isLt hqt
-        exact Nat.div_lt_of_lt_mul (by simpa [Nat.mul_comm] using hlt)
-      have hj : i.val % t < t := Nat.mod_lt _ (by omega)
-      refine Finset.prod_eq_zero (Finset.mem_univ ⟨i.val / t, hr⟩) ?_
-      refine Finset.prod_eq_zero (Finset.mem_univ ⟨i.val % t, hj⟩) ?_
-      have hidx : (i.val / t) * t + i.val % t = i.val := by
-        have := Nat.div_add_mod i.val t
-        have hcomm : (i.val / t) * t = t * (i.val / t) := Nat.mul_comm _ _
-        omega
-      have hlt : (i.val / t) * t + i.val % t < n := by omega
-      rw [dite_eq_left hlt]
-      have hfin : (⟨(i.val / t) * t + i.val % t, hlt⟩ : Fin n) = i := Fin.ext hidx
-      rw [hfin]
-      simp [hi]
+    have same : (∀ r j, coordVal x r j = coordVal a r j) ↔ x = a := by
+      constructor
+      · intro hall
+        funext i
+        have hr : i.val / t < q := Nat.div_lt_of_lt_mul (by
+          simpa [Nat.mul_comm] using i.isLt.trans_le hqt)
+        have hidx : i.val / t * t + i.val % t = i.val := by rw [Nat.mul_comm, Nat.div_add_mod]
+        simpa [coordVal, hidx] using hall ⟨i.val / t, hr⟩ ⟨i.val % t, Nat.mod_lt _ (by omega)⟩
+      · rintro rfl r j
+        rfl
+    simp only [bitVal, decide_eq_true_eq, Finset.prod_boole, Finset.mem_univ, true_implies, same]
   let carol : MvPolynomial (Fin m ⊕ Fin m) R :=
     ∑ a : Fin n → Bool, ∑ b : Fin n → Bool,
       MvPolynomial.C (bitVal R (f a b)) * (sidePoly Sum.inl a * sidePoly Sum.inr b)
@@ -304,22 +240,11 @@ private lemma exists_polyBSMProtocol_block {n t m : ℕ} (ht : 1 ≤ t)
   · intro x y
     let env : Fin m ⊕ Fin m → R :=
       Sum.elim (fun i => bitVal R (encode x i)) (fun j => bitVal R (encode y j))
-    dsimp only [carol]
-    simp only [map_sum, map_mul, MvPolynomial.eval_C]
-    rw [Finset.sum_eq_single x]
-    · rw [Finset.sum_eq_single y]
-      · rw [hside_eval Sum.inl env x x (fun _ => rfl),
-          hside_eval Sum.inr env y y (fun _ => rfl)]
-        simp [bitVal]
-      · intro b _ hby
-        rw [hside_eval Sum.inr env b y (fun _ => rfl)]
-        simp [Ne.symm hby, bitVal]
-      · intro h; exact (h (Finset.mem_univ _)).elim
-    · intro a _ hax
-      refine Finset.sum_eq_zero fun b _ => ?_
-      rw [hside_eval Sum.inl env a x (fun _ => rfl)]
-      simp [Ne.symm hax, bitVal]
-    · intro h; exact (h (Finset.mem_univ _)).elim
+    change MvPolynomial.eval env carol = _
+    have leftEval (a) := hside_eval Sum.inl env a x (fun _ => rfl)
+    have rightEval (b) := hside_eval Sum.inr env b y (fun _ => rfl)
+    simp only [carol, map_sum, map_mul, MvPolynomial.eval_C, leftEval, rightEval]
+    simp [bitVal, mul_ite]
 
 end UpperBound
 

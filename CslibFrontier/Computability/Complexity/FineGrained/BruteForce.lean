@@ -96,11 +96,11 @@ length of the encoded formula, on formulas with `n` variables. -/
 theorem SAT_decidableInExpTime_one : DecidableInExpTime SAT encCNF CNF.numVars 1 := by
   have hB : DecidableInExpTime
       {p : (CNF ℕ × List ℕ) × ℕ | p.1.1.eval (bitsAssignment p.1.2 p.2) = true}
-      (encPair (encPair encCNF (encList encNat)) encNat) (fun _ => 0) 0 :=
+      (encProd (encProd encCNF (encList encNat)) encNat) (fun _ => 0) 0 :=
     .of_computableInPolyTime computableInPolyTime_eval_bitsAssignment (fun _ => Iff.rfl)
   have hf : ComputableInPolyTime
       (fun q : CNF ℕ × ℕ => ((q.1, q.1.distinctVars), q.2))
-      (encPair encCNF encNat) (encPair (encPair encCNF (encList encNat)) encNat) := by
+      (encProd encCNF encNat) (encProd (encProd encCNF (encList encNat)) encNat) := by
     have := SAT.computableInPolyTime_distinctVars
     fun_prop
   have hν : ComputableInPolyTime CNF.numVars encCNF encUnary := by

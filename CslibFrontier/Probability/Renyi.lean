@@ -9,14 +9,12 @@ module
 
 public import CslibFrontier.Init
 public import Cslib.Probability.PMF
+public import CslibFrontier.Probability.FDivergence
 public import CslibFrontier.Probability.HockeyStick
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.ENNRealToReal
-import Mathlib.Analysis.MeanInequalities
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -35,12 +33,12 @@ the Rényi divergence `D_α(p ‖ q) = log (renyiMoment α p q) / (α - 1)` in n
 positive-reference formula in `log₂`), taking the value `⊤` when `renyiMoment α p q = ⊤` (matching
 `InformationTheory.klDiv`). `InformationTheory.klDiv` is a separate definition in
 `CslibFrontier.Probability.RelativeEntropy`; this module covers finite orders `1 < α` and supplies
-neither an `α → 1` limit theorem nor an `α = ∞` max-divergence endpoint. Weighted AM–GM
-(`Real.geom_mean_le_arith_mean2_weighted`) yields joint convexity / sub-additivity of
-`(u, v) ↦ u * (u / v) ^ (α - 1)` on arbitrary countable support, giving both nonnegativity
-(`1 ≤ renyiMoment α p q`, [Mironov2017, Appendix A]) and the data-processing inequality under
-Markov kernels (`renyiMoment_bind_le`, `renyiDiv_bind_le`, [Mironov2017, Section III]) without
-`[Fintype]` or `[MeasurableSpace]` hypotheses.
+neither an `α → 1` limit theorem nor an `α = ∞` max-divergence endpoint. For `1 < α`,
+`renyiMoment α p q` coincides with the Csiszár `f`-divergence `efDiv (fun t => t ^ α) ⊤ p q`
+(`renyiMoment_eq_efDiv`), routing both nonnegativity (`1 ≤ renyiMoment α p q`,
+[Mironov2017, Appendix A]) and the data-processing inequality under Markov kernels
+(`renyiMoment_bind_le`, `renyiDiv_bind_le`, [Mironov2017, Section III]) through
+`CslibFrontier.Probability.FDivergence` without `[Fintype]` or `[MeasurableSpace]` hypotheses.
 
 ## Main definitions
 
@@ -54,6 +52,8 @@ Markov kernels (`renyiMoment_bind_le`, `renyiDiv_bind_le`, [Mironov2017, Section
 * `Cslib.Probability.renyiMoment_comp_of_injective`,
   `Cslib.Probability.renyiMoment_mul_prod`: reindexing and conditional product factorization of
   `renyiMoment`.
+* `Cslib.Probability.PMF.renyiMoment_eq_efDiv`: identification of `renyiMoment α` (`1 < α`) as
+  `efDiv (fun t => t ^ α) ⊤`.
 * `Cslib.Probability.PMF.one_le_renyiMoment`, `Cslib.Probability.PMF.renyiDiv_self`:
   `1 ≤ renyiMoment α p q` for `1 < α` and `D_α(p ‖ p) = 0`.
 * `Cslib.Probability.PMF.renyiDiv_le_ofReal_iff`: finite-bound characterization
@@ -121,94 +121,40 @@ theorem renyiMoment_mul_prod {α : ℝ} (hα : 1 ≤ α) {p₁ q₁ : X → ℝ�
     ENNReal.mul_rpow_of_nonneg _ _ (sub_nonneg.mpr hα)]
   ring
 
-private theorem young_mul_rpow {α a b R : ℝ} (hα : 1 < α) (ha : 0 < a) (hb : 0 < b)
-    (hR : 0 < R) :
-    a * R ^ (α - 1) ≤
-      (1 / α) * (a * (a / b) ^ (α - 1)) + ((α - 1) / α) * (b * R ^ α) := by
-  have hα0 : 0 < α := by linarith
-  have hab : 0 < a / b := div_pos ha hb
-  have hw : 1 / α + (α - 1) / α = 1 := by field_simp; ring
-  have hz₁ : a * (a / b) ^ (α - 1) = b * (a / b) ^ α := by
-    rw [Real.rpow_sub_one hab.ne']; field_simp
-  have hgm := Real.geom_mean_le_arith_mean2_weighted (by positivity)
-    (div_nonneg (by linarith) hα0.le) (by positivity : 0 ≤ a * (a / b) ^ (α - 1))
-    (by positivity : 0 ≤ b * R ^ α) hw
-  calc a * R ^ (α - 1) = (a * (a / b) ^ (α - 1)) ^ (1 / α) * (b * R ^ α) ^ ((α - 1) / α) := by
-        rw [hz₁, Real.mul_rpow hb.le (Real.rpow_nonneg hab.le _), ← Real.rpow_mul hab.le,
-          mul_one_div_cancel hα0.ne', Real.rpow_one, Real.mul_rpow hb.le (Real.rpow_nonneg hR.le _),
-          ← Real.rpow_mul hR.le, mul_div_cancel₀ _ hα0.ne', mul_mul_mul_comm, ← Real.rpow_add hb,
-          hw, Real.rpow_one, ← mul_assoc, mul_div_cancel₀ a hb.ne']
-    _ ≤ _ := hgm
-
-/-- Joint sub-additivity of `(u, v) ↦ u * (u / v) ^ (α - 1)` over countable sums for `1 < α`. -/
-private theorem mul_div_rpow_tsum_le {α : ℝ} (hα : 1 < α) {u v : X → ℝ≥0∞}
-    (hU : ∑' x, u x ≠ ⊤) (hV : ∑' x, v x ≠ ⊤) :
-    (∑' x, u x) * ((∑' x, u x) / (∑' x, v x)) ^ (α - 1) ≤
-      ∑' x, u x * (u x / v x) ^ (α - 1) := by
-  set t : ℝ := α - 1
-  have ht : 0 < t := sub_pos.mpr hα
-  have hα0 : 0 < α := by linarith
-  set U : ℝ≥0∞ := ∑' x, u x
-  set V : ℝ≥0∞ := ∑' x, v x
-  rcases eq_or_ne U 0 with hU0 | hU0
-  · simp [hU0]
-  by_cases hsupp : ∃ x, u x ≠ 0 ∧ v x = 0
-  · obtain ⟨x₀, hu₀, hv₀⟩ := hsupp
-    have htop : u x₀ * (u x₀ / v x₀) ^ t = ⊤ := by
-      rw [hv₀, ENNReal.div_zero hu₀, ENNReal.top_rpow_of_pos ht, ENNReal.mul_top hu₀]
-    exact le_top.trans (htop ▸ le_tsum (fun x => u x * (u x / v x) ^ t) x₀)
-  have hsupp' (x : X) (hu : u x ≠ 0) : v x ≠ 0 := fun hv => hsupp ⟨x, hu, hv⟩
-  have hV0 : V ≠ 0 := fun h0 => hU0 <|
-    tsum_eq_zero_iff.mpr fun x => by_contra fun hu => hsupp' x hu (tsum_eq_zero_iff.mp h0 x)
-  set M : ℝ≥0∞ := ∑' x, u x * (u x / v x) ^ t
-  rcases eq_or_ne M ⊤ with hM_top | hM_top
-  · exact hM_top ▸ le_top
-  have hu_top (x : X) : u x ≠ ⊤ := ne_top_of_le_ne_top hU (le_tsum u x)
-  have hv_top (x : X) : v x ≠ ⊤ := ne_top_of_le_ne_top hV (le_tsum v x)
-  have hUV0 : U / V ≠ 0 := ENNReal.div_ne_zero.mpr ⟨hU0, hV⟩
-  have hUV_top : U / V ≠ ⊤ := ENNReal.div_ne_top hU hV0
-  have hR : 0 < U.toReal / V.toReal := by ennreal_to_real using pos_iff_ne_zero.mpr hUV0
-  have hUV_rpow_t : (U / V) ^ t ≠ ⊤ := ENNReal.rpow_ne_top_of_nonneg ht.le hUV_top
-  have hUV_rpow_α : (U / V) ^ α ≠ ⊤ := ENNReal.rpow_ne_top_of_nonneg hα0.le hUV_top
-  have hpt (x : X) :
-      u x * (U / V) ^ t ≤
-        ENNReal.ofReal (1 / α) * (u x * (u x / v x) ^ t) +
-          ENNReal.ofReal (t / α) * (v x * (U / V) ^ α) := by
-    rcases eq_or_ne (u x) 0 with hux0 | hux0
-    · simp [hux0]
-    have hvx0 : v x ≠ 0 := hsupp' x hux0
-    have hux_top := hu_top x
-    have hvx_top := hv_top x
-    have ha : 0 < (u x).toReal := by ennreal_to_real using pos_iff_ne_zero.mpr hux0
-    have hb : 0 < (v x).toReal := by ennreal_to_real using pos_iff_ne_zero.mpr hvx0
-    have huv_rpow : (u x / v x) ^ t ≠ ⊤ :=
-      ENNReal.rpow_ne_top_of_nonneg ht.le (ENNReal.div_ne_top hux_top hvx0)
-    ennreal_to_real using young_mul_rpow hα ha hb hR
-  have hsum_ineq :
-      U * (U / V) ^ t ≤
-        ENNReal.ofReal (1 / α) * M + ENNReal.ofReal (t / α) * (V * (U / V) ^ α) := by
-    calc U * (U / V) ^ t
-        = ∑' x, u x * (U / V) ^ t := (ENNReal.tsum_mul_right).symm
-      _ ≤ ∑' x, (ENNReal.ofReal (1 / α) * (u x * (u x / v x) ^ t) +
-            ENNReal.ofReal (t / α) * (v x * (U / V) ^ α)) := tsum_le_tsum hpt
-      _ = ENNReal.ofReal (1 / α) * M + ENNReal.ofReal (t / α) * (V * (U / V) ^ α) := by
-          rw [tsum_add, ENNReal.tsum_mul_left, ENNReal.tsum_mul_left, ENNReal.tsum_mul_right]
-  have hV_eq : V * (U / V) ^ α = U * (U / V) ^ t := by
-    rw [show α = 1 + t by dsimp only [t]; ring, ENNReal.rpow_add _ _ hUV0 hUV_top, ENNReal.rpow_one,
-      ← mul_assoc, ENNReal.mul_div_cancel hV0 hV]
-  rw [hV_eq] at hsum_ineq
-  have hL_top : U * (U / V) ^ t ≠ ⊤ := ENNReal.mul_ne_top hU hUV_rpow_t
-  generalize U * (U / V) ^ t = L at hsum_ineq hL_top ⊢
-  ennreal_to_real at hsum_ineq ⊢
-  have h1L : 1 / α * L.toReal + t / α * L.toReal = L.toReal := by
-    rw [← add_mul, ← add_div, show 1 + t = α by dsimp only [t]; ring, div_self hα0.ne', one_mul]
-  exact le_of_mul_le_mul_left (by linarith : 1 / α * L.toReal ≤ 1 / α * M.toReal) (by positivity)
-
 end Moment
 
 namespace PMF
 
 variable {X Y : Type*}
+
+private lemma mul_div_rpow_sub_one {a b α : ℝ} (ha : 0 < a) (hb : 0 < b) :
+    a * (a / b) ^ (α - 1) = b * (a / b) ^ α := by
+  rw [Real.rpow_sub_one (div_pos ha hb).ne']
+  field_simp [hb.ne']
+
+/-- For `1 < α`, `renyiMoment α p q` is the Csiszár `f`-divergence for `t ↦ t ^ α` with recession
+slope `⊤`. -/
+theorem renyiMoment_eq_efDiv {α : ℝ} (hα : 1 < α) (p q : PMF X) :
+    renyiMoment α p q = efDiv (fun t => t ^ α) ⊤ p q := by
+  have hα0 : 0 < α := zero_lt_one.trans hα
+  have ht : 0 < α - 1 := sub_pos.mpr hα
+  rw [renyiMoment, efDiv_eq_tsum]
+  refine tsum_congr fun x => ?_
+  rcases eq_or_ne (q x) 0 with hqx | hqx
+  · rcases eq_or_ne (p x) 0 with hpx | hpx
+    · simp [hqx, hpx]
+    · rw [hqx, ENNReal.div_zero hpx, ENNReal.top_rpow_of_pos ht, ENNReal.mul_top hpx,
+        efDivTerm_zero_right, ENNReal.top_mul hpx]
+  · rw [efDivTerm_of_ne_zero _ _ hqx]
+    rcases eq_or_ne (p x) 0 with hpx | hpx
+    · simp [hpx, Real.zero_rpow hα0.ne']
+    · have halg := mul_div_rpow_sub_one (α := α)
+        (ENNReal.toReal_pos hpx (p.apply_ne_top x)) (ENNReal.toReal_pos hqx (q.apply_ne_top x))
+      have hp_top := p.apply_ne_top x
+      have hq_top := q.apply_ne_top x
+      have hrpow_top : (p x / q x) ^ (α - 1) ≠ ⊤ :=
+        ENNReal.rpow_ne_top_of_nonneg ht.le (ENNReal.div_ne_top hp_top hqx)
+      ennreal_to_real using halg
 
 /-- The Rényi divergence `D_α(p ‖ q) = log (renyiMoment α p q) / (α - 1)` of discrete
 distributions `p, q : PMF X` for orders `1 < α`, valued in `ℝ≥0∞` (equal to `⊤` when
@@ -239,9 +185,9 @@ theorem renyiDiv_of_ne_top {α : ℝ} {p q : PMF X} (h : renyiMoment α p q ≠ 
 and any `p, q : PMF X`, `1 ≤ renyiMoment α p q`. -/
 theorem one_le_renyiMoment {α : ℝ} (hα : 1 < α) (p q : PMF X) :
     1 ≤ renyiMoment α p q := by
-  simpa [renyiMoment, p.tsum_coe, q.tsum_coe] using
-    mul_div_rpow_tsum_le hα (p.tsum_coe.trans_ne ENNReal.one_ne_top)
-      (q.tsum_coe.trans_ne ENNReal.one_ne_top)
+  rw [renyiMoment_eq_efDiv hα]
+  simpa only [Real.one_rpow, ENNReal.ofReal_one] using
+    efDiv_ge_ofReal_one (isFDivGen_rpow hα.le) p q
 
 /-- A distribution has zero Rényi divergence from itself. -/
 @[simp] theorem renyiDiv_self (α : ℝ) (p : PMF X) : renyiDiv α p p = 0 := by
@@ -268,13 +214,6 @@ theorem renyiDiv_le_ofReal_iff {α ε : ℝ} (hα : 1 < α) (p q : PMF X) (hε :
       Real.log_le_iff_le_exp hM0, ← ENNReal.ofReal_le_ofReal_iff (Real.exp_pos _).le,
       ENNReal.ofReal_toReal htop]
 
-private theorem mul_div_mul_right_le_rpow {t : ℝ} (a b c : ℝ≥0∞) (hc : c ≠ ⊤) :
-    (a * c) * ((a * c) / (b * c)) ^ t ≤ a * (a / b) ^ t * c := by
-  rcases eq_or_ne c 0 with rfl | hc0
-  · simp
-  rw [ENNReal.mul_div_mul_comm (Or.inr hc) (Or.inr hc0), ENNReal.div_self hc0 hc, mul_one,
-    mul_right_comm]
-
 /-- **Data-processing inequality** for `renyiMoment` [Mironov2017, Section III]: for `1 ≤ α`,
 applying a Markov kernel `K : X → PMF Y` cannot increase `renyiMoment α`. -/
 theorem renyiMoment_bind_le {α : ℝ} (hα : 1 ≤ α) (p q : PMF X) (K : X → PMF Y) :
@@ -282,24 +221,8 @@ theorem renyiMoment_bind_le {α : ℝ} (hα : 1 ≤ α) (p q : PMF X) (K : X →
   rcases hα.eq_or_lt with rfl | hα_lt
   · simp only [renyiMoment, sub_self, ENNReal.rpow_zero, mul_one, (p.bind K).tsum_coe,
       p.tsum_coe, le_rfl]
-  have hstep (y : Y) :
-      (p.bind K) y * ((p.bind K) y / (q.bind K) y) ^ (α - 1) ≤
-        ∑' x, p x * (p x / q x) ^ (α - 1) * K x y := by
-    have hp_ne : ∑' x, p x * K x y ≠ ⊤ := _root_.PMF.bind_apply p K y ▸ (p.bind K).apply_ne_top y
-    have hq_ne : ∑' x, q x * K x y ≠ ⊤ := _root_.PMF.bind_apply q K y ▸ (q.bind K).apply_ne_top y
-    calc (p.bind K) y * ((p.bind K) y / (q.bind K) y) ^ (α - 1)
-        = (∑' x, p x * K x y) * ((∑' x, p x * K x y) / (∑' x, q x * K x y)) ^ (α - 1) := by
-          simp only [_root_.PMF.bind_apply]
-      _ ≤ ∑' x, (p x * K x y) * ((p x * K x y) / (q x * K x y)) ^ (α - 1) :=
-          mul_div_rpow_tsum_le hα_lt hp_ne hq_ne
-      _ ≤ ∑' x, p x * (p x / q x) ^ (α - 1) * K x y :=
-          tsum_le_tsum fun x => mul_div_mul_right_le_rpow (p x) (q x)
-            (K x y) ((K x).apply_ne_top y)
-  calc renyiMoment α (p.bind K) (q.bind K)
-      ≤ ∑' y, ∑' x, p x * (p x / q x) ^ (α - 1) * K x y := tsum_le_tsum hstep
-    _ = ∑' x, ∑' y, p x * (p x / q x) ^ (α - 1) * K x y := tsum_comm
-    _ = renyiMoment α p q :=
-        tsum_congr fun x => by rw [ENNReal.tsum_mul_left, (K x).tsum_coe, mul_one]
+  · rw [renyiMoment_eq_efDiv hα_lt, renyiMoment_eq_efDiv hα_lt]
+    exact efDiv_bind_le (isFDivGen_rpow hα) p q K
 
 /-- **Data-processing inequality** for Rényi divergence [Mironov2017, Section III]: for `1 < α`,
 applying a Markov kernel `K : X → PMF Y` cannot increase `renyiDiv α`. -/

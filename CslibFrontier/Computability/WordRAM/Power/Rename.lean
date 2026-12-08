@@ -22,6 +22,12 @@ public section
 
 namespace Cslib.WordRAM.Power
 
+/-- The renamed power routine writes only its accumulator, counter, and constant-one register. -/
+theorem preserves_rename {r : ℕ} (f : Fin 5 → Fin r) {i : Fin r}
+    (hv : i ≠ f value) (hc : i ≠ f counter) (ho : i ≠ f one) : (program.rename f).Preserves i := by
+  simp [program, body, Code.rename, Cslib.Program.Code.map, GenericOp.rename, Code.Preserves,
+    Op.rename, Op.dest, Op.bin, Ne.symm hv, Ne.symm hc, Ne.symm ho]
+
 /-- Execute the real power loop in any injective caller register bank. -/
 theorem exec_rename {r w : ℕ} (f : Fin 5 → Fin r) (hf : Function.Injective f)
     (b n : ℕ) (hb : 1 ≤ b) (x : Data r)

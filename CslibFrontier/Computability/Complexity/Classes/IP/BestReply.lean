@@ -173,7 +173,7 @@ private abbrev BestState.bestValue (s : BestState α) : ℕ := s.2.2.2
 
 /-- States of the loop, encoded by their fields. -/
 private abbrev encBestState (enc : α ↪ List Bool) : BestState α ↪ List Bool :=
-  encPair (encReplyInput enc) (encPair encBits (encPair encBits encNat))
+  encProd (encReplyInput enc) (encProd encBits (encProd encBits encNat))
 
 variable (enc : α ↪ List Bool) {k : ℕ} {Control : Type}
   (M : MultiTapePTM k Bool Control Unit) (fuel : α → ℕ)
@@ -271,7 +271,7 @@ private theorem computableInPolySpace_bestReplyEval [Finite Control] [Inhabited 
   have hL (q : α × History × List Bool) (a b : List Bool) (v : ℕ) :
       (encBestState enc (q, a, b, v)).length = 2 * (encReplyInput enc q).length + 1 +
         (2 * a.length + 1 + (2 * b.length + 1 + (encNat v).length)) := by
-    simp only [length_encPair, encBits_apply]
+    simp only [length_encProd, encBits_apply]
   have hit := ComputableInPolySpace.iterate hn (ComputableInPolySpace.of_polyTime hinit) hstep
     (B := fun p => 2 * (encReplyInput enc p).length + 5 * fuel p.1 + 8)
     (by growth_poly) (fun p j _ => by

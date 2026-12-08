@@ -52,7 +52,7 @@ execution at step `t a`. -/
 @[expose] def ComputesOracleInTime {Operation β : Type} [DecidableEq Operation]
     (output : β ↪ List Bool) (t : ℕ → ℕ → ℕ)
     (program : ℕ → List Bool → WordOracleComp Operation β) : Prop :=
-  ComputesOracleInTimeOn (encPair encUnary encBits) output
+  ComputesOracleInTimeOn (encProd encUnary encBits) output
     (fun input => t input.1 input.2.length) (fun input => program input.1 input.2)
 
 /-- Joint explicit `(t, q)` realization: `program` is realized by a halting oracle machine within

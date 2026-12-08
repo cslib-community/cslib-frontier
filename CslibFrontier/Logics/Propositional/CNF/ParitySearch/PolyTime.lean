@@ -24,7 +24,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNa
 # Searching the three-wise independent sample space runs in polynomial time
 
 Exhaustive search of the three-wise independent sample space (`Cslib.Logic.PL.paritySearch`) is
-polynomial-time for any encoding of the variables, with literals encoded by `encPair` and clauses
+polynomial-time for any encoding of the variables, with literals encoded by `encProd` and clauses
 and formulas by `encList` (`Cslib.Logic.PL.computableInPolyTime_paritySearch`). A sample bit is a
 Boolean fold over the seed and the low binary digits of a position, computed in unary by `idxOf`
 and converted to binary. The seeds of `⌈log₂ n⌉ + 1` bits are enumerated by `bitsEnumList`; there
@@ -56,16 +56,16 @@ variable {V : Type} [DecidableEq V] (enc : V ↪ List Bool)
 /-- Computing the value a seed gives a variable is polynomial-time. -/
 theorem computableInPolyTime_paritySample :
     ComputableInPolyTime (fun p : (List V × List Bool) × V => paritySample p.1.1 p.1.2 p.2)
-      (encPair (encPair (encList enc) encBits) enc) encBool := by
+      (encProd (encProd (encList enc) encBits) enc) encBool := by
   unfold paritySample
   fun_prop
 
 /-- One step of the search, reading the formula, is polynomial-time. -/
 theorem computableInPolyTime_betterCandidate :
     ComputableInPolyTime (fun p : (CNF V × List V) × List V => betterCandidate p.1.1 p.1.2 p.2)
-      (encPair (encPair (encCNFOver enc) (encList enc)) (encList enc)) (encList enc) := by
+      (encProd (encProd (encCNFOver enc) (encList enc)) (encList enc)) (encList enc) := by
   have h := computableInPolyTime_countUnsat_mem enc
-  have hp := fst (encPair (encList (encList (encPair enc encBool))) (encList enc)) (encList enc)
+  have hp := fst (encProd (encList (encList (encProd enc encBool))) (encList enc)) (encList enc)
   have hlt := unary_lt' (h.comp (hp.fst'.prod (snd _ _))) (h.comp (hp.fst'.prod hp.snd'))
   have h' := ite hlt (snd _ _) hp.snd'
   simp only [Function.comp_apply, decide_eq_true_eq] at h'
@@ -106,7 +106,7 @@ theorem computableInPolyTime_paritySearch :
     (encA := encList enc) (encB := encList enc)
     (list := fun φ : CNF V => parityCandidates φ.distinctVars)
     (step := betterCandidate)
-    (const (encIn := encList (encList (encPair enc encBool))) (encOut := encList enc) [])
+    (const (encIn := encList (encList (encProd enc encBool))) (encOut := encList enc) [])
     ⟨hcands, computableInPolyTime_betterCandidate enc, inferInstance, inferInstance⟩
     (growth := fun φ => (encList enc φ.distinctVars).length)
     ⟨(CNF.computableInPolyTime_distinctVars enc).polyBounded_length, fun φ best T hT => by

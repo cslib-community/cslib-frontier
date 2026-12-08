@@ -9,22 +9,13 @@ module
 
 public import CslibFrontier.Crypto.Primitives.Garbling.Asymptotic
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.Family
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
-import CslibFrontier.Crypto.Protocols.MPC.EmptyCoalition
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
+import CslibFrontier.Crypto.Protocols.MPC.EmptyCoalition
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.PPT
 
 /-!
 # Steps for Yao's protocol in the ideal oblivious-transfer hybrid model
@@ -398,6 +389,10 @@ theorem realGame_oneSidedEvaluator_eq (hproj : G.encode = projectiveEncode) (hco
 
 /-! ### Efficiency -/
 
+attribute [local fun_prop] encParams_fn_polyTime encParams_garblerLen_polyTime
+  Scheme.encGarbled_fn_polyTime Scheme.encGarbled_encInfo_polyTime
+  Scheme.encGarbled_decInfo_polyTime
+
 /-- The words of the evaluator's view that a `prv.sim` view `V` gives
 (`evaluatorViewWords_viewOfPrvView`), from the function's input length `N`, the garbler's input
 length `g` and the word `x₁` of the evaluator's bits. -/
@@ -426,25 +421,30 @@ private theorem evaluatorViewWords_viewOfPrvView (c : Params G) (x₁ : BitStrin
   oneSidedEvaluatorViewWords_viewOfPrvView c x₁ V
 
 /-- `viewWordsOfPrvView` of computed arguments is computed in polynomial time. -/
+@[local fun_prop]
 private theorem viewWordsOfPrvView_polyTime {γ : Type} {enc : γ ↪ List Bool} {N g : γ → ℕ}
     {x₁ : γ → List Bool} {V : γ → PrvView} (hN : ComputableInPolyTime N enc encUnary)
     (hg : ComputableInPolyTime g enc encUnary) (hx : ComputableInPolyTime x₁ enc encBits)
     (hV : ComputableInPolyTime V enc encPrvView) :
     ComputableInPolyTime (fun a => viewWordsOfPrvView (N a) (g a) (x₁ a) (V a)) enc
       encEvaluatorViewWords := by
-  unfold viewWordsOfPrvView
-  dsimp only
-  exact encEvaluatorViewWords_mk_polyTime hx (encPrvView_fn_polyTime hV)
-    (ComputableInPolyTime.listTakeWithInput
-      (ComputableInPolyTime.bitsRowsWithInput hN (by fun_prop) (encPrvView_input_polyTime hV)) hg)
-    (encPrvView_decInfo_polyTime hV)
-    (ComputableInPolyTime.mapWithInput (by fun_prop) (by fun_prop))
+  polytime [viewWordsOfPrvView]
 
 /-- The word that the evaluator's simulator writes: the one-entry table of the evaluator's view
 words. -/
 private noncomputable def evaluatorSimWord (N g : ℕ) (x₁ : List Bool) (V : PrvView) : List Bool :=
   encPi encBits fun _ : ({1} : Finset (Fin 2)) =>
     encEvaluatorViewWords (viewWordsOfPrvView N g x₁ V)
+
+/-- `evaluatorSimWord` of computed arguments is computed in polynomial time. -/
+@[local fun_prop]
+private theorem evaluatorSimWord_polyTime {γ : Type} {enc : γ ↪ List Bool} {N g : γ → ℕ}
+    {x₁ : γ → List Bool} {V : γ → PrvView} (hN : ComputableInPolyTime N enc encUnary)
+    (hg : ComputableInPolyTime g enc encUnary) (hx : ComputableInPolyTime x₁ enc encBits)
+    (hV : ComputableInPolyTime V enc encPrvView) :
+    ComputableInPolyTime (fun a => evaluatorSimWord (N a) (g a) (x₁ a) (V a)) enc encBits :=
+  (ComputableInPolyTime.pi fun _ =>
+    (viewWordsOfPrvView_polyTime hN hg hx hV).encoding_comp).encoding_comp
 
 /-- **The evaluator's simulator is PPT** for `encoding G encFn` when the garbling simulator `S` is
 PPT on `(1^k, y, φ)`, `Φ` is computed in polynomial time and `G` reads input lengths in polynomial
@@ -455,32 +455,20 @@ theorem isPPT_evaluatorSim {encFn : Fn ↪ List Bool} {encΛ : Λ ↪ List Bool}
     (hS : IsPPTOn (encProd encUnary (encProd encBits encΛ)) encPrvView
       (fun (k, y, φ) => S k y φ)) :
     (evaluatorSim G Φ S).IsPPT (encoding G encFn) := by
-  have hn : ComputableInPolyTime (fun x : SimInput (family G) {1} => x.secParam)
-      (encSimInput (encoding G encFn)) encUnary :=
-    encSimInput_secParam_polyTime (encoding G encFn) .id'
-  have hc : ComputableInPolyTime (fun x : SimInput (family G) {1} => x.desc)
-      (encSimInput (encoding G encFn)) (encParams encFn) :=
-    encSimInput_desc_polyTime (encoding G encFn) .id'
-  have hfn := encParams_fn_polyTime hc
-  have hx₁ := (encoding G encFn).input.encCoalition_apply_polyTime
-    (encSimInput_inputs_polyTime (encoding G encFn) .id')
-    (⟨1, Finset.mem_singleton_self 1⟩ : ({1} : Finset (Fin 2)))
-  have hy := (encoding G encFn).output.encCoalition_apply_polyTime
-    (encSimInput_outputs_polyTime (encoding G encFn) .id')
-    (⟨1, Finset.mem_singleton_self 1⟩ : ({1} : Finset (Fin 2)))
-  have hprep : ComputableInPolyTime (fun x : SimInput (family G) {1} =>
-      (x.secParam, (encoding G encFn).output.rep x.secParam x.desc 1
-        (x.outputs ⟨1, Finset.mem_singleton_self 1⟩), Φ.phi x.desc.fn))
-      (encSimInput (encoding G encFn)) (encProd encUnary (encProd encBits encΛ)) :=
-    hn.prod (hy.prod (hΦ.comp hfn))
-  have hword : ComputableInPolyTime (fun p : SimInput (family G) {1} × PrvView =>
-      evaluatorSimWord (G.inLen p.1.desc.fn) p.1.desc.garblerLen
-        ((encoding G encFn).input.rep p.1.secParam p.1.desc 1
-          (p.1.inputs ⟨1, Finset.mem_singleton_self 1⟩)) p.2)
-      (encProd (encSimInput (encoding G encFn)) encPrvView) encBits :=
-    (ComputableInPolyTime.pi fun _ => (viewWordsOfPrvView_polyTime
-      ((hinLen.comp hfn).comp (.fst _ _)) ((encParams_garblerLen_polyTime hc).comp (.fst _ _))
-      (hx₁.comp (.fst _ _)) (.snd _ _)).encoding_comp).encoding_comp
+  have hx₁ : ComputableInPolyTime (fun x : SimInput (family G) {1} =>
+      (encoding G encFn).input.rep x.secParam x.desc 1
+        (x.inputs ⟨1, Finset.mem_singleton_self 1⟩))
+      (encSimInput (encoding G encFn)) encBits :=
+    (encoding G encFn).input.encCoalition_apply_polyTime
+      (encSimInput_inputs_polyTime (encoding G encFn) .id')
+      (⟨1, Finset.mem_singleton_self 1⟩ : ({1} : Finset (Fin 2)))
+  have hy : ComputableInPolyTime (fun x : SimInput (family G) {1} =>
+      (encoding G encFn).output.rep x.secParam x.desc 1
+        (x.outputs ⟨1, Finset.mem_singleton_self 1⟩))
+      (encSimInput (encoding G encFn)) encBits :=
+    (encoding G encFn).output.encCoalition_apply_polyTime
+      (encSimInput_outputs_polyTime (encoding G encFn) .id')
+      (⟨1, Finset.mem_singleton_self 1⟩ : ({1} : Finset (Fin 2)))
   have hprog : IsPPTOn (encSimInput (encoding G encFn)) encBits
       (fun x : SimInput (family G) {1} =>
         (fun V => evaluatorSimWord (G.inLen x.desc.fn) x.desc.garblerLen
@@ -488,9 +476,13 @@ theorem isPPT_evaluatorSim {encFn : Fn ↪ List Bool} {encΛ : Λ ↪ List Bool}
             (x.inputs ⟨1, Finset.mem_singleton_self 1⟩)) V) <$>
           S x.secParam ((encoding G encFn).output.rep x.secParam x.desc 1
             (x.outputs ⟨1, Finset.mem_singleton_self 1⟩)) (Φ.phi x.desc.fn)) :=
-    (hS.preprocess hprep).map_with hword
-  refine isPPTOn_iff_encoded.mpr (hprog.congr fun x => ?_)
-  obtain ⟨n, c, xs, ys⟩ := x
+    (hS.preprocess (prepare := fun x : SimInput (family G) {1} =>
+        (x.secParam, (encoding G encFn).output.rep x.secParam x.desc 1
+          (x.outputs ⟨1, Finset.mem_singleton_self 1⟩), Φ.phi x.desc.fn))
+      (by polytime)).map_with (by
+        have := hx₁.comp (.fst _ encPrvView)
+        polytime)
+  refine isPPTOn_iff_encoded.mpr (hprog.congr fun ⟨n, c, xs, ys⟩ => ?_)
   simp only [evaluatorSim, ← PMF.bind_pure_comp, pmf_norm]
   refine congrArg _ (funext fun V => congrArg PMF.pure ?_)
   refine Eq.trans ?_ ((encoding G encFn).view.encCoalition_singleton n c 1 _).symm
@@ -539,30 +531,9 @@ theorem isPPT_evaluatorToPrvSim {encFn : Fn ↪ List Bool} {samp : ℕ → ProbC
     {Z : Environment (family G) {1}} (hinLen : ComputableInPolyTime G.inLen encFn encUnary)
     (hev : ComputableInPolyTime (fun (f, x) => G.ev f x) (encProd encFn encBits) encBits)
     (hsamp : IsPPTOn encUnary (encParams encFn) samp) (hZ : Z.IsPPT (encoding G encFn)) :
-    TwoStage.IsPPT encUnit (encQuery Fn encFn) (encOption encPrvView) encBool
+    TwoStage.IsPPT encUnit (encQuery Fn encFn) (encSilentOption encPrvView) encBool
       (encReductionState (G := G) encFn) (evaluatorToPrvSim samp Z) where
   choose := by
-    let E₁ := encProd (encProd encUnary encUnit) (encParams (G := G) encFn)
-    let E₂ := encProd E₁ (encProd (encDPi (encoding G encFn).input.enc) encBits)
-    have hfn : ComputableInPolyTime (fun q : ((ℕ × Unit) × Params G) ×
-        (((i : Fin 2) → List Bool) × List Bool) => q.1.2.fn) E₂ encFn :=
-      encParams_fn_polyTime ((ComputableInPolyTime.snd _ _).comp (.fst _ _))
-    have htable : ComputableInPolyTime (fun q : ((ℕ × Unit) × Params G) ×
-        (((i : Fin 2) → List Bool) × List Bool) => q.2.1) E₂
-        (encDPi (encoding G encFn).input.enc) :=
-      (ComputableInPolyTime.fst _ _).comp (.snd _ _)
-    have hx₀ := (ComputableInPolyTime.dpi_apply (encoding G encFn).input.enc 0).comp htable
-    have hx₁ := (ComputableInPolyTime.dpi_apply (encoding G encFn).input.enc 1).comp htable
-    have happ := ComputableInPolyTime.bitsAppend hx₀ hx₁
-    have hout : ComputableInPolyTime (fun q : ((ℕ × Unit) × Params G) ×
-        (((i : Fin 2) → List Bool) × List Bool) =>
-          ((⟨q.1.2.fn, q.2.1 0 ++ q.2.1 1⟩ : Query Fn),
-            (⟨q.1.2, q.2.2, q.2.1 1, G.ev q.1.2.fn (q.2.1 0 ++ q.2.1 1)⟩ : ReductionState G)))
-        E₂ (encProd (encQuery Fn encFn) (encReductionState (G := G) encFn)) :=
-      (encQuery_mk_polyTime Fn encFn hfn happ).prod (encReductionState_mk_polyTime encFn
-        ((ComputableInPolyTime.snd _ _).comp (.fst _ _))
-        ((ComputableInPolyTime.snd _ _).comp (.snd _ _)) hx₁
-        (hev.comp (hfn.prod happ)))
     have hprog : IsPPTOn (encProd encUnary encUnit)
         (encProd (encQuery Fn encFn) (encReductionState (G := G) encFn)) (fun x : ℕ × Unit => do
           let c ← samp x.1
@@ -571,44 +542,21 @@ theorem isPPT_evaluatorToPrvSim {encFn : Fn ↪ List Bool} {samp : ℕ → ProbC
               ch.state)) <$> Z.choose x.1 c
           pure ((⟨c.fn, cw.1 0 ++ cw.1 1⟩ : Query Fn),
             (⟨c, cw.2, cw.1 1, G.ev c.fn (cw.1 0 ++ cw.1 1)⟩ : ReductionState G))) := by
-      refine IsPPTOn.bind_with (hsamp.preprocess (prepare := fun x : ℕ × Unit => x.1)
-        (.fst _ _)) ?_
-      refine IsPPTOn.bind_with (hZ.choose.preprocess
-        (prepare := fun p : (ℕ × Unit) × Params G => (p.1.1, p.2))
-        (((ComputableInPolyTime.fst _ _).comp (.fst _ _)).prod (.snd _ _))) ?_
-      exact hout.isPPTOn
+      ppt
     refine hprog.congr fun x => ?_
     simp only [evaluatorToPrvSim, pmf_norm]
     rfl
   guess := by
     obtain ⟨W, hW, hWeq⟩ := hZ.guess.exists_bool_factor (encGuessInput_apply (encoding G encFn))
-    let E := encProd encUnary (encProd (encReductionState (G := G) encFn) (encOption encPrvView))
-    have hk : ComputableInPolyTime (fun p : ℕ × ReductionState G × Option PrvView => p.1) E
-        encUnary := .fst _ _
-    have hst : ComputableInPolyTime (fun p : ℕ × ReductionState G × Option PrvView => p.2.1) E
-        (encReductionState (G := G) encFn) := (ComputableInPolyTime.fst _ _).comp (.snd _ _)
-    have hV : ComputableInPolyTime (fun p : ℕ × ReductionState G × Option PrvView => p.2.2) E
-        (encOption encPrvView) := (ComputableInPolyTime.snd _ _).comp (.snd _ _)
-    have hc := encReductionState_params_polyTime encFn hst
-    have hfn := encParams_fn_polyTime hc
-    have hN := hinLen.comp hfn
-    have hg := encParams_garblerLen_polyTime hc
-    have hw := encReductionState_evaluatorInput_polyTime encFn hst
-    have hout := encReductionState_output_polyTime encFn hst
-    have hx₁ : ComputableInPolyTime (fun p : ℕ × ReductionState G × Option PrvView =>
-        (p.2.1.evaluatorInput ++ List.replicate p.2.1.params.evaluatorLen false).take
-          p.2.1.params.evaluatorLen) E encBits := by
-      simp only [Params.evaluatorLen]
-      fun_prop
-    have hview : ComputableInPolyTime (fun p : ℕ × ReductionState G × Option PrvView =>
-        p.2.2.getD ⟨[], [], []⟩) E encPrvView := by
-      fun_prop
+    let E := encProd encUnary (encProd (encReductionState (G := G) encFn)
+      (encSilentOption encPrvView))
+    have houts : ComputableInPolyTime
+        (fun p : ℕ × ReductionState G × Option PrvView =>
+          encPi encBits fun _ : Fin 2 => p.2.1.output) E encBits :=
+      (ComputableInPolyTime.pi fun _ => by polytime).encoding_comp
     have hwords : ComputableInPolyTime (fun p : ℕ × ReductionState G × Option PrvView =>
-        guessWords p.1 p.2.1 p.2.2) E (encGuessInputFields (encoding G encFn)) :=
-      hk.prod (hc.prod ((encReductionState_envState_polyTime encFn hst).prod
-        ((ComputableInPolyTime.pi fun _ => (viewWordsOfPrvView_polyTime hN hg hx₁
-          hview).encoding_comp).encoding_comp.prod
-          (ComputableInPolyTime.pi fun _ => hout).encoding_comp)))
+        guessWords p.1 p.2.1 p.2.2) E (encGuessInputFields (encoding G encFn)) := by
+      polytime [guessWords, Params.evaluatorLen]
     refine (hW.preprocess hwords).congr fun ⟨k, st, V⟩ => ?_
     refine congrArg ProbComp.eval
       (Eq.trans (congrArg W ?_) (hWeq ⟨k, st.params, st.envState, _, _⟩).symm)
@@ -631,30 +579,30 @@ private theorem isPPT_liftEvaluatorEnv {encFn : Fn ↪ List Bool}
     let E₁ := oneSidedEncoding G encFn
     let E₂ := encoding G encFn
     obtain ⟨W, hW, hWeq⟩ := hZ.guess.exists_bool_factor (encGuessInput_apply (I := {1}) E₁)
-    have hn := encGuessInput_secParam_polyTime E₂ (I := {1}) .id'
-    have hd := encGuessInput_desc_polyTime E₂ (I := {1}) .id'
-    have hst := encGuessInput_state_polyTime E₂ (I := {1}) .id'
-    have hviews := encGuessInput_views_polyTime E₂ (I := {1}) .id'
-    have houtAll := encGuessInput_outputs_polyTime E₂ (I := {1}) .id'
+    have hd : ComputableInPolyTime
+        (fun y : GuessInput (family G) {1} => (y.desc : (oneSidedFamily G).Desc))
+        (encGuessInput E₂) E₁.desc :=
+      encGuessInput_desc_polyTime E₂ (I := {1}) .id'
     have hy₁ : ComputableInPolyTime (fun y : GuessInput (family G) {1} => y.outputs 1)
         (encGuessInput E₂) encBits :=
-      (ComputableInPolyTime.dpi_apply E₂.output.enc 1).comp (houtAll.of_enc_eq fun _ => rfl)
+      (ComputableInPolyTime.dpi_apply E₂.output.enc 1).comp
+        ((encGuessInput_outputs_polyTime E₂ (I := {1}) .id').of_enc_eq fun _ => rfl)
     have hout : ComputableInPolyTime
         (fun y : GuessInput (family G) {1} =>
           E₁.output.encAll y.secParam y.desc (oneSidedOutputs (y.outputs 1)))
-        (encGuessInput E₂) encBits := by
-      refine (ComputableInPolyTime.dpi (enc := E₁.output.enc) fun i => ?_).encoding_comp
-      refine Fin.cases (motive := fun i => ComputableInPolyTime
-          (fun y : GuessInput (family G) {1} => oneSidedOutputs (y.outputs 1) i)
-          (encGuessInput E₂) (E₁.output.enc i))
-        (ComputableInPolyTime.const []) (fun _ => hy₁) i
+        (encGuessInput E₂) encBits :=
+      (ComputableInPolyTime.dpi (enc := E₁.output.enc) fun i =>
+        Fin.cases (motive := fun i => ComputableInPolyTime
+            (fun y : GuessInput (family G) {1} => oneSidedOutputs (y.outputs 1) i)
+            (encGuessInput E₂) (E₁.output.enc i))
+          (.const []) (fun _ => hy₁) i).encoding_comp
     have hprep : ComputableInPolyTime
         (fun y : GuessInput (family G) {1} =>
           (y.secParam, (y.desc : Params G), y.state,
             E₂.view.encCoalition y.secParam y.desc {1} y.views,
             E₁.output.encAll y.secParam y.desc (oneSidedOutputs (y.outputs 1))))
-        (encGuessInput E₂) (encGuessInputFields (P := oneSidedFamily G) E₁) :=
-      hn.prod (hd.prod (hst.prod (hviews.prod hout)))
+        (encGuessInput E₂) (encGuessInputFields (P := oneSidedFamily G) E₁) := by
+      polytime
     refine (hW.preprocess hprep).congr fun y => ?_
     refine congrArg ProbComp.eval
       (Eq.trans (congrArg W ?_) (hWeq ⟨y.secParam, y.desc, y.state, _, _⟩).symm)
@@ -671,7 +619,7 @@ theorem isPPT_oneSidedEvaluatorToPrvSim {encFn : Fn ↪ List Bool} {samp : ℕ �
     {Z : Environment (oneSidedFamily G) {1}} (hinLen : ComputableInPolyTime G.inLen encFn encUnary)
     (hev : ComputableInPolyTime (fun (f, x) => G.ev f x) (encProd encFn encBits) encBits)
     (hsamp : IsPPTOn encUnary (encParams encFn) samp) (hZ : Z.IsPPT (oneSidedEncoding G encFn)) :
-    TwoStage.IsPPT encUnit (encQuery Fn encFn) (encOption encPrvView) encBool
+    TwoStage.IsPPT encUnit (encQuery Fn encFn) (encSilentOption encPrvView) encBool
       (encReductionState (G := G) encFn) (oneSidedEvaluatorToPrvSim samp Z) := by
   have h := isPPT_evaluatorToPrvSim hinLen hev hsamp (isPPT_liftEvaluatorEnv hZ)
   refine ⟨h.choose.congr fun ⟨k, ()⟩ => ?_, h.guess⟩
@@ -686,14 +634,13 @@ private theorem idealJoint_oneSided_empty (hproj : G.encode = projectiveEncode)
       (oneSidedProtocol G n c).realJoint (batchOTWorld c.evaluatorLen (List Bool)) ∅ x := by
   rw [realJoint_oneSided, ← PMF.bind_pure_comp]
   simp only [idealJoint, oneSidedFunctionality, Functionality.ofDeterministic,
-    SimulatorFamily.empty, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
+    SimulatorFamily.empty, pmf_norm]
   symm
   refine (Probability.PMF.bind_congr_on_support (BitString.uniformList (G.coins n c.fn)) _
     (fun _ => PMF.pure ((fun i : (∅ : Finset (Fin 2)) => isEmptyElim i),
       oneSidedOutputs (G.ev c.fn (circuitInput x)))) fun coins hcoins => ?_).trans
     (PMF.bind_const _ _)
-  simp only [Function.comp_apply,
-    runOutput_eq hproj hcorrect hn c x (BitString.mem_support_uniformList_iff.mp hcoins)]
+  simp only [runOutput_eq hproj hcorrect hn c x (BitString.mem_support_uniformList_iff.mp hcoins)]
   exact congrArg PMF.pure (Prod.ext (funext fun i => nomatch i.property) rfl)
 
 /-- Simulator for `I = Finset.univ` (both parties corrupted) in `oneSidedFamily`: draws `G.coins`
@@ -724,56 +671,41 @@ private theorem isPPT_oneSidedFullSim {encFn : Fn ↪ List Bool}
     (oneSidedFullSim G).IsPPT (oneSidedEncoding G encFn) := by
   let E := oneSidedEncoding G encFn
   let P := encProd (encSimInput (I := Finset.univ) E) encBits
-  have hnSim := encSimInput_secParam_polyTime E (I := Finset.univ) .id'
-  have hcSim := encSimInput_desc_polyTime E (I := Finset.univ) .id'
-  have hfnSim := encParams_fn_polyTime hcSim
-  have hcount : ComputableInPolyTime
-      (fun x : SimInput (oneSidedFamily G) Finset.univ => G.coins x.secParam x.desc.fn)
-      (encSimInput E) encUnary :=
-    heff.coins.comp (hnSim.prod hfnSim)
-  have hp1 : ComputableInPolyTime
-      (fun p : SimInput (oneSidedFamily G) Finset.univ × List Bool => p.1) P (encSimInput E) :=
-    .fst _ _
-  have hcoinsArg : ComputableInPolyTime
-      (fun p : SimInput (oneSidedFamily G) Finset.univ × List Bool => p.2) P encBits := .snd _ _
-  have hn := hnSim.comp hp1
-  have hc := hcSim.comp hp1
-  have hfn := hfnSim.comp hp1
-  have hx₀ := (E.input.encCoalition_apply_polyTime (encSimInput_inputs_polyTime E .id')
-    (⟨0, Finset.mem_univ 0⟩ : (Finset.univ : Finset (Fin 2)))).comp hp1
-  have hx₁ := (E.input.encCoalition_apply_polyTime (encSimInput_inputs_polyTime E .id')
-    (⟨1, Finset.mem_univ 1⟩ : (Finset.univ : Finset (Fin 2)))).comp hp1
-  have hgb := heff.gb.comp (hn.prod (hfn.prod hcoinsArg))
-  have hX := heff.encode.comp ((Scheme.encGarbled_encInfo_polyTime hgb).prod (hx₀.bitsAppend hx₁))
-  have hprv := encPrvView_mk_polyTime (Scheme.encGarbled_fn_polyTime hgb) hX
-    (Scheme.encGarbled_decInfo_polyTime hgb)
-  have heval := viewWordsOfPrvView_polyTime (heff.inLen.comp hfn)
-    (encParams_garblerLen_polyTime hc) hx₁ hprv
-  have hgarb := encOneSidedGarblerViewWords_mk_polyTime hx₀ hcoinsArg
+  have hx₀ : ComputableInPolyTime
+      (fun p : SimInput (oneSidedFamily G) Finset.univ × List Bool =>
+        List.ofFn (p.1.inputs ⟨0, Finset.mem_univ 0⟩)) P encBits :=
+    (E.input.encCoalition_apply_polyTime (encSimInput_inputs_polyTime E .id')
+      (⟨0, Finset.mem_univ 0⟩ : (Finset.univ : Finset (Fin 2)))).comp (.fst _ _)
+  have hx₁ : ComputableInPolyTime
+      (fun p : SimInput (oneSidedFamily G) Finset.univ × List Bool =>
+        List.ofFn (p.1.inputs ⟨1, Finset.mem_univ 1⟩)) P encBits :=
+    (E.input.encCoalition_apply_polyTime (encSimInput_inputs_polyTime E .id')
+      (⟨1, Finset.mem_univ 1⟩ : (Finset.univ : Finset (Fin 2)))).comp (.fst _ _)
+  let g0 (p : SimInput (oneSidedFamily G) Finset.univ × List Bool) : OneSidedGarblerViewWords :=
+    ⟨List.ofFn (p.1.inputs ⟨0, Finset.mem_univ 0⟩), p.2⟩
+  let g1 (p : SimInput (oneSidedFamily G) Finset.univ × List Bool) : EvaluatorViewWords :=
+    viewWordsOfPrvView (G.inLen p.1.desc.fn) p.1.desc.garblerLen
+      (List.ofFn (p.1.inputs ⟨1, Finset.mem_univ 1⟩))
+      ⟨(G.gb p.1.secParam p.1.desc.fn p.2).fn,
+        G.encode (G.gb p.1.secParam p.1.desc.fn p.2).encInfo
+          (List.ofFn (p.1.inputs ⟨0, Finset.mem_univ 0⟩) ++
+            List.ofFn (p.1.inputs ⟨1, Finset.mem_univ 1⟩)),
+        (G.gb p.1.secParam p.1.desc.fn p.2).decInfo⟩
   have hreps : ComputableInPolyTime
       (fun (p : SimInput (oneSidedFamily G) Finset.univ × List Bool)
           (i : (Finset.univ : Finset (Fin 2))) =>
-        Fin.cases (motive := fun j => E.view.Rep j)
-          (OneSidedGarblerViewWords.mk
-            (List.ofFn (p.1.inputs ⟨0, Finset.mem_univ 0⟩)) p.2)
-          (fun _ => viewWordsOfPrvView (G.inLen p.1.desc.fn) p.1.desc.garblerLen
-            (List.ofFn (p.1.inputs ⟨1, Finset.mem_univ 1⟩))
-            ⟨(G.gb p.1.secParam p.1.desc.fn p.2).fn,
-              G.encode (G.gb p.1.secParam p.1.desc.fn p.2).encInfo
-                (List.ofFn (p.1.inputs ⟨0, Finset.mem_univ 0⟩) ++
-                  List.ofFn (p.1.inputs ⟨1, Finset.mem_univ 1⟩)),
-              (G.gb p.1.secParam p.1.desc.fn p.2).decInfo⟩) i.val)
+        Fin.cases (motive := fun j => E.view.Rep j) (g0 p) (fun _ => g1 p) i.val)
       P (encDPi fun i : (Finset.univ : Finset (Fin 2)) => E.view.enc i) := by
     refine ComputableInPolyTime.dpi fun ⟨j, hj⟩ => ?_
     fin_cases j
-    · exact hgarb
-    · exact heval
-  refine (IsPPTOn.of_seeded hcount hreps).congr fun ⟨n, c, xs, _⟩ => ?_
+    · exact (by dsimp only [g0]; polytime :
+        ComputableInPolyTime g0 P encOneSidedGarblerViewWords)
+    · exact (by dsimp only [g1]; polytime :
+        ComputableInPolyTime g1 P encEvaluatorViewWords)
+  refine (IsPPTOn.of_seeded (count := fun x => G.coins x.secParam x.desc.fn)
+    (by polytime) hreps).congr fun ⟨n, c, xs, _⟩ => ?_
   simp only [oneSidedFullSim, ← PMF.bind_pure_comp, pmf_norm]
-  congr 1
-  funext coins
-  congr 1
-  funext ⟨j, hj⟩
+  refine congrArg _ (funext fun coins => congrArg PMF.pure (funext fun ⟨j, hj⟩ => ?_))
   fin_cases j
   · rfl
   · exact (oneSidedEvaluatorViewWords_viewOfPrvView c (xs ⟨1, Finset.mem_univ 1⟩) _).symm.trans

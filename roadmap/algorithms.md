@@ -40,8 +40,7 @@ Coordinate native graph-algorithm work with [CSLib's graph-algorithm directions]
   Also the Jacobi, reverse and asymmetric auctions, sparse and rectangular instances, a bridge to the Hungarian method's potentials, and `ε`-relaxation for minimum-cost flow.
 - **Graph search and shortest paths** ([#3053](https://github.com/cslib-community/cslib-frontier/issues/3053)): the Bellman–Ford predecessor tree, bridges and biconnectivity, linear-time acyclicity, and bridges to Dijkstra and matrix shortest paths.
 - **Minimum-cost arborescences** ([#3526](https://github.com/cslib-community/cslib-frontier/issues/3526)): sparse `O(n m)` implementations of the Chu–Liu/Edmonds algorithm, Tarjan's `O(m log n)` and the Gabow–Galil–Spencer–Tarjan `O(m + n log n)` implementations, and Edmonds' branching polytope (Theorem 2).
-- **Matroids** ([#2018](https://github.com/cslib-community/cslib-frontier/issues/2018)): a Word-RAM running time for the host computation of the exchange-graph matroid intersection solver, kept separate from its independence-oracle query counts.
-  Extend to weighted matroid intersection.
+- **Matroids:** weighted matroid intersection.
 - **Submodular optimization:** knapsack constraints and non-monotone objectives.
   Value-oracle and independence-oracle calls are charged separately from each other and from their concrete realizations.
 - **Stable matching** ([#2990](https://github.com/cslib-community/cslib-frontier/issues/2990)): ties, rotations and the stable-matching poset, and stable roommates.
@@ -74,7 +73,7 @@ Coordinate native graph-algorithm work with [CSLib's graph-algorithm directions]
   Also McGeoch–Sleator's `H_k`-competitive partitioning algorithm for randomized paging.
 - **Optimal stopping:** the tight i.i.d. prophet constant `≈0.745`, prophet secretary and random-order models, and matroid and multiple-choice prophet inequalities.
   Also the full-information secretary problem and a general mixtures theorem for randomized rules.
-- **`k`-server** ([#3287](https://github.com/cslib-community/cslib-frontier/issues/3287)): the `k / (k - h + 1)` lower bound against `h < k` offline servers (Manasse–McGeoch–Sleator), `k`-competitiveness of Double Coverage on trees (Chrobak–Larmore), and the work-function algorithm's `2k - 1` bound (Koutsoupias–Papadimitriou).
+- **`k`-server** ([#3287](https://github.com/cslib-community/cslib-frontier/issues/3287)): `k`-competitiveness of Double Coverage on trees (Chrobak–Larmore) and the work-function algorithm's `2k - 1` bound (Koutsoupias–Papadimitriou).
   Also the `k`-server conjecture as a research target with explicit quantifiers, the `k = 2` case on every metric, randomized `k`-server, and the offline optimum by min-cost flow.
 - **Online bin packing:** the stronger deterministic lower bounds of Brown–Liang (`1.536`), van Vliet (`1.5401`) and Balogh–Békési–Galambos (`248/161`) and the fully adaptive constructions; Harmonic-type upper bounds; and randomized lower bounds.
   Online bin packing should also be an instance of the competitive-analysis framework, charging `1` per opened bin, with online packers as deterministic strategies and a non-competitiveness corollary.
@@ -151,5 +150,5 @@ Social welfare and social choice functions on strict rankings, from Arrow's impo
 - **Suffix arrays:** charged linear-time construction for integer alphabets (SA-IS or Kärkkäinen–Sanders DC3), Manber–Myers `O(|p| + log n)` search using precomputed LCP values, suffix trees (Ukkonen or McCreight) and their equivalence to suffix arrays with LCP arrays, and applications such as longest repeated substring and the Burrows–Wheeler transform.
 - **Z-algorithm:** Main–Lorentz repetition finding.
 - **Multi-pattern matching:** compressed or comparison-based Aho–Corasick transitions for sparse or unbounded alphabets, dynamic dictionary matching and Turing-machine realizations.
-- **Edit distance and longest common subsequence:** Wagner–Fischer's trace equivalence for general costs; Word-RAM reconstruction of an optimal alignment or longest common subsequence (the scalar score programs are certified); Ukkonen's and Myers' `O((|x| + |y|) d)` algorithms; the Masek–Paterson speedup; and `OV` hardness ([#3037](https://github.com/cslib-community/cslib-frontier/issues/3037)).
+- **Edit distance and longest common subsequence:** Word-RAM reconstruction of an optimal alignment or longest common subsequence (the scalar score programs are certified); Ukkonen's and Myers' `O((|x| + |y|) d)` algorithms; the Masek–Paterson speedup; and `OV` hardness ([#3037](https://github.com/cslib-community/cslib-frontier/issues/3037)).
 - **Palindromes:** Manacher's on-line formulation, reporting palindromic prefixes as letters arrive with a per-letter amortized bound; compact node identifiers, suffix-link search and machine-level time and space bounds for the [eertree](../CslibFrontier/Algorithms/Lean/Palindrome/Eertree.lean); and the parallel algorithms of Apostolico, Breslauer and Galil.

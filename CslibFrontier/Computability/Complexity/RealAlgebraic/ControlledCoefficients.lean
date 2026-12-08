@@ -134,7 +134,7 @@ theorem coefficientAccess_mem (C : Controlled P enc a) (E : Decoder enc)
     (he : ∀ w (i : Fin (n w)), (β w)[i.val]?.getD 0 = e w i) :
     (C.coefficientAccess e β he).InCountingFunction (a + 1) enc := by
   have hvalue := CountingFunction.preprocess
-    (input := encPair (encPair enc encNat) (encList encNat)) C.evaluate_mem
+    (input := encProd (encProd enc encNat) (encList encNat)) C.evaluate_mem
     (g := fun ((w, modulus), coordinates) => (w, modulus, coordinates)) (by fun_prop)
   have htotal := ComputableInPolyTime.binary_sum.comp
     (ComputableInPolyTime.listTakeWithInput hβ C.arity_computable)

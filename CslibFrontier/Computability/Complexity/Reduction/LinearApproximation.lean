@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.ApproximationSchemes
 public import Mathlib.Data.Nat.Dist
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimePrimitives
 import Mathlib.Data.Set.Finite.List
 import Mathlib.Order.ConditionallyCompleteLattice.Finset
 import Mathlib.Order.Lattice.Nat
@@ -141,7 +142,7 @@ structure LReduction
   /-- The instance map is computable in polynomial time. -/
   computableInPolyTime_mapInstance : ComputableInPolyTime mapInstance encI₁ encI₂
   /-- The solution map is computable in polynomial time. -/
-  computableInPolyTime_recover : ComputableInPolyTime recover (encPair encI₁ encS₂) encS₁
+  computableInPolyTime_recover : ComputableInPolyTime recover (encProd encI₁ encS₂) encS₁
   /-- The constant that bounds growth of the optimum. -/
   optimumFactor : ℕ
   /-- The optimum factor is positive. -/

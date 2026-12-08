@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Complexity.FineGrained
 public import CslibFrontier.Computability.Complexity.Problems.Graph
 public import Mathlib.Combinatorics.SimpleGraph.Diam
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Basic
 import CslibFrontier.Foundations.Data.Nat.LogRpow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Streaming
@@ -571,35 +570,113 @@ end Gadget
 
 /-! ### One pass over an encoded instance -/
 
-/-- The state of the parser of an encoded instance `encOV (A, B)`: whether it reads `B`, whether
-it reads the marker of a bit of the outer frame of `A` (or the first bit of `encOV`), whether the
-bit it reads is a frame marker, the coordinate of the current bit, and the number of the current
-vector. -/
-abbrev ParseState : Type := (((Bool × Bool) × Bool) × ℕ) × ℕ
+/-- The state of the parser of an encoded instance `encOV (A, B)`. -/
+@[ext]
+structure ParseState where
+  /-- Whether the parser is reading the second list `B`. -/
+  inSecond : Bool
+  /-- Whether the parser has just consumed an outer-frame marker `true` in `A` and is reading its
+  payload bit. -/
+  afterOuter : Bool
+  /-- Whether the next inner-frame bit is a vector bit rather than a frame marker. -/
+  expectBit : Bool
+  /-- The coordinate index of the current bit. -/
+  coord : ℕ
+  /-- The consecutive index of the current vector across both lists. -/
+  vec : ℕ
+  deriving DecidableEq
 
-/-- The encoding of the parser state. -/
-abbrev encParseState : ParseState ↪ List Bool :=
-  encPair (encPair (encPair (encPair encBool encBool) encBool) encNat) encNat
+/-- Equivalence between `ParseState` and the left-nested tuple of its fields. -/
+def ParseState.equivProd : ParseState ≃ (((Bool × Bool) × Bool) × ℕ) × ℕ where
+  toFun s := ((((s.inSecond, s.afterOuter), s.expectBit), s.coord), s.vec)
+  invFun := fun ((((inSecond, afterOuter), expectBit), coord), vec) =>
+    ⟨inSecond, afterOuter, expectBit, coord, vec⟩
+  left_inv _ := rfl
+  right_inv := fun ((((_, _), _), _), _) => rfl
+
+/-- The encoding of the parser state, matching the left-nested tuple layout
+`((((inSecond, afterOuter), expectBit), coord), vec)`. -/
+def encParseState : ParseState ↪ List Bool :=
+  encOfEquiv ParseState.equivProd
+    (encProd (encProd (encProd (encProd encBool encBool) encBool) encNat) encNat)
+
+section ParseStateFunProp
+
+open ComputableInPolyTime
+
+private theorem encParseState_toTuple {γ : Type} {encIn : γ ↪ List Bool} {s : γ → ParseState}
+    (hs : ComputableInPolyTime s encIn encParseState) :
+    ComputableInPolyTime (fun x => ParseState.equivProd (s x)) encIn
+      (encProd (encProd (encProd (encProd encBool encBool) encBool) encNat) encNat) :=
+  hs.of_enc_eq fun _ => rfl
+
+@[scoped fun_prop]
+theorem encParseState_inSecond_polyTime {γ : Type} {encIn : γ ↪ List Bool} {s : γ → ParseState}
+    (hs : ComputableInPolyTime s encIn encParseState) :
+    ComputableInPolyTime (fun x => (s x).inSecond) encIn encBool :=
+  ((fst _ _).comp ((fst _ _).comp ((fst _ _).comp (fst _ _)))).comp (encParseState_toTuple hs)
+
+@[scoped fun_prop]
+theorem encParseState_afterOuter_polyTime {γ : Type} {encIn : γ ↪ List Bool} {s : γ → ParseState}
+    (hs : ComputableInPolyTime s encIn encParseState) :
+    ComputableInPolyTime (fun x => (s x).afterOuter) encIn encBool :=
+  ((snd _ _).comp ((fst _ _).comp ((fst _ _).comp (fst _ _)))).comp (encParseState_toTuple hs)
+
+@[scoped fun_prop]
+theorem encParseState_expectBit_polyTime {γ : Type} {encIn : γ ↪ List Bool} {s : γ → ParseState}
+    (hs : ComputableInPolyTime s encIn encParseState) :
+    ComputableInPolyTime (fun x => (s x).expectBit) encIn encBool :=
+  ((snd _ _).comp ((fst _ _).comp (fst _ _))).comp (encParseState_toTuple hs)
+
+@[scoped fun_prop]
+theorem encParseState_coord_polyTime {γ : Type} {encIn : γ ↪ List Bool} {s : γ → ParseState}
+    (hs : ComputableInPolyTime s encIn encParseState) :
+    ComputableInPolyTime (fun x => (s x).coord) encIn encNat :=
+  ((snd _ _).comp (fst _ _)).comp (encParseState_toTuple hs)
+
+@[scoped fun_prop]
+theorem encParseState_vec_polyTime {γ : Type} {encIn : γ ↪ List Bool} {s : γ → ParseState}
+    (hs : ComputableInPolyTime s encIn encParseState) :
+    ComputableInPolyTime (fun x => (s x).vec) encIn encNat :=
+  (snd _ _).comp (encParseState_toTuple hs)
+
+@[scoped fun_prop]
+theorem encParseState_mk_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+    {inSecond afterOuter expectBit : γ → Bool} {coord vec : γ → ℕ}
+    (h1 : ComputableInPolyTime inSecond encIn encBool)
+    (h2 : ComputableInPolyTime afterOuter encIn encBool)
+    (h3 : ComputableInPolyTime expectBit encIn encBool)
+    (h4 : ComputableInPolyTime coord encIn encNat)
+    (h5 : ComputableInPolyTime vec encIn encNat) :
+    ComputableInPolyTime (fun x => (⟨inSecond x, afterOuter x, expectBit x, coord x, vec x⟩ :
+      ParseState)) encIn encParseState :=
+  ((((h1.prod h2).prod h3).prod h4).prod h5).of_enc_eq fun _ => rfl
+
+end ParseStateFunProp
 
 /-- A round of the parser, reading one bit. In the first list each bit `c` of the inner frames
 comes as `[true, c]` in the outer frame, and the first unmarked bit ends the first list. In the
 inner frames, a marker `true` announces a bit of the vector and `false` ends the vector. -/
 def parseStep (p : ParseState × Bool) : ParseState :=
-  if !p.1.1.1.1.1 && !p.1.1.1.1.2 then
-    if p.2 then ((((false, true), p.1.1.1.2), p.1.1.2), p.1.2)
-    else ((((true, false), false), p.1.1.2), p.1.2)
-  else if p.1.1.1.2 then ((((p.1.1.1.1.1, false), false), p.1.1.2 + 1), p.1.2)
-  else if p.2 then ((((p.1.1.1.1.1, false), true), p.1.1.2), p.1.2)
-  else ((((p.1.1.1.1.1, false), false), 0), p.1.2 + 1)
+  let s := p.1
+  let b := p.2
+  if !s.inSecond && !s.afterOuter then
+    if b then ⟨false, true, s.expectBit, s.coord, s.vec⟩
+    else ⟨true, false, false, s.coord, s.vec⟩
+  else if s.expectBit then ⟨s.inSecond, false, false, s.coord + 1, s.vec⟩
+  else if b then ⟨s.inSecond, false, true, s.coord, s.vec⟩
+  else ⟨s.inSecond, false, false, 0, s.vec + 1⟩
 
 /-- The output of a round of the parser: `f k i b` for the bit `b` of coordinate `i` of the vector
 numbered `k`, and `g s k` at the end of the vector numbered `k` of the list `s`. -/
 def parseEmit {β : Type} (f : ℕ → ℕ → Bool → List β) (g : Bool → ℕ → List β)
     (p : ParseState × Bool) : List β :=
-  if !p.1.1.1.1.1 && !p.1.1.1.1.2 then []
-  else if p.1.1.1.2 then f p.1.2 p.1.1.2 p.2
-  else if p.2 then []
-  else g p.1.1.1.1.1 p.1.2
+  let s := p.1
+  let b := p.2
+  if !s.inSecond && !s.afterOuter then []
+  else if s.expectBit then f s.vec s.coord b
+  else if b then []
+  else g s.inSecond s.vec
 
 /-- **One pass of the parser** over a list of bits, from a state. -/
 def parseRun {β : Type} (f : ℕ → ℕ → Bool → List β) (g : Bool → ℕ → List β) :
@@ -621,8 +698,8 @@ theorem streamEmit_eq_parseRun {enc : β ↪ List Bool} (s : ParseState) (l : Li
 
 /-- In the second phase, a frame `[true, b₁, …, true, bₙ, false]` is one vector. -/
 theorem parseRun_delimit_snd (i k : ℕ) (v : List Bool) (rest : List Bool) :
-    parseRun f g ((((true, false), false), i), k) (delimit v ++ rest) =
-      bitsOut (f k) i v ++ g true k ++ parseRun f g ((((true, false), false), 0), k + 1) rest := by
+    parseRun f g ⟨true, false, false, i, k⟩ (delimit v ++ rest) =
+      bitsOut (f k) i v ++ g true k ++ parseRun f g ⟨true, false, false, 0, k + 1⟩ rest := by
   induction v generalizing i with
   | nil => simp [parseRun, parseEmit, parseStep, bitsOut]
   | cons b v ih =>
@@ -631,9 +708,9 @@ theorem parseRun_delimit_snd (i k : ℕ) (v : List Bool) (rest : List Bool) :
 
 /-- In the second phase, the frames of a list of vectors. -/
 theorem parseRun_frames_snd (k : ℕ) (vs : List (List Bool)) (rest : List Bool) :
-    parseRun f g ((((true, false), false), 0), k) (vs.flatMap delimit ++ rest) =
+    parseRun f g ⟨true, false, false, 0, k⟩ (vs.flatMap delimit ++ rest) =
       vecsOut f (g true) k vs ++
-        parseRun f g ((((true, false), false), 0), k + vs.length) rest := by
+        parseRun f g ⟨true, false, false, 0, k + vs.length⟩ rest := by
   induction vs generalizing k with
   | nil => simp [vecsOut]
   | cons v vs ih =>
@@ -642,10 +719,10 @@ theorem parseRun_frames_snd (k : ℕ) (vs : List (List Bool)) (rest : List Bool)
 
 /-- In the first phase, the outer frame marks each bit `c` of the inner frames as `[true, c]`. -/
 theorem parseRun_delimit_fst (i k : ℕ) (v : List Bool) (rest : List Bool) :
-    parseRun f g ((((false, false), false), i), k)
+    parseRun f g ⟨false, false, false, i, k⟩
         ((delimit v).flatMap (fun b => [true, b]) ++ rest) =
       bitsOut (f k) i v ++ g false k ++
-        parseRun f g ((((false, false), false), 0), k + 1) rest := by
+        parseRun f g ⟨false, false, false, 0, k + 1⟩ rest := by
   induction v generalizing i with
   | nil => simp [parseRun, parseEmit, parseStep, bitsOut]
   | cons b v ih =>
@@ -654,10 +731,10 @@ theorem parseRun_delimit_fst (i k : ℕ) (v : List Bool) (rest : List Bool) :
 
 /-- In the first phase, the outer frame of the inner frames of a list of vectors. -/
 theorem parseRun_frames_fst (k : ℕ) (vs : List (List Bool)) (rest : List Bool) :
-    parseRun f g ((((false, false), false), 0), k)
+    parseRun f g ⟨false, false, false, 0, k⟩
         ((vs.flatMap delimit).flatMap (fun b => [true, b]) ++ rest) =
       vecsOut f (g false) k vs ++
-        parseRun f g ((((false, false), false), 0), k + vs.length) rest := by
+        parseRun f g ⟨false, false, false, 0, k + vs.length⟩ rest := by
   induction vs generalizing k with
   | nil => simp [vecsOut]
   | cons v vs ih =>
@@ -667,16 +744,16 @@ theorem parseRun_frames_fst (k : ℕ) (vs : List (List Bool)) (rest : List Bool)
 /-- **The parser on an encoded instance**: it emits the outputs of the first list, then those of
 the second, numbering the vectors of both lists consecutively. -/
 theorem parseRun_encOV (p : List (List Bool) × List (List Bool)) :
-    parseRun f g ((((false, false), false), 0), 0) (encOV p) =
+    parseRun f g ⟨false, false, false, 0, 0⟩ (encOV p) =
       vecsOut f (g false) 0 p.1 ++ vecsOut f (g true) p.1.length p.2 := by
   have hl (l : List (List Bool)) : encList encBits l = l.flatMap delimit := rfl
   have e : encOV p = (p.1.flatMap delimit).flatMap (fun b => [true, b]) ++
       (false :: p.2.flatMap delimit ++ []) := by
-    simp only [encOV, encPair_apply, delimit_eq, hl, List.append_nil, List.append_assoc,
+    simp only [encOV, encProd_apply, delimit_eq, hl, List.append_nil, List.append_assoc,
       List.singleton_append]
-  have h₁ : parseStep (((((false, false), false), 0), 0 + p.1.length), false) =
-      ((((true, false), false), 0), p.1.length) := by simp [parseStep]
-  have h₂ : parseEmit f g (((((false, false), false), 0), 0 + p.1.length), false) = [] := by
+  have h₁ : parseStep (⟨false, false, false, 0, 0 + p.1.length⟩, false) =
+      ⟨true, false, false, 0, p.1.length⟩ := by simp [parseStep]
+  have h₂ : parseEmit f g (⟨false, false, false, 0, 0 + p.1.length⟩, false) = [] := by
     simp [parseEmit]
   rw [e, parseRun_frames_fst, List.cons_append, parseRun, h₁, h₂, List.nil_append,
     parseRun_frames_snd]
@@ -688,14 +765,15 @@ end Stream
 
 /-- A round increases the coordinate plus the vector number by at most one. -/
 private theorem parseStep_le (s : ParseState) (b : Bool) :
-    (parseStep (s, b)).1.2 + (parseStep (s, b)).2 ≤ s.1.2 + s.2 + 1 := by
-  unfold parseStep
+    (parseStep (s, b)).coord + (parseStep (s, b)).vec ≤ s.coord + s.vec + 1 := by
+  dsimp only [parseStep]
   split_ifs <;> simp only <;> omega
 
 /-- The coordinate plus the vector number grow by at most the number of rounds. -/
 private theorem foldl_parseStep_le (s : ParseState) (l : List Bool) :
-    (l.foldl (fun s b => parseStep (s, b)) s).1.2 + (l.foldl (fun s b => parseStep (s, b)) s).2 ≤
-      s.1.2 + s.2 + l.length := by
+    (l.foldl (fun s b => parseStep (s, b)) s).coord +
+        (l.foldl (fun s b => parseStep (s, b)) s).vec ≤
+      s.coord + s.vec + l.length := by
   induction l generalizing s with
   | nil => simp
   | cons b l ih =>
@@ -706,29 +784,30 @@ private theorem foldl_parseStep_le (s : ParseState) (l : List Bool) :
 
 /-- The length of an encoded parser state. -/
 private theorem length_encParseState (s : ParseState) :
-    (encParseState s).length = 43 + 2 * Nat.size s.1.2 + Nat.size s.2 := by
-  enc_len [encNat_apply, Nat.size_eq_bits_len, List.length_singleton]
+    (encParseState s).length = 43 + 2 * Nat.size s.coord + Nat.size s.vec := by
+  enc_len [encParseState, encOfEquiv_apply, ParseState.equivProd, Equiv.coe_fn_mk, encNat_apply,
+    Nat.size_eq_bits_len, List.length_singleton]
 
 /-- The parser state after `j` bits holds numbers at most `j`. -/
 private theorem length_encParseState_streamState_le (x : List Bool) (j : ℕ) :
-    (encParseState (streamState ((((false, false), false), 0), 0) parseStep x j)).length ≤
+    (encParseState (streamState ⟨false, false, false, 0, 0⟩ parseStep x j)).length ≤
       43 + 3 * Nat.size x.length := by
-  have h₁ : (streamState ((((false, false), false), 0), 0) parseStep x j).1.2 +
-      (streamState ((((false, false), false), 0), 0) parseStep x j).2 ≤ x.length := by
-    have := foldl_parseStep_le ((((false, false), false), 0), 0) (x.take j)
+  have h₁ : (streamState ⟨false, false, false, 0, 0⟩ parseStep x j).coord +
+      (streamState ⟨false, false, false, 0, 0⟩ parseStep x j).vec ≤ x.length := by
+    have := foldl_parseStep_le ⟨false, false, false, 0, 0⟩ (x.take j)
     simp only [List.length_take, Nat.zero_add] at this
     exact this.trans (min_le_right _ _)
   have h₂ := Nat.size_le_size (show
-    (streamState ((((false, false), false), 0), 0) parseStep x j).1.2 ≤ x.length by omega)
+    (streamState ⟨false, false, false, 0, 0⟩ parseStep x j).coord ≤ x.length by omega)
   have h₃ := Nat.size_le_size (show
-    (streamState ((((false, false), false), 0), 0) parseStep x j).2 ≤ x.length by omega)
+    (streamState ⟨false, false, false, 0, 0⟩ parseStep x j).vec ≤ x.length by omega)
   rw [length_encParseState]
   omega
 
 open ComputableInPolyTime in
 /-- A round of the parser is computable in polynomial time. -/
 theorem computableInPolyTime_parseStep :
-    ComputableInPolyTime parseStep (encPair encParseState encBool) encParseState := by
+    ComputableInPolyTime parseStep (encProd encParseState encBool) encParseState := by
   unfold parseStep
   fun_prop
 
@@ -736,19 +815,19 @@ open ComputableInPolyTime in
 /-- The output of a round of the parser is computable in polynomial time when its outputs are. -/
 theorem computableInPolyTime_parseEmit {β : Type} {enc : β ↪ List Bool} {f : ℕ → ℕ → Bool → List β}
     {g : Bool → ℕ → List β}
-    (hf : ComputableInPolyTime (fun p : ParseState × Bool => f p.1.2 p.1.1.2 p.2)
-      (encPair encParseState encBool) (encList enc))
-    (hg : ComputableInPolyTime (fun p : ParseState × Bool => g p.1.1.1.1.1 p.1.2)
-      (encPair encParseState encBool) (encList enc)) :
-    ComputableInPolyTime (parseEmit f g) (encPair encParseState encBool) (encList enc) := by
+    (hf : ComputableInPolyTime (fun p : ParseState × Bool => f p.1.vec p.1.coord p.2)
+      (encProd encParseState encBool) (encList enc))
+    (hg : ComputableInPolyTime (fun p : ParseState × Bool => g p.1.inSecond p.1.vec)
+      (encProd encParseState encBool) (encList enc)) :
+    ComputableInPolyTime (parseEmit f g) (encProd encParseState encBool) (encList enc) := by
   have hnil : ComputableInPolyTime (fun _ : ParseState × Bool => ([] : List β))
-      (encPair encParseState encBool) (encList enc) := by fun_prop
-  have hc₁ : ComputableInPolyTime (fun p : ParseState × Bool => !p.1.1.1.1.1 && !p.1.1.1.1.2)
-      (encPair encParseState encBool) encBool := by fun_prop
-  have hc₂ : ComputableInPolyTime (fun p : ParseState × Bool => p.1.1.1.2)
-      (encPair encParseState encBool) encBool := by fun_prop
+      (encProd encParseState encBool) (encList enc) := by fun_prop
+  have hc₁ : ComputableInPolyTime (fun p : ParseState × Bool => !p.1.inSecond && !p.1.afterOuter)
+      (encProd encParseState encBool) encBool := by fun_prop
+  have hc₂ : ComputableInPolyTime (fun p : ParseState × Bool => p.1.expectBit)
+      (encProd encParseState encBool) encBool := by fun_prop
   have hc₃ : ComputableInPolyTime (fun p : ParseState × Bool => p.2)
-      (encPair encParseState encBool) encBool := by fun_prop
+      (encProd encParseState encBool) encBool := by fun_prop
   exact ite' hc₁ hnil (ite' hc₂ hf (ite' hc₃ hnil hg))
 
 open ComputableInPolyTime in
@@ -756,24 +835,20 @@ open ComputableInPolyTime in
 of length `L`, when its outputs are computable in polynomial time. -/
 theorem computableInO_parseRun {β : Type} {enc : β ↪ List Bool} {f : ℕ → ℕ → Bool → List β}
     {g : Bool → ℕ → List β} (fin : List β)
-    (hfg : ComputableInPolyTime (parseEmit f g) (encPair encParseState encBool) (encList enc)) :
+    (hfg : ComputableInPolyTime (parseEmit f g) (encProd encParseState encBool) (encList enc)) :
     ∃ D, ComputableInO
-      (fun x : List Bool => parseRun f g ((((false, false), false), 0), 0) x ++ fin)
+      (fun x : List Bool => parseRun f g ⟨false, false, false, 0, 0⟩ x ++ fin)
       encBits (encList enc) (fun x => (x.length + 1) * (Nat.size x.length + 1) ^ D)
       fun x => (x.length + 1) * (Nat.size x.length + 1) ^ D := by
   obtain ⟨dN, _, hN_deg⟩ := computableInPolyTime_parseStep.exists_degree
-  obtain ⟨tN, sN, ⟨cN, htN⟩, ⟨cN', hsN⟩, hN⟩ := Internal.NormalForm.degree hN_deg
+  obtain ⟨tN, sN, ⟨cN, htN⟩, ⟨cN', hsN⟩, hN⟩ := hN_deg.1
   obtain ⟨dE, _, hE_deg⟩ := hfg.exists_degree
-  obtain ⟨tE, sE, ⟨cE, htE⟩, ⟨cE', hsE⟩, hE⟩ := Internal.NormalForm.degree hE_deg
+  obtain ⟨tE, sE, ⟨cE, htE⟩, ⟨cE', hsE⟩, hE⟩ := hE_deg.1
   obtain ⟨cI, hI⟩ := computableInTimeAndSpace_of_const (α := List Bool) (encIn := encBits)
-    (encOut := encParseState) ((((false, false), false), 0), 0)
+    (encOut := encParseState) ⟨false, false, false, 0, 0⟩
   obtain ⟨cF, hF⟩ := computableInTimeAndSpace_of_const (α := ParseState) (encIn := encParseState)
     (encOut := encList enc) fin
   let reader : InputReader Bool Unit := ⟨(), fun _ b => (none, some b)⟩
-  have hI' : ComputableTidilyInTimeAndSpace (fun _ : List Bool => ((((false, false), false), 0), 0))
-      encBits encParseState (fun _ => 2 * cI + 2) (fun _ => 0) := hI.computableTidilyInTimeAndSpace
-  have hF' : ComputableTidilyInTimeAndSpace (fun _ : ParseState => fin) encParseState (encList enc)
-      (fun _ => 2 * cF + 2) (fun _ => 0) := hF.computableTidilyInTimeAndSpace
   -- the rounds take time polylogarithmic in the input length
   have hpow (x : List Bool) (d : ℕ) (hd : d ≤ dN + dE + 1) :
       (2 * (43 + 3 * Nat.size x.length) + 3) ^ d ≤
@@ -784,27 +859,27 @@ theorem computableInO_parseRun {β : Type} {enc : β ↪ List Bool} {f : ℕ →
       _ ≤ 89 ^ d * (Nat.size x.length + 1) ^ (dN + dE + 1) := by gcongr
   have hround (x : List Bool) (j : ℕ) (hj : j < x.length) (c₁ c₂ : ℕ)
       (u₁ u₂ : ParseState × Bool → ℕ)
-      (h₁ : ∀ a, u₁ a ≤ c₁ * ((encPair encParseState encBool a).length + 1) ^ dN)
-      (h₂ : ∀ a, u₂ a ≤ c₂ * ((encPair encParseState encBool a).length + 1) ^ dE) :
-      u₁ (streamState ((((false, false), false), 0), 0) parseStep x j, x[j]) +
-        u₂ (streamState ((((false, false), false), 0), 0) parseStep x j, x[j]) ≤
+      (h₁ : ∀ a, u₁ a ≤ c₁ * ((encProd encParseState encBool a).length + 1) ^ dN)
+      (h₂ : ∀ a, u₂ a ≤ c₂ * ((encProd encParseState encBool a).length + 1) ^ dE) :
+      u₁ (streamState ⟨false, false, false, 0, 0⟩ parseStep x j, x[j]) +
+        u₂ (streamState ⟨false, false, false, 0, 0⟩ parseStep x j, x[j]) ≤
       c₁ * (2 * (43 + 3 * Nat.size x.length) + 3) ^ dN +
         c₂ * (2 * (43 + 3 * Nat.size x.length) + 3) ^ dE := by
     have hs : (encParseState
-        (streamState ((((false, false), false), 0), 0) parseStep x j, x[j]).1).length ≤
+        (streamState ⟨false, false, false, 0, 0⟩ parseStep x j, x[j]).1).length ≤
         43 + 3 * Nat.size x.length := length_encParseState_streamState_le x j
-    have e : (encPair encParseState encBool
-        (streamState ((((false, false), false), 0), 0) parseStep x j, x[j])).length + 1 ≤
+    have e : (encProd encParseState encBool
+        (streamState ⟨false, false, false, 0, 0⟩ parseStep x j, x[j])).length + 1 ≤
         2 * (43 + 3 * Nat.size x.length) + 3 := by
-      rw [length_encPair, encBool_apply, List.length_singleton]
+      rw [length_encProd, encBool_apply, List.length_singleton]
       omega
     exact Nat.add_le_add ((h₁ _).trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left e _)))
       ((h₂ _).trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left e _)))
-  obtain ⟨c, h⟩ := ComputableTidilyInTimeAndSpace.streamFold reader (fun b => [b])
+  obtain ⟨c, h⟩ := ComputableInTimeAndSpace.streamFold reader (fun b => [b])
     (fun _ => List.cons_ne_nil _ _) (fun a rest => by simp [reader, InputReader.read])
-    (encA := encBool) (fun x => x) (fun x => by simp) hI' hN hE hF'
-    (g := fun x : List Bool => parseRun f g ((((false, false), false), 0), 0) x ++ fin)
-    (fun x => by rw [encList_append, streamEmit_eq_parseRun])
+    (encA := encBool) (encOut := encList enc) (fun x => x) (fun x => by simp) hI hN hE hF
+    (g := fun x : List Bool => parseRun f g ⟨false, false, false, 0, 0⟩ x ++ fin)
+    (fun x => by simp only [encList_append, streamEmit_eq_parseRun, Function.const_apply])
     (tMax := fun x => cN * (2 * (43 + 3 * Nat.size x.length) + 3) ^ dN +
       cE * (2 * (43 + 3 * Nat.size x.length) + 3) ^ dE)
     (sMax := fun x => cN' * (2 * (43 + 3 * Nat.size x.length) + 3) ^ dN +
@@ -835,10 +910,9 @@ theorem computableInO_parseRun {β : Type} {enc : β ↪ List Bool} {f : ℕ →
     omega
   have ht := hlin cN cE (by simp only [M]; omega)
   have hs := hlin cN' cE' (by simp only [M]; omega)
-  refine ⟨dN + dE + 1, ComputableInO.of_bounds
-    (ComputableTidilyInTimeAndSpace.computableInTimeAndSpace h)
-    (c * (2 * cI + 2 + (2 * cF + 2) + M + 100)) (fun x => ?_) (fun x => ?_)
-    (fun x => ((ComputableTidilyInTimeAndSpace.computableInTimeAndSpace h).length_le x).trans ?_)⟩
+  refine ⟨dN + dE + 1, ComputableInO.of_bounds h
+    (c * (cI + cF + M + 100)) (fun x => ?_) (fun x => ?_)
+    (fun x => (h.length_le x).trans ?_)⟩
   · rw [Nat.mul_assoc, encBits_apply]
     exact Nat.mul_le_mul_left _ (key _ _ _ _ _ _ (hY x) (ht x) (hl x))
   · rw [Nat.mul_assoc]
@@ -859,12 +933,12 @@ open ComputableInPolyTime in
 theorem exists_computableInO_toDiameter : ∃ D, ComputableInO toDiameter encOV encGraph
     (fun p => ((encOV p).length + 1) * (Nat.size (encOV p).length + 1) ^ D)
     (fun p => ((encOV p).length + 1) * (Nat.size (encOV p).length + 1) ^ D) := by
-  have hV : ComputableInPolyTime (parseEmit bitVertices endVertices) (encPair encParseState encBool)
+  have hV : ComputableInPolyTime (parseEmit bitVertices endVertices) (encProd encParseState encBool)
       (encList encNat) :=
     computableInPolyTime_parseEmit (by unfold bitVertices coordVertex; fun_prop)
       (by unfold endVertices vecVertex; fun_prop)
-  have hE : ComputableInPolyTime (parseEmit bitEdges endEdges) (encPair encParseState encBool)
-      (encList (encPair encNat encNat)) :=
+  have hE : ComputableInPolyTime (parseEmit bitEdges endEdges) (encProd encParseState encBool)
+      (encList (encProd encNat encNat)) :=
     computableInPolyTime_parseEmit (by unfold bitEdges coordVertex vecVertex; fun_prop)
       (by unfold endEdges sideVertex vecVertex; fun_prop)
   obtain ⟨D₁, h₁⟩ := computableInO_parseRun constVertices hV
@@ -899,7 +973,7 @@ theorem length_encOV_le (p : List (List Bool) × List (List Bool)) :
       _ = l.length * (2 * OV.dim p + 1) := by simp
   have h₁ := hl p.1 fun v hv => le_listMax (f := List.length) (List.mem_append_left _ hv)
   have h₂ := hl p.2 fun v hv => le_listMax (f := List.length) (List.mem_append_right _ hv)
-  rw [encOV, length_encPair]
+  rw [encOV, length_encProd]
   nlinarith
 
 end OV
@@ -1077,7 +1151,7 @@ theorem not_decidableInTimeO_diameter_size_of_OVH (hOVH : OVH) {ε : ℝ} (hε :
     exact_mod_cast G.length_vertices_add_length_edges_le_encGraph
   have hL : (1 : ℝ) ≤ (encGraph G).length := by
     have : 0 < (encGraph G).length := by
-      rw [encGraph_apply, length_encPair]
+      rw [encGraph_apply, length_encProd]
       omega
     exact_mod_cast this
   have hpos : (0 : ℝ) ≤ ((encGraph G).length : ℝ) ^ (2 - min ε 1) :=

@@ -33,7 +33,7 @@ abbrev Args := ImplicitPath.WalkArgs × InitialVector.Args
 
 /-- The raw path, schedule and all binary capacity/packing data are charged explicitly. -/
 @[expose] noncomputable def encArgs : Args ↪ List Bool :=
-  encPair ImplicitPath.encWalkArgs InitialVector.encArgs
+  encProd ImplicitPath.encWalkArgs InitialVector.encArgs
 
 /-- Produce exactly the raw evaluator's node-reply format, rejecting unpaid leaf vectors. -/
 @[expose] def reply (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) : Args → RawController.Reply :=

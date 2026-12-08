@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Ca
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.PointerInput.Setup
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.CallableBox.Core
 import CslibFrontier.Computability.WordRAM.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 
 /-!
 # Physical setup before external-pointer gathering
@@ -56,38 +57,6 @@ theorem exec_source {w W b T : ℕ} {c : Code .standard 160} {v v' : Data 160}
     (MemoryWindow.execWithin he hc hv hmatch hw hfit)
   exact ⟨y, hy, ym, yf, fun i hi => yr i (callableBank_ne_of_le hi)⟩
 
-private def noStores {r : ℕ} : Code .standard r → Prop
-  | .op (.store _ _) => False
-  | .op _ => True
-  | .seq a b | .branch _ a b => noStores a ∧ noStores b
-  | .loop _ a => noStores a
-  | .rand _ _ => True
-
-private instance noStores.instDecidable {r : ℕ} : (c : Code .standard r) → Decidable (noStores c)
-  | .op (.store _ _) => isFalse id
-  | .op (.const _ _) | .op (.copy _ _) | .op (.alu _ _ _) | .op (.load _ _) => isTrue trivial
-  | .seq a b | .branch _ a b =>
-    have := noStores.instDecidable a
-    have := noStores.instDecidable b
-    inferInstanceAs (Decidable (noStores a ∧ noStores b))
-  | .loop _ a => noStores.instDecidable a
-  | .rand _ _ => isTrue trivial
-
-private theorem noStores_mem {r W T : ℕ} {c : Code .standard r} {x y : Data r}
-    (he : Exec W c x y T) (hc : noStores c) : y.mem = x.mem := by
-  induction he with
-  | @op o x y ho =>
-    cases o with
-    | const d v => obtain ⟨_, rfl⟩ := Data.put_eq_some.1 ho; rfl
-    | copy | load => simp only [Op.eval, Option.some.injEq] at ho; cases ho; rfl
-    | alu f d args => obtain ⟨v, _, _, rfl⟩ := Op.eval_alu_eq_some.1 ho; rfl
-    | store => exact False.elim hc
-  | seq h₁ h₂ ih₁ ih₂ => exact (ih₂ hc.2).trans (ih₁ hc.1)
-  | branch_pos _ _ ih => exact ih hc.1
-  | branch_neg _ _ ih => exact ih hc.2
-  | loop_exit => rfl
-  | loop_iter _ _ _ ih₁ ih₂ => exact (ih₂ hc).trans (ih₁ hc)
-
 /-- Actual translated setup computes parameters and retains every external physical pointer. -/
 theorem exec_setupLayout {W b m t N Q : ℕ} (x : Data 173)
     (hb : x.regs Reg.base = b)
@@ -127,7 +96,6 @@ theorem exec_setupLayout {W b m t N Q : ℕ} (x : Data 173)
   refine ⟨y, hs.seq hy, yview.symm ▸ pp, yview.symm ▸ pt, ym.base_eq, ym.modulus_eq,
     yview.symm ▸ hp.bounded sbound, ?_,
     fun i hi => (yf i hi).trans (sf i (callableBank_ne_of_le hi))⟩
-  obtain ⟨_, _, he⟩ := hs.seq hy
-  exact noStores_mem he (by decide)
+  exact ExecWithin.mem_eq (hs.seq hy) (by decide)
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.PointerBoxProduct

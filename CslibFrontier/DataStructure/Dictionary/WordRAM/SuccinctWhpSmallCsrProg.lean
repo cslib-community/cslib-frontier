@@ -55,7 +55,6 @@ open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.FeistelQuotient
 open Cslib.DataStructure.Dictionary.SuccinctBucket
 open Cslib.DataStructure.Dictionary.SuccinctWhp
-open Cslib.DataStructure.Dictionary.Dynamic (logLogFactor one_le_logLogFactor)
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 
@@ -161,9 +160,9 @@ private def mkSmallRt (U V w n_max base : ℕ) : SmallRt :=
 
 /-- Parameter-free small-regime `SmallRt` envelope. -/
 private def SmallRtEnvGen (w : ℕ) (srt : SmallRt) : Prop :=
-  ∃ c U V w₀ n_max,
-    WhpSmallEnv c U V w₀ n_max w (srBase srt) ∧
-    srt = mkSmallRt U V w₀ n_max (srBase srt)
+  ∃ c U V w₀ n_max base,
+    WhpSmallEnv c U V w₀ n_max w base ∧
+    srt = mkSmallRt U V w₀ n_max base
 
 /-- Extract `SmallRt` from `(cp, base)` in 0 memory operations. -/
 @[irreducible] private def extractSmallRtGenProg (d : WhpCoreParams × ℕ) : Memory.Prog SmallRt := do
@@ -204,39 +203,16 @@ private theorem small_seg_bounds (U V w n_max : ℕ) :
     offSmallPres + packedWords n_max 1 w ≤ offSmallKeys U w n_max ∧
     offSmallKeys U w n_max + packedWords n_max (keyBits U) w ≤ offSmallVals U w n_max := by
   have hend := smallOffsets_eq U V w n_max
-  have h1 : offSmallPres = 32 := rfl
-  have h2 : offSmallKeys U w n_max = offSmallPres + packedWords n_max 1 w := rfl
-  have h3 : offSmallVals U w n_max = offSmallKeys U w n_max + packedWords n_max (keyBits U) w :=
-    rfl
-  dsimp only [hdrMode]
+  dsimp only [hdrMode, offSmallVals, offSmallKeys, offSmallPres] at hend ⊢
   exact ⟨by omega, by omega, by omega, by omega, by omega, by omega⟩
 
-private theorem small_pres_safe {c U V w n_max base idx : ℕ}
-    (henv : WhpSmallEnv c U V w n_max w base) (hidx : idx < n_max) :
-    ∃ N, w = w ∧ 0 < w ∧ 1 ≤ w ∧ idx < N ∧
-      Fits w (base + offSmallPres + packedWords N 1 w) := by
+private theorem small_packed_safe {c U V w n_max base off k idx : ℕ}
+    (henv : WhpSmallEnv c U V w n_max w base) (hk : k ≤ w) (hidx : idx < n_max)
+    (hend : off + packedWords n_max k w ≤ smallSpaceWhp U V w n_max) :
+    ∃ N, w = w ∧ 0 < w ∧ k ≤ w ∧ idx < N ∧ Fits w (base + off + packedWords N k w) := by
   rcases henv with ⟨_, hw, _, hsm, _, _, _, hfit⟩
   rw [whpSpace, ite_eq_left hsm] at hfit
-  have hb := (small_seg_bounds U V w n_max).1
-  exact ⟨n_max, rfl, hw, hw, hidx, hfit.of_le (by omega)⟩
-
-private theorem small_keys_safe {c U V w n_max base idx : ℕ}
-    (henv : WhpSmallEnv c U V w n_max w base) (hidx : idx < n_max) :
-    ∃ N, w = w ∧ 0 < w ∧ keyBits U ≤ w ∧ idx < N ∧
-      Fits w (base + offSmallKeys U w n_max + packedWords N (keyBits U) w) := by
-  rcases henv with ⟨_, hw, _, hsm, _, hU, _, hfit⟩
-  rw [whpSpace, ite_eq_left hsm] at hfit
-  have hb := (small_seg_bounds U V w n_max).2.1
-  exact ⟨n_max, rfl, hw, keyBits_le_w hU, hidx, hfit.of_le (by omega)⟩
-
-private theorem small_vals_safe' {c U V w n_max base idx : ℕ}
-    (henv : WhpSmallEnv c U V w n_max w base) (hidx : idx < n_max) :
-    ∃ N, w = w ∧ 0 < w ∧ valBits V ≤ w ∧ idx < N ∧
-      Fits w (base + offSmallVals U w n_max + packedWords N (valBits V) w) := by
-  rcases henv with ⟨_, hw, _, hsm, _, _, hV, hfit⟩
-  rw [whpSpace, ite_eq_left hsm] at hfit
-  have hb := (small_seg_bounds U V w n_max).2.2.1
-  exact ⟨n_max, rfl, hw, valBits_le_w hV, hidx, hfit.of_le (by omega)⟩
+  exact ⟨n_max, rfl, hw, hk, hidx, hfit.of_le (by omega)⟩
 
 private theorem small_seg_base_bounds (base U V w n_max : ℕ) :
     base + offSmallPres + packedWords n_max 1 w ≤ base + smallSpaceWhp U V w n_max ∧
@@ -308,23 +284,17 @@ private theorem realizes_smallScanStep :
     rcases d with ⟨⟨srt, u_val⟩, i, f1, free1⟩
     clear hwords hmem
     dsimp only [SmallScanStepPre] at h
-    obtain ⟨⟨c, U, V, w₀, n_max, henv, heq_srt⟩, hi_lt, hf1_le, hfr1_le⟩ := h
+    obtain ⟨⟨c, U, V, w₀, n_max, base, henv, rfl⟩, hi_lt, hf1_le, hfr1_le⟩ := h
+    obtain rfl := henv.2.2.1
     have hw := henv.2.1
-    have hw_eq := henv.2.2.1
-    subst hw_eq
     have hn_lt : n_max < 2 ^ w := henv.2.2.2.2.1.trans_lt henv.2.2.2.2.2.1
-    have hN_eq : srNMax srt = n_max := by rw [heq_srt]; rfl
-    have hW_eq : srW srt = w := by rw [heq_srt]; rfl
-    have hKB_eq : srKeyBits srt = keyBits U := by rw [heq_srt]; rfl
-    have hOP_eq : srOffPres srt = offSmallPres := by rw [heq_srt]; rfl
-    have hOK_eq : srOffKeys srt = offSmallKeys U w n_max := by rw [heq_srt]; rfl
-    rw [hN_eq] at hi_lt hf1_le hfr1_le
-    dsimp only [srBase] at *
+    have hseg := small_seg_bounds U V w n_max
+    simp only [srBase_mk, srW_mk, srNMax_mk, srKeyBits_mk, srOffPres_mk, srOffKeys_mk] at *
     first
     | exact Nat.one_lt_two_pow hw.ne'
     | exact (by omega : i + 1 ≤ n_max).trans_lt hn_lt
-    | (rw [hW_eq, hOP_eq]; exact small_pres_safe henv hi_lt)
-    | (rw [hW_eq, hKB_eq, hOK_eq]; exact small_keys_safe henv hi_lt)
+    | exact to_true_exists (small_packed_safe henv hw hi_lt hseg.1)
+    | exact to_true_exists (small_packed_safe henv (keyBits_le_w henv.2.2.2.2.2.1) hi_lt hseg.2.1)
   )
 
 /-- Loop wrapper for `iterate smallScanStepProg`. -/
@@ -409,7 +379,7 @@ private theorem smallScanLoop_invariant {c U V w n_max base u_val : ℕ}
       obtain ⟨hst1, hres1⟩ := smallScanStepProg_step (U := U) (V := V) (w := w)
         (n_max := n_max) (base := base) (u_val := u_val) (i := i + k) (f1 := f) (free1 := fr)
         (s := t)
-      refine ⟨⟨⟨c, U, V, w, n_max, henv, rfl⟩, hi_lt, hf, hfr⟩, ?_, ?_⟩
+      refine ⟨⟨⟨c, U, V, w, n_max, base, henv, rfl⟩, hi_lt, hf, hfr⟩, ?_, ?_⟩
       · unfold smallScanStepProg
         simp only [pure_bind]
         refine validProg_bind (validProg_readPacked hw hi_lt hsegb.1) ?_
@@ -525,13 +495,16 @@ theorem realizes_smallStepOpGen :
     set scanOut := (Memory.spec 0).clientResult s scanP
     have hf1_le : scanOut.2.1 ≤ n_max := hinv.2.2.1
     have hfr1_le : scanOut.2.2 ≤ n_max := hinv.2.2.2.1
+    have hseg := small_seg_bounds U V w n_max
     first
     | exact Nat.one_lt_two_pow hw.ne'
     | exact hinv.1
     | omega
-    | (apply to_true_exists (w := w); refine small_vals_safe' henv ?_; omega)
-    | (apply to_true_exists (w := w); refine small_pres_safe henv ?_; omega)
-    | (apply to_true_exists (w := w); refine small_keys_safe henv ?_; omega)
+    | exact to_true_exists (small_packed_safe henv (valBits_le_w henv.2.2.2.2.2.2.1) (by omega)
+        hseg.2.2.1)
+    | exact to_true_exists (small_packed_safe henv hw (by omega) hseg.1)
+    | exact to_true_exists (small_packed_safe henv (keyBits_le_w henv.2.2.2.2.2.1) (by omega)
+        hseg.2.1)
   )
 
 /-- Writing presence bit `x < 2` at slot `idx` updates `present` in the small representation. -/
@@ -754,9 +727,9 @@ private def mkCsrRt (c U V w n_max base : ℕ) : CsrRt :=
 
 /-- Parameter-free large-regime `CsrRt` envelope. -/
 private def CsrRtEnvGen (w : ℕ) (crt : CsrRt) : Prop :=
-  ∃ c U V w₀ n_max,
-    WhpLargeEnv c U V w₀ n_max w (crBase crt) ∧
-    crt = mkCsrRt c U V w₀ n_max (crBase crt)
+  ∃ c U V w₀ n_max base,
+    WhpLargeEnv c U V w₀ n_max w base ∧
+    crt = mkCsrRt c U V w₀ n_max base
 
 /-- Extract `CsrRt` from `(cp, base)` in 0 memory operations. -/
 @[irreducible] private def mkCsrRtGenProg (d : WhpCoreParams × ℕ) : Memory.Prog CsrRt := do
@@ -927,23 +900,17 @@ private theorem realizes_csrScanStep :
     rcases d with ⟨⟨crt, lo, q_val⟩, k, f1⟩
     clear hwords hmem
     dsimp only [CsrScanStepPre] at h
-    obtain ⟨⟨c, U, V, w₀, n_max, henv, heq_crt⟩, hpos_lt, hf1_le⟩ := h
+    obtain ⟨⟨c, U, V, w₀, n_max, base, henv, rfl⟩, hpos_lt, hf1_le⟩ := h
+    obtain rfl := henv.2.2.1
     have hw := henv.2.1
-    have hw_eq := henv.2.2.1
-    subst hw_eq
     have hn_lt : n_max < 2 ^ w := henv.2.2.2.2.1.trans_lt henv.2.2.2.2.2.1
-    have hN_eq : crNMax crt = n_max := by rw [heq_crt]; rfl
-    have hW_eq : crW crt = w := by rw [heq_crt]; rfl
-    have hQB_eq : crQuotBits crt = quotBitsWhp U n_max := by rw [heq_crt]; rfl
-    have hOQ_eq : crOffQuot crt = offQuotWhp c w n_max := by rw [heq_crt]; rfl
-    rw [hN_eq] at hpos_lt hf1_le
-    dsimp only [crBase] at *
+    simp only [crBase_mk, crW_mk, crNMax_mk, crQuotBits_mk, crOffQuot_mk] at *
     first
     | exact Nat.one_lt_two_pow hw.ne'
     | exact (by omega : lo + k < n_max).trans hn_lt
     | exact (by omega : k + 1 ≤ n_max).trans_lt hn_lt
     | exact (by omega : lo + k + 1 ≤ n_max).trans_lt hn_lt
-    | (rw [hW_eq, hQB_eq, hOQ_eq]; exact henv.quot_safe hpos_lt)
+    | exact to_true_exists (henv.quot_safe hpos_lt)
   )
 
 /-- Loop wrapper for `iterate csrScanStepProg`. -/
@@ -1007,7 +974,7 @@ private theorem csrScanLoop_spec {c U V w n_max base lo q_val : ℕ}
         by_cases hf0 : f = 0
         · by_cases hq : qMem (lo + (k + j)) = q_val <;> simp [hf0, hq]
         · simp [hf0]
-      refine ⟨⟨⟨c, U, V, w, n_max, henv, rfl⟩, hpos, hf⟩, ?_, ?_⟩
+      refine ⟨⟨⟨c, U, V, w, n_max, base, henv, rfl⟩, hpos, hf⟩, ?_, ?_⟩
       · unfold csrScanStepProg
         simp only [pure_bind]
         refine validProg_bind (validProg_readPacked hw hpos hsegb.1) ?_
@@ -1020,296 +987,175 @@ private theorem csrScanLoop_spec {c U V w n_max base lo q_val : ℕ}
     (a := (k, f1)) ⟨rfl, rfl, hf1, fun h => h⟩
   exact ⟨hsafe, hst, hr2, hvp, fun heq => Prod.ext hr1 (hreq heq)⟩
 
-/-! ### Loop 2: `csrShiftDown` -/
+/-! ### Loop 2: `csrShiftDown` / `csrShiftUp` -/
 
-/-- Single step of `csrShiftDown` (`d = ((crt, i₀), k)`). -/
-@[irreducible] private def csrShiftDownStepProg (d : (CsrRt × ℕ) × ℕ) : Memory.Prog ℕ := do
+/-- Single step of `csrShiftDown` (`upTag = 0`, `anchor = i₀`) or `csrShiftUp`
+(`upTag = 1`, `anchor = N`), given `d = ((crt, (anchor, upTag)), k)`. -/
+@[irreducible] private def csrShiftStepProg (d : (CsrRt × (ℕ × ℕ)) × ℕ) : Memory.Prog ℕ := do
   let crt := d.1.1
-  let i₀ ← pure d.1.2
+  let anchor ← pure d.1.2.1
+  let upTag ← pure d.1.2.2
   let k ← pure d.2
   let one_v ← pure 1
-  let pos ← pure (i₀ + k)
-  let pos1 ← pure (pos + one_v)
-  let qn ← readPackedGenProg (((crBase crt, crOffQuot crt), (crQuotBits crt, crW crt)), pos1)
-  let vn ← readPackedGenProg (((crBase crt, crOffVal crt), (crValBits crt, crW crt)), pos1)
-  writePackedGenProg ((((crBase crt, crOffQuot crt), (crQuotBits crt, crW crt)), pos), qn)
-  writePackedGenProg ((((crBase crt, crOffVal crt), (crValBits crt, crW crt)), pos), vn)
+  let dst_src ←
+    if upTag = one_v then
+      let dst ← pure (anchor - k)
+      let src ← pure (dst - one_v)
+      pure (dst, src)
+    else
+      let dst ← pure (anchor + k)
+      let src ← pure (dst + one_v)
+      pure (dst, src)
+  let dst ← pure dst_src.1
+  let src ← pure dst_src.2
+  let qv ← readPackedGenProg (((crBase crt, crOffQuot crt), (crQuotBits crt, crW crt)), src)
+  let vv ← readPackedGenProg (((crBase crt, crOffVal crt), (crValBits crt, crW crt)), src)
+  writePackedGenProg ((((crBase crt, crOffQuot crt), (crQuotBits crt, crW crt)), dst), qv)
+  writePackedGenProg ((((crBase crt, crOffVal crt), (crValBits crt, crW crt)), dst), vv)
   pure (k + one_v)
 
-/-- Precondition for `csrShiftDownStepProg`. -/
-private def CsrShiftDownStepPre (w : ℕ) (d : (CsrRt × ℕ) × ℕ) (_s : Memory.State) : Prop :=
+/-- Precondition for `csrShiftStepProg`. -/
+private def CsrShiftStepPre (w : ℕ) (d : (CsrRt × (ℕ × ℕ)) × ℕ) (_s : Memory.State) : Prop :=
   CsrRtEnvGen w d.1.1 ∧
-  d.1.2 + d.2 + 1 < crNMax d.1.1
+  if d.1.2.2 = 1 then d.2 < d.1.2.1 ∧ d.1.2.1 < crNMax d.1.1
+  else d.1.2.1 + d.2 + 1 < crNMax d.1.1
 
-private theorem memoryCost_csrShiftDownStepProg_pos (d : (CsrRt × ℕ) × ℕ) (s : Memory.State) :
-    1 ≤ memoryCost (csrShiftDownStepProg d) s := by
-  unfold csrShiftDownStepProg
-  simp only [pure_bind, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
-  change 2 + _ ≥ 1
-  omega
+private theorem memoryCost_csrShiftStepProg_pos (d : (CsrRt × (ℕ × ℕ)) × ℕ) (s : Memory.State) :
+    1 ≤ memoryCost (csrShiftStepProg d) s := by
+  unfold csrShiftStepProg
+  simp only [pure_bind]
+  split_ifs <;>
+    simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_readPackedGen] <;>
+    omega
 
-private theorem realizes_csrShiftDownStep :
-    Realizes .exact csrShiftDownStepProg
-      (WordEncoding.encode (α := (CsrRt × ℕ) × ℕ))
+private theorem realizes_csrShiftStep :
+    Realizes .exact csrShiftStepProg
+      (WordEncoding.encode (α := (CsrRt × (ℕ × ℕ)) × ℕ))
       (WordEncoding.encode (α := ℕ))
-      CsrShiftDownStepPre
+      CsrShiftStepPre
       (fun _ _ => 0) := by
-  unfold csrShiftDownStepProg
+  unfold csrShiftStepProg
   realize [realizes_readPackedGen, realizes_writePackedGen]
   all_goals (
-    rcases d with ⟨⟨crt, i₀⟩, k⟩
-    dsimp only [CsrShiftDownStepPre] at h
-    obtain ⟨⟨c, U, V, w₀, n_max, henv, heq_crt⟩, hpos1_lt⟩ := h
+    rcases d with ⟨⟨crt, anchor, upTag⟩, k⟩
+    clear hwords hmem
+    dsimp only [CsrShiftStepPre] at h
+    obtain ⟨⟨c, U, V, w₀, n_max, base, henv, rfl⟩, hdir⟩ := h
+    obtain rfl := henv.2.2.1
     have hw := henv.2.1
-    have hw_eq := henv.2.2.1
-    subst hw_eq
     have hn_lt : n_max < 2 ^ w := henv.2.2.2.2.1.trans_lt henv.2.2.2.2.2.1
-    have hN_eq : crNMax crt = n_max := by rw [heq_crt]; rfl
-    have hW_eq : crW crt = w := by rw [heq_crt]; rfl
-    have hQB_eq : crQuotBits crt = quotBitsWhp U n_max := by rw [heq_crt]; rfl
-    have hVB_eq : crValBits crt = valBits V := by rw [heq_crt]; rfl
-    have hOQ_eq : crOffQuot crt = offQuotWhp c w n_max := by rw [heq_crt]; rfl
-    have hOV_eq : crOffVal crt = offValWhp c U w n_max := by rw [heq_crt]; rfl
-    rw [hN_eq] at hpos1_lt
-    dsimp only [crBase] at *
+    simp only [crBase_mk, crW_mk, crNMax_mk, crQuotBits_mk, crValBits_mk, crOffQuot_mk,
+      crOffVal_mk] at *
     first
     | exact Nat.one_lt_two_pow hw.ne'
-    | exact (by omega : i₀ + k < n_max).trans hn_lt
-    | exact hpos1_lt.trans hn_lt
-    | exact (by omega : k + 1 < n_max).trans hn_lt
-    | (rw [hW_eq, hQB_eq, hOQ_eq]; exact henv.quot_safe (by omega))
-    | (rw [hW_eq, hVB_eq, hOV_eq]; exact henv.val_safe (by omega))
+    | (split_ifs at hdir
+       first
+       | omega
+       | exact (by omega : k + 1 ≤ anchor).trans_lt (hdir.2.trans hn_lt)
+       | exact (by omega : anchor + k < n_max).trans hn_lt
+       | exact hdir.trans hn_lt
+       | exact (by omega : k + 1 < n_max).trans hn_lt
+       | exact to_true_exists (henv.quot_safe (by omega))
+       | exact to_true_exists (henv.val_safe (by omega)))
   )
 
-/-- Loop wrapper for `iterate csrShiftDownStepProg`. -/
-private def csrShiftDownLoopProg (d : ((CsrRt × ℕ) × ℕ) × ℕ) : Memory.Prog ℕ :=
-  iterate csrShiftDownStepProg d.1.1 d.2 d.1.2
+/-- Loop wrapper for `iterate csrShiftStepProg`. -/
+private def csrShiftLoopProg (d : ((CsrRt × (ℕ × ℕ)) × ℕ) × ℕ) : Memory.Prog ℕ :=
+  iterate csrShiftStepProg d.1.1 d.2 d.1.2
 
-private theorem realizes_csrShiftDownLoop :
-    Realizes .exact csrShiftDownLoopProg
-      (WordEncoding.encode (α := ((CsrRt × ℕ) × ℕ) × ℕ))
+private theorem realizes_csrShiftLoop :
+    Realizes .exact csrShiftLoopProg
+      (WordEncoding.encode (α := ((CsrRt × (ℕ × ℕ)) × ℕ) × ℕ))
       (WordEncoding.encode (α := ℕ))
-      (fun w d s => iterationSafe csrShiftDownStepProg CsrShiftDownStepPre w d.1.1 d.2 d.1.2 s)
+      (fun w d s => iterationSafe csrShiftStepProg CsrShiftStepPre w d.1.1 d.2 d.1.2 s)
       (fun _ _ => 0) :=
   Realizes.iterate₀
-    (WordEncoding.encode (α := CsrRt × ℕ))
+    (WordEncoding.encode (α := CsrRt × (ℕ × ℕ)))
     (WordEncoding.encode (α := ℕ))
-    realizes_csrShiftDownStep
-    memoryCost_csrShiftDownStepProg_pos
+    realizes_csrShiftStep
+    memoryCost_csrShiftStepProg_pos
 
-private theorem csrShiftDownStepProg_res (crt : CsrRt) (i₀ k : ℕ) (s : Memory.State) :
-    (Memory.spec 0).clientResult s (csrShiftDownStepProg ((crt, i₀), k)) = k + 1 := by
-  unfold csrShiftDownStepProg
-  simp only [pure_bind, clientResult_bind, clientResult_pure_whp]
+private theorem csrShiftStepProg_res (crt : CsrRt) (anchor upTag k : ℕ) (s : Memory.State) :
+    (Memory.spec 0).clientResult s (csrShiftStepProg ((crt, (anchor, upTag)), k)) = k + 1 := by
+  unfold csrShiftStepProg
+  simp only [pure_bind]
+  split_ifs <;> simp only [clientResult_bind, clientResult_pure_whp]
 
-private theorem csrShiftDownLoop_spec {c U V w n_max base i₀ : ℕ}
+private theorem csrShiftLoop_spec {c U V w n_max base anchor : ℕ} {up : Bool}
     (henv : WhpLargeEnv c U V w n_max w base) :
     let crt := mkCsrRt c U V w n_max base
+    let upTag := if up then 1 else 0
+    let shift := if up then csrShiftUp anchor else csrShiftDown anchor
     ∀ m k (q₀ v₀ : ℕ → ℕ) (s : Memory.State),
-      i₀ + k + m ≤ n_max →
-      (m > 0 → i₀ + k + m < n_max) →
+      (m > 0 → if up then k + m ≤ anchor ∧ anchor < n_max else anchor + k + m < n_max) →
       (∀ i < n_max,
         readPacked (base + offQuotWhp c w n_max) (quotBitsWhp U n_max) w s.mem i =
-          (csrShiftDown i₀ k (q₀, v₀)).1 i ∧
+          (shift k (q₀, v₀)).1 i ∧
         readPacked (base + offValWhp c U w n_max) (valBits V) w s.mem i =
-          (csrShiftDown i₀ k (q₀, v₀)).2 i) →
-      let prog := csrShiftDownLoopProg (((crt, i₀), k), m)
+          (shift k (q₀, v₀)).2 i) →
+      let prog := csrShiftLoopProg (((crt, (anchor, upTag)), k), m)
       let s' := (Memory.spec 0).clientState s prog
-      iterationSafe csrShiftDownStepProg CsrShiftDownStepPre w (crt, i₀) m k s ∧
+      iterationSafe csrShiftStepProg CsrShiftStepPre w (crt, (anchor, upTag)) m k s ∧
       s'.frontier = s.frontier ∧
       ValidProg w (base + largeSpaceWhp c U V w n_max) s prog ∧
       (∀ i < n_max,
         readPacked (base + offQuotWhp c w n_max) (quotBitsWhp U n_max) w s'.mem i =
-          (csrShiftDown i₀ (k + m) (q₀, v₀)).1 i ∧
+          (shift (k + m) (q₀, v₀)).1 i ∧
         readPacked (base + offValWhp c U w n_max) (valBits V) w s'.mem i =
-          (csrShiftDown i₀ (k + m) (q₀, v₀)).2 i) ∧
+          (shift (k + m) (q₀, v₀)).2 i) ∧
       (∀ a, (a < base + offQuotWhp c w n_max ∨ base + offPermAct c U V w n_max ≤ a) →
         s'.mem a = s.mem a) := by
-  intro crt m k q₀ v₀ s _ hlt hqv prog s'
+  intro crt upTag shift m k q₀ v₀ s hlt hqv prog s'
   have hw := henv.2.1
   have hsegb := csr_seg_base_bounds base c U V w n_max
   have hqk_w : quotBitsWhp U n_max ≤ w := (Nat.sub_le _ _).trans (keyBits_le_w henv.2.2.2.2.2.1)
   have hvb := valBits_le_w henv.2.2.2.2.2.2.1
   obtain ⟨hsafe, hvp, hres, hfr, hqv', hout⟩ := validProg_iterate_of_inv (w := w)
-    (F := base + largeSpaceWhp c U V w n_max) (body := csrShiftDownStepProg)
-    (safe := CsrShiftDownStepPre) (d := (crt, i₀)) (n := m)
+    (F := base + largeSpaceWhp c U V w n_max) (body := csrShiftStepProg)
+    (safe := CsrShiftStepPre) (d := (crt, (anchor, upTag))) (n := m)
     (fun j a t => a = k + j ∧ t.frontier = s.frontier ∧
       (∀ i < n_max,
         readPacked (base + offQuotWhp c w n_max) (quotBitsWhp U n_max) w t.mem i =
-          (csrShiftDown i₀ a (q₀, v₀)).1 i ∧
+          (shift a (q₀, v₀)).1 i ∧
         readPacked (base + offValWhp c U w n_max) (valBits V) w t.mem i =
-          (csrShiftDown i₀ a (q₀, v₀)).2 i) ∧
+          (shift a (q₀, v₀)).2 i) ∧
       (∀ x, (x < base + offQuotWhp c w n_max ∨ base + offPermAct c U V w n_max ≤ x) →
         t.mem x = s.mem x))
     (fun j hj a t ⟨ha, hfr, hqv, hout⟩ => by
-      have hpos1 : i₀ + a + 1 < n_max := by have := hlt (by omega); omega
-      have hpos : i₀ + a < n_max := by omega
+      have hm_b := hlt (by omega)
+      set dst := if up then anchor - a else anchor + a
+      set src := if up then dst - 1 else dst + 1
+      have hpre : if upTag = 1 then a < anchor ∧ anchor < n_max else anchor + a + 1 < n_max := by
+        cases up <;>
+          simp only [upTag, Bool.false_eq_true, ↓reduceIte, Nat.zero_ne_one] at hm_b ⊢ <;>
+          omega
+      have hdst : dst < n_max := by
+        cases up <;> simp only [dst, Bool.false_eq_true, ↓reduceIte] at hm_b ⊢ <;> omega
+      have hsrc : src < n_max := by
+        cases up <;> simp only [src, dst, Bool.false_eq_true, ↓reduceIte] at hm_b ⊢ <;> omega
       have hrun : CostBoundedStep w (base + largeSpaceWhp c U V w n_max) t
-          (csrShiftDownStepProg ((crt, i₀), a))
-          { mem := csrQVWrite base c U V w n_max t.mem (i₀ + a)
-              ((csrShiftDown i₀ a (q₀, v₀)).1 (i₀ + a + 1))
-              ((csrShiftDown i₀ a (q₀, v₀)).2 (i₀ + a + 1))
+          (csrShiftStepProg ((crt, (anchor, upTag)), a))
+          { mem := csrQVWrite base c U V w n_max t.mem dst
+              ((shift a (q₀, v₀)).1 src) ((shift a (q₀, v₀)).2 src)
             frontier := t.frontier } (a + 1) 12 := by
-        unfold csrShiftDownStepProg
-        simp only [pure_bind]
-        exact .mono ((CostBoundedStep.readPackedGen hw hpos1 hsegb.1 (hqv _ hpos1).1).bind
-          ((CostBoundedStep.readPackedGen hw hpos1 hsegb.2.1 (hqv _ hpos1).2).bind
-          ((CostBoundedStep.writePackedGen hw hqk_w hpos hsegb.1).bind
-          ((CostBoundedStep.writePackedGen hw hvb hpos hsegb.2.1).bind (.pure _ _))))) le_rfl
-      obtain ⟨hqv', hout'⟩ := csr_qv_write hw hqv hpos
-        (lt_two_pow_of_readPacked_eq (hqv _ hpos1).1) (lt_two_pow_of_readPacked_eq (hqv _ hpos1).2)
-      refine ⟨⟨⟨c, U, V, w, n_max, henv, rfl⟩, hpos1⟩, hrun.validProg, ?_⟩
-      rw [hrun.clientState_eq, hrun.clientResult_eq]
-      exact ⟨by omega, hfr, hqv', fun x hx => (hout' x hx).trans (hout x hx)⟩)
-    (a := k) (s := s) ⟨rfl, rfl, hqv, fun _ _ => rfl⟩
-  rw [hres] at hqv'
-  exact ⟨hsafe, hfr, hvp, hqv', hout⟩
-
-/-! ### Loop 3: `csrShiftUp` -/
-
-/-- Single step of `csrShiftUp` (`d = ((crt, N), k)`). -/
-@[irreducible] private def csrShiftUpStepProg (d : (CsrRt × ℕ) × ℕ) : Memory.Prog ℕ := do
-  let crt := d.1.1
-  let N ← pure d.1.2
-  let k ← pure d.2
-  let one_v ← pure 1
-  let idx ← pure (N - k)
-  let src ← pure (idx - one_v)
-  let qp ← readPackedGenProg (((crBase crt, crOffQuot crt), (crQuotBits crt, crW crt)), src)
-  let vp ← readPackedGenProg (((crBase crt, crOffVal crt), (crValBits crt, crW crt)), src)
-  writePackedGenProg ((((crBase crt, crOffQuot crt), (crQuotBits crt, crW crt)), idx), qp)
-  writePackedGenProg ((((crBase crt, crOffVal crt), (crValBits crt, crW crt)), idx), vp)
-  pure (k + one_v)
-
-/-- Precondition for `csrShiftUpStepProg`. -/
-private def CsrShiftUpStepPre (w : ℕ) (d : (CsrRt × ℕ) × ℕ) (_s : Memory.State) : Prop :=
-  CsrRtEnvGen w d.1.1 ∧
-  d.2 < d.1.2 ∧
-  d.1.2 < crNMax d.1.1
-
-private theorem memoryCost_csrShiftUpStepProg_pos (d : (CsrRt × ℕ) × ℕ) (s : Memory.State) :
-    1 ≤ memoryCost (csrShiftUpStepProg d) s := by
-  unfold csrShiftUpStepProg
-  simp only [pure_bind, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
-  change 2 + _ ≥ 1
-  omega
-
-private theorem realizes_csrShiftUpStep :
-    Realizes .exact csrShiftUpStepProg
-      (WordEncoding.encode (α := (CsrRt × ℕ) × ℕ))
-      (WordEncoding.encode (α := ℕ))
-      CsrShiftUpStepPre
-      (fun _ _ => 0) := by
-  unfold csrShiftUpStepProg
-  realize [realizes_readPackedGen, realizes_writePackedGen]
-  all_goals (
-    rcases d with ⟨⟨crt, N⟩, k⟩
-    dsimp only [CsrShiftUpStepPre] at h
-    obtain ⟨⟨c, U, V, w₀, n_max, henv, heq_crt⟩, hk_lt, hN_lt⟩ := h
-    have hw := henv.2.1
-    have hw_eq := henv.2.2.1
-    subst hw_eq
-    have hn_lt : n_max < 2 ^ w := henv.2.2.2.2.1.trans_lt henv.2.2.2.2.2.1
-    have hN_eq : crNMax crt = n_max := by rw [heq_crt]; rfl
-    have hW_eq : crW crt = w := by rw [heq_crt]; rfl
-    have hQB_eq : crQuotBits crt = quotBitsWhp U n_max := by rw [heq_crt]; rfl
-    have hVB_eq : crValBits crt = valBits V := by rw [heq_crt]; rfl
-    have hOQ_eq : crOffQuot crt = offQuotWhp c w n_max := by rw [heq_crt]; rfl
-    have hOV_eq : crOffVal crt = offValWhp c U w n_max := by rw [heq_crt]; rfl
-    rw [hN_eq] at hN_lt
-    dsimp only [crBase] at *
-    first
-    | exact Nat.one_lt_two_pow hw.ne'
-    | omega
-    | exact (by omega : k + 1 ≤ N).trans_lt (hN_lt.trans hn_lt)
-    | (rw [hW_eq, hQB_eq, hOQ_eq]; exact henv.quot_safe (by omega))
-    | (rw [hW_eq, hVB_eq, hOV_eq]; exact henv.val_safe (by omega))
-  )
-
-/-- Loop wrapper for `iterate csrShiftUpStepProg`. -/
-private def csrShiftUpLoopProg (d : ((CsrRt × ℕ) × ℕ) × ℕ) : Memory.Prog ℕ :=
-  iterate csrShiftUpStepProg d.1.1 d.2 d.1.2
-
-private theorem realizes_csrShiftUpLoop :
-    Realizes .exact csrShiftUpLoopProg
-      (WordEncoding.encode (α := ((CsrRt × ℕ) × ℕ) × ℕ))
-      (WordEncoding.encode (α := ℕ))
-      (fun w d s => iterationSafe csrShiftUpStepProg CsrShiftUpStepPre w d.1.1 d.2 d.1.2 s)
-      (fun _ _ => 0) :=
-  Realizes.iterate₀
-    (WordEncoding.encode (α := CsrRt × ℕ))
-    (WordEncoding.encode (α := ℕ))
-    realizes_csrShiftUpStep
-    memoryCost_csrShiftUpStepProg_pos
-
-private theorem csrShiftUpStepProg_res (crt : CsrRt) (N k : ℕ) (s : Memory.State) :
-    (Memory.spec 0).clientResult s (csrShiftUpStepProg ((crt, N), k)) = k + 1 := by
-  unfold csrShiftUpStepProg
-  simp only [pure_bind, clientResult_bind, clientResult_pure_whp]
-
-private theorem csrShiftUpLoop_spec {c U V w n_max base N : ℕ}
-    (henv : WhpLargeEnv c U V w n_max w base) (hN_lt : N < n_max) :
-    let crt := mkCsrRt c U V w n_max base
-    ∀ m k (q₀ v₀ : ℕ → ℕ) (s : Memory.State),
-      k + m ≤ N →
-      (∀ i < n_max,
-        readPacked (base + offQuotWhp c w n_max) (quotBitsWhp U n_max) w s.mem i =
-          (csrShiftUp N k (q₀, v₀)).1 i ∧
-        readPacked (base + offValWhp c U w n_max) (valBits V) w s.mem i =
-          (csrShiftUp N k (q₀, v₀)).2 i) →
-      let prog := csrShiftUpLoopProg (((crt, N), k), m)
-      let s' := (Memory.spec 0).clientState s prog
-      iterationSafe csrShiftUpStepProg CsrShiftUpStepPre w (crt, N) m k s ∧
-      s'.frontier = s.frontier ∧
-      ValidProg w (base + largeSpaceWhp c U V w n_max) s prog ∧
-      (∀ i < n_max,
-        readPacked (base + offQuotWhp c w n_max) (quotBitsWhp U n_max) w s'.mem i =
-          (csrShiftUp N (k + m) (q₀, v₀)).1 i ∧
-        readPacked (base + offValWhp c U w n_max) (valBits V) w s'.mem i =
-          (csrShiftUp N (k + m) (q₀, v₀)).2 i) ∧
-      (∀ a, (a < base + offQuotWhp c w n_max ∨ base + offPermAct c U V w n_max ≤ a) →
-        s'.mem a = s.mem a) := by
-  intro crt m k q₀ v₀ s hkm hqv prog s'
-  have hw := henv.2.1
-  have hsegb := csr_seg_base_bounds base c U V w n_max
-  have hqk_w : quotBitsWhp U n_max ≤ w := (Nat.sub_le _ _).trans (keyBits_le_w henv.2.2.2.2.2.1)
-  have hvb := valBits_le_w henv.2.2.2.2.2.2.1
-  obtain ⟨hsafe, hvp, hres, hfr, hqv', hout⟩ := validProg_iterate_of_inv (w := w)
-    (F := base + largeSpaceWhp c U V w n_max) (body := csrShiftUpStepProg)
-    (safe := CsrShiftUpStepPre) (d := (crt, N)) (n := m)
-    (fun j a t => a = k + j ∧ t.frontier = s.frontier ∧
-      (∀ i < n_max,
-        readPacked (base + offQuotWhp c w n_max) (quotBitsWhp U n_max) w t.mem i =
-          (csrShiftUp N a (q₀, v₀)).1 i ∧
-        readPacked (base + offValWhp c U w n_max) (valBits V) w t.mem i =
-          (csrShiftUp N a (q₀, v₀)).2 i) ∧
-      (∀ x, (x < base + offQuotWhp c w n_max ∨ base + offPermAct c U V w n_max ≤ x) →
-        t.mem x = s.mem x))
-    (fun j hj a t ⟨ha, hfr, hqv, hout⟩ => by
-      have hk_lt : a < N := by omega
-      have hidx : N - a < n_max := by omega
-      have hsrc : N - a - 1 < n_max := by omega
-      have hrun : CostBoundedStep w (base + largeSpaceWhp c U V w n_max) t
-          (csrShiftUpStepProg ((crt, N), a))
-          { mem := csrQVWrite base c U V w n_max t.mem (N - a)
-              ((csrShiftUp N a (q₀, v₀)).1 (N - a - 1)) ((csrShiftUp N a (q₀, v₀)).2 (N - a - 1))
-            frontier := t.frontier } (a + 1) 12 := by
-        unfold csrShiftUpStepProg
-        simp only [pure_bind]
-        exact .mono ((CostBoundedStep.readPackedGen hw hsrc hsegb.1 (hqv _ hsrc).1).bind
-          ((CostBoundedStep.readPackedGen hw hsrc hsegb.2.1 (hqv _ hsrc).2).bind
-          ((CostBoundedStep.writePackedGen hw hqk_w hidx hsegb.1).bind
-          ((CostBoundedStep.writePackedGen hw hvb hidx hsegb.2.1).bind (.pure _ _))))) le_rfl
-      obtain ⟨hqv', hout'⟩ := csr_qv_write hw hqv hidx
+        unfold csrShiftStepProg
+        cases up <;> simp only [upTag, pure_bind] <;>
+          first | rw [ite_eq_left (by decide)] | rw [ite_eq_right (by decide)]
+        all_goals
+          exact .mono ((CostBoundedStep.readPackedGen hw hsrc hsegb.1 (hqv _ hsrc).1).bind
+            ((CostBoundedStep.readPackedGen hw hsrc hsegb.2.1 (hqv _ hsrc).2).bind
+            ((CostBoundedStep.writePackedGen hw hqk_w hdst hsegb.1).bind
+            ((CostBoundedStep.writePackedGen hw hvb hdst hsegb.2.1).bind (.pure _ _)))))
+      obtain ⟨hqv', hout'⟩ := csr_qv_write hw hqv hdst
         (lt_two_pow_of_readPacked_eq (hqv _ hsrc).1) (lt_two_pow_of_readPacked_eq (hqv _ hsrc).2)
-      refine ⟨⟨⟨c, U, V, w, n_max, henv, rfl⟩, hk_lt, hN_lt⟩, hrun.validProg, ?_⟩
+      refine ⟨⟨⟨c, U, V, w, n_max, base, henv, rfl⟩, hpre⟩, hrun.validProg, ?_⟩
       rw [hrun.clientState_eq, hrun.clientResult_eq]
-      exact ⟨by omega, hfr, hqv', fun x hx => (hout' x hx).trans (hout x hx)⟩)
+      exact ⟨by omega, hfr, by cases up <;> exact hqv', fun x hx => (hout' x hx).trans (hout x hx)⟩)
     (a := k) (s := s) ⟨rfl, rfl, hqv, fun _ _ => rfl⟩
   rw [hres] at hqv'
   exact ⟨hsafe, hfr, hvp, hqv', hout⟩
 
-/-! ### Loop 4: `csrAdjustStarts` -/
+/-! ### Loop 3: `csrAdjustStarts` -/
 
 /-- Single step of `csrAdjustStarts` (`d = ((crt, (b, decTag)), k)`). -/
 @[irreducible] private def csrAdjustStepProg (d : (CsrRt × (ℕ × ℕ)) × ℕ) : Memory.Prog ℕ := do
@@ -1360,30 +1206,21 @@ private theorem realizes_csrAdjustStep :
     rcases d with ⟨⟨crt, b, decTag⟩, k⟩
     clear hwords hmem
     dsimp only [CsrAdjustStepPre] at h
-    obtain ⟨⟨c, U, V, w₀, n_max, henv, heq_crt⟩, hidx_le⟩ := h
+    obtain ⟨⟨c, U, V, w₀, n_max, base, henv, rfl⟩, hidx_le⟩ := h
+    obtain rfl := henv.2.2.1
     have hw := henv.2.1
-    have hw_eq := henv.2.2.1
-    subst hw_eq
     have hn_lt : n_max < 2 ^ w := henv.2.2.2.2.1.trans_lt henv.2.2.2.2.2.1
     have hM_lt_n : numBucketsWhp n_max < n_max := numBuckets_lt_n_max henv
-    have hM_eq : crM crt = numBucketsWhp n_max := by rw [heq_crt]; rfl
-    have hN_eq : crNMax crt = n_max := by rw [heq_crt]; rfl
-    have hW_eq : crW crt = w := by rw [heq_crt]; rfl
-    have hGB_eq : crGBits crt = globalPtrBits n_max := by rw [heq_crt]; rfl
-    have hOF_eq : crOffFb crt = offFbStart c U V w n_max := by rw [heq_crt]; rfl
-    rw [hM_eq] at hidx_le
-    simp only [hN_eq] at *
-    dsimp only [crBase] at *
+    simp only [crBase_mk, crW_mk, crNMax_mk, crM_mk, crGBits_mk, crOffFb_mk] at *
     first
     | exact Nat.one_lt_two_pow hw.ne'
     | omega
     | exact (by omega : b + 1 + k ≤ n_max).trans_lt hn_lt
     | exact (by omega : k + 1 ≤ n_max).trans_lt hn_lt
-    | (rw [hW_eq, hGB_eq, hOF_eq]; exact henv.fbStart_safe (by omega))
-    | (have h1 : (Memory.spec 0).clientResult s
-          (readPackedGenProg (((crt.1.1.1, crOffFb crt), (crGBits crt, crW crt)),
-            b + 1 + k)) + 1 ≤ n_max := by omega
-       exact h1.trans_lt hn_lt)
+    | exact to_true_exists (henv.fbStart_safe (by omega))
+    | exact (by omega : (Memory.spec 0).clientResult s
+        (readPackedGenProg (((base, offFbStart c U V w n_max), (globalPtrBits n_max, w)),
+          b + 1 + k)) + 1 ≤ n_max).trans_lt hn_lt
   )
 
 /-- Loop wrapper for `iterate csrAdjustStepProg`. -/
@@ -1488,7 +1325,7 @@ private theorem csrAdjustLoop_spec {c U V w n_max base b : ℕ} {dec : Bool}
           · exact .if_pos rfl (.if_pos hpos_fk (hwr _))
           · have h0 : nxtVal = 0 := by simp only [nxtVal, ↓reduceIte]; omega
             exact .if_pos rfl (.if_neg hpos_fk (h0 ▸ hwr 0))
-      refine ⟨⟨⟨c, U, V, w, n_max, henv, rfl⟩, hidx_le_M⟩, hrun.validProg, ?_⟩
+      refine ⟨⟨⟨c, U, V, w, n_max, base, henv, rfl⟩, hidx_le_M⟩, hrun.validProg, ?_⟩
       rw [hrun.clientState_eq, hrun.clientResult_eq]
       exact ⟨by omega, hfr,
         fun x hx => readPacked_writePacked_update hw
@@ -1508,32 +1345,29 @@ private theorem csrAdjustLoop_safe {c U V w n_max base b decTag : ℕ}
   intro crt m k s hbkm
   exact iterationSafe_of_stateless_step csrAdjustStepProg CsrAdjustStepPre
     (N := numBucketsWhp n_max - b)
-    (fun i hi _ => ⟨⟨c, U, V, w, n_max, henv, rfl⟩, show b + 1 + i ≤ numBucketsWhp n_max by omega⟩)
+    (fun i hi _ => ⟨⟨c, U, V, w, n_max, base, henv, rfl⟩,
+      show b + 1 + i ≤ numBucketsWhp n_max by omega⟩)
     (fun i _ => csrAdjustStepProg_res crt b decTag i) m k s (by omega)
 
-private theorem csrShiftUpLoop_safe {c U V w n_max base N : ℕ}
-    (henv : WhpLargeEnv c U V w n_max w base) (hN_lt : N < n_max) :
-    let crt := mkCsrRt c U V w n_max base
-    ∀ m k (s : Memory.State), k + m ≤ N →
-      iterationSafe csrShiftUpStepProg CsrShiftUpStepPre w (crt, N) m k s := by
-  intro crt
-  exact iterationSafe_of_stateless_step csrShiftUpStepProg CsrShiftUpStepPre
-    (fun i hi _ => ⟨⟨c, U, V, w, n_max, henv, rfl⟩, hi, hN_lt⟩)
-    (fun i _ => csrShiftUpStepProg_res crt N i)
-
-private theorem csrShiftDownLoop_safe {c U V w n_max base i₀ : ℕ}
+private theorem csrShiftLoop_safe {c U V w n_max base anchor upTag : ℕ}
     (henv : WhpLargeEnv c U V w n_max w base) :
     let crt := mkCsrRt c U V w n_max base
-    ∀ m k (s : Memory.State), (m > 0 → i₀ + k + m < n_max) →
-      iterationSafe csrShiftDownStepProg CsrShiftDownStepPre w (crt, i₀) m k s := by
+    ∀ m k (s : Memory.State),
+      (m > 0 → if upTag = 1 then k + m ≤ anchor ∧ anchor < n_max else anchor + k + m < n_max) →
+      iterationSafe csrShiftStepProg CsrShiftStepPre w (crt, (anchor, upTag)) m k s := by
   intro crt m k s hlt
   rcases Nat.eq_zero_or_pos m with rfl | hm
   · trivial
-  have := hlt hm
-  exact iterationSafe_of_stateless_step csrShiftDownStepProg CsrShiftDownStepPre
-    (N := n_max - i₀ - 1)
-    (fun i hi _ => ⟨⟨c, U, V, w, n_max, henv, rfl⟩, show i₀ + i + 1 < n_max by omega⟩)
-    (fun i _ => csrShiftDownStepProg_res crt i₀ i) m k s (by omega)
+  have h := hlt hm
+  split_ifs at h with hup
+  · exact iterationSafe_of_stateless_step csrShiftStepProg CsrShiftStepPre (N := anchor)
+      (fun i hi _ => ⟨⟨c, U, V, w, n_max, base, henv, rfl⟩, by
+        simp only [hup, ↓reduceIte]; exact ⟨hi, h.2⟩⟩)
+      (fun i _ => csrShiftStepProg_res crt anchor upTag i) m k s h.1
+  · exact iterationSafe_of_stateless_step csrShiftStepProg CsrShiftStepPre (N := n_max - anchor - 1)
+      (fun i hi _ => ⟨⟨c, U, V, w, n_max, base, henv, rfl⟩, by
+        simp only [hup, ↓reduceIte, crt, crNMax_mk]; omega⟩)
+      (fun i _ => csrShiftStepProg_res crt anchor upTag i) m k s (by omega)
 
 /-- Return tuple of `csrPrefixGenProg`: `(((crt, ok), (b, q_val)), ((lo, hi), (N, f1)))`. -/
 private abbrev CsrPrefixOut : Type :=
@@ -1621,30 +1455,19 @@ private theorem realizes_csrReadAndScan :
     rcases d with ⟨crt, b, q_val⟩
     clear hwords hmem
     dsimp only [CsrRtEnvGen] at h
-    obtain ⟨c, U, V, w₀, n_max, henv, heq_crt⟩ := h
+    obtain ⟨c, U, V, w₀, n_max, base, henv, rfl⟩ := h
+    obtain rfl := henv.2.2.1
     have hw := henv.2.1
-    have hw_eq := henv.2.2.1
-    subst hw_eq
     have hn_lt : n_max < 2 ^ w := henv.2.2.2.2.1.trans_lt henv.2.2.2.2.2.1
     have hM_lt_n : numBucketsWhp n_max < n_max := numBuckets_lt_n_max henv
-    have hB_eq : crBase crt = crt.1.1.1 := rfl
-    have hW_eq : crW crt = w := by rw [heq_crt]; rfl
-    have hN_eq : crNMax crt = n_max := by rw [heq_crt]; rfl
-    have hM_eq : crM crt = numBucketsWhp n_max := by rw [heq_crt]; rfl
-    have hG_eq : crGBits crt = globalPtrBits n_max := by rw [heq_crt]; rfl
-    have hOF_eq : crOffFb crt = offFbStart c U V w n_max := by rw [heq_crt]; rfl
-    simp only [hW_eq, hN_eq, hM_eq, hG_eq, hOF_eq,
+    simp only [crBase_mk, crW_mk, crNMax_mk, crM_mk, crGBits_mk, crOffFb_mk,
       runClient_state_readPackedGen, clientResult_readPackedGen] at *
-    dsimp only [crBase] at *
     first
     | exact Nat.one_lt_two_pow hw.ne'
     | exact (by omega : b + 1 ≤ numBucketsWhp n_max).trans_lt (hM_lt_n.trans hn_lt)
-    | (apply to_true_exists (w := w); refine henv.fbStart_safe ?_; omega)
+    | exact to_true_exists (henv.fbStart_safe (by omega))
     | omega
-    | (rw [heq_crt]
-       dsimp only [mkCsrRt] at *
-       refine (csrScanLoop_spec henv _ _ 0 0 ?_ (Nat.zero_le _)).1
-       omega)
+    | exact (csrScanLoop_spec henv _ _ 0 0 (by omega) (Nat.zero_le _)).1
   )
 
 /-- Shared CSR prefix: splits `u_val` into `(b, q_val)`, reads `(lo, hi, N)`, and scans
@@ -1698,7 +1521,7 @@ private theorem realizes_csrPrefixGen :
     first
     | exact ⟨c, U, V, w, n_max, θ, henv, rfl, hseed⟩
     | (rw [(csrSplitAndBoundsProg_spec (V := V) (u_val := u_val) henv hseed (s := s)).2.1]
-       exact ⟨c, U, V, w, n_max, henv, rfl⟩)
+       exact ⟨c, U, V, w, n_max, base, henv, rfl⟩)
   )
 
 private theorem csrPrefixGenProg_invariant {c U V w n_max base u_val : ℕ}
@@ -1811,7 +1634,7 @@ private theorem csrPrefixGenProg_spec {c U V w n_max base u_val : ℕ} {θ : See
   have hsegb := csr_seg_base_bounds base c U V w n_max
   obtain ⟨hsb_st, hsb_res, hsb_vp⟩ := csrSplitAndBoundsProg_spec (V := V) (u_val := u_val)
     henv hseed (s := s)
-  set M := numBucketsWhp n_max with hM
+  set M := numBucketsWhp n_max
   set b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u_val
   have hb_lt : b < M := feistelBucket_lt _ _ u_val
   have hlo_hi : csr.fbStart b ≤ csr.fbStart (b + 1) := hv.2.1 b hb_lt
@@ -1877,7 +1700,7 @@ the live environment across branches. -/
       if f1 = zero_v then
         if N < nMax then
           let shCnt ← pure (N - hi)
-          let _ ← csrShiftUpLoopProg (((crt, N), zero_v), shCnt)
+          let _ ← csrShiftLoopProg (((crt, (N, one_v)), zero_v), shCnt)
           writePackedGenProg
             ((((crBase crt, crOffQuot crt), (crQuotBits crt, crW crt)), hi), q_val)
           writePackedGenProg
@@ -1899,7 +1722,7 @@ the live environment across branches. -/
         let i₀ ← pure (f1 - one_v)
         if i₀ < N then
           let shCnt ← pure (N - one_v - i₀)
-          let _ ← csrShiftDownLoopProg (((crt, i₀), zero_v), shCnt)
+          let _ ← csrShiftLoopProg (((crt, (i₀, zero_v)), zero_v), shCnt)
           let adjCnt ← pure (M - b)
           let _ ← csrAdjustLoopProg (((crt, (b, one_v)), zero_v), adjCnt)
           pure (zero_v, zero_v)
@@ -1915,37 +1738,31 @@ private theorem realizes_csrStepBody :
       CsrStepBodyPre
       (fun _ _ => 0) := by
   unfold csrStepBodyProg
-  realize [realizes_readPackedGen, realizes_writePackedGen, realizes_csrShiftUpLoop,
-      realizes_csrShiftDownLoop, realizes_csrAdjustLoop]
+  realize [realizes_readPackedGen, realizes_writePackedGen, realizes_csrShiftLoop,
+      realizes_csrAdjustLoop]
   all_goals (
     rcases d with ⟨⟨⟨⟨⟨crt, ok⟩, b, q_val⟩, ⟨lo, hi⟩, N, f1⟩, opTag⟩, v_val⟩
     clear hwords hmem
     dsimp only [CsrStepBodyPre] at h
-    obtain ⟨⟨c, U, V, w₀, n_max, henv, heq_crt⟩, hpre_ok⟩ := h
+    obtain ⟨⟨c, U, V, w₀, n_max, base, henv, rfl⟩, hpre_ok⟩ := h
+    obtain rfl := henv.2.2.1
     have hw := henv.2.1
-    have hw_eq := henv.2.2.1
-    subst hw_eq
     have hn_lt : n_max < 2 ^ w := henv.2.2.2.2.1.trans_lt henv.2.2.2.2.2.1
     have hM_lt_n : numBucketsWhp n_max < n_max := numBuckets_lt_n_max henv
-    dsimp only [crBase, crW, crNMax, crM, crQuotBits, crValBits, crOffQuot, crOffVal] at *
-    have hW_eq : crt.1.1.2 = w := congrArg crW heq_crt
-    have hN_eq : crt.1.2.1 = n_max := congrArg crNMax heq_crt
-    have hM_eq : crt.1.2.2 = numBucketsWhp n_max := congrArg crM heq_crt
-    have hQB_eq : crt.2.1.1.2 = quotBitsWhp U n_max := congrArg crQuotBits heq_crt
-    have hVB_eq : crt.2.1.2.1 = valBits V := congrArg crValBits heq_crt
-    have hOQ_eq : crt.2.2.1 = offQuotWhp c w n_max := congrArg crOffQuot heq_crt
-    have hOV_eq : crt.2.2.2 = offValWhp c U w n_max := congrArg crOffVal heq_crt
-    simp only [hW_eq, hN_eq, hM_eq, hQB_eq, hVB_eq, hOQ_eq, hOV_eq] at *
+    simp only [crBase_mk, crW_mk, crNMax_mk, crM_mk, crQuotBits_mk, crValBits_mk, crOffQuot_mk,
+      crOffVal_mk] at *
     first
     | exact Nat.one_lt_two_pow hw.ne'
     | (obtain ⟨hb_lt, hlo_hi, hhi_N, hN_le, hf1_le⟩ := hpre_ok (by assumption)
        first
        | omega
-       | (apply to_true_exists (w := w); refine henv.val_safe ?_; omega)
-       | (apply to_true_exists (w := w); refine henv.quot_safe ?_; omega)
-       | (rw [heq_crt]; refine csrShiftUpLoop_safe henv (by assumption) _ 0 _ ?_; omega)
-       | (rw [heq_crt]; refine csrShiftDownLoop_safe henv _ 0 _ (fun _ => ?_); omega)
-       | (rw [heq_crt]; refine csrAdjustLoop_safe henv _ 0 _ ?_; omega))
+       | exact to_true_exists (henv.val_safe (by omega))
+       | exact to_true_exists (henv.quot_safe (by omega))
+       | exact csrShiftLoop_safe henv _ 0 _ (fun _ => by
+           simp only [↓reduceIte]; omega)
+       | exact csrShiftLoop_safe henv _ 0 _ (fun _ => by
+           simp only [Nat.zero_ne_one, ↓reduceIte]; omega)
+       | exact csrAdjustLoop_safe henv _ 0 _ (by omega))
   )
 
 /-- Precondition for `csrStepOpGenProg` (`d = (((wp, base), opTag), (u_val, v_val))`). -/
@@ -1973,30 +1790,13 @@ theorem realizes_csrStepOpGen :
     clear hwords hmem
     dsimp only [CsrStepOpPre, CsrPrefixPre, CsrStepBodyPre] at h ⊢
     obtain ⟨c, U, V, w₀, n_max, θ, henv, rfl, hseed⟩ := h
-    have hw_eq := henv.2.2.1
-    subst hw_eq
+    obtain rfl := henv.2.2.1
     first
     | exact ⟨c, U, V, w, n_max, θ, henv, rfl, hseed⟩
     | (obtain ⟨_, hcrt, hok⟩ :=
          csrPrefixGenProg_invariant (V := V) (u_val := u_val) henv hseed (s := s)
-       have hB :
-           ((Memory.spec 0).clientResult s
-             (csrPrefixGenProg ((mkWhpParams c U V w n_max, base), u_val))).1.1.1.1.1.1 = base :=
-         congrArg crBase hcrt
-       have hM :
-           ((Memory.spec 0).clientResult s
-             (csrPrefixGenProg ((mkWhpParams c U V w n_max, base), u_val))).1.1.1.1.2.2 =
-             numBucketsWhp n_max :=
-         congrArg crM hcrt
-       have hN :
-           ((Memory.spec 0).clientResult s
-             (csrPrefixGenProg ((mkWhpParams c U V w n_max, base), u_val))).1.1.1.1.2.1 = n_max :=
-         congrArg crNMax hcrt
-       dsimp only [crBase, crM, crNMax]
-       refine ⟨⟨c, U, V, w, n_max, ?_, ?_⟩, ?_⟩
-       · rw [hB]; exact henv
-       · dsimp only [crBase]; exact hcrt.trans (by rw [hB])
-       · rw [hM, hN]; exact hok)
+       rw [hcrt]
+       exact ⟨⟨c, U, V, w, n_max, base, henv, rfl⟩, hok⟩)
   )
 
 /-- The conclusion of `csrStepOpGenProg_spec`, read off a run that ends in a state representing the
@@ -2017,6 +1817,58 @@ private theorem csr_step_of_run {c U V w n_max base : ℕ} {θ : SeedWhp c U n_m
       ((Memory.spec 0).clientState s prog).mem a = s.mem a) := by
   rw [h.clientState_eq, h.clientResult_eq]
   exact ⟨hseed, hrep, hfr, hres, h.validProg, hout⟩
+
+/-- Run `csrAdjustLoopProg` from a state `s_mid` differing from `s` only inside
+`[offQuot, offPermAct)` and representing `(q', v')`, yielding the adjusted `CsrMemRep` and frame. -/
+private theorem csrAdjust_after_qv {c U V w n_max base b : ℕ} {θ : SeedWhp c U n_max}
+    {csr : CsrState} {s s_mid : Memory.State} {q' v' : ℕ → ℕ}
+    (henv : WhpLargeEnv c U V w n_max w base)
+    (hseed : SeedWhpMemRep base c U w n_max θ s.mem)
+    (hrep : CsrMemRep base c U V w n_max csr s.mem)
+    (hmono : ∀ i j, i ≤ j → j ≤ numBucketsWhp n_max → csr.fbStart i ≤ csr.fbStart j)
+    (hb_le : b ≤ numBucketsWhp n_max) (dec : Bool)
+    (hN_bnd : if dec then csr.fbStart (numBucketsWhp n_max) ≤ n_max
+      else csr.fbStart (numBucketsWhp n_max) < n_max)
+    (hfr_mid : s_mid.frontier = s.frontier)
+    (hqv_mid : ∀ i < n_max,
+      readPacked (base + offQuotWhp c w n_max) (quotBitsWhp U n_max) w s_mid.mem i = q' i ∧
+      readPacked (base + offValWhp c U w n_max) (valBits V) w s_mid.mem i = v' i)
+    (hout_mid : ∀ a, (a < base + offQuotWhp c w n_max ∨ base + offPermAct c U V w n_max ≤ a) →
+      s_mid.mem a = s.mem a) :
+    let prog := csrAdjustLoopProg
+      (((mkCsrRt c U V w n_max base, (b, if dec then 1 else 0)), 0), numBucketsWhp n_max - b)
+    let s_fin := (Memory.spec 0).clientState s_mid prog
+    ValidProg w (base + largeSpaceWhp c U V w n_max) s_mid prog ∧
+    SeedWhpMemRep base c U w n_max θ s_fin.mem ∧
+    CsrMemRep base c U V w n_max
+      ⟨csrAdjustStarts b dec (numBucketsWhp n_max - b) csr.fbStart, q', v'⟩ s_fin.mem ∧
+    s_fin.frontier = s.frontier ∧
+    (∀ a, (a < base ∨ base + largeSpaceWhp c U V w n_max ≤ a) → s_fin.mem a = s.mem a) := by
+  have hw := henv.2.1
+  have hseg := csr_seg_disjoint c U V w n_max
+  have hpa : offPermAct c U V w n_max =
+      offValWhp c U w n_max + packedWords n_max (valBits V) w := rfl
+  have hadj := csrAdjustLoop_spec (b := b) (dec := dec) henv (numBucketsWhp n_max - b) 0
+    csr.fbStart s_mid (by omega)
+    (fun x hx => by
+      cases dec <;> simp only [Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte] at hN_bnd ⊢
+      · exact ⟨False.elim, fun _ => (hmono x _ hx le_rfl).trans_lt hN_bnd⟩
+      · exact ⟨fun _ => (hmono x _ hx le_rfl).trans hN_bnd, False.elim⟩)
+    (fun x hx => (readPacked_congr hw (hidx := Nat.lt_succ_of_le hx) fun a ⟨ha1, _⟩ =>
+      hout_mid a (.inr (by omega))).trans (hrep.2.1 x hx))
+  simp only [Nat.zero_add] at hadj
+  have hagree : ∀ a, (a < base + offQuotWhp c w n_max ∨
+      base + offFbStart c U V w n_max +
+        packedWords (numBucketsWhp n_max + 1) (globalPtrBits n_max) w ≤ a) →
+      ((Memory.spec 0).clientState s_mid (csrAdjustLoopProg
+        (((mkCsrRt c U V w n_max base, (b, if dec then 1 else 0)), 0),
+          numBucketsWhp n_max - b))).mem a = s.mem a :=
+    fun a ha => (hadj.2.2.2.2 a (by omega)).trans (hout_mid a (by omega))
+  exact ⟨hadj.2.2.1,
+    SeedWhpMemRep.congr_hash hw (fun a _ ha2 => (hagree a (.inl ha2)).symm) hseed,
+    ⟨(hagree _ (.inl (by dsimp only [hdrMode]; omega))).trans hrep.1, hadj.2.2.2.1,
+      csr_qv_congr hw hqv_mid fun a ha => hadj.2.2.2.2 a (.inl ha)⟩,
+    hadj.2.1.trans hfr_mid, fun a ha => hagree a (by omega)⟩
 
 theorem csrStepOpGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max}
     {csr : CsrState} {dict : Dictionary.State U} {s : Memory.State}
@@ -2040,23 +1892,11 @@ theorem csrStepOpGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max
   have hvb := valBits_le_w henv.2.2.2.2.2.2.1
   have hseg := csr_seg_disjoint c U V w n_max
   have hsegb := csr_seg_base_bounds base c U V w n_max
-  have hpa : offPermAct c U V w n_max =
-      offValWhp c U w n_max + packedWords n_max (valBits V) w := rfl
-  set M := numBucketsWhp n_max with hM
+  set M := numBucketsWhp n_max
   set h1 := bktHash c U n_max θ.1
   set crt := mkCsrRt c U V w n_max base
   have hmono := fbStart_mono_of_adj hv.2.1
   have hN_le : csr.fbStart M ≤ n_max := hv.2.2.1
-  -- A run that changes memory only in the quotient, value and bucket-start arrays keeps the seed,
-  -- the mode header and everything outside the large region.
-  have hframe {mem' : ℕ → ℕ} (hagree : ∀ a, (a < base + offQuotWhp c w n_max ∨
-      base + offFbStart c U V w n_max + packedWords (M + 1) (globalPtrBits n_max) w ≤ a) →
-        mem' a = s.mem a) :
-      SeedWhpMemRep base c U w n_max θ mem' ∧ mem' (base + hdrMode) = 2 ∧
-      (∀ a, (a < base ∨ base + largeSpaceWhp c U V w n_max ≤ a) → mem' a = s.mem a) :=
-    ⟨SeedWhpMemRep.congr_hash hw (fun a _ ha2 => (hagree a (.inl ha2)).symm) hseed,
-      (hagree _ (.inl (by dsimp only [hdrMode]; omega))).trans hrep.1,
-      fun a ha => hagree a (by omega)⟩
   dsimp only
   rcases op with u | ⟨u, v⟩ | u <;> dsimp only [encodeOpWhp, csrStepOp] <;>
     unfold csrStepOpGenProg csrStepBodyProg <;>
@@ -2090,23 +1930,17 @@ theorem csrStepOpGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max
         · have hnone : dict u = none := (csrQuery_spec hv u).symm.trans (ite_eq_left hf0)
           rw [hnone] at hsome; cases hsome
       have hhi_lt : hi < n_max := hhi_N.trans_lt hN_lt
-      have hsu := csrShiftUpLoop_spec henv hN_lt (N - hi) 0 csr.qArr csr.vArr s (by omega) hrep.2.2
-      rw [Nat.zero_add] at hsu
-      set s_su := (Memory.spec 0).clientState s (csrShiftUpLoopProg (((crt, N), 0), N - hi))
+      have hsu := csrShiftLoop_spec (anchor := N) (up := true) henv (N - hi) 0 csr.qArr csr.vArr s
+        (fun _ => ⟨by omega, hN_lt⟩) hrep.2.2
+      simp only [Nat.zero_add, ↓reduceIte] at hsu
+      set s_su := (Memory.spec 0).clientState s (csrShiftLoopProg (((crt, (N, 1)), 0), N - hi))
       obtain ⟨hqv_wv, hout_wv⟩ := csr_qv_write (x := q_val) (y := v) hw hsu.2.2.2.1 hhi_lt
         (quot_lt_two_pow_quotBits hnU u.isLt) (val_lt_two_pow_valBits hv_lt)
       set s_wv : Memory.State :=
         { mem := csrQVWrite base c U V w n_max s_su.mem hi q_val v, frontier := s_su.frontier }
-      have hadj := csrAdjustLoop_spec (b := b) (dec := false) henv (M - b) 0 csr.fbStart s_wv
-        (by omega)
-        (fun x hx => ⟨fun h => Bool.noConfusion h, fun _ => (hmono x M hx le_rfl).trans_lt hN_lt⟩)
-        (fun x hx => (readPacked_congr hw (hidx := (by omega : x < M + 1)) fun a ⟨ha1, ha2⟩ =>
-          (hout_wv a (.inr (by omega))).trans (hsu.2.2.2.2 a (.inr (by omega)))).trans
-            (hrep.2.1 x hx))
-      simp only [Nat.zero_add, Bool.false_eq_true, ↓reduceIte, ← hM] at hadj
-      set s_fin := (Memory.spec 0).clientState s_wv (csrAdjustLoopProg (((crt, (b, 0)), 0), M - b))
-      have hfin := hframe (mem' := s_fin.mem) fun a ha =>
-        ((hadj.2.2.2.2 a (by omega)).trans (hout_wv a (by omega))).trans (hsu.2.2.2.2 a (by omega))
+      obtain ⟨hadj_vp, hseed_fin, hrep_fin, hfr_fin, hout_fin⟩ := csrAdjust_after_qv henv hseed hrep
+        hmono hb_lt.le false hN_lt (s_mid := s_wv) hsu.2.1 hqv_wv
+        fun a ha => (hout_wv a ha).trans (hsu.2.2.2.2 a ha)
       have hcsr_eq : csrInsert M csr b q_val v =
           ⟨csrAdjustStarts b false (M - b) csr.fbStart,
            Function.update (csrShiftUp N (N - hi) (csr.qArr, csr.vArr)).1 hi q_val,
@@ -2118,27 +1952,28 @@ theorem csrStepOpGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max
         ((CostBoundedStep.writePackedGen hw
           ((Nat.sub_le _ _).trans (keyBits_le_w henv.2.2.2.2.2.1)) hhi_lt hsegb.1).bind
         ((CostBoundedStep.writePackedGen hw hvb hhi_lt hsegb.2.1).bind
-        ((CostBoundedStep.of_validProg hadj.2.2.1).bind (.pure _ _)))))))))
-        hfin.1 ⟨hfin.2.1, hadj.2.2.2.1, csr_qv_congr hw hqv_wv fun a ha => hadj.2.2.2.2 a (.inl ha)⟩
-        (hadj.2.1.trans hsu.2.1) hfin.2.2 rfl
+        ((CostBoundedStep.of_validProg hadj_vp).bind (.pure _ _)))))))))
+        hseed_fin hrep_fin hfr_fin hout_fin rfl
     · obtain ⟨_, hlt_hi⟩ := csrScanRange_lt_of_ne_zero _ hf0
       have hidx : f1 - 1 < n_max := by omega
-      have hfin := hframe (mem' := writePacked (base + offValWhp c U w n_max) (valBits V) w s.mem
-        (f1 - 1) v) fun a ha => writePacked_outside hw _ hidx _ (by omega)
+      have hout : ∀ a, (a < base + offValWhp c U w n_max ∨
+          base + offValWhp c U w n_max + packedWords n_max (valBits V) w ≤ a) →
+          writePacked (base + offValWhp c U w n_max) (valBits V) w s.mem (f1 - 1) v a = s.mem a :=
+        fun a ha => writePacked_outside hw _ hidx _ (by omega)
       have hcsr_eq : csrInsert M csr b q_val v =
           { csr with vArr := Function.update csr.vArr (f1 - 1) v } := by
         unfold csrInsert; simp [hi, f1, hf0]
       rw [hcsr_eq]
       exact csr_step_of_run (hpre.bind (.if_pos rfl (.if_neg hf0
         ((CostBoundedStep.writePackedGen hw hvb hidx hsegb.2.1).bind (.pure _ _)))))
-        hfin.1
-        ⟨hfin.2.1, fun x hx =>
+        (SeedWhpMemRep.congr_hash hw (fun a _ ha2 => (hout a (.inl (by omega))).symm) hseed)
+        ⟨(hout _ (.inl (by dsimp only [hdrMode]; omega))).trans hrep.1, fun x hx =>
           (readPacked_writePacked_disjoint hw (by omega : x < M + 1) hidx (by omega)).trans
             (hrep.2.1 x hx),
           fun i hi_n => ⟨(readPacked_writePacked_disjoint hw hi_n hidx (by omega)).trans
             (hrep.2.2 i hi_n).1,
             readPacked_writePacked_update hw (val_lt_two_pow_valBits hv_lt) (hrep.2.2 i hi_n).2⟩⟩
-        rfl hfin.2.2 rfl
+        rfl (fun a ha => hout a (by omega)) rfl
   · by_cases hf0 : f1 = 0
     · have hcsr_eq : csrDelete M csr b q_val = csr := by
         unfold csrDelete; simp [hi, f1, hf0]
@@ -2148,19 +1983,11 @@ theorem csrStepOpGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max
     · obtain ⟨_, hlt_hi⟩ := csrScanRange_lt_of_ne_zero _ hf0
       set i₀ := f1 - 1
       have hi₀_lt_N : i₀ < N := by omega
-      have hsd := csrShiftDownLoop_spec (i₀ := i₀) henv (N - 1 - i₀) 0 csr.qArr csr.vArr s
-        (by omega) (fun _ => by omega) hrep.2.2
-      rw [Nat.zero_add] at hsd
-      set s_sd := (Memory.spec 0).clientState s (csrShiftDownLoopProg (((crt, i₀), 0), N - 1 - i₀))
-      have hadj := csrAdjustLoop_spec (b := b) (dec := true) henv (M - b) 0 csr.fbStart s_sd
-        (by omega)
-        (fun x hx => ⟨fun _ => (hmono x M hx le_rfl).trans hN_le, fun h => Bool.noConfusion h⟩)
-        (fun x hx => (readPacked_congr hw (hidx := (by omega : x < M + 1))
-          fun a ⟨ha1, ha2⟩ => hsd.2.2.2.2 a (.inr (by omega))).trans (hrep.2.1 x hx))
-      simp only [Nat.zero_add, ↓reduceIte, ← hM] at hadj
-      set s_fin := (Memory.spec 0).clientState s_sd (csrAdjustLoopProg (((crt, (b, 1)), 0), M - b))
-      have hfin := hframe (mem' := s_fin.mem) fun a ha => by
-        rw [hadj.2.2.2.2 a (by omega), hsd.2.2.2.2 a (by omega)]
+      have hsd := csrShiftLoop_spec (anchor := i₀) (up := false) henv (N - 1 - i₀) 0 csr.qArr
+        csr.vArr s (fun _ => by simp only [Bool.false_eq_true, ↓reduceIte]; omega) hrep.2.2
+      simp only [Nat.zero_add, Bool.false_eq_true, ↓reduceIte] at hsd
+      obtain ⟨hadj_vp, hseed_fin, hrep_fin, hfr_fin, hout_fin⟩ := csrAdjust_after_qv henv hseed hrep
+        hmono hb_lt.le true hN_le hsd.2.1 hsd.2.2.2.1 hsd.2.2.2.2
       have hcsr_eq : csrDelete M csr b q_val =
           ⟨csrAdjustStarts b true (M - b) csr.fbStart,
            (csrShiftDown i₀ (N - 1 - i₀) (csr.qArr, csr.vArr)).1,
@@ -2169,10 +1996,8 @@ theorem csrStepOpGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max
       rw [hcsr_eq]
       exact csr_step_of_run (hpre.bind (.if_pos rfl (.if_neg hf0 (.if_pos hi₀_lt_N
         ((CostBoundedStep.of_validProg hsd.2.2.1).bind
-        ((CostBoundedStep.of_validProg hadj.2.2.1).bind (.pure _ _)))))))
-        hfin.1
-        ⟨hfin.2.1, hadj.2.2.2.1, csr_qv_congr hw hsd.2.2.2.1 fun a ha => hadj.2.2.2.2 a (.inl ha)⟩
-        (hadj.2.1.trans hsd.2.1) hfin.2.2 rfl
+        ((CostBoundedStep.of_validProg hadj_vp).bind (.pure _ _)))))))
+        hseed_fin hrep_fin hfr_fin hout_fin rfl
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 

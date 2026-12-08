@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeChild
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeRecovery
+import CslibFrontier.Foundations.Data.List.OfFn
 import Mathlib.Data.List.GetD
 
 /-!
@@ -60,12 +61,6 @@ open ContractionSchedule (nodePrecision)
 theorem toNat_node_add (a k : ℕ) : (node a k + 2 ^ a).toNat = k := by
   rw [node, sub_add_cancel, Int.toNat_natCast]
 
-/-- A product over a range as a list is a product over `Fin`. -/
-theorem prod_map_range {M : Type*} [CommMonoid M] (F : ℕ → M) (n : ℕ) :
-    ((List.range n).map F).prod = ∏ g : Fin n, F g := by
-  rw [← List.map_coe_finRange_eq_range, List.map_map, ← List.ofFn_eq_map, List.prod_ofFn]
-  rfl
-
 variable {T : Type} {fl : List ℕ}
   (hirr : Irreducible ((monicOf fl).map (Int.castRingHom (ZMod 2))))
   {D : DescribedNetwork (VertexDesc T)} {r : ℕ} (hD : D.IsRowsFirstBipartite r)
@@ -92,7 +87,8 @@ theorem val_recover_eq_contraction {a u h p Δ : ℕ} (hu : 1 ≤ u) (huM : u �
       val (nodePrecision p h a D.numEdges (padicValInt 2 (node a k))) fl
           ((W.getD k []).getD i []) =
         ((BudgetTuples.budgetTuples
-            (modeWeights (nativeParentPacking r a D).2.1 (2 ^ (padicValInt 2 (node a k) + 1))
+            (modeWeights (packingNumPackets (nativeParentPacking r a D))
+              (2 ^ (padicValInt 2 (node a k) + 1))
               (nodePrecision p h a D.numEdges (padicValInt 2 (node a k))))
             (nodePrecision p h a D.numEdges (padicValInt 2 (node a k)))).map fun β =>
           ((List.range 64).map fun g =>
@@ -105,7 +101,7 @@ theorem val_recover_eq_contraction {a u h p Δ : ℕ} (hu : 1 ≤ u) (huM : u �
       D.contraction fun d bs => val p fl (d.entry ev bs) := by
   have hB := AdjoinRoot.algebraMap_mem_integer_padicValuation (monic_monicOf fl) hirr
   have hcard : Fintype.card (Fin D.numEdges) = D.numEdges := Fintype.card_fin _
-  have hpk1 : (nativeParentPacking r a D).2.1 = (parentPacking hD a).numPackets := by
+  have hpk1 : packingNumPackets (nativeParentPacking r a D) = (parentPacking hD a).numPackets := by
     rw [nativeParentPacking_eq hD hK]
   -- The points and the values over `O`: the lifts of the native lists.
   let ζ : Fin ζl.length → RingO hirr := fun i => liftO hirr (ζl.getD i [])
@@ -136,7 +132,7 @@ theorem val_recover_eq_contraction {a u h p Δ : ℕ} (hu : 1 ≤ u) (huM : u �
         (fun Z => Nat.succ_pos _), map_modeList_weight, hpk1]
     refine congrArg List.sum (List.map_congr_left fun β _ => ?_)
     simp only [Function.comp_apply]
-    rw [map_list_prod, List.map_map, prod_map_range]
+    rw [map_list_prod, List.map_map, List.prod_map_range]
     refine Fintype.prod_congr _ _ fun g => ?_
     simp only [Function.comp_apply]
     rw [DescribedNetwork.map_contraction]

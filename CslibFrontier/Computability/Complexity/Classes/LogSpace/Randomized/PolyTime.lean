@@ -128,7 +128,7 @@ theorem computableInPolyTime_viewCoinStep (machine : MultiTapePTM k Bool State) 
   change ComputableInPolyTime
     (fun finite => branch (finite.state, finite.inputSymbol, finite.workTapeSymbols) finite) _ _
   refine ComputableInPolyTime.finite_cases
-    (tagEncoding := encPair (encFinite _) (encPair (encFinEnum _) (encFinEnum _)))
+    (tagEncoding := encProd (encFinite _) (encProd (encFinEnum _) (encFinEnum _)))
     (ComputableInPolyTime.finiteCfg_state.prod
       (ComputableInPolyTime.finiteCfg_inputSymbol.prod
         ComputableInPolyTime.finiteCfg_workTapeSymbols))
@@ -198,14 +198,14 @@ open scoped Classical in
 @[local fun_prop]
 private theorem computableInPolyTime_lookupCount [Finite State] :
     ComputableInPolyTime (fun p : List (FiniteCfg k Bool State × ℕ) × FiniteCfg k Bool State =>
-      lookupCount p.1 p.2) (encPair (encList (encPair encFiniteCfg encNat)) encFiniteCfg)
+      lookupCount p.1 p.2) (encProd (encList (encProd encFiniteCfg encNat)) encFiniteCfg)
       encNat := by
   fun_prop [lookupCount]
 
 /-- A round of evaluation is polynomial-time. -/
 private theorem computableInPolyTime_countRound [Finite State] (M : MultiTapePTM k Bool State) :
-    ComputableInPolyTime (countRound M) (encList (encPair encFiniteCfg encNat))
-      (encList (encPair encFiniteCfg encNat)) := by
+    ComputableInPolyTime (countRound M) (encList (encProd encFiniteCfg encNat))
+      (encList (encProd encFiniteCfg encNat)) := by
   fun_prop [countRound]
 
 open scoped Classical in
@@ -245,7 +245,7 @@ theorem computableInPolyTime_acceptCoins [Finite State] {α : Type} {enc : α �
       (ComputableInPolyTime.const 0)
   have htable0 : ComputableInPolyTime
       (fun a => (views a).map fun view => (view, M.viewAcceptCount 0 view)) enc
-      (encList (encPair encFiniteCfg encNat)) :=
+      (encList (encProd encFiniteCfg encNat)) :=
     ComputableInPolyTime.mapWithInput hsearch
       ((ComputableInPolyTime.snd _ _).prod (hcount0.comp (ComputableInPolyTime.snd _ _)))
   -- every table has polynomially many entries of polynomial length
@@ -257,7 +257,7 @@ theorem computableInPolyTime_acceptCoins [Finite State] {α : Type} {enc : α �
   have hbound : PolyBounded (fun a => (enc a).length) bound := by
     simp only [bound, viewBound, polyClock, MultiTapeNTM.viewLengthBound, Nat.log2_eq_log_two]
     growth_poly
-  have hstates (a : α) (i : ℕ) (hi : i ≤ T a) : (encList (encPair encFiniteCfg encNat)
+  have hstates (a : α) (i : ℕ) (hi : i ≤ T a) : (encList (encProd encFiniteCfg encNat)
       ((countRound M)^[i] ((views a).map fun view => (view, M.viewAcceptCount 0 view)))).length
         ≤ bound a := by
     rw [countRound_iterate M (hclosed a)]
@@ -267,12 +267,12 @@ theorem computableInPolyTime_acceptCoins [Finite State] {α : Type} {enc : α �
         rw [List.length_map]
         exact Nat.mul_le_mul_right _ ((MultiTapeNTM.length_le_of_nodup_reachable (hs a)
           (Cslib.Reachability.nodup_search _ _) hreach).trans
-          (MultiTapeNTM.two_pow_coreLengthBound_log_le k State c _)))
+          (MultiTapeNTM.viewCountBound_log_le_polyClock k State c _)))
     obtain ⟨view, hview, rfl⟩ := List.mem_map.mp hentry
     have hv := MultiTapeNTM.length_encFiniteCfg_le (hs a) (hreach view hview)
     have hn : (encNat (M.viewAcceptCount i view)).length ≤ i + 1 := by
       simpa only [Nat.log2_two_pow] using length_encNat_le_log2 (viewAcceptCount_le i view)
-    rw [length_encPair]
+    rw [length_encProd]
     dsimp only [viewBound]; omega
   simpa only [Function.comp_def, ← hvalue, table] using computableInPolyTime_lookupCount.comp
     ((ComputableInPolyTime.iterate hT htable0 (computableInPolyTime_countRound M) hbound

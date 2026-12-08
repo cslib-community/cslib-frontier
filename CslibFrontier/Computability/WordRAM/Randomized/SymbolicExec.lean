@@ -112,23 +112,14 @@ private theorem execRand_rand_seq {dst src : Fin r} {x : Data r} {a : ℕ} {c₂
   refine congrArg (ProbComp.unifFin a >>= ·) (funext fun k => ?_)
   simp only [m₂', Data.set_regs, Function.update_self, k.isLt, ↓reduceDIte]
 
-private theorem execRand_seq_inv {w : ℕ} {c₁ c₂ : Code B r} {x : Data r}
-    {m : ProbComp (Data r × ℕ)} (h : ExecRand w (.seq c₁ c₂) x m) :
-    ∃ (m₁ : ProbComp (Data r × ℕ)) (m₂ : Data r → ProbComp (Data r × ℕ)),
-      ExecRand w c₁ x m₁ ∧
-      (∀ z ∈ m₁.support, ExecRand w c₂ z.1 (m₂ z.1)) ∧
-      m = (do let z₁ ← m₁; let z₂ ← m₂ z₁.1; pure (z₂.1, z₁.2 + z₂.2)) := by
-  cases h with
-  | seq h₁ h₂ => exact ⟨_, _, h₁, h₂, rfl⟩
-
 private theorem execRand_seq_assoc {c₁ c₂ c₃ : Code B r} {x : Data r} {m : ProbComp (Data r × ℕ)}
     (h : ExecRand w (.seq c₁ (.seq c₂ c₃)) x m) :
     ExecRand w (.seq (.seq c₁ c₂) c₃) x m := by
-  obtain ⟨m₁, m₂₃, h₁, h₂₃, rfl⟩ := execRand_seq_inv h
+  obtain ⟨m₁, m₂₃, h₁, h₂₃, rfl⟩ := Cslib.Program.ExecRand.seq_inv h
   have h₂ : ∀ z₁ ∈ m₁.support, ExecRand w c₂ z₁.1 (codeComp w c₂ z₁.1) := by
     intro z₁ hz₁
-    obtain ⟨m₂, _, hc₂, _, _⟩ := execRand_seq_inv (h₂₃ z₁ hz₁)
-    rwa [hc₂.codeComp_eq]
+    obtain ⟨m₂, _, hc₂, _, _⟩ := Cslib.Program.ExecRand.seq_inv (h₂₃ z₁ hz₁)
+    rwa [ExecRand.codeComp_eq hc₂]
   have h₁₂ := ExecRand.seq h₁ h₂
   have h₃ : ∀ z ∈ (do
         let z₁ ← m₁
@@ -137,18 +128,18 @@ private theorem execRand_seq_assoc {c₁ c₂ c₃ : Code B r} {x : Data r} {m :
       ExecRand w c₃ z.1 (codeComp w c₃ z.1) := by
     intro z hz
     supp_cases hz with ⟨z₁, hz₁, z₂, hz₂, rfl⟩
-    obtain ⟨m₂, m₃, hc₂, hc₃, _⟩ := execRand_seq_inv (h₂₃ z₁ hz₁)
-    rw [hc₂.codeComp_eq] at hz₂
+    obtain ⟨m₂, m₃, hc₂, hc₃, _⟩ := Cslib.Program.ExecRand.seq_inv (h₂₃ z₁ hz₁)
+    rw [ExecRand.codeComp_eq hc₂] at hz₂
     have hc := hc₃ z₂ hz₂
-    rwa [hc.codeComp_eq]
+    rwa [ExecRand.codeComp_eq hc]
   have hres := ExecRand.seq h₁₂ h₃
   refine execRand_congr_eq hres ?_
   simp only [bind_assoc, pure_bind]
   refine OracleComp.bind_congr_on_support fun z₁ hz₁ => ?_
-  obtain ⟨m₂, m₃, hc₂, hc₃, hm₂₃⟩ := execRand_seq_inv (h₂₃ z₁ hz₁)
-  rw [hm₂₃, hc₂.codeComp_eq, bind_assoc]
+  obtain ⟨m₂, m₃, hc₂, hc₃, hm₂₃⟩ := Cslib.Program.ExecRand.seq_inv (h₂₃ z₁ hz₁)
+  rw [hm₂₃, ExecRand.codeComp_eq hc₂, bind_assoc]
   refine OracleComp.bind_congr_on_support fun z₂ hz₂ => ?_
-  rw [(hc₃ z₂ hz₂).codeComp_eq, bind_assoc]
+  rw [ExecRand.codeComp_eq (hc₃ z₂ hz₂), bind_assoc]
   refine OracleComp.bind_congr_on_support fun z₃ _ => ?_
   simp only [pure_bind, Nat.add_assoc]
 
@@ -217,7 +208,7 @@ theorem of_exec (h : Exec w c x y n) (hQ : Q (pure (y, n))) : WP.Rand w c x Q :=
 /-- Lift a deterministic `WP.Exact` specification into `WP.Rand`. -/
 theorem of_wp_exact (h : WP.Exact w c x fun y n => Q (pure (y, n))) : WP.Rand w c x Q :=
   let ⟨y, n, he, hQ⟩ := h
-  ⟨pure (y, n), he.execRand, hQ⟩
+  ⟨pure (y, n), Exec.execRand he, hQ⟩
 
 /-- Continue from a renamed `ExecRand` execution at a leaf `c.rename f`. -/
 theorem of_execRand_rename {f : Fin r → Fin r'} (hf : f.Injective)
@@ -239,7 +230,7 @@ theorem seq_exact (h : WP.Exact w c₁ x fun y n₁ =>
     WP.Rand w c₂ y fun m₂ => Q ((fun z => (z.1, n₁ + z.2)) <$> m₂)) :
     WP.Rand w (.seq c₁ c₂) x Q :=
   let ⟨_, _, he₁, _, he₂, hQ⟩ := h
-  ⟨_, he₁.seqRand he₂, hQ⟩
+  ⟨_, Exec.seqRand he₁ he₂, hQ⟩
 
 /-- Consume a proved deterministic `Exec` contract at the head of `.seq c₁ c₂`. -/
 theorem seq_of_exec (h₁ : Exec w c₁ x y n)
@@ -676,12 +667,15 @@ private meta def stepBranch (cfg : WP.Exec.Config) (g : MVarId) (rule : Name)
       let (_, gneg) ← (← WP.Exec.premiseGoal hneg (tag ++ `neg)).intro `hc
       return (← walkCont gpos) ++ (← walkCont gneg)
 
-private meta partial def isKnownDetOp (code : Expr) : MetaM Bool := do
+private meta partial def isKnownDetCode (code : Expr) : MetaM Bool := do
   let code ← whnfR code
   match code.getAppFn.constName? with
-  | some ``Code.op => return (← WP.Exec.opRule? (code.getArg! 2)).isSome
-  | some ``Code.seq =>
-    return (← isKnownDetOp (code.getArg! 2)) && (← isKnownDetOp (code.getArg! 3))
+  | some ``Cslib.Program.Code.skip => return true
+  | some ``Cslib.Program.Code.op =>
+    let some o ← WP.Exec.dataOp? (code.getArg! 2) | return false
+    return (← WP.Exec.opRule? o).isSome
+  | some ``Cslib.Program.Code.seq =>
+    return (← isKnownDetCode (code.getArg! 2)) && (← isKnownDetCode (code.getArg! 3))
   | _ => return false
 
 private meta def stepRandLeaf (cfg : WP.Exec.Config) (g : MVarId) (rule : Name) :
@@ -785,11 +779,11 @@ private meta partial def walk (cfg : WP.Exec.Config) (g : MVarId) : TacticM (Arr
   let code ← whnfR (tgt.getArg! 3)
   let tag ← g.getTag
   match code.getAppFn.constName? with
-  | some ``Code.seq =>
+  | some ``Cslib.Program.Code.seq =>
     let c1 ← whnfR (code.getArg! 2)
     let c2 := code.getArg! 3
     match c1.getAppFn.constName? with
-    | some ``Code.seq =>
+    | some ``Cslib.Program.Code.seq =>
       match kind with
       | .rand =>
         let args ← WP.Exec.applyRule cfg g ``WP.Rand.seq_assoc
@@ -802,7 +796,7 @@ private meta partial def walk (cfg : WP.Exec.Config) (g : MVarId) : TacticM (Arr
           | throwError "wram_rand_exec: missing `h` in `seq_assoc`"
         walk cfg (← WP.Exec.premiseGoal h tag)
       | .dist =>
-        unless ← isKnownDetOp c1 do return #[g]
+        unless ← isKnownDetCode c1 do return #[g]
         let args ← WP.Exec.applyRule cfg g ``WP.Dist.seq_wp
         let some h := args.find? (·.1 == `h) |>.map (·.2)
           | throwError "wram_rand_exec: missing `h` in `WP.Dist.seq_wp`"
@@ -811,48 +805,50 @@ private meta partial def walk (cfg : WP.Exec.Config) (g : MVarId) : TacticM (Arr
         for g' in gs do
           out := out ++ (← walk cfg g')
         return out
-    | some ``Code.op =>
-      if (← WP.Exec.opRule? (c1.getArg! 2)).isNone then return #[g]
-      let seqRule := match kind with
-        | .rand => ``WP.Rand.seq_exact
-        | .randWithin => ``WP.RandWithin.seq_wp
-        | .dist => ``WP.Dist.seq_wp
-      let args ← WP.Exec.applyRule cfg g seqRule
-      let some h := args.find? (·.1 == `h) |>.map (·.2)
-        | throwError "wram_rand_exec: missing `h` in `{seqRule}`"
-      let gs ← WP.Exec.walk cfg (← WP.Exec.premiseGoal h tag)
-      let mut out : Array MVarId := #[]
-      for g' in gs do
-        out := out ++ (← walk cfg g')
-      return out
-    | some ``Code.rand =>
-      match kind with
-      | .rand =>
-        if ← isKnownDetOp c2 then
-          if let some out ← trySeqRandDet cfg g then
-            return out
-        stepSeqRandWP cfg g ``WP.Rand.seq_rand (walk cfg)
-      | .randWithin =>
-        stepSeqRandWP cfg g ``WP.RandWithin.seq_rand (walk cfg)
-      | .dist => return #[g]
+    | some ``Cslib.Program.Code.op | some ``Cslib.Program.Code.skip =>
+      if ← isKnownDetCode c1 then
+        let seqRule := match kind with
+          | .rand => ``WP.Rand.seq_exact
+          | .randWithin => ``WP.RandWithin.seq_wp
+          | .dist => ``WP.Dist.seq_wp
+        let args ← WP.Exec.applyRule cfg g seqRule
+        let some h := args.find? (·.1 == `h) |>.map (·.2)
+          | throwError "wram_rand_exec: missing `h` in `{seqRule}`"
+        let gs ← WP.Exec.walk cfg (← WP.Exec.premiseGoal h tag)
+        let mut out : Array MVarId := #[]
+        for g' in gs do
+          out := out ++ (← walk cfg g')
+        return out
+      else if (← whnfR (c1.getArg! 2)).isAppOfArity ``Sum.inr 3 then
+        match kind with
+        | .rand =>
+          if ← isKnownDetCode c2 then
+            if let some out ← trySeqRandDet cfg g then
+              return out
+          stepSeqRandWP cfg g ``WP.Rand.seq_rand (walk cfg)
+        | .randWithin =>
+          stepSeqRandWP cfg g ``WP.RandWithin.seq_rand (walk cfg)
+        | .dist => return #[g]
+      else return #[g]
     | _ => return #[g]
-  | some ``Code.op =>
-    if (← WP.Exec.opRule? (code.getArg! 2)).isNone then return #[g]
-    let leafRule := match kind with
-      | .rand => ``WP.Rand.of_wp_exact
-      | .randWithin => ``WP.RandWithin.of_wp
-      | .dist => ``WP.Dist.of_wp
-    let args ← WP.Exec.applyRule cfg g leafRule
-    let some h := args.find? (·.1 == `h) |>.map (·.2)
-      | throwError "wram_rand_exec: missing `h` in `{leafRule}`"
-    WP.Exec.walk cfg (← WP.Exec.premiseGoal h tag)
-  | some ``Code.rand =>
-    let randRule := match kind with
-      | .rand => ``WP.Rand.rand
-      | .randWithin => ``WP.RandWithin.rand
-      | .dist => ``WP.Dist.rand
-    stepRandLeaf cfg g randRule
-  | some ``Code.branch =>
+  | some ``Cslib.Program.Code.op | some ``Cslib.Program.Code.skip =>
+    if ← isKnownDetCode code then
+      let leafRule := match kind with
+        | .rand => ``WP.Rand.of_wp_exact
+        | .randWithin => ``WP.RandWithin.of_wp
+        | .dist => ``WP.Dist.of_wp
+      let args ← WP.Exec.applyRule cfg g leafRule
+      let some h := args.find? (·.1 == `h) |>.map (·.2)
+        | throwError "wram_rand_exec: missing `h` in `{leafRule}`"
+      WP.Exec.walk cfg (← WP.Exec.premiseGoal h tag)
+    else if (← whnfR (code.getArg! 2)).isAppOfArity ``Sum.inr 3 then
+      let randRule := match kind with
+        | .rand => ``WP.Rand.rand
+        | .randWithin => ``WP.RandWithin.rand
+        | .dist => ``WP.Dist.rand
+      stepRandLeaf cfg g randRule
+    else return #[g]
+  | some ``Cslib.Program.Code.branch =>
     let condName := (code.getArg! 2).getAppFn.constName?
     match kind, condName with
     | .rand, some ``Cond.lt => stepBranch cfg g ``WP.Rand.branch_lt (walk cfg)

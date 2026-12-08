@@ -99,14 +99,14 @@ theorem computableInPolyTime_innerProductTerm {α : Type} {enc : α ↪ List Boo
 /-- The full constructor is uniform in unary count and width. -/
 theorem computableInPolyTime_innerProduct :
     ComputableInPolyTime (fun p : ℕ × ℕ => (innerProduct p.1 p.2).code)
-      (encPair encUnary encUnary) encCode := by
+      (encProd encUnary encUnary) encCode := by
   unfold innerProduct
-  have hk : ComputableInPolyTime (fun p : ℕ × ℕ => p.1) (encPair encUnary encUnary) encNat :=
+  have hk : ComputableInPolyTime (fun p : ℕ × ℕ => p.1) (encProd encUnary encUnary) encNat :=
     unary_to_binary.comp (fst encUnary encUnary)
-  have hw : ComputableInPolyTime (fun p : ℕ × ℕ => p.2) (encPair encUnary encUnary) encNat :=
+  have hw : ComputableInPolyTime (fun p : ℕ × ℕ => p.2) (encProd encUnary encUnary) encNat :=
     unary_to_binary.comp (snd encUnary encUnary)
   refine computableInPolyTime_sumPairs (by fun_prop) (snd encUnary encUnary) ?_
-  let encQ := Circuit.encWithFinUnary (encPair encUnary encUnary) Prod.fst
+  let encQ := Circuit.encWithFinUnary (encProd encUnary encUnary) Prod.fst
   have hqk := hk.comp (Circuit.computableInPolyTime_withFinUnary_fst (id' (encIn := encQ)))
   have hqw := (snd encUnary encUnary).comp
     (Circuit.computableInPolyTime_withFinUnary_fst (id' (encIn := encQ)))

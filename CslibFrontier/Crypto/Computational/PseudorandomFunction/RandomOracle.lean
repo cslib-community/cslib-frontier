@@ -57,7 +57,7 @@ construct the exponentially large eager table; the entire adaptive interaction i
 theorem isPPT_prfIdealGame {adversary : OracleDistinguisher}
     (hadversary : IsOraclePPT encBool adversary) :
     IsPPT encBool (fun n _ => prfIdealGame id id adversary n) := by
-  have hrun := isPPTOn_runState_cachedSamplerOracle (input := encPair encUnary encBits)
+  have hrun := isPPTOn_runState_cachedSamplerOracle (input := encProd encUnary encBits)
     (prepare := fun p => (p.1, [])) (valid := fun p q => q.length == p.1)
     (sampleReply := fun p => BitString.sampleList p.1)
     hadversary.on (by fun_prop) (by fun_prop) (ComputableInPolyTime.fst _ _).sampleList

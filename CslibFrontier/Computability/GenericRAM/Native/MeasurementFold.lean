@@ -48,13 +48,13 @@ private theorem radix_polyTime :
     (ComputableInPolyTime.of_eq (f := Nat.bits) fun _ => rfl)).of_enc_eq Nat.bit1_bits
 
 /-- Prepare the visit count in binary, charging the unary dimension and binary radius. -/
-theorem count_polyTime : ComputableInPolyTime count (encPair encUnary encNat) encNat := by
+theorem count_polyTime : ComputableInPolyTime count (encProd encUnary encNat) encNat := by
   exact ComputableInPolyTime.binary_pow.comp
     ((radix_polyTime.comp (ComputableInPolyTime.snd encUnary encNat)).prod
       (ComputableInPolyTime.fst encUnary encNat))
 
 /-- An actual fixed native count-preparation machine; no unary exponential count is produced. -/
-noncomputable def clock : NativeCertificate count (encPair encUnary encNat) encNat :=
+noncomputable def clock : NativeCertificate count (encProd encUnary encNat) encNat :=
   NativeCertificate.ofPolyTime count_polyTime
 
 /-- Both preparation bounds are polynomial in the complete runtime pair encoding. -/
@@ -75,11 +75,11 @@ No fitting-index hypothesis is needed for this total polynomial-time decoder. -/
 theorem decoder_polyTime :
     ComputableInPolyTime (fun (((c, D), j) : (ℕ × ℕ) × ℕ) =>
       Cslib.Radix.measurementValues c D j)
-      (encPair (encPair encUnary encNat) encNat) (encList encIntBin) := by
-  let ei := encPair (encPair encUnary encNat) encNat
-  have hp := ComputableInPolyTime.fst (encPair encUnary encNat) encNat
+      (encProd (encProd encUnary encNat) encNat) (encList encIntBin) := by
+  let ei := encProd (encProd encUnary encNat) encNat
+  have hp := ComputableInPolyTime.fst (encProd encUnary encNat) encNat
   have hd := hp.snd'
-  have hj := ComputableInPolyTime.snd (encPair encUnary encNat) encNat
+  have hj := ComputableInPolyTime.snd (encProd encUnary encNat) encNat
   have ho := ComputableInPolyTime.fst ei encUnary
   have hi := ComputableInPolyTime.snd ei encUnary
   have hbase := (radix_polyTime.comp hd).comp ho
@@ -97,7 +97,7 @@ theorem decoder_polyTime :
 noncomputable def decoder :
     NativeCertificate (fun (((c, D), j) : (ℕ × ℕ) × ℕ) =>
       Cslib.Radix.measurementValues c D j)
-      (encPair (encPair encUnary encNat) encNat) (encList encIntBin) :=
+      (encProd (encProd encUnary encNat) encNat) (encList encIntBin) :=
   NativeCertificate.ofPolyTime decoder_polyTime
 
 /-- The two selected decoder bounds are polynomial in its complete encoded runtime input. -/
@@ -184,14 +184,14 @@ in binary, then the dimension `c` in unary and the radius `D` in binary, then th
 accumulator under `encB`. The index, the parameter pair and `c` inside it are framed; `D` and
 the accumulator are not. -/
 abbrev encStreamState (encB : β ↪ List Bool) : ℕ × ((ℕ × ℕ) × β) ↪ List Bool :=
-  encPair encNat (encPair (encPair encUnary encNat) encB)
+  encProd encNat (encProd (encProd encUnary encNat) encB)
 
 /-- Input `(((c, D), values), acc)` of one callback: the dimension `c` in unary and the radius `D`
 in binary, then the signed measurement values as a list of binary integers (`encIntBin`), then the
 captured accumulator under `encB`. The triple `((c, D), values)` is framed, and inside it so are
 the parameter pair, `c` and each value; `D` and the accumulator are not. -/
 abbrev encCallbackInput (encB : β ↪ List Bool) : ((ℕ × ℕ) × List ℤ) × β ↪ List Bool :=
-  encPair (encPair (encPair encUnary encNat) (encList encIntBin)) encB
+  encProd (encProd (encProd encUnary encNat) (encList encIntBin)) encB
 
 variable {encB : β ↪ List Bool}
 
@@ -202,17 +202,17 @@ theorem length_prefix_le (body : ((ℕ × ℕ) × List ℤ) × β → β)
     (hB : (encB (StreamState.payload (runPrefix body (c, D) j initial)).2).length ≤ B) :
     (encStreamState encB (runPrefix body (c, D) j initial)).length ≤
       2 * (c * (D.size + 1) + 1) + 4 * c + 2 * D.size + 4 + B := by
-  have hs : (encPair (encPair encUnary encNat) encB
+  have hs : (encProd (encProd encUnary encNat) encB
       (runPrefix body (c, D) j initial).2).length ≤
-      2 * (encPair encUnary encNat (c, D)).length + 1 + B := by
-    rw [length_encPair]
-    change 2 * (encPair encUnary encNat
+      2 * (encProd encUnary encNat (c, D)).length + 1 + B := by
+    rw [length_encProd]
+    change 2 * (encProd encUnary encNat
       (StreamState.payload (runPrefix body (c, D) j initial)).1).length + 1 +
       (encB (StreamState.payload (runPrefix body (c, D) j initial)).2).length ≤ _
     rw [prefix_parameters]
     omega
   have hi := IndexFold.length_run_le (visit body) ((c, D), initial) hj hs
-  have hp : (encPair encUnary encNat (c, D)).length = 2 * c + 1 + D.size := by
+  have hp : (encProd encUnary encNat (c, D)).length = 2 * c + 1 + D.size := by
     simp [Nat.size_eq_bits_len]
   have hn := length_count_le c D
   rw [hp] at hi
@@ -224,7 +224,7 @@ theorem length_callback_input_le (c D j : ℕ) (acc : β) :
     (encCallbackInput encB (((c, D), Cslib.Radix.measurementValues c D j), acc)).length ≤
       4 * (2 * c + 1 + D.size) + 2 * (c * (2 * (D.size + 1) + 1)) + 3 +
         (encB acc).length := by
-  simp only [length_encPair, encUnary_apply, List.length_replicate]
+  simp only [length_encProd, encUnary_apply, List.length_replicate]
   have hd : (encNat D).length = D.size := by simp [Nat.size_eq_bits_len]
   rw [hd]
   have ht := length_values_le c D j
@@ -235,19 +235,19 @@ theorem prepare_polyTime :
     ComputableInPolyTime (fun ((j, (c, D), acc) : ℕ × ((ℕ × ℕ) × β)) =>
       (((c, D), Cslib.Radix.measurementValues c D j), acc))
       (encStreamState encB) (encCallbackInput encB) := by
-  have hs := ComputableInPolyTime.snd encNat (encPair (encPair encUnary encNat) encB)
-  have hp := (ComputableInPolyTime.fst (encPair encUnary encNat) encB).comp hs
-  have hi := ComputableInPolyTime.fst encNat (encPair (encPair encUnary encNat) encB)
+  have hs := ComputableInPolyTime.snd encNat (encProd (encProd encUnary encNat) encB)
+  have hp := (ComputableInPolyTime.fst (encProd encUnary encNat) encB).comp hs
+  have hi := ComputableInPolyTime.fst encNat (encProd (encProd encUnary encNat) encB)
   exact ((hp.prod (decoder_polyTime.comp (hp.prod hi))).prod
-    ((ComputableInPolyTime.snd (encPair encUnary encNat) encB).comp hs)).of_enc_eq
+    ((ComputableInPolyTime.snd (encProd encUnary encNat) encB).comp hs)).of_enc_eq
     fun ⟨_, ⟨_, _⟩, _⟩ => rfl
 
 /-- The actual captured callback uses the proved direct decoder, retaining both parameters. -/
 noncomputable def visitCertificate {body : ((ℕ × ℕ) × List ℤ) × β → β}
     (cb : NativeCertificate body (encCallbackInput encB) encB) :
-    NativeCertificate (visit body) (encStreamState encB) (encPair (encPair encUnary encNat) encB) :=
-  (NativeCertificate.linear ((ComputableInO.fst (encPair encUnary encNat) encB).comp_linear
-    (ComputableInO.snd encNat (encPair (encPair encUnary encNat) encB)))).prod
+    NativeCertificate (visit body) (encStreamState encB) (encProd (encProd encUnary encNat) encB) :=
+  (NativeCertificate.linear ((ComputableInO.fst (encProd encUnary encNat) encB).comp_linear
+    (ComputableInO.snd encNat (encProd (encProd encUnary encNat) encB)))).prod
       (cb.comp (NativeCertificate.ofPolyTime prepare_polyTime))
 
 /-- Polynomial per-visit bounds are derived from the actual callback and decoder machines. -/
@@ -264,7 +264,7 @@ time retains the visit-count factor, and workspace uses the existing all-prefix 
 No whole-loop polynomial-time bound or polynomial accumulator invariant is assumed. -/
 noncomputable def certificate {α : Type} {encIn : α ↪ List Bool}
     {parameters : α → ℕ × ℕ} {initial : α → β} {body : ((ℕ × ℕ) × List ℤ) × β → β}
-    (cp : NativeCertificate parameters encIn (encPair encUnary encNat))
+    (cp : NativeCertificate parameters encIn (encProd encUnary encNat))
     (ci : NativeCertificate initial encIn encB)
     (cb : NativeCertificate body (encCallbackInput encB) encB) :
     NativeCertificate (fun a => run body (parameters a) (initial a)) encIn (encStreamState encB) :=

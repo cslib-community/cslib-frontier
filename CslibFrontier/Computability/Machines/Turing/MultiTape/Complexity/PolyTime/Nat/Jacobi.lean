@@ -133,7 +133,7 @@ private theorem invariant_jacobiInit (p : ℕ × ℕ) : Invariant p (jacobiInit 
     simp [sign, jacobiSym.zero_right, jacobiSym.one_right]
   · refine ⟨?_, Nat.mod_lt _ (by omega), le_max_left _ _⟩
     simp only [sign, Bool.false_eq_true, ite_false, one_mul]
-    rw [jacobiSym.mod_left, Int.natCast_mod]
+    rw [jacobiSym.mod_left, Int.natCast_emod]
 
 /-- One step preserves the signed symbol. -/
 private theorem sign_mul_jacobiSym_jacobiStep {s : State} (hs : s.num < s.mod) :
@@ -163,7 +163,7 @@ private theorem sign_mul_jacobiSym_jacobiStep {s : State} (hs : s.num < s.mod) :
     have : NeZero (n / 2) := ⟨by omega⟩
     conv_lhs => rw [show n = 2 * (n / 2) by omega]
     rw [jacobiSym.mul_right, ← jacobiSym.legendreSym.to_jacobiSym, hodd, one_mul,
-      jacobiSym.mod_left, Int.natCast_mod]
+      jacobiSym.mod_left, Int.natCast_emod]
   · -- `a` even, `n` odd: the second supplementary law
     rw [sign_xor, mul_assoc]
     congr 1
@@ -177,7 +177,7 @@ private theorem sign_mul_jacobiSym_jacobiStep {s : State} (hs : s.num < s.mod) :
     rw [sign_xor, mul_assoc]
     congr 1
     rw [← jacobiSym.quadratic_reciprocity_if (a := a) (b := n) (by omega) (by omega),
-      jacobiSym.mod_left (n : ℤ) a, ← Int.natCast_mod]
+      jacobiSym.mod_left (n : ℤ) a, ← Int.natCast_emod]
     split_ifs with h4
     · simp [sign, h4.1, h4.2]
     · simp only [not_and] at h4
@@ -260,7 +260,7 @@ theorem jacobiReadout_iterate_jacobiStep (p : ℕ × ℕ) :
 /-- Every reachable state has encoding length at most `4 * |(a, n)| + 4`. -/
 private theorem length_encState_iterate_jacobiStep_le (p : ℕ × ℕ) (i : ℕ) :
     (encState (jacobiStep^[i] (jacobiInit p))).length ≤
-      4 * (encPair encNat encNat p).length + 4 := by
+      4 * (encProd encNat encNat p).length + 4 := by
   obtain ⟨⟨-, hlt, hle⟩, -⟩ := invariant_iterate_jacobiStep p i
   set s := jacobiStep^[i] (jacobiInit p)
   have hm : (max p.2 1).size ≤ p.2.size + 1 := by
@@ -284,11 +284,11 @@ open BinaryJacobi
 binary signed integer, for every `a` and `n` (even `n` and `n = 0` included). -/
 @[fun_prop, program_certificate]
 theorem binary_jacobiSym : ComputableInPolyTime (fun p : ℕ × ℕ => J((p.1 : ℤ) | p.2))
-    (encPair encNat encNat) encIntBin := by
-  have hcount : ComputableInPolyTime jacobiCount (encPair encNat encNat) encUnary := by
+    (encProd encNat encNat) encIntBin := by
+  have hcount : ComputableInPolyTime jacobiCount (encProd encNat encNat) encUnary := by
     unfold jacobiCount
     fun_prop
-  have hinit : ComputableInPolyTime jacobiInit (encPair encNat encNat) encState := by
+  have hinit : ComputableInPolyTime jacobiInit (encProd encNat encNat) encState := by
     have hmod := binary_mod' (fst encNat encNat) (snd encNat encNat)
     unfold jacobiInit
     fun_prop
@@ -309,7 +309,7 @@ theorem binary_jacobiSym : ComputableInPolyTime (fun p : ℕ × ℕ => J((p.1 : 
     unfold jacobiReadout
     fun_prop
   have hiter := iterate hcount hinit hstep
-    (bound := fun p => 4 * (encPair encNat encNat p).length + 4)
+    (bound := fun p => 4 * (encProd encNat encNat p).length + 4)
     (((PolyBounded.const 4).mul .self).add (.const 4))
     (fun p i _ => length_encState_iterate_jacobiStep_le p i)
   simpa only [Function.comp_def, jacobiReadout_iterate_jacobiStep] using hread.comp hiter
@@ -327,7 +327,7 @@ theorem binary_jacobiSym' {α : Type} {input : α ↪ List Bool} {left right : �
 as `J(a % n | n)`. -/
 @[fun_prop, program_certificate]
 theorem intBin_jacobiSym : ComputableInPolyTime (fun p : ℤ × ℕ => J(p.1 | p.2))
-    (encPair encIntBin encNat) encIntBin := by
+    (encProd encIntBin encNat) encIntBin := by
   have h := binary_jacobiSym' (intBin_emodNat' (fst encIntBin encNat) (snd encIntBin encNat))
     (snd encIntBin encNat)
   refine h.of_enc_eq fun p => congrArg encIntBin ?_

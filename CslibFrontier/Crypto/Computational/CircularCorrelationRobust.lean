@@ -198,7 +198,7 @@ uniform `(k + 1)`-bit `R` from a uniform random function, except with negligible
 structure CircularCorrelationRobust (hash : List Bool → List Bool → List Bool) : Prop where
   /-- One deterministic machine evaluates the hash on the encoded label and tweak words. -/
   polyTime : ComputableInPolyTime (fun (label, tweak) => hash label tweak)
-    (encPair encBits encBits) encBits
+    (encProd encBits encBits) encBits
   /-- At level `k`, the keyed circular oracle under a uniform offset key and a uniform random
   function, both read through `CCR.codec k`, are indistinguishable for every uniform strict
   oracle-PPT word distinguisher that never repeats a tweak at any level. -/

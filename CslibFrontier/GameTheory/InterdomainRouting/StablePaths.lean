@@ -948,15 +948,31 @@ private theorem isFair_exists_all_activated [Finite V] {sched : ℕ → V} (hfai
   have hfv : f v ≤ Finset.univ.sup f := Finset.le_sup (Finset.mem_univ v)
   omega
 
+/-- A property of one node's route persists if every later response at that node has it. -/
+private theorem run_invariant (S : SPP V) {sched : ℕ → V} {π₀ : V → Option (List V)}
+    {v : V} {P : Option (List V) → Prop} {T : ℕ} (hinit : P (S.run sched π₀ T v))
+    (hresp : ∀ t ≥ T, P (S.bestResponse (S.run sched π₀ t) v)) :
+    ∀ t ≥ T, P (S.run sched π₀ t v) := by
+  intro t ht
+  induction t, ht using Nat.le_induction with
+  | base => exact hinit
+  | succ t ht ih =>
+    by_cases hv : sched t = v
+    · simpa only [run, hv, Function.update_self] using hresp t ht
+    · simpa only [run, Function.update_of_ne (Ne.symm hv)] using ih
+
+/-- Activating a node starts any property satisfied by its responses from that point on. -/
+private theorem run_after_activation (S : SPP V) {sched : ℕ → V} {π₀ : V → Option (List V)}
+    {v : V} {P : Option (List V) → Prop} {T s : ℕ}
+    (hresp : ∀ t ≥ T, P (S.bestResponse (S.run sched π₀ t) v)) (hs : T ≤ s) (hact : sched s = v) :
+    ∀ t > s, P (S.run sched π₀ t v) :=
+  S.run_invariant (T := s + 1) (by simpa only [run, hact, Function.update_self] using hresp s hs)
+    fun _ ht => hresp _ (hs.trans (Nat.le_of_succ_le ht))
+
 private theorem run_dest_eq (S : SPP V) (sched : ℕ → V) (t : ℕ) :
-    S.run sched S.initAssignment t S.dest = some [S.dest] := by
-  induction t with
-  | zero => simp [run, initAssignment]
-  | succ t ih =>
-    simp only [run]
-    by_cases h : sched t = S.dest
-    · rw [h, Function.update_self, S.bestResponse_dest]
-    · rw [Function.update_of_ne (Ne.symm h), ih]
+    S.run sched S.initAssignment t S.dest = some [S.dest] :=
+  S.run_invariant (P := (· = some [S.dest])) (T := 0) (by simp [run, initAssignment])
+    (fun _ _ => S.bestResponse_dest _) t t.zero_le
 
 private theorem run_surviving_init (S : SPP V) (sched : ℕ → V) (t : ℕ) :
     ∀ v p, S.run sched S.initAssignment t v = some p →
@@ -1043,15 +1059,8 @@ theorem exists_converges_of_isEmpty_disputeWheel (S : SPP V) (hfree : IsEmpty (D
         exact S.eq_of_isChoice_rank_eq (hhead_run t) hbr_choice hchoice_p (le_antisymm hle₂ hle₁)
       obtain ⟨s₁, hs₁_ge, hs₁_eq⟩ := hfair u T
       let T₁ := s₁ + 1
-      have hlock_u : ∀ t ≥ T₁, S.run sched S.initAssignment t u = some p := by
-        intro t ht
-        induction t, ht using Nat.le_induction with
-        | base => simpa only [T₁, run, hs₁_eq, Function.update_self] using hbr_u s₁ hs₁_ge
-        | succ k hk ihk =>
-          simp only [run]
-          by_cases hku : sched k = u
-          · rw [hku, Function.update_self]; exact hbr_u k (by omega)
-          · rw [Function.update_of_ne (Ne.symm hku), ihk]
+      have hlock_u : ∀ t ≥ T₁, S.run sched S.initAssignment t u = some p :=
+        S.run_after_activation (P := (· = some p)) hbr_u hs₁_ge hs₁_eq
       have hlock' : ∀ t ≥ T₁, ∀ v ∈ st'.settled,
           S.run sched S.initAssignment t v = st'.assign v := by
         intro t ht v hv
@@ -1074,10 +1083,11 @@ theorem exists_converges_of_isEmpty_disputeWheel (S : SPP V) (hfree : IsEmpty (D
         | succ L hL ihL =>
           obtain ⟨T_L, hTL_ge, hTL⟩ := ihL
           obtain ⟨T_next, hTn_ge, hTn⟩ := isFair_exists_all_activated hfair T_L
-          have hstep_good : ∀ s ≥ T_L, ∀ v q,
-              S.bestResponse (S.run sched S.initAssignment s) v = some q →
-              ∀ pref suff, q = pref ++ u :: suff → pref.length < L + 1 → u :: suff = p := by
-            intro s hs v q hbr pref suff hsplit hlen
+          let SuffixAgrees (o : Option (List V)) := ∀ q, o = some q →
+            ∀ pref suff, q = pref ++ u :: suff → pref.length < L + 1 → u :: suff = p
+          have hresponse (v : V) : ∀ s ≥ T_L,
+              SuffixAgrees (S.bestResponse (S.run sched S.initAssignment s) v) := by
+            intro s hs q hbr pref suff hsplit hlen
             by_cases hvd : v = S.dest
             · subst hvd
               rw [S.bestResponse_dest] at hbr
@@ -1104,50 +1114,9 @@ theorem exists_converges_of_isEmpty_disputeWheel (S : SPP V) (hfree : IsEmpty (D
                   · exact (hvu (List.cons.inj hsplit).1).elim
                   · exact hTL s hs w qw hqw r suff (List.cons.inj hsplit).2
                       (Nat.lt_of_succ_lt_succ hlen)
-          have hbase : ∀ v q, S.run sched S.initAssignment T_next v = some q →
-              ∀ pref suff, q = pref ++ u :: suff → pref.length < L + 1 → u :: suff = p := by
-            intro v
-            have hact : ∃ s, T_L ≤ s ∧ s < T_next ∧ sched s = v ∧
-                ∀ r, s < r → r < T_next → sched r ≠ v := by
-              let S_act := (Finset.Ico T_L T_next).filter fun s => sched s = v
-              have hS_ne : S_act.Nonempty := by
-                obtain ⟨s, hs1, hs2, hs3⟩ := hTn v
-                exact ⟨s, Finset.mem_filter.mpr ⟨Finset.mem_Ico.mpr ⟨hs1, hs2⟩, hs3⟩⟩
-              let s := S_act.max' hS_ne
-              have hs_mem := Finset.mem_filter.mp (Finset.max'_mem S_act hS_ne)
-              have hs_ico := Finset.mem_Ico.mp hs_mem.1
-              refine ⟨s, hs_ico.1, hs_ico.2, hs_mem.2, fun r hr1 hr2 hrv => ?_⟩
-              have hr_mem : r ∈ S_act :=
-                Finset.mem_filter.mpr ⟨Finset.mem_Ico.mpr ⟨by omega, hr2⟩, hrv⟩
-              have hle_max := Finset.le_max' S_act r hr_mem
-              omega
-            obtain ⟨s, hs1, hs2, hs3, hlast⟩ := hact
-            have hrun_eq : S.run sched S.initAssignment T_next v =
-                S.bestResponse (S.run sched S.initAssignment s) v := by
-              have hstay : ∀ m, s + 1 ≤ m → m ≤ T_next →
-                  S.run sched S.initAssignment m v = S.run sched S.initAssignment (s + 1) v := by
-                intro m hm1 hm2
-                induction m, hm1 using Nat.le_induction with
-                | base => rfl
-                | succ k hk ihk =>
-                  have hne_k : sched k ≠ v := hlast k (by omega) (by omega)
-                  simp only [run, Function.update_of_ne (Ne.symm hne_k)]
-                  exact ihk (by omega)
-              rw [hstay T_next (by omega) le_rfl]
-              simp only [run, hs3, Function.update_self]
-            exact fun q hq => hstep_good s hs1 v q (hrun_eq ▸ hq)
-          refine ⟨T_next, le_trans hTL_ge hTn_ge, fun t ht => ?_⟩
-          induction t, ht using Nat.le_induction with
-          | base => exact hbase
-          | succ k hk ihk =>
-            intro v q hq
-            simp only [run] at hq
-            by_cases hkv : v = sched k
-            · subst hkv
-              rw [Function.update_self] at hq
-              exact hstep_good k (by omega) (sched k) q hq
-            · rw [Function.update_of_ne hkv] at hq
-              exact ihk v q hq
+          refine ⟨T_next, hTL_ge.trans hTn_ge, fun t ht v => ?_⟩
+          obtain ⟨s, hs, hst, hact⟩ := hTn v
+          exact S.run_after_activation (P := SuffixAgrees) (hresponse v) hs hact t (hst.trans_le ht)
       have hcard_pos : 1 ≤ Fintype.card V := Fintype.card_pos_iff.mpr ⟨S.dest⟩
       obtain ⟨T', hT'_ge, hT'⟩ := hpurge (Fintype.card V) hcard_pos
       have hsurv' : ∀ t ≥ T', ∀ v q, S.run sched S.initAssignment t v = some q →

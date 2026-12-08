@@ -63,13 +63,6 @@ private theorem realizesBounded_trinomStep :
   all_goals try omega
   exact h3.of_le (by omega)
 
-private theorem memoryCost_trinomStep_ge_one (x : ℕ × (ℕ × ℕ)) (s : Memory.State) :
-    1 ≤ memoryCost (trinomStepProg x) s := by
-  rcases x with ⟨hdrAddr, ⟨rem, acc⟩⟩
-  dsimp only [trinomStepProg]
-  rw [Realization.memoryCost_bind', prog_memoryCost_read]
-  split_ifs <;> omega
-
 private theorem trinomLoop_spec {w hdrAddr B : ℕ} {s₀ : Memory.State}
     (hfr : hdrAddr < s₀.frontier) (hB2 : Fits w (B + 2)) (h3 : Fits w 3) :
     let prog := iterate trinomStepProg hdrAddr B (B, 0)
@@ -111,12 +104,10 @@ private theorem realizesBounded_trinom :
     RealizesBounded .exact trinomProg
       (WordEncoding.encode (α := ℕ × ℕ)) (WordEncoding.encode (α := ℕ))
       TrinomPre (fun _ _ => 0) := by
-  have htr := RealizesBounded.iterate₀ (WordEncoding.encode (α := ℕ))
-    (WordEncoding.encode (α := ℕ × ℕ)) realizesBounded_trinomStep memoryCost_trinomStep_ge_one
-  realize
+  realize [realizesBounded_trinomStep]
   rcases d with ⟨hdrAddr, B⟩
   obtain ⟨hfr, hB2, h3⟩ := h
-  exact (trinomLoop_spec hfr hB2 h3).1
+  exact iterationSafe_imp (trinomLoop_spec hfr hB2 h3).1 (fun _ => rfl) (fun _ _ hs => hs)
 
 private theorem trinomProg_spec {w hdrAddr B : ℕ} {s₀ : Memory.State}
     (hfr : hdrAddr < s₀.frontier) (hB2 : Fits w (B + 2)) (h3 : Fits w 3) :
@@ -153,12 +144,6 @@ private theorem realizesBounded_pow3Step :
   obtain ⟨hfr, h3⟩ := h
   dsimp only at *
   exact h3.of_le (by omega)
-
-private theorem memoryCost_pow3Step_ge_one (x : ℕ × ℕ) (s : Memory.State) :
-    1 ≤ memoryCost (pow3StepProg x) s := by
-  rcases x with ⟨hdrAddr, acc⟩
-  dsimp only [pow3StepProg]
-  rw [Realization.memoryCost_bind', prog_memoryCost_read]; omega
 
 private theorem pow3Loop_spec {w hdrAddr e : ℕ} {s₀ : Memory.State}
     (hfr : hdrAddr < s₀.frontier) (hfit : Fits w (3 ^ e)) :
@@ -197,15 +182,13 @@ private theorem realizesBounded_pow3 :
     RealizesBounded .exact pow3Prog
       (WordEncoding.encode (α := ℕ × ℕ)) (WordEncoding.encode (α := ℕ))
       Pow3Pre (fun _ _ => 0) := by
-  have hp3 := RealizesBounded.iterate₀ (WordEncoding.encode (α := ℕ))
-    (WordEncoding.encode (α := ℕ)) realizesBounded_pow3Step memoryCost_pow3Step_ge_one
-  realize
+  realize [realizesBounded_pow3Step]
   all_goals (
     rcases d with ⟨hdrAddr, e⟩
     obtain ⟨hfr, hfit⟩ := h
-    dsimp only at *
+    try dsimp only at *
     first
-    | exact (pow3Loop_spec hfr hfit).1
+    | exact iterationSafe_imp (pow3Loop_spec hfr hfit).1 (fun _ => rfl) (fun _ _ hs => hs)
     | exact hfit.of_le (Nat.one_le_pow e 3 (by decide))
     | (rw [(pow3Loop_spec hfr hfit).2.2.2.2]; exact hfit))
 

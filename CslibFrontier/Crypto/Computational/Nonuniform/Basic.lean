@@ -118,7 +118,7 @@ theorem computationallyIndistinguishable_iff_indistinguishableWithAdvice_nil
 with advice. -/
 theorem IndistinguishableWithAdvice.map {advice : ℕ → List Bool} {X Y : ℕ → PMF (List Bool)}
     (h : IndistinguishableWithAdvice advice X Y) {f : ℕ → List Bool → List Bool}
-    (hf : ComputableInPolyTime (fun (n, word) => f n word) (encPair encUnary encBits) encBits) :
+    (hf : ComputableInPolyTime (fun (n, word) => f n word) (encProd encUnary encBits) encBits) :
     IndistinguishableWithAdvice advice (fun n => (X n).map (f n)) (fun n => (Y n).map (f n)) := by
   intro test htest
   have hprepare : ComputableInPolyTime

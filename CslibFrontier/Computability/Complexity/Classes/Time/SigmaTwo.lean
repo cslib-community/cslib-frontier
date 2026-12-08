@@ -83,9 +83,9 @@ such that for every certificate length `L ≥ c * t n + c`, where `n` is the len
 instance, `a ∈ A` iff `∃ u, ∀ v, V (a, (u, v)) = true` over the words `u` and `v` of length `L`. -/
 def SigmaTwoTIME (enc : α ↪ List Bool) (t : ℕ → ℕ) : Set (Set α) :=
   {A | ∃ (V : α × (List Bool × List Bool) → Bool) (c : ℕ),
-    ComputableInO V (encPair enc (encPair encBits encBits)) encBool
-      (fun x => (encPair enc (encPair encBits encBits) x).length)
-      (fun x => (encPair enc (encPair encBits encBits) x).length) ∧
+    ComputableInO V (encProd enc (encProd encBits encBits)) encBool
+      (fun x => (encProd enc (encProd encBits encBits) x).length)
+      (fun x => (encProd enc (encProd encBits encBits) x).length) ∧
     ∀ a L, c * t (enc a).length + c ≤ L →
       (a ∈ A ↔ ∃ u : List Bool, u.length = L ∧
         ∀ v : List Bool, v.length = L → V (a, (u, v)) = true)}
@@ -94,9 +94,9 @@ def SigmaTwoTIME (enc : α ↪ List Bool) (t : ℕ → ℕ) : Set (Set α) :=
 every certificate length decides membership. -/
 theorem mem_SigmaTwoTIME_iff {A : Set α} {t : ℕ → ℕ} : A ∈ SigmaTwoTIME enc t ↔
     ∃ (V : α × (List Bool × List Bool) → Bool) (c : ℕ),
-      ComputableInO V (encPair enc (encPair encBits encBits)) encBool
-        (fun x => (encPair enc (encPair encBits encBits) x).length)
-        (fun x => (encPair enc (encPair encBits encBits) x).length) ∧
+      ComputableInO V (encProd enc (encProd encBits encBits)) encBool
+        (fun x => (encProd enc (encProd encBits encBits) x).length)
+        (fun x => (encProd enc (encProd encBits encBits) x).length) ∧
       ∀ a L, c * t (enc a).length + c ≤ L →
         (a ∈ A ↔ ∃ u : List Bool, u.length = L ∧
           ∀ v : List Bool, v.length = L → V (a, (u, v)) = true) :=
@@ -107,10 +107,10 @@ enough.** The verifier may take any time `T`, provided `T` is linear on the trip
 certificates have the length `L ≥ c * t n + c` of the membership condition. -/
 theorem mem_SigmaTwoTIME_of_time_le {A : Set α} {t : ℕ → ℕ}
     {V : α × (List Bool × List Bool) → Bool} {T S : α × (List Bool × List Bool) → ℕ} {c K : ℕ}
-    (hV : ComputableInO V (encPair enc (encPair encBits encBits)) encBool T S)
+    (hV : ComputableInO V (encProd enc (encProd encBits encBits)) encBool T S)
     (hT : ∀ a L, c * t (enc a).length + c ≤ L → ∀ u v : List Bool, u.length = L →
       v.length = L →
-        T (a, (u, v)) ≤ K * (encPair enc (encPair encBits encBits) (a, (u, v))).length + K)
+        T (a, (u, v)) ≤ K * (encProd enc (encProd encBits encBits) (a, (u, v))).length + K)
     (hA : ∀ a L, c * t (enc a).length + c ≤ L →
       (a ∈ A ↔ ∃ u : List Bool, u.length = L ∧ ∀ v : List Bool, v.length = L →
         V (a, (u, v)) = true)) :
@@ -139,18 +139,18 @@ theorem SigmaTwoTIME_mono {t₁ t₂ : ℕ → ℕ} (h : ∀ n, t₁ n ≤ t₂ 
 /-- The projection forgetting one certificate block, within linear time and space. -/
 private theorem computableInO_dropBlock (second : Bool) :
     ComputableInO (fun x : α × (List Bool × List Bool) => (x.1, if second then x.2.2 else x.2.1))
-      (encPair enc (encPair encBits encBits)) (encPair enc encBits)
-      (fun x => (encPair enc (encPair encBits encBits) x).length)
-      (fun x => (encPair enc (encPair encBits encBits) x).length) := by
-  have hpair := ComputableInO.snd enc (encPair encBits encBits)
+      (encProd enc (encProd encBits encBits)) (encProd enc encBits)
+      (fun x => (encProd enc (encProd encBits encBits) x).length)
+      (fun x => (encProd enc (encProd encBits encBits) x).length) := by
+  have hpair := ComputableInO.snd enc (encProd encBits encBits)
   have hblock : ComputableInO (fun x : α × (List Bool × List Bool) =>
-      if second then x.2.2 else x.2.1) (encPair enc (encPair encBits encBits)) encBits
-      (fun x => (encPair enc (encPair encBits encBits) x).length)
-      (fun x => (encPair enc (encPair encBits encBits) x).length) := by
+      if second then x.2.2 else x.2.1) (encProd enc (encProd encBits encBits)) encBits
+      (fun x => (encProd enc (encProd encBits encBits) x).length)
+      (fun x => (encProd enc (encProd encBits encBits) x).length) := by
     cases second
     · exact (ComputableInO.fst encBits encBits).comp_linear hpair
     · exact (ComputableInO.snd encBits encBits).comp_linear hpair
-  exact ((ComputableInO.fst enc (encPair encBits encBits)).prod hblock).mono 2
+  exact ((ComputableInO.fst enc (encProd encBits encBits)).prod hblock).mono 2
     (fun _ => by omega) fun _ => by omega
 
 /-- **Nondeterministic time is in `Σ₂TIME`**, with a universal block that the verifier ignores. -/
@@ -206,8 +206,8 @@ space polynomial in that length plus the input length. -/
 private theorem exists_computableInO_eval (p : Polynomial ℕ) :
     ∃ c d : ℕ, ∃ S : α × (List Bool × List Bool) → ℕ,
       ComputableInO (fun x : α × (List Bool × List Bool) => p.eval (enc x.1).length)
-        (encPair enc (encPair encBits encBits)) encUnary
-        (fun x => (encPair enc (encPair encBits encBits) x).length +
+        (encProd enc (encProd encBits encBits)) encUnary
+        (fun x => (encProd enc (encProd encBits encBits) x).length +
           c * ((enc x.1).length + 1) ^ d) S := by
   obtain ⟨T, _, hT, -, h⟩ := (ComputableInPolyTime.unary_eval p).exists_computableInO
   obtain ⟨c, d, hc⟩ := hT.exists_le
@@ -255,7 +255,7 @@ theorem exists_mem_SigmaTwoTIME_of_mem_SigmaP_two {A : Set α} (hA : A ∈ Sigma
     (hVO.comp ((ComputableInO.fst enc _).prod hcut)) (fun a L hL u v _ _ => ?_) fun a L hL => ?_⟩
   · -- the running time
     have hRL := hRL a L hL
-    have hpre : (encPair enc encBits (a, cutBlocks (p₁.eval (enc a).length)
+    have hpre : (encProd enc encBits (a, cutBlocks (p₁.eval (enc a).length)
         (p₂.eval (enc a).length) u v)).length ≤
         2 * (enc a).length + 2 + p₁.eval (enc a).length + p₂.eval (enc a).length := by
       enc_len [cutBlocks, List.length_take]

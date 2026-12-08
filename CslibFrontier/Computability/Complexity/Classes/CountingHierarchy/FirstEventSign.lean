@@ -84,9 +84,9 @@ theorem firstEventSign_eq_zero_iff {α : Type} (event positive negative : α × 
 No semantic sign-correctness premise is needed for this computational certificate. -/
 theorem firstEventSign_mem_CountingFunction {α : Type} {enc : α ↪ List Bool} {a : ℕ}
     (D : Decoder enc) {event positive negative : α × ℕ → Bool} {r : α → ℕ}
-    (hevent : event ∈ CountingFunction a (encPair enc encNat) encBool)
-    (hpositive : positive ∈ CountingFunction a (encPair enc encNat) encBool)
-    (hnegative : negative ∈ CountingFunction a (encPair enc encNat) encBool)
+    (hevent : event ∈ CountingFunction a (encProd enc encNat) encBool)
+    (hpositive : positive ∈ CountingFunction a (encProd enc encNat) encBool)
+    (hnegative : negative ∈ CountingFunction a (encProd enc encNat) encBool)
     (hr : ComputableInPolyTime r enc encNat) :
     firstEventSign event positive negative r ∈ CountingFunction (a + 2) enc encIntBin :=
   CountingFunction.ite (firstEventTest_mem_CountingFunction D hevent hpositive hr)

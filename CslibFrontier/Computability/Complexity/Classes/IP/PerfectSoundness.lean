@@ -225,13 +225,13 @@ variable {α : Type} {enc : α ↪ List Bool}
 each of at most `t` bits. -/
 private theorem length_encTranscript_le {t : ℕ} {r : List Bool} {e : History}
     (hr : r.length = t) (he : e.length ≤ t) (hshort : ∀ y ∈ e, y.1.length ≤ t ∧ y.2.length ≤ t) :
-    (encPair encBits encHistory (r, e)).length ≤ 2 * t + 1 + t * (6 * t + 3) := by
-  rw [length_encPair, encBits_apply, hr, length_encList]
+    (encProd encBits encHistory (r, e)).length ≤ 2 * t + 1 + t * (6 * t + 3) := by
+  rw [length_encProd, encBits_apply, hr, length_encList]
   have hsum := List.sum_le_length_nsmul
-    (e.map fun y => 2 * (encPair encBits encBits y).length + 1) (6 * t + 3) fun z hz => by
+    (e.map fun y => 2 * (encProd encBits encBits y).length + 1) (6 * t + 3) fun z hz => by
       obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hz
       obtain ⟨h1, h2⟩ := hshort y hy
-      rw [length_encPair, encBits_apply, encBits_apply]
+      rw [length_encProd, encBits_apply, encBits_apply]
       lia
   rw [List.length_map, smul_eq_mul] at hsum
   have := Nat.mul_le_mul_right (6 * t + 3) he
@@ -253,14 +253,14 @@ theorem mem_NP_of_exists_pos_acceptProb {V : α → WordOracleComp Unit Bool} {A
       (by fun_prop : ComputableInPolyTime (fun a => (enc a).length) enc encUnary)).of_enc_eq
       fun a => by simp [fuel]
   have hacc := computableInPolyTime_accepts (fun _ _ => true) id M
-    (encEntry := encPair encBits encBits) (fun _ => ComputableInPolyTime.const true)
+    (encEntry := encProd encBits encBits) (fun _ => ComputableInPolyTime.const true)
     ComputableInPolyTime.id'
   let check : α × (List Bool × History) → Bool := fun q =>
     decide (q.2.1.length = fuel q.1) && accepts (fun _ _ => true) id M (enc q.1) q.2.1 q.2.2
-  have hcheck : ComputableInPolyTime check (encPair enc (encPair encBits encHistory)) encBool :=
+  have hcheck : ComputableInPolyTime check (encProd enc (encProd encBits encHistory)) encBool :=
     ComputableInPolyTime.bool_and'
       ((by fun_prop : ComputableInPolyTime (fun q : α × (List Bool × History) => q.2.1.length)
-        (encPair enc (encPair encBits encHistory)) encUnary).decide_eq' (hfuel.comp (.fst _ _)))
+        (encProd enc (encProd encBits encHistory)) encUnary).decide_eq' (hfuel.comp (.fst _ _)))
       (by fun_prop)
   have hiff (a : α) (r : List Bool) (e : History) : check (a, (r, e)) = true ↔
       r.length = fuel a ∧ outcome (coinProgram M (fuel a) (enc a) r) e = .done true := by

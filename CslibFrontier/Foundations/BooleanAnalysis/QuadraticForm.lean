@@ -87,7 +87,7 @@ theorem quadForm_eq_of_submatrix {κ κ' : Type*} [Fintype κ] [Fintype κ']
     quadForm M x =
       decide ((fun a => bitVal (ZMod 2) (x (f a))) ⬝ᵥ R *ᵥ (fun b => bitVal (ZMod 2) (x (g b))) =
         1) := by
-  rw [quadForm, dotProduct_mulVec_self_eq_of_submatrix hf hg hMR hM]
+  rw [quadForm, dotProduct_mulVec_eq_of_submatrix hf hg hMR hM]
   rfl
 
 end Cslib.BitString

@@ -370,7 +370,7 @@ theorem arcBool_eq_true_iff (G : Graph) (u v : ℕ) : G.arcBool u v = true ↔ (
 @[fun_prop]
 theorem computableInPolyTime_arcBool :
     ComputableInPolyTime (fun p : (Graph × ℕ) × ℕ => p.1.1.arcBool p.1.2 p.2)
-      (encPair (encPair encGraph encNat) encNat) encBool := by
+      (encProd (encProd encGraph encNat) encNat) encBool := by
   unfold arcBool encGraph
   fun_prop
 
@@ -436,11 +436,11 @@ for an input-dependent polynomial-time test `r`. -/
 theorem computableInPolyTime_chainBool {γ : Type} {encIn : γ ↪ List Bool}
     {r : γ → ℕ → ℕ → Bool} {p : γ → List ℕ}
     (hr : ComputableInPolyTime (fun q : (γ × ℕ) × ℕ => r q.1.1 q.1.2 q.2)
-      (encPair (encPair encIn encNat) encNat) encBool)
+      (encProd (encProd encIn encNat) encNat) encBool)
     (hp : ComputableInPolyTime p encIn (encList encNat)) :
     ComputableInPolyTime (fun x => chainBool (r x) (p x)) encIn encBool := by
-  have hget : ∀ {i : γ × ℕ → ℕ}, ComputableInPolyTime i (encPair encIn encUnary) encUnary →
-      ComputableInPolyTime (fun q => (p q.1).getD (i q) 0) (encPair encIn encUnary) encNat :=
+  have hget : ∀ {i : γ × ℕ → ℕ}, ComputableInPolyTime i (encProd encIn encUnary) encUnary →
+      ComputableInPolyTime (fun q => (p q.1).getD (i q) 0) (encProd encIn encUnary) encNat :=
     fun hi => (listGetD 0).comp ((hp.comp (fst _ _)).prod hi)
   unfold chainBool
   exact allWithInput (range.comp (unary_sub' ((length_list encNat).comp hp) (const 1)))
@@ -453,17 +453,17 @@ polynomial-time, for an input-dependent polynomial-time test `r`. -/
 theorem computableInPolyTime_cycleChainBool {γ : Type} {encIn : γ ↪ List Bool}
     {r : γ → ℕ → ℕ → Bool} {p : γ → List ℕ}
     (hr : ComputableInPolyTime (fun q : (γ × ℕ) × ℕ => r q.1.1 q.1.2 q.2)
-      (encPair (encPair encIn encNat) encNat) encBool)
+      (encProd (encProd encIn encNat) encNat) encBool)
     (hp : ComputableInPolyTime p encIn (encList encNat)) :
     ComputableInPolyTime (fun x => cycleChainBool (r x) (p x)) encIn encBool := by
-  have hget : ∀ {i : γ × ℕ → ℕ}, ComputableInPolyTime i (encPair encIn encUnary) encUnary →
-      ComputableInPolyTime (fun q => (p q.1).getD (i q) 0) (encPair encIn encUnary) encNat :=
+  have hget : ∀ {i : γ × ℕ → ℕ}, ComputableInPolyTime i (encProd encIn encUnary) encUnary →
+      ComputableInPolyTime (fun q => (p q.1).getD (i q) 0) (encProd encIn encUnary) encNat :=
     fun hi => (listGetD 0).comp ((hp.comp (fst _ _)).prod hi)
-  have hsucc : ComputableInPolyTime (fun q : γ × ℕ => q.2 + 1) (encPair encIn encUnary)
+  have hsucc : ComputableInPolyTime (fun q : γ × ℕ => q.2 + 1) (encProd encIn encUnary)
       encUnary := unary_add.comp ((snd _ _).prod (const 1))
   have hnext : ComputableInPolyTime
       (fun q : γ × ℕ => if q.2 + 1 = (p q.1).length then 0 else q.2 + 1)
-      (encPair encIn encUnary) encUnary :=
+      (encProd encIn encUnary) encUnary :=
     ite_decide (hsucc.decide_eq' ((length_list encNat).comp (hp.comp (fst _ _)))) (const 0) hsucc
   unfold cycleChainBool
   exact allWithInput (range.comp ((length_list encNat).comp hp))
@@ -482,17 +482,17 @@ private theorem length_vertices_le_encPath (x : PathInstance) :
 edge test `r`. -/
 private theorem computableInPolyTime_pathCheck {r : Graph → ℕ → ℕ → Bool}
     (hr : ComputableInPolyTime (fun q : (Graph × ℕ) × ℕ => r q.1.1 q.1.2 q.2)
-      (encPair (encPair encGraph encNat) encNat) encBool) :
+      (encProd (encProd encGraph encNat) encNat) encBool) :
     ComputableInPolyTime (fun q : PathInstance × List ℕ =>
         decide (q.2.head? = some q.1.source) && decide (q.2.getLast? = some q.1.target) &&
           Graph.chainBool (r q.1.graph) q.2)
-      (encPair encPathInstance (encList encNat)) encBool := by
+      (encProd encPathInstance (encList encNat)) encBool := by
   simp only [← List.head?_reverse]
   exact bool_and'
     (bool_and'
-      ((show ComputableInPolyTime _ _ (encOption encNat) by fun_prop).decide_eq'
+      ((show ComputableInPolyTime _ _ (encSilentOption encNat) by fun_prop).decide_eq'
         (by fun_prop))
-      ((show ComputableInPolyTime _ _ (encOption encNat) by fun_prop).decide_eq'
+      ((show ComputableInPolyTime _ _ (encSilentOption encNat) by fun_prop).decide_eq'
         (by fun_prop)))
     (Graph.computableInPolyTime_chainBool
       (hr.comp (show ComputableInPolyTime
@@ -504,9 +504,9 @@ private theorem computableInPolyTime_pathCheck {r : Graph → ℕ → ℕ → Bo
 test `r`. -/
 private theorem computableInPolyTime_cycleCheck {r : Graph → ℕ → ℕ → Bool}
     (hr : ComputableInPolyTime (fun q : (Graph × ℕ) × ℕ => r q.1.1 q.1.2 q.2)
-      (encPair (encPair encGraph encNat) encNat) encBool) :
+      (encProd (encProd encGraph encNat) encNat) encBool) :
     ComputableInPolyTime (fun q : Graph × List ℕ => Graph.cycleChainBool (r q.1) q.2)
-      (encPair encGraph (encList encNat)) encBool :=
+      (encProd encGraph (encList encNat)) encBool :=
   Graph.computableInPolyTime_cycleChainBool
     (hr.comp (show ComputableInPolyTime
       (fun q : ((Graph × List ℕ) × ℕ) × ℕ => ((q.1.1.1, q.1.2), q.2)) _ _ by fun_prop))
@@ -536,7 +536,7 @@ theorem isVerifier :
 /-- The `DirHamPath` verifier is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_verifier :
-    ComputableInPolyTime verifier (encPair encPathInstance encBits) encBool :=
+    ComputableInPolyTime verifier (encProd encPathInstance encBits) encBool :=
   Graph.computableInPolyTime_verifyOrdering
     (by fun_prop)
     (computableInPolyTime_pathCheck Graph.computableInPolyTime_arcBool)
@@ -568,7 +568,7 @@ theorem isVerifier : IsVerifier encGraph (Polynomial.X ^ 2) verifier DirHamCycle
 /-- The `DirHamCycle` verifier is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_verifier :
-    ComputableInPolyTime verifier (encPair encGraph encBits) encBool := by
+    ComputableInPolyTime verifier (encProd encGraph encBits) encBool := by
   refine Graph.computableInPolyTime_verifyOrdering (by unfold encGraph; fun_prop)
     (bool_and' ?_ (computableInPolyTime_cycleCheck Graph.computableInPolyTime_arcBool))
   simpa only [Function.comp_def, _root_.decide_not] using
@@ -606,7 +606,7 @@ theorem isVerifier :
 /-- The `HamPath` verifier is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_verifier :
-    ComputableInPolyTime verifier (encPair encPathInstance encBits) encBool :=
+    ComputableInPolyTime verifier (encProd encPathInstance encBits) encBool :=
   Graph.computableInPolyTime_verifyOrdering
     (by fun_prop)
     (computableInPolyTime_pathCheck Graph.computableInPolyTime_adjBool)
@@ -640,7 +640,7 @@ theorem isVerifier : IsVerifier encGraph (Polynomial.X ^ 2) verifier HamCycle :=
 /-- The `HamCycle` verifier is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_verifier :
-    ComputableInPolyTime verifier (encPair encGraph encBits) encBool :=
+    ComputableInPolyTime verifier (encProd encGraph encBits) encBool :=
   Graph.computableInPolyTime_verifyOrdering (by unfold encGraph; fun_prop)
     (bool_and' (unary_le' (const 3) ((length_list encNat).comp (snd _ _)))
       (computableInPolyTime_cycleCheck Graph.computableInPolyTime_adjBool))

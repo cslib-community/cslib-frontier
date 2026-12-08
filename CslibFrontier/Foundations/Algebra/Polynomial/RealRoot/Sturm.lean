@@ -20,7 +20,6 @@ import Mathlib.Topology.Algebra.Polynomial
 import Mathlib.Topology.Instances.Sign
 import Mathlib.Topology.LocallyConstant.Basic
 import Mathlib.Tactic.LinearCombination
-import Mathlib.Tactic.Linarith
 
 /-!
 # Sturm's theorem for real polynomials
@@ -79,49 +78,17 @@ open scoped Topology
 
 namespace Polynomial
 
-private theorem sturmSeq_map_aux {K L : Type*} [Field K] [DecidableEq K] [Field L]
-    [DecidableEq L] (f : K →+* L) :
-    ∀ (m : ℕ) (p q : K[X]), (if q = 0 then 0 else q.natDegree + 1) ≤ m →
-      Polynomial.sturmSeq (p.map f) (q.map f) =
-        (Polynomial.sturmSeq p q).map (Polynomial.map f)
-  | m, p, q, hm => by
-    by_cases hp : p = 0
-    · subst hp
-      simp only [Polynomial.map_zero, Polynomial.sturmSeq_zero_left, List.map_nil]
-    · have hpf : p.map f ≠ 0 := (Polynomial.map_ne_zero_iff f.injective).mpr hp
-      by_cases hq : q = 0
-      · subst hq
-        simp only [Polynomial.map_zero, Polynomial.sturmSeq_zero_right,
-          ite_eq_right (fun h => absurd h hp), ite_eq_right (fun h => absurd h hpf),
-          List.map_cons, List.map_nil]
-      · have hqf : q.map f ≠ 0 := (Polynomial.map_ne_zero_iff f.injective).mpr hq
-        obtain ⟨k, hk⟩ : ∃ k, m = k + 1 := by
-          have hpos : 0 < m := by
-            rw [ite_eq_right (fun h => absurd h hq)] at hm
-            omega
-          exact Nat.exists_eq_succ_of_ne_zero hpos.ne'
-        subst hk
-        let r := -p % q
-        have hr_meas : (if r = 0 then 0 else r.natDegree + 1) ≤ k := by
-          rw [ite_eq_right (fun h => absurd h hq)] at hm
-          by_cases hr0 : r = 0
-          · simp only [hr0, ↓reduceIte, Nat.zero_le]
-          · rw [ite_eq_right (fun h => absurd h hr0)]
-            have hlt : r.degree < q.degree := Polynomial.degree_mod_lt (-p) hq
-            have hnat : r.natDegree < q.natDegree :=
-              (Polynomial.natDegree_lt_iff_degree_lt hr0).mpr
-                (by rwa [← Polynomial.degree_eq_natDegree hq])
-            omega
-        have ih := sturmSeq_map_aux f k q r hr_meas
-        rw [Polynomial.sturmSeq_cons hp, Polynomial.sturmSeq_cons hpf, List.map_cons, ← ih,
-          ← Polynomial.map_neg, ← Polynomial.map_mod]
-
 /-- `Polynomial.sturmSeq` commutes with `Polynomial.map` along any ring homomorphism between
 fields. -/
 theorem sturmSeq_map {K L : Type*} [Field K] [DecidableEq K] [Field L] [DecidableEq L]
     (f : K →+* L) (p q : K[X]) :
-    Polynomial.sturmSeq (p.map f) (q.map f) = (Polynomial.sturmSeq p q).map (Polynomial.map f) :=
-  sturmSeq_map_aux f (if q = 0 then 0 else q.natDegree + 1) p q le_rfl
+    Polynomial.sturmSeq (p.map f) (q.map f) = (Polynomial.sturmSeq p q).map (Polynomial.map f) := by
+  induction p, q using sturmSeq.induct with
+  | case1 q => simp only [Polynomial.map_zero, Polynomial.sturmSeq_zero_left, List.map_nil]
+  | case2 p q hp ih =>
+    rw [Polynomial.sturmSeq_cons hp,
+      Polynomial.sturmSeq_cons ((Polynomial.map_ne_zero_iff f.injective).mpr hp),
+      List.map_cons, ← ih, ← Polynomial.map_neg, ← Polynomial.map_mod]
 
 /-- The number of sign variations of the canonical Sturm sequence `sturmSeq p (derivative p)`
 evaluated at `x : ℝ`. -/
@@ -321,36 +288,31 @@ private theorem signVariations_eval_eq_of_isSturmChainAt {x y : ℝ} :
           cases htail with | singleton _ hgx' => exact hgx' hgx
         obtain ⟨h, t', rfl⟩ := List.exists_cons_of_ne_nil hne_t
         have hsign_fh : sign (f.eval x) = -sign (h.eval x) := htriple h t' rfl hgx
-        have hhx : h.eval x ≠ 0 := by
-          cases htail with | cons _ hpair' _ _ => exact fun hh => hpair' ⟨hgx, hh⟩
-        obtain ⟨hhy_sign, hhy⟩ := hsign_of (by simp only [List.mem_cons, true_or, or_true]) hhx
-        have hhtail : IsSturmChainAt x (h :: t') := by
-          cases htail with | cons _ _ _ htail' => exact htail'
-        have ih := signVariations_eval_eq_of_isSturmChainAt hhtail
-          (fun _ h0 => by cases h0; exact hhx)
-          (fun q hq => hsign q (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ hq)))
-        simp only [List.map_cons] at ih ⊢
-        rw [hgx, List.signVariations_cons_zero_cons]
-        have hfx_ne_hhx : sign (f.eval x) ≠ sign (h.eval x) := by
-          have hhs : sign (h.eval x) ≠ 0 := sign_ne_zero.mpr hhx
-          rw [hsign_fh]; revert hhs; cases sign (h.eval x) <;> decide
-        rw [List.signVariations_cons_cons_of_ne_zero _ hfx hhx, ite_eq_right hfx_ne_hhx]
-        by_cases hgy : g.eval y = 0
-        · rw [hgy, List.signVariations_cons_zero_cons]
-          have hfy_ne_hhy : sign (f.eval y) ≠ sign (h.eval y) := by
-            rw [hfy_sign, hhy_sign]; exact hfx_ne_hhx
-          rw [List.signVariations_cons_cons_of_ne_zero _ hfy hhy, ite_eq_right hfy_ne_hhy, ih]
-        · rw [List.signVariations_cons_cons_of_ne_zero _ hfy hgy,
-            List.signVariations_cons_cons_of_ne_zero _ hgy hhy, ih]
-          have hopp : sign (f.eval y) = -sign (h.eval y) := by rw [hfy_sign, hhy_sign, hsign_fh]
-          have hsf : sign (f.eval y) ≠ 0 := sign_ne_zero.mpr hfy
-          have hsg : sign (g.eval y) ≠ 0 := sign_ne_zero.mpr hgy
-          rcases (sign (f.eval y)).trichotomy with hs1 | hs1 | hs1 <;>
-            rcases (sign (g.eval y)).trichotomy with hs2 | hs2 | hs2 <;>
-            rcases (sign (h.eval y)).trichotomy with hs3 | hs3 | hs3 <;>
-            simp only [hs1, hs2, hs3] at hopp hsf hsg ⊢ <;>
-            first | exact absurd hopp (by decide) | exact absurd rfl hsf |
-              exact absurd rfl hsg | simp only [↓reduceIte, reduceCtorEq, add_zero]
+        cases htail with
+        | cons _ hpair' _ hhtail =>
+          have hhx : h.eval x ≠ 0 := fun hh => hpair' ⟨hgx, hh⟩
+          obtain ⟨hhy_sign, hhy⟩ := hsign_of (by simp only [List.mem_cons, true_or, or_true]) hhx
+          have ih := signVariations_eval_eq_of_isSturmChainAt hhtail
+            (fun _ h0 => by cases h0; exact hhx)
+            (fun q hq => hsign q (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ hq)))
+          simp only [List.map_cons] at ih ⊢
+          rw [hgx, List.signVariations_cons_zero_cons]
+          have hfx_ne_hhx : sign (f.eval x) ≠ sign (h.eval x) := by
+            have hhs : sign (h.eval x) ≠ 0 := sign_ne_zero.mpr hhx
+            rw [hsign_fh]; revert hhs; cases sign (h.eval x) <;> decide
+          rw [List.signVariations_cons_cons_of_ne_zero _ hfx hhx, ite_eq_right hfx_ne_hhx]
+          by_cases hgy : g.eval y = 0
+          · rw [hgy, List.signVariations_cons_zero_cons,
+              List.signVariations_cons_cons_of_ne_zero _ hfy hhy,
+              ite_eq_right (by rwa [hfy_sign, hhy_sign]), ih]
+          · rw [List.signVariations_cons_cons_of_ne_zero _ hfy hgy,
+              List.signVariations_cons_cons_of_ne_zero _ hgy hhy, ih, add_assoc]
+            congr 1
+            have hsg : sign (g.eval y) ≠ 0 := sign_ne_zero.mpr hgy
+            have hsh : sign (h.eval y) ≠ 0 := sign_ne_zero.mpr hhy
+            rw [hfy_sign, hsign_fh, ← hhy_sign]
+            revert hsg hsh
+            cases sign (g.eval y) <;> cases sign (h.eval y) <;> decide
       · obtain ⟨hgy_sign, hgy⟩ := hsign_of (by simp only [List.mem_cons, true_or, or_true]) hgx
         have ih := signVariations_eval_eq_of_isSturmChainAt htail
           (fun _ h0 => by cases h0; exact hgx)
@@ -442,9 +404,8 @@ private theorem eventually_sign_div_gcd_of_eval_eq_zero {p : ℝ[X]} (hp : p ≠
   have hderiv_fac : derivative p = (X - C x) ^ (m - 1) * Q := derivative_eq_pow_mul hm_pos hp_fac
   have hprod_x : 0 < (h * Q).eval x := by
     simp only [Q, eval_mul, eval_add, eval_C, eval_sub, eval_X, sub_self, zero_mul, add_zero]
-    have hm_real : (0 : ℝ) < (m : ℝ) := Nat.cast_pos.mpr hm_pos
-    have hsq_pos : 0 < h.eval x * h.eval x := mul_self_pos.mpr hhx
-    nlinarith
+    rw [mul_left_comm]
+    exact mul_pos (Nat.cast_pos.mpr hm_pos) (mul_self_pos.mpr hhx)
   have hprod_nhds : ∀ᶠ y in 𝓝 x, 0 < (h * Q).eval y :=
     ((h * Q).continuous.tendsto x).eventually (lt_mem_nhds hprod_x)
   have hB_sign_nhds : ∀ᶠ y in 𝓝 x, sign (B.eval y) = sign (B.eval x) :=
@@ -458,42 +419,30 @@ private theorem eventually_sign_div_gcd_of_eval_eq_zero {p : ℝ[X]} (hp : p ≠
       · exact (eventually_ne_nhds (Ne.symm hrx)).mono fun _ hy _ => hy
     refine hall.mono fun y hy hyx hgy =>
       hy y (Multiset.mem_toFinset.mpr ((mem_roots hg0).mpr hgy)) hyx rfl
-  have hpdp_id : ∀ y : ℝ,
-      (g.eval y) ^ 2 * (A.eval y * B.eval y) =
-        (y - x) * ((y - x) ^ (m - 1)) ^ 2 * (h * Q).eval y := fun y => by
-    have h1 : p.eval y * (derivative p).eval y = (g.eval y) ^ 2 * (A.eval y * B.eval y) := by
-      have hp_ev : p.eval y = g.eval y * A.eval y := by rw [← hp_eq, eval_mul]
-      have hdp_ev : (derivative p).eval y = g.eval y * B.eval y := by rw [← hdp_eq, eval_mul]
-      rw [hp_ev, hdp_ev]; ring
-    have h2 : p.eval y * (derivative p).eval y =
-        (y - x) * ((y - x) ^ (m - 1)) ^ 2 * (h * Q).eval y := by
-      rw [congrArg (eval y) hp_fac, congrArg (eval y) hderiv_fac]
-      have hm_pow : (y - x) ^ m = (y - x) * (y - x) ^ (m - 1) := by
-        rw [← pow_succ', Nat.sub_add_cancel hm_pos]
-      simp only [eval_mul, eval_pow, eval_sub, eval_X, eval_C, hm_pow]
-      ring
-    exact h1.symm.trans h2
-  have hbase : ∀ᶠ y in 𝓝 x,
-      y ≠ x → (x < y → sign (A.eval y) = sign (B.eval x)) ∧
-        (y < x → sign (A.eval y) = -sign (B.eval x)) := by
+  have hpdp_id (y : ℝ) : (g.eval y) ^ 2 * (A.eval y * B.eval y) =
+      (y - x) * ((y - x) ^ (m - 1)) ^ 2 * (h * Q).eval y := by
+    have hm_pow : (y - x) ^ m = (y - x) * (y - x) ^ (m - 1) := by
+      rw [← pow_succ', Nat.sub_add_cancel hm_pos]
+    calc (g.eval y) ^ 2 * (A.eval y * B.eval y)
+        = p.eval y * (derivative p).eval y := by
+          rw [← congrArg (eval y) hp_eq, ← congrArg (eval y) hdp_eq, eval_mul, eval_mul]; ring
+      _ = _ := by
+          rw [congrArg (eval y) hp_fac, congrArg (eval y) hderiv_fac]
+          simp only [eval_mul, eval_pow, eval_sub, eval_X, eval_C, hm_pow]
+          ring
+  have hbase : ∀ᶠ y in 𝓝 x, y ≠ x → sign (A.eval y) = sign (y - x) * sign (B.eval x) := by
     filter_upwards [hprod_nhds, hB_sign_nhds, hg_no_root] with y hpy hBy hgy hyx
-    have hg_sq : 0 < (g.eval y) ^ 2 := sq_pos_of_ne_zero (hgy hyx)
-    have hy_sq : 0 < ((y - x) ^ (m - 1)) ^ 2 :=
-      sq_pos_of_ne_zero (pow_ne_zero _ (sub_ne_zero.mpr hyx))
-    have hid := hpdp_id y
-    refine ⟨fun hxy => ?_, fun hyx_lt => ?_⟩
-    · have hab : 0 < A.eval y * B.eval y := by
-        nlinarith [mul_pos (mul_pos (sub_pos.mpr hxy) hy_sq) hpy]
-      have hmul_sign : sign (A.eval y) * sign (B.eval y) = 1 := by rw [← sign_mul, sign_pos hab]
-      rw [← hBy]; revert hmul_sign; cases sign (A.eval y) <;> cases sign (B.eval y) <;> decide
-    · have hab : A.eval y * B.eval y < 0 := by
-        nlinarith [mul_neg_of_neg_of_pos (mul_neg_of_neg_of_pos (sub_neg.mpr hyx_lt) hy_sq) hpy]
-      have hmul_sign : sign (A.eval y) * sign (B.eval y) = -1 := by rw [← sign_mul, sign_neg hab]
-      rw [← hBy]; revert hmul_sign; cases sign (A.eval y) <;> cases sign (B.eval y) <;> decide
+    have hs := congrArg sign (hpdp_id y)
+    have hsq : 0 < (g.eval y) ^ 2 ∧ 0 < ((y - x) ^ (m - 1)) ^ 2 :=
+      ⟨sq_pos_of_ne_zero (hgy hyx), sq_pos_of_ne_zero (pow_ne_zero _ (sub_ne_zero.mpr hyx))⟩
+    simp only [sign_mul, sign_pos hsq.1, sign_pos hsq.2, sign_pos hpy, one_mul, mul_one, hBy] at hs
+    have hbx : sign (B.eval x) ≠ 0 := sign_ne_zero.mpr hBx
+    revert hs hbx
+    cases sign (A.eval y) <;> cases sign (B.eval x) <;> cases sign (y - x) <;> decide
   exact ⟨((hbase.filter_mono nhdsWithin_le_nhds).and eventually_mem_nhdsWithin).mono
-      fun y ⟨hf, hxy⟩ => (hf hxy.ne').1 hxy,
+      fun y ⟨hf, hxy⟩ => by rw [hf hxy.ne', sign_pos (sub_pos.mpr hxy), one_mul],
     ((hbase.filter_mono nhdsWithin_le_nhds).and eventually_mem_nhdsWithin).mono
-      fun y ⟨hf, hyx⟩ => (hf hyx.ne).2 hyx⟩
+      fun y ⟨hf, hyx⟩ => by rw [hf hyx.ne, sign_neg (sub_neg.mpr hyx), neg_one_mul]⟩
 
 private theorem eventually_sturmReducedVariations_of_eval_ne_zero {p : ℝ[X]} (hp : p ≠ 0)
     {x : ℝ} (hpx : p.eval x ≠ 0) :

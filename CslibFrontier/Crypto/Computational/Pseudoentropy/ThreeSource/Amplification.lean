@@ -73,16 +73,16 @@ theorem isPolyTime_amplifiedGenerate {pair : SamplablePair} (saved : pair.SeedRe
       (fun input => amplifiedGenerate input.1.1 (saved.length input.1.1)
         (observationBound input.1.1) (densityBound input.1.1) (common input.1.1) input.1.2
           (saved.evaluate input.1.1) input.2)
-      (encPair (encPair encUnary encUnary) encBits) encBits := by
-  have hn := (ComputableInPolyTime.fst (encPair encUnary encUnary) encBits).trans
+      (encProd (encProd encUnary encUnary) encBits) encBits := by
+  have hn := (ComputableInPolyTime.fst (encProd encUnary encUnary) encBits).trans
     (.fst encUnary encUnary)
   have hgen := (isPolyTime_paddedGenerate saved hobservation hdensity hcommon).comp'
-    (((ComputableInPolyTime.fst (encPair (encPair encUnary encUnary) encBits) encBits).trans
-      (.fst (encPair encUnary encUnary) encBits)).prod
-      (ComputableInPolyTime.snd (encPair (encPair encUnary encUnary) encBits) encBits))
+    (((ComputableInPolyTime.fst (encProd (encProd encUnary encUnary) encBits) encBits).trans
+      (.fst (encProd encUnary encUnary) encBits)).prod
+      (ComputableInPolyTime.snd (encProd (encProd encUnary encUnary) encBits) encBits))
   exact PRGStretch.polyTime_iterate hgen (hcommon.comp' hn)
     ((isPolyTime_count saved hdensity hcommon).comp' hn)
-    (ComputableInPolyTime.snd (encPair encUnary encUnary) encBits)
+    (ComputableInPolyTime.snd (encProd encUnary encUnary) encBits)
 
 private theorem length_add_count (sourceBits densityBound commonBits : ℕ) :
     commonBits + (size sourceBits densityBound * commonBits + 1 - commonBits) =
@@ -107,9 +107,9 @@ theorem length_amplifiedGenerate {pair : SamplablePair} (saved : pair.SeedRealiz
 private theorem isPolyTime_prepareGen :
     ComputableInPolyTime
       (fun p : (ℕ × (List Bool × ℕ)) × List Bool => ((p.1.1, p.1.2.2), p.2))
-      (encPair (encPair encUnary (encPair encBits encUnary)) encBits)
-      (encPair (encPair encUnary encUnary) encBits) :=
-  let h1 := ComputableInPolyTime.fst (encPair encUnary (encPair encBits encUnary)) encBits
+      (encProd (encProd encUnary (encProd encBits encUnary)) encBits)
+      (encProd (encProd encUnary encUnary) encBits) :=
+  let h1 := ComputableInPolyTime.fst (encProd encUnary (encProd encBits encUnary)) encBits
   (h1.fst'.prod h1.snd'.snd').prod (ComputableInPolyTime.snd _ encBits)
 
 /-- Amplification preserves one secure choice relative to fixed advice: the amplified candidate
@@ -122,7 +122,7 @@ theorem exists_secure_amplified_choice_withAdvice {pair : SamplablePair} {gap : 
     (hgap : ∀ᶠ n in atTop, 4 / (dyadicSize (densityBound n) : ℝ) ≤ gap n) :
     ∃ choose : ℕ → ℕ,
       (∀ᶠ n in atTop, choose n < size (saved.length n) (densityBound n)) ∧
-      IndistinguishableWithAdvice (fun n => encPair encBits encUnary (advice n, choose n))
+      IndistinguishableWithAdvice (fun n => encProd encBits encUnary (advice n, choose n))
         (fun n => (uniformList (common n)).map (amplifiedGenerate n (saved.length n)
           (observationBound n) (densityBound n) (common n) (choose n) (saved.evaluate n)))
         (fun n => uniformList (size (saved.length n) (densityBound n) * common n + 1)) := by
@@ -134,12 +134,12 @@ theorem exists_secure_amplified_choice_withAdvice {pair : SamplablePair} {gap : 
       (fun ((n, (context : List Bool × ℕ)), seed) =>
         paddedGenerate n (saved.length n) (observationBound n)
           (densityBound n) (common n) context.2 (saved.evaluate n) seed)
-      (encPair (encPair encUnary (encPair encBits encUnary)) encBits) encBits := by
+      (encProd (encProd encUnary (encProd encBits encUnary)) encBits) encBits := by
     refine Eq.mp (congrArg (fun f => ComputableInPolyTime f _ _) (funext fun ⟨⟨_, _⟩, _⟩ => ?_))
       (hgenPlain.comp' isPolyTime_prepareGen)
     rfl
   have h := PRGStretch.indexed_indistinguishable (κ := List Bool × ℕ)
-    (encContext := encPair encBits encUnary) (seedBits := common)
+    (encContext := encProd encBits encUnary) (seedBits := common)
     (generator := fun n context => paddedGenerate n (saved.length n) (observationBound n)
       (densityBound n) (common n) context.2 (saved.evaluate n))
     (count := fun n => size (saved.length n) (densityBound n) * common n + 1 - common n)

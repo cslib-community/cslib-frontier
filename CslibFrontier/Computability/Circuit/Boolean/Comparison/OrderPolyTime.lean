@@ -60,31 +60,31 @@ private theorem comparisonStepCode_eq (w : ℕ) :
 private theorem comparisonStepCode_polyTime :
     ComputableInPolyTime
       (fun p : ℕ × (List (Op × List ℕ) × List ℕ) => comparisonStepCode p.1 p.2)
-      (encPair encUnary encCode) encCode := by
+      (encProd encUnary encCode) encCode := by
   have hw := fst encUnary encCode
   have hw' := unary_to_binary.comp hw
   have hn : ComputableInPolyTime
       (fun p : ℕ × (List (Op × List ℕ) × List ℕ) => p.1 + 1 + (p.1 + 1))
-      (encPair encUnary encCode) encNat := by fun_prop
+      (encProd encUnary encCode) encNat := by fun_prop
   have hl : ComputableInPolyTime
       (fun p : ℕ × (List (Op × List ℕ) × List ℕ) =>
         ([], (List.range (p.1 + p.1)).map (fun i => if i < p.1 then i else i + 1)))
-      (encPair encUnary encCode) encCode := by
+      (encProd encUnary encCode) encCode := by
     have hi : ComputableInPolyTime
         (fun p : (ℕ × (List (Op × List ℕ) × List ℕ)) × ℕ =>
           if p.2 < p.1.1 then p.2 else p.2 + 1)
-        (encPair (encPair encUnary encCode) encUnary) encNat := by
-      have hw'' := hw'.comp (fst (encPair encUnary encCode) encUnary)
-      have hi' := unary_to_binary.comp (snd (encPair encUnary encCode) encUnary)
+        (encProd (encProd encUnary encCode) encUnary) encNat := by
+      have hw'' := hw'.comp (fst (encProd encUnary encCode) encUnary)
+      have hi' := unary_to_binary.comp (snd (encProd encUnary encCode) encUnary)
       fun_prop
     have hr : ComputableInPolyTime
         (fun p : ℕ × (List (Op × List ℕ) × List ℕ) => List.range (p.1 + p.1))
-        (encPair encUnary encCode) (encList encUnary) := by fun_prop
+        (encProd encUnary encCode) (encList encUnary) := by fun_prop
     exact (const (encOut := encList encGate) []).prod
       (mapWithInput (f := fun p i => if i < p.1 then i else i + 1) hr hi)
   have ht : ComputableInPolyTime
       (fun p : ℕ × (List (Op × List ℕ) × List ℕ) => ([], [p.1, p.1 + 1 + p.1]))
-      (encPair encUnary encCode) encCode := by fun_prop
+      (encProd encUnary encCode) encCode := by fun_prop
   exact computableInPolyTime_compCode hn (const leStep.code)
     (computableInPolyTime_appendCode hn
       (computableInPolyTime_compCode hn (snd encUnary encCode) hl) ht)
@@ -92,7 +92,7 @@ private theorem comparisonStepCode_polyTime :
 /-- Generate the existing comparator's complete circuit code from unary word width. -/
 theorem computableInPolyTime_leCircuit :
     ComputableInPolyTime (fun w => (leCircuit w).code) encUnary encCode := by
-  let stateEnc := encPair encUnary encCode
+  let stateEnc := encProd encUnary encCode
   let init : ℕ × (List (Op × List ℕ) × List ℕ) := (0, ([(.const true, [])], [0]))
   let next (state : ℕ × (List (Op × List ℕ) × List ℕ)) :=
     (state.1 + 1, comparisonStepCode state.1 state.2)
@@ -116,8 +116,8 @@ theorem computableInPolyTime_leCircuit :
       rw [heq]
       have hc := length_encCode_le (leCircuit i)
       rw [size_leCircuit] at hc
-      change (encPair encUnary encCode (i, (leCircuit i).code)).length ≤ _
-      rw [length_encPair]
+      change (encProd encUnary encCode (i, (leCircuit i).code)).length ≤ _
+      rw [length_encProd]
       simp only [encUnary_apply, List.length_replicate]
       dsimp only [bound]
       nlinarith [Nat.pow_le_pow_left hi 2])

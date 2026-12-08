@@ -7,11 +7,13 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.SpaceInTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.SpaceInTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bound
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryPrimitives
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFacts
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 
 /-!
@@ -60,7 +62,7 @@ length is supplied by the quantitative API (`Turing.MultiTapeTM.ComputableInO.le
 
 namespace Cslib.Complexity
 
-open Turing Turing.MultiTapeTM Turing.MultiTapeTM.Universal
+open Turing Turing.MultiTapeTM
 
 /-- A bound `t` is time-constructible when some machine with a binary alphabet and finitely many
 states computes `t n` in binary from any word of length `n` within time `O(t n)`. Arora and Barak
@@ -78,7 +80,7 @@ theorem TimeConstructible.computableInO {t : ℕ → ℕ} (ht : TimeConstructibl
   obtain ⟨c, s, h⟩ := ht
   obtain ⟨k, h⟩ := ComputableInTimeAndSpace.exists_space_linear h
   refine .of_bounds h (k * c + c + k + 1) (fun x => ?_) (fun x => ?_)
-    fun x => (length_encNat_le _).trans ?_
+    fun x => (length_encNat_le_self _).trans ?_
   · dsimp only
     simp only [encBits_apply]
     ring_nf
@@ -111,7 +113,7 @@ theorem TimeConstructible.succ {t : ℕ → ℕ} (ht : TimeConstructible t) :
     ht.computableInO
   refine TimeConstructible.of_computableInO (s := fun n => t n + (encNat (t n)).length) 2 h
     (fun x => ?_) fun _ => le_rfl
-  have hlen := length_encNat_le (t x.length)
+  have hlen := length_encNat_le_self (t x.length)
   omega
 
 /-- Constant bounds are time-constructible. -/
@@ -205,7 +207,7 @@ theorem TimeConstructible.succ_mul_of_computableInO {f : ℕ → ℕ} {T : List 
     (s := fun n =>
     n + ((encNat n).length + 1) + S n + (2 * (encNat (n + 1)).length + 1 +
       (encNat (f n)).length + 1) ^ 3) fun x => ?_
-  · simp only [Function.comp_apply, length_encPair]
+  · simp only [Function.comp_apply, length_encProd]
     have hTx := hT x
     set n := x.length
     have hfn := hn n
@@ -225,7 +227,7 @@ theorem TimeConstructible.succ_mul_of_computableInO {f : ℕ → ℕ} {T : List 
           10 * ((n + 1) * f n) := by
       ring
     omega
-  · simp only [Function.comp_apply, length_encPair]
+  · simp only [Function.comp_apply, length_encProd]
     exact le_rfl
 
 /-- If `f` is time-constructible and `n ≤ f n`, then so is `(n + 1) * f n`. -/
@@ -269,7 +271,7 @@ theorem SpaceConstructible.computableInO {s : ℕ → ℕ} (hs : SpaceConstructi
   · exact (Nat.le_succ _).trans (Nat.le_mul_of_pos_left _ (by omega))
   · dsimp only [encBits_apply]
     nlinarith
-  · exact (Universal.length_encNat_le _).trans
+  · exact (length_encNat_le_self _).trans
       ((Nat.le_succ _).trans (Nat.le_mul_of_pos_left _ (by omega)))
 
 /-- A time-constructible bound is space-constructible, since space is at most time. -/
@@ -300,7 +302,7 @@ theorem spaceConstructible_id : SpaceConstructible fun n => n :=
 theorem spaceConstructible_succ : SpaceConstructible fun n => n + 1 :=
   SpaceConstructible.of_computableInO 2
     (ComputableInO.natSucc.comp ComputableInO.lengthNat)
-    fun x => by have := Universal.length_encNat_le x.length; omega
+    fun x => by have := length_encNat_le_self x.length; omega
 
 /-- Constant bounds are space-constructible, in zero space. -/
 theorem spaceConstructible_const (c : ℕ) : SpaceConstructible fun _ => c := by

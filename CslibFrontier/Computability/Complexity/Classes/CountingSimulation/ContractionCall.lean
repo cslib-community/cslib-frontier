@@ -49,7 +49,7 @@ inputs. -/
 theorem ContractionAlgorithm.expTimePolySpace_branch
     (A : ContractionAlgorithm encN value Admissible)
     {guard : α → Bool} (hguard : ComputableInPolyTime guard enc encBool)
-    {input : α → ℕ × N} (hinput : ComputableInPolyTime input enc (encPair encNat encN))
+    {input : α → ℕ × N} (hinput : ComputableInPolyTime input enc (encProd encNat encN))
     {fallback : α → ℕ} (hfallback : ComputableInPolyTime fallback enc encNat)
     (C D : ℕ) (s : α → ℕ)
     (hs : ∀ a, guard a = true → 2 ≤ s a ∧ 1 ≤ (input a).1 ∧ (input a).1 ≤ D * s a ∧
@@ -90,7 +90,7 @@ theorem ContractionAlgorithm.expTimePolySpace_branch
   · -- the contraction, on an input of length polynomial in that of `a`
     obtain ⟨hs2, hP1, hPD, hadm⟩ := hs a hga
     obtain ⟨hAt, hAs⟩ := hK (s a) (input a).1 (input a).2 hs2 hP1 hPD hadm
-    have hlenK : ((encPair encNat encN (input a)).length + 1) ^ K ≤
+    have hlenK : ((encProd encNat encN (input a)).length + 1) ^ K ≤
         (p + 1) ^ K * ((enc a).length + 1) ^ (q * K) :=
       Nat.add_one_pow_le_of_le_mul_pow (Nat.succ_pos _) (hlen a) K
     have ta : A.certificate.time (input a) ≤ K * (p + 1) ^ K * (2 ^ E a * Y) :=

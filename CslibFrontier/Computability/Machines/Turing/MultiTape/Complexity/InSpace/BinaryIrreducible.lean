@@ -199,7 +199,7 @@ theorem trialRun_inSpace :
     have hcursor := length_encNat_mono (show p.first + k ≤ p.first + p.count by omega)
     have hadd := length_encNat_add_le_add p.first p.count
     simp only [encTrialState_apply, encTrialStateFields, encTrialInput_apply,
-      encTrialInputFields, length_encPair, encBool_apply, List.length_singleton, h.1, h.2] at *
+      encTrialInputFields, length_encProd, encBool_apply, List.length_singleton, h.1, h.2] at *
     omega
   · exact .of_le_linear 16 16 fun _ => le_rfl
 

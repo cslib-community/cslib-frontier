@@ -367,7 +367,7 @@ yes-instances and accepting at most an `E.noErr` fraction of seeds on no-instanc
     (E : ErrorModel) (T : α → ℝ) : Prop :=
   ∃ (ℓ : α → ℕ) (V : α × List Bool → Bool) (Tℓ Sℓ : α → ℕ) (Tv Sv : α × List Bool → ℕ) (c : ℕ),
     ComputableInO ℓ enc encUnary Tℓ Sℓ ∧
-    ComputableInO V (encPair enc encBits) encBool Tv Sv ∧
+    ComputableInO V (encProd enc encBits) encBool Tv Sv ∧
     (∀ a w, w.length = ℓ a → ((enc a).length + Tℓ a + Tv (a, w) : ℝ) ≤ c * T a + c) ∧
     (∀ a ∈ Q.yes, (acceptCount (fun p => !V p) a (ℓ a) : ℝ) ≤ E.yesErr * (2 : ℝ) ^ ℓ a) ∧
     ∀ a ∈ Q.no, (acceptCount V a (ℓ a) : ℝ) ≤ E.noErr * (2 : ℝ) ^ ℓ a
@@ -379,7 +379,7 @@ At most an `ε` fraction of those seeds return a value different from `f a`. -/
     (enc : α ↪ List Bool) (encOut : β ↪ List Bool) (ε : ℝ) (T : α → ℝ) : Prop :=
   ∃ (ℓ : α → ℕ) (V : α × List Bool → β) (Tℓ Sℓ : α → ℕ) (Tv Sv : α × List Bool → ℕ) (c : ℕ),
     ComputableInO ℓ enc encUnary Tℓ Sℓ ∧
-    ComputableInO V (encPair enc encBits) encOut Tv Sv ∧
+    ComputableInO V (encProd enc encBits) encOut Tv Sv ∧
     (∀ a w, w.length = ℓ a → ((enc a).length + Tℓ a + Tv (a, w) : ℝ) ≤ c * T a + c) ∧
     ∀ a, (acceptCount (fun p => V p != f p.1) a (ℓ a) : ℝ) ≤ ε * (2 : ℝ) ^ ℓ a
 
@@ -478,7 +478,7 @@ theorem solvesWithErrorInTimeO_deterministic_iff {Q : PromiseProblem α} {T : α
   · rintro ⟨ℓ, V, Tℓ, Sℓ, Tv, Sv, c, hℓ, hV, ht, hyes, hno⟩
     let g (a : α) : Bool := V (a, List.replicate (ℓ a) true)
     have hpair : ComputableInO (fun a : α => (a, List.replicate (ℓ a) true)) enc
-        (encPair enc encBits) (fun a => (enc a).length + Tℓ a)
+        (encProd enc encBits) (fun a => (enc a).length + Tℓ a)
         (fun a => (enc a).length + Sℓ a) :=
       (ComputableInO.of_eq fun _ => rfl).prod (hℓ.of_enc_eq fun _ => rfl)
     obtain ⟨cV, hg_ts, -⟩ := hV.comp hpair
@@ -508,7 +508,7 @@ theorem solvesWithErrorInTimeO_deterministic_iff {Q : PromiseProblem α} {T : α
     refine ⟨fun _ => 0, fun p => g p.1, _, _, _, _, cg + 4, ComputableInO.constZero 0,
       hgO.comp (ComputableInO.fst enc encBits), fun a w hw => ?_,
       fun a ha => ?_, fun a ha => ?_⟩
-    · simp only [List.length_eq_zero_iff.mp hw, length_encPair, encBits,
+    · simp only [List.length_eq_zero_iff.mp hw, length_encProd, encBits,
         Function.Embedding.refl_apply, List.length_nil, add_zero]
       have h1 := hL a; have h2 := htg a; have h3 := hT_nn a
       push_cast; linarith
@@ -552,12 +552,12 @@ private theorem exists_reducedSeedClock {γ : Type} {encOut : γ ↪ List Bool}
     (hP : ∀ a, ((enc a).length : ℝ) + 1 ≤ P a) (hX : ∀ a, 1 ≤ XTime a)
     (hC : 0 ≤ C) (hXY : ∀ a, YTime (r a) ≤ C * XTime a)
     (hℓ : ComputableInO ℓ encB encUnary Tℓ Sℓ)
-    (hV : ComputableInO V (encPair encB encBits) encOut Tv Sv)
+    (hV : ComputableInO V (encProd encB encBits) encOut Tv Sv)
     (ht : ∀ b w, w.length = ℓ b → ((encB b).length + Tℓ b + Tv (b, w) : ℝ) ≤
       k * (YTime b * ((encB b).length + 1) ^ e) + k) :
     ∃ (Tℓ' Sℓ' : α → ℕ) (Tv' Sv' : α × List Bool → ℕ) (c : ℕ),
       ComputableInO (ℓ ∘ r) enc encUnary Tℓ' Sℓ' ∧
-      ComputableInO (fun p => V (r p.1, p.2)) (encPair enc encBits) encOut Tv' Sv' ∧
+      ComputableInO (fun p => V (r p.1, p.2)) (encProd enc encBits) encOut Tv' Sv' ∧
       ∀ a w, w.length = (ℓ ∘ r) a →
         ((enc a).length + Tℓ' a + Tv' (a, w) : ℝ) ≤ c * (XTime a * (P a) ^ (e + 1)) + c := by
   obtain ⟨t, c, hr, hrt⟩ := hr.exists_computableInO
@@ -608,14 +608,14 @@ private theorem exists_reducedSeedClock {γ : Type} {encOut : γ ↪ List Bool}
         (Nat.cast_nonneg (Tv (r a, w)) : (0 : ℝ) ≤ _)]
     exact (by exact_mod_cast h : (ℓ (r a) : ℝ) ≤ cℓ * ((Tℓ (r a) : ℝ) + 1)).trans
       (mul_le_mul_of_nonneg_left hℓ_time (Nat.cast_nonneg cℓ))
-  have hpairZ : ((encPair enc encBits (a, w)).length : ℝ) ≤ 2 * Z + cℓ * Z := by
+  have hpairZ : ((encProd enc encBits (a, w)).length : ℝ) ≤ 2 * Z + cℓ * Z := by
     dsimp only [Function.comp_apply] at hw
-    simp only [length_encPair, encBits, Function.Embedding.refl_apply, hw]
+    simp only [length_encProd, encBits, Function.Embedding.refl_apply, hw]
     push_cast
     linarith [hP a]
   have htotal : ((enc a).length : ℝ) + ((t a : ℝ) + Tℓ (r a)) +
-      (((((encPair enc encBits (a, w)).length : ℝ) + t a) +
-        (encPair enc encBits (a, w)).length) + Tv (r a, w)) ≤ K * B := by
+      (((((encProd enc encBits (a, w)).length : ℝ) + t a) +
+        (encProd enc encBits (a, w)).length) + Tv (r a, w)) ≤ K * B := by
     have hZ0 : 0 ≤ Z := by linarith
     have hcoins : 0 ≤ (cℓ : ℝ) * Z := mul_nonneg (Nat.cast_nonneg cℓ) hZ0
     rw [show K * B = 12 * Z + 4 * ((cℓ : ℝ) * Z) by dsimp only [K, Z]; ring]
@@ -772,11 +772,11 @@ private theorem padTake_of_le (ℓ : α → ℕ) (a : α) {w : List Bool} (hw : 
 private theorem computableInO_padTake {ℓ : α → ℕ} {Tℓ Sℓ : α → ℕ}
     (hℓ : ComputableInO ℓ enc encUnary Tℓ Sℓ) :
     ∃ Tpad Spad : α × List Bool → ℕ,
-      ComputableInO (padTake ℓ) (encPair enc encBits) encBits Tpad Spad ∧
-      ∀ p, Tpad p ≤ 4 * (encPair enc encBits p).length + 2 * Tℓ p.1 := by
+      ComputableInO (padTake ℓ) (encProd enc encBits) encBits Tpad Spad ∧
+      ∀ p, Tpad p ≤ 4 * (encProd enc encBits p).length + 2 * Tℓ p.1 := by
   have hℓ_fst := hℓ.comp (ComputableInO.fst enc encBits)
   have happ : ComputableInO (fun p : α × List Bool => p.2 ++ List.replicate (ℓ p.1) true)
-      (encPair enc encBits) encBits _ _ :=
+      (encProd enc encBits) encBits _ _ :=
     (ComputableInO.snd enc encBits).append hℓ_fst fun _ => rfl
   have htake := (ComputableInO.of_linear ComputableInDegree.bitsTake).comp_linear
     (happ.prod hℓ_fst)
@@ -791,7 +791,7 @@ bits. -/
 theorem exists_solvesWithErrorInTimeO_poly_iff {Q : PromiseProblem α} {E : ErrorModel} :
     (∃ d : ℕ, SolvesWithErrorInTimeO Q enc E fun a => ((enc a).length + 1) ^ d) ↔
       ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-        ComputableInPolyTime V (encPair enc encBits) encBool ∧
+        ComputableInPolyTime V (encProd enc encBits) encBool ∧
         (∀ a ∈ Q.yes,
           (acceptCount (fun q => !V q) a (p.eval (enc a).length) : ℝ) ≤
             E.yesErr * 2 ^ p.eval (enc a).length) ∧
@@ -830,11 +830,11 @@ theorem exists_solvesWithErrorInTimeO_poly_iff {Q : PromiseProblem α} {E : Erro
     obtain ⟨Tpad, Spad, hpadO, hTpad⟩ := computableInO_padTake hℓ
     let V' (q : α × List Bool) : Bool := V (q.1, padTake ℓ q)
     obtain ⟨cV', hV'_ts, -⟩ := hV.comp ((ComputableInO.fst enc encBits).prod hpadO)
-    have hV'_poly : ComputableInPolyTime V' (encPair enc encBits) encBool := by
+    have hV'_poly : ComputableInPolyTime V' (encProd enc encBits) encBool := by
       let polyClock (N : ℕ) : ℕ := cV' * (5 * N + 3 * (2 * c + 2) * (N + 1) ^ d + 2)
       refine (hV'_ts.mono (fun q => ?_) fun _ => le_rfl).computableInPolyTime
         (t := polyClock) (by dsimp only [polyClock]; fun_prop)
-      set N : ℕ := (encPair enc encBits q).length
+      set N : ℕ := (encProd enc encBits q).length
       have ha_le : (enc q.1).length ≤ N := by enc_len [N]
       have hsum_nat : Tℓ q.1 + Tv (q.1, padTake ℓ q) ≤ (2 * c + 2) * (N + 1) ^ d :=
         (Nat.le_succ _).trans <| (htv_bound q.1 (padTake ℓ q) (length_padTake ℓ q)).trans <|
@@ -893,19 +893,19 @@ theorem exists_solvesWithErrorInTimeO_poly_iff {Q : PromiseProblem α} {E : Erro
       have hpa := hp a
       rw [encUnary_apply, List.length_replicate] at hpa
       exact hw.trans_le hpa
-    have hpair_le : (encPair enc encBits (a, w)).length + 1 ≤
+    have hpair_le : (encProd enc encBits (a, w)).length + 1 ≤
         (2 * cp + 5) * (L + 1) ^ (dp + 1) := by
       have h1 : 2 * L + 3 ≤ 3 * (L + 1) ^ (dp + 1) := by
         have : L + 1 ≤ (L + 1) ^ (dp + 1) := Nat.le_self_pow (Nat.succ_ne_zero dp) _
         omega
       have h2 : cp * (L + 1) ^ dp ≤ cp * (L + 1) ^ (dp + 1) :=
         Nat.mul_le_mul_left cp (Nat.pow_le_pow_right hL1 (Nat.le_succ dp))
-      simp only [length_encPair, encBits, Function.Embedding.refl_apply,
+      simp only [length_encProd, encBits, Function.Embedding.refl_apply,
         Nat.add_mul, Nat.mul_assoc]
       dsimp only [L] at *; omega
-    have hTv : ((encPair enc encBits (a, w)).length + 1) ^ dV ≤
+    have hTv : ((encProd enc encBits (a, w)).length + 1) ^ dV ≤
         (2 * cp + 5) ^ dV * (L + 1) ^ D := by
-      calc ((encPair enc encBits (a, w)).length + 1) ^ dV
+      calc ((encProd enc encBits (a, w)).length + 1) ^ dV
           ≤ ((2 * cp + 5) * (L + 1) ^ (dp + 1)) ^ dV := Nat.pow_le_pow_left hpair_le dV
         _ = (2 * cp + 5) ^ dV * (L + 1) ^ ((dp + 1) * dV) := by rw [Nat.mul_pow, ← Nat.pow_mul]
         _ ≤ (2 * cp + 5) ^ dV * (L + 1) ^ D :=
@@ -915,7 +915,7 @@ theorem exists_solvesWithErrorInTimeO_poly_iff {Q : PromiseProblem α} {E : Erro
     have hL_le : L ≤ (L + 1) ^ D :=
       (Nat.le_succ L).trans (Nat.le_self_pow
         (by have := (le_max_right dℓ 1).trans (le_max_left (max dℓ 1) ((dp + 1) * dV)); omega) _)
-    have hnat : L + (L + 1) ^ dℓ + ((encPair enc encBits (a, w)).length + 1) ^ dV ≤
+    have hnat : L + (L + 1) ^ dℓ + ((encProd enc encBits (a, w)).length + 1) ^ dV ≤
         C * (L + 1) ^ D + C := by
       dsimp only [C]; rw [Nat.add_mul]; omega
     dsimp only [L] at hnat ⊢
@@ -1054,10 +1054,10 @@ private theorem computableInO_const_mul_unary (K : ℕ) {ℓ : α → ℕ} {Tℓ
 private theorem computableInO_collectVotesConst (K : ℕ) {ℓ : α → ℕ}
     {V : α × List Bool → Bool} {Tℓ Sℓ : α → ℕ} {Tv Sv : α × List Bool → ℕ} {T : α → ℝ} {c : ℕ}
     (hℓ : ComputableInO ℓ enc encUnary Tℓ Sℓ)
-    (hV : ComputableInO V (encPair enc encBits) encBool Tv Sv)
+    (hV : ComputableInO V (encProd enc encBits) encBool Tv Sv)
     (ht : ∀ a w, w.length = ℓ a → ((enc a).length + Tℓ a + Tv (a, w) : ℝ) ≤ c * T a + c) :
     ∃ (T_K S_K : α × List Bool → ℕ) (M_K : ℕ),
-      ComputableInO (collectVotesConst K ℓ V) (encPair enc encBits) encBits T_K S_K ∧
+      ComputableInO (collectVotesConst K ℓ V) (encProd enc encBits) encBits T_K S_K ∧
       ∀ a w, w.length ≤ K * ℓ a → (T_K (a, w) : ℝ) ≤ M_K * (c * T a + c + 1) := by
   obtain ⟨cℓ, hlen_ℓ⟩ := hℓ.length_le_time
   have hbase_bound (a : α) : ((enc a).length + Tℓ a : ℝ) ≤ c * T a + c := by
@@ -1077,9 +1077,9 @@ private theorem computableInO_collectVotesConst (K : ℕ) {ℓ : α → ℕ}
     exact h1R.trans (mul_le_mul_of_nonneg_left hTℓ1 (Nat.cast_nonneg cℓ))
   obtain ⟨Tpad, Spad, hpadO, hTpad⟩ := computableInO_padTake hℓ
   have hhead : ComputableInO (fun p : α × List Bool => V (p.1, padTake ℓ p))
-      (encPair enc encBits) encBool
-      (fun p => ((encPair enc encBits p).length + Tpad p) + Tv (p.1, padTake ℓ p))
-      (fun p => ((encPair enc encBits p).length + Spad p) + Sv (p.1, padTake ℓ p)) :=
+      (encProd enc encBits) encBool
+      (fun p => ((encProd enc encBits p).length + Tpad p) + Tv (p.1, padTake ℓ p))
+      (fun p => ((encProd enc encBits p).length + Spad p) + Sv (p.1, padTake ℓ p)) :=
     hV.comp ((ComputableInO.fst enc encBits).prod hpadO)
   have hℓ_fst := hℓ.comp (ComputableInO.fst enc encBits)
   have hdrop := (ComputableInO.of_linear ComputableInDegree.bitsDrop).comp_linear
@@ -1087,15 +1087,15 @@ private theorem computableInO_collectVotesConst (K : ℕ) {ℓ : α → ℕ}
   have hnext := (ComputableInO.fst enc encBits).prod hdrop
   induction K with
   | zero =>
-    refine ⟨fun p => (encPair enc encBits p).length, fun _ => 0, 2,
-      ComputableInO.constZero (encIn := encPair enc encBits) (encMid := encBits) [],
+    refine ⟨fun p => (encProd enc encBits p).length, fun _ => 0, 2,
+      ComputableInO.constZero (encIn := encProd enc encBits) (encMid := encBits) [],
       fun a w hw => ?_⟩
     have hw0 : w = [] := List.length_eq_zero_iff.mp
       (Nat.eq_zero_of_le_zero (by simpa only [Nat.zero_mul] using hw))
     subst hw0
     have hb := hbase_bound a
     have hTℓ_nn : (0 : ℝ) ≤ Tℓ a := Nat.cast_nonneg _
-    simp only [length_encPair, encBits, Function.Embedding.refl_apply, List.length_nil, add_zero]
+    simp only [length_encProd, encBits, Function.Embedding.refl_apply, List.length_nil, add_zero]
     push_cast; linarith
   | succ K ih =>
     obtain ⟨TK, SK, MK, hKO, hMK⟩ := ih
@@ -1115,12 +1115,12 @@ private theorem computableInO_collectVotesConst (K : ℕ) {ℓ : α → ℕ}
       have hw2 := mul_le_mul_of_nonneg_left (hℓ_bound a) (Nat.cast_nonneg (K + 1))
       exact (by exact_mod_cast hw : (w.length : ℝ) ≤ (K + 1 : ℕ) * (ℓ a : ℝ)).trans <|
         hw2.trans_eq (by dsimp only [Z, W]; push_cast; ring)
-    have hp_le : ((encPair enc encBits (a, w)).length : ℝ) ≤ 4 * Z + W := by
-      simp only [length_encPair, encBits, Function.Embedding.refl_apply]
+    have hp_le : ((encProd enc encBits (a, w)).length : ℝ) ≤ 4 * Z + W := by
+      simp only [length_encProd, encBits, Function.Embedding.refl_apply]
       push_cast; linarith
     have hpad : (Tpad (a, w) : ℝ) ≤ 18 * Z + 4 * W := by
       have htp : (Tpad (a, w) : ℝ) ≤
-          4 * (encPair enc encBits (a, w)).length + 2 * (Tℓ a : ℝ) := by
+          4 * (encProd enc encBits (a, w)).length + 2 * (Tℓ a : ℝ) := by
         exact_mod_cast hTpad (a, w)
       linarith
     have hTv : (Tv (a, padTake ℓ (a, w)) : ℝ) ≤ Z := by
@@ -1131,10 +1131,10 @@ private theorem computableInO_collectVotesConst (K : ℕ) {ℓ : α → ℕ}
     have hTK : (TK (a, w.drop (ℓ a)) : ℝ) ≤ MK * Z :=
       hMK a (w.drop (ℓ a)) (by rw [List.length_drop]; rw [Nat.succ_mul] at hw; omega)
     have hW_nn : 0 ≤ W := by dsimp only [W, Z]; have := zero_le_one.trans h1_le; positivity
-    change (((((encPair enc encBits (a, w)).length + Tpad (a, w)) + Tv (a, padTake ℓ (a, w))) +
-      (((encPair enc encBits (a, w)).length +
-        ((encPair enc encBits (a, w)).length +
-          ((encPair enc encBits (a, w)).length + Tℓ a))) + TK (a, w.drop (ℓ a))) : ℕ) : ℝ) ≤ _
+    change (((((encProd enc encBits (a, w)).length + Tpad (a, w)) + Tv (a, padTake ℓ (a, w))) +
+      (((encProd enc encBits (a, w)).length +
+        ((encProd enc encBits (a, w)).length +
+          ((encProd enc encBits (a, w)).length + Tℓ a))) + TK (a, w.drop (ℓ a))) : ℕ) : ℝ) ≤ _
     rw [show (M_next : ℝ) * Z = (MK : ℝ) * Z + 36 * Z + 10 * W by
       dsimp only [M_next, W]; push_cast; ring]
     push_cast
@@ -1337,16 +1337,16 @@ theorem computableInO_amplifySeededMajority {ℓ r : α → ℕ} {V : α × List
     {Tℓ Sℓ Tr Sr R : α → ℕ} {Tv Sv : α × List Bool → ℕ}
     (hℓ : ComputableInO ℓ enc encUnary Tℓ Sℓ)
     (hr : ComputableInO r enc encUnary Tr Sr)
-    (hV : ComputableInO V (encPair enc encBits) encBool Tv Sv)
+    (hV : ComputableInO V (encProd enc encBits) encBool Tv Sv)
     (hR : ∀ a w, w.length = ℓ a → Tv (a, w) ≤ R a) :
     let amplified (p : α × List Bool) :=
       BitString.listStrictMajority (repeatVotes (2 * r p.1) (ℓ p.1) V p)
     ∃ d e f Sseed Sverify,
       ComputableInO (fun a => (2 * r a) * ℓ a) enc encUnary
         (fun a => (enc a).length + 2 * Tr a + Tℓ a + (4 * r a + ℓ a + 2) ^ d) Sseed ∧
-      ComputableInO amplified (encPair enc encBits) encBool
+      ComputableInO amplified (encProd enc encBits) encBool
         (fun p => (2 * r p.1 + 1) *
-          ((4 * (encPair enc encBits p).length + 2 * Tr p.1 + Tℓ p.1 + 1) ^ e + R p.1) +
+          ((4 * (encProd enc encBits p).length + 2 * Tr p.1 + Tℓ p.1 + 1) ^ e + R p.1) +
           (2 * r p.1 + 1) ^ f) Sverify ∧
       ∀ a truth {ε : ℝ}, 0 ≤ ε → ε < 1 / 2 →
         (acceptCount (fun p => V p != truth) a (ℓ a) : ℝ) ≤ ε * (2 : ℝ) ^ ℓ a →
@@ -1363,18 +1363,18 @@ theorem computableInO_amplifySeededMajority {ℓ r : α → ℕ} {V : α × List
     (fun p w hw => hR p.1 w hw)
   obtain ⟨f, _, hmajority⟩ := ComputableInPolyTime.bitsStrictMajority.exists_degree
   have hsize (a : α) :
-      (encPair encUnary encUnary (2 * r a, ℓ a)).length + 1 = 4 * r a + ℓ a + 2 := by
-    simp only [length_encPair, encUnary_apply, List.length_replicate]
+      (encProd encUnary encUnary (2 * r a, ℓ a)).length + 1 = 4 * r a + ℓ a + 2 := by
+    simp only [length_encProd, encUnary_apply, List.length_replicate]
     omega
   simp only [hsize] at hseed
   have hcert := hmajority.inO.comp hvotes
   refine ⟨d, e, f, _, _, hseed, hcert.mono_time 1 (fun p => ?_), ?_⟩
-  · have hlen := length_le_encPair_left enc encBits p
+  · have hlen := length_le_encProd_left enc encBits p
     have hsetup :
-        (encPair enc encBits p).length +
-              ((encPair enc encBits p).length + ((enc p.1).length + 2 * Tr p.1)) +
-              ((encPair enc encBits p).length + Tℓ p.1) + 1 ≤
-            4 * (encPair enc encBits p).length + 2 * Tr p.1 + Tℓ p.1 + 1 := by omega
+        (encProd enc encBits p).length +
+              ((encProd enc encBits p).length + ((enc p.1).length + 2 * Tr p.1)) +
+              ((encProd enc encBits p).length + Tℓ p.1) + 1 ≤
+            4 * (encProd enc encBits p).length + 2 * Tr p.1 + Tℓ p.1 + 1 := by omega
     have hclock := Nat.mul_le_mul_left (2 * r p.1 + 1)
       (Nat.add_le_add_right (Nat.pow_le_pow_left hsetup e) (R p.1))
     simp only [Function.comp_def, encBits, Function.Embedding.refl_apply, length_repeatVotes,

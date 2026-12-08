@@ -179,7 +179,7 @@ theorem isDominating_eq_true_iff {G : Graph} {C : List ℕ} :
 @[fun_prop]
 theorem computableInPolyTime_isDominating :
     ComputableInPolyTime (fun p : Graph × List ℕ => isDominating p.1 p.2)
-      (encPair encGraph (encList encNat)) encBool := by
+      (encProd encGraph (encList encNat)) encBool := by
   unfold isDominating
   fun_prop
 
@@ -418,7 +418,7 @@ theorem toDominatingSet_mem_iff (x : VertexCoverInstance) :
 /-- The vertex of an edge is computable in polynomial time from the binary endpoints. -/
 @[fun_prop]
 theorem computableInPolyTime_edgeVertex :
-    ComputableInPolyTime edgeVertex (encPair encNat encNat) encNat := by
+    ComputableInPolyTime edgeVertex (encProd encNat encNat) encNat := by
   unfold edgeVertex
   simp only [vertexCodec, NatCodec.sum_inr, NatCodec.finSum_inr]
   fun_prop
@@ -437,18 +437,18 @@ theorem computableInPolyTime_dominationGraph :
   have hW : ComputableInPolyTime (fun G : Graph => (properEdges G).map edgeVertex) encGraph
       (encList encNat) :=
     (show ComputableInPolyTime (fun E : List (ℕ × ℕ) => E.map edgeVertex)
-      (encList (encPair encNat encNat)) (encList encNat) by fun_prop).comp
+      (encList (encProd encNat encNat)) (encList encNat) by fun_prop).comp
       computableInPolyTime_properEdges
   have hEV : ComputableInPolyTime (fun G : Graph => (1, 3) :: G.vertices.map fun v => (1, 2 * v))
-      encGraph (encList (encPair encNat encNat)) :=
+      encGraph (encList (encProd encNat encNat)) :=
     (show ComputableInPolyTime (fun V : List ℕ => (1, 3) :: V.map fun v => (1, 2 * v))
-      (encList encNat) (encList (encPair encNat encNat)) by fun_prop).comp hfst
+      (encList encNat) (encList (encProd encNat encNat)) by fun_prop).comp hfst
   have hEW : ComputableInPolyTime (fun G : Graph => (properEdges G).flatMap
       fun e => [(edgeVertex e, 2 * e.1), (edgeVertex e, 2 * e.2)])
-      encGraph (encList (encPair encNat encNat)) :=
+      encGraph (encList (encProd encNat encNat)) :=
     (show ComputableInPolyTime (fun E : List (ℕ × ℕ) =>
       E.flatMap fun e => [(edgeVertex e, 2 * e.1), (edgeVertex e, 2 * e.2)])
-      (encList (encPair encNat encNat)) (encList (encPair encNat encNat)) by fun_prop).comp
+      (encList (encProd encNat encNat)) (encList (encProd encNat encNat)) by fun_prop).comp
       computableInPolyTime_properEdges
   unfold dominationGraph
   exact encGraph_mk_polyTime

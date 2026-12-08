@@ -62,7 +62,7 @@ abbrev Program := List (ℕ × F.Opcode)
 /-- Encode a tag by its finite enumeration rank. -/
 @[expose] def encOpcode : F.Opcode ↪ List Bool := encFinEnum F.Opcode
 /-- Encode instructions by unary offsets and finite tags. -/
-@[expose] def encProgram : F.Program ↪ List Bool := encList (encPair encUnary F.encOpcode)
+@[expose] def encProgram : F.Program ↪ List Bool := encList (encProd encUnary F.encOpcode)
 /-- Expand one fixed fragment at a wire offset. -/
 @[expose] def word (op : F.Opcode) (k : ℕ) : Word :=
   let ⟨_, _, diagram⟩ := F.fragment op
@@ -87,11 +87,11 @@ theorem run_eq_expand (p : F.Program) (st : Word.State) :
 theorem computableInPolyTime_expand :
     ComputableInPolyTime F.expand F.encProgram encWord := by
   have ht : ComputableInPolyTime (fun p : F.Program × (ℕ × F.Opcode) => p.2.2)
-      (encPair F.encProgram (encPair encUnary F.encOpcode)) F.encOpcode := by fun_prop
+      (encProd F.encProgram (encProd encUnary F.encOpcode)) F.encOpcode := by fun_prop
   have hk : ComputableInPolyTime (fun p : F.Program × (ℕ × F.Opcode) => p.2.1)
-      (encPair F.encProgram (encPair encUnary F.encOpcode)) encUnary := by fun_prop
+      (encProd F.encProgram (encProd encUnary F.encOpcode)) encUnary := by fun_prop
   have hw : ComputableInPolyTime (fun p : F.Program × (ℕ × F.Opcode) => F.word p.2.2 p.2.1)
-      (encPair F.encProgram (encPair encUnary F.encOpcode)) encWord := by
+      (encProd F.encProgram (encProd encUnary F.encOpcode)) encWord := by
     apply ht.finite_cases (branch := fun op p => F.word op p.2.1)
     intro op
     exact (Diagram.computableInPolyTime_toWord Prim.interp (F.fragment op).2.2).comp hk

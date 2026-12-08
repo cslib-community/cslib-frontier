@@ -59,7 +59,7 @@ open Probability Turing.MultiTapeTM
 /-- Canonical input encoding `(1^n, (N, y))` for a security parameter `n` in unary and a modulus
 `N` and challenge element `y` in binary. -/
 abbrev encModulusChallengeInput : (ℕ × ℕ × ℕ) ↪ List Bool :=
-  encPair encUnary (encPair encNat encNat)
+  encProd encUnary (encProd encNat encNat)
 
 /-- The modulus-only integer factoring experiment ([KatzLindell2020], Section 9.2.3,
 Definition 9.45): sample `N ← modGen n`, run `A n N`, and accept when `A` returns a nontrivial
@@ -76,7 +76,7 @@ with negligible probability. In place of the source's `GenModulus`, `modGen` is 
 which need not be efficiently samplable or supported on products of two primes. -/
 def ModulusFactoringHard (modGen : ℕ → PMF ℕ) : Prop :=
   ∀ A : ℕ → ℕ → ProbComp (ℕ × ℕ),
-    IsPPTOn (encPair encUnary encNat) (encPair encNat encNat)
+    IsPPTOn (encProd encUnary encNat) (encProd encNat encNat)
       (fun input => A input.1 input.2) →
     Negligible (fun n => Game.succProbability (modulusFactoringGame modGen A n))
 

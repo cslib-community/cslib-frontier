@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.DFS.CSR
-import all CslibFrontier.Algorithms.WordRAM.DFS.CSR
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 
 /-!
@@ -26,9 +25,6 @@ namespace Cslib.Algorithms.WordRAM.DFS
 open Cslib.WordRAM
 open Cslib.Algorithms.Lean.DFS
 open Reg
-
-local macro "mem_upd" : tactic =>
-  `(tactic| simp only [Data.set_mem, Data.set_mem_apply, Data.write_mem])
 
 /-! ### Explicit-stack iterative CSR depth-first search (`O(N + M)`) -/
 

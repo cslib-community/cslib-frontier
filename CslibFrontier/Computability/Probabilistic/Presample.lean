@@ -53,31 +53,31 @@ theorem IsOraclePPTOn.run_interpret_withSampleList
     {resources : Caller → List Bool → ℕ} (hprogram : IsOraclePPTOn source output program)
     (fallback : Value) (hprepare : ComputableInPolyTime prepare input source)
     (horacle : IsPPTOn
-      (encPair (encPair input valueEncoding)
-        (encPair (encPair operationEncoding encBits) stateEncoding))
-      (encPair encBits stateEncoding)
+      (encProd (encProd input valueEncoding)
+        (encProd (encProd operationEncoding encBits) stateEncoding))
+      (encProd encBits stateEncoding)
       (fun ⟨⟨caller, value⟩, ⟨request, state⟩⟩ => oracle caller value request state))
     (hinitial : ComputableInPolyTime initial input stateEncoding)
     (hvalues : ComputableInPolyTime values input (encList valueEncoding))
     (invariant : Caller → State → Prop) (hinit : ∀ a, invariant a (initial a))
     (hresources : ComputableInPolyTime (fun pair => resources pair.1 pair.2)
-      (encPair input encBits) encUnary)
+      (encProd input encBits) encUnary)
     (hpreserve : ∀ a value request state, invariant a state →
       ∀ result ∈ (ProbComp.eval (oracle a value request state)).support,
         invariant a result.2 ∧ result.1.length ≤ resources a request.2 ∧
         (stateEncoding result.2).length ≤ (stateEncoding state).length + resources a request.2) :
-    IsPPTOn input (encPair output (encPair stateEncoding (encList valueEncoding))) (fun a =>
+    IsPPTOn input (encProd output (encProd stateEncoding (encList valueEncoding))) (fun a =>
       (OracleComp.interpret (OracleComp.sumHandler
         (fun n => StateT.lift (ProbComp.unifFin n))
         (OracleComp.withSampleList fallback (oracle a))) (program (prepare a))).run
           (initial a, values a)) := by
-  let storage := encPair stateEncoding (encList valueEncoding)
+  let storage := encProd stateEncoding (encList valueEncoding)
   have hwrapped : IsPPTOn
-      (encPair input (encPair (encPair operationEncoding encBits) storage))
-      (encPair encBits storage) (fun pair =>
+      (encProd input (encProd (encProd operationEncoding encBits) storage))
+      (encProd encBits storage) (fun pair =>
         OracleComp.withSampleList fallback (oracle pair.1) pair.2.1 pair.2.2) := by
     unfold OracleComp.withSampleList
-    apply IsPPTOn.map_with (left := encPair encBits stateEncoding)
+    apply IsPPTOn.map_with (left := encProd encBits stateEncoding)
     · exact horacle.preprocess
         (prepare := fun pair : Caller × ((Operation × List Bool) × (State × List Value)) =>
           ((pair.1, pair.2.2.2.headD fallback), (pair.2.1, pair.2.2.1)))
@@ -96,7 +96,7 @@ theorem IsOraclePPTOn.run_interpret_withSampleList
     (encL := encList valueEncoding) state.2 1
   simp only [List.drop_one] at htail
   refine ⟨hnext, by dsimp at hreply ⊢; lia, ?_⟩
-  simp only [length_encPair]
+  simp only [length_encProd]
   dsimp at hgrowth ⊢
   lia
 
@@ -112,22 +112,22 @@ theorem IsOraclePPT.run_interpret_withSampleList
     {prepare : Caller → ℕ × List Bool} {initial : Caller → State} {values : Caller → List Value}
     {resources : Caller → List Bool → ℕ} (hprogram : IsOraclePPT output program)
     (fallback : Value)
-    (hprepare : ComputableInPolyTime prepare input (encPair encUnary encBits))
+    (hprepare : ComputableInPolyTime prepare input (encProd encUnary encBits))
     (horacle : IsPPTOn
-      (encPair (encPair input valueEncoding)
-        (encPair (encPair operationEncoding encBits) stateEncoding))
-      (encPair encBits stateEncoding)
+      (encProd (encProd input valueEncoding)
+        (encProd (encProd operationEncoding encBits) stateEncoding))
+      (encProd encBits stateEncoding)
       (fun ⟨⟨caller, value⟩, ⟨request, state⟩⟩ => oracle caller value request state))
     (hinitial : ComputableInPolyTime initial input stateEncoding)
     (hvalues : ComputableInPolyTime values input (encList valueEncoding))
     (invariant : Caller → State → Prop) (hinit : ∀ a, invariant a (initial a))
     (hresources : ComputableInPolyTime (fun pair => resources pair.1 pair.2)
-      (encPair input encBits) encUnary)
+      (encProd input encBits) encUnary)
     (hpreserve : ∀ a value request state, invariant a state →
       ∀ result ∈ (ProbComp.eval (oracle a value request state)).support,
         invariant a result.2 ∧ result.1.length ≤ resources a request.2 ∧
         (stateEncoding result.2).length ≤ (stateEncoding state).length + resources a request.2) :
-    IsPPTOn input (encPair output (encPair stateEncoding (encList valueEncoding))) (fun a =>
+    IsPPTOn input (encProd output (encProd stateEncoding (encList valueEncoding))) (fun a =>
       (OracleComp.interpret (OracleComp.sumHandler
         (fun n => StateT.lift (ProbComp.unifFin n))
         (OracleComp.withSampleList fallback (oracle a)))

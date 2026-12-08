@@ -37,32 +37,6 @@ namespace MvPolynomial
 
 variable {ι κ R : Type*} [CommRing R]
 
-private theorem coeff_degree_constant (a : R) (j : ℕ) :
-    ((Polynomial.C (C a) : Polynomial (MvPolynomial ι R)).coeff j).totalDegree ≤ j := by
-  by_cases hj : j = 0
-  · subst j
-    simp only [Polynomial.coeff_C_zero, totalDegree_C, Nat.le_refl]
-  · rw [Polynomial.coeff_C_of_ne_zero hj]
-    exact Nat.zero_le _
-
-private theorem coeff_degree_add (p q : Polynomial (MvPolynomial ι R))
-    (hp : ∀ j, (p.coeff j).totalDegree ≤ j) (hq : ∀ j, (q.coeff j).totalDegree ≤ j)
-    (j : ℕ) : ((p + q).coeff j).totalDegree ≤ j := by
-  rw [Polynomial.coeff_add]
-  exact (totalDegree_add _ _).trans (max_le (hp j) (hq j))
-
-private theorem coeff_degree_mul (p q : Polynomial (MvPolynomial ι R))
-    (hp : ∀ j, (p.coeff j).totalDegree ≤ j) (hq : ∀ j, (q.coeff j).totalDegree ≤ j)
-    (j : ℕ) : ((p * q).coeff j).totalDegree ≤ j := by
-  rw [Polynomial.coeff_mul]
-  apply totalDegree_finsetSum_le
-  intro ab hab
-  calc
-    (p.coeff ab.1 * q.coeff ab.2).totalDegree ≤
-        (p.coeff ab.1).totalDegree + (q.coeff ab.2).totalDegree := totalDegree_mul _ _
-    _ ≤ ab.1 + ab.2 := Nat.add_le_add (hp ab.1) (hq ab.2)
-    _ = j := Finset.mem_antidiagonal.mp hab
-
 /-- If every input's coefficient `j` has total degree at most `j` in the formal variables,
 then every coefficient of the substituted polynomial satisfies the same bound. Constants of
 `R` are embedded as constants in both polynomial layers. -/
@@ -71,10 +45,16 @@ public theorem totalDegree_coeff_eval₂_le (p : MvPolynomial κ R)
     (hQ : ∀ v j, ((Q v).coeff j).totalDegree ≤ j) (j : ℕ) :
     ((eval₂ (Polynomial.C.comp C) Q p).coeff j).totalDegree ≤ j := by
   induction p using MvPolynomial.induction_on generalizing j with
-  | C a => simpa only [eval₂_C, RingHom.coe_comp, Function.comp_apply] using
-      coeff_degree_constant a j
-  | add p q hp hq => simpa only [eval₂_add] using coeff_degree_add _ _ hp hq j
-  | mul_X p v hp => simpa only [eval₂_mul, eval₂_X] using coeff_degree_mul _ _ hp (hQ v) j
+  | C a =>
+    simp only [eval₂_C, RingHom.coe_comp, Function.comp_apply, Polynomial.coeff_C]
+    split_ifs <;> simp
+  | add p q hp hq =>
+    rw [eval₂_add, Polynomial.coeff_add]
+    exact totalDegree_add_le (hp j) (hq j)
+  | mul_X p v hp =>
+    rw [eval₂_mul, eval₂_X, Polynomial.coeff_mul]
+    exact totalDegree_finsetSum_le fun ab hab =>
+      (totalDegree_mul_le (hp ab.1) (hQ v ab.2)).trans_eq (Finset.mem_antidiagonal.mp hab)
 
 /-- Every formal-variable occurrence in this correction carries a positive power of the outer
 variable: the scalar polynomial's constant coefficient must be zero. Higher outer powers are
@@ -84,13 +64,8 @@ public theorem totalDegree_coeff_X_mul_map_le (i : ι) (delta : Polynomial R)
     ((Polynomial.C (X i) * delta.map C).coeff j).totalDegree ≤ j := by
   rw [Polynomial.coeff_C_mul, Polynomial.coeff_map]
   by_cases hj : j = 0
-  · subst j
-    simp only [hzero, map_zero, mul_zero, totalDegree_zero, Nat.le_refl]
-  · calc
-      (X i * C (delta.coeff j)).totalDegree ≤
-          (X i : MvPolynomial ι R).totalDegree + (C (delta.coeff j)).totalDegree :=
-        totalDegree_mul _ _
-      _ ≤ 1 := by simpa only [totalDegree_C, add_zero] using totalDegree_X_le i
-      _ ≤ j := Nat.one_le_iff_ne_zero.mpr hj
+  · simp [hj, hzero]
+  · rw [mul_comm]
+    exact (totalDegree_C_mul_le ..).trans ((totalDegree_X_le i).trans (by omega))
 
 end MvPolynomial

@@ -45,7 +45,7 @@ open ExplicitTensorNetwork
 
 /-- The native input encoding: a binary row count and the existing explicit natural network. -/
 abbrev encInput : ℕ × ExplicitTensorNetwork ℕ ↪ List Bool :=
-  encPair encNat ExplicitTensorNetwork.encExplicitNetwork
+  encProd encNat ExplicitTensorNetwork.encExplicitNetwork
 
 /-- Derived precision and truncation order from the table bit bound. -/
 @[expose] def input (x : ℕ × ExplicitTensorNetwork ℕ) :
@@ -74,7 +74,7 @@ theorem input_polyTime :
 /-- The fixed polynomial-time binary-digit entry evaluator. -/
 @[expose] noncomputable def entryCertificate :
     NativeCertificate (fun q : List ℕ × List Bool => binaryEntry q.1 q.2)
-      (encPair (encList encNat) encBits) (encList encNat) :=
+      (encProd (encList encNat) encBits) (encList encNat) :=
   NativeCertificate.ofPolyTime binaryEntry_polyTime
 
 /-- Exact natural contraction. The degree parameter selects a finite-size fallback only;

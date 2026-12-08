@@ -9,8 +9,10 @@ module
 
 public import CslibFrontier.Probability.PMF
 public import Mathlib.Probability.Independence.Basic
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.Product
+import CslibFrontier.Probability.Uniform
 
 /-!
 # Independent observables of a PMF
@@ -30,7 +32,12 @@ use it for a value that is uniform and independent of an adversary's view.
 
 * `Cslib.Probability.PMF.indepFun_iff_map_pair_eq_bind`: factorization of the joint PMF is
   Mathlib's measure-theoretic independence.
+* `Cslib.Probability.PMF.map_bind_pair_eq_of_fixed_second`: a second-stage law that retains the
+  first observation and samples from a fixed distribution gives independent observations.
 * `Cslib.Probability.PMF.IndepUniform.map_snd`: the second observable is uniform.
+* `Cslib.Probability.PMF.IndepUniform.of_shift`: under the uniform law on a finite additive group,
+  an observable that a family of translations shifts by `c` is uniform and independent of every
+  observable those translations fix.
 * `Cslib.Probability.PMF.indepUniform_iff`: `IndepUniform` is independence together with a uniform
   law for `Y`.
 -/
@@ -42,6 +49,15 @@ namespace Cslib.Probability.PMF
 open MeasureTheory ProbabilityTheory
 
 variable {Ω α β : Type*}
+
+/-- If each second-stage law reports the first-stage observation and an independent draw from
+`q`, the joint observations have the product law of `p.map first` and `q`. -/
+theorem map_bind_pair_eq_of_fixed_second {Ω' : Type*} (p : PMF Ω) (k : Ω → PMF Ω')
+    (observe : Ω' → α × β) (first : Ω → α) (q : PMF β)
+    (h : ∀ z ∈ p.support, (k z).map observe = q.map (first z, ·)) :
+    (p.bind k).map observe = (p.map first).bind fun a => q.map (a, ·) := by
+  rw [PMF.map_bind, PMF.bind_map]
+  exact PMF.bind_congr_on_support _ _ _ h
 
 /-- A factorization of the joint PMF is Mathlib's measure-theoretic independence. -/
 theorem indepFun_iff_map_pair_eq_bind
@@ -74,6 +90,37 @@ theorem map_snd (h : IndepUniform ν X Y) : ν.map Y = PMF.uniformOfFintype β :
   rw [hY, h.map_pair_eq, PMF.map_bind]
   simp only [PMF.map_comp, Function.comp_def]
   exact (congrArg (ν.map X).bind (funext fun _ => PMF.map_id _)).trans (PMF.bind_const _ _)
+
+/-- **Shift criterion.** Under the uniform law on a finite additive group `Ω`, suppose that
+translating by `shift c` leaves the observable `X` unchanged and adds `c` to the observable `Y`.
+Then `Y` is uniform and independent of `X`. Secrecy proofs use it with `X` the adversary's view
+and `shift c` a perturbation of the secret randomness that the view cannot see. -/
+theorem of_shift {Ω : Type*} [Fintype Ω] [AddGroup Ω] [AddGroup β]
+    {X : Ω → α} {Y : Ω → β} (shift : β → Ω)
+    (hX : ∀ ω c, X (ω + shift c) = X ω) (hY : ∀ ω c, Y (ω + shift c) = Y ω + c) :
+    IndepUniform (PMF.uniformOfFintype Ω) X Y := by
+  refine ⟨?_⟩
+  calc (PMF.uniformOfFintype Ω).map (fun ω => (X ω, Y ω))
+      = (PMF.uniformOfFintype β).bind (fun _ =>
+          (PMF.uniformOfFintype Ω).map (fun ω => (X ω, Y ω))) :=
+        (PMF.bind_const _ _).symm
+    _ = (PMF.uniformOfFintype β).bind (fun c =>
+          (PMF.uniformOfFintype Ω).map (fun ω => (X (ω + shift c), Y (ω + shift c)))) := by
+        congr 1 with c : 1
+        conv_lhs => rw [← uniformOfFintype_map_add_right (shift c), PMF.map_comp]
+        rfl
+    _ = (PMF.uniformOfFintype Ω).bind (fun ω =>
+          (PMF.uniformOfFintype β).map (fun c => (X ω, Y ω + c))) := by
+        simp_rw [hX, hY, ← PMF.bind_pure_comp]
+        exact PMF.bind_comm _ _ _
+    _ = ((PMF.uniformOfFintype Ω).map X).bind (fun x =>
+          (PMF.uniformOfFintype β).map (fun c => (x, c))) := by
+        rw [PMF.bind_map]
+        congr 1 with ω : 1
+        change (PMF.uniformOfFintype β).map (fun c => (X ω, Y ω + c)) =
+          (PMF.uniformOfFintype β).map (fun c => (X ω, c))
+        conv_rhs => rw [← uniformOfFintype_map_add_left (Y ω), PMF.map_comp]
+        rfl
 
 end IndepUniform
 

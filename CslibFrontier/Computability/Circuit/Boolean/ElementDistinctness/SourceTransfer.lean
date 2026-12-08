@@ -8,9 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.BatchTransfer
+public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.BatchVolume
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.NoPortsVolume
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TrivalentVolume
-import CslibFrontier.Computability.Circuit.Frontier.Compiler.OpenBitNetwork
 import CslibFrontier.Computability.Circuit.InnerSize
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 
@@ -32,30 +31,6 @@ namespace Cslib.Circuits.Boolean.ElementDistinctness
 
 open Filter Frontier Frontier.OpenBitNetwork
 
-/-- Minimum exact trivalent volume over all internal graphs realizing `t` lists of
-`2 ^ w` records of `2 * w` bits. The lists can share internal wires. -/
-@[expose] noncomputable def batchVolume (K : Type) [CommSemiring K] (w t : ℕ) : ℕ :=
-  minTrivalentVolume (fun z : Fin t × Fin (2 ^ w * (2 * w)) → Bool =>
-    ∏ i : Fin t, if elementDistinctness (2 ^ w) (2 * w) (fun q => z (i, q)) then (1 : K) else 0)
-
-/-- For every width and batch count, some trivalent network realizes the minimum joint volume. -/
-theorem exists_network_eq_batchVolume (K : Type) [CommSemiring K] (w t : ℕ) :
-    ∃ (V E : Type) (_ : Fintype V) (_ : Fintype E) (_ : DecidableEq E)
-      (M : OpenBitNetwork K (Fin t × Fin (2 ^ w * (2 * w))) V E), M.Trivalent ∧
-      (∀ z, M.contraction z = ∏ i : Fin t,
-        if elementDistinctness (2 ^ w) (2 * w) (fun q => z (i, q)) then 1 else 0) ∧
-      M.volume = batchVolume K w t := by
-  obtain ⟨B, hB, _⟩ := exists_computes_size_eq_complexity (I := fullInterpretation (k := 2))
-    (f := single (elementDistinctness (2 ^ w) (2 * w)))
-  obtain ⟨_, _, _, _, _, P, hP, _, hp⟩ := Compiler.exists_trivalent_openBitNetwork B
-    fullInterpretation K B.fanInAtMost_fullSignature
-  obtain ⟨_, _, _, _, _, M, ht, _, hM⟩ := P.exists_tensorPower hP t
-  apply exists_volume_eq_minTrivalentVolume _ M ht
-  intro z
-  have he (x) : B.eval fullInterpretation x 0 = elementDistinctness (2 ^ w) (2 * w) x :=
-    congrFun (hB x) 0
-  simpa only [hp, he] using hM z
-
 private theorem eventually_lt_mul_rpow {a v : ℝ} (ha : 0 < a) (hv : 0 < v) :
     ∀ᶠ w : ℕ in atTop, (w : ℝ) ^ (a / 2) < v * (w : ℝ) ^ a := by
   have hhalf : 0 < a / 2 := by positivity
@@ -74,12 +49,13 @@ theorem exists_bounds_of_exact_compiler_of_hard_verifier (K : Type) [Field K]
     (compiler : PartyTensor.HasPorts K →
       ∃ (a κ : ℝ) (C : ℕ), 0 < a ∧ 0 ≤ κ ∧ HasExactTaggedCompiler K a κ C)
     (workload : PartyTensor.HasPorts K →
-      ∃ (ver : (ℓ : ℕ) → Circuit (fullSignature 2 Bool) (ℓ + (ℓ ^ 100 + 1)) 1)
-        (δ ξ : ℝ) (A : ℕ), 0 < δ ∧ 0 < ξ ∧ (∀ᶠ ℓ : ℕ in atTop, (ver ℓ).size ≤ ℓ ^ A) ∧
+      ∃ (g : ℕ → ℕ) (ver : (ℓ : ℕ) → Circuit (fullSignature 2 Bool) (ℓ + g ℓ) 2)
+        (δ ξ : ℝ) (A : ℕ), 0 < δ ∧ 0 < ξ ∧
+        (∀ᶠ ℓ : ℕ in atTop, ℓ + g ℓ + (ver ℓ).size + 1 ≤ ℓ ^ A) ∧
         HasHardVerifierBatches K ver δ ξ) :
     ∃ ε c : ℝ, 0 < ε ∧ 0 < c ∧
       (∀ᶠ w : ℕ in atTop, ∀ t : ℕ, 0 < t → t ≤ 2 ^ w →
-        (t * (2 ^ w * (2 * w)) : ℕ) * (w : ℝ) ^ ε < batchVolume K w t) ∧
+        (t * listBits w : ℕ) * (w : ℝ) ^ ε < batchVolume K w t) ∧
       (∀ᶠ m : ℕ in atTop, let N := m * (2 * Nat.clog 2 m)
         c * N * (Real.logb 2 N) ^ ε <
           complexity (fullInterpretation (k := 2))
@@ -88,10 +64,10 @@ theorem exists_bounds_of_exact_compiler_of_hard_verifier (K : Type) [Field K]
         complexity (fullInterpretation (k := 2))
           (single (elementDistinctness m (2 * Nat.clog 2 m))) := by
   have vol : ∃ ε : ℝ, 0 < ε ∧ ∀ᶠ w : ℕ in atTop, ∀ t : ℕ, 0 < t → t ≤ 2 ^ w →
-      (t * (2 ^ w * (2 * w)) : ℕ) * (w : ℝ) ^ ε < batchVolume K w t := by
+      (t * listBits w : ℕ) * (w : ℝ) ^ ε < batchVolume K w t := by
     by_cases ports : PartyTensor.HasPorts K
     · obtain ⟨a, κ, C, ha, hκ, hc⟩ := compiler ports
-      obtain ⟨ver, δ, ξ, A, hδ, hξ, hp, hh⟩ := workload ports
+      obtain ⟨g, ver, δ, ξ, A, hδ, hξ, hp, hh⟩ := workload ports
       let v := 1 / (32 * (3 * κ + 2) * (2 : ℝ) ^ a)
       have hv : 0 < v := by dsimp [v]; positivity
       refine ⟨a / 2, by positivity, ?_⟩

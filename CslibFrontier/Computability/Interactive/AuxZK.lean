@@ -30,13 +30,13 @@ directions from the zero-knowledge roadmap:
      reduction is automatically `AuxHVZK` / `PerfectAuxHVZK` by ignoring `z`
      (`Reduction.HVZK.auxHVZK`, `Reduction.PerfectHVZK.perfectAuxHVZK`), and conversely
      instantiating at any `z₀ : Aux` recovers `HVZK` / `PerfectHVZK`.
-   * `VerifierStrategy`, `runAgainst`, `Reduction.viewOf`, `Reduction.ZK`: statistical
+   * `VerifierStrategy`, `runAgainst`, `Reduction.viewOf`, `Reduction.UnboundedAuxZK`: statistical
      malicious-verifier auxiliary-input zero knowledge in the plain model, with unbounded
      verifiers and an unbounded simulator, where a strategy tree of the verifier's role adaptively
      chooses challenges and outputs an arbitrary view. It is not the computational definition of
      [Goldreich2001], whose verifiers and simulators are efficient. Embedding the honest
-     verifier's challenge samplers (`honestVerifierStrategy`) proves that `Reduction.ZK` implies
-     `Reduction.AuxHVZK` (`Reduction.ZK.auxHVZK`).
+     verifier's challenge samplers (`honestVerifierStrategy`) proves that `Reduction.UnboundedAuxZK`
+     implies `Reduction.AuxHVZK` (`Reduction.UnboundedAuxZK.auxHVZK`).
    * `AuxSimulatorRealizedBy`, `Reduction.EfficientAuxHVZK`: uniform strict-PPT realization of an
      auxiliary-input simulator family over encoded statements and auxiliary inputs up to
      statistical error `δ`, with `Reduction.EfficientHVZK.efficientAuxHVZK` lifting any
@@ -67,7 +67,7 @@ directions from the zero-knowledge roadmap:
 * `Cslib.Interactive.Reduction.honestTranscript`, `Cslib.Interactive.Reduction.PerfectHVZK`,
   `Cslib.Interactive.Reduction.AuxHVZK`, `Cslib.Interactive.Reduction.PerfectAuxHVZK`.
 * `Cslib.Interactive.VerifierStrategy`, `Cslib.Interactive.runAgainst`,
-  `Cslib.Interactive.Reduction.viewOf`, `Cslib.Interactive.Reduction.ZK`,
+  `Cslib.Interactive.Reduction.viewOf`, `Cslib.Interactive.Reduction.UnboundedAuxZK`,
   `Cslib.Interactive.honestVerifierStrategy`.
 * `Cslib.Interactive.Encoding.encStatementAux`, `Cslib.Interactive.AuxSimulatorRealizedBy`,
   `Cslib.Interactive.Reduction.EfficientAuxHVZK`, `Cslib.Interactive.Reduction.ComputationalHVZK`,
@@ -83,7 +83,7 @@ directions from the zero-knowledge roadmap:
 
 * `Cslib.Interactive.Reduction.HVZK.auxHVZK`,
   `Cslib.Interactive.Reduction.PerfectHVZK.perfectAuxHVZK`,
-  `Cslib.Interactive.Reduction.ZK.auxHVZK`,
+  `Cslib.Interactive.Reduction.UnboundedAuxZK.auxHVZK`,
   `Cslib.Interactive.Reduction.EfficientHVZK.efficientAuxHVZK`,
   `Cslib.Interactive.Reduction.ComputationalHVZK.computationalAuxHVZK`,
   `Cslib.Interactive.AuxSimulatorRealizedBy.computationalAuxHVZK`,
@@ -291,7 +291,7 @@ view within statistical distance `ε x z`. Neither `Vstar` nor `Sim` is required
 and closeness is statistical, so this is not the computational auxiliary-input definition of
 [Goldreich2001], §4.3.3, Definition 4.3.10, whose verifiers and simulators are efficient. An
 efficient variant is not formalized. -/
-def Reduction.ZK
+def Reduction.UnboundedAuxZK
     (R : Reduction OracleSpec.empty OracleSpec.empty s StmtIn WitIn StmtOut WitOut)
     (relIn : StmtIn → WitIn → Prop)
     (Sim : (StmtIn → Aux →
@@ -395,9 +395,9 @@ theorem Reduction.viewOf_honestVerifierStrategy
   rw [plainLaw_runAgainst_honestVerifierStrategy, PMF.bind_map]
   rfl
 
-/-- **Statistical malicious-verifier auxiliary-input zero knowledge (`Reduction.ZK`) implies
-honest-verifier auxiliary-input zero knowledge (`Reduction.AuxHVZK`).** -/
-theorem Reduction.ZK.auxHVZK
+/-- **Statistical malicious-verifier auxiliary-input zero knowledge (`Reduction.UnboundedAuxZK`)
+implies honest-verifier auxiliary-input zero knowledge (`Reduction.AuxHVZK`).** -/
+theorem Reduction.UnboundedAuxZK.auxHVZK
     {R : Reduction OracleSpec.empty OracleSpec.empty s StmtIn WitIn StmtOut WitOut}
     {relIn : StmtIn → WitIn → Prop}
     {Sim : (StmtIn → Aux →
@@ -405,7 +405,7 @@ theorem Reduction.ZK.auxHVZK
           (VerifierStrategy (ProbOracleComp OracleSpec.empty) s (Transcript s))) →
       StmtIn → Aux → ProbComp (Transcript s)}
     {ε : StmtIn → Aux → ℝ≥0∞}
-    (h : R.ZK relIn Sim ε) :
+    (h : R.UnboundedAuxZK relIn Sim ε) :
     R.AuxHVZK relIn
       (Sim (fun _ _ => pure (honestVerifierStrategy s R.verifier.samplers))) ε := by
   intro x w z hxw

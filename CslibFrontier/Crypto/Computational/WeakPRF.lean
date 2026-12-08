@@ -277,7 +277,7 @@ theorem eval_eufCmaGame_prfMAC_zeroPatch_zeroForger
     ProbComp.eval ((prfMAC (zeroPatch family) hpoly).eufCmaGame zeroForger n) = PMF.pure true := by
   simp only [MACScheme.eufCmaGame, zeroForger, interp_norm, pmf_norm]
   refine (PMF.bind_congr_on_support _ _ _ fun key hkey => ?_).trans (PMF.bind_const _ _)
-  simp only [prfMAC, BitString.eval_sampleList] at hkey ⊢
+  simp only [prfMAC, prfMACOver, id, BitString.eval_sampleList] at hkey ⊢
   have hkeyLen : key.length = n := BitString.length_of_mem_support_uniformList hkey
   simp [zeroPatch_replicate_false, hkeyLen]
 

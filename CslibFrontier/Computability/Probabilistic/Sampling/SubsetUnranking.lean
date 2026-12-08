@@ -92,13 +92,13 @@ theorem isPPTOn_sampleSubsetProgram {α : Type} {input : α ↪ List Bool}
     ComputableInPolyTime.binary_choose' hm hn
   have hsample := isPPTOn_sampleModNat hwidth hmod
   have hpair : ComputableInPolyTime (fun p : α × ℕ => ((m p.1, n p.1), p.2))
-      (encPair input encNat) (encPair (encPair encUnary encUnary) encNat) :=
+      (encProd input encNat) (encProd (encProd encUnary encUnary) encNat) :=
     ((hm.comp' (ComputableInPolyTime.fst input encNat)).prod
       (hn.comp' (ComputableInPolyTime.fst input encNat))).prod
       (ComputableInPolyTime.snd input encNat)
   have hcb : ComputableInPolyTime
       (fun p : α × ℕ => BitString.unrankCombination (m p.1) (n p.1) p.2)
-      (encPair input encNat) encBits :=
+      (encProd input encNat) encBits :=
     Cslib.GenericRAM.SubsetPairFold.unrankCombination_polyTime.comp' hpair
   unfold sampleSubsetProgram
   exact hsample.map_with (f := fun a r => BitString.unrankCombination (m a) (n a) r) hcb

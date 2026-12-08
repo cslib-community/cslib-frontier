@@ -47,8 +47,8 @@ theorem rootID_eq_flatIndex {n : ℕ} (label : Fin n) (bound : ℕ) :
 
 /-- Computing a root ID takes linear space in the binary label and chain bound. -/
 theorem rootID_inSpace :
-    ComputableInSpace (fun p : ℕ × ℕ => rootID p.1 p.2) (encPair encNat encNat) encNat
-      (fun p => (encPair encNat encNat p).length) :=
+    ComputableInSpace (fun p : ℕ × ℕ => rootID p.1 p.2) (encProd encNat encNat) encNat
+      (fun p => (encProd encNat encNat p).length) :=
   (budget_natMul (budget_natSucc (snd encNat encNat)) (fst encNat encNat)).of_enc_eq
     (fun _ => rfl)
 
@@ -107,7 +107,7 @@ theorem flatCallbackStart_inSpace {τ : Type} (encContext : Context ↪ List Boo
       (fun q => (encFlatQuery encContext q).length) := by
   let encC := encCaller encContext
   have hcaller := of_inO (ComputableInO.inl (encQuery encContext) encBool)
-  have hcall := of_inO (ComputableInO.inl encC (encPair encC encT))
+  have hcall := of_inO (ComputableInO.inl encC (encProd encC encT))
   have h := budget_comp_linear hcall
     (budget_comp_linear hcaller (decodeFlatQuery_inSpace encContext))
   exact h

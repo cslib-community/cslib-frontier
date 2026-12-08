@@ -96,7 +96,7 @@ theorem withTokenDecoding_outLen_zero_boundary :
 theorem tokenDecode_malformed_decInfo_rejected :
     tokenDecode (fun _ => id) [] [] = none ∧ tokenDecode (fun _ => id) [true] [] = none := by
   have hlen : ∀ x, 2 ≤ (encTokenDecInfo x).length := fun ⟨k, w, tp⟩ => by
-    simp only [encTokenDecInfo, length_encPair]
+    simp only [encTokenDecInfo, length_encProd]
     omega
   refine ⟨Option.eq_none_iff_forall_ne_some.mpr fun y hy => ?_,
     Option.eq_none_iff_forall_ne_some.mpr fun y hy => ?_⟩
@@ -370,7 +370,7 @@ private theorem coinOutKey_polyTime {γ : Type} {enc : γ ↪ List Bool}
 
 private theorem baseGate_polyTime : baseGateScheme.IsEfficient encBool := by
   have hk0 : ComputableInPolyTime (fun p : ℕ × Bool × List Bool => p.1)
-      (encPair encUnary (encPair encBool encBits)) encUnary := by fun_prop
+      (encProd encUnary (encProd encBool encBits)) encUnary := by fun_prop
   have hperm0 : ∀ {γ : Type} {enc : γ ↪ List Bool} (c : γ → List Bool),
       ComputableInPolyTime c enc encBits →
       ComputableInPolyTime (fun a => coinInPerm (c a)) enc encBool := by
@@ -389,12 +389,12 @@ private theorem baseGate_polyTime : baseGateScheme.IsEfficient encBool := by
       (ComputableInPolyTime.bitsCons hcol (.const []))
   refine ⟨.const 1, .const 1, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · have hcoin : ComputableInPolyTime (fun p : ℕ × Bool => 2 + 4 * (p.1 + 1))
-        (encPair encUnary encBool) encUnary :=
+        (encProd encUnary encBool) encUnary :=
       ComputableInPolyTime.unary_add' (.const 2)
         (ComputableInPolyTime.unary_mul' (.const 4)
           (ComputableInPolyTime.unary_add' (ComputableInPolyTime.fst _ _) (.const 1)))
     exact hcoin.of_enc_eq fun _ => rfl
-  · let E := encPair encUnary (encPair encBool encBits)
+  · let E := encProd encUnary (encProd encBool encBits)
     have hb : ComputableInPolyTime (fun p : ℕ × Bool × List Bool => p.2.1) E encBool := by
       fun_prop
     have hc : ComputableInPolyTime (fun p : ℕ × Bool × List Bool => p.2.2) E encBits := by
@@ -436,30 +436,30 @@ private theorem baseGate_polyTime : baseGateScheme.IsEfficient encBool := by
     exact Scheme.encGarbled_mk_polyTime hfn henc hdec
   · unfold baseGateScheme baseGateEncode; polytime
   · unfold baseGateScheme baseGateEval
-    have hF : ComputableInPolyTime (fun p : List Bool × List Bool => p.1) (encPair encBits encBits)
+    have hF : ComputableInPolyTime (fun p : List Bool × List Bool => p.1) (encProd encBits encBits)
         encBits := by fun_prop
-    have hX : ComputableInPolyTime (fun p : List Bool × List Bool => p.2) (encPair encBits encBits)
+    have hX : ComputableInPolyTime (fun p : List Bool × List Bool => p.2) (encProd encBits encBits)
         encBits := by fun_prop
     have hw : ComputableInPolyTime (fun p : List Bool × List Bool => p.1.length / 2)
-        (encPair encBits encBits) encUnary :=
+        (encProd encBits encBits) encUnary :=
       ComputableInPolyTime.unary_div' (ComputableInPolyTime.length_bits_comp hF) (.const 2)
     have hc : ComputableInPolyTime
         (fun p : List Bool × List Bool => p.2.getD (p.2.length - 1) false)
-        (encPair encBits encBits) encBool := by polytime
+        (encProd encBits encBits) encBool := by polytime
     have hrow : ComputableInPolyTime
         (fun p : List Bool × List Bool =>
           if p.2.getD (p.2.length - 1) false then p.1.drop (p.1.length / 2)
           else p.1.take (p.1.length / 2))
-        (encPair encBits encBits) encBits :=
+        (encProd encBits encBits) encBits :=
       hc.ite (hF.bitsDropWithInput hw) (hF.bitsTakeWithInput hw)
     exact zipWithXor_polyTime hX hrow
   · unfold baseGateScheme parityDecode; polytime
-  · have hb : ComputableInPolyTime (fun p : Bool × List Bool => p.1) (encPair encBool encBits)
+  · have hb : ComputableInPolyTime (fun p : Bool × List Bool => p.1) (encProd encBool encBits)
         encBool := by fun_prop
-    have hx : ComputableInPolyTime (fun p : Bool × List Bool => p.2) (encPair encBool encBits)
+    have hx : ComputableInPolyTime (fun p : Bool × List Bool => p.2) (encProd encBool encBits)
         encBits := by fun_prop
     have hx0 : ComputableInPolyTime (fun p : Bool × List Bool => p.2.headD false)
-        (encPair encBool encBits) encBool :=
+        (encProd encBool encBits) encBool :=
       (ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp hx
     exact ComputableInPolyTime.bitsCons (ComputableInPolyTime.bool_xor.comp (hx0.prod hb))
       (.const [])
@@ -503,13 +503,13 @@ theorem tokenGateScheme_wellTyped : tokenGateScheme.WellTyped :=
 
 private theorem tokenGateSpec_tokens_polyTime :
     ComputableInPolyTime (fun (k, f, coins) => tokenGateSpec.tokens k f coins)
-      (encPair encUnary (encPair encBool encBits)) (encList (encPair encBits encBits)) := by
-  let E := encPair encUnary (encPair encBool encBits)
+      (encProd encUnary (encProd encBool encBits)) (encList (encProd encBits encBits)) := by
+  let E := encProd encUnary (encProd encBool encBits)
   have hk : ComputableInPolyTime (fun p : ℕ × Bool × List Bool => p.1) E encUnary :=
-    ComputableInPolyTime.fst encUnary (encPair encBool encBits)
+    ComputableInPolyTime.fst encUnary (encProd encBool encBits)
   have hc : ComputableInPolyTime (fun p : ℕ × Bool × List Bool => p.2.2) E encBits :=
     (ComputableInPolyTime.snd encBool encBits).comp
-      (ComputableInPolyTime.snd encUnary (encPair encBool encBits))
+      (ComputableInPolyTime.snd encUnary (encProd encBool encBits))
   have hp1 : ComputableInPolyTime (fun p : ℕ × Bool × List Bool => coinOutPerm p.2.2) E encBool :=
     ComputableInPolyTime.bitsGetDWithInput hc (.const 1) false
   have houtLab : ∀ (col : (ℕ × Bool × List Bool) → Bool),
@@ -518,7 +518,7 @@ private theorem tokenGateSpec_tokens_polyTime :
     fun col hcol => ComputableInPolyTime.bitsAppend (coinOutKey_polyTime hk hc hcol)
       (ComputableInPolyTime.bitsCons hcol (.const []))
   have hp := (houtLab _ hp1).prod (houtLab _ (ComputableInPolyTime.bool_not.comp hp1))
-  have hcons := (ComputableInPolyTime.cons (encPair encBits encBits)).comp
+  have hcons := (ComputableInPolyTime.cons (encProd encBits encBits)).comp
     (hp.prod (.const ([] : List (List Bool × List Bool))))
   convert hcons using 1
   funext ⟨_, _, _⟩
@@ -975,12 +975,12 @@ noncomputable def tokenGateObvSim (k : ℕ) (_ : Unit) : ProbComp ObvView := do
   pure ⟨(kR0 ++ [c1]) ++ (kR1 ++ [c1]), kX ++ [c0]⟩
 
 private theorem tokenGateObvSim_isPPT :
-    IsPPTOn (encPair encUnary encUnit) encObvView
+    IsPPTOn (encProd encUnary encUnit) encObvView
       (fun (k, φ) => tokenGateObvSim k φ) := by
   unfold tokenGateObvSim
-  have hbool : IsPPTOn (encPair encUnary encUnit) encBool (fun _ => ProbComp.uniform Bool) :=
+  have hbool : IsPPTOn (encProd encUnary encUnit) encBool (fun _ => ProbComp.uniform Bool) :=
     Probability.isPPTOn_uniform_bool _
-  have hkeys : IsPPTOn (encPair encUnary encUnit) encBits
+  have hkeys : IsPPTOn (encProd encUnary encUnit) encBits
       (fun (k, _) => BitString.sampleList (k + 1)) := by
     refine Probability.isPPTOn_sampleList.preprocess ?_
     exact ComputableInPolyTime.unary_add' (ComputableInPolyTime.fst _ _) (.const 1)
@@ -994,7 +994,7 @@ private theorem tokenGateObvSim_isPPT :
     (ComputableInPolyTime.fst _ _ |>.comp (ComputableInPolyTime.fst _ _ |>.comp
       (ComputableInPolyTime.fst _ _))))).bind_with ?_
   refine ComputableInPolyTime.isPPTOn ?_
-  let EG := encPair (encPair (encPair (encPair (encPair (encPair encUnary encUnit) encBool)
+  let EG := encProd (encProd (encProd (encProd (encProd (encProd encUnary encUnit) encBool)
     encBool) encBits) encBits) encBits
   have hc0 : ComputableInPolyTime (fun p => p.1.1.1.1.2) EG encBool := by fun_prop
   have hc1 : ComputableInPolyTime (fun p => p.1.1.1.2) EG encBool := by fun_prop
@@ -1253,29 +1253,29 @@ theorem transparentScheme_not_obvSimSecure :
         pure (match mview with
         | none => false
         | some view => view.input.headD false == b) }
-  have hBPPT : TwoStage.IsPPT encUnit (encQuery Bool encBool) (encOption encObvView) encBool
+  have hBPPT : TwoStage.IsPPT encUnit (encQuery Bool encBool) (encSilentOption encObvView) encBool
       encBool B := by
     refine ⟨?_, ?_⟩
     · refine (Probability.isPPTOn_uniform_bool _).bind_with ?_
       refine ComputableInPolyTime.isPPTOn ?_
       have hb : ComputableInPolyTime (fun p : (ℕ × Unit) × Bool => p.2)
-          (encPair (encPair encUnary encUnit) encBool) encBool :=
+          (encProd (encProd encUnary encUnit) encBool) encBool :=
         ComputableInPolyTime.snd _ _
       have hq : ComputableInPolyTime
           (fun p : (ℕ × Unit) × Bool => (⟨false, [p.2]⟩ : Query Bool))
-          (encPair (encPair encUnary encUnit) encBool) (encQuery Bool encBool) :=
+          (encProd (encProd encUnary encUnit) encBool) (encQuery Bool encBool) :=
         ((ComputableInPolyTime.const false).prod
           (ComputableInPolyTime.bitsCons hb (.const []))).of_enc_eq fun _ => rfl
       exact hq.prod hb
     · refine ComputableInPolyTime.isPPTOn ?_
-      let EI := encPair encUnary (encPair encBool (encOption encObvView))
+      let EI := encProd encUnary (encProd encBool (encSilentOption encObvView))
       have hb : ComputableInPolyTime (fun p : ℕ × Bool × Option ObvView => p.2.1) EI encBool := by
         fun_prop
       have hmv : ComputableInPolyTime (fun p : ℕ × Bool × Option ObvView => p.2.2) EI
-          (encOption encObvView) := by fun_prop
+          (encSilentOption encObvView) := by fun_prop
       have hsome : ComputableInPolyTime
           (fun p : (ℕ × Bool × Option ObvView) × ObvView => p.2.input.headD false == p.1.2.1)
-          (encPair EI encObvView) encBool :=
+          (encProd EI encObvView) encBool :=
         ((ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp
           (encObvView_input_polyTime (ComputableInPolyTime.snd EI encObvView))).beq
           (hb.comp (ComputableInPolyTime.fst EI encObvView))
@@ -1359,9 +1359,9 @@ theorem colorTagGateScheme_isEfficient : colorTagGateScheme.IsEfficient encBool 
   refine baseGate_polyTime.withTokenDecoding
     (ComputableInPolyTime.unary_add' (ComputableInPolyTime.fst _ _) (.const 2))
     tokenGateSpec_tokens_polyTime ?_
-  have hk : ComputableInPolyTime (fun p : ℕ × List Bool => p.1) (encPair encUnary encBits)
+  have hk : ComputableInPolyTime (fun p : ℕ × List Bool => p.1) (encProd encUnary encBits)
       encUnary := by fun_prop
-  have htok : ComputableInPolyTime (fun p : ℕ × List Bool => p.2) (encPair encUnary encBits)
+  have htok : ComputableInPolyTime (fun p : ℕ × List Bool => p.2) (encProd encUnary encBits)
       encBits := by fun_prop
   exact ComputableInPolyTime.bitsCons
     (ComputableInPolyTime.bitsGetDWithInput htok
@@ -1476,27 +1476,27 @@ theorem leakyDecTokenScheme_not_prvSimSecure :
         pure (match mview with
         | none => false
         | some view => view.decInfo.headD false == b) }
-  have hBPPT : TwoStage.IsPPT encUnit (encQuery Bool encBool) (encOption encPrvView) encBool
+  have hBPPT : TwoStage.IsPPT encUnit (encQuery Bool encBool) (encSilentOption encPrvView) encBool
       encBool B := by
     refine ⟨?_, ?_⟩
     · refine (Probability.isPPTOn_uniform_bool _).bind_with ?_
       refine ComputableInPolyTime.isPPTOn ?_
       have hb : ComputableInPolyTime (fun p : (ℕ × Unit) × Bool => p.2)
-          (encPair (encPair encUnary encUnit) encBool) encBool :=
+          (encProd (encProd encUnary encUnit) encBool) encBool :=
         ComputableInPolyTime.snd _ _
       have hq : ComputableInPolyTime (fun p : (ℕ × Unit) × Bool => (⟨p.2, [p.2]⟩ : Query Bool))
-          (encPair (encPair encUnary encUnit) encBool) (encQuery Bool encBool) :=
+          (encProd (encProd encUnary encUnit) encBool) (encQuery Bool encBool) :=
         (hb.prod (ComputableInPolyTime.bitsCons hb (.const []))).of_enc_eq fun _ => rfl
       exact hq.prod hb
     · refine ComputableInPolyTime.isPPTOn ?_
-      let EI := encPair encUnary (encPair encBool (encOption encPrvView))
+      let EI := encProd encUnary (encProd encBool (encSilentOption encPrvView))
       have hb : ComputableInPolyTime (fun p : ℕ × Bool × Option PrvView => p.2.1) EI encBool := by
         fun_prop
       have hmv : ComputableInPolyTime (fun p : ℕ × Bool × Option PrvView => p.2.2) EI
-          (encOption encPrvView) := by fun_prop
+          (encSilentOption encPrvView) := by fun_prop
       have hsome : ComputableInPolyTime
           (fun p : (ℕ × Bool × Option PrvView) × PrvView => p.2.decInfo.headD false == p.1.2.1)
-          (encPair EI encPrvView) encBool :=
+          (encProd EI encPrvView) encBool :=
         ((ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp
           (encPrvView_decInfo_polyTime (ComputableInPolyTime.snd EI encPrvView))).beq
           (hb.comp (ComputableInPolyTime.fst EI encPrvView))

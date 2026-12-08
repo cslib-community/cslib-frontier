@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpProb
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Small-Regime Array, In-Place Slot Permutation, and CSR Fallback Model
@@ -300,161 +298,112 @@ abbrev PermChainState := Bool × ℕ × ℕ × ℕ × (ℕ → Bool) × (ℕ →
   let (_, qArr', vArr') := permuteOuterLoop n_max dest n_max (actInit, qArr, vArr)
   (qArr', vArr')
 
-private def PermOuterInv (_n_max : ℕ) (dest : ℕ → ℕ) (A₀ placed : Finset ℕ)
+/-- Invariant of the in-place permutation arrays: elements in `placed` are at their target
+destinations, elements in `A₀ \ extracted` are still active at their original positions, and all
+entries satisfy `(Q_bnd, V_bnd)`. The idle (outer) invariant is `extracted = placed`; the active
+chain invariant is `extracted = insert p_cur placed`. -/
+private def PermArrInv (dest : ℕ → ℕ) (A₀ placed extracted : Finset ℕ)
     (q₀ v₀ : ℕ → ℕ) (Q_bnd V_bnd : ℕ)
     (act : ℕ → Bool) (qArr vArr : ℕ → ℕ) : Prop :=
   placed ⊆ A₀ ∧
-  (∀ i, act i = true ↔ i ∈ A₀ \ placed) ∧
-  (∀ s ∈ A₀ \ placed, qArr s = q₀ s ∧ vArr s = v₀ s) ∧
+  (∀ i, act i = true ↔ i ∈ A₀ \ extracted) ∧
+  (∀ s ∈ A₀ \ extracted, qArr s = q₀ s ∧ vArr s = v₀ s) ∧
   (∀ p ∈ placed, qArr (dest p) = q₀ p ∧ vArr (dest p) = v₀ p) ∧
   (∀ i, qArr i < Q_bnd ∧ vArr i < V_bnd)
 
-private theorem permuteInnerLoop_spec {n_max : ℕ} {dest : ℕ → ℕ} {A₀ : Finset ℕ}
-    (_hA₀ : ∀ s ∈ A₀, s < n_max)
+private theorem PermArrInv.extract {dest : ℕ → ℕ} {A₀ placed extracted : Finset ℕ}
+    {q₀ v₀ : ℕ → ℕ} {Q_bnd V_bnd : ℕ} {act : ℕ → Bool} {qArr vArr : ℕ → ℕ}
+    (h : PermArrInv dest A₀ placed extracted q₀ v₀ Q_bnd V_bnd act qArr vArr)
+    {x : ℕ} (hx : act x = true) :
+    x ∈ A₀ \ extracted ∧ qArr x = q₀ x ∧ vArr x = v₀ x ∧
+    PermArrInv dest A₀ placed (insert x extracted) q₀ v₀ Q_bnd V_bnd
+      (Function.update act x false) qArr vArr := by
+  have hx_mem : x ∈ A₀ \ extracted := (h.2.1 x).mp hx
+  refine ⟨hx_mem, (h.2.2.1 x hx_mem).1, (h.2.2.1 x hx_mem).2,
+    h.1, ?_, fun s hs => h.2.2.1 s (by simp_all), h.2.2.2.1, h.2.2.2.2⟩
+  intro i
+  by_cases hi : i = x
+  · subst hi; simp
+  · simp only [Function.update_of_ne hi, h.2.1 i, mem_sdiff, mem_insert, hi, false_or]
+
+private theorem PermArrInv.place {dest : ℕ → ℕ} {A₀ placed extracted : Finset ℕ}
+    {q₀ v₀ : ℕ → ℕ} {Q_bnd V_bnd : ℕ} {act : ℕ → Bool} {qArr vArr : ℕ → ℕ}
+    (hinj : ∀ s₁ ∈ A₀, ∀ s₂ ∈ A₀, dest s₁ = dest s₂ → s₁ = s₂)
+    (hqv₀ : ∀ i, q₀ i < Q_bnd ∧ v₀ i < V_bnd)
+    {p : ℕ} (hp : p ∈ A₀ \ placed)
+    (h : PermArrInv dest A₀ placed extracted q₀ v₀ Q_bnd V_bnd act qArr vArr)
+    (hnd : dest p ∉ A₀ \ extracted) :
+    PermArrInv dest A₀ (insert p placed) extracted q₀ v₀ Q_bnd V_bnd
+      act (Function.update qArr (dest p) (q₀ p)) (Function.update vArr (dest p) (v₀ p)) := by
+  obtain ⟨hpA, hp_np⟩ := mem_sdiff.mp hp
+  refine ⟨insert_subset_iff.mpr ⟨hpA, h.1⟩, h.2.1, ?_, ?_, ?_⟩
+  · intro s hs
+    have hne : s ≠ dest p := fun heq => hnd (heq ▸ hs)
+    simp [hne, h.2.2.1 s hs]
+  · intro r hr
+    rcases mem_insert.mp hr with rfl | hr_old
+    · simp
+    · have hne : dest r ≠ dest p := fun hd =>
+        hp_np (hinj r (h.1 hr_old) p hpA hd ▸ hr_old)
+      simp [hne, h.2.2.2.1 r hr_old]
+  · intro i
+    by_cases hi : i = dest p
+    · subst hi; simp [hqv₀ p]
+    · simp [hi, h.2.2.2.2 i]
+
+private theorem permuteInnerLoop_spec {dest : ℕ → ℕ} {A₀ : Finset ℕ}
     (hinj : ∀ s₁ ∈ A₀, ∀ s₂ ∈ A₀, dest s₁ = dest s₂ → s₁ = s₂)
     {q₀ v₀ : ℕ → ℕ} {Q_bnd V_bnd : ℕ}
     (hqv₀ : ∀ i, q₀ i < Q_bnd ∧ v₀ i < V_bnd) :
-    ∀ (k : ℕ) (st : PermChainState) (placed : Finset ℕ),
-      (if st.1 = false then
-        PermOuterInv n_max dest A₀ placed q₀ v₀ Q_bnd V_bnd st.2.2.2.2.1 st.2.2.2.2.2.1
-          st.2.2.2.2.2.2
-      else
-        ∃ p_cur ∈ A₀,
-          p_cur ∉ placed ∧
-          placed ⊆ A₀ ∧
-          #(A₀ \ insert p_cur placed) + 1 ≤ k ∧
-          st.2.1 = dest p_cur ∧
-          st.2.2.1 = q₀ p_cur ∧
-          st.2.2.2.1 = v₀ p_cur ∧
-          (∀ i, st.2.2.2.2.1 i = true ↔ i ∈ A₀ \ insert p_cur placed) ∧
-          (∀ s ∈ A₀ \ insert p_cur placed,
-            st.2.2.2.2.2.1 s = q₀ s ∧ st.2.2.2.2.2.2 s = v₀ s) ∧
-          (∀ p ∈ placed,
-            st.2.2.2.2.2.1 (dest p) = q₀ p ∧ st.2.2.2.2.2.2 (dest p) = v₀ p) ∧
-          (∀ i, st.2.2.2.2.2.1 i < Q_bnd ∧ st.2.2.2.2.2.2 i < V_bnd)) →
-      let st' := permuteInnerLoop dest k st
-      st'.1 = false ∧
-      ∃ placed', placed ⊆ placed' ∧
-        (∀ i, st.2.2.2.2.1 i = false → i ∈ A₀ → i ∈ placed') ∧
-        PermOuterInv n_max dest A₀ placed' q₀ v₀ Q_bnd V_bnd st'.2.2.2.2.1 st'.2.2.2.2.2.1
-          st'.2.2.2.2.2.2 := by
+    ∀ (k : ℕ) (pending : Option ℕ) (curDest curQ curV : ℕ)
+      (act : ℕ → Bool) (qArr vArr : ℕ → ℕ) (placed : Finset ℕ),
+      (match pending with
+      | none => PermArrInv dest A₀ placed placed q₀ v₀ Q_bnd V_bnd act qArr vArr
+      | some p =>
+        p ∈ A₀ \ placed ∧
+        #(A₀ \ insert p placed) + 1 ≤ k ∧
+        curDest = dest p ∧ curQ = q₀ p ∧ curV = v₀ p ∧
+        PermArrInv dest A₀ placed (insert p placed) q₀ v₀ Q_bnd V_bnd act qArr vArr) →
+      let st' := permuteInnerLoop dest k (pending.isSome, curDest, curQ, curV, act, qArr, vArr)
+      ∃ placed', placed ⊆ placed' ∧ (∀ p ∈ pending, p ∈ placed') ∧
+        PermArrInv dest A₀ placed' placed' q₀ v₀ Q_bnd V_bnd
+          st'.2.2.2.2.1 st'.2.2.2.2.2.1 st'.2.2.2.2.2.2 := by
   intro k
   induction k with
   | zero =>
-    intro st placed hinv
-    rcases hrun : st.1 with _ | _
-    · simp only [hrun, ↓reduceIte] at hinv
-      refine ⟨hrun, placed, Subset.rfl, fun i hfalse hiA => ?_, hinv⟩
-      by_contra hnp
-      have ht := (hinv.2.1 i).mpr (mem_sdiff.mpr ⟨hiA, hnp⟩)
-      rw [hfalse] at ht; cases ht
-    · simp only [hrun, Bool.true_eq_false, ↓reduceIte] at hinv
-      obtain ⟨_, _, _, _, hle0, _⟩ := hinv
-      omega
+    rintro (_ | p) curDest curQ curV act qArr vArr placed hinv
+    · exact ⟨placed, Subset.rfl, (fun _ hp => nomatch hp), hinv⟩
+    · omega
   | succ k ih =>
-    intro st placed hinv
-    rcases st with ⟨running, curDest, curQ, curV, act, qArr, vArr⟩
-    dsimp only [permuteInnerLoop]
-    cases running
-    · simp only [↓reduceIte] at hinv
-      have hstep : permuteInnerStep dest (false, curDest, curQ, curV, act, qArr, vArr) =
-          (false, curDest, curQ, curV, act, qArr, vArr) := rfl
-      rw [hstep]
-      exact ih (false, curDest, curQ, curV, act, qArr, vArr) placed (by simpa using hinv)
-    · simp only [Bool.true_eq_false, ↓reduceIte] at hinv
-      obtain ⟨p_cur, hp_in, hp_not, hpl_sub, hk_le, hd_eq, hq_eq, hv_eq, hact, hunext, hpl,
-        hbnd⟩ := hinv
-      subst hd_eq hq_eq hv_eq
-      set extSet := insert p_cur placed
-      have hext_sub : extSet ⊆ A₀ := insert_subset_iff.mpr ⟨hp_in, hpl_sub⟩
-      have hbnd' : ∀ i,
-          Function.update qArr (dest p_cur) (q₀ p_cur) i < Q_bnd ∧
-          Function.update vArr (dest p_cur) (v₀ p_cur) i < V_bnd := by
-        intro i
-        by_cases h : i = dest p_cur
-        · subst h; simp [(hqv₀ p_cur).1, (hqv₀ p_cur).2]
-        · simp [h, (hbnd i).1, (hbnd i).2]
-      have hpl' : ∀ p ∈ extSet,
-          Function.update qArr (dest p_cur) (q₀ p_cur) (dest p) = q₀ p ∧
-          Function.update vArr (dest p_cur) (v₀ p_cur) (dest p) = v₀ p := by
-        intro p hp
-        rcases mem_insert.mp hp with rfl | hp_old
-        · simp
-        · have hne_p : p ≠ p_cur := fun heq => hp_not (heq ▸ hp_old)
-          have hne_d : dest p ≠ dest p_cur := fun hd =>
-            hne_p (hinj p (hpl_sub hp_old) p_cur hp_in hd)
-          simp [hne_d, (hpl p hp_old).1, (hpl p hp_old).2]
-      dsimp only [permuteInnerStep]
+    rintro (_ | p) curDest curQ curV act qArr vArr placed hinv
+    · exact ih none curDest curQ curV act qArr vArr placed hinv
+    · obtain ⟨hp, hk_le, rfl, rfl, rfl, hinv⟩ := hinv
+      set extSet := insert p placed
+      dsimp only [permuteInnerLoop, Option.isSome_some, permuteInnerStep]
       simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-      cases hact_d : act (dest p_cur)
+      cases hact_d : act (dest p)
       · simp only [Bool.false_eq_true, ↓reduceIte]
-        have hd_not_sdiff : dest p_cur ∉ A₀ \ extSet := fun hm =>
-          Bool.false_ne_true (hact_d.symm.trans ((hact _).mpr hm))
-        have hout_step : PermOuterInv n_max dest A₀ extSet q₀ v₀ Q_bnd V_bnd
-            act (Function.update qArr (dest p_cur) (q₀ p_cur))
-            (Function.update vArr (dest p_cur) (v₀ p_cur)) := by
-          refine ⟨hext_sub, hact, ?_, hpl', hbnd'⟩
-          intro s hs
-          have hne_s : s ≠ dest p_cur := fun heq => hd_not_sdiff (heq ▸ hs)
-          simp [hne_s, (hunext s hs).1, (hunext s hs).2]
-        obtain ⟨hrun', placed', hsub', hfalse', hout'⟩ := ih
-          (false, dest p_cur, q₀ p_cur, v₀ p_cur, act,
-            Function.update qArr (dest p_cur) (q₀ p_cur),
-            Function.update vArr (dest p_cur) (v₀ p_cur))
-          extSet (by simpa using hout_step)
-        refine ⟨hrun', placed', (subset_insert _ _).trans hsub', fun i hfi hiA => ?_, hout'⟩
-        exact hfalse' i hfi hiA
+        have hnd : dest p ∉ A₀ \ extSet := fun hm =>
+          Bool.false_ne_true (hact_d.symm.trans ((hinv.2.1 _).mpr hm))
+        obtain ⟨placed', hsub', -, hout'⟩ := ih none (dest p) (q₀ p) (v₀ p) act
+          (Function.update qArr (dest p) (q₀ p)) (Function.update vArr (dest p) (v₀ p))
+          extSet (hinv.place hinj hqv₀ hp hnd)
+        exact ⟨placed', (subset_insert _ _).trans hsub',
+          fun _ hmem => hsub' (Option.mem_some_iff.mp hmem ▸ mem_insert_self p placed), hout'⟩
       · simp only [↓reduceIte]
-        have hd_mem : dest p_cur ∈ A₀ \ extSet := (hact (dest p_cur)).mp hact_d
-        have hd_in_A : dest p_cur ∈ A₀ := (mem_sdiff.mp hd_mem).1
-        have hd_not_ext : dest p_cur ∉ extSet := (mem_sdiff.mp hd_mem).2
-        have hqv_d := hunext (dest p_cur) hd_mem
-        rw [hqv_d.1, hqv_d.2]
-        have hcard_lt : #(A₀ \ insert (dest p_cur) extSet) < #(A₀ \ extSet) := by
-          have hsdiff_eq : A₀ \ insert (dest p_cur) extSet = (A₀ \ extSet).erase (dest p_cur) := by
+        obtain ⟨hd_mem, hqd, hvd, hinv_ext⟩ := hinv.extract hact_d
+        have hcard_lt : #(A₀ \ insert (dest p) extSet) < #(A₀ \ extSet) := by
+          have : A₀ \ insert (dest p) extSet = (A₀ \ extSet).erase (dest p) := by
             ext x; simp [mem_sdiff, mem_insert, and_left_comm]
-          rw [hsdiff_eq]
+          rw [this]
           exact card_erase_lt_of_mem hd_mem
-        have hinv_nxt : ∃ p_nxt ∈ A₀,
-            p_nxt ∉ extSet ∧
-            extSet ⊆ A₀ ∧
-            #(A₀ \ insert p_nxt extSet) + 1 ≤ k ∧
-            dest (dest p_cur) = dest p_nxt ∧
-            q₀ (dest p_cur) = q₀ p_nxt ∧
-            v₀ (dest p_cur) = v₀ p_nxt ∧
-            (∀ i, Function.update act (dest p_cur) false i = true ↔
-              i ∈ A₀ \ insert p_nxt extSet) ∧
-            (∀ s ∈ A₀ \ insert p_nxt extSet,
-              Function.update qArr (dest p_cur) (q₀ p_cur) s = q₀ s ∧
-              Function.update vArr (dest p_cur) (v₀ p_cur) s = v₀ s) ∧
-            (∀ p ∈ extSet,
-              Function.update qArr (dest p_cur) (q₀ p_cur) (dest p) = q₀ p ∧
-              Function.update vArr (dest p_cur) (v₀ p_cur) (dest p) = v₀ p) ∧
-            (∀ i,
-              Function.update qArr (dest p_cur) (q₀ p_cur) i < Q_bnd ∧
-              Function.update vArr (dest p_cur) (v₀ p_cur) i < V_bnd) := by
-          refine ⟨dest p_cur, hd_in_A, hd_not_ext, hext_sub, by omega, rfl, rfl, rfl,
-            ?_, ?_, hpl', hbnd'⟩
-          · intro i
-            by_cases hi : i = dest p_cur
-            · subst hi; simp
-            · simp only [Function.update_of_ne hi, hact i, mem_sdiff, mem_insert, hi, false_or]
-          · intro s hs
-            have hne_s : s ≠ dest p_cur := fun h => by subst h; simp at hs
-            have hs_old : s ∈ A₀ \ extSet := by
-              rw [mem_sdiff, mem_insert] at hs
-              exact mem_sdiff.mpr ⟨hs.1, fun h => hs.2 (Or.inr h)⟩
-            simp [hne_s, (hunext s hs_old).1, (hunext s hs_old).2]
-        obtain ⟨hrun', placed', hsub', hfalse', hout'⟩ := ih
-          (true, dest (dest p_cur), q₀ (dest p_cur), v₀ (dest p_cur),
-            Function.update act (dest p_cur) false,
-            Function.update qArr (dest p_cur) (q₀ p_cur),
-            Function.update vArr (dest p_cur) (v₀ p_cur))
-          extSet (by simpa using hinv_nxt)
-        refine ⟨hrun', placed', (subset_insert _ _).trans hsub', fun i hfi hiA => ?_, hout'⟩
-        by_cases hi_d : i = dest p_cur
-        · subst hi_d; rw [hact_d] at hfi; cases hfi
-        · exact hfalse' i (by simpa [hi_d] using hfi) hiA
+        rw [hqd, hvd]
+        obtain ⟨placed', hsub', -, hout'⟩ := ih (some (dest p)) (dest (dest p))
+          (q₀ (dest p)) (v₀ (dest p)) (Function.update act (dest p) false)
+          (Function.update qArr (dest p) (q₀ p)) (Function.update vArr (dest p) (v₀ p))
+          extSet ⟨hd_mem, by omega, rfl, rfl, rfl, hinv_ext.place hinj hqv₀ hp (by simp)⟩
+        exact ⟨placed', (subset_insert _ _).trans hsub',
+          fun _ hmem => hsub' (Option.mem_some_iff.mp hmem ▸ mem_insert_self p placed), hout'⟩
 
 /-- **Exact in-place permutation theorem (`permuteByTarget_spec`)**:
 if `dest` is injective on `A₀ = {s < n_max | act₀ s = true}` and maps `A₀` into `< n_max`, then
@@ -476,14 +425,13 @@ theorem permuteByTarget_spec {n_max : ℕ} {dest : ℕ → ℕ} {act₀ : ℕ �
   have houter : ∀ k ≤ n_max,
       let (act_k, q_k, v_k) := permuteOuterLoop n_max dest k (actInit, q₀, v₀)
       ∃ placed, (∀ s ∈ A₀, s < k → s ∈ placed) ∧
-        PermOuterInv n_max dest A₀ placed q₀ v₀ Q_bnd V_bnd act_k q_k v_k := by
+        PermArrInv dest A₀ placed placed q₀ v₀ Q_bnd V_bnd act_k q_k v_k := by
     intro k hk
     induction k with
     | zero =>
-      refine ⟨∅, fun _ _ hs => absurd hs (Nat.not_lt_zero _), empty_subset _, ?_,
-        fun _ _ => ⟨rfl, rfl⟩, fun _ hp => absurd hp (notMem_empty _), hqv₀⟩
-      intro i
-      simp [actInit, A₀]
+      exact ⟨∅, fun _ _ hs => absurd hs (Nat.not_lt_zero _), empty_subset _,
+        fun i => by simp [actInit, A₀], fun _ _ => ⟨rfl, rfl⟩,
+        fun _ hp => absurd hp (notMem_empty _), hqv₀⟩
     | succ k ih =>
       obtain ⟨placed, hcov, hout⟩ := ih (Nat.le_of_succ_le hk)
       dsimp only [permuteOuterLoop]
@@ -495,48 +443,27 @@ theorem permuteByTarget_spec {n_max : ℕ} {dest : ℕ → ℕ} {act₀ : ℕ �
         rcases Nat.lt_succ_iff_lt_or_eq.mp hslt with hlt | rfl
         · exact hcov s hsA hlt
         · by_contra hnp
-          have ht := (hout.2.1 s).mpr (mem_sdiff.mpr ⟨hsA, hnp⟩)
-          rw [hact_k] at ht; cases ht
+          exact Bool.false_ne_true (hact_k.symm.trans ((hout.2.1 s).mpr (mem_sdiff.mpr ⟨hsA, hnp⟩)))
       · simp only [↓reduceIte]
-        have hk_mem : k ∈ A₀ \ placed := (hout.2.1 k).mp hact_k
-        have hk_A : k ∈ A₀ := (mem_sdiff.mp hk_mem).1
-        have hk_np : k ∉ placed := (mem_sdiff.mp hk_mem).2
-        have hqv_k := hout.2.2.1 k hk_mem
+        obtain ⟨hk_mem, hqk, hvk, hout_ext⟩ := hout.extract hact_k
         have hcard_le : #(A₀ \ insert k placed) + 1 ≤ n_max := by
-          have hsub : A₀ \ insert k placed ⊆ (range n_max).erase k := by
-            intro x hx
-            rw [mem_sdiff, mem_insert] at hx
-            exact mem_erase.mpr ⟨fun heq => hx.2 (Or.inl heq), mem_range.mpr (hA₀_lt x hx.1)⟩
+          have hsub : A₀ \ insert k placed ⊆ (range n_max).erase k := fun x hx =>
+            mem_erase.mpr ⟨fun h => (mem_sdiff.mp hx).2 (h ▸ mem_insert_self _ _),
+              mem_range.mpr (hA₀_lt x (mem_sdiff.mp hx).1)⟩
           have hc1 := card_le_card hsub
-          have hc2 : #((range n_max).erase k) = n_max - 1 := by
-            rw [card_erase_of_mem (mem_range.mpr (by omega)), card_range]
+          rw [card_erase_of_mem (mem_range.mpr (by omega)), card_range] at hc1
           omega
-        have hloop := permuteInnerLoop_spec hA₀_lt hinj_A hqv₀ n_max
-          (true, dest k, tr.2.1 k, tr.2.2 k, Function.update tr.1 k false, tr.2.1, tr.2.2)
-          placed <| by
-            simp only [Bool.true_eq_false, ↓reduceIte]
-            refine ⟨k, hk_A, hk_np, hout.1, hcard_le, rfl, hqv_k.1, hqv_k.2, ?_, ?_, hout.2.2.2.1,
-              hout.2.2.2.2⟩
-            · intro i
-              by_cases hik : i = k
-              · subst hik; simp
-              · simp only [Function.update_of_ne hik, hout.2.1 i, mem_sdiff, mem_insert, hik,
-                  false_or]
-            · intro s hs
-              have hs_old : s ∈ A₀ \ placed := by
-                rw [mem_sdiff, mem_insert] at hs
-                exact mem_sdiff.mpr ⟨hs.1, fun hp => hs.2 (Or.inr hp)⟩
-              exact hout.2.2.1 s hs_old
-        obtain ⟨_, placed', hpl_sub, hfalse_in, hout'⟩ := hloop
+        obtain ⟨placed', hpl_sub, hk_in, hout'⟩ := permuteInnerLoop_spec hinj_A hqv₀ n_max
+          (some k) (dest k) (tr.2.1 k) (tr.2.2 k) (Function.update tr.1 k false) tr.2.1 tr.2.2
+          placed ⟨hk_mem, hcard_le, rfl, hqk, hvk, hout_ext⟩
         refine ⟨placed', fun s hsA hslt => ?_, hout'⟩
         rcases Nat.lt_succ_iff_lt_or_eq.mp hslt with hlt | rfl
         · exact hpl_sub (hcov s hsA hlt)
-        · exact hfalse_in s (by simp) hsA
+        · exact hk_in s rfl
   obtain ⟨placed, hcov, hout⟩ := houter n_max le_rfl
   dsimp only [permuteByTarget]
-  refine ⟨fun s hs_lt hact_s => ?_, hout.2.2.2.2⟩
-  have hsA : s ∈ A₀ := mem_filter.mpr ⟨mem_range.mpr hs_lt, hact_s⟩
-  exact hout.2.2.2.1 s (hcov s hsA hs_lt)
+  exact ⟨fun s hs_lt hact_s => hout.2.2.2.1 s (hcov s (mem_filter.mpr ⟨mem_range.mpr hs_lt, hact_s⟩)
+    hs_lt), hout.2.2.2.2⟩
 
 /-! ## Section 3: Compressed-sparse-row (`CsrState`) fallback dictionary and `GoodSeedOnState` -/
 
@@ -675,14 +602,21 @@ private theorem csrScanRange_props (qArr : ℕ → ℕ) (lo q_val len : ℕ) :
     simp only [csrScanRange] at ih ⊢
     split_ifs <;> grind
 
-private theorem csrScanRange_to_props (qArr : ℕ → ℕ) (q : ℕ) {lo hi : ℕ} (hle : lo ≤ hi) :
-    let hit := csrScanRange qArr lo q (hi - lo)
-    (hit = 0 ↔ ∀ i, lo ≤ i → i < hi → qArr i ≠ q) ∧
-    (hit ≠ 0 → lo ≤ hit - 1 ∧ hit - 1 < hi ∧ qArr (hit - 1) = q) := by
-  have h := csrScanRange_props qArr lo q (hi - lo)
+private theorem csr_scan_bucket {U V n_max : ℕ} {h1 : ℕ → ℕ} {csr : CsrState} {dict : State U}
+    (hv : ValidCsrState U V n_max h1 csr dict) (u : Fin U) :
+    let b := feistelBucket (bWhp n_max) h1 u.val
+    let q := keyQuotient (bWhp n_max) u.val
+    let hit := csrScanRange csr.qArr (csr.fbStart b) q (csr.fbStart (b + 1) - csr.fbStart b)
+    (hit = 0 ↔ dict u = none) ∧
+    (hit ≠ 0 → csr.fbStart b ≤ hit - 1 ∧ hit - 1 < csr.fbStart (b + 1) ∧
+      csr.qArr (hit - 1) = q) := by
+  have h := csrScanRange_props csr.qArr (csr.fbStart (feistelBucket (bWhp n_max) h1 u.val))
+    (keyQuotient (bWhp n_max) u.val)
+    (csr.fbStart (feistelBucket (bWhp n_max) h1 u.val + 1) -
+      csr.fbStart (feistelBucket (bWhp n_max) h1 u.val))
   dsimp only at h ⊢
-  rw [Nat.add_sub_of_le hle] at h
-  exact h
+  rw [Nat.add_sub_of_le (hv.2.1 _ (feistelBucket_lt ..))] at h
+  exact ⟨h.1.trans (hv.2.2.2.2.2 u).1.symm, h.2⟩
 
 theorem csrShiftDown_apply (i₀ cnt : ℕ) (qArr vArr : ℕ → ℕ) (x : ℕ) :
     (csrShiftDown i₀ cnt (qArr, vArr)).1 x =
@@ -725,6 +659,73 @@ where
       simp only [csrAdjustStarts, Function.update_apply, ih]
       split_ifs <;> subst_vars <;> omega
 
+private theorem csrAdjustStarts_props {b M : ℕ} {f : ℕ → ℕ}
+    (hadj : ∀ j < M, f j ≤ f (j + 1)) (hb : b < M) (dec : Bool)
+    (hgap : dec = true → f b < f (b + 1)) :
+    let f' := csrAdjustStarts b dec (M - b) f
+    f' 0 = f 0 ∧ (∀ b' < M, f' b' ≤ f' (b' + 1)) ∧
+      f' M = cond dec (f M - 1) (f M + 1) := by
+  refine ⟨by rw [csrAdjustStarts_apply hb]; split_ifs <;> omega, fun b' hb' => ?_,
+    by rw [csrAdjustStarts_apply hb]; cases dec <;>
+       simp only [cond, ↓reduceIte, Bool.false_eq_true] <;> split_ifs <;> omega⟩
+  rw [csrAdjustStarts_apply hb, csrAdjustStarts_apply hb]
+  have := hadj b' hb'
+  cases dec <;> simp only [↓reduceIte, Bool.false_eq_true]
+  · split_ifs <;> omega
+  · have := hgap rfl
+    rcases eq_or_ne b' b with rfl | _ <;> split_ifs <;> omega
+
+private theorem csr_slot_mem_dom {U V n_max : ℕ} {h1 : ℕ → ℕ} {csr : CsrState}
+    {dict : State U} (hv : ValidCsrState U V n_max h1 csr dict)
+    {b i : ℕ} (hb : b < numBucketsWhp n_max) (hlo : csr.fbStart b ≤ i)
+    (hhi : i < csr.fbStart (b + 1)) :
+    let u_val := feistelReconstruct (bWhp n_max) h1 b (csr.qArr i)
+    ∃ hu : u_val < U,
+      feistelBucket (bWhp n_max) h1 u_val = b ∧
+      keyQuotient (bWhp n_max) u_val = csr.qArr i ∧
+      (⟨u_val, hu⟩ : Fin U) ∈ Dictionary.dom dict := by
+  obtain ⟨hU, hb_eq, hq_eq, -, -⟩ := hv.2.2.2.1 b hb i hlo hhi
+  refine ⟨hU, hb_eq, hq_eq, Dictionary.mem_dom_iff.mpr ⟨csr.vArr i, ((hv.2.2.2.2.2 _).2 _).mpr ?_⟩⟩
+  exact ⟨i, by rwa [hb_eq], by rwa [hb_eq], hq_eq.symm, rfl⟩
+
+private theorem csr_dom_exists_slot {U V n_max : ℕ} {h1 : ℕ → ℕ} {csr : CsrState}
+    {dict : State U} (hv : ValidCsrState U V n_max h1 csr dict)
+    {u : Fin U} (hu : u ∈ Dictionary.dom dict) :
+    let b := feistelBucket (bWhp n_max) h1 u.val
+    ∃ i, csr.fbStart b ≤ i ∧ i < csr.fbStart (b + 1) ∧
+      feistelReconstruct (bWhp n_max) h1 b (csr.qArr i) = u.val := by
+  obtain ⟨v, hv_u⟩ := Dictionary.mem_dom_iff.mp hu
+  obtain ⟨i, hlo, hhi, hqi, -⟩ := ((hv.2.2.2.2.2 u).2 v).mp hv_u
+  exact ⟨i, hlo, hhi, by rw [hqi, feistelReconstruct_feistelBucket]⟩
+
+private theorem csr_slot_reconstruct_inj {U V n_max : ℕ} {h1 : ℕ → ℕ} {csr : CsrState}
+    {dict : State U} (hv : ValidCsrState U V n_max h1 csr dict)
+    {b₁ b₂ i j : ℕ} (hb₁ : b₁ < numBucketsWhp n_max) (hb₂ : b₂ < numBucketsWhp n_max)
+    (hlo₁ : csr.fbStart b₁ ≤ i) (hhi₁ : i < csr.fbStart (b₁ + 1))
+    (hlo₂ : csr.fbStart b₂ ≤ j) (hhi₂ : j < csr.fbStart (b₂ + 1))
+    (heq : feistelReconstruct (bWhp n_max) h1 b₁ (csr.qArr i) =
+      feistelReconstruct (bWhp n_max) h1 b₂ (csr.qArr j)) : i = j := by
+  obtain ⟨-, -, -, hvalid, hinj, -⟩ := hv
+  obtain ⟨-, hfb₁, hq₁, -, -⟩ := hvalid b₁ hb₁ i hlo₁ hhi₁
+  obtain ⟨-, hfb₂, hq₂, -, -⟩ := hvalid b₂ hb₂ j hlo₂ hhi₂
+  have hbeq : b₁ = b₂ := by rw [← hfb₁, heq, hfb₂]
+  subst hbeq
+  exact hinj b₁ hb₁ i j hlo₁ hhi₁ hlo₂ hhi₂ (by rw [← hq₁, heq, hq₂])
+
+private theorem csr_slot_ne_of_ne_key {U n_max i i₀ : ℕ} {h1 : ℕ → ℕ} {csr : CsrState}
+    (hadj : ∀ b < numBucketsWhp n_max, csr.fbStart b ≤ csr.fbStart (b + 1))
+    {u x : Fin U} (hxu : x ≠ u)
+    (hlo₀ : csr.fbStart (feistelBucket (bWhp n_max) h1 u.val) ≤ i₀)
+    (hhi₀ : i₀ < csr.fbStart (feistelBucket (bWhp n_max) h1 u.val + 1))
+    (hq₀ : csr.qArr i₀ = keyQuotient (bWhp n_max) u.val)
+    (hlo : csr.fbStart (feistelBucket (bWhp n_max) h1 x.val) ≤ i)
+    (hhi : i < csr.fbStart (feistelBucket (bWhp n_max) h1 x.val + 1))
+    (hqi : csr.qArr i = keyQuotient (bWhp n_max) x.val) : i ≠ i₀ := by
+  rintro rfl
+  have hbx := csr_slot_bucket_unique (fbStart_mono_of_adj hadj)
+    (feistelBucket_lt ..) (feistelBucket_lt ..) hlo hhi hlo₀ hhi₀
+  exact hxu (Fin.ext (eq_of_feistelBucket_eq_of_keyQuotient_eq hbx (hqi.symm.trans hq₀)))
+
 /-- Exact bucket-slice bijection for `ValidCsrState`: for every `b : Fin (numBucketsWhp n_max)`,
 `(Dictionary.dom dict).filter (feistelBucket = b)` has cardinality
 `csr.fbStart (b + 1) - csr.fbStart b`, and `#(Dictionary.dom dict) = csr.fbStart M`. -/
@@ -735,36 +736,30 @@ theorem ValidCsrState.bucket_and_dom_card {U V n_max : ℕ} {h1 : ℕ → ℕ} {
         feistelBucket (bWhp n_max) h1 u.val = b.val) =
         csr.fbStart (b.val + 1) - csr.fbStart b.val) ∧
     #(Dictionary.dom dict) = csr.fbStart (numBucketsWhp n_max) := by
-  obtain ⟨hfb0, hadj, _, hvalid_i, hinj, hmap⟩ := hv
+  have hfb0 := hv.1
+  have hadj := hv.2.1
   have hper_b : ∀ b : Fin (numBucketsWhp n_max),
       #((Dictionary.dom dict).filter fun u =>
         feistelBucket (bWhp n_max) h1 u.val = b.val) =
         csr.fbStart (b.val + 1) - csr.fbStart b.val := by
     intro b
-    -- The slice `[fbStart b, fbStart (b + 1))` maps bijectively onto the keys of bucket `b`.
     let g : ℕ → ℕ := fun i => feistelReconstruct (bWhp n_max) h1 b.val (csr.qArr i)
     have himg : (Ico (csr.fbStart b.val) (csr.fbStart (b.val + 1))).image g =
         ((Dictionary.dom dict).filter fun u =>
           feistelBucket (bWhp n_max) h1 u.val = b.val).map Fin.valEmbedding := by
       ext x
-      simp only [mem_image, mem_map, mem_filter, mem_Ico, Dictionary.mem_dom_iff,
-        Fin.valEmbedding_apply]
+      simp only [mem_image, mem_map, mem_filter, mem_Ico, Fin.valEmbedding_apply]
       constructor
       · rintro ⟨i, ⟨hlo, hhi⟩, rfl⟩
-        obtain ⟨hU, hb, hq, -, -⟩ := hvalid_i b.val b.isLt i hlo hhi
-        refine ⟨⟨g i, hU⟩, ⟨⟨csr.vArr i, ((hmap _).2 _).mpr ?_⟩, hb⟩, rfl⟩
-        exact ⟨i, by rwa [hb], by rwa [hb], hq.symm, rfl⟩
-      · rintro ⟨u, ⟨⟨v, hv⟩, hb⟩, rfl⟩
-        obtain ⟨i, hlo, hhi, hqi, -⟩ := ((hmap u).2 v).mp hv
-        rw [hb] at hlo hhi
-        refine ⟨i, ⟨hlo, hhi⟩, ?_⟩
-        simp only [g, hqi, ← hb, feistelReconstruct_feistelBucket]
-    have hinj_g : Set.InjOn g (Ico (csr.fbStart b.val) (csr.fbStart (b.val + 1))) := by
-      intro i hi j hj heq
-      simp only [coe_Ico, Set.mem_Ico] at hi hj
-      have hqi := (hvalid_i b.val b.isLt i hi.1 hi.2).2.2.1
-      have hqj := (hvalid_i b.val b.isLt j hj.1 hj.2).2.2.1
-      exact hinj b.val b.isLt i j hi.1 hi.2 hj.1 hj.2 (by rw [← hqi, ← hqj]; exact congrArg _ heq)
+        obtain ⟨hU, hb, -, hmem⟩ := csr_slot_mem_dom hv b.isLt hlo hhi
+        exact ⟨⟨g i, hU⟩, ⟨hmem, hb⟩, rfl⟩
+      · rintro ⟨u, ⟨hmem, hb⟩, rfl⟩
+        obtain ⟨i, hlo, hhi, hrec⟩ := csr_dom_exists_slot hv hmem
+        rw [hb] at hlo hhi hrec
+        exact ⟨i, ⟨hlo, hhi⟩, hrec⟩
+    have hinj_g : Set.InjOn g (Ico (csr.fbStart b.val) (csr.fbStart (b.val + 1))) :=
+      fun i hi j hj heq => csr_slot_reconstruct_inj hv b.isLt b.isLt
+        (mem_Ico.mp hi).1 (mem_Ico.mp hi).2 (mem_Ico.mp hj).1 (mem_Ico.mp hj).2 heq
     rw [← card_map, ← himg, card_image_of_injOn hinj_g, Nat.card_Ico]
   refine ⟨hper_b, ?_⟩
   have htel : ∀ k ≤ numBucketsWhp n_max,
@@ -772,10 +767,7 @@ theorem ValidCsrState.bucket_and_dom_card {U V n_max : ℕ} {h1 : ℕ → ℕ} {
     intro k hk
     induction k with
     | zero => simp [hfb0]
-    | succ k ih =>
-      rw [sum_range_succ, ih (by omega)]
-      have hle := hadj k (by omega)
-      omega
+    | succ k ih => rw [sum_range_succ, ih (by omega)]; have := hadj k (by omega); omega
   rw [card_eq_sum_card_fiberwise (t := univ) (fun u _ => mem_univ
     (⟨feistelBucket (bWhp n_max) h1 u.val, feistelBucket_lt _ _ _⟩ : Fin (numBucketsWhp n_max)))]
   simp only [Fin.ext_iff, hper_b]
@@ -798,22 +790,33 @@ theorem csrQuery_spec {U V n_max : ℕ} {h1 : ℕ → ℕ} {csr : CsrState} {dic
     (hv : ValidCsrState U V n_max h1 csr dict) (u : Fin U) :
     csrQuery csr (feistelBucket (bWhp n_max) h1 u.val) (keyQuotient (bWhp n_max) u.val) =
       dict u := by
-  obtain ⟨_, hadj, _, _, _, hmap⟩ := hv
-  set b := feistelBucket (bWhp n_max) h1 u.val
-  set q := keyQuotient (bWhp n_max) u.val
-  have hb_lt : b < numBucketsWhp n_max := feistelBucket_lt (bWhp n_max) h1 u.val
-  have hle_fb : csr.fbStart b ≤ csr.fbStart (b + 1) := hadj b hb_lt
-  have hsc := csrScanRange_to_props csr.qArr q hle_fb
+  have hsc := csr_scan_bucket hv u
   dsimp only [csrQuery]
-  set f1 := csrScanRange csr.qArr (csr.fbStart b) q (csr.fbStart (b + 1) - csr.fbStart b)
+  set f1 := csrScanRange csr.qArr (csr.fbStart (feistelBucket (bWhp n_max) h1 u.val))
+    (keyQuotient (bWhp n_max) u.val)
+    (csr.fbStart (feistelBucket (bWhp n_max) h1 u.val + 1) -
+      csr.fbStart (feistelBucket (bWhp n_max) h1 u.val))
   by_cases hf0 : f1 = 0
   · simp only [hf0, ↓reduceIte]
-    have hall := hsc.1.mp hf0
-    exact ((hmap u).1.mpr hall).symm
+    exact (hsc.1.mp hf0).symm
   · simp only [hf0, ↓reduceIte]
     obtain ⟨hlo, hhi, hqi⟩ := hsc.2 hf0
-    symm
-    exact ((hmap u).2 (csr.vArr (f1 - 1))).mpr ⟨f1 - 1, hlo, hhi, hqi, rfl⟩
+    exact (((hv.2.2.2.2.2 u).2 _).mpr ⟨f1 - 1, hlo, hhi, hqi, rfl⟩).symm
+
+private theorem csr_delete_slot_iff {M b b' i₀ : ℕ} {f : ℕ → ℕ}
+    (hadj : ∀ j < M, f j ≤ f (j + 1)) (hb : b < M) (hb' : b' < M)
+    (hlo₀ : f b ≤ i₀) (hhi₀ : i₀ < f (b + 1)) (i' : ℕ) :
+    let orig := if i' < i₀ then i' else i' + 1
+    let fb' := csrAdjustStarts b true (M - b) f
+    (fb' b' ≤ i' ∧ i' < fb' (b' + 1)) ↔ (f b' ≤ orig ∧ orig < f (b' + 1)) := by
+  dsimp only
+  rw [csrAdjustStarts_apply hb, csrAdjustStarts_apply hb]
+  simp only [↓reduceIte]
+  have hmono := fbStart_mono_of_adj hadj
+  rcases lt_trichotomy b' b with hlt | rfl | hgt
+  · have := hmono (b' + 1) b (by omega) hb.le; split_ifs <;> omega
+  · have := hadj b' hb'; split_ifs <;> omega
+  · have := hmono (b + 1) b' hgt hb'.le; have := hadj b' hb'; split_ifs <;> omega
 
 /-- CSR fallback deletion preserves `ValidCsrState` and refines `Function.update dict u none` for
 every seed `h1`. -/
@@ -823,157 +826,72 @@ theorem csrDelete_spec {U V n_max : ℕ} {h1 : ℕ → ℕ} {csr : CsrState} {di
       (csrDelete (numBucketsWhp n_max) csr
         (feistelBucket (bWhp n_max) h1 u.val) (keyQuotient (bWhp n_max) u.val))
       (Function.update dict u none) := by
-  obtain ⟨hfb0, hadj, hfbM_le, hvalid_i, hinj, hmap⟩ := hv
-  set M := numBucketsWhp n_max
+  have hsc := csr_scan_bucket hv u
+  dsimp only [csrDelete]
   set b := feistelBucket (bWhp n_max) h1 u.val
   set q := keyQuotient (bWhp n_max) u.val
-  have hb_lt : b < M := feistelBucket_lt (bWhp n_max) h1 u.val
-  have hmono := fbStart_mono_of_adj hadj
-  have hle_fb : csr.fbStart b ≤ csr.fbStart (b + 1) := hadj b hb_lt
-  have hsc := csrScanRange_to_props csr.qArr q hle_fb
-  dsimp only [csrDelete]
   set f1 := csrScanRange csr.qArr (csr.fbStart b) q (csr.fbStart (b + 1) - csr.fbStart b)
-  by_cases hfnz : f1 != 0
-  · have hf_ne : f1 ≠ 0 := by simpa using hfnz
-    simp only [hfnz, ↓reduceIte]
-    obtain ⟨hlo_0, hhi_0, hq_0⟩ := hsc.2 hf_ne
+  by_cases hf0 : f1 = 0
+  · simp only [hf0, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+    rwa [Function.update_eq_self_iff.mpr (hsc.1.mp hf0).symm]
+  · simp only [bne_iff_ne, ne_eq, hf0, not_false_eq_true, ↓reduceIte]
+    dsimp only [ValidCsrState]
+    obtain ⟨hfb0, hadj, hfbM_le, hvalid_i, hinj, hmap⟩ := hv
+    set M := numBucketsWhp n_max
+    have hb_lt : b < M := feistelBucket_lt (bWhp n_max) h1 u.val
+    obtain ⟨hlo_0, hhi_0, hq_0⟩ := hsc.2 hf0
+    have hmono := fbStart_mono_of_adj hadj
     set i₀ := f1 - 1
     set N := csr.fbStart M
-    have hi₀_lt_N : i₀ < N := hhi_0.trans_le (hmono (b + 1) M (by omega) le_rfl)
+    have hi₀_lt_N : i₀ < N := hhi_0.trans_le (hmono (b + 1) M hb_lt le_rfl)
     set sh := csrShiftDown i₀ (N - 1 - i₀) (csr.qArr, csr.vArr)
     set fb' := csrAdjustStarts b true (M - b) csr.fbStart
-    have hfb'_eq (x : ℕ) :
-        fb' x = if b + 1 ≤ x ∧ x ≤ M then csr.fbStart x - 1 else csr.fbStart x := by
-      simpa only [↓reduceIte] using csrAdjustStarts_apply hb_lt true csr.fbStart x
-    have hsh_eq : ∀ x < N - 1,
-        sh.1 x = csr.qArr (if x < i₀ then x else x + 1) ∧
-        sh.2 x = csr.vArr (if x < i₀ then x else x + 1) := by
-      intro x hx
-      dsimp only [sh]
-      obtain ⟨hqx, hvx⟩ := csrShiftDown_apply i₀ (N - 1 - i₀) csr.qArr csr.vArr x
-      rw [hqx, hvx]
-      split_ifs <;> omega
-    have hge1_pos : ∀ x, b + 1 ≤ x → x ≤ M → 1 ≤ csr.fbStart x := by
-      intro x hbx hxM
-      have h1 : i₀ + 1 ≤ csr.fbStart (b + 1) := hhi_0
-      have h2 : csr.fbStart (b + 1) ≤ csr.fbStart x := hmono (b + 1) x hbx hxM
-      omega
-    have horig_in : ∀ b' < M, ∀ i', fb' b' ≤ i' → i' < fb' (b' + 1) →
-        let orig := if i' < i₀ then i' else i' + 1
-        i' < N - 1 ∧ csr.fbStart b' ≤ orig ∧ orig < csr.fbStart (b' + 1) ∧ orig ≠ i₀ := by
-      intro b' hb' i' hlo' hhi'
-      dsimp only
-      rw [hfb'_eq b'] at hlo'
-      rw [hfb'_eq (b' + 1)] at hhi'
-      have hb1_M : csr.fbStart (b' + 1) ≤ N := hmono (b' + 1) M (by omega) le_rfl
-      rcases lt_trichotomy b' b with hlt_b | rfl | hgt_b
-      · have hn1 : ¬(b + 1 ≤ b' ∧ b' ≤ M) := by omega
-        have hn2 : ¬(b + 1 ≤ b' + 1 ∧ b' + 1 ≤ M) := by omega
-        simp only [hn1, hn2, ↓reduceIte] at hlo' hhi'
-        have hle_b : csr.fbStart (b' + 1) ≤ csr.fbStart b := hmono (b' + 1) b (by omega) (by omega)
-        have hi'_lt : i' < i₀ := by omega
-        simp only [hi'_lt, ↓reduceIte]
-        exact ⟨by omega, hlo', hhi', by omega⟩
-      · have hn1 : ¬(b + 1 ≤ b ∧ b ≤ M) := by omega
-        have hy2 : b + 1 ≤ b + 1 ∧ b + 1 ≤ M := by omega
-        rw [ite_eq_right hn1] at hlo'
-        rw [ite_eq_left hy2] at hhi'
-        have := hge1_pos (b + 1) le_rfl (by omega)
-        by_cases hi'_lt : i' < i₀
-        · simp only [hi'_lt, ↓reduceIte]
-          exact ⟨by omega, hlo', by omega, by omega⟩
-        · simp only [hi'_lt, ↓reduceIte]
-          exact ⟨by omega, by omega, by omega, by omega⟩
-      · have hy1 : b + 1 ≤ b' ∧ b' ≤ M := by omega
-        have hy2 : b + 1 ≤ b' + 1 ∧ b' + 1 ≤ M := by omega
-        rw [ite_eq_left hy1] at hlo'
-        rw [ite_eq_left hy2] at hhi'
-        have := hge1_pos b' (by omega) (by omega)
-        have := hge1_pos (b' + 1) (by omega) (by omega)
-        have hge_fb : csr.fbStart (b + 1) ≤ csr.fbStart b' :=
-          hmono (b + 1) b' (by omega) (by omega)
-        have hn_lt : ¬(i' < i₀) := by omega
-        simp only [hn_lt, ↓reduceIte]
-        exact ⟨by omega, by omega, by omega, by omega⟩
-    dsimp only [ValidCsrState]
-    refine ⟨?_, ?_, ?_, ?_, ?_, fun x => slotMap_of_some_iff fun v => ?_⟩
-    · rw [hfb'_eq 0]; split_ifs <;> omega
-    · intro b' hb'
-      change b' < M at hb'
-      rw [hfb'_eq b', hfb'_eq (b' + 1)]
-      have hle' := hadj b' hb'
-      rcases lt_trichotomy b' b with hlt_b | rfl | hgt_b
-      · split_ifs <;> omega
-      · have := hge1_pos (b + 1) le_rfl (by omega)
-        split_ifs <;> omega
-      · have := hge1_pos b' (by omega) (by omega)
-        have := hge1_pos (b' + 1) (by omega) (by omega)
-        split_ifs <;> omega
-    · change fb' M ≤ n_max
-      rw [hfb'_eq M]
-      have := hge1_pos M (by omega) le_rfl
-      split_ifs <;> omega
+    let orig (i' : ℕ) := if i' < i₀ then i' else i' + 1
+    have hslot (b' : ℕ) (hb' : b' < M) (i' : ℕ) :
+        (fb' b' ≤ i' ∧ i' < fb' (b' + 1)) ↔
+          csr.fbStart b' ≤ orig i' ∧ orig i' < csr.fbStart (b' + 1) :=
+      csr_delete_slot_iff hadj hb_lt hb' hlo_0 hhi_0 i'
+    have hsh_orig {b' i' : ℕ} (hb' : b' < M) (hhi' : orig i' < csr.fbStart (b' + 1)) :
+        sh.1 i' = csr.qArr (orig i') ∧ sh.2 i' = csr.vArr (orig i') := by
+      have hN : orig i' < N := hhi'.trans_le (hmono (b' + 1) M hb' le_rfl)
+      obtain ⟨hqx, hvx⟩ := csrShiftDown_apply i₀ (N - 1 - i₀) csr.qArr csr.vArr i'
+      dsimp only [sh, orig] at hN ⊢; rw [hqx, hvx]; split_ifs at hN ⊢ <;> omega
+    obtain ⟨hfb'0, hfb'adj, hfb'M⟩ := csrAdjustStarts_props hadj hb_lt true (fun _ => by omega)
+    refine ⟨hfb'0.trans hfb0, hfb'adj, by dsimp only [fb']; rw [hfb'M]; dsimp only [cond]; omega,
+      ?_, ?_, fun x => slotMap_of_some_iff fun v => ?_⟩
     · intro b' hb' i' hlo' hhi'
-      change b' < M at hb'
-      obtain ⟨hi'_N, hor_lo, hor_hi, _⟩ := horig_in b' hb' i' hlo' hhi'
-      obtain ⟨hq_eq, hv_eq⟩ := hsh_eq i' hi'_N
-      rw [hq_eq, hv_eq]
-      exact hvalid_i b' hb' _ hor_lo hor_hi
-    · intro b' hb' i' j' hloi hhii hloj hhij hq_eq
-      change b' < M at hb'
-      obtain ⟨hi'_N, hlo1, hhi1, _⟩ := horig_in b' hb' i' hloi hhii
-      obtain ⟨hj'_N, hlo2, hhi2, _⟩ := horig_in b' hb' j' hloj hhij
-      rw [(hsh_eq i' hi'_N).1, (hsh_eq j' hj'_N).1] at hq_eq
-      have horig_eq := hinj b' hb' _ _ hlo1 hhi1 hlo2 hhi2 hq_eq
-      by_cases h1 : i' < i₀ <;> by_cases h2 : j' < i₀ <;>
-        simp only [h1, h2, ↓reduceIte] at horig_eq <;> omega
+      obtain ⟨hlo, hhi⟩ := (hslot b' hb' i').mp ⟨hlo', hhi'⟩
+      rw [(hsh_orig hb' hhi).1, (hsh_orig hb' hhi).2]
+      exact hvalid_i b' hb' _ hlo hhi
+    · intro b' hb' i' j' hloi hhii hloj hhij heq
+      obtain ⟨hlo1, hhi1⟩ := (hslot b' hb' i').mp ⟨hloi, hhii⟩
+      obtain ⟨hlo2, hhi2⟩ := (hslot b' hb' j').mp ⟨hloj, hhij⟩
+      rw [(hsh_orig hb' hhi1).1, (hsh_orig hb' hhi2).1] at heq
+      have horig := hinj b' hb' _ _ hlo1 hhi1 hlo2 hhi2 heq
+      dsimp only [orig] at horig; split_ifs at horig <;> omega
     · by_cases hxu : x = u
       · subst hxu
         simp only [Function.update_self, reduceCtorEq, false_iff, not_exists, not_and]
         intro i' hlo' hhi' hq_eq _
-        obtain ⟨hi'_N, hor_lo, hor_hi, hor_ne⟩ := horig_in b hb_lt i' hlo' hhi'
-        rw [(hsh_eq i' hi'_N).1] at hq_eq
-        exact hor_ne (hinj b hb_lt _ i₀ hor_lo hor_hi hlo_0 hhi_0 (hq_eq.trans hq_0.symm))
+        obtain ⟨hlo, hhi⟩ := (hslot b hb_lt i').mp ⟨hlo', hhi'⟩
+        rw [(hsh_orig hb_lt hhi).1] at hq_eq
+        have heq := hinj b hb_lt _ i₀ hlo hhi hlo_0 hhi_0 (hq_eq.trans hq_0.symm)
+        dsimp only [orig] at heq; split_ifs at heq <;> omega
       · rw [Function.update_of_ne hxu, (hmap x).2 v]
         set bx := feistelBucket (bWhp n_max) h1 x.val
         have hbx_lt : bx < M := feistelBucket_lt (bWhp n_max) h1 x.val
         constructor
-        · rintro ⟨i, hi_lo, hi_hi, hq_i, hv_i⟩
-          have hi_ne_i₀ : i ≠ i₀ := by
-            intro h; rw [h] at hi_lo hi_hi hq_i
-            have hbx := csr_slot_bucket_unique hmono hbx_lt hb_lt hi_lo hi_hi hlo_0 hhi_0
-            exact hxu (Fin.ext (eq_of_feistelBucket_eq_of_keyQuotient_eq hbx
-              (hq_i.symm.trans hq_0)))
+        · rintro ⟨i, hlo, hhi, hqi, hvi⟩
+          have hne := csr_slot_ne_of_ne_key hadj hxu hlo_0 hhi_0 hq_0 hlo hhi hqi
           let i' := if i < i₀ then i else i - 1
-          have hi'_in : fb' bx ≤ i' ∧ i' < fb' (bx + 1) ∧
-              (if i' < i₀ then i' else i' + 1) = i := by
-            dsimp only [i']
-            rw [hfb'_eq bx, hfb'_eq (bx + 1)]
-            rcases lt_trichotomy bx b with hlt | heq | hgt
-            · have hle_b := hmono (bx + 1) b (by omega) (by omega)
-              split_ifs <;> omega
-            · rw [heq] at hi_lo hi_hi ⊢
-              have := hge1_pos (b + 1) le_rfl (by omega)
-              split_ifs <;> omega
-            · have := hge1_pos bx (by omega) (by omega)
-              have := hge1_pos (bx + 1) (by omega) (by omega)
-              have hge_b := hmono (b + 1) bx (by omega) (by omega)
-              split_ifs <;> omega
-          obtain ⟨hi'_N, _, _, _⟩ := horig_in bx hbx_lt i' hi'_in.1 hi'_in.2.1
-          refine ⟨i', hi'_in.1, hi'_in.2.1, ?_, ?_⟩
-          · rw [(hsh_eq i' hi'_N).1, hi'_in.2.2]; exact hq_i
-          · rw [(hsh_eq i' hi'_N).2, hi'_in.2.2]; exact hv_i
+          have horig : orig i' = i := by dsimp only [orig, i']; split_ifs <;> omega
+          obtain ⟨hlo', hhi'⟩ := (hslot bx hbx_lt i').mpr ⟨horig ▸ hlo, horig ▸ hhi⟩
+          obtain ⟨hqe, hve⟩ := hsh_orig hbx_lt (horig.symm ▸ hhi)
+          exact ⟨i', hlo', hhi', by rw [hqe, horig, hqi], by rw [hve, horig, hvi]⟩
         · rintro ⟨i', hlo', hhi', hq', hv'⟩
-          obtain ⟨hi'_N, hor_lo, hor_hi, _⟩ := horig_in bx hbx_lt i' hlo' hhi'
-          rw [(hsh_eq i' hi'_N).1] at hq'
-          rw [(hsh_eq i' hi'_N).2] at hv'
-          exact ⟨_, hor_lo, hor_hi, hq', hv'⟩
-  · have hf0 : f1 = 0 := by simpa using hfnz
-    simp only [hfnz, Bool.false_eq_true, ↓reduceIte]
-    have hall := hsc.1.mp hf0
-    have hnone_u : dict u = none := (hmap u).1.mpr hall
-    rw [show Function.update dict u none = dict from Function.update_eq_self_iff.mpr hnone_u.symm]
-    exact ⟨hfb0, hadj, hfbM_le, hvalid_i, hinj, hmap⟩
+          obtain ⟨hlo, hhi⟩ := (hslot bx hbx_lt i').mp ⟨hlo', hhi'⟩
+          obtain ⟨hqe, hve⟩ := hsh_orig hbx_lt hhi
+          exact ⟨_, hlo, hhi, hqe.symm.trans hq', hve.symm.trans hv'⟩
 
 theorem keyQuotient_lt_two_pow_quotBitsWhp {U n_max : ℕ} (hnU : n_max ≤ U) (u : Fin U) :
     keyQuotient (bWhp n_max) u.val < 2 ^ quotBitsWhp U n_max := by
@@ -990,30 +908,17 @@ private theorem csr_insert_slot_iff {M b b' : ℕ} {f : ℕ → ℕ}
     (hadj : ∀ j < M, f j ≤ f (j + 1)) (hb : b < M) (hb' : b' < M) (i' : ℕ) :
     let hi := f (b + 1)
     let orig := if i' < hi then i' else i' - 1
-    let shifted := fun j => if b + 1 ≤ j ∧ j ≤ M then f j + 1 else f j
-    (shifted b' ≤ i' ∧ i' < shifted (b' + 1)) ↔
+    let fb' := csrAdjustStarts b false (M - b) f
+    (fb' b' ≤ i' ∧ i' < fb' (b' + 1)) ↔
       (b' = b ∧ i' = hi) ∨ (i' ≠ hi ∧ f b' ≤ orig ∧ orig < f (b' + 1)) := by
   dsimp only
+  rw [csrAdjustStarts_apply hb, csrAdjustStarts_apply hb]
+  simp only [Bool.false_eq_true, ↓reduceIte]
   have hmono := fbStart_mono_of_adj hadj
   rcases lt_trichotomy b' b with hlt | rfl | hgt
-  · have hle := hmono (b' + 1) (b + 1) (Nat.succ_le_succ hlt.le) (Nat.succ_le_of_lt hb)
-    rw [ite_eq_right (fun h => hlt.not_ge (Nat.le_of_succ_le h.1)),
-      ite_eq_right (fun h => hlt.not_ge (Nat.le_of_succ_le_succ h.1))]
-    simp only [hlt.ne, false_and, false_or]
-    clear hadj hmono
-    split_ifs <;> lia
-  · have hle := hadj b' hb'
-    rw [ite_eq_right (fun h => (Nat.not_succ_le_self b') h.1),
-      ite_eq_left ⟨le_rfl, Nat.succ_le_of_lt hb'⟩]
-    simp only [true_and]
-    clear hadj hmono
-    split_ifs <;> lia
-  · have hle := hmono (b + 1) b' hgt hb'.le
-    rw [ite_eq_left ⟨hgt, hb'.le⟩,
-      ite_eq_left ⟨Nat.succ_le_succ hgt.le, Nat.succ_le_of_lt hb'⟩]
-    simp only [hgt.ne', false_and, false_or]
-    clear hadj hmono
-    split_ifs <;> lia
+  · have := hmono (b' + 1) (b + 1) (by omega) hb; split_ifs <;> omega
+  · have := hadj b' hb'; split_ifs <;> omega
+  · have := hmono (b + 1) b' hgt hb'.le; split_ifs <;> omega
 
 /-- CSR fallback insertion preserves `ValidCsrState` and refines
 `Function.update dict u (some v)` whenever `n_max ≤ U` and
@@ -1026,180 +931,107 @@ theorem csrInsert_spec {U V n_max : ℕ} (hnU : n_max ≤ U) {h1 : ℕ → ℕ} 
         (feistelBucket (bWhp n_max) h1 u.val) (keyQuotient (bWhp n_max) u.val) v)
       (Function.update dict u (some v)) := by
   have hdom_card := hv.bucket_and_dom_card.2
+  have hsc := csr_scan_bucket hv u
+  dsimp only [ValidCsrState, csrInsert]
   obtain ⟨hcap, hv_lt⟩ := hvalid
   obtain ⟨hfb0, hadj, hfbM_le, hvalid_i, hinj, hmap⟩ := hv
   set M := numBucketsWhp n_max
   set b := feistelBucket (bWhp n_max) h1 u.val
   set q := keyQuotient (bWhp n_max) u.val
   have hb_lt : b < M := feistelBucket_lt (bWhp n_max) h1 u.val
-  have hq_lt : q < 2 ^ quotBitsWhp U n_max := keyQuotient_lt_two_pow_quotBitsWhp hnU u
-  have hmono := fbStart_mono_of_adj hadj
-  have hle_fb : csr.fbStart b ≤ csr.fbStart (b + 1) := hadj b hb_lt
-  have hsc := csrScanRange_to_props csr.qArr q hle_fb
-  dsimp only [csrInsert]
   set f1 := csrScanRange csr.qArr (csr.fbStart b) q (csr.fbStart (b + 1) - csr.fbStart b)
   by_cases hfnz : f1 != 0
-  · have hf_ne : f1 ≠ 0 := by simpa using hfnz
-    simp only [hfnz, ↓reduceIte]
-    obtain ⟨hlo_0, hhi_0, hq_0⟩ := hsc.2 hf_ne
+  · simp only [hfnz, ↓reduceIte]
+    obtain ⟨hlo_0, hhi_0, hq_0⟩ := hsc.2 (by simpa using hfnz)
     set i₀ := f1 - 1
-    dsimp only [ValidCsrState]
     refine ⟨hfb0, hadj, hfbM_le, ?_, hinj, fun x => slotMap_of_some_iff fun w => ?_⟩
     · intro b' hb' i hlo hhi
       obtain ⟨hp1, hp2, hp3, hp4, hp5⟩ := hvalid_i b' hb' i hlo hhi
       exact ⟨hp1, hp2, hp3, hp4, by rw [Function.update_apply]; split_ifs <;> assumption⟩
-    · set bx := feistelBucket (bWhp n_max) h1 x.val
-      have hbx_lt : bx < M := feistelBucket_lt (bWhp n_max) h1 x.val
-      by_cases hxu : x = u
+    · by_cases hxu : x = u
       · subst hxu
         simp only [Function.update_self, Option.some.injEq]
-        constructor
-        · rintro rfl
-          exact ⟨i₀, hlo_0, hhi_0, hq_0, by simp⟩
-        · rintro ⟨i, hlo, hhi, hqi, hwi⟩
-          have hi_eq : i = i₀ := hinj b hb_lt i i₀ hlo hhi hlo_0 hhi_0 (hqi.trans hq_0.symm)
-          subst hi_eq
-          simpa using hwi
+        refine ⟨fun h => h ▸ ⟨i₀, hlo_0, hhi_0, hq_0, by simp⟩, fun ⟨i, hlo, hhi, hqi, hwi⟩ => ?_⟩
+        rw [hinj b hb_lt i i₀ hlo hhi hlo_0 hhi_0 (hqi.trans hq_0.symm),
+          Function.update_self] at hwi
+        exact hwi
       · rw [Function.update_of_ne hxu, (hmap x).2 w]
-        -- A slot of `x ≠ u` never holds the overwritten index `i₀`, which belongs to `u`.
-        have hni : ∀ i, csr.fbStart bx ≤ i → i < csr.fbStart (bx + 1) →
-            csr.qArr i = keyQuotient (bWhp n_max) x.val → i ≠ i₀ := by
-          rintro i hlo hhi hqi rfl
-          have hbx := csr_slot_bucket_unique hmono hbx_lt hb_lt hlo hhi hlo_0 hhi_0
-          exact hxu (Fin.ext (eq_of_feistelBucket_eq_of_keyQuotient_eq hbx
-            (hqi.symm.trans hq_0)))
         exact exists_congr fun i => and_congr_right fun hlo => and_congr_right fun hhi =>
-          and_congr_right fun hqi => by simp only [Function.update_of_ne (hni i hlo hhi hqi)]
-  · have hf0 : f1 = 0 := by simpa using hfnz
-    simp only [hfnz, Bool.false_eq_true, ↓reduceIte]
-    have hall := hsc.1.mp hf0
-    have hnone_u : dict u = none := (hmap u).1.mpr hall
+          and_congr_right fun hqi => by
+            rw [Function.update_of_ne (csr_slot_ne_of_ne_key hadj hxu hlo_0 hhi_0 hq_0 hlo hhi hqi)]
+  · simp only [hfnz, Bool.false_eq_true, ↓reduceIte]
+    have hnone_u : dict u = none := hsc.1.mp (by simpa using hfnz)
+    have hall := (hmap u).1.mp hnone_u
+    have hmono := fbStart_mono_of_adj hadj
     set hi := csr.fbStart (b + 1)
     set N := csr.fbStart M
-    have hhi_le_N : hi ≤ N := hmono (b + 1) M (by omega) le_rfl
-    have hN_lt : N < n_max := by
-      rcases hcap with hlt | hsome
-      · rwa [hdom_card] at hlt
-      · rw [hnone_u] at hsome; simp at hsome
+    have hhi_le_N : hi ≤ N := hmono (b + 1) M hb_lt le_rfl
+    have hN_lt : N < n_max := hcap.elim (hdom_card ▸ ·) (by simp [hnone_u])
     set sh := csrShiftUp N (N - hi) (csr.qArr, csr.vArr)
     set q' := Function.update sh.1 hi q
     set v' := Function.update sh.2 hi v
     set fb' := csrAdjustStarts b false (M - b) csr.fbStart
-    have hfb'_eq (x : ℕ) :
-        fb' x = if b + 1 ≤ x ∧ x ≤ M then csr.fbStart x + 1 else csr.fbStart x := by
-      simpa only [Bool.false_eq_true, ↓reduceIte] using
-        csrAdjustStarts_apply hb_lt false csr.fbStart x
-    have hqv'_eq : ∀ x ≤ N,
-        (x < hi → q' x = csr.qArr x ∧ v' x = csr.vArr x) ∧
-        (x = hi → q' x = q ∧ v' x = v) ∧
-        (hi < x → q' x = csr.qArr (x - 1) ∧ v' x = csr.vArr (x - 1)) := by
-      intro x hxN
-      dsimp only [q', v', sh]
-      obtain ⟨hqx, hvx⟩ := csrShiftUp_apply N (N - hi) (by omega) csr.qArr csr.vArr x
-      refine ⟨fun hlt => ?_, fun heq => ?_, fun hgt => ?_⟩
-      · have hne : x ≠ hi := by omega
-        have hn : ¬(N - (N - hi) < x ∧ x ≤ N) := by omega
-        simp [hne, hqx, hvx, hn]
-      · subst heq; simp
-      · have hne : x ≠ hi := by omega
-        have hy : N - (N - hi) < x ∧ x ≤ N := by omega
-        simp [hne, hqx, hvx, hy]
-    -- Every occupied slot except the new one comes from this index in the old arrays.
     let orig (i' : ℕ) := if i' < hi then i' else i' - 1
-    have horig_inj {i' j' : ℕ} (hi' : i' ≠ hi) (hj' : j' ≠ hi)
-        (heq : orig i' = orig j') : i' = j' := by
-      dsimp only [orig] at heq
-      clear * - hi' hj' heq
-      split_ifs at heq <;> lia
     have hslot (b' : ℕ) (hb' : b' < M) (i' : ℕ) :
         (fb' b' ≤ i' ∧ i' < fb' (b' + 1)) ↔
         (b' = b ∧ i' = hi) ∨
-          (i' ≠ hi ∧ csr.fbStart b' ≤ orig i' ∧ orig i' < csr.fbStart (b' + 1)) := by
-      rw [hfb'_eq b', hfb'_eq (b' + 1)]
-      exact csr_insert_slot_iff hadj hb_lt hb' i'
-    have hslot_le {b' i' : ℕ} (hb' : b' < M) (hhi' : i' < fb' (b' + 1)) : i' ≤ N := by
-      have hle := hmono (b' + 1) M (Nat.succ_le_of_lt hb') le_rfl
-      rw [hfb'_eq] at hhi'
-      split at hhi'
-      · exact (Nat.le_of_lt_succ hhi').trans hle
-      · exact (hhi'.trans_le hle).le
-    have hqv_orig {i' : ℕ} (hle : i' ≤ N) (hne : i' ≠ hi) :
-        q' i' = csr.qArr (orig i') ∧ v' i' = csr.vArr (orig i') := by
-      dsimp only [orig]
-      split
-      · exact (hqv'_eq i' hle).1 ‹i' < hi›
-      · exact (hqv'_eq i' hle).2.2 (lt_of_le_of_ne (Nat.le_of_not_gt ‹¬i' < hi›) hne.symm)
-    have hnew_slot := (hslot b hb_lt hi).mpr (Or.inl ⟨rfl, rfl⟩)
-    have hqv_new := (hqv'_eq hi hhi_le_N).2.1 rfl
-    have hrec_u : feistelReconstruct (bWhp n_max) h1 b q = u.val :=
-      feistelReconstruct_feistelBucket (bWhp n_max) h1 u.val
-    dsimp only [ValidCsrState]
-    refine ⟨?_, ?_, ?_, ?_, ?_, fun x => slotMap_of_some_iff fun w => ?_⟩
-    · rw [hfb'_eq 0, ite_eq_right (fun h => Nat.not_succ_le_zero b h.1)]
-      exact hfb0
-    · intro b' hb'
-      change b' < M at hb'
-      rw [hfb'_eq b', hfb'_eq (b' + 1)]
-      by_cases hle : b + 1 ≤ b'
-      · rw [ite_eq_left ⟨hle, hb'.le⟩,
-          ite_eq_left ⟨hle.trans (Nat.le_succ _), Nat.succ_le_of_lt hb'⟩]
-        exact Nat.succ_le_succ (hadj b' hb')
-      · rw [ite_eq_right (fun h => hle h.1)]
-        split
-        · exact Nat.le_succ_of_le (hadj b' hb')
-        · exact hadj b' hb'
-    · change fb' M ≤ n_max
-      rw [hfb'_eq M, ite_eq_left ⟨Nat.succ_le_of_lt hb_lt, le_rfl⟩]
-      exact hN_lt
+          (i' ≠ hi ∧ csr.fbStart b' ≤ orig i' ∧ orig i' < csr.fbStart (b' + 1)) :=
+      csr_insert_slot_iff hadj hb_lt hb' i'
+    have hqv_orig {b' i' : ℕ} (hb' : b' < M) (hhi : orig i' < csr.fbStart (b' + 1))
+        (hne : i' ≠ hi) : q' i' = csr.qArr (orig i') ∧ v' i' = csr.vArr (orig i') := by
+      have hN : orig i' < N := hhi.trans_le (hmono (b' + 1) M hb' le_rfl)
+      obtain ⟨hqx, hvx⟩ := csrShiftUp_apply N (N - hi) (by omega) csr.qArr csr.vArr i'
+      dsimp only [q', v', sh, orig] at hN ⊢
+      simp only [Function.update_of_ne hne, hqx, hvx]
+      split_ifs at hN ⊢ <;> first | exact ⟨rfl, rfl⟩ | omega
+    have hqv_new : q' hi = q ∧ v' hi = v := ⟨Function.update_self .., Function.update_self ..⟩
+    obtain ⟨hfb'0, hfb'adj, hfb'M⟩ := csrAdjustStarts_props hadj hb_lt false (by simp)
+    refine ⟨hfb'0.trans hfb0, hfb'adj, by dsimp only [fb']; rw [hfb'M]; dsimp only [cond]; omega,
+      ?_, ?_, fun x => slotMap_of_some_iff fun w => ?_⟩
     · intro b' hb' i' hlo' hhi'
       rcases (hslot b' hb' i').mp ⟨hlo', hhi'⟩ with ⟨rfl, rfl⟩ | ⟨hne, hlo, hhi⟩
-      · rw [hqv_new.1, hqv_new.2, hrec_u]
-        exact ⟨u.isLt, rfl, rfl, hq_lt, hv_lt⟩
-      · obtain ⟨hqe, hve⟩ := hqv_orig (hslot_le hb' hhi') hne
-        rw [hqe, hve]
+      · rw [hqv_new.1, hqv_new.2, feistelReconstruct_feistelBucket]
+        exact ⟨u.isLt, rfl, rfl, keyQuotient_lt_two_pow_quotBitsWhp hnU u, hv_lt⟩
+      · rw [(hqv_orig hb' hhi hne).1, (hqv_orig hb' hhi hne).2]
         exact hvalid_i b' hb' _ hlo hhi
     · intro b' hb' i' j' hloi hhii hloj hhij heq
-      rcases (hslot b' hb' i').mp ⟨hloi, hhii⟩ with ⟨rfl, rfl⟩ | ⟨hni, hloi', hhii'⟩
-      · rcases (hslot b hb' j').mp ⟨hloj, hhij⟩ with ⟨_, rfl⟩ | ⟨hnj, hloj', hhij'⟩
-        · rfl
-        · rw [hqv_new.1, (hqv_orig (hslot_le hb' hhij) hnj).1] at heq
-          exact False.elim (hall _ hloj' hhij' heq.symm)
-      · have hqi := (hqv_orig (hslot_le hb' hhii) hni).1
-        rcases (hslot b' hb' j').mp ⟨hloj, hhij⟩ with ⟨rfl, rfl⟩ | ⟨hnj, hloj', hhij'⟩
-        · rw [hqi, hqv_new.1] at heq
-          exact False.elim (hall _ hloi' hhii' heq)
-        · rw [hqi, (hqv_orig (hslot_le hb' hhij) hnj).1] at heq
-          exact horig_inj hni hnj (hinj b' hb' _ _ hloi' hhii' hloj' hhij' heq)
+      rcases (hslot b' hb' i').mp ⟨hloi, hhii⟩ with ⟨rfl, rfl⟩ | ⟨hni, hloi', hhii'⟩ <;>
+      rcases (hslot _ hb' j').mp ⟨hloj, hhij⟩ with ⟨hbb, rfl⟩ | ⟨hnj, hloj', hhij'⟩
+      · rfl
+      · rw [hqv_new.1, (hqv_orig hb' hhij' hnj).1] at heq
+        exact absurd heq.symm (hall _ hloj' hhij')
+      · subst hbb
+        rw [(hqv_orig hb' hhii' hni).1, hqv_new.1] at heq
+        exact absurd heq (hall _ hloi' hhii')
+      · rw [(hqv_orig hb' hhii' hni).1, (hqv_orig hb' hhij' hnj).1] at heq
+        have horig := hinj b' hb' _ _ hloi' hhii' hloj' hhij' heq
+        dsimp only [orig] at horig; split_ifs at horig <;> omega
     · by_cases hxu : x = u
       · subst hxu
         simp only [Function.update_self, Option.some.injEq]
-        constructor
-        · rintro rfl
-          exact ⟨hi, hnew_slot.1, hnew_slot.2, hqv_new.1, hqv_new.2⟩
-        · rintro ⟨i', hlo', hhi', hq', hv'⟩
-          rcases (hslot b hb_lt i').mp ⟨hlo', hhi'⟩ with ⟨_, rfl⟩ | ⟨hne, hlo, hhi⟩
-          · exact hqv_new.2.symm.trans hv'
-          · rw [(hqv_orig (hslot_le hb_lt hhi') hne).1] at hq'
-            exact False.elim (hall _ hlo hhi hq')
+        have hnew := (hslot b hb_lt hi).mpr (Or.inl ⟨rfl, rfl⟩)
+        refine ⟨fun h => h ▸ ⟨hi, hnew.1, hnew.2, hqv_new.1, hqv_new.2⟩,
+          fun ⟨i', hlo', hhi', hq', hv'⟩ => ?_⟩
+        rcases (hslot b hb_lt i').mp ⟨hlo', hhi'⟩ with ⟨_, rfl⟩ | ⟨hne, hlo, hhi⟩
+        · exact hqv_new.2.symm.trans hv'
+        · rw [(hqv_orig hb_lt hhi hne).1] at hq'
+          exact absurd hq' (hall _ hlo hhi)
       · rw [Function.update_of_ne hxu, (hmap x).2 w]
-        let bx := feistelBucket (bWhp n_max) h1 x.val
+        set bx := feistelBucket (bWhp n_max) h1 x.val
         have hbx_lt : bx < M := feistelBucket_lt (bWhp n_max) h1 x.val
         constructor
         · rintro ⟨i, hlo, hhi, hqi, hwi⟩
-          obtain ⟨i', hne, hi'_orig⟩ : ∃ i', i' ≠ hi ∧ orig i' = i := by
-            by_cases hlt : i < hi
-            · exact ⟨i, Nat.ne_of_lt hlt, ite_eq_left hlt⟩
-            · have hs : hi < i + 1 := Nat.lt_succ_of_le (Nat.le_of_not_gt hlt)
-              exact ⟨i + 1, hs.ne', ite_eq_right (Nat.not_lt_of_ge hs.le)⟩
-          have hslot' := (hslot bx hbx_lt i').mpr (Or.inr ⟨hne, hi'_orig ▸ hlo, hi'_orig ▸ hhi⟩)
-          obtain ⟨hqe, hve⟩ := hqv_orig (hslot_le hbx_lt hslot'.2) hne
-          rw [hi'_orig] at hqe hve
-          exact ⟨i', hslot'.1, hslot'.2, hqe.trans hqi, hve.trans hwi⟩
+          let i' := if i < hi then i else i + 1
+          have hne : i' ≠ hi := by dsimp only [i']; split_ifs <;> omega
+          have horig : orig i' = i := by dsimp only [orig, i']; split_ifs <;> omega
+          obtain ⟨hlo', hhi'⟩ := (hslot bx hbx_lt i').mpr (Or.inr ⟨hne, horig ▸ hlo, horig ▸ hhi⟩)
+          obtain ⟨hqe, hve⟩ := hqv_orig hbx_lt (horig.symm ▸ hhi) hne
+          exact ⟨i', hlo', hhi', by rw [hqe, horig, hqi], by rw [hve, horig, hwi]⟩
         · rintro ⟨i', hlo', hhi', hqi', hwi'⟩
           rcases (hslot bx hbx_lt i').mp ⟨hlo', hhi'⟩ with ⟨hbx, rfl⟩ | ⟨hne, hlo, hhi⟩
-          · exact False.elim (hxu (Fin.ext (eq_of_feistelBucket_eq_of_keyQuotient_eq hbx
-              (hqi'.symm.trans hqv_new.1))))
-          · obtain ⟨hqe, hve⟩ := hqv_orig (hslot_le hbx_lt hhi') hne
+          · exact absurd (Fin.ext (eq_of_feistelBucket_eq_of_keyQuotient_eq hbx
+              (hqi'.symm.trans hqv_new.1))) hxu
+          · obtain ⟨hqe, hve⟩ := hqv_orig hbx_lt hhi hne
             exact ⟨_, hlo, hhi, hqe.symm.trans hqi', hve.symm.trans hwi'⟩
 
 /-! ### Overflow-free `GoodSeedOnState` decision & salt-discovery procedure on `CsrState` -/
@@ -1359,6 +1191,29 @@ theorem csrBucketOfIdx_eq_of_in_range {M : ℕ} {fbStart : ℕ → ℕ}
   obtain ⟨hb'_lt, hlo', hhi'⟩ := csrBucketOfIdx_spec h0 hadj M le_rfl i hi_M
   exact csr_slot_bucket_unique hmono hb'_lt hb hlo' hhi' hlo hhi
 
+/-- Pairwise distinctness of a guarded function along a bijection `0 .. len - 1 ≃ S` is
+equivalent to `Set.InjOn` on `S`. -/
+private theorem injOn_iff_pairwise_of_bij {U len : ℕ} {S : Finset (Fin U)}
+    {keyAt : ℕ → ℕ} (f : Fin U → ℕ)
+    (hmem : ∀ t < len, ∃ hu : keyAt t < U, (⟨keyAt t, hu⟩ : Fin U) ∈ S)
+    (hinj : ∀ t₁ < len, ∀ t₂ < len, keyAt t₁ = keyAt t₂ → t₁ = t₂)
+    (hsurj : ∀ u ∈ S, ∃ t < len, keyAt t = u.val) :
+    (∀ t₁ < len, ∀ t₂ < len,
+      (if h : keyAt t₁ < U then f ⟨keyAt t₁, h⟩ else 0) =
+      (if h : keyAt t₂ < U then f ⟨keyAt t₂, h⟩ else 0) → t₁ = t₂) ↔
+    Set.InjOn f (S : Set (Fin U)) := by
+  constructor
+  · intro hp u₁ hu₁ u₂ hu₂ hf
+    obtain ⟨t₁, ht₁, hk₁⟩ := hsurj u₁ (mem_coe.mp hu₁)
+    obtain ⟨t₂, ht₂, hk₂⟩ := hsurj u₂ (mem_coe.mp hu₂)
+    have ht := hp t₁ ht₁ t₂ ht₂ (by simp [hk₁, hk₂, u₁.isLt, u₂.isLt, hf])
+    exact Fin.ext (hk₁ ▸ ht ▸ hk₂)
+  · intro hf t₁ ht₁ t₂ ht₂ hval
+    obtain ⟨hu₁, hm₁⟩ := hmem t₁ ht₁
+    obtain ⟨hu₂, hm₂⟩ := hmem t₂ ht₂
+    simp only [hu₁, hu₂, ↓reduceDIte] at hval
+    exact hinj t₁ ht₁ t₂ ht₂ (congrArg Fin.val (hf hm₁ hm₂ hval))
+
 /-- **Exact soundness and completeness of `checkGoodSeedOnState`**:
 for any `ValidCsrState`, `(checkGoodSeedOnState c U n_max θ csr).1 = true ↔
 GoodSeedOnState c U n_max θ dict`, and when `true`, `(checkGoodSeedOnState ...).2 b` is a valid
@@ -1374,206 +1229,102 @@ theorem checkGoodSeedOnState_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
           ((Dictionary.dom dict).filter (fun u =>
             feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val = b.val) : Set (Fin U))) := by
   obtain ⟨hcard_b, hcard_dom⟩ := hv.bucket_and_dom_card
-  obtain ⟨hfb0, hadj, _, hvalid_i, hinj_q, hmap⟩ := hv
+  have hfb0 := hv.1
+  have hadj := hv.2.1
+  dsimp only [checkGoodSeedOnState]
   set M := numBucketsWhp n_max
   set N := csr.fbStart M
   set h1 := bktHash c U n_max θ.1
   have hM_pos : 0 < M := by dsimp only [M, numBucketsWhp]; positivity
   have hmono := fbStart_mono_of_adj hadj
-  let keyValAt : ℕ → ℕ := fun i =>
+  let bktDom (b : Fin M) : Finset (Fin U) :=
+    (Dictionary.dom dict).filter fun u => feistelBucket (bWhp n_max) h1 u.val = b.val
+  set keyValAt : ℕ → ℕ := fun i =>
     feistelReconstruct (bWhp n_max) h1 (csrBucketOfIdx csr.fbStart i M) (csr.qArr i)
-  let rKeyAt : ℕ → ℕ := fun i =>
-    if h : keyValAt i < U then fpReducedKey c U n_max θ.2 ⟨keyValAt i, h⟩ else 0
-  let fpAt : ℕ → ℕ → ℕ := fun s i =>
+  set fpAt : ℕ → ℕ → ℕ := fun s i =>
     if hs : s < sMaxWhp c n_max then
       if hu : keyValAt i < U then fpHash c U n_max θ.2 ⟨s, hs⟩ ⟨keyValAt i, hu⟩ else 0
     else 0
-  let salt1Of : ℕ → ℕ := fun b =>
+  set salt1Of : ℕ → ℕ := fun b =>
     findSaltInRange fpAt (csr.fbStart b) (csr.fbStart (b + 1) - csr.fbStart b) (sMaxWhp c n_max)
-  let allSaltsFound : ℕ → Bool := Nat.rec true fun b prev => prev && (salt1Of b != 0)
-  have hallSalts_iff : ∀ k, allSaltsFound k = true ↔ ∀ b < k, salt1Of b ≠ 0 := by
-    intro k
+  have hallSalts_iff (k : ℕ) :
+      Nat.rec true (fun b prev => prev && (salt1Of b != 0)) k = true ↔ ∀ b < k, salt1Of b ≠ 0 := by
     induction k with
-    | zero => simp [allSaltsFound]
-    | succ k ih =>
-      change (allSaltsFound k && (salt1Of k != 0)) = true ↔ _
-      simp only [Bool.and_eq_true, ih, bne_iff_ne]
-      exact ⟨fun ⟨h1', h2'⟩ b hb => by
-        rcases Nat.lt_succ_iff_lt_or_eq.mp hb with hlt | rfl
-        · exact h1' b hlt
-        · exact h2',
-        fun hall => ⟨fun b hb => hall b (Nat.lt_succ_of_lt hb), hall k (Nat.lt_succ_self k)⟩⟩
-  have hidx_props : ∀ i < N,
-      let b := csrBucketOfIdx csr.fbStart i M
-      b < M ∧ csr.fbStart b ≤ i ∧ i < csr.fbStart (b + 1) ∧
-      ∃ hu : keyValAt i < U,
-        feistelBucket (bWhp n_max) h1 (keyValAt i) = b ∧
-        keyQuotient (bWhp n_max) (keyValAt i) = csr.qArr i ∧
-        (⟨keyValAt i, hu⟩ : Fin U) ∈ Dictionary.dom dict := by
+    | zero => simp
+    | succ k ih => simp only [Bool.and_eq_true, ih, bne_iff_ne, Nat.forall_lt_succ_right]
+  have hkv_mem : ∀ i < N, ∃ hu : keyValAt i < U,
+      feistelBucket (bWhp n_max) h1 (keyValAt i) = csrBucketOfIdx csr.fbStart i M ∧
+      (⟨keyValAt i, hu⟩ : Fin U) ∈ Dictionary.dom dict := by
     intro i hi
-    obtain ⟨hb_lt, hlo, hhi⟩ := csrBucketOfIdx_spec hfb0 hadj M le_rfl i hi
-    set b := csrBucketOfIdx csr.fbStart i M
-    have hp := hvalid_i b hb_lt i hlo hhi
-    refine ⟨hb_lt, hlo, hhi, hp.1, hp.2.1, hp.2.2.1, ?_⟩
-    rw [Dictionary.mem_dom_iff]
-    have hsome : dict ⟨keyValAt i, hp.1⟩ = some (csr.vArr i) := by
-      apply ((hmap ⟨keyValAt i, hp.1⟩).2 (csr.vArr i)).mpr
-      dsimp only
-      rw [hp.2.1, hp.2.2.1]
-      exact ⟨i, hlo, hhi, rfl, rfl⟩
-    exact ⟨csr.vArr i, hsome⟩
-  have hdom_to_idx : ∀ u ∈ Dictionary.dom dict,
-      ∃ i < N,
-        let b := feistelBucket (bWhp n_max) h1 u.val
-        csr.fbStart b ≤ i ∧ i < csr.fbStart (b + 1) ∧
-        csrBucketOfIdx csr.fbStart i M = b ∧ keyValAt i = u.val := by
+    obtain ⟨hb, hlo, hhi⟩ := csrBucketOfIdx_spec hfb0 hadj M le_rfl i hi
+    obtain ⟨hu, hfb, -, hmem⟩ := csr_slot_mem_dom hv hb hlo hhi
+    exact ⟨hu, hfb, hmem⟩
+  have hkv_inj : ∀ i₁ < N, ∀ i₂ < N, keyValAt i₁ = keyValAt i₂ → i₁ = i₂ := by
+    intro i₁ hi₁ i₂ hi₂ heq
+    obtain ⟨hb₁, hlo₁, hhi₁⟩ := csrBucketOfIdx_spec hfb0 hadj M le_rfl i₁ hi₁
+    obtain ⟨hb₂, hlo₂, hhi₂⟩ := csrBucketOfIdx_spec hfb0 hadj M le_rfl i₂ hi₂
+    exact csr_slot_reconstruct_inj hv hb₁ hb₂ hlo₁ hhi₁ hlo₂ hhi₂ heq
+  have hkv_surj : ∀ u ∈ Dictionary.dom dict,
+      let b := feistelBucket (bWhp n_max) h1 u.val
+      ∃ i, csr.fbStart b ≤ i ∧ i < csr.fbStart (b + 1) ∧ i < N ∧ keyValAt i = u.val := by
     intro u hu
-    rw [Dictionary.mem_dom_iff] at hu
-    obtain ⟨v, hv_u⟩ := hu
-    obtain ⟨i, hlo, hhi, hqi, _⟩ := ((hmap u).2 v).mp hv_u
-    set b := feistelBucket (bWhp n_max) h1 u.val
-    have hb_lt : b < M := feistelBucket_lt (bWhp n_max) h1 u.val
-    have hi_N : i < N := hhi.trans_le (hmono (b + 1) M (by omega) le_rfl)
-    have hb_eq := csrBucketOfIdx_eq_of_in_range hfb0 hadj hb_lt hlo hhi
-    refine ⟨i, hi_N, hlo, hhi, hb_eq, ?_⟩
+    obtain ⟨i, hlo, hhi, hrec⟩ := csr_dom_exists_slot hv hu
+    have hb_lt : feistelBucket (bWhp n_max) h1 u.val < M := feistelBucket_lt ..
+    refine ⟨i, hlo, hhi, hhi.trans_le (hmono _ M hb_lt le_rfl), ?_⟩
     dsimp only [keyValAt]
-    rw [hb_eq, hqi]
-    exact feistelReconstruct_feistelBucket (bWhp n_max) h1 u.val
+    rwa [csrBucketOfIdx_eq_of_in_range hfb0 hadj hb_lt hlo hhi]
   have hbal_iff : checkAllBalancedCsr M (deltaWhp n_max) N csr.fbStart M = true ↔
       BalancedBuckets U n_max h1 (Dictionary.dom dict) := by
-    rw [checkAllBalancedCsr_iff]
-    unfold BalancedBuckets BalancedBucketAt
-    constructor
-    · intro hall b
-      have hb := (checkBalancedBucketNat_eq_true_iff hM_pos).mp (hall b.val b.isLt)
-      dsimp only
-      rwa [hcard_b b, hcard_dom]
-    · intro hbal b hb_lt
-      have hb := hbal ⟨b, hb_lt⟩
-      dsimp only at hb
-      rw [hcard_b ⟨b, hb_lt⟩, hcard_dom] at hb
-      exact (checkBalancedBucketNat_eq_true_iff hM_pos).mpr hb
-  have hinj_iff : checkPairwiseDistinctOn rKeyAt N = true ↔
-      Set.InjOn (fpReducedKey c U n_max θ.2) (Dictionary.dom dict : Set (Fin U)) := by
+    rw [checkAllBalancedCsr_iff, BalancedBuckets, Fin.forall_iff]
+    exact forall₂_congr fun b hb => by
+      rw [checkBalancedBucketNat_eq_true_iff hM_pos, BalancedBucketAt, hcard_b ⟨b, hb⟩, hcard_dom]
+  have hinj_iff : checkPairwiseDistinctOn
+        (fun i => if h : keyValAt i < U then fpReducedKey c U n_max θ.2 ⟨keyValAt i, h⟩ else 0) N
+        = true ↔ Set.InjOn (fpReducedKey c U n_max θ.2) (Dictionary.dom dict : Set (Fin U)) := by
     rw [checkPairwiseDistinctOn_iff]
-    constructor
-    · intro hp u₁ hu₁ u₂ hu₂ hr_eq
-      rw [mem_coe] at hu₁ hu₂
-      obtain ⟨i₁, hi₁, _, _, _, hk₁⟩ := hdom_to_idx u₁ hu₁
-      obtain ⟨i₂, hi₂, _, _, _, hk₂⟩ := hdom_to_idx u₂ hu₂
-      have hr₁ : rKeyAt i₁ = fpReducedKey c U n_max θ.2 u₁ := by
-        dsimp only [rKeyAt]; simp [hk₁, u₁.isLt]
-      have hr₂ : rKeyAt i₂ = fpReducedKey c U n_max θ.2 u₂ := by
-        dsimp only [rKeyAt]; simp [hk₂, u₂.isLt]
-      have hi_eq := hp i₁ hi₁ i₂ hi₂ (hr₁.trans (hr_eq.trans hr₂.symm))
-      subst hi_eq
-      exact Fin.ext (hk₁.symm.trans hk₂)
-    · intro hinj_dom i₁ hi₁ i₂ hi₂ hr_eq
-      obtain ⟨hb₁, hlo₁, hhi₁, hu₁_lt, hfb₁, hq₁, hmem₁⟩ := hidx_props i₁ hi₁
-      obtain ⟨hb₂, hlo₂, hhi₂, hu₂_lt, hfb₂, hq₂, hmem₂⟩ := hidx_props i₂ hi₂
-      have hr₁ : rKeyAt i₁ = fpReducedKey c U n_max θ.2 ⟨keyValAt i₁, hu₁_lt⟩ := by
-        dsimp only [rKeyAt]; simp [hu₁_lt]
-      have hr₂ : rKeyAt i₂ = fpReducedKey c U n_max θ.2 ⟨keyValAt i₂, hu₂_lt⟩ := by
-        dsimp only [rKeyAt]; simp [hu₂_lt]
-      have hu_eq : (⟨keyValAt i₁, hu₁_lt⟩ : Fin U) = ⟨keyValAt i₂, hu₂_lt⟩ :=
-        hinj_dom hmem₁ hmem₂ (hr₁.symm.trans (hr_eq.trans hr₂))
-      have hkv_eq : keyValAt i₁ = keyValAt i₂ := congrArg Fin.val hu_eq
-      have hb_eq : csrBucketOfIdx csr.fbStart i₁ M = csrBucketOfIdx csr.fbStart i₂ M := by
-        rw [← hfb₁, hkv_eq, hfb₂]
-      have hqa_eq : csr.qArr i₁ = csr.qArr i₂ := by
-        rw [← hq₁, hkv_eq, hq₂]
-      rw [hb_eq] at hlo₁ hhi₁
-      exact hinj_q _ hb₂ i₁ i₂ hlo₁ hhi₁ hlo₂ hhi₂ hqa_eq
-  have hsalt_b_iff : ∀ b : Fin M,
-      (∀ s : Fin (sMaxWhp c n_max),
-        (∀ t₁ < csr.fbStart (b.val + 1) - csr.fbStart b.val,
-         ∀ t₂ < csr.fbStart (b.val + 1) - csr.fbStart b.val,
-          fpAt s.val (csr.fbStart b.val + t₁) = fpAt s.val (csr.fbStart b.val + t₂) → t₁ = t₂) ↔
-        Set.InjOn (fpHash c U n_max θ.2 s)
-          ((Dictionary.dom dict).filter (fun u =>
-            feistelBucket (bWhp n_max) h1 u.val = b.val) : Set (Fin U))) := by
-    intro b s
+    exact injOn_iff_pairwise_of_bij _
+      (fun i hi => let ⟨hu, _, hm⟩ := hkv_mem i hi; ⟨hu, hm⟩) hkv_inj
+      (fun u hu => let ⟨i, _, _, hiN, hk⟩ := hkv_surj u hu; ⟨i, hiN, hk⟩)
+  have hsalt_b_iff (b : Fin M) (s : Fin (sMaxWhp c n_max)) :
+      (∀ t₁ < csr.fbStart (b.val + 1) - csr.fbStart b.val,
+       ∀ t₂ < csr.fbStart (b.val + 1) - csr.fbStart b.val,
+        fpAt s.val (csr.fbStart b.val + t₁) = fpAt s.val (csr.fbStart b.val + t₂) → t₁ = t₂) ↔
+      Set.InjOn (fpHash c U n_max θ.2 s) (bktDom b : Set (Fin U)) := by
     set lo := csr.fbStart b.val
-    set len := csr.fbStart (b.val + 1) - lo
-    have hlo_hi : lo + len = csr.fbStart (b.val + 1) := by
-      have := hadj b.val b.isLt; omega
-    constructor
-    · intro hpair u₁ hu₁ u₂ hu₂ hfp_eq
-      rw [mem_coe, mem_filter] at hu₁ hu₂
-      obtain ⟨i₁, hi₁, hlo₁, hhi₁, _, hk₁⟩ := hdom_to_idx u₁ hu₁.1
-      obtain ⟨i₂, hi₂, hlo₂, hhi₂, _, hk₂⟩ := hdom_to_idx u₂ hu₂.1
-      rw [hu₁.2] at hlo₁ hhi₁
-      rw [hu₂.2] at hlo₂ hhi₂
-      set t₁ := i₁ - lo
-      set t₂ := i₂ - lo
-      have ht₁_lt : t₁ < len := by omega
-      have ht₂_lt : t₂ < len := by omega
-      have hi₁_eq : lo + t₁ = i₁ := by omega
-      have hi₂_eq : lo + t₂ = i₂ := by omega
-      have hfp₁ : fpAt s.val (lo + t₁) = fpHash c U n_max θ.2 s u₁ := by
-        rw [hi₁_eq]; dsimp only [fpAt]; simp [s.isLt, hk₁, u₁.isLt]
-      have hfp₂ : fpAt s.val (lo + t₂) = fpHash c U n_max θ.2 s u₂ := by
-        rw [hi₂_eq]; dsimp only [fpAt]; simp [s.isLt, hk₂, u₂.isLt]
-      have ht_eq := hpair t₁ ht₁_lt t₂ ht₂_lt (hfp₁.trans (hfp_eq.trans hfp₂.symm))
-      have hi_eq : i₁ = i₂ := by omega
-      subst hi_eq
-      exact Fin.ext (hk₁.symm.trans hk₂)
-    · intro hinj_s t₁ ht₁ t₂ ht₂ hfp_eq
-      set i₁ := lo + t₁
-      set i₂ := lo + t₂
-      have hi₁_hi : i₁ < csr.fbStart (b.val + 1) := by omega
-      have hi₂_hi : i₂ < csr.fbStart (b.val + 1) := by omega
-      have hi₁_N : i₁ < N := hi₁_hi.trans_le (hmono (b.val + 1) M (by omega) le_rfl)
-      have hi₂_N : i₂ < N := hi₂_hi.trans_le (hmono (b.val + 1) M (by omega) le_rfl)
-      have hb₁_eq := csrBucketOfIdx_eq_of_in_range hfb0 hadj b.isLt (by omega) hi₁_hi
-      have hb₂_eq := csrBucketOfIdx_eq_of_in_range hfb0 hadj b.isLt (by omega) hi₂_hi
-      obtain ⟨_, _, _, hu₁_lt, hfb₁, hq₁, hmem₁⟩ := hidx_props i₁ hi₁_N
-      obtain ⟨_, _, _, hu₂_lt, hfb₂, hq₂, hmem₂⟩ := hidx_props i₂ hi₂_N
-      rw [hb₁_eq] at hfb₁
-      rw [hb₂_eq] at hfb₂
-      have hfp₁ : fpAt s.val i₁ = fpHash c U n_max θ.2 s ⟨keyValAt i₁, hu₁_lt⟩ := by
-        dsimp only [fpAt]; simp [s.isLt, hu₁_lt]
-      have hfp₂ : fpAt s.val i₂ = fpHash c U n_max θ.2 s ⟨keyValAt i₂, hu₂_lt⟩ := by
-        dsimp only [fpAt]; simp [s.isLt, hu₂_lt]
-      have hm₁ : (⟨keyValAt i₁, hu₁_lt⟩ : Fin U) ∈
-          ((Dictionary.dom dict).filter fun u => feistelBucket (bWhp n_max) h1 u.val = b.val) :=
-        mem_filter.mpr ⟨hmem₁, hfb₁⟩
-      have hm₂ : (⟨keyValAt i₂, hu₂_lt⟩ : Fin U) ∈
-          ((Dictionary.dom dict).filter fun u => feistelBucket (bWhp n_max) h1 u.val = b.val) :=
-        mem_filter.mpr ⟨hmem₂, hfb₂⟩
-      have hu_eq := hinj_s hm₁ hm₂ (hfp₁.symm.trans (hfp_eq.trans hfp₂))
-      have hkv_eq : keyValAt i₁ = keyValAt i₂ := congrArg Fin.val hu_eq
-      have hqa_eq : csr.qArr i₁ = csr.qArr i₂ := by rw [← hq₁, hkv_eq, hq₂]
-      have hi_eq := hinj_q b.val b.isLt i₁ i₂ (by omega) hi₁_hi (by omega) hi₂_hi hqa_eq
+    have hle := hadj b.val b.isLt
+    have hhi_N : csr.fbStart (b.val + 1) ≤ N := hmono (b.val + 1) M b.isLt le_rfl
+    simp only [fpAt, s.isLt, ↓reduceDIte]
+    refine injOn_iff_pairwise_of_bij (keyAt := fun t => keyValAt (lo + t)) _ ?_ ?_ ?_
+    · intro t ht
+      obtain ⟨hu, hfb, hmem⟩ := hkv_mem (lo + t) (by omega)
+      rw [csrBucketOfIdx_eq_of_in_range hfb0 hadj b.isLt (Nat.le_add_right lo t) (by omega)] at hfb
+      exact ⟨hu, mem_filter.mpr ⟨hmem, hfb⟩⟩
+    · intro t₁ ht₁ t₂ ht₂ heq
+      have := hkv_inj (lo + t₁) (by omega) (lo + t₂) (by omega) heq
       omega
-  dsimp only [checkGoodSeedOnState]
-  change ((checkAllBalancedCsr M (deltaWhp n_max) N csr.fbStart M &&
-      checkPairwiseDistinctOn rKeyAt N && allSaltsFound M) = true ↔
-      GoodSeedOnState c U n_max θ dict) ∧
-    ((checkAllBalancedCsr M (deltaWhp n_max) N csr.fbStart M &&
-      checkPairwiseDistinctOn rKeyAt N && allSaltsFound M) = true → _)
-  refine ⟨?_, ?_⟩
-  · simp only [Bool.and_eq_true, hbal_iff, hinj_iff, hallSalts_iff, GoodSeedOnState]
-    constructor
-    · rintro ⟨⟨hbal, hinj_r⟩, hsalts⟩
-      refine ⟨hinj_r, hbal, fun b => ?_⟩
-      have hnz := hsalts b.val b.isLt
-      obtain ⟨hs_lt, hpair⟩ := (findSaltInRange_props fpAt (csr.fbStart b.val)
-        (csr.fbStart (b.val + 1) - csr.fbStart b.val) (sMaxWhp c n_max)).2 hnz
-      exact ⟨⟨salt1Of b.val - 1, hs_lt⟩, (hsalt_b_iff b ⟨salt1Of b.val - 1, hs_lt⟩).mp hpair⟩
-    · rintro ⟨hinj_r, hbal, hsalts⟩
-      refine ⟨⟨hbal, hinj_r⟩, fun b hb_lt => ?_⟩
-      obtain ⟨s, hinj_s⟩ := hsalts ⟨b, hb_lt⟩
-      intro h0
-      have hall_not := (findSaltInRange_props fpAt (csr.fbStart b)
-        (csr.fbStart (b + 1) - csr.fbStart b) (sMaxWhp c n_max)).1.mp h0
-      exact hall_not s.val s.isLt ((hsalt_b_iff ⟨b, hb_lt⟩ s).mpr hinj_s)
-  · intro hok b
-    simp only [Bool.and_eq_true, hallSalts_iff] at hok
-    have hnz := hok.2 b.val b.isLt
+    · intro u hu
+      obtain ⟨hmem, hfb⟩ := mem_filter.mp hu
+      obtain ⟨i, hlo, hhi, -, hk⟩ := hkv_surj u hmem
+      rw [hfb] at hlo hhi
+      exact ⟨i - lo, by omega, by rwa [Nat.add_sub_of_le hlo]⟩
+  have hsalt_of_nz (b : Fin M) (hnz : salt1Of b.val ≠ 0) :
+      ∃ hs : salt1Of b.val - 1 < sMaxWhp c n_max,
+        Set.InjOn (fpHash c U n_max θ.2 ⟨salt1Of b.val - 1, hs⟩) (bktDom b : Set (Fin U)) := by
     obtain ⟨hs_lt, hpair⟩ := (findSaltInRange_props fpAt (csr.fbStart b.val)
       (csr.fbStart (b.val + 1) - csr.fbStart b.val) (sMaxWhp c n_max)).2 hnz
     exact ⟨hs_lt, (hsalt_b_iff b ⟨salt1Of b.val - 1, hs_lt⟩).mp hpair⟩
+  refine ⟨?_, fun hok b =>
+    hsalt_of_nz b ((hallSalts_iff M).mp (Bool.and_eq_true _ _ |>.mp hok).2 b.val b.isLt)⟩
+  simp only [Bool.and_eq_true, GoodSeedOnState]
+  rw [hbal_iff, hinj_iff, hallSalts_iff]
+  refine ⟨fun ⟨⟨hbal, hinj_r⟩, hsalts⟩ => ⟨hinj_r, hbal, fun b => ?_⟩,
+    fun ⟨hinj_r, hbal, hsalts⟩ => ⟨⟨hbal, hinj_r⟩, fun b hb_lt h0 => ?_⟩⟩
+  · obtain ⟨hs, hinj_s⟩ := hsalt_of_nz b (hsalts b.val b.isLt)
+    exact ⟨⟨_, hs⟩, hinj_s⟩
+  · obtain ⟨s, hinj_s⟩ := hsalts ⟨b, hb_lt⟩
+    exact (findSaltInRange_props fpAt (csr.fbStart b)
+      (csr.fbStart (b + 1) - csr.fbStart b) (sMaxWhp c n_max)).1.mp h0 s.val s.isLt
+      ((hsalt_b_iff ⟨b, hb_lt⟩ s).mpr hinj_s)
 
 end Cslib.DataStructure.Dictionary.SuccinctWhp
 

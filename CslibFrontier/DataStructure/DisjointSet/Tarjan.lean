@@ -834,6 +834,13 @@ theorem tarjanCharge_le (n : ℕ) (p : Partition n) (o : Op n) :
     tarjanPotential n p (init n) = 0 :=
   potentialCore_true_ofSize _ 1 n
 
+/-- `tarjanPotential` depends only on the concrete `UnionFind.State n`, not on the abstract
+`Partition n` argument. -/
+theorem tarjanPotential_indep (n : ℕ) (p₁ p₂ : Partition n) (s : State n) :
+    tarjanPotential n p₁ s = tarjanPotential n p₂ s := by
+  unfold tarjanPotential
+  rfl
+
 /-- Single-parameter `O(α(n))` amortized abstract step certificate over `impl n`. -/
 theorem tarjanAmortized (n : ℕ) :
     Amortized (impl n) id (tarjanPotential n) (tarjanCharge n) :=
@@ -895,6 +902,13 @@ theorem tarjanChargeAt_le (d n : ℕ) (p : Partition n) (o : Op n) :
 @[simp] theorem tarjanPotentialAt_init (d n : ℕ) (p : Partition n) :
     tarjanPotentialAt d n p (init n) = n * (Nat.inverseAckermannAt d n * max 1 d) :=
   potentialCore_false_ofSize _ _ n
+
+/-- `tarjanPotentialAt` depends only on the concrete `UnionFind.State n`, not on the abstract
+`Partition n` argument. -/
+theorem tarjanPotentialAt_indep (d n : ℕ) (p₁ p₂ : Partition n) (s : State n) :
+    tarjanPotentialAt d n p₁ s = tarjanPotentialAt d n p₂ s := by
+  unfold tarjanPotentialAt
+  rfl
 
 /-- Rank-shifted amortized abstract step certificate over `impl n`. -/
 theorem tarjanAmortizedAt (d n : ℕ) :

@@ -55,13 +55,9 @@ theorem totalDegree_jacobian_le (d : ℕ) (r : Fin n → MvPolynomial (Fin n) S)
     (hr : ∀ i, (r i).totalDegree ≤ d) :
     (jacobian (d + 1) r).totalDegree ≤ n * d := by
   classical
-  unfold jacobian
-  refine (totalDegree_det_le _ d ?_).trans_eq (by rw [Fintype.card_fin])
-  intro i j
-  have hX : (X i ^ (d + 1) : MvPolynomial (Fin n) S).totalDegree ≤ d + 1 := by
-    exact (totalDegree_pow _ _).trans (by
-      simpa only [mul_one] using Nat.mul_le_mul_left (d + 1) (totalDegree_X_le (R := S) i))
-  have hf := (totalDegree_sub _ _).trans (max_le hX ((hr i).trans (Nat.le_succ d)))
-  exact (totalDegree_pderiv_le _ j).trans (by omega)
+  refine (totalDegree_det_le _ d fun i j => (totalDegree_pderiv_le _ j).trans ?_).trans_eq
+    (by rw [Fintype.card_fin])
+  exact Nat.sub_le_of_le_add <|
+    totalDegree_sub_le (totalDegree_X_pow_le i _) ((hr i).trans (Nat.le_succ d))
 
 end MvPolynomial.PurePower

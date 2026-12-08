@@ -104,7 +104,7 @@ theorem tableChain_eq_flatMap (L : ℕ) (ts : List WeightedEdge) :
 /-- The arguments `((N, u, v, w), k)` of `chainLevel`: `N`, `u`, `v` and `k` in unary, the weight
 `w` in binary. -/
 abbrev encChainLevelInput : (ℕ × ℕ × ℕ × ℕ) × ℕ ↪ List Bool :=
-  encPair (encPair encUnary (encPair encUnary (encPair encUnary encNat))) encUnary
+  encProd (encProd encUnary (encProd encUnary (encProd encUnary encNat))) encUnary
 
 theorem computableInPolyTime_chainLevel :
     ComputableInPolyTime (fun x : (ℕ × ℕ × ℕ × ℕ) × ℕ =>
@@ -149,13 +149,13 @@ theorem computableInPolyTime_natTableEdges :
   refine flatMapWithInput ((zipIdx _).comp computableInPolyTime_natTableTriples) ?_
   unfold entryChain
   refine flatMapWithInput (range.comp (hL.comp (fst _ _))) ?_
-  have := hL.comp ((fst encNatTable (encPair encWeightedEdge encUnary)).comp
-    (fst (encPair encNatTable (encPair encWeightedEdge encUnary)) encUnary))
+  have := hL.comp ((fst encNatTable (encProd encWeightedEdge encUnary)).comp
+    (fst (encProd encNatTable (encProd encWeightedEdge encUnary)) encUnary))
   have hargs : ComputableInPolyTime
       (fun x : (List (List ℕ) × (WeightedEdge × ℕ)) × ℕ =>
         ((x.1.1.length + 2 * natChainLength x.1.1 * x.1.2.2, x.1.2.1.src, x.1.2.1.dst,
           x.1.2.1.weight), x.2))
-      (encPair (encPair encNatTable (encPair encWeightedEdge encUnary)) encUnary)
+      (encProd (encProd encNatTable (encProd encWeightedEdge encUnary)) encUnary)
       encChainLevelInput := by fun_prop
   simpa only [Function.comp_def] using computableInPolyTime_chainLevel.comp hargs
 
@@ -167,7 +167,7 @@ theorem computableInPolyTime_natTableDim :
 
 theorem computableInPolyTime_edgeTable :
     ComputableInPolyTime (fun x : ℕ × List WeightedEdge => edgeTable x.1 x.2)
-      (encPair encUnary encWeightedEdgeList) encBoolTable := by
+      (encProd encUnary encWeightedEdgeList) encBoolTable := by
   unfold edgeTable
   refine mapWithInput (range.comp (by fun_prop)) ?_
   refine mapWithInput (range.comp (by fun_prop)) ?_
@@ -209,7 +209,7 @@ theorem computableInPolyTime_reduceIntTable :
   exact intBin_emodNat' (by fun_prop) (computableInPolyTime_permanentModulus.comp (by fun_prop))
 
 theorem computableInPolyTime_recoverPermanent :
-    ComputableInPolyTime recoverPermanent (encPair encIntTable encNat) encIntBin := by
+    ComputableInPolyTime recoverPermanent (encProd encIntTable encNat) encIntBin := by
   have hQ := computableInPolyTime_permanentModulus.comp (fst encIntTable encNat)
   have hresidue := binary_mod' (snd encIntTable encNat) hQ
   unfold recoverPermanent

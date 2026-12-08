@@ -73,7 +73,7 @@ theorem mem_GapPWithOracle_of_polyTime {f : α → ℤ}
 /-- A polynomial-time unary witness length can be padded without changing the relativized count.
 The evaluator is uniform in the instance and the witness. -/
 theorem mem_SharpPWithOracle_of_polyTime_length {V : α × List Bool → Bool} {r : α → ℕ}
-    (hV : ComputableInPolyTimeWithOracle A V (encPair enc encBits) encBool)
+    (hV : ComputableInPolyTimeWithOracle A V (encProd enc encBits) encBool)
     (hr : ComputableInPolyTime r enc encUnary) :
     (fun a => acceptCount V a (r a)) ∈ SharpPWithOracle A enc := by
   obtain ⟨p, hle⟩ := hr.polyBounded.exists_polynomial
@@ -114,14 +114,14 @@ theorem SharpPWithOracle.exists_le_two_pow {f : α → ℕ}
 /-- Summing one uniform relativized #P family over all words of a polynomial-time unary length
 preserves relativized #P. The index and the verifier certificate share one guessed word. -/
 theorem SharpPWithOracle.sum_bits_mem {f : α × List Bool → ℕ} {r : α → ℕ}
-    (hf : f ∈ SharpPWithOracle A (encPair enc encBits))
+    (hf : f ∈ SharpPWithOracle A (encProd enc encBits))
     (hr : ComputableInPolyTime r enc encUnary) :
     (fun a => ∑ w : Fin (r a) → Bool, f (a, List.ofFn w)) ∈ SharpPWithOracle A enc := by
   obtain ⟨p, V, hV, hf⟩ := hf
   let q : α → ℕ := fun a => p.eval (2 * (enc a).length + 1 + r a)
   let W : α × List Bool → Bool := fun x => V ((x.1, x.2.take (r x.1)), x.2.drop (r x.1))
   have hq : ComputableInPolyTime q enc encUnary := by dsimp [q]; fun_prop
-  have hW : ComputableInPolyTimeWithOracle A W (encPair enc encBits) encBool :=
+  have hW : ComputableInPolyTimeWithOracle A W (encProd enc encBits) encBool :=
     hV.preprocess (g := fun x : α × List Bool =>
       ((x.1, x.2.take (r x.1)), x.2.drop (r x.1))) (by fun_prop)
   convert mem_SharpPWithOracle_of_polyTime_length hW
@@ -132,13 +132,13 @@ theorem SharpPWithOracle.sum_bits_mem {f : α × List Bool → ℕ} {r : α → 
   apply Finset.sum_congr rfl
   intro w _
   rw [hf]
-  simp only [length_encPair, encBits_apply, List.length_ofFn]
+  simp only [length_encProd, encBits_apply, List.length_ofFn]
   simp only [acceptCount, W, List.take_left' List.length_ofFn,
     List.drop_left' List.length_ofFn, q]
 
 /-- A uniform relativized GapP family may be summed over exponentially many short indices. -/
 theorem GapPWithOracle.sum_bits_mem {g : α × List Bool → ℤ} {r : α → ℕ}
-    (hg : g ∈ GapPWithOracle A (encPair enc encBits))
+    (hg : g ∈ GapPWithOracle A (encProd enc encBits))
     (hr : ComputableInPolyTime r enc encUnary) :
     (fun a => ∑ w : Fin (r a) → Bool, g (a, List.ofFn w)) ∈ GapPWithOracle A enc := by
   obtain ⟨f₁, h₁, f₂, h₂, hg⟩ := hg

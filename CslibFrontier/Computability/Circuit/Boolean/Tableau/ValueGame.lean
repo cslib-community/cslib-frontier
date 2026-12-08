@@ -357,7 +357,7 @@ theorem length_position_le (c : Claim) : (position tm encC c).length ≤ (encC c
 bits (`encList encBool`, each bit framed), then the framed step count `T`, then the framed wire
 `w`, then the claimed bit `v`. The numbers `T` and `w` are in binary (`encNat`, least significant
 bit first), keeping claims polynomially long for tableaux of `T = 2 ^ p n` steps and preserving the
-exact encoded words of `encPair (encList encBool) (encPair encNat (encPair encNat encBool))`. -/
+exact encoded words of `encProd (encList encBool) (encProd encNat (encProd encNat encBool))`. -/
 enc_structure encClaim : Claim where
   input : (encList encBool), steps : encNat, wire : encNat, value : encBool
 
@@ -471,7 +471,7 @@ theorem position_inSpace :
   have hq : ComputableInSpace
       (fun c : Claim => (decide (c.wire < c.input.length), (c.input.drop c.wire).headD false,
         (Claim.gate tm c).1, c.value)) encClaim
-      (encPair encBool (encPair encBool (encPair (encFinite Op) encBool)))
+      (encProd encBool (encProd encBool (encProd (encFinite Op) encBool)))
       fun c : Claim => (encClaim c).length :=
     budget_prod (budget_natLt wire_inSpace length_inSpace)
       (budget_prod hbit (budget_prod (budget_finite id hop) value_inSpace))

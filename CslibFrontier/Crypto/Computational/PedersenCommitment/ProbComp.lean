@@ -115,10 +115,10 @@ error; the ideal law remains `pedersenScheme.commitDist`. -/
 /-- Pedersen commitment sampling is uniformly strict PPT in the unary accuracy parameter, actual
 public key encoding, and message word. -/
 theorem isPPTOn_pedersenCommitProb :
-    IsPPTOn (encPair encUnary (encPair F.pedersenScheme.encodeKey encBits))
-      (encPair encBits encBits)
+    IsPPTOn (encProd encUnary (encProd F.pedersenScheme.encodeKey encBits))
+      (encProd encBits encBits)
       (fun ((n, key, msg) : ℕ × F.PedersenKey × List Bool) => F.pedersenCommitProb n key msg) := by
-  let E := encPair encUnary (encPair F.pedersenScheme.encodeKey encBits)
+  let E := encProd encUnary (encProd F.pedersenScheme.encodeKey encBits)
   have hd : ComputableInPolyTime
       (fun x : ℕ × F.PedersenKey × List Bool => x.2.1.desc) E F.encDesc := by
     dsimp only [E, pedersenScheme]
@@ -195,12 +195,12 @@ Pedersen commitment key `⟨d, (α : ZMod (F.order d)) • F.generator d⟩`. -/
 /-- `pedersenKeyGenProb` is uniformly strict PPT in `(n, d)` with output encoding
 `F.pedersenScheme.encodeKey`. -/
 theorem isPPTOn_pedersenKeyGenProb :
-    IsPPTOn (encPair encUnary F.encDesc) F.pedersenScheme.encodeKey
+    IsPPTOn (encProd encUnary F.encDesc) F.pedersenScheme.encodeKey
       (fun p : ℕ × F.Desc => F.pedersenKeyGenProb p.1 p.2) := by
   have hmk : ComputableInPolyTime
       (fun q : (ℕ × F.Desc) × ℕ =>
         (⟨q.1.2, (q.2 : ZMod (F.order q.1.2)) • F.generator q.1.2⟩ : F.PedersenKey))
-      (encPair (encPair encUnary F.encDesc) encNat) F.pedersenScheme.encodeKey := by
+      (encProd (encProd encUnary F.encDesc) encNat) F.pedersenScheme.encodeKey := by
     dsimp only [pedersenScheme]
     fun_prop
   unfold pedersenKeyGenProb
@@ -404,12 +404,12 @@ theorem bind_eval_pedersenHidingProbExperiment (setup : ℕ → PMF F.Desc)
 uniform strict PPT `Encryption.WordAdversary`. -/
 theorem isPPTOn_pedersenHidingProbExperiment {adversary : Encryption.WordAdversary}
     (hA : adversary.IsPPT) (bit : Bool) :
-    IsPPTOn (encPair encUnary F.encDesc) encBool
+    IsPPTOn (encProd encUnary F.encDesc) encBool
       (fun p : ℕ × F.Desc => F.pedersenHidingProbExperiment adversary bit p.1 p.2) := by
-  let E0 := encPair encUnary F.encDesc
-  let E1 := encPair E0 F.pedersenScheme.encodeKey
-  let E2 := encPair E1 (Encryption.encChoiceOut encBits)
-  let E3 := encPair E2 (encPair encBits encBits)
+  let E0 := encProd encUnary F.encDesc
+  let E1 := encProd E0 F.pedersenScheme.encodeKey
+  let E2 := encProd E1 (Encryption.encChoiceOut encBits)
+  let E3 := encProd E2 (encProd encBits encBits)
   have henc : ComputableInPolyTime
       (fun k : F.PedersenKey => F.pedersenScheme.encodeKey k)
       F.pedersenScheme.encodeKey encBits := .of_eq fun _ => rfl
@@ -428,7 +428,7 @@ theorem isPPTOn_pedersenHidingProbExperiment {adversary : Encryption.WordAdversa
       E2 encBits := by
     dsimp only [E2, E1, pedersenScheme]
     fun_prop
-  have hcommit : IsPPTOn E2 (encPair encBits encBits)
+  have hcommit : IsPPTOn E2 (encProd encBits encBits)
       (fun q : ((ℕ × F.Desc) × F.PedersenKey) × Encryption.ChoiceOut (List Bool) =>
         F.pedersenCommitProb q.1.1.1 q.1.2
           (if bit && F.validPedersenMessageBool q.1.2.desc q.2.1.1 &&

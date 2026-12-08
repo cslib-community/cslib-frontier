@@ -309,14 +309,14 @@ example : ComputableInPolyTime
 
 -- Optional lookup works at computed unary indices with both raw and framed bit encodings.
 example : ComputableInPolyTime (fun p : List Bool × ℕ => p.1[p.2]?)
-    (encProd encBits encUnary) (encOption encBool) := by fun_prop
+    (encProd encBits encUnary) (encSilentOption encBool) := by fun_prop
 
 example : ComputableInPolyTime (fun p : List Bool × ℕ => p.1[p.2]?)
-    (encProd (encList encBool) encUnary) (encOption encBool) := by fun_prop
+    (encProd (encList encBool) encUnary) (encSilentOption encBool) := by fun_prop
 
 -- The same functional operation applies to non-bit element encodings.
 example : ComputableInPolyTime (fun p : List ℕ × ℕ => p.1[p.2]?)
-    (encProd (encList encUnary) encUnary) (encOption encUnary) := by fun_prop
+    (encProd (encList encUnary) encUnary) (encSilentOption encUnary) := by fun_prop
 
 -- Equivalent lookup spellings compose with a default without exposing the option encoding.
 example : ComputableInPolyTime (fun p : List Bool × ℕ => (p.1[p.2]?).getD false)
@@ -338,15 +338,15 @@ example {α : Type} (encA : α ↪ List Bool) (encL : List α ↪ List Bool)
 example {α : Type} (encA : α ↪ List Bool) (encL : List α ↪ List Bool)
     [ListEncoding encA encL] [SizedListEncoding encA encL] :
     ComputableInPolyTime (fun p : List α × ℕ => p.1[p.2]?)
-      (encProd encL encUnary) (encOption encA) := by fun_prop
+      (encProd encL encUnary) (encSilentOption encA) := by fun_prop
 
 example {α : Type} (encA : α ↪ List Bool) (encL : List α ↪ List Bool)
     [ListEncoding encA encL] :
-    ComputableInPolyTime (List.head? (α := α)) encL (encOption encA) := by fun_prop
+    ComputableInPolyTime (List.head? (α := α)) encL (encSilentOption encA) := by fun_prop
 
 -- Empty element types still have the empty list as a computational input.
 example : ComputableInPolyTime (List.head? (α := Fin 0))
-    (encList (encFinEnum (Fin 0))) (encOption (encFinEnum (Fin 0))) := by fun_prop
+    (encList (encFinEnum (Fin 0))) (encSilentOption (encFinEnum (Fin 0))) := by fun_prop
 
 -- Nested range/map, Boolean folds and majority share the computation calculus.
 example (call : List Bool → ℕ → ℕ → Bool)
@@ -499,5 +499,115 @@ example (tag : Bool) :
       (abbrevEnc tag) encNat ∧
     ComputableInPolyTime (fun n : ℕ => if True then n else 0) encNat encNat := by
   exact ⟨by polytime, by polytime, by polytime⟩
+
+set_option maxHeartbeats 20000 in
+-- Tight heartbeat bound: mismatched primitive encodings (`encProd` vs `encFinEnum`) and
+-- uncertified `decide` conditions fail quickly without unfolding `encFinEnum`.
+example (f : ℕ → Fin 16 × Fin 16)
+    (_hf : ComputableInPolyTime f encUnary (encProd (encFinEnum (Fin 16)) (encFinEnum (Fin 16))))
+    (p : ℕ → Prop) [DecidablePred p] : True := by
+  fail_if_success
+    have : ComputableInPolyTime f encUnary (encFinEnum (Fin 16 × Fin 16)) := by polytime
+  fail_if_success
+    have : ComputableInPolyTime (fun n => decide (p n)) encUnary encBool := by polytime
+  trivial
+
+private def encFin16PairDirect : (Fin 16 × Fin 16) ↪ List Bool :=
+  ⟨fun p => List.replicate (FinEnum.equiv p).val true, fun _ _ h =>
+    FinEnum.equiv.injective (Fin.ext (by simpa using congrArg List.length h))⟩
+
+set_option maxHeartbeats 20000 in
+-- `collectGoalEncodings` also walks local `let` values, so a custom primitive encoding
+-- referenced only inside a local `let` body (`Unit → _`) stays irreducible under `withEncodingGuard`.
+example (f : ℕ → Fin 16 × Fin 16)
+    (_hf : ComputableInPolyTime f encUnary (encProd (encFinEnum (Fin 16)) (encFinEnum (Fin 16)))) :
+    True := by
+  let encWrap : Unit → (Fin 16 × Fin 16) ↪ List Bool := fun _ => encFin16PairDirect
+  fail_if_success
+    have : ComputableInPolyTime f encUnary (encWrap ()) := by polytime
+  trivial
+
+-- Keeping `Decidable.decide` unfoldable lets `instBEqProd` unify with `instBEqOfDecidableEq`
+-- when applying `[DecidableEq α]` certificates such as `ComputableInPolyTime.idxOfWithInput`.
+example :
+    ComputableInPolyTime (fun p : List (ℕ × Bool) × (ℕ × Bool) => p.1.idxOf p.2)
+      (encProd (encList (encProd encUnary encBool)) (encProd encUnary encBool)) encUnary := by
+  polytime
+
+-- The pre-Aesop fast path still prefers an applicable local implication over global rules,
+-- keeping the local hypothesis referenced.
+example (P : Prop) (hp : P)
+    (h : P → ComputableInPolyTime (fun x : List Bool => x) encBits encBits) :
+    ComputableInPolyTime (fun x : List Bool => x) encBits encBits := by
+  polytime
+
+-- `polytime` focuses strictly on the main goal and leaves sibling goals untouched.
+set_option linter.style.multiGoal false in
+example : ComputableInPolyTime (fun x : List Bool => x) encBits encBits ∧ True := by
+  constructor
+  polytime
+  trivial
+
+set_option linter.style.multiGoal false in
+example :
+    ComputableInPolyTime (fun x : List Bool => x) encBits encBits ∧
+    ComputableInPolyTime (fun x : List Bool => x) encBits encBits := by
+  constructor
+  polytime
+  polytime
+
+section
+
+private def uncompAppL (_ : List Bool) : List Bool := []
+private def uncompAppR (_ : List Bool) : List Bool := []
+
+@[local fun_prop]
+private theorem uncompApp_polytime :
+    ComputableInPolyTime (fun x => uncompAppL x ++ uncompAppR x) encBits encBits := by
+  change ComputableInPolyTime (fun _ => [] ++ []) encBits encBits
+  polytime
+
+attribute [irreducible] uncompAppL uncompAppR
+
+-- Constructor peeling in the pre-Aesop fast path must not suppress Aesop's un-peeled root
+-- `fun_prop` alternative when a competing local certificate defers `polytimeConstructFast`.
+example (_hcomp : ComputableInPolyTime (fun p : List Bool × List Bool => p.1 ++ p.2)
+    (encProd encBits (encList encBool)) encBits) :
+    ComputableInPolyTime (fun x => uncompAppL x ++ uncompAppR x) encBits encBits := by
+  polytime
+
+end
+
+section
+
+private def dualEncStep (n : ℕ) : ℕ := n
+
+@[local fun_prop]
+private theorem dualEncStep_binary :
+    ComputableInPolyTime dualEncStep encNat encNat := ComputableInPolyTime.id'
+
+attribute [irreducible] dualEncStep
+
+private theorem consumeUnaryPair {encV : ℕ ↪ List Bool} {f : ℕ × List Bool → ℕ}
+    (_hf : ComputableInPolyTime f (encProd encNat encBits) encV)
+    (_huse : ComputableInPolyTime (fun p : (ℕ × List Bool) × ℕ => p.1.2.getD p.2 false)
+      (encProd (encProd encNat encBits) encV) encBool) : True := trivial
+
+-- Goals with an unassigned encoding metavariable fall back to Aesop so a local routine certificate
+-- still takes priority over global `fun_prop` rules.
+example (hlocal : ComputableInPolyTime dualEncStep encNat encUnary) : True :=
+  consumeUnaryPair (f := fun p => dualEncStep p.1) (by polytime) (by polytime)
+
+private def consumeFinIndex {m : ℕ}
+    (_h : ∀ _ : Fin m, ComputableInPolyTime (fun n : ℕ => n) encUnary encUnary) :
+    Fin m → Unit := fun _ => ()
+
+-- Goals whose local context contains an unassigned metavariable (`Fin ?m`) fall back to Aesop so
+-- Aesop's dropped-metavariable handling resolves `?m` from the enclosing context.
+example (m : ℕ) : Fin m → Unit := by
+  have h := consumeFinIndex (fun _ => by polytime)
+  exact h
+
+end
 
 end CslibFrontierTests.PolyTimeTactic

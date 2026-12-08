@@ -241,14 +241,14 @@ theorem P_eq_BPP_of_canonicalDerandomizer {G : List Bool → List Bool} {ℓ : �
         (2 ^ seed x * (ℓ (seed x) + 1)) ^ D := by
       growth_poly [hG.le_two_pow]
     have hGq : ComputableInPolyTime (fun q : α × List Bool => G (q.2.take (seed q.1)))
-        (encPair enc encBits) encBits :=
+        (encProd enc encBits) encBits :=
       ComputableInO.computableInPolyTime_take hT hGO hseed hGbound
     have hm : ComputableInPolyTime (fun q : α × List Bool => p.eval (enc q.1).length)
-        (encPair enc encBits) encUnary :=
+        (encProd enc encBits) encUnary :=
       (ComputableInPolyTime.unary_eval p).comp
         ((ComputableInPolyTime.encoding_length enc).comp (ComputableInPolyTime.fst enc encBits))
     have hgen : ComputableInPolyTime (fun q : α × List Bool => gen q.1 q.2)
-        (encPair enc encBits) encBits :=
+        (encProd enc encBits) encBits :=
       ComputableInPolyTime.bitsTakeWithInput hGq hm
     exact computableInPolyTime_seedDecider hV hgen hseed (by growth_poly)
   · -- correctness on every instance

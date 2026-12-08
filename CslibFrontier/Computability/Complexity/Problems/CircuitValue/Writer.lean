@@ -51,14 +51,15 @@ open Turing MultiTapeTM ComputableInSpace
 
 /-- The read address of the writer: the markers `true` of the framed input while counting, the
 input bits while copying. -/
-def writerAddr (s : ℕ × ℕ × ℕ) : Option ℕ :=
-  if s.1 = 0 then some (2 * s.2.2) else if s.1 = 2 then some (2 * s.2.2 + 1) else none
+def writerAddr : ℕ × ℕ × ℕ → Option ℕ
+  | (phase, _, i) =>
+    if phase = 0 then some (2 * i) else if phase = 2 then some (2 * i + 1) else none
 
 /-- The space budget of a state of the writer: the length of its encoding. -/
 def wBudget (s : ℕ × ℕ × ℕ) : ℕ := (encNat3 s).length + 1
 
 private theorem writerAddr_inSpace :
-    ComputableInSpace writerAddr encNat3 (encOption encNat) wBudget := by
+    ComputableInSpace writerAddr encNat3 (encSilentOption encNat) wBudget := by
   have hin : (fun s => (encNat3 s).length) ≼ wBudget := .of_le fun _ => by
     simp only [wBudget]; omega
   space [writerAddr]
@@ -96,15 +97,16 @@ variable (S : WriterSpec)
 /-- The step of the writer. Its state is a phase, the length `n` of the input and a counter:
 phase `0` counts the input, phase `1` writes the chunks, phase `2` copies the input, phase `3`
 halts. -/
-def step (s : ℕ × ℕ × ℕ) (b : Bool) : (ℕ × ℕ × ℕ) × List Bool :=
-  if s.1 = 0 then
-    if b then ((0, 0, s.2.2 + 1), S.countUnit) else ((1, s.2.2, 0), S.countEnd)
-  else if s.1 = 1 then
-    if s.2.2 < S.numChunks s.2.1 then ((1, s.2.1, s.2.2 + 1), S.chunk s.2.1 s.2.2)
-    else ((2, s.2.1, 0), S.trailer s.2.1)
-  else if s.1 = 2 then
-    if s.2.2 < s.2.1 then ((2, s.2.1, s.2.2 + 1), S.copyBit b) else ((3, s.2.1, 0), [])
-  else (s, [])
+def step : ℕ × ℕ × ℕ → Bool → (ℕ × ℕ × ℕ) × List Bool
+  | (phase, n, i), b =>
+    if phase = 0 then
+      if b then ((0, 0, i + 1), S.countUnit) else ((1, i, 0), S.countEnd)
+    else if phase = 1 then
+      if i < S.numChunks n then ((1, n, i + 1), S.chunk n i)
+      else ((2, n, 0), S.trailer n)
+    else if phase = 2 then
+      if i < n then ((2, n, i + 1), S.copyBit b) else ((3, n, 0), [])
+    else ((phase, n, i), [])
 
 /-- **The writer**, as a read machine on the framed input. -/
 def machine : ReadMachine (ℕ × ℕ × ℕ) where
@@ -239,14 +241,14 @@ private theorem wInv_run (w : List Bool) (j : ℕ) :
 section Space
 
 /-- The step input of the writer and its budget. -/
-abbrev encStepIn : (ℕ × ℕ × ℕ) × Bool ↪ List Bool := encPair encNat3 encBool
+abbrev encStepIn : (ℕ × ℕ × ℕ) × Bool ↪ List Bool := encProd encNat3 encBool
 
 /-- The halting test of the writer, within the budget of its states. -/
 private theorem halt_inSpace :
     ComputableInSpace S.machine.halt encNat3 encBool wBudget := by
   have hin : (fun s => (encNat3 s).length) ≼ wBudget := .of_le fun _ => by
     simp only [wBudget]; omega
-  have hph := (ComputableInSpace.fst encNat (encPair encNat encNat)).weaken hin
+  have hph := (ComputableInSpace.fst encNat (encProd encNat encNat)).weaken hin
   exact budget_natEq hph (budget_const (encB := encNat) 3)
 
 variable {S}
@@ -261,10 +263,10 @@ private theorem step_inSpace
     (hT : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => S.trailer p.1.2.1) encStepIn
       encBits fun p => wBudget p.1) :
     ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => S.step p.1 p.2) encStepIn
-      (encPair encNat3 encBits) fun p => wBudget p.1 := by
+      (encProd encNat3 encBits) fun p => wBudget p.1 := by
   have hin : (fun p => (encStepIn p).length) ≼ fun p => wBudget p.1 :=
     .of_le_linear 2 0 fun p => by
-      simp only [length_encPair, encBool_apply, wBudget]
+      simp only [length_encProd, encBool_apply, wBudget]
       enc_len [encNat_apply, zero_add, add_zero, Order.add_one_le_iff]
   space [step]
 

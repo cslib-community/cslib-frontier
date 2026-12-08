@@ -62,7 +62,7 @@ def subsetTest (acc : List Bool → Bool) (K Z k : ℕ) (zs : List Bool) : Bool 
 theorem computableInPolyTime_subsetTest {γ : Type} {input : γ ↪ List Bool}
     {acc : γ → List Bool → Bool}
     (hacc : ComputableInPolyTime (fun p : γ × List Bool => acc p.1 p.2)
-      (encPair input encBits) encBool)
+      (encProd input encBits) encBool)
     {K Z k : γ → ℕ} {zs : γ → List Bool}
     (hK : ComputableInPolyTime K input encUnary)
     (hZ : ComputableInPolyTime Z input encUnary)

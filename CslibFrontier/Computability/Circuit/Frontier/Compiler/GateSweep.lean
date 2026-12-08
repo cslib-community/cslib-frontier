@@ -13,8 +13,8 @@ public import CslibFrontier.Computability.Circuit.Frontier.Compiler.GateSweep.St
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.GateSweep.Uniform
 public import CslibFrontier.Computability.Circuit.Frontier.LowerBound
 public import CslibFrontier.Computability.Circuit.Frontier.Nondeterministic
+import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
-import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -110,19 +110,13 @@ theorem exists_log_sub_log_log_le_mul_gateSweepCoefficient {r : ℕ} (hr : 2 ≤
         (r - 1 : ℝ) * gateSweepCoefficient r k₀ := by
   rcases lt_or_ge r 4 with hsmall | hr4
   · refine ⟨1, ?_⟩
-    obtain rfl | rfl : r = 2 ∨ r = 3 := by omega
-    · rw [Nat.cast_ofNat, Real.logb_self_eq_one one_lt_two, Real.logb_one]
-      norm_num [gateSweepCoefficient]
-    · have hlog3_ge : 1 ≤ Real.logb 2 (3 : ℝ) := by
-        rw [← Real.logb_self_eq_one (by norm_num : (1 : ℝ) < 2)]
-        exact Real.logb_le_logb_of_le (by norm_num) (by norm_num) (by norm_num)
-      have hlog3_le : Real.logb 2 (3 : ℝ) ≤ 2 := by
-        calc Real.logb 2 (3 : ℝ)
-            ≤ Real.logb 2 ((2 : ℝ) ^ (2 : ℕ)) :=
-              Real.logb_le_logb_of_le (by norm_num) (by norm_num) (by norm_num)
-          _ = 2 := by rw [Real.logb_two_pow]; norm_num
-      norm_num [gateSweepCoefficient]
-      linarith [Real.logb_nonneg (by norm_num : (1 : ℝ) < 2) hlog3_ge]
+    have hlog := logb_sub_logb_logb_le_two hr hsmall.le
+    have hr2 : (2 : ℝ) ≤ r := by exact_mod_cast hr
+    have h1 : (1 : ℝ) ≤ (r - 1 : ℝ) * gateSweepCoefficient r 1 := by
+      rw [gateSweepCoefficient, mul_div_assoc', one_le_div (gateSweep_denom_pos (by omega) 1)]
+      norm_num
+      linarith
+    linarith
   · obtain ⟨k₀, _, hk₀_pow, hlog⟩ := exists_mul_two_pow_le_and_logb_sub_logb_le hr4
     refine ⟨k₀, ?_⟩
     have hk₀_alg : (k₀ : ℝ) ≤ (r - 1 : ℝ) * gateSweepCoefficient r k₀ := by
@@ -162,18 +156,8 @@ private theorem sum_straddle_le_of_tangent_on {σ : Signature.{v}} {n m : ℕ} (
     exact_mod_cast (ncard_add_ncard_compl {i : Fin n | Compiler.Reach c (.input i)}).trans
       (by rw [Nat.card_eq_fintype_card, Fintype.card_fin])
   have hd_nn : (0 : ℝ) ≤ {i : Fin n | ¬ Compiler.Reach c (.input i)}.ncard := Nat.cast_nonneg _
-  have htan :
-      (∑ w ∈ S, (1 - (1 / 2 : ℝ) ^ ((Compiler.support c w).ncard - 1))) ≤
-        (1 - (k₀ + 2 : ℝ) / (2 : ℝ) ^ k₀) * (S.card : ℝ) +
-          (∑ w ∈ S, ((Compiler.support c w).ncard : ℝ)) / (2 : ℝ) ^ k₀ := by
-    calc (∑ w ∈ S, (1 - (1 / 2 : ℝ) ^ ((Compiler.support c w).ncard - 1)))
-        ≤ ∑ w ∈ S, ((1 - (k₀ + 2 : ℝ) / (2 : ℝ) ^ k₀) +
-            ((Compiler.support c w).ncard : ℝ) / (2 : ℝ) ^ k₀) :=
-          Finset.sum_le_sum fun w _ => Compiler.one_sub_two_pow_le_tangent k₀
-            ((ncard_pos (toFinite _)).mpr (Compiler.support_nonempty w))
-      _ = (1 - (k₀ + 2 : ℝ) / (2 : ℝ) ^ k₀) * (S.card : ℝ) +
-            (∑ w ∈ S, ((Compiler.support c w).ncard : ℝ)) / (2 : ℝ) ^ k₀ := by
-          rw [Finset.sum_add_distrib, Finset.sum_const, nsmul_eq_mul, mul_comm, ← Finset.sum_div]
+  have htan := Compiler.sum_straddle_le_tangent (c := c) k₀ S id
+  simp only [id_eq] at htan
   linear_combination htan + div_le_div_of_nonneg_right hsupp hpos2.le + hgs + hd_nn +
     (1 - (k₀ + 2 : ℝ) / (2 : ℝ) ^ k₀) * (hcard + hcompl)
 
@@ -356,40 +340,6 @@ end SingleCircuit
 
 /-! ### Asymptotic helper bounds for logarithms and residuals -/
 
-private theorem isLittleO_logb_of_log {K : ℕ → ℕ}
-    (hK : (fun n => Real.log (K n)) =o[atTop] fun n => (n : ℝ)) (q : ℝ) :
-    (fun n => Real.logb q (K n)) =o[atTop] fun n => (n : ℝ) :=
-  (hK.const_mul_left (1 / Real.log q)).congr_left fun n => by simp only [Real.logb]; ring
-
-private theorem exists_nat_pos_mul_ge {A δ : ℝ} (hδ : 0 < δ) :
-    ∃ M : ℕ, 1 ≤ M ∧ A ≤ δ * M := by
-  refine ⟨⌈A / δ⌉₊ + 1, Nat.le_add_left 1 _,
-    mul_comm _ δ ▸ (div_le_iff₀ hδ).mp ((Nat.le_ceil _).trans ?_)⟩
-  exact_mod_cast Nat.le_succ _
-
-private theorem mul_sqrt_le_of_sq_le {a M K V δ : ℝ} {N_sq n : ℕ}
-    (ha : 0 ≤ a) (hM : 0 ≤ M) (hK : 0 ≤ K) (hδ : 0 < δ) (hV : V ≤ K * n)
-    (hN : (a * √(M * K)) ^ 2 ≤ (δ * δ) * N_sq) (hn : N_sq ≤ n) :
-    a * √(M * V) ≤ δ * n := by
-  have hn0 : (0 : ℝ) ≤ n := Nat.cast_nonneg n
-  have hN_r : (N_sq : ℝ) ≤ n := by exact_mod_cast hn
-  have h1 : M * V ≤ (M * K) * n := (mul_le_mul_of_nonneg_left hV hM).trans_eq (mul_assoc _ _ _).symm
-  have h2 : a * √(M * V) ≤ (a * √(M * K)) * √n := by
-    calc a * √(M * V) ≤ a * √((M * K) * n) :=
-          mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt h1) ha
-      _ = (a * √(M * K)) * √n := by
-          rw [Real.sqrt_mul (mul_nonneg hM hK), mul_assoc]
-  have hdiv : (a * √(M * K) / δ) ^ 2 ≤ n := by
-    rw [div_pow, div_le_iff₀ (sq_pos_of_pos hδ)]
-    calc (a * √(M * K)) ^ 2 ≤ (δ * δ) * N_sq := hN
-      _ ≤ (δ * δ) * n := mul_le_mul_of_nonneg_left hN_r (by positivity)
-      _ = n * δ ^ 2 := by ring
-  have hle : a * √(M * K) ≤ δ * √n :=
-    ((div_le_iff₀ hδ).mp (Real.le_sqrt_of_sq_le hdiv)).trans_eq (mul_comm _ _)
-  calc a * √(M * V) ≤ (a * √(M * K)) * √n := h2
-    _ ≤ (δ * √n) * √n := mul_le_mul_of_nonneg_right hle (Real.sqrt_nonneg _)
-    _ = δ * n := by rw [mul_assoc, Real.mul_self_sqrt hn0]
-
 private theorem logb_residual_nat {q K V m : ℕ} (hq : 1 < q) (hK : 0 < K) :
     Real.logb q ((K ^ 3 * (V + 1) * q ^ m : ℕ) : ℝ) =
       (m : ℝ) + 3 * Real.logb q K + Real.logb q ((V : ℝ) + 1) := by
@@ -400,42 +350,6 @@ private theorem logb_residual_nat {q K V m : ℕ} (hq : 1 < q) (hK : 0 < K) :
     Real.logb_pow, Real.logb_pow, Real.logb_self_eq_one hq_r]
   push_cast
   ring
-
-private theorem residual_nat_pos {q K V m : ℕ} (hq : 0 < q) (hK : 0 < K) :
-    (0 : ℝ) < ((K ^ 3 * (V + 1) * q ^ m : ℕ) : ℝ) := by
-  exact_mod_cast Nat.mul_pos (Nat.mul_pos (Nat.pow_pos hK) (Nat.succ_pos V)) (Nat.pow_pos hq)
-
-private theorem logb_residual_nat_deg {q K V w r : ℕ} (hq : 1 < q) (hK : 0 < K) :
-    Real.logb q ((K ^ 3 * (V + 1) * q ^ (w + 3 * r + 2) : ℕ) : ℝ) =
-      (w : ℝ) + ((3 * r + 2 : ℕ) : ℝ) + 3 * Real.logb q K + Real.logb q ((V : ℝ) + 1) := by
-  rw [logb_residual_nat hq hK]
-  push_cast
-  ring
-
-private theorem agreement_le_of_div_le {a half_b R qn μ' μ l2 n : ℝ}
-    (hag : a ≤ half_b + R / qn) (hexp : R / qn ≤ Real.exp (-(μ' * l2 * n)))
-    (hmono : Real.exp (-(μ' * l2 * n)) ≤ Real.exp (-(μ * l2 * n))) :
-    a ≤ half_b + Real.exp (-((μ * l2) * n)) := by
-  linarith
-
-private theorem mul_le_of_norm_le {c x η : ℝ} {n : ℕ} (hc : 0 < c) (hx : 0 ≤ x)
-    (hn : ‖x‖ ≤ (η / c) * ‖(n : ℝ)‖) :
-    c * x ≤ η * n := by
-  rwa [Real.norm_eq_abs, abs_of_nonneg hx, Real.norm_eq_abs, abs_of_nonneg (Nat.cast_nonneg n),
-    div_mul_eq_mul_div, le_div_iff₀ hc, mul_comm] at hn
-
-private theorem logb_node_err_le {q V L₀ η : ℝ} {n : ℕ}
-    (hq2 : 2 ≤ q) (hV0 : 0 ≤ V) (hV : V ≤ L₀ * n + 1)
-    (hnlogV : ‖Real.log (L₀ * n + 2)‖ ≤ (η / (4 + 1 / Real.log 2)) * ‖(n : ℝ)‖) :
-    Real.logb q (V + 1) ≤ η * n := by
-  have hbound := mul_le_of_norm_le (by positivity : (0 : ℝ) < 4 + 1 / Real.log 2)
-    (Real.log_nonneg (by linarith)) hnlogV
-  calc Real.logb q (V + 1)
-      ≤ (4 + 1 / Real.log 2) * Real.log (V + 1) := logb_le_mul_log hq2 (by linarith)
-    _ ≤ (4 + 1 / Real.log 2) * Real.log (L₀ * n + 2) :=
-        mul_le_mul_of_nonneg_left (Real.log_le_log (by positivity) (by linarith))
-          (by positivity)
-    _ ≤ η * n := hbound
 
 private theorem ncard_not_reach_le_logb {U : Type u} [Finite U] [Nontrivial U]
     {σ : Signature.{v}} {n m K : ℕ} {c : Circuit σ n m}
@@ -453,8 +367,7 @@ private theorem ncard_not_reach_le_logb {U : Type u} [Finite U] [Nontrivial U]
 /-- Unified asymptotic discretization engine bounding bucket, Efron–Stein concentration,
 `log_q K`, `log_q (|Node c| + 1)`, and additive degree/output constants by `η * n`. -/
 private theorem eventually_signalWidth_err_le {U : Type u} [Finite U] [Nontrivial U]
-    (r R : ℕ) {L₀ a C_const η : ℝ} (hL₀ : 0 ≤ L₀) (ha : 0 ≤ a) (hη : 0 < η)
-    {K_fn : ℕ → ℕ} (hK_pos : ∀ᶠ n in atTop, 1 ≤ K_fn n)
+    (r R : ℕ) {L₀ a C_const η : ℝ} (hL₀ : 0 ≤ L₀) (hη : 0 < η) {K_fn : ℕ → ℕ}
     (hlogK : (fun n => Real.logb (Nat.card U) (K_fn n)) =o[atTop] fun n => (n : ℝ)) :
     ∃ M : ℕ, 1 ≤ M ∧ ∀ᶠ n in atTop,
       1 ≤ n ∧
@@ -466,37 +379,41 @@ private theorem eventually_signalWidth_err_le {U : Type u} [Finite U] [Nontrivia
         (r + 1 : ℝ) * √((M * R * Nat.card (Compiler.Node c) : ℝ)) ≤ η * n ∧
         Real.logb (Nat.card U) (Nat.card (Compiler.Node c) + 1) ≤ η * n := by
   let q := Nat.card U
-  have hq : (1 : ℝ) < q := by exact_mod_cast Finite.one_lt_card
   have hq2 : (2 : ℝ) ≤ q := by exact_mod_cast (Finite.one_lt_card : 1 < q)
-  obtain ⟨M, hM1, hM_lb⟩ := exists_nat_pos_mul_ge (A := (r + 1 : ℝ) * (L₀ + 1)) hη
-  obtain ⟨N_c, _, hNc_lb⟩ := exists_nat_pos_mul_ge (A := C_const) hη
-  obtain ⟨N_sq, _, hNsq_lb⟩ := exists_nat_pos_mul_ge
-    (A := ((r + 1 : ℝ) * √(((M * R : ℕ) : ℝ) * (L₀ + 1))) ^ 2) (mul_pos hη hη)
+  obtain ⟨M, hM1, hM_lb⟩ :=
+    ((eventually_ge_atTop 1).and (eventually_const_le_mul ((r + 1 : ℝ) * (L₀ + 1)) hη)).exists
   have hlogV := isLittleO_log_affine (α := L₀) (β := 2) hL₀ (by norm_num)
   refine ⟨M, hM1, ?_⟩
-  filter_upwards [hK_pos,
-    hlogK.bound (show 0 < η / (3 + a) by positivity),
-    hlogV.bound (show 0 < η / (4 + 1 / Real.log 2) by positivity),
-    eventually_ge_atTop 1,
-    eventually_ge_atTop N_c,
-    eventually_ge_atTop N_sq] with n hKn1 hnK hnlogV hn1 hnC hn_sqrt
+  filter_upwards [(hlogK.const_mul_left (3 + a)).eventually_le_mul hη,
+    (hlogV.const_mul_left (4 + 1 / Real.log 2)).eventually_le_mul hη,
+    (isLittleO_sqrt_natCast.const_mul_left
+      ((r + 1 : ℝ) * √(((M * R : ℕ) : ℝ) * (L₀ + 1)))).eventually_le_mul hη,
+    eventually_ge_atTop 1, eventually_const_le_mul C_const hη] with n hnK hnlogV hn_sqrt hn1 hnC
+  refine ⟨hn1, hnK, hnC, fun c hs_L₀ => ?_⟩
   have hn0 : (0 : ℝ) ≤ n := Nat.cast_nonneg n
   have hn1' : (1 : ℝ) ≤ n := by exact_mod_cast hn1
-  refine ⟨hn1,
-    mul_le_of_norm_le (by positivity) (Real.logb_nonneg hq (by exact_mod_cast hKn1)) hnK,
-    hNc_lb.trans (mul_le_mul_of_nonneg_left (by exact_mod_cast hnC) hη.le),
-    fun c hs_L₀ => ?_⟩
   let V := Nat.card (Compiler.Node c)
   have hnode_le : (V : ℝ) ≤ L₀ * n + 1 :=
     le_trans (b := (c.innerSize : ℝ) + 1) (by exact_mod_cast Compiler.card_node_le c) (by linarith)
   have hnode_mul : (V : ℝ) ≤ (L₀ + 1) * n := by linarith
-  refine ⟨?_, ?_, logb_node_err_le hq2 (Nat.cast_nonneg _) hnode_le hnlogV⟩
-  · have hM_pos : (0 : ℝ) < M := by positivity
-    rw [div_le_iff₀ hM_pos]
+  refine ⟨?_, ?_, ?_⟩
+  · rw [div_le_iff₀ (by positivity : (0 : ℝ) < M)]
     nlinarith [mul_le_mul_of_nonneg_left hnode_mul (by positivity : (0 : ℝ) ≤ r + 1),
       mul_le_mul_of_nonneg_right hM_lb hn0]
-  · simpa only [Nat.cast_mul, mul_assoc] using mul_sqrt_le_of_sq_le (by positivity)
-      (Nat.cast_nonneg _) (by positivity) hη hnode_mul hNsq_lb hn_sqrt
+  · have hMRV : (M * R * V : ℝ) ≤ (((M * R : ℕ) : ℝ) * (L₀ + 1)) * n := by
+      push_cast
+      nlinarith [mul_nonneg (Nat.cast_nonneg (α := ℝ) M) (Nat.cast_nonneg (α := ℝ) R)]
+    calc (r + 1 : ℝ) * √((M * R * V : ℝ))
+        ≤ (r + 1 : ℝ) * √((((M * R : ℕ) : ℝ) * (L₀ + 1)) * n) := by gcongr
+      _ = (r + 1 : ℝ) * √(((M * R : ℕ) : ℝ) * (L₀ + 1)) * √n := by
+          rw [Real.sqrt_mul (by positivity), mul_assoc]
+      _ ≤ η * n := hn_sqrt
+  · calc Real.logb q (V + 1)
+        ≤ (4 + 1 / Real.log 2) * Real.log (V + 1) :=
+          logb_le_mul_log hq2 (by linarith [Nat.cast_nonneg (α := ℝ) V])
+      _ ≤ (4 + 1 / Real.log 2) * Real.log (L₀ * n + 2) :=
+          mul_le_mul_of_nonneg_left (Real.log_le_log (by positivity) (by linarith)) (by positivity)
+      _ ≤ η * n := hnlogV
 
 private theorem supply_base_le {b n δ a p W C_deg L_K L_V S_str gs U_un E : ℝ}
     (hb : 1 < b)
@@ -542,15 +459,13 @@ private theorem eventually_not_decides_of_signalWidth_supply {U : Type u}
   have hb0 : 0 < b := one_pos.trans hb
   have hdef := isLittleO_sub_logb_ncard hSK.isLittleO_deficit
   filter_upwards [hsupply, hSK.eventually_rectangleFree, eventually_card_mul_sq_le_ncard hSK,
-    hdef.bound (show 0 < δ / (2 * b) by positivity), eventually_ge_atTop 1] with
+    hdef.eventually_le_mul (show 0 < δ / (2 * b) by positivity), eventually_ge_atTop 1] with
     n hsup hfree hbig hndef hn1 σ I Acc c hfan hdec hPc
   obtain ⟨_, hunread⟩ :=
     logb_ncard_le_signalWidth I Acc c hr hfan hdec hfree hbig (Finite.equivFin (Compiler.Node c))
   obtain ⟨π, hB⟩ := hsup σ c hfan hPc hunread
   obtain ⟨hdem, _⟩ := logb_ncard_le_signalWidth I Acc c hr hfan hdec hfree hbig π
-  simp only [Real.norm_eq_abs, Nat.abs_cast] at hndef
-  exact contra_of_logb_base hb (mul_pos hδ (Nat.cast_pos.mpr hn1)) ((le_abs_self _).trans hndef)
-    hdem hB
+  exact contra_of_logb_base hb (mul_pos hδ (Nat.cast_pos.mpr hn1)) hndef hdem hB
 
 /-- Shared eventual Steiner layout-supply bound for fan-in at most `r`: under
 `(c.innerSize : ℝ) ≤ (gateSweepCoefficient r k₀ - ε) * n` and fewer than `K_fn n` assignments to
@@ -558,7 +473,6 @@ unreachable inputs, some node layout `π` has total Steiner log-supply at most `
 where `δ = (r + 2 ^ k₀ - k₀ - 1) * ε / 2 ^ k₀`. -/
 private theorem eventually_exists_layout_signalWidth_le_gateSweep {U : Type u}
     [Finite U] [Nontrivial U] {r : ℕ} (hr : 2 ≤ r) (k₀ : ℕ) {K_fn : ℕ → ℕ}
-    (hK_pos : ∀ᶠ n in atTop, 1 ≤ K_fn n)
     (hlogK : (fun n => Real.logb (Nat.card U) (K_fn n)) =o[atTop] fun n => (n : ℝ))
     {ε : ℝ} (hε : 0 < ε) :
     let δ := ((r : ℝ) + (2 : ℝ) ^ k₀ - k₀ - 1) * ε / (2 : ℝ) ^ k₀
@@ -584,7 +498,7 @@ private theorem eventually_exists_layout_signalWidth_le_gateSweep {U : Type u}
   have hη : 0 < η := by dsimp only [η]; positivity
   obtain ⟨M, hM1, herr⟩ := eventually_signalWidth_err_le.{u, v} r 1
     (a := (k₀ + 2 : ℝ) / (2 : ℝ) ^ k₀) (C_const := ((3 * r + 2 : ℕ) : ℝ) + 1 / (2 : ℝ) ^ k₀)
-    hL₀_pos.le (by positivity) hη hK_pos hlogK
+    hL₀_pos.le hη hlogK
   filter_upwards [herr] with n ⟨_, hK_err, hconst_err, hcerr⟩ σ c hfan hsize hunread
   classical
   have := Fintype.ofFinite (Compiler.ActiveSignal c)
@@ -625,8 +539,7 @@ theorem eventually_gateSweep_lt_innerSize {r : ℕ} (hr : 2 ≤ r) (k₀ : ℕ)
   have hDr_pos : (0 : ℝ) < (r : ℝ) + (2 : ℝ) ^ k₀ - k₀ - 1 := gateSweep_denom_pos (by omega) k₀
   filter_upwards [eventually_not_decides_of_signalWidth_supply.{u, v} hr (b := 4) (by norm_num)
     (by positivity) hSK (eventually_exists_layout_signalWidth_le_gateSweep.{u, v} hr k₀
-      (hSK.eventually_rectangleFree.mono fun _ h => h.pos)
-      (isLittleO_logb_of_log hSK.isLittleO_log (Nat.card U)) hε)] with n hn σ I Acc c hfan hdec
+      (hSK.isLittleO_log.logb (Nat.card U)) hε)] with n hn σ I Acc c hfan hdec
   exact lt_of_not_ge (hn σ I Acc c hfan hdec)
 
 private theorem scale_lower_bound {b a ε n s : ℝ} (hb : 0 < b)
@@ -702,14 +615,6 @@ end Family1
 
 /-! ### Family 2: Bounded-fan-in average-case lower bounds -/
 
-private theorem rectangleBias_nonneg_of_small {U : Type u} [Finite U] [Nontrivial U] {n K : ℕ}
-    {S : Set (Fin n → U)} {b : ℝ} (hS : RectangleBias S K b) (hK : 2 ≤ K)
-    (hsmall : 1 + 2 * Real.logb (Nat.card U) K ≤ (1 - 1 / 2) * n) :
-    0 ≤ b := by
-  refine hS.nonneg ?_
-  rw [Nat.card_eq_fintype_card (α := Fin n), Fintype.card_fin]
-  exact le_pow_half_of_logb Finite.one_lt_card (zero_lt_two.trans_le hK) hsmall
-
 private theorem agreement_le_of_not_reach_exp {U : Type u} [Finite U] [Nontrivial U]
     {σ : Signature.{v}} (I : Interpretation σ U) (Acc : Set U) {n K : ℕ} (c : Circuit σ n 1)
     {S : Set (Fin n → U)} {b μ : ℝ} (hS : RectangleBias S K b) (hb : 0 ≤ b) (hK2 : 2 ≤ K)
@@ -722,16 +627,12 @@ private theorem agreement_le_of_not_reach_exp {U : Type u} [Finite U] [Nontrivia
   have hq2 : (2 : ℝ) ≤ q := by exact_mod_cast hq1
   have hlog : Real.logb q ((q * K ^ 2 : ℕ) : ℝ) ≤ (1 - 1 / 2) * n := by
     push_cast
-    rw [Real.logb_mul (by positivity) (by positivity), Real.logb_pow, Real.logb_self_eq_one hq]
-    exact hsmall
-  have hexp_step := div_pow_le_exp hq2
-    (by exact_mod_cast Nat.mul_pos Nat.card_pos (Nat.pow_pos (zero_lt_two.trans_le hK2)))
-    (by norm_num) hlog
+    rwa [Real.logb_mul (by positivity) (by positivity), Real.logb_pow, Real.logb_self_eq_one hq]
   have hmono : Real.exp (-((1 / 2 : ℝ) * Real.log 2 * n)) ≤ Real.exp (-(μ * Real.log 2 * n)) :=
     Real.exp_le_exp.mpr (by
       nlinarith [mul_nonneg (Real.log_nonneg one_le_two) (Nat.cast_nonneg (α := ℝ) n)])
-  exact agreement_le_of_div_le
-    (agreement_le_of_not_reach I Acc c hS hb (one_le_two.trans hK2) hu) hexp_step hmono
+  linarith [agreement_le_of_not_reach I Acc c hS hb (one_le_two.trans hK2) hu,
+    div_pow_le_exp hq2 (by positivity) (by norm_num) hlog]
 
 private theorem eventually_agreement_le_of_signalWidth_supply {U : Type u}
     [Finite U] [Nontrivial U] {r : ℕ} (hr : 2 ≤ r) {μ₀ : ℝ} (hμ₀ : 0 < μ₀)
@@ -755,15 +656,14 @@ private theorem eventually_agreement_le_of_signalWidth_supply {U : Type u}
   have hq2 : (2 : ℝ) ≤ q := by exact_mod_cast hq1
   let K' : ℕ → ℕ := fun n => max (K n) 2
   have hlogK' := isLittleO_logb_max_two hK q
-  have hsmall : ∀ᶠ n : ℕ in atTop, 1 + 2 * Real.logb q (K' n) ≤ (1 - 1 / 2) * n := by
-    filter_upwards [((isLittleO_const_id_atTop (1 : ℝ)).natCast_atTop.add
-      (hlogK'.const_mul_left 2)).bound (by norm_num : (0 : ℝ) < 1 / 2)] with n hn
-    simp only [Real.norm_eq_abs, id, Nat.abs_cast] at hn
-    linarith [le_abs_self (1 + 2 * Real.logb q (K' n))]
+  have hsmall : ∀ᶠ n : ℕ in atTop, 1 + 2 * Real.logb q (K' n) ≤ (1 - 1 / 2) * n :=
+    ((isLittleO_const_id_atTop 1).natCast_atTop.add (hlogK'.const_mul_left 2)).eventually_le_mul
+      (by norm_num : (0 : ℝ) < 1 - 1 / 2)
   filter_upwards [hbias, hsmall, hsupply] with n hbiasn hsmalln hsup σ I Acc c hfan hPc
   have hK2 : 2 ≤ K' n := le_max_right _ _
   have hS : RectangleBias (S n) (K' n) (b n) := hbiasn.mono (le_max_left _ _)
-  have hb : 0 ≤ b n := rectangleBias_nonneg_of_small hS hK2 hsmalln
+  have hb : 0 ≤ b n := hS.nonneg <| by
+    simpa [Nat.card_eq_fintype_card] using le_pow_half_of_logb hq1 (by omega) hsmalln
   by_cases hu : K' n ≤ q ^ {i : Fin n | ¬ Compiler.Reach c (.input i)}.ncard
   · exact agreement_le_of_not_reach_exp I Acc c hS hb hK2 hsmalln (min_le_right _ _) hu
   · push Not at hu
@@ -775,12 +675,14 @@ private theorem eventually_agreement_le_of_signalWidth_supply {U : Type u}
     obtain ⟨π, hB⟩ := hsup σ c hfan hPc hu
     have hlog_res :
         Real.logb q ((K' n ^ 3 * (Nat.card (Compiler.Node c) + 1) *
-            q ^ (Compiler.signalWidth c π + 3 * r + 2) : ℕ) : ℝ) ≤ (1 - μ₀) * n :=
-      (logb_residual_nat_deg (r := r) hq1 (zero_lt_two.trans_le hK2)).trans_le hB
-    have hexp_step := div_pow_le_exp hq2
-      (residual_nat_pos Nat.card_pos (zero_lt_two.trans_le hK2)) hμ₀.le hlog_res
-    exact agreement_le_of_div_le
-      (agreement_le_of_signalWidth I Acc c hr hS hb hfan hu π) hexp_step hmono
+            q ^ (Compiler.signalWidth c π + 3 * r + 2) : ℕ) : ℝ) ≤ (1 - μ₀) * n := by
+      rw [logb_residual_nat hq1 (by omega),
+        show ((Compiler.signalWidth c π + 3 * r + 2 : ℕ) : ℝ) =
+          Compiler.signalWidth c π + ((3 * r + 2 : ℕ) : ℝ) by push_cast; ring]
+      exact hB
+    have hq0 : 0 < q := Nat.card_pos
+    linarith [agreement_le_of_signalWidth I Acc c hr hS hb hfan hu π,
+      div_pow_le_exp hq2 (by positivity) hμ₀.le hlog_res]
 
 section Family2
 
@@ -803,7 +705,6 @@ theorem exists_eventually_agreement_le_gateSweep {r : ℕ} (hr : 2 ≤ r) (k₀ 
   refine ⟨min (δ / 4) (1 / 2) * Real.log 2, by positivity, fun U _ _ S K b hbias hK => ?_⟩
   exact eventually_agreement_le_of_signalWidth_supply.{u, v} hr (by positivity) hbias hK
     (eventually_exists_layout_signalWidth_le_gateSweep.{u, v} hr k₀
-      (Eventually.of_forall fun _ => one_le_two.trans (le_max_right _ _))
       (isLittleO_logb_max_two hK (Nat.card U)) hε)
 
 /-- **Explicit `Ω(log r)` average-case lower bound.** Below
@@ -840,7 +741,6 @@ under `(c.innerSize : ℝ) + (2 ^ k₀ - k₀) * multiFanoutSize c ≤ (k₀ + 2
 most `(1 - δ / 5) * n` where `δ = ε / 2 ^ k₀`. -/
 private theorem eventually_exists_layout_signalWidth_le_multiFanoutSize {U : Type u}
     [Finite U] [Nontrivial U] {k₀ : ℕ} (hk₀ : 1 ≤ k₀) {K_fn : ℕ → ℕ}
-    (hK_pos : ∀ᶠ n in atTop, 1 ≤ K_fn n)
     (hlogK : (fun n => Real.logb (Nat.card U) (K_fn n)) =o[atTop] fun n => (n : ℝ))
     {ε : ℝ} (hε : 0 < ε) :
     let δ := ε / (2 : ℝ) ^ k₀
@@ -859,11 +759,10 @@ private theorem eventually_exists_layout_signalWidth_le_multiFanoutSize {U : Typ
   have hδ : 0 < δ := by dsimp only [δ]; positivity
   set η : ℝ := ((5 : ℝ) - 1) / (6 * 5) * δ
   have hη : 0 < η := by dsimp only [η]; positivity
-  obtain ⟨B, _, hB_lb⟩ := exists_nat_pos_mul_ge (A := (k₀ + 3 : ℝ)) (mul_pos two_pos hη)
+  obtain ⟨B, hB_lb⟩ := (eventually_const_le_mul (k₀ + 3 : ℝ) (mul_pos two_pos hη)).exists
   obtain ⟨M, hM1, herr⟩ := eventually_signalWidth_err_le.{u, v} 2 (2 * B + 1)
     (L₀ := k₀ + 2) (a := (k₀ + 2 : ℝ) / (2 : ℝ) ^ k₀)
-    (C_const := ((3 * 2 + 2 : ℕ) : ℝ) + 1 / (2 : ℝ) ^ k₀)
-    (by positivity) (by positivity) hη hK_pos hlogK
+    (C_const := ((3 * 2 + 2 : ℕ) : ℝ) + 1 / (2 : ℝ) ^ k₀) (by positivity) hη hlogK
   filter_upwards [herr] with n ⟨hn1, hK_err, hconst_err, hcerr⟩ σ c hfan hsize hunread
   classical
   have := Fintype.ofFinite (Compiler.ActiveSignal c)
@@ -909,8 +808,7 @@ theorem eventually_lt_innerSize_add_multiFanoutSize {U : Type u} [Finite U] [Non
   filter_upwards [eventually_not_decides_of_signalWidth_supply.{u, v} (by decide) (b := 5)
     (by norm_num) (by positivity) hSK
     (eventually_exists_layout_signalWidth_le_multiFanoutSize.{u, v} hk₀
-      (hSK.eventually_rectangleFree.mono fun _ h => h.pos)
-      (isLittleO_logb_of_log hSK.isLittleO_log (Nat.card U)) hε)] with n hn σ I Acc c hfan hdec
+      (hSK.isLittleO_log.logb (Nat.card U)) hε)] with n hn σ I Acc c hfan hdec
   exact lt_of_not_ge (hn σ I Acc c hfan hdec)
 
 /-- Concrete `k₀ = 4` low-reuse corollary: `c.innerSize + 12 * Compiler.multiFanoutSize c >
@@ -944,7 +842,6 @@ theorem exists_eventually_agreement_le_multiFanoutSize {k₀ : ℕ} (hk₀ : 1 �
   refine ⟨min (δ / 5) (1 / 2) * Real.log 2, by positivity, fun U _ _ S K b hbias hK => ?_⟩
   exact eventually_agreement_le_of_signalWidth_supply.{u, v} (by decide) (by positivity) hbias hK
     (eventually_exists_layout_signalWidth_le_multiFanoutSize.{u, v} hk₀
-      (Eventually.of_forall fun _ => one_le_two.trans (le_max_right _ _))
       (isLittleO_logb_max_two hK (Nat.card U)) hε)
 
 end Family3
@@ -999,11 +896,10 @@ theorem eventually_four_div_lt_innerSize_of_nondeterministicDecides {r : ℕ} (h
   have hη : 0 < η := by dsimp only [η]; positivity
   obtain ⟨M, hM1, herr⟩ := eventually_signalWidth_err_le.{u, v} r 1
     (L₀ := L₀) (a := 0) (C_const := ((3 * r + 2 : ℕ) : ℝ) + 1 / 4)
-    (by positivity) le_rfl hη (hSK.eventually_rectangleFree.mono fun _ h => h.pos)
-    (isLittleO_logb_of_log hSK.isLittleO_log (Nat.card U))
+    (by positivity) hη (hSK.isLittleO_log.logb (Nat.card U))
   have hdef := isLittleO_sub_logb_ncard hSK.isLittleO_deficit
   filter_upwards [hSK.eventually_rectangleFree, eventually_card_mul_sq_le_ncard hSK,
-    hdef.bound (show 0 < δ / (2 * 4) by positivity), herr] with
+    hdef.eventually_le_mul (show 0 < δ / (2 * 4) by positivity), herr] with
     n hfree hbig hndef ⟨hn1, hK_err, hconst_err, hcerr⟩ k σ I Acc c hfan hndec
   by_contra! hsize
   classical
@@ -1041,13 +937,12 @@ theorem eventually_four_div_lt_innerSize_of_nondeterministicDecides {r : ℕ} (h
       (mul_le_mul_of_nonneg_left hsize (by positivity)).trans_eq
         (by dsimp only [L₀, δ]; field_simp)
     linarith
-  simp only [Real.norm_eq_abs, Nat.abs_cast] at hndef
   have hη_nn : 0 ≤ η * n := by positivity
   have hB := supply_base_le (b := 4) (L_K := Real.logb (Nat.card U) (K n)) (by norm_num)
     (hπ.trans_eq (add_assoc _ _ _)) hstr (by linarith) (by simp)
     (by dsimp only [η] at hM_term hsqrt_term hη_nn ⊢; linarith) hK_err hlogV_err hconst_err
   exact contra_of_logb_base (b := 4) (by norm_num) (mul_pos hδ (Nat.cast_pos.mpr hn1))
-    ((le_abs_self _).trans hndef) hdem hB
+    hndef hdem hB
 
 /-- Scaled `(r - 1) * c.innerSize` form of
 `eventually_four_div_lt_innerSize_of_nondeterministicDecides` (approaching `4 n` as `r → ∞`). -/

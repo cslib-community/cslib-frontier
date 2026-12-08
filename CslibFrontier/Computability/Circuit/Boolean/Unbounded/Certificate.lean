@@ -649,9 +649,9 @@ private theorem claimInput_eq (claims : List (ℕ × Bool)) (i : ℕ) :
 @[local fun_prop]
 private theorem computableInPolyTime_claimInputs
     (hn : ComputableInPolyTime nf encIn encUnary)
-    (hc : ComputableInPolyTime cf encIn (encList (encPair encUnary encBool))) :
+    (hc : ComputableInPolyTime cf encIn (encList (encProd encUnary encBool))) :
     ComputableInPolyTime (fun a => claimInputs (nf a) (cf a)) encIn
-      (encList (encOption encBool)) := by
+      (encList (encSilentOption encBool)) := by
   refine ComputableInPolyTime.mapWithInput (by fun_prop) ?_
   simp only [claimInput_eq]
   polytime
@@ -680,7 +680,7 @@ private theorem overrideGate_eq (n : ℕ) (claims : List (ℕ × Bool)) (g : Op 
 private theorem computableInPolyTime_overrideGates
     (hn : ComputableInPolyTime nf encIn encUnary)
     (hg : ComputableInPolyTime gf encIn (encList (Circuit.encGate encOp)))
-    (hc : ComputableInPolyTime cf encIn (encList (encPair encUnary encBool))) :
+    (hc : ComputableInPolyTime cf encIn (encList (encProd encUnary encBool))) :
     ComputableInPolyTime (fun a => overrideGates (nf a) (cf a) (gf a)) encIn
       (encList (Circuit.encGate encOp)) := by
   simp only [overrideGates, overrideGate_eq]
@@ -698,12 +698,12 @@ polynomial time. -/
 theorem computableInPolyTime_checks
     (hn : ComputableInPolyTime nf encIn encUnary)
     (hg : ComputableInPolyTime gf encIn (encList (Circuit.encGate encOp)))
-    (hc : ComputableInPolyTime cf encIn (encList (encPair encUnary encBool))) :
+    (hc : ComputableInPolyTime cf encIn (encList (encProd encUnary encBool))) :
     ComputableInPolyTime (fun a => (cf a).flatMap (claimChecks (nf a) (gf a))) encIn
-      (encList (encPair encNat encBool)) := by
+      (encList (encProd encNat encBool)) := by
   refine ComputableInPolyTime.flatMapWithInput hc ?_
   have hgate : ComputableInPolyTime (fun p : γ × (ℕ × Bool) => gateAt (nf p.1) (gf p.1) p.2.1)
-      (encPair encIn (encPair encUnary encBool)) (Circuit.encGate encOp) :=
+      (encProd encIn (encProd encUnary encBool)) (Circuit.encGate encOp) :=
     ComputableInPolyTime.listGetDWithInput (hg.comp (by fun_prop)) (by fun_prop) _
   simp only [claimChecks_eq]
   exact ComputableInPolyTime.ite' (by fun_prop)
@@ -726,7 +726,7 @@ private theorem computableInPolyTime_smallDepths (d : ℕ)
   have hstep : ComputableInPolyTime
       (fun p : List ℕ × (Op × List ℕ) =>
         p.1 ++ [smallDepthOp d p.2.1 (p.2.2.map (p.1.getD · (d + 1)))])
-      (encPair (encList encUnary) (Circuit.encGate encOp)) (encList encUnary) := by
+      (encProd (encList encUnary) (Circuit.encGate encOp)) (encList encUnary) := by
     refine ComputableInPolyTime.listAppend' (by fun_prop)
       (ComputableInPolyTime.cons' ((computableInPolyTime_smallDepthOp d).comp
         (ComputableInPolyTime.mapWithInput (by fun_prop) ?_)) (by fun_prop))
@@ -747,10 +747,10 @@ theorem computableInPolyTime_claimsValid (d : ℕ)
     (hn : ComputableInPolyTime nf encIn encUnary)
     (hg : ComputableInPolyTime gf encIn (encList (Circuit.encGate encOp)))
     (ho : ComputableInPolyTime of encIn encNat)
-    (hc : ComputableInPolyTime cf encIn (encList (encPair encUnary encBool))) :
+    (hc : ComputableInPolyTime cf encIn (encList (encProd encUnary encBool))) :
     ComputableInPolyTime (fun a => claimsValid d (nf a) (gf a) (of a) (cf a)) encIn encBool := by
-  have hval := ComputableInPolyTime.listGetD_binary (encA := encOption encBool)
-    (encL := encList (encOption encBool)) none
+  have hval := ComputableInPolyTime.listGetD_binary (encA := encSilentOption encBool)
+    (encL := encList (encSilentOption encBool)) none
     (computableInPolyTime_kleeneEval (computableInPolyTime_claimInputs hn hc)
       (computableInPolyTime_overrideGates hn hg hc)) ho
   refine ComputableInPolyTime.bool_and' (by polytime)

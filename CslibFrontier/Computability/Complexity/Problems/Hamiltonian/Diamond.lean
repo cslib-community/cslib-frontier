@@ -436,7 +436,7 @@ theorem computableInPolyTime_topNode :
 /-- The row nodes are computable in polynomial time from unary indices. -/
 @[fun_prop]
 theorem computableInPolyTime_rowNode :
-    ComputableInPolyTime (fun p : ℕ × ℕ => rowNode p.1 p.2) (encPair encUnary encUnary)
+    ComputableInPolyTime (fun p : ℕ × ℕ => rowNode p.1 p.2) (encProd encUnary encUnary)
       encNat :=
   unary_to_binary.comp (by fun_prop [rowNode])
 
@@ -451,14 +451,14 @@ with the numbers of diamonds, slots and clauses in unary. -/
 theorem computableInPolyTime_graph {α : Type} {encIn : α ↪ List Bool} {N M : α → ℕ}
     {slots : α → ℕ → ℕ} {D : α → List Detour} (hN : ComputableInPolyTime N encIn encUnary)
     (hslots : ComputableInPolyTime (fun p : α × ℕ => slots p.1 p.2)
-      (encPair encIn encUnary) encUnary)
+      (encProd encIn encUnary) encUnary)
     (hM : ComputableInPolyTime M encIn encUnary)
     (hD : ComputableInPolyTime D encIn (encList encDetour)) :
     ComputableInPolyTime (fun a => graph (N a) (slots a) (M a) (D a)) encIn encGraph := by
   have hdiam : ComputableInPolyTime (fun p : α × ℕ => diamondArcs (slots p.1) p.2)
-      (encPair encIn encUnary) (encList (encPair encNat encNat)) := by
+      (encProd encIn encUnary) (encList (encProd encNat encNat)) := by
     fun_prop [diamondArcs, rowLength]
-  have hdet : ComputableInPolyTime detourArcs encDetour (encList (encPair encNat encNat)) := by
+  have hdet : ComputableInPolyTime detourArcs encDetour (encList (encProd encNat encNat)) := by
     fun_prop [detourArcs]
   exact encGraph_mk_polyTime
     (by fun_prop [vertices, rowLength])
@@ -469,7 +469,7 @@ time, with the numbers of diamonds, slots and clauses in unary. -/
 theorem computableInPolyTime_cycleGraph {α : Type} {encIn : α ↪ List Bool} {N M : α → ℕ}
     {slots : α → ℕ → ℕ} {D : α → List Detour} (hN : ComputableInPolyTime N encIn encUnary)
     (hslots : ComputableInPolyTime (fun p : α × ℕ => slots p.1 p.2)
-      (encPair encIn encUnary) encUnary)
+      (encProd encIn encUnary) encUnary)
     (hM : ComputableInPolyTime M encIn encUnary)
     (hD : ComputableInPolyTime D encIn (encList encDetour)) :
     ComputableInPolyTime (fun a => cycleGraph (N a) (slots a) (M a) (D a)) encIn

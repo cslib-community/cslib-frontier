@@ -210,7 +210,7 @@ theorem diagLanguage_notMem_successSet {d : List Bool → ℝ} (hd : IsMartingal
 /-- **The diagonal sequence is polynomial-time** in its length, in unary, for a polynomial-time
 approximation. -/
 theorem computableInPolyTime_diagBits
-    (hc : ComputableInPolyTime dhat (encPair encUnary encBits) encNat) :
+    (hc : ComputableInPolyTime dhat (encProd encUnary encBits) encNat) :
     ComputableInPolyTime (diagBits dhat z) encUnary encBits := by
   have hstep : ComputableInPolyTime (diagStep dhat) encBits encBits := by
     have hp := ComputableInPolyTime.id' (encIn := encBits)
@@ -233,8 +233,8 @@ private def memDiag (dhat : ℕ × List Bool → ℕ) (z : List Bool) (p : List 
     fun j => (diagBits dhat z (2 * p.2)).getD j false
 
 private theorem computableInPolyTime_memDiag
-    (hc : ComputableInPolyTime dhat (encPair encUnary encBits) encNat) :
-    ComputableInPolyTime (memDiag dhat z) (encPair encBits encUnary) encBool := by
+    (hc : ComputableInPolyTime dhat (encProd encUnary encBits) encNat) :
+    ComputableInPolyTime (memDiag dhat z) (encProd encBits encUnary) encBool := by
   have h := computableInPolyTime_diagBits (z := z) hc
   unfold memDiag
   fun_prop
@@ -253,7 +253,7 @@ private theorem memDiag_iff {y : List Bool} {N : ℕ} (hN : stdIndex y < 2 * N) 
     getD_diagBits (n := stdIndex y + 1) (by omega) (by omega)]
 
 /-- **The diagonal language is in `E`.** -/
-theorem diagLanguage_mem_E (hc : ComputableInPolyTime dhat (encPair encUnary encBits) encNat) :
+theorem diagLanguage_mem_E (hc : ComputableInPolyTime dhat (encProd encUnary encBits) encNat) :
     diagLanguage dhat z ∈ E encBits := by
   have h := setOf_mem_E_of_computableInPolyTime_pad (computableInPolyTime_memDiag (z := z) hc)
   convert h using 1

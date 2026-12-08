@@ -78,8 +78,8 @@ theorem unary_log_const (base : ℕ) :
     exact funext (Nat.log_of_left_le_one hb)
   let step (state : ℕ × ℕ) :=
     if base ≤ state.1 then (state.1 / base, state.2 + 1) else state
-  have hstep : ComputableInPolyTime step (encPair encUnary encUnary)
-      (encPair encUnary encUnary) := by unfold step; fun_prop
+  have hstep : ComputableInPolyTime step (encProd encUnary encUnary)
+      (encProd encUnary encUnary) := by unfold step; fun_prop
   obtain ⟨hefficient, hspec⟩ := iterate_spec (count := id) (init := fun n => (n, 0))
     (encIn := encUnary) id' (by fun_prop) hstep
     (fun n i state => state.1 ≤ n ∧ state.2 ≤ i ∧
@@ -96,7 +96,7 @@ theorem unary_log_const (base : ℕ) :
       · rename_i htest
         exact ⟨h.1, by lia, Or.inl (by lia), h.2.2.2⟩)
     (size := fun n => 3 * n + 1) (polyBounded (by fun_prop)) (fun _ _ _ hi h => by
-      simp only [length_encPair, encUnary_apply, List.length_replicate]
+      simp only [length_encProd, encUnary_apply, List.length_replicate]
       simp only [id_eq] at hi
       lia)
   have hresult (n : ℕ) : (step^[n] (n, 0)).2 = Nat.log base n := by

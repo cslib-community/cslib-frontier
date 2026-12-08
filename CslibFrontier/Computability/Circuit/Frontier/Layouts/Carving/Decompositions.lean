@@ -11,11 +11,9 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Basic
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeSide
 public import Mathlib.Data.ENat.Lattice
 import Mathlib.Data.Fintype.Card
-import Mathlib.Data.Fintype.Option
 import Mathlib.Data.Fintype.Sum
 import Mathlib.SetTheory.Cardinal.NatCard
 import Mathlib.Tactic.IntervalCases
-import Mathlib.Tactic.Linarith
 
 /-!
 # Carving decompositions, branch decompositions, and binary partition trees
@@ -617,170 +615,75 @@ theorem exists_binTree_of_subcubicLeafTree {ι : Type*} [Finite ι] [Nonempty α
     ∃ t : BinTree α, t.IsPartition Set.univ ∧
       ∀ S, t.IsSubtreeSet S → S = Set.univ ∨ ∃ u v, D.tree.Adj u v ∧ D.cutSet u v = S := by
   classical
-  have := Fintype.ofFinite ι
-  let a₀ : α := Classical.arbitrary α
-  by_cases hcard : Fintype.card ι ≤ 1
-  · have : Subsingleton ι := Fintype.card_le_one_iff_subsingleton.mp hcard
-    have : Subsingleton {x : ι // (D.tree.neighborSet x).ncard ≤ 1} := inferInstance
-    have hsub : Subsingleton α := D.leaf.injective.subsingleton
-    refine ⟨.leaf a₀, ⟨List.nodup_singleton a₀, ?_⟩, fun S hS => ?_⟩
-    · ext a
-      simp [Subsingleton.elim a a₀]
-    · cases hS
-      left
-      ext a
-      simp [Subsingleton.elim a a₀]
-  · have hcard' : 1 < Fintype.card ι := not_le.mp hcard
-    let r₀ : ι := (D.leaf a₀).val
-    have hr₀_le : (D.tree.neighborSet r₀).ncard ≤ 1 := (D.leaf a₀).property
-    -- Since `|ι| ≥ 2` and `D.tree` is connected, `r₀` has a unique neighbour `c₀`.
-    obtain ⟨w₀, hw₀⟩ : ∃ w : ι, w ≠ r₀ := Fintype.exists_ne_of_one_lt_card hcard' r₀
-    have hwalk := SimpleGraph.Walk.not_nil_of_ne (p := D.isTree.pathTo w₀ r₀) hw₀.symm
-    let c₀ : ι := (D.isTree.pathTo w₀ r₀).snd
-    have hc₀_adj : D.tree.Adj r₀ c₀ := SimpleGraph.Walk.adj_snd hwalk
-    have hc₀_uniq : ∀ c, D.tree.Adj r₀ c → c = c₀ := by
-      intro c hc
-      have hsub : ({c, c₀} : Set ι) ⊆ D.tree.neighborSet r₀ := by
-        rintro x (rfl | rfl) <;> exact (SimpleGraph.mem_neighborSet _ _ _).mpr ‹_›
-      have hnc := (ncard_le_ncard hsub).trans hr₀_le
-      by_contra hne
-      rw [ncard_pair hne] at hnc
-      omega
-    -- Build a `BinTree` on `D.cutSet t (parent r₀ t)` for any `t ≠ r₀` by recursion on fuel.
-    have hrec (t : ι) : t ≠ r₀ →
-        ∃ bt : BinTree α, bt.IsPartition (D.cutSet t (D.isTree.parent r₀ t)) ∧
-          ∀ S, bt.IsSubtreeSet S → ∃ u v, D.tree.Adj u v ∧ D.cutSet u v = S := by
-      intro ht
-      induction t using
-        (measure fun t => Fintype.card ι - (D.isTree.pathTo r₀ t).length).wf.induction with
-      | h t ih =>
-        let p := D.isTree.parent r₀ t
-        have htp : D.tree.Adj t p := D.isTree.adj_parent r₀ ht
-        let ch : Finset ι := (D.tree.neighborFinset t).erase p
-        have hp_mem : p ∈ D.tree.neighborFinset t :=
-          (SimpleGraph.mem_neighborFinset _ _ _).mpr htp
-        have hch_card_add : ch.card + 1 = (D.tree.neighborSet t).ncard := by
-          rw [← SimpleGraph.coe_neighborFinset, ncard_coe_finset]
-          exact Finset.card_erase_add_one hp_mem
-        have hch_le : ch.card ≤ 2 := by
-          have := D.degree_le_three t
-          omega
-        have hch_mem {c : ι} : c ∈ ch ↔ D.tree.Adj t c ∧ c ≠ p := by
-          simp [ch, SimpleGraph.mem_neighborFinset, and_comm]
-        have hch_parent {c : ι} (hc : c ∈ ch) : c ≠ r₀ ∧ D.isTree.parent r₀ c = t := by
-          obtain ⟨htc, hcp⟩ := hch_mem.mp hc
-          rcases (D.isTree.adj_iff_parent r₀).mp htc with ⟨_, hpt⟩ | hcr
-          · exact absurd hpt.symm hcp
-          · exact hcr
-        have hch_fuel {c : ι} (hc : c ∈ ch) :
-            Fintype.card ι - (D.isTree.pathTo r₀ c).length <
-              Fintype.card ι - (D.isTree.pathTo r₀ t).length := by
-          obtain ⟨hcr, hpct⟩ := hch_parent hc
-          have hlen := D.isTree.length_pathTo_parent r₀ hcr
-          rw [hpct] at hlen
-          have hnd := (D.isTree.isPath_pathTo r₀ c).support_nodup
-          have hle := hnd.length_le_card
-          rw [SimpleGraph.Walk.length_support] at hle
-          omega
-        have hdecomp := D.isTree.treeSide_eq_insert_biUnion htp
-        have hcut_decomp : D.cutSet t p =
-            {a : α | (D.leaf a).val = t} ∪
-              ⋃ c ∈ ch, D.cutSet c t := by
-          ext a
-          simp only [SubcubicLeafTree.cutSet, mem_ofPred_eq, hdecomp, mem_insert_iff, mem_iUnion,
-            mem_union, hch_mem]
-        have hnotleaf (hpos : 1 ≤ ch.card) : {a : α | (D.leaf a).val = t} = ∅ := by
-          ext a
-          simp only [mem_ofPred_eq, mem_empty_iff_false, iff_false]
-          intro hat
-          have hle1 := (D.leaf a).property
-          rw [hat] at hle1
-          omega
-        interval_cases hcard_ch : ch.card
-        · -- `ch.card = 0`: `t` has degree `1`, so `t` is a leaf.
-          have hdeg1 : (D.tree.neighborSet t).ncard ≤ 1 := by omega
-          let a := D.leaf.symm ⟨t, hdeg1⟩
-          have hch_empty : ch = ∅ := Finset.card_eq_zero.mp hcard_ch
-          have hcut_eq : D.cutSet t p = {a} := by
-            rw [hcut_decomp, hch_empty]
-            ext b
-            simp only [Finset.notMem_empty, iUnion_of_empty, iUnion_empty, union_empty,
-              mem_ofPred_eq, mem_singleton_iff]
-            exact ⟨fun hb => D.leaf.injective (Subtype.ext (hb.trans
-                (congrArg Subtype.val (D.leaf.apply_symm_apply ⟨t, hdeg1⟩)).symm)),
-              by rintro rfl; exact congrArg Subtype.val (D.leaf.apply_symm_apply ⟨t, hdeg1⟩)⟩
-          refine ⟨.leaf a, hcut_eq ▸ isPartition_leaf a, fun S hS => ?_⟩
-          cases hS
-          exact ⟨t, p, htp, by rw [hcut_eq, leafSet_leaf]⟩
-        · -- `ch.card = 1`: pass-through degree-2 node.
-          obtain ⟨c₁, hc₁_eq⟩ := Finset.card_eq_one.mp hcard_ch
-          have hc₁ : c₁ ∈ ch := hc₁_eq ▸ Finset.mem_singleton_self c₁
-          obtain ⟨hc₁r, hpc₁⟩ := hch_parent hc₁
-          obtain ⟨bt, hbt_part, hbt_sub⟩ := ih c₁ (hch_fuel hc₁) hc₁r
-          rw [hpc₁] at hbt_part
-          have hcut_eq : D.cutSet t p = D.cutSet c₁ t := by
-            rw [hcut_decomp, hnotleaf (by omega), empty_union, hc₁_eq]
-            simp
-          exact ⟨bt, hcut_eq ▸ hbt_part, hbt_sub⟩
-        · -- `ch.card = 2`: binary split into two disjoint child subtrees.
-          obtain ⟨c₁, c₂, hc₁₂, hc_eq⟩ := Finset.card_eq_two.mp hcard_ch
-          have hc₁ : c₁ ∈ ch := by rw [hc_eq]; simp
-          have hc₂ : c₂ ∈ ch := by rw [hc_eq]; simp
-          obtain ⟨hc₁r, hpc₁⟩ := hch_parent hc₁
-          obtain ⟨hc₂r, hpc₂⟩ := hch_parent hc₂
-          obtain ⟨bt₁, hbt₁_part, hbt₁_sub⟩ := ih c₁ (hch_fuel hc₁) hc₁r
-          obtain ⟨bt₂, hbt₂_part, hbt₂_sub⟩ := ih c₂ (hch_fuel hc₂) hc₂r
-          rw [hpc₁] at hbt₁_part
-          rw [hpc₂] at hbt₂_part
-          have hdisj_side := D.isTree.disjoint_treeSide_of_adj (hch_mem.mp hc₁).1
-            (hch_mem.mp hc₂).1 hc₁₂
-          have hdisj : Disjoint (D.cutSet c₁ t) (D.cutSet c₂ t) :=
-            Set.disjoint_left.mpr fun a ha₁ ha₂ => Set.disjoint_left.mp hdisj_side ha₁ ha₂
-          have hcut_eq : D.cutSet t p = D.cutSet c₁ t ∪ D.cutSet c₂ t := by
-            rw [hcut_decomp, hnotleaf (by omega), empty_union, hc_eq]
-            simp
-          refine ⟨.node bt₁ bt₂, hcut_eq ▸ isPartition_node hbt₁_part hbt₂_part hdisj,
-            fun S hS => ?_⟩
-          cases hS with
-          | here _ =>
-            rw [leafSet_node, hbt₁_part.2, hbt₂_part.2, ← hcut_eq]
-            exact ⟨t, p, htp, rfl⟩
-          | left hs => exact hbt₁_sub S hs
-          | right hs => exact hbt₂_sub S hs
-    -- Combine `{a₀}` at `r₀` with `c₀`.
-    have hc₀_ne : c₀ ≠ r₀ := hc₀_adj.ne'
-    have hpc₀ : D.isTree.parent r₀ c₀ = r₀ :=
-      (((D.isTree.adj_iff_parent r₀).mp hc₀_adj).resolve_left fun h => h.1 rfl).2
-    obtain ⟨bt₀, hbt₀_part, hbt₀_sub⟩ := hrec c₀ hc₀_ne
-    rw [hpc₀] at hbt₀_part
-    have hr₀_side : D.isTree.treeSide r₀ c₀ = {r₀} := by
-      rw [D.isTree.treeSide_eq_insert_biUnion hc₀_adj]
-      have hemp : {c : ι | D.tree.Adj r₀ c ∧ c ≠ c₀} = ∅ := by
-        ext c
-        simp only [mem_ofPred_eq, mem_empty_iff_false, iff_false, not_and]
-        exact fun hrc hne => hne (hc₀_uniq c hrc)
-      simp [hemp]
-    have hcut_r₀ : D.cutSet r₀ c₀ = {a₀} := by
-      ext a
-      simp only [SubcubicLeafTree.cutSet, hr₀_side, mem_ofPred_eq, mem_singleton_iff]
-      exact ⟨fun h => D.leaf.injective (Subtype.ext h),
-        fun h => congrArg (fun x => (D.leaf x).val) h⟩
-    have hcut_c₀ : D.cutSet c₀ r₀ = ({a₀} : Set α)ᶜ := by
-      rw [D.cutSet_compl_of_adj hc₀_adj, hcut_r₀]
-    rw [hcut_c₀] at hbt₀_part
-    have hdisj : Disjoint ({a₀} : Set α) ({a₀} : Set α)ᶜ := disjoint_compl_right
-    have hunion : ({a₀} : Set α) ∪ ({a₀} : Set α)ᶜ = Set.univ := union_compl_self _
-    refine ⟨.node (.leaf a₀) bt₀, hunion ▸ isPartition_node (isPartition_leaf a₀) hbt₀_part hdisj,
-      fun S hS => ?_⟩
+  -- `Good X`: some `BinTree` partitions `X`, and its subtree sets other than `X` are edge cuts.
+  let Good (X : Set α) : Prop := ∃ t : BinTree α, t.IsPartition X ∧
+    ∀ S, t.IsSubtreeSet S → S = X ∨ ∃ u v, D.tree.Adj u v ∧ D.cutSet u v = S
+  have hleaf (a : α) : Good {a} :=
+    ⟨.leaf a, isPartition_leaf a, fun S hS => by cases hS; exact .inl (leafSet_leaf a)⟩
+  -- Two disjoint edge cuts with `Good` trees combine under a new root.
+  have hjoin {u₁ v₁ u₂ v₂ : ι} (h₁ : D.tree.Adj u₁ v₁) (h₂ : D.tree.Adj u₂ v₂)
+      (hd : Disjoint (D.cutSet u₁ v₁) (D.cutSet u₂ v₂)) (g₁ : Good (D.cutSet u₁ v₁))
+      (g₂ : Good (D.cutSet u₂ v₂)) : Good (D.cutSet u₁ v₁ ∪ D.cutSet u₂ v₂) := by
+    obtain ⟨l, hl, hlS⟩ := g₁
+    obtain ⟨r, hr, hrS⟩ := g₂
+    refine ⟨.node l r, isPartition_node hl hr hd, fun S hS => ?_⟩
     cases hS with
-    | here _ =>
-      left
-      rw [leafSet_node, leafSet_leaf, hbt₀_part.2, hunion]
-    | left hs =>
-      cases hs
-      exact Or.inr ⟨r₀, c₀, hc₀_adj, by rw [hcut_r₀, leafSet_leaf]⟩
-    | right hs =>
-      exact Or.inr (hbt₀_sub S hs)
+    | here _ => exact .inl (by rw [leafSet_node, hl.2, hr.2])
+    | left hs => exact .inr ((hlS S hs).elim (fun h => ⟨u₁, v₁, h₁, h.symm⟩) id)
+    | right hs => exact .inr ((hrS S hs).elim (fun h => ⟨u₂, v₂, h₂, h.symm⟩) id)
+  -- Every edge cut is `Good`, by induction on the size of its tree side.
+  have hcut (q : ι × ι) (hq : D.tree.Adj q.1 q.2) : Good (D.cutSet q.1 q.2) := by
+    induction q using (measure fun q : ι × ι => (D.isTree.treeSide q.1 q.2).ncard).wf.induction
+      with | h q ih =>
+    obtain ⟨t, p⟩ := q
+    -- The children of `t` away from `p`; each has a strictly smaller side.
+    let ch : Set ι := {c | D.tree.Adj t c ∧ c ≠ p}
+    have hdeg : ch.ncard + 1 = (D.tree.neighborSet t).ncard :=
+      ncard_sdiff_singleton_add_one (s := D.tree.neighborSet t) hq
+    have hch {c : ι} (hc : c ∈ ch) : Good (D.cutSet c t) :=
+      ih (c, t) (ncard_lt_ncard (D.isTree.treeSide_ssubset_of_adj hq hc.1 hc.2)) hc.1.symm
+    have hcut_eq : D.cutSet t p = {a | (D.leaf a).val = t} ∪ ⋃ c ∈ ch, D.cutSet c t := by
+      ext a
+      simp only [SubcubicLeafTree.cutSet, mem_ofPred_eq, D.isTree.treeSide_eq_insert_biUnion hq,
+        mem_insert_iff, mem_iUnion, mem_union, ch]
+    -- An inner node carries no label.
+    have hinner (hpos : 1 ≤ ch.ncard) : {a : α | (D.leaf a).val = t} = ∅ :=
+      eq_empty_of_forall_notMem fun a hat => by
+        have := (D.leaf a).property
+        rw [hat] at this
+        omega
+    have : ch.ncard ≤ 2 := by have := D.degree_le_three t; omega
+    interval_cases hn : ch.ncard
+    · -- No children: `t` is the leaf labelled `D.leaf.symm ⟨t, _⟩`.
+      have hdeg1 : (D.tree.neighborSet t).ncard ≤ 1 := by omega
+      convert hleaf (D.leaf.symm ⟨t, hdeg1⟩)
+      rw [hcut_eq, (ncard_eq_zero).1 hn]
+      ext b
+      simp [Equiv.eq_symm_apply, Subtype.ext_iff]
+    · -- One child: pass through.
+      obtain ⟨c, hc⟩ := ncard_eq_one.1 hn
+      rw [hcut_eq, hinner (by omega), hc]
+      simpa using hch (hc ▸ rfl)
+    · -- Two children: join their trees.
+      obtain ⟨c₁, c₂, hne, hc⟩ := ncard_eq_two.1 hn
+      have h₁ : c₁ ∈ ch := hc ▸ Or.inl rfl
+      have h₂ : c₂ ∈ ch := hc ▸ Or.inr rfl
+      rw [hcut_eq, hinner (by omega), hc, empty_union, biUnion_pair]
+      exact hjoin h₁.1.symm h₂.1.symm
+        ((D.isTree.disjoint_treeSide_of_adj h₁.1 h₂.1 hne).preimage _) (hch h₁) (hch h₂)
+  by_cases he : ∃ u v, D.tree.Adj u v
+  · -- Join the two sides of any edge.
+    obtain ⟨u, v, huv⟩ := he
+    have := hjoin huv huv.symm (D.cutSet_compl_of_adj huv ▸ disjoint_compl_right)
+      (hcut (u, v) huv) (hcut (v, u) huv.symm)
+    rwa [D.cutSet_compl_of_adj huv, union_compl_self] at this
+  · -- Without edges the connected tree has one node, so `α` is a singleton.
+    have : Subsingleton α := ⟨fun a b => D.leaf.injective <| Subtype.ext <| by_contra fun hne =>
+      he ⟨_, _, SimpleGraph.Walk.adj_snd (SimpleGraph.Walk.not_nil_of_ne
+        (p := D.isTree.pathTo (D.leaf b).val (D.leaf a).val) hne)⟩⟩
+    obtain ⟨a⟩ := ‹Nonempty α›
+    rw [subsingleton_of_subsingleton.eq_singleton_of_mem (mem_univ a)]
+    exact hleaf a
 
 end BinTree
 

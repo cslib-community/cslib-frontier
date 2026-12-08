@@ -36,7 +36,7 @@ theorem fixedEncaps_ppt : IsPPTOn (encProd encUnary encBits) (encProd encBits en
 
 theorem identityDecaps_polyTime : ComputableInPolyTime
     (fun p : ℕ × List Bool × List Bool => identityDecaps p.1 p.2.1 p.2.2)
-    (encProd encUnary (encProd encBits encBits)) (encOption encBits) := by
+    (encProd encUnary (encProd encBits encBits)) (encSilentOption encBits) := by
   unfold identityDecaps
   fun_prop
 
@@ -175,7 +175,7 @@ example (bit : Bool) : ProbComp.eval (echoCipher.ccaOneTimeGame
   · intro k hk msg hmsg ct hct
     exact (echoCipher_ctLen 0 k hk msg hmsg ct hct).le
   · intro k _ ct
-    simp [echoCipher, encOption_some, encBits_apply]
+    simp [echoCipher, encSilentOption_some, encBits_apply]
 
 /-- Reject a noncanonical alias with a nonempty KEM projection before making an external call. -/
 example : hybridDEMHandler echoCipher (fun _ _ => true)
@@ -220,7 +220,7 @@ example (E : SymmetricCipher) (n : ℕ) (k ctK sk msg ct : List Bool)
     (hc : ct ∈ (ProbComp.eval (E.encrypt n k msg)).support) :
     hybridDecrypt (fun _ _ => true) (fun _ _ q => if q == ctK then some k else none)
       E.decrypt n sk (encProd encBits encBits (ctK, ct)) = some msg := by
-  rw [hybridDecrypt_encPair]
+  rw [hybridDecrypt_encProd]
   simpa using E.decrypt_encrypt n k hk msg hm ct hc
 
 end CslibFrontierTests.Crypto.HybridDEMCCA

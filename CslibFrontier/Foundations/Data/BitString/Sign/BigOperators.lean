@@ -12,6 +12,7 @@ public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Algebra.Ring.BooleanRing
 public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Foundations.Data.Hamming
+import Mathlib.Algebra.BigOperators.GroupWithZero.Finset
 import Mathlib.Algebra.BigOperators.Ring.Finset
 
 /-!
@@ -26,15 +27,26 @@ the positions where they agree minus those where they differ. It is
 `2 #{x | f x = g x} - |X|` (`BitString.sum_signVal_mul_signVal_eq_two_mul_card_sub`) and
 `|X| - 2 d(f, g)` for the Hamming distance `d` (`BitString.sum_signVal_mul_signVal_eq_card_sub`)
 [O'Donnell, Section 1.4][ODonnell2014]. So `f` agrees with `g` on at least a `1 / 2 + ε` fraction
-of the positions exactly when their correlation is at least `2 ε |X|`.
+of the positions exactly when their correlation is at least `2 ε |X|`. Its exact integer counterpart
+is `BitString.signInner`.
+
+## Main definitions
+
+* `Cslib.BitString.signInner`: integer `±1` inner product of two words `f g : X → Bool`.
 
 ## Main results
 
 * `Cslib.BitString.signVal_sum`: the sign of a sum of bits is the product of their signs.
 * `Cslib.BitString.bitVal_prod`: the value of a product of bits is the product of their values.
+* `Cslib.BitString.bitVal_decide_exists_mem`: a finite OR is the complement of the product of
+  the complemented indicators.
 * `Cslib.BitString.sum_signVal_mul_signVal_eq_two_mul_card_sub`,
   `Cslib.BitString.sum_signVal_mul_signVal_eq_card_sub`: the sign correlation of two words by
   agreements and by Hamming distance.
+* `Cslib.BitString.signInner_cast_eq_sum_signVal`,
+  `Cslib.BitString.signInner_eq_card_sub_two_mul_hammingDist`, `Cslib.BitString.signInner_comm`,
+  `Cslib.BitString.signInner_not_left`: real cast, Hamming distance identity, symmetry, and
+  negation of `signInner`.
 
 ## References
 
@@ -47,6 +59,17 @@ namespace Cslib.BitString
 
 open Finset
 
+/-- The indicator that some `a ∈ s` satisfies `p` is one minus the product of the indicators
+of failure. -/
+theorem bitVal_decide_exists_mem {α R : Type*} [CommRing R] (s : Finset α) (p : α → Prop)
+    [DecidablePred p] :
+    bitVal R (decide (∃ a ∈ s, p a)) = 1 - ∏ a ∈ s, (1 - bitVal R (decide (p a))) := by
+  simp only [← bitVal_not]
+  simp only [bitVal, Bool.not_eq_true', decide_eq_false_iff_not, Finset.prod_boole,
+    decide_eq_true_eq]
+  simp only [← not_and, ← not_exists, ite_not]
+  split <;> simp
+
 /-- The sign of a sum in the two-element Boolean ring is the product of the signs. -/
 theorem signVal_sum {α : Type*} (s : Finset α) (f : α → Bool) :
     signVal (∑ a ∈ s, f a) = ∏ a ∈ s, signVal (f a) := by
@@ -55,9 +78,9 @@ theorem signVal_sum {α : Type*} (s : Finset α) (f : α → Bool) :
   | empty => rw [sum_empty, prod_empty]; rfl
   | insert a s ha ih => rw [sum_insert ha, prod_insert ha, Bool.add_eq_xor, signVal_xor, ih]
 
-/-- Reading a product of bits as a real number gives the product of the readings. -/
-theorem bitVal_prod {α : Type*} (s : Finset α) (f : α → Bool) :
-    bitVal ℝ (∏ a ∈ s, f a) = ∏ a ∈ s, bitVal ℝ (f a) := by
+/-- Reading a product of bits in a commutative monoid with zero preserves the product. -/
+theorem bitVal_prod {α R : Type*} [CommMonoidWithZero R] (s : Finset α) (f : α → Bool) :
+    bitVal R (∏ a ∈ s, f a) = ∏ a ∈ s, bitVal R (f a) := by
   classical
   induction s using Finset.induction_on with
   | empty => rw [prod_empty, prod_empty]; rfl
@@ -84,5 +107,40 @@ theorem sum_signVal_mul_signVal_eq_card_sub (f g : X → Bool) :
   rw [sum_signVal_mul_signVal_eq_two_mul_card_sub, ← card_filter_eq_add_hammingDist f g]
   push_cast
   ring
+
+/-- The integer `±1` inner product `∑ x, (if f x then 1 else -1) * (if g x then 1 else -1)` of two
+Boolean words `f g : X → Bool`. -/
+@[expose] def signInner (f g : X → Bool) : ℤ :=
+  ∑ x, (if f x then (1 : ℤ) else -1) * (if g x then 1 else -1)
+
+/-- Casting `signInner` to `ℝ` equals the real sign correlation `∑ x, signVal (f x) * signVal (g x)`
+(the two sign flips cancel pairwise). -/
+theorem signInner_cast_eq_sum_signVal (f g : X → Bool) :
+    (signInner f g : ℝ) = ∑ x, signVal (f x) * signVal (g x) := by
+  unfold signInner
+  push_cast
+  refine sum_congr rfl fun x _ => ?_
+  cases f x <;> cases g x <;> simp
+
+/-- Exact integer identity relating `signInner` and `hammingDist`:
+`signInner f g = |X| - 2 * hammingDist f g`. -/
+theorem signInner_eq_card_sub_two_mul_hammingDist (f g : X → Bool) :
+    signInner f g = Fintype.card X - 2 * hammingDist f g := by
+  have h : (signInner f g : ℝ) = Fintype.card X - 2 * hammingDist f g :=
+    (signInner_cast_eq_sum_signVal f g).trans (sum_signVal_mul_signVal_eq_card_sub f g)
+  exact_mod_cast h
+
+/-- Symmetry of the integer `±1` inner product. -/
+theorem signInner_comm (f g : X → Bool) : signInner f g = signInner g f := by
+  unfold signInner
+  exact sum_congr rfl fun _ _ => mul_comm _ _
+
+/-- Bitwise negation negates the integer `±1` inner product. -/
+theorem signInner_not_left (f g : X → Bool) :
+    signInner (fun x => !f x) g = -signInner f g := by
+  unfold signInner
+  rw [← sum_neg_distrib]
+  refine sum_congr rfl fun x _ => ?_
+  cases hf : f x <;> cases g x <;> simp [hf]
 
 end Cslib.BitString

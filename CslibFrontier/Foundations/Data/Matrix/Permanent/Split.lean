@@ -123,108 +123,100 @@ theorem permOn_empty_left (M : Matrix V V R) (T : Finset V) :
     obtain ⟨i, hi, -⟩ := (mem_bijOn.1 hf).2.2.1 t ht
     exact absurd hi (notMem_empty i)
 
-/-- Restrict a function to `X`: equal to `f` on `X`, the identity elsewhere. -/
-private def restrictTo (X : Finset V) (f : V → V) : V → V :=
-  fun i => if i ∈ X then f i else i
-
-/-- Glue two functions along `X`. -/
-private def glue (X : Finset V) (f₁ f₂ : V → V) : V → V :=
-  fun i => if i ∈ X then f₁ i else f₂ i
+/-- **Laplace expansion of the permanent sum** along a row `i ∈ S`. -/
+theorem permOn_laplace (M : Matrix V V R) {S : Finset V} {i : V} (hi : i ∈ S) (T : Finset V) :
+    permOn M S T = ∑ j ∈ T, M i j * permOn M (S.erase i) (T.erase j) := by
+  simp_rw [permOn, mul_sum]
+  rw [← sum_sigma (s := T) (t := fun j => bijOn (S.erase i) (T.erase j))
+    (f := fun x => M i x.1 * ∏ k ∈ S.erase i, M k (x.2 k))]
+  symm
+  refine sum_nbij' (fun x => Function.update x.2 i x.1) (fun f => ⟨f i, Function.update f i i⟩)
+    ?_ ?_ ?_ (fun _ _ => by simp) ?_
+  · rintro ⟨j, g⟩ hx
+    simp only [mem_sigma, mem_bijOn] at hx ⊢
+    obtain ⟨hj, hm, hinj, hsurj, hout⟩ := hx
+    refine ⟨fun k hk => ?_, fun k₁ hk₁ k₂ hk₂ he => ?_, fun t ht => ?_, fun k hk => ?_⟩
+    · by_cases hki : k = i
+      · subst hki; simpa using hj
+      · simpa [Function.update_of_ne hki] using erase_subset j T (hm k (mem_erase.2 ⟨hki, hk⟩))
+    · by_cases h1 : k₁ = i <;> by_cases h2 : k₂ = i
+      · exact h1.trans h2.symm
+      · subst h1; simp only [Function.update_self, Function.update_of_ne h2] at he
+        exact absurd he.symm (mem_erase.1 (hm k₂ (mem_erase.2 ⟨h2, hk₂⟩))).1
+      · subst h2; simp only [Function.update_self, Function.update_of_ne h1] at he
+        exact absurd he (mem_erase.1 (hm k₁ (mem_erase.2 ⟨h1, hk₁⟩))).1
+      · simp only [Function.update_of_ne h1, Function.update_of_ne h2] at he
+        exact hinj k₁ (mem_erase.2 ⟨h1, hk₁⟩) k₂ (mem_erase.2 ⟨h2, hk₂⟩) he
+    · by_cases htj : t = j
+      · exact ⟨i, hi, by simp [htj]⟩
+      · obtain ⟨k, hk, rfl⟩ := hsurj t (mem_erase.2 ⟨htj, ht⟩)
+        exact ⟨k, erase_subset i S hk, Function.update_of_ne (mem_erase.1 hk).1 _ _⟩
+    · rw [Function.update_of_ne (show k ≠ i from fun h => hk (h ▸ hi))]
+      exact hout k fun h => hk (erase_subset i S h)
+  · intro f hf
+    simp only [mem_sigma, mem_bijOn] at hf ⊢
+    obtain ⟨hm, hinj, hsurj, hout⟩ := hf
+    refine ⟨hm i hi, fun k hk => ?_, fun k₁ hk₁ k₂ hk₂ he => ?_, fun t ht => ?_, fun k hk => ?_⟩
+    · rw [Function.update_of_ne (mem_erase.1 hk).1]
+      exact mem_erase.2 ⟨fun h => (mem_erase.1 hk).1 (hinj k (erase_subset i S hk) i hi h),
+        hm k (erase_subset i S hk)⟩
+    · rw [Function.update_of_ne (mem_erase.1 hk₁).1,
+        Function.update_of_ne (mem_erase.1 hk₂).1] at he
+      exact hinj k₁ (erase_subset i S hk₁) k₂ (erase_subset i S hk₂) he
+    · obtain ⟨k, hk, rfl⟩ := hsurj t (erase_subset _ T ht)
+      have hki : k ≠ i := fun h => (mem_erase.1 ht).1 (h ▸ rfl)
+      exact ⟨k, mem_erase.2 ⟨hki, hk⟩, Function.update_of_ne hki _ _⟩
+    · by_cases hki : k = i
+      · simp [hki]
+      · rw [Function.update_of_ne hki]
+        exact hout k fun h => hk (mem_erase.2 ⟨hki, h⟩)
+  · rintro ⟨j, g⟩ hx
+    simp only [mem_sigma, mem_bijOn] at hx
+    refine Sigma.ext (by simp) (heq_of_eq ?_)
+    simp [Function.update_idem, hx.2.2.2.2 i (notMem_erase i S)]
+  · rintro ⟨j, g⟩ -
+    rw [← mul_prod_erase S _ hi, Function.update_self]
+    exact congrArg _ (prod_congr rfl fun k hk => by rw [Function.update_of_ne (mem_erase.1 hk).1])
 
 /-- **Generalized Laplace expansion** along a set `S' ⊆ S` of rows. -/
 theorem permOn_split (M : Matrix V V R) {S S' : Finset V} (hS' : S' ⊆ S) (T : Finset V) :
     permOn M S T =
       ∑ T' ∈ T.powerset, permOn M S' T' * permOn M (S \ S') (T \ T') := by
-  have hR : ∑ T' ∈ T.powerset, permOn M S' T' * permOn M (S \ S') (T \ T') =
-      ∑ x ∈ T.powerset.sigma fun T' => bijOn S' T' ×ˢ bijOn (S \ S') (T \ T'),
-        (∏ i ∈ S', M i (x.2.1 i)) * ∏ i ∈ S \ S', M i (x.2.2 i) := by
-    rw [sum_sigma]
-    refine sum_congr rfl fun T' _ => ?_
-    rw [permOn, permOn, sum_mul_sum, sum_product]
-  rw [hR, permOn]
-  symm
-  refine Finset.sum_bij' (fun x _ => glue S' x.2.1 x.2.2)
-    (fun f _ => ⟨S'.image f, restrictTo S' f, restrictTo (S \ S') f⟩) ?_ ?_ ?_ ?_ ?_
-  · rintro ⟨T', f₁, f₂⟩ hx
-    simp only [mem_sigma, mem_powerset, mem_product, mem_bijOn] at hx
-    obtain ⟨hT', ⟨h₁m, h₁i, h₁s, h₁o⟩, ⟨h₂m, h₂i, h₂s, h₂o⟩⟩ := hx
-    refine mem_bijOn.2 ⟨fun i hi => ?_, fun i hi j hj h => ?_, fun t ht => ?_, fun i hi => ?_⟩
-    · simp only [glue]
-      split_ifs with h
-      · exact hT' (h₁m i h)
-      · exact (mem_sdiff.1 (h₂m i (mem_sdiff.2 ⟨hi, h⟩))).1
-    · simp only [glue] at h
-      by_cases hi' : i ∈ S' <;> by_cases hj' : j ∈ S' <;> simp only [hi', hj', ite_true,
-        ite_false] at h
-      · exact h₁i i hi' j hj' h
-      · exact absurd (h ▸ h₁m i hi') (mem_sdiff.1 (h₂m j (mem_sdiff.2 ⟨hj, hj'⟩))).2
-      · exact absurd (h ▸ h₁m j hj') (mem_sdiff.1 (h₂m i (mem_sdiff.2 ⟨hi, hi'⟩))).2
-      · exact h₂i i (mem_sdiff.2 ⟨hi, hi'⟩) j (mem_sdiff.2 ⟨hj, hj'⟩) h
-    · by_cases htT : t ∈ T'
-      · obtain ⟨i, hi, rfl⟩ := h₁s t htT
-        exact ⟨i, hS' hi, by simp [glue, hi]⟩
-      · obtain ⟨i, hi, rfl⟩ := h₂s _ (mem_sdiff.2 ⟨ht, htT⟩)
-        exact ⟨i, (mem_sdiff.1 hi).1, by simp [glue, (mem_sdiff.1 hi).2]⟩
-    · have hi' : i ∉ S' := fun h => hi (hS' h)
-      simp only [glue, hi', ite_false]
-      exact h₂o i fun h => hi (mem_sdiff.1 h).1
-  · intro f hf
-    obtain ⟨hm, hi, hs, ho⟩ := mem_bijOn.1 hf
-    simp only [mem_sigma, mem_powerset, mem_product, mem_bijOn, restrictTo]
-    refine ⟨fun t ht => ?_, ⟨fun i hi' => ?_, fun i hi' j hj' h => ?_, fun t ht => ?_,
-      fun i hi' => ?_⟩, ⟨fun i hi' => ?_, fun i hi' j hj' h => ?_, fun t ht => ?_,
-      fun i hi' => ?_⟩⟩
-    · obtain ⟨i, hi', rfl⟩ := mem_image.1 ht
-      exact hm i (hS' hi')
-    · simp only [hi', ite_true]; exact mem_image_of_mem f hi'
-    · simp only [hi', hj', ite_true] at h; exact hi i (hS' hi') j (hS' hj') h
-    · obtain ⟨i, hi', rfl⟩ := mem_image.1 ht
-      exact ⟨i, hi', by simp [hi']⟩
-    · simp [hi']
-    · simp only [hi', ite_true]
-      refine mem_sdiff.2 ⟨hm i (mem_sdiff.1 hi').1, fun h => ?_⟩
-      obtain ⟨j, hj, hji⟩ := mem_image.1 h
-      exact (mem_sdiff.1 hi').2 (hi j (hS' hj) i (mem_sdiff.1 hi').1 hji ▸ hj)
-    · simp only [hi', hj', ite_true] at h
-      exact hi i (mem_sdiff.1 hi').1 j (mem_sdiff.1 hj').1 h
-    · obtain ⟨i, hi', rfl⟩ := hs t (mem_sdiff.1 ht).1
-      refine ⟨i, mem_sdiff.2 ⟨hi', fun h => (mem_sdiff.1 ht).2 (mem_image_of_mem f h)⟩, ?_⟩
-      simp [mem_sdiff.2 ⟨hi', fun h => (mem_sdiff.1 ht).2 (mem_image_of_mem f h)⟩]
-    · simp [hi']
-  · rintro ⟨T', f₁, f₂⟩ hx
-    simp only [mem_sigma, mem_powerset, mem_product, mem_bijOn] at hx
-    obtain ⟨hT', ⟨h₁m, h₁i, h₁s, h₁o⟩, ⟨h₂m, h₂i, h₂s, h₂o⟩⟩ := hx
-    have himg : S'.image (glue S' f₁ f₂) = T' := by
-      ext t
-      simp only [mem_image, glue]
-      refine ⟨?_, fun ht => ?_⟩
-      · rintro ⟨i, hi, rfl⟩
-        simpa only [hi, ite_true] using h₁m i hi
-      · obtain ⟨i, hi, rfl⟩ := h₁s t ht
-        exact ⟨i, hi, by simp [hi]⟩
-    simp only [Sigma.mk.injEq, himg, true_and]
-    refine heq_of_eq (Prod.ext (funext fun i => ?_) (funext fun i => ?_))
-    · simp only [restrictTo, glue]
-      split_ifs with h
-      · rfl
-      · exact (h₁o i h).symm
-    · simp only [restrictTo, glue]
-      by_cases h : i ∈ S'
-      · simpa [h] using (h₂o i fun h' => (mem_sdiff.1 h').2 h).symm
-      · by_cases h' : i ∈ S
-        · simp [h, h']
-        · simpa [h, h'] using (h₂o i fun h'' => h' (mem_sdiff.1 h'').1).symm
-  · intro f hf
-    obtain ⟨-, -, -, ho⟩ := mem_bijOn.1 hf
-    funext i
-    by_cases h : i ∈ S'
-    · simp [glue, restrictTo, h]
-    · by_cases h' : i ∈ S <;> simp [glue, restrictTo, h, h', ho i]
-  · rintro ⟨T', f₁, f₂⟩ -
-    rw [← prod_sdiff hS', mul_comm]
-    congr 1
-    · exact prod_congr rfl fun i hi => by simp [glue, (mem_sdiff.1 hi).2]
-    · exact prod_congr rfl fun i hi => by simp [glue, hi]
+  induction S' using Finset.induction_on generalizing S T with
+  | empty =>
+    rw [sum_eq_single_of_mem ∅ (empty_mem_powerset T) fun T' _ hT' => by
+      simp [permOn_empty_left, hT']]
+    simp [permOn_empty_left]
+  | @insert a S' ha ih =>
+    have haS : a ∈ S := hS' (mem_insert_self a S')
+    have hS'sub : S' ⊆ S.erase a := subset_erase.2 ⟨(subset_insert a S').trans hS', ha⟩
+    have hsdiff : S \ insert a S' = S.erase a \ S' := by
+      ext x; simp only [mem_sdiff, mem_insert, mem_erase, not_or]; tauto
+    rw [permOn_laplace M haS T, hsdiff]
+    simp_rw [ih hS'sub, mul_sum, permOn_laplace M (mem_insert_self a S'), erase_insert ha, sum_mul]
+    rw [← sum_sigma (s := T) (t := fun j => (T.erase j).powerset)
+        (f := fun x => M a x.1 * (M.permOn S' x.2 * M.permOn (S.erase a \ S') (T.erase x.1 \ x.2))),
+      ← sum_sigma (s := T.powerset) (t := fun T' => T')
+        (f := fun y => M a y.2 * M.permOn S' (y.1.erase y.2) * M.permOn (S.erase a \ S') (T \ y.1))]
+    refine sum_nbij' (fun x => ⟨insert x.1 x.2, x.1⟩) (fun y => ⟨y.2, y.1.erase y.2⟩)
+      ?_ ?_ ?_ ?_ ?_
+    · rintro ⟨j, U⟩ hx
+      simp only [mem_sigma, mem_powerset] at hx ⊢
+      exact ⟨insert_subset hx.1 (hx.2.trans (erase_subset j T)), mem_insert_self j U⟩
+    · rintro ⟨T', j⟩ hy
+      simp only [mem_sigma, mem_powerset] at hy ⊢
+      exact ⟨hy.1 hy.2, erase_subset_erase j hy.1⟩
+    · rintro ⟨j, U⟩ hx
+      simp only [mem_sigma, mem_powerset] at hx
+      exact Sigma.ext rfl (heq_of_eq (erase_insert fun h => notMem_erase j T (hx.2 h)))
+    · rintro ⟨T', j⟩ hy
+      simp only [mem_sigma] at hy
+      exact Sigma.ext (insert_erase hy.2) (heq_of_eq rfl)
+    · rintro ⟨j, U⟩ hx
+      simp only [mem_sigma, mem_powerset] at hx
+      have hTU : T.erase j \ U = T \ insert j U := by
+        ext x; simp only [mem_sdiff, mem_insert, mem_erase, not_or]; tauto
+      rw [erase_insert fun h => notMem_erase j T (hx.2 h), hTU, mul_assoc]
 
 open Classical in
 /-- **The permanent sum of a sum of two matrices**: choose the rows `S'` taken from `A`, the
@@ -234,8 +226,7 @@ theorem permOn_add (A C : Matrix V V R) (S T : Finset V) :
       ∑ S' ∈ S.powerset, ∑ T' ∈ T.powerset, permOn A S' T' * permOn C (S \ S') (T \ T') := by
   have hexp : permOn (A + C) S T = ∑ S' ∈ S.powerset,
       permOn (Matrix.of fun i j => if i ∈ S' then A i j else C i j) S T := by
-    rw [permOn]
-    simp only [Matrix.add_apply, prod_add, permOn, of_apply]
+    simp only [permOn, Matrix.add_apply, prod_add, of_apply]
     rw [sum_comm]
     refine sum_congr rfl fun S' hS' => sum_congr rfl fun f _ => ?_
     rw [← prod_sdiff (mem_powerset.1 hS'), mul_comm]
@@ -252,47 +243,16 @@ theorem permOn_add (A C : Matrix V V R) (S T : Finset V) :
 
 /-- The permanent sum from one row to one column is the entry. -/
 theorem permOn_singleton (M : Matrix V V R) (i j : V) : permOn M {i} {j} = M i j := by
-  rw [permOn]
-  have : bijOn ({i} : Finset V) {j} = {Function.update id i j} := by
-    ext f
-    simp only [mem_bijOn, mem_singleton, forall_eq, exists_eq_left]
-    constructor
-    · rintro ⟨h1, -, -, h4⟩
-      funext k
-      by_cases hk : k = i
-      · subst hk; simp [h1]
-      · simp [Function.update, hk, h4 k hk]
-    · rintro rfl
-      exact ⟨by simp, by simp, by simp, fun k hk => by simp [Function.update, hk]⟩
-  rw [this, sum_singleton, prod_singleton, Function.update_self]
+  rw [permOn_laplace M (mem_singleton_self i)]
+  simp [permOn_empty_left]
 
 /-- The permanent sum from one row to a set of columns that is not a singleton vanishes. -/
 theorem permOn_singleton_left_eq_zero (M : Matrix V V R) (i : V) {T : Finset V}
     (hT : ∀ j, T ≠ {j}) : permOn M {i} T = 0 := by
-  rw [permOn]
-  refine sum_eq_zero fun f hf => absurd ?_ (hT (f i))
-  obtain ⟨hm, -, hs, -⟩ := mem_bijOn.1 hf
-  ext t
-  simp only [mem_singleton]
-  refine ⟨fun ht => ?_, fun ht => ht ▸ hm i (mem_singleton_self i)⟩
-  obtain ⟨k, hk, rfl⟩ := hs t ht
-  rw [mem_singleton.1 hk]
-
-/-- **Laplace expansion of the permanent sum** along a row `i ∈ S`. -/
-theorem permOn_laplace (M : Matrix V V R) {S : Finset V} {i : V} (hi : i ∈ S) (T : Finset V) :
-    permOn M S T = ∑ j ∈ T, M i j * permOn M (S.erase i) (T.erase j) := by
-  rw [permOn_split M (singleton_subset_iff.2 hi) T]
-  have hsub : T.image (fun j => ({j} : Finset V)) ⊆ T.powerset := fun T' hT' => by
-    obtain ⟨j, hj, rfl⟩ := mem_image.1 hT'
-    exact mem_powerset.2 (singleton_subset_iff.2 hj)
-  rw [← sum_subset hsub ?zero, sum_image fun _ _ _ _ h => singleton_injective h]
-  · refine sum_congr rfl fun j _ => ?_
-    rw [permOn_singleton, sdiff_singleton_eq_erase, sdiff_singleton_eq_erase]
-  case zero =>
-    intro T' hT' hn
-    rw [permOn_singleton_left_eq_zero M i fun j hj => hn (mem_image.2 ⟨j, ?_, hj.symm⟩),
-      zero_mul]
-    exact singleton_subset_iff.1 (hj ▸ mem_powerset.1 hT')
+  rw [permOn_laplace M (mem_singleton_self i)]
+  refine sum_eq_zero fun j hj => ?_
+  have hne : T.erase j ≠ ∅ := fun h => hT j (by rw [← insert_erase hj, h]; rfl)
+  simp [permOn_empty_left, hne]
 
 /-- The permanent sum between all rows and all columns, with each row `i` matched to `σ i`. -/
 theorem permOn_univ_eq_sum (M : Matrix V V R) :
@@ -304,69 +264,13 @@ theorem permOn_univ_eq_sum (M : Matrix V V R) :
 theorem permOn_map_map {U : Type*} [Fintype U] [DecidableEq U] (M : Matrix V V R) (g h : U ↪ V)
     (S T : Finset U) :
     permOn M (S.map g) (T.map h) = permOn (of fun x y => M (g x) (h y)) S T := by
-  classical
-  -- `lift f` extends `f` to `V`, conjugated by the embeddings; `unlift f'` reverses it.
-  let lift : (U → U) → V → V := fun f =>
-    Function.extend g (fun x => if x ∈ S then h (f x) else g x) id
-  let unlift : (V → V) → U → U := fun f' x =>
-    if x ∈ S then Function.extend h id (fun _ => x) (f' (g x)) else x
-  have lift_g (f : U → U) (x : U) : lift f (g x) = if x ∈ S then h (f x) else g x :=
-    g.injective.extend_apply _ _ x
-  have lift_out (f : U → U) (y : V) (hy : y ∉ S.map g) : lift f y = y := by
-    by_cases hr : ∃ x, g x = y
-    · obtain ⟨x, rfl⟩ := hr
-      rw [lift_g, ite_eq_right fun hx => hy (mem_map_of_mem g hx)]
-    · exact Function.extend_apply' _ _ _ hr
-  have unlift_h {f' : V → V} {x : U} (hx : x ∈ S) {t : U} (ht : f' (g x) = h t) :
-      unlift f' x = t := by
-    simp only [unlift, ite_eq_left hx, ht, h.injective.extend_apply, id]
-  -- Every bijection onto `T.map h` takes the rows `S.map g` into the image of `h`.
-  have hval {f' : V → V} (hf' : f' ∈ bijOn (S.map g) (T.map h)) {x : U} (hx : x ∈ S) :
-      ∃ t ∈ T, f' (g x) = h t := by
-    obtain ⟨t, ht, he⟩ := mem_map.1 ((mem_bijOn.1 hf').1 _ (mem_map_of_mem g hx))
-    exact ⟨t, ht, he.symm⟩
-  simp only [permOn, of_apply]
-  symm
-  refine sum_nbij' lift unlift (fun f hf => ?_) (fun f' hf' => ?_) (fun f hf => ?_)
-    (fun f' hf' => ?_) (fun f hf => ?_)
-  · obtain ⟨h1, h2, h3, h4⟩ := mem_bijOn.1 hf
-    refine mem_bijOn.2 ⟨fun y hy => ?_, fun y₁ hy₁ y₂ hy₂ he => ?_, fun t ht => ?_,
-      fun y hy => lift_out f y hy⟩
-    · obtain ⟨x, hx, rfl⟩ := mem_map.1 hy
-      rw [lift_g, ite_eq_left hx]
-      exact mem_map_of_mem h (h1 x hx)
-    · obtain ⟨x₁, hx₁, rfl⟩ := mem_map.1 hy₁
-      obtain ⟨x₂, hx₂, rfl⟩ := mem_map.1 hy₂
-      rw [lift_g, lift_g, ite_eq_left hx₁, ite_eq_left hx₂] at he
-      rw [h2 x₁ hx₁ x₂ hx₂ (h.injective he)]
-    · obtain ⟨t', ht', rfl⟩ := mem_map.1 ht
-      obtain ⟨x, hx, hxt⟩ := h3 t' ht'
-      exact ⟨g x, mem_map_of_mem g hx, by rw [lift_g, ite_eq_left hx, hxt]⟩
-  · obtain ⟨h1, h2, h3, h4⟩ := mem_bijOn.1 hf'
-    refine mem_bijOn.2 ⟨fun x hx => ?_, fun x₁ hx₁ x₂ hx₂ he => ?_, fun t ht => ?_,
-      fun x hx => ite_eq_right hx⟩
-    · obtain ⟨t, ht, he⟩ := hval hf' hx
-      rwa [unlift_h hx he]
-    · obtain ⟨t₁, -, he₁⟩ := hval hf' hx₁
-      obtain ⟨t₂, -, he₂⟩ := hval hf' hx₂
-      rw [unlift_h hx₁ he₁, unlift_h hx₂ he₂] at he
-      subst he
-      exact g.injective (h2 _ (mem_map_of_mem g hx₁) _ (mem_map_of_mem g hx₂) (he₁.trans he₂.symm))
-    · obtain ⟨y, hy, hyt⟩ := h3 (h t) (mem_map_of_mem h ht)
-      obtain ⟨x, hx, rfl⟩ := mem_map.1 hy
-      exact ⟨x, hx, unlift_h hx hyt⟩
-  · funext x
-    by_cases hx : x ∈ S
-    · exact unlift_h hx (by rw [lift_g, ite_eq_left hx])
-    · exact ((ite_eq_right hx).trans ((mem_bijOn.1 hf).2.2.2 x hx).symm)
-  · funext y
-    by_cases hy : y ∈ S.map g
-    · obtain ⟨x, hx, rfl⟩ := mem_map.1 hy
-      obtain ⟨t, -, he⟩ := hval hf' hx
-      rw [lift_g, ite_eq_left hx, unlift_h hx he, he]
-    · rw [lift_out _ y hy, (mem_bijOn.1 hf').2.2.2 y hy]
-  · rw [prod_map]
-    exact prod_congr rfl fun x hx => by rw [lift_g, ite_eq_left hx]
+  induction S using Finset.induction_on generalizing T with
+  | empty => simp [permOn_empty_left]
+  | @insert a S ha ih =>
+    rw [map_insert, permOn_laplace M (mem_insert_self _ _), erase_insert (by simp [ha]),
+      permOn_laplace _ (mem_insert_self a S), erase_insert ha, sum_map]
+    refine sum_congr rfl fun b _ => ?_
+    rw [← map_erase, ih, of_apply]
 
 /-- Rows whose only possibly nonzero entry lies in a prescribed column: the permanent sum is the
 product along the prescription when the columns are exactly the prescribed ones, and `0`

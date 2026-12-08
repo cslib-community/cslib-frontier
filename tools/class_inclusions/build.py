@@ -432,7 +432,7 @@ FRONTIER_HIGHLIGHTS: list[tuple[str, str, str, str, str]] = [
      "[OpenAI2026ETH] §§3–6 & Appendices A–B (not peer reviewed)"),
     ("Fine-grained counting", "¬#ETH, ¬#SETH, ¬SingleETH, ¬Single#ETH",
      "Cslib.Complexity.not_SharpETH",
-     "Derived from `CountingNativeEndpoint.exists_declaredCounter` on `encPair encUnary encCNF` and "
+     "Derived from `CountingNativeEndpoint.exists_declaredCounter` on `encProd encUnary encCNF` and "
      "`SharpDeclaredKSAT` on `encDeclaredCNF`: one single multi-tape machine counts `k`-CNF models in "
      "`2^{o(n)} · poly(L)` time (`sharpSatExponent k = 0`).",
      "[OpenAI2026ETH] §§3–6 & Appendices A–B (not peer reviewed)"),

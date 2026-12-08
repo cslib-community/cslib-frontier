@@ -77,9 +77,9 @@ theorem compl_mem_PP (hA : A ∈ PP enc) : Aᶜ ∈ PP enc := by
   let V' (x : α × List Bool) : Bool :=
     if x.2.headD false then !V (x.1, x.2.tail.tail)
     else !(x.2.tail.headD false) || !(x.2.tail.tail.any fun b => b)
-  have hV' : ComputableInPolyTime V' (encPair enc encBits) encBool := by
+  have hV' : ComputableInPolyTime V' (encProd enc encBits) encBool := by
     have hw : ComputableInPolyTime (fun x : α × List Bool => x.2.tail.tail)
-        (encPair enc encBits) encBits :=
+        (encProd enc encBits) encBits :=
       ComputableInPolyTime.bitsTail.comp
         (ComputableInPolyTime.bitsTail.comp (.snd _ _))
     exact ComputableInPolyTime.ite'

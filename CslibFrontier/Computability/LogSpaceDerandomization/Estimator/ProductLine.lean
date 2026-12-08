@@ -136,10 +136,7 @@ private theorem rootDistPow_productTable_le {l u K Kc : ℕ} {X Z Y : Environmen
     exact pow_le_one₀ (Real.rpow_nonneg h0 _) (Real.rpow_le_one h0 h1 (by positivity))
   rw [one_mul] at hscale
   refine hscale.trans (hprod.trans ?_)
-  have hrate : rate l / rate u = ((2 : ℝ) ^ ((u : ℝ) - l)) ^ 4 := by
-    rw [← rate_div_rpow, ← Real.rpow_natCast, ← Real.rpow_mul (div_nonneg hl.le hu.le)]
-    norm_num
-  rw [hrate]
+  rw [rate_div_eq_pow]
   norm_num only [Nat.reduceSub, Nat.reduceMul, Nat.reducePow, Nat.cast_ofNat]
   refine mul_le_mul_of_nonneg_left (add_le_add ?_ ?_) (by norm_num)
   · exact mul_le_mul_of_nonneg_left hdF (by positivity)
@@ -163,9 +160,7 @@ theorem rootDistPow_productTable_le_pow {l u K Kc : ℕ}
   refine (rootDistPow_productTable_le hN hF hF' hB hB' hrow hcol hdF hdB).trans ?_
   set q := (2 : ℝ) ^ ((u : ℝ) - l) * E'
   have hq : 0 ≤ q := by positivity
-  have hpow : E ^ 4 + q ^ 4 ≤ (E + q) ^ 4 := by
-    nlinarith [mul_nonneg hE hq, mul_nonneg (mul_nonneg hE hq) (sq_nonneg E),
-      mul_nonneg (mul_nonneg hE hq) (sq_nonneg q), sq_nonneg (E * q)]
+  have hpow := pow_add_pow_le hE hq (n := 4) (by decide)
   calc _ = 16384 * (C' * K) * E ^ 4 + 16384 * (C * Kc) * q ^ 4 := by ring
     _ ≤ κ ^ 4 * E ^ 4 + κ ^ 4 * q ^ 4 := add_le_add
         (mul_le_mul_of_nonneg_right hκ₁ (by positivity))

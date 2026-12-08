@@ -11,7 +11,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.B
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import CslibFrontier.Tactic.PolyTime.Init
 public import Mathlib.Data.Nat.NthRoot.Defs
+public import CslibFrontier.Foundations.Data.Nat.CeilQuarter
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Prefix
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.NthRoot
@@ -29,6 +31,7 @@ arithmetic operations on unary-encoded natural numbers. Linear-time division by 
 * `Turing.MultiTapeTM.ComputableInPolyTime.unary_nthRoot'`: polynomial-time unary integer `q`-th
   root `Nat.nthRoot`, obtained by composing `ComputableInPolyTime.binary_nthRoot'` with unary/binary
   conversions (handling the zero exponent `Nat.nthRoot 0 n = 1` via the `n + 1` output bound).
+* `Turing.MultiTapeTM.ComputableInPolyTime.unary_ceilQuarter` computes the ceiling fourth root.
 -/
 
 public section
@@ -50,5 +53,21 @@ theorem ComputableInPolyTime.unary_nthRoot' {α : Type} {input : α ↪ List Boo
   rcases eq_or_ne (q a) 0 with hq0 | hq0
   · simp [hq0]
   · exact ((Nat.le_self_pow hq0 _).trans (Nat.pow_nthRoot_le (.inl hq0))).trans (Nat.le_succ (n a))
+
+/-- The ceiling fourth root on unary input is computable in polynomial time by finding the
+first fourth power at least as large as the input. -/
+theorem ComputableInPolyTime.unary_ceilQuarter :
+    ComputableInPolyTime Nat.ceilQuarter encUnary encUnary := by
+  open ComputableInPolyTime in
+  have h := findIdxWithInput (pred := fun n j : ℕ => decide (n ≤ j ^ 4))
+    (range.comp (unary_add' (id' (encIn := encUnary)) (const 1)))
+    (unary_le' (fst encUnary encUnary) ((unary_pow 4).comp (snd encUnary encUnary)))
+  apply h.of_enc_eq
+  intro n
+  congr 1
+  symm
+  apply (List.findIdx_eq (by simpa using Nat.lt_succ_of_le (Nat.ceilQuarter_le_self n))).2
+  simp only [Function.comp_apply, List.getElem_range, decide_eq_true_eq, decide_eq_false_iff_not]
+  exact ⟨Nat.le_ceilQuarter_pow n, fun j hj => Nat.find_min (p := fun r => n ≤ r ^ 4) _ hj⟩
 
 end Turing.MultiTapeTM

@@ -58,7 +58,7 @@ abbrev JustesenRetainedSourceRoundState :=
 /-- Frame the retained context and the existing tagged round state. -/
 @[expose] def encJustesenRetainedSourceRoundState :
     JustesenRetainedSourceRoundState ↪ List Bool :=
-  encPair encJustesenSourceContext
+  encProd encJustesenSourceContext
     (SourceRound.encMachineState JustesenRoundCallbackState encJustesenRoundCallbackState)
 
 /-- Use each entry's original subdivision when starting either tagged callback. -/
@@ -96,11 +96,11 @@ theorem justesenRetainedSourceRound_parts_inSpace {k : ℕ} {State : Type} [Fint
     (r : SourceRoundLoop.Registers JustesenSourceContext) :
     let M := justesenRetainedSourceRound ntm c r
     let E := encJustesenRetainedSourceRoundState
-    let encStep := encPair E encReadChoice
+    let encStep := encProd E encReadChoice
     ComputableInSpace M.query E encNat (fun q => (E q).length) ∧
       ComputableInSpace M.next encStep E (fun p => (encStep p).length) ∧
       ComputableInSpace M.halted E encBool (fun q => (E q).length) ∧
-      ComputableInSpace justesenRetainedSourceRoundReply E (encOption encRoundUpdate)
+      ComputableInSpace justesenRetainedSourceRoundReply E (encSilentOption encRoundUpdate)
         (fun q => (E q).length) := by
   intro M E encStep
   let C := encJustesenRoundCallbackState
@@ -363,7 +363,7 @@ theorem configurationJustesenRetainedSourceRound_envelopes_le_log
   let round : SourceRound.Context := ⟨n, source.val, limit, ⟨1 + limit * n, n * limit * limit⟩⟩
   have hround : (SourceRound.encContext round).length ≤ 13 * width + 8 := by
     simp only [round, SourceRound.encContext_apply, SourceRound.encContextFields,
-      encTally_apply, encTallyFields, length_encPair]
+      encTally_apply, encTallyFields, length_encProd]
     dsimp only [width] at hs hk hcount hsum ⊢
     omega
   let count := 1 + limit * n + n

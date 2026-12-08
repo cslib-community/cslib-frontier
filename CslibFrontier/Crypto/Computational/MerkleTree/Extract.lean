@@ -263,7 +263,7 @@ theorem computableInPolyTime_merkleOpeningConflict
     {openings : γ → List MerkleIndexedOpening}
     (hopenings : ComputableInPolyTime openings encIn (encList encMerkleIndexedOpening)) :
     ComputableInPolyTime (fun a => merkleOpeningConflict (openings a)) encIn
-      (encOption (encProd encMerkleIndexedOpening encMerkleIndexedOpening)) := by
+      (encSilentOption (encProd encMerkleIndexedOpening encMerkleIndexedOpening)) := by
   unfold merkleOpeningConflict
   exact ComputableInPolyTime.findWithInput
     (ComputableInPolyTime.flatMapWithInput hopenings

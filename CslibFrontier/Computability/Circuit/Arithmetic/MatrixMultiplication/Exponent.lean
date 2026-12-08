@@ -416,6 +416,15 @@ theorem omega_le_of_admissibleExponent [Nontrivial K] {τ : ℝ} (h : Admissible
     omega K ≤ τ :=
   csInf_le ⟨2, fun _ hτ => two_le_of_admissibleExponent hτ⟩ h
 
+/-- Admissibility already allows arbitrarily small positive slack, so its infimum is attained. -/
+theorem admissibleExponent_iff_omega_le [Nontrivial K] {τ : ℝ} :
+    AdmissibleExponent K τ ↔ omega K ≤ τ := by
+  refine ⟨omega_le_of_admissibleExponent, fun h ε hε => ?_⟩
+  obtain ⟨s, hs, hsτ⟩ := exists_lt_of_csInf_lt (s := {s : ℝ | AdmissibleExponent K s})
+    ⟨3, admissibleExponent_three⟩ (h.trans_lt (lt_add_of_pos_right τ hε))
+  have hc := hs (τ + ε - s) (sub_pos.mpr hsτ)
+  rwa [show s + (τ + ε - s) = τ + ε by ring] at hc
+
 /-! ### Block recursion -/
 
 section BlockRecursion

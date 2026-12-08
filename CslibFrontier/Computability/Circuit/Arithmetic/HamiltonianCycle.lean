@@ -64,12 +64,9 @@ cycle sum of the generic `n × n` matrix, a polynomial in `n * n` variables. -/
 
 /-- The Hamiltonian cycle polynomial has total degree at most `n`. -/
 theorem totalDegree_hamiltonianCycleSum_genericMatrix_le {K : Type u} [CommSemiring K] (n : ℕ) :
-    (genericMatrix K n).hamiltonianCycleSum.totalDegree ≤ n := by
-  rw [Matrix.hamiltonianCycleSum]
-  refine totalDegree_finsetSum_le fun σ _ => (totalDegree_finsetProd _ _).trans ?_
-  calc _ ≤ ∑ _i : Fin n, 1 :=
-        Finset.sum_le_sum fun i _ => (totalDegree_monomial_le _ _).trans (by simp)
-    _ = n := by simp
+    (genericMatrix K n).hamiltonianCycleSum.totalDegree ≤ n :=
+  totalDegree_finsetSum_le fun _ _ =>
+    (totalDegree_finsetProd_le_card_mul fun _ _ => totalDegree_X_le _).trans_eq (by simp)
 
 /-- The Hamiltonian cycle family is a p-family. -/
 theorem isPFamily_hcFamily {K : Type u} [CommSemiring K] : (hcFamily K).IsPFamily :=
@@ -236,24 +233,17 @@ private theorem computedWithin_hcWitness :
 
 private theorem totalDegree_hcWitness_le :
     (hcWitness (K := K) n).totalDegree ≤ 40 * (n + 1) ^ 4 := by
-  unfold hcWitness
+  unfold hcWitness orderTest orderEdges pos entry
   split_ifs with h
-  · have h1 : (orderTest (K := K) n).totalDegree ≤ (clash n).card * 2 + n * 1 := by
-      refine (totalDegree_mul _ _).trans (add_le_add ?_ ?_)
-      · refine (totalDegree_finsetProd _ _).trans ((Finset.sum_le_sum (g := fun _ => 2)
-          fun p _ => (totalDegree_sub _ _).trans (max_le (by simp) ?_)).trans (by simp))
-        exact (totalDegree_mul _ _).trans (add_le_add (totalDegree_X_le _) (totalDegree_X_le _))
-      · exact (totalDegree_finsetProd _ _).trans ((Finset.sum_le_sum (g := fun _ => 1)
-          fun i _ => totalDegree_finsetSum_le fun u _ => totalDegree_X_le _).trans (by simp))
-    have h3 : (orderEdges (K := K) n).totalDegree ≤ n * 3 := by
-      refine (totalDegree_finsetProd _ _).trans ((Finset.sum_le_sum (g := fun _ => 3)
-        fun i _ => totalDegree_finsetSum_le fun p _ => ?_).trans (by simp))
-      exact (totalDegree_mul _ _).trans (add_le_add ((totalDegree_mul _ _).trans
-        (add_le_add (totalDegree_X_le _) (totalDegree_X_le _))) (totalDegree_X_le _))
-    refine (totalDegree_mul _ _).trans ((add_le_add
-      ((totalDegree_mul _ _).trans (add_le_add h1 (totalDegree_X_le _))) h3).trans ?_)
-    have := card_clash_le n
-    nlinarith [Nat.zero_le (n ^ 3), Nat.zero_le (n ^ 2)]
+  · grw [totalDegree_mul, totalDegree_mul, totalDegree_mul,
+      totalDegree_finsetProd_le_card_mul (d := 2), totalDegree_finsetProd_le_card_mul (d := 1),
+      totalDegree_finsetProd_le_card_mul (d := 3), totalDegree_X_le]
+    · simp only [card_univ, Fintype.card_fin]
+      nlinarith [card_clash_le n, Nat.zero_le (n ^ 3), Nat.zero_le (n ^ 2)]
+    · exact fun _ _ => totalDegree_finsetSum_le fun _ _ =>
+        totalDegree_mul_le (totalDegree_X_mul_X_le _ _) (totalDegree_X_le _)
+    · exact fun _ _ => totalDegree_finsetSum_le fun _ _ => totalDegree_X_le _
+    · exact fun _ _ => totalDegree_sub_le (by simp) (totalDegree_X_mul_X_le _ _)
   · simp
 
 /-- **The Hamiltonian cycle family belongs to `VNP`** over every commutative ring `K`

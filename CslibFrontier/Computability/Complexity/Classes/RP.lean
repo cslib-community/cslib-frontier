@@ -125,7 +125,7 @@ polynomial-time algorithms reading polynomially long random strings
 [Goldreich, Section 6.2][Goldreich2006]. -/
 def PromiseRP (enc : α ↪ List Bool) : Set (PromiseProblem α) :=
   {Q | ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-    ComputableInPolyTime V (encPair enc encBits) encBool ∧ Q.SolvesWithOneSidedError enc p V}
+    ComputableInPolyTime V (encProd enc encBits) encBool ∧ Q.SolvesWithOneSidedError enc p V}
 
 /-- The promise problems solved with one-sided error (no false negatives on yes-instances) by
 polynomial-time algorithms reading polynomially long random strings: those whose complements are
@@ -138,7 +138,7 @@ long random strings, with respect to the encoding `enc` of instances
 [Arora and Barak, Section 7.3][AroraBarak09]. -/
 def RP (enc : α ↪ List Bool) : Set (Set α) :=
   {A | ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-    ComputableInPolyTime V (encPair enc encBits) encBool ∧
+    ComputableInPolyTime V (encProd enc encBits) encBool ∧
       DecidesWithOneSidedError enc p V A}
 
 /-- The problems whose complements are in `RP` [Arora and Barak, Section 7.3][AroraBarak09]. -/
@@ -150,11 +150,11 @@ variable {enc : α ↪ List Bool} {Q : PromiseProblem α} {A : Set α}
 one-sided-error solver. -/
 theorem mem_PromiseRP_iff : Q ∈ PromiseRP enc ↔
     ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-      ComputableInPolyTime V (encPair enc encBits) encBool ∧ Q.SolvesWithOneSidedError enc p V :=
+      ComputableInPolyTime V (encProd enc encBits) encBool ∧ Q.SolvesWithOneSidedError enc p V :=
   Iff.rfl
 
 theorem mem_RP : A ∈ RP enc ↔ ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-    ComputableInPolyTime V (encPair enc encBits) encBool ∧
+    ComputableInPolyTime V (encProd enc encBits) encBool ∧
       DecidesWithOneSidedError enc p V A :=
   Iff.rfl
 
@@ -284,7 +284,7 @@ def DecidesWithOneSidedErrorExponent (enc : α ↪ List Bool) (q p : Polynomial 
 every polynomial `q`, it is solved in polynomial time with one-sided error at most `2 ^ (-q(n))`. -/
 theorem mem_PromiseRP_iff_forall_solvesWithOneSidedErrorExponent :
     Q ∈ PromiseRP enc ↔ ∀ q : Polynomial ℕ, ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-      ComputableInPolyTime V (encPair enc encBits) encBool ∧
+      ComputableInPolyTime V (encProd enc encBits) encBool ∧
         Q.SolvesWithOneSidedErrorExponent enc q p V :=
   ⟨fun ⟨p, V, hV, h⟩ q => ⟨q * p, _, computableInPolyTime_repeatAny hV _ _, h.repeatAny q⟩,
     fun h => let ⟨p, V, hV, h⟩ := h 1
@@ -295,7 +295,7 @@ exactly when, for every polynomial `q`, it is decided in polynomial time with on
 most `2 ^ (-q(n))`. -/
 theorem mem_RP_iff_forall_decidesWithOneSidedErrorExponent :
     A ∈ RP enc ↔ ∀ q : Polynomial ℕ, ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-      ComputableInPolyTime V (encPair enc encBits) encBool ∧
+      ComputableInPolyTime V (encProd enc encBits) encBool ∧
         DecidesWithOneSidedErrorExponent enc q p V A :=
   mem_PromiseRP_iff_forall_solvesWithOneSidedErrorExponent (Q := ofSet A)
 

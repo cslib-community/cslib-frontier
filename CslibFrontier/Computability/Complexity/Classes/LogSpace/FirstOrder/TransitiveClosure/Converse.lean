@@ -129,7 +129,7 @@ theorem realize_acceptanceSentence_closureBy
     (hfit : ∀ v, Relation.ReflTransGen ntm.ViewStep (ntm.initView w) v →
       Fits N (registers v)) :
     (acceptanceSentence L inputFormula lengthFormula ntm).Realize (M := Fin N)
-        (TC.Tuple.closureBy T) Operator.RelEnv.empty Empty.elim ↔ ntm.Accepts w := by
+        (TC.Tuple.closureBy T) ScopedEnv.empty Empty.elim ↔ ntm.Accepts w := by
   let E : (Fin (Fintype.card (Register k)) → Fin N) ≃ (Register k → Fin N) :=
     { toFun := fun x i => x (Fintype.equivFin (Register k) i)
       invFun := fun x i => x ((Fintype.equivFin (Register k)).symm i)
@@ -167,7 +167,7 @@ theorem realize_acceptanceSentence {inputFormula : Option Bool → (language L).
     (hfit : ∀ v, Relation.ReflTransGen ntm.ViewStep (ntm.initView w) v →
       Fits N (registers v)) :
     (acceptanceSentence L inputFormula lengthFormula ntm).Realize (M := Fin N)
-        TC.interpretation Operator.RelEnv.empty Empty.elim ↔ ntm.Accepts w :=
+        TC.interpretation ScopedEnv.empty Empty.elim ↔ ntm.Accepts w :=
   realize_acceptanceSentence_closureBy TC.Tuple.transports_id hinput hlen hn ntm rfl hfit
 
 end Cslib.Complexity.ConfigurationGraph
@@ -219,7 +219,7 @@ theorem exists_sentence_of_decidesInSpace {L : Language} [L.IsRelational] (v : V
       fun x y => RegisterStep ntm w (fun i => (x i).val) (fun i => (y i).val)) :
     ∃ φ : Operator.Formula (language L) TC.shape [] Empty, TC.Positive φ true ∧
       ∀ M : Structure L,
-        M ∈ K ↔ φ.Realize (M := M) (TC.Tuple.closureBy T) Operator.RelEnv.empty Empty.elim := by
+        M ∈ K ↔ φ.Realize (M := M) (TC.Tuple.closureBy T) ScopedEnv.empty Empty.elim := by
   obtain ⟨K', hK', har, hpow⟩ := v.exists_pow_fits State c
   let I := v.orderedPowerInterpretation K' har
   let ψ := acceptanceSentence v.powerLanguage v.inputSymbol v.inputLength ntm

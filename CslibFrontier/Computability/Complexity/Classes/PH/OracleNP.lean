@@ -64,7 +64,7 @@ open _root_.Turing
 theorem oracleTranscriptYes_mem_NP {t : ℕ} {Control Operation : Type}
     [DecidableEq Operation] [Finite Control] [Finite Operation]
     {machine : MultiTapePTM t Bool Control Operation} {A : Set (List Bool)}
-    (hA : A ∈ NP encBits) : oracleTranscriptYes machine enc A ∈ NP (encPair enc encBits) := by
+    (hA : A ∈ NP encBits) : oracleTranscriptYes machine enc A ∈ NP (encProd enc encBits) := by
   rw [← SigmaP_one] at hA ⊢
   exact oracleTranscriptYes_mem_SigmaP hA
 
@@ -72,7 +72,7 @@ theorem oracleTranscriptYes_mem_NP {t : ℕ} {Control Operation : Type}
 theorem oracleTranscriptNo_mem_coNP {t : ℕ} {Control Operation : Type}
     [DecidableEq Operation] [Finite Control] [Finite Operation]
     {machine : MultiTapePTM t Bool Control Operation} {A : Set (List Bool)}
-    (hA : A ∈ NP encBits) : oracleTranscriptNo machine enc A ∈ coNP (encPair enc encBits) := by
+    (hA : A ∈ NP encBits) : oracleTranscriptNo machine enc A ∈ coNP (encProd enc encBits) := by
   rw [← SigmaP_one] at hA
   rw [← PiP_one_eq_coNP]
   exact oracleTranscriptNo_mem_PiP hA
@@ -93,7 +93,7 @@ replies: its `true` bits are certified existentially and its `false` bits univer
 theorem ComputableInPolyTimeWithOracle.encoded_mem_SigmaP_two {f : α → β}
     {P : α × List Bool → Bool} (hA : A ∈ NP encBits)
     (hf : ComputableInPolyTimeWithOracle A f enc output)
-    (hP : ComputableInPolyTime P (encPair enc encBits) encBool) :
+    (hP : ComputableInPolyTime P (encProd enc encBits) encBool) :
     {a | P (a, output (f a)) = true} ∈ SigmaP 2 enc :=
   hf.encoded_mem_SigmaP_succ (k := 1) (SigmaP_one ▸ hA) hP
 

@@ -46,7 +46,7 @@ namespace Turing.MultiTapeTM
 
 /-- Binary encoding of rational numerator-denominator pairs `(q.num, q.den)`. -/
 abbrev encRatData : ℤ × ℕ ↪ List Bool :=
-  encPair encIntBin encNat
+  encProd encIntBin encNat
 
 /-- Binary encoding of rational numbers `ℚ` as `(q.num, q.den)`. -/
 @[expose] def encRat : ℚ ↪ List Bool where
@@ -61,7 +61,7 @@ theorem encRat_apply (q : ℚ) : encRat q = encRatData (q.num, q.den) := rfl
 /-- Exact encoded bit length of `encRat q`. -/
 theorem length_encRat (q : ℚ) :
     (encRat q).length = 2 * q.num.natAbs.size + q.den.size + 3 := by
-  simp only [encRat_apply, encRatData, length_encPair, length_encIntBin, encNat_apply,
+  simp only [encRat_apply, encRatData, length_encProd, length_encIntBin, encNat_apply,
     Nat.size_eq_bits_len]
   omega
 
@@ -71,10 +71,10 @@ theorem four_le_length_encRat (q : ℚ) : 4 ≤ (encRat q).length := by
   rw [length_encRat]; omega
 
 theorem length_encRat_num_le (q : ℚ) : (encIntBin q.num).length ≤ (encRat q).length :=
-  length_le_encPair_left encIntBin encNat (q.num, q.den)
+  length_le_encProd_left encIntBin encNat (q.num, q.den)
 
 theorem length_encRat_den_le (q : ℚ) : (encNat q.den).length ≤ (encRat q).length :=
-  length_le_encPair_right encIntBin encNat (q.num, q.den)
+  length_le_encProd_right encIntBin encNat (q.num, q.den)
 
 /-- Upper bound on `(encRat q).length` in terms of `|q.num|` and `q.den` binary sizes. -/
 theorem length_encRat_le (q : ℚ) {A B : ℕ} (hnum : q.num.natAbs ≤ A) (hden : q.den ≤ B) :
@@ -108,7 +108,7 @@ theorem length_encRat_divInt_le (a b : ℤ) :
 
 /-- Negation preserves the encoded length of a rational number. -/
 theorem length_encRat_neg (q : ℚ) : (encRat (-q)).length = (encRat q).length := by
-  simp only [length_encRat, Rat.num_neg_eq_neg_num, Rat.den_neg_eq_den, Int.natAbs_neg]
+  simp only [length_encRat, Rat.neg_num, Rat.neg_den, Int.natAbs_neg]
 
 /-- Encoded length of `q⁻¹` is at most twice that of `q`. -/
 theorem length_encRat_inv_le (q : ℚ) : (encRat q⁻¹).length ≤ 2 * (encRat q).length := by

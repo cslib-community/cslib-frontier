@@ -198,7 +198,7 @@ private noncomputable def presampledExp (S : IndexedSignatureScheme)
     (depth slotBound sigCap : ℕ → ℕ) (adversary : Forger) (n : ℕ) :
     PMF PresampledOut := do
   let keys ← ProbComp.eval (OracleComp.replicate (dyadicSize (slotBound n)) (S.keyGen n))
-  let pk := encPair encUnary encBits (n, (keys.getD 0 ([], [])).1)
+  let pk := encProd encUnary encBits (n, (keys.getD 0 ([], [])).1)
   ((OracleComp.interpret
     (OracleComp.sumHandler (fun j => StateT.lift (ProbComp.unifOracle j))
       (localTreeHandler S depth keys (sigCap n) n))
@@ -216,7 +216,7 @@ private def plantedWin (S : IndexedSignatureScheme) (depth : ℕ → ℕ) (n tar
 private def treeWinOfPresampled (S : IndexedSignatureScheme) (depth : ℕ → ℕ) (n : ℕ)
     (out : PresampledOut) : Bool :=
   let ⟨keys, (msg, sig), ⟨_, log⟩⟩ := out
-  let pk := encPair encUnary encBits (n, (keys.getD 0 ([], [])).1)
+  let pk := encProd encUnary encBits (n, (keys.getD 0 ([], [])).1)
   (msg.length == n) && !log.queried.contains msg && verify S depth pk msg sig
 
 /-! ### Simulation of `plantedTreeHandler` + `indexedSigningOracle` by `localTreeHandler` -/
@@ -426,7 +426,7 @@ private theorem map_plantedWin_presampledExp (S : IndexedSignatureScheme)
   obtain rfl : front.length = target := ((ProbComp.mem_support_replicate_iff _ _ _).mp hfront).1
   set keys := front ++ x :: back
   set keys' := front ++ (x.1, []) :: back
-  set pk := encPair encUnary encBits (n, (keys.getD 0 ([], [])).1)
+  set pk := encProd encUnary encBits (n, (keys.getD 0 ([], [])).1)
   have hinitInv : SlotEdgeInv keys.length initPresampledState.inner :=
     ⟨List.mem_singleton.mpr rfl,
       fun e he _ => by rw [List.mem_singleton.mp he]; simp [initPresampledState],
@@ -807,7 +807,7 @@ private theorem eval_lazyTreeGame_eq_presampled (S : IndexedSignatureScheme)
       TreeMsg S n msg → ∀ σ ∈ (ProbComp.eval (S.sign keys.2 u msg)).support, σ.length ≤ sigCap n)
     (adversary : Forger)
     (hq : ∀ root ∈ (ProbComp.eval (S.keyGen n)).support,
-      (adversary n (encPair encUnary encBits (n, root.1))).IsQueryBounded Q) :
+      (adversary n (encProd encUnary encBits (n, root.1))).IsQueryBounded Q) :
     ProbComp.eval (lazyTreeGame S depth adversary n) =
       (presampledExp S depth slotBound sigCap adversary n).map
         (treeWinOfPresampled S depth n) := by
@@ -821,7 +821,7 @@ private theorem eval_lazyTreeGame_eq_presampled (S : IndexedSignatureScheme)
   simp only [lazyTreeGame, presampledExp, ← hK_def, ProbOracleComp.eval_run_interpret, hrep,
     pmf_norm]
   apply PMF.bind_congr_on_support; intro root hroot
-  set pk := encPair encUnary encBits (n, root.1)
+  set pk := encProd encUnary encBits (n, root.1)
   set initJ : JointKeysState := ⟨⟨[root], initPresampledState.inner⟩, initPresampledState.log⟩
   have hjInv : JointKeysInv S n root initJ.inner :=
     ⟨rfl, rfl, rfl, fun k hk => List.mem_singleton.mp hk ▸ hroot,
@@ -1147,7 +1147,7 @@ theorem succProbability_lazyTreeGame_le (S : IndexedSignatureScheme)
       ∀ σ ∈ (ProbComp.eval (S.sign keys.2 u msg)).support, σ.length ≤ sigCap n)
     (adversary : Forger)
     (hq : ∀ root ∈ (ProbComp.eval (S.keyGen n)).support,
-      (adversary n (encPair encUnary encBits (n, root.1))).IsQueryBounded Q) :
+      (adversary n (encProd encUnary encBits (n, root.1))).IsQueryBounded Q) :
     Game.succProbability (ProbComp.eval (lazyTreeGame S depth adversary n)) ≤
       dyadicSize (slotBound n) * Game.succProbability
         (ProbComp.eval

@@ -271,7 +271,7 @@ theorem SAT_mem_P_of_reducible_of_tendsto (hR : PolyTimeReducible encCNF encBits
     length_shrink_lt hRlen hM (by omega) (by omega) (by omega) hφ
   -- the polynomial-time certificate of a round
   have hshrink : ComputableInPolyTime (shrink R N) encCNF encCNF := by
-    have hH' : ComputableInPolyTime (fun p : CNF ℕ × ℕ => H p.2) (encPair encCNF encUnary)
+    have hH' : ComputableInPolyTime (fun p : CNF ℕ × ℕ => H p.2) (encProd encCNF encUnary)
         encUnary := by fun_prop
     fun_prop [shrink]
   -- the rounds preserve satisfiability and shorten the formula to below `N`

@@ -225,7 +225,7 @@ function. The proof unfolds only `fermatFactor` and applies the compositional ce
 `computableInPolyTime_factorOfTotient`, with `fun_prop` certifying its two arguments `n` and
 `n + 1 - 2 * ⌈√n⌉`. -/
 theorem computableInPolyTime_fermatFactor :
-    ComputableInPolyTime fermatFactor encNat (encPair encNat encNat) := by
+    ComputableInPolyTime fermatFactor encNat (encProd encNat encNat) := by
   unfold fermatFactor
   exact computableInPolyTime_factorOfTotient (N := fun n => n)
     (φ := fun n => n + 1 - 2 * (if n = 0 then 0 else (n - 1).sqrt + 1)) (by fun_prop) (by fun_prop)

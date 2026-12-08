@@ -46,9 +46,9 @@ open Encodings
 stream table. -/
 @[expose] def streamFramedNext {Alpha Sigma : Type*}
     {next : Sigma × Alpha → Sigma} {encA : Alpha ↪ List Bool} {encS : Sigma ↪ List Bool}
-    (compiler : NativeCompiler next (encPair encS encA) encS) :
+    (compiler : NativeCompiler next (encProd encS encA) encS) :
     NativeCompiler (fun input => delimit (encS (next input)))
-      (encPair encS encA) encBits :=
+      (encProd encS encA) encBits :=
   (encodeFrame encS).comp compiler
 
 /-- The final callback preceded by the retained typed unframing transducer required by the
@@ -92,8 +92,8 @@ selected work tapes in a `K`-tape stream machine. -/
     {next : Sigma × Alpha → Sigma} {emit : Sigma × Alpha → Epsilon} {finish : Sigma → Phi}
     {encA : Alpha ↪ List Bool} {encS : Sigma ↪ List Bool}
     {encE : Epsilon ↪ List Bool} {encF : Phi ↪ List Bool}
-    (nextCompiler : NativeCompiler next (encPair encS encA) encS)
-    (emitCompiler : NativeCompiler emit (encPair encS encA) encE)
+    (nextCompiler : NativeCompiler next (encProd encS encA) encS)
+    (emitCompiler : NativeCompiler emit (encProd encS encA) encE)
     (finishCompiler : NativeCompiler finish encS encF) : ℕ :=
   emitCompiler.tapeCount + (streamFramedNext nextCompiler).tapeCount +
     (streamUnframedFinish finishCompiler).tapeCount + 11
@@ -105,8 +105,8 @@ selected work tapes in a `K`-tape stream machine. -/
     {next : Sigma × Alpha → Sigma} {emit : Sigma × Alpha → Epsilon} {finish : Sigma → Phi}
     {encA : Alpha ↪ List Bool} {encS : Sigma ↪ List Bool}
     {encE : Epsilon ↪ List Bool} {encF : Phi ↪ List Bool}
-    (nextCompiler : NativeCompiler next (encPair encS encA) encS)
-    (emitCompiler : NativeCompiler emit (encPair encS encA) encE)
+    (nextCompiler : NativeCompiler next (encProd encS encA) encS)
+    (emitCompiler : NativeCompiler emit (encProd encS encA) encE)
     (finishCompiler : NativeCompiler finish encS encF) :=
   let framedNext := streamFramedNext nextCompiler
   let unframedFinish := streamUnframedFinish finishCompiler
@@ -124,8 +124,6 @@ selected work tapes in a `K`-tape stream machine. -/
   let emitSource := Fin.natAdd emitCompiler.tapeCount (0 : Fin 2)
   let nextSource := Fin.natAdd (framedNext.tapeCount + 1) (0 : Fin 2)
   let nextTarget := (Fin.last framedNext.tapeCount).castAdd 2
-  have hNextSourceTarget : nextSource ≠ nextTarget := by
-    simp [nextSource, nextTarget, Fin.ext_iff]
   let finishSource := Fin.natAdd unframedFinish.tapeCount (0 : Fin 2)
   have hEmit : emitCompiler.tapeCount + 2 ≤ K := by
     simp only [K, streamFoldPairTapeCount]; omega
@@ -134,7 +132,7 @@ selected work tapes in a `K`-tape stream machine. -/
   have hFinish : unframedFinish.tapeCount + 2 ≤ K := by
     simp only [K, streamFoldPairTapeCount, unframedFinish]; omega
   let emitEmbedding := Fin.embeddingAt hEmit emitSource V
-  let nextEmbedding := Fin.embeddingAt₂ hNext hNextSourceTarget hVN
+  let nextEmbedding := Fin.embeddingAt₂ hNext nextSource nextTarget V N
   let finishEmbedding := Fin.embeddingAt hFinish finishSource V
   MultiTapeMachine.stream frameValueReader (rawFrameReader.appendReadTable V)
     ((emitCompiler.table.inputFromWord true).extendTapes emitEmbedding)
@@ -148,8 +146,8 @@ this function only over `Finset.range input.2.length`. -/
     {next : Sigma × Alpha → Sigma} {emit : Sigma × Alpha → Epsilon}
     {encA : Alpha ↪ List Bool} {encS : Sigma ↪ List Bool}
     {encE : Epsilon ↪ List Bool}
-    (nextCompiler : NativeCompiler next (encPair encS encA) encS)
-    (emitCompiler : NativeCompiler emit (encPair encS encA) encE)
+    (nextCompiler : NativeCompiler next (encProd encS encA) encS)
+    (emitCompiler : NativeCompiler emit (encProd encS encA) encE)
     (input : Sigma × List Alpha) (j : ℕ) : ℕ :=
   if hj : j < input.2.length then
     let pair := (streamState input.1 next input.2 j, input.2[j])
@@ -165,8 +163,8 @@ this function only over `Finset.range input.2.length`. -/
     {next : Sigma × Alpha → Sigma} {emit : Sigma × Alpha → Epsilon} {finish : Sigma → Phi}
     {encA : Alpha ↪ List Bool} {encS : Sigma ↪ List Bool}
     {encE : Epsilon ↪ List Bool} {encF : Phi ↪ List Bool}
-    (nextCompiler : NativeCompiler next (encPair encS encA) encS)
-    (emitCompiler : NativeCompiler emit (encPair encS encA) encE)
+    (nextCompiler : NativeCompiler next (encProd encS encA) encS)
+    (emitCompiler : NativeCompiler emit (encProd encS encA) encE)
     (finishCompiler : NativeCompiler finish encS encF) (input : Sigma × List Alpha) : ℕ :=
   let finalState := streamState input.1 next input.2 input.2.length
   let initialFrame := delimit (encS input.1)
@@ -177,15 +175,15 @@ this function only over `Finset.range input.2.length`. -/
       (∑ j ∈ Finset.range input.2.length,
         streamFoldPairRoundCost nextCompiler emitCompiler input j) + 1) +
     ((inputFromWordTime unframedFinish finalState + 3 * (finalFrame.length + 1)) +
-      ((encPair encS (encList encA) input).length + 2))
+      ((encProd encS (encList encA) input).length + 2))
 
 /-- Construction-derived workspace bound of the retained pair-stream machine. -/
 @[expose] def streamFoldPairWorkspace {Alpha Sigma Epsilon Phi : Type*}
     {next : Sigma × Alpha → Sigma} {emit : Sigma × Alpha → Epsilon} {finish : Sigma → Phi}
     {encA : Alpha ↪ List Bool} {encS : Sigma ↪ List Bool}
     {encE : Epsilon ↪ List Bool} {encF : Phi ↪ List Bool}
-    (nextCompiler : NativeCompiler next (encPair encS encA) encS)
-    (emitCompiler : NativeCompiler emit (encPair encS encA) encE)
+    (nextCompiler : NativeCompiler next (encProd encS encA) encS)
+    (emitCompiler : NativeCompiler emit (encProd encS encA) encE)
     (finishCompiler : NativeCompiler finish encS encF)
     (sMax lMax : Sigma × List Alpha → ℕ) (input : Sigma × List Alpha) : ℕ :=
   let finalState := streamState input.1 next input.2 input.2.length
@@ -207,8 +205,8 @@ callback workspaces in each round; `lMax` bounds every encoded stream state and 
     {encA : Alpha ↪ List Bool} {encS : Sigma ↪ List Bool}
     {encE : Epsilon ↪ List Bool} {encF : Phi ↪ List Bool}
     {encOut : Omega ↪ List Bool}
-    (nextCompiler : NativeCompiler next (encPair encS encA) encS)
-    (emitCompiler : NativeCompiler emit (encPair encS encA) encE)
+    (nextCompiler : NativeCompiler next (encProd encS encA) encS)
+    (emitCompiler : NativeCompiler emit (encProd encS encA) encE)
     (finishCompiler : NativeCompiler finish encS encF)
     (hresult : ∀ input, encOut (result input) =
       streamEmit next (fun pair => encE (emit pair)) input.1 input.2 ++
@@ -224,7 +222,7 @@ callback workspaces in each round; `lMax` bounds every encoded stream state and 
       (encS (streamState input.1 next input.2 j)).length ≤ lMax input)
     (helem : ∀ input j (hj : j < input.2.length),
       (encA input.2[j]).length ≤ lMax input) :
-    NativeCompiler result (encPair encS (encList encA)) encOut := by
+    NativeCompiler result (encProd encS (encList encA)) encOut := by
   let framedNext := streamFramedNext nextCompiler
   let unframedFinish := streamUnframedFinish finishCompiler
   let M := emitCompiler.tapeCount + framedNext.tapeCount + unframedFinish.tapeCount + 8
@@ -251,7 +249,7 @@ callback workspaces in each round; `lMax` bounds every encoded stream state and 
   have hFinish : unframedFinish.tapeCount + 2 ≤ K := by
     simp only [K, streamFoldPairTapeCount, unframedFinish]; omega
   let emitEmbedding := Fin.embeddingAt hEmit emitSource V
-  let nextEmbedding := Fin.embeddingAt₂ hNext hNextSourceTarget hVN
+  let nextEmbedding := Fin.embeddingAt₂ hNext nextSource nextTarget V N
   let finishEmbedding := Fin.embeddingAt hFinish finishSource V
   have emitInput : emitEmbedding (Fin.natAdd emitCompiler.tapeCount (0 : Fin 2)) = V := by
     simpa only [emitEmbedding, emitSource, K] using
@@ -262,7 +260,7 @@ callback workspaces in each round; `lMax` bounds every encoded stream state and 
       Fin.embeddingAt₂_first hNext hNextSourceTarget hVN
   have nextOutput : nextEmbedding ((Fin.last framedNext.tapeCount).castAdd 2) = N := by
     simpa only [nextEmbedding, nextTarget, framedNext, K] using
-      Fin.embeddingAt₂_second hNext hNextSourceTarget hVN
+      Fin.embeddingAt₂_second hNext nextSource nextTarget V N
   have finishInput :
       finishEmbedding (Fin.natAdd unframedFinish.tapeCount (0 : Fin 2)) = V := by
     simpa only [finishEmbedding, finishSource, unframedFinish, K] using
@@ -313,15 +311,15 @@ callback workspaces in each round; `lMax` bounds every encoded stream state and 
   intro input
   let finalState := streamState input.1 next input.2 input.2.length
   have hreadInit : rawFrameReader.read rawFrameReader.q₀
-      ((encPair encS (encList encA) input).drop 0) =
+      ((encProd encS (encList encA) input).drop 0) =
       (delimit (encS input.1), (delimit (encS input.1)).length) := by
-    rw [List.drop_zero, encPair_apply]
+    rw [List.drop_zero, encProd_apply]
     exact read_rawFrameReader (encS input.1) (encList encA input.2)
   have hinit := transformsTapesAt_appendReadTable rawFrameReader V
-    (encPair encS (encList encA) input) 1 (by simp) []
+    (encProd encS (encList encA) input) 1 (by simp) []
   simp only [Fin.val_one, Nat.sub_self, hreadInit, List.length_nil, List.nil_append] at hinit
   have hinit' := hinit.imp
-    (P' := fun input' p ws => input' = encPair encS (encList encA) input ∧
+    (P' := fun input' p ws => input' = encProd encS (encList encA) input ∧
       p.val = 1 ∧ ws = fun _ => [])
     (Q' := fun _ _ _ p' ws' e => p'.val = 1 + (delimit (encS input.1)).length ∧
       ws' = Function.update (fun _ => []) V (delimit (encS input.1)) ∧ e = [])
@@ -364,7 +362,7 @@ callback workspaces in each round; `lMax` bounds every encoded stream state and 
     (reader := frameValueReader) (initializer := initializer) (emitter := emitter)
     (nextMachine := nextMachine) (finalizer := finalizer)
     hVN hVF hNF
-    (encPair encS (encList encA) input) (delimit (encS input.1))
+    (encProd encS (encList encA) input) (delimit (encS input.1))
     (delimit (encS input.1)) (delimit (encS finalState))
     (streamEmit next (fun pair => encE (emit pair)) input.1 input.2)
     (encF (finish finalState)) hinit' hloop hF

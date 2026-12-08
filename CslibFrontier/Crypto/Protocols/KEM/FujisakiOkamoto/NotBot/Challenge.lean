@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NotBot.Hybrids
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NotBot.Correctness
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Simulation
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
@@ -91,32 +92,15 @@ variable {α β : Type} [DecidableEq α]
 @[expose] def ens (x : α) (v : β) (L : List (α × β)) : List (α × β) :=
   L.filter (fun e => e.1 != x) ++ [(x, v)]
 
-private theorem lookup_filter_ne (x y : α) (L : List (α × β)) (hy : y ≠ x) :
-    (L.filter (fun e => e.1 != x)).lookup y = L.lookup y := by
-  induction L with
-  | nil => rfl
-  | cons e L ih =>
-    rcases e with ⟨a, b⟩
-    by_cases hax : a = x
-    · subst hax
-      simp [List.lookup_cons, beq_eq_false_iff_ne.mpr hy, ih]
-    · simp only [List.filter_cons, bne_iff_ne.mpr hax, ↓reduceIte, List.lookup_cons, ih]
-
-private theorem lookup_filter_self (x : α) (L : List (α × β)) :
-    (L.filter (fun e => e.1 != x)).lookup x = none := by
-  induction L with
-  | nil => rfl
-  | cons e L ih =>
-    rcases e with ⟨a, b⟩
-    by_cases hax : a = x
-    · simp [hax, ih]
-    · simp [bne_iff_ne.mpr hax, List.lookup_cons, beq_eq_false_iff_ne.mpr (Ne.symm hax), ih]
-
 theorem lookup_ens (x : α) (v : β) (L : List (α × β)) (y : α) :
     (ens x v L).lookup y = if y = x then some v else L.lookup y := by
+  have hfilt : (L.filter fun e => e.1 != x).lookup y = if y = x then none else L.lookup y := by
+    simpa [List.contains_cons, List.contains_nil, bne, BEq.beq] using
+      List.lookup_filter_not_contains L [x] y
   by_cases hy : y = x
-  · simp [ens, hy, List.lookup_append, lookup_filter_self]
-  · simp only [ens, List.lookup_append, lookup_filter_ne x y L hy, hy, ↓reduceIte]
+  · subst hy
+    simp [ens, List.lookup_append, hfilt]
+  · simp only [ens, List.lookup_append, hfilt, hy, ↓reduceIte]
     cases L.lookup y <;> simp [hy]
 
 private theorem ens_cons_ne (x : α) (v : β) (L : List (α × β)) (y : α) (w : β) (hy : y ≠ x) :
@@ -169,19 +153,6 @@ private noncomputable def simRun (S : Scheme PK SK M R CT K) (d : List (M × R) 
     (pk : PK) (cStar : CT) (k : K) (st : SimState M R CT K) : PMF (Bool × SimState M R CT K) :=
   (OracleComp.interpret (m := StateT (SimState M R CT K) PMF)
     (fun q s => ProbComp.eval (S.simFilterHandler d pk cStar q s)) (A ⟨pk, cStar, k⟩)).run st
-
-omit [DecidableEq CT] in
-/-- A supported transition of `simHashG` records its answer, keeps the old `gCache` entries and
-does not touch `hqCache`. -/
-private theorem simHashG_support {sc : ProbComp R} {m : M} {st : SimState M R CT K}
-    {z : R × SimState M R CT K} (hz : z ∈ (ProbComp.eval (simHashG sc m st)).support) :
-    (m, z.1) ∈ z.2.gCache ∧ st.gCache ⊆ z.2.gCache ∧ z.2.hqCache = st.hqCache := by
-  supp_cases hz [simHashG, RandomOracle.eval_zoomStateT_memoize] with ⟨⟨r, c'⟩, hc', rfl⟩
-  rcases (RandomOracle.mem_support_memoize_iff _ _ _ _).mp hc' with ⟨hl, hnext⟩ | ⟨-, -, hnext⟩ <;>
-    dsimp only at hnext ⊢
-  · obtain ⟨l₁, l₂, hlist, -⟩ := List.lookup_eq_some_iff.mp hl
-    exact ⟨by simp [hnext, hlist], by simp [hnext], rfl⟩
-  · exact ⟨by simp [hnext], hnext ▸ List.subset_cons_self _ _, rfl⟩
 
 omit [DecidableEq M] in
 /-- A supported transition of `simHashHq c` keeps `gCache` and only adds the key `c` to
@@ -253,15 +224,12 @@ private theorem simHandler_reEnc_le (S : Scheme PK SK M R CT K) (d : List (M × 
     (st : SimState M R CT K) (hst : ¬∃ p ∈ st.gCache, S.pke.encDet pk p.1 p.2 = cStar) :
     (ProbComp.eval (S.simFilterHandler d pk cStar q st)).toOuterMeasure
         {x | ∃ p ∈ x.2.gCache, S.pke.encDet pk p.1 p.2 = cStar} ≤
-      (q.gCost : ℝ≥0∞) * ENNReal.ofReal ((2 : ℝ) ^ (-γ)) +
-        (q.hCost : ℝ≥0∞) * ENNReal.ofReal ((2 : ℝ) ^ (-γ)) := by
+      (q.ghCost : ℝ≥0∞) * ENNReal.ofReal ((2 : ℝ) ^ (-γ)) := by
   let P := fun g : List (M × R) => ∃ p ∈ g, S.pke.encDet pk p.1 p.2 = cStar
   rcases q with m | ⟨_ | _, m, c⟩ | c
-  · change (ProbComp.eval (simHashG S.pke.sampleCoins m st)).toOuterMeasure _ ≤ _
-    simpa only [ROQuery.gCost, ROQuery.hCost, Nat.cast_one, Nat.cast_zero, one_mul, zero_mul,
-      add_zero] using S.simHashG_reEnc_le hγ hpk m cStar st hst
-  · simp only [ROQuery.gCost, ROQuery.hCost, Nat.cast_one, Nat.cast_zero, one_mul, zero_mul,
-      zero_add]
+  · simpa only [simFilterHandler, simFilterDispatch, ROQuery.dispatch, ROQuery.ghCost,
+      Nat.cast_one, one_mul] using S.simHashG_reEnc_le hγ hpk m cStar st hst
+  · simp only [ROQuery.ghCost, Nat.cast_one, one_mul]
     change (ProbComp.eval ((S.simHashH pk (false, m, c)).run st)).toOuterMeasure _ ≤ _
     rw [simHashH, StateT.run_bind, ProbComp.eval_bind]
     refine (Probability.PMF.toOuterMeasure_bind_le_add _ _
@@ -496,11 +464,11 @@ private theorem genHandler_step (S : Scheme PK SK M R CT K) (d : List (M × R) �
     (fun h hg hq => ⟨hg ▸ h.1, fun h' => (h.2 (hq ▸ h')).imp id fun ⟨p, hp, ht⟩ =>
       ⟨p, hg ▸ hp, ht⟩⟩)
     (fun _ _ _ h hz =>
-      let ⟨_, hsub, hhq⟩ := simHashG_support (sc := S.pke.sampleCoins) hz
+      let ⟨_, hsub, hhq⟩ := simHashG_support (sampleCoins := S.pke.sampleCoins) hz
       ⟨List.Subset.trans h.1 hsub,
         fun h' => (h.2 (hhq ▸ h')).imp id fun ⟨p, hp, ht⟩ => ⟨p, hsub hp, ht⟩⟩)
     (fun m c _ z _ h hz ht hy =>
-      let ⟨hmz, hsub, hhq⟩ := simHashG_support (sc := S.pke.sampleCoins) hz
+      let ⟨hmz, hsub, hhq⟩ := simHashG_support (sampleCoins := S.pke.sampleCoins) hz
       let ⟨hg, hq'⟩ := simHashHq_support (sk := S.sampleKey) (cStar := cStar) hy
       ⟨hg ▸ List.Subset.trans h.1 hsub, fun h' => by
         rcases hq' h' with rfl | h''
@@ -956,12 +924,10 @@ private theorem simRun_bad_le (S : Scheme PK SK M R CT K) (d : List (M × R) →
         {x | ∃ p ∈ x.2.gCache, S.pke.encDet pk p.1 p.2 = cStar})).trans
     ((MeasureTheory.measure_union_le _ _).trans ?_)
   gcongr
-  refine (Cslib.OracleComp.toOuterMeasure_bad_le_two
+  exact Cslib.OracleComp.toOuterMeasure_bad_le_const
     (bad := fun st : SimState M R CT K => ∃ p ∈ st.gCache, S.pke.encDet pk p.1 p.2 = cStar)
-    ROQuery.gCost ROQuery.hCost (fun _ => ε) 0 0 ε
-    (fun q s hs => S.simHandler_reEnc_le d hγ hpk cStar q s hs) (fun _ _ _ _ _ _ => by simp)
-    (hq ⟨pk, cStar, k⟩).1 (hq ⟨pk, cStar, k⟩).2 (s := {}) (by simp)).trans_eq ?_
-  push_cast; ring
+    ROQuery.ghCost ε (fun q s hs => S.simHandler_reEnc_le d hγ hpk cStar q s hs)
+    (hq.ghCost ⟨pk, cStar, k⟩) (s := {}) (by simp)
 
 /-- For one draw of the outer randomness, the simulator run from the preset `simFilterGame` caches
 is close to the run from empty caches, within the probability of caching `G(mStar)` plus the
@@ -1131,8 +1097,7 @@ private theorem tsum_chalOuter_fail_le [Fintype M] [Nonempty M] (S : Scheme PK S
   rw [Cslib.Probability.PMF.tsum_bind_mul]
   refine (le_of_eq ?_).trans (ENNReal.ofReal_le_ofReal
     (S.pke.msgFailProb_le_keyPairMaxFailProb keys.1 keys.2 mStar))
-  rw [ExplicitCoinPKE.msgFailProb,
-    ENNReal.ofReal_toReal (Probability.PMF.toOuterMeasure_ne_top _ _), PMF.toOuterMeasure_apply]
+  rw [ExplicitCoinPKE.ofReal_msgFailProb, PMF.toOuterMeasure_apply]
   refine tsum_congr fun r => ?_
   simp only [PMF.pure_apply, ite_mul, one_mul, zero_mul, tsum_ite_eq]
   by_cases h : S.pke.dec keys.2 (S.pke.encDet keys.1 mStar r) = some mStar <;>
@@ -1162,9 +1127,7 @@ theorem advantage_coupledGame_le [Fintype M] [Nonempty M] (S : Scheme PK SK M R 
   set fE : (PK × SK) → ℝ≥0∞ := fun x => ENNReal.ofReal (S.pke.keyPairMaxFailProb x.1 x.2)
   set E : ℝ≥0∞ := S.pke.keyGen.expect fE with hE
   set H : ℝ≥0∞ := (S.chalOuter4.bind OW) true with hH
-  have hEtop : E ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top <| hE ▸
-    Cslib.Probability.PMF.tsum_mul_le_of_forall_le _ fun x =>
-      ENNReal.ofReal_le_one.mpr (S.pke.keyPairMaxFailProb_le_one x.1 x.2)
+  have hEtop : E ≠ ⊤ := S.pke.keyGen_expect_maxFailProb_ne_top
   have hHtop : H ≠ ⊤ := PMF.apply_ne_top _ _
   have hle : (Game.advantage (ProbComp.eval (S.coupledGame A false))
       (ProbComp.eval (S.coupledGame A true)) : ℝ≥0∞) ≤

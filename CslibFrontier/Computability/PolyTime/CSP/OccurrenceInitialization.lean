@@ -91,7 +91,7 @@ private theorem prefix_size (encRel : Rel ↪ List Bool) (F G : CSP Rel ℕ) (hG
 emitted by the row fold. -/
 theorem computableInPolyTime_initializeOccurrences (encRel : Rel ↪ List Bool) :
     ComputableInPolyTime initializeOccurrences (encCSP encRel encNat) (encState encRel) := by
-  let input := encPair (encState encRel) (encConstraint encRel encNat)
+  let input := encProd (encState encRel) (encConstraint encRel encNat)
   have hI := ComputableInPolyTime.fst (encState encRel) (encConstraint encRel encNat)
   have hc := ComputableInPolyTime.snd (encState encRel) (encConstraint encRel encNat)
   have hscope := encConstraint_scope_polyTime hc

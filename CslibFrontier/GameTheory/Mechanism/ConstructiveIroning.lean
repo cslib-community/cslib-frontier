@@ -9,20 +9,18 @@ module
 
 public import CslibFrontier.GameTheory.Mechanism.Bayesian
 public import CslibFrontier.GameTheory.Mechanism.Ironing
-import CslibFrontier.Foundations.Algebra.BigOperators.Fin
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.MeasureTheory.Integral.PiUpdate
 import CslibFrontier.GameTheory.Mechanism.FirstPrice
 import Mathlib.Analysis.Convex.Continuous
+import Mathlib.Analysis.Convex.Deriv
 import Mathlib.Analysis.Convex.Slope
 import Mathlib.MeasureTheory.Constructions.BorelSpace.Order
-import Mathlib.MeasureTheory.Function.AbsolutelyContinuous
 import Mathlib.MeasureTheory.Integral.Bochner.Set
-import Mathlib.MeasureTheory.Integral.DominatedConvergence
-import Mathlib.MeasureTheory.Integral.IntervalIntegral.AbsolutelyContinuousFun
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 import Mathlib.MeasureTheory.Integral.Pi
 import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
+import Mathlib.Topology.LocallyConstant.Basic
 import Mathlib.Topology.Order.IntermediateValue
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -145,41 +143,30 @@ private theorem upperConcaveEnvelope_zero_of_continuous {R : ℝ → ℝ} {M B :
   have hB0 : 0 ≤ B := (hRnn 0 ⟨le_rfl, hM.le⟩).trans (hRB 0 ⟨le_rfl, hM.le⟩)
   have hbound : ∀ ε > 0, ∃ δ > 0, ∀ q ∈ Icc 0 M, q < δ → upperConcaveEnvelope R M q ≤ ε := by
     intro ε hε
-    have hcont0 : ContinuousWithinAt R (Icc 0 M) 0 := hcont 0 ⟨le_rfl, hM.le⟩
-    rw [Metric.continuousWithinAt_iff] at hcont0
-    obtain ⟨δ, hδ, hclose⟩ := hcont0 (ε / 2) (half_pos hε)
+    obtain ⟨δ, hδ, hclose⟩ := Metric.continuousWithinAt_iff.1 (hcont 0 ⟨le_rfl, hM.le⟩)
+      (ε / 2) (half_pos hε)
     refine ⟨min δ (ε / 2 * δ / (B + 1)), lt_min hδ (by positivity), fun q hq hqδ => ?_⟩
-    have hL : ∀ t ∈ Icc 0 M, R t ≤ ((B + 1) / δ) * t + ε / 2 := by
-      intro t ht
+    have hL : ∀ t ∈ Icc 0 M, R t ≤ ((B + 1) / δ) * t + ε / 2 := fun t ht => by
       by_cases htδ : t < δ
-      · have hdist : dist t 0 < δ := by
-          rw [Real.dist_eq, sub_zero, abs_of_nonneg ht.1]
-          exact htδ
-        have hR := hclose ht hdist
+      · have hR := hclose ht (by rwa [Real.dist_eq, sub_zero, abs_of_nonneg ht.1])
         rw [Real.dist_eq, hR0, sub_zero, abs_of_nonneg (hRnn t ht)] at hR
-        have hterm : 0 ≤ ((B + 1) / δ) * t := mul_nonneg (by positivity) ht.1
-        linarith
-      · have htge : δ ≤ t := le_of_not_gt htδ
-        have h1 : B + 1 ≤ ((B + 1) / δ) * t := by
+        linarith [mul_nonneg (show 0 ≤ (B + 1) / δ by positivity) ht.1]
+      · have h1 : B + 1 ≤ ((B + 1) / δ) * t := by
           rw [div_mul_eq_mul_div, le_div_iff₀ hδ]
-          exact mul_le_mul_of_nonneg_left htge (by linarith)
+          exact mul_le_mul_of_nonneg_left (le_of_not_gt htδ) (by linarith)
         linarith [hRB t ht]
-    have hle := upperConcaveEnvelope_le hq hL
-    have hq2 : q < ε / 2 * δ / (B + 1) := lt_of_lt_of_le hqδ (min_le_right _ _)
+    have hq2 := (lt_div_iff₀ (show (0 : ℝ) < B + 1 by linarith)).1
+      (lt_of_lt_of_le hqδ (min_le_right _ _))
     have hprod : ((B + 1) / δ) * q ≤ ε / 2 := by
       rw [div_mul_eq_mul_div, div_le_iff₀ hδ]
-      have hB1 : (0 : ℝ) < B + 1 := by linarith
-      have := (lt_div_iff₀ hB1).1 hq2
       linarith
-    linarith
-  have hval0 : upperConcaveEnvelope R M 0 = 0 := by
-    refine le_antisymm ?_ (by simpa only [hR0] using le_upperConcaveEnvelope hRB ⟨le_rfl, hM.le⟩)
-    refine le_of_forall_pos_le_add fun ε hε => ?_
-    obtain ⟨δ, hδ, hle⟩ := hbound ε hε
-    simpa only [zero_add] using hle 0 ⟨le_rfl, hM.le⟩ hδ
-  refine ⟨hval0, ?_⟩
-  rw [Metric.continuousWithinAt_iff]
-  intro ε hε
+    linarith [upperConcaveEnvelope_le hq hL]
+  have hval0 : upperConcaveEnvelope R M 0 = 0 :=
+    le_antisymm (le_of_forall_pos_le_add fun ε hε => by
+      obtain ⟨δ, hδ, hle⟩ := hbound ε hε
+      simpa only [zero_add] using hle 0 ⟨le_rfl, hM.le⟩ hδ)
+      (by simpa only [hR0] using le_upperConcaveEnvelope hRB ⟨le_rfl, hM.le⟩)
+  refine ⟨hval0, Metric.continuousWithinAt_iff.2 fun ε hε => ?_⟩
   obtain ⟨δ, hδ, hle⟩ := hbound (ε / 2) (half_pos hε)
   refine ⟨δ, hδ, fun q hq hqdist => ?_⟩
   rw [Real.dist_eq, sub_zero, abs_of_nonneg hq.1] at hqdist
@@ -190,22 +177,14 @@ private theorem upperConcaveEnvelope_zero_of_continuous {R : ℝ → ℝ} {M B :
 private theorem upperConcaveEnvelope_reflect {R : ℝ → ℝ} {M q : ℝ} :
     upperConcaveEnvelope (fun t => R (M - t)) M (M - q) = upperConcaveEnvelope R M q := by
   let e : AffineMajorant R M ≃ AffineMajorant (fun t => R (M - t)) M :=
-    { toFun := fun p =>
-        ⟨-p.slope, p.slope * M + p.intercept, fun t ht => by
-          have h := p.le (M - t) ⟨sub_nonneg.2 ht.2, sub_le_self M ht.1⟩
-          linarith⟩
-      invFun := fun p =>
-        ⟨-p.slope, p.slope * M + p.intercept, fun t ht => by
-          have h := p.le (M - t) ⟨sub_nonneg.2 ht.2, sub_le_self M ht.1⟩
-          have heq : M - (M - t) = t := sub_sub_cancel M t
-          rw [heq] at h
-          linarith⟩
-      left_inv := fun p => by
-        cases p
-        simp only [neg_neg, neg_mul, neg_add_cancel_left]
-      right_inv := fun p => by
-        cases p
-        simp only [neg_neg, neg_mul, neg_add_cancel_left] }
+    { toFun := fun p => ⟨-p.slope, p.slope * M + p.intercept, fun t ht => by
+        linarith [p.le (M - t) ⟨sub_nonneg.2 ht.2, sub_le_self M ht.1⟩]⟩
+      invFun := fun p => ⟨-p.slope, p.slope * M + p.intercept, fun t ht => by
+        have h := p.le (M - t) ⟨sub_nonneg.2 ht.2, sub_le_self M ht.1⟩
+        rw [sub_sub_cancel] at h
+        linarith⟩
+      left_inv := fun ⟨_, _, _⟩ => by simp only [neg_neg, neg_mul, neg_add_cancel_left]
+      right_inv := fun ⟨_, _, _⟩ => by simp only [neg_neg, neg_mul, neg_add_cancel_left] }
   refine (e.iInf_congr fun p => ?_).symm
   change (-p.slope) * (M - q) + (p.slope * M + p.intercept) = p.slope * q + p.intercept
   ring
@@ -246,36 +225,26 @@ private theorem continuousOn_upperConcaveEnvelope {R : ℝ → ℝ} {M B : ℝ} 
     · exact h1
     · exact (hint q ⟨hq0, hqM⟩).continuousAt (Ioo_mem_nhds hq0 hqM) |>.continuousWithinAt
 
-/-- Outside `[a, b]`, a concave function on `[0, M]` lies below its secant line through
-`(a, G a)` and `(b, G b)`. -/
-private theorem concaveOn_le_secant_outside {G : ℝ → ℝ} {M a b q : ℝ}
-    (hG : ConcaveOn ℝ (Icc 0 M) G) (ha : a ∈ Icc 0 M) (hb : b ∈ Icc 0 M) (hab : a < b)
-    (hq : q ∈ Icc 0 M) (hout : q ≤ a ∨ b ≤ q) :
-    G q ≤ G a + ((G b - G a) / (b - a)) * (q - a) := by
-  rcases hout with hqa | hbq
-  · rcases hqa.eq_or_lt with rfl | hqa
+/-- For any function `E` whose secant slopes against a strictly increasing `x` are antitone on `s`,
+`E r` lies below the secant line through `(x a, E a)` and `(x b, E b)` whenever `r ∉ (a, b)`. -/
+private theorem le_secant_outside_of_slope_anti {α : Type*} [LinearOrder α] {s : Set α}
+    {x E : α → ℝ} (hx : StrictMonoOn x s)
+    (hanti : ∀ ⦃u v w : α⦄, u ∈ s → w ∈ s → u < v → v < w →
+      (E w - E v) / (x w - x v) ≤ (E v - E u) / (x v - x u))
+    {a b r : α} (ha : a ∈ s) (hb : b ∈ s) (hr : r ∈ s) (hab : a < b) (hout : r ≤ a ∨ b ≤ r) :
+    E r ≤ E a + ((E b - E a) / (x b - x a)) * (x r - x a) := by
+  set m : ℝ := (E b - E a) / (x b - x a)
+  have hba : 0 < x b - x a := sub_pos.2 (hx ha hb hab)
+  rcases hout with hra | hbr
+  · rcases hra.eq_or_lt with rfl | hra
     · simp
-    · have hslope := hG.slope_anti_adjacent hq hb hqa hab
-      have h1 : 0 < a - q := sub_pos.2 hqa
-      have h2 : 0 < b - a := sub_pos.2 hab
-      rw [div_le_div_iff₀ h2 h1] at hslope
-      have h3 : G q - G a ≤ ((G b - G a) / (b - a)) * (q - a) := by
-        rw [div_mul_eq_mul_div, le_div_iff₀ h2]
-        nlinarith
-      linarith
-  · rcases hbq.eq_or_lt with hba | hbq
-    · rw [← hba]
-      have hne : b - a ≠ 0 := (sub_pos.2 hab).ne'
-      rw [div_mul_cancel₀ _ hne]
-      linarith
-    · have hslope := hG.slope_anti_adjacent ha hq hab hbq
-      have h1 : 0 < q - b := sub_pos.2 hbq
-      have h2 : 0 < b - a := sub_pos.2 hab
-      rw [div_le_div_iff₀ h1 h2] at hslope
-      have h3 : G q - G a ≤ ((G b - G a) / (b - a)) * (q - a) := by
-        rw [div_mul_eq_mul_div, le_div_iff₀ h2]
-        nlinarith
-      linarith
+    · have hs := (le_div_iff₀ (sub_pos.2 (hx hr ha hra))).1 (hanti hr hb hra hab)
+      linarith [show m * (x r - x a) = -(m * (x a - x r)) by ring]
+  · have hba_eq : m * (x b - x a) = E b - E a := div_mul_cancel₀ _ hba.ne'
+    rcases hbr.eq_or_lt with rfl | hbr
+    · linarith
+    · have hs := (div_le_iff₀ (sub_pos.2 (hx hb hr hbr))).1 (hanti ha hr hab hbr)
+      linarith [show m * (x r - x a) = m * (x r - x b) + m * (x b - x a) by ring]
 
 /-- Inside `[a, b]`, a concave function on `[0, M]` lies above its secant line through
 `(a, G a)` and `(b, G b)`. -/
@@ -283,22 +252,15 @@ private theorem secant_le_concaveOn_inside {G : ℝ → ℝ} {M a b q : ℝ}
     (hG : ConcaveOn ℝ (Icc 0 M) G) (ha : a ∈ Icc 0 M) (hb : b ∈ Icc 0 M) (hab : a < b)
     (hq : q ∈ Icc a b) :
     G a + ((G b - G a) / (b - a)) * (q - a) ≤ G q := by
-  rcases hq.1.eq_or_lt with rfl | haq
-  · simp
-  · rcases hq.2.eq_or_lt with hqb | hqb
-    · rw [hqb]
-      have hne : b - a ≠ 0 := (sub_pos.2 hab).ne'
-      rw [div_mul_cancel₀ _ hne]
-      linarith
-    · have hslope := hG.slope_anti_adjacent ha hb haq hqb
-      have h1 : 0 < b - q := sub_pos.2 hqb
-      have h2 : 0 < q - a := sub_pos.2 haq
-      have h3 : 0 < b - a := sub_pos.2 hab
-      rw [div_le_div_iff₀ h1 h2] at hslope
-      have h4 : ((G b - G a) / (b - a)) * (q - a) ≤ G q - G a := by
-        rw [div_mul_eq_mul_div, div_le_iff₀ h3]
-        nlinarith
-      linarith
+  have hba : 0 < b - a := sub_pos.2 hab
+  have ht0 : 0 ≤ (q - a) / (b - a) := div_nonneg (sub_nonneg.2 hq.1) hba.le
+  have ht1 : 0 ≤ 1 - (q - a) / (b - a) :=
+    sub_nonneg.2 ((div_le_one hba).2 (sub_le_sub_right hq.2 a))
+  have h := hG.2 ha hb ht1 ht0 (sub_add_cancel _ _)
+  simp only [smul_eq_mul] at h
+  rw [show (1 - (q - a) / (b - a)) * a + (q - a) / (b - a) * b = q by field_simp; ring] at h
+  linarith [show (1 - (q - a) / (b - a)) * G a + (q - a) / (b - a) * G b =
+    G a + ((G b - G a) / (b - a)) * (q - a) by ring]
 
 /-- Given continuous functions `f ≤ g` on `[0, M]` that agree at `0` and `M` and satisfy
 `f q₀ < g q₀` at `q₀ ∈ (0, M)`, there exist `a < q₀ < b` in `[0, M]` where `f` and `g` agree at
@@ -311,27 +273,22 @@ private theorem exists_enclosing_eq_interval {f g : ℝ → ℝ} {M q₀ : ℝ} 
       f a = g a ∧ f b = g b ∧ ∀ q ∈ Ioo a b, f q < g q := by
   set S_eq : Set ℝ := {q ∈ Icc 0 M | f q = g q}
   have hS_closed : IsClosed S_eq := by
-    have hdiff : ContinuousOn (fun q => g q - f q) (Icc 0 M) := hg.sub hf
     have hpre : S_eq = Icc 0 M ∩ (fun q => g q - f q) ⁻¹' {0} := by
-      ext q
-      simp only [S_eq, mem_ofPred_eq, mem_inter_iff, mem_preimage, mem_singleton_iff]
-      exact and_congr_right fun _ => ⟨fun h => by linarith, fun h => by linarith⟩
+      ext q; simp [S_eq, sub_eq_zero, eq_comm]
     rw [hpre]
-    exact hdiff.preimage_isClosed_of_isClosed isClosed_Icc isClosed_singleton
+    exact (hg.sub hf).preimage_isClosed_of_isClosed isClosed_Icc isClosed_singleton
   set L : Set ℝ := S_eq ∩ Iic q₀
   set U : Set ℝ := S_eq ∩ Ici q₀
-  have hL_ne : L.Nonempty := ⟨0, ⟨⟨le_rfl, hM.le⟩, h0⟩, hq₀.1.le⟩
-  have hU_ne : U.Nonempty := ⟨M, ⟨⟨hM.le, le_rfl⟩, hM_eq⟩, hq₀.2.le⟩
   have hL_bdd : BddAbove L := ⟨q₀, fun _ h => h.2⟩
   have hU_bdd : BddBelow U := ⟨q₀, fun _ h => h.2⟩
   set a : ℝ := sSup L
   set b : ℝ := sInf U
-  have ha_mem : a ∈ L := (hS_closed.inter isClosed_Iic).csSup_mem hL_ne hL_bdd
-  have hb_mem : b ∈ U := (hS_closed.inter isClosed_Ici).csInf_mem hU_ne hU_bdd
-  have ha_lt : a < q₀ := lt_of_le_of_ne ha_mem.2 fun h => by
-    have := ha_mem.1.2; rw [h] at this; linarith
-  have hb_gt : q₀ < b := lt_of_le_of_ne hb_mem.2 fun h => by
-    have := hb_mem.1.2; rw [← h] at this; linarith
+  have ha_mem : a ∈ L := (hS_closed.inter isClosed_Iic).csSup_mem
+    ⟨0, ⟨⟨le_rfl, hM.le⟩, h0⟩, hq₀.1.le⟩ hL_bdd
+  have hb_mem : b ∈ U := (hS_closed.inter isClosed_Ici).csInf_mem
+    ⟨M, ⟨⟨hM.le, le_rfl⟩, hM_eq⟩, hq₀.2.le⟩ hU_bdd
+  have ha_lt : a < q₀ := lt_of_le_of_ne ha_mem.2 fun h => hlt.ne (h ▸ ha_mem.1.2)
+  have hb_gt : q₀ < b := lt_of_le_of_ne hb_mem.2 fun h => hlt.ne (h ▸ hb_mem.1.2)
   refine ⟨a, b, ha_mem.1.1, hb_mem.1.1, ha_lt, hb_gt, ha_mem.1.2, hb_mem.1.2, fun q hq => ?_⟩
   have hqM : q ∈ Icc 0 M := ⟨ha_mem.1.1.1.trans hq.1.le, hq.2.le.trans hb_mem.1.1.2⟩
   refine lt_of_le_of_ne (hle q hqM) fun heq => ?_
@@ -362,6 +319,9 @@ private theorem upperConcaveEnvelope_locally_affine {R : ℝ → ℝ} {M B q₀ 
   set c : ℝ := Rhat a - m * a
   have hlin_eq : ∀ q, m * q + c = Rhat a + ((Rhat b - Rhat a) / (b - a)) * (q - a) := fun q => by
     simp only [m, c]; ring
+  have ha_lin : m * a + c = Rhat a := by simp only [c]; ring
+  have hb_lin : m * b + c = Rhat b := by
+    rw [hlin_eq, div_mul_cancel₀ _ (sub_pos.2 hab).ne', add_sub_cancel]
   have hcont_diff : ContinuousOn (fun q => R q - (m * q + c)) (Icc a b) :=
     (hcont.mono (Icc_subset_Icc haM.1 hbM.2)).sub
       ((continuous_const.mul continuous_id).add continuous_const).continuousOn
@@ -369,44 +329,33 @@ private theorem upperConcaveEnvelope_locally_affine {R : ℝ → ℝ} {M B q₀ 
     isCompact_Icc.exists_isMaxOn (nonempty_Icc.2 hab.le) hcont_diff
   set d : ℝ := R qStar - (m * qStar + c)
   have hd_nonneg : 0 ≤ d := by
-    have hmax_a : R a - (m * a + c) ≤ R qStar - (m * qStar + c) := hqStar_max ⟨le_rfl, hab.le⟩
-    have ha_val : R a - (m * a + c) = 0 := by
-      rw [hlin_eq, sub_self, mul_zero, add_zero, ha_eq, sub_self]
-    linarith
-  have hmaj : ∀ t ∈ Icc 0 M, R t ≤ m * t + (c + d) := by
-    intro t ht
+    linarith [show R a - (m * a + c) ≤ d from hqStar_max ⟨le_rfl, hab.le⟩, ha_lin, ha_eq]
+  have hmaj : ∀ t ∈ Icc 0 M, R t ≤ m * t + (c + d) := fun t ht => by
     by_cases htab : t ∈ Icc a b
-    · have hmax : R t - (m * t + c) ≤ d := hqStar_max htab
-      linarith
+    · linarith [show R t - (m * t + c) ≤ d from hqStar_max htab]
     · have hout : t ≤ a ∨ b ≤ t := by
         simp only [mem_Icc, not_and_or, not_le] at htab
-        exact htab.elim (fun h => Or.inl h.le) (fun h => Or.inr h.le)
-      have hsec := concaveOn_le_secant_outside hconc haM hbM hab ht hout
+        exact htab.imp le_of_lt le_of_lt
+      have hsec := le_secant_outside_of_slope_anti (x := fun q => q) strictMonoOn_id
+        (fun _ _ _ hu hw huv hvw => hconc.slope_anti_adjacent hu hw huv hvw) haM hbM ht hab hout
       rw [← hlin_eq] at hsec
       linarith [le_upperConcaveEnvelope hRB ht]
   have hqStar_eq : Rhat qStar = R qStar := by
     have hqStarM : qStar ∈ Icc 0 M := ⟨haM.1.trans hqStar_mem.1, hqStar_mem.2.trans hbM.2⟩
-    have h1 : Rhat qStar ≤ m * qStar + (c + d) := upperConcaveEnvelope_le hqStarM hmaj
-    have h2 : m * qStar + (c + d) = R qStar := by simp only [d]; ring
-    exact le_antisymm (h1.trans_eq h2) (le_upperConcaveEnvelope hRB hqStarM)
+    exact le_antisymm
+      ((upperConcaveEnvelope_le hqStarM hmaj).trans_eq (by simp only [d]; ring))
+      (le_upperConcaveEnvelope hRB hqStarM)
   have hd_zero : d = 0 := by
     rcases hqStar_mem.1.eq_or_lt with hqa | hlt_a
-    · dsimp only [d]
-      rw [← hqa, hlin_eq, sub_self, mul_zero, add_zero, ha_eq, sub_self]
+    · simp only [d, ← hqa, ha_lin, ha_eq, sub_self]
     · rcases hqStar_mem.2.eq_or_lt with hqb | hlt_b
-      · have hne : b - a ≠ 0 := (sub_pos.2 hab).ne'
-        dsimp only [d]
-        rw [hqb, hlin_eq, hb_eq, div_mul_cancel₀ _ hne]
-        ring
+      · simp only [d, hqb, hb_lin, hb_eq, sub_self]
       · exact absurd hqStar_eq.symm (hgap qStar ⟨hlt_a, hlt_b⟩).ne
-  refine ⟨a, b, m, c, haM.1, ha_lt, hb_gt, hbM.2, fun q hq => ?_⟩
-  have hqM : q ∈ Icc 0 M := ⟨haM.1.trans hq.1, hq.2.trans hbM.2⟩
-  have hle1 : Rhat q ≤ m * q + c := by
-    simpa only [hd_zero, add_zero] using upperConcaveEnvelope_le hqM hmaj
-  have hle2 : m * q + c ≤ Rhat q := by
-    rw [hlin_eq]
+  refine ⟨a, b, m, c, haM.1, ha_lt, hb_gt, hbM.2, fun q hq => le_antisymm ?_ ?_⟩
+  · simpa only [hd_zero, add_zero] using
+      upperConcaveEnvelope_le ⟨haM.1.trans hq.1, hq.2.trans hbM.2⟩ hmaj
+  · rw [hlin_eq]
     exact secant_le_concaveOn_inside hconc haM hbM hab hq
-  exact le_antisymm hle1 hle2
 
 /-- The **right slope** (right directional derivative) of a concave function `G` on `(0, M)`:
 `sSup { (G t - G q) / (t - q) | t ∈ (q, M) }`. -/
@@ -435,56 +384,36 @@ private theorem rightSlope_le_left_secant {G : ℝ → ℝ} {M s q : ℝ} (hG : 
   rintro _ ⟨t, ht, rfl⟩
   exact hG.slope_anti_adjacent hs ⟨(hq.1.trans ht.1).le, ht.2.le⟩ hsq ht.1
 
-private theorem rightSlope_le_secant_le {G : ℝ → ℝ} {M q₁ q₂ : ℝ} (hG : ConcaveOn ℝ (Icc 0 M) G)
-    (hq₁ : q₁ ∈ Ioo 0 M) (hq₂ : q₂ ∈ Ioo 0 M) (h12 : q₁ < q₂) :
-    rightSlope G M q₂ ≤ (G q₂ - G q₁) / (q₂ - q₁) ∧
-      (G q₂ - G q₁) / (q₂ - q₁) ≤ rightSlope G M q₁ :=
-  ⟨rightSlope_le_left_secant hG ⟨hq₁.1.le, hq₁.2.le⟩ hq₂ h12,
-    secant_le_rightSlope hG hq₁ ⟨h12, hq₂.2⟩⟩
-
 private theorem antitoneOn_rightSlope {G : ℝ → ℝ} {M : ℝ} (hG : ConcaveOn ℝ (Icc 0 M) G) :
     AntitoneOn (rightSlope G M) (Ioo 0 M) := by
   intro q₁ hq₁ q₂ hq₂ h12
   rcases h12.eq_or_lt with rfl | hlt
   · exact le_rfl
-  · have h := rightSlope_le_secant_le hG hq₁ hq₂ hlt
-    exact h.1.trans h.2
+  · exact (rightSlope_le_left_secant hG ⟨hq₁.1.le, hq₁.2.le⟩ hq₂ hlt).trans
+      (secant_le_rightSlope hG hq₁ ⟨hlt, hq₂.2⟩)
 
-/-- For concave `G` on `[0, M]` and `x < y < z` in `[0, M]`, the secant slope on `[x, z]` is at
-most the secant slope on `[x, y]`. -/
-private theorem concaveOn_secant_anti_right {G : ℝ → ℝ} {M x y z : ℝ}
-    (hG : ConcaveOn ℝ (Icc 0 M) G) (hx : x ∈ Icc 0 M) (hz : z ∈ Icc 0 M)
-    (hxy : x < y) (hyz : y < z) :
-    (G z - G x) / (z - x) ≤ (G y - G x) / (y - x) := by
-  have h1 := hG.slope_anti_adjacent hx hz hxy hyz
-  have hsub1 : 0 < y - x := sub_pos.2 hxy
-  have hsub2 : 0 < z - y := sub_pos.2 hyz
-  have hsub3 : 0 < z - x := sub_pos.2 (hxy.trans hyz)
-  rw [div_le_div_iff₀ hsub2 hsub1] at h1
-  rw [div_le_div_iff₀ hsub3 hsub1]
-  nlinarith
-
-private theorem rightSlope_eq_of_hasDerivAt {G : ℝ → ℝ} {M q d : ℝ} (hG : ConcaveOn ℝ (Icc 0 M) G)
-    (hq : q ∈ Ioo 0 M) (hd : HasDerivAt G d q) : rightSlope G M q = d := by
+private theorem rightSlope_eq_of_hasDerivWithinAt {G : ℝ → ℝ} {M q d : ℝ}
+    (hG : ConcaveOn ℝ (Icc 0 M) G) (hq : q ∈ Ioo 0 M) (hd : HasDerivWithinAt G d (Ioi q) q) :
+    rightSlope G M q = d := by
   have hlim : Tendsto (fun t => (G t - G q) / (t - q)) (𝓝[>] q) (𝓝 d) := by
-    have hsub : Ioi q ⊆ {q}ᶜ := fun _ ht => ne_of_gt ht
-    have h1 := (hasDerivAt_iff_tendsto_slope.1 hd).mono_left (nhdsWithin_mono q hsub)
-    refine h1.congr' (Eventually.of_forall fun t => ?_)
-    simp only [slope_def_field]
-  refine le_antisymm ?_ ?_
-  · have hne : ((fun t => (G t - G q) / (t - q)) '' Ioo q M).Nonempty :=
-      (nonempty_Ioo.2 hq.2).image _
-    refine csSup_le hne ?_
-    rintro _ ⟨t, ht, rfl⟩
-    refine ge_of_tendsto hlim ?_
-    have hev : Ioo q t ∈ 𝓝[>] q := Ioo_mem_nhdsGT ht.1
-    filter_upwards [hev] with s hs
-    exact concaveOn_secant_anti_right hG ⟨hq.1.le, hq.2.le⟩ ⟨(hq.1.trans ht.1).le, ht.2.le⟩
-      hs.1 hs.2
-  · refine le_of_tendsto hlim ?_
-    have hev : Ioo q M ∈ 𝓝[>] q := Ioo_mem_nhdsGT hq.2
-    filter_upwards [hev] with t ht
+    simpa only [slope_fun_def_field, mem_Ioi, lt_self_iff_false, not_false_eq_true,
+      sdiff_singleton_eq_self] using hasDerivWithinAt_iff_tendsto_slope.1 hd
+  refine le_antisymm (csSup_le ((nonempty_Ioo.2 hq.2).image _) ?_) (le_of_tendsto hlim ?_)
+  · rintro _ ⟨t, ht, rfl⟩
+    simpa only [slope_def_field] using
+      hG.slope_le_of_hasDerivWithinAt_Ioi ⟨hq.1.le, hq.2.le⟩ ⟨(hq.1.trans ht.1).le, ht.2.le⟩ ht.1 hd
+  · filter_upwards [Ioo_mem_nhdsGT hq.2] with t ht
     exact secant_le_rightSlope hG hq ht
+
+/-- The right slope of a concave function is its right derivative at interior points. -/
+private theorem hasDerivWithinAt_rightSlope {G : ℝ → ℝ} {M q : ℝ} (hG : ConcaveOn ℝ (Icc 0 M) G)
+    (hq : q ∈ Ioo 0 M) : HasDerivWithinAt G (rightSlope G M q) (Ioi q) q := by
+  have hd : DifferentiableWithinAt ℝ G (Ioi q) q := by
+    simpa only [neg_neg] using
+      (ConvexOn.differentiableWithinAt_Ioi_of_mem_interior hG.neg
+        (by rwa [interior_Icc])).neg
+  rw [rightSlope_eq_of_hasDerivWithinAt hG hq hd.hasDerivWithinAt]
+  exact hd.hasDerivWithinAt
 
 private theorem rightSlope_eq_of_affine {G : ℝ → ℝ} {M a b m c q : ℝ}
     (hG : ConcaveOn ℝ (Icc 0 M) G) (ha : 0 ≤ a) (hb : b ≤ M) (hq : q ∈ Ioo a b)
@@ -496,327 +425,42 @@ private theorem rightSlope_eq_of_affine {G : ℝ → ℝ} {M a b m c q : ℝ}
     refine hlin.congr_of_eventuallyEq ?_
     filter_upwards [Icc_mem_nhds hq.1 hq.2] with t ht
     exact haff t ht
-  exact rightSlope_eq_of_hasDerivAt hG hqM hd
-
-private theorem lipschitzOnWith_of_concaveOn {G : ℝ → ℝ} {M a b : ℝ} (hG : ConcaveOn ℝ (Icc 0 M) G)
-    (ha : 0 < a) (hab : a ≤ b) (hb : b < M) :
-    ∃ K : NNReal, LipschitzOnWith K G (Icc a b) := by
-  set Lhi : ℝ := (G a - G 0) / (a - 0)
-  set Llo : ℝ := (G M - G b) / (M - b)
-  set Kreal : ℝ := max |Lhi| |Llo|
-  refine ⟨Kreal.toNNReal, ?_⟩
-  rw [lipschitzOnWith_iff_dist_le_mul]
-  have hmain : ∀ x ∈ Icc a b, ∀ y ∈ Icc a b, x < y → dist (G x) (G y) ≤ Kreal * dist x y := by
-    intro x hx y hy hxy
-    have h0M : (0 : ℝ) ∈ Icc 0 M := ⟨le_rfl, (ha.trans_le hab |>.trans hb).le⟩
-    have hMM : M ∈ Icc 0 M := ⟨(ha.trans_le hab |>.trans hb).le, le_rfl⟩
-    have hxI : x ∈ Ioo 0 M := ⟨ha.trans_le hx.1, hx.2.trans_lt hb⟩
-    have hyI : y ∈ Ioo 0 M := ⟨ha.trans_le hy.1, hy.2.trans_lt hb⟩
-    have hslope_hi : (G y - G x) / (y - x) ≤ Lhi := by
-      have h1 : (G y - G x) / (y - x) ≤ (G x - G 0) / (x - 0) :=
-        hG.slope_anti_adjacent h0M ⟨hyI.1.le, hyI.2.le⟩ hxI.1 hxy
-      have h2 : (G x - G 0) / (x - 0) ≤ (G a - G 0) / (a - 0) := by
-        rcases hx.1.eq_or_lt with hax | hax
-        · rw [hax]
-        · exact concaveOn_secant_anti_right hG h0M ⟨hxI.1.le, hxI.2.le⟩ ha hax
-      exact h1.trans h2
-    have hslope_lo : Llo ≤ (G y - G x) / (y - x) := by
-      have h1 : (G M - G y) / (M - y) ≤ (G y - G x) / (y - x) :=
-        hG.slope_anti_adjacent ⟨hxI.1.le, hxI.2.le⟩ hMM hxy hyI.2
-      have h2 : (G M - G b) / (M - b) ≤ (G M - G y) / (M - y) := by
-        rcases hy.2.eq_or_lt with hyb | hyb
-        · rw [hyb]
-        · have hs := hG.slope_anti_adjacent ⟨hyI.1.le, hyI.2.le⟩ hMM hyb hb
-          have hsub1 : 0 < M - b := sub_pos.2 hb
-          have hsub2 : 0 < b - y := sub_pos.2 hyb
-          have hsub3 : 0 < M - y := sub_pos.2 hyI.2
-          rw [div_le_div_iff₀ hsub1 hsub2] at hs
-          rw [div_le_div_iff₀ hsub1 hsub3]
-          nlinarith
-      exact h2.trans h1
-    have habs : |(G y - G x) / (y - x)| ≤ Kreal :=
-      abs_le.2 ⟨by linarith [neg_abs_le Llo, le_max_right |Lhi| |Llo|],
-        hslope_hi.trans ((le_abs_self Lhi).trans (le_max_left |Lhi| |Llo|))⟩
-    have hyx : 0 < y - x := sub_pos.2 hxy
-    rw [Real.dist_eq, Real.dist_eq, abs_sub_comm x y, abs_sub_comm (G x) (G y), abs_of_pos hyx]
-    rwa [abs_div, abs_of_pos hyx, div_le_iff₀ hyx] at habs
-  intro x hx y hy
-  rw [Real.coe_toNNReal _ (by positivity)]
-  rcases lt_trichotomy x y with hxy | rfl | hyx
-  · exact hmain x hx y hy hxy
-  · simp
-  · rw [dist_comm, dist_comm x y]
-    exact hmain y hy x hx hyx
-
-private theorem intervalIntegral_rightSlope_eq_sub {G : ℝ → ℝ} {M a b : ℝ}
-    (hG : ConcaveOn ℝ (Icc 0 M) G) (ha : 0 < a) (hab : a ≤ b) (hb : b < M) :
-    ∫ q in a..b, rightSlope G M q = G b - G a := by
-  obtain ⟨K, hLip⟩ := lipschitzOnWith_of_concaveOn hG ha hab hb
-  have hac : AbsolutelyContinuousOnInterval G a b :=
-    (uIcc_of_le hab ▸ hLip).absolutelyContinuousOnInterval
-  rw [← hac.integral_deriv_eq_sub]
-  refine intervalIntegral.integral_congr_ae ?_
-  filter_upwards [hac.ae_differentiableAt, volume.ae_ne b] with q hdiff hqb hq
-  rw [uIoc_of_le hab] at hq
-  have hqIcc : q ∈ uIcc a b := by rw [uIcc_of_le hab]; exact ⟨hq.1.le, hq.2⟩
-  have hqIoo : q ∈ Ioo 0 M := ⟨ha.trans hq.1, hq.2.trans_lt hb⟩
-  exact rightSlope_eq_of_hasDerivAt hG hqIoo (hdiff hqIcc).hasDerivAt
+  exact rightSlope_eq_of_hasDerivWithinAt hG hqM hd.hasDerivWithinAt
 
 private theorem measurable_rightSlope_Ioo {G : ℝ → ℝ} {M : ℝ} (hG : ConcaveOn ℝ (Icc 0 M) G) :
     Measurable ((Ioo 0 M).indicator (rightSlope G M)) := by
-  refine measurable_of_Ioi fun c => ?_
-  set S : Set ℝ := {q ∈ Ioo 0 M | c < rightSlope G M q}
-  have hpre : (Ioo 0 M).indicator (rightSlope G M) ⁻¹' Ioi c =
-      S ∪ if c < 0 then (Ioo 0 M)ᶜ else ∅ := by
-    ext q
-    by_cases hq : q ∈ Ioo 0 M
-    · simp only [mem_preimage, mem_Ioi, indicator_of_mem hq, mem_union, S, mem_ofPred_eq, hq,
-        true_and]
-      split_ifs <;> simp [hq]
-    · simp only [mem_preimage, mem_Ioi, indicator_of_notMem hq, mem_union, S, mem_ofPred_eq, hq,
-        false_and, false_or]
-      split_ifs with hc <;> simp [hq, hc]
-  rw [hpre]
-  refine MeasurableSet.union ?_
-    (by split_ifs <;> [exact measurableSet_Ioo.compl; exact MeasurableSet.empty])
-  rcases S.eq_empty_or_nonempty with hSe | hSne
-  · rw [hSe]; exact MeasurableSet.empty
-  · have hSbdd : BddAbove S := ⟨M, fun _ h => h.1.2.le⟩
-    set s : ℝ := sSup S
-    have hsub1 : Ioo 0 s ⊆ S := fun q hq => by
-      obtain ⟨w, hwS, hqw⟩ := exists_lt_of_lt_csSup hSne hq.2
-      have hqM : q ∈ Ioo 0 M := ⟨hq.1, hqw.trans hwS.1.2⟩
-      exact ⟨hqM, hwS.2.trans_le (antitoneOn_rightSlope hG hqM hwS.1 hqw.le)⟩
-    have hsub2 : S ⊆ Ioc 0 s := fun q hq => ⟨hq.1.1, le_csSup hSbdd hq⟩
-    by_cases hs : s ∈ S
-    · have hEq : S = Ioc 0 s := subset_antisymm hsub2 fun q hq => by
-        rcases hq.2.eq_or_lt with rfl | hlt
-        · exact hs
-        · exact hsub1 ⟨hq.1, hlt⟩
-      rw [hEq]; exact measurableSet_Ioc
-    · have hEq : S = Ioo 0 s := subset_antisymm
-        (fun q hq => ⟨hq.1.1, lt_of_le_of_ne (le_csSup hSbdd hq) fun h => hs (h ▸ hq)⟩) hsub1
-      rw [hEq]; exact measurableSet_Ioo
+  rw [indicator_congr fun q hq =>
+    ((hasDerivWithinAt_rightSlope hG hq).derivWithin (uniqueDiffWithinAt_Ioi q)).symm]
+  exact (measurable_derivWithin_Ioi G).indicator measurableSet_Ioo
 
 private theorem integrableOn_rightSlope_and_setIntegral {G : ℝ → ℝ} {M h : ℝ} (hM : 0 < M)
     (hG : ConcaveOn ℝ (Icc 0 M) G) (hcont : ContinuousOn G (Icc 0 M))
-    (hG0 : G 0 = 0) (hGM : G M = 0) (hG_le : ∀ q ∈ Icc 0 M, G q ≤ h * q) :
+    (hG0 : G 0 = 0) (hG_le : ∀ q ∈ Icc 0 M, G q ≤ h * q) :
     IntegrableOn (rightSlope G M) (Ioo 0 M) volume ∧
       ∀ q ∈ Icc 0 M, ∫ t in Ioo 0 q, rightSlope G M t = G q := by
-  have hle_h : ∀ q ∈ Ioo 0 M, rightSlope G M q ≤ h := fun q hq => by
+  have hderiv : ∀ q ∈ Ioo 0 M, HasDerivWithinAt G (rightSlope G M q) (Ioi q) q :=
+    fun q hq => hasDerivWithinAt_rightSlope hG hq
+  -- `q ↦ h * q - G q` is continuous with nonnegative right derivative `h - rightSlope G M q`.
+  have hgap : IntegrableOn (fun q => h - rightSlope G M q) (Ioc 0 M) volume := by
+    refine intervalIntegral.integrableOn_deriv_right_of_nonneg (g := fun q => h * q - G q)
+      ((continuousOn_const.mul continuousOn_id).sub hcont)
+      (fun q hq => by
+        simpa only [mul_one] using ((hasDerivAt_id' q).const_mul h).hasDerivWithinAt.fun_sub
+          (hderiv q hq)) ?_
+    intro q hq
     have h1 := rightSlope_le_left_secant hG ⟨le_rfl, hM.le⟩ hq hq.1
     rw [hG0, sub_zero, sub_zero] at h1
-    exact h1.trans ((div_le_iff₀ hq.1).2 (hG_le q ⟨hq.1.le, hq.2.le⟩))
-  have hmeas_ind : Measurable ((Ioo 0 M).indicator (rightSlope G M)) :=
-    measurable_rightSlope_Ioo hG
-  have hmeas : AEStronglyMeasurable (rightSlope G M) (volume.restrict (Ioo 0 M)) := by
-    refine hmeas_ind.aestronglyMeasurable.congr ?_
-    filter_upwards [ae_restrict_mem measurableSet_Ioo] with q hq
-    exact indicator_of_mem hq _
-  set g : ℝ → ℝ := fun q => h - rightSlope G M q
-  have hg_nn : ∀ q ∈ Ioo 0 M, 0 ≤ g q := fun q hq => sub_nonneg.2 (hle_h q hq)
-  set a : ℕ → ℝ := fun n => M / ((n : ℝ) + 3)
-  set b : ℕ → ℝ := fun n => M * (1 - 1 / ((n : ℝ) + 3))
-  have ha_pos : ∀ n, 0 < a n := fun n => by positivity
-  have hab : ∀ n, a n < b n := fun n => by
-    have h3 : (3 : ℝ) ≤ (n : ℝ) + 3 := by linarith [Nat.cast_nonneg (α := ℝ) n]
-    have h1 : a n = M * (1 / ((n : ℝ) + 3)) := by simp only [a]; ring
-    rw [h1]
-    refine mul_lt_mul_of_pos_left ?_ hM
-    have hlt : 1 / ((n : ℝ) + 3) < 1 / 2 := by
-      rw [one_div_lt_one_div (by positivity) (by norm_num)]
-      linarith
-    linarith
-  have hb_lt : ∀ n, b n < M := fun n => by
-    have hpos : (0 : ℝ) < 1 / ((n : ℝ) + 3) := by positivity
-    nlinarith
-  have hIoc_sub : ∀ n, Ioc (a n) (b n) ⊆ Ioo 0 M := fun n q hq =>
-    ⟨(ha_pos n).trans hq.1, hq.2.trans_lt (hb_lt n)⟩
-  have ha_anti : Antitone a := fun m n hmn => by
-    dsimp only [a]
-    exact div_le_div_of_nonneg_left hM.le (by positivity) (by gcongr)
-  have hb_mono : Monotone b := fun m n hmn => by
-    dsimp only [b]
-    refine mul_le_mul_of_nonneg_left (sub_le_sub_left ?_ 1) hM.le
-    exact one_div_le_one_div_of_le (by positivity) (by gcongr)
-  have ha_tend : Tendsto a atTop (𝓝 0) := by
-    have h1 : Tendsto (fun n : ℕ => ((n : ℝ) + 3)⁻¹) atTop (𝓝 0) :=
-      tendsto_inv_atTop_zero.comp (tendsto_natCast_atTop_atTop.atTop_add tendsto_const_nhds)
-    simpa only [a, div_eq_mul_inv, mul_zero] using h1.const_mul M
-  have hb_tend : Tendsto b atTop (𝓝 M) := by
-    have h1 : Tendsto (fun n : ℕ => ((n : ℝ) + 3)⁻¹) atTop (𝓝 0) :=
-      tendsto_inv_atTop_zero.comp (tendsto_natCast_atTop_atTop.atTop_add tendsto_const_nhds)
-    have h2 : Tendsto (fun n : ℕ => M * (1 - ((n : ℝ) + 3)⁻¹)) atTop (𝓝 (M * (1 - 0))) :=
-      (tendsto_const_nhds.sub h1).const_mul M
-    simpa only [b, one_div, sub_zero, mul_one] using h2
-  have hunion : Ioo 0 M = ⋃ n : ℕ, Ioc (a n) (b n) := by
-    ext q
-    simp only [mem_Ioo, mem_iUnion, mem_Ioc]
-    constructor
-    · rintro ⟨hq0, hqM⟩
-      have hev1 : ∀ᶠ n in atTop, a n < q := ha_tend.eventually (gt_mem_nhds hq0)
-      have hev2 : ∀ᶠ n in atTop, q < b n := hb_tend.eventually (lt_mem_nhds hqM)
-      obtain ⟨n, hn1, hn2⟩ := (hev1.and hev2).exists
-      exact ⟨n, hn1, hn2.le⟩
-    · rintro ⟨n, h1, h2⟩
-      exact ⟨(ha_pos n).trans h1, h2.trans_lt (hb_lt n)⟩
-  have hmono_set : Monotone fun n : ℕ => Ioc (a n) (b n) := fun m n hmn =>
-    Ioc_subset_Ioc (ha_anti hmn) (hb_mono hmn)
-  have hint_g_sub : ∀ n : ℕ, IntegrableOn g (Ioc (a n) (b n)) volume ∧
-      ∫ q in Ioc (a n) (b n), g q = h * (b n - a n) - (G (b n) - G (a n)) := by
-    intro n
-    have hI : IntegrableOn (rightSlope G M) (Ioc (a n) (b n)) volume := by
-      refine Integrable.of_bound (hmeas.mono_set (hIoc_sub n))
-        (max |rightSlope G M (a n)| |rightSlope G M (b n)|) ?_
-      filter_upwards [ae_restrict_mem measurableSet_Ioc] with q hq
-      have hqI : q ∈ Ioo 0 M := hIoc_sub n hq
-      have hlo := antitoneOn_rightSlope hG hqI ⟨(ha_pos n).trans (hab n), hb_lt n⟩ hq.2
-      have hhi := antitoneOn_rightSlope hG ⟨ha_pos n, (hab n).trans (hb_lt n)⟩ hqI hq.1.le
-      rw [Real.norm_eq_abs, abs_le]
-      exact ⟨by linarith [neg_abs_le (rightSlope G M (b n)),
-          le_max_right |rightSlope G M (a n)| |rightSlope G M (b n)|],
-        by linarith [le_abs_self (rightSlope G M (a n)),
-          le_max_left |rightSlope G M (a n)| |rightSlope G M (b n)|]⟩
-    refine ⟨(integrableOn_const measure_Ioc_lt_top.ne).sub hI, ?_⟩
-    rw [integral_sub (integrableOn_const measure_Ioc_lt_top.ne) hI, setIntegral_const,
-      Real.volume_real_Ioc_of_le (hab n).le, smul_eq_mul, mul_comm,
-      ← intervalIntegral.integral_of_le (hab n).le,
-      intervalIntegral_rightSlope_eq_sub hG (ha_pos n) (hab n).le (hb_lt n)]
-  have hGa_tend : Tendsto (fun n => G (a n)) atTop (𝓝 0) := by
-    rw [← hG0]
-    exact (hcont 0 ⟨le_rfl, hM.le⟩).tendsto.comp
-      (tendsto_nhdsWithin_of_tendsto_nhds_of_eventually_within _ ha_tend
-        (Eventually.of_forall fun n => ⟨(ha_pos n).le, ((hab n).trans (hb_lt n)).le⟩))
-  have hGb_tend : Tendsto (fun n => G (b n)) atTop (𝓝 0) := by
-    rw [← hGM]
-    exact (hcont M ⟨hM.le, le_rfl⟩).tendsto.comp
-      (tendsto_nhdsWithin_of_tendsto_nhds_of_eventually_within _ hb_tend
-        (Eventually.of_forall fun n => ⟨((ha_pos n).trans (hab n)).le, (hb_lt n).le⟩))
-  have hg_lint : ∫⁻ q in Ioo 0 M, ENNReal.ofReal (g q) = ENNReal.ofReal (h * M) := by
-    set F : ℕ → ℝ → ENNReal := fun n =>
-      (Ioc (a n) (b n)).indicator fun q =>
-        ENNReal.ofReal (h - (Ioo 0 M).indicator (rightSlope G M) q)
-    have hF_eq : ∀ n q, F n q = (Ioc (a n) (b n)).indicator (fun t => ENNReal.ofReal (g t)) q :=
-      fun n q => by
-        dsimp only [F]
-        by_cases hq : q ∈ Ioc (a n) (b n)
-        · rw [indicator_of_mem hq, indicator_of_mem hq, indicator_of_mem (hIoc_sub n hq)]
-        · rw [indicator_of_notMem hq, indicator_of_notMem hq]
-    have hF_meas : ∀ n, Measurable (F n) := fun n =>
-      (measurable_const.sub hmeas_ind).ennreal_ofReal.indicator measurableSet_Ioc
-    have hF_mono : Monotone F := fun m n hmn q => by
-      dsimp only [F]
-      by_cases hq : q ∈ Ioc (a m) (b m)
-      · rw [indicator_of_mem hq, indicator_of_mem (hmono_set hmn hq)]
-      · rw [indicator_of_notMem hq]; exact bot_le
-    have hF_sup : ∀ q, (⨆ n, F n q) = (Ioo 0 M).indicator (fun t => ENNReal.ofReal (g t)) q := by
-      intro q
-      by_cases hq : q ∈ Ioo 0 M
-      · rw [indicator_of_mem hq]
-        have hq' := hq
-        rw [hunion, mem_iUnion] at hq'
-        obtain ⟨n₀, hn₀⟩ := hq'
-        refine le_antisymm (iSup_le fun n => ?_)
-          (le_iSup_of_le n₀ (by rw [hF_eq, indicator_of_mem hn₀]))
-        rw [hF_eq]
-        by_cases hn : q ∈ Ioc (a n) (b n)
-        · rw [indicator_of_mem hn]
-        · rw [indicator_of_notMem hn]; exact bot_le
-      · rw [indicator_of_notMem hq]
-        refine le_antisymm (iSup_le fun n => ?_) bot_le
-        have hnot : q ∉ Ioc (a n) (b n) := fun hn => hq (hIoc_sub n hn)
-        rw [hF_eq, indicator_of_notMem hnot]
-    have hInt_F : ∀ n, ∫⁻ q, F n q = ENNReal.ofReal (h * (b n - a n) - (G (b n) - G (a n))) := by
-      intro n
-      have hcongr : ∫⁻ q, F n q = ∫⁻ q in Ioc (a n) (b n), ENNReal.ofReal (g q) := by
-        rw [← lintegral_indicator measurableSet_Ioc]
-        exact lintegral_congr (hF_eq n)
-      rw [hcongr,
-        ← ofReal_integral_eq_lintegral_ofReal (hint_g_sub n).1
-          ((ae_restrict_mem measurableSet_Ioc).mono fun q hq => hg_nn q (hIoc_sub n hq)),
-        (hint_g_sub n).2]
-    have hsup_eq : ∫⁻ q in Ioo 0 M, ENNReal.ofReal (g q) = ⨆ n, ∫⁻ q, F n q := by
-      rw [← lintegral_indicator measurableSet_Ioo, ← lintegral_iSup hF_meas hF_mono]
-      exact lintegral_congr fun q => (hF_sup q).symm
-    have hseq1 : Tendsto (fun n => ∫⁻ q, F n q) atTop (𝓝 (⨆ n, ∫⁻ q, F n q)) :=
-      tendsto_atTop_iSup fun m n hmn => lintegral_mono (hF_mono hmn)
-    have hseq2 : Tendsto (fun n => ∫⁻ q, F n q) atTop (𝓝 (ENNReal.ofReal (h * M))) := by
-      simp_rw [hInt_F]
-      refine ENNReal.continuous_ofReal.continuousAt.tendsto.comp ?_
-      have hsub := ((hb_tend.sub ha_tend).const_mul h).sub (hGb_tend.sub hGa_tend)
-      simpa only [sub_zero, sub_self] using hsub
-    rw [hsup_eq]
-    exact tendsto_nhds_unique hseq1 hseq2
-  have hg_int : IntegrableOn g (Ioo 0 M) volume := by
-    refine ⟨aestronglyMeasurable_const.sub hmeas, ?_⟩
-    rw [HasFiniteIntegral]
-    have heq : ∫⁻ q in Ioo 0 M, ‖g q‖ₑ = ∫⁻ q in Ioo 0 M, ENNReal.ofReal (g q) :=
-      setLIntegral_congr_fun measurableSet_Ioo fun q hq => Real.eNorm_eq_ofReal (hg_nn q hq)
-    rw [heq, hg_lint]
-    exact ENNReal.ofReal_lt_top
-  have hr_int : IntegrableOn (rightSlope G M) (Ioo 0 M) volume := by
-    have hconst : IntegrableOn (fun _ : ℝ => h) (Ioo 0 M) volume :=
-      integrableOn_const measure_Ioo_lt_top.ne
-    exact (hconst.sub hg_int).congr (Eventually.of_forall fun q => by
-      simp only [Pi.sub_apply, g]; ring)
-  refine ⟨hr_int, fun q hq => ?_⟩
-  rcases hq.1.eq_or_lt with rfl | hq0
-  · simp [hG0]
-  · rcases hq.2.eq_or_lt with hqM | hqM
-    · rw [hqM, hGM]
-      have hdom : Tendsto (fun n => ∫ t in Ioc (a n) (b n), rightSlope G M t) atTop
-          (𝓝 (∫ t in Ioo 0 M, rightSlope G M t)) := by
-        have h1 : ∀ n, ∫ t in Ioc (a n) (b n), rightSlope G M t =
-            ∫ t in Ioo 0 M, (Ioc (a n) (b n)).indicator (rightSlope G M) t := fun n => by
-          rw [integral_indicator measurableSet_Ioc, Measure.restrict_restrict measurableSet_Ioc,
-            inter_eq_left.2 (hIoc_sub n)]
-        simp_rw [h1]
-        refine tendsto_integral_of_dominated_convergence (fun t => ‖rightSlope G M t‖)
-          (fun n => hmeas.indicator measurableSet_Ioc) hr_int.norm
-          (fun n => Eventually.of_forall fun t => norm_indicator_le_norm_self _ _) ?_
-        filter_upwards [ae_restrict_mem measurableSet_Ioo] with t ht
-        have hev1 : ∀ᶠ n in atTop, a n < t := ha_tend.eventually (gt_mem_nhds ht.1)
-        have hev2 : ∀ᶠ n in atTop, t < b n := hb_tend.eventually (lt_mem_nhds ht.2)
-        refine tendsto_const_nhds.congr' ?_
-        filter_upwards [hev1, hev2] with n hn1 hn2
-        exact (indicator_of_mem (show t ∈ Ioc (a n) (b n) from ⟨hn1, hn2.le⟩) _).symm
-      have hdom2 : Tendsto (fun n => ∫ t in Ioc (a n) (b n), rightSlope G M t) atTop (𝓝 0) := by
-        have heq : ∀ n, ∫ t in Ioc (a n) (b n), rightSlope G M t = G (b n) - G (a n) := fun n => by
-          rw [← intervalIntegral.integral_of_le (hab n).le,
-            intervalIntegral_rightSlope_eq_sub hG (ha_pos n) (hab n).le (hb_lt n)]
-        simp_rw [heq]
-        simpa only [sub_self] using hGb_tend.sub hGa_tend
-      exact tendsto_nhds_unique hdom hdom2
-    · have hdom : Tendsto (fun n => ∫ t in Ioc (min (a n) q) q, rightSlope G M t) atTop
-          (𝓝 (∫ t in Ioo 0 q, rightSlope G M t)) := by
-        have h1 : ∀ n, ∫ t in Ioc (min (a n) q) q, rightSlope G M t =
-            ∫ t in Ioo 0 q, (Ioc (min (a n) q) q).indicator (rightSlope G M) t := fun n => by
-          rw [integral_indicator measurableSet_Ioc, Measure.restrict_restrict measurableSet_Ioc]
-          have hsub : Ioc (min (a n) q) q ∩ Ioo 0 q = Ioo (min (a n) q) q := by
-            ext t
-            simp only [mem_inter_iff, mem_Ioc, mem_Ioo]
-            exact ⟨fun ⟨⟨h1, _⟩, ⟨_, h2⟩⟩ => ⟨h1, h2⟩,
-              fun ⟨h1, h2⟩ => ⟨⟨h1, h2.le⟩, ⟨(lt_min (ha_pos n) hq0).trans h1, h2⟩⟩⟩
-          rw [hsub, integral_Ioc_eq_integral_Ioo]
-        simp_rw [h1]
-        refine tendsto_integral_of_dominated_convergence (fun t => ‖rightSlope G M t‖)
-          (fun n => (hmeas.mono_set (Ioo_subset_Ioo_right hqM.le)).indicator measurableSet_Ioc)
-          (hr_int.mono_set (Ioo_subset_Ioo_right hqM.le)).norm
-          (fun n => Eventually.of_forall fun t => norm_indicator_le_norm_self _ _) ?_
-        filter_upwards [ae_restrict_mem measurableSet_Ioo] with t ht
-        have hev : ∀ᶠ n in atTop, a n < t := ha_tend.eventually (gt_mem_nhds ht.1)
-        refine tendsto_const_nhds.congr' ?_
-        filter_upwards [hev] with n hn
-        exact (indicator_of_mem
-          (show t ∈ Ioc (min (a n) q) q from ⟨(min_le_left _ _).trans_lt hn, ht.2.le⟩) _).symm
-      have hdom2 : Tendsto (fun n => ∫ t in Ioc (min (a n) q) q, rightSlope G M t) atTop
-          (𝓝 (G q)) := by
-        have hev : ∀ᶠ n in atTop, a n < q := ha_tend.eventually (gt_mem_nhds hq0)
-        refine (tendsto_const_nhds.sub hGa_tend).congr' ?_ |>.trans (by rw [sub_zero])
-        filter_upwards [hev] with n hn
-        rw [min_eq_left hn.le, ← intervalIntegral.integral_of_le hn.le,
-          intervalIntegral_rightSlope_eq_sub hG (ha_pos n) hn.le hqM]
-      exact tendsto_nhds_unique hdom hdom2
+    exact sub_nonneg.2 (h1.trans ((div_le_iff₀ hq.1).2 (hG_le q ⟨hq.1.le, hq.2.le⟩)))
+  have hint : IntegrableOn (rightSlope G M) (Ioc 0 M) volume :=
+    ((integrableOn_const (C := h) measure_Ioc_lt_top.ne).sub hgap).congr_fun
+      (fun q _ => sub_sub_cancel h _) measurableSet_Ioc
+  refine ⟨hint.mono_set Ioo_subset_Ioc_self, fun q hq => ?_⟩
+  rw [← integral_Ioc_eq_integral_Ioo, ← intervalIntegral.integral_of_le hq.1,
+    intervalIntegral.integral_eq_sub_of_hasDeriv_right_of_le hq.1
+      (hcont.mono (Icc_subset_Icc_right hq.2))
+      (fun t ht => hderiv t ⟨ht.1, ht.2.trans_le hq.2⟩)
+      ((intervalIntegrable_iff_integrableOn_Ioc_of_le hq.1).2
+        (hint.mono_set (Ioc_subset_Ioc_right hq.2))), hG0, sub_zero]
 
 private theorem upperConcaveEnvelope_le_of_concaveOn {R G : ℝ → ℝ} {M : ℝ}
     (hG : ConcaveOn ℝ (Icc 0 M) G) (hRG : ∀ t ∈ Icc 0 M, R t ≤ G t) {q : ℝ} (hq : q ∈ Ioo 0 M) :
@@ -827,23 +471,13 @@ private theorem upperConcaveEnvelope_le_of_concaveOn {R G : ℝ → ℝ} {M : �
     refine (hRG t ht).trans ?_
     rcases lt_trichotomy t q with hlt | rfl | hgt
     · have h1 := rightSlope_le_left_secant hG ht hq hlt
-      have hpos : 0 < q - t := sub_pos.2 hlt
-      rw [le_div_iff₀ hpos] at h1
+      rw [le_div_iff₀ (sub_pos.2 hlt)] at h1
       linarith
-    · ring_nf; exact le_rfl
-    · rcases ht.2.eq_or_lt with htM | htM
-      · rw [htM]
-        have hpos : 0 < M - q := sub_pos.2 hq.2
-        have hsec : (G M - G q) / (M - q) ≤ m := by
-          obtain ⟨s, hqs, hsM⟩ := exists_between hq.2
-          exact (concaveOn_secant_anti_right hG ⟨hq.1.le, hq.2.le⟩ ⟨(hq.1.trans hq.2).le, le_rfl⟩
-            hqs hsM).trans (secant_le_rightSlope hG hq ⟨hqs, hsM⟩)
-        rw [div_le_iff₀ hpos] at hsec
-        linarith
-      · have h1 := secant_le_rightSlope hG hq ⟨hgt, htM⟩
-        have hpos : 0 < t - q := sub_pos.2 hgt
-        rw [div_le_iff₀ hpos] at h1
-        linarith
+    · linarith
+    · have h1 := hG.slope_le_of_hasDerivWithinAt_Ioi ⟨hq.1.le, hq.2.le⟩ ht hgt
+        (hasDerivWithinAt_rightSlope hG hq)
+      rw [slope_def_field, div_le_iff₀ (sub_pos.2 hgt)] at h1
+      linarith
   have hle := upperConcaveEnvelope_le ⟨hq.1.le, hq.2.le⟩ hmaj
   linarith
 
@@ -880,65 +514,39 @@ namespace HasValueDensity
 
 variable {μ : Measure ℝ} {f : ℝ → NNReal} {h : ℝ}
 
+private theorem measure_Ioo_pos (hμ : HasValueDensity μ f h) {a b : ℝ}
+    (ha : 0 ≤ a) (hb : b ≤ h) (hab : a < b) : 0 < μ (Ioo a b) := by
+  have hsub : Ioo a b ⊆ Function.support fun v => (f v : ENNReal) := fun v hv => by
+    simp only [Function.mem_support, ne_eq, ENNReal.coe_eq_zero]
+    exact (hμ.pos v ⟨ha.trans_lt hv.1, hv.2.trans_le hb⟩).ne'
+  rw [hμ.eq_withDensity, withDensity_apply _ measurableSet_Ioo,
+    Measure.restrict_restrict measurableSet_Ioo,
+    inter_eq_left.2 (Ioo_subset_Icc_self.trans (Icc_subset_Icc ha hb)),
+    lintegral_pos_iff_support hμ.measurable.coe_nnreal_ennreal,
+    Measure.restrict_apply (measurableSet_support hμ.measurable.coe_nnreal_ennreal),
+    inter_eq_right.2 hsub, Real.volume_Ioo]
+  exact ENNReal.ofReal_pos.2 (sub_pos.2 hab)
+
 /-- If `μ` has a value density on `[0, h]` with `0 < h`, then `μ` has strictly positive total
 mass `0 < μ.real univ`. -/
 theorem measureReal_univ_pos [IsFiniteMeasure μ] (hμ : HasValueDensity μ f h) (hh : 0 < h) :
     0 < μ.real univ := by
-  have hpos_lint : 0 < ∫⁻ v in Ioo 0 h, (f v : ENNReal) := by
-    rw [lintegral_pos_iff_support hμ.measurable.coe_nnreal_ennreal]
-    have hsub : Ioo 0 h ⊆ Function.support fun v => (f v : ENNReal) := fun v hv => by
-      simp only [Function.mem_support, ne_eq, ENNReal.coe_eq_zero]
-      exact (hμ.pos v hv).ne'
-    have hvol : 0 < volume (Ioo 0 h) := by
-      rw [Real.volume_Ioo]; exact ENNReal.ofReal_pos.2 (by linarith)
-    exact hvol.trans_le (by
-      rw [Measure.restrict_apply (measurableSet_support hμ.measurable.coe_nnreal_ennreal),
-        inter_eq_right.2 hsub])
-  have hμ_pos : 0 < μ (Ioo 0 h) := by
-    rw [hμ.eq_withDensity, withDensity_apply _ measurableSet_Ioo,
-      Measure.restrict_restrict measurableSet_Ioo, inter_eq_left.2 Ioo_subset_Icc_self]
-    exact hpos_lint
-  have huniv : 0 < μ univ := hμ_pos.trans_le (measure_mono (subset_univ _))
   rw [measureReal_def]
-  exact ENNReal.toReal_pos huniv.ne' (measure_ne_top μ univ)
+  exact ENNReal.toReal_pos
+    ((hμ.measure_Ioo_pos le_rfl le_rfl hh).trans_le (measure_mono (subset_univ _))).ne'
+    (measure_ne_top μ univ)
 
 /-- The survival tail `v ↦ μ.real (Ioi v)` is strictly decreasing on `[0, h]`. -/
 theorem strictAntiOn_measureReal_Ioi [IsFiniteMeasure μ] (hμ : HasValueDensity μ f h) :
     StrictAntiOn (fun v => μ.real (Ioi v)) (Icc 0 h) := by
   intro v₁ hv₁ v₂ hv₂ h12
-  have hpos_lint : 0 < ∫⁻ v in Ioo v₁ v₂, (f v : ENNReal) := by
-    rw [lintegral_pos_iff_support hμ.measurable.coe_nnreal_ennreal]
-    have hsub : Ioo v₁ v₂ ⊆ Function.support fun v => (f v : ENNReal) := fun v hv => by
-      simp only [Function.mem_support, ne_eq, ENNReal.coe_eq_zero]
-      exact (hμ.pos v ⟨hv₁.1.trans_lt hv.1, hv.2.trans_le hv₂.2⟩).ne'
-    have hvol : 0 < volume (Ioo v₁ v₂) := by
-      rw [Real.volume_Ioo]; exact ENNReal.ofReal_pos.2 (sub_pos.2 h12)
-    exact hvol.trans_le (by
-      rw [Measure.restrict_apply (measurableSet_support hμ.measurable.coe_nnreal_ennreal),
-        inter_eq_right.2 hsub])
-  have hμ_Ioc : 0 < μ (Ioc v₁ v₂) := by
-    have hμ_Ioo : 0 < μ (Ioo v₁ v₂) := by
-      rw [hμ.eq_withDensity, withDensity_apply _ measurableSet_Ioo,
-        Measure.restrict_restrict measurableSet_Ioo,
-        inter_eq_left.2 (Ioo_subset_Icc_self.trans (Icc_subset_Icc hv₁.1 hv₂.2))]
-      exact hpos_lint
-    exact hμ_Ioo.trans_le (measure_mono Ioo_subset_Ioc_self)
-  have hunion : Ioi v₁ = Ioc v₁ v₂ ∪ Ioi v₂ := by
-    ext z
-    simp only [mem_Ioi, mem_union, mem_Ioc]
-    constructor
-    · intro hz
-      rcases le_or_gt z v₂ with h2 | h2
-      · exact Or.inl ⟨hz, h2⟩
-      · exact Or.inr h2
-    · exact fun hz => hz.elim (fun h => h.1) (fun h => h12.trans h)
-  have hdisj : Disjoint (Ioc v₁ v₂) (Ioi v₂) :=
-    disjoint_left.2 fun _ h1 h2 => not_lt.2 h1.2 h2
-  have hadd : μ.real (Ioi v₁) = μ.real (Ioc v₁ v₂) + μ.real (Ioi v₂) := by
-    rw [hunion, measureReal_union hdisj measurableSet_Ioi]
+  have hμ_Ioc : 0 < μ (Ioc v₁ v₂) :=
+    (hμ.measure_Ioo_pos hv₁.1 hv₂.2 h12).trans_le (measure_mono Ioo_subset_Ioc_self)
   have hpos_real : 0 < μ.real (Ioc v₁ v₂) := by
     rw [measureReal_def]
     exact ENNReal.toReal_pos hμ_Ioc.ne' (measure_ne_top μ _)
+  have hadd : μ.real (Ioi v₁) = μ.real (Ioc v₁ v₂) + μ.real (Ioi v₂) := by
+    rw [← Ioc_union_Ioi_eq_Ioi h12.le, measureReal_union Ioc_disjoint_Ioi_same measurableSet_Ioi]
   linarith
 
 /-- The survival tail `v ↦ μ.real (Ioi v)` is continuous everywhere on `ℝ`. -/
@@ -952,63 +560,31 @@ theorem continuous_measureReal_Ioi [IsFiniteMeasure μ] (hμ : HasValueDensity �
       change Integrable (fun w => (f w : ℝ)) (volume.restrict (Icc 0 h))
       simpa only [NNReal.smul_def, smul_eq_mul, mul_one] using h1
     exact h2.integrable_indicator measurableSet_Icc
-  have hprim : Continuous fun v : ℝ => ∫ z in (0 : ℝ)..v, g z :=
-    intervalIntegral.continuous_primitive (fun a b => hg_int.intervalIntegrable) 0
+  have hg_Iic_zero : ∀ w ≤ 0, ∫ z in Iic w, g z = 0 := fun w hw => by
+    rw [integral_Iic_eq_integral_Iio]
+    exact setIntegral_eq_zero_of_forall_eq_zero fun z hz =>
+      indicator_of_notMem (fun (hm : z ∈ Icc 0 h) => (hz.trans_le hw).not_ge hm.1) _
   have heq : (fun v : ℝ => μ.real (Ioi v)) = fun v => μ.real univ - ∫ z in (0 : ℝ)..v, g z := by
     funext v
-    have hcompl : μ.real (Ioi v) = μ.real univ - μ.real (Iic v) := by
-      have hu : Iic v ∪ Ioi v = univ := Iic_union_Ioi
-      have hd : Disjoint (Iic v) (Ioi v) := disjoint_left.2 fun _ h1 h2 => not_lt.2 h1 h2
-      have hadd := measureReal_union (μ := μ) hd measurableSet_Ioi
-      rw [hu] at hadd
-      linarith
-    rw [hcompl]
+    rw [← compl_Iic, measureReal_compl measurableSet_Iic]
     congr 1
     have hμ_Iic : μ.real (Iic v) = ∫ z in Iic v, g z := by
-      have hset : μ.real (Iic v) = ∫ z in Iic v, (1 : ℝ) ∂μ := by
-        rw [setIntegral_const, smul_eq_mul, mul_one]
-      rw [hset, ← integral_indicator measurableSet_Iic, hμ.integral_eq,
+      rw [← mul_one (μ.real (Iic v)), ← smul_eq_mul, ← setIntegral_const,
+        ← integral_indicator measurableSet_Iic, hμ.integral_eq,
         ← integral_indicator measurableSet_Icc, ← integral_indicator measurableSet_Iic]
       refine integral_congr_ae (Eventually.of_forall fun z => ?_)
       by_cases h1 : z ∈ Iic v <;> by_cases h2 : z ∈ Icc 0 h <;> simp [g, h1, h2]
     rw [hμ_Iic]
     rcases le_total 0 v with hv0 | hv0
-    · rw [intervalIntegral.integral_of_le hv0, ← integral_indicator measurableSet_Iic,
-        ← integral_indicator measurableSet_Ioc]
-      refine integral_congr_ae ?_
-      filter_upwards [volume.ae_ne (0 : ℝ)] with z hz0
-      by_cases hzv : z ≤ v
-      · by_cases hzpos : 0 < z
-        · rw [indicator_of_mem (show z ∈ Iic v from hzv),
-            indicator_of_mem (show z ∈ Ioc 0 v from ⟨hzpos, hzv⟩)]
-        · have hz_lt : z < 0 := lt_of_le_of_ne (not_lt.1 hzpos) hz0
-          rw [indicator_of_mem (show z ∈ Iic v from hzv),
-            indicator_of_notMem (show z ∉ Ioc 0 v from fun hm => hzpos hm.1)]
-          exact indicator_of_notMem (show z ∉ Icc 0 h from fun hm => not_lt.2 hm.1 hz_lt) _
-      · rw [indicator_of_notMem (show z ∉ Iic v from hzv),
-          indicator_of_notMem (show z ∉ Ioc 0 v from fun hm => hzv hm.2)]
-    · rw [intervalIntegral.integral_of_ge hv0]
-      have hL : ∫ z in Iic v, g z = 0 := by
-        rw [← integral_indicator measurableSet_Iic]
-        refine integral_eq_zero_of_ae ?_
-        filter_upwards [volume.ae_ne (0 : ℝ)] with z hz0
-        by_cases hzv : z ≤ v
-        · rw [indicator_of_mem (show z ∈ Iic v from hzv)]
-          exact indicator_of_notMem (show z ∉ Icc 0 h from fun hm =>
-            hz0 (le_antisymm (hzv.trans hv0) hm.1)) _
-        · exact indicator_of_notMem (show z ∉ Iic v from hzv) _
-      have hR : ∫ z in Ioc v 0, g z = 0 := by
-        rw [← integral_indicator measurableSet_Ioc]
-        refine integral_eq_zero_of_ae ?_
-        filter_upwards [volume.ae_ne (0 : ℝ)] with z hz0
-        by_cases hz : z ∈ Ioc v 0
-        · rw [indicator_of_mem hz]
-          exact indicator_of_notMem (show z ∉ Icc 0 h from fun hm =>
-            hz0 (le_antisymm hz.2 hm.1)) _
-        · exact indicator_of_notMem hz _
-      rw [hL, hR, neg_zero]
+    · rw [intervalIntegral.integral_of_le hv0, ← Iic_union_Ioc_eq_Iic hv0,
+        setIntegral_union (disjoint_left.2 fun _ h1 (h2 : _ ∈ Ioc 0 v) => h2.1.not_ge h1)
+          measurableSet_Ioc hg_int.integrableOn hg_int.integrableOn, hg_Iic_zero 0 le_rfl, zero_add]
+    · rw [hg_Iic_zero v hv0, intervalIntegral.integral_of_ge hv0, integral_Ioc_eq_integral_Ioo,
+        setIntegral_eq_zero_of_forall_eq_zero fun z (hz : z ∈ Ioo v 0) =>
+          indicator_of_notMem (fun (hm : z ∈ Icc 0 h) => hz.2.not_ge hm.1) _, neg_zero]
   rw [heq]
-  exact continuous_const.sub hprim
+  exact continuous_const.sub
+    (intervalIntegral.continuous_primitive (fun _ _ => hg_int.intervalIntegrable) 0)
 
 theorem measureReal_Ioi_zero (hμ : HasValueDensity μ f h) :
     μ.real (Ioi 0) = μ.real univ := by
@@ -1085,6 +661,13 @@ theorem strictAntiOn_quantileValue [IsFiniteMeasure μ] (hμ : HasValueDensity �
   rw [hμ.measureReal_Ioi_quantileValue hh hq₁, hμ.measureReal_Ioi_quantileValue hh hq₂] at hle
   linarith
 
+private theorem quantileValue_mem_Ioo [IsFiniteMeasure μ] (hμ : HasValueDensity μ f h)
+    (hh : 0 < h) {q : ℝ} (hq : q ∈ Ioo 0 (μ.real univ)) : quantileValue μ h q ∈ Ioo 0 h :=
+  ⟨hμ.quantileValue_total hh.le ▸
+      hμ.strictAntiOn_quantileValue hh.le ⟨hq.1.le, hq.2.le⟩ ⟨(hq.1.trans hq.2).le, le_rfl⟩ hq.2,
+    (hμ.strictAntiOn_quantileValue hh.le ⟨le_rfl, (hq.1.trans hq.2).le⟩ ⟨hq.1.le, hq.2.le⟩
+      hq.1).trans_eq (hμ.quantileValue_zero hh.le)⟩
+
 theorem continuousOn_quantileValue [IsFiniteMeasure μ] (hμ : HasValueDensity μ f h) (hh : 0 ≤ h) :
     ContinuousOn (quantileValue μ h) (Icc 0 (μ.real univ)) := by
   let e : Icc 0 h ≃ Icc 0 (μ.real univ) :=
@@ -1094,9 +677,8 @@ theorem continuousOn_quantileValue [IsFiniteMeasure μ] (hμ : HasValueDensity �
       right_inv := fun q => Subtype.ext (hμ.measureReal_Ioi_quantileValue hh q.property) }
   have he_cont : Continuous e :=
     (hμ.continuous_measureReal_Ioi.comp continuous_subtypeVal).subtype_mk _
-  have hsymm : Continuous e.symm := (he_cont.homeoOfEquivCompactToT2).continuous_symm
   rw [continuousOn_iff_continuous_domRestrict]
-  exact continuous_subtypeVal.comp hsymm
+  exact continuous_subtypeVal.comp he_cont.homeoOfEquivCompactToT2.continuous_symm
 
 /-- **Quantile pushforward identity:** the survival-quantile map `v ↦ μ.real (Ioi v)` pushes `μ`
 forward to Lebesgue measure restricted to `[0, μ(ℝ)]`. -/
@@ -1104,24 +686,18 @@ theorem measurePreserving_measureReal_Ioi [IsFiniteMeasure μ] (hμ : HasValueDe
     (hh : 0 ≤ h) :
     MeasurePreserving (fun v => μ.real (Ioi v)) μ (volume.restrict (Icc 0 (μ.real univ))) := by
   have hmeas : Measurable fun v => μ.real (Ioi v) := hμ.continuous_measureReal_Ioi.measurable
-  refine ⟨hmeas, ?_⟩
+  refine ⟨hmeas, Measure.ext_of_Iic _ _ fun q => ?_⟩
   have hnull := hμ.nullSingletonClass
-  refine Measure.ext_of_Iic _ _ fun q => ?_
   rw [Measure.map_apply hmeas measurableSet_Iic, Measure.restrict_apply measurableSet_Iic]
   rcases lt_or_ge q 0 with hq0 | hq0
-  · have hL : (fun v => μ.real (Ioi v)) ⁻¹' Iic q = ∅ := by
-      ext v
-      simp only [mem_preimage, mem_Iic, mem_empty_iff_false, iff_false, not_le]
-      exact hq0.trans_le measureReal_nonneg
-    have hR : Iic q ∩ Icc 0 (μ.real univ) = ∅ := by
-      ext t
-      simp only [mem_inter_iff, mem_Iic, mem_Icc, mem_empty_iff_false, iff_false, not_and]
-      intro h1 h2; linarith
+  · have hL : (fun v => μ.real (Ioi v)) ⁻¹' Iic q = ∅ :=
+      eq_empty_of_forall_notMem fun _ hv => (hq0.trans_le measureReal_nonneg).not_ge hv
+    have hR : Iic q ∩ Icc 0 (μ.real univ) = ∅ :=
+      eq_empty_of_forall_notMem fun _ ⟨h1, h2, _⟩ => not_le.2 (hq0.trans_le h2) h1
     rw [hL, hR, measure_empty, measure_empty]
   · rcases le_or_gt q (μ.real univ) with hqM | hqM
     · have hR : Iic q ∩ Icc 0 (μ.real univ) = Icc 0 q := by
-        ext t
-        simp only [mem_inter_iff, mem_Iic, mem_Icc]
+        ext t; simp only [mem_inter_iff, mem_Iic, mem_Icc]
         exact ⟨fun ⟨h1, h2, _⟩ => ⟨h2, h1⟩, fun ⟨h1, h2⟩ => ⟨h2, h1, h2.trans hqM⟩⟩
       rw [hR, Real.volume_Icc, sub_zero]
       set v₀ : ℝ := quantileValue μ h q
@@ -1130,22 +706,14 @@ theorem measurePreserving_measureReal_Ioi [IsFiniteMeasure μ] (hμ : HasValueDe
       have hae : ((fun v => μ.real (Ioi v)) ⁻¹' Iic q : Set ℝ) =ᵐ[μ] Ioi v₀ := by
         filter_upwards [hμ.ae_mem, μ.ae_ne v₀] with v hv hvne
         simp only [mem_preimage, mem_Iic, mem_Ioi]
-        exact ⟨fun hle => by
-            rcases lt_or_gt_of_ne hvne with hlt | hgt
-            · exfalso
-              exact not_lt.2 hle (hv₀_eq ▸ hμ.strictAntiOn_measureReal_Ioi hv hv₀_mem hlt)
-            · exact hgt,
-          fun (hgt : v₀ < v) =>
-            hv₀_eq ▸ hμ.strictAntiOn_measureReal_Ioi.antitoneOn hv₀_mem hv hgt.le⟩
+        exact ⟨fun hle => (lt_or_gt_of_ne hvne).resolve_left fun hlt =>
+            not_lt.2 hle (hv₀_eq ▸ hμ.strictAntiOn_measureReal_Ioi hv hv₀_mem hlt),
+          fun hgt => hv₀_eq ▸ hμ.strictAntiOn_measureReal_Ioi.antitoneOn hv₀_mem hv hgt.le⟩
       rw [measure_congr hae, ← hv₀_eq, measureReal_def, ENNReal.ofReal_toReal (measure_ne_top μ _)]
-    · have hL : (fun v => μ.real (Ioi v)) ⁻¹' Iic q = univ := by
-        ext v
-        simp only [mem_preimage, mem_Iic, mem_univ, iff_true]
-        exact (measureReal_mono (subset_univ _)).trans hqM.le
-      have hR : Iic q ∩ Icc 0 (μ.real univ) = Icc 0 (μ.real univ) := by
-        ext t
-        simp only [mem_inter_iff, mem_Iic, mem_Icc, and_iff_right_iff_imp]
-        exact fun ht => ht.2.trans hqM.le
+    · have hL : (fun v => μ.real (Ioi v)) ⁻¹' Iic q = univ :=
+        eq_univ_of_forall fun _ => (measureReal_mono (subset_univ _)).trans hqM.le
+      have hR : Iic q ∩ Icc 0 (μ.real univ) = Icc 0 (μ.real univ) :=
+        inter_eq_right.2 fun _ ht => ht.2.trans hqM.le
       rw [hL, hR, Real.volume_Icc, sub_zero, measureReal_def,
         ENNReal.ofReal_toReal (measure_ne_top μ _)]
 
@@ -1197,7 +765,7 @@ private theorem revenueEnvelope_props [IsFiniteMeasure μ] (hμ : HasValueDensit
     simpa only [add_zero] using upperConcaveEnvelope_le (a := h) (b := 0) hq fun t ht => by
       simpa only [add_zero] using hRle_h t ht
   have ⟨hr_int, hr_set⟩ :=
-    integrableOn_rightSlope_and_setIntegral hM hconc hcontEnv hEnv0 hEnvM hEnv_le
+    integrableOn_rightSlope_and_setIntegral hM hconc hcontEnv hEnv0 hEnv_le
   exact ⟨hM, hconc, hcontEnv, hEnv0, hEnvM, hEnv_le, hr_int, hr_set⟩
 
 /-- The constructed `ironedVirtualValue μ h` is nondecreasing on `(0, ∞)`. -/
@@ -1272,6 +840,10 @@ theorem setIntegral_Ioi_ironedVirtualValue_eq [IsFiniteMeasure μ] (hμ : HasVal
       indicator_of_mem (show t ∈ Ioo 0 (μ.real univ) from ⟨ht.1, ht.2.trans_le hq₀.2⟩) _
   rw [hcongr, hr_set q₀ hq₀]
 
+private theorem setIntegral_Ioi_zero (hμ : HasValueDensity μ f h) (g : ℝ → ℝ) :
+    ∫ z in Ioi 0, g z ∂μ = ∫ z, g z ∂μ := by
+  rw [Measure.restrict_eq_self_of_ae_mem (s := Ioi 0) hμ.ae_pos]
+
 /-- **Constructive continuous Myerson ironing theorem** ([Myerson1981]; [HartlineKarlin2007],
 §13.2.2, p. 337): for **every** finite measure `μ` with density `f` on `[0, h]` (`0 < h`),
 with no regularity or bounded-density assumptions, `ironedVirtualValue μ h` satisfies
@@ -1280,86 +852,64 @@ theorem isIronedVirtualValue_ironedVirtualValue [IsFiniteMeasure μ] (hμ : HasV
     (hh : 0 < h) : IsIronedVirtualValue μ f h (ironedVirtualValue μ h) := by
   obtain ⟨hcont, hR0, hRM, hRnn, _, hRB⟩ := hμ.revenueCurve_props hh.le
   obtain ⟨hM, hconc, _, _, hEnvM, _, hr_int, _⟩ := hμ.revenueEnvelope_props hh
-  have hmono_Ioi := hμ.monotoneOn_ironedVirtualValue_Ioi hh
+  set ψ : ℝ → ℝ := (Ioo 0 (μ.real univ)).indicator (rightSlope (revenueEnvelope μ h) (μ.real univ))
   have hmeas : Measurable (ironedVirtualValue μ h) := by
-    have hψ : Measurable ((Ioo 0 (μ.real univ)).indicator
-        (rightSlope (revenueEnvelope μ h) (μ.real univ))) := measurable_rightSlope_Ioo hconc
     have hfun : ironedVirtualValue μ h = fun v =>
-        if v ≤ 0 then 0
-        else if v < h then (Ioo 0 (μ.real univ)).indicator
-          (rightSlope (revenueEnvelope μ h) (μ.real univ)) (μ.real (Ioi v))
-        else v := by
+        if v ≤ 0 then 0 else if v < h then ψ (μ.real (Ioi v)) else v := by
       funext v
-      by_cases hv0 : v ≤ 0
-      · simp [ironedVirtualValue, hv0]
-      · by_cases hvh : v < h
-        · have hqv := hμ.measureReal_Ioi_mem_Ioo ⟨lt_of_not_ge hv0, hvh⟩
-          simp [ironedVirtualValue, hv0, hvh, indicator_of_mem hqv]
-        · simp [ironedVirtualValue, hv0, hvh]
+      simp only [ironedVirtualValue]
+      split_ifs with hv0 hvh
+      · rfl
+      · exact (indicator_of_mem (hμ.measureReal_Ioi_mem_Ioo ⟨lt_of_not_ge hv0, hvh⟩) _).symm
+      · rfl
     rw [hfun]
     exact Measurable.ite measurableSet_Iic measurable_const
-      (Measurable.ite measurableSet_Iio (hψ.comp hμ.continuous_measureReal_Ioi.measurable)
+      (Measurable.ite measurableSet_Iio
+        ((measurable_rightSlope_Ioo hconc).comp hμ.continuous_measureReal_Ioi.measurable)
         measurable_id)
   have hint : Integrable (ironedVirtualValue μ h) μ := by
-    have hmp := hμ.measurePreserving_measureReal_Ioi hh.le
     have hnull := hμ.nullSingletonClass
-    set ψ : ℝ → ℝ := (Ioo 0 (μ.real univ)).indicator
-      (rightSlope (revenueEnvelope μ h) (μ.real univ))
     have hψ_int : Integrable ψ (volume.restrict (Icc 0 (μ.real univ))) := by
       change IntegrableOn ψ (Icc 0 (μ.real univ)) volume
       rw [integrableOn_Icc_iff_integrableOn_Ioo]
-      refine hr_int.congr_fun (fun q hq => (indicator_of_mem hq _).symm) measurableSet_Ioo
-    refine (hmp.integrable_comp_of_integrable hψ_int).congr ?_
+      exact hr_int.congr_fun (fun q hq => (indicator_of_mem hq _).symm) measurableSet_Ioo
+    refine ((hμ.measurePreserving_measureReal_Ioi hh.le).integrable_comp_of_integrable
+      hψ_int).congr ?_
     filter_upwards [hμ.ae_mem, μ.ae_ne 0, μ.ae_ne h] with v hv hv0 hvh
     have hv_Ioo : v ∈ Ioo 0 h := ⟨lt_of_le_of_ne hv.1 hv0.symm, lt_of_le_of_ne hv.2 hvh⟩
     simp [ironedVirtualValue, not_le.2 hv_Ioo.1, hv_Ioo.2, ψ,
       indicator_of_mem (hμ.measureReal_Ioi_mem_Ioo hv_Ioo)]
-  refine ⟨hmeas, hint, hmono_Ioi.mono Ioc_subset_Ioi_self, ?_, ?_, ?_⟩
+  refine ⟨hmeas, hint, (hμ.monotoneOn_ironedVirtualValue_Ioi hh).mono Ioc_subset_Ioi_self,
+    ?_, ?_, ?_⟩
   · intro v hv
-    rw [hμ.setIntegral_Ioi_virtualValue_eq hv.1, hμ.setIntegral_Ioi_ironedVirtualValue_eq hh hv]
-    have hq_mem : μ.real (Ioi v) ∈ Icc 0 (μ.real univ) :=
-      ⟨measureReal_nonneg, measureReal_mono (subset_univ _)⟩
-    have hR_eq : v * μ.real (Ioi v) = revenueCurve μ h (μ.real (Ioi v)) := by
-      rw [revenueCurve, hμ.quantileValue_measureReal_Ioi hv, mul_comm]
-    rw [hR_eq]
-    exact le_upperConcaveEnvelope hRB hq_mem
-  · have hL : ∫ z, virtualValue μ f z ∂μ = ∫ z in Ioi 0, virtualValue μ f z ∂μ := by
-      rw [← integral_indicator measurableSet_Ioi]
-      exact integral_congr_ae (hμ.ae_pos.mono fun z hz => (indicator_of_mem hz _).symm)
-    have hR : ∫ z, ironedVirtualValue μ h z ∂μ = ∫ z in Ioi 0, ironedVirtualValue μ h z ∂μ := by
-      rw [← integral_indicator measurableSet_Ioi]
-      exact integral_congr_ae (hμ.ae_pos.mono fun z hz => (indicator_of_mem hz _).symm)
-    rw [hL, hR, hμ.setIntegral_Ioi_virtualValue_eq le_rfl, zero_mul,
+    rw [hμ.setIntegral_Ioi_virtualValue_eq hv.1, hμ.setIntegral_Ioi_ironedVirtualValue_eq hh hv,
+      show v * μ.real (Ioi v) = revenueCurve μ h (μ.real (Ioi v)) by
+        rw [revenueCurve, hμ.quantileValue_measureReal_Ioi hv, mul_comm]]
+    exact le_upperConcaveEnvelope hRB ⟨measureReal_nonneg, measureReal_mono (subset_univ _)⟩
+  · rw [← hμ.setIntegral_Ioi_zero, ← hμ.setIntegral_Ioi_zero,
+      hμ.setIntegral_Ioi_virtualValue_eq le_rfl, zero_mul,
       hμ.setIntegral_Ioi_ironedVirtualValue_eq hh ⟨le_rfl, hh.le⟩,
       hμ.measureReal_Ioi_zero, hEnvM]
   · intro v hv hlt
     rw [hμ.setIntegral_Ioi_virtualValue_eq hv.1.le,
-      hμ.setIntegral_Ioi_ironedVirtualValue_eq hh ⟨hv.1.le, hv.2.le⟩] at hlt
-    set q₀ : ℝ := μ.real (Ioi v)
-    have hq₀ := hμ.measureReal_Ioi_mem_Ioo hv
-    have hR_eq : v * q₀ = revenueCurve μ h q₀ := by
-      rw [revenueCurve, hμ.quantileValue_measureReal_Ioi ⟨hv.1.le, hv.2.le⟩, mul_comm]
-    rw [hR_eq] at hlt
+      hμ.setIntegral_Ioi_ironedVirtualValue_eq hh ⟨hv.1.le, hv.2.le⟩,
+      show v * μ.real (Ioi v) = revenueCurve μ h (μ.real (Ioi v)) by
+        rw [revenueCurve, hμ.quantileValue_measureReal_Ioi ⟨hv.1.le, hv.2.le⟩, mul_comm]] at hlt
     obtain ⟨a, b, m, c, ha0, haq, hqb, hbM, haff⟩ :=
-      upperConcaveEnvelope_locally_affine hM hcont hR0 hRM hRnn hRB hq₀ hlt
-    have hpre : (fun z => μ.real (Ioi z)) ⁻¹' Ioo a b ∈ 𝓝 v :=
-      hμ.continuous_measureReal_Ioi.continuousAt.preimage_mem_nhds (Ioo_mem_nhds haq hqb)
-    rw [Metric.mem_nhds_iff] at hpre
-    obtain ⟨δ₁, hδ₁, hball⟩ := hpre
-    refine ⟨min δ₁ (min v (h - v)), lt_min hδ₁ (lt_min hv.1 (sub_pos.2 hv.2)), fun z _ hzv => ?_⟩
-    have hqz : μ.real (Ioi z) ∈ Ioo a b :=
-      hball (show dist z v < δ₁ by rw [Real.dist_eq]; exact lt_of_lt_of_le hzv (min_le_left _ _))
-    have hz_pos : 0 < z := by
-      linarith [(abs_lt.1 (lt_of_lt_of_le hzv ((min_le_right _ _).trans (min_le_left _ _)))).1]
-    have hz_lt : z < h := by
-      linarith [(abs_lt.1 (lt_of_lt_of_le hzv ((min_le_right _ _).trans (min_le_right _ _)))).2]
-    have hv_val : ironedVirtualValue μ h v = m := by
-      simp only [ironedVirtualValue, not_le.2 hv.1, hv.2, ↓reduceIte]
-      exact rightSlope_eq_of_affine hconc ha0 hbM ⟨haq, hqb⟩ haff
-    have hz_val : ironedVirtualValue μ h z = m := by
-      simp only [ironedVirtualValue, not_le.2 hz_pos, hz_lt, ↓reduceIte]
-      exact rightSlope_eq_of_affine hconc ha0 hbM hqz haff
-    rw [hz_val, hv_val]
+      upperConcaveEnvelope_locally_affine hM hcont hR0 hRM hRnn hRB
+        (hμ.measureReal_Ioi_mem_Ioo hv) hlt
+    have hnhds : ((fun z => μ.real (Ioi z)) ⁻¹' Ioo a b) ∩ Ioo 0 h ∈ 𝓝 v :=
+      Filter.inter_mem
+        (hμ.continuous_measureReal_Ioi.continuousAt.preimage_mem_nhds (Ioo_mem_nhds haq hqb))
+        (Ioo_mem_nhds hv.1 hv.2)
+    obtain ⟨δ, hδ, hball⟩ := Metric.mem_nhds_iff.1 hnhds
+    have hval : ∀ w ∈ Ioo 0 h, μ.real (Ioi w) ∈ Ioo a b → ironedVirtualValue μ h w = m :=
+      fun w hw hqw => by
+        simp only [ironedVirtualValue, not_le.2 hw.1, hw.2, ↓reduceIte]
+        exact rightSlope_eq_of_affine hconc ha0 hbM hqw haff
+    refine ⟨δ, hδ, fun z _ hzv => ?_⟩
+    obtain ⟨hqz, hz_Ioo⟩ := hball (by simpa only [Metric.mem_ball, Real.dist_eq] using hzv)
+    rw [hval z hz_Ioo hqz, hval v hv ⟨haq, hqb⟩]
 
 end HasValueDensity
 
@@ -1380,12 +930,8 @@ private theorem IsIronedVirtualValue.quantilePullback_props {μ : Measure ℝ} [
       (continuous_subtypeVal.comp continuous_projIcc) fun _ => Subtype.prop _
   have hψ_meas : Measurable ψ := by
     have heq : ψ = (Ioo 0 (μ.real univ)).indicator
-        (fun q => φBar (quantileValue μ h (projIcc 0 (μ.real univ) hM.le q))) := by
-      funext q
-      dsimp only [ψ]
-      by_cases hq : q ∈ Ioo 0 (μ.real univ)
-      · rw [indicator_of_mem hq, indicator_of_mem hq, projIcc_of_mem hM.le ⟨hq.1.le, hq.2.le⟩]
-      · rw [indicator_of_notMem hq, indicator_of_notMem hq]
+        (fun q => φBar (quantileValue μ h (projIcc 0 (μ.real univ) hM.le q))) :=
+      indicator_congr fun q hq => by rw [projIcc_of_mem hM.le ⟨hq.1.le, hq.2.le⟩]
     rw [heq]
     exact (hφ.measurable.comp hV_proj_cont.measurable).indicator measurableSet_Ioo
   have hψ_int : Integrable ψ volume := by
@@ -1393,14 +939,12 @@ private theorem IsIronedVirtualValue.quantilePullback_props {μ : Measure ℝ} [
       filter_upwards [hμ.ae_mem, μ.ae_ne 0, μ.ae_ne h] with z hz hz0 hzh
       have hqz := hμ.measureReal_Ioi_mem_Ioo ⟨lt_of_le_of_ne hz.1 hz0.symm, lt_of_le_of_ne hz.2 hzh⟩
       simp [ψ, indicator_of_mem hqz, hμ.quantileValue_measureReal_Ioi hz]
-    have h_int_map : Integrable ψ (Measure.map (fun z => μ.real (Ioi z)) μ) :=
-      (integrable_map_measure hψ_meas.aestronglyMeasurable hmp.measurable.aemeasurable).2
+    have h_int_map : IntegrableOn ψ (Icc 0 (μ.real univ)) volume := by
+      change Integrable ψ (volume.restrict (Icc 0 (μ.real univ)))
+      rw [← hmp.map_eq]
+      exact (integrable_map_measure hψ_meas.aestronglyMeasurable hmp.measurable.aemeasurable).2
         (hφ.integrable.congr hcomp_ae.symm)
-    rw [hmp.map_eq] at h_int_map
-    change IntegrableOn ψ (Icc 0 (μ.real univ)) volume at h_int_map
-    have h_eq_ind : ψ = (Ioo 0 (μ.real univ)).indicator ψ := by
-      funext q; by_cases hq : q ∈ Ioo 0 (μ.real univ) <;> simp [ψ, hq]
-    rw [h_eq_ind]
+    rw [show ψ = (Ioo 0 (μ.real univ)).indicator ψ by rw [indicator_indicator, inter_self]]
     exact (h_int_map.mono_set Ioo_subset_Icc_self).integrable_indicator measurableSet_Ioo
   refine ⟨hψ_meas, hψ_int, fun w hw => ?_⟩
   rw [hμ.setIntegral_Ioi_eq_setIntegral_Ioo_quantile hh.le hψ_meas (fun z hz => by
@@ -1422,44 +966,32 @@ theorem IsIronedVirtualValue.setIntegral_Ioi_eq_revenueEnvelope {μ : Measure �
   set G : ℝ → ℝ := fun q => ∫ t in (0 : ℝ)..q, ψ t
   have hG_cont : Continuous G :=
     intervalIntegral.continuous_primitive (fun _ _ => hψ_int.intervalIntegrable) 0
-  have hψ_anti : AntitoneOn ψ (Ioo 0 (μ.real univ)) := by
-    intro q₁ hq₁ q₂ hq₂ h12
+  have hdiff : ∀ {p q : ℝ}, p ≤ q → G q - G p = ∫ t in Ioo p q, ψ t := fun {p q} hpq => by
+    rw [intervalIntegral.integral_interval_sub_left hψ_int.intervalIntegrable
+      hψ_int.intervalIntegrable, intervalIntegral.integral_of_le hpq, integral_Ioc_eq_integral_Ioo]
+  have hψ_anti : AntitoneOn ψ (Ioo 0 (μ.real univ)) := fun q₁ hq₁ q₂ hq₂ h12 => by
     simp only [ψ, indicator_of_mem hq₁, indicator_of_mem hq₂]
-    have hv_Ioc : ∀ q ∈ Ioo 0 (μ.real univ), quantileValue μ h q ∈ Ioc 0 h := fun q hq => by
-      have hm := hμ.quantileValue_mem_Icc hh.le ⟨hq.1.le, hq.2.le⟩
-      have hpos : 0 < quantileValue μ h q := by
-        rw [← hμ.quantileValue_total hh.le]
-        exact hμ.strictAntiOn_quantileValue hh.le ⟨hq.1.le, hq.2.le⟩ ⟨hM.le, le_rfl⟩ hq.2
-      exact ⟨hpos, hm.2⟩
-    exact hφ.monotoneOn (hv_Ioc q₂ hq₂) (hv_Ioc q₁ hq₁)
+    exact hφ.monotoneOn (Ioo_subset_Ioc_self (hμ.quantileValue_mem_Ioo hh hq₂))
+      (Ioo_subset_Ioc_self (hμ.quantileValue_mem_Ioo hh hq₁))
       ((hμ.strictAntiOn_quantileValue hh.le).antitoneOn
-        ⟨hq₁.1.le, hq₁.2.le⟩ ⟨hq₂.1.le, hq₂.2.le⟩ h12)
+        (Ioo_subset_Icc_self hq₁) (Ioo_subset_Icc_self hq₂) h12)
   have hG_conc : ConcaveOn ℝ (Icc 0 (μ.real univ)) G := by
     refine concaveOn_of_slope_anti_adjacent (convex_Icc 0 (μ.real univ))
       fun {x y z} hx hz hxy hyz => ?_
     have hyIoo : y ∈ Ioo 0 (μ.real univ) := ⟨hx.1.trans_lt hxy, hyz.trans_le hz.2⟩
-    have hdiff : ∀ {p q : ℝ}, p ≤ q → G q - G p = ∫ t in Ioo p q, ψ t := fun {p q} hpq => by
-      have hadj := intervalIntegral.integral_add_adjacent_intervals
-        (hψ_int.intervalIntegrable (a := 0) (b := p))
-        (hψ_int.intervalIntegrable (a := p) (b := q))
-      rw [← integral_Ioc_eq_integral_Ioo, ← intervalIntegral.integral_of_le hpq]
-      dsimp only [G]; linarith
     have hupper : ∫ t in Ioo y z, ψ t ≤ (z - y) * ψ y := by
-      have hle := setIntegral_mono_on hψ_int.integrableOn
-        (integrableOn_const measure_Ioo_lt_top.ne) measurableSet_Ioo fun t ht =>
-          hψ_anti hyIoo ⟨hyIoo.1.trans ht.1, ht.2.trans_le hz.2⟩ ht.1.le
-      simpa only [setIntegral_const, Real.volume_real_Ioo_of_le hyz.le, smul_eq_mul] using hle
+      simpa only [setIntegral_const, Real.volume_real_Ioo_of_le hyz.le, smul_eq_mul] using
+        setIntegral_mono_on hψ_int.integrableOn (integrableOn_const measure_Ioo_lt_top.ne)
+          measurableSet_Ioo fun t ht =>
+            hψ_anti hyIoo ⟨hyIoo.1.trans ht.1, ht.2.trans_le hz.2⟩ ht.1.le
     have hlower : (y - x) * ψ y ≤ ∫ t in Ioo x y, ψ t := by
-      have hle := setIntegral_mono_on (integrableOn_const measure_Ioo_lt_top.ne)
-        hψ_int.integrableOn measurableSet_Ioo fun t ht =>
-          hψ_anti ⟨hx.1.trans_lt ht.1, ht.2.trans hyIoo.2⟩ hyIoo ht.2.le
-      simpa only [setIntegral_const, Real.volume_real_Ioo_of_le hxy.le, smul_eq_mul] using hle
-    rw [hdiff hyz.le, hdiff hxy.le, div_le_iff₀ (sub_pos.2 hyz)]
-    calc ∫ t in Ioo y z, ψ t ≤ (z - y) * ψ y := hupper
-      _ = ψ y * (z - y) := mul_comm _ _
-      _ ≤ ((∫ t in Ioo x y, ψ t) / (y - x)) * (z - y) :=
-        mul_le_mul_of_nonneg_right ((le_div_iff₀ (sub_pos.2 hxy)).2 (by linarith))
-          (sub_pos.2 hyz).le
+      simpa only [setIntegral_const, Real.volume_real_Ioo_of_le hxy.le, smul_eq_mul] using
+        setIntegral_mono_on (integrableOn_const measure_Ioo_lt_top.ne) hψ_int.integrableOn
+          measurableSet_Ioo fun t ht =>
+            hψ_anti ⟨hx.1.trans_lt ht.1, ht.2.trans hyIoo.2⟩ hyIoo ht.2.le
+    rw [hdiff hyz.le, hdiff hxy.le]
+    exact ((div_le_iff₀ (sub_pos.2 hyz)).2 (by linarith : _ ≤ ψ y * (z - y))).trans
+      ((le_div_iff₀ (sub_pos.2 hxy)).2 (by linarith))
   have hRG : ∀ q ∈ Icc 0 (μ.real univ), revenueCurve μ h q ≤ G q := fun q hq => by
     have hvq := hμ.quantileValue_mem_Icc hh.le hq
     have h1 := hφ.setIntegral_Ioi_le (quantileValue μ h q) hvq
@@ -1468,106 +1000,58 @@ theorem IsIronedVirtualValue.setIntegral_Ioi_eq_revenueEnvelope {μ : Measure �
     simpa only [revenueCurve, mul_comm] using h1
   have hG0 : G 0 = 0 := by simp [G]
   have hGM : G (μ.real univ) = 0 := by
-    have h0 := hG_eq 0 ⟨le_rfl, hh.le⟩
-    rw [hμ.measureReal_Ioi_zero] at h0
-    dsimp only [G]
-    rw [← h0]
-    have hA : ∫ z in Ioi 0, φBar z ∂μ = ∫ z, φBar z ∂μ := by
-      rw [← integral_indicator measurableSet_Ioi]
-      exact integral_congr_ae (hμ.ae_pos.mono fun z hz => indicator_of_mem hz _)
-    have hB : ∫ z in Ioi 0, virtualValue μ f z ∂μ = ∫ z, virtualValue μ f z ∂μ := by
-      rw [← integral_indicator measurableSet_Ioi]
-      exact integral_congr_ae (hμ.ae_pos.mono fun z hz => indicator_of_mem hz _)
-    rw [hA, ← hφ.integral_eq, ← hB, hμ.setIntegral_Ioi_virtualValue_eq le_rfl, zero_mul]
+    rw [show G (μ.real univ) = ∫ z in Ioi 0, φBar z ∂μ from by
+        rw [hG_eq 0 ⟨le_rfl, hh.le⟩, hμ.measureReal_Ioi_zero],
+      hμ.setIntegral_Ioi_zero, ← hφ.integral_eq, ← hμ.setIntegral_Ioi_zero,
+      hμ.setIntegral_Ioi_virtualValue_eq le_rfl, zero_mul]
   have hEnv_le_G : ∀ q ∈ Icc 0 (μ.real univ), revenueEnvelope μ h q ≤ G q := fun q hq => by
     rcases hq.1.eq_or_lt with rfl | hq0
     · rw [hEnv0, hG0]
-    · rcases hq.2.eq_or_lt with hqM | hqM
-      · rw [hqM, hEnvM, hGM]
+    · rcases hq.2.eq_or_lt with rfl | hqM
+      · rw [hEnvM, hGM]
       · exact upperConcaveEnvelope_le_of_concaveOn hG_conc hRG ⟨hq0, hqM⟩
-  have hG_le_Env : ∀ q ∈ Icc 0 (μ.real univ), G q ≤ revenueEnvelope μ h q := by
-    intro q₀ hq₀
+  have hG_le_Env : ∀ q ∈ Icc 0 (μ.real univ), G q ≤ revenueEnvelope μ h q := fun q₀ hq₀ => by
     by_contra hlt
     have hstrict : revenueEnvelope μ h q₀ < G q₀ := lt_of_not_ge hlt
-    have hq₀0 : 0 < q₀ :=
-      lt_of_le_of_ne hq₀.1 fun h => by rw [← h, hEnv0, hG0] at hstrict; linarith
-    have hq₀M : q₀ < μ.real univ :=
-      lt_of_le_of_ne hq₀.2 fun h => by rw [h, hEnvM, hGM] at hstrict; linarith
+    have hq₀0 : 0 < q₀ := lt_of_le_of_ne hq₀.1 fun h => by subst h; linarith [hEnv0, hG0]
+    have hq₀M : q₀ < μ.real univ := lt_of_le_of_ne hq₀.2 fun h => by rw [h] at hstrict; linarith
     obtain ⟨a, b, haM, hbM, ha_lt, hb_gt, ha_eq, hb_eq, hgap⟩ :=
       exists_enclosing_eq_interval hM hcontEnv hG_cont.continuousOn (hEnv0.trans hG0.symm)
         (hEnvM.trans hGM.symm) hEnv_le_G ⟨hq₀0, hq₀M⟩ hstrict
     have hab : a < b := ha_lt.trans hb_gt
-    have hψ_const : ∀ q ∈ Ioo a b, ψ q = ψ q₀ := by
-      have hloc : ∀ q ∈ Ioo a b, ∃ ε > 0, ∀ t ∈ Ioo a b, |t - q| < ε → ψ t = ψ q := by
-        intro q hq
-        have hqM : q ∈ Ioo 0 (μ.real univ) := ⟨haM.1.trans_lt hq.1, hq.2.trans_le hbM.2⟩
-        have hq_strict : revenueEnvelope μ h q < G q := hgap q hq
-        set vq : ℝ := quantileValue μ h q
-        have hvq_Ioo : vq ∈ Ioo 0 h := by
-          refine ⟨?_, ?_⟩
-          · rw [← hμ.quantileValue_total hh.le]
-            exact hμ.strictAntiOn_quantileValue hh.le ⟨hqM.1.le, hqM.2.le⟩ ⟨hM.le, le_rfl⟩ hqM.2
-          · rw [← hμ.quantileValue_zero hh.le]
-            exact hμ.strictAntiOn_quantileValue hh.le ⟨le_rfl, hM.le⟩ ⟨hqM.1.le, hqM.2.le⟩ hqM.1
-        have hvq_lt : ∫ z in Ioi vq, virtualValue μ f z ∂μ < ∫ z in Ioi vq, φBar z ∂μ := by
-          rw [hμ.setIntegral_Ioi_virtualValue_eq hvq_Ioo.1.le,
-            hG_eq vq ⟨hvq_Ioo.1.le, hvq_Ioo.2.le⟩,
-            hμ.measureReal_Ioi_quantileValue hh.le ⟨hqM.1.le, hqM.2.le⟩]
-          have hRq : vq * q = revenueCurve μ h q := by rw [revenueCurve, mul_comm]
-          rw [hRq]
-          exact (le_upperConcaveEnvelope hRB ⟨hqM.1.le, hqM.2.le⟩).trans_lt hq_strict
-        obtain ⟨δ, hδ, hconst_v⟩ := hφ.locallyConstant_of_lt vq hvq_Ioo hvq_lt
-        have hV_cont_at : ContinuousAt (quantileValue μ h) q :=
-          (hμ.continuousOn_quantileValue hh.le).continuousAt (Icc_mem_nhds hqM.1 hqM.2)
-        rw [Metric.continuousAt_iff] at hV_cont_at
-        obtain ⟨ε, hε, hclose⟩ := hV_cont_at δ hδ
-        refine ⟨ε, hε, fun t ht htq => ?_⟩
-        have htM : t ∈ Ioo 0 (μ.real univ) := ⟨haM.1.trans_lt ht.1, ht.2.trans_le hbM.2⟩
-        have hvt_Ioc : quantileValue μ h t ∈ Ioc 0 h := by
-          refine ⟨?_, (hμ.quantileValue_mem_Icc hh.le ⟨htM.1.le, htM.2.le⟩).2⟩
-          rw [← hμ.quantileValue_total hh.le]
-          exact hμ.strictAntiOn_quantileValue hh.le ⟨htM.1.le, htM.2.le⟩ ⟨hM.le, le_rfl⟩ htM.2
-        have hdist : |quantileValue μ h t - vq| < δ := by
-          simpa only [Real.dist_eq] using hclose (by simpa only [Real.dist_eq] using htq)
-        simp only [ψ, indicator_of_mem htM, indicator_of_mem hqM]
-        exact hconst_v (quantileValue μ h t) hvt_Ioc hdist
-      have hopen_of_loc : ∀ P : ℝ → Prop, IsOpen {q ∈ Ioo a b | P (ψ q)} := fun P => by
-        rw [Metric.isOpen_iff]
-        intro q hq
-        obtain ⟨ε, hε, hconst⟩ := hloc q hq.1
-        refine ⟨min ε (min (q - a) (b - q)),
-          lt_min hε (lt_min (sub_pos.2 hq.1.1) (sub_pos.2 hq.1.2)), fun t ht => ?_⟩
-        rw [Metric.mem_ball, Real.dist_eq] at ht
-        have ht_ab : t ∈ Ioo a b :=
-          ⟨by linarith [(abs_lt.1 (lt_of_lt_of_le ht ((min_le_right _ _).trans
-              (min_le_left _ _)))).1],
-           by linarith [(abs_lt.1 (lt_of_lt_of_le ht ((min_le_right _ _).trans
-              (min_le_right _ _)))).2]⟩
-        exact ⟨ht_ab, by rw [hconst t ht_ab (lt_of_lt_of_le ht (min_le_left _ _))]; exact hq.2⟩
-      intro q hq
-      by_contra hne
-      have hcov : Ioo a b ⊆ {q ∈ Ioo a b | ψ q = ψ q₀} ∪ {q ∈ Ioo a b | ψ q ≠ ψ q₀} :=
-        fun q hq => by by_cases h : ψ q = ψ q₀ <;> [exact Or.inl ⟨hq, h⟩; exact Or.inr ⟨hq, h⟩]
-      obtain ⟨w, _, hw1, hw2⟩ := isPreconnected_Ioo _ _ (hopen_of_loc (· = ψ q₀))
-        (hopen_of_loc (· ≠ ψ q₀)) hcov ⟨q₀, ⟨ha_lt, hb_gt⟩, ⟨ha_lt, hb_gt⟩, rfl⟩ ⟨q, hq, hq, hne⟩
-      exact hw2.2 hw1.2
+    have hloc : ∀ q ∈ Ioo a b, ∀ᶠ t in 𝓝 q, ψ t = ψ q := fun q hq => by
+      have hqM : q ∈ Ioo 0 (μ.real univ) := ⟨haM.1.trans_lt hq.1, hq.2.trans_le hbM.2⟩
+      have hvq : quantileValue μ h q ∈ Ioo 0 h := hμ.quantileValue_mem_Ioo hh hqM
+      have hvq_lt : ∫ z in Ioi (quantileValue μ h q), virtualValue μ f z ∂μ <
+          ∫ z in Ioi (quantileValue μ h q), φBar z ∂μ := by
+        rw [hμ.setIntegral_Ioi_virtualValue_eq hvq.1.le, hG_eq _ (Ioo_subset_Icc_self hvq),
+          hμ.measureReal_Ioi_quantileValue hh.le (Ioo_subset_Icc_self hqM), mul_comm]
+        exact (le_upperConcaveEnvelope hRB (Ioo_subset_Icc_self hqM)).trans_lt (hgap q hq)
+      obtain ⟨δ, hδ, hconst_v⟩ := hφ.locallyConstant_of_lt _ hvq hvq_lt
+      have hV_ev : ∀ᶠ t in 𝓝 q,
+          quantileValue μ h t ∈ Ioo 0 h ∩ Metric.ball (quantileValue μ h q) δ :=
+        ((hμ.continuousOn_quantileValue hh.le).continuousAt (Icc_mem_nhds hqM.1 hqM.2)).eventually
+          (Filter.inter_mem (Ioo_mem_nhds hvq.1 hvq.2) (Metric.ball_mem_nhds _ hδ))
+      filter_upwards [Ioo_mem_nhds hqM.1 hqM.2, hV_ev] with t htM ⟨hvt, hball⟩
+      simp only [ψ, indicator_of_mem htM, indicator_of_mem hqM]
+      exact hconst_v _ (Ioo_subset_Ioc_self hvt)
+        (by simpa only [Metric.mem_ball, Real.dist_eq] using hball)
+    have hψ_lc : IsLocallyConstant fun q : Ioo a b => ψ q :=
+      (IsLocallyConstant.iff_eventually_eq _).2 fun q =>
+        continuous_subtypeVal.continuousAt.eventually (hloc q q.property)
+    have hψ_const : ∀ q ∈ Ioo a b, ψ q = ψ q₀ :=
+      have : PreconnectedSpace (Ioo a b) :=
+        isPreconnected_iff_preconnectedSpace.mp isPreconnected_Ioo
+      fun q hq => hψ_lc.apply_eq_of_preconnectedSpace ⟨q, hq⟩ ⟨q₀, ha_lt, hb_gt⟩
     have hG_seg : ∀ {r : ℝ}, a < r → r ≤ b → G r - G a = ψ q₀ * (r - a) := fun {r} har hrb => by
-      have hadj := intervalIntegral.integral_add_adjacent_intervals
-        (hψ_int.intervalIntegrable (a := 0) (b := a))
-        (hψ_int.intervalIntegrable (a := a) (b := r))
-      have heq : ∫ t in a..r, ψ t = ψ q₀ * (r - a) := by
-        rw [intervalIntegral.integral_of_le har.le, integral_Ioc_eq_integral_Ioo,
-          setIntegral_congr_fun measurableSet_Ioo fun t ht =>
-            hψ_const t ⟨ht.1, ht.2.trans_le hrb⟩,
-          setIntegral_const, Real.volume_real_Ioo_of_le har.le, smul_eq_mul, mul_comm]
-      dsimp only [G]; linarith
+      rw [hdiff har.le, setIntegral_congr_fun measurableSet_Ioo fun t ht =>
+        hψ_const t ⟨ht.1, ht.2.trans_le hrb⟩, setIntegral_const,
+        Real.volume_real_Ioo_of_le har.le, smul_eq_mul, mul_comm]
     have hG_sec : G q₀ = revenueEnvelope μ h a +
         ((revenueEnvelope μ h b - revenueEnvelope μ h a) / (b - a)) * (q₀ - a) := by
-      have hba : b - a ≠ 0 := (sub_pos.2 hab).ne'
-      rw [ha_eq, hb_eq, hG_seg hab le_rfl, mul_div_cancel_right₀ _ hba]
+      rw [ha_eq, hb_eq, hG_seg hab le_rfl, mul_div_cancel_right₀ _ (sub_pos.2 hab).ne']
       linarith [hG_seg ha_lt hb_gt.le]
-    have hle_env := secant_le_concaveOn_inside hconcEnv haM hbM hab ⟨ha_lt.le, hb_gt.le⟩
-    linarith
+    linarith [secant_le_concaveOn_inside hconcEnv haM hbM hab ⟨ha_lt.le, hb_gt.le⟩]
   rw [hG_eq v hv]
   exact le_antisymm (hG_le_Env _ ⟨measureReal_nonneg, measureReal_mono (subset_univ _)⟩)
     (hEnv_le_G _ ⟨measureReal_nonneg, measureReal_mono (subset_univ _)⟩)
@@ -1611,7 +1095,7 @@ theorem IsIronedVirtualValue.eq_ironedVirtualValue_of_continuousAt {μ : Measure
     filter_upwards [Ioo_mem_nhds hq₀.1 hq₀.2] with q hq
     exact hEnv_eq q hq
   simp only [ironedVirtualValue, not_le.2 hv.1, hv.2, ↓reduceIte]
-  exact rightSlope_eq_of_hasDerivAt hconcEnv hq₀ hderiv_env
+  exact rightSlope_eq_of_hasDerivWithinAt hconcEnv hq₀ hderiv_env.hasDerivWithinAt
 
 end ContinuousIroning
 
@@ -1631,68 +1115,61 @@ def upperTailProb (s : Fin (m + 2)) : ℝ :=
 noncomputable def upperTailVirtualSurplus (s : Fin (m + 2)) : ℝ :=
   ∑ j : Fin (m + 1) with m + 1 ≤ j.val + s.val, D.prob j * D.virtualValue j
 
-private theorem upperTailProb_zero : D.upperTailProb 0 = 0 := by
-  unfold upperTailProb
-  refine Finset.sum_eq_zero fun j hj => ?_
-  have h1 := (Finset.mem_filter.1 hj).2
-  simp only [Fin.val_zero, add_zero] at h1
-  have := j.isLt
-  omega
+private theorem sum_upperTail_zero {m : ℕ} (g : Fin (m + 1) → ℝ) :
+    (∑ j : Fin (m + 1) with m + 1 ≤ j.val + (0 : Fin (m + 2)).val, g j) = 0 :=
+  Finset.sum_eq_zero fun j hj => by
+    have h1 := (Finset.mem_filter.1 hj).2
+    have := j.isLt
+    simp only [Fin.val_zero, add_zero] at h1
+    omega
 
-private theorem upperTailVirtualSurplus_zero : D.upperTailVirtualSurplus 0 = 0 := by
-  unfold upperTailVirtualSurplus
-  refine Finset.sum_eq_zero fun j hj => ?_
-  have h1 := (Finset.mem_filter.1 hj).2
-  simp only [Fin.val_zero, add_zero] at h1
-  have := j.isLt
-  omega
+private theorem sum_upperTail_last {m : ℕ} (g : Fin (m + 1) → ℝ) :
+    (∑ j : Fin (m + 1) with m + 1 ≤ j.val + (Fin.last (m + 1)).val, g j) = ∑ j, g j :=
+  Finset.sum_congr (by ext j; simp only [Finset.mem_filter, Finset.mem_univ, true_and,
+    Fin.val_last, iff_true]; omega) fun _ _ => rfl
 
-private theorem upperTailVirtualSurplus_last :
-    D.upperTailVirtualSurplus (Fin.last (m + 1)) = ∑ j, D.prob j * D.virtualValue j := by
-  unfold upperTailVirtualSurplus
-  refine Finset.sum_congr ?_ fun _ _ => rfl
-  ext j
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and, Fin.val_last, iff_true]
-  omega
-
-private theorem filter_upperTail_succ (s : Fin (m + 1)) :
-    (Finset.univ.filter fun j : Fin (m + 1) => m + 1 ≤ j.val + s.succ.val) =
+private theorem sum_upperTail_succ {m : ℕ} (g : Fin (m + 1) → ℝ) (s : Fin (m + 1)) :
+    (∑ j : Fin (m + 1) with m + 1 ≤ j.val + s.succ.val, g j) =
+      (∑ j : Fin (m + 1) with m + 1 ≤ j.val + s.castSucc.val, g j) + g (Fin.rev s) := by
+  have hfilt : (Finset.univ.filter fun j : Fin (m + 1) => m + 1 ≤ j.val + s.succ.val) =
       insert (Fin.rev s) (Finset.univ.filter fun j : Fin (m + 1) =>
         m + 1 ≤ j.val + s.castSucc.val) := by
-  ext j
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert, Fin.val_succ,
-    Fin.val_castSucc, Fin.ext_iff, Fin.val_rev]
-  omega
+    ext j
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert, Fin.val_succ,
+      Fin.val_castSucc, Fin.ext_iff, Fin.val_rev]
+    omega
+  have hnot : Fin.rev s ∉ (Finset.univ.filter fun j : Fin (m + 1) =>
+      m + 1 ≤ j.val + s.castSucc.val) := by
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Fin.val_rev, Fin.val_castSucc]
+    omega
+  rw [hfilt, Finset.sum_insert hnot, add_comm]
 
-private theorem rev_notMem_filter_upperTail (s : Fin (m + 1)) :
-    Fin.rev s ∉ (Finset.univ.filter fun j : Fin (m + 1) => m + 1 ≤ j.val + s.castSucc.val) := by
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and, Fin.val_rev, Fin.val_castSucc]
-  omega
+private theorem sum_upperTail_rev_succ {m : ℕ} (g : Fin (m + 1) → ℝ) (k : Fin (m + 1)) :
+    (∑ j : Fin (m + 1) with m + 1 ≤ j.val + (Fin.rev k).succ.val, g j) = ∑ j with k ≤ j, g j :=
+  Finset.sum_congr (by ext j; simp only [Finset.mem_filter, Finset.mem_univ, true_and,
+    Fin.val_succ, Fin.val_rev, Fin.le_def]; omega) fun _ _ => rfl
+
+private theorem upperTailProb_zero : D.upperTailProb 0 = 0 := sum_upperTail_zero D.prob
+
+private theorem upperTailVirtualSurplus_zero : D.upperTailVirtualSurplus 0 = 0 :=
+  sum_upperTail_zero _
+
+private theorem upperTailVirtualSurplus_last :
+    D.upperTailVirtualSurplus (Fin.last (m + 1)) = ∑ j, D.prob j * D.virtualValue j :=
+  sum_upperTail_last _
 
 private theorem upperTailProb_succ (s : Fin (m + 1)) :
-    D.upperTailProb s.succ = D.upperTailProb s.castSucc + D.prob (Fin.rev s) := by
-  unfold upperTailProb
-  rw [filter_upperTail_succ, Finset.sum_insert (rev_notMem_filter_upperTail s), add_comm]
+    D.upperTailProb s.succ = D.upperTailProb s.castSucc + D.prob (Fin.rev s) :=
+  sum_upperTail_succ D.prob s
 
-private theorem upperTailVirtualSurplus_succ (s : Fin (m + 1)) :
-    D.upperTailVirtualSurplus s.succ =
-      D.upperTailVirtualSurplus s.castSucc + D.prob (Fin.rev s) * D.virtualValue (Fin.rev s) := by
-  unfold upperTailVirtualSurplus
-  rw [filter_upperTail_succ, Finset.sum_insert (rev_notMem_filter_upperTail s), add_comm]
-
-private theorem upperTailProb_strictMono : StrictMono D.upperTailProb := by
-  refine Fin.strictMono_iff_lt_succ.2 fun s => ?_
-  rw [D.upperTailProb_succ s]
-  linarith [D.prob_pos (Fin.rev s)]
+private theorem upperTailProb_strictMono : StrictMono D.upperTailProb :=
+  Fin.strictMono_iff_lt_succ.2 fun s => by
+    rw [D.upperTailProb_succ s]; linarith [D.prob_pos (Fin.rev s)]
 
 private theorem upperTailVirtualSurplus_rev_succ (k : Fin (m + 1)) :
     D.upperTailVirtualSurplus (Fin.rev k).succ =
-      ∑ j with k ≤ j, D.prob j * D.virtualValue j := by
-  unfold upperTailVirtualSurplus
-  refine Finset.sum_congr ?_ fun _ _ => rfl
-  ext j
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and, Fin.val_succ, Fin.val_rev, Fin.le_def]
-  omega
+      ∑ j with k ≤ j, D.prob j * D.virtualValue j :=
+  sum_upperTail_rev_succ _ k
 
 /-- Affine majorants `(slope, intercept)` of the discrete quantile revenue curve
 `(D.upperTailProb, D.upperTailVirtualSurplus)`. -/
@@ -1705,9 +1182,8 @@ private structure DiscreteAffineMajorant (D : DiscretePrior m) where
 noncomputable def discreteRevenueEnvelope (s : Fin (m + 2)) : ℝ :=
   ⨅ p : DiscreteAffineMajorant D, p.slope * D.upperTailProb s + p.intercept
 
-private theorem discreteAffineMajorant_nonempty : Nonempty (DiscreteAffineMajorant D) := by
-  set C : ℝ := Finset.univ.sup' ⟨0, Finset.mem_univ _⟩ D.upperTailVirtualSurplus
-  exact ⟨⟨0, C, fun s => by
+private theorem discreteAffineMajorant_nonempty : Nonempty (DiscreteAffineMajorant D) :=
+  ⟨⟨0, Finset.univ.sup' ⟨0, Finset.mem_univ _⟩ D.upperTailVirtualSurplus, fun s => by
     simpa only [zero_mul, zero_add] using
       Finset.le_sup' D.upperTailVirtualSurplus (Finset.mem_univ s)⟩⟩
 
@@ -1730,21 +1206,14 @@ private theorem discreteRevenueEnvelope_zero : D.discreteRevenueEnvelope 0 = 0 :
   refine le_antisymm ?_ (by simpa only [D.upperTailVirtualSurplus_zero] using
     D.upperTailVirtualSurplus_le_envelope 0)
   set a : ℝ := Finset.univ.sup' ⟨0, Finset.mem_univ _⟩ fun r : Fin (m + 1) =>
-    (D.upperTailVirtualSurplus r.succ - D.upperTailVirtualSurplus 0) /
-      (D.upperTailProb r.succ - D.upperTailProb 0)
-  have hmaj : ∀ s : Fin (m + 2), D.upperTailVirtualSurplus s ≤ a * D.upperTailProb s + 0 := by
-    intro s
-    refine Fin.cases ?_ (fun r => ?_) s
-    · simp only [D.upperTailVirtualSurplus_zero, D.upperTailProb_zero, mul_zero, add_zero, le_refl]
-    · have hpos : 0 < D.upperTailProb r.succ - D.upperTailProb 0 :=
-        sub_pos.2 (D.upperTailProb_strictMono (Fin.succ_pos r))
-      have hle : (D.upperTailVirtualSurplus r.succ - D.upperTailVirtualSurplus 0) /
-          (D.upperTailProb r.succ - D.upperTailProb 0) ≤ a :=
-        Finset.le_sup' (f := fun j : Fin (m + 1) =>
-          (D.upperTailVirtualSurplus j.succ - D.upperTailVirtualSurplus 0) /
-            (D.upperTailProb j.succ - D.upperTailProb 0)) (Finset.mem_univ r)
-      rw [div_le_iff₀ hpos, D.upperTailVirtualSurplus_zero, D.upperTailProb_zero, sub_zero,
-        sub_zero] at hle
+    D.upperTailVirtualSurplus r.succ / D.upperTailProb r.succ
+  have hmaj : ∀ s : Fin (m + 2), D.upperTailVirtualSurplus s ≤ a * D.upperTailProb s + 0 :=
+    Fin.cases (by simp only [D.upperTailVirtualSurplus_zero, D.upperTailProb_zero, mul_zero,
+      add_zero, le_refl]) fun r => by
+      have hpos : 0 < D.upperTailProb r.succ := by
+        simpa only [D.upperTailProb_zero] using D.upperTailProb_strictMono (Fin.succ_pos r)
+      have hle := (div_le_iff₀ hpos).1 (Finset.le_sup' (f := fun j : Fin (m + 1) =>
+        D.upperTailVirtualSurplus j.succ / D.upperTailProb j.succ) (Finset.mem_univ r))
       linarith
   simpa only [D.upperTailProb_zero, mul_zero, add_zero] using D.discreteRevenueEnvelope_le 0 hmaj
 
@@ -1756,25 +1225,16 @@ private theorem discreteRevenueEnvelope_last :
     (D.upperTailVirtualSurplus (Fin.last (m + 1)) - D.upperTailVirtualSurplus r.castSucc) /
       (D.upperTailProb (Fin.last (m + 1)) - D.upperTailProb r.castSucc)
   set b : ℝ := D.upperTailVirtualSurplus (Fin.last (m + 1)) - a * D.upperTailProb (Fin.last (m + 1))
-  have hmaj : ∀ s : Fin (m + 2), D.upperTailVirtualSurplus s ≤ a * D.upperTailProb s + b := by
-    intro s
-    refine Fin.lastCases ?_ (fun r => ?_) s
-    · simp only [b]; linarith
-    · have hlt : r.castSucc < Fin.last (m + 1) := Fin.castSucc_lt_last r
+  have hmaj : ∀ s : Fin (m + 2), D.upperTailVirtualSurplus s ≤ a * D.upperTailProb s + b :=
+    Fin.lastCases (by simp only [b]; linarith) fun r => by
       have hpos : 0 < D.upperTailProb (Fin.last (m + 1)) - D.upperTailProb r.castSucc :=
-        sub_pos.2 (D.upperTailProb_strictMono hlt)
-      have hle : a ≤ (D.upperTailVirtualSurplus (Fin.last (m + 1)) -
-            D.upperTailVirtualSurplus r.castSucc) /
-          (D.upperTailProb (Fin.last (m + 1)) - D.upperTailProb r.castSucc) :=
-        Finset.inf'_le (f := fun j : Fin (m + 1) =>
-          (D.upperTailVirtualSurplus (Fin.last (m + 1)) - D.upperTailVirtualSurplus j.castSucc) /
-            (D.upperTailProb (Fin.last (m + 1)) - D.upperTailProb j.castSucc)) (Finset.mem_univ r)
-      rw [le_div_iff₀ hpos] at hle
-      dsimp only [b]
-      linarith
+        sub_pos.2 (D.upperTailProb_strictMono (Fin.castSucc_lt_last r))
+      have hle := (le_div_iff₀ hpos).1 (Finset.inf'_le (f := fun j : Fin (m + 1) =>
+        (D.upperTailVirtualSurplus (Fin.last (m + 1)) - D.upperTailVirtualSurplus j.castSucc) /
+          (D.upperTailProb (Fin.last (m + 1)) - D.upperTailProb j.castSucc)) (Finset.mem_univ r))
+      dsimp only [b]; linarith
   have h := D.discreteRevenueEnvelope_le (Fin.last (m + 1)) hmaj
-  dsimp only [b] at h
-  linarith
+  dsimp only [b] at h; linarith
 
 private theorem discreteRevenueEnvelope_slope_anti {r₁ r₂ r₃ : Fin (m + 2)}
     (h12 : r₁ < r₂) (h23 : r₂ < r₃) :
@@ -1788,40 +1248,30 @@ private theorem discreteRevenueEnvelope_slope_anti {r₁ r₂ r₃ : Fin (m + 2)
   have hq23 : 0 < D.upperTailProb r₃ - D.upperTailProb r₂ :=
     sub_pos.2 (D.upperTailProb_strictMono h23)
   have hq13 : 0 < D.upperTailProb r₃ - D.upperTailProb r₁ := by linarith
-  set α : ℝ := (D.upperTailProb r₃ - D.upperTailProb r₂) /
-    (D.upperTailProb r₃ - D.upperTailProb r₁)
-  set β : ℝ := (D.upperTailProb r₂ - D.upperTailProb r₁) /
-    (D.upperTailProb r₃ - D.upperTailProb r₁)
-  have hα : 0 ≤ α := by positivity
-  have hβ : 0 ≤ β := by positivity
-  have hαβ : α + β = 1 := by
-    simp only [α, β, ← add_div]
-    rw [show D.upperTailProb r₃ - D.upperTailProb r₂ + (D.upperTailProb r₂ - D.upperTailProb r₁) =
-      D.upperTailProb r₃ - D.upperTailProb r₁ by ring, div_self hq13.ne']
-  have hqmid : α * D.upperTailProb r₁ + β * D.upperTailProb r₃ = D.upperTailProb r₂ := by
-    simp only [α, β]
-    field_simp [hq13.ne']
-    ring
-  have hconc : α * D.discreteRevenueEnvelope r₁ + β * D.discreteRevenueEnvelope r₃ ≤
-      D.discreteRevenueEnvelope r₂ := by
-    refine le_ciInf fun p => ?_
-    have h1 := ciInf_le (D.discreteRevenueEnvelope_bddBelow r₁) p
-    have h3 := ciInf_le (D.discreteRevenueEnvelope_bddBelow r₃) p
-    have hlin : α * (p.slope * D.upperTailProb r₁ + p.intercept) +
-        β * (p.slope * D.upperTailProb r₃ + p.intercept) =
-        p.slope * D.upperTailProb r₂ + p.intercept := by
-      calc α * (p.slope * D.upperTailProb r₁ + p.intercept) +
-            β * (p.slope * D.upperTailProb r₃ + p.intercept)
-          = p.slope * (α * D.upperTailProb r₁ + β * D.upperTailProb r₃) + (α + β) * p.intercept :=
-            by ring
-        _ = p.slope * D.upperTailProb r₂ + p.intercept := by rw [hqmid, hαβ, one_mul]
-    exact (add_le_add (mul_le_mul_of_nonneg_left h1 hα) (mul_le_mul_of_nonneg_left h3 hβ)).trans_eq
-      hlin
+  have hconc : ((D.upperTailProb r₃ - D.upperTailProb r₂) * D.discreteRevenueEnvelope r₁ +
+      (D.upperTailProb r₂ - D.upperTailProb r₁) * D.discreteRevenueEnvelope r₃) /
+      (D.upperTailProb r₃ - D.upperTailProb r₁) ≤ D.discreteRevenueEnvelope r₂ :=
+    le_ciInf fun p => (div_le_iff₀ hq13).2 (by
+      have h1 : D.discreteRevenueEnvelope r₁ ≤ p.slope * D.upperTailProb r₁ + p.intercept :=
+        ciInf_le (D.discreteRevenueEnvelope_bddBelow r₁) p
+      have h3 : D.discreteRevenueEnvelope r₃ ≤ p.slope * D.upperTailProb r₃ + p.intercept :=
+        ciInf_le (D.discreteRevenueEnvelope_bddBelow r₃) p
+      have hlin : (D.upperTailProb r₃ - D.upperTailProb r₂) *
+            (p.slope * D.upperTailProb r₁ + p.intercept) +
+          (D.upperTailProb r₂ - D.upperTailProb r₁) *
+            (p.slope * D.upperTailProb r₃ + p.intercept) =
+          (p.slope * D.upperTailProb r₂ + p.intercept) *
+            (D.upperTailProb r₃ - D.upperTailProb r₁) := by ring
+      linarith [mul_le_mul_of_nonneg_left h1 hq23.le, mul_le_mul_of_nonneg_left h3 hq12.le])
   rw [div_le_div_iff₀ hq23 hq12]
-  have hmul := mul_le_mul_of_nonneg_left hconc hq13.le
-  simp only [α, β, mul_add] at hmul
-  rw [← mul_assoc, mul_div_cancel₀ _ hq13.ne', ← mul_assoc, mul_div_cancel₀ _ hq13.ne'] at hmul
-  nlinarith
+  rw [div_le_iff₀ hq13] at hconc
+  linarith [show (D.discreteRevenueEnvelope r₃ - D.discreteRevenueEnvelope r₂) *
+        (D.upperTailProb r₂ - D.upperTailProb r₁) -
+      (D.discreteRevenueEnvelope r₂ - D.discreteRevenueEnvelope r₁) *
+        (D.upperTailProb r₃ - D.upperTailProb r₂) =
+      ((D.upperTailProb r₃ - D.upperTailProb r₂) * D.discreteRevenueEnvelope r₁ +
+        (D.upperTailProb r₂ - D.upperTailProb r₁) * D.discreteRevenueEnvelope r₃) -
+      D.discreteRevenueEnvelope r₂ * (D.upperTailProb r₃ - D.upperTailProb r₁) by ring]
 
 private theorem discreteRevenueEnvelope_eq_chord_of_lt (s : Fin m)
     (hlt : D.upperTailVirtualSurplus s.succ.castSucc <
@@ -1847,68 +1297,41 @@ private theorem discreteRevenueEnvelope_eq_chord_of_lt (s : Fin m)
   set ic : ℝ := D.discreteRevenueEnvelope a - sl * D.upperTailProb a
   set d : ℝ := max 0 (D.upperTailVirtualSurplus mid - (sl * D.upperTailProb mid + ic))
   have hmaj : ∀ r : Fin (m + 2),
-      D.upperTailVirtualSurplus r ≤ sl * D.upperTailProb r + (ic + d) := by
-    intro r
+      D.upperTailVirtualSurplus r ≤ sl * D.upperTailProb r + (ic + d) := fun r => by
     by_cases hrmid : r = mid
     · rw [hrmid]
-      have hd : D.upperTailVirtualSurplus mid - (sl * D.upperTailProb mid + ic) ≤ d :=
-        le_max_right _ _
-      linarith
-    · have hle_d : 0 ≤ d := le_max_left _ _
-      have hout : r ≤ a ∨ b ≤ r := by
+      linarith [le_max_right 0 (D.upperTailVirtualSurplus mid - (sl * D.upperTailProb mid + ic))]
+    · have hout : r ≤ a ∨ b ≤ r := by
         simp only [a, mid, b, Fin.ext_iff, Fin.le_def, Fin.val_castSucc, Fin.val_succ] at hrmid ⊢
         omega
-      refine (D.upperTailVirtualSurplus_le_envelope r).trans ?_
-      rcases hout with hra | hbr
-      · rcases hra.eq_or_lt with rfl | hralt
-        · simp only [ic]; linarith
-        · have hs := D.discreteRevenueEnvelope_slope_anti hralt hab
-          have hqr : 0 < D.upperTailProb a - D.upperTailProb r :=
-            sub_pos.2 (D.upperTailProb_strictMono hralt)
-          rw [div_le_div_iff₀ hqab hqr] at hs
-          have h1 : D.discreteRevenueEnvelope r - D.discreteRevenueEnvelope a ≤
-              sl * (D.upperTailProb r - D.upperTailProb a) := by
-            simp only [sl]
-            rw [div_mul_eq_mul_div, le_div_iff₀ hqab]
-            nlinarith
-          dsimp only [ic]; linarith
-      · rcases hbr.eq_or_lt with rfl | hbrlt
-        · have hlin : sl * D.upperTailProb b + ic = D.discreteRevenueEnvelope b := by
-            simp only [sl, ic]
-            field_simp [hqab.ne']
-            ring
-          linarith
-        · have hs := D.discreteRevenueEnvelope_slope_anti hab hbrlt
-          have hqr : 0 < D.upperTailProb r - D.upperTailProb b :=
-            sub_pos.2 (D.upperTailProb_strictMono hbrlt)
-          rw [div_le_div_iff₀ hqr hqab] at hs
-          have h1 : D.discreteRevenueEnvelope r - D.discreteRevenueEnvelope a ≤
-              sl * (D.upperTailProb r - D.upperTailProb a) := by
-            simp only [sl]
-            rw [div_mul_eq_mul_div, le_div_iff₀ hqab]
-            nlinarith
-          dsimp only [ic]; linarith
+      have hsec := le_secant_outside_of_slope_anti (D.upperTailProb_strictMono.strictMonoOn univ)
+        (fun _ _ _ _ _ huv hvw => D.discreteRevenueEnvelope_slope_anti huv hvw)
+        trivial trivial trivial hab hout
+      have hle_d : 0 ≤ d := le_max_left _ _
+      have hlin : D.discreteRevenueEnvelope a + sl * (D.upperTailProb r - D.upperTailProb a) =
+          sl * D.upperTailProb r + ic := by simp only [ic]; ring
+      linarith [D.upperTailVirtualSurplus_le_envelope r]
   have hmid_le : D.discreteRevenueEnvelope mid ≤ sl * D.upperTailProb mid + (ic + d) :=
     D.discreteRevenueEnvelope_le mid hmaj
   have hmid_eq : D.discreteRevenueEnvelope mid ≤ sl * D.upperTailProb mid + ic := by
-    by_cases hd0 : 0 ≤ D.upperTailVirtualSurplus mid - (sl * D.upperTailProb mid + ic)
-    · exfalso
-      have hd_eq : d = D.upperTailVirtualSurplus mid - (sl * D.upperTailProb mid + ic) :=
-        max_eq_right hd0
-      rw [hd_eq] at hmid_le
-      linarith
-    · have hd_eq : d = 0 := max_eq_left (le_of_not_ge hd0)
-      rw [hd_eq, add_zero] at hmid_le
-      exact hmid_le
+    dsimp only [d] at hmid_le
+    rcases le_total 0 (D.upperTailVirtualSurplus mid - (sl * D.upperTailProb mid + ic)) with h | h
+    · rw [max_eq_right h] at hmid_le; linarith
+    · rw [max_eq_left h, add_zero] at hmid_le; exact hmid_le
   refine le_antisymm (D.discreteRevenueEnvelope_slope_anti ham hmb) ?_
-  rw [div_le_div_iff₀ hqam hqmb]
-  have hlin : D.discreteRevenueEnvelope mid - D.discreteRevenueEnvelope a ≤
-      ((D.discreteRevenueEnvelope b - D.discreteRevenueEnvelope a) /
-        (D.upperTailProb b - D.upperTailProb a)) * (D.upperTailProb mid - D.upperTailProb a) := by
-    simp only [sl, ic] at hmid_eq
-    linarith
-  rw [div_mul_eq_mul_div, le_div_iff₀ hqab] at hlin
-  nlinarith
+  have hba_eq : sl * (D.upperTailProb b - D.upperTailProb a) =
+      D.discreteRevenueEnvelope b - D.discreteRevenueEnvelope a := div_mul_cancel₀ _ hqab.ne'
+  have h1 : (D.discreteRevenueEnvelope mid - D.discreteRevenueEnvelope a) /
+      (D.upperTailProb mid - D.upperTailProb a) ≤ sl :=
+    (div_le_iff₀ hqam).2 (by simp only [ic] at hmid_eq; linarith)
+  have h2 : sl ≤ (D.discreteRevenueEnvelope b - D.discreteRevenueEnvelope mid) /
+      (D.upperTailProb b - D.upperTailProb mid) :=
+    (le_div_iff₀ hqmb).2 (by
+      simp only [ic] at hmid_eq
+      linarith [show sl * (D.upperTailProb b - D.upperTailProb a) =
+        sl * (D.upperTailProb b - D.upperTailProb mid) +
+          sl * (D.upperTailProb mid - D.upperTailProb a) by ring])
+  exact h1.trans h2
 
 /-- **Constructive discrete Myerson ironed virtual valuation** ([Myerson1981];
 [HartlineKarlin2007], Exercise 13.3, p. 360): the incremental slope of the discrete upper concave
@@ -1921,27 +1344,16 @@ private theorem sum_ironedVirtualValue_upperTail (s : Fin (m + 2)) :
     (∑ j : Fin (m + 1) with m + 1 ≤ j.val + s.val, D.prob j * D.ironedVirtualValue j) =
       D.discreteRevenueEnvelope s := by
   induction s using Fin.inductionOn with
-  | zero =>
-    rw [D.discreteRevenueEnvelope_zero]
-    refine Finset.sum_eq_zero fun j hj => ?_
-    have h1 := (Finset.mem_filter.1 hj).2
-    simp only [Fin.val_zero, add_zero] at h1
-    have := j.isLt
-    omega
+  | zero => rw [sum_upperTail_zero, D.discreteRevenueEnvelope_zero]
   | succ s ih =>
-    rw [filter_upperTail_succ, Finset.sum_insert (rev_notMem_filter_upperTail s), ih,
-      ironedVirtualValue, Fin.rev_rev,
+    rw [sum_upperTail_succ, ih, ironedVirtualValue, Fin.rev_rev,
       mul_div_cancel₀ _ (D.prob_pos (Fin.rev s)).ne']
     ring
 
 private theorem sum_ironedVirtualValue_Ici (k : Fin (m + 1)) :
     (∑ j with k ≤ j, D.prob j * D.ironedVirtualValue j) =
       D.discreteRevenueEnvelope (Fin.rev k).succ := by
-  rw [← D.sum_ironedVirtualValue_upperTail (Fin.rev k).succ]
-  refine Finset.sum_congr ?_ fun _ _ => rfl
-  ext j
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and, Fin.val_succ, Fin.val_rev, Fin.le_def]
-  omega
+  rw [← sum_upperTail_rev_succ, D.sum_ironedVirtualValue_upperTail]
 
 private theorem upperTailProb_succ_sub_castSucc (s : Fin (m + 1)) :
     D.upperTailProb s.succ - D.upperTailProb s.castSucc = D.prob (Fin.rev s) := by
@@ -1980,13 +1392,8 @@ theorem isDiscreteIronedVirtualValue_ironedVirtualValue :
     rw [D.sum_ironedVirtualValue_Ici k, ← D.upperTailVirtualSurplus_rev_succ k]
     exact D.upperTailVirtualSurplus_le_envelope _
   sum_eq := by
-    have h0 : (∑ j : Fin (m + 1), D.prob j * D.ironedVirtualValue j) =
-        ∑ j : Fin (m + 1) with (0 : Fin (m + 1)) ≤ j, D.prob j * D.ironedVirtualValue j :=
-      Finset.sum_congr (by ext j; simp) fun _ _ => rfl
-    rw [h0, D.sum_ironedVirtualValue_Ici 0]
-    have hlast : (Fin.rev (0 : Fin (m + 1))).succ = Fin.last (m + 1) := by
-      ext; simp [Fin.val_last]
-    rw [hlast, D.discreteRevenueEnvelope_last, D.upperTailVirtualSurplus_last]
+    rw [← D.upperTailVirtualSurplus_last, ← D.discreteRevenueEnvelope_last,
+      ← D.sum_ironedVirtualValue_upperTail, sum_upperTail_last]
   eq_of_lt i hlt := by
     have hmid : (Fin.rev i).castSucc.succ = (Fin.rev i).succ.castSucc := by ext; simp
     rw [D.sum_ironedVirtualValue_Ici i.succ, ← D.upperTailVirtualSurplus_rev_succ i.succ,
@@ -2001,208 +1408,75 @@ end DiscretePrior
 theorem IsDiscreteIronedVirtualValue.eq_ironedVirtualValue {m : ℕ} {D : DiscretePrior m}
     {φBar : Fin (m + 1) → ℝ} (hφ : IsDiscreteIronedVirtualValue D φBar) :
     φBar = D.ironedVirtualValue := by
-  set G : Fin (m + 2) → ℝ := fun s =>
-    ∑ j : Fin (m + 1) with m + 1 ≤ j.val + s.val, D.prob j * φBar j
-  have hG0 : G 0 = 0 := by
-    refine Finset.sum_eq_zero fun j hj => ?_
-    have h1 := (Finset.mem_filter.1 hj).2
-    simp only [Fin.val_zero, add_zero] at h1
-    have := j.isLt; omega
-  have hGsucc : ∀ s : Fin (m + 1),
-      G s.succ = G s.castSucc + D.prob (Fin.rev s) * φBar (Fin.rev s) :=
-    fun s => by
-      dsimp only [G]
-      rw [DiscretePrior.filter_upperTail_succ,
-        Finset.sum_insert (DiscretePrior.rev_notMem_filter_upperTail s), add_comm]
-  have hG_last : G (Fin.last (m + 1)) = D.discreteRevenueEnvelope (Fin.last (m + 1)) := by
-    rw [D.discreteRevenueEnvelope_last, D.upperTailVirtualSurplus_last, hφ.sum_eq]
-    dsimp only [G]
-    refine Finset.sum_congr ?_ fun _ _ => rfl
-    ext j
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Fin.val_last, iff_true]
-    omega
-  have hRG : ∀ s : Fin (m + 2), D.upperTailVirtualSurplus s ≤ G s := fun s => by
-    refine Fin.cases ?_ (fun r => ?_) s
-    · rw [D.upperTailVirtualSurplus_zero, hG0]
-    · set k : Fin (m + 1) := Fin.rev r
-      have hr : (Fin.rev k).succ = r.succ := by simp [k]
-      rw [← hr, D.upperTailVirtualSurplus_rev_succ k]
-      have hGk : G (Fin.rev k).succ = ∑ j with k ≤ j, D.prob j * φBar j := by
-        dsimp only [G]
-        refine Finset.sum_congr ?_ fun _ _ => rfl
-        ext j
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Fin.val_succ, Fin.val_rev,
-          Fin.le_def]
-        omega
-      rw [hGk]
-      exact hφ.tail_le k
-  have hG_step_le : ∀ (r : Fin (m + 2)) (s : Fin (m + 1)),
-      G r - G s.castSucc ≤ φBar (Fin.rev s) * (D.upperTailProb r - D.upperTailProb s.castSucc) := by
-    intro r s
-    have hdiff : ∀ (u v : Fin (m + 2)), u ≤ v →
-        G v - G u = ∑ t : Fin (m + 1) with u.val ≤ t.val ∧ t.val < v.val,
-          D.prob (Fin.rev t) * φBar (Fin.rev t) ∧
-        D.upperTailProb v - D.upperTailProb u =
-          ∑ t : Fin (m + 1) with u.val ≤ t.val ∧ t.val < v.val, D.prob (Fin.rev t) := by
-      intro u v huv
-      induction v using Fin.inductionOn with
-      | zero =>
-        have hu0 : u = 0 := Fin.le_zero_iff.1 huv
-        subst hu0
-        simp
-      | succ v ih =>
-        rcases huv.eq_or_lt with rfl | hlt
-        · have hemp : (Finset.univ.filter fun t : Fin (m + 1) =>
-              v.succ.val ≤ t.val ∧ t.val < v.succ.val) = ∅ := by
-            ext t; simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.notMem_empty,
-              iff_false]; omega
-          rw [hemp, Finset.sum_empty, Finset.sum_empty, sub_self, sub_self]
-          exact ⟨rfl, rfl⟩
-        · have huv' : u ≤ v.castSucc := by
-            simp only [Fin.le_def, Fin.lt_def, Fin.val_succ, Fin.val_castSucc] at hlt ⊢
-            omega
-          obtain ⟨h1, h2⟩ := ih huv'
-          have hfilt : (Finset.univ.filter fun t : Fin (m + 1) =>
-                u.val ≤ t.val ∧ t.val < v.succ.val) =
-              insert v (Finset.univ.filter fun t : Fin (m + 1) =>
-                u.val ≤ t.val ∧ t.val < v.castSucc.val) := by
-            ext t
-            simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
-              Fin.ext_iff, Fin.val_succ, Fin.val_castSucc]
-            have := Fin.le_def.1 huv'
-            simp only [Fin.val_castSucc] at this
-            omega
-          have hnot : v ∉ (Finset.univ.filter fun t : Fin (m + 1) =>
-              u.val ≤ t.val ∧ t.val < v.castSucc.val) := by
-            simp only [Finset.mem_filter, Finset.mem_univ, true_and, Fin.val_castSucc]
-            omega
-          rw [hfilt, Finset.sum_insert hnot, Finset.sum_insert hnot, hGsucc, D.upperTailProb_succ]
-          exact ⟨by linarith, by linarith⟩
-    rcases le_total s.castSucc r with hle | hge
-    · obtain ⟨h1, h2⟩ := hdiff s.castSucc r hle
-      rw [h1, h2, Finset.mul_sum]
-      refine Finset.sum_le_sum fun t ht => ?_
-      have hst : s ≤ t := (Finset.mem_filter.1 ht).2.1
-      have hrev : Fin.rev t ≤ Fin.rev s := Fin.rev_le_rev.2 hst
-      rw [mul_comm (φBar (Fin.rev s))]
-      exact mul_le_mul_of_nonneg_left (hφ.monotone hrev) (D.prob_pos _).le
-    · obtain ⟨h1, h2⟩ := hdiff r s.castSucc hge
-      have h1' : G r - G s.castSucc = -(G s.castSucc - G r) := by ring
-      have h2' : D.upperTailProb r - D.upperTailProb s.castSucc =
-          -(D.upperTailProb s.castSucc - D.upperTailProb r) := by ring
-      rw [h1', h2', mul_neg, neg_le_neg_iff, h1, h2, Finset.mul_sum]
-      refine Finset.sum_le_sum fun t ht => ?_
-      have hts : t < s := (Finset.mem_filter.1 ht).2.2
-      have hrev : Fin.rev s ≤ Fin.rev t := Fin.rev_le_rev.2 hts.le
-      rw [mul_comm (φBar (Fin.rev s))]
-      exact mul_le_mul_of_nonneg_left (hφ.monotone hrev) (D.prob_pos _).le
-  have hEnv_le_G : ∀ s : Fin (m + 2), D.discreteRevenueEnvelope s ≤ G s := fun s => by
-    refine Fin.lastCases (by rw [hG_last]) (fun r => ?_) s
-    have hmaj : ∀ u : Fin (m + 2),
-        D.upperTailVirtualSurplus u ≤
-          φBar (Fin.rev r) * D.upperTailProb u +
-            (G r.castSucc - φBar (Fin.rev r) * D.upperTailProb r.castSucc) := fun u => by
-      linarith [hRG u, hG_step_le u r]
-    have hle := D.discreteRevenueEnvelope_le r.castSucc hmaj
-    linarith
-  have hG_eq_Env : ∀ s : Fin (m + 2), G s = D.discreteRevenueEnvelope s := by
-    by_contra hne
-    push Not at hne
-    set M : ℝ := Finset.univ.sup' ⟨0, Finset.mem_univ _⟩ fun s =>
-      G s - D.discreteRevenueEnvelope s
-    have hM_pos : 0 < M := by
-      obtain ⟨s₀, hs₀⟩ := hne
-      have hlt : D.discreteRevenueEnvelope s₀ < G s₀ := lt_of_le_of_ne (hEnv_le_G s₀) hs₀.symm
-      exact (sub_pos.2 hlt).trans_le
-        (Finset.le_sup' (f := fun s => G s - D.discreteRevenueEnvelope s) (Finset.mem_univ s₀))
-    set Smax : Finset (Fin (m + 2)) :=
-      Finset.univ.filter fun s => G s - D.discreteRevenueEnvelope s = M
+  have htail_le : ∀ {φ₁ φ₂ : Fin (m + 1) → ℝ}, IsDiscreteIronedVirtualValue D φ₁ →
+      IsDiscreteIronedVirtualValue D φ₂ → ∀ s : Fin (m + 2),
+        (∑ j : Fin (m + 1) with m + 1 ≤ j.val + s.val, D.prob j * φ₁ j) ≤
+          ∑ j : Fin (m + 1) with m + 1 ≤ j.val + s.val, D.prob j * φ₂ j := by
+    intro φ₁ φ₂ h₁ h₂
+    set Δ : Fin (m + 2) → ℝ := fun s =>
+      (∑ j : Fin (m + 1) with m + 1 ≤ j.val + s.val, D.prob j * φ₁ j) -
+        ∑ j : Fin (m + 1) with m + 1 ≤ j.val + s.val, D.prob j * φ₂ j
+    have hΔ0 : Δ 0 = 0 := by simp only [Δ, DiscretePrior.sum_upperTail_zero, sub_self]
+    have hΔlast : Δ (Fin.last (m + 1)) = 0 := by
+      simp only [Δ, DiscretePrior.sum_upperTail_last, ← h₁.sum_eq, ← h₂.sum_eq, sub_self]
+    have hΔsucc : ∀ s : Fin (m + 1),
+        Δ s.succ - Δ s.castSucc = D.prob (Fin.rev s) * (φ₁ (Fin.rev s) - φ₂ (Fin.rev s)) :=
+      fun s => by simp only [Δ, DiscretePrior.sum_upperTail_succ]; ring
+    intro s₀
+    by_contra hlt
+    have hpos : 0 < Δ s₀ := sub_pos.2 (lt_of_not_ge hlt)
+    set M : ℝ := Finset.univ.sup' ⟨0, Finset.mem_univ _⟩ Δ
+    have hM_pos : 0 < M := hpos.trans_le (Finset.le_sup' Δ (Finset.mem_univ s₀))
+    set Smax : Finset (Fin (m + 2)) := Finset.univ.filter fun s => Δ s = M
     have hSmax_ne : Smax.Nonempty := by
-      obtain ⟨s, _, hs⟩ := Finset.exists_mem_eq_sup' ⟨0, Finset.mem_univ _⟩
-        (fun s : Fin (m + 2) => G s - D.discreteRevenueEnvelope s)
+      obtain ⟨s, _, hs⟩ := Finset.exists_mem_eq_sup' ⟨0, Finset.mem_univ _⟩ Δ
       exact ⟨s, Finset.mem_filter.2 ⟨Finset.mem_univ s, hs.symm⟩⟩
     set sStar : Fin (m + 2) := Smax.min' hSmax_ne
-    have hsStar_mem : sStar ∈ Smax := Finset.min'_mem Smax hSmax_ne
-    have hsStar_eq : G sStar - D.discreteRevenueEnvelope sStar = M :=
-      (Finset.mem_filter.1 hsStar_mem).2
-    have hs0 : sStar ≠ 0 := fun h => by
-      rw [h, hG0, D.discreteRevenueEnvelope_zero, sub_self] at hsStar_eq; linarith
-    have hsLast : sStar ≠ Fin.last (m + 1) := fun h => by
-      rw [h, hG_last, sub_self] at hsStar_eq; linarith
-    have hs_pos : 0 < sStar.val := Nat.pos_of_ne_zero fun h => hs0 (Fin.ext h)
-    have hs_lt : sStar.val < m + 1 :=
-      lt_of_le_of_ne (Nat.lt_succ_iff.1 sStar.isLt) fun h => hsLast (Fin.ext h)
+    have hsStar_eq : Δ sStar = M := (Finset.mem_filter.1 (Finset.min'_mem Smax hSmax_ne)).2
+    have hs_pos : 0 < sStar.val := Nat.pos_of_ne_zero fun h => by
+      have : sStar = 0 := Fin.ext h; rw [this, hΔ0] at hsStar_eq; linarith
+    have hs_lt : sStar.val < m + 1 := lt_of_le_of_ne (Nat.lt_succ_iff.1 sStar.isLt) fun h => by
+      have : sStar = Fin.last (m + 1) := Fin.ext h; rw [this, hΔlast] at hsStar_eq; linarith
     set t : Fin m := ⟨sStar.val - 1, by omega⟩
     have ht_mid : sStar = t.succ.castSucc := by ext; simp [t]; omega
+    have ht_step : t.castSucc.succ = t.succ.castSucc := by ext; simp
     set i : Fin m := Fin.rev t
-    have hrev_succ : Fin.rev i.succ = t.castSucc := by
-      rw [Fin.rev_succ, Fin.rev_rev]
-    have hrev_cast : Fin.rev i.castSucc = t.succ := by
-      rw [Fin.rev_castSucc, Fin.rev_rev]
+    have hrev_succ : Fin.rev i.succ = t.castSucc := by rw [Fin.rev_succ, Fin.rev_rev]
+    have hrev_cast : Fin.rev i.castSucc = t.succ := by rw [Fin.rev_castSucc, Fin.rev_rev]
     have hlt_tail : ∑ j with i.succ ≤ j, D.prob j * D.virtualValue j <
-        ∑ j with i.succ ≤ j, D.prob j * φBar j := by
-      have hmid_eq : (Fin.rev i.succ).succ = sStar := by
-        rw [hrev_succ, ht_mid]; ext; simp
-      rw [← D.upperTailVirtualSurplus_rev_succ i.succ, hmid_eq]
-      have hG_i : G sStar = ∑ j with i.succ ≤ j, D.prob j * φBar j := by
-        rw [← hmid_eq]
-        dsimp only [G]
-        refine Finset.sum_congr ?_ fun _ _ => rfl
-        ext j
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Fin.val_succ, Fin.val_rev,
-          Fin.le_def]
-        omega
-      rw [← hG_i]
-      linarith [D.upperTailVirtualSurplus_le_envelope sStar]
-    have hpool : φBar i.castSucc = φBar i.succ := hφ.eq_of_lt i hlt_tail
-    have hprev_lt : G t.castSucc.castSucc - D.discreteRevenueEnvelope t.castSucc.castSucc < M := by
-      have hle : G t.castSucc.castSucc - D.discreteRevenueEnvelope t.castSucc.castSucc ≤ M :=
-        Finset.le_sup' (f := fun s => G s - D.discreteRevenueEnvelope s) (Finset.mem_univ _)
-      refine lt_of_le_of_ne hle fun heq => ?_
-      have hmem : t.castSucc.castSucc ∈ Smax := Finset.mem_filter.2 ⟨Finset.mem_univ _, heq⟩
-      have hmin := Finset.min'_le Smax _ hmem
-      have : t.castSucc.castSucc < sStar := by
-        rw [ht_mid]; simp only [Fin.lt_def, Fin.val_castSucc, Fin.val_succ]; omega
-      exact not_lt.2 hmin this
-    have hnext_le : G t.succ.succ - D.discreteRevenueEnvelope t.succ.succ ≤ M :=
-      Finset.le_sup' (f := fun s => G s - D.discreteRevenueEnvelope s) (Finset.mem_univ _)
-    have hq1 : 0 < D.upperTailProb t.succ.castSucc - D.upperTailProb t.castSucc.castSucc :=
-      sub_pos.2 (D.upperTailProb_strictMono
-        (by simp only [Fin.lt_def, Fin.val_castSucc, Fin.val_succ]; omega))
-    have hq2 : 0 < D.upperTailProb t.succ.succ - D.upperTailProb t.succ.castSucc :=
-      sub_pos.2 (D.upperTailProb_strictMono
-        (by simp only [Fin.lt_def, Fin.val_castSucc, Fin.val_succ]; omega))
-    have hG1 : G t.succ.castSucc - G t.castSucc.castSucc =
-        φBar i.succ * (D.upperTailProb t.succ.castSucc - D.upperTailProb t.castSucc.castSucc) := by
-      have hmid : t.castSucc.succ = t.succ.castSucc := by ext; simp
-      rw [← hmid, hGsucc, D.upperTailProb_succ, ← hrev_succ, Fin.rev_rev]; ring
-    have hG2 : G t.succ.succ - G t.succ.castSucc =
-        φBar i.castSucc * (D.upperTailProb t.succ.succ - D.upperTailProb t.succ.castSucc) := by
-      rw [hGsucc, D.upperTailProb_succ, ← hrev_cast, Fin.rev_rev]; ring
-    have hconc := D.discreteRevenueEnvelope_slope_anti
-      (show t.castSucc.castSucc < t.succ.castSucc by
-        simp only [Fin.lt_def, Fin.val_castSucc, Fin.val_succ]; omega)
-      (show t.succ.castSucc < t.succ.succ by
-        simp only [Fin.lt_def, Fin.val_castSucc, Fin.val_succ]; omega)
-    rw [div_le_div_iff₀ hq2 hq1] at hconc
-    rw [ht_mid] at hsStar_eq
-    have h1 : (D.discreteRevenueEnvelope t.succ.succ - D.discreteRevenueEnvelope t.succ.castSucc) ≥
-        G t.succ.succ - G t.succ.castSucc := by linarith
-    have h2 : (D.discreteRevenueEnvelope t.succ.castSucc -
-          D.discreteRevenueEnvelope t.castSucc.castSucc) <
-        G t.succ.castSucc - G t.castSucc.castSucc := by linarith
-    rw [hG2, hpool] at h1
-    rw [hG1] at h2
-    nlinarith
+        ∑ j with i.succ ≤ j, D.prob j * φ₁ j := by
+      have hΔs : Δ sStar = (∑ j with i.succ ≤ j, D.prob j * φ₁ j) -
+          ∑ j with i.succ ≤ j, D.prob j * φ₂ j := by
+        rw [ht_mid, ← ht_step, ← hrev_succ]
+        simp only [Δ, DiscretePrior.sum_upperTail_rev_succ]
+      linarith [h₂.tail_le i.succ]
+    have hpool : φ₁ i.castSucc = φ₁ i.succ := h₁.eq_of_lt i hlt_tail
+    have hprev_lt : Δ t.castSucc.castSucc < M := by
+      refine lt_of_le_of_ne (Finset.le_sup' Δ (Finset.mem_univ _)) fun heq => ?_
+      have hmin : sStar ≤ t.castSucc.castSucc :=
+        Finset.min'_le Smax _ (Finset.mem_filter.2 ⟨Finset.mem_univ _, heq⟩)
+      exact not_lt.2 hmin (by
+        rw [ht_mid]; simp only [Fin.lt_def, Fin.val_castSucc, Fin.val_succ]; omega)
+    have hnext_le : Δ t.succ.succ ≤ M := Finset.le_sup' Δ (Finset.mem_univ _)
+    have h1 := hΔsucc (Fin.rev i.succ)
+    have h2 := hΔsucc (Fin.rev i.castSucc)
+    rw [Fin.rev_rev, hrev_succ, ht_step, ← ht_mid] at h1
+    rw [Fin.rev_rev, hrev_cast, ← ht_mid, hpool] at h2
+    have hgt : φ₂ i.succ < φ₁ i.succ := sub_pos.1 (pos_of_mul_pos_right
+      (by linarith : 0 < D.prob i.succ * (φ₁ i.succ - φ₂ i.succ)) (D.prob_pos _).le)
+    have hle : φ₁ i.succ ≤ φ₂ i.castSucc := sub_nonpos.1 (nonpos_of_mul_nonpos_right
+      (by linarith : D.prob i.castSucc * (φ₁ i.succ - φ₂ i.castSucc) ≤ 0) (D.prob_pos _))
+    linarith [h₂.monotone i.castSucc_le_succ]
+  have htail_eq : ∀ s : Fin (m + 2),
+      (∑ j : Fin (m + 1) with m + 1 ≤ j.val + s.val, D.prob j * φBar j) =
+        ∑ j : Fin (m + 1) with m + 1 ≤ j.val + s.val, D.prob j * D.ironedVirtualValue j :=
+    fun s => le_antisymm (htail_le hφ D.isDiscreteIronedVirtualValue_ironedVirtualValue s)
+      (htail_le D.isDiscreteIronedVirtualValue_ironedVirtualValue hφ s)
   ext k
-  have h1 := hG_eq_Env (Fin.rev k).succ
-  have h2 := hG_eq_Env (Fin.rev k).castSucc
-  have hstep := hGsucc (Fin.rev k)
-  rw [Fin.rev_rev] at hstep
-  rw [DiscretePrior.ironedVirtualValue, ← h1, ← h2, hstep]
-  have hpos : D.prob k ≠ 0 := (D.prob_pos k).ne'
-  field_simp
-  ring
+  have h1 := htail_eq (Fin.rev k).succ
+  have h2 := htail_eq (Fin.rev k).castSucc
+  rw [DiscretePrior.sum_upperTail_succ, DiscretePrior.sum_upperTail_succ, Fin.rev_rev, h2] at h1
+  exact mul_left_cancel₀ (D.prob_pos k).ne' (add_left_cancel h1)
 
 /-- **Unconditional discrete Myerson optimal auction theorem** ([Myerson1981];
 [HartlineKarlin2007], Exercise 13.3, p. 360).
@@ -2232,38 +1506,38 @@ theorem expectedDiscreteSumPayment_le_ironed {ι : Type*} [Fintype ι] [Decidabl
         ∑ i, (D i).envelopePayment (fun r => x (Function.update k i r) i) (k i) := by
   have hφ : ∀ i, IsDiscreteIronedVirtualValue (D i) (D i).ironedVirtualValue :=
     fun i => (D i).isDiscreteIronedVirtualValue_ironedVirtualValue
-  have hsum_coord : ∀ (i : ι) (G : (∀ j, Fin (m j + 1)) → Fin (m i + 1) → ℝ),
-      (∑ k : ∀ j, Fin (m j + 1), (∏ j, (D j).prob (k j)) * G k (k i)) =
-        ∑ k : ∀ j, Fin (m j + 1), (∏ j, (D j).prob (k j)) *
-          ∑ r : Fin (m i + 1), (D i).prob r * G (Function.update k i r) r := by
-    intro i G
-    have hinv : Function.Involutive fun x : (∀ j, Fin (m j + 1)) × Fin (m i + 1) =>
-        (Function.update x.1 i x.2, x.1 i) := fun x => by simp
-    calc ∑ k : ∀ j, Fin (m j + 1), (∏ j, (D j).prob (k j)) * G k (k i)
-        = ∑ x : (∀ j, Fin (m j + 1)) × Fin (m i + 1),
-            (∏ j, (D j).prob (x.1 j)) * (D i).prob x.2 * G x.1 (x.1 i) := by
+  have hsum_coord : ∀ (F : ∀ i, (∀ j, Fin (m j + 1)) → Fin (m i + 1) → ℝ),
+      (∑ k : ∀ j, Fin (m j + 1), (∏ j, (D j).prob (k j)) * ∑ i, F i k (k i)) =
+        ∑ i, ∑ k : ∀ j, Fin (m j + 1), (∏ j, (D j).prob (k j)) *
+          ∑ r : Fin (m i + 1), (D i).prob r * F i (Function.update k i r) r := fun F => by
+    simp_rw [Finset.mul_sum]
+    rw [Finset.sum_comm]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    have hinv : Function.Involutive fun p : (∀ j, Fin (m j + 1)) × Fin (m i + 1) =>
+        (Function.update p.1 i p.2, p.1 i) := fun p => by simp
+    calc ∑ k : ∀ j, Fin (m j + 1), (∏ j, (D j).prob (k j)) * F i k (k i)
+        = ∑ p : (∀ j, Fin (m j + 1)) × Fin (m i + 1),
+            (∏ j, (D j).prob (p.1 j)) * (D i).prob p.2 * F i p.1 (p.1 i) := by
           simp only [Fintype.sum_prod_type, ← Finset.sum_mul, ← Finset.mul_sum, (D i).sum_prob,
             mul_one]
-      _ = ∑ x : (∀ j, Fin (m j + 1)) × Fin (m i + 1),
-            (∏ j, (D j).prob (x.1 j)) *
-              ((D i).prob x.2 * G (Function.update x.1 i x.2) x.2) := by
-          refine (Fintype.sum_equiv (Function.Involutive.toPerm _ hinv) _ _ fun x => ?_).symm
+      _ = ∑ p : (∀ j, Fin (m j + 1)) × Fin (m i + 1),
+            (∏ j, (D j).prob (p.1 j)) *
+              ((D i).prob p.2 * F i (Function.update p.1 i p.2) p.2) := by
+          refine (Fintype.sum_equiv (Function.Involutive.toPerm _ hinv) _ _ fun p => ?_).symm
           simp only [Function.Involutive.coe_toPerm, Function.update_self,
             Finset.prod_apply_update_of_mem (Finset.mem_univ i) (fun j a => (D j).prob a)]
-          rw [← Finset.mul_prod_erase _ (fun j => (D j).prob (x.1 j)) (Finset.mem_univ i)]
+          rw [← Finset.mul_prod_erase _ (fun j => (D j).prob (p.1 j)) (Finset.mem_univ i)]
           ring
-      _ = _ := by simp only [Fintype.sum_prod_type, Finset.mul_sum]
+      _ = _ := by simp only [Fintype.sum_prod_type]
+  have hprob_nn : ∀ k : ∀ j, Fin (m j + 1), 0 ≤ ∏ j, (D j).prob (k j) := fun k =>
+    Finset.prod_nonneg fun j _ => ((D j).prob_pos (k j)).le
   have hLHS_le : (∑ k : ∀ j, Fin (m j + 1), (∏ j, (D j).prob (k j)) * ∑ i, p' k i) ≤
       ∑ k : ∀ j, Fin (m j + 1), (∏ j, (D j).prob (k j)) *
         ∑ i, (D i).ironedVirtualValue (k i) * x' k i := by
-    simp_rw [Finset.mul_sum]
-    conv_lhs => rw [Finset.sum_comm]
-    conv_rhs => rw [Finset.sum_comm]
-    refine Finset.sum_le_sum fun i _ => ?_
-    rw [hsum_coord i (fun k _ => p' k i),
-      hsum_coord i (fun k r => (D i).ironedVirtualValue r * x' k i)]
-    refine Finset.sum_le_sum fun k _ => mul_le_mul_of_nonneg_left ?_
-      (Finset.prod_nonneg fun j _ => ((D j).prob_pos (k j)).le)
+    rw [hsum_coord (fun i k _ => p' k i),
+      hsum_coord (fun i k r => (D i).ironedVirtualValue r * x' k i)]
+    refine Finset.sum_le_sum fun i _ => Finset.sum_le_sum fun k _ =>
+      mul_le_mul_of_nonneg_left ?_ (hprob_nn k)
     simp_rw [← mul_assoc]
     exact ((D i).expectedPayment_le_expectedVirtualSurplus (hdsic i k) (hir i k)).trans
       ((hφ i).sum_virtualValue_mul_le ((hdsic i k).monotone (D i)))
@@ -2271,21 +1545,17 @@ theorem expectedDiscreteSumPayment_le_ironed {ι : Type*} [Fintype ι] [Decidabl
         ∑ i, (D i).envelopePayment (fun r => x (Function.update k i r) i) (k i)) =
       ∑ k : ∀ j, Fin (m j + 1), (∏ j, (D j).prob (k j)) *
         ∑ i, (D i).ironedVirtualValue (k i) * x k i := by
-    simp_rw [Finset.mul_sum]
-    conv_lhs => rw [Finset.sum_comm]
-    conv_rhs => rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [hsum_coord i (fun k r => (D i).envelopePayment (fun s => x (Function.update k i s) i) r),
-      hsum_coord i (fun k r => (D i).ironedVirtualValue r * x k i)]
+    rw [hsum_coord (fun i k r => (D i).envelopePayment (fun s => x (Function.update k i s) i) r),
+      hsum_coord (fun i k r => (D i).ironedVirtualValue r * x k i)]
+    refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun k _ =>
+      congrArg ((∏ j, (D j).prob (k j)) * ·) ?_
     simp only [Function.update_idem]
-    refine Finset.sum_congr rfl fun k _ => congrArg ((∏ j, (D j).prob (k j)) * ·) ?_
     simp_rw [← mul_assoc]
     exact ((D i).expectedEnvelopePayment_eq_expectedVirtualSurplus _).trans
       ((hφ i).sum_virtualValue_mul_eq (hx_pool i k))
   rw [hRHS_eq]
   exact hLHS_le.trans (Finset.sum_le_sum fun k _ =>
-    mul_le_mul_of_nonneg_left ((hx_max k).2 _ (hx'_mem k))
-      (Finset.prod_nonneg fun j _ => ((D j).prob_pos (k j)).le))
+    mul_le_mul_of_nonneg_left ((hx_max k).2 _ (hx'_mem k)) (hprob_nn k))
 
 end DiscreteIroning
 

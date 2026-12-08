@@ -171,13 +171,6 @@ private def descendSplitStepGenProg
     else
       pure (d.2.1, childIdx)
 
-private theorem memoryCost_descendSplitStepGenProg_pos
-    (d : (((WhpCoreParams × ℕ) × ℕ) × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
-    1 ≤ memoryCost (descendSplitStepGenProg d) s := by
-  unfold descendSplitStepGenProg
-  rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_readBTreeNodeGenProg]
-  omega
-
 private theorem realizes_descendSplitStepGen :
     Realizes .exact descendSplitStepGenProg
       (WordEncoding.encode (α := (((WhpCoreParams × ℕ) × ℕ) × ℕ) × (ℕ × ℕ)))
@@ -286,11 +279,9 @@ theorem realizes_descendSplitLoopGen :
       (WordEncoding.encode (α := ((((WhpCoreParams × ℕ) × ℕ) × ℕ) × (ℕ × ℕ)) × ℕ))
       (WordEncoding.encode (α := ℕ × ℕ))
       DescendSplitLoopGenPre
-      (fun _ _ => 0) :=
-  Realizes.iterate₀
-    (WordEncoding.encode (α := ((WhpCoreParams × ℕ) × ℕ) × ℕ))
-    (WordEncoding.encode (α := ℕ × ℕ))
-    realizes_descendSplitStepGen memoryCost_descendSplitStepGenProg_pos
+      (fun _ _ => 0) := by
+  realize [realizes_descendSplitStepGen]
+  exact iterationSafe_imp h (fun _ => rfl) (fun _ _ hs => hs)
 
 /-! ### Runs of the descent step -/
 
@@ -300,11 +291,6 @@ private theorem CostBoundedStep.bind_budget {α β : Type} {w F C C₁ : ℕ}
     (hf : CostBoundedStep w F s f s₁ x C₁) (hg : CostBoundedStep w F s₁ (g x) s₂ y (C - C₁))
     (hC : C₁ ≤ C := by omega) : CostBoundedStep w F s (f >>= g) s₂ y C :=
   (hf.bind hg).mono (by omega)
-
-private theorem costBoundedStep_wordInsertAt {w F W j v word : ℕ} {s : Memory.State} :
-    CostBoundedStep w F s (wordInsertAtGenProg (((W, j), v), word)) s (wordInsertAt W j v word) 0 :=
-  .of ⟨rfl, clientResult_wordInsertAtGenProg W j v word s, rfl,
-    validWhpProg_wordInsertAtGenProg _⟩
 
 /-- The frame of a descent run from `s` to `t`: the frontier, the other slices, the other
 `bktMeta` fields and the memory outside the B-tree segments are unchanged. -/
@@ -499,10 +485,7 @@ theorem descendSplitLoopGenProg_spec {isRoot : Bool}
         simp only [d0, pure_bind, wp_large_wVal hth, wp_large_tMin hth]
         refine hrd_cur.bind_budget ?_
         simp only [hmod0, hcnt_div, ↓reduceIte]
-        refine (CostBoundedStep.of ⟨rfl, clientResult_swarRankGenProg hth _ _ _ s,
-          memoryCost_swarRankGenProg _ s, validWhpProg_swarRankGenProg _⟩).bind_budget ?_
-        refine (CostBoundedStep.of ⟨rfl, clientResult_laneGetGenProg _ _ _ s,
-          memoryCost_laneGetGenProg _ s, validWhpProg_laneGetGenProg _⟩).bind_budget ?_
+        simp only [swarRankGenProg_eq_pure hth, laneGetGenProg_eq_pure, pure_bind]
         rw [hval_r]
         exact (CostBoundedStep.of (readBTreeNodeGenProg_spec (u := childIdx) hth hw hsIdx
           hchild_lt hrep (s := s))).bind_budget h
@@ -578,8 +561,7 @@ theorem descendSplitLoopGenProg_spec {isRoot : Bool}
           refine (CostBoundedStep.of ⟨clientState_splitFullNodeGenProg _ s,
             clientResult_splitFullNodeGenProg hth _ s, memoryCost_splitFullNodeGenProg _ s,
             validWhpProg_splitFullNodeGenProg _⟩).bind_budget ?_
-          refine costBoundedStep_wordInsertAt.bind_budget ?_
-          refine costBoundedStep_wordInsertAt.bind_budget ?_
+          simp only [wordInsertAtGenProg_eq_pure, pure_bind]
           rw [writeSplitFourOpProg_eq, ← hmP_eq]
           refine CostBoundedStep.bind_budget ⟨rfl, rfl, hmc4.le, hvp4⟩ ?_
           simp only [nextCur, spPure]

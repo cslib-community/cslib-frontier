@@ -13,6 +13,7 @@ public import Mathlib.Data.Multiset.Count
 import CslibFrontier.GameTheory.Bimatrix.Existence
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.Simplex
 import CslibFrontier.Probability.PMF.ToReal
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -403,19 +404,6 @@ theorem lmmSampleSize_le (M N : Type*) [Fintype M] [Fintype N] [Nonempty M] [Non
   push_cast
   linarith [Nat.floor_le hnn]
 
-private noncomputable def mixedToPMF {α : Type*} [Fintype α] {p : α → ℝ}
-    (hp : IsMixedStrategy p) : _root_.PMF α :=
-  PMF.ofFintype (fun a => ENNReal.ofReal (p a)) (by
-    rw [← ENNReal.ofReal_sum_of_nonneg fun a _ => hp.nonneg a, hp.sum_eq_one, ENNReal.ofReal_one])
-
-private theorem mixedToPMF_toReal {α : Type*} [Fintype α] {p : α → ℝ}
-    (hp : IsMixedStrategy p) (a : α) : ((mixedToPMF hp) a).toReal = p a :=
-  ENNReal.toReal_ofReal (hp.nonneg a)
-
-private theorem mem_support_mixedToPMF_iff {α : Type*} [Fintype α] {p : α → ℝ}
-    (hp : IsMixedStrategy p) (a : α) : a ∈ (mixedToPMF hp).support ↔ 0 < p a := by
-  simp [mixedToPMF]
-
 /-- Probabilistic empirical-sampling lemma: for a mixed strategy `p` on `β`, a `[0, 1]`-valued
 family of functions `g : α → β → ℝ` indexed by finite `α`, `δ > 0`, and `k : ℕ` with
 `2 * card α * exp (-2 k δ²) < 1` and `0 < k`, there exists a `k`-tuple `ω : Fin k → β` supported
@@ -427,7 +415,8 @@ private theorem exists_empirical_tuple {α β : Type*} [Fintype α] [Fintype β]
     (htail : 2 * (Fintype.card α : ℝ) * Real.exp (-2 * (k : ℝ) * δ ^ 2) < 1) :
     ∃ ω : Fin k → β, (∀ t, 0 < p (ω t)) ∧
       ∀ i : α, |(∑ t : Fin k, g i (ω t)) / k - (p ⬝ᵥ g i)| ≤ δ := by
-  let q : _root_.PMF β := mixedToPMF hp
+  have hweights := isMixedStrategy_iff.mp hp
+  let q : _root_.PMF β := ofRealWeights hweights
   let μ : _root_.PMF (Fin k → β) := pi fun _ : Fin k => q
   let bad (i : α) : Set (Fin k → β) :=
     {ω | (k : ℝ) * δ ≤ |(∑ t : Fin k, g i (ω t)) - ∑ _t : Fin k, ∑ b : β, (q b).toReal * g i b|}
@@ -453,11 +442,11 @@ private theorem exists_empirical_tuple {α β : Type*} [Fintype α] [Fintype β]
   have hcompl_pos : 0 < (μ.toOuterMeasure (⋃ i : α, bad i)ᶜ).toReal := by
     linarith [toOuterMeasure_toReal_add_compl μ (⋃ i : α, bad i)]
   obtain ⟨ω, hω_good, hω_supp⟩ := (toOuterMeasure_toReal_pos_iff μ _).1 hcompl_pos
-  refine ⟨ω, fun t => (mem_support_mixedToPMF_iff hp (ω t)).1
+  refine ⟨ω, fun t => (mem_support_ofRealWeights_iff hweights (ω t)).1
     ((mem_support_pi_iff _ ω).1 hω_supp t), fun i => ?_⟩
   have hlt : |(∑ t : Fin k, g i (ω t)) - (k : ℝ) * (p ⬝ᵥ g i)| < (k : ℝ) * δ :=
     not_le.1 fun hi => hω_good <| Set.mem_iUnion.2 ⟨i, by
-      simpa only [bad, Set.mem_ofPred_eq, q, mixedToPMF_toReal hp, sum_const, card_univ,
+      simpa only [bad, Set.mem_ofPred_eq, q, ofRealWeights_toReal hweights, sum_const, card_univ,
         Fintype.card_fin, nsmul_eq_mul, dotProduct] using hi⟩
   have heq : (∑ t : Fin k, g i (ω t)) / k - (p ⬝ᵥ g i) =
       ((∑ t : Fin k, g i (ω t)) - (k : ℝ) * (p ⬝ᵥ g i)) / k := by field_simp

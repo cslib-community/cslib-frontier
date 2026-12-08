@@ -53,17 +53,17 @@ theorem IsOraclePPTOn.isPPTOn_runState {program : α → WordOracleComp Operatio
     (hprogram : IsOraclePPTOn source output program)
     (hprepare : ComputableInPolyTime prepare input source)
     (horacle : IsPPTOn (encHandlerCall input operationEncoding stateEncoding)
-      (encPair encBits stateEncoding)
+      (encProd encBits stateEncoding)
       (fun ⟨caller, request, state⟩ => oracle caller request state))
     (hinitial : ComputableInPolyTime initial input stateEncoding)
     (invariant : Caller → State → Prop) (hinit : ∀ a, invariant a (initial a))
     (hresources : ComputableInPolyTime (fun pair => resources pair.1 pair.2)
-      (encPair input encBits) encUnary)
+      (encProd input encBits) encUnary)
     (hpreserve : ∀ a request state, invariant a state →
       ∀ result ∈ (ProbComp.eval (oracle a request state)).support,
         invariant a result.2 ∧ result.1.length ≤ resources a request.2 ∧
         (stateEncoding result.2).length ≤ (stateEncoding state).length + resources a request.2) :
-    IsPPTOn input (encPair output stateEncoding)
+    IsPPTOn input (encProd output stateEncoding)
       (fun a => ((program (prepare a)).runState (oracle a)).run (initial a)) :=
   hprogram.run_interpret_preprocess (handler := fun a request => oracle a request) hprepare
     horacle hinitial invariant hinit hresources hpreserve
@@ -76,19 +76,19 @@ theorem IsOraclePPT.isPPTOn_runState {program : ℕ → List Bool → WordOracle
     {oracle : Caller → Operation × List Bool → StateT State ProbComp (List Bool)}
     {prepare : Caller → ℕ × List Bool} {initial : Caller → State}
     {resources : Caller → List Bool → ℕ} (hprogram : IsOraclePPT output program)
-    (hprepare : ComputableInPolyTime prepare input (encPair encUnary encBits))
+    (hprepare : ComputableInPolyTime prepare input (encProd encUnary encBits))
     (horacle : IsPPTOn (encHandlerCall input operationEncoding stateEncoding)
-      (encPair encBits stateEncoding)
+      (encProd encBits stateEncoding)
       (fun ⟨caller, request, state⟩ => oracle caller request state))
     (hinitial : ComputableInPolyTime initial input stateEncoding)
     (invariant : Caller → State → Prop) (hinit : ∀ a, invariant a (initial a))
     (hresources : ComputableInPolyTime (fun pair => resources pair.1 pair.2)
-      (encPair input encBits) encUnary)
+      (encProd input encBits) encUnary)
     (hpreserve : ∀ a request state, invariant a state →
       ∀ result ∈ (ProbComp.eval (oracle a request state)).support,
         invariant a result.2 ∧ result.1.length ≤ resources a request.2 ∧
         (stateEncoding result.2).length ≤ (stateEncoding state).length + resources a request.2) :
-    IsPPTOn input (encPair output stateEncoding)
+    IsPPTOn input (encProd output stateEncoding)
       (fun a => ((program (prepare a).1 (prepare a).2).runState (oracle a)).run (initial a)) :=
   hprogram.run_interpret_preprocess (handler := fun a request => oracle a request) hprepare
     horacle hinitial invariant hinit hresources hpreserve

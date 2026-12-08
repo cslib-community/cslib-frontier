@@ -96,8 +96,8 @@ def sigmaTwoVerifier (enc : α ↪ List Bool) (q k p : Polynomial ℕ) (W : α �
 /-- The `Σ₂` verifier of a polynomial-time Merlin–Arthur verifier takes polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_sigmaTwoVerifier {W : α × List Bool → Bool}
-    (hW : ComputableInPolyTime W (encPair enc encBits) encBool) (q k p : Polynomial ℕ) :
-    ComputableInPolyTime (sigmaTwoVerifier enc q k p W) (encPair enc encBits) encBool := by
+    (hW : ComputableInPolyTime W (encProd enc encBits) encBool) (q k p : Polynomial ℕ) :
+    ComputableInPolyTime (sigmaTwoVerifier enc q k p W) (encProd enc encBits) encBool := by
   unfold sigmaTwoVerifier
   refine ComputableInPolyTime.anyWithInput (encA := encUnary) (by fun_prop) ?_
   refine hW.comp (((ComputableInPolyTime.fst _ _).fst').prod ?_)
@@ -182,8 +182,8 @@ def piTwoVerifier (enc : α ↪ List Bool) (k p q : Polynomial ℕ) (W : α × L
 /-- The `Π₂` verifier of a polynomial-time Arthur–Merlin verifier takes polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_piTwoVerifier {W : α × List Bool → Bool}
-    (hW : ComputableInPolyTime W (encPair enc encBits) encBool) (k p q : Polynomial ℕ) :
-    ComputableInPolyTime (piTwoVerifier enc k p q W) (encPair enc encBits) encBool := by
+    (hW : ComputableInPolyTime W (encProd enc encBits) encBool) (k p q : Polynomial ℕ) :
+    ComputableInPolyTime (piTwoVerifier enc k p q W) (encProd enc encBits) encBool := by
   unfold piTwoVerifier
   refine ComputableInPolyTime.allWithInput (encA := encUnary) (by fun_prop) ?_
   refine hW.comp (((ComputableInPolyTime.fst _ _).fst').prod ?_)

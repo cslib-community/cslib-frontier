@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Topology.MetricSpace.Defs
+public import Mathlib.Analysis.Normed.Module.Basic
+import Mathlib.Analysis.Normed.Module.RCLike.Real
 import Mathlib.Data.Set.Finite.Lattice
 import Mathlib.Topology.MetricSpace.Basic
 import Mathlib.Topology.Separation.Hausdorff
@@ -49,5 +51,14 @@ theorem exists_pairwiseDisjoint_closedBall {ι X : Type*} [MetricSpace X] {s : S
   exact (hsep (mem_image_of_mem center hi) (mem_image_of_mem center hj)
     (fun h => hij (hc hi hj h))).mono (fun _ hz => ((hr i hi).2 hz).1)
       (fun _ hz => ((hr j hj).2 hz).1)
+
+/-- Inclusion in an open ball bounds the radius of a concentric closed ball in a nontrivial
+real normed space. -/
+theorem radius_lt_of_closedBall_subset_ball {E : Type*} [NormedAddCommGroup E]
+    [NormedSpace ℝ E] [Nontrivial E] {z : E} {r ε : ℝ} (hε : 0 ≤ ε)
+    (h : closedBall z r ⊆ ball z ε) : r < ε := by
+  obtain ⟨w, hw⟩ := (NormedSpace.sphere_nonempty (x := z)).mpr hε
+  have hdist := mem_sphere.mp hw
+  exact lt_of_not_ge fun hle => (mem_ball.mp (h (mem_closedBall.mpr (hdist.trans_le hle)))).ne hdist
 
 end Metric

@@ -249,23 +249,23 @@ theorem exists_levinStage_eq_some_iff {enc : α ↪ List Bool} {V : α × List B
 /-- **Stage `K` of Levin's universal search is polynomial-time** with `K` written in unary. -/
 @[fun_prop]
 theorem computableInPolyTime_levinStage {enc : α ↪ List Bool} {V : α × List Bool → Bool}
-    (hV : ComputableInPolyTime V (encPair enc encBits) encBool) :
+    (hV : ComputableInPolyTime V (encProd enc encBits) encBool) :
     ComputableInPolyTime (fun p : α × ℕ => levinStage enc V p.1 p.2)
-      (encPair enc encUnary) (encOption encBits) := by
+      (encProd enc encUnary) (encSilentOption encBits) := by
   have htry : ComputableInPolyTime
       (fun (p : (α × ℕ) × ℕ) => levinTry enc V p.1.1 p.2 p.1.2)
-      (encPair (encPair enc encUnary) encUnary) (encOption encBits) := by
+      (encProd (encProd enc encUnary) encUnary) (encSilentOption encBits) := by
     have hrun : ComputableInPolyTime
         (fun p : (α × ℕ) × ℕ =>
           runWord (decodeDesc (undelimit (Ladner.word p.2))) (enc p.1.1) p.1.2)
-        (encPair (encPair enc encUnary) encUnary) (encOption encBits) :=
+        (encProd (encProd enc encUnary) encUnary) (encSilentOption encBits) :=
       computableInPolyTime_runWord (by fun_prop)
         (encoding_comp ((fst enc encUnary).comp (fst _ _)))
         ((snd enc encUnary).comp (fst _ _))
     refine hrun.optionElimWithInput (const none) ?_
     have hq1 :=
-      (fst enc encUnary).comp ((fst (encPair enc encUnary) encUnary).comp (fst _ encBits))
-    have hq2 := snd (encPair (encPair enc encUnary) encUnary) encBits
+      (fst enc encUnary).comp ((fst (encProd enc encUnary) encUnary).comp (fst _ encBits))
+    have hq2 := snd (encProd (encProd enc encUnary) encUnary) encBits
     exact ite' (hV.comp (hq1.prod hq2)) ((optionSome encBits).comp hq2) (const none)
   exact (findWithInput (range.comp (snd enc encUnary)) (optionIsSome htry)).optionElimWithInput
     (const none) htry
@@ -287,7 +287,7 @@ on `enc` and `V`) such that:
    within `T` steps on `enc a` with a `V`-accepted output, `tm` halts with a `V`-accepted output
    within time and space `C_M * (T + (enc a).length + 1) ^ D`. -/
 theorem exists_native_levinSearch {enc : α ↪ List Bool} {V : α × List Bool → Bool}
-    (hV : ComputableInPolyTime V (encPair enc encBits) encBool) :
+    (hV : ComputableInPolyTime V (encProd enc encBits) encBool) :
     ∃ (k : ℕ) (State : Type) (_ : Finite State) (tm : MultiTapeTM k Bool State) (C D : ℕ),
       (∀ a w, tm.Computes (enc a) w → V (a, w) = true) ∧
       (∀ a, tm.Halts (enc a) ↔ ∃ w, V (a, w) = true) ∧
@@ -369,7 +369,7 @@ theorem exists_native_levinSearch {α : Type} {enc : α ↪ List Bool} (R : NPRe
     decide (p.2.length = R.certLength.eval (enc p.1).length) && R.verifier p
   have hV_iff (a : α) (w : List Bool) : V (a, w) = true ↔ R.IsWitness a w := by
     simp [V, NPRelation.isWitness_iff]
-  have hV_poly : ComputableInPolyTime V (encPair enc encBits) encBool :=
+  have hV_poly : ComputableInPolyTime V (encProd enc encBits) encBool :=
     bool_and'
       (decide_eq' (length_bits.comp (snd enc encBits))
         ((unary_eval R.certLength).comp ((encoding_length enc).comp (fst enc encBits))))

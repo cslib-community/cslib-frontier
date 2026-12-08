@@ -38,26 +38,20 @@ private structure DedupArgs where
   flatPtr : ℕ
   flatLen : ℕ
 
-private def DedupArgs.equiv : DedupArgs ≃ (ℕ × ℕ) × ℕ where
-  toFun s := ((s.x, s.flatPtr), s.flatLen)
-  invFun := fun ((x, flatPtr), flatLen) => ⟨x, flatPtr, flatLen⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encDedupArgs : DedupArgs where
+  x : wordWords, flatPtr : wordWords, flatLen : wordWords
 
-private instance : WordEncoding DedupArgs := .ofEquiv DedupArgs.equiv
+private instance : WordEncoding DedupArgs := ⟨3, encDedupArgs⟩
 
 private structure DedupState where
   remPos : ℕ
   outStart : ℕ
   outLen : ℕ
 
-private def DedupState.equiv : DedupState ≃ (ℕ × ℕ) × ℕ where
-  toFun s := ((s.remPos, s.outStart), s.outLen)
-  invFun := fun ((remPos, outStart), outLen) => ⟨remPos, outStart, outLen⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encDedupState : DedupState where
+  remPos : wordWords, outStart : wordWords, outLen : wordWords
 
-private instance : WordEncoding DedupState := .ofEquiv DedupState.equiv
+private instance : WordEncoding DedupState := ⟨3, encDedupState⟩
 
 private def dedupBackStep (p : (ℕ × ℕ) × DedupState) : Memory.Prog DedupState :=
   let pos := p.2.remPos - 1
@@ -206,14 +200,11 @@ structure BuildOutScopeArgs where
   /-- Field `bucketLen` of `BuildOutScopeArgs`. -/
   bucketLen : ℕ
 
-/-- Product equivalence encoding `BuildOutScopeArgs` as words. -/
-@[expose] def BuildOutScopeArgs.equiv : BuildOutScopeArgs ≃ (ℕ × ℕ) × ℕ where
-  toFun s := ((s.x, s.bucketPtr), s.bucketLen)
-  invFun := fun ((x, bucketPtr), bucketLen) => ⟨x, bucketPtr, bucketLen⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful three-word encoding of `BuildOutScopeArgs`. -/
+word_enc_structure encBuildOutScopeArgs : BuildOutScopeArgs where
+  x : wordWords, bucketPtr : wordWords, bucketLen : wordWords
 
-instance : WordEncoding BuildOutScopeArgs := .ofEquiv BuildOutScopeArgs.equiv
+instance : WordEncoding BuildOutScopeArgs := ⟨3, encBuildOutScopeArgs⟩
 
 /-- Materialize the deduplicated output scope `bucketOutScope x bucket`. -/
 def buildOutScope (args : BuildOutScopeArgs) : Memory.Prog (ℕ × ℕ) :=

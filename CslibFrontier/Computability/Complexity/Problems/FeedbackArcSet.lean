@@ -133,11 +133,11 @@ private def check (x : FeedbackArcSetInstance × List ℕ) : Bool :=
 
 private theorem computableInPolyTime_backArcs :
     ComputableInPolyTime (fun x : FeedbackArcSetInstance × List ℕ => backArcs x.1.graph x.2)
-      (encPair encFeedbackArcSet (encList encNat)) (encList (encPair encNat encNat)) := by
+      (encProd encFeedbackArcSet (encList encNat)) (encList (encProd encNat encNat)) := by
   fun_prop [backArcs]
 
 private theorem computableInPolyTime_check :
-    ComputableInPolyTime check (encPair encFeedbackArcSet (encList encNat)) encBool := by
+    ComputableInPolyTime check (encProd encFeedbackArcSet (encList encNat)) encBool := by
   have hb := computableInPolyTime_backArcs
   exact binary_le' (unary_to_binary.comp ((length_list _).comp
     ((computableInPolyTime_selectDistinct _).comp
@@ -182,7 +182,7 @@ theorem mem_NP : FeedbackArcSet ∈ NP encFeedbackArcSet := by
   refine mem_NP_of_colorOf FeedbackArcSetInstance.graph computableInPolyTime_check
     (fun ⟨G, k⟩ => by
       rw [encFeedbackArcSet_apply]
-      exact G.length_vertices_le_encGraph.trans (length_le_encPair_left _ _ (G, k)))
+      exact G.length_vertices_le_encGraph.trans (length_le_encProd_left _ _ (G, k)))
     (fun ⟨G, k⟩ ρ h => mem_of_certifies ((check_iff (⟨G, k⟩, ρ)).1 h)) fun ⟨G, k⟩ h => ?_
   obtain ⟨g, hgle, hg⟩ := exists_certifies h
   exact ⟨g, fun v hv => (hgle v hv).trans G.vertices.toFinset_card_le,

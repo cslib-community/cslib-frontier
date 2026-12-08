@@ -57,12 +57,12 @@ theorem listGetD_binary {α γ : Type} {encA : α ↪ List Bool} {encIn : γ ↪
     simpa [List.foldl_const] using h
   have hstep : ComputableInPolyTime
       (fun p : (ℕ × ℕ) × Bool => min p.1.1 (2 * p.1.2 + p.2.toNat))
-      (encPair (encPair encUnary encUnary) encBool) encUnary := by
-    have hq := fst (encPair encUnary encUnary) encBool
+      (encProd (encProd encUnary encUnary) encBool) encUnary := by
+    have hq := fst (encProd encUnary encUnary) encBool
     have hb : ComputableInPolyTime (fun p : (ℕ × ℕ) × Bool => p.2.toNat)
-        (encPair (encPair encUnary encUnary) encBool) encUnary :=
+        (encProd (encProd encUnary encUnary) encBool) encUnary :=
       (of_finite (encIn := encBool) (encOut := encUnary) Bool.toNat).comp
-        (snd (encPair encUnary encUnary) encBool)
+        (snd (encProd encUnary encUnary) encBool)
     have h := unary_sub.comp (hq.fst'.prod (unary_sub.comp
       ((unary_sub.comp ((unary_sub.comp (hq.fst'.prod hq.snd')).prod hq.snd')).prod hb)))
     have heq : (fun p : (ℕ × ℕ) × Bool => min p.1.1 (2 * p.1.2 + p.2.toNat)) =

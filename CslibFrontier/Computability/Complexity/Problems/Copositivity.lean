@@ -125,7 +125,7 @@ theorem SymRatMatrix.ext {M₁ M₂ : SymRatMatrix} (h : M₁.rows = M₂.rows) 
 
 /-- Binary encoding of `(M, p)` pairs for `NonCopositive` verification. -/
 abbrev encSymRatMatrixWitness : SymRatMatrix × List ℕ ↪ List Bool :=
-  encPair encSymRatMatrix (encList encNat)
+  encProd encSymRatMatrix (encList encNat)
 
 /-- Interpret a `SymRatMatrix` as an `n × n` `Matrix` over `ℚ`, where `n = M.rows.length`. -/
 @[expose] def SymRatMatrix.toMatrix (M : SymRatMatrix) :

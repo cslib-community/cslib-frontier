@@ -155,8 +155,8 @@ private abbrev replayBudget {α : Type} (enc : α ↪ List Bool) (b : ℕ × α)
   2 * (encNat b.1).length + logSqBudget (enc b.2) + 2
 
 private theorem log2_le_replayBudget {α : Type} (enc : α ↪ List Bool) (b : ℕ × α) :
-    Nat.log2 (encPair encNat enc b).length ≤ replayBudget enc b :=
-  (log2_length_encPair_le encNat enc b).trans (by
+    Nat.log2 (encProd encNat enc b).length ≤ replayBudget enc b :=
+  (log2_length_encProd_le encNat enc b).trans (by
     have := log2_le_logSqBudget (enc b.2)
     simp only [replayBudget]
     omega)
@@ -164,7 +164,7 @@ private theorem log2_le_replayBudget {α : Type} (enc : α ↪ List Bool) (b : �
 /-- A function of the input computed within `(log₂ m + 1)²`, with a packed seed stored first. -/
 private theorem ofInput_seedBudget {α β : Type} {enc : α ↪ List Bool} {encC : β ↪ List Bool}
     {g : List Bool → β} (hg : ComputableInSpace g encBits encC logSqBudget) :
-    ComputableInSpace (fun b : ℕ × α => g (enc b.2)) (encPair encNat enc) encC
+    ComputableInSpace (fun b : ℕ × α => g (enc b.2)) (encProd encNat enc) encC
       fun b => (encNat b.1).length + logSqBudget (enc b.2) :=
   (hg.of_encIn_eq enc fun a => (encBits_apply (enc a)).symm).comp_logSpace_context
     (ComputableInLogSpace.snd encNat enc) (.of_le fun _ => Nat.le_add_left _ _)
@@ -174,11 +174,11 @@ private theorem ofInput_seedBudget {α β : Type} {enc : α ↪ List Bool} {encC
 private theorem ofInput_coinBudget {α β : Type} {enc : α ↪ List Bool} {encC : β ↪ List Bool}
     {g : List Bool → β} (hg : ComputableInSpace g encBits encC logSqBudget) :
     ComputableInSpace (fun q : ℕ × (ℕ × α) => g (enc q.2.2))
-      (encPair encNat (encPair encNat enc)) encC
+      (encProd encNat (encProd encNat enc)) encC
       fun q => (encNat q.1).length + replayBudget enc q.2 :=
   (hg.of_encIn_eq enc fun a => (encBits_apply (enc a)).symm).comp_logSpace_context
     ((ComputableInLogSpace.snd encNat enc).comp' (ComputableInLogSpace.snd encNat
-      (encPair encNat enc)))
+      (encProd encNat enc)))
     (.of_le fun q => by simp only [replayBudget]; omega) (log2_le_replayBudget enc)
 
 /-- **A coin of Nisan's generator, on a packed seed and the input**: bit `j` of the generator with
@@ -186,16 +186,16 @@ the parameters of the input `a` on the packed seed `z`, with `j` stored. -/
 private theorem coin_inSpace {α : Type} {enc : α ↪ List Bool} (d : ℕ) :
     ComputableInSpace (fun q : ℕ × (ℕ × α) => Crypto.PRG.Nisan.bitGeneratorNat
         (nisanBlockLen d (enc q.2.2)) (nisanHashSeeds d (enc q.2.2)) q.2.1 q.1)
-      (encPair encNat (encPair encNat enc)) encBool
+      (encProd encNat (encProd encNat enc)) encBool
       fun q => (encNat q.1).length + ((encNat q.2.1).length + logSqBudget (enc q.2.2)) :=
   (ComputableInSpace.budget_comp_linear Crypto.PRG.Nisan.computableInSpace_bitGeneratorNat
     (Crypto.PRG.Nisan.encNisanBitArgs_mk_budget (ofInput_coinBudget (blockLen_budget d))
       (ofInput_coinBudget (hashSeeds_budget d))
       ((ComputableInSpace.budget_id (enc := encNat) (.refl _)).comp_logSpace_context
         ((ComputableInLogSpace.fst encNat enc).comp'
-          (ComputableInLogSpace.snd encNat (encPair encNat enc)))
+          (ComputableInLogSpace.snd encNat (encProd encNat enc)))
         (.of_le fun q => by simp only [replayBudget]; omega) (log2_le_replayBudget enc))
-      (((ComputableInLogSpace.fst encNat (encPair encNat enc)).inSpace_context
+      (((ComputableInLogSpace.fst encNat (encProd encNat enc)).inSpace_context
         (.of_le fun _ => Nat.le_add_right _ _)).mono_le fun q => by
           have := log2_le_replayBudget enc q.2
           omega))).weaken

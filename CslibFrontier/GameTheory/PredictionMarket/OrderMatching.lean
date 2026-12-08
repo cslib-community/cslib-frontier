@@ -284,7 +284,7 @@ theorem intOrderPayoff_cast_eq (o : CompoundOrder) (ω : ℕ → Bool) :
   · simp
 
 /-- The factor `q.den * p.den` relating `intOrderPayoff` to `orderPayoff` is at least `1`. -/
-private theorem one_le_den_mul_den (o : CompoundOrder) :
+theorem one_le_den_mul_den (o : CompoundOrder) :
     (1 : ℝ) ≤ (o.quantity.den : ℝ) * (o.price.den : ℝ) := by
   exact_mod_cast Nat.one_le_iff_ne_zero.2 (Nat.mul_ne_zero o.quantity.den_nz o.price.den_nz)
 

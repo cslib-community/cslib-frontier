@@ -133,7 +133,7 @@ and truncation order between `1` and `D s c`, the loop takes time at most
 `n` is the encoded length of `c`. -/
 theorem exists_truncSum_certificate {Adm : ℕ → ℕ → ℕ × DescribedNetwork T → Prop}
     (A : TruncatedContractionAlgorithm encT entry Adm)
-    (hbuild : ComputableInPolyTime build (encPair encC encNat) (encTrunc encT))
+    (hbuild : ComputableInPolyTime build (encProd encC encNat) (encTrunc encT))
     (hmodulus : ComputableInPolyTime modulus encC encNat)
     (hcount : ComputableInPolyTime count encC encNat) (hpos : ∀ c, 0 < modulus c)
     (Cadm D : ℕ) (s : C → ℕ) :
@@ -145,13 +145,13 @@ theorem exists_truncSum_certificate {Adm : ℕ → ℕ → ℕ × DescribedNetwo
         cs.time c ≤ (count c + 1) * (K * ((encC c).length + 1) ^ K *
             2 ^ (K * s c / Nat.sqrt (Nat.log 2 (s c)))) ∧
           cs.space c ≤ K * ((encC c).length + 1) ^ K := by
-  have hfst : ComputableInPolyTime (fun q : C × ℕ => q.1) (encPair encC encNat) encC :=
+  have hfst : ComputableInPolyTime (fun q : C × ℕ => q.1) (encProd encC encNat) encC :=
     ComputableInPolyTime.fst encC encNat
   have hpost : ComputableInPolyTime (fun p : List ℕ × C => p.1.sum % modulus p.2)
-      (encPair (encList encNat) encC) encNat :=
+      (encProd (encList encNat) encC) encNat :=
     ComputableInPolyTime.binary_mod' (binary_sum.comp (.fst _ _)) (hmodulus.comp (.snd _ _))
   let cr : NativeCertificate (fun q : C × ℕ => truncCoeffSum entry (build q) % modulus q.1)
-      (encPair encC encNat) encNat :=
+      (encProd encC encNat) encNat :=
     ((NativeCertificate.ofPolyTime hpost).comp
       ((A.certificate.comp (NativeCertificate.ofPolyTime hbuild)).prod
         (NativeCertificate.ofPolyTime hfst))).congr fun _ => rfl
@@ -189,9 +189,9 @@ theorem exists_truncSum_certificate {Adm : ℕ → ℕ → ℕ × DescribedNetwo
   have hterm : ∀ i < count c, cr.time (c, i) ≤ U c * E ∧ cr.space (c, i) ≤ U c := by
     intro i hi
     obtain ⟨hP1, hPD, hℓ1, hℓD, hadm⟩ := hgood i hi
-    have hq : (encPair encC encNat (c, i)).length ≤ Lq c := by
+    have hq : (encProd encC encNat (c, i)).length ≤ Lq c := by
       have := length_encNat_mono (le_of_lt hi)
-      simp only [length_encPair, Lq, L, lk] at this ⊢; omega
+      simp only [length_encProd, Lq, L, lk] at this ⊢; omega
     have hxlen : (encTrunc encT (build (c, i))).length ≤ Lb c := (bBL (c, i)).trans (mBL hq)
     obtain ⟨hAt, hAs⟩ := hK₀ (s c) (build (c, i)).1 (build (c, i)).2.1 (build (c, i)).2.2.1
       (build (c, i)).2.2.2 hs hP1 hPD hℓ1 hℓD hadm
@@ -202,10 +202,10 @@ theorem exists_truncSum_certificate {Adm : ℕ → ℕ → ℕ × DescribedNetwo
     have hout : (encList encNat ((build (c, i)).2.2.2.truncContraction entry (build (c, i)).1
         (build (c, i)).2.1)).length ≤ Lo c :=
       (hcO (build (c, i))).trans (Nat.mul_le_mul_left _ (by omega))
-    have hpair : (encPair (encList encNat) encC
+    have hpair : (encProd (encList encNat) encC
         ((build (c, i)).2.2.2.truncContraction entry (build (c, i)).1 (build (c, i)).2.1,
           c)).length ≤ Lp c := by
-      simp only [length_encPair, Lp, L]; omega
+      simp only [length_encProd, Lp, L]; omega
     have h1 := (bB (c, i)).imp (·.trans (mB hq)) (·.trans (mB hq))
     have h2 := (bF (c, i)).imp (·.trans (mF hq)) (·.trans (mF hq))
     have h3 := (bP _).imp (·.trans (mP hpair)) (·.trans (mP hpair))

@@ -89,6 +89,8 @@ from a single known value by Newton iteration (`Cslib.Code.henselValue_eq`).
   `Cslib.Code.Sudan.natDegree_minDegPoly_le`,
   `Cslib.Code.Sudan.minDegPoly_eq_zero_of_forall_eq_zero`: existence, correctness, least `Y`-degree,
   and zero handling for generic linear-constraint elimination.
+* `Polynomial.Bivariate.exists_ne_zero_evalEval_eq_zero_of_card_lt`: a nonzero bivariate
+  polynomial under two separate degree cutoffs vanishing on a given finite set of points.
 * `Cslib.Code.Sudan.exists_isInterpolant`: interpolants exist when there are more than `n`
   monomials.
 * `Cslib.Code.Sudan.IsInterpolant.eval_eq_zero`, `Cslib.Code.Sudan.IsInterpolant.X_sub_C_dvd`,
@@ -314,16 +316,10 @@ theorem monomialMatrix_dotProduct (entry : κ → ℕ × ℕ → F) (M : Finset 
   simp only [coeffsOf, Finset.coe_mem, dite_true, Subtype.coe_eta]
   ring
 
-/-- **Existence of a nonzero bounded-weighted-degree solution.** Whenever `|κ| < #(monomials d D)`
-and the homogeneous linear functionals `L : κ → F[X][Y] → F` act on `bivariateOf` via
-`entry : κ → ℕ × ℕ → F`, there exists a nonzero polynomial `Q` of `(1, d)`-weighted degree at most
-`D` satisfying `L k Q = 0` for all `k`. -/
-theorem exists_weightedDegreeLE_eq_zero (entry : κ → ℕ × ℕ → F) (L : κ → F[X][Y] → F)
-    (hL : ∀ M c k, L k (bivariateOf M c) = ∑ m ∈ M, c m * entry k m)
-    {d D : ℕ} (hn : Fintype.card κ < #(monomials d D)) :
-    ∃ Q : F[X][Y], Q ≠ 0 ∧ WeightedDegreeLE d D Q ∧ ∀ k, L k Q = 0 := by
+private theorem exists_bivariateOf_eq_zero (M : Finset (ℕ × ℕ))
+    (entry : κ → ℕ × ℕ → F) (hn : Fintype.card κ < #M) :
+    ∃ c : ℕ × ℕ → F, bivariateOf M c ≠ 0 ∧ ∀ k, ∑ m ∈ M, c m * entry k m = 0 := by
   classical
-  let M := monomials d D
   let A : Matrix κ M F := Matrix.of fun k col => entry k (col : ℕ × ℕ)
   have hker : LinearMap.ker A.mulVecLin ≠ ⊥ :=
     LinearMap.ker_ne_bot_of_finrank_lt (by
@@ -332,14 +328,51 @@ theorem exists_weightedDegreeLE_eq_zero (entry : κ → ℕ × ℕ → F) (L : �
   obtain ⟨c, hc, hc0⟩ := (Submodule.ne_bot_iff _).1 hker
   obtain ⟨col₀, hcol₀⟩ := Function.ne_iff.1 hc0
   let c' : ℕ × ℕ → F := fun m' => if h : m' ∈ M then c ⟨m', h⟩ else 0
-  refine ⟨bivariateOf M c', fun h => hcol₀ ?_, weightedDegreeLE_bivariateOf Subset.rfl c',
-    fun k => ?_⟩
+  refine ⟨c', fun h => hcol₀ ?_, fun k => ?_⟩
   · have := coeff_coeff_bivariateOf M c' (col₀ : ℕ × ℕ).1 (col₀ : ℕ × ℕ).2
     rw [h] at this
     simpa [c', col₀.property] using this.symm
-  · rw [hL, ← sum_attach]
+  · rw [← sum_attach]
     have hrow := congrFun (LinearMap.mem_ker.1 hc) k
     simpa [A, c', Matrix.mulVec, dotProduct, mul_comm] using hrow
+
+/-- **Existence of a nonzero bounded-weighted-degree solution.** Whenever `|κ| < #(monomials d D)`
+and the homogeneous linear functionals `L : κ → F[X][Y] → F` act on `bivariateOf` via
+`entry : κ → ℕ × ℕ → F`, there exists a nonzero polynomial `Q` of `(1, d)`-weighted degree at most
+`D` satisfying `L k Q = 0` for all `k`. -/
+theorem exists_weightedDegreeLE_eq_zero (entry : κ → ℕ × ℕ → F) (L : κ → F[X][Y] → F)
+    (hL : ∀ M c k, L k (bivariateOf M c) = ∑ m ∈ M, c m * entry k m)
+    {d D : ℕ} (hn : Fintype.card κ < #(monomials d D)) :
+    ∃ Q : F[X][Y], Q ≠ 0 ∧ WeightedDegreeLE d D Q ∧ ∀ k, L k Q = 0 := by
+  obtain ⟨c, hc, hzero⟩ := exists_bivariateOf_eq_zero (monomials d D) entry hn
+  exact ⟨bivariateOf _ c, hc, weightedDegreeLE_bivariateOf Subset.rfl c,
+    fun k => (hL _ c k).trans (hzero k)⟩
+
+/-- Fewer than `a * b` point constraints admit a nonzero vanishing polynomial with `X` degree
+below `a` and `Y` degree below `b`. Use the rectangular set of `a * b` monomials. -/
+theorem _root_.Polynomial.Bivariate.exists_ne_zero_evalEval_eq_zero_of_card_lt
+    (points : Finset (F × F)) {a b : ℕ} (hcard : points.card < a * b) :
+    ∃ E : F[X][Y], E ≠ 0 ∧ (∀ j, (E.coeff j).degree < a) ∧ E.degree < b ∧
+      ∀ z ∈ points, E.evalEval z.1 z.2 = 0 := by
+  classical
+  let M := range a ×ˢ range b
+  obtain ⟨c, hc, hzero⟩ := exists_bivariateOf_eq_zero M
+    (fun z : points => fun m => z.val.1 ^ m.1 * z.val.2 ^ m.2)
+    (by simpa only [Fintype.card_coe, M, card_product, card_range] using hcard)
+  refine ⟨bivariateOf M c, hc, ?_, ?_, ?_⟩
+  · intro j
+    apply (degree_lt_iff_coeff_zero _ a).2
+    intro i hi
+    rw [coeff_coeff_bivariateOf, ite_eq_right]
+    exact fun hm => (mem_range.1 (mem_product.1 hm).1).not_ge hi
+  · apply (degree_lt_iff_coeff_zero _ b).2
+    intro j hj
+    ext i
+    rw [coeff_zero, coeff_coeff_bivariateOf, ite_eq_right]
+    exact fun hm => (mem_range.1 (mem_product.1 hm).2).not_ge hj
+  · intro z hz
+    rw [evalEval_bivariateOf]
+    simpa only [mul_assoc] using hzero ⟨z, hz⟩
 
 variable [DecidableEq F]
 

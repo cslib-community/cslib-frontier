@@ -63,6 +63,8 @@ expectations are bounded by `kappa ρ` via `starFrontier` (for `t ≠ 0`) and `s
 open MeasureTheory ProbabilityTheory Real Set
 open scoped RealInnerProductSpace
 
+open SimpleGraph (closedBall)
+
 namespace Cslib.Circuits.Frontier.Switched
 
 open Cslib.Circuits.Frontier.Gaussian
@@ -179,19 +181,6 @@ theorem outerFrontier_subset_grid {n : ℕ} (H : SimpleGraph (Fin n)) (y : Fin n
 /-! ### Locality and expectation bounds -/
 
 open Classical in
-private theorem card_not_disjoint_closedBall_simple {n : ℕ} (H : SimpleGraph (Fin n))
-    (hdeg : ∀ v, H.degree v ≤ 3) (R : ℕ) (v : Fin n) :
-    (Finset.univ.filter fun w => ¬Disjoint (closedBall H v (R + 1)) (closedBall H w (R + 1))).card
-      ≤ 4 ^ (2 * R + 2) := by
-  refine (Finset.card_le_card fun w hw => ?_).trans
-    (SimpleGraph.card_edist_le_le (fun u => hdeg u) v (2 * (R + 1)))
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hw ⊢
-  obtain ⟨z, hvz, hwz⟩ := not_disjoint_iff.mp hw
-  calc H.edist v w ≤ H.edist v z + H.edist z w := SimpleGraph.edist_triangle
-    _ = H.edist v z + H.edist w z := by rw [SimpleGraph.edist_comm (u := z)]
-    _ ≤ (R + 1 : ℕ) + (R + 1 : ℕ) := add_le_add hvz hwz
-    _ = ((2 * (R + 1) : ℕ) : ℕ∞) := by push_cast; ring
-
 private theorem vertexScore_congr {n : ℕ} {H : SimpleGraph (Fin n)} {q : ℝ} {R : ℕ}
     {v w : Fin n} (hvw : H.edist v w ≤ 1) {ω ω' : Fin n → ℝ}
     (hω : ∀ z ∈ closedBall H v (R + 1), ω z = ω' z) :
@@ -228,7 +217,9 @@ private theorem measureReal_deviation_scoreEvent_le {n : ℕ} (H : SimpleGraph (
     fun ω ω' hω => propext <| hloc v _ _ (vertexScore_congr (by simp) hω) fun w hw =>
       vertexScore_congr (SimpleGraph.edist_le_one_iff_adj_or_eq.mpr (.inl hw)) hω
   refine (measureReal_deviation_le (fun v => hscore (hm v)) _ hdep
-    (card_not_disjoint_closedBall_simple H hdeg R) (by positivity)).trans_eq ?_
+    (fun v => by
+      simpa [Nat.mul_add] using SimpleGraph.card_not_disjoint_closedBall_le_of_fiber
+        (k := 1) hdeg id (fun _ => by simp) (R + 1) v) (by positivity)).trans_eq ?_
   rw [Fintype.card_fin]
   field_simp
 

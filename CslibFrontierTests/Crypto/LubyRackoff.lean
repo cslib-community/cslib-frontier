@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 
 import CslibFrontier.Crypto.Protocols.Cipher.LubyRackoff
+import CslibFrontier.Probability.HashFamily.Uniform
 import Mathlib.Data.ZMod.Basic
 
 /-!

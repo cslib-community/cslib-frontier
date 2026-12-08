@@ -21,9 +21,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.HaltsAt
 input. A function of stored *registers* `r` and a read-only *context* `a` is therefore a function
 on pairs, with the registers first, within a budget that charges only the registers:
 
-`ComputableInSpace f (encPair encR encA) encB fun p => (encR p.1).length + S p.2`.
+`ComputableInSpace f (encProd encR encA) encB fun p => (encR p.1).length + S p.2`.
 
-This module calls that the *context form*. The registers come first because `encPair` frames its
+This module calls that the *context form*. The registers come first because `encProd` frames its
 first component: the encoded pair is the framed registers followed by the context verbatim.
 
 The main result runs such a function with the context on the input tape and the registers in the
@@ -130,8 +130,8 @@ theorem next_inSpace (d : Desc) :
     ComputableInSpace (next d) (QueryMachine.encStateRead encState) encState
       fun p => (QueryMachine.encStateRead encState p).length := by
   obtain ⟨-, hn, he, hh, -⟩ := VirtualWord.Native.components_inSpace d
-  have hp := fst encState (encOption encBool)
-  have hb := snd encState (encOption encBool)
+  have hp := fst encState (encSilentOption encBool)
+  have hb := snd encState (encSilentOption encBool)
   have hreg := encState_reg_budget hp
   have hpre := encState_pre_budget hp
   have hacc := encState_acc_budget hp
@@ -139,7 +139,7 @@ theorem next_inSpace (d : Desc) :
   have hvpos := budget_natPred (eCfg_inputPos_budget hcfg)
   have hlt := budget_natLt hvpos (budget_comp_linear bitsLength_inSpace hpre)
   have hsym : ComputableInSpace (fun p : State × Option Bool => symbol p.1 p.2)
-      (QueryMachine.encStateRead encState) (encOption encBool)
+      (QueryMachine.encStateRead encState) (encSilentOption encBool)
       fun p => (QueryMachine.encStateRead encState p).length :=
     (budget_ite hlt (budget_optionSome (budget_comp_linear (bitsGetD false)
       (budget_prod hpre hvpos))) hb).of_enc_eq fun p => by
@@ -326,10 +326,10 @@ private theorem log2_add_le (u v : ℕ) : Nat.log2 (u + v) ≤ u + Nat.log2 v + 
 
 /-- The logarithm of the length of an encoded pair is within the length of its first component
 plus the logarithm of the length of the second. -/
-theorem _root_.Turing.MultiTapeTM.log2_length_encPair_le {α ρ : Type} (encR : ρ ↪ List Bool)
-    (encA : α ↪ List Bool) (p : ρ × α) : Nat.log2 (encPair encR encA p).length ≤
+theorem _root_.Turing.MultiTapeTM.log2_length_encProd_le {α ρ : Type} (encR : ρ ↪ List Bool)
+    (encA : α ↪ List Bool) (p : ρ × α) : Nat.log2 (encProd encR encA p).length ≤
       2 * (encR p.1).length + Nat.log2 (encA p.2).length + 2 := by
-  rw [length_encPair]
+  rw [length_encProd]
   exact (log2_add_le _ _).trans (by omega)
 
 /-- **A budgeted function after a logspace rearrangement of registers and context.** If `g` is
@@ -344,13 +344,13 @@ theorem _root_.Turing.MultiTapeTM.ComputableInSpace.comp_logSpace_context
     {α ρ β γ : Type} {encA : α ↪ List Bool} {encR : ρ ↪ List Bool}
     {encB : β ↪ List Bool} {encC : γ ↪ List Bool} {g : β → γ} {f : ρ × α → β} {Sg : β → ℕ}
     {S : α → ℕ} (hg : ComputableInSpace g encB encC Sg)
-    (hf : ComputableInLogSpace f (encPair encR encA) encB)
+    (hf : ComputableInLogSpace f (encProd encR encA) encB)
     (hS : (fun p => Sg (f p)) ≼ fun p => (encR p.1).length + S p.2)
     (hlog : ∀ a, Nat.log2 (encA a).length ≤ S a) :
-    ComputableInSpace (fun p => g (f p)) (encPair encR encA) encC
+    ComputableInSpace (fun p => g (f p)) (encProd encR encA) encC
       fun p => (encR p.1).length + S p.2 :=
   (hg.comp_logSpace hf).weaken (.add hS ⟨3, fun p => by
-    have h := log2_length_encPair_le encR encA p
+    have h := log2_length_encProd_le encR encA p
     have := hlog p.2
     dsimp only
     omega⟩)
@@ -363,10 +363,10 @@ projections and composition with a function of the input alone, into bodies of
 `Turing.MultiTapeTM.ComputableInSpace.loopWith`. -/
 theorem _root_.Turing.MultiTapeTM.ComputableInLogSpace.inSpace_context {α ρ β : Type}
     {encA : α ↪ List Bool} {encR : ρ ↪ List Bool} {encB : β ↪ List Bool} {f : ρ × α → β}
-    (h : ComputableInLogSpace f (encPair encR encA) encB)
+    (h : ComputableInLogSpace f (encProd encR encA) encB)
     (hlen : (fun p => (encB (f p)).length) ≼
       fun p => (encR p.1).length + Nat.log2 (encA p.2).length) :
-    ComputableInSpace f (encPair encR encA) encB
+    ComputableInSpace f (encProd encR encA) encB
       fun p => (encR p.1).length + Nat.log2 (encA p.2).length :=
   (ComputableInSpace.budget_id (.refl _)).comp_logSpace_context h hlen fun _ => le_rfl
 
@@ -376,7 +376,7 @@ theorem _root_.Turing.MultiTapeTM.ComputableInLogSpace.inSpace_context {α ρ β
 the registers are charged and the input is not, and let the registers of the loop from `init a` be
 `r a 0, …, r a (n a)`, the body stopping at the last, with `T (r a j, a) ≤ B a` in every round.
 Then the final registers are computable within space `O(S + B + log n)` on inputs of length `n`:
-the body is simulated on the virtual input `encPair encR encA (r, a)`, whose framed first
+the body is simulated on the virtual input `encProd encR encA (r, a)`, whose framed first
 component is stored and whose second component is the input itself. The budget of the body is
 only used on the registers of the run, so it may grow with registers that the loop never holds;
 the registers themselves are short because the value of the body is charged to its budget. -/
@@ -384,7 +384,7 @@ theorem _root_.Turing.MultiTapeTM.ComputableInSpace.loopWith {α ρ : Type} {enc
     {encR : ρ ↪ List Bool} {step : ρ × α → Option ρ} {init : α → ρ} {S B : α → ℕ}
     {T : ρ × α → ℕ} (r : α → ℕ → ρ) (n : α → ℕ)
     (hinit : ComputableInSpace init encA encR S)
-    (hstep : ComputableInSpace step (encPair encR encA) (encOption encR) T)
+    (hstep : ComputableInSpace step (encProd encR encA) (encSilentOption encR) T)
     (h0 : ∀ a, r a 0 = init a)
     (hsucc : ∀ a, ∀ j < n a, step (r a j, a) = some (r a (j + 1)))
     (hstop : ∀ a, step (r a (n a), a) = none)
@@ -403,7 +403,7 @@ theorem _root_.Turing.MultiTapeTM.ComputableInSpace.loopWith {α ρ : Type} {enc
     · rw [h0]
       exact (hc₀ a).trans (Nat.le_add_right _ _)
     · have h := hout (r a j, a)
-      rw [hsucc a j (by omega), encOption_some, List.length_cons] at h
+      rw [hsucc a j (by omega), encSilentOption_some, List.length_cons] at h
       have : c * (T (r a j, a) + 1) ≤ c * (B a + 1) :=
         Nat.mul_le_mul_left c (Nat.succ_le_succ (hT a j (by omega)))
       omega
@@ -421,7 +421,7 @@ theorem _root_.Turing.MultiTapeTM.ComputableInSpace.loopWith {α ρ : Type} {enc
       (Option.isNone_iff_eq_none.mpr (hτ a j).halted)
   have hfinal (a : α) (j : ℕ) :
       (VirtualWord.Native.machine (desc eS eBit tm)).output (vinput (encR (r a j)) (encA a))
-        (τ a j) = encOption encR (step (r a j, a)) := by
+        (τ a j) = encSilentOption encR (step (r a j, a)) := by
     rw [VirtualWord.Native.output_native]
     exact output_haltsAt (htm (r a j, a)).1 (hτ a j)
   obtain ⟨C, hC⟩ := VirtualWord.Native.budget_le eS tm
@@ -443,8 +443,8 @@ theorem _root_.Turing.MultiTapeTM.ComputableInSpace.loopWith {α ρ : Type} {enc
       have h := inv_start (desc eS eBit tm) (encA a) (n a) (fun j => encR (r a j)) (τ a)
       rwa [h0 a] at h)
     (fun a m s h hs => inv_round (fun j _ t ht => hrun a j t ht) (fun j _ => hhalt a j)
-      (fun j hj => by rw [hfinal, hsucc a j hj, encOption_some])
-      (by rw [hfinal, hstop a, encOption_none]) h hs)
+      (fun j hj => by rw [hfinal, hsucc a j hj, encSilentOption_some])
+      (by rw [hfinal, hstop a, encSilentOption_none]) h hs)
     (fun a m s h hs => eq_stopped_of_inv h hs)
     ⟨7 + 6 * (c₀ + c) + 2 * c + 2 * (C * (c + 2 * (c₀ + c) + 3)), fun a m s h => ?_⟩
   · exact (encState_reg_budget hloop).of_enc_eq fun _ => rfl
@@ -464,7 +464,7 @@ theorem _root_.Turing.MultiTapeTM.ComputableInSpace.loopWith {α ρ : Type} {enc
     rw [← hscfg] at hcfg
     change (encState s).length ≤ (7 + 6 * (c₀ + c) + 2 * c + 2 * (C * (c + 2 * (c₀ + c) + 3))) *
       (S a + B a + Nat.log2 (encA a).length + 1)
-    simp only [encState_apply, encStateFields, length_encPair, encBits_apply, encBool_apply,
+    simp only [encState_apply, encStateFields, length_encProd, encBits_apply, encBool_apply,
       List.length_singleton]
     generalize (encR (r a j)).length = R at *
     generalize Nat.log2 (encA a).length = ℓ at *
@@ -494,7 +494,7 @@ theorem _root_.Turing.MultiTapeTM.ComputableInSpace.loopWith_of_invariant {α ρ
     {encA : α ↪ List Bool} {encR : ρ ↪ List Bool} {step : ρ × α → Option ρ} {init f : α → ρ}
     {S B : α → ℕ} {T : ρ × α → ℕ} (Inv : α → ℕ → ρ → Prop)
     (hinit : ComputableInSpace init encA encR S)
-    (hstep : ComputableInSpace step (encPair encR encA) (encOption encR) T)
+    (hstep : ComputableInSpace step (encProd encR encA) (encSilentOption encR) T)
     (h0 : ∀ a, ∃ m, Inv a m (init a))
     (hround : ∀ a m r r', Inv a m r → step (r, a) = some r' → ∃ m' < m, Inv a m' r')
     (hstop : ∀ a m r, Inv a m r → step (r, a) = none → r = f a)

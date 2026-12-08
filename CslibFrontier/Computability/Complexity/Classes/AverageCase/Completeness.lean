@@ -97,8 +97,8 @@ theorem code_polyTime (hnum : ComputableInPolyTime num encBits encNat)
 theorem codeVerifier_polyTime (hnum : ComputableInPolyTime num encBits encNat)
     (hden : ComputableInPolyTime den encBits encNat) (q : Polynomial ℕ)
     {V : List Bool × List Bool → Bool}
-    (hV : ComputableInPolyTime V (encPair encBits encBits) encBool) :
-    ComputableInPolyTime (codeVerifier num den q V) (encPair encBits encBits) encBool := by
+    (hV : ComputableInPolyTime V (encProd encBits encBits) encBool) :
+    ComputableInPolyTime (codeVerifier num den q V) (encProd encBits encBits) encBool := by
   have hx := ComputableInPolyTime.undelimit.comp (.snd encBits encBits)
   have hw := ComputableInPolyTime.dropDelimited.comp (.snd encBits encBits)
   exact ComputableInPolyTime.bool_and'
@@ -236,21 +236,21 @@ theorem distHard_problem : DistHard DistNP problem := by
       rw [hN]
       omega
     have hpair (v : List Bool) :
-        delimit (code num den x) ++ v = encPair encBits encBits (code num den x, v) := by
-      simp [encPair_apply]
+        delimit (code num den x) ++ v = encProd encBits encBits (code num den x, v) := by
+      simp [encProd_apply]
     constructor
     · intro hx
       obtain ⟨w, hw, hVw⟩ := (hVer x).mp hx
       simp only [encBits_apply] at hw
-      have hlen : (encPair encBits encBits (code num den x, delimit x ++ w)).length ≤
+      have hlen : (encProd encBits encBits (code num den x, delimit x ++ w)).length ≤
           8 * x.length + 6 + q.eval x.length := by
         have := length_code_le hcdf hden0 x
         enc_len
-      have hTb : T (encPair encBits encBits (code num den x, delimit x ++ w)).length ≤
+      have hTb : T (encProd encBits encBits (code num den x, delimit x ++ w)).length ≤
           R.eval x.length := by
         rw [hR]
         calc T _
-            ≤ cT * ((encPair encBits encBits (code num den x, delimit x ++ w)).length + 1) ^ dT :=
+            ≤ cT * ((encProd encBits encBits (code num den x, delimit x ++ w)).length + 1) ^ dT :=
               hTle _
           _ ≤ cT * (8 * x.length + 7 + q.eval x.length) ^ dT :=
             Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _)

@@ -10,14 +10,13 @@ module
 public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Protocols.MPC.Asymptotic
 public import CslibFrontier.Crypto.Protocols.MPC.DDHOT
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PPT
 
 /-!
 # Fair-coin DDH oblivious transfer as a protocol family, and its reduction to DDH
@@ -228,6 +227,8 @@ theorem isPPTOn_sampleExpBits {γ : Type} {encIn : γ ↪ List Bool}
   exact isPPTOn_sampleList.preprocess
     (hn.unary_add' ((ComputableInPolyTime.encoding_length encNat).comp hord))
 
+attribute [local program_certificate] PrimeOrderGroupFamily.isPPTOn_sampleExpBits
+
 /-- Interpreting a `sampleExpBits n d` bit string via `BitString.binaryValue` in `ZMod (F.order d)`
 has the exact same residue law as `sampleExp n d`. -/
 theorem eval_map_binaryValue_sampleExpBits (n : ℕ) (d : F.Desc) :
@@ -271,8 +272,7 @@ theorem advantage_bind_sampleExpBits_le (n : ℕ) (d : F.Desc)
       ((ProbComp.eval (F.sampleExpBits n d)).bind fun bs =>
         k (BitString.binaryValue bs : ZMod (F.order d)))
       ((PMF.uniformOfFintype (ZMod (F.order d))).bind k) ≤ 1 / 2 ^ n := by
-  simpa only [PMF.iid, PMF.monad_bind_eq_bind, PMF.bind_bind, PMF.bind_map, PMF.pure_bind,
-    Function.comp_def, Fin.cons_zero, Nat.cast_one] using
+  simpa only [PMF.iid, pmf_norm, Fin.cons_zero, Nat.cast_one] using
     F.advantage_bind_iid_sampleExpBits_le n d 1 fun v => k (v 0)
 
 /-- Replacing the `ZMod (F.order d)` residues of two independent `sampleExpBits n d` draws by two
@@ -286,8 +286,7 @@ private theorem advantage_bind_sampleExpBits_pair_le (n : ℕ) (d : F.Desc)
             (BitString.binaryValue sBits : ZMod (F.order d)))
       ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun r =>
         (PMF.uniformOfFintype (ZMod (F.order d))).bind fun s => k r s) ≤ 2 / 2 ^ n := by
-  simpa only [PMF.iid, PMF.monad_bind_eq_bind, PMF.bind_bind, PMF.bind_map, PMF.pure_bind,
-    Function.comp_def, Fin.cons_zero, Fin.cons_one, Nat.cast_ofNat] using
+  simpa only [PMF.iid, pmf_norm, Fin.cons_zero, Fin.cons_one, Nat.cast_ofNat] using
     F.advantage_bind_iid_sampleExpBits_le n d 2 fun v => k (v 0) (v 1)
 
 /-- Sample the sender's five raw fair-coin bit strings in `ddhOTProbProtocol` via five independent
@@ -312,8 +311,7 @@ theorem advantage_bind_sampleDDHOTSenderBitCoins_le (n : ℕ) (d : F.Desc)
       ((ProbComp.eval (sampleDDHOTSenderCoins (F.order d))).bind k) ≤ 5 / 2 ^ n := by
   have h := F.advantage_bind_iid_sampleExpBits_le n d 5 fun v => k ⟨v 0, v 1, v 2, v 3, v 4⟩
   simp only [sampleDDHOTSenderBitCoins, DDHOTSenderBitCoins.toSenderCoins, sampleDDHOTSenderCoins,
-    PMF.iid, PMF.monad_bind_eq_bind, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform,
-    PMF.bind_bind, PMF.bind_map, PMF.pure_bind, Function.comp_def, Nat.cast_ofNat] at h ⊢
+    PMF.iid, ProbComp.eval_uniform, pmf_norm, Nat.cast_ofNat] at h ⊢
   exact h
 
 /-! ### The fair-coin protocol family and its encoding -/
@@ -464,45 +462,14 @@ private theorem advantage_realGame_receiver_ddhRealGame_le (setup : ℕ → PMF 
       (F.ddhRealGame setup (F.ddhOTReceiverToDDHExact Z) n) ≤ 5 / 2 ^ n := by
   simp only [ProtocolFamily.realGame, ddhOTProbProtocol, Protocol.realJoint,
     evalWith_ddhOTProtocolWith, ddhRealGame, Game.withSetup, eval_ddhRealExperiment,
-    ddhOTReceiverToDDHExact, ProbComp.eval_bind, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-    PMF.bind_bind, PMF.pure_bind, PMF.map_bind, PMF.pure_map, Prod.map, id, restrict_singleton]
-  refine Game.advantage_bind_le_nnreal _ _ _ fun d => ?_
-  have hrhs :
-      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun a =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b =>
-          (ProbComp.eval (Z.choose n d)).bind fun c =>
-            ProbComp.eval (ddhOTReductionOf (C₀ := DDHOTSenderBitCoins) (F.generator d) (F.order d)
-              (F.sampleExpBits n d)
-              (fun bs : List Bool => (BitString.binaryValue bs : ZMod (F.order d)))
-              c.inputs (Z.guess n d c.state)
-              (a • F.generator d) (b • F.generator d) ((a * b) • F.generator d))) =
-      ((ProbComp.eval (Z.choose n d)).bind fun c =>
-        (ProbComp.eval (sampleDDHOTSenderCoins (F.order d))).bind fun c₀ =>
-          (ProbComp.eval (F.sampleExpBits n d)).bind fun bBits =>
-            ProbComp.eval (Z.guess n d c.state
-              (singletonView (ddhOTReceiverViewWith (c.inputs 1) bBits
-                (c₀.exponent • F.generator d)
-                (ddhOTSenderReplyUnchecked (F.generator d) (c.inputs 0) c₀
-                  (ddhOTReceiverMsg (F.generator d) (c.inputs 1)
-                    (BitString.binaryValue bBits : ZMod (F.order d))
-                    (c₀.exponent • F.generator d)))),
-                otOutputs c.inputs))) :=
-    calc _ = (ProbComp.eval (Z.choose n d)).bind fun c =>
-          (PMF.uniformOfFintype (ZMod (F.order d))).bind fun a =>
-            (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b =>
-              ProbComp.eval (ddhOTReductionOf (C₀ := DDHOTSenderBitCoins) (F.generator d)
-                (F.order d) (F.sampleExpBits n d)
-                (fun bs : List Bool => (BitString.binaryValue bs : ZMod (F.order d)))
-                c.inputs (Z.guess n d c.state)
-                (a • F.generator d) (b • F.generator d) ((a * b) • F.generator d)) := by pmf_swap
-      _ = _ := congrArg (PMF.bind _) (funext fun c => by
-        simpa only [eval_ddhRealExperiment, PMF.monad_bind_eq_bind] using
-          (real_receiver_eq_ddhRealExperiment_of (C₀ := DDHOTSenderBitCoins) (F.generator d)
-            (F.order d) (F.sampleExpBits n d)
-            (fun bs : List Bool => (BitString.binaryValue bs : ZMod (F.order d)))
-            c.inputs (Z.guess n d c.state)).symm)
+    ddhOTReceiverToDDHExact, pmf_norm, Prod.map, id, restrict_singleton]
+  peel_binds d c
+  have hrhs := (real_receiver_eq_ddhRealExperiment_of (C₀ := DDHOTSenderBitCoins) (F.generator d)
+    (F.order d) (F.sampleExpBits n d)
+    (fun bs : List Bool => (BitString.binaryValue bs : ZMod (F.order d)))
+    c.inputs (Z.guess n d c.state)).symm
+  simp only [eval_ddhRealExperiment, pmf_norm] at hrhs
   rw [hrhs]
-  refine Game.advantage_bind_le_nnreal _ _ _ fun c => ?_
   exact F.advantage_bind_sampleDDHOTSenderBitCoins_le n d fun c₀ =>
     (ProbComp.eval (F.sampleExpBits n d)).bind fun bBits =>
       ProbComp.eval (Z.guess n d c.state
@@ -538,9 +505,8 @@ private theorem advantage_ddhOTReceiverToDDHExact_le (Z : Environment F.ddhOTPro
     Game.advantage (ProbComp.eval (F.ddhOTReceiverToDDHExact Z n d u v w))
       (ProbComp.eval (F.ddhOTReceiverToDDHDistinguisher Z n d u v w)) ≤ 2 / 2 ^ n := by
   simp only [ddhOTReceiverToDDHExact, ddhOTReceiverToDDHDistinguisher, ddhOTReductionOf,
-    ProbComp.eval_bind, ProbComp.eval_uniform]
-  refine Game.advantage_bind_le_nnreal _ _ _ fun c =>
-    Game.advantage_bind_le_nnreal _ _ _ fun bBits => ?_
+    pmf_norm, ProbComp.eval_uniform]
+  peel_binds c bBits
   rw [Game.advantage_comm]
   exact F.advantage_bind_sampleExpBits_pair_le n d fun r s =>
     ProbComp.eval (ddhOTReductionWithCoinsOf (C₀ := DDHOTSenderBitCoins) (F.generator d)
@@ -562,28 +528,20 @@ theorem advantage_ddhOTReceiverGame_le (setup : ℕ → PMF F.Desc)
       Game.advantage (F.ddhRealGame setup (F.ddhOTReceiverToDDHDistinguisher Z) n)
         (F.ddhRandomGame setup (F.ddhOTReceiverToDDHDistinguisher Z) n) + 9 / 2 ^ n := by
   rw [idealGame_receiver_eq]
-  have hreal0 := F.advantage_realGame_receiver_ddhRealGame_le setup Z n
   have hreal1 : Game.advantage (F.ddhRealGame setup (F.ddhOTReceiverToDDHExact Z) n)
       (F.ddhRealGame setup (F.ddhOTReceiverToDDHDistinguisher Z) n) ≤ 2 / 2 ^ n := by
     simp only [ddhRealGame, Game.withSetup, eval_ddhRealExperiment]
-    exact Game.advantage_bind_le_nnreal _ _ _ fun d =>
-      Game.advantage_bind_le_nnreal _ _ _ fun a => Game.advantage_bind_le_nnreal _ _ _ fun b =>
-        F.advantage_ddhOTReceiverToDDHExact_le Z n d _ _ _
-  have hrandom : Game.advantage (F.ddhRandomGame setup (F.ddhOTReceiverToDDHDistinguisher Z) n)
-      (F.ddhRandomGame setup (F.ddhOTReceiverToDDHExact Z) n) ≤ 2 / 2 ^ n := by
-    rw [Game.advantage_comm]
+    peel_binds d a b
+    exact F.advantage_ddhOTReceiverToDDHExact_le Z n d _ _ _
+  have hrandom : Game.advantage (F.ddhRandomGame setup (F.ddhOTReceiverToDDHExact Z) n)
+      (F.ddhRandomGame setup (F.ddhOTReceiverToDDHDistinguisher Z) n) ≤ 2 / 2 ^ n := by
     simp only [ddhRandomGame, Game.withSetup, eval_ddhRandomExperiment]
-    exact Game.advantage_bind_le_nnreal _ _ _ fun d =>
-      Game.advantage_bind_le_nnreal _ _ _ fun a => Game.advantage_bind_le_nnreal _ _ _ fun b =>
-        Game.advantage_bind_le_nnreal _ _ _ fun c =>
-          F.advantage_ddhOTReceiverToDDHExact_le Z n d _ _ _
-  calc _ ≤ 5 / 2 ^ n + (2 / 2 ^ n +
-        (Game.advantage (F.ddhRealGame setup (F.ddhOTReceiverToDDHDistinguisher Z) n)
-          (F.ddhRandomGame setup (F.ddhOTReceiverToDDHDistinguisher Z) n) + 2 / 2 ^ n)) :=
-        (Game.advantage_triangle _ (F.ddhRealGame setup (F.ddhOTReceiverToDDHExact Z) n) _).trans
-          (add_le_add hreal0 ((Game.advantage_triangle _ _ _).trans (add_le_add hreal1
-            ((Game.advantage_triangle _ _ _).trans (add_le_add le_rfl hrandom)))))
-    _ = _ := by ring
+    peel_binds d a b c
+    exact F.advantage_ddhOTReceiverToDDHExact_le Z n d _ _ _
+  game_trans [F.ddhRealGame setup (F.ddhOTReceiverToDDHExact Z) n,
+    F.ddhRealGame setup (F.ddhOTReceiverToDDHDistinguisher Z) n,
+    F.ddhRandomGame setup (F.ddhOTReceiverToDDHDistinguisher Z) n]
+    using [F.advantage_realGame_receiver_ddhRealGame_le setup Z n, hreal1, le_rfl, hrandom]
 
 /-! ### Corrupted receiver: efficiency of the reduction -/
 
@@ -591,7 +549,7 @@ theorem advantage_ddhOTReceiverGame_le (setup : ℕ → PMF F.Desc)
 input `x`, the words `m₀, m₁` of the messages, the choice bit `σ` and the raw bit strings
 `bBits, rBits, sBits`. `bBits` is recorded verbatim in `coinBits`, while scalar multiplications use
 `BitString.binaryValue`. -/
-private def ddhOTReceiverViewWordsOf (x : F.DDHInput) (m₀ m₁ : List Bool) (σ : Bool)
+def ddhOTReceiverViewWordsOf (x : F.DDHInput) (m₀ m₁ : List Bool) (σ : Bool)
     (bBits rBits sBits : List Bool) : DDHOTReceiverViewWords :=
   let d := x.groupParameters
   let q := F.order d
@@ -606,6 +564,42 @@ private def ddhOTReceiverViewWordsOf (x : F.DDHInput) (m₀ m₁ : List Bool) (�
     if σ then F.encode d e else F.encode d x.rightPublic,
     F.add (d, if σ then chosen else other, m₁)⟩
 
+/-- `ddhOTReceiverViewWordsOf` of computed arguments is computed in polynomial time. -/
+@[fun_prop]
+theorem ddhOTReceiverViewWordsOf_polyTime {γ : Type} {enc : γ ↪ List Bool}
+    {x : γ → F.DDHInput} {m₀ m₁ bBits rBits sBits : γ → List Bool} {σ : γ → Bool}
+    (hx : ComputableInPolyTime x enc F.encDDHInput)
+    (hm₀ : ComputableInPolyTime m₀ enc encBits) (hm₁ : ComputableInPolyTime m₁ enc encBits)
+    (hσ : ComputableInPolyTime σ enc encBool)
+    (hb : ComputableInPolyTime bBits enc encBits) (hr : ComputableInPolyTime rBits enc encBits)
+    (hs : ComputableInPolyTime sBits enc encBits) :
+    ComputableInPolyTime
+      (fun c => F.ddhOTReceiverViewWordsOf (x c) (m₀ c) (m₁ c) (σ c) (bBits c) (rBits c) (sBits c))
+      enc encDDHOTReceiverViewWords := by
+  dsimp only [ddhOTReceiverViewWordsOf]
+  fun_prop
+
+/-- `ddhOTReceiverViewWordsOf` on encoded group elements equals `ddhOTReceiverViewWords` of the
+view constructed by `ddhOTReductionWithCoinsOf`. -/
+theorem ddhOTReceiverViewWordsOf_eq (x : F.DDHInput)
+    (m₀ m₁ : F.Carrier x.groupParameters) (σ : Bool) (bBits rBits sBits : List Bool) :
+    let d := x.groupParameters
+    let q := F.order d
+    let b : ZMod q := (BitString.binaryValue bBits : ZMod q)
+    let r : ZMod q := (BitString.binaryValue rBits : ZMod q)
+    let s : ZMod q := (BitString.binaryValue sBits : ZMod q)
+    let e := r • F.generator d + s • x.leftPublic
+    let c_σ := b • e + if σ then m₁ else m₀
+    let c_other := x.candidateShared - b • x.rightPublic + if σ then m₀ else m₁
+    let reply := if σ then ((x.rightPublic, c_other), (e, c_σ))
+      else ((e, c_σ), (x.rightPublic, c_other))
+    F.ddhOTReceiverViewWordsOf x (F.encode d m₀) (F.encode d m₁) σ bBits rBits sBits =
+      F.ddhOTReceiverViewWords d
+        (ddhOTReceiverViewWith (C₀ := DDHOTSenderBitCoins) σ bBits x.leftPublic reply) := by
+  let lhs := F.ddhOTReceiverViewWordsOf x (F.encode _ m₀) (F.encode _ m₁) σ bBits rBits sBits
+  cases σ <;> refine congrArg₂ (fun b₀ b₁ => { lhs with body₀ := b₀, body₁ := b₁ }) ?_ ?_ <;>
+    exact F.add_encode _ _ _
+
 /-- The word of the outputs that `ddhOTReceiverToDDHDistinguisher` gives the environment, from the
 words `m₀, m₁` of the messages and the choice bit `σ`: the table of the empty word for the sender
 and the word of `m_σ` for the receiver. -/
@@ -616,96 +610,88 @@ private noncomputable def ddhOTOutputWords (m₀ m₁ : List Bool) (σ : Bool) :
 /-- The words of the guessing-stage input that `ddhOTReceiverToDDHDistinguisher` gives the
 environment, laid out as `encGuessInputFields`: the security parameter, the group parameters, the
 state, the table of the receiver's view words, and the word of the outputs. -/
-private noncomputable def ddhOTReceiverGuessWords (x : F.DDHInput) (m₀ m₁ : List Bool) (σ : Bool)
+noncomputable def ddhOTReceiverGuessWords (x : F.DDHInput) (m₀ m₁ : List Bool) (σ : Bool)
     (state bBits rBits sBits : List Bool) : ℕ × F.Desc × List Bool × List Bool × List Bool :=
   (x.secParam, x.groupParameters, state,
     encPi encBits fun _ : ({1} : Finset (Fin 2)) =>
       encDDHOTReceiverViewWords (F.ddhOTReceiverViewWordsOf x m₀ m₁ σ bBits rBits sBits),
     ddhOTOutputWords m₀ m₁ σ)
 
-/-- Context read by the final stage of `ddhOTReceiverToDDHDistinguisher`: the DDH input, the words
-of the environment's choice, and the three raw bit strings. -/
-private structure ReceiverReductionCtx where
-  ddh : F.DDHInput
-  inputs : (i : Fin 2) → OTIn (List Bool) i
-  state : List Bool
-  bBits : List Bool
-  rBits : List Bool
-  sBits : List Bool
+/-- `ddhOTReceiverGuessWords` of computed arguments is computed in polynomial time. -/
+@[fun_prop]
+theorem ddhOTReceiverGuessWords_polyTime {γ : Type} {enc : γ ↪ List Bool}
+    {x : γ → F.DDHInput} {m₀ m₁ state bBits rBits sBits : γ → List Bool} {σ : γ → Bool}
+    (hx : ComputableInPolyTime x enc F.encDDHInput)
+    (hm₀ : ComputableInPolyTime m₀ enc encBits) (hm₁ : ComputableInPolyTime m₁ enc encBits)
+    (hσ : ComputableInPolyTime σ enc encBool) (hst : ComputableInPolyTime state enc encBits)
+    (hb : ComputableInPolyTime bBits enc encBits) (hr : ComputableInPolyTime rBits enc encBits)
+    (hs : ComputableInPolyTime sBits enc encBits) :
+    ComputableInPolyTime
+      (fun c => F.ddhOTReceiverGuessWords (x c) (m₀ c) (m₁ c) (σ c)
+        (state c) (bBits c) (rBits c) (sBits c))
+      enc (encGuessInputFields F.ddhOTEncoding) :=
+  let hview := F.ddhOTReceiverViewWordsOf_polyTime hx hm₀ hm₁ hσ hb hr hs
+  (F.encDDHInput_secParam_polyTime hx).prod
+    ((F.encDDHInput_groupParameters_polyTime hx).prod (hst.prod
+      ((ComputableInPolyTime.pi fun _ => hview.encoding_comp).encoding_comp.prod
+        (ComputableInPolyTime.pi fun i => Fin.cases (ComputableInPolyTime.const [])
+          (fun _ => hσ.ite' hm₁ hm₀) i).encoding_comp)))
 
-noncomputable section
-
-private enc_structure encReceiverReductionCtx (F : PrimeOrderGroupFamily) :
-    ReceiverReductionCtx F where
-  ddh : F.encDDHInput, inputs : (encDPi F.ddhOTEncoding.input.enc), state : encBits,
-  bBits : encBits, rBits : encBits, sBits : encBits
+/-- `ddhOTReceiverGuessWords` on encoded inputs agrees with the flat field tuple of the
+`GuessInput` passed by `ddhOTReductionWithCoinsOf`. -/
+theorem ddhOTReceiverGuessWords_eq (x : F.DDHInput)
+    (xs : (i : Fin 2) → OTIn (F.Carrier x.groupParameters) i)
+    (state bBits rBits sBits : List Bool) :
+    let d := x.groupParameters
+    let q := F.order d
+    let b : ZMod q := (BitString.binaryValue bBits : ZMod q)
+    let r : ZMod q := (BitString.binaryValue rBits : ZMod q)
+    let s : ZMod q := (BitString.binaryValue sBits : ZMod q)
+    let σ : Bool := xs 1
+    let e := r • F.generator d + s • x.leftPublic
+    let c_σ := b • e + if σ then (xs 0).2 else (xs 0).1
+    let c_other := x.candidateShared - b • x.rightPublic + if σ then (xs 0).1 else (xs 0).2
+    let reply := if σ then ((x.rightPublic, c_other), (e, c_σ))
+      else ((e, c_σ), (x.rightPublic, c_other))
+    F.ddhOTReceiverGuessWords x (F.encode d (xs 0).1) (F.encode d (xs 0).2) (xs 1)
+        state bBits rBits sBits =
+      (x.secParam, d, state,
+        F.ddhOTEncoding.view.encCoalition x.secParam d {1}
+          (singletonView (ddhOTReceiverViewWith (C₀ := DDHOTSenderBitCoins) σ bBits x.leftPublic
+            reply)),
+        F.ddhOTEncoding.output.encAll x.secParam d (otOutputs xs)) := by
+  refine Prod.ext rfl (Prod.ext rfl (Prod.ext rfl (Prod.ext ?_ ?_)))
+  · refine Eq.trans ?_
+      (F.ddhOTEncoding.view.encCoalition_singleton x.secParam x.groupParameters 1 _).symm
+    exact congrArg (encPi encBits) (funext fun _ =>
+      congrArg encDDHOTReceiverViewWords (F.ddhOTReceiverViewWordsOf_eq x (xs 0).1 (xs 0).2 (xs 1)
+        bBits rBits sBits))
+  · simp only [ddhOTReceiverGuessWords, ddhOTOutputWords, PartyEncoding.encAll,
+      Function.Embedding.coeFn_mk, encDPi_apply]
+    exact congrArg (encPi encBits) (funext (Fin.cases rfl fun j => by
+      obtain rfl := Fin.fin_one_eq_zero j
+      simp only [Fin.cases_succ, ddhOTEncoding, otOutputs]
+      cases xs 1 <;> rfl))
 
 /-- `ddhOTReceiverToDDHDistinguisher Z` is uniform strict PPT whenever `Z` is. -/
 theorem isPPT_ddhOTReceiverToDDHDistinguisher
     {Z : Environment F.ddhOTProbFamily {1}}
     (hZ : Z.IsPPT F.ddhOTEncoding) : (F.ddhOTReceiverToDDHDistinguisher Z).IsPPT := by
   obtain ⟨W, hW, hWeq⟩ := hZ.guess.exists_bool_factor (encGuessInput_apply F.ddhOTEncoding)
-  let E := encReceiverReductionCtx F
-  have hddh := encReceiverReductionCtx_ddh_polyTime F .id'
-  have hinputs := encReceiverReductionCtx_inputs_polyTime F .id'
-  have hin₀ : ComputableInPolyTime (fun p : F.ReceiverReductionCtx => p.inputs 0) E
-      (encProd encBits encBits) :=
-    (ComputableInPolyTime.dpi_apply F.ddhOTEncoding.input.enc 0).comp hinputs
-  have hσ : ComputableInPolyTime (fun p : F.ReceiverReductionCtx => p.inputs 1) E encBool :=
-    (ComputableInPolyTime.dpi_apply F.ddhOTEncoding.input.enc 1).comp hinputs
-  have hview : ComputableInPolyTime (fun p : F.ReceiverReductionCtx =>
-      F.ddhOTReceiverViewWordsOf p.ddh (p.inputs 0).1 (p.inputs 0).2 (p.inputs 1)
-        p.bBits p.rBits p.sBits) E encDDHOTReceiverViewWords := by
-    dsimp only [ddhOTReceiverViewWordsOf]
-    fun_prop
-  have hwords : ComputableInPolyTime (fun p : F.ReceiverReductionCtx =>
-      F.ddhOTReceiverGuessWords p.ddh (p.inputs 0).1 (p.inputs 0).2 (p.inputs 1)
-        p.state p.bBits p.rBits p.sBits) E (encGuessInputFields F.ddhOTEncoding) :=
-    (F.encDDHInput_secParam_polyTime hddh).prod
-      ((F.encDDHInput_groupParameters_polyTime hddh).prod
-        ((encReceiverReductionCtx_state_polyTime F .id').prod
-          (((ComputableInPolyTime.pi fun _ => hview.encoding_comp).encoding_comp).prod
-            (ComputableInPolyTime.pi fun i => Fin.cases (ComputableInPolyTime.const [])
-              (fun _ => hσ.ite' hin₀.snd' hin₀.fst') i).encoding_comp)))
-  have hsample {α : Type} {enc : α ↪ List Bool} {x : α → F.DDHInput}
-      (hx : ComputableInPolyTime x enc F.encDDHInput) :
-      IsPPTOn enc encBits fun a => F.sampleExpBits (x a).secParam (x a).groupParameters :=
-    F.isPPTOn_sampleExpBits (by fun_prop) (by fun_prop)
   have hprogram : IsPPTOn F.encDDHInput encBool (fun x => do
       let cw ← (fun c => ((fun i => F.ddhOTEncoding.input.rep x.secParam
           x.groupParameters i (c.inputs i)), c.state)) <$> Z.choose x.secParam x.groupParameters
       let bBits ← F.sampleExpBits x.secParam x.groupParameters
       let rBits ← F.sampleExpBits x.secParam x.groupParameters
       let sBits ← F.sampleExpBits x.secParam x.groupParameters
-      let ctx : F.ReceiverReductionCtx := ⟨x, cw.1, cw.2, bBits, rBits, sBits⟩
-      W (F.ddhOTReceiverGuessWords ctx.ddh (ctx.inputs 0).1 (ctx.inputs 0).2 (ctx.inputs 1)
-        ctx.state ctx.bBits ctx.rBits ctx.sBits)) :=
-    (hZ.choose.preprocess (prepare := fun x : F.DDHInput => (x.secParam, x.groupParameters))
-      (by fun_prop)).bind_with <|
-      (hsample (by fun_prop)).bind_with <| (hsample (by fun_prop)).bind_with <|
-        (hsample (by fun_prop)).bind_with <| hW.preprocess (hwords.comp (by fun_prop))
+      W (F.ddhOTReceiverGuessWords x (cw.1 0).1 (cw.1 0).2 (cw.1 1) cw.2 bBits rBits sBits)) := by
+    ppt
   refine hprogram.congr fun x => ?_
-  simp only [ddhOTReceiverToDDHDistinguisher, ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_map]
+  simp only [ddhOTReceiverToDDHDistinguisher, pmf_norm]
   refine congrArg (PMF.bind _) (funext fun c => congrArg (PMF.bind _) (funext fun bBits =>
     congrArg (PMF.bind _) (funext fun rBits => congrArg (PMF.bind _) (funext fun sBits => ?_))))
-  obtain ⟨xs, state⟩ := c
-  obtain ⟨⟨m₀, m₁⟩, σ, rfl⟩ : ∃ (m : F.Carrier x.groupParameters × F.Carrier x.groupParameters)
-      (σ : Bool), xs = fun i =>
-        Fin.cases (motive := fun i => OTIn (F.Carrier x.groupParameters) i) m (fun _ => σ) i :=
-    ⟨xs 0, xs 1, funext fun i => Fin.cases rfl (fun j => Fin.cases rfl (fun k => k.elim0) j) i⟩
-  refine congrArg ProbComp.eval (Eq.trans (congrArg W ?_)
-    (hWeq ⟨x.secParam, x.groupParameters, state, _, _⟩).symm)
-  refine Prod.ext rfl (Prod.ext rfl (Prod.ext rfl (Prod.ext ?_ ?_)))
-  · refine Eq.trans ?_
-      (F.ddhOTEncoding.view.encCoalition_singleton x.secParam x.groupParameters 1 _).symm
-    refine congrArg (encPi encBits) (funext fun _ => congrArg encDDHOTReceiverViewWords ?_)
-    let lhs := F.ddhOTReceiverViewWordsOf x (F.encode _ m₀) (F.encode _ m₁) σ bBits rBits sBits
-    cases σ <;> refine congrArg₂ (fun b₀ b₁ => { lhs with body₀ := b₀, body₁ := b₁ }) ?_ ?_ <;>
-      exact F.add_encode _ _ _
-  · simp only [ddhOTReceiverGuessWords, ddhOTOutputWords, PartyEncoding.encAll,
-      Function.Embedding.coeFn_mk, encDPi_apply]
-    exact congrArg (encPi encBits) (funext (Fin.cases rfl fun _ => by cases σ <;> rfl))
-
-end
+  exact congrArg ProbComp.eval (Eq.trans
+    (congrArg W (F.ddhOTReceiverGuessWords_eq x c.inputs c.state bBits rBits sBits))
+    (hWeq ⟨x.secParam, x.groupParameters, c.state, _, _⟩).symm)
 
 end Cslib.Crypto.PrimeOrderGroupFamily

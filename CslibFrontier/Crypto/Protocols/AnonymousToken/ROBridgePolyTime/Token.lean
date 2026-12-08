@@ -19,8 +19,8 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.PolyTime
 -- `import all ROBridge`: unfolds private `romToExtractedInner` and unexposed
 --   `extractedForgerOfROM`, `runROMUnextractedToken`, and `romUnextractedTokenExperiment`
 --   without modifying `ROBridge.lean`.
--- `import all PolyTime`: uses private `eval_eufCmaGame_sampledTargetForger_eq` without modifying
---   `PolyTime.lean`.
+-- `import all PolyTime`: uses private `eval_eufCmaGame_sampledTargetForger_eq` and
+--   `bindingExperiment_le_collision` without modifying `PolyTime.lean`.
 import all CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridgePolyTime.Core
 import all CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridge
 import all CslibFrontier.Crypto.Protocols.AnonymousToken.PolyTime
@@ -38,16 +38,15 @@ import CslibFrontier.Crypto.Negligible
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.Data.BitString.List
 import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
-import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.QueryCount
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Strict-PPT ROM Bridge for `AnonymousToken.Basic`
@@ -131,7 +130,7 @@ private noncomputable def romWordToTypedHandler (d : ℕ) (sdLen comLen rowLen c
   match q.1 with
   | .sign =>
       let r := wordROMTokenRequestDecoder.decode q.2
-      encOption encBits <$>
+      encSilentOption encBits <$>
         ProbOracleComp.query (Sum.inl (wordROMTokenRequestToTyped d (comLen n) (rowLen n) r))
   | .leaf =>
       let ql := (wordLeafQueryDecoder d).decode q.2
@@ -196,25 +195,20 @@ private theorem isCostBounded_romTokenAdversaryToTypedBounded (d : ℕ)
   · simp only [romTokenAdversaryToTypedBounded, ite_eq_left_iff.mpr fun h => (h hlen).elim,
       romTokenAdversaryToTyped]
     refine ⟨?_, ?_, ?_⟩
-    · refine ProbOracleComp.isCostBounded_simulate (fun q => ?_) (hm n pk ck)
-      rcases q with ⟨op, arg⟩
-      cases op <;>
-        simpa [romWordToTypedHandler, romWordOpCost, OracleComp.isCostBounded_map_iff] using
-          (ProbOracleComp.isCostBounded_query _ _).mono (by simp)
-    · refine ProbOracleComp.isCostBounded_simulate (fun q => ?_) (hleaf n pk ck)
-      rcases q with ⟨op, arg⟩
-      cases op <;>
-        simpa [romWordToTypedHandler, romWordOpCost, OracleComp.isCostBounded_map_iff,
-          Protocols.VOLE.voleithLeafCost] using
+    · refine ProbOracleComp.isCostBounded_simulate (fun ⟨op, arg⟩ => by
+        cases op <;> simpa [romWordToTypedHandler, romWordOpCost,
+          OracleComp.isCostBounded_map_iff] using
+          (ProbOracleComp.isCostBounded_query _ _).mono (by simp)) (hm n pk ck)
+    · refine ProbOracleComp.isCostBounded_simulate (fun ⟨op, arg⟩ => by
+        cases op <;> simpa [romWordToTypedHandler, romWordOpCost,
+          OracleComp.isCostBounded_map_iff, Protocols.VOLE.voleithLeafCost] using
           (ProbOracleComp.isCostBounded_query _ _).mono
-            (by simp [Protocols.VOLE.voleithLeafCost])
-    · refine ProbOracleComp.isCostBounded_simulate (fun q => ?_) (hfs n pk ck)
-      rcases q with ⟨op, arg⟩
-      cases op <;>
-        simpa [romWordToTypedHandler, romWordOpCost, OracleComp.isCostBounded_map_iff,
-          Protocols.VOLE.voleithFSCost] using
+            (by simp [Protocols.VOLE.voleithLeafCost])) (hleaf n pk ck)
+    · refine ProbOracleComp.isCostBounded_simulate (fun ⟨op, arg⟩ => by
+        cases op <;> simpa [romWordToTypedHandler, romWordOpCost,
+          OracleComp.isCostBounded_map_iff, Protocols.VOLE.voleithFSCost] using
           (ProbOracleComp.isCostBounded_query _ _).mono
-            (by simp [Protocols.VOLE.voleithFSCost])
+            (by simp [Protocols.VOLE.voleithFSCost])) (hfs n pk ck)
   · simp only [romTokenAdversaryToTypedBounded, ite_eq_right_iff.mpr fun h => (hlen h).elim]
     exact ⟨OracleComp.IsCostBounded.pure _ _, OracleComp.IsCostBounded.pure _ _,
       OracleComp.IsCostBounded.pure _ _⟩
@@ -242,9 +236,9 @@ private noncomputable def tokenSignBranchWord (d : ℕ) (sdLen comLen rowLen cha
       let payload := encWordPayload { message := r.message, opening := openStar }
       let sig ← List.take cap <$> ProbOracleComp.query
         (spec := fun _ : Unit × List Bool => List Bool) ((), payload)
-      pure (encOption encBits (some sig), vRes.2)
+      pure (encSilentOption encBits (some sig), vRes.2)
     else
-      pure (encOption encBits none, vRes.2)
+      pure (encSilentOption encBits none, vRes.2)
 
 /-- Word-level straight-line VOLE-in-the-head extractor translating a `WordROMTokenAdversary`
 into a `WordExtractedForgerOf (List Bool)` over signing oracle `Unit`. -/
@@ -305,164 +299,27 @@ theorem isOraclePPT_extractedForgerWordOfROM (d : ℕ) (sdLen comLen rowLen chal
         sigCap A) := by
   let encPairBB := Decoder.pair Decoder.bits Decoder.bits
   let normStmt := fun w => encWordPair (encPairBB.decode w)
-  have hnormStmt : ComputableInPolyTime normStmt encBits encBits :=
-    ComputableInPolyTime.encoding_comp encPairBB.computableInPolyTime
+  have hnormStmt : ComputableInPolyTime normStmt encBits encBits := by
+    polytime [normStmt, encPairBB]
   let signBranch :=
     tokenSignBranchWord d sdLen comLen rowLen chalLen expand decWit chalToIdx checkRel sigCap
   let encSignIn := encProd encParamInput (encProd encBits (encWordVOLETraceState d))
   let encOut := encProd encBits (encWordVOLETraceState d)
+  have hcheckRelAssoc :
+      ComputableInPolyTime
+        (fun p : (ℕ × List Bool) × List Bool × (Fin d → List Bool) ×
+            List Bool × List Bool × List Bool =>
+          checkRel p.1.1 p.1.2 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2)
+        (encProd encParamInput (encProd encBits
+          (encProd (encWordCols d) (encProd encBits (encProd encBits encBits))))) encBool := by
+    polytime
   have hsignBranch :
       IsOraclePPTOn encSignIn encOut fun x => signBranch x.1 x.2.1 x.2.2 := by
-    have hx1 := ComputableInPolyTime.fst encParamInput (encProd encBits (encWordVOLETraceState d))
-    have hx2 := ComputableInPolyTime.snd encParamInput (encProd encBits (encWordVOLETraceState d))
-    have hn : ComputableInPolyTime (fun x : (ℕ × List Bool) × List Bool × WordVOLETraceState d =>
-        x.1.1) encSignIn encUnary := (ComputableInPolyTime.fst encUnary encBits).comp hx1
-    have hck : ComputableInPolyTime (fun x : (ℕ × List Bool) × List Bool × WordVOLETraceState d =>
-        (encPairBB.decode x.1.2).2) encSignIn encBits :=
-      (ComputableInPolyTime.snd encBits encBits).comp
-        (encPairBB.computableInPolyTime.comp ((ComputableInPolyTime.snd encUnary encBits).comp hx1))
-    have hreqWord :=
-      (ComputableInPolyTime.fst encBits (encWordVOLETraceState d)).comp hx2
-    have hroSt :=
-      (ComputableInPolyTime.snd encBits (encWordVOLETraceState d)).comp hx2
-    have htr1 := (ComputableInPolyTime.fst (encWordLeafTrace d) encWordFSTrace).comp hroSt
-    have hr : ComputableInPolyTime
-        (fun x : (ℕ × List Bool) × List Bool × WordVOLETraceState d =>
-          wordROMTokenRequestDecoder.decode x.2.1) encSignIn encWordROMTokenRequest :=
-      wordROMTokenRequestDecoder.computableInPolyTime.comp hreqWord
-    have hmsg : ComputableInPolyTime
-        (fun x : (ℕ × List Bool) × List Bool × WordVOLETraceState d =>
-          (wordROMTokenRequestDecoder.decode x.2.1).message) encSignIn encBits := by
-      have _ := hr
-      fun_prop
-    have htarget : ComputableInPolyTime
-        (fun x : (ℕ × List Bool) × List Bool × WordVOLETraceState d =>
-          (wordROMTokenRequestDecoder.decode x.2.1).target) encSignIn encBits := by
-      have _ := hr
-      fun_prop
-    have hprf : ComputableInPolyTime
-        (fun x : (ℕ × List Bool) × List Bool × WordVOLETraceState d =>
-          (wordROMTokenRequestDecoder.decode x.2.1).proof) encSignIn encWordVOLEITHProof := by
-      have _ := hr
-      fun_prop
-    have hstmt : ComputableInPolyTime
-        (fun x : (ℕ × List Bool) × List Bool × WordVOLETraceState d =>
-          wordTokenStmt (wordROMTokenRequestDecoder.decode x.2.1)) encSignIn encBits :=
-      ComputableInPolyTime.encoding_comp (hmsg.prod htarget)
-    have hcheckRelAssoc :
-        ComputableInPolyTime
-          (fun p : (ℕ × List Bool) × List Bool × (Fin d → List Bool) ×
-              List Bool × List Bool × List Bool =>
-            checkRel p.1.1 p.1.2 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2)
-          (encProd encParamInput (encProd encBits
-            (encProd (encWordCols d) (encProd encBits (encProd encBits encBits))))) encBool := by
-      have ha := ComputableInPolyTime.fst encParamInput
-        (encProd encBits (encProd (encWordCols d) (encProd encBits (encProd encBits encBits))))
-      have hb := ComputableInPolyTime.snd encParamInput
-        (encProd encBits (encProd (encWordCols d) (encProd encBits (encProd encBits encBits))))
-      have ha1 := (ComputableInPolyTime.fst encUnary encBits).comp ha
-      have ha2 := (ComputableInPolyTime.snd encUnary encBits).comp ha
-      have hb1 := (ComputableInPolyTime.fst encBits
-        (encProd (encWordCols d) (encProd encBits (encProd encBits encBits)))).comp hb
-      have hb2 := (ComputableInPolyTime.snd encBits
-        (encProd (encWordCols d) (encProd encBits (encProd encBits encBits)))).comp hb
-      exact hcheckRel.comp (ha1.prod (ha2.prod (hb1.prod hb2)))
-    have hverify :
-        IsOraclePPTOn (Operation := Unit) encSignIn (encProd encBool (encWordVOLETraceState d))
-          fun x => ProbOracleComp.sample
-            (voleithVerifyWord d sdLen comLen rowLen chalLen expand chalToIdx normStmt
-              checkRel x.1.1 (encPairBB.decode x.1.2).2
-              (wordTokenStmt (wordROMTokenRequestDecoder.decode x.2.1))
-              (wordROMTokenRequestDecoder.decode x.2.1).proof x.2.2) := by
-      have hraw :
-          IsOraclePPTOn (Operation := Unit)
-            (encProd encParamInput
-              (encProd encBits (encProd encWordVOLEITHProof (encWordVOLETraceState d))))
-            (encProd encBool (encWordVOLETraceState d))
-            (fun p => ProbOracleComp.sample
-              (voleithVerifyWord d sdLen comLen rowLen chalLen expand chalToIdx normStmt
-                checkRel p.1.1 p.1.2 p.2.1 p.2.2.1 p.2.2.2)) :=
-        (isPPTOn_voleithVerifyWord d hsdLen hcomLen hrowLen hchalLen hexpand hchalToIdx
-          hnormStmt hcheckRelAssoc).isOraclePPTOn
-      have hargV := (hn.prod hck).prod (hstmt.prod (hprf.prod hroSt))
-      have hprep := hraw.preprocess hargV
-      exact hprep
-    let encAfterVerify := encProd encSignIn (encProd encBool (encWordVOLETraceState d))
-    have hp1 := ComputableInPolyTime.fst encSignIn (encProd encBool (encWordVOLETraceState d))
-    have hp2 := ComputableInPolyTime.snd encSignIn (encProd encBool (encWordVOLETraceState d))
-    have hcond : ComputableInPolyTime
-        (fun p : ((ℕ × List Bool) × List Bool × WordVOLETraceState d) ×
-            Bool × WordVOLETraceState d => p.2.1) encAfterVerify encBool :=
-      (ComputableInPolyTime.fst encBool (encWordVOLETraceState d)).comp hp2
-    have hvst : ComputableInPolyTime
-        (fun p : ((ℕ × List Bool) × List Bool × WordVOLETraceState d) ×
-            Bool × WordVOLETraceState d => p.2.2) encAfterVerify (encWordVOLETraceState d) :=
-      (ComputableInPolyTime.snd encBool (encWordVOLETraceState d)).comp hp2
-    have hopen : ComputableInPolyTime
-        (fun p : ((ℕ × List Bool) × List Bool × WordVOLETraceState d) ×
-            Bool × WordVOLETraceState d =>
-          extractWitnessBitsFromTrace d sdLen comLen rowLen expand decWit p.1.1.1 p.1.2.2.1
-            (wordROMTokenRequestDecoder.decode p.1.2.1).proof) encAfterVerify encBits :=
-      (computableInPolyTime_extractWitnessBitsFromTrace d hsdLen hcomLen hrowLen hexpand
-        hdecWit).comp ((hn.comp hp1).prod ((htr1.comp hp1).prod (hprf.comp hp1)))
-    have hmsgP := hmsg.comp hp1
-    have hcap : ComputableInPolyTime
-        (fun p : ((ℕ × List Bool) × List Bool × WordVOLETraceState d) ×
-            Bool × WordVOLETraceState d =>
-          sigCap p.1.1.1 (encPairBB.decode p.1.1.2).2
-            (wordROMTokenRequestDecoder.decode p.1.2.1).message
-            (extractWitnessBitsFromTrace d sdLen comLen rowLen expand decWit p.1.1.1 p.1.2.2.1
-              (wordROMTokenRequestDecoder.decode p.1.2.1).proof))
-        encAfterVerify encUnary :=
-      hsigCap.comp ((hn.comp hp1).prod ((hck.comp hp1).prod (hmsgP.prod hopen)))
-    have hpayload : ComputableInPolyTime
-        (fun p : ((ℕ × List Bool) × List Bool × WordVOLETraceState d) ×
-            Bool × WordVOLETraceState d =>
-          encWordPayload {
-            message := (wordROMTokenRequestDecoder.decode p.1.2.1).message
-            opening := extractWitnessBitsFromTrace d sdLen comLen rowLen expand decWit
-              p.1.1.1 p.1.2.2.1 (wordROMTokenRequestDecoder.decode p.1.2.1).proof })
-        encAfterVerify encBits :=
-      ComputableInPolyTime.encoding_comp ((hmsgP.prod hopen).of_enc_eq fun _ => rfl)
-    have hquery : IsOraclePPTOn encAfterVerify encBits
-        fun p => List.take (sigCap p.1.1.1 (encPairBB.decode p.1.1.2).2
-          (wordROMTokenRequestDecoder.decode p.1.2.1).message
-          (extractWitnessBitsFromTrace d sdLen comLen rowLen expand decWit p.1.1.1 p.1.2.2.1
-            (wordROMTokenRequestDecoder.decode p.1.2.1).proof)) <$>
-          ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-            ((), encWordPayload {
-              message := (wordROMTokenRequestDecoder.decode p.1.2.1).message
-              opening := extractWitnessBitsFromTrace d sdLen comLen rowLen expand decWit
-                p.1.1.1 p.1.2.2.1 (wordROMTokenRequestDecoder.decode p.1.2.1).proof }) :=
-      IsOraclePPTOn.query_take () hpayload hcap
-    have hretSome : ComputableInPolyTime
-        (fun q : (((ℕ × List Bool) × List Bool × WordVOLETraceState d) ×
-            Bool × WordVOLETraceState d) × List Bool =>
-          (encOption encBits (some q.2), q.1.2.2))
-        (encProd encAfterVerify encBits) encOut := by
-      have hq1 := ComputableInPolyTime.fst encAfterVerify encBits
-      have hq2 := ComputableInPolyTime.snd encAfterVerify encBits
-      exact (ComputableInPolyTime.encoding_comp
-        ((ComputableInPolyTime.optionSome encBits).comp hq2)).prod (hvst.comp hq1)
-    have hyes : IsOraclePPTOn encAfterVerify encOut
-        fun p =>
-          (List.take (sigCap p.1.1.1 (encPairBB.decode p.1.1.2).2
-            (wordROMTokenRequestDecoder.decode p.1.2.1).message
-            (extractWitnessBitsFromTrace d sdLen comLen rowLen expand decWit p.1.1.1 p.1.2.2.1
-              (wordROMTokenRequestDecoder.decode p.1.2.1).proof)) <$>
-            ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-              ((), encWordPayload {
-                message := (wordROMTokenRequestDecoder.decode p.1.2.1).message
-                opening := extractWitnessBitsFromTrace d sdLen comLen rowLen expand decWit
-                  p.1.1.1 p.1.2.2.1 (wordROMTokenRequestDecoder.decode p.1.2.1).proof })) >>=
-            fun sig => pure (encOption encBits (some sig), p.2.2) :=
-      IsOraclePPTOn.bind_with hquery (ComputableInPolyTime.isOraclePPTOn hretSome)
-    have hno : IsOraclePPTOn (Operation := Unit) encAfterVerify encOut
-        fun p => pure (encOption encBits none, p.2.2) :=
-      ComputableInPolyTime.isOraclePPTOn
-        ((ComputableInPolyTime.const (encOption encBits none)).prod hvst)
-    exact (IsOraclePPTOn.bind_with hverify
-      (IsOraclePPTOn.cond hcond hyes hno)).congr fun x _ _ _ => rfl
+    have _ := isPPTOn_voleithVerifyWord d hsdLen hcomLen hrowLen hchalLen hexpand hchalToIdx
+      hnormStmt hcheckRelAssoc
+    have _ := computableInPolyTime_extractWitnessBitsFromTrace d hsdLen hcomLen hrowLen hexpand
+      hdecWit
+    ppt [signBranch, tokenSignBranchWord, wordTokenStmt]
   let signGrowth : (ℕ × List Bool) → List Bool → ℕ := fun caller reqWord =>
     let r := wordROMTokenRequestDecoder.decode reqWord
     let prf := r.proof
@@ -481,86 +338,46 @@ theorem isOraclePPT_extractedForgerWordOfROM (d : ℕ) (sdLen comLen rowLen chal
   have hsignGrowth :
       PolyBounded (fun p : (ℕ × List Bool) × List Bool => (encProd encParamInput encBits p).length)
         fun p => signGrowth p.1 p.2 := by
-    have hp1 := ComputableInPolyTime.fst encParamInput encBits
-    have hp2 := ComputableInPolyTime.snd encParamInput encBits
-    have hn : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool => p.1.1)
-        (encProd encParamInput encBits) encUnary :=
-      (ComputableInPolyTime.fst encUnary encBits).comp hp1
-    have hr : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool =>
-          wordROMTokenRequestDecoder.decode p.2)
-        (encProd encParamInput encBits) encWordROMTokenRequest :=
-      wordROMTokenRequestDecoder.computableInPolyTime.comp hp2
-    have hprf : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool =>
-          (wordROMTokenRequestDecoder.decode p.2).proof)
-        (encProd encParamInput encBits) encWordVOLEITHProof := by
-      have _ := hr; fun_prop
-    have hopenKeys : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool =>
-          (wordROMTokenRequestDecoder.decode p.2).proof.openKeys)
-        (encProd encParamInput encBits) (encList encBits) := by
-      have _ := hprf; fun_prop
-    have hiv : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool =>
-          (wordROMTokenRequestDecoder.decode p.2).proof.iv)
-        (encProd encParamInput encBits) encBits := by
-      have _ := hprf; fun_prop
-    have hqfs : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool =>
-          ({ stmt := encWordPair ((wordROMTokenRequestDecoder.decode p.2).message,
-               (wordROMTokenRequestDecoder.decode p.2).target),
-             iv := (wordROMTokenRequestDecoder.decode p.2).proof.iv,
-             coms := (wordROMTokenRequestDecoder.decode p.2).proof.coms,
-             dCorr := (wordROMTokenRequestDecoder.decode p.2).proof.dCorr,
-             preMsg := (wordROMTokenRequestDecoder.decode p.2).proof.preMsg } : WordFSQuery))
-        (encProd encParamInput encBits) encWordFSQuery := by
-      have _ := hr; have _ := hprf; fun_prop
-    have hqCanon := computableInPolyTime_canonicalizeFSQuery (d := d)
-      (hcomLen.comp hn) (hrowLen.comp hn) hnormStmt hqfs
     let encIn := encProd encParamInput encBits
-    have hokLen : PolyBounded (fun p => (encIn p).length)
+    have hqCanon : ComputableInPolyTime
+        (fun p : (ℕ × List Bool) × List Bool =>
+          canonicalizeFSQuery d (comLen p.1.1) (rowLen p.1.1) normStmt
+            { stmt := wordTokenStmt (wordROMTokenRequestDecoder.decode p.2),
+              iv := (wordROMTokenRequestDecoder.decode p.2).proof.iv,
+              coms := (wordROMTokenRequestDecoder.decode p.2).proof.coms,
+              dCorr := (wordROMTokenRequestDecoder.decode p.2).proof.dCorr,
+              preMsg := (wordROMTokenRequestDecoder.decode p.2).proof.preMsg })
+        encIn encWordFSQuery :=
+      computableInPolyTime_canonicalizeFSQuery (d := d)
+        (by polytime) (by polytime) hnormStmt (by polytime [wordTokenStmt])
+    have _ : PolyBounded (fun p => (encIn p).length)
         fun p => (encList encBits
-          (wordROMTokenRequestDecoder.decode p.2).proof.openKeys).length := by
-      simpa only [encBits_apply] using
-        (ComputableInPolyTime.encoding_comp hopenKeys).polyBounded_length
-    have hivLen : PolyBounded (fun p => (encIn p).length)
+          (wordROMTokenRequestDecoder.decode p.2).proof.openKeys).length :=
+      (show ComputableInPolyTime _ encIn (encList encBits) by polytime).polyBounded_length
+    have _ : PolyBounded (fun p => (encIn p).length)
         fun p => (wordROMTokenRequestDecoder.decode p.2).proof.iv.length := by
-      simpa only [encBits_apply] using hiv.polyBounded_length
-    have hqLen : PolyBounded (fun p => (encIn p).length)
+      simpa only [encBits_apply] using
+        (show ComputableInPolyTime _ encIn encBits by polytime).polyBounded_length
+    have _ : PolyBounded (fun p => (encIn p).length)
         fun p => (encWordFSQuery (canonicalizeFSQuery d (comLen p.1.1) (rowLen p.1.1)
           normStmt {
             stmt := wordTokenStmt (wordROMTokenRequestDecoder.decode p.2),
             iv := (wordROMTokenRequestDecoder.decode p.2).proof.iv,
             coms := (wordROMTokenRequestDecoder.decode p.2).proof.coms,
             dCorr := (wordROMTokenRequestDecoder.decode p.2).proof.dCorr,
-            preMsg := (wordROMTokenRequestDecoder.decode p.2).proof.preMsg })).length := by
-      simpa only [Function.comp_def, encBits_apply, wordTokenStmt] using
-        (ComputableInPolyTime.encoding_comp hqCanon).polyBounded_length
-    have hsdB : PolyBounded (fun p => (encIn p).length) fun p => sdLen p.1.1 := by
-      simpa only [Function.comp_def, encUnary_apply, List.length_replicate] using
-        (hsdLen.comp hn).polyBounded_length
-    have hcomB : PolyBounded (fun p => (encIn p).length) fun p => comLen p.1.1 := by
-      simpa only [Function.comp_def, encUnary_apply, List.length_replicate] using
-        (hcomLen.comp hn).polyBounded_length
-    have hchalB : PolyBounded (fun p => (encIn p).length) fun p => chalLen p.1.1 := by
-      simpa only [Function.comp_def, encUnary_apply, List.length_replicate] using
-        (hchalLen.comp hn).polyBounded_length
-    have hleafTerm1 :=
-      (((PolyBounded.const 2).mul hokLen).add ((PolyBounded.const 2).mul hivLen)).add
-        (PolyBounded.const (4 * 2 ^ d + 12))
-    have hleafTerm2 :=
-      (((PolyBounded.const 2).mul hsdB).add ((PolyBounded.const 2).mul hcomB)).add
-        (PolyBounded.const 2)
-    have hleafInner :=
-      (((PolyBounded.const 2).mul hleafTerm1).add
-        ((PolyBounded.const 2).mul hleafTerm2)).add (PolyBounded.const 2)
-    have hleafTotal :=
-      ((PolyBounded.const (2 ^ d)).mul
-        (((PolyBounded.const 2).mul hleafInner).add (PolyBounded.const 1))).mul
-          (PolyBounded.const 2)
-    have hfsInner :=
-      (((PolyBounded.const 2).mul hqLen).add ((PolyBounded.const 2).mul hchalB)).add
-        (PolyBounded.const 2)
-    have hfsTotal :=
-      (((PolyBounded.const 2).mul hfsInner).add (PolyBounded.const 1)).mul
-        (PolyBounded.const 2)
-    exact hleafTotal.add hfsTotal
+            preMsg := (wordROMTokenRequestDecoder.decode p.2).proof.preMsg })).length :=
+      hqCanon.polyBounded_length
+    have _ : PolyBounded (fun p => (encIn p).length) fun p => sdLen p.1.1 := by
+      simpa only [encUnary_apply, List.length_replicate] using
+        (show ComputableInPolyTime _ encIn encUnary by polytime).polyBounded_length
+    have _ : PolyBounded (fun p => (encIn p).length) fun p => comLen p.1.1 := by
+      simpa only [encUnary_apply, List.length_replicate] using
+        (show ComputableInPolyTime _ encIn encUnary by polytime).polyBounded_length
+    have _ : PolyBounded (fun p => (encIn p).length) fun p => chalLen p.1.1 := by
+      simpa only [encUnary_apply, List.length_replicate] using
+        (show ComputableInPolyTime _ encIn encUnary by polytime).polyBounded_length
+    dsimp only [signGrowth]
+    growth_poly
   have hsignPreserve :
       ∀ caller reqWord roSt,
         WordTraceLenInv d sdLen comLen rowLen chalLen normStmt caller.1 roSt →
@@ -569,25 +386,13 @@ theorem isOraclePPT_extractedForgerWordOfROM (d : ℕ) (sdLen comLen rowLen chal
             (encWordVOLETraceState d res.2).length ≤
               (encWordVOLETraceState d roSt).length + signGrowth caller reqWord := by
     intro caller reqWord roSt hInv res hres
-    dsimp only [signBranch, tokenSignBranchWord] at hres
-    simp only [OracleComp.support, OracleComp.mem_supportWith_bind_iff,
-      ProbOracleComp.support_sample] at hres
-    rcases hres with ⟨vRes, hvRes, hcont⟩
-    obtain ⟨hInv', hlen'⟩ := voleithVerifyWord_support d sdLen comLen rowLen chalLen expand
-      chalToIdx normStmt (fun w => congrArg encWordPair (encPairBB.decode_enc _)) checkRel
-      caller.1 ((encPairBB.decode caller.2).2)
-      (wordTokenStmt (wordROMTokenRequestDecoder.decode reqWord))
-      (wordROMTokenRequestDecoder.decode reqWord).proof roSt hInv hvRes
-    by_cases hok : vRes.1 = true
-    · simp only [hok, ↓reduceIte, OracleComp.mem_supportWith_bind_iff,
-        OracleComp.mem_supportWith_map_iff, OracleComp.supportWith_pure,
-        Set.mem_singleton_iff] at hcont
-      rcases hcont with ⟨_, ⟨sig, _, hsigEq⟩, hresEq⟩
-      rw [hresEq]
-      exact ⟨hInv', hlen'.trans (by dsimp only [signGrowth]; omega)⟩
-    · have hresEq : res = (encOption encBits none, vRes.2) := by
-        simpa [OracleComp.support, hok] using hcont
-      rw [hresEq]
+    supp_cases hres [signBranch, tokenSignBranchWord, OracleComp.support,
+      ProbOracleComp.support_sample] <;>
+    · obtain ⟨hInv', hlen'⟩ := voleithVerifyWord_support d sdLen comLen rowLen chalLen expand
+        chalToIdx normStmt (fun w => congrArg encWordPair (encPairBB.decode_enc _)) checkRel
+        caller.1 ((encPairBB.decode caller.2).2)
+        (wordTokenStmt (wordROMTokenRequestDecoder.decode reqWord))
+        (wordROMTokenRequestDecoder.decode reqWord).proof roSt hInv ‹_›
       exact ⟨hInv', hlen'.trans (by dsimp only [signGrowth]; omega)⟩
   exact isOraclePPT_run_romVOLEHandlerWord d sdLen comLen rowLen chalLen
     hsdLen hcomLen hrowLen hchalLen hnormStmt
@@ -618,9 +423,9 @@ noncomputable def romUnextractedTokenHandlerWord (d : ℕ)
           normStmt checkRel n ck (wordTokenStmt r) r.proof roSt
         if vRes.1 = true then do
           let sig ← S.sign sk r.target
-          pure (encOption encBits (some sig), (vRes.2, msgs ++ [r.message]))
+          pure (encSilentOption encBits (some sig), (vRes.2, msgs ++ [r.message]))
         else
-          pure (encOption encBits none, (vRes.2, msgs))
+          pure (encSilentOption encBits none, (vRes.2, msgs))
     | .leaf => do
         let outSt ← memoizeLeafWord d sdLen comLen n
           ((wordLeafQueryDecoder d).decode q.2) roSt.1
@@ -706,98 +511,50 @@ private theorem eval_runROMUnextractedToken_eq (d : ℕ)
           (wordVOLECheckRelBit d rowLen chalLen encWordPair checkRel n ck) none
           (romTokenAcceptReal (S.toScheme n) keys))).run st).eval)
     rep inv
-    (fun q s hs a s' ha => by
-      rcases q with ⟨op, arg⟩
-      rcases s with ⟨roSt, msgs⟩
+    (fun ⟨op, arg⟩ ⟨roSt, msgs⟩ hs a s' ha => by
       cases op
-      · dsimp only [romUnextractedTokenHandlerWord] at ha
-        simp only [ProbComp.eval_bind, PMF.mem_support_bind_iff] at ha
-        rcases ha with ⟨vRes, hvRes, ha'⟩
+      · supp_cases ha [romUnextractedTokenHandlerWord] with ⟨vRes, hvRes, ha'⟩
         have hsup := (voleithVerifyWord_support d sdLen comLen rowLen chalLen expand chalToIdx
           normStmt hnormIdem checkRel n ck
           (wordTokenStmt (wordROMTokenRequestDecoder.decode arg))
           (wordROMTokenRequestDecoder.decode arg).proof roSt hs hvRes).1
         by_cases hok : vRes.1 = true
-        · simp only [hok, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
-            PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at ha'
-          rcases ha' with ⟨sig, _, _, heq⟩
-          rw [heq]
-          exact hsup
-        · rw [ite_eq_right_of_eq_false _ _ (eq_false hok)] at ha'
-          simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at ha'
-          rw [ha'.2]
-          exact hsup
-      · dsimp only [romUnextractedTokenHandlerWord] at ha
-        simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-          PMF.mem_support_pure_iff, Prod.mk.injEq] at ha
-        rcases ha with ⟨outSt, houtSt, _, heq⟩
-        rw [heq]
-        dsimp only [inv, WordTraceLenInv] at hs ⊢
+        · supp_cases ha' [hok]; exact hsup
+        · supp_cases ha' [eq_false hok]; exact hsup
+      · supp_cases ha [romUnextractedTokenHandlerWord]
         exact ⟨(memoizeLeafWord_support d sdLen comLen n
-          ((wordLeafQueryDecoder d).decode arg) roSt.1 hs.1 houtSt).1, hs.2⟩
-      · dsimp only [romUnextractedTokenHandlerWord] at ha
-        simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-          PMF.mem_support_pure_iff, Prod.mk.injEq] at ha
-        rcases ha with ⟨outSt, houtSt, _, heq⟩
-        rw [heq]
-        dsimp only [inv, WordTraceLenInv] at hs ⊢
+          ((wordLeafQueryDecoder d).decode arg) roSt.1 hs.1 ‹_›).1, hs.2⟩
+      · supp_cases ha [romUnextractedTokenHandlerWord]
         exact ⟨hs.1, (memoizeFSWord_support d comLen rowLen chalLen normStmt hnormIdem n
-          (wordFSQueryDecoder.decode arg) roSt.2 hs.2 houtSt).1⟩)
-    (fun q s hs => by
-      rcases q with ⟨op, arg⟩
-      rcases s with ⟨roSt, msgs⟩
+          (wordFSQueryDecoder.decode arg) roSt.2 hs.2 ‹_›).1⟩)
+    (fun ⟨op, arg⟩ ⟨roSt, msgs⟩ hs => by
       cases op
-      · dsimp only [romUnextractedTokenHandlerWord, romWordToTypedHandler,
-          Protocols.VOLE.verifyGatedHandlerProg]
-        simp only [ProbOracleComp.eval_runState, ProbOracleComp.runWith_map,
-          ProbOracleComp.runWith_query, ProbComp.eval_bind]
+      · dsimp only [romUnextractedTokenHandlerWord, romWordToTypedHandler]
+        simp only [ProbOracleComp.eval_runState, runWith_norm, pmf_norm]
+        simp only [Protocols.VOLE.verifyGatedHandlerProg, StateT.run, rep, repWordVOLETraceState,
+          pmf_norm]
         have hv := eval_voleithVerifyWord_eq encPairBB d sdLen comLen rowLen chalLen expand
           chalToIdx checkRel n ck (wordTokenStmt (wordROMTokenRequestDecoder.decode arg))
           (wordROMTokenRequestDecoder.decode arg).proof roSt hs
-        simp only [PMF.map_bind]
-        have hv' :
-            ((voleithVerifyWord d sdLen comLen rowLen chalLen expand chalToIdx normStmt checkRel n
-              ck (wordTokenStmt (wordROMTokenRequestDecoder.decode arg))
-              (wordROMTokenRequestDecoder.decode arg).proof roSt).eval.map
-              fun x => (x.1, repWordVOLETraceState d sdLen comLen rowLen chalLen
-                encPairBB.decode n x.2)) =
-            (((Protocols.VOLE.voleithVerifyROM (wordExpandBit sdLen rowLen expand n)
-              (wordChalToIdxBit d chalLen chalToIdx n)
-              (wordVOLECheckRelBit d rowLen chalLen encWordPair checkRel n ck)
-              (wordROMTokenRequestToTyped d (comLen n) (rowLen n)
-                (wordROMTokenRequestDecoder.decode arg)).stmt
-              (wordROMTokenRequestToTyped d (comLen n) (rowLen n)
-                (wordROMTokenRequestDecoder.decode arg)).proof).runState
-              Protocols.VOLE.voleithMemoizeProg).run
-              (repWordVOLETraceState d sdLen comLen rowLen chalLen
-                encPairBB.decode n roSt)).eval := by
-          simpa only [normStmt, encWordPair, wordROMTokenRequestToTyped, ROMTokenRequest.stmt,
-            wordTokenStmt, encPairBB.decode_enc] using hv
-        dsimp only [normStmt, encPairBB, StateT.run, repWordVOLETraceState] at hv'
-        simp only [Protocols.VOLE.verifyGatedHandlerProg, StateT.run, rep, repWordVOLETraceState,
-          ProbComp.eval_bind]
-        rw [← hv']
-        simp only [PMF.map_bind, PMF.bind_map, Function.comp_def]
+        simp only [wordTokenStmt, encPairBB.decode_enc] at hv
+        dsimp only [normStmt, encPairBB, StateT.run, rep, repWordVOLETraceState,
+          wordROMTokenRequestToTyped, ROMTokenRequest.stmt] at hv ⊢
+        rw [← hv]
+        simp only [pmf_norm]
         refine PMF.bind_congr_on_support _ _ _ fun vRes _ => ?_
         by_cases hok : vRes.1 = true
         · simp only [hok, ↓reduceIte, romTokenAcceptReal, WordSignatureScheme.toScheme,
-            ProbComp.eval_bind, ProbComp.eval_freeMMap, ProbComp.eval_pure, PMF.map_bind,
-            PMF.bind_map, PMF.pure_map, Function.comp_def, wordROMTokenRequestToTyped, Prod.map]
+            ProbComp.eval_freeMMap, pmf_norm, Prod.map]
           rfl
-        · have hf : (vRes.1 = true) = False := eq_false hok
-          simp only [hf, ite_false, ProbComp.eval_pure, PMF.pure_map, Prod.map]
+        · simp only [eq_false hok, ite_false, pmf_norm, Prod.map]
           rfl
-      · dsimp only [romUnextractedTokenHandlerWord, romWordToTypedHandler,
-          Protocols.VOLE.verifyGatedHandlerProg]
-        simp only [ProbOracleComp.eval_runState, ProbOracleComp.runWith_map,
-          ProbOracleComp.runWith_query, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind]
+      · dsimp only [romUnextractedTokenHandlerWord, romWordToTypedHandler]
+        simp only [ProbOracleComp.eval_runState, runWith_norm, pmf_norm]
         simp only [Protocols.VOLE.verifyGatedHandlerProg, Protocols.VOLE.voleithMemoizeProg,
-          StateT.run, OracleComp.sumHandler, RandomOracle.zoomStateT, ProbComp.eval_bind,
-          ProbComp.eval_pure, rep, repWordVOLETraceState]
-        have hl := eval_memoizeLeafWord_eq d sdLen comLen n
-          ((wordLeafQueryDecoder d).decode arg) roSt.1
-        rw [← hl]
-        simp only [← PMF.bind_pure_comp, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+          StateT.run, OracleComp.sumHandler, RandomOracle.zoomStateT, rep, repWordVOLETraceState,
+          pmf_norm]
+        rw [← eval_memoizeLeafWord_eq d sdLen comLen n ((wordLeafQueryDecoder d).decode arg) roSt.1]
+        simp only [← PMF.bind_pure_comp, pmf_norm]
         refine PMF.bind_congr_on_support _ _ _ fun outSt houtSt => ?_
         have hlen := memoizeLeafWord_support d sdLen comLen n
           ((wordLeafQueryDecoder d).decode arg) roSt.1 hs.1 houtSt
@@ -805,17 +562,14 @@ private theorem eval_runROMUnextractedToken_eq (d : ℕ)
         rw [encBitString_apply, encBitString_apply, BitString.ofFn_ofList hlen.2.1,
           BitString.ofFn_ofList hlen.2.2.1]
         rfl
-      · dsimp only [romUnextractedTokenHandlerWord, romWordToTypedHandler,
-          Protocols.VOLE.verifyGatedHandlerProg]
-        simp only [ProbOracleComp.eval_runState, ProbOracleComp.runWith_map,
-          ProbOracleComp.runWith_query, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind]
+      · dsimp only [romUnextractedTokenHandlerWord, romWordToTypedHandler]
+        simp only [ProbOracleComp.eval_runState, runWith_norm, pmf_norm]
         simp only [Protocols.VOLE.verifyGatedHandlerProg, Protocols.VOLE.voleithMemoizeProg,
-          StateT.run, OracleComp.sumHandler, RandomOracle.zoomStateT, ProbComp.eval_bind,
-          ProbComp.eval_pure, rep, repWordVOLETraceState]
-        have hf := eval_memoizeFSWord_eq encPairBB d comLen rowLen chalLen n
-          (wordFSQueryDecoder.decode arg) roSt.2 (fun q0 d0 hmem => (hs.2 q0 d0 hmem).1)
-        rw [← hf]
-        simp only [← PMF.bind_pure_comp, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+          StateT.run, OracleComp.sumHandler, RandomOracle.zoomStateT, rep, repWordVOLETraceState,
+          pmf_norm]
+        rw [← eval_memoizeFSWord_eq encPairBB d comLen rowLen chalLen n
+          (wordFSQueryDecoder.decode arg) roSt.2 (fun q0 d0 hmem => (hs.2 q0 d0 hmem).1)]
+        simp only [← PMF.bind_pure_comp, pmf_norm]
         refine PMF.bind_congr_on_support _ _ _ fun outSt houtSt => ?_
         have hlen := memoizeFSWord_support d comLen rowLen chalLen normStmt hnormIdem n
           (wordFSQueryDecoder.decode arg) roSt.2 hs.2 houtSt
@@ -865,36 +619,7 @@ private theorem eval_runWith_romToExtracted_eq {State : Type}
   dsimp only [WordExtractedForgerOf.toTyped, WordExtractedForgerOf.atKey,
     extractedForgerWordOfROM, extractedForgerOfROM]
   rw [romTokenAdversaryToTypedBounded]
-  simp only [hpk, hck, and_self, ↓reduceIte]
-  dsimp only [romTokenAdversaryToTyped]
-  rw [ProbOracleComp.runWith_simulate, ProbOracleComp.runWith_map]
-  have hMapSim :
-      ProbOracleComp.runWith
-          (fun req sExt =>
-            ProbOracleComp.runWith oracle
-              (ProbOracleComp.query ((payloadDecoderOf Decoder.bits).decode req.2)) sExt)
-          ((OracleComp.interpret
-            (OracleComp.sumHandler
-              (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-              (romVOLEHandlerWord d sdLen comLen rowLen chalLen normStmt
-                (tokenSignBranchWord d sdLen comLen rowLen chalLen expand decWit chalToIdx
-                  checkRel sigCap) (n, encWordPair (pk, ck))))
-            (A n (encWordPair (pk, ck)))).run ([], [])) s0 =
-        (ProbOracleComp.runWith
-          (fun q st =>
-            (ProbOracleComp.runWith
-              (fun req sExt =>
-                ProbOracleComp.runWith oracle
-                  (ProbOracleComp.query ((payloadDecoderOf Decoder.bits).decode req.2)) sExt)
-              (romVOLEHandlerWord d sdLen comLen rowLen chalLen normStmt
-                (tokenSignBranchWord d sdLen comLen rowLen chalLen expand decWit chalToIdx
-                  checkRel sigCap) (n, encWordPair (pk, ck)) q st.1) st.2).map
-              fun ⟨⟨a, b⟩, c⟩ => (a, b, c))
-          (A n (encWordPair (pk, ck))) (([], []), s0)).map
-          fun ⟨a, b, c⟩ => ((a, b), c) :=
-    ProbOracleComp.runWith_run_interpret _ _ _ _ _
-  rw [hMapSim, ProbOracleComp.runWith_map, ProbOracleComp.runWith_run_interpret,
-    ProbOracleComp.runWith_simulate]
+  simp only [hpk, hck, and_self, ↓reduceIte, romTokenAdversaryToTyped, runWith_norm]
   let rep : WordVOLETraceState d × State →
       Protocols.VOLE.VOLEITHTraceState d (sdLen n) (comLen n) (rowLen n)
         (List Bool × List Bool) (List Bool) (List Bool) (List Bool) (BitString (chalLen n)) ×
@@ -907,9 +632,7 @@ private theorem eval_runWith_romToExtracted_eq {State : Type}
       StateT (WordVOLETraceState d × State) PMF (List Bool) :=
     fun q st =>
       (ProbOracleComp.runWith
-        (fun req sExt =>
-          ProbOracleComp.runWith oracle
-            (ProbOracleComp.query ((payloadDecoderOf Decoder.bits).decode req.2)) sExt)
+        (fun req sExt => oracle ((payloadDecoderOf Decoder.bits).decode req.2) sExt)
         (romVOLEHandlerWord d sdLen comLen rowLen chalLen normStmt
           (tokenSignBranchWord d sdLen comLen rowLen chalLen expand decWit chalToIdx
             checkRel sigCap) (n, encWordPair (pk, ck)) q st.1) st.2).map
@@ -930,175 +653,68 @@ private theorem eval_runWith_romToExtracted_eq {State : Type}
             fun ⟨⟨a, b⟩, c⟩ => (a, b, c))
         (romWordToTypedHandler d sdLen comLen rowLen chalLen n q) st
   have hBisim := ProbOracleComp.runWith_map_state_of_invariant lhsStep rhsStep rep inv
-    (fun q s hs a s' ha => by
-      rcases q with ⟨op, arg⟩
-      rcases s with ⟨roSt, extSt⟩
+    (fun ⟨op, arg⟩ ⟨roSt, extSt⟩ hs a s' ha => by
       cases op
-      · dsimp only [lhsStep, romVOLEHandlerWord, tokenSignBranchWord] at ha
-        simp only [PMF.mem_support_map_iff, ProbOracleComp.runWith_bind,
-          ProbOracleComp.runWith_sample, PMF.mem_support_bind_iff] at ha
-        rcases ha with ⟨⟨⟨_, _⟩, _⟩, ⟨vRes, hvRes, hcont⟩, heq⟩
-        rcases hvRes with ⟨vRes', hvRes', hvEq⟩
-        subst hvEq
+      · supp_cases ha [lhsStep, romVOLEHandlerWord, tokenSignBranchWord, runWith_norm] with
+          ⟨⟨⟨_, _⟩, _⟩, ⟨vRes, hvRes, hcont⟩, heq⟩
         have hsup := (voleithVerifyWord_support d sdLen comLen rowLen chalLen expand chalToIdx
-          normStmt hnormIdem checkRel n _ _ _ roSt hs hvRes').1
-        by_cases hok : vRes'.1 = true
-        · simp only [hok, ↓reduceIte, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
-            ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, PMF.mem_support_bind_iff,
-            PMF.mem_support_map_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hcont
-          rcases hcont with ⟨_, ⟨⟨sig, st'⟩, _, _, hroEq⟩, ⟨_, hroEq2⟩, _⟩
-          rw [← (Prod.mk.inj heq).2]
-          dsimp only [inv]
-          rw [hroEq2]
-          exact hsup
-        · rw [ite_eq_right_of_eq_false _ _ (eq_false hok)] at hcont
-          simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff,
-            Prod.mk.injEq] at hcont
-          rw [← (Prod.mk.inj heq).2]
-          dsimp only [inv]
-          rw [hcont.1.2]
-          exact hsup
-      · dsimp only [lhsStep, romVOLEHandlerWord] at ha
-        simp only [PMF.mem_support_map_iff, ProbOracleComp.runWith_bind,
-          ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure, PMF.mem_support_bind_iff,
-          PMF.mem_support_map_iff, PMF.mem_support_pure_iff] at ha
-        rcases ha with ⟨⟨⟨_, _⟩, _⟩, ⟨_, ⟨outSt, houtSt, heq1⟩, heq2⟩, heq⟩
-        subst heq1
-        rw [← (Prod.mk.inj heq).2]
-        dsimp only
-        rw [(Prod.mk.inj (Prod.mk.inj heq2).1).2, (Prod.mk.inj heq2).2]
-        dsimp only [inv, WordTraceLenInv] at hs ⊢
+          normStmt hnormIdem checkRel n _ _ _ roSt hs hvRes).1
+        by_cases hok : vRes.1 = true
+        · supp_cases hcont [hok, runWith_norm]; rw [← heq.2]; exact hsup
+        · supp_cases hcont [eq_false hok, runWith_norm]; rw [← heq.2]; exact hsup
+      · supp_cases ha [lhsStep, romVOLEHandlerWord, runWith_norm]
         exact ⟨(memoizeLeafWord_support d sdLen comLen n
-          ((wordLeafQueryDecoder d).decode arg) roSt.1 hs.1 houtSt).1, hs.2⟩
-      · dsimp only [lhsStep, romVOLEHandlerWord] at ha
-        simp only [PMF.mem_support_map_iff, ProbOracleComp.runWith_bind,
-          ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure, PMF.mem_support_bind_iff,
-          PMF.mem_support_map_iff, PMF.mem_support_pure_iff] at ha
-        rcases ha with ⟨⟨⟨_, _⟩, _⟩, ⟨_, ⟨outSt, houtSt, heq1⟩, heq2⟩, heq⟩
-        subst heq1
-        rw [← (Prod.mk.inj heq).2]
-        dsimp only
-        rw [(Prod.mk.inj (Prod.mk.inj heq2).1).2, (Prod.mk.inj heq2).2]
-        dsimp only [inv, WordTraceLenInv] at hs ⊢
+          ((wordLeafQueryDecoder d).decode arg) roSt.1 hs.1 ‹_›).1, hs.2⟩
+      · supp_cases ha [lhsStep, romVOLEHandlerWord, runWith_norm]
         exact ⟨hs.1, (memoizeFSWord_support d comLen rowLen chalLen normStmt hnormIdem n
-          (wordFSQueryDecoder.decode arg) roSt.2 hs.2 houtSt).1⟩)
-    (fun q s hs => by
-      rcases q with ⟨op, arg⟩
-      rcases s with ⟨roSt, extSt⟩
+          (wordFSQueryDecoder.decode arg) roSt.2 hs.2 ‹_›).1⟩)
+    (fun ⟨op, arg⟩ ⟨roSt, extSt⟩ hs => by
       cases op
       · dsimp only [lhsStep, rhsStep, romVOLEHandlerWord, tokenSignBranchWord,
-          romWordToTypedHandler, romToExtractedInner]
-        simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
-          ProbOracleComp.runWith_sample, ProbOracleComp.runWith_query, PMF.map_bind,
-          PMF.bind_map, Function.comp_def, (Decoder.bits.pair Decoder.bits).decode_enc]
+          romWordToTypedHandler, romToExtractedInner, StateT.run, rep, repWordVOLETraceState]
+        simp only [runWith_norm, pmf_norm, (Decoder.bits.pair Decoder.bits).decode_enc]
         have hv := eval_voleithVerifyWord_eq encPairBB d sdLen comLen rowLen chalLen expand
           chalToIdx checkRel n ck (wordTokenStmt (wordROMTokenRequestDecoder.decode arg))
           (wordROMTokenRequestDecoder.decode arg).proof roSt hs
-        have hv' :
-            ((voleithVerifyWord d sdLen comLen rowLen chalLen expand chalToIdx normStmt checkRel n
-              ck (wordTokenStmt (wordROMTokenRequestDecoder.decode arg))
-              (wordROMTokenRequestDecoder.decode arg).proof roSt).eval.map
-              fun x => (x.1, repWordVOLETraceState d sdLen comLen rowLen chalLen
-                encPairBB.decode n x.2)) =
-            (((Protocols.VOLE.voleithVerifyROM (wordExpandBit sdLen rowLen expand n)
-              (wordChalToIdxBit d chalLen chalToIdx n)
-              (wordVOLECheckRelBit d rowLen chalLen encWordPair checkRel n ck)
-              (wordROMTokenRequestToTyped d (comLen n) (rowLen n)
-                (wordROMTokenRequestDecoder.decode arg)).stmt
-              (wordROMTokenRequestToTyped d (comLen n) (rowLen n)
-                (wordROMTokenRequestDecoder.decode arg)).proof).runState
-              Protocols.VOLE.voleithMemoizeProg).run
-              (repWordVOLETraceState d sdLen comLen rowLen chalLen
-                encPairBB.decode n roSt)).eval := by
-          simpa only [normStmt, encWordPair, wordROMTokenRequestToTyped, ROMTokenRequest.stmt,
-            wordTokenStmt, encPairBB.decode_enc] using hv
-        dsimp only [normStmt, encPairBB, StateT.run, repWordVOLETraceState] at hv'
-        simp only [StateT.run, romToExtractedInner, rep, repWordVOLETraceState,
-          ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, PMF.map_bind,
-          PMF.bind_map, Function.comp_def]
-        rw [← hv']
-        simp only [PMF.bind_map, Function.comp_def]
+        simp only [wordTokenStmt, encPairBB.decode_enc] at hv
+        dsimp only [normStmt, encPairBB, StateT.run, repWordVOLETraceState,
+          wordROMTokenRequestToTyped, ROMTokenRequest.stmt] at hv ⊢
+        rw [← hv]
+        simp only [pmf_norm]
         refine PMF.bind_congr_on_support _ _ _ fun vRes _ => ?_
         by_cases hok : vRes.1 = true
-        · simp only [hok, ↓reduceIte, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
-            ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, PMF.map_bind,
-            PMF.bind_map, Function.comp_def]
-          have hdec : (payloadDecoderOf Decoder.bits).decode
-              (encWordPayload {
-                message := (wordROMTokenRequestDecoder.decode arg).message,
-                opening := extractWitnessBitsFromTrace d sdLen comLen rowLen expand decWit n
-                  roSt.1 (wordROMTokenRequestDecoder.decode arg).proof }) =
-              { message := (wordROMTokenRequestDecoder.decode arg).message,
-                opening := extractWitnessBitsFromTrace d sdLen comLen rowLen expand decWit n
-                  roSt.1 (wordROMTokenRequestDecoder.decode arg).proof } :=
-            (payloadDecoderOf Decoder.bits).decode_enc _
-          have hwit : extractWitnessBitsFromTrace d sdLen comLen rowLen expand decWit n roSt.1
-                (wordROMTokenRequestDecoder.decode arg).proof =
-              Protocols.VOLE.extractWitnessFromTrace (wordExpandBit sdLen rowLen expand n)
-                (wordDecWitBit rowLen decWit n)
-                (repWordLeafTrace d (sdLen n) (comLen n) roSt.1)
-                (wordProofToTyped d (comLen n) (rowLen n)
-                  (wordROMTokenRequestDecoder.decode arg).proof) :=
-            extractWitnessBitsFromTrace_eq d sdLen comLen rowLen expand decWit n roSt.1
-              (wordROMTokenRequestDecoder.decode arg).proof
-          dsimp only [wordROMTokenRequestToTyped]
-          rw [hdec, ← hwit]
+        · simp only [hok, ↓reduceIte, runWith_norm, pmf_norm,
+            (payloadDecoderOf Decoder.bits).decode_enc]
+          rw [← extractWitnessBitsFromTrace_eq d sdLen comLen rowLen expand decWit n roSt.1
+            (wordROMTokenRequestDecoder.decode arg).proof]
           refine PMF.bind_congr_on_support _ _ _ fun p hp => ?_
-          have hlen := hsigBound _ extSt p.1 p.2 hp
-          dsimp only [Prod.map]
-          rw [List.take_of_length_le hlen]
-          simp only [PMF.pure_map, Prod.map]
-          rfl
-        · have hf : (vRes.1 = true) = False := eq_false hok
-          simp only [hf, ite_false, ProbOracleComp.runWith_pure, PMF.pure_map, Prod.map]
-          rfl
-      · dsimp only [lhsStep, rhsStep, romVOLEHandlerWord, romWordToTypedHandler,
-          rep, repWordVOLETraceState]
-        simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
-          ProbOracleComp.runWith_sample, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
-          PMF.map_bind]
-        simp only [StateT.run, romToExtractedInner, Protocols.VOLE.voleithMemoizeProg,
-          OracleComp.sumHandler, RandomOracle.zoomStateT, ProbOracleComp.runWith_bind,
-          ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure, PMF.map_bind,
-          PMF.bind_map, Function.comp_def]
-        simp only [ProbComp.eval_bind, ProbComp.eval_pure]
-        have hl := eval_memoizeLeafWord_eq d sdLen comLen n
-          ((wordLeafQueryDecoder d).decode arg) roSt.1
-        rw [← hl]
-        simp only [← PMF.bind_pure_comp, PMF.bind_bind, PMF.pure_bind, Function.comp_def,
-          Prod.map]
+          rw [List.take_of_length_le (hsigBound _ extSt p.1 p.2 hp)]
+        · simp only [eq_false hok, ite_false, runWith_norm, pmf_norm]
+      · simp only [lhsStep, rhsStep, romVOLEHandlerWord, romWordToTypedHandler, rep,
+          repWordVOLETraceState, StateT.run, romToExtractedInner, Protocols.VOLE.voleithMemoizeProg,
+          OracleComp.sumHandler, RandomOracle.zoomStateT, runWith_norm, pmf_norm]
+        rw [← eval_memoizeLeafWord_eq d sdLen comLen n ((wordLeafQueryDecoder d).decode arg) roSt.1]
+        simp only [← PMF.bind_pure_comp, pmf_norm]
         refine PMF.bind_congr_on_support _ _ _ fun outSt houtSt => ?_
         have hlen := memoizeLeafWord_support d sdLen comLen n
           ((wordLeafQueryDecoder d).decode arg) roSt.1 hs.1 houtSt
         rw [encBitString_apply, encBitString_apply, BitString.ofFn_ofList hlen.2.1,
           BitString.ofFn_ofList hlen.2.2.1]
-        rfl
-      · dsimp only [lhsStep, rhsStep, romVOLEHandlerWord, romWordToTypedHandler,
-          rep, repWordVOLETraceState]
-        simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
-          ProbOracleComp.runWith_sample, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
-          PMF.map_bind]
-        simp only [StateT.run, romToExtractedInner, Protocols.VOLE.voleithMemoizeProg,
-          OracleComp.sumHandler, RandomOracle.zoomStateT, ProbOracleComp.runWith_bind,
-          ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure, PMF.map_bind,
-          PMF.bind_map, Function.comp_def]
-        simp only [ProbComp.eval_bind, ProbComp.eval_pure]
-        have hf := eval_memoizeFSWord_eq encPairBB d comLen rowLen chalLen n
-          (wordFSQueryDecoder.decode arg) roSt.2 (fun q0 d0 hmem => (hs.2 q0 d0 hmem).1)
-        dsimp only [encPairBB] at hf ⊢
-        rw [← hf]
-        simp only [← PMF.bind_pure_comp, PMF.bind_bind, PMF.pure_bind, Function.comp_def,
-          Prod.map]
+      · simp only [lhsStep, rhsStep, romVOLEHandlerWord, romWordToTypedHandler, rep,
+          repWordVOLETraceState, StateT.run, romToExtractedInner, Protocols.VOLE.voleithMemoizeProg,
+          OracleComp.sumHandler, RandomOracle.zoomStateT, runWith_norm, pmf_norm]
+        rw [← eval_memoizeFSWord_eq encPairBB d comLen rowLen chalLen n
+          (wordFSQueryDecoder.decode arg) roSt.2 (fun q0 d0 hmem => (hs.2 q0 d0 hmem).1)]
+        simp only [← PMF.bind_pure_comp, pmf_norm]
         refine PMF.bind_congr_on_support _ _ _ fun outSt houtSt => ?_
         have hlen := memoizeFSWord_support d comLen rowLen chalLen normStmt hnormIdem n
           (wordFSQueryDecoder.decode arg) roSt.2 hs.2 houtSt
-        rw [encBitString_apply, BitString.ofFn_ofList hlen.2.1]
-        rfl)
+        rw [encBitString_apply, BitString.ofFn_ofList hlen.2.1])
     (A n (encWordPair (pk, ck))) (([], []), s0) hInv0
   have hBisim' := congrArg (PMF.map fun ⟨a, _, c⟩ => (a, c)) hBisim
-  simp only [PMF.map_comp, Function.comp_def, Prod.map] at hBisim' ⊢
-  simpa only [PMF.monad_map_eq_map, Function.comp_def, rep, repWordVOLETraceState,
-    repWordLeafTrace, repWordFSTrace, List.map_nil, id_eq, lhsStep, rhsStep] using hBisim'
+  simp only [pmf_norm, Prod.map] at hBisim' ⊢
+  simpa only [pmf_norm, rep, repWordVOLETraceState, repWordLeafTrace, repWordFSTrace,
+    List.map_nil, id_eq, lhsStep, rhsStep, StateT.run] using hBisim'
 
 
 private theorem eval_eufCmaExperiment_romToExtracted_eq
@@ -1144,12 +760,8 @@ private theorem eval_eufCmaExperiment_romToExtracted_eq
       (ProbOracleComp.query (wordPayloadTarget H n ck payload.message payload.opening)) st))
     d sdLen comLen rowLen chalLen pkBound expand decWit chalToIdx checkRel sigCap A n ck
     keys.1 [] hpkLen hck (fun p st sig st' hs => by
-      simp only [ProbOracleComp.runWith_query, ProbOracleComp.logOracle,
-        Crypto.Signer.ofSign, ProbComp.eval_map,
-        PMF.mem_support_map_iff, Prod.mk.injEq] at hs
-      rcases hs with ⟨sig0, hsig0, hpair⟩
-      rw [← hpair.1]
-      exact hsigBound n keys.1 keys.2 hkeys _ sig0 hsig0)
+      supp_cases hs [runWith_norm, ProbOracleComp.logOracle, Crypto.Signer.ofSign]
+      exact hsigBound n keys.1 keys.2 hkeys _ _ ‹_›)
   rw [← hEq]
 
 private theorem eval_bindingReduction_romToExtracted_eq
@@ -1188,10 +800,8 @@ private theorem eval_bindingReduction_romToExtracted_eq
       S.sign keys.2 (wordPayloadTarget H n ck q.message q.opening)).eval)
     d sdLen comLen rowLen chalLen pkBound expand decWit chalToIdx checkRel sigCap A n ck
     keys.1 [] hpkLen hck (fun p st sig st' hs => by
-      simp only [ProbComp.eval_map, PMF.mem_support_map_iff, Prod.mk.injEq] at hs
-      rcases hs with ⟨sig0, hsig0, hpair⟩
-      rw [← hpair.1]
-      exact hsigBound n keys.1 keys.2 hkeys _ sig0 hsig0)
+      supp_cases hs
+      exact hsigBound n keys.1 keys.2 hkeys _ _ ‹_›)
   exact congrArg (PMF.bind · fun a => PMF.pure ({ publicKey := keys.1, output := a.1, log := a.2 } :
     Execution (List Bool) (List Bool) (List Bool) (List Bool))) hEq.symm
 
@@ -1261,33 +871,14 @@ theorem romUnextractedTokenWordGame_succProbability_le_negligible_add_of_soundne
   have hpkBound : ∀ n pk sk, (pk, sk) ∈ (S.keyGen n).eval.support → pk.length ≤ pkBound n := by
     intro n pk sk hkeys
     have hp := hpkRaw n (pk, sk) hkeys
-    have hle : (encBits pk).length ≤ (encProd encBits encBits (pk, sk)).length := by
-      have hl := length_encProd (enc₁ := encBits) (enc₂ := encBits) (pk, sk)
-      dsimp only at hl
-      omega
-    have hlen := hle.trans hp
-    simpa only [encBits_apply, encUnary_apply, List.length_replicate, pkBound] using hlen
+    dsimp only [pkBound]
+    enc_len at hp ⊢
   let sigCap : ℕ → List Bool → List Bool → List Bool → ℕ :=
     fun n ck msg op => sigBound n (wordPayloadTarget H n ck msg op).length
   have hsigCap : ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool × List Bool => sigCap p.1 p.2.1 p.2.2.1 p.2.2.2)
       encTargetArgs encUnary := by
-    have hp1 := ComputableInPolyTime.fst encUnary (encProd encBits (encProd encBits encBits))
-    have hp2 := ComputableInPolyTime.snd encUnary (encProd encBits (encProd encBits encBits))
-    have hck := (ComputableInPolyTime.fst encBits (encProd encBits encBits)).comp hp2
-    have hmo := (ComputableInPolyTime.snd encBits (encProd encBits encBits)).comp hp2
-    have hpay : ComputableInPolyTime
-        (fun p : ℕ × List Bool × List Bool × List Bool =>
-          encWordPayload { message := p.2.2.1, opening := p.2.2.2 })
-        encTargetArgs encBits :=
-      ComputableInPolyTime.encoding_comp (hmo.of_enc_eq fun _ => rfl)
-    have htar : ComputableInPolyTime
-        (fun p : ℕ × List Bool × List Bool × List Bool =>
-          wordPayloadTarget H p.1 p.2.1 p.2.2.1 p.2.2.2)
-        encTargetArgs encBits :=
-      hH.comp (hck.prod hpay)
-    have htarLen := (ComputableInPolyTime.length encBool).comp htar
-    exact hsigPoly.comp (hp1.prod htarLen)
+    polytime [sigCap, wordPayloadTarget, encTargetArgs, encTargetArgsOf]
   let F := extractedForgerWordOfROM d sdLen comLen rowLen chalLen expand decWit chalToIdx
     checkRel sigCap A
   have hFPPT : Probability.IsOraclePPT encWordToken F :=
@@ -1325,147 +916,52 @@ theorem romUnextractedTokenWordGame_succProbability_le_negligible_add_of_soundne
         (S.eufCmaGame (sampledTargetForger sigBound H F) n).eval true +
           (collisionGame H (fun _ _ => true) (targetCollisionFinder S H F) n).eval true +
             (ksBound n : ENNReal) := by
-    dsimp only [romUnextractedTokenWordGame]
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure]
-    have hckEval :
-        ((ProbComp.eval (BitString.sampleList n)).bind fun ck =>
-          (ProbComp.eval (runROMUnextractedTokenWord d sdLen comLen rowLen chalLen expand
-            chalToIdx checkRel S A n ck)).bind fun run =>
-            PMF.pure (romTokenAccept (S.toScheme n) (wordPayloadTarget H n ck) run)) =
-        (ProbComp.eval (BitString.sampleList n)).bind fun ck =>
-          (ProbComp.eval (runROMUnextractedTokenWord d sdLen comLen rowLen chalLen expand
-            chalToIdx checkRel S A n ck)).map
-            (romTokenAccept (S.toScheme n) (wordPayloadTarget H n ck)) := by
-      refine PMF.bind_congr_on_support _ _ _ fun ck _ => ?_
-      exact PMF.bind_pure_comp _ _
-    rw [hckEval, eval_eufCmaGame_sampledTargetForger_eq S sigBound H F n]
-    dsimp only [collisionGame]
-    rw [ProbComp.eval_bind]
-    have hstep1 :
-        ((ProbComp.eval (BitString.sampleList n)).bind fun ck =>
-          (ProbComp.eval (runROMUnextractedTokenWord d sdLen comLen rowLen chalLen expand
-            chalToIdx checkRel S A n ck)).map
-            (romTokenAccept (S.toScheme n) (wordPayloadTarget H n ck))) true ≤
-        ((ProbComp.eval (BitString.sampleList n)).bind fun ck =>
-          ((S.eufCmaGame (fun m spk =>
-            targetForgerWord sigBound (wordPayloadTarget H) F m (spk, ck)) n).eval)) true +
-          ((ProbComp.eval (BitString.sampleList n)).bind fun ck =>
-            (ProbComp.eval (targetCollisionFinder S H F n ck >>= fun pair =>
-              pure (isCollision H (fun _ _ => true) n ck pair.1 pair.2)))) true +
-            (ksBound n : ENNReal) := by
-      rw [PMF.bind_apply]
-      calc ∑' ck, (ProbComp.eval (BitString.sampleList n)) ck *
-              ((ProbComp.eval (runROMUnextractedTokenWord d sdLen comLen rowLen chalLen expand
-                chalToIdx checkRel S A n ck)).map
-                (romTokenAccept (S.toScheme n) (wordPayloadTarget H n ck))) true
-          ≤ ∑' ck, (ProbComp.eval (BitString.sampleList n)) ck *
-              (((S.eufCmaGame (fun m spk =>
-                targetForgerWord sigBound (wordPayloadTarget H) F m (spk, ck)) n).eval) true +
+    dsimp only [romUnextractedTokenWordGame, collisionGame]
+    rw [ProbComp.eval_bind, eval_eufCmaGame_sampledTargetForger_eq S sigBound H F n,
+      ProbComp.eval_bind]
+    simp only [PMF.bind_apply]
+    calc ∑' ck, (ProbComp.eval (BitString.sampleList n)) ck *
+            (ProbComp.eval (runROMUnextractedTokenWord d sdLen comLen rowLen chalLen expand
+              chalToIdx checkRel S A n ck >>= fun run =>
+              pure (romTokenAccept (S.toScheme n) (wordPayloadTarget H n ck) run))) true
+        ≤ ∑' ck, (ProbComp.eval (BitString.sampleList n)) ck *
+            ((S.eufCmaGame (fun m spk =>
+                targetForgerWord sigBound (wordPayloadTarget H) F m (spk, ck)) n).eval true +
               (ProbComp.eval (targetCollisionFinder S H F n ck >>= fun pair =>
                 pure (isCollision H (fun _ _ => true) n ck pair.1 pair.2))) true +
               (ksBound n : ENNReal)) := by
-            refine tsum_le_tsum fun ck => ?_
-            by_cases hckMem : ck ∈ (ProbComp.eval (BitString.sampleList n)).support
-            · refine mul_le_mul_of_nonneg_left ?_ bot_le
-              have hckLen : ck.length ≤ n := by
-                rw [BitString.eval_sampleList, BitString.mem_support_uniformList_iff] at hckMem
-                exact hckMem.le
-              rw [eval_runROMUnextractedToken_eq d sdLen comLen rowLen chalLen pkBound expand
-                chalToIdx checkRel S A n ck hckLen (hpkBound n)]
-              have hUnext := unextractedTokenExperiment_succProbability_le
-                (wordExpandBit sdLen rowLen expand n) (wordDecWitBit rowLen decWit n)
-                (wordChalToIdxBit d chalLen chalToIdx n) (S.toScheme n)
-                (wordPayloadTarget H n ck)
-                (wordVOLECheckRelBit d rowLen chalLen encWordPair checkRel n ck)
-                (hSound n ck)
-                (romTokenAdversaryToTypedBounded d sdLen comLen rowLen chalLen pkBound A n ck)
-                (m := m n) (Q_leaf := Q_leaf n) (Q_FS := Q_FS n)
-                (fun pk => (hqCost n ck pk).1) (fun pk => (hqCost n ck pk).2.1)
-                (fun pk => (hqCost n ck pk).2.2)
-              have hUnext_enn :
-                  (romUnextractedTokenExperiment
-                    (wordExpandBit sdLen rowLen expand n) (wordChalToIdxBit d chalLen chalToIdx n)
-                    (wordVOLECheckRelBit d rowLen chalLen encWordPair checkRel n ck)
-                    (S.toScheme n) (wordPayloadTarget H n ck)
-                    (romTokenAdversaryToTypedBounded d sdLen comLen rowLen chalLen pkBound A n
-                      ck)).eval true ≤
-                  ((S.toScheme n).eufCmaExperiment
-                    (targetForger (wordPayloadTarget H n ck)
-                      (extractedForgerOfROM (wordExpandBit sdLen rowLen expand n)
-                        (wordDecWitBit rowLen decWit n) (wordChalToIdxBit d chalLen chalToIdx n)
-                        (wordVOLECheckRelBit d rowLen chalLen encWordPair checkRel n ck)
-                        (romTokenAdversaryToTypedBounded d sdLen comLen rowLen chalLen pkBound A n
-                          ck)))).eval true +
-                    (bindingExperiment (S.toScheme n) (wordPayloadTarget H n ck)
-                      (extractedForgerOfROM (wordExpandBit sdLen rowLen expand n)
-                        (wordDecWitBit rowLen decWit n) (wordChalToIdxBit d chalLen chalToIdx n)
-                        (wordVOLECheckRelBit d rowLen chalLen encWordPair checkRel n ck)
-                        (romTokenAdversaryToTypedBounded d sdLen comLen rowLen chalLen pkBound A n
-                          ck))).eval true +
-                    (ksBound n : ENNReal) := by
-                have hc := ENNReal.coe_le_coe.mpr hUnext
-                simpa only [Game.succProbability, ENNReal.coe_add,
-                  ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)] using hc
-              have heufEq := eval_eufCmaExperiment_romToExtracted_eq S H sigBound
-                (fun m pk sk hk => hsigBound m (pk, sk) hk) d sdLen
-                comLen rowLen chalLen pkBound hpkBound expand decWit chalToIdx checkRel A n ck
-                hckLen
-              have hbindEq := eval_bindingReduction_romToExtracted_eq S H sigBound
-                (fun m pk sk hk => hsigBound m (pk, sk) hk) d sdLen
-                comLen rowLen chalLen pkBound hpkBound expand decWit chalToIdx checkRel A n ck
-                hckLen
-              have hbindLe :
-                  (bindingExperiment (S.toScheme n) (wordPayloadTarget H n ck)
-                    (extractedForgerOfROM (wordExpandBit sdLen rowLen expand n)
-                      (wordDecWitBit rowLen decWit n) (wordChalToIdxBit d chalLen chalToIdx n)
-                      (wordVOLECheckRelBit d rowLen chalLen encWordPair checkRel n ck)
-                      (romTokenAdversaryToTypedBounded d sdLen comLen rowLen chalLen pkBound A n
-                        ck))).eval true ≤
-                  (ProbComp.eval (targetCollisionFinder S H F n ck >>= fun pair =>
-                    pure (isCollision H (fun _ _ => true) n ck pair.1 pair.2))) true := by
-                dsimp only [bindingExperiment]
-                rw [ProbComp.eval_map, hbindEq]
-                dsimp only [targetCollisionFinder]
-                simp only [ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure,
-                  PMF.bind_map, Function.comp_def]
-                rw [← PMF.bind_pure_comp]
-                refine Probability.PMF.bind_apply_mono_on_support _ true fun witness _ => ?_
-                cases witness with
-                | none => simp
-                | some w =>
-                  by_cases hchk : checkBindingWitness (wordPayloadTarget H n ck) w = true
-                  · have hchk' := hchk
-                    simp only [checkBindingWitness, decide_eq_true_eq] at hchk'
-                    have hne : encWordPayload w.first ≠ encWordPayload w.second := fun h =>
-                      hchk'.1 (congrArg Payload.message (encWordPayload.injective h))
-                    have hcol : isCollision H (fun _ _ => true) n ck
-                        (encWordPayload w.first) (encWordPayload w.second) = true := by
-                      simp only [isCollision, Bool.and_eq_true, Bool.true_and,
-                        bne_iff_ne, beq_iff_eq]
-                      exact ⟨hne, by simpa [wordPayloadTarget] using hchk'.2⟩
-                    simp only [Function.comp_apply, Option.any_some, Option.elim_some, hchk, hcol,
-                      le_rfl]
-                  · simp [hchk]
-              rw [heufEq] at hUnext_enn
-              dsimp only [romUnextractedTokenExperiment] at hUnext_enn
-              rw [ProbComp.eval_map] at hUnext_enn
-              exact hUnext_enn.trans (add_le_add (add_le_add le_rfl hbindLe) le_rfl)
-            · have hzero : (ProbComp.eval (BitString.sampleList n)) ck = 0 :=
-                by_contra fun hnz => hckMem ((PMF.mem_support_iff _ _).mpr hnz)
-              rw [BitString.eval_sampleList] at hzero
-              simp [hzero]
-        _ = ((ProbComp.eval (BitString.sampleList n)).bind fun ck =>
-              (S.eufCmaGame (fun m spk =>
-                targetForgerWord sigBound (wordPayloadTarget H) F m (spk, ck)) n).eval) true +
-            ((ProbComp.eval (BitString.sampleList n)).bind fun ck =>
-              ProbComp.eval (targetCollisionFinder S H F n ck >>= fun pair =>
-                pure (isCollision H (fun _ _ => true) n ck pair.1 pair.2))) true +
-            (ksBound n : ENNReal) := by
-          simp only [mul_add, tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul,
-            PMF.bind_apply]
-    refine hstep1.trans ?_
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure]
-    exact le_rfl
+          refine tsum_le_tsum fun ck => ?_
+          by_cases hckMem : ck ∈ (ProbComp.eval (BitString.sampleList n)).support
+          · refine mul_le_mul_of_nonneg_left ?_ bot_le
+            have hckLen : ck.length ≤ n := by
+              rw [BitString.eval_sampleList, BitString.mem_support_uniformList_iff] at hckMem
+              exact hckMem.le
+            rw [ProbComp.eval_bind, eval_runROMUnextractedToken_eq d sdLen comLen rowLen chalLen
+              pkBound expand chalToIdx checkRel S A n ck hckLen (hpkBound n)]
+            have hUnext := ENNReal.coe_le_coe.mpr (unextractedTokenExperiment_succProbability_le
+              (wordExpandBit sdLen rowLen expand n) (wordDecWitBit rowLen decWit n)
+              (wordChalToIdxBit d chalLen chalToIdx n) (S.toScheme n) (wordPayloadTarget H n ck)
+              (wordVOLECheckRelBit d rowLen chalLen encWordPair checkRel n ck) (hSound n ck)
+              (romTokenAdversaryToTypedBounded d sdLen comLen rowLen chalLen pkBound A n ck)
+              (m := m n) (Q_leaf := Q_leaf n) (Q_FS := Q_FS n)
+              (fun pk => (hqCost n ck pk).1) (fun pk => (hqCost n ck pk).2.1)
+              (fun pk => (hqCost n ck pk).2.2))
+            simp only [Experiment.succProbability, Game.succProbability, ENNReal.coe_add,
+              ENNReal.coe_toNNReal (PMF.apply_ne_top _ _), romUnextractedTokenExperiment,
+              ProbComp.eval_map, PMF.map] at hUnext
+            rw [eval_eufCmaExperiment_romToExtracted_eq S H sigBound
+              (fun m pk sk hk => hsigBound m (pk, sk) hk) d sdLen comLen rowLen chalLen pkBound
+              hpkBound expand decWit chalToIdx checkRel A n ck hckLen] at hUnext
+            have hbindLe := bindingExperiment_le_collision S H F n ck
+            simp only [bindingExperiment, ProbComp.eval_map] at hUnext hbindLe
+            rw [eval_bindingReduction_romToExtracted_eq S H sigBound
+              (fun m pk sk hk => hsigBound m (pk, sk) hk) d sdLen comLen rowLen chalLen pkBound
+              hpkBound expand decWit chalToIdx checkRel A n ck hckLen,
+              eval_bindingReductionWord_eq] at hUnext
+            simpa only [ProbComp.eval_pure, Function.comp_def] using
+              hUnext.trans (add_le_add (add_le_add le_rfl hbindLe) le_rfl)
+          · rw [(PMF.apply_eq_zero_iff _ _).mpr hckMem, zero_mul, zero_mul]
+      _ = _ := by simp only [mul_add, tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
   have hle' :
       (romUnextractedTokenWordGame d sdLen comLen rowLen chalLen expand chalToIdx checkRel
           S H A n).eval true ≤

@@ -91,7 +91,7 @@ theorem length_encRootLabelCode_encodeRootLabel_le {D N : ℕ}
     obtain ⟨⟨i, s⟩, _, rfl⟩ := List.mem_map.mp ht
     have := Nat.size_le_size i.isLt.le
     have : (encodeSign s).size ≤ 2 := by cases s <;> decide
-    simp only [encRootLabelTestCode_apply, encRootLabelTestCodeFields, length_encPair,
+    simp only [encRootLabelTestCode_apply, encRootLabelTestCodeFields, length_encProd,
       encNat_apply, Nat.size_eq_bits_len]
     omega
   have hcode := length_encList_le encRootLabelTestCode (encodeRootLabel L) hentry

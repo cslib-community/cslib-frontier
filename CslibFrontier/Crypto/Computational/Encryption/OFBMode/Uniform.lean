@@ -213,7 +213,7 @@ theorem computableInPolyTime_ofbWordDecrypt {family : List Bool → List Bool �
       (encProd encBits encBits) encBits) :
     ComputableInPolyTime
       (fun ((n, k, ct) : ℕ × List Bool × List Bool) => ofbWordDecrypt family n k ct)
-      (encKeyedInput encBits) (encOption encBits) :=
+      (encKeyedInput encBits) (encSilentOption encBits) :=
   computableInPolyTime_ivStreamDecrypt (computableInPolyTime_ofbWordKeystream_tuple hpoly)
 
 /-! ### The reduction to the PRF game -/
@@ -365,6 +365,23 @@ private theorem run_ofbKeystreamQueries_randomFunction {n : ℕ} (f : BitString 
       pure ((ofbChain f iv blocks).flatMap List.ofFn) := by
   rw [run_ofbKeystreamQueries, iterate_randomFunction_ofFn, List.nil_append]
 
+/-- Against the random-function oracle of any table `f`, `ofbToPrfDistinguisher adversary bit` has
+the law of `ofbReduction ℓ bit (blockModeWordAdversary adversary n)` run against `f`, when requests
+have at most `ℓ` bits. This single identity covers both `prfIdealGame` (uniform `f`) and
+`prfRealGame` for any length-preserving family via `randomFunctionOracle_keyed`. -/
+private theorem eval_run_ofbToPrfDistinguisher (adversary : OracleDistinguisher) (bit : Bool)
+    {n ℓ : ℕ} (hℓ : (adversary n []).QueriesSatisfy fun request => request.2.length ≤ ℓ)
+    (f : BitString n → BitString n) :
+    ProbComp.eval (((ofbToPrfDistinguisher adversary bit) n []).run
+        fun request => pure (randomFunctionOracle n f request.2)) =
+      ProbComp.eval
+        ((ofbReduction ℓ bit (blockModeWordAdversary adversary n)).run fun x => pure (f x)) :=
+  eval_run_ivStreamToPrfDistinguisher
+    (keystreamBlocks := fun iv blocks => ofbChain f iv blocks)
+    (fun iv blocks => length_ofbChain f iv blocks)
+    (fun iv blocks => run_ofbChainQueries f iv blocks)
+    (run_ofbKeystreamQueries_randomFunction f) adversary bit hℓ
+
 /-- Against a uniform random function, the reduction for an adversary whose requests have at most
 `ℓ` bits is the typed OFB reduction for the block-mode adversary. -/
 private theorem eval_prfIdealGame_ofbToPrfDistinguisher (adversary : OracleDistinguisher)
@@ -372,12 +389,9 @@ private theorem eval_prfIdealGame_ofbToPrfDistinguisher (adversary : OracleDisti
     (hℓ : (adversary n []).QueriesSatisfy fun request => request.2.length ≤ ℓ) :
     ProbComp.eval (prfIdealGame id id (ofbToPrfDistinguisher adversary bit) n) =
       ProbComp.eval (PRF.idealExperiment
-        (ofbReduction ℓ bit (blockModeWordAdversary adversary n))) :=
-  eval_prfIdealGame_ivStreamToPrfDistinguisher
-    (keystreamBlocks := fun f iv blocks => ofbChain f iv blocks)
-    (fun f iv blocks => length_ofbChain f iv blocks)
-    (fun f iv blocks => run_ofbChainQueries f iv blocks)
-    run_ofbKeystreamQueries_randomFunction adversary bit hℓ
+        (ofbReduction ℓ bit (blockModeWordAdversary adversary n))) := by
+  simp only [prfIdealGame, id_eq, PRF.idealExperiment, ProbComp.eval_bind]
+  exact congrArg _ (funext fun f => eval_run_ofbToPrfDistinguisher adversary bit hℓ f)
 
 /-- **Concrete CPA bound for OFB mode**, after [BonehShoup2023], Exercise 5.15(b), which asks for
 CPA security and states no concrete bound. At parameter `n`, an adversary making at most `Q`

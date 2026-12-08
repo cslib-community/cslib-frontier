@@ -14,6 +14,7 @@ public import Cslib.Algorithms.Lean.Query.Bounds
 public import Mathlib.Algebra.BigOperators.Intervals
 public import Mathlib.Order.Interval.Finset.Nat
 import CslibFrontier.Foundations.Data.List.EraseDups
+import CslibFrontier.Foundations.Data.List.Filter
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.LocallyFinite
 import Mathlib.Tactic.Ring
@@ -176,14 +177,7 @@ theorem countQueries_exchTablesM_of_nodup [DecidableEq α]
     (hIV : I ⊆ V.toFinset) :
     (exchTablesM ask₁ ask₂ V I).countQueries oracle =
       2 * (V.length - I.card) * (1 + I.card) := by
-  have hin : (V.filter (· ∈ I)).length = I.card := by
-    rw [← List.toFinset_card_of_nodup (hV.filter _), List.toFinset_filter]
-    congr 1
-    ext x
-    simpa using fun h => List.mem_toFinset.mp (hIV h)
-  have hsplit := List.length_eq_length_filter_add (l := V) fun x => decide (x ∈ I)
-  have hout : (V.filter (· ∉ I)).length = V.length - I.card := by
-    rw [show V.filter (· ∉ I) = V.filter fun x => !decide (x ∈ I) by congr 1]; omega
+  obtain ⟨hin, hout⟩ := hV.length_filter_mem_finset hIV
   rw [countQueries_exchTablesM, hin, hout]
 
 private theorem countQueries_maxCommonIndepLoopM_le [DecidableEq α]
@@ -218,7 +212,7 @@ theorem matroidIntersection_upperBound [DecidableEq α] :
   refine UpperBound.of_pointwise
     (fun a b hab => Nat.mul_le_mul (Nat.mul_le_mul_left 2 hab) (Nat.pow_le_pow_left (by omega) 2))
     fun oracle es => ?_
-  have hle : es.eraseDups.length ≤ es.length := (List.eraseDups_sublist es).length_le
+  have hle : es.eraseDups.length ≤ es.length := (List.eraseDups_sublist (l := es)).length_le
   calc (matroidIntersection es).countQueries oracle
       ≤ (es.eraseDups.length + 1) * (2 * es.eraseDups.length * (1 + es.eraseDups.length)) :=
         countQueries_maxCommonIndepLoopM_le oracle _ _ _
@@ -273,7 +267,7 @@ theorem countQueries_matroidIntersection [DecidableEq α] {M₁ M₂ : Matroid �
     (matroidIntersection es).countQueries oracle =
       ∑ r ∈ Finset.range (((matroidIntersection es).eval oracle).1.card + 1),
         2 * (es.toFinset.card - r) * (1 + r) := by
-  have h := (countQueries_maxCommonIndepLoopM_eq h₁ h₂ (List.nodup_eraseDups es)
+  have h := (countQueries_maxCommonIndepLoopM_eq h₁ h₂ (List.nodup_eraseDups (l := es))
     (es.eraseDups.length + 1) ∅ (Finset.empty_subset _) (isCommonIndep_empty M₁ M₂)
     (by rw [List.length_eraseDups, List.toFinset_eraseDups]; omega)).2
   simpa [matroidIntersection, maxCommonIndepM, List.length_eraseDups] using h

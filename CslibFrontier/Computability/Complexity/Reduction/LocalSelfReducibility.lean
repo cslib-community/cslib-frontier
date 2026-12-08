@@ -109,8 +109,8 @@ resource conditions and locality form the admissibility predicate of `TruthTable
 @[expose] def LogSpaceTruthTableSelfReducible (encA : α ↪ List Bool) (A : Set α) : Prop :=
   ∃ (r : α → ℕ) (q : α × ℕ → α) (d : α × List Bool → Bool),
     ((ComputableInLogSpace r encA encUnary ∧
-      ComputableInLogSpace q (encPair encA encUnary) encA ∧
-      ComputableInLogSpace d (encPair encA encBits) encBool) ∧
+      ComputableInLogSpace q (encProd encA encUnary) encA ∧
+      ComputableInLogSpace d (encProd encA encBits) encBool) ∧
       ∀ a i, i < r a → LocalSelfReductionQuery (encA a) (encA (q (a, i)))) ∧
     ∀ a, a ∈ A ↔ d (a, truthTableAnswers (q ⁻¹' A) r a) = true
 
@@ -134,7 +134,7 @@ theorem LogSpaceTruthTableSelfReducible.of_mem_L (h : A ∈ L encA) :
 @[expose] def LogSpaceDTTSelfReducible (encA : α ↪ List Bool) (A : Set α) : Prop :=
   ∃ (r : α → ℕ) (q : α × ℕ → α) (base : α → Bool),
     ComputableInLogSpace r encA encUnary ∧
-    ComputableInLogSpace q (encPair encA encUnary) encA ∧
+    ComputableInLogSpace q (encProd encA encUnary) encA ∧
     ComputableInLogSpace base encA encBool ∧
     (∀ a i, i < r a → LocalSelfReductionQuery (encA a) (encA (q (a, i)))) ∧
     ∀ a, a ∈ A ↔ if r a = 0 then base a = true else ∃ i < r a, q (a, i) ∈ A
@@ -143,7 +143,7 @@ theorem LogSpaceTruthTableSelfReducible.of_mem_L (h : A ∈ L encA) :
 @[expose] def LogSpaceCTTSelfReducible (encA : α ↪ List Bool) (A : Set α) : Prop :=
   ∃ (r : α → ℕ) (q : α × ℕ → α) (base : α → Bool),
     ComputableInLogSpace r encA encUnary ∧
-    ComputableInLogSpace q (encPair encA encUnary) encA ∧
+    ComputableInLogSpace q (encProd encA encUnary) encA ∧
     ComputableInLogSpace base encA encBool ∧
     (∀ a i, i < r a → LocalSelfReductionQuery (encA a) (encA (q (a, i)))) ∧
     ∀ a, a ∈ A ↔ if r a = 0 then base a = true else ∀ i < r a, q (a, i) ∈ A

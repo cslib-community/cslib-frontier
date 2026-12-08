@@ -83,14 +83,14 @@ theorem isOraclePPT_cascadeChildDistinguisher
     {valid : ℕ → List Bool → Bool} {inLen depth count indexBits : ℕ → ℕ}
     {family : List Bool → List Bool → List Bool} {adversary : OracleDistinguisher}
     (hvalid : ComputableInPolyTime (fun p : ℕ × List Bool => valid p.1 p.2)
-      (encPair encUnary encBits) encBool)
+      (encProd encUnary encBits) encBool)
     (hIn : ComputableInPolyTime inLen encUnary encUnary)
     (hdepth : ComputableInPolyTime depth encUnary encUnary)
     (hcount : ComputableInPolyTime count encUnary encUnary)
     (hbits : ComputableInPolyTime indexBits encUnary encUnary)
     (hLen : ∀ key block, block.length = inLen key.length → (family key block).length = key.length)
     (hEval : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hA : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (cascadeChildDistinguisher valid inLen depth count indexBits family
       adversary) := by
@@ -104,11 +104,11 @@ private theorem isOraclePPT_cascadeChildDistinguisherAt
     {valid : ℕ → List Bool → Bool} {inLen : ℕ → ℕ} (depth count channel : ℕ)
     {family : List Bool → List Bool → List Bool} {adversary : OracleDistinguisher}
     (hvalid : ComputableInPolyTime (fun p : ℕ × List Bool => valid p.1 p.2)
-      (encPair encUnary encBits) encBool)
+      (encProd encUnary encBits) encBool)
     (hIn : ComputableInPolyTime inLen encUnary encUnary)
     (hLen : ∀ key block, block.length = inLen key.length → (family key block).length = key.length)
     (hEval : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hA : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (cascadeChildDistinguisherAt valid inLen depth count channel family
       adversary) := by
@@ -261,16 +261,16 @@ theorem isOraclePPT_cascadeDistinguisher
     {valid : ℕ → List Bool → Bool} {inLen hops count : ℕ → ℕ}
     {family : List Bool → List Bool → List Bool} {adversary : OracleDistinguisher}
     (hvalid : ComputableInPolyTime (fun p : ℕ × List Bool => valid p.1 p.2)
-      (encPair encUnary encBits) encBool)
+      (encProd encUnary encBits) encBool)
     (hIn : ComputableInPolyTime inLen encUnary encUnary)
     (hhops : ComputableInPolyTime hops encUnary encUnary)
     (hcount : ComputableInPolyTime count encUnary encUnary)
     (hLen : ∀ key block, block.length = inLen key.length → (family key block).length = key.length)
     (hEval : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hA : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (cascadeDistinguisher valid inLen hops count family adversary) := by
-  let input := encPair encUnary encBits
+  let input := encProd encUnary encBits
   let hn := ComputableInPolyTime.fst encUnary encBits
   let hn' := hn.comp (ComputableInPolyTime.fst input encUnary)
   let hdepth := ComputableInPolyTime.snd input encUnary
@@ -362,7 +362,7 @@ theorem PseudorandomFunctionOver.prefixFree_cascade
     {family : List Bool → List Bool → List Bool}
     (hF : PseudorandomFunctionOver inLen id family)
     (hvalid : ComputableInPolyTime (fun p : ℕ × List Bool => valid p.1 p.2)
-      (encPair encUnary encBits) encBool)
+      (encProd encUnary encBits) encBool)
     (hIn : ComputableInPolyTime inLen encUnary encUnary)
     (hhops : ComputableInPolyTime hops encUnary encUnary)
     (hwidth : ∀ᶠ n in Filter.atTop, 0 < inLen n)
@@ -395,14 +395,14 @@ theorem advantage_cascade_le_pointwise
     {family : List Bool → List Bool → List Bool} {adversary : OracleDistinguisher}
     (n hops count : ℕ)
     (hvalid : ComputableInPolyTime (fun p : ℕ × List Bool => valid p.1 p.2)
-      (encPair encUnary encBits) encBool)
+      (encProd encUnary encBits) encBool)
     (hIn : ComputableInPolyTime inLen encUnary encUnary)
     (hwidth : 0 < inLen n) (halign : ∀ query, valid n query = true → inLen n ∣ query.length)
     (hcut : ∀ query, valid n query = true → query.length ≤ hops * inLen n)
     (hlength : ∀ key block, block.length = inLen key.length →
       (family key block).length = key.length)
     (hEval : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hA : IsOraclePPT encBool adversary)
     (hpf : IsPrefixFreeOn (valid n) n (adversary n []))
     (hbudget : (adversary n []).IsQueryBounded count) :

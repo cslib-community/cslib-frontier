@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.CompressionPolyTime
 import CslibFrontier.Computability.Circuit.Boolean.ACC0.CodeLength
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 
 /-!
 # Checked `ACC⁰` decoders for polynomial-time functions under `P ⊆ ACC⁰`
@@ -59,7 +60,7 @@ theorem exists_checkedDecoders {m d : ℕ} (hm : 0 < m)
     {a J : List Bool → ℕ} (ha : ComputableInPolyTime a encBits encUnary)
     (hJ : ComputableInPolyTime J encBits encUnary)
     {F : List Bool × List Bool → List Bool}
-    (hF : ComputableInPolyTime F (encPair encBits encBits) encBits) :
+    (hF : ComputableInPolyTime F (encProd encBits encBits) encBits) :
     ∃ R : CheckedACC0Decoders (d + 5) (d + 2) a a J,
       (∀ x e, ⟨a x, R.check (x, e)⟩ ∉
           SignatureCircuitSAT (Unbounded.extInterpretation (modGate m)) →

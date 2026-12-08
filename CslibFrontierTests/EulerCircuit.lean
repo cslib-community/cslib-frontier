@@ -72,13 +72,9 @@ example : ∀ x, Even (degree twoTriangles x) := by decide
 /-- The edges of `twoTriangles` never join `{0, 1, 2}` to `{3, 4, 5}`. -/
 theorem lt_three_iff_of_eqvGen {a b : Fin 6}
     (h : Relation.EqvGen (fun a b => (a, b) ∈ twoTriangles) a b) : (a < 3 ↔ b < 3) := by
-  induction h with
-  | rel a b hab =>
-    revert a b
-    decide
-  | refl => exact Iff.rfl
-  | symm _ _ _ ih => exact ih.symm
-  | trans _ _ _ _ _ ih1 ih2 => exact ih1.trans ih2
+  refine (congrArg (Quot.lift (· < 3) fun a b => propext ∘ ?_) (Quot.eqvGen_sound h)).to_iff
+  revert a b
+  decide
 
 example : ¬ ∃ w, IsEulerCircuit twoTriangles 0 w := by
   rw [exists_isEulerCircuit_iff]

@@ -88,7 +88,7 @@ private theorem Slice.data_injective : Function.Injective Slice.data := by
 /-- Structural layer data with unary offsets and local indices. -/
 enc_structure Slice.encData : Slice.Data where isSwap : encBool, offset : encUnary,
   inputs : (encList encColor), outputs : (encList encColor),
-  vertices : (encList (encVertex (encPair encBool encUnary)))
+  vertices : (encList (encVertex (encProd encBool encUnary)))
 
 /-- Encode a layer structurally, using unary wire offsets and local indices. -/
 @[expose] def encSlice : Slice ↪ List Bool :=
@@ -129,7 +129,7 @@ private theorem Slice.cost_le_encoded_length (sl : Slice) : sl.cost ≤ (encSlic
   | gen k a b vs =>
     have := length_le_length_encList encColor b
     simp only [encSlice, Function.Embedding.trans_apply, Function.Embedding.coeFn_mk, Slice.data,
-      Slice.cost, Slice.encData_apply, Slice.encDataFields, length_encPair]
+      Slice.cost, Slice.encData_apply, Slice.encDataFields, length_encProd]
     omega
   | swap k => simp [encSlice, Slice.data, Slice.cost, Slice.encData_apply, Slice.encDataFields]
 

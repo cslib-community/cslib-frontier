@@ -223,7 +223,7 @@ theorem HamPath.orCrossComposes_LongPath :
   have h1 := Graph.length_distinctVertices_le y.graph
   have h2 : (encGraph y.graph).length ≤ (encPathInstance y).length := by
     rw [encPathInstance_apply]
-    exact length_le_encPair_left encGraph (encPair encNat encNat) (y.graph, y.source, y.target)
+    exact length_le_encProd_left encGraph (encProd encNat encNat) (y.graph, y.source, y.target)
   have h3 := hlen y List.mem_cons_self
   change y.graph.distinctVertices.length + 2 ≤ n + Nat.log 2 (l'.length + 1) + 2
   omega

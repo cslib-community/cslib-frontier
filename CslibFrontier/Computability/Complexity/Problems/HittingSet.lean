@@ -150,7 +150,7 @@ theorem isHitting_eq_true_iff (sets : List (List ℕ)) (selected : List ℕ) :
 @[fun_prop]
 theorem computableInPolyTime_isHitting :
     ComputableInPolyTime (fun p : List (List ℕ) × List ℕ => isHitting p.1 p.2)
-      (encPair encNatSetList (encList encNat)) encBool := by
+      (encProd encNatSetList (encList encNat)) encBool := by
   unfold isHitting
   fun_prop
 
@@ -180,7 +180,7 @@ theorem isVerifier : IsVerifier encHittingSet Polynomial.X verifier HittingSet :
 /-- The `HittingSet` verifier is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_verifier :
-    ComputableInPolyTime verifier (encPair encHittingSet encBits) encBool := by
+    ComputableInPolyTime verifier (encProd encHittingSet encBits) encBool := by
   fun_prop [verifier]
 
 /-- `HittingSet` belongs to `NP`: the certificate selects ground elements, and the verifier checks

@@ -52,10 +52,8 @@ integrals over the product prior `Measure.pi μ` in which coordinate `i` is over
 * `SingleParameter.IsTruthfulOn.payment_eq`, `SingleParameter.isTruthfulOn_of_payment_eq`: on an
   interval `[0, h]`, the one-dimensional incentive constraints `SingleParameter.IsTruthfulOn` hold
   if and only if `X` is monotone and `P(v) = P(0) + v X(v) − ∫₀ᵛ X` (monotonicity is
-  `SingleParameter.IsTruthfulOn.monotoneOn`). This is Myerson's lemma for one interim curve; the
-  proof reuses the DSIC machinery of `CslibFrontier.GameTheory.Mechanism.Myerson` through a
-  one-bidder
-  mechanism.
+  `SingleParameter.IsTruthfulOn.monotoneOn`). This specializes the general interval
+  characterization in `CslibFrontier.GameTheory.Mechanism.Myerson` to `[0, h]`.
 * `SingleParameter.Mechanism.IsBayesNash.monotoneOn`,
   `SingleParameter.Mechanism.IsBayesNash.interimPayment_eq`: **characterization of Bayes–Nash
   equilibrium** ([Hartline2021], Theorem 2.5.1, "only if"): each interim allocation rule
@@ -117,50 +115,24 @@ private theorem monotone_comp_projIcc {f : ℝ → ℝ} {h : ℝ} (hh : 0 ≤ h)
     (hf : MonotoneOn f (Icc 0 h)) : Monotone (fun z => f (projIcc 0 h hh z)) :=
   fun _ _ hab => hf (Subtype.prop _) (Subtype.prop _) (monotone_projIcc hh hab)
 
-/-- The one-bidder mechanism that runs the curves `X`, `P` on the bid projected to `[0, h]`. Above
-`h` it is constant, so a type `v > h` behaves like the type `h`. -/
-private noncomputable def clampMechanism (X P : ℝ → ℝ) {h : ℝ} (hh : 0 ≤ h) : Mechanism Unit :=
-  ⟨fun b _ => X (projIcc 0 h hh (b ())), fun b _ => P (projIcc 0 h hh (b ()))⟩
-
-private theorem clampMechanism_isDSIC {X P : ℝ → ℝ} {h : ℝ} (hh : 0 ≤ h)
-    (hT : IsTruthfulOn X P (Icc 0 h)) : (clampMechanism X P hh).IsDSIC := by
-  intro i b v _ hv
-  simp only [Mechanism.utility, clampMechanism, Function.update_self]
-  have hw : (projIcc 0 h hh (b ()) : ℝ) ∈ Icc 0 h := Subtype.prop _
-  by_cases hvh : v ≤ h
-  · rw [coe_projIcc_of_mem hh ⟨hv, hvh⟩]
-    exact hT v ⟨hv, hvh⟩ _ hw
-  · have hhv : h ≤ v := le_of_not_ge hvh
-    rw [projIcc_of_right_le hh hhv]
-    have h1 := hT h ⟨hh, le_rfl⟩ _ hw
-    have h2 := mul_le_mul_of_nonneg_left (hT.monotoneOn hw ⟨hh, le_rfl⟩ hw.2) (sub_nonneg.mpr hhv)
-    linarith
-
 /-- **Payment identity on an interval.** Incentive compatibility on `[0, h]` determines the payment
 curve from the allocation curve and `P(0)`: `P(v) = P(0) + v X(v) − ∫₀ᵛ X`. -/
 theorem IsTruthfulOn.payment_eq {X P : ℝ → ℝ} {h : ℝ} (hT : IsTruthfulOn X P (Icc 0 h))
     {v : ℝ} (hv : v ∈ Icc 0 h) :
     P v = P 0 + (v * X v - ∫ z in (0 : ℝ)..v, X z) := by
-  have hh : 0 ≤ h := hv.1.trans hv.2
-  simpa only [clampMechanism, myersonPayment, Function.update_self, coe_projIcc_of_mem hh hv,
-    coe_projIcc_of_mem hh ⟨le_rfl, hh⟩, intervalIntegral_comp_projIcc hh hv] using
-    (clampMechanism_isDSIC hh hT).payment_eq () (b := fun _ => v) (fun _ => hv.1)
+  have hU := hT.utility_sub_utility_eq_integral hv.1 (Icc_subset_Icc_right hv.2)
+  linarith
 
 /-- **Sufficiency on an interval.** A monotone allocation curve on `[0, h]` with the payments of the
 payment identity is incentive compatible on `[0, h]`. -/
 theorem isTruthfulOn_of_payment_eq {X P : ℝ → ℝ} {h : ℝ} (hX : MonotoneOn X (Icc 0 h))
     (hP : ∀ v ∈ Icc 0 h, P v = P 0 + (v * X v - ∫ z in (0 : ℝ)..v, X z)) :
-    IsTruthfulOn X P (Icc 0 h) := by
-  intro v hv w hw
-  have hh : 0 ≤ h := hv.1.trans hv.2
-  have hD := myerson_isDSIC (x := fun b (_ : Unit) => X (projIcc 0 h hh (b ())))
-    (fun _ _ _ => (monotone_comp_projIcc hh hX).monotoneOn _) () (fun _ => w) v
-    (fun _ => hw.1) hv.1
-  simp only [Mechanism.utility, myerson, myersonPayment, Function.update_self,
-    coe_projIcc_of_mem hh hv, coe_projIcc_of_mem hh hw,
-    intervalIntegral_comp_projIcc hh hv, intervalIntegral_comp_projIcc hh hw] at hD
-  rw [hP v hv, hP w hw]
-  linarith
+    IsTruthfulOn X P (Icc 0 h) :=
+  isTruthfulOn_of_utility_sub_utility_eq_integral hX ordConnected_Icc fun a ha b hb hab => by
+    have hsplit := intervalIntegral.integral_add_adjacent_intervals (μ := volume)
+      (uIcc_of_le ha.1 ▸ hX.mono (Icc_subset_Icc_right ha.2)).intervalIntegrable
+      (uIcc_of_le hab ▸ hX.mono (Icc_subset_Icc ha.1 hb.2)).intervalIntegrable
+    linarith [hP a ha, hP b hb]
 
 /-! ### Bayes–Nash equilibrium -/
 

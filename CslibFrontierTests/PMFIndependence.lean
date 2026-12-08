@@ -5,6 +5,7 @@ Authors: Samuel Schlesinger
 -/
 import CslibFrontier.Probability.PMF.Independence
 import CslibFrontier.Probability.PMF.Uniform
+import Mathlib.Data.ZMod.Basic
 
 /-! # Independent observables of a finite PMF -/
 
@@ -34,5 +35,14 @@ example (Y : Bool → Bool) (hY : (PMF.uniformOfFintype Bool).map Y = PMF.unifor
   conv_rhs => rw [← hY]
   rw [PMF.map_comp]
   rfl
+
+/-- The shift criterion with an observable that is not additive: for a uniform pair `(a, b)` in
+`ZMod 5 × ZMod 5`, the value `b + a * a` is uniform and independent of `a`, because adding
+`(0, c)` fixes `a` and adds `c` to it. -/
+example : IndepUniform (PMF.uniformOfFintype (ZMod 5 × ZMod 5)) Prod.fst
+    (fun ω : ZMod 5 × ZMod 5 => ω.snd + ω.fst * ω.fst) :=
+  IndepUniform.of_shift (fun c => (0, c))
+    (fun ω c => by rw [Prod.fst_add, add_zero])
+    (fun ω c => by rw [Prod.fst_add, Prod.snd_add, add_zero, add_right_comm])
 
 end CslibFrontierTests.PMFIndependence

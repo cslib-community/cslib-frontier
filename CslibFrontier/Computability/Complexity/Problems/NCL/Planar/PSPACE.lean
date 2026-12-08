@@ -47,7 +47,7 @@ private theorem isPlanar_mem_NP : {g : AndOrGraph | g.IsPlanar} ∈ NP encAndOrG
   have hcheck : ComputableInPolyTime
       (fun p : AndOrGraph × Graph.RotationCertificate =>
         Graph.RotationCertificate.verifyGenusZero p.1.incidenceGraph p.2)
-      (encPair encAndOrGraph Graph.encRotationCertificate) encBool := by fun_prop
+      (encProd encAndOrGraph Graph.encRotationCertificate) encBool := by fun_prop
   obtain ⟨p, hp⟩ :=
     AndOrGraph.computableInPolyTime_incidenceGraph.polyBounded_length.exists_polynomial
   have hequiv (x : AndOrGraph) :=

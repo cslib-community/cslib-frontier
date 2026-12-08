@@ -61,27 +61,21 @@ structure RootPassArgs where
   /-- Length `2 ^ |L₀|` of root DP table `tbl₀`. -/
   tbl0Len : ℕ
 
-/-- Tuple equivalence encoding `RootPassArgs` into Word-RAM registers. -/
-@[expose] def RootPassArgs.equiv :
-    RootPassArgs ≃ (((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun a := ((((((a.numVerts, a.adjPtr), a.wtPtr), a.bag0Ptr), a.bag0Len), a.tbl0Ptr), a.tbl0Len)
-  invFun := fun ((((((nv, ap), wp), b0p), b0l), t0p), t0l) => ⟨nv, ap, wp, b0p, b0l, t0p, t0l⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful seven-word encoding of `RootPassArgs`. -/
+word_enc_structure encRootPassArgs : RootPassArgs where
+  numVerts : wordWords, adjPtr : wordWords, wtPtr : wordWords, bag0Ptr : wordWords,
+  bag0Len : wordWords, tbl0Ptr : wordWords, tbl0Len : wordWords
 
-instance : WordEncoding RootPassArgs := .ofEquiv RootPassArgs.equiv
+instance : WordEncoding RootPassArgs := ⟨7, encRootPassArgs⟩
 
 private structure RootState where
   curC : ℕ
   best : ℕ
 
-private def RootState.equiv : RootState ≃ ℕ × ℕ where
-  toFun s := (s.curC, s.best)
-  invFun := fun (c, b) => ⟨c, b⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encRootState : RootState where
+  curC : wordWords, best : wordWords
 
-private instance : WordEncoding RootState := .ofEquiv RootState.equiv
+private instance : WordEncoding RootState := ⟨2, encRootState⟩
 
 private def rootPassStep (p : RootPassArgs × RootState) : Memory.Prog RootState := do
   let a := p.1

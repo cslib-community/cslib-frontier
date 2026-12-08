@@ -53,10 +53,10 @@ variable {α β γ : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool} {
 /-- Quotient/remainder block-indexed composite queries are computable in polynomial time when the
 outer and inner query generators and the unary block stride `M` are. -/
 theorem computableInPolyTime_truthTableCompQuery {q : α × ℕ → β} {q' : β × ℕ → γ} {M : α → ℕ}
-    (hq : ComputableInPolyTime q (encPair encA encUnary) encB)
-    (hq' : ComputableInPolyTime q' (encPair encB encUnary) encC)
+    (hq : ComputableInPolyTime q (encProd encA encUnary) encB)
+    (hq' : ComputableInPolyTime q' (encProd encB encUnary) encC)
     (hM : ComputableInPolyTime M encA encUnary) :
-    ComputableInPolyTime (truthTableCompQuery q q' M) (encPair encA encUnary) encC := by
+    ComputableInPolyTime (truthTableCompQuery q q' M) (encProd encA encUnary) encC := by
   unfold truthTableCompQuery
   fun_prop
 
@@ -65,12 +65,12 @@ generator, component combiners, and unary block stride `M` are. -/
 theorem computableInPolyTime_truthTableCompCombiner {r : α → ℕ} {q : α × ℕ → β}
     {d : α × List Bool → Bool} {r' : β → ℕ} {d' : β × List Bool → Bool} {M : α → ℕ}
     (hr : ComputableInPolyTime r encA encUnary)
-    (hq : ComputableInPolyTime q (encPair encA encUnary) encB)
-    (hd : ComputableInPolyTime d (encPair encA encBits) encBool)
+    (hq : ComputableInPolyTime q (encProd encA encUnary) encB)
+    (hd : ComputableInPolyTime d (encProd encA encBits) encBool)
     (hr' : ComputableInPolyTime r' encB encUnary)
-    (hd' : ComputableInPolyTime d' (encPair encB encBits) encBool)
+    (hd' : ComputableInPolyTime d' (encProd encB encBits) encBool)
     (hM : ComputableInPolyTime M encA encUnary) :
-    ComputableInPolyTime (truthTableCompCombiner r q d r' d' M) (encPair encA encBits)
+    ComputableInPolyTime (truthTableCompCombiner r q d r' d' M) (encProd encA encBits)
       encBool := by
   unfold truthTableCompCombiner
   fun_prop
@@ -79,7 +79,7 @@ theorem computableInPolyTime_truthTableCompCombiner {r : α → ℕ} {q : α × 
 `M` bounding every active second-stage query count. -/
 theorem exists_polyTime_truthTableComp_bound {r : α → ℕ} {q : α × ℕ → β} {r' : β → ℕ}
     (hr : ComputableInPolyTime r encA encUnary)
-    (hq : ComputableInPolyTime q (encPair encA encUnary) encB)
+    (hq : ComputableInPolyTime q (encProd encA encUnary) encB)
     (hr' : ComputableInPolyTime r' encB encUnary) :
     ∃ M : α → ℕ, (∀ a, ∀ i < r a, r' (q (a, i)) ≤ M a) ∧
       ComputableInPolyTime M encA encUnary :=

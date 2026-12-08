@@ -206,12 +206,10 @@ private theorem blockStep_inSpace :
   have hb := encBlockState_b_budget h
   have hl := encBlockState_level_budget h
   have hx := encBlockState_block_budget h
-  have hhash := budget_comp_lin computableInSpace_toeplitzHashNat (BigOLe.refl _)
-    (encToeplitzHashArgs_mk_budget hn hz
-      (budget_natAdd hn (budget_natMul hl
-        (budget_natSub (budget_natMul (budget_const 3) hn) (budget_const 1)))) hx)
-  have hbit := budget_comp_lin natTestBit (linear_mul 32)
-    (budget_prod hb (budget_natSub (budget_natSub hk (budget_const 1)) hl))
+  have hhash := budget_toeplitzHashNat hn hz
+    (budget_natAdd hn (budget_natMul hl
+      (budget_natSub (budget_natMul (budget_const 3) hn) (budget_const 1)))) hx
+  have hbit := budget_natTestBit hb (budget_natSub (budget_natSub hk (budget_const 1)) hl)
   exact encBlockState_mk_budget hn hk hz hb (budget_natSucc hl) (budget_ite hbit hhash hx)
 
 private theorem blockNat_inSpace :
@@ -229,7 +227,7 @@ private theorem blockNat_inSpace :
       have h1 := length_encNat_mono ht
       have h3 := size_foldl_le q.n q.k q.z q.j (List.range t) q.z le_rfl
       simp only [encBlockState_apply, encBlockStateFields, encNisanBitArgs_apply,
-        encNisanBitArgsFields, length_encPair, length_encNat_eq_size] at h1 ⊢
+        encNisanBitArgsFields, length_encProd, length_encNat_eq_size] at h1 ⊢
       omega) (linear_mul 4)
   refine (encBlockState_block_budget hloop).of_enc_eq fun q => ?_
   rw [iterate_blockStep]; rfl
@@ -252,9 +250,9 @@ theorem computableInSpace_bitGeneratorNat :
   have h := budget_id (BigOLe.refl fun q => (encNisanBitArgs q).length)
   have hn := encNisanBitArgs_n_budget h
   have hj := encNisanBitArgs_j_budget h
-  have hb := budget_comp_lin natTestBit (linear_mul 32)
-    (budget_prod (budget_blockNat hn (encNisanBitArgs_k_budget h) (encNisanBitArgs_z_budget h)
-      (budget_natDiv hj hn)) (budget_natMod hj hn))
-  exact hb
+  exact budget_natTestBit
+    (budget_blockNat hn (encNisanBitArgs_k_budget h) (encNisanBitArgs_z_budget h)
+      (budget_natDiv hj hn))
+    (budget_natMod hj hn)
 
 end Cslib.Crypto.PRG.Nisan

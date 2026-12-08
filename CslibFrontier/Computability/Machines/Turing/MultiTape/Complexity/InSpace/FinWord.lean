@@ -34,7 +34,7 @@ theorem decodeFinWord_inSpace {α : Type} {enc : α ↪ List Bool} {budget count
     {bits : α → List Bool} (hcount : ComputableInSpace count enc encNat budget)
     (hbits : ComputableInSpace bits enc encBits budget) :
     ComputableInSpace (fun x => (decodeFinWord (N := count x) (bits x)).map Fin.val)
-      enc (encOption encNat) budget := by
+      enc (encSilentOption encNat) budget := by
   have hvalue : ComputableInSpace (fun x => Cslib.BitString.binaryValue (bits x))
       enc encNat budget :=
     (budget_ofBits (budget_comp_linear bitsReverse hbits)).of_enc_eq fun x =>
@@ -45,7 +45,7 @@ theorem decodeFinWord_inSpace {α : Type} {enc : α ↪ List Bool} {budget count
     (budget_comp_linear natSize hcount)
   refine (budget_ite hwidth (budget_ite (budget_natLt hvalue hcount)
     (budget_optionSome hvalue) (budget_const none)) (budget_const none)).of_enc_eq fun x =>
-      congrArg (encOption encNat) ?_
+      congrArg (encSilentOption encNat) ?_
   by_cases hw : (bits x).length = (count x).size
   · by_cases hv : Cslib.BitString.binaryValue (bits x) < count x <;>
       simp [decodeFinWord, hw, hv]
@@ -55,7 +55,7 @@ theorem decodeFinWord_inSpace {α : Type} {enc : α ↪ List Bool} {budget count
 theorem decodeFinWord_getD_inSpace {α : Type} {enc : α ↪ List Bool} {budget count : α → ℕ}
     {bits : α → List Bool} {fallback : ℕ} (hFallback : ∀ x, fallback < count x)
     (hDecode : ComputableInSpace (fun x => (decodeFinWord (N := count x) (bits x)).map Fin.val)
-      enc (encOption encNat) budget) :
+      enc (encSilentOption encNat) budget) :
     ComputableInSpace (fun x =>
       ((decodeFinWord (N := count x) (bits x)).getD ⟨fallback, hFallback x⟩).val)
       enc encNat budget :=

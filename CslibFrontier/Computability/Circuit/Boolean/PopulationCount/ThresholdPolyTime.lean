@@ -32,14 +32,14 @@ open Turing.MultiTapeTM ComputableInPolyTime
 of inputs and the cutoff are supplied in unary; all output circuit references are binary. -/
 theorem computableInPolyTime_linearThresholdCircuit :
     ComputableInPolyTime (fun p : ℕ × ℕ => (linearThresholdCircuit p.1 p.2).code)
-      (encPair encUnary encUnary) encCode := by
+      (encProd encUnary encUnary) encCode := by
   have hn := fst encUnary encUnary
   have hn' := unary_to_binary.comp hn
   have hw : ComputableInPolyTime (fun p : ℕ × ℕ => Nat.clog 2 (p.1 + 1) + 1)
-      (encPair encUnary encUnary) encUnary := by
+      (encProd encUnary encUnary) encUnary := by
     have hc := (unary_clog_const 2).comp
       (show ComputableInPolyTime (fun p : ℕ × ℕ => p.1 + 1)
-        (encPair encUnary encUnary) encUnary from by fun_prop)
+        (encProd encUnary encUnary) encUnary from by fun_prop)
     fun_prop
   have hp := computableInPolyTime_compCode hn' (computableInPolyTime_leCircuit.comp hw)
     (computableInPolyTime_appendCode hn'

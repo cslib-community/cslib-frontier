@@ -147,7 +147,7 @@ theorem not_oneWay_iterate_collapse {g : List Bool → List Bool} {length : ℕ 
     ¬ OneWay (fun x => (collapse g)^[k x.length] x) := by
   intro hf
   have hzeros : ComputableInPolyTime (fun p : ℕ × List Bool => List.replicate p.1 false)
-      (encPair encUnary encBits) encBits := by polytime
+      (encProd encUnary encBits) encBits := by polytime
   refine not_negligible_const one_ne_zero
     ((hf.inversion_negligible (fun n _ => pure (List.replicate n false)) hzeros.isPPTOn).congr' ?_)
   filter_upwards [hk] with n hn
