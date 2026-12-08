@@ -44,14 +44,14 @@ open CslibFrontierTests.DataStructure.WordRAM.KickTreeTestSupport
 open CslibFrontierTests.DataStructure.WordRAM.SubconstantTrinomialEval
 
 private abbrev witnessDt : DoubleTabEvalParams := ⟨16, 1, 13, 2, 2, 2, 4⟩
-private abbrev witnessTp4 : TrinomialEvalParams := ⟨16, 1, 13, 10, 2, 18, 1, 3, 2, 4⟩
-private abbrev witnessRp : RouterEvalParams := ⟨0, witnessDt, witnessTp4⟩
 
 private abbrev witnessTp2At (off : ℕ) : TrinomialEvalParams :=
   ⟨16, 1, off, 10, 2, 18, 1, 3, 2, 2⟩
 
+private abbrev witnessRp : RouterEvalParams := ⟨0, witnessDt, witnessTp2At 0⟩
+
 private abbrev witnessSp : StepCoordParams :=
-  ⟨2, 2, 1, 12, 12, 15, 6, { witnessRp with tri := witnessTp2At 0 }, witnessTp2At 0⟩
+  ⟨2, 2, 1, 12, 12, 15, 6, witnessRp, witnessTp2At 0⟩
 
 private theorem router_mem_disj_scratch (rp : RouterEvalParams)
     (hut : rp.usesDoubleTab ≠ 1) (hsc : rp.tri.scratchBase = 18) (hl : rp.tri.halfLimbs = 3)
@@ -123,7 +123,7 @@ private theorem stepCoord_fwd_pre :
       show (1 <<< 2 : ℕ) = 4 from rfl, show (41 &&& (2 ^ 2 - 1) : ℕ) = 1 from rfl] at h1
     have hxor : (1 ^^^ (Memory.spec 0).clientResult tabInitState (routerRoundGenProg (rp, 10))) <
         4 := Nat.xor_lt_two_pow (n := 2) (by decide) hf_lt
-    dsimp only [rp, witnessSp, witnessRp] at hxor
+    dsimp only [rp, witnessSp] at hxor
     omega
   have hvpI := trinomial_witness_valid_at (seedBitOff := 15 + u_next * 6) (kDeg := 2) (sOut := 2)
     (by omega) (by decide)
@@ -227,12 +227,12 @@ private theorem test_stepCoord_roundtrip :
   exact stepCoord_roundtrip_framedTriple (w := 16) (totalBitsR := 77) (t_stepR := 1)
     (U_R := 64) (totalBitsI := 77) (t_stepI := 1) (U_I := 64)
     (sp := witnessSp) (c := ⟨1, 41, 1⟩) (hxR_lt := by decide) (by decide)
-    (witness_router_valid hvpR) (fun h1 => by simp at h1) (fun _ => rfl)
-    (fun _ => by decide) (fun _ => by decide)
+    (witness_router_valid hvpR) (fun _ => by decide) (fun _ => by decide)
     f_r (by
       dsimp only [routerRoundEval, rp, setRouterBitOff, witnessSp, witnessRp]
       rw [dite_eq_right (by decide)]
       rfl)
+    (Fin.isLt _)
     hvpI tabInitState_spec.1 (by decide) (by decide) (by decide) (by decide)
     tabInitState_spec.2.2.1 hd_s.1 hd_s.2 hd_r.1 hd_r.2
 

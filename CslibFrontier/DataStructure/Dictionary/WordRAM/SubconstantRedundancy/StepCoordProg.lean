@@ -477,38 +477,9 @@ private theorem stepCoord_xor_lt {a f bits : ℕ} (hf : f < 2 ^ bits) :
     ((a &&& (2 ^ bits - 1)) ^^^ f) < 2 ^ bits :=
   Nat.xor_lt_two_pow (Nat.and_two_pow_sub_one_lt a bits) hf
 
-private theorem mask_split_pow_shiftLeft (x k : ℕ) :
-    (x &&& (2 ^ k - 1)) + ((x >>> k) <<< k) = x := by
-  simpa only [Nat.one_shiftLeft, Nat.shiftLeft_eq, one_mul] using (Nat.mask_split_pow x k).1
-
 private theorem lt_two_pow_trinomialDeg {a U b : ℕ} (h : a < U) :
     a < 2 ^ (2 * 3 ^ trinomialStep U b) := by
   simpa only [trinomialDeg] using h.trans_le (le_two_pow_trinomialDeg U b)
-
-private theorem stepCoord_roundtrip_transport {w totalBitsR t_stepR totalBitsI t_stepI : ℕ}
-    {rp : RouterEvalParams} {tp_id : TrinomialEvalParams} {s₀ t₁ : Memory.State}
-    (hr : RouterRoundValid w totalBitsR t_stepR rp s₀)
-    (hvpI : TrinomialParamsValid w totalBitsI t_stepI tp_id s₀)
-    (htabI : ClmulTabRep tp_id.clmulBase tp_id.bTri w s₀.mem)
-    (hmod₁ : Memory.Modifies (routerScratchSet w rp ∪ triScratchSet w tp_id) s₀ t₁)
-    (hdisj_stream : Disjoint (routerScratchSet w rp) (triStreamSet w totalBitsI tp_id))
-    (hdisj_clmul : Disjoint (routerScratchSet w rp) (triClmulSet w tp_id))
-    (hdisj_rstream : Disjoint (triScratchSet w tp_id) (routerStreamSet w totalBitsR rp))
-    (hdisj_rclmul : Disjoint (triScratchSet w tp_id) (routerClmulSet w rp)) :
-    extractTrinomialSeed tp_id.streamBase tp_id.seedBitOff tp_id.cEff tp_id.halfLimbs tp_id.kDeg
-      t_stepI w hvpI.two_mul_halfLimbs_mul_cEff t₁.mem =
-    extractTrinomialSeed tp_id.streamBase tp_id.seedBitOff tp_id.cEff tp_id.halfLimbs tp_id.kDeg
-      t_stepI w hvpI.two_mul_halfLimbs_mul_cEff s₀.mem ∧
-    ClmulTabRep tp_id.clmulBase tp_id.bTri w t₁.mem ∧
-    RouterRoundValid w totalBitsR t_stepR rp t₁ ∧
-    Disjoint (routerScratchSet w rp ∪ triScratchSet w tp_id) (routerStreamSet w totalBitsR rp) :=
-  ⟨extractTrinomialSeed_of_modifies hvpI hvpI.two_mul_halfLimbs_mul_cEff hmod₁
-      (Set.disjoint_union_left.mpr ⟨hdisj_stream, triScratch_disjoint_stream hvpI⟩),
-    hvpI.clmulTabRep_of_modifies htabI hmod₁
-      (Set.disjoint_union_left.mpr ⟨hdisj_clmul, triScratch_disjoint_clmul hvpI⟩),
-    hr.of_modifies hmod₁
-      (Set.disjoint_union_left.mpr ⟨hr.scratch_disjoint_clmul, hdisj_rclmul⟩),
-    Set.disjoint_union_left.mpr ⟨hr.scratch_disjoint_stream, hdisj_rstream⟩⟩
 
 /-- Forward-then-inverse edge `m → m + 1 → m` round-trip correctness under explicit output
 bit-width bounds (`f_r < 2 ^ sp.branchBitsM` and `primR < 2 ^ sp.remBitsM`). -/
@@ -519,10 +490,6 @@ theorem stepCoord_roundtrip_framedTriple
     (hprimR_rem : (c.id >>> sp.branchBitsM) >>> sp.childIdTemplate.sOut < 2 ^ sp.remBitsM)
     (hr : RouterRoundValid w totalBitsR t_stepR (setRouterBitOff sp.routerTemplate
       (sp.parentBaseBitOff + c.node * sp.parentNodeSeedBits + sp.parentIdSeedBits)) s₀)
-    (hdt_out : sp.routerTemplate.usesDoubleTab = 1 →
-      sp.routerTemplate.dt.outBits = sp.branchBitsM)
-    (htri_out : sp.routerTemplate.usesDoubleTab ≠ 1 →
-      sp.routerTemplate.tri.sOut = sp.branchBitsM)
     (hxR_fit : sp.routerTemplate.usesDoubleTab ≠ 1 → Fits w (c.id >>> sp.branchBitsM))
     (hxR_deg : sp.routerTemplate.usesDoubleTab ≠ 1 →
       c.id >>> sp.branchBitsM < 2 ^ (2 * 3 ^ t_stepR))
@@ -531,6 +498,7 @@ theorem stepCoord_roundtrip_framedTriple
       let rp := setRouterBitOff sp.routerTemplate rOff
       let xR : Fin U_R := ⟨c.id >>> sp.branchBitsM, hxR_lt⟩
       f_r = routerRoundEval w t_stepR U_R rp s₀.mem hr.deg_eq xR)
+    (hf_lt : f_r < 2 ^ sp.branchBitsM)
     (hvpI : let u_next := (c.node <<< sp.branchBitsM) +
         ((c.id &&& (2 ^ sp.branchBitsM - 1)) ^^^ f_r)
       let tp_id : TrinomialEvalParams :=
@@ -579,16 +547,12 @@ theorem stepCoord_roundtrip_framedTriple
   set rp := setRouterBitOff sp.routerTemplate rOff
   let tp_id : TrinomialEvalParams :=
     { sp.childIdTemplate with seedBitOff := sp.childBaseBitOff + u_next * sp.childNodeSeedBits }
-  obtain ⟨hθI, htab₁, hr₁', hdisj_sR⟩ := stepCoord_roundtrip_transport hr hvpI htabI hmod₁
+  obtain ⟨hθI, htab₁, hr₁', hdisj_sR⟩ := routerId_roundtrip_transport hr hvpI htabI hmod₁
     hdisj_stream hdisj_clmul hdisj_rstream hdisj_rclmul
-  have hf_lt : f_r < 2 ^ sp.branchBitsM := hf_r ▸ by
-    dsimp only [routerRoundEval]
-    split_ifs with h1 <;> exact (Fin.isLt _).trans_eq
-      (congrArg (2 ^ ·) (by first | exact hdt_out h1 | exact htri_out h1))
   obtain ⟨hu_mod, hu_div⟩ := pack_unpack_roundtrip (q := c.node) (stepCoord_xor_lt hf_lt)
   obtain ⟨hq_mod, hq_div⟩ := pack_unpack_roundtrip (q := c.quot) hprimR_rem
-  have hxR_rec := mask_split_pow_shiftLeft xR sp.childIdTemplate.sOut
-  have hc_rec := mask_split_pow_shiftLeft c.id sp.branchBitsM
+  have hxR_rec := Nat.and_two_pow_sub_one_add_shiftRight_shiftLeft xR sp.childIdTemplate.sOut
+  have hc_rec := Nat.and_two_pow_sub_one_add_shiftRight_shiftLeft c.id sp.branchBitsM
   set f_id := (trinomialPolyHash t_stepI tp_id.kDeg U_I tp_id.sOut
     (extractTrinomialSeed tp_id.streamBase tp_id.seedBitOff tp_id.cEff tp_id.halfLimbs
       tp_id.kDeg t_stepI w hvpI.two_mul_halfLimbs_mul_cEff s₀.mem) ⟨primR, hprimR_lt⟩).val
@@ -882,7 +846,7 @@ theorem stepCoordInvGenProg_refines {P : TreeSchedule} (seeds : P.SeedAssignment
     simpa only [TreeSchedule.idCompRightUniv, ite_eq_right (by omega : ¬m + 1 ≤ 1),
       show m + 1 - 1 = m from by omega] using hprimR_lt
   obtain ⟨hq_mod, hq_div⟩ := pack_unpack_roundtrip (q := c.quot.val) hprimR_rem
-  obtain ⟨-, hu_div⟩ := pack_unpack_roundtrip (q := c.node.val) (stepCoord_xor_lt (Fin.isLt _))
+  obtain ⟨hu_mod, hu_div⟩ := pack_unpack_roundtrip (q := c.node.val) (stepCoord_xor_lt (Fin.isLt _))
   have hrem_eq : c'.quot.val &&& (2 ^ sp.remBitsM - 1) =
       (c.id.val >>> P.branchBits m) >>> P.idBits (m + 1) := by rw [hq_eq, hrm, hq_mod]
   have hqc_eq : c'.quot.val >>> sp.remBitsM = c.quot.val := by rw [hq_eq, hrm, hq_div]
@@ -892,7 +856,7 @@ theorem stepCoordInvGenProg_refines {P : TreeSchedule} (seeds : P.SeedAssignment
       ((c'.quot.val &&& (2 ^ sp.remBitsM - 1)) <<< sp.childIdTemplate.sOut) =
       c.id.val >>> P.branchBits m := by
     rw [hrem_eq, his]
-    exact mask_split_pow_shiftLeft _ _
+    exact Nat.and_two_pow_sub_one_add_shiftRight_shiftLeft _ _
   have hrem_lt := hrem_eq ▸ hprimR_lt
   have hft := stepCoordInvGenProg_framedTriple (totalBitsR := totalBitsR) (sp := sp)
     (c := ⟨c'.node.val, c'.id.val, c'.quot.val⟩) (hrem_lt := hrem_lt)
@@ -924,10 +888,9 @@ theorem stepCoordInvGenProg_refines {P : TreeSchedule} (seeds : P.SeedAssignment
   dsimp only
   rw [setRouterBitOff_eval_congr sp.routerTemplate (z₂ := ⟨_, hxR_lt⟩) (by rw [hum_eq])
       hxR_rec hr_val.deg_eq,
-    ← hf_r_eq, hpis, hu_eq, hbm,
-    (pack_unpack_roundtrip (q := c.node.val) (stepCoord_xor_lt (Fin.isLt _))).1,
+    ← hf_r_eq, hpis, hu_eq, hbm, hu_mod,
     Nat.xor_assoc, Nat.xor_self, Nat.xor_zero, hxR_rec,
-    mask_split_pow_shiftLeft c.id.val (P.branchBits m)]
+    Nat.and_two_pow_sub_one_add_shiftRight_shiftLeft c.id.val (P.branchBits m)]
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.StepCoordProg
 
