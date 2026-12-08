@@ -32,8 +32,8 @@ variable {Rel Other V W : Type} [DecidableEq V] [DecidableEq W]
 
 private theorem update_add (v a b c : ℕ) :
     Function.update id (v + b) (v + a) (v + c) = v + Function.update id b a c := by
-  by_cases hc : c = b
-  · subst c; update_simp
+  rcases eq_or_ne c b with rfl | hc
+  · update_simp
   · update_simp
 
 /-- Transport retained edge/end positions after the literal constraint-center merge. -/

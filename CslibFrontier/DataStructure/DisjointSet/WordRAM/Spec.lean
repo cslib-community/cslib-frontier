@@ -384,9 +384,10 @@ private theorem matchesState_link_le_eq {b n : ℕ} {s : UnionFind.State n} {mem
     exact update_parent_eq hm.parent_eq rx.val ry.val hi
   rank_eq i hi := by
     rw [UnionFind.rank_link]
-    by_cases hir : ry.val = i
-    · subst hir; update_simp
-    · update_simp [s.size_eq, rx.isLt]; exact hm.rank_eq i hi
+    rcases eq_or_ne ry.val i with rfl | hir
+    · update_simp
+    · update_simp [s.size_eq, rx.isLt]
+      exact hm.rank_eq i hi
 
 private theorem modifies_update_of_mem {F : Finset ℕ} {m : ℕ → ℕ} {a v : ℕ} (ha : a ∈ F) :
     Modifies F m (Function.update m a v) := fun _ hc =>

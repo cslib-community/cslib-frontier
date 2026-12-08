@@ -1363,7 +1363,9 @@ theorem CoreValid.unresRemoveAt_unres {bp bp' : BlockPoolState} (hv : bp.CoreVal
         omega
       have hd := (hdom P_last).mpr ⟨hPl_lt, hPl_t0, hne⟩
       rw [Function.update_self, hm1 P_last hd.1 hd.2]
-      exact ⟨hd.1, hd.2, by dsimp only [unresRemoveAt]; update_simp⟩
+      refine ⟨hd.1, hd.2, ?_⟩
+      dsimp only [unresRemoveAt]
+      update_simp
     · rw [Function.update_of_ne hie]
       obtain ⟨hPi_lt, hPi_t0, hPi_m1⟩ := hv.unres_fwd i (by omega)
       have hne_idx : bp.unresStack i ≠ bp.unresStack idx := fun h =>
@@ -1558,7 +1560,7 @@ theorem CoreValid.allocTbFor_inv {bp bp' : BlockPoolState} (hv : bp.CoreValid)
     · obtain ⟨hm_lt, hm_eq⟩ := hv.tbAlloc.tb_fwd P hP0 ht0
       update_simp [show P ≠ P_in from fun h => hP_not (h ▸ ⟨hP0, ht0⟩), htb_ne P hP0 ht0]
       exact ⟨hm_lt.trans_le hthw_ge, hm_eq⟩
-    · rw [Function.update_self, Function.update_self]
+    · update_simp
       exact ⟨htb_lt, rfl⟩
   unfold allocTbFor at hthw hft hfs htp hm2
   by_cases hpos : 0 < bp.freeTbTop

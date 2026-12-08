@@ -296,11 +296,10 @@ private theorem swap_order {m : ℕ} (g : Fin (m + 1) → Fin n) (k : Fin (m + 1
     (base : ℕ) (hg : ∀ t : Fin (m + 1), mem (base + t) = g t) (t : Fin (m + 1)) :
     Function.update (Function.update mem base (g k)) (base + k) (g 0) (base + t) =
       g (Equiv.swap 0 k t) := by
-  by_cases htk : t = k
-  · subst htk; simp
-  · by_cases ht0 : t = 0
-    · subst ht0
-      update_simp [Fin.val_ne_of_ne htk]
+  rcases eq_or_ne t k with rfl | htk
+  · simp
+  · rcases eq_or_ne t 0 with rfl | ht0
+    · update_simp [Fin.val_ne_of_ne htk]
       simp [Equiv.swap_apply_left]
     · update_simp [Fin.val_ne_of_ne htk, Fin.pos_iff_ne_zero.mpr ht0]
       rw [hg t, Equiv.swap_apply_of_ne_of_ne ht0 htk]

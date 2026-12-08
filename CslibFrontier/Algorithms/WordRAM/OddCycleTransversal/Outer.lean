@@ -127,7 +127,7 @@ private theorem octStep_framedTriple {w n k m alive : ℕ} {G : SimpleGraph (Fin
           simp [hne]
       refine ⟨fun v => ⟨?_, ?_⟩, ?_⟩
       · by_cases hvm : v.val = m
-        · update_simp [hvm]; exact le_rfl
+        · simp only [hvm, Function.update_self, le_refl]
         · update_simp
           exact (htW_low _ (by wram_omega)).trans_le (h01_st v).1
       · update_simp [v.isLt]

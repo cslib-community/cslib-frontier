@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Place
-import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Meaning of the native Chan–He placement writes
@@ -62,7 +61,8 @@ theorem memory_heavy (mem : ℕ → ℕ) (values : ℕ → ℤ) (n M out dst col
     · by_cases hj' : j < (heavyList values n M k).length
       · rw [Function.update_of_ne (by omega), ih (by omega) hj', List.getElem_append_left hj']
       · simp [Nat.eq_of_lt_succ_of_not_lt (by simpa using hj) hj']
-    · update_simp; exact ih (by omega) hj
+    · rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
+      exact ih (by omega) hj
 
 /-- The signed target keys identify exactly the same buckets as the original keys. -/
 theorem targetKey_eq_iff {M : ℕ} (hM : 0 < M) (neg : Bool) (a b : ℤ) :
@@ -105,7 +105,8 @@ theorem memory_light (mem : ℕ → ℕ) (values : ℕ → ℤ) (n M out dst col
           he (eq_of_count_one values n M (by omega) (by omega) hlight
             ((targetKey_eq_iff hM neg (values i) (values k)).mp
               (targetKey_eq_of_address_eq (hlt i) (hlt k) hd ha (hab ▸ hb))))
-        update_simp [hne _ (Or.inr rfl), hne _ (Or.inl rfl)]
+        rw [Function.update_of_ne (hne _ (Or.inr rfl)),
+          Function.update_of_ne (hne _ (Or.inl rfl))]
         exact ih (by omega) (by omega)
 
 /-- A packed cell to which no light input is assigned retains its initialized padding. -/
@@ -128,7 +129,8 @@ theorem memory_unwritten (mem : ℕ → ℕ) (values : ℕ → ℤ) (n M out dst
           (residueKey M (values k)) = 1 :=
         le_antisymm (not_lt.mp hh) (count_residue_pos values n M (by omega))
       obtain ⟨hne₁, hne₂⟩ := hnot k (by omega) hc
-      update_simp; exact ih (by omega) (fun i hi => hnot i (by omega))
+      rw [Function.update_of_ne hne₂, Function.update_of_ne hne₁]
+      exact ih (by omega) (fun i hi => hnot i (by omega))
 
 /-- The first or second packed column is exactly the existing `arrXY`, including all padding
 beyond the modulus. No initial contents of the output block are required except its pattern. -/
