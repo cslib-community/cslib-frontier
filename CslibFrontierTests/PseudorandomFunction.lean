@@ -37,6 +37,15 @@ example :
   rw [wordQueryRunDist_simulate_guard, wordQueryRunDist_mapM_query_pure, PMF.pure_map]
   rfl
 
+-- A zero-cap guard is still certified when the underlying program queries the oracle.
+example :
+    IsOraclePPT (Operation := Unit) encBits (fun _ aux => ProbOracleComp.simulate
+      (guardWordOracleQuery (fun word => word.length == 1) (List.take 0))
+      (List.take 1 <$> ProbOracleComp.query ((), aux))) :=
+  isOraclePPT_simulate_guardWordOracleQuery
+    ((IsOraclePPTOn.query_take () (ComputableInPolyTime.snd encUnary encBits)
+      (ComputableInPolyTime.const 1)).isOraclePPT) (by fun_prop) (ComputableInPolyTime.const 0)
+
 private noncomputable def repeatQuery (n : ℕ) (_ : List Bool) : WordOracleComp Unit Bool := do
   let word ← ProbOracleComp.sample (BitString.sampleList n)
   let first ← ProbOracleComp.query ((), word)

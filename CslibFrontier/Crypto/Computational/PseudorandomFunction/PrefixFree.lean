@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Domain
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
+import CslibFrontier.Computability.Probabilistic.Oracle.Guard
 
 /-!
 # Prefix-free word-oracle distinguishers
@@ -31,6 +32,8 @@ is nonempty and belongs to the PRF input domain.
 ## Main results
 
 * `Cslib.Crypto.wordQueryRunDist_simulate_guard`: guarding calls filters the chronological trace.
+* `Cslib.Crypto.isOraclePPT_simulate_guardWordOracleQuery`: a guard that reads capped replies
+  preserves strict oracle PPT.
 
 ## References
 
@@ -136,6 +139,21 @@ theorem wordQueryRunDist_simulate_guard {α : Type} (valid : List Bool → Bool)
       · simp only [h, ite_true, map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_def,
           wordQueryRunDist_query_bind, wordQueryRunDist, ih, PMF.map_comp, List.filter_cons]
       · simp [h, wordQueryRunDist, ih, PMF.map_comp, Function.comp_def]
+
+/-- Filtering word requests and reading at most the scheduled reply cap preserves strict
+uniform oracle PPT, even when the external oracle returns arbitrarily long replies. -/
+theorem isOraclePPT_simulate_guardWordOracleQuery {result : Type} {output : result ↪ List Bool}
+    {program : ℕ → List Bool → WordOracleComp Unit result} (hprogram : IsOraclePPT output program)
+    {valid : ℕ → List Bool → Bool} {cap : ℕ → ℕ}
+    (hvalid : ComputableInPolyTime (fun a : ℕ × List Bool => valid a.1 a.2)
+      (encProd encUnary encBits) encBool)
+    (hcap : ComputableInPolyTime cap encUnary encUnary) :
+    IsOraclePPT output (fun n aux => ProbOracleComp.simulate
+      (guardWordOracleQuery (valid n) (List.take (cap n))) (program n aux)) := by
+  simp only [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
+  exact hprogram.interpret_wordGuard hvalid
+    (IsOraclePPTOn.query_take () (ComputableInPolyTime.snd encUnary encBits)
+      (hcap.comp (ComputableInPolyTime.fst encUnary encBits))) (fun _ _ => rfl)
 
 /-- Forgetting the query log gives the ordinary run against the deterministic oracle. -/
 theorem map_fst_wordQueryRunDist {α : Type} (oracle : List Bool → List Bool)

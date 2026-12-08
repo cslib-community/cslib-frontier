@@ -15,10 +15,9 @@ public import CslibFrontier.Crypto.Primitives.BlockCipher.LengthPrependedCBCMAC
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import CslibFrontier.Foundations.Data.BitString.List.Rows
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Probabilistic.Memoize
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
+import CslibFrontier.Computability.Probabilistic.Oracle.Guard
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
 import CslibFrontier.Foundations.Data.BitString.PadBlocks
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
@@ -757,18 +756,6 @@ private theorem isOraclePPTOn_cbcMacQueries :
       omega)
   exact IsOraclePPTOn.map hloop (f := Prod.snd) (by realize_ppt)
 
-private theorem length_le_of_mem_support_cbcMacQueries (n : ℕ) (msg reply : List Bool)
-    (hreply : reply ∈ OracleComp.support (cbcMacQueries n msg)) :
-    reply.length ≤ n := by
-  supp_cases hreply [cbcMacQueries] with ⟨⟨_, tag⟩, hstate, rfl⟩
-  exact OracleComp.iterate_invariant
-    (invariant := fun _ (_, s) => s.length ≤ n)
-    (by simp)
-    (fun _ _ _ _ next hnext => by
-      supp_cases hnext [cbcMacStep] with ⟨c, ⟨raw, -, rfl⟩, rfl⟩
-      exact List.length_take_le n raw)
-    _ hstate
-
 /-- Answer a word request to basic CBC-MAC on `nonemptyBlockWordValid id ℓ n`: valid nonempty
 bounded
 whole-block messages are evaluated block-by-block via `cbcMacQueries n`, and invalid requests
@@ -859,46 +846,16 @@ theorem isQueryBounded_lengthPrependedToPrfDistinguisher (L : ℕ → ℕ)
   · exact (isQueryBounded_cbcMacQueries n _).mono (prepend_div_le_of_lpBlockValid hv)
   · exact OracleComp.IsCostBounded.pure [] (L n + 1)
 
-private theorem isOraclePPT_interpret_wordGuard
-    {valid : ℕ → List Bool → Bool}
-    (hvalid : ComputableInPolyTime (fun a : ℕ × List Bool => valid a.1 a.2)
-      (encProd encUnary encBits) encBool)
-    {call : ℕ × List Bool → WordOracleComp Unit (List Bool)}
-    (hcall : IsOraclePPTOn (encProd encUnary encBits) encBits call)
-    (hlen : ∀ n msg reply, reply ∈ OracleComp.support (call (n, msg)) → reply.length ≤ n)
-    {handler : ℕ → Unit × List Bool → WordOracleComp Unit (List Bool)}
-    (hdef : ∀ n req, handler n req = if valid n req.2 then call (n, req.2) else pure [])
-    {adversary : OracleDistinguisher} (hadversary : IsOraclePPT encBool adversary) :
-    IsOraclePPT encBool (fun n aux =>
-      OracleComp.interpret
-        (OracleComp.sumHandler (fun k => ProbOracleComp.sample (ProbComp.unifFin k))
-          (handler n))
-        (adversary n aux)) := by
-  have hhandler : IsOraclePPTOn
-      (encProd (encProd encUnary encBits) (encProd (encFinEnum Unit) encBits)) encBits
-      (fun c : (ℕ × List Bool) × (Unit × List Bool) => handler c.1.1 c.2) := by
-    simp only [hdef]
-    realize_ppt
-  refine (hadversary.on.interpret_preprocess_open' (operationEncoding := encFinEnum Unit)
-    (handler := fun c => handler c.1) (prepare := id) (resources := fun c _ => c.1)
-    ComputableInPolyTime.id' hhandler
-    (by realize_ppt) fun caller request reply hreply => ?_).isOraclePPT
-  rw [hdef] at hreply
-  split_ifs at hreply
-  · exact hlen caller.1 request.2 reply hreply
-  · supp_cases hreply
-    exact Nat.zero_le _
-
 /-- `cbcMacToPrfDistinguisher ℓ adversary` is uniform strict oracle PPT whenever `ℓ` is unary
 polynomial-time and `adversary` is uniform strict oracle PPT. -/
 theorem isOraclePPT_cbcMacToPrfDistinguisher {ℓ : ℕ → ℕ}
     (hℓ : ComputableInPolyTime ℓ encUnary encUnary) {adversary : OracleDistinguisher}
     (hadversary : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (cbcMacToPrfDistinguisher ℓ adversary) :=
-  isOraclePPT_interpret_wordGuard
+  hadversary.interpret_wordGuard
     (computableInPolyTime_nonemptyBlockWordValid ComputableInPolyTime.id' hℓ)
-    isOraclePPTOn_cbcMacQueries length_le_of_mem_support_cbcMacQueries
-    (fun _ _ => rfl) hadversary
+    isOraclePPTOn_cbcMacQueries
+    (fun _ _ => rfl)
 
 private theorem isOraclePPTOn_cbcMacQueries_prependLengthWord :
     IsOraclePPTOn (Operation := Unit) (encProd encUnary encBits) encBits
@@ -912,12 +869,10 @@ theorem isOraclePPT_lengthPrependedToPrfDistinguisher {L : ℕ → ℕ}
     (hL : ComputableInPolyTime L encUnary encUnary) {adversary : OracleDistinguisher}
     (hadversary : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (lengthPrependedToPrfDistinguisher L adversary) :=
-  isOraclePPT_interpret_wordGuard
+  hadversary.interpret_wordGuard
     (computableInPolyTime_boundedBlockWordValid ComputableInPolyTime.id' hL)
     isOraclePPTOn_cbcMacQueries_prependLengthWord
-    (fun n msg reply h =>
-      length_le_of_mem_support_cbcMacQueries n (prependLengthWord n msg) reply h)
-    (fun _ _ => rfl) hadversary
+    (fun _ _ => rfl)
 
 private theorem cbcMacWord_prfOracle_eq {family : List Bool → List Bool → List Bool}
     (hlen : ∀ key query : List Bool, query.length = key.length →
@@ -1276,16 +1231,11 @@ def restrictLengthDistinguisher (inLen : ℕ → ℕ) (adversary : OracleDisting
 theorem isOraclePPT_restrictLengthDistinguisher {inLen : ℕ → ℕ}
     (hinLen : ComputableInPolyTime inLen encUnary encUnary) {adversary : OracleDistinguisher}
     (hadversary : IsOraclePPT encBool adversary) :
-    IsOraclePPT encBool (restrictLengthDistinguisher inLen adversary) :=
-  isOraclePPT_interpret_wordGuard
-    (valid := fun n msg => msg.length == inLen n)
-    (call := fun a : ℕ × List Bool => List.take a.1 <$> ProbOracleComp.query ((), a.2))
-    (handler := restrictLengthQuery inLen)
-    (by realize_ppt) (by realize_ppt)
-    (fun n _ _ hreply => by
-      obtain ⟨raw, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
-      exact List.length_take_le n raw)
-    (fun _ _ => rfl) hadversary
+    IsOraclePPT encBool (restrictLengthDistinguisher inLen adversary) := by
+  unfold restrictLengthDistinguisher
+  simpa only [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret] using
+    isOraclePPT_simulate_guardWordOracleQuery hadversary
+      (valid := fun n msg => msg.length == inLen n) (by realize_ppt) ComputableInPolyTime.id'
 
 private theorem queriesSatisfy_restrictLengthQuery (inLen : ℕ → ℕ) (n : ℕ)
     (request : Unit × List Bool) :
