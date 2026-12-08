@@ -31,7 +31,10 @@ def series(H: h.History):
     """Library code per sub-area at every STEP, from the replayed history."""
     if not H.commits:
         return [], []
-    t0, t1 = H.commits[0].time, H.commits[-1].time
+    t0 = H.commits[0].time
+    # Use the maximum commit timestamp so out-of-order committer clocks cannot stop bucket
+    # replay before later commits (including HEAD) are applied.
+    t1 = max(c.time for c in H.commits)
     start = t0 - t0 % STEP + STEP
     times = list(range(start, max(t1 + STEP, start + 1), STEP))
     code: dict[str, int] = {}  # path -> code lines

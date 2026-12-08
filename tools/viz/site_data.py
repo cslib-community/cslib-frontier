@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 import datetime as dt
+import math
 from pathlib import Path
 from urllib.parse import quote
 
@@ -38,6 +39,21 @@ def _definitions(info: h.BlobInfo) -> int:
 
 def _compact_decl(name: str) -> str:
     return "~" + name[6:] if name.startswith("Cslib.") else name
+
+
+def _safe_int(val, default: int = 0) -> int:
+    if isinstance(val, bool) or val is None:
+        return default
+    if isinstance(val, int):
+        return val
+    if isinstance(val, float):
+        return int(val) if math.isfinite(val) else default
+    if isinstance(val, str):
+        try:
+            return int(val)
+        except ValueError:
+            return default
+    return default
 
 
 # --------------------------------------------------------------------------------------------
@@ -95,6 +111,9 @@ def measures(H: h.History, tree: dict[str, str]) -> dict:
 
 def rolling(H: h.History) -> dict:
     """The measures now, 24 hours ago and 7 days ago, so changes match the digest's windows."""
+    if not H.commits:
+        empty = measures(H, {})
+        return {"0": empty, "1": dict(empty), "7": dict(empty), "commits": {"1": 0, "7": 0}}
     end = H.commits[-1].time
     marks = {"1": end - DAY, "7": end - 7 * DAY}
     out: dict[str, dict] = {}
@@ -131,16 +150,17 @@ def audit_daily(H: h.History, dates: list[str]) -> dict[str, list[int]]:
     """Covered audit rows per book at the end of each date (carried forward), and under the
     key `"<book>@<window>"` the count 24 hours and 7 days before the head commit."""
     out = {}
-    end = H.commits[-1].time
+    end = H.commits[-1].time if H.commits else None
     for book in audits.available_books(H.repo):
         by_day: dict[str, int] = {}
         at = {"1": 0, "7": 0}
         for ct, n in audits.covered_history(H.repo, book):
             day = dt.datetime.fromtimestamp(ct, dt.timezone.utc).date().isoformat()
             by_day[day] = n
-            for k, span in (("1", DAY), ("7", 7 * DAY)):
-                if ct <= end - span:
-                    at[k] = n
+            if end is not None:
+                for k, span in (("1", DAY), ("7", 7 * DAY)):
+                    if ct <= end - span:
+                        at[k] = n
         out[f"{book.key}@1"], out[f"{book.key}@7"] = at["1"], at["7"]
         series, last = [], 0
         for d in dates:
@@ -157,18 +177,29 @@ def tokei_summary(stats_data: dict | None) -> dict | None:
     snaps = stats_data.get("snapshots")
     if not isinstance(snaps, list) or not snaps:
         return None
-    cats_cfg = stats_data.get("categories") or []
+    raw_cats_cfg = stats_data.get("categories")
+    cats_cfg = raw_cats_cfg if isinstance(raw_cats_cfg, list) else []
     last = snaps[-1]
-    last_cats = last.get("categories") or {}
+    if not isinstance(last, dict):
+        return None
+    raw_last_cats = last.get("categories")
+    if not isinstance(raw_last_cats, dict):
+        return None
+    last_cats = {k: v for k, v in raw_last_cats.items() if isinstance(k, str) and isinstance(v, dict)}
     if not last_cats:
         return None
 
-    def _snap_totals(snap: dict) -> dict[str, int]:
-        cs = snap.get("categories") or {}
-        code = sum(int(v.get("code", 0)) for v in cs.values())
-        comments = sum(int(v.get("comments", 0)) for v in cs.values())
-        blanks = sum(int(v.get("blanks", 0)) for v in cs.values())
-        files = sum(int(v.get("files", 0)) for v in cs.values())
+    def _snap_totals(snap: object) -> dict[str, int] | None:
+        if not isinstance(snap, dict):
+            return None
+        cs = snap.get("categories")
+        if not isinstance(cs, dict):
+            return None
+        valid = [v for v in cs.values() if isinstance(v, dict)]
+        code = sum(_safe_int(v.get("code", 0)) for v in valid)
+        comments = sum(_safe_int(v.get("comments", 0)) for v in valid)
+        blanks = sum(_safe_int(v.get("blanks", 0)) for v in valid)
+        files = sum(_safe_int(v.get("files", 0)) for v in valid)
         return {
             "code": code,
             "comments": comments,
@@ -178,11 +209,27 @@ def tokei_summary(stats_data: dict | None) -> dict | None:
         }
 
     now_tot = _snap_totals(last)
-    prev1 = _snap_totals(snaps[-2]) if len(snaps) >= 2 else now_tot
+    if now_tot is None:
+        return None
+    prev1 = _snap_totals(snaps[-2]) if len(snaps) >= 2 else None
+    if prev1 is None:
+        prev1 = now_tot
     prev7 = _snap_totals(snaps[-8]) if len(snaps) >= 8 else _snap_totals(snaps[0])
+    if prev7 is None:
+        prev7 = now_tot
 
-    ordered_ids = [c["id"] for c in cats_cfg if isinstance(c, dict) and c.get("id") in last_cats]
-    labels = {c["id"]: c.get("label", c["id"]) for c in cats_cfg if isinstance(c, dict) and "id" in c}
+    ordered_ids: list[str] = []
+    labels: dict[str, str] = {}
+    for c in cats_cfg:
+        if not isinstance(c, dict):
+            continue
+        cid = c.get("id")
+        if not isinstance(cid, str):
+            continue
+        lbl = c.get("label")
+        labels[cid] = lbl if isinstance(lbl, str) and lbl else cid
+        if cid in last_cats and cid not in ordered_ids:
+            ordered_ids.append(cid)
     for cid in last_cats:
         if cid not in ordered_ids:
             ordered_ids.append(cid)
@@ -190,10 +237,10 @@ def tokei_summary(stats_data: dict | None) -> dict | None:
     categories = []
     for cid in ordered_ids:
         v = last_cats[cid]
-        code = int(v.get("code", 0))
-        comments = int(v.get("comments", 0))
-        blanks = int(v.get("blanks", 0))
-        files = int(v.get("files", 0))
+        code = _safe_int(v.get("code", 0))
+        comments = _safe_int(v.get("comments", 0))
+        blanks = _safe_int(v.get("blanks", 0))
+        files = _safe_int(v.get("files", 0))
         categories.append({
             "id": cid,
             "label": labels.get(cid, cid.title()),
@@ -205,8 +252,8 @@ def tokei_summary(stats_data: dict | None) -> dict | None:
         })
 
     return {
-        "tokei": str(stats_data.get("tokei", "tokei")),
-        "date": str(last.get("date", "")),
+        "tokei": str(stats_data.get("tokei") or "tokei"),
+        "date": str(last.get("date") or ""),
         "head": str(last.get("commit") or stats_data.get("head") or ""),
         "days": len(snaps),
         "totals": now_tot,
@@ -225,6 +272,22 @@ def tokei_summary(stats_data: dict | None) -> dict | None:
 
 def changes(H: h.History, days: int) -> dict:
     """What the commits of the last `days` days did, from git alone."""
+    if not H.commits:
+        return {
+            "days": days,
+            "commits": 0,
+            "code": 0,
+            "theorems": 0,
+            "area_code": {},
+            "added": [],
+            "added_count": 0,
+            "removed": [],
+            "removed_count": 0,
+            "grown": [],
+            "shrunk": [],
+            "largest": [],
+            "recent": [],
+        }
     end = H.commits[-1].time
     start = end - days * DAY
     tree: dict[str, str] = {}
@@ -289,24 +352,39 @@ def changes(H: h.History, days: int) -> dict:
 
 def census_changes(entries: list[dict], titles: dict[str, str]) -> dict | None:
     """What the Lean census saw change between the last two nightly runs."""
-    if len(entries) < 2:
+    if not isinstance(entries, (list, tuple)) or len(entries) < 2:
         return None
     a, b = entries[-2], entries[-1]
+    if not isinstance(a, dict) or not isinstance(b, dict):
+        return None
+    area_a, area_b = a.get("by_area"), b.get("by_area")
+    if not isinstance(area_a, dict) or not isinstance(area_b, dict):
+        return None
+    titles_map = titles if isinstance(titles, dict) else {}
 
-    def total(e, g):
-        return sum(v.get(g, 0) for v in e["by_area"].values())
+    def total(by_area: dict, g: str) -> int:
+        return sum(_safe_int(v.get(g, 0)) for v in by_area.values() if isinstance(v, dict))
 
-    out = {"since": a["date"], "sha": a["sha"],
-           "theorems": total(b, "Theorems") - total(a, "Theorems"),
-           "definitions": total(b, "Definitions") - total(a, "Definitions")}
-    if "results" in a and "results" in b:
-        ra, rb = set(a["results"]), set(b["results"])
-        out["results_added"] = [[r, titles.get(r, r)] for r in sorted(rb - ra)]
+    out = {
+        "since": str(a.get("date") or ""),
+        "sha": str(a.get("sha") or ""),
+        "theorems": total(area_b, "Theorems") - total(area_a, "Theorems"),
+        "definitions": total(area_b, "Definitions") - total(area_a, "Definitions"),
+    }
+    raw_ra, raw_rb = a.get("results"), b.get("results")
+    if isinstance(raw_ra, list) and isinstance(raw_rb, list):
+        ra = {r for r in raw_ra if isinstance(r, str)}
+        rb = {r for r in raw_rb if isinstance(r, str)}
+        out["results_added"] = [[r, titles_map.get(r, r)] for r in sorted(rb - ra)]
         out["results_removed"] = sorted(ra - rb)
-    if "audit" in a and "audit" in b:
+    audit_a, audit_b = a.get("audit"), b.get("audit")
+    if isinstance(audit_a, dict) and isinstance(audit_b, dict):
         moved = []
-        for book, rows in b["audit"].items():
-            old = a["audit"].get(book, {})
+        for book, rows in audit_b.items():
+            if not isinstance(rows, dict):
+                continue
+            raw_old = audit_a.get(book)
+            old = raw_old if isinstance(raw_old, dict) else {}
             for rid, cls in rows.items():
                 if old.get(rid) != cls:
                     moved.append([book, rid, old.get(rid), cls])

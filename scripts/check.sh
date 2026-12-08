@@ -31,6 +31,23 @@ while (($#)); do
 done
 ((quick || ${#no_fallback[@]} == 0)) || usage
 log_dir=$(mktemp -d "${TMPDIR:-/tmp}/cslib-frontier-check.XXXXXX") || exit 1
+keep_logs=0
+cleanup() {
+  if ((!keep_logs)) && [ -n "${log_dir:-}" ]; then
+    rm -rf -- "$log_dir"
+    log_dir=""
+  fi
+}
+on_signal() {
+  local sig=$1
+  keep_logs=0
+  cleanup
+  trap - "$sig" EXIT
+  kill -s "$sig" "$$"
+}
+trap cleanup EXIT
+trap 'on_signal INT' INT
+trap 'on_signal TERM' TERM
 status=0
 gate=0
 run() {
@@ -49,9 +66,9 @@ run() {
 finish() {
   if ((status)); then
     printf 'Full logs: %s\n' "$log_dir"
+    keep_logs=1
   else
-    rm "$log_dir"/*.log
-    rmdir "$log_dir"
+    cleanup
   fi
 }
 # Run on both the full and quick routes. Lean-only edits can invalidate a manual excerpt,

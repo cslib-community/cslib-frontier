@@ -14,7 +14,7 @@ else
   cd "$(dirname "$0")/../.." || exit 1
 fi
 
-case "${DISABLE_CACHE_RESTORE:-}" in 1|true) exit 0 ;; esac
+case "${DISABLE_CACHE_RESTORE:-}" in 1|[Tt][Rr][Uu][Ee]) exit 0 ;; esac
 COMPLEXITYLIB_CACHE_CHECKOUT="$PWD" python3 -B "$script_dir/get_mathlib.py"
 mathlib_status=$?
 case "$mathlib_status" in 124|125) exit "$mathlib_status" ;; esac

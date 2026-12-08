@@ -81,6 +81,34 @@ case "$PROFILE" in
     ;;
   *) echo "PROFILE must be main or bump" >&2; exit 2 ;;
 esac
+
+# shellcheck disable=SC2086  # the default steps are a word list
+[ $# -gt 0 ] || set -- $DEFAULT_STEPS
+for step in "$@"; do
+  case "$PROFILE:$step" in
+    main:project|main:budget|*:bucket|*:writer|*:killswitch|*:alert|*:variables) ;;
+    *)
+      echo "unknown step '$step' for PROFILE=$PROFILE (expected one of: $DEFAULT_STEPS)" >&2
+      exit 2 ;;
+  esac
+done
+
+TMPFILES=()
+cleanup_tmpfiles() {
+  if [ "${#TMPFILES[@]}" -gt 0 ]; then
+    rm -f -- "${TMPFILES[@]}"
+    TMPFILES=()
+  fi
+}
+on_signal() {
+  local sig=$1
+  cleanup_tmpfiles
+  trap - "$sig" EXIT
+  kill -s "$sig" "$$"
+}
+trap cleanup_tmpfiles EXIT
+trap 'on_signal INT' INT
+trap 'on_signal TERM' TERM
 WRITER="$WRITER_ID@$PROJECT.iam.gserviceaccount.com"
 # The bump profile changes a bucket only in one of two states, and `require_target` stops every
 # step that would touch it in any other:
@@ -159,10 +187,11 @@ step_bucket() {
   # are shared between revisions and are pruned separately (README: "Pruning").
   local lifecycle
   lifecycle="$(mktemp)"
+  TMPFILES+=("$lifecycle")
   echo '{"rule":[{"action":{"type":"Delete"},"condition":{"age":'"$MAPPING_DAYS"',"matchesPrefix":["r0/"]}}]}' \
     > "$lifecycle"
   gc storage buckets update "gs://$BUCKET" --no-versioning --lifecycle-file="$lifecycle"
-  rm -f "$lifecycle"
+  rm -f -- "$lifecycle"
   # Anyone may read an object by name (Lake downloads without credentials); nobody may list.
   gc storage buckets add-iam-policy-binding "gs://$BUCKET" \
     --member=allUsers --role=roles/storage.legacyObjectReader
@@ -288,6 +317,7 @@ step_alert() {
     channels="$channels,$(channel email "Cache maintainer" "email_address=$ALERT_EMAIL")"
   fi
   policy="$(mktemp)"
+  TMPFILES+=("$policy")
   cat > "$policy" <<EOF
 {
   "displayName": "$ALERT_NAME above ${EGRESS_ALERT_GB} GB per hour",
@@ -307,7 +337,7 @@ step_alert() {
 EOF
   gc beta monitoring policies create --project="$PROJECT" --policy-from-file="$policy" \
     --notification-channels="$channels"
-  rm -f "$policy"
+  rm -f -- "$policy"
 }
 
 step_variables() {
@@ -319,9 +349,15 @@ Set these GitHub Actions repository variables (not secrets; none of them grants 
 EOF
 }
 
-# shellcheck disable=SC2086  # the default steps are a word list
-[ $# -gt 0 ] || set -- $DEFAULT_STEPS
 for step in "$@"; do
   echo "== $step" >&2
-  "step_$step"
+  case "$step" in
+    project) step_project ;;
+    bucket) step_bucket ;;
+    writer) step_writer ;;
+    budget) step_budget ;;
+    killswitch) step_killswitch ;;
+    alert) step_alert ;;
+    variables) step_variables ;;
+  esac
 done

@@ -235,25 +235,29 @@ def run_steps(steps: tuple[Step, ...], base: str, root: Path = ROOT,
     """Run every step, as GitHub runs a `run` script (`bash -e`), with `BASE` set; report each."""
     log_dir = Path(tempfile.mkdtemp(prefix="cslib-frontier-check."))
     status = 0
-    for number, step in enumerate(steps, 1):
-        log = log_dir / f"{number}.log"
-        with log.open("wb") as stream:
-            result = run_logged(
-                ["bash", "-e", "-c", "\n".join(step.commands)],
-                cwd=root / step.cwd if step.cwd else root,
-                env={**os.environ, **step.env, "BASE": base},
-                log=stream, progress=out if step.progress else None)
-        if result.returncode:
-            status = 1
-            out.write(f"FAIL  {step.name}\n" + log.read_text(errors="replace"))
-        else:
-            out.write(f"ok    {step.name}\n")
-        out.flush()
-    if status:
-        out.write(f"Full logs: {log_dir}\n")
-    else:
-        shutil.rmtree(log_dir)
-    return status
+    keep_logs = False
+    try:
+        for number, step in enumerate(steps, 1):
+            log = log_dir / f"{number}.log"
+            with log.open("wb") as stream:
+                result = run_logged(
+                    ["bash", "-e", "-c", "\n".join(step.commands)],
+                    cwd=root / step.cwd if step.cwd else root,
+                    env={**os.environ, **step.env, "BASE": base},
+                    log=stream, progress=out if step.progress else None)
+            if result.returncode:
+                status = 1
+                out.write(f"FAIL  {step.name}\n" + log.read_text(errors="replace"))
+            else:
+                out.write(f"ok    {step.name}\n")
+            out.flush()
+        if status:
+            out.write(f"Full logs: {log_dir}\n")
+            keep_logs = True
+        return status
+    finally:
+        if not keep_logs:
+            shutil.rmtree(log_dir, ignore_errors=True)
 
 
 def main(argv: list[str] | None = None) -> int:

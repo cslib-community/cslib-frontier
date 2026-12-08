@@ -178,7 +178,32 @@ def _files(name: str, paths: list[Path]) -> dict[str, str]:
     return out
 
 
-def main() -> int:
+def _reject_nonfinite(token: str) -> None:
+    raise ValueError(f"non-standard JSON constant {token!r} is not allowed")
+
+
+def _load_json(path: Path):
+    return json.loads(path.read_text(), parse_constant=_reject_nonfinite)
+
+
+def _load_lean_history_entries(series_path: Path) -> list[dict]:
+    """Load optional sibling `lean-history.json` entries, degrading cleanly on malformed files."""
+    if not series_path.exists():
+        return []
+    try:
+        loaded = _load_json(series_path)
+    except (OSError, ValueError) as exc:
+        print(f"warning: ignoring unreadable lean-history file {series_path}: {exc}",
+              file=sys.stderr, flush=True)
+        return []
+    if not isinstance(loaded, dict) or not isinstance(loaded.get("entries"), list):
+        print(f"warning: ignoring malformed lean-history file {series_path}: expected object with list 'entries'",
+              file=sys.stderr, flush=True)
+        return []
+    return [e for e in loaded["entries"] if isinstance(e, dict)]
+
+
+def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--out", type=Path, default=HERE / "_site")
     ap.add_argument("--repo", type=Path, default=HERE)
@@ -210,7 +235,7 @@ def main() -> int:
                     help="Tokei source-history data.json from tools/stats (auto-discovered when present)")
     ap.add_argument("--repo-url", default="https://github.com/cslib-community/cslib-frontier",
                     help="links the commit in the report; empty to omit")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
 
     if args.fetch_agent_activity and (not args.fetch_prs or args.prs_json or not github_prs.token()):
         ap.error("--fetch-agent-activity needs --fetch-prs with a GitHub token")
@@ -223,9 +248,13 @@ def main() -> int:
         lean_census.registered_results(H.repo, require=True)
     census = None
     if args.lean_census:
-        report = json.loads(args.lean_census.read_text())
-        series = args.lean_census.with_name("lean-history.json")
-        entries = json.loads(series.read_text())["entries"] if series.exists() else []
+        try:
+            report = _load_json(args.lean_census)
+        except (OSError, ValueError) as exc:
+            ap.error(f"cannot read --lean-census {args.lean_census}: {exc}")
+        if not isinstance(report, dict):
+            ap.error(f"--lean-census {args.lean_census} must contain a JSON object")
+        entries = _load_lean_history_entries(args.lean_census.with_name("lean-history.json"))
         census = (report, entries)
         print(f"lean census: reused {args.lean_census}", flush=True)
     elif args.lean_lib:
@@ -236,7 +265,12 @@ def main() -> int:
               f"({time.time() - t:.1f}s)", flush=True)
     raw_prs = None
     if args.prs_json:
-        raw_prs = json.loads(args.prs_json.read_text())
+        try:
+            raw_prs = _load_json(args.prs_json)
+        except (OSError, ValueError) as exc:
+            ap.error(f"cannot read --prs-json {args.prs_json}: {exc}")
+        if not isinstance(raw_prs, list):
+            ap.error(f"--prs-json {args.prs_json} must contain a JSON list")
     elif args.fetch_prs:
         if github_prs.token():
             t = time.time()
@@ -250,12 +284,15 @@ def main() -> int:
     pr_recs = None
     if raw_prs is not None:
         args.out.mkdir(parents=True, exist_ok=True)
-        (args.out / "prs.json").write_text(json.dumps(raw_prs, separators=(",", ":")))
+        (args.out / "prs.json").write_text(json.dumps(raw_prs, separators=(",", ":"), allow_nan=False))
         pr_recs = prs.records(H, raw_prs)
     agents = None
     if args.agent_activity_json:
-        agents = json.loads(args.agent_activity_json.read_text())
-        if agents.get("metric") != "worker_ids":
+        try:
+            agents = _load_json(args.agent_activity_json)
+        except (OSError, ValueError) as exc:
+            ap.error(f"cannot read --agent-activity-json {args.agent_activity_json}: {exc}")
+        if not isinstance(agents, dict) or agents.get("metric") != "worker_ids":
             ap.error("--agent-activity-json needs a worker-ID report from the current generator")
     elif args.fetch_agent_activity:
         t = time.time()
@@ -266,7 +303,9 @@ def main() -> int:
         print(f"agent activity: {len(events)} records ({time.time() - t:.1f}s)", flush=True)
     if agents is not None:
         args.out.mkdir(parents=True, exist_ok=True)
-        (args.out / "agent-activity.json").write_text(json.dumps(agents, separators=(",", ":")))
+        (args.out / "agent-activity.json").write_text(
+            json.dumps(agents, separators=(",", ":"), allow_nan=False)
+        )
 
     stats_data = None
     stats_path = args.stats_json
@@ -278,22 +317,26 @@ def main() -> int:
                 break
     if stats_path is not None:
         try:
-            loaded = json.loads(stats_path.read_text())
-            if isinstance(loaded, dict) and loaded.get("snapshots"):
+            loaded = _load_json(stats_path)
+            if isinstance(loaded, dict) and isinstance(loaded.get("snapshots"), list) and loaded["snapshots"]:
                 if args.stats_json is not None or args.ref == "HEAD" or (
                     H.commits and loaded.get("head") == H.commits[-1].sha
                 ):
                     stats_data = loaded
                     print(f"stats: loaded {len(loaded['snapshots'])} Tokei snapshots from "
                           f"{stats_path}", flush=True)
-        except (OSError, json.JSONDecodeError) as exc:
+        except (OSError, ValueError) as exc:
             if args.stats_json is not None:
                 ap.error(f"cannot read --stats-json {stats_path}: {exc}")
             print(f"warning: ignoring unreadable stats file {stats_path}: {exc}",
                   file=sys.stderr, flush=True)
 
     videos = {"atlas", "evolution"}
-    names = args.only or [c.name for c in CHARTS if not (args.no_video and c.name in videos)]
+    names = (
+        args.only
+        if args.only is not None
+        else [c.name for c in CHARTS if not (args.no_video and c.name in videos)]
+    )
     built: dict[str, list[Path]] = {}
     for c in CHARTS:
         if c.name not in names:

@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import math
 import re
 from collections import Counter
 
@@ -38,7 +39,9 @@ def _day_interval(span_seconds: float, max_ticks: int = 18) -> int:
 
 def kind(title: str) -> int:
     """0 for `feat`, 1 for `refactor` and `perf`, 2 for everything else (by title prefix)."""
-    m = re.match(r"^\s*(\w+)", title or "")
+    if not isinstance(title, str):
+        return 2
+    m = re.match(r"^\s*(\w+)", title)
     t = m.group(1).lower() if m else ""
     if t == "feat":
         return 0
@@ -48,13 +51,44 @@ def kind(title: str) -> int:
 
 
 def _t(iso):
-    return dt.datetime.fromisoformat(iso.replace("Z", "+00:00")).timestamp() if iso else None
+    if not isinstance(iso, str) or not iso:
+        return None
+    try:
+        ts = dt.datetime.fromisoformat(iso.replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+    return ts if math.isfinite(ts) else None
+
+
+def _nonneg_int(val) -> int:
+    if isinstance(val, bool) or val is None:
+        return 0
+    if isinstance(val, int):
+        return max(0, val)
+    if isinstance(val, float) and math.isfinite(val):
+        return max(0, int(val))
+    if isinstance(val, str):
+        try:
+            return max(0, int(val))
+        except ValueError:
+            return 0
+    return 0
+
+
+def _total_count(obj) -> int:
+    return _nonneg_int(obj.get("totalCount")) if isinstance(obj, dict) else 0
 
 
 def records(H: h.History, raw: list[dict]) -> list[dict]:
     """One record per pull request. A merged one is joined, by the `(#N)` in its squash commit's
     subject, to that commit on main, which gives the library areas with positive net code-line
     changes."""
+    if raw is None or isinstance(raw, (str, bytes, dict)):
+        return []
+    try:
+        items = list(raw)
+    except TypeError:
+        return []
     by_pr = {}
     tree: dict[str, str] = {}
     for c in H.commits:
@@ -74,14 +108,27 @@ def records(H: h.History, raw: list[dict]) -> list[dict]:
         if c.pr:
             by_pr[c.pr] = (area, sub)
     out = []
-    for p in raw:
-        area, sub = by_pr.get(p["number"], (Counter(), Counter()))
+    for p in items:
+        if not isinstance(p, dict):
+            continue
+        num = p.get("number")
+        if not isinstance(num, int) or isinstance(num, bool):
+            continue
+        raw_title = p.get("title")
+        title = raw_title if isinstance(raw_title, str) else ""
+        raw_state = p.get("state")
+        state = raw_state if isinstance(raw_state, str) else ""
+        raw_author = p.get("author")
+        login = raw_author.get("login") if isinstance(raw_author, dict) else None
+        author = login if isinstance(login, str) and login else "ghost"
+        area, sub = by_pr.get(num, (Counter(), Counter()))
         out.append({
-            "n": p["number"], "title": p["title"], "kind": kind(p["title"]), "state": p["state"],
-            "created": _t(p["createdAt"]), "merged": _t(p["mergedAt"]),
-            "closed": _t(p["closedAt"]), "author": (p.get("author") or {}).get("login", "ghost"),
-            "add": p["additions"], "del": p["deletions"], "files": p["changedFiles"],
-            "reviews": p["reviews"]["totalCount"], "commits": p["commits"]["totalCount"],
+            "n": num, "title": title, "kind": kind(title), "state": state,
+            "created": _t(p.get("createdAt")), "merged": _t(p.get("mergedAt")),
+            "closed": _t(p.get("closedAt")), "author": author,
+            "add": _nonneg_int(p.get("additions")), "del": _nonneg_int(p.get("deletions")),
+            "files": _nonneg_int(p.get("changedFiles")),
+            "reviews": _total_count(p.get("reviews")), "commits": _total_count(p.get("commits")),
             "area": area.most_common(1)[0][0] if area else None,
             "sub": sub.most_common(1)[0][0] if sub else None,
         })

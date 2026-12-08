@@ -246,7 +246,7 @@ audit rows, tracking issues, corrected theorems, and formal counterexamples.</p>
 
 
 def _safe_json(obj) -> str:
-    return json.dumps(obj, separators=(",", ":"), ensure_ascii=False).replace("<", "\\u003c")
+    return json.dumps(obj, separators=(",", ":"), ensure_ascii=False, allow_nan=False).replace("<", "\\u003c")
 
 
 def build_search_index(red: dict, cry: dict, alg: dict, mod: dict, bp: dict, err: dict) -> list[dict]:
@@ -374,7 +374,9 @@ def write_site(out: Path, meta: dict, red: dict, cry: dict, alg: dict, mod: dict
 
     search_entries = build_search_index(red, cry, alg, mod, bp, err)
     s_path = out / "search-index.json"
-    s_path.write_text(json.dumps(search_entries, ensure_ascii=False, separators=(",", ":")) + "\n",
-                      encoding="utf-8")
+    s_path.write_text(
+        json.dumps(search_entries, ensure_ascii=False, separators=(",", ":"), allow_nan=False) + "\n",
+        encoding="utf-8",
+    )
     written.append(s_path)
     return written

@@ -85,12 +85,18 @@ def _candidate_imports(report: dict) -> list[tuple[int, list[int]]]:
     g = report["moduleGraph"]
     names, imports, used = g["names"], g["imports"], g["used"]
     declares = {m: sum(v["kinds"].values()) for m, v in report.get("modules", {}).items()}
+    n_names = len(names)
+    limit = min(len(used), n_names, len(imports))
     out: list[tuple[int, list[int]]] = []
-    for i in range(len(used)):
+    for i in range(limit):
         # A module that declares nothing is an umbrella: it imports in order to re-export.
         if declares.get(names[i], 1) == 0:
             continue
-        out.append((i, [j for j in dict.fromkeys(imports[i]) if names[j] != "Init"]))
+        valid_imps = [
+            j for j in imports[i]
+            if isinstance(j, int) and not isinstance(j, bool) and 0 <= j < n_names
+        ]
+        out.append((i, [j for j in dict.fromkeys(valid_imps) if names[j] != "Init"]))
     return out
 
 
@@ -109,32 +115,75 @@ def unused_imports(report: dict) -> dict[str, list[str]]:
     g = report["moduleGraph"]
     names, imports, used = g["names"], g["imports"], g["used"]
     n = len(names)
-    closure = [0] * n
-    state = [0] * n
+    adj: list[list[int]] = [
+        [d for d in imports[i] if isinstance(d, int) and not isinstance(d, bool) and 0 <= d < n]
+        if i < len(imports)
+        else []
+        for i in range(n)
+    ]
+    # Compute exact transitive closure via iterative Tarjan SCCs. SCCs are emitted in reverse
+    # topological order, so every cross-SCC edge already points to a finalized closure bitset,
+    # matching single-pass DAG cost while remaining exact on arbitrary cycles.
+    index = [-1] * n
+    low = [0] * n
+    on_stack = [False] * n
+    comp = [-1] * n
+    tarjan_stack: list[int] = []
+    scc_closure: list[int] = []
+    next_index = 0
     for root in range(n):
-        if state[root]:
+        if index[root] != -1:
             continue
-        stack = [(root, iter(imports[root]))]
-        state[root] = 1
-        while stack:
-            node, it = stack[-1]
-            nxt = next(it, None)
-            if nxt is None:
-                stack.pop()
-                bits = 1 << node
-                for d in imports[node]:
-                    bits |= closure[d]
-                closure[node] = bits
-                state[node] = 2
-            elif not state[nxt]:
-                state[nxt] = 1
-                stack.append((nxt, iter(imports[nxt])))
+        index[root] = low[root] = next_index
+        next_index += 1
+        tarjan_stack.append(root)
+        on_stack[root] = True
+        dfs: list[tuple[int, int]] = [(root, 0)]
+        while dfs:
+            v, ei = dfs[-1]
+            edges = adj[v]
+            if ei < len(edges):
+                dfs[-1] = (v, ei + 1)
+                w = edges[ei]
+                if index[w] == -1:
+                    index[w] = low[w] = next_index
+                    next_index += 1
+                    tarjan_stack.append(w)
+                    on_stack[w] = True
+                    dfs.append((w, 0))
+                elif on_stack[w] and index[w] < low[v]:
+                    low[v] = index[w]
+            else:
+                dfs.pop()
+                if low[v] == index[v]:
+                    scc_id = len(scc_closure)
+                    scc_nodes: list[int] = []
+                    bits = 0
+                    while True:
+                        u = tarjan_stack.pop()
+                        on_stack[u] = False
+                        comp[u] = scc_id
+                        scc_nodes.append(u)
+                        bits |= 1 << u
+                        if u == v:
+                            break
+                    for u in scc_nodes:
+                        for d in adj[u]:
+                            cid = comp[d]
+                            if cid != scc_id:
+                                bits |= scc_closure[cid]
+                    scc_closure.append(bits)
+                if dfs:
+                    parent = dfs[-1][0]
+                    if low[v] < low[parent]:
+                        low[parent] = low[v]
     out: dict[str, list[str]] = {}
     for i, imps in _candidate_imports(report):
         used_bits = 0
         for u in used[i]:
-            used_bits |= 1 << u
-        dead = [names[j] for j in imps if not closure[j] & used_bits]
+            if isinstance(u, int) and not isinstance(u, bool) and 0 <= u < n:
+                used_bits |= 1 << u
+        dead = [names[j] for j in imps if not scc_closure[comp[j]] & used_bits]
         if dead:
             out[names[i]] = dead
     return out

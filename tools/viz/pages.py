@@ -190,8 +190,9 @@ selected window.</p>
 
 
 def _json(obj) -> str:
-    # Safe inside <script>: escaping "<" prevents both "</script>" and HTML5 "<!-- <script>" breakouts.
-    return json.dumps(obj, separators=(",", ":")).replace("<", "\\u003c")
+    # Safe inside <script>: escaping "<" prevents both "</script>" and HTML5 "<!-- <script>" breakouts;
+    # allow_nan=False prevents invalid browser JSON (`NaN`/`Infinity`).
+    return json.dumps(obj, separators=(",", ":"), allow_nan=False).replace("<", "\\u003c")
 
 
 def build(out: Path, H: h.History, census, charts: list[dict], sections: list[str],
@@ -202,11 +203,12 @@ def build(out: Path, H: h.History, census, charts: list[dict], sections: list[st
     for f in ASSETS.iterdir():
         if f.suffix in (".css", ".js"):
             shutil.copy(f, out / f.name)
-    head = H.commits[-1]
+    head = H.commits[-1] if H.commits else None
     report = census[0] if census else None
     tokei = sd.tokei_summary(stats_data)
     meta = {
-        "sha": head.sha, "time": head.time, "repoUrl": repo_url, "apiRoot": "../",
+        "sha": head.sha if head else "", "time": head.time if head else 0,
+        "repoUrl": repo_url, "apiRoot": "../",
         "libRoot": "CslibFrontier", "areas": style.ALL_AREAS, "lean": bool(report),
         "prs": pr_recs is not None, "agents": agents is not None,
         "stats": tokei is not None,
@@ -341,7 +343,8 @@ def build(out: Path, H: h.History, census, charts: list[dict], sections: list[st
         written.append(p)
     sidx_path = out / "search-index.json"
     sidx_path.write_text(
-        json.dumps(sd.search_index(meta, modules, results, audit_books), separators=(",", ":"))
+        json.dumps(sd.search_index(meta, modules, results, audit_books),
+                   separators=(",", ":"), allow_nan=False)
     )
     written.append(sidx_path)
     return written
