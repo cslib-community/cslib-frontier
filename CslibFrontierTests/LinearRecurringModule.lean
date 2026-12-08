@@ -49,8 +49,7 @@ theorem natDegree_f : f.natDegree = 4 := by
   rfl
 
 /-- `f` is monic. -/
-theorem monic_f : f.Monic :=
-  monic_of_ne_zero (f_eq_polyOfBits ▸ polyOfBits_ne_zero_of_mem (by simp))
+theorem monic_f : f.Monic := f_eq_polyOfBits ▸ monic_polyOfBits_append_true _
 
 /-! ### The impulse response -/
 
