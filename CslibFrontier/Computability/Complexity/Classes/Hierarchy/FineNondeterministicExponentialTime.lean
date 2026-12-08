@@ -195,7 +195,7 @@ theorem exists_length_ge_fineExpLazyDiagonal_disagree (e c : ℕ) {B : Set (List
       have hsz : c₂ < Nat.size (y.length + 1) := Nat.lt_size.mpr (by omega)
       have hlen : (encProd encBits encBits (y, v)).length + 1 =
           2 * y.length + 2 + certLen e y.length := by
-        simp only [length_encProd, encBits_apply, hv]; omega
+        enc_len [hv]
       rw [hlen, budget, mul_comm c₂]
       exact Nat.mul_le_mul_left _ (by omega)⟩)
     (fun P => by
@@ -733,7 +733,7 @@ theorem exists_fineExpLazyDiagonal_mem_NTIME :
   have hCtest : Ctest (x, v) ≤ (6 + Cdt) * 2 ^ n := by
     have hdt := hCdt n
     have hlen : (encProd encBits encBits (x, v)).length ≤ 2 * n + 1 + 2 * 2 ^ n := by
-      simp only [length_encProd, encBits_apply, hv', ← hn]; omega
+      enc_len [hv', ← hn]
     simp only [Ctest, ← hn, add_mul]
     lia
   -- Simulation branch bound (when `shortDesc (undelimit x) = true`)
@@ -749,9 +749,7 @@ theorem exists_fineExpLazyDiagonal_mem_NTIME :
     have hcode_le := Nat.lt_two_pow_self.le.trans hsh
     have h1 : (Diagonal.encLazyAcceptsInput (undelimit (undelimit x), x ++ [false], v)).length ≤
         10 * 2 ^ n := by
-      simp only [Diagonal.encLazyAcceptsInput, length_encProd, encBits_apply, List.length_append,
-        List.length_singleton, hv', ← hn]
-      omega
+      enc_len [Diagonal.encLazyAcceptsInput, hv', ← hn]
     have h2 : ((undelimit (undelimit x)).length + 1) ^ dd ≤ Cdd * 2 ^ n :=
       (hCdd _).trans (Nat.mul_le_mul_left _ (hsh.trans ((Nat.le_succ n).trans hn2n)))
     have h3 : ((x ++ [false]).length + 1) ^ db ≤ Cdb * 2 ^ n := by
@@ -830,8 +828,7 @@ theorem exists_fineExpLazyDiagonal_mem_NTIME :
         certLen e P ≤ 4 * 2 ^ P := by
       have : (encProd encBits encBits (undelimit (undelimit x), delimit (undelimit x))).length ≤
           3 * P + 1 := by
-        simp only [length_encProd, encBits_apply, length_delimit]
-        omega
+        enc_len
       omega
     have hKpow : 4 * K ≤ 2 ^ c := by
       have hlt : 12 * K < 2 ^ Nat.size (12 * K) := Nat.lt_size_self _

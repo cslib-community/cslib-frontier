@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.ManinTwist
 public import CslibFrontier.Foundations.FieldTheory.Finite.ArtinSchreierCount
 public import Mathlib.AlgebraicGeometry.EllipticCurve.NormalForms
+import Mathlib.Tactic.ComputeDegree
 
 /-!
 # Manin's proof of Hasse's bound in characteristic two: supersingular curves
@@ -214,19 +215,11 @@ private lemma natDegree_numer (b c : F) (ha : a ≠ 0) (hq : Fintype.card F = 2 
   have hq2 : 2 ≤ Fintype.card F := Fintype.one_lt_card
   have hS := natDegree_trace_le hq a b c
   have hf := (natDegree_cubicPoly 0 b c).le
-  have hsub {f g : F[X]} {m : ℕ} (hf : f.natDegree ≤ m) (hg : g.natDegree ≤ m) :
-      (f - g).natDegree ≤ m := by simpa only [max_self] using natDegree_sub_le_of_le hf hg
-  rw [numer_eq b c ha hq, natDegree_add_eq_left_of_natDegree_lt] <;> rw [natDegree_X_pow]
-  refine Nat.lt_succ_of_le (hsub (natDegree_add_le_of_degree_le (natDegree_add_le_of_degree_le
-    (natDegree_add_le_of_degree_le (natDegree_add_le_of_degree_le
-      (natDegree_add_le_of_degree_le ?_ ?_) ?_) ?_) ?_) ?_) ?_)
-  · exact (natDegree_C_mul_X_pow_le _ _).trans (by omega)
-  · rw [natDegree_C]; omega
-  · omega
-  · exact natDegree_mul_le.trans (by rw [← C_pow, natDegree_C]; omega)
-  · rw [← C_pow, natDegree_C]; omega
-  · rw [natDegree_X_pow]; omega
-  · rw [natDegree_X_pow]; omega
+  rw [numer_eq b c ha hq, natDegree_add_eq_left_of_natDegree_lt]
+  · exact natDegree_X_pow _
+  · rw [natDegree_X_pow]
+    compute_degree
+    omega
 
 /-! ### Values at the points of `F` -/
 

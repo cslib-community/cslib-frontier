@@ -16,7 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Probabilistic.LinearHash
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Game.Statistical
-import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.Collision
 import CslibFrontier.Tactic.PMFSwap
@@ -438,8 +438,8 @@ theorem secureKDF_linearHashKDF {setup : ℕ → PMF F.Desc} {keyLen bound : F.D
     F.withSeed.SecureKDF (F.seededSetup setup (F.linearHashSeedLen msgLen bound))
       (F.linearHashKDF keyLen bound) msgLen := by
   intro distinguisher _
-  refine negligible_of_le (by simpa only [Negligible, div_eq_inv_mul] using
-    (Negligible.sqrt h.negligible).const_mul (2⁻¹ : ℝ≥0)) fun n =>
+  have _ := h.negligible
+  negligible using fun n =>
     F.advantage_kdfGame_linearHashKDF_le setup keyLen bound msgLen distinguisher n (qMin n)
       (h.qMin_pos n) (h.keyLen_eq n) (h.length_encode_le n) (h.qMin_le_order n)
 
@@ -456,7 +456,7 @@ theorem secureKDF_linearHashKDF_const (setup : ℕ → PMF F.Desc)
     F.withSeed.SecureKDF (F.seededSetup setup (F.linearHashSeedLen (fun _ => k) bound))
       (F.linearHashKDF (fun _ => k) bound) (fun _ => k) := by
   refine F.secureKDF_linearHashKDF ⟨hq0, fun _ _ _ => rfl, hbound, hq, ?_⟩
-  simpa only [Negligible, div_eq_mul_inv, one_mul] using hneg.const_mul ((2 : ℝ≥0) ^ k)
+  negligible
 
 /-- **Existence of a polynomial-time non-degenerate `SecureKDF` for any `PrimeOrderGroupFamily`**
 with super-polynomial group order: using the canonical polynomial encoding-length bound from

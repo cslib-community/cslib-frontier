@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.MAC.CarterWegman.Concrete
 public import CslibFrontier.Crypto.Protocols.MAC.GHASH
 import CslibFrontier.Crypto.Protocols.MAC.OneTime
 import CslibFrontier.Foundations.Data.BitString.Basic
+import CslibFrontier.Tactic.Negligible
 
 /-!
 # Concrete `Game.SuccWithin` Security for Masked-DUF, Polynomial-Evaluation, and GHASH MACs
@@ -161,7 +162,7 @@ theorem indistinguishable_randomNonceStrong_polyEvalHash_of_negligible {N : ℕ 
     (fun n => PolynomialEvaluation.hash (encodeLength n))
     (fun n => isDeltaUniversalHash_coe_div
       (isDeltaUniversalHash_hash (hencode n)))
-    hN hF (by simpa [div_eq_mul_inv] using hF.polynomiallyBounded_mul hℓ)
+    hN hF (by negligible)
 
 private theorem not_succWithin_oneTime_nilSingleton (ℓ : ℕ → ℕ) (hℓpos : ∀ k, 0 < ℓ k)
     (h : ∀ k, F k → Message (F k) (ℓ k) → F k) {n : ℕ} (h1 : 1 < ℓ n) (x d : F n)
@@ -326,9 +327,7 @@ theorem indistinguishable_nonceStrong_ghashBits_of_negligible {F X N : ℕ → T
     (fun _ : ℕ → Unit => True)
     (fun _ _ => ⟨fun _ => (), trivial, fun _ => trivial⟩)
     (fun _ _ => ?_)
-  have h1 : Negligible fun n => (ℓ n : ℝ≥0) / (2 : ℝ≥0) ^ (w n) := by
-    simpa [div_eq_mul_inv] using hw.polynomiallyBounded_mul hℓ
-  exact negligible_of_le (h1.add hw) fun n => max_le le_self_add le_add_self
+  negligible using fun n => max_le le_self_add le_add_self
 
 end GHASHConcrete
 

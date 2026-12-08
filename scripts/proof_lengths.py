@@ -16,7 +16,7 @@ untracked working-tree files (`include_untracked=False`). When any added or modi
 sequential `;`-packing (excluding `<;>`, `<;> [...]` goal-arm separators, `ram[...]`/`ram_exact[...]`/
 `pm[...]` DSL statement separators, bracketed math notations `!![...]`, `≈[...; ...]`, `≈ᶠ[...; ...]`,
 `[T;T⁻¹]`, `cov[...; ...]`, `Var[...; ...]`, `eVar[...; ...]`, trailing end-of-line `;`, and idiomatic
-single- or multi-line terminal `simp`/`dsimp`/`simp_all ...; <finishing tactic>` pairs) heavily, to
+single- or multi-line terminal `simp`/`dsimp`/`simp_all`/`wram_simp ...; <closing tactic>` pairs) heavily, to
 stay at or below review thresholds (`60` / `100` / `--warn-over`), or to add net-new `;`-packing to a
 modified proof without reducing unpacked lines, it appends an advisory
 `Semicolon-packing notice` reporting unpacked line estimates. Added or lengthened unnamed `example`
@@ -378,10 +378,22 @@ NON_PACKING_BRACKET = re.compile(
     r"(?:<;>\s*|(?<![\w'!])!!|≈ᶠ?|(?<![\w'.!?])(?:cov|Var|eVar))\[|"
     r"\[(?=T;\s*T⁻¹\])"
 )
-# Idiomatic terminal `simp`/`dsimp`/`simp_all ...; <finishing tactic>` pair (AGENTS.md, "Proof hygiene").
-SIMP_HEAD = re.compile(r"(?<![\w'.!?])(?:d?simp(?:[ \t]+only)?|simp_all)(?![\w'!?])")
+# Idiomatic terminal `simp`/`dsimp`/`simp_all`/`wram_simp ...; <closing tactic>` pair.
+# Note: `check_hygiene.py`'s `FINISHING_RE` intentionally remains restricted to the tactics
+# accepted by Lean's `linter.flexible` after bare `simp`; here we only exempt semicolon-packing
+# for `simp ...; <closer>` (including `simp only`/`dsimp only`/`wram_simp`) closed by strict
+# goal-closing core, Mathlib, or `CslibFrontier/Tactic/` tactics (never partial/simplifier tactics
+# such as `update_simp`, `ennreal_to_real`, `supp_cases`, `pmf_swap`, `wram_simp`, or `peel_binds`).
+SIMP_HEAD = re.compile(
+    r"(?<![\w'.!?])(?:d?simp(?:[ \t]+only)?|simp_all|wram_simp)(?![\w'!?])"
+)
 TERMINAL_CLOSER = re.compile(
-    r"[ \t]*(?:omega|linarith|nlinarith|norm_num|ring|grind|tauto)(?![\w'!?])"
+    r"[ \t]*(?:"
+    r"omega|norm_num|ring|grind|tauto|(?:cast_)?n?linarith!?"
+    r"|fits|wram_omega|stride_omega|finset_card|enc_len|fin_index|circuit_bound"
+    r"|negligible|lrat_tauto|decide_parse|decide_step_band"
+    r"|polytime|logspace|space|degree|ppt|realize_ppt"
+    r")(?![\w'!?])"
 )
 _OPEN_DELIMS = "([{⟨⦃⟪"
 _CLOSE_DELIMS = ")]}⟩⦄⟫"
@@ -451,7 +463,7 @@ def _followed_by_semicolon(text: str, pos: int, end: int) -> bool:
 
 
 def _terminal_simp_semicolon_offsets(text: str) -> set[int]:
-    """Offsets of `;` in idiomatic single- or multi-line `simp`/`dsimp`/`simp_all ...; <closer>` pairs."""
+    """Offsets of `;` in idiomatic single- or multi-line `simp`/`dsimp`/`simp_all`/`wram_simp ...; <closer>` pairs."""
     excluded: set[int] = set()
     size = len(text)
     for match in SIMP_HEAD.finditer(text):
@@ -489,7 +501,7 @@ def count_packed_semicolons(body_syntax: str) -> int:
     nested `[...]` blocks while still counting packed subproofs inside `⟪...⟫` or `(...)`),
     top-level `;` separators in `<;> [...]`, `!![...]`, `≈[...; ...]`, `≈ᶠ[...; ...]`, `[T;T⁻¹]`,
     `cov[...; ...]`, `Var[...; ...]`, and `eVar[...; ...]`, trailing end-of-line `;`, and idiomatic
-    single- or multi-line terminal `simp`/`dsimp`/`simp_all ...; <finishing tactic>` pairs
+    single- or multi-line terminal `simp`/`dsimp`/`simp_all`/`wram_simp ...; <closing tactic>` pairs
     (`AGENTS.md`, "Proof hygiene").
     """
     if ";" not in body_syntax:

@@ -10,16 +10,14 @@ module
 public import CslibFrontier.Computability.Probabilistic.Oracle.Time
 public import CslibFrontier.Computability.PropertyTesting.Majority.Decision
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
-import CslibFrontier.Foundations.Data.BitString.Weight.ZeroExtend
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Direct-access strict-majority tester
@@ -112,33 +110,31 @@ theorem majorityDirectAccess_eq_majorityTester {n k : ℕ} [NeZero n] {δ : ℚ}
 private theorem isOraclePPTOn_majorityDirectAccess (k : ℕ) (δ : ℚ) :
     IsOraclePPTOn encNat encBool (majorityDirectAccess k δ) := by
   let wordsEncoding := encList encBits
-  have hwidth : ComputableInPolyTime (fun n : ℕ => Nat.log 2 n + 1) encNat encUnary :=
-    ComputableInPolyTime.unary_succ.comp ComputableInPolyTime.binary_log_two
+  have hwidth : ComputableInPolyTime (fun n : ℕ => Nat.log 2 n + 1) encNat encUnary := by polytime
   have hsample : IsOraclePPTOn (Operation := Unit) encNat wordsEncoding (fun n =>
       ProbOracleComp.sample (OracleComp.replicate k (sampleList (Nat.log 2 n + 1)))) :=
-    (hwidth.sampleList.replicate (ComputableInPolyTime.const k)).isOraclePPTOn
+    (hwidth.sampleList.replicate (by polytime)).isOraclePPTOn
   have hrequests : ComputableInPolyTime (fun p : ℕ × List (List Bool) => validRequests p.1 p.2)
-      (encProd encNat wordsEncoding) wordsEncoding :=
-    ComputableInPolyTime.filterWithInput (ComputableInPolyTime.snd _ _) <|
-      ComputableInPolyTime.binary_lt'
-        (ComputableInPolyTime.bitsToNat.comp (ComputableInPolyTime.snd _ _))
-        ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _))
+      (encProd encNat wordsEncoding) wordsEncoding := by
+    have _ := ComputableInPolyTime.bitsToNat
+    polytime [validRequests, wordsEncoding]
   have hreplies : IsOraclePPTOn (encProd encNat wordsEncoding) wordsEncoding
       (fun p : ℕ × List (List Bool) => (validRequests p.1 p.2).mapM readBit) :=
-    IsOraclePPTOn.mapM_query_take () hrequests (ComputableInPolyTime.const 1)
+    IsOraclePPTOn.mapM_query_take () hrequests (by polytime)
   have hdecide : ComputableInPolyTime
       (fun p : (ℕ × List (List Bool)) × List (List Bool) => decideReplies k δ p.1.1 p.2)
       (encProd (encProd encNat wordsEncoding) wordsEncoding) encBool := by
-    let encInput := encProd (encProd encNat wordsEncoding) wordsEncoding
-    have hlength := (ComputableInPolyTime.fst encNat wordsEncoding).comp
-      (ComputableInPolyTime.fst (encProd encNat wordsEncoding) wordsEncoding)
-    have hcount := ComputableInPolyTime.countPWithInput (test := fun _ reply => reply.headD false)
-      (ComputableInPolyTime.snd (encProd encNat wordsEncoding) wordsEncoding)
-      ((ComputableInPolyTime.headD (encA := encBool) false).comp
-        (ComputableInPolyTime.snd encInput encBits))
-    exact (computableInPolyTime_majoritySampleAccepts k δ).comp
-      (hlength.prod (ComputableInPolyTime.unary_to_binary.comp hcount))
-  exact IsOraclePPTOn.ite (by fun_prop)
+    have _ : ComputableInPolyTime
+        (fun p : (ℕ × List (List Bool)) × List (List Bool) =>
+          p.2.countP fun reply => reply.headD false)
+        (encProd (encProd encNat wordsEncoding) wordsEncoding) encNat :=
+      ComputableInPolyTime.unary_to_binary.comp
+        (ComputableInPolyTime.countPWithInput
+          (test := fun _ (reply : List Bool) => reply.headD false) (by polytime) (by polytime))
+    exact (computableInPolyTime_majoritySampleAccepts k δ).comp'
+      (g := fun p : (ℕ × List (List Bool)) × List (List Bool) =>
+        (p.1.1, p.2.countP fun reply => reply.headD false)) (by polytime)
+  exact IsOraclePPTOn.ite (by polytime)
     ((ComputableInPolyTime.const false).isOraclePPTOn)
     (hsample.bind_with (hreplies.map_with hdecide))
 

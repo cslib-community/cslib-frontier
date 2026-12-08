@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.BCS.ROM.Soundness
 public import CslibFrontier.Crypto.Protocols.BCS.ROM.KnowledgeSoundness
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Tactic.Negligible
 
 /-!
 # Query-bounded concrete bounds for the BCS IOP-to-NIZK compiler in the ROM
@@ -139,42 +140,7 @@ theorem negligible_bcsROMError {r σ t_FS Q_MT : ℕ → ℕ} {cardC : ℕ → �
     (hε : Negligible ε_rbr) (hC : Negligible fun n => (((cardC n : ℕ) : ℝ≥0)⁻¹))
     (hσ : Negligible fun n => (((2 ^ σ n : ℕ) : ℝ≥0)⁻¹)) :
     Negligible fun n => bcsROMError (r n) (σ n) (cardC n) (t_FS n) (Q_MT n) (ε_rbr n) := by
-  have hfs_poly : PolynomiallyBounded fun n => t_FS n + r n := htFS.add hr
-  have ht1 : Negligible fun n => ((t_FS n + r n : ℕ) : ℝ≥0) * ε_rbr n := by
-    simpa only [mul_comm] using hε.polynomiallyBounded_mul hfs_poly
-  have ht2 : Negligible fun n =>
-      ((t_FS n + r n : ℕ) : ℝ≥0) * (((t_FS n + r n : ℕ) : ℝ≥0) / ((cardC n : ℕ) : ℝ≥0)) := by
-    have hp := hC.polynomiallyBounded_mul (hfs_poly.mul hfs_poly)
-    have hfun : (fun n => ((t_FS n + r n : ℕ) : ℝ≥0) *
-        (((t_FS n + r n : ℕ) : ℝ≥0) / ((cardC n : ℕ) : ℝ≥0))) =
-        (fun n => (((t_FS n + r n) * (t_FS n + r n) : ℕ) : ℝ≥0) * ((cardC n : ℕ) : ℝ≥0)⁻¹) := by
-      funext n
-      simp only [div_eq_mul_inv, Nat.cast_mul]
-      ring
-    rw [hfun]
-    exact hp
-  have hmt_poly : PolynomiallyBounded fun n => Q_MT n * (3 * Q_MT n + r n * (t_FS n + r n)) :=
-    hQMT.mul (((PolynomiallyBounded.const 3).mul hQMT).add (hr.mul hfs_poly))
-  have ht3 : Negligible fun n =>
-      (Q_MT n : ℝ≥0) *
-        (((3 * Q_MT n + r n * (t_FS n + r n) : ℕ) : ℝ≥0) / ((2 ^ σ n : ℕ) : ℝ≥0)) := by
-    have hp := hσ.polynomiallyBounded_mul hmt_poly
-    have hfun : (fun n => (Q_MT n : ℝ≥0) *
-        (((3 * Q_MT n + r n * (t_FS n + r n) : ℕ) : ℝ≥0) / ((2 ^ σ n : ℕ) : ℝ≥0))) =
-        (fun n => ((Q_MT n * (3 * Q_MT n + r n * (t_FS n + r n)) : ℕ) : ℝ≥0) *
-          ((2 ^ σ n : ℕ) : ℝ≥0)⁻¹) := by
-      funext n
-      simp only [div_eq_mul_inv, Nat.cast_mul]
-      ring
-    rw [hfun]
-    exact hp
-  have h123 : Negligible (fun n =>
-      ((t_FS n + r n : ℕ) : ℝ≥0) * ε_rbr n +
-        ((t_FS n + r n : ℕ) : ℝ≥0) * (((t_FS n + r n : ℕ) : ℝ≥0) / ((cardC n : ℕ) : ℝ≥0)) +
-        (Q_MT n : ℝ≥0) *
-          (((3 * Q_MT n + r n * (t_FS n + r n) : ℕ) : ℝ≥0) / ((2 ^ σ n : ℕ) : ℝ≥0))) :=
-    (ht1.add ht2).add ht3
-  simpa only [bcsROMError, mul_add] using h123
+  negligible [bcsROMError]
 
 end ConcreteError
 

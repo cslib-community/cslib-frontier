@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Lis
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WindowedParts
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # The cost of a step of the windowed simulation from guessed windows
@@ -87,8 +88,7 @@ lemma blankBeyond_inO : ComputableInO (fun q : ℕ × Tape => blankBeyond q.1 q.
       (fun q => (encProd encUnary eTape q).length)
       (fun q => (encProd encUnary eTape q).length) := by
     refine .mono (by fun_prop) 32 (fun q => ?_) fun q => ?_ <;>
-    · simp only [eTape_apply, length_encProd, encUnary_apply, List.length_replicate]
-      omega
+    · enc_len [eTape_apply]
   have h := (allNone_inO.comp_linear hd.fst').and' (allNone_inO.comp_linear hd.snd')
   exact ComputableInO.of_enc_eq (g := fun q : ℕ × Tape => blankBeyond q.1 q.2)
     (h.weaken (BigOLe.add (.refl _) (.refl _)) (BigOLe.add (.refl _) (.refl _))) fun _ => rfl
@@ -127,15 +127,11 @@ theorem trim_inO : ComputableInO (fun q : ℕ × Win => trimWin q.1 q.2) (encPro
     fun q => by rw [trimWin_eq]).weaken ?_ ?_ <;>
   · refine ⟨10, fun q => ?_⟩
     have hN : (encUnary q.1).length + (encList eTape q.2.2).length + 1 ≤
-        (encProd encUnary eWin q).length := by
-      simp only [length_encProd]; omega
+        (encProd encUnary eWin q).length := by enc_len
     have hmax : listMax (fun a => (encProd encUnary eTape (q.1, a)).length) q.2.2 ≤
         3 * (encProd encUnary eWin q).length := listMax_le fun a ha => by
       have h₁ := length_encList_sublist eTape (List.singleton_sublist.mpr ha)
-      simp only [encList_cons, encList_nil, List.append_nil, length_delimit] at h₁
-      rw [length_encProd]
-      dsimp only
-      omega
+      enc_len [List.append_nil] at h₁ hN ⊢
     dsimp only
     simp only [Ttr, Win.tapes]
     set N := (encProd encUnary eWin q).length
@@ -189,15 +185,12 @@ theorem stepCore_inO : ComputableInO stepCore eStepIn eSol Tstep Tstep := by
   refine (h.of_enc_eq (g := stepCore) fun a => rfl).weaken ?_ ?_ <;>
   · refine ⟨12, fun a => ?_⟩
     have hL : (encUnary a.radius).length + (encList encUnary a.out).length ≤
-        (eStepIn a).length := by
-      simp only [eStepIn_apply, length_encProd]; omega
+        (eStepIn a).length := by enc_len [eStepIn_apply]
     have hz : (encProd encUnary (encProd (encList encUnary) eSol)
         (a.radius, a.out, block a.prob.desc a.prob.steps a.prob.win)).length ≤
           2 * (eStepIn a).length + 2 +
             (eSol (block a.prob.desc a.prob.steps a.prob.win)).length := by
-      have hL' := hL
-      simp only [eStepIn_apply, length_encProd] at hL' ⊢
-      omega
+      enc_len [eStepIn_apply] at hL ⊢
     simp only [Tstep]
     omega
 
@@ -242,8 +235,7 @@ theorem initWin_inO (d : Desc) : ComputableInO (fun x : List ℕ => initWin d x)
     rw [hlen]
     simp only [Tini]
     have h₁ : (encList encUnary x).length ≤
-        (eIn (d, x, (encList encUnary x).length + 1)).length := by
-      simp only [length_encProd]; omega
+        (eIn (d, x, (encList encUnary x).length + 1)).length := by enc_len
     rw [show (encList encUnary x).length + 1 + 1 = (encList encUnary x).length + 2 from rfl]
     omega
 

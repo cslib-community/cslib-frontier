@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Data.Polynomial.BivariateCoeffNorm1
 import Mathlib.Data.Finset.NatAntidiagonal
 import Mathlib.Data.Finset.Sum
 import Mathlib.Data.Fintype.Pi
+import Mathlib.Tactic.ComputeDegree
 
 /-!
 # Rational-to-cleared-denominator specialization and exact division recovery
@@ -150,19 +151,18 @@ has `natDegree ≤ d`. -/
 theorem natDegree_parityBaseDigitCleared_le [CommRing R] (ℓ j : ℕ) (Δ A_i : Polynomial R)
     {d : ℕ} (hΔ : Δ.natDegree = 0) (hA : A_i.natDegree ≤ d) :
     (parityBaseDigitCleared ℓ j Δ A_i).natDegree ≤ d := by
-  rw [parityBaseDigitCleared, ← Polynomial.C_eq_intCast, ← Polynomial.C_eq_intCast]
-  exact (Polynomial.natDegree_add_le _ _).trans <| max_le
-    ((Polynomial.natDegree_C_mul_le _ _).trans (by omega))
-    ((Polynomial.natDegree_C_mul_le _ _).trans hA)
+  dsimp only [parityBaseDigitCleared]
+  compute_degree
+  omega
 
 /-- When `Δ` has `natDegree = 0` and `A_i` has `natDegree ≤ d`, `hPolyCleared Δ A_i` has
 `natDegree ≤ 2 * d`. -/
 theorem natDegree_hPolyCleared_le [CommRing R] (Δ A_i : Polynomial R) {d : ℕ}
     (hΔ : Δ.natDegree = 0) (hA : A_i.natDegree ≤ d) :
-    (hPolyCleared Δ A_i).natDegree ≤ 2 * d :=
-  Polynomial.natDegree_mul_le.trans <| by
-    have := (Polynomial.natDegree_sub_le A_i Δ).trans (max_le hA (by omega))
-    omega
+    (hPolyCleared Δ A_i).natDegree ≤ 2 * d := by
+  dsimp only [hPolyCleared]
+  compute_degree
+  omega
 
 /-- When `Δ` has `natDegree = 0` and `A_i` has `natDegree ≤ d`, the `s`-th coefficient of
 `parityFactorCleared ℓ Δ A_i` has `natDegree ≤ d * (1 + 2 * s)`. -/
@@ -171,19 +171,10 @@ theorem natDegree_coeff_parityFactorCleared_le [CommRing R] (ℓ : ℕ) (Δ A_i 
     ((parityFactorCleared ℓ Δ A_i).coeff s).natDegree ≤ d * (1 + 2 * s) := by
   rw [coeff_parityFactorCleared]
   split_ifs with hs
-  · have hΔpow : (Δ ^ (2 * (ℓ - 1 - s))).natDegree ≤ 0 :=
-      Polynomial.natDegree_pow_le.trans (by simp [hΔ])
-    have he := natDegree_parityBaseDigitCleared_le ℓ s Δ A_i hΔ hA
-    have hh : (hPolyCleared Δ A_i ^ s).natDegree ≤ s * (2 * d) :=
-      Polynomial.natDegree_pow_le.trans
-        (Nat.mul_le_mul_left s (natDegree_hPolyCleared_le Δ A_i hΔ hA))
-    have h1 : (Δ ^ (2 * (ℓ - 1 - s)) * parityBaseDigitCleared ℓ s Δ A_i).natDegree ≤ d :=
-      Polynomial.natDegree_mul_le.trans (by omega)
-    calc
-      (Δ ^ (2 * (ℓ - 1 - s)) * parityBaseDigitCleared ℓ s Δ A_i *
-          hPolyCleared Δ A_i ^ s).natDegree
-        ≤ d + s * (2 * d) := Polynomial.natDegree_mul_le.trans (add_le_add h1 hh)
-      _ = d * (1 + 2 * s) := by ring
+  · have he := natDegree_parityBaseDigitCleared_le ℓ s Δ A_i hΔ hA
+    have hh := natDegree_hPolyCleared_le Δ A_i hΔ hA
+    compute_degree
+    nlinarith
   · simp
 
 /-- **Lemma 5.2 (cleared-denominator univariate `natDegree` bound)**: if `Δ.natDegree = 0` and
@@ -206,13 +197,8 @@ theorem natDegree_coeff_prod_parityFactorCleared_le [CommRing R] (I : Finset κ)
     have h1 :=
       natDegree_coeff_parityFactorCleared_le ℓ Δ (A_i a) hΔ (hA a (mem_insert_self a I)) p.1
     have h2 := ih (fun i hi => hA i (mem_insert_of_mem hi)) p.2
-    calc
-      ((parityFactorCleared ℓ Δ (A_i a)).coeff p.1 *
-          (∏ x ∈ I, parityFactorCleared ℓ Δ (A_i x)).coeff p.2).natDegree
-        ≤ d * (1 + 2 * p.1) + d * (#I + 2 * p.2) :=
-          Polynomial.natDegree_mul_le.trans (add_le_add h1 h2)
-      _ = d * (#I + 1 + 2 * (p.1 + p.2)) := by ring
-      _ = d * (#I + 1 + 2 * s) := by rw [hp]
+    compute_degree
+    nlinarith
 
 /-- For `s < ℓ`, the `s`-th coefficient of `∏ i ∈ I, parityFactorCleared ℓ Δ (A_i i)` has
 `natDegree ≤ d * (#I + 2 * (ℓ - 1))`. -/

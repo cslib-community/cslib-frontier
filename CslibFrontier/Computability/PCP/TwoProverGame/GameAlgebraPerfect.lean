@@ -191,17 +191,16 @@ private theorem product_eq_zero_of_trace_zero {C : Type u} [Ring C] [StarRing C]
 
 private noncomputable def representation_of_faithful (S : CommutingStrategy X X A A B)
     (hS : G.IsPerfectCommuting S) (hsyn : S.IsSynchronous) (hfaith : S.aliceState.IsFaithful) :
-    G.GameAlgebra →⋆ₐ[ℂ] S.aliceAlgebra := by
+    G.GameAlgebra →⋆ₐ[ℂ] S.aliceAlgebra :=
   let Q := S.aliceMeasurements
-  have hQ (x : X) : (Q x).IsProjective :=
+  let hQ (x : X) : (Q x).IsProjective :=
     projective_of_synchronous_of_faithful S hsyn hfaith x
-  refine GameAlgebra.lift G (fun x a => (Q x).effect a)
+  GameAlgebra.lift G (fun x a => (Q x).effect a)
     (fun x a => ((Q x).nonneg a).isSelfAdjoint) (fun x a => hQ x a)
-    (fun x => (Q x).sum_effect) ?_
-  intro x y a b hr
-  apply product_eq_zero_of_trace_zero S.aliceState hsyn.aliceState_isTracial hfaith
-    ((Q x).nonneg a).isSelfAdjoint ((Q y).nonneg b).isSelfAdjoint (hQ x a) (hQ y b)
-  rw [← hsyn.ofReal_prob_eq_aliceState, hS x y a b hr, Complex.ofReal_zero]
+    (fun x => (Q x).sum_effect) fun x y a b hr => by
+      apply product_eq_zero_of_trace_zero S.aliceState hsyn.aliceState_isTracial hfaith
+        ((Q x).nonneg a).isSelfAdjoint ((Q y).nonneg b).isSelfAdjoint (hQ x a) (hQ y b)
+      rw [← hsyn.ofReal_prob_eq_aliceState, hS x y a b hr, Complex.ofReal_zero]
 
 /-- Every pointwise perfect commuting strategy for a synchronous game gives a unital
 star representation with a faithful tracial state. -/

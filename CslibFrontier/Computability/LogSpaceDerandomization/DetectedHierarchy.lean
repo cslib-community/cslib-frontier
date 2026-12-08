@@ -172,8 +172,9 @@ theorem hierarchy_invariant (he : ∀ l a b, e l a < e l b → a < b) {π : ℕ 
         _ = q⁻¹ ^ (l + 1) := by rw [pow_succ, div_eq_mul_inv]
 
 /-- The active vertices of a matrix: those with a nonzero entry in their row or column. -/
-private noncomputable def active {W : Type*} [Fintype W] (C : Matrix W W ℝ) : Finset W := by
-  classical exact univ.filter fun x => ∃ y, C x y ≠ 0 ∨ C y x ≠ 0
+private noncomputable def active {W : Type*} [Fintype W] (C : Matrix W W ℝ) : Finset W :=
+  open scoped Classical in
+  univ.filter fun x => ∃ y, C x y ≠ 0 ∨ C y x ≠ 0
 
 private theorem mem_active {W : Type*} [Fintype W] {C : Matrix W W ℝ} {x y : W}
     (h : C x y ≠ 0) : x ∈ active C ∧ y ∈ active C := by

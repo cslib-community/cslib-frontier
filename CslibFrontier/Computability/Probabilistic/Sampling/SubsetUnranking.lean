@@ -14,6 +14,7 @@ import CslibFrontier.Computability.GenericRAM.Native.SubsetPairFold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Choose
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Approximate Uniform PPT Subset Sampling via Combination Unranking
@@ -88,18 +89,12 @@ theorem isPPTOn_sampleSubsetProgram {α : Type} {input : α ↪ List Bool}
     IsPPTOn input Turing.MultiTapeTM.encBits
       (fun a => sampleSubsetProgram (m a) (n a) (width a)) := by
   open Turing.MultiTapeTM in
-  have hmod : ComputableInPolyTime (fun a => (m a).choose (n a)) input encNat :=
-    ComputableInPolyTime.binary_choose' hm hn
-  have hsample := isPPTOn_sampleModNat hwidth hmod
-  have hpair : ComputableInPolyTime (fun p : α × ℕ => ((m p.1, n p.1), p.2))
-      (encProd input encNat) (encProd (encProd encUnary encUnary) encNat) :=
-    ((hm.comp' (ComputableInPolyTime.fst input encNat)).prod
-      (hn.comp' (ComputableInPolyTime.fst input encNat))).prod
-      (ComputableInPolyTime.snd input encNat)
+  have hsample := isPPTOn_sampleModNat hwidth (ComputableInPolyTime.binary_choose' hm hn)
   have hcb : ComputableInPolyTime
       (fun p : α × ℕ => BitString.unrankCombination (m p.1) (n p.1) p.2)
       (encProd input encNat) encBits :=
-    Cslib.GenericRAM.SubsetPairFold.unrankCombination_polyTime.comp' hpair
+    Cslib.GenericRAM.SubsetPairFold.unrankCombination_polyTime.comp'
+      (g := fun p : α × ℕ => ((m p.1, n p.1), p.2)) (by polytime)
   unfold sampleSubsetProgram
   exact hsample.map_with (f := fun a r => BitString.unrankCombination (m a) (n a) r) hcb
 

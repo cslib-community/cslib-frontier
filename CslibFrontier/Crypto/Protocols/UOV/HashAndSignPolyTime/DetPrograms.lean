@@ -25,6 +25,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Dyadic
@@ -231,47 +232,59 @@ theorem isOraclePPT_detPSDistinguisherWord (sys : WordTrapdoorPreimageSystem)
         enc_len [stateEnc, entryEnc, List.length_take] at hdrop ⊢)
   ppt [detPSDistinguisherWord]
 
-/-- Caller context `(n, pk, yStarWord, jVal)` for target-embedding deterministic handlers. -/
-abbrev DetTargetCaller := (ℕ × List Bool) × (List Bool × ℕ)
+/-- Caller context for target-embedding deterministic handlers. -/
+structure DetTargetCaller where
+  /-- Security parameter. -/
+  n : ℕ
+  /-- Public key word. -/
+  pk : List Bool
+  /-- Challenge target bit word. -/
+  yStarWord : List Bool
+  /-- Guessed query index. -/
+  jVal : ℕ
+  deriving DecidableEq
 
-/-- Security parameter from `DetTargetCaller`. -/
-abbrev DetTargetCaller.n (c : DetTargetCaller) : ℕ := c.1.1
+/-- Internal encoding of `DetTargetCaller` as `(n, (pk, (yStarWord, jVal)))`: framed unary `n`,
+framed `pk` and `yStarWord` bitstrings, and unframed unary `jVal`. -/
+private enc_structure encDetTargetCaller : DetTargetCaller where
+  n : encUnary, pk : encBits, yStarWord : encBits, jVal : encUnary
 
-/-- Public key from `DetTargetCaller`. -/
-abbrev DetTargetCaller.pk (c : DetTargetCaller) : List Bool := c.1.2
+/-- Cache entry stored by `wordDetPSOneSimHandler`. -/
+structure DetPSOneEntry where
+  /-- Target bit word. -/
+  yBits : List Bool
+  /-- Whether the entry holds a known simulated preimage (`true`) or the embedded challenge
+  (`false`). -/
+  isKnown : Bool
+  /-- Simulated preimage slot. -/
+  xOpt : Option (List Bool)
+  /-- Recorded match bit `some (idx == jVal)` for fresh `.inr` queries. -/
+  matchedJ : Option Bool
+  deriving DecidableEq, Inhabited
 
-/-- Challenge target bit word from `DetTargetCaller`. -/
-abbrev DetTargetCaller.yStarWord (c : DetTargetCaller) : List Bool := c.2.1
+/-- Internal encoding of `DetPSOneEntry` as `(yBits, (isKnown, (xOpt, matchedJ)))`: framed `yBits`
+(`encBits`), framed `isKnown` (`encBool`), framed silent-optional `xOpt`
+(`encSilentOption encBits`), and silent-optional `matchedJ` (`encSilentOption encBool`). -/
+private enc_structure encDetPSOneEntry : DetPSOneEntry where
+  yBits : encBits, isKnown : encBool, xOpt : (encSilentOption encBits),
+  matchedJ : (encSilentOption encBool)
 
-/-- Guessed query index from `DetTargetCaller`. -/
-abbrev DetTargetCaller.jVal (c : DetTargetCaller) : ℕ := c.2.2
+/-- State maintained by `wordDetPSOneSimHandler`. -/
+structure DetPSOneState where
+  /-- Memoized random-oracle table. -/
+  cache : List (List Bool × DetPSOneEntry)
+  /-- Signed message list. -/
+  signed : List (List Bool)
+  /-- Fresh direct hash query counter. -/
+  hCount : ℕ
+  deriving DecidableEq, Inhabited
 
-/-- Cache entry `(yBits, isKnown, xOpt, matchedJ)` stored by `wordDetPSOneSimHandler`. -/
-abbrev DetPSOneEntry := List Bool × (Bool × (Option (List Bool) × Option Bool))
-
-/-- Target word in `DetPSOneEntry`. -/
-abbrev DetPSOneEntry.yBits (e : DetPSOneEntry) : List Bool := e.1
-
-/-- Whether `e` holds a known simulated preimage (`true`) or the embedded challenge (`false`). -/
-abbrev DetPSOneEntry.isKnown (e : DetPSOneEntry) : Bool := e.2.1
-
-/-- Simulated preimage slot in `DetPSOneEntry`. -/
-abbrev DetPSOneEntry.xOpt (e : DetPSOneEntry) : Option (List Bool) := e.2.2.1
-
-/-- Recorded match bit `some (idx == jVal)` for fresh `.inr` queries in `DetPSOneEntry`. -/
-abbrev DetPSOneEntry.matchedJ (e : DetPSOneEntry) : Option Bool := e.2.2.2
-
-/-- State `(cache, signed, hCount)` maintained by `wordDetPSOneSimHandler`. -/
-abbrev DetPSOneState := List (List Bool × DetPSOneEntry) × (List (List Bool) × ℕ)
-
-/-- Memoized random-oracle table from `DetPSOneState`. -/
-abbrev DetPSOneState.cache (s : DetPSOneState) : List (List Bool × DetPSOneEntry) := s.1
-
-/-- Signed message list from `DetPSOneState`. -/
-abbrev DetPSOneState.signed (s : DetPSOneState) : List (List Bool) := s.2.1
-
-/-- Fresh direct hash query counter from `DetPSOneState`. -/
-abbrev DetPSOneState.hCount (s : DetPSOneState) : ℕ := s.2.2
+/-- Internal encoding of `DetPSOneState` as `(cache, (signed, hCount))`: framed cache list
+(`encList (encProd encBits encDetPSOneEntry)`), framed signed message list (`encList encBits`), and
+unary query counter (`encUnary`). -/
+private enc_structure encDetPSOneState : DetPSOneState where
+  cache : (encList (encProd encBits encDetPSOneEntry)), signed : (encList encBits),
+  hCount : encUnary
 
 /-- Replay output plus `DetPSOneState` returned by `detPSOneDistinguisherWord`. -/
 abbrev DetPSOneReplayOut := (List Bool × List Bool) × DetPSOneState
@@ -294,25 +307,25 @@ abbrev DetPSOneReplayOut.state (r : DetPSOneReplayOut) : DetPSOneState := r.2
   let yOpt := st.cache.lookup req.2
   if req.1 then
     if yOpt.isSome then
-      return ((yOpt.getD ([], (false, (none, none)))).yBits, st)
+      return ((yOpt.getD default).yBits, st)
     else
       if st.hCount = caller.jVal then
         return (caller.yStarWord,
-          ((req.2, (caller.yStarWord, (false, (none, some true)))) :: st.cache,
-            (st.signed, st.hCount + 1)))
+          ⟨(req.2, ⟨caller.yStarWord, false, none, some true⟩) :: st.cache,
+            st.signed, st.hCount + 1⟩)
       else do
         let yx ← sys.wordSampleSimPair caller.n caller.pk
         return (yx.1,
-          ((req.2, (yx.1, (true, (yx.2, some false)))) :: st.cache,
-            (st.signed, st.hCount + 1)))
+          ⟨(req.2, ⟨yx.1, true, yx.2, some false⟩) :: st.cache,
+            st.signed, st.hCount + 1⟩)
   else
     if yOpt.isSome then
-      return (encSilentOption encBits (yOpt.getD ([], (false, (none, none)))).xOpt,
-        (st.cache, (req.2 :: st.signed, st.hCount)))
+      return (encSilentOption encBits (yOpt.getD default).xOpt,
+        ⟨st.cache, req.2 :: st.signed, st.hCount⟩)
     else do
       let yx ← sys.wordSampleSimPair caller.n caller.pk
       return (encSilentOption encBits yx.2,
-        ((req.2, (yx.1, (true, (yx.2, none)))) :: st.cache, (req.2 :: st.signed, st.hCount)))
+        ⟨(req.2, ⟨yx.1, true, yx.2, none⟩) :: st.cache, req.2 :: st.signed, st.hCount⟩)
 
 /-- 1-query word-level `PS` distinguisher corresponding to
 `UOV.HashAndSign.detPSOneDistinguisher` for a saved-coin word forger `machine`. -/
@@ -327,13 +340,13 @@ abbrev DetPSOneReplayOut.state (r : DetPSOneReplayOut) : DetPSOneState := r.2
     let res : DetPSOneReplayOut ← ProbOracleComp.sample
       ((OracleComp.interpret
         (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
-          (fun req st => wordDetPSOneSimHandler sys ((n, pk), (yStarBits, jVal)) req st))
+          (fun req st => wordDetPSOneSimHandler sys ⟨n, pk, yStarBits, jVal⟩ req st))
         (ROMSignature.savedWordReplay machine (fun op w => ProbOracleComp.query (op, w))
-          c d keyC keyD (n, pk, coins))).run ([], ([], 0)))
+          c d keyC keyD (n, pk, coins))).run ⟨[], [], 0⟩)
     let st := res.state
     let yOpt := st.cache.lookup res.msg
     if yOpt.isSome then
-      let entry := yOpt.getD ([], (false, (none, none)))
+      let entry := yOpt.getD default
       return (sys.wordCheck n pk entry.yBits (decodePreimageWord res.sig) &&
         !st.signed.contains res.msg) && entry.matchedJ.getD (st.hCount == jVal)
     else do
@@ -364,61 +377,63 @@ theorem isOraclePPT_detPSOneDistinguisherWord (sys : WordTrapdoorPreimageSystem)
   have hbudget : ComputableInPolyTime (savedCoinBudget c d keyC keyD) encUnary encUnary := by
     unfold savedCoinBudget; fun_prop
   obtain ⟨B, _, hBp, hB⟩ := isPPTOn_exists_mono_poly_length sys.isPPTOn_wordSampleSimPair
-  let entryEnc : DetPSOneEntry ↪ List Bool :=
-    encProd encBits (encProd encBool (encProd (encSilentOption encBits) (encSilentOption encBool)))
-  let stateEnc : DetPSOneState ↪ List Bool :=
-    encProd (encList (encProd encBits entryEnc)) (encProd (encList encBits) encUnary)
-  let callerEnc : (((ℕ × List Bool) × List Bool) × ℕ) × List Bool ↪ List Bool :=
-    encProd (encProd (encProd (encProd encUnary encBits) encBits) encUnary) encBits
+  let callerEnc : DetTargetCaller × List Bool ↪ List Bool :=
+    encProd encDetTargetCaller encBits
   have hRun := hreplay.run_interpret_preprocess_of_bounded_growth
-    (input := callerEnc) (operationEncoding := encBool) (stateEncoding := stateEnc)
-    (handler := fun a req st => wordDetPSOneSimHandler sys
-      ((a.1.1.1.1, a.1.1.1.2),
-        ((decodeWordPSReplyList (sys.targetLen a.1.1.1.1) a.1.1.2).1, a.1.2)) req st)
-    (prepare := fun a => (a.1.1.1.1, a.1.1.1.2, a.2)) (initial := fun _ => ([], ([], 0)))
+    (input := callerEnc) (operationEncoding := encBool) (stateEncoding := encDetPSOneState)
+    (handler := fun a req st => wordDetPSOneSimHandler sys a.1 req st)
+    (prepare := fun a => (a.1.n, a.1.pk, a.2)) (initial := fun _ => ⟨[], [], 0⟩)
     (growth := fun a w =>
-      16 * w.length + 16 * sys.targetLen a.1.1.1.1 +
-        16 * B (encProd encUnary encBits a.1.1.1).length + 64)
+      16 * w.length + 16 * a.1.yStarWord.length +
+        16 * B (encProd encUnary encBits (a.1.n, a.1.pk)).length + 64)
     (by fun_prop) (by ppt [wordDetPSOneSimHandler]) (by fun_prop)
     (fun _ _ => True) (fun _ => trivial) (by growth_poly)
-    (fun ⟨⟨⟨⟨n, pk⟩, yxWord⟩, jVal⟩, coins⟩ req ⟨cache, signed, hCount⟩ _ res hres => by
+    (fun ⟨⟨n, pk, yStarWord, jVal⟩, coins⟩ req ⟨cache, signed, hCount⟩ _ res hres => by
       refine ⟨trivial, ?_⟩
       supp_cases hres [wordDetPSOneSimHandler, apply_ite ProbComp.eval]
       · exact Nat.le_add_right _ _
-      · enc_len [stateEnc, entryEnc, decodeWordPSReplyList, DetTargetCaller.yStarWord,
-          DetPSOneState.cache, DetPSOneState.signed, DetPSOneState.hCount, List.length_take]
+      · enc_len [encDetPSOneState_apply, encDetPSOneStateFields, encDetPSOneEntry_apply,
+          encDetPSOneEntryFields]
       · have := hB (n, pk) _ ‹_›
-        enc_len [stateEnc, entryEnc, encWordOptPair, DetPSOneState.cache, DetPSOneState.signed,
-          DetPSOneState.hCount] at this ⊢
-      · enc_len [stateEnc, entryEnc, DetPSOneState.cache, DetPSOneState.signed,
-          DetPSOneState.hCount]
+        enc_len [encDetPSOneState_apply, encDetPSOneStateFields, encDetPSOneEntry_apply,
+          encDetPSOneEntryFields, encWordOptPair] at this ⊢
+      · enc_len [encDetPSOneState_apply, encDetPSOneStateFields, encDetPSOneEntry_apply,
+          encDetPSOneEntryFields]
       · have := hB (n, pk) _ ‹_›
-        enc_len [stateEnc, entryEnc, encWordOptPair, DetPSOneState.cache, DetPSOneState.signed,
-          DetPSOneState.hCount] at this ⊢)
+        enc_len [encDetPSOneState_apply, encDetPSOneStateFields, encDetPSOneEntry_apply,
+          encDetPSOneEntryFields, encWordOptPair] at this ⊢)
   have hRunOracle := hRun.isOraclePPTOn (Operation := Unit)
   clear hRun hreplay hsmp hB hBp
   ppt [detPSOneDistinguisherWord]
 
-/-- Cache entry `(yBits, isKnown, xOpt)` stored by `wordDetInvHandler`. -/
-abbrev DetInvEntry := List Bool × (Bool × Option (List Bool))
+/-- Cache entry stored by `wordDetInvHandler`. -/
+structure DetInvEntry where
+  /-- Target bit word. -/
+  yBits : List Bool
+  /-- Whether the entry holds a known simulated preimage (`true`) or the embedded challenge
+  (`false`). -/
+  isKnown : Bool
+  /-- Simulated preimage slot. -/
+  xOpt : Option (List Bool)
+  deriving DecidableEq, Inhabited
 
-/-- Target word in `DetInvEntry`. -/
-abbrev DetInvEntry.yBits (e : DetInvEntry) : List Bool := e.1
+/-- Internal encoding of `DetInvEntry` as `(yBits, (isKnown, xOpt))`: framed `yBits` (`encBits`),
+framed `isKnown` (`encBool`), and silent-optional `xOpt` (`encSilentOption encBits`). -/
+private enc_structure encDetInvEntry : DetInvEntry where
+  yBits : encBits, isKnown : encBool, xOpt : (encSilentOption encBits)
 
-/-- Whether `e` holds a known simulated preimage (`true`) or the embedded challenge (`false`). -/
-abbrev DetInvEntry.isKnown (e : DetInvEntry) : Bool := e.2.1
+/-- State maintained by `wordDetInvHandler`. -/
+structure DetInvState where
+  /-- Memoized random-oracle table. -/
+  cache : List (List Bool × DetInvEntry)
+  /-- Fresh direct hash query counter. -/
+  hCount : ℕ
+  deriving DecidableEq, Inhabited
 
-/-- Simulated preimage slot in `DetInvEntry`. -/
-abbrev DetInvEntry.xOpt (e : DetInvEntry) : Option (List Bool) := e.2.2
-
-/-- State `(cache, hCount)` maintained by `wordDetInvHandler`. -/
-abbrev DetInvState := List (List Bool × DetInvEntry) × ℕ
-
-/-- Memoized random-oracle table from `DetInvState`. -/
-abbrev DetInvState.cache (s : DetInvState) : List (List Bool × DetInvEntry) := s.1
-
-/-- Fresh direct hash query counter from `DetInvState`. -/
-abbrev DetInvState.hCount (s : DetInvState) : ℕ := s.2
+/-- Internal encoding of `DetInvState` as `(cache, hCount)`: framed cache list
+(`encList (encProd encBits encDetInvEntry)`) and unary query counter (`encUnary`). -/
+private enc_structure encDetInvState : DetInvState where
+  cache : (encList (encProd encBits encDetInvEntry)), hCount : encUnary
 
 /-- State handler for the word-level deterministic `INV` inverter `detInverterWord`. -/
 @[expose] noncomputable def wordDetInvHandler (sys : WordTrapdoorPreimageSystem)
@@ -427,20 +442,20 @@ abbrev DetInvState.hCount (s : DetInvState) : ℕ := s.2
   let yOpt := st.cache.lookup req.2
   if req.1 then
     if yOpt.isSome then
-      return ((yOpt.getD ([], (false, none))).yBits, st)
+      return ((yOpt.getD default).yBits, st)
     else
       if st.hCount = caller.jVal then
         return (caller.yStarWord,
-          ((req.2, (caller.yStarWord, (false, none))) :: st.cache, st.hCount + 1))
+          ⟨(req.2, ⟨caller.yStarWord, false, none⟩) :: st.cache, st.hCount + 1⟩)
       else do
         let yx ← sys.wordSampleSimPair caller.n caller.pk
-        return (yx.1, ((req.2, (yx.1, (true, yx.2))) :: st.cache, st.hCount + 1))
+        return (yx.1, ⟨(req.2, ⟨yx.1, true, yx.2⟩) :: st.cache, st.hCount + 1⟩)
   else
     if yOpt.isSome then
-      return (encSilentOption encBits (yOpt.getD ([], (false, none))).xOpt, st)
+      return (encSilentOption encBits (yOpt.getD default).xOpt, st)
     else do
       let yx ← sys.wordSampleSimPair caller.n caller.pk
-      return (encSilentOption encBits yx.2, ((req.2, (yx.1, (true, yx.2))) :: st.cache, st.hCount))
+      return (encSilentOption encBits yx.2, ⟨(req.2, ⟨yx.1, true, yx.2⟩) :: st.cache, st.hCount⟩)
 
 /-- Word-level deterministic `INV` reduction corresponding to `UOV.HashAndSign.detInverter` for a
 saved-coin word forger `machine` using exact dyadic target-query guessing (`sampleDyadicIndex`).
@@ -454,9 +469,9 @@ saved-coin word forger `machine` using exact dyadic target-query guessing (`samp
     let ((_, sigStarWord), _) ←
       (OracleComp.interpret
         (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
-          (fun req st => wordDetInvHandler sys ((n, pk), (yStarWord, jVal)) req st))
+          (fun req st => wordDetInvHandler sys ⟨n, pk, yStarWord, jVal⟩ req st))
         (ROMSignature.savedWordReplay machine (fun op w => ProbOracleComp.query (op, w))
-          c d keyC keyD (n, pk, coins))).run ([], 0)
+          c d keyC keyD (n, pk, coins))).run ⟨[], 0⟩
     return decodePreimageWord sigStarWord
 
 @[program_certificate]
@@ -471,33 +486,30 @@ theorem isPPT_detInverterWord (sys : WordTrapdoorPreimageSystem)
   have hbudget : ComputableInPolyTime (savedCoinBudget c d keyC keyD) encUnary encUnary := by
     unfold savedCoinBudget; fun_prop
   obtain ⟨B, _, hBp, hB⟩ := isPPTOn_exists_mono_poly_length sys.isPPTOn_wordSampleSimPair
-  let entryEnc : DetInvEntry ↪ List Bool :=
-    encProd encBits (encProd encBool (encSilentOption encBits))
-  let stateEnc : DetInvState ↪ List Bool :=
-    encProd (encList (encProd encBits entryEnc)) encUnary
   let callerEnc : DetTargetCaller × List Bool ↪ List Bool :=
-    encProd (encProd (encProd encUnary encBits) (encProd encBits encUnary)) encBits
+    encProd encDetTargetCaller encBits
   have hRun := hreplay.run_interpret_preprocess_of_bounded_growth
-    (input := callerEnc) (operationEncoding := encBool) (stateEncoding := stateEnc)
+    (input := callerEnc) (operationEncoding := encBool) (stateEncoding := encDetInvState)
     (handler := fun a req st => wordDetInvHandler sys a.1 req st)
-    (prepare := fun a => (a.1.1.1, a.1.1.2, a.2)) (initial := fun _ => ([], 0))
+    (prepare := fun a => (a.1.n, a.1.pk, a.2)) (initial := fun _ => ⟨[], 0⟩)
     (growth := fun a w =>
-      16 * w.length + 16 * a.1.2.1.length + 16 * B (encProd encUnary encBits a.1.1).length + 64)
+      16 * w.length + 16 * a.1.yStarWord.length +
+        16 * B (encProd encUnary encBits (a.1.n, a.1.pk)).length + 64)
     (by fun_prop) (by ppt [wordDetInvHandler]) (by fun_prop)
     (fun _ _ => True) (fun _ => trivial) (by growth_poly)
-    (fun ⟨⟨⟨n, pk⟩, yStarWord, jVal⟩, coins⟩ req ⟨cache, hCount⟩ _ res hres => by
+    (fun ⟨⟨n, pk, yStarWord, jVal⟩, coins⟩ req ⟨cache, hCount⟩ _ res hres => by
       refine ⟨trivial, ?_⟩
       supp_cases hres [wordDetInvHandler, apply_ite ProbComp.eval]
       · exact Nat.le_add_right _ _
-      · enc_len [stateEnc, entryEnc, DetTargetCaller.yStarWord, DetInvState.cache,
-          DetInvState.hCount]
+      · enc_len [encDetInvState_apply, encDetInvStateFields, encDetInvEntry_apply,
+          encDetInvEntryFields]
       · have := hB (n, pk) _ ‹_›
-        enc_len [stateEnc, entryEnc, encWordOptPair, DetInvState.cache, DetInvState.hCount]
-          at this ⊢
+        enc_len [encDetInvState_apply, encDetInvStateFields, encDetInvEntry_apply,
+          encDetInvEntryFields, encWordOptPair] at this ⊢
       · exact Nat.le_add_right _ _
       · have := hB (n, pk) _ ‹_›
-        enc_len [stateEnc, entryEnc, encWordOptPair, DetInvState.cache, DetInvState.hCount]
-          at this ⊢)
+        enc_len [encDetInvState_apply, encDetInvStateFields, encDetInvEntry_apply,
+          encDetInvEntryFields, encWordOptPair] at this ⊢)
   ppt [detInverterWord]
 
 end Cslib.Crypto.UOV.HashAndSign

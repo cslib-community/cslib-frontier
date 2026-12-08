@@ -28,6 +28,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Repla
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Foundations.Data.Nat.Doubling
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Algebra.MvPolynomial.Degrees
 import Mathlib.Algebra.MvPolynomial.Rename
 
@@ -136,9 +137,7 @@ theorem exists_succinctCNF_of_mem_NEXP {α : Type} {enc : α ↪ List Bool} {A :
   let M : ℕ := Nat.card (Turing.Action m Bool State₀)
   let n : α → ℕ := fun a => 2 * (enc a).length + 1 + M * (c₁ * 2 ^ (enc a).length ^ d + c₂)
   let T : α → ℕ := fun a => C * (n a + 1) + n a + 1
-  have hn_len (a : α) : (delimit (enc a)).length ≤ n a := by
-    simp only [n, length_delimit]
-    omega
+  have hn_len (a : α) : (delimit (enc a)).length ≤ n a := by enc_len [n]
   have hn_T (a : α) : n a < 2 * T a := by
     simp only [T]
     omega
@@ -172,8 +171,7 @@ theorem exists_succinctCNF_of_mem_NEXP {α : Type} {enc : α ↪ List Bool} {A :
     refine ⟨delimit (enc a) ++ w, ?_, List.prefix_append _ _, ?_⟩
     · simp only [n, List.length_append, length_delimit, hw_len]
     · have hrun := (htm (a, w)).runFrom_of_le (J := T a) (by
-        simp only [T, n, encProd_apply, List.length_append, length_delimit, encBits_apply, hw_len]
-        omega)
+        enc_len [T, n, hw_len])
       simp only [encProd_apply, encBits_apply] at hrun
       rw [hrun.2,
         show decide (ntm.choiceTable.runClosedCoins w (enc a) = [true]) = true from hcheck]
@@ -181,12 +179,10 @@ theorem exists_succinctCNF_of_mem_NEXP {α : Type} {enc : α ↪ List Bool} {A :
   · rintro ⟨y, hy, ⟨w, hw⟩, hout⟩
     have hw_len : w.length = M * (c₁ * 2 ^ (enc a).length ^ d + c₂) := by
       have hlen := congrArg List.length hw
-      simp only [n, List.length_append, length_delimit, hy] at hlen
-      omega
+      enc_len [n, hy] at hlen
     refine ⟨w, hw_len, ?_⟩
     have hrun := (htm (a, w)).runFrom_of_le (J := T a) (by
-      simp only [T, n, encProd_apply, List.length_append, length_delimit, encBits_apply, hw_len]
-      omega)
+      enc_len [T, n, hw_len])
     have heq : encProd enc encBits (a, w) = y := by
       simpa [encProd_apply, encBits_apply] using hw
     rw [← heq, hrun.2] at hout
@@ -1874,8 +1870,7 @@ theorem computableInPolyTime_evalGateTraceMod {α : Type} {enc : α ↪ List Boo
       have hlen1 : acc.1 ≤ (encList encGate (gates x)).length :=
         h1 ▸ hpref.length_le.trans (SizedListEncoding.length_le (encA := encGate) (gates x))
       have hlen2 : (encNat acc.2).length ≤ (encNat (p x)).length := length_encNat_mono h2
-      simp only [length_encProd, encUnary_apply, List.length_replicate]
-      omega)).1
+      enc_len)).1
   exact hfold.snd'.of_enc_eq fun _ => rfl
 
 /-- **Uniform polynomial-time verifier evaluation of `tableauConstraintPoly`**: evaluates

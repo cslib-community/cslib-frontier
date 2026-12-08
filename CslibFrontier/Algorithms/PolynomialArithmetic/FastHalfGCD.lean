@@ -11,6 +11,7 @@ public import Mathlib.Data.ZMod.Basic
 public import Mathlib.FieldTheory.Finite.Basic
 public import Mathlib.Algebra.Polynomial.FieldDivision
 
+import Mathlib.Tactic.ComputeDegree
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -139,27 +140,13 @@ theorem entryDegLe_mul {F : Type*} [Semiring F] {M N : PolyMat2 F} {k₁ k₂ : 
     (M.mul N).EntryDegLe (k₁ + k₂) := by
   obtain ⟨hma, hmb, hmc, hmd⟩ := hM
   obtain ⟨hna, hnb, hnc, hnd⟩ := hN
-  refine ⟨?_, ?_, ?_, ?_⟩ <;>
-  · refine (Polynomial.natDegree_add_le _ _).trans (max_le ?_ ?_) <;>
-    · exact Polynomial.natDegree_mul_le.trans (by omega)
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> dsimp only [mul] <;> compute_degree <;> omega
 
 theorem entryDegLe_euclidStep_mul {F : Type*} [Ring F] {M : PolyMat2 F} {q : F[X]} {k dq : ℕ}
     (hM : M.EntryDegLe k) (hq : q.natDegree ≤ dq) :
     ((euclidStep q).mul M).EntryDegLe (k + dq) := by
   obtain ⟨hma, hmb, hmc, hmd⟩ := hM
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · simpa [mul, euclidStep] using hmc.trans (Nat.le_add_right k dq)
-  · simpa [mul, euclidStep] using hmd.trans (Nat.le_add_right k dq)
-  · simp only [mul, euclidStep, one_mul, neg_mul]
-    refine (Polynomial.natDegree_add_le _ _).trans (max_le ?_ ?_)
-    · exact hma.trans (Nat.le_add_right k dq)
-    · rw [Polynomial.natDegree_neg]
-      exact Polynomial.natDegree_mul_le.trans (by omega)
-  · simp only [mul, euclidStep, one_mul, neg_mul]
-    refine (Polynomial.natDegree_add_le _ _).trans (max_le ?_ ?_)
-    · exact hmb.trans (Nat.le_add_right k dq)
-    · rw [Polynomial.natDegree_neg]
-      exact Polynomial.natDegree_mul_le.trans (by omega)
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> dsimp only [mul, euclidStep] <;> compute_degree <;> omega
 
 /-- Every common divisor of `(u, v)` divides `(M.apply u v)`, and when `det M = ±1`, conversely. -/
 theorem dvd_iff_of_det_eq_pm_one {F : Type*} [CommRing F] {M : PolyMat2 F}
@@ -245,10 +232,9 @@ private theorem apply_shift_deg {F : Type*} [Field F] {M : PolyMat2 F} {r₀ r�
   have hu0_lt : u0.natDegree < m := mod_X_pow_deg_lt r₀ hm
   have hu1_lt : u1.natDegree < m := mod_X_pow_deg_lt r₁ hm
   have herr_lt (P₁ P₂ : F[X]) (h₁ : P₁.natDegree ≤ k) (h₂ : P₂.natDegree ≤ k) :
-      (P₁ * u0 + P₂ * u1).natDegree < k + m :=
-    (Polynomial.natDegree_add_le _ _).trans_lt (max_lt
-      (Polynomial.natDegree_mul_le.trans_lt (Nat.add_lt_add_of_le_of_lt h₁ hu0_lt))
-      (Polynomial.natDegree_mul_le.trans_lt (Nat.add_lt_add_of_le_of_lt h₂ hu1_lt)))
+      (P₁ * u0 + P₂ * u1).natDegree < k + m := by
+    compute_degree
+    omega
   have hb1_eq : b₀ = (M.apply a0 a1).1 * X ^ m + (M.a * u0 + M.b * u1) := by
     have h1 : (M.apply r₀ r₁).1 = b₀ := congrArg Prod.fst happly
     rw [← h1]
@@ -275,14 +261,14 @@ private theorem apply_shift_deg {F : Type*} [Field F] {M : PolyMat2 F} {r₀ r�
     have : k = r₀.natDegree - b₀.natDegree := by omega
     rwa [← this]
   refine ⟨hMdet, hb1_ne, by omega, by omega, Or.inr ?_, hMdeg'⟩
-  have herr := (herr_lt M.c M.d hMdeg.2.2.1 hMdeg.2.2.2).trans_le (by omega : k + m ≤ t + m)
+  have := hMdeg.2.2.1
+  have := hMdeg.2.2.2
   rw [hb2_eq]
-  refine (Polynomial.natDegree_add_le _ _).trans_lt (max_lt ?_ (by omega))
-  by_cases ha2 : (M.apply a0 a1).2 = 0
-  · rw [ha2, zero_mul, Polynomial.natDegree_zero]
+  rcases ha''lt with h0 | hlt
+  · rw [h0, zero_mul, zero_add]
+    compute_degree
     omega
-  · rw [Polynomial.natDegree_mul_X_pow m ha2]
-    have := ha''lt.resolve_left ha2
+  · compute_degree
     omega
 
 private theorem euclidStep_step_props {F : Type*} [Field F] {R : PolyMat2 F} {r₀ r₁ b₀ b₁ : F[X]}

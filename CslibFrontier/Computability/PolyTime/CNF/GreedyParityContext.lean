@@ -124,8 +124,8 @@ private theorem run_eq (count : C × List (List Bool) → ℕ) (c : C)
 
 private theorem run_params (count : C × List (List Bool) → ℕ) (c : C)
     (m P j : ℕ) (rows : List (List Bool)) :
-    let s := IndexFold.run (step count) j (c, (m, P), rows, none)
-    s.2.1 = c ∧ s.2.2.1 = (m, P) ∧ s.2.2.2.1 = rows := by
+    let s := IndexFold.run (step count) j (c, ⟨(m, P), rows, none⟩)
+    s.2.1 = c ∧ s.2.2.dims = (m, P) ∧ s.2.2.rows = rows := by
   induction j with
   | zero => exact ⟨rfl, rfl, rfl⟩
   | succ j ih =>
@@ -141,18 +141,18 @@ private theorem countIn_polyTime :
   exact computableInPolyTime_candidateTupleCount' (by fun_prop) (by fun_prop)
 
 private def initIn (a : C × ℕ × ℕ × List (List Bool)) : C × SelectBestAcc :=
-  (a.1, (a.2.1, a.2.2.1), a.2.2.2, none)
+  (a.1, ⟨(a.2.1, a.2.2.1), a.2.2.2, none⟩)
 
 private theorem initIn_polyTime :
     ComputableInPolyTime (initIn (C := C)) (encInput encC) (encAcc encC) := by
-  fun_prop [initIn, encInput, encSelectBestIn, encAcc, encSelectBestAcc]
+  fun_prop [initIn, encInput, encSelectBestIn, encAcc]
 
 private def extract (r : ℕ × C × SelectBestAcc) : List Bool :=
-  r.2.2.2.2.elim (List.replicate r.2.2.1.1 false) Prod.fst
+  r.2.2.best.elim (List.replicate r.2.2.dims.1 false) Prod.fst
 
 private theorem extract_polyTime :
     ComputableInPolyTime (extract (C := C)) (encProd encNat (encAcc encC)) encBits := by
-  fun_prop [extract]
+  fun_prop [extract, encAcc]
 
 private theorem selectCertificate_eq (count : C × List (List Bool) → ℕ)
     (a : C × ℕ × ℕ × List (List Bool)) :
@@ -405,12 +405,12 @@ private theorem select_bounds {count : C × List (List Bool) → ℕ}
     have hlIdx : (encNat (countIn (c, m, P, rows))).length ≤ lIdx L :=
       (length_encNat_candidateTupleCount_le m P).trans (by
         have := Nat.mul_le_mul hP_le (show 2 * m ≤ 2 * L by omega); dsimp only [lIdx]; nlinarith)
-    have hbAcc : (encAcc encC (IndexFold.run (step count) j (c, (m, P), rows, none)).2).length ≤
+    have hbAcc : (encAcc encC (IndexFold.run (step count) j (c, ⟨(m, P), rows, none⟩)).2).length ≤
         bAcc L := by
       have hb := length_encSelectBestAcc_run_le (fun r => count (c, r)) m P j rows
         (fun i _ => hv_i i)
-      simp only [run_eq, encAcc, length_encProd]; dsimp only [bAcc]; omega
-    exact (IndexFold.length_run_le (step count) (c, (m, P), rows, none) hj hbAcc).trans
+      enc_len [run_eq, encAcc, bAcc]
+    exact (IndexFold.length_run_le (step count) (c, ⟨(m, P), rows, none⟩) hj hbAcc).trans
       (by dsimp only [bFull]; omega)
   have hLoop := AdditiveBounds.iterate
     (NativeCertificate.ofPolyTime (countIn_polyTime (encC := encC)))
@@ -423,11 +423,11 @@ private theorem select_bounds {count : C × List (List Bool) → ℕ}
   refine AdditiveBounds.mono (c := selectCertificate cCount)
     (hLoop.comp_ofPolyTime (fun _ => by omega) (extract_polyTime (encC := encC)))
     (fun _ => by dsimp only [countIn]; omega) fun ⟨c, m, P, rows⟩ R hR j hj => ?_
-  let st := IndexFold.run (step count) j (c, (m, P), rows, none)
+  let st := IndexFold.run (step count) j (c, ⟨(m, P), rows, none⟩)
   have hparams := run_params count c m P j rows
   have haug_st : augment st = (c, rows ++ [materializeTestRow m (decodeTestTuple m P j)]) := by
     simp only [augment, augCandidateRows, candRowOfState]
-    rw [hparams.1, hparams.2.2, IndexFold.run_index (step count) j (c, (m, P), rows, none),
+    rw [hparams.1, hparams.2.2, IndexFold.run_index (step count) j (c, ⟨(m, P), rows, none⟩),
       congrArg Prod.fst hparams.2.1, congrArg Prod.snd hparams.2.1]
   exact haug_st ▸ hR j hj
 
