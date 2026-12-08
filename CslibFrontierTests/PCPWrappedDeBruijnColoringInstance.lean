@@ -86,7 +86,9 @@ example :
     let input := wrappedDeBruijnAffineInput [true] 0 1 [⟨[true], [18]⟩] 8 9
     let q := polyOfBits (input.modulusTail ++ [true])
     input.slots.length = 18 ∧ input.pointWidth = q.natDegree ∧
-      (input.roots.map (AdjoinRoot.mk q ∘ polyOfBits)).Nodup := by
+      (input.roots.map (AdjoinRoot.mk q ∘ polyOfBits)).Nodup ∧
+      BinaryField.fieldOfBits (BinaryField.modulusBasis input.modulusTail) [false, false, true] =
+        AdjoinRoot.root q ^ 2 := by
   let _ : Fact (Irreducible (polyOfBits ([true] ++ [true]))) := ⟨by
     change Irreducible (polyOfBits (3 : ℕ).bits)
     rw [polyOfBits_bits]
@@ -95,6 +97,10 @@ example :
     [⟨[true], [18]⟩] 8 9 (1 : (AdjoinRoot (polyOfBits ([true] ++ [true])))ˣ) (by
       rw [orderOf_one]
       decide)
-  exact ⟨by simp only [wrappedDeBruijnAffineInput, List.length_ofFn], hwidth, hroots⟩
+  refine ⟨by simp only [wrappedDeBruijnAffineInput, List.length_ofFn], hwidth, hroots, ?_⟩
+  have hword := wrappedDeBruijnAffineInput_rootWord [true] 0 1 [⟨[true], [18]⟩] 8 9
+    [false, false, true] (by simp [wrappedDeBruijnAffineInput])
+  rw [hword.2, show polyOfBits [false, false, true] = X ^ 2 from
+    polyOfBits_replicate_append_true 2, map_pow, AdjoinRoot.mk_X]
 
 end CslibFrontierTests.PCPWrappedDeBruijnColoringInstance
