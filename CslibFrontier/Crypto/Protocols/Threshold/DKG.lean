@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Pedersen
 public import Mathlib.LinearAlgebra.Lagrange
-import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
 
@@ -260,7 +260,7 @@ private theorem idealExecution_map_view {Party PK VK SK V W : Type*}
     (sim : Simulator Party PK VK SK V C) (f : V → W) :
     idealExecution keyGen C (fun target => (sim target).map f) =
       (idealExecution keyGen C sim).map fun o => ⟨f o.view, o.honest⟩ := by
-  simp only [idealExecution, PMF.map_bind, PMF.map_comp, Function.comp_def]
+  simp only [idealExecution, pmf_norm]
 
 /-- Real-world DKG Boolean experiment (Experiment 0): run `realExec C adv` and feed the joint
 outcome to `dist`. -/
@@ -322,8 +322,7 @@ private theorem idealGame_disagreement_eq_pure_false {Party PK VK SK View : Type
     (i₁ i₂ : {i : Party // i ∉ C}) :
     idealGame keyGen C sim (disagreementDistinguisher i₁ i₂) = PMF.pure false := by
   simp only [idealGame, idealExecution, disagreementDistinguisher, KeyGenOutput.honestOutputs,
-    PMF.bind_bind, PMF.bind_map, Function.comp_def, ne_eq, not_true_eq_false, or_self,
-    decide_false, PMF.bind_const]
+    pmf_norm, ne_eq, not_true_eq_false, or_self, decide_false, PMF.bind_const]
 
 /-- **Honest agreement**: for any simulator `sim`, the probability that two honest parties
 `i₁, i₂ ∉ C` disagree on `(pk, vk)` in the real execution equals the distinguishing advantage of
@@ -828,8 +827,7 @@ theorem sdkgStaticRealExec_eq_idealExecution [Fintype F] (params : Params F Part
         (sdkgStaticSimulator params g h Q hStar L corruptCoins) := by
   let equiv := staticCoinsEquiv Q C (Finset.mem_sdiff.mpr ⟨hhStarQ, hhStarC⟩) corruptCoins
   rw [sdkgStaticRealExec, ← uniformOfFintype_map_equiv equiv.symm, PMF.map_comp]
-  simp only [idealExecution, dlKeyGen, sdkgStaticSimulator, PMF.bind_map, PMF.map_bind,
-    PMF.map_comp, Function.comp_def]
+  simp only [idealExecution, dlKeyGen, sdkgStaticSimulator, pmf_norm]
   simp_rw [uniformOfFintype_bind_map]
   congr 1
   funext ⟨total, restCoins, starBlind⟩

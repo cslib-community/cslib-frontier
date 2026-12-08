@@ -204,8 +204,7 @@ private theorem advantage_idealJoint_ddhRandomExperiment_ddhOTProbReduction_le (
           (fun bs : List Bool => (BitString.binaryValue bs : ZMod (F.order d)))) x >>= D)) ≤
       5 / 2 ^ n := by
     rw [Game.advantage_comm]
-    simp only [ProbComp.eval_bind, eval_idealJoint, PMF.bind_bind, PMF.bind_map,
-      Function.comp_def]
+    simp only [eval_idealJoint, pmf_norm]
     exact Game.advantage_bind_le_nnreal _ _ _ fun y =>
       F.advantage_bind_ddhOTReceiverSimProb_le n d _ _ _
   have h₂ : Game.advantage
@@ -265,8 +264,7 @@ private theorem advantage_ddhRealExperiment_ddhOTProbReduction_realJoint_le (n :
         ProbComp.eval (D r)) ≤ 5 / 2 ^ n := by
     rw [Game.advantage_comm, ← hreal]
     simp only [ddhOTProbProtocol, Protocol.realJoint, evalWith_ddhOTProtocolWith,
-      PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind, PMF.map_bind,
-      PMF.pure_map, Prod.map, id, restrict_singleton]
+      pmf_norm, Prod.map, id, restrict_singleton]
     exact F.advantage_bind_sampleDDHOTSenderBitCoins_le n d fun c₀ =>
       (ProbComp.eval (F.sampleExpBits n d)).bind fun bBits =>
         ProbComp.eval (D (singletonView (ddhOTReceiverViewWith (x 1) bBits

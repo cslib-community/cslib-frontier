@@ -11,11 +11,11 @@ public import CslibFrontier.Computability.Circuit.Arithmetic
 public import CslibFrontier.Computability.Circuit.Program
 public import CslibFrontier.Crypto.Protocols.MPC.SPDZ
 public import CslibFrontier.Languages.Probabilistic.SampleEach
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Product.Reindex
 import CslibFrontier.Probability.Product.Split
 import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Multi-Party SPDZ Online Arithmetic Circuit Evaluation, `MACCheck` Soundness, and Privacy
@@ -1673,18 +1673,10 @@ private theorem eval_extractSimInputs_mul_step {q m inCount size : ℕ} [NeZero 
         (PMF.uniformOfFintype ((Iᶜ : Finset (Fin m)) → ZMod q × ZMod q)).map fun msgsC_last =>
           combinePair st (trI_last, msgsC_last)) ∘
         extractSimInputs p I inputs)) = _
-  rw [← PMF.bind_map, ih, PMF.bind_bind]
-  dsimp only [Function.comp_def, combinePair]
-  simp only [PMF.bind_map]
-  rw [pi_sumEquiv (ProbComp.eval (sampleSimTriple q m I)) e, PMF.bind_bind]
-  refine congrArg (PMF.bind _) (funext fun triplesI_p => ?_)
-  rw [PMF.bind_map]
-  dsimp only [Function.comp_def]
-  rw [PMF.bind_comm]
-  refine congrArg (PMF.bind _) (funext fun trI_last => ?_)
-  rw [pi_sumEquiv (PMF.uniformOfFintype ((Iᶜ : Finset (Fin m)) → ZMod q × ZMod q)) e,
-    PMF.map_bind]
-  simp only [PMF.map_comp, Function.comp_def]
+  rw [← PMF.bind_map, ih, pi_sumEquiv (ProbComp.eval (sampleSimTriple q m I)) e]
+  simp_rw [pi_sumEquiv (PMF.uniformOfFintype ((Iᶜ : Finset (Fin m)) → ZMod q × ZMod q)) e]
+  simp only [pmf_norm, combinePair]
+  pmf_swap
 
 private theorem eval_extractSimInputs_eq {q m inCount : ℕ} [NeZero q] [NeZero m]
     (I : Finset (Fin m)) (hI : I ≠ Finset.univ) (alpha : ZMod q)

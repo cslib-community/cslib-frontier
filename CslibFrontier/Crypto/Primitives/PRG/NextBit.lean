@@ -11,9 +11,9 @@ public import CslibFrontier.Init
 public import Cslib.Crypto.Primitives.PRG.Defs
 public import Mathlib.Data.Fin.Tuple.Take
 public import CslibFrontier.Crypto.Game.Inversion
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindCompare
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.UniformPoint
@@ -173,7 +173,7 @@ theorem Generator.hybridDist_of_le (G : Generator Seed (Fin m → α)) {k : ℕ}
         Function.const _ y := by
     funext z j
     simp [j.isLt.trans_le hk]
-  simp only [Generator.hybridDist, monad_bind_eq_bind, h, PMF.map_const, PMF.bind_pure]
+  simp only [Generator.hybridDist, h, PMF.map_const, pmf_norm]
 
 /-- Run a test on the `k`-th hybrid. -/
 noncomputable def Generator.hybridExperiment (G : Generator Seed (Fin m → α))
@@ -200,9 +200,7 @@ theorem Generator.hybridExperiment_eq_bind (G : Generator Seed (Fin m → α))
     G.hybridExperiment adversary k = G.outputDist.bind fun y =>
       (uniformOfFintype (Fin m → α)).bind fun z =>
         adversary fun j => if (j : ℕ) < k then y j else z j := by
-  simp only [Generator.hybridExperiment, Generator.hybridDist, monad_bind_eq_bind, PMF.bind_bind,
-    PMF.bind_map]
-  rfl
+  simp only [Generator.hybridExperiment, Generator.hybridDist, pmf_norm]
 
 /-- The `i`-th hybrid gap of a test: the probability that it accepts the `(i + 1)`-st hybrid
 minus the probability that it accepts the `i`-th, in which symbol `i` is uniform instead of
@@ -299,7 +297,7 @@ theorem nextBitPredictor_pure (test : (Fin m → Bool) → Bool) (i : Fin m) (x 
       (do
         let r ← uniformOfFintype Bool
         (uniformOfFintype (Fin m → Bool)).map fun u => nextBitGuess test i r u x) := by
-  simp only [nextBitPredictor, guessOfDistinguisher, monad_bind_eq_bind, PMF.map_bind, PMF.pure_map]
+  simp only [nextBitPredictor, guessOfDistinguisher, pmf_norm]
   rfl
 
 /-- The predictor built from a test guesses bit `i` correctly with probability exactly `1 / 2`
