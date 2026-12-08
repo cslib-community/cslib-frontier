@@ -82,7 +82,9 @@ private theorem xorFinalBlock_eq_modifyLast {n : ℕ} {word : List Bool} (h : n 
     rw [← hrs, List.length_append, List.length_ofFn, Nat.add_sub_cancel,
       List.take_left, List.drop_left, BitString.ofFn_add]
 
-private theorem cmacRpfWord_eq_ofList (n : ℕ) (key msg : List Bool) :
+/-- On bit-list keys, `cmacRpfWord` reads the first `n` bits and remaining bits as a pair of
+`n`-bit masks for `cmacRpf`. -/
+theorem cmacRpfWord_eq_ofList (n : ℕ) (key msg : List Bool) :
     cmacRpfWord n key msg =
       (cmacRpf n (BitString.ofList n key, BitString.ofList n (key.drop n)) msg).flatMap
         List.ofFn := by
@@ -114,7 +116,9 @@ theorem computableInPolyTime_cmacRpfWord :
       (encKeyedInput encBits) encBits := by
   polytime [cmacRpfWord, BitString.pad10star]
 
-private theorem eval_sampleList_cmac_masks (n : ℕ) :
+/-- Concatenated `n`-bit masks sampled by `BitString.sampleList (n + n)` agree with uniform
+`(BitString n × BitString n)`. -/
+theorem eval_sampleList_cmac_masks (n : ℕ) :
     ProbComp.eval (BitString.sampleList (n + n)) =
       (PMF.uniformOfFintype (BitString n × BitString n)).map
         (fun k => List.ofFn k.1 ++ List.ofFn k.2) := by

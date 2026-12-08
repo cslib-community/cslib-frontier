@@ -598,8 +598,11 @@ private theorem represents_prfOracle_take {family : List Bool → List Bool → 
 /-- The real chosen-plaintext experiment of the Luby–Rackoff cipher is the real three-key
 experiment of the adapter. -/
 theorem eval_prpRealGame_lubyRackoffCipher {family : List Bool → List Bool → List Bool}
-    (hfamily : PseudorandomFunction family) (adversary : OracleDistinguisher) (n : ℕ) :
-    ProbComp.eval ((lubyRackoffCipher family hfamily.polyTime hfamily.length_eq).prpRealGame
+    (hpoly : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
+    (adversary : OracleDistinguisher) (n : ℕ) :
+    ProbComp.eval ((lubyRackoffCipher family hpoly hlen).prpRealGame
         adversary n) =
       ProbComp.eval (prfMultiRealGame family 3 (lubyRackoffAdversary adversary) n) := by
   simp only [BlockCipher.prpRealGame, BlockCipher.prpOracle, lubyRackoffCipher, prfMultiRealGame,
@@ -609,9 +612,9 @@ theorem eval_prpRealGame_lubyRackoffCipher {family : List Bool → List Bool →
   rw [interpret_lubyRackoffAdversary]; congr 2; funext request; congr 1
   by_cases hblock : request.2.length = 2 * n
   · simp only [hblock, ↓reduceIte]
-    rw [lubyRackoffEncrypt_eq hfamily.length_eq hkeyLength hblock]
+    rw [lubyRackoffEncrypt_eq hlen hkeyLength hblock]
     conv_rhs => rw [← joinBlock_splitBlock hblock]
-    have hrep {i} (hi : i < 3) := represents_prfOracle_take hfamily.length_eq hkeyLength hi
+    have hrep {i} (hi : i < 3) := represents_prfOracle_take hlen hkeyLength hi
     exact (feistelNetworkWord_joinBlock
       (.cons (hrep (by decide)) (.cons (hrep (by decide)) (.cons (hrep (by decide)) .nil))) _).symm
   · simp only [hblock, ↓reduceIte]
@@ -800,7 +803,7 @@ theorem PseudorandomFunction.prp_lubyRackoffCipher {family : List Bool → List 
       (fun adversary n => ProbComp.eval (prfMultiIdealGame 3 (lubyRackoffAdversary adversary) n))
       (IsOraclePPT encBool) := by
     intro adversary hadversary
-    simpa only [eval_prpRealGame_lubyRackoffCipher hfamily] using
+    simpa only [eval_prpRealGame_lubyRackoffCipher hfamily.polyTime hfamily.length_eq] using
       hfamily.multiKey_constantCount 3 (lubyRackoffAdversary adversary)
         (isOraclePPT_lubyRackoffAdversary hadversary)
   refine hreal.trans (Game.Indistinguishable.of_birthday_queryBounded_real
@@ -978,8 +981,11 @@ private theorem interpret_strongLubyRackoffAdversary (adversary : StrongPRPDisti
 /-- The real chosen-ciphertext experiment of the four-round cipher is the real four-key
 experiment of the bidirectional adapter. -/
 theorem eval_strongPRPRealGame_lubyRackoff4Cipher {family : List Bool → List Bool → List Bool}
-    (hfamily : PseudorandomFunction family) (adversary : StrongPRPDistinguisher) (n : ℕ) :
-    ProbComp.eval ((lubyRackoff4Cipher family hfamily.polyTime hfamily.length_eq).strongPRPRealGame
+    (hpoly : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
+    (adversary : StrongPRPDistinguisher) (n : ℕ) :
+    ProbComp.eval ((lubyRackoff4Cipher family hpoly hlen).strongPRPRealGame
         adversary n) =
       ProbComp.eval (prfMultiRealGame family 4 (strongLubyRackoffAdversary adversary) n) := by
   simp only [BlockCipher.strongPRPRealGame, BlockCipher.strongPRPOracle, lubyRackoff4Cipher,
@@ -987,7 +993,7 @@ theorem eval_strongPRPRealGame_lubyRackoff4Cipher {family : List Bool → List B
     pmf_norm]
   peel_binds key
   have hkeyLength : key.length = 4 * n := BitString.length_of_mem_support_uniformList key_mem
-  have hrep {i} (hi : i < 4) := represents_prfOracle_take hfamily.length_eq hkeyLength hi
+  have hrep {i} (hi : i < 4) := represents_prfOracle_take hlen hkeyLength hi
   have hrounds : List.Forall₂ Represents
       ([0, 1, 2, 3].map fun (i : Fin 4) query =>
         (prfOracle family n (keyBlock n i key) query).take n)
@@ -1001,10 +1007,10 @@ theorem eval_strongPRPRealGame_lubyRackoff4Cipher {family : List Bool → List B
     conv_rhs => rw [← joinBlock_splitBlock hblock]
     cases inverse
     · simp only [Bool.false_eq_true, ↓reduceIte]
-      rw [lubyRackoff4Encrypt_eq hfamily.length_eq hkeyLength hblock]
+      rw [lubyRackoff4Encrypt_eq hlen hkeyLength hblock]
       exact (feistelNetworkWord_joinBlock hrounds _).symm
     · simp only [↓reduceIte]
-      rw [lubyRackoff4Decrypt_eq hfamily.length_eq hkeyLength hblock]
+      rw [lubyRackoff4Decrypt_eq hlen hkeyLength hblock]
       exact (feistelNetworkWordInv_joinBlock hrounds _).symm
   · simp only [hblock, ↓reduceIte]
 
@@ -1229,7 +1235,7 @@ theorem PseudorandomFunction.strongPRP_lubyRackoff4Cipher
         ProbComp.eval (prfMultiIdealGame 4 (strongLubyRackoffAdversary adversary) n))
       (IsOraclePPT encBool) := by
     intro adversary hadversary
-    simpa only [eval_strongPRPRealGame_lubyRackoff4Cipher hfamily] using
+    simpa only [eval_strongPRPRealGame_lubyRackoff4Cipher hfamily.polyTime hfamily.length_eq] using
       hfamily.multiKey_constantCount 4 (strongLubyRackoffAdversary adversary)
         (isOraclePPT_strongLubyRackoffAdversary hadversary)
   refine hreal.trans (Game.Indistinguishable.of_birthday_queryBounded_real

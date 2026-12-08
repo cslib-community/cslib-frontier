@@ -7,30 +7,44 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (test)
 
-public import CslibFrontier.Crypto.Computational.LubyRackoff.Concrete
-public import CslibFrontier.Crypto.Computational.CBCMAC.Concrete
-public import CslibFrontier.Crypto.Computational.CMAC.Concrete
-import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Crypto.Computational.CBCMAC.Concrete
+import CslibFrontier.Crypto.Computational.CMAC.Concrete
+import CslibFrontier.Crypto.Computational.LubyRackoff.Concrete
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.MultiKeyConcrete
+import CslibFrontier.Crypto.Protocols.Cipher.FeistelNetworks.Concrete
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Tactic.NormNum
 
 /-!
 # Checked Tests for Concrete Luby–Rackoff, CBC-MAC, and CMAC Security
 
-Exercises `CslibFrontier.Crypto.Computational.LubyRackoff.Concrete`,
-`CslibFrontier.Crypto.Computational.CBCMAC.Concrete`, and
-`CslibFrontier.Crypto.Computational.CMAC.Concrete` through ordinary `module` imports:
+Exercises every public declaration across:
 
-1. Query-blowup preservation (`3 * q`, `4 * q`, `q * ℓ n`, `q * (L n + 1)`) and `q = 0` boundaries.
-2. Concrete `128`-bit numerical advantage and forgery probability instantiations (`q = 2 ^ 32`).
-3. Concrete `1`-query length-extension non-vacuity separating unmodified zero-IV CBC-MAC on
-   variable-length `2`-block inputs from both `WithinQueries` and `WithinTimeAndQueries` bounds.
-4. End-to-end asymptotic recovery (`PRP`, `StrongPRP`, `PrefixFreePseudorandomFunctionOn`,
-   `MACSUFCMAOn`, `MACScheme.SUFCMA` / `EUFCMA`, and word-model `cmacRpfWord` indistinguishability)
-   from concrete `(t, q, ε)` `WithinTimeAndQueries` PRF security.
+* `CslibFrontier.Crypto.Computational.LubyRackoff.Concrete` (`isQueryBounded_feistelRoundQuery`,
+  `isQueryBounded_feistelInvRoundQuery`, `isQueryBounded_feistelNetworkQuery`,
+  `isQueryBounded_feistelNetworkInvQuery`, `isQueryBounded_lubyRackoffAdversary`,
+  `isQueryBounded_strongLubyRackoffAdversary`, `isQueryBounded_liftForwardDistinguisher`,
+  `advantage_lubyRackoffCipher_le`, `advantage_lubyRackoff4Cipher_strongPRP_le`,
+  `lubyRackoffCipher_prp_indistinguishableWithin_of_reduction_within`,
+  `lubyRackoff4Cipher_strongPRP_indistinguishableWithin_of_reduction_within`), plus the
+  `128`-bit random-round statistical bounds from `FeistelNetworks.Concrete` and multi-key `1:1`
+  query preservation from `PseudorandomFunction.MultiKeyConcrete`.
+* `CslibFrontier.Crypto.Computational.CBCMAC.Concrete` (`advantage_cbcMac_fixedBlock_le`,
+  `succProbability_macSufCmaGameOn_fixedBlock_le`,
+  `succProbability_macSufCmaGameOn_lengthPrependedCbcMac_le`,
+  `succProbability_eufCmaGame_cbcFixedBlockMAC_le`,
+  `cbcMac_prefixFree_indistinguishableWithin_of_reduction_within`,
+  `cbcMac_fixedBlock_indistinguishableWithin_of_reduction_within`,
+  `lengthPrependedCbcMac_indistinguishableWithin_of_reduction_within`,
+  `cbcFixedBlockMAC_sufCma_succWithin_of_reduction_within`,
+  `cbcFixedBlockMAC_eufCma_succWithin_of_reduction_within`, `isQueryBounded_cbcExtensionForger`,
+  `succProbability_cbcExtensionForger_eq_one`, `not_succWithin_cbcMacFamily_of_within`,
+  `not_succWithin_cbcMacFamily_queries`), along with `CBCMAC`'s `isQueryBounded_*` lemmas.
+* `CslibFrontier.Crypto.Computational.CMAC.Concrete`
+  (`exists_prefixFreeReductions_cmacIndependentMasks` and unified
+  `exists_prfReductions_cmacIndependentMasks`).
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.ConcreteLubyRackoffCBCMAC
 
@@ -39,209 +53,375 @@ open scoped NNReal
 
 /-! ### 1. Toy length-preserving family and query-budget boundary checks -/
 
-/-- Minimal length-preserving XOR family for concrete non-vacuity and parameter instantiation. -/
-def xorFamily (key query : List Bool) : List Bool := List.zipWith Bool.xor key query
+private def xorFamily (key query : List Bool) : List Bool := List.zipWith Bool.xor key query
 
-theorem xorFamily_polyTime :
+private theorem xorFamily_polyTime :
     ComputableInPolyTime (fun pair : List Bool × List Bool => xorFamily pair.1 pair.2)
       (encProd encBits encBits) encBits := by
   unfold xorFamily
   polytime
 
-theorem length_xorFamily (key query : List Bool) (h : query.length = key.length) :
+private theorem length_xorFamily (key query : List Bool) (h : query.length = key.length) :
     (xorFamily key query).length = key.length := by
   simp [xorFamily, h]
 
-/-- Trivial zero-query oracle distinguisher. -/
-def zeroQueryDistinguisher : OracleDistinguisher := fun _ _ => pure false
+private def zeroQueryDistinguisher : OracleDistinguisher := fun _ _ => pure false
 
-/-- Single-query adaptive distinguisher querying `List.replicate n false`. -/
-def oneZeroBlockDistinguisher : OracleDistinguisher := fun n _ =>
-  (fun reply => reply.headD false) <$> ProbOracleComp.query ((), List.replicate n false)
+private def zeroQueryStrongDistinguisher : StrongPRPDistinguisher := fun _ _ => pure false
 
-theorem zeroQueryDistinguisher_bounded (n : ℕ) :
+private def zeroQueryMultiKeyDistinguisher : MultiKeyDistinguisher 3 := fun _ _ => pure false
+
+private def oneZeroBlockDistinguisher : OracleDistinguisher := fun n _ =>
+  (fun reply => reply.headD false) <$>
+    (List.take n <$> ProbOracleComp.query ((), List.replicate n false))
+
+private def oneZeroStrongDistinguisher : StrongPRPDistinguisher := fun n _ =>
+  (fun reply => reply.headD false) <$> ProbOracleComp.query (false, List.replicate (2 * n) false)
+
+private theorem zeroQueryDistinguisher_bounded (n : ℕ) :
     (zeroQueryDistinguisher n []).IsQueryBounded 0 :=
   OracleComp.IsCostBounded.pure false 0
 
-theorem oneZeroBlockDistinguisher_bounded (n : ℕ) :
+private theorem zeroQueryStrongDistinguisher_bounded (n : ℕ) :
+    (zeroQueryStrongDistinguisher n []).IsQueryBounded 0 :=
+  OracleComp.IsCostBounded.pure false 0
+
+private theorem zeroQueryMultiKeyDistinguisher_bounded (n : ℕ) :
+    (zeroQueryMultiKeyDistinguisher n []).IsQueryBounded 0 :=
+  OracleComp.IsCostBounded.pure false 0
+
+private theorem oneZeroBlockDistinguisher_bounded (n : ℕ) :
     (oneZeroBlockDistinguisher n []).IsQueryBounded 1 := by
   unfold oneZeroBlockDistinguisher
   simp only [ProbOracleComp.IsQueryBounded, OracleComp.isCostBounded_map_iff]
   exact ProbOracleComp.IsQueryBounded.query _
 
-theorem queryBudgets_zero_preserved (n : ℕ) :
-    (lubyRackoffAdversary zeroQueryDistinguisher n []).IsQueryBounded 0 ∧
-      (cbcMacToPrfConcrete (fun _ => 4) zeroQueryDistinguisher n []).IsQueryBounded 0 ∧
-      (lengthPrependedToPrfConcrete (fun _ => 8) zeroQueryDistinguisher n []).IsQueryBounded 0 ∧
-      (restrictLengthConcrete (fun m => 4 * m) zeroQueryDistinguisher n []).IsQueryBounded 0 := by
-  refine ⟨?_, ?_, ?_, ?_⟩
+private theorem oneZeroStrongDistinguisher_bounded (n : ℕ) :
+    (oneZeroStrongDistinguisher n []).IsQueryBounded 1 := by
+  unfold oneZeroStrongDistinguisher
+  simp only [ProbOracleComp.IsQueryBounded, OracleComp.isCostBounded_map_iff]
+  exact ProbOracleComp.IsQueryBounded.query _
+
+private theorem isOraclePPT_oneZeroBlockDistinguisher :
+    IsOraclePPT encBool oneZeroBlockDistinguisher := by
+  let EIn := encProd encUnary encBits
+  have hq1 : IsOraclePPTOn EIn encBits
+      (fun p : ℕ × List Bool =>
+        List.take p.1 <$> ProbOracleComp.query ((), List.replicate p.1 false)) := by
+    refine IsOraclePPTOn.query_take () ?_ ?_
+    · dsimp only [EIn]
+      polytime
+    · dsimp only [EIn]
+      fun_prop
+  exact (hq1.map (by polytime)).isOraclePPT
+
+private theorem queryBudgets_zero_preserved (n : ℕ) :
+    (feistelRoundQuery (0 : Fin 3) n []).IsQueryBounded 1 ∧
+      (feistelInvRoundQuery (0 : Fin 4) n []).IsQueryBounded 1 ∧
+      (feistelNetworkQuery ([0, 1, 2] : List (Fin 3)) n []).IsQueryBounded 3 ∧
+      (feistelNetworkInvQuery ([0, 1, 2, 3] : List (Fin 4)) n []).IsQueryBounded 4 ∧
+      (lubyRackoffAdversary zeroQueryDistinguisher n []).IsQueryBounded 0 ∧
+      (strongLubyRackoffAdversary zeroQueryStrongDistinguisher n []).IsQueryBounded 0 ∧
+      (liftForwardDistinguisher (fun m => 2 * m) zeroQueryDistinguisher n []).IsQueryBounded 0 ∧
+      (prfMultiReduction xorFamily 3 0 zeroQueryMultiKeyDistinguisher n []).IsQueryBounded 0 ∧
+      (cbcMacQueries n []).IsQueryBounded 0 ∧
+      (cbcMacToPrfDistinguisher (fun _ => 4) zeroQueryDistinguisher n []).IsQueryBounded 0 ∧
+      (lengthPrependedToPrfDistinguisher (fun _ => 8)
+        zeroQueryDistinguisher n []).IsQueryBounded 0 ∧
+      (restrictLengthDistinguisher (fun m => 4 * m)
+        zeroQueryDistinguisher n []).IsQueryBounded 0 := by
+  refine ⟨isQueryBounded_feistelRoundQuery _ _ _, isQueryBounded_feistelInvRoundQuery _ _ _,
+    isQueryBounded_feistelNetworkQuery _ _ _, isQueryBounded_feistelNetworkInvQuery _ _ _,
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · simpa using isQueryBounded_lubyRackoffAdversary (zeroQueryDistinguisher_bounded n)
-  · simpa using isQueryBounded_cbcMacToPrfConcrete (fun _ => 4) _
+  · simpa using isQueryBounded_strongLubyRackoffAdversary
+      (zeroQueryStrongDistinguisher_bounded n)
+  · exact isQueryBounded_liftForwardDistinguisher _ (zeroQueryDistinguisher_bounded n)
+  · exact isQueryBounded_prfMultiReduction _ 3 0 n 0 _ []
+      (zeroQueryMultiKeyDistinguisher_bounded n)
+  · simpa using isQueryBounded_cbcMacQueries n []
+  · simpa using isQueryBounded_cbcMacToPrfDistinguisher (fun _ => 4) _
       (zeroQueryDistinguisher_bounded n)
-  · simpa using isQueryBounded_lengthPrependedToPrfConcrete (fun _ => 8) _
+  · simpa using isQueryBounded_lengthPrependedToPrfDistinguisher (fun _ => 8) _
       (zeroQueryDistinguisher_bounded n)
-  · exact isQueryBounded_restrictLengthConcrete (fun m => 4 * m) _
+  · exact isQueryBounded_restrictLengthDistinguisher (fun m => 4 * m) _
       (zeroQueryDistinguisher_bounded n)
 
-theorem oneQuery_cbcMac_blowup (n : ℕ) :
-    (cbcMacToPrfConcrete (fun _ => 4) oneZeroBlockDistinguisher n []).IsQueryBounded 4 ∧
-      (lengthPrependedToPrfConcrete (fun _ => 8) oneZeroBlockDistinguisher n []).IsQueryBounded
-        9 := by
-  refine ⟨?_, ?_⟩
-  · simpa using isQueryBounded_cbcMacToPrfConcrete (fun _ => 4) _
+private theorem oneQuery_blowup (n : ℕ) :
+    (cbcMacToPrfDistinguisher (fun _ => 4) oneZeroBlockDistinguisher n []).IsQueryBounded 4 ∧
+      (lengthPrependedToPrfDistinguisher (fun _ => 8) oneZeroBlockDistinguisher n []).IsQueryBounded
+        9 ∧
+      (cbcFixedBlockMacToPrfDistinguisher (fun _ => 4)
+        (fun _ _ => pure ([], [])) n []).IsQueryBounded 4 := by
+  refine ⟨?_, ?_, ?_⟩
+  · simpa using isQueryBounded_cbcMacToPrfDistinguisher (fun _ => 4) _
       (oneZeroBlockDistinguisher_bounded n)
-  · simpa using isQueryBounded_lengthPrependedToPrfConcrete (fun _ => 8) _
+  · simpa using isQueryBounded_lengthPrependedToPrfDistinguisher (fun _ => 8) _
       (oneZeroBlockDistinguisher_bounded n)
+  · simpa using isQueryBounded_cbcFixedBlockMacToPrfDistinguisher (fun _ => 4)
+      (fun _ _ => pure ([], [])) (OracleComp.IsCostBounded.pure ([], []) 0)
 
-/-! ### 2. Concrete `128`-bit parameter instantiations -/
+/-! ### 2. Non-trivial `128`-bit random-round statistical bounds -/
 
-theorem lubyRackoff3_randomRounds_128bit_bound
+private theorem lubyRackoff3_randomRounds_128bit_bound
     (adversary : OracleDistinguisher) (hq : (adversary 128 []).IsQueryBounded (2 ^ 32)) :
     Game.advantage
         (ProbComp.eval (prfMultiIdealGame 3 (lubyRackoffAdversary adversary) 128))
         (ProbComp.eval (prpIdealGame (fun m => 2 * m) adversary 128)) ≤
       (1 : ℝ≥0) / 2 ^ 60 := by
-  have h := indistinguishableWithin_lubyRackoffRandomRounds_prpIdealGame_queries
-    128 (2 ^ 32) adversary hq
+  have h := lubyRackoffRandomRounds_prpIdeal_indistinguishableWithin (fun _ r => r)
+    (fun _ _ _ h => h) 128 (2 ^ 32) adversary hq
   refine h.trans ?_
   rw [← NNReal.coe_le_coe]
   push_cast
   norm_num [Nat.choose_two_right]
 
-theorem lubyRackoff4_strong_randomRounds_128bit_bound
+private theorem lubyRackoff4_strong_randomRounds_128bit_bound
     (adversary : StrongPRPDistinguisher) (hq : (adversary 128 []).IsQueryBounded (2 ^ 32)) :
     Game.advantage
         (ProbComp.eval (prfMultiIdealGame 4 (strongLubyRackoffAdversary adversary) 128))
         (ProbComp.eval (strongPRPIdealGame (fun m => 2 * m) adversary 128)) ≤
       (1 : ℝ≥0) / 2 ^ 60 := by
-  have h := indistinguishableWithin_lubyRackoff4RandomRounds_strongPRPIdealGame_queries
-    128 (2 ^ 32) adversary hq
+  have h := lubyRackoff4RandomRounds_strongPRPIdeal_indistinguishableWithin (fun _ r => r)
+    (fun _ _ _ h => h) 128 (2 ^ 32) adversary hq
   refine h.trans ?_
   rw [← NNReal.coe_le_coe]
   push_cast
   norm_num [Nat.choose_two_right]
 
-theorem lubyRackoff3_randomRounds_zeroQueries
+private theorem lubyRackoff3_randomRounds_zeroQueries
     (adversary : OracleDistinguisher) (hq : (adversary 128 []).IsQueryBounded 0) :
     Game.advantage
         (ProbComp.eval (prfMultiIdealGame 3 (lubyRackoffAdversary adversary) 128))
         (ProbComp.eval (prpIdealGame (fun m => 2 * m) adversary 128)) = 0 := by
-  have h := indistinguishableWithin_lubyRackoffRandomRounds_prpIdealGame_queries 128 0
-    adversary hq
+  have h := lubyRackoffRandomRounds_prpIdeal_indistinguishableWithin (fun _ r => r)
+    (fun _ _ _ h => h) 128 0 adversary hq
   simp only [Nat.choose_zero_succ, Nat.cast_zero, zero_mul, mul_zero, add_zero,
     nonpos_iff_eq_zero] at h
   exact h
 
-theorem cbcMac_fixedBlock_128bit_prf_bound
-    {family : List Bool → List Bool → List Bool}
-    (hlen : ∀ key query : List Bool, query.length = key.length →
-      (family key query).length = key.length)
-    {ε_prf : ℕ → ℕ → ℝ≥0}
-    (hprf : Game.IndistinguishableWithin
-      (fun B n => ProbComp.eval (prfRealGame id family B n))
-      (fun B n => ProbComp.eval (prfIdealGame id id B n))
-      Game.WithinQueries ε_prf)
-    (adversary : OracleDistinguisher) (hq : (adversary 128 []).IsQueryBounded (2 ^ 32)) :
+/-! ### 3. Concrete finite inequalities, conditional reduction steps, and CMAC reduction witness -/
+
+private theorem lubyRackoff3_finite_check (n : ℕ) :
     Game.advantage
-        (ProbComp.eval (prfRealGame (fun m => 4 * m) (cbcMacFamily family) adversary 128))
-        (ProbComp.eval (prfIdealGame (fun m => 4 * m) id adversary 128)) ≤
-      ε_prf 128 (4 * 2 ^ 32) + (1 : ℝ≥0) / 2 ^ 59 := by
-  let ℓ : ℕ → ℕ := fun _ => 4
-  have hin : (fun m => 4 * m) = (fun m => ℓ m * m) := funext fun _ => rfl
-  rw [hin]
-  have h := indistinguishableWithin_cbcMac_fixedBlock_queries hlen ℓ
-    (fun _ => Nat.zero_lt_succ 3) hprf 128 (2 ^ 32) adversary hq
-  simp only [OfNat.ofNat_ne_zero, ↓reduceIte] at h
-  refine h.trans ?_
-  dsimp only [ℓ]
-  rw [Nat.mul_comm (2 ^ 32) 4]
-  refine add_le_add le_rfl ?_
-  rw [← NNReal.coe_le_coe]
-  push_cast
-  norm_num
-
-theorem cbcMac_fixedBlock_128bit_sufCma_bound
-    {family : List Bool → List Bool → List Bool}
-    (hlen : ∀ key query : List Bool, query.length = key.length →
-      (family key query).length = key.length)
-    {ε_prf : ℕ → ℕ → ℝ≥0}
-    (hprf : Game.IndistinguishableWithin
-      (fun B n => ProbComp.eval (prfRealGame id family B n))
-      (fun B n => ProbComp.eval (prfIdealGame id id B n))
-      Game.WithinQueries ε_prf)
-    (forger : Forger) (hq : (forger 128 []).IsQueryBounded (2 ^ 32)) :
-    Game.succProbability
         (ProbComp.eval
-          (macSufCmaGameOn (fun m msg => msg.length == 4 * m) (cbcMacFamily family) forger 128)) ≤
-      ε_prf 128 ((2 ^ 32 + 1) * 4) + (1 : ℝ≥0) / 2 ^ 58 := by
-  have h := succWithin_cbcMac_fixedBlock_macSufCmaOn_queries hlen (fun _ => 4) (fun _ => by decide)
-    hprf 128 (2 ^ 32) forger hq
-  simp only [OfNat.ofNat_ne_zero, ↓reduceIte] at h
-  refine h.trans ?_
-  rw [add_assoc]
-  refine add_le_add le_rfl ?_
-  rw [← NNReal.coe_le_coe]
-  push_cast
-  norm_num
+          ((lubyRackoffCipher xorFamily xorFamily_polyTime length_xorFamily).prpRealGame
+            oneZeroBlockDistinguisher n))
+        (ProbComp.eval (prpIdealGame (fun m => 2 * m) oneZeroBlockDistinguisher n)) ≤
+      (∑ j ∈ Finset.range 3,
+        Game.advantage
+          (ProbComp.eval (prfRealGame id xorFamily
+            (prfMultiReduction xorFamily 3 j (lubyRackoffAdversary oneZeroBlockDistinguisher))
+            n))
+          (ProbComp.eval (prfIdealGame id id
+            (prfMultiReduction xorFamily 3 j (lubyRackoffAdversary oneZeroBlockDistinguisher))
+            n))) +
+      (2 * ((1 : ℕ).choose 2 : ℝ≥0) * ((2 : ℝ≥0) ^ n)⁻¹ +
+        ((1 : ℕ).choose 2 : ℝ≥0) * (((2 : ℝ≥0) ^ n)⁻¹) ^ 2) :=
+  advantage_lubyRackoffCipher_le xorFamily_polyTime length_xorFamily oneZeroBlockDistinguisher
+    (oneZeroBlockDistinguisher_bounded n)
 
-theorem lengthPrepended_cbcMac_128bit_sufCma_bound
-    {family : List Bool → List Bool → List Bool}
-    (hlen : ∀ key query : List Bool, query.length = key.length →
-      (family key query).length = key.length)
-    {ε_prf : ℕ → ℕ → ℝ≥0}
-    (hprf : Game.IndistinguishableWithin
-      (fun B n => ProbComp.eval (prfRealGame id family B n))
-      (fun B n => ProbComp.eval (prfIdealGame id id B n))
-      Game.WithinQueries ε_prf)
-    (forger : Forger) (hq : (forger 128 []).IsQueryBounded (2 ^ 32)) :
-    Game.succProbability
+private theorem lubyRackoff4_finite_check (n : ℕ) :
+    Game.advantage
+        (ProbComp.eval
+          ((lubyRackoff4Cipher xorFamily xorFamily_polyTime length_xorFamily).strongPRPRealGame
+            oneZeroStrongDistinguisher n))
+        (ProbComp.eval
+          (strongPRPIdealGame (fun m => 2 * m) oneZeroStrongDistinguisher n)) ≤
+      (∑ j ∈ Finset.range 4,
+        Game.advantage
+          (ProbComp.eval (prfRealGame id xorFamily
+            (prfMultiReduction xorFamily 4 j
+              (strongLubyRackoffAdversary oneZeroStrongDistinguisher)) n))
+          (ProbComp.eval (prfIdealGame id id
+            (prfMultiReduction xorFamily 4 j
+              (strongLubyRackoffAdversary oneZeroStrongDistinguisher)) n))) +
+      (2 * ((1 : ℕ).choose 2 : ℝ≥0) * ((2 : ℝ≥0) ^ n)⁻¹ +
+        2 * ((1 : ℕ).choose 2 : ℝ≥0) * (((2 : ℝ≥0) ^ n)⁻¹) ^ 2) :=
+  advantage_lubyRackoff4Cipher_strongPRP_le xorFamily_polyTime length_xorFamily
+    oneZeroStrongDistinguisher (oneZeroStrongDistinguisher_bounded n)
+
+private theorem lubyRackoff3_reduction_within_check :
+    Game.IndistinguishableWithin
+      (fun adversary n =>
+        ProbComp.eval
+          ((lubyRackoffCipher xorFamily xorFamily_polyTime length_xorFamily).prpRealGame
+            adversary n))
+      (fun adversary n => ProbComp.eval (prpIdealGame (fun m => 2 * m) adversary n))
+      Game.WithinQueries
+      (fun n q => (∑ _j : Fin 3, (1 : ℝ≥0)) +
+        (2 * (q.choose 2 : ℝ≥0) * ((2 : ℝ≥0) ^ n)⁻¹ +
+          (q.choose 2 : ℝ≥0) * (((2 : ℝ≥0) ^ n)⁻¹) ^ 2)) :=
+  lubyRackoffCipher_prp_indistinguishableWithin_of_reduction_within xorFamily_polyTime
+    length_xorFamily (PRFWithin := fun _ (_ : Unit) _ => True)
+    (fun _ _ _ _ => Game.advantage_le_one _ _) (fun _ _ _ => ()) (fun _ r => r)
+    (fun _ _ _ h => h) (fun _ _ _ _ _ => trivial)
+
+private theorem lubyRackoff4_reduction_within_check :
+    Game.IndistinguishableWithin
+      (fun adversary n =>
+        ProbComp.eval
+          ((lubyRackoff4Cipher xorFamily xorFamily_polyTime length_xorFamily).strongPRPRealGame
+            adversary n))
+      (fun adversary n => ProbComp.eval (strongPRPIdealGame (fun m => 2 * m) adversary n))
+      Game.WithinQueries
+      (fun n q => (∑ _j : Fin 4, (1 : ℝ≥0)) +
+        (2 * (q.choose 2 : ℝ≥0) * ((2 : ℝ≥0) ^ n)⁻¹ +
+          2 * (q.choose 2 : ℝ≥0) * (((2 : ℝ≥0) ^ n)⁻¹) ^ 2)) :=
+  lubyRackoff4Cipher_strongPRP_indistinguishableWithin_of_reduction_within xorFamily_polyTime
+    length_xorFamily (PRFWithin := fun _ (_ : Unit) _ => True)
+    (fun _ _ _ _ => Game.advantage_le_one _ _) (fun _ _ _ => ()) (fun _ r => r)
+    (fun _ _ _ h => h) (fun _ _ _ _ _ => trivial)
+
+private theorem cbcmac_finite_and_reduction_check (adversary : OracleDistinguisher)
+    (forger : Forger) {n q : ℕ} (hn : 0 < n) (hq : (adversary n []).IsQueryBounded q)
+    (hfq : (forger n []).IsQueryBounded q) (hL : 8 < 2 ^ n) :
+    (Game.advantage
+        (ProbComp.eval (prfRealGame (fun m => 4 * m) (cbcMacFamily xorFamily) adversary n))
+        (ProbComp.eval (prfIdealGame (fun m => 4 * m) id adversary n)) ≤
+      Game.advantage
+        (ProbComp.eval (prfRealGame id xorFamily
+          (cbcMacToPrfDistinguisher (fun _ => 4)
+            (restrictLengthDistinguisher (fun m => 4 * m) adversary)) n))
+        (ProbComp.eval (prfIdealGame id id
+          (cbcMacToPrfDistinguisher (fun _ => 4)
+            (restrictLengthDistinguisher (fun m => 4 * m) adversary)) n)) +
+      (q : ℝ≥0) ^ 2 * (4 : ℝ≥0) ^ 2 / (2 * 2 ^ n)) ∧
+    (Game.succProbability
+        (ProbComp.eval
+          (macSufCmaGameOn (fun m msg => msg.length == 4 * m) (cbcMacFamily xorFamily)
+            forger n)) ≤
+      Game.advantage
+        (ProbComp.eval (prfRealGame id xorFamily
+          (cbcFixedBlockMacToPrfDistinguisher (fun _ => 4) forger) n))
+        (ProbComp.eval (prfIdealGame id id
+          (cbcFixedBlockMacToPrfDistinguisher (fun _ => 4) forger) n)) +
+      ((q : ℝ≥0) + 1) ^ 2 * (4 : ℝ≥0) ^ 2 / (2 * 2 ^ n) + (1 : ℝ≥0) / 2 ^ n) ∧
+    (Game.succProbability
         (ProbComp.eval
           (macSufCmaGameOn (lpBlockValid (fun _ => 8))
-            (lengthPrependedCbcMacFamily family) forger 128)) ≤
-      ε_prf 128 ((2 ^ 32 + 1) * 9) + (1 : ℝ≥0) / 2 ^ 56 := by
-  have h := succWithin_lengthPrependedCbcMac_macSufCmaOn_queries hlen (fun _ => 8) hprf 128 (2 ^ 32)
-    forger hq
-  have hL : (8 : ℕ) < 2 ^ 128 := by norm_num
-  simp only [hL, ↓reduceIte] at h
-  refine h.trans ?_
-  rw [add_assoc]
-  refine add_le_add le_rfl ?_
-  rw [← NNReal.coe_le_coe]
-  push_cast
-  norm_num
-
-theorem cmac_independentMasks_128bit_bound
-    {family : List Bool → List Bool → List Bool}
-    (hlen : ∀ key query : List Bool, query.length = key.length →
-      (family key query).length = key.length)
-    {ε_prf : ℕ → ℕ → ℝ≥0}
-    (hprf : Game.IndistinguishableWithin
-      (fun B n => ProbComp.eval (prfRealGame id family B n))
-      (fun B n => ProbComp.eval (prfIdealGame id id B n))
-      Game.WithinQueries ε_prf)
-    {A : OracleDistinguisher} (hA : IsOraclePPT (Operation := Unit) encBool A)
-    (hq : (A 128 []).IsQueryBounded (2 ^ 32)) :
-    Game.advantage
-        (ProbComp.eval (randomizedPrecompositionRealGame
-          (fun n => BitString.sampleList (n + n))
-          (boundedBitWordValid id (fun _ => 4))
-          cmacRpfWord (cbcMacFamily family) A 128))
+            (lengthPrependedCbcMacFamily xorFamily) forger n)) ≤
+      Game.advantage
+        (ProbComp.eval (prfRealGame id xorFamily
+          (lengthPrependedMacToPrfDistinguisher (fun _ => 8) forger) n))
+        (ProbComp.eval (prfIdealGame id id
+          (lengthPrependedMacToPrfDistinguisher (fun _ => 8) forger) n)) +
+      ((q : ℝ≥0) + 1) ^ 2 * ((8 : ℝ≥0) + 1) ^ 2 / (2 * 2 ^ n) + (1 : ℝ≥0) / 2 ^ n) ∧
+    (Game.succProbability
         (ProbComp.eval
-          (prfIdealGameOn (boundedBitWordValid id (fun _ => 4)) id A 128)) ≤
-      2 * ε_prf 128 (2 ^ 32 * 5) + (1 : ℝ≥0) / 2 ^ 58 := by
-  have h := indistinguishableWithin_cmacIndependentMasks_queries hlen (ComputableInPolyTime.const 4)
-    hprf 128 (2 ^ 32) A ⟨hq, hA⟩
-  dsimp only at h
-  refine h.trans ?_
-  rw [add_assoc]
-  refine add_le_add le_rfl ?_
-  rw [← NNReal.coe_le_coe]
-  push_cast
-  norm_num [Nat.choose_two_right]
+          ((cbcFixedBlockMAC (fun _ => 4) (ComputableInPolyTime.const 4) xorFamily
+            xorFamily_polyTime).eufCmaGame forger n)) ≤
+      Game.advantage
+        (ProbComp.eval (prfRealGame id xorFamily
+          (cbcFixedBlockMacToPrfDistinguisher (fun _ => 4) forger) n))
+        (ProbComp.eval (prfIdealGame id id
+          (cbcFixedBlockMacToPrfDistinguisher (fun _ => 4) forger) n)) +
+      ((q : ℝ≥0) + 1) ^ 2 * (4 : ℝ≥0) ^ 2 / (2 * 2 ^ n) + (1 : ℝ≥0) / 2 ^ n) :=
+  ⟨advantage_cbcMac_fixedBlock_le length_xorFamily (fun _ => 4) adversary hn (by decide) hq,
+   succProbability_macSufCmaGameOn_fixedBlock_le length_xorFamily (fun _ => 4) forger hn (by decide)
+     hfq,
+   succProbability_macSufCmaGameOn_lengthPrependedCbcMac_le length_xorFamily (fun _ => 8) forger hL
+     hfq,
+   succProbability_eufCmaGame_cbcFixedBlockMAC_le (fun _ => 4) (ComputableInPolyTime.const 4)
+     xorFamily_polyTime length_xorFamily forger hn (by decide) hfq⟩
 
-/-! ### 3. Concrete non-vacuity separation (`cbcExtensionForger`) -/
+private theorem cbcmac_reduction_within_checks :
+    Game.IndistinguishableWithin
+      (fun adversary n =>
+        ProbComp.eval (prfRealGame (fun m => 4 * m) (cbcMacFamily xorFamily) adversary n))
+      (fun adversary n => ProbComp.eval (prfIdealGame (fun m => 4 * m) id adversary n))
+      Game.WithinQueries
+      (fun n q => if n = 0 then 1 else 1 + (q : ℝ≥0) ^ 2 * (4 : ℝ≥0) ^ 2 / (2 * 2 ^ n)) ∧
+    Game.IndistinguishableWithin
+      (fun adversary n =>
+        ProbComp.eval
+          (prfRealGameOn (lpBlockValid (fun _ => 8))
+            (lengthPrependedCbcMacFamily xorFamily) adversary n))
+      (fun adversary n => ProbComp.eval (prfIdealGameOn (lpBlockValid (fun _ => 8)) id adversary n))
+      Game.WithinQueries
+      (fun n q => if 8 < 2 ^ n then 1 + (q : ℝ≥0) ^ 2 * ((8 : ℝ≥0) + 1) ^ 2 / (2 * 2 ^ n) else 1) ∧
+    Game.SuccWithin
+      (fun adversary n =>
+        ProbComp.eval
+          ((cbcFixedBlockMAC (fun _ => 4) (ComputableInPolyTime.const 4) xorFamily
+            xorFamily_polyTime).sufCmaGame adversary n))
+      Game.WithinQueries
+      (fun n q =>
+        if n = 0 then 1 else 1 + ((q : ℝ≥0) + 1) ^ 2 * (4 : ℝ≥0) ^ 2 / (2 * 2 ^ n) + 1 / 2 ^ n) ∧
+    Game.SuccWithin
+      (fun adversary n =>
+        ProbComp.eval
+          ((cbcFixedBlockMAC (fun _ => 4) (ComputableInPolyTime.const 4) xorFamily
+            xorFamily_polyTime).eufCmaGame adversary n))
+      Game.WithinQueries
+      (fun n q =>
+        if n = 0 then 1
+        else 1 + ((q : ℝ≥0) + 1) ^ 2 * (4 : ℝ≥0) ^ 2 / (2 * 2 ^ n) + 1 / 2 ^ n) := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · exact cbcMac_fixedBlock_indistinguishableWithin_of_reduction_within length_xorFamily
+      (fun _ => 4) (fun _ _ => by decide) (PRFWithin := fun _ (_ : Unit) _ => True)
+      (fun _ _ _ _ => Game.advantage_le_one _ _) (fun _ _ => ()) (fun _ r => r)
+      (fun _ _ _ h => h) (fun _ _ _ _ => trivial)
+  · exact lengthPrependedCbcMac_indistinguishableWithin_of_reduction_within length_xorFamily
+      (fun _ => 8) (PRFWithin := fun _ (_ : Unit) _ => True)
+      (fun _ _ _ _ => Game.advantage_le_one _ _) (fun _ _ => ()) (fun _ r => r)
+      (fun _ _ _ h => h) (fun _ _ _ _ => trivial)
+  · exact cbcFixedBlockMAC_sufCma_succWithin_of_reduction_within (fun _ => 4)
+      (ComputableInPolyTime.const 4) (fun _ _ => by decide) xorFamily_polyTime length_xorFamily
+      (PRFWithin := fun _ (_ : Unit) _ => True) (fun _ _ _ _ => Game.advantage_le_one _ _)
+      (fun _ _ => ()) (fun _ r => r) (fun _ _ _ h => h) (fun _ _ _ _ => trivial)
+  · exact cbcFixedBlockMAC_eufCma_succWithin_of_reduction_within (fun _ => 4)
+      (ComputableInPolyTime.const 4) (fun _ _ => by decide) xorFamily_polyTime length_xorFamily
+      (PRFWithin := fun _ (_ : Unit) _ => True) (fun _ _ _ _ => Game.advantage_le_one _ _)
+      (fun _ _ => ()) (fun _ r => r) (fun _ _ _ h => h) (fun _ _ _ _ => trivial)
 
-theorem extensionForger_wins_xorCbcMac_128bit :
+private theorem cbcmac_prefixFree_reduction_within_check :
+    Game.IndistinguishableWithin
+      (fun adversary n =>
+        ProbComp.eval
+          (prfRealGameOn (cbcBlockValid (fun _ => 4)) (cbcMacFamily xorFamily) adversary n))
+      (fun adversary n =>
+        ProbComp.eval (prfIdealGameOn (cbcBlockValid (fun _ => 4)) id adversary n))
+      (fun n q adversary =>
+        Game.WithinQueries n q adversary ∧
+          IsPrefixFreeOn (cbcBlockValid (fun _ => 4) n) n (adversary n []))
+      (fun n q => 1 + (q : ℝ≥0) ^ 2 * (4 : ℝ≥0) ^ 2 / (2 * 2 ^ n)) :=
+  cbcMac_prefixFree_indistinguishableWithin_of_reduction_within length_xorFamily (fun _ => 4)
+    (PRFWithin := fun _ (_ : Unit) _ => True) (fun _ _ _ _ => Game.advantage_le_one _ _)
+    (fun _ _ => ()) (fun _ r => r) (fun _ _ _ h => h.1) (fun _ _ _ h => h.2)
+    (fun _ _ _ _ => trivial)
+
+private theorem cmac_unified_and_prefixFree_witness :
+    (∃ B C : OracleDistinguisher,
+      IsPrefixFreeOraclePPT (cbcBlockValid (fun _ => 4 + 1)) id B ∧
+      IsPrefixFreeOraclePPT (cbcBlockValid (fun _ => 4 + 1)) id C ∧
+      ∀ n q, (oneZeroBlockDistinguisher n []).IsQueryBounded q →
+        (B n []).IsQueryBounded q ∧ (C n []).IsQueryBounded q) ∧
+    (∃ B C : OracleDistinguisher,
+      IsOraclePPT encBool B ∧ IsOraclePPT encBool C ∧
+      ∀ n q, (oneZeroBlockDistinguisher n []).IsQueryBounded q →
+        (B n []).IsQueryBounded (q * (4 + 1)) ∧
+        (C n []).IsQueryBounded (q * (4 + 1)) ∧
+        Game.advantage
+            (ProbComp.eval (randomizedPrecompositionRealGame
+              (fun n => BitString.sampleList (n + n)) (boundedBitWordValid id (fun _ => 4))
+              cmacRpfWord (cbcMacFamily xorFamily) oneZeroBlockDistinguisher n))
+            (ProbComp.eval (prfIdealGameOn (boundedBitWordValid id (fun _ => 4)) id
+              oneZeroBlockDistinguisher n)) ≤
+          Game.advantage (ProbComp.eval (prfRealGame id xorFamily B n))
+              (ProbComp.eval (prfIdealGame id id B n)) +
+            Game.advantage (ProbComp.eval (prfRealGame id xorFamily C n))
+              (ProbComp.eval (prfIdealGame id id C n)) +
+            (q : ℝ≥0) ^ 2 * ((4 : ℝ≥0) + 1) ^ 2 / 2 ^ n + (q.choose 2 : ℝ≥0) / 2 ^ n) := by
+  obtain ⟨B₀, C₀, hB₀, hC₀, hpf⟩ := exists_prefixFreeReductions_cmacIndependentMasks
+    length_xorFamily (ComputableInPolyTime.const 4) isOraclePPT_oneZeroBlockDistinguisher
+  refine ⟨⟨B₀, C₀, hB₀, hC₀, fun n q hq => ⟨(hpf n q hq).1, (hpf n q hq).2.1⟩⟩, ?_⟩
+  exact exists_prfReductions_cmacIndependentMasks length_xorFamily (ComputableInPolyTime.const 4)
+    isOraclePPT_oneZeroBlockDistinguisher
+
+/-! ### 4. Concrete `1`-query non-vacuity separation (`cbcExtensionForger`) -/
+
+private theorem extensionForger_wins_xorCbcMac_128bit :
     (cbcExtensionForger 128 []).IsQueryBounded 1 ∧
       Game.succProbability
           (ProbComp.eval
@@ -250,7 +430,7 @@ theorem extensionForger_wins_xorCbcMac_128bit :
   ⟨isQueryBounded_cbcExtensionForger 128,
     succProbability_cbcExtensionForger_eq_one length_xorFamily (by decide)⟩
 
-theorem xorCbcMac_not_succWithin_half :
+private theorem xorCbcMac_not_succWithin_half :
     ¬ Game.SuccWithin
       (fun adversary n =>
         ProbComp.eval
@@ -258,63 +438,12 @@ theorem xorCbcMac_not_succWithin_half :
       Game.WithinQueries (fun _ _ => (1 : ℝ≥0) / 2) :=
   not_succWithin_cbcMacFamily_queries length_xorFamily ⟨1, le_rfl, by norm_num⟩
 
-theorem xorCbcMac_not_succWithin_timeAndQueries :
+private theorem xorCbcMac_not_succWithin_arbitrary :
     ¬ Game.SuccWithin
       (fun adversary n =>
         ProbComp.eval
           (macSufCmaGameOn (lpBlockValid (fun _ => 2)) (cbcMacFamily xorFamily) adversary n))
-      (Game.WithinTimeAndQueries (encProd encBits encBits))
-      (fun n r => (r.2 : ℝ≥0) / 2 ^ n) :=
-  not_succWithin_cbcMacFamily_withinTimeAndQueries length_xorFamily fun _ _ =>
-    ⟨1, le_rfl, by norm_num⟩
-
-/-! ### 4. Asymptotic recovery checks from `(t, q, ε)` PRF security -/
-
-theorem asymptotic_suite_from_concrete_prf
-    {family : List Bool → List Bool → List Bool}
-    (hpoly : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
-      (encProd encBits encBits) encBits)
-    (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
-    {ε_prf : ℕ → ℕ × ℕ → ℝ≥0}
-    (hprf : Game.IndistinguishableWithin
-      (fun B n => ProbComp.eval (prfRealGame id family B n))
-      (fun B n => ProbComp.eval (prfIdealGame id id B n))
-      (Game.WithinTimeAndQueries encBool) ε_prf)
-    (hneg : ∀ T Q : ℕ → ℕ, PolynomiallyBounded T → PolynomiallyBounded Q →
-      Negligible (fun n => ε_prf n (T n, Q n))) :
-    (lubyRackoffCipher family hpoly hlen).PRP ∧
-      (lubyRackoff4Cipher family hpoly hlen).StrongPRP ∧
-      PrefixFreePseudorandomFunctionOn (cbcBlockValid (fun _ => 4)) id (cbcMacFamily family) ∧
-      PseudorandomFunctionOver (fun n => 4 * n) id (cbcMacFamily family) ∧
-      PseudorandomFunctionOn (lpBlockValid (fun _ => 8)) id
-        (lengthPrependedCbcMacFamily family) ∧
-      MACSUFCMAOn (lpBlockValid (fun _ => 8)) (lengthPrependedCbcMacFamily family) ∧
-      (cbcFixedBlockMAC (fun _ => 4) (ComputableInPolyTime.const 4) family hpoly).EUFCMA ∧
-      (lengthPrependedBlockMAC (fun _ => 8) (ComputableInPolyTime.const 8) family hpoly).EUFCMA ∧
-      Game.Indistinguishable
-        (fun A n => ProbComp.eval (randomizedPrecompositionRealGame
-          (fun n => BitString.sampleList (n + n))
-          (boundedBitWordValid id (fun _ => 4))
-          cmacRpfWord (cbcMacFamily family) A n))
-        (fun A n => ProbComp.eval
-          (prfIdealGameOn (boundedBitWordValid id (fun _ => 4)) id A n))
-        (IsOraclePPT (Operation := Unit) encBool) := by
-  have h1 := prp_lubyRackoffCipher_of_withinTimeAndQueries hpoly hlen hprf hneg
-  have h2 := strongPRP_lubyRackoff4Cipher_of_withinTimeAndQueries hpoly hlen hprf hneg
-  have h3 := prefixFreePRF_cbcMac_of_withinTimeAndQueries hpoly hlen
-    (ComputableInPolyTime.const 4) hprf hneg
-  have h4 := prfOver_cbcMac_of_withinTimeAndQueries hpoly hlen (ComputableInPolyTime.const 4)
-    (fun _ => by decide) hprf hneg
-  have h5 := prfOn_lengthPrependedCbcMac_of_withinTimeAndQueries hpoly hlen
-    (ComputableInPolyTime.const 8) hprf hneg
-  have h6 := macSufCmaOn_lengthPrependedCbcMac_of_withinTimeAndQueries hpoly hlen
-    (ComputableInPolyTime.const 8) hprf hneg
-  have h7 := eufCma_cbcFixedBlockMAC_of_withinTimeAndQueries hpoly hlen
-    (ComputableInPolyTime.const 4) (fun _ => by decide) hprf hneg
-  have h8 := eufCma_lengthPrependedBlockMAC_of_withinTimeAndQueries hpoly hlen
-    (ComputableInPolyTime.const 8) hprf hneg
-  have h9 := cmacIndependentMasks_word_indistinguishable_of_withinTimeAndQueries hpoly hlen
-    (ComputableInPolyTime.const 4) hprf hneg
-  exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩
+      (fun _ (_ : Unit) _ => True) (fun _ _ => (1 : ℝ≥0) / 2) :=
+  not_succWithin_cbcMacFamily_of_within length_xorFamily ⟨1, le_rfl, (), trivial, by norm_num⟩
 
 end CslibFrontierTests.Crypto.ConcreteLubyRackoffCBCMAC

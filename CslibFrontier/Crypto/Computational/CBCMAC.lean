@@ -27,6 +27,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
+import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
@@ -826,6 +827,71 @@ def lengthPrependedToPrfDistinguisher (L : ℕ → ℕ) (adversary : OracleDisti
       (lengthPrependedQuery L n))
     (adversary n aux)
 
+private theorem isQueryBounded_iterate_cbcMacStep (n : ℕ) :
+    ∀ k s, ProbOracleComp.IsQueryBounded (OracleComp.iterate k (cbcMacStep n) s) k
+  | 0, s => OracleComp.IsCostBounded.pure s 0
+  | k + 1, s => by
+    have h1 : ProbOracleComp.IsQueryBounded (cbcMacStep n s) 1 := by
+      simp only [cbcMacStep, ProbOracleComp.IsQueryBounded, OracleComp.isCostBounded_map_iff]
+      exact ProbOracleComp.IsQueryBounded.query _
+    rw [OracleComp.iterate_succ_bind]
+    exact (h1.bind fun s' => isQueryBounded_iterate_cbcMacStep n k s').mono (Nat.add_comm 1 k).le
+
+/-- `cbcMacQueries n msg` issues at most `msg.length / n` external PRF queries. -/
+theorem isQueryBounded_cbcMacQueries (n : ℕ) (msg : List Bool) :
+    (cbcMacQueries n msg).IsQueryBounded (msg.length / n) := by
+  rw [cbcMacQueries, ProbOracleComp.IsQueryBounded, OracleComp.isCostBounded_map_iff]
+  simpa only [BitString.length_listRows] using
+    isQueryBounded_iterate_cbcMacStep n
+      (msg.length / n) (BitString.listRows (msg.length / n) n msg, List.replicate n false)
+
+private theorem div_le_of_cbcBlockValid {ℓ : ℕ → ℕ} {n : ℕ} {msg : List Bool}
+    (hv : cbcBlockValid ℓ n msg = true) : msg.length / n ≤ ℓ n := by
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · simp [cbcBlockValid] at hv
+    omega
+  · simp only [cbcBlockValid, Bool.and_eq_true, decide_eq_true_eq] at hv
+    exact Nat.div_le_of_le_mul (hv.2.trans_eq (Nat.mul_comm _ _))
+
+private theorem prepend_div_le_of_lpBlockValid {L : ℕ → ℕ} {n : ℕ} {msg : List Bool}
+    (hv : lpBlockValid L n msg = true) :
+    (prependLengthWord n msg).length / n ≤ L n + 1 := by
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · simp [prependLengthWord]
+  · have hlen := (lpBlockValid_spec hv).2
+    have hp : (prependLengthWord n msg).length = n + msg.length := by
+      simp [prependLengthWord, BitString.length_lowBits]
+    rw [hp]
+    refine Nat.div_le_of_le_mul ?_
+    rw [Nat.mul_add, Nat.mul_one, Nat.mul_comm n (L n)]
+    omega
+
+/-- `cbcMacToPrfDistinguisher ℓ adversary` multiplies query count by at most `ℓ n`. -/
+theorem isQueryBounded_cbcMacToPrfDistinguisher (ℓ : ℕ → ℕ) (adversary : OracleDistinguisher)
+    {n q : ℕ} {aux : List Bool} (hq : (adversary n aux).IsQueryBounded q) :
+    (cbcMacToPrfDistinguisher ℓ adversary n aux).IsQueryBounded (q * ℓ n) := by
+  rw [cbcMacToPrfDistinguisher, ← OracleComp.substitute_eq_interpret, ← ProbOracleComp.simulate]
+  refine ProbOracleComp.isCostBounded_simulate (coinCost := fun _ => 0) (cost := fun _ => ℓ n)
+    (fun req => ?_) (hq.mul_of_le (c := ℓ n) fun req => by cases req <;> simp)
+  dsimp only [cbcMacQuery]
+  split_ifs with hv
+  · exact (isQueryBounded_cbcMacQueries n req.2).mono (div_le_of_cbcBlockValid hv)
+  · exact OracleComp.IsCostBounded.pure [] (ℓ n)
+
+/-- `lengthPrependedToPrfDistinguisher L adversary` multiplies query count by at most `L n + 1`. -/
+theorem isQueryBounded_lengthPrependedToPrfDistinguisher (L : ℕ → ℕ)
+    (adversary : OracleDistinguisher) {n q : ℕ} {aux : List Bool}
+    (hq : (adversary n aux).IsQueryBounded q) :
+    (lengthPrependedToPrfDistinguisher L adversary n aux).IsQueryBounded (q * (L n + 1)) := by
+  rw [lengthPrependedToPrfDistinguisher, ← OracleComp.substitute_eq_interpret,
+    ← ProbOracleComp.simulate]
+  refine ProbOracleComp.isCostBounded_simulate (coinCost := fun _ => 0) (cost := fun _ => L n + 1)
+    (fun req => ?_) (hq.mul_of_le (c := L n + 1) fun req => by cases req <;> simp)
+  dsimp only [lengthPrependedQuery]
+  split_ifs with hv
+  · exact (isQueryBounded_cbcMacQueries n _).mono (prepend_div_le_of_lpBlockValid hv)
+  · exact OracleComp.IsCostBounded.pure [] (L n + 1)
+
 private theorem isOraclePPT_interpret_wordGuard
     {valid : ℕ → List Bool → Bool}
     (hvalid : ComputableInPolyTime (fun a : ℕ × List Bool => valid a.1 a.2)
@@ -1224,7 +1290,8 @@ private def restrictLengthQuery (inLen : ℕ → ℕ) (n : ℕ) (request : Unit 
   else
     pure []
 
-private def restrictLengthDistinguisher (inLen : ℕ → ℕ) (adversary : OracleDistinguisher) :
+/-- Restricting queries to a single input length `inLen n` drops non-matching queries cleanly. -/
+def restrictLengthDistinguisher (inLen : ℕ → ℕ) (adversary : OracleDistinguisher) :
     OracleDistinguisher := fun n aux =>
   OracleComp.interpret
     (OracleComp.sumHandler (fun k => ProbOracleComp.sample (ProbComp.unifFin k))
@@ -1262,7 +1329,7 @@ private theorem restrictLengthDistinguisher_eq_simulate (inLen : ℕ → ℕ)
   rw [restrictLengthDistinguisher, ← OracleComp.substitute_eq_interpret, ← ProbOracleComp.simulate]
 
 /-- Restricting to one input length makes every distinguisher prefix-free on valid queries. -/
-private theorem isPrefixFreeOn_restrictLengthDistinguisher {valid : List Bool → Bool} {outLen : ℕ}
+theorem isPrefixFreeOn_restrictLengthDistinguisher {valid : List Bool → Bool} {outLen : ℕ}
     (inLen : ℕ → ℕ) (adversary : OracleDistinguisher) (n : ℕ) :
     IsPrefixFreeOn valid outLen (restrictLengthDistinguisher inLen adversary n []) := by
   rw [restrictLengthDistinguisher_eq_simulate]
@@ -1273,7 +1340,9 @@ private theorem isPrefixFreeOn_restrictLengthDistinguisher {valid : List Bool �
     ((mem_wordQueryRunDist_of_queriesSatisfy oracle hQueries hres hx).trans
       (mem_wordQueryRunDist_of_queriesSatisfy oracle hQueries hres hy).symm))
 
-private theorem eval_prfRealGameOn_restrictLengthDistinguisher
+/-- Evaluating `prfRealGameOn` through `restrictLengthDistinguisher inLen` agrees with
+`prfRealGame inLen`. -/
+theorem eval_prfRealGameOn_restrictLengthDistinguisher
     {valid : ℕ → List Bool → Bool} (inLen : ℕ → ℕ)
     {tagFamily : List Bool → List Bool → List Bool}
     (hlen : ∀ key query : List Bool, valid key.length query = true →
@@ -1305,7 +1374,9 @@ private theorem lookup_map_take {n : ℕ} (q : List Bool) :
     · exact lookup_map_take q rest
     · rfl
 
-private theorem eval_prfIdealGameOn_restrictLengthDistinguisher
+/-- Evaluating `prfIdealGameOn` through `restrictLengthDistinguisher inLen` agrees with
+`prfIdealGame inLen`. -/
+theorem eval_prfIdealGameOn_restrictLengthDistinguisher
     {valid : ℕ → List Bool → Bool} (inLen : ℕ → ℕ) {n : ℕ}
     (hsub : ∀ w : List Bool, w.length = inLen n → valid n w = true)
     (adversary : OracleDistinguisher) :
@@ -1761,6 +1832,7 @@ theorem cbcFixedBlockMAC_verify (ℓ : ℕ → ℕ) (hℓ : ComputableInPolyTime
 
 /-- Certified reduction from an adaptive forger against `cbcFixedBlockMAC ℓ` to a length-preserving
 PRF distinguisher ([BonehShoup2023], Section 6.3 Theorem 6.2 and Section 6.4.1 Theorem 6.3). -/
+@[expose]
 def cbcFixedBlockMacToPrfDistinguisher (ℓ : ℕ → ℕ) (adversary : Forger) : OracleDistinguisher :=
   cbcMacToPrfDistinguisher ℓ
     (restrictLengthDistinguisher (fun n => ℓ n * n)
@@ -1776,7 +1848,8 @@ theorem isOraclePPT_cbcFixedBlockMacToPrfDistinguisher {ℓ : ℕ → ℕ}
     (isOraclePPT_restrictLengthDistinguisher (by realize_ppt)
       (isOraclePPT_macToPrfOnDistinguisher (by realize_ppt) ComputableInPolyTime.id' hadversary))
 
-private theorem isQueryBounded_restrictLengthDistinguisher (inLen : ℕ → ℕ)
+/-- `restrictLengthDistinguisher inLen adversary` preserves the query budget `Q`. -/
+theorem isQueryBounded_restrictLengthDistinguisher (inLen : ℕ → ℕ)
     (adversary : OracleDistinguisher) {n Q : ℕ} (hQ : (adversary n []).IsQueryBounded Q) :
     (restrictLengthDistinguisher inLen adversary n []).IsQueryBounded Q := by
   rw [restrictLengthDistinguisher_eq_simulate]
@@ -1786,6 +1859,15 @@ private theorem isQueryBounded_restrictLengthDistinguisher (inLen : ℕ → ℕ)
   · rw [OracleComp.isCostBounded_map_iff]
     exact ProbOracleComp.isCostBounded_query _ _
   · exact OracleComp.IsCostBounded.pure [] 1
+
+/-- `cbcFixedBlockMacToPrfDistinguisher ℓ adversary` issues at most `(Q + 1) * ℓ n` PRF queries
+for a `Q`-query forger `adversary`. -/
+theorem isQueryBounded_cbcFixedBlockMacToPrfDistinguisher (ℓ : ℕ → ℕ) (adversary : Forger)
+    {n Q : ℕ} (hQ : (adversary n []).IsQueryBounded Q) :
+    (cbcFixedBlockMacToPrfDistinguisher ℓ adversary n []).IsQueryBounded ((Q + 1) * ℓ n) :=
+  isQueryBounded_cbcMacToPrfDistinguisher ℓ _
+    (isQueryBounded_restrictLengthDistinguisher _ _
+      (isQueryBounded_macToPrfOnDistinguisher _ id adversary hQ))
 
 /-- **Concrete `SUFCMA` forgery bound for fixed-block-count basic CBC-MAC** ([BonehShoup2023],
 Section 6.3 Theorem 6.2 and Section 6.4.1 Theorem 6.3, printed pp. 224 and 226–229): for `0 < ℓ n`,
