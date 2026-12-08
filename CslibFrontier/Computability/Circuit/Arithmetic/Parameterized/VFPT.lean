@@ -15,7 +15,6 @@ public import Mathlib.RingTheory.MvPolynomial.Homogeneous
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.RectSup
 import Mathlib.Data.Fin.Tuple.Basic
 import Mathlib.Data.Finset.Max
 
@@ -183,6 +182,17 @@ private def paramSup (a : ℕ → ℕ) (t : ℕ) : ℕ :=
 private theorem le_paramSup (a : ℕ → ℕ) {j t : ℕ} (hj : j ≤ t) : a j ≤ paramSup a t :=
   Finset.le_sup (f := a) (Finset.mem_range.mpr (Nat.lt_succ_of_le hj))
 
+/-- Upper bound of `f n' k'` over the box `n' ≤ M` and `k' ≤ T`. -/
+private def rectSup (f : ℕ → ℕ → ℕ) (M T : ℕ) : ℕ :=
+  (Finset.range (T + 1)).sup fun k' => (Finset.range (M + 1)).sup fun n' => f n' k'
+
+private theorem le_rectSup (f : ℕ → ℕ → ℕ) {n' M k' T : ℕ} (hn : n' ≤ M) (hk : k' ≤ T) :
+    f n' k' ≤ rectSup f M T := by
+  refine le_trans ?_ (Finset.le_sup
+    (f := fun j => (Finset.range (M + 1)).sup fun i => f i j)
+    (Finset.mem_range.mpr (Nat.lt_succ_of_le hk)))
+  exact Finset.le_sup (f := fun i => f i k') (Finset.mem_range.mpr (Nat.lt_succ_of_le hn))
+
 /-- Any polynomially bounded function evaluated at an fpt-bounded argument is fpt-bounded. -/
 theorem poly_comp_fpt {p : ℕ → ℕ} (hp : PolynomiallyBounded p) {m : ℕ → ℕ → ℕ}
     (hm : FptBounded m) : FptBounded (fun n k => p (m n k)) := by
@@ -201,7 +211,7 @@ theorem poly_comp_fpt {p : ℕ → ℕ} (hp : PolynomiallyBounded p) {m : ℕ �
 fpt-bounded) preserves fpt-boundedness. -/
 private theorem rectSup_fpt {f : ℕ → ℕ → ℕ} (hf : FptBounded f) {m : ℕ → ℕ → ℕ}
     (hm : FptBounded m) (t : ℕ → ℕ) :
-    FptBounded (fun n k => Cslib.rectSup f (m n k) (t k)) := by
+    FptBounded (fun n k => rectSup f (m n k) (t k)) := by
   obtain ⟨a, b, hb, hfab⟩ := hf
   obtain ⟨c, d, hcd⟩ := polynomiallyBounded_iff_le.1 hb
   have hbm : FptBounded (fun n k => c * (m n k + 1) ^ d) :=
@@ -224,7 +234,7 @@ private theorem comp_pointwise {g : ℕ → ℕ → ℕ} (hg : FptBounded g) {m 
     FptBounded f := by
   refine (hg.rectSup_fpt hm t).mono_of_le fun n k => ?_
   obtain ⟨n', hn', k', hk', hle⟩ := h n k
-  exact hle.trans (Cslib.le_rectSup g hn' hk')
+  exact hle.trans (le_rectSup g hn' hk')
 
 /-- A polynomially bounded function of `n + k` is fpt-bounded. -/
 theorem of_poly_add {p : ℕ → ℕ} (hp : PolynomiallyBounded p) :
@@ -537,7 +547,7 @@ theorem IsFptProjection.trans {f g h : ParamPolynomialFamily K}
   obtain ⟨r₁, s₁, t₁, hr₁, h₁⟩ := hfg
   obtain ⟨r₂, s₂, t₂, hr₂, h₂⟩ := hgh
   have hbound : FptBounded (fun n k =>
-      Cslib.rectSup (fun n' k' => r₂ n' * s₂ k') (r₁ n * s₁ k) (t₁ k)) :=
+      FptBounded.rectSup (fun n' k' => r₂ n' * s₂ k') (r₁ n * s₁ k) (t₁ k)) :=
     ((FptBounded.of_poly hr₂).mul (FptBounded.of_param s₂)).rectSup_fpt
       ((FptBounded.of_poly hr₁).mul (FptBounded.of_param s₁)) t₁
   obtain ⟨r, s, hr, hrs⟩ := hbound.exists_poly_mul
@@ -546,7 +556,7 @@ theorem IsFptProjection.trans {f g h : ParamPolynomialFamily K}
   obtain ⟨n₂, hn₂, k₂, hk₂, hp₂⟩ := h₂ n₁ k₁
   refine ⟨n₂, ?_, k₂, hk₂.trans (FptBounded.le_paramSup t₂ hk₁), hp₁.trans hp₂⟩
   exact hn₂.trans
-    ((Cslib.le_rectSup (fun n' k' => r₂ n' * s₂ k') hn₁ hk₁).trans (hrs n k))
+    ((FptBounded.le_rectSup (fun n' k' => r₂ n' * s₂ k') hn₁ hk₁).trans (hrs n k))
 
 /-- **[Bläser and Engels, Lemma 4.12][BlaserEngels2019]:** if `f ∈ VFPT K` and a parameterized
 p-family `g` satisfies `g ≤_s^{fpt} f`, then `g ∈ VFPT K`. -/
@@ -576,13 +586,13 @@ theorem VFPT.of_isFptSubstitution {f g : ParamPolynomialFamily K} (hf : f ∈ VF
     ((FptBounded.of_poly hfvars).rectSup_fpt hM (fun _ => 0)).mono_of_le fun n k =>
       FptBounded.le_paramSup (fun _ => FptBounded.paramSup f.vars (r n * s k)) le_rfl
   have hcfSup : FptBounded (fun n k =>
-      Cslib.rectSup (fun n' k' => (cf n' k').size) (r n * s k) (t k)) :=
+      FptBounded.rectSup (fun n' k' => (cf n' k').size) (r n * s k) (t k)) :=
     hcfSize.rectSup_fpt hM t
   refine ((hvarsSup.mul hbSize).add hcfSup).mono_of_le fun n k => ?_
   obtain ⟨n', hn', k', hk', hle⟩ := hcgBound n k
   refine hle.trans (Nat.add_le_add
     (Nat.mul_le_mul_right _ (FptBounded.le_paramSup f.vars hn'))
-    (Cslib.le_rectSup (fun i j => (cf i j).size) hn' hk'))
+    (FptBounded.le_rectSup (fun i j => (cf i j).size) hn' hk'))
 
 /-- Reflexivity of fpt-substitutions. -/
 theorem IsFptSubstitution.refl (f : ParamPolynomialFamily K) : IsFptSubstitution f f :=
@@ -619,8 +629,8 @@ theorem IsFptSubstitution.trans {f g h : ParamPolynomialFamily K}
     (FptBounded.of_poly hr₁).mul (FptBounded.of_param s₁)
   obtain ⟨r, s, hr, hrs⟩ :=
     (((FptBounded.of_poly hr₂).mul (FptBounded.of_param s₂)).rectSup_fpt hM t₁).exists_poly_mul
-  let bDeg₂' : ℕ → ℕ → ℕ := fun n k => Cslib.rectSup bDeg₂ (r₁ n * s₁ k) (t₁ k)
-  let bSize₂' : ℕ → ℕ → ℕ := fun n k => Cslib.rectSup bSize₂ (r₁ n * s₁ k) (t₁ k)
+  let bDeg₂' : ℕ → ℕ → ℕ := fun n k => FptBounded.rectSup bDeg₂ (r₁ n * s₁ k) (t₁ k)
+  let bSize₂' : ℕ → ℕ → ℕ := fun n k => FptBounded.rectSup bSize₂ (r₁ n * s₁ k) (t₁ k)
   let bVars' : ℕ → ℕ → ℕ := fun n k => FptBounded.paramSup g.vars (r₁ n * s₁ k)
   have hbVars' : FptBounded bVars' :=
     ((FptBounded.of_poly hgvars).rectSup_fpt hM (fun _ => 0)).mono_of_le fun n k =>
@@ -634,7 +644,7 @@ theorem IsFptSubstitution.trans {f g h : ParamPolynomialFamily K}
   obtain ⟨n₂, hn₂, k₂, hk₂, v, hvEq, hvDeg, hvCirc⟩ := h₂ n₁ k₁
   choose cu hcuPoly hcuSize using huCirc
   choose cv hcvPoly hcvSize using hvCirc
-  refine ⟨n₂, hn₂.trans ((Cslib.le_rectSup (fun i j => r₂ i * s₂ j) hn₁ hk₁).trans (hrs n k)),
+  refine ⟨n₂, hn₂.trans ((FptBounded.le_rectSup (fun i j => r₂ i * s₂ j) hn₁ hk₁).trans (hrs n k)),
     k₂, hk₂.trans (FptBounded.le_paramSup t₂ hk₁),
     fun i => aeval u (v i), ?_, fun i => ?_, fun i => ?_⟩
   · have hcomp : aeval (fun i => aeval u (v i)) (h.poly n₂ k₂) =
@@ -645,12 +655,12 @@ theorem IsFptSubstitution.trans {f g h : ParamPolynomialFamily K}
       exact algHom_ext fun i => by simp
     rw [hcomp, hvEq, huEq]
   · exact (totalDegree_aeval_le_mul huDeg (v i)).trans
-      (Nat.mul_le_mul_right _ ((hvDeg i).trans (Cslib.le_rectSup bDeg₂ hn₁ hk₁)))
+      (Nat.mul_le_mul_right _ ((hvDeg i).trans (FptBounded.le_rectSup bDeg₂ hn₁ hk₁)))
   · refine ⟨(cv i).comp (Circuit.pi cu), ?_, ?_⟩
     · rw [polynomial_comp_pi, hcvPoly i,
         show (fun j => (cu j).polynomial 0) = u from funext hcuPoly]
     · rw [Circuit.size_comp, Circuit.size_pi]
-      refine Nat.add_le_add ?_ ((hcvSize i).trans (Cslib.le_rectSup bSize₂ hn₁ hk₁))
+      refine Nat.add_le_add ?_ ((hcvSize i).trans (FptBounded.le_rectSup bSize₂ hn₁ hk₁))
       calc ∑ j : Fin (g.vars n₁), (cu j).size
           ≤ ∑ _j : Fin (g.vars n₁), bSize₁ n k := Finset.sum_le_sum fun j _ => hcuSize j
         _ = g.vars n₁ * bSize₁ n k := by simp

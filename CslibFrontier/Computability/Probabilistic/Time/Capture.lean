@@ -8,10 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Probabilistic.Time
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ExplicitBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ExtendTapes
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.OrElse
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.OutputPrefix
+import CslibFrontier.Computability.Probabilistic.Oracle.Time.Capture
 
 /-!
 # Keeping the input word across an explicit-time halting computation
@@ -137,7 +136,8 @@ theorem ComputesInTimeOn.map_with {α : Type} {input : α ↪ List Bool} :
       hb hprogram (right := right) (second := fun a b => pure (f a b)) hf.computesInTimeOn htf⟩
 
 /-- Run `yes a` when a deterministic Boolean guard `cond a` holds, and return `false` otherwise,
-via `MultiTapePTM.orElse` and `Bool.not` with explicit halting overhead. -/
+via `MultiTapePTM.orElse` and `Bool.not` with explicit halting overhead (derived from
+`ComputesOracleInTimeOn.condFalse` at `Operation := Empty`). -/
 theorem ComputesInTimeOn.condFalse {α : Type} {input : α ↪ List Bool}
     {cond : α → Bool} {tc sc ty : α → ℕ} {yes : α → ProbComp Bool}
     (hcond : ComputableInTimeAndSpace cond input encBool tc sc)
@@ -145,27 +145,9 @@ theorem ComputesInTimeOn.condFalse {α : Type} {input : α ↪ List Bool}
     ComputesInTimeOn input encBool
       (fun a => 4 * tc a + 2 * (input a).length + 4 * ty a + 29)
       (fun a => if cond a then yes a else pure false) := by
-  let notCond : α → ProbComp Bool := fun a => pure (!cond a)
-  let notYes : α → ProbComp Bool := fun a => Bool.not <$> yes a
-  have hnc : ComputesInTimeOn input encBool (fun a => 2 * tc a + 5) notCond := by
-    simpa [notCond] using (hcond.computesInTimeOn.map computableInTimeAndSpace_boolNot
-      (tf' := fun _ => 1) fun _ _ _ => le_rfl)
-  have hny : ComputesInTimeOn input encBool (fun a => 2 * ty a + 5) notYes :=
-    hyes.map computableInTimeAndSpace_boolNot fun _ _ _ => le_rfl
-  obtain ⟨k₁, S₁, _, m₁, hm₁⟩ := hnc
-  obtain ⟨k₂, S₂, _, m₂, hm₂⟩ := hny
-  let M := m₁.orElse m₂
-  let tOr : α → ℕ := fun a => (2 * tc a + 5) + ((input a).length + 2 + (2 * ty a + 5))
-  have hor : ComputesInTimeOn input encBool tOr
-      (fun a => if !cond a then pure true else notYes a) := by
-    refine ⟨k₁ + k₂ + 1, _, inferInstance, M, fun a => ?_⟩
-    refine ⟨?_, MultiTapePTM.orElse_halted m₁ m₂ (input a) _ _ (hm₁ a).2 (hm₂ a).2⟩
-    rw [MultiTapePTM.eval_runClosed_orElse m₁ m₂ (input a) _ _ (hm₁ a).2 (hm₂ a).2,
-      ← (hm₁ a).1, ← (hm₂ a).1]
-    simp only [notCond, ProbComp.eval_pure, PMF.pure_map]
-    cases cond a <;> simp [encBool_apply, PMF.pure_map]
-  have hfin := hor.map computableInTimeAndSpace_boolNot (tf' := fun _ => 1) fun _ _ _ => le_rfl
-  refine (hfin.mono fun a => by dsimp only [tOr]; omega).congr fun a => ?_
-  cases cond a <;> simp [notYes, Functor.map_map]
+  refine ((ComputesOracleInTimeOn.condFalse hcond
+    (hyes.computesOracleInTimeOn (Operation := Empty))).congr
+    fun a _ _ _ => ?_).computesInTimeOn
+  cases cond a <;> simp [ProbOracleComp.runWith_pure]
 
 end Cslib.Probability

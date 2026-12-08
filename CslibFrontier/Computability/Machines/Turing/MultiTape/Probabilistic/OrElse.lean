@@ -28,14 +28,16 @@ the first input symbol and runs `second` on a separate, blank block of work tape
 One more work tape holds a flag recording that `first` accepted; the two phases are joined by
 `Turing.MultiTapePTM.seq`. Both machines use the Boolean alphabet over an arbitrary oracle
 operation signature `Operation : Type` (`Empty` for closed machines, leaving no external query
-channels; for open-oracle executions, query channels need only be clean on `[false]` fallback
-outcomes where `second` is invoked, while `[true]` outcomes return immediately without requiring
-clean channels or invoking `second`).
+channels; for open-oracle executions, query channels need only be clean on fallback outcomes
+(every output word other than `[true]`, such as `[]`, `[false]`, or `[true, true]`) where
+`second` is invoked, while `[true]` outcomes return immediately without requiring clean channels or
+invoking `second`).
 
-If `first` halts within `t₁` steps and (on `[false]` fallback) `second` halts within `t₂` steps on
-an input of length `n`, then `first.orElse second` halts on every branch within `t₁ + (n + 2 + t₂)`
-steps: rewinding the input head takes at most `n + 2` steps. Its output distribution is that of
-the program "run `first`; if it outputs `[true]`, output `[true]`, and otherwise run `second`".
+If `first` halts within `t₁` steps and (on fallback outcomes other than `[true]`) `second` halts
+within `t₂` steps on an input of length `n`, then `first.orElse second` halts on every branch within
+`t₁ + (n + 2 + t₂)` steps: rewinding the input head takes at most `n + 2` steps. Its output
+distribution is that of the program "run `first`; if it outputs `[true]`, output `[true]`, and
+otherwise run `second`".
 Since each invoked phase halts, this is exact, not a bound. Every work-tape head stays within the
 cells that `first` or `second` alone would use, so a space bound for both machines gives one for
 the combination.
@@ -870,8 +872,8 @@ variable {k₁ k₂ : ℕ} {S₁ S₂ Operation OracleState : Type} [DecidableEq
 include h₁ hch h₂
 
 /-- `first.orElse second` halts on every oracle-execution branch within `t₁ + (n + 2 + t₂)`
-steps when `first` halts within `t₁` and on `[false]` fallback outcomes leaves clean channels and
-`second` halts within `t₂`. -/
+steps when `first` halts within `t₁` and on every fallback output other than `[true]` (such as
+`[]`, `[false]`, or `[true, true]`) it leaves clean channels and `second` halts within `t₂`. -/
 theorem orElse_runOracle_halted :
     ∀ final ∈ (ProbOracleComp.runWith oracle ((first.orElse second).runOracleConfigFrom
       (t₁ + (input.length + 2 + t₂)) ((first.orElse second).initialConfig input)) s).support,
@@ -889,9 +891,10 @@ theorem orElse_runOracle_halted :
     OrElse.halted_of_mem_support_contOracleResult second oracle t₂ r ht₂ hd]
 
 /-- **The oracle-execution output distribution of `first.orElse second`**: run `first`; if it
-outputs `[true]`, output `[true]` preserving the oracle state, and otherwise run `second` from
-that oracle state. Clean channels and halting for `second` are required only on `[false]` fallback
-outcomes. -/
+outputs `[true]`, output `[true]` preserving the oracle state, and otherwise (on any output other
+than `[true]`, such as `[]`, `[false]`, or `[true, true]`) run `second` from that oracle state.
+Clean channels and halting for `second` are required only on fallback outcomes other than `[true]`.
+-/
 theorem eval_runOracle_orElse :
     ProbOracleComp.runWith oracle ((first.orElse second).runOracle
       (t₁ + (input.length + 2 + t₂)) input) s =

@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Computability.Probabilistic.Oracle.Time
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ExplicitBounds
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Deterministic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.InputAt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Oracle.Phase
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Oracle.Normalization
@@ -135,6 +136,28 @@ theorem IsOraclePPTOn.exists_time_map_with_retained {α β γ σ δ Operation : 
   apply Nat.mul_le_mul_left
   nlinarith [Nat.zero_le (c₀ * (read a + finish a + 1)),
     Nat.zero_le (((small (prepare a)).length + 1) ^ d)]
+
+private def boolNotTM : MultiTapeTM 0 Bool Unit :=
+  MultiTapeTM.ofTr () fun _ sym _ =>
+    { inputTape := 0, workTapes := Fin.elim0, output := some (!(sym.getD false)), state := none }
+
+/-- Deterministic `1`-step, `0`-space realization of `Bool.not`. -/
+private theorem computableInTimeAndSpace_boolNot :
+    ComputableInTimeAndSpace Bool.not encBool encBool (fun _ => 1) (fun _ => 0) := by
+  refine ⟨0, Unit, inferInstance, boolNotTM, fun b => ?_⟩
+  have hsym : (boolNotTM.initCfg (encBool b)).inputSymbol = some b := by
+    rw [Turing.Cfg.inputSymbol_eq_inputAt]
+    cases b <;> rfl
+  have h1 : boolNotTM.runFrom (boolNotTM.initCfg (encBool b)) 1 =
+      { boolNotTM.initCfg (encBool b) with state := none, output := encBool (!b) } := by
+    change boolNotTM.step (boolNotTM.initCfg (encBool b)) = _
+    rw [MultiTapeTM.step_of_state
+      (show (boolNotTM.initCfg (encBool b)).state = some () from rfl), hsym]
+    simp only [boolNotTM, MultiTapeTM.tr_ofTr]
+    cases b <;> refine Turing.Cfg.ext rfl rfl (funext fun i => i.elim0) (funext fun i => i.elim0)
+      (by simp [Turing.Action.apply, encBool_apply])
+  have hhalt : (boolNotTM.runFrom (boolNotTM.initCfg (encBool b)) 1).Halted := by rw [h1]
+  exact ⟨⟨1, hhalt, by rw [h1]⟩, MultiTapeTM.runsInTime_iff_halted.mpr hhalt, by simp⟩
 
 /-- Branch on a deterministic Boolean guard `cond a` for an explicit-time halting oracle
 computation `yes a`, returning `false` when `cond a = false` without issuing external queries. -/
