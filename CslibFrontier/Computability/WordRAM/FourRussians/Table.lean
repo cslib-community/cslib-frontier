@@ -115,8 +115,6 @@ when `entryBits = 0`, `L.Ok` can hold even if `L.numEntries ≥ 2 ^ L.wordWidth`
 /-- Certified table storage backend pairing `StorageOps` with congruence, read-after-write,
 frontier-bounded `RealizesBounded .exact`, and `Memory.FramedTriple` contracts. -/
 structure StorageBackend extends StorageOps where
-  /-- Every table write issues at least one memory query (enabling loop termination absorption). -/
-  one_le_writeMem : ∀ x s, 1 ≤ memoryCost (writeProg x) s
   /-- Logical reads depend only on addresses in `region L`. -/
   read_congr : ∀ {L m₁ m₂ i}, 0 < L.wordWidth → i < L.numEntries →
     (∀ a ∈ toStorageOps.region L, m₁ a = m₂ a) → read L m₁ i = read L m₂ i

@@ -18,6 +18,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundan
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.RuntimeReducedKWise.Horner
 public import CslibFrontier.DataStructure.Memory.TripleFrame
 public import CslibFrontier.Probability.KWiseIndependent.Trinomial
+import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.Loop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
@@ -327,8 +328,9 @@ private theorem realizes_clearScratchLoop :
       (fun _ _ => 0) :=
   Realizes.iterate₀ (WordEncoding.encode (α := TrinomialEvalParams × ℕ))
     (WordEncoding.encode (α := ℕ)) realizes_clearScratchLimbStep fun ⟨⟨_, _⟩, _⟩ _ => by
-      dsimp only [clearScratchLimbStepProg]; rw [memoryCost_bind']
-      unfold writePackedGenProg; rw [memoryCost_writePackedProg]; omega
+      dsimp only [clearScratchLimbStepProg]
+      rw [memoryCost_bind', memoryCost_writePackedGen]
+      omega
 
 private theorem triScratchPackedPre_simp {w sc c L idx : ℕ} (hw : 0 < w) (hc : c ≤ w)
     (hidx : idx < 6 * L) (hfit : Fits w (sc + packedWords (6 * L) c w)) :
@@ -416,18 +418,21 @@ private def triHornerOps : HornerOps where
   readSeedLimb := triReadSeedLimb
   zeroProd := triZeroProd
   readAcc_cost := fun _ _ => by
-    unfold triReadAcc readPackedGenProg; rw [memoryCost_readPackedProg]; omega
+    unfold triReadAcc
+    rw [memoryCost_readPackedGen]
+    omega
   readClmul_cost := fun _ _ => by
     unfold triReadClmul
-    rw [StorageBackend.bitPacked_lookupProg]
-    unfold readPackedGenProg
-    rw [memoryCost_readPackedProg]
+    rw [StorageBackend.bitPacked_lookupProg, memoryCost_readPackedGen]
     omega
   readSeedLimb_cost := fun _ _ => by
-    unfold triReadSeedLimb; rw [memoryCost_readBitsAtGenProg]; omega
+    unfold triReadSeedLimb
+    rw [memoryCost_readBitsAtGenProg]
+    omega
   zeroProd_cost := fun _ _ => by
-    unfold triZeroProd; rw [memoryCost_bind']; unfold readPackedGenProg
-    rw [memoryCost_readPackedProg]; omega
+    unfold triZeroProd
+    rw [memoryCost_bind', memoryCost_readPackedGen]
+    omega
 
 private def triSra (w : ℕ) : HornerEnv × ℕ → Memory.State → Prop
   | (env, m), s =>
@@ -513,14 +518,28 @@ private theorem realizes_triWriteProd :
 private theorem realizes_triReadClmul :
     Realizes .exact triReadClmul (WordEncoding.encode (α := HornerEnv × ℕ))
       (WordEncoding.encode (α := ℕ)) triSrc (fun _ _ => 0) := by
-  unfold triReadClmul
-  simp only [StorageBackend.bitPacked_lookupProg]
-  realize [realizes_readPackedGen]
-  all_goals (rcases d with ⟨env, idx⟩
-             obtain ⟨hw, hw_pos, h2b, hidx, hfit2b, _, _, hfit⟩ := h; subst hw)
+  refine RealizesBounded.toRealizes ?_
+  have hsh : ∀ x : HornerEnv × ℕ, triReadClmul x =
+      (do
+        let twoB ← pure (2 * x.1.bShift)
+        let numEntries ← pure (1 <<< twoB)
+        StorageBackend.bitPacked.lookupProg
+          (⟨x.1.aux3, numEntries, twoB, x.1.aux0⟩, x.2)) := by
+    intro x
+    simp only [triReadClmul, clmulLayout, pure_bind, Nat.shiftLeft_eq, one_mul]
+  rw [funext hsh]
+  realize [StorageBackend.bitPacked.realizes_lookup]
+  all_goals (
+    rcases d with ⟨env, idx⟩
+    obtain ⟨hw, hw_pos, h2b, hidx, hfit2b, hfit_num, hfr, _⟩ := h
+    subst hw
+    dsimp only [Fits] at hfit2b hfit_num ⊢
+    try simp only [Nat.shiftLeft_eq, one_mul, StorageBackend.bitPacked_ok])
   all_goals first
-    | exact ⟨2 ^ (2 * env.bShift), rfl, hw_pos, h2b, hidx, by simpa only [Nat.add_zero] using hfit⟩
     | exact hfit2b
+    | exact hfit_num
+    | exact hidx
+    | exact ⟨hw_pos, h2b, hfr⟩
 
 private theorem realizes_triReadSeedLimb :
     Realizes .exact triReadSeedLimb (WordEncoding.encode (α := (HornerEnv × ℕ) × ℕ))
@@ -932,8 +951,9 @@ private theorem realizes_triPackOutLoop :
       (fun _ _ => 0) :=
   Realizes.iterate₀ (WordEncoding.encode (α := TrinomialEvalParams))
     (WordEncoding.encode (α := ℕ × ℕ)) realizes_triPackOutStep fun ⟨_, _⟩ _ => by
-      dsimp only [triPackOutStepProg]; rw [memoryCost_bind']
-      unfold readPackedGenProg; rw [memoryCost_readPackedProg]; omega
+      dsimp only [triPackOutStepProg]
+      rw [memoryCost_bind', memoryCost_readPackedGen]
+      omega
 
 private theorem triPackOutStep_next_eq (c sOut m : ℕ) (f : ℕ → ℕ) :
     packLimbs c (m + 1) f &&& (2 ^ sOut - 1) =

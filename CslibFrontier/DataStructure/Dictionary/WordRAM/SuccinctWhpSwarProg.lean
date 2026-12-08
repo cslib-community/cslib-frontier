@@ -128,18 +128,10 @@ theorem clientState_readPackedGen {w' : ℕ} (d : ((ℕ × ℕ) × (ℕ × ℕ))
   rcases d with ⟨⟨⟨base, offset⟩, ⟨k, w⟩⟩, idx⟩
   rw [clientState_width]; rfl
 
-theorem memoryCost_readPackedGen (d : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) (s : Memory.State) :
-    memoryCost (readPackedGenProg d) s = 2 := by
-  rcases d with ⟨⟨⟨base, offset⟩, ⟨k, w⟩⟩, idx⟩; rfl
-
 theorem clientState_writePackedGen {w' : ℕ} (base offset k w idx val : ℕ) (s : Memory.State) :
     (Memory.spec w').clientState s (writePackedGenProg ((((base, offset), (k, w)), idx), val)) =
       { mem := writePacked (base + offset) k w s.mem idx val, frontier := s.frontier } := by
   rw [clientState_width]; rfl
-
-theorem memoryCost_writePackedGen (d : (((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) × ℕ) (s : Memory.State) :
-    memoryCost (writePackedGenProg d) s = 4 := by
-  rcases d with ⟨⟨⟨⟨base, offset⟩, ⟨k, w⟩⟩, idx⟩, val⟩; rfl
 
 theorem val_lt_two_pow_valBits {V v : ℕ} (hv : v < V) : v < 2 ^ valBits V :=
   hv.trans_le (Nat.le_pow_clog Nat.one_lt_two V)

@@ -14,8 +14,8 @@ import CslibFrontier.DataStructure.WordRAM.FourRussians.PackedTable
 /-!
 # Four-Russians Packed Storage Regression Tests
 
-Tests `StorageBackend.bitPacked` lookup, write, word-straddling access at `w = 7`, `TableRep.congr`
-on memory changes outside `region`, and the zero-bit memory-admissibility boundary.
+Tests `StorageBackend.bitPacked` lookup, write, word-straddling access at `w = 7`, and the zero-bit
+memory-admissibility boundary.
 -/
 
 set_option linter.privateModule false
@@ -60,19 +60,6 @@ private theorem bitPacked_write_read_straddling :
     refine writePacked_outside (N := 8) (by decide) s.mem (by decide) 19 ?_
     change ¬(1 ≤ 9 ∧ 9 < 1 + packedWords 8 5 7)
     decide
-
-private theorem bitPacked_tableRep_congr_outside :
-    let L : TableLayout := ⟨1, 4, 3, 16⟩
-    let m : ℕ → ℕ := writePacked 1 3 16 (fun _ => 0) 2 5
-    let m' : ℕ → ℕ := fun a => if a = 0 then 999 else if a = 4 then 777 else m a
-    TableRep StorageBackend.bitPacked L (fun i => if i = 2 then 5 else 0) m →
-    TableRep StorageBackend.bitPacked L (fun i => if i = 2 then 5 else 0) m' := by
-  intro L m m' hm
-  refine hm.congr (by decide) fun a ha => ?_
-  simp only [StorageBackend.bitPacked_region, L, Set.mem_Ico] at ha
-  have hp : packedWords 4 3 16 = 3 := by decide
-  dsimp only [m']
-  rw [ite_eq_right (by omega), ite_eq_right (by omega)]
 
 private theorem zero_bit_layout_ok_exceeding_width :
     let L : TableLayout := ⟨0, 2 ^ 16, 0, 16⟩

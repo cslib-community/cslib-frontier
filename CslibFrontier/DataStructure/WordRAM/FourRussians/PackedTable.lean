@@ -89,20 +89,18 @@ public section
 `4`-query write bounds. -/
 def StorageBackend.bitPacked : StorageBackend where
   toStorageOps := bitPackedOps
-  one_le_writeMem x s := by
-    rcases x with ⟨⟨L, i⟩, v⟩
-    change 1 ≤ memoryCost (writePackedProg L.base 0 L.entryBits L.wordWidth i v) s
-    rw [memoryCost_writePackedProg]
-    decide
-  read_congr {L _ _ _} hw hi hmem := readPacked_congr hw (fun _ ha => hmem _ ha) hi
+  read_congr hw hi hmem := readPacked_congr hw (fun _ ha => hmem _ ha) hi
   read_write_self {_ _ _ _} _ _ _ hv := readPacked_writePacked_self _ _ _ _ _ hv
   read_write_of_ne {_ _ _ _ _} hw _ _ _ hne := readPacked_writePacked_of_ne hw _ hne.symm _
   realizes_lookup := bitPacked_realizes_lookup
-  triple_lookup hok hi := framedTriple_readPacked0 hok.1 hi hok.2.2
+  triple_lookup hok hi := by
+    obtain ⟨hw, _, hfr⟩ := hok
+    exact framedTriple_readPacked0 hw hi hfr
   realizes_write := bitPacked_realizes_write
-  triple_write {L _ _ _} hok hi _hv hwf :=
-    (framedTriple_writePacked0 hok.1 hok.2.1 hi hwf hok.2.2 subset_rfl).mono le_rfl
-      fun _ _ ⟨_, ht⟩ => ht ▸ ⟨rfl, wellFormed_writePacked hok.2.1 hwf, rfl⟩
+  triple_write hok hi _hv hwf := by
+    obtain ⟨hw, hkw, hfr⟩ := hok
+    exact (framedTriple_writePacked0 hw hkw hi hwf hfr subset_rfl).mono le_rfl
+      fun _ _ ⟨_, ht⟩ => ht ▸ ⟨rfl, wellFormed_writePacked hkw hwf, rfl⟩
 
 /-- `StorageBackend.bitPacked` allocates `packedWords numEntries entryBits wordWidth` machine
 words. -/
