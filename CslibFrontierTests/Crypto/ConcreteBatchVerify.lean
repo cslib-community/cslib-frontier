@@ -15,9 +15,9 @@ import CslibFrontier.Crypto.Protocols.BatchVerify.Concrete
 
 Exercises concrete batch-verification games, adaptive `OracleComp.evalWith` distinguishers with
 security-parameter tags (`taggedBatchOracle` / `taggedIdealBatchOracle`), growing-prime asymptotic
-security (`∀ᶠ n`), the `NoSmallOrder` torsion boundary (`-1 : (ZMod 23)ˣ` vs. its order-`11`
-subgroup at `L = 4`), and arbitrary-`(Within, ε)` refutation of `batchSchnorrSmallSoundnessGame`
-(`4⁻¹ ≤ succProbability`).
+security (`∀ᶠ n`), rejection of a valid batch with a mismatched tag, the `NoSmallOrder` torsion
+boundary (`-1 : (ZMod 23)ˣ` vs. its order-`11` subgroup at `L = 4`), and arbitrary-`(Within, ε)`
+refutation of `batchSchnorrSmallSoundnessGame` (`4⁻¹ ≤ succProbability`).
 -/
 
 set_option linter.privateModule false
@@ -102,6 +102,26 @@ private theorem batchAdd_adaptive_twoQuery_23 (n : ℕ) :
     OracleComp.evalWith_query, OracleComp.sumHandler, taggedIdealBatchOracle, idealBatchOracle,
     decide_true,
     PMF.pure_bind, ↓reduceIte, hq₂, decide_false, implies_true]
+
+/-- One otherwise valid additive batch tagged with the wrong parameter `n + 1`. -/
+private def wrongTagAddDist :
+    ℕ → List Bool →
+      ProbOracleComp (fun _ : TaggedBatchQuery (fun _ => BatchAddQuery (ZMod 23)) => Bool) Bool :=
+  fun n _ => ProbOracleComp.query ⟨n + 1, ⟨1, fun _ => 1, fun _ => 1⟩⟩
+
+/-- Both tagged oracles at parameter `n` reject the valid batch tagged `n + 1`. -/
+private theorem wrongTag_rejected (n : ℕ) :
+    OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle (taggedBatchOracle
+        (Query := fun _ => BatchAddQuery (ZMod 23))
+        (fun _ req => Fin req.size → ZMod 23)
+        (fun _ req s => decide (batchCheckAdd s req.lhs req.rhs)) n))
+        (wrongTagAddDist n []) = PMF.pure false ∧
+      OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle
+        (taggedIdealBatchOracle (Query := fun _ => BatchAddQuery (ZMod 23))
+          (fun _ req => ∀ i, req.lhs i = req.rhs i) n))
+        (wrongTagAddDist n []) = PMF.pure false := by
+  constructor <;> simp [wrongTagAddDist, ProbOracleComp.query, OracleComp.evalWith_query,
+    OracleComp.sumHandler, taggedBatchOracle, taggedIdealBatchOracle]
 
 /-- Adaptive `2`-query `batchVerifySchnorrSmall` distinguisher over `ZMod 23` with `L = 4`. -/
 private def adaptiveTwoQuerySchnorrDist :
@@ -217,13 +237,12 @@ private theorem schnorrSmall_23_4_refutes_tighter :
         ¬ Game.SuccWithin
           (batchSchnorrSmallSoundnessGame (fun _ => 23) (fun _ => 4) (fun _ => ZMod 23)
             (fun _ => 1) (fun _ => 1) (fun (_ : Unit) _ => pure fun _ => ⟨0, 1, 0, 0⟩))
-          Within ε := by
-    intro _ Within ε n r hw hε hsucc
-    have hlow := inv_le_batchSchnorrSmallSoundness_succProbability (fun _ => 23) (fun _ => 4)
-      (fun _ => ZMod 23) (fun _ => 1) (fun (_ : Unit) _ => pure fun _ => ⟨0, 1, 0, 0⟩) ()
-      (n := n) rfl (by decide : (1 : ZMod 23) ≠ 0)
-    simp only [Nat.cast_ofNat] at hlow
-    exact absurd (hlow.trans (hsucc n r () hw)) (not_le_of_gt hε)
+          Within ε := fun Within ε n r hw hε =>
+    Game.SuccWithin.not_of_lt n r () hw (hε.trans_le (by
+      simpa only [Nat.cast_ofNat] using inv_le_batchSchnorrSmallSoundness_succProbability
+        (fun _ => 23) (fun _ => 4) (fun _ => ZMod 23) (fun _ => 1)
+        (fun (_ : Unit) _ => pure fun _ => ⟨0, 1, 0, 0⟩) () (n := n) rfl
+        (by decide : (1 : ZMod 23) ≠ 0)))
   exact ⟨hns, hns (fun _ (_ : Unit) _ => True) (fun _ _ => (5 : ℝ≥0)⁻¹) 0 () trivial
     (by norm_num)⟩
 

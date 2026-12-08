@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.BatchVerify
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Languages.Probabilistic.Oracle.Lipschitz
+import CslibFrontier.Probability.PMF.Map
 
 /-!
 # Concrete Soundness and Query-Bounded Oracle Indistinguishability for Batch Verification
@@ -35,8 +36,9 @@ tightness lower bound.
   via `OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle _)` and observes the Boolean
   accept/reject decision vs. an ideal sound verifier.
   By `ProbOracleComp.LipschitzAt.of_isQueryBounded`,
-  each batch query adds at most `q⁻¹` (or `L⁻¹` for Bellare–Garay–Rabin small exponents), yielding
-  total advantage at most `Q * ε n`.
+  each batch query adds at most `q⁻¹` (or `L⁻¹` for small exponents in `Fin L`), yielding
+  total advantage at most `Q * ε n`. The small-exponent bounds are this module's lifts of the
+  Schnorr batch check; Bellare–Garay–Rabin motivates the weighting step.
 
 ## Main definitions
 
@@ -248,7 +250,8 @@ theorem batchAddSoundness_succWithin (q : ℕ → ℕ) (G : ℕ → Type*) (m : 
     rw [hfalse, Game.succProbability, PMF.pure_apply]
     simp
 
-/-- Randomized single-batch small-exponent Schnorr soundness experiment (Bellare–Garay–Rabin). -/
+/-- Randomized single-batch small-exponent Schnorr soundness experiment (weights uniform in
+`Fin L`, as in the Bellare–Garay–Rabin weighting step). -/
 @[expose] noncomputable def batchSchnorrSmallSoundnessGame (q L : ℕ → ℕ) (G : ℕ → Type*)
     (g : ∀ n, G n) (m : ℕ → ℕ) [∀ n, AddCommGroup (G n)] [∀ n, Module (ZMod (q n)) (G n)]
     [∀ n, DecidableEq (G n)] [∀ n, NeZero (L n)] {Adversary : Type*}
@@ -375,9 +378,10 @@ theorem batchSchnorrOracle_indistinguishableWithin (q : ℕ → ℕ) (G : ℕ �
     (fun k _ s hv => decide_eq_true (batchVerifySchnorr_of_forall_valid (g k) hv s))
     fun n _ hnv => eval_batchVerifySchnorr_le_inv_q (g n) (not_forall.mp hnv)
 
-/-- **Adaptive `Q`-query security of Bellare–Garay–Rabin `batchVerifySchnorrSmall`**: over at most
-`Q` queries with small-exponent bound `L n ≤ q n`, distinguishing from the ideal sound verifier
-has advantage at most `Q * (L n : ℝ≥0)⁻¹`. -/
+/-- **Adaptive `Q`-query small-exponent soundness**: this module's lift of the Schnorr batch check
+`batchVerifySchnorrSmall` (Bellare–Garay–Rabin motivates the weighting step). Over at most `Q`
+queries with small-exponent bound `L n ≤ q n`, distinguishing it from the ideal verifier for the
+individual equations has advantage at most `Q * (L n : ℝ≥0)⁻¹`. -/
 theorem batchSchnorrSmallOracle_indistinguishableWithin (q L : ℕ → ℕ) (G : ℕ → Type)
     (g : ∀ n, G n) [∀ n, Fact (q n).Prime] [∀ n, AddCommGroup (G n)]
     [∀ n, Module (ZMod (q n)) (G n)] [∀ n, DecidableEq (G n)] [∀ n, NeZero (L n)]
@@ -513,8 +517,8 @@ end AdaptiveOracle
 section Asymptotic
 
 /-- **Asymptotic adaptive `batchCheckAdd` soundness**: whenever `(q n : ℝ≥0)⁻¹` is negligible, no
-polynomially query-bounded adaptive distinguisher can distinguish `batchCheckAdd` from an ideal
-rejecting verifier. -/
+polynomially query-bounded adaptive distinguisher can distinguish `batchCheckAdd` from the ideal
+verifier for the individual equations. -/
 theorem batchAddOracle_indistinguishable (q : ℕ → ℕ) (G : ℕ → Type)
     [∀ n, Fact (q n).Prime] [∀ n, AddCommGroup (G n)] [∀ n, Module (ZMod (q n)) (G n)]
     [∀ n, DecidableEq (G n)] (hq : Negligible fun n => (q n : ℝ≥0)⁻¹) :
@@ -533,9 +537,10 @@ theorem batchAddOracle_indistinguishable (q : ℕ → ℕ) (G : ℕ → Type)
   (batchAddOracle_indistinguishableWithin q G).indistinguishable PolynomiallyBounded
     (fun _ h => h) (fun _ hQ => hq.polynomiallyBounded_mul hQ)
 
-/-- **Asymptotic adaptive Bellare–Garay–Rabin `batchVerifySchnorrSmall` soundness**: whenever
-`L n ≤ q n` and `(L n : ℝ≥0)⁻¹` is negligible, no polynomially query-bounded adaptive
-distinguisher can distinguish `batchVerifySchnorrSmall` from an ideal rejecting verifier. -/
+/-- **Asymptotic adaptive small-exponent soundness**: this module's lift of the Schnorr batch check
+`batchVerifySchnorrSmall` (Bellare–Garay–Rabin motivates the weighting step). Whenever `L n ≤ q n`
+and `(L n : ℝ≥0)⁻¹` is negligible, no polynomially query-bounded adaptive distinguisher can
+distinguish it from the ideal verifier for the individual equations. -/
 theorem batchSchnorrSmallOracle_indistinguishable (q L : ℕ → ℕ) (G : ℕ → Type)
     (g : ∀ n, G n) [∀ n, Fact (q n).Prime] [∀ n, AddCommGroup (G n)]
     [∀ n, Module (ZMod (q n)) (G n)] [∀ n, DecidableEq (G n)] [∀ n, NeZero (L n)]
@@ -560,14 +565,6 @@ end Asymptotic
 /-! ### Non-vacuity tightness witness -/
 
 section NonVacuity
-
-private theorem eval_batchCheckMul_singleton_ge_inv {L : ℕ} [NeZero L]
-    (P : (Fin 1 → Fin L) → Prop) [DecidablePred P] (h0 : P (fun _ => 0)) :
-    ((L : ℝ≥0∞)⁻¹) ≤ ((PMF.uniformOfFintype (Fin 1 → Fin L)).map fun s => decide (P s)) true := by
-  rw [PMF.map_apply]
-  refine le_trans ?_ (le_tsum _ (fun _ : Fin 1 => (0 : Fin L)))
-  simp only [h0, decide_true, ↓reduceIte, PMF.uniformOfFintype_apply, Fintype.card_fun,
-    Fintype.card_fin, pow_one, le_refl]
 
 /-- **Tightness and non-trivial `L` lower bound for `batchVerifySchnorrSmall`:** for any parameter
 `n`, modulus `q`, `L ≥ 1`, and nonzero generator `g n ≠ 0`, any adversary `A` outputting the forged
@@ -595,9 +592,11 @@ theorem inv_le_batchSchnorrSmallSoundness_succProbability (q L : ℕ → ℕ) (G
   have hzero : batchVerifySchnorrSmall (g n) (fun _ : Fin 1 => (0 : Fin (L n)))
       (fun _ : Fin 1 => (⟨0, g n, 0, 0⟩ : SchnorrEntry (q n) (G n))) := by
     simp [batchVerifySchnorrSmall]
-  have hge := eval_batchCheckMul_singleton_ge_inv
-    (fun s : Fin 1 → Fin (L n) => batchVerifySchnorrSmall (g n) s
-      (fun _ : Fin 1 => (⟨0, g n, 0, 0⟩ : SchnorrEntry (q n) (G n)))) hzero
+  have hge := Probability.PMF.le_map_apply (PMF.uniformOfFintype (Fin 1 → Fin (L n)))
+    (fun s => decide (batchVerifySchnorrSmall (g n) s
+      (fun _ : Fin 1 => (⟨0, g n, 0, 0⟩ : SchnorrEntry (q n) (G n))))) (fun _ => 0)
+  simp only [hzero, decide_true, PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_fin,
+    pow_one] at hge
   rw [← heq] at hge
   have hL0 : (L n : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne (L n))
   rw [← Game.coe_succProbability_ennreal, ← ENNReal.coe_natCast, ← ENNReal.coe_inv hL0,
