@@ -31,15 +31,11 @@ super-exponential non-compatible separation (`superexp_not_lookupTableCompatible
 
 * `Cslib.WordRAM.FourRussians.popcountBitOp_lookupTableCompatible`,
   `Cslib.WordRAM.FourRussians.popcountBitOp_nonAdaptiveFriendly`,
-  `Cslib.WordRAM.FourRussians.popcountBitOp_lookupTableFriendly`,
-  `Cslib.WordRAM.FourRussians.popcountBitOp_atCap_half`,
-  `Cslib.WordRAM.FourRussians.popcountBitOp_atSize_sqrt`,
-  `Cslib.WordRAM.FourRussians.popcountBitOp_atWordWidth_sqrt`: positive compatibility,
-  1-round parallel / adaptive reducibility certificates, and concrete envelopes for
-  `popcountBitOp`.
-* `Cslib.WordRAM.FourRussians.countZerosBitOp_lookupTableCompatible`,
-  `Cslib.WordRAM.FourRussians.countZerosBitOp_two_ne_four`: explicit width `k`-dependence
-  witnesses for `countZerosBitOp`.
+  `Cslib.WordRAM.FourRussians.popcountBitOp_lookupTableFriendly`: positive compatibility and
+  1-round parallel / adaptive reducibility certificates for `popcountBitOp` (plus concrete
+  `atCap`, `atSize`, and `atWordWidth` envelope instantiations).
+* `Cslib.WordRAM.FourRussians.countZerosBitOp_lookupTableCompatible`: compatibility certificate
+  and width-`k` separation witness for `countZerosBitOp`.
 * `Cslib.WordRAM.FourRussians.superexp_not_lookupTableCompatible`: non-vacuity separation proving
   `fun k _ => 2 ^ (k * k)` is not `LookupTableCompatible`.
 -/
@@ -134,8 +130,9 @@ private theorem popcountLoop_exec {w : ℕ} (hw : 4 ≤ w) :
     intro x acc d h0 h1 h2 h4 h5 hx hacc hk
     have hc : Cond.Holds (.lt 5 0) d := by simp [Cond.Holds, h0, h5]
     have hbit_fit : Fits w (x &&& 1) :=
-      (by rw [Nat.and_one_is_mod]; omega : (x &&& 1) < 2 ^ 4).trans_le
-        (Nat.pow_le_pow_right two_pos hw)
+      (show (x &&& 1) < 2 ^ 4 by
+        rw [Nat.and_one_is_mod]
+        omega).trans_le (Nat.pow_le_pow_right two_pos hw)
     have hsucc := popcount_mod_succ m x
     have hacc1_lt : acc + (x &&& 1) < 2 ^ w := by
       rw [hsucc] at hacc
@@ -148,7 +145,9 @@ private theorem popcountLoop_exec {w : ℕ} (hw : 4 ≤ w) :
     · refine Exists.elim
         (ih (x >>> 1) (acc + (x &&& 1)) _ ?_ ?_ ?_ ?_ ?_ hshr_fit (by omega) hm_fit)
         fun y ⟨hy, hy2, hy6⟩ =>
-          WP.of_execWithin hy ⟨by omega, by rw [hy2, hsucc]; omega, by simpa [Data.set] using hy6⟩
+          WP.of_execWithin hy ⟨by omega, by
+            rw [hy2, hsucc]
+            omega, by simpa [Data.set] using hy6⟩
       all_goals first | rfl | exact h4 | exact h5
 
 private theorem popcountCode_exec (k : ℕ) (x : Fin (2 ^ k)) :
@@ -512,11 +511,15 @@ private theorem pcCombineAux_exec {r L w : ℕ} (hw : max L (max r 2) ≤ w) (f 
   | zero =>
     intro _ _
     have h0 : Fits w 0 := Nat.two_pow_pos _
-    refine ⟨d.set ⟨2, by omega⟩ 0, ExecWithin.const (B := .standard) h0, by simp [Data.set],
-      fun j => ?_⟩
+    dsimp only [pcCombineAux]
+    refine WP.exists_execWithin ?_
+    wram_exec
+    refine ⟨by simp, fun j => ?_⟩
     have hne : (⟨8 + 2 * r + j.val, by omega⟩ : Fin (8 + 3 * r)) ≠ ⟨2, by omega⟩ :=
-      Fin.ne_of_val_ne (by dsimp; omega)
-    simp [Data.set, hne, hans j]
+      Fin.ne_of_val_ne <| by
+        dsimp
+        omega
+    simp [hne, hans j]
   | succ m ih =>
     intro ht hsum_le
     have hprev_le : (Finset.range m).sum (fun j => if h : j < r then f ⟨j, h⟩ else 0) ≤ L :=
@@ -532,23 +535,18 @@ private theorem pcCombineAux_exec {r L w : ℕ} (hw : max L (max r 2) ≤ w) (f 
     have hfit : Fits w (sum_prev + f ⟨m, ht⟩) :=
       (hsum_step ▸ hsum_le).trans_lt
         (Nat.lt_two_pow_self.trans_le (Nat.pow_le_pow_right two_pos (by omega)))
-    have hstep : ExecWithin w (.op (Op.bin .add ⟨2, by omega⟩ ⟨2, by omega⟩
-        ⟨8 + 2 * r + m, by omega⟩)) y₁ (y₁.set ⟨2, by omega⟩ (sum_prev + f ⟨m, ht⟩)) 1 := by
-      have hy_ans : y₁.regs ⟨8 + 2 * r + m, by omega⟩ = f ⟨m, ht⟩ := hyans ⟨m, ht⟩
-      have hv : Fits w (BinOp.add.eval (y₁.regs ⟨2, by omega⟩)
-          (y₁.regs ⟨8 + 2 * r + m, by omega⟩)) := by
-        dsimp only [BinOp.eval]
-        rw [hy2, hy_ans]
-        exact hfit
-      have hex := ExecWithin.bin (w := w) (f := .add) (d := ⟨2, by omega⟩)
-        (i := ⟨2, by omega⟩) (j := ⟨8 + 2 * r + m, by omega⟩) (x := y₁) hv
-      dsimp only [BinOp.eval] at hex
-      rwa [hy2, hy_ans] at hex
-    refine ⟨y₁.set ⟨2, by omega⟩ (sum_prev + f ⟨m, ht⟩), hy₁.seq hstep,
-      by simp [Data.set, hsum_step], fun j => ?_⟩
+    have hy_ans : y₁.regs ⟨8 + 2 * r + m, by omega⟩ = f ⟨m, ht⟩ := hyans ⟨m, ht⟩
+    dsimp only [pcCombineAux]
+    refine WP.exists_execWithin ?_
+    wram_exec
+    refine WP.of_execWithin hy₁ ?_
+    wram_exec [hy2, hy_ans]
+    refine ⟨hsum_step, fun j => ?_⟩
     have hne : (⟨8 + 2 * r + j.val, by omega⟩ : Fin (8 + 3 * r)) ≠ ⟨2, by omega⟩ :=
-      Fin.ne_of_val_ne (by dsimp; omega)
-    simp [Data.set, hne, hyans j]
+      Fin.ne_of_val_ne <| by
+        dsimp
+        omega
+    simp [hne, hyans j]
 
 private theorem pcLastChunk_lt {r L x : ℕ} (hr : 1 ≤ r) (hx : x < 2 ^ L) :
     x / 2 ^ ((r - 1) * (L / r)) < 2 ^ (L / r + L % r) := by
@@ -592,12 +590,18 @@ theorem popcountBitOp_nonAdaptiveFriendly : NonAdaptiveFriendly popcountBitOp :=
   obtain ⟨hregC, hnwC⟩ := pcCombineAux_reg_nw r r le_rfl
   refine ⟨r, r - 1, 3 * r + 7, r + 1, max r 2, 8 + 3 * r, fun _ => 0,
     ⟨0, by omega⟩, ⟨1, by omega⟩, ⟨2, by omega⟩, qK, qX, qAns,
-    pcSplitCode r hr, pcCombineAux r r le_rfl, Fin.ne_of_val_ne (by dsimp; omega),
+    pcSplitCode r hr, pcCombineAux r r le_rfl, Fin.ne_of_val_ne Nat.zero_ne_one,
     fun j₁ j₂ h => Fin.ext (by simpa [qAns, Fin.ext_iff] using h),
-    fun j => ⟨Fin.ne_of_val_ne (by dsimp [qAns]; omega),
-      Fin.ne_of_val_ne (by dsimp [qAns]; omega)⟩,
-    fun j₁ j₂ => ⟨Fin.ne_of_val_ne (by dsimp [qAns, qK]; omega),
-      Fin.ne_of_val_ne (by dsimp [qAns, qX]; omega)⟩,
+    fun j => ⟨Fin.ne_of_val_ne <| by
+      dsimp [qAns]
+      omega, Fin.ne_of_val_ne <| by
+      dsimp [qAns]
+      omega⟩,
+    fun j₁ j₂ => ⟨Fin.ne_of_val_ne <| by
+      dsimp [qAns, qK]
+      omega, Fin.ne_of_val_ne <| by
+      dsimp [qAns, qX]
+      omega⟩,
     hregS, hnwS, hregC, hnwC, fun L w x d hw _ hL hX => ?_⟩
   have hw' : max L (max r 2) ≤ w := by simpa [one_mul] using hw
   obtain ⟨y₁, hy₁, hyL, hyX, hyK, hyXchunks⟩ := pcSplitCode_exec hr hw' hL hX
