@@ -89,6 +89,26 @@ namespace Cslib.Tactic.RealizeRand
 open Lean Meta Elab Tactic Cslib.DataStructure Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.Tactic.Realize
 
+/-- A call `m C[if c then a else b]` whose argument selects by an `if`, possibly inside a
+definition (R12), as `if c then m C[a] else m C[b]`, with the proof that this equals the call. -/
+private def liftArgumentIte? (d body : Expr) : MetaM (Option (Expr × Expr)) := do
+  unless body.isApp do return none
+  let arg ← unfoldSelections d body.appArg!
+  let some choice := arg.find? fun e => e.isAppOfArity ``ite 5 && !e.hasLooseBVars
+    | return none
+  let call := mkApp body.appFn! arg
+  let f ← withLocalDeclD `selected (← inferType choice) fun x => do
+    mkLambdaFVars #[x] ((← kabstract call choice).instantiate1 x)
+  let proof ← mkAppOptM ``apply_ite #[none, none, f, choice.getArg! 1,
+    choice.getArg! 2, choice.getArg! 3, choice.getArg! 4]
+  let some (_, _, rhs) := (← inferType proof).eq? | return none
+  let rhs := rhs.headBeta
+  let rhs ← if rhs.isAppOfArity ``ite 5 then
+      pure (mkAppN rhs.getAppFn (rhs.getAppArgs.modify 3 (·.headBeta) |>.modify 4 (·.headBeta)))
+    else pure rhs
+  let eq ← mkExpectedTypeHint (← mkEqSymm proof) (← mkEq rhs body)
+  return some (rhs, eq)
+
 /-- A goal closer of the randomized entry: on unless the option is explicitly set to `false`
 (the deterministic entry keeps it off by default). -/
 def randOption (o : Lean.Option Bool) : CoreM Bool := do

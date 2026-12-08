@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Tactic.RealizeRand
+import CslibFrontier.Tactic.ProductAtoms
 
 /-! `realize` on the shapes reported in the last rounds of the #NFA sampler port: calls whose
 staged arguments the kernel compared by unfolding the callee (R15), computed words given by
@@ -218,7 +219,7 @@ example (hloop : ∀ {w X n : ℕ} {s : Memory.State}, Fits w (2 ^ (n + 1)) →
     Realizes .exact (fun d : ℕ × ℕ => iterate dblStep (d.1 + 1) d.2 1) WordEncoding.encode
       WordEncoding.encode (fun w d _ => Fits w (d.1 + 1) ∧ Fits w (2 ^ (d.2 + 1)))
       (fun d s => iterationWork dblStep (fun _ _ => 0) (d.1 + 1) d.2 1 s) := by
-  realize [realizes_dblStep]
+  set_option realize.stageLoopEnv true in realize [realizes_dblStep]
   · exact h.1
   · exact h.1.of_le (by omega)
   · exact hloop h.2
@@ -277,7 +278,7 @@ loop's domain is the body's own (`1 ≤ r`), without the environment's glue in e
 example : Realizes .exact
     (fun d : ℕ × ℕ => boundedWhile (fun _ r => 0 < r) readDown (d.1 + 1) d.2 d.2)
     WordEncoding.encode WordEncoding.encode (fun w d _ => Fits w (d.1 + 1)) (fun _ _ => 0) := by
-  realize
+  set_option realize.stageLoopEnv true in realize
   · exact h
   intro hv
   refine whileSafe_of_measure _ _ _ w _ (fun _ _ => True) (fun r _ => r)
