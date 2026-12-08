@@ -216,7 +216,7 @@ public theorem exists_cnf_of_mem_NTIME {α : Type} {enc : α ↪ List Bool} {t :
           ∀ d ∈ f a, ∀ l ∈ d, l.1 < c * T * Nat.log 2 T ^ 3 := by
   obtain ⟨K, c, clauseBits, pos, clause, hbits, hpos, hclause, h⟩ :=
     exists_local_cnf_of_mem_NTIME hH
-  set κ : α → ℕ := fun a => max (t (enc a).length).size ((enc a).length + 2).size + K with hκdef
+  set κ : α → ℕ := fun a => max (t (enc a).length).size ((enc a).length + 2).size + K
   refine ⟨c, fun a => (List.range (2 ^ clauseBits (κ a))).map
     fun i => clause ((κ a, i), (enc a)[pos (κ a, i)]?), ?_, fun a => ?_⟩
   swap

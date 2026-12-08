@@ -67,18 +67,19 @@ private theorem read_eq_ite (tape : BiTape Bool) (d : ℤ) :
   · simp only [BiTape.read, hjoin, ← StackTape.read_eq_getElem?]
     simp [Int.negSucc_lt_zero]
 
+attribute [local fun_prop] stackTape_toList biTape_right biTape_left biTape_head
+  int_toNat int_natAbs int_pos int_neg int_sub finiteCfg_state finiteCfg_inputSymbol
+  finiteCfg_workTapeSymbols finiteCfg_output finiteCfg_inputPos finiteCfg_workTapes
+  computableInPolyTime_ofList computableInPolyTime_inPos computableInPolyTime_windowList
+  computableInPolyTime_head pi_apply
+
+@[local fun_prop]
 private theorem computableInPolyTime_read :
     ComputableInPolyTime (fun p : BiTape Bool × ℤ => p.1.read p.2)
       (encProd (encBiTape encBool) encIntUnary) (encSilentOption encBool) := by
   simp only [read_eq_ite]
-  have hf := fst (encBiTape encBool) encIntUnary
-  have hd := snd (encBiTape encBool) encIntUnary
-  have hr := listGetDWithInput ((stackTape_toList encBool).comp ((biTape_right encBool).comp hf))
-    (unary_sub.comp ((int_toNat.comp hd).prod (const 1))) none
-  have hl := listGetDWithInput ((stackTape_toList encBool).comp ((biTape_left encBool).comp hf))
-    (unary_sub.comp ((int_natAbs.comp hd).prod (const 1))) none
-  simpa [Function.comp_def] using
-    (int_pos.comp hd).ite hr ((int_neg.comp hd).ite hl ((biTape_head encBool).comp hf))
+  exact ite_decide (int_pos.comp (snd _ _)) (by polytime)
+    (ite_decide (int_neg.comp (snd _ _)) (by polytime) (by polytime))
 
 /-- **The listed features are polynomial-time** in the unary window bound and the tracked
 storage. -/
@@ -87,30 +88,28 @@ theorem computableInPolyTime_trueFeatures :
       (fun p : ℕ × (FiniteCfg k Bool State × (Fin k → ℤ)) => trueFeatures p.1 p.2)
       (encProd encUnary (encTrackedCfg (k := k) (State := State))) (encList encFeature) := by
   unfold trueFeatures
-  have hc := snd encUnary (encTrackedCfg (k := k) (State := State))
-  have hcfg : ComputableInPolyTime (fun p : ℕ × (FiniteCfg k Bool State × (Fin k → ℤ)) => p.2.1)
-      (encProd encUnary encTrackedCfg) encFiniteCfg := (fst _ _).comp hc
-  have hpos : ComputableInPolyTime (fun p : ℕ × (FiniteCfg k Bool State × (Fin k → ℤ)) => p.2.2)
-      (encProd encUnary encTrackedCfg) (encPi encIntUnary) := (snd _ _).comp hc
-  have hkey := (finiteCfg_state.comp hcfg).prod ((finiteCfg_inputSymbol.comp hcfg).prod
-    ((finiteCfg_workTapeSymbols.comp hcfg).prod
-      (computableInPolyTime_ofList.comp (finiteCfg_output.comp hcfg))))
-  have hfin := (of_finite (encIn := encProd (encFinite (Option State))
-    (encProd (encFinEnum (Option Bool)) (encProd (encFinEnum (Fin k → Option Bool))
-      (encFinite OutView)))) (encOut := encList encFeature)
+  have hkey : ComputableInPolyTime
+      (fun p : ℕ × (FiniteCfg k Bool State × (Fin k → ℤ)) =>
+        (p.2.1.state, p.2.1.inputSymbol, p.2.1.workTapeSymbols, OutView.ofList p.2.1.output))
+      (encProd encUnary (encTrackedCfg (k := k) (State := State)))
+      (encProd (encFinite (Option State)) (encProd (encFinEnum (Option Bool))
+        (encProd (encFinEnum (Fin k → Option Bool)) (encFinite OutView)))) := by
+    polytime [encTrackedCfg]
+  have hfin := (of_finite (encOut := encList encFeature)
     (finiteFeatures (k := k) (State := State))).comp hkey
-  refine listAppend' hfin (cons' (computableInPolyTime_inPos.comp
-    (finiteCfg_inputPos.comp hcfg)) (flatMapConst _ fun i _ => cons'
-      ((computableInPolyTime_head i).comp ((pi_apply encIntUnary i).comp hpos)) ?_))
-  -- The cells of tape `i` in the window, each read relative to the head.
-  have hz := snd (encProd encUnary (encTrackedCfg (k := k) (State := State))) encIntUnary
-  have hx := fst (encProd encUnary (encTrackedCfg (k := k) (State := State))) encIntUnary
-  have hsym := computableInPolyTime_read.comp
-    (((pi_apply (encBiTape encBool) i).comp (finiteCfg_workTapes.comp (hcfg.comp hx))).prod
-      (int_sub.comp (hz.prod ((pi_apply encIntUnary i).comp (hpos.comp hx)))))
-  refine mapWithInput (computableInPolyTime_windowList.comp (fst _ _)) ?_
-  exact finite_cases (tagEncoding := encSilentOption encBool) hsym fun s =>
-    (computableInPolyTime_cell i s).comp hz
+  refine listAppend' hfin (cons' ((computableInPolyTime_inPos.comp finiteCfg_inputPos).comp
+    (by polytime : ComputableInPolyTime
+      (fun p : ℕ × (FiniteCfg k Bool State × (Fin k → ℤ)) => p.2.1)
+      (encProd encUnary (encTrackedCfg (k := k) (State := State))) encFiniteCfg))
+    (flatMapConst _ fun i _ => ?_))
+  refine cons' (by polytime [encTrackedCfg]) (mapWithInput (by polytime [encTrackedCfg]) ?_)
+  exact finite_cases (tagEncoding := encSilentOption encBool)
+    (by polytime [encTrackedCfg] : ComputableInPolyTime
+      (fun q : (ℕ × (FiniteCfg k Bool State × (Fin k → ℤ))) × ℤ =>
+        (q.1.2.1.workTapes i).read (q.2 - q.1.2.2 i))
+      (encProd (encProd encUnary (encTrackedCfg (k := k) (State := State))) encIntUnary)
+      (encSilentOption encBool))
+    fun s => (computableInPolyTime_cell i s).comp (snd _ _)
 
 /-- **The listed variables are polynomial-time** in the input prefix `u`, the certificate `w`
 and the unary bound `T`, for a fixed machine. -/

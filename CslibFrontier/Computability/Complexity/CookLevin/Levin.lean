@@ -160,15 +160,12 @@ theorem computableInPolyTime_tableauWitness (tm : MultiTapeTM k Bool State) :
     ComputableInPolyTime
       (fun y : (List Bool × ℕ × ℕ) × List Bool => tableauWitness tm y.1.1 y.2 y.1.2.1 y.1.2.2)
       (encProd (encProd encBits (encProd encUnary encUnary)) encBits) encBits := by
-  have hvars := (CNF.computableInPolyTime_vars (encVar (k := k) (State := State))).comp
-    ((computableInPolyTime_tableau tm).comp
-      (fst (encProd encBits (encProd encUnary encUnary)) encBits))
-  have htrue := (computableInPolyTime_trueVars tm).comp
-    ((((fst _ _).comp ((fst _ _).comp (fst _ _))).prod ((snd _ _).comp (fst _ _))).prod
-      ((snd _ _).comp ((snd _ _).comp ((fst _ _).comp
-        (fst (encProd (encProd encBits (encProd encUnary encUnary)) encBits)
-          (encVar (k := k) (State := State)))))))
-  exact mapToBitsWithInput hvars (decide_mem htrue (snd _ _))
+  have := CNF.computableInPolyTime_vars (encVar (k := k) (State := State))
+  have := computableInPolyTime_tableau tm
+  have := computableInPolyTime_trueVars tm
+  unfold tableauWitness
+  exact mapToBitsWithInput (enc := encVar (k := k) (State := State))
+    (by polytime) (decide_mem (by polytime) (snd _ _))
 
 /-- The forward witness map is polynomial-time, for a fixed machine and fixed bounds. -/
 theorem computableInPolyTime_forwardWitness (tm : MultiTapeTM k Bool State) (p : Polynomial ℕ)

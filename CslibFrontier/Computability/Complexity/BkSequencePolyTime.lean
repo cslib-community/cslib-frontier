@@ -62,6 +62,8 @@ public section
 
 open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
 
+attribute [local fun_prop] binary_mod'
+
 namespace Cslib.Complexity
 
 /-- Computing the first `n` odd primes from unary `n` (`encUnary`) produces a framed list of unary
@@ -79,40 +81,39 @@ exponent `r` and binary integer `x` (`encProd encUnary encNat`) produces a binar
 theorem computableInPolyTime_dlogFiveModTwoPow :
     ComputableInPolyTime (fun p : ℕ × ℕ => dlogFiveModTwoPow p.1 p.2)
       (encProd encUnary encNat) encNat := by
+  have := binary_two_pow
   let normX : ℕ × ℕ → ℕ := fun p =>
     if p.2 % 4 = 1 then p.2 % 2 ^ p.1 else (2 ^ p.1 - p.2 % 2 ^ p.1) % 2 ^ p.1
   have hnormX : ComputableInPolyTime normX (encProd encUnary encNat) encNat := by
-    have h2r : ComputableInPolyTime (fun p : ℕ × ℕ => 2 ^ p.1) _ _ :=
-      binary_two_pow.comp (fst encUnary encNat)
-    have hx := snd encUnary encNat
-    have hxmod2r := binary_mod' hx h2r
-    exact (decide_eq' (binary_mod' hx (.const 4)) (.const 1)).ite_decide hxmod2r
-      (binary_mod' (binary_sub' h2r hxmod2r) h2r)
+    polytime [normX]
+  let encQ := encProd (encProd (encProd encUnary encNat) encNat) encUnary
   have hstep : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × ℕ) × ℕ => dlogFiveStep q.1.1.1 q.1.1.2 q.1.2 q.2)
-      (encProd (encProd (encProd encUnary encNat) encNat) encUnary) encNat := by
-    have hstate := fst (encProd (encProd encUnary encNat) encNat) encUnary
-    have hi := snd (encProd (encProd encUnary encNat) encNat) encUnary
-    have hr := hstate.fst'.fst'
-    have ha := hstate.snd'
-    have h2r : ComputableInPolyTime (fun q : ((ℕ × ℕ) × ℕ) × ℕ => 2 ^ q.1.1.1) _ _ :=
-      binary_two_pow.comp hr
-    have hsub (c : ℕ) : ComputableInPolyTime (fun q : ((ℕ × ℕ) × ℕ) × ℕ => q.1.1.1 - c) _ _ :=
-      unary_sub.comp (hr.prod (.const c))
-    have hinv5a := binary_powMod (.const 5) (binary_sub' (binary_two_pow.comp (hsub 2)) ha) h2r
-      fun _ => Nat.two_pow_pos _
-    have hprod := binary_mod' (binary_mul' hinv5a hstate.fst'.snd') h2r
-    have hu := binary_powMod hprod (binary_two_pow.comp (unary_sub.comp ((hsub 3).prod hi))) h2r
-      fun _ => Nat.two_pow_pos _
-    have htarget := binary_add' (binary_two_pow.comp (hsub 1)) (.const 1)
-    refine ((decide_eq' hu htarget).ite_decide (binary_add' ha (binary_two_pow.comp hi))
-      ha).of_enc_eq fun q => ?_
-    simp only [dlogFiveStep, Nat.powMod_def, Function.comp_apply]
+      (fun q : ((ℕ × ℕ) × ℕ) × ℕ => dlogFiveStep q.1.1.1 q.1.1.2 q.1.2 q.2) encQ encNat := by
+    have h2r : ComputableInPolyTime (fun q : ((ℕ × ℕ) × ℕ) × ℕ => 2 ^ q.1.1.1) encQ encNat := by
+      polytime
+    let inv5a (q : ((ℕ × ℕ) × ℕ) × ℕ) : ℕ :=
+      Nat.powMod 5 (2 ^ (q.1.1.1 - 2) - q.1.2) (2 ^ q.1.1.1)
+    have hinv5a : ComputableInPolyTime inv5a encQ encNat :=
+      (binary_powMod (.const 5)
+        (by polytime : ComputableInPolyTime (fun q : ((ℕ × ℕ) × ℕ) × ℕ =>
+          2 ^ (q.1.1.1 - 2) - q.1.2) encQ encNat)
+        h2r fun _ => Nat.two_pow_pos _).of_enc_eq fun _ => by simp only [inv5a, Nat.powMod_def]
+    let u (q : ((ℕ × ℕ) × ℕ) × ℕ) : ℕ :=
+      Nat.powMod (inv5a q * q.1.1.2 % 2 ^ q.1.1.1) (2 ^ (q.1.1.1 - 3 - q.2)) (2 ^ q.1.1.1)
+    have hu : ComputableInPolyTime u encQ encNat :=
+      (binary_powMod
+        (by polytime : ComputableInPolyTime (fun q : ((ℕ × ℕ) × ℕ) × ℕ =>
+          inv5a q * q.1.1.2 % 2 ^ q.1.1.1) encQ encNat)
+        (by polytime : ComputableInPolyTime (fun q : ((ℕ × ℕ) × ℕ) × ℕ =>
+          2 ^ (q.1.1.1 - 3 - q.2)) encQ encNat)
+        h2r fun _ => Nat.two_pow_pos _).of_enc_eq fun _ => by simp only [u, Nat.powMod_def]
+    exact ((hu.decide_eq' (by polytime)).ite_decide (by polytime) (by polytime)).of_enc_eq
+      fun _ => rfl
   exact foldlWith (encP := encProd encUnary encNat) (encA := encUnary)
     (encL := encList encUnary) (encB := encNat)
+    (par := fun p : ℕ × ℕ => (p.1, normX p)) (list := fun p : ℕ × ℕ => List.range (p.1 - 2))
     (step := fun (rx : ℕ × ℕ) (a i : ℕ) => dlogFiveStep rx.1 rx.2 a i)
-    ((fst encUnary encNat).prod hnormX)
-    (show ComputableInPolyTime (fun p : ℕ × ℕ => List.range (p.1 - 2)) _ _ by fun_prop)
+    (by polytime) (by polytime)
     (.const 0) hstep (B := fun p => (encProd encUnary encNat p).length) PolyBounded.self
     fun p j hj => by
       rw [List.length_range] at hj

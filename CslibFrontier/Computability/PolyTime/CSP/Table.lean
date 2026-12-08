@@ -77,8 +77,8 @@ theorem computableInPolyTime_tableProject :
     ComputableInPolyTime (fun p : List Bool × List ℕ => project p.1 p.2)
       (encProd (encList encBool) (encList encNat)) (encList encBool) := by
   unfold project
-  apply ComputableInPolyTime.mapWithInput (by polytime)
-  exact ComputableInPolyTime.listGetD_binary (encA := encBool) false (by polytime) (by polytime)
+  apply ComputableInPolyTime.mapWithInput (by fun_prop)
+  exact ComputableInPolyTime.listGetD_binary (encA := encBool) false (by fun_prop) (by fun_prop)
 
 /-- Counting deviations scans binary positions and uses bounded binary lookup. -/
 theorem computableInPolyTime_tableDeviations :
@@ -86,10 +86,10 @@ theorem computableInPolyTime_tableDeviations :
       deviations p.1.1 p.1.2 p.2)
       (encProd (encProd (encList encBool) (encList encBool)) (encList encNat)) encUnary := by
   unfold deviations
-  apply ComputableInPolyTime.countPWithInput (by polytime)
+  apply ComputableInPolyTime.countPWithInput (by fun_prop)
   refine ComputableInPolyTime.bne (encB := encBool) ?_ ?_
-  · exact ComputableInPolyTime.listGetD_binary (encA := encBool) false (by polytime) (by polytime)
-  · exact ComputableInPolyTime.listGetD_binary (encA := encBool) false (by polytime) (by polytime)
+  · exact ComputableInPolyTime.listGetD_binary (encA := encBool) false (by fun_prop) (by fun_prop)
+  · exact ComputableInPolyTime.listGetD_binary (encA := encBool) false (by fun_prop) (by fun_prop)
 
 /-- Validate positions without expanding their binary values into unary indices. -/
 theorem computableInPolyTime_tableValidPositions :
@@ -104,8 +104,8 @@ theorem computableInPolyTime_tableOutsidePositions :
   have hrange := ComputableInPolyTime.range.reencodeList ComputableInPolyTime.unary_to_binary
   unfold outsidePositions
   simp only [List.contains_eq_mem]
-  apply ComputableInPolyTime.filterWithInput (hrange.comp (by polytime))
-  polytime
+  apply ComputableInPolyTime.filterWithInput (hrange.comp (by fun_prop))
+  fun_prop
 
 /-- Local contraction, including malformed cases, is native polynomial-time in actual input bits. -/
 theorem computableInPolyTime_tableContract :

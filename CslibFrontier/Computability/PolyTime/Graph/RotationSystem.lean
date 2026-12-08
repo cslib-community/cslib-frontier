@@ -200,9 +200,9 @@ theorem faceTable_polyTime :
     ComputableInPolyTime (fun p : Graph × RotationCertificate => faceTable p.1 p.2)
       encGraphRotationCertificate (encList encNat) := by
   unfold faceTable encGraphRotationCertificate
-  exact ComputableInPolyTime.mapWithInput (encA := encNat) (by polytime)
-    (ComputableInPolyTime.unary_to_binary.comp
-      (ComputableInPolyTime.idxOfWithInput (by polytime) (by polytime)))
+  apply ComputableInPolyTime.mapWithInput (encA := encNat) (by fun_prop)
+  exact ComputableInPolyTime.unary_to_binary.comp
+    (ComputableInPolyTime.idxOfWithInput (by fun_prop) (by fun_prop))
 
 private theorem faceTable_polyTime_comp {α : Type} {enc : α ↪ List Bool}
     {G : α → Graph} {c : α → RotationCertificate}

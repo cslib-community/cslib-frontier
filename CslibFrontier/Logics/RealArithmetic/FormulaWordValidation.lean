@@ -319,24 +319,23 @@ theorem formulaSubtreeSizeAt_polyTime :
     ComputableInPolyTime (fun p : List Bool × ℕ => formulaSubtreeSizeAt p.1 p.2)
       (encProd encBits encNat) (encSilentOption encNat) := by
   let encTokens := encList encFormulaToken
-  have ht := formulaWordTokens_polyTime.comp (fst encBits encNat)
-  have hi := snd encBits encNat
-  have hcap := binary_min_unary' ((length_list encFormulaToken).comp ht) hi
+  have := formulaWordTokens_polyTime
+  have := inspectToken_polyTime
+  have hcap : ComputableInPolyTime (fun p : List Bool × ℕ => min (formulaWordTokens p.1).length p.2)
+      (encProd encBits encNat) encUnary :=
+    binary_min_unary' (by polytime) (snd encBits encNat)
   have hdrop : ComputableInPolyTime (fun p : List Bool × ℕ => (formulaWordTokens p.1).drop p.2)
       (encProd encBits encNat) encTokens := by
-    refine (listDropWithInput ht hcap).of_enc_eq ?_
-    rintro ⟨word, index⟩
-    apply congrArg encTokens
+    refine (listDropWithInput (list := fun p : List Bool × ℕ => formulaWordTokens p.1)
+      (by polytime) hcap).of_enc_eq fun ⟨word, index⟩ => congrArg encTokens ?_
     change (formulaWordTokens word).drop index =
       (formulaWordTokens word).drop (min (formulaWordTokens word).length index)
     rcases le_total index (formulaWordTokens word).length with h | h
     · rw [Nat.min_eq_right h]
     · rw [Nat.min_eq_left h, List.drop_length, List.drop_eq_nil_of_le h]
-  have harity := (fst encUnary encBool).comp inspectToken_polyTime
-  have hsplit := (RecursiveEncoding.splitTree_polyTime harity inspectToken_arity_le).comp hdrop
-  have hsize := unary_to_binary.comp ((length_list encFormulaToken).comp (fst encTokens encTokens))
-  exact hsplit.optionMapWithInput
-    (hsize.comp (snd (encProd encBits encNat) (encProd encTokens encTokens)))
+  exact ((RecursiveEncoding.splitTree_polyTime
+    (by polytime : ComputableInPolyTime (fun t => (inspectToken t).1) encFormulaToken encUnary)
+    inspectToken_arity_le).comp hdrop).optionMapWithInput (by polytime)
 
 /-- The immediate child indices of a connective in the prefix stream of the total formula
 view, in operand order. Leaf tokens and positions outside the stream have no children. -/

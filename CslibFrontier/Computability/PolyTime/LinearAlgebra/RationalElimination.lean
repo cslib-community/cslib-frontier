@@ -318,7 +318,7 @@ private theorem intTable_entry_poly {α : Type} {encIn : α ↪ List Bool}
     (hi : ComputableInPolyTime i encIn encUnary)
     (hj : ComputableInPolyTime j encIn encUnary) :
     ComputableInPolyTime (fun a => (T a).entry (i a) (j a)) encIn encIntBin :=
-  Cslib.computableInPolyTime_rowEntry (by polytime) hi hj
+  Cslib.computableInPolyTime_rowEntry (by fun_prop) hi hj
 
 @[local fun_prop]
 private theorem normalizedRatRow_poly {α : Type} {encIn : α ↪ List Bool}
