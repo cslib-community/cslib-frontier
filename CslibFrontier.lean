@@ -2155,7 +2155,6 @@ public import CslibFrontier.Foundations.Data.BitString.Support.Equiv
 public import CslibFrontier.Logics.Propositional.Resolution.TseitinAutomatability.RegularUB
 public import CslibFrontier.Foundations.Quantum.Algebra.TracialGNS
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Properties
-public import CslibFrontier.Crypto.Protocols.UC.Functionality.PKEConcrete
 public import CslibFrontier.Foundations.Combinatorics.HybridPrediction
 public import CslibFrontier.Algorithms.MatrixMultiplication.Strassen.Phases
 public import CslibFrontier.Computability.Circuit.Arithmetic
