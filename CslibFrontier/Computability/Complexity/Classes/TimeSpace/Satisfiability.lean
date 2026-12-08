@@ -78,6 +78,7 @@ nondeterministic time.
 * [R. J. Lipton, A. Viglas, *On the complexity of SAT*][LiptonViglas1999]
 * [D. van Melkebeek, *A Survey of Lower Bounds for Satisfiability and Related Problems*]
   [VanMelkebeek2007]
+* [R. Williams, *Inductive Time-Space Lower Bounds for SAT and Related Problems*][Williams2006]
 -/
 
 namespace Cslib.Complexity
@@ -924,8 +925,10 @@ ratio for sets of formulas.** Let `L` agree with satisfiability on formulas of w
 `p ^ 2 < p * q + q ^ 2`, that is, `p / q` below the golden ratio (this forces `q > 0`). There is
 `Q > 0` such that `L` is not decided by a deterministic multitape machine in time `O(n ^ (p / q))`
 and work space `O(n ^ (1 / Q))`, where `n` is the length of the code of the formula. This applies to
-`SAT` and to `3SAT`. On a sequential input tape it is not a frontier bound: crossing-sequence
-arguments already give `T · S = Ω(n ^ 2)` there. -/
+`SAT` and to `3SAT`. For `SAT` on a sequential input tape this is not a frontier bound:
+[Williams][Williams2006] (§1.5, footnote 1) reports `T · S = Ω(n ^ 2 / polylog n)` for it on
+multitape machines, by Santhanam's reduction from palindromes; that is neither proved here nor
+checked for `encCNF`. -/
 public theorem exists_notMem_TISP_of_mem_iff_satisfiable_of_sq_lt {L : Set (CNF ℕ)}
     (hL : ∀ φ : CNF ℕ, (∀ d ∈ φ, d.length ≤ 3) → (φ ∈ L ↔ φ.Satisfiable)) {p q : ℕ}
     (hgap : p ^ 2 < p * q + q ^ 2) :
@@ -1016,7 +1019,9 @@ multitape machines here, **for every real `c < φ` there is `d > 0` such that `S
 a deterministic multitape machine in time `O(n ^ c)` and work space `O(n ^ d)`**. The remark states
 this for machines with random access to their tapes too, and adds that `d` approaches `1` from below
 as `c` approaches `1` from above; neither is proved here. On a sequential input tape the bound is
-not a frontier bound: crossing-sequence arguments already give `T · S = Ω(n ^ 2)` there. -/
+not a frontier bound: [Williams][Williams2006] (§1.5, footnote 1) reports
+`T · S = Ω(n ^ 2 / polylog n)` for `SAT` on multitape machines, by Santhanam's reduction from
+palindromes; that is neither proved here nor checked for `encCNF`. -/
 public theorem exists_SAT_notMem_TISP_rpow_of_lt_goldenRatio {c : ℝ} (hc : c < Real.goldenRatio) :
     ∃ d : ℝ, 0 < d ∧
       SAT ∉ TISP encCNF (fun n => ⌊(n : ℝ) ^ c⌋₊) (fun n => ⌊(n : ℝ) ^ d⌋₊) := by

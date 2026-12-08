@@ -25,7 +25,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 A Boolean function `f` computable within time `O(T a)` need not be computable in linear time.
 On the instances where `T a` happens to be at most linear in the length of the encoded instance,
 however, `f` agrees with a function computable within linear time and space: run the machine for
-`f` for a linear number of steps and accept exactly when it has halted with output `[true]`.
+`f` for a linear number of steps and accept exactly when the output written by then is `[true]`.
+On those instances the machine has halted by then.
 
 The cut-off run is the linear saved-coin replay of the deterministic machine
 (`Turing.MultiTapePTM.computableInDegree_runClosedCoins`), fed a clock of `A * (n + 1)` coins for
@@ -74,7 +75,9 @@ private theorem clockWord (A : ℕ) :
 computable within time `O(T a)` agrees, on the codes of the instances where `T a` is at most `K`
 times the encoded length plus `K`, with a function of words computable within linear time and
 space. The latter runs the same machine for a linear number of steps, by replay from a clock of
-that many coins, and accepts when it has halted with output `[true]`. -/
+that many coins, and accepts when the output written by then is `[true]`; it does not test whether
+the machine has halted. On the codes of those instances it has, so the value is that of `f`. On any
+other word the value is still that of the cut-off run, about which nothing is claimed. -/
 theorem ComputableInO.exists_linear_words_eq_of_time_le {α : Type} {enc : α ↪ List Bool}
     {f : α → Bool} {T S : α → ℕ} (hf : ComputableInO f enc encBool T S) (K : ℕ) :
     ∃ g : List Bool → Bool,

@@ -60,9 +60,8 @@ simulation and gets `√(t (n + s))` up to a logarithm, the textbook `√(t s)` 
   described by an oracle, with an explicit cost bound.
 * `Cslib.Complexity.mem_SigmaTwoTIME_succ_pow_of_virtualRun`: the same with polynomial bounds on
   the input length, the time, the space and the cost of a symbol.
-* `Cslib.Complexity.mem_TISP_of_virtualRun`: the deterministic run on such an input, in time and
-  space that pay for the parameter, a counter of the steps and the configurations.
-* `Cslib.Complexity.mem_TISP_succ_pow_of_virtualRun`: the same with polynomial bounds.
+* `Cslib.Complexity.mem_TISP_succ_pow_of_virtualRun`: the deterministic run on such an input, with
+  polynomial bounds.
 
 ## References
 
@@ -570,7 +569,7 @@ parameter `P a`, faithful on the positions the input head reaches and within the
 the word `w a` write in binary a number of steps that is at least `T a`. Then `{a | g a}` is in
 `TISP(t, s)` for all `t` and `s` that pay for the parameter, for the word and for that number of
 steps, each of which copies a configuration of `O(S + log |ι a|)` bits and queries the oracle. -/
-theorem mem_TISP_of_virtualRun {π : Type} [Inhabited π] {eP : π ↪ List Bool} {k : ℕ}
+private theorem mem_TISP_of_virtualRun {π : Type} [Inhabited π] {eP : π ↪ List Bool} {k : ℕ}
     {State : Type} [Finite State] {M : MultiTapeTM k Bool State} {ι : α → List Bool}
     {g : α → Bool} {T S : α → ℕ} (hM : ∀ a, M.ComputesInTimeAndSpace (ι a) [g a] (T a) (S a))
     {P : α → π} {TP SP : α → ℕ} (hP : ComputableInO P enc eP TP SP)
@@ -760,10 +759,7 @@ theorem mem_TISP_succ_pow_of_virtualRun : ∃ c : ℕ, ∀ {k : ℕ} {State : Ty
   · -- the counter writes enough steps
     intro x
     set n := x.length with hn
-    have h1 : ofBits (List.replicate (u * (n + 1).size + s₁) true) + 1 =
-        2 ^ (u * (n + 1).size + s₁) := by
-      rw [ofBits_eq_lsbValue]
-      exact Cslib.BitString.lsbValue_replicate_true _
+    have h1 := ofBits_replicate_true (u * (n + 1).size + s₁)
     have h2 := (polynomialPaddingPower_bounds u n).1
     have h3 : Kt + 1 ≤ 2 ^ s₁ := Nat.lt_size_self Kt
     have h4 : (n + 1) ^ u * (Kt + 1) ≤ 2 ^ (u * (n + 1).size + s₁) := by
@@ -786,10 +782,8 @@ theorem mem_TISP_succ_pow_of_virtualRun : ∃ c : ℕ, ∀ {k : ℕ} {State : Ty
       rw [pow_one] at h1
       omega
     have hsteps : ofBits (List.replicate (u * X.size + s₁) true) + 1 ≤ A * X ^ u := by
-      have h1 : ofBits (List.replicate (u * X.size + s₁) true) + 1 = 2 ^ (u * X.size + s₁) := by
-        rw [ofBits_eq_lsbValue]
-        exact Cslib.BitString.lsbValue_replicate_true _
-      rw [h1, pow_add, hA, Nat.mul_assoc, Nat.mul_comm (2 ^ s₁), ← Nat.mul_assoc]
+      rw [ofBits_replicate_true, pow_add, hA, Nat.mul_assoc, Nat.mul_comm (2 ^ s₁),
+        ← Nat.mul_assoc]
       exact Nat.mul_le_mul_right _ (polynomialPaddingPower_bounds u n).2
     have hVx : n + n + S x + G * X ^ D + ((ι x).length.size + 1) ^ 2 +
         (u * X.size + s₁ + 1) ^ 2 ≤ Kv * X ^ (v + D) := hV x

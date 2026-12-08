@@ -26,7 +26,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.BitLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Input
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
-import CslibFrontier.Foundations.Data.BitString.Counter
+import CslibFrontier.Foundations.Data.Nat.CeilDiv
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.EncLen
 
@@ -324,8 +324,7 @@ private def blockStep (d : Desc) (e : ℕ) (x : SimParam × (SCfg × List ℕ)) 
 private lemma blockLen_bounds {e : ℕ} (he : 0 < e) (p : SimParam) :
     p.bound ^ e ≤ blockLen e p ∧ blockLen e p + 1 ≤ 2 ^ e * (p.bound + 1) ^ e := by
   have h : blockLen e p + 1 = (2 ^ (p.bound + 1).size) ^ e := by
-    rw [← pow_mul, Nat.mul_comm _ e, blockLen, ofBits_eq_lsbValue]
-    exact Cslib.BitString.lsbValue_replicate_true _
+    rw [← pow_mul, Nat.mul_comm _ e, blockLen, ofBits_replicate_true]
   have hlow : p.bound + 2 ≤ 2 ^ (p.bound + 1).size := Nat.lt_size_self (p.bound + 1)
   have hhigh : 2 ^ (p.bound + 1).size ≤ 2 * (p.bound + 1) := by
     have := (polynomialPaddingPower_bounds 1 p.bound).2
@@ -851,10 +850,10 @@ private theorem Simulation.step {K : ℕ}
     {t' : ℕ → ℕ} {p q C : ℕ} (hq : 0 < q) (hqp : q ≤ p) (ht' : ∀ m, t' m ^ q ≤ C * (m + 1) ^ p)
     (hN : NTIME encBits id ⊆ DTIME encBits t') {x y N₁ : ℕ} (hx : 0 < x) (hy : 0 < y)
     (hN₁ : K + 2 ≤ N₁) (h : Simulation x y) :
-    Simulation (N₁ * (x + y) - K - 1) ((N₁ * y * p + q - 1) / q) := by
+    Simulation (N₁ * (x + y) - K - 1) ((N₁ * y * p) ⌈/⌉ q) := by
   intro N hN0 α enc A hA
   set x' := N₁ * (x + y) - K - 1 with hx'
-  set y' := (N₁ * y * p + q - 1) / q with hy'
+  set y' := (N₁ * y * p) ⌈/⌉ q with hy'
   set e := N₁ * x - K with he
   have hKx : K + 2 ≤ N₁ * x := hN₁.trans (Nat.le_mul_of_pos_right _ hx)
   have hNy : 2 ≤ N₁ * y := (show 2 ≤ N₁ by omega).trans (Nat.le_mul_of_pos_right _ hy)
@@ -863,15 +862,9 @@ private theorem Simulation.step {K : ℕ}
   have hx'e : x' = e + (N₁ * y - 1) := by
     have : N₁ * (x + y) = N₁ * x + N₁ * y := Nat.mul_add _ _ _
     omega
-  have hy'q : N₁ * y * p ≤ y' * q := by
-    have h1 := Nat.div_add_mod (N₁ * y * p + q - 1) q
-    have h2 := Nat.mod_lt (N₁ * y * p + q - 1) hq
-    rw [← hy', Nat.mul_comm] at h1
-    omega
-  have hyy' : N₁ * y ≤ y' := by
-    refine (Nat.le_div_iff_mul_le hq).2 ?_
-    have := Nat.mul_le_mul_left (N₁ * y) hqp
-    omega
+  have hy'q : N₁ * y * p ≤ y' * q := Nat.le_ceilDiv_mul hq
+  have hyy' : N₁ * y ≤ y' :=
+    Nat.le_of_mul_le_mul_right ((Nat.mul_le_mul_left (N₁ * y) hqp).trans hy'q) hq
   -- the machine for `A`
   obtain ⟨c, ⟨k, State, hfin, M, hM⟩, -⟩ := mem_TISP_iff_computableInO.mp hA
   have : Fintype State := Fintype.ofFinite State
@@ -982,8 +975,8 @@ Fortnow and van Melkebeek's induction ([van Melkebeek, Lemma 4.1][VanMelkebeek20
 survey states for machines with random access, subpolynomial space and the hypothesis that
 nondeterministic linear time is in co-nondeterministic time `n ^ c`: here the machines are
 multitape machines, the space is polynomial and the hypothesis is deterministic. On a sequential
-input tape its consequence for satisfiability is not a frontier bound: crossing-sequence arguments
-already give `T · S = Ω(n ^ 2)` there. -/
+input tape its consequence for satisfiability is not a frontier bound; see
+`Cslib.Complexity.exists_SAT_notMem_TISP_rpow_of_lt_goldenRatio`. -/
 theorem exists_TISP_succ_pow_subset_NTIME_succ_pow {p q : ℕ} (hgap : p ^ 2 < p * q + q ^ 2) :
     ∃ x y : ℕ, 0 < x ∧ 0 < y ∧ y * p < x * q ∧
       ∀ {t' : ℕ → ℕ} {C : ℕ}, (∀ m, t' m ^ q ≤ C * (m + 1) ^ p) →
@@ -1020,14 +1013,13 @@ theorem exists_TISP_succ_pow_subset_NTIME_succ_pow {p q : ℕ} (hgap : p ^ 2 < p
       have hx' : 0 < N₁ * (x + y) - K - 1 := by
         have : N₁ * (x + y) = N₁ * x + N₁ * y := Nat.mul_add _ _ _
         omega
-      have h1 := Nat.div_add_mod (N₁ * y * p + q - 1) q
-      have h2 := Nat.mod_lt (N₁ * y * p + q - 1) hq
-      have h3 : N₁ * y ≤ N₁ * y * p := Nat.le_mul_of_pos_right _ hp
-      have hy' : 0 < (N₁ * y * p + q - 1) / q := Nat.div_pos (by omega) hq
+      have hy' : 0 < (N₁ * y * p) ⌈/⌉ q :=
+        Nat.pos_of_mul_pos_right
+          ((Nat.mul_pos (show 0 < N₁ * y by omega) hp).trans_le (Nat.le_ceilDiv_mul hq))
       refine ⟨_, _, hx', hy', fun ht' hN => Simulation.step hK hq hqp ht' hN hx hy
         (by omega) (hsim ht' hN), Or.inr ?_⟩
       exact exists_ratio_step hq hqp hgap hx (Nat.le_of_not_lt hlt) (by rw [hN₁, hG])
-        (by omega) h
+        ((Nat.mul_comm _ _).trans_le (Nat.ceilDiv_mul_lt hq).le) h
   obtain ⟨x, y, hx, hy, hsim, h | h⟩ := key G
   · refine ⟨x, y, hx, hy, h, fun ht' hN N α enc => ?_⟩
     rcases Nat.eq_zero_or_pos N with rfl | hN0
