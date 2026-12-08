@@ -59,18 +59,17 @@ the Kolmogorov product measure `randomOracleMeasure := Measure.infinitePi (fun _
 2. **Block resampling bound:** for a fixed candidate machine and `n`, both the `bennettGillQuery`
    words (`|q| ≤ 5 * n + 2`) and all queries of the candidate lie inside a finite set
    `I = BitString.shortWords M`, and `Measure.infinitePi_map_restrict` turns events about those
-   words into uniform counting on `I → Bool`. Let `G` be the partial oracles on which the candidate
-   is right on every `z ∈ {0, 1}^{3n}`, and `T` its number of requests. For `f ∈ G`, overwriting
-   the block of a seed `y` with `z` can only stay in `G` if `z` is already a value of `f` or one
-   fixed run of the candidate on `z` requests a word of that block. So at most
+   words into uniform counting on `I → Bool`. The candidate verifies the complement of the language
+   (a `co-NP^R` candidate). Let `G` be the partial oracles on which it is right on every
+   `z ∈ {0, 1}^{3n}`, and `T` its number of requests. For `f ∈ G`, overwriting the block of a seed
+   `y` with `z` can only stay in `G` if `z` is already a value of `f` or one fixed run of the
+   candidate on `z` requests a word of that block: if `z` is not a value, take a run with an
+   accepted certificate, which would stay accepted although `z` has become a value. So at most
    `2 ^ (2 * n) + 2 ^ (3 * n) * T` pairs `(y, z)` stay in `G`, and Cauchy–Schwarz bounds the
    fraction of `G` by `1 / 2 ^ (2 * n) + T / 2 ^ n`, which tends to `0` along `n = 2 * k`.
-3. **The two candidates:** for `P^R` the fixed run is the candidate's run on `z`; if it accepts,
-   `z` is already a value. For `co-NP^R` the candidate verifies the complement: if `z` is not a
-   value of `f`, the fixed run is a run with an accepted certificate, and missing the block would
-   leave that certificate accepted although `z` has become a value.
-4. **Almost-sure separation:** each candidate's global correctness event is null, and there are
-   countably many candidates (finite-control machines, clocks and certificate polynomials).
+3. **Almost-sure separation:** each candidate's global correctness event is null, and there are
+   countably many candidates (finite-control machines, clocks and certificate polynomials). So the
+   language is almost surely outside `co-NP^R`, hence outside `P^R`, which lies inside `co-NP^R`.
 
 ## Main definitions
 
@@ -682,80 +681,6 @@ private theorem mem_bennettGillLanguage_oracleFin_restrict_iff {n M : ℕ} (hM :
     exact ⟨fun ⟨_, h⟩ => h, fun h => ⟨hqI, h⟩⟩
   exact Iff.of_eq (congrArg ((List.ofFn u)[i] = ·) hdec_eq)
 
-/-! ### Deterministic candidates -/
-
-open Classical in
-/-- Partial oracles `f : I → Bool` on which `cand` decides `bennettGillLanguage` on all
-`3 * n`-bit inputs. -/
-private noncomputable def badFin (cand : Candidate) (n : ℕ) :
-    Finset ((BitString.shortWords (max (5 * n + 2) (cand.clock (3 * n)))) → Bool) :=
-  univ.filter fun f =>
-    ∀ u : BitString (3 * n),
-      OracleComp.interpret (m := Id) (languageOracle (oracleFin f))
-        (cand.acceptOn (List.ofFn u)) =
-      decide (List.ofFn u ∈ bennettGillLanguage (oracleFin f))
-
-open Classical in
-/-- The block resampling bound for `badFin cand n`: for `f` in it, overwriting block `y` with `z`
-stays in it only if `z` is already a value of `f` or the run on `z` requests a word of block `y`. -/
-private theorem card_badFin_bound (cand : Candidate) (n : ℕ) :
-    (badFin cand n).card * 2 ^ (4 * n) ≤
-      2 ^ (BitString.shortWords (max (5 * n + 2) (cand.clock (3 * n)))).card *
-        (2 ^ (2 * n) + 2 ^ (3 * n) * cand.clock (3 * n)) := by
-  have hM : 5 * n + 2 ≤ max (5 * n + 2) (cand.clock (3 * n)) := le_max_left _ _
-  refine card_mul_two_pow_le hM _ fun f hf => ?_
-  refine sum_card_setBlock_le hM f _ (fun z => (OracleComp.queriesWith
-    (languageOracle (oracleFin f)) (cand.acceptOn (List.ofFn z))).map Prod.snd)
-    (fun z => by
-      rw [List.length_map]
-      simpa only [List.length_ofFn] using
-        cand.length_queriesWith_acceptOn_le (List.ofFn z) (oracleFin f))
-    fun y z hyz => ?_
-  by_cases hrun : OracleComp.interpret (m := Id) (languageOracle (oracleFin f))
-      (cand.acceptOn (List.ofFn z)) = true
-  · left
-    have hf_spec := (mem_filter.mp hf).2 z
-    rwa [hrun, eq_comm, decide_eq_true_eq, mem_bennettGillLanguage_oracleFin_iff hM] at hf_spec
-  · right
-    by_contra hmiss
-    have hz_in : List.ofFn z ∈ bennettGillLanguage (oracleFin (bgSetBlock hM y z f)) :=
-      (mem_bennettGillLanguage_oracleFin_iff hM _ _).mpr ⟨y, bgValOf_setBlock hM y z f⟩
-    have hg_spec := (mem_filter.mp hyz).2 z
-    rw [decide_eq_true hz_in, interpret_oracleFin_setBlock hM y z f _ hmiss] at hg_spec
-    exact hrun hg_spec
-
-open Classical in
-/-- Global correctness on all lengths `3 * n` (`n ≥ 1`) implies membership in the finite cylinder
-event `badFin cand n`. -/
-private theorem agreeAll_subset_badFin (cand : Candidate) {n : ℕ} (hn1 : 1 ≤ n) :
-    {ω : OracleSpace | ∀ m ≥ 1, ∀ u : BitString (3 * m),
-      OracleComp.interpret (m := Id) (languageOracle (oracleOf ω))
-        (cand.acceptOn (List.ofFn u)) =
-      decide (List.ofFn u ∈ bennettGillLanguage (oracleOf ω))} ⊆
-      (BitString.shortWords (max (5 * n + 2) (cand.clock (3 * n)))).restrict ⁻¹'
-        (↑(badFin cand n) : Set _) := by
-  intro ω hω
-  simp only [Set.mem_preimage, Finset.mem_coe, badFin, mem_filter, mem_univ, true_and]
-  intro u
-  rw [interpret_oracleFin_restrict ω (cand.acceptOn (List.ofFn u)) fun q hq => ?_, hω n hn1 u]
-  · exact decide_eq_decide.mpr
-      (mem_bennettGillLanguage_oracleFin_restrict_iff (le_max_left _ _) ω u).symm
-  · refine le_trans ?_ (le_max_right _ _)
-    simpa only [List.length_ofFn] using
-      cand.length_le_of_mem_queriesWith_acceptOn (List.ofFn u) _ q hq
-
-open Classical in
-/-- Each candidate `P` machine agrees with `bennettGillLanguage (oracleOf ω)` on all lengths `3 * n`
-for at most a null set of random oracles `ω`. -/
-private theorem measure_agreeAll_eq_zero (cand : Candidate) :
-    randomOracleMeasure {ω : OracleSpace | ∀ n ≥ 1, ∀ u : BitString (3 * n),
-      OracleComp.interpret (m := Id) (languageOracle (oracleOf ω))
-        (cand.acceptOn (List.ofFn u)) =
-      decide (List.ofFn u ∈ bennettGillLanguage (oracleOf ω))} = 0 :=
-  measure_eq_zero_of_forall_card_le (T := fun n => cand.clock (3 * n))
-    (by unfold BakerGillSolovay.Candidate.clock; fun_prop) fun n hn =>
-    ⟨_, badFin cand n, agreeAll_subset_badFin cand hn, card_badFin_bound cand n⟩
-
 /-! ### Verifier candidates -/
 
 /-- Some certificate of length `p |z|` makes `cand` accept the pair of `z` and the certificate. -/
@@ -853,30 +778,6 @@ private theorem measure_coAgreeAll_eq_zero (i : Candidate × Polynomial ℕ) :
 
 end BennettGillBound
 
-open Classical BennettGillBound BakerGillSolovay in
-/-- **Bennett–Gill lower bound** [BennettGill1981]: almost surely under `randomOracleMeasure`,
-`bennettGillLanguage (oracleOf ω)` does not belong to `P` relative to `oracleOf ω`. -/
-theorem ae_bennettGillLanguage_notMem_PWithOracle :
-    ∀ᵐ ω ∂randomOracleMeasure,
-      bennettGillLanguage (oracleOf ω) ∉ PWithOracle (oracleOf ω) encBits := by
-  let AgreeAll (cand : Candidate) : Set OracleSpace :=
-    {ω : OracleSpace | ∀ n ≥ 1, ∀ u : BitString (3 * n),
-      OracleComp.interpret (m := Id) (languageOracle (oracleOf ω))
-        (cand.acceptOn (List.ofFn u)) =
-      decide (List.ofFn u ∈ bennettGillLanguage (oracleOf ω))}
-  have hunion_null : randomOracleMeasure (⋃ cand : Candidate, AgreeAll cand) = 0 :=
-    MeasureTheory.measure_iUnion_null measure_agreeAll_eq_zero
-  rw [MeasureTheory.ae_iff]
-  refine MeasureTheory.measure_mono_null (fun ω hω => ?_) hunion_null
-  simp only [Set.mem_ofPred_eq, not_not] at hω
-  obtain ⟨f, hfdec, hf⟩ := hω
-  obtain ⟨cand, hcand⟩ := Candidate.exists_interpret_acceptOn_eq hfdec
-  refine Set.mem_iUnion.mpr ⟨cand, fun n _ u => ?_⟩
-  have hout := hcand (List.ofFn u)
-  simp only [encBits, Function.Embedding.refl_apply] at hout
-  rw [hout, Bool.eq_iff_iff, decide_eq_true_iff]
-  exact (hf (List.ofFn u)).symm
-
 open BennettGillBound BakerGillSolovay in
 /-- **Bennett–Gill `coNP` lower bound** [BennettGill1981]: almost surely under
 `randomOracleMeasure`, `bennettGillLanguage (oracleOf ω)` does not belong to `coNP` relative to
@@ -895,6 +796,15 @@ theorem ae_bennettGillLanguage_notMem_coNPWithOracle :
   simp only [Set.mem_compl_iff, encBits, Function.Embedding.refl_apply] at hspec
   refine Iff.trans (exists_congr fun w => and_congr_right fun _ => ?_) hspec.symm
   rw [hcand (List.ofFn u, w)]
+
+/-- **Bennett–Gill lower bound** [BennettGill1981]: almost surely under `randomOracleMeasure`,
+`bennettGillLanguage (oracleOf ω)` does not belong to `P` relative to `oracleOf ω`, as `P` lies
+inside `coNP` relative to every oracle. -/
+theorem ae_bennettGillLanguage_notMem_PWithOracle :
+    ∀ᵐ ω ∂randomOracleMeasure,
+      bennettGillLanguage (oracleOf ω) ∉ PWithOracle (oracleOf ω) encBits := by
+  filter_upwards [ae_bennettGillLanguage_notMem_coNPWithOracle] with ω hnot hP
+  exact hnot (PWithOracle_subset_coNPWithOracle (oracleOf ω) encBits hP)
 
 /-- **The `P^R ⊂ NP^R` half of Bennett–Gill, Theorem 1** [BennettGill1981]: relative to a uniformly
 random oracle `ω`, `P^(oracleOf ω) ⊂ NP^(oracleOf ω)` almost surely. -/
