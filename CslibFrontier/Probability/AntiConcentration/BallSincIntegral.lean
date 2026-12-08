@@ -352,205 +352,156 @@ public theorem integral_sinc_sq : (1 / Real.pi) * ∫ t : ℝ, (Real.sinc t) ^ 2
 
 /-! ### Part 2: Elementary Sharp Bound for `p ≥ 3` -/
 
+private theorem nonpos_of_deriv_nonpos_Icc {b : ℝ} {f f' : ℝ → ℝ}
+    (hf : ∀ x ∈ Set.Ioo (0 : ℝ) b, HasDerivAt f (f' x) x)
+    (hcont : ContinuousOn f (Set.Icc 0 b)) (h0 : f 0 ≤ 0)
+    (h' : ∀ x ∈ Set.Ioo (0 : ℝ) b, f' x ≤ 0) {x : ℝ} (hx : x ∈ Set.Icc 0 b) : f x ≤ 0 := by
+  have hanti : AntitoneOn f (Set.Icc 0 b) :=
+    antitoneOn_of_deriv_nonpos (convex_Icc 0 b) hcont
+      (fun t ht => by
+        rw [interior_Icc] at ht
+        exact (hf t ht).differentiableAt.differentiableWithinAt)
+      fun t ht => by
+        rw [interior_Icc] at ht
+        rw [(hf t ht).deriv]
+        exact h' t ht
+  exact (hanti ⟨le_rfl, hx.1.trans hx.2⟩ hx hx.1).trans h0
+
 private theorem auxR_nonpos {t : ℝ} (ht0 : 0 ≤ t) (htpi : t ≤ Real.pi) :
     7 * t * Real.cos t - (7 + t ^ 2) * Real.sin t ≤ 0 := by
   by_cases hhalf : t ≤ Real.pi / 2
-  · set R : ℝ → ℝ := fun x => 7 * x * Real.cos x - (7 + x ^ 2) * Real.sin x
-    have hderiv : ∀ x : ℝ, HasDerivAt R (-x * (x * Real.cos x + 9 * Real.sin x)) x := by
-      intro x
-      have h1 : HasDerivAt (fun y : ℝ => 7 * y) 7 x := by
-        simpa using (hasDerivAt_id x).const_mul (7 : ℝ)
+  · have hderiv : ∀ x : ℝ, HasDerivAt (fun y : ℝ => 7 * y * Real.cos y - (7 + y ^ 2) * Real.sin y)
+        (-x * (x * Real.cos x + 9 * Real.sin x)) x := fun x => by
+      have h1 : HasDerivAt (fun y : ℝ => 7 * y) 7 x :=
+        ((hasDerivAt_id x).const_mul (7 : ℝ)).congr_deriv (by ring)
       have h2 : HasDerivAt (fun y : ℝ => 7 + y ^ 2) (2 * x) x :=
         ((hasDerivAt_const x (7 : ℝ)).add (hasDerivAt_pow 2 x)).congr_deriv (by ring)
-      have h3 := (h1.mul (Real.hasDerivAt_cos x)).sub (h2.mul (Real.hasDerivAt_sin x))
-      convert h3 using 1
-      ring
-    have hanti : AntitoneOn R (Set.Icc 0 (Real.pi / 2)) := by
-      refine antitoneOn_of_deriv_nonpos (convex_Icc 0 (Real.pi / 2))
-        (fun x _ => (hderiv x).continuousAt.continuousWithinAt)
-        (fun x _ => (hderiv x).differentiableAt.differentiableWithinAt) ?_
-      intro x hx
-      rw [interior_Icc] at hx
-      rcases hx with ⟨hx0, hxpi2⟩
-      rw [(hderiv x).deriv]
-      have hcos : 0 ≤ Real.cos x := Real.cos_nonneg_of_mem_Icc ⟨by linarith, hxpi2.le⟩
-      have hsin : 0 ≤ Real.sin x := Real.sin_nonneg_of_nonneg_of_le_pi hx0.le (by linarith)
-      have hinner : 0 ≤ x * Real.cos x + 9 * Real.sin x := by nlinarith
-      nlinarith
-    have hle := hanti ⟨le_rfl, by positivity⟩ ⟨ht0, hhalf⟩ ht0
-    simpa [R] using hle
+      exact ((h1.mul (Real.hasDerivAt_cos x)).sub (h2.mul (Real.hasDerivAt_sin x))).congr_deriv
+        (by ring)
+    exact nonpos_of_deriv_nonpos_Icc (fun x _ => hderiv x)
+      (fun x _ => (hderiv x).continuousAt.continuousWithinAt) (by simp)
+      (fun x ⟨hx0, hxpi2⟩ => by
+        have hcos : 0 ≤ Real.cos x := Real.cos_nonneg_of_mem_Icc ⟨by linarith, hxpi2.le⟩
+        have hsin : 0 ≤ Real.sin x := Real.sin_nonneg_of_nonneg_of_le_pi hx0.le (by linarith)
+        nlinarith [mul_nonneg hx0.le hcos])
+      ⟨ht0, hhalf⟩
   · push Not at hhalf
     have hcos : Real.cos t ≤ 0 := by
       have hsin : 0 ≤ Real.sin (t - Real.pi / 2) :=
         Real.sin_nonneg_of_nonneg_of_le_pi (by linarith) (by linarith)
       have heq : Real.cos t = -Real.sin (t - Real.pi / 2) := by
-        have h1 : t = (t - Real.pi / 2) + Real.pi / 2 := by ring
-        conv_lhs => rw [h1, Real.cos_add_pi_div_two]
+        conv_lhs => rw [show t = (t - Real.pi / 2) + Real.pi / 2 by ring, Real.cos_add_pi_div_two]
       linarith
     have hsin : 0 ≤ Real.sin t := Real.sin_nonneg_of_nonneg_of_le_pi ht0 htpi
     nlinarith [sq_nonneg t]
 
 private theorem auxQ_nonpos {t : ℝ} (ht0 : 0 ≤ t) (htpi : t ≤ Real.pi) :
     (15 * t + t ^ 3) * Real.cos t + (-15 + 4 * t ^ 2) * Real.sin t ≤ 0 := by
-  set Q : ℝ → ℝ := fun x => (15 * x + x ^ 3) * Real.cos x + (-15 + 4 * x ^ 2) * Real.sin x
   have hderiv : ∀ x : ℝ,
-      HasDerivAt Q (x * (7 * x * Real.cos x - (7 + x ^ 2) * Real.sin x)) x := by
-    intro x
-    have h1 : HasDerivAt (fun y : ℝ => 15 * y + y ^ 3) (15 + 3 * x ^ 2) x := by
-      have ha : HasDerivAt (fun y : ℝ => 15 * y) 15 x := by
-        simpa using (hasDerivAt_id x).const_mul (15 : ℝ)
-      have hb : HasDerivAt (fun y : ℝ => y ^ 3) (3 * x ^ 2) x := by
-        simpa using hasDerivAt_pow 3 x
-      exact ha.add hb
-    have h2 : HasDerivAt (fun y : ℝ => -15 + 4 * y ^ 2) (8 * x) x := by
-      have hb : HasDerivAt (fun y : ℝ => 4 * y ^ 2) (4 * (2 * x ^ 1)) x :=
-        (hasDerivAt_pow 2 x).const_mul 4
-      convert (hasDerivAt_const x (-15 : ℝ)).add hb using 1
-      ring
-    have h3 := (h1.mul (Real.hasDerivAt_cos x)).add (h2.mul (Real.hasDerivAt_sin x))
-    convert h3 using 1
-    ring
-  have hanti : AntitoneOn Q (Set.Icc 0 Real.pi) := by
-    refine antitoneOn_of_deriv_nonpos (convex_Icc 0 Real.pi)
-      (fun x _ => (hderiv x).continuousAt.continuousWithinAt)
-      (fun x _ => (hderiv x).differentiableAt.differentiableWithinAt) ?_
-    intro x hx
-    rw [interior_Icc] at hx
-    rcases hx with ⟨hx0, hxpi⟩
-    rw [(hderiv x).deriv]
-    exact mul_nonpos_of_nonneg_of_nonpos hx0.le (auxR_nonpos hx0.le hxpi.le)
-  have hle := hanti ⟨le_rfl, Real.pi_pos.le⟩ ⟨ht0, htpi⟩ ht0
-  simpa [Q] using hle
+      HasDerivAt (fun y : ℝ => (15 * y + y ^ 3) * Real.cos y + (-15 + 4 * y ^ 2) * Real.sin y)
+        (x * (7 * x * Real.cos x - (7 + x ^ 2) * Real.sin x)) x := fun x => by
+    have h1 : HasDerivAt (fun y : ℝ => 15 * y + y ^ 3) (15 + 3 * x ^ 2) x :=
+      (((hasDerivAt_id x).const_mul (15 : ℝ)).add (hasDerivAt_pow 3 x)).congr_deriv (by ring)
+    have h2 : HasDerivAt (fun y : ℝ => -15 + 4 * y ^ 2) (8 * x) x :=
+      ((hasDerivAt_const x (-15 : ℝ)).add ((hasDerivAt_pow 2 x).const_mul 4)).congr_deriv (by ring)
+    exact ((h1.mul (Real.hasDerivAt_cos x)).add (h2.mul (Real.hasDerivAt_sin x))).congr_deriv
+      (by ring)
+  exact nonpos_of_deriv_nonpos_Icc (fun x _ => hderiv x)
+    (fun x _ => (hderiv x).continuousAt.continuousWithinAt) (by simp)
+    (fun x ⟨hx0, hxpi⟩ => mul_nonpos_of_nonneg_of_nonpos hx0.le (auxR_nonpos hx0.le hxpi.le))
+    ⟨ht0, htpi⟩
 
 private theorem auxP_nonpos {t : ℝ} (ht0 : 0 ≤ t) (htpi : t ≤ Real.pi) :
     t * Real.cos t + (-1 + t ^ 2 / 3 + t ^ 4 / 45) * Real.sin t ≤ 0 := by
-  set P : ℝ → ℝ := fun x => x * Real.cos x + (-1 + x ^ 2 / 3 + x ^ 4 / 45) * Real.sin x
   have hderiv : ∀ x : ℝ,
-      HasDerivAt P ((x / 45) * ((15 * x + x ^ 3) * Real.cos x +
-        (-15 + 4 * x ^ 2) * Real.sin x)) x := by
-    intro x
-    have h1 : HasDerivAt (fun y : ℝ => -1 + y ^ 2 / 3 + y ^ 4 / 45)
-        (2 * x / 3 + 4 * x ^ 3 / 45) x := by
-      have ha : HasDerivAt (fun y : ℝ => y ^ 2 / 3) (2 * x / 3) x := by
-        simpa using (hasDerivAt_pow 2 x).div_const 3
-      have hb : HasDerivAt (fun y : ℝ => y ^ 4 / 45) (4 * x ^ 3 / 45) x := by
-        simpa using (hasDerivAt_pow 4 x).div_const 45
-      exact (((hasDerivAt_const x (-1 : ℝ)).add ha).add hb).congr_deriv (by ring)
-    have h2 := ((hasDerivAt_id x).mul (Real.hasDerivAt_cos x)).add (h1.mul (Real.hasDerivAt_sin x))
-    exact h2.congr_deriv (by simp only [id_eq]; ring)
-  have hanti : AntitoneOn P (Set.Icc 0 Real.pi) := by
-    refine antitoneOn_of_deriv_nonpos (convex_Icc 0 Real.pi)
-      (fun x _ => (hderiv x).continuousAt.continuousWithinAt)
-      (fun x _ => (hderiv x).differentiableAt.differentiableWithinAt) ?_
-    intro x hx
-    rw [interior_Icc] at hx
-    rcases hx with ⟨hx0, hxpi⟩
-    rw [(hderiv x).deriv]
-    exact mul_nonpos_of_nonneg_of_nonpos (div_nonneg hx0.le (by norm_num))
-      (auxQ_nonpos hx0.le hxpi.le)
-  have hle := hanti ⟨le_rfl, Real.pi_pos.le⟩ ⟨ht0, htpi⟩ ht0
-  simpa [P] using hle
+      HasDerivAt (fun y : ℝ => y * Real.cos y + (-1 + y ^ 2 / 3 + y ^ 4 / 45) * Real.sin y)
+        ((x / 45) * ((15 * x + x ^ 3) * Real.cos x + (-15 + 4 * x ^ 2) * Real.sin x)) x :=
+    fun x => by
+      have h1 : HasDerivAt (fun y : ℝ => -1 + y ^ 2 / 3 + y ^ 4 / 45)
+          (2 * x / 3 + 4 * x ^ 3 / 45) x :=
+        (((hasDerivAt_const x (-1 : ℝ)).add ((hasDerivAt_pow 2 x).div_const 3)).add
+          ((hasDerivAt_pow 4 x).div_const 45)).congr_deriv (by ring)
+      exact (((hasDerivAt_id x).mul (Real.hasDerivAt_cos x)).add
+        (h1.mul (Real.hasDerivAt_sin x))).congr_deriv (by simp only [id_eq]; ring)
+  exact nonpos_of_deriv_nonpos_Icc (fun x _ => hderiv x)
+    (fun x _ => (hderiv x).continuousAt.continuousWithinAt) (by simp)
+    (fun x ⟨hx0, hxpi⟩ =>
+      mul_nonpos_of_nonneg_of_nonpos (div_nonneg hx0.le (by norm_num)) (auxQ_nonpos hx0.le hxpi.le))
+    ⟨ht0, htpi⟩
 
 /-- Elementary sharp bound on `[0, π]`:
 `Real.sinc t ≤ Real.exp (-(t ^ 2) / 6 - (t ^ 4) / 180)`. -/
 private theorem sinc_le_exp_neg_sq_div_six_sub_pow_four (t : ℝ)
     (ht : t ∈ Set.Icc (0 : ℝ) Real.pi) :
     Real.sinc t ≤ Real.exp (-(t ^ 2) / 6 - (t ^ 4) / 180) := by
-  set H : ℝ → ℝ := fun x => Real.sinc x * Real.exp (x ^ 2 / 6 + x ^ 4 / 180)
+  set H : ℝ → ℝ := fun x => Real.sinc x * Real.exp (x ^ 2 / 6 + x ^ 4 / 180) - 1
   have hcont : Continuous H :=
-    Real.continuous_sinc.mul (Real.continuous_exp.comp (by fun_prop))
+    (Real.continuous_sinc.mul (Real.continuous_exp.comp (by fun_prop))).sub continuous_const
   have hderiv : ∀ x ∈ Set.Ioo (0 : ℝ) Real.pi,
       HasDerivAt H (Real.exp (x ^ 2 / 6 + x ^ 4 / 180) / x ^ 2 *
         (x * Real.cos x + (-1 + x ^ 2 / 3 + x ^ 4 / 45) * Real.sin x)) x := by
-    intro x hx
-    rcases hx with ⟨hx0_lt, _⟩
+    intro x ⟨hx0_lt, _⟩
     have hx0 : x ≠ 0 := hx0_lt.ne'
     have hsinc : HasDerivAt Real.sinc ((x * Real.cos x - Real.sin x) / x ^ 2) x := by
-      have hdiv : HasDerivAt (fun y : ℝ => Real.sin y / y)
-          ((Real.cos x * x - Real.sin x * 1) / x ^ 2) x :=
-        (Real.hasDerivAt_sin x).div (hasDerivAt_id x) hx0
-      have hev : (fun y : ℝ => Real.sin y / y) =ᶠ[𝓝 x] Real.sinc := by
+      have hev : Real.sinc =ᶠ[𝓝 x] fun y : ℝ => Real.sin y / y := by
         filter_upwards [eventually_ne_nhds hx0] with y hy
-        exact (Real.sinc_of_ne_zero hy).symm
-      convert hdiv.congr_of_eventuallyEq hev.symm using 1
-      ring
+        exact Real.sinc_of_ne_zero hy
+      exact (((Real.hasDerivAt_sin x).div (hasDerivAt_id x) hx0).congr_of_eventuallyEq
+        hev).congr_deriv (by simp only [id_eq]; ring)
     have hexp_inner : HasDerivAt (fun y : ℝ => y ^ 2 / 6 + y ^ 4 / 180)
-        (x / 3 + x ^ 3 / 45) x := by
-      have ha : HasDerivAt (fun y : ℝ => y ^ 2 / 6) (2 * x / 6) x := by
-        simpa using (hasDerivAt_pow 2 x).div_const 6
-      have hb : HasDerivAt (fun y : ℝ => y ^ 4 / 180) (4 * x ^ 3 / 180) x := by
-        simpa using (hasDerivAt_pow 4 x).div_const 180
-      convert ha.add hb using 1
-      ring
-    have hexp : HasDerivAt (fun y : ℝ => Real.exp (y ^ 2 / 6 + y ^ 4 / 180))
-        (Real.exp (x ^ 2 / 6 + x ^ 4 / 180) * (x / 3 + x ^ 3 / 45)) x :=
-      (Real.hasDerivAt_exp _).comp x hexp_inner
-    have hmul := hsinc.mul hexp
-    convert hmul using 1
+        (x / 3 + x ^ 3 / 45) x :=
+      (((hasDerivAt_pow 2 x).div_const 6).add ((hasDerivAt_pow 4 x).div_const 180)).congr_deriv
+        (by ring)
+    have hmul := (hsinc.mul ((Real.hasDerivAt_exp _).comp x hexp_inner)).sub_const 1
+    refine hmul.congr_deriv ?_
     rw [Real.sinc_of_ne_zero hx0]
+    simp only [Function.comp_apply]
     field_simp [hx0]
     ring
-  have hanti : AntitoneOn H (Set.Icc 0 Real.pi) := by
-    refine antitoneOn_of_deriv_nonpos (convex_Icc 0 Real.pi) hcont.continuousOn
-      (fun x hx => by
-        rw [interior_Icc] at hx
-        exact (hderiv x hx).differentiableAt.differentiableWithinAt) ?_
-    intro x hx
-    rw [interior_Icc] at hx
-    rcases hx with ⟨hx0, hxpi⟩
-    rw [(hderiv x ⟨hx0, hxpi⟩).deriv]
-    exact mul_nonpos_of_nonneg_of_nonpos (by positivity) (auxP_nonpos hx0.le hxpi.le)
-  rcases ht with ⟨ht0, htpi⟩
-  have hH : H t ≤ H 0 := hanti ⟨le_rfl, Real.pi_pos.le⟩ ⟨ht0, htpi⟩ ht0
-  have hH0 : H 0 = 1 := by simp [H, Real.sinc_zero]
-  rw [hH0] at hH
-  have hpos : 0 < Real.exp (t ^ 2 / 6 + t ^ 4 / 180) := Real.exp_pos _
+  have hH : H t ≤ 0 := nonpos_of_deriv_nonpos_Icc hderiv hcont.continuousOn
+    (by simp [H, Real.sinc_zero])
+    (fun x ⟨hx0, hxpi⟩ =>
+      mul_nonpos_of_nonneg_of_nonpos (by positivity) (auxP_nonpos hx0.le hxpi.le))
+    ht
   have hneg : Real.exp (-(t ^ 2) / 6 - (t ^ 4) / 180) =
       (Real.exp (t ^ 2 / 6 + t ^ 4 / 180))⁻¹ := by
     rw [← Real.exp_neg]
     congr 1
     ring
-  rw [hneg, ← one_div, le_div_iff₀ hpos]
-  exact hH
+  rw [hneg, ← one_div, le_div_iff₀ (Real.exp_pos _)]
+  linarith [hH]
+
+/-- Elementary tail bound on `(a, ∞)` for `a > 0` and `p > 1`. -/
+private theorem integral_Ioi_abs_sinc_rpow_le {a p : ℝ} (ha : 0 < a) (hp : 1 < p) :
+    ∫ t in Set.Ioi a, |Real.sinc t| ^ p ≤ a ^ (1 - p) / (p - 1) := by
+  have hmono : ∫ t in Set.Ioi a, |Real.sinc t| ^ p ≤ ∫ t in Set.Ioi a, t ^ (-p) := by
+    refine setIntegral_mono_on
+      ((integrableOn_abs_sinc_rpow_Ioi hp).mono_set (Set.Ioi_subset_Ioi ha.le))
+      (integrableOn_Ioi_rpow_of_lt (by linarith) ha) measurableSet_Ioi fun t ht => ?_
+    have ht0 : 0 < t := lt_trans ha ht
+    have hle : |Real.sinc t| ≤ t⁻¹ := by
+      simpa [abs_of_pos ht0] using abs_sinc_le_inv_abs ht0.ne'
+    calc |Real.sinc t| ^ p ≤ (t⁻¹) ^ p := Real.rpow_le_rpow (abs_nonneg _) hle (by linarith)
+      _ = t ^ (-p) := by rw [Real.inv_rpow ht0.le, Real.rpow_neg ht0.le]
+  refine hmono.trans_eq ?_
+  rw [integral_Ioi_rpow_of_lt (by linarith) ha, show -p + 1 = 1 - p by ring]
+  have hp1 : p - 1 ≠ 0 := by linarith
+  have h1p : 1 - p ≠ 0 := by linarith
+  field_simp [hp1, h1p]
+  ring
 
 /-- Elementary tail bound for `p > 1`:
 `(2 / Real.pi) * ∫ t in Set.Ioi Real.pi, |Real.sinc t| ^ p ≤ 2 / ((p - 1) * Real.pi ^ p)`. -/
 private theorem sinc_tail_integral_le {p : ℝ} (hp : 1 < p) :
     (2 / Real.pi) * ∫ t in Set.Ioi Real.pi, |Real.sinc t| ^ p ≤
       2 / ((p - 1) * Real.pi ^ p) := by
-  have hp0 : 0 < p := by linarith
   have hpi : 0 < Real.pi := Real.pi_pos
-  have hint_sinc : IntegrableOn (fun t : ℝ => |Real.sinc t| ^ p) (Set.Ioi Real.pi) volume :=
-    (integrableOn_abs_sinc_rpow_Ioi hp).mono_set (Set.Ioi_subset_Ioi hpi.le)
-  have hint_dom : IntegrableOn (fun t : ℝ => t ^ (-p)) (Set.Ioi Real.pi) volume :=
-    integrableOn_Ioi_rpow_of_lt (by linarith) hpi
-  have hmono : ∫ t in Set.Ioi Real.pi, |Real.sinc t| ^ p ≤
-      ∫ t in Set.Ioi Real.pi, t ^ (-p) := by
-    refine setIntegral_mono_on hint_sinc hint_dom measurableSet_Ioi fun t ht => ?_
-    have ht0 : 0 < t := lt_trans hpi ht
-    have hle : |Real.sinc t| ≤ t⁻¹ := by
-      simpa [abs_of_pos ht0] using abs_sinc_le_inv_abs ht0.ne'
-    calc |Real.sinc t| ^ p ≤ (t⁻¹) ^ p := Real.rpow_le_rpow (abs_nonneg _) hle hp0.le
-      _ = t ^ (-p) := by rw [Real.inv_rpow ht0.le, Real.rpow_neg ht0.le]
-  have heval : ∫ t in Set.Ioi Real.pi, t ^ (-p) = Real.pi ^ (1 - p) / (p - 1) := by
-    rw [integral_Ioi_rpow_of_lt (by linarith) hpi]
-    have h1 : -p + 1 = 1 - p := by ring
-    rw [h1]
-    have hp1 : p - 1 ≠ 0 := by linarith
-    have h1p : 1 - p ≠ 0 := by linarith
-    field_simp [hp1, h1p]
-    ring
-  calc (2 / Real.pi) * ∫ t in Set.Ioi Real.pi, |Real.sinc t| ^ p
-      ≤ (2 / Real.pi) * (Real.pi ^ (1 - p) / (p - 1)) := by
-        rw [← heval]
-        exact mul_le_mul_of_nonneg_left hmono (by positivity)
-    _ = 2 / ((p - 1) * Real.pi ^ p) := by
-        have hpow : Real.pi ^ (1 - p) = Real.pi / Real.pi ^ p := by
-          rw [Real.rpow_sub hpi, Real.rpow_one]
-        rw [hpow]
-        have hpip : Real.pi ^ p ≠ 0 := (Real.rpow_pos_of_pos hpi p).ne'
-        have hp1 : p - 1 ≠ 0 := by linarith
-        field_simp [hpi.ne', hpip, hp1]
+  refine (mul_le_mul_of_nonneg_left (integral_Ioi_abs_sinc_rpow_le hpi hp)
+    (by positivity)).trans_eq ?_
+  rw [Real.rpow_sub hpi, Real.rpow_one]
+  have hpip : Real.pi ^ p ≠ 0 := (Real.rpow_pos_of_pos hpi p).ne'
+  have hp1 : p - 1 ≠ 0 := by linarith
+  field_simp [hpi.ne', hpip, hp1]
 
 private theorem integrableOn_pow_mul_exp_neg_mul_sq_Ioi {b : ℝ} (hb : 0 < b) (n : ℕ) :
     IntegrableOn (fun x : ℝ => x ^ n * Real.exp (-b * x ^ 2)) (Set.Ioi (0 : ℝ)) volume := by
@@ -616,6 +567,7 @@ private theorem ball_p_ge_three_algebra {p : ℝ} (hp : 3 ≤ p) :
   have hp0 : 0 < p := by linarith
   have hpi : 0 < Real.pi := Real.pi_pos
   have hpi_gt : (3.141592 : ℝ) < Real.pi := Real.pi_gt_d6
+  have hpi_sq : (9.869 : ℝ) ≤ Real.pi ^ 2 := by nlinarith
   have hsq3pi : Real.sqrt (3 / Real.pi) ≤ 978 / 1000 := by
     rw [Real.sqrt_le_iff]
     refine ⟨by norm_num, ?_⟩
@@ -628,35 +580,32 @@ private theorem ball_p_ge_three_algebra {p : ℝ} (hp : 3 ≤ p) :
       ring
     rw [h1]
     exact div_nonneg (by nlinarith) (by positivity)
+  have htail_bound {k : ℕ} {c r u : ℝ} (hk : (k : ℝ) ≤ p) (hc : 0 < c) (hpk : c ≤ Real.pi ^ k)
+      (hr : Real.sqrt (2 * p) / (p - 1) ≤ r) (hu : r ≤ u * c) :
+      Real.sqrt (2 * p) / ((p - 1) * Real.pi ^ p) ≤ u := by
+    have hpip : c ≤ Real.pi ^ p := by
+      have h1 : Real.pi ^ (k : ℝ) ≤ Real.pi ^ p :=
+        Real.rpow_le_rpow_of_exponent_le (by linarith) hk
+      rw [Real.rpow_natCast] at h1
+      linarith
+    rw [div_mul_eq_div_div, div_le_iff₀ (by positivity : 0 < Real.pi ^ p)]
+    nlinarith [div_nonneg (Real.sqrt_nonneg (2 * p)) (by linarith : 0 ≤ p - 1)]
   by_cases hp4 : p ≤ 4
   · have hpoly : 1 - 3 / (20 * p) + 21 / (160 * p ^ 2) ≤ 497 / 512 := by
       have hdiff : 1 - 3 / (20 * p) + 21 / (160 * p ^ 2) - 497 / 512 =
           (75 * p ^ 2 - 384 * p + 336) / (2560 * p ^ 2) := by
         field_simp [hp0.ne']
         ring
-      have hnum : 75 * p ^ 2 - 384 * p + 336 ≤ 0 := by nlinarith
       have hdiv : (75 * p ^ 2 - 384 * p + 336) / (2560 * p ^ 2) ≤ 0 :=
-        div_nonpos_of_nonpos_of_nonneg hnum (by positivity)
-      linarith
-    have hpi3 : (31 : ℝ) ≤ Real.pi ^ 3 := by
-      have hsq : (9.869 : ℝ) ≤ Real.pi ^ 2 := by nlinarith
-      nlinarith
-    have hpip : (31 : ℝ) ≤ Real.pi ^ p := by
-      have h1 : Real.pi ^ (3 : ℝ) ≤ Real.pi ^ p :=
-        Real.rpow_le_rpow_of_exponent_le (by linarith) hp
-      have h2 : Real.pi ^ (3 : ℝ) = Real.pi ^ 3 := by norm_cast
-      rw [h2] at h1
+        div_nonpos_of_nonpos_of_nonneg (by nlinarith) (by positivity)
       linarith
     have hrat : Real.sqrt (2 * p) / (p - 1) ≤ 245 / 200 := by
-      rw [div_le_iff₀ (by linarith : 0 < p - 1), Real.sqrt_le_iff]
-      refine ⟨by nlinarith, ?_⟩
-      nlinarith
-    have htail : Real.sqrt (2 * p) / ((p - 1) * Real.pi ^ p) ≤ 4 / 100 := by
-      rw [div_mul_eq_div_div, div_le_iff₀ (by positivity : 0 < Real.pi ^ p)]
-      nlinarith
-    have hterm1 : Real.sqrt (3 / Real.pi) * (1 - 3 / (20 * p) + 21 / (160 * p ^ 2)) ≤
-        (978 / 1000 : ℝ) * (497 / 512) :=
-      mul_le_mul hsq3pi hpoly hpoly_nn (by norm_num)
+      rw [div_le_iff₀ (by linarith), Real.sqrt_le_iff]
+      exact ⟨by nlinarith, by nlinarith⟩
+    have htail : Real.sqrt (2 * p) / ((p - 1) * Real.pi ^ p) ≤ 4 / 100 :=
+      htail_bound (k := 3) (c := 31) (by exact_mod_cast hp) (by norm_num)
+        (by nlinarith) hrat (by norm_num)
+    have hterm1 := mul_le_mul hsq3pi hpoly hpoly_nn (by norm_num)
     linarith
   · push Not at hp4
     have hpoly : 1 - 3 / (20 * p) + 21 / (160 * p ^ 2) ≤ 1 := by
@@ -667,30 +616,13 @@ private theorem ball_p_ge_three_algebra {p : ℝ} (hp : 3 ≤ p) :
       have h2 : 0 ≤ (24 * p - 21) / (160 * p ^ 2) :=
         div_nonneg (by linarith) (by positivity)
       linarith
-    have hpi4 : (97 : ℝ) ≤ Real.pi ^ 4 := by
-      have hsq : (9.869 : ℝ) ≤ Real.pi ^ 2 := by nlinarith
-      have h4 : Real.pi ^ 4 = (Real.pi ^ 2) ^ 2 := by ring
-      rw [h4]
-      nlinarith
-    have hpip : (97 : ℝ) ≤ Real.pi ^ p := by
-      have h1 : Real.pi ^ (4 : ℝ) ≤ Real.pi ^ p :=
-        Real.rpow_le_rpow_of_exponent_le (by linarith) hp4.le
-      have h2 : Real.pi ^ (4 : ℝ) = Real.pi ^ 4 := by norm_cast
-      rw [h2] at h1
-      linarith
     have hrat : Real.sqrt (2 * p) / (p - 1) ≤ 1 := by
-      rw [div_le_one (by linarith : 0 < p - 1), Real.sqrt_le_iff]
-      refine ⟨by linarith, ?_⟩
-      nlinarith
-    have htail : Real.sqrt (2 * p) / ((p - 1) * Real.pi ^ p) ≤ 2 / 100 := by
-      rw [div_mul_eq_div_div, div_le_iff₀ (by positivity : 0 < Real.pi ^ p)]
-      nlinarith
-    have hterm1 : Real.sqrt (3 / Real.pi) * (1 - 3 / (20 * p) + 21 / (160 * p ^ 2)) ≤
-        978 / 1000 := by
-      calc Real.sqrt (3 / Real.pi) * (1 - 3 / (20 * p) + 21 / (160 * p ^ 2))
-          ≤ Real.sqrt (3 / Real.pi) * 1 :=
-            mul_le_mul_of_nonneg_left hpoly (Real.sqrt_nonneg _)
-        _ ≤ 978 / 1000 := by simpa using hsq3pi
+      rw [div_le_one (by linarith), Real.sqrt_le_iff]
+      exact ⟨by linarith, by nlinarith⟩
+    have htail : Real.sqrt (2 * p) / ((p - 1) * Real.pi ^ p) ≤ 2 / 100 :=
+      htail_bound (k := 4) (c := 97) (by exact_mod_cast hp4.le) (by norm_num)
+        (by nlinarith [show Real.pi ^ 4 = (Real.pi ^ 2) ^ 2 by ring]) hrat (by norm_num)
+    have hterm1 := mul_le_mul hsq3pi hpoly hpoly_nn (by norm_num)
     linarith
 
 /-- Elementary proof of Keith Ball's inequality for all `p ≥ 3`:
@@ -872,14 +804,10 @@ private theorem exp_neg_ge_one_sub_add_sub {u : ℝ} (hu : 0 ≤ u) :
       have he : HasDerivAt (fun y : ℝ => Real.exp (-y)) (-Real.exp (-x)) x :=
         ((Real.hasDerivAt_exp (-x)).comp x (hasDerivAt_id x).neg).congr_deriv (by ring)
       have hp : HasDerivAt (fun y : ℝ => 1 - y + y ^ 2 / 2 - y ^ 3 / 6)
-          (-1 + x - x ^ 2 / 2) x := by
-        have h1 : HasDerivAt (fun y : ℝ => 1 - y) (-1) x :=
-          ((hasDerivAt_const x (1 : ℝ)).sub (hasDerivAt_id x)).congr_deriv (by ring)
-        have h2 : HasDerivAt (fun y : ℝ => y ^ 2 / 2) x x :=
-          ((hasDerivAt_pow 2 x).div_const 2).congr_deriv (by ring)
-        have h3 : HasDerivAt (fun y : ℝ => y ^ 3 / 6) (x ^ 2 / 2) x :=
-          ((hasDerivAt_pow 3 x).div_const 6).congr_deriv (by ring)
-        exact ((h1.add h2).sub h3).congr_deriv (by ring)
+          (-1 + x - x ^ 2 / 2) x :=
+        ((((hasDerivAt_const x (1 : ℝ)).sub (hasDerivAt_id x)).add
+          ((hasDerivAt_pow 2 x).div_const 2)).sub ((hasDerivAt_pow 3 x).div_const 6)).congr_deriv
+          (by ring)
       exact (he.sub hp).congr_deriv (by ring))
     (by norm_num)
     (fun x hx => sub_nonneg.mpr (Real.exp_neg_le_one_sub_add_sq_div_two hx))
@@ -889,104 +817,45 @@ private theorem exp_neg_ge_one_sub_add_sub {u : ℝ} (hu : 0 ≤ u) :
 private theorem sin_le_taylor9 {x : ℝ} (hx : 0 ≤ x) :
     Real.sin x ≤
       x - x ^ 3 / 6 + x ^ 5 / 120 - x ^ 7 / 5040 + x ^ 9 / 362880 := by
-  have h2 : ∀ t : ℝ, 0 ≤ t → 0 ≤ Real.cos t - (1 - t ^ 2 / 2) := fun t ht =>
-    nonneg_of_deriv_nonneg
-      (f := fun y => Real.cos y - (1 - y ^ 2 / 2))
-      (f' := fun y => y - Real.sin y)
-      (fun y => by
-        have hp : HasDerivAt (fun s : ℝ => 1 - s ^ 2 / 2) (-y) y :=
-          ((hasDerivAt_const y (1 : ℝ)).sub ((hasDerivAt_pow 2 y).div_const 2)).congr_deriv
-            (by ring)
-        exact ((Real.hasDerivAt_cos y).sub hp).congr_deriv (by ring))
-      (by norm_num)
-      (fun y hy => sub_nonneg.mpr (Real.sin_le hy)) ht
-  have h3 : ∀ t : ℝ, 0 ≤ t → 0 ≤ Real.sin t - (t - t ^ 3 / 6) := fun t ht =>
-    nonneg_of_deriv_nonneg
-      (f := fun y => Real.sin y - (y - y ^ 3 / 6))
-      (f' := fun y => Real.cos y - (1 - y ^ 2 / 2))
-      (fun y => by
-        have hp : HasDerivAt (fun s : ℝ => s - s ^ 3 / 6) (1 - y ^ 2 / 2) y :=
-          ((hasDerivAt_id y).sub ((hasDerivAt_pow 3 y).div_const 6)).congr_deriv (by ring)
-        exact ((Real.hasDerivAt_sin y).sub hp).congr_deriv (by ring))
-      (by norm_num) h2 ht
-  have h4 : ∀ t : ℝ, 0 ≤ t → 0 ≤ (1 - t ^ 2 / 2 + t ^ 4 / 24) - Real.cos t := fun t ht =>
-    nonneg_of_deriv_nonneg
-      (f := fun y => (1 - y ^ 2 / 2 + y ^ 4 / 24) - Real.cos y)
-      (f' := fun y => Real.sin y - (y - y ^ 3 / 6))
-      (fun y => by
-        have hp : HasDerivAt (fun s : ℝ => 1 - s ^ 2 / 2 + s ^ 4 / 24)
-            (-y + y ^ 3 / 6) y :=
-          (((hasDerivAt_const y (1 : ℝ)).sub ((hasDerivAt_pow 2 y).div_const 2)).add
-            ((hasDerivAt_pow 4 y).div_const 24)).congr_deriv (by ring)
-        exact (hp.sub (Real.hasDerivAt_cos y)).congr_deriv (by ring))
-      (by norm_num) h3 ht
-  have h5 : ∀ t : ℝ, 0 ≤ t → 0 ≤ (t - t ^ 3 / 6 + t ^ 5 / 120) - Real.sin t := fun t ht =>
-    nonneg_of_deriv_nonneg
-      (f := fun y => (y - y ^ 3 / 6 + y ^ 5 / 120) - Real.sin y)
-      (f' := fun y => (1 - y ^ 2 / 2 + y ^ 4 / 24) - Real.cos y)
-      (fun y => by
-        have hp : HasDerivAt (fun s : ℝ => s - s ^ 3 / 6 + s ^ 5 / 120)
-            (1 - y ^ 2 / 2 + y ^ 4 / 24) y :=
-          (((hasDerivAt_id y).sub ((hasDerivAt_pow 3 y).div_const 6)).add
-            ((hasDerivAt_pow 5 y).div_const 120)).congr_deriv (by ring)
-        exact (hp.sub (Real.hasDerivAt_sin y)).congr_deriv (by ring))
-      (by norm_num) h4 ht
-  have h6 : ∀ t : ℝ, 0 ≤ t →
-      0 ≤ Real.cos t - (1 - t ^ 2 / 2 + t ^ 4 / 24 - t ^ 6 / 720) := fun t ht =>
-    nonneg_of_deriv_nonneg
-      (f := fun y => Real.cos y - (1 - y ^ 2 / 2 + y ^ 4 / 24 - y ^ 6 / 720))
-      (f' := fun y => (y - y ^ 3 / 6 + y ^ 5 / 120) - Real.sin y)
-      (fun y => by
-        have hp : HasDerivAt (fun s : ℝ => 1 - s ^ 2 / 2 + s ^ 4 / 24 - s ^ 6 / 720)
-            (-y + y ^ 3 / 6 - y ^ 5 / 120) y :=
-          ((((hasDerivAt_const y (1 : ℝ)).sub ((hasDerivAt_pow 2 y).div_const 2)).add
-            ((hasDerivAt_pow 4 y).div_const 24)).sub
-            ((hasDerivAt_pow 6 y).div_const 720)).congr_deriv (by ring)
-        exact ((Real.hasDerivAt_cos y).sub hp).congr_deriv (by ring))
-      (by norm_num) h5 ht
-  have h7 : ∀ t : ℝ, 0 ≤ t →
-      0 ≤ Real.sin t - (t - t ^ 3 / 6 + t ^ 5 / 120 - t ^ 7 / 5040) := fun t ht =>
-    nonneg_of_deriv_nonneg
-      (f := fun y => Real.sin y - (y - y ^ 3 / 6 + y ^ 5 / 120 - y ^ 7 / 5040))
-      (f' := fun y => Real.cos y - (1 - y ^ 2 / 2 + y ^ 4 / 24 - y ^ 6 / 720))
-      (fun y => by
-        have hp : HasDerivAt (fun s : ℝ => s - s ^ 3 / 6 + s ^ 5 / 120 - s ^ 7 / 5040)
-            (1 - y ^ 2 / 2 + y ^ 4 / 24 - y ^ 6 / 720) y :=
-          ((((hasDerivAt_id y).sub ((hasDerivAt_pow 3 y).div_const 6)).add
-            ((hasDerivAt_pow 5 y).div_const 120)).sub
-            ((hasDerivAt_pow 7 y).div_const 5040)).congr_deriv (by ring)
-        exact ((Real.hasDerivAt_sin y).sub hp).congr_deriv (by ring))
-      (by norm_num) h6 ht
-  have h8 : ∀ t : ℝ, 0 ≤ t →
-      0 ≤ (1 - t ^ 2 / 2 + t ^ 4 / 24 - t ^ 6 / 720 + t ^ 8 / 40320) - Real.cos t := fun t ht =>
-    nonneg_of_deriv_nonneg
-      (f := fun y => (1 - y ^ 2 / 2 + y ^ 4 / 24 - y ^ 6 / 720 + y ^ 8 / 40320) - Real.cos y)
-      (f' := fun y => Real.sin y - (y - y ^ 3 / 6 + y ^ 5 / 120 - y ^ 7 / 5040))
-      (fun y => by
-        have hp : HasDerivAt
-            (fun s : ℝ => 1 - s ^ 2 / 2 + s ^ 4 / 24 - s ^ 6 / 720 + s ^ 8 / 40320)
-            (-y + y ^ 3 / 6 - y ^ 5 / 120 + y ^ 7 / 5040) y :=
-          (((((hasDerivAt_const y (1 : ℝ)).sub ((hasDerivAt_pow 2 y).div_const 2)).add
-            ((hasDerivAt_pow 4 y).div_const 24)).sub
-            ((hasDerivAt_pow 6 y).div_const 720)).add
-            ((hasDerivAt_pow 8 y).div_const 40320)).congr_deriv (by ring)
-        exact (hp.sub (Real.hasDerivAt_cos y)).congr_deriv (by ring))
-      (by norm_num) h7 ht
-  have h9 := nonneg_of_deriv_nonneg
-    (f := fun y =>
-      (y - y ^ 3 / 6 + y ^ 5 / 120 - y ^ 7 / 5040 + y ^ 9 / 362880) - Real.sin y)
-    (f' := fun y =>
-      (1 - y ^ 2 / 2 + y ^ 4 / 24 - y ^ 6 / 720 + y ^ 8 / 40320) - Real.cos y)
-    (fun y => by
-      have hp : HasDerivAt
-          (fun s : ℝ => s - s ^ 3 / 6 + s ^ 5 / 120 - s ^ 7 / 5040 + s ^ 9 / 362880)
-          (1 - y ^ 2 / 2 + y ^ 4 / 24 - y ^ 6 / 720 + y ^ 8 / 40320) y :=
-        (((((hasDerivAt_id y).sub ((hasDerivAt_pow 3 y).div_const 6)).add
-          ((hasDerivAt_pow 5 y).div_const 120)).sub
-          ((hasDerivAt_pow 7 y).div_const 5040)).add
-          ((hasDerivAt_pow 9 y).div_const 362880)).congr_deriv (by ring)
-      exact (hp.sub (Real.hasDerivAt_sin y)).congr_deriv (by ring))
-    (by norm_num) h8 hx
+  let cosT (k : ℕ) (t : ℝ) : ℝ :=
+    ∑ j ∈ Finset.range k, (-1 : ℝ) ^ j * t ^ (2 * j) / ((2 * j).factorial : ℝ)
+  let sinT (k : ℕ) (t : ℝ) : ℝ :=
+    ∑ j ∈ Finset.range k, (-1 : ℝ) ^ j * t ^ (2 * j + 1) / ((2 * j + 1).factorial : ℝ)
+  have hdterm (c : ℝ) (n : ℕ) (t : ℝ) :
+      HasDerivAt (fun s : ℝ => c * s ^ (n + 1) / ((n + 1).factorial : ℝ))
+        (c * t ^ n / (n.factorial : ℝ)) t := by
+    refine (((hasDerivAt_pow (n + 1) t).const_mul c).div_const _).congr_deriv ?_
+    rw [Nat.factorial_succ, Nat.cast_mul, Nat.cast_add, Nat.cast_one, Nat.add_sub_cancel]
+    field_simp [Nat.cast_add_one_ne_zero n]
+  have hdsin (k : ℕ) (t : ℝ) : HasDerivAt (sinT k) (cosT k t) t :=
+    HasDerivAt.fun_sum fun j _ => hdterm ((-1 : ℝ) ^ j) (2 * j) t
+  have hdcos (k : ℕ) (t : ℝ) : HasDerivAt (cosT (k + 1)) (-sinT k t) t := by
+    have heq : cosT (k + 1) = fun s =>
+        1 + ∑ j ∈ Finset.range k,
+          (-1 : ℝ) ^ (j + 1) * s ^ (2 * j + 2) / ((2 * j + 2).factorial : ℝ) :=
+      funext fun s => by simp [cosT, Finset.sum_range_succ', add_comm, mul_add]
+    rw [heq]
+    refine ((hasDerivAt_const t (1 : ℝ)).fun_add
+      (HasDerivAt.fun_sum fun j _ => hdterm ((-1 : ℝ) ^ (j + 1)) (2 * j + 1) t)).congr_deriv ?_
+    rw [zero_add, ← Finset.sum_neg_distrib]
+    exact Finset.sum_congr rfl fun j _ => by simp only [pow_succ]; ring
+  have hbound : ∀ m : ℕ, ∀ t : ℝ, 0 ≤ t → 0 ≤ (-1 : ℝ) ^ m * (sinT (m + 1) t - Real.sin t) := by
+    intro m
+    induction m with
+    | zero => exact fun t ht => by simpa [sinT] using Real.sin_le ht
+    | succ m ih =>
+      have hcos : ∀ t : ℝ, 0 ≤ t → 0 ≤ (-1 : ℝ) ^ (m + 1) * (cosT (m + 2) t - Real.cos t) :=
+        fun t ht => nonneg_of_deriv_nonneg
+          (fun y => (((hdcos (m + 1) y).sub (Real.hasDerivAt_cos y)).const_mul _).congr_deriv
+            (by simp only [pow_succ]; ring))
+          (by simp [cosT, Finset.sum_range_succ']) ih ht
+      exact fun t ht => nonneg_of_deriv_nonneg
+        (fun y => (((hdsin (m + 2) y).sub (Real.hasDerivAt_sin y)).const_mul _).congr_deriv
+          (by ring))
+        (by simp [sinT]) hcos ht
+  have h9 := hbound 4 x hx
+  simp only [sinT, Finset.sum_range_succ, Finset.range_zero, Finset.sum_empty, zero_add] at h9
+  norm_num [Nat.factorial] at h9
   linarith
 
 private noncomputable def sincPoly9 (t : ℝ) : ℝ :=
@@ -1203,35 +1072,18 @@ private theorem integral_Ioi_two_pi_abs_sinc_cube_le :
       807 / 100000 := by
   have hpi : 0 < Real.pi := Real.pi_pos
   have h2pi : 0 < 2 * Real.pi := by positivity
-  have hint_sinc : IntegrableOn (fun t : ℝ => |Real.sinc t| ^ (3 : ℝ))
-      (Set.Ioi (2 * Real.pi)) volume :=
-    (integrableOn_abs_sinc_rpow_Ioi (p := 3) (by norm_num)).mono_set (Set.Ioi_subset_Ioi h2pi.le)
-  have hint_dom : IntegrableOn (fun t : ℝ => t ^ (-3 : ℝ)) (Set.Ioi (2 * Real.pi)) volume :=
-    integrableOn_Ioi_rpow_of_lt (by norm_num) h2pi
-  have hmono : ∫ t in Set.Ioi (2 * Real.pi), |Real.sinc t| ^ (3 : ℝ) ≤
-      ∫ t in Set.Ioi (2 * Real.pi), t ^ (-3 : ℝ) := by
-    refine setIntegral_mono_on hint_sinc hint_dom measurableSet_Ioi fun t ht => ?_
-    have ht0 : 0 < t := lt_trans h2pi ht
-    have hle : |Real.sinc t| ≤ t⁻¹ := by
-      simpa [abs_of_pos ht0] using abs_sinc_le_inv_abs ht0.ne'
-    calc |Real.sinc t| ^ (3 : ℝ) ≤ (t⁻¹) ^ (3 : ℝ) :=
-          Real.rpow_le_rpow (abs_nonneg _) hle (by norm_num)
-      _ = t ^ (-3 : ℝ) := by rw [Real.inv_rpow ht0.le, Real.rpow_neg ht0.le]
-  have heval : ∫ t in Set.Ioi (2 * Real.pi), t ^ (-3 : ℝ) = 1 / (8 * Real.pi ^ 2) := by
-    rw [integral_Ioi_rpow_of_lt (by norm_num) h2pi]
-    have hpow : (2 * Real.pi) ^ (-3 + 1 : ℝ) = ((2 * Real.pi) ^ 2)⁻¹ := by
-      rw [show (-3 + 1 : ℝ) = -((2 : ℕ) : ℝ) by norm_num, Real.rpow_neg h2pi.le, Real.rpow_natCast]
-    rw [hpow]
-    field_simp [hpi.ne']
-    ring
   have hpi_lo : (3.141592 : ℝ) < Real.pi := Real.pi_gt_d6
   have hpi3 : (31415 / 10000 : ℝ) ^ 3 ≤ Real.pi ^ 3 :=
     pow_le_pow_left₀ (by norm_num) (by linarith) 3
+  have hpow : (2 * Real.pi) ^ (1 - 3 : ℝ) = ((2 * Real.pi) ^ 2)⁻¹ := by
+    rw [show (1 - 3 : ℝ) = -((2 : ℕ) : ℝ) by norm_num, Real.rpow_neg h2pi.le, Real.rpow_natCast]
   calc (2 / Real.pi) * ∫ t in Set.Ioi (2 * Real.pi), |Real.sinc t| ^ (3 : ℝ)
-      ≤ (2 / Real.pi) * (1 / (8 * Real.pi ^ 2)) := by
-        rw [← heval]
-        exact mul_le_mul_of_nonneg_left hmono (by positivity)
-    _ = 1 / (4 * Real.pi ^ 3) := by field_simp [hpi.ne']; ring
+      ≤ (2 / Real.pi) * ((2 * Real.pi) ^ (1 - 3 : ℝ) / (3 - 1)) :=
+        mul_le_mul_of_nonneg_left (integral_Ioi_abs_sinc_rpow_le h2pi (by norm_num)) (by positivity)
+    _ = 1 / (4 * Real.pi ^ 3) := by
+        rw [hpow]
+        field_simp [hpi.ne']
+        ring
     _ ≤ 1 / (4 * (31415 / 10000 : ℝ) ^ 3) :=
         div_le_div_of_nonneg_left (by norm_num) (by positivity) (by linarith)
     _ ≤ 807 / 100000 := by norm_num
