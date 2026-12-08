@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
+public import Mathlib.Algebra.MvPolynomial.PDeriv
 import Mathlib.Algebra.Polynomial.Degree.SmallDegree
 import Mathlib.Algebra.Module.Pi
 
@@ -15,7 +16,10 @@ import Mathlib.Algebra.Module.Pi
 # Restricting a multivariate polynomial to an affine line
 
 Substituting `uᵢ + t vᵢ` for each variable gives a univariate polynomial: the algebra homomorphism
-`MvPolynomial.affineLineHom u v`, applied to `P` in `MvPolynomial.restrictAffineLine`. Its degree is
+`MvPolynomial.affineLineHom u v`, applied to `P` in `MvPolynomial.restrictAffineLine`. The point
+and direction may lie in any algebra over the coefficients. The constant coefficient is the value
+at `u` and the linear coefficient is the derivative at `u` in direction `v`
+(`MvPolynomial.coeff_zero_affineLineHom`, `MvPolynomial.coeff_one_affineLineHom`). Its degree is
 bounded by the total degree, by the sum of individual degrees of the moving coordinates, and by the
 degree of the single variable in the axis-parallel case. The line through `0` in direction `u` is
 `MvPolynomial.line` (`CslibFrontier/Foundations/RingTheory/MvPolynomial/Line.lean`).
@@ -29,10 +33,43 @@ open Finset
 
 variable {ι R : Type*} [CommSemiring R]
 
+section Algebra
+
+variable {S : Type*} [CommSemiring S] [Algebra R S]
+
 /-- Evaluation on the parameterized affine line `u + t • v`, as an algebra homomorphism to
 univariate polynomials in `t`. -/
-@[expose] noncomputable def affineLineHom (u v : ι → R) : MvPolynomial ι R →ₐ[R] Polynomial R :=
+@[expose] noncomputable def affineLineHom (u v : ι → S) : MvPolynomial ι R →ₐ[R] Polynomial S :=
   aeval fun i => Polynomial.C (u i) + Polynomial.C (v i) * Polynomial.X
+
+/-- The constant coefficient along an affine line is the value at its origin. -/
+theorem coeff_zero_affineLineHom (u v : ι → S) (P : MvPolynomial ι R) :
+    (affineLineHom u v P).coeff 0 = aeval u P := by
+  induction P using MvPolynomial.induction_on with
+  | C a => simp [affineLineHom]
+  | add P Q hP hQ => simp [map_add, hP, hQ]
+  | mul_X P i hP => simp_all [affineLineHom, Polynomial.mul_coeff_zero]
+
+/-- The linear coefficient along an affine line is the derivative at its origin in its direction,
+summed over any set of variables off which the direction vanishes. -/
+theorem coeff_one_affineLineHom {s : Finset ι} (u v : ι → S) (hv : ∀ i ∉ s, v i = 0)
+    (P : MvPolynomial ι R) :
+    (affineLineHom u v P).coeff 1 = ∑ i ∈ s, aeval u (pderiv i P) * v i := by
+  classical
+  induction P using MvPolynomial.induction_on with
+  | C a => simp [affineLineHom]
+  | add P Q hP hQ => simp [map_add, hP, hQ, add_mul, Finset.sum_add_distrib]
+  | mul_X P j hP =>
+    rw [map_mul, Polynomial.mul_coeff_one, hP, coeff_zero_affineLineHom]
+    simp only [affineLineHom, aeval_X, Polynomial.coeff_add, Polynomial.coeff_C_zero,
+      Polynomial.coeff_C_succ, Polynomial.coeff_C_mul, Polynomial.coeff_X_zero,
+      Polynomial.coeff_X_one, mul_zero, add_zero, zero_add, mul_one, Derivation.leibniz,
+      smul_eq_mul, pderiv_X, map_add, map_mul, add_mul, Finset.sum_add_distrib, Finset.sum_mul]
+    congr 1
+    · by_cases hj : j ∈ s <;> simp [Pi.single_apply, hj, hv]
+    · exact Finset.sum_congr rfl fun i _ => by ring
+
+end Algebra
 
 /-- Polynomial obtained by evaluating `P` on the parameterized affine line `u + t • v`. -/
 @[expose] noncomputable def restrictAffineLine (P : MvPolynomial ι R) (u v : ι → R) :

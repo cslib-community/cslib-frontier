@@ -23,9 +23,7 @@ import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Computability.Probabilistic.RejectionSampling
 import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Foundations.Data.ZMod.CRTUnits
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.RejectionSampling
@@ -843,9 +841,7 @@ theorem indcpa_textbookGoldwasserMicali {gen : ℕ → ProbComp ModulusDesc}
     Encryption.INDCPA (textbookKeyGen gen) encrypt := by
   intro adversary hA
   have hD := hQR (qrDistinguisher adversary) (isPPTOn_qrDistinguisher hA)
-  refine negligible_of_le ((hD.add hD).add (negligible_const_div_two_pow 12)) fun n => ?_
-  dsimp only [Pi.add_apply]; rw [← two_mul]
-  exact advantage_textbookGame_le_qr (hsize n) adversary
+  negligible using fun n => advantage_textbookGame_le_qr (hsize n) adversary
 
 /-- Encoded bit length of `textbookPublicKey p q z_p z_q` in terms of an upper bound `B` on
 `p.size` and `q.size`, valid for all `z_p, z_q : ℕ` whenever `0 < p` and `0 < q`. -/
@@ -918,12 +914,6 @@ theorem wordINDCPA_textbookGoldwasserMicali {gen : ℕ → ProbComp ModulusDesc}
     fun maxLen hmax adversary hadversary => ?_
   have hD := hQR (qrWordDistinguisher maxLen adversary)
     (isPPTOn_qrWordDistinguisher hmax hadversary)
-  have htail :=
-    ((negligible_const_div_two_pow 10).polynomiallyBounded_mul hmax.polynomiallyBounded).add
-      (negligible_const_div_two_pow 2)
-  refine negligible_of_le ((hD.add hD).add htail) fun n => ?_
-  dsimp only [Pi.add_apply]; rw [← two_mul]
-  refine (advantage_textbookWordGame_le_qr maxLen (hsize n) adversary).trans (le_of_eq ?_)
-  congr 1; push_cast; ring
+  negligible using fun n => advantage_textbookWordGame_le_qr maxLen (hsize n) adversary
 
 end Cslib.Crypto.GoldwasserMicali

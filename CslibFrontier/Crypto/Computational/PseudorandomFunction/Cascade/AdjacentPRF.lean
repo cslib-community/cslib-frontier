@@ -17,6 +17,7 @@ import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildTabl
 import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.Set.Finite.List
@@ -371,14 +372,11 @@ theorem PseudorandomFunctionOver.prefixFree_cascade
   let reduction := cascadeDistinguisher valid inLen hops count family adversary
   have hppt := isOraclePPT_cascadeDistinguisher hvalid hIn hhops hcount
     hF.length_eq hF.polyTime hA.1
-  have hloss : PolynomiallyBounded (fun n => dyadicSize (hops n) * dyadicSize (count n)) :=
-    ((ComputableInPolyTime.unary_dyadicSize.comp hhops).unary_mul'
-      (ComputableInPolyTime.unary_dyadicSize.comp hcount)).polynomiallyBounded
-  refine negligible_of_eventually_le ((hF.secure reduction hppt).polynomiallyBounded_mul hloss) ?_
-  filter_upwards [hwidth] with n hn
-  have hq : (adversary n []).IsQueryBounded (count n) := by
-    simpa only [List.length_nil, Nat.add_zero] using (hbudget n []).1
-  exact (advantage_cascade_eq_dyadic n hn (halign n) (hcut n) hF.length_eq (hA.2 n) hq).le
+  have _ := hF.secure reduction hppt
+  negligible eventually (hwidth.mono fun n hn => by
+    have hq : (adversary n []).IsQueryBounded (count n) := by
+      simpa only [List.length_nil, Nat.add_zero] using (hbudget n []).1
+    exact (advantage_cascade_eq_dyadic n hn (halign n) (hcut n) hF.length_eq (hA.2 n) hq).le)
 
 /-- Pointwise concrete bound of [BonehShoup2023], v0.6, Theorem 6.4, equation (6.15)
 (printed p. 229). A prefix-free client with at most `count` queries on aligned words

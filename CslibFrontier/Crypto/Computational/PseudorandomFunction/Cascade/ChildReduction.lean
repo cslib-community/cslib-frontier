@@ -107,19 +107,29 @@ private enc_structure encChallengeParameters : ChallengeParameters where
   width : (encUnary), security : (encUnary), count : (encUnary), selected : (encNat),
   keys : (encBits)
 
-private abbrev ChallengeCall := ChallengeParameters × (ℕ × List Bool) × CascadeChildChallengeState
+/-- Input bundle for one cascade child challenge handler call. -/
+private structure ChallengeCall where
+  /-- Fixed challenge parameters `(width, security, count, selected, keys)`. -/
+  params : ChallengeParameters
+  /-- Incoming child request `(channel, block)`. -/
+  request : ℕ × List Bool
+  /-- Current challenge oracle state. -/
+  state : CascadeChildChallengeState
 
-/-- The parameters, framed child request and current state. -/
-private abbrev encChallengeCall : ChallengeCall ↪ List Bool :=
-  encProd encChallengeParameters (encProd encCascadeChildRequest encChallengeState)
+/-- Encoding of `ChallengeCall`, encoding `(params, request, state)` in field order as
+`encProd encChallengeParameters (encProd encCascadeChildRequest encChallengeState)`. -/
+private enc_structure encChallengeCall : ChallengeCall where
+  params : encChallengeParameters,
+  request : encCascadeChildRequest,
+  state : encChallengeState
 
 private theorem isOraclePPTOn_challengeHandler {family : List Bool → List Bool → List Bool}
     (hEval : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
       (encProd encBits encBits) encBits) :
     IsOraclePPTOn encChallengeCall (encProd encBits encChallengeState)
-      (fun x : ChallengeCall => cascadeChildChallengeHandler family x.1.width x.1.security
-        x.1.count x.1.selected x.1.keys x.2.1 x.2.2) := by
-  have hchannelBin : ComputableInPolyTime (fun x : ChallengeCall => x.2.1.1)
+      (fun x : ChallengeCall => cascadeChildChallengeHandler family x.params.width x.params.security
+        x.params.count x.params.selected x.params.keys x.request x.state) := by
+  have hchannelBin : ComputableInPolyTime (fun x : ChallengeCall => x.request.1)
       encChallengeCall encNat := ComputableInPolyTime.unary_to_binary.comp (by polytime)
   simp only [cascadeChildChallengeHandler]
   refine IsOraclePPTOn.ite (by polytime) ?_
@@ -128,22 +138,22 @@ private theorem isOraclePPTOn_challengeHandler {family : List Bool → List Bool
   · have hsample := IsPPTOn.memoize (input := encChallengeCall)
       (keyEncoding := encCascadeChildRequest)
       (compute := fun (x : ChallengeCall) (_ : ℕ × List Bool) =>
-        BitString.sampleList x.1.security)
-      (query := fun x => (x.2.1.1, BitString.listRow x.1.width 0 x.2.1.2))
-      (cache := fun x => x.2.2.idealAnswers)
+        BitString.sampleList x.params.security)
+      (query := fun x => (x.request.1, BitString.listRow x.params.width 0 x.request.2))
+      (cache := fun x => x.state.idealAnswers)
       (ComputableInPolyTime.sampleList (by polytime)) (by polytime) (by polytime)
     simpa only [ProbOracleComp.sample_map, bind_pure_comp] using
       (hsample.isOraclePPTOn (Operation := Unit)).map_with
         (f := fun x out =>
-          (out.1, CascadeChildChallengeState.mk (max x.2.2.assigned (x.2.1.1 + 1)) out.2))
+          (out.1, CascadeChildChallengeState.mk (max x.state.assigned (x.request.1 + 1)) out.2))
         (by polytime)
   · refine IsOraclePPTOn.ite (hchannelBin.decide_eq' (by polytime)) ?_ ?_
     · simpa only [bind_pure_comp, Functor.map_map, Function.comp_def] using
         (IsOraclePPTOn.query_take (input := encChallengeCall) ()
-          (request := fun x : ChallengeCall => BitString.listRow x.1.width 0 x.2.1.2)
-          (limit := fun x => x.1.security) (by polytime) (by polytime)).map_with
+          (request := fun x : ChallengeCall => BitString.listRow x.params.width 0 x.request.2)
+          (limit := fun x => x.params.security) (by polytime) (by polytime)).map_with
           (f := fun (x : ChallengeCall) reply =>
-            (reply, { x.2.2 with assigned := max x.2.2.assigned (x.2.1.1 + 1) }))
+            (reply, { x.state with assigned := max x.state.assigned (x.request.1 + 1) }))
           (by polytime)
     · exact (ComputableInPolyTime.isPPTOn (by polytime)).isOraclePPTOn
 
@@ -231,7 +241,7 @@ private theorem isOraclePPTOn_challengeAt {α : Type} {input : α ↪ List Bool}
   have hhandler : IsOraclePPTOn encCall (encProd encBits encChallengeState)
       (fun x => handler x.1 x.2.1 x.2.2) :=
     (isOraclePPTOn_challengeHandler hEval).preprocess (input := encCall)
-      (prepare := fun x => (x.1.2, decodeChildRequest x.2.1.2, x.2.2))
+      (prepare := fun x => ⟨x.1.2, decodeChildRequest x.2.1.2, x.2.2⟩)
       (by polytime [decodeChildRequest])
   have hrun := hprogram.run_interpret_preprocess_open
     (operationEncoding := encFinEnum Unit) (stateEncoding := encChallengeState)

@@ -203,9 +203,7 @@ private theorem FramedTriple.with_modifies {α : Type} {w c : ℕ} {s : Memory.S
 
 private theorem fits_edges_succ {w s_fr eb m k : ℕ} (h16 : Fits w 16) (hin : eb + 4 * m ≤ s_fr)
     (hfit : Fits w (s_fr + k)) : Fits w (m + 1) := by
-  by_cases hm : m = 0
-  · rw [hm]; exact h16.of_le (by omega)
-  · exact hfit.of_le (by omega)
+  rcases eq_or_ne m 0 with rfl | _ <;> fits
 
 /-! ## Minimum Incident Edge Selection (`boruvkaMinProg`) -/
 
@@ -563,11 +561,9 @@ private theorem boruvkaMinProg_aux {w n edgeBase : ℕ} {es : List (IndexedEdge 
         Memory.WellFormed w s' ∧ ∀ x : Fin n, vertOpt minIdxBase es.length es s'.mem x := by
   let minIdxBase := s.frontier
   let s₁ : Memory.State := ⟨s.mem, minIdxBase + n⟩
-  have hfit_n : Fits w n := hfit.of_le (by omega)
   have hfit_m1 : Fits w (es.length + 1) := fits_edges_succ h16 hin_lt hfit
-  have hfit_s1 : Fits w (minIdxBase + n) := hfit.of_le (by omega)
   have hfill_ft := fillConstProg_spec (s := s₁) (base := minIdxBase) (val := es.length)
-    (count := n) ⟨hfit_s1, hwf.mem_fits⟩ (hfit_m1.of_le (by omega)) hfit_n le_rfl
+    (count := n) ⟨by dsimp only [s₁, minIdxBase]; fits, hwf.mem_fits⟩ (by fits) (by fits) le_rfl
   obtain ⟨_, _, hmod_fill, hfr_fill, hwf₂, hvals_fill⟩ := framedTriple_iff_realization.mp hfill_ft
   have hin_of_mod {t : Memory.State} (hmod : Memory.Modifies (Set.Ico minIdxBase (minIdxBase + n))
       s₁ t) : HoldsIndexedEdges edgeBase es t.mem :=
@@ -575,7 +571,7 @@ private theorem boruvkaMinProg_aux {w n edgeBase : ℕ} {es : List (IndexedEdge 
       hmod.mem_eq_of_not_mem (by wram_omega) (by simp only [Set.mem_Ico]; omega)
   refine ⟨(boruvkaMin_iter_spec h16 hwf₂ (hin_of_mod hmod_fill) hin_lt (by rw [hfr_fill])
     hfit_m1 fun x => hvals_fill x.val x.isLt).1,
-    ((Memory.FramedTriple.allocBlockDirty_bind hfit_s1 (Memory.FramedTriple.bind_same
+    ((Memory.FramedTriple.allocBlockDirty_bind (by dsimp only; fits) (Memory.FramedTriple.bind_same
       (c₂ := 9 * es.length) ((FramedTriple.with_modifies hfill_ft).mono le_rfl
         fun _ t₁ ⟨hmod₁, htfr₁, hwt₁, hvals₁⟩ => Memory.FramedTriple.bind_same (c₂ := 0)
           ((boruvkaMin_iter_spec h16 hwt₁ (hin_of_mod hmod₁) hin_lt (by rw [htfr₁]) hfit_m1
@@ -905,27 +901,24 @@ private theorem boruvkaSelectProg_word_spec {w n m edgeBase minIdxBase : ℕ} {s
   let s₁ : Memory.State := ⟨clear s.mem usedBase m, usedBase + m⟩
   let selBase := usedBase + m
   let s₂ : Memory.State := ⟨s₁.mem, selBase + 4 * n⟩
-  have hfit_s1 : Fits w (usedBase + m) := hfit.of_le (by omega)
-  have hfit_s2 : Fits w (selBase + 4 * n) := hfit.of_le (by omega)
   have hs1_lt : ∀ a < s.frontier, s₁.mem a = s.mem a := fun a ha => by
     simp only [s₁]
     exact clear_of_not_owns (by simp only [Block.Owns]; omega)
-  have hwf₁ : Memory.WellFormed w s₁ := ⟨hfit_s1, fun a => by
+  have hwf₁ : Memory.WellFormed w s₁ := ⟨by dsimp only [s₁, usedBase]; fits, fun a => by
     simp only [s₁, clear]; split_ifs
     · exact fits_zero w
     · exact hwf.mem_fits a⟩
   have hs2_fr : s₂.frontier = s.frontier + m + 4 * n := rfl
   have hcol := boruvkaCollect_iter_word_spec (n := n) (m := m) (edgeBase := edgeBase)
     (minIdxBase := minIdxBase) (usedBase := usedBase) (selBase := selBase) (s := s₂) h16
-    ⟨hfit_s2, hwf₁.mem_fits⟩ (by rw [hs2_fr]; omega) (by wram_omega [hs2_fr])
-    hin_lt (by omega)
+    ⟨by dsimp only [s₂, selBase, usedBase]; fits, hwf₁.mem_fits⟩ (by rw [hs2_fr]; omega)
+    (by wram_omega [hs2_fr]) hin_lt (by omega)
     (fun j hj => clear_of_owns (by simp only [Block.Owns]; omega)) (le_refl _) (le_refl _)
-    (by omega) (hfit.of_le (by omega))
-    (fits_edges_succ h16 hin_lt hfit)
-  refine ⟨hcol.1, ((Memory.FramedTriple.allocBlock_bind hfit_s1
-    (Memory.FramedTriple.allocBlockDirty_bind hfit_s2 (Memory.FramedTriple.bind_same (c₂ := 0)
-      (hcol.2.mono le_rfl fun _ _ ⟨_, hlen_le, hfr', hwf', selIdxs, hsl_len, hnd, hvals, hsrc,
-          hcov⟩ => Memory.FramedTriple.pure ⟨rfl, hlen_le, by
+    (by omega) (by fits) (fits_edges_succ h16 hin_lt hfit)
+  refine ⟨hcol.1, ((Memory.FramedTriple.allocBlock_bind (by dsimp only; fits)
+    (Memory.FramedTriple.allocBlockDirty_bind (by dsimp only; fits) (Memory.FramedTriple.bind_same
+      (c₂ := 0) (hcol.2.mono le_rfl fun _ _ ⟨_, hlen_le, hfr', hwf', selIdxs, hsl_len, hnd, hvals,
+        hsrc, hcov⟩ => Memory.FramedTriple.pure ⟨rfl, hlen_le, by
         have := (List.subperm_of_subset hnd fun i _ => List.mem_finRange i).length_le
         rw [← hsl_len]; simpa only [List.length_finRange] using this, by rw [hfr'], hwf', selIdxs,
         hsl_len, hnd, fun i hi q hq => (hvals i hi q hq).trans (hs1_lt _ (by omega)),
@@ -936,7 +929,8 @@ private theorem boruvkaSelectProg_word_spec {w n m edgeBase minIdxBase : ℕ} {s
             change s₁.mem (minIdxBase + x) < m; rw [hs1_lt _ (by omega)]; exact hlt
           simpa only [show (⟨s₂.mem (minIdxBase + x), hlt2⟩ : Fin m) =
             ⟨s.mem (minIdxBase + x), hlt⟩ from Fin.ext (hs1_lt _ (by omega))] using
-            hcov x hx hlt2⟩)))).mono (by omega) fun _ _ h => h).frame_empty_of_ge_frontier
+            hcov x hx hlt2⟩)))).mono (by dsimp only; omega)
+      fun _ _ h => h).frame_empty_of_ge_frontier
     fun _ ha => by rcases ha with ⟨h1, _⟩ | ⟨h1, _⟩ <;> omega⟩
 
 /-- Uniform `Realizes .exact` certificate for `boruvkaSelectProg` with `work = 0`. -/

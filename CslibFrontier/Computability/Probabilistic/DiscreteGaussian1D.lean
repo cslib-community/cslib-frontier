@@ -38,6 +38,7 @@ import CslibFrontier.Probability.BitString.UniformSplit
 import CslibFrontier.Probability.DDGTree.Rejection
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Real.Pi.Bounds
@@ -792,12 +793,10 @@ theorem closeTo_eval_sampleZ_discreteGaussian
   have hrej_le : ((sampleZFinSpec inp).rejectProb ^ inp.maxTrials).toReal ≤
       (1 - 1 / (16 * T)) ^ inp.maxTrials := by
     have hadd := (sampleZFinSpec inp).acceptProb_add_rejectProb
+    have hne := BlockRejectionSpec.rejectProb_ne_top (sampleZFinSpec inp)
     rw [haccept_eq] at hadd
-    have hadd_r := congrArg ENNReal.toReal hadd
-    rw [ENNReal.toReal_add ENNReal.ofReal_ne_top (BlockRejectionSpec.rejectProb_ne_top _),
-      ENNReal.toReal_ofReal (by positivity), ENNReal.toReal_one] at hadd_r
-    rw [ENNReal.toReal_pow]
-    exact pow_le_pow_left₀ ENNReal.toReal_nonneg (by linarith only [hadd_r, haccept_ge]) _
+    ennreal_to_real at hadd ⊢
+    exact pow_le_pow_left₀ ENNReal.toReal_nonneg (by linarith only [hadd, haccept_ge]) _
   have hstep1 : CloseTo ((sampleZFinSpec inp).runCapped ⟨R, by omega⟩ inp.maxTrials) pApprox
       (ENNReal.ofReal ((1 - 1 / (16 * T)) ^ inp.maxTrials)) :=
     closeTo_of_dist_le_ofReal

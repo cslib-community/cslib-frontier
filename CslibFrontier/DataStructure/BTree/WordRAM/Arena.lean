@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.WordRAM.Copy
 public import CslibFrontier.DataStructure.BTree.Height
 public import CslibFrontier.DataStructure.BTree.Lookup
 public import Mathlib.Order.Interval.Finset.Nat
+import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.UpdateSimp
 
 /-!
@@ -92,10 +93,8 @@ open Cslib.DataStructure Cslib.WordRAM
 
 theorem nodeAddr_lt_arena {base t u o capNodes : ℕ} (hu : u < capNodes) (ho : o < nodeStride t) :
     nodeAddr base t u + o < base + arenaWords t capNodes := by
-  have hmul : (u + 1) * nodeStride t ≤ capNodes * nodeStride t :=
-    Nat.mul_le_mul_right _ (by omega)
-  simp only [nodeAddr, arenaWords, Nat.add_mul, Nat.one_mul] at hmul ⊢
-  omega
+  unfold nodeAddr arenaWords
+  stride_omega
 
 theorem base_lt_nodeAddr (base t u o : ℕ) : base + 1 < nodeAddr base t u + o := by
   simp only [nodeAddr]; omega
@@ -106,9 +105,8 @@ theorem nodeAddr_sep (base t : ℕ) {u v : ℕ} (huv : u ≠ v) :
   wlog hlt : u < v generalizing u v
   · exact (this huv.symm (by omega)).symm
   left
-  have hmul : (u + 1) * nodeStride t ≤ v * nodeStride t := Nat.mul_le_mul_right _ hlt
-  simp only [nodeAddr, Nat.add_mul, Nat.one_mul] at hmul ⊢
-  omega
+  unfold nodeAddr
+  stride_omega
 
 theorem nodeAddr_disjoint {base t u v o₁ o₂ : ℕ} (huv : u ≠ v)
     (ho₁ : o₁ < nodeStride t) (ho₂ : o₂ < nodeStride t) :

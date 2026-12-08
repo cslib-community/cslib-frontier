@@ -14,6 +14,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Notation
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Uniform.Translate
+import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # Beaver Squaring Triples, One-Opening Squaring, SPDZ Lifting, and Odd-Prime Random Bits
@@ -478,9 +479,7 @@ theorem probability_squareSacrificePairGame_le {q : ℕ} [Fact (Nat.Prime q)]
     {Δ₁ : ZMod q} (hΔ : Δ₁ ≠ 0) (Δ₂ : ZMod q) :
     Pr[squareSacrificePairGame q Δ₁ Δ₂] ≤ 2 / (q : ℝ) := by
   have hp0 : (q : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (Fact.out : Nat.Prime q).ne_zero
-  have h1 := ENNReal.toReal_mono (ENNReal.div_ne_top (by simp) hp0)
-    (eval_squareSacrificePairGame_le hΔ Δ₂)
-  simpa [ENNReal.toReal_div] using h1
+  ennreal_to_real using eval_squareSacrificePairGame_le hΔ Δ₂
 
 private theorem two_ne_zero_of_odd_prime {q : ℕ} [Fact (Nat.Prime q)] (hq : q ≠ 2) :
     (2 : ZMod q) ≠ 0 := by

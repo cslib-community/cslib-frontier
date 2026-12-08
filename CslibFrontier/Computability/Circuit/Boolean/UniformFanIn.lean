@@ -20,6 +20,7 @@ import CslibFrontier.Foundations.Data.List.Lookup
 import Mathlib.Data.List.GetD
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
+import CslibFrontier.Tactic.LogSpace
 
 /-!
 # Uniform fan-in reduction
@@ -407,8 +408,7 @@ private theorem exists_depthBound {C : (n : ℕ) → Circuit signature n 1}
 private theorem blockLength_fl {α : Type} {enc : α ↪ List Bool} {k : α → ℕ}
     (hk : ComputableInLogSpace k enc encUnary) :
     ComputableInLogSpace (fun x => blockLength (k x)) enc encUnary := by
-  unfold blockLength
-  fun_prop
+  logspace [blockLength]
 
 private def mapInputs {G : Type} (w : ℕ → ℕ) (r : G × List ℕ) := (r.1, r.2.map w)
 
@@ -428,10 +428,9 @@ private theorem emittedRow_fl {α : Type} {enc : α ↪ List Bool} {k i : α →
     (by fun_prop : ComputableInLogSpace
       (fun x => decide ((op x).toNat = 0) || isAnd (op x)) enc encBool).congr_fun
       fun x => by cases op x <;> simp [negatesInput, isAnd, Op.toNat]
-  unfold emittedRow blockRow leafRow finalRow orRow
-  simp only [apply_ite (mapInputs _)]
+  simp only [emittedRow, blockRow, leafRow, finalRow, orRow, apply_ite (mapInputs _)]
   simp only [mapInputs, List.map_nil, List.map_cons, Nat.succ_eq_add_one]
-  fun_prop
+  logspace
 
 private def sourceLine {n : ℕ} (c : Circuit signature n 1) (i : ℕ) : Op × List ℕ :=
   c.program.code.getD i (.and 0, [])
@@ -490,8 +489,7 @@ private theorem simulateWireNumber_fl {α : Type} {enc : α ↪ List Bool} {n B 
     (hn : ComputableInLogSpace n enc encUnary) (hB : ComputableInLogSpace B enc encUnary)
     (hw : ComputableInLogSpace w enc encUnary) :
     ComputableInLogSpace (fun x => Circuit.simulateWireNumber (n x) (B x) (w x)) enc encUnary := by
-  unfold Circuit.simulateWireNumber
-  fun_prop
+  logspace [Circuit.simulateWireNumber]
 
 private theorem gateEntry_fl {α : Type} {enc : α ↪ List Bool}
     {C : (n : ℕ) → Circuit signature n 1} (hC : Circuit.IsLogspaceUniform encOp C)
@@ -517,8 +515,7 @@ private theorem gateEntry_fl {α : Type} {enc : α ↪ List Bool}
   have ha' : ComputableInLogSpace (fun p : α × ℕ => (sourceLine (C (n p.1)) (i p.1)).1.arity)
       (encProd enc encUnary) encUnary := ha.comp' (by fun_prop)
   apply ComputableInLogSpace.unaryToBinary
-  dsimp only [blockWire]
-  fun_prop
+  logspace [blockWire]
 
 private theorem outWire_fl {C : (n : ℕ) → Circuit signature n 1}
     (hC : Circuit.IsLogspaceUniform encOp C) :

@@ -15,7 +15,7 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Foundations.Data.List.EraseDupsBy
 import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
@@ -398,13 +398,12 @@ theorem isComputationalUHF_of_extendable_prefixFreePRF
     simpa only [cap, List.length_replicate] using
       hPRF.length_eq (List.replicate n false) (word ++ block)
         (by simpa only [List.length_replicate] using hDomain hw hb)
-  have hred : IsPrefixFreeOraclePPT oracleValid outLen
-      (prefixFreeCollisionReduction width outLen valid guessPair) :=
+  have _ := hPRF.secure _
     ⟨isOraclePPT_prefixFreeCollisionReduction hwidth hcap hcapEq hvalid hguess,
       isPrefixFreeOn_prefixFreeCollisionReduction haligned⟩
-  exact negligible_of_le ((hPRF.secure _ hred).add hout) fun n =>
-    succProbability_collisionGame_le_prefixFreeCollisionReduction family guessPair n hDomain
-      hExtend
+  negligible using fun n =>
+    succProbability_collisionGame_le_prefixFreeCollisionReduction (outLen := outLen)
+      family guessPair n hDomain hExtend
 
 /-- Take at most `count` guesses, keep the first occurrence of each valid word, and extend each
 with the same fresh block. An exhausted block search produces no queries. This prepares the batch
@@ -828,21 +827,19 @@ theorem isMultiQueryUHF_of_extendable_prefixFreePRF
   apply Game.Indistinguishable.of_negligible_succProbability
   intro guessBatch hGuess
   obtain ⟨Q, hQ, hBudget⟩ := exists_computableInPolyTime_batchQueryCap hGuess
-  have hQpoly := hQ.polynomiallyBounded
   let cap (n : ℕ) := (family (List.replicate n false) (List.replicate (width n) false)).length
   have hCap : ComputableInPolyTime cap encUnary encUnary := by polytime [cap]
-  have hReduction : IsPrefixFreeOraclePPT oracleValid outLen
-      (prefixFreeBatchReduction width cap Q valid guessBatch) :=
+  have hred := hPRF.secure (prefixFreeBatchReduction width cap Q valid guessBatch)
     ⟨isOraclePPT_prefixFreeBatchReduction hwidth hCap hQ hvalid hGuess,
       fun n => isPrefixFreeOn_prefixFreeBatchReduction guessBatch n (outLen n) (haligned n)⟩
-  have hRoom : ∀ᶠ n in Filter.atTop, maxBlocks n * Q n < 2 ^ width n := by
-    filter_upwards [((Negligible.polynomiallyBounded_div (hMaxBlocks.mul hQpoly) hAlphabet)
-      0).eventually_lt_const zero_lt_one] with n hn
-    simp only [pow_zero, one_mul, Nat.cast_mul,
-      div_lt_iff₀ (pow_pos (by norm_num : (0 : ℝ≥0) < 2) (width n))] at hn
-    exact_mod_cast hn
-  have hBirthday := Negligible.polynomiallyBounded_div hQpoly.choose_two hOutput
-  apply negligible_of_eventually_le ((hPRF.secure _ hReduction).add hBirthday)
+  have hRoom : ∀ᶠ n in Filter.atTop, maxBlocks n * Q n < 2 ^ width n :=
+    ((show Negligible fun n => (maxBlocks n * Q n : ℝ≥0) / 2 ^ width n by negligible)
+      0).eventually_lt_const zero_lt_one |>.mono fun n hn => by
+      simp only [pow_zero, one_mul,
+        div_lt_iff₀ (pow_pos (by norm_num : (0 : ℝ≥0) < 2) (width n))] at hn
+      exact_mod_cast hn
+  apply negligible_of_eventually_le
+    (hred.add (show Negligible fun n => ((Q n).choose 2 : ℝ≥0) / 2 ^ outLen n by negligible))
   filter_upwards [hRoom, hProbe] with n hRoomN hProbeN
   have hCapEq : cap n = outLen n := by
     simpa only [cap, List.length_replicate] using

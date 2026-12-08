@@ -465,11 +465,7 @@ private theorem realizes_shBatchStep : Realizes .exact
   realize [realizes_shInsert, realizes_shExtractMin]
   all_goals
     obtain ⟨hop, hidx, hins, hext⟩ := h
-    first
-    | exact hop.of_le (by omega)
-    | exact hins (by assumption)
-    | exact (hext (by assumption)).1
-    | exact (hext (by assumption)).2.1.of_le (by omega)
+    first | fits | exact hins (by assumption) | exact (hext (by assumption)).1
 
 /-! ### Public Batch Program and Certificates -/
 
@@ -517,11 +513,7 @@ theorem realizes_shBatchProg : Realizes .exact
   realize [realizes_allocPool_pair, realizes_shBatchStep, realizes_shCollectCorrupted]
   all_goals
     obtain ⟨h16, hpool, hfuel, hiter, hcol⟩ := h
-    first
-    | exact hpool.of_le (by omega)
-    | exact hfuel.of_le (by unfold shFuelBound; nlinarith)
-    | exact hiter
-    | exact hcol
+    first | exact hiter | exact hcol | fits | (unfold shFuelBound at hfuel; fits)
 
 end
 
@@ -1135,13 +1127,9 @@ theorem shBatchProg_spec {w : ℕ} (I : SHBatchInput) (hw : Fits w I.wordBound) 
   have hlen := I.encode_length
   have hwb : 34 * I.ops.length + 34 + shFuelBound I.rankThreshold I.ops.length ≤ I.wordBound := by
     unfold SHBatchInput.wordBound; omega
-  have hwf₀ := Memory.wellFormed_init (I.inputFits_encode hw) (hw.of_le (by omega))
-  have h16 : Fits w 16 := hw.of_le (by omega)
-  have hfuel_fit : Fits w (shFuelBound I.rankThreshold I.ops.length) := hw.of_le (by omega)
-  have halloc_fit : Fits w ((Memory.State.init I.encode).frontier + 3 * (I.ops.length + 1) +
-      12 * (2 * I.ops.length + 1) + 16) := hw.of_le (by omega)
+  have hwf₀ := Memory.wellFormed_init (I.inputFits_encode hw) (by fits)
   obtain ⟨hv_alloc, hmc_alloc, hpool1, hpool2, hs₁_fr, hs₁_mem, hwf₁⟩ :=
-    allocPool_spec hwf₀ halloc_fit
+    allocPool_spec (maxItems := I.ops.length) (maxNodes := 2 * I.ops.length) hwf₀ (by fits)
   set pool := (Memory.spec 0).clientResult (Memory.State.init I.encode)
     (allocPool I.ops.length (2 * I.ops.length))
   set s₁ := (Memory.spec 0).clientState (Memory.State.init I.encode)
@@ -1152,8 +1140,10 @@ theorem shBatchProg_spec {w : ℕ} (I : SHBatchInput) (hw : Fits w I.wordBound) 
   let initHandle : SHHandle := ⟨pool.1, pool.2, 0, 0, 0, I.rankThreshold⟩
   let env : SHBatchEnv := ⟨shFuelBound I.rankThreshold I.ops.length, extBase⟩
   have hL : SHBatchLayout I pool.1 pool.2 extBase := ⟨by omega, by omega, by omega, by omega⟩
-  have hs₂_fit : Fits w (s₁.frontier + 3 * I.ops.length) := hw.of_le (by omega)
-  have hs₃_fit : Fits w (corBase + I.ops.length) := hw.of_le (by omega)
+  have hs₂_fit : Fits w (s₁.frontier + 3 * I.ops.length) := by fits
+  have hs₃_fit : Fits w (corBase + I.ops.length) := by
+    dsimp only [corBase, extBase]
+    fits
   have hI₀ : SHBatchIterInv w I pool.1 pool.2 extBase 0 ⟨[], fun _ => 0, [], [], [[]]⟩
       ⟨0, 0, initHandle⟩ s₃ :=
     { opIdx_eq := rfl
@@ -1164,9 +1154,9 @@ theorem shBatchProg_spec {w : ℕ} (I : SHBatchInput) (hw : Fits w I.wordBound) 
       s_mem := hs₁_mem
       ext_cnt := rfl
       ic_cnt := rfl
-      inv := shInit_inv h16 ⟨hs₃_fit, hwf₁.mem_fits⟩ (Nat.zero_le _) (by omega)
+      inv := shInit_inv (by fits) ⟨hs₃_fit, hwf₁.mem_fits⟩ (Nat.zero_le _) (by omega)
         (by dsimp only [s₃, corBase, extBase]; omega)
-        (by dsimp only [s₃, corBase, extBase]; omega) (.inl (by omega)) hfuel_fit
+        (by dsimp only [s₃, corBase, extBase]; omega) (.inl (by omega)) (by fits)
       exts_eq := rfl
       exts_found := rfl
       exts_orig := fun _ h => nomatch h
@@ -1219,7 +1209,7 @@ theorem shBatchProg_spec {w : ℕ} (I : SHBatchInput) (hw : Fits w I.wordBound) 
   obtain ⟨hv_col, hsafe_col, hnewOut, hs₅_fr, hmem_col, hinv₅, hperm_col, hcost_col⟩ :=
     shCollectCorrupted_spec (outBase := corBase) (outCount := 0) (outCap := I.ops.length)
       (fuel := shFuelBound I.rankThreshold I.ops.length) hI.inv hic_le_fuel
-      (by rw [Nat.zero_add]; exact hcor_len_le) hI.fr_eq.ge (hw.of_le (by omega))
+      (by rw [Nat.zero_add]; exact hcor_len_le) hI.fr_eq.ge (by fits)
       fun a h1 _ => hL.not_inPool hI.ib_eq hI.nb_eq (.inr (by omega))
   set corCount := (Memory.spec 0).clientResult s₄
     (shCollectCorrupted (st_end.handle, 0, corBase, 0, shFuelBound I.rankThreshold I.ops.length))
@@ -1279,7 +1269,7 @@ theorem shBatchProg_spec {w : ℕ} (I : SHBatchInput) (hw : Fits w I.wordBound) 
   have := hI.fr_eq
   dsimp only
   rw [hr, hs]
-  refine ⟨⟨h16, halloc_fit, hfuel_fit, hsafe_it, hsafe_col⟩, hv, ?_, by dsimp; omega,
+  refine ⟨⟨by fits, by fits, by fits, hsafe_it, hsafe_col⟩, hv, ?_, by dsimp; omega,
     by dsimp; omega, trace, hext_s₅,
     by
       dsimp only [trace]

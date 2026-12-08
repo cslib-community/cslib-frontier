@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.GoldreichLevin.HardCore
-import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
@@ -160,16 +160,15 @@ theorem prg_of_pseudouniform_oneWay {g : List Bool → List Bool}
       (hardCoreIdeal (GoldreichLevin.paddedFunction g))
       (fun n => BitString.uniformList (n + 1)) := by
     intro adversary ha
-    have hneg0 := hPU.secure (padDistinguisher adversary 0) (isPPT_padDistinguisher ha 0)
-    have hneg1 := hPU.secure (padDistinguisher adversary 1) (isPPT_padDistinguisher ha 1)
-    refine negligible_of_le ((hneg0.add hneg1).div_const two_pos) fun n => ?_
-    dsimp only
-    rw [advantage_hardCoreIdeal_padded_eq g adversary n]
-    rcases Nat.mod_two_eq_zero_or_one n with hmod | hmod
-    · rw [hmod]
-      exact le_add_of_nonneg_right zero_le
-    · rw [hmod]
-      exact le_add_of_nonneg_left zero_le
+    let f (s k : ℕ) := Game.advantage
+      (distinguishingGame (generatorEnsemble g k) (padDistinguisher adversary s k))
+      (distinguishingGame (BitString.uniformList k) (padDistinguisher adversary s k))
+    have hneg0 : Negligible (f 0) := hPU.secure _ (isPPT_padDistinguisher ha 0)
+    have hneg1 : Negligible (f 1) := hPU.secure _ (isPPT_padDistinguisher ha 1)
+    negligible using fun n => (advantage_hardCoreIdeal_padded_eq g adversary n).trans_le <|
+      (Nat.mod_two_eq_zero_or_one n).elim
+        (fun h => (congrArg (f · _) h).trans_le (le_add_of_nonneg_right zero_le))
+        (fun h => (congrArg (f · _) h).trans_le (le_add_of_nonneg_left zero_le))
   have hpoly : ComputableInPolyTime (GoldreichLevin.generator g) encBits encBits := by
     unfold GoldreichLevin.generator
     have h1 := GoldreichLevin.polyTime_paddedFunction hPU.polyTime
@@ -414,12 +413,8 @@ theorem truncation_pseudouniform_and_oneWay {g : List Bool → List Bool} {lengt
           (ProbComp.eval (prgIdealGame length D n)) := by
       simpa only [eval_prgRealGame, eval_prgIdealGame] using hPRG.indistinguishable D hD
     have hneg2 := hneg _ (isPPT_truncDistinguisher2 hPRG.polyTime hA)
-    refine negligible_of_le
-      ((hneg _ (isPPT_truncDistinguisher1 hPRG.polyTime hA)).add (hneg2.add hneg2)) fun n => ?_
-    rw [← NNReal.coe_le_coe]
-    have h := invProb_le_adv_truncDistinguishers hPRG.length_eq hPRG.stretch A n
-    simp only [Pi.add_apply, NNReal.coe_add]
-    linarith
+    have _ := hneg _ (isPPT_truncDistinguisher1 hPRG.polyTime hA)
+    negligible using fun n => invProb_le_adv_truncDistinguishers hPRG.length_eq hPRG.stretch A n
   exact ⟨hPU, hOW⟩
 
 end Cslib.Crypto

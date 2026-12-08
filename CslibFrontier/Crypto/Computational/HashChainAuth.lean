@@ -21,7 +21,7 @@ import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Game.RepeatedInversion.SlotBound
-import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Probability.PMF.Bind
@@ -789,12 +789,9 @@ theorem OneWayPermutation.hashChainAuth_secure {f : List Bool → List Bool}
     (adversary : HashChainForger) (hadversary : IsOraclePPT encHashChainOut adversary) :
     Negligible fun n =>
       Game.succProbability (ProbComp.eval (hashChainAuthGame f d adversary n)) := by
-  have hneg := hf.oneWay.inversion_negligible _
+  have _ := hf.oneWay.inversion_negligible _
     (isPPT_hashChainInverter hf.oneWay.polyTime hf.length_eq hd hadversary)
-  have hpoly : PolynomiallyBounded (fun n => dyadicSize (d n)) :=
-    (ComputableInPolyTime.unary_dyadicSize.comp hd).polynomiallyBounded
-  exact negligible_of_le (hneg.polynomiallyBounded_mul hpoly)
-    (succProbability_hashChainAuthGame_le hf.bijective hf.length_eq d adversary)
+  negligible using succProbability_hashChainAuthGame_le hf.bijective hf.length_eq d adversary
 
 /-! ### Fixed-state skip unforgeability (bridging `probComp_verifySkip_le_inversionExperiment`) -/
 

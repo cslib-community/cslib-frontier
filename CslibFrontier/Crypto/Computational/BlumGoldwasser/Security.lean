@@ -12,10 +12,10 @@ public import CslibFrontier.Crypto.Computational.Encryption.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Game.HiddenBit
 import CslibFrontier.Crypto.Game.Hybrid
-import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -404,18 +404,9 @@ private theorem negligible_hybrid_zero_to_top (k : ℕ) (gen : ℕ → ProbComp 
     have hneg := RabinOneWay.negligible_rabinParityGame hsize hRabin
       (isPPTOn_bgStepPredictor k i hA bit)
     exact negligible_of_le hneg fun n => (advantage_hybrid_step_eq hlt gen adversary bit n).le
-  have hsum : ∀ m ≤ k, Negligible fun n => ∑ i ∈ Finset.range m,
-      Game.advantage (hybridGame k i gen adversary bit n)
-        (hybridGame k (i + 1) gen adversary bit n) := by
-    intro m
-    induction m with
-    | zero => intro _; simp [negligible_zero]
-    | succ m ih =>
-      intro hm
-      simp_rw [Finset.sum_range_succ]
-      exact (ih (Nat.le_of_succ_le hm)).add (hstep m (Finset.mem_range.mpr hm))
-  exact negligible_of_le (hsum k le_rfl) fun n =>
-    Game.advantage_hybrid_le_sum (fun i => hybridGame k i gen adversary bit n) k
+  exact negligible_of_le (Negligible.sum (Finset.range k) hstep) fun n => by
+    simpa only [Finset.sum_apply] using
+      Game.advantage_hybrid_le_sum (fun i => hybridGame k i gen adversary bit n) k
 
 /-! ### Main IND-CPA security theorems -/
 
@@ -434,14 +425,12 @@ theorem RabinOneWay.indcpaOn_blumGoldwasser (k : ℕ) {gen : ℕ → ProbComp Bl
     (hRabin : RabinOneWay fun n => ProbComp.eval (gen n)) :
     INDCPAOn (validMessages k) encBits (keyGen gen) encrypt := by
   intro adversary hA
-  refine negligible_of_le
-    (((negligible_const_div_two_pow 5).add
-        (negligible_hybrid_zero_to_top k gen hsize hRabin hA false)).add
-      ((negligible_hybrid_zero_to_top k gen hsize hRabin hA true).add
-        (negligible_const_div_two_pow 5))) fun n => ?_
-  game_trans using [advantage_gameOn_hybridZero_le k gen hsize adversary false n, le_rfl,
-    hybridGame_top_false_eq_true k gen adversary n, le_rfl,
-    advantage_gameOn_hybridZero_le k gen hsize adversary true n]
+  have _ := negligible_hybrid_zero_to_top k gen hsize hRabin hA
+  negligible using fun n => by
+    game_trans using [advantage_gameOn_hybridZero_le k gen hsize adversary false n, le_rfl,
+      hybridGame_top_false_eq_true k gen adversary n, (Game.advantage_comm _ _).le,
+      advantage_gameOn_hybridZero_le k gen hsize adversary true n]
+    exact le_rfl
 
 /-- Fixed-length (`k`-bit) IND-CPA security for the **Goldreich–Levin inner-product mask
 variant** of Blum–Goldwasser encryption under `FactoringHard` (a step toward #5293, not the

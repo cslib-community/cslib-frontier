@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.ElGamal.Decodable
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
@@ -358,11 +357,8 @@ theorem ddh_of_indcpaOn_elGamalGroupEncryptProb {d : ℕ → F.Desc}
     F.DDH (fun n => PMF.pure (d n)) := by
   rw [F.ddh_iff_encoded]
   intro W hW
-  have h5 : Negligible fun n => (5 : ℝ≥0) / 2 ^ n := by
-    simpa only [Nat.cast_ofNat] using negligible_const_div_two_pow 5
-  refine negligible_of_le ((hcpa _ (F.isPPT_ddhWordToElGamalAdversary hd hW)).add h5) fun n => ?_
-  dsimp only [Pi.add_apply]
-  exact F.advantage_ddhGame_le_gameOn valid d W n (hvalid n)
+  have _ := hcpa _ (F.isPPT_ddhWordToElGamalAdversary hd hW)
+  negligible using fun n => F.advantage_ddhGame_le_gameOn valid d W n (hvalid n)
 
 end PrimeOrderGroupFamily
 
