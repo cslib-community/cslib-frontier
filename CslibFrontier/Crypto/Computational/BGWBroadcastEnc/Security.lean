@@ -156,24 +156,20 @@ theorem bgwPk₁Table_eq_bdheG₁Powers (P : PairingGroupFamily) (d : P.G₀.Des
     ComputableInPolyTime (fun p : P.G₀.Desc × ℕ × ℕ => bgwPk₁Table P p.1 p.2.1 p.2.2)
       (encProd P.G₀.encDesc (encProd encNat encUnary)) (encList encBits) := by
   let encIn := encProd P.G₀.encDesc (encProd encNat encUnary)
-  have hid := ComputableInPolyTime.id' (encIn := encIn)
-  have htab : ComputableInPolyTime
-      (fun p : P.G₀.Desc × ℕ × ℕ => bgwPowerTable P.G₀ p.1 p.2.1 (p.2.2 + p.2.2))
-      encIn (encList encBits) :=
-    (computableInPolyTime_bgwPowerTable P.G₀).comp
-      ((hid.fst'.prod hid.snd'.fst').prod
-        (ComputableInPolyTime.unary_add' hid.snd'.snd' hid.snd'.snd'))
+  have harg : ComputableInPolyTime
+      (fun p : P.G₀.Desc × ℕ × ℕ => ((p.1, p.2.1), p.2.2 + p.2.2))
+      encIn (encProd (encProd P.G₀.encDesc encNat) encUnary) := by
+    polytime
+  have hzip : ComputableInPolyTime
+      (fun p : P.G₀.Desc × ℕ × ℕ => (bgwPowerTable P.G₀ p.1 p.2.1 (p.2.2 + p.2.2)).zipIdx)
+      encIn (encList (encProd encBits encUnary)) :=
+    (ComputableInPolyTime.zipIdx encBits).comp ((computableInPolyTime_bgwPowerTable P.G₀).comp harg)
   have hstep : ComputableInPolyTime
       (fun x : (P.G₀.Desc × ℕ × ℕ) × (List Bool × ℕ) =>
         if x.2.2 = x.1.2.2 + 1 then [] else x.2.1)
       (encProd encIn (encProd encBits encUnary)) encBits := by
-    let encQ := encProd encIn (encProd encBits encUnary)
-    have hq := ComputableInPolyTime.id' (encIn := encQ)
-    have hcond := ComputableInPolyTime.decide_eq' hq.snd'.snd'
-      (ComputableInPolyTime.unary_add' hq.fst'.snd'.snd' (ComputableInPolyTime.const 1))
-    exact (hcond.ite' (ComputableInPolyTime.const ([] : List Bool)) hq.snd'.fst').of_enc_eq
-      fun _ => by simp [decide_eq_true_eq]
-  exact ComputableInPolyTime.mapWith hstep .id' ((ComputableInPolyTime.zipIdx encBits).comp htab)
+    polytime
+  exact ComputableInPolyTime.mapWith hstep .id' hzip
 
 /-- Word-level BGW key generation for security parameter `n`, group parameters `d`, and user
 count `ℓ`. -/
@@ -190,31 +186,47 @@ theorem isPPTOn_bgwKeyGen (P : PairingGroupFamily) :
     IsPPTOn (encProd encUnary (encProd P.G₀.encDesc encUnary))
       (encProd (encPublicKey P) (encSecretKey P))
       (fun p => bgwKeyGen P p.1 p.2.1 p.2.2) := by
-  unfold bgwKeyGen
-  have hα : IsPPTOn (encProd encUnary (encProd P.G₀.encDesc encUnary)) encNat
-      (fun p : ℕ × P.G₀.Desc × ℕ => P.G₀.sampleExp p.1 p.2.1) :=
-    P.G₀.isPPTOn_sampleExp (ComputableInPolyTime.fst _ _)
-      ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _))
-  refine hα.bind_with ?_
-  have hp := ComputableInPolyTime.id'
-    (encIn := encProd (encProd encUnary (encProd P.G₀.encDesc encUnary)) encNat)
-  have hγ : IsPPTOn (encProd (encProd encUnary (encProd P.G₀.encDesc encUnary)) encNat) encNat
-      (fun p : (ℕ × P.G₀.Desc × ℕ) × ℕ => P.G₀.sampleExp p.1.1 p.1.2.1) :=
-    P.G₀.isPPTOn_sampleExp hp.fst'.fst' hp.fst'.snd'.fst'
-  refine hγ.bind_with ?_
-  refine ComputableInPolyTime.isPPTOn ?_
-  let encS := encProd (encProd (encProd encUnary (encProd P.G₀.encDesc encUnary)) encNat) encNat
-  have hs := ComputableInPolyTime.id' (encIn := encS)
-  have hd := hs.fst'.fst'.snd'.fst'
-  have hℓ := hs.fst'.fst'.snd'.snd'
-  have hα' := hs.fst'.snd'
-  have hγ' := hs.snd'
-  have hv := P.G₁.toFamily.computableInPolyTime_smul_comp hd hγ'
-    (P.G₁.computableInPolyTime_encode_generator hd)
-  have hpk1 := (computableInPolyTime_bgwPk₁Table P).comp (hd.prod (hα'.prod hℓ))
-  have hpk2 := (computableInPolyTime_bgwPowerTable P.G₁.toFamily).comp ((hd.prod hα').prod hℓ)
-  exact (encPublicKey_mk_polyTime P hd hℓ hpk1 hpk2 hv).prod
-    (encSecretKey_mk_polyTime P hd hℓ hα' hγ')
+  let encIn := encProd encUnary (encProd P.G₀.encDesc encUnary)
+  let encS := encProd (encProd encIn encNat) encNat
+  have hα : IsPPTOn encIn encNat
+      (fun p : ℕ × P.G₀.Desc × ℕ => P.G₀.sampleExp p.1 p.2.1) := by
+    ppt
+  have hγ : IsPPTOn (encProd encIn encNat) encNat
+      (fun q : (ℕ × P.G₀.Desc × ℕ) × ℕ => P.G₀.sampleExp q.1.1 q.1.2.1) := by
+    ppt
+  have hd : ComputableInPolyTime (fun q : ((ℕ × P.G₀.Desc × ℕ) × ℕ) × ℕ => q.1.1.2.1)
+      encS P.G₀.encDesc := by
+    polytime
+  have hℓ : ComputableInPolyTime (fun q : ((ℕ × P.G₀.Desc × ℕ) × ℕ) × ℕ => q.1.1.2.2)
+      encS encUnary := by
+    polytime
+  have hα' : ComputableInPolyTime (fun q : ((ℕ × P.G₀.Desc × ℕ) × ℕ) × ℕ => q.1.2)
+      encS encNat := by
+    polytime
+  have hγ' : ComputableInPolyTime (fun q : ((ℕ × P.G₀.Desc × ℕ) × ℕ) × ℕ => q.2)
+      encS encNat := by
+    polytime
+  have hpk1 : ComputableInPolyTime
+      (fun q : ((ℕ × P.G₀.Desc × ℕ) × ℕ) × ℕ => bgwPk₁Table P q.1.1.2.1 q.1.2 q.1.1.2.2)
+      encS (encList encBits) :=
+    (computableInPolyTime_bgwPk₁Table P).comp
+      (by polytime : ComputableInPolyTime (fun q => (q.1.1.2.1, q.1.2, q.1.1.2.2))
+        encS (encProd P.G₀.encDesc (encProd encNat encUnary)))
+  have hpk2 : ComputableInPolyTime
+      (fun q : ((ℕ × P.G₀.Desc × ℕ) × ℕ) × ℕ =>
+        bgwPowerTable P.G₁.toFamily q.1.1.2.1 q.1.2 q.1.1.2.2)
+      encS (encList encBits) :=
+    (computableInPolyTime_bgwPowerTable P.G₁.toFamily).comp
+      (by polytime : ComputableInPolyTime (fun q => ((q.1.1.2.1, q.1.2), q.1.1.2.2))
+        encS (encProd (encProd P.G₀.encDesc encNat) encUnary))
+  have hv : ComputableInPolyTime
+      (fun q : ((ℕ × P.G₀.Desc × ℕ) × ℕ) × ℕ =>
+        P.G₁.smul (q.1.1.2.1, q.2, P.G₁.encode q.1.1.2.1 (P.G₁.generator q.1.1.2.1)))
+      encS encBits := by
+    polytime
+  have hpk := encPublicKey_mk_polyTime P hd hℓ hpk1 hpk2 hv
+  have hsk := encSecretKey_mk_polyTime P hd hℓ hα' hγ'
+  exact hα.bind_with (hγ.bind_with (hpk.prod hsk).isPPTOn)
 
 /-- Word-level secret-key extraction for user `i` (`0`-indexed). -/
 @[expose] def bgwExtract (P : PairingGroupFamily) (sk : SecretKey P) (i : ℕ) : List Bool :=
@@ -225,19 +237,12 @@ theorem isPPTOn_bgwKeyGen (P : PairingGroupFamily) :
 @[fun_prop] theorem computableInPolyTime_bgwExtract (P : PairingGroupFamily) :
     ComputableInPolyTime (fun p : SecretKey P × ℕ => bgwExtract P p.1 p.2)
       (encProd (encSecretKey P) encUnary) encBits := by
-  let encIn := encProd (encSecretKey P) encUnary
-  have hp := ComputableInPolyTime.id' (encIn := encIn)
-  have hsk := hp.fst'
-  have hd := encSecretKey_desc_polyTime P hsk
-  have hord := P.G₀.computableInPolyTime_order_comp hd
-  have hα := encSecretKey_αNat_polyTime P hsk
-  have hγ := encSecretKey_γNat_polyTime P hsk
-  have hi1 := ComputableInPolyTime.unary_to_binary.comp
-    (ComputableInPolyTime.unary_add' hp.snd' (ComputableInPolyTime.const 1))
-  have hexp := computableInPolyTime_powMod hord hα hi1
-  have hmul := ComputableInPolyTime.binary_mul.comp (hγ.prod hexp)
-  exact P.G₀.computableInPolyTime_smul_comp hd hmul
-    (P.G₀.computableInPolyTime_encode_generator hd)
+  have hexp : ComputableInPolyTime
+      (fun p : SecretKey P × ℕ => powMod (P.G₀.order p.1.desc) p.1.αNat (p.2 + 1))
+      (encProd (encSecretKey P) encUnary) encNat :=
+    computableInPolyTime_powMod (by polytime) (by polytime)
+      (ComputableInPolyTime.unary_to_binary.comp (by polytime))
+  polytime [bgwExtract]
 
 /-- List of secret keys for all uncorrupted/corrupted users outside `S` (`[]` for `i ∈ S`, and
 `bgwExtract P sk i` for `i ∉ S`). -/
@@ -250,19 +255,7 @@ theorem isPPTOn_bgwKeyGen (P : PairingGroupFamily) :
 @[fun_prop] theorem computableInPolyTime_bgwCorruptedKeys (P : PairingGroupFamily) :
     ComputableInPolyTime (fun p : SecretKey P × List Bool => bgwCorruptedKeys P p.1 p.2)
       (encProd (encSecretKey P) encBits) (encList encBits) := by
-  have hnum := encSecretKey_numUsers_polyTime P
-    (ComputableInPolyTime.fst (encSecretKey P) encBits)
-  have hq := ComputableInPolyTime.id' (encIn := encProd (encProd (encSecretKey P) encBits) encUnary)
-  have hstep : ComputableInPolyTime
-      (fun q : (SecretKey P × List Bool) × ℕ =>
-        if q.1.2.getD q.2 false then [] else bgwExtract P q.1.1 q.2)
-      (encProd (encProd (encSecretKey P) encBits) encUnary) encBits :=
-    (ComputableInPolyTime.bitsGetDWithInput hq.fst'.snd' hq.snd' false).ite'
-      (ComputableInPolyTime.const ([] : List Bool))
-      ((computableInPolyTime_bgwExtract P).comp (hq.fst'.fst'.prod hq.snd'))
-  have hmap := ComputableInPolyTime.mapWith hstep .id'
-    ((ComputableInPolyTime.range.comp hnum).of_enc_eq fun _ => rfl)
-  exact hmap.of_enc_eq fun _ => rfl
+  polytime [bgwCorruptedKeys]
 
 /-- Deterministic header encapsulation for exponent `tNat : ℕ`. -/
 private noncomputable def bgwEncapHeader (P : PairingGroupFamily) (pk : PublicKey P)
@@ -284,37 +277,29 @@ private def bgwEncapKey (P : PairingGroupFamily) (pk : PublicKey P) (tNat : ℕ)
       (fun p : PublicKey P × List Bool × ℕ => bgwEncapHeader P p.1 p.2.1 p.2.2)
       (encProd (encPublicKey P) (encProd encBits encNat)) encHeaderWord := by
   let encIn := encProd (encPublicKey P) (encProd encBits encNat)
-  have hp := ComputableInPolyTime.id' (encIn := encIn)
-  have hpk := hp.fst'
-  have hS := hp.snd'.fst'
-  have ht := hp.snd'.snd'
-  have hd := encPublicKey_desc_polyTime P hpk
-  have hℓ := encPublicKey_numUsers_polyTime P hpk
-  have hpk2 := encPublicKey_pk₂_polyTime P hpk
-  have hv := encPublicKey_vWord_polyTime P hpk
-  have hc0w := ComputableInPolyTime.listGetDWithInput hpk2 (ComputableInPolyTime.const 0) []
-  have hc0 := P.G₁.toFamily.computableInPolyTime_smul_comp hd ht hc0w
-  have hcap := P.G₁.toFamily.computableInPolyTime_elemLenBound hd
-  have hacc := (computableInPolyTime_bgwMaskSum P.G₁.toFamily).comp
-    (hd.prod (hcap.prod (hpk2.prod (hS.prod (hℓ.prod
-      ((ComputableInPolyTime.const 0).prod (hℓ.prod hv)))))))
-  have hc1 := P.G₁.toFamily.computableInPolyTime_smul_comp hd ht hacc
+  have hc0w : ComputableInPolyTime (fun p : PublicKey P × List Bool × ℕ => p.1.pk₂.getD 0 [])
+      encIn encBits :=
+    ComputableInPolyTime.listGetDWithInput (by polytime) (ComputableInPolyTime.const 0) []
+  have hc0 := P.G₁.toFamily.computableInPolyTime_smul_comp
+    (by polytime : ComputableInPolyTime (fun p => p.1.desc) encIn P.G₀.encDesc)
+    (by polytime : ComputableInPolyTime (fun p => p.2.2) encIn encNat) hc0w
+  have hmaskArg : ComputableInPolyTime
+      (fun p : PublicKey P × List Bool × ℕ =>
+        (p.1.desc, P.G₁.toFamily.elemLenBound p.1.desc, p.1.pk₂, p.2.1, p.1.numUsers, 0,
+          p.1.numUsers, p.1.vWord))
+      encIn (encMaskSumArg P.G₁.toFamily) := by
+    polytime
+  have hc1 := P.G₁.toFamily.computableInPolyTime_smul_comp
+    (by polytime : ComputableInPolyTime (fun p => p.1.desc) encIn P.G₀.encDesc)
+    (by polytime : ComputableInPolyTime (fun p => p.2.2) encIn encNat)
+    ((computableInPolyTime_bgwMaskSum P.G₁.toFamily).comp hmaskArg)
   exact encHeaderWord_mk_polyTime hc0 hc1
 
 /-- Polynomial-time certificate for `bgwEncapKey`. -/
 @[fun_prop] private theorem computableInPolyTime_bgwEncapKey (P : PairingGroupFamily) :
     ComputableInPolyTime (fun p : PublicKey P × ℕ => bgwEncapKey P p.1 p.2)
       (encProd (encPublicKey P) encNat) encBits := by
-  let encIn := encProd (encPublicKey P) encNat
-  have hp := ComputableInPolyTime.id' (encIn := encIn)
-  have hpk := hp.fst'
-  have hd := encPublicKey_desc_polyTime P hpk
-  have hℓ := encPublicKey_numUsers_polyTime P hpk
-  have h1 := ComputableInPolyTime.listGetDWithInput (encPublicKey_pk₁_polyTime P hpk)
-    (ComputableInPolyTime.const 1) []
-  have h2 := ComputableInPolyTime.listGetDWithInput (encPublicKey_pk₂_polyTime P hpk) hℓ []
-  have hbase := P.computableInPolyTime_pairEncoded.comp (hd.prod (h1.prod h2))
-  exact P.GT.toFamily.computableInPolyTime_smul_comp hd hp.snd' hbase
+  polytime [bgwEncapKey]
 
 /-- Word-level BGW broadcast encapsulation `(hdr, key)` for security parameter `n`, public key `pk`,
 and receiver set `S`. -/
@@ -328,19 +313,7 @@ theorem isPPTOn_bgwEncap (P : PairingGroupFamily) :
     IsPPTOn (encProd encUnary (encProd (encPublicKey P) encBits))
       (encProd encHeaderWord encBits)
       (fun p => bgwEncap P p.1 p.2.1 p.2.2) := by
-  unfold bgwEncap
-  let encIn := encProd encUnary (encProd (encPublicKey P) encBits)
-  have hp := ComputableInPolyTime.id' (encIn := encIn)
-  have ht : IsPPTOn encIn encNat
-      (fun p : ℕ × PublicKey P × List Bool => P.G₀.sampleExp p.1 p.2.1.desc) :=
-    P.G₀.isPPTOn_sampleExp hp.fst' (encPublicKey_desc_polyTime P hp.snd'.fst')
-  refine ht.bind_with ?_
-  refine ComputableInPolyTime.isPPTOn ?_
-  have hq := ComputableInPolyTime.id' (encIn := encProd encIn encNat)
-  have hhdr := (computableInPolyTime_bgwEncapHeader P).comp
-    (hq.fst'.snd'.fst'.prod (hq.fst'.snd'.snd'.prod hq.snd'))
-  have hkey := (computableInPolyTime_bgwEncapKey P).comp (hq.fst'.snd'.fst'.prod hq.snd')
-  exact hhdr.prod hkey
+  ppt [bgwEncap]
 
 /-- Word-level BGW decapsulation for user `i` (`0`-indexed) with secret key word `d_iWord`. -/
 @[expose] noncomputable def bgwDecap (P : PairingGroupFamily) (pk : PublicKey P) (S : List Bool)
@@ -360,30 +333,36 @@ theorem isPPTOn_bgwEncap (P : PairingGroupFamily) :
         (encProd encBits (encProd encUnary (encProd encBits encHeaderWord)))) encBits := by
   let encIn := encProd (encPublicKey P)
     (encProd encBits (encProd encUnary (encProd encBits encHeaderWord)))
-  have hp := ComputableInPolyTime.id' (encIn := encIn)
-  have hpk := hp.fst'
-  have hS := hp.snd'.fst'
-  have hi := hp.snd'.snd'.fst'
-  have hdi := hp.snd'.snd'.snd'.fst'
-  have hhdr := hp.snd'.snd'.snd'.snd'
-  have hd := encPublicKey_desc_polyTime P hpk
-  have hℓ := encPublicKey_numUsers_polyTime P hpk
-  have hpk1 := encPublicKey_pk₁_polyTime P hpk
-  have hlhsArg := ComputableInPolyTime.listGetDWithInput hpk1
-    (ComputableInPolyTime.unary_add' hi (ComputableInPolyTime.const 1)) []
-  have hlhs := P.computableInPolyTime_pairEncoded.comp
-    (hd.prod (hlhsArg.prod (encHeaderWord_c₁Word_polyTime hhdr)))
-  have hcap := P.G₀.computableInPolyTime_elemLenBound hd
-  have hmask := (computableInPolyTime_bgwMaskSum P.G₀).comp
-    (hd.prod (hcap.prod (hpk1.prod (hS.prod (hℓ.prod
-      ((ComputableInPolyTime.unary_add' (ComputableInPolyTime.const 1) hi).prod
-        (hi.prod hdi)))))))
+  have hlhsArg : ComputableInPolyTime
+      (fun p : PublicKey P × List Bool × ℕ × List Bool × HeaderWord =>
+        p.1.pk₁.getD (p.2.2.1 + 1) [])
+      encIn encBits :=
+    ComputableInPolyTime.listGetDWithInput (by polytime) (by polytime) []
+  have hmaskArg : ComputableInPolyTime
+      (fun p : PublicKey P × List Bool × ℕ × List Bool × HeaderWord =>
+        (p.1.desc, P.G₀.elemLenBound p.1.desc, p.1.pk₁, p.2.1,
+          p.1.numUsers, 1 + p.2.2.1, p.2.2.1, p.2.2.2.1))
+      encIn (encMaskSumArg P.G₀) := by
+    polytime
+  have hmask := (computableInPolyTime_bgwMaskSum P.G₀).comp hmaskArg
   have hrhs := P.computableInPolyTime_pairEncoded.comp
-    (hd.prod (hmask.prod (encHeaderWord_c₀Word_polyTime hhdr)))
-  have hqSub := ComputableInPolyTime.binary_sub.comp
-    ((P.G₀.computableInPolyTime_order_comp hd).prod (ComputableInPolyTime.const 1))
-  have hneg := P.GT.toFamily.computableInPolyTime_smul_comp hd hqSub hrhs
-  exact P.GT.toFamily.computableInPolyTime_add_comp hd hlhs hneg
+    ((by polytime : ComputableInPolyTime (fun p => p.1.desc) encIn P.G₀.encDesc).prod
+      (hmask.prod
+        (by polytime : ComputableInPolyTime (fun p => p.2.2.2.2.c₀Word) encIn encBits)))
+  have hqSub : ComputableInPolyTime
+      (fun p : PublicKey P × List Bool × ℕ × List Bool × HeaderWord => P.G₀.order p.1.desc - 1)
+      encIn encNat :=
+    ComputableInPolyTime.binary_sub.comp
+      ((by polytime : ComputableInPolyTime (fun p => P.G₀.order p.1.desc) encIn encNat).prod
+        (ComputableInPolyTime.const 1))
+  have hneg := P.GT.toFamily.computableInPolyTime_smul_comp
+    (by polytime : ComputableInPolyTime (fun p => p.1.desc) encIn P.G₀.encDesc) hqSub hrhs
+  have hlhs := P.computableInPolyTime_pairEncoded.comp
+    ((by polytime : ComputableInPolyTime (fun p => p.1.desc) encIn P.G₀.encDesc).prod
+      (hlhsArg.prod
+        (by polytime : ComputableInPolyTime (fun p => p.2.2.2.2.c₁Word) encIn encBits)))
+  exact P.GT.toFamily.computableInPolyTime_add_comp
+    (by polytime : ComputableInPolyTime (fun p => p.1.desc) encIn P.G₀.encDesc) hlhs hneg
 
 /-! ### Correctness of word-level BGW encapsulation and decapsulation -/
 
@@ -658,30 +637,52 @@ private theorem computableInPolyTime_bdheSimKeys (P : PairingGroupFamily) :
       (encList encBits) := by
   let encPar := encProd P.G₀.encDesc (encProd (encList encBits) (encProd encBits
     (encProd encNat encUnary)))
-  have hpar := ComputableInPolyTime.id' (encIn := encPar)
-  have hq := ComputableInPolyTime.id' (encIn := encProd encPar encUnary)
-  have qd := hq.fst'.fst'
-  have qg := hq.fst'.snd'.fst'
-  have qS := hq.fst'.snd'.snd'.fst'
-  have qr := hq.fst'.snd'.snd'.snd'.fst'
-  have qℓ := hq.fst'.snd'.snd'.snd'.snd'
-  have qi := hq.snd'
-  have hqqSub := ComputableInPolyTime.binary_sub.comp
-    ((P.G₀.computableInPolyTime_order_comp qd).prod (ComputableInPolyTime.const 1))
-  have hcond := ComputableInPolyTime.bitsGetDWithInput qS qi false
+  let encQ := encProd encPar encUnary
+  have qd : ComputableInPolyTime
+      (fun q : (P.G₀.Desc × List (List Bool) × List Bool × ℕ × ℕ) × ℕ => q.1.1)
+      encQ P.G₀.encDesc := by
+    polytime
+  have hqqSub : ComputableInPolyTime
+      (fun q : (P.G₀.Desc × List (List Bool) × List Bool × ℕ × ℕ) × ℕ => P.G₀.order q.1.1 - 1)
+      encQ encNat :=
+    ComputableInPolyTime.binary_sub.comp
+      ((by polytime : ComputableInPolyTime (fun q => P.G₀.order q.1.1) encQ encNat).prod
+        (ComputableInPolyTime.const 1))
+  have hget : ComputableInPolyTime
+      (fun q : (P.G₀.Desc × List (List Bool) × List Bool × ℕ × ℕ) × ℕ => q.1.2.1.getD (q.2 + 1) [])
+      encQ encBits :=
+    ComputableInPolyTime.listGetDWithInput (by polytime) (by polytime) []
   have hnegI := P.G₀.computableInPolyTime_smul_comp qd hqqSub
-    (P.G₀.computableInPolyTime_smul_comp qd qr (ComputableInPolyTime.listGetDWithInput qg
-      (ComputableInPolyTime.unary_add' qi (ComputableInPolyTime.const 1)) []))
-  have hsum := (computableInPolyTime_bgwMaskSum P.G₀).comp
-    (qd.prod ((P.G₀.computableInPolyTime_elemLenBound qd).prod
-      (qg.prod (qS.prod (qℓ.prod
-        ((ComputableInPolyTime.unary_add' (ComputableInPolyTime.const 1) qi).prod
-          (qi.prod hnegI)))))))
+    (P.G₀.computableInPolyTime_smul_comp qd
+      (by polytime : ComputableInPolyTime (fun q => q.1.2.2.2.1) encQ encNat) hget)
+  have hsumLeft : ComputableInPolyTime
+      (fun q : (P.G₀.Desc × List (List Bool) × List Bool × ℕ × ℕ) × ℕ =>
+        (q.1.1, P.G₀.elemLenBound q.1.1, q.1.2.1, q.1.2.2.1, q.1.2.2.2.2, 1 + q.2, q.2))
+      encQ (encProd P.G₀.encDesc (encProd encUnary (encProd (encList encBits) (encProd encBits
+        (encProd encUnary (encProd encUnary encUnary)))))) := by
+    polytime
+  have hsum : ComputableInPolyTime
+      (fun q : (P.G₀.Desc × List (List Bool) × List Bool × ℕ × ℕ) × ℕ =>
+        bgwMaskSum P.G₀ (P.G₀.elemLenBound q.1.1) q.1.1 q.1.2.1 q.1.2.2.1
+          q.1.2.2.2.2 (1 + q.2) q.2
+          (P.G₀.smul (q.1.1, P.G₀.order q.1.1 - 1,
+            P.G₀.smul (q.1.1, q.1.2.2.2.1, q.1.2.1.getD (q.2 + 1) []))))
+      encQ encBits :=
+    (computableInPolyTime_bgwMaskSum P.G₀).comp
+      (hsumLeft.fst'.prod (hsumLeft.snd'.fst'.prod (hsumLeft.snd'.snd'.fst'.prod
+        (hsumLeft.snd'.snd'.snd'.fst'.prod (hsumLeft.snd'.snd'.snd'.snd'.fst'.prod
+          (hsumLeft.snd'.snd'.snd'.snd'.snd'.fst'.prod
+            (hsumLeft.snd'.snd'.snd'.snd'.snd'.snd'.prod hnegI)))))))
+  have hcond := ComputableInPolyTime.bitsGetDWithInput
+    (by polytime : ComputableInPolyTime (fun q => q.1.2.2.1) encQ encBits)
+    (by polytime : ComputableInPolyTime (fun q => q.2) encQ encUnary) false
   have hstep := hcond.ite' (ComputableInPolyTime.const ([] : List Bool))
     (P.G₀.computableInPolyTime_smul_comp qd hqqSub hsum)
-  have hmap := ComputableInPolyTime.mapWith hstep hpar
-    ((ComputableInPolyTime.range.comp hpar.snd'.snd'.snd'.snd').of_enc_eq fun _ => rfl)
-  exact hmap.of_enc_eq fun _ => rfl
+  have hrange : ComputableInPolyTime
+      (fun p : P.G₀.Desc × List (List Bool) × List Bool × ℕ × ℕ => List.range p.2.2.2.2)
+      encPar (encList encUnary) := by
+    polytime
+  exact (ComputableInPolyTime.mapWith hstep .id' hrange).of_enc_eq fun _ => rfl
 
 /-- Polynomial-time certificate for `bdheSimTuple`. -/
 @[fun_prop] private theorem computableInPolyTime_bdheSimTuple (P : PairingGroupFamily) :
@@ -690,34 +691,48 @@ private theorem computableInPolyTime_bdheSimKeys (P : PairingGroupFamily) :
       (encProd (encBDHEInput P) (encProd encBits encNat))
       (encProd (encPublicKey P) (encProd (encList encBits) encHeaderWord)) := by
   let encIn := encProd (encBDHEInput P) (encProd encBits encNat)
-  have hx := ComputableInPolyTime.id' (encIn := encIn)
-  have hinp := hx.fst'
-  have hS := hx.snd'.fst'
-  have hr := hx.snd'.snd'
-  have hd := encBDHEInput_desc_polyTime P hinp
-  have hg₁ := encBDHEInput_g₁Powers_polyTime P hinp
-  have hg₂ := encBDHEInput_g₂Powers_polyTime P hinp
-  have hh := encBDHEInput_hWord_polyTime P hinp
+  have hd : ComputableInPolyTime (fun x : BDHEInput P × List Bool × ℕ => x.1.desc)
+      encIn P.G₀.encDesc := by
+    polytime
+  have hg₂ : ComputableInPolyTime (fun x : BDHEInput P × List Bool × ℕ => x.1.g₂Powers)
+      encIn (encList encBits) := by
+    polytime
+  have hh : ComputableInPolyTime (fun x : BDHEInput P × List Bool × ℕ => x.1.hWord)
+      encIn encBits := by
+    polytime
   have hℓ : ComputableInPolyTime
       (fun x : BDHEInput P × List Bool × ℕ => (x.1.g₂Powers.drop 1).length) encIn encUnary :=
     (ComputableInPolyTime.length encBits).comp
       ((ComputableInPolyTime.dropUnary (encA := encBits)).comp
         (hg₂.prod (ComputableInPolyTime.const 1)))
-  have hqSub := ComputableInPolyTime.binary_sub.comp
-    ((P.G₀.computableInPolyTime_order_comp hd).prod (ComputableInPolyTime.const 1))
+  have hqSub : ComputableInPolyTime
+      (fun x : BDHEInput P × List Bool × ℕ => P.G₀.order x.1.desc - 1) encIn encNat :=
+    ComputableInPolyTime.binary_sub.comp
+      ((by polytime : ComputableInPolyTime (fun x => P.G₀.order x.1.desc) encIn encNat).prod
+        (ComputableInPolyTime.const 1))
+  have hg₂0 : ComputableInPolyTime (fun x : BDHEInput P × List Bool × ℕ => x.1.g₂Powers.getD 0 [])
+      encIn encBits :=
+    ComputableInPolyTime.listGetDWithInput hg₂ (ComputableInPolyTime.const 0) []
+  have hnegR₁ := P.G₁.toFamily.computableInPolyTime_smul_comp hd hqSub
+    (P.G₁.toFamily.computableInPolyTime_smul_comp hd
+      (by polytime : ComputableInPolyTime (fun x => x.2.2) encIn encNat) hg₂0)
   have hvSim := P.G₁.toFamily.computableInPolyTime_smul_comp hd hqSub
     ((computableInPolyTime_bgwMaskSum P.G₁.toFamily).comp
-      (hd.prod ((P.G₁.toFamily.computableInPolyTime_elemLenBound hd).prod
-        (hg₂.prod (hS.prod (hℓ.prod ((ComputableInPolyTime.const 0).prod (hℓ.prod
-          (P.G₁.toFamily.computableInPolyTime_smul_comp hd hqSub
-            (P.G₁.toFamily.computableInPolyTime_smul_comp hd hr
-              (ComputableInPolyTime.listGetDWithInput hg₂
-                (ComputableInPolyTime.const 0) [])))))))))))
+      (hd.prod ((by polytime : ComputableInPolyTime (fun x => P.G₁.toFamily.elemLenBound x.1.desc)
+        encIn encUnary).prod (hg₂.prod ((by polytime : ComputableInPolyTime (fun x => x.2.1)
+        encIn encBits).prod (hℓ.prod ((ComputableInPolyTime.const 0).prod (hℓ.prod hnegR₁))))))))
   have hkeys := (computableInPolyTime_bdheSimKeys P).comp
-    (hd.prod (hg₁.prod (hS.prod (hr.prod hℓ))))
+    (hd.prod
+      ((by polytime : ComputableInPolyTime (fun x => x.1.g₁Powers) encIn (encList encBits)).prod
+        ((by polytime : ComputableInPolyTime (fun x => x.2.1) encIn encBits).prod
+          ((by polytime : ComputableInPolyTime (fun x => x.2.2) encIn encNat).prod hℓ))))
+  have hpk := encPublicKey_mk_polyTime P hd hℓ
+    (by polytime : ComputableInPolyTime (fun x => x.1.g₁Powers) encIn (encList encBits))
+    hg₂ hvSim
   have hhdr := encHeaderWord_mk_polyTime hh
-    (P.G₁.toFamily.computableInPolyTime_smul_comp hd hr hh)
-  exact (encPublicKey_mk_polyTime P hd hℓ hg₁ hg₂ hvSim).prod (hkeys.prod hhdr)
+    (P.G₁.toFamily.computableInPolyTime_smul_comp hd
+      (by polytime : ComputableInPolyTime (fun x => x.2.2) encIn encNat) hh)
+  exact hpk.prod (hkeys.prod hhdr)
 
 /-- Uniform strict-PPT Decision `ℓ`-BDHE distinguisher built from a `StaticAdversary P`. -/
 noncomputable def bdheAdversary (P : PairingGroupFamily) (A : StaticAdversary P) :
@@ -730,22 +745,8 @@ noncomputable def bdheAdversary (P : PairingGroupFamily) (A : StaticAdversary P)
 /-- If `A` is uniform strict-PPT, then `bdheAdversary P A` satisfies `BDHEAdversary.IsPPT`. -/
 theorem isPPT_bdheAdversary (P : PairingGroupFamily) {A : StaticAdversary P} (hA : A.IsPPT) :
     (bdheAdversary P A).IsPPT := by
-  unfold BDHEAdversary.IsPPT bdheAdversary
-  let encIn := encProd encUnary (encBDHEInput P)
-  have hp := ComputableInPolyTime.id' (encIn := encIn)
-  have hd := encBDHEInput_desc_polyTime P hp.snd'
-  refine (hA.1.preprocess (hp.fst'.prod hd)).bind_with ?_
-  have hq := ComputableInPolyTime.id' (encIn := encProd encIn (encProd encBits A.encState))
-  have hqd := encBDHEInput_desc_polyTime P hq.fst'.snd'
-  refine (P.G₀.isPPTOn_sampleExp hq.fst'.fst' hqd).bind_with ?_
-  refine hA.2.preprocess ?_
-  let encR := encProd (encProd encIn (encProd encBits A.encState)) encNat
-  have hr := ComputableInPolyTime.id' (encIn := encR)
-  have hcand := encBDHEInput_candWord_polyTime P hr.fst'.fst'.snd'
-  have hsim := (computableInPolyTime_bdheSimTuple P).comp
-    (hr.fst'.fst'.snd'.prod (hr.fst'.snd'.fst'.prod hr.snd'))
-  exact encDistinguishInput_mk_polyTime P A.encState hr.fst'.fst'.fst'
-    hsim.fst' hsim.snd'.fst' hsim.snd'.snd' hcand hr.fst'.snd'.snd'
+  rcases hA with ⟨hchoose, hdist⟩
+  ppt [BDHEAdversary.IsPPT, bdheAdversary]
 
 private theorem bdheSim_vSim_eq (P : PairingGroupFamily) (d : P.G₀.Desc) (ℓ : ℕ)
     (α r : ZMod (P.G₀.order d)) (rNat : ℕ) (hr : (rNat : ZMod (P.G₀.order d)) = r)

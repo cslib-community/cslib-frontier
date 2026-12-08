@@ -17,7 +17,7 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
-import CslibFrontier.Tactic.PolyTime.Init
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Word-level Decision `ℓ`-BDHE assumption and Boneh–Gentry–Waters word primitives
@@ -71,23 +71,20 @@ theorem computableInPolyTime_bgwPowerTable (F : PrimeOrderGroupFamily) :
     ComputableInPolyTime (fun p : (F.Desc × ℕ) × ℕ => bgwPowerTable F p.1.1 p.1.2 p.2)
       (encProd (encProd F.encDesc encNat) encUnary) (encList encBits) := by
   let encIn := encProd (encProd F.encDesc encNat) encUnary
-  have hid := ComputableInPolyTime.id' (encIn := encIn)
   have hr : ComputableInPolyTime (fun p : (F.Desc × ℕ) × ℕ => List.range (p.2 + 1))
-      encIn (encList encUnary) :=
-    ComputableInPolyTime.range.comp (ComputableInPolyTime.unary_add' hid.snd'
-      (ComputableInPolyTime.const 1))
+      encIn (encList encUnary) := by
+    polytime
   have hf : ComputableInPolyTime
       (fun q : ((F.Desc × ℕ) × ℕ) × ℕ =>
         F.smul (q.1.1.1, powMod (F.order q.1.1.1) q.1.1.2 q.2,
           F.encode q.1.1.1 (F.generator q.1.1.1)))
       (encProd encIn encUnary) encBits := by
-    have hq := ComputableInPolyTime.id' (encIn := encProd encIn encUnary)
-    have hd := hq.fst'.fst'.fst'
-    have hord := F.computableInPolyTime_order_comp hd
-    have hα := hq.fst'.fst'.snd'
-    have hk := ComputableInPolyTime.unary_to_binary.comp hq.snd'
-    have hexp := computableInPolyTime_powMod hord hα hk
-    exact F.computableInPolyTime_smul_comp hd hexp (F.computableInPolyTime_encode_generator hd)
+    have hexp : ComputableInPolyTime
+        (fun q : ((F.Desc × ℕ) × ℕ) × ℕ => powMod (F.order q.1.1.1) q.1.1.2 q.2)
+        (encProd encIn encUnary) encNat :=
+      computableInPolyTime_powMod (by polytime) (by polytime)
+        (ComputableInPolyTime.unary_to_binary.comp (by polytime))
+    polytime
   exact ComputableInPolyTime.mapWithInput hr hf
 
 /-! ### Bounded group-mask fold -/
@@ -186,38 +183,8 @@ private theorem computableInPolyTime_bgwMaskSumStep (F : PrimeOrderGroupFamily) 
       (encProd (encProd (encProd F.encDesc (encProd encUnary (encProd (encList encBits)
         (encProd encBits (encProd encUnary (encProd encUnary encUnary)))))) encBits) encUnary)
       encBits := by
-  dsimp only [bgwMaskSumStep]
-  let encQ := encProd (encProd (encProd F.encDesc (encProd encUnary (encProd (encList encBits)
-    (encProd encBits (encProd encUnary (encProd encUnary encUnary)))))) encBits) encUnary
-  have hq := ComputableInPolyTime.id' (encIn := encQ)
-  have hd := hq.fst'.fst'.fst'
-  have hcap := hq.fst'.fst'.snd'.fst'
-  have htab := hq.fst'.fst'.snd'.snd'.fst'
-  have hS := hq.fst'.fst'.snd'.snd'.snd'.fst'
-  have hℓ := hq.fst'.fst'.snd'.snd'.snd'.snd'.fst'
-  have hoff := hq.fst'.fst'.snd'.snd'.snd'.snd'.snd'.fst'
-  have hskip := hq.fst'.fst'.snd'.snd'.snd'.snd'.snd'.snd'
-  have hacc := hq.fst'.snd'
-  have hj := hq.snd'
-  have hidx := ComputableInPolyTime.unary_sub.comp
-    ((ComputableInPolyTime.unary_add' hℓ hoff).prod hj)
-  have hentry := ComputableInPolyTime.listGetDWithInput htab hidx ([] : List Bool)
-  have hnext := F.computableInPolyTime_add_comp hd hacc hentry
-  have hlen := ComputableInPolyTime.unary_le.comp
-    (((ComputableInPolyTime.length encBool (encL := encBits)).comp hnext).prod hcap)
-  have hbranch := hlen.ite' hnext (ComputableInPolyTime.const ([] : List Bool))
-  have hbit := ComputableInPolyTime.bitsGetDWithInput hS hj false
-  have hne : ComputableInPolyTime (fun q : ((F.Desc × ℕ × List (List Bool) × List Bool ×
-        ℕ × ℕ × ℕ) × List Bool) × ℕ => decide (q.2 ≠ q.1.1.2.2.2.2.2.2)) encQ encBool :=
-    (ComputableInPolyTime.bool_not.comp
-      (ComputableInPolyTime.decide_eq' hj hskip)).of_enc_eq fun q => by
-        by_cases h : q.2 = q.1.1.2.2.2.2.2.2 <;> simp [h]
-  have hcond : ComputableInPolyTime (fun q : ((F.Desc × ℕ × List (List Bool) × List Bool ×
-        ℕ × ℕ × ℕ) × List Bool) × ℕ =>
-      q.1.1.2.2.2.1.getD q.2 false && decide (q.2 ≠ q.1.1.2.2.2.2.2.2)) encQ encBool :=
-    hbit.bool_and' hne
-  exact (ComputableInPolyTime.ite' hcond hbranch hacc).of_enc_eq fun q => by
-    simp only [Function.comp_def, decide_eq_true_eq]
+  unfold bgwMaskSumStep
+  polytime
 
 private theorem bgwMaskSum_foldl_length_le (F : PrimeOrderGroupFamily)
     (par : F.Desc × ℕ × List (List Bool) × List Bool × ℕ × ℕ × ℕ) (initWord : List Bool)
@@ -242,28 +209,25 @@ theorem computableInPolyTime_bgwMaskSum (F : PrimeOrderGroupFamily) :
           p.2.2.2.2.2.2.2)
       (encMaskSumArg F) encBits := by
   let encIn := encMaskSumArg F
-  have hid := ComputableInPolyTime.id' (encIn := encIn)
-  have hpar : ComputableInPolyTime
+  have hinit : ComputableInPolyTime
       (fun p : F.Desc × ℕ × List (List Bool) × List Bool × ℕ × ℕ × ℕ × List Bool =>
-        (p.1, p.2.1, p.2.2.1, p.2.2.2.1, p.2.2.2.2.1, p.2.2.2.2.2.1, p.2.2.2.2.2.2.1))
-      encIn
-      (encProd F.encDesc (encProd encUnary (encProd (encList encBits) (encProd encBits
-        (encProd encUnary (encProd encUnary encUnary)))))) :=
-    hid.fst'.prod (hid.snd'.fst'.prod (hid.snd'.snd'.fst'.prod (hid.snd'.snd'.snd'.fst'.prod
-      (hid.snd'.snd'.snd'.snd'.fst'.prod (hid.snd'.snd'.snd'.snd'.snd'.fst'.prod
-        hid.snd'.snd'.snd'.snd'.snd'.snd'.fst')))))
-  have hlist := ComputableInPolyTime.range.comp hid.snd'.snd'.snd'.snd'.fst'
-  have hinit := hid.snd'.snd'.snd'.snd'.snd'.snd'.snd'
+        p.2.2.2.2.2.2.2)
+      encIn encBits := by
+    polytime
+  have hcap : ComputableInPolyTime
+      (fun p : F.Desc × ℕ × List (List Bool) × List Bool × ℕ × ℕ × ℕ × List Bool => p.2.1)
+      encIn encUnary := by
+    polytime
   have hB : PolyBounded (fun p : F.Desc × ℕ × List (List Bool) × List Bool × ℕ × ℕ × ℕ ×
         List Bool => (encIn p).length)
       (fun p => max p.2.2.2.2.2.2.2.length p.2.1) := by
     have h0 := hinit.polyBounded_length.mono fun p =>
       by simp only [encBits_apply]; exact le_rfl
-    have hc := hid.snd'.fst'.polyBounded_length.mono fun p =>
+    have hc := hcap.polyBounded_length.mono fun p =>
       by simp only [encUnary_apply, List.length_replicate]; exact le_rfl
     exact (h0.add hc).mono fun p => Nat.max_le.mpr ⟨Nat.le_add_right _ _, Nat.le_add_left _ _⟩
   exact ComputableInPolyTime.foldlWith (encIn := encIn)
-    hpar hlist hinit (computableInPolyTime_bgwMaskSumStep F) hB fun p i _ =>
+    (by polytime) (by polytime) hinit (computableInPolyTime_bgwMaskSumStep F) hB fun p i _ =>
       bgwMaskSum_foldl_length_le F _ p.2.2.2.2.2.2.2 ((List.range p.2.2.2.2.1).take i)
 
 /-! ### Decision `ℓ`-BDHE experiment and assumption -/
