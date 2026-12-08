@@ -10,11 +10,11 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.EXP
 public import CslibFrontier.Computability.Complexity.Classes.IP.Simulation
 public import CslibFrontier.Computability.Complexity.Classes.MIP.OptimalProver
-public import CslibFrontier.Computability.Complexity.Classes.NP.GuessVerify
 public import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 public import CslibFrontier.Computability.Complexity.Classes.Padding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Configuration
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Configuration
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.Deterministic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
@@ -77,7 +77,8 @@ proof oracle. The umbrella module `Classes.MIP` combines the directions.
 
 ## Main definitions
 
-* `Cslib.Complexity.MIP.TaggedHistory`: multi-channel `(prover, (query, reply))` transcripts.
+* `Cslib.Complexity.MIP.TaggedEntry`, `Cslib.Complexity.MIP.TaggedHistory`: multi-channel
+  tagged query-reply entries and transcripts.
 * `Cslib.Complexity.MIP.projHistory`: projection of a tagged transcript onto one prover channel.
 * `Cslib.Complexity.MIP.aliveRun`, `Cslib.Complexity.MIP.accepts`: polynomial-time multi-channel
   verifier replay.
@@ -112,33 +113,41 @@ namespace MIP
 
 /-! ### Tagged histories and per-prover projections -/
 
-/-- A tagged query-reply entry `(channel, (query, reply))` with channel index in `ℕ`. -/
-abbrev TaggedEntry := ℕ × (List Bool × List Bool)
+/-- A tagged query-reply entry with channel index, query, and reply. -/
+structure TaggedEntry where
+  /-- The prover channel index. -/
+  channel : ℕ
+  /-- The query bitstring sent to the prover. -/
+  query : List Bool
+  /-- The reply bitstring returned by the prover. -/
+  reply : List Bool
+  deriving DecidableEq, Inhabited
 
-/-- A multi-channel transcript of `(channel, (query, reply))` entries. -/
+/-- A multi-channel transcript of tagged query-reply entries. -/
 abbrev TaggedHistory := List TaggedEntry
 
-/-- Encoding of a tagged transcript entry, with the channel index in unary. -/
-abbrev encTaggedEntry : TaggedEntry ↪ List Bool :=
-  encProd encUnary (encProd encBits encBits)
+/-- Encoding of a tagged transcript entry as `(channel, (query, reply))`, with the channel index in
+unary (`encUnary`), followed by the query (`encBits`) and reply (`encBits`). -/
+enc_structure encTaggedEntry : TaggedEntry where
+  channel : encUnary, query : encBits, reply : encBits
 
 /-- Encoding of multi-channel tagged transcripts. -/
 abbrev encTaggedHistory : TaggedHistory ↪ List Bool := encList encTaggedEntry
 
 /-- Project a multi-channel `TaggedHistory` onto the single-prover `History` seen by channel `i`. -/
 def projHistory (i : ℕ) (th : TaggedHistory) : History :=
-  (th.filter fun e => e.1 == i).map Prod.snd
+  (th.filter fun e => e.channel == i).map fun e => (e.query, e.reply)
 
 @[simp]
 theorem projHistory_nil (i : ℕ) : projHistory i [] = [] := rfl
 
-theorem projHistory_cons_self (i : ℕ) (my : List Bool × List Bool) (rest : TaggedHistory) :
-    projHistory i ((i, my) :: rest) = my :: projHistory i rest := by
+theorem projHistory_cons_self (i : ℕ) (q r : List Bool) (rest : TaggedHistory) :
+    projHistory i (⟨i, q, r⟩ :: rest) = (q, r) :: projHistory i rest := by
   simp [projHistory]
 
-theorem projHistory_cons_of_ne {i j : ℕ} (hne : j ≠ i) (my : List Bool × List Bool)
+theorem projHistory_cons_of_ne {i j : ℕ} (hne : j ≠ i) (q r : List Bool)
     (rest : TaggedHistory) :
-    projHistory i ((j, my) :: rest) = projHistory i rest := by
+    projHistory i (⟨j, q, r⟩ :: rest) = projHistory i rest := by
   have hbeq : (j == i) = false := beq_false_of_ne hne
   simp [projHistory, hbeq]
 
@@ -235,22 +244,22 @@ variable {p k : ℕ} {Control : Type} (M : MultiTapePTM k Bool Control (Fin p))
 
 /-- Whether a tagged entry `e` belongs to prover channel `op : Fin p`. -/
 def matchTaggedOp (op : Fin p) (e : TaggedEntry) : Bool :=
-  e.1 == op.val
+  e.channel == op.val
 
 /-- One step of the multi-channel live replay of `M` with truncation bound `t` and coin `b`. -/
 abbrev aliveStep (t : ℕ) (s : AliveState k Control (Fin p) TaggedEntry) (b : Bool) :
     AliveState k Control (Fin p) TaggedEntry :=
-  Interaction.aliveStep matchTaggedOp Prod.snd M t s b
+  Interaction.aliveStep matchTaggedOp (fun e => (e.query, e.reply)) M t s b
 
 /-- The multi-channel live replay of `M` on input `x` with coins `r` against tagged history `th`. -/
 abbrev aliveRun (x r : List Bool) (th : TaggedHistory) :
     AliveState k Control (Fin p) TaggedEntry :=
-  Interaction.aliveRun matchTaggedOp Prod.snd M x r th
+  Interaction.aliveRun matchTaggedOp (fun e => (e.query, e.reply)) M x r th
 
 /-- Whether `M` on input `x` with coins `r` accepts along tagged history `th`: the replay stays
 live, consumes the entire tagged history, and has output `[true]` after the clocked run. -/
 abbrev accepts (x r : List Bool) (th : TaggedHistory) : Bool :=
-  Interaction.accepts matchTaggedOp Prod.snd M x r th
+  Interaction.accepts matchTaggedOp (fun e => (e.query, e.reply)) M x r th
 
 /-- Multi-channel replay acceptance is polynomial-time in the input, coins, and tagged history. -/
 @[fun_prop]
@@ -258,8 +267,8 @@ theorem computableInPolyTime_accepts [Finite Control] :
     Turing.MultiTapeTM.ComputableInPolyTime (fun q : List Bool × List Bool × TaggedHistory =>
       accepts M q.1 q.2.1 q.2.2)
       (encProd encBits (encProd encBits encTaggedHistory)) encBool :=
-  (Interaction.computableInPolyTime_accepts matchTaggedOp Prod.snd M
-    (fun op => by unfold matchTaggedOp; fun_prop) (.snd _ _))
+  Interaction.computableInPolyTime_accepts matchTaggedOp (fun e => (e.query, e.reply)) M
+    (fun op => by unfold matchTaggedOp; fun_prop) (by fun_prop)
 
 /-! ### Correspondence between `accepts` and `coinProgram` against deterministic provers -/
 
@@ -390,7 +399,7 @@ def canonicalTrace (t : ℕ) (D : Fin p → DetProver) :
         let m := (cfg.channels op).1
         let res := (D op).respond m (s op)
         let y := res.1.take t
-        (op.val, (m, y)) ::
+        ⟨op.val, m, y⟩ ::
           canonicalTrace t D (cfg.receive op next y) (Function.update s op res.2) l
 
 /-- Every prover's projection of `canonicalTrace M t D cfg s l` is a valid history for the
@@ -458,8 +467,9 @@ theorem foldl_aliveStep_canonicalTrace (t : ℕ) (D : Fin p → DetProver)
         let m := (cfg.channels op).1
         let res := (D op).respond m (s op)
         let y := res.1.take t
-        have hstep : taggedStep matchTaggedOp Prod.snd t (true, some (.query op next))
-            (cfg, (op.val, (m, y)) :: canonicalTrace M t D (cfg.receive op next y)
+        have hstep :
+            taggedStep matchTaggedOp (fun e => (e.query, e.reply)) t (true, some (.query op next))
+            (cfg, ⟨op.val, m, y⟩ :: canonicalTrace M t D (cfg.receive op next y)
               (Function.update s op res.2) l, true) =
             (cfg.receive op next y,
               canonicalTrace M t D (cfg.receive op next y) (Function.update s op res.2) l,
@@ -553,7 +563,9 @@ abbrev encCert : Cert ↪ List Bool := encList encCertEntry
 /-- Total decoder for multiprover certificates. -/
 def certDecoder : Decoder encCert :=
   Decoder.list (Decoder.pair Decoder.bits
-    (Decoder.list (Decoder.pair Decoder.unary (Decoder.pair Decoder.bits Decoder.bits))))
+    (Decoder.list (Decoder.map (Decoder.pair Decoder.unary (Decoder.pair Decoder.bits Decoder.bits))
+      (fun ⟨ch, q, r⟩ => ⟨ch, q, r⟩) (fun e => (e.channel, e.query, e.reply))
+      (fun _ => rfl) (fun _ => rfl))))
 
 section Checker
 
@@ -769,8 +781,8 @@ theorem exists_checkCert_of_detProver {c d : ℕ} (x : List Bool) (D : Fin p →
       have htag : ∀ te ∈ traceOf (List.ofFn f), (encTaggedEntry te).length ≤ 3 * B := by
         intro ⟨ch, q, r⟩ hte
         obtain ⟨h1, h2, h3⟩ := hbounds.2 _ hte
-        simp only [encTaggedEntry, length_encProd, encUnary_apply, List.length_replicate,
-          encBits_apply]
+        simp only [encTaggedEntry_apply, encTaggedEntryFields, length_encProd, encUnary_apply,
+          List.length_replicate, encBits_apply]
         simp only [B]
         lia
       have hth_len : (encTaggedHistory (traceOf (List.ofFn f))).length ≤ B * (2 * (3 * B) + 1) := by

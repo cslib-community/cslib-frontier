@@ -84,11 +84,11 @@ theorem exists_expTimePolySpace_decodeOutput {gs : α → List GateCode} {X seed
   have hd := (length_list encUnary).comp hS
   have hr := bitsBinaryValue.comp hseed
   have ha : ComputableInPolyTime (fun s : RankDecoder.State α => s.input)
-      (RankDecoder.stateEncoding enc) enc := fst _ _
+      (RankDecoder.stateEncoding enc) enc :=
+    RankDecoder.stateEncoding_input_polyTime enc .id'
   have hpre : ComputableInPolyTime (fun s : RankDecoder.State α => s.prefix ++ [false])
-      (RankDecoder.stateEncoding enc) encBits := by
-    unfold RankDecoder.stateEncoding
-    fun_prop
+      (RankDecoder.stateEncoding enc) encBits :=
+    bitsAppend (RankDecoder.stateEncoding_prefix_polyTime enc .id') (const [false])
   obtain ⟨A, cm, hm⟩ := exists_expTimePolySpace_prefixGap (hgs.comp ha) (hX.comp ha)
     (hS.comp ha) hpre (fun s => hwf s.input)
     (fun s _ hj => GateCode.lt_of_mem_targets (hwf s.input) hj)
