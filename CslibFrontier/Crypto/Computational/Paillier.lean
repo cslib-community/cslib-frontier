@@ -13,17 +13,10 @@ public import CslibFrontier.Crypto.Computational.CompositeResiduosity
 public import CslibFrontier.Crypto.Computational.Encryption.Basic
 public import CslibFrontier.Crypto.Computational.UnitSampling
 public import CslibFrontier.Languages.Probabilistic.UniformNat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.UniformNat
-import CslibFrontier.Probability.PMF
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.FieldTheory.Finite.Basic
 
 /-!
@@ -161,6 +154,9 @@ def addCiphertexts (pk ct₁ ct₂ : List Bool) : List Bool :=
 
 /-! ### Efficiency -/
 
+attribute [local fun_prop] computableInPolyTime_powMod isPPTOn_sampleModNat
+  computableInPolyTime_unitOrOne
+
 /-- Squaring is computable in polynomial time. -/
 theorem computableInPolyTime_sq {α : Type} {input : α ↪ List Bool} {N : α → ℕ}
     (hN : ComputableInPolyTime N input encNat) :
@@ -168,28 +164,23 @@ theorem computableInPolyTime_sq {α : Type} {input : α ↪ List Bool} {N : α �
   simpa only [sq] using ComputableInPolyTime.binary_mul' hN hN
 
 /-- `ciphertext` is computable in polynomial time. -/
+@[local fun_prop]
 theorem computableInPolyTime_ciphertext {α : Type} {input : α ↪ List Bool} {N m r : α → ℕ}
     (hN : ComputableInPolyTime N input encNat) (hm : ComputableInPolyTime m input encNat)
     (hr : ComputableInPolyTime r input encNat) :
     ComputableInPolyTime (fun a => ciphertext (N a) (m a) (r a)) input encNat := by
-  unfold ciphertext
-  have hN2 := computableInPolyTime_sq hN
-  exact .binary_mod' (.binary_mul'
-    (computableInPolyTime_powMod hN2 (.binary_add' (.const 1) hN) hm)
-    (computableInPolyTime_powMod hN2 hr hN)) hN2
+  realize_ppt [ciphertext]
 
 /-- `decryptNat` is computable in polynomial time. -/
+@[local fun_prop]
 theorem computableInPolyTime_decryptNat {α : Type} {input : α ↪ List Bool} {N t c : α → ℕ}
     (hN : ComputableInPolyTime N input encNat) (ht : ComputableInPolyTime t input encNat)
     (hc : ComputableInPolyTime c input encNat) :
     ComputableInPolyTime (fun a => decryptNat (N a) (t a) (c a)) input encNat := by
-  unfold decryptNat
-  exact .binary_mod' (.binary_mul'
-    (.binary_div' (.binary_sub' (computableInPolyTime_powMod (computableInPolyTime_sq hN) hc ht)
-      (.const 1)) hN)
-    (computableInPolyTime_powMod hN ht (.binary_sub' ht (.const 1)))) hN
+  realize_ppt [decryptNat]
 
 /-- Forgetting validity does not change the encoding of a description. -/
+@[local fun_prop]
 private theorem computableInPolyTime_val :
     ComputableInPolyTime (Subtype.val : Desc → ℕ × ℕ) encDesc (encProd encNat encNat) :=
   ComputableInPolyTime.of_eq fun _ => rfl
@@ -197,61 +188,26 @@ private theorem computableInPolyTime_val :
 /-- `keyGen gen` is uniformly strict PPT whenever the modulus generator `gen` is. -/
 theorem isPPTOn_keyGen {gen : ℕ → ProbComp Desc} (hgen : IsPPTOn encUnary encDesc gen) :
     IsPPTOn encUnary (encProd encBits encBits) (keyGen gen) := by
-  unfold keyGen
-  have hd := computableInPolyTime_val.comp (.snd encUnary encDesc)
-  have hN : ComputableInPolyTime (fun x : ℕ × Desc => x.2.modulus) (encProd encUnary encDesc)
-      encNat := .binary_mul' hd.fst' hd.snd'
-  have ht : ComputableInPolyTime (fun x : ℕ × Desc => x.2.totient) (encProd encUnary encDesc)
-      encNat := .binary_mul' (.binary_sub' hd.fst' (.const 1)) (.binary_sub' hd.snd' (.const 1))
-  exact hgen.bind_with (hN.encoding_comp.prod (hN.prod ht).encoding_comp).isPPTOn
+  realize_ppt [keyGen, BalancedModulus.Desc.modulus, BalancedModulus.Desc.totient]
 
 /-- `encrypt` is uniformly strict PPT. -/
 theorem isPPTOn_encrypt :
     IsPPTOn (encProd encUnary (encProd encBits encNat)) encBits
       (fun ⟨n, pk, m⟩ => encrypt n pk m) := by
-  unfold encrypt
-  let E := encProd encUnary (encProd encBits encNat)
-  have hN : ComputableInPolyTime (fun x : ℕ × List Bool × ℕ => ofBits x.2.1) E encNat :=
-    ComputableInPolyTime.bitsToNat.comp' (ComputableInPolyTime.snd encUnary
-      (encProd encBits encNat)).fst'
-  have hwidth : ComputableInPolyTime (fun x : ℕ × List Bool × ℕ =>
-      x.1 + (encNat (ofBits x.2.1)).length) E encUnary :=
-    (ComputableInPolyTime.fst encUnary (encProd encBits encNat)).unary_add'
-      ((ComputableInPolyTime.encoding_length encNat).comp hN)
-  have hN' := hN.comp' (ComputableInPolyTime.fst E encNat)
-  have hm := (ComputableInPolyTime.snd encUnary (encProd encBits encNat)).snd'.comp'
-    (ComputableInPolyTime.fst E encNat)
-  have hr := ComputableInPolyTime.snd E encNat
-  exact (isPPTOn_sampleModNat hwidth hN).bind_with
-    (computableInPolyTime_ciphertext hN' hm
-      (computableInPolyTime_unitOrOne hN' hr)).encoding_comp.isPPTOn
+  realize_ppt [encrypt]
 
 /-- `decrypt` is computable in polynomial time. -/
 theorem computableInPolyTime_decrypt :
     ComputableInPolyTime (fun x : List Bool × List Bool => decrypt x.1 x.2)
       (encProd encBits encBits) encBits := by
-  have hsk := ComputableInPolyTime.fst encBits encBits
-  have hct := ComputableInPolyTime.snd encBits encBits
-  unfold decrypt
-  exact (computableInPolyTime_decryptNat
-    (ComputableInPolyTime.bitsToNat.comp' (ComputableInPolyTime.undelimit.comp' hsk))
-    (ComputableInPolyTime.bitsToNat.comp' (ComputableInPolyTime.dropDelimited.comp' hsk))
-    (ComputableInPolyTime.bitsToNat.comp' hct)).encoding_comp
+  realize_ppt [decrypt]
 
 /-- `addCiphertexts` is computable in polynomial time. -/
 theorem computableInPolyTime_addCiphertexts :
     ComputableInPolyTime
       (fun ⟨pk, ct₁, ct₂⟩ => addCiphertexts pk ct₁ ct₂)
       (encProd encBits (encProd encBits encBits)) encBits := by
-  have hp := ComputableInPolyTime.id'
-    (encIn := encProd encBits (encProd encBits encBits))
-  have hN := ComputableInPolyTime.bitsToNat.comp hp.fst'
-  have hx := ComputableInPolyTime.bitsToNat.comp hp.snd'.fst'
-  have hy := ComputableInPolyTime.bitsToNat.comp hp.snd'.snd'
-  simpa only [addCiphertexts, encNat_apply, pow_two, Function.comp_def] using
-    (ComputableInPolyTime.binary_mod'
-      (ComputableInPolyTime.binary_mul' hx hy)
-      (ComputableInPolyTime.binary_mul' hN hN)).encoding_comp
+  realize_ppt [addCiphertexts]
 
 /-! ### Correctness and the additive homomorphism -/
 

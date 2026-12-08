@@ -9,15 +9,11 @@ module
 
 public import CslibFrontier.Crypto.Computational.MerkleTree
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
 import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.List.GetD
 
 /-!
@@ -345,29 +341,8 @@ theorem computableInPolyTime_merkleVerify
         merkleVerify H p.1.1 p.1.2 p.2.1.1 p.2.1.2 p.2.2.1 p.2.2.2)
       (encProd (encProd encBits encUnary)
         (encProd (encProd encBits encUnary) (encProd encBits (encList encBits)))) encBool := by
-  let T := (List Bool × ℕ) × (List Bool × ℕ) × (List Bool × List (List Bool))
-  let E := encProd (encProd encBits encUnary)
-    (encProd (encProd encBits encUnary) (encProd encBits (encList encBits)))
-  have hroot : ComputableInPolyTime
-      (fun p : T => merkleRootOfPath H p.1.1 p.2.2.1 p.2.1.2 p.2.2.2 == p.2.1.1) E encBool :=
-    ComputableInPolyTime.beq ((computableInPolyTime_merkleRootOfPath hH hlen).comp
-      (g := fun p : T => (p.1.1, p.2.2.1, p.2.1.2, p.2.2.2)) (by dsimp only [E]; fun_prop))
-      (by dsimp only [E]; fun_prop)
-  have hd : ComputableInPolyTime (fun p : T => p.1.2) E encUnary := by dsimp only [E]; fun_prop
-  have hrange : ComputableInPolyTime (fun p : T => decide (p.2.1.2 < 2 ^ p.1.2)) E encBool :=
-    ComputableInPolyTime.binary_lt'
-      (ComputableInPolyTime.unary_to_binary.comp (by dsimp only [E]; fun_prop))
-      (ComputableInPolyTime.binary_two_pow.comp hd)
-  have hlength : ComputableInPolyTime (fun p : T => p.2.2.2.length == p.1.2) E encBool :=
-    ComputableInPolyTime.beq (encB := encUnary) (by dsimp only [E]; fun_prop) hd
-  have hlabels : ComputableInPolyTime
-      (fun p : T => p.2.2.2.all fun s => s.length == p.2.1.1.length) E encBool :=
-    ComputableInPolyTime.allWithInput (by dsimp only [E]; fun_prop)
-      (ComputableInPolyTime.beq (encB := encUnary) (by dsimp only [E]; fun_prop)
-        (by dsimp only [T, E]; fun_prop))
-  exact ComputableInPolyTime.bool_and.comp
-    ((ComputableInPolyTime.bool_and.comp
-      ((ComputableInPolyTime.bool_and.comp (hlength.prod hrange)).prod hlabels)).prod hroot)
+  have _ := computableInPolyTime_merkleRootOfPath hH hlen
+  realize_ppt [merkleVerify]
 
 end Verify
 
@@ -540,13 +515,8 @@ theorem isPPT_merkleCollisionFinder
     (hlen : ∀ k x, (H k x).length = k.length) {adversary : MerkleBindingAdversary}
     (hadversary : IsPPT encMerkleBindingOutput adversary) :
     IsPPT (encProd encBits encBits) (merkleCollisionFinder H adversary) := by
-  have hpost := (computableInPolyTime_extractMerkleCollision hH hlen).comp
-    (show ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × MerkleBindingOutput =>
-        (p.1.2, (p.2.first.leaf, p.2.second.leaf), p.2.position, p.2.first.path,
-          p.2.second.path))
-      (encProd (encProd encUnary encBits) encMerkleBindingOutput) _ by fun_prop)
-  exact hadversary.bind_with hpost.isPPTOn
+  have _ := computableInPolyTime_extractMerkleCollision hH hlen
+  realize_ppt [merkleCollisionFinder]
 
 /-- Position binding gives negligible success probability to every strict PPT adversary. -/
 theorem MerklePositionBinding.negligible (h : MerklePositionBinding H leafSpace)

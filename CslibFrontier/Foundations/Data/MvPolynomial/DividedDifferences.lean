@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 public import Mathlib.Algebra.MvPolynomial.PDeriv
 public import Mathlib.Data.Finsupp.Weight
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Data.Finsupp.Order
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Ring.GeomSum
@@ -130,20 +131,17 @@ theorem purePowerDifference_mul (x : A) (i : Fin n) (d : ℕ) :
   simpa only [purePowerDifference, mul_comm] using h
 
 theorem purePowerDifference_degree (x : A) (i : Fin n) (d : ℕ) :
-    (purePowerDifference x i d).totalDegree ≤ d :=
-  totalDegree_finsetSum_le fun k hk =>
-    (totalDegree_C_mul_le ..).trans <|
-      (totalDegree_X_pow_le i k).trans (Nat.le_of_lt_succ (Finset.mem_range.mp hk))
+    (purePowerDifference x i d).totalDegree ≤ d := by
+  rw [purePowerDifference]
+  total_degree
 
 theorem purePowerDifference_lower_degree (x : A) (i : Fin n) {d : ℕ} (hd : 1 ≤ d) :
     (purePowerDifference x i d - X i ^ d).totalDegree < d := by
   classical
   simp only [purePowerDifference, Finset.sum_range_succ, Nat.sub_self, pow_zero,
     C_1, one_mul, add_sub_cancel_right]
-  exact (totalDegree_finsetSum_le (d := d - 1) fun k hk =>
-    (totalDegree_C_mul_le ..).trans <|
-      (totalDegree_X_pow_le i k).trans (Nat.le_sub_one_of_lt (Finset.mem_range.mp hk))).trans_lt
-    (by omega)
+  refine Nat.lt_of_le_of_lt (m := d - 1) ?_ (by omega)
+  total_degree
 
 theorem purePowerDifference_diagonal (x : Fin n → A) (i : Fin n) (d : ℕ) :
     eval x (purePowerDifference (x i) i d) = (d + 1 : ℕ) * x i ^ d := by

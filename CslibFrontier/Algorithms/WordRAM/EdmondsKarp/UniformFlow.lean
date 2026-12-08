@@ -11,11 +11,11 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.MaxFlow.EdmondsKarp
 public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Core
 public import CslibFrontier.Algorithms.WordRAM.Karger.Contract
--- `import all`: reads `private theorem ekProg_flow_spec` without exporting it from `EdmondsKarp`.
-import all CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Spec
+import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Spec
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.ValidProg
 import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Linarith
 
@@ -161,7 +161,7 @@ private theorem ekFullMain_realizes :
     try assumption
     try wram_omega
   · exact iterationSafe_of_stepInv _ _ w _ (fun rem (p : ℕ × ℕ) _ => p.1 + rem = d.1 * d.1)
-      (fun _ _ _ hsum => ⟨⟨by wram_omega, by wram_omega, by wram_omega⟩,
+      (fun _ _ _ hsum => ⟨by wram_omega,
         by rw [clientResult_ekMaxStep_fst]; dsimp only; omega⟩) (Nat.zero_add _)
   · have hal : ∀ i < d.1 * d.1,
         ((Memory.spec 0).clientState s (Memory.alloc (ekScratch d.1))).mem (4 + i) ≤ B :=
@@ -183,16 +183,12 @@ private theorem ekFullProg_realizes :
 
 private theorem memoryCost_ekFullProg_le (s : Memory.State) :
     memoryCost (ekFullProg ()) s ≤ 25 * (s.mem 1 + 1) ^ 5 := by
-  unfold ekFullProg
-  rw [memoryCost_bind', memoryCost_read, clientResult_read, clientState_read,
-    memoryCost_bind', memoryCost_read, clientResult_read, clientState_read,
-    memoryCost_bind', memoryCost_read, clientResult_read, clientState_read]
+  prog_cost [ekFullProg, clientResult_read, StateTransitionSpec.clientState, runClient_read]
   unfold ekFullMain
   dsimp only
   set n := s.mem 1
   have hstep : ∀ (p : ℕ × ℕ) t, memoryCost (ekMaxStep (4, p)) t ≤ 1 := fun p t => by
-    unfold ekMaxStep
-    exact memoryCost_read_bind_le fun _ _ => memoryCost_ite_le (by simp) (by simp)
+    prog_cost [ekMaxStep]
   have hmain : memoryCost (do
       let _ ← Memory.alloc (ekScratch n)
       if s.mem 2 < n ∧ s.mem 3 < n then

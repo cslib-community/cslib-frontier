@@ -12,7 +12,7 @@ public import CslibFrontier.Crypto.Protocols.PIR.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Client-preprocessing single-server private information retrieval
@@ -240,9 +240,7 @@ theorem isCorrectFrom_cons {P : Scheme ι H R Q A} {x : ι → Bool} {h : H} {i 
     P.IsCorrectFrom x h (i :: is) := by
   rw [isCorrectFrom_iff]
   intro h'' βs hmem
-  simp only [runQueriesFrom, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-  obtain ⟨⟨h', β⟩, hmem₁, ⟨h₃, βs'⟩, hmem₂, -, rfl⟩ := hmem
+  supp_cases hmem [runQueriesFrom] with ⟨⟨h', β⟩, hmem₁, ⟨h₃, βs'⟩, hmem₂, -, rfl⟩
   obtain ⟨rfl, htail⟩ := hstep h' β hmem₁
   have htail_eq := (P.isCorrectFrom_iff x h' is).mp htail h₃ βs' hmem₂
   simp [htail_eq]

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpEpochTickProg.Internal.Common
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Stage 4 of `epochTick`
@@ -31,6 +32,8 @@ open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 open Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 
 attribute [local simp] clientResult_pure_whp clientState_pure_whp
+attribute [local irreducible] ValidProg
+attribute [local valid_prog] validProg_pure validProg_bind validProg_ite
 
 /-- Execute Stage 4 of `epochTick` (`d = (cp, base)`). -/
 @[irreducible] def epochTickStage4GenProg :
@@ -138,20 +141,14 @@ theorem epochTickStage4GenProg_fastStep {c U V w n_max base : ℕ}
        else writeHdrProg ((base, hdrRebStage), 4)) =
       writeHdrProg ((base, hdrRebStage), nextStg) := by
     by_cases h8 : (fs.buf fs.oldEp).nodeAlloc ≤ 8 <;> simp [nextStg, h8]
-  dsimp only
-  unfold epochTickStage4GenProg; simp only [pure_bind]
+  simp only [epochTickStage4GenProg, pure_bind]
   rw [← hfs_eq]
   refine ⟨?_, ?_, ?_⟩
-  · simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
-    rw [hr.ro_st, hr.ro_res, hr.ra_st, hr.ra_res]; dsimp only
-    rw [hbr_eq]
-    have hro_mc := hr.ro_mc
-    have hra_mc := hr.ra_mc
-    dsimp only [s1, cp, nextStg] at hcl_mc hw_mc hro_mc hra_mc ⊢; omega
-  · refine validProg_bind hr.ro_vp ?_; rw [hr.ro_st, hr.ro_res]
-    refine validProg_bind hr.ra_vp ?_; rw [hr.ra_st, hr.ra_res]; dsimp only
-    rw [hbr_eq]
-    exact validProg_bind hcl_vp hw_vp
+  · obtain ⟨hro_mc, hra_mc⟩ := And.intro hr.ro_mc hr.ra_mc
+    dsimp only [s1, cp] at hcl_mc hw_mc hro_mc hra_mc ⊢
+    prog_cost [hr.ro_st, hr.ro_res, hr.ra_st, hr.ra_res, hbr_eq]
+  · valid_prog [hr.ro_vp, hr.ra_vp, hcl_vp, hw_vp]
+      with [hr.ro_st, hr.ro_res, hr.ra_st, hr.ra_res, hbr_eq]
   · rw [clientState_bind, hr.ro_st, hr.ro_res, clientState_bind, hr.ra_st, hr.ra_res]
     dsimp only; rw [hbr_eq, clientState_bind]
     exact hcl_step.trans hw_step

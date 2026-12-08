@@ -271,7 +271,6 @@ theorem tendsto_probRun_not_allDecided {P : Type*} [Fintype P] {t : ℕ}
 /-! ### Separate common-coin variant (`≤ (1 / 2) ^ k`) -/
 
 private lemma one_sub_half_ennreal : (1 : ℝ≥0∞) - (1 / 2 : ℝ≥0∞) = 1 / 2 := by
-  have : (1 / 2 : ℝ≥0∞) ≤ 1 := by norm_num
   ennreal_to_real
   norm_num
 

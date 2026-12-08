@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Communication.Lifting.SafeParities
 public import CslibFrontier.Computability.Communication.Lifting.DangerousProbability
 import CslibFrontier.Probability.PMF.Expect
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Unsafe values have conditional parity witnesses
@@ -95,11 +95,9 @@ end ParityTest
 private theorem half_global_bias_bound_le {I : Finset (Fin n)} (hI : I.Nonempty) (s : ℕ) :
     (1 / 2 : ℝ) * (1 / (2 * n) : ℝ) ^ s ≤
       (1 / 2 : ℝ) * (1 / (2 * I.card) : ℝ) ^ s := by
-  have hi : (0 : ℝ) < I.card := by exact_mod_cast card_pos.mpr hI
-  have hin : (I.card : ℝ) ≤ n := by
-    exact_mod_cast (show I.card ≤ n by simpa only [Fintype.card_fin] using card_le_univ I)
   apply mul_le_mul_of_nonneg_left _ (by norm_num)
-  exact pow_le_pow_left₀ (by positivity) (one_div_le_one_div_of_le (by positivity) (by linarith)) s
+  exact pow_le_pow_left₀ (by positivity) (one_div_le_one_div_of_le
+    (by cast_linarith [card_pos.mpr hI]) (by cast_linarith [Fintype.card_fin n ▸ card_le_univ I])) s
 
 /-- A conditional parity on an output subset has a canonical supported test with the same bias.
 The larger output set `I` is absent from the test itself. -/

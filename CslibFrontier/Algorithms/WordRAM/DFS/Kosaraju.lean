@@ -35,6 +35,8 @@ open Cslib.WordRAM
 open Cslib.Algorithms.Lean.DFS
 open Reg
 
+attribute [local wram_arith] kRevOffAddr kRevEdgeAddr kVisAddr kOrdAddr kTopAddr
+
 /-! ### Pass 3: Kosaraju SCC peeling and component indexing (`O(N + M)`) -/
 
 /-- Write the current component index for one newly finished vertex. -/
@@ -91,9 +93,8 @@ private theorem indexCompCode_spec {N w finAddr compAddr F₀ cIdx : ℕ} {comp 
       (∀ u : Fin N, y.mem (compAddr + u.val) =
         if u ∈ comp then cIdx else x.mem (compAddr + u.val)) ∧
       ∀ a, ¬(compAddr ≤ a ∧ a < compAddr + N) → y.mem a = x.mem a := by
-  have hf (t : ℕ) (ht : t ≤ compAddr + N + 2) : Fits w t := hfit.of_le ht
   apply WP.exists_execWithin
-  wram_exec [indexCompCode, hof, hfc]
+  wram_exec * [indexCompCode, hof, hfc]
   · wram_fold (fun rest y => ∃ k, y.regs pReg = F₀ + k ∧ comp.drop k = rest ∧
         (∀ u : Fin N, y.mem (compAddr + u.val) =
           if u ∈ comp.take k then cIdx else x.mem (compAddr + u.val)) ∧
@@ -112,21 +113,22 @@ private theorem indexCompCode_spec {N w finAddr compAddr F₀ cIdx : ℕ} {comp 
       obtain ⟨rfl, hdrop⟩ := hdrop
       have hv : m (finAddr + (F₀ + k)) = comp[k].val := by
         rw [hout _ (by omega), ← Nat.add_assoc]; exact hfin k hk_lt
+      have hck := comp[k].isLt
       refine ⟨by omega, ?_⟩
-      wram_exec [writeCompBody, hk, hv, h1, hfb, hcb, hci, hf, comp[k].isLt]
-      refine ⟨k + 1, by wram_simp; omega, hdrop, fun u => ?_, fun a ha => ?_⟩ <;>
-        simp only [Data.set_mem, Data.write_mem, Data.havoc_mem]
-      · simp only [List.take_add_one, List.getElem?_eq_getElem hk_lt, Option.toList_some,
-          List.mem_append, List.mem_singleton]
-        by_cases huv : u = comp[k]
-        · simp [huv]
-        · rw [Function.update_of_ne (by omega), hmem u]
-          simp [huv]
-      · rw [Function.update_of_ne (by omega), hout a ha]
+      wram_exec * [writeCompBody, hk, hv, h1, hfb, hcb, hci]
+      refine ⟨k + 1, by wram_simp; omega, hdrop, fun u => ?_, fun a ha => by wram_simp [hout a ha]⟩
+      simp only [List.take_add_one, List.getElem?_eq_getElem hk_lt, Option.toList_some,
+        List.mem_append, List.mem_singleton]
+      by_cases huv : u = comp[k]
+      · wram_simp [huv]
+        simp
+      · have hne : u.val ≠ comp[k].val := Fin.val_ne_of_ne huv
+        wram_simp [hmem u]
+        simp [huv]
     case post =>
       rintro v m ⟨k, hk, hdrop, hmem, hout⟩
       have hk_le := List.drop_eq_nil_iff.mp hdrop
-      wram_exec [h1, hci, hf]
+      wram_exec * [h1, hci]
       wram_simp
       refine ⟨by simp; omega, by simp [List.isEmpty_iff, ← List.length_eq_zero_iff]; omega,
         fun u => by simpa [List.take_of_length_le hk_le] using hmem u, hout⟩
@@ -175,7 +177,6 @@ private theorem peelLoop_spec {N w wb Mc idx cIdx : ℕ} (hN : 0 < N)
       ∀ a, a < kVisAddr wb N Mc → y.mem a = x.mem a := by
   simp only [kRevOffAddr, kRevEdgeAddr, kVisAddr, kOrdAddr, kFinAddr, kStkAddr, kCompAddr,
     kTopAddr] at *
-  have hf (t : ℕ) (ht : t ≤ wb + 10 * N + 3 + 2 * Mc + Mc + 4) : Fits w t := hfit.of_le ht
   induction rs generalizing idx cIdx vis f x with
   | nil =>
     have := List.drop_eq_nil_iff.mp hrs
@@ -194,10 +195,10 @@ private theorem peelLoop_spec {N w wb Mc idx cIdx : ℕ} (hN : 0 < N)
     rw [Fintype.card_fin] at hcard
     apply WP.exists_execWithin
     refine WP.loop_iter (by simp only [Cond.holds_lt]; omega) ?_
-    wram_exec [peelStepBody, hNv, hregs.cone, hi, hordB, hm_ord, hfc, hf]
+    wram_exec * [peelStepBody, hNv, hregs.cone, hi, hordB, hm_ord, hfc]
     wram_call (visitRootCode_spec hN revAdj (wb + N + 1 + Mc) (wb + 2 * N + 2 + Mc)
         (wb + 3 * N + 3 + 2 * Mc) (wb + 5 * N + 3 + 2 * Mc) (wb + 6 * N + 3 + 2 * Mc) Mc
-        (by omega) (by omega) (by omega) (by omega) hmc (hf _ (by omega)) r vis.card vis
+        (by omega) (by omega) (by omega) (by omega) hmc (by fits) r vis.card vis
         (by omega) ..) framed
       with v m ⟨hregs₁, hcsr₁, hvis₁, hfc₁, hfin₁, hout₁, -⟩
     case wram_call_1 => regs_frame
@@ -205,11 +206,11 @@ private theorem peelLoop_spec {N w wb Mc idx cIdx : ℕ} (hN : 0 < N)
     apply WP.seq
     wram_call (indexCompCode_spec (finAddr := wb + 5 * N + 3 + 2 * Mc)
         (compAddr := wb + 9 * N + 3 + 2 * Mc) (comp := s.finished.reverse) (by omega)
-        (by simp; omega) hcIdx_le (hf _ (by omega))
+        (by simp; omega) hcIdx_le (by fits)
         (hfc := by wram_simp [hfc₁, List.length_reverse]) ..)
       framed [hregs.cone, hregs.hfin, hcompB, hcIdx] with v' m' ⟨hci₂, hcomp₂, hout₂⟩
     simp only [List.isEmpty_reverse, List.mem_reverse] at hci₂ hcomp₂
-    wram_exec [hi, hregs.cone, hf]
+    wram_exec * [hi, hregs.cone]
     wram_call (ih (idx := idx + 1) (cIdx := if s.finished.isEmpty then cIdx else cIdx + 1)
         (vis := s.visited) (f := s.finished.foldl (fun g v => Function.update g v cIdx) f) hrs
         (by cases hfin : s.finished <;> simp [hfin] at hcard_s ⊢ <;> omega) ..)
@@ -268,8 +269,7 @@ theorem kosarajuIndexCode_spec {N w : ℕ} (hN : 0 < N) (adj : Fin N → List (F
       ext v; simp [hcond.mem_flatten v]
     rw [huniv, sum_length_transposeAdj, ← csrOffset_eq_outDegreeSum]
   obtain ⟨x₁, hx₁_ex, hzero, hout₁, hx₁_fr⟩ :=
-    zeroBlockCode_spec visB (by decide) (kVisAddr wb N Mc) N
-      (hfit.of_le (by simp only [kVisAddr, kTopAddr]; omega))
+    zeroBlockCode_spec (w := w) visB (by decide) (kVisAddr wb N Mc) N (by wram_omega)
       hregs.czero hregs.cone hregs.hvis hNv
   have hx₁_r := dfsRegs_of_frame hregs hx₁_fr
   obtain ⟨y, hy, hcomp, hout⟩ : ∃ y,
@@ -279,7 +279,7 @@ theorem kosarajuIndexCode_spec {N w : ℕ} (hN : 0 < N) (adj : Fin N → List (F
         indexComponents (sccs adj (List.finRange N)) u) ∧
       ∀ a, a < kVisAddr wb N Mc → y.mem a = x.mem a := by
     apply WP.exists_execWithin
-    wram_exec [hx₁_r.czero]
+    wram_exec * [hx₁_r.czero]
     wram_call (peelLoop_spec (wb := wb) (Mc := Mc) (rs := ord) (idx := 0) (cIdx := 0) (vis := ∅)
         (f := fun _ => 0) hN hord_len rfl hmc_rev hfit (Nat.zero_le _) ..)
       framed [hx₁_r.cone, (hx₁_fr nVerts (by decide)).trans hNv,
@@ -289,9 +289,8 @@ theorem kosarajuIndexCode_spec {N w : ℕ} (hN : 0 < N) (adj : Fin N → List (F
       exact ⟨by omega, fun u => hcomp u (.inr (hcond.mem_flatten u)),
         fun a ha => (hout a ha).trans (hout₁ a (by omega))⟩
     · regs_frame
-    · exact hcsr.of_eqOn (fun _ _ => hout₁ _ (by simp only [kRevOffAddr, kVisAddr]; omega))
-        (fun _ _ => hout₁ _ (by simp only [kRevEdgeAddr, kVisAddr]; omega))
-    · exact fun q hq => (hout₁ _ (by simp only [kVisAddr, kOrdAddr]; omega)).trans (hord_mem q hq)
+    · exact hcsr.of_eqOn (fun _ _ => hout₁ _ (by wram_omega)) (fun _ _ => hout₁ _ (by wram_omega))
+    · exact fun q hq => (hout₁ _ (by wram_omega)).trans (hord_mem q hq)
     · exact fun u => by simp [hzero u.val u.isLt]
     · simp
   exact ⟨y, (hx₁_ex.seq hy).mono (by omega), hcomp, hout,

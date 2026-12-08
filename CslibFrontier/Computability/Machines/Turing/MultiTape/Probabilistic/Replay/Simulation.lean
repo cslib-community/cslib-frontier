@@ -14,13 +14,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Fini
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.Deterministic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.IterateWhile
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Nat.Size
 import Mathlib.Data.Set.Finite.List
 
@@ -193,8 +188,7 @@ private theorem observe_pt : ComputableInPolyTime
     (observe (k := k) (Control := Control) (Operation := Operation)) encFiniteConfig
     (encProd (encFinite (Option Control)) (encProd (encFinEnum (Option Bool))
       (encProd (encFinEnum (Fin k → Option Bool)) (encFinite (Operation → Option Bool))))) := by
-  unfold observe
-  fun_prop
+  polytime [observe]
 
 omit [DecidableEq Operation] in
 private theorem instruction_pt : ComputableInPolyTime
@@ -240,21 +234,18 @@ theorem pendingRequest_pt : ComputableInPolyTime machine.pendingRequest encFinit
 
 theorem receiveBit_pt : ComputableInPolyTime machine.receiveBit
     (encProd encFiniteConfig encBool) encFiniteConfig := by
+  have _ := machine.pendingQuery_pt
   refine ComputableInPolyTime.finite_cases
     (tag := fun p : FiniteConfig k Bool Control Operation × Bool => machine.pendingQuery p.1)
     (branch := fun q (p : FiniteConfig k Bool Control Operation × Bool) => match q with
       | some (op, next) => p.1.receive op next [p.2]
       | none => p.1)
-    (machine.pendingQuery_pt.comp
-      (ComputableInPolyTime.fst encFiniteConfig encBool)) ?_
+    (by polytime : ComputableInPolyTime
+      (fun p : FiniteConfig k Bool Control Operation × Bool => machine.pendingQuery p.1)
+      (encProd encFiniteConfig encBool) (encFinite (Option (Operation × Control)))) ?_
   rintro (_ | ⟨op, next⟩)
-  · exact ComputableInPolyTime.fst _ _
-  · have hbit : ComputableInPolyTime (fun p : FiniteConfig k Bool Control Operation × Bool =>
-        [p.2]) (encProd encFiniteConfig encBool) encBits :=
-      (ComputableInPolyTime.snd encFiniteConfig encBool).of_enc_eq fun p =>
-        (encBool_apply p.2).symm
-    exact ComputableInPolyTime.finiteConfig_receive
-      (ComputableInPolyTime.fst encFiniteConfig encBool) hbit op next
+  · polytime
+  · exact ComputableInPolyTime.finiteConfig_receive (by polytime) (by polytime) op next
 
 /-! ### Bounds -/
 
@@ -351,18 +342,16 @@ theorem exists_computableInO_run [Finite Operation] {α : Type}
   obtain ⟨cf, hcf⟩ := length_encFiniteConfig_le (k := k) (State := Control) (Oracle := Operation)
   -- the clock in binary, the initial storage and the output
   have hn : ComputableInPolyTime (fun a => c * ((input a).length + 1) ^ d) input encNat :=
-    (ComputableInPolyTime.unary_to_binary.comp
-      ((ComputableInPolyTime.unary_eval (Polynomial.C c * (Polynomial.X + 1) ^ d)).comp
-        (ComputableInPolyTime.encoding_length input))).of_enc_eq fun a => by simp
+    ComputableInPolyTime.unary_to_binary.comp (by polytime)
   obtain ⟨dn, _, hn⟩ := hn.exists_degree
   have hinit : ComputableInPolyTime
       (fun a => FiniteConfig.init (k := k) (Oracle := Operation) machine.initial (input a))
       input encFiniteConfig :=
-    ComputableInPolyTime.finiteConfig_init (by fun_prop) _
+    ComputableInPolyTime.finiteConfig_init (by polytime) _
   obtain ⟨di, _, hinit⟩ := hinit.exists_degree
   have hout : ComputableInPolyTime
       (fun cfg : FiniteConfig k Bool Control Operation => cfg.tapes.output) encFiniteConfig
-      encBits := by fun_prop
+      encBits := by polytime
   obtain ⟨do', _, hout⟩ := hout.exists_degree
   -- the storage of the iterates
   set n : α → ℕ := fun a => c * ((input a).length + 1) ^ d with hn_def
@@ -428,12 +417,10 @@ theorem computableInPolyTime_run [Finite Operation] {α : Type} {input : α ↪ 
   classical
   let _ := Fintype.ofFinite Operation
   obtain ⟨cf, hcf⟩ := length_encFiniteConfig_le (k := k) (State := Control) (Oracle := Operation)
-  have hcount : ComputableInPolyTime (fun a => c * ((input a).length + 1) ^ d) input
-      encUnary :=
-    ((ComputableInPolyTime.unary_eval (Polynomial.C c * (Polynomial.X + 1) ^ d)).comp
-      (ComputableInPolyTime.encoding_length input)).of_enc_eq fun a => by simp
+  have hcount : ComputableInPolyTime (fun a => c * ((input a).length + 1) ^ d) input encUnary := by
+    polytime
   have hit := ComputableInPolyTime.iterate hcount
-    (ComputableInPolyTime.finiteConfig_init (by fun_prop) machine.initial)
+    (ComputableInPolyTime.finiteConfig_init (by polytime) machine.initial)
     (machine.computableInPolyTime_answerStep hg)
     (by growth_poly : PolyBounded (fun a => (input a).length)
       (fun a => cf * ((input a).length + c * ((input a).length + 1) ^ d + 1 + 1)))
@@ -441,7 +428,7 @@ theorem computableInPolyTime_run [Finite Operation] {α : Type} {input : α ↪ 
       (Nat.mul_le_mul_left cf (by omega))
   have hout : ComputableInPolyTime
       (fun cfg : FiniteConfig k Bool Control Operation => cfg.tapes.output) encFiniteConfig
-      encBits := by fun_prop
+      encBits := by polytime
   exact (hout.comp hit).of_enc_eq fun a => congrArg encBits
     (machine.interpret_run_pure_false (fun q => [g q.2]) (c * ((input a).length + 1) ^ d)
       (input a))

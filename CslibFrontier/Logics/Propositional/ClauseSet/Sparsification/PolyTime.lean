@@ -14,10 +14,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Primitives
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Sparsification -- the step is polynomial-time
@@ -125,16 +123,7 @@ theorem computableInPolyTime_heavyWith {P : Type} {encP : P ↪ List Bool} {θ :
     ComputableInPolyTime (fun x : P × (CNF V × (ℕ × Clause V)) => heavy (θ x.1) x.2.1 x.2.2)
       (encProd encP (encProd (encCNFOver encV) (encCandidate encV))) encBool := by
   have := computableInPolyTime_flower encV
-  have h₁ : ComputableInPolyTime (fun x : P × (CNF V × (ℕ × Clause V)) =>
-      decide (1 ≤ x.2.2.2.length) && decide (x.2.2.2.length < x.2.2.1))
-      (encProd encP (encProd (encCNFOver encV) (encCandidate encV))) encBool := by
-    fun_prop
-  have h₂ : ComputableInPolyTime (fun x : P × (CNF V × (ℕ × Clause V)) =>
-      (x.1, (x.2.2.1 - x.2.2.2.length, (flower x.2.1 x.2.2.1 x.2.2.2).length)))
-      (encProd encP (encProd (encCNFOver encV) (encCandidate encV)))
-      (encUnaryComparison encP) := by
-    fun_prop
-  exact bool_and.comp (h₁.prod (hθ.comp h₂))
+  polytime [heavy]
 
 /-- A fixed threshold comparison, read through a constant runtime parameter. This specializes the
 `…With` certificates to fixed thresholds. -/
@@ -175,22 +164,20 @@ theorem computableInPolyTime_choiceWith {P : Type} {encP : P ↪ List Bool} {θ 
       (encUnaryComparison encP) encBool) (k : ℕ) :
     ComputableInPolyTime (fun x : P × CNF V => choice (θ x.1) k x.2)
       (encProd encP (encCNFOver encV)) (encCandidate encV) := by
-  have hheavy := computableInPolyTime_heavyWith encV hθ
+  have := computableInPolyTime_heavyWith encV hθ
   have hc : ComputableInPolyTime
       (fun x : P × CNF V => (candidates k x.2).filter (heavy (θ x.1) x.2))
       (encProd encP (encCNFOver encV)) (encList (encCandidate encV)) :=
-    filterWithInput ((computableInPolyTime_candidates encV k).comp (snd _ _))
-      (hheavy.comp ((fst _ _).fst'.prod ((fst _ _).snd'.prod (snd _ _))))
+    filterWithInput ((computableInPolyTime_candidates encV k).comp (snd _ _)) (by polytime)
   have hr : ComputableInPolyTime (fun x : ℕ × Clause V => rank k x) (encCandidate encV)
       encUnary := by
-    unfold rank
-    fun_prop
+    polytime [rank]
   have hb : ComputableInPolyTime (fun x : P × CNF V =>
       (List.range ((k + 1) * (k + 1) + 1)).flatMap fun r =>
-        ((candidates k x.2).filter (heavy (θ x.1) x.2)).filter fun x => rank k x == r)
+        ((candidates k x.2).filter (heavy (θ x.1) x.2)).filter fun c => rank k c == r)
       (encProd encP (encCNFOver encV)) (encList (encCandidate encV)) :=
     flatMapWithInput (const (encOut := encList encUnary) _)
-      (filterWithInput (hc.comp (fst _ _)) ((hr.comp (snd _ _)).beq (fst _ _).snd'))
+      (filterWithInput (hc.comp (fst _ _)) (by polytime))
   exact optionGetDWithInput ((head? (encCandidate encV)
     (encL := encList (encCandidate encV))).comp hb) (const (0, []))
 
@@ -210,10 +197,9 @@ theorem computableInPolyTime_isSparseWith {P : Type} {encP : P ↪ List Bool} {�
       (encUnaryComparison encP) encBool) (k : ℕ) :
     ComputableInPolyTime (fun x : P × CNF V => isSparse (θ x.1) k x.2)
       (encProd encP (encCNFOver encV)) encBool := by
-  have hheavy := computableInPolyTime_heavyWith encV hθ
-  unfold isSparse
-  exact bool_not.comp (anyWithInput ((computableInPolyTime_candidates encV k).comp (snd _ _))
-    (hheavy.comp ((fst _ _).fst'.prod ((fst _ _).snd'.prod (snd _ _)))))
+  have := computableInPolyTime_heavyWith encV hθ
+  have := computableInPolyTime_candidates encV k
+  polytime [isSparse]
 
 /-- The list-level test for sparseness is polynomial-time. -/
 theorem computableInPolyTime_isSparse {θ : ℕ → ℕ}
@@ -239,15 +225,8 @@ theorem computableInPolyTime_childAtChoiceWith {P : Type} {encP : P ↪ List Boo
       (fun x : P × (CNF V × Bool) =>
         f x.2.1 (choice (θ x.1) k x.2.1).1 (choice (θ x.1) k x.2.1).2 x.2.2)
       (encProd encP (encProd (encCNFOver encV) encBool)) (encCNFOver encV) := by
-  have hchoice : ComputableInPolyTime
-      (fun x : P × (CNF V × Bool) => choice (θ x.1) k x.2.1)
-      (encProd encP (encProd (encCNFOver encV) encBool)) (encCandidate encV) := by
-    simpa only [Function.comp_def] using (computableInPolyTime_choiceWith encV hθ k).comp
-      ((fst encP (encProd (encCNFOver encV) encBool)).prod
-        (snd encP (encProd (encCNFOver encV) encBool)).fst')
-  simpa only [Function.comp_def] using hf.comp
-    ((snd encP (encProd (encCNFOver encV) encBool)).fst'.prod
-      (hchoice.prod (snd encP (encProd (encCNFOver encV) encBool)).snd'))
+  have := computableInPolyTime_choiceWith encV hθ k
+  polytime
 
 /-- A child of a branching node, for a supplied choice, is polynomial-time. -/
 private theorem computableInPolyTime_child :

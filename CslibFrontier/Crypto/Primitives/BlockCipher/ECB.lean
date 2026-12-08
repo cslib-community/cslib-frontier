@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Primitives.PRP.Finite
 import CslibFrontier.Crypto.Computational.Encryption.Cipher.Perfect
 import CslibFrontier.Crypto.Game.HiddenBit
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
+import CslibFrontier.Tactic.PMFSwap
 import Mathlib.GroupTheory.GroupAction.MultipleTransitivity
 
 /-!
@@ -206,10 +207,8 @@ private theorem eval_realExperiment_reduction {K : Type} [Fintype K] [Nonempty K
       ProbComp.eval (Experiment.guessBit fun b =>
         (Cipher.ecb E).oneTimeExperiment (ProbComp.uniform K) (distinctAdmissible ℓ) A b) := by
   simp only [PRP.realExperiment, PRF.realExperiment, run_reduction, Experiment.eval_guessBit,
-    Cipher.oneTimeExperiment, ProbComp.eval_bind, ProbComp.eval_uniform, eval_lrExperiment,
-    PMF.map_bind]
-  rw [PMF.bind_comm]
-  refine congrArg _ (funext fun b => congrArg _ (funext fun k => congrArg _ (funext fun p => ?_)))
+    Cipher.oneTimeExperiment, ProbComp.eval_uniform, eval_lrExperiment, pmf_norm]
+  pmf_swap with b k p
   split_ifs <;> simp [Cipher.ecb]
 
 /-- Distinct blocks are sent by a uniform permutation to a list whose law depends only on its

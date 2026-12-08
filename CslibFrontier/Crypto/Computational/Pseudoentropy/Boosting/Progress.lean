@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.Boosting.Potential
 public import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Progress of hard-core boosting
@@ -239,8 +240,7 @@ theorem dense_margin_of_iterations (source : PMF α) {γ δ : ℝ} (hγ : 0 < γ
     | succ i ih =>
       have hprev := ih (by lia)
       have hnext := hstep i (by lia)
-      push_cast
-      linarith
+      cast_linarith
   apply dense_margin_of_budget source hrate hthreshold_nonneg (margin steps) softSet
     hsoftSet hdensity ?_ (hprogress steps le_rfl)
   apply (div_le_iff₀ (by positivity : 0 < 2 * (γ * δ))).mpr

@@ -476,34 +476,27 @@ theorem ComputableInO.divConq {δ α β γ : Type} {encIn : δ ↪ List Bool}
     intro o a ha
     have h₁ := hcb a ha
     have h₂ := DivConq.length_encList_toList_le encF o
-    simp only [R, RB, fsize, DivConq.loop, DivConq.roundCall, ha, Sum.elim_inl, ite_true,
-      length_encProd, hencV, hencF, encSum_inl, encSum_inr, List.length_cons] at h₂ ⊢
-    omega
+    enc_len [R, RB, fsize, DivConq.loop, DivConq.roundCall, ha, Sum.elim_inl, ite_true,
+      hencV, hencF] at h₂ ⊢
   have hc' : ∀ o a b₁ b₂, D.isBase a = false →
       R (o, .inl a) ≤ 64 * (fsize o + 1) + 64 * (6 * cn a b₁ b₂) := by
     intro o a b₁ b₂ ha
     have h₁ := hcn a b₁ b₂ ha
     have h₂ := DivConq.length_encList_toList_le encF o
-    simp only [R, RB, fsize, DivConq.loop, DivConq.roundCall, ha, Sum.elim_inl,
-      Bool.false_eq_true, ite_false, length_encProd, hencV, hencF, encSum_inl,
-      List.length_cons, encList_cons, List.length_append, length_delimit] at h₂ ⊢
-    omega
+    enc_len [R, RB, fsize, DivConq.loop, DivConq.roundCall, ha, Sum.elim_inl,
+      Bool.false_eq_true, ite_false, hencV, hencF] at h₂ ⊢
   have hm' : ∀ a b₁ b₂, D.isBase a = false →
       R (some (.inl a), .inr (.inl b₁)) ≤ 64 * (6 * cn a b₁ b₂) := by
     intro a b₁ b₂ ha
     have h₁ := hcn a b₁ b₂ ha
-    simp only [R, RB, DivConq.loop, DivConq.roundRet, Sum.elim_inl, Sum.elim_inr,
-      Option.elim_some, length_encProd, hencV, hencF, encSum_inl, encSum_inr, List.length_cons,
-      encSilentOption_some, encList_cons, encList_nil, List.append_nil, length_delimit]
-    omega
+    enc_len [R, RB, DivConq.loop, DivConq.roundRet, Sum.elim_inl, Sum.elim_inr,
+      Option.elim_some, hencV, hencF, List.append_nil]
   have hj' : ∀ a b₁ b₂, D.isBase a = false →
       R (some (.inr (D.mid (a, b₁)).2), .inr (.inl b₂)) ≤ 64 * (6 * cn a b₁ b₂) := by
     intro a b₁ b₂ ha
     have h₁ := hcn a b₁ b₂ ha
-    simp only [R, RB, DivConq.loop, DivConq.roundRet, Sum.elim_inl, Sum.elim_inr,
-      Option.elim_some, length_encProd, hencV, hencF, encSum_inl, encSum_inr, List.length_cons,
-      encSilentOption_some, encList_nil, List.length_nil]
-    omega
+    enc_len [R, RB, DivConq.loop, DivConq.roundRet, Sum.elim_inl, Sum.elim_inr,
+      Option.elim_some, hencV, hencF]
   have hf' : ∀ a b₁ b₂, D.isBase a = false →
       fsize (some (.inl a)) + fsize (some (.inr (D.mid (a, b₁)).2)) + 2 ≤ 6 * cn a b₁ b₂ := by
     intro a b₁ b₂ ha
@@ -555,9 +548,6 @@ theorem ComputableInO.divConq {δ α β γ : Type} {encIn : δ ↪ List Bool}
       exact le_of_eq rfl
     have hround : D.loop.round (none, .inr (.inl (F x))) = ([], .inr (.inr (F x))) := rfl
     simp only [hm x, hfinal x, StackLoop.roundInput, List.head?_nil, hround] at hsx ⊢
-    simp only [hencV, hencF, Option.elim_none, Sum.elim_inr, Sum.elim_inl, length_encProd,
-      encSum_inr, encSum_inl, List.length_cons, encSilentOption_none, encList_nil, List.length_nil,
-      fsize] at hsx ⊢
-    omega
+    enc_len [hencV, hencF, Option.elim_none, Sum.elim_inr, Sum.elim_inl, fsize] at hsx ⊢
 
 end Turing.MultiTapeTM

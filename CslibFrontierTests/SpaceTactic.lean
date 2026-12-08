@@ -5,6 +5,8 @@ Authors: Christian Reitwiessner
 -/
 
 import CslibFrontier.Tactic.Space
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Pi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 
 open Turing.MultiTapeTM
@@ -25,6 +27,38 @@ example {α : Type} {enc : α ↪ List Bool} {S : α → ℕ} {g : α → ℕ} {
     (hg : ComputableInSpace g enc encNat S)
     (hf : ComputableInSpace f encNat encNat (fun n => (encNat n).length)) :
     ComputableInSpace (fun a => f (g a + 1)) enc encNat S := by space
+
+-- `Nat.size` (`natSize`) and `Option.isNone` (`budget_optionIsNone`) compose under bare `space`.
+example {α : Type} {enc : α ↪ List Bool} {S : α → ℕ} {f : α → ℕ}
+    (hf : ComputableInSpace f enc encNat S) :
+    ComputableInSpace (fun a => Nat.size (f a + 1)) enc encNat S := by space
+
+example {α : Type} {enc : α ↪ List Bool} {S : α → ℕ} {o : α → Option ℕ}
+    (ho : ComputableInSpace o enc (encOption encNat) S) :
+    ComputableInSpace (fun a => (o a).isNone) enc encBool S := by space
+
+-- Tagged sum injections (`InSpace.Sum`) compose under bare `space`.
+example {α : Type} {enc : α ↪ List Bool} {S : α → ℕ} {f : α → ℕ}
+    (hf : ComputableInSpace f enc encNat S) :
+    ComputableInSpace (fun a => (Sum.inl (f a + 1) : ℕ ⊕ Bool))
+      enc (encSum encNat encBool) S := by space
+
+-- Fixed-family coordinate projection (`InSpace.Pi.pi_apply`) composes under `space`.
+example {α : Type} {enc : α ↪ List Bool} {S : α → ℕ} {f : α → Fin 3 → ℕ}
+    (hf : ComputableInSpace f enc (encPi encNat) S) (i : Fin 3) :
+    ComputableInSpace (fun a => f a i + 1) enc encNat S := by space
+
+-- Negative regressions: neither `Sum.inl` nor `pi_apply` invents an input-length allowance.
+example (_S : ℕ → ℕ) : True := by
+  fail_if_success
+    have : ComputableInSpace (fun n : ℕ => (Sum.inl n : ℕ ⊕ Bool))
+        encNat (encSum encNat encBool) _S := by space
+  trivial
+
+example (_S : (Fin 3 → ℕ) → ℕ) (_i : Fin 3) : True := by
+  fail_if_success
+    have : ComputableInSpace (fun f : Fin 3 → ℕ => f _i) (encPi encNat) encNat _S := by space
+  trivial
 
 -- The same certificate preparation as `polytime` exposes fields and encoding `let`s.
 example {α : Type} {enc : α ↪ List Bool} {S : α → ℕ} {f g : α → ℕ}
@@ -99,7 +133,7 @@ local instance (b : Bool) : DecideEq b b := ⟨trivial⟩
 -- subsequent tactics or commands (on normal or exceptional exit) nor serves stale pre-guard hits
 -- under `debug.synthInstance.checkCacheHits`.
 set_option debug.synthInstance.checkCacheHits true in
-private def synthCacheGuardOnly : Unit := by
+example : Unit := by
   run_tac do
     let ty ← Lean.Elab.Term.elabTerm (← `(DecideEq (decide True) true)) none
     Cslib.Tactic.withEncodingGuard (extraBlocked := #[``Decidable.decide]) do
@@ -109,10 +143,10 @@ private def synthCacheGuardOnly : Unit := by
         throwError "expected guarded synthesis to fail (2)"
     Lean.Elab.Tactic.evalTactic (← `(tactic| exact ()))
 
--- Command boundary right after synchronous `synthCacheGuardOnly`: the guarded failure must not
+-- Command boundary right after the synchronous guard check above: the guarded failure must not
 -- persist in `Environment.synthCache`, and `space` itself stays clean under cache-hit checking.
 set_option debug.synthInstance.checkCacheHits true in
-private def synthCacheAfterCommand : Unit :=
+example : Unit :=
   let _ : DecideEq (decide True) true := inferInstance
   let _ : ComputableInSpace (fun n : ℕ => n + 1) encNat encNat
       (fun n => (encNat n).length) := by space
@@ -120,10 +154,10 @@ private def synthCacheAfterCommand : Unit :=
   ()
 
 set_option debug.synthInstance.checkCacheHits true in
-private def synthCacheBoundaryCheck : Unit := by
+example : Unit := by
   run_tac do
     let ty ← Lean.Elab.Term.elabTerm (← `(DecideEq (decide True) true)) none
-    -- 1. Entry stale-hit (`Environment.synthCache` is warm from `synthCacheAfterCommand`) and
+    -- 1. Entry stale-hit (`Environment.synthCache` is warm from the preceding command) and
     -- normal exit across a tactic boundary.
     Cslib.Tactic.withEncodingGuard (extraBlocked := #[``Decidable.decide]) do
       if (← Lean.Meta.synthInstance? ty).isSome then

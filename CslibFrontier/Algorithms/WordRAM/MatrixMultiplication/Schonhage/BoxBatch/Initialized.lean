@@ -25,6 +25,9 @@ namespace Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxBatch
 
 open Cslib.WordRAM Cslib.Algorithms.MatrixMultiplication.Schonhage
 
+attribute [local wram_arith] memoryEnd outputBase stackBase valueBase recordBase directoryBase
+  queryBase
+
 /-- Construct one retained table from original input and execute every wanted query,
 with separately charged shared preparation and complete native batch execution. -/
 theorem exec_input {w L m t A B : ℕ} (hmL : m ≤ L) (qs : List (OutStr L))
@@ -57,27 +60,19 @@ theorem exec_input {w L m t A B : ℕ} (hmL : m ≤ L) (qs : List (OutStr L))
       hL hm ht hN hleft hright haddr hmag
   have ucodes (i : Fin qs.length) :
       u.mem (queryBase L + i.val) = (PrunedQuery.queryIndex (qs.get i)).val := by
-    rw [uframe _ (by unfold directoryBase; have := i.isLt; omega)]
+    rw [uframe _ (by wram_omega [i.isLt])]
     exact hcodes i
   obtain ⟨y, hy, ya, yQ, yN, yO, yvalues, yread, yframe⟩ :=
     exec_queryProgram qs u ⟨uL, ut, uT, uA, uB, uD, uV, uK⟩ uQ uN uO
       (fun τ => a (Encoding.leafIndex τ)) (fun τ => b (Encoding.leafIndex τ))
       (fun τ => ha _) (fun τ => hb _) hη ucodes rfl
-      (by unfold valueBase recordBase directoryBase queryBase; omega)
-      (by unfold valueBase recordBase directoryBase queryBase; omega)
-      (by unfold valueBase recordBase; omega)
-      (by unfold valueBase recordBase directoryBase; omega)
-      (by unfold outputBase stackBase; omega) uread
+      (by wram_omega) (by wram_omega) (by wram_omega) (by wram_omega) (by wram_omega) uread
       (haddr.of_le (query_address_le L m t qs.length hmL)) hmag
   have he : ExecWithin (w + 2) program (State.init (input m t qs a b)).data y
       (preparationTime L m t + queryTime m t qs) := hu.seq hy
   refine ⟨hi, y, he, he.bounded (Data.Bounded.init hi), ya, yQ, yN, yO,
     yvalues, yread, ?_⟩
   intro p hp
-  rw [yframe p (by
-    simp only [memoryEnd, outputBase, stackBase, valueBase, recordBase] at hp ⊢
-    omega), uframe p (by
-    simp only [memoryEnd, outputBase, stackBase, valueBase, recordBase] at hp ⊢
-    omega)]
+  rw [yframe p (by wram_omega), uframe p (by wram_omega)]
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxBatch

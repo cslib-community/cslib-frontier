@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.Lean.AhoCorasick.Basic
 public import CslibFrontier.Algorithms.WordRAM.AhoCorasick.Input
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Pure Integer-State Trie Model for Word-RAM Aho–Corasick
@@ -160,32 +161,30 @@ theorem stepChar_spec {σ : ℕ} {T : PTrie} (hT : TreeInv σ T) {u a : ℕ}
       fun v hv => ⟨Function.update_of_ne (by omega) _ _, rfl⟩⟩
     refine
       { one_le := by dsimp only; omega
-        str_zero := by dsimp only; rw [Function.update_of_ne (by omega)]; exact hT.str_zero
-        depth_zero := by dsimp only; rw [Function.update_of_ne (by omega)]; exact hT.depth_zero
+        str_zero := by update_simp; exact hT.str_zero
+        depth_zero := by update_simp; exact hT.depth_zero
         term_zero := hT.term_zero
         str_ne_nil := fun w hw0 hws => by
-          dsimp only at hws ⊢
+          dsimp only at hws
           rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hws) with hlt | rfl
-          · rw [Function.update_of_ne (by omega)]; exact hT.str_ne_nil w hw0 hlt
-          · rw [Function.update_self]
+          · update_simp; exact hT.str_ne_nil w hw0 hlt
+          · update_simp
             exact List.append_ne_nil_of_right_ne_nil _ (List.cons_ne_nil a [])
         depth_eq := fun w hws => by
-          dsimp only at hws ⊢
+          dsimp only at hws
           rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hws) with hlt | rfl
-          · rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
+          · update_simp
             exact hT.depth_eq w hlt
-          · rw [Function.update_self, Function.update_self, hT.depth_eq u hu,
-              List.length_append, List.length_singleton]
+          · update_simp
+            rw [hT.depth_eq u hu, List.length_append, List.length_singleton]
         str_inj := fun x hx y hy hxy => by
-          dsimp only at hx hy hxy
+          dsimp only at hx hy
           rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hx) with hxl | rfl <;>
-            rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hy) with hyl | rfl
-          · rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)] at hxy
-            exact hT.str_inj x hxl y hyl hxy
-          · rw [Function.update_of_ne (by omega), Function.update_self] at hxy
-            exact absurd hxy (hfresh x hxl)
-          · rw [Function.update_self, Function.update_of_ne (by omega)] at hxy
-            exact absurd hxy.symm (hfresh y hyl)
+            rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hy) with hyl | rfl <;>
+            update_simp at hxy
+          · exact hT.str_inj x hxl y hyl hxy
+          · exact absurd hxy (hfresh x hxl)
+          · exact absurd hxy.symm (hfresh y hyl)
           · rfl
         trie_lt := fun x hx c hc => by
           dsimp only at hx ⊢
@@ -198,12 +197,11 @@ theorem stepChar_spec {σ : ℕ} {T : PTrie} (hT : TreeInv σ T) {u a : ℕ}
           dsimp only at hx ⊢
           split_ifs with hxc
           · obtain ⟨rfl, rfl⟩ := hxc
-            refine Or.inr ⟨hs_pos, ?_⟩
-            rw [Function.update_self, Function.update_of_ne (by omega)]
+            exact Or.inr ⟨hs_pos, by update_simp⟩
           · rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hx) with hxl | rfl
             · have hlt_s := hT.trie_lt x hxl c hc
               refine (hT.trie_spec x hxl c hc).imp_right fun ⟨hpos, hstr⟩ => ⟨hpos, ?_⟩
-              rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega), hstr]
+              update_simp; exact hstr
             · exact Or.inl (hT.trie_oob s (Nat.le_refl s) c)
         parent_exists := fun w hw0 hws => by
           dsimp only at hws ⊢
@@ -211,15 +209,14 @@ theorem stepChar_spec {σ : ℕ} {T : PTrie} (hT : TreeInv σ T) {u a : ℕ}
           · obtain ⟨u₀, hu₀w, a₀, ha₀, ht₀, hs₀⟩ := hT.parent_exists w hw0 hwl
             have hne_ua : ¬(u₀ = u ∧ a₀ = a) := fun ⟨rfl, rfl⟩ => by omega
             refine ⟨u₀, hu₀w, a₀, ha₀, by simpa only [hne_ua, ↓reduceIte] using ht₀, ?_⟩
-            rwa [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
-          · refine ⟨u, hu, a, ha, by simp, ?_⟩
-            rw [Function.update_self, Function.update_of_ne (by omega)]
+            update_simp; exact hs₀
+          · exact ⟨u, hu, a, ha, by simp, by update_simp⟩
         trie_oob := fun x hx c => by
           dsimp only at hx ⊢
           rw [ite_eq_right (by omega), hT.trie_oob x (by omega) c]
         depth_oob := fun x hx => by
-          dsimp only at hx ⊢
-          rw [Function.update_of_ne (by omega), hT.depth_oob x (by omega)]
+          dsimp only at hx
+          update_simp; exact hT.depth_oob x (by omega)
         term_oob := fun x hx => hT.term_oob x (by dsimp only at hx; omega) }
   · rcases hT.trie_spec u hu a ha with hnil | ⟨hpos, hstr⟩
     · exact absurd hnil h0
@@ -336,12 +333,12 @@ theorem build_trie_spec (P : List (List ℕ)) (σ : ℕ)
     have hT₂_inv : TreeInv σ T₂ := by
       dsimp only [T₂, PTrie.insertPat]
       split_ifs with hpos
-      · refine { hT₁ with
-          term_zero := by
-            dsimp only; rw [Function.update_of_ne (by omega)]; exact hT₁.term_zero
+      · exact { hT₁ with
+          term_zero := by update_simp; exact hT₁.term_zero
           term_oob := fun x hx => by
-            dsimp only [T₁, u] at hu_lt hx ⊢
-            rw [Function.update_of_ne (by omega)]; exact hT₁.term_oob x hx }
+            dsimp only [T₁, u] at hu_lt hx
+            update_simp
+            exact hT₁.term_oob x hx }
       · exact hT₁
     have hnum₂ : T₂.numStates ≤ totalPatternLen (Q ++ [p]) + 1 := by
       have : totalPatternLen (Q ++ [p]) = totalPatternLen Q + p.length := by

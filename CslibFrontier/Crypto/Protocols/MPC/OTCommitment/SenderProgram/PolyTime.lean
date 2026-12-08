@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Uniform runtime of the corrupted-sender simulator
@@ -92,9 +93,7 @@ theorem senderViewProgram_isPPT (stateEncoding : State ↪ List Bool)
       (ProbComp.eval (senderLoopStep choose receive acc item)).support,
       (accEncoding next).length ≤ (accEncoding acc).length + (2 * growth + 31) := by
     rintro ⟨count, st, tables⟩ _ next hnext
-    simp only [senderLoopStep, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hnext
-    obtain ⟨⟨t, middle⟩, ht, rfl⟩ := hnext
+    supp_cases hnext [senderLoopStep] with ⟨⟨t, middle⟩, ht, rfl⟩
     have hstate := hgrowth (count - 1) st t middle ht
     have htable := length_encFinEnum_lt t
     norm_num [Nat.card_eq_fintype_card, Fintype.card_fun, Fintype.card_bool,

@@ -12,6 +12,7 @@ import CslibFrontier.Foundations.Algebra.BigOperators.Fin
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.MeasureTheory.Integral.IntervalPrimitive
 import CslibFrontier.Foundations.MeasureTheory.Integral.PiUpdate
+import CslibFrontier.Tactic.FinIndex
 import Mathlib.MeasureTheory.Integral.Bochner.Set
 import Mathlib.MeasureTheory.Integral.Pi
 import Mathlib.MeasureTheory.Integral.Prod
@@ -1365,17 +1366,14 @@ theorem envelopePayment_isDiscreteDSIC_iff {x : Fin (m + 1) → ℝ} :
     | succ d ih =>
       have hjlt : j.val < m := lt_of_lt_of_le (by omega) (Nat.le_of_lt_succ k.isLt)
       let i : Fin m := ⟨j.val, hjlt⟩
-      have hi_val : i.val = j.val := rfl
       have hj_eq : j = i.castSucc := rfl
-      have hisucc_le : i.succ ≤ k := by
-        rw [Fin.le_def, Fin.val_succ, hi_val]
-        omega
+      have hisucc_le : i.succ ≤ k := by fin_index [i]
       have hdiff := hstep i
       have hnonneg : 0 ≤ (D.val k - D.val i.succ) * (x i.succ - x i.castSucc) :=
         mul_nonneg (sub_nonneg.2 (D.strictMono.monotone hisucc_le))
           (sub_nonneg.2 (hx i.castSucc_le_succ))
       have h1 : u j ≤ u i.succ := by rw [hj_eq]; linarith
-      exact h1.trans (ih i.succ hisucc_le (by rw [Fin.val_succ, hi_val]; omega))
+      exact h1.trans (ih i.succ hisucc_le (by fin_index [i]))
   have hdown : ∀ j : Fin (m + 1), k ≤ j → u j ≤ u k := by
     intro j hkj
     induction j using Fin.induction with
@@ -1425,9 +1423,7 @@ theorem expectedEnvelopePayment_eq_expectedVirtualSurplus (x : Fin (m + 1) → �
       Finset.sum_congr rfl fun k _ => by rw [Finset.sum_filter]
     rw [h1, Finset.sum_comm]
     refine Finset.sum_congr rfl fun i _ => ?_
-    have hiff : ∀ k : Fin (m + 1), i.succ ≤ k ↔ i.castSucc < k := fun k => by
-      simp only [Fin.le_def, Fin.lt_def, Fin.val_succ, Fin.val_castSucc]
-      omega
+    have hiff : ∀ k : Fin (m + 1), i.succ ≤ k ↔ i.castSucc < k := fun k => by fin_index
     simp_rw [hiff]
     rw [← Finset.sum_filter, ← Finset.sum_mul]
     ring

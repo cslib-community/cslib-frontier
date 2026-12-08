@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Esti
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RewardBound
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Induction
 import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Conditioning
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # The estimate of the reward at one vertex
@@ -217,15 +218,12 @@ theorem exists_start_estimate (HP : FourthRootHierarchyParams 16 1 16 32 8) :
           have hM : (M : ℝ) = 8 * D * L := by simp only [M]; push_cast; ring
           have hD : (D : ℝ) = 100 + r + 4 * b + 4 * A + 4 * A * stageLag HP.k := by
             simp only [D]; push_cast; ring
-          have h3r : (3 : ℝ) ≤ L := by exact_mod_cast h3
-          have hb0 : (0 : ℝ) ≤ b * (L - 1) := mul_nonneg (by positivity) (by linarith)
-          have hA0 : (0 : ℝ) ≤ A * (L - 1) := mul_nonneg (by positivity) (by linarith)
           rw [hrank, hM]
           push_cast
           rw [show (2 + (D : ℝ) + r) * L + 1 + 4 * (b + (2 * L + 2 * L +
             A * (1 + stageLag HP.k * L) - 8 * D * L / 16)) = (2 + r - D) * L + 1 + 4 * b + 16 * L +
             4 * A + 4 * A * stageLag HP.k * L by ring, hD]
-          nlinarith
+          cast_nlinarith
       _ ≤ _ := by
           rw [show (-26 : ℝ) = -((26 : ℕ) : ℝ) by norm_num, Real.rpow_neg (by norm_num),
             Real.rpow_natCast]

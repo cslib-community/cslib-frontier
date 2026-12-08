@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Core
 public import CslibFrontier.Crypto.Protocols.UC.WordInterface
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Certified Binary Word Ports for UC Sigma Zero-Knowledge
@@ -213,10 +214,8 @@ theorem length_encX_le_sigmaZKRealNetPort_deliverCommit (decX : Decoder encX) (d
     (encX x).length ≤
       ((sigmaZKRealNetPort decX decW decT decE decZ).query
         (.inr (.inl (.deliverCommit x t)))).length := by
-  simp only [sigmaZKRealNetPort, sigmaZKRawNetPort, sigmaZKNetPort, WordPort.sum,
-    Function.Embedding.trans_apply, Equiv.coe_toEmbedding, SigmaZKNetQ.equivSum, Equiv.coe_fn_mk,
-    encSum_inr, encSum_inl, List.length_cons, length_encProd]
-  omega
+  enc_len [sigmaZKRealNetPort, sigmaZKRawNetPort, sigmaZKNetPort, WordPort.sum,
+    Function.Embedding.trans_apply, Equiv.coe_toEmbedding, SigmaZKNetQ.equivSum, Equiv.coe_fn_mk]
 
 /-- The encoded commitment inside a `deliverCommit x t` query is no longer than the full
 `sigmaZKRealNetPort` query word. -/
@@ -225,10 +224,8 @@ theorem length_encT_le_sigmaZKRealNetPort_deliverCommit (decX : Decoder encX) (d
     (encT t).length ≤
       ((sigmaZKRealNetPort decX decW decT decE decZ).query
         (.inr (.inl (.deliverCommit x t)))).length := by
-  simp only [sigmaZKRealNetPort, sigmaZKRawNetPort, sigmaZKNetPort, WordPort.sum,
-    Function.Embedding.trans_apply, Equiv.coe_toEmbedding, SigmaZKNetQ.equivSum, Equiv.coe_fn_mk,
-    encSum_inr, encSum_inl, List.length_cons, length_encProd]
-  omega
+  enc_len [sigmaZKRealNetPort, sigmaZKRawNetPort, sigmaZKNetPort, WordPort.sum,
+    Function.Embedding.trans_apply, Equiv.coe_toEmbedding, SigmaZKNetQ.equivSum, Equiv.coe_fn_mk]
 
 /-- The encoded committed value inside a routed `fcomVal` `commit e` query is no longer than the
 full `sigmaZKRealNetPort` query word. -/
@@ -237,11 +234,9 @@ theorem length_encE_le_sigmaZKRealNetPort_commit (decX : Decoder encX) (decW : D
     (encE e).length ≤
       ((sigmaZKRealNetPort decX decW decT decE decZ).query
         (.inr (.inr (.inl (i, .commit e))))).length := by
-  simp only [sigmaZKRealNetPort, sigmaZKRawNetPort, valComNetPort, valComPartyPort,
+  enc_len [sigmaZKRealNetPort, sigmaZKRawNetPort, valComNetPort, valComPartyPort,
     valComInputPort, WordPort.sum, WordPort.party, Function.Embedding.trans_apply,
-    Equiv.coe_toEmbedding, ValComInput.equivSum, Equiv.coe_fn_mk, encSum_inr, encSum_inl,
-    List.length_cons, length_encProd]
-  omega
+    Equiv.coe_toEmbedding, ValComInput.equivSum, Equiv.coe_fn_mk]
 
 end Ports
 

@@ -19,13 +19,13 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.StatisticalDistance.Product
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Efficient special soundness and special HVZK
@@ -446,12 +446,7 @@ theorem isPPT_andSimulator
   obtain ⟨prog₁, hprog₁, hword₁⟩ := hppt₁.exists_word
   rw [← hI] at hprog₁
   refine Simulator.IsPPT.of_word (program := andSimulateWord prog₀ prog₁)
-    ((hprog₀.preprocess (input := encSimulatorWordInput enc₀.index)
-      (prepare := fun p => (p.1, undelimit p.2.1, p.2.2)) (by fun_prop)).bind_with
-      ((hprog₁.preprocess
-        (input := encProd (encSimulatorWordInput enc₀.index) (encProd encBits encBits))
-        (prepare := fun p => (p.1.1, dropDelimited p.1.2.1, p.1.2.2)) (by fun_prop)).bind_with
-        (ComputableInPolyTime.isPPTOn (by fun_prop))))
+    (by realize_ppt [andSimulateWord, encSimulatorWordInput])
     fun i ⟨y₀, y₁⟩ c => ?_
   simp only [andSimulator, andSimulateWord, Encoding.andProof, undelimit_encProd,
     dropDelimited_encProd, pmf_norm]
@@ -655,16 +650,7 @@ theorem isPPT_orSimulator [∀ i, Sub (C i)]
   refine Simulator.IsPPT.of_word
     (program := orSimulateWord (fun i => enc₀.challenge i <$> sampleChallenge i)
       subWord prog₀ prog₁)
-    ((hsample.preprocess (input := encSimulatorWordInput enc₀.index)
-      (prepare := fun p => p.1) (by fun_prop)).bind_with
-      ((hprog₀.preprocess (input := encProd (encSimulatorWordInput enc₀.index) encBits)
-        (prepare := fun p => (p.1.1, undelimit p.1.2.1, p.2)) (by fun_prop)).bind_with
-        ((hprog₁.preprocess
-          (input := encProd (encProd (encSimulatorWordInput enc₀.index) encBits)
-            (encProd encBits encBits))
-          (prepare := fun p => (p.1.1.1, dropDelimited p.1.1.2.1,
-            subWord (p.1.1.1, p.1.1.2.2, p.1.2)))
-          (by fun_prop)).bind_with (ComputableInPolyTime.isPPTOn (by fun_prop)))))
+    (by realize_ppt [orSimulateWord, encSimulatorWordInput])
     fun i ⟨y₀, y₁⟩ c => ?_
   simp only [orSimulator, orSimulateWord, Encoding.orProof, undelimit_encProd,
     dropDelimited_encProd, pmf_norm]
@@ -894,16 +880,12 @@ theorem isPPT_parallelSimulator
     Simulator.IsPPT (enc.parallelRepetition k) (parallelSimulator sim k) := by
   obtain ⟨prog, hprog, hword⟩ := hppt.exists_word
   refine Simulator.IsPPT.of_word (program := parallelSimulateWord prog) ?_ fun i y c => ?_
-  · unfold parallelSimulateWord
-    exact (IsPPTOn.mapMWith (program := fun input c_j => prog (input.1, input.2.1, c_j))
-      (hprog.preprocess (input := encProd (encSimulatorWordInput enc.index) encBits)
-        (prepare := fun p => (p.1.1, p.1.2.1, p.2)) (by fun_prop))
-      (by fun_prop : ComputableInPolyTime (fun x : I × List Bool × List Bool => frames x.2.2)
-        (encSimulatorWordInput enc.index) (encList encBits))).map
-      (by fun_prop : ComputableInPolyTime
-        (fun pairs : List (List Bool × List Bool) =>
-          (encList encBits (pairs.map Prod.fst), encList encBits (pairs.map Prod.snd)))
-        (encList (encProd encBits encBits)) (encProd encBits encBits))
+  · have hmap := IsPPTOn.mapMWith (program := fun input c_j => prog (input.1, input.2.1, c_j))
+      (by realize_ppt [encSimulatorWordInput])
+      (by realize_ppt [encSimulatorWordInput] :
+        ComputableInPolyTime (fun x : I × List Bool × List Bool => frames x.2.2)
+          (encSimulatorWordInput enc.index) (encList encBits))
+    realize_ppt [parallelSimulateWord, encSimulatorWordInput]
   · simp only [parallelSimulator, parallelSimulateWord, Encoding.parallelRepetition,
       encFinFn_apply, frames_encList, List.ofFn_eq_map, List.map_map, List.mapM_map,
       Function.comp_def, ProbComp.eval_map, ← ProbComp.eval_pi_map_ofFn, ProbComp.eval_pi_eq_piFin,

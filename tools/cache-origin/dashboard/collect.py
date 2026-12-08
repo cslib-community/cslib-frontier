@@ -401,12 +401,14 @@ def stream_command(command, consume, *, max_records=MAX_RECORDS, max_bytes=MAX_J
             if consumed > max_bytes:
                 break
             pending += block
-            while b"\n" in pending:
-                line, pending = pending.split(b"\n", 1)
-                if len(line) > 16384 or records >= max_records:
-                    return False
-                records += 1
-                consume(line)
+            if b"\n" in pending:
+                lines = pending.split(b"\n")
+                pending = lines.pop()
+                for line in lines:
+                    if len(line) > 16384 or records >= max_records:
+                        return False
+                    records += 1
+                    consume(line)
             if len(pending) > 16384:
                 break
         return complete

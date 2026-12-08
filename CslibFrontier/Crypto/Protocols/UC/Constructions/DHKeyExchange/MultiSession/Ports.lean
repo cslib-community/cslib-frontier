@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession.Defs
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.SimStep
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Certified word ports and association-table codecs for multi-session DHKE
@@ -318,14 +319,10 @@ theorem length_routed_send_and_sid_le (F : DecodablePrimeOrderGroupFamily)
   have h1 : (encSID (routedNetSID a)).length ≤
       ((duplexMultiNetPort sidDecoder).query a).length := by
     rcases a with ⟨k, ⟨sid, inp⟩⟩ | ⟨sid, bq⟩
-    · simp only [routedNetSID, WordPort.sum, encSum_inl, duplexMultiPartyPort, WordPort.party,
-        subSessionInputPort, encSubSessionInput_apply, encSubSessionInputFields, length_encProd,
-        List.length_cons]
-      omega
-    · simp only [routedNetSID, WordPort.sum, encSum_inr, duplexMultiBackdoorPort,
-        subSessionBackdoorPort, encSubSessionBackdoor_apply, encSubSessionBackdoorFields,
-        length_encProd, List.length_cons]
-      omega
+    · enc_len [routedNetSID, WordPort.sum, duplexMultiPartyPort, WordPort.party,
+        subSessionInputPort, encSubSessionInput_apply, encSubSessionInputFields]
+    · enc_len [routedNetSID, WordPort.sum, duplexMultiBackdoorPort,
+        subSessionBackdoorPort, encSubSessionBackdoor_apply, encSubSessionBackdoorFields]
   have h2 : (match routedNetToSingle a with | .inl (_, .send w) => w.length | _ => 0) ≤
       ((duplexMultiNetPort sidDecoder).query a).length := by
     rcases a with ⟨k, ⟨sid, inp⟩⟩ | ⟨sid, bq⟩
@@ -334,15 +331,12 @@ theorem length_routed_send_and_sid_le (F : DecodablePrimeOrderGroupFamily)
       | send w =>
         have hauth : (authInputPort.query (.send w)).length = w.length + 1 := by
           rw [authInputPort_query]; exact length_encAuthInput_send w
-        simp only [routedNetToSingle, WordPort.sum, encSum_inl, duplexMultiPartyPort,
-          WordPort.party, subSessionInputPort, encSubSessionInput_apply, encSubSessionInputFields,
-          length_encProd, List.length_cons, hauth]
-        omega
+        enc_len [routedNetToSingle, WordPort.sum, duplexMultiPartyPort, WordPort.party,
+          subSessionInputPort, encSubSessionInput_apply, encSubSessionInputFields, hauth]
     · simp [routedNetToSingle]
   have hwrap : ((duplexMultiNetPort sidDecoder).query a).length ≤
       ((dhMultiRealNetPort F descDecoder sidDecoder).query (.inr (.inr a))).length := by
-    simp only [WordPort.sum, dhMultiRawNetPort_query, encSum_inr, List.length_cons]
-    omega
+    enc_len [WordPort.sum, dhMultiRawNetPort_query]
   exact ⟨h1.trans hwrap, h2.trans hwrap⟩
 
 /-! ### Length and polynomial-time helpers for `assocGet`, `assocSet`, and routing -/
@@ -390,9 +384,7 @@ theorem length_encList_assocSet_le {SID V : Type} [DecidableEq SID]
     have hΔ := hnone hg
     have hf := length_encList_sublist (encProd encSID encV)
       (List.filter_sublist (l := tbl) (p := fun p => !decide (p.1 = sid)))
-    simp only [encAssocList, assocSet, length_encList, List.map_cons, List.sum_cons,
-      length_encProd] at hf ⊢
-    omega
+    enc_len [encAssocList, assocSet, length_encList, List.map_cons, List.sum_cons] at hf ⊢
   | some p =>
     have hmem : p ∈ tbl := List.mem_of_find?_eq_some hfind
     have hp1 : p.1 = sid := by simpa using List.find?_some hfind
@@ -401,9 +393,7 @@ theorem length_encList_assocSet_le {SID V : Type} [DecidableEq SID]
     have hΔ := hsome p.2 hg
     have hf := length_encList_filter_add_le (encProd encSID encV)
       (fun q => !decide (q.1 = sid)) hmem hneg
-    simp only [encAssocList, assocSet, length_encList, List.map_cons, List.sum_cons,
-      length_encProd, hp1] at hf ⊢
-    omega
+    enc_len [encAssocList, assocSet, length_encList, List.map_cons, List.sum_cons, hp1] at hf ⊢
 
 /-- `assocGet` is uniformly computable in polynomial time. -/
 theorem computable_assocGet {SID V Γ : Type} [DecidableEq SID]

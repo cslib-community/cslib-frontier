@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import Cslib.Probability.PMF
 public import Mathlib.Data.ZMod.Basic
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # CDS-Style and Homogeneous Schnorr AOS Ring Signatures: algebraic and exact-PMF core
@@ -310,11 +310,8 @@ theorem signDist_eq [NeZero q] (g : G) (H : (Fin n → G) → M → (Fin n → G
     (hsk₁ : ring π₁ = sk₁ • g) (hsk₂ : ring π₂ = sk₂ • g) :
     signDist g H ring m π₁ sk₁ = signDist g H ring m π₂ sk₂ := by
   rw [signDist_eq_map, signDist_eq_map]
-  rw [← Cslib.Probability.PMF.uniformOfFintype_map_equiv
-    (reparamEquiv g H ring m π₁ π₂ hsk₁ hsk₂), PMF.map_comp]
-  congr 1
-  funext ⟨r, cSim, sSim⟩
-  exact (sign_reparam_roundtrip g H ring m π₁ π₂ hsk₁ hsk₂ r cSim sSim).symm
+  relabel_uniform (reparamEquiv g H ring m π₁ π₂ hsk₁ hsk₂) with p
+  exact (sign_reparam_roundtrip g H ring m π₁ π₂ hsk₁ hsk₂ p.1 p.2.1 p.2.2).symm
 
 end CDSProbability
 
@@ -557,11 +554,8 @@ theorem aosSignDist_eq [NeZero q] (g : G) (H : (Fin n → G) → M → G → ZMo
     (hsk₁ : ring π₁ = sk₁ • g) (hsk₂ : ring π₂ = sk₂ • g) :
     aosSignDist g H ring m π₁ sk₁ = aosSignDist g H ring m π₂ sk₂ := by
   rw [aosSignDist_eq_map, aosSignDist_eq_map]
-  rw [← Cslib.Probability.PMF.uniformOfFintype_map_equiv
-    (aosReparamEquiv g H ring m π₁ π₂ hsk₁ hsk₂), PMF.map_comp]
-  congr 1
-  funext ⟨r, sSim⟩
-  exact (aosSign_reparam_roundtrip g H ring m π₁ π₂ hsk₁ hsk₂ r sSim).symm
+  relabel_uniform (aosReparamEquiv g H ring m π₁ π₂ hsk₁ hsk₂) with p
+  exact (aosSign_reparam_roundtrip g H ring m π₁ π₂ hsk₁ hsk₂ p.1 p.2).symm
 
 end AOSProbability
 

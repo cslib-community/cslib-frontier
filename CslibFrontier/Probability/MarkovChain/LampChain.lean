@@ -13,6 +13,7 @@ public import CslibFrontier.Probability.MarkovChain.LampWalk
 public import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.Product.Resample
 import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # The physical walk and the demand move on lamps and reservoirs
@@ -212,15 +213,10 @@ theorem isStationary_physWalk [Finite V] [NeZero r] [NeZero m] (π : PMF V) (P :
   have h1 : (πR.bind fun u => (PMF.uniformOfFintype (Fin m → A)).map fun s => (u, s)).bind
       (physWalk P hash) = πR.bind fun u => (physStep (m := m) P hash u).bind fun p =>
         (PMF.uniformOfFintype (Fin m → A)).map fun s => (p.1, s) := by
-    rw [PMF.bind_bind]
-    congr 1
-    funext u
+    pmf_swap with u
     rw [PMF.bind_map]
     change ((PMF.uniformOfFintype (Fin m → A)).bind fun s => (physStep P hash u).map (shift s)) = _
-    simp only [← PMF.bind_pure_comp]
-    rw [PMF.bind_comm]
-    congr 1
-    funext p
+    pmf_swap with p
     exact PMF.uniformOfFintype_bind_add_right p.2 (fun s => PMF.pure (p.1, s))
   rw [h1]
   -- The reservoir marginal of a step keeps `πR`.
@@ -240,11 +236,7 @@ theorem isStationary_physWalk [Finite V] [NeZero r] [NeZero m] (π : PMF V) (P :
       = (πR.bind fun u =>
           (physStep P hash u : PMF ((Fin r → V) × (Fin m → A))).map Prod.fst).bind fun u' =>
           (PMF.uniformOfFintype (Fin m → A)).map fun s => (u', s) := by
-        rw [PMF.bind_bind]
-        congr 1
-        funext u
-        rw [PMF.bind_map]
-        rfl
+        pmf_swap
     _ = _ := by rw [h2]
 
 /-! ### The demand move -/
@@ -297,15 +289,10 @@ theorem isStationary_demandWalk [Finite V] (π : PMF V) (B : Finset (Fin r → V
       (withLamps (Λ := Fin m → A) (PMF.pi fun _ : Fin r => π)) := by
   classical
   unfold MarkovChain.IsStationary withLamps
-  rw [PMF.bind_bind]
-  congr 1
-  funext u
+  pmf_swap with u
   rw [PMF.bind_map]
   change ((PMF.uniformOfFintype (Fin m → A)).bind fun s => if u ∈ B then
     (PMF.uniformOfFintype (Fin m → A)).map (fun s' => (u, s')) else PMF.pure (u, s)) = _
-  split_ifs
-  · exact PMF.bind_const _ _
-  · rw [← PMF.bind_pure_comp]
-    rfl
+  split_ifs <;> pmf_swap
 
 end Cslib.Probability.MarkovChain.Lamp

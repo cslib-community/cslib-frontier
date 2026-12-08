@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.Basic
 public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.Variance
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Balance
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Tactic.FieldSimp
@@ -255,10 +256,9 @@ theorem le_card_interedges_compl_of_two_mul_card_le {S : Finset V}
   have hA : 0 ≤ (1 - G.spectralExpansion) * Fintype.card D * #S :=
     mul_nonneg (mul_nonneg (sub_nonneg.2 G.spectralExpansion_le_one) (Nat.cast_nonneg _))
       (Nat.cast_nonneg _)
-  have hS' : 2 * (#S : ℝ) ≤ Fintype.card V := by exact_mod_cast hS
   rw [div_le_div_iff₀ two_pos hn, card_compl_eq]
   exact (mul_le_mul_of_nonneg_left (c := 2 * ((Fintype.card V : ℝ) - #S))
-    (by linarith) hA).trans_eq (by ring)
+    (by cast_linarith) hA).trans_eq (by ring)
 
 end Sets
 

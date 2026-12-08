@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.NP
 public import CslibFrontier.Computability.Complexity.Classes.PP
 public import CslibFrontier.Computability.Complexity.Reduction
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Closure properties of `PP`
@@ -50,11 +49,7 @@ certificate. -/
 theorem NP_subset_PP : NP enc ⊆ PP enc := by
   rintro A ⟨p, V, hV, hA⟩
   let V' (x : α × List Bool) : Bool := !(x.2.headD false) || V (x.1, x.2.tail)
-  refine ⟨p + 1, V', ComputableInPolyTime.bool_or.comp
-    ((ComputableInPolyTime.bool_not.comp
-      ((ComputableInPolyTime.headD (encA := encBool) false).comp (.snd _ _))).prod
-      (hV.comp ((ComputableInPolyTime.fst _ _).prod
-        (ComputableInPolyTime.bitsTail.comp (.snd _ _))))), fun a => ?_⟩
+  refine ⟨p + 1, V', by polytime, fun a => ?_⟩
   have hacc (m : ℕ) : acceptCount V' a (m + 1) = 2 ^ m + acceptCount V a m := by
     rw [acceptCount, BitString.card_filter_ofFn_succ m fun l => V' (a, l) = true]
     simp [V', acceptCount, add_comm]
@@ -77,23 +72,7 @@ theorem compl_mem_PP (hA : A ∈ PP enc) : Aᶜ ∈ PP enc := by
   let V' (x : α × List Bool) : Bool :=
     if x.2.headD false then !V (x.1, x.2.tail.tail)
     else !(x.2.tail.headD false) || !(x.2.tail.tail.any fun b => b)
-  have hV' : ComputableInPolyTime V' (encProd enc encBits) encBool := by
-    have hw : ComputableInPolyTime (fun x : α × List Bool => x.2.tail.tail)
-        (encProd enc encBits) encBits :=
-      ComputableInPolyTime.bitsTail.comp
-        (ComputableInPolyTime.bitsTail.comp (.snd _ _))
-    exact ComputableInPolyTime.ite'
-      ((ComputableInPolyTime.headD (encA := encBool) false).comp (.snd _ _))
-      (ComputableInPolyTime.bool_not.comp
-        (hV.comp (((ComputableInPolyTime.fst _ _).prod hw))))
-      (ComputableInPolyTime.bool_or.comp
-        ((ComputableInPolyTime.bool_not.comp
-          ((ComputableInPolyTime.headD (encA := encBool) false).comp
-            (ComputableInPolyTime.bitsTail.comp (.snd _ _)))).prod
-          (ComputableInPolyTime.bool_not.comp
-            (ComputableInPolyTime.bitsAnyWithInput (test := fun _ b => b) hw
-              (.snd _ _)))))
-  refine ⟨p + 2, V', (hV'), fun a => ?_⟩
+  refine ⟨p + 2, V', by polytime, fun a => ?_⟩
   -- exactly one word of length `m` is all zeros
   have hzero (m : ℕ) : (Finset.univ.filter fun w : Fin m → Bool =>
       ((List.ofFn w).any fun b => b) = false).card = 1 := by

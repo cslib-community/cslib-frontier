@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Algebra.MvPolynomial.Degrees
+import CslibFrontier.Tactic.TotalDegree
 
 /-!
 # Monomial extensions of functions on the cube
@@ -52,11 +53,9 @@ theorem totalDegree_monomialExtension_le (f : (ι → Bool) → R) {d : ℕ}
   refine totalDegree_finsetSum_le fun u _ => ?_
   by_cases hu : f u = 0
   · simp [hu]
-  · refine (totalDegree_mul _ _).trans ((Nat.add_le_add (totalDegree_C _).le
-      ((totalDegree_finsetProd _ _).trans ((sum_le_sum fun i _ => ?_).trans
-        ((card_filter _ _).symm.trans_le (hd u hu))))).trans_eq (zero_add d))
-    split_ifs
-    exacts [(totalDegree_monomial_le _ _).trans (by simp), by simp]
+  · rw [← Finset.prod_filter]
+    have := hd u hu
+    total_degree
 
 /-- At the indicator of `c`, the monomial extension of `f` is the sum of `f` over the points below
 `c`: the monomial of `u` is `1` there when every set bit of `u` is set in `c`, and `0` otherwise. -/

@@ -40,13 +40,13 @@ state and the ciphertext generated from that bit and its reserved random slice. 
   let m := x.1.primitive
   let target := evalK m.n (x.2.take m.keyCoins)
   let rem := x.2.drop m.keyCoins
-  let choiceArg := (x.1, target.1, rem.take x.1.choiceBudget)
+  let choiceArg : ChoiceInput := ⟨x.1, target.1, rem.take x.1.choiceBudget⟩
   let choice := x.1.choose evalK evalE evalCh target.1 (rem.take x.1.choiceBudget)
   let rest := rem.drop x.1.choiceBudget
   let msg := if world then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice
   let encArg := ((m.n, target.1, msg), rest.take m.encCoins)
   let challenge := evalE encArg.1 encArg.2
-  use (m.n, x.2.take m.keyCoins) choiceArg encArg (x.1, choice.2, challenge, rest.drop m.encCoins)
+  use (m.n, x.2.take m.keyCoins) choiceArg encArg ⟨x.1, choice.2, challenge, rest.drop m.encCoins⟩
 
 /-- One resource of the outer game, following its actual sequence of component arguments. -/
 @[expose] def replayCost
@@ -126,14 +126,14 @@ theorem replayCost_le_of_supported (E : Scheme) (adv : Encryption.Adversary)
     (∀ pk : List Bool, pk.length ≤ K → ∀ b (seed : List Bool), seed.length = qE n →
       re ((n, pk, b), seed) ≤ bound) →
     (∀ target ∈ (ProbComp.eval (E.keyGen n)).support, ∀ seed : List Bool,
-      seed.length = p.choiceBudget → rc (p, target.1, seed) ≤ kc * (bound + 1)) →
+      seed.length = p.choiceBudget → rc ⟨p, target.1, seed⟩ ≤ kc * (bound + 1)) →
     (∀ target ∈ (ProbComp.eval (E.keyGen n)).support, ∀ chosen ∈ (ProbComp.eval
       ((modLeveledAdversary E i D C adv).choose n target.1)).support,
       ∀ ct ∈ (ProbComp.eval (E.encrypt n target.1
         (if world then Encryption.ChoiceOut.msg₁ chosen
           else Encryption.ChoiceOut.msg₀ chosen))).support,
       ∀ seed : List Bool, seed.length = leveledGuessCoinBudget (D n) (C n) (qE n) (qCh n) (qGu n) →
-        rg (p, chosen.2, ct, seed) ≤ kg * (bound + 1)) →
+        rg ⟨p, chosen.2, ct, seed⟩ ≤ kg * (bound + 1)) →
     replayCost evalK evalE evalCh rk re rc rg world (p, tape) ≤ (66 + kc + kg) * (bound + 1) := by
   intro m p hsize hK hE hC hG
   have hdata := length_replay_le m (qCh n) (qGu n) K L tape hlen
@@ -154,10 +154,10 @@ theorem replayCost_le_of_supported (E : Scheme) (adv : Encryption.Adversary)
   have c := hC target sK ctape lC
   have g := hG target sK choice sC ct sE _ lG
   change (encModLeveledReplay (p, tape)).length + rk (n, tape.take (qK n)) +
-    rc (p, target.1, ctape) + re ((n, target.1, b), seed) +
-    rg (p, choice.2, ct, rest.drop (qE n)) ≤ _
+    rc ⟨p, target.1, ctape⟩ + re ((n, target.1, b), seed) +
+    rg ⟨p, choice.2, ct, rest.drop (qE n)⟩ ≤ _
   change (encModLeveledReplay (p, tape)).length ≤ _ at hdata
-  change rg (p, choice.2, ct, rest.drop (qE n)) ≤ _ at g
+  change rg ⟨p, choice.2, ct, rest.drop (qE n)⟩ ≤ _ at g
   have headroom := hdata.trans (Nat.mul_le_mul_left 64 hsize)
   simp only [Nat.add_mul]
   omega

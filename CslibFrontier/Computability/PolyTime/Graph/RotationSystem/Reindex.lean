@@ -10,10 +10,8 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CertificateReindex
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CertificateCornerSwap
 public import CslibFrontier.Computability.PolyTime.Graph.RotationSystem
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Native raw successor-table reindexing
@@ -44,15 +42,13 @@ theorem computableInPolyTime_reindex {α : Type} {input : α ↪ List Bool}
       input encRotationCertificate := by
   unfold reindex
   apply encRotationCertificate_mk_polyTime
-  apply ComputableInPolyTime.mapWithInput (encA := encUnary) (by fun_prop)
-  have hback : ComputableInPolyTime (fun p : α × ℕ => back p.1 p.2)
-      (encProd input encUnary) encNat :=
-    hb.comp ((ComputableInPolyTime.fst input encUnary).prod
-      (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd input encUnary)))
-  have hread : ComputableInPolyTime
-      (fun p : α × ℕ => (table p.1).successor.getD (back p.1 p.2) 0)
-      (encProd input encUnary) encNat := by fun_prop
-  exact hf.comp ((ComputableInPolyTime.fst input encUnary).prod hread)
+  apply ComputableInPolyTime.mapWithInput (encA := encUnary) (by polytime)
+  have _ : ComputableInPolyTime (fun p : α × ℕ => p.2) (encProd input encUnary) encNat :=
+    ComputableInPolyTime.unary_to_binary.comp (by polytime)
+  have _ : ComputableInPolyTime (fun p : α × ℕ => back p.1 p.2) (encProd input encUnary) encNat :=
+    hb.comp (g := fun p : α × ℕ => (p.1, p.2)) (by polytime)
+  exact hf.comp
+    (g := fun p : α × ℕ => (p.1, (table p.1).successor.getD (back p.1 p.2) 0)) (by polytime)
 
 /-- Exchange two computed binary-indexed outgoing entries. Even invalid corner indices
 are only compared and read; the actual table length funds the iteration. -/
@@ -63,11 +59,9 @@ theorem computableInPolyTime_swapSuccessors {α : Type} {input : α ↪ List Boo
     (hr : ComputableInPolyTime right input encNat) :
     ComputableInPolyTime (fun x => (table x).swapSuccessors (left x) (right x))
       input encRotationCertificate := by
-  have hl' := hl.comp (ComputableInPolyTime.fst input encNat)
-  have hr' := hr.comp (ComputableInPolyTime.fst input encNat)
   simpa only [swapSuccessors, reindex] using computableInPolyTime_reindex
     (forward := fun _ i => i)
     (back := fun x i => if i = left x then right x else if i = right x then left x else i)
-    hc (by fun_prop) (ComputableInPolyTime.snd input encNat) (by fun_prop)
+    hc (by polytime) (by polytime) (by polytime)
 
 end Cslib.Complexity.Graph.RotationCertificate

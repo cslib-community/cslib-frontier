@@ -13,6 +13,7 @@ public import CslibFrontier.MachineLearning.StatisticalQuery.Basic
 public import CslibFrontier.MachineLearning.UniformLearning.Basic
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # The low-degree algorithm from statistical queries
@@ -100,9 +101,7 @@ theorem apply_mem_of_mem_supportWith_askAll {Q : κ → Query X} {possible : Que
   induction ks generalizing r with
   | nil => simp
   | cons k ks ih =>
-    simp only [askAll, OracleComp.mem_supportWith_bind_iff, OracleComp.supportWith_query,
-      OracleComp.supportWith_pure, Set.mem_singleton_iff] at hr
-    obtain ⟨a, ha, rest, hrest, rfl⟩ := hr
+    supp_cases hr [askAll] with ⟨a, ha, rest, hrest, rfl⟩
     intro k' hk'
     rcases eq_or_ne k' k with rfl | hkk
     · simpa only [Function.update_self] using ha
@@ -171,7 +170,7 @@ theorem learns_lowDegree (t : ℕ) {C : ConceptClass (ι → Bool) Bool} {τ κ 
       (#{S : Finset ι | #S ≤ t} * τ ^ 2 + κ) := by
   intro c hc h hh
   set T : Finset (Finset ι) := {S : Finset ι | #S ≤ t} with hT
-  obtain ⟨a, ha, rfl⟩ := OracleComp.mem_supportWith_map_iff.1 hh
+  supp_cases hh [lowDegree] with ⟨a, ha, rfl⟩
   have hvalid := apply_mem_of_mem_supportWith_askAll ha
   have hcompl : Tᶜ = ({S : Finset ι | t < #S} : Finset (Finset ι)) := by
     simp only [hT, compl_filter, not_le]

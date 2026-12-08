@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Weight
 import CslibFrontier.Computability.GenericRAM.Signed.Fits
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # One cell of the three Convolution-3SUM matrices
@@ -278,10 +279,6 @@ theorem exec_step {w N b ab bc ac q t s : ℕ} {μ : ℕ → ℤ} {F : ℤ} (x :
       ∀ i : Fin 28, i.val = 10 ∨ i.val = 11 ∨
         (14 ≤ i.val ∧ i.val ≤ 21) ∨ 26 ≤ i.val → y.regs i = x.regs i := by
   have htpos : 0 < t := Nat.pos_of_ne_zero (by rintro rfl; omega)
-  have hrow : q / t < t := Nat.div_lt_of_lt_mul hq
-  have hcol : q % t < t := Nat.mod_lt q htpos
-  have hrow_mul : q / t * t ≤ t * t := Nat.mul_le_mul_right t hrow.le
-  have hcol_mul : q % t * t ≤ t * t := Nat.mul_le_mul_right t hcol.le
   have hnat (k : ℕ) (hk : k ≤ 2 * (t * t) + s + 1) : GenericRAM.Signed.Fits w (k : ℤ) :=
     hidx.of_natAbs_le (by rwa [Int.natAbs_natCast])
   have hfits (k : ℕ) (hk : k ≤ 2 * (t * t) + s + 1) : Fits (w + 2) k :=
@@ -309,7 +306,7 @@ theorem exec_step {w N b ab bc ac q t s : ℕ} {μ : ℕ → ℤ} {F : ℤ} (x :
       (by wram_simp [hcell]) (by wram_simp [hbc]) (by wram_simp [hpr])
       (by wram_simp [hpc]) (by wram_simp [ht]) (by wram_simp [hs]) (by wram_simp [hlen])
       (by wram_simp [hbase]) (by wram_simp [hf]) (by wram_simp; exact hamem)
-      (hnat _ (by omega)) hF hμ haddr hbcfit) framed with v₃ m₃ hvm
+      (hnat _ (by stride_omega)) hF hμ haddr hbcfit) framed with v₃ m₃ hvm
     have hvmem : ∀ i < N, m₃ (b + i) = encode (μ i) := fun i hi => by
       rw [hvm, Function.update_of_ne (by omega)]; exact hamem i hi
     wram_call (exec_AC (r := q / t) (c := q % t) (t := t) (s := s) _
@@ -317,7 +314,8 @@ theorem exec_step {w N b ab bc ac q t s : ℕ} {μ : ℕ → ℤ} {F : ℤ} (x :
       (by wram_simp [hpc]) (by wram_simp [ht]) (by wram_simp [hs]) (by wram_simp [hlen])
       (by wram_simp [hbase]) (by wram_simp [hpF]) (by wram_simp [hpnF])
       (by wram_simp; exact hvmem)
-      (hnat _ (by rw [Nat.add_mul]; omega)) htpos hnF hμ haddr hacfit) with y ⟨hym, hyf⟩
+      (hnat _ (by rw [Nat.add_mul]; stride_omega [Nat.div_lt_of_lt_mul hq]))
+      htpos hnF hμ haddr hacfit) with y ⟨hym, hyf⟩
     wram_simp at hym
     exact ⟨by omega, by rw [hym, hvm, ham, hpm], hyf.trans hf.symm⟩
   exact ⟨y, he, hym, hyf, fun i hi => he.regs_eq (step_preserves i hi)⟩

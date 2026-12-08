@@ -9,11 +9,9 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 public import CslibFrontier.Crypto.Computational.RSATrapdoor
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # RSA with a uniform unit preimage
@@ -195,15 +193,11 @@ theorem computableInPolyTime_rsaNonUnitRoot {α : Type} {enc : α ↪ List Bool}
     (hy : ComputableInPolyTime y enc encNat) (hpos : ∀ a, 0 < N a) :
     ComputableInPolyTime (fun a => rsaNonUnitRoot (N a) (e a) (y a)) enc encNat := by
   have hg := ComputableInPolyTime.binary_gcd' hy hN
-  have hphi := ComputableInPolyTime.binary_mul'
-    (ComputableInPolyTime.binary_sub' hg (ComputableInPolyTime.const 1))
-    (ComputableInPolyTime.binary_sub' (ComputableInPolyTime.binary_div' hN hg)
-      (ComputableInPolyTime.const 1))
-  unfold rsaNonUnitRoot
-  exact ComputableInPolyTime.ite_decide
-    (ComputableInPolyTime.decide_eq' hy (ComputableInPolyTime.const 0))
-    (ComputableInPolyTime.const 0)
-    (computableInPolyTime_rsaInvert hN (ComputableInPolyTime.binary_modInv' he hphi) hy hpos)
+  have htot : ComputableInPolyTime
+      (fun a => (Nat.gcd (y a) (N a) - 1) * (N a / Nat.gcd (y a) (N a) - 1)) enc encNat := by
+    realize_ppt
+  have _ := computableInPolyTime_rsaInvert hN (ComputableInPolyTime.binary_modInv' he htot) hy hpos
+  realize_ppt [rsaNonUnitRoot]
 
 /-- The wrapper `B` of Theorem 10.5 ([BonehShoup2023], p. 416): on a challenge `y` coprime to
 `N`, run `A`; on any other challenge, return `rsaNonUnitRoot N e y`. -/
@@ -213,20 +207,17 @@ def unitRSAToRSA (A : RSAInverter) : RSAInverter := fun n pk y =>
 
 /-- `unitRSAToRSA A` is a PPT `RSAInverter` whenever `A` is. -/
 theorem isPPT_unitRSAToRSA {A : RSAInverter} (hA : A.IsPPT) : (unitRSAToRSA A).IsPPT := by
-  unfold RSAInverter.IsPPT at hA ⊢
-  have hcond : ComputableInPolyTime
-      (fun x : RSAInput => decide (Nat.Coprime (x.challenge : ℕ) x.publicKey.N))
-      encRSAInput encBool :=
-    ComputableInPolyTime.decide_eq'
-      (ComputableInPolyTime.binary_gcd' (by fun_prop) (by fun_prop)) (ComputableInPolyTime.const 1)
-  have hroot : ComputableInPolyTime
+  have _ : ComputableInPolyTime (fun x : RSAInput => Nat.gcd x.challenge x.publicKey.N)
+      encRSAInput encNat :=
+    ComputableInPolyTime.binary_gcd' (by realize_ppt) (by realize_ppt)
+  have _ : ComputableInPolyTime
       (fun x : RSAInput => rsaNonUnitRoot x.publicKey.N x.publicKey.e x.challenge)
       encRSAInput encNat :=
-    computableInPolyTime_rsaNonUnitRoot (by fun_prop) (by fun_prop) (by fun_prop)
+    computableInPolyTime_rsaNonUnitRoot (by realize_ppt) (by realize_ppt) (by realize_ppt)
       (fun x => x.challenge.pos)
-  refine (IsPPTOn.ite hcond hA hroot.isPPTOn).congr fun x => ?_
-  unfold unitRSAToRSA
-  split <;> simp
+  simp only [RSAInverter.IsPPT, unitRSAToRSA, Nat.Coprime, apply_ite (Fin.val <$> ·), map_pure]
+    at hA ⊢
+  realize_ppt
 
 /-- Averaging `w` over the image of an injection `r` gives at most its average over all of `α`,
 when `w ≤ 1` everywhere and `w = 1` off the image. -/

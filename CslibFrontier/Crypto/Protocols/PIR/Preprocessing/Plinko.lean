@@ -13,10 +13,10 @@ public import CslibFrontier.Languages.Probabilistic.Vector
 public import Mathlib.Algebra.Ring.BooleanRing
 public import Mathlib.Data.Finset.Sort
 import CslibFrontier.Foundations.Data.Finset.OrderedFilter
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.Finset.Powerset
 
@@ -1089,8 +1089,7 @@ private theorem uniformOfFintype_bind_buildQuery {c w : ℕ} [Fact (Even c)] [Ne
       (PMF.uniformOfFintype Bool).bind fun b =>
         (PMF.uniformOfFintype (Fin c → Fin w)).bind fun o' =>
           k ⟨(queryBlocksEquiv Fact.out x.1 (P, b)).val, o'⟩ := by
-    rw [PMF.bind_comm]
-    congr 1; funext b
+    pmf_swap with b
     exact Cslib.Probability.PMF.uniformOfFintype_bind_bind_equiv (queryOffsetsEquiv x)
       (fun o' => k ⟨(queryBlocksEquiv Fact.out x.1 (P, b)).val, o'⟩)
   simp only [plinkoSim, ProbComp.eval_uniform, pmf_norm]
@@ -1170,8 +1169,7 @@ theorem isPerfectlyPrivateWith_plinkoHybridScheme :
     exact uniformOfFintype_bind_buildQuery i
       (fun q => (ProbComp.eval (adv.onQuery st₁ q)).bind fun sa => PMF.pure ((), sa.1))
   · intro St adv st kCont
-    simp only [idealAdaptiveStep, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
-      PMF.bind_bind, PMF.bind_map, Function.comp_def]
+    simp only [idealAdaptiveStep, pmf_norm]
 
 /-- Existential perfect privacy for the idealized stand-in `plinkoHybridScheme` (which has no iPRF,
 keys or hint table; not privacy of `plinkoScheme`, #5736). -/

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Unconditional
 import CslibFrontier.Computability.Circuit.DecomposableFormula
 import CslibFrontier.Foundations.Analysis.Asymptotics.PowerAbsorption
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # A `2 ^ O(√N)` syntactically multilinear circuit for the incidence-graph 2-CNF
@@ -368,10 +369,7 @@ theorem le_half_of_rpow_le_size {δ : ℝ}
   -- But `N ^ δ ≥ (n² / 2) ^ δ = n ^ (2 δ) / 2 ^ δ ≥ 8 n > 4 n`.
   have hn0 : (0 : ℝ) < n := by exact_mod_cast h1
   have hbig : ((4 * n : ℕ) : ℝ) < ((n + n.choose 2 : ℕ) : ℝ) ^ δ := by
-    have hNr : (n : ℝ) ^ 2 / 2 ≤ ((n + n.choose 2 : ℕ) : ℝ) := by
-      have : ((n ^ 2 : ℕ) : ℝ) ≤ ((2 * (n + n.choose 2) : ℕ) : ℝ) := by exact_mod_cast hN2
-      push_cast at this ⊢
-      linarith
+    have hNr : (n : ℝ) ^ 2 / 2 ≤ ((n + n.choose 2 : ℕ) : ℝ) := by cast_linarith
     have hge : (n : ℝ) ^ (2 * δ) / 2 ^ δ ≤ ((n + n.choose 2 : ℕ) : ℝ) ^ δ := by
       calc (n : ℝ) ^ (2 * δ) / 2 ^ δ = ((n : ℝ) ^ 2 / 2) ^ δ := by
             rw [Real.div_rpow (by positivity) (by norm_num), ← Real.rpow_natCast,
@@ -383,8 +381,7 @@ theorem le_half_of_rpow_le_size {δ : ℝ}
       rw [lt_div_iff₀ h2δ]
       rw [Real.rpow_one] at hpow
       nlinarith
-    push_cast at hge ⊢
-    linarith
+    cast_linarith
   have := hlow.trans hsize
   rw [Real.rpow_le_rpow_left_iff (by norm_num)] at this
   linarith

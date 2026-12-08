@@ -12,6 +12,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.M
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.WitnessBase
 -- Unfolds `rResize` and `migFactor` solely to discharge witness scratch and factor bounds.
 import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.Registers
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Internal Migration Register Banks, Witness Arrays, and Frame Helpers
@@ -41,6 +42,8 @@ open Cslib.DataStructure.HashFamily.WordRAM.ReducedKWise
 open Cslib.DataStructure.HashFamily.WordRAM.RuntimeReducedKWise
 open Cslib.Probability
 open scoped BigOperators ENNReal
+
+attribute [local wram_arith] epochHashSpace epochQBits epochHashB qBits offHashParams offCompParams
 
 private theorem mReg_lt_160 (i : Fin 160) : (mReg i).val < 160 := i.isLt
 
@@ -536,10 +539,8 @@ theorem epochParamsStored_congr {U V w N metaBase : ℕ} {mem₁ mem₂ : ℕ �
     (hpar : EpochParamsStored U V w N metaBase mem₂)
     (heq : ∀ a, metaBase ≤ a ∧ a < metaBase + 63 → mem₁ a = mem₂ a) :
     EpochParamsStored U V w N metaBase mem₁ :=
-  ⟨fun i => (heq _ ⟨by unfold offHashParams; omega, by unfold offHashParams; omega⟩).trans
-      (hpar.hp_eq i),
-   fun i => (heq _ ⟨by unfold offCompParams; omega, by unfold offCompParams; omega⟩).trans
-      (hpar.cp_eq i)⟩
+  ⟨fun i => (heq _ ⟨by wram_omega, by wram_omega⟩).trans (hpar.hp_eq i),
+   fun i => (heq _ ⟨by wram_omega, by wram_omega⟩).trans (hpar.cp_eq i)⟩
 
 theorem hashSpace_bounds_of_fits_offCompItems {U w N metaBase : ℕ}
     (hU : U < 2 ^ w) (hNU : N ≤ U) (hfit_nm : Fits w (metaBase + offCompItems U w N)) :
@@ -554,13 +555,10 @@ theorem hashSpace_bounds_of_fits_offCompItems {U w N metaBase : ℕ}
   have h225 : 225 < 2 ^ w := fits_const_of_offCompItems hfit_nm le_rfl
   have hw2 : 2 ≤ w := by rcases w with _ | _ | _ <;> omega
   have hsp_le : 225 + ReducedKWise.space w (qBits U N) (hashB N) (totalMicroBits N) 3 ≤
-      offCompItems U w N := by
-    dsimp only [offCompItems, offDenseToTail, offTailToDense, offCompGM, offCompLM,
-      epochHdrWords, epochHashSpace, epochQBits, epochHashB, qBits, hashB]
-    omega
+      offCompItems U w N := by wram_omega
   have hfit_h : Fits w ((metaBase + epochHdrWords) +
       ReducedKWise.space w (qBits U N) (hashB N) (totalMicroBits N) 3) :=
-    hfit_nm.of_le (by unfold epochHdrWords; omega)
+    hfit_nm.of_le (by wram_omega)
   exact ⟨hsp_le, Nat.le_add_right _ _, hfit_h,
     ReducedKWise.two_mul_reducedChunkBits_lt_of_fits_space
       (two_mul_reducedChunkBits_hash_le hw2 hNU hU.le) hfit_h⟩
@@ -891,7 +889,7 @@ theorem loadOldParams_exec {U V w N base L_peak : ℕ} {x : RData rResize}
     (fun i => mOldHp_ne_mReg i (Or.inl (by decide)))
     (fun i => mOldCp_ne_mReg i (Or.inl (by decide)))
     (fun i => mOldCp_ne_mReg i (Or.inl (by decide))) (by decide)
-    hx hL hbase hpar rfl rfl (by unfold offHashParams; omega) (by unfold offCompParams; omega)
+    hx hL hbase hpar rfl rfl (by wram_omega) (by wram_omega)
 
 /-- Load new-epoch `(HashParams, CompParams)` from `metaBase` into `(mNewHp, mNewCp)` in `165`
 steps. -/
@@ -919,8 +917,8 @@ theorem loadNewParams_exec {U V w N base metaBase startHp startCp L_peak : ℕ} 
     (fun i => mNewCp_ne_mReg i (Or.inl (by decide)))
     (fun i => mNewCp_ne_mReg i (Or.inl (by decide))) (by decide)
     hx hL hbase hpar hstartHp hstartCp
-    (by rw [hstartHp]; unfold offHashParams; omega)
-    (by rw [hstartCp]; unfold offCompParams; omega)
+    (by rw [hstartHp]; wram_omega)
+    (by rw [hstartCp]; wram_omega)
 
 /-- Execute `growZeroCode` on migration scratch registers `(mK, mRes, mCur, mIdx, mZero, mOne)`,
 returning boundedness, updated frontier, unchanged memory, and `MigFrame`. -/

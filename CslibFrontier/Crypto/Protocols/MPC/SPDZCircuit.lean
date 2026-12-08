@@ -11,11 +11,12 @@ public import CslibFrontier.Computability.Circuit.Arithmetic
 public import CslibFrontier.Computability.Circuit.Program
 public import CslibFrontier.Crypto.Protocols.MPC.SPDZ
 public import CslibFrontier.Languages.Probabilistic.SampleEach
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Product.Reindex
 import CslibFrontier.Probability.Product.Split
 import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Multi-Party SPDZ Online Arithmetic Circuit Evaluation, `MACCheck` Soundness, and Privacy
@@ -723,10 +724,8 @@ noncomputable def sampleAuthTriple (q m : ℕ) [NeZero q] (alpha : ZMod q) :
 theorem mem_support_sampleAuthTriple_valid {q m : ℕ} [NeZero q] [NeZero m] (alpha : ZMod q)
     {tr : AuthTriple q m} (htr : tr ∈ (ProbComp.eval (sampleAuthTriple q m alpha)).support) :
     tr.Valid alpha := by
-  simp only [sampleAuthTriple, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff,
-    ProbComp.mem_support_sampleAdditiveShares_iff] at htr
-  rcases htr with ⟨aVal, _, bVal, _, cVal, hc, aMac, haMac, bMac, hbMac, cMac, hcMac, rfl⟩
+  supp_cases htr [sampleAuthTriple, ProbComp.mem_support_sampleAdditiveShares_iff] with
+    ⟨aVal, bVal, cVal, hc, aMac, haMac, bMac, hbMac, cMac, hcMac, rfl⟩
   refine ⟨?_, ?_, ?_, hc⟩ <;> simp [AuthShare.Valid, AuthShare.macSum, AuthShare.secret,
     haMac, hbMac, hcMac, hc]
 
@@ -759,6 +758,16 @@ noncomputable def sampleCircuitTriples (q m : ℕ) [NeZero q]
     (alpha : ZMod q) :
     ProbComp (ProgramMulGate C.program → AuthTriple q m) :=
   sampleProgramTriples q m C.program alpha
+
+theorem mem_support_sampleCircuitTriples_valid {q m inCount outCount : ℕ} [NeZero q] [NeZero m]
+    (C : Circuit (arithSignature (ZMod q)) inCount outCount) (alpha : ZMod q)
+    {triples : ProgramMulGate C.program → AuthTriple q m}
+    (htriples : triples ∈ (ProbComp.eval (sampleCircuitTriples q m C alpha)).support)
+    (g : ProgramMulGate C.program) :
+    (triples g).Valid alpha := by
+  simp only [sampleCircuitTriples, sampleProgramTriples, ProbComp.eval_sampleEach,
+    PMF.mem_support_pi_iff] at htriples
+  exact mem_support_sampleAuthTriple_valid alpha (htriples g)
 
 /-- Coalition `I`'s local slice of an `AuthShare`. -/
 @[ext] structure CorruptAuthShare {m : ℕ} (I : Finset (Fin m)) (q : ℕ) where
@@ -905,6 +914,22 @@ noncomputable def spdzOnlineReal {q m inCount outCount : ℕ} [NeZero q]
     mulMsgs := fun g j => ((res.dShares g).valShares j, (res.eShares g).valShares j)
     corruptOutputs := fun j => CorruptAuthShare.ofAuthShare I (res.outputShares j)
     publicOutputs := res.openedOutputs })
+
+/-- Characterization of `ProbComp.eval (spdzOnlineReal C I alpha inputs)` as a `PMF.map` over
+`sampleCircuitTriples q m C alpha`. -/
+theorem eval_spdzOnlineReal {q m inCount outCount : ℕ} [NeZero q]
+    (C : Circuit (arithSignature (ZMod q)) inCount outCount)
+    (I : Finset (Fin m)) (alpha : ZMod q)
+    (inputs : Fin inCount → AuthShare q m) :
+    ProbComp.eval (spdzOnlineReal C I alpha inputs) =
+      (ProbComp.eval (sampleCircuitTriples q m C alpha)).map fun triples =>
+        let res := evalAuthCircuit C inputs triples
+        ({ corruptTriples := fun g => (triples g).restrict I
+           mulMsgs := fun g j => ((res.dShares g).valShares j, (res.eShares g).valShares j)
+           corruptOutputs := fun j => CorruptAuthShare.ofAuthShare I (res.outputShares j)
+           publicOutputs := res.openedOutputs } : AuthCircuitOnlineView C I) := by
+  simp only [spdzOnlineReal, ProbComp.eval_bind, ProbComp.eval_pure]
+  rfl
 
 private def simGate {q m : ℕ} {I : Finset (Fin m)}
     (op : ArithOp (ZMod q))
@@ -1218,9 +1243,7 @@ private theorem delta_eq_zero_of_mem_support_sampleAuthTriple {q m : ℕ} [NeZer
     (alpha : ZMod q) {tr : AuthTriple q m}
     (htr : tr ∈ (ProbComp.eval (sampleAuthTriple q m alpha)).support) :
     tr.a.delta = 0 ∧ tr.b.delta = 0 ∧ tr.c.delta = 0 := by
-  simp only [sampleAuthTriple, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at htr
-  rcases htr with ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl⟩
+  supp_cases htr [sampleAuthTriple]
   exact ⟨rfl, rfl, rfl⟩
 
 private theorem mulLine_wire_eq {q inCount size : ℕ}
@@ -1673,18 +1696,10 @@ private theorem eval_extractSimInputs_mul_step {q m inCount size : ℕ} [NeZero 
         (PMF.uniformOfFintype ((Iᶜ : Finset (Fin m)) → ZMod q × ZMod q)).map fun msgsC_last =>
           combinePair st (trI_last, msgsC_last)) ∘
         extractSimInputs p I inputs)) = _
-  rw [← PMF.bind_map, ih, PMF.bind_bind]
-  dsimp only [Function.comp_def, combinePair]
-  simp only [PMF.bind_map]
-  rw [pi_sumEquiv (ProbComp.eval (sampleSimTriple q m I)) e, PMF.bind_bind]
-  refine congrArg (PMF.bind _) (funext fun triplesI_p => ?_)
-  rw [PMF.bind_map]
-  dsimp only [Function.comp_def]
-  rw [PMF.bind_comm]
-  refine congrArg (PMF.bind _) (funext fun trI_last => ?_)
-  rw [pi_sumEquiv (PMF.uniformOfFintype ((Iᶜ : Finset (Fin m)) → ZMod q × ZMod q)) e,
-    PMF.map_bind]
-  simp only [PMF.map_comp, Function.comp_def]
+  rw [← PMF.bind_map, ih, pi_sumEquiv (ProbComp.eval (sampleSimTriple q m I)) e]
+  simp_rw [pi_sumEquiv (PMF.uniformOfFintype ((Iᶜ : Finset (Fin m)) → ZMod q × ZMod q)) e]
+  simp only [pmf_norm, combinePair]
+  pmf_swap
 
 private theorem eval_extractSimInputs_eq {q m inCount : ℕ} [NeZero q] [NeZero m]
     (I : Finset (Fin m)) (hI : I ≠ Finset.univ) (alpha : ZMod q)

@@ -25,6 +25,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Algorithmic sparsification
@@ -609,12 +610,8 @@ theorem decidableInExpTime_search {k M : ℕ} (hkK : k ≤ K) (hM : LeafBound K 
       ring
     have h₂ : ((nodeBound K α φ : ℝ) + 1) ^ e ≤ ((c₁ : ℝ) + 1) ^ e * P := by
       have : ((nodeBound K α φ : ℝ) + 1) ≤ ((c₁ : ℝ) + 1) * ((L : ℝ) + 1) ^ 2 := by
-        have h₁ : (nodeBound K α φ : ℝ) ≤ c₁ * ((L : ℝ) + 1) ^ 2 := by exact_mod_cast hnb
-        have h₂ : (1 : ℝ) ≤ ((L : ℝ) + 1) ^ 2 := one_le_pow₀ (by linarith [(L.cast_nonneg :
-          (0 : ℝ) ≤ L)])
-        have e₁ : ((c₁ : ℝ) + 1) * ((L : ℝ) + 1) ^ 2 = c₁ * ((L : ℝ) + 1) ^ 2 +
-          ((L : ℝ) + 1) ^ 2 := by ring
-        linarith only [h₁, h₂, e₁]
+        have h₂ : (1 : ℝ) ≤ ((L : ℝ) + 1) ^ 2 := one_le_pow₀ (by cast_linarith)
+        cast_nlinarith only [hnb, h₂]
       calc ((nodeBound K α φ : ℝ) + 1) ^ e ≤ (((c₁ : ℝ) + 1) * ((L : ℝ) + 1) ^ 2) ^ e :=
             pow_le_pow_left₀ (by positivity) this e
         _ = ((c₁ : ℝ) + 1) ^ e * ((L : ℝ) + 1) ^ (2 * e) := by rw [mul_pow, ← pow_mul]
@@ -651,21 +648,12 @@ theorem decidableInExpTime_search {k M : ℕ} (hkK : k ≤ K) (hM : LeafBound K 
       (rounds M φ + 1) * ((stateBound K α φ + 1) ^ d + leafTime K α δ c e φ +
         stateBound K α φ + ((encNat (rounds M φ)).length + 1) ^ 2) : ℝ) ≤
       2 * P + 5 * X * (C₁ * P + C₂ * Y * P) := by
-    have h₁ : ((L + 1) ^ dn + (L + 1) ^ di : ℝ) ≤ 2 * P := by exact_mod_cast hpoly
-    have h₂ : ((rounds M φ + 1 : ℕ) : ℝ) ≤ 5 * X := by
-      have : ((rounds M φ + 1 : ℕ) : ℝ) ≤ ((5 * 2 ^ (N / M) : ℕ) : ℝ) := by exact_mod_cast hr
-      rw [Nat.cast_mul] at this
-      push_cast at this hX ⊢
-      linarith only [this, hX]
-    have h₃ : (((stateBound K α φ + 1) ^ d + stateBound K α φ +
-        ((encNat (rounds M φ)).length + 1) ^ 2 : ℕ) : ℝ) ≤ C₁ * P := by exact_mod_cast hrnd
+    have h₂ : ((rounds M φ + 1 : ℕ) : ℝ) ≤ 5 * X := by cast_linarith only [hr, hX]
     have h₄ : (((stateBound K α φ + 1) ^ d + leafTime K α δ c e φ + stateBound K α φ +
         ((encNat (rounds M φ)).length + 1) ^ 2 : ℕ) : ℝ) ≤ C₁ * P + C₂ * Y * P := by
-      push_cast at h₃ ⊢
-      linarith only [h₃, hleaf]
+      cast_linarith only [hrnd, hleaf]
     have h₅ := mul_le_mul h₂ h₄ (by positivity) (by positivity)
-    push_cast at h₁ h₅ ⊢
-    linarith only [h₁, h₅]
+    cast_linarith only [hpoly, h₅]
   calc _ ≤ 2 * P + 5 * X * (C₁ * P + C₂ * Y * P) := by exact_mod_cast hT
     _ ≤ C₀ * (X * Y * P) := by
         have hXY1 : 1 ≤ X * Y := one_le_mul_of_one_le_of_one_le hX1 hY
@@ -710,10 +698,9 @@ theorem exists_decidableInExpTime_numVars_of_length (k : ℕ) {ε : ℝ} (hε : 
       have := Nat.mod_lt N (Nat.cast_pos.mp hMpos)
       have := Nat.div_add_mod N M
       nlinarith
-    have hltR : (N : ℝ) < M * ((N / M + 1 : ℕ) : ℝ) := by exact_mod_cast hlt
     have h₂ : (1 / M : ℝ) * N ≤ ((N / M + 1 : ℕ) : ℝ) := by
       rw [one_div_mul_eq_div, div_le_iff₀ hMpos]
-      linarith
+      cast_linarith [hlt]
     exact_mod_cast (hcount N).trans
       (Real.rpow_natCast 2 _ ▸ Real.rpow_le_rpow_of_exponent_le (by norm_num) h₂)
   refine ⟨Sparsify.occBound K α, fun δ hδ h => ?_⟩

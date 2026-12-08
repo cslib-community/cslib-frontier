@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery.Memory
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery.Frontier
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery.CompleteLeaf
-public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery.Decode
+public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery.StackMemory
 
 /-!
 # Actual query-loop state and original-input resource bounds
@@ -71,11 +71,5 @@ theorem Ready.answer_natAbs_le {L m t AA BB D V K F A B : ℕ} {η : OutStr L}
       natAbs_sum_take_leafQueryValue_le m t η a b ha hb finished
         (h.frontier.finished_length_le.trans hc) finished.length
   exact hs.trans (by simp only [magnitudeBound]; omega)
-
-/-- The proof-only native-memory measure agrees with the invariant's finite frontier work. -/
-theorem Ready.work_eq {L m t AA BB D V K F : ℕ} {η : OutStr L} {a b : Leaf L → ℤ}
-    {finished : List (Leaf L)} {tasks : List (List Term)} {x : Data registers}
-    (h : Ready η m t AA BB D V K F a b finished tasks x) :
-    workMeasure η t F x = frontierWork η t tasks := workMeasure_eq h.stack h.top
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery

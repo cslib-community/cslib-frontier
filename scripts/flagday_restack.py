@@ -28,6 +28,7 @@ or `n.a.`. Details go to standard error.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import subprocess
 import sys
@@ -53,15 +54,20 @@ def pr_info(repository: str, number: int) -> dict:
 
 def stack_order(infos: list[dict]) -> list[dict]:
     """The pull requests with every one after the listed pull request it is based on."""
-    by_head = {info["headRefName"]: info for info in infos if not info["isCrossRepository"]}
+    by_head = {
+        info["headRefName"]: info
+        for info in infos
+        if not info["isCrossRepository"] and info.get("state", "OPEN") == "OPEN"
+    }
     ordered, seen = [], set()
 
     def visit(info: dict, path: tuple[int, ...]) -> None:
         if info["number"] in seen or info["number"] in path:
             return
-        lower = by_head.get(info["baseRefName"])
-        if lower is not None and lower is not info:
-            visit(lower, path + (info["number"],))
+        if info.get("state", "OPEN") == "OPEN":
+            lower = by_head.get(info["baseRefName"])
+            if lower is not None and lower is not info:
+                visit(lower, path + (info["number"],))
         seen.add(info["number"])
         ordered.append(info)
 
@@ -75,8 +81,12 @@ def push_url(repository: str, info: dict) -> str | None:
         return f"https://github.com/{repository}.git"
     if not info.get("maintainerCanModify"):
         return None
-    owner = info["headRepositoryOwner"]["login"]
-    name = info["headRepository"]["name"]
+    owner_info = info.get("headRepositoryOwner")
+    repo_info = info.get("headRepository")
+    owner = owner_info.get("login") if isinstance(owner_info, dict) else None
+    name = repo_info.get("name") if isinstance(repo_info, dict) else None
+    if not isinstance(owner, str) or not owner or not isinstance(name, str) or not name:
+        return None
     return f"https://github.com/{owner}/{name}.git"
 
 
@@ -109,8 +119,9 @@ def restack_one(repo: Path, info: dict, onto: str, *, dry_run: bool, repository:
     if not dry_run:
         url = push_url(repository, info)
         if url is None:
-            log(f"#{number}: fork without maintainer edits; push {new} to "
-                f"{info['headRefName']} by hand")
+            reason = ("deleted fork repository" if info.get("maintainerCanModify")
+                      else "fork without maintainer edits")
+            log(f"#{number}: {reason}; push {new} to {info['headRefName']} by hand")
             status = "push-failed"
         else:
             push = rmr.git(repo, "push", "-q", url, f"{new}:refs/heads/{info['headRefName']}",
@@ -135,55 +146,63 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--trailer", default="", help="a trailer for the merge commits")
     parser.add_argument("--tsv", type=Path, help="append the results here (default: stdout)")
     args = parser.parse_args(argv)
+    if any(number <= 0 for number in args.prs):
+        parser.error("PR numbers must be positive integers")
     repo = Path(rmr.git(args.repo, "rev-parse", "--show-toplevel").stdout.strip())
     rmr.git(repo, "fetch", "-q", "--no-tags", "origin", "main")
     onto_main = rmr.resolve_onto(repo, args.onto, "origin/main")
     reference = rmr.pre_rename_counterpart(repo, onto_main)
     log(f"rename commit {onto_main[:12]}; pre-rename main {reference[:12]}")
-    out = args.tsv.open("a") if args.tsv else sys.stdout
-    if not args.tsv or args.tsv.stat().st_size == 0:
-        print("number\told_head\tnew_head\tstatus\tcarry", file=out, flush=True)
-    infos = []
-    for number in args.prs:
-        try:
-            infos.append(pr_info(args.repository, number))
-        except subprocess.CalledProcessError as error:
-            log(f"#{number}: cannot read the pull request: {error.stderr.strip()}")
-            print(f"{number}\t-\t-\terror\tn.a.", file=out, flush=True)
-    new_heads: dict[str, str] = {}
-    by_head = {info["headRefName"]: info for info in infos if not info["isCrossRepository"]}
     failures = 0
-    for info in stack_order(infos):
-        number, base = info["number"], info["baseRefName"]
-        line = (info["headRefOid"], "-", "error", "n.a.")
-        try:
-            onto = None
-            if info["state"] != "OPEN":
-                log(f"#{number} is {info['state'].lower()}; skipped")
-                line = (info["headRefOid"], "-", info["state"].lower(), "n.a.")
-            elif base == "main":
-                onto = onto_main
-            elif base in by_head:
-                onto = new_heads.get(base)
-            else:
-                rmr.git(repo, "fetch", "-q", "--no-tags", "origin", base)
-                candidate = rmr.rev(repo, "FETCH_HEAD")
-                onto = candidate if rmr.has_path(repo, candidate, rmr.MARKER) else None
-            if info["state"] == "OPEN" and onto is None:
-                log(f"#{number}: its base {base} has not been restacked")
-                line = (info["headRefOid"], "-", "blocked", "n.a.")
-            elif onto is not None:
-                line = restack_one(repo, info, onto, dry_run=args.dry_run,
-                                   repository=args.repository, trailer=args.trailer,
-                                   reference=reference)
-                if line[2] in ("clean", "up-to-date"):
-                    new_heads[info["headRefName"]] = line[1]
-        except (rmr.ToolError, subprocess.CalledProcessError) as error:
-            log(f"#{number}: {getattr(error, 'stderr', '') or error}")
-        failures += line[2] not in ("clean", "up-to-date", "merged", "closed")
-        print("\t".join((str(number),) + line), file=out, flush=True)
-    if args.tsv:
-        out.close()
+    tsv_context = (
+        args.tsv.open("a", encoding="utf-8") if args.tsv else contextlib.nullcontext(sys.stdout)
+    )
+    with tsv_context as out:
+        if not args.tsv or args.tsv.stat().st_size == 0:
+            print("number\told_head\tnew_head\tstatus\tcarry", file=out, flush=True)
+        infos = []
+        for number in args.prs:
+            try:
+                infos.append(pr_info(args.repository, number))
+            except subprocess.CalledProcessError as error:
+                failures += 1
+                log(f"#{number}: cannot read the pull request: {(error.stderr or '').strip()}")
+                print(f"{number}\t-\t-\terror\tn.a.", file=out, flush=True)
+        new_heads: dict[str, str] = {}
+        by_head = {
+            info["headRefName"]: info
+            for info in infos
+            if not info["isCrossRepository"] and info.get("state", "OPEN") == "OPEN"
+        }
+        for info in stack_order(infos):
+            number, base = info["number"], info["baseRefName"]
+            line = (info["headRefOid"], "-", "error", "n.a.")
+            try:
+                onto = None
+                if info["state"] != "OPEN":
+                    log(f"#{number} is {info['state'].lower()}; skipped")
+                    line = (info["headRefOid"], "-", info["state"].lower(), "n.a.")
+                elif base == "main":
+                    onto = onto_main
+                elif base in by_head:
+                    onto = new_heads.get(base)
+                else:
+                    rmr.git(repo, "fetch", "-q", "--no-tags", "--end-of-options", "origin", base)
+                    candidate = rmr.rev(repo, "FETCH_HEAD")
+                    onto = candidate if rmr.has_path(repo, candidate, rmr.MARKER) else None
+                if info["state"] == "OPEN" and onto is None:
+                    log(f"#{number}: its base {base} has not been restacked")
+                    line = (info["headRefOid"], "-", "blocked", "n.a.")
+                elif onto is not None:
+                    line = restack_one(repo, info, onto, dry_run=args.dry_run,
+                                       repository=args.repository, trailer=args.trailer,
+                                       reference=reference)
+                    if line[2] in ("clean", "up-to-date"):
+                        new_heads[info["headRefName"]] = line[1]
+            except (rmr.ToolError, subprocess.CalledProcessError) as error:
+                log(f"#{number}: {getattr(error, 'stderr', '') or error}")
+            failures += line[2] not in ("clean", "up-to-date", "merged", "closed")
+            print("\t".join((str(number),) + line), file=out, flush=True)
     return 1 if failures else 0
 
 

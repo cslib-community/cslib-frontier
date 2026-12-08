@@ -346,8 +346,14 @@ jobs:
       # (.github/actions/install-lean, #1426). lean-action is not used: with every feature off it
       # only reinstalled elan from GitHub releases, without retries, so a release outage failed CI.
       - uses: ./.github/actions/install-lean
+      # An exact `.lake/packages` hit already holds Mathlib's compiled files; `lake exe cache get`
+      # would download every archive again, since it only looks in `~/.cache/mathlib` (#12389).
       - name: Restore Mathlib cache with retries
-        if: vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
+        id: mathlib-cache
+        if: >-
+          vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1' &&
+          !(steps.packages-cache.outcome == 'success' &&
+            steps.packages-cache.outputs.cache-hit == 'true')
         continue-on-error: true
         timeout-minutes: 10
         run: python3 -B scripts/cache/get_mathlib.py --lean-action
@@ -778,7 +784,9 @@ jobs:
       # The packages entry is saved once per toolchain and manifest, when its restore above found
       # none. It is `.lake/packages` as the library build leaves it. A push to `main` does not run
       # `lake lint`, so the entry lacks Batteries' `runLinter`, the lint driver, and a pull request
-      # links it before linting, which takes a few seconds. Optional.
+      # links it before linting, which takes a few seconds. Optional. Skipped unless the Mathlib
+      # download above completed: later jobs skip that download after a hit, so an entry holding
+      # only the modules this build compiled would never be repaired (#12389).
       - name: Save .lake/packages to the Actions cache
         if: >-
           ${{ !cancelled() &&
@@ -786,6 +794,7 @@ jobs:
               vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1' &&
               steps.packages-cache.outputs.cache-primary-key != '' &&
               steps.packages-cache.outputs.cache-hit != 'true' &&
+              steps.mathlib-cache.outputs.restored == 'true' &&
               steps.build.outcome == 'success' }}
         continue-on-error: true
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5

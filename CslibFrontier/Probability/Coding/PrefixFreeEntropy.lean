@@ -15,6 +15,7 @@ import CslibFrontier.Probability.MinEntropy
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.InformationTheory.Coding.Kraft
 
 /-!
@@ -210,10 +211,7 @@ private theorem toReal_map_conditionalSnd_event_le {Ω α : Type*}
       ENNReal.le_div_iff_mul_le (Or.inl hW0) (Or.inl hWt),
       mul_comm, ← hfst, marginal_mul_conditionalSnd, ← hsnd]
     exact le_map_apply joint Prod.snd (true, ω)
-  rw [← ENNReal.toReal_inv, ← ENNReal.toReal_mul]
-  exact ENNReal.toReal_mono
-    (ENNReal.mul_ne_top (ENNReal.inv_ne_top.mpr hW0) (PMF.apply_ne_top _ _))
-    (map_apply_le_mul hscale f x)
+  ennreal_to_real using map_apply_le_mul hscale f x
 
 open Classical in
 /-- Lower bound on conditional entropy under an event `W` of conditional probability

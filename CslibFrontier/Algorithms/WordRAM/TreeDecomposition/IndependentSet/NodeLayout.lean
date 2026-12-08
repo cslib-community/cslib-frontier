@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.Scan
 import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.WramOmega
 import Mathlib.Algebra.BigOperators.Intervals
 
@@ -322,7 +323,6 @@ theorem initNodesProg_spec {w : ℕ} (inst : MWISInstance) {s₀ : Memory.State}
   let rawBagsPtr := 3 + inst.numVerts + inst.numVerts * inst.numVerts + (inst.numNodes + 1)
   let count := inst.numNodes + 1
   let descBase := s₀.frontier
-  have hfit_d : Fits w (s₀.frontier + 4 * count) := hfit_peak.of_le (by omega)
   have hraw_lo : rawBagsPtr ≤ descBase := by have := hbags₀.1; omega
   let NodeInv (m : ℕ) (t : Memory.State) : Prop :=
     (∀ i : Fin count, i.val < m →
@@ -372,14 +372,7 @@ theorem initNodesProg_spec {w : ℕ} (inst : MWISInstance) {s₀ : Memory.State}
           descBase + 4 * count + (k + 1) * 2 ^ inst.maxBagLen :=
         (Nat.add_le_add hfr_hi hpowM).trans_eq (by rw [Nat.add_assoc, ← Nat.succ_mul])
       have hfit_alloc : Fits w (t.frontier + 2 ^ (inst.bagAt kFin).length) := by
-        have hmul : (k + 1) * 2 ^ inst.maxBagLen ≤ count * 2 ^ inst.maxBagLen :=
-          Nat.mul_le_mul_right _ (by omega)
-        wram_omega
-      have hfit_fr : Fits w t.frontier := hfit_alloc.of_le (Nat.le_add_right _ _)
-      have hfit_pow : Fits w (2 ^ (inst.bagAt kFin).length) :=
-        hfit_alloc.of_le (Nat.le_add_left _ _)
-      have hbagPtr_fit : Fits w (curRaw + 1) := by wram_omega [hfit_raw]
-      have hbagLen_fit : Fits w (inst.bagAt kFin).length := by wram_omega [hfit_raw]
+        fits [Nat.mul_le_mul_right (2 ^ inst.maxBagLen) (show k + 1 ≤ inst.numNodes + 1 by omega)]
       have hpow := powProg_framed (w := w) ⟨2, (inst.bagAt kFin).length⟩ (by omega : 0 < t.frontier)
       dsimp only at hpow
       let bagLen := (inst.bagAt kFin).length
@@ -394,8 +387,7 @@ theorem initNodesProg_spec {w : ℕ} (inst : MWISInstance) {s₀ : Memory.State}
       let st₁ : Memory.State := ⟨m4, t.frontier + tblLen⟩
       have hp_writes : ∀ addr, (addr < dAddr ∨ dAddr + 4 ≤ addr) →
           st₁.mem addr = clear t.mem t.frontier tblLen addr := fun addr _ => by
-        dsimp only [st₁, m4, m3, m2, m1]
-        repeat rw [Function.update_of_ne (by omega)]
+        update_simp [st₁, m4, m3, m2, m1]
       have hp_a : PreservesBelow t.frontier t
           ⟨clear t.mem t.frontier tblLen, t.frontier + tblLen⟩ := preservesBelow_alloc t tblLen
       have hmem_lt : ∀ a < dAddr, st₁.mem a = t.mem a := fun a ha =>
@@ -454,7 +446,7 @@ theorem initNodesProg_spec {w : ℕ} (inst : MWISInstance) {s₀ : Memory.State}
         r = descBase ∧ descBase + 4 * count ≤ t.frontier ∧
           t.frontier ≤ descBase + 4 * count + count * 2 ^ inst.maxBagLen ∧ NodeInv count t := by
     unfold initNodesProg
-    exact Memory.FramedTriple.mono (Memory.FramedTriple.allocDirty_bind hfit_d
+    exact Memory.FramedTriple.mono (Memory.FramedTriple.allocDirty_bind (by fits)
       (Memory.FramedTriple.call (c₂ := 0) hloop subset_rfl fun _ _ h _ =>
         Memory.FramedTriple.pure ⟨rfl, h⟩)) (by rw [Nat.mul_comm]; omega) fun _ _ => id
   obtain ⟨hv, hc, hmod, hres, hfr_lo, hfr_hi, hnodes_end, hdisj_end⟩ :=
@@ -489,8 +481,7 @@ theorem initNodesProg_realizes :
       (fun _ _ => 0) := by
   unfold initNodesProg
   realize [powProg_realizes]
-  · obtain ⟨_, _, _, _, _, _, hfit_peak⟩ := h
-    exact hfit_peak.of_le (by omega)
+  · exact h.2.elim fun _ ⟨_, _, _, _, hfit_peak⟩ => by fits
   · obtain ⟨h4, bags, M, hbags_len, hbags_M, hraw_h, hfit_peak⟩ := h
     let descBase := s.frontier
     let s_d := (Memory.spec 0).clientState s (Memory.allocDirty (4 * d.count))
@@ -533,8 +524,7 @@ theorem initNodesProg_realizes :
       wram_omega
     · simp only [hst_ev, hres_ev, hmem_len]
       refine ⟨hrest_raw.1.trans (Nat.le_add_right _ _), hrest_raw.2.frame fun a _ ha => ?_⟩
-      dsimp only
-      repeat rw [Function.update_of_ne (by omega)]
+      update_simp
       exact clear_of_not_owns (by wram_omega)
 
 end Cslib.Algorithms.WordRAM.TreeDecomposition

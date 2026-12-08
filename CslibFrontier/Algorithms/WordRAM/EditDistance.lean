@@ -11,7 +11,6 @@ public import CslibFrontier.Algorithms.Lean.EditDistance.LCS
 public import CslibFrontier.Computability.WordRAM.Function
 import CslibFrontier.Computability.WordRAM.InputArray
 import CslibFrontier.Computability.WordRAM.Notation
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
 import CslibFrontier.Foundations.Data.List.RowMajor
 import Mathlib.Data.List.DropRight
@@ -310,7 +309,7 @@ private theorem exec_gridCode {α : Type*} {w : ℕ} (Ti Tb Tc : ℕ)
       mem (x₀.regs regXBase + x.length - 1 - s) = encSym x[x.length - 1 - s] := by
     rw [hlt _ (by omega), ← hxmem _ (by omega)]; congr 1; omega
   refine WP.exists_execWithin ?_
-  wram_exec [gridCode, gridSetup, hfit1, hfitNil]
+  wram_exec * [gridCode, gridSetup, hfit1, hfitNil]
   -- Row `0`: `D.value [] (y.rtake t)` for `t = 0, …, |y|`.
   wram_fold (fun rest z => z.regs regT + rest.length = y.length ∧ GridFixedRegs x₀ z ∧
       z.regs regOne = 1 ∧ z.regs regCur = D.value [] (y.rtake (z.regs regT)) ∧
@@ -438,7 +437,7 @@ private theorem exec_min3Tail {w : ℕ} (st : Data 22) :
     ∃ st', ExecWithin w min3Tail st st' 6 ∧
       st'.mem = st.mem ∧
       st'.regs regNext = min (st.regs regNext) (min (st.regs regTmp0) (st.regs regTmp1)) := by
-  wram_exec [min3Tail]
+  wram_exec * [min3Tail]
   all_goals exact ⟨rfl, by wram_simp; omega⟩
 
 /-! ## Word-encoded sequence pairs: LCS length and unit-cost edit distance -/
@@ -491,11 +490,11 @@ private theorem exec_seqPairSetup {w : ℕ} (I : WordSeqPair) (hw : I.FitsWidth 
       x₀.regs regXBase = 3 ∧
       x₀.regs regYBase = 3 + I.src.length ∧
       x₀.regs regDPBase = 3 + I.src.length + I.tgt.length := by
+  dsimp only [WordSeqPair.FitsWidth] at hw
   have hm1 : (Data.init I.encode : Data 22).mem 1 = I.src.length := by simp [WordSeqPair.encode]
   have hm2 : (Data.init I.encode : Data 22).mem 2 = I.tgt.length := by simp [WordSeqPair.encode]
   wram_exec * [seqPairSetup]
-  · exact ⟨rfl, by wram_simp *, by wram_simp *, by wram_simp *, by wram_simp *, by wram_simp *⟩
-  all_goals exact hw.of_le (by omega)
+  exact ⟨rfl, by wram_simp *, by wram_simp *, by wram_simp *, by wram_simp *, by wram_simp *⟩
 
 private theorem editDist_init_mem_slice (enc pre mid post : List ℕ) {addr i : ℕ}
     (henc : enc = pre ++ (mid ++ post)) (hi : i < mid.length)
@@ -548,14 +547,13 @@ private theorem exec_seqPairGrid {w : ℕ} (Ti Tb Tc : ℕ) (D : GridDP ℕ ℕ)
           I.tgt.length * (Ti + 9) + 18) ∧
       xf.regs regCur = D.value I.src I.tgt := by
   obtain ⟨x₀, hsetup, hmem0, hm, hn, hxb, hyb, hdpb⟩ := exec_seqPairSetup I hw
+  dsimp only [WordSeqPair.FitsWidth] at hw
   have hgrid := exec_gridCode Ti Tb Tc D id I.src I.tgt x₀
     initCell borderCell innerCell (fun _ _ _ => True) hinitPres hborderPres hinnerPres
     hm hn (by omega) (by omega)
     (fun i hi => by rw [hmem0, hxb]; exact seqPair_read_src I hi)
     (fun j hj => by rw [hmem0, hyb]; exact seqPair_read_tgt I hj)
-    (hw.of_le (by omega)) (hNil ▸ fits_zero w)
-    (by rw [hdpb]; exact hw.of_le (by omega))
-    (hw.of_le (by omega))
+    (by fits) (hNil ▸ fits_zero w) (by rw [hdpb]; fits) (by fits)
     (fun t ht st _ hone _ _ hcur => hinit t ht st hone hcur)
     (fun s hs st _ hone _ _ hdiag => (hborder s hs st hone hdiag).imp fun _ ⟨he, hm, hcur⟩ =>
       ⟨he, hm, trivial, hcur⟩)
@@ -591,10 +589,10 @@ private theorem exec_lcsLengthCode {w : ℕ} (I : WordSeqPair) (hw : I.FitsWidth
     (fun _ _ st _ _ => by wram_exec *; exact ⟨rfl, by wram_simp *; rfl⟩)
     (fun _ _ st _ _ => by wram_exec *; exact ⟨rfl, by wram_simp *; rfl⟩)
     (fun s t hs _ht st hone ha hb hdiag hup hcur => by
+      dsimp only [WordSeqPair.FitsWidth] at hw
       have hd_le : lcsTable.value (I.src.rtake s) (I.tgt.rtake t) ≤ I.src.length :=
         (lcsLength_le_left _ _).trans (List.drop_sublist _ _).length_le
       wram_exec * [lcsInnerCell]
-      case hfit => exact hw.of_le (by omega)
       all_goals refine ⟨rfl, ?_⟩
       all_goals wram_simp *
       all_goals change _ = ite _ _ _; split_ifs; omega)
@@ -653,9 +651,10 @@ private theorem editDist_unit_sub_fits {I : WordSeqPair} {w : ℕ} (hw : I.FitsW
     (xs ys : List ℕ) (hxs : xs.length ≤ I.src.length := by simp [List.rtake])
     (hys : ys.length ≤ I.tgt.length := by simp [List.rtake]) :
     Fits w ((wagnerFischer (Costs.unit (α := ℕ))).value xs ys + 1) := by
+  dsimp only [WordSeqPair.FitsWidth] at hw
   have h : (wagnerFischer (Costs.unit (α := ℕ))).value xs ys ≤ xs.length + ys.length :=
     editDist_unit_le_add xs ys
-  exact hw.of_le (by omega)
+  fits
 
 private theorem exec_unitEditDistCode {w : ℕ} (I : WordSeqPair) (hw : I.FitsWidth w) :
     ∃ xf, ExecWithin w unitEditDistCode (.init I.encode) xf
@@ -773,14 +772,13 @@ theorem FitsWidth.inputFits {I : WeightedInstance} {w : ℕ} (hw : I.FitsWidth w
   obtain ⟨hwAddr, hwVal⟩ := hw
   dsimp only [WeightedInstance.valueBound] at hwVal
   have hlen := I.length_encode
-  refine ⟨hwAddr.of_le (by omega), fun v hv => ?_⟩
+  refine ⟨by fits, fun v hv => ?_⟩
   simp only [encode, List.mem_append, List.mem_cons, List.not_mem_nil, or_false,
     List.mem_map] at hv
   rcases hv with hhead | hcost
-  · refine hwAddr.of_le ?_
-    rcases hhead with ((rfl | rfl | rfl) | ⟨a, _, rfl⟩) | ⟨b, _, rfl⟩ <;> omega
+  · rcases hhead with ((rfl | rfl | rfl) | ⟨a, _, rfl⟩) | ⟨b, _, rfl⟩ <;> fits
   · have hle : v ≤ I.maxOpCost := List.le_max_of_le' 0 hcost le_rfl
-    exact hwVal.of_le (by omega)
+    fits
 
 /-- Every `WeightedInstance` admits a fitting word width. -/
 theorem inputAdmissible : InputAdmissible (fun _ => encode) FitsWidth := by
@@ -1101,9 +1099,7 @@ private theorem exec_weightedEditDistCode {w : ℕ} (I : WeightedInstance) (hw :
     (by rw [hyb, hdpb]; omega)
     (fun i hi => by rw [hx₀_mem, hxb]; exact weighted_read_src I hi)
     (fun j hj => by rw [hx₀_mem, hyb]; exact weighted_read_tgt I hj)
-    (hwAddr.of_le (by omega)) (fits_zero w)
-    (by rw [hdpb]; exact hwAddr.of_le (by omega))
-    (hwAddr.of_le (by omega))
+    (by fits) (fits_zero w) (by rw [hdpb]; fits) (by fits)
     (exec_weightedInitCell I x₀ hwAddr hwVal hx₀_mem hdpb hinsb)
     (exec_weightedBorderCell I x₀ hwAddr hwVal hx₀_mem hdpb hsig hdelb hsubb)
     (exec_weightedInnerCell I x₀ hwAddr hwVal hx₀_mem hdpb hinsb)

@@ -223,8 +223,6 @@ theorem forgetWeightProg_realizes :
   unfold forgetWeightProg
   realize [bagMemProg_realizes]
   obtain ⟨h2, wtL, LB, hwt_h, hLB_h, hLB_len, hLB_lt, hfitW, hfitP, hfitB, hfitSum⟩ := h
-  have h1 : Fits w 1 := h2.of_le (by decide)
-  have h2_ne : 2 ≠ 0 := by decide
   let W := wtL.foldl max 0
   refine iterationSafe_of_stepInv _ _ w _
     (fun (j : ℕ) (st : ForgetWeightState) (t : Memory.State) =>
@@ -246,11 +244,6 @@ theorem forgetWeightProg_realizes :
       _ = (d.bagBLen - j) * W := by rw [hsub, Nat.succ_mul]
   have hacc_max : (d.bagBLen - j) * W ≤ d.bagBLen * W :=
     Nat.mul_le_mul_right W (Nat.sub_le _ _)
-  have hcur_fit : Fits w (st.curB + 1) := hfitB.of_le (by omega)
-  have hwt_fit : Fits w (d.wtPtr + t.mem st.curB) := hfitW.of_le (by omega)
-  have hadd_fit : Fits w (st.acc + t.mem (d.wtPtr + t.mem st.curB)) :=
-    hfitSum.of_le (hacc_next_le.trans hacc_max)
-  have hacc_fit : Fits w (st.acc + 0) := hadd_fit.of_le (Nat.add_le_add_left (Nat.zero_le _) _)
   let addW := if st.curT % 2 = 1 then
     if (Memory.spec 0).clientResult t (bagMemProg ⟨t.mem st.curB, d.bagPPtr, d.bagPLen⟩) = 0 then
       t.mem (d.wtPtr + t.mem st.curB) else 0
@@ -260,7 +253,7 @@ theorem forgetWeightProg_realizes :
     split_ifs <;> omega
   obtain ⟨hst_body, hres_body⟩ := forgetWeightStep_eval ⟨d.wtPtr, d.bagPPtr, d.bagPLen⟩ st t
   change _ = (⟨st.curB + 1, st.curT / 2, st.acc + addW⟩ : ForgetWeightState) at hres_body
-  refine ⟨by repeat (first | split | assumption | refine And.intro ?_ ?_),
+  refine ⟨by repeat (first | split | fits),
     Nat.le_of_succ_le hj_le, ?_, by rwa [hst_body], ?_, ?_⟩
   · simp only [hres_body]; omega
   · rwa [hst_body, hres_body]

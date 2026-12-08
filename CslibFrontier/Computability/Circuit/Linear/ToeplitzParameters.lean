@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Foundations.FieldTheory.Finite.Trinomial
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 
 /-!
@@ -170,10 +171,9 @@ private theorem logb_size_ge_one (r : ℕ) : 1 ≤ logb 2 (size r) := by
 private theorem logb_size_add_one_le (r : ℕ) :
     logb 2 ((size r : ℝ) + 1) ≤ 1 + logb 2 (size r) := by
   have hpos : 0 < (size r : ℝ) := by exact_mod_cast size_pos r
-  have hone : 1 ≤ (size r : ℝ) := by exact_mod_cast size_pos r
   calc logb 2 ((size r : ℝ) + 1)
     _ ≤ logb 2 (2 * (size r : ℝ)) :=
-      logb_le_logb_of_le (by norm_num) (by positivity) (by linarith)
+      logb_le_logb_of_le (by norm_num) (by positivity) (by cast_linarith [size_pos r])
     _ = _ := by rw [logb_mul (by norm_num) hpos.ne', logb_self_eq_one (by norm_num)]
 
 private theorem logb_le_stage (m : ℕ) (hm : 3 ≤ m) :
@@ -193,8 +193,7 @@ private theorem short_le_logb_size (r : ℕ) : (short r : ℝ) ≤ 3 * logb 2 (s
   have hsize : (size r : ℝ) + 1 = (2 : ℝ) ^ degree r := by exact_mod_cast size_add_one r
   have h := logb_size_add_one_le r
   rw [hsize, logb_pow, logb_self_eq_one (by norm_num), mul_one] at h
-  have hd : (degree r : ℝ) * 3 = 2 * (short r : ℝ) := by exact_mod_cast degree_mul_three r
-  linarith [logb_size_ge_one r]
+  cast_linarith [logb_size_ge_one r, degree_mul_three r]
 
 private theorem eventually_log_bounds {ε : ℝ} (hε : 0 < ε) :
     ∀ᶠ r in atTop, 2 ≤ long r ∧ logb 2 (size r) ≤ 2 * logb 2 (long r) ∧

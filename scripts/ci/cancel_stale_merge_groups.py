@@ -10,7 +10,7 @@ A run is a candidate when it is still queued or in progress, it was created at l
 `MIN_AGE` before the queue branches were listed, the listing has no queue branch with its name
 pointing at its head commit, and its head commit is not the current `main` commit. Before
 cancelling a candidate, the script reads its branch again and cancels only when GitHub reports the
-branch missing (HTTP 404) or pointing at another commit. Any other error keeps the run, so a short
+branch missing (HTTP 404, or HTTP 200 prefix list without an exact match) or pointing at another commit. Any other error keeps the run, so a short
 listing or an API failure cannot cancel a live entry.
 
 No later work needs a cancelled run. A merge group lands only after its required checks succeed,
@@ -76,11 +76,23 @@ def queue_branches(repository: str) -> dict[str, str]:
 def branch_head(repository: str, branch: str) -> str | None:
     """The commit `branch` points at, or None when GitHub reports it missing; raises otherwise."""
     try:
-        return gh(f"repos/{repository}/git/ref/heads/{branch}")["object"]["sha"]
+        data = gh(f"repos/{repository}/git/ref/heads/{branch}")
     except subprocess.CalledProcessError as error:
         if "(HTTP 404)" in (error.stderr or ""):
             return None
         raise
+    if isinstance(data, list):
+        # GitHub returns HTTP 200 with a JSON array of prefix-matching refs when the exact ref is
+        # absent; still guard against an exact match appearing inside the list, and fail closed
+        # on malformed entries.
+        target = f"refs/heads/{branch}"
+        for item in data:
+            if not isinstance(item, dict) or not isinstance(item.get("ref"), str):
+                raise TypeError(f"unexpected ref list item: {item!r}")
+            if item["ref"] == target:
+                return item["object"]["sha"]
+        return None
+    return data["object"]["sha"]
 
 
 def reason(error: Exception) -> str:

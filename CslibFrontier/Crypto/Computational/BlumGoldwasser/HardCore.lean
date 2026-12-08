@@ -13,12 +13,13 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBit
 import CslibFrontier.Computability.Probabilistic.CoinTape
 import CslibFrontier.Crypto.Computational.GoldreichLevin.Reduction
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
-import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.ToReal
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformSubset
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Goldreich–Levin hard-core bit for Rabin squaring on Blum moduli
@@ -117,11 +118,11 @@ theorem uniform_units_map_sq (d : BlumDesc) [NeZero (d.p * d.q)] :
     exact ⟨u, by ext; simp [sqHom, sq]⟩
   let e : Subgroup.square (ZMod (d.p * d.q))ˣ ≃ quadResidueSet d.p d.q :=
     Equiv.subtypeEquivRight fun x => (mem_quadResidueSet_iff d.p d.q x).symm
-  have hcomp : (fun u : (ZMod (d.p * d.q))ˣ => u ^ 2) = Subtype.val ∘ e ∘ sqHom := rfl
-  rw [hcomp, ← PMF.map_comp, ← PMF.map_comp,
-    Probability.PMF.uniformOfFintype_map_monoidHom sqHom hsurj,
-    Probability.PMF.uniformOfFintype_map_equiv e]
-  convert Probability.PMF.uniformOfFintype_finset_map_val (quadResidueSet d.p d.q)
+  rw [show (fun u : (ZMod (d.p * d.q))ˣ => u ^ 2) = Subtype.val ∘ sqHom from rfl, ← PMF.map_comp,
+    Probability.PMF.uniformOfFintype_map_monoidHom sqHom hsurj]
+  have : Nonempty (quadResidueSet d.p d.q) := ⟨e 1⟩
+  rw [← Probability.PMF.uniformOfFintype_finset_map_val (quadResidueSet d.p d.q)]
+  relabel_uniform e
 
 /-- Squaring preserves the uniform distribution on quadratic residues modulo a Blum integer. -/
 theorem uniformQR_map_sq (d : BlumDesc) :
@@ -129,21 +130,16 @@ theorem uniformQR_map_sq (d : BlumDesc) :
   have : NeZero (d.p * d.q) := ⟨d.modulus_pos.ne'⟩
   have hblum : IsBlumModulus d.p d.q := ⟨⟨d.hp, d.hp3⟩, ⟨d.hq, d.hq3⟩, d.hpq⟩
   have hbij := sq_bijOn_quadResidueSet d.p d.q hblum
-  let sqEquiv : quadResidueSet d.p d.q ≃ quadResidueSet d.p d.q :=
-    Equiv.ofBijective (fun s => ⟨s.val ^ 2, hbij.mapsTo s.property⟩)
-      ⟨fun a b hab => Subtype.ext (hbij.injOn a.property b.property (congrArg Subtype.val hab)),
-       fun ⟨y, hy⟩ => by
-         obtain ⟨x, hx, hxy⟩ := hbij.surjOn hy
-         exact ⟨⟨x, hx⟩, Subtype.ext hxy⟩⟩
   have : Nonempty ↥(quadResidueSet d.p d.q) := ⟨⟨1, by
     rw [mem_quadResidueSet_iff, Subgroup.mem_square]
     exact ⟨1, (mul_one 1).symm⟩⟩⟩
   have hval : (PMF.uniformOfFintype (quadResidueSet d.p d.q)).map Subtype.val = uniformQR d := by
     unfold uniformQR
     exact Probability.PMF.uniformOfFintype_finset_map_val (quadResidueSet d.p d.q)
-  rw [← hval, PMF.map_comp]
-  have hcomp : (fun s : (ZMod (d.p * d.q))ˣ => s ^ 2) ∘ Subtype.val = Subtype.val ∘ sqEquiv := rfl
-  rw [hcomp, ← PMF.map_comp, Probability.PMF.uniformOfFintype_map_equiv sqEquiv]
+  rw [← hval]
+  relabel_uniform (fun s : quadResidueSet d.p d.q =>
+    (⟨s.val ^ 2, hbij.mapsTo s.property⟩ : quadResidueSet d.p d.q))
+  exact fun a b hab => Subtype.ext (hbij.injOn a.property b.property (congrArg Subtype.val hab))
 
 /-- For a Blum modulus with `n`-bit primes, `N / 2 ^ (2 * N.bits.length) ≤ 1 / 2 ^ n`. -/
 private theorem modulus_div_two_pow_two_mul_bits_le (d : BlumDesc) {n : ℕ}
@@ -180,12 +176,10 @@ theorem advantage_rabinSample_qr_le (d : BlumDesc) {n : ℕ}
         K (rabinEval d.modulus (ofBits r))) =
       (ProbComp.eval (ProbComp.sampleModNat (2 * d.modulus.bits.length) d.modulus)).bind fun x =>
         K (rabinEval d.modulus x) := by
-    rw [BitString.eval_sampleList, ProbComp.eval_sampleModNat, PMF.bind_map,
-      BitString.uniformList, PMF.bind_map,
-      ← Probability.PMF.uniformOfFintype_map_equiv (BitString.equivFin _).symm, PMF.bind_map]
-    congr 1 with x : 1
-    simp only [Function.comp_def, ofBits_ofFn, Equiv.apply_symm_apply, rabinEval]
-    exact congrArg K (Nat.pow_mod x.val 2 d.modulus)
+    rw [BitString.eval_sampleList, ProbComp.eval_sampleModNat, BitString.uniformList]
+    relabel_uniform (BitString.equivFin _).symm with x
+    simp only [ofBits_ofFn, Equiv.apply_symm_apply, rabinEval]
+    exact congrArg K (Nat.pow_mod x.val 2 d.modulus).symm
   have hqr :
       (PMF.uniformOfFintype (ZMod d.modulus)ˣ).bind (fun u =>
         K (rabinEval d.modulus (u : ZMod d.modulus).val)) =
@@ -208,10 +202,7 @@ theorem advantage_rabinSample_qr_le (d : BlumDesc) {n : ℕ}
   rw [Probability.PMF.uniformOfFintype_fin_bind (M := d.modulus) (f := f)] at h1
   have h2 := (Game.advantage_bind_units_le d.modulus fun x => f x.val).trans
     (sub_totient_div_lt d.hp d.hq d.hpq hsize.1 hsize.2).le
-  calc _ ≤ _ := Game.advantage_triangle _
-        ((PMF.uniformOfFintype (ZMod d.modulus)).bind fun x => f x.val) _
-    _ ≤ 1 / 2 ^ n + 4 / 2 ^ n := add_le_add h1 h2
-    _ = 5 / 2 ^ n := by ring
+  game_trans [(PMF.uniformOfFintype (ZMod d.modulus)).bind fun x => f x.val] using [h1, h2]
 
 /-! ### Parity-prediction game and Goldreich–Levin Rabin inverter -/
 
@@ -660,9 +651,8 @@ private theorem guessingAdvantage_rabinParityGame_le {gen : BlumGen}
   have hsplit := qrSigned_eq_flip_mix gen evaluate c d degree n
   have hadv : Game.advantage (rabinInversionGame gen inv n) qrSigned ≤ 5 / 2 ^ n := by
     unfold rabinInversionGame qrSigned
-    simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-    refine Game.advantage_bind_le_of_support _ _ _ fun desc hdesc => ?_
-    exact advantage_rabinSample_qr_le desc (hsize n desc hdesc) fun y =>
+    peel_binds desc
+    exact advantage_rabinSample_qr_le desc (hsize n desc desc_mem) fun y =>
       (ProbComp.eval (inv n (desc.modulus, y))).bind fun x' =>
         PMF.pure (decide (rabinEval desc.modulus x' = y))
   have hadv_r : |(rabinInversionGame gen inv n true).toReal - (qrSigned true).toReal| ≤
@@ -713,10 +703,9 @@ theorem RabinOneWay.negligible_rabinParityGame {gen : BlumGen}
   rw [negligible_iff_coe]
   intro k
   let inv := rabinGLInverter evaluate c d (k + 1)
+  have _ := hRabin _ (isPPTOn_rabinGLInverter heval c d (k + 1))
   have hInv : Negligible fun n =>
-      4 * (Game.succProbability (rabinInversionGame gen inv n) + 5 / 2 ^ n) :=
-    ((hRabin _ (isPPTOn_rabinGLInverter heval c d (k + 1))).add
-      (negligible_const_div_two_pow 5)).const_mul 4
+      4 * (Game.succProbability (rabinInversionGame gen inv n) + 5 / 2 ^ n) := by negligible
   have htail : Filter.Tendsto (fun n : ℕ =>
       (n : ℝ) ^ k * (1 / (precision (k + 1) n : ℝ))) Filter.atTop (nhds 0) := by
     refine squeeze_zero (fun n => by positivity) (fun n => ?_)

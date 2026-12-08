@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.CarrySave
+import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Foundations.Data.Nat.PowClog
 
 /-!
@@ -120,9 +121,7 @@ theorem size_symmetricDeMorganCircuit_le (k : ℕ) (g : ℕ → Bool) :
 /-- `symmetricDeMorganCircuit k g` has depth at most `2 + 21 ⌈log₂ (k + 1)⌉`. -/
 theorem depth_symmetricDeMorganCircuit_le (k : ℕ) (g : ℕ → Bool) :
     (symmetricDeMorganCircuit k g).depth ≤ 2 + 21 * Nat.clog 2 (k + 1) := by
-  refine (Circuit.depth_comp_le _ _).trans ?_
-  have h1 := (Formula.depth_toCircuit_le (weightFormula k g)).trans (depth_weightFormula_le k g)
-  have h2 := depth_weightCircuit_le k
-  omega
+  have := depth_weightFormula_le k g
+  circuit_bound [symmetricDeMorganCircuit]
 
 end Cslib.Circuits.Boolean

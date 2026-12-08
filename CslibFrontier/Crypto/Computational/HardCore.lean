@@ -13,7 +13,8 @@ public import CslibFrontier.Crypto.Computational.Prediction
 public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Notation
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Hard-core predicates and one-bit expansion
@@ -134,12 +135,7 @@ theorem isPPT_hardCorePredictor {adversary : Distinguisher}
     (ha : IsPPT encBool adversary) (trial : Bool) :
     IsPPT encBool (hardCorePredictor adversary trial) := by
   apply IsPPTOn.isPPT
-  have hp := ComputableInPolyTime.id'
-    (encIn := encProd (encProd encUnary encBits) encBool)
-  have hbit := ComputableInPolyTime.bitsCons hp.snd' (ComputableInPolyTime.const [])
-  have hword := ComputableInPolyTime.bitsAppend hp.fst'.snd' hbit
-  exact isPPTOn_trialPredictor
-    (ha.preprocess hp.fst'.fst' hword) (ComputableInPolyTime.const trial)
+  exact isPPTOn_trialPredictor (by realize_ppt) (by realize_ppt)
 
 /-- The ideal hybrid replaces the hidden predicate by an independent fair bit. -/
 noncomputable def hardCoreIdeal (f : List Bool → List Bool) (n : ℕ) : PMF (List Bool) := do
@@ -219,10 +215,9 @@ theorem HardCore.indistinguishable {f : List Bool → List Bool} {predicate : Li
     ComputationallyIndistinguishable (generatorEnsemble (fun seed => f seed ++ [predicate seed]))
       (hardCoreIdeal f) := by
   intro adversary ha
-  refine negligible_of_le ((h.unpredictable _ (isPPT_hardCorePredictor ha false)).add_fun
-    (h.unpredictable _ (isPPT_hardCorePredictor ha true))) fun n => ?_
-  simpa only [eval_prgRealGame] using (hardCore_advantage_le f predicate adversary n).trans
-    (div_le_self (by positivity) (by norm_num))
+  have _ (b : Bool) := h.unpredictable _ (isPPT_hardCorePredictor ha b)
+  negligible using fun n => by
+    simpa only [eval_prgRealGame] using hardCore_advantage_le f predicate adversary n
 
 /-- If the image function preserves uniform seeds, the ideal hybrid is uniform at length n+1. -/
 theorem HardCore.indistinguishable_of_uniform {f : List Bool → List Bool}

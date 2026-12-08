@@ -11,8 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.StateCount
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Field.GeomSum
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -182,9 +182,7 @@ theorem exists_log_stateCount_asymptotic : ∃ κ : ℝ,
       (Nat.mul_le_mul_right _ (Nat.sqrt_le _)).trans (Nat.div_mul_le_self _ _)
     have hk3 : Real.sqrt E ≤ (k + 1) * Real.sqrt E₁ := by
       rw [Real.sqrt_le_left (by positivity), mul_pow, Real.sq_sqrt (Nat.cast_nonneg _)]
-      have : (E : ℝ) ≤ ((k + 1) * (k + 1) * E₁ : ℕ) := by
-        exact_mod_cast ((Nat.div_lt_iff_lt_mul hE₁).1 (Nat.lt_succ_sqrt (E / E₁))).le
-      push_cast at this; nlinarith
+      cast_nlinarith [((Nat.div_lt_iff_lt_mul hE₁).1 (Nat.lt_succ_sqrt (E / E₁))).le]
     nlinarith [(mul_lp_le k E₁).trans (logLowStates_mono hk1),
       mul_le_mul_of_nonneg_left hlt.le (Nat.cast_nonneg k),
       mul_le_mul_of_nonneg_left hk3 (by linarith : 0 ≤ c - ε / 2),

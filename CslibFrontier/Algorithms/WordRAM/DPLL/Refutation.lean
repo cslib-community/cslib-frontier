@@ -322,20 +322,20 @@ theorem findLoop_spec (π : List (Literal ℕ)) (ψ : CNF ℕ) (x : Data 32) (N 
     have hNc := hN c (by simp)
     obtain ⟨hcnt, -⟩ := foldl_litStep π c ⟨0, 0, false, none⟩
     refine WP.exists_execWithin (WP.loop_iter (by simp [Cond.holds_eq, haux, hone]) ?_)
-    wram_exec [findBody, hlen, hone, hzero]
+    wram_exec * [findBody]
     wram_call (litLoop_spec (w := w) π c ⟨0, 0, false, none⟩ _ N ..) framed
       with v₂ m₂ ⟨rfl, ⟨hcnt₂, -⟩, hp₂⟩
     rw [hcnt] at hcnt₂
     by_cases hc : Falsifies π c = true
-    · wram_exec [hcnt₂, List.length_eq_zero_iff.2 ((notFalse_eq_nil_iff π c).2 hc), hzero]
-      refine WP.of_execWithin (ExecWithin.loop_exit (by wram_simp [Cond.holds_eq, hone])) ?_
+    · wram_exec * [hcnt₂, List.length_eq_zero_iff.2 ((notFalse_eq_nil_iff π c).2 hc)]
+      refine WP.loop_exit (by wram_simp [Cond.holds_eq, hone]) ?_
       refine ⟨by omega, ?_⟩
       wram_simp [List.findIdx_cons, hc]
       simp
     · have h0 : (notFalse π c).length ≠ 0 := by
         rwa [Ne, List.length_eq_zero_iff, notFalse_eq_nil_iff]
       have hfψ' : ψ.any (Falsifies π) = true := by simpa [hc] using hf
-      wram_exec [hcnt₂, h0, hzero]
+      wram_exec * [hcnt₂, h0]
       wram_call (ih _ ..) framed with v₃ m₃ ⟨rfl, hp₃⟩
       refine ⟨by omega, rfl, ?_⟩
       simp [hp₃, List.findIdx_cons, hc]
@@ -362,9 +362,9 @@ theorem logConflict_spec (φ : CNF ℕ) (N T : ℕ) (t : Trail) (log : List ℕ)
   have hout : logOut φ (Trail.lits t) = [clauseAddr φ (φ.findIdx (Falsifies (Trail.lits t)))] := by
     simp only [logOut, hc]
   refine WP.exists_execWithin ?_
-  wram_exec [logConflict, h2, h1]
+  wram_exec * [logConflict]
   wram_call (findLoop_spec (w := w) (Trail.lits t) φ _ N ..) framed [*] with v m ⟨rfl, hptr⟩
-  wram_exec [*]
+  wram_exec * [hptr]
   wram_simp [*]
   exact ⟨hmem', by simp; omega, hlog'⟩
 
@@ -384,7 +384,7 @@ theorem logBranch_spec (φ : CNF ℕ) (N T : ℕ) (l : Literal ℕ) (t : Trail) 
   have hmem' := hmem.update_ge (a := T + 4 * N + 2 + log.length) (by omega) (T + litCode l)
   have hlog' := hlog.append_one (T + litCode l)
   refine WP.exists_execWithin ?_
-  wram_exec [logBranch, *]
+  wram_exec * [logBranch, e2]
   wram_simp [*]
   exact ⟨by simp, by simp; omega⟩
 
@@ -405,7 +405,7 @@ theorem stepBodyLog_spec (φ : CNF ℕ) (N T : ℕ) (t : Trail) (log : List ℕ)
   obtain ⟨hz, h1, h2, htb, hce, hsb, hob, hnv, hgo, htp, hmem⟩ := id hs
   obtain ⟨hlg, hlog⟩ := id hl
   have hT := hmem.hT
-  have hfit' : Fits w (T + 5 * N + 2) := hfit.of_le (by omega)
+  have hfit' : Fits w (T + 5 * N + 2) := by fits
   refine stepDispatch_spec φ N T t x _ _ (stepTimeLog φ N t) _ hs hfit'
     (by unfold stepTimeLog stepTime; omega) ?_ ?_ ?_
   · intro x' hstat hs' hmem' hregs'
@@ -423,14 +423,11 @@ theorem stepBodyLog_spec (φ : CNF ℕ) (N T : ℕ) (t : Trail) (log : List ℕ)
     have hlen' : (log ++ logOut φ (Trail.lits t)).length = log.length + 1 := by
       simp [logOut, hstat]
     have e₁ : T + 4 * N + 2 + (log.length + 1) - (T + 4 * N) = log.length + 3 := by omega
-    have hfa : Fits w (log.length + 3) := hfit.of_le (by omega)
-    have hfa' : Fits w (log.length + 3 - 1) := hfit.of_le (by omega)
     cases hb : Trail.backtrack t <;> rw [hb] at h₂ <;> simp only at h₂ ⊢
     · obtain ⟨hgo₂, hout₂, hl₂⟩ := h₂
       obtain ⟨hh₂, hz₂⟩ := outputList_eq_iff.1 hl₂
       have hz₂' : m₂ (T + 4 * N + 1) = 0 := (holdsList_cons_iff.1 hz₂).1
-      wram_exec [hgo₂, hz']
-      wram_exec [fixHeader, *, hlen', e₁]
+      wram_exec * [fixHeader, hgo₂, hlg₁, hlen', e₁]
       refine ⟨by unfold stepTimeLog stepTime; omega, by wram_simp [*], ?_⟩
       rw [outputList_eq_iff]
       wram_simp [*]
@@ -439,7 +436,7 @@ theorem stepBodyLog_spec (φ : CNF ℕ) (N T : ℕ) (t : Trail) (log : List ℕ)
       exact ⟨by rw [Function.update_of_ne (by omega)]; exact hz₂',
         hlog₂.frame fun a ha _ => Function.update_of_ne (by omega) _ _⟩
     · obtain ⟨-, -, -, -, -, -, -, -, hgo₂, htp₂, hmem₂⟩ := h₂
-      wram_exec [hgo₂, hz']
+      wram_exec * [hgo₂]
       refine ⟨by unfold stepTimeLog stepTime; omega, by wram_simp [*]⟩
   · intro hstat
     unfold stepTimeLog stepTime
@@ -479,7 +476,7 @@ theorem mainLoopLog_spec (φ : CNF ℕ) (N T : ℕ) :
     have hlenL : t.length ≤ (φ.flatMap encodeClause).length :=
       hmem.ok.length_le_vars.trans (length_vars_le φ)
     have hlo := length_logOut_le φ (Trail.lits t)
-    obtain ⟨y, hy, hys⟩ := stepBodyLog_spec (w := w) φ N T t log x hs hl (hfit.of_le (by omega))
+    obtain ⟨y, hy, hys⟩ := stepBodyLog_spec (w := w) φ N T t log x hs hl (by fits)
     unfold Trail.run at h
     unfold stepTimeLog stepTime at hy
     rw [Trail.runLog]
@@ -488,7 +485,7 @@ theorem mainLoopLog_spec (φ : CNF ℕ) (N T : ℕ) :
       cases h
       rw [hst] at hys hy
       obtain ⟨hgo', hout, hlist⟩ := hys
-      have hone : y.regs one = 1 := (hy.regs_eq (by decide)).trans h1
+      have hone : y.regs one = 1 := by regs_frame
       have hx : ¬(Cond.eq go one).Holds y := by simp [Cond.holds_eq, hgo', hone]
       exact ⟨y, (ExecWithin.loop_iter hc hy (ExecWithin.loop_exit hx)).mono (by nlinarith),
         hout, by simpa [hst] using hlist⟩
@@ -496,7 +493,7 @@ theorem mainLoopLog_spec (φ : CNF ℕ) (N T : ℕ) :
       rw [hst] at hys hy
       obtain ⟨hs', hl'⟩ := hys
       obtain ⟨z, hz, hzo, hzl⟩ := mainLoopLog_spec φ N T k t' _ y a hs' hl'
-        (hfit.of_le (by simp only [List.length_append]; omega)) h
+        (by simp only [List.length_append]; fits) h
       exact ⟨z, (ExecWithin.loop_iter hc hy hz).mono (by nlinarith),
         hzo, by simpa [hst] using hzl⟩
 
@@ -539,12 +536,12 @@ theorem solverLog_spec (N : ℕ) (φ : CNF ℕ) (hN : ∀ c ∈ φ, ∀ l ∈ c,
   have hnodes := Trail.nodes_lt φ (depth φ) []
   have hfit' : Fits w
       ((encode N φ).length + 1 + 5 * N + 3 + ([] : List ℕ).length + Trail.nodes φ (depth φ) []) :=
-    hfit.of_le (by simp only [List.length_nil]; omega)
+    by simp only [List.length_nil]; fits
   have hm1 : (Data.init (encode N φ) : Data 32).mem 1 = N := by
     rw [Data.init_mem_succ]; rfl
   obtain ⟨hrun, hwords⟩ := run_nodes N φ
   refine WP.exists_execWithin ?_
-  wram_exec [solverLog, setup, Data.init_regs, Data.init_mem_zero, hm1]
+  wram_exec * [solverLog, setup, Data.init_regs, Data.init_mem_zero, hm1]
   wram_call (mainLoopLog_spec φ N ((encode N φ).length + 1) _ [] [] _ (Trail.answer φ) ..)
     framed [memAt_init N φ hN, Data.init_regs, List.length_nil, holdsList_nil] with v m ⟨ho, hl⟩
   refine ⟨?_, by omega, by rw [ho, hl, List.nil_append, hwords]⟩
@@ -584,8 +581,7 @@ theorem programLog_spec (N : ℕ) (φ : CNF ℕ) (hN : ∀ c ∈ φ, ∀ l ∈ c
       ExecutesList w programLog (State.init (encode N φ)) (refutationWords N φ) n := by
   obtain ⟨y, ⟨n, hn, he⟩, hyo, hyl⟩ := solverLog_spec N φ hN hfit
   have hlen := length_refutationWords_le N φ
-  exact ⟨n + 1, by omega,
-    hyl ▸ he.executesList out (by rw [hyl, hyo]; exact hfit.of_le (by omega))⟩
+  exact ⟨n + 1, by omega, hyl ▸ he.executesList out (by rw [hyl, hyo]; fits)⟩
 
 /-- **The variant takes an instruction per leaf of the search tree**: on an unsatisfiable
 formula, every halting run of the program on `encode N φ` takes at least as many instructions as
@@ -602,7 +598,7 @@ theorem leafCount_searchTree_le_of_executes (N : ℕ) (φ : CNF ℕ)
   -- the run is the one of the specification
   have hrun := he.runs (pc := 0) (p := solverLog.program out) (Program.Contains.self _).append_left
   have hex := (he.executesList out (by
-    rw [hyl, hyo]; exact hfit.of_le (by have := length_refutationWords_le N φ; omega))).executes
+    rw [hyl, hyo]; have := length_refutationWords_le N φ; fits)).executes
   obtain ⟨v', hv'⟩ := hex
   obtain ⟨-, rfl⟩ := hv'.unique h
   -- the words of the tree are in the output
@@ -632,7 +628,7 @@ theorem programLog_spec_pow (N : ℕ) (φ : CNF ℕ) (hN : ∀ c ∈ φ, ∀ l �
       ExecutesList w programLog (State.init (encode N φ)) (refutationWords N φ) n := by
   have hd : 2 ^ (depth φ + 1) ≤ 2 ^ (N + 1) :=
     Nat.pow_le_pow_right (by norm_num) (by have := depth_le hN; omega)
-  obtain ⟨n, hn, he⟩ := programLog_spec N φ hN (hfit.of_le (by omega))
+  obtain ⟨n, hn, he⟩ := programLog_spec (w := w) N φ hN (by fits)
   refine ⟨n, hn.trans ?_, he⟩
   set E := (encode N φ).length
   have hE : 1 ≤ E := by simp [E, encode]
@@ -662,8 +658,7 @@ theorem programLog_pigeonhole {m n : ℕ} {f : Fin m × Fin n → ℕ} (hf : Fun
     Nat.pow_le_pow_right (by norm_num) (by have := depth_le hN; omega)
   exact (pow_half_le_leafCount_searchTree_pigeonhole hf hnm).trans
     (leafCount_searchTree_le_of_executes N _ hN
-      (by rw [satisfiable_relabel hf]; exact not_satisfiable_pigeonhole hnm)
-      (hfit.of_le (by omega)) h)
+      (by rw [satisfiable_relabel hf]; exact not_satisfiable_pigeonhole hnm) (by fits) h)
 
 end Cslib.Algorithms.WordRAM.DPLL
 

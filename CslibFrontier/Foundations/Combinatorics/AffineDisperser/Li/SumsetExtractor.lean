@@ -17,8 +17,8 @@ import CslibFrontier.Probability.MinEntropy.Flat
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.StatisticalDistance
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -550,10 +550,7 @@ theorem isSumsetExtractor_splitDotProduct (n k₁ k₂ : ℕ) :
   rw [inv_pow, ← Real.rpow_natCast (2 : ℝ) (n / 2), ← Real.rpow_neg zero_le_two,
     ← Real.rpow_add two_pos]
   congr 1
-  have hdiv : (n : ℝ) = 2 * (n / 2 : ℕ) + (n % 2 : ℕ) := by
-    exact_mod_cast (Nat.div_add_mod n 2).symm
-  push_cast
-  linarith
+  cast_linarith [(Nat.div_add_mod n 2).symm]
 
 /-- **Exactness of the `k₁ + k₂ > n` threshold for `splitDotProduct`**: on even length `2 * r`,
 two independent copies of the uniform distribution on strings supported on the first `r` bits each

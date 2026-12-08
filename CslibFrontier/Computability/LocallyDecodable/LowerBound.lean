@@ -21,9 +21,9 @@ import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Shearer
 import CslibFrontier.Probability.StatisticalDistance
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -172,10 +172,7 @@ theorem card_mul_one_sub_binEntropy_le_logb_card [Fintype ι] [DecidableEq ι] [
   let U := PMF.uniformOfFintype (ι → Bool)
   -- Since `T` is nonempty, `1 / 2 + η ≤ 1`, so `η ≤ 1 / 2`.
   have hη_le : η ≤ 1 / 2 := by
-    have h1 : (U.toOuterMeasure {x | g i₀ (C x) = x i₀}).toReal ≤ 1 := by
-      simpa only [ENNReal.toReal_one] using ENNReal.toReal_mono ENNReal.one_ne_top
-        (Probability.PMF.toOuterMeasure_le_one U _)
-    linarith [hg i₀ hi₀]
+    linarith [hg i₀ hi₀, Probability.PMF.toOuterMeasure_toReal_le_one U {x | g i₀ (C x) = x i₀}]
   -- `H(X_T) = |T|`.
   have hHXT : PMF.entropy (U.map T.restrict) = T.card := by
     rw [Probability.PMF.uniformOfFintype_pi_map_restrict (π := fun _ => Bool) T,
@@ -568,9 +565,7 @@ private theorem rpow_le_of_pow_le_pow {q : ℕ} (hq : 2 ≤ q) {A B k n : ℝ}
     (hA : 0 ≤ A) (hB : 0 < B) (hk : 0 ≤ k) (hn : 0 ≤ n)
     (h : A * k ^ q ≤ B * n ^ (q - 1)) :
     (A / B) ^ (1 / ((q : ℝ) - 1)) * k ^ ((q : ℝ) / ((q : ℝ) - 1)) ≤ n := by
-  have hq1 : (0 : ℝ) < (q : ℝ) - 1 := by
-    have : (2 : ℝ) ≤ q := by exact_mod_cast hq
-    linarith
+  have hq1 : (0 : ℝ) < (q : ℝ) - 1 := by cast_linarith
   have hdiv : (A / B) * k ^ q ≤ n ^ (q - 1) := by rw [div_mul_eq_mul_div, div_le_iff₀ hB]; linarith
   have hexp_nn : 0 ≤ 1 / ((q : ℝ) - 1) := by positivity
   have hrpow := Real.rpow_le_rpow (by positivity) hdiv hexp_nn
@@ -676,9 +671,7 @@ theorem IsSmoothCode.rpow_le_card [Fintype ι] [Fintype P] [DecidableEq P]
   have hqpos : (0 : ℝ) < q := by exact_mod_cast (by omega : 0 < q)
   have hB : 0 < (q : ℝ) * c * (4 * Real.logb 2 (Fintype.card Γ)) ^ q := by positivity
   rcases Nat.eq_zero_or_pos (Fintype.card ι) with hk0 | hkpos
-  · have hq1 : (0 : ℝ) < (q : ℝ) - 1 := by
-      have : (2 : ℝ) ≤ q := by exact_mod_cast hq
-      linarith
+  · have hq1 : (0 : ℝ) < (q : ℝ) - 1 := by cast_linarith
     rw [hk0, Nat.cast_zero, Real.zero_rpow (div_pos hqpos hq1).ne', mul_zero]
     exact Nat.cast_nonneg _
   · obtain ⟨i₀⟩ := Fintype.card_pos_iff.mp hkpos

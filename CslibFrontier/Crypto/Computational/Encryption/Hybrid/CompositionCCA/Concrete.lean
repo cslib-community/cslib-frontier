@@ -16,6 +16,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Conditional concrete KEM–DEM CCA transfer step, query bounds, and necessity breaks
@@ -268,9 +269,7 @@ noncomputable def xorSymmetricCipher : SymmetricCipher where
       if p.2.2.length == p.1 then some (otpWordDecrypt p.1 p.2.1 p.2.2) else none) _ _
     polytime
   decrypt_encrypt n k _ msg hm ct hct := by
-    simp only [otpWordEncrypt, otpKeyWordEncrypt, ProbComp.eval_pure,
-      PMF.mem_support_pure_iff] at hct
-    subst hct
+    supp_cases hct [otpWordEncrypt, otpKeyWordEncrypt]
     simp [BitString.length_listXor, otpWordDecrypt_otpWordEncrypt k hm]
   decrypt_eq_none_of_ctSpace_eq_false n k ct h := by simp_all
 
@@ -296,8 +295,8 @@ noncomputable def xorSymmetricCipher : SymmetricCipher where
 theorem xorSymmetricCipher_ciphertextLengthLE (n : ℕ) :
     xorSymmetricCipher.CiphertextLengthLE n n := by
   intro k _ _ _ ct hct
-  simp only [xorSymmetricCipher_encrypt, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hct
-  simp [hct, BitString.length_listXor]
+  supp_cases hct [xorSymmetricCipher_encrypt]
+  simp [BitString.length_listXor]
 
 /-- **Leaky-KEM `0`-query CCA adversary** for an arbitrary `E : SymmetricCipher`: reads the leaked
 symmetric key directly from `undelimit ct` and decrypts `dropDelimited ct` under `E.decrypt`. -/
@@ -427,8 +426,7 @@ private theorem xorCipher_maul_map_not {n : ℕ} (hn : 1 ≤ n) (k : List Bool) 
     (hct : ct ∈ (ProbComp.eval (xorSymmetricCipher.encrypt n k (List.replicate n bit))).support) :
     ct.map (!·) ≠ ct ∧
       xorSymmetricCipher.decrypt n k (ct.map (!·)) = some (List.replicate n (!bit)) := by
-  simp only [xorSymmetricCipher_encrypt, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hct
-  subst hct
+  supp_cases hct [xorSymmetricCipher_encrypt]
   refine ⟨map_not_ne_self (by simp [BitString.length_listXor, hn]), ?_⟩
   simp [xorSymmetricCipher_decrypt, BitString.length_listXor,
     listXor_map_not_eq k (List.length_replicate (n := n) (a := bit)), List.map_replicate]
@@ -468,9 +466,7 @@ theorem advantage_hybridCCA_malleableDEM_eq_one {n : ℕ} (hn : 1 ≤ n)
           (fun n _ => encSilentOption encBits (some (List.replicate n false))))
         true n)) = 1 := by
   refine advantage_cca2GameOn_maulAdversary (fun _ _ => by simp) fun bit keys hk ct hct => ?_
-  simp only [hybridEncrypt, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_map_iff, PMF.mem_support_pure_iff] at hct
-  obtain ⟨_, ⟨kc, hkc, rfl⟩, ctD, hctD, rfl⟩ := hct
+  supp_cases hct [hybridEncrypt] with ⟨_, ⟨kc, hkc, rfl⟩, ctD, hctD, rfl⟩
   have hbit : (if bit then List.replicate n true else List.replicate n false) =
       List.replicate n bit := by cases bit <;> rfl
   rw [hbit] at hctD

@@ -339,11 +339,8 @@ theorem eval_ringSingleOpeningGame_le {k s : ℕ} {err : ZMod (2 ^ (k + s))}
 theorem probability_ringSingleOpeningGame_le {k s : ℕ} {err : ZMod (2 ^ (k + s))}
     (herr : plaintextHom k s err ≠ 0) (deltaShift : ZMod (2 ^ (k + s))) :
     Pr[ringSingleOpeningGame k s err deltaShift] ≤ 1 / (2 ^ s : ℝ) := by
-  have h := eval_ringSingleOpeningGame_le herr deltaShift
-  have hcast : ((2 ^ s : ℝ≥0∞)⁻¹).toReal = 1 / (2 ^ s : ℝ) := by
-    rw [ENNReal.toReal_inv, ENNReal.toReal_pow, ENNReal.toReal_ofNat, one_div]
-  rw [← hcast]
-  exact ENNReal.toReal_mono (by simp) h
+  rw [one_div]
+  ennreal_to_real using eval_ringSingleOpeningGame_le herr deltaShift
 
 /-- Counting `χ₀ : ZMod (2 ^ s)` making `2 ^ (k + t + 1)` divide `(χ₀.cast * e + R).val` when
 `plaintextHom k s e ≠ 0`. -/

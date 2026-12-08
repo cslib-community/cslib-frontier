@@ -153,6 +153,57 @@ theorem ncard_incidence_eq_of_bij {V V' E E' W : Type}
   obtain ⟨e, rfl⟩ := hsurj e' he'
   exact ⟨e, (hmap e).mpr he', rfl⟩
 
+private theorem openStateNil_deg_inVert {W : Type} (q : W) :
+    ((capGraph ({ src := Empty.elim, tgt := Empty.elim } : Multigraph W Empty) id).incidenceSet
+      (.inl q)).ncard = 1 := by
+  have hset : (capGraph { src := Empty.elim, tgt := Empty.elim } id).incidenceSet (.inl q) =
+      {(.inr q : Empty ⊕ W)} := by
+    ext (e | q')
+    · exact Empty.elim e
+    · simp [Multigraph.mem_incidenceSet, capGraph, eq_comm]
+  rw [hset, ncard_singleton]
+
+private theorem openStateNil_contract {W : Type} [Fintype W] [DecidableEq W] (y x : W → Bool) :
+    (1 : Matrix (W → Bool) (W → Bool) ℂ) y x = 1 *
+      ∑ γ : Empty ⊕ W → Bool,
+        (∏ v : W, if γ (.inr v) = x v then (1 : ℂ) else 0) *
+          ∏ q : W, (1 : Matrix Bool Bool ℂ) (y q) (γ (.inr q)) := by
+  rw [one_mul, Matrix.one_apply]
+  let eqv : (Empty ⊕ W → Bool) ≃ (W → Bool) :=
+    { toFun := fun γ q => γ (.inr q)
+      invFun := fun z s => match s with | .inl e => Empty.elim e | .inr q => z q
+      left_inv := fun γ => by
+        ext (e | q)
+        · exact Empty.elim e
+        · rfl
+      right_inv := fun _ => rfl }
+  have hsum : (∑ γ : Empty ⊕ W → Bool,
+      (∏ v : W, if γ (.inr v) = x v then (1 : ℂ) else 0) *
+        ∏ q : W, (1 : Matrix Bool Bool ℂ) (y q) (γ (.inr q))) =
+      ∑ z : W → Bool,
+        (∏ v : W, if z v = x v then (1 : ℂ) else 0) *
+          ∏ q : W, (1 : Matrix Bool Bool ℂ) (y q) (z q) :=
+    Fintype.sum_equiv eqv _ _ fun _ => rfl
+  rw [hsum]
+  have hterm (z : W → Bool) :
+      (∏ v : W, if z v = x v then (1 : ℂ) else 0) *
+        (∏ q : W, (1 : Matrix Bool Bool ℂ) (y q) (z q)) =
+        if z = x then (if y = x then 1 else 0) else 0 := by
+    by_cases hzx : z = x
+    · subst hzx
+      simp only [↓reduceIte, Finset.prod_const_one, one_mul, Matrix.one_apply]
+      by_cases hyz : y = z
+      · subst hyz
+        simp only [↓reduceIte, Finset.prod_const_one]
+      · simp only [hyz, ↓reduceIte]
+        have ⟨q₀, hq₀⟩ : ∃ q, y q ≠ z q := Function.ne_iff.mp hyz
+        exact Finset.prod_eq_zero (Finset.mem_univ q₀) (by simp only [hq₀, ↓reduceIte])
+    · simp only [hzx, ↓reduceIte]
+      have ⟨v₀, hv₀⟩ : ∃ v, z v ≠ x v := Function.ne_iff.mp hzx
+      rw [Finset.prod_eq_zero (Finset.mem_univ v₀) (by simp only [hv₀, ↓reduceIte]), zero_mul]
+  simp_rw [hterm]
+  simp only [Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+
 /-- Base open state for `[] : List (ActiveGate W)`. -/
 noncomputable def openStateNil (d : ℕ) (W : Type) [Fintype W] [DecidableEq W] :
     OpenState d W (1 : Matrix (W → Bool) (W → Bool) ℂ) 0 where
@@ -169,59 +220,13 @@ noncomputable def openStateNil (d : ℕ) (W : Type) [Fintype W] [DecidableEq W] 
   tipMat := fun _ => 1
   openF := fun v x γ => if γ (.inr v) = x v then 1 else 0
   loopless := fun e => Empty.elim e
-  deg_inVert := fun q => by
-    have hset : (capGraph { src := Empty.elim, tgt := Empty.elim } id).incidenceSet (.inl q) =
-        {(.inr q : Empty ⊕ W)} := by
-      ext (e | q')
-      · exact Empty.elim e
-      · simp [Multigraph.mem_incidenceSet, capGraph, eq_comm]
-    change ((capGraph { src := Empty.elim, tgt := Empty.elim } id).incidenceSet (.inl q)).ncard = 1
-    rw [hset, ncard_singleton]
+  deg_inVert := openStateNil_deg_inVert
   deg_gate := fun v hv => absurd ⟨v, rfl⟩ hv
   reach_tip := fun _ => SimpleGraph.Reachable.refl _
   card_V := ⟨by simp, le_rfl⟩
-  contract := fun y x => by
-    rw [one_mul, Matrix.one_apply]
-    let eqv : (Empty ⊕ W → Bool) ≃ (W → Bool) :=
-      { toFun := fun γ q => γ (.inr q)
-        invFun := fun z s => match s with | .inl e => Empty.elim e | .inr q => z q
-        left_inv := fun γ => by
-          ext (e | q)
-          · exact Empty.elim e
-          · rfl
-        right_inv := fun z => rfl }
-    have hsum : (∑ γ : Empty ⊕ W → Bool,
-        (∏ v : W, if γ (.inr v) = x v then (1 : ℂ) else 0) *
-          ∏ q : W, (1 : Matrix Bool Bool ℂ) (y q) (γ (.inr q))) =
-        ∑ z : W → Bool,
-          (∏ v : W, if z v = x v then (1 : ℂ) else 0) *
-            ∏ q : W, (1 : Matrix Bool Bool ℂ) (y q) (z q) :=
-      Fintype.sum_equiv eqv _ _ fun _ => rfl
-    rw [hsum]
-    have hterm (z : W → Bool) :
-        (∏ v : W, if z v = x v then (1 : ℂ) else 0) *
-          (∏ q : W, (1 : Matrix Bool Bool ℂ) (y q) (z q)) =
-          if z = x then (if y = x then 1 else 0) else 0 := by
-      by_cases hzx : z = x
-      · subst hzx
-        simp only [↓reduceIte, Finset.prod_const_one, one_mul, Matrix.one_apply]
-        by_cases hyz : y = z
-        · subst hyz
-          simp only [↓reduceIte, Finset.prod_const_one]
-        · simp only [hyz, ↓reduceIte]
-          have ⟨q₀, hq₀⟩ : ∃ q, y q ≠ z q := Function.ne_iff.mp hyz
-          exact Finset.prod_eq_zero (Finset.mem_univ q₀) (by simp only [hq₀, ↓reduceIte])
-      · simp only [hzx, ↓reduceIte]
-        have ⟨v₀, hv₀⟩ : ∃ v, z v ≠ x v := Function.ne_iff.mp hzx
-        rw [Finset.prod_eq_zero (Finset.mem_univ v₀) (by simp only [hv₀, ↓reduceIte]), zero_mul]
-    simp_rw [hterm]
-    simp only [Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
-  loc_in := fun v x₁ x₂ γ h => by rw [h v rfl]
-  loc_edge := fun v x γ₁ γ₂ h => by
-    have hmem : (.inr v : Empty ⊕ W) ∈
-        (capGraph { src := Empty.elim, tgt := Empty.elim } id).incidenceSet (.inl v) :=
-      Or.inl rfl
-    rw [h hmem]
+  contract := openStateNil_contract
+  loc_in := fun v _ _ _ h => by rw [h v rfl]
+  loc_edge := fun v _ _ _ h => by rw [h (Or.inl rfl)]
 
 /-- Step for a `0`-qubit global phase gate. -/
 noncomputable def openStateZero {d : ℕ} {W : Type} [Fintype W] [DecidableEq W]
@@ -254,6 +259,94 @@ noncomputable def openStateZero {d : ℕ} {W : Type} [Fintype W] [DecidableEq W]
       simp only [Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
       rw [S.contract y x, mul_assoc] }
 
+private theorem openStateOne_contract {d : ℕ} {W : Type} [Fintype W] [DecidableEq W]
+    {M : Matrix (W → Bool) (W → Bool) ℂ} {s : ℕ} (S : OpenState d W M s)
+    (g : ActiveGate W) (h1 : g.arity.val = 1) (y x : W → Bool) :
+    let q₀ : W := g.wires ⟨0, by omega⟩
+    let gMat : Matrix Bool Bool ℂ := Matrix.of fun b c =>
+      (g.gate : Matrix (Fin g.arity.val → Bool) (Fin g.arity.val → Bool) ℂ)
+        (fun _ => b) (fun _ => c)
+    ((placeAct g : Matrix (W → Bool) (W → Bool) ℂ) * M) y x = S.scalar *
+      ∑ γ : S.E ⊕ W → Bool,
+        (∏ v : S.V, S.openF v x γ) *
+          ∏ q : W, (if q = q₀ then gMat * S.tipMat q₀ else S.tipMat q) (y q) (γ (.inr q)) := by
+  intro q₀ gMat
+  let i₀ : Fin g.arity.val := ⟨0, by omega⟩
+  rw [Matrix.mul_apply]
+  have hplace (z : W → Bool) :
+      (placeAct g : Matrix _ _ ℂ) y z =
+        if ∀ q ≠ q₀, y q = z q then gMat (y q₀) (z q₀) else 0 := by
+    rw [placeAct_apply]
+    have hiff : (∀ q : W, (¬∃ i, g.wires i = q) → y q = z q) ↔ ∀ q ≠ q₀, y q = z q := by
+      refine forall_congr' fun q => imp_congr_left
+        ⟨fun h hq => h ⟨i₀, hq.symm⟩, fun h ⟨i, hi⟩ => h ?_⟩
+      rw [← hi]; congr 1; ext; omega
+    rw [if_congr hiff rfl rfl]
+    split_ifs with h
+    · have hy_eq : (y ∘ g.wires) = fun _ : Fin g.arity.val => y q₀ :=
+        funext fun i => (show i = i₀ by ext; omega) ▸ rfl
+      have hz_eq : (z ∘ g.wires) = fun _ : Fin g.arity.val => z q₀ :=
+        funext fun i => (show i = i₀ by ext; omega) ▸ rfl
+      rw [hy_eq, hz_eq]
+      rfl
+    · rfl
+  have hsum_z : (∑ z : W → Bool, (placeAct g : Matrix _ _ ℂ) y z * M z x) =
+      ∑ b : Bool, gMat (y q₀) b * M (Function.update y q₀ b) x := by
+    simp_rw [hplace, ite_mul, zero_mul]
+    have hfib (z : W → Bool) :
+        (∀ q ≠ q₀, y q = z q) ↔ ∃ b : Bool, z = Function.update y q₀ b := by
+      constructor
+      · intro hz
+        refine ⟨z q₀, funext fun q => ?_⟩
+        by_cases hq : q = q₀
+        · subst hq; simp only [Function.update_self]
+        · simp only [ne_eq, hq, not_false_eq_true, Function.update_of_ne, (hz q hq).symm]
+      · rintro ⟨b, rfl⟩ q hq
+        simp only [ne_eq, hq, not_false_eq_true, Function.update_of_ne]
+    let fupd (b : Bool) : W → Bool := Function.update y q₀ b
+    have hfupd_inj : Function.Injective fupd := fun b₁ b₂ h => by
+      simpa [fupd] using congrFun h q₀
+    have hfilt : (Finset.univ.filter fun z : W → Bool => ∀ q ≠ q₀, y q = z q) =
+        Finset.univ.image fupd := by
+      ext z
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, hfib, Finset.mem_image]
+      exact ⟨fun ⟨b, hb⟩ => ⟨b, hb.symm⟩, fun ⟨b, hb⟩ => ⟨b, hb.symm⟩⟩
+    rw [← Finset.sum_filter, hfilt, Finset.sum_image (fun _ _ _ _ h => hfupd_inj h)]
+    refine Finset.sum_congr rfl fun b _ => ?_
+    simp only [fupd, Function.update_self]
+  rw [hsum_z]
+  have hstep1 : (∑ b : Bool, gMat (y q₀) b * M (Function.update y q₀ b) x) =
+      S.scalar * ∑ b : Bool, ∑ γ : S.E ⊕ W → Bool,
+        gMat (y q₀) b *
+          ((∏ v : S.V, S.openF v x γ) *
+            ∏ q : W, S.tipMat q (Function.update y q₀ b q) (γ (.inr q))) := by
+    rw [Finset.mul_sum]
+    refine Finset.sum_congr rfl fun b _ => ?_
+    rw [S.contract (Function.update y q₀ b) x, ← mul_assoc, mul_comm (gMat (y q₀) b) S.scalar,
+      mul_assoc, Finset.mul_sum]
+  rw [hstep1, Finset.sum_comm]
+  congr 1
+  refine Finset.sum_congr rfl fun γ _ => ?_
+  have hprod_upd (b : Bool) :
+      (∏ q : W, S.tipMat q (Function.update y q₀ b q) (γ (.inr q))) =
+        S.tipMat q₀ b (γ (.inr q₀)) *
+          ∏ q ∈ Finset.univ.erase q₀, S.tipMat q (y q) (γ (.inr q)) :=
+    Finset.prod_apply_update_of_mem (Finset.mem_univ q₀)
+      (fun q z => S.tipMat q z (γ (.inr q))) y b
+  have hprod_new :
+      (∏ q : W, (if q = q₀ then gMat * S.tipMat q₀ else S.tipMat q) (y q) (γ (.inr q))) =
+        (gMat * S.tipMat q₀) (y q₀) (γ (.inr q₀)) *
+          ∏ q ∈ Finset.univ.erase q₀, S.tipMat q (y q) (γ (.inr q)) := by
+    rw [← Finset.mul_prod_erase Finset.univ _ (Finset.mem_univ q₀)]
+    simp only [↓reduceIte]
+    congr 1
+    refine Finset.prod_congr rfl fun q hq => ?_
+    simp only [(Finset.mem_erase.mp hq).1, ↓reduceIte]
+  rw [hprod_new, Matrix.mul_apply, Fintype.sum_bool]
+  simp_rw [hprod_upd]
+  rw [Fintype.sum_bool]
+  ring
+
 /-- Step for a `1`-qubit gate on `W` (graph unchanged, absorbed into `tipMat`). -/
 noncomputable def openStateOne {d : ℕ} {W : Type} [Fintype W] [DecidableEq W]
     {M : Matrix (W → Bool) (W → Bool) ℂ} {s : ℕ} (S : OpenState d W M s)
@@ -267,81 +360,7 @@ noncomputable def openStateOne {d : ℕ} {W : Type} [Fintype W] [DecidableEq W]
         (fun _ => b) (fun _ => c)
   { S with
     tipMat := fun q => if q = q₀ then gMat * S.tipMat q₀ else S.tipMat q
-    contract := fun y x => by
-      rw [Matrix.mul_apply]
-      have hplace (z : W → Bool) :
-          (placeAct g : Matrix _ _ ℂ) y z =
-            if ∀ q ≠ q₀, y q = z q then gMat (y q₀) (z q₀) else 0 := by
-        rw [placeAct_apply]
-        have hiff : (∀ q : W, (¬∃ i, g.wires i = q) → y q = z q) ↔ ∀ q ≠ q₀, y q = z q := by
-          refine forall_congr' fun q => imp_congr_left
-            ⟨fun h hq => h ⟨i₀, hq.symm⟩, fun h ⟨i, hi⟩ => h ?_⟩
-          rw [← hi]; congr 1; ext; omega
-        rw [if_congr hiff rfl rfl]
-        split_ifs with h
-        · have hy_eq : (y ∘ g.wires) = fun _ : Fin g.arity.val => y q₀ :=
-            funext fun i => (show i = i₀ by ext; omega) ▸ rfl
-          have hz_eq : (z ∘ g.wires) = fun _ : Fin g.arity.val => z q₀ :=
-            funext fun i => (show i = i₀ by ext; omega) ▸ rfl
-          rw [hy_eq, hz_eq]
-          rfl
-        · rfl
-      have hsum_z : (∑ z : W → Bool, (placeAct g : Matrix _ _ ℂ) y z * M z x) =
-          ∑ b : Bool, gMat (y q₀) b * M (Function.update y q₀ b) x := by
-        simp_rw [hplace, ite_mul, zero_mul]
-        have hfib (z : W → Bool) :
-            (∀ q ≠ q₀, y q = z q) ↔ ∃ b : Bool, z = Function.update y q₀ b := by
-          constructor
-          · intro hz
-            refine ⟨z q₀, funext fun q => ?_⟩
-            by_cases hq : q = q₀
-            · subst hq; simp only [Function.update_self]
-            · simp only [ne_eq, hq, not_false_eq_true, Function.update_of_ne, (hz q hq).symm]
-          · rintro ⟨b, rfl⟩ q hq
-            simp only [ne_eq, hq, not_false_eq_true, Function.update_of_ne]
-        let fupd (b : Bool) : W → Bool := Function.update y q₀ b
-        have hfupd_inj : Function.Injective fupd := fun b₁ b₂ h => by
-          simpa [fupd] using congrFun h q₀
-        have hfilt : (Finset.univ.filter fun z : W → Bool => ∀ q ≠ q₀, y q = z q) =
-            Finset.univ.image fupd := by
-          ext z
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and, hfib, Finset.mem_image]
-          exact ⟨fun ⟨b, hb⟩ => ⟨b, hb.symm⟩, fun ⟨b, hb⟩ => ⟨b, hb.symm⟩⟩
-        rw [← Finset.sum_filter, hfilt, Finset.sum_image (fun _ _ _ _ h => hfupd_inj h)]
-        refine Finset.sum_congr rfl fun b _ => ?_
-        simp only [fupd, Function.update_self]
-      rw [hsum_z]
-      have hstep1 : (∑ b : Bool, gMat (y q₀) b * M (Function.update y q₀ b) x) =
-          S.scalar * ∑ b : Bool, ∑ γ : S.E ⊕ W → Bool,
-            gMat (y q₀) b *
-              ((∏ v : S.V, S.openF v x γ) *
-                ∏ q : W, S.tipMat q (Function.update y q₀ b q) (γ (.inr q))) := by
-        rw [Finset.mul_sum]
-        refine Finset.sum_congr rfl fun b _ => ?_
-        rw [S.contract (Function.update y q₀ b) x, ← mul_assoc, mul_comm (gMat (y q₀) b) S.scalar,
-          mul_assoc, Finset.mul_sum]
-      rw [hstep1, Finset.sum_comm]
-      congr 1
-      refine Finset.sum_congr rfl fun γ _ => ?_
-      have hprod_upd (b : Bool) :
-          (∏ q : W, S.tipMat q (Function.update y q₀ b q) (γ (.inr q))) =
-            S.tipMat q₀ b (γ (.inr q₀)) *
-              ∏ q ∈ Finset.univ.erase q₀, S.tipMat q (y q) (γ (.inr q)) :=
-        Finset.prod_apply_update_of_mem (Finset.mem_univ q₀)
-          (fun q z => S.tipMat q z (γ (.inr q))) y b
-      have hprod_new :
-          (∏ q : W, (if q = q₀ then gMat * S.tipMat q₀ else S.tipMat q) (y q) (γ (.inr q))) =
-            (gMat * S.tipMat q₀) (y q₀) (γ (.inr q₀)) *
-              ∏ q ∈ Finset.univ.erase q₀, S.tipMat q (y q) (γ (.inr q)) := by
-        rw [← Finset.mul_prod_erase Finset.univ _ (Finset.mem_univ q₀)]
-        simp only [↓reduceIte]
-        congr 1
-        refine Finset.prod_congr rfl fun q hq => ?_
-        simp only [(Finset.mem_erase.mp hq).1, ↓reduceIte]
-      rw [hprod_new, Matrix.mul_apply, Fintype.sum_bool]
-      simp_rw [hprod_upd]
-      rw [Fintype.sum_bool]
-      ring }
+    contract := openStateOne_contract S g h1 }
 
 theorem activeGate_wires_ne {W : Type} (g : ActiveGate W) (h2 : g.arity.val = 2) :
     g.wires ⟨0, by omega⟩ ≠ g.wires ⟨1, by omega⟩ := fun h => by

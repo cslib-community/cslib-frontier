@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxTable.Digits
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Readback invariants for computed box geometry
@@ -79,11 +80,10 @@ private theorem catalogueWrite_of_ne {L H D R s a : ℕ} {ν : ℕ → ℕ} (had
       ¬(R + 3 * Nat.count (Eligible L H) s ≤ a ∧ a < R + 3 * Nat.count (Eligible L H) s + 3)) :
     catalogueWrite L H D R s ν a = ν a := by
   dsimp only [catalogueWrite]
-  split_ifs with hv
+  by_cases hv : Eligible L H s
   · have := har hv
-    rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-      Function.update_of_ne (by omega), Function.update_of_ne had]
-  · exact Function.update_of_ne had _ _
+    update_simp
+  · update_simp
 
 /-- The actual slot and descriptor writes extend the readback invariant by one slot. -/
 theorem CataloguePrefix.step {L H D R s : ℕ} {μ ν : ℕ → ℕ}
@@ -98,10 +98,7 @@ theorem CataloguePrefix.step {L H D R s : ℕ} {μ ν : ℕ → ℕ}
     fun a hd hr => ?_⟩
   · rcases eq_or_ne i s with rfl | his
     · dsimp only [catalogueWrite]
-      split_ifs
-      · rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-          Function.update_of_ne (by omega), Function.update_self]
-      · exact Function.update_self _ _ _
+      update_simp
     · rw [catalogueWrite_of_ne (by omega) (by omega)]; exact h.directory i (by omega)
   · rcases eq_or_ne i s with rfl | his
     · simp [catalogueWrite, hp]

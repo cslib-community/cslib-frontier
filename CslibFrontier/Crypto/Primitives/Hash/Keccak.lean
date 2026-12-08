@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Data.BitString.Binary
 public import Mathlib.Algebra.Order.Floor.Div
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.BitString.List
+-- Needed for Batteries' private `List.toChunks.go` helper in chunking proofs.
 import all Batteries.Data.List.Basic
 
 /-!

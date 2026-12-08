@@ -28,6 +28,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelZero
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Cursor
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTapesView
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.OutputToTape
+import CslibFrontier.Tactic.Space
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.RunsBetween
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Sequential
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Defs
@@ -2047,26 +2048,6 @@ private theorem catSimState_pair_inSpace :
       (fun x => (encStepInput encCatSimState x).length) :=
   (computableInSpace_stepInput_state encCatSimState).of_enc_eq fun _ => rfl
 
-private theorem catSimState_left_inSpace :
-    ComputableInSpace (fun x : StepInput CatSimState => (x.state.label, x.state.regs))
-      (encStepInput encCatSimState) (encProd encNat (encList encNat))
-      (fun x => (encStepInput encCatSimState x).length) := by
-  have h := ComputableInSpace.budget_comp_linear
-    (encB := encProd (encProd encNat (encList encNat)) (encProd encNat encNat))
-    (ComputableInSpace.fst (encProd encNat (encList encNat)) (encProd encNat encNat))
-    catSimState_pair_inSpace
-  exact h
-
-private theorem catSimState_right_inSpace :
-    ComputableInSpace (fun x : StepInput CatSimState => (x.state.inOff, x.state.catOff))
-      (encStepInput encCatSimState) (encProd encNat encNat)
-      (fun x => (encStepInput encCatSimState x).length) := by
-  have h := ComputableInSpace.budget_comp_linear
-    (encB := encProd (encProd encNat (encList encNat)) (encProd encNat encNat))
-    (ComputableInSpace.snd (encProd encNat (encList encNat)) (encProd encNat encNat))
-    catSimState_pair_inSpace
-  exact h
-
 private theorem catSimState_fields_inSpace :
     ComputableInSpace (fun x : StepInput CatSimState => x.state.label)
       (encStepInput encCatSimState) encNat (fun x => (encStepInput encCatSimState x).length) ∧
@@ -2076,17 +2057,11 @@ private theorem catSimState_fields_inSpace :
     ComputableInSpace (fun x : StepInput CatSimState => x.state.inOff)
       (encStepInput encCatSimState) encNat (fun x => (encStepInput encCatSimState x).length) ∧
     ComputableInSpace (fun x : StepInput CatSimState => x.state.catOff)
-      (encStepInput encCatSimState) encNat (fun x => (encStepInput encCatSimState x).length) := by
-  have hl := ComputableInSpace.budget_comp_linear (encB := encProd encNat (encList encNat))
-    (ComputableInSpace.fst encNat (encList encNat)) catSimState_left_inSpace
-  have hr := ComputableInSpace.budget_comp_linear (encB := encProd encNat (encList encNat))
-    (ComputableInSpace.snd encNat (encList encNat)) catSimState_left_inSpace
-  have hi := ComputableInSpace.budget_comp_linear (encB := encProd encNat encNat)
-    (ComputableInSpace.fst encNat encNat) catSimState_right_inSpace
-  have hc := ComputableInSpace.budget_comp_linear (encB := encProd encNat encNat)
-    (ComputableInSpace.snd encNat encNat) catSimState_right_inSpace
-  exact ⟨hl, hr, hi, hc⟩
+      (encStepInput encCatSimState) encNat (fun x => (encStepInput encCatSimState x).length) :=
+  ⟨catSimState_pair_inSpace.fst'.fst', catSimState_pair_inSpace.fst'.snd',
+    catSimState_pair_inSpace.snd'.fst', catSimState_pair_inSpace.snd'.snd'⟩
 
+@[local fun_prop]
 private theorem mkCatSimState_inSpace {lbl inO catO : StepInput CatSimState → ℕ}
     {rg : StepInput CatSimState → List ℕ}
     (hl : ComputableInSpace lbl (encStepInput encCatSimState) encNat
@@ -2103,6 +2078,8 @@ private theorem mkCatSimState_inSpace {lbl inO catO : StepInput CatSimState → 
   ((ComputableInSpace.budget_prod (ComputableInSpace.budget_prod hl hr)
     (ComputableInSpace.budget_prod hi hc)).of_enc_eq fun _ => rfl)
 
+attribute [local fun_prop] computableInSpace_stepAction_cont_const computableInSpace_stepAction_halt
+
 private theorem catInstr_simStep_inSpace (ins : CatInstr) :
     ComputableInSpace ins.simStep (encStepInput encCatSimState) (encStepAction encCatSimState)
       fun x => (encStepInput encCatSimState x).length := by
@@ -2116,85 +2093,46 @@ private theorem catInstr_simStep_inSpace (ins : CatInstr) :
     computableInSpace_stepInput_catSym encCatSimState
   have evalE (e : CounterProgram.Expr) : InS (fun x => e.eval x.state.regs) encNat :=
     ComputableInSpace.budget_comp_lin (CounterProgram.Expr.eval_inSpace e) (.refl _) hr
-  have walkAct {offFn : StepInput CatSimState → ℕ} (hoff : InS offFn encNat)
-      {symFn : StepInput CatSimState → Option Bool} (hsym : InS symFn (encOption encBool))
-      (addr : CounterProgram.Expr)
-      {actR actL actAt : StepInput CatSimState → StepAction CatSimState}
-      (hR : InS actR (encStepAction encCatSimState))
-      (hL : InS actL (encStepAction encCatSimState))
-      (hAt : InS actAt (encStepAction encCatSimState)) :
-      InS (fun x => if (offFn x < addr.eval x.state.regs && (symFn x).isSome) = true then actR x
-        else if addr.eval x.state.regs < offFn x then actL x else actAt x)
-        (encStepAction encCatSimState) := by
-    have hcond : InS (fun x => decide (offFn x < addr.eval x.state.regs) && (symFn x).isSome)
-        encBool :=
-      (ComputableInSpace.budget_ite (ComputableInSpace.budget_natLt hoff (evalE addr))
-        (ComputableInSpace.budget_optionIsSome hsym)
-        (ComputableInSpace.budget_const false)).of_enc_eq
-        fun x => by cases decide (offFn x < addr.eval x.state.regs) <;> rfl
-    refine (ComputableInSpace.budget_ite hcond hR (ComputableInSpace.budget_ite
-      (ComputableInSpace.budget_natLt (evalE addr) hoff) hL hAt)).of_enc_eq fun x => ?_
-    by_cases hc1 : offFn x < addr.eval x.state.regs ∧ (symFn x).isSome = true
-    · simp [hc1]
-    · by_cases hc2 : addr.eval x.state.regs < offFn x <;> simp [hc1, hc2]
-  have walkCat (addr : CounterProgram.Expr)
-      {actAt : StepInput CatSimState → StepAction CatSimState}
-      (hAt : InS actAt (encStepAction encCatSimState)) :=
-    walkAct hc hcatSym addr
-      (computableInSpace_stepAction_cont_const encCatSimState
-        (mkCatSimState_inSpace hl hr hi (ComputableInSpace.budget_natSucc hc)) .stay false .right)
-      (computableInSpace_stepAction_cont_const encCatSimState
-        (mkCatSimState_inSpace hl hr hi (ComputableInSpace.budget_natPred hc)) .stay false .left)
-      hAt
   have readBranch {symFn : StepInput CatSimState → Option Bool}
       (hsym : InS symFn (encOption encBool)) (onT onF onN : ℕ) :
       InS (fun x => match symFn x with | some true => onT | some false => onF | none => onN)
         encNat :=
-    (ComputableInSpace.budget_ite (encB := encNat) (ComputableInSpace.budget_optionIsSome hsym)
-      (ComputableInSpace.budget_ite (encB := encNat)
-        (ComputableInSpace.budget_optionGetD false hsym)
-        (ComputableInSpace.budget_const onT) (ComputableInSpace.budget_const onF))
-      (ComputableInSpace.budget_const onN)).of_enc_eq fun x => by
-      rcases symFn x with _ | b
-      · simp
-      · cases b <;> simp
+    (by dsimp only [InS]; space : InS (fun x =>
+      if (symFn x).isSome then if (symFn x).getD false then onT else onF else onN) encNat).of_enc_eq
+      fun x => by
+        rcases symFn x with _ | b
+        · simp
+        · cases b <;> simp
   cases ins with
   | assign dst rhs next =>
-    exact computableInSpace_stepAction_cont_const encCatSimState
-      (mkCatSimState_inSpace (ComputableInSpace.budget_const next)
-        (ComputableInSpace.budget_set hr (ComputableInSpace.budget_const dst) (evalE rhs)) hi hc)
-      .stay false .stay
+    have := evalE rhs
+    space [CatInstr.simStep]
   | lt a b onT onF =>
-    exact (computableInSpace_stepAction_cont_const encCatSimState
-      (mkCatSimState_inSpace
-        (ComputableInSpace.budget_ite (ComputableInSpace.budget_natLt (evalE a) (evalE b))
-          (ComputableInSpace.budget_const onT) (ComputableInSpace.budget_const onF)) hr hi hc)
-      .stay false .stay).of_enc_eq fun x => by simp [CatInstr.simStep]
+    have := evalE a
+    have := evalE b
+    space [CatInstr.simStep]
   | inRead addr onT onF onN =>
-    exact (walkAct hi hinSym addr
-      (computableInSpace_stepAction_cont_const encCatSimState
-        (mkCatSimState_inSpace hl hr (ComputableInSpace.budget_natSucc hi) hc) .right false .stay)
-      (computableInSpace_stepAction_cont_const encCatSimState
-        (mkCatSimState_inSpace hl hr (ComputableInSpace.budget_natPred hi) hc) .left false .stay)
-      (computableInSpace_stepAction_cont_const encCatSimState
-        (mkCatSimState_inSpace (readBranch hinSym onT onF onN) hr hi hc)
-        .stay false .stay)).of_enc_eq fun _ => rfl
+    have := evalE addr
+    have := readBranch hinSym onT onF onN
+    space [CatInstr.simStep]
   | catRead addr onT onF onN =>
-    exact (walkCat addr (computableInSpace_stepAction_cont_const encCatSimState
-      (mkCatSimState_inSpace (readBranch hcatSym onT onF onN) hr hi hc)
-      .stay false .stay)).of_enc_eq fun _ => rfl
+    have := evalE addr
+    have := readBranch hcatSym onT onF onN
+    space [CatInstr.simStep]
   | catFlip addr next =>
-    have hbase := mkCatSimState_inSpace (ComputableInSpace.budget_const next) hr hi hc
-    have hAt : InS (fun x => StepAction.cont ⟨next, x.state.regs, x.state.inOff, x.state.catOff⟩
+    have := evalE addr
+    have : InS (fun x => StepAction.cont ⟨next, x.state.regs, x.state.inOff, x.state.catOff⟩
         .stay (decide (x.state.catOff = addr.eval x.state.regs)) .stay)
         (encStepAction encCatSimState) :=
-      (ComputableInSpace.budget_ite (ComputableInSpace.budget_natEq hc (evalE addr))
-        (computableInSpace_stepAction_cont_const encCatSimState hbase .stay true .stay)
-        (computableInSpace_stepAction_cont_const encCatSimState hbase .stay false .stay)).of_enc_eq
-        fun x => by by_cases h : x.state.catOff = addr.eval x.state.regs <;> simp [h]
-    exact (walkCat addr hAt).of_enc_eq fun _ => rfl
-  | halt accept =>
-    exact computableInSpace_stepAction_halt encCatSimState (ComputableInSpace.budget_const accept)
+      (by dsimp only [InS]; space : InS (fun x =>
+        if x.state.catOff = addr.eval x.state.regs then
+          StepAction.cont ⟨next, x.state.regs, x.state.inOff, x.state.catOff⟩ .stay true .stay
+        else
+          StepAction.cont ⟨next, x.state.regs, x.state.inOff, x.state.catOff⟩ .stay false .stay)
+        (encStepAction encCatSimState)).of_enc_eq fun x => by
+        by_cases h : x.state.catOff = addr.eval x.state.regs <;> simp [h]
+    space [CatInstr.simStep]
+  | halt accept => space [CatInstr.simStep]
 
 private theorem toStepMachine_step_inSpace (P : CatalyticCounterProgram) :
     ComputableInSpace P.toStepMachine.step (encStepInput encCatSimState)

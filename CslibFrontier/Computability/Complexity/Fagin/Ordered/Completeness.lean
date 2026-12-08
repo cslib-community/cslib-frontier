@@ -27,12 +27,9 @@ import CslibFrontier.Computability.Complexity.Fagin.Ordered.Problems
 import CslibFrontier.Computability.Complexity.Fagin.Ordered.Verifier
 import CslibFrontier.Foundations.Data.List.FlatMapRange
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Logics.FirstOrder.Ordered.Problems.IndependentSetReduction
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Logics.SecondOrder.Ordered.Grounding
 
 /-!
@@ -562,83 +559,29 @@ private theorem computableInPolyTime_cnfToOrderedEntry (b : Bool) :
         cnfToOrderedEntry φ b c v)
       (encProd (encProd encCNF encUnary) encUnary) encBool := by
   let encP := encProd (encProd encCNF encUnary) encUnary
-  have hfv : ComputableInPolyTime Prod.fst encP (encProd encCNF encUnary) :=
-    ComputableInPolyTime.fst _ _
-  have hφ := hfv.fst'
-  have hc : ComputableInPolyTime Prod.snd encP encUnary :=
-    ComputableInPolyTime.snd _ _
-  have hvs : ComputableInPolyTime
-      (fun p : (PL.CNF ℕ × ℕ) × ℕ => (Prod.fst p).fst.distinctVars) encP (encList encNat) :=
-    (PL.CNF.computableInPolyTime_distinctVars encNat).comp hφ
-  have hnumVars : ComputableInPolyTime
-      (fun p : (PL.CNF ℕ × ℕ) × ℕ => (Prod.fst p).fst.distinctVars.length) encP encUnary :=
-    (ComputableInPolyTime.length_list encNat).comp hvs
-  have hnumClauses : ComputableInPolyTime
-      (fun p : (PL.CNF ℕ × ℕ) × ℕ => (Prod.fst p).fst.length) encP encUnary :=
-    PL.CNF.computableInPolyTime_length hφ
-  have hvar : ComputableInPolyTime
-      (fun p : (PL.CNF ℕ × ℕ) × ℕ => (Prod.fst p).fst.distinctVars.getD (Prod.fst p).snd 0)
-      encP encNat :=
-    ComputableInPolyTime.listGetDWithInput hvs hfv.snd' 0
-  have hlit : ComputableInPolyTime
-      (fun p : (PL.CNF ℕ × ℕ) × ℕ => ((Prod.fst p).fst.distinctVars.getD (Prod.fst p).snd 0, b))
-      encP (encProd encNat encBool) :=
-    hvar.prod (ComputableInPolyTime.const b)
-  have hidx : ComputableInPolyTime
-      (fun p : (PL.CNF ℕ × ℕ) × ℕ => Prod.snd p - (Prod.fst p).fst.distinctVars.length)
-      encP encUnary := by
-    fun_prop
+  have _ := PL.CNF.computableInPolyTime_distinctVars encNat
   have hcl : ComputableInPolyTime
-      (fun p : (PL.CNF ℕ × ℕ) × ℕ =>
-        (Prod.fst p).fst.getD (Prod.snd p - (Prod.fst p).fst.distinctVars.length) [])
+      (fun p : (PL.CNF ℕ × ℕ) × ℕ => p.1.1.getD (p.2 - p.1.1.distinctVars.length) [])
       encP (PL.encClause encNat) :=
     (ComputableInPolyTime.listGetD (encA := PL.encClause encNat)
-      (encL := PL.encCNFOver encNat) []).comp (hφ.prod hidx)
-  have hmem : ComputableInPolyTime
-      (fun p : (PL.CNF ℕ × ℕ) × ℕ =>
-        decide (((Prod.fst p).fst.distinctVars.getD (Prod.fst p).snd 0, b) ∈
-          (Prod.fst p).fst.getD (Prod.snd p - (Prod.fst p).fst.distinctVars.length) []))
-      encP encBool :=
-    ComputableInPolyTime.decide_mem hcl hlit
-  have hcond : ComputableInPolyTime
-      (fun p : (PL.CNF ℕ × ℕ) × ℕ =>
-        decide (Prod.snd p < (Prod.fst p).fst.distinctVars.length ∨
-          (Prod.fst p).fst.distinctVars.length + (Prod.fst p).fst.length ≤ Prod.snd p))
-      encP encBool := by
-    fun_prop
-  have hdiag : ComputableInPolyTime
-      (fun p : (PL.CNF ℕ × ℕ) × ℕ => decide (Prod.snd p = (Prod.fst p).snd))
-      encP encBool := by
-    fun_prop
-  have hbody : ComputableInPolyTime
-      (fun p : (PL.CNF ℕ × ℕ) × ℕ =>
-        decide ((Prod.fst p).snd < (Prod.fst p).fst.distinctVars.length) &&
-          decide (((Prod.fst p).fst.distinctVars.getD (Prod.fst p).snd 0, b) ∈
-            (Prod.fst p).fst.getD (Prod.snd p - (Prod.fst p).fst.distinctVars.length) []))
-      encP encBool := by
-    fun_prop
-  refine (ComputableInPolyTime.ite hcond hdiag hbody).of_enc_eq fun ⟨⟨φ, v⟩, c⟩ => ?_
-  simp only [cnfToOrderedEntry, encBool_apply]
-  by_cases h : c < φ.distinctVars.length ∨ φ.distinctVars.length + φ.length ≤ c <;>
-    simp [h, Bool.decide_and]
+      (encL := PL.encCNFOver encNat) []).comp
+        (g := fun p : (PL.CNF ℕ × ℕ) × ℕ => (p.1.1, p.2 - p.1.1.distinctVars.length)) (by polytime)
+  have _ := ComputableInPolyTime.decide_mem hcl
+    (by polytime : ComputableInPolyTime
+      (fun p : (PL.CNF ℕ × ℕ) × ℕ => (p.1.1.distinctVars.getD p.1.2 0, b))
+      encP (encProd encNat encBool))
+  polytime [cnfToOrderedEntry]
 
 private theorem computableInPolyTime_cnfToOrderedTable (b : Bool) :
     ComputableInPolyTime (cnfToOrderedTable b) encCNF encBits := by
-  have hentry := computableInPolyTime_cnfToOrderedEntry b
   have hrow : ComputableInPolyTime
       (fun fv : PL.CNF ℕ × ℕ =>
         (List.range (cnfToOrderedSize fv.fst)).map fun c =>
           cnfToOrderedEntry fv.fst b c fv.snd)
       (encProd encCNF encUnary) (encList encBool) :=
-    ComputableInPolyTime.mapWithInput
-      (ComputableInPolyTime.range.comp
-        (computableInPolyTime_cnfToOrderedSize.comp (ComputableInPolyTime.fst _ _)))
-      hentry
-  have hframed : ComputableInPolyTime (cnfToOrderedTable b) encCNF (encList encBool) :=
-    ComputableInPolyTime.flatMapWithInput
-      (ComputableInPolyTime.range.comp computableInPolyTime_cnfToOrderedSize)
-      hrow
-  exact (bits_encList_polyTime encBool).2.comp hframed
+    ComputableInPolyTime.mapWithInput (by polytime) (computableInPolyTime_cnfToOrderedEntry b)
+  exact (bits_encList_polyTime encBool).2.comp
+    (ComputableInPolyTime.flatMapWithInput (by polytime) hrow)
 
 /-- **`cnfToOrdered` is computable in polynomial time** from `encCNF` to `encStructure`. -/
 @[fun_prop]

@@ -7,8 +7,9 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.Quadrant
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Actual single-quadrant Strassen operand forms
@@ -37,8 +38,7 @@ theorem exec_copyForm {w q t : ℕ} (base dst : Fin 64) (x : Data 64)
       (∀ j < q, y.mem (x.regs dst + j) = x.mem (x.regs base + t * q + j)) ∧
       (∀ a, a < x.regs dst ∨ x.regs dst + q ≤ a → y.mem a = x.mem a) ∧
       ∀ i, 32 ≤ i.val → i ≠ Reg.temporary → y.regs i = x.regs i := by
-  have hqfit : Fits w (x.regs base + 4 * x.regs Reg.quarter + 4) := by
-    rw [hq]; exact hw.of_le (by omega)
+  have hqfit : Fits w (x.regs base + 4 * x.regs Reg.quarter + 4) := by rw [hq]; fits
   apply WP.exists_execWithin
   simp only [form, ite_true]
   apply WP.seq
@@ -58,13 +58,10 @@ theorem exec_copyForm {w q t : ℕ} (base dst : Fin 64) (x : Data 64)
     simp +decide [hz, f, Data.comap, Reg.copyTarget, Reg.copyLength, ArrayCopy.dst]
   have hzl : (z.comap f).regs ArrayCopy.len = q := by
     simp [hz, f, Data.comap, Reg.copyLength, ArrayCopy.len]
-  have hquarter : t * q + q ≤ 4 * q := by
-    simpa only [Nat.succ_mul] using Nat.mul_le_mul_right q (Nat.succ_le_of_lt ht)
-  wram_call (ArrayCopy.exec_of_separated_or_eq (z.comap f)
-      (hw.of_le (by omega))
-      (by rw [hzs, hzl]; exact hw.of_le (by omega))
-      (by rw [hzd, hzl]; exact hw.of_le (by omega))
-      (by rw [hzs, hzd, hzl]; omega)) renamed (Fin.castLE_injective _) with
+  wram_call (ArrayCopy.exec_of_separated_or_eq (z.comap f) (by fits)
+      (by rw [hzs, hzl]; unfold Fits at hw ⊢; stride_omega)
+      (by rw [hzd, hzl]; fits)
+      (by rw [hzs, hzd, hzl]; stride_omega)) renamed (Fin.castLE_injective _) with
       y ⟨⟨hum, _, _, _⟩, hframe⟩
   have hym : y.mem = ArrayCopy.copyPrefix x.mem (x.regs base + t * q) (x.regs dst) q := by
     rw [hzs, hzd, hzl] at hum

@@ -13,9 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Geometry.Orthogonal.Encoding
 import CslibFrontier.Computability.Geometry.Orthogonal.PointPolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Native polynomial-time bounded orthogonal subdivision
@@ -47,8 +45,7 @@ open Turing.MultiTapeTM
 private theorem computable_length :
     ComputableInPolyTime (fun p : Point × Point => length p.1 p.2)
       (encProd encPoint encPoint) encNat := by
-  unfold length encPoint
-  fun_prop
+  polytime [length, encPoint]
 
 attribute [local fun_prop] computable_length computableInPolyTime_direction
 
@@ -56,34 +53,31 @@ private theorem computable_advance :
     ComputableInPolyTime (fun p : (Point × Point) × ℕ =>
       p.1.1 + p.2 • direction p.1.1 p.1.2)
       (encProd (encProd encPoint encPoint) encUnary) encPoint := by
-  have hn : ComputableInPolyTime
+  have _ : ComputableInPolyTime
       (fun p : (Point × Point) × ℕ => (p.2 : ℤ))
       (encProd (encProd encPoint encPoint) encUnary) encIntBin :=
-    ComputableInPolyTime.intBin_natCast.comp
-      (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd _ _))
-  have hd : ComputableInPolyTime
+    ComputableInPolyTime.intBin_natCast.comp (by polytime)
+  have _ : ComputableInPolyTime
       (fun p : (Point × Point) × ℕ => direction p.1.1 p.1.2)
-      (encProd (encProd encPoint encPoint) encUnary) encPoint := by fun_prop
-  have h : ComputableInPolyTime (fun p : (Point × Point) × ℕ =>
+      (encProd (encProd encPoint encPoint) encUnary) encPoint := by polytime
+  change ComputableInPolyTime (fun p : (Point × Point) × ℕ =>
       (p.1.1.1 + (p.2 : ℤ) * (direction p.1.1 p.1.2).1,
         p.1.1.2 + (p.2 : ℤ) * (direction p.1.1 p.1.2).2))
-      (encProd (encProd encPoint encPoint) encUnary) encPoint := by
-    unfold encPoint at *
-    fun_prop
-  exact h
+      (encProd (encProd encPoint encPoint) encUnary) encPoint
+  unfold encPoint at *
+  polytime
 
 attribute [local fun_prop] computable_advance
 
 private theorem computable_consecutivePairs :
     ComputableInPolyTime List.consecutivePairs encRoute (encList (encProd encPoint encPoint)) := by
-  unfold List.consecutivePairs encRoute
-  fun_prop
+  polytime [List.consecutivePairs, encRoute]
 
 private theorem computable_last :
-    ComputableInPolyTime (fun r : Route => r.getLast?.toList) encRoute encRoute := by
+    ComputableInPolyTime (fun r : Route => r.getLast?.toList) (encList encPoint)
+      (encList encPoint) := by
   simp only [List.getLast?_eq_head?_reverse, ← List.take_one]
-  unfold encRoute
-  fun_prop
+  polytime
 
 attribute [local fun_prop] computable_consecutivePairs computable_last
 
@@ -91,23 +85,14 @@ private theorem computable_prefix :
     ComputableInPolyTime (fun p : ℕ × (Point × Point) =>
       (List.range (min p.1 (length p.2.1 p.2.2))).map
         fun i => p.2.1 + i • direction p.2.1 p.2.2)
-      (encProd encUnary (encProd encPoint encPoint)) encRoute := by
-  have hcap : ComputableInPolyTime (fun p : ℕ × (Point × Point) =>
+      (encProd encUnary (encProd encPoint encPoint)) (encList encPoint) := by
+  have _ : ComputableInPolyTime (fun p : ℕ × (Point × Point) =>
       min p.1 (length p.2.1 p.2.2))
-      (encProd encUnary (encProd encPoint encPoint)) encUnary := by
-    simpa only [Function.comp_def] using
-      ComputableInPolyTime.binary_min_unary.comp
-        ((ComputableInPolyTime.fst encUnary (encProd encPoint encPoint)).prod
-          (computable_length.comp (ComputableInPolyTime.snd encUnary (encProd encPoint encPoint))))
-  have hrange := ComputableInPolyTime.range.comp' hcap
-  have hadv : ComputableInPolyTime (fun p : (ℕ × (Point × Point)) × ℕ =>
-      p.1.2.1 + p.2 • direction p.1.2.1 p.1.2.2)
-      (encProd (encProd encUnary (encProd encPoint encPoint)) encUnary) encPoint := by
-    have hp := ComputableInPolyTime.fst (encProd encUnary (encProd encPoint encPoint)) encUnary
-    have hi := ComputableInPolyTime.snd (encProd encUnary (encProd encPoint encPoint)) encUnary
-    simpa only [Function.comp_def] using computable_advance.comp (hp.snd'.prod hi)
-  unfold encRoute
-  exact ComputableInPolyTime.mapWithInput hrange hadv
+      (encProd encUnary (encProd encPoint encPoint)) encUnary :=
+    ComputableInPolyTime.binary_min_unary' (by polytime) (by polytime)
+  exact ComputableInPolyTime.mapWithInput (by polytime)
+    (computable_advance.comp' (g := fun p : (ℕ × (Point × Point)) × ℕ => (p.1.2, p.2))
+      (by polytime))
 
 /-- Bounded unit enumeration is polynomial-time with binary coordinates and a unary budget.
 No orthogonality assumption is needed for the computational certificate. Geometric correctness
@@ -116,20 +101,14 @@ for a sufficient budget is `subdivideWithin_eq_subdivide`. -/
 theorem computableInPolyTime_subdivideWithin :
     ComputableInPolyTime (fun p : ℕ × Route => subdivideWithin p.1 p.2)
       (encProd encUnary encRoute) encRoute := by
-  have hedges := computable_consecutivePairs.comp' (ComputableInPolyTime.snd encUnary encRoute)
-  have hproj : ComputableInPolyTime (fun p : (ℕ × Route) × (Point × Point) => (p.1.1, p.2))
-      (encProd (encProd encUnary encRoute) (encProd encPoint encPoint))
-      (encProd encUnary (encProd encPoint encPoint)) := by fun_prop
   have hflat : ComputableInPolyTime (fun p : ℕ × Route =>
       p.2.consecutivePairs.flatMap fun e => (List.range (min p.1 (length e.1 e.2))).map
-        fun i => e.1 + i • direction e.1 e.2) (encProd encUnary encRoute) encRoute := by
-    unfold encRoute
-    exact ComputableInPolyTime.flatMapWithInput (encB := encPoint)
-      (f := fun (p : ℕ × Route) (e : Point × Point) =>
-        (List.range (min p.1 (length e.1 e.2))).map
-        fun i => e.1 + i • direction e.1 e.2) hedges (computable_prefix.comp' hproj)
-  have hlast := computable_last.comp' (ComputableInPolyTime.snd encUnary encRoute)
-  simpa only [subdivideWithin, min_comm, Function.comp_def, encRoute] using
-    ComputableInPolyTime.listAppend' hflat hlast
+        fun i => e.1 + i • direction e.1 e.2)
+      (encProd encUnary (encList encPoint)) (encList encPoint) :=
+    ComputableInPolyTime.flatMapWithInput (encB := encPoint) (by polytime)
+      (computable_prefix.comp' (g := fun p : (ℕ × Route) × (Point × Point) => (p.1.1, p.2))
+        (by polytime))
+  simp only [subdivideWithin, min_comm]
+  exact ComputableInPolyTime.listAppend' hflat (computable_last.comp (by polytime))
 
 end Cslib.Orthogonal

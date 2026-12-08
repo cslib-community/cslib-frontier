@@ -18,7 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Kilian's protocol: committing to a PCP proof with a Merkle tree
@@ -324,35 +324,11 @@ private theorem computableInPolyTime_kilianCheck
     (hanswers : ComputableInPolyTime answers encIn (encList encKilianOpening)) :
     ComputableInPolyTime (fun g => kilianCheck H V (k g) (x g) (root g) (ρ g) (answers g))
       encIn encBool := by
-  have htable := (PCPVerifier.isPolyTime_queryTable hV hcoins).comp hx
-  have hqueries := hV.queries.comp (hx.prod hρ)
-  have hdepth : ComputableInPolyTime (fun g => kilianDepth V (x g)) encIn encUnary :=
-    (ComputableInPolyTime.unary_clog_const 2).comp
-      ((ComputableInPolyTime.length_list encNat).comp htable)
-  have hfst := ComputableInPolyTime.fst encIn (encProd encNat encKilianOpening)
-  have hsnd := ComputableInPolyTime.snd encIn (encProd encNat encKilianOpening)
-  have hopening := (ComputableInPolyTime.snd encNat encKilianOpening).comp hsnd
-  have hpos : ComputableInPolyTime
-      (fun p : γ × ℕ × MerkleOpening Bool => kilianPosition V (x p.1) p.2.1)
-      (encProd encIn (encProd encNat encKilianOpening)) encUnary :=
-    ComputableInPolyTime.idxOfWithInput (htable.comp hfst)
-      ((ComputableInPolyTime.fst encNat encKilianOpening).comp hsnd)
-  have hverify := (computableInPolyTime_merkleVerify hH hlen).comp
-    (((hk.comp hfst).prod (hdepth.comp hfst)).prod (((hroot.comp hfst).prod hpos).prod
-      ((ComputableInPolyTime.bitsCons (encKilianOpening_leaf_polyTime hopening)
-        (ComputableInPolyTime.const [])).prod (encKilianOpening_path_polyTime hopening))))
-  unfold kilianCheck
-  exact ComputableInPolyTime.bool_and'
-    (ComputableInPolyTime.bool_and'
-      (ComputableInPolyTime.beq
-        ((ComputableInPolyTime.length_list encKilianOpening).comp hanswers)
-        ((ComputableInPolyTime.length_list encNat).comp hqueries))
-      (ComputableInPolyTime.allWithInput
-        ((ComputableInPolyTime.zip encNat encKilianOpening).comp (hqueries.prod hanswers))
-        hverify))
-    (hV.verdict.comp ((hx.prod hρ).prod (ComputableInPolyTime.listToBits.comp
-      (ComputableInPolyTime.mapWithInput hanswers
-        (encKilianOpening_leaf_polyTime (ComputableInPolyTime.snd encIn encKilianOpening))))))
+  have _ := PCPVerifier.isPolyTime_queryTable hV hcoins
+  have _ := hV.queries
+  have _ := hV.verdict
+  have _ := computableInPolyTime_merkleVerify hH hlen
+  realize_ppt [kilianCheck, MerkleOpening.verify, kilianDepth, kilianPosition]
 
 /-- **The verifier's decision is efficient**: `kilianVerify` on the key, the statement, the root,
 the random strings and the response takes polynomial time, for a polynomial-time PCP verifier with
@@ -367,27 +343,12 @@ theorem computableInPolyTime_kilianVerify
     ComputableInPolyTime
       (fun v : KilianView α => kilianVerify H V v.key v.stmt v.root v.challenges v.response)
       (encKilianView enc) encBool := by
-  have hρs : ComputableInPolyTime (fun v : KilianView α => v.challenges) (encKilianView enc)
-      (encList encBits) := by fun_prop
-  have hresponse : ComputableInPolyTime (fun v : KilianView α => v.response) (encKilianView enc)
-      encKilianResponse := by fun_prop
-  have hρa := ComputableInPolyTime.snd (encKilianView enc)
-    (encProd encBits (encList encKilianOpening))
-  have hcheck := computableInPolyTime_kilianCheck hH hlen hV hcoins
+  have _ := computableInPolyTime_kilianCheck hH hlen hV hcoins
+    (encIn := encProd (encKilianView enc) (encProd encBits (encList encKilianOpening)))
     (k := fun p => p.1.key) (x := fun p => p.1.stmt) (root := fun p => p.1.root)
-    (by fun_prop) (by fun_prop) (by fun_prop)
-    ((ComputableInPolyTime.fst encBits (encList encKilianOpening)).comp hρa)
-    ((ComputableInPolyTime.snd encBits (encList encKilianOpening)).comp hρa)
-  have hall := ComputableInPolyTime.allWithInput
-    (test := fun v q => kilianCheck H V v.key v.stmt v.root q.1 q.2)
-    ((ComputableInPolyTime.zip encBits (encList encKilianOpening)).comp (hρs.prod hresponse))
-    hcheck
-  unfold kilianVerify
-  exact ComputableInPolyTime.bool_and'
-    (ComputableInPolyTime.beq
-      ((ComputableInPolyTime.length_list (encList encKilianOpening)).comp hresponse)
-      ((ComputableInPolyTime.length_list encBits).comp hρs))
-    hall
+    (ρ := fun p => p.2.1) (answers := fun p => p.2.2)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+  realize_ppt [kilianVerify]
 
 /-- **Bounded-view machine runtime and space for `kilianVerify`**: given any polynomially bounded
 upper bound `inBound (param view)` on the encoded views in a subclass `P`, the machine computing
@@ -434,27 +395,6 @@ theorem computableInTimeAndSpace_kilianVerify_of_bound
   exact ⟨ht_mono, hs_mono, ⟨(htm' view).1, (htm' view).2.1.mono ht_mono,
     (htm' view).2.2.mono hs_mono⟩⟩
 
-private theorem computableInPolyTime_kilianTable (hV : V.PolyTime enc)
-    (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1))
-    {x : γ → α} {table : γ → List Bool}
-    (hx : ComputableInPolyTime x encIn enc)
-    (htable : ComputableInPolyTime table encIn encBits) :
-    ComputableInPolyTime (fun g => kilianTable V (x g) (table g)) encIn encBits := by
-  have hcount := (ComputableInPolyTime.length_list encNat).comp
-    ((PCPVerifier.isPolyTime_queryTable hV hcoins).comp hx)
-  exact ComputableInPolyTime.listToBits.comp
-    (ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp hcount)
-      (ComputableInPolyTime.bitsGetDWithInput
-        (htable.comp (ComputableInPolyTime.fst encIn encUnary))
-        (ComputableInPolyTime.snd encIn encUnary) false))
-
-private theorem computableInPolyTime_kilianLeaves {table : γ → List Bool}
-    (htable : ComputableInPolyTime table encIn encBits) :
-    ComputableInPolyTime (fun g => kilianLeaves (table g)) encIn (encList encBits) :=
-  ComputableInPolyTime.mapWithInput (ComputableInPolyTime.bitsToList.comp htable)
-    (ComputableInPolyTime.bitsCons (ComputableInPolyTime.snd encIn encBool)
-      (ComputableInPolyTime.const []))
-
 /-- **The honest commitment is efficient**: the root of the honest prover's tree takes polynomial
 time in the key, the statement and the witness table. -/
 @[program_certificate]
@@ -465,36 +405,9 @@ theorem computableInPolyTime_kilianCommit
     (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1)) :
     ComputableInPolyTime (fun p : KilianProverInput α => kilianCommit H V p.key p.stmt p.table)
       (encKilianProverInput enc) encBits := by
-  have hk : ComputableInPolyTime (fun p : KilianProverInput α => p.key) (encKilianProverInput enc)
-      encBits := by fun_prop
-  exact (computableInPolyTime_merkleRoot hH hlen).comp
-    (hk.prod (computableInPolyTime_kilianLeaves
-      (computableInPolyTime_kilianTable hV hcoins (by fun_prop) (by fun_prop))))
-
-private theorem computableInPolyTime_kilianOpen
-    (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encProd encBits encBits) encBits)
-    (hlen : ∀ k x, (H k x).length = k.length) (hV : V.PolyTime enc)
-    (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1))
-    {k : γ → List Bool} {x : γ → α} {table ρ : γ → List Bool}
-    (hk : ComputableInPolyTime k encIn encBits)
-    (hx : ComputableInPolyTime x encIn enc)
-    (htable : ComputableInPolyTime table encIn encBits)
-    (hρ : ComputableInPolyTime ρ encIn encBits) :
-    ComputableInPolyTime (fun g => kilianOpen H V (k g) (x g) (table g) (ρ g)) encIn
-      (encList encKilianOpening) := by
-  have hfst := ComputableInPolyTime.fst encIn encNat
-  have hnormal := computableInPolyTime_kilianTable hV hcoins (hx.comp hfst) (htable.comp hfst)
-  have hpos : ComputableInPolyTime (fun p : γ × ℕ => kilianPosition V (x p.1) p.2)
-      (encProd encIn encNat) encUnary :=
-    ComputableInPolyTime.idxOfWithInput
-      ((PCPVerifier.isPolyTime_queryTable hV hcoins).comp (hx.comp hfst))
-      (ComputableInPolyTime.snd encIn encNat)
-  have hbit := ComputableInPolyTime.bitsGetDWithInput hnormal hpos false
-  have hpath := (computableInPolyTime_merklePath hH hlen).comp
-    ((hk.comp hfst).prod ((computableInPolyTime_kilianLeaves hnormal).prod hpos))
-  exact ComputableInPolyTime.mapWithInput (hV.queries.comp (hx.prod hρ))
-    (encKilianOpening_mk_polyTime hbit hpath)
+  have _ := PCPVerifier.isPolyTime_queryTable hV hcoins
+  have _ := computableInPolyTime_merkleRoot hH hlen
+  realize_ppt [kilianCommit, kilianLeaves, kilianTable]
 
 /-- **The honest response is efficient**: the honest prover's openings take polynomial time in
 the key, the statement, the witness table and the random strings. -/
@@ -508,24 +421,18 @@ theorem computableInPolyTime_kilianRespond
       (fun p : KilianProverInput α × List (List Bool) =>
         kilianRespond H V p.1.key p.1.stmt p.1.table p.2)
       (encProd (encKilianProverInput enc) (encList encBits)) encKilianResponse := by
-  have hinput := (ComputableInPolyTime.fst (encKilianProverInput enc) (encList encBits)).comp
-    (ComputableInPolyTime.fst (encProd (encKilianProverInput enc) (encList encBits)) encBits)
-  exact ComputableInPolyTime.mapWithInput
-    (ComputableInPolyTime.snd (encKilianProverInput enc) (encList encBits))
-    (computableInPolyTime_kilianOpen hH hlen hV hcoins
-      (encKilianProverInput_key_polyTime enc hinput)
-      (encKilianProverInput_stmt_polyTime enc hinput)
-      (encKilianProverInput_table_polyTime enc hinput)
-      (ComputableInPolyTime.snd (encProd (encKilianProverInput enc) (encList encBits)) encBits))
+  have _ := PCPVerifier.isPolyTime_queryTable hV hcoins
+  have _ := hV.queries
+  have _ := computableInPolyTime_merklePath hH hlen
+  realize_ppt [kilianRespond, kilianOpen, kilianLeaves, kilianTable, kilianPosition]
 
 /-- **Sampling the challenges is efficient**: drawing `n` random strings of `V.coins x` bits is
 strict PPT in the unary security parameter and the statement, for a polynomial-time PCP verifier. -/
 theorem isPPTOn_kilianChallenges (hV : V.PolyTime enc) :
     IsPPTOn (encProd encUnary enc) (encList encBits)
-      (fun p : ℕ × α => kilianChallenges V p.1 p.2) :=
-  IsPPTOn.replicate
-    ((hV.coins.comp (ComputableInPolyTime.snd encUnary enc)).sampleList)
-    (ComputableInPolyTime.fst encUnary enc)
+      (fun p : ℕ × α => kilianChallenges V p.1 p.2) := by
+  have _ := hV.coins
+  realize_ppt [kilianChallenges]
 
 end Efficiency
 

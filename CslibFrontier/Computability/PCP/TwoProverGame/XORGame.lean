@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Data.BitString.Sign
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.PiL2
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
 import Mathlib.Data.ZMod.Basic
 import Mathlib.Topology.MetricSpace.ProperSpace.Real
@@ -976,11 +977,9 @@ theorem winProb_oddCycleGame {n : ℕ} [NeZero n] (ha hb : ZMod n → Bool) :
   rw [TwoProverGame.winProb, oddCycleGame, xorGame, oddCycleQuestions,
     _root_.PMF.toOuterMeasure_map_apply, Cslib.Probability.PMF.toOuterMeasure_apply_toReal]
   refine Finset.sum_congr rfl fun sb _ => ?_
-  have hmass : ((uniformOfFintype (ZMod n × Bool)) sb).toReal = (2 * (n : ℝ))⁻¹ := by
-    rw [uniformOfFintype_apply, Fintype.card_prod, ZMod.card, Fintype.card_bool,
-      ENNReal.toReal_inv, Nat.cast_mul, Nat.cast_ofNat, ENNReal.toReal_mul, ENNReal.toReal_natCast,
-      ENNReal.toReal_ofNat, mul_comm]
-  rw [hmass]
+  rw [uniformOfFintype_apply, Fintype.card_prod, ZMod.card, Fintype.card_bool, Nat.cast_mul,
+    Nat.cast_ofNat, mul_comm (n : ENNReal)]
+  ennreal_to_real
   rcases sb with ⟨s, b⟩
   cases b
   · dsimp only [Bool.cond_false]

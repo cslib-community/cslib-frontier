@@ -28,7 +28,10 @@ namespace Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery
 open Cslib.WordRAM Cslib.Algorithms.MatrixMultiplication.Schonhage
 
 /-- The complete allocation contains the computed shared geometry/table and native stack. -/
-@[expose] def memoryEnd (L m t : ℕ) : ℕ := stackBase L m t + 5 * stackCapacity L
+@[expose, local wram_arith] def memoryEnd (L m t : ℕ) : ℕ := stackBase L m t + 5 * stackCapacity L
+
+attribute [local wram_arith] queryAddressBound originalAddressBound valueBase recordBase
+  directoryBase stackBase stackCapacity
 
 private theorem box_span_bounds (L m t : ℕ) (hm : m ≤ L) :
     (boxes L m t).card ≤ (m - t + 1) * 10 ^ L ∧
@@ -42,23 +45,17 @@ private theorem box_span_bounds (L m t : ℕ) (hm : m ≤ L) :
 theorem query_address_le (L m t : ℕ) (hm : m ≤ L) :
     queryAddressBound L t 5 (5 + 10 ^ L) (directoryBase L) (valueBase L m t)
       (boxes L m t).card ≤ originalAddressBound L m t := by
-  obtain ⟨hB, hS, hT⟩ := box_span_bounds L m t hm
-  unfold queryAddressBound originalAddressBound valueBase recordBase directoryBase
-  omega
+  wram_omega [box_span_bounds L m t hm]
 
 /-- All native stack addresses fit the original scalar envelope, without clearing that space. -/
 theorem memoryEnd_le (L m t : ℕ) (hm : m ≤ L) : memoryEnd L m t ≤ originalAddressBound L m t := by
-  obtain ⟨hB, hS, hT⟩ := box_span_bounds L m t hm
-  unfold memoryEnd stackBase valueBase recordBase directoryBase stackCapacity originalAddressBound
-  omega
+  wram_omega [box_span_bounds L m t hm]
 
 /-- Positive physical admission determined by original header and signed-array bounds. -/
-@[expose] def admissionWidth (L m t A B : ℕ) : ℕ :=
+@[expose, local wram_arith] def admissionWidth (L m t A B : ℕ) : ℕ :=
   Nat.clog 2 (magnitudeBound L A B + originalAddressBound L m t + 1) + 3
 
-theorem admissionWidth_pos (L m t A B : ℕ) : 0 < admissionWidth L m t A B := by
-  unfold admissionWidth
-  omega
+theorem admissionWidth_pos (L m t A B : ℕ) : 0 < admissionWidth L m t A B := by wram_omega
 
 /-- Every sufficiently wide physical machine admits all original signed and scalar bounds. -/
 theorem admission_bounds {W L m t A B : ℕ} (hW : admissionWidth L m t A B ≤ W) :

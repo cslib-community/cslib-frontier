@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Pebbling.Path
 public import CslibFrontier.Computability.Pebbling.Reversible
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # Reversible pebbling of the directed path
@@ -129,8 +130,6 @@ theorem bennettMoves_mTr (k : ℕ) {a : ℕ} {C : Finset ℕ} (hC : ∀ x ∈ C,
     have hpos : 0 < 2 ^ k := Nat.two_pow_pos k
     set m := a + 2 ^ k - 1 with hm
     set top := a + 2 ^ (k + 1) - 1 with htop
-    have hmC : m ∉ C := fun h => by have := hC m h; omega
-    have htopC : top ∉ C := fun h => by have := hC top h; omega
     -- Pebble the midpoint.
     have h₁ := ih (a := a) (C := C) (fun x hx => by have := hC x hx; omega) ha
     -- Pebble the end from the midpoint.
@@ -142,11 +141,11 @@ theorem bennettMoves_mTr (k : ℕ) {a : ℕ} {C : Finset ℕ} (hC : ∀ x ∈ C,
       (ih (a := a) (C := insert top C)
         ((Finset.forall_mem_insert _ _ _).2 ⟨by omega, fun x hx => by have := hC x hx; omega⟩)
         (fun u hu => Finset.mem_insert_of_mem (ha u hu)))
-      (by rw [Finset.card_insert_of_notMem htopC]; omega)
-    rw [Finset.card_insert_of_notMem hmC, Nat.add_assoc a, ← hpow, Finset.insert_comm] at h₂
-    rw [Finset.card_insert_of_notMem htopC] at h₃
+      (by finset_card)
+    rw [Nat.add_assoc a, ← hpow, Finset.insert_comm] at h₂
     exact LTS.MTr.comp _ (LTS.MTr.comp _ (reversiblePebbleGame_mTr_mono (by omega) h₁)
-      (reversiblePebbleGame_mTr_mono (by omega) h₂)) (reversiblePebbleGame_mTr_mono (by omega) h₃)
+      (reversiblePebbleGame_mTr_mono (by finset_card) h₂))
+      (reversiblePebbleGame_mTr_mono (by finset_card) h₃)
 
 /-- **Bennett's theorem on paths.** `k + 1` pebbles reversibly pebble the path of `2 ^ k`
 vertices `0, …, 2 ^ k - 1` in `3 ^ k` moves, ending with only the last vertex pebbled. -/
@@ -177,22 +176,19 @@ theorem exists_mTr_insert_pathDigraph (k : ℕ) {a v : ℕ} {C : Finset ℕ} (ha
     · obtain ⟨ms, hms⟩ := ih hav hlow hC ha
       exact ⟨ms, reversiblePebbleGame_mTr_mono (by omega) hms⟩
     · set m := a + 2 ^ k - 1 with hm
-      have hmC : m ∉ C := fun h => by have := hC m h; omega
       have h₁ := bennettMoves_mTr k (a := a) (C := C) (fun x hx => by have := hC x hx; omega) ha
       obtain ⟨ms₂, h₂⟩ := ih (a := a + 2 ^ k) (C := insert m C) (by omega) (by omega)
         ((Finset.forall_mem_insert _ _ _).2 ⟨by omega, fun x hx => by have := hC x hx; omega⟩)
         (fun _ => mem_insert_sub_one_of_adj C)
-      have hvC : v ∉ C := fun h => by have := hC v h; omega
       have h₃ := reversiblePebbleGame_mTr_reverse pathDigraph_irrefl
         (bennettMoves_mTr k (a := a) (C := insert v C)
           ((Finset.forall_mem_insert _ _ _).2 ⟨by omega, fun x hx => by have := hC x hx; omega⟩)
           (fun u hu => Finset.mem_insert_of_mem (ha u hu)))
-        (by rw [Finset.card_insert_of_notMem hvC]; omega)
-      rw [Finset.card_insert_of_notMem hmC, Finset.insert_comm] at h₂
-      rw [Finset.card_insert_of_notMem hvC] at h₃
+        (by finset_card)
+      rw [Finset.insert_comm] at h₂
       exact ⟨_, LTS.MTr.comp _ (LTS.MTr.comp _ (reversiblePebbleGame_mTr_mono (by omega) h₁)
-        (reversiblePebbleGame_mTr_mono (by omega) h₂))
-        (reversiblePebbleGame_mTr_mono (by omega) h₃)⟩
+        (reversiblePebbleGame_mTr_mono (by finset_card) h₂))
+        (reversiblePebbleGame_mTr_mono (by finset_card) h₃)⟩
 
 /-- Visiting any vertex `v` with `v + 2 ≤ a + 2 ^ k`, starting from the block at `a`, with `k`
 extra pebbles. -/
@@ -208,7 +204,6 @@ private theorem exists_mTr_mem_pathDigraph (k : ℕ) {a v : ℕ} {C : Finset ℕ
     · obtain ⟨ms, D, hms, hvD⟩ := ih hav hlow hC ha
       exact ⟨ms, D, reversiblePebbleGame_mTr_mono (by omega) hms, hvD⟩
     · set m := a + 2 ^ k - 1 with hm
-      have hmC : m ∉ C := fun h => by have := hC m h; omega
       have h₁ := bennettMoves_mTr k (a := a) (C := C) (fun x hx => .inl (hC x hx)) ha
       by_cases hvm : v = m
       · exact ⟨_, _, reversiblePebbleGame_mTr_mono (by omega) h₁,
@@ -216,9 +211,8 @@ private theorem exists_mTr_mem_pathDigraph (k : ℕ) {a v : ℕ} {C : Finset ℕ
       obtain ⟨ms₂, D, h₂, hvD⟩ := ih (a := a + 2 ^ k) (C := insert m C) (by omega) (by omega)
         ((Finset.forall_mem_insert _ _ _).2 ⟨by omega, fun x hx => by have := hC x hx; omega⟩)
         (fun _ => mem_insert_sub_one_of_adj C)
-      rw [Finset.card_insert_of_notMem hmC] at h₂
       exact ⟨_, D, LTS.MTr.comp _ (reversiblePebbleGame_mTr_mono (by omega) h₁)
-        (reversiblePebbleGame_mTr_mono (by omega) h₂), hvD⟩
+        (reversiblePebbleGame_mTr_mono (by finset_card) h₂), hvD⟩
 
 theorem reversiblePebblable_pathDigraph {k v : ℕ} (h : v + 2 ≤ 2 ^ k) :
     ReversiblePebblable pathDigraph k v := by

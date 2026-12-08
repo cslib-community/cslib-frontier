@@ -494,6 +494,113 @@ class UpstreamExportTests(unittest.TestCase):
         self.assertIn("wrote 0 bibliography entry(ies)", out)
         self.assertEqual(bib_out.read_text(encoding="utf-8"), "")
 
+    def test_upstream_markers_joins_wrapped_lines_and_handles_unclosed_block_comment(self) -> None:
+        text = (
+            "module\n"
+            "-- upstream: candidate (redo of cslib #1101;\n"
+            "-- needs #1067 and (nested)\n"
+            "--\n"
+            "-- continuation)\n"
+            "-- vendored: keep this separate\n"
+            "/-!\n-- upstream: candidate (inside docstring)\n-/\n"
+            "-- upstream: submitted #42 @abcdef0 (wrapped\n"
+            "-- note here)\n"
+        )
+        self.assertEqual(
+            upstream.upstream_markers(text),
+            [
+                "candidate (redo of cslib #1101; needs #1067 and (nested) continuation)",
+                "submitted #42 @abcdef0 (wrapped note here)",
+            ],
+        )
+        unclosed = "-- first\n/- unclosed trailing comment\n"
+        spans = upstream.comment_spans(unclosed, code=" " * len(unclosed))
+        self.assertEqual(spans, [(0, 8), (9, len(unclosed))])
+
+    def test_private_import_does_not_terminate_header_scanning_or_skip_rewriting(self) -> None:
+        text = (
+            "module\n"
+            "-- upstream: candidate\n\n"
+            "private import Mathlib.Data.Nat.Basic\n"
+            "public import CslibFrontier.Init\n"
+            "private import CslibFrontier.Foundations.SubmittedDep\n"
+            "private meta import all CslibFrontier.Foundations.SubmittedDep\n"
+            "private /- note -/ import CslibFrontier.Init\n\n"
+            "private def body : String := \"import CslibFrontier.Foundations.CandidateDep\"\n"
+        )
+        self.write_local("CslibFrontier/Computability/PrivateImports.lean", text)
+        code, out, err = self.run_upstream(
+            "--no-mk-all", "CslibFrontier.Computability.PrivateImports"
+        )
+        self.assertEqual(code, 0, out + err)
+        exported = (self.cslib / "Cslib/Computability/PrivateImports.lean").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("private import Mathlib.Data.Nat.Basic\n", exported)
+        self.assertIn("public import Cslib.Init\n", exported)
+        self.assertIn("private import Cslib.Foundations.SubmittedDep\n", exported)
+        self.assertIn("private meta import all Cslib.Foundations.SubmittedDep\n", exported)
+        self.assertIn("private /- note -/ import Cslib.Init\n", exported)
+        # Body string literal after `private def` must stay untouched.
+        self.assertIn('"import CslibFrontier.Foundations.CandidateDep"', exported)
+
+    def test_private_import_cannot_bypass_unmerged_dependency_check(self) -> None:
+        for i, header in enumerate((
+            "private import CslibFrontier.Foundations.CandidateDep\n",
+            "private meta import all CslibFrontier.Foundations.CandidateDep\n",
+            "private import Mathlib.Data.Nat.Basic\n"
+            "public import CslibFrontier.Foundations.CandidateDep\n",
+        )):
+            with self.subTest(header=header):
+                self.write_local(
+                    f"CslibFrontier/Computability/PrivBlocked{i}.lean",
+                    "module\n-- upstream: candidate\n" + header,
+                )
+                code, out, err = self.run_upstream(
+                    "--no-mk-all", f"CslibFrontier.Computability.PrivBlocked{i}"
+                )
+                self.assertNotEqual(code, 0, out + err)
+                self.assertIn("CslibFrontier.Foundations.CandidateDep", err)
+                self.assertFalse(
+                    (self.cslib / f"Cslib/Computability/PrivBlocked{i}.lean").exists()
+                )
+
+    def test_vendored_and_submitted_regexes_reject_traversal_flags_and_newlines(self) -> None:
+        for good in (
+            "vendored crei:crei/tidy-universal @7f7c0696 (unsubmitted; see ...)",
+            "vendored alice:v1.2.3/feat_1 @ABCDEF12 (note)",
+            "subset of bob/topic.1 @1234567",
+            "vendored owner:foo.locked @1234567",
+        ):
+            with self.subTest(good=good):
+                self.assertIsNotNone(upstream.VENDORED_RE.match(good))
+                self.assertIsNotNone(upstream.VENDORED_RE.fullmatch(good))
+
+        for bad in (
+            "vendored ..:branch @1234567",
+            "vendored .:branch @1234567",
+            "vendored a..b:branch @1234567",
+            "vendored --flag:branch @1234567",
+            "vendored -owner:branch @1234567",
+            "vendored owner:--upload-pack @1234567",
+            "vendored owner:-branch @1234567",
+            "vendored owner:a/../b @1234567",
+            "vendored owner:a..b @1234567",
+            "vendored owner:a/-b @1234567",
+            "vendored owner:.hidden @1234567",
+            "vendored owner:trailing. @1234567",
+            "vendored owner:branch.lock @1234567",
+            "vendored owner:a/b.lock/c @1234567",
+            "vendored --foo @1234567",
+            "vendored ../escape @1234567",
+            "vendored owner:branch @1234567\n",
+        ):
+            with self.subTest(bad=bad):
+                self.assertIsNone(upstream.VENDORED_RE.match(bad))
+
+        self.assertIsNotNone(upstream.SUBMITTED_RE.match("submitted #12 @ABCDEF1 (note)"))
+        self.assertIsNone(upstream.SUBMITTED_RE.match("submitted #12 @abcdef1\n"))
+
 
 if __name__ == "__main__":
     unittest.main()

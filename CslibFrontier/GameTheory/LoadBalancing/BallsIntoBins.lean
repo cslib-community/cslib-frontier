@@ -11,6 +11,7 @@ public import CslibFrontier.GameTheory.LoadBalancing.MixedNash
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpOneSubInvPow
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogDivLogLog
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
@@ -22,7 +23,6 @@ import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Data.Nat.Factorial.BigOperators
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -380,8 +380,7 @@ private theorem pair_prob_le_sq_single_prob {n B d : ℕ} (hB : 2 ≤ B) (hd : 2
   -- Step 1: `(B - 2) * B ≤ (B - 1) ^ 2`.
   have hquad : ((B - 2 : ℕ) : ℝ) * (B : ℝ) ≤ ((B - 1 : ℕ) : ℝ) ^ 2 := by
     rw [Nat.cast_sub hB, Nat.cast_sub (by omega : 1 ≤ B)]
-    push_cast
-    nlinarith
+    cast_nlinarith
   have hpow1 : (((B - 2 : ℕ) : ℝ) * (B : ℝ)) ^ (n - 2 * d) ≤
       (((B - 1 : ℕ) : ℝ) ^ 2) ^ (n - 2 * d) :=
     pow_le_pow_left₀ (by positivity) hquad (n - 2 * d)
@@ -410,13 +409,8 @@ private theorem pair_prob_le_sq_single_prob {n B d : ℕ} (hB : 2 ≤ B) (hd : 2
     rw [mem_range] at hi
     rw [Nat.cast_sub (by omega : i ≤ n - d), Nat.cast_sub (by omega : d ≤ n),
       Nat.cast_sub (by omega : i ≤ n), Nat.cast_sub (by omega : 1 ≤ B)]
-    push_cast
-    have hd_r : (2 : ℝ) * (n : ℝ) ≤ (d : ℝ) * (B : ℝ) := by exact_mod_cast hd
-    have hB_r : (2 : ℝ) ≤ (B : ℝ) := by exact_mod_cast hB
-    have hi_nn : (0 : ℝ) ≤ (i : ℝ) := Nat.cast_nonneg i
-    have hn_nn : (0 : ℝ) ≤ (n : ℝ) := Nat.cast_nonneg n
     -- RHS - LHS = (d * B - 2 * n) * B + n + i * (2 * B - 1) ≥ 0.
-    nlinarith
+    cast_nlinarith only [hd, hB]
   -- Combine Step 1 and Step 2.
   have hexp_n : n - 2 * d + 2 * d = n := by omega
   have hexp_B1 : 2 * (n - 2 * d) + 2 * d = 2 * (n - d) := by omega
@@ -476,8 +470,7 @@ theorem half_pow_le_descFactorial_div_pow {n d : ℕ} (hn : 1 ≤ n) (h2d : 2 * 
   refine Finset.prod_le_prod₀ (fun _ _ => by positivity) fun i hi => ?_
   rw [mem_range] at hi
   rw [div_le_div_iff₀ (by norm_num) hn_pos, Nat.cast_sub (by omega : i ≤ n)]
-  have h2i : (2 : ℝ) * (i : ℝ) ≤ (n : ℝ) := by exact_mod_cast (by omega : 2 * i ≤ n)
-  linarith
+  cast_linarith only [show 2 * i ≤ n by omega]
 
 /-- Lower bound on `B * p_d` for `n = a * B` balls thrown uniformly into `B ≥ 2` bins: whenever
 `1 ≤ a`, `2 * a ≤ d`, `2 * d ≤ n`, and `3 ^ a * 2 ^ d * d! ≤ B * a ^ d`, the expected number of
@@ -662,8 +655,7 @@ theorem ballsIntoBins_tail_ge_half_of_one_le {n B d : ℕ} [NeZero B]
       _ = (∑ A ∈ good, w) * ((B : ℝ) * p + (B : ℝ) * ((B : ℝ) - 1) * q) := by rw [hEY2]
   have hq_le : q ≤ p ^ 2 := pair_prob_le_sq_single_prob hB hd h2d
   have hEY2_le : (B : ℝ) * p + (B : ℝ) * ((B : ℝ) - 1) * q ≤ 2 * ((B : ℝ) * p) ^ 2 := by
-    have hB1_nn : 0 ≤ (B : ℝ) - 1 := by
-      linarith [(Nat.one_le_cast.mpr (NeZero.pos B) : (1 : ℝ) ≤ B)]
+    have hB1_nn : 0 ≤ (B : ℝ) - 1 := by cast_linarith [NeZero.pos B]
     have hq_term : (B : ℝ) * ((B : ℝ) - 1) * q ≤ ((B : ℝ) * p) ^ 2 := by
       linarith [mul_le_mul_of_nonneg_left hq_le (mul_nonneg hB_pos.le hB1_nn),
         mul_nonneg hB_pos.le (sq_nonneg p)]
@@ -880,9 +872,8 @@ theorem expectedMakespan_uniformMixedProfile_ge_log_div_log_log {m : ℕ} [NeZer
         have hmono : Real.log (13 / 12 : ℝ) ≤ Real.log (Real.log 3) :=
           Real.log_le_log (by norm_num) hlog3_gt.le
         linarith [show (13 / 12 : ℝ)⁻¹ = 12 / 13 by norm_num]
-      push_cast
-      rw [div_le_iff₀ (by linarith)]
-      linarith
+      rw [div_le_iff₀ (by cast_linarith)]
+      cast_linarith
     · -- `4 ≤ m ≤ 23`: `4 / 3 < log m < 3.5` and `log (log m) ≥ 1 / 4`, so ratio `≤ 14 ≤ 20`.
       have hm4 : (4 : ℝ) ≤ (m : ℝ) := by exact_mod_cast (by omega : 4 ≤ m)
       have hm32 : (m : ℝ) ≤ 32 := by exact_mod_cast (by omega : m ≤ 32)

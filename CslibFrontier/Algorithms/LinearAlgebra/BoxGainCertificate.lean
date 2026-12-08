@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.IntervalSign
 import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Gain bounds over a box of parameters, by first-order dominance on cells
@@ -1159,8 +1160,7 @@ theorem pieceOk_sound {F : Frame} {X Y : ParPoly} {m : ℕ} {γ : ℚ}
         rwa [ev_add, ev_smul] at h'
       · have h' := ev_nonneg_of_nonnegOn h hω
         rw [ev_smul] at h'
-        push_cast at h'
-        linarith)
+        cast_linarith only [h'])
     hEr
     (by
       convert hTr using 2
@@ -1328,11 +1328,10 @@ theorem boxCheck_sound {B : BoxSpec} {X Y : ParPoly} {γ u0 : ℚ} {W : List Wei
   set τ : ℕ → ℝ := fun i => if i < B.m then (x i - lo i) / (hi i - lo i) else 0
   have hτ : ∀ i, 0 ≤ τ i ∧ τ i ≤ 1 := fun i => by
     by_cases hi' : i < B.m
-    · have hl : (lo i : ℝ) < hi i := by exact_mod_cast hlh i (List.mem_range.2 hi')
-      simp only [τ, hi', ite_true]
+    · simp only [τ, hi', ite_true]
       constructor
-      · exact div_nonneg (by linarith [(hx i).1]) (by linarith)
-      · rw [div_le_one (by linarith)]; linarith [(hx i).2]
+      · exact div_nonneg (by linarith [(hx i).1]) (by cast_linarith [hlh i (List.mem_range.2 hi')])
+      · rw [div_le_one (by cast_linarith [hlh i (List.mem_range.2 hi')])]; linarith [(hx i).2]
     · simp [τ, hi']
   have hval : ∀ P : ParPoly, (∀ s ∈ P, ∀ j ∈ s.vars, F.nu j < B.m) →
       P.eval (F.val τ) ((ω : ℂ) * I) = P.eval (B.val t) ((ω : ℂ) * I) := by

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ReceiverAnd.Protocol
+-- Needed for kernel `decide` to unfold derived `DecidableEq` instances on OT, SFE, and `SimState`.
 import all CslibFrontier.Crypto.Protocols.UC.ObliviousTransfer
 import all CslibFrontier.Crypto.Protocols.UC.SFE
 import all CslibFrontier.Crypto.Protocols.UC.Constructions.ReceiverAnd.Protocol

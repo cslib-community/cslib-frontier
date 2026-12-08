@@ -23,7 +23,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBit
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.ZMod.Basic
 import Mathlib.FieldTheory.Finite.Basic
 
@@ -377,18 +378,15 @@ private theorem computableInPolyTime_rabinFactorPair {α : Type} {enc : α ↪ L
   have hg := ComputableInPolyTime.binary_gcd' hu hN
   fun_prop
 
+attribute [local fun_prop] computableInPolyTime_crtSqrt computableInPolyTime_rabinFactorPair
+
 /-- `factorToRabin F` is uniform PPT whenever `F` is uniform PPT. -/
 theorem isPPTOn_factorToRabin {F : ℕ → ℕ → ProbComp (ℕ × ℕ)}
     (hF : IsPPTOn (encProd encUnary encNat) (encProd encNat encNat)
       (fun input => F input.1 input.2)) :
     IsPPTOn encModulusChallengeInput encNat
       (fun input => factorToRabin F input.1 input.2) := by
-  unfold factorToRabin
-  have hcrt := @computableInPolyTime_crtSqrt
-  refine IsPPTOn.bind_with
-    (IsPPTOn.preprocess hF (prepare := fun input : ℕ × (ℕ × ℕ) => (input.1, input.2.1))
-      (by fun_prop)) ?_
-  ppt
+  realize_ppt [factorToRabin, encModulusChallengeInput]
 
 /-- `rabinToFactor A` is uniform PPT whenever `A` is uniform PPT. -/
 theorem isPPTOn_rabinToFactor {A : ℕ → ℕ × ℕ → ProbComp ℕ}
@@ -396,34 +394,7 @@ theorem isPPTOn_rabinToFactor {A : ℕ → ℕ × ℕ → ProbComp ℕ}
       (fun input => A input.1 input.2)) :
     IsPPTOn (encProd encUnary encNat) (encProd encNat encNat)
       (fun input => rabinToFactor A input.1 input.2) := by
-  unfold rabinToFactor rabinEval
-  have hpair := @computableInPolyTime_rabinFactorPair
-  have hlen : ComputableInPolyTime (fun input : ℕ × ℕ => 2 * input.2.bits.length)
-      (encProd encUnary encNat) encUnary := by fun_prop
-  refine IsPPTOn.bind_with hlen.sampleList ?_
-  have hcond : ComputableInPolyTime
-      (fun x : (ℕ × ℕ) × List Bool =>
-        decide (1 < Nat.gcd (ofBits x.2) x.1.2 ∧ Nat.gcd (ofBits x.2) x.1.2 < x.1.2))
-      (encProd (encProd encUnary encNat) encBits) encBool := by fun_prop
-  have hyes : ComputableInPolyTime
-      (fun x : (ℕ × ℕ) × List Bool => rabinFactorPair (ofBits x.2) x.1.2)
-      (encProd (encProd encUnary encNat) encBits) (encProd encNat encNat) :=
-    hpair (by fun_prop) (by fun_prop)
-  have hno_branch : IsPPTOn (encProd (encProd encUnary encNat) encBits) (encProd encNat encNat)
-      (fun x : (ℕ × ℕ) × List Bool => do
-        let x' ← A x.1.1 (x.1.2, (ofBits x.2) ^ 2 % x.1.2)
-        pure (rabinFactorPair (ofBits x.2 + x') x.1.2)) :=
-    IsPPTOn.bind_with
-      (IsPPTOn.preprocess hA
-        (prepare := fun x : (ℕ × ℕ) × List Bool =>
-          (x.1.1, (x.1.2, (ofBits x.2) ^ 2 % x.1.2)))
-        (by
-          simp only [pow_two]
-          have := @ComputableInPolyTime.binary_mod'
-          fun_prop))
-      (hpair (by fun_prop) (by fun_prop)).isPPTOn
-  exact (IsPPTOn.cond hcond hyes.isPPTOn hno_branch).congr
-    (fun _ => by simp only [decide_eq_true_eq])
+  realize_ppt [rabinToFactor, rabinEval]
 
 /-- On a nontrivial factorization `a * b = N` of a Blum modulus, `crtSqrt` returns a square root of
 every Rabin image `x ^ 2 % N`. -/
@@ -687,14 +658,9 @@ private theorem card_not_coprime_le {p q L : ℕ} (hp : p.Prime) (hq : q.Prime) 
     rw [Finset.disjoint_filter]
     intro x _ h1 h2
     exact hpq (h1.symm.trans h2)
-  have hnt := Finset.card_le_card (Finset.union_subset
-    (hclass p hp.one_lt hpN (dvd_mul_right p q)) (hclass q hq.one_lt hqN (dvd_mul_left q p)))
-  rw [Finset.card_union_of_disjoint hdisj] at hnt
-  have hlp := le_card_residueClass (L := L) hpN
-  have hlq := le_card_residueClass (L := L) hqN
-  have h0 := card_residueClass_le (N := N) (L := L) (r := 0)
-  have hsub := (Finset.card_le_card hsplit).trans (Finset.card_union_le _ _)
-  omega
+  finset_card [hclass p hp.one_lt hpN (dvd_mul_right p q),
+    hclass q hq.one_lt hqN (dvd_mul_left q p), le_card_residueClass (L := L) hpN,
+    le_card_residueClass (L := L) hqN, card_residueClass_le (N := N) (L := L) (r := 0)]
 
 /-- For distinct odd primes `p, q` with `2 ≤ 2 ^ L / (p * q)` and any `x'`, at least a third of
 the units `x < 2 ^ L` with `x ^ 2 ≡ x' ^ 2 [MOD p * q]` split `p * q` through
@@ -749,13 +715,9 @@ private theorem rabin_fiber_card_le {p q L x' : ℕ} (hp : p.Prime) (hq : q.Prim
     rw [Finset.disjoint_filter]
     rintro x - h1 h2
     exact not_dvd_add_of_modEq hp hp2 hpx hr₁p (h1.symm.trans h2 ▸ hr₂p)
-  have hlower := Finset.card_le_card (Finset.union_subset
-    (hclass hp hq hpq hp2 hpx rfl r₁ hr₁p hr₁q)
-    (hclass hq hp hpq.symm hq2 hqx (mul_comm q p) r₂ hr₂q hr₂p))
-  rw [Finset.card_union_of_disjoint hdisj] at hlower
-  have h₁ := le_card_residueClass (N := N) (L := L) hr₁N
-  have h₂ := le_card_residueClass (N := N) (L := L) hr₂N
-  omega
+  finset_card [hclass hp hq hpq hp2 hpx rfl r₁ hr₁p hr₁q,
+    hclass hq hp hpq.symm hq2 hqx (mul_comm q p) r₂ hr₂q hr₂p,
+    le_card_residueClass (N := N) (L := L) hr₁N, le_card_residueClass (N := N) (L := L) hr₂N]
 
 /-- The counting core of the Rabin-to-factoring reduction, for an arbitrary inverter
 distribution `P`: summed over the `2 ^ L` draws `x`, the probability that `P` inverts

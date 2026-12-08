@@ -78,7 +78,7 @@ theorem closeTo_run_interpret_simulation (cost : ι → ℕ)
           (interpret oracle' (cont y.1)).run y.2)
         (cost q * ε) :=
       (step q s).bind_left _
-    simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def] at h₂
+    simp only [pmf_norm] at h₂
     refine (h₁.trans h₂).mono (le_of_eq ?_)
     rw [← add_mul, Nat.cast_add]
 
@@ -101,7 +101,7 @@ theorem closeTo_run_interpret_simulation_readOnly (cost : ι → ℕ)
     (fun q t => (oracle' t q).map (·, t)) relate ε step prog hd s).map Prod.fst
   have hL : (((interpret oracle prog).run s).bind fun x => (relate x.2).map (x.1, ·)).map
       Prod.fst = ((interpret oracle prog).run s).map Prod.fst := by
-    simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def, PMF.bind_const]
+    simp only [PMF.map, pmf_norm, PMF.bind_const]
   have hR : ((relate s).bind fun t =>
       (interpret (m := StateT State' PMF) (fun q t => (oracle' t q).map (·, t)) prog).run t).map
         Prod.fst = (relate s).bind fun t => interpret (oracle' t) prog := by
@@ -109,7 +109,7 @@ theorem closeTo_run_interpret_simulation_readOnly (cost : ι → ℕ)
     congr 1 with t : 1
     have hro := congrArg (PMF.map Prod.fst)
       (run_interpret_readOnly (fun q t => oracle' t q) prog t)
-    simp only [PMF.monad_map_eq_map, PMF.map_comp] at hro
+    simp only [pmf_norm] at hro
     exact hro.trans (PMF.map_id _)
   rwa [hL, hR] at h
 

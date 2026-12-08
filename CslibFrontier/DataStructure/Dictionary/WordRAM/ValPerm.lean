@@ -4200,11 +4200,9 @@ theorem realizes_buildNextPrevMergeProg :
     | exact hs₁ ▸ hfr₁ ▸ hbd.2.2.2
     | (intro _
        rw [hs₁, hs₂]
-       simpa [*] using whileSafe_imp (safe' := fun w x s => mergeStepSafe w (d, x.2.1, x.2.2) s)
-         _ _ (fun _ => Iff.rfl) (fun _ => rfl) (fun _ _ _ hs => hs)
-         (mergeStep_whileSafe hwf₂ ⟨hv.of_frontier (hfr₂.trans hfr₁),
-           fun a ha => by simpa [(hv.in_preserved hmod₀₂).1 ⟨a, ha⟩ |>.2] using hio a ha,
-           fun b hb => by simpa [(hv.in_preserved hmod₀₂).2 ⟨b, hb⟩ |>.2] using hin b hb⟩))
+       simpa [*] using mergeStep_whileSafe hwf₂ ⟨hv.of_frontier (hfr₂.trans hfr₁),
+         fun a ha => by simpa [(hv.in_preserved hmod₀₂).1 ⟨a, ha⟩ |>.2] using hio a ha,
+         fun b hb => by simpa [(hv.in_preserved hmod₀₂).2 ⟨b, hb⟩ |>.2] using hin b hb⟩)
 
 end Cslib.DataStructure.Dictionary.WordRAM
 

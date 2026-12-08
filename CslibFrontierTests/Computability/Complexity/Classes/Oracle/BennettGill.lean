@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Olivia Daniels. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Olivia Daniels
 -/
 
 module
@@ -14,8 +14,8 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.BennettGill
 # Tests for `CslibFrontier.Computability.Complexity.Classes.Oracle.BennettGill`
 
 Strict `module` tests exercising `oracleOf`, `bennettGillQuery`, `bennettGillLanguage`,
-`bennettGillLanguage_mem_NPWithOracle`, `ae_bennettGillLanguage_notMem_PWithOracle`, and
-`ae_PWithOracle_ssubset_NPWithOracle`.
+`bennettGillLanguage_mem_NPWithOracle`, `ae_bennettGillLanguage_notMem_PWithOracle`,
+`ae_PWithOracle_ssubset_NPWithOracle` and `ae_NPWithOracle_ne_coNPWithOracle`.
 -/
 
 public section
@@ -56,5 +56,11 @@ example : ∃ ω : OracleSpace,
   have h1 := ae_bennettGillLanguage_notMem_PWithOracle
   have h2 := ae_PWithOracle_ssubset_NPWithOracle
   exact (h1.and h2).exists
+
+/-- A random oracle gives another proof that some oracle separates `NP` from `coNP`
+(`exists_NPWithOracle_ne_coNPWithOracle`, proved there by stages). -/
+example : ∃ B : Set (List Bool), NPWithOracle B encBits ≠ coNPWithOracle B encBits :=
+  let ⟨ω, hω⟩ := ae_NPWithOracle_ne_coNPWithOracle.exists
+  ⟨oracleOf ω, hω⟩
 
 end CslibFrontierTests.Computability.Complexity.Classes.Oracle.BennettGill

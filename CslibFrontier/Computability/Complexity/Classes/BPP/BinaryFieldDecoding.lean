@@ -26,6 +26,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Foundations.Data.Code.SelfCorrection
@@ -34,6 +35,7 @@ import CslibFrontier.Foundations.Data.List.ZipSum
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
 import CslibFrontier.Foundations.FieldTheory.Finite.Basic
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryFieldTable
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.CharP.Two
 import Mathlib.Data.List.GetD
 import Mathlib.FieldTheory.Finite.Basic
@@ -679,12 +681,9 @@ theorem coeffWeight_eq_pow_charTwo {w : ℕ} (hw : w ≠ 0) {k : ℕ} (hk1 : 1 �
     C (1 + s ^ (q - 1)) + ∑ j ∈ Finset.Ico 1 q, C (s ^ (q - 1 - j)) * X ^ j
   have hP_deg : P.degree < #(univ : Finset (BinaryField w)) := by
     rw [Finset.card_univ, hcard]
-    refine (degree_add_le _ _).trans_lt (max_lt
-      (degree_C_le.trans_lt (by exact_mod_cast (by omega : 0 < q)))
-      ((degree_sum_le _ _).trans_lt
-        ((Finset.sup_lt_iff (WithBot.bot_lt_coe q)).2 fun j hj =>
-          (degree_C_mul_X_pow_le j _).trans_lt
-            (WithBot.coe_lt_coe.2 (Nat.cast_lt.2 (Finset.mem_Ico.1 hj).2)))))
+    have _ : 0 < q := Nat.two_pow_pos w
+    nat_degree
+    exact Nat.le_sub_one_of_lt (Finset.mem_Ico.1 ‹_›).2
   have hP_eq : P = Lagrange.basis (univ : Finset (BinaryField w)) id s := by
     rw [Lagrange.eq_interpolate (s := univ) (v := id) (Set.injOn_id _) hP_deg,
       Lagrange.interpolate_apply, Finset.sum_eq_single s]
@@ -2034,10 +2033,6 @@ private theorem computableInPolyTime_bfPow {tab : α → List (List (List Bool))
         fieldMul q.1.1.1 q.1.2 q.1.1.2)
       (encProd (encProd (encProd encTable encBits) encBits) encUnary) encBits := by
     fun_prop
-  have hsz : PolyBounded (fun x => (input x).length) (fun x => w x + (tab x).length) := by
-    have hlen : ComputableInPolyTime (fun x => (tab x).length) input encUnary :=
-      (length_list (encList encBits)).comp htab
-    exact hw.polyBounded.add hlen.polyBounded
   exact (foldlWith_spec (encA := encUnary) (encL := encList encUnary)
     (par := fun x => (tab x, a x)) (list := fun x => List.range (e x))
     (init := fun x => bfOne (w x))
@@ -2046,7 +2041,8 @@ private theorem computableInPolyTime_bfPow {tab : α → List (List (List Bool))
     (fun x _ state => state.length ≤ w x + (tab x).length)
     (fun x => by simp [bfOne])
     (fun x _ _ _ _ _ => by simp [length_fieldMul])
-    hsz (fun x _ state _ h => by simpa only [encBits_apply] using h)).1
+    (size := fun x => w x + (tab x).length) (by growth_poly)
+    (fun x _ state _ h => by simpa only [encBits_apply] using h)).1
 
 /-- Coordinate dot product is polynomial-time. -/
 @[local fun_prop]
@@ -2141,12 +2137,6 @@ private theorem computableInPolyTime_bfKernelBasis {tab : α → List (List (Lis
       (encProd (encProd (encProd (encProd encTable encUnary) encUnary) encTable) (encList encBits))
       encTable := by
     fun_prop
-  have hsz : PolyBounded (fun x => (input x).length)
-      (fun x => n x * (2 * (n x * (2 * w x + 1)) + 1)) := by
-    have h1 := hn.polyBounded
-    have h2 := hw.polyBounded
-    exact h1.mul (((PolyBounded.const 2).mul (h1.mul (((PolyBounded.const 2).mul h2).add
-      (.const 1)))).add (.const 1))
   exact (foldlWith_spec (encA := encList encBits) (encL := encTable)
     (par := fun x => ((tab x, w x), n x)) (list := rows)
     (init := fun x => bfIdentityBasis (w x) (n x))
@@ -2155,7 +2145,8 @@ private theorem computableInPolyTime_bfKernelBasis {tab : α → List (List (Lis
     (fun x _ state => BasisShape (w x) (n x) state)
     (fun x => basisShape_bfIdentityBasis (w x) (n x))
     (fun _ _ _ _ _ h => basisShape_bfKernelStep h _)
-    hsz (fun _ _ _ _ h => length_encTable_of_basisShape h)).1
+    (size := fun x => n x * (2 * (n x * (2 * w x + 1)) + 1)) (by growth_poly)
+    (fun _ _ _ _ h => length_encTable_of_basisShape h)).1
 
 /-- Kernel vector finder is polynomial-time. -/
 @[fun_prop]
@@ -2355,14 +2346,6 @@ private theorem computableInPolyTime_bfHenselFold {par : α → HenselPar} {d : 
       (encProd (encProd encHenselPar (encList encBits)) encUnary) (encList encBits) := by
     unfold bfHenselFoldStep
     fun_prop
-  have htab : ComputableInPolyTime (fun x => (par x).1.1.1.1) input encTable :=
-    (fst _ _).comp ((fst _ _).comp ((fst _ _).comp ((fst _ _).comp hpar)))
-  have hsz : PolyBounded (fun x => (input x).length)
-      (fun x => (d x + 1) * (2 * ((a x).length + (par x).1.1.1.1.length) + 1)) := by
-    have h1 := hd.polyBounded.add (.const 1)
-    have h2 := ((length_bits).comp ha).polyBounded.add
-      ((length_list (encList encBits)).comp htab).polyBounded
-    exact h1.mul (((PolyBounded.const 2).mul h2).add (.const 1))
   exact (foldlWith_spec (encA := encUnary) (encL := encList encUnary)
     (par := par) (list := fun x => List.range (d x)) (init := fun x => [a x])
     (step := bfHenselFoldStep) hpar (by fun_prop) (by fun_prop) hstep
@@ -2375,7 +2358,8 @@ private theorem computableInPolyTime_bfHenselFold {par : α → HenselPar} {d : 
       rcases hu with hu | rfl
       · exact h.2 u hu
       · simp [length_fieldMul])
-    hsz (fun x consumed state hpref h => by
+    (size := fun x => (d x + 1) * (2 * ((a x).length + (par x).1.1.1.1.length) + 1))
+    (by growth_poly) (fun x consumed state hpref h => by
       have hclen : consumed.length ≤ d x := by
         simpa only [List.length_range] using hpref.length_le
       exact (length_encList_le encBits state (b := (a x).length + (par x).1.1.1.1.length)

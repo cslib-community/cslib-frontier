@@ -17,6 +17,7 @@ import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Probability.StatisticalDistance.Event
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 import Mathlib.Tactic.FieldSimp
@@ -779,9 +780,8 @@ private theorem poissonClosenessRule_bind_eq_mul_acceptProb₂ {α : Type*} [Fin
       P₁.bind fun ox => P₂.bind fun oy => match ox, oy with
         | some x, some y => T x y
         | _, _ => PMF.pure false := by
-    simp only [poissonClosenessRule, P₁, P₂, PMF.bind_bind]
-    congr 1 with c₁ : 1
-    rw [PMF.bind_comm]
+    dsimp only [poissonClosenessRule, P₁, P₂]
+    pmf_swap
   rw [hbind, bind_apply_toReal, Fintype.sum_option]
   have hnone_top : (P₂.bind (fun oy => match (none : Option (Fin k' → α)), oy with
         | some x, some y => T x y
@@ -1836,14 +1836,8 @@ private theorem cdvv_mix_bind_eq {m k' : ℕ} {r a ℓ k : ℝ}
     bind_apply_toReal]
   refine Finset.sum_congr rfl fun z _ => ?_
   congr 2
-  rw [PMF.bind_bind]
   refine congrArg (fun p : PMF Bool => p true) ?_
-  congr 1
-  funext c₁
-  rw [PMF.bind_map]
-  congr 1
-  funext c₂
-  simp
+  simp only [pmf_norm, Equiv.symm_apply_apply]
 
 private theorem cdvv_good_coup {m k' : ℕ} {ε k a ℓ : ℝ} (ha0 : 0 ≤ a) (hℓ0 : 0 ≤ ℓ) (hk : 0 < k)
     (T : (Fin k' → Fin m × Bool) → (Fin k' → Fin m × Bool) → PMF Bool)

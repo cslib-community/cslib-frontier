@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Prefix hybrids for word PRFs
@@ -101,13 +102,9 @@ theorem prefixHybridOracle_bounds {valid : List Bool → Bool}
       (encMemoCache encBits encBits result.2).length ≤
         (encMemoCache encBits encBits cache).length + 4 * query.length + 2 * n + 3 := by
   cases hvalid : valid query
-  · simp only [prefixHybridOracle, hvalid, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure,
-      PMF.mem_support_pure_iff] at hresult
-    subst result
+  · supp_cases hresult [prefixHybridOracle, hvalid, Bool.false_eq_true, ↓reduceIte]
     exact ⟨hcache, by simp, by dsimp; lia⟩
-  · simp only [prefixHybridOracle, hvalid, ↓reduceIte, ProbComp.eval_bind,
-      PMF.mem_support_bind_iff, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hresult
-    obtain ⟨⟨seed, cache'⟩, hseed, rfl⟩ := hresult
+  · supp_cases hresult [prefixHybridOracle, hvalid, ↓reduceIte] with ⟨⟨seed, cache'⟩, hseed, rfl⟩
     obtain ⟨hwidth, hcache', hgrowth⟩ := memoize_call_size_le encBits encBits
       (fun _ : List Bool => BitString.uniformList n) (query.take cut) cache n hcache
       (fun _ hvalue => (BitString.length_of_mem_support_uniformList hvalue).le)

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Readback
-public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PreparationLocality
+import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PreparationSpec
 
 /-!
 # The actual occupied ordinals name the existing finite instances

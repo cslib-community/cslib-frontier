@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
 public import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Union
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -712,18 +712,6 @@ distinct keys map to the same digest. -/
 @[expose] def HasOutputCollision {Query Digest : Type*} (cache : List (Query × Digest)) : Prop :=
   ∃ e₁ ∈ cache, ∃ e₂ ∈ cache, e₁.1 ≠ e₂.1 ∧ e₁.2 = e₂.2
 
-private theorem nodup_fst_step_memoize {Query Digest : Type} [BEq Query] [LawfulBEq Query]
-    (distribution : Query → PMF Digest) (key : Query) (c : List (Query × Digest))
-    (hc : (c.map Prod.fst).Nodup) (ans : Digest) (c' : List (Query × Digest))
-    (hstep : (ans, c') ∈ (memoize distribution key c).support) :
-    (c'.map Prod.fst).Nodup := by
-  rcases (mem_support_memoize_iff _ _ _ (ans, c')).mp hstep with ⟨-, hnext⟩ | ⟨hlookup, -, hnext⟩
-  · simpa only [← hnext] using hc
-  · obtain rfl : c' = (key, ans) :: c := hnext
-    refine List.nodup_cons.mpr ⟨fun hkey => ?_, hc⟩
-    obtain ⟨e, he, heq⟩ := List.mem_map.mp hkey
-    exact absurd (List.lookup_isSome_iff.mpr ⟨e, he, beq_iff_eq.mpr heq.symm⟩) (by simp [hlookup])
-
 /-- `memoize` preserves key distinctness `(cache.map Prod.fst).Nodup` across every adaptive
 execution, because cache hits reuse existing entries without prepending a duplicate key. -/
 theorem nodup_fst_of_mem_support_run_memoize {Query Digest α : Type}
@@ -734,7 +722,8 @@ theorem nodup_fst_of_mem_support_run_memoize {Query Digest α : Type}
     (hmem : (result, cache') ∈ ((interpret (memoize distribution) program).run cache).support) :
     (cache'.map Prod.fst).Nodup :=
   run_interpret_invariant (memoize distribution) (fun c => (c.map Prod.fst).Nodup)
-    (nodup_fst_step_memoize distribution) program cache hcache result cache' hmem
+    (fun q _ hc _ _ hstep => nodup_fst_of_mem_support_memoize distribution q hc hstep)
+    program cache hcache result cache' hmem
 
 /-- On any cache with distinct keys (`(cache.map Prod.fst).Nodup`), `HasOutputCollision cache` is
 equivalent to `¬(cache.map Prod.snd).Nodup`. -/
@@ -869,8 +858,9 @@ theorem toOuterMeasure_hasOutputCollision_runWith_memoize_uniform_le {Query Dige
       (q.choose 2 : ℝ≥0∞) / Fintype.card Digest := by
   rw [toOuterMeasure_hasOutputCollision_eq_not_nodup_snd _ fun res cache' hmem =>
     ProbOracleComp.runWith_invariant (memoize (fun _ => PMF.uniformOfFintype Digest))
-      (fun c => (c.map Prod.fst).Nodup) (nodup_fst_step_memoize _) program [] List.nodup_nil res
-      cache' hmem]
+      (fun c => (c.map Prod.fst).Nodup)
+      (fun q _ hc _ _ hstep => nodup_fst_of_mem_support_memoize _ q hc hstep)
+      program [] List.nodup_nil res cache' hmem]
   exact toOuterMeasure_collision_runWith_memoize_uniform_le hq
 
 end Birthday

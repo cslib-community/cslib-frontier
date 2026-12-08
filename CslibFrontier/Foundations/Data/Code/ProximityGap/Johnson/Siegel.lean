@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.Bounds
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.DegZ
 import CslibFrontier.Foundations.Data.Code.GuruswamiSudan
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.LinearAlgebra.Dimension.Finrank
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 
@@ -115,19 +116,13 @@ private theorem natDegree_coeff_shift_polyOfTable_le {d D B r : ℕ}
   rw [polyOfTable, map_sum, finsetSum_coeff, finsetSum_coeff]
   refine (natDegree_sum_le _ _).trans (Finset.sup_le fun p _ => ?_)
   set cz : F[X] := ∑ t : Fin (B + 1), C (c (p, t)) * X ^ (t : ℕ)
-  have hcz_deg : cz.natDegree ≤ B := (natDegree_sum_le _ _).trans (Finset.sup_le fun t _ =>
-    (natDegree_C_mul_X_pow_le _ _).trans (by omega))
+  have hcz_deg : cz.natDegree ≤ B := by nat_degree
   change ((((shift (C x) w (C (C cz * X ^ p.val.1) * X ^ p.val.2)).coeff v).coeff u).natDegree) ≤ _
   rw [C_mul_X_pow_eq_monomial, C_mul_X_pow_eq_monomial, coeff_coeff_shift_monomial]
-  refine natDegree_mul_le.trans (Nat.add_le_add ?_ (natDegree_pow_le.trans ?_))
-  · have hre : (p.val.1.choose u : F[X]) * (p.val.2.choose v : F[X]) * cz * (C x) ^ (p.val.1 - u) =
-        C ((p.val.1.choose u : F) * (p.val.2.choose v : F) * x ^ (p.val.1 - u)) * cz := by
-      simp only [map_mul, map_pow, map_natCast]
-      ring
-    exact hre ▸ (natDegree_C_mul_le _ _).trans hcz_deg
-  · calc (p.val.2 - v) * w.natDegree ≤ p.val.2 * r := Nat.mul_le_mul (Nat.sub_le _ _) hw
-      _ ≤ r * maxYDeg d D :=
-        mul_comm _ r ▸ Nat.mul_le_mul_right r (Finset.le_sup (f := Prod.snd) p.property)
+  have hp2 : p.val.2 - v ≤ maxYDeg d D :=
+    (Nat.sub_le _ _).trans (Finset.le_sup (f := Prod.snd) p.property)
+  nat_degree
+  nlinarith
 
 /-- Step 1 (Siegel interpolation in `F[Z][X][Y]`): zero-denominator multiplicity-`m` interpolant
 with explicit `Z`-degree bound `siegelZDeg n m d D r`. -/

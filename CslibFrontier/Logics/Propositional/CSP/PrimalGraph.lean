@@ -171,13 +171,13 @@ variable {Rel V D : Type*} [DecidableEq V]
 private def extendSubtree (S U : Finset V) (σ : ↑(S ∩ U) → D) (α : V → D) : V → D :=
   fun v => if hv : v ∈ S ∩ U then σ ⟨v, hv⟩ else α v
 
+open Classical in
 /-- Finite set of partial assignments on `S ∩ U` agreeing with `α` on `B` and satisfying every
 constraint of `F` whose scope lies inside `S`. -/
 noncomputable def subtreeSatSet [Finite D] (sem : Rel → List D → Bool)
-    (F : CSP Rel V) (U S B : Finset V) (α : V → D) : Finset (↑(S ∩ U) → D) := by
-  classical
+    (F : CSP Rel V) (U S B : Finset V) (α : V → D) : Finset (↑(S ∩ U) → D) :=
   letI := Fintype.ofFinite (↑(S ∩ U) → D)
-  exact Finset.univ.filter fun σ =>
+  Finset.univ.filter fun σ =>
     (∀ v : ↑(S ∩ U), v.val ∈ B → σ v = α v.val) ∧
       ∀ c ∈ F, c.scope.toFinset ⊆ S → c.eval sem (extendSubtree S U σ α) = true
 

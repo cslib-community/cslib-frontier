@@ -494,13 +494,19 @@ def negative_lrat_controls(
         ppath = workdir / f"ctrl_{checks}.lrat"
         cpath.write_bytes(cnf_bytes)
         ppath.write_bytes(lrat_bytes)
-        proc = subprocess.run(
-            [str(lrat_check_bin), str(cpath), str(ppath)],
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            check=False,
-        )
+        try:
+            proc = subprocess.run(
+                [str(lrat_check_bin), str(cpath), str(ppath)],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=timeout,
+                check=False,
+            )
+        except subprocess.TimeoutExpired:
+            failures.append(f"lrat_control/{label}: lrat_check timed out after {timeout}s")
+            return
         out = proc.stdout.strip()
         if proc.returncode != want_rc or not out.startswith(want_prefix):
             failures.append(
@@ -572,18 +578,24 @@ def negative_lrat_controls(
     # Standalone text/binary RAT, CaDiCaL binary, invalid-UTF-8 and CLI exit-code checks live in
     # `scripts/lrat_check_test.sh`; delegate to it rather than duplicating its fixtures.
     checks += 1
-    standalone = subprocess.run(
-        ["bash", str(ROOT / "scripts/lrat_check_test.sh"), str(lrat_check_bin.resolve())],
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-        check=False,
-    )
-    if standalone.returncode != 0:
-        failures.append(
-            f"lrat_control/lrat_check_test_sh: rc={standalone.returncode}: "
-            f"{standalone.stdout.strip()} {standalone.stderr.strip()}"
+    try:
+        standalone = subprocess.run(
+            ["bash", str(ROOT / "scripts/lrat_check_test.sh"), str(lrat_check_bin.resolve())],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+            check=False,
         )
+    except subprocess.TimeoutExpired:
+        failures.append(f"lrat_control/lrat_check_test_sh: timed out after {timeout}s")
+    else:
+        if standalone.returncode != 0:
+            failures.append(
+                f"lrat_control/lrat_check_test_sh: rc={standalone.returncode}: "
+                f"{standalone.stdout.strip()} {standalone.stderr.strip()}"
+            )
 
     return checks, failures
 
@@ -639,7 +651,13 @@ def run_suite(
             cmd = [str(cdcl_bin), *inst.cdcl_flags, str(cnf_path), str(lrat_path)]
             try:
                 proc = subprocess.run(
-                    cmd, capture_output=True, text=True, timeout=timeout, check=False
+                    cmd,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=timeout,
+                    check=False,
                 )
             except subprocess.TimeoutExpired:
                 report.failures.append(f"{inst.name}: cdcl timed out after {timeout}s")
@@ -686,13 +704,19 @@ def run_suite(
                 if not lrat_path.is_file():
                     report.failures.append(f"{inst.name}: cdcl did not write LRAT file")
                     continue
-                chk = subprocess.run(
-                    [str(lrat_check_bin), str(cnf_path), str(lrat_path)],
-                    capture_output=True,
-                    text=True,
-                    timeout=timeout,
-                    check=False,
-                )
+                try:
+                    chk = subprocess.run(
+                        [str(lrat_check_bin), str(cnf_path), str(lrat_path)],
+                        capture_output=True,
+                        text=True,
+                        encoding="utf-8",
+                        errors="replace",
+                        timeout=timeout,
+                        check=False,
+                    )
+                except subprocess.TimeoutExpired:
+                    report.failures.append(f"{inst.name}: lrat_check timed out after {timeout}s")
+                    continue
                 if chk.returncode != 0 or chk.stdout.strip() != "s VERIFIED UNSAT":
                     report.failures.append(
                         f"{inst.name}: lrat_check REJECTED cdcl proof "
@@ -701,7 +725,11 @@ def run_suite(
                     continue
                 if inst.name == "php_3_2":
                     php32_instance = inst
-                    php32_proof = lrat_path.read_text(encoding="utf-8")
+                    try:
+                        php32_proof = lrat_path.read_text(encoding="utf-8")
+                    except UnicodeDecodeError as exc:
+                        report.failures.append(f"{inst.name}: invalid UTF-8 in LRAT proof: {exc}")
+                        continue
                 report.unsat_lrat_verified += 1
                 fam_stats["unsat"] += 1
 

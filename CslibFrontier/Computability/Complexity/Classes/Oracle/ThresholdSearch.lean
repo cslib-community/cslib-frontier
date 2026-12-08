@@ -38,6 +38,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Threshold optimization by binary search and witness recovery
@@ -1655,23 +1656,16 @@ at most `2 * |encCNF φ| + 1` requests (and per-instance `φ.length.size + φ.nu
 theorem computableInPolyTimeWithOracleQueries_solveMaxSAT (A : Set (List Bool)) :
     ComputableInPolyTimeWithOracleQueries A (fun n => 2 * n + 1) (solveMaxSAT A)
       encCNF encMaxSATSolution := by
-  open ComputableInPolyTime in
   have hb_cert := isOraclePPTOn_bisectProgram (req := fun ψ m => encMaxSATQuery ⟨ψ, m⟩)
-    (encMaxSATQuery_mk_polyTime (encOracleThresholdQuery_inst_polyTime id')
-      (encOracleThresholdQuery_target_polyTime id')).encoding_comp (const 1)
-    (binary_add' (unary_to_binary.comp (SAT.computableInPolyTime_length id')) (const 1))
-  have hrec_pair : IsOraclePPTOn (encProd encCNF encNat) encMaxSATSolution
-      (fun p : CNF ℕ × ℕ => do
-        let bits ← OracleComp.interpret ProbOracleComp.query (recoverProgram ⟨p.1, p.2 - 1⟩)
-        pure (MaxSATSolution.mk (p.2 - 1) bits)) := by
-    simpa only [← bind_pure_comp] using
-      (isOraclePPTOn_recoverProgram.preprocess
-        (encMaxSATQuery_mk_polyTime (fst _ _) (binary_sub' (snd _ _) (const 1)))).map_with
-        (f := fun p bits => MaxSATSolution.mk (p.2 - 1) bits)
-        (encMaxSATSolution_mk_polyTime (binary_sub' ((snd _ _).comp (fst _ _)) (const 1)) (snd _ _))
-  refine ⟨solveMaxSATProgram, (hb_cert.bind_with (second := fun (ψ : CNF ℕ) (k : ℕ) => do
+    (by realize_ppt) (.const 1)
+    (ComputableInPolyTime.binary_add'
+      (ComputableInPolyTime.unary_to_binary.comp (SAT.computableInPolyTime_length .id')) (.const 1))
+  have hrec := isOraclePPTOn_recoverProgram
+  refine ⟨solveMaxSATProgram, (show IsOraclePPTOn encCNF encMaxSATSolution (fun ψ => do
+      let k ← OracleComp.interpret ProbOracleComp.query
+        (bisectProgram (fun ψ m => encMaxSATQuery ⟨ψ, m⟩) 1 (ψ.length + 1) ψ)
       let bits ← OracleComp.interpret ProbOracleComp.query (recoverProgram ⟨ψ, k - 1⟩)
-      pure (MaxSATSolution.mk (k - 1) bits)) hrec_pair).congr fun _ _ _ _ => ?_,
+      pure (MaxSATSolution.mk (k - 1) bits)) by realize_ppt).congr fun _ _ _ _ => ?_,
     fun φ => ⟨rfl, ?_⟩⟩
   · simp only [solveMaxSATProgram, OracleComp.interpret_bind, OracleComp.interpret_pure]
     rfl

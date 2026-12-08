@@ -13,6 +13,8 @@ public import Mathlib.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Probability.Azuma
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.Product
+import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
@@ -157,22 +159,12 @@ theorem DifferentiallyPrivate.tsum_toReal_mul_le
         _ = 1 := by simp [(M z).tsum_coe]
     have hne_top_y : (∑' r, M y r * g r) ≠ ⊤ :=
       ne_top_of_le_ne_top ENNReal.one_ne_top (hsum_le_one y)
-    have hrhs_ne_top : ENNReal.ofReal (Real.exp ε) * (∑' r, M y r * g r) + δ ≠ ⊤ :=
-      ENNReal.add_ne_top.mpr ⟨ENNReal.mul_ne_top ENNReal.ofReal_ne_top hne_top_y, hδ⟩
-    have hreal := ENNReal.toReal_mono hrhs_ne_top hdp
-    rw [ENNReal.toReal_add (ENNReal.mul_ne_top ENNReal.ofReal_ne_top hne_top_y) hδ,
-      ENNReal.toReal_mul, ENNReal.toReal_ofReal (Real.exp_pos ε).le] at hreal
-    have htoReal (z : D) :
-        (∑' r, M z r * g r).toReal = (∑' r, (M z r).toReal * f r) / B := by
-      rw [ENNReal.tsum_toReal_eq (fun r => ENNReal.mul_ne_top ((M z).apply_ne_top r)
-        ENNReal.ofReal_ne_top)]
-      rw [← tsum_div_const]
-      refine tsum_congr fun r => ?_
-      rw [ENNReal.toReal_mul, ENNReal.toReal_ofReal (div_nonneg (hf0 r) hB_pos.le),
-        mul_div_assoc]
-    rw [htoReal x, htoReal y] at hreal
-    have hmul := mul_le_mul_of_nonneg_right hreal hB_pos.le
-    rw [div_mul_cancel₀ _ hB_pos.ne', add_mul, mul_assoc, div_mul_cancel₀ _ hB_pos.ne'] at hmul
+    have hg_toReal (r : R) : (g r).toReal = f r / B :=
+      ENNReal.toReal_ofReal (div_nonneg (hf0 r) hB_pos.le)
+    ennreal_to_real at hdp
+    simp only [hg_toReal, ← mul_div_assoc, tsum_div_const] at hdp
+    have hmul := mul_le_mul_of_nonneg_right hdp hB_pos.le
+    rw [div_mul_cancel₀ _ hB_pos.ne', add_mul, div_mul_cancel₀ _ hB_pos.ne'] at hmul
     exact hmul
 
 /-- Signed bounded real expectation shift under `(ε, δ)`-differential privacy for symmetric
@@ -381,14 +373,8 @@ private theorem fingerprintingColPMF_snoc_sum (m : ℕ) (u : BitString m) :
     fingerprintingColPMF (m + 1) (Fin.snoc (α := fun _ => Bool) u false) +
         fingerprintingColPMF (m + 1) (Fin.snoc (α := fun _ => Bool) u true) =
       fingerprintingColPMF m u := by
-  have hne_f : fingerprintingColPMF (m + 1) (Fin.snoc (α := fun _ => Bool) u false) ≠ ⊤ :=
-    (fingerprintingColPMF (m + 1)).apply_ne_top _
-  have hne_t : fingerprintingColPMF (m + 1) (Fin.snoc (α := fun _ => Bool) u true) ≠ ⊤ :=
-    (fingerprintingColPMF (m + 1)).apply_ne_top _
-  have hne_u : fingerprintingColPMF m u ≠ ⊤ := (fingerprintingColPMF m).apply_ne_top u
-  rw [← ENNReal.toReal_eq_toReal_iff' (ENNReal.add_ne_top.mpr ⟨hne_f, hne_t⟩) hne_u,
-    ENNReal.toReal_add hne_f hne_t, fingerprintingColPMF_snoc_toReal_false,
-    fingerprintingColPMF_snoc_toReal_true]
+  ennreal_to_real
+  rw [fingerprintingColPMF_snoc_toReal_false, fingerprintingColPMF_snoc_toReal_true]
   have h2 : (m : ℝ) + 2 ≠ 0 := by positivity
   field_simp [h2]
   ring
@@ -576,16 +562,8 @@ private def swapLastTwo (n : ℕ) : Fin (n + 2) ≃ Fin (n + 2) :=
   Equiv.swap (Fin.last n).castSucc (Fin.last (n + 1))
 
 private theorem swapLastTwo_castSucc_castSucc {n : ℕ} (i : Fin n) :
-    swapLastTwo n i.castSucc.castSucc = i.castSucc.castSucc := by
-  have h1 : i.castSucc.castSucc ≠ (Fin.last n).castSucc := fun h => by
-    have := congrArg Fin.val h
-    simp only [Fin.val_castSucc, Fin.val_last] at this
-    omega
-  have h2 : i.castSucc.castSucc ≠ Fin.last (n + 1) := fun h => by
-    have := congrArg Fin.val h
-    simp only [Fin.val_castSucc, Fin.val_last] at this
-    omega
-  exact Equiv.swap_apply_of_ne_of_ne h1 h2
+    swapLastTwo n i.castSucc.castSucc = i.castSucc.castSucc :=
+  Equiv.swap_apply_of_ne_of_ne (by fin_index) (by fin_index)
 
 private theorem fingerprinting_col_lower_bound_two_extra {n : ℕ} (hn : 1 ≤ n) (g : BitString n → ℝ)
     {γ : ℝ} (hγ : ∀ x, |g x - (BitString.weight x : ℝ) / (n : ℝ)| ≤ γ) :
@@ -700,26 +678,12 @@ private def swapRowShadow (i : Fin n) : Fin (n + 2) ≃ Fin (n + 2) :=
   Equiv.swap i.castSucc.castSucc (Fin.last (n + 1))
 
 private theorem swapRowShadow_apply_ne {i r : Fin n} (hr : r ≠ i) :
-    swapRowShadow i r.castSucc.castSucc = r.castSucc.castSucc := by
-  have h1 : r.castSucc.castSucc ≠ i.castSucc.castSucc := fun h =>
-    hr (Fin.ext (by simpa using congrArg Fin.val h))
-  have h2 : r.castSucc.castSucc ≠ Fin.last (n + 1) := fun h => by
-    have := congrArg Fin.val h
-    simp only [Fin.val_castSucc, Fin.val_last] at this
-    omega
-  exact Equiv.swap_apply_of_ne_of_ne h1 h2
+    swapRowShadow i r.castSucc.castSucc = r.castSucc.castSucc :=
+  Equiv.swap_apply_of_ne_of_ne (by fin_index) (by fin_index)
 
 private theorem swapRowShadow_apply_fresh (i : Fin n) :
-    swapRowShadow i (Fin.last n).castSucc = (Fin.last n).castSucc := by
-  have h1 : (Fin.last n).castSucc ≠ i.castSucc.castSucc := fun h => by
-    have := congrArg Fin.val h
-    simp only [Fin.val_castSucc, Fin.val_last] at this
-    omega
-  have h2 : (Fin.last n).castSucc ≠ Fin.last (n + 1) := fun h => by
-    have := congrArg Fin.val h
-    simp only [Fin.val_castSucc, Fin.val_last] at this
-    omega
-  exact Equiv.swap_apply_of_ne_of_ne h1 h2
+    swapRowShadow i (Fin.last n).castSucc = (Fin.last n).castSucc :=
+  Equiv.swap_apply_of_ne_of_ne (by fin_index) (by fin_index)
 
 private def flipAllCols (i : Fin n) :
     (κ → BitString (n + 2)) ≃ (κ → BitString (n + 2)) where

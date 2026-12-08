@@ -10,7 +10,7 @@ module
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.PairStreamProg
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Split 2-Slice Pair Streams and Batched Split-Pair Sliding (`SplitPairProg`)
@@ -237,14 +237,7 @@ structure SplitPairCfg.Valid (cfg : SplitPairCfg) (w_mach n_tot frontier : ℕ) 
 private theorem valid_lo_stream_frontier {cfg : SplitPairCfg} {w n_tot frontier : ℕ}
     (hv : cfg.Valid w n_tot frontier) :
     cfg.baseLo + packedWords n_tot (cfg.qBitsLo + cfg.vBitsLo) cfg.w ≤ frontier := by
-  have hpw : packedWords n_tot (cfg.qBitsLo + cfg.vBitsLo) cfg.w ≤
-      packedWords n_tot (cfg.qBitsHi + cfg.vBitsHi) cfg.w := by
-    unfold packedWords
-    have hm := Nat.mul_le_mul_left n_tot hv.hsum
-    have hd := Nat.div_le_div_right (c := cfg.w)
-      (show n_tot * (cfg.qBitsLo + cfg.vBitsLo) + cfg.w - 1 ≤
-        n_tot * (cfg.qBitsHi + cfg.vBitsHi) + cfg.w - 1 by omega)
-    omega
+  have hpw := packedWords_mono (le_refl n_tot) hv.hsum (w := cfg.w)
   have := hv.hbase
   have := hv.hfr
   omega
@@ -288,13 +281,7 @@ private def slideUpStepProg : SplitPairCfg × ℕ → Memory.Prog ℕ
 
 private theorem memoryCost_slideUpStepProg_pos (x : SplitPairCfg × ℕ) (s : Memory.State) :
     1 ≤ memoryCost (slideUpStepProg x) s := by
-  rcases x with ⟨cfg, s_cur⟩
-  unfold slideUpStepProg
-  dsimp only
-  split_ifs <;>
-    simp only [pure_bind, Realization.memoryCost_bind', memoryCost_read,
-      memoryCost_readPairGenProg, memoryCost_writePairGenProg, memoryCost_pure] <;>
-    omega
+  prog_cost [slideUpStepProg, memoryCost_readPairGenProg, memoryCost_writePairGenProg]
 
 private def SlideUpStepPre (w : ℕ) : SplitPairCfg × ℕ → Memory.State → Prop
   | (cfg, s_cur), s => ∃ n_tot, s_cur ≤ n_tot ∧ cfg.Valid w n_tot s.frontier
@@ -443,13 +430,7 @@ private def slideDownStepProg : (SplitPairCfg × ℕ) × ℕ → Memory.Prog ℕ
 
 private theorem memoryCost_slideDownStepProg_pos (x : (SplitPairCfg × ℕ) × ℕ) (s : Memory.State) :
     1 ≤ memoryCost (slideDownStepProg x) s := by
-  rcases x with ⟨⟨cfg, n_tot⟩, s_cur⟩
-  unfold slideDownStepProg
-  dsimp only
-  split_ifs <;>
-    simp only [Realization.memoryCost_bind', memoryCost_read,
-      memoryCost_readPairGenProg, memoryCost_writePairGenProg, memoryCost_pure] <;>
-    omega
+  prog_cost [slideDownStepProg, memoryCost_readPairGenProg, memoryCost_writePairGenProg]
 
 private def SlideDownStepPre (w : ℕ) : (SplitPairCfg × ℕ) × ℕ → Memory.State → Prop
   | ((cfg, n_tot), _s_cur), s => cfg.Valid w n_tot s.frontier

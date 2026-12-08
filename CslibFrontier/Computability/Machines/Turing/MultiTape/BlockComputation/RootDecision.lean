@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.Encoding.NativeDecode
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.Encoding.WidthSpace
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.EncodedTree
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
+import CslibFrontier.Tactic.Space
 
 /-!
 # Header-only decisions for encoded block-tree roots
@@ -84,34 +84,31 @@ theorem classify_inSpace (e : Q ≃ Fin s) :
     ComputableInSpace (classify k e) encArgs (encSilentOption encBool)
       (fun a => (encArgs a).length) := by
   classical
-  have hb := fst encNat encBits
-  have hw := snd encNat encBits
-  have hlength := budget_comp_linear Encoding.NativeDecode.wordLength_inSpace hw
-  have hwidth := budget_comp_linear (Encoding.width_inSpace k s) hb
-  have hshape := budget_finite (encC := encBool)
-    (fun pair : Bool × Bool => pair.1 || !pair.2)
-    (budget_prod (budget_natIsZero hb) (budget_natEq hlength hwidth))
-  have htag := budget_comp_linear (bitsGetD false)
-    (budget_prod hw (budget_const (encB := encNat) 0))
+  have := budget_comp_linear Encoding.NativeDecode.wordLength_inSpace (snd encNat encBits)
+  have := Encoding.width_inSpace k s
   have hrank := budget_comp_linear Encoding.NativeDecode.readNat_inSpace
-    (budget_prod hw (budget_prod (budget_const (encB := encNat) 1)
-      (budget_const (encB := encNat) (s + 1).size)))
-  have hcontrol := budget_comp_linear (Encoding.NativeDecode.state_inSpace e) hrank
-  have hhalt := budget_finite (encC := encBool) (Option.isNone : Option Q → Bool) hcontrol
-  have hoffset := Encoding.NativeDecode.trackOffset_inSpace (k := k) (s := s)
-  have hfirst := budget_comp_linear (bitsGetD false) (budget_prod hw hoffset)
-  have hsecond := budget_comp_linear (bitsGetD false)
-    (budget_prod hw (budget_natSucc hoffset))
-  have haccept := budget_finite (encC := encBool)
-    (fun pair : Bool × Bool => pair.1 && !pair.2) (budget_prod hfirst hsecond)
-  have hsome := budget_comp_linear (encC := encSilentOption encBool)
-    (of_inO (ComputableInDegree.optionSome (enc₁ := encBool)).inO_one) haccept
-  have hnone :=
-    budget_const (Bs := fun a => (encArgs a).length) (encIn := encArgs) (encB :=
-      encSilentOption encBool)
-      none
-  refine (budget_ite hshape hnone
-    (budget_ite htag (budget_ite hhalt hsome hnone) hnone)).of_enc_eq fun ⟨b, word⟩ => ?_
+    (by space : ComputableInSpace (fun a : Args => (a.2, 1, (s + 1).size)) encArgs
+      (encProd encBits (encProd encNat encNat)) fun a => (encArgs a).length)
+  have := budget_comp_linear (Encoding.NativeDecode.state_inSpace e) hrank
+  have := Encoding.NativeDecode.trackOffset_inSpace (k := k) (s := s)
+  have hget {f : Args → ℕ}
+      (hf : ComputableInSpace f encArgs encNat fun a => (encArgs a).length) :=
+    budget_comp_linear (bitsGetD false) (budget_prod (snd encNat encBits) hf)
+  have := hget (f := fun _ => 0) (by space)
+  have := hget (f := fun a => Encoding.NativeDecode.trackOffset k s a.1) (by space)
+  have := hget (f := fun a => Encoding.NativeDecode.trackOffset k s a.1 + 1) (by space)
+  refine (by space : ComputableInSpace (fun a : Args =>
+      if a.1 = 0 then none
+      else if a.2.length = Encoding.width k s a.1 then
+        if a.2.getD 0 false then
+          if (Encoding.NativeDecode.state e
+              (Encoding.NativeDecode.readNat a.2 1 (s + 1).size)).isNone then
+            some (a.2.getD (Encoding.NativeDecode.trackOffset k s a.1) false &&
+              !a.2.getD (Encoding.NativeDecode.trackOffset k s a.1 + 1) false)
+          else none
+        else none
+      else none) encArgs (encSilentOption encBool) fun a => (encArgs a).length).of_enc_eq ?_
+  rintro ⟨b, word⟩
   have hhead : word.getD 0 false = word.headD false := by cases word <;> rfl
   rw [hhead]
   by_cases hzero : b = 0 <;> by_cases hlength : word.length = Encoding.width k s b <;>

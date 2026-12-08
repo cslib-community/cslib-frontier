@@ -128,9 +128,16 @@ def source_context(root: Path, env: dict, event: str) -> dict:
     if event == "push":
         require(env.get("GITHUB_REF") == "refs/heads/main", "Not a push to main")
     repository, sha = env.get("GITHUB_REPOSITORY", ""), env.get("GITHUB_SHA", "")
-    require(bool(re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository)),
-            "Invalid repository")
-    require(bool(re.fullmatch(r"[0-9a-f]{40}", sha)), "Invalid source SHA")
+    repo_parts = repository.split("/") if isinstance(repository, str) else []
+    require(
+        len(repo_parts) == 2
+        and all(
+            bool(re.fullmatch(r"[A-Za-z0-9_.-]+", part)) and part not in (".", "..")
+            for part in repo_parts
+        ),
+        "Invalid repository",
+    )
+    require(isinstance(sha, str) and bool(re.fullmatch(r"[0-9a-f]{40}", sha)), "Invalid source SHA")
     head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
     require(head == sha, "Checkout does not match event SHA")
     dirty = subprocess.check_output(
@@ -368,51 +375,49 @@ def open_gzip_tar_reader(archive: Path):
                     except zlib.error as exc:
                         raise tarfile.ReadError(str(exc)) from exc
         return
-    decompressor = subprocess.Popen(
-        [pigz, "-d", "-c", str(archive)],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        bufsize=4 * 1024 * 1024,
-        env={**os.environ, "PIGZ": "", "GZIP": ""},
-    )
-    aborted = False
-    try:
-        assert decompressor.stdout is not None
-        stream = _ForwardStream(decompressor.stdout)
-        with tarfile.TarFile(fileobj=stream, mode="r") as bundle:
-            yield bundle
-    except BaseException:
-        aborted = True
-        raise
-    finally:
-        if aborted:
-            if decompressor.stdout is not None:
-                decompressor.stdout.close()
-            if decompressor.poll() is None:
-                decompressor.terminate()
-                try:
-                    decompressor.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    decompressor.kill()
+    with tempfile.NamedTemporaryFile(prefix="handoff-pigz-stderr-") as stderr_file:
+        decompressor = subprocess.Popen(
+            [pigz, "-d", "-c", "--", str(archive)],
+            stdout=subprocess.PIPE,
+            stderr=stderr_file,
+            bufsize=4 * 1024 * 1024,
+            env={**os.environ, "PIGZ": "", "GZIP": ""},
+        )
+        aborted = False
+        try:
+            assert decompressor.stdout is not None
+            stream = _ForwardStream(decompressor.stdout)
+            with tarfile.TarFile(fileobj=stream, mode="r") as bundle:
+                yield bundle
+        except BaseException:
+            aborted = True
+            raise
+        finally:
+            if aborted:
+                if decompressor.stdout is not None:
+                    decompressor.stdout.close()
+                if decompressor.poll() is None:
+                    decompressor.terminate()
+                    try:
+                        decompressor.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        decompressor.kill()
+                        decompressor.wait()
+                else:
                     decompressor.wait()
             else:
-                decompressor.wait()
-            if decompressor.stderr is not None:
-                decompressor.stderr.close()
-        else:
-            # Drain any trailing tar zero-block padding so pigz verifies the full gzip CRC/trailer
-            # and exits 0 instead of receiving SIGPIPE.
-            if decompressor.stdout is not None:
-                while decompressor.stdout.read(1024 * 1024):
-                    pass
-                decompressor.stdout.close()
-            stderr_bytes = decompressor.stderr.read() if decompressor.stderr is not None else b""
-            if decompressor.stderr is not None:
-                decompressor.stderr.close()
-            status = decompressor.wait()
-            if status:
-                stderr = stderr_bytes.decode("utf-8", "replace").strip()
-                raise tarfile.ReadError(f"pigz decompression failed (exit {status}): {stderr}")
+                # Drain any trailing tar zero-block padding so pigz verifies the full gzip CRC/trailer
+                # and exits 0 instead of receiving SIGPIPE.
+                if decompressor.stdout is not None:
+                    while decompressor.stdout.read(1024 * 1024):
+                        pass
+                    decompressor.stdout.close()
+                status = decompressor.wait()
+                if status:
+                    stderr_file.seek(0)
+                    stderr_bytes = stderr_file.read(64 * 1024)
+                    stderr = stderr_bytes.decode("utf-8", "replace").strip()
+                    raise tarfile.ReadError(f"pigz decompression failed (exit {status}): {stderr}")
 
 
 def _scan_build_outputs(build: Path) -> tuple[list[tuple[str, str, os.stat_result]], int, int]:
@@ -1057,7 +1062,10 @@ def ranged_download(repository: str, run_id: int, name: str, destination: Path, 
     except (ranged_artifact.Unavailable, Rejected, subprocess.SubprocessError, OSError,
             ValueError, KeyError, TypeError) as error:
         for leftover in destination.iterdir():
-            leftover.unlink()
+            if not leftover.is_symlink() and leftover.is_dir():
+                shutil.rmtree(leftover)
+            else:
+                leftover.unlink()
         return str(error) or type(error).__name__
     print(f"Build handoff download: {size} bytes over parallel range requests")
     return None

@@ -13,35 +13,22 @@ public import CslibFrontier.Computability.Probabilistic.Parameter
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Computability.Interactive.Security.Repeat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
-import CslibFrontier.Crypto.Game.Statistical
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Foundations.Data.List.OfFnGetD
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Languages.Probabilistic.Repeat
-import CslibFrontier.Languages.Probabilistic.Traverse
 import CslibFrontier.Probability.Concentration
-import CslibFrontier.Probability.IID
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.Product.Reindex
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Certified search-to-decision reduction for prime-modulus LWE
@@ -251,127 +238,20 @@ noncomputable def reduceSearchToDecisionWord (κ n m q N width : ℕ)
 
 /-! ### Polynomial-time certificates -/
 
-open ComputableInPolyTime
-
+@[local fun_prop]
 private theorem poly_decodeZModRows :
     ComputableInPolyTime (fun p : ℕ × List Bool => decodeZModRows p.fst p.snd)
       (encProd encUnary encBits) (encList (encList encNat)) := by
-  unfold decodeZModRows
-  have hq : ComputableInPolyTime (fun p : ℕ × List Bool => p.fst)
-      (encProd encUnary encBits) encNat := unary_to_binary.comp (fst encUnary encBits)
-  have hrows : ComputableInPolyTime (fun p : ℕ × List Bool => frames p.snd)
-      (encProd encUnary encBits) (encList encBits) :=
-    computableInPolyTime_frames.comp (snd encUnary encBits)
-  refine mapWithInput hrows ?_
-  have hframes : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool => frames p.snd)
-      (encProd (encProd encUnary encBits) encBits) (encList encBits) :=
-    computableInPolyTime_frames.comp (snd _ _)
-  refine mapWithInput hframes ?_
-  have hw : ComputableInPolyTime (fun p : ((ℕ × List Bool) × List Bool) × List Bool =>
-      decodeIntBin p.snd)
-      (encProd (encProd (encProd encUnary encBits) encBits) encBits) encIntBin :=
-    computableInPolyTime_decodeIntBin.comp (snd _ _)
-  have hq' : ComputableInPolyTime (fun p : ((ℕ × List Bool) × List Bool) × List Bool =>
-      p.fst.fst.fst)
-      (encProd (encProd (encProd encUnary encBits) encBits) encBits) encNat :=
-    hq.comp ((fst _ _).comp (fst _ _))
-  exact intBin_emodNat' hw hq'
+  realize_ppt [decodeZModRows]
 
+@[local fun_prop]
 private theorem poly_encodeNatRows :
-    ComputableInPolyTime encodeNatRows (encList (encList encNat)) encBits := by
-  unfold encodeNatRows
-  have hmap : ComputableInPolyTime (fun rows : List (List ℕ) => rows.map (List.map Int.ofNat))
-      (encList (encList encNat)) (encList (encList encIntBin)) := by
-    refine mapWithInput (id' (encIn := encList (encList encNat))) ?_
-    exact mapWithInput (snd _ _) (intBin_natCast.comp (snd _ _))
-  exact (of_eq (encIn := encList (encList encIntBin)) (encOut := encBits) fun _ => rfl).comp hmap
-
-private theorem poly_unflattenRows :
-    ComputableInPolyTime (fun p : (ℕ × ℕ) × List ℕ => unflattenRows p.fst.fst p.fst.snd p.snd)
-      (encProd (encProd encUnary encUnary) (encList encNat)) (encList (encList encNat)) := by
-  unfold unflattenRows
-  let encIn := encProd (encProd encUnary encUnary) (encList encNat)
-  refine mapWithInput (unary_range' ((fst (encProd encUnary encUnary) (encList encNat)).fst')) ?_
-  have hcols : ComputableInPolyTime (fun q : ((ℕ × ℕ) × List ℕ) × ℕ => q.fst.fst.snd)
-      (encProd encIn encUnary) encUnary := (fst encIn encUnary).fst'.snd'
-  have hi : ComputableInPolyTime (fun q : ((ℕ × ℕ) × List ℕ) × ℕ => q.snd)
-      (encProd encIn encUnary) encUnary := snd encIn encUnary
-  have hflat : ComputableInPolyTime (fun q : ((ℕ × ℕ) × List ℕ) × ℕ => q.fst.snd)
-      (encProd encIn encUnary) (encList encNat) := (fst encIn encUnary).snd'
-  exact listTakeWithInput (listDropWithInput hflat (unary_mul' hi hcols)) hcols
-
-private theorem poly_shiftRerandomizeRow :
-    ComputableInPolyTime
-      (fun q : (((((ℕ × ℕ) × ℕ) × (ℕ × ℕ)) × List (List ℕ)) × (List ℕ × List ℕ)) × ℕ =>
-        ((q.fst.fst.snd.getD q.snd []).getD 0 0 +
-            ((List.range q.fst.fst.fst.fst.fst.fst).map fun c =>
-              (q.fst.fst.snd.getD q.snd []).getD (c + 1) 0 * q.fst.snd.fst.getD c 0).sum +
-            (q.fst.fst.fst.snd.snd + q.fst.snd.fst.getD q.fst.fst.fst.snd.fst 0) *
-              q.fst.snd.snd.getD q.snd 0) % q.fst.fst.fst.fst.snd ::
-          (List.range q.fst.fst.fst.fst.fst.fst).map fun c =>
-            if c == q.fst.fst.fst.snd.fst then
-              ((q.fst.fst.snd.getD q.snd []).getD (c + 1) 0 + q.fst.snd.snd.getD q.snd 0) %
-                q.fst.fst.fst.fst.snd
-            else (q.fst.fst.snd.getD q.snd []).getD (c + 1) 0 % q.fst.fst.fst.fst.snd)
-      (encProd (encProd (encProd (encProd (encProd encUnary encUnary) encUnary)
-        (encProd encUnary encUnary)) (encList (encList encNat)))
-        (encProd (encList encNat) (encList encNat)) |> fun encP => encProd encP encUnary)
-      (encList encNat) := by
-  let encP := encProd (encProd (encProd (encProd (encProd encUnary encUnary) encUnary)
-    (encProd encUnary encUnary)) (encList (encList encNat)))
-    (encProd (encList encNat) (encList encNat))
-  let encQ := encProd encP encUnary
-  have hP : ComputableInPolyTime (fun q : _ × ℕ => q.fst) encQ encP := fst _ _
-  have hn : ComputableInPolyTime (fun q => q.fst.fst.fst.fst.fst.fst) encQ encUnary :=
-    (fst _ _).fst'.fst'.fst'.fst'.comp hP
-  have hq : ComputableInPolyTime (fun q => q.fst.fst.fst.fst.snd) encQ encNat :=
-    (unary_to_binary.comp (fst _ _).fst'.fst'.snd').comp hP
-  have hj : ComputableInPolyTime (fun q => q.fst.fst.fst.snd.fst) encQ encUnary :=
-    (fst _ _).fst'.snd'.fst'.comp hP
-  have hg : ComputableInPolyTime (fun q => q.fst.fst.fst.snd.snd) encQ encNat :=
-    (unary_to_binary.comp (fst _ _).fst'.snd'.snd').comp hP
-  have hrow : ComputableInPolyTime (fun q => q.fst.fst.snd.getD q.snd []) encQ (encList encNat) :=
-    listGetDWithInput ((fst _ _).snd'.comp hP) (snd _ _) []
-  have hdotList : ComputableInPolyTime (fun q =>
-      (List.range q.fst.fst.fst.fst.fst.fst).map fun c =>
-        (q.fst.fst.snd.getD q.snd []).getD (c + 1) 0 * q.fst.snd.fst.getD c 0)
-      encQ (encList encNat) := by
-    refine mapWithInput (unary_range' hn) ?_
-    have hc : ComputableInPolyTime (fun w : _ × ℕ => w.snd) (encProd encQ encUnary) encUnary :=
-      snd _ _
-    exact binary_mul' (listGetDWithInput (hrow.comp (fst _ _)) (unary_add' hc (const 1)) 0)
-      (listGetDWithInput ((snd _ _).fst'.comp (hP.comp (fst _ _))) hc 0)
-  have hri := listGetDWithInput ((snd _ _).snd'.comp hP) (snd encP encUnary) 0
-  have hsj := listGetDWithInput ((snd _ _).fst'.comp hP) hj 0
-  have hb' := binary_mod' (binary_add' (binary_add' (listGetDWithInput hrow (const 0) 0)
-    (binary_sum.comp hdotList)) (binary_mul' (binary_add' hg hsj) hri)) hq
-  have ha' : ComputableInPolyTime (fun q =>
-      (List.range q.fst.fst.fst.fst.fst.fst).map fun c =>
-        if c == q.fst.fst.fst.snd.fst then
-          ((q.fst.fst.snd.getD q.snd []).getD (c + 1) 0 + q.fst.snd.snd.getD q.snd 0) %
-            q.fst.fst.fst.fst.snd
-        else (q.fst.fst.snd.getD q.snd []).getD (c + 1) 0 % q.fst.fst.fst.fst.snd)
-      encQ (encList encNat) := by
-    refine mapWithInput (unary_range' hn) ?_
-    have hc : ComputableInPolyTime (fun w : _ × ℕ => w.snd) (encProd encQ encUnary) encUnary :=
-      snd _ _
-    have hrc := listGetDWithInput (hrow.comp (fst encQ encUnary)) (unary_add' hc (const 1)) 0
-    exact (beq hc (hj.comp (fst encQ encUnary))).ite'
-      (binary_mod' (binary_add' hrc (hri.comp (fst encQ encUnary))) (hq.comp (fst encQ encUnary)))
-      (binary_mod' hrc (hq.comp (fst encQ encUnary)))
-  exact (cons encNat).comp (hb'.prod ha')
-
-private theorem poly_shiftRerandomizeRows :
-    ComputableInPolyTime
-      (fun p : ((((ℕ × ℕ) × ℕ) × (ℕ × ℕ)) × List (List ℕ)) × (List ℕ × List ℕ) =>
-        shiftRerandomizeRows p.fst.fst.fst.fst.fst p.fst.fst.fst.fst.snd p.fst.fst.fst.snd
-          p.fst.fst.snd.fst p.fst.fst.snd.snd
-          p.fst.snd p.snd.fst p.snd.snd)
-      (encProd (encProd (encProd (encProd (encProd encUnary encUnary) encUnary)
-        (encProd encUnary encUnary)) (encList (encList encNat)))
-        (encProd (encList encNat) (encList encNat)))
-      (encList (encList encNat)) :=
-  mapWithInput (unary_range' (fst _ _).fst'.fst'.fst'.snd') poly_shiftRerandomizeRow
+    ComputableInPolyTime encodeNatRows (encList (encList encNat)) encBits :=
+  (by
+    have _ : ComputableInPolyTime Int.ofNat encNat encIntBin := ComputableInPolyTime.intBin_natCast
+    realize_ppt : ComputableInPolyTime
+      (fun rows : List (List ℕ) => rows.map (List.map Int.ofNat))
+      (encList (encList encNat)) (encList (encList encIntBin))).encoding_comp
 
 private theorem foldl_argmax_le (counts : List ℕ) (cU q : ℕ) :
     ∀ (l : List ℕ) (init : ℕ), init ≤ q → (∀ g ∈ l, g ≤ q) →
@@ -384,6 +264,7 @@ private theorem foldl_argmax_le (counts : List ℕ) (cU q : ℕ) :
     · exact hl g (List.mem_cons_self ..)
     · exact hinit
 
+@[local fun_prop]
 private theorem poly_argmaxGuess :
     ComputableInPolyTime (fun p : (ℕ × ℕ) × List ℕ => argmaxGuess p.fst.fst p.fst.snd p.snd)
       (encProd (encProd encUnary encUnary) (encList encUnary)) encUnary := by
@@ -391,35 +272,12 @@ private theorem poly_argmaxGuess :
       (fun p : (ℕ × ℕ) × List ℕ => (List.range p.fst.fst).foldl (argmaxStep (p.snd, p.fst.snd)) 0)
       (encProd (encProd encUnary encUnary) (encList encUnary)) encUnary
   let encIn := encProd (encProd encUnary encUnary) (encList encUnary)
-  have hdist : ComputableInPolyTime (fun p : ℕ × ℕ => countDist p.fst p.snd)
-      (encProd encUnary encUnary) encUnary :=
-    ((unary_lt' (fst encUnary encUnary) (snd encUnary encUnary)).ite'
-      (unary_sub' (snd encUnary encUnary) (fst encUnary encUnary))
-      (unary_sub' (fst encUnary encUnary) (snd encUnary encUnary))).of_enc_eq fun p => by
-      by_cases h : p.fst < p.snd <;> simp [countDist, h]
-  have hstep : ComputableInPolyTime
-      (fun q : ((List ℕ × ℕ) × ℕ) × ℕ => argmaxStep q.fst.fst q.fst.snd q.snd)
-      (encProd (encProd (encProd (encList encUnary) encUnary) encUnary) encUnary) encUnary := by
-    let encS := encProd (encProd (encProd (encList encUnary) encUnary) encUnary) encUnary
-    have hcounts : ComputableInPolyTime (fun q : ((List ℕ × ℕ) × ℕ) × ℕ => q.fst.fst.fst)
-        encS (encList encUnary) := (fst _ _).fst'.fst'
-    have hcU : ComputableInPolyTime (fun q : ((List ℕ × ℕ) × ℕ) × ℕ => q.fst.fst.snd)
-        encS encUnary := (fst _ _).fst'.snd'
-    have hbest : ComputableInPolyTime (fun q : ((List ℕ × ℕ) × ℕ) × ℕ => q.fst.snd)
-        encS encUnary := (fst _ _).snd'
-    have hg : ComputableInPolyTime (fun q : ((List ℕ × ℕ) × ℕ) × ℕ => q.snd)
-        encS encUnary := snd _ _
-    have hd1 := hdist.comp ((listGetDWithInput hcounts hbest 0).prod hcU)
-    have hd2 := hdist.comp ((listGetDWithInput hcounts hg 0).prod hcU)
-    exact ((unary_lt' hd1 hd2).ite' hg hbest).of_enc_eq fun q => by
-      simp [argmaxStep]
-  refine foldlWith (encIn := encIn) (encA := encUnary) (encB := encUnary)
+  refine ComputableInPolyTime.foldlWith (encIn := encIn) (encA := encUnary) (encB := encUnary)
     (encL := encList encUnary) (encP := encProd (encList encUnary) encUnary)
     (par := fun p => (p.snd, p.fst.snd)) (list := fun p => List.range p.fst.fst)
-    (init := fun _ => 0)
-    (step := argmaxStep)
-    ((snd _ _).prod (fst _ _).snd') (unary_range' (fst _ _).fst') (const 0) hstep
-    PolyBounded.self fun p i _ => ?_
+    (init := fun _ => 0) (step := argmaxStep)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    (by realize_ppt [argmaxStep, countDist]) PolyBounded.self fun p i _ => ?_
   have hle : ((List.range p.fst.fst).take i).foldl (argmaxStep (p.snd, p.fst.snd)) 0 ≤ p.fst.fst :=
     foldl_argmax_le p.snd p.fst.snd p.fst.fst ((List.range p.fst.fst).take i) 0 (Nat.zero_le _)
       fun g hg => (List.mem_range.mp (List.mem_of_mem_take hg)).le
@@ -428,171 +286,6 @@ private theorem poly_argmaxGuess :
       ((length_le_encProd_left encUnary encUnary p.fst).trans
         (length_le_encProd_left (encProd encUnary encUnary) (encList encUnary) p))
   simpa only [encUnary_apply, List.length_replicate] using hle.trans hlen
-
-private theorem isPPTOn_uniformTrialWord {α : Type} {input : α ↪ List Bool}
-    {κ m n q width : α → ℕ} {adversary : ℕ → List Bool → ProbComp Bool}
-    (hκ : ComputableInPolyTime κ input encUnary)
-    (hm : ComputableInPolyTime m input encUnary)
-    (hn : ComputableInPolyTime n input encUnary)
-    (hq : ComputableInPolyTime q input encUnary)
-    (hwidth : ComputableInPolyTime width input encUnary)
-    (hadversary : IsPPT encBool adversary) :
-    IsPPTOn input encBool fun a =>
-      uniformTrialWord (κ a) (m a) (n a) (q a) (width a) adversary := by
-  unfold uniformTrialWord
-  have hsample : IsPPTOn input encNat fun a => ProbComp.sampleModNat (width a) (q a) :=
-    isPPTOn_sampleModNat hwidth (unary_to_binary.comp hq)
-  have hrep : IsPPTOn input (encList encNat) fun a =>
-      OracleComp.replicate (m a * (n a + 1)) (ProbComp.sampleModNat (width a) (q a)) :=
-    hsample.replicate (unary_mul' hm (unary_add' hn (const 1)))
-  have hword : ComputableInPolyTime
-      (fun p : α × List ℕ => encodeNatRows (unflattenRows (m p.fst) (n p.fst + 1) p.snd))
-      (encProd input (encList encNat)) encBits :=
-    poly_encodeNatRows.comp (poly_unflattenRows.comp
-      (((hm.comp (fst _ _)).prod (unary_add' (hn.comp (fst _ _)) (const 1))).prod (snd _ _)))
-  exact hrep.bind_with (hadversary.preprocess (hκ.comp (fst input (encList encNat))) hword)
-
-private theorem isPPTOn_coordTrialWord {α : Type} {input : α ↪ List Bool}
-    {κ n m q width j g : α → ℕ} {block : α → List (List ℕ)}
-    {adversary : ℕ → List Bool → ProbComp Bool}
-    (hκ : ComputableInPolyTime κ input encUnary)
-    (hn : ComputableInPolyTime n input encUnary)
-    (hm : ComputableInPolyTime m input encUnary)
-    (hq : ComputableInPolyTime q input encUnary)
-    (hwidth : ComputableInPolyTime width input encUnary)
-    (hj : ComputableInPolyTime j input encUnary)
-    (hg : ComputableInPolyTime g input encUnary)
-    (hblock : ComputableInPolyTime block input (encList (encList encNat)))
-    (hadversary : IsPPT encBool adversary) :
-    IsPPTOn input encBool fun a =>
-      coordTrialWord (κ a) (n a) (m a) (q a) (width a) adversary (block a) (j a) (g a) := by
-  unfold coordTrialWord
-  have hsample : IsPPTOn input encNat fun a => ProbComp.sampleModNat (width a) (q a) :=
-    isPPTOn_sampleModNat hwidth (unary_to_binary.comp hq)
-  have hs' : IsPPTOn input (encList encNat) fun a =>
-      OracleComp.replicate (n a) (ProbComp.sampleModNat (width a) (q a)) := hsample.replicate hn
-  have hr : IsPPTOn (encProd input (encList encNat)) (encList encNat) fun p =>
-      OracleComp.replicate (m p.fst) (ProbComp.sampleModNat (width p.fst) (q p.fst)) :=
-    (hsample.replicate hm).preprocess (fst input (encList encNat))
-  refine hs'.bind_with (hr.bind_with ?_)
-  let encA := encProd (encProd input (encList encNat)) (encList encNat)
-  have ha : ComputableInPolyTime (fun x : (α × List ℕ) × List ℕ => x.fst.fst) encA input :=
-    (fst _ _).fst'
-  have hsnd : ComputableInPolyTime (fun x : (α × List ℕ) × List ℕ => (x.fst.snd, x.snd))
-      encA (encProd (encList encNat) (encList encNat)) :=
-    ((fst _ _).snd').prod (snd _ _)
-  have hword : ComputableInPolyTime
-      (fun x : (α × List ℕ) × List ℕ =>
-        encodeNatRows (shiftRerandomizeRows (n x.fst.fst) (m x.fst.fst) (q x.fst.fst)
-          (j x.fst.fst) (g x.fst.fst)
-          (block x.fst.fst) x.fst.snd x.snd))
-      encA encBits :=
-    poly_encodeNatRows.comp (poly_shiftRerandomizeRows.comp
-      (((((hn.comp ha).prod (hm.comp ha)).prod (hq.comp ha)).prod
-        ((hj.comp ha).prod (hg.comp ha))).prod (hblock.comp ha) |>.prod hsnd))
-  exact hadversary.preprocess (hκ.comp ha) hword
-
-private theorem isPPTOn_coordCountWord {α : Type} {input : α ↪ List Bool}
-    {κ n m q N width : α → ℕ} {rows : α → List (List ℕ)}
-    {adversary : ℕ → List Bool → ProbComp Bool}
-    (hκ : ComputableInPolyTime κ input encUnary)
-    (hn : ComputableInPolyTime n input encUnary)
-    (hm : ComputableInPolyTime m input encUnary)
-    (hq : ComputableInPolyTime q input encUnary)
-    (hN : ComputableInPolyTime N input encUnary)
-    (hwidth : ComputableInPolyTime width input encUnary)
-    (hrows : ComputableInPolyTime rows input (encList (encList encNat)))
-    (hadversary : IsPPT encBool adversary) :
-    IsPPTOn (encProd (encProd (encProd input encUnary) encUnary) encUnary) encUnary fun p => do
-      let res ← (List.range (N p.fst.fst.fst)).mapM fun t =>
-        coordTrialWord (κ p.fst.fst.fst) (n p.fst.fst.fst) (m p.fst.fst.fst) (q p.fst.fst.fst)
-          (width p.fst.fst.fst) adversary
-          (((rows p.fst.fst.fst).drop
-            (((p.fst.snd * q p.fst.fst.fst + p.snd) * N p.fst.fst.fst + t) *
-              m p.fst.fst.fst)).take (m p.fst.fst.fst))
-          p.fst.snd p.snd
-      return res.count true := by
-  let encG := encProd (encProd (encProd input encUnary) encUnary) encUnary
-  let encT := encProd encG encUnary
-  have ha3 : ComputableInPolyTime (fun p : ((α × ℕ) × ℕ) × ℕ => p.fst.fst.fst) encG input :=
-    (fst _ _).fst'.fst'
-  have ha4 : ComputableInPolyTime (fun p : (((α × ℕ) × ℕ) × ℕ) × ℕ => p.fst.fst.fst.fst)
-      encT input := (fst _ _).fst'.fst'.fst'
-  have htrial : IsPPTOn encT encBool fun p =>
-      coordTrialWord (κ p.fst.fst.fst.fst) (n p.fst.fst.fst.fst) (m p.fst.fst.fst.fst)
-        (q p.fst.fst.fst.fst) (width p.fst.fst.fst.fst) adversary
-        (((rows p.fst.fst.fst.fst).drop
-          (((p.fst.fst.snd * q p.fst.fst.fst.fst + p.fst.snd) * N p.fst.fst.fst.fst + p.snd) *
-            m p.fst.fst.fst.fst)).take (m p.fst.fst.fst.fst))
-        p.fst.fst.snd p.fst.snd := by
-    have hj : ComputableInPolyTime (fun p : (((α × ℕ) × ℕ) × ℕ) × ℕ => p.fst.fst.snd)
-        encT encUnary := (fst _ _).fst'.snd'
-    have hg : ComputableInPolyTime (fun p : (((α × ℕ) × ℕ) × ℕ) × ℕ => p.fst.snd)
-        encT encUnary := (fst _ _).snd'
-    have ht : ComputableInPolyTime (fun p : (((α × ℕ) × ℕ) × ℕ) × ℕ => p.snd)
-        encT encUnary := snd _ _
-    have hidx := unary_mul' (unary_add' (unary_mul' (unary_add' (unary_mul' hj (hq.comp ha4))
-      hg) (hN.comp ha4)) ht) (hm.comp ha4)
-    exact isPPTOn_coordTrialWord (hκ.comp ha4) (hn.comp ha4) (hm.comp ha4) (hq.comp ha4)
-      (hwidth.comp ha4) hj hg (listTakeWithInput (listDropWithInput (hrows.comp ha4)
-        hidx) (hm.comp ha4)) hadversary
-  exact (IsPPTOn.mapMWith htrial (unary_range' (hN.comp ha3))).bind_with
-    (countWithInput (snd encG (encList encBool))
-      (const (encIn := encProd encG (encList encBool)) true)).isPPTOn
-
-private theorem isPPTOn_reduceSearchToDecisionRows {α : Type} {input : α ↪ List Bool}
-    {κ n m q N width : α → ℕ} {rows : α → List (List ℕ)}
-    {adversary : ℕ → List Bool → ProbComp Bool}
-    (hκ : ComputableInPolyTime κ input encUnary)
-    (hn : ComputableInPolyTime n input encUnary)
-    (hm : ComputableInPolyTime m input encUnary)
-    (hq : ComputableInPolyTime q input encUnary)
-    (hN : ComputableInPolyTime N input encUnary)
-    (hwidth : ComputableInPolyTime width input encUnary)
-    (hrows : ComputableInPolyTime rows input (encList (encList encNat)))
-    (hadversary : IsPPT encBool adversary) :
-    IsPPTOn input encBits fun a =>
-      reduceSearchToDecisionRows (κ a) (n a) (m a) (q a) (N a) (width a) adversary (rows a) := by
-  unfold reduceSearchToDecisionRows
-  have hcU : IsPPTOn input encUnary fun a =>
-      OracleComp.countTrue (N a) (uniformTrialWord (κ a) (m a) (n a) (q a) (width a) adversary) :=
-    (isPPTOn_uniformTrialWord hκ hm hn hq hwidth hadversary).countTrue hN
-  refine hcU.bind_with ?_
-  let encA := encProd input encUnary
-  let encJ := encProd encA encUnary
-  have ha1 : ComputableInPolyTime (fun p : α × ℕ => p.fst) encA input := fst input encUnary
-  have ha2 : ComputableInPolyTime (fun p : (α × ℕ) × ℕ => p.fst.fst) encJ input := (fst _ _).fst'
-  have hres := isPPTOn_coordCountWord hκ hn hm hq hN hwidth hrows hadversary
-  have hguess : IsPPTOn encJ encUnary fun p => do
-      let counts ← (List.range (q p.fst.fst)).mapM fun g => do
-        let res ← (List.range (N p.fst.fst)).mapM fun t =>
-          coordTrialWord (κ p.fst.fst) (n p.fst.fst) (m p.fst.fst) (q p.fst.fst) (width p.fst.fst)
-            adversary (((rows p.fst.fst).drop
-              (((p.snd * q p.fst.fst + g) * N p.fst.fst + t) * m p.fst.fst)).take (m p.fst.fst))
-            p.snd g
-        return res.count true
-      return argmaxGuess (q p.fst.fst) p.fst.snd counts :=
-    (IsPPTOn.mapMWith hres (unary_range' (hq.comp ha2))).bind_with
-      ((poly_argmaxGuess.comp (((hq.comp (ha2.comp (fst encJ (encList encUnary)))).prod
-        ((fst encJ (encList encUnary)).fst'.snd')).prod
-        (snd encJ (encList encUnary)))).isPPTOn.congr fun _ => rfl)
-  have hguesses : IsPPTOn encA (encList encUnary) fun p =>
-      (List.range (n p.fst)).mapM fun j => do
-        let counts ← (List.range (q p.fst)).mapM fun g => do
-          let res ← (List.range (N p.fst)).mapM fun t =>
-            coordTrialWord (κ p.fst) (n p.fst) (m p.fst) (q p.fst) (width p.fst)
-              adversary (((rows p.fst).drop
-                (((j * q p.fst + g) * N p.fst + t) * m p.fst)).take (m p.fst))
-              j g
-          return res.count true
-        return argmaxGuess (q p.fst) p.snd counts :=
-    IsPPTOn.mapMWith hguess (unary_range' (hn.comp ha1))
-  have hfinal : ComputableInPolyTime
-      (fun guesses : List ℕ => encList encIntBin (guesses.map Int.ofNat))
-      (encList encUnary) encBits :=
-    (of_eq (encIn := encList encIntBin) (encOut := encBits) fun _ => rfl).comp
-      (mapWithInput (id' (encIn := encList encUnary)) (intBin_natCast_unary.comp (snd _ _)))
-  exact hguesses.bind_with (hfinal.comp (snd encA (encList encUnary))).isPPTOn
 
 /-- Uniform strict PPT certificate for `reduceSearchToDecisionWord` over arbitrary unary
 polynomial-time parameter schedules. -/
@@ -609,9 +302,34 @@ theorem isPPTOn_reduceSearchToDecisionWord {α : Type} {input : α ↪ List Bool
     (hword : ComputableInPolyTime word input encBits)
     (hadversary : IsPPT encBool adversary) :
     IsPPTOn input encBits fun a =>
-      reduceSearchToDecisionWord (κ a) (n a) (m a) (q a) (N a) (width a) adversary (word a) :=
-  isPPTOn_reduceSearchToDecisionRows hκ hn hm hq hN hwidth
-    (poly_decodeZModRows.comp (hq.prod hword)) hadversary
+      reduceSearchToDecisionWord (κ a) (n a) (m a) (q a) (N a) (width a) adversary (word a) := by
+  have _ := ComputableInPolyTime.binary_sum
+  have _ : IsPPTOn input encNat fun a => ProbComp.sampleModNat (width a) (q a) :=
+    isPPTOn_sampleModNat hwidth (by realize_ppt)
+  have _ : ComputableInPolyTime
+      (fun guesses : List ℕ => encList encIntBin (guesses.map Int.ofNat))
+      (encList encUnary) encBits :=
+    (by
+      have _ : ComputableInPolyTime Int.ofNat encUnary encIntBin :=
+        ComputableInPolyTime.intBin_natCast_unary
+      realize_ppt : ComputableInPolyTime (fun guesses : List ℕ => guesses.map Int.ofNat)
+        (encList encUnary) (encList encIntBin)).encoding_comp
+  have _ : IsPPTOn (encProd input encUnary) (encList encUnary) fun p =>
+      (List.range (n p.1)).mapM fun j => do
+        let counts ← (List.range (q p.1)).mapM fun g => do
+          let res ← (List.range (N p.1)).mapM fun t =>
+            coordTrialWord (κ p.1) (n p.1) (m p.1) (q p.1) (width p.1) adversary
+              (((decodeZModRows (q p.1) (word p.1)).drop
+                (((j * q p.1 + g) * N p.1 + t) * m p.1)).take (m p.1)) j g
+          return res.count true
+        return argmaxGuess (q p.1) p.2 counts := by
+    refine IsPPTOn.mapMWith (element := encUnary) (output := encUnary) (by
+      refine (IsPPTOn.mapMWith (element := encUnary) (output := encUnary) (by
+        refine (IsPPTOn.mapMWith (element := encUnary) (output := encBool) (by
+          realize_ppt [coordTrialWord, shiftRerandomizeRows]) (by realize_ppt)).bind_with
+          (by realize_ppt)) (by realize_ppt)).bind_with (by realize_ppt)) (by realize_ppt)
+  realize_ppt [reduceSearchToDecisionWord, reduceSearchToDecisionRows, uniformTrialWord,
+    unflattenRows]
 
 /-- `reduceSearchToDecisionWord` is uniformly strict PPT whenever its dimension, modulus,
 repetition, and sampling-width schedules are computable in unary polynomial time and `adversary`
@@ -626,9 +344,8 @@ theorem isPPT_reduceSearchToDecisionWord {n m q N width : ℕ → ℕ}
     {adversary : Distinguisher} (hadversary : IsPPT encBool adversary) :
     IsPPT encBits fun κ word =>
       reduceSearchToDecisionWord κ (n κ) (m κ) (q κ) (N κ) (width κ) adversary word :=
-  isPPTOn_reduceSearchToDecisionWord (fst encUnary encBits) (hn.comp (fst _ _))
-    (hm.comp (fst _ _)) (hq.comp (fst _ _)) (hN.comp (fst _ _)) (hwidth.comp (fst _ _))
-    (snd encUnary encBits) hadversary
+  isPPTOn_reduceSearchToDecisionWord (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) hadversary
 
 /-! ### Statistical bridge to exact uniform residue sampling -/
 
@@ -1592,19 +1309,9 @@ private theorem not_primeSearchLWE_of_nonnegl_advantage (n m q : ℕ → ℕ)
   let N (κ : ℕ) : ℕ := (c * (κ + 1) ^ d) ^ 2 * (8 * (n κ * q κ + κ + 4))
   let width (κ : ℕ) : ℕ := q κ + N κ + (m κ * (n κ + 1) + n κ * q κ * (n κ + m κ)) + κ + 4
   let M (κ : ℕ) : ℕ := searchSamples (n κ) (q κ) (N κ) (m κ)
-  have hN : ComputableInPolyTime N encUnary encUnary := by
-    dsimp only [N]
-    have hcpoly := unary_mul' (const c) ((unary_pow d).comp (unary_add' id' (const 1)))
-    exact unary_mul' ((unary_pow 2).comp hcpoly)
-      (unary_mul' (const 8) (unary_add' (unary_add' (unary_mul' hn hq) id') (const 4)))
-  have hwidth : ComputableInPolyTime width encUnary encUnary := by
-    dsimp only [width]
-    have hA := unary_add' (unary_mul' hm (unary_add' hn (const 1)))
-      (unary_mul' (unary_mul' hn hq) (unary_add' hn hm))
-    exact unary_add' (unary_add' (unary_add' (unary_add' hq hN) hA) id') (const 4)
-  have hM : ComputableInPolyTime M encUnary encUnary := by
-    dsimp only [M, searchSamples]
-    exact unary_mul' (unary_mul' (unary_add' (unary_mul' hn hq) (const 1)) hN) hm
+  have hN : ComputableInPolyTime N encUnary encUnary := by realize_ppt [N]
+  have hwidth : ComputableInPolyTime width encUnary encUnary := by realize_ppt [width]
+  have hM : ComputableInPolyTime M encUnary encUnary := by realize_ppt [M, searchSamples]
   refine ⟨M, hM, fun hsearch => ?_⟩
   let red : ℕ → List Bool → ProbComp (List Bool) :=
     fun κ word => reduceSearchToDecisionWord κ (n κ) (m κ) (q κ) (N κ) (width κ) adversary word

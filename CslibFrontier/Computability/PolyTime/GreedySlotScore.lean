@@ -12,11 +12,7 @@ public import CslibFrontier.Computability.GenericRAM.Native.IndexFold
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
 public import CslibFrontier.Foundations.Combinatorics.GreedySchedules
 public import CslibFrontier.Foundations.Data.Nat.Radix
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFn
@@ -25,6 +21,7 @@ import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Greedy slot-score arithmetic and streaming candidate selection
@@ -235,9 +232,9 @@ binary `j`. -/
     ComputableInPolyTime (fun (((r, Q), j) : (ℕ × ℕ) × ℕ) => decodeLabelWord r Q j)
       (encProd (encProd encNat encUnary) encNat) (encList encNat) := by
   simp only [decodeLabelWord, Cslib.Radix.digit_eq_div_pow_mod]
-  refine ComputableInPolyTime.mapWithInput (encA := encUnary) (by fun_prop) ?_
+  refine ComputableInPolyTime.mapWithInput (encA := encUnary) (by polytime) ?_
   exact ComputableInPolyTime.binary_mod'
-    (ComputableInPolyTime.binary_div' (by fun_prop) (by fun_prop)) (by fun_prop)
+    (ComputableInPolyTime.binary_div' (by polytime) (by polytime)) (by polytime)
 
 @[fun_prop] theorem computableInPolyTime_decodeLabelWord' {α : Type} {input : α ↪ List Bool}
     {r Q j : α → ℕ} (hr : ComputableInPolyTime r input encNat)
@@ -589,6 +586,7 @@ theorem clearedJointScore_le_iff_normalizedPartialScore_le {E m n Q r : ℕ} (hr
 
 /-! ### Polynomial-time certificate for `clearedJointScore` -/
 
+@[local fun_prop]
 private theorem computableInPolyTime_clearedPartialCollision {α γ : Type} [DecidableEq α]
     {encA : α ↪ List Bool} {encIn : γ ↪ List Bool}
     {cardL i j : γ → ℕ} {assigned : γ → List (Option α)}
@@ -598,16 +596,13 @@ private theorem computableInPolyTime_clearedPartialCollision {α γ : Type} [Dec
     (hj : ComputableInPolyTime j encIn encNat) :
     ComputableInPolyTime
       (fun g => clearedPartialCollision (cardL g) (assigned g) (i g) (j g)) encIn encNat := by
-  have hgi := ComputableInPolyTime.listGetD_binary (encA := encSilentOption encA) none ha hi
-  have hgj := ComputableInPolyTime.listGetD_binary (encA := encSilentOption encA) none ha hj
-  have hboth := ComputableInPolyTime.bool_and'
-    (ComputableInPolyTime.optionIsSome hgi)
-    (ComputableInPolyTime.optionIsSome hgj)
-  have hinner :=
-    ComputableInPolyTime.ite_decide (ComputableInPolyTime.decide_eq' hgi hgj) hc (.const 0)
-  have hmatch := hboth.ite' hinner (.const 1)
-  refine (ComputableInPolyTime.ite_decide (ComputableInPolyTime.decide_eq' hi hj) hc
-    hmatch).of_enc_eq fun g => congrArg encNat ?_
+  have _ := ComputableInPolyTime.listGetD_binary (encA := encSilentOption encA) none ha hi
+  have _ := ComputableInPolyTime.listGetD_binary (encA := encSilentOption encA) none ha hj
+  refine (by polytime : ComputableInPolyTime (fun g =>
+    if i g = j g then cardL g
+    else if ((assigned g).getD (i g) none).isSome && ((assigned g).getD (j g) none).isSome then
+      if (assigned g).getD (i g) none = (assigned g).getD (j g) none then cardL g else 0
+    else 1) encIn encNat).of_enc_eq fun g => congrArg encNat ?_
   dsimp only [clearedPartialCollision]; by_cases hij : i g = j g
   · simp only [hij, ↓reduceIte]
   · simp only [hij, ↓reduceIte]
@@ -615,11 +610,12 @@ private theorem computableInPolyTime_clearedPartialCollision {α γ : Type} [Dec
       rcases (assigned g).getD (j g) none with _ | y <;>
       first | rfl | simp only [Option.isSome_some, Bool.and_self, ↓reduceIte, Option.some.injEq]
 
+@[local fun_prop]
 private theorem computableInPolyTime_binary_max1 {γ : Type} {encIn : γ ↪ List Bool} {x : γ → ℕ}
     (hx : ComputableInPolyTime x encIn encNat) :
     ComputableInPolyTime (fun g => max (x g) 1) encIn encNat := by
-  refine (ComputableInPolyTime.ite_decide (ComputableInPolyTime.decide_eq' hx (.const 0))
-    (.const 1) hx).of_enc_eq fun g => congrArg encNat ?_
+  refine (by polytime : ComputableInPolyTime
+    (fun g => if x g = 0 then 1 else x g) encIn encNat).of_enc_eq fun g => congrArg encNat ?_
   rcases Nat.eq_zero_or_pos (x g) with h0 | hpos
   · simp only [h0, ↓reduceIte]; omega
   · simp only [hpos.ne', ↓reduceIte]; omega
@@ -642,7 +638,7 @@ private theorem computableInPolyTime_coordProject :
       (fun q : List (Option (List ℕ)) × ℕ =>
         q.1.map fun o => o.elim none fun w => some (w.getD q.2 0))
       (encProd (encList (encSilentOption (encList encNat))) encUnary)
-      (encList (encSilentOption encNat)) := by fun_prop
+      (encList (encSilentOption encNat)) := by polytime
   exact h.of_enc_eq fun q => by
     congr 1; apply List.map_congr_left; intro o _; cases o <;> rfl
 
@@ -654,65 +650,63 @@ private theorem computableInPolyTime_coordProject :
             (List (Option (List ℕ)) × List (Option (List ℕ)))) =>
         clearedJointScore n Q r C edges varSched facSched)
       (encProd encScoreParams encPartialSchedules) encNat := by
-  unfold encScoreParams encPartialSchedules
-  let ePar := encProd (encProd encUnary encUnary)
-    (encProd (encProd encNat encNat) (encList (encProd encNat encNat)))
-  let eSched := encList (encSilentOption (encList encNat))
-  let eIn := encProd ePar (encProd eSched eSched)
-  have hp1 := ComputableInPolyTime.fst ePar (encProd eSched eSched)
-  have hp2 := ComputableInPolyTime.snd ePar (encProd eSched eSched)
-  have hn := hp1.fst'.fst'; have hQ := hp1.fst'.snd'
-  have hrBin := hp1.snd'.fst'.fst'; have hC := hp1.snd'.fst'.snd'
-  have hedges := hp1.snd'.snd'; have hvar := hp2.fst'; have hfac := hp2.snd'
-  have hK := ComputableInPolyTime.binary_pow' hrBin hQ
-  have hincCol : ComputableInPolyTime (fun p : _ × _ =>
+  let eIn := encProd encScoreParams encPartialSchedules
+  have hinc : ComputableInPolyTime (fun p : _ × _ =>
       clearedIncidenceCollisions (p.1.2.1.1 ^ p.1.1.2) p.1.2.2 p.2.1 p.2.2) eIn encNat := by
     unfold clearedIncidenceCollisions
-    let eEdge := encProd encNat encNat
-    have hq1 := ComputableInPolyTime.fst (encProd eIn eEdge) eEdge
-    have hq0 := hq1.fst'; have hq12 := hq1.snd'
-    have hq2 := ComputableInPolyTime.snd (encProd eIn eEdge) eEdge
-    refine ComputableInPolyTime.binary_sum.comp (ComputableInPolyTime.mapWithInput
-      hedges (ComputableInPolyTime.binary_sum.comp
-        (ComputableInPolyTime.mapWithInput (hedges.comp (ComputableInPolyTime.fst eIn eEdge)) ?_)))
-    exact ComputableInPolyTime.binary_mul'
-      (computableInPolyTime_clearedPartialCollision
-        (hK.comp hq0) (hvar.comp hq0) hq12.snd' hq2.snd')
-      (computableInPolyTime_clearedPartialCollision
-        (hK.comp hq0) (hfac.comp hq0) hq12.fst' hq2.fst')
-  have hgrpCol : ComputableInPolyTime (fun p : _ × _ =>
+    exact ComputableInPolyTime.binary_sum.comp (ComputableInPolyTime.mapWithInput
+      (by polytime [eIn, encScoreParams, encPartialSchedules])
+      (ComputableInPolyTime.binary_sum.comp (ComputableInPolyTime.mapWithInput
+        (by polytime [eIn, encScoreParams, encPartialSchedules])
+        (by polytime [eIn, encScoreParams, encPartialSchedules]))))
+  have hgrp : ComputableInPolyTime (fun p : _ × _ =>
       clearedGroupCollisions p.1.1.1 p.1.1.2 p.1.2.1.1 p.2.1) eIn encNat := by
     unfold clearedGroupCollisions
-    have hct := computableInPolyTime_coordProject.comp
-      ((hvar.comp (ComputableInPolyTime.fst eIn encUnary)).prod
-        (ComputableInPolyTime.snd eIn encUnary))
-    have hrange : ComputableInPolyTime List.range encUnary (encList encUnary) := by fun_prop
-    have hrangeN := hrange.comp hn; have hrangeQ := hrange.comp hQ
-    have hrStep1 := ComputableInPolyTime.fst (encProd eIn encUnary) encUnary
-    have hr1 := ComputableInPolyTime.fst (encProd (encProd eIn encUnary) encUnary) encUnary
-    have hr0 := hr1.fst'; have hr12 := hr1.snd'
-    have hr2 := ComputableInPolyTime.snd (encProd (encProd eIn encUnary) encUnary) encUnary
-    refine ComputableInPolyTime.binary_sum.comp (ComputableInPolyTime.mapWithInput hrangeQ ?_)
+    have _ : ComputableInPolyTime
+        (fun p : (((ℕ × ℕ) × (ℕ × ℕ) × List (ℕ × ℕ)) ×
+            (List (Option (List ℕ)) × List (Option (List ℕ)))) × ℕ =>
+          p.1.2.1.map (Option.map fun w => w.getD p.2 0))
+        (encProd eIn encUnary) (encList (encSilentOption encNat)) := by
+      refine computableInPolyTime_coordProject.comp'
+        (g := fun p : (((ℕ × ℕ) × (ℕ × ℕ) × List (ℕ × ℕ)) ×
+            (List (Option (List ℕ)) × List (Option (List ℕ)))) × ℕ => (p.1.2.1, p.2)) ?_
+      polytime [eIn, encPartialSchedules]
     refine ComputableInPolyTime.binary_sum.comp (ComputableInPolyTime.mapWithInput
-      (hrangeN.comp (ComputableInPolyTime.fst eIn encUnary)) (ComputableInPolyTime.binary_sum.comp
-        (ComputableInPolyTime.mapWithInput (hrangeN.comp hrStep1.fst') ?_)))
-    exact computableInPolyTime_clearedPartialCollision (hrBin.comp hr0.fst') (hct.comp hr0)
-      (ComputableInPolyTime.unary_to_binary.comp hr12)
-      (ComputableInPolyTime.unary_to_binary.comp hr2)
-  have heLen := ComputableInPolyTime.unary_to_binary.comp
-    ((ComputableInPolyTime.length_list (encProd encNat encNat)).comp hedges)
-  have hnBin := ComputableInPolyTime.unary_to_binary.comp hn
-  have hQBin := ComputableInPolyTime.unary_to_binary.comp hQ
-  have hK2 := hK.binary_pow' (.const 2); have he2 := heLen.binary_pow' (.const 2)
-  have hn2 := hnBin.binary_pow' (.const 2); have hqn := hQBin.binary_mul' hnBin
-  have hec := heLen.binary_mul' hC; have hincPot := hincCol.binary_sub' he2
-  have hgrpPot := hgrpCol.binary_sub' (hQBin.binary_mul' hn2)
+      (by polytime [eIn, encScoreParams])
+      (ComputableInPolyTime.binary_sum.comp (ComputableInPolyTime.mapWithInput
+        (by polytime [eIn, encScoreParams])
+        (ComputableInPolyTime.binary_sum.comp (ComputableInPolyTime.mapWithInput
+          (by polytime [eIn, encScoreParams]) ?_)))))
+    have _ : ComputableInPolyTime
+        (fun p : (((((ℕ × ℕ) × (ℕ × ℕ) × List (ℕ × ℕ)) ×
+            (List (Option (List ℕ)) × List (Option (List ℕ)))) × ℕ) × ℕ) × ℕ => p.1.2)
+        (encProd (encProd (encProd eIn encUnary) encUnary) encUnary) encNat :=
+      ComputableInPolyTime.unary_to_binary.comp (by polytime)
+    have _ : ComputableInPolyTime
+        (fun p : (((((ℕ × ℕ) × (ℕ × ℕ) × List (ℕ × ℕ)) ×
+            (List (Option (List ℕ)) × List (Option (List ℕ)))) × ℕ) × ℕ) × ℕ => p.2)
+        (encProd (encProd (encProd eIn encUnary) encUnary) encUnary) encNat :=
+      ComputableInPolyTime.unary_to_binary.comp (by polytime)
+    polytime [eIn, encScoreParams]
+  have heLen : ComputableInPolyTime (fun p : _ × _ => p.1.2.2.length) eIn encNat :=
+    ComputableInPolyTime.unary_to_binary.comp (by polytime [eIn, encScoreParams])
+  have hnBin : ComputableInPolyTime (fun p : _ × _ => p.1.1.1) eIn encNat :=
+    ComputableInPolyTime.unary_to_binary.comp (by polytime [eIn, encScoreParams])
+  have hQBin : ComputableInPolyTime (fun p : _ × _ => p.1.1.2) eIn encNat :=
+    ComputableInPolyTime.unary_to_binary.comp (by polytime [eIn, encScoreParams])
+  unfold eIn at hinc hgrp heLen hnBin hQBin
+  unfold encScoreParams encPartialSchedules at hinc hgrp heLen hnBin hQBin ⊢
+  change ComputableInPolyTime (fun p : ((ℕ × ℕ) × (ℕ × ℕ) × List (ℕ × ℕ)) ×
+      (List (Option (List ℕ)) × List (Option (List ℕ))) =>
+    clearedJointScore p.1.1.1 p.1.1.2 p.1.2.1.1 p.1.2.1.2 p.1.2.2 p.2.1 p.2.2) _ encNat
   unfold clearedJointScore clearedIncidencePotential clearedGroupPotential
-  exact ComputableInPolyTime.binary_add'
-    (.ite_decide (hec.decide_eq' (.const 0)) (.const 0)
-      (hincPot.binary_mul' (hrBin.binary_mul' (computableInPolyTime_binary_max1 hqn))))
-    (.ite_decide (hqn.decide_eq' (.const 0)) (.const 0)
-      (hgrpPot.binary_mul' (hK2.binary_mul' (computableInPolyTime_binary_max1 hec))))
+  refine ComputableInPolyTime.binary_add'
+    (ComputableInPolyTime.ite_decide
+      (ComputableInPolyTime.decide_eq' (by polytime) (.const (encOut := encNat) 0))
+      (.const 0) (by polytime))
+    (ComputableInPolyTime.ite_decide
+      (ComputableInPolyTime.decide_eq' (by polytime) (.const (encOut := encNat) 0))
+      (.const 0) (by polytime))
 
 /-! ### Section 3: Streaming `IndexFold` slot selector and rational minimizer bridges -/
 
@@ -1010,16 +1004,8 @@ private theorem computableInPolyTime_listSet {α : Type} (d : α) (encA : α ↪
         updateSlotSchedules slot val scheds)
       (encProd (encProd (encProd encBool encUnary) (encSilentOption (encList encNat)))
         encPartialSchedules) encPartialSchedules := by
-  unfold encPartialSchedules updateSlotSchedules
-  let eOpt := encSilentOption (encList encNat)
-  have hset := computableInPolyTime_listSet (none : Option (List ℕ)) eOpt
-  have hp1 := ComputableInPolyTime.fst (encProd (encProd encBool encUnary) eOpt)
-    (encProd (encList eOpt) (encList eOpt))
-  have hp2 := ComputableInPolyTime.snd (encProd (encProd encBool encUnary) eOpt)
-    (encProd (encList eOpt) (encList eOpt))
-  have hidxVal := hp1.fst'.snd'.prod hp1.snd'
-  exact hp1.fst'.fst'.ite' (hp2.fst'.prod (hset.comp (hidxVal.prod hp2.snd')))
-    ((hset.comp (hidxVal.prod hp2.fst')).prod hp2.snd')
+  have _ := computableInPolyTime_listSet (none : Option (List ℕ)) (encSilentOption (encList encNat))
+  polytime [updateSlotSchedules, encPartialSchedules]
 
 /-- `readSlotSchedule` is computable in polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_readSlotSchedule :
@@ -1027,7 +1013,7 @@ private theorem computableInPolyTime_listSet {α : Type} (d : α) (encA : α ↪
         readSlotSchedule p.1 p.2)
       (encProd (encProd encBool encUnary) encPartialSchedules)
         (encSilentOption (encList encNat)) := by
-  unfold readSlotSchedule encPartialSchedules; fun_prop
+  polytime [readSlotSchedule, encPartialSchedules]
 
 private theorem computableInPolyTime_updateBest {α : Type} {encIn : α ↪ List Bool}
     {bestOpt : α → Option (List ℕ × ℕ)} {candW : α → List ℕ} {candSc : α → ℕ}
@@ -1059,17 +1045,16 @@ private def extractBestSlotWord (st : ℕ × SlotSelectAcc) : List ℕ :=
 
 private theorem computableInPolyTime_streamSlotCount :
     ComputableInPolyTime streamSlotCount encStreamSlotIn encNat := by
-  unfold streamSlotCount encStreamSlotIn encScoreParams
-  exact ComputableInPolyTime.binary_pow' (by fun_prop) (by fun_prop)
+  polytime [streamSlotCount, encStreamSlotIn, encScoreParams]
 
 private theorem computableInPolyTime_streamSlotInit :
     ComputableInPolyTime streamSlotInit encStreamSlotIn encSlotSelectAcc := by
-  unfold streamSlotInit encStreamSlotIn encSlotSelectAcc; fun_prop
+  polytime [streamSlotInit, encStreamSlotIn, encSlotSelectAcc]
 
 private theorem computableInPolyTime_extractBestSlotWord :
     ComputableInPolyTime extractBestSlotWord
       (encProd encNat encSlotSelectAcc) (encList encNat) := by
-  unfold extractBestSlotWord encSlotSelectAcc encScoreParams; fun_prop
+  polytime [extractBestSlotWord, encSlotSelectAcc, encScoreParams]
 
 /-- Uniform native machine certificate for single-slot candidate streaming `streamBestSlotLabel`. -/
 noncomputable def streamBestSlotCertificate :

@@ -146,7 +146,7 @@ LAB_CATALOG = (
 
 _API_LINK_RE = re.compile(r'apiLink\(\s*"(CslibFrontier/[A-Za-z0-9_/]+)"\s*,\s*"([^"]*)"')
 _RULE_DECL_RE = re.compile(
-    r'\btheorem:\s*"([^"]+)"\s*,\s*\n\s*module:\s*"(CslibFrontier/[A-Za-z0-9_/]+)"'
+    r'\btheorem:\s*"([^"]+)"\s*,[^\S\n]*\n\s*module:\s*"(CslibFrontier/[A-Za-z0-9_/]+)"'
 )
 _MOD_FIELD_RE = re.compile(r'\bmodule:\s*"(CslibFrontier/[A-Za-z0-9_/]+)"')
 _IMPORT_RE = re.compile(r'import\s+(CslibFrontier\.[A-Za-z0-9_.]+)')
@@ -246,10 +246,11 @@ def git_head_info(repo: Path) -> tuple[str, int]:
             ["git", "-C", str(repo), "log", "-1", "--format=%H %ct"],
             text=True,
             stderr=subprocess.DEVNULL,
+            timeout=30,
         ).strip()
         sha, ts = out.split()
         return sha, int(ts)
-    except Exception:
+    except (OSError, subprocess.SubprocessError, ValueError):
         return "main", 0
 
 

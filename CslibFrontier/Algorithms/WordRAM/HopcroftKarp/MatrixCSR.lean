@@ -108,10 +108,10 @@ private theorem exec_buildCSRCol {w m r q e bE : ℕ} (G : Fin m × Fin r → Bo
     refine ⟨by rw [hrr]; omega, ?_⟩
     cases hG : G (u, ⟨v idx, hlt⟩) <;>
       simp only [hG, Bool.false_eq_true, ↓reduceIte, List.append_nil] at hcur hpre
-    · wram_exec [buildCSRColBody, hqv, hone, hzero, hcur]
+    · wram_exec * [buildCSRColBody, hqv, hcur]
       wram_simp [hpre]
       exact ⟨by omega, by omega, hrEv, hH, hfr⟩
-    · wram_exec [buildCSRColBody, hqv, hone, hbE, hrEv, hcur]
+    · wram_exec * [buildCSRColBody, hqv, hrEv, hcur]
       wram_simp [hpre]
       refine ⟨by omega, by omega, by simp; omega, ?_, fun a ha => by wram_simp; exact hfr a ha⟩
       simpa [Nat.add_assoc] using hH.append_one (v idx)
@@ -141,7 +141,7 @@ theorem exec_buildCSRCode {w m r matBase bOff : ℕ} (G : Fin m × Fin r → Boo
   let edges (k : ℕ) : List ℕ :=
     ((List.finRange m).take k).flatMap fun u => (sInst.adj u).map Fin.val
   refine WP.exists_execWithin ?_
-  wram_exec [buildCSRCode, hbOff, hrm, h1]
+  wram_exec * [buildCSRCode]
   wram_fold (fun rest y => y.regs qHead + rest.length = m ∧
       y.regs qTail = matBase + y.regs qHead * r ∧ y.regs rE = sInst.offset (y.regs qHead) ∧
       Block.HoldsList bOff ((List.range (y.regs qHead)).map sInst.offset) y.mem ∧
@@ -160,13 +160,13 @@ theorem exec_buildCSRCode {w m r matBase bOff : ℕ} (G : Fin m × Fin r → Boo
       rw [← Nat.succ_mul]; exact Nat.mul_le_mul_right _ hlt
     have hoff_le := sInst.offset_le_numEdges (v qHead)
     refine ⟨by rw [hrm]; omega, ?_⟩
-    wram_exec [buildCSRRowBody, hbOff, hrE']
+    wram_exec * [buildCSRRowBody, hrE']
     have hrowMat (c : Fin r) : mem (matBase + v qHead * r + c) =
         if G (⟨v qHead, hlt⟩, c) then 1 else 0 := by
       rw [hfr _ (by have := c.isLt; omega), Nat.add_assoc]; exact hmat ⟨v qHead, hlt⟩ c
     wram_call (exec_buildCSRCol (bE := bOff + m + 1) G ⟨v qHead, hlt⟩ _ ..)
       framed [h0, h1, hrr] with v₁ m₁ ⟨hq₁, hrE₁, hH₁, hfr₁⟩
-    wram_exec [h1]
+    wram_exec *
     wram_simp
     simp only [Data.write_mem, Data.set_mem, Data.havoc_mem] at hfr₁
     have hlen : (edges (v qHead)).length = sInst.offset (v qHead) := sInst.length_take_flatEdges _
@@ -191,7 +191,7 @@ theorem exec_buildCSRCode {w m r matBase bOff : ℕ} (G : Fin m × Fin r → Boo
   case post =>
     rintro v mem ⟨hk, -, hrE', hoff, hed, hfr⟩
     rw [hk] at hrE' hoff hed
-    wram_exec [hbOff, hrm, hrE']
+    wram_exec * [hrE']
     have hsm : sInst.m = m := rfl
     have hsr : sInst.r = r := rfl
     have hoffm : sInst.offset m = sInst.numEdges := sInst.offset_m
@@ -240,13 +240,13 @@ theorem exec_matrixSetupCode {w m r : ℕ} (isSquare : Bool) (hsq : isSquare = t
   | true =>
     obtain rfl := hsq rfl
     simp only [matrixSetupCode, ↓reduceIte] at hmat hfit ⊢
-    wram_exec [hm]
+    wram_exec * [hm]
     wram_call (exec_buildCSRCode (matBase := 2) (bOff := 2 + m * m) G _ ..) framed
       with v y ⟨hb, hc⟩
     exact ⟨le_rfl, hb, hc⟩
   | false =>
     simp only [matrixSetupCode, Bool.false_eq_true, ↓reduceIte] at hmat hfit ⊢
-    wram_exec [hm, hr rfl]
+    wram_exec * [hm, hr rfl]
     wram_call (exec_buildCSRCode (matBase := 3) (bOff := 3 + m * r) G _ ..) framed
       with v y ⟨hb, hc⟩
     exact ⟨le_rfl, hb, hc⟩
