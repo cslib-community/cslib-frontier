@@ -25,6 +25,7 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 import CslibFrontier.Foundations.Data.List.RowMajor
+import CslibFrontier.Foundations.Data.Nat.Clog
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
@@ -350,13 +351,6 @@ private theorem shiftSigned_sum_three_iff {M : ℕ} {a b c : ℤ}
 private theorem chanSlabSize_pos (t : ℕ) : 1 ≤ chanSlabSize t :=
   le_max_left 1 _
 
-private theorem factorial_le_pow_self : ∀ n : ℕ, n.factorial ≤ n ^ n
-  | 0 => by simp
-  | n + 1 => by
-    rw [Nat.factorial_succ, pow_succ']
-    exact Nat.mul_le_mul_left (n + 1)
-      ((factorial_le_pow_self n).trans (Nat.pow_le_pow_left (Nat.le_succ n) n))
-
 private theorem chanSlabSize_work_le {t : ℕ} (hd2 : 2 ≤ chanSlabSize t) :
     let d := chanSlabSize t; let L := Nat.clog 2 (2 * t)
     d.factorial * (L + 2) ^ d * 2 ^ d ≤ t + 2 := by
@@ -400,7 +394,7 @@ private theorem chanSlabSize_work_le {t : ℕ} (hd2 : 2 ≤ chanSlabSize t) :
   calc d.factorial * (L + 2) ^ d * 2 ^ d
       ≤ d ^ d * (L + 2) ^ d * 2 ^ d := by
         gcongr
-        exact factorial_le_pow_self d
+        exact Nat.factorial_le_pow d
     _ ≤ (2 ^ (ll + 1)) ^ d * (2 ^ (ll + 2)) ^ d * 2 ^ d := by gcongr
     _ = 2 ^ ((ll + 1) * d) * 2 ^ ((ll + 2) * d) * 2 ^ (1 * d) := by
         rw [← pow_mul, ← pow_mul, Nat.one_mul]
@@ -410,16 +404,6 @@ private theorem chanSlabSize_work_le {t : ℕ} (hd2 : 2 ≤ chanSlabSize t) :
         ring
     _ ≤ 2 ^ b := Nat.pow_le_pow_right (by decide) hmul_exp
     _ ≤ t + 2 := Nat.pow_log_le_self 2 (by omega)
-private theorem clog_half_le {sz : ℕ} (hsz : 2 ≤ sz) :
-    Nat.clog 2 (sz / 2) ≤ Nat.clog 2 sz - 1 ∧
-      Nat.clog 2 (sz - sz / 2) ≤ Nat.clog 2 sz - 1 := by
-  set k := Nat.clog 2 sz; have hk1 : 1 ≤ k := Nat.clog_pos Nat.one_lt_two (by omega)
-  have hsz_le : sz ≤ 2 ^ k := Nat.le_pow_clog Nat.one_lt_two sz
-  have hpow : 2 ^ k = 2 * 2 ^ (k - 1) := by
-    conv_lhs => rw [show k = (k - 1) + 1 by omega, pow_succ, Nat.mul_comm]
-  constructor
-  · exact Nat.clog_le_of_le_pow (by omega)
-  · exact Nat.clog_le_of_le_pow (by omega)
 
 /-! ### Fisher–Yates Factorial Decoding Bijection -/
 
@@ -4755,7 +4739,6 @@ private theorem domDfsStep_half_pot_le {I : ZeroTriangleInstance} {b0 ds : ℕ} 
   set mid := (f.l + f.r) / 2
   set Brec := 90 * (Nat.log 2 (2 * I.t) + 1) + 150
   set Cbs := 40 * (Nat.log 2 ds + 1) + 70
-  have hclog_half := clog_half_le (by omega : 2 ≤ f.r - f.l)
   have hhalf (a b : ℕ) (P : List ℕ) (hc : Nat.clog 2 (b - a) ≤ Nat.clog 2 (f.r - f.l) - 1) :
       ((if a + 1 < b then [(⟨f.c, a, b, P⟩ : DomFrame)] else []).map
         (domFramePot I b0 ds π)).sum ≤
@@ -4768,10 +4751,14 @@ private theorem domDfsStep_half_pot_le {I : ZeroTriangleInstance} {b0 ds : ℕ} 
       dsimp only [Brec, Cbs] at hmul ⊢
       omega
     · simp
-  have hL_pot := hhalf f.l mid L
-    (by rw [show mid - f.l = (f.r - f.l) / 2 by omega]; exact hclog_half.1)
-  have hR_pot := hhalf mid f.r R
-    (by rw [show f.r - mid = (f.r - f.l) - (f.r - f.l) / 2 by omega]; exact hclog_half.2)
+  have hL_pot := hhalf f.l mid L (by
+    have := Nat.clog_add_one_le_of_le_div (b := 2) (n := f.r - f.l) (by decide) (by omega)
+      (by omega : mid - f.l ≤ (f.r - f.l + 2 - 1) / 2)
+    omega)
+  have hR_pot := hhalf mid f.r R (by
+    have := Nat.clog_add_one_le_of_le_div (b := 2) (n := f.r - f.l) (by decide) (by omega)
+      (by omega : f.r - mid ≤ (f.r - f.l + 2 - 1) / 2)
+    omega)
   have hsum_eq : Brec * (mid - f.l) * domPot (ds - 1 - f.c) (Nat.clog 2 (f.r - f.l) - 1) +
       Brec * (f.r - mid) * domPot (ds - 1 - f.c) (Nat.clog 2 (f.r - f.l) - 1) =
       Brec * (f.r - f.l) * domPot (ds - 1 - f.c) (Nat.clog 2 (f.r - f.l) - 1) := by

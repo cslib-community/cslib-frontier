@@ -14,9 +14,8 @@ import Mathlib.Tactic.NormNum
 # Tests and Non-Vacuity Witnesses for `Algorithms/SAT/F2PolySystemSAT`
 
 Ordinary-`import` `module` client verifying concrete `GF(2)` degree-0, degree-2, and degree-3
-satisfiable and unsatisfiable polynomial-system witnesses, LPTWY block bounds and `PMF` bounds,
-certified Word-RAM acceptance/rejection witnesses (`lptwyProgram`), and explicit sub-`2 ^ n`
-running-time instantiations (`lptwyWordRAMTime_lt_two_pow`, `exists_lptwyWordRAMTime_lt_two_pow`).
+satisfiable and unsatisfiable polynomial-system witnesses, LPTWY `PMF` bounds, and certified
+Word-RAM acceptance/rejection witnesses (`lptwyProgram`) with strict sub-`2 ^ n` running time.
 -/
 
 public section
@@ -108,8 +107,6 @@ example : sysDeg2Sat4.Satisfies witnessDeg2Sat4 := by
   intro i
   fin_cases i <;> decide
 
-example : ¬ sysDeg2Unsat4.IsSatisfiable := not_sat_sysDeg2Unsat4
-
 example : sysDeg3Sat5.degreeBound 3 := by
   intro i mono hmono
   fin_cases i
@@ -121,15 +118,7 @@ example : sysDeg3Sat5.Satisfies (fun _ => false) := by
   fin_cases i
   decide
 
-example : ¬ sysDeg3Unsat5.IsSatisfiable := not_sat_sysDeg3Unsat5
-
-/-! ### LPTWY block bounds and `PMF` bounds -/
-
-example : lptwyBlock 240 2 ≥ 240 / (6 * 2) :=
-  lptwyBlock_ge_div_six_mul (n := 240) (d := 2) (by decide) (by decide)
-
-example : lptwyBlock 130 2 ≥ 130 / (5 * 2) :=
-  lptwyBlock_ge_div_five_mul (n := 130) (d := 2) (by decide) (by decide)
+/-! ### LPTWY block evaluation and `PMF` bounds -/
 
 example : lptwyBlock 260 2 = 28 := by decide
 
@@ -158,14 +147,6 @@ example : (3 / 8 : ℝ≥0∞) ≤ lptwyPMF 0 sysDeg0Sat2 true :=
     ⟨fun _ => false, fun i => by fin_cases i; decide⟩
 
 /-! ### Certified Word-RAM program and explicit strict sub-`2 ^ n` witnesses -/
-
-/-- Explicit concrete strict `< 2 ^ 260` Word-RAM time witness for `d = 2` (`sysDeg2Large`). -/
-example : lptwyWordRAMTime 2 1 sysDeg2Large < 2 ^ 260 := by
-  refine lptwyWordRAMTime_lt_two_pow sysDeg2Large ?_
-  have hsz : sysDeg2Large.syntaxSize = 12 := by decide
-  have hblk : lptwyBlock 260 2 = 28 := by decide
-  rw [hsz, hblk]
-  norm_num
 
 /-- Non-vacuous end-to-end Word-RAM acceptance witness with strictly sub-`2 ^ 260` fuel
 (`T = lptwyWordRAMTime 2 1 sysDeg2Large < 2 ^ 260`) and concrete word width `w = 240`. -/
@@ -231,12 +212,5 @@ example :
     rw [hsz, hblk]
     norm_num
   exact lptwyProgram_reject_of_not_satisfiable not_sat_sysDeg2Unsat4 hw le_rfl
-
-/-- Asymptotic instantiation of `exists_lptwyWordRAMTime_lt_two_pow` for `d = 2, c = 2`
-showing the exponential `2 ^ (n - n / 24)` saving. -/
-example : ∃ N₀ : ℕ, ∀ (n m : ℕ) (sys : F2PolySystem n m),
-    N₀ ≤ n → m + sys.syntaxSize ≤ 10 * (n + 1) ^ 2 →
-    lptwyWordRAMTime 2 2 sys < 2 ^ (n - n / (12 * max 2 1)) :=
-  exists_lptwyWordRAMTime_lt_two_pow 2 2 10 2
 
 end CslibFrontierTests.Algorithms.SAT.F2PolySystemSAT

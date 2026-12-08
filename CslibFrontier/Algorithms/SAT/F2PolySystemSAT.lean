@@ -17,18 +17,18 @@ import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.ListOutput
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
-import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 import CslibFrontier.Foundations.BooleanAnalysis.Mobius
 import CslibFrontier.Foundations.BooleanAnalysis.SubsetZeta
-import CslibFrontier.Foundations.BooleanAnalysis.ZModTwoDegree
 import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Foundations.Data.Finset.OrderedFilter
 import CslibFrontier.Foundations.Data.Nat.Choose.Sum
 import CslibFrontier.Foundations.Data.Nat.Subexponential
 import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.WramOmega
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
@@ -94,8 +94,10 @@ Scope note: this module formalizes the `GF(2)` case of [LokshtanovPaturiTamakiWi
   `Cslib.Algorithms.SAT.lptwyBlock_ge_div_five_mul`: asymptotic linear lower bounds on
   `lptwyBlock n d`.
 * `Cslib.Algorithms.SAT.lptwyPMF_false_of_not_satisfiable`,
-  `Cslib.Algorithms.SAT.lptwyPMF_true_ge_of_satisfiable`: zero false positives and `≥ 3 / 8`
-  single-round detection probability.
+  `Cslib.Algorithms.SAT.lptwyPMF_true_ge_of_satisfiable`,
+  `Cslib.Algorithms.SAT.lptwyAmplifiedPMF_false_of_not_satisfiable`,
+  `Cslib.Algorithms.SAT.lptwyAmplifiedPMF_true_ge_of_satisfiable`: zero false positives and
+  `≥ 3 / 8` single-round (and `≥ 1 - (5 / 8) ^ k` amplified) detection probability.
 * `Cslib.Algorithms.SAT.lptwyWordRAMTime_lt_two_pow`,
   `Cslib.Algorithms.SAT.exists_lptwyWordRAMTime_lt_two_pow`: explicit and asymptotic exponential
   `2 ^ (n - n / (12 * max d 1))` Word-RAM running-time upper bounds.
@@ -1477,7 +1479,7 @@ noncomputable def lptwyAmplifiedPMF {n m : ℕ} (k d : ℕ)
 
 /-- **Zero false positives under `k`-fold amplification:** unsatisfiable systems are rejected with
 probability `1`. -/
-private theorem lptwyAmplifiedPMF_false_of_not_satisfiable {n m d : ℕ} (k : ℕ)
+theorem lptwyAmplifiedPMF_false_of_not_satisfiable {n m d : ℕ} (k : ℕ)
     {sys : F2PolySystem n m} (hunsat : ¬ sys.IsSatisfiable) :
     lptwyAmplifiedPMF k d sys = PMF.pure false := by
   have hconst : (fun ωs : Fin k → LptwyRoundRand (lptwyBlock n d) m =>
@@ -1541,7 +1543,7 @@ private theorem lptwyAmplifiedPMF_false_le_of_satisfiable {n m d : ℕ} (k : ℕ
   exact ennreal_div_le_div_of_mul_le (pow_ne_zero k Fintype.card_ne_zero) (by positivity) hpow_bad
 
 /-- Acceptance probability of `k`-fold amplified LPTWY is at least `1 - (5 / 8) ^ k`. -/
-private theorem lptwyAmplifiedPMF_true_ge_of_satisfiable {n m d : ℕ} (k : ℕ)
+theorem lptwyAmplifiedPMF_true_ge_of_satisfiable {n m d : ℕ} (k : ℕ)
     {sys : F2PolySystem n m} (hdeg : sys.degreeBound d) (hsat : sys.IsSatisfiable) :
     1 - (5 / 8 : ℝ≥0∞) ^ k ≤ lptwyAmplifiedPMF k d sys true := by
   have hsum : lptwyAmplifiedPMF k d sys true + lptwyAmplifiedPMF k d sys false = 1 := by
@@ -1589,45 +1591,6 @@ private theorem zmod2_val_mul_eq_and (a b : ZMod 2) : (a * b).val = a.val &&& b.
 
 private theorem zmod2_val_le_one (a : ZMod 2) : a.val ≤ 1 := by
   rcases ZMod.eq_zero_or_one a with rfl | rfl <;> decide
-
-private theorem testBit_block_lo {i q j : ℕ} (hj : j < 2 ^ i) :
-    (2 ^ i * (2 * q) + j).testBit i = false := by
-  rw [Nat.testBit_two_pow_mul_add _ hj]
-  simp only [lt_irrefl, ↓reduceIte, Nat.sub_self, Nat.testBit_zero]
-  have hmod : (2 * q) % 2 = 0 := by omega
-  rw [hmod]
-  decide
-
-private theorem testBit_block_hi {i q j : ℕ} (hj : j < 2 ^ i) :
-    (2 ^ i * (2 * q + 1) + j).testBit i = true := by
-  rw [Nat.testBit_two_pow_mul_add _ hj]
-  simp only [lt_irrefl, ↓reduceIte, Nat.sub_self, Nat.testBit_zero]
-  have hmod : (2 * q + 1) % 2 = 1 := by omega
-  rw [hmod]
-  decide
-
-private theorem block_hi_xor_two_pow {i q j : ℕ} (hj : j < 2 ^ i) :
-    (2 ^ i * (2 * q + 1) + j) ^^^ 2 ^ i = 2 ^ i * (2 * q) + j := by
-  refine Nat.eq_of_testBit_eq fun r => ?_
-  rw [Nat.testBit_xor, Nat.testBit_two_pow,
-    Nat.testBit_two_pow_mul_add _ hj, Nat.testBit_two_pow_mul_add _ hj]
-  by_cases hlt : r < i
-  · have hne : i ≠ r := by omega
-    simp only [hlt, ↓reduceIte, decide_eq_false hne, Bool.xor_false]
-  · by_cases heq : r = i
-    · subst heq
-      simp only [lt_irrefl, ↓reduceIte, Nat.sub_self, Nat.testBit_zero, decide_true]
-      have h1 : (2 * q + 1) % 2 = 1 := by omega
-      have h0 : (2 * q) % 2 = 0 := by omega
-      rw [h1, h0]
-      decide
-    · have hne : i ≠ r := by omega
-      have hsucc : r - i = (r - i - 1) + 1 := by omega
-      simp only [hlt, ↓reduceIte, decide_eq_false hne, Bool.xor_false]
-      rw [hsucc, Nat.testBit_succ, Nat.testBit_succ]
-      have hd1 : (2 * q + 1) / 2 = q := by omega
-      have hd0 : (2 * q) / 2 = q := by omega
-      rw [hd1, hd0]
 
 private theorem zmod2_yates_pass_getElem {k : ℕ} (i : Fin k) (t : Vector (ZMod 2) (2 ^ k))
     (idx : ℕ) (hidx : idx < 2 ^ k) :
@@ -1750,16 +1713,17 @@ private theorem f2FmtInnerBody_spec {r w k i base q j : ℕ}
   have hmul_comm : 2 * q * 2 ^ i = 2 ^ i * (2 * q) := by ring
   have hlo_lt : loIdx < 2 ^ k := by omega
   have hhi_lt : hiIdx < 2 ^ k := by omega
-  have hhi_bit : hiIdx.testBit i = true := hhi_eq ▸ testBit_block_hi hjlt
+  have hhi_bit : hiIdx.testBit i = true :=
+    hhi_eq ▸ by simpa using (Yates.testBit_even_odd_block (q := q) hjlt i).2
   have hlo_mem : y.mem (base + loIdx) = (t[loIdx]).val :=
-    hmlo loIdx hlo_lt (testBit_block_lo hjlt)
+    hmlo loIdx hlo_lt (by simpa using (Yates.testBit_even_odd_block (q := q) hjlt i).1)
   have hhi_mem : y.mem (base + hiIdx) = (t[hiIdx]).val := by
     rw [hmhi hiIdx hhi_lt hhi_bit, ite_eq_right (by omega)]
   have hxor_val : (t[hiIdx]).val ^^^ (t[loIdx]).val =
       ((Yates.pass (1 : ℕ) ⟨i, hi⟩ t)[hiIdx]).val := by
     rw [← zmod2_val_add_eq_xor, zmod2_yates_pass_getElem ⟨i, hi⟩ t hiIdx hhi_lt,
       ite_eq_left hhi_bit]
-    have hxor_idx : hiIdx ^^^ 2 ^ i = loIdx := hhi_eq ▸ block_hi_xor_two_pow hjlt
+    have hxor_idx : hiIdx ^^^ 2 ^ i = loIdx := hhi_eq ▸ Yates.xor_two_pow_of_block hjlt
     congr 1
     simp only [hxor_idx]
   have hxor_fit : Fits w ((t[hiIdx]).val ^^^ (t[loIdx]).val) :=
@@ -1858,7 +1822,9 @@ private theorem f2FmtInner_spec {r w k i base q : ℕ}
     have hiff : idx < 2 ^ i * (2 * q) ↔ idx < 2 ^ i * (2 * q + 1) + 0 := by
       have hexp : 2 ^ i * (2 * q + 1) = 2 ^ i * (2 * q) + 2 ^ i := by ring
       refine ⟨fun h => by omega, fun h => by_contra fun hge => ?_⟩
-      have hbf := testBit_block_lo (i := i) (q := q) (j := idx - 2 ^ i * (2 * q)) (by omega)
+      have hbf : (2 ^ i * (2 * q) + (idx - 2 ^ i * (2 * q))).testBit i = false := by
+        simpa using (Yates.testBit_even_odd_block (i := i) (q := q)
+          (j := idx - 2 ^ i * (2 * q)) (by omega) i).1
       rw [show 2 ^ i * (2 * q) + (idx - 2 ^ i * (2 * q)) = idx by omega, hbit] at hbf
       exact Bool.false_ne_true hbf.symm
     simp only [hiff]
@@ -2693,13 +2659,6 @@ private theorem bit_of_splitJoin {n₁ n₂ n xMask yMask : ℕ} (hsplit : n₁ 
     have hmod := Nat.mod_two_eq_zero_or_one (yMask / 2 ^ (v.val - n₁))
     rcases hmod with hm | hm <;> simp [hm]
 
-private theorem fin_filter_lt_succ {m k : ℕ} (hk : k < m) :
-    (Finset.univ.filter fun i : Fin m => i.val < k + 1) =
-      insert ⟨k, hk⟩ (Finset.univ.filter fun i : Fin m => i.val < k) := by
-  ext i
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert, Fin.ext_iff]
-  omega
-
 private theorem notMem_fin_filter_lt {m k : ℕ} (hk : k < m) :
     (⟨k, hk⟩ : Fin m) ∉ Finset.univ.filter fun i : Fin m => i.val < k := by
   simp only [Finset.mem_filter, Finset.mem_univ, true_and]
@@ -3261,7 +3220,8 @@ private theorem evalFRColLoop_spec {w m p₀ vBase : ℕ}
         · wram_simp
           rw [← zmod2_val_mul_eq_and, ← zmod2_val_add_eq_xor]
           dsimp only [partDot]
-          rw [fin_filter_lt_succ hklt, Finset.sum_insert (notMem_fin_filter_lt hklt), add_comm]
+          rw [Finset.filter_fin_lt_succ hklt, Finset.sum_insert (notMem_fin_filter_lt hklt),
+            add_comm]
         · simp only [Data.set_regs, Function.update_apply]
           split_ifs <;> first | (subst_vars; exact absurd hi (by decide)) | exact hsregs i hi)
       (by rw [hlCnt]; exact Nat.zero_le _) hP0
@@ -3381,7 +3341,8 @@ private theorem evalFRCode_spec {w n m d reps : ℕ} (sys : F2PolySystem n m)
           ring
         · rw [hs2f]
           dsimp only [partProd]
-          rw [fin_filter_lt_succ hklt, Finset.prod_insert (notMem_fin_filter_lt hklt), mul_comm])
+          rw [Finset.filter_fin_lt_succ hklt, Finset.prod_insert (notMem_fin_filter_lt hklt),
+            mul_comm])
       (Nat.zero_le _)
       ⟨rfl, by
         wram_simp
@@ -3850,7 +3811,8 @@ private theorem fillTblYLoop_spec {w n m d reps xMask : ℕ}
           fun i hi => (hs'_regs i hi).trans (hsregs i hi)⟩, hs'_y⟩
         rw [hs'_s]
         dsimp only [partSum]
-        rw [fin_filter_lt_succ hklt, Finset.sum_insert (notMem_fin_filter_lt hklt), add_comm])
+        rw [Finset.filter_fin_lt_succ hklt, Finset.sum_insert (notMem_fin_filter_lt hklt),
+          add_comm])
       (by rw [hy0]; exact Nat.zero_le _)
       (by
         rw [hy0]
