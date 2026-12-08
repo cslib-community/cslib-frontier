@@ -40,6 +40,7 @@ from __future__ import annotations
 import argparse
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -50,21 +51,70 @@ sys.path.insert(0, str(ROOT / "scripts"))
 BIB = "references.bib"
 # Git's defaults, pinned so that local configuration cannot change which conflicts are reported.
 MERGE_CONFIG = ("merge.renames=true", "merge.directoryRenames=conflict", "merge.renormalize=false")
+OID_RE = re.compile(r"[0-9a-f]{40}")
 
 
 class Refusal(Exception):
     """The entry merge cannot decide; a person must resolve the conflict."""
 
 
+def _check_bib_matches(text: str, matches: list[re.Match[str]], rel: str = BIB) -> list[str]:
+    """Check that BibTeX keys are unique and sorted case-insensitively in O(n) time."""
+    errors: list[str] = []
+    entries: list[tuple[str, str, int]] = []
+    line = 1
+    prev = 0
+    for m in matches:
+        pos = m.start()
+        line += text.count("\n", prev, pos)
+        prev = pos
+        key = m.group(1)
+        entries.append((key, key.casefold(), line))
+    seen: dict[str, int] = {}
+    for key, folded, lineno in entries:
+        if folded in seen:
+            errors.append(f"{rel}:{lineno}: duplicate key `{key}` (first at line {seen[folded]})")
+        seen.setdefault(folded, lineno)
+    for (before, folded_before, _), (key, folded, lineno) in zip(entries, entries[1:]):
+        if folded < folded_before:
+            errors.append(f"{rel}:{lineno}: entry `{key}` comes after `{before}`; keep entries "
+                          "sorted by key")
+    return errors
+
+
+def _entry_start(text: str, pos: int, floor: int) -> int:
+    """Start offset of the entry at `pos`, including immediately preceding `% ...` comment lines."""
+    start = pos
+    while start > floor:
+        line_end = start - 1
+        if text[line_end] != "\n":
+            break
+        prev_nl = text.rfind("\n", floor, line_end)
+        line_start = floor if prev_nl == -1 else prev_nl + 1
+        if text[line_start:line_end].lstrip(" \t").startswith("%"):
+            start = line_start
+        else:
+            break
+    return start
+
+
 def split_entries(text: str, side: str) -> tuple[str, dict[str, str]]:
     """The text before the first entry and each entry block by folded key, for a sorted file."""
-    from check_hygiene import BIB_KEY_RE, check_bibliography
+    from check_hygiene import BIB_KEY_RE
 
-    errors = check_bibliography(text, rel=f"{BIB} ({side})")
+    matches = list(BIB_KEY_RE.finditer(text))
+    errors = _check_bib_matches(text, matches, rel=f"{BIB} ({side})")
     if errors:
         raise Refusal("; ".join(errors))
-    starts = [m.start() for m in BIB_KEY_RE.finditer(text)] + [len(text)]
-    keys = [m.group(1).casefold() for m in BIB_KEY_RE.finditer(text)]
+    if not matches:
+        return text, {}
+    starts: list[int] = []
+    floor = 0
+    for m in matches:
+        starts.append(_entry_start(text, m.start(), floor))
+        floor = m.end()
+    starts.append(len(text))
+    keys = [m.group(1).casefold() for m in matches]
     blocks = {key: text[a:b].rstrip() for key, a, b in zip(keys, starts, starts[1:])}
     return text[:starts[0]], blocks
 
@@ -80,7 +130,7 @@ def pick(label: str, base: str | None, ours: str | None, theirs: str | None) -> 
 
 def merge_bib(base: str, ours: str, theirs: str) -> str:
     """Merge three versions of a sorted bibliography, or raise `Refusal`."""
-    from check_hygiene import check_bibliography
+    from check_hygiene import BIB_KEY_RE
 
     (base_pre, base_blocks) = split_entries(base, "base")
     (ours_pre, ours_blocks) = split_entries(ours, "ours")
@@ -93,7 +143,7 @@ def merge_bib(base: str, ours: str, theirs: str) -> str:
         if block is not None:
             merged.append(block)
     text = preamble + "\n\n".join(merged) + ("\n" if merged else "")
-    errors = check_bibliography(text)
+    errors = _check_bib_matches(text, list(BIB_KEY_RE.finditer(text)))
     if errors:  # Unreachable for sorted inputs; kept as a guard on the output.
         raise Refusal("; ".join(errors))
     return text
@@ -121,7 +171,7 @@ def driver(base_path: str, ours_path: str, theirs_path: str) -> int:
     except Exception as err:  # noqa: BLE001 - every failure falls back to a text merge
         print(f"resolve_bib_conflict: {err}; falling back to a text merge", file=sys.stderr)
     status = subprocess.run(["git", "merge-file", "-L", "ours", "-L", "base", "-L", "theirs",
-                             ours_path, base_path, theirs_path]).returncode
+                             "--", ours_path, base_path, theirs_path]).returncode
     return 0 if status == 0 else 1
 
 
@@ -184,10 +234,14 @@ def merge_report(stdout: bytes) -> tuple[str, list[Stage], list[Message]]:
     fields = stdout.split(b"\0")
     try:
         tree, i = fields[0].decode("ascii"), 1
+        if not OID_RE.fullmatch(tree):
+            raise ValueError(f"invalid tree OID {tree!r}")
         stages: list[Stage] = []
         while fields[i]:
             info, path = fields[i].split(b"\t", 1)
             mode, oid, stage = info.decode("ascii").split()
+            if not OID_RE.fullmatch(oid):
+                raise ValueError(f"invalid stage OID {oid!r}")
             stages.append((mode, oid, stage, path))
             i += 1
         i += 1
