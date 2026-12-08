@@ -37,11 +37,11 @@ register_result "ikw-easy-witness-lemma" where
   topic := "circuit complexity"
   sources := [
     { paper := ImpagliazzoKabanetsWigderson2002, theorem := "Theorem 31",
-      locator := "authors' version dated May 22, 2002, p. 14" },
+      locator := "authors' version dated August 20, 2002, Section 4.2, p. 14" },
     { paper := Williams2014, theorem := "Theorem 5.2",
       locator := "July 31, 2012 version, p. 18" },
     { paper := MurrayWilliams2018, theorem := "Lemma 1.1",
-      locator := "ECCC TR17-188, p. 1 (informal statement)" }
+      locator := "MIT CSAIL full version, Section 1, p. 1 (informal statement)" }
   ]
   theorems := [Cslib.Complexity.EasyWitness.easyWitness_of_NEXP_subset_PPoly]
   review := .externalAgentReviewed
@@ -49,8 +49,8 @@ register_result "ikw-easy-witness-lemma" where
     reviewer-jetski-a29a-12779-r1 at \
     https://github.com/cslib-community/cslib-frontier/pull/12779#issuecomment-7530676920 against \
     Williams Theorem 5.2, Theorem 31 of Impagliazzo, Kabanets and Wigderson in the authors' \
-    version of August 20, 2002 (the checker did not read the cited May 22 version), and the MIT \
-    CSAIL full version of Murray and Williams, Lemma 1.1 (not the ECCC file)."
+    version of August 20, 2002, and Lemma 1.1 of the MIT CSAIL full version of Murray and \
+    Williams. The checker did not read the authors' version of May 22, 2002 or ECCC TR17-188."
   scope := "Hypothesis: every language of bit strings in NEXP has polynomial-size circuits. A \
     verifier takes an instance x and a witness of length exactly l(x), with l computable in \
     polynomial time in binary, and l(x) plus its running time on multi-tape machines are below 2 \

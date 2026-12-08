@@ -19,7 +19,6 @@ import CslibFrontier.Computability.Complexity.Classes.EasyWitness.DerandomizerSi
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.FormulaVerifier
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.HardPSPACE
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.PSPACEinMA
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Basic
 import CslibFrontier.Tactic.EncLen
