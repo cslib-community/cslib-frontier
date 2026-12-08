@@ -12,7 +12,7 @@ public import CslibFrontier.Crypto.Computational.MerkleTree.Binding
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Concrete bounds, converse collision reduction, and impossibility for Merkle position binding
@@ -22,7 +22,7 @@ necessity, impossibility refutations, and conditional reduction steps for `merkl
 ([BonehShoup2023], Section 8.9, Attack Game 8.2 and Theorem 8.8):
 
 * **Tight converse reduction (`collisionToBindingAdversary`,
-  `succProbability_collisionGame_le_merkleBindingGame`, `isPPT_collisionToBindingAdversary`,
+  `eval_merkleBindingGame_collisionToBindingAdversary`, `isPPT_collisionToBindingAdversary`,
   `succWithin_collisionGame_of_merkleBinding`, `MerklePositionBinding.collisionResistantOn`)**:
   every `leafSpace`-collision pair `(a, b)` forms a valid depth-`0` opening break
   `⟨H k a, 0, ⟨a, []⟩, ⟨b, []⟩⟩` without requiring any digest-length assumption on `H`. Thus
@@ -30,7 +30,7 @@ necessity, impossibility refutations, and conditional reduction steps for `merkl
   `MerklePositionBinding H leafSpace → CollisionResistantOn H leafSpace` when `H` is
   polynomial-time and giving full asymptotic equivalence when `leafSpace = fun _ _ => true` and
   `(H k x).length = k.length`.
-* **Concrete impossibility & attacks (`constMerkleBindingAdversary`,
+* **Concrete impossibility & attacks (
   `succProbability_merkleBindingGame_const_eq_one`, `not_succWithin_merkleBindingGame_of_const`,
   `not_succWithin_merkleBindingGame_of_bruteForce`,
   `not_succWithin_merkleBindingGame_of_birthday`)**: exact `= 1` attacks for colliding leaves and
@@ -49,11 +49,10 @@ no machine halting-time or finite-control description-size certificate (`#4088`,
 
 * `Cslib.Crypto.collisionToBindingAdversary`: `1:1` depth-`0` binding adversary built from a
   `CollisionFinder`.
-* `Cslib.Crypto.constMerkleBindingAdversary`: deterministic constant depth-`0` binding adversary.
 
 ## Main results
 
-* `Cslib.Crypto.succProbability_collisionGame_le_merkleBindingGame`,
+* `Cslib.Crypto.eval_merkleBindingGame_collisionToBindingAdversary`,
   `Cslib.Crypto.isPPT_collisionToBindingAdversary`,
   `Cslib.Crypto.succWithin_collisionGame_of_merkleBinding`,
   `Cslib.Crypto.MerklePositionBinding.collisionResistantOn`,
@@ -103,21 +102,22 @@ private theorem merkleBreaksBinding_depthZero_iff {H : List Bool → List Bool �
   · rintro ⟨h1, h2, hne, hab⟩
     exact ⟨⟨⟨⟨h1, h2⟩, rfl⟩, hab.symm⟩, hne⟩
 
-/-- Any collision finder succeeds against `collisionGame H leafSpace` at most as often as
-`collisionToBindingAdversary H colFinder` succeeds against `merkleBindingGame H leafSpace`, with
-loss `1` and no digest-length hypothesis on `H`. -/
-theorem succProbability_collisionGame_le_merkleBindingGame
+private theorem merkleBreaksBinding_depthZero {H : List Bool → List Bool → List Bool}
+    {leafSpace : ℕ → List Bool → Bool} {n : ℕ} {k a b : List Bool} :
+    merkleBreaksBinding H leafSpace n k ⟨H k a, 0, ⟨a, []⟩, ⟨b, []⟩⟩ =
+      isCollision H leafSpace n k a b :=
+  Bool.eq_iff_iff.mpr merkleBreaksBinding_depthZero_iff
+
+/-- The binding game against `collisionToBindingAdversary H colFinder` has the law of the collision
+game against `colFinder`: a depth-`0` opening pair breaks binding exactly when its two leaves
+collide. There is no loss and no digest-length hypothesis on `H`. -/
+theorem eval_merkleBindingGame_collisionToBindingAdversary
     (H : List Bool → List Bool → List Bool) (leafSpace : ℕ → List Bool → Bool)
     (colFinder : CollisionFinder) (n : ℕ) :
-    Game.succProbability (ProbComp.eval (collisionGame H leafSpace colFinder n)) ≤
-      Game.succProbability (ProbComp.eval
-        (merkleBindingGame H leafSpace (collisionToBindingAdversary H colFinder) n)) := by
-  refine Game.succProbability_mono ?_
+    ProbComp.eval (merkleBindingGame H leafSpace (collisionToBindingAdversary H colFinder) n) =
+      ProbComp.eval (collisionGame H leafSpace colFinder n) := by
   simp only [pmf_norm, collisionGame, merkleBindingGame, collisionToBindingAdversary,
-    BitString.eval_sampleList]
-  refine Probability.PMF.bind_apply_mono_on_support _ _ fun k _ =>
-    Probability.PMF.bind_apply_mono_on_support _ _ fun pair _ => ?_
-  simp [merkleBreaksBinding_depthZero_iff]
+    BitString.eval_sampleList, merkleBreaksBinding_depthZero]
 
 /-- If `H` is polynomial-time computable and `colFinder` is uniform strict PPT, then
 `collisionToBindingAdversary H colFinder` is uniform strict PPT. -/
@@ -126,27 +126,7 @@ theorem isPPT_collisionToBindingAdversary {H : List Bool → List Bool → List 
       (encProd encBits encBits) encBits)
     {colFinder : CollisionFinder} (hcol : IsPPT (encProd encBits encBits) colFinder) :
     IsPPT encMerkleBindingOutput (collisionToBindingAdversary H colFinder) := by
-  let E := encProd (encProd encUnary encBits) (encProd encBits encBits)
-  have hp : ComputableInPolyTime
-      (fun q : (ℕ × List Bool) × (List Bool × List Bool) =>
-        MerkleBindingOutput.mk (H q.1.2 q.2.1) 0 ⟨q.2.1, []⟩ ⟨q.2.2, []⟩)
-      E encMerkleBindingOutput := by
-    have hr : ComputableInPolyTime
-        (fun q : (ℕ × List Bool) × (List Bool × List Bool) => H q.1.2 q.2.1) E encBits :=
-      hH.comp ((ComputableInPolyTime.fst _ _).snd'.prod
-        (ComputableInPolyTime.snd _ _).fst')
-    have ho1 : ComputableInPolyTime
-        (fun q : (ℕ × List Bool) × (List Bool × List Bool) =>
-          (⟨q.2.1, []⟩ : MerkleOpening (List Bool))) E encMerkleOpening :=
-      ComputableInPolyTime.of_enc_eq
-        ((ComputableInPolyTime.snd _ _).fst'.prod (.const [])) fun _ => rfl
-    have ho2 : ComputableInPolyTime
-        (fun q : (ℕ × List Bool) × (List Bool × List Bool) =>
-          (⟨q.2.2, []⟩ : MerkleOpening (List Bool))) E encMerkleOpening :=
-      ComputableInPolyTime.of_enc_eq
-        ((ComputableInPolyTime.snd _ _).snd'.prod (.const [])) fun _ => rfl
-    exact encMerkleBindingOutput_mk_polyTime hr (.const 0) ho1 ho2
-  exact (hcol.on.bind_with hp.isPPTOn).isPPT
+  realize_ppt [collisionToBindingAdversary]
 
 /-- Conditional converse step: any concrete position-binding bound `ε_bind` for
 `merkleBindingGame H leafSpace` transfers `1:1` to `collisionGame H leafSpace` when
@@ -165,7 +145,7 @@ theorem succWithin_collisionGame_of_merkleBinding {CRResource BindingResource : 
       CRWithin (fun n r => ε_bind n (mapRes n r)) := by
   simpa using Game.SuccWithin.of_reduction hbind (collisionToBindingAdversary H) mapRes
     (fun _ _ => 1) (fun _ _ => 0) hwithin fun n _ colFinder _ => by
-      simpa using succProbability_collisionGame_le_merkleBindingGame H leafSpace colFinder n
+      simp [eval_merkleBindingGame_collisionToBindingAdversary]
 
 /-- Position binding on `leafSpace` for polynomial-time `H` implies asymptotic collision
 resistance `CollisionResistantOn H leafSpace`. -/
@@ -178,7 +158,8 @@ theorem MerklePositionBinding.collisionResistantOn {H : List Bool → List Bool 
     negligible_of_le
       (hbind.negligible (collisionToBindingAdversary H colFinder)
         (isPPT_collisionToBindingAdversary hH hcol))
-      (succProbability_collisionGame_le_merkleBindingGame H leafSpace colFinder)
+      fun n => (congrArg Game.succProbability
+        (eval_merkleBindingGame_collisionToBindingAdversary H leafSpace colFinder n)).ge
 
 /-- On all words (`leafSpace = fun _ _ => true`), Merkle position binding and collision resistance
 are asymptotically equivalent whenever `H` is polynomial-time and outputs `k.length`-bit digests.
@@ -231,38 +212,32 @@ theorem MerklePositionBinding.of_succWithin {Resource : Type*}
       ∃ r : ℕ → Resource, PolyResource r ∧ ∀ n, Within n (r n) adversary)
     (hneg : ∀ r : ℕ → Resource, PolyResource r → Negligible (fun n => ε n (r n))) :
     MerklePositionBinding H leafSpace :=
-  MerklePositionBinding.of_negligible fun adversary hadversary => by
-    obtain ⟨r, hr, hw⟩ := hsched adversary hadversary
-    exact negligible_of_le (hneg r hr) fun n => hbind n (r n) adversary (hw n)
+  Game.SuccWithin.indistinguishable_pure_false PolyResource hbind hsched hneg
 
-/-- Constant depth-`0` position-binding adversary constructed from two fixed leaves `a, b`. -/
-@[expose] def constMerkleBindingAdversary (H : List Bool → List Bool → List Bool)
-    (a b : List Bool) : MerkleBindingAdversary :=
-  collisionToBindingAdversary H (constPairCollisionFinder a b)
-
-/-- Whenever `a ≠ b` are valid leaves at `n` that collide under every `n`-bit key `k`,
-`constMerkleBindingAdversary H a b` breaks `merkleBindingGame` with probability `1`. -/
+/-- Whenever `a ≠ b` are valid leaves at `n` that collide under every `n`-bit key `k`, the
+depth-`0` adversary built from `constPairCollisionFinder a b` breaks `merkleBindingGame` with
+probability `1`. -/
 theorem succProbability_merkleBindingGame_const_eq_one
     (H : List Bool → List Bool → List Bool) (leafSpace : ℕ → List Bool → Bool)
     {n : ℕ} {a b : List Bool} (hne : a ≠ b) (ha : leafSpace n a = true)
     (hb : leafSpace n b = true) (hcoll : ∀ k : List Bool, k.length = n → H k a = H k b) :
-    Game.succProbability (ProbComp.eval
-      (merkleBindingGame H leafSpace (constMerkleBindingAdversary H a b) n)) = 1 := by
-  apply le_antisymm (Game.succProbability_le_one _)
-  rw [← succProbability_collisionGame_constPairCollisionFinder_eq_one H leafSpace hne ha hb hcoll]
-  exact succProbability_collisionGame_le_merkleBindingGame H leafSpace
-    (constPairCollisionFinder a b) n
+    Game.succProbability (ProbComp.eval (merkleBindingGame H leafSpace
+      (collisionToBindingAdversary H (constPairCollisionFinder a b)) n)) = 1 := by
+  rw [eval_merkleBindingGame_collisionToBindingAdversary]
+  exact succProbability_collisionGame_constPairCollisionFinder_eq_one H leafSpace hne ha hb hcoll
 
-/-- Refutation of `Game.SuccWithin` below `1` when `Within n r` admits
-`constMerkleBindingAdversary H a b` for a universal `n`-bit key collision `(a, b)`. -/
+/-- Refutation of `Game.SuccWithin` below `1` when `Within n r` admits the depth-`0` adversary
+built from `constPairCollisionFinder a b` for a universal `n`-bit key collision `(a, b)`. -/
 theorem not_succWithin_merkleBindingGame_of_const {Resource : Type*}
     {H : List Bool → List Bool → List Bool} {leafSpace : ℕ → List Bool → Bool}
     {Within : ℕ → Resource → MerkleBindingAdversary → Prop} {ε : ℕ → Resource → ℝ≥0}
     (n : ℕ) {a b : List Bool} (hne : a ≠ b) (ha : leafSpace n a = true)
     (hb : leafSpace n b = true) (hcoll : ∀ k : List Bool, k.length = n → H k a = H k b)
-    (r : Resource) (hadmit : Within n r (constMerkleBindingAdversary H a b)) (hlt1 : ε n r < 1) :
+    (r : Resource)
+    (hadmit : Within n r (collisionToBindingAdversary H (constPairCollisionFinder a b)))
+    (hlt1 : ε n r < 1) :
     ¬ Game.SuccWithin (fun A m => ProbComp.eval (merkleBindingGame H leafSpace A m)) Within ε :=
-  Game.SuccWithin.not_of_lt n r (constMerkleBindingAdversary H a b) hadmit (by
+  Game.SuccWithin.not_of_lt n r _ hadmit (by
     simpa [succProbability_merkleBindingGame_const_eq_one H leafSpace hne ha hb hcoll] using hlt1)
 
 /-- Pigeonhole impossibility: if `msgs n` has more than `2 ^ ℓ n` distinct valid leaves all mapped
@@ -304,13 +279,14 @@ theorem not_succWithin_merkleBindingGame_of_birthday {Resource : Type*}
 
 /-! ### Conditional Theorem 8.8 reduction step in `Game.SuccWithin` -/
 
-/-- **Conditional concrete Merkle position-binding reduction step** ([BonehShoup2023], Section
-8.9.1, Attack Game 8.2 and Theorem 8.8, p. 324) over arbitrary resource predicates
+/-- **Conditional algebraic step, not the cited theorem** ([BonehShoup2023], Section 8.9.1,
+Attack Game 8.2 and Theorem 8.8, p. 324, is its target). Over arbitrary resource predicates
 `{BindingWithin}` and `{CRWithin}`: if `H` satisfies concrete collision resistance `ε_cr` on
 `merkleHashDomain leafSpace` under `CRWithin`, outputs `k.length`-bit digests, and
-`merkleCollisionFinder H` achieves collision probability **at least** the binding violation
-probability while mapping `BindingWithin n r` into `CRWithin n (mapRes n r)`, then
+`merkleCollisionFinder H` maps `BindingWithin n r` into `CRWithin n (mapRes n r)`, then
 `merkleBindingGame H leafSpace` satisfies `Game.SuccWithin` with bound `ε_cr n (mapRes n r)`.
+The loss is `1` by the proved inequality `succProbability_merkleBindingGame_le`; the only
+hypothesis about the reduction is the class map `hwithin`.
 
 Note on `#5285`: this helper adds no machine halting-time or finite-control description-size
 certificate for `merkleCollisionFinder`, and does not yield an asymptotic reduction if instantiated

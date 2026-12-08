@@ -24,12 +24,11 @@ Concrete finite-resource bounds and structural attacks for Lamport's one-time si
 * **Concrete key sizes (`length_pk_lamportKeyGen_le`, `length_sk_lamportKeyGen`)**: exact
   secret-key bit-length `2 * n * (2 * n + 1)` and verification-key upper bound
   `2 * n * (2 * B + 1)` whenever `n`-bit words map to at most `B` bits under `f`.
-* **Zero-query attacks and `n = 0` degeneracy (`lamportZeroForger`,
-  `succProbability_eufOneTimeGame_lamport_zero`, `lamportConstForger`,
-  `succProbability_eufOneTimeGame_lamport_eq_one_of_const`)**: at `n = 0`, any `f` can be
-  forged with `0` queries (`probability = 1`), showing `n ≥ 1` is necessary for non-trivial
-  concrete bounds; when `f` collapses all `n`-bit inputs to a single digest, a `0`-query forger
-  breaks `lamportScheme` with probability `1` at parameter `n`.
+* **Zero-query attacks and `n = 0` degeneracy (`lamportConstForger`,
+  `succProbability_eufOneTimeGame_lamport_eq_one_of_const`,
+  `succProbability_eufOneTimeGame_lamport_zero`)**: when `f` collapses all `n`-bit inputs to a
+  single digest, a `0`-query forger breaks `lamportScheme` with probability `1` at parameter `n`;
+  at `n = 0` this holds for every `f`, so concrete bounds below `1` need `n ≥ 1`.
 * **Conditional reduction step (`succWithin_eufOneTimeGame_lamport_of_reduction_within`)**:
   parameterized over arbitrary resource predicates `{TargetWithin}` and `{SourceWithin}` with
   explicit admissibility mapping `hwithin`.
@@ -42,8 +41,6 @@ predicates does not resolve asymptotic security.
 
 ## Main definitions
 
-* `Cslib.Crypto.lamportZeroForger`: `0`-query empty-message forger breaking `lamportScheme` at
-  `n = 0`.
 * `Cslib.Crypto.lamportConstForger`: `0`-query constant-block forger when `f` is constant on
   `n`-bit words.
 
@@ -116,48 +113,6 @@ theorem length_sk_lamportKeyGen {f : List Bool → List Bool} {n : ℕ}
 
 /-! ### Zero-query structural attacks -/
 
-/-- `0`-query forger submitting `([], [])`, breaking `lamportScheme f hf` at parameter `n = 0` for
-every function `f`. -/
-@[expose] def lamportZeroForger : Forger :=
-  fun _ _ => pure ([], [])
-
-/-- `lamportZeroForger` makes zero signing queries. -/
-theorem withinAllQueries_lamportZeroForger (n : ℕ) :
-    Game.WithinAllQueries n 0 lamportZeroForger :=
-  fun _ => .pure _ 0
-
-/-- At `n = 0`, `lamportZeroForger` succeeds against `lamportScheme f hf` with probability `1` for
-every `f`, demonstrating that non-trivial concrete security bounds require `n ≥ 1`. -/
-theorem succProbability_eufOneTimeGame_lamport_zero {f : List Bool → List Bool}
-    (hf : ComputableInPolyTime f encBits encBits) :
-    Game.succProbability
-      (ProbComp.eval ((lamportScheme f hf).eufOneTimeGame lamportZeroForger 0)) = 1 := by
-  have hframes : frames ([] : List Bool) = [] := by
-    change frames (encList encBits []) = []
-    rw [frames_encList]
-    rfl
-  have hone : ProbComp.eval ((lamportScheme f hf).eufOneTimeGame lamportZeroForger 0) =
-      PMF.pure true := by
-    have hframesMap : frames (encList encBits (List.map f [])) = [] := by
-      rw [frames_encList]; rfl
-    simp only [SignatureScheme.eufOneTimeGame, lamportScheme, lamportZeroForger, lamportKeyGen,
-      Nat.mul_zero, OracleComp.replicate_zero, ProbComp.eval_bind, ProbComp.eval_pure,
-      interp_norm, StateT.run_pure, PMF.pure_bind, lamportVerify, hframes, hframesMap,
-      List.length_nil, beq_self_eq_true, List.range_zero, List.all_nil, List.contains_nil,
-      Bool.not_false, Bool.and_self]
-  simp [Game.succProbability, hone]
-
-/-- No `Game.SuccWithin` bound `ε 0 r < 1` can hold for `lamportScheme f hf` whenever `Within 0 r`
-admits `lamportZeroForger`. -/
-theorem not_succWithin_eufOneTimeGame_lamport_zero {Resource : Type*}
-    {f : List Bool → List Bool} (hf : ComputableInPolyTime f encBits encBits)
-    {Within : ℕ → Resource → Forger → Prop} {ε : ℕ → Resource → ℝ≥0}
-    (r : Resource) (hadmit : Within 0 r lamportZeroForger) (hε : ε 0 r < 1) :
-    ¬ Game.SuccWithin (fun A m => ProbComp.eval ((lamportScheme f hf).eufOneTimeGame A m))
-      Within ε :=
-  Game.SuccWithin.not_of_lt 0 r lamportZeroForger hadmit
-    (by simpa [succProbability_eufOneTimeGame_lamport_zero hf] using hε)
-
 /-- `0`-query forger submitting `n` false bits with `n` all-false candidate preimages. -/
 @[expose] def lamportConstForger : Forger := fun n _ =>
   pure (List.replicate n false, encList encBits (List.replicate n (List.replicate n false)))
@@ -216,6 +171,27 @@ theorem not_succWithin_eufOneTimeGame_lamport_of_const {Resource : Type*}
       Within ε :=
   Game.SuccWithin.not_of_lt n r lamportConstForger hadmit
     (by simpa [succProbability_eufOneTimeGame_lamport_eq_one_of_const hf hconst] using hε)
+
+/-- At `n = 0`, `lamportConstForger` succeeds against `lamportScheme f hf` with probability `1` for
+every `f`, since the only `0`-bit word is empty. Bounds below `1` therefore need `n ≥ 1`. -/
+theorem succProbability_eufOneTimeGame_lamport_zero {f : List Bool → List Bool}
+    (hf : ComputableInPolyTime f encBits encBits) :
+    Game.succProbability
+      (ProbComp.eval ((lamportScheme f hf).eufOneTimeGame lamportConstForger 0)) = 1 :=
+  succProbability_eufOneTimeGame_lamport_eq_one_of_const hf fun w hw => by
+    rw [List.eq_nil_of_length_eq_zero hw]
+    rfl
+
+/-- No `Game.SuccWithin` bound `ε 0 r < 1` can hold for `lamportScheme f hf` whenever `Within 0 r`
+admits `lamportConstForger`. -/
+theorem not_succWithin_eufOneTimeGame_lamport_zero {Resource : Type*}
+    {f : List Bool → List Bool} (hf : ComputableInPolyTime f encBits encBits)
+    {Within : ℕ → Resource → Forger → Prop} {ε : ℕ → Resource → ℝ≥0}
+    (r : Resource) (hadmit : Within 0 r lamportConstForger) (hε : ε 0 r < 1) :
+    ¬ Game.SuccWithin (fun A m => ProbComp.eval ((lamportScheme f hf).eufOneTimeGame A m))
+      Within ε :=
+  not_succWithin_eufOneTimeGame_lamport_of_const hf 0 r
+    (fun w hw => by rw [List.eq_nil_of_length_eq_zero hw]; rfl) hadmit hε
 
 /-! ### Conditional reduction step in `Game.SuccWithin` -/
 

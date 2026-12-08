@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Crypto.Computational.TreeSignature.Security
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
+import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
+import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 
 /-!
 # Concrete query accounting and conditional reduction steps for stateless tree signatures
@@ -24,9 +26,8 @@ binary stateless tree signatures `Cslib.Crypto.TreeSignature.scheme` ([BonehShou
   prescribing exact `Game.WithinAllQueries` overhead.
 * **Coin-hybrid simulator query accounting (`isQueryBounded_simulateTreeGame`)**: every `Q`-query
   forger simulates inside `simulateTreeGame` with at most `1 + Q * (2 * (depth n - 1) + 2)` coin
-  requests (`1 + Q * (2 * depth n)` whenever `1 ≤ depth n`). (`treeCoinAdversary` in
-  `CslibFrontier.Crypto.Computational.TreeSignature.CoinHybrid` is not marked `@[expose]`, so coin
-  query accounting is proved directly on `simulateTreeGame` without adding `import all`.)
+  requests (`1 + Q * (2 * depth n)` whenever `1 ≤ depth n`). By `treeCoinAdversary_apply`,
+  `treeCoinAdversary` at `N n` is `simulateTreeGame`, so this is also its coin-query budget.
 * **Conditional reduction steps (`succWithin_treeIdealGame_of_reduction_within`,
   `succWithin_eufCmaGame_scheme_of_reduction_within`)**: polymorphic over arbitrary resource
   predicates `{TargetWithin}`, `{PRFWithin}`, `{SigWithin}` with explicit `hwithin` hypotheses.
@@ -65,50 +66,6 @@ open scoped NNReal
 
 namespace TreeSignature
 
-/-! ### Generic query-cost scaling helpers -/
-
-private theorem isQueryBounded_iterate {Operation State : Type}
-    (k : ℕ) (step : State → WordOracleComp Operation State) (cost : ℕ)
-    (hstep : ∀ s, ProbOracleComp.IsQueryBounded (step s) cost) (init : State) :
-    ProbOracleComp.IsQueryBounded (OracleComp.iterate k step init) (k * cost) := by
-  induction k with
-  | zero =>
-    rw [OracleComp.iterate_zero, Nat.zero_mul]
-    exact OracleComp.IsCostBounded.pure (cost := Sum.elim (fun _ => 0) (fun _ => 1)) init 0
-  | succ k ih =>
-    rw [OracleComp.iterate_succ, Nat.succ_mul]
-    exact ih.bind hstep
-
-private theorem probOracleComp_bind_mono {Operation α β : Type}
-    {spec : Operation → Type} {prog : ProbOracleComp spec α}
-    {next : α → ProbOracleComp spec β} {q₁ q₂ q : ℕ}
-    (h₁ : ProbOracleComp.IsQueryBounded prog q₁)
-    (h₂ : ∀ a, ProbOracleComp.IsQueryBounded (next a) q₂) (hq : q₁ + q₂ ≤ q) :
-    ProbOracleComp.IsQueryBounded (prog >>= next) q :=
-  (h₁.bind h₂).mono hq
-
-private theorem probOracleComp_bind_pure {Operation α β : Type}
-    {spec : Operation → Type} {prog : ProbOracleComp spec α}
-    (f : α → β) {q : ℕ} (h : ProbOracleComp.IsQueryBounded prog q) :
-    ProbOracleComp.IsQueryBounded (prog >>= fun a => pure (f a)) q :=
-  probOracleComp_bind_mono h (fun a => OracleComp.IsCostBounded.pure (f a) 0) (by omega)
-
-private theorem probOracleComp_isCostBounded_const_mul {Operation α : Type}
-    {spec : Operation → Type} {prog : ProbOracleComp spec α} {q c : ℕ}
-    (h : prog.IsQueryBounded q) :
-    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (fun _ => c)) prog (q * c) := by
-  induction h with
-  | pure a n => exact .pure a (n * c)
-  | liftBind call cont n _ ih =>
-    cases call with
-    | inl s =>
-      simp only [Sum.elim_inl, Nat.add_zero] at ih ⊢
-      exact .liftBind (Sum.inl s) cont (n * c) ih
-    | inr ext =>
-      simp only [Sum.elim_inr]
-      rw [Nat.add_mul, Nat.one_mul]
-      exact .liftBind (Sum.inr ext) cont (n * c) ih
-
 /-! ### Query accounting for `indexedForger` -/
 
 private theorem isQueryBounded_signEdgeM (S : IndexedSignatureScheme)
@@ -124,13 +81,13 @@ private theorem isQueryBounded_signEdgeM (S : IndexedSignatureScheme)
             (spec := fun _ : Unit × List Bool => List Bool)
             ((), encProd encUnary encBits (u, msg))) 1 :=
         (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
-      exact probOracleComp_bind_pure _ hq
+      exact hq.bind (m := 0) fun _ => .pure _ 0
     · have hs : ProbOracleComp.IsQueryBounded
           (List.take sigCap <$> ProbOracleComp.sample
             (spec := fun _ : Unit × List Bool => List Bool)
             (S.sign (keys.getD idx ([], [])).2 u msg)) 0 :=
         (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.sample _)
-      exact (probOracleComp_bind_pure _ hs).mono (Nat.zero_le 1)
+      exact (hs.bind (m := 0) fun _ => .pure _ 0).mono (Nat.zero_le 1)
   | some _ => exact OracleComp.IsCostBounded.pure _ 1
 
 private theorem isQueryBounded_visitNodeM (cap : ℕ) (path : List Bool)
@@ -145,14 +102,11 @@ private theorem isQueryBounded_certifyStepPlanted (S : IndexedSignatureScheme)
     (st : PlantedCertState) :
     ProbOracleComp.IsQueryBounded (certifyStepPlanted S keys target sigCap leaf st) 1 := by
   unfold certifyStepPlanted
-  exact probOracleComp_bind_mono (q₂ := 1)
-    (isQueryBounded_visitNodeM keys.length
-      (st.chain.node ++ [leaf.getD st.chain.node.length false]) st.caches.visited)
-    (fun r => probOracleComp_bind_pure _
-      (isQueryBounded_signEdgeM S keys target sigCap st.chain.node st.chain.slot
-        (leaf.getD st.chain.node.length false).toNat
-        (keys.getD r.1 ([], [])).1 st.caches.edges))
-    (by omega)
+  exact ((isQueryBounded_visitNodeM keys.length
+      (st.chain.node ++ [leaf.getD st.chain.node.length false]) st.caches.visited).bind (m := 1)
+    fun r => (isQueryBounded_signEdgeM S keys target sigCap st.chain.node st.chain.slot
+      (leaf.getD st.chain.node.length false).toNat
+      (keys.getD r.1 ([], [])).1 st.caches.edges).bind (m := 0) fun _ => .pure _ 0).mono (by omega)
 
 private theorem isQueryBounded_plantedTreeHandler (S : IndexedSignatureScheme)
     (depth : ℕ → ℕ) (keys : List (List Bool × List Bool)) (target sigCap n : ℕ)
@@ -162,23 +116,19 @@ private theorem isQueryBounded_plantedTreeHandler (S : IndexedSignatureScheme)
   dsimp only [StateT.run, plantedTreeHandler]
   split_ifs
   · exact OracleComp.IsCostBounded.pure _ _
-  · refine probOracleComp_bind_mono (q₂ := (depth n - 1) + 1)
-      (ProbOracleComp.IsQueryBounded.sample (BitString.sampleList (depth n)))
-      (fun leaf => ?_) (by omega)
+  · refine ((ProbOracleComp.IsQueryBounded.sample (BitString.sampleList (depth n))).bind
+      (m := (depth n - 1) + 1) fun leaf => ?_).mono (by omega)
     split_ifs
     · exact OracleComp.IsCostBounded.pure _ ((depth n - 1) + 1)
     · have hcert : ProbOracleComp.IsQueryBounded
           (certifyPlanted S depth keys target sigCap n leaf
             ⟨state.inner.visited, state.inner.edges⟩) (depth n - 1) := by
         unfold certifyPlanted
-        simpa only [Nat.mul_one] using isQueryBounded_iterate (depth n - 1)
-          (certifyStepPlanted S keys target sigCap leaf) 1
-          (isQueryBounded_certifyStepPlanted S keys target sigCap leaf) _
-      exact probOracleComp_bind_mono hcert
-        (fun c => probOracleComp_bind_pure _
-          (isQueryBounded_signEdgeM S keys target sigCap c.chain.node c.chain.slot
-            (leaf.getLastD false).toNat req.2 c.caches.edges))
-        le_rfl
+        simpa only [Nat.mul_one] using OracleComp.IsCostBounded.iterate
+          (isQueryBounded_certifyStepPlanted S keys target sigCap leaf) (depth n - 1) _
+      exact hcert.bind fun c =>
+        (isQueryBounded_signEdgeM S keys target sigCap c.chain.node c.chain.slot
+          (leaf.getLastD false).toNat req.2 c.caches.edges).bind (m := 0) fun _ => .pure _ 0
   · exact OracleComp.IsCostBounded.pure _ _
 
 /-- Every `Q`-query tree forger compiles under `indexedForger` to a
@@ -190,19 +140,17 @@ theorem isQueryBounded_indexedForger (S : IndexedSignatureScheme)
     (indexedForger S depth slotBound sigCap adversary n vk).IsQueryBounded
       (Q * ((depth n - 1) + 1)) := by
   unfold indexedForger indexedForgerAt
-  refine probOracleComp_bind_mono (q₂ := Q * ((depth n - 1) + 1))
-    (ProbOracleComp.IsQueryBounded.sample (ProbComp.sampleDyadicIndex (slotBound n)))
-    (fun target => probOracleComp_bind_mono (q₂ := Q * ((depth n - 1) + 1))
-      (ProbOracleComp.IsQueryBounded.sample (plantNodeKeys S slotBound n target vk))
-      (fun keys => ?_) (by omega))
-    (by omega)
+  refine ((ProbOracleComp.IsQueryBounded.sample (ProbComp.sampleDyadicIndex (slotBound n))).bind
+    (m := Q * ((depth n - 1) + 1)) fun target =>
+      ((ProbOracleComp.IsQueryBounded.sample (plantNodeKeys S slotBound n target vk)).bind
+        (m := Q * ((depth n - 1) + 1)) fun keys => ?_).mono (by omega)).mono (by omega)
   have hrun := ProbOracleComp.IsCostBounded.run_interpret
     (cost := fun _ => (depth n - 1) + 1) (cost' := fun _ => 1)
     (isQueryBounded_plantedTreeHandler S depth keys target (sigCap n) n)
-    (probOracleComp_isCostBounded_const_mul (hQ (encProd encUnary encBits
-      (n, (keys.getD 0 ([], [])).1))))
+    ((hQ (encProd encUnary encBits (n, (keys.getD 0 ([], [])).1))).mul_of_le
+      (c := (depth n - 1) + 1) (by rintro (_ | _) <;> simp))
     initPlantedState
-  exact probOracleComp_bind_pure _ hrun
+  exact hrun.bind (m := 0) fun _ => .pure _ 0
 
 /-- When `1 ≤ depth n`, `indexedForger` lifts `Game.WithinAllQueries n Q` to
 `Game.WithinAllQueries n (Q * depth n)`. -/
@@ -233,33 +181,24 @@ private theorem isQueryBounded_certifyStepO (S : IndexedSignatureScheme) (T : S.
     (n : ℕ) (leaf : List Bool) (st : CertState) :
     ProbOracleComp.IsQueryBounded (certifyStepO S T n leaf st) 2 := by
   unfold certifyStepO
-  exact probOracleComp_bind_mono
-    (isQueryBounded_nodeKeyO S T n (st.node ++ [leaf.getD st.node.length false]))
-    (fun child => probOracleComp_bind_pure _
-      (isQueryBounded_signAtO S T st.node st.keyPair.2
-        (leaf.getD st.node.length false).toNat child.1))
-    le_rfl
+  exact (isQueryBounded_nodeKeyO S T n (st.node ++ [leaf.getD st.node.length false])).bind
+    fun child => (isQueryBounded_signAtO S T st.node st.keyPair.2
+      (leaf.getD st.node.length false).toNat child.1).bind (m := 0) fun _ => .pure _ 0
 
 private theorem isQueryBounded_signO (S : IndexedSignatureScheme) (T : S.Seeded)
     (depth : ℕ → ℕ) (n : ℕ) (msg : List Bool) :
     (signO S T depth n msg).IsQueryBounded (2 * (depth n - 1) + 2) := by
   unfold signO
   split_ifs
-  · refine probOracleComp_bind_mono (q₂ := 2 * (depth n - 1) + 2)
-      (ProbOracleComp.IsQueryBounded.sample (BitString.sampleList (depth n)))
-      (fun leaf => ?_) (by omega)
+  · refine ((ProbOracleComp.IsQueryBounded.sample (BitString.sampleList (depth n))).bind
+      (m := 2 * (depth n - 1) + 2) fun leaf => ?_).mono (by omega)
     have hcert : ProbOracleComp.IsQueryBounded (certifyO S T depth n leaf)
         (1 + (depth n - 1) * 2) := by
       unfold certifyO
-      exact probOracleComp_bind_mono (isQueryBounded_nodeKeyO S T n [])
-        (fun root => isQueryBounded_iterate (depth n - 1) (certifyStepO S T n leaf) 2
-          (isQueryBounded_certifyStepO S T n leaf) _)
-        le_rfl
-    exact probOracleComp_bind_mono hcert
-      (fun cert => probOracleComp_bind_pure _
-        (isQueryBounded_signAtO S T cert.node cert.keyPair.2
-          (leaf.getLastD false).toNat msg))
-      (by omega)
+      exact (isQueryBounded_nodeKeyO S T n []).bind fun root =>
+        OracleComp.IsCostBounded.iterate (isQueryBounded_certifyStepO S T n leaf) (depth n - 1) _
+    exact (hcert.bind fun cert => (isQueryBounded_signAtO S T cert.node cert.keyPair.2
+      (leaf.getLastD false).toNat msg).bind (m := 0) fun _ => .pure _ 0).mono (by omega)
   · exact OracleComp.IsCostBounded.pure _ _
 
 /-- Every `Q`-query tree forger makes at most `1 + Q * (2 * (depth n - 1) + 2)` coin-oracle
@@ -269,22 +208,27 @@ theorem isQueryBounded_simulateTreeGame (S : IndexedSignatureScheme) (T : S.Seed
     (hQ : ∀ pk, (adversary n pk).IsQueryBounded Q) :
     (simulateTreeGame S T depth adversary n).IsQueryBounded (1 + Q * (2 * (depth n - 1) + 2)) := by
   unfold simulateTreeGame
-  refine probOracleComp_bind_mono (isQueryBounded_nodeKeyO S T n []) (fun root => ?_) le_rfl
+  refine (isQueryBounded_nodeKeyO S T n []).bind fun root => ?_
   have hhandler : ∀ req (queried : List (List Bool)),
       ((signHandler S T depth n req).run queried).IsQueryBounded (2 * (depth n - 1) + 2) := by
     intro req queried
     dsimp only [signHandler, StateT.run]
-    exact probOracleComp_bind_pure _ (isQueryBounded_signO S T depth n req.2)
+    exact (isQueryBounded_signO S T depth n req.2).bind (m := 0) fun _ => .pure _ 0
   have hrun := ProbOracleComp.IsCostBounded.run_interpret
     (cost := fun _ => 2 * (depth n - 1) + 2) (cost' := fun _ => 1)
     hhandler
-    (probOracleComp_isCostBounded_const_mul (hQ (encProd encUnary encBits (n, root.1))))
+    ((hQ (encProd encUnary encBits (n, root.1))).mul_of_le (c := 2 * (depth n - 1) + 2)
+      (by rintro (_ | _) <;> simp))
     ([] : List (List Bool))
-  exact probOracleComp_bind_pure _ hrun
+  exact hrun.bind (m := 0) fun _ => .pure _ 0
 
 /-! ### Conditional reduction steps in `Game.SuccWithin` -/
 
-/-- **Conditional concrete reduction step for `treeIdealGame`** ([BonehShoup2023], Section 14.6.3,
+/-- **Conditional algebraic step, not the cited theorem.** It lifts
+`succProbability_treeIdealGame_le` to `Game.SuccWithin` and assumes the map `hwithin` between
+adversary classes.
+
+Reduction step for `treeIdealGame` ([BonehShoup2023], Section 14.6.3,
 Theorem 14.6, binary case `q = 2`) over arbitrary resource predicates `{TargetWithin}` and
 `{SigWithin}`: given a target query budget `Q` and `hwithin` lifting target forgers to
 `indexedForger` inside `SigWithin`, `treeIdealGame` inherits bound
@@ -323,7 +267,11 @@ theorem succWithin_treeIdealGame_of_reduction_within
         (hwidth n) (hkgBudget n) (hsgBudget n) (hslot n r) (hsigCap n) adversary
         (hq n r adversary hw)
 
-/-- **Conditional concrete reduction step for `TreeSignature.scheme`** ([BonehShoup2023], Section
+/-- **Conditional algebraic step, not the cited theorem.** It lifts
+`succProbability_eufCmaGame_scheme_le` to `Game.SuccWithin` and assumes the maps between adversary
+classes.
+
+Reduction step for `TreeSignature.scheme` ([BonehShoup2023], Section
 14.6.3, Theorem 14.6, binary case `q = 2`, open `#5293`) over arbitrary resource predicates
 `{TargetWithin}`, `{PRFWithin}`, and `{SigWithin}`: combines a concrete PRF indistinguishability
 bound `ε_prf` at `N n` (via `coinDistinguisher (treeCoinAdversary …)`) and a concrete indexed
