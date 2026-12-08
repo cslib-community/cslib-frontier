@@ -43,9 +43,7 @@ public section
 namespace Cslib.DataStructure.Dictionary.WordRAM.KickTree
 
 open Cslib.DataStructure
-open Cslib.DataStructure.BallsToSlots
 open Cslib.DataStructure.Dictionary
-open Cslib.DataStructure.Dictionary.KickTree
 open Cslib.Probability
 open Finset
 open scoped BigOperators ENNReal
@@ -87,14 +85,14 @@ theorem toOuterMeasure_cubbyBinExpSum_gt_le {c U k n_max : ℕ}
   let AOf s0 s1 fc := BallsToSlots.activeSet (opsOf s0 s1 fc)
   let SOf s0 s1 fc (x : AOf s0 s1 fc) : Finset (Fin U) :=
     BallsToSlots.KickTree.epochPreSet ∅ (opsOf s0 s1 fc) x.val
-  have hsp s0 s1 fc := BallsToSlots.KickTree.slotBinExpSum_run_append_le
-    (cubbyKickParams k n_max) (fun _ => ⟨0, Nat.two_pow_pos _⟩) (A₀ := ∅)
-    (epochOps := opsOf s0 s1 fc) (by simp) (hval s0 s1 fc)
+  have hep s0 s1 fc (x : AOf s0 s1 fc) :=
+    BallsToSlots.KickTree.epochPreSet_spec (M := cubbySize n_max)
+      (A₀ := ∅) (by simp) (hval s0 s1 fc) x.property
   have hsub_balls s0 s1 fc (x : AOf s0 s1 fc) :
       insert x.val (SOf s0 s1 fc x) ⊆ BallsToSlots.opsBalls (opsOf s0 s1 fc) := fun u hu => by
     rcases Finset.mem_insert.mp hu with rfl | hu_ep
     · exact BallsToSlots.activeSet_subset_opsBalls _ x.property
-    · have hsub := (hsp s0 s1 fc).1 x.val x.property |>.2.2
+    · have hsub := (hep s0 s1 fc x).2.2
       rw [Finset.empty_union] at hsub
       exact hsub hu_ep
   refine (MeasureTheory.OuterMeasure.mono _ fun θ hlt =>
@@ -106,8 +104,7 @@ theorem toOuterMeasure_cubbyBinExpSum_gt_le {c U k n_max : ℕ}
       rwa [← Finset.sum_attach (AOf (θ 0) (θ 1) fc)] at hrun)).trans
     (toOuterMeasure_snapshotProbeSum_gt_le (k := k) hth AOf SOf
       (fun s0 s1 fc => BallsToSlots.card_activeSet_le (hval s0 s1 fc))
-      (fun s0 s1 fc x =>
-        ⟨(hsp s0 s1 fc).1 x.val x.property |>.1, (hsp s0 s1 fc).1 x.val x.property |>.2.1⟩)
+      (fun s0 s1 fc x => ⟨(hep s0 s1 fc x).1, (hep s0 s1 fc x).2.1⟩)
       (fun s0 s1 fc x u hu => hcubby s0 s1 fc u (hsub_balls s0 s1 fc x hu))
       fun s0 s1 => (Finset.card_le_card <| Finset.biUnion_subset.mpr fun fc _ =>
         Finset.biUnion_subset.mpr fun x _ _ hu =>
