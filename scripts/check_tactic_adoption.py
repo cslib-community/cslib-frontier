@@ -9,26 +9,33 @@ using pure Python without invoking Lean. Comments and string literals are masked
 `proof_lengths.masks`, except when checking for a reason comment or module docstring on `import all`.
 
 Detected rules:
-1. `polytime-bypass`: >= 3 `ComputableInPolyTime.{comp,prod,fst,snd}` calls added in one file
-   outside the import closure of `CslibFrontier.Tactic.{PolyTime,RealizePPT}` that does not import
-   `CslibFrontier.Tactic.{PolyTime,PPT,RealizePPT}`.
+1. `polytime-bypass`: >= 3 manual `ComputableInPolyTime` combinator calls (qualified
+   `ComputableInPolyTime.{comp,prod,fst,snd,unary_*,binary_*,bool_*}` or unqualified combinator
+   chains when `open ... ComputableInPolyTime` is in scope, excluding `attribute` commands) added
+   in one file outside the import closure of `CslibFrontier.Tactic.{PolyTime,RealizePPT}` that does
+   not import `CslibFrontier.Tactic.{PolyTime,PPT,RealizePPT}`.
 2. `cast-linarith-bypass`: in an ordered-field proof (`ℝ`/`ℚ`/`Field`), `push_cast` (without extra
-   rewrite arguments or a trailing closing tactic) at matching proof indentation immediately before
-   `(n)linarith`, or a field-casting `have ... := by exact_mod_cast` in the same proof scope
-   followed within 3 lines by `(n)linarith`.
+   rewrite arguments or a trailing closing tactic) immediately before a standalone `(n)linarith`
+   (or `constructor <;> (n)linarith`), or a non-parameterized field-casting
+   `have ... := by exact_mod_cast` in the same proof scope followed within 3 lines by `(n)linarith`
+   that can consume and eliminate it (excluding hypotheses omitted from `(n)linarith only [...]`,
+   used as non-bare arguments, or still referenced later in the same proof scope).
 3. `pmf-bypass`: `PMF.bind_comm` paired with `congrArg (PMF.bind ...)`, or `simp only` containing
    both `PMF.bind_bind` and `PMF.bind_map` (outside the `PMFSwap`/`Probabilistic.Norm` closures).
 4. `finset-card-bypass`: >= 2 Boolean-algebra `Finset.card_*` lemmas within 6 lines before
-   `omega` in the same branch of a theorem/lemma body (outside the `FinsetCard` closure).
+   `omega` in the same branch of a theorem/lemma body (outside the `FinsetCard` closure, excluding
+   side-goal `omega` inside `Nat.cast_sub` and `Finset.card_image_of_inj{ective,On}`).
 5. `eqvgen-induction`: `induction ... with` block handling `| rel`, `| refl`, `| symm`, `| trans`
    where `refl`, `symm`, and `trans` are one-line reflexivity/symmetry/transitivity boilerplate.
-6. `function-extend-handroll`: `if h : ∃ x [: T], f x = y then ... h.choose` with a single
-   unbounded binder, an identifier/projection right-hand side, and `h` used only via `choose`.
+6. `function-extend-handroll`: `if h : ∃ x [: T], f x = y then ... h.choose ... else` with a single
+   unbounded binder, an identifier/projection right-hand side not appearing in `T` or `f x`, no
+   nested `if` in the `then` branch, and `h` used only via `choose`.
 7. `tactic-mode-def`: newly added `def ... := by` (excluding `instance`/`theorem`/`lemma`/`abbrev`).
 8. `added-import-all`: newly added `(public )?(meta )?import all <Mod>` in `CslibFrontier/`
    without a reason comment beside the import or in the module docstring (`CONTRIBUTING.md`).
 9. `foundations-mono-type`: public declaration header in `CslibFrontier/Foundations/` with a
-   top-level bare `(X : Type)` or `{X : Type}` binder instead of `Type*`.
+   top-level bare `(X : Type)` or `{X : Type}` binder instead of `Type*`, excluding declarations
+   that also bind a `Type → Type _` functor/monad (e.g. `List.filterM`/`findM?` wrappers).
 10. `long-inline-def-by`: non-`meta` `def`/`instance` command (excluding top-level
     `def ... := by` covered by rule 7 and recursive definitions containing `termination_by` or
     `decreasing_by`) whose body embeds >= 30 non-blank code lines across multi-line (> 3 lines)
@@ -86,7 +93,39 @@ _CSLIB_IMPORT_RE = re.compile(
     re.M,
 )
 
-_POLYTIME_CALL_RE = re.compile(r"\bComputableInPolyTime\.(?:comp|prod|fst|snd)\b")
+_POLYTIME_ARITH_COMBINATORS = (
+    r"unary_(?:add|mul|sub|pow|eval|succ|pred|div|mod|max|min|sum|beq|lt|le|to_binary)'?|"
+    r"binary_(?:add|mul|sub|lt|le|eq|div|mod|pow|two_pow|sum|prod|pred|succ|max|min|"
+    r"shift[A-Za-z]*|and|or|xor|to_unary[A-Za-z_]*)'?|"
+    r"bool_(?:and|or|not|xor)'?"
+)
+_POLYTIME_CALL_RE = re.compile(
+    rf"\bComputableInPolyTime\.(?:comp|prod|fst'?|snd'?|{_POLYTIME_ARITH_COMBINATORS})\b"
+)
+_POLYTIME_OPEN_LINE_RE = re.compile(
+    r"^[ \t]*(?:·\s*)?open(?!\s+scoped\b)[^\n]*?(?<![A-Za-z0-9_'])ComputableInPolyTime\b[^\n]*",
+    re.M,
+)
+_POLYTIME_OPEN_IN_RE = re.compile(r"(?<![A-Za-z0-9_'])in(?![A-Za-z0-9_'])")
+_ATTR_CMD_RE = re.compile(r"^\s*(?:(?:local|scoped)\s+)?attribute(?![A-Za-z0-9_'])")
+_POLYTIME_UNQUAL_UNAMBIG_RE = re.compile(
+    rf"(?<![A-Za-z0-9_.'])(?:{_POLYTIME_ARITH_COMBINATORS})(?![A-Za-z0-9_'])"
+    r"|\.(?:fst'|snd')(?![A-Za-z0-9_'])"
+)
+_POLYTIME_DOT_CP_RE = re.compile(
+    r"([A-Za-z_α-ωΑ-Ω][\w'α-ωΑ-Ω]*)?\.(comp|prod)(?=\s+(?:[A-Za-z_(\[⟨.@]|<\|))"
+)
+_POLYTIME_ANON_FS_RE = re.compile(r"(?<![A-Za-z0-9_'\)\]}])\.(?:fst|snd)(?![A-Za-z0-9_'])")
+_POLYTIME_BARE_FS_RE = re.compile(r"(?<![A-Za-z0-9_.'])(?:fst|snd)\s+(?:\(|enc[A-Z]|_)")
+_NON_POLYTIME_RECEIVERS = frozenset({
+    "Prod", "Function", "Equiv", "Polynomial", "LinearMap", "RingHom",
+    "Circuit", "List", "Finset", "Multiset", "Set", "MonoidHom", "AlgHom",
+    "MultiTapePTM", "MultiTapeTM",
+})
+_POLYTIME_CMD_CTX_RE = re.compile(
+    r"\b(?:ComputableInPolyTime|IsPPT(?:On)?|PolyTime|PolyTimeReducible|encoding_length|"
+    r"encProd|encUnary|encNat|encBits|encBool|encList|encSilentOption|encOption|encSum|encFin)\b"
+)
 _POLYTIME_IMPORT_RE = re.compile(
     r"^[ \t]*(?:public\s+)?(?:meta\s+)?import\s+(?:all\s+)?"
     r"CslibFrontier\.Tactic\.(?:PolyTime|PPT|RealizePPT)\b",
@@ -100,13 +139,21 @@ _PUSH_CAST_CLOSING_RE = re.compile(
     r";\s*(?:rfl|ring|ring_nf|exact|omega|norm_num|simp|field_simp|positivity|decide|trivial"
     r"|assumption|done)\b"
 )
+_PUSH_CAST_TO_LIN_RE = re.compile(
+    r"^(?:\s+at\b[^;<]*)?\s*(?:;|<;>)\s*(?:constructor\s*<;>\s*)?$"
+)
+_STANDALONE_LINARITH_RE = re.compile(
+    r"^\s*(?:constructor\s*<;>\s*)?n?linarith(?![A-Za-z0-9_'])"
+)
 _LINARITH_RE = re.compile(r"(?<![A-Za-z0-9_'])(n?linarith)(?![A-Za-z0-9_'])")
+_LINARITH_BRACKET_OPEN_RE = re.compile(r"^\s*!?\s*(only\b\s*)?\[")
 _FIELD_HINT_RE = re.compile(r"ℝ(?!≥)|ℚ|\b(?:Real|Rat|Field)\b")
 _NONFIELD_CAST_RE = re.compile(r":\s*(?:ℤ|Int|ℕ|Nat|ℝ≥0∞?|ENNReal|NNReal)\b")
 _NEQ_RE = re.compile(r"≠|!=|\bNe\b")
 _CALC_LINE_RE = re.compile(r"^\s*(?:calc\b|_\s*[≤<≥>=])")
 _FIELD_SIMP_RE = re.compile(r"(?<![A-Za-z0-9_'])field_simp(?![A-Za-z0-9_'])")
 _HAVE_NAME_RE = re.compile(r"\bhaveI?\s+([A-Za-z_α-ωΑ-Ω][\w'α-ωΑ-Ω]*)\s*:")
+_HAVE_PARAM_RE = re.compile(r"^\s*(?:·\s*)?haveI?\s+[A-Za-z_α-ωΑ-Ω][\w'α-ωΑ-Ω]*\s*[({\[⦃]")
 _HAVE_LINE_RE = re.compile(r"^\s*(?:·\s*)?haveI?\b")
 _HAVE_BY_OPEN_RE = re.compile(r"^\s*(?:·\s*)?haveI?\b[^\n]*:=\s*by\s*$")
 _INLINE_BY_EMC_RE = re.compile(
@@ -127,6 +174,7 @@ _BAPA_CARD_RE = re.compile(
 _BRANCH_BOUNDARY_RE = re.compile(r"^\s*(?:\||·)")
 _OMEGA_RE = re.compile(r"(?<![A-Za-z0-9_'])omega(?![A-Za-z0-9_'])")
 _CAST_SUB_OMEGA_RE = re.compile(r"Nat\.cast_sub\s*\(\s*by\s+omega\s*\)")
+_CARD_IMAGE_INJ_RE = re.compile(r"\bFinset\.card_image_of_inj(?:ective|On)\b")
 
 _INDUCTION_RE = re.compile(r"(?<![A-Za-z0-9_'])induction(?![A-Za-z0-9_'])")
 _WITH_RE = re.compile(r"(?<![A-Za-z0-9_'])with(?![A-Za-z0-9_'])")
@@ -149,17 +197,19 @@ _EQVGEN_TRIV_TRANS_RE = re.compile(
 _FUNCTION_EXTEND_RE = re.compile(
     r"(?<![A-Za-z0-9_'])if\s+([A-Za-z_α-ωΑ-Ω][\w'α-ωΑ-Ω]*)\s*:\s*∃\s*"
     r"([A-Za-z_α-ωΑ-Ω][\w'α-ωΑ-Ω]*)"
-    r"(?:\s*:\s*[^,\n∈∉⊆≤<≥>∧∨∀∃→↔]+?)?"
+    r"(?:\s*:\s*([^,\n∈∉⊆≤<≥>∧∨∀∃→↔]+?))?"
     r"\s*,\s*"
     r"([^=\n∧∨∀∃→↔∈∉⊆]+?)"
     r"\s*(?<![:!<>≤≥=])=(?![=>])\s*"
     r"([A-Za-z_α-ωΑ-Ω][\w'α-ωΑ-Ω]*(?:\.[A-Za-z0-9_']+)*)"
     r"\s+then\b"
     r"((?:(?!\belse\b)[\s\S]){0,240})"
+    r"\belse\b"
 )
 _FUNCTION_EXTEND_BAD_RHS = frozenset({
     "true", "false", "none", "nil", "zero", "one", "unit", "rfl",
 })
+_FUNCTION_EXTEND_NESTED_IF_RE = re.compile(r"(?<![A-Za-z0-9_'])if(?![A-Za-z0-9_'])")
 
 _DEF_HEADER_RE = re.compile(
     r"^(?:@\[[^\]\n]*\]\s*)*(" + MODIFIERS + r")def\s+((?:(?!\.\{)\S)+)",
@@ -191,6 +241,9 @@ _MODULE_HEADER_RE = re.compile(r"^[ \t]*module(?![A-Za-z0-9_'])", re.M)
 _TOP_MONO_TYPE_BINDER_RE = re.compile(
     r"^[({⦃]\s*[A-Za-z_α-ωΑ-Ω][\w'α-ωΑ-Ω]*(?:\s+[A-Za-z_α-ωΑ-Ω][\w'α-ωΑ-Ω]*)*"
     r"\s*:\s*Type(?![A-Za-z0-9_'.*])\s*[)}⦄]$"
+)
+_MONO_TYPE_CTOR_BINDER_RE = re.compile(
+    r"^[({⦃][^)}⦄]*:\s*Type(?![A-Za-z0-9_'.*])\s*(?:→|->)\s*Type"
 )
 
 _OPEN_BRACKETS = "([{⟨⦃"
@@ -341,6 +394,281 @@ def _proof_indent_of(line: str) -> int:
     if line[indent:].startswith("· "):
         return indent + 2
     return indent
+
+
+def _open_polytime_checkpoints(syntax: str) -> list[tuple[int, bool]]:
+    """Return `(offset, in_open_polytime)` checkpoints for persistent `open ... ComputableInPolyTime`."""
+    events: list[tuple[int, str, str | None, str | None]] = []
+    for m in _SCOPE_PUBLIC_RE.finditer(syntax):
+        events.append((m.start(), "scope", m[2], m[3]))
+    for m in _POLYTIME_OPEN_LINE_RE.finditer(syntax):
+        line = m.group(0)
+        before_pt = line.split("ComputableInPolyTime", 1)[0]
+        if re.search(r"\bhiding\b", before_pt):
+            continue
+        if _POLYTIME_OPEN_IN_RE.search(line):
+            continue
+        events.append((m.start(), "open", None, None))
+    events.sort(key=lambda e: e[0])
+    file_open = False
+    scopes: list[bool] = []
+    checkpoints: list[tuple[int, bool]] = [(0, False)]
+    for pos, ev_type, kind, name in events:
+        if ev_type == "open":
+            if scopes:
+                scopes[-1] = True
+            else:
+                file_open = True
+        else:
+            components = name.split(".") if name else [""]
+            if kind == "end":
+                del scopes[max(0, len(scopes) - len(components)):]
+            else:
+                scopes.extend([False] * len(components))
+        checkpoints.append((pos, file_open or any(scopes)))
+    return checkpoints
+
+
+def _local_open_polytime_spans(cmd: str) -> list[tuple[int, int]]:
+    """Return `(start, end)` spans inside `cmd` covered by `open ... ComputableInPolyTime in`."""
+    decl_off = _cmd_decl_offset(cmd)
+    spans: list[tuple[int, int]] = []
+    lines = cmd.split("\n")
+    line_offs = [0]
+    for ln in lines[:-1]:
+        line_offs.append(line_offs[-1] + len(ln) + 1)
+    for m in _POLYTIME_OPEN_LINE_RE.finditer(cmd):
+        line = m.group(0)
+        before_pt = line.split("ComputableInPolyTime", 1)[0]
+        if re.search(r"\bhiding\b", before_pt):
+            continue
+        in_m = _POLYTIME_OPEN_IN_RE.search(line)
+        if not in_m:
+            continue
+        scope_start = m.start() + in_m.end()
+        if m.start() < decl_off or _indent_of(line) == 0:
+            spans.append((scope_start, len(cmd)))
+        else:
+            open_indent = _proof_indent_of(line)
+            li = _line_of(line_offs, m.start()) - 1
+            scope_end = len(cmd)
+            for j in range(li + 1, len(lines)):
+                if lines[j].strip() and _indent_of(lines[j]) < open_indent:
+                    scope_end = line_offs[j]
+                    break
+            spans.append((scope_start, scope_end))
+    return spans
+
+
+def _polytime_call_lines(
+    syntax: str,
+    starts: list[int],
+    cmd_spans: list[tuple[int, int]],
+    changed_ranges: list[tuple[int, int]] | None,
+) -> tuple[list[int], bool]:
+    """Return `(lines, used_unqualified)` for manual `ComputableInPolyTime` combinator calls."""
+    if "ComputableInPolyTime" not in syntax:
+        return ([], False)
+    open_cps = _open_polytime_checkpoints(syntax)
+    used_unqualified = False
+    offsets: set[int] = set()
+    for cmd_start, cmd_end in cmd_spans:
+        cmd = syntax[cmd_start:cmd_end]
+        if _ATTR_CMD_RE.match(cmd):
+            continue
+        qual_spans: list[tuple[int, int]] = []
+        for m in _POLYTIME_CALL_RE.finditer(cmd):
+            qual_spans.append((m.start(), m.end()))
+            offsets.add(cmd_start + m.start())
+        if _in_section(cmd_start, open_cps):
+            active = [(0, len(cmd))]
+        elif "ComputableInPolyTime" in cmd:
+            active = _local_open_polytime_spans(cmd)
+        else:
+            active = []
+        if not active:
+            continue
+        has_unambig = bool(qual_spans)
+        for sa, sb in active:
+            sub = cmd[sa:sb]
+            for m in _POLYTIME_UNQUAL_UNAMBIG_RE.finditer(sub):
+                off = sa + m.start()
+                if any(qs <= off < qe for qs, qe in qual_spans):
+                    continue
+                has_unambig = True
+                used_unqualified = True
+                offsets.add(cmd_start + off)
+        if has_unambig or _POLYTIME_CMD_CTX_RE.search(cmd):
+            for sa, sb in active:
+                sub = cmd[sa:sb]
+                for m in _POLYTIME_DOT_CP_RE.finditer(sub):
+                    if m.group(1) in _NON_POLYTIME_RECEIVERS:
+                        continue
+                    dot_off = sa + m.start(2) - 1
+                    if any(qs <= dot_off < qe for qs, qe in qual_spans):
+                        continue
+                    used_unqualified = True
+                    offsets.add(cmd_start + dot_off)
+                for pat in (_POLYTIME_ANON_FS_RE, _POLYTIME_BARE_FS_RE):
+                    for m in pat.finditer(sub):
+                        off = sa + m.start()
+                        if any(qs <= off < qe for qs, qe in qual_spans):
+                            continue
+                        used_unqualified = True
+                        offsets.add(cmd_start + off)
+    lines = [
+        _line_of(starts, off)
+        for off in sorted(offsets)
+        if _line_in_ranges(_line_of(starts, off), changed_ranges)
+    ]
+    return (lines, used_unqualified)
+
+
+def _linarith_bracket_span(
+    nonblank: list[tuple[int, str]],
+    nb_idx: int,
+    lin_end_col: int,
+) -> tuple[int, str, bool] | None:
+    """If `(n)linarith` at `nb_idx` takes `[...]`, return `(end_nb_idx, inside, is_only)`."""
+    rest = nonblank[nb_idx][1][lin_end_col:]
+    bm = _LINARITH_BRACKET_OPEN_RE.match(rest)
+    if not bm:
+        return None
+    is_only = bool(bm.group(1))
+    chunks = [rest]
+    max_k = min(len(nonblank), nb_idx + 12)
+    for k in range(nb_idx + 1, max_k):
+        chunks.append(nonblank[k][1])
+    joined = "\n".join(chunks)
+    open_idx = bm.end() - 1
+    close_idx = _matching_bracket(joined, open_idx)
+    if close_idx is None:
+        return None
+    end_nb_idx = nb_idx + joined[:close_idx].count("\n")
+    return (end_nb_idx, joined[open_idx + 1:close_idx], is_only)
+
+
+def _hname_disqualifies_cast_linarith(
+    nonblank: list[tuple[int, str]],
+    nb_idx: int,
+    lin_start_col: int,
+    lin_end_col: int,
+    have_pi: int,
+    hname: str,
+) -> bool:
+    """Whether `hname` cannot be eliminated into `(n)linarith` at `nb_idx`.
+
+    Returns True when `hname` is omitted from `(n)linarith only [...]`, used as a non-bare
+    proof argument inside `(n)linarith [...]` or later on the same line after an inline
+    `(by linarith)`, or still referenced later in the same proof scope.
+    """
+    esc = re.escape(hname)
+    hname_re = re.compile(rf"(?<![A-Za-z0-9_.']){esc}(?![A-Za-z0-9_'])")
+    ln_text = nonblank[nb_idx][1]
+    before_lin = ln_text[:lin_start_col]
+    after_lin = ln_text[lin_end_col:]
+
+    bracket = _linarith_bracket_span(nonblank, nb_idx, lin_end_col)
+    if bracket is not None:
+        end_nb_idx, inside, is_only = bracket
+        matches = list(hname_re.finditer(inside))
+        if is_only and not matches:
+            return True
+        # Inside `[...]`, `hname` is eliminable only when passed as a bare list element
+        # (`[hname, ...]`), never as a function argument (`[f hname]`, `[hname.le]`, etc.).
+        for m in matches:
+            pre = inside[:m.start()].rstrip()
+            post = inside[m.end():].lstrip()
+            if (pre and pre[-1] != ",") or (post and post[0] != ","):
+                return True
+    else:
+        end_nb_idx = nb_idx
+        non_bare_re = re.compile(
+            rf"(?:[A-Za-z_][\w'.]*|\.[A-Za-z0-9_']+|[)\]}}⟩])\s+{esc}(?![A-Za-z0-9_'])"
+            rf"|(?<![A-Za-z0-9_.']){esc}\.[A-Za-z0-9_']+"
+        )
+        if non_bare_re.search(after_lin):
+            return True
+
+    # Inline `(by linarith ...)` followed on the same line by a later use of `hname` outside `(...)`.
+    if before_lin.count("(") > before_lin.count(")"):
+        depth = 1
+        close_pos: int | None = None
+        for idx, ch in enumerate(after_lin):
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if depth == 0:
+                    close_pos = idx
+                    break
+        if close_pos is not None and hname_re.search(after_lin[close_pos + 1:]):
+            return True
+
+    # Scan forward in the same proof scope strictly after the `(n)linarith` call.
+    rebind_re = re.compile(rf"^\s*(?:·\s*)?(?:haveI?|let|set)\s+{esc}(?![A-Za-z0-9_'])")
+    for j in range(end_nb_idx + 1, len(nonblank)):
+        _, txt = nonblank[j]
+        ind = _indent_of(txt)
+        if ind < have_pi:
+            break
+        if ind == have_pi and rebind_re.match(txt):
+            # Rebinding `hname` ends its scope, unless the RHS of the rebinding itself uses `hname`.
+            if ":=" in txt and hname_re.search(txt.split(":=", 1)[1]):
+                return True
+            break
+        if hname_re.search(txt):
+            return True
+    return False
+
+
+def _excluded_omega_spans(body_syntax: str) -> list[tuple[int, int]]:
+    """Return `(start, end)` spans of side-goal `omega` arguments inside `body_syntax`.
+
+    Excludes `Nat.cast_sub (by omega)` and parenthesized injectivity arguments to
+    `Finset.card_image_of_injective` / `Finset.card_image_of_injOn`, since `finset_card` only
+    emits `Finset.card_image_le` and does not prove injectivity side-goals.
+    """
+    spans = [(m.start(), m.end()) for m in _CAST_SUB_OMEGA_RE.finditer(body_syntax)]
+    n = len(body_syntax)
+    for m in _CARD_IMAGE_INJ_RE.finditer(body_syntax):
+        i = m.end()
+        while i < n:
+            while i < n and body_syntax[i] in " \t\r\n":
+                if body_syntax[i] == "\n":
+                    j = i + 1
+                    while j < n and body_syntax[j] in " \t":
+                        j += 1
+                    if j >= n or body_syntax[j] in ",];)|·":
+                        i = n
+                        break
+                    i = j
+                    continue
+                i += 1
+            if i >= n:
+                break
+            ch = body_syntax[i]
+            if ch == "(":
+                depth = 0
+                start = i
+                while i < n:
+                    if body_syntax[i] == "(":
+                        depth += 1
+                    elif body_syntax[i] == ")":
+                        depth -= 1
+                        if depth == 0:
+                            i += 1
+                            spans.append((start, i))
+                            break
+                    i += 1
+                else:
+                    break
+            elif ch == "_" or ch.isalnum() or ch in ".'@":
+                while i < n and (body_syntax[i].isalnum() or body_syntax[i] in "_.'@"):
+                    i += 1
+            else:
+                break
+    return spans
 
 
 def _enclosing_have_ctx(
@@ -905,18 +1233,21 @@ def scan_file(
         and not rel_path.startswith(_POLYTIME_EXEMPT_PREFIXES)
         and not _POLYTIME_IMPORT_RE.search(syntax)
     ):
-        poly_lines = [
-            _line_of(starts, m.start())
-            for m in _POLYTIME_CALL_RE.finditer(syntax)
-            if _line_in_ranges(_line_of(starts, m.start()), changed_ranges)
-        ]
+        poly_lines, used_unqualified = _polytime_call_lines(
+            syntax, starts, cmd_spans, changed_ranges
+        )
         if len(poly_lines) >= 3:
+            detail = (
+                "`ComputableInPolyTime` combinator"
+                if used_unqualified
+                else "`ComputableInPolyTime.{comp,prod,fst,snd,unary_*,binary_*}`"
+            )
             findings.append(Finding(
                 rule="polytime-bypass",
                 path=rel_path,
                 line=poly_lines[0],
                 message=(
-                    f"{len(poly_lines)} manual `ComputableInPolyTime.{{comp,prod,fst,snd}}` calls "
+                    f"{len(poly_lines)} manual {detail} calls "
                     "added without importing `CslibFrontier.Tactic.PolyTime`, `Tactic.PPT`, or "
                     "`Tactic.RealizePPT`; consider `polytime` / `realize_ppt`."
                 ),
@@ -1037,16 +1368,18 @@ def scan_file(
                 tactic_used = lin_m.group(1)
                 suggestion = "cast_nlinarith" if tactic_used == "nlinarith" else "cast_linarith"
                 before_lin = ln_text[:lin_m.start()]
-                # Same-line `push_cast ...; (n)linarith` (explicit `;`, no `push_cast [...]`,
-                # no `field_simp`, no closing tactic after `push_cast`).
-                same_push_m = _PUSH_CAST_RE.search(before_lin)
+                # Same-line `push_cast ...; (n)linarith` or `push_cast <;> (n)linarith`
+                # (no `push_cast [...]`, no `field_simp`, no intervening tactic between `push_cast`
+                # and `(n)linarith`).
+                same_push_matches = list(_PUSH_CAST_RE.finditer(before_lin))
+                same_push_m = same_push_matches[-1] if same_push_matches else None
                 if (
                     ";" in before_lin
                     and same_push_m
+                    and _PUSH_CAST_TO_LIN_RE.match(before_lin[same_push_m.end():])
                     and not _PUSH_CAST_ARGS_RE.search(before_lin)
                     and not _FIELD_SIMP_RE.search(before_lin)
                     and not _NONFIELD_CAST_RE.search(before_lin)
-                    and not _PUSH_CAST_CLOSING_RE.search(before_lin[same_push_m.end():])
                     and _line_in_ranges(ln_no, changed_ranges)
                 ):
                     findings.append(Finding(
@@ -1064,8 +1397,9 @@ def scan_file(
                     continue
                 lin_proof_indent = _proof_indent_of(ln_text)
                 # Immediately preceding non-blank line has `push_cast` (without `[...]`) at
-                # matching proof indentation and without a trailing closing tactic.
-                if nb_idx > 0:
+                # matching proof indentation and without a trailing closing tactic, followed by a
+                # standalone `(n)linarith` (or `constructor <;> (n)linarith`) in the same branch.
+                if nb_idx > 0 and _STANDALONE_LINARITH_RE.match(ln_text):
                     prev_no, prev_text = nonblank[nb_idx - 1]
                     prev_push_m = _PUSH_CAST_RE.search(prev_text)
                     if (
@@ -1093,10 +1427,18 @@ def scan_file(
                         ))
                         used_triggers.add(prev_no)
                         continue
+                # Skip a `have` whose own explicit target type is non-field (e.g. `ℤ`/`ℕ`).
+                if (
+                    _HAVE_LINE_RE.match(ln_text)
+                    and _NONFIELD_CAST_RE.search(ln_text)
+                    and not _FIELD_HINT_RE.search(ln_text)
+                ):
+                    continue
                 # Earlier line within 3 physical lines has a `have ... := by exact_mod_cast`
                 # casting into an ordered field in the same proof scope (excluding inline
-                # `(by exact_mod_cast ...)`, closed deeper subproofs, `≠`, `calc` steps,
-                # non-field casts, and hypotheses consumed before/outside `linarith`).
+                # `(by exact_mod_cast ...)`, closed deeper subproofs, parameterized `have`s, `≠`,
+                # `calc` steps, non-field casts, hypotheses omitted from `(n)linarith only [...]`,
+                # and hypotheses consumed before/outside or still needed after `(n)linarith`).
                 lin_indent = _indent_of(ln_text)
                 crossed_nested_have = False
                 for back_idx in range(nb_idx - 1, -1, -1):
@@ -1112,13 +1454,20 @@ def scan_file(
                     enclosing = _enclosing_have_ctx(nonblank, back_idx, lin_proof_indent)
                     if enclosing is None:
                         continue
-                    _, have_pi, ctx_line = enclosing
+                    have_idx, have_pi, ctx_line = enclosing
                     if crossed_nested_have and have_pi < lin_proof_indent:
+                        continue
+                    # Ensure `have` did not go out of scope before `nb_idx` (e.g. sibling bullet).
+                    if any(
+                        _indent_of(nonblank[mid][1]) < have_pi
+                        for mid in range(have_idx + 1, nb_idx + 1)
+                    ):
                         continue
                     if (
                         _CALC_LINE_RE.match(ctx_line)
                         or _NONFIELD_CAST_RE.search(ctx_line)
                         or _NEQ_RE.search(ctx_line)
+                        or _HAVE_PARAM_RE.match(ctx_line)
                     ):
                         continue
                     hm = _HAVE_NAME_RE.search(ctx_line)
@@ -1134,10 +1483,8 @@ def scan_file(
                             for mid in range(back_idx + 1, nb_idx)
                         ):
                             continue
-                        after_lin = ln_text[lin_m.end():]
-                        if re.search(
-                            rf"(?:[A-Za-z_][\w'.]*|\.[A-Za-z0-9_']+)\s+{re.escape(hname)}\b",
-                            after_lin,
+                        if _hname_disqualifies_cast_linarith(
+                            nonblank, nb_idx, lin_m.start(), lin_m.end(), have_pi, hname
                         ):
                             continue
                     if _line_in_ranges(back_no, changed_ranges) or _line_in_ranges(
@@ -1230,18 +1577,27 @@ def scan_file(
         # 6. function-extend-handroll (single unbounded `∃ x, f x = y` with `h.choose`)
         if "∃" in cmd_syntax and "choose" in cmd_syntax:
             for fm in _FUNCTION_EXTEND_RE.finditer(cmd_syntax):
-                h_name, bvar, lhs, rhs, then_body = (
+                h_name, bvar, btype, lhs, rhs, then_body = (
                     fm.group(1),
                     fm.group(2),
-                    fm.group(3).strip(),
-                    fm.group(4),
+                    fm.group(3) or "",
+                    fm.group(4).strip(),
                     fm.group(5),
+                    fm.group(6),
                 )
                 if rhs.lower() in _FUNCTION_EXTEND_BAD_RHS or rhs.startswith("."):
                     continue
                 if any(tok in lhs for tok in ("fun ", "match ", "if ")):
                     continue
                 if not re.search(rf"(?<![A-Za-z0-9_']){re.escape(bvar)}(?![A-Za-z0-9_'])", lhs):
+                    continue
+                # Skip when `f` or its domain type depends on `rhs`: `Function.extend` is
+                # non-dependent and requires a fixed function `f : α → β` independent of `y`.
+                rhs_re = re.compile(rf"(?<![A-Za-z0-9_.']){re.escape(rhs)}(?![A-Za-z0-9_'])")
+                if rhs_re.search(btype) or rhs_re.search(lhs):
+                    continue
+                # Skip nested `if` inside `then_body` (non-balanced `(?!\belse\b)` stops at inner `else`).
+                if _FUNCTION_EXTEND_NESTED_IF_RE.search(then_body):
                     continue
                 choose_pat = re.compile(
                     rf"(?:\b{re.escape(h_name)}\.choose\b|\bClassical\.choose\s+{re.escape(h_name)}\b)"
@@ -1280,13 +1636,11 @@ def scan_file(
                         for m in _BAPA_CARD_RE.finditer(body_syntax)
                     ]
                     if len(card_lines) >= 2:
-                        cast_sub_spans = [
-                            (m.start(), m.end()) for m in _CAST_SUB_OMEGA_RE.finditer(body_syntax)
-                        ]
+                        excl_omega_spans = _excluded_omega_spans(body_syntax)
                         omega_lines = [
                             _line_of(starts, cmd_start + body_off + m.start())
                             for m in _OMEGA_RE.finditer(body_syntax)
-                            if not any(a <= m.start() < b for a, b in cast_sub_spans)
+                            if not any(a <= m.start() < b for a, b in excl_omega_spans)
                         ]
                         for om_line in omega_lines:
                             near = [
@@ -1348,21 +1702,28 @@ def scan_file(
             if pub_m:
                 mods, kind, decl_name = pub_m[1], pub_m[2], pub_m[3]
                 if _is_public_decl(mods, cmd_start, has_module, pub_sections):
-                    for boff, btext in _top_level_binders(cmd_syntax, pub_m.end()):
-                        if _TOP_MONO_TYPE_BINDER_RE.match(btext):
-                            b_line = _line_of(starts, cmd_start + boff)
-                            if _line_in_ranges(b_line, changed_ranges):
-                                findings.append(Finding(
-                                    rule="foundations-mono-type",
-                                    path=rel_path,
-                                    line=b_line,
-                                    message=(
-                                        f"Public `{kind} {decl_name}` in `Foundations/` binds "
-                                        f"`{btext.strip()}` at universe `Type`; prefer "
-                                        "`Type*` (or an explicit universe parameter) unless fixed "
-                                        "to `Type` by an existing definition."
-                                    ),
-                                ))
+                    binders = _top_level_binders(cmd_syntax, pub_m.end())
+                    # A `Type → Type _` functor/monad binder (e.g. Lean core `List.filterM`/
+                    # `findM?` wrappers) fixes type parameters passed through it to `Type`.
+                    has_mono_type_ctor = any(
+                        _MONO_TYPE_CTOR_BINDER_RE.match(btext) for _, btext in binders
+                    )
+                    if not has_mono_type_ctor:
+                        for boff, btext in binders:
+                            if _TOP_MONO_TYPE_BINDER_RE.match(btext):
+                                b_line = _line_of(starts, cmd_start + boff)
+                                if _line_in_ranges(b_line, changed_ranges):
+                                    findings.append(Finding(
+                                        rule="foundations-mono-type",
+                                        path=rel_path,
+                                        line=b_line,
+                                        message=(
+                                            f"Public `{kind} {decl_name}` in `Foundations/` binds "
+                                            f"`{btext.strip()}` at universe `Type`; prefer "
+                                            "`Type*` (or an explicit universe parameter) unless fixed "
+                                            "to `Type` by an existing definition."
+                                        ),
+                                    ))
 
         decl_off = _cmd_decl_offset(cmd_syntax)
         decl_syntax = cmd_syntax[decl_off:]

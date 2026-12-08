@@ -67,6 +67,166 @@ class RuleTests(unittest.TestCase):
             with self.subTest(path=exempt_path):
                 self.assertEqual(rules(exempt_path, HEADER + body), [])
 
+        # Qualified unary_*/binary_*/bool_* combinators trigger too.
+        qual_arith = (
+            "theorem p : True := by\n"
+            "  have h1 := ComputableInPolyTime.unary_add' f g\n"
+            "  have h2 := ComputableInPolyTime.binary_mul' f g\n"
+            "  have h3 := ComputableInPolyTime.bool_and' f g\n"
+            "  trivial\n"
+        )
+        self.assertEqual(
+            rules("CslibFrontier/Crypto/Foo.lean", HEADER + qual_arith), ["polytime-bypass"]
+        )
+
+        # Unqualified combinators inside `open ComputableInPolyTime in` inside a proof block
+        # (e.g. `OneWay/Amplification.lean:633-650`).
+        open_in_proof = (
+            "theorem p : True := by\n"
+            "  have hB : IsPPT encBits B_inv := by\n"
+            "    open ComputableInPolyTime in\n"
+            "    have hw : ComputableInPolyTime w encUnary encUnary := unary_add' id' (const 1)\n"
+            "    have hk : ComputableInPolyTime k encUnary encUnary := unary_mul' (hq.comp hw) hw\n"
+            "    have hn := unary_sub.comp ((fst encUnary encBits).prod (const 1))\n"
+            "    exact hn\n"
+            "  trivial\n"
+        )
+        hits_open_in = cta.scan_file("CslibFrontier/Crypto/Foo.lean", HEADER + open_in_proof)
+        self.assertEqual([h.rule for h in hits_open_in], ["polytime-bypass"])
+        self.assertIn("`ComputableInPolyTime` combinator", hits_open_in[0].message)
+
+        # Command-level `open ComputableInPolyTime in` and bullet-level `· open ... in`.
+        cmd_open_in = (
+            "open ComputableInPolyTime in\n"
+            "theorem p : ComputableInPolyTime f encBits encBits := by\n"
+            "  exact fromL.comp ((snd encBits encBool).prod (length_bits.comp (fst encBits encBool)))\n"
+        )
+        bullet_open_in = (
+            "theorem p : True := by\n"
+            "  · open ComputableInPolyTime in\n"
+            "    have h1 : ComputableInPolyTime f encUnary encUnary := unary_add' id' (const 1)\n"
+            "    have h2 := unary_mul' (h1.comp h1) h1\n"
+            "    trivial\n"
+        )
+        # Persistent `open Turing.MultiTapeTM ComputableInPolyTime` with `.fst'`/`.snd'` and
+        # anonymous `(.snd _ _)`.
+        persistent_open = (
+            "open Turing.MultiTapeTM ComputableInPolyTime\n"
+            "theorem p : ComputableInPolyTime f encBits encBits := by\n"
+            "  have h1 := hstate.snd'.fst'\n"
+            "  have h2 := (.snd encBits encBits)\n"
+            "  exact h1\n"
+        )
+        for label, src in (
+            ("cmd_open_in", cmd_open_in),
+            ("bullet_open_in", bullet_open_in),
+            ("persistent_open", persistent_open),
+        ):
+            with self.subTest(label=label):
+                self.assertEqual(
+                    rules("CslibFrontier/Crypto/Foo.lean", HEADER + src), ["polytime-bypass"]
+                )
+
+        # False-positive guards for `open ComputableInPolyTime`:
+        # 1. `open ComputableInPolyTime` used only with `fun_prop`.
+        open_fun_prop = (
+            "open Turing.MultiTapeTM ComputableInPolyTime\n"
+            "theorem p : ComputableInPolyTime f encBits encBits := by\n"
+            "  fun_prop\n"
+        )
+        # 2. `attribute [local fun_prop]` registration commands do not count.
+        attr_only = (
+            "open Turing.MultiTapeTM ComputableInPolyTime\n"
+            "attribute [local fun_prop] binary_max' binary_min' unary_add'\n"
+            "attribute [local fun_prop] ComputableInPolyTime.binary_add' ComputableInPolyTime.binary_mul' ComputableInPolyTime.bool_and'\n"
+        )
+        # 3. `open ComputableInPolyTime` scoped to a closed `section ... end` does not leak.
+        closed_section = (
+            "section Poly\n"
+            "open ComputableInPolyTime\n"
+            "theorem ok : True := trivial\n"
+            "end Poly\n"
+            "theorem after_end : True := by\n"
+            "  have h1 := f.comp g\n"
+            "  have h2 := f.prod g\n"
+            "  have h3 := unary_add' f g\n"
+            "  trivial\n"
+        )
+        # 4. Non-polytime `.prod` / `.comp` before persistent `open` (e.g. `SparseRazShpilka`).
+        before_open = (
+            "def polyVal (xs : List Nat) : Nat := xs.prod + xs.prod + xs.prod\n"
+            "theorem comp_ok : True := by\n"
+            "  have h1 := f.comp g\n"
+            "  have h2 := f.comp h\n"
+            "  have h3 := g.comp h\n"
+            "  trivial\n"
+            "open ComputableInPolyTime\n"
+            "theorem pt : ComputableInPolyTime f encBits encBits := by fun_prop\n"
+        )
+        # 5. Nullary `List.prod`, `Prod.fst`/`Prod.snd`, and `Function.comp`/`Circuit.comp` inside `open`.
+        non_poly_receivers = (
+            "open ComputableInPolyTime\n"
+            "theorem p (xs : List ℕ) (pair : ℕ × ℕ) : ComputableInPolyTime f encBits encBits := by\n"
+            "  have h1 := xs.prod + xs.prod + xs.prod\n"
+            "  have h2 := (pair.fst, pair.snd, Prod.fst pair, Prod.snd pair)\n"
+            "  have h3 := Function.comp f g\n"
+            "  have h4 := Circuit.comp c d\n"
+            "  have h5 := List.prod xs\n"
+            "  fun_prop\n"
+        )
+        # 6. `open scoped ComputableInPolyTime` and `open ... hiding ComputableInPolyTime`.
+        open_scoped = (
+            "open scoped ComputableInPolyTime\n"
+            "theorem p : ComputableInPolyTime f encBits encBits := by\n"
+            "  have h1 := unary_add' f g\n"
+            "  have h2 := unary_mul' f g\n"
+            "  have h3 := f.comp g\n"
+            "  fun_prop\n"
+        )
+        open_hiding = (
+            "open Foo hiding ComputableInPolyTime\n"
+            "theorem p : ComputableInPolyTime f encBits encBits := by\n"
+            "  have h1 := unary_add' f g\n"
+            "  have h2 := unary_mul' f g\n"
+            "  have h3 := f.comp g\n"
+            "  fun_prop\n"
+        )
+        # 7. Indented `open ComputableInPolyTime in` does not leak past dedent.
+        local_dedent = (
+            "theorem p : ComputableInPolyTime f encBits encBits := by\n"
+            "  have h0 : True := by\n"
+            "    open ComputableInPolyTime in\n"
+            "    have h1 := unary_add' f g\n"
+            "    trivial\n"
+            "  have h2 := f.comp g\n"
+            "  have h3 := g.comp h\n"
+            "  have h4 := h.comp f\n"
+            "  fun_prop\n"
+        )
+        for label, src in (
+            ("open_fun_prop", open_fun_prop),
+            ("attr_only", attr_only),
+            ("closed_section", closed_section),
+            ("before_open", before_open),
+            ("non_poly_receivers", non_poly_receivers),
+            ("open_scoped", open_scoped),
+            ("open_hiding", open_hiding),
+            ("local_dedent", local_dedent),
+        ):
+            with self.subTest(label=label):
+                self.assertEqual(rules("CslibFrontier/Crypto/Foo.lean", HEADER + src), [])
+
+        # `changed_ranges`: only newly added/modified lines count toward the >= 3 threshold.
+        full_open = HEADER + open_in_proof
+        open_line = next(i for i, ln in enumerate(full_open.splitlines(), 1) if "have hw" in ln)
+        self.assertEqual(
+            rules("CslibFrontier/Crypto/Foo.lean", full_open, [(open_line, open_line)]), []
+        )
+        self.assertEqual(
+            rules("CslibFrontier/Crypto/Foo.lean", full_open, [(open_line, open_line + 2)]),
+            ["polytime-bypass"],
+        )
+
     def test_cast_linarith_bypass(self) -> None:
         exact_mod = (
             "theorem t (a b : Nat) (h : a ≤ b) : (a : ℝ) ≤ b := by\n"
@@ -180,6 +340,101 @@ class RuleTests(unittest.TestCase):
             "    exact zero_le_one\n"
             "  linarith\n"
         )
+        # `hM` / `hW` still referenced later in the same proof scope (LampChart/Coding:651-654).
+        lamp_chart_used_later = (
+            "theorem t (M : ℕ) (hpos : 0 < M) (ε : ℝ) (hε : ε ≤ 1 / 2) : (0 : ℝ) < M := by\n"
+            "  have hM : (0 : ℝ) < M := by exact_mod_cast hpos\n"
+            "  have hw := helper ε (by linarith)\n"
+            "  exact hM\n"
+        )
+        # `hpos` needed by a later proof term after `have hedg := by linarith` (RandomWalk:295-298).
+        random_walk_used_later = (
+            "theorem t (E : ℕ) (hE : 0 < E) : (0 : ℝ) < (2 * E : ℝ)⁻¹ := by\n"
+            "  have hpos : (0 : ℝ) < 2 * E := by exact_mod_cast hE\n"
+            "  have hedg : (E : ℝ) ≠ 0 := by linarith\n"
+            "  exact inv_pos.mpr hpos\n"
+        )
+        # `hk1` followed by unrelated `ℕ` `have := by nlinarith` and used later (Ironing:1784).
+        ironing_used_later = (
+            "theorem t (k : ℕ) (hk : 2 ≤ k) : (1 : ℝ) < k := by\n"
+            "  have hk1 : (1 : ℝ) < k := by exact_mod_cast (show 1 < k by omega)\n"
+            "  have hsq_pos : 1 ≤ k ^ 2 := by nlinarith\n"
+            "  exact hk1\n"
+        )
+        # `(n)linarith only [...]` omitting `hname` (single-line and multi-line).
+        linarith_only_omits = (
+            "theorem t (n : ℕ) (hn : 1 ≤ n) (L : ℝ) (hL : 0 ≤ L) : 0 ≤ L := by\n"
+            "  have hn1 : (1 : ℝ) ≤ n := by exact_mod_cast hn\n"
+            "  have hL0 : 0 ≤ L := by linarith only [hL]\n"
+            "  exact hL0\n"
+        )
+        # Multi-line `nlinarith [...]` passing `hT` / `huR` as non-bare proof arguments (GateSweep:585).
+        multiline_non_bare_arg = (
+            "theorem t (a b : ℕ) (h1 : a ≤ b) : (0 : ℝ) ≤ b := by\n"
+            "  have hT : (a : ℝ) ≤ b := by\n"
+            "    exact_mod_cast h1\n"
+            "  nlinarith [pow_le_pow_left₀ (Nat.cast_nonneg _) hT 2,\n"
+            "    sub_nonneg.2 hT]\n"
+        )
+        # `hname` used via dot projection `hpos.le` inside `linarith [...]`.
+        dot_proj_in_linarith = (
+            "theorem t (n : ℕ) (hn : 0 < n) : (0 : ℝ) ≤ n := by\n"
+            "  have hpos : (0 : ℝ) < n := by exact_mod_cast hn\n"
+            "  linarith [hpos.le]\n"
+        )
+        # Inline `(by linarith)` followed on the same line by a later use of `hname`.
+        inline_lin_then_hname_same_line = (
+            "theorem t (n : ℕ) (hn : 0 < n) (x : ℝ) (hx : 0 < x) : (0 : ℝ) < x * n := by\n"
+            "  have hn0 : (0 : ℝ) < n := by exact_mod_cast hn\n"
+            "  exact mul_pos (by linarith) hn0\n"
+        )
+        # Sibling bullet: `have` in first bullet is out of scope in second bullet.
+        sibling_bullet_emc = (
+            "theorem t (a b : ℕ) (h : a ≤ b) : (a : ℝ) ≤ b ∧ (0 : ℝ) ≤ 1 := by\n"
+            "  constructor\n"
+            "  · have h1 : (a : ℝ) ≤ b := by exact_mod_cast h\n"
+            "    exact h1\n"
+            "  · linarith\n"
+        )
+        # Explicit non-field `have` target (`ℤ`) after field `exact_mod_cast` (Curvature/Fan:457).
+        nonfield_have_target = (
+            "theorem t (T : ℕ) (hT : 0 < T) (a : ℤ) (ha : 0 ≤ a) : (0 : ℝ) ≤ T := by\n"
+            "  have hT' : (0 : ℝ) < T := by exact_mod_cast hT\n"
+            "  have k2 : (0 : ℤ) ≤ a := by linarith\n"
+            "  positivity\n"
+        )
+        # Parameterized `have hq (p : I) : ... := by exact_mod_cast ...` (universally quantified).
+        param_have_emc = (
+            "theorem t (I : Type) (f : I → ℕ) (hf : ∀ p, 1 ≤ f p) (p : I) : (0 : ℝ) < f p := by\n"
+            "  have hq (p : I) : (1 : ℝ) ≤ f p := by exact_mod_cast hf p\n"
+            "  linarith [hq p]\n"
+        )
+        # Same-line `push_cast` separated from `linarith` by `rw [...]` (Flat/Rate:235).
+        push_rw_inline_lin = (
+            "theorem t (x : ℝ) : x ≤ x := by\n"
+            "  exact foo (by push_cast; rw [Real.sqrt_sq (by linarith)])\n"
+        )
+        push_rw_then_lin = (
+            "theorem t (x : ℝ) : x ≤ x := by\n"
+            "  push_cast; rw [h]; linarith\n"
+        )
+        # Next-line `push_cast` followed by `exact ... (by linarith)`, `have`, or sibling bullet.
+        push_then_exact_inline = (
+            "theorem t (x : ℝ) : x ≤ x := by\n"
+            "  push_cast\n"
+            "  exact mul_le_mul_of_nonneg_left (by linarith) (Nat.cast_nonneg _)\n"
+        )
+        push_then_unrelated_have = (
+            "theorem t (x : ℝ) : x ≤ x := by\n"
+            "  push_cast at h17\n"
+            "  have hs2 : (0 : ℝ) ≤ 1 := by nlinarith\n"
+            "  exact hs2\n"
+        )
+        push_then_sibling_bullet = (
+            "theorem t (x : ℝ) : x ≤ x ∧ x ≤ x := by\n"
+            "  · push_cast\n"
+            "  · linarith\n"
+        )
         for src in (
             int_only,
             inline_arg,
@@ -191,17 +446,33 @@ class RuleTests(unittest.TestCase):
             inline_emc_rw,
             hname_used_before_inline_lin,
             deeper_closed_have_emc,
+            lamp_chart_used_later,
+            random_walk_used_later,
+            ironing_used_later,
+            linarith_only_omits,
+            multiline_non_bare_arg,
+            dot_proj_in_linarith,
+            inline_lin_then_hname_same_line,
+            sibling_bullet_emc,
+            nonfield_have_target,
+            param_have_emc,
+            push_rw_inline_lin,
+            push_rw_then_lin,
+            push_then_exact_inline,
+            push_then_unrelated_have,
+            push_then_sibling_bullet,
         ):
             with self.subTest(src=src.splitlines()[1]):
                 self.assertEqual(rules("CslibFrontier/Area/A.lean", HEADER + src), [])
 
-        # Leading bullet `· push_cast` matching effective proof indent still triggers.
+        # Positive cases that MUST still trigger:
+        # 1. Leading bullet `· push_cast` matching effective proof indent.
         bullet_push = (
             "theorem t (x : ℝ) : x ≤ x := by\n"
             "  · push_cast\n"
             "    linarith\n"
         )
-        # Multi-line `have` wrapping across lines before `exact_mod_cast` still triggers.
+        # 2. Multi-line `have` wrapping across lines before `exact_mod_cast`.
         multiline_have_emc = (
             "theorem t (a b : ℕ) (h : a ≤ b) : (a : ℝ) ≤ b := by\n"
             "  have hab :\n"
@@ -209,13 +480,79 @@ class RuleTests(unittest.TestCase):
             "    exact_mod_cast h\n"
             "  linarith\n"
         )
-        self.assertEqual(
-            rules("CslibFrontier/Area/A.lean", HEADER + bullet_push), ["cast-linarith-bypass"]
+        # 3. Same-line `<;> push_cast <;> linarith` and `push_cast` before `constructor <;> linarith`.
+        split_push_lin = (
+            "theorem t (x : ℝ) : x ≤ x := by\n"
+            "  split_ifs <;> push_cast <;> linarith\n"
         )
-        self.assertEqual(
-            rules("CslibFrontier/Area/A.lean", HEADER + multiline_have_emc),
-            ["cast-linarith-bypass"],
+        push_constructor_lin = (
+            "theorem t (x : ℝ) : x ≤ x ∧ x ≤ x := by\n"
+            "  push_cast\n"
+            "  constructor <;> linarith\n"
         )
+        # 4. Second inline `(by push_cast; linarith)` on a line whose earlier `push_cast` closed with `exact`.
+        second_push_on_line = (
+            "theorem t (x : ℝ) : x ≤ x := by\n"
+            "  exact foo (by push_cast; exact hx) (by push_cast; linarith)\n"
+        )
+        # 5. Multi-line `linarith [\n h1,\n h2]` passing `h1` as a bare element.
+        multiline_bare_lin_arg = (
+            "theorem t (a b : ℕ) (hab : a ≤ b) : (a : ℝ) ≤ b + 1 := by\n"
+            "  have h1 : (a : ℝ) ≤ b := by exact_mod_cast hab\n"
+            "  linarith [\n"
+            "    h1,\n"
+            "    zero_le_one]\n"
+        )
+        # 6. Sibling bullet reusing the same short name `h` does not suppress the first bullet.
+        sibling_reuses_short_name = (
+            "theorem t (a b c d : ℕ) (hab : a ≤ b) (hcd : c ≤ d) : (a : ℝ) ≤ b ∧ (c : ℝ) ≤ d := by\n"
+            "  constructor\n"
+            "  · have h : (a : ℝ) ≤ b := by exact_mod_cast hab\n"
+            "    linarith\n"
+            "  · have h : (c : ℝ) ≤ d := by exact_mod_cast hcd\n"
+            "    exact h\n"
+        )
+        # 7. Field `have` target containing an inner `: ℕ` cast still triggers.
+        field_have_with_inner_nat = (
+            "theorem t (n u : ℕ) (hun : u ≤ n) : (u : ℝ) ≤ n := by\n"
+            "  have hun' : (u : ℝ) ≤ n := by exact_mod_cast hun\n"
+            "  have hkey : (u : ℝ) ≤ ((n - u : ℕ) : ℝ) + u := by nlinarith\n"
+            "  linarith\n"
+        )
+        # 8. Inline `(by linarith [h1 (x), hM])` with inner parens before bare `hM` still triggers.
+        inline_lin_inner_parens_bare = (
+            "theorem t (n : ℕ) (hn : 0 < n) (x : ℝ) : (0 : ℝ) < n := by\n"
+            "  have hn0 : (0 : ℝ) < n := by exact_mod_cast hn\n"
+            "  exact foo (by linarith [bar (x), hn0])\n"
+        )
+        # 9. `ℚ → ℝ` (`Rat.cast`) and `ℝ≥0 → ℝ` (`NNReal.toReal`) casts stay detected.
+        rat_cast_emc = (
+            "theorem t (q : ℚ) (hq : q < 1) : (q : ℝ) < 2 := by\n"
+            "  have hq' : (q : ℝ) < 1 := by exact_mod_cast hq\n"
+            "  linarith\n"
+        )
+        nnreal_cast_emc = (
+            "theorem t (x : ℝ≥0) (hx : x ≤ 1) : (x : ℝ) ≤ 2 := by\n"
+            "  have hx' : (x : ℝ) ≤ 1 := by exact_mod_cast hx\n"
+            "  linarith\n"
+        )
+        for label, src in (
+            ("bullet_push", bullet_push),
+            ("multiline_have_emc", multiline_have_emc),
+            ("split_push_lin", split_push_lin),
+            ("push_constructor_lin", push_constructor_lin),
+            ("second_push_on_line", second_push_on_line),
+            ("multiline_bare_lin_arg", multiline_bare_lin_arg),
+            ("sibling_reuses_short_name", sibling_reuses_short_name),
+            ("field_have_with_inner_nat", field_have_with_inner_nat),
+            ("inline_lin_inner_parens_bare", inline_lin_inner_parens_bare),
+            ("rat_cast_emc", rat_cast_emc),
+            ("nnreal_cast_emc", nnreal_cast_emc),
+        ):
+            with self.subTest(label=label):
+                self.assertEqual(
+                    rules("CslibFrontier/Area/A.lean", HEADER + src), ["cast-linarith-bypass"]
+                )
 
         # Same-line `push_cast; linarith` followed by another `linarith` does not double-report.
         two_goals = (
@@ -288,10 +625,38 @@ class RuleTests(unittest.TestCase):
             "theorem t : True := by\n"
             "  rw [Finset.card_erase_of_mem hx, Finset.card_erase_of_mem hy, Nat.cast_sub (by omega)]\n"
         )
+        # `omega` inside `Finset.card_image_of_injective` / `card_image_of_injOn` injectivity
+        # side-goal only (CountingSAT:329-331) does not trigger.
+        card_image_inj_only = (
+            "theorem t : True := by\n"
+            "  rw [heq, Finset.card_union_of_disjoint hd1, Finset.card_union_of_disjoint hd2,\n"
+            "    Finset.card_singleton, Finset.card_image_of_injective _ (fun _ _ h => by omega),\n"
+            "    Finset.card_range]\n"
+        )
+        card_image_injOn_multiline = (
+            "theorem t : True := by\n"
+            "  rw [Finset.card_union_of_disjoint hd1, Finset.card_insert_of_notMem hnot,\n"
+            "    Finset.card_image_of_injOn (\n"
+            "      fun a _ b _ h => by\n"
+            "        dsimp at h; omega)]\n"
+        )
+        # Outer `omega` after `Finset.card_image_of_injective` side-goal still triggers.
+        card_image_inj_with_outer_omega = (
+            "theorem t : True := by\n"
+            "  rw [Finset.card_union_of_disjoint hd1, Finset.card_union_of_disjoint hd2,\n"
+            "    Finset.card_image_of_injective _ (fun _ _ h => by omega)]\n"
+            "  omega\n"
+        )
         self.assertEqual(rules("CslibFrontier/Area/A.lean", HEADER + one_lemma), [])
         self.assertEqual(rules("CslibFrontier/Area/A.lean", HEADER + no_omega), [])
         self.assertEqual(rules("CslibFrontier/Area/A.lean", HEADER + across_branch), [])
         self.assertEqual(rules("CslibFrontier/Area/A.lean", HEADER + cast_sub_only), [])
+        self.assertEqual(rules("CslibFrontier/Area/A.lean", HEADER + card_image_inj_only), [])
+        self.assertEqual(rules("CslibFrontier/Area/A.lean", HEADER + card_image_injOn_multiline), [])
+        self.assertEqual(
+            rules("CslibFrontier/Area/A.lean", HEADER + card_image_inj_with_outer_omega),
+            ["finset-card-bypass"],
+        )
         self.assertEqual(rules("CslibFrontier/Tactic/FinsetCard.lean", HEADER + code), [])
 
     def test_eqvgen_induction(self) -> None:
@@ -366,7 +731,41 @@ class RuleTests(unittest.TestCase):
         )
         no_eq = "def f (p : Nat → Prop) : Nat := if h : ∃ n, p n then h.choose else 0\n"
         no_choose = "def f (g : Nat → Nat) (y : Nat) : Bool := if h : ∃ x, g x = y then true else false\n"
-        for src in (bounded_mem, const_rhs, conjunction, uses_proof_h, no_eq, no_choose):
+        # Domain type or LHS depending on RHS (`SingleEquationCounting:73`): `Function.extend` is non-dependent.
+        dep_domain = (
+            "def eqPoly (word : List Bool) : MvPolynomial (Fin word.length) Int :=\n"
+            "  if h : ∃ t : Term word.length, encTerm word.length t = word then\n"
+            "    h.choose.toPolynomial\n"
+            "  else 1\n"
+        )
+        # Long multi-`let` `then` branch exceeding the `else` window (`Subdivision:896`).
+        long_then_no_else_in_window = (
+            "def dartBp (p : X) : Finset X :=\n"
+            "  if h : ∃ s0 : Unit, edgePoint d s0 = p then\n"
+            "    let s0 := Classical.choose h\n"
+            + "".join(f"    let v{i} := someLongExpressionNameForPadding s0 {i}\n" for i in range(6))
+            + "    {edgePoint d s0}\n"
+            "  else ∅\n"
+        )
+        # Nested `if ... then ... else` inside the `then` branch (`GSP:493`).
+        nested_if_in_then = (
+            "def bid (σ : Fin k → ι) (j : ι) : ℝ :=\n"
+            "  if h : ∃ i : Fin k, σ i = j then\n"
+            "    let i := Classical.choose h\n"
+            "    if hi : 0 < i.val then f i else v j\n"
+            "  else v j\n"
+        )
+        for src in (
+            bounded_mem,
+            const_rhs,
+            conjunction,
+            uses_proof_h,
+            no_eq,
+            no_choose,
+            dep_domain,
+            long_then_no_else_in_window,
+            nested_if_in_then,
+        ):
             with self.subTest(src=src.splitlines()[0]):
                 self.assertEqual(rules("CslibFrontier/Area/A.lean", HEADER + src), [])
 
@@ -535,6 +934,22 @@ class RuleTests(unittest.TestCase):
         hits2 = cta.scan_file("CslibFrontier/Foundations/A.lean", no_pub_sec)
         self.assertEqual(len(hits2), 1)
         self.assertIn("explicit_pub", hits2[0].message)
+
+        # Declarations binding a `Type → Type _` functor/monad (e.g. `List.filterM`/`findM?`
+        # wrappers where Lean core fixes `m : Type → Type u`) are skipped.
+        monad_wrappers = (
+            "theorem filterM_pure {α : Type} {m : Type → Type*} [Monad m] (xs : List α) : True := trivial\n"
+            "theorem findM?_nil {m : Type → Type u} [Monad m] {α : Type} (p : α → m Bool) : True := trivial\n"
+            "theorem map_filterM {α : Type} {m n : Type → Type*} [Monad m] [Monad n] : True := trivial\n"
+        )
+        self.assertEqual(rules("CslibFrontier/Foundations/Control/Monad/A.lean", HEADER + monad_wrappers), [])
+
+        # Mixed `Type` + `Type*` without a `Type → Type _` binder still flags the `Type` binder.
+        mixed_no_ctor = "theorem mixed (X : Type) {Y : Type*} : True := trivial\n"
+        self.assertEqual(
+            rules("CslibFrontier/Foundations/A.lean", HEADER + mixed_no_ctor),
+            ["foundations-mono-type"],
+        )
 
     def test_long_inline_def_by(self) -> None:
         tactics_15 = "".join(f"    have h{i} : True := trivial\n" for i in range(14)) + "    trivial\n"
