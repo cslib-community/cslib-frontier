@@ -7,18 +7,19 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Computational.BonehBoyenIBE.Security
-public import CslibFrontierTests.Crypto.PrimeFieldGroups
+import CslibFrontier.Crypto.Computational.BonehBoyenIBE.Scheme
+import CslibFrontier.Crypto.Computational.BonehBoyenIBE.Security
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Foundations.Data.Nat.Bits
 import Mathlib.NumberTheory.Bertrand
 import Mathlib.Tactic.NormNum.Prime
+import CslibFrontierTests.Crypto.Pairing
 
 /-!
 # Tests and Instantiations for Word-Level Boneh–Boyen (`BB1`) Selective-ID IBE
 
 Tests `Cslib.Crypto.BonehBoyenIBE.Scheme` and `Cslib.Crypto.BonehBoyenIBE.Security` on the
-prime-field pairing fixture of `CslibFrontierTests.Crypto.PrimeFieldGroups`:
+shared prime-field pairing fixture of `CslibFrontierTests.Crypto.Pairing`:
 
 1. **Concrete `FullDecodablePairingGroupFamily` (`bbFullDecodablePairing`):**
    `primeDecodablePairing` with the canonical decoder `primeDecode` on `G₁` and `GT` as well.
@@ -32,17 +33,18 @@ prime-field pairing fixture of `CslibFrontierTests.Crypto.PrimeFieldGroups`:
    that the hypotheses of the theorem can be discharged.
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.BonehBoyenIBESecurity
 
 open Cslib Cslib.Crypto Cslib.Crypto.Encryption Cslib.Crypto.FullDecodablePairingGroupFamily
 open Cslib.Probability Turing.MultiTapeTM CslibFrontierTests.Crypto.PrimeFieldGroups
+open CslibFrontierTests.Crypto.Pairing
 open scoped NNReal ENNReal
 
 /-- Concrete `FullDecodablePairingGroupFamily` over `primeFields` (`ZMod p` for `G₀`, `G₁`, and
 `GT`) with the canonical binary word decoder `primeDecode` on all three groups. -/
-abbrev bbFullDecodablePairing : FullDecodablePairingGroupFamily where
+private abbrev bbFullDecodablePairing : FullDecodablePairingGroupFamily where
   toDecodablePairingGroupFamily := primeDecodablePairing
   decode₁ := primeDecode
   decode₁_encode := primeDecode_encode
@@ -53,19 +55,16 @@ abbrev bbFullDecodablePairing : FullDecodablePairingGroupFamily where
   encode_eq_of_decodeT_eq_some := primeEncode_eq_of_decode_eq_some
   computableInPolyTime_isElemT := computableInPolyTime_primeIsElem
 
-/-- The prime `7`, as group parameters of the concrete checks. -/
-abbrev d7 : PrimeDesc := ⟨7, by norm_num⟩
-
-theorem exists_bertrandPrime (n : ℕ) :
+private theorem exists_bertrandPrime (n : ℕ) :
     ∃ p, p.Prime ∧ 2 ^ n < p ∧ p ≤ 2 * 2 ^ n :=
   Nat.exists_prime_lt_and_le_two_mul (2 ^ n) (pow_ne_zero n two_ne_zero)
 
 /-- The least prime `p` with `2 ^ n < p ≤ 2 * 2 ^ n`, as group parameters at security parameter
 `n`. -/
-noncomputable def bertrandPrime (n : ℕ) : bbFullDecodablePairing.G₀.Desc :=
+private noncomputable def bertrandPrime (n : ℕ) : bbFullDecodablePairing.G₀.Desc :=
   ⟨Nat.find (exists_bertrandPrime n), (Nat.find_spec (exists_bertrandPrime n)).1⟩
 
-theorem polynomiallyBounded_bertrandPrime :
+private theorem polynomiallyBounded_bertrandPrime :
     PolynomiallyBounded fun n => (bbFullDecodablePairing.G₀.encDesc (bertrandPrime n)).length := by
   refine (PolynomiallyBounded.id.add (PolynomiallyBounded.const 2)).mono
     (Filter.Eventually.of_forall fun n => ?_)
@@ -81,15 +80,15 @@ theorem polynomiallyBounded_bertrandPrime :
   exact Nat.size_le.mpr hlt
 
 /-- The master key pair of the `ZMod 7` checks: exponents `α = 2`, `β = 4`, `δ = 5`. -/
-def bb1ZMod7Keys : List Bool × List Bool := bbFullDecodablePairing.bb1SetupWords d7 2 4 5
+private def bb1ZMod7Keys : List Bool × List Bool := bbFullDecodablePairing.bb1SetupWords d7 2 4 5
 
 /-- The identity key of the identity `id` under `bb1ZMod7Keys`, with exponent `r = 6`. -/
-def bb1ZMod7SK (id : ℕ) : List Bool :=
+private def bb1ZMod7SK (id : ℕ) : List Bool :=
   bbFullDecodablePairing.bb1KeyGenWords d7 bb1ZMod7Keys.2 (Nat.bits id) 6
 
 /-- The encryption of `5 : ZMod 7` to the identity `3` under `bb1ZMod7Keys`, with exponent
 `s = 3`. -/
-def bb1ZMod7CT : List Bool :=
+private def bb1ZMod7CT : List Bool :=
   bbFullDecodablePairing.bb1EncryptWords d7 bb1ZMod7Keys.1 (Nat.bits 3)
     (bbFullDecodablePairing.GT.encode d7 (5 : ZMod d7.val)) 3
 
@@ -164,7 +163,7 @@ private theorem bb1Word_zmod7_decrypt_val (d₀ d₁ : ZMod 7) :
 scheme's own `bb1SetupWords`, `bb1KeyGenWords` and `bb1EncryptWords`: matching-identity decryption
 succeeds, wrong identity fails to recover `m`, and tampered ciphertexts / secret keys /
 non-canonical identity words are rejected. -/
-theorem bb1Word_zmod7_correct_and_boundaries :
+private theorem bb1Word_zmod7_correct_and_boundaries :
     let mW := bbFullDecodablePairing.GT.encode d7 (5 : ZMod d7.val)
     let skMatch := bb1ZMod7SK 3
     let skWrong := bb1ZMod7SK 4
@@ -211,7 +210,7 @@ theorem bb1Word_zmod7_correct_and_boundaries :
 
 /-- Conditional asymptotic selective-ID security instantiation for word-level `BB1` on
 `bbFullDecodablePairing` at `bertrandPrime`. -/
-theorem bb1WordIBE_ibeSelectiveOn_bertrand
+private theorem bb1WordIBE_ibeSelectiveOn_bertrand
     (hDBDH : bbFullDecodablePairing.DecisionBDH fun n => PMF.pure (bertrandPrime n)) :
     Encryption.IBESelectiveOn (bbFullDecodablePairing.bb1Valid bertrandPrime) encBits
       (bbFullDecodablePairing.bb1WordIBE bertrandPrime) :=

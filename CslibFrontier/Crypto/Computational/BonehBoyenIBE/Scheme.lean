@@ -9,12 +9,11 @@ module
 
 public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Computational.Encryption.IdentityBased
-public import CslibFrontier.Crypto.Computational.Pairing.BLS
+public import CslibFrontier.Crypto.Computational.Pairing.Decodable
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Probability.PMF
@@ -25,10 +24,11 @@ import CslibFrontier.Tactic.PPT
 # Boneh–Boyen (`BB1`) Word-Level Selective-ID Identity-Based Encryption
 
 This module formalizes, over words, the selective-ID identity-based encryption scheme of Boneh and
-Boyen ([BonehBoyen2011], Section 4.1) at hierarchy depth `1`: the scheme `bb1WordIBE`. Its
-selective-ID security under Decision BDH ([BonehBoyen2011], Theorem 4.1, Section 4.2) is proved in
-`CslibFrontier.Crypto.Computational.BonehBoyenIBE.Security`, whose module docstring lists the
-differences from the source.
+Boyen ([BonehBoyen2011], Section 4.1) at hierarchy depth `1` (general-`ℓ` HIBE remains open in
+#5739): the scheme `bb1WordIBE` (whose master public key `bb1EncMPK` omits the group description
+`d`). Its selective-ID security under Decision BDH ([BonehBoyen2011], Theorem 4.1, Section 4.2) is
+proved in `CslibFrontier.Crypto.Computational.BonehBoyenIBE.Security`, whose module docstring lists
+the differences from the source.
 
 The source uses an asymmetric pairing `e : G × Ĝ → Gt`. `Cslib.Crypto.PairingGroupFamily` provides
 `e : G₀ × G₁ → GT` of prime order `q = G₀.order d`, and the scheme takes `G₀` for the source's `Ĝ`

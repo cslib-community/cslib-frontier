@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Interactive.Security.Oracle
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
@@ -33,6 +34,7 @@ import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.UniformNat.Support
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
@@ -64,7 +66,7 @@ which is half of the two-world advantage of `privateIBEGameOn`: the factor `2` i
 The statement proved here differs from the source in the following ways.
 
 1. **Depth `1` only:** the source proves Theorem 4.1 for an `ℓ`-level hierarchical scheme; this
-   module treats one level.
+   module treats one level (general-`ℓ` HIBE remains open under #5739).
 2. **Identity `0` is allowed:** the source takes identities in `Z_p^*`; here an identity is any
    residue modulo `q = G₀.order d`, given as the canonical binary word of a natural number below
    `q` (`bb1IsValidId`).
@@ -73,11 +75,16 @@ The statement proved here differs from the source in the following ways.
 4. **Approximately uniform exponents:** the scheme and the reduction draw exponents with
    `sampleExp`, which is within `1 / 2 ^ n` of uniform. This adds the term `Q n / 2 ^ n` to the
    bound, the only term that is not in the source's.
+5. **Group parameters hidden from the adversary:** in the source the adversary receives
+   `params = (g, g₁, h, ĝ, ĝ₁, ĥ, v)` for a known group; here `A.target`, `A.choose`, and
+   `A.guess` receive only `n`, the saved state, `mpk`, and ciphertext words, not `description n`
+   (`BLSSecurity` uses the same convention). Since `description : ℕ → P.G₀.Desc` is not assumed
+   computable, a uniform adversary learns `description n` only if it can compute it.
 
 Relative to the textbook presentation ([BonehShoup2023], Section 15.6.3.4, Construction 2 and
 Theorem 15.7, pp. 651–652), which wraps the scheme in a key-derivation function and a symmetric
 cipher (`E_BB`), encryption here masks a `GT` plaintext directly, as `m + s • e₁₂`. Theorem 15.7
-and the registration of this result in the results inventory are open (#5739).
+remains open (#5739).
 
 ## Reduction overview
 
@@ -674,62 +681,23 @@ private theorem eval_bb1KeyGenWith_eq_simKeyWith (P : FullDecodablePairingGroupF
       Bool.eq_false_iff.mpr hid
     simp [bb1KeyGenWith, bb1KeyGenOk, bb1SimKeyWith, hfalse]
 
-private theorem eval_run_contains_eq_pure_false {γ : Type}
-    {handler : Unit × List Bool → StateT (List (List Bool)) ProbComp (List Bool)}
-    (hstep : ∀ q qs res, res ∈ (ProbComp.eval (handler q qs)).support → res.2 = q.2 :: qs)
-    (prog : WordOracleComp Unit γ) (idStarW : List Bool) {queried : List (List Bool)}
-    (hmem : queried.contains idStarW = true)
+private theorem eval_run_flag_eq_pure_false {γ σ : Type} (flag : σ → Bool)
+    {handler : Unit × List Bool → StateT σ ProbComp (List Bool)}
+    (hstep : ∀ q s res, flag s = true → res ∈ (ProbComp.eval (handler q s)).support →
+      flag res.2 = true)
+    (prog : WordOracleComp Unit γ) {s : σ} (hs : flag s = true)
     (post : γ → Bool → PMF Bool) (hpost : ∀ x, post x true = PMF.pure false) :
     ((ProbComp.eval ((OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m)) handler)
-      prog).run queried)).bind fun out => post out.1 (out.2.contains idStarW)) =
-      PMF.pure false := by
-  induction prog using OracleComp.induction generalizing queried with
-  | pure x =>
-    simp only [OracleComp.interpret_pure, StateT.run_pure, ProbComp.eval_pure, PMF.pure_bind,
-      hmem, hpost x]
-  | query_bind q cont ih =>
-    rw [PFunctor.FreeM.bind_eq_bind]
-    rcases q with m | ⟨⟨⟩, qIdW⟩
-    · simp only [OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind,
-        ProbComp.eval_bind]
-      dsimp only [OracleComp.sumHandler, StateT.lift, StateT.run]
-      simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
-      exact (congrArg _ (funext fun x => ih x hmem)).trans (PMF.bind_const _ _)
-    · simp only [OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind,
-        ProbComp.eval_bind, PMF.bind_bind]
-      dsimp only [OracleComp.sumHandler]
-      exact (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false)
-        fun res hres => by
-          rw [hstep ((), qIdW) queried res hres]
-          exact ih res.1 (by simp only [List.contains_cons, hmem, Bool.or_true])).trans
-        (PMF.bind_const _ _)
-
-private theorem eval_run_bool_eq_pure_false {γ : Type}
-    {handler : Unit × List Bool → StateT Bool ProbComp (List Bool)}
-    (hstep : ∀ q res, res ∈ (ProbComp.eval (handler q true)).support → res.2 = true)
-    (prog : WordOracleComp Unit γ)
-    (post : γ → Bool → PMF Bool) (hpost : ∀ x, post x true = PMF.pure false) :
-    ((ProbComp.eval ((OracleComp.interpret
-      (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m)) handler)
-      prog).run true)).bind fun out => post out.1 out.2) = PMF.pure false := by
-  induction prog using OracleComp.induction with
-  | pure x =>
-    simp only [OracleComp.interpret_pure, StateT.run_pure, ProbComp.eval_pure, PMF.pure_bind,
-      hpost x]
-  | query_bind q cont ih =>
-    rw [PFunctor.FreeM.bind_eq_bind]
-    rcases q with m | ⟨⟨⟩, qIdW⟩
-    · simp only [OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind,
-        ProbComp.eval_bind]
-      dsimp only [OracleComp.sumHandler, StateT.lift, StateT.run]
-      simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
-      exact (congrArg _ (funext fun x => ih x)).trans (PMF.bind_const _ _)
-    · simp only [OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind,
-        ProbComp.eval_bind, PMF.bind_bind]
-      dsimp only [OracleComp.sumHandler]
-      exact (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false)
-        fun res hres => by rw [hstep _ res hres]; exact ih res.1).trans (PMF.bind_const _ _)
+      prog).run s)).bind fun out => post out.1 (flag out.2)) = PMF.pure false := by
+  rw [ProbOracleComp.eval_run_interpret]
+  refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false)
+    fun out hout => ?_).trans (PMF.bind_const _ _)
+  have hinv : flag out.2 = true :=
+    ProbOracleComp.run_interpret_invariant (fun q st => ProbComp.eval (handler q st))
+      (fun st => flag st = true) (fun q st hst a st' h => hstep q st (a, st') hst h)
+      prog s hs out.1 out.2 hout
+  rw [hinv, hpost]
 
 private theorem signingOracleOf_snd_eq {fn : List Bool → List Bool → ProbComp (List Bool)}
     (mskW : List Bool)
@@ -780,8 +748,11 @@ private theorem eval_run_keyGen_hit_eq_simKey {γ : Type}
         fun out => post out.1 (out.2.contains idStarW)) = PMF.pure false :=
     (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun res hres => by
       rw [signingOracleOf_snd_eq _ _ _ _ hres]
-      exact eval_run_contains_eq_pure_false (signingOracleOf_snd_eq mskW) (cont res.1) idStarW
-        (by simp) post hpost).trans (PMF.bind_const _ _)
+      exact eval_run_flag_eq_pure_false (fun qs : List (List Bool) => qs.contains idStarW)
+        (fun q qs res hqs hres => by
+          rw [signingOracleOf_snd_eq mskW q qs res hres]
+          simp only [List.contains_cons, hqs, Bool.or_true])
+        (cont res.1) (by simp) post hpost).trans (PMF.bind_const _ _)
   have hr : ((ProbComp.eval (bb1SimKeyHandlerWith P.toPairingGroupFamily (P.G₀.uniformExp d) d
       idStarW u₀W v₀W δSim ((), idStarW) false)).bind fun res =>
       (ProbComp.eval ((OracleComp.interpret
@@ -796,9 +767,12 @@ private theorem eval_run_keyGen_hit_eq_simKey {γ : Type}
         Bool.false_or] at hres
       obtain ⟨skVal, _, hresEq⟩ := hres
       rw [hresEq]
-      exact eval_run_bool_eq_pure_false
-        (bb1SimKeyHandlerWith_snd_true P.toPairingGroupFamily _ d idStarW u₀W v₀W δSim)
-        (cont skVal) post hpost).trans (PMF.bind_const _ _)
+      exact eval_run_flag_eq_pure_false (fun b : Bool => b)
+        (fun q s res hs hres => by
+          subst hs
+          exact bb1SimKeyHandlerWith_snd_true P.toPairingGroupFamily _ d idStarW u₀W v₀W δSim q res
+            hres)
+        (cont skVal) rfl post hpost).trans (PMF.bind_const _ _)
   exact hl.trans hr.symm
 
 private theorem eval_run_keyGen_eq_simKey {γ : Type}
@@ -855,10 +829,17 @@ private theorem eval_run_keyGen_eq_simKey {γ : Type}
           have ihs := ih skW (qIdW :: queried)
           dsimp only [StateT.run] at ihs
           rwa [hcon'] at ihs
-    · rw [eval_run_contains_eq_pure_false (signingOracleOf_snd_eq mskW) _ idStarW hcon post hpost,
-        eval_run_bool_eq_pure_false
-          (bb1SimKeyHandlerWith_snd_true P.toPairingGroupFamily _ d idStarW u₀W v₀W δSim.val)
-          _ post hpost]
+    · refine (eval_run_flag_eq_pure_false (fun qs : List (List Bool) => qs.contains idStarW)
+          (fun q qs res hqs hres => by
+            rw [signingOracleOf_snd_eq mskW q qs res hres]
+            simp only [List.contains_cons, hqs, Bool.or_true])
+          _ hcon post hpost).trans ?_
+      exact (eval_run_flag_eq_pure_false (fun b : Bool => b)
+          (fun q s res hs hres => by
+            subst hs
+            exact bb1SimKeyHandlerWith_snd_true P.toPairingGroupFamily _ d idStarW u₀W v₀W
+              δSim.val q res hres)
+          _ rfl post hpost).symm
 
 /-! ### The uniform-exponent experiment is the real DBDH experiment on the simulator -/
 
@@ -975,9 +956,12 @@ private theorem eval_bb1Challenge_simKey_true (P : FullDecodablePairingGroupFami
   · simp only [ProbComp.eval_bind, ProbComp.eval_pure]
     refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false)
       fun ctW _ => ?_).trans (PMF.bind_const _ _)
-    exact eval_run_bool_eq_pure_false
-      (bb1SimKeyHandlerWith_snd_true P.toPairingGroupFamily samp d idStarW u₀W v₀W δSim) _
-      (fun x b => PMF.pure (x && !b)) (fun _ => by simp)
+    exact eval_run_flag_eq_pure_false (fun b : Bool => b)
+      (fun q s res hs hres => by
+        subst hs
+        exact bb1SimKeyHandlerWith_snd_true P.toPairingGroupFamily samp d idStarW u₀W v₀W δSim q res
+          hres)
+      _ rfl (fun x b => PMF.pure (x && !b)) (fun _ => by simp)
   · rfl
 
 /-- With uniform exponents and the reparametrized master keys, the challenge phase of the
@@ -1741,9 +1725,9 @@ theorem advantage_bb1WordIBE_le_dbdh (P : FullDecodablePairingGroupFamily)
 /-- Selective-ID security (`IBESelectiveOn`) of the word-level `BB1` scheme `bb1WordIBE` in the
 standard model under `PairingGroupFamily.DecisionBDH`: the depth-`1` case of [BonehBoyen2011],
 Theorem 4.1 (Section 4.2), with identities ranging over all residues modulo `q`, group parameters
-fixed by `description`, and exponents drawn by `sampleExp`. The module docstring compares the
-statement with the source; the hybrid variant `E_BB` of [BonehShoup2023], Theorem 15.7, is open
-(#5739). -/
+fixed by `description` (and hidden from the adversary, as in `BLSSecurity`), and exponents drawn
+by `sampleExp`. The module docstring compares the statement with the source; the general-`ℓ` HIBE
+and hybrid variant `E_BB` of [BonehShoup2023], Theorem 15.7, remain open (#5739). -/
 theorem bb1WordIBE_ibeSelectiveOn (P : FullDecodablePairingGroupFamily)
     {description : ℕ → P.G₀.Desc}
     (hDBDH : P.DecisionBDH fun n => PMF.pure (description n))
