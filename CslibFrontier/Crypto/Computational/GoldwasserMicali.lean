@@ -312,6 +312,7 @@ theorem computableInPolyTime_ciphertext {α : Type} {input : α ↪ List Bool}
   realize_ppt [ciphertext]
 
 /-- `isQuadResidueNat` is computable in polynomial time. -/
+@[local fun_prop]
 theorem computableInPolyTime_isQuadResidueNat {α : Type} {input : α ↪ List Bool}
     {p q c : α → ℕ} (hp : ComputableInPolyTime p input encNat)
     (hq : ComputableInPolyTime q input encNat) (hc : ComputableInPolyTime c input encNat) :
@@ -323,8 +324,8 @@ theorem computableInPolyTime_isQuadResidueNat {α : Type} {input : α ↪ List B
 theorem computableInPolyTime_decryptNat {α : Type} {input : α ↪ List Bool}
     {p q c : α → ℕ} (hp : ComputableInPolyTime p input encNat)
     (hq : ComputableInPolyTime q input encNat) (hc : ComputableInPolyTime c input encNat) :
-    ComputableInPolyTime (fun a => decryptNat (p a) (q a) (c a)) input encBool :=
-  ComputableInPolyTime.bool_not.comp (computableInPolyTime_isQuadResidueNat hp hq hc)
+    ComputableInPolyTime (fun a => decryptNat (p a) (q a) (c a)) input encBool := by
+  realize_ppt [decryptNat]
 
 /-- `keyGen gen` is uniformly strict PPT whenever `gen` is. -/
 theorem isPPTOn_keyGen {gen : ℕ → ProbComp KeyDesc} (hgen : IsPPTOn encUnary encKeyDesc gen) :
@@ -595,10 +596,9 @@ noncomputable def qrDistinguisher (adversary : Encryption.Adversary) (n : ℕ)
 /-- `qrDistinguisher adversary` is uniformly strict PPT whenever `adversary` is. -/
 theorem isPPTOn_qrDistinguisher {adversary : Encryption.Adversary} (hA : adversary.IsPPT) :
     IsPPTOn encQRInput encBool
-      (fun input => qrDistinguisher adversary input.1 input.2) :=
-  (Encryption.isPPT_keyDistinguisher isPPTOn_encrypt hA).on.preprocess
-    ((ComputableInPolyTime.fst encUnary (encProd encNat encNat)).prod
-      (ComputableInPolyTime.snd encUnary (encProd encNat encNat)).encoding_comp)
+      (fun input => qrDistinguisher adversary input.1 input.2) := by
+  have _ := (Encryption.isPPT_keyDistinguisher isPPTOn_encrypt hA).on
+  realize_ppt [qrDistinguisher]
 
 /-- Under `qrPublicKeyLaw`, the chosen-message advantage is at most `10 / 2 ^ n`. -/
 theorem advantage_publicKeyGame_qrPublicKeyLaw_le {setup : ℕ → PMF ModulusDesc} {n : ℕ}
@@ -678,7 +678,7 @@ noncomputable def blumKeyGen (gen : ℕ → ProbComp ModulusDesc) (n : ℕ) :
 /-- `blumPublicKey` is computable in polynomial time. -/
 theorem computableInPolyTime_blumPublicKey :
     ComputableInPolyTime blumPublicKey encNat encBits := by
-  unfold blumPublicKey; fun_prop
+  realize_ppt [blumPublicKey]
 
 /-- `blumKeyGen gen` is uniformly strict PPT whenever the modulus sampler `gen` is. -/
 theorem isPPTOn_blumKeyGen {gen : ℕ → ProbComp ModulusDesc}
@@ -1055,11 +1055,10 @@ theorem isPPTOn_qrWordDistinguisher {maxLen : ℕ → ℕ}
     (hmax : ComputableInPolyTime maxLen encUnary encUnary)
     {adversary : Encryption.WordAdversary} (hA : adversary.IsPPT) :
     IsPPTOn encQRInput encBool
-      (fun input => qrWordDistinguisher maxLen adversary input.1 input.2) :=
-  (Encryption.isPPT_keyDistinguisherOn (computableInPolyTime_validBoundedWords hmax)
-    isPPTOn_encryptWord hA).on.preprocess
-    ((ComputableInPolyTime.fst encUnary (encProd encNat encNat)).prod
-      (ComputableInPolyTime.snd encUnary (encProd encNat encNat)).encoding_comp)
+      (fun input => qrWordDistinguisher maxLen adversary input.1 input.2) := by
+  have _ := (Encryption.isPPT_keyDistinguisherOn (computableInPolyTime_validBoundedWords hmax)
+    isPPTOn_encryptWord hA).on
+  realize_ppt [qrWordDistinguisher]
 
 /-- Ideal-key-law step toward `wordINDCPA_textbookGoldwasserMicali` and #5293 (after
 [KatzLindell2020], Section 15.4.4, Theorem 15.29, locator not verified; not the cited result):
