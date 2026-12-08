@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Analysis.NoncommutativeGrothendieck.MatrixSpectral
-public import Mathlib.LinearAlgebra.Matrix.Kronecker
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerNorm
 import Mathlib.Analysis.InnerProductSpace.LinearMap
 
 /-!
@@ -113,72 +113,6 @@ private theorem norm_matSlice_le {k l m n : Type*} [Fintype k] [Fintype l] [Deci
         (fun _ _ => sq_nonneg _) (mem_univ i)
   exact hle.trans (hx' ▸ Matrix.l2_opNorm_mulVec Z x')
 
-private theorem l2_opNorm_kronecker_one_left_le {k m n : Type*} [Fintype k] [DecidableEq k]
-    [Fintype m] [Fintype n] [DecidableEq n] (B : Matrix m n ℂ) :
-    ‖(1 : Matrix k k ℂ) ⊗ₖ B‖ ≤ ‖B‖ := by
-  rw [Matrix.l2_opNorm_def]
-  refine ContinuousLinearMap.opNorm_le_bound _ (norm_nonneg B) fun x => ?_
-  refine (sq_le_sq₀ (norm_nonneg _) (by positivity)).mp ?_
-  rw [mul_pow, EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq, Fintype.sum_prod_type,
-    Fintype.sum_prod_type, mul_sum]
-  refine sum_le_sum fun p _ => ?_
-  let xp : EuclideanSpace ℂ n := WithLp.toLp 2 fun j => x.ofLp (p, j)
-  have hslice (i : m) : (((1 : Matrix k k ℂ) ⊗ₖ B) *ᵥ x.ofLp) (p, i) = (B *ᵥ xp.ofLp) i := by
-    simp only [mulVec, dotProduct, Fintype.sum_prod_type, kroneckerMap_apply, Matrix.one_apply,
-      ite_mul, one_mul, zero_mul, xp]
-    rw [Finset.sum_eq_single p (fun q _ hqp => sum_eq_zero fun j _ => by simp [Ne.symm hqp])
-      (fun h => absurd (mem_univ p) h)]
-    simp
-  have h1 : (∑ i : m, ‖(((1 : Matrix k k ℂ) ⊗ₖ B) *ᵥ x.ofLp) (p, i)‖ ^ 2) =
-      ‖(EuclideanSpace.equiv m ℂ).symm (B *ᵥ xp.ofLp)‖ ^ 2 := by
-    rw [EuclideanSpace.norm_sq_eq]; exact sum_congr rfl fun i _ => by rw [hslice i]; rfl
-  have hsq : ‖(EuclideanSpace.equiv m ℂ).symm (B *ᵥ xp.ofLp)‖ ^ 2 ≤ ‖B‖ ^ 2 * ‖xp‖ ^ 2 := by
-    rw [← mul_pow]; exact pow_le_pow_left₀ (norm_nonneg _) (Matrix.l2_opNorm_mulVec B xp) 2
-  rw [EuclideanSpace.norm_sq_eq xp] at hsq
-  exact h1 ▸ hsq
-
-private theorem l2_opNorm_submatrix_equiv {p q p' q' : Type*} [Fintype p] [Fintype q]
-    [DecidableEq q] [Fintype p'] [Fintype q'] [DecidableEq q']
-    (e₁ : p' ≃ p) (e₂ : q' ≃ q) (M : Matrix p q ℂ) :
-    ‖M.submatrix e₁ e₂‖ ≤ ‖M‖ := by
-  rw [Matrix.l2_opNorm_def]
-  refine ContinuousLinearMap.opNorm_le_bound _ (norm_nonneg M) fun x => ?_
-  let y : EuclideanSpace ℂ q := WithLp.toLp 2 (x.ofLp ∘ e₂.symm)
-  have hy : ‖y‖ = ‖x‖ := (sq_eq_sq₀ (norm_nonneg _) (norm_nonneg _)).mp <| by
-    rw [EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq]
-    exact e₂.symm.sum_comp fun j => ‖x.ofLp j‖ ^ 2
-  have hmv : ‖(EuclideanSpace.equiv p' ℂ).symm (M.submatrix e₁ e₂ *ᵥ x.ofLp)‖ =
-      ‖(EuclideanSpace.equiv p ℂ).symm (M *ᵥ y.ofLp)‖ :=
-    (sq_eq_sq₀ (norm_nonneg _) (norm_nonneg _)).mp <| by
-      rw [EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq, ← e₁.sum_comp]
-      refine sum_congr rfl fun i _ => congrArg (fun z : ℂ => ‖z‖ ^ 2) ?_
-      change (M.submatrix e₁ e₂ *ᵥ x.ofLp) i = (M *ᵥ y.ofLp) (e₁ i)
-      simp only [mulVec, dotProduct, submatrix_apply, y, Function.comp_apply]
-      rw [← e₂.sum_comp]
-      exact sum_congr rfl fun j _ => by simp
-  change ‖(EuclideanSpace.equiv p' ℂ).symm (M.submatrix e₁ e₂ *ᵥ x.ofLp)‖ ≤ _
-  rw [hmv, ← hy]; exact Matrix.l2_opNorm_mulVec M y
-
-private theorem l2_opNorm_kronecker_one_right_le {k l n : Type*} [Fintype k]
-    [Fintype l] [DecidableEq l] [Fintype n] [DecidableEq n] (A : Matrix k l ℂ) :
-    ‖A ⊗ₖ (1 : Matrix n n ℂ)‖ ≤ ‖A‖ := by
-  have heq : A ⊗ₖ (1 : Matrix n n ℂ) =
-      ((1 : Matrix n n ℂ) ⊗ₖ A).submatrix (Equiv.prodComm k n) (Equiv.prodComm l n) := by
-    ext ⟨p, i⟩ ⟨q, j⟩; simp [kroneckerMap_apply, mul_comm]
-  rw [heq]
-  exact (l2_opNorm_submatrix_equiv _ _ _).trans (l2_opNorm_kronecker_one_left_le A)
-
-private theorem l2_opNorm_kronecker_le {k l m n : Type*} [Fintype k]
-    [Fintype l] [DecidableEq l] [Fintype m] [Fintype n] [DecidableEq n]
-    (A : Matrix k l ℂ) (B : Matrix m n ℂ) :
-    ‖A ⊗ₖ B‖ ≤ ‖A‖ * ‖B‖ := by
-  classical
-  rw [show A ⊗ₖ B = (A ⊗ₖ (1 : Matrix m m ℂ)) * ((1 : Matrix l l ℂ) ⊗ₖ B) by
-    rw [← Matrix.mul_kronecker_mul, Matrix.mul_one, Matrix.one_mul]]
-  exact (Matrix.l2_opNorm_mul _ _).trans <|
-    mul_le_mul (l2_opNorm_kronecker_one_right_le A) (l2_opNorm_kronecker_one_left_le B)
-      (norm_nonneg _) (norm_nonneg _)
-
 end BlockHelpers
 
 /-! ### Completely bounded norm of linear maps on complex matrix algebras -/
@@ -221,7 +155,7 @@ private theorem norm_matrixAmplify_le_sum_basis (k : ℕ) (Φ : Matrix m m ℂ �
         (norm_sum_le _ _).trans (sum_le_sum fun _ _ => norm_sum_le _ _)
     _ ≤ ∑ i : m, ∑ j : m, ‖Z‖ * ‖Φ (Matrix.single i j (1 : ℂ))‖ :=
         sum_le_sum fun i _ => sum_le_sum fun j _ =>
-          (l2_opNorm_kronecker_le _ _).trans
+          (Matrix.l2_opNorm_kronecker_le _ _).trans
             (mul_le_mul_of_nonneg_right (norm_matSlice_le Z i j) (norm_nonneg _))
     _ = (∑ i : m, ∑ j : m, ‖Φ (Matrix.single i j (1 : ℂ))‖) * ‖Z‖ := by
         rw [sum_mul]; refine sum_congr rfl fun _ _ => ?_
@@ -288,7 +222,7 @@ theorem opNorm_le_cbNorm (Φ : Matrix m m ℂ →ₗ[ℂ] Matrix n n ℂ) :
       ≤ ‖matrixAmplify 1 Φ Z‖ := hamp ▸ hX_le
     _ ≤ cbNorm Φ * ‖Z‖ := norm_matrixAmplify_le_cbNorm 0 Φ Z
     _ ≤ cbNorm Φ * ‖X‖ :=
-        mul_le_mul_of_nonneg_left (l2_opNorm_kronecker_one_left_le X) (cbNorm_nonneg Φ)
+        mul_le_mul_of_nonneg_left (Matrix.l2_opNorm_one_kronecker_le X) (cbNorm_nonneg Φ)
 
 /-! ### Kraus operators and completely positive identity at `1` -/
 
@@ -343,7 +277,7 @@ private theorem sum_norm_sq_kronecker_conjTranspose_mulVec_le {ι : Type*} [Fint
     _ ≤ ‖S‖ := by
           rw [hx, one_mul]
           exact (Matrix.l2_opNorm_mulVec S x).trans_eq (by rw [hx, mul_one])
-    _ ≤ ‖∑ t : ι, V t * (V t)ᴴ‖ := l2_opNorm_kronecker_one_left_le _
+    _ ≤ ‖∑ t : ι, V t * (V t)ᴴ‖ := Matrix.l2_opNorm_one_kronecker_le _
 
 omit [DecidableEq m] [Fintype n] [DecidableEq n] in
 private theorem matrixAmplify_krausMap_eq {ι : Type*} [Fintype ι] (k : ℕ)
@@ -725,9 +659,9 @@ theorem bilinOpNorm_le_bilinCBNorm (B : Matrix m m ℂ →ₗ[ℂ] Matrix n n �
       exact ciSup_le fun X => ciSup_le (norm_bilinAmplify_unit_le B k X)⟩
   refine bilinOpNorm_le B fun X Y hX hY => ?_
   let X' : {Z : Matrix (Fin 1 × m) (Fin 1 × m) ℂ // ‖Z‖ ≤ 1} :=
-    ⟨(1 : Matrix (Fin 1) (Fin 1) ℂ) ⊗ₖ X, (l2_opNorm_kronecker_one_left_le X).trans hX⟩
+    ⟨(1 : Matrix (Fin 1) (Fin 1) ℂ) ⊗ₖ X, (Matrix.l2_opNorm_one_kronecker_le X).trans hX⟩
   let Y' : {Z : Matrix (Fin 1 × n) (Fin 1 × n) ℂ // ‖Z‖ ≤ 1} :=
-    ⟨(1 : Matrix (Fin 1) (Fin 1) ℂ) ⊗ₖ Y, (l2_opNorm_kronecker_one_left_le Y).trans hY⟩
+    ⟨(1 : Matrix (Fin 1) (Fin 1) ℂ) ⊗ₖ Y, (Matrix.l2_opNorm_one_kronecker_le Y).trans hY⟩
   have hamp : bilinAmplify 1 B X'.val Y'.val = Matrix.diagonal fun _ : Fin 1 => B X Y := by
     ext p q; fin_cases p; fin_cases q
     simp [bilinAmplify, show (Matrix.of fun i j => X'.val (0, i) (0, j)) = X by ext; simp [X'],
@@ -824,7 +758,8 @@ theorem norm_bilinAmplify_sandwiched_le (k : ℕ) (ξ : m → ℂ) (M : Matrix m
   have hnormL : ‖Rξᴴ‖ ≤ ‖(WithLp.toLp 2 ξ : EuclideanSpace ℂ m)‖ := by
     rw [Matrix.l2_opNorm_conjTranspose]; exact l2_opNorm_colDiag_le k ξ
   have hnormR : ‖Rη‖ ≤ ‖(WithLp.toLp 2 η : EuclideanSpace ℂ n)‖ := l2_opNorm_colDiag_le k η
-  have hnormM : ‖(1 : Matrix (Fin k) (Fin k) ℂ) ⊗ₖ M‖ ≤ ‖M‖ := l2_opNorm_kronecker_one_left_le M
+  have hnormM : ‖(1 : Matrix (Fin k) (Fin k) ℂ) ⊗ₖ M‖ ≤ ‖M‖ :=
+    Matrix.l2_opNorm_one_kronecker_le M
   rw [bilinAmplify_sandwiched_eq, hLξ]
   calc ‖Rξᴴ * X * ((1 : Matrix (Fin k) (Fin k) ℂ) ⊗ₖ M) * Y * Rη‖
       ≤ (((‖Rξᴴ‖ * ‖X‖) * ‖(1 : Matrix (Fin k) (Fin k) ℂ) ⊗ₖ M‖) * ‖Y‖) * ‖Rη‖ := by

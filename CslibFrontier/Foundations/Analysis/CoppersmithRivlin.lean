@@ -12,6 +12,7 @@ public import Mathlib.Algebra.Polynomial.Degree.Defs
 public import Mathlib.Algebra.Polynomial.Derivative
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
+public import Mathlib.Order.Interval.Finset.Nat
 public import Mathlib.Order.Interval.Set.Defs
 import CslibFrontier.Foundations.Algebra.BigOperators.Intervals
 import CslibFrontier.Foundations.Analysis.MarkovBrothersInequality
@@ -992,6 +993,13 @@ theorem abs_eval_le_exp_coppersmith_rivlin {q d n : ℕ} {p : ℝ[X]} (hp : p.na
 `fejerKernel r t = (1 / r) * (1 + 2 * ∑ m ∈ Ico 1 r, (1 - m / r) * cos (m * t))`. -/
 noncomputable def fejerKernel (r : ℕ) (t : ℝ) : ℝ :=
   (1 / (r : ℝ)) * (1 + 2 * ∑ m ∈ Ico 1 r, (1 - (m : ℝ) / (r : ℝ)) * Real.cos ((m : ℝ) * t))
+
+/-- Cosine-series expansion of `fejerKernel`. -/
+theorem fejerKernel_eq (r : ℕ) (t : ℝ) :
+    fejerKernel r t =
+      (1 / (r : ℝ)) *
+        (1 + 2 * ∑ m ∈ Ico 1 r, (1 - (m : ℝ) / (r : ℝ)) * Real.cos ((m : ℝ) * t)) := by
+  rfl
 
 private noncomputable def dirichletSum (k : ℕ) (t : ℝ) : ℝ :=
   1 + 2 * ∑ m ∈ Ico 1 (k + 1), Real.cos ((m : ℝ) * t)
