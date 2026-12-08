@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFn
 import Mathlib.Data.List.GetD
@@ -579,8 +580,8 @@ section PolyTime
 open ComputableInPolyTime
 variable {Input : Type} {encIn : Input ↪ List Bool}
 
-private theorem rdb_two_mul_unary :
-    ComputableInPolyTime (fun n : ℕ => 2 * n) encUnary encUnary := by fun_prop
+attribute [local fun_prop] computableInPolyTime_commonDenom_int binary_mod'
+  computableInPolyTime_restrictGroupColumnsWithInput
 
 /-- Compositional plain polynomial-time certificate for `withNeutralScopesList`. -/
 @[fun_prop] theorem computableInPolyTime_withNeutralScopesListWithInput
@@ -589,8 +590,7 @@ private theorem rdb_two_mul_unary :
     (hn : ComputableInPolyTime n_free encIn encUnary) :
     ComputableInPolyTime (fun x => withNeutralScopesList (scopes x) (n_free x))
       encIn encVarSets := by
-  exact listAppend' hscopes
-    (mapWithInput (range.comp hn) (cons' (unary_to_binary.comp (snd encIn encUnary)) (const [])))
+  polytime [withNeutralScopesList]
 
 /-- `withNeutralScopesList` is computable in polynomial time with `n_free` in `encUnary`. -/
 @[fun_prop] theorem computableInPolyTime_withNeutralScopesList :
@@ -598,16 +598,16 @@ private theorem rdb_two_mul_unary :
       (encProd encVarSets encUnary) encVarSets := by
   exact computableInPolyTime_withNeutralScopesListWithInput (fst _ _) (snd _ _)
 
+@[local fun_prop]
 private theorem rdb_canonicalScopeVars {n_free : Input → ℕ} {s : Input → List ℕ}
     (hn : ComputableInPolyTime n_free encIn encUnary)
     (hs : ComputableInPolyTime s encIn (encList encNat)) :
     ComputableInPolyTime (fun x => canonicalScopeVars (n_free x) (s x))
       encIn (encList encNat) := by
   have hfilt : ComputableInPolyTime (fun x => canonicalScopeVars (n_free x) (s x))
-      encIn (encList encUnary) :=
-    filterWithInput (range.comp hn)
-      (decide_mem (hs.comp (fst encIn encUnary)) (unary_to_binary.comp (snd encIn encUnary)))
-  exact (mapWithInput hfilt (unary_to_binary.comp (snd encIn encUnary))).of_enc_eq fun x =>
+      encIn (encList encUnary) := by
+    polytime [canonicalScopeVars]
+  exact (mapWithInput hfilt (by polytime)).of_enc_eq fun x =>
     congrArg (encList encNat) (List.map_id' (canonicalScopeVars (n_free x) (s x))).symm
 
 @[fun_prop] theorem computableInPolyTime_scopeIncidencesList
@@ -616,11 +616,18 @@ private theorem rdb_canonicalScopeVars {n_free : Input → ℕ} {s : Input → L
     (hscopes : ComputableInPolyTime scopes encIn encVarSets) :
     ComputableInPolyTime (fun x => scopeIncidencesList (n_free x) (scopes x))
       encIn (encList (encProd encNat encNat)) := by
-  exact flatMapWithInput (range.comp ((length_list (encList encNat)).comp hscopes)) <|
-    mapWithInput (rdb_canonicalScopeVars (hn.comp (fst encIn encUnary))
-      ((listGetD []).comp ((hscopes.comp (fst encIn encUnary)).prod (snd encIn encUnary))))
-      ((unary_to_binary.comp ((snd encIn encUnary).comp (fst _ _))).prod (snd _ _))
+  polytime [scopeIncidencesList]
 
+@[local fun_prop]
+private theorem binary_max_one_pt {r : Input → ℕ} (hr : ComputableInPolyTime r encIn encNat) :
+    ComputableInPolyTime (fun x => max (r x) 1) encIn encNat := by
+  refine (by polytime : ComputableInPolyTime (fun x => if r x = 0 then 1 else r x)
+    encIn encNat).of_enc_eq fun x => congrArg encNat ?_
+  split_ifs with h
+  · rw [h, Nat.zero_max]
+  · exact Nat.max_eq_left (Nat.pos_of_ne_zero h)
+
+@[local fun_prop]
 private theorem rdb_normalizeScheduleWord
     {Q r : Input → ℕ} {w : Input → List ℕ}
     (hQ : ComputableInPolyTime Q encIn encUnary)
@@ -628,14 +635,7 @@ private theorem rdb_normalizeScheduleWord
     (hw : ComputableInPolyTime w encIn (encList encNat)) :
     ComputableInPolyTime (fun x => normalizeScheduleWord (Q x) (r x) (w x))
       encIn (encList encNat) := by
-  have hmax : ComputableInPolyTime (fun x => max (r x) 1) encIn encNat := by
-    refine ((decide_eq' hr (const 0)).ite' (const 1) hr).of_enc_eq fun x => congrArg encNat ?_
-    split_ifs with h
-    · rw [of_decide_eq_true h, Nat.zero_max]
-    · exact Nat.max_eq_left (Nat.pos_of_ne_zero (mt decide_eq_true h))
-  exact mapWithInput (range.comp hQ) (binary_mod.comp
-    (((listGetD 0).comp ((hw.comp (fst encIn encUnary)).prod (snd encIn encUnary))).prod
-      (hmax.comp (fst encIn encUnary))))
+  polytime [normalizeScheduleWord]
 
 @[fun_prop] theorem computableInPolyTime_normalizeVarSchedules
     {n_free Q r : Input → ℕ} {schedVar : Input → List (List ℕ)}
@@ -644,9 +644,7 @@ private theorem rdb_normalizeScheduleWord
     (hsched : ComputableInPolyTime schedVar encIn encSchedules) :
     ComputableInPolyTime (fun x => normalizeVarSchedules (n_free x) (Q x) (r x) (schedVar x))
       encIn encSchedules := by
-  exact mapWithInput (range.comp hn) <|
-    rdb_normalizeScheduleWord (hQ.comp (fst _ _)) (hr.comp (fst _ _))
-      ((listGetD []).comp ((hsched.comp (fst encIn encUnary)).prod (snd encIn encUnary)))
+  polytime [normalizeVarSchedules]
 
 @[fun_prop] theorem computableInPolyTime_normalizeScopeSchedules
     {n_free Q r : Input → ℕ} {scopes schedScope : Input → List (List ℕ)}
@@ -657,15 +655,7 @@ private theorem rdb_normalizeScheduleWord
     ComputableInPolyTime
       (fun x => normalizeScopeSchedules (n_free x) (Q x) (r x) (scopes x) (schedScope x))
       encIn encSchedules := by
-  have hempty := (listIsEmpty (encA := encNat)).comp
-    (rdb_canonicalScopeVars (hn.comp (fst encIn encUnary))
-      ((listGetD []).comp ((hscopes.comp (fst encIn encUnary)).prod (snd encIn encUnary))))
-  have hrep := replicate (encA := encNat) (hQ.comp (fst encIn encUnary)) (const 0)
-  exact mapWithInput (range.comp ((length_list (encList encNat)).comp hscopes)) <|
-    hempty.ite' hrep
-      (rdb_normalizeScheduleWord (hQ.comp (fst encIn encUnary))
-        (hr.comp (fst encIn encUnary))
-        ((listGetD []).comp ((hsched.comp (fst encIn encUnary)).prod (snd encIn encUnary))))
+  polytime [normalizeScopeSchedules]
 
 @[fun_prop] theorem computableInPolyTime_incidenceLabelsList
     {n_free Q r : Input → ℕ} {scopes schedVar schedScope : Input → List (List ℕ)}
@@ -680,13 +670,12 @@ private theorem rdb_normalizeScheduleWord
   have hvs := computableInPolyTime_normalizeVarSchedules hn hQ hr hschedVar
   have hfs := computableInPolyTime_normalizeScopeSchedules hn hQ hr hscopes hschedScope
   refine mapWithInput (computableInPolyTime_scopeIncidencesList hn hscopes) ?_
-  exact computableInPolyTime_encodeAuxDigits
-    (hr.comp (fst encIn (encProd encNat encNat)))
-    ((listGetD_binary [] (hvs.comp (fst encIn (encProd encNat encNat)))
-      ((snd encNat encNat).comp (snd _ _))).prod
-      (listGetD_binary [] (hfs.comp (fst encIn (encProd encNat encNat)))
-        ((fst encNat encNat).comp (snd _ _))))
+  have hp1 := fst encIn (encProd encNat encNat)
+  have := listGetD_binary (encA := encList encNat) [] (hvs.comp' hp1) (snd _ _).snd'
+  have := listGetD_binary (encA := encList encNat) [] (hfs.comp' hp1) (snd _ _).fst'
+  polytime
 
+@[local fun_prop]
 private theorem computableInPolyTime_equivTuple :
     ComputableInPolyTime ReplacementDesignData.equivTuple
       encReplacementDesignData encReplacementDesignTuple := by
@@ -702,43 +691,43 @@ private theorem computableInPolyTime_equivTuple_symm :
 @[fun_prop] theorem computableInPolyTime_varGroups {d : Input → ReplacementDesignData}
     (hd : ComputableInPolyTime d encIn encReplacementDesignData) :
     ComputableInPolyTime (fun x => (d x).varGroups) encIn (encList encVarSets) := by
-  exact (computableInPolyTime_equivTuple.comp hd).fst'.fst'
+  exact (by polytime : ComputableInPolyTime (fun x => (d x).equivTuple.1.1) _ _)
 @[fun_prop] theorem computableInPolyTime_factorGroups {d : Input → ReplacementDesignData}
     (hd : ComputableInPolyTime d encIn encReplacementDesignData) :
     ComputableInPolyTime (fun x => (d x).factorGroups) encIn encSchedules := by
-  exact (computableInPolyTime_equivTuple.comp hd).fst'.snd'.fst'
+  exact (by polytime : ComputableInPolyTime (fun x => (d x).equivTuple.1.2.1) _ _)
 @[fun_prop] theorem computableInPolyTime_incidences {d : Input → ReplacementDesignData}
     (hd : ComputableInPolyTime d encIn encReplacementDesignData) :
     ComputableInPolyTime (fun x => (d x).incidences) encIn (encList (encProd encNat encNat)) := by
-  exact (computableInPolyTime_equivTuple.comp hd).fst'.snd'.snd'
+  exact (by polytime : ComputableInPolyTime (fun x => (d x).equivTuple.1.2.2) _ _)
 @[fun_prop] theorem computableInPolyTime_copyCount {d : Input → ReplacementDesignData}
     (hd : ComputableInPolyTime d encIn encReplacementDesignData) :
     ComputableInPolyTime (fun x => (d x).copyCount) encIn encNat := by
-  exact (computableInPolyTime_equivTuple.comp hd).snd'.fst'.fst'
+  exact (by polytime : ComputableInPolyTime (fun x => (d x).equivTuple.2.1.1) _ _)
 @[fun_prop] theorem computableInPolyTime_placements {d : Input → ReplacementDesignData}
     (hd : ComputableInPolyTime d encIn encReplacementDesignData) :
     ComputableInPolyTime (fun x => (d x).placements) encIn encCopyPlacements := by
-  exact (computableInPolyTime_equivTuple.comp hd).snd'.fst'.snd'.fst'
+  exact (by polytime : ComputableInPolyTime (fun x => (d x).equivTuple.2.1.2.1) _ _)
 @[fun_prop] theorem computableInPolyTime_measurementMatrix {d : Input → ReplacementDesignData}
     (hd : ComputableInPolyTime d encIn encReplacementDesignData) :
     ComputableInPolyTime (fun x => (d x).measurementMatrix)
       encIn encIntTable := by
-  exact (computableInPolyTime_equivTuple.comp hd).snd'.fst'.snd'.snd'
+  exact (by polytime : ComputableInPolyTime (fun x => (d x).equivTuple.2.1.2.2) _ _)
 @[fun_prop] theorem computableInPolyTime_groupMeasurementMatrices
     {d : Input → ReplacementDesignData}
     (hd : ComputableInPolyTime d encIn encReplacementDesignData) :
     ComputableInPolyTime (fun x => (d x).groupMeasurementMatrices)
       encIn (encList (encList encIntTable)) := by
-  exact (computableInPolyTime_equivTuple.comp hd).snd'.snd'.fst'
+  exact (by polytime : ComputableInPolyTime (fun x => (d x).equivTuple.2.2.1) _ _)
 @[fun_prop] theorem computableInPolyTime_denom {d : Input → ReplacementDesignData}
     (hd : ComputableInPolyTime d encIn encReplacementDesignData) :
     ComputableInPolyTime (fun x => (d x).denom) encIn encIntBin := by
-  exact (computableInPolyTime_equivTuple.comp hd).snd'.snd'.snd'.fst'
+  exact (by polytime : ComputableInPolyTime (fun x => (d x).equivTuple.2.2.2.1) _ _)
 @[fun_prop] theorem computableInPolyTime_replacementRows {d : Input → ReplacementDesignData}
     (hd : ComputableInPolyTime d encIn encReplacementDesignData) :
     ComputableInPolyTime (fun x => (d x).replacementRows)
       encIn (encList encIntTable) := by
-  exact (computableInPolyTime_equivTuple.comp hd).snd'.snd'.snd'.snd'
+  exact (by polytime : ComputableInPolyTime (fun x => (d x).equivTuple.2.2.2.2) _ _)
 
 /-- **Lemma 4.7 polynomial-time certificate (`buildReplacementDesignData`)**:
 `buildReplacementDesignData` is computable in polynomial time from unary parameters
@@ -755,54 +744,37 @@ private theorem computableInPolyTime_equivTuple_symm :
     ComputableInPolyTime
       (fun x => buildReplacementDesignData (n_free x) (D_cap x) (Q x) (r x) (A₀ x) (R x)
         (scopes x) (schedVar x) (schedScope x)) encIn encReplacementDesignData := by
-  let incsFn := fun x => scopeIncidencesList (n_free x) (scopes x)
-  let incVarsFn := fun x => (incsFn x).map Prod.snd
-  let labelsFn := fun x =>
-    incidenceLabelsList (n_free x) (Q x) (r x) (scopes x) (schedVar x) (schedScope x)
-  let plsFn := fun x => (fiberRanks (labelsFn x)).zip (labelsFn x)
   let measMatFn := fun x => pullbackMeasurementMatrix (n_free x)
-    ((2 * (incsFn x).length) / (r x ^ (2 * Q x))) (plsFn x) (incVarsFn x)
+    (2 * (scopeIncidencesList (n_free x) (scopes x)).length / (r x ^ (2 * Q x)))
+    ((fiberRanks (incidenceLabelsList (n_free x) (Q x) (r x) (scopes x) (schedVar x)
+      (schedScope x))).zip (incidenceLabelsList (n_free x) (Q x) (r x) (scopes x)
+      (schedVar x) (schedScope x)))
+    ((scopeIncidencesList (n_free x) (scopes x)).map Prod.snd)
     (auxMeasurementRowsBounded (D_cap x) (Q x) (r x) (A₀ x) (R x))
-  have hr_bin := unary_to_binary.comp hr
-  have hvs := computableInPolyTime_normalizeVarSchedules hn hQ hr_bin hschedVar
-  have hfs := computableInPolyTime_normalizeScopeSchedules hn hQ hr_bin hscopes hschedScope
-  have hincs := computableInPolyTime_scopeIncidencesList hn hscopes
-  have hincVars := (map (snd encNat encNat)).comp hincs
-  have hlabels :=
-    computableInPolyTime_incidenceLabelsList hn hQ hr_bin hscopes hschedVar hschedScope
-  have h2M_u := rdb_two_mul_unary.comp ((length_list (encProd encNat encNat)).comp hincs)
-  have hdiv_b := binary_div.comp ((unary_to_binary.comp h2M_u).prod
-    (binary_pow' hr_bin (rdb_two_mul_unary.comp hQ)))
-  have hh_unary := (binary_min_unary' h2M_u hdiv_b).of_enc_eq
-    fun _ => congrArg encUnary (Nat.min_eq_right (Nat.div_le_self _ _)).symm
-  have hh_bin := unary_to_binary.comp hh_unary
-  have hpls := (zip encNat encNat).comp
-    ((computableInPolyTime_fiberRanksWithInput hlabels).prod hlabels)
-  have hbMeas := computableInPolyTime_auxMeasurementRowsBounded hD hQ hr hA₀ hR
-  have hbRepl := computableInPolyTime_auxReplacementTableBounded hD hQ hr hA₀ hR
-  have hmeasMat :=
-    computableInPolyTime_pullbackMeasurementMatrixWithInput hn hh_unary hpls hincVars hbMeas
-  have hvGroups := mapWithInput
-    (f := fun x t => (List.range (r x)).map fun g =>
-      varGroupList (normalizeVarSchedules (n_free x) (Q x) (r x) (schedVar x)) t g)
-    (range.comp hQ) <|
-    mapWithInput (range.comp (hr.comp (fst encIn encUnary))) <|
-      computableInPolyTime_varGroupListWithInput (hvs.comp ((fst _ _).fst'))
-        (unary_to_binary.comp ((fst _ _).snd')) (unary_to_binary.comp (snd _ _))
-  have hgrpMeas := mapWithInput
-    (f := fun x gs => gs.map fun Vg => restrictGroupColumns Vg (measMatFn x)) hvGroups <|
-    mapWithInput (snd encIn (encList (encList encNat))) <|
-      computableInPolyTime_restrictGroupColumnsWithInput (snd _ _) (hmeasMat.comp ((fst _ _).fst'))
-  have hdenom := computableInPolyTime_commonDenom_int hQ hR
-  have hreplRows := mapWithInput
-    (f := fun x e => pullbackReplacementRow (n_free x) (R x) (plsFn x) (incVarsFn x) e
-      (auxReplacementTableBounded (D_cap x) (Q x) (r x) (A₀ x) (R x)))
-    (range.comp ((length_list (encProd encNat encNat)).comp hincs)) <|
-      computableInPolyTime_pullbackReplacementRowWithInput (hn.comp (fst _ _)) (hR.comp (fst _ _))
-        (hpls.comp (fst _ _)) (hincVars.comp (fst _ _)) (unary_to_binary.comp (snd _ _))
-        (hbRepl.comp (fst _ _))
-  have htuple := (hvGroups.prod (hfs.prod hincs)).prod
-    ((hh_bin.prod (hpls.prod hmeasMat)).prod (hgrpMeas.prod (hdenom.prod hreplRows)))
+  have hh_unary : ComputableInPolyTime
+      (fun x => 2 * (scopeIncidencesList (n_free x) (scopes x)).length / (r x ^ (2 * Q x)))
+      encIn encUnary :=
+    (binary_min_unary' (by polytime) (by polytime)).of_enc_eq
+      fun _ => congrArg encUnary (Nat.min_eq_right (Nat.div_le_self _ _)).symm
+  have hmeasMat : ComputableInPolyTime measMatFn encIn encIntTable := by
+    dsimp only [measMatFn]
+    polytime
+  have hgrpMeas : ComputableInPolyTime
+      (fun x => (List.range (Q x)).map fun t => (List.range (r x)).map fun g =>
+        restrictGroupColumns (varGroupList (normalizeVarSchedules (n_free x) (Q x) (r x)
+          (schedVar x)) t g) (measMatFn x))
+      encIn (encList (encList encIntTable)) :=
+    mapWithInput (range.comp hQ) <| mapWithInput (range.comp (hr.comp (fst encIn encUnary))) <|
+      computableInPolyTime_restrictGroupColumnsWithInput (by polytime)
+        (hmeasMat.comp' ((fst encIn encUnary).comp' (fst (encProd encIn encUnary) encUnary)))
+  have htuple : ComputableInPolyTime
+      (fun x => (buildReplacementDesignData (n_free x) (D_cap x) (Q x) (r x) (A₀ x) (R x)
+        (scopes x) (schedVar x) (schedScope x)).equivTuple)
+      encIn encReplacementDesignTuple := by
+    dsimp only [buildReplacementDesignData, ReplacementDesignData.equivTuple, Equiv.coe_fn_mk,
+      encReplacementDesignTuple]
+    simp only [List.map_map, Function.comp_def]
+    polytime
   exact (computableInPolyTime_equivTuple_symm.comp htuple).of_enc_eq fun _ =>
     congrArg encReplacementDesignData (Equiv.symm_apply_apply _ _).symm
 
@@ -813,11 +785,7 @@ private theorem computableInPolyTime_equivTuple_symm :
     (hf : ComputableInPolyTime f encIn encNat) (hv : ComputableInPolyTime v encIn encNat) :
     ComputableInPolyTime (fun x => (data x).lookupReplacementRow (f x) (v x))
       encIn encIntTable := by
-  have hincs := computableInPolyTime_incidences hdata
-  have hrows := computableInPolyTime_replacementRows hdata
-  unfold ReplacementDesignData.lookupReplacementRow
-  exact (listGetD []).comp (hrows.prod
-    ((idxOf (encProd encNat encNat)).comp (hincs.prod (hf.prod hv))))
+  polytime [ReplacementDesignData.lookupReplacementRow]
 
 end PolyTime
 
