@@ -145,4 +145,11 @@ theorem limitQueries_one_cuts_off_second :
   dsimp only [OracleComp.limitQueriesHandler, StateT.run]
   simp
 
+/-- `encInterleavedLoopState` produces the exact bit-string of the former tuple encoding
+`encProd encBits (encProd encBits (encList encBits))`. -/
+example (st : InterleavedLoopState) :
+    encInterleavedLoopState st =
+      encProd encBits (encProd encBits (encList encBits)) (st.state, st.lastReply, st.forbidden) :=
+  rfl
+
 end CslibFrontierTests.Crypto.CCAInterleaved

@@ -353,12 +353,12 @@ private theorem exists_computableInO_guardZero {α : Type} {eα : α ↪ List Bo
 private def mkMeasCtx (dc : SubsetPairFold.DecodedPair × SubsetStepCtx) : MeasStepCtx :=
   { toStageDims := dc.2.toStageDims, toJetDims := dc.2.toJetDims,
     toNodeScale := dc.2.toNodeScale, toNodeGroupTables := dc.2.toNodeGroupTables,
-    indE := dc.1.1, indU := dc.1.2.1, groupEqLists := dc.2.groupEqLists }
+    indE := dc.1.indE, indU := dc.1.indU, groupEqLists := dc.2.groupEqLists }
 
 private def evalSignedMeasJet (dc : SubsetPairFold.DecodedPair × SubsetStepCtx) : JetRows :=
   let measJet := (MeasurementFold.run measurementStepBody (dc.2.measCount, dc.2.entryCap)
     (mkMeasCtx dc, zeroJet dc.2.jetOrder dc.2.precision)).2.2.2
-  if dc.1.2.2 then smulJet dc.2.jetOrder dc.2.precision (-1) measJet else measJet
+  if dc.1.negSign then smulJet dc.2.jetOrder dc.2.precision (-1) measJet else measJet
 
 private theorem subsetPairStepBody_eq
     (inp : SubsetPairFold.DecodedPair × (SubsetStepCtx × JetRows)) :
@@ -367,8 +367,7 @@ private theorem subsetPairStepBody_eq
 
 private theorem computableInPolyTime_mkMeasCtx :
     PolyT mkMeasCtx (encProd SubsetPairFold.encDecodedPair encSubsetStepCtx) encMeasStepCtx := by
-  unfold mkMeasCtx SubsetPairFold.encDecodedPair
-  fun_prop
+  open scoped SubsetPairFold in fun_prop [mkMeasCtx]
 
 private theorem measFold_run_eq (dc : SubsetPairFold.DecodedPair × SubsetStepCtx) (j : ℕ) :
     (IndexFold.run (MeasurementFold.visit measurementStepBody) j
@@ -597,11 +596,10 @@ private theorem exists_computableInO_signedMeasJet :
     (⟨_, _, hloop⟩ : Cert _ eDC (encProd (encProd encUnary encNat) eAcc)))
   have hsign : PolyT
       (fun p : (SubsetPairFold.DecodedPair × SubsetStepCtx) × JetRows =>
-        if p.1.1.2.2 then smulJet p.1.2.jetOrder p.1.2.precision (-1) p.2 else p.2)
+        if p.1.1.negSign then smulJet p.1.2.jetOrder p.1.2.precision (-1) p.2 else p.2)
       (encProd eDC encIntTable) encIntTable := by
     have hp1 := fst eDC encIntTable; have hp2 := snd eDC encIntTable
-    have hodd : PolyT (fun p : _ × JetRows => p.1.1.2.2) (encProd eDC encIntTable) encBool := by
-      unfold eDC SubsetPairFold.encDecodedPair; exact hp1.fst'.snd'.snd'
+    have hodd := SubsetPairFold.encDecodedPair_negSign_polyTime hp1.fst'
     exact hodd.ite' (computableInPolyTime_smulJet (hJ_dc.comp hp1)
       (hℓ_dc.comp hp1) (const (-1)) hp2) hp2
   exact exists_computableInO_pairPost (eα := eDC)
@@ -615,8 +613,8 @@ private theorem exists_computableInO_signedMeasJet :
 private theorem length_unrankSubsetPair_le (n q i : ℕ) :
     (SubsetPairFold.encDecodedPair (SubsetPairFold.unrankSubsetPair n q i)).length ≤
       6 * n + 7 := by
-  unfold SubsetPairFold.encDecodedPair
-  enc_len [SubsetPairFold.length_fst_unrankSubsetPair, SubsetPairFold.length_snd_unrankSubsetPair]
+  enc_len [SubsetPairFold.encDecodedPair_apply, SubsetPairFold.encDecodedPairFields,
+    SubsetPairFold.length_fst_unrankSubsetPair, SubsetPairFold.length_snd_unrankSubsetPair]
 
 private theorem subsetPairFold_runPrefix_eq (qs : ℕ × SubsetStepCtx) (j : ℕ) :
     (SubsetPairFold.runPrefix subsetPairStepBody qs.2.numVars qs.1 j
