@@ -52,8 +52,7 @@ private theorem multiQueryGame_ecbcDigest {F : List Bool → List Bool → List 
     · intro h
       have hleft := (length_cbcMacFamily hlen (List.ofFn key) left).trans List.length_ofFn
       have hright := (length_cbcMacFamily hlen (List.ofFn key) right).trans List.length_ofFn
-      simpa only [PRF.hashThenPRFWordHash, BitString.ofFn_ofList hleft,
-        BitString.ofFn_ofList hright] using congrArg List.ofFn h
+      exact BitString.ofList_injOn _ hleft hright h
     · intro h
       simp only [PRF.hashThenPRFWordHash, h]
 

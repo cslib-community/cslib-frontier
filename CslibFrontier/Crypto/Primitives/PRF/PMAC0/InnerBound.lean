@@ -88,9 +88,7 @@ theorem pmac0Mask_multiQueryGame_le (p ℓ width : ℕ → ℕ) (n Q : ℕ) [Fac
     intro mask ⟨heq, _⟩
     have hleft := length_pmac0MaskedWord ⟨p n, ℓ n, width n, mask.val, m⟩ hp hfit
     have hright := length_pmac0MaskedWord ⟨p n, ℓ n, width n, mask.val, m'⟩ hp hfit
-    change pmac0MaskedWord _ = pmac0MaskedWord _
-    simpa only [hash, BitString.ofFn_ofList hleft, BitString.ofFn_ofList hright] using
-      congrArg List.ofFn heq
+    exact BitString.ofList_injOn _ hleft hright heq
   have hdiv : ((1 / (p n : ℝ≥0) : ℝ≥0) : ℝ≥0∞) = 1 / (p n : ℝ≥0∞) := by
     rw [ENNReal.coe_div (Nat.cast_ne_zero.mpr hp.ne'), ENNReal.coe_one, ENNReal.coe_natCast]
   have hbound := UHF.succProbability_multiQueryGame_le_of_isUniversalHash pure
@@ -105,14 +103,15 @@ theorem pmac0Mask_multiQueryGame_le (p ℓ width : ℕ → ℕ) (n Q : ℕ) [Fac
 
 /-- The inner hash-then-PRF switch for the encoded PMAC0 mask. The real game samples
 independent mask and PRF keys. Both games reject noncanonical queries, and the
-ideal game memoizes random replies to canonical requests. The explicit wrapper
-is certified by `isOraclePPT_pmac0MaskReduction`. -/
+ideal game memoizes random replies to canonical requests. The modulus must fit the
+declared width at the tested level. The explicit wrapper is certified by
+`isOraclePPT_pmac0MaskReduction`. -/
 theorem advantage_pmac0MaskInner_le {p ℓ width outLen : ℕ → ℕ}
     (F : List Bool → List Bool → List Bool)
     (hF : ∀ key query, query.length = width key.length →
       (F key query).length = outLen key.length)
     (A : OracleDistinguisher) (n Q : ℕ) [Fact (p n).Prime]
-    (hcap : ℓ n ≤ p n) (hfit : ∀ k, p k ≤ 2 ^ width k)
+    (hcap : ℓ n ≤ p n) (hfit : p n ≤ 2 ^ width n)
     (hQ : (A n []).IsQueryBounded Q) :
     let valid := fun k => pmac0TaggedWordValid (p k) (ℓ k) (width k)
     let keyLen := fun k => pmac0MaskKeyWidth (p k) k
@@ -124,12 +123,12 @@ theorem advantage_pmac0MaskInner_le {p ℓ width outLen : ℕ → ℕ}
         (ProbComp.eval (prfIdealGame width outLen B n)) : ℝ≥0∞) +
         (((Q.choose 2 : ℕ) : ℝ≥0∞) / p n + 1 / 2 ^ n) := by
   intro valid keyLen H B
-  have hH (k : ℕ) (key word : List Bool) (_ : key.length = keyLen k)
-      (hv : valid k word = true) : (H k key word).length = width k := by
+  have hH (key word : List Bool) (_ : key.length = keyLen n)
+      (hv : valid n word = true) : (H n key word).length = width n := by
     simp only [valid, pmac0TaggedWordValid, Bool.and_eq_true, decide_eq_true_eq] at hv
-    exact length_pmac0MaskedWord _ (Nat.zero_lt_of_lt hv.1.2) (hfit k)
-  have h := advantage_hashThenPRFWord_le_add_multiQuery valid H F n (hH n) hF A
-  have hc := pmac0Mask_multiQueryGame_le p ℓ width n Q hcap (hfit n)
+    exact length_pmac0MaskedWord _ (Nat.zero_lt_of_lt hv.1.2) hfit
+  have h := advantage_hashThenPRFWord_le_add_multiQuery valid H F n hH hF A
+  have hc := pmac0Mask_multiQueryGame_le p ℓ width n Q hcap hfit
     (hashThenPRFWordIdealQueries outLen valid A (n, []))
     (fun _ => length_le_of_mem_support_hashThenPRFWordIdealQueries hQ)
   rw [← Game.coe_succProbability_ennreal] at hc
