@@ -652,8 +652,6 @@ private theorem detClearLoop_spec {φ : CNF (Fin n)} {C Tb w : ℕ} {M : ℕ →
     exact ⟨x, (ExecWithin.loop_exit hc).mono (by omega), hx, hP, fun v hv' => hv v (by omega)⟩
   | d + 1, x, hx, hd, hP, hv => by
     set i := x.regs iReg with hi
-    have : Fits w (Tb + i) := hw.of_le (by omega)
-    have : Fits w (i + 1) := hw.of_le (by omega)
     refine WP.exists_execWithin
       (WP.loop_iter (by simp [Cond.holds_lt, hx.nReg_eq, ← hi]; omega) ?_)
     wram_exec [detClearBody, hx.tBase_eq, hx.two_eq, hx.one_eq, ← hi]
@@ -677,13 +675,7 @@ private theorem detSeedStepCode_spec {φ : CNF (Fin n)} {C Tb w : ℕ} {M : ℕ 
       RoundFrame φ C Tb M y ∧ y.regs iReg = i + 1 ∧
       (∀ t : Fin n, y.mem (Tb + n + t.val) = (π t).val) ∧
       PartialAt y.mem Tb (ppzSeedRun φ π seed (i + 1)) := by
-  have hw2 : Fits w (Tb + 2 * n) := hw.of_le (by omega)
-  have : Fits w (Tb + n + i) := hw.of_le (by omega)
-  have : Fits w (Tb + 2 * n + i) := hw.of_le (by omega)
-  have : Fits w (Tb + (π ⟨i, hi⟩).val) := hw.of_le (by
-    have := (π ⟨i, hi⟩).isLt
-    omega)
-  have : Fits w (i + 1) := hw.of_le (by omega)
+  have hπi := (π ⟨i, hi⟩).isLt
   have hPi : x.mem (Tb + n + i) = (π ⟨i, hi⟩).val := hP ⟨i, hi⟩
   have hload : ExecWithin w detLoadVarCode x
       ((x.set addr (Tb + n + i)).set xReg (π ⟨i, hi⟩).val) 2 :=
@@ -696,9 +688,8 @@ private theorem detSeedStepCode_spec {φ : CNF (Fin n)} {C Tb w : ℕ} {M : ℕ 
   have hx₁x : x₁.regs xReg = (π ⟨i, hi⟩).val := by wram_simp [x₁]
   have hx₁i : x₁.regs iReg = i := by wram_simp [x₁, hiReg]
   obtain ⟨y₁, hy₁, hym₁, hyres₁⟩ := forcedCode_spec φ (ppzSeedRun φ π seed i) (π ⟨i, hi⟩) x₁
-    (hx₁f.scanFrame hx₁x hτ hw2 hT) (hx₁f.cBeg_eq ▸ hx₁f.clauses)
-    (hx₁f.cBeg_eq ▸ hx₁f.cEnd_eq ▸ hx₁f.span)
-    (hx₁f.cEnd_eq ▸ hw2.of_le (by omega))
+    (hx₁f.scanFrame (w := w) hx₁x hτ (by fits) hT) (hx₁f.cBeg_eq ▸ hx₁f.clauses)
+    (hx₁f.cBeg_eq ▸ hx₁f.cEnd_eq ▸ hx₁f.span) (hx₁f.cEnd_eq ▸ by fits)
   have hy₁f : RoundFrame φ C Tb M y₁ :=
     hx₁f.of_execWithin (by decide) hy₁ fun a _ => congrFun hym₁ a
   have hy₁x : y₁.regs xReg = (π ⟨i, hi⟩).val :=
@@ -787,10 +778,9 @@ theorem detSeedRoundCode_spec {φ : CNF (Fin n)} {C Tb w : ℕ} {M : ℕ → ℕ
       (∀ t : Fin n, y.mem (Tb + n + t.val) = (π t).val) ∧
       assignmentAt y.mem Tb n = ppzSeedDecode φ π seed ∧
       y.regs out = (if φ.eval (ppzSeedDecode φ π seed) then 1 else 0) := by
-  have hw2 : Fits w (Tb + 2 * n) := hw.of_le (by omega)
   have h₀ := ExecWithin.copy (B := .standard) (w := w) (d := iReg) (s := zero) (x := x)
   rw [hx.zero_eq] at h₀
-  obtain ⟨y₁, hy₁, hy₁f, hy₁P, hy₁v⟩ := detClearLoop_spec hw2 π n (x.set iReg 0)
+  obtain ⟨y₁, hy₁, hy₁f, hy₁P, hy₁v⟩ := detClearLoop_spec (w := w) (by fits) π n (x.set iReg 0)
     (hx.set (by decide) 0) (by simp) hP (by simp)
   have h₁ := ExecWithin.copy (B := .standard) (w := w) (d := iReg) (s := zero) (x := y₁)
   rw [hy₁f.zero_eq] at h₁
@@ -811,7 +801,7 @@ theorem detSeedRoundCode_spec {φ : CNF (Fin n)} {C Tb w : ℕ} {M : ℕ → ℕ
     rw [ppzSeedRun_self] at hv'
     simp only [assignmentAt, hv', optCode]
     cases ppzSeedDecode φ π seed v <;> rfl
-  obtain ⟨y₃, hy₃, hym₃, hy₃f, hyout₃⟩ := roundCheck_exec hw2 hT hy₂f hbits
+  obtain ⟨y₃, hy₃, hym₃, hy₃f, hyout₃⟩ := roundCheck_exec (w := w) (by fits) hT hy₂f hbits
   refine ⟨y₃, ?_, hy₃f, fun t => hym₃ ▸ hy₂P t, hym₃ ▸ hassn, hassn ▸ hyout₃⟩
   refine (h₀.seq (hy₁.seq (h₁.seq (hy₂.seq hy₃)))).mono ?_
   simp only [detSeedRoundTime]; ring_nf; omega

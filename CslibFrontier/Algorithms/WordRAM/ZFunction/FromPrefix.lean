@@ -89,7 +89,6 @@ private theorem scanBody_exec {w : ℕ} (pi : Array ℕ) (hw : Fits w (2 * pi.si
       z.regs indexR = s.regs indexR + 1 := by
   let i := s.regs indexR
   let k := pi[i]
-  have haddr : Fits w (i + 1) := hw.of_le (by omega)
   have hread : s.mem (s.regs indexR + 1) = k := by
     rw [hs.frame _ (by omega), Data.init_mem_succ,
       List.getD_eq_getElem _ 0 (by simpa using hlt)]
@@ -104,18 +103,17 @@ private theorem scanBody_exec {w : ℕ} (pi : Array ℕ) (hw : Fits w (2 * pi.si
     · simpa only [Array.getElem_toList, k, h, true_and, ↓reduceDIte] using hword
   have hstep : ∃ z, ExecWithin w scanBody s z 9 ∧ z.regs indexR = i + 1 ∧
       z.mem = Function.update s.mem (i + 1) ((prefixWord pi).toList.getD i 0) := by
-    refine WP.exists_execWithin ?_
     by_cases hcopy : 0 < k ∧ k ≤ i
     · have hprev : s.mem k = (prefixWord pi).toList.getD (k - 1) 0 := by
         simpa only [show 1 + (k - 1) = k by omega] using hs.prefix_eq (k - 1) (by omega)
       rw [ite_eq_left hcopy] at hv
-      wram_exec [scanBody, hs.one_eq, hs.zero_eq, hread, haddr, hprev,
+      wram_exec [scanBody, hs.one_eq, hs.zero_eq, hread, hprev,
         show k ≠ 0 by omega, show ¬i < k by omega]
       exact ⟨by wram_simp [i], by wram_simp [i, hv, hread, hprev]⟩
     · rw [ite_eq_right hcopy] at hv
       have hlarge : k ≠ 0 → i < k := by omega
       by_cases hz : k = 0 <;>
-        wram_exec [scanBody, hs.one_eq, hs.zero_eq, hread, haddr, hz, hlarge] <;>
+        wram_exec [scanBody, hs.one_eq, hs.zero_eq, hread, hz, hlarge] <;>
         exact ⟨by wram_simp [i], by wram_simp [i, hv]⟩
   obtain ⟨z, hexec, hindex, hmem⟩ := hstep
   rw [Nat.add_comm i 1] at hmem
@@ -127,11 +125,9 @@ private theorem scanBody_exec {w : ℕ} (pi : Array ℕ) (hw : Fits w (2 * pi.si
 private theorem scanCode_exec {w : ℕ} (pi : Array ℕ) (hw : Fits w (2 * pi.size + 1)) :
     ExecWithin w scanCode (Data.init pi.toList) (Data.init (prefixWord pi).toList)
       (11 * pi.size + 9) := by
-  have hf : Fits w 1 := hw.of_le (by omega)
   have hsetup : ∃ x, ExecWithin w scanSetup (Data.init pi.toList) x 2 ∧
       x.regs indexR = 0 ∧ ScanState pi 0 x := by
-    refine WP.exists_execWithin ?_
-    wram_exec [scanSetup, Data.init_regs, Data.init_mem_zero, hf]
+    wram_exec [scanSetup, Data.init_regs, Data.init_mem_zero]
     exact ⟨by wram_simp [Data.init_regs], ⟨by wram_simp [Data.init_regs], by wram_simp,
       by wram_simp [Array.length_toList], fun _ h => (Nat.not_lt_zero _ h).elim, fun _ _ => rfl⟩⟩
   obtain ⟨x, hsetup, hi, hs⟩ := hsetup
@@ -199,13 +195,12 @@ theorem fromPrefixProgram_executes_computePrefix {α : Type*} [DecidableEq α] (
     {w : ℕ} (hw : Fits w (2 * p.size + 1)) :
     ∃ steps, ExecutesList w fromPrefixProgram (.init (KMP.computePrefix p).toList)
       (zArray p).toList steps ∧ steps ≤ 50 * p.size + 19 := by
-  have hn : Fits w p.size := hw.of_le (by omega)
   have hi : InputFits w (KMP.computePrefix p).toList := by
-    refine ⟨by simpa only [Array.length_toList, KMP.computePrefix_size] using hn, fun v hv => ?_⟩
+    refine ⟨(Array.length_toList.trans (KMP.computePrefix_size p)) ▸ by fits, fun v hv => ?_⟩
     obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hv
     rw [Array.getElem_toList]
-    exact hn.of_le ((KMP.isDecreasingTable_computePrefix p i hi).trans
-      (by simpa only [Array.length_toList, KMP.computePrefix_size] using hi.le))
+    have hlt : i < p.size := by simpa only [Array.length_toList, KMP.computePrefix_size] using hi
+    fits [KMP.isDecreasingTable_computePrefix p i hi]
   simpa only [fromPrefix_computePrefix, KMP.computePrefix_size] using
     fromPrefixProgram_computesListInTime (KMP.computePrefix p) w
       (by simpa only [KMP.computePrefix_size] using hw) hi
