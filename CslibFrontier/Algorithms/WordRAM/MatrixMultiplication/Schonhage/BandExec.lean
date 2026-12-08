@@ -7,9 +7,10 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandAll
-public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandTables
+public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandEncode
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandCost
+import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandAll
+import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandTables
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import Mathlib.Data.Nat.Choose.Bounds
 

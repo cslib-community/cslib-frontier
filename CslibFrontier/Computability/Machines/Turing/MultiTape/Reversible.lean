@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.InputAt
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.InputAt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 import CslibFrontier.Foundations.Data.BitString.List.Binary
 import Mathlib.Data.Fintype.Card
@@ -227,6 +227,38 @@ theorem IsReversible.of_local {tm : MultiTapeTM k Symbol State}
   exact Cfg.ext (by rw [hq₁, hq₂, hq_eq]) hin_pos
     (workTapes_eq_of_apply_eq hstep hwk_pos hw_sym) hwk_pos hc_out
 
+/-- Witness-based variant of `IsReversible.of_local`: if target state determines output-emission
+shape (`hout_shape`), determines all head moves via `targetMoves`, and target `(state, output)`
+together with the input symbol and post-write work symbols invertibly determine `(q, w)` via
+`targetPre`, then `tm.IsReversible`. -/
+theorem IsReversible.of_local_witness {tm : MultiTapeTM k Symbol State}
+    (hclamp : ∀ (input : List Symbol) (t : ℕ), tm.NoInputClamp (tm.runFrom (tm.initCfg input) t))
+    (hout_shape : ∀ q₁ q₂ inp₁ inp₂ w₁ w₂,
+      (tm.tr q₁ inp₁ w₁).state = (tm.tr q₂ inp₂ w₂).state →
+      (tm.tr q₁ inp₁ w₁).output.isSome = (tm.tr q₂ inp₂ w₂).output.isSome)
+    (targetMoves : Option State → SignType × (Fin k → SignType))
+    (hmoves : ∀ q inp w,
+      ((tm.tr q inp w).inputTape, fun i => ((tm.tr q inp w).workTapes i).2) =
+        targetMoves (tm.tr q inp w).state)
+    (targetPre : Option State → Option Symbol → Option Symbol → (Fin k → Option Symbol) →
+      State × (Fin k → Option Symbol))
+    (hpre : ∀ q inp w,
+      targetPre (tm.tr q inp w).state (tm.tr q inp w).output inp
+        (fun i => ((tm.tr q inp w).workTapes i).1.getD (w i)) = (q, w)) :
+    tm.IsReversible := by
+  refine IsReversible.of_local hclamp hout_shape ?_ ?_
+  · intro q₁ q₂ inp₁ inp₂ w₁ w₂ hst _
+    have h1 := hmoves q₁ inp₁ w₁
+    have h2 := hmoves q₂ inp₂ w₂
+    rw [hst] at h1
+    have heq := h1.trans h2.symm
+    exact ⟨congrArg Prod.fst heq, fun i => congrFun (congrArg Prod.snd heq) i⟩
+  · intro q₁ q₂ inp w₁ w₂ hst hout hpost
+    have h1 := hpre q₁ inp w₁
+    have h2 := hpre q₂ inp w₂
+    rw [hst, hout, funext hpost] at h1
+    exact Prod.mk.inj (h1.symm.trans h2)
+
 end Reversibility
 
 /-! ### 1. Boundary-aware single-emit normal form (`normalizeBoundaryTM`) -/
@@ -234,16 +266,17 @@ end Reversibility
 section BoundaryNormalForm
 
 /-- Output-summary automaton for Boolean deciders: `0` = `[]`, `1` = `[true]`, `2` = other. -/
-private def stepDecOutTag (tag : Fin 3) (o : Option Bool) : Fin 3 :=
+@[expose] def stepDecOutTag (tag : Fin 3) (o : Option Bool) : Fin 3 :=
   match o with
   | none => tag
   | some b => if tag = 0 then (if b then 1 else 2) else 2
 
 /-- Output tag of a list of Booleans (`0` = `[]`, `1` = `[true]`, `2` = other). -/
-private def decOutTag (w : List Bool) : Fin 3 :=
+@[expose] def decOutTag (w : List Bool) : Fin 3 :=
   if w = [] then 0 else if w = [true] then 1 else 2
 
-private theorem decOutTag_append (w : List Bool) (o : Option Bool) :
+/-- Appending an optional output symbol updates `decOutTag` via `stepDecOutTag`. -/
+theorem decOutTag_append (w : List Bool) (o : Option Bool) :
     decOutTag (w ++ o.toList) = stepDecOutTag (decOutTag w) o := by
   cases o with
   | none => simp [stepDecOutTag]
@@ -281,7 +314,7 @@ instance {State : Type*} [Finite State] : Finite (BdState State) :=
   inferInstanceAs (Finite (BdStateImpl State))
 
 /-- Effective non-clamping input move given known boundary zone `bd : Fin 3`. -/
-private def clampInputMove (bd : Fin 3) (d : SignType) : SignType :=
+@[expose] def clampInputMove (bd : Fin 3) (d : SignType) : SignType :=
   if bd = 0 ∧ d = .neg then 0
   else if bd = 2 ∧ d = .pos then 0
   else d
@@ -415,7 +448,7 @@ private theorem noInputClamp_of_bdInv {k : ℕ} {State : Type*} (M : MultiTapeTM
         exact clampInputMove_noClamp hinv.1 hinv.2.1 _
 
 /-- Boundary zone `bd` of a position `pos : Fin (n + 2)` when `1 ≤ n`. -/
-private def posBd {n : ℕ} (pos : Fin (n + 2)) : Fin 3 :=
+@[expose] def posBd {n : ℕ} (pos : Fin (n + 2)) : Fin 3 :=
   if pos.val = 0 then 0 else if pos.val = n + 1 then 2 else 1
 
 private theorem posBd_eq {n : ℕ} (pos : Fin (n + 2)) :
@@ -434,7 +467,7 @@ private theorem bdInv_of_run_state {k : ℕ} {State : Type*} {input : List Bool}
   · exact ⟨by omega, by omega, by omega⟩
 
 /-- Clamping an input move according to `posBd pos` preserves `moveInputPos pos` when `1 ≤ n`. -/
-private theorem moveInputPos_clampInputMove {n : ℕ} (pos : Fin (n + 2)) (d : SignType)
+theorem moveInputPos_clampInputMove {n : ℕ} (pos : Fin (n + 2)) (d : SignType)
     (hne : 1 ≤ n) :
     moveInputPos pos (clampInputMove (posBd pos) d) = moveInputPos pos d := by
   have hlt := pos.isLt
@@ -462,7 +495,9 @@ private theorem moveInputPos_clampInputMove {n : ℕ} (pos : Fin (n + 2)) (d : S
         exact Fin.ext (by omega)
       · simp [h0, h2]
 
-private theorem posBd_after_checkBd {input : List Bool}
+/-- Boundary zone computed after stepping off the interior (`posBd pos = 1`) and inspecting the
+new input symbol. -/
+theorem posBd_after_checkBd {input : List Bool}
     (pos : Fin (input.length + 2)) (dAct : SignType) (hbd1 : posBd pos = 1)
     (hdir : dAct = .neg ∨ dAct = .pos) :
     (match inputAt input (moveInputPos pos dAct).val with
@@ -507,7 +542,8 @@ private theorem runFrom_succ_left {k : ℕ} {Symbol State : Type*} (tm : MultiTa
     tm.runFrom cfg (n + 1) = tm.runFrom (tm.step cfg) n := by
   rw [runFrom, Function.iterate_succ_apply]; rfl
 
-private theorem bdNext_direct {α : Type*} {n : ℕ} (hne : 1 ≤ n) (pos : Fin (n + 2))
+/-- Boundary zone update on a direct (non-`checkBd`) transition of a boundary-tracking TM. -/
+theorem bdNext_direct {α : Type*} {n : ℕ} (hne : 1 ≤ n) (pos : Fin (n + 2))
     (dAct : SignType) (mkRun : Fin 3 → α) (mkCheck : Bool → α)
     (hno : ¬ (posBd pos = 1 ∧
       (clampInputMove (posBd pos) dAct = .neg ∨ clampInputMove (posBd pos) dAct = .pos))) :
@@ -571,7 +607,9 @@ private theorem bdNext_direct {α : Type*} {n : ℕ} (hne : 1 ≤ n) (pos : Fin 
       rw [ha0, show (SignType.zero : SignType) = 0 from rfl, moveInputPos_zero, h1]
       simp [clampInputMove_eq]
 
-private theorem runFrom_output_eq_of_halted {k : ℕ} {Symbol State : Type*}
+/-- A machine satisfying `ComputesInTimeAndSpace input out t s` is halted at time `t` with output
+`out`. -/
+theorem runFrom_output_eq_of_halted {k : ℕ} {Symbol State : Type*}
     (M : MultiTapeTM k Symbol State) {input out : List Symbol} {t s : ℕ}
     (hM : M.ComputesInTimeAndSpace input out t s) :
     (M.runFrom (M.initCfg input) t).Halted ∧ (M.runFrom (M.initCfg input) t).output = out := by
@@ -1775,25 +1813,14 @@ private theorem bennett73TM_isReversible_of_noClamp {k : ℕ} {State : Type} [Fi
     (hclamp : ∀ (input : List Bool) (t : ℕ),
       (bennett73TMImpl M emptyAns).NoInputClamp
         ((bennett73TMImpl M emptyAns).runFrom ((bennett73TMImpl M emptyAns).initCfg input) t)) :
-    (bennett73TMImpl M emptyAns).IsReversible := by
-  refine IsReversible.of_local hclamp ?_ ?_ ?_
-  · intro q₁ q₂ inp₁ inp₂ w₁ w₂ hst
-    have h₁ := bennett73TM_tr_halt_and_out_iff M emptyAns q₁ inp₁ w₁
-    have h₂ := bennett73TM_tr_halt_and_out_iff M emptyAns q₂ inp₂ w₂
-    rw [Bool.eq_iff_iff, h₁.2, h₂.2, ← h₁.1, ← h₂.1, hst]
-  · intro q₁ q₂ inp₁ inp₂ w₁ w₂ hst _
-    have h1 := bennett73TM_moves_eq M emptyAns q₁ inp₁ w₁
-    have h2 := bennett73TM_moves_eq M emptyAns q₂ inp₂ w₂
-    dsimp only at h1 h2
-    rw [hst] at h1
-    have heq := h1.trans h2.symm
-    exact ⟨congrArg Prod.fst heq, fun i => congrFun (congrArg Prod.snd heq) i⟩
-  · intro q₁ q₂ inp w₁ w₂ hst hout hpost
-    have h1 := bennett73TM_pre_eq M emptyAns q₁ inp w₁
-    have h2 := bennett73TM_pre_eq M emptyAns q₂ inp w₂
-    dsimp only at h1 h2
-    rw [hst, hout, funext hpost] at h1
-    exact Prod.mk.inj (h1.symm.trans h2)
+    (bennett73TMImpl M emptyAns).IsReversible :=
+  IsReversible.of_local_witness hclamp
+    (fun q₁ q₂ inp₁ inp₂ w₁ w₂ hst => by
+      have h₁ := bennett73TM_tr_halt_and_out_iff M emptyAns q₁ inp₁ w₁
+      have h₂ := bennett73TM_tr_halt_and_out_iff M emptyAns q₂ inp₂ w₂
+      rw [Bool.eq_iff_iff, h₁.2, h₂.2, ← h₁.1, ← h₂.1, hst])
+    (b73TargetMoves M emptyAns) (bennett73TM_moves_eq M emptyAns)
+    (b73TargetPre M emptyAns) (bennett73TM_pre_eq M emptyAns)
 
 /-- History tape contents storing `some true` at cell `0` followed by the concatenated bit records
 `recs.reverse.flatMap encodeHist` at cells `1, 2, ...`, and `none` elsewhere. -/
@@ -2341,7 +2368,10 @@ private theorem bdInvStrong_step_run {k : ℕ} {State : Type*} (M : MultiTapeTM 
         (fun b => BdStateImpl.run q' b (stepDecOutTag outTag act.output))
         (fun dir => .checkBd q' dir (stepDecOutTag outTag act.output)) hchk
       simp only [BdInvStrong, Action.apply_state, Action.apply_inputPos]
-      rw [hnext, moveInputPos_clampInputMove c.inputPos act.inputTape hne]
+      exact (congrArg (fun st => BdInvStrong
+          (Cfg.mk (some st) (moveInputPos c.inputPos d) c.workTapes c.workTapePos c.output))
+        hnext).mpr
+        (congrArg posBd (moveInputPos_clampInputMove c.inputPos act.inputTape hne).symm)
 
 private theorem bdInvStrong_step {k : ℕ} {State : Type*} (M : MultiTapeTM k Bool State)
     (emptyAns : Bool) {input : List Bool} (hne : 1 ≤ input.length)
