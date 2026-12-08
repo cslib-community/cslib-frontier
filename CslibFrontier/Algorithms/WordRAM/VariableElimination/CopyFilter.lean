@@ -117,7 +117,7 @@ theorem copyWords_realizes :
       (fun _ _ => 0) := by
   unfold copyWords
   realize
-  refine iterationSafe_of_stepInv _ _ w d
+  refine iterationSafe_of_stepInv _ _ w _
     (fun j st _ => st.src + j = d.src + d.len ∧ st.dst + j = d.dst + d.len)
     (fun j st t hinv => ?_) ⟨rfl, rfl⟩
   dsimp only

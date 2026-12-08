@@ -520,7 +520,9 @@ private def e2eTriMultiProgSafe (w : ℕ) (_ : Unit) (s : Memory.State) : Prop :
 
 private theorem realizes_e2eTriMultiProg : Realizes .exact e2eTriMultiProg
     WordEncoding.encode WordEncoding.encode e2eTriMultiProgSafe (fun _ _ => 2) := by
-  unfold e2eTriMultiProg; realize [realizes_precomputeDTProg, realizes_pr02LoopBodyProg]
+  unfold e2eTriMultiProg
+  set_option realize.stageLoopEnv true in
+  realize [realizes_precomputeDTProg, realizes_pr02LoopBodyProg]
   all_goals
     have hfront := hmem.frontier_fits
     have h16 : Fits w 16 := h.1.of_le (by decide)
@@ -530,10 +532,7 @@ private theorem realizes_e2eTriMultiProg : Realizes .exact e2eTriMultiProg
     | exact whileWork_le (fun (_ : PR02LoopEnv) (st : PR02LoopState) => 0 < st.cont)
         pr02LoopBodyProg (fun _ _ => le_rfl) _ 2 _ _
     | fits
-    | (intro _; dsimp only [e2eTriMultiProgSafe] at h
-       refine whileSafe_imp (fun (_ : PR02LoopEnv) (st : PR02LoopState) => 0 < st.cont)
-         (fun (_ : PR02LoopEnv) (st : PR02LoopState) => 0 < st.cont) (fun _ => Iff.rfl)
-         (fun _ => rfl) ?_ h.2.2.2; exact fun _ _ _ hs => ⟨h.1, hs⟩)
+    | (intro _; dsimp only [e2eTriMultiProgSafe] at h; exact h.2.2.2)
 
 private theorem e2eTriMulti_spec {w : ℕ} (hw : w = 2 ^ (4 * 24 ^ 4 + 16) + 2) :
     let s₀ := Memory.State.init e2eTriWords

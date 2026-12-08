@@ -277,9 +277,7 @@ private theorem realizes_ftRunTree_work : Realizes .exact
     rcases h with ⟨h16, haux, hn, hs, haux_fr, hbw, hres, hfin⟩
     have hfront := hmem.frontier_fits
     first
-    | (intro _; exact whileSafe_imp _ _ (safe := ftGrowStepSafe)
-        (safe' := fun w x s => ftGrowStepSafe w (⟨d.ctx, d.root⟩, x.2) s)
-        (fun _ => Iff.rfl) (fun _ => rfl) (fun _ _ _ hs' => hs') hbw)
+    | (intro _; exact hbw)
     | exact hres
     | exact hfin
     | exact h16.of_le (by decide)

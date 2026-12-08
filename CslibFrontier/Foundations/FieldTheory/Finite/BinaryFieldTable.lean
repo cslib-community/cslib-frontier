@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger, Christian Reitwiessner
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Data.BitString.Power
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryPolynomial
 public import CslibFrontier.Foundations.FieldTheory.Finite.Coordinates
 public import Mathlib.GroupTheory.OrderOfElement
@@ -24,6 +25,7 @@ table of the power basis, shared by hardness encodings and the powering small-bi
 * `Cslib.BinaryField.modulusBasis`: the ordered power basis for a supplied monic binary modulus.
 * `Cslib.BinaryField.fieldTable`: the multiplication table in degree `w`.
 * `Cslib.BinaryField.powerWord`: coordinate powering by repeated multiplication against a table.
+* `Cslib.BinaryField.powerWordBinary`: square-and-multiply on the exponent's binary digits.
 * `Cslib.BinaryField.exactOrder`: test a proposed positive multiplicative order from coordinates.
 * `Cslib.BinaryField.findPrimitiveCode`: search for a primitive modulus at a given cardinality.
 
@@ -206,6 +208,21 @@ theorem isMulTable_modulusBasis (l : List Bool)
 /-- A power in coordinates, starting at the unit and multiplying `i` times by `x`. -/
 def powerWord (tab : List (List (List Bool))) (x : List Bool) (i : ℕ) : List Bool :=
   (fun z => fieldMul tab z x)^[i] [true]
+
+/-- A power in coordinates, using the little-endian binary digits of the exponent.
+The accumulator starts at the unit word `[true]`. -/
+def powerWordBinary (tab : List (List (List Bool))) (x : List Bool) (i : ℕ) :
+    List Bool :=
+  (i.bits.foldl (BitString.powStep (fieldMul tab)) (x, [true])).2
+
+/-- Binary coordinate powering evaluates to exponentiation when the table multiplies in the
+basis and `[true]` represents one. -/
+theorem fieldOfBits_powerWordBinary_of_isMulTable {F : Type*} [Field F] [Algebra (ZMod 2) F]
+    {n : ℕ} {B : Module.Basis (Fin n) (ZMod 2) F} {tab : List (List (List Bool))}
+    (htable : IsMulTable B tab) (hone : fieldOfBits B [true] = 1) (x : List Bool) (i : ℕ) :
+    fieldOfBits B (powerWordBinary tab x i) = fieldOfBits B x ^ i := by
+  rw [powerWordBinary, BitString.map_foldl_powStep_snd (fieldOfBits B)
+    (fieldOfBits_fieldMul htable), BitString.lsbValue_bits, hone, one_mul]
 
 /-- Coordinate powering evaluates to exponentiation for a multiplication table whose unit is
 represented by the word `[true]`. -/

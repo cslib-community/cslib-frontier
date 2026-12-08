@@ -170,10 +170,10 @@ theorem realizesBounded_bindTailSlot :
   all_goals
     rcases d with ⟨L, ⟨b, ⟨rk, tIdx⟩⟩⟩
     obtain ⟨hval, hb, hrk, ht⟩ := h
+    proj_nf at *
     have := hval.bounds_for_omega
     have hmul : b * (6 * L.K) + rk < L.tailRingCap := BlockPoolLayout.tailRing_idx_lt hb hrk
     have := Nat.lt_trans hmul hval.fits_tailRingCap
-    dsimp only
   all_goals
     have h16 : 16 * L.M * L.K = 2 * (8 * L.M * L.K) := by ring
     unfold Fits at *
@@ -291,11 +291,11 @@ theorem realizesBounded_unresPush :
   all_goals
     rcases d with ⟨L, P⟩
     obtain ⟨hval, hfr, hP, hu⟩ := h
+    proj_nf at *
     have hb := (BlockPoolLayout.inFrontier_bounds hfr).1
     have h11 := hval.eleven_le_w
     have hf : L.hdrBase + 8 < 2 ^ w := hval.hwEq ▸ hval.hfitRegs.1
     have := hval.bounds_for_omega
-    try dsimp only
   all_goals
     unfold Fits at *
     omega
@@ -492,6 +492,9 @@ theorem realizesBounded_allocTbFor :
   all_goals
     rcases d with ⟨L, P⟩
     obtain ⟨hval, hfr, hP, hft, hpop, hnew⟩ := h
+    simp only [clientResult_rdTailRingIdxProg] at *
+    dsimp only [BlockPoolLayout.rdFreeTbStack] at *
+    proj_nf at *
     have hb := (BlockPoolLayout.inFrontier_bounds hfr).1
     have h11 := hval.eleven_le_w
     have hf : L.hdrBase + 8 < 2 ^ w := hval.hwEq ▸ hval.hfitRegs.1
@@ -501,8 +504,6 @@ theorem realizesBounded_allocTbFor :
       (show 8 * L.M ≤ 16 * L.M * L.K by
          rw [show 16 * L.M * L.K = 8 * L.M * (2 * L.K) by ring]
          exact Nat.le_mul_of_pos_right _ (by omega)).trans_lt (hval.hwEq ▸ hval.fit_tailOwner)
-    simp only [clientResult_rdTailRingIdxProg] at *
-    dsimp only [BlockPoolLayout.rdFreeTbStack] at *
   all_goals first
     | exact hval
     | exact (BlockPoolLayout.tb_idx_lt (by omega : s.mem (L.hdrBase + 3) - 1 < 8 * L.M)).1

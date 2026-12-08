@@ -14,13 +14,16 @@ import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.AdjacentP
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildReductionLaw
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildRoutingPPT
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildTableLaw
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.NMAC
 import Mathlib.Data.Set.Finite.List
 
 /-!
 # Cascade evaluation and prefix hybrid tests
 
 Use one-bit message blocks and a two-bit key to exercise the separate widths and the extension
-identity. The hybrid examples exercise mixed-length queries and prefix reuse.
+identity. The hybrid examples exercise mixed-length queries and prefix reuse. The NMAC example
+checks padding the cascade's one-bit digest on the right before the outer PRF call. A
+zero-width client checks that no positive-width alphabet room is required.
 -/
 
 set_option linter.privateModule false
@@ -435,3 +438,23 @@ example :
     ((ComputableInPolyTime.const true).isPPTOn.isOraclePPTOn)
     (isPrefixFreeOn_of_isQueryBounded_one _ _ (hq.mono (by decide))) hq
   simpa only [Nat.mul_zero, Nat.cast_zero, zero_mul, nonpos_iff_eq_zero] using h
+
+private def nmacToyPRF (key block : List Bool) : List Bool :=
+  key.map (fun bit => bit ^^ (block.headD false && !(block.getLastD true)))
+
+/-- With a one-bit key and a two-bit block, the cascade produces `[true]`. Padding it to
+`[true, false]` makes the outer evaluator flip its key bit. -/
+example :
+    PRF.hashThenPRF (PRF.nmacDigest (· + 1) nmacToyPRF 1) nmacToyPRF
+      ([true], [false]) [false, true] = [true] := by
+  decide
+
+/-- The zero-width bound accepts a positive cap and budget and certifies the inner wrapper. -/
+example : ∃ inner : OracleDistinguisher, IsOraclePPT encBool inner ∧
+    (inner 0 []).IsQueryBounded 2 := by
+  obtain ⟨_, _, inner, hPPT, hQ, _⟩ := PRF.advantage_nmac_le_of_freshBlockRoom
+    (width := fun _ => 0) (ℓ := fun _ => 2) (F := fun key _ => key)
+    (.const 0) (.const 2) (fun _ _ _ => rfl) (ComputableInPolyTime.fst encBits encBits)
+    (A := fun _ _ => pure true) (ComputableInPolyTime.const true).isPPTOn.isOraclePPTOn 0 2
+    (.pure _ _) (by decide) (fun h => (Nat.not_lt_zero _ h).elim)
+  exact ⟨inner, hPPT, hQ⟩
