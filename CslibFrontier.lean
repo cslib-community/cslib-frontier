@@ -3252,6 +3252,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictiona
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Compile
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.OccurrenceMaps
 public import CslibFrontier.Computability.Complexity.Problems.CSP.OneHot3.Compiler
+public import CslibFrontier.Tactic.NatBound
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Scan
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Kleene
 public import CslibFrontier.Crypto.Computational.Kilian

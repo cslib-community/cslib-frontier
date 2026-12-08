@@ -636,6 +636,7 @@ _CSLIB_PURE_PROOF_TACTICS: tuple[str, ...] = (
     "LRATTauto",
     "LinarithCast",
     "LogSpace",
+    "NatBound",
     "NatDegree",
     "Negligible",
     "OptionMatch",
