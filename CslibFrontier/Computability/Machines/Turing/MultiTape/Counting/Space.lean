@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Nondeterministic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Acceptance
 
 /-!
 # Accepting counts of counting machines within a space bound
@@ -61,16 +62,8 @@ theorem CountsInSpace.decidesInSpace {A : Set α} (h : M.CountsInSpace enc f s)
     (hA : ∀ a, a ∈ A ↔ 0 < f a) : M.toNTM.DecidesInSpace enc A s := by
   refine ⟨fun a => ?_, fun a => ?_⟩
   · obtain ⟨hspace, t, hclock, hf⟩ := h a
-    refine ⟨hspace, (hA a).trans ?_⟩
-    rw [hf]
-    constructor
-    · intro ha
-      obtain ⟨p, hp, hh, hout⟩ := (hclock.branchCount_pos_iff (· == [true])).mp ha
-      exact ⟨⟨p, hp⟩, hh, beq_iff_eq.mp hout⟩
-    · rintro ⟨p, hh, hout⟩
-      exact (hclock.branchCount_pos_iff (· == [true])).mpr
-        ⟨p.toRunPath, p.head_eq, hh, beq_iff_eq.mpr hout⟩
+    exact ⟨hspace, (hA a).trans (hf ▸ hclock.accepts_toNTM_iff.symm)⟩
   · obtain ⟨_, t, hclock, _⟩ := h a
-    exact ⟨t, fun p hp => hclock.paths_halted p.toRunPath p.head_eq hp⟩
+    exact ⟨t, hclock.runsInTime⟩
 
 end Turing.MultiTapeCTM

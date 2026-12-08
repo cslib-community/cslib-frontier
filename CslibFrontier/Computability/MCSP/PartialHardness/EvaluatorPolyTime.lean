@@ -308,7 +308,7 @@ theorem computableInPolyTime_entryN {I : α → CMMSAInstance} {lam x : α → �
     (hT : ComputableInPolyTime T input (encList encBits))
     (hx : ComputableInPolyTime x input encNat) :
     ComputableInPolyTime (fun a => entryN (I a) Δ k (lam a) (T a) (x a))
-      input (encOption encBool) := by
+      input (encSilentOption encBool) := by
   have hj := computableInPolyTime_mod_two_pow_indexWidth hI hx
   have hlen := (ComputableInPolyTime.length_list _).comp <|
     ComputableInPolyTime.listGetD_binary (encA := encDNFOver encNat)

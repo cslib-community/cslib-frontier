@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.CopyBlock
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.CountedMotion
+public import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTapes
 public import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.Sequential
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.RunsBetween
 import Mathlib.Tactic.FinCases
@@ -47,7 +48,9 @@ private def edge (s : SignType) (i : Fin 3) : SignType := if i = 2 then s else 0
 private def backwardStride (d : Fin 3 → SignType) (i : Fin 3) : SignType :=
   if i = 2 then -1 else d i
 
-private def backward (d : Fin 3 → SignType) : MultiTapeTM 3 Bool Bool :=
+/-- Rewind the width tape by one block, moving each data head by the block width times
+its stride. The width tape is tape `2`. -/
+def backward (d : Fin 3 → SignType) : MultiTapeTM 3 Bool Bool :=
   countedMotion 2 (edge (-1)) (backwardStride d) (edge 1)
 
 private def forward : MultiTapeTM 3 Bool Bool :=
@@ -104,6 +107,19 @@ private theorem backwardSpec (d : Fin 3 → SignType) (c : Cfg 3 Bool Unit input
     all_goals cases hd : d i <;>
       simp [backwardCells, CountedMotion.finish, CountedMotion.position, edge, backwardStride,
         hi, hd] <;> omega
+
+/-- Starting at the right boundary of a width template, the rewind halts after `w + 2`
+steps and changes only the head positions. -/
+theorem backward_run (d : Fin 3 → SignType) (c : Cfg 3 Bool Unit input) (w : ℕ)
+    (hw : WidthAt (c.workTapes 2) (c.workTapePos 2 - w) w) :
+    let tm := backward d
+    tm.runFrom (c.withState (some tm.q₀)) (w + 2) =
+      ({ c with workTapePos := fun i =>
+          if i = 2 then c.workTapePos i - w else c.workTapePos i + w * (d i : ℤ)
+      }).withState (none : Option Bool) ∧
+      tm.HaltsAt (c.withState (some tm.q₀)) (w + 2) := by
+  obtain ⟨hr, hh, _⟩ := backwardSpec d c w hw
+  exact ⟨hr, hh⟩
 
 /-- Copy a block from tape `0` to tape `1`, restoring all three heads. -/
 noncomputable def transfer : MultiTapeTM 3 Bool (Unit ⊕ Bool) :=
@@ -250,5 +266,37 @@ theorem shift_run (c : Cfg 3 Bool Unit input) (w : ℕ) (d : SignType)
     have h := hm n i
     fin_cases i <;> simpa [backwardCells, shiftStride, shifted, Function.update, m,
       CountedMotion.finish, CountedMotion.position, edge] using h
+
+/-- Use a width template to move any selected tape head. The template is on `e 2`,
+the head to move is `e 0`, and all other tapes and heads are preserved. -/
+theorem shift_extendTapes_run {K : ℕ} (e : Fin 3 ↪ Fin K) (c : Cfg K Bool Unit input)
+    (w : ℕ) (d : SignType) (hw : WidthAt (c.workTapes (e 2)) (c.workTapePos (e 2)) w) :
+    let tm := (shift d).extendTapes e
+    tm.runFrom (c.withState (some tm.q₀)) (2 * w + 4) =
+      ({ c with
+        workTapePos := Function.update c.workTapePos (e 0)
+          (c.workTapePos (e 0) + w * (d : ℤ)) }).withState none := by
+  let view := viewCfg e c
+  have h := (RunsBetween.of_runFrom (shift_run view w d hw).reaches).extendTapes e
+  have he : embed e (shifted view w d) c.workTapes c.workTapePos =
+      { c with
+        workTapePos := Function.update c.workTapePos (e 0)
+          (c.workTapePos (e 0) + w * (d : ℤ)) } := by
+    have hkeep : (shifted view w d).workTapes = view.workTapes := rfl
+    refine Cfg.ext rfl rfl ?_ (funext fun i => ?_) rfl
+    · rw [show (embed e (shifted view w d) c.workTapes c.workTapePos).workTapes =
+          (embed e view c.workTapes c.workTapePos).workTapes from by
+            simp only [embed, hkeep], embed_viewCfg]
+    · by_cases hi : i ∈ Set.range e
+      · obtain ⟨j, rfl⟩ := hi
+        rw [embed_workTapePos_embed]
+        by_cases hj : j = 0
+        · subst j
+          simp [shifted, view, viewCfg]
+        · simp [shifted, view, viewCfg, Function.update_of_ne hj,
+            Function.update_of_ne (e.injective.ne hj)]
+      · simp [embed, partialInv_eq_none e hi, Function.update_of_ne (fun h => hi ⟨0, h.symm⟩)]
+  rw [he] at h
+  exact h.1
 
 end Turing.MultiTapeTM.Universal.WorkCell

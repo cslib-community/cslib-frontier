@@ -152,9 +152,8 @@ public lemma step_tape (d : Desc) (x : List ℕ) (c : SCfg) (i : ℕ) :
 /-- Applying a tape action shifts the head by `-1`, `0`, or `1`. -/
 public lemma head_apply (t : Tape) (a : TapeAct) :
     (t.apply a).head = t.head - 1 ∨ (t.apply a).head = t.head ∨ (t.apply a).head = t.head + 1 := by
-  obtain ⟨w, m⟩ := a
-  have : (w.elim t t.write).head = t.head := by cases w <;> rfl
-  rcases m with _ | _ | _ <;> simp [Tape.apply, Tape.move, this]
+  rw [Tape.head_apply]
+  rcases a.2 with _ | _ | _ <;> simp [SignType.cast, sub_eq_add_neg]
 
 /-! ### Visited positions -/
 

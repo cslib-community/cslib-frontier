@@ -12,8 +12,8 @@ public import CslibFrontier.Algorithms.Lean.KMP.Search
 public import CslibFrontier.Algorithms.WordRAM.PatternTextInput
 public import CslibFrontier.Computability.WordRAM.ListOutput
 
-import CslibFrontier.Computability.WordRAM.CountingLoop
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
+import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 
 /-!
 # Knuth–Morris–Pratt String Matching in Linear Time on the Word RAM
@@ -36,7 +36,7 @@ This module implements the Knuth–Morris–Pratt (`[KnuthMorrisPratt1977]`, Sec
 
 Every index calculation, memory load and store, character comparison, fallback transition, match
 recording step, loop test, and final `halt` is charged by the machine semantics. Both the
-failure-table loop and the text-scanning loop use `ExecWithin.loop_potential` with matched-prefix
+failure-table loop and the text-scanning loop use `WP.loop_potential` with matched-prefix
 potential `10 * k`, charging each `10`-instruction fallback step against the strict decrease
 `pi[k - 1] ≤ k - 1`.
 
@@ -217,8 +217,8 @@ def searchProgram : Program .standard 15 := searchCode.program out
 /-! ## Amortized execution of `advanceCode` -/
 
 private theorem while_fallback_spec {w : ℕ} (pat : List ℕ) (pi : Array ℕ)
-    (hdec : IsDecreasingTable pi) (k : ℕ) :
-    ∀ x : Data 15,
+    (hdec : IsDecreasingTable pi) :
+    ∀ (k : ℕ) (x : Data 15),
       x.regs zero = 0 →
       x.regs one = 1 →
       x.regs go = 1 →
@@ -229,93 +229,43 @@ private theorem while_fallback_spec {w : ℕ} (pat : List ℕ) (pi : Array ℕ)
       Fits w (x.regs piBase + pi.size) →
       Block.HoldsList (x.regs patBase) pat x.mem →
       Block.HoldsList (x.regs piBase) pi.toList x.mem →
-      ∃ y T, ExecWithin w (.loop (.lt zero go) fallbackBody) x y T ∧
+      WP w (.loop (.lt zero go) fallbackBody) x fun y T =>
         T + 10 * y.regs regk ≤ 10 * k + 9 ∧
         ∃ hk' : y.regs regk < pat.length,
           (if pat[y.regs regk]'hk' = x.regs regch then y.regs regk + 1 else 0) =
             advance pat.toArray pi k (x.regs regch) ∧
-          y.mem = x.mem ∧
-          (∀ r : Fin 15, r ≠ regk → r ≠ go → r ≠ t0 → y.regs r = x.regs r) := by
+          y.mem = x.mem := by
+  intro k
   induction k using Nat.strongRecOn with
   | ind k ih =>
     intro x hz ho hgo hk hk_lt hk_pi hf_pat hf_pi hpat hpi
-    have hc : (Cond.lt zero go).Holds x := by simp only [Cond.holds_lt, hz, hgo]; omega
-    have hsz : pat.toArray.size = pat.length := List.size_toArray
+    refine WP.loop_iter (by simp only [Cond.holds_lt, hz, hgo]; omega) ?_
+    have hk_arr : k < pat.toArray.size := by simpa only [List.size_toArray] using hk_lt
     by_cases hk0 : k = 0
     · subst hk0
-      let x₁ := x.set go 0
-      have hb : ExecWithin w fallbackBody x x₁ 3 := by
-        wram_exec [fallbackBody, hz, hk]
-      have hstop : ¬(Cond.lt zero go).Holds x₁ := by simp +decide [Cond.holds_lt, x₁, hz]
-      have hx₁_k : x₁.regs regk = 0 := by simp +decide [x₁, hk]
-      have hx₁_ch : x₁.regs regch = x.regs regch := by simp +decide [x₁]
-      refine ⟨x₁, 7, ExecWithin.loop_once hc hb hstop, by rw [hx₁_k]; omega,
-        by rw [hx₁_k]; exact hk_lt, ?_, rfl, fun r hr1 hr2 hr3 => ?_⟩
-      · simp only [hx₁_k]
+      wram_exec * [fallbackBody]
+      refine WP.loop_exit (by wram_simp [Cond.holds_lt, *]) ⟨by wram_simp [hk],
+        by wram_simp [hk, hk_lt], ?_, rfl⟩
+      wram_simp [hk]
+      rw [advance]
+      simp only [hk_arr, ↓reduceDIte, List.getElem_toArray, ↓reduceIte]
+    · have hpi_idx : k - 1 < pi.size := by omega
+      have hread_pi : x.mem (x.regs piBase + (k - 1)) = pi[k - 1]'hpi_idx :=
+        (hpi.get (k - 1) (by simpa only [Array.length_toList] using hpi_idx)).trans
+          (Array.getElem_toList _)
+      wram_exec * [fallbackBody, hpat.get k hk_lt, hread_pi]
+      · refine WP.loop_exit (by wram_simp [Cond.holds_lt, *]) ⟨by wram_simp [hk]; omega,
+          by wram_simp [hk, hk_lt], ?_, rfl⟩
+        wram_simp [hk, hc]
         rw [advance]
-        have hk_arr : 0 < pat.toArray.size := by omega
-        have hget_arr : pat.toArray[0]'hk_arr = pat[0]'hk_lt := List.getElem_toArray _
-        simp only [hk_arr, ↓reduceDIte, hget_arr, ↓reduceIte]
-      · simp only [x₁, Data.set_regs, Function.update_of_ne hr2]
-    · have hk_pos : 0 < k := by omega
-      have hread_pat : x.mem (x.regs patBase + k) = pat[k] := hpat.get k hk_lt
-      have hf_pk : Fits w (x.regs patBase + k) := hf_pat.of_le (by omega)
-      have hk_arr : k < pat.toArray.size := by omega
-      have hget_arr : pat.toArray[k]'hk_arr = pat[k]'hk_lt := List.getElem_toArray _
-      by_cases hmatch : pat[k] = x.regs regch
-      · let x₁ := ((x.set t0 (x.regs patBase + k)).set t0 pat[k]).set go 0
-        have hb : ExecWithin w fallbackBody x x₁ 5 := by
-          wram_exec [fallbackBody, hz, hk, hk_pos, hread_pat, hmatch, hf_pk]
-          rw [← hmatch]
-        have hstop : ¬(Cond.lt zero go).Holds x₁ := by simp +decide [Cond.holds_lt, x₁, hz]
-        have hx₁_k : x₁.regs regk = k := by simp +decide [x₁, hk]
-        have hx₁_ch : x₁.regs regch = x.regs regch := by simp +decide [x₁]
-        refine ⟨x₁, 9, ExecWithin.loop_once hc hb hstop, by rw [hx₁_k]; omega,
-          by rw [hx₁_k]; exact hk_lt, ?_, rfl, fun r hr1 hr2 hr3 => ?_⟩
-        · simp only [hx₁_k, hmatch, ↓reduceIte]
-          rw [advance]
-          simp only [hk_arr, ↓reduceDIte, hget_arr, hmatch, ↓reduceIte]
-        · simp only [x₁, Data.set_regs, Function.update_of_ne hr2, Function.update_of_ne hr3]
-      · have hpi_idx : k - 1 < pi.size := by omega
-        have hpi_list : k - 1 < pi.toList.length := by
-          simpa only [Array.length_toList] using hpi_idx
-        have hread_pi : x.mem (x.regs piBase + (k - 1)) = pi[k - 1]'hpi_idx := by
-          have h1 := hpi.get (k - 1) hpi_list
-          rwa [Array.getElem_toList] at h1
-        have hf_km1 : Fits w (k - 1) := hf_pat.of_le (by omega)
-        have hf_pik : Fits w (x.regs piBase + (k - 1)) := hf_pi.of_le (by omega)
-        let k' := pi[k - 1]'hpi_idx
-        have hk'_le : k' ≤ k - 1 := hdec (k - 1) hpi_idx
-        have hk'_lt : k' < k := by omega
-        let x₁ := ((((x.set t0 (x.regs patBase + k)).set t0 pat[k]).set t0 (k - 1)).set
-          t0 (x.regs piBase + (k - 1))).set regk k'
-        have hb : ExecWithin w fallbackBody x x₁ 8 := by
-          wram_exec [fallbackBody,
-            hz, ho, hk, hk_pos, hread_pat, hmatch, hread_pi, hf_pk, hf_km1, hf_pik]
-        have hx₁_pb : x₁.regs patBase = x.regs patBase := by simp +decide [x₁]
-        have hx₁_pib : x₁.regs piBase = x.regs piBase := by simp +decide [x₁]
-        have hx₁_ch : x₁.regs regch = x.regs regch := by simp +decide [x₁]
-        obtain ⟨y, T', hy_exec, hy_pot, hk_y, hy_adv, hy_mem, hy_fr⟩ := ih k' hk'_lt x₁
-          (by simp +decide [x₁, hz])
-          (by simp +decide [x₁, ho])
-          (by simp +decide [x₁, hgo])
-          (by simp +decide [x₁])
-          (by omega)
-          (by omega)
-          (by rwa [hx₁_pb])
-          (by rwa [hx₁_pib])
-          (by rw [hx₁_pb]; exact hpat)
-          (by rw [hx₁_pib]; exact hpi)
-        refine ⟨y, 8 + T' + 2, ExecWithin.loop_iter hc hb hy_exec, by omega, hk_y, ?_, hy_mem,
-          fun r hr1 hr2 hr3 => ?_⟩
-        · rw [hx₁_ch] at hy_adv
-          rw [hy_adv]
-          have hlt_pi : pi[k - 1]'hpi_idx < k := hk'_lt
-          conv_rhs => rw [advance]
-          simp only [hk_arr, ↓reduceDIte, hget_arr, hmatch, ↓reduceIte, hk0, hpi_idx, hlt_pi]
-          rfl
-        · rw [hy_fr r hr1 hr2 hr3]
-          simp only [x₁, Data.set_regs, Function.update_of_ne hr1, Function.update_of_ne hr3]
+        simp only [hk_arr, ↓reduceDIte, List.getElem_toArray, hc, ↓reduceIte]
+      · have hk'_lt : pi[k - 1]'hpi_idx < k := Nat.lt_of_le_of_lt (hdec _ hpi_idx) (by omega)
+        wram_call (ih (pi[k - 1]'hpi_idx) hk'_lt) with y T' ⟨hpot, hk_y, hadv, hmem⟩
+        refine ⟨by omega, hk_y, ?_, hmem⟩
+        wram_simp at hadv
+        rw [hadv]
+        conv_rhs => rw [advance]
+        simp only [hk_arr, ↓reduceDIte, List.getElem_toArray, hc, ↓reduceIte, hk0, hpi_idx, hk'_lt]
 
 private theorem advanceCode_spec {w : ℕ} (pat : List ℕ) (pi : Array ℕ)
     (hdec : IsDecreasingTable pi) (x : Data 15)
@@ -325,72 +275,26 @@ private theorem advanceCode_spec {w : ℕ} (pat : List ℕ) (pi : Array ℕ)
     (hf_pi : Fits w (x.regs piBase + pi.size))
     (hpat : Block.HoldsList (x.regs patBase) pat x.mem)
     (hpi : Block.HoldsList (x.regs piBase) pi.toList x.mem) :
-    ∃ y T, ExecWithin w advanceCode x y T ∧
+    ∃ y, ExecWithin w advanceCode x y
+        (10 * x.regs regk + 24 - 10 * advance pat.toArray pi (x.regs regk) (x.regs regch)) ∧
       y.regs regk = advance pat.toArray pi (x.regs regk) (x.regs regch) ∧
-      T + 10 * y.regs regk ≤ 10 * x.regs regk + 24 ∧
-      y.mem = x.mem ∧
-      (∀ r : Fin 15, r ≠ regk → r ≠ go → r ≠ t0 → y.regs r = x.regs r) := by
-  have hf_1 : Fits w 1 := hf_pat.of_le (by omega)
-  let x₀ := x.set go 1
-  have hx₀_go : ExecWithin (B := .standard) w (ram[ go ← #1 ]) x x₀ 1 := ExecWithin.const hf_1
-  have hx₀_pb : x₀.regs patBase = x.regs patBase := by simp +decide [x₀]
-  have hx₀_pib : x₀.regs piBase = x.regs piBase := by simp +decide [x₀]
-  have hx₀_ch : x₀.regs regch = x.regs regch := by simp +decide [x₀]
-  obtain ⟨y₁, T₁, hloop, hpot₁, hk₁_lt, hadv₁, hmem₁, hfr₁⟩ :=
-    while_fallback_spec pat pi hdec (x.regs regk) x₀
-      (by simp +decide [x₀, hz])
-      (by simp +decide [x₀, ho])
-      (by simp +decide [x₀])
-      (by simp +decide [x₀])
-      hk_lt hk_pi
-      (by rwa [hx₀_pb])
-      (by rwa [hx₀_pib])
-      (by rw [hx₀_pb]; exact hpat)
-      (by rw [hx₀_pib]; exact hpi)
-  rw [hx₀_ch] at hadv₁
-  have hy₁_one : y₁.regs one = 1 :=
-    (hfr₁ one (by decide) (by decide) (by decide)).trans (by simp +decide [x₀, ho])
-  have hy₁_pb : y₁.regs patBase = x.regs patBase :=
-    (hfr₁ patBase (by decide) (by decide) (by decide)).trans hx₀_pb
-  have hy₁_ch : y₁.regs regch = x.regs regch :=
-    (hfr₁ regch (by decide) (by decide) (by decide)).trans hx₀_ch
-  have hread₁ : y₁.mem (y₁.regs patBase + y₁.regs regk) = pat[y₁.regs regk] := by
-    rw [hmem₁, hy₁_pb]
-    exact hpat.get (y₁.regs regk) hk₁_lt
-  have hf_pk₁ : Fits w (y₁.regs patBase + y₁.regs regk) := by
-    rw [hy₁_pb]; exact hf_pat.of_le (by omega)
-  have hf_k1 : Fits w (y₁.regs regk + 1) := hf_pat.of_le (by omega)
-  let tail : Code .standard 15 := ram[
-    t0 ← patBase + regk;
-    t0 ← *t0;
-    if t0 = regch then [
-      regk ← regk + one
-    ] else [
-      regk ← #0
-    ] ]
-  have hcode_eq : advanceCode = .seq (ram[ go ← #1 ])
-      (.seq (.loop (.lt zero go) fallbackBody) tail) := by
-    rfl
-  rw [hcode_eq]
-  by_cases hm : pat[y₁.regs regk] = x.regs regch
-  · let y := ((y₁.set t0 (y₁.regs patBase + y₁.regs regk)).set t0 pat[y₁.regs regk]).set
-        regk (y₁.regs regk + 1)
-    have htail : ExecWithin w tail y₁ y 4 := by
-      wram_exec [tail, hy₁_one, hy₁_ch, hread₁, hm, hf_pk₁, hf_k1]
-      rw [← hm]
-    have hy_k : y.regs regk = y₁.regs regk + 1 := by simp +decide [y]
-    refine ⟨y, 1 + (T₁ + 4), hx₀_go.seq (hloop.seq htail), ?_, by rw [hy_k]; omega, hmem₁,
-      by regs_frame⟩
-    rw [hy_k, ← hadv₁]
-    simp only [hm, ↓reduceIte]
-  · let y := ((y₁.set t0 (y₁.regs patBase + y₁.regs regk)).set t0 pat[y₁.regs regk]).set regk 0
-    have htail : ExecWithin w tail y₁ y 5 := by
-      wram_exec [tail, hy₁_ch, hread₁, hm, hf_pk₁]
-    have hy_k : y.regs regk = 0 := by simp +decide [y]
-    refine ⟨y, 1 + (T₁ + 5), hx₀_go.seq (hloop.seq htail), ?_, by rw [hy_k]; omega, hmem₁,
-      by regs_frame⟩
-    rw [hy_k, ← hadv₁]
-    simp only [hm, ↓reduceIte]
+      y.regs regk ≤ x.regs regk + 1 ∧
+      y.mem = x.mem := by
+  refine WP.exists_execWithin ?_
+  wram_exec * [advanceCode]
+  wram_call (while_fallback_spec pat pi hdec (x.regs regk)) with y₁ T₁ ⟨hpot₁, hk₁_lt, hadv₁, hmem₁⟩
+  wram_simp at hadv₁ hmem₁
+  have hread₁ : y₁.mem (x.regs patBase + y₁.regs regk) = pat[y₁.regs regk] :=
+    hmem₁ ▸ hpat.get (y₁.regs regk) hk₁_lt
+  wram_exec * [hread₁]
+  · refine ⟨?_, by wram_simp [← hadv₁, hc], by wram_simp; omega, hmem₁⟩
+    rw [← hadv₁]
+    simp only [hc, ↓reduceIte]
+    omega
+  · refine ⟨?_, by wram_simp [← hadv₁, hc], by wram_simp, hmem₁⟩
+    rw [← hadv₁]
+    simp only [hc, ↓reduceIte]
+    omega
 
 /-! ## Execution of `buildPrefixNonempty` and `prefixCode` -/
 
@@ -406,141 +310,72 @@ private theorem buildPrefixNonempty_spec {w : ℕ} (pat : List ℕ) (hpos : 0 < 
     (hdisj : x.regs patBase + pat.length ≤ x.regs piBase) :
     ∃ y, ExecWithin w buildPrefixNonempty x y (31 * (pat.length - 1) + 5) ∧
       Block.HoldsList (x.regs piBase) (computePrefix pat.toArray).toList y.mem ∧
-      (∀ a, (a < x.regs piBase ∨ x.regs piBase + pat.length ≤ a) → y.mem a = x.mem a) ∧
-      (∀ r : Fin 15,
-        r ≠ regidx → r ≠ regk → r ≠ regch → r ≠ go → r ≠ t0 → y.regs r = x.regs r) := by
-  let pb := x.regs patBase
+      (∀ a, (a < x.regs piBase ∨ x.regs piBase + pat.length ≤ a) → y.mem a = x.mem a) := by
   let pib := x.regs piBase
   let I (s : Data 15) : Prop :=
-    s.regs zero = 0 ∧ s.regs one = 1 ∧ s.regs patBase = pb ∧ s.regs patLen = pat.length ∧
-      s.regs piBase = pib ∧ 1 ≤ s.regs regidx ∧ s.regs regidx ≤ pat.length ∧
+    1 ≤ s.regs regidx ∧ s.regs regidx ≤ pat.length ∧
       s.regs regk = borderLen pat (s.regs regidx) ∧
       (∀ j < s.regs regidx, s.mem (pib + j) = borderLen pat (j + 1)) ∧
-      (∀ a, (a < pib ∨ pib + pat.length ≤ a) → s.mem a = x.mem a) ∧
-      (∀ r : Fin 15,
-        r ≠ regidx → r ≠ regk → r ≠ regch → r ≠ go → r ≠ t0 → s.regs r = x.regs r)
-  let x₀ := ((x.write pib 0).set regidx 1).set regk 0
-  have hinit : ExecWithin (B := .standard) w
-      (ram[ *piBase ← zero; regidx ← one; regk ← zero ]) x x₀ 3 := by
-    wram_exec [pib, hz, ho]
-  have hx₀_I : I x₀ := by
-    have hx₀_idx : x₀.regs regidx = 1 := by simp +decide [x₀]
-    refine ⟨by simp +decide [x₀, hz], by simp +decide [x₀, ho], by simp +decide [x₀, pb],
-      by simp +decide [x₀, hlen], by simp +decide [x₀, pib], by rw [hx₀_idx],
-      by rw [hx₀_idx]; exact hpos, ?_, ?_, ?_, ?_⟩
-    · rw [hx₀_idx]; simp +decide [x₀, borderLen_one]
-    · intro j hj
-      rw [hx₀_idx] at hj
-      have hj0 : j = 0 := by omega
-      subst hj0
-      simp only [x₀, Data.set_mem, Data.write_mem, Nat.add_zero, Function.update_self,
-        Nat.zero_add, borderLen_one]
-    · intro a ha
-      simp only [x₀, Data.set_mem, Data.write_mem]
-      rw [Function.update_of_ne (by omega)]
-    · intro r hr1 hr2 _ _ _
-      simp only [x₀, Data.set_regs, Data.write_regs, Function.update_of_ne hr2,
-        Function.update_of_ne hr1]
-  have hbody : ∀ s, I s → (Cond.lt regidx patLen).Holds s →
-      ∃ z T, ExecWithin w prefixBody s z T ∧ I z ∧
-        T + 2 + prefixPotential pat.length z ≤ prefixPotential pat.length s := by
-    intro s ⟨sz, so, spb, splen, spib, sq_pos, sq_le, sk, spi_holds, smem_fr, sreg_fr⟩ hc
-    let q := s.regs regidx
-    have hq_lt : q < pat.length := by simpa only [Cond.holds_lt, splen, q] using hc
-    have hpne : pat ≠ [] := List.ne_nil_of_length_pos hpos
-    have hk_lt_q : s.regs regk < q := sk ▸ borderLen_lt (by omega) hpne
-    have hs_pat : Block.HoldsList pb pat s.mem :=
-      hpat.frame fun a ha1 ha2 => smem_fr a (Or.inl (by omega))
+      (∀ a, (a < pib ∨ pib + pat.length ≤ a) → s.mem a = x.mem a)
+  refine WP.exists_execWithin ?_
+  wram_exec * [buildPrefixNonempty]
+  refine WP.loop_potential I (prefixPotential pat.length) ?_ ?_ ?_
+  · wram_simp [I, Data.set_mem, Data.write_mem]
+    refine ⟨hpos, (borderLen_one pat).symm, fun j hj => ?_, fun a ha =>
+      Function.update_of_ne (by omega) _ _⟩
+    obtain rfl : j = 0 := by omega
+    simp only [pib, Nat.add_zero, Function.update_self, Nat.zero_add, borderLen_one]
+  · intro v m hinv hc
+    wram_simp [I, Cond.holds_lt, hlen, Data.havoc_mem] at hinv hc
+    obtain ⟨hq_pos, _, sk, spi_holds, smem_fr⟩ := hinv
+    set q := v regidx
+    have hk_lt_q : v regk < q := sk ▸ borderLen_lt (by omega) (List.ne_nil_of_length_pos hpos)
+    have hs_pat : Block.HoldsList (x.regs patBase) pat m := by ram_keep hpat using smem_fr
     let pi_q : Array ℕ := Array.ofFn (n := q) fun j => borderLen pat (j.val + 1)
     have hpi_q_sz : pi_q.size = q := Array.size_ofFn
-    have hpi_q_tab : IsPrefixTableFor pat.toArray pi_q := by
-      refine ⟨by rw [hpi_q_sz, List.size_toArray]; omega, fun j hj => ?_⟩
-      rw [Array.getElem_ofFn, List.toList_toArray]
-    have hpi_q_dec : IsDecreasingTable pi_q := hpi_q_tab.isDecreasingTable
-    have hs_pi : Block.HoldsList pib pi_q.toList s.mem := by
-      intro i
+    have hpi_q_tab : IsPrefixTableFor pat.toArray pi_q :=
+      ⟨by rw [hpi_q_sz, List.size_toArray]; omega, fun j hj => by
+        rw [Array.getElem_ofFn, List.toList_toArray]⟩
+    have hs_pi : Block.HoldsList pib pi_q.toList m := fun i => by
       have hi_q : i.val < q := by simpa only [Array.length_toList, hpi_q_sz] using i.isLt
-      change s.mem (pib + i.val) = pi_q.toList[i.val]
+      change m (pib + i.val) = pi_q.toList[i.val]
       rw [spi_holds i.val hi_q, Array.getElem_toList, Array.getElem_ofFn]
-    have hf_pbq : Fits w (pb + q) := hf_pat.of_le (by omega)
-    have hread_q : s.mem (pb + q) = pat[q] := hs_pat.get q hq_lt
-    let s₁ := (s.set t0 (pb + q)).set regch pat[q]
-    have hpre : ExecWithin w (ram[ t0 ← patBase + regidx; regch ← *t0 ]) s s₁ 2 := by
-      wram_exec [spb, q, hread_q, hf_pbq]
-    have hs₁_pb : s₁.regs patBase = pb := by simp +decide [s₁, spb]
-    have hs₁_pib : s₁.regs piBase = pib := by simp +decide [s₁, spib]
-    have hs₁_k : s₁.regs regk = s.regs regk := by simp +decide [s₁]
-    have hs₁_ch : s₁.regs regch = pat[q] := by simp +decide [s₁]
-    obtain ⟨s₂, T_adv, hadv_exec, hadv_k, hadv_pot, hadv_mem, hadv_fr⟩ :=
-      advanceCode_spec pat pi_q hpi_q_dec s₁
-        (by simp +decide [s₁, sz])
-        (by simp +decide [s₁, so])
-        (by rw [hs₁_k]; omega)
-        (by rw [hs₁_k, hpi_q_sz]; omega)
-        (by rw [hs₁_pb]; exact hf_pat)
-        (by rw [hs₁_pib, hpi_q_sz]; exact hf_pi.of_le (by omega))
-        (by rw [hs₁_pb]; exact hs_pat)
-        (by rw [hs₁_pib]; exact hs_pi)
-    rw [hs₁_k, hs₁_ch] at hadv_k
-    rw [hs₁_k] at hadv_pot
-    have hk'_eq : advance pat.toArray pi_q (s.regs regk) pat[q] = borderLen pat (q + 1) := by
+    wram_exec * [prefixBody, hs_pat.get q hc]
+    wram_call (advanceCode_spec pat pi_q hpi_q_tab.isDecreasingTable _ ..)
+      framed [hz, ho, hpi_q_sz, hs_pat, hs_pi] with v' m' ⟨hadv_k, hadv_le, hadv_mem⟩
+    have hk'_eq : advance pat.toArray pi_q (v regk) pat[q] = borderLen pat (v regidx + 1) := by
       rw [advance_eq_nextLen pat[q] hpi_q_tab (by rw [hpi_q_sz]; omega)
-        (by rw [List.size_toArray]; omega), List.toList_toArray, sk, ← borderLen_succ sq_pos hq_lt]
-    have hs₂_k : s₂.regs regk = borderLen pat (q + 1) := hadv_k.trans hk'_eq
-    have hs₂_one : s₂.regs one = 1 :=
-      (hadv_fr one (by decide) (by decide) (by decide)).trans (by simp +decide [s₁, so])
-    have hs₂_pib : s₂.regs piBase = pib :=
-      (hadv_fr piBase (by decide) (by decide) (by decide)).trans hs₁_pib
-    have hs₂_idx : s₂.regs regidx = q :=
-      (hadv_fr regidx (by decide) (by decide) (by decide)).trans (by simp +decide [s₁, q])
-    have hf_pibq : Fits w (pib + q) := hf_pi.of_le (by omega)
-    have hf_q1 : Fits w (q + 1) := hf_pat.of_le (by omega)
-    let z := ((s₂.set t0 (pib + q)).write (pib + q) (s₂.regs regk)).set regidx (q + 1)
-    have hpost : ExecWithin w (ram[ t0 ← piBase + regidx; *t0 ← regk; regidx ← regidx + one ])
-        s₂ z 3 := by
-      wram_exec [hs₂_pib, hs₂_idx, hs₂_one, hf_pibq, hf_q1]
-    unfold prefixBody
-    have hz_idx : z.regs regidx = q + 1 := by simp +decide [z]
-    have hz_k : z.regs regk = s₂.regs regk := by simp +decide [z]
-    refine ⟨z, 2 + (T_adv + 3), hpre.seq (hadv_exec.seq hpost), ?_, ?_⟩
-    · refine ⟨by regs_frame, by regs_frame, by regs_frame, by regs_frame, by regs_frame,
-        by rw [hz_idx]; omega, by rw [hz_idx]; omega,
-        by rw [hz_k, hz_idx, hs₂_k], ?_, ?_, by regs_frame⟩
-      · intro j hj
-        rw [hz_idx] at hj
-        simp only [z, Data.set_mem, Data.write_mem]
-        by_cases hjq : j = q
-        · subst hjq
-          rw [Function.update_self, hs₂_k]
-        · rw [Function.update_of_ne (by omega), hadv_mem]
-          exact spi_holds j (by omega)
-      · intro a ha
-        simp only [z, Data.set_mem, Data.write_mem]
-        rw [Function.update_of_ne (by omega), hadv_mem]
-        exact smem_fr a ha
-    · unfold prefixPotential
-      rw [hz_k, hz_idx, hs₂_k, ← hk'_eq, ← hadv_k]
-      change 2 + (T_adv + 3) + 2 + (10 * s₂.regs regk + 31 * (pat.length - (q + 1))) ≤
-        10 * s.regs regk + 31 * (pat.length - q)
-      omega
-  obtain ⟨y, hloop, hy_I, hstop⟩ := ExecWithin.loop_potential
-    (cond := .lt regidx patLen) (body := prefixBody) I (prefixPotential pat.length) hbody hx₀_I
-  obtain ⟨_, _, _, hy_plen, _, _, hy_q_le, _, hy_pi_holds, hy_mem_fr, hy_reg_fr⟩ := hy_I
-  have hy_q_eq : y.regs regidx = pat.length := by
-    simp only [Cond.holds_lt, hy_plen] at hstop
-    omega
-  have hpot₀ : prefixPotential pat.length x₀ = 31 * (pat.length - 1) := by
-    unfold prefixPotential
-    simp +decide [x₀]
-  refine ⟨y, (hinit.seq hloop).mono (by rw [hpot₀]; omega), ?_, hy_mem_fr, hy_reg_fr⟩
-  intro ⟨iv, hiv⟩
-  have hi_len : iv < pat.length := by
-    simpa only [Array.length_toList, computePrefix_size, List.size_toArray] using hiv
-  have hi_cp : iv < (computePrefix pat.toArray).size := by
-    rw [computePrefix_size, List.size_toArray]; exact hi_len
-  change y.mem (pib + iv) = (computePrefix pat.toArray).toList[iv]'hiv
-  rw [hy_pi_holds iv (by omega), Array.getElem_toList,
-    getElem_computePrefix pat.toArray iv hi_cp, List.toList_toArray]
+        (by rw [List.size_toArray]; omega), List.toList_toArray, sk, ← borderLen_succ hq_pos hc]
+    have hread_q : m (x.regs patBase + v regidx) = pat[q] := hs_pat.get q hc
+    rw [hread_q, hk'_eq] at hadv_k
+    rw [hadv_k] at hadv_le
+    wram_exec *
+    wram_simp [I, prefixPotential, pib, Data.set_mem, Data.write_mem, hread_q, hadv_k, hadv_mem,
+      hk'_eq]
+    refine ⟨⟨by omega, fun j hj => ?_, fun a ha => ?_⟩, by omega⟩
+    · by_cases hjq : j = q
+      · subst hjq
+        exact Function.update_self _ _ _
+      · rw [Function.update_of_ne (by omega)]
+        exact spi_holds j (by omega)
+    · rw [Function.update_of_ne (by omega)]
+      exact smem_fr a ha
+  · intro v m hinv hstop
+    wram_simp [I, Cond.holds_lt, hlen, Data.havoc_mem] at hinv hstop ⊢
+    obtain ⟨_, hq_le, _, hy_pi_holds, hy_mem_fr⟩ := hinv
+    have hpot₀ : prefixPotential pat.length
+        (((x.write pib 0).set regidx 1).set regk 0) = 31 * (pat.length - 1) := by
+      unfold prefixPotential
+      wram_simp
+    refine ⟨by rw [hpot₀], fun ⟨iv, hiv⟩ => ?_, hy_mem_fr⟩
+    have hi_len : iv < pat.length := by
+      simpa only [Array.length_toList, computePrefix_size, List.size_toArray] using hiv
+    have hi_cp : iv < (computePrefix pat.toArray).size := by
+      rw [computePrefix_size, List.size_toArray]
+      exact hi_len
+    change m (pib + iv) = (computePrefix pat.toArray).toList[iv]'hiv
+    rw [hy_pi_holds iv (by omega), Array.getElem_toList,
+      getElem_computePrefix pat.toArray iv hi_cp, List.toList_toArray]
 
 /-- **KMP failure-table construction on the word RAM.** Starting from `Data.init p` at any word
 width `w` with `Fits w (2 * p.length + 1)`, `prefixCode` executes within `31 * p.length + 9`
@@ -552,81 +387,28 @@ theorem prefixCode_exec {w : ℕ} (p : List ℕ) (hw : Fits w (2 * p.length + 1)
       y.regs out = p.length + 1 ∧
       Fits w (y.regs out + (computePrefix p.toArray).toList.length) ∧
       Block.HoldsList 1 p y.mem := by
-  let x : Data 15 := Data.init p
-  have hf_1 : Fits w 1 := hw.of_le (by omega)
-  have hf_m1 : Fits w (p.length + 1) := hw.of_le (by omega)
-  have hsetup_spec : ∃ x₁, ExecWithin w (ram[
-      zero ← #0;
-      one ← #1;
-      patLen ← *zero;
-      patBase ← one;
-      out ← patLen + one;
-      *out ← patLen ]) x x₁ 6 ∧
-    x₁.regs zero = 0 ∧ x₁.regs one = 1 ∧ x₁.regs patLen = p.length ∧ x₁.regs patBase = 1 ∧
-    x₁.regs out = p.length + 1 ∧
-    x₁.mem = Function.update x.mem (p.length + 1) p.length := by
-    refine WP.exists_execWithin ?_
-    wram_exec [x, Data.init_regs, Data.init_mem_zero, hf_1, hf_m1]
-    exact ⟨by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp⟩
-  obtain ⟨x₁, hsetup, hz₁, ho₁, hlen₁, hpb₁, hout₁, hmem₁⟩ := hsetup_spec
-  have hpat_init : Block.HoldsList 1 p x.mem := (outputList_eq_iff.mp (outputList_init p)).2
-  have hpat₁ : Block.HoldsList 1 p x₁.mem :=
-    hpat_init.frame fun a ha1 ha2 => by rw [hmem₁, Function.update_of_ne (by omega)]
+  have hpat_init : Block.HoldsList 1 p (Data.init p : Data 15).mem :=
+    (outputList_eq_iff.mp (outputList_init p)).2
   have hcp_len : (computePrefix p.toArray).toList.length = p.length := by
     rw [Array.length_toList, computePrefix_size, List.size_toArray]
-  unfold prefixCode
-  by_cases hp : 0 < p.length
-  · have hc : (Cond.lt zero patLen).Holds x₁ := by simp only [Cond.holds_lt, hz₁, hlen₁]; exact hp
-    have hf_m2 : Fits w (p.length + 2) := hw.of_le (by omega)
-    let x₂ := x₁.set piBase (p.length + 2)
-    have hpib_step : ExecWithin w (ram[ piBase ← out + one ]) x₁ x₂ 1 := by
-      have h := ExecWithin.bin (w := w) (f := .add) (d := piBase) (i := out) (j := one) (x := x₁)
-        (by simpa only [BinOp.eval, hout₁, ho₁, Nat.add_assoc] using hf_m2)
-      simpa only [x₂, BinOp.eval, hout₁, ho₁, Nat.add_assoc] using h
-    have hx₂_pb : x₂.regs patBase = 1 := by simp +decide [x₂, hpb₁]
-    have hx₂_pib : x₂.regs piBase = p.length + 2 := by simp +decide [x₂]
-    obtain ⟨y, hbuild, hy_pi, hy_mem_fr, hy_reg_fr⟩ :=
-      buildPrefixNonempty_spec p hp x₂
-        (by simp +decide [x₂, hz₁])
-        (by simp +decide [x₂, ho₁])
-        (by simp +decide [x₂, hlen₁])
-        (by rw [hx₂_pb]; exact hw.of_le (by omega))
-        (by rw [hx₂_pib]; exact hw.of_le (by omega))
-        (by rw [hx₂_pb]; exact hpat₁)
-        (by rw [hx₂_pb, hx₂_pib]; omega)
-    rw [hx₂_pib] at hy_pi hy_mem_fr
-    have hy_out : y.regs out = p.length + 1 :=
-      (hy_reg_fr out (by decide) (by decide) (by decide) (by decide) (by decide)).trans
-        (by simp +decide [x₂, hout₁])
-    have hbranch : ExecWithin w (.branch (.lt zero patLen)
-        (.seq (ram[ piBase ← out + one ]) buildPrefixNonempty) (ram[ regk ← zero ]))
-        x₁ y (1 + (31 * (p.length - 1) + 5) + 1) :=
-      ExecWithin.branch_pos hc (hpib_step.seq hbuild)
-    refine ⟨y, (hsetup.seq hbranch).mono (by omega), ?_, hy_out,
-      by rw [hy_out, hcp_len]; exact hw.of_le (by omega), ?_⟩
-    · rw [hy_out, outputList_eq_iff]
-      refine ⟨?_, hy_pi⟩
+  refine WP.exists_execWithin ?_
+  wram_exec * [prefixCode, Data.init_regs, Data.init_mem_zero]
+  · wram_call (buildPrefixNonempty_spec p hc _ ..) framed with v m ⟨hy_pi, hy_mem_fr⟩
+    · wram_simp [outputList_eq_iff, hcp_len, Data.havoc_mem]
+      have hpat₁ : Block.HoldsList 1 p
+          (Function.update (Data.init p : Data 15).mem (p.length + 1) p.length) := by
+        ram_keep hpat_init
+      refine ⟨by omega, ⟨?_, by simpa only [Nat.add_assoc] using hy_pi⟩,
+        hw.of_le (by omega), by ram_keep hpat₁ using hy_mem_fr⟩
       rw [hy_mem_fr (p.length + 1) (Or.inl (by omega))]
-      simp only [x₂, Data.set_mem, hmem₁, Function.update_self, hcp_len]
-    · exact hpat₁.frame fun a ha1 ha2 => by
-        rw [hy_mem_fr a (Or.inl (by omega))]
-        rfl
-  · have hp0 : p.length = 0 := by omega
-    have hnil : p = [] := List.eq_nil_of_length_eq_zero hp0
-    subst hnil
-    have hc : ¬(Cond.lt zero patLen).Holds x₁ := by simp only [Cond.holds_lt, hz₁, hlen₁]; omega
-    let y := x₁.set regk 0
-    have hnoop : ExecWithin (B := .standard) w (ram[ regk ← zero ]) x₁ y 1 := by
-      simpa only [y, hz₁] using ExecWithin.copy (B := .standard) (d := regk) (s := zero) (x := x₁)
-    have hy_out : y.regs out = 1 := by simp +decide [y, hout₁]
-    refine ⟨y, (hsetup.seq (ExecWithin.branch_neg hc hnoop)).mono (by omega), ?_, hy_out,
-      by rw [hy_out, hcp_len]; exact hw.of_le (by omega), hpat₁⟩
-    rw [hy_out, outputList_eq_iff]
-    have hcp_nil : (computePrefix ([] : List ℕ).toArray).toList = [] := by
-      apply List.eq_nil_of_length_eq_zero
-      rw [hcp_len, List.length_nil]
-    rw [hcp_nil]
-    exact ⟨by simp only [y, Data.set_mem, hmem₁, List.length_nil, Function.update_self],
+      wram_simp [Data.set_mem, Data.write_mem]
+      exact Function.update_self _ _ _
+    · ram_keep hpat_init
+  · obtain rfl : p = [] := List.eq_nil_of_length_eq_zero (by omega)
+    have hcp_nil : (computePrefix ([] : List ℕ).toArray).toList = [] :=
+      List.eq_nil_of_length_eq_zero (by rw [hcp_len, List.length_nil])
+    wram_simp [outputList_eq_iff, hcp_nil, Data.set_mem, Data.write_mem]
+    exact ⟨⟨Function.update_self _ _ _, Block.holdsList_nil _ _⟩, hw.of_le (by omega),
       Block.holdsList_nil _ _⟩
 
 /-- `prefixProgram` computes `(computePrefix p.toArray).toList` in `31 * |p| + 10` instructions on
@@ -648,74 +430,45 @@ private theorem emptyPatCode_spec {w : ℕ} (txt : List ℕ) (hw : Fits w (2 * t
     ∃ y, ExecWithin w emptyPatCode x y (6 * txt.length + 11) ∧
       outputList y.mem (y.regs out) = kmpMatchesList [] txt ∧
       (kmpMatchesList [] txt).length = txt.length + 1 ∧
-      y.regs out = 3 + txt.length ∧
       Block.HoldsList 3 txt y.mem := by
-  have hf_n1 : Fits w (txt.length + 1) := hw.of_le (by omega)
-  let x₀ := ((x.set t1 (txt.length + 1)).write (3 + txt.length) (txt.length + 1)).set regidx 0
-  have hinit : ExecWithin w (ram[ t1 ← txtLen + one; *out ← t1; regidx ← zero ]) x x₀ 3 := by
-    wram_exec [hn, ho, hout, hz, hf_n1]
   let P (j : ℕ) (s : Data 15) : Prop :=
-    s.regs one = 1 ∧ s.regs out = 3 + txt.length ∧ s.regs t1 = txt.length + 1 ∧
-      s.mem (3 + txt.length) = txt.length + 1 ∧
+    s.mem (3 + txt.length) = txt.length + 1 ∧
       (∀ i < j, s.mem (4 + txt.length + i) = i) ∧
       Block.HoldsList 3 txt s.mem
-  have hx₀_P : P (x₀.regs regidx) x₀ := by
-    refine ⟨by simp +decide [x₀, ho], by simp +decide [x₀, hout], by simp +decide [x₀],
-      by simp only [x₀, Data.set_mem, Data.write_mem, Function.update_self],
-      fun i hi => by simp +decide [x₀] at hi, ?_⟩
-    exact htxt.frame fun a ha1 ha2 => by
-      simp only [x₀, Data.set_mem, Data.write_mem]
-      rw [Function.update_of_ne (by omega)]
-  have hbody (s : Data 15) (hs : P (s.regs regidx) s) (hlt : s.regs regidx < txt.length + 1) :
-      ∃ z, ExecWithin w emptyPatBody s z 4 ∧ P (s.regs regidx + 1) z ∧
-        z.regs regidx = s.regs regidx + 1 := by
-    obtain ⟨so, sout, st1, shdr, svals, stxt⟩ := hs
-    let j := s.regs regidx
-    have hf_o1 : Fits w (3 + txt.length + 1) := hw.of_le (by omega)
-    have hf_addr : Fits w (3 + txt.length + 1 + j) := hw.of_le (by omega)
-    have hf_j1 : Fits w (j + 1) := hw.of_le (by omega)
-    refine WP.exists_execWithin ?_
-    wram_exec [emptyPatBody, so, sout, hf_o1, hf_addr, hf_j1]
-    refine ⟨⟨by wram_simp [so], by wram_simp [sout], by wram_simp [st1], ?_, ?_, ?_⟩,
-      by wram_simp⟩
-    · wram_simp [shdr]
-    · intro i hi
-      by_cases hij : i = j
-      · subst hij
-        wram_simp
-        rfl
-      · wram_simp
-        exact svals i (by omega)
-    · exact stxt.frame fun a ha1 ha2 => by wram_simp
-  have hx₀_idx : x₀.regs regidx = 0 := by simp +decide [x₀]
-  obtain ⟨y, hloop, ⟨_, hy_out, _, hy_hdr, hy_vals, hy_txt⟩, _⟩ :=
-    ExecWithin.loop_count P (fun _ hs => hs.2.2.1) hbody (by rw [hx₀_idx]; omega) hx₀_P
-  rw [hx₀_idx] at hloop
-  have hmatches_nil : kmpMatchesList ([] : List ℕ) txt = List.range (txt.length + 1) := by
-    refine (pairwise_lt_kmpMatchesList [] txt).eq_of_mem_iff List.pairwise_lt_range fun s => ?_
-    rw [mem_kmpMatchesList_iff, List.mem_range]
-    exact ⟨fun ⟨hle, _⟩ => by omega, fun hlt => ⟨by omega, List.nil_prefix⟩⟩
-  unfold emptyPatCode
-  refine ⟨y, (hinit.seq hloop).mono (by omega), ?_,
-    by rw [hmatches_nil, List.length_range], hy_out, hy_txt⟩
-  rw [hy_out, hmatches_nil, outputList_eq_iff]
-  refine ⟨by rw [hy_hdr, List.length_range], fun i => ?_⟩
-  have hi : i.val < txt.length + 1 := by simpa only [List.length_range] using i.isLt
-  change y.mem (3 + txt.length + 1 + i.val) = (List.range (txt.length + 1))[i.val]
-  rw [show 3 + txt.length + 1 + i.val = 4 + txt.length + i.val by omega, hy_vals i.val hi,
-    List.getElem_range]
+  refine WP.exists_execWithin ?_
+  wram_exec * [emptyPatCode]
+  refine WP.loop_count (N := txt.length + 1) (T := 4) P (by decide) (by wram_simp)
+    (by wram_simp) ?_ ?_ ?_
+  · wram_simp [P, Data.set_mem, Data.write_mem]
+    exact ⟨Function.update_self _ _ _, fun _ h => h.elim, by ram_keep htxt⟩
+  · intro j hj v m hidx hinv
+    wram_simp [P, Data.havoc_mem] at hidx hinv
+    obtain ⟨shdr, svals, stxt⟩ := hinv
+    wram_exec * [emptyPatBody, hidx]
+    wram_simp [P, Data.set_mem, Data.write_mem]
+    refine ⟨by rw [Function.update_of_ne (by omega)]; exact shdr, fun i hi => ?_, by ram_keep stxt⟩
+    by_cases hij : i = j
+    · subst hij
+      rw [show 3 + txt.length + 1 + i = 4 + txt.length + i by omega, Function.update_self]
+    · rw [Function.update_of_ne (by omega)]
+      exact svals i (by omega)
+  · intro v m _ hinv
+    wram_simp [P, Data.havoc_mem] at hinv
+    obtain ⟨hy_hdr, hy_vals, hy_txt⟩ := hinv
+    have hmatches_nil : kmpMatchesList ([] : List ℕ) txt = List.range (txt.length + 1) := by
+      refine (pairwise_lt_kmpMatchesList [] txt).eq_of_mem_iff List.pairwise_lt_range fun s => ?_
+      rw [mem_kmpMatchesList_iff, List.mem_range]
+      exact ⟨fun ⟨hle, _⟩ => by omega, fun hlt => ⟨by omega, List.nil_prefix⟩⟩
+    wram_simp [outputList_eq_iff, hmatches_nil, Data.havoc_mem, hout]
+    refine ⟨by omega, ⟨by rw [hy_hdr, List.length_range], fun i => ?_⟩,
+      by rw [List.length_range], hy_txt⟩
+    have hi : i.val < txt.length + 1 := by simpa only [List.length_range] using i.isLt
+    change m (3 + txt.length + 1 + i.val) = (List.range (txt.length + 1))[i.val]
+    rw [show 3 + txt.length + 1 + i.val = 4 + txt.length + i.val by omega, hy_vals i.val hi,
+      List.getElem_range]
 
 private def searchPotential (n : ℕ) (s : Data 15) : ℕ :=
   10 * s.regs regk + 37 * (n - s.regs regidx)
-
-private theorem maxPrefixSuffixUpTo_take_zero (pat txt : List ℕ) (B : ℕ) :
-    0 = maxPrefixSuffixUpTo pat (txt.take 0) B := by
-  apply eq_maxPrefixSuffixUpTo_iff.mpr
-  refine ⟨Nat.zero_le _, Nat.zero_le _, List.nil_suffix, fun k hk_pos _ _ hsuf => ?_⟩
-  simp only [List.take_zero] at hsuf
-  have hlen := hsuf.length_le
-  simp only [List.length_take, List.length_nil] at hlen
-  omega
 
 private structure SearchRegs (I : PatternTextInput) (s : Data 15) : Prop where
   zero_eq : s.regs zero = 0
@@ -727,240 +480,117 @@ private structure SearchRegs (I : PatternTextInput) (s : Data 15) : Prop where
   pib_eq : s.regs piBase = 3 + I.pat.length + I.txt.length
   out_eq : s.regs out = 3 + 2 * I.pat.length + I.txt.length
 
+private abbrev matchesUpTo (I : PatternTextInput) (n : ℕ) : List ℕ :=
+  (kmpMatchesList I.pat I.txt).filter (· + I.pat.length ≤ n)
+
 private structure SearchInv (I : PatternTextInput) (pi : Array ℕ) (s : Data 15) : Prop where
-  regs_ok : SearchRegs I s
   idx_le : s.regs regidx ≤ I.txt.length
   oc_le : s.regs outCnt ≤ s.regs regidx
   k_eq : s.regs regk = maxPrefixSuffixUpTo I.pat (I.txt.take (s.regs regidx)) (I.pat.length - 1)
   pat_holds : Block.HoldsList 3 I.pat s.mem
   txt_holds : Block.HoldsList (3 + I.pat.length) I.txt s.mem
   pi_holds : Block.HoldsList (3 + I.pat.length + I.txt.length) pi.toList s.mem
-  matches_ex : ∃ ms : List ℕ, s.regs outCnt = ms.length ∧
-    Block.HoldsList (3 + 2 * I.pat.length + I.txt.length + 1) ms s.mem ∧
-    ms.Pairwise (· < ·) ∧
-    (∀ sh, sh ∈ ms ↔ sh + I.pat.length ≤ s.regs regidx ∧ IsMatchAt I.pat.toArray I.txt.toArray sh)
-
-private theorem searchPostBranch_full_step {w : ℕ} (I : PatternTextInput) (hp : 0 < I.pat.length)
-    (hw : Fits w (2 * I.pat.length + 2 * I.txt.length + 4))
-    (pi : Array ℕ) (hpi_idx : I.pat.length - 1 < pi.size)
-    (s₂ : Data 15) (hr₂ : SearchRegs I s₂)
-    (hi_lt : s₂.regs regidx < I.txt.length)
-    (hoc_le : s₂.regs outCnt ≤ s₂.regs regidx)
-    (hfull : s₂.regs regk = I.pat.length)
-    (hm_le_i1 : I.pat.length ≤ s₂.regs regidx + 1)
-    (hread_pi_last : s₂.mem (3 + I.pat.length + I.txt.length + (I.pat.length - 1)) =
-      pi[I.pat.length - 1]'hpi_idx) :
-    ∃ z, ExecWithin w searchPostBranch s₂ z 9 ∧
-      SearchRegs I z ∧
-      z.regs regidx = s₂.regs regidx + 1 ∧
-      z.regs outCnt = s₂.regs outCnt + 1 ∧
-      z.regs regk = pi[I.pat.length - 1]'hpi_idx ∧
-      z.mem = Function.update s₂.mem
-        (3 + 2 * I.pat.length + I.txt.length + 1 + s₂.regs outCnt)
-        (s₂.regs regidx + 1 - I.pat.length) := by
-  have hf_i1 : Fits w (s₂.regs regidx + 1) := hw.of_le (by omega)
-  have hf_shift : Fits w (s₂.regs regidx + 1 - I.pat.length) := hw.of_le (by omega)
-  have hf_oc1 : Fits w (s₂.regs outCnt + 1) := hw.of_le (by omega)
-  have hf_out_oc : Fits w (3 + 2 * I.pat.length + I.txt.length + (s₂.regs outCnt + 1)) :=
-    hw.of_le (by omega)
-  have hf_mm1 : Fits w (I.pat.length - 1) := hw.of_le (by omega)
-  have hf_pibm : Fits w (3 + I.pat.length + I.txt.length + (I.pat.length - 1)) :=
-    hw.of_le (by omega)
-  refine WP.exists_execWithin ?_
-  wram_exec [searchPostBranch, hr₂.one_eq, hr₂.pm_eq, hr₂.pib_eq, hr₂.out_eq, hfull, hread_pi_last,
-    hf_i1, hf_shift, hf_oc1, hf_out_oc, hf_mm1, hf_pibm]
-  refine ⟨by regs_frame, by wram_simp, by wram_simp, by wram_simp, ?_⟩
-  wram_simp
-  congr 1
-  omega
-
-private theorem searchPostBranch_nonfull_step {w : ℕ} (I : PatternTextInput)
-    (hw : Fits w (2 * I.pat.length + 2 * I.txt.length + 4))
-    (s₂ : Data 15) (hr₂ : SearchRegs I s₂)
-    (hi_lt : s₂.regs regidx < I.txt.length)
-    (hkne : s₂.regs regk ≠ I.pat.length) :
-    ∃ z, ExecWithin w searchPostBranch s₂ z 3 ∧
-      SearchRegs I z ∧
-      z.regs regidx = s₂.regs regidx + 1 ∧
-      z.regs outCnt = s₂.regs outCnt ∧
-      z.regs regk = s₂.regs regk ∧
-      z.mem = s₂.mem := by
-  have hf_i1 : Fits w (s₂.regs regidx + 1) := hw.of_le (by omega)
-  refine WP.exists_execWithin ?_
-  wram_exec [searchPostBranch, hr₂.one_eq, hr₂.pm_eq, hkne, hf_i1]
-  exact ⟨by regs_frame, by wram_simp, by wram_simp, by wram_simp, by wram_simp⟩
+  outCnt_eq : s.regs outCnt = (matchesUpTo I (s.regs regidx)).length
+  ms_holds : Block.HoldsList (3 + 2 * I.pat.length + I.txt.length + 1)
+    (matchesUpTo I (s.regs regidx)) s.mem
 
 private theorem searchBody_spec {w : ℕ} (I : PatternTextInput) (hp : 0 < I.pat.length)
     (hw : Fits w (2 * I.pat.length + 2 * I.txt.length + 4))
     (pi : Array ℕ) (hpi_sz : pi.size = I.pat.length)
     (hpi_tab : IsPrefixTableFor I.pat.toArray pi) (hpi_dec : IsDecreasingTable pi)
-    (s : Data 15) (hs : SearchInv I pi s) (hc : (Cond.lt regidx txtLen).Holds s) :
-    ∃ z T, ExecWithin w searchBody s z T ∧ SearchInv I pi z ∧
+    (s : Data 15) (hrs : SearchRegs I s) (hs : SearchInv I pi s)
+    (hc : (Cond.lt regidx txtLen).Holds s) :
+    WP w searchBody s fun z T => SearchInv I pi z ∧
       T + 2 + searchPotential I.txt.length z ≤ searchPotential I.txt.length s := by
-  obtain ⟨hrs, si_le, soc_le, sk, spat, stxt_s, spi_s,
-    ⟨ms, soc_ms, sms_holds, sms_pw, sms_mem⟩⟩ := hs
   have hi_lt : s.regs regidx < I.txt.length := by simpa only [Cond.holds_lt, hrs.tn_eq] using hc
   have hi_arr : s.regs regidx < I.txt.toArray.size := by rw [List.size_toArray]; exact hi_lt
-  have hk_lt_m : s.regs regk < I.pat.length := by
-    rw [sk]
-    exact Nat.lt_of_le_of_lt (maxPrefixSuffixUpTo_le_bound I.pat (I.txt.take (s.regs regidx))
-      (I.pat.length - 1)) (Nat.sub_lt hp Nat.one_pos)
-  have hf_tbi : Fits w (3 + I.pat.length + s.regs regidx) :=
-    hw.of_le (by clear sk sms_mem hpi_tab hpi_dec; omega)
-  have hread_txt : s.mem (3 + I.pat.length + s.regs regidx) = I.txt[s.regs regidx] :=
-    stxt_s.get (s.regs regidx) hi_lt
-  have hpre_ex : ∃ s₁ : Data 15,
-      ExecWithin w (ram[ t0 ← txtBase + regidx; regch ← *t0 ]) s s₁ 2 ∧
-      SearchRegs I s₁ ∧ s₁.regs regidx = s.regs regidx ∧
-      s₁.regs outCnt = s.regs outCnt ∧ s₁.regs regk = s.regs regk ∧
-      s₁.regs regch = I.txt[s.regs regidx] ∧ s₁.mem = s.mem := by
-    refine WP.exists_execWithin ?_
-    wram_exec [hrs.tb_eq, hread_txt, hf_tbi]
-    exact ⟨by regs_frame, by wram_simp, by wram_simp, by wram_simp, by wram_simp, rfl⟩
-  obtain ⟨s₁, hpre, hr₁, hs₁_idx, hs₁_oc, hs₁_k, hs₁_ch, hs₁_mem⟩ := hpre_ex
-  obtain ⟨s₂, T_adv, hadv_exec, hadv_k, hadv_pot, hadv_mem, hadv_fr⟩ :=
-    advanceCode_spec I.pat pi hpi_dec s₁
-      hr₁.zero_eq hr₁.one_eq
-      (by rw [hs₁_k]; exact hk_lt_m)
-      (by rw [hs₁_k, hpi_sz]; exact Nat.le_of_lt hk_lt_m)
-      (by rw [hr₁.pb_eq]; exact hw.of_le (by clear sk sms_mem hpi_tab hpi_dec hs₁_ch; omega))
-      (by
-        rw [hr₁.pib_eq, hpi_sz]
-        exact hw.of_le (by clear sk sms_mem hpi_tab hpi_dec hs₁_ch; omega))
-      (by rw [hr₁.pb_eq, hs₁_mem]; exact spat)
-      (by rw [hr₁.pib_eq, hs₁_mem]; exact spi_s)
-  rw [hs₁_k, hs₁_ch] at hadv_k
-  rw [hs₁_k] at hadv_pot
-  rw [hs₁_mem] at hadv_mem
-  have hr₂ : SearchRegs I s₂ := by regs_frame
-  have hs₂_idx : s₂.regs regidx = s.regs regidx := by regs_frame
-  have hs₂_oc : s₂.regs outCnt = s.regs outCnt := by regs_frame
-  have hk'_max : s₂.regs regk =
-      maxPrefixSuffixUpTo I.pat (I.txt.take (s.regs regidx + 1)) I.pat.length := by
-    rw [hadv_k]
-    exact advance_eq_maxPrefixSuffixUpTo_take_succ (p := I.pat.toArray) (t := I.txt.toArray)
-      (by rw [List.size_toArray]; exact hp) (by rw [List.size_toArray]; exact hpi_sz)
-      hpi_tab hi_arr sk
-  unfold searchBody
-  by_cases hfull : s₂.regs regk = I.pat.length
+  have hk_lt_m : s.regs regk < I.pat.length :=
+    hs.k_eq ▸ (maxPrefixSuffixUpTo_le_bound _ _ _).trans_lt (by omega)
+  have hpi_len : pi.toList.length = I.pat.length := by rw [Array.length_toList, hpi_sz]
+  have hms_le : (matchesUpTo I (s.regs regidx)).length ≤ s.regs regidx := hs.outCnt_eq ▸ hs.oc_le
+  wram_exec * [searchBody, hs.txt_holds.get _ hi_lt]
+  wram_call (advanceCode_spec I.pat pi hpi_dec _ ..)
+    framed [hrs.zero_eq, hrs.one_eq, hrs.pb_eq, hrs.pib_eq, hpi_sz, hs.pat_holds, hs.pi_holds]
+    with v m ⟨hadv_k, hadv_le, hadv_mem⟩
+  have hk'_max : v regk =
+      maxPrefixSuffixUpTo I.pat (I.txt.take (s.regs regidx + 1)) I.pat.length :=
+    hadv_k.trans (advance_eq_maxPrefixSuffixUpTo_take_succ (p := I.pat.toArray) (t := I.txt.toArray)
+      (by simpa using hp) (by simpa using hpi_sz) hpi_tab hi_arr hs.k_eq)
+  by_cases hfull : v regk = I.pat.length
   · have hpsuf : I.pat.toArray.toList <:+ I.txt.toArray.toList.take (s.regs regidx + 1) := by
-      have h := take_maxPrefixSuffixUpTo_isSuffix I.pat (I.txt.take (s.regs regidx + 1))
-        I.pat.length
+      have h :=
+        take_maxPrefixSuffixUpTo_isSuffix I.pat (I.txt.take (s.regs regidx + 1)) I.pat.length
       rwa [← hk'_max, hfull, List.take_length] at h
     obtain ⟨hm_le_i1, hmatch_here⟩ := (toList_isSuffix_take_iff_isMatchAt hi_arr).mp hpsuf
-    rw [List.size_toArray] at hm_le_i1 hmatch_here
-    have hpi_idx : I.pat.length - 1 < pi.size := by rw [hpi_sz]; exact Nat.sub_lt hp Nat.one_pos
-    have hpi_list_idx : I.pat.length - 1 < pi.toList.length := by
-      simpa only [Array.length_toList] using hpi_idx
-    have hread_pi_last : s₂.mem (3 + I.pat.length + I.txt.length + (I.pat.length - 1)) =
-        pi[I.pat.length - 1]'hpi_idx := by
-      rw [hadv_mem]
-      have h1 := spi_s.get (I.pat.length - 1) hpi_list_idx
-      rwa [Array.getElem_toList] at h1
-    have hk_reset_le : pi[I.pat.length - 1]'hpi_idx ≤ I.pat.length - 1 :=
-      hpi_dec (I.pat.length - 1) hpi_idx
+    rw [List.size_toArray] at hm_le_i1
+    have hpi_idx : I.pat.length - 1 < pi.size := by omega
+    have hread_pi : m (3 + I.pat.length + I.txt.length + (I.pat.length - 1)) =
+        pi[I.pat.length - 1]'hpi_idx :=
+      hadv_mem ▸ (hs.pi_holds.get (I.pat.length - 1) (by omega)).trans (Array.getElem_toList _)
+    have hk_reset_le : pi[I.pat.length - 1]'hpi_idx ≤ I.pat.length - 1 := hpi_dec _ hpi_idx
     have hk_reset_eq : pi[I.pat.length - 1]'hpi_idx =
         maxPrefixSuffixUpTo I.pat (I.txt.take (s.regs regidx + 1)) (I.pat.length - 1) := by
-      rw [hpi_tab.2 (I.pat.length - 1) hpi_idx, List.toList_toArray, Nat.sub_add_cancel hp,
+      rw [hpi_tab.2 _ hpi_idx, List.toList_toArray, Nat.sub_add_cancel hp,
         ← maxPrefixSuffixUpTo_pred_of_eq_length hp (hk'_max.symm.trans hfull)]
-    obtain ⟨z, hpost, hrz, zidx, zoc, zk, zmem⟩ :=
-      searchPostBranch_full_step I hp hw pi hpi_idx s₂ hr₂
-        (hs₂_idx ▸ hi_lt) (hs₂_oc.trans_le (hs₂_idx.symm ▸ soc_le)) hfull
-        (hs₂_idx ▸ hm_le_i1) hread_pi_last
-    rw [hs₂_idx] at zidx zmem
-    rw [hs₂_oc] at zoc zmem
-    refine ⟨z, 2 + (T_adv + 9), hpre.seq (hadv_exec.seq hpost), ?_, ?_⟩
-    · refine ⟨hrz, zidx ▸ Nat.succ_le_of_lt hi_lt,
-        by rw [zoc, zidx]; exact Nat.add_le_add_right soc_le 1,
-        by rw [zk, zidx, hk_reset_eq], ?_, ?_, ?_,
-        ⟨ms ++ [s.regs regidx + 1 - I.pat.length], ?_, ?_, ?_, ?_⟩⟩
-      · exact spat.frame fun a ha1 ha2 => by
-          rw [zmem, hadv_mem, Function.update_of_ne]
-          clear sk hk'_max hk_reset_eq hpsuf hmatch_here sms_mem hpi_tab hpi_dec hs₁_ch hread_txt
-            hadv_k
-          omega
-      · exact stxt_s.frame fun a ha1 ha2 => by
-          rw [zmem, hadv_mem, Function.update_of_ne]
-          clear sk hk'_max hk_reset_eq hpsuf hmatch_here sms_mem hpi_tab hpi_dec hs₁_ch hread_txt
-            hadv_k
-          omega
-      · exact spi_s.frame fun a ha1 ha2 => by
-          rw [Array.length_toList, hpi_sz] at ha2
-          rw [zmem, hadv_mem, Function.update_of_ne]
-          clear sk hk'_max hk_reset_eq hpsuf hmatch_here sms_mem hpi_tab hpi_dec hs₁_ch hread_txt
-            hadv_k
-          omega
-      · rw [zoc, soc_ms, List.length_append, List.length_singleton]
-      · rw [zmem, hadv_mem, soc_ms]
-        exact sms_holds.append_one (s.regs regidx + 1 - I.pat.length)
+    have hms_succ :
+        matchesUpTo I (s.regs regidx + 1) =
+          matchesUpTo I (s.regs regidx) ++ [s.regs regidx + 1 - I.pat.length] := by
+      refine ((pairwise_lt_kmpMatchesList I.pat I.txt).filter _).eq_of_mem_iff ?_ fun sh => ?_
       · rw [List.pairwise_append]
-        refine ⟨sms_pw, List.pairwise_singleton _ _, fun a ha b hb => ?_⟩
-        rw [List.mem_singleton] at hb
-        subst hb
-        obtain ⟨ha_le, _⟩ := (sms_mem a).mp ha
-        clear sk hk'_max hk_reset_eq hpsuf hmatch_here sms_mem hpi_tab hpi_dec hs₁_ch hread_txt
-          hadv_k
+        refine ⟨(pairwise_lt_kmpMatchesList I.pat I.txt).filter _, List.pairwise_singleton _ _,
+          fun a ha b hb => ?_⟩
+        simp only [List.mem_filter, List.mem_singleton, decide_eq_true_eq] at ha hb
         omega
-      · intro sh
-        rw [zidx, List.mem_append, List.mem_singleton, sms_mem]
+      · simp only [List.mem_filter, List.mem_append, List.mem_singleton, decide_eq_true_eq,
+          kmpMatchesList, mem_kmpMatches_iff]
         constructor
-        · rintro (⟨hle, hm⟩ | rfl)
-          · exact ⟨Nat.le_succ_of_le hle, hm⟩
-          · exact ⟨Nat.le_of_eq (Nat.sub_add_cancel hm_le_i1), hmatch_here⟩
-        · rintro ⟨hle, hm⟩
+        · rintro ⟨hm, hle⟩
           rcases Nat.eq_or_lt_of_le hle with heq | hlt
-          · right
-            exact Nat.eq_sub_of_add_eq heq
-          · left
-            exact ⟨Nat.le_of_lt_succ hlt, hm⟩
+          · exact Or.inr (Nat.eq_sub_of_add_eq heq)
+          · exact Or.inl ⟨hm, by omega⟩
+        · rintro (⟨hm, hle⟩ | rfl)
+          · exact ⟨hm, by omega⟩
+          · exact ⟨hmatch_here, by omega⟩
+    wram_exec * [searchPostBranch, hfull, hread_pi]
+    refine ⟨?_, ?_⟩
+    · constructor <;> wram_simp [Data.set_mem, Data.write_mem, hadv_mem, hk_reset_eq, hms_succ,
+        List.length_append, List.length_singleton]
+      · omega
+      · omega
+      · ram_keep hs.pat_holds
+      · ram_keep hs.txt_holds
+      · ram_keep hs.pi_holds
+      · rw [Nat.add_comm (matchesUpTo _ _).length 1, ← Nat.add_assoc]
+        exact hs.ms_holds.append_one _
     · unfold searchPotential
-      rw [zk, zidx]
-      have hle_k : pi[I.pat.length - 1]'hpi_idx ≤ s₂.regs regk :=
-        Nat.le_trans hk_reset_le (hfull ▸ Nat.sub_le _ _)
-      clear sk hk'_max hk_reset_eq hpsuf hmatch_here sms_mem hpi_tab hpi_dec hs₁_ch hread_txt
-        hadv_k hread_pi_last hk_reset_le
+      wram_simp
       omega
-  · have hk'_le_m : s₂.regs regk ≤ I.pat.length := by
-      rw [hk'_max]
-      exact maxPrefixSuffixUpTo_le_length I.pat (I.txt.take (s.regs regidx + 1)) I.pat.length
-    have hk'_lt_m : maxPrefixSuffixUpTo I.pat (I.txt.take (s.regs regidx + 1)) I.pat.length <
+  · have hk'_lt_m : maxPrefixSuffixUpTo I.pat (I.txt.take (s.regs regidx + 1)) I.pat.length <
         I.pat.length :=
-      Nat.lt_of_le_of_ne (hk'_max ▸ hk'_le_m) (hk'_max ▸ hfull)
-    have hk'_pred : s₂.regs regk =
+      lt_of_le_of_ne (maxPrefixSuffixUpTo_le_length _ _ _) (hk'_max ▸ hfull)
+    have hk'_pred : v regk =
         maxPrefixSuffixUpTo I.pat (I.txt.take (s.regs regidx + 1)) (I.pat.length - 1) := by
       rw [hk'_max, maxPrefixSuffixUpTo_pred_of_lt_length hk'_lt_m]
-    have hnot_suf : ¬(I.pat.toArray.toList <:+ I.txt.toArray.toList.take (s.regs regidx + 1)) := by
-      intro hsuf
-      have hle := le_maxPrefixSuffixUpTo (B := I.pat.length) (Nat.le_refl _) (Nat.le_refl _)
+    have hms_eq : matchesUpTo I (s.regs regidx + 1) = matchesUpTo I (s.regs regidx) := by
+      refine List.filter_congr fun sh hsh => ?_
+      rw [decide_eq_decide]
+      refine ⟨fun hle => ?_, fun hle => by omega⟩
+      by_contra hgt
+      have hm := (mem_kmpMatches_iff I.pat.toArray I.txt.toArray sh).mp hsh
+      have hsuf := (toList_isSuffix_take_iff_isMatchAt (p := I.pat.toArray) hi_arr).mpr
+        ⟨by rw [List.size_toArray]; omega,
+          by rwa [show s.regs regidx + 1 - I.pat.toArray.size = sh by
+            rw [List.size_toArray]; omega]⟩
+      have := le_maxPrefixSuffixUpTo (B := I.pat.length) le_rfl le_rfl
         (by simpa only [List.take_length] using hsuf)
-      exact Nat.not_le.mpr hk'_lt_m hle
-    obtain ⟨z, hpost, hrz, zidx, zoc, zk, zmem⟩ :=
-      searchPostBranch_nonfull_step I hw s₂ hr₂ (hs₂_idx ▸ hi_lt) hfull
-    rw [hs₂_idx] at zidx
-    rw [hs₂_oc] at zoc
-    rw [hadv_mem] at zmem
-    refine ⟨z, 2 + (T_adv + 3), hpre.seq (hadv_exec.seq hpost), ?_, ?_⟩
-    · refine ⟨hrz, zidx ▸ Nat.succ_le_of_lt hi_lt,
-        by rw [zoc, zidx]; exact Nat.le_succ_of_le soc_le,
-        by rw [zk, zidx, hk'_pred],
-        zmem ▸ spat, zmem ▸ stxt_s, zmem ▸ spi_s, ⟨ms, zoc.trans soc_ms,
-        zmem ▸ sms_holds, sms_pw, fun sh => ?_⟩⟩
-      rw [zidx, sms_mem]
-      constructor
-      · rintro ⟨hle, hm⟩
-        exact ⟨Nat.le_succ_of_le hle, hm⟩
-      · rintro ⟨hle, hm⟩
-        rcases Nat.eq_or_lt_of_le hle with heq | hlt
-        · exfalso
-          have hm_le : I.pat.length ≤ s.regs regidx + 1 := heq ▸ Nat.le_add_left _ _
-          have hsh : sh = s.regs regidx + 1 - I.pat.length := Nat.eq_sub_of_add_eq heq
-          subst hsh
-          exact hnot_suf ((toList_isSuffix_take_iff_isMatchAt hi_arr).mpr
-            ⟨by rw [List.size_toArray]; exact hm_le, hm⟩)
-        · exact ⟨Nat.le_of_lt_succ hlt, hm⟩
+      omega
+    wram_exec * [searchPostBranch, hfull]
+    refine ⟨?_, ?_⟩
+    · constructor <;> wram_simp [Data.set_mem, hadv_mem, hk'_pred, hms_eq, hs.outCnt_eq,
+        hs.pat_holds, hs.txt_holds, hs.pi_holds, hs.ms_holds]
+      all_goals omega
     · unfold searchPotential
-      rw [zk, zidx]
-      clear sk hk'_max hk'_lt_m hk'_pred hnot_suf sms_mem hpi_tab hpi_dec hs₁_ch hread_txt hadv_k
+      wram_simp
       omega
 
 private theorem nonemptyPatCode_spec {w : ℕ} (I : PatternTextInput) (hp : 0 < I.pat.length)
@@ -971,97 +601,57 @@ private theorem nonemptyPatCode_spec {w : ℕ} (I : PatternTextInput) (hp : 0 < 
     ∃ y, ExecWithin w nonemptyPatCode x y (31 * I.pat.length + 37 * I.txt.length + 11) ∧
       outputList y.mem (y.regs out) = kmpMatchesList I.pat I.txt ∧
       (kmpMatchesList I.pat I.txt).length ≤ I.txt.length ∧
-      y.regs out = 3 + 2 * I.pat.length + I.txt.length ∧
       Block.HoldsList 3 I.pat y.mem ∧
       Block.HoldsList (3 + I.pat.length) I.txt y.mem := by
-  obtain ⟨y₁, hbuild, hpi_holds₁, hmem_fr₁, hreg_fr₁⟩ :=
-    buildPrefixNonempty_spec I.pat hp x hrx.zero_eq hrx.one_eq hrx.pm_eq
-      (by rw [hrx.pb_eq]; exact hw.of_le (by omega))
-      (by rw [hrx.pib_eq]; exact hw.of_le (by omega))
-      (by rw [hrx.pb_eq]; exact hpat)
-      (by rw [hrx.pb_eq, hrx.pib_eq]; omega)
-  rw [hrx.pib_eq] at hpi_holds₁ hmem_fr₁
-  have hry₁ : SearchRegs I y₁ := by regs_frame
-  have hpat₁ : Block.HoldsList 3 I.pat y₁.mem :=
-    hpat.frame fun a ha1 ha2 => hmem_fr₁ a (Or.inl (by omega))
-  have htxt₁ : Block.HoldsList (3 + I.pat.length) I.txt y₁.mem :=
-    htxt.frame fun a ha1 ha2 => hmem_fr₁ a (Or.inl (by omega))
-  have hprep_ex : ∃ y₂ : Data 15,
-      ExecWithin (B := .standard) w
-        (ram[ outCnt ← zero; regidx ← zero; regk ← zero ]) y₁ y₂ 3 ∧
-      SearchRegs I y₂ ∧
-      y₂.regs regidx = 0 ∧ y₂.regs outCnt = 0 ∧ y₂.regs regk = 0 ∧
-      y₂.mem = y₁.mem := by
-    refine WP.exists_execWithin ?_
-    wram_exec [hry₁.zero_eq]
-    exact ⟨by regs_frame, by wram_simp, by wram_simp, by wram_simp, rfl⟩
-  obtain ⟨y₂, hprep, hry₂, hy₂_idx, hy₂_oc, hy₂_k, hy₂_mem⟩ := hprep_ex
+  refine WP.exists_execWithin ?_
+  unfold nonemptyPatCode
+  refine WP.seq ?_
+  wram_call (buildPrefixNonempty_spec I.pat hp x ..)
+    framed [hrx.zero_eq, hrx.one_eq, hrx.pm_eq, hrx.pb_eq, hrx.pib_eq, hpat]
+    with v₁ m₁ ⟨hpi_holds₁, hmem_fr₁⟩
+  wram_exec *
   generalize hpi_def : computePrefix I.pat.toArray = pi
   rw [hpi_def] at hpi_holds₁
-  have hpi_sz : pi.size = I.pat.length := by
-    rw [← hpi_def, computePrefix_size, List.size_toArray]
+  have hpi_sz : pi.size = I.pat.length := by rw [← hpi_def, computePrefix_size, List.size_toArray]
   have hpi_tab : IsPrefixTableFor I.pat.toArray pi :=
     hpi_def ▸ (isPrefixTableFor_computePrefix _).2
   have hpi_dec : IsDecreasingTable pi := hpi_def ▸ isDecreasingTable_computePrefix _
-  have hy₂_Inv : SearchInv I pi y₂ := by
-    refine ⟨hry₂,
-      by rw [hy₂_idx]; exact Nat.zero_le _, by rw [hy₂_oc, hy₂_idx],
-      by rw [hy₂_k, hy₂_idx]; exact maxPrefixSuffixUpTo_take_zero I.pat I.txt (I.pat.length - 1),
-      hy₂_mem ▸ hpat₁, hy₂_mem ▸ htxt₁, hy₂_mem ▸ hpi_holds₁,
-      ⟨[], hy₂_oc, Block.holdsList_nil _ _, List.Pairwise.nil, fun sh => ?_⟩⟩
-    rw [hy₂_idx]
-    simp only [List.not_mem_nil, false_iff]
-    rintro ⟨hle, -⟩
-    exact absurd (Nat.lt_of_lt_of_le hp (Nat.le_trans (Nat.le_add_left _ _) hle)) (Nat.lt_irrefl 0)
-  obtain ⟨y₃, hloop, hy₃_Inv, hstop⟩ := ExecWithin.loop_potential
-    (cond := .lt regidx txtLen) (body := searchBody) (SearchInv I pi)
-    (searchPotential I.txt.length)
-    (fun s hs hc => searchBody_spec I hp hw pi hpi_sz hpi_tab hpi_dec s hs hc) hy₂_Inv
-  obtain ⟨hry₃, hy₃_i_le, hy₃_oc_le, _, hy₃_pat, hy₃_txt, _,
-    ⟨ms, hy₃_oc, hy₃_ms_holds, hy₃_ms_pw, hy₃_ms_mem⟩⟩ := hy₃_Inv
-  have hy₃_i_eq : y₃.regs regidx = I.txt.length := by
-    simp only [Cond.holds_lt, hry₃.tn_eq] at hstop
-    exact Nat.le_antisymm hy₃_i_le (Nat.not_lt.mp hstop)
-  rw [hy₃_i_eq] at hy₃_ms_mem hy₃_oc_le
-  have hms_eq : ms = kmpMatchesList I.pat I.txt := by
-    refine hy₃_ms_pw.eq_of_mem_iff (pairwise_lt_kmpMatchesList I.pat I.txt) fun sh => ?_
-    rw [hy₃_ms_mem, kmpMatchesList, mem_kmpMatches_iff]
-    refine ⟨fun ⟨_, hm⟩ => hm, fun hm => ⟨?_, hm⟩⟩
-    have hle := hm.1
-    simpa only [List.size_toArray] using hle
-  let outAddr := 3 + 2 * I.pat.length + I.txt.length
-  let y := y₃.write outAddr (y₃.regs outCnt)
-  have hfin : ExecWithin (B := .standard) w (ram[ *out ← outCnt ]) y₃ y 1 := by
-    simpa only [y, hry₃.out_eq] using ExecWithin.store (B := .standard) (a := out) (s := outCnt)
-      (x := y₃)
-  have hpot₂ : searchPotential I.txt.length y₂ = 37 * I.txt.length := by
-    unfold searchPotential
-    rw [hy₂_k, hy₂_idx, Nat.sub_zero, Nat.mul_zero, Nat.zero_add]
-  have htotal_time : (31 * (I.pat.length - 1) + 5) +
-      (3 + ((37 * I.txt.length + 2) + 1)) ≤ 31 * I.pat.length + 37 * I.txt.length + 11 := by
-    clear hpi_def hpi_tab hpi_dec hy₃_ms_mem hms_eq
-    omega
-  unfold nonemptyPatCode
-  refine ⟨y, (hbuild.seq (hprep.seq (hloop.seq hfin))).mono (by rw [hpot₂]; exact htotal_time),
-    ?_, by rw [← hms_eq, ← hy₃_oc]; exact hy₃_oc_le, by simp +decide [y, hry₃.out_eq], ?_, ?_⟩
-  · simp only [y, Data.write_regs, hry₃.out_eq]
-    rw [← hms_eq, outputList_eq_iff]
-    refine ⟨by simp only [Data.write_mem, outAddr, Function.update_self, hy₃_oc], ?_⟩
-    exact hy₃_ms_holds.frame fun a ha1 ha2 => by
-      simp only [Data.write_mem, outAddr]
-      rw [Function.update_of_ne]
-      clear hpi_def hpi_tab hpi_dec hy₃_ms_mem hms_eq
+  refine WP.loop_potential (SearchInv I pi) (searchPotential I.txt.length) ?_
+    (fun _ _ hinv hc => searchBody_spec I hp hw pi hpi_sz hpi_tab hpi_dec _
+      (by struct_frame hrx) hinv hc) ?_
+  · have hnil : matchesUpTo I 0 = [] :=
+      List.filter_eq_nil_iff.mpr fun _ _ => by simp only [decide_eq_true_eq]; omega
+    have hk0 : 0 = maxPrefixSuffixUpTo I.pat (I.txt.take 0) (I.pat.length - 1) := by
+      have := (take_maxPrefixSuffixUpTo_isSuffix I.pat [] (I.pat.length - 1)).length_le
+      simp only [List.take_zero, List.length_take, List.length_nil] at *
       omega
-  · exact hy₃_pat.frame fun a ha1 ha2 => by
-      simp only [y, Data.write_mem, outAddr]
-      rw [Function.update_of_ne]
-      clear hpi_def hpi_tab hpi_dec hy₃_ms_mem hms_eq
-      omega
-  · exact hy₃_txt.frame fun a ha1 ha2 => by
-      simp only [y, Data.write_mem, outAddr]
-      rw [Function.update_of_ne]
-      clear hpi_def hpi_tab hpi_dec hy₃_ms_mem hms_eq
-      omega
+    constructor <;> wram_simp [Data.set_mem, Data.havoc_mem, hnil, List.length_nil, hpi_holds₁,
+      Block.holdsList_nil]
+    · exact Nat.zero_le _
+    · exact hk0
+    · ram_keep hpat using hmem_fr₁
+    · ram_keep htxt using hmem_fr₁
+  · intro v₂ m₂ hy_inv hstop
+    obtain ⟨hy_i_le, hy_oc_le, -, hy_pat, hy_txt, -, hy_oc_eq, hy_ms⟩ := hy_inv
+    wram_simp [Cond.holds_lt, hrx.tn_eq, Data.havoc_mem] at hstop hy_i_le hy_oc_le hy_pat hy_txt
+    wram_simp [Data.havoc_mem] at hy_oc_eq hy_ms
+    have hy_i_eq : v₂ regidx = I.txt.length := by omega
+    have hms_all : matchesUpTo I I.txt.length = kmpMatchesList I.pat I.txt :=
+      List.filter_eq_self.mpr fun sh hsh => by
+        have := ((mem_kmpMatches_iff I.pat.toArray I.txt.toArray sh).mp hsh).1
+        simp only [List.size_toArray] at this
+        exact decide_eq_true this
+    rw [hy_i_eq, hms_all] at hy_oc_eq hy_ms
+    rw [hy_i_eq] at hy_oc_le
+    have hpot₂ : searchPotential I.txt.length
+        ((((x.havoc buildPrefixNonempty v₁ m₁).set outCnt 0).set regidx 0).set regk 0) =
+        37 * I.txt.length := by
+      unfold searchPotential
+      wram_simp
+    wram_exec *
+    wram_simp [outputList_eq_iff, Data.write_mem, Data.havoc_mem, hrx.out_eq, hpot₂]
+    exact ⟨⟨by rw [Function.update_self, hy_oc_eq], by ram_keep hy_ms⟩,
+      by omega, by ram_keep hy_pat, by ram_keep hy_txt⟩
 
 /-- **End-to-end KMP pattern search on the word RAM.** Starting from `Data.init I.encode` at any
 word width `w` with `Fits w (2 * I.pat.length + 2 * I.txt.length + 4)`, `searchCode` executes
@@ -1078,57 +668,20 @@ theorem searchCode_exec {w : ℕ} (I : PatternTextInput)
       Fits w (y.regs out + (kmpMatchesList I.pat I.txt).length) ∧
       Block.HoldsList 3 I.pat y.mem ∧
       Block.HoldsList (3 + I.pat.length) I.txt y.mem := by
-  let x : Data 15 := Data.init I.encode
-  obtain ⟨hm1, hm2, -, hpat, htxt⟩ := I.init_blocks (r := 15)
-  have hf_1 : Fits w 1 := hw.of_le (by omega)
-  have hf_2 : Fits w 2 := hw.of_le (by omega)
-  have hf_3 : Fits w 3 := hw.of_le (by omega)
-  have hf_tb : Fits w (3 + I.pat.length) := hw.of_le (by omega)
-  have hf_pib : Fits w (3 + I.pat.length + I.txt.length) := hw.of_le (by omega)
-  have hf_out : Fits w (3 + I.pat.length + I.txt.length + I.pat.length) := hw.of_le (by omega)
-  have hsetup_spec : ∃ x₁, ExecWithin w searchSetup x x₁ 9 ∧
-      SearchRegs I x₁ ∧ x₁.mem = x.mem := by
-    refine WP.exists_execWithin ?_
-    wram_exec [searchSetup, x, Data.init_regs, hm1, hm2, hf_1, hf_2, hf_3, hf_tb, hf_pib, hf_out]
-    exact ⟨⟨by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp,
-      by wram_simp, by wram_simp, by wram_simp; omega⟩, rfl⟩
-  obtain ⟨x₁, hsetup, hrx₁, hmem₁⟩ := hsetup_spec
-  unfold searchCode
-  by_cases hp : 0 < I.pat.length
-  · have hc : (Cond.lt zero patLen).Holds x₁ := by
-      simp only [Cond.holds_lt, hrx₁.zero_eq, hrx₁.pm_eq]; exact hp
-    obtain ⟨y, hne, hy_out_list, hlen_le, hy_out, hy_pat, hy_txt⟩ :=
-      nonemptyPatCode_spec I hp hw x₁ hrx₁ (hmem₁ ▸ hpat) (hmem₁ ▸ htxt)
-    have hfit_out : Fits w (y.regs out + (kmpMatchesList I.pat I.txt).length) := by
-      rw [hy_out]
-      refine hw.of_le (Nat.le_trans (Nat.add_le_add_left hlen_le _) ?_)
-      clear hlen_le hy_out_list; omega
-    refine ⟨y, (hsetup.seq (ExecWithin.branch_pos hc hne)).mono
-      (by clear hlen_le hy_out_list hfit_out; omega),
-      hy_out_list, hy_out, hfit_out, hy_pat, hy_txt⟩
-  · have hp0 : I.pat.length = 0 := Nat.eq_zero_of_not_pos hp
-    have hpnil : I.pat = [] := List.eq_nil_of_length_eq_zero hp0
-    have hc : ¬(Cond.lt zero patLen).Holds x₁ := by
-      simp only [Cond.holds_lt, hrx₁.zero_eq, hrx₁.pm_eq, hp0]; exact Nat.not_lt_zero 0
-    have htxt0 : Block.HoldsList 3 I.txt x₁.mem := by
-      rw [hmem₁]
-      simpa only [hp0, Nat.add_zero] using htxt
-    obtain ⟨y, hemp, hy_out_list, hlen_eq, hy_out, hy_txt⟩ :=
-      emptyPatCode_spec I.txt (hw.of_le (by omega)) x₁ hrx₁.zero_eq hrx₁.one_eq hrx₁.tn_eq
-        (by rw [hrx₁.out_eq, hp0]) htxt0
-    rw [← hpnil] at hy_out_list hlen_eq
-    have hy_out' : y.regs out = 3 + 2 * I.pat.length + I.txt.length := by
-      rw [hy_out, hp0]
-    have hy_pat : Block.HoldsList 3 I.pat y.mem := by
-      rw [hpnil]; exact Block.holdsList_nil _ _
-    have hy_txt' : Block.HoldsList (3 + I.pat.length) I.txt y.mem := by
-      simpa only [hp0, Nat.add_zero] using hy_txt
-    have hfit_out : Fits w (y.regs out + (kmpMatchesList I.pat I.txt).length) := by
-      rw [hy_out', hlen_eq]
-      exact hw.of_le (by clear hlen_eq hy_out_list; omega)
-    refine ⟨y, (hsetup.seq (ExecWithin.branch_neg hc hemp)).mono
-      (by clear hlen_eq hy_out_list hfit_out; omega),
-      hy_out_list, hy_out', hfit_out, hy_pat, hy_txt'⟩
+  rcases I with ⟨pat, txt⟩
+  obtain ⟨hm1, hm2, -, hpat, htxt⟩ := PatternTextInput.init_blocks ⟨pat, txt⟩ (r := 15)
+  dsimp only at hw hpat htxt ⊢
+  refine WP.exists_execWithin ?_
+  wram_exec * [searchCode, searchSetup, Data.init_regs, hm1, hm2]
+  · wram_call (nonemptyPatCode_spec ⟨pat, txt⟩ hc hw _ ..) framed [hpat, htxt] with v m
+      ⟨hout_list, hlen_le, hpat', htxt'⟩
+    · exact ⟨by omega, hout_list, by omega, hw.of_le (by omega), hpat', htxt'⟩
+    · constructor <;> wram_simp
+      omega
+  · obtain rfl : pat = [] := List.eq_nil_of_length_eq_zero (by omega)
+    wram_call (emptyPatCode_spec txt (hw.of_le (by omega)) _ ..) framed [htxt] with v m
+      ⟨hout_list, hlen_eq, htxt'⟩
+    exact ⟨by omega, hout_list, by omega, hw.of_le (by omega), Block.holdsList_nil _ _, htxt'⟩
 
 /-- `searchProgram` computes `kmpMatchesList I.pat I.txt` in
 `31 * |I.pat| + 37 * |I.txt| + 23` instructions on every fitting `PatternTextInput` at every word

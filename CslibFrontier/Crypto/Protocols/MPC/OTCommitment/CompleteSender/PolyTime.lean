@@ -9,11 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.CompleteSender
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.SenderProgram.PolyTime
-public import CslibFrontier.Computability.Probabilistic.OracleSimulation
-public import CslibFrontier.Computability.Probabilistic.QueryBounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Probabilistic.OracleSimulation
 import CslibFrontier.Tactic.RealizePPT
 
 /-!

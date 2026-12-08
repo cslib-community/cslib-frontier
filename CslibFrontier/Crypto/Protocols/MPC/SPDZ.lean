@@ -161,8 +161,9 @@ $2 / p$ bound to an arbitrary finite field and removing the `AddCommMonoid` requ
   (exact `1 / p` for `L ≠ 0`) and bound.
 * `Cslib.Crypto.Protocols.MPC.SPDZ.eval_macCheckSoundnessGame_le`,
   `Cslib.Crypto.Protocols.MPC.SPDZ.probability_macCheckSoundnessGame_le`,
-  `Cslib.Crypto.Protocols.MPC.SPDZ.eval_macCheckSoundnessAdvGame_le`: concrete $2 / p$ bound for the
-  standalone `MACCheck` cheating-equation game.
+  `Cslib.Crypto.Protocols.MPC.SPDZ.eval_macCheckSoundnessAdvGame_eq_bind`,
+  `Cslib.Crypto.Protocols.MPC.SPDZ.eval_macCheckSoundnessAdvGame_le`: concrete $2 / p$ bound and
+  prior-adversary decomposition for the standalone `MACCheck` cheating-equation game.
 
 ## References
 
@@ -744,6 +745,24 @@ theorem probability_macCheckSoundnessGame_le {p T : ℕ} [Fact (Nat.Prime p)]
     ENNReal.div_ne_top ENNReal.ofNat_ne_top
       (Nat.cast_ne_zero.mpr (Fact.out : Nat.Prime p).ne_zero)
   ennreal_to_real using h
+
+/-- Evaluating `macCheckSoundnessAdvGame` decomposes as sampling `s ← adv`, returning `false` when
+`err s = 0` and running `macCheckSoundnessGame` otherwise. -/
+theorem eval_macCheckSoundnessAdvGame_eq_bind {p T : ℕ} [NeZero p] {S : Type}
+    (adv : ProbComp S) (err : S → Fin T → ZMod p)
+    (deltaShift : S → (Fin T → ZMod p) → ZMod p) :
+    ProbComp.eval (macCheckSoundnessAdvGame p T adv err deltaShift) =
+      (ProbComp.eval adv).bind fun s =>
+        if err s = 0 then PMF.pure false
+        else ProbComp.eval (macCheckSoundnessGame p T (err s) (deltaShift s)) := by
+  rw [macCheckSoundnessAdvGame, ProbComp.eval_bind]
+  refine congrArg (PMF.bind (ProbComp.eval adv)) (funext fun s => ?_)
+  by_cases herr : err s = 0
+  · simp only [herr, ne_eq, not_true_eq_false, false_and, decide_false, ProbComp.eval_bind,
+      ProbComp.eval_uniform, ProbComp.eval_pure, ↓reduceIte]
+    rw [PMF.bind_const]
+    exact _root_.PMF.map_const _ false
+  · simp only [herr, ne_eq, not_false_eq_true, true_and, ↓reduceIte, macCheckSoundnessGame]
 
 /-- Standalone `MACCheck` cheating-equation bound against any prior randomized adversary
 `adv : ProbComp S` that selects state `s` (fixing `err s` and `deltaShift s`) before the

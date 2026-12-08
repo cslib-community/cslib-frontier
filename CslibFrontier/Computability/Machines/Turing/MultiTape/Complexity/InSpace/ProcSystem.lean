@@ -23,9 +23,9 @@ stored: they are computed from the request, the waiting frames and the input. A 
 state as well and may change it. So only what the procedures save at their requests is charged along
 a chain of calls.
 
-To evaluate a system, one gives an answer for every request and shows that the script of its
-procedure, run with these answers, returns it (`ProcSystem.calls_proc`), by induction along the
-calls.
+To evaluate a system, one gives an answer for every request and shows that its procedure runs
+with these answers (`ProcSystem.calls_raw`). A procedure with a script can use the script itself
+as the run witness (`ProcSystem.calls_proc`).
 
 ## Main definitions
 
@@ -34,8 +34,8 @@ calls.
 
 ## Main results
 
-* `Turing.MultiTapeTM.ProcSystem.calls_leaf`, `Turing.MultiTapeTM.ProcSystem.calls_proc`: the runs
-  of a request.
+* `Turing.MultiTapeTM.ProcSystem.calls_leaf`, `Turing.MultiTapeTM.ProcSystem.calls_raw`, and
+  `Turing.MultiTapeTM.ProcSystem.calls_proc`: the runs of a request.
 * `Turing.MultiTapeTM.ProcSystem.computableInSpace`: the value of a system in small space.
 -/
 
@@ -56,7 +56,7 @@ structure ProcSystem {α Par Req β σ : Type} (encA : α ↪ List Bool) (encPar
   /-- The kind of a request; a request without a kind is a leaf. -/
   kind : Req → Option κ
   /-- The procedures. -/
-  proc : κ → Proc encPar encReq encB encB
+  proc : κ → RawProc encPar encReq encB encB
   /-- The answers of the leaves. -/
   leaf : (((Req × List (Req × Option (Σ k, (proc k).Z))) × σ) × α) → β × σ
   /-- The parameters of a request above waiting frames. -/
@@ -130,11 +130,41 @@ theorem calls_leaf {q : Req} (hq : P.kind q = none) {s : σ}
   refine .ret ?_ hf hs
   simp only [body, ans, hq, Option.elim_none]
 
-/-- **A request is answered by the run of the script of its procedure**, if the requests of the
-script are answered by `oracle`. Only the frames that the procedure saves have to be short. The
-answer of a request may depend on the request and the state, and not on the frame that waits. -/
+/-- **A request is answered by the run of its procedure**, if its requests are answered by `oracle`.
+Only the frames that the procedure saves have to be short. The answer of a request may depend on
+the request and the state, and not on the frame that waits. -/
+theorem calls_raw {q : Req} {k : P.κ} (hq : P.kind q = some k) {p : Par} {Inv : σ → Prop}
+    {oracle : Req → σ → β × σ} (hp : P.par ((q, l), a) = p) {s : σ} {t : β × σ}
+    (hrun : (P.proc k).RunsTo p oracle ((P.proc k).start p, none) s t)
+    (hlen₀ : (P.encFrame (q, none)).length ≤ W)
+    (hlen : ∀ z q', (P.proc k).Saves p z q' → (P.encFrame (q, some ⟨k, z⟩)).length ≤ W)
+    (hS : ∀ s, Inv s → (encS s).length ≤ W)
+    (hchild : ∀ z q' s, (P.proc k).Saves p z q' → Inv s → Inv (oracle q' s).2 ∧
+      ∃ n₁, (P.encFrame (q, some ⟨k, z⟩)).length + 1 + n₁ ≤ n ∧
+        Calls P.body P.encFrame encS a W ((q, some ⟨k, z⟩) :: l) (((q', none), none), s) n₁
+          (oracle q' s))
+    (hs : Inv s) :
+    Calls P.body P.encFrame encS a W l (((q, none), none), s) n t := by
+  have hbody (z : Option (Σ k, (P.proc k).Z)) (o : Option β) (c : (P.proc k).Z × Option β)
+      (hz : z.bind (untag k) = some c.1 ∧ o = c.2 ∨ z = none ∧ c = ((P.proc k).start p, none))
+      (s : σ) (hs : Inv s) : P.body ((((((q, z) : P.Frame), o), l), s), a) =
+        (((P.proc k).view (p, c)).map (fun q' => (((q, some ⟨k, q'.1⟩) : P.Frame),
+          ((q'.2, none) : P.Frame))) id, s) := by
+    rcases hz with ⟨hz, rfl⟩ | ⟨rfl, rfl⟩
+    · simp only [body, ans, ansProc, hq, Option.elim_some, hp, RawProc.again_eq, hz, wrap]
+    · simp only [body, ans, ansProc, hq, Option.elim_some, hp, RawProc.again_eq,
+        Option.bind_none, Option.elim_none, wrap]
+  exact hrun.calls (body := P.body) (encF := P.encFrame) (encS := encS)
+    (frame := fun z => (q, some ⟨k, z⟩)) (child := fun q' => (q', none)) (c₀ := ((q, none), none))
+    (hbody _ _ _ (.inr ⟨rfl, rfl⟩))
+    (fun c => hbody _ _ c (.inl ⟨by rw [Option.bind_some, untag_mk], rfl⟩))
+    hlen₀ hlen hS hchild hs
+
+/-- **A request is answered by the run of the script of its procedure**, if this is the procedure
+`p₀`. -/
 theorem calls_proc {q : Req} {k : P.κ} (hq : P.kind q = some k) {p : Par} {Inv : σ → Prop}
     {oracle : Req → σ → β × σ} (hp : P.par ((q, l), a) = p)
+    {p₀ : Proc encPar encReq encB encB} (hk : P.proc k = p₀.raw)
     (hlen₀ : (P.encFrame (q, none)).length ≤ W)
     (hlen : ∀ z q', (P.proc k).Saves p z q' → (P.encFrame (q, some ⟨k, z⟩)).length ≤ W)
     (hS : ∀ s, Inv s → (encS s).length ≤ W)
@@ -143,22 +173,8 @@ theorem calls_proc {q : Req} {k : P.κ} (hq : P.kind q = some k) {p : Par} {Inv 
         Calls P.body P.encFrame encS a W ((q, some ⟨k, z⟩) :: l) (((q', none), none), s) n₁
           (oracle q' s))
     {s : σ} (hs : Inv s) :
-    Calls P.body P.encFrame encS a W l (((q, none), none), s) n
-      (((P.proc k).script p).run oracle s) := by
-  have hbody (z : Option (Σ k, (P.proc k).Z)) (o : Option β) (c : (P.proc k).Z × Option β)
-      (hz : z.bind (untag k) = some c.1 ∧ o = c.2 ∨ z = none ∧ c = ((P.proc k).start p, none))
-      (s : σ) (hs : Inv s) : P.body ((((((q, z) : P.Frame), o), l), s), a) =
-        (((P.proc k).view (p, c)).map (fun q' => (((q, some ⟨k, q'.1⟩) : P.Frame),
-          ((q'.2, none) : P.Frame))) id, s) := by
-    rcases hz with ⟨hz, rfl⟩ | ⟨rfl, rfl⟩
-    · simp only [body, ans, ansProc, hq, Option.elim_some, hp, Proc.again_eq, hz, wrap]
-    · simp only [body, ans, ansProc, hq, Option.elim_some, hp, Proc.again_eq,
-        Option.bind_none, Option.elim_none, wrap]
-  exact ((P.proc k).follows p).calls (body := P.body) (encF := P.encFrame) (encS := encS)
-    (frame := fun z => (q, some ⟨k, z⟩)) (child := fun q' => (q', none)) (c₀ := ((q, none), none))
-    (hbody _ _ _ (.inr ⟨rfl, rfl⟩))
-    (fun c => hbody _ _ c (.inl ⟨by rw [Option.bind_some, untag_mk], rfl⟩))
-    hlen₀ hlen hS hchild hs
+    Calls P.body P.encFrame encS a W l (((q, none), none), s) n ((p₀.script p).run oracle s) :=
+  calls_raw hq hp (hk ▸ p₀.runsTo_raw p oracle s) hlen₀ hlen hS hchild hs
 
 /-! ### The space of the body -/
 

@@ -31,7 +31,7 @@ decision over any fixed finite domain size `q` and arity bound `k`:
    `CSP.computableInPolyTime_toBooleanDeclared`, `CSP.polyBounded_length_toBooleanDeclared`):**
    compiling `(N, F) : DeclaredCSP Rel` to `(N * CSP.bitWidth q, F.toBoolean q N)` is computable in
    polynomial time from `encDeclaredCSP encRel` to
-   `encDeclaredCSP (encOption encRel)`.
+   `encDeclaredCSP (encSilentOption encRel)`.
 2. **Native declared-variable counting (`CSP.exists_declaredCounter_finiteDomain_of_forall`,
    `CSP.exists_declaredCounter_finiteDomain`):** one machine on
    `encDeclaredCSP encRel` computes the exact guarded declared-variable model
@@ -95,7 +95,7 @@ theorem computableInPolyTime_toBooleanDeclared (encRel : Rel ↪ List Bool) (q :
         { numVars := x.numVars * CSP.bitWidth q
           formula := x.formula.toBoolean q x.numVars : DeclaredCSP (Option Rel) })
       (encDeclaredCSP encRel)
-      (encDeclaredCSP (encOption encRel)) := by
+      (encDeclaredCSP (encSilentOption encRel)) := by
   polytime
 
 /-- The compiled Boolean CSP encoding length is polynomially bounded in the native finite-domain
@@ -104,7 +104,7 @@ theorem polyBounded_length_toBooleanDeclared (encRel : Rel ↪ List Bool) (q : �
     PolyBounded
       (fun x : DeclaredCSP Rel => (encDeclaredCSP encRel x).length)
       (fun x : DeclaredCSP Rel =>
-        (encDeclaredCSP (encOption encRel)
+        (encDeclaredCSP (encSilentOption encRel)
           { numVars := x.numVars * CSP.bitWidth q
             formula := x.formula.toBoolean q x.numVars }).length) :=
   (computableInPolyTime_toBooleanDeclared encRel q).polyBounded_length
@@ -120,7 +120,7 @@ theorem computableInPolyTime_semBoolean_of_forall (encRel : Rel ↪ List Bool) (
       ComputableInPolyTime (fun R : Rel => sem R w) encRel encBool) :
     ∀ bw : List Bool, bw.length ≤ max 1 k * CSP.bitWidth q →
       ComputableInPolyTime (fun oR : Option Rel => CSP.semBoolean q sem oR bw)
-        (encOption encRel) encBool := by
+        (encSilentOption encRel) encBool := by
   intro bw hbw
   let b := CSP.bitWidth q
   have hb : 0 < b := CSP.one_le_bitWidth q
@@ -161,7 +161,7 @@ theorem exists_declaredCounter_toBoolean [Finite Rel]
     (encRel : Rel ↪ List Bool) (q : ℕ) [Inhabited (Fin q)] (k : ℕ)
     (sem : Rel → List (Fin q) → Bool) :
     let b := CSP.bitWidth q
-    let enc := encDeclaredCSP (encOption encRel)
+    let enc := encDeclaredCSP (encSilentOption encRel)
     ∃ (count : DeclaredCSP (Option Rel) → ℕ) (T S : DeclaredCSP (Option Rel) → ℕ)
       (A c e a b_space : ℕ),
       ComputableInO count enc encNat T S ∧
@@ -182,9 +182,9 @@ theorem exists_declaredCounter_toBoolean [Finite Rel]
   let b := CSP.bitWidth q
   let k' := max 1 k * b
   let sem' := CSP.semBoolean q sem
-  let enc := encDeclaredCSP (encOption encRel)
+  let enc := encDeclaredCSP (encSilentOption encRel)
   obtain ⟨count, T, S, A, c, e, a, b_space, hcount, hspec, hT, hS⟩ :=
-    CSP.exists_declaredCounter_of_finite (encOption encRel) k' sem'
+    CSP.exists_declaredCounter_of_finite (encSilentOption encRel) k' sem'
   refine ⟨count, T, S, A, c, e, a, b_space, hcount, fun x hw hvars => ?_,
     fun x => hT { numVars := x.numVars * b, formula := x.formula.toBoolean q x.numVars },
     fun x => hS { numVars := x.numVars * b, formula := x.formula.toBoolean q x.numVars }⟩
@@ -223,7 +223,7 @@ theorem exists_counter_of_polyTime_toFiniteDeclaredCSP {α : Type} {encA : α �
     exact CSP.validDeclaredCSP_toBoolean hw fun v hv =>
       Finset.mem_range.mp (hsub (List.mem_toFinset.mpr hv))
   obtain ⟨count, T, S, A₀, c, e, a, b_space, hcount, hspec, hT₀, hS⟩ :=
-    exists_counter_of_polyTime_toDeclaredCSP (encOption encRel) k' sem'
+    exists_counter_of_polyTime_toDeclaredCSP (encSilentOption encRel) k' sem'
       (computableInPolyTime_semBoolean_of_forall encRel q k sem hsem)
       (f := fun x : α =>
         { numVars := (f x).numVars * b, formula := (f x).formula.toBoolean q (f x).numVars })
@@ -339,12 +339,12 @@ theorem decidableInSubexpTime_finiteDomainKCSP_of_forall [DecidableEq V] (encRel
   let k' := max 1 k * b
   let sem' := CSP.semBoolean q sem
   let f (F : CSP Rel V) : CSP (Option Rel) ℕ := F.denseRelabel.toBoolean q F.numVars
-  have hf : ComputableInPolyTime f (encCSP encRel encV) (encCSP (encOption encRel) encNat) :=
+  have hf : ComputableInPolyTime f (encCSP encRel encV) (encCSP (encSilentOption encRel) encNat) :=
     (computableInPolyTime_toBoolean encRel q).comp
       (encDeclaredCSP_mk_polyTime encRel
         (computableInPolyTime_numVars encRel encV) (computableInPolyTime_denseRelabel encRel encV))
   refine decidableInSubexpTime_KCSP_of_reduction encRel encV k sem hf
-    (decidableInSubexpTime_KCSP_of_forall (encOption encRel) encNat k' sem'
+    (decidableInSubexpTime_KCSP_of_forall (encSilentOption encRel) encNat k' sem'
       (computableInPolyTime_semBoolean_of_forall encRel q k sem hsem))
     (c := b) (fun F => ?_) (fun F hF => ?_)
   · simpa only [f, b, Nat.mul_comm] using

@@ -76,7 +76,7 @@ private theorem read_eq_ite (tape : BiTape Bool) (d : ℤ) :
 
 private theorem computableInPolyTime_read :
     ComputableInPolyTime (fun p : BiTape Bool × ℤ => p.1.read p.2)
-      (encProd (encBiTape encBool) encIntUnary) (encOption encBool) := by
+      (encProd (encBiTape encBool) encIntUnary) (encSilentOption encBool) := by
   simp only [read_eq_ite]
   have hf := fst (encBiTape encBool) encIntUnary
   have hd := snd (encBiTape encBool) encIntUnary
@@ -116,7 +116,7 @@ theorem computableInPolyTime_trueFeatures :
     (((pi_apply (encBiTape encBool) i).comp (finiteCfg_workTapes.comp (hcfg.comp hx))).prod
       (int_sub.comp (hz.prod ((pi_apply encIntUnary i).comp (hpos.comp hx)))))
   refine mapWithInput (computableInPolyTime_windowList.comp (fst _ _)) ?_
-  exact finite_cases (tagEncoding := encOption encBool) hsym fun s =>
+  exact finite_cases (tagEncoding := encSilentOption encBool) hsym fun s =>
     (computableInPolyTime_cell i s).comp hz
 
 -- Separate the tracked-run phase from the traversal so each phase elaborates independently.

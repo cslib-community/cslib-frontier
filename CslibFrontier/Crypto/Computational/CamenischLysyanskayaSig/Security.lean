@@ -1,0 +1,664 @@
+/-
+Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Phillipp Schoppmann
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Crypto.Computational.CamenischLysyanskayaSig.Scheme
+public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
+import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
+import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PPT
+
+/-!
+# Conditional EUF-CMA security of word-level Camenisch–Lysyanskaya Scheme A under `LRSWHard`
+
+Formalizes the interactive asymmetric bilinear LRSW assumption (`LRSWHard`, novel to this library)
+over any `DecodablePairingGroupFamily`, the adaptive chosen-message unforgeability game
+(`clEufCmaGame`, `CLEufCmaSecure`) for word-level Camenisch–Lysyanskaya Scheme A signatures,
+a direct uniform strict-oracle-PPT reduction (`clToLrswAdversary`) proving `LRSWHard.clEufCmaSecure`
+with quantitative loss `(Q + 2) / 2 ^ n`, and a direct zero-query LRSW adversary constructed from a
+discrete-logarithm solver (`dlogToLrswAdversary`) proving that `LRSWHard` implies
+`PrimeOrderGroupFamily.DiscreteLog` on `P.G₁.toFamily` (`LRSWHard.discreteLog`).
+
+## Scope and limitations
+
+`LRSWHard` admits arbitrary canonical messages `m : ZMod q`, including `m = 0` (matching
+`Cslib.Crypto.CamenischLysyanskayaSig` and `CamenischLysyanskayaSig.Scheme`), and samples secret
+exponents `x, y` uniformly from all of `ZMod q`. Admitting `m = 0` strictly strengthens the
+assumption relative to LRSW variants requiring `m ≠ 0`: since `sign ⟨x, y⟩ 0 g₀ = ⟨g₀, y • g₀,
+x • g₀⟩`, on any symmetric pairing family (`G₁ = G₀`) or any family admitting an efficient map
+`G₁ → G₀`, a zero-query adversary trivially forges `(0, ⟨g₀, φ(Y), φ(X)⟩)` with probability `1`.
+Consequently `LRSWHard` fails on symmetric families (witnessed in tests on `primeDecodablePairing`)
+and `LRSWHard.clEufCmaSecure` is vacuous there; plausibility of `LRSWHard` is restricted to
+asymmetric Type-3 pairing families with no efficient map `G₁ → G₀`. Unconditional security or a
+reduction from a source-verified standard LRSW assumption excluding `m = 0` stays open in `#5293`.
+
+## Main definitions
+
+* `Cslib.Crypto.CamenischLysyanskayaSig.WordForgery`,
+  `Cslib.Crypto.CamenischLysyanskayaSig.encWordForgery`: framed `(message, signature)` pair.
+* `Cslib.Crypto.CamenischLysyanskayaSig.LRSWInput`,
+  `Cslib.Crypto.CamenischLysyanskayaSig.encLRSWInput`,
+  `Cslib.Crypto.CamenischLysyanskayaSig.LRSWAdversary`,
+  `Cslib.Crypto.CamenischLysyanskayaSig.lrswOracle`,
+  `Cslib.Crypto.CamenischLysyanskayaSig.lrswKeyedGame`,
+  `Cslib.Crypto.CamenischLysyanskayaSig.lrswFixedGame`,
+  `Cslib.Crypto.CamenischLysyanskayaSig.lrswGame`,
+  `Cslib.Crypto.CamenischLysyanskayaSig.LRSWHard`: interactive asymmetric bilinear LRSW assumption.
+* `Cslib.Crypto.CamenischLysyanskayaSig.CLForger`,
+  `Cslib.Crypto.CamenischLysyanskayaSig.clSigningOracle`,
+  `Cslib.Crypto.CamenischLysyanskayaSig.clEufCmaFixedGame`,
+  `Cslib.Crypto.CamenischLysyanskayaSig.clEufCmaGame`,
+  `Cslib.Crypto.CamenischLysyanskayaSig.CLEufCmaSecure`: adaptive EUF-CMA experiment and security
+  predicate for word-level Scheme A.
+* `Cslib.Crypto.CamenischLysyanskayaSig.clToLrswAdversary`,
+  `Cslib.Crypto.CamenischLysyanskayaSig.dlogToLrswAdversary`: uniform strict-oracle-PPT
+  adversary constructions.
+
+## Main results
+
+* `Cslib.Crypto.CamenischLysyanskayaSig.isOraclePPT_clToLrswAdversary`,
+  `Cslib.Crypto.CamenischLysyanskayaSig.succProbability_clEufCmaGame_le_lrsw`,
+  `Cslib.Crypto.CamenischLysyanskayaSig.LRSWHard.clEufCmaSecure`: efficiency, concrete bound, and
+  conditional EUF-CMA security under `LRSWHard`.
+* `Cslib.Crypto.CamenischLysyanskayaSig.isOraclePPT_dlogToLrswAdversary`,
+  `Cslib.Crypto.CamenischLysyanskayaSig.sq_succProbability_discreteLogGame_le_lrsw`,
+  `Cslib.Crypto.CamenischLysyanskayaSig.LRSWHard.discreteLog`: `LRSWHard` implies `DiscreteLog`
+  on `P.G₁.toFamily`.
+-/
+
+public section
+
+namespace Cslib.Crypto.CamenischLysyanskayaSig
+
+open Probability Turing.MultiTapeTM
+open scoped NNReal ENNReal
+
+/-! ### Forgery record and asymmetric bilinear LRSW interactive assumption -/
+
+/-- Forgery candidate `(message, signature)` returned by `LRSWAdversary` and `CLForger`. -/
+structure WordForgery where
+  /-- Forged message word. -/
+  message : List Bool
+  /-- Forged signature word. -/
+  signature : List Bool
+  deriving DecidableEq
+
+/-- Encoding of `WordForgery` as the framed pair `(message, signature)`. -/
+enc_structure encWordForgery : WordForgery where
+  message : encBits, signature : encBits
+
+/-- Input to an asymmetric bilinear LRSW adversary: unary security parameter `secParam` and
+word-level Scheme A public key `publicKey`. -/
+structure LRSWInput (P : PairingGroupFamily) where
+  /-- Unary security parameter. -/
+  secParam : ℕ
+  /-- Word-level Scheme A public key `(d, x • g₁, y • g₁)`. -/
+  publicKey : WordPublicKey P
+
+/-- Encoding of `LRSWInput P` as `(secParam, publicKey)`. -/
+enc_structure encLRSWInput (P : PairingGroupFamily) : LRSWInput P where
+  secParam : encUnary, publicKey : (encWordPublicKey P)
+
+/-- Adaptive word-oracle adversary for the asymmetric bilinear LRSW problem. -/
+abbrev LRSWAdversary (P : PairingGroupFamily) : Type :=
+  LRSWInput P → WordOracleComp Unit WordForgery
+
+/-- Uniform strict-oracle-PPT predicate on `LRSWAdversary`. -/
+@[expose] def LRSWAdversary.IsOraclePPT {P : PairingGroupFamily}
+    (adversary : LRSWAdversary P) : Prop :=
+  IsOraclePPTOn (encLRSWInput P) encWordForgery adversary
+
+/-- Exact algebraic LRSW oracle: on canonical message word `msg` decoding to `m : ZMod q`, sample a
+uniform unit `u : (ZMod q)ˣ`, return `encodeSig (sign sk m (u • g₀))`, and record `m`. Non-canonical
+queries receive `[]` without updating the query log. -/
+@[expose] noncomputable def lrswOracle (P : PairingGroupFamily) (d : P.G₀.Desc)
+    (sk : SecretKey (P.G₀.order d)) (req : Unit × List Bool) :
+    StateT (List (ZMod (P.G₀.order d))) PMF (List Bool) :=
+  fun queried =>
+    have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
+    match decodeMsg P.G₀ d req.2 with
+    | some m =>
+      (PMF.uniformOfFintype (ZMod (P.G₀.order d))ˣ).map fun (u : (ZMod (P.G₀.order d))ˣ) =>
+        (encodeSig P d (sign sk m ((u : ZMod (P.G₀.order d)) • P.G₀.generator d)), m :: queried)
+    | none => PMF.pure ([], queried)
+
+/-- Fixed-key LRSW experiment at descriptor `d` and secret exponents `(x, y)`. -/
+@[expose] noncomputable def lrswKeyedGame (P : DecodablePairingGroupFamily) (n : ℕ)
+    (d : P.G₀.Desc) (adversary : LRSWAdversary P.toPairingGroupFamily)
+    (x y : ZMod (P.G₀.order d)) : Game := do
+  let sk : SecretKey (P.G₀.order d) := ⟨x, y⟩
+  let pk := encodePK P.toPairingGroupFamily d ((toParams P.toPairingGroupFamily d).publicKey sk)
+  let ⟨out, queried⟩ ←
+    ProbOracleComp.runWith (lrswOracle P.toPairingGroupFamily d sk) (adversary ⟨n, pk⟩) []
+  match decodeMsg P.G₀ d out.message, decodeSig P d out.signature with
+  | some m, some σ => return decide (m ∉ queried ∧ σ.a ≠ 0 ∧ σ = sign sk m σ.a)
+  | _, _ => return false
+
+/-- Fixed-descriptor LRSW experiment at `d`: sample uniform `x, y : ZMod q` and run
+`lrswKeyedGame`. -/
+@[expose] noncomputable def lrswFixedGame (P : DecodablePairingGroupFamily) (n : ℕ)
+    (d : P.G₀.Desc) (adversary : LRSWAdversary P.toPairingGroupFamily) : Game := do
+  let x ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
+  let y ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
+  lrswKeyedGame P n d adversary x y
+
+/-- Exact algebraic LRSW experiment: draw `d ← setup n` and run `lrswFixedGame`. -/
+@[expose] noncomputable def lrswGame (P : DecodablePairingGroupFamily)
+    (setup : ℕ → PMF P.G₀.Desc) (adversary : LRSWAdversary P.toPairingGroupFamily)
+    (n : ℕ) : Game :=
+  (setup n).bind fun d => lrswFixedGame P n d adversary
+
+/-- Asymmetric bilinear LRSW interactive hardness assumption over a `DecodablePairingGroupFamily`
+and setup law `setup`: every uniform strict-oracle-PPT adversary has negligible winning probability
+in `lrswGame`. This assumption is novel to this library.
+
+Admits all canonical scalars `m : ZMod q` including `m = 0` (and uniform `x, y : ZMod q`),
+strictly strengthening LRSW formulations that forbid `m = 0`: because `sign ⟨x, y⟩ 0 g₀ = ⟨g₀,
+y • g₀, x • g₀⟩`, a zero-query adversary wins with probability `1` on any symmetric pairing family
+(`G₁ = G₀`) or any family with an efficient map `G₁ → G₀`. `LRSWHard` implies `DiscreteLog` on
+`P.G₁.toFamily` (`LRSWHard.discreteLog`), and is plausible only for asymmetric Type-3 pairing
+families where no efficient homomorphism `G₁ → G₀` exists. -/
+@[expose] def LRSWHard (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc) : Prop :=
+  ∀ adversary : LRSWAdversary P.toPairingGroupFamily, adversary.IsOraclePPT →
+    Negligible fun n => Game.succProbability (lrswGame P setup adversary n)
+
+/-! ### Word-level adaptive EUF-CMA experiment for Scheme A -/
+
+/-- Adaptive chosen-message word forger for Camenisch–Lysyanskaya Scheme A. -/
+abbrev CLForger (P : PairingGroupFamily) : Type :=
+  ℕ → WordPublicKey P → WordOracleComp Unit WordForgery
+
+/-- Uniform strict-oracle-PPT predicate on `CLForger`. -/
+@[expose] def CLForger.IsOraclePPT {P : PairingGroupFamily} (forger : CLForger P) : Prop :=
+  IsOraclePPTOn (encProd encUnary (encWordPublicKey P)) encWordForgery (fun p => forger p.1 p.2)
+
+/-- Stateful word-level signing oracle for Scheme A: signs canonical messages via `clSignWord` and
+logs the queried message word; answers non-canonical queries with `[]` without logging. -/
+@[expose] noncomputable def clSigningOracle (P : PairingGroupFamily) (n : ℕ)
+    (sk : WordSecretKey P) (req : Unit × List Bool) :
+    StateT (List (List Bool)) ProbComp (List Bool) :=
+  fun queried =>
+    if isValidMsg P.G₀ sk.groupParameters req.2 then do
+      let sig ← clSignWord P n sk req.2
+      return (sig, req.2 :: queried)
+    else
+      return ([], queried)
+
+/-- Fixed-descriptor adaptive EUF-CMA experiment at `d`: sample `⟨pk, sk⟩ ← clKeyGenWord`, run
+`forger` with `clSigningOracle`, and accept valid forgeries on unqueried message words. -/
+@[expose] noncomputable def clEufCmaFixedGame (P : DecodablePairingGroupFamily) (n : ℕ)
+    (d : P.G₀.Desc) (forger : CLForger P.toPairingGroupFamily) : Game := do
+  let ⟨pk, sk⟩ ← ProbComp.eval (clKeyGenWord P.toPairingGroupFamily n d)
+  let ⟨out, queried⟩ ← ProbComp.eval
+    ((ProbOracleComp.runState (forger n pk) (clSigningOracle P.toPairingGroupFamily n sk)).run [])
+  return !queried.contains out.message && clVerifyWord P pk out.message out.signature
+
+/-- Adaptive EUF-CMA experiment for word-level Camenisch–Lysyanskaya Scheme A: sample
+`d ← setupGen n` and run `clEufCmaFixedGame`. -/
+@[expose] noncomputable def clEufCmaGame (P : DecodablePairingGroupFamily)
+    (setupGen : ℕ → ProbComp P.G₀.Desc) (forger : CLForger P.toPairingGroupFamily)
+    (n : ℕ) : Game :=
+  (ProbComp.eval (setupGen n)).bind fun d => clEufCmaFixedGame P n d forger
+
+/-- Adaptive existential unforgeability under chosen-message attack (EUF-CMA) for word-level
+Camenisch–Lysyanskaya Scheme A signatures. -/
+@[expose] def CLEufCmaSecure (P : DecodablePairingGroupFamily)
+    (setupGen : ℕ → ProbComp P.G₀.Desc) : Prop :=
+  ∀ forger : CLForger P.toPairingGroupFamily, forger.IsOraclePPT →
+    Negligible fun n => Game.succProbability (clEufCmaGame P setupGen forger n)
+
+/-! ### Direct uniform strict-oracle-PPT reduction from EUF-CMA to LRSW -/
+
+/-- Direct `LRSWAdversary` running a word-level Scheme A EUF-CMA `forger` on `(inp.secParam,
+inp.publicKey)` (used to establish `LRSWHard → CLEufCmaSecure`). -/
+@[expose] def clToLrswAdversary (P : PairingGroupFamily) (forger : CLForger P) :
+    LRSWAdversary P :=
+  fun inp => forger inp.secParam inp.publicKey
+
+/-- `clToLrswAdversary` preserves uniform strict-oracle-PPT efficiency. -/
+theorem isOraclePPT_clToLrswAdversary (P : PairingGroupFamily) {forger : CLForger P}
+    (hF : forger.IsOraclePPT) :
+    (clToLrswAdversary P forger).IsOraclePPT :=
+  hF.preprocess ((encLRSWInput_secParam_polyTime P ComputableInPolyTime.id').prod
+    (encLRSWInput_publicKey_polyTime P ComputableInPolyTime.id'))
+
+/-! ### Adaptive oracle simulation and fixed-descriptor EUF-CMA bound -/
+
+/-- Exact-uniform version of `clSigningOracle` logging message words. -/
+private noncomputable def clIdealWordOracle (P : PairingGroupFamily) (d : P.G₀.Desc)
+    (sk : SecretKey (P.G₀.order d)) (req : Unit × List Bool) :
+    StateT (List (List Bool)) PMF (List Bool) :=
+  fun queried =>
+    have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
+    if isValidMsg P.G₀ d req.2 then
+      (PMF.uniformOfFintype (ZMod (P.G₀.order d))ˣ).map fun (u : (ZMod (P.G₀.order d))ˣ) =>
+        (encodeSig P d (sign sk (ofBits req.2 : ZMod (P.G₀.order d))
+          ((u : ZMod (P.G₀.order d)) • P.G₀.generator d)), req.2 :: queried)
+    else
+      PMF.pure ([], queried)
+
+/-- One step of `clSigningOracle` is within `1 / 2 ^ n` of `clIdealWordOracle`. -/
+private theorem closeTo_clSigningOracle_ideal (P : PairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
+    (x y : ℕ) (req : Unit × List Bool) (queried : List (List Bool)) :
+    CloseTo (ProbComp.eval (clSigningOracle P n ⟨d, x, y⟩ req queried))
+      (clIdealWordOracle P d ⟨(x : ZMod (P.G₀.order d)), (y : ZMod (P.G₀.order d))⟩ req queried)
+      ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
+  have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
+  unfold clSigningOracle clIdealWordOracle
+  by_cases hv : isValidMsg P.G₀ d req.2 = true
+  · simp only [hv, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, eval_clSignWord_eq,
+      PMF.bind_map]
+    have h := (P.G₀.closeTo_sampleNonzeroExp_units n d).map
+      (fun r => (encodeSig P d (sign ⟨(x : ZMod (P.G₀.order d)), (y : ZMod (P.G₀.order d))⟩
+        (ofBits req.2 : ZMod (P.G₀.order d)) (r • P.G₀.generator d)), req.2 :: queried))
+    simp only [PMF.map_comp, Function.comp_def] at h
+    simpa only [← PMF.bind_pure_comp, Function.comp_def] using h
+  · simp only [hv, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure]
+    exact (CloseTo.refl _).mono zero_le
+
+/-- Projecting the word query log of `clIdealWordOracle` via `filterMap (decodeMsg P.G₀ d)` yields
+exact `lrswOracle` execution. -/
+private theorem map_runWith_clIdeal_eq_lrsw (P : PairingGroupFamily) (d : P.G₀.Desc)
+    (sk : SecretKey (P.G₀.order d)) {β : Type} (comp : WordOracleComp Unit β)
+    (queried : List (List Bool)) :
+    (ProbOracleComp.runWith (clIdealWordOracle P d sk) comp queried).map
+        (fun (a, s) => (a, s.filterMap (decodeMsg P.G₀ d))) =
+      ProbOracleComp.runWith (lrswOracle P d sk) comp (queried.filterMap (decodeMsg P.G₀ d)) := by
+  have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
+  refine ProbOracleComp.runWith_map_state (clIdealWordOracle P d sk) (lrswOracle P d sk)
+    (List.filterMap (decodeMsg P.G₀ d)) (fun req s => ?_) comp queried
+  unfold clIdealWordOracle lrswOracle
+  by_cases hv : isValidMsg P.G₀ d req.2 = true
+  · have hdec : decodeMsg P.G₀ d req.2 = some (ofBits req.2 : ZMod (P.G₀.order d)) := by
+      simp [decodeMsg, hv]
+    simp only [hv, ↓reduceIte, hdec, PMF.map_comp, Function.comp_def, List.filterMap_cons]
+  · have hdec : decodeMsg P.G₀ d req.2 = none := by simp [decodeMsg, hv]
+    simp only [hv, Bool.false_eq_true, ↓reduceIte, hdec]
+    simp [PMF.map]
+
+/-- Acceptance predicate equivalence between word-level verification/log check and algebraic
+LRSW winning condition. -/
+private theorem clWin_iff_lrswWin (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
+    (sk : SecretKey (P.G₀.order d)) (out : WordForgery) (queried : List (List Bool)) :
+    (!queried.contains out.message &&
+        clVerifyWord P (encodePK P.toPairingGroupFamily d
+          ((toParams P.toPairingGroupFamily d).publicKey sk)) out.message out.signature) =
+      match decodeMsg P.G₀ d out.message, decodeSig P d out.signature with
+      | some m, some σ =>
+        decide (m ∉ queried.filterMap (decodeMsg P.G₀ d) ∧ σ.a ≠ 0 ∧ σ = sign sk m σ.a)
+      | _, _ => false := by
+  have hnd : ∀ u : P.G₀.Carrier d,
+      (toParams P.toPairingGroupFamily d).pair u (toParams P.toPairingGroupFamily d).g₂ = 0 →
+      u = 0 := fun u hu => P.pair_right_generator_injective d (by simpa [toParams] using hu)
+  rw [Bool.eq_iff_iff]
+  constructor
+  · intro h
+    simp only [Bool.and_eq_true, Bool.not_eq_true'] at h
+    obtain ⟨hnot, hver⟩ := h
+    obtain ⟨m, σ, hm, hσ, hv⟩ := (clVerifyWord_iff_verify P d _ out.message out.signature).mp hver
+    obtain ⟨ha, hsign⟩ := ((toParams P.toPairingGroupFamily d).verify_iff_eq_sign hnd sk m σ).mp hv
+    rw [hm, hσ, decide_eq_true_iff]
+    refine ⟨?_, ha, hsign⟩
+    intro hmem
+    rw [List.mem_filterMap] at hmem
+    rcases hmem with ⟨msg', hmem', hm'⟩
+    have heq := decodeMsg_injective P.G₀ d hm' hm
+    subst heq
+    exact absurd (List.contains_iff_mem.mpr hmem') (Bool.eq_false_iff.mp hnot)
+  · intro h
+    cases hm : decodeMsg P.G₀ d out.message with
+    | none => simp [hm] at h
+    | some m =>
+      cases hσ : decodeSig P d out.signature with
+      | none => simp [hm, hσ] at h
+      | some σ =>
+        simp only [hm, hσ, decide_eq_true_eq] at h
+        obtain ⟨hfresh, ha, hsign⟩ := h
+        have hv : (toParams P.toPairingGroupFamily d).Verify
+            ((toParams P.toPairingGroupFamily d).publicKey sk) m σ :=
+          ((toParams P.toPairingGroupFamily d).verify_iff_eq_sign hnd sk m σ).mpr ⟨ha, hsign⟩
+        have hver := (clVerifyWord_iff_verify P d _ out.message out.signature).mpr
+          ⟨m, σ, hm, hσ, hv⟩
+        have hnot : out.message ∉ queried := fun hmem =>
+          hfresh (List.mem_filterMap.mpr ⟨out.message, hmem, hm⟩)
+        simp [hnot, hver]
+
+/-- Intermediate game at fixed descriptor `d` and exact secret key `(x, y)` using
+`clIdealWordOracle`. -/
+private noncomputable def clIdealFixedGame (P : DecodablePairingGroupFamily) (n : ℕ)
+    (d : P.G₀.Desc) (forger : CLForger P.toPairingGroupFamily)
+    (x y : ZMod (P.G₀.order d)) : Game := do
+  let sk : SecretKey (P.G₀.order d) := ⟨x, y⟩
+  let pk := encodePK P.toPairingGroupFamily d ((toParams P.toPairingGroupFamily d).publicKey sk)
+  let ⟨out, queried⟩ ←
+    ProbOracleComp.runWith (clIdealWordOracle P.toPairingGroupFamily d sk) (forger n pk) []
+  return !queried.contains out.message && clVerifyWord P pk out.message out.signature
+
+/-- Replacing `clSigningOracle` by `clIdealWordOracle` at fixed `d` costs at most `Q / 2 ^ n`. -/
+private theorem advantage_clReal_idealOracle_fixed (P : DecodablePairingGroupFamily) (n : ℕ)
+    (d : P.G₀.Desc) (forger : CLForger P.toPairingGroupFamily) {Q : ℕ}
+    (hQ : ∀ X Y : P.G₁.Carrier d,
+      (forger n (encodePK P.toPairingGroupFamily d ⟨X, Y⟩)).IsQueryBounded Q) :
+    Game.advantage (clEufCmaFixedGame P n d forger)
+      (do
+        let x ← ProbComp.eval (P.G₀.sampleExp n d)
+        let y ← ProbComp.eval (P.G₀.sampleExp n d)
+        clIdealFixedGame P n d forger (x : ZMod (P.G₀.order d)) (y : ZMod (P.G₀.order d))) ≤
+      (Q : ℝ≥0) / 2 ^ n := by
+  simp only [clEufCmaFixedGame, clKeyGenWord, ProbComp.eval_bind, ProbComp.eval_pure,
+    pmf_norm, PMF.bind_bind, PMF.pure_bind]
+  refine Game.advantage_bind_le_nnreal _ _ _ fun x =>
+    Game.advantage_bind_le_nnreal _ _ _ fun y => ?_
+  have hpk : (⟨d, P.G₁.smul (d, x, P.G₁.encode d (P.G₁.generator d)),
+        P.G₁.smul (d, y, P.G₁.encode d (P.G₁.generator d))⟩ :
+          WordPublicKey P.toPairingGroupFamily) =
+      encodePK P.toPairingGroupFamily d ((toParams P.toPairingGroupFamily d).publicKey
+        ⟨(x : ZMod (P.G₀.order d)), (y : ZMod (P.G₀.order d))⟩) := by
+    simp [encodePK, toParams, Params.publicKey, P.G₁.smul_encode]
+  rw [hpk, ProbOracleComp.eval_runState]
+  have hc := ProbOracleComp.closeTo_runWith_of_isQueryBounded
+    (closeTo_clSigningOracle_ideal P.toPairingGroupFamily n d x y)
+    (hQ ((x : ZMod (P.G₀.order d)) • P.G₁.generator d)
+      ((y : ZMod (P.G₀.order d)) • P.G₁.generator d)) []
+  have hadv := Game.coe_advantage_map_le_of_closeTo hc
+    (fun res => !res.2.contains res.1.message && clVerifyWord P
+      (encodePK P.toPairingGroupFamily d ((toParams P.toPairingGroupFamily d).publicKey
+        ⟨(x : ZMod (P.G₀.order d)), (y : ZMod (P.G₀.order d))⟩))
+      res.1.message res.1.signature)
+  have hcast : (Q : ℝ≥0∞) * ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) = (((Q : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
+    rw [← ENNReal.coe_natCast, ← ENNReal.coe_mul, mul_one_div]
+  rw [hcast] at hadv
+  have hadv' := ENNReal.coe_le_coe.mp hadv
+  change Game.advantage ((ProbOracleComp.runWith _ _ _).bind fun _ => PMF.pure _)
+      ((ProbOracleComp.runWith _ _ _).bind fun _ => PMF.pure _) ≤ _
+  simpa only [← PMF.bind_pure_comp, Function.comp_def, clIdealFixedGame, encodePK, toParams,
+    Params.publicKey, pmf_norm] using hadv'
+
+/-- At fixed `d` and exact secret key `(x, y)`, `clIdealFixedGame` coincides with `lrswKeyedGame`
+run on `clToLrswAdversary`. -/
+private theorem clIdealFixedGame_eq_lrsw_fixed (P : DecodablePairingGroupFamily) (n : ℕ)
+    (d : P.G₀.Desc) (forger : CLForger P.toPairingGroupFamily)
+    (x y : ZMod (P.G₀.order d)) :
+    clIdealFixedGame P n d forger x y =
+      lrswKeyedGame P n d (clToLrswAdversary P.toPairingGroupFamily forger) x y := by
+  simp only [clIdealFixedGame, lrswKeyedGame, clToLrswAdversary, pmf_norm]
+  have hproj := map_runWith_clIdeal_eq_lrsw P.toPairingGroupFamily d ⟨x, y⟩
+    (forger n (encodePK P.toPairingGroupFamily d
+      ((toParams P.toPairingGroupFamily d).publicKey ⟨x, y⟩))) []
+  simp only [List.filterMap_nil] at hproj
+  rw [← hproj, PMF.bind_map]
+  congr 1; funext ⟨out, queried⟩
+  dsimp only [Function.comp_def]
+  rw [clWin_iff_lrswWin P d ⟨x, y⟩ out queried]
+  cases decodeMsg P.G₀ d out.message <;> cases decodeSig P d out.signature <;> rfl
+
+/-- Fixed-descriptor comparison between `clEufCmaFixedGame` and `lrswFixedGame`: replacing
+`clKeyGenWord` (`2 / 2 ^ n`) and `clSigningOracle` (`Q / 2 ^ n`) changes advantage by at most
+`(Q + 2) / 2 ^ n`. -/
+private theorem advantage_clEufCma_lrsw_fixed (P : DecodablePairingGroupFamily) (n : ℕ)
+    (d : P.G₀.Desc) (forger : CLForger P.toPairingGroupFamily) {Q : ℕ}
+    (hQ : ∀ X Y : P.G₁.Carrier d,
+      (forger n (encodePK P.toPairingGroupFamily d ⟨X, Y⟩)).IsQueryBounded Q) :
+    Game.advantage (clEufCmaFixedGame P n d forger)
+      (lrswFixedGame P n d (clToLrswAdversary P.toPairingGroupFamily forger)) ≤
+      ((Q : ℝ≥0) + 2) / 2 ^ n := by
+  have h1 := advantage_clReal_idealOracle_fixed P n d forger hQ
+  have h2 := P.G₀.advantage_bind_sampleExp_pair_le n d (clIdealFixedGame P n d forger)
+  have h3 : (do
+        let x ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
+        let y ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
+        clIdealFixedGame P n d forger x y) =
+      lrswFixedGame P n d (clToLrswAdversary P.toPairingGroupFamily forger) := by
+    simp only [lrswFixedGame]
+    congr 1; funext x; congr 1; funext y
+    exact clIdealFixedGame_eq_lrsw_fixed P n d forger x y
+  rw [← h3]
+  calc Game.advantage _ _
+      ≤ (Q : ℝ≥0) / 2 ^ n + 2 / 2 ^ n := (Game.advantage_triangle _ _ _).trans (add_le_add h1 h2)
+    _ = ((Q : ℝ≥0) + 2) / 2 ^ n := by rw [add_div]
+
+/-- Concrete adaptive EUF-CMA security bound reducing to `lrswGame`: for any `Q`-query-bounded
+forger at parameter `n`, the EUF-CMA success probability exceeds the LRSW success probability of
+`clToLrswAdversary` by at most `(Q + 2) / 2 ^ n`. -/
+theorem succProbability_clEufCmaGame_le_lrsw (P : DecodablePairingGroupFamily)
+    (setupGen : ℕ → ProbComp P.G₀.Desc) (forger : CLForger P.toPairingGroupFamily) (n Q : ℕ)
+    (hQ : ∀ d ∈ (ProbComp.eval (setupGen n)).support, ∀ X Y : P.G₁.Carrier d,
+      (forger n (encodePK P.toPairingGroupFamily d ⟨X, Y⟩)).IsQueryBounded Q) :
+    Game.succProbability (clEufCmaGame P setupGen forger n) ≤
+      Game.succProbability
+        (lrswGame P (fun m => ProbComp.eval (setupGen m))
+          (clToLrswAdversary P.toPairingGroupFamily forger) n) +
+        ((Q : ℝ≥0) + 2) / 2 ^ n := by
+  have hadv : Game.advantage (clEufCmaGame P setupGen forger n)
+      (lrswGame P (fun m => ProbComp.eval (setupGen m))
+        (clToLrswAdversary P.toPairingGroupFamily forger) n) ≤ ((Q : ℝ≥0) + 2) / 2 ^ n :=
+    Game.advantage_bind_le_of_support _ _ _ fun d hd =>
+      advantage_clEufCma_lrsw_fixed P n d forger (hQ d hd)
+  exact Game.succProbability_le_add_of_advantage_le hadv
+
+/-- Uniform polynomial query-count bound for an oracle-PPT `CLForger` under a polynomially
+length-bounded setup generator. -/
+private theorem exists_poly_query_bound_cl (P : PairingGroupFamily)
+    {setupGen : ℕ → ProbComp P.G₀.Desc}
+    (hdesc : ∃ cd kd, ∀ n, ∀ d ∈ (ProbComp.eval (setupGen n)).support,
+      (P.G₀.encDesc d).length ≤ cd * (n + 1) ^ kd)
+    {forger : CLForger P} (hF : forger.IsOraclePPT) :
+    ∃ cq kq : ℕ, ∀ n, ∀ d ∈ (ProbComp.eval (setupGen n)).support,
+      ∀ X Y : P.G₁.Carrier d,
+        (forger n (encodePK P d ⟨X, Y⟩)).IsQueryBounded (cq * (n + 1) ^ kq) := by
+  obtain ⟨cd, kd, hdl⟩ := hdesc
+  obtain ⟨cg, kg, hgl⟩ := P.G₁.toFamily.exists_length_encode_le
+  obtain ⟨cf, kf, hfl⟩ := hF.query_bounds
+  have hpoly : PolynomiallyBounded (fun n =>
+      cf * (2 * n + 4 * (cd * (n + 1) ^ kd) +
+        16 * (cg * (cd * (n + 1) ^ kd + 1) ^ kg) + 12) ^ kf) := by
+    fun_prop
+  obtain ⟨cq, kq, hck⟩ := polynomiallyBounded_iff_le.mp hpoly
+  refine ⟨cq, kq, fun n d hd X Y => ?_⟩
+  have hdl' : (P.G₀.encDesc d).length ≤ cd * (n + 1) ^ kd := hdl n d hd
+  have hdl1 : (P.G₀.encDesc d).length + 1 ≤ cd * (n + 1) ^ kd + 1 := Nat.succ_le_succ hdl'
+  have hx : (P.G₁.encode d X).length ≤ cg * (cd * (n + 1) ^ kd + 1) ^ kg :=
+    (hgl d X).trans (Nat.mul_le_mul_left cg (Nat.pow_le_pow_left hdl1 kg))
+  have hy : (P.G₁.encode d Y).length ≤ cg * (cd * (n + 1) ^ kd + 1) ^ kg :=
+    (hgl d Y).trans (Nat.mul_le_mul_left cg (Nat.pow_le_pow_left hdl1 kg))
+  have hin : (encProd encUnary (encWordPublicKey P) (n, encodePK P d ⟨X, Y⟩)).length + 1 ≤
+      2 * n + 4 * (cd * (n + 1) ^ kd) + 16 * (cg * (cd * (n + 1) ^ kd + 1) ^ kg) + 12 := by
+    enc_len [encWordPublicKey_apply, encodePK]
+  exact (hfl (n, encodePK P d ⟨X, Y⟩)).1.mono
+    ((Nat.mul_le_mul_left cf (Nat.pow_le_pow_left hin kf)).trans (hck n))
+
+/-- Step toward Scheme A EUF-CMA security under the novel assumption `LRSWHard` (open in `#5293`
+for a source-verified standard LRSW assumption excluding `m = 0`): for any
+`DecodablePairingGroupFamily` `P` and polynomially length-bounded setup generator `setupGen`,
+`LRSWHard` implies `CLEufCmaSecure P setupGen`. Vacuous when `P` is symmetric or admits an efficient
+map `G₁ → G₀`, since `LRSWHard` fails there; intended for asymmetric Type-3 pairing families. -/
+theorem LRSWHard.clEufCmaSecure (P : DecodablePairingGroupFamily)
+    {setupGen : ℕ → ProbComp P.G₀.Desc}
+    (hdesc : ∃ cd kd, ∀ n, ∀ d ∈ (ProbComp.eval (setupGen n)).support,
+      (P.G₀.encDesc d).length ≤ cd * (n + 1) ^ kd)
+    (hLRSW : LRSWHard P fun n => ProbComp.eval (setupGen n)) :
+    CLEufCmaSecure P setupGen := by
+  intro forger hF
+  obtain ⟨cq, kq, hQ⟩ := exists_poly_query_bound_cl P.toPairingGroupFamily hdesc hF
+  have hred := hLRSW (clToLrswAdversary P.toPairingGroupFamily forger)
+    (isOraclePPT_clToLrswAdversary P.toPairingGroupFamily hF)
+  have hgeo : Negligible fun n => (1 / 2 : ℝ≥0) ^ n :=
+    negligible_geometric (by norm_num)
+  have hpow : Negligible fun n => (1 : ℝ≥0) / 2 ^ n :=
+    negligible_of_le hgeo fun n => by rw [div_pow, one_pow]
+  have hloss : Negligible fun n => (((cq * (n + 1) ^ kq : ℕ) : ℝ≥0) + 2) / 2 ^ n := by
+    have h1 : Negligible fun n => ((cq * (n + 1) ^ kq : ℕ) : ℝ≥0) / 2 ^ n :=
+      negligible_of_le (hpow.mul_polynomiallyBounded (p := fun n => cq * (n + 1) ^ kq)
+        (by fun_prop)) fun n => by simp [div_eq_mul_inv, mul_comm]
+    have h2 : Negligible fun n => (2 : ℝ≥0) / 2 ^ n :=
+      negligible_of_le (hpow.const_mul 2) fun n => by simp [div_eq_mul_inv]
+    exact negligible_of_le (h1.add h2) fun n => by rw [add_div]; rfl
+  exact negligible_of_le (hred.add hloss) fun n =>
+    succProbability_clEufCmaGame_le_lrsw P setupGen forger n (cq * (n + 1) ^ kq) (hQ n)
+
+/-! ### Relation to standard DiscreteLog (`LRSWHard.discreteLog`) -/
+
+/-- Direct zero-query LRSW adversary constructed from a discrete-logarithm solver in
+`P.G₁.toFamily` (used to establish `LRSWHard → DiscreteLog`): runs the discrete-log solver
+independently on `X` and `Y` and outputs a forged signature tuple on message `0`. -/
+@[expose] noncomputable def dlogToLrswAdversary (P : PairingGroupFamily)
+    (dlogAdv : ℕ → P.G₀.Desc × List Bool → ProbComp (List Bool)) : LRSWAdversary P :=
+  fun inp => ProbOracleComp.sample do
+    let d := inp.publicKey.groupParameters
+    let xBits ← dlogAdv inp.secParam (d, inp.publicKey.pubX)
+    let yBits ← dlogAdv inp.secParam (d, inp.publicKey.pubY)
+    let g₀ := P.G₀.encode d (P.G₀.generator d)
+    let bW := P.G₀.smul (d, ofBits yBits, g₀)
+    let cW := P.G₀.smul (d, ofBits xBits, g₀)
+    return ⟨encNat 0, encWordSig ⟨g₀, bW, cW⟩⟩
+
+/-- `dlogToLrswAdversary` preserves uniform strict-PPT efficiency. -/
+theorem isOraclePPT_dlogToLrswAdversary (P : PairingGroupFamily)
+    {dlogAdv : ℕ → P.G₀.Desc × List Bool → ProbComp (List Bool)}
+    (hA : IsPPTOn (encProd encUnary (encProd P.G₀.encDesc encBits)) encBits
+      (fun input => dlogAdv input.1 input.2)) :
+    (dlogToLrswAdversary P dlogAdv).IsOraclePPT := by
+  let E0 := encLRSWInput P
+  let E1 := encProd E0 encBits
+  let E2 := encProd E1 encBits
+  have hn := encLRSWInput_secParam_polyTime P ComputableInPolyTime.id'
+  have hpk := encLRSWInput_publicKey_polyTime P ComputableInPolyTime.id'
+  have hd := encWordPublicKey_groupParameters_polyTime P hpk
+  have hxW := encWordPublicKey_pubX_polyTime P hpk
+  have hyW := encWordPublicKey_pubY_polyTime P hpk
+  have h1 : IsPPTOn E0 encBits (fun inp => dlogAdv inp.secParam
+      (inp.publicKey.groupParameters, inp.publicKey.pubX)) :=
+    hA.preprocess (hn.prod (hd.prod hxW))
+  have h1_0 : ComputableInPolyTime Prod.fst E1 E0 := .fst _ _
+  have h2 : IsPPTOn E1 encBits (fun p => dlogAdv p.1.secParam
+      (p.1.publicKey.groupParameters, p.1.publicKey.pubY)) :=
+    hA.preprocess ((hn.comp h1_0).prod ((hd.comp h1_0).prod (hyW.comp h1_0)))
+  have h2_0 : ComputableInPolyTime (fun p : (LRSWInput P × List Bool) × List Bool => p.1.1)
+      E2 E0 :=
+    h1_0.comp (ComputableInPolyTime.fst E1 encBits)
+  have hd2 := hd.comp h2_0
+  have hxBits := (ComputableInPolyTime.fst E1 encBits).snd'
+  have hyBits := ComputableInPolyTime.snd E1 encBits
+  have hg₀ := P.G₀.computableInPolyTime_encode_generator hd2
+  have hb := P.G₀.computableInPolyTime_smul_comp hd2 (ComputableInPolyTime.bitsToNat.comp hyBits)
+    hg₀
+  have hc := P.G₀.computableInPolyTime_smul_comp hd2 (ComputableInPolyTime.bitsToNat.comp hxBits)
+    hg₀
+  let outFn (p : LRSWInput P × List Bool) (yBits : List Bool) : WordForgery :=
+    let d := p.1.publicKey.groupParameters
+    let g₀ := P.G₀.encode d (P.G₀.generator d)
+    ⟨encNat 0, encWordSig ⟨g₀, P.G₀.smul (d, ofBits yBits, g₀), P.G₀.smul (d, ofBits p.2, g₀)⟩⟩
+  have hout : ComputableInPolyTime (fun q => outFn q.1 q.2) E2 encWordForgery :=
+    encWordForgery_mk_polyTime (ComputableInPolyTime.const (encIn := E2) (encOut := encBits)
+      (encNat 0)) (encWordSig_mk_polyTime hg₀ hb hc).encoding_comp
+  have hppt := h1.bind_with (second := fun inp xBits => outFn (inp, xBits) <$>
+      dlogAdv inp.secParam (inp.publicKey.groupParameters, inp.publicKey.pubY)) (h2.map_with hout)
+  refine (hppt.congr fun inp => ?_).isOraclePPTOn
+  simp [outFn, bind_pure_comp]
+
+/-- Per-pair winning bound for `dlogToLrswAdversary` at fixed `(d, x, y)`. -/
+private theorem dlog_pair_le_lrsw_fixed (P : DecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
+    (dlogAdv : ℕ → P.G₀.Desc × List Bool → ProbComp (List Bool)) (x y : ZMod (P.G₀.order d)) :
+    ((ProbComp.eval (dlogAdv n (d, P.G₁.encode d (x • P.G₁.generator d)))).bind fun g =>
+      PMF.pure (decide ((ofBits g : ZMod (P.G₀.order d)) = x))) true *
+    ((ProbComp.eval (dlogAdv n (d, P.G₁.encode d (y • P.G₁.generator d)))).bind fun g =>
+      PMF.pure (decide ((ofBits g : ZMod (P.G₀.order d)) = y))) true ≤
+    (lrswKeyedGame P n d (dlogToLrswAdversary P.toPairingGroupFamily dlogAdv) x y) true := by
+  have hq : 0 < P.G₀.order d := (P.G₀.prime_order d).pos
+  simp only [lrswKeyedGame, dlogToLrswAdversary, encodePK, toParams, Params.publicKey,
+    ProbOracleComp.runWith_sample, pmf_norm, ProbComp.eval_bind, ProbComp.eval_pure,
+    PMF.bind_apply]
+  rw [← ENNReal.tsum_mul_right]
+  refine tsum_le_tsum (α := ℝ≥0∞) fun gx => ?_
+  rw [mul_assoc, ← ENNReal.tsum_mul_left]
+  refine mul_le_mul_of_nonneg_left (tsum_le_tsum (α := ℝ≥0∞) fun gy => ?_) zero_le
+  by_cases hgx : (ofBits gx : ZMod (P.G₀.order d)) = x
+  · by_cases hgy : (ofBits gy : ZMod (P.G₀.order d)) = y
+    · have hsig :
+          encWordSig ⟨P.G₀.encode d (P.G₀.generator d),
+            P.G₀.smul (d, ofBits gy, P.G₀.encode d (P.G₀.generator d)),
+            P.G₀.smul (d, ofBits gx, P.G₀.encode d (P.G₀.generator d))⟩ =
+          encodeSig P.toPairingGroupFamily d (sign ⟨x, y⟩ 0 (P.G₀.generator d)) := by
+        simp [encodeSig, sign, P.G₀.smul_encode, hgx, hgy]
+      have hm0 : decodeMsg P.G₀ d [] = some (0 : ZMod (P.G₀.order d)) := by
+        simpa using decodeMsg_encNat P.G₀ d hq
+      simp [hgx, hgy, hsig, hm0, decodeSig_encodeSig, sign, P.G₀.generator_ne_zero d]
+    · simp [hgy]
+  · simp [hgx]
+
+/-- Per-descriptor quadratic bound for `dlogToLrswAdversary`. -/
+private theorem sq_dlog_fixed_le_lrsw_fixed (P : DecodablePairingGroupFamily) (n : ℕ)
+    (d : P.G₀.Desc) (dlogAdv : ℕ → P.G₀.Desc × List Bool → ProbComp (List Bool)) :
+    let p := ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun α =>
+      (ProbComp.eval (dlogAdv n (d, P.G₁.encode d (α • P.G₁.generator d)))).bind fun g =>
+        PMF.pure (decide ((ofBits g : ZMod (P.G₀.order d)) = α))) true
+    p * p ≤ (lrswFixedGame P n d (dlogToLrswAdversary P.toPairingGroupFamily dlogAdv)) true := by
+  let q (α : ZMod (P.G₀.order d)) : ℝ≥0∞ :=
+    ((ProbComp.eval (dlogAdv n (d, P.G₁.encode d (α • P.G₁.generator d)))).bind fun g =>
+      PMF.pure (decide ((ofBits g : ZMod (P.G₀.order d)) = α))) true
+  have hprod :
+      (∑' x : ZMod (P.G₀.order d), PMF.uniformOfFintype (ZMod (P.G₀.order d)) x * q x) *
+      (∑' y : ZMod (P.G₀.order d), PMF.uniformOfFintype (ZMod (P.G₀.order d)) y * q y) =
+      ∑' x, PMF.uniformOfFintype (ZMod (P.G₀.order d)) x *
+        (∑' y, PMF.uniformOfFintype (ZMod (P.G₀.order d)) y * (q x * q y)) := by
+    rw [← ENNReal.tsum_mul_right]
+    refine tsum_congr fun x => ?_
+    rw [← ENNReal.tsum_mul_left, ← ENNReal.tsum_mul_left]
+    refine tsum_congr fun y => by ring
+  change (∑' x, PMF.uniformOfFintype (ZMod (P.G₀.order d)) x * q x) *
+      (∑' y, PMF.uniformOfFintype (ZMod (P.G₀.order d)) y * q y) ≤ _
+  rw [hprod]
+  simp only [lrswFixedGame, pmf_norm, PMF.bind_apply]
+  exact tsum_le_tsum (α := ℝ≥0∞) fun x => mul_le_mul_of_nonneg_left
+    (tsum_le_tsum (α := ℝ≥0∞) fun y => mul_le_mul_of_nonneg_left
+      (dlog_pair_le_lrsw_fixed P n d dlogAdv x y) zero_le) zero_le
+
+/-- Concrete quadratic reduction bound from `DiscreteLog` in `P.G₁.toFamily` to `LRSWHard`. -/
+theorem sq_succProbability_discreteLogGame_le_lrsw (P : DecodablePairingGroupFamily)
+    (setup : ℕ → PMF P.G₀.Desc)
+    (dlogAdv : ℕ → P.G₀.Desc × List Bool → ProbComp (List Bool)) (n : ℕ) :
+    (Game.succProbability (P.G₁.toFamily.discreteLogGame setup dlogAdv n)) ^ 2 ≤
+      Game.succProbability
+        (lrswGame P setup (dlogToLrswAdversary P.toPairingGroupFamily dlogAdv) n) := by
+  let dlogFixed (d : P.G₀.Desc) : Game :=
+    (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun α =>
+      (ProbComp.eval (dlogAdv n (d, P.G₁.encode d (α • P.G₁.generator d)))).bind fun g =>
+        PMF.pure (decide ((ofBits g : ZMod (P.G₀.order d)) = α))
+  have hbind := Game.sq_sub_mul_le_bind (setup n) dlogFixed
+    (fun d => lrswFixedGame P n d (dlogToLrswAdversary P.toPairingGroupFamily dlogAdv))
+    (κ := 0) fun d _ => by
+      have hsq := sq_dlog_fixed_le_lrsw_fixed P n d dlogAdv
+      dsimp only at hsq
+      rw [← sq] at hsq
+      have hcoe := ENNReal.toReal_mono (PMF.apply_ne_top _ true) hsq
+      simp only [ENNReal.toReal_pow, Game.succProbability, zero_mul, sub_zero,
+        ENNReal.coe_toNNReal_eq_toReal] at hcoe ⊢
+      exact hcoe
+  rw [← NNReal.coe_le_coe, NNReal.coe_pow]
+  simpa only [zero_mul, sub_zero, PrimeOrderGroupFamily.discreteLogGame, lrswGame,
+    pmf_norm, dlogFixed] using hbind
+
+/-- Step relating `LRSWHard` to the standard discrete-logarithm assumption: for every
+`DecodablePairingGroupFamily` `P` and setup law `setup`, `LRSWHard P setup` implies
+`P.G₁.toFamily.DiscreteLog setup`. -/
+theorem LRSWHard.discreteLog (P : DecodablePairingGroupFamily) {setup : ℕ → PMF P.G₀.Desc}
+    (hLRSW : LRSWHard P setup) :
+    P.G₁.toFamily.DiscreteLog setup := by
+  intro dlogAdv hA
+  have hsq : Negligible fun n =>
+      (Game.succProbability (P.G₁.toFamily.discreteLogGame setup dlogAdv n)) ^ 2 :=
+    negligible_of_le (hLRSW (dlogToLrswAdversary P.toPairingGroupFamily dlogAdv)
+      (isOraclePPT_dlogToLrswAdversary P.toPairingGroupFamily hA))
+      (sq_succProbability_discreteLogGame_le_lrsw P setup dlogAdv)
+  exact negligible_of_le hsq.sqrt fun n =>
+    le_of_eq (by rw [NNReal.sqrt, OrderIso.eq_symm_apply]; rfl)
+
+end Cslib.Crypto.CamenischLysyanskayaSig

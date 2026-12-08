@@ -156,6 +156,20 @@ theorem exhaustive_eq_of_notMem (D : Decoder enc)
     exhaustive D hV hVL ha₀ π = a₀ :=
   ite_eq_right fun hacc => h (mem_of_exhaustiveAccepts D hVL hacc)
 
+/-- Every proof of a non-default member `a ≠ a₀` in `exhaustive` has length satisfying
+`p (|enc a|) ≤ ⌊log₂ |π|⌋`. -/
+theorem eval_length_le_log_of_exhaustive_eq_of_ne (D : Decoder enc)
+    (hV : ComputableInPolyTime V (encProd enc encBits) encBool) (hVL : IsVerifier enc p V Lᶜ)
+    {a₀ : α} (ha₀ : a₀ ∈ L) {π : List Bool} {a : α}
+    (hπ : exhaustive D hV hVL ha₀ π = a) (hne : a ≠ a₀) :
+    p.eval (enc a).length ≤ Nat.log 2 π.length := by
+  change (if exhaustiveAccepts D p V π then verifierInstance D π else a₀) = a at hπ
+  split_ifs at hπ with hacc
+  · rw [← hπ]
+    simp only [exhaustiveAccepts, certLength, Bool.and_eq_true] at hacc
+    exact of_decide_eq_true hacc.1
+  · exact absurd hπ.symm hne
+
 /-- **Every nonempty `coNP` set with a decodable encoding has a proof system**: the exhaustive
 proof system of a verifier for its complement. -/
 theorem nonempty_of_mem_coNP (D : Decoder enc) (hL : L ∈ coNP enc) (hne : L.Nonempty) :

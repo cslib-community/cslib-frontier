@@ -33,6 +33,7 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
+import CslibFrontier.Foundations.Data.Rat.Approximation
 
 /-!
 # Computational Hardness and Inapproximability of Network Influence Maximization
@@ -2020,18 +2021,6 @@ theorem SharpThresholdInfluence_npComplete :
 
 /-! ### Algorithmic `n ^ (1 - ε)`-inapproximability corollaries (`P = NP`) -/
 
-private theorem exists_nat_rat_between_unit {a b : ℝ} (ha0 : 0 ≤ a) (hab : a < b) :
-    ∃ p q : ℕ, 0 < q ∧ a < (p : ℝ) / (q : ℝ) ∧ (p : ℝ) / (q : ℝ) < b := by
-  obtain ⟨r, hr1, hr2⟩ := exists_rat_btwn hab
-  rw [Rat.cast_def] at hr1 hr2
-  have hden_pos : 0 < r.den := Nat.pos_of_ne_zero r.den_nz
-  have hden_real : (0 : ℝ) < (r.den : ℝ) := by exact_mod_cast hden_pos
-  have hnum_nn : 0 ≤ r.num := by
-    by_contra! h
-    linarith [ha0, hr1, div_neg_of_neg_of_pos (Int.cast_lt_zero.2 h) hden_real]
-  have hcast : (r.num.toNat : ℝ) = (r.num : ℝ) := by exact_mod_cast Int.toNat_of_nonneg hnum_nn
-  exact ⟨r.num.toNat, r.den, hden_pos, hcast ▸ hr1, hcast ▸ hr2⟩
-
 /-- **Inapproximability within `n ^ (1 - ε)` for value-approximating algorithms**
 ([Kleinberg2007], Section 24.4, p. 623, and Exercise 24.3(b), p. 632; [KempeKleinbergTardos2003]):
 for every `ε > 0`, if a polynomial-time algorithm computes a rational estimate `V x` satisfying
@@ -2052,7 +2041,7 @@ theorem P_eq_NP_of_sharpThreshold_valueApprox {ε : ℝ} (hε : 0 < ε)
   have hε₂_pos : 0 < ε₂ := by rw [hε₂_def]; linarith
   have hε₂_lt1 : ε₂ < 1 := by rw [hε₂_def]; linarith
   obtain ⟨p, q, hq, hp_low, hp_high⟩ :=
-    exists_nat_rat_between_unit (a := 1 - ε₁) (b := 1 - ε₂) (by linarith)
+    exists_nat_div_nat_btwn (a := 1 - ε₁) (b := 1 - ε₂) (by linarith)
       (by rw [hε₂_def]; linarith)
   have hq_real : (0 : ℝ) < (q : ℝ) := by exact_mod_cast hq
   -- Decider: `0 ≤ (V x).num ∧ (x.target * (V x).den) ^ q ≤ ((V x).num.natAbs) ^ q * n ^ p`.

@@ -153,11 +153,12 @@ noncomputable def table : Loc k State → Op × Ref k State × Ref k State
   | .scan (.term q) => (.and, scanTerm q)
   | .scan (.acc q) => (.or, scanAt (.acc q) .prev .pos, scanAt (.term q) .same .always)
   | .glob (.sit j i) =>
-    (.and, Fin.cases (motive := fun _ => Ref k State) (gfF (.state (some (sitOf j).1)))
+    let (q, inSym, workSyms) := sitOf j
+    (.and, Fin.cases (motive := fun _ => Ref k State) (gfF (.state (some q)))
         (fun i' => .node false (.glob (.sit j i'.castSucc)) .same .always) i,
       Fin.cases (motive := fun _ => Ref k State)
-        (scanAt (.acc (.inRead (sitOf j).2.1)) .last .always)
-        (fun i' => scanAt (.acc (.read i' ((sitOf j).2.2 i'))) .last .always) i)
+        (scanAt (.acc (.inRead inSym)) .last .always)
+        (fun i' => scanAt (.acc (.read i' (workSyms i'))) .last .always) i)
   | .glob (.attr v j) =>
     (.or, Fin.cases (motive := fun _ => Ref k State) .fls
         (fun j' => .node false (.glob (.attr v j'.castSucc)) .same .always) j,
@@ -197,8 +198,9 @@ def initBit (T c : ℕ) : Loc k State → Bool
 /-- The gate at the position `l` of block `t`, in column `c`. -/
 noncomputable def gateAt (n T t c : ℕ) (l : Loc k State) : Op × List ℕ :=
   if t = 0 then (.const (initBit tm T c l), [])
-  else ((table tm l).1, argsOf (table tm l).1 ((table tm l).2.1.resolve n T t c)
-    ((table tm l).2.2.resolve n T t c))
+  else
+    let (op, r₁, r₂) := table tm l
+    (op, argsOf op (r₁.resolve n T t c) (r₂.resolve n T t c))
 
 /-- **The gate with number `g`** of the tableau of `tm` for `T` steps on inputs of length `n`:
 gates `0` and `1` are the constants `false` and `true`, and gate `2 + t * B + r` is the gate at

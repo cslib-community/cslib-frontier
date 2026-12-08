@@ -7,7 +7,7 @@ Authors: Matthew Doty
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Foundations.Control.Except
+import CslibFrontier.Tactic.DecideParse
 public import CslibFrontier.Languages.Electrical.NetlistCertificate
 public import CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate
 public import CslibFrontierTests.TIDA060021
@@ -60,8 +60,9 @@ response as "Normalized Gain (dB)". The statements below therefore cover each pl
   `‖H‖ ≤ 1`.
 * **Pass-band ripple below 1 dB on `[0, 1.04 MHz]`**, either as no peaking, `‖H‖` at most `1 dB`
   above the DC gain, or as flatness, `‖H‖` within `1 dB` of the DC gain on the whole interval. The
-  second reading cannot hold if the cutoff frequency is the half-power point, and it fails here;
-  the half-power point is bracketed instead.
+  second reading cannot hold if the cutoff frequency is the `-3 dB` point, and it fails here.
+  For the cutoff, the `_cutoff` theorems give two checked inequalities instead: the gain is at
+  least the `-3 dB` level up to one frequency and at most it from a slightly higher one.
 
 ## What is certified
 
@@ -71,12 +72,17 @@ response as "Normalized Gain (dB)". The statements below therefore cover each pl
 | at most `+1 dB` on `[0, 1.04 MHz]` (`_passband_le`) | holds | holds |
 | within `1 dB` of DC (`_flat`) | on `[0, 720 kHz]` | on `[0, 590 kHz]` |
 | below DC at `f₁ ≈ 1.03997 MHz` (`_droop`) | at least `2.3 dB` | at least `2.9 dB` |
-| half-power point (`_cutoff`) | in `[1.16, 1.17] MHz` | in `[1.05, 1.06] MHz` |
+| `-3 dB` re DC: above to, below from (`_cutoff`) | `1.16`, `1.17` MHz | `1.05`, `1.06` MHz |
 | attenuation on `[4.53 MHz, ∞)` re DC (`_stopband`) | at least `39.33 dB` | at least `39.46 dB` |
 | `40 dB` re DC fails at `f₀ ≈ 4.530010 MHz` (`_stopband_violation`) | yes | yes |
 | `40 dB` re DC holds from (`_stopband_40`) | `4.62 MHz` | `4.61 MHz` |
 | `‖H‖ ≤ 500 / 999` on `[4.53 MHz, ∞)` (`_stopband_nominal`) | holds | fails at `f₀` |
 | `‖H‖ ≤ 1` on `[4.53 MHz, ∞)` | holds | holds |
+
+The `-3 dB` level is the amplitude ratio `10 ^ (-3 / 20) ≈ 0.70795`, slightly above the
+half-power ratio `1 / sqrt 2 ≈ 0.70711` (`-3.0103 dB`). The `_cutoff` theorems are the two bounds
+against `10 ^ (-3 / 20)` times the DC gain, one on each side of the bracket; they name no
+crossing frequency.
 
 The frequencies `f₁ = 6534320 / (2π) Hz` and `f₀ = 28462896 / (2π) Hz` are exact witness points:
 `RatLTI.pointOk` accepts them, so the squared gain there is an exact rational number. In floating
@@ -89,6 +95,10 @@ the characteristic polynomial of degree 10, both with rational coefficients, fro
 check of #8974), exponential stability with its realization (`_guarantee`), and gain bounds on 36
 bands covering `[0, ∞)` (`_gain_bands`), with the band edges of the stage certificates plus the
 edges named above.
+
+The step band of `boardText` (overshoot and settling) is in
+`CslibFrontierTests.TIDA060021BoardStep`, which uses the public `boardLTI` and
+`board_realization` of this file.
 
 The bands are checked in rad/s on rational bands slightly wider than the hertz bands
 (`GainBand.toFreqBand`), and stated in hertz.
@@ -116,66 +126,7 @@ namespace CslibFrontierTests.TIDA060021Board
 open Set Matrix Real Polynomial Cslib.LinearAlgebra Cslib.Electrical Cslib.Electrical.Text
 open CslibFrontierTests.TIDA060021
 
-/-! ### Sections of a band list and decibel levels -/
-
-/-- Whether a list of gain bands covers `[a, e]`: the first starts at `a`, each next one starts
-where the previous one ends, and the last one ends at `e`. -/
-def coversTo (a e : ℚ) : List GainBand → Bool
-  | [] => false
-  | b :: bs => decide (b.flo = a) && match b.fhi with
-    | none => false
-    | some h => decide (h = e) || coversTo h e bs
-
-/-- **Covering bands of an interval**: every `f ∈ [a, e]` lies in a band of a list that covers
-`[a, e]`. -/
-theorem exists_mem_of_coversTo {a e : ℚ} {T : List GainBand} (h : coversTo a e T = true)
-    {f : ℝ} (ha : (a : ℝ) ≤ f) (he : f ≤ e) : ∃ b ∈ T, b.Mem f := by
-  induction T generalizing a with
-  | nil => simp [coversTo] at h
-  | cons b bs ih =>
-    simp only [coversTo, Bool.and_eq_true, decide_eq_true_eq] at h
-    obtain ⟨rfl, h⟩ := h
-    cases hb : b.fhi with
-    | none => rw [hb] at h; simp at h
-    | some w =>
-      rw [hb] at h
-      by_cases hw : f ≤ w
-      · exact ⟨b, by simp, ha, by simp [hb, hw]⟩
-      · simp only [Bool.or_eq_true, decide_eq_true_eq] at h
-        rcases h with rfl | h
-        · exact absurd he hw
-        · obtain ⟨c, hc, hcf⟩ := ih h (le_of_lt (not_le.1 hw))
-          exact ⟨c, by simp [hc], hcf⟩
-
-private theorem sq_ten_rpow (L : ℝ) : ((10 : ℝ) ^ (L / 20)) ^ 2 = (10 : ℝ) ^ (L / 10) := by
-  rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num)]
-  congr 1
-  push_cast
-  ring
-
-/-- An upper decibel level from a squared bound: if `y² ≤ s` and `s / g₀² ≤ 10 ^ (L / 10)`
-(`dbLe`), then `y ≤ 10 ^ (L / 20) g₀`. -/
-theorem le_db_of_sq_le {y : ℝ} {s g₀ L : ℚ} (hy : 0 ≤ y) (hs : y ^ 2 ≤ s) (hg : 0 < g₀)
-    (h : dbLe (s / g₀ ^ 2) L = true) : y ≤ (10 : ℝ) ^ ((L : ℝ) / 20) * g₀ := by
-  have h2 := (dbLe_eq_true_iff.1 h).2
-  have hg' : (0 : ℝ) < g₀ := by exact_mod_cast hg
-  push_cast at h2
-  rw [div_le_iff₀ (by positivity)] at h2
-  refine (pow_le_pow_iff_left₀ hy (by positivity) two_ne_zero).1 ?_
-  rw [mul_pow, sq_ten_rpow]
-  linarith
-
-/-- A lower decibel level from a squared bound: if `s ≤ y²` and `10 ^ (L / 10) ≤ s / g₀²`
-(`dbGe`), then `10 ^ (L / 20) g₀ ≤ y`. -/
-theorem db_le_of_le_sq {y : ℝ} {s g₀ L : ℚ} (hy : 0 ≤ y) (hs : (s : ℝ) ≤ y ^ 2) (hg : 0 < g₀)
-    (h : dbGe (s / g₀ ^ 2) L = true) : (10 : ℝ) ^ ((L : ℝ) / 20) * g₀ ≤ y := by
-  have h2 := (dbGe_eq_true_iff.1 h).2
-  have hg' : (0 : ℝ) < g₀ := by exact_mod_cast hg
-  push_cast at h2
-  rw [le_div_iff₀ (by positivity)] at h2
-  refine (pow_le_pow_iff_left₀ (by positivity) hy two_ne_zero).1 ?_
-  rw [mul_pow, sq_ten_rpow]
-  linarith
+/-! ### Decibel levels on sections of a band list -/
 
 variable {n m : ℕ} {G : RatLTI n m 1} {j : Fin m} {T : List GainBand}
 
@@ -191,27 +142,22 @@ public theorem norm_le_of_cover {c : ℚ} (hT : ∀ b ∈ T, b.check G j = true)
 is at most `10 ^ (L / 20) g₀`. -/
 public theorem norm_le_db_of_cover {g₀ L : ℚ} (hT : ∀ b ∈ T, b.check G j = true)
     (hc : ∀ b ∈ T, dbLe (b.hi ^ 2 / g₀ ^ 2) L = true) (hg : 0 < g₀) {f : ℝ}
-    (hf : ∃ b ∈ T, b.Mem f) : ‖hzGain G.toSystem j f‖ ≤ (10 : ℝ) ^ ((L : ℝ) / 20) * g₀ := by
-  obtain ⟨b, hb, hm⟩ := hf
-  have h := (GainBand.bounds_of_check (hT b hb) hm).2
-  refine le_db_of_sq_le (norm_nonneg _) ?_ hg (hc b hb)
-  push_cast
-  exact pow_le_pow_left₀ (norm_nonneg _) h 2
+    (hf : ∃ b ∈ T, b.Mem f) : ‖hzGain G.toSystem j f‖ ≤ (10 : ℝ) ^ ((L : ℝ) / 20) * g₀ :=
+  le_db_of_bands (y := fun f => ‖hzGain G.toSystem j f‖) (fun _ => norm_nonneg _)
+    (fun b hb _ hm => (GainBand.bounds_of_check (hT b hb) hm).2) hc hg hf
 
 /-- If every checked band of a section has `10 ^ (L / 10) ≤ lo² / g₀²`, the gain on the section
 is at least `10 ^ (L / 20) g₀`. -/
 theorem db_le_norm_of_cover {g₀ L : ℚ} (hT : ∀ b ∈ T, b.check G j = true)
     (hc : ∀ b ∈ T, dbGe (b.lo ^ 2 / g₀ ^ 2) L = true) (hg : 0 < g₀) {f : ℝ}
-    (hf : ∃ b ∈ T, b.Mem f) : (10 : ℝ) ^ ((L : ℝ) / 20) * g₀ ≤ ‖hzGain G.toSystem j f‖ := by
-  obtain ⟨b, hb, hm⟩ := hf
-  have hck := hT b hb
-  have h := (GainBand.bounds_of_check hck hm).1
-  have hlo : (0 : ℝ) ≤ b.lo := by
-    simp only [GainBand.check, Bool.and_eq_true, decide_eq_true_eq] at hck
-    exact_mod_cast hck.1.1.1.2
-  refine db_le_of_le_sq (norm_nonneg _) ?_ hg (hc b hb)
-  push_cast
-  exact pow_le_pow_left₀ hlo h 2
+    (hf : ∃ b ∈ T, b.Mem f) : (10 : ℝ) ^ ((L : ℝ) / 20) * g₀ ≤ ‖hzGain G.toSystem j f‖ :=
+  db_le_of_bands (y := fun f => ‖hzGain G.toSystem j f‖) (fun _ => norm_nonneg _)
+    (fun b hb _ hm => (GainBand.bounds_of_check (hT b hb) hm).1)
+    (fun b hb => by
+      have hck := hT b hb
+      simp only [GainBand.check, Bool.and_eq_true, decide_eq_true_eq] at hck
+      exact hck.1.1.1.2)
+    hc hg hf
 
 /-- At a rational frequency `ω` (rad/s) accepted by `RatLTI.pointOk`, the squared gain at
 `f = ω / (2π)` Hz is the exact rational `sqGainAt`. -/
@@ -344,11 +290,11 @@ public abbrev boardParsed : ParsedNetlist where
     "EXB".toList, "RXB".toList, "CXB".toList, "EB".toList, "ROB".toList, "LOB".toList,
     "RLB".toList, "R9".toList, "RLOAD".toList]
 /-- **The reading of `boardText`.** -/
-theorem boardText_parse : parse boardText = .ok boardParsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem boardText_parse : parse boardText = .ok boardParsed := by
+  decide_parse
 
 /-- The certificate of `boardText`. -/
-def boardCert : NetlistCert where
+@[expose] public def boardCert : NetlistCert where
   dec := {
     k := 10
     r := 43
@@ -760,7 +706,7 @@ theorem board_guarantee : boardCert.Guarantee boardParsed :=
   guarantee_of_checkText_of_parse boardText_parse boardText_check
 
 /-- The checked realization of `boardText` as a rational model. -/
-def boardLTI : RatLTI 10 1 1 where
+@[expose] public def boardLTI : RatLTI 10 1 1 where
   A := boardCert.dec.A
   B := [[0], [0], [0], [0], [0], [0], [(50000000000/6237 : ℚ)], [0], [0], [0]]
   C := [[0, 0, 0, (38924968750/4473350843 : ℚ), 0, (1722343750/4473350843 : ℚ), 0,
@@ -779,7 +725,7 @@ theorem board_rows :
   decide +kernel
 
 /-- **The checked realization of `boardText` is the rational model `boardLTI`.** -/
-theorem board_realization :
+public theorem board_realization :
     boardParsed.netlist.sparseRealization boardCert.dec boardCert.real
       boardParsed.probes = boardLTI.toSystem := by
   simp only [Netlist.sparseRealization, RatLTI.toSystem,
@@ -921,8 +867,8 @@ theorem board_dcGain :
   simp only [hzGain, mul_zero, Complex.ofReal_zero, zero_mul]
   change LTISystem.transferFunction (n := Fin 10) (m := Fin 1) (p := Fin 1)
     boardLTI.toSystem 0 0 0 = _
-  rw [boardLTI.transferFunction_zero_eq board_dc_check.1, board_dc_check.2]
-  norm_num [Mathlib.Tactic.Matrix.ofLists_apply, Mathlib.Tactic.Matrix.ofList_apply]
+  rw [boardLTI.transferFunction_zero_eq_of_dcGain_eq board_dc_check.1 board_dc_check.2]
+  norm_num
 
 /-- The DC gain as a rational number. -/
 theorem boardGain_zero : boardGain 0 = ((3136718746876250000661500/70386309429300261843147 : ℚ) :
@@ -931,7 +877,7 @@ theorem boardGain_zero : boardGain 0 = ((3136718746876250000661500/7038630942930
   norm_num
 
 /-- The bands of `boardBands` cover `[0, ∞)`, and its sections cover the passband
-`[0, 1.04 MHz]`, the flat part `[0, 720 kHz]`, the half-power bracket and the stopband
+`[0, 1.04 MHz]`, the flat part `[0, 720 kHz]`, the `-3 dB` bracket and the stopband
 `[4.53 MHz, ∞)`. -/
 theorem boardBands_cover :
     coversFrom 0 boardBands = true ∧ coversTo 0 1040000 (boardBands.take 11) = true ∧
@@ -1017,9 +963,9 @@ theorem board_droop :
   simpa only [Rat.cast_ofNat] using
     norm_le_db_of_pointOk board_droop_check.1 (by norm_num) board_droop_check.2
 
-/-- **The half-power frequency lies in `[1160, 1170] kHz`** (`50 Ω` generator, `50 Ω` load): the
-gain is at
-least `-3 dB` relative to DC up to `1160 kHz` and at most `-3 dB` from `1170 kHz` on. -/
+/-- **The `-3 dB` bracket `[1160, 1170] kHz`** (`50 Ω` generator, `50 Ω` load): the gain is at
+least `10 ^ (-3 / 20)` times the DC gain up to `1160 kHz` and at most that from `1170 kHz` on.
+The level `10 ^ (-3 / 20)` is slightly above the half-power ratio `1 / sqrt 2`. -/
 theorem board_cutoff :
     (∀ f : ℝ, 0 ≤ f → f ≤ 1160000 →
       (10 : ℝ) ^ (((-3 : ℚ) : ℝ) / 20) * boardGain 0 ≤ boardGain f) ∧
@@ -1175,8 +1121,8 @@ public abbrev idealParsed : ParsedNetlist where
     "RXB".toList, "CXB".toList, "EB".toList, "ROB".toList, "LOB".toList, "RLB".toList,
     "R9".toList, "RLOAD".toList]
 /-- **The reading of `idealText`.** -/
-theorem idealText_parse : parse idealText = .ok idealParsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem idealText_parse : parse idealText = .ok idealParsed := by
+  decide_parse
 
 /-- The certificate of `idealText`. -/
 def idealCert : NetlistCert where
@@ -1751,8 +1697,8 @@ theorem ideal_dcGain :
   simp only [hzGain, mul_zero, Complex.ofReal_zero, zero_mul]
   change LTISystem.transferFunction (n := Fin 10) (m := Fin 1) (p := Fin 1)
     idealLTI.toSystem 0 0 0 = _
-  rw [idealLTI.transferFunction_zero_eq ideal_dc_check.1, ideal_dc_check.2]
-  norm_num [Mathlib.Tactic.Matrix.ofLists_apply, Mathlib.Tactic.Matrix.ofList_apply]
+  rw [idealLTI.transferFunction_zero_eq_of_dcGain_eq ideal_dc_check.1 ideal_dc_check.2]
+  norm_num
 
 /-- The DC gain as a rational number. -/
 theorem idealGain_zero : idealGain 0 = ((3136718746876250000661500/62768880008968458271647 : ℚ) :
@@ -1761,7 +1707,7 @@ theorem idealGain_zero : idealGain 0 = ((3136718746876250000661500/6276888000896
   norm_num
 
 /-- The bands of `idealBands` cover `[0, ∞)`, and its sections cover the passband
-`[0, 1.04 MHz]`, the flat part `[0, 590 kHz]`, the half-power bracket and the stopband
+`[0, 1.04 MHz]`, the flat part `[0, 590 kHz]`, the `-3 dB` bracket and the stopband
 `[4.53 MHz, ∞)`. -/
 theorem idealBands_cover :
     coversFrom 0 idealBands = true ∧ coversTo 0 1040000 (idealBands.take 11) = true ∧
@@ -1848,9 +1794,9 @@ theorem ideal_droop :
   simpa only [Rat.cast_ofNat] using
     norm_le_db_of_pointOk ideal_droop_check.1 (by norm_num) ideal_droop_check.2
 
-/-- **The half-power frequency lies in `[1050, 1060] kHz`** (ideal source at J4, `50 Ω` load): the
-gain is at
-least `-3 dB` relative to DC up to `1050 kHz` and at most `-3 dB` from `1060 kHz` on. -/
+/-- **The `-3 dB` bracket `[1050, 1060] kHz`** (ideal source at J4, `50 Ω` load): the gain is at
+least `10 ^ (-3 / 20)` times the DC gain up to `1050 kHz` and at most that from `1060 kHz` on.
+The level `10 ^ (-3 / 20)` is slightly above the half-power ratio `1 / sqrt 2`. -/
 theorem ideal_cutoff :
     (∀ f : ℝ, 0 ≤ f → f ≤ 1050000 →
       (10 : ℝ) ^ (((-3 : ℚ) : ℝ) / 20) * idealGain 0 ≤ idealGain f) ∧

@@ -102,7 +102,7 @@ theorem StateGood.encoded_le {F : CSP Table ℕ} {D : ℕ} {state : State}
         omega
       _ = state.frames.length * (2 * frameBudget F + 1) := by simp
       _ ≤ _ := Nat.mul_le_mul_right _ (by omega)
-  have hs : (encOption (encOption (encList encBool)) state.status).length ≤
+  have hs : (encSilentOption (encSilentOption (encList encBool)) state.status).length ≤
       6 * F.vars.length + 2 := by
     cases he : state.status with
     | none => simp
@@ -114,7 +114,7 @@ theorem StateGood.encoded_le {F : CSP Table ℕ} {D : ℕ} {state : State}
             bits = buffer g ∧ ValidLabeling Table.sem g ∧ (defects g).card + 2 = D := by
           simpa only [StatusGood, he] using h.result
         obtain ⟨g, rfl, _, _⟩ := hg
-        simp only [encOption_some, List.length_cons]
+        simp only [encSilentOption_some, List.length_cons]
         have hl : (encList encBool (buffer g)).length =
             3 * (incidenceList state.current.body).length := by
           simp [buffer, length_encList, encBool_apply, List.map_map, Function.comp_def,

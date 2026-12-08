@@ -56,6 +56,8 @@ challenge this gives the book's Definition 19.5 (`SpecialHVZK.conversation_eq`).
   honest prover.
 * `SigmaProtocol.SpecialHVZK.conversation_eq`: a simulated conversation with a uniform
   challenge has the law of an honest one.
+* `SigmaProtocol.SpecialHVZK.transcript_eq_of_rel`: witnesses for the same statement induce
+  identical transcripts at every fixed challenge.
 * `SigmaProtocol.SpecialSoundness.exists_witness`: two accepting conversations with a common
   commitment and distinct challenges certify that the statement has a witness.
 
@@ -210,6 +212,14 @@ theorem SpecialHVZK.conversation_eq [Fintype C] [Nonempty C] {simulate : Y → C
       return (tz.1, c, tz.2) := by
   rw [conversation_eq_bind_transcript]
   simp only [h.transcript_eq x y hxy]
+
+/-- Every special honest-verifier zero-knowledge Sigma protocol is fixed-challenge witness
+indistinguishable: any two witnesses for the same statement induce the same transcript
+distribution at every challenge. -/
+theorem SpecialHVZK.transcript_eq_of_rel {simulate : Y → C → PMF (T × Z)}
+    (h : P.SpecialHVZK R simulate) {x x' : X} {y : Y} (hx : R x y) (hx' : R x' y) (c : C) :
+    P.transcript x y c = P.transcript x' y c :=
+  (h.transcript_eq x y hx c).symm.trans (h.transcript_eq x' y hx' c)
 
 end SigmaProtocol
 

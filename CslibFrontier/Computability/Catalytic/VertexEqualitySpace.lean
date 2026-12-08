@@ -459,7 +459,7 @@ theorem nestedVertexEq_inSpace {value : α → κ → ℕ} {height : α → κ �
     {Valid : α → κ → Prop} {k₀ : α → κ}
     (hn : ComputableInSpace n encA encNat S) (hnS : ∀ a, n a ≤ S a)
     (hk₀ : ComputableInSpace k₀ encA encK S)
-    (hleaf : ComputableInSpace leaf (encProd encK encA) (encOption encNat)
+    (hleaf : ComputableInSpace leaf (encProd encK encA) (encSilentOption encNat)
       fun q => (encK q.1).length + S q.2)
     (henter : ComputableInSpace enter (encProd (ExcursionRecursion.encEndpoint encK) encA) encK
       fun q => (ExcursionRecursion.encEndpoint encK q.1).length + S q.2)

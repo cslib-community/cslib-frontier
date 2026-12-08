@@ -298,9 +298,9 @@ example : 0 < ((completeRound exampleGraph).toGraph id).unsatVal := by
 example (g : Graph Bool) :
     ((2 : ℕ) - 1 : ℝ) / ConstraintGraph.Amplification.denominator 840
         (Nat.card Unit) (Nat.card ArithmeticLabel)
-        (1 - 9 / (400 * (257 : ℝ) ^ 16)) *
+        (1 - 3 / (10 * (257 : ℝ) ^ 8)) *
       min (ConstraintGraph.Amplification.retention (Nat.card ArithmeticLabel)
-        (1 - 9 / (400 * (257 : ℝ) ^ 16)) * (g.toGraph unitEval).unsatVal) (1 / (4 : ℕ) ^ 2) ≤
+        (1 - 3 / (10 * (257 : ℝ) ^ 8)) * (g.toGraph unitEval).unsatVal) (1 / (4 : ℕ) ^ 2) ≤
       ((completeRound g).toGraph id).unsatVal := by
   have h := g.le_unsatVal_amplify unitEval false RotationMap.arithmeticExpander
     RotationMap.arithmeticExpanderRotate RotationMap.arithmeticExpanderRotate_eq 4 2

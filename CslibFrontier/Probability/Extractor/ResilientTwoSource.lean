@@ -9,12 +9,10 @@ module
 
 public import CslibFrontier.Probability.Extractor.TwoSource
 public import CslibFrontier.Probability.Resilience.NOBF
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 import CslibFrontier.Foundations.Data.BitString.Sign
 import CslibFrontier.Probability.Conditioning.Observation
 import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.SupportTsum

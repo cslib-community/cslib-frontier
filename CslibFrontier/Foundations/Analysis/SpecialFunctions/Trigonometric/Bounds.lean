@@ -12,6 +12,7 @@ public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 import Mathlib.Analysis.Complex.Trigonometric
 import Mathlib.Analysis.Convex.Deriv
 import Mathlib.Analysis.Convex.SpecificFunctions.Deriv
+import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv
 
 /-!
@@ -30,6 +31,7 @@ tangent-line bound of the concave function `cos` on `[-π/2, π/2]`.
 * `Real.cos_bound_ten`, `Real.sin_bound_ten`: degree-ten Taylor bounds for `cos` and `sin` on
   `[-1, 1]`.
 * `Real.cos_le_cos_sub_sin_mul`: on `[-π/2, π/2]`, `cos` lies below its tangent lines.
+* `Complex.norm_exp_ofReal_mul_I_sub_le`: `t ↦ e^{it}` is `1`-Lipschitz.
 -/
 
 public section
@@ -116,3 +118,19 @@ theorem cos_le_cos_sub_sin_mul {x x₀ : ℝ} (hx : x ∈ Icc (-(π / 2)) (π / 
     linarith
 
 end Real
+
+namespace Complex
+
+/-- **`t ↦ e^{it}` is `1`-Lipschitz**: `‖e^{ix} - e^{iy}‖ ≤ |x - y|`, from Mathlib's
+`Real.norm_exp_I_mul_ofReal_sub_one_le`. -/
+theorem norm_exp_ofReal_mul_I_sub_le (x y : ℝ) :
+    ‖exp (x * I) - exp (y * I)‖ ≤ |x - y| := by
+  have e : exp (x * I) - exp (y * I) = exp (y * I) * (exp (I * ((x - y : ℝ) : ℂ)) - 1) := by
+    rw [mul_sub, mul_one, ← exp_add]
+    congr 2
+    push_cast
+    ring
+  rw [e, norm_mul, norm_exp_ofReal_mul_I, one_mul, ← Real.norm_eq_abs]
+  exact Real.norm_exp_I_mul_ofReal_sub_one_le
+
+end Complex

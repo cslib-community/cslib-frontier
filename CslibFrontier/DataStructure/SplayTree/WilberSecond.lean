@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.SplayTree.WilberFirst
+import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # Arboral Satisfaction, Independent Rectangles, and Wilber's Second Lower Bound
@@ -314,22 +315,13 @@ private theorem Rect.InInterior.ne_of_corner {R : Rect α β} {p c : α × β} (
 private theorem Rect.hasCornerInInterior_iff {R₁ R₂ : Rect α β} :
     R₁.HasCornerInInterior R₂ ↔ ∃ p q, (p = R₁.bot ∨ p = R₁.top) ∧ (q = R₁.bot ∨ q = R₁.top) ∧
       R₂.InInterior (p.1, q.2) := by
-  simp only [Rect.HasCornerInInterior, Rect.xLo, Rect.xHi, Rect.tLo, Rect.tHi]
+  simp only [Rect.HasCornerInInterior, Rect.xLo, Rect.xHi, Rect.tLo, Rect.tHi, exists_and_left,
+    or_and_right, exists_or, exists_eq_left]
   rcases le_total R₁.bot.1 R₁.top.1 with h | h
-  · rw [min_eq_left h, max_eq_right h]
-    constructor
-    · rintro (h | h | h | h)
-      exacts [⟨R₁.bot, R₁.bot, .inl rfl, .inl rfl, h⟩, ⟨R₁.bot, R₁.top, .inl rfl, .inr rfl, h⟩,
-        ⟨R₁.top, R₁.bot, .inr rfl, .inl rfl, h⟩, ⟨R₁.top, R₁.top, .inr rfl, .inr rfl, h⟩]
-    · rintro ⟨p, q, rfl | rfl, rfl | rfl, h⟩
-      exacts [.inl h, .inr (.inl h), .inr (.inr (.inl h)), .inr (.inr (.inr h))]
-  · rw [min_eq_right h, max_eq_left h]
-    constructor
-    · rintro (h | h | h | h)
-      exacts [⟨R₁.top, R₁.bot, .inr rfl, .inl rfl, h⟩, ⟨R₁.top, R₁.top, .inr rfl, .inr rfl, h⟩,
-        ⟨R₁.bot, R₁.bot, .inl rfl, .inl rfl, h⟩, ⟨R₁.bot, R₁.top, .inl rfl, .inr rfl, h⟩]
-    · rintro ⟨p, q, rfl | rfl, rfl | rfl, h⟩
-      exacts [.inr (.inr (.inl h)), .inr (.inr (.inr h)), .inl h, .inr (.inl h)]
+  · simp only [min_eq_left h, max_eq_right h]
+    tauto
+  · simp only [min_eq_right h, max_eq_left h]
+    tauto
 
 private theorem Rect.not_inInterior_of_unsat {R : Rect α β} {X : Finset (α × β)}
     (hunsat : R.UnsatisfiedIn X) {p : α × β} (hp : p ∈ X) : ¬ R.InInterior p := by
@@ -702,36 +694,21 @@ private theorem card_upLeft_hit_le {X : Finset (α × β)} {I : Finset (Rect α 
     let QL := (S.image Rect.top).filter fun q => q.1 < r.1 ∧ r.2 < q.2
     S.card ≤ QR.card + QL.card + 6 := by
   intro S QR QL
+  let I' : Finset (Rect αᵒᵈ β) := I
   let r' : αᵒᵈ × β := r
-  let S' : Finset (Rect αᵒᵈ β) :=
-    (I : Finset (Rect αᵒᵈ β)).filter fun R => R.Contains r' ∧ R.bot.1 < R.top.1
-  let PL' : Finset (αᵒᵈ × β) := (S'.image Rect.bot).filter fun p => p.1 < r'.1 ∧ p.2 < r'.2
-  let PR' : Finset (αᵒᵈ × β) := (S'.image Rect.top).filter fun q => r'.1 < q.1 ∧ r'.2 < q.2
-  have hdual : S'.card ≤ PL'.card + PR'.card + 6 := card_upRight_hit_le (α := αᵒᵈ) hI.dualX hr
-  have hS_mem : ∀ R : Rect α β, (R : Rect αᵒᵈ β) ∈ S' ↔ R ∈ S := fun R =>
-    ⟨fun h => let ⟨h1, h2, h3⟩ := Finset.mem_filter.mp h
-      Finset.mem_filter.mpr ⟨h1, (Rect.contains_dualX (α := α) R r).mp h2, h3⟩,
-     fun h => let ⟨h1, h2, h3⟩ := Finset.mem_filter.mp h
-      Finset.mem_filter.mpr ⟨h1, (Rect.contains_dualX (α := α) R r).mpr h2, h3⟩⟩
-  have hSc : S'.card = S.card := Finset.card_nbij (fun R : Rect αᵒᵈ β => (R : Rect α β))
-    (fun R h => (hS_mem R).mp h) (fun _ _ _ _ h => h) (fun R h => ⟨R, (hS_mem R).mpr h, rfl⟩)
-  have hproj : ∀ (f : Rect α β → α × β) (f' : Rect αᵒᵈ β → αᵒᵈ × β)
-      (_ : ∀ R : Rect α β, (f' R : α × β) = f R) (P : α × β → Prop) (P' : αᵒᵈ × β → Prop)
-      [DecidablePred P] [DecidablePred P'] (_ : ∀ p : α × β, P' p ↔ P p),
-      ((S'.image f').filter P').card = ((S.image f).filter P).card :=
-    fun f f' hf P P' _ _ hP => Finset.card_nbij (fun p : αᵒᵈ × β => (p : α × β))
-      (fun p h => by
-        obtain ⟨hp, h1⟩ := Finset.mem_filter.mp h; obtain ⟨R, hRS, rfl⟩ := Finset.mem_image.mp hp
-        exact Finset.mem_filter.mpr
-          ⟨(hf R).symm ▸ Finset.mem_image_of_mem f ((hS_mem R).mp hRS), (hP _).mp h1⟩)
-      (fun _ _ _ _ h => h)
-      (fun p h => by
-        obtain ⟨hp, h1⟩ := Finset.mem_filter.mp h; obtain ⟨R, hRS, rfl⟩ := Finset.mem_image.mp hp
-        exact ⟨f' R, Finset.mem_filter.mpr
-          ⟨Finset.mem_image_of_mem f' ((hS_mem R).mpr hRS), (hP _).mpr ((hf R).symm ▸ h1)⟩, hf R⟩)
-  have hQR : PL'.card = QR.card := hproj Rect.bot Rect.bot (fun _ => rfl) _ _ fun _ => Iff.rfl
-  have hQL : PR'.card = QL.card := hproj Rect.top Rect.top (fun _ => rfl) _ _ fun _ => Iff.rfl
-  omega
+  let S' : Finset (Rect αᵒᵈ β) := S
+  let QR' : Finset (αᵒᵈ × β) := QR
+  let QL' : Finset (αᵒᵈ × β) := QL
+  have hdual := card_upRight_hit_le (α := αᵒᵈ) (I := I') (r := r') hI.dualX hr
+  dsimp only at hdual
+  have hS : (I'.filter fun R => R.Contains r' ∧ R.bot.1 < R.top.1) = S' :=
+    @Finset.filter_congr _ _ _ _ _ _ fun R _ => and_congr (Rect.contains_dualX (α := α) R r) Iff.rfl
+  rw [hS] at hdual
+  have hQR : ((S'.image Rect.bot).filter fun p => p.1 < r'.1 ∧ p.2 < r'.2) = QR' :=
+    Finset.filter_congr_decidable _ _ _
+  have hQL : ((S'.image Rect.top).filter fun q => r'.1 < q.1 ∧ r'.2 < q.2) = QL' :=
+    Finset.filter_congr_decidable _ _ _
+  rwa [hQR, hQL] at hdual
 
 private theorem not_xLo_split_inInterior {X : Finset (α × β)} {I : Finset (Rect α β)}
     (hI : IndependentRects X I) {R₀ R₁ : Rect α β} (h0 : R₀ ∈ I) (h1 : R₁ ∈ I)
@@ -971,6 +948,14 @@ theorem card_independentRects_le {X E : Finset (α × β)} (hsub : X ⊆ E)
         rcases this with h | h
         exacts [hx (by simp [h]), ht (by simp [h])]
     -- Count: `I'.card = (I \ S).card + N.card`, and splitting loses at most `12` rectangles.
+    have hS_le : S.card ≤ PL.card + PR.card + QR.card + QL.card + 12 := by
+      have hS_sub : S ⊆ S_ur ∪ S_ul := fun R hRS => by
+        obtain ⟨hRI, hRr⟩ := Finset.mem_filter.mp hRS
+        rcases lt_or_gt_of_ne (hI.1 R hRI).1.1 with h | h <;>
+          simp [S_ur, S_ul, hRI, hRr, h]
+      have h1 : S_ur.card ≤ PL.card + PR.card + 6 := card_upRight_hit_le hI hrX
+      have h2 : S_ul.card ≤ QR.card + QL.card + 6 := card_upLeft_hit_le hI hrX
+      finset_card
     have hdisj_old : Disjoint (I \ S) N := Finset.disjoint_left.mpr fun R hOld hNew => by
       obtain ⟨R₀, h0, hr0, hR'⟩ := hN R hNew
       exact (hold R hOld).2 (split_rect hI h0 hrX hr0 hR').1
@@ -991,20 +976,9 @@ theorem card_independentRects_le {X E : Finset (α × β)} (hsub : X ⊆ E)
         Finset.card_image_of_injective _ fun _ _ h => congrArg Rect.bot h,
         Finset.card_image_of_injective _ fun _ _ h => congrArg Rect.top h,
         Finset.card_union_of_disjoint hdPL, Finset.card_union_of_disjoint hdPR]
-    have hS_sub : S ⊆ S_ur ∪ S_ul := by
-      intro R hRS
-      obtain ⟨hRI, hRr⟩ := Finset.mem_filter.mp hRS
-      rcases lt_or_gt_of_ne (hI.1 R hRI).1.1 with hlt | hgt
-      · exact Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨hRI, hRr, hlt⟩)
-      · exact Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨hRI, hRr, hgt⟩)
-    have h1 : S_ur.card ≤ PL.card + PR.card + 6 := card_upRight_hit_le hI hrX
-    have h2 : S_ul.card ≤ QR.card + QL.card + 6 := card_upLeft_hit_le hI hrX
-    have h3 := (Finset.card_le_card hS_sub).trans (Finset.card_union_le S_ur S_ul)
-    have h4 : (I \ S).card + S.card = I.card :=
-      Finset.card_sdiff_add_card_eq_card (Finset.filter_subset _ I)
-    have h5 : I'.card = (I \ S).card + N.card := Finset.card_union_of_disjoint hdisj_old
-    have := ih (Finset.insert_subset hrE hsub) hI' hn'
-    omega
+    have hSI : S ⊆ I := Finset.filter_subset _ I
+    have hI'_le : ((I \ S) ∪ N).card ≤ 12 * n := ih (Finset.insert_subset hrE hsub) hI' hn'
+    finset_card
 
 end IndependentRectangles
 
@@ -1552,6 +1526,16 @@ private theorem funnelRectWitness_xLo_lt {xs : List α} {jB : Fin xs.length}
   · exact hqt1.ne' (congrArg Prod.snd h)
   · exact hqt2.ne (congrArg Prod.snd h)
 
+/-- Combined chimney and no-repeat-bottom exclusion for a `FunnelRectWitness`. -/
+private theorem FunnelRectWitness.not_between_or_bot {xs : List α} {j : Fin xs.length}
+    {R : Rect α (Fin xs.length)} (w : FunnelRectWitness xs j R)
+    {t : ℕ} (ht1 : R.bot.2.val < t) (ht2 : t < j.val)
+    (hlo : R.xLo < xs[t]'(lt_trans ht2 j.isLt) ∨ xs[t]'(lt_trans ht2 j.isLt) = R.bot.1)
+    (hhi : xs[t]'(lt_trans ht2 j.isLt) < R.xHi ∨ xs[t]'(lt_trans ht2 j.isLt) = R.bot.1) : False :=
+  hlo.elim
+    (fun h1 => hhi.elim (fun h2 => w.hchimney t ht1 ht2 ⟨h1, h2⟩) (w.hno_bot_later t ht1 ht2))
+    (w.hno_bot_later t ht1 ht2)
+
 /-- Right-corner independence for `FunnelRectWitness`: neither `(A.xHi, A.tHi)` nor
 `(A.xHi, A.tLo)` lies in `B.InInterior`. -/
 private theorem funnelRectWitness_not_rightCorner_inInterior {xs : List α}
@@ -1560,77 +1544,69 @@ private theorem funnelRectWitness_not_rightCorner_inInterior {xs : List α}
     ¬ B.InInterior (A.xHi, A.tHi) ∧ ¬ B.InInterior (A.xHi, A.tLo) := by
   have hpt_not : ∀ p ∈ accessPoints xs, ¬ B.InInterior p :=
     fun _ hp => Rect.not_inInterior_of_unsat wB.hunsat hp
-  constructor
-  · -- Case A: `(A.xHi, A.tHi) ∈ B.InInterior`.
-    rintro ⟨hx1, hx2, ht1, ht2⟩
-    rcases lt_or_gt_of_ne wA.hvalid.1 with hltA | hgtA
-    · exact hpt_not A.top wA.hunsat.2.2.1
-        ((show (A.xHi, A.tHi) = A.top from Prod.ext (max_eq_right hltA.le) rfl) ▸
-          ⟨hx1, hx2, ht1, ht2⟩)
-    · have hAbot : A.bot.1 = A.xHi := (max_eq_left hgtA.le).symm
-      have hAtop : A.top.1 = A.xLo := (min_eq_right hgtA.le).symm
-      have hu1_lt_u2 : A.bot.2.val < B.bot.2.val :=
-        (funnelRectWitness_openX_not_t wB wA.hunsat.2.1 wA.hbot_eq (hAbot ▸ hx1) (hAbot ▸ hx2)).1
-          (lt_trans wA.hvalid.2 ht2)
-      have hAlo_lt : A.xLo < B.xLo := hAtop ▸ funnelRectWitness_xLo_lt wB wA.hunsat.2.2.1
-        wA.htop_eq (lt_trans (hAbot ▸ hgtA) hx2) ht1 ht2
-      rcases lt_or_gt_of_ne wB.hvalid.1 with hltB | hgtB
-      · have hBbot : B.bot.1 = B.xLo := (min_eq_left hltB.le).symm
-        exact wA.hchimney B.bot.2.val hu1_lt_u2 (lt_trans ht1 wA.hv_lt_j)
-          ⟨wB.hbot_eq.symm ▸ hBbot.symm ▸ hAlo_lt, wB.hbot_eq.symm ▸ hBbot.symm ▸ hx1⟩
-      · by_cases hj12 : jA.val < jB.val
-        · have hBbot : B.bot.1 = B.xHi := (max_eq_left hgtB.le).symm
-          obtain ⟨t', ht'1, ht'2, hxj_t', ht'_le⟩ := wA.hskip_right B.bot.2.val hu1_lt_u2 ht1
-            (wB.hbot_eq.symm ▸ hBbot.symm ▸ lt_trans wA.hxj_mid.2 hx2)
-          have ht'_le_Bhi : xs[t']'(lt_trans ht'2 jA.isLt) ≤ B.xHi := hBbot ▸ wB.hbot_eq ▸ ht'_le
-          have ht'_gt_Ahi : A.xHi < xs[t']'(lt_trans ht'2 jA.isLt) := lt_of_not_ge fun hle =>
-            (eq_or_lt_of_le hle).elim
-              (fun heq => wA.hno_bot_later t' (lt_trans hu1_lt_u2 ht'1) ht'2 (heq.trans hAbot.symm))
-              fun hlt => wA.hchimney t' (lt_trans hu1_lt_u2 ht'1) ht'2
-                ⟨lt_trans wA.hxj_mid.1 hxj_t', hlt⟩
-          rcases eq_or_lt_of_le ht'_le_Bhi with heq | hlt
-          · exact wB.hno_bot_later t' ht'1 (lt_trans ht'2 hj12) (heq.trans hBbot.symm)
-          · exact wB.hchimney t' ht'1 (lt_trans ht'2 hj12) ⟨lt_trans hx1 ht'_gt_Ahi, hlt⟩
-        · have hBtop : B.top.1 = B.xLo := (min_eq_right hgtB.le).symm
-          exact wA.hchimney B.top.2.val (lt_trans hu1_lt_u2 wB.hvalid.2)
-            (lt_of_lt_of_le wB.hv_lt_j (not_lt.mp hj12))
-            ⟨wB.htop_eq.symm ▸ hBtop.symm ▸ hAlo_lt, wB.htop_eq.symm ▸ hBtop.symm ▸ hx1⟩
-  · -- Case B: `(A.xHi, A.tLo) ∈ B.InInterior`.
-    rintro ⟨hx1, hx2, ht1, ht2⟩
-    rcases lt_or_gt_of_ne wA.hvalid.1 with hltA | hgtA
-    · have hAbot : A.bot.1 = A.xLo := (min_eq_left hltA.le).symm
-      have hAtop : A.top.1 = A.xHi := (max_eq_right hltA.le).symm
-      have hv2_lt_v1 : B.top.2.val < A.top.2.val :=
+  have hAlo_of : ∀ {p : α × Fin xs.length}, p ∈ accessPoints xs → xs[p.2] = p.1 →
+      p.1 = A.xLo → B.InInterior (A.xHi, p.2) → A.xLo < B.xLo :=
+    fun hpmem hpeq hpx ⟨_, hx2, ht1, ht2⟩ =>
+      hpx ▸ funnelRectWitness_xLo_lt wB hpmem hpeq
+        (hpx.symm ▸ lt_trans (lt_trans wA.hxj_mid.1 wA.hxj_mid.2) hx2) ht1 ht2
+  have hBlo_contra : ∀ {q : α × Fin xs.length}, xs[q.2] = q.1 → q.1 = B.xLo →
+      A.xLo < B.xLo → B.xLo < A.xHi → A.bot.2.val < q.2.val → q.2.val < jA.val → False :=
+    fun {q} hqeq hqx hAlo hx1 h1 h2 =>
+      wA.hchimney q.2.val h1 h2 ⟨hqeq.symm ▸ hqx.symm ▸ hAlo, hqeq.symm ▸ hqx.symm ▸ hx1⟩
+  rcases lt_or_gt_of_ne wA.hvalid.1 with hltA | hgtA
+  · have hAbot : A.bot.1 = A.xLo := (min_eq_left hltA.le).symm
+    have hAtop : A.top.1 = A.xHi := (max_eq_right hltA.le).symm
+    refine ⟨fun hin => hpt_not A.top wA.hunsat.2.2.1
+      ((show (A.xHi, A.tHi) = A.top from Prod.ext hAtop.symm rfl) ▸ hin), fun hin => ?_⟩
+    have hAlo_lt : A.xLo < B.xLo := hAlo_of wA.hunsat.2.1 wA.hbot_eq hAbot hin
+    obtain ⟨hx1, hx2, ht1, ht2⟩ := hin
+    rcases lt_or_gt_of_ne wB.hvalid.1 with hltB | hgtB
+    · have hBbot : B.bot.1 = B.xLo := (min_eq_left hltB.le).symm
+      obtain ⟨t', ht'1, ht'2, hAlo_le_t', ht'_lt_j2⟩ := wB.hskip_left A.bot.2.val ht1 ht2
+        (wA.hbot_eq.symm ▸ hAbot.symm ▸ lt_trans hAlo_lt wB.hxj_mid.1)
+      have hAlo_le_t'' : A.xLo ≤ xs[t']'(lt_trans ht'2 jB.isLt) := hAbot ▸ wA.hbot_eq ▸ hAlo_le_t'
+      have ht'_lt_Blo : xs[t']'(lt_trans ht'2 jB.isLt) < B.xLo := lt_of_not_ge fun hge =>
+        wB.not_between_or_bot (lt_trans ht1 ht'1) ht'2
+          (hge.lt_or_eq.imp_right (·.symm.trans hBbot.symm))
+          (.inl (lt_trans ht'_lt_j2 wB.hxj_mid.2))
+      by_cases hj2_lt : jB.val ≤ A.top.2.val
+      · exact wA.not_between_or_bot ht'1
+          (lt_of_lt_of_le (lt_of_lt_of_le ht'2 hj2_lt) wA.hv_lt_j.le)
+          (hAlo_le_t''.lt_or_eq.imp_right (·.symm.trans hAbot.symm))
+          (.inl (lt_trans ht'_lt_Blo hx1))
+      · exact wB.hchimney A.top.2.val (lt_trans ht1 wA.hvalid.2) (lt_of_not_ge hj2_lt)
+          ⟨wA.htop_eq.symm ▸ hAtop.symm ▸ hx1, wA.htop_eq.symm ▸ hAtop.symm ▸ hx2⟩
+    · have hv2_lt_v1 : B.top.2.val < A.top.2.val :=
         (funnelRectWitness_openX_not_t wB wA.hunsat.2.2.1 wA.htop_eq (hAtop ▸ hx1) (hAtop ▸ hx2)).2
           (lt_trans ht1 wA.hvalid.2)
-      have hAlo_lt : A.xLo < B.xLo := hAbot ▸ funnelRectWitness_xLo_lt wB wA.hunsat.2.1
-        wA.hbot_eq (lt_trans (hAtop ▸ hltA) hx2) ht1 ht2
-      rcases lt_or_gt_of_ne wB.hvalid.1 with hltB | hgtB
-      · have hBbot : B.bot.1 = B.xLo := (min_eq_left hltB.le).symm
-        obtain ⟨t', ht'1, ht'2, hAlo_le_t', ht'_lt_j2⟩ := wB.hskip_left A.bot.2.val ht1 ht2
-          (wA.hbot_eq.symm ▸ hAbot.symm ▸ lt_trans hAlo_lt wB.hxj_mid.1)
-        have hAlo_le_t'' : A.xLo ≤ xs[t']'(lt_trans ht'2 jB.isLt) := hAbot ▸ wA.hbot_eq ▸ hAlo_le_t'
-        have ht'_lt_Blo : xs[t']'(lt_trans ht'2 jB.isLt) < B.xLo := lt_of_not_ge fun hge =>
-          (eq_or_lt_of_le hge).elim
-            (fun heq => wB.hno_bot_later t' (lt_trans ht1 ht'1) ht'2 (heq.symm.trans hBbot.symm))
-            fun hgt => wB.hchimney t' (lt_trans ht1 ht'1) ht'2
-              ⟨hgt, lt_trans ht'_lt_j2 wB.hxj_mid.2⟩
-        by_cases hj2_lt : jB.val ≤ A.top.2.val
-        · rcases eq_or_lt_of_le hAlo_le_t'' with heq | hlt
-          · exact wA.hno_bot_later t' ht'1
-              (lt_of_lt_of_le (lt_of_lt_of_le ht'2 hj2_lt) wA.hv_lt_j.le)
-              (heq.symm.trans hAbot.symm)
-          · exact wA.hchimney t' ht'1
-              (lt_of_lt_of_le (lt_of_lt_of_le ht'2 hj2_lt) wA.hv_lt_j.le)
-              ⟨hlt, lt_trans ht'_lt_Blo hx1⟩
-        · exact wB.hchimney A.top.2.val (lt_trans ht1 wA.hvalid.2) (lt_of_not_ge hj2_lt)
-            ⟨wA.htop_eq.symm ▸ hAtop.symm ▸ hx1, wA.htop_eq.symm ▸ hAtop.symm ▸ hx2⟩
-      · have hBtop : B.top.1 = B.xLo := (min_eq_right hgtB.le).symm
-        exact wA.hchimney B.top.2.val ht2 (lt_trans hv2_lt_v1 wA.hv_lt_j)
-          ⟨wB.htop_eq.symm ▸ hBtop.symm ▸ hAlo_lt, wB.htop_eq.symm ▸ hBtop.symm ▸ hx1⟩
-    · exact hpt_not A.bot wA.hunsat.2.1
-        ((show (A.xHi, A.tLo) = A.bot from Prod.ext (max_eq_left hgtA.le) rfl) ▸
-          ⟨hx1, hx2, ht1, ht2⟩)
+      exact hBlo_contra wB.htop_eq (min_eq_right hgtB.le).symm hAlo_lt hx1 ht2
+        (lt_trans hv2_lt_v1 wA.hv_lt_j)
+  · have hAbot : A.bot.1 = A.xHi := (max_eq_left hgtA.le).symm
+    have hAtop : A.top.1 = A.xLo := (min_eq_right hgtA.le).symm
+    refine ⟨fun hin => ?_, fun hin => hpt_not A.bot wA.hunsat.2.1
+      ((show (A.xHi, A.tLo) = A.bot from Prod.ext hAbot.symm rfl) ▸ hin)⟩
+    have hAlo_lt : A.xLo < B.xLo := hAlo_of wA.hunsat.2.2.1 wA.htop_eq hAtop hin
+    obtain ⟨hx1, hx2, ht1, ht2⟩ := hin
+    have hu1_lt_u2 : A.bot.2.val < B.bot.2.val :=
+      (funnelRectWitness_openX_not_t wB wA.hunsat.2.1 wA.hbot_eq (hAbot ▸ hx1) (hAbot ▸ hx2)).1
+        (lt_trans wA.hvalid.2 ht2)
+    rcases lt_or_gt_of_ne wB.hvalid.1 with hltB | hgtB
+    · exact hBlo_contra wB.hbot_eq (min_eq_left hltB.le).symm hAlo_lt hx1 hu1_lt_u2
+        (lt_trans ht1 wA.hv_lt_j)
+    · by_cases hj12 : jA.val < jB.val
+      · have hBbot : B.bot.1 = B.xHi := (max_eq_left hgtB.le).symm
+        obtain ⟨t', ht'1, ht'2, hxj_t', ht'_le⟩ := wA.hskip_right B.bot.2.val hu1_lt_u2 ht1
+          (wB.hbot_eq.symm ▸ hBbot.symm ▸ lt_trans wA.hxj_mid.2 hx2)
+        have ht'_le_Bhi : xs[t']'(lt_trans ht'2 jA.isLt) ≤ B.xHi := hBbot ▸ wB.hbot_eq ▸ ht'_le
+        have ht'_gt_Ahi : A.xHi < xs[t']'(lt_trans ht'2 jA.isLt) := lt_of_not_ge fun hle =>
+          wA.not_between_or_bot (lt_trans hu1_lt_u2 ht'1) ht'2
+            (.inl (lt_trans wA.hxj_mid.1 hxj_t'))
+            (hle.lt_or_eq.imp_right (·.trans hAbot.symm))
+        exact wB.not_between_or_bot ht'1 (lt_trans ht'2 hj12)
+          (.inl (lt_trans hx1 ht'_gt_Ahi))
+          (ht'_le_Bhi.lt_or_eq.imp_right (·.trans hBbot.symm))
+      · exact hBlo_contra wB.htop_eq (min_eq_right hgtB.le).symm hAlo_lt hx1
+          (lt_trans hu1_lt_u2 wB.hvalid.2) (lt_of_lt_of_le wB.hv_lt_j (not_lt.mp hj12))
 
 /-- Any two `FunnelRectWitness` rectangles are independent: no corner of `R₁` lies in the strict
 open interior of `R₂`. -/

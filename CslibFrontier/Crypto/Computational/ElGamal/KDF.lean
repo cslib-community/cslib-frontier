@@ -392,7 +392,7 @@ theorem advantage_kdfGame_linearHashKDF_le (setup : ℕ → PMF F.Desc)
         (PMF.uniformOfFintype (BitString m)).map (seed, ·)).bind test := by
     simp only [pmf_norm, linearHashSeedLen, Cslib.BitString.uniformList, test]
     rfl
-  rw [hreal, hideal, Game.advantage_eq_nndist, ← NNReal.coe_le_coe, coe_nndist]
+  rw [hreal, hideal, Game.advantage_eq_nnDist, ← NNReal.coe_le_coe, coe_nnDist]
   have hlhl := (Cslib.BitString.LinearHash.isTwoUniversal_flat W m).leftover_hash source
   have hcoll : collisionProbability source = (F.order d : ℝ)⁻¹ := by
     simp only [source,

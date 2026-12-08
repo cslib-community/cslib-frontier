@@ -57,10 +57,6 @@ namespace Clock
 /-- A phase bit and the source's optional control state. -/
 abbrev Control (State : Type) := Bool × Option State
 
-/-- Leave all source tapes unchanged. -/
-def idle (next : Option (Control State)) : Turing.Action (k + 1) Bool (Control State) :=
-  AuxiliaryTape.move next 0
-
 /-- Advance the budget head while leaving all source tapes unchanged. -/
 def tick (next : Option State) : Turing.Action (k + 1) Bool (Control State) :=
   AuxiliaryTape.move (some (false, next)) 1
@@ -81,10 +77,10 @@ end Clock
     if control.1 then pure (.step (Clock.tick control.2) (fun _ => none) (fun _ => 0))
     else if work (Fin.last k) = some true then
       match control.2 with
-      | none => pure (.step (Clock.idle (some (true, none))) (fun _ => none) (fun _ => 0))
+      | none => pure (.step (Turing.Action.idle (some (true, none))) (fun _ => none) (fun _ => 0))
       | some state => Clock.liftInstruction <$>
         machine.tr state symbol (fun i => work i.castSucc) answer
-    else pure (.step (Clock.idle none) (fun _ => none) (fun _ => 0))
+    else pure (.step (Turing.Action.idle none) (fun _ => none) (fun _ => 0))
 
 /-- Unfold one controller instruction without unfolding the machine in its continuation. -/
 theorem withClock_tr [Applicative Choose] (machine : MultiTapeMachine k Bool State Oracle Choose)
@@ -94,10 +90,10 @@ theorem withClock_tr [Applicative Choose] (machine : MultiTapeMachine k Bool Sta
       if control.1 then pure (.step (Clock.tick control.2) (fun _ => none) (fun _ => 0))
       else if work (Fin.last k) = some true then
         match control.2 with
-        | none => pure (.step (Clock.idle (some (true, none))) (fun _ => none) (fun _ => 0))
+        | none => pure (.step (Turing.Action.idle (some (true, none))) (fun _ => none) (fun _ => 0))
         | some state => Clock.liftInstruction <$>
           machine.tr state symbol (fun i => work i.castSucc) answer
-      else pure (.step (Clock.idle none) (fun _ => none) (fun _ => 0)) := rfl
+      else pure (.step (Turing.Action.idle none) (fun _ => none) (fun _ => 0)) := rfl
 
 namespace Clock
 
@@ -109,9 +105,9 @@ theorem step_tick (cfg : Config k Bool State Oracle input) (tape : ℤ → Optio
 
 theorem step_pause (cfg : Config k Bool State Oracle input) (tape : ℤ → Option Bool)
     (position : ℤ) :
-    (config cfg tape position false).step (idle (some (true, cfg.tapes.state)))
+    (config cfg tape position false).step (Turing.Action.idle (some (true, cfg.tapes.state)))
         (fun _ => none) (fun _ => 0) = config cfg tape position true := by
-  simpa [idle] using step_move cfg tape position false true 0
+  simp only [Config.step_idle, config, Cfg.withState]
 
 end Clock
 
@@ -202,7 +198,7 @@ theorem run_interpret_stop (cfg : Config k Bool State Oracle input) (tape : ℤ 
       (machine.withClock.runConfigFrom choose query 1 (config cfg tape position false))).run s =
       PMF.pure (stopped cfg tape position, s) := by
   simp only [runConfigFrom, config_state, withClock_tr, Bool.false_eq_true, ↓reduceIte,
-    config_workTapeSymbols_last, hstop, interp_norm, pmf_norm, hpure, idle, step_stop]
+    config_workTapeSymbols_last, hstop, interp_norm, pmf_norm, hpure, step_stop]
 
 end Clock
 

@@ -8,8 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.InEpoch
--- Unfolds `compQOffsetProg` and `packedOffsetProg` in `Accessors` for `validProg_compItemWordsGen`.
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Accessors
 import CslibFrontier.DataStructure.StateTransition.ClientMap
 
 /-!
@@ -112,7 +110,7 @@ theorem clientState_compItemWordsGenProg (d : CompParams × ℕ) (s : Memory.Sta
   split_ifs <;> rfl
 
 @[simp] theorem runClient_state_compItemWordsGenProg (d : CompParams × ℕ) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (compItemWordsGenProg d))) = s :=
+    runClientState ((Memory.spec 0).runClient s (compItemWordsGenProg d)) = s :=
   clientState_compItemWordsGenProg d s
 
 @[simp] theorem memoryCost_compItemWordsGenProg (d : CompParams × ℕ) (s : Memory.State) :
@@ -148,9 +146,10 @@ theorem realizesBounded_compItemWordsGen :
 theorem validProg_compItemWordsGen {w : ℕ} (d : CompParams × ℕ) (s : Memory.State) :
     ValidProg w 0 s (compItemWordsGenProg d) := by
   rcases d with ⟨cp, m⟩
-  intro _; dsimp only [compItemWordsGenProg, compQOffsetProg, packedOffsetProg]
+  dsimp only [compItemWordsGenProg]
   simp only [pure_bind]
-  split_ifs <;> trivial
+  refine validProg_bind (fun _ => validHistory_compQOffset w _ s) ?_
+  exact validProg_ite (fun _ => validProg_pure _) (fun _ => validProg_pure _)
 
 /-- Extract the Feistel key quotient `keyQuotient (bucketBits N) u = u >>> cpBucketBits cp`
 in `Memory.Prog` (`¬ReadsWidth`). -/
@@ -167,7 +166,7 @@ theorem clientState_compExtractQuotGenProg (d : CompParams × ℕ) (s : Memory.S
   rcases d with ⟨cp, u⟩; rfl
 
 @[simp] theorem runClient_state_compExtractQuotGenProg (d : CompParams × ℕ) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (compExtractQuotGenProg d))) = s :=
+    runClientState ((Memory.spec 0).runClient s (compExtractQuotGenProg d)) = s :=
   clientState_compExtractQuotGenProg d s
 
 @[simp] theorem memoryCost_compExtractQuotGenProg (d : CompParams × ℕ) (s : Memory.State) :

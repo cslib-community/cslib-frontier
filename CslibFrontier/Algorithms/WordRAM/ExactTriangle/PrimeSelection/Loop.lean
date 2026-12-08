@@ -7,9 +7,10 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection.Step
+public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection.Program
 public import CslibFrontier.Foundations.NumberTheory.SqrtPrimeWindow
-import all CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection.Step
+import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection.Frame
+import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection.Step
 import Mathlib.Data.Nat.Sqrt
 import CslibFrontier.Computability.WordRAM.Record
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
@@ -24,11 +25,6 @@ stated execution law for the supplied finite counting code. The law also preserv
 predicate, allowing original matrices and a caller frame to persist across dirty workspace
 reuse. `PrimeSelection.Exec` discharges that law using the actual modular counter; this
 component rule alone does not assume a completed algorithm or complexity result.
-
-The invariant `BestBefore` of `PrimeSelection.Minimum` and the step rule
-`exec_candidate_bestBefore` of `PrimeSelection.Step` are private proof plumbing of the selector;
-this module reads both through `import all` of `PrimeSelection.Step`, which itself reads
-`PrimeSelection.Minimum` through `import all`.
 -/
 
 public section
