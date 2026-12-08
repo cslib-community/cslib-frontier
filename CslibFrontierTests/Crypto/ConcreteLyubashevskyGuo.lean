@@ -166,7 +166,7 @@ private theorem lyub_guessing_concrete_breaks :
       ((lyubashevsky 1 2 3 43 20 3).directAttack (lyubashevskyKeyGen 1 2 3 43 1)
         (lyubashevskyDirectGuessingImpersonator 1 2 3 43)) := by
     simpa [show ((2 ^ 3 : ℝ≥0)⁻¹) = (1 / 8 : ℝ≥0) by norm_num] using
-      inv_two_pow_le_succProbability_lyubashevskyDirectAttack 1 2 3 43 20 3
+      inv_two_pow_le_succProbability_lyubashevskyDirectAttack 1 2 3 43 20 3 (by decide)
         (lyubashevskyKeyGen 1 2 3 43 1)
   have h2 : ∀ {Resource : Type} {Within : ℕ → Resource →
       Impersonator
@@ -179,14 +179,16 @@ private theorem lyub_guessing_concrete_breaks :
         (fun A _ => (lyubashevsky 1 2 3 43 20 3).directAttack (lyubashevskyKeyGen 1 2 3 43 1) A)
         Within ε := by
     intro _ _ _ r hA hlt
-    exact not_succWithin_lyubashevskyDirectAttack_of_guessing 1 2 3 43 20 3
+    exact not_succWithin_lyubashevskyDirectAttack_of_guessing 1 2 3 43 20 3 (by decide)
       (lyubashevskyKeyGen 1 2 3 43 1) hA
       (by simpa [show (1 / 8 : ℝ≥0) = (2 ^ 3 : ℝ≥0)⁻¹ by norm_num] using hlt)
   refine ⟨h1, h2, isPPT_lyubashevskyGuessingProver,
     not_forall_ppt_negligible_lyubashevskyWordAcceptanceGame testParamsFamily testStmtFamily
-      ⟨3, Filter.Frequently.of_forall fun _ => le_rfl⟩, ?_⟩
+      ⟨3, Filter.Frequently.of_forall fun _ =>
+        ⟨by dsimp [testParamsFamily, testParams]; decide, le_rfl⟩⟩, ?_⟩
   intro _ _ _ r hA hlt
-  exact not_succWithin_lyubashevskyAcceptance_of_guessing testParams (testMatA, testMatT) hA
+  exact not_succWithin_lyubashevskyAcceptance_of_guessing testParams (testMatA, testMatT)
+    (by decide) hA
     (by simpa [testParams, show (1 / 8 : ℝ≥0) = (2 ^ 3 : ℝ≥0)⁻¹ by norm_num] using hlt)
 
 /-- Concrete bounded signing availability at `(n, m, k, q, γ, β, η, K) = (1, 2, 3, 43, 20, 3, 1, 3)`
@@ -224,16 +226,14 @@ private def testSignCont (A : Matrix (Fin 1) (Fin 2) (ZMod 43)) (_ : Unit)
 
 /-- Concrete `K = 1` visible ROM simulation `Game.IndistinguishableWithin` instantiation at
 `(n, m, k, q, η, γ, β) = (1, 2, 3, 43, 1, 20, 3)` witnessed by the explicit `2`-query continuation
-`testSignCont` (zero uninstantiated hypotheses). -/
+`testSignCont` (zero uninstantiated hypotheses, concrete advantage strictly `< 1 / 5 < 1`). -/
 private theorem lyub_simulation_indistinguishable_one :
     WithinLyubashevskyContQueries 1 2 3 43 (fun _ => PMF.pure ()) 0 2 testSignCont ∧
     Game.advantage
       (lyubashevskySignAttemptsProgGame 1 2 3 43 20 3 1 (fun _ => PMF.pure ()) (fun _ => 0)
         (fun _ _ => 0) (fun _ => ()) (fun _ => []) testSignCont 0)
       (lyubashevskySignAttemptsSimGame 1 2 3 43 20 3 1 (fun _ => PMF.pure ()) (fun _ _ => 0)
-        (fun _ => ()) (fun _ => []) testSignCont 0) ≤
-      (Finset.sum (Finset.range 1) fun j => ((2 + 1 - 1 - j : ℝ≥0∞) / (43 : ℝ≥0∞) ^ 1 +
-        ENNReal.ofReal (Real.sqrt ((43 : ℝ) ^ 1 / ((2 * 20 + 1 : ℕ) : ℝ) ^ 2) / 2))).toNNReal := by
+        (fun _ => ()) (fun _ => []) testSignCont 0) ≤ (1 / 5 : ℝ≥0) := by
   have : Fact (Nat.Prime 43) := ⟨by decide⟩
   have hvalid : ∀ (A : Matrix (Fin 1) (Fin 2) (ZMod 43)) (h : Unit),
       h ∈ (PMF.pure ()).support → lyubashevskyRelation (k := 3) 1 0 (A, 0) := by
@@ -244,10 +244,36 @@ private theorem lyub_simulation_indistinguishable_one :
     unfold testSignCont
     exact (OracleComp.IsCostBounded.query _).bind fun _ =>
       (OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0
-  refine ⟨hcont, ?_⟩
-  simpa only [Nat.cast_ofNat, Nat.cast_one] using
-    indistinguishableWithin_lyubashevskySignAttempts_le_one 1 2 3 43 1 20 3 1
-      (by decide) (by decide) (by decide) le_rfl (fun _ => PMF.pure ()) (fun _ => 0)
-      (fun _ _ => 0) hvalid (fun _ => ()) (fun _ => []) 0 2 testSignCont hcont
+  have hadv := indistinguishableWithin_lyubashevskySignAttempts_le_one 1 2 3 43 1 20 3 1
+    (by decide) (by decide) (by decide) le_rfl (fun _ => PMF.pure ()) (fun _ => 0)
+    (fun _ _ => 0) hvalid (fun _ => ()) (fun _ => []) 0 2 testSignCont hcont
+  have hsqrt : Real.sqrt ((43 : ℝ) ^ 1 / ((2 * 20 + 1 : ℕ) : ℝ) ^ 2) < 7 / 41 := by
+    have h43 : Real.sqrt (43 : ℝ) < 7 := Real.sqrt_lt' (by norm_num) |>.mpr (by norm_num)
+    rw [pow_one, Real.sqrt_div (by norm_num), Real.sqrt_sq (by norm_num)]
+    linarith
+  have hadv' :
+      Game.advantage
+        (lyubashevskySignAttemptsProgGame 1 2 3 43 20 3 1 (fun _ => PMF.pure ()) (fun _ => 0)
+          (fun _ _ => 0) (fun _ => ()) (fun _ => []) testSignCont 0)
+        (lyubashevskySignAttemptsSimGame 1 2 3 43 20 3 1 (fun _ => PMF.pure ()) (fun _ _ => 0)
+          (fun _ => ()) (fun _ => []) testSignCont 0) ≤
+        ((2 : ℝ≥0∞) / 43 +
+          ENNReal.ofReal
+            (Real.sqrt ((43 : ℝ) ^ 1 / ((2 * 20 + 1 : ℕ) : ℝ) ^ 2) / 2)).toNNReal := by
+    simpa [Finset.sum_range_one, ENNReal.add_sub_cancel_right ENNReal.one_ne_top] using hadv
+  refine ⟨hcont, hadv'.trans (NNReal.coe_le_coe.mp ?_)⟩
+  have hreal :
+      (((2 : ℝ≥0∞) / 43 +
+          ENNReal.ofReal
+            (Real.sqrt ((43 : ℝ) ^ 1 / ((2 * 20 + 1 : ℕ) : ℝ) ^ 2) / 2)).toNNReal : ℝ) =
+        2 / 43 + Real.sqrt ((43 : ℝ) ^ 1 / ((2 * 20 + 1 : ℕ) : ℝ) ^ 2) / 2 := by
+    change ((2 : ℝ≥0∞) / 43 +
+        ENNReal.ofReal
+          (Real.sqrt ((43 : ℝ) ^ 1 / ((2 * 20 + 1 : ℕ) : ℝ) ^ 2) / 2)).toReal = _
+    rw [ENNReal.toReal_add (by simp) (by simp), ENNReal.toReal_div, ENNReal.toReal_ofNat,
+      ENNReal.toReal_ofNat, ENNReal.toReal_ofReal (by positivity)]
+  rw [hreal]
+  push_cast
+  linarith [hsqrt]
 
 end CslibFrontierTests.Crypto.ConcreteLyubashevskyGuo

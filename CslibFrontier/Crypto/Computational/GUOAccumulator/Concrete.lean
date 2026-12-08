@@ -208,10 +208,9 @@ theorem not_succWithin_guoAccumulatorGame_of_knownOrder {Resource : Type*}
       1 < p.modulus ∧ 0 < u n₀ p ∧ p.base ^ u n₀ p ≡ 1 [MOD p.modulus] ∧
         Nat.Coprime (H (x n₀ p)) (u n₀ p))
     (hlt : ε n₀ r < 1) :
-    ¬ Game.SuccWithin (guoAccumulatorGame setup H) Within ε := fun hsucc =>
-  not_lt_of_ge
-    ((succProbability_guoAccumulatorGame_knownOrder_eq_one setup H u x n₀ h).symm.trans_le
-      (hsucc n₀ r _ hA)) hlt
+    ¬ Game.SuccWithin (guoAccumulatorGame setup H) Within ε :=
+  Game.SuccWithin.not_of_lt n₀ r (guoKnownOrderForger H u x) hA
+    (hlt.trans_eq (succProbability_guoAccumulatorGame_knownOrder_eq_one setup H u x n₀ h).symm)
 
 /-- **Concrete `Game.SuccWithin` refutation on `rsaGUOSetup gen`** under a totient oracle `tot`
 agreeing with `p.modulus.totient` (`φ(N)`) and `Nat.Coprime (H (x n₀ p)) (φ(N))`, over any
