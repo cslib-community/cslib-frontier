@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.Encryption.HalfBlockPRP.CCA
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -189,28 +190,19 @@ private theorem isQueryBounded_repeatNonceLoop (n : ℕ) (c0 : List Bool) (m : �
   | succ m ih =>
     unfold repeatNonceLoop
     rw [OracleComp.iterate_succ_bind]
-    have hq : (List.take (2 * n) <$> (ProbOracleComp.query (false, repeatNoncePair n true) :
-        WordOracleComp Bool (List Bool))).IsQueryBounded 1 :=
-      (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.isCostBounded_query _ _)
-    have hstep : (do
-        let c ← List.take (2 * n) <$> (ProbOracleComp.query (false, repeatNoncePair n true) :
-          WordOracleComp Bool (List Bool))
-        return hit || (c == c0)).IsQueryBounded 1 := by
-      simpa using hq.bind fun c => OracleComp.IsCostBounded.pure (hit || (c == c0)) 0
     unfold repeatNonceLoop at ih
-    simpa only [Nat.add_comm] using hstep.bind fun next => ih next
+    simpa only [Nat.add_comm] using
+      (ProbOracleComp.isCostBounded_query_map_bind fun _ => .pure _ 0).bind fun next => ih next
 
 /-- `halfBlockRepeatNonceAdv q` issues at most `q n` oracle queries on every input `(n, aux)`. -/
 theorem isQueryBounded_halfBlockRepeatNonceAdv (q : ℕ → ℕ) (n : ℕ) (aux : List Bool) :
     (halfBlockRepeatNonceAdv q n aux).IsQueryBounded (q n) := by
   unfold halfBlockRepeatNonceAdv
   cases hqn : q n with
-  | zero => exact OracleComp.IsCostBounded.pure false 0
+  | zero => exact .pure false 0
   | succ m =>
-    have hq : (List.take (2 * n) <$> (ProbOracleComp.query (false, repeatNoncePair n false) :
-        WordOracleComp Bool (List Bool))).IsQueryBounded 1 :=
-      (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.isCostBounded_query _ _)
-    simpa [Nat.add_comm] using hq.bind fun c0 => isQueryBounded_repeatNonceLoop n c0 m false
+    exact ProbOracleComp.isCostBounded_query_map_bind fun c0 =>
+      isQueryBounded_repeatNonceLoop n c0 m false
 
 /-- Whenever `q : ℕ → ℕ` is computable in polynomial time, `halfBlockRepeatNonceAdv q` is a
 uniform strict oracle-PPT adversary (`IsOraclePPT encBool`). -/

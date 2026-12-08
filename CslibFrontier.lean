@@ -1400,6 +1400,7 @@ public import CslibFrontier.GameTheory.Graphical.TreeNash
 public import CslibFrontier.Computability.Circuit.Encoding.Combinators
 public import CslibFrontier.Foundations.Computability.RecursiveInStreamLimit
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.Powers
+public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 public import CslibFrontier.Computability.Circuit.Boolean.ACC0.CodeLength
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Encoding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkCell.Motion
