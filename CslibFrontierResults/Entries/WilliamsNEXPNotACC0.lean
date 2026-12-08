@@ -20,6 +20,11 @@ register_result "williams-nexp-not-in-acc0" where
   ]
   theorems := [Cslib.Circuits.Boolean.SymAnd.not_forall_NTIME_two_pow_mem_ACC0]
   corollaries := [Cslib.Circuits.Boolean.SymAnd.not_forall_NEXP_mem_ACC0]
+  review := .externalAgentReviewed
+  reviewNote := "Non-author agent source check (not human review) by \
+    reviewer-jetski-a29a-12779-r1 at \
+    https://github.com/cslib-community/cslib-frontier/pull/12779#issuecomment-7530676920 against \
+    Williams, version of July 31, 2012, Theorem 1.1 and Section 5."
   scope := "Some language of bit strings in nondeterministic time 2^n has no nonuniform \
     polynomial-size circuit family of constant depth over negation, unbounded fan-in AND and OR, \
     and MOD_m gates, for any depth and any m at least 2. The corollary states the same for some \
@@ -39,6 +44,13 @@ register_result "ikw-easy-witness-lemma" where
       locator := "ECCC TR17-188, p. 1 (informal statement)" }
   ]
   theorems := [Cslib.Complexity.EasyWitness.easyWitness_of_NEXP_subset_PPoly]
+  review := .externalAgentReviewed
+  reviewNote := "Non-author agent source check (not human review) by \
+    reviewer-jetski-a29a-12779-r1 at \
+    https://github.com/cslib-community/cslib-frontier/pull/12779#issuecomment-7530676920 against \
+    Williams Theorem 5.2, Theorem 31 of Impagliazzo, Kabanets and Wigderson in the authors' \
+    version of August 20, 2002 (the checker did not read the cited May 22 version), and the MIT \
+    CSAIL full version of Murray and Williams, Lemma 1.1 (not the ECCC file)."
   scope := "Hypothesis: every language of bit strings in NEXP has polynomial-size circuits. A \
     verifier takes an instance x and a witness of length exactly l(x), with l computable in \
     polynomial time in binary, and l(x) plus its running time on multi-tape machines are below 2 \

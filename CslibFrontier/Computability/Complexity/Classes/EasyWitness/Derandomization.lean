@@ -7,13 +7,16 @@ Authors: Samuel Schlesinger, Olivia Daniels
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Boolean.PPoly
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin
-public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.DerandomizerSize
-public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.UniformSize
+public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.NEVerifier
+public import CslibFrontier.Computability.MCSP.Basic
 import CslibFrontier.Computability.Circuit.Boolean.Substitution
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.DerandomizerAgree
+import CslibFrontier.Computability.Complexity.Classes.EasyWitness.DerandomizerSize
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.HardTable
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.MAVerifier
+import CslibFrontier.Computability.Complexity.Classes.EasyWitness.UniformSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Basic
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Tactic.EncLen

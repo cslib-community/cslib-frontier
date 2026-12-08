@@ -10,13 +10,19 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.PPoly
 public import CslibFrontier.Computability.Complexity.Classes.EXP
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.ExactLengthVerifier
-public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.FormulaVerifier
+public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Succinct
+public import CslibFrontier.Computability.MCSP.Basic
+public import CslibFrontier.Foundations.Data.BitString.List
+public import CslibFrontier.Foundations.Data.BitString.List.Binary
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.Derandomization
+import CslibFrontier.Computability.Complexity.Classes.EasyWitness.DerandomizerSize
+import CslibFrontier.Computability.Complexity.Classes.EasyWitness.FormulaVerifier
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.HardPSPACE
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.PSPACEinMA
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Basic
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -41,8 +47,8 @@ padded to length `(|x| + 1) ^ k`.
 
 For the formulas of a polynomial-time succinct 3-CNF reduction `R` of a problem `H`, the lemma
 applied to the verifier of the satisfying truth tables of the formula of `x`
-(`Cslib.Complexity.CookLevin.Quasilinear.PolySuccinctReduction.tableVerifier`), on padded instances,
-gives witness circuits of polynomial size
+(`Cslib.Complexity.CookLevin.Quasilinear.PolySuccinctReduction.tableVerifier`), on the instances
+`delimit x`, gives witness circuits of polynomial size
 (`Cslib.Complexity.EasyWitness.succinctWitness_of_NEXP_subset_PPoly`), the form that the proof of
 `NEXP ⊄ ACC⁰` uses.
 
@@ -271,8 +277,8 @@ then for every polynomial-time succinct 3-CNF reduction `R` of a problem `H` the
 that the formula of every `x ∈ H` is satisfied by the assignment, with variables read in binary, of
 a De Morgan circuit with at most `c * (|x| + 1) ^ c` gates. This is the easy-witness lemma for the
 verifier of the satisfying truth tables of the formulas
-(`CookLevin.Quasilinear.PolySuccinctReduction.tableVerifier`), on instances `x` padded to length
-`(|x| + 1) ^ (D + 1)`, where `(|x| + 1) ^ D` bounds the number of input bits of the tables. -/
+(`CookLevin.Quasilinear.PolySuccinctReduction.tableVerifier`), on the instances `delimit x`; the
+tables of `x` have linearly many input bits, so that verifier is a verifier for `NE`. -/
 theorem succinctWitness_of_NEXP_subset_PPoly
     (hN : ∀ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits → L ∈ PPoly)
     {H : Set (List Bool)} (R : CookLevin.Quasilinear.PolySuccinctReduction H) :
@@ -280,65 +286,44 @@ theorem succinctWitness_of_NEXP_subset_PPoly
       C.size ≤ c * (x.length + 1) ^ c ∧
       (R.formula x).eval (fun v => C.eval interpretation
         (BitString.ofList _ (Cslib.BitString.binaryWord (R.variableBits x) v)) 0) = true := by
-  obtain ⟨D, A, hA⟩ : ∃ D A : ℕ, ∀ x : List Bool, R.tableBits x ≤ A * (x.length + 1) ^ D :=
-    ⟨1, 6 + R.slack, fun x => by rw [pow_one]; exact R.tableBits_le_mul x⟩
-  have hok := computableInPolyTime_isPadded (D + 1)
-  -- the verifier of the padded formulas is a verifier for `NE`
-  have hlen : ∀ w, R.tableLen (isPadded (D + 1)) w + 1 ≤ 2 ^ ((A + 1) * (w.length + 1)) := by
+  have hok : ComputableInPolyTime (fun _ : List Bool => true) encBits encBool := by polytime
+  -- the verifier of the formulas of `undelimit w` is a verifier for `NE`
+  have hlen : ∀ w, R.tableLen (fun _ => true) w + 1 ≤ 2 ^ ((7 + R.slack) * (w.length + 1)) := by
     intro w
-    by_cases hw : isPadded (D + 1) w = true
-    · have hz : (dropDelimited w).length = ((undelimit w).length + 1) ^ (D + 1) :=
-        of_decide_eq_true hw
-      have hlw := length_undelimit_add_dropDelimited_le w
-      have hb : R.tableBits (undelimit w) ≤ A * (w.length + 1) := by
-        refine (hA _).trans (Nat.mul_le_mul_left _ ?_)
-        calc ((undelimit w).length + 1) ^ D ≤ ((undelimit w).length + 1) ^ (D + 1) :=
-              Nat.pow_le_pow_right (by omega) (Nat.le_succ D)
-          _ ≤ w.length + 1 := by omega
-      simp only [CookLevin.Quasilinear.PolySuccinctReduction.tableLen, hw, ↓reduceIte]
-      have h1 := Nat.pow_le_pow_right (show 0 < 2 by norm_num) hb
-      have h2 : 1 ≤ 2 ^ (A * (w.length + 1)) := Nat.one_le_two_pow
-      calc 2 ^ R.tableBits (undelimit w) + 1 ≤ 2 ^ (A * (w.length + 1)) * 2 := by omega
-        _ = 2 ^ (A * (w.length + 1) + 1) := (pow_succ _ _).symm
-        _ ≤ 2 ^ ((A + 1) * (w.length + 1)) := Nat.pow_le_pow_right (by norm_num) (by nlinarith)
-    · simp only [CookLevin.Quasilinear.PolySuccinctReduction.tableLen, hw, Bool.false_eq_true,
-        ↓reduceIte]
-      exact Nat.one_le_two_pow
+    have hb : R.tableBits (undelimit w) ≤ (6 + R.slack) * (w.length + 1) :=
+      (R.tableBits_le_mul _).trans
+        (Nat.mul_le_mul_left _ (Nat.add_le_add_right (length_undelimit_le w) 1))
+    have h1 := Nat.pow_le_pow_right (show 0 < 2 by norm_num) hb
+    have h2 : 1 ≤ 2 ^ ((6 + R.slack) * (w.length + 1)) := Nat.one_le_two_pow
+    simp only [CookLevin.Quasilinear.PolySuccinctReduction.tableLen, ↓reduceIte]
+    calc 2 ^ R.tableBits (undelimit w) + 1 ≤ 2 ^ ((6 + R.slack) * (w.length + 1)) * 2 := by omega
+      _ = 2 ^ ((6 + R.slack) * (w.length + 1) + 1) := (pow_succ _ _).symm
+      _ ≤ 2 ^ ((7 + R.slack) * (w.length + 1)) := Nat.pow_le_pow_right (by norm_num) (by nlinarith)
   obtain ⟨T, S, hTp, -, hO⟩ := (R.computableInPolyTime_tableVerifier hok).exists_computableInO
   obtain ⟨CT, dT, hTle⟩ := hTp.exists_le
   obtain ⟨c, hc⟩ := easyWitness_NEVerifier hN
-    ⟨⟨R.tableLen (isPadded (D + 1)), R.tableVerifier (isPadded (D + 1)), T, S,
-      R.computableInPolyTime_tableLen hok, hO⟩, ⟨A + 1, hlen⟩,
+    ⟨⟨R.tableLen (fun _ => true), R.tableVerifier (fun _ => true), T, S,
+      R.computableInPolyTime_tableLen hok, hO⟩, ⟨7 + R.slack, hlen⟩,
       exists_time_le_of_polyTime hlen hTle⟩
-  refine ⟨max (c * 3 ^ c + 2) ((D + 1) * c), fun x hx => ?_⟩
-  -- the padded instance `w = delimit x ++ false ^ ((|x| + 1) ^ (D + 1))`
-  obtain ⟨w, hw⟩ : ∃ w, w = delimit x ++ List.replicate ((x.length + 1) ^ (D + 1)) false :=
-    ⟨_, rfl⟩
-  have hw1 : undelimit w = x := by rw [hw, undelimit_delimit_append]
-  have hok' : isPadded (D + 1) w = true := by
-    refine decide_eq_true ?_
-    rw [hw, dropDelimited_delimit_append, undelimit_delimit_append, List.length_replicate]
-  have hlenw : w.length + 1 ≤ 3 * (x.length + 1) ^ (D + 1) := by
-    rw [hw, List.length_append, length_delimit, List.length_replicate]
-    have : x.length + 1 ≤ (x.length + 1) ^ (D + 1) := Nat.le_self_pow (by omega) _
-    omega
+  refine ⟨max (c * 2 ^ c + 2) c, fun x hx => ?_⟩
+  obtain ⟨w, hw⟩ : ∃ w, w = delimit x := ⟨_, rfl⟩
+  have hw1 : undelimit w = x := by rw [hw, undelimit_delimit]
+  have hlenw : w.length + 1 = 2 * (x.length + 1) := by enc_len [hw]
   subst hw1
-  obtain ⟨T₁, hT₁, hTV₁⟩ := R.exists_tableVerifier_eq_true hok' hx
+  obtain ⟨T₁, hT₁, hTV₁⟩ := R.exists_tableVerifier_eq_true (ok := fun _ => true) (w := w) rfl hx
   obtain ⟨f, hfc, hfV⟩ := hc w T₁ hT₁ hTV₁
-  obtain ⟨C, hCs, hCsat⟩ := R.exists_circuit_of_tableVerifier hok' hfV
+  obtain ⟨C, hCs, hCsat⟩ := R.exists_circuit_of_tableVerifier (ok := fun _ => true) rfl hfV
   refine ⟨C, hCs.trans ?_, hCsat⟩
   -- its size
   set m := (undelimit w).length
-  have h1 : (w.length + 1) ^ c ≤ 3 ^ c * (m + 1) ^ ((D + 1) * c) := by
-    rw [pow_mul, ← Nat.mul_pow]
-    exact Nat.pow_le_pow_left hlenw c
-  have h2 : 1 ≤ (m + 1) ^ ((D + 1) * c) := Nat.one_le_pow _ _ (by omega)
+  have h1 : (w.length + 1) ^ c = 2 ^ c * (m + 1) ^ c := by rw [hlenw, Nat.mul_pow]
+  have h2 : 1 ≤ (m + 1) ^ c := Nat.one_le_pow _ _ (by omega)
   calc complexity interpretation (single f) + 2 ≤ c * (w.length + 1) ^ c + 2 :=
         Nat.add_le_add_right hfc 2
-    _ ≤ c * (3 ^ c * (m + 1) ^ ((D + 1) * c)) + 2 * (m + 1) ^ ((D + 1) * c) :=
-        Nat.add_le_add (Nat.mul_le_mul_left _ h1) (by omega)
-    _ = (c * 3 ^ c + 2) * (m + 1) ^ ((D + 1) * c) := by ring
-    _ ≤ max (c * 3 ^ c + 2) ((D + 1) * c) * (m + 1) ^ max (c * 3 ^ c + 2) ((D + 1) * c) :=
+    _ ≤ (c * 2 ^ c + 2) * (m + 1) ^ c := by
+        rw [h1, add_mul, mul_assoc]
+        omega
+    _ ≤ max (c * 2 ^ c + 2) c * (m + 1) ^ max (c * 2 ^ c + 2) c :=
         Nat.mul_le_mul (le_max_left _ _) (Nat.pow_le_pow_right (by omega) (le_max_right _ _))
 
 end Cslib.Complexity.EasyWitness

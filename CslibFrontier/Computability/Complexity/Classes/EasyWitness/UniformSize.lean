@@ -8,10 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.PPoly
-public import CslibFrontier.Computability.Complexity.Problems.NEXPBoundedAcceptance
+public import CslibFrontier.Computability.Complexity.Classes.EXP
 import CslibFrontier.Computability.Circuit.Boolean.Substitution
 import CslibFrontier.Computability.Complexity.Classes.NP.Nondeterministic
 import CslibFrontier.Computability.Complexity.Classes.Time.Verifier
+import CslibFrontier.Computability.Complexity.Problems.NEXPBoundedAcceptance
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
@@ -21,6 +22,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ReplayVerdict
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 
@@ -106,10 +108,7 @@ private theorem preimage_mem_NEXP {α : Type} {enc : α ↪ List Bool}
         _ ≤ (2 ^ Q n) ^ dC := Nat.pow_le_pow_left hn1 dC
         _ = 2 ^ (Q n * dC) := (Nat.pow_mul 2 (Q n) dC).symm
         _ ≤ 2 ^ (k * Q n) := Nat.pow_le_pow_right (by omega) (by dsimp [k]; nlinarith)
-    have hpair_le : (encProd enc encBits (a, w)).length + 1 ≤ 4 * 2 ^ Q n := by
-      rw [length_encProd]
-      simp only [encBits, Function.Embedding.refl_apply, hw']
-      omega
+    have hpair_le : (encProd enc encBits (a, w)).length + 1 ≤ 4 * 2 ^ Q n := by enc_len [hw']
     have hdV : ((encProd enc encBits (a, w)).length + 1) ^ dV ≤ 4 ^ dV * 2 ^ (k * Q n) := by
       calc ((encProd enc encBits (a, w)).length + 1) ^ dV
         _ ≤ (4 * 2 ^ Q n) ^ dV := Nat.pow_le_pow_left hpair_le dV
@@ -186,11 +185,9 @@ private theorem exists_prefix_of_mem_NTIME {L : Set (List Bool)} {k : ℕ}
     ∃ pre : List Bool, ∀ x, x ∈ L ↔ pre ++ x ∈ univ := by
   obtain ⟨m, C, h⟩ :=
     NEXPBoundedAcceptance.exists_instance_of_mem_NTIME (p := fun n => k * n) hL
-  refine ⟨encProd (encProd (encProd eDesc encUnary) encUnary) encBits (((m, C), k), []),
-    fun x => ?_⟩
-  have hz : encProd (encProd (encProd eDesc encUnary) encUnary) encBits (((m, C), k), []) ++ x =
-      encUniv (((m, C), k), x) := by
-    simp
+  refine ⟨encUniv (((m, C), k), []), fun x => ?_⟩
+  have hz : encUniv (((m, C), k), []) ++ x = encUniv (((m, C), k), x) := by
+    simp [encUniv]
   rw [hz, univ, Set.mem_preimage, univInstance_enc]
   exact h x
 
