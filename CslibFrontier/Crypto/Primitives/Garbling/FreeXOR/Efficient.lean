@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Free-XOR garbling is efficient
@@ -217,10 +218,8 @@ private theorem length_evalGateCut_le (k w : ℕ) (body : List Bool)
       (encProd (encList encBits) encUnary state).length + (8 * (k + 2) + 2 * w + 10) := by
   obtain ⟨labels, pos⟩ := state
   simp only [evalGateCut, evalUnmasked]
-  split <;>
-    simp only [length_encProd, length_encList, List.map_append, List.sum_append, List.map_cons,
-      List.map_nil, List.sum_cons, List.sum_nil, encBits_apply, encUnary_apply,
-      List.length_replicate, List.length_zipWith, List.length_take] <;> omega
+  split <;> enc_len [length_encList, List.map_append, List.sum_append, List.map_cons,
+    List.map_nil, List.sum_cons, List.sum_nil, List.length_zipWith, List.length_take]
 
 /-! ### The garbled function from gate data -/
 

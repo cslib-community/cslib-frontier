@@ -162,9 +162,7 @@ theorem exists_computableInO_sizeLength_le
         simp [encNat_apply, Nat.size_eq_bits_len]
   have h := ComputableInO.unaryLe.comp ((hsz.comp hz).prod hE)
   refine ⟨_, h.mono_time (T' := C) (8 + 4 * M + K) (fun p => ?_)⟩
-  have hn : p.1.length ≤ (encProd encBits encBits p).length := by
-    simp only [length_encProd, encBits_apply]
-    omega
+  have hn : p.1.length ≤ (encProd encBits encBits p).length := by enc_len
   have hl := hzlen p
   have hc := hC p
   have hq := hQ p

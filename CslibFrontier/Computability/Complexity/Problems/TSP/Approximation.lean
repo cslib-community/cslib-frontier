@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Prefix
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # A 2-approximation for metric `TSP`
@@ -316,9 +317,7 @@ private theorem computableInPolyTime_flatKruskalEdges :
     · have hcomp := length_encList_unary_mergeComp_le s.comp e.u e.v
       have helem := SizedListEncoding.length_elem_le (encA := encFlatEdge)
         (encL := encList encFlatEdge) (flatSortEdges D) e he
-      simp only [encScanState_apply, length_encProd, encList_append, encList_cons, encList_nil,
-        List.append_nil, List.length_append, length_delimit]
-      omega
+      enc_len [encScanState_apply, encList_append, List.append_nil]
   exact (by fun_prop :
     ComputableInPolyTime ScanState.forest encScanState (encList encFlatEdge)).comp hfold
 

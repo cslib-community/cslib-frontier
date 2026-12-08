@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeBi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString.Cut
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -391,9 +392,7 @@ theorem exists_choose_dispatch_bound :
       ((encModLeveledPrimitiveParameters x.parameters.primitive).length + 1)^d ≤
         ((encModLeveledSelectorInput (selectorInput x)).length + 1)^d := by
     apply Nat.pow_le_pow_left
-    simp only [encModLeveledSelectorInput_apply, encModLeveledSelectorInputFields, selectorInput,
-      length_encProd]
-    omega
+    enc_len [encModLeveledSelectorInput_apply, encModLeveledSelectorInputFields, selectorInput]
   refine (hraw.mono 64 ?_ ?_).of_enc_eq (fun x =>
     congrArg (Encryption.encChoiceOut encBool) (choose_eq_dispatch evalK evalE evalCh x))
   all_goals

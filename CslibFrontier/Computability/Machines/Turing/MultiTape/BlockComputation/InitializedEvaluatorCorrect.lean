@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ConcreteEvaluatorCorrect
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleSearchCorrect
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Initialized same-input evaluation of the encoded block tree
@@ -194,15 +195,14 @@ open MultiTapeTM QueryReplay in
 theorem allowance_schedule_mono (k s : ℕ) (Q : Type) (N b q σ τ : ℕ) (hστ : σ ≤ τ) :
     allowance k s Q N b σ q ≤ allowance k s Q N b τ q := by
   have h := length_encNat_mono hστ
-  simp only [allowance, Initializer.space, Initializer.prepare,
+  enc_len [allowance, Initializer.space, Initializer.prepare,
     Initializer.bankCells, parameters, Initializer.encMetadata_apply,
     Initializer.encMetadataFields, ScheduleSearch.encStartArgs_apply,
     ScheduleSearch.encStartArgsFields, encParameters, RawController.Query.queryStateBound,
     ConcreteSupplier.encContext, ConcreteSupplier.replySpace, ConcreteSupplier.gateSpace,
     ConcreteSupplier.metadataSpace, QueryGate.encParams_apply, QueryGate.encParamsFields,
     QueryGate.encGridParams_apply, QueryGate.encGridParamsFields,
-    Interpolation.encContext_apply, Interpolation.encContextFields, length_encProd]
-  omega
+    Interpolation.encContext_apply, Interpolation.encContextFields]
 
 /-- One candidate allowance, uniformly enlarged to the first excluded schedule metadata. -/
 @[expose] noncomputable def scheduleAllowance (k s : ℕ) (Q : Type) (N b q : ℕ) : ℕ :=

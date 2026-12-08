@@ -32,6 +32,7 @@ import CslibFrontier.Computability.Complexity.Classes.PH.SipserLautemann
 import CslibFrontier.Computability.Complexity.Reduction.Turing
 import CslibFrontier.Foundations.Data.Finset.Density
 import CslibFrontier.Probability.BitString.AffineHash
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -730,12 +731,8 @@ private noncomputable def trialSeedPoly : Polynomial ℕ :=
 private theorem le_eval_trialSeedPoly (a : α) (j : ℕ) :
     j * tupleLength R q (enc a).length + j ≤
       (trialSeedPoly R q).eval (encProd enc encUnary (a, j)).length := by
-  have hn : (enc a).length ≤ (encProd enc encUnary (a, j)).length := by
-    simp only [length_encProd]
-    omega
-  have hj : j ≤ (encProd enc encUnary (a, j)).length := by
-    simp only [length_encProd, encUnary_apply, List.length_replicate]
-    omega
+  have hn : (enc a).length ≤ (encProd enc encUnary (a, j)).length := by enc_len
+  have hj : j ≤ (encProd enc encUnary (a, j)).length := by enc_len
   have hM := Polynomial.eval_mono (Polynomial.C 7 * q * R.certLength) hn
   simp only [Polynomial.eval_mul, Polynomial.eval_C] at hM
   simp only [trialSeedPoly, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_X,

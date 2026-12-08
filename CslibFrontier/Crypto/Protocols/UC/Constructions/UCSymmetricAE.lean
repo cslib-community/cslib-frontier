@@ -21,6 +21,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -307,15 +308,11 @@ private theorem fit_net_none (ctBound : ℕ → ℕ) (κ : ℕ)
     (r : RoutedNetR AEOutput AENetR) (hr : r = .inl none ∨ r = .inr none) :
     (aeRealNetPort.reply r).length ≤ aeReplyCap ctBound κ := by
   rcases hr with rfl | rfl <;>
-  · change (aeRealNetPort.reply _).length ≤ ctBound κ + κ + 4
-    simp only [aeRealNetPort, WordPort.sum, aePartyPort, WordPort.party, aeNetPort, encSum,
-      encSilentOption_none, Sum.elim_inl, Sum.elim_inr, Function.Embedding.coeFn_mk,
-      List.length_cons, List.length_nil]; omega
+    enc_len [aeRealNetPort, WordPort.sum, aePartyPort, WordPort.party, aeNetPort, aeReplyCap]
 
 private theorem fit_net_some (ctBound : ℕ → ℕ) (κ : ℕ) (c : List Bool) (hc : c.length ≤ ctBound κ) :
     (aeRealNetPort.reply (.inr (some c))).length ≤ aeReplyCap ctBound κ := by
-  change (encSum (encSilentOption encAEOutput) (encSilentOption encBits) (.inr (some c))).length ≤ _
-  simp [encSum, encSilentOption, aeReplyCap]; omega
+  enc_len [aeRealNetPort, WordPort.sum, aePartyPort, WordPort.party, aeNetPort, aeReplyCap]
 
 private theorem decode_take_port {Q R : Type} (P : WordPort Q R) {limit : ℕ}
     (r : R) (hfit : (P.reply r).length ≤ limit) :
