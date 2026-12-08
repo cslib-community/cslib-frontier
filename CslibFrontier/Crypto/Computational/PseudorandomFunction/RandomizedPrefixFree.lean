@@ -7,8 +7,8 @@ Authors: Samuel Schlesinger, Erik Demaine
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Computational.PseudorandomFunction.BlockDomain
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixFree
-public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Precomposition
 public import CslibFrontier.Crypto.Encoding
 public import CslibFrontier.Crypto.Primitives.PRF.RandPrefixFreeEncoding
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
@@ -1038,8 +1038,8 @@ theorem randomizedBlockPrecomposition_indistinguishable
     (hencode : ∀ n key msg, encode n key msg.val =
       (rpf n key msg).val.flatMap List.ofFn)
     (hε : Negligible ε)
-    (hF : PrefixFreePseudorandomFunctionOn (fun n word =>
-      decide (0 < word.length) && boundedBlockWordValid blockWidth maxBlocks n word) outLen F) :
+    (hF : PrefixFreePseudorandomFunctionOn
+      (nonemptyBlockWordValid blockWidth maxBlocks) outLen F) :
     Game.Indistinguishable
       (fun A n => ProbComp.eval (randomizedPrecompositionRealGame seed valid encode F A n))
       (fun A n => ProbComp.eval (prfIdealGameOn valid outLen A n))
@@ -1054,10 +1054,13 @@ theorem randomizedBlockPrecomposition_indistinguishable
   refine randomizedPrecomposition_indistinguishable hseed hvalid heval houtLen hflat ?_ hε hF
   intro n key _ msg hmsg
   have hlen := List.length_pos_iff.mpr ((hflat n).ne_nil key ⟨msg, hmsg⟩)
-  rw [Bool.and_eq_true, decide_eq_true_eq]
-  refine ⟨hlen, ?_⟩
-  rw [show encode n key msg = _ from hencode n key ⟨msg, hmsg⟩]
-  simpa [boundedBlockWordValid, List.length_flatMap] using
-    Nat.mul_le_mul_right (blockWidth n) (rpf n key ⟨msg, hmsg⟩).property
+  refine nonemptyBlockWordValid_spec.mpr ⟨hlen, ?_⟩
+  have hlength :
+      (encode n key msg).length = (rpf n key ⟨msg, hmsg⟩).val.length * blockWidth n := by
+    rw [show encode n key msg = _ from hencode n key ⟨msg, hmsg⟩]
+    simp [List.length_flatMap]
+  rw [hlength]
+  exact ⟨Nat.dvd_of_mod_eq_zero (Nat.mul_mod_left _ _),
+    Nat.mul_le_mul_right (blockWidth n) (rpf n key ⟨msg, hmsg⟩).property⟩
 
 end Cslib.Crypto.PRF

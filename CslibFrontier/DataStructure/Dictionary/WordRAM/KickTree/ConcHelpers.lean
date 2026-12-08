@@ -14,6 +14,7 @@ import CslibFrontier.DataStructure.Dictionary.SuccinctWhpProb
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Foundations.Data.Nat.PowClog
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -184,7 +185,7 @@ private theorem bWrap_lt_two {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
       (slabScale n_max) ^ 6 :=
     cubbySize_eq_slabScale_pow n_max ▸ Nat.and_two_pow_sub_one_lt _ (cubbyExp n_max)
   have hcf_lo := cubbiesPerFac_bounds hth
-  exact Nat.div_lt_of_lt_mul (by omega)
+  stride_omega
 
 private theorem pfx01_lt {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
     (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max) (s0 s1 : SingleKickSeed c U n_max) (u : Fin U) :
@@ -319,13 +320,7 @@ theorem encodeKey_sPref_eq_prePerm {c U n_max : ℕ} (hth : kickThreshold c ≤ 
 theorem or_shift_inj {a₁ b₁ a₂ b₂ sh : ℕ} (ha₁ : a₁ < 2 ^ sh) (ha₂ : a₂ < 2 ^ sh)
     (heq : (a₁ ||| (b₁ <<< sh)) = (a₂ ||| (b₂ <<< sh))) : a₁ = a₂ ∧ b₁ = b₂ := by
   rw [Nat.or_shiftLeft_eq_add_mul ha₁, Nat.or_shiftLeft_eq_add_mul ha₂] at heq
-  have hmod := congrArg (· % 2 ^ sh) heq
-  have hdiv := congrArg (· / 2 ^ sh) heq
-  have hpos : 0 < 2 ^ sh := Nat.two_pow_pos sh
-  simp only [Nat.mul_comm (2 ^ sh), Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt ha₁,
-    Nat.mod_eq_of_lt ha₂, Nat.add_mul_div_right _ _ hpos, Nat.div_eq_of_lt ha₁,
-    Nat.div_eq_of_lt ha₂, Nat.zero_add] at hmod hdiv
-  exact ⟨hmod, hdiv⟩
+  stride_omega
 
 private theorem inPre01Seed_split {c U n_max : ℕ} (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max)
     (s0 s1 : SingleKickSeed c U n_max) (u : Fin U) :

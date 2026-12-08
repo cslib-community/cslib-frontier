@@ -12,7 +12,6 @@ public import CslibFrontier.Languages.Probabilistic.QueryCount.Expected
 public import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Languages.Probabilistic.Retry
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
 # Expected-Cost Decoupling for Independent `OracleComp.pi` Chains
@@ -45,30 +44,6 @@ open Cslib.Probability
 
 universe u v w
 
-private theorem tsum_evalWith_pi_coord {ι : Type u} {spec : OracleSpec.{u, v} ι}
-    (h : (q : ι) → PMF (spec q)) {m : ℕ} {β : Fin m → Type v}
-    (programs : (i : Fin m) → OracleComp spec (β i)) (i : Fin m) (f : β i → ℝ≥0∞) :
-    (∑' r, evalWith h (pi programs) r * f (r i)) =
-      ∑' a, evalWith h (programs i) a * f a := by
-  induction m with
-  | zero => exact i.elim0
-  | succ m ih =>
-    revert f
-    refine Fin.cases ?_ (fun j => ?_) i <;> intro f
-    · rw [pi_succ, evalWith_bind, PMF.tsum_bind_mul]
-      refine tsum_congr fun a0 => ?_
-      rw [evalWith_map, PMF.tsum_map_mul]
-      simp only [Fin.cons_zero, PMF.tsum_mul_const]
-    · rw [pi_succ, evalWith_bind, PMF.tsum_bind_mul]
-      have hinner (a0 : β 0) :
-          (∑' r, evalWith h (Fin.cons a0 <$> pi fun k => programs k.succ) r *
-              f (r j.succ)) =
-            ∑' a, evalWith h (programs j.succ) a * f a := by
-        rw [evalWith_map, PMF.tsum_map_mul]
-        simpa only [Fin.cons_succ] using ih (fun k => programs k.succ) j f
-      simp_rw [hinner]
-      exact PMF.tsum_mul_const _ _
-
 private theorem expectedCost_pi_bind_sum {ι : Type u} {spec : OracleSpec.{u, v} ι}
     (h : (q : ι) → PMF (spec q)) (cost : ι → ℝ≥0∞) {m : ℕ} {β δ : Fin m → Type v} {γ : Type v}
     (initC : (i : Fin m) → OracleComp spec (β i))
@@ -83,8 +58,11 @@ private theorem expectedCost_pi_bind_sum {ι : Type u} {spec : OracleSpec.{u, v}
   rw [Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable, ← Finset.sum_add_distrib]
   refine Finset.sum_congr rfl fun i _ => ?_
   rw [expectedCost_bind]
-  exact congrArg _ (tsum_evalWith_pi_coord h initC i fun c =>
-    expectedCost h cost (coordCont i c))
+  conv_lhs =>
+    arg 2
+    rw [← PMF.tsum_map_mul (evalWith h (pi initC)) (fun r => r i)
+        (fun a => expectedCost h cost (coordCont i a)),
+      evalWith_pi_eq_piFin, PMF.piFin_map_eval]
 
 /-- Fold a list of steps across `m` independent coordinates via `OracleComp.pi`. -/
 @[expose]

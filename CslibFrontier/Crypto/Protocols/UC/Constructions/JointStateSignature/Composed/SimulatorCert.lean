@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Composed.HybridCert
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Composed.Simulator
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Strict-PPT certificates for `jucSigPlainDummySim` and admissible compositions
@@ -84,34 +85,6 @@ private theorem jucSimCodec_decode_enc (m : ℕ) [NeZero m] (κ : ℕ) (C : Fins
     ((jucSigSimCertificate m).codec κ C).decode (((jucSigSimCertificate m).codec κ C).enc e) = e :=
   ((jucSigSimCertificate m).codec κ C).decode_enc e
 
-private theorem mem_support_simulate_bind {ιI ιO α β : Type} {I : ιI → Type} {O : ιO → Type}
-    {f : ∀ q, ProbOracleComp I (O q)} {p : ProbOracleComp O α} {g : α → ProbOracleComp O β}
-    {y : β} (hy : y ∈ OracleComp.support (ProbOracleComp.simulate f (p >>= g))) :
-    ∃ a ∈ OracleComp.support (ProbOracleComp.simulate f p),
-      y ∈ OracleComp.support (ProbOracleComp.simulate f (g a)) :=
-  OracleComp.mem_supportWith_bind_iff.mp
-    ((congrArg (fun q => y ∈ OracleComp.support q) (ProbOracleComp.simulate_bind f p g)).mp hy)
-
-private theorem mem_support_simulate_pure_bind {ιI ιO α β : Type} {I : ιI → Type} {O : ιO → Type}
-    {f : ∀ q, ProbOracleComp I (O q)} {a : α} {g : α → ProbOracleComp O β} {y : β}
-    (hy : y ∈ OracleComp.support (ProbOracleComp.simulate f (pure a >>= g))) :
-    y ∈ OracleComp.support (ProbOracleComp.simulate f (g a)) :=
-  (congrArg (fun q => y ∈ OracleComp.support q)
-    (congrArg (ProbOracleComp.simulate f) (pure_bind a g))).mp hy
-
-private theorem mem_support_simulate_sample_bind {ιI ιO α β : Type} {I : ιI → Type}
-    {O : ιO → Type} {f : ∀ q, ProbOracleComp I (O q)} {p : ProbComp α}
-    {g : α → ProbOracleComp O β} {y : β}
-    (hy : y ∈ OracleComp.support
-      (ProbOracleComp.simulate f (ProbOracleComp.sample p >>= g))) :
-    ∃ a ∈ OracleComp.support (ProbOracleComp.sample p : ProbOracleComp I α),
-      y ∈ OracleComp.support (ProbOracleComp.simulate f (g a)) :=
-  OracleComp.mem_supportWith_bind_iff.mp
-    ((congrArg (fun q => y ∈ OracleComp.support q)
-      ((ProbOracleComp.simulate_bind f (ProbOracleComp.sample p) g).trans
-        (congrArg (fun q => q >>= fun a => ProbOracleComp.simulate f (g a))
-          (ProbOracleComp.simulate_sample f p)))).mp hy)
-
 private theorem simulate_bind_map_congr {ιI ιO α β γ δ : Type} {I : ιI → Type} {O : ιO → Type}
     (f : ∀ q, ProbOracleComp I (O q)) (p : ProbOracleComp O α) (h : α → β)
     (g₁ : β → ProbOracleComp I δ) (g₂ : α → ProbOracleComp O γ) (k : γ → δ)
@@ -128,19 +101,10 @@ private theorem pure_eq_map_simulate_pure {ιI ιO α β : Type} {I : ιI → Ty
   (congrArg pure h).trans
     ((map_pure g x).symm.trans (congrArg (Functor.map g) (ProbOracleComp.simulate_pure f x).symm))
 
-private theorem mem_support_pollSign_bind {α : Type} (m : ℕ) [NeZero m] (p : PPTParam 2)
-    (e : SigState) (g : JucRoutedR × SigState → ProbOracleComp (netSpec (JucIdealQ m)
-      (RoutedNetR SigOutput SigBackR)) α) {y : α}
-    (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith (WordInterface.net (jucIdealNetPort m))
-      p.replyBound ((((jucSigSim m p.secParam p.corrupted).handle
-        (.inr (.inr (.inr .pollSign)))).run e) >>= g))) :
-    y ∈ OracleComp.support (ProbOracleComp.lowerWith (WordInterface.net (jucIdealNetPort m))
-      p.replyBound (g (.inr (.inr (.inr (.signPending e.pendingSign))), e))) := by
-  have hp0 : ((jucSigSim m p.secParam p.corrupted).handle
-      (.inr (.inr (.inr .pollSign)))).run e =
-      pure (.inr (.inr (.inr (.signPending e.pendingSign))), e) := rfl
-  rw [hp0, ProbOracleComp.lowerWith] at hy
-  exact mem_support_simulate_pure_bind hy
+private theorem jucSigSim_pollSign_handle (m : ℕ) (κ : ℕ) (C : Finset (Fin 2))
+    (e : (jucSigSim m κ C).State) :
+    (jucSigSim m κ C).handle (.inr (.inr (.inr .pollSign))) e =
+      pure (.inr (.inr (.inr (.signPending (e : SigState).pendingSign))), e) := rfl
 
 private theorem jucSigSim_support_net_zero (m : ℕ) [NeZero m] (κ b : ℕ) (C : Finset (Fin 2))
     (q : RoutedNetQ 2 SigInput SigBackQ) (e : SigState) (y : JucRoutedR × SigState)
@@ -153,18 +117,17 @@ private theorem jucSigSim_support_net_zero (m : ℕ) [NeZero m] (κ b : ℕ) (C 
   cases hf : jucForward (m := m) C e q with
   | none =>
     simp only [hf, pure_bind, ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure] at hy ⊢
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy
+    supp_cases hy
     exact ⟨rfl, Set.mem_singleton _⟩
   | some d =>
     simp only [hf, bind_assoc, pure_bind, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
       ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure, WordInterface.lowerQuery] at hy ⊢
-    obtain ⟨_, -, hy'⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy'
+    supp_cases hy
     refine ⟨rfl, OracleComp.mem_supportWith_bind_iff.mpr
-      ⟨(WordInterface.net (jucIdealNetPort m)).decodeReply (Sum.inr d) [], ?_,
+      ⟨(WordInterface.net (jucIdealNetPort m)).decodeReply (Sum.inr d) [],
+        OracleComp.mem_supportWith_map_iff.mpr ⟨[],
+          OracleComp.mem_supportWith_map_iff.mpr ⟨[], by simp [ProbOracleComp.query], rfl⟩, rfl⟩,
         Set.mem_singleton _⟩⟩
-    exact OracleComp.mem_supportWith_map_iff.mpr ⟨[],
-      OracleComp.mem_supportWith_map_iff.mpr ⟨[], by simp [ProbOracleComp.query], rfl⟩, rfl⟩
 
 private noncomputable def jucK (m : ℕ) [NeZero m] : PPTParam 2 → ℕ :=
   (jucSigSim_activation_le m).choose
@@ -609,13 +572,11 @@ private theorem jucSigSim_fwd_submit_pendingSign_le (m : ℕ) [NeZero m] (p : PP
     msg.length ≤ p.replyBound + m := by
   dsimp only [plainFwdQ, jucSigSim, StateT.run] at hy
   split_ifs at hy
-  · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy; simp [he] at hm
-  · simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-      ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure, WordInterface.lowerQuery] at hy
-    obtain ⟨r, hr, hy'⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy'
-    obtain ⟨_, hw, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
-    obtain ⟨w, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hw
+  · supp_cases hy [ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
+    simp [he] at hm
+  · supp_cases hy [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+      ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure, WordInterface.lowerQuery]
+      with ⟨r, ⟨_, ⟨w, -, rfl⟩, rfl⟩, rfl⟩
     dsimp only [WordInterface.net] at hm
     obtain rfl | rfl : i = 0 ∨ i = 1 := by fin_cases i <;> simp
     · rcases hr' : (jucIdealNetPort m).replyDecoder.decode (List.take p.replyBound w) with
@@ -658,24 +619,20 @@ private theorem jucSigSim_fwd_pendingSign_le (m : ℕ) [NeZero m] (p : PPTParam 
     (hm : y.2.pendingSign = some msg) :
     msg.length ≤ ((jucSigPlainNetPort m).query q).length + p.replyBound + m := by
   rcases q with pr | (j | ⟨i, j⟩) | (⟨i, x⟩ | tk)
-  · dsimp only [plainFwdQ, jucSigSim, StateT.run] at hy
-    simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-      ProbOracleComp.simulate_pure] at hy
-    obtain ⟨_, -, hy'⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy'; simp [he] at hm
-  · dsimp only [plainFwdQ, jucSigSim, StateT.run] at hy
-    rw [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind] at hy
-    obtain ⟨r, -, hy'⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
+  · supp_cases hy [plainFwdQ, jucSigSim, StateT.run, ProbOracleComp.lowerWith,
+      ProbOracleComp.simulate_bind, ProbOracleComp.simulate_pure]
+    simp [he] at hm
+  · supp_cases hy [plainFwdQ, jucSigSim, StateT.run, ProbOracleComp.lowerWith,
+      ProbOracleComp.simulate_bind] with ⟨r, -, hy'⟩
     split_ifs at hy'
-    · simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_pure] at hy'
-      obtain ⟨_, -, hy''⟩ := OracleComp.mem_supportWith_bind_iff.mp hy'
-      obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy''
+    · supp_cases hy' [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_pure]
       by_cases hc : (0 : Fin 2) ∈ p.corrupted
       · simp [sigRoutedCall, hc, he] at hm
       · simp only [sigRoutedCall, hc, ↓reduceIte, fsigOnInput, SigSlots.onInput,
           SigSlots.onSigner, he] at hm
         split_ifs at hm; simp [he] at hm
-    · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy'; simp [he] at hm
+    · supp_cases hy' [ProbOracleComp.simulate_pure]
+      simp [he] at hm
   · have := jucSigSim_fwd_submit_pendingSign_le m p i j e he y msg hy hm; omega
   · obtain ⟨rfl, _⟩ := jucSigSim_support_net_zero m p.secParam p.replyBound p.corrupted
       (.inl (i, x)) e y hy
@@ -762,8 +719,8 @@ private theorem plainDummySim_step_fwd_le (m : ℕ) [NeZero m] (S : WordSignatur
       ((plainSimCodec m S p.secParam p.corrupted).enc y.2).length ≤
         ((plainSimCodec m S p.secParam p.corrupted).enc st).length +
           plainStepAdd m S p ((jucSigPlainNetPort m).query q).length := by
-  obtain ⟨z, hz, hy2⟩ := mem_support_simulate_bind (mem_support_pollSign_bind m p st.sigState _ hy)
-  obtain rfl := OracleComp.eq_of_mem_supportWith_pure (mem_support_pollSign_bind m p z.2 _ hy2)
+  supp_cases hy [StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+    jucSigSim_pollSign_handle, ProbOracleComp.simulate_pure] with ⟨_, rfl, z, hz, _, rfl, rfl⟩
   have ⟨hr, hs⟩ := jucK_step m p (plainFwdQ q) st.sigState z hz
   rw [hq] at hr hs
   have hkm0 : 4 * (jucK m p * (((jucSigPlainNetPort m).query q).length + 1)) ≤
@@ -771,7 +728,7 @@ private theorem plainDummySim_step_fwd_le (m : ℕ) [NeZero m] (S : WordSignatur
     rw [← mul_assoc]; exact Nat.mul_le_mul_left (4 * jucK m p) (by omega)
   have hr' := length_plainFwdR_le m z.1
   rw [length_plainSimCodec, length_plainSimCodec]
-  dsimp only [plainStepAdd, subReply, signRequest]
+  simp only [plainStepAdd, subReply, signRequest, sigRoutedNet_inr, fsigOnBackdoor]
   refine ⟨by omega, ?_⟩
   cases he : st.sigState.pendingSign with
   | some _ => simp only [Option.isNone_some, Bool.false_eq_true, ↓reduceIte]; omega
@@ -810,19 +767,19 @@ private theorem plainDummySim_step_tickSign_le (m : ℕ) [NeZero m] (S : WordSig
     simp only [hrep, length_plainSimCodec, plainStepAdd]
     omega
   dsimp only [jucSigPlainDummySim, StateT.run] at hy
-  replace hy := mem_support_pollSign_bind m p st.sigState _ hy
+  erw [jucSigSim_pollSign_handle, pure_bind] at hy
   dsimp only [subReply, signRequest] at hy
   cases he : st.sigState.pendingSign with
   | none =>
-    simp only [he] at hy
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy
+    supp_cases hy [he, ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
     exact hnoop
   | some msg =>
     simp only [he] at hy
     split_ifs at hy with hle
-    · obtain ⟨sig, hsig, hy'⟩ := mem_support_simulate_sample_bind hy
-      obtain ⟨z, hz, hy''⟩ := mem_support_simulate_bind hy'
-      obtain rfl := OracleComp.eq_of_mem_supportWith_pure (mem_support_pollSign_bind m p z.2 _ hy'')
+    · supp_cases hy [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+        ProbOracleComp.simulate_sample, ProbOracleComp.support_sample,
+        jucSigSim_pollSign_handle, ProbOracleComp.simulate_pure]
+        with ⟨sig, hsig, z, hz, _, rfl, rfl⟩
       have ⟨hz_eq, hz0⟩ :=
         jucSigSim_support_net_zero m p.secParam p.replyBound p.corrupted _ st.sigState z hz
       have he' : z.2 = (sigRoutedNet p.corrupted (.inr (.deliverSign sig)) st.sigState).2 :=
@@ -833,8 +790,7 @@ private theorem plainDummySim_step_tickSign_le (m : ℕ) [NeZero m] (S : WordSig
       · have hpnone : z.2.pendingSign = none := by
           simp only [he', sigRoutedNet_inr, fsigOnBackdoor, he, hacc, ↓reduceIte]
         simp only [hpnone, Option.isNone_none, ↓reduceIte]
-        have hsl := (sign_le_signBound S (length_clampWord_le _ _)
-          ((ProbOracleComp.support_sample _).subset hsig)).trans
+        have hsl := (sign_le_signBound S (length_clampWord_le _ _) hsig).trans
           (signBound_mono S p.secParam (show msg.length ≤ st.pendingSignLen - 1 by omega))
         have ⟨_, hs⟩ := jucK_step m ⟨p.secParam, 0, p.corrupted⟩ _ st.sigState z hz0
         dsimp only at hs
@@ -858,7 +814,7 @@ private theorem plainDummySim_step_tickSign_le (m : ℕ) [NeZero m] (S : WordSig
         simp only [hstay, he, Option.isNone_some, Bool.false_eq_true, ↓reduceIte,
           length_plainSimCodec, plainStepAdd]
         omega
-    · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy
+    · supp_cases hy [ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
       exact hnoop
 
 private theorem plainDummySim_step_le (m : ℕ) [NeZero m] (S : WordSignatureScheme)
@@ -878,9 +834,8 @@ private theorem plainDummySim_step_le (m : ℕ) [NeZero m] (S : WordSignatureSch
   · exact plainDummySim_step_fwd_le m S p (.inr (.inr (.inl pr))) st rfl y hy
   · cases tk with
     | tickKeyGen =>
-      dsimp only [jucSigPlainDummySim, StateT.run, ProbOracleComp.lowerWith] at hy
-      obtain ⟨z, hz, hy'⟩ := mem_support_simulate_bind hy
-      obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy'
+      supp_cases hy [jucSigPlainDummySim, StateT.run, ProbOracleComp.lowerWith,
+        ProbOracleComp.simulate_bind, ProbOracleComp.simulate_pure] with ⟨z, hz, rfl⟩
       refine plainDummySim_zeroNet_step_le m S p _ _ st z hz ?_
       have := length_clampWord_le (keyBound S p.secParam) st.pk
       change (clampWord (keyBound S p.secParam) st.pk).length + 5 + 1 ≤ _; omega
@@ -890,19 +845,17 @@ private theorem plainDummySim_step_le (m : ℕ) [NeZero m] (S : WordSignatureSch
       have hpv : (jucSigSim m p.secParam p.corrupted).handle
           (.inr (.inr (.inr .pollVerify))) st.sigState =
           pure (.inr (.inr (.inr (.verifyPending st.sigState.pendingVerify))), st.sigState) := rfl
-      rw [hpv, ProbOracleComp.lowerWith] at hy
-      replace hy := mem_support_simulate_pure_bind hy
+      erw [hpv, pure_bind] at hy
       dsimp only [subReply, verifyRequest] at hy
       cases he : st.sigState.pendingVerify with
       | none =>
-        simp only [he] at hy; obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy
+        supp_cases hy [he, ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
         have hrep : ((jucSigPlainNetPort m).reply (.inr (.inr (.inr ())))).length = 3 := rfl
         dsimp only; rw [hrep]; simp only [length_plainSimCodec, plainStepAdd]; omega
       | some trip =>
         rcases trip with ⟨pk, msg, sig⟩
-        simp only [he] at hy
-        obtain ⟨z, hz, hy'⟩ := mem_support_simulate_bind hy
-        obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy'
+        supp_cases hy [he, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+          ProbOracleComp.simulate_pure] with ⟨z, hz, rfl⟩
         refine plainDummySim_zeroNet_step_le m S p _ _ st z hz ?_
         have hql : ((jucRealNetPort m).query (.inr (.inr (.inr
             (.deliverVerify (S.verify pk msg sig)))))).length + 1 ≤ 16 := by
@@ -1020,7 +973,7 @@ private theorem plainSim_preserve (m : ℕ) [NeZero m] (S : WordSignatureScheme)
       plainStepAdd m S p
         ((jucSigPlainNetPort m).query
           ((jucSigPlainNetPort m).queryDecoder.decode req.2)).length := by
-  obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hres
+  supp_cases hres [wordHandle] with ⟨y, hy, rfl⟩
   replace hy := (congrArg (fun st : JucPlainSimState =>
     y ∈ OracleComp.support (ProbOracleComp.lowerWith (WordInterface.net (jucIdealNetPort m))
       p.replyBound (((jucSigPlainDummySim m S p.secParam p.corrupted).handle

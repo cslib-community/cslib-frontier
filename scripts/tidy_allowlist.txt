@@ -4,7 +4,6 @@
 # checked at main cded1fc9. Exact paths only; mixed modules need declaration-level handling.
 CslibFrontier/Computability/Machines/Turing/MultiTape/Combinators/Append.lean
 CslibFrontier/Computability/Machines/Turing/MultiTape/Combinators/Comp.lean
-CslibFrontier/Computability/Machines/Turing/MultiTape/Combinators/CopyWord.lean
 CslibFrontier/Computability/Machines/Turing/MultiTape/Combinators/Foldl.lean
 CslibFrontier/Computability/Machines/Turing/MultiTape/Combinators/Ite.lean
 CslibFrontier/Computability/Machines/Turing/MultiTape/Combinators/IterateWhile.lean

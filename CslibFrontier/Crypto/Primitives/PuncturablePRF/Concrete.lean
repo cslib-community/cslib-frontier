@@ -16,6 +16,7 @@ import CslibFrontier.Crypto.Primitives.PRG.Game
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.ENNRealToNNReal
 import Mathlib.Data.Fin.Tuple.Basic
 import Mathlib.Tactic.NormNum
 
@@ -233,16 +234,10 @@ theorem advantage_pprfLeafTest_ge {κ n c : ℕ} (hn : 0 < n)
           PMF.pure (pprfLeafTest hn R (packPPRF p.fst.copath p.snd)))
         ((pprfIdealDist G xStar).bind fun p =>
           PMF.pure (pprfLeafTest hn R (packPPRF p.fst.copath p.snd))) := by
-  have hideal : ((pprfIdealDist G xStar).bind fun p =>
-      PMF.pure (pprfLeafTest hn R (packPPRF p.fst.copath p.snd))) true ≤
-        (((c : ℝ≥0) / 2 ^ κ : ℝ≥0) : ℝ≥0∞) := by
-    rw [ENNReal.coe_div (by positivity), ENNReal.coe_natCast, ENNReal.coe_pow, ENNReal.coe_ofNat]
-    exact idealGame_pprfLeafTest_le hn G xStar R hcard
   rw [realGame_pprfLeafTest hn G xStar R hR, Game.advantage_pure_true_left,
     Game.failProbability_eq]
   refine tsub_le_tsub_left ?_ 1
-  rw [Game.succProbability]
-  exact (ENNReal.toNNReal_mono ENNReal.coe_ne_top hideal).trans_eq (ENNReal.toNNReal_coe _)
+  ennreal_to_nnreal [Game.succProbability] using idealGame_pprfLeafTest_le hn G xStar R hcard
 
 /-- Leaf-equality distinguisher checking `leafSibling == puncturedEval` in `packPPRF`. -/
 @[expose] def pprfLeafEqTest {κ n : ℕ} (hn : 0 < n) : BooleanFunction ((n + 1) * κ) :=

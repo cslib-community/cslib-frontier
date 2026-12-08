@@ -450,11 +450,8 @@ private theorem isPPTOn_blsBankReplay (P : PairingGroupFamily)
       have hEntry :
           (encBLSBankEntry ⟨request.2, sample.coin, sample.exponent⟩).length ≤
             2 * request.2.length + bankMax caller + 8 := by
-        have hboolS : (encBool sample.coin).length = 1 := by cases sample.coin <;> rfl
-        simp only [encBLSBankSample_apply, length_encProd, hboolS] at hsampleLen
-        simp only [encBLSBankEntry_apply, encBLSBankEntryFields, length_encProd, encBits_apply,
-          hboolS]
-        omega
+        enc_len [encBLSBankSample_apply, encBLSBankEntry_apply, encBLSBankEntryFields]
+          at hsampleLen ⊢
       refine (?_ : _ ≤ (encBLSBankState state).length +
           (8 * request.2.length + 4 * bankMax caller + 64)).trans
         (Nat.add_le_add_left (le_max_right _ _) _)

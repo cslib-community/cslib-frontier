@@ -23,6 +23,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.EncLen
@@ -876,11 +877,7 @@ private theorem succProbability_map_le_add_sum {α ι : Type*} [Fintype ι] (μ 
       (hfg x hx hf).imp_right fun ⟨i, hi⟩ => decide_eq_true ⟨i, hi⟩).trans
       (add_le_add le_rfl (PMF.map_true_le_sum μ Finset.univ fun x _ hx =>
         let ⟨i, hi⟩ := of_decide_eq_true hx; ⟨i, Finset.mem_univ i, hi⟩))
-  have hfin : ∑ i, (μ.map (h i)) true ≠ ⊤ :=
-    ENNReal.sum_ne_top.mpr fun _ _ => PMF.apply_ne_top _ _
-  have hmono := ENNReal.toNNReal_mono (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, hfin⟩) hsum
-  rwa [ENNReal.toNNReal_add (PMF.apply_ne_top _ _) hfin,
-    ENNReal.toNNReal_sum fun _ _ => PMF.apply_ne_top _ _] at hmono
+  ennreal_to_nnreal [Game.succProbability] using hsum
 
 private noncomputable def traceSamplePMF {k : ℕ} {Control : Type}
     (S : SignatureScheme) (H : KeyedHashFamily)

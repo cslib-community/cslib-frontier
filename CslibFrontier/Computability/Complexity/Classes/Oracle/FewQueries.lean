@@ -11,13 +11,9 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.BoundedQuery
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 public import CslibFrontier.Computability.Complexity.Classes.TFNP
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.Simulation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.Nat.Bits
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Nat.Bitwise
 
 /-!
@@ -183,16 +179,14 @@ variable [Finite Control]
 private theorem computableInPolyTime_popStep [Fintype Operation] :
     ComputableInPolyTime machine.popStep
     (encProd encFiniteConfig encBits) (encProd encFiniteConfig encBits) := by
+  have _ := machine.pendingQuery_pt
+  have _ := machine.localStep_pt
   unfold popStep
   exact ComputableInPolyTime.ite
-    ((ComputableInPolyTime.of_finite (encOut := encBool) Option.isSome).comp
-      (machine.pendingQuery_pt.comp (ComputableInPolyTime.fst _ _)))
+    ((ComputableInPolyTime.of_finite (encOut := encBool) Option.isSome).comp (by polytime))
     ((machine.receiveBit_pt.comp ((ComputableInPolyTime.fst _ _).prod
       ((ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp
-        (ComputableInPolyTime.snd _ _)))).prod
-      (ComputableInPolyTime.bitsTail.comp (ComputableInPolyTime.snd _ _)))
-    ((machine.localStep_pt.comp (ComputableInPolyTime.fst _ _)).prod
-      (ComputableInPolyTime.snd _ _))
+        (by polytime)))).prod (by polytime)) (by polytime)
 
 /-- **A clocked run against a list of answers is polynomial-time** in the encoded input and the
 list together. -/
@@ -205,16 +199,12 @@ theorem computableInPolyTime_popRun [Finite Operation] {α : Type} {input : α �
   let _ := Fintype.ofFinite Operation
   obtain ⟨cf, hcf⟩ := length_encFiniteConfig_le (k := k) (State := Control) (Oracle := Operation)
   have hcount : ComputableInPolyTime (fun x : α × List Bool =>
-      c * ((input x.1).length + 1) ^ d) (encProd input encBits) encUnary :=
-    (((ComputableInPolyTime.unary_eval (Polynomial.C c * (Polynomial.X + 1) ^ d)).comp
-      (ComputableInPolyTime.encoding_length input)).comp
-        (ComputableInPolyTime.fst _ _)).of_enc_eq fun x => by simp
+      c * ((input x.1).length + 1) ^ d) (encProd input encBits) encUnary := by polytime
   have hinit : ComputableInPolyTime
       (fun x : α × List Bool =>
         (FiniteConfig.init (k := k) (Oracle := Operation) machine.initial (input x.1), x.2))
       (encProd input encBits) (encProd encFiniteConfig encBits) :=
-    (ComputableInPolyTime.finiteConfig_init (by fun_prop) _).prod
-      (ComputableInPolyTime.snd _ _)
+    (ComputableInPolyTime.finiteConfig_init (by polytime) _).prod (by polytime)
   have hspace (x : α × List Bool) (i : ℕ) :
       FiniteConfig.SpaceBound (input x.1).length i 1
         (machine.popStep^[i] (FiniteConfig.init machine.initial (input x.1), x.2)).1 ∧
@@ -304,19 +294,11 @@ theorem mem_FPSearch_of_computableInPolyTimeWithOracleQueries_of_two_pow_le (hR 
         (Nat.bits j)).1 := by
     simp only [cand, hsim_eq, D.decode_enc]
   let ok : α × ℕ → Bool := fun x => (cand x).elim false fun w => V (x.1, w)
-  have hok : ComputableInPolyTime ok (encProd enc encUnary) encBool :=
-    ComputableInPolyTime.optionElimWithInput hcand (ComputableInPolyTime.const _)
-      (hV.comp (by fun_prop))
+  have hok : ComputableInPolyTime ok (encProd enc encUnary) encBool := by polytime [ok]
   let N : α → ℕ := fun a => P.eval (enc a).length
   let g : α → Option (List Bool) := fun a =>
     ((List.range (N a)).find? fun j => ok (a, j)).elim none fun j => cand (a, j)
-  have hg : ComputableInPolyTime g enc (encSilentOption encBits) :=
-    ComputableInPolyTime.optionElimWithInput
-      (ComputableInPolyTime.findWithInput
-        (ComputableInPolyTime.range.comp
-          ((ComputableInPolyTime.unary_eval P).comp (ComputableInPolyTime.encoding_length enc)))
-        hok)
-      (ComputableInPolyTime.const _) hcand
+  have hg : ComputableInPolyTime g enc (encSilentOption encBits) := by polytime [g, N]
   refine mem_FPSearch.mpr ⟨hR, g, hg, fun a => ⟨fun w hw => ?_, fun hw ha => ?_⟩⟩
   · rcases hj : (List.range (N a)).find? (fun j => ok (a, j)) with _ | j <;>
       simp only [g, hj, Option.elim_none, reduceCtorEq, Option.elim_some] at hw

@@ -10,11 +10,8 @@ module
 public import CslibFrontier.Crypto.Primitives.PRF.PMAC0.IdealDigest
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # The PMAC0 inner-table reduction
@@ -108,30 +105,23 @@ theorem isOraclePPT_pmac0DigestReduction {p ℓ width digestWidth outWidth : ℕ
     {A : OracleDistinguisher} (hA : IsOraclePPT encBool A) :
     IsOraclePPT encBool (pmac0DigestReduction p ℓ width digestWidth outWidth outer A) := by
   let caller := encProd (encProd encUnary encBits) encBits
-  let query := encProd (encFinEnum Unit) encBits
-  let input := encProd caller query
-  let en := (ComputableInPolyTime.fst caller query).fst'.fst'
-  let ekey := (ComputableInPolyTime.fst caller query).snd'
-  let eword := (ComputableInPolyTime.snd caller query).snd'
-  have hhandler : IsOraclePPTOn input encBits (fun x =>
-      pmac0DigestHandler (p x.1.1.1) (ℓ x.1.1.1) (width x.1.1.1)
+  have hhandler : IsOraclePPTOn (encProd caller (encProd (encFinEnum Unit) encBits)) encBits
+      (fun x => pmac0DigestHandler (p x.1.1.1) (ℓ x.1.1.1) (width x.1.1.1)
         (digestWidth x.1.1.1) (outWidth x.1.1.1) outer x.1.2 x.2) := by
-    unfold pmac0DigestHandler
-    refine IsOraclePPTOn.ite
-      ((computableInPolyTime_pmac0MessageWordValid hp hℓ hw).comp (en.prod eword)) ?_
-      (ComputableInPolyTime.const ([] : List Bool)).isPPTOn.isOraclePPTOn
-    refine ((isOraclePPTOn_pmac0DigestQueries hℓ hw hd).preprocess (en.prod eword)).map_with ?_
-    let first := ComputableInPolyTime.fst input encBits
-    exact .bitsTakeWithInput (computableInPolyTime_prfOracle_comp houter
-      (hd.comp (en.comp first)) (ekey.comp first) (.snd _ _)) (hout.comp (en.comp first))
-  have hrun : IsOraclePPTOn caller encBool (fun x => ProbOracleComp.simulate
+    have _ := computableInPolyTime_pmac0MessageWordValid hp hℓ hw
+    have _ := isOraclePPTOn_pmac0DigestQueries hℓ hw hd
+    have _ : ComputableInPolyTime (fun x : ℕ × List Bool × List Bool =>
+        prfOracle outer x.1 x.2.1 x.2.2) (encProd encUnary (encProd encBits encBits)) encBits :=
+      computableInPolyTime_prfOracle_comp houter (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    realize_ppt [pmac0DigestHandler]
+  have _ : IsOraclePPTOn caller encBool (fun x => ProbOracleComp.simulate
       (pmac0DigestHandler (p x.1.1) (ℓ x.1.1) (width x.1.1) (digestWidth x.1.1)
         (outWidth x.1.1) outer x.2) (A x.1.1 x.1.2)) := by
     simp only [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
     refine IsOraclePPTOn.interpret_preprocess_open' (operationEncoding := encFinEnum Unit)
       (prepare := Prod.fst)
-      (resources := fun (x : (ℕ × List Bool) × List Bool) _ => outWidth x.1.1) hA.on (.fst _ _)
-      hhandler (hout.comp (ComputableInPolyTime.fst caller encBits).fst'.fst') ?_
+      (resources := fun (x : (ℕ × List Bool) × List Bool) _ => outWidth x.1.1) hA.on
+      (by realize_ppt) hhandler (by realize_ppt) ?_
     intro x request reply hreply
     unfold pmac0DigestHandler at hreply
     split_ifs at hreply
@@ -139,8 +129,7 @@ theorem isOraclePPT_pmac0DigestReduction {p ℓ width digestWidth outWidth : ℕ
       exact List.length_take_le _ _
     · rw [OracleComp.support, OracleComp.supportWith_pure, Set.mem_singleton_iff] at hreply
       simp [hreply]
-  exact ((ComputableInPolyTime.fst encUnary encBits).sampleList.isOraclePPTOn.bind_with
-    hrun).isOraclePPT
+  realize_ppt [pmac0DigestReduction]
 
 /-- A deterministic inner oracle can truncate its replies to the digest width. -/
 theorem run_pmac0DigestReduction_take_reply (p ℓ width digestWidth outWidth : ℕ → ℕ)

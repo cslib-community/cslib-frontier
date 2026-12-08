@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.NaorYungUOWHF
 public import CslibFrontier.Crypto.Computational.TargetCollisionResistant.Concrete
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -383,15 +384,11 @@ theorem succProbability_targetCollisionGame_naorYungStep_invertBreak_ge
   have hfalse_nn :
       (((BitString.uniformList (n + 2)).map pred) false).toNNReal ≤
         (1 : ℝ≥0) / (2 ^ (n + 2) : ℝ≥0) := by
-    refine (ENNReal.toNNReal_mono (by finiteness) hfalse_le).trans_eq ?_
-    rw [ENNReal.toNNReal_div, ENNReal.toNNReal_one, ENNReal.toNNReal_pow, ENNReal.toNNReal_ofNat]
+    ennreal_to_nnreal using hfalse_le
   have hsum_nn :
       (((BitString.uniformList (n + 2)).map pred) true).toNNReal +
         (((BitString.uniformList (n + 2)).map pred) false).toNNReal = 1 := by
-    have hadd := congrArg ENNReal.toNNReal hone
-    rw [ENNReal.toNNReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _),
-      ENNReal.toNNReal_one] at hadd
-    exact hadd
+    ennreal_to_nnreal using hone
   rw [hgame, Game.succProbability]
   exact tsub_le_iff_right.mpr (hsum_nn.symm.trans_le (add_le_add le_rfl hfalse_nn))
 

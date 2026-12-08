@@ -340,105 +340,55 @@ theorem norm_ge_of_isBoundedGranularZp {p k : ℕ} [Fact p.Prime] {v : ℂ}
   have hp : p.Prime := Fact.out
   rcases hv with ⟨g, hl1, rfl⟩
   have hp_pos : (0 : ℝ) < (p : ℝ) ^ k := pow_pos (Nat.cast_pos.mpr hp.pos) k
-  have hg_ne : Polynomial.aeval (omega p) g ≠ 0 := by
-    intro h0
-    apply hne
-    simp [h0]
+  have hg_ne : Polynomial.aeval (omega p) g ≠ 0 := fun h0 => hne (by simp [h0])
   have hbd := cyclotomic_roots_norm_ge_one (isPrimitiveRoot_omega hp.ne_zero) g hg_ne
   rw [norm_div, norm_pow, Complex.norm_natCast]
   by_cases hp2 : p = 2
   · subst hp2
-    have hcard : Fintype.card (ZMod 2)ˣ = 1 := by
-      rw [ZMod.card_units_eq_totient, Nat.totient_two]
-    have hsub : Subsingleton (ZMod 2)ˣ := Fintype.card_le_one_iff_subsingleton.mp hcard.le
-    have huniv : (Finset.univ : Finset (ZMod 2)ˣ) = {1} := by
-      ext u
-      simp only [Finset.mem_univ, Finset.mem_singleton, true_iff]
-      exact Subsingleton.elim u 1
-    have hprod : ∏ i : (ZMod 2)ˣ, Polynomial.aeval (omega 2 ^ (i : ZMod 2).val) g =
-        Polynomial.aeval (omega 2) g := by
-      have h1val : (1 : ZMod 2).val = 1 := rfl
-      rw [huniv, Finset.prod_singleton, Units.val_one, h1val, pow_one]
-    rw [hprod] at hbd
-    have hexp : 2 / 2 = 1 := rfl
-    rw [hexp, pow_one]
-    exact div_le_div_of_nonneg_right hbd hp_pos.le
-  · have hp_odd : Odd p := hp.odd_of_ne_two hp2
-    have hp3 : 3 ≤ p := by
-      rcases hp_odd with ⟨m, rfl⟩
-      have := hp.two_le
-      omega
-    have hprod_norm :
-        1 ≤ ∏ i : (ZMod p)ˣ, ‖Polynomial.aeval (omega p ^ (i : ZMod p).val) g‖ := by
-      rwa [← norm_prod]
-    have hle1 : ∀ i : (ZMod p)ˣ,
-        ‖Polynomial.aeval (omega p ^ (i : ZMod p).val) g‖ / (p : ℝ) ^ k ≤ 1 := by
-      intro i
+    have : Subsingleton (ZMod 2)ˣ := Fintype.card_le_one_iff_subsingleton.mp (by
+      rw [ZMod.card_units_eq_totient, Nat.totient_two])
+    rw [Fintype.prod_eq_single (1 : (ZMod 2)ˣ) fun x hx => absurd (Subsingleton.elim x 1) hx,
+      Units.val_one, show (1 : ZMod 2).val = 1 from rfl, pow_one] at hbd
+    simpa using div_le_div_of_nonneg_right hbd hp_pos.le
+  · have hp3 : 3 ≤ p := lt_of_le_of_ne hp.two_le (Ne.symm hp2)
+    let f : (ZMod p)ˣ → ℝ :=
+      fun i => ‖Polynomial.aeval (omega p ^ (i : ZMod p).val) g‖ / (p : ℝ) ^ k
+    have hf_le : ∀ i : (ZMod p)ˣ, f i ≤ 1 := fun i => by
       rw [div_le_one hp_pos]
-      have hnorm : ‖omega p ^ (i : ZMod p).val‖ = 1 := by rw [norm_pow, norm_omega, one_pow]
-      calc ‖Polynomial.aeval (omega p ^ (i : ZMod p).val) g‖
-          ≤ (g.coeffNorm1 : ℝ) := norm_aeval_le_coeffNorm1 g hnorm
-        _ ≤ ((p ^ k : ℕ) : ℝ) := by exact_mod_cast hl1
-        _ = (p : ℝ) ^ k := by push_cast; rfl
-    have h1ne : (1 : (ZMod p)ˣ) ≠ (-1 : (ZMod p)ˣ) := by
-      intro heq
-      have hval : (1 : ZMod p) = -1 := congrArg Units.val heq
-      have h2 : (2 : ZMod p) = 0 := by
-        calc (2 : ZMod p) = 1 + 1 := by ring
-          _ = 1 + (-1) := by rw [← hval]
-          _ = 0 := add_neg_cancel 1
-      have hdvd : p ∣ 2 := (ZMod.natCast_eq_zero_iff 2 p).mp h2
-      have hle2 : p ≤ 2 := Nat.le_of_dvd (by norm_num) hdvd
-      omega
-    have hneg1_val : ((-1 : (ZMod p)ˣ) : ZMod p).val = p - 1 := by
-      rw [Units.val_neg, Units.val_one]
-      rcases Nat.exists_eq_succ_of_ne_zero hp.ne_zero with ⟨q, hq⟩
-      subst hq
-      exact ZMod.val_neg_one q
+      exact (norm_aeval_le_coeffNorm1 g (by simp [norm_omega])).trans (by exact_mod_cast hl1)
     have h1_val : ((1 : (ZMod p)ˣ) : ZMod p).val = 1 := by
       have : Fact (1 < p) := ⟨hp.one_lt⟩
-      rw [Units.val_one]
       exact ZMod.val_one p
-    have hconj : ‖Polynomial.aeval (omega p ^ (p - 1)) g‖ = ‖Polynomial.aeval (omega p) g‖ := by
-      have hstar : Polynomial.aeval (omega p ^ (p - 1)) g =
-          star (Polynomial.aeval (omega p) g) := by
-        have h1 : omega p ^ (p - 1) = star (omega p) := by
-          simpa using (star_omega_pow hp.ne_zero (by omega : 1 ≤ p)).symm
-        rw [h1]
-        simpa [Complex.star_def] using
-          Polynomial.aeval_algHom_apply (starRingEnd ℂ).toIntAlgHom (omega p) g
-      rw [hstar, norm_star]
-    have hcard : Fintype.card (ZMod p)ˣ = p - 1 := by
-      rw [ZMod.card_units_eq_totient, Nat.totient_prime hp]
-    have hprod_div : (1 : ℝ) / ((p : ℝ) ^ k) ^ (p - 1) ≤
-        ∏ i : (ZMod p)ˣ, (‖Polynomial.aeval (omega p ^ (i : ZMod p).val) g‖ / (p : ℝ) ^ k) := by
-      rw [Finset.prod_div_distrib, Finset.prod_const, Finset.card_univ, hcard]
-      exact div_le_div_of_nonneg_right hprod_norm (by positivity)
-    have hdrop :
-        ∏ i : (ZMod p)ˣ, (‖Polynomial.aeval (omega p ^ (i : ZMod p).val) g‖ / (p : ℝ) ^ k) ≤
-          (‖Polynomial.aeval (omega p) g‖ / (p : ℝ) ^ k) ^ 2 := by
-      let S : Finset (ZMod p)ˣ := {1, -1}
-      calc ∏ i : (ZMod p)ˣ, (‖Polynomial.aeval (omega p ^ (i : ZMod p).val) g‖ / (p : ℝ) ^ k)
-          = (∏ i ∈ S, (‖Polynomial.aeval (omega p ^ (i : ZMod p).val) g‖ / (p : ℝ) ^ k)) *
-              (∏ i ∈ Finset.univ \ S,
-                (‖Polynomial.aeval (omega p ^ (i : ZMod p).val) g‖ / (p : ℝ) ^ k)) := by
-            rw [← Finset.prod_union Finset.disjoint_sdiff, Finset.union_sdiff_of_subset
-              (Finset.subset_univ S)]
-        _ ≤ (∏ i ∈ S, (‖Polynomial.aeval (omega p ^ (i : ZMod p).val) g‖ / (p : ℝ) ^ k)) * 1 := by
-            refine mul_le_mul_of_nonneg_left ?_ (Finset.prod_nonneg fun _ _ => by positivity)
-            exact Finset.prod_le_one₀ (fun _ _ => by positivity) (fun i _ => hle1 i)
-        _ = (‖Polynomial.aeval (omega p) g‖ / (p : ℝ) ^ k) ^ 2 := by
-            rw [mul_one, Finset.prod_pair h1ne, h1_val, pow_one, hneg1_val, hconj, sq]
-    have hsq : ((1 : ℝ) / ((p : ℝ) ^ k) ^ (p / 2)) ^ 2 ≤
-        (‖Polynomial.aeval (omega p) g‖ / (p : ℝ) ^ k) ^ 2 := by
-      have heven : 2 * (p / 2) = p - 1 := by
-        rcases hp_odd with ⟨m, rfl⟩
-        omega
-      calc ((1 : ℝ) / ((p : ℝ) ^ k) ^ (p / 2)) ^ 2
-          = (1 : ℝ) / ((p : ℝ) ^ k) ^ (2 * (p / 2)) := by
-            rw [div_pow, one_pow, ← pow_mul, mul_comm]
-        _ = (1 : ℝ) / ((p : ℝ) ^ k) ^ (p - 1) := by rw [heven]
-        _ ≤ (‖Polynomial.aeval (omega p) g‖ / (p : ℝ) ^ k) ^ 2 := hprod_div.trans hdrop
-    exact le_of_sq_le_sq hsq (by positivity)
+    have hneg1_val : ((-1 : (ZMod p)ˣ) : ZMod p).val = p - 1 := by
+      rw [Units.val_neg, Units.val_one]
+      rcases Nat.exists_eq_succ_of_ne_zero hp.ne_zero with ⟨q, rfl⟩
+      exact ZMod.val_neg_one q
+    have h1ne : (1 : (ZMod p)ˣ) ≠ -1 := fun h => by
+      have := h1_val.symm.trans
+        ((congrArg (fun u : (ZMod p)ˣ => (u : ZMod p).val) h).trans hneg1_val)
+      omega
+    have hconj : f (-1) = f 1 := by
+      simp only [f, h1_val, hneg1_val, pow_one]
+      congr 1
+      have h1 : omega p ^ (p - 1) = star (omega p) := by
+        simpa using (star_omega_pow hp.ne_zero hp.one_lt.le).symm
+      have hstar := Polynomial.aeval_algHom_apply (starRingEnd ℂ).toIntAlgHom (omega p) g
+      rw [h1, ← norm_star]
+      simpa [Complex.star_def] using congrArg norm hstar
+    have hprod_div : (1 : ℝ) / ((p : ℝ) ^ k) ^ (p - 1) ≤ ∏ i : (ZMod p)ˣ, f i := by
+      rw [Finset.prod_div_distrib, Finset.prod_const, Finset.card_univ,
+        ZMod.card_units_eq_totient, Nat.totient_prime hp]
+      exact div_le_div_of_nonneg_right (by rwa [← norm_prod]) (by positivity)
+    have hdrop : ∏ i : (ZMod p)ˣ, f i ≤ f 1 ^ 2 := by
+      rw [← Finset.prod_sdiff (Finset.subset_univ ({1, -1} : Finset (ZMod p)ˣ)),
+        Finset.prod_pair h1ne, hconj, ← sq]
+      exact mul_le_of_le_one_left (sq_nonneg _)
+        (Finset.prod_le_one₀ (fun _ _ => by positivity) fun i _ => hf_le i)
+    refine le_of_sq_le_sq ?_ (by positivity)
+    have heven : 2 * (p / 2) = p - 1 := by
+      rcases hp.odd_of_ne_two hp2 with ⟨m, rfl⟩
+      omega
+    rw [div_pow, one_pow, ← pow_mul, mul_comm, heven]
+    simpa only [f, h1_val, pow_one] using hprod_div.trans hdrop
 
 end Cslib.Fourier

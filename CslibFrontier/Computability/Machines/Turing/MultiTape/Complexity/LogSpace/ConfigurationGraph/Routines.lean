@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
+import CslibFrontier.Tactic.Space
 
 /-!
 # Native linear-workspace compact-graph routines
@@ -58,13 +58,13 @@ theorem readRegisters_budget (hB : ComputableInSpace B enc encNat S)
 /-- Computing the configuration radix for a fixed exponent preserves the space budget
 of the binary input length. -/
 theorem radix_budget (D : ℕ) (hn : ComputableInSpace n enc encNat S) :
-    ComputableInSpace (fun a => radix D (n a)) enc encNat S :=
-  budget_natPow (budget_natAdd hn (budget_const 2)) D
+    ComputableInSpace (fun a => radix D (n a)) enc encNat S := by
+  space [radix]
 
 /-- The ambient graph size is computable from the radix. -/
 theorem vertexBound_budget (hB : ComputableInSpace B enc encNat S) :
-    ComputableInSpace (fun a => vertexBound (k := k) (B a)) enc encNat S :=
-  budget_natPow hB (Fintype.card (Register k))
+    ComputableInSpace (fun a => vertexBound (k := k) (B a)) enc encNat S := by
+  space [vertexBound]
 
 /-- Syntactic validity of a packed ID preserves a common space budget. -/
 theorem valid_budget (hB : ComputableInSpace B enc encNat S)
@@ -73,15 +73,14 @@ theorem valid_budget (hB : ComputableInSpace B enc encNat S)
     ComputableInSpace (fun a => valid (k := k) (State := State) (B a) (n a) (u a))
       enc encBool S := by
   have hr := readRegisters_budget (k := k) hB hu
+  have := hr .inputPos
+  have := hr .control
+  have := hr .output
+  have := vertexBound_budget (k := k) hB
   have hh := budget_listAll (List.ofFn fun i : Fin k => i)
     (fun i => budget_natLt (hr (.head i)) (budget_const 3))
-  refine (budget_boolAnd (budget_boolAnd (budget_boolAnd
-    (budget_boolAnd (budget_natLt hu (vertexBound_budget (k := k) hB))
-      (budget_natLt (hr .inputPos) (budget_natAdd hn (budget_const 2))))
-    (budget_natLt (hr .control) (budget_const (Fintype.card (Option State)))))
-    (budget_natLt (hr .output) (budget_const 3))) hh).of_enc_eq fun a => ?_
-  congr 1
-  simp [valid, List.map_ofFn, Function.comp_def]
+  simp only [List.map_ofFn, Function.comp_def] at hh
+  space [valid]
 
 private theorem inputSymbol_budget {p : α → ℕ}
     (hn : ComputableInSpace n enc encNat S)
@@ -89,29 +88,19 @@ private theorem inputSymbol_budget {p : α → ℕ}
     (hs : ComputableInSpace symbol enc (encSilentOption encBool) S) :
     ComputableInSpace (fun a => inputSymbol (n a) (p a) (symbol a))
       enc (encSilentOption encBool) S := by
-  have hc := budget_boolOr (budget_natIsZero hp) (budget_natEq hp (budget_natSucc hn))
-  simpa only [inputSymbol, Bool.or_eq_true, decide_eq_true_eq] using
-    budget_ite hc (budget_const none) hs
+  space [inputSymbol]
 
 /-- Clamped motion of a binary input-head position preserves a common workspace budget. -/
 theorem inputMove_budget {p : α → ℕ} (d : SignType)
     (hn : ComputableInSpace n enc encNat S) (hp : ComputableInSpace p enc encNat S) :
     ComputableInSpace (fun a => inputMove (n a) (p a) d) enc encNat S := by
-  cases d with
-  | neg => exact budget_natPred hp
-  | zero => exact hp
-  | pos => exact budget_natMin (budget_natSucc hp) (budget_natSucc hn)
+  cases d <;> space [inputMove]
 
 /-- Updating the numeric output summary preserves a common workspace budget. -/
 theorem outputStep_budget {o : α → ℕ} (sym : Option Bool)
     (ho : ComputableInSpace o enc encNat S) :
     ComputableInSpace (fun a => outputStep (o a) sym) enc encNat S := by
-  cases sym with
-  | none => exact ho
-  | some b =>
-    simpa only [outputStep, decide_eq_true_eq] using
-      budget_ite (budget_natIsZero ho)
-        (budget_const (encB := encNat) (if b then 1 else 2)) (budget_const 2)
+  cases sym <;> space [outputStep]
 
 /-- Updating any fixed register by a fixed native action preserves a common space budget. -/
 theorem nextRegisters_budget {r : α → Register k → ℕ}
@@ -124,20 +113,11 @@ theorem nextRegisters_budget {r : α → Register k → ℕ}
   | control => exact budget_const _
   | output => exact outputStep_budget act.output (hr .output)
   | head i | left i | right i =>
-    have hh : ComputableInSpace
-        (fun a => (act.workTapes i).1.elim (r a (.head i)) symbolCode) enc encNat S := by
-      cases (act.workTapes i).1 with
-      | none => exact hr (.head i)
-      | some b => exact budget_const _
-    have hthree : ComputableInSpace (fun _ : α => 3) enc encNat S := budget_const 3
-    cases hm : (act.workTapes i).2 <;>
-      simp only [nextRegisters, tapeStep, hm] <;>
-      first
-      | exact hh
-      | exact hr _
-      | exact budget_natMod (hr _) hthree
-      | exact budget_natDiv (hr _) hthree
-      | exact budget_natAdd hh (budget_natMul hthree (hr _))
+    have := hr (.head i)
+    have := hr (.left i)
+    have := hr (.right i)
+    cases hw : (act.workTapes i).1 <;> cases hm : (act.workTapes i).2 <;>
+      simp only [nextRegisters, tapeStep, hw, hm, Option.elim] <;> space
 
 /-- Checking whether decoded registers match a fixed table entry preserves a common space budget. -/
 theorem matchesEntry_budget {r : α → Register k → ℕ}
@@ -146,17 +126,12 @@ theorem matchesEntry_budget {r : α → Register k → ℕ}
     (hs : ComputableInSpace symbol enc (encSilentOption encBool) S)
     (t : Instruction k State) :
     ComputableInSpace (fun a => matchesEntry (n a) (r a) (symbol a) t) enc encBool S := by
-  have hc := budget_natEq (hr .control) (budget_const (stateCode (some t.1)))
-  have hi := budget_finite (encC := encBool) (fun b : Option Bool => decide (b = t.2.1))
-    (inputSymbol_budget hn (hr .inputPos) hs)
+  have := hr .control
+  have := inputSymbol_budget hn (hr .inputPos) hs
   have hh := budget_listAll (List.ofFn fun i : Fin k => i)
     (fun i => budget_natEq (hr (.head i)) (budget_const (symbolCode (t.2.2.1 i))))
-  apply (budget_boolAnd (budget_boolAnd hc hi) hh).of_enc_eq
-  intro a
-  congr 1
-  dsimp only [matchesEntry]
-  rw [List.map_ofFn]
-  rfl
+  simp only [List.map_ofFn, Function.comp_def] at hh
+  space [matchesEntry]
 
 /-- Checking that every register fits below the radix preserves a common space budget. -/
 theorem fitsB_budget {r : α → Register k → ℕ}

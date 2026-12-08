@@ -13,6 +13,7 @@ import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Helpers
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.SplitOps
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Root Initialization and Proactive Root Split (`ensureAndSplitRootLayoutProg`)
@@ -292,14 +293,9 @@ private theorem ensureRoot_empty_spec {r : BTreeSliceRef} {B : BTreePoolBounds} 
   have hrw_op := rwConfined_initEmptyRootLayoutOp hv hns (s := s)
   rw [initEmptyRootLayoutOpProg_eq] at hrw_op
   have hmc : memoryCost (ensureAndSplitRootLayoutProg r) s ≤ 50 := by
-    unfold ensureAndSplitRootLayoutProg
-    simp only [pure_bind]
-    rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_readSliceHeaderLayout,
-      hcsH, hresH, ite_eq_left ha0, initEmptyRootLayoutOpProg_eq,
-      ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_bind]
-    change 4 + (memoryCost wN s + (memoryCost wH s1 + memoryCost (pure (1, 0)) _)) ≤ 50
-    rw [memoryCost_writeBTreeNodeLayout, memoryCost_writeSliceHeaderLayout, memoryCost_pure]
-    omega
+    prog_cost [ensureAndSplitRootLayoutProg, memoryCost_readSliceHeaderLayout, hcsH, hresH, ha0,
+      initEmptyRootLayoutOpProg_eq, memoryCost_writeBTreeNodeLayout,
+      memoryCost_writeSliceHeaderLayout]
   have h_cs : (Memory.spec 0).clientState s (ensureAndSplitRootLayoutProg r) =
       (Memory.spec 0).clientState s1 wH := by
     unfold ensureAndSplitRootLayoutProg
@@ -409,14 +405,9 @@ private theorem ensureRoot_split_eval {r : BTreeSliceRef} {B : BTreePoolBounds} 
   · rw [clientResult_bind, hcsH, hresH, ite_eq_right ha_ne, clientResult_bind, hcsN, hresN,
       hm_div, ite_eq_left hfull, splitFullRootLayoutOpProg_eq, clientResult_bind, hsp_cs, hsp_res,
       clientResult_bind, StateTransitionSpec.clientResult_pure]
-  · rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_readSliceHeaderLayout,
-      hcsH, hresH, ite_eq_right ha_ne, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind,
-      memoryCost_readBTreeNodeLayout, hcsN, hresN, hm_div, ite_eq_left hfull,
-      splitFullRootLayoutOpProg_eq]
-    simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
-    rw [memoryCost_splitNodeLayoutOpProg, hsp_cs, hsp_res, memoryCost_pure]
-    dsimp only
-    omega
+  · prog_cost [memoryCost_readSliceHeaderLayout, hcsH, hresH, ha_ne, ↓reduceIte,
+      memoryCost_readBTreeNodeLayout, hcsN, hresN, hm_div, hfull, splitFullRootLayoutOpProg_eq,
+      memoryCost_splitNodeLayoutOpProg, hsp_cs, hsp_res]
 
 private theorem ensureRoot_split_spec {r : BTreeSliceRef} {B : BTreePoolBounds} {w : ℕ}
     {sl : BTreeSlice} {T : BTreeTree} {mf : ℕ → Option ℕ} {s : Memory.State}
@@ -530,10 +521,8 @@ private theorem ensureRoot_nonfull_spec {r : BTreeSliceRef} {B : BTreePoolBounds
   · rw [clientResult_bind, hcsH, hresH, ite_eq_right ha_ne, clientResult_bind, hcsN, hresN,
       hmc_if, ite_eq_right hfull]
     rfl
-  · rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_readSliceHeaderLayout,
-      hcsH, hresH, ite_eq_right ha_ne, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind,
-      memoryCost_readBTreeNodeLayout, hcsN, hresN, hmc_if, ite_eq_right hfull, memoryCost_pure]
-    omega
+  · prog_cost [memoryCost_readSliceHeaderLayout, hcsH, hresH, ha_ne, ↓reduceIte,
+      memoryCost_readBTreeNodeLayout, hcsN, hresN, hmc_if, hfull]
 
 /-- Full specification of `ensureAndSplitRootLayoutProg` (frontier-free for `realize`). -/
 theorem ensureAndSplitRootLayoutProg_spec {r : BTreeSliceRef} {B : BTreePoolBounds} {w : ℕ}

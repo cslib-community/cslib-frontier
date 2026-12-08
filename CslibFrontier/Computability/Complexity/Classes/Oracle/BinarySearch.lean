@@ -8,12 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.Simulation
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.RealizePPT
 import Cslib.Foundations.Data.Polynomial.Monotone
 
 /-!
@@ -125,13 +123,6 @@ theorem isOraclePPTOn_search {input : α ↪ List Bool} {u : α → List Bool} {
     IsOraclePPTOn input encNat
       (fun a => OracleComp.interpret ProbOracleComp.query (search (u a) (N a))) := by
   simp only [search, OracleComp.interpret_map, OracleComp.interpret_iterate]
-  have hstep₀ : IsOraclePPTOn (encProd encBits (encProd encNat encUnary))
-      (encProd encNat encUnary) fun pair =>
-        OracleComp.interpret ProbOracleComp.query (searchQuery pair.1 pair.2) := by
-    simp only [interpret_searchQuery]
-    exact .ite (by fun_prop)
-      (ComputableInPolyTime.snd encBits (encProd encNat encUnary)).isOraclePPTOn
-      (.map_with (.query_take () (by fun_prop) (by fun_prop)) (by fun_prop))
   have hpreserve (a : α) (i : ℕ) (s : ℕ × ℕ) (hi : i < N a)
       (hinv : s.2 = N a - i ∧ s.1 + 2 ^ s.2 ≤ 2 ^ N a) (next : ℕ × ℕ)
       (hnext : next ∈ OracleComp.support
@@ -151,14 +142,16 @@ theorem isOraclePPTOn_search {input : α ↪ List Bool} {u : α → List Bool} {
       rw [Nat.size_eq_bits_len]
       exact Nat.size_le.2 ((Nat.lt_add_of_pos_right (Nat.two_pow_pos _)).trans_le hinv.2)
     enc_len [encNat_apply]
-  exact (IsOraclePPTOn.iterateWith_spec
+  have _ := (IsOraclePPTOn.iterateWith_spec
+    (initial := fun a => (0, N a))
     (step := fun a s => OracleComp.interpret ProbOracleComp.query (searchQuery (u a) s))
-    hN ((ComputableInPolyTime.const 0).prod hN)
-    (hstep₀.preprocess (prepare := fun pair : α × (ℕ × ℕ) => (u pair.1, pair.2)) (by fun_prop))
+    hN (by realize_ppt) (by
+      simp only [interpret_searchQuery]
+      realize_ppt)
     (fun a i s => s.2 = N a - i ∧ s.1 + 2 ^ s.2 ≤ 2 ^ N a)
     (fun a => ⟨by simp, by simp⟩) hpreserve
-    (size := fun a => 3 * N a + 1) (by growth_poly) hbound).1.map
-    (ComputableInPolyTime.fst encNat encUnary)
+    (size := fun a => 3 * N a + 1) (by growth_poly) hbound).1
+  realize_ppt
 
 end BinarySearch
 

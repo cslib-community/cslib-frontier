@@ -13,8 +13,8 @@ public import CslibFrontier.Crypto.Computational.FlipHeadBit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Partial-Tag Encrypt-then-MAC Counterexample
@@ -189,13 +189,9 @@ private theorem malleate_prfCipherPartialTag_ciphertext
     encProd encBits encBits (flipHeadBit (undelimit ct), dropDelimited ct) ≠ ct ∧
     ((prfCipherPartialTag family hpoly hlen M hmsgLen).decrypt n k
       (encProd encBits encBits (flipHeadBit (undelimit ct), dropDelimited ct))).isSome = true := by
-  simp only [prfCipherPartialTag, encryptThenMAC, partialTagMAC, ProbComp.eval_bind,
-    ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hk
-  obtain ⟨ke, hke, km, hkm, rfl⟩ := hk
-  simp only [prfCipherPartialTag, encryptThenMAC, partialTagMAC, ProbComp.eval_bind,
-    ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff,
-    undelimit_encProd_encBits, dropDelimited_encProd_encBits] at hct
-  obtain ⟨cFull, hcFull, tag, htag, rfl⟩ := hct
+  supp_cases hk [prfCipherPartialTag, encryptThenMAC, partialTagMAC] with ⟨ke, hke, km, hkm, rfl⟩
+  supp_cases hct [prfCipherPartialTag, encryptThenMAC, partialTagMAC,
+    undelimit_encProd_encBits, dropDelimited_encProd_encBits] with ⟨cFull, hcFull, tag, htag, rfl⟩
   have hcFullLen : cFull.length = 2 * n :=
     prfCipher_ciphertext_length family hpoly hlen n ke hke msg hmsg cFull hcFull
   have hcHalf : cFull.length / 2 = n := by rw [hcFullLen]; omega

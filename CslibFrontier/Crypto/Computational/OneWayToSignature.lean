@@ -22,6 +22,7 @@ import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Tactic.ENNRealToNNReal
 import Mathlib.Data.List.GetD
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Probability.PMF
@@ -678,10 +679,7 @@ theorem succProbability_eufOneTimeGame_lamport_le {f : List Bool → List Bool}
         htrial_eq
     have hpos : (0 : ℝ≥0) < dyadicSize (2 * n) := by exact_mod_cast dyadicSize_pos (2 * n)
     rw [hinv_eq, Game.succProbability_uniform, Fintype.card_fin, mul_div_cancel₀ _ hpos.ne']
-    have hsum_ne_top : (∑ j : Fin (dyadicSize (2 * n)), (trial j.val) true) ≠ ⊤ :=
-      ne_of_lt (ENNReal.sum_lt_top.mpr fun j _ => (PMF.apply_ne_top _ _).lt_top)
-    have hmono := ENNReal.toNNReal_mono hsum_ne_top htotal_ennreal
-    rwa [ENNReal.toNNReal_sum fun j _ => PMF.apply_ne_top _ _] at hmono
+    ennreal_to_nnreal [Game.succProbability] using htotal_ennreal
   · obtain rfl : n = 0 := by omega
     have hinv0 :
         ProbComp.eval (inversionGameOn f valid (lamportInverter f hf adversary) 0) =

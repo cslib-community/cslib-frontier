@@ -15,6 +15,7 @@ public import Mathlib.Data.ZMod.Defs
 import CslibFrontier.Foundations.Combinatorics.Expander.MultigraphExistence
 import CslibFrontier.Foundations.Combinatorics.Multigraph.CutSpace
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
+import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Logics.Propositional.Algebraic.CNF.Parity
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Tseitin
 import CslibFrontier.Logics.Propositional.CNF.Parity
@@ -1320,26 +1321,6 @@ private theorem nodup_vars_of_mem_tseitinFormula {V E : Type*} [Fintype V] [Deci
   obtain ⟨A, -, rfl⟩ := List.mem_map.1 hv
   exact nodup_vars_exclude _ _
 
-private theorem totalDegree_aeval_const_or_X_le {α β R : Type*} [CommSemiring R]
-    (g : α → MvPolynomial β R) (hg : ∀ a, (g a).totalDegree ≤ 1) (p : MvPolynomial α R) :
-    (MvPolynomial.aeval g p).totalDegree ≤ p.totalDegree := by
-  have heq : MvPolynomial.aeval g p =
-      ∑ m ∈ p.support, MvPolynomial.aeval g (monomial m (p.coeff m)) := by
-    conv_lhs => rw [p.as_sum, map_sum]
-  rw [heq]
-  refine (totalDegree_finsetSum _ _).trans (Finset.sup_le fun m hm => ?_)
-  rw [aeval_monomial, algebraMap_eq]
-  refine (totalDegree_mul _ _).trans ?_
-  rw [totalDegree_C, zero_add]
-  refine ((totalDegree_finsetProd _ _).trans ?_).trans (le_totalDegree hm)
-  calc
-    ∑ a ∈ m.support, (g a ^ m a).totalDegree
-        ≤ ∑ a ∈ m.support, m a * (g a).totalDegree :=
-          sum_le_sum fun a _ => totalDegree_pow _ _
-    _ ≤ ∑ a ∈ m.support, m a := sum_le_sum fun a _ => by
-          simpa only [mul_one] using Nat.mul_le_mul_left (m a) (hg a)
-    _ = m.degree := rfl
-
 private theorem card_le_two_mul_card_edges_of_connected {V E : Type*} [Fintype V]
     [Fintype E] {ends : E → Sym2 V}
     (hG : (Multigraph.toSimpleGraph ends).Connected) (hV2 : 2 ≤ Fintype.card V) :
@@ -1399,7 +1380,7 @@ private theorem ns_refutableInDegree_of_aeval {V₁ V₂ K : Type*} [Field K]
   classical
   let σ : MvPolynomial V₁ K →ₐ[K] MvPolynomial V₂ K := MvPolynomial.aeval g
   have hdeg_σ : ∀ p, (σ p).totalDegree ≤ p.totalDegree :=
-    totalDegree_aeval_const_or_X_le g hg
+    MvPolynomial.totalDegree_aeval_le hg
   obtain ⟨P, hP, hdeg⟩ := h
   rw [NS.degree_le_iff] at hdeg
   let active := (univ : Finset (Fin L₀.length)).filter fun i => σ (L₀.get i) ≠ 0

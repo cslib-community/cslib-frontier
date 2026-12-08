@@ -16,6 +16,7 @@ import CslibFrontier.Probability.HashFamily.Matrix
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindCompare
 import CslibFrontier.Probability.PMF.Union
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -99,14 +100,6 @@ theorem weakReuse_indistinguishableWithin_commonMatrix_uniform
   le_of_eq (weakReuseAdvantage_commonMatrixFuzzyExtractor_uniform_eq_zero (decode κ) (t κ) (adv κ))
 
 end WeakReuseBoundary
-
-/-! ### Shared `ENNReal`-to-`NNReal` probability bound helper -/
-
-private theorem succProbability_le_toNNReal_add {G : Game} {a b : ℝ≥0∞}
-    (hcoe : G true ≤ a + b) (ha : a ≠ ⊤) (hb : b ≠ ⊤) :
-    Game.succProbability G ≤ a.toNNReal + b.toNNReal :=
-  (ENNReal.toNNReal_mono (ENNReal.add_ne_top.mpr ⟨ha, hb⟩) hcoe).trans_eq
-    (ENNReal.toNNReal_add ha hb)
 
 /-! ### Common-matrix `1`-query strong-reuse attack for any source and decoder -/
 
@@ -430,12 +423,7 @@ theorem strongReuseIdealGame_commonMatrixWordStrongAttack_le
           gcongr
       _ = ((2 ^ w κ : ℝ≥0∞) ^ k κ)⁻¹ + (2 ^ w κ : ℝ≥0∞) ^ l κ * ((2 : ℝ≥0∞) ^ m κ)⁻¹ := by
           rw [one_mul])
-  have htop1 : ((2 ^ w κ : ℝ≥0∞) ^ k κ)⁻¹ ≠ ⊤ := ENNReal.inv_ne_top.mpr hne0
-  have htop2 : (2 ^ w κ : ℝ≥0∞) ^ l κ * ((2 : ℝ≥0∞) ^ m κ)⁻¹ ≠ ⊤ :=
-    ENNReal.mul_ne_top (ENNReal.pow_ne_top (ENNReal.pow_ne_top (by simp)))
-      (ENNReal.inv_ne_top.mpr (pow_ne_zero _ two_ne_zero))
-  refine (succProbability_le_toNNReal_add hcoe htop1 htop2).trans_eq ?_
-  simp [ENNReal.toNNReal_ofNat]
+  ennreal_to_nnreal [Game.succProbability] using hcoe
 
 /-- Concrete strong-reuse distinguishing advantage lower bound for
 `commonMatrixWordStrongAttack`. Combine with `Game.IndistinguishableWithin.not_of_lt` to refute
@@ -912,14 +900,8 @@ theorem strongReuseIdealGame_lweEncryptZeroNoiseAttack_le
         (decode κ) A)
         W (t κ) (LWEFamily.typedAdversary m n l w (lweEncryptZeroNoiseAttack n l w e₀) κ)) ≤
       ((2 : ℝ≥0) ^ l κ)⁻¹ + (2 ^ w κ : ℝ≥0) ^ n κ * ((2 : ℝ≥0) ^ l κ)⁻¹ := by
-  have hne0 : (2 : ℝ≥0∞) ^ l κ ≠ 0 := pow_ne_zero _ two_ne_zero
-  have htop1 : ((2 : ℝ≥0∞) ^ l κ)⁻¹ ≠ ⊤ := ENNReal.inv_ne_top.mpr hne0
-  have htop2 : (2 ^ w κ : ℝ≥0∞) ^ n κ * ((2 : ℝ≥0∞) ^ l κ)⁻¹ ≠ ⊤ :=
-    ENNReal.mul_ne_top (ENNReal.pow_ne_top (ENNReal.pow_ne_top (by simp)))
-      (ENNReal.inv_ne_top.mpr hne0)
-  refine (succProbability_le_toNNReal_add
-    (strongReuseIdealGame_lweEncryptZeroNoise_coe_le κ hw e₀ t W decode) htop1 htop2).trans_eq ?_
-  simp [ENNReal.toNNReal_ofNat]
+  ennreal_to_nnreal [Game.succProbability] using
+    strongReuseIdealGame_lweEncryptZeroNoise_coe_le κ hw e₀ t W decode
 
 /-- Concrete strong-reuse distinguishing advantage lower bound for `lweEncryptZeroNoiseAttack`
 against constant/zero-noise `lweEncryptFuzzyExtractor` when `1 ≤ w κ` (nontrivial whenever

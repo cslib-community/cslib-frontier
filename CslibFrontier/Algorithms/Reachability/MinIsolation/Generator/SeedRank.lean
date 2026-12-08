@@ -12,10 +12,10 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 public import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Algorithms.Reachability.MinIsolation.Generator.Scale
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Bit
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Space
 
 /-!
 # Base-six accumulation from a retained binary seed rank
@@ -92,18 +92,7 @@ private theorem step_inSpace (encContext : κ ↪ List Bool) (code : κ → ℕ 
       encBool (fun p => (encProd encContext encNat p).length)) :
     ComputableInSpace (step code) (encRegisters encContext) (encRegisters encContext)
       (fun s => (encRegisters encContext s).length) := by
-  have hin := BigOLe.refl fun s => (encRegisters encContext s).length
-  have hid := budget_id hin
-  have hctx := encRegisters_context_budget encContext hid
-  have hrank := encRegisters_rank_budget encContext hid
-  have hi := encRegisters_cursor_budget encContext hid
-  have ha := encRegisters_accumulator_budget encContext hid
-  have hc' := budget_comp_linear hc (budget_prod hctx hi)
-  have hb := budget_natTestBit hrank hi
-  have hd := budget_finite (encC := encNat) Bool.toNat (budget_boolAnd hc' hb)
-  have hnew := budget_natAdd (budget_natMul (budget_const 6) ha) hd
-  exact (encRegisters_mk_budget encContext hctx hrank (budget_natSucc hi) hnew).of_enc_eq
-    (fun _ => rfl)
+  space [step, appendWeightDigit]
 
 private theorem length_iterate_le (encContext : κ ↪ List Bool) (code : κ → ℕ → Bool)
     (q : Request κ) (k : ℕ) (hk : k ≤ q.width) :
@@ -127,11 +116,9 @@ theorem accumulateRank_inSpace [Inhabited κ] (encContext : κ ↪ List Bool) (c
   let B (q : Request κ) := (encRequest encContext q).length + q.width
   have hin : (fun q => (encRequest encContext q).length) ≼ B :=
     .of_le fun _ => Nat.le_add_right _ _
-  have hid := budget_id hin
-  have hinit : ComputableInSpace init (encRequest encContext) (encRegisters encContext) B :=
-    encRegisters_mk_budget encContext (encRequest_context_budget encContext hid)
-      (encRequest_rank_budget encContext hid) (budget_const 0) (budget_const 0)
-  have hrun := budget_iterate (encRequest_width_budget encContext hid) hinit
+  have hinit : ComputableInSpace init (encRequest encContext) (encRegisters encContext) B := by
+    space [init]
+  have hrun := budget_iterate (by space) hinit
     (step_inSpace encContext code hc) (length_iterate_le encContext code)
     (show (fun q => (encRequest encContext q).length + 5 * q.width + 1) ≼ B from
       .of_le_linear 5 1 fun _ => by dsimp [B]; omega)
@@ -176,15 +163,13 @@ theorem weightRank_inSpace [Inhabited κ] (encContext : κ ↪ List Bool) (code 
   let B (q : WeightRequest κ) := (encWeightRequest encContext q).length + q.seed.width
   have hin : (fun q => (encWeightRequest encContext q).length) ≼ B :=
     .of_le fun _ => Nat.le_add_right _ _
-  have hid := budget_id hin
-  have hs := encWeightRequest_seed_budget encContext hid
-  have hl := encWeightRequest_layer_budget encContext hid
   have hwidth : (fun q : WeightRequest κ =>
       (encRequest encContext q.seed).length + q.seed.width) ≼ B := by
     refine .of_le fun q => by enc_len [B, encWeightRequest_apply, encWeightRequestFields]
-  have ha := budget_comp (accumulateRank_inSpace encContext code hc) hs hwidth
-  have hw := budget_comp_linear scaleAccumulatedWeight_inSpace (budget_prod hl ha)
-  exact (budget_ite (budget_natIsZero hl) (budget_const 0) hw).of_enc_eq fun q => by
-    simp [weightRank]
+  have := budget_comp (accumulateRank_inSpace encContext code hc)
+    (by space : ComputableInSpace WeightRequest.seed (encWeightRequest encContext)
+      (encRequest encContext) B) hwidth
+  have := scaleAccumulatedWeight_inSpace
+  space [weightRank]
 
 end Cslib.Reachability.Hoza.SeedRank

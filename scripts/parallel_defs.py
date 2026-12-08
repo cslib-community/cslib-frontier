@@ -232,15 +232,26 @@ def requests(modules: list[str], changed: dict[str, list[tuple[int, int]] | None
 
 # --- Running the reader and choosing what to report ---------------------------------------------
 
-def run_reader(build_dir: Path, stdin: str, min_size: int, max_shared: int) -> list[dict]:
+def run_reader(build_dir: Path, stdin: str, min_size: int, max_shared: int,
+               *, root: Path = ROOT) -> list[dict]:
     """The reader's JSON rows. Other lines on its standard output, such as an elaboration message
     about `scripts/ParallelDefs.lean` itself after a toolchain update, are ignored."""
     out = subprocess.run(["lake", "env", "lean", "--run", str(READER), str(build_dir),
                           str(min_size), str(max_shared)],
-                         cwd=ROOT, input=stdin, capture_output=True, text=True)
+                         cwd=root, input=stdin, capture_output=True, text=True)
     if out.returncode:
         raise RuntimeError(f"scripts/ParallelDefs.lean failed: {out.stderr.strip()[-2000:]}")
-    return [json.loads(line) for line in out.stdout.splitlines() if line.startswith("{")]
+    rows: list[dict] = []
+    for line in out.stdout.splitlines():
+        if not line.startswith("{"):
+            continue
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(row, dict):
+            rows.append(row)
+    return rows
 
 
 def parse_tiers(spec: str) -> list[tuple[int, float]]:
@@ -370,8 +381,15 @@ def annotations(found: list[Finding] | list[Group], limit: int) -> list[str]:
 
 # --- Driver -------------------------------------------------------------------------------------
 
-def outputs_current() -> bool:
-    return lo.lake_outputs_current(("CslibFrontier",))
+def outputs_current(root: Path = ROOT) -> bool:
+    if root.resolve() == ROOT.resolve():
+        return lo.lake_outputs_current(("CslibFrontier",))
+    build_dir = root / ".lake/build/lib/lean"
+    modules = ["CslibFrontier", *library_modules(root)]
+    if not all(lo.module_outputs_present(build_dir, module) for module in modules):
+        return False
+    return subprocess.run(["lake", "build", "--no-build", "CslibFrontier"], cwd=root,
+                          capture_output=True).returncode == 0
 
 
 def publish(report: str, github: bool, summary_file: Path | None = None) -> None:
@@ -410,16 +428,16 @@ def run(args: argparse.Namespace, root: Path, build_dir: Path) -> int:
         return skip(f"no build outputs in {build_dir}; run `lake build` first", args.github,
                     title, summary_file)
     unbuilt = [rel for rel in changed
-               if not (build_dir / rel.removesuffix(".lean")).with_suffix(".olean").is_file()]
+               if not (build_dir / (rel.removesuffix(".lean") + ".olean")).is_file()]
     if unbuilt and not args.all:
         return skip(f"{len(unbuilt)} changed module(s) are not built, e.g. {unbuilt[0]}",
                     args.github, title, summary_file)
-    if not args.no_build_check and not outputs_current():
+    if not args.no_build_check and not outputs_current(root):
         return skip("the build outputs are stale; run `lake build` first", args.github, title,
                     summary_file)
     tiers = parse_tiers(args.tiers)
     stdin = requests(modules, changed, args.decl, args.theorems, not args.no_external)
-    rows = run_reader(build_dir, stdin, min(size for size, _ in tiers), args.max_shared)
+    rows = run_reader(build_dir, stdin, min(size for size, _ in tiers), args.max_shared, root=root)
     stats = next((r for r in rows if "examined" in r), None)
     if stats is None:
         raise RuntimeError("the reader returned no coverage statistics")

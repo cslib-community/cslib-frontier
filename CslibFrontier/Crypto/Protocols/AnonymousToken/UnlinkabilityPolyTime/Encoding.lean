@@ -1016,8 +1016,7 @@ private theorem length_decode_option_bits_le {raw pi : List Bool}
 private theorem length_encCommitMsg_le (nf ctx : List Bool) (bal : ℕ) :
     (encCommitMsg ⟨nf, ctx, bal⟩).length ≤
       2 * nf.length + 2 * ctx.length + (encNat bal).length + 3 := by
-  simp only [encCommitMsg_apply, length_encProd, encBits_apply]
-  omega
+  enc_len [encCommitMsg_apply]
 
 private theorem length_encProofQuery_le (pk ctx nf : List Bool)
     (d : ℕ) (cPrime : List Bool) (bal : ℕ) (r : List Bool) (ref : ℕ)
@@ -1027,10 +1026,9 @@ private theorem length_encProofQuery_le (pk ctx nf : List Bool)
       4 * pk.length + 4 * ctx.length + 4 * nf.length + 4 * (encNat d).length +
         2 * cPrime.length + 2 * (encNat bal).length + 2 * r.length + 2 * (encNat ref).length +
         2 * sig.length + 2 * nfPrime.length + 2 * (encNat tPrime).length + rPrime.length + 21 := by
-  simp only [encProofQuery_apply, encProofStatement, encProofWitness, encOfEquiv_apply,
-    proofStatementEquivSum, proofWitnessEquivSum, Equiv.coe_fn_mk, length_encSum, Sum.elim_inr,
-    encSpendStmt_apply, encSpendWit_apply, length_encProd, encBits_apply]
-  omega
+  enc_len [encProofQuery_apply, encProofStatement, encProofWitness, encOfEquiv_apply,
+    proofStatementEquivSum, proofWitnessEquivSum, Equiv.coe_fn_mk, encSpendStmt_apply,
+    encSpendWit_apply]
 
 /-- `spendAdmissible` is computable in polynomial time. -/
 @[fun_prop]
@@ -1132,8 +1130,7 @@ private theorem run_queryProofWord_proofWordOracle
         hproofBoundS n ck (encProofStatement stmt) pi hpi
       have harg : ck.length + (encProofStatement stmt).length ≤
           ck.length + (encProofQuery ⟨stmt, wit⟩).length := by
-        simp only [encProofQuery_apply, length_encProd]
-        omega
+        enc_len [encProofQuery_apply]
       rw [take_encOption_bits_decode pi (by
         have hm := hlen.trans (hproofMono n _ _ harg)
         omega)]
@@ -1146,8 +1143,7 @@ private theorem run_queryProofWord_proofWordOracle
         hproofBoundP n ck (encProofStatement stmt) (encProofWitness wit) pi hpi
       have harg : ck.length + (encProofStatement stmt).length + (encProofWitness wit).length ≤
           ck.length + (encProofQuery ⟨stmt, wit⟩).length := by
-        simp only [encProofQuery_apply, length_encProd]
-        omega
+        enc_len [encProofQuery_apply]
       rw [take_encOption_bits_decode pi (by
         have hm := hlen.trans (hproofMono n _ _ harg)
         omega)]
@@ -1282,21 +1278,16 @@ private theorem simStep_cPrime_stmt_pi_st_bounds
     have harg : (encProd encUnary (encProd encBits (encProd encBits encBits))
         (n, ck, mPrime, rPrime)).length + 1 ≤
         2 * n + 2 * ckLen + 4 * nfCap + 4 * ctxLen + 2 * bndBitsL + openL + 12 := by
-      simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply]
-      omega
+      enc_len
     exact hevalBound.trans (Nat.mul_le_mul_left ceval (Nat.pow_le_pow_left harg deval))
   have hstmt : (encProofStatement (.spend ⟨pk, ctx, nf, debit, cPrime⟩)).length ≤ qMax := by
-    simp only [encProofStatement, encOfEquiv_apply, proofStatementEquivSum,
-      Equiv.coe_fn_mk, length_encSum, Sum.elim_inr, encSpendStmt_apply, length_encProd,
-      encBits_apply]
-    dsimp only [qMax, simQMax]
-    omega
+    enc_len [encProofStatement, encOfEquiv_apply, proofStatementEquivSum, Equiv.coe_fn_mk,
+      encSpendStmt_apply, qMax, simQMax]
   have hpi : pi.length ≤ piMax := by
     have harg : (encProd encUnary (encProd encBits encBits)
         (n, ck, encProofStatement (.spend ⟨pk, ctx, nf, debit, cPrime⟩))).length + 1 ≤
         2 * n + 2 * ckLen + 2 * qMax + 4 := by
-      simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply]
-      omega
+      enc_len
     exact hpiBound.trans (Nat.mul_le_mul_left cpi (Nat.pow_le_pow_left harg dpi))
   have hchgLe : choiceSt.length ≤ st.length + cg * (n + roundMax + 1) ^ dg :=
     hchg.trans (Nat.add_le_add_left

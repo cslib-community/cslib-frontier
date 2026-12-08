@@ -9,6 +9,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalJacobianEvaluation
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.QuotientCharacteristicEvaluation
+import CslibFrontier.Tactic.TotalDegree
 
 /-!
 # Characteristic coefficients of zero-centered critical systems
@@ -105,12 +106,8 @@ private theorem zeroCenteredCharacteristicValue_eq {p n B : ℕ} [Fact p.Prime]
   refine quotientCharacteristicValue_eq d hd r hr v ?_ hcut hdegree _ _ _
     (fun _ _ => hmul _) ?_ ?_
   · intro m _ hm
-    calc
-      _ ≤ (v ^ m).totalDegree + (jacobian (d + 1) r).totalDegree := totalDegree_mul _ _
-      _ ≤ (d + 1) ^ n * b + n * d := Nat.add_le_add
-        ((totalDegree_pow _ _).trans (Nat.mul_le_mul hm hvdeg))
-        (totalDegree_jacobian_le d r hr)
-      _ ≤ B := hB
+    total_degree
+    exact (Nat.add_le_add (Nat.mul_le_mul hm hvdeg) (totalDegree_jacobian_le d r hr)).trans hB
   · intro _ _
     exact criticalJacobianValue_cast F (fun _ => 0) (d + 1) u _ value hsmall hp hv
   · intro j _ _

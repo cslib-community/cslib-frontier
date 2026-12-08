@@ -25,6 +25,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Foundations.Analysis.Asymptotics.PowerAbsorption
 import CslibFrontier.Foundations.Data.Nat.LogRpow
@@ -33,7 +34,6 @@ import Mathlib.Algebra.Order.Floor.Semifield
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
 import Mathlib.Data.Set.Finite.List
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -824,14 +824,9 @@ private theorem eventually_poly_mul_two_pow_nthRoot_le {r_w : ℕ} (hr : 0 < r_w
     exact_mod_cast hnat
   refine hcast.trans (Real.rpow_le_rpow_of_exponent_le (by norm_num) ?_)
   rw [pow_one] at hln
-  push_cast at hln ⊢
-  have hlog_nn : (0 : ℝ) ≤ Nat.log 2 (n + 1) := Nat.cast_nonneg _
-  have hnr_nn : (0 : ℝ) ≤ Nat.nthRoot r_w n := Nat.cast_nonneg _
   have hmul : 2 * ((d : ℝ) + 1) * (Nat.nthRoot r_w n : ℝ) ≤ (n : ℝ) ^ ε :=
     (mul_le_mul_of_nonneg_left (nthRoot_le_rpow_real hr n) (by positivity)).trans hsn
-  have hCsz : (C.size : ℝ) ≤ (C.size : ℝ) * ((Nat.log 2 (n + 1) : ℝ) + 1) :=
-    le_mul_of_one_le_right (Nat.cast_nonneg _) (by linarith)
-  nlinarith
+  cast_nlinarith
 
 /-- For `0 < ε < δ < 1`, `0 < c₀`, and `c : ℕ`, eventually:
 (a) `(n : ℝ) ^ ε ≤ (n : ℝ) - (c₀ / 2) * (n : ℝ) ^ δ`,
@@ -984,8 +979,7 @@ private theorem exists_ntime_of_padded_unsat (d0 : ℕ) {m : ℕ} (hm : 0 < m) :
       gcongr
       norm_num
     dsimp only [r_w]
-    push_cast
-    linarith [one_div ε]
+    cast_linarith [one_div ε]
   refine ⟨r_w, δ, c₀ / 2, hrw_pos, lt_trans hε hεδ, hδ1, by positivity, ?_⟩
   intro ℓ Sℓ g L a c ha hℓO hg_poly hpair hdepth hn_le hq_le hL
   let Φ (n : ℕ) := (n + 1) ^ a * 2 ^ (a * Nat.nthRoot r_w n)
@@ -1125,10 +1119,7 @@ private theorem exists_ntime_of_padded_unsat (d0 : ℕ) {m : ℕ} (hm : 0 < m) :
   have hexp_sat : ((g (x, w)).1 : ℝ) - c₀ * ((g (x, w)).1 : ℝ) ^ δ ≤
       (n : ℝ) - (c₀ / 2) * (n : ℝ) ^ δ := by
     have h1 : ((g (x, w)).1 : ℝ) ≤ (n : ℝ) + (c : ℝ) * ((Nat.log 2 (n + 2) : ℝ) + 1) := by
-      have hcast : ((g (x, w)).1 : ℝ) ≤ ((n + c * Nat.log 2 (n + 2) + c : ℕ) : ℝ) := by
-        exact_mod_cast hq'_le
-      push_cast at hcast
-      linarith
+      cast_linarith
     have h2 : (n : ℝ) ^ δ ≤ ((g (x, w)).1 : ℝ) ^ δ :=
       Real.rpow_le_rpow (Nat.cast_nonneg _) (by exact_mod_cast hq'_ge) (lt_trans hε hεδ).le
     have h3 : c₀ * (n : ℝ) ^ δ ≤ c₀ * ((g (x, w)).1 : ℝ) ^ δ :=

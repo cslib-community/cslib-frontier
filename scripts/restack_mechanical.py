@@ -251,12 +251,14 @@ def restack(args: argparse.Namespace, root: Path, tmp: Path) -> int:
     main_checkout = tmp / "main"
     git(root, "worktree", "add", "--quiet", "--detach", str(main_checkout), main)
     # FETCH_HEAD is per worktree, so these fetches write only the temporary checkout's.
-    approved = cr.resolve(main_checkout, args.approved_head)
+    # Fetch the PR head before resolving `--approved-head` so an abbreviated SHA (or a commit
+    # reachable only from the PR ref) is already in the local object store.
     git(main_checkout, "fetch", "--quiet", "--no-tags", "origin", f"refs/pull/{number}/head")
     head = out(main_checkout, "rev-parse", "FETCH_HEAD^{commit}")
     if head != old:
         raise Refused(f"GitHub reports head {old[:12]} but {head[:12]} was fetched; the PR moved "
                       "during the run, so rerun it")
+    approved = cr.resolve(main_checkout, args.approved_head)
     log(f"checking that PR #{number}'s head {head[:12]} is the approved change")
     if head == approved:
         # A stacked head need not yet contain the squash merge of its lower layer. Its exact

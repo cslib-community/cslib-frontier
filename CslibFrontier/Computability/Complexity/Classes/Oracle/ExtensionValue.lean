@@ -11,12 +11,9 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.Extension
 public import CslibFrontier.Computability.Complexity.Reduction.BoundedOracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
 import CslibFrontier.Computability.Complexity.Classes.Oracle.QueryBit
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Replies of an extension oracle that are whole values
@@ -100,11 +97,13 @@ private def blockNumbers (p : List Bool × List Bool) : List Bool :=
   encList encNat <| (List.range (degreeRead p.1)).map fun i =>
     ofBits <| (p.2.drop (i * widthRead p.1)).take (widthRead p.1)
 
+@[local fun_prop]
 private theorem computableInPolyTime_degreeRead :
     ComputableInPolyTime degreeRead encBits encUnary :=
   (ComputableInPolyTime.length encNat).comp
     (encExtensionQueryData_modulus_polyTime ExtensionQueryData.decoder.computableInPolyTime)
 
+@[local fun_prop]
 private theorem computableInPolyTime_widthRead :
     ComputableInPolyTime widthRead encBits encUnary :=
   ComputableInPolyTime.binary_size.comp
@@ -116,37 +115,19 @@ private theorem computableInPolyTime_bitRequest :
     ComputableInPolyTime
       (fun p : List Bool × ℕ => bitRequest p.1 (p.2 / widthRead p.1) (p.2 % widthRead p.1))
       (encProd encBits encUnary) encBits := by
-  have hd : ComputableInPolyTime (fun p : List Bool × ℕ => ExtensionQueryData.decoder.decode p.1)
-      (encProd encBits encUnary) encExtensionQueryData :=
-    ExtensionQueryData.decoder.computableInPolyTime.comp (ComputableInPolyTime.fst encBits encUnary)
-  have hw := computableInPolyTime_widthRead.comp (ComputableInPolyTime.fst encBits encUnary)
-  have hk := ComputableInPolyTime.snd encBits encUnary
-  exact (encExtensionQueryData_mk_polyTime
-    (encExtensionQueryData_characteristic_polyTime hd)
-    (encExtensionQueryData_modulus_polyTime hd)
-    (encExtensionQueryData_point_polyTime hd)
-    (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.unary_div' hk hw))
-    (ComputableInPolyTime.unary_to_binary.comp
-      (ComputableInPolyTime.unary_mod' hk hw))).encoding_comp
+  have _ := ExtensionQueryData.decoder.computableInPolyTime
+  exact (encExtensionQueryData_mk_polyTime (by polytime) (by polytime) (by polytime)
+    (ComputableInPolyTime.unary_to_binary.comp (by polytime))
+    (ComputableInPolyTime.unary_to_binary.comp (by polytime))).encoding_comp
 
 private theorem computableInPolyTime_blockNumbers :
     ComputableInPolyTime blockNumbers (encProd encBits encBits) encBits := by
-  have hdeg := computableInPolyTime_degreeRead.comp (ComputableInPolyTime.fst encBits encBits)
   have hblock : ComputableInPolyTime
       (fun p : (List Bool × List Bool) × ℕ =>
         ofBits ((p.1.2.drop (p.2 * widthRead p.1.1)).take (widthRead p.1.1)))
-      (encProd (encProd encBits encBits) encUnary) encNat := by
-    have hbits := (ComputableInPolyTime.snd encBits encBits).comp
-      (ComputableInPolyTime.fst (encProd encBits encBits) encUnary)
-    have hwidth := (computableInPolyTime_widthRead.comp
-      (ComputableInPolyTime.fst encBits encBits)).comp
-        (ComputableInPolyTime.fst (encProd encBits encBits) encUnary)
-    have hi := ComputableInPolyTime.snd (encProd encBits encBits) encUnary
-    exact ComputableInPolyTime.bitsToNat.comp (ComputableInPolyTime.bitsTakeWithInput
-      (ComputableInPolyTime.bitsDropWithInput hbits
-        (ComputableInPolyTime.unary_mul' hi hwidth)) hwidth)
-  exact (ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp hdeg)
-    hblock).encoding_comp
+      (encProd (encProd encBits encBits) encUnary) encNat :=
+    ComputableInPolyTime.bitsToNat.comp (by polytime)
+  exact (ComputableInPolyTime.mapWithInput (by polytime) hblock).encoding_comp
 
 namespace ExtensionOracle
 
@@ -216,8 +197,7 @@ theorem computableInPolyTimeWithOracle_valueOracle (E : ExtensionOracle A d) (ν
   let count (w : List Bool) : ℕ := degreeRead w * widthRead w
   have hreq : ComputableInPolyTime (fun p : List Bool × ℕ => req p.1 p.2)
       (encProd encBits encUnary) encBits := computableInPolyTime_bitRequest
-  have hcount : ComputableInPolyTime count encBits encUnary :=
-    ComputableInPolyTime.unary_mul' computableInPolyTime_degreeRead computableInPolyTime_widthRead
+  have hcount : ComputableInPolyTime count encBits encUnary := by polytime [count]
   refine ⟨fun w => (fun bits => blockNumbers (w, bits)) <$> readBitsProgram req count w, ?_,
     fun w => ?_⟩
   · simpa only [OracleComp.interpret_map] using

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlabOps
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Per-Micro-Bucket Doubly-Linked Chains and Phase 1 Search in `Memory.Prog`
@@ -94,11 +95,7 @@ def lmNext (n_max : ℕ) (lm : ℕ × ℕ → ℕ) (b j : ℕ) : ℕ :=
 theorem lmHeadIdx_lt {n_max b m : ℕ}
     (hb : b < numBuckets n_max) (hm : m < numMicroPerBucket n_max) :
     b * numMicroPerBucket n_max + m < totalMicroBuckets n_max := by
-  have htot := totalMicroBuckets_eq_mul n_max
-  have hmul : (b + 1) * numMicroPerBucket n_max ≤ numBuckets n_max * numMicroPerBucket n_max :=
-    Nat.mul_le_mul_right _ hb
-  rw [Nat.add_one_mul] at hmul
-  omega
+  stride_omega [totalMicroBuckets_eq_mul n_max]
 
 theorem lmSlotIdx_lt {n_max b j : ℕ} (hb : b < numBuckets n_max) (hj : j < effBucketCap n_max) :
     b * numMicroPerBucket n_max + j / 4 < totalMicroBuckets n_max := by
@@ -524,15 +521,7 @@ private theorem mul_numMicro_add_inj {n_max b₁ m₁ b₂ m₂ : ℕ}
     (hm₁ : m₁ < numMicroPerBucket n_max) (hm₂ : m₂ < numMicroPerBucket n_max)
     (heq : b₁ * numMicroPerBucket n_max + m₁ = b₂ * numMicroPerBucket n_max + m₂) :
     b₁ = b₂ ∧ m₁ = m₂ := by
-  have hM : 0 < numMicroPerBucket n_max := numMicroPerBucket_pos n_max
-  have hb : b₁ = b₂ := by
-    have h1 : (b₁ * numMicroPerBucket n_max + m₁) / numMicroPerBucket n_max = b₁ := by
-      rw [Nat.mul_comm, Nat.mul_add_div hM, Nat.div_eq_of_lt hm₁, Nat.add_zero]
-    have h2 : (b₂ * numMicroPerBucket n_max + m₂) / numMicroPerBucket n_max = b₂ := by
-      rw [Nat.mul_comm, Nat.mul_add_div hM, Nat.div_eq_of_lt hm₂, Nat.add_zero]
-    rw [← h1, ← h2, heq]
-  subst hb
-  exact ⟨rfl, by omega⟩
+  stride_omega
 
 private theorem slot_mod4_div4_inj {n_max b₁ j₁ b₂ j₂ c : ℕ}
     (hj₁ : j₁ < effBucketCap n_max) (hj₂ : j₂ < effBucketCap n_max)
@@ -543,10 +532,7 @@ private theorem slot_mod4_div4_inj {n_max b₁ j₁ b₂ j₂ c : ℕ}
   have hq₁ : j₁ / 4 < numMicroPerBucket n_max := by unfold effBucketCap at hj₁; omega
   have hq₂ : j₂ / 4 < numMicroPerBucket n_max := by unfold effBucketCap at hj₂; omega
   obtain ⟨hb, hq⟩ := mul_numMicro_add_inj hq₁ hq₂ hdiv
-  refine ⟨hb, ?_⟩
-  have h1 := Nat.div_add_mod j₁ 4
-  have h2 := Nat.div_add_mod j₂ 4
-  omega
+  exact ⟨hb, by omega⟩
 
 /-- Pure state effect of `writeLMHeadProg`. -/
 theorem writeLMHeadProg_effect {U V w n_max h_space base b m val : ℕ}

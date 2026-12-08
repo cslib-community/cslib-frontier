@@ -13,6 +13,7 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.Connected
 import CslibFrontier.Foundations.Probability.Bonferroni
 import CslibFrontier.Foundations.Probability.Combinatorics.BinomialRandomGraph.EdgePattern
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Data.Finset.Sym
@@ -206,15 +207,12 @@ theorem tendsto_mul_one_sub_pow_sub_one {p : ℕ → I} {c : ℝ}
       have hlog := Real.one_sub_inv_le_log_of_pos hq0
       have hsub : 1 - (1 - (p n : ℝ))⁻¹ + (p n : ℝ) = -((p n : ℝ) ^ 2 / (1 - (p n : ℝ))) := by
         field_simp [hq0.ne']; ring
-      have hmul := mul_le_mul_of_nonneg_left (show -((p n : ℝ) ^ 2 / (1 - (p n : ℝ))) ≤
-        Real.log (1 - (p n : ℝ)) + (p n : ℝ) by linarith) (Nat.cast_nonneg n)
       dsimp only [Pi.div_apply]
-      linarith [show -((n : ℝ) * (p n : ℝ) ^ 2 / (1 - (p n : ℝ))) =
+      cast_nlinarith [show -((n : ℝ) * (p n : ℝ) ^ 2 / (1 - (p n : ℝ))) =
         (n : ℝ) * -((p n : ℝ) ^ 2 / (1 - (p n : ℝ))) by ring]
     · filter_upwards [hq_ev] with n hq
       have hlog_ub := Real.log_le_sub_one_of_pos (by linarith : 0 < 1 - (p n : ℝ))
-      linarith [mul_nonpos_of_nonneg_of_nonpos (Nat.cast_nonneg n)
-        (show Real.log (1 - (p n : ℝ)) + (p n : ℝ) ≤ 0 by linarith)]
+      cast_nlinarith
   have hpow_n : Tendsto (fun n : ℕ => (n : ℝ) * (1 - (p n : ℝ)) ^ n)
       atTop (𝓝 (Real.exp (-c))) := by
     refine ((Real.continuous_exp.tendsto (-c)).comp (by simpa using hlog_err.sub hp)).congr' ?_
@@ -502,7 +500,7 @@ private theorem tendsto_componentGap_pair {p : ℕ → I} {c : ℝ}
       rw [Nat.cast_mul, Nat.cast_ofNat, Nat.cast_sub hn2, Nat.cast_ofNat]
   have hch2 : ((n.choose 2 : ℝ) * ((2 : ℕ).choose 2 |>.choose 1 : ℝ)) ≤ (n : ℝ) ^ 2 / 2 := by
     rw [Nat.cast_choose_two, show ((2 : ℕ).choose 2).choose 1 = 1 by decide, Nat.cast_one, mul_one]
-    nlinarith [Nat.cast_nonneg (α := ℝ) n]
+    cast_nlinarith
   have hp_nn : 0 ≤ (p n : ℝ) := unitInterval.nonneg _
   have hq_nn : 0 ≤ 1 - (p n : ℝ) := by linarith [unitInterval.le_one (p n)]
   dsimp only [componentGapTerm]
@@ -539,9 +537,7 @@ private theorem componentGapTerm_le {p : ℕ → I} {n k : ℕ} (hk3 : 3 ≤ k) 
       Real.exp (-(k * ((n : ℝ) / 2) * (p n : ℝ))) :=
     Real.one_sub_pow_le_exp (unitInterval.le_one _) <| by
       rw [Nat.cast_mul, Nat.cast_sub hkn]
-      have h2k : (2 * k : ℝ) ≤ n := by exact_mod_cast (by omega : 2 * k ≤ n)
-      nlinarith [mul_le_mul_of_nonneg_left (show (n : ℝ) / 2 ≤ n - k by linarith)
-        (Nat.cast_nonneg k)]
+      cast_nlinarith [show 2 * k ≤ n by omega, show (0 : ℝ) ≤ k * (p n : ℝ) by positivity]
   have hpow_comb : ((n : ℝ) * Real.exp 1 / k) ^ k * ((k : ℝ) * Real.exp 1 / 2) ^ (k - 1) *
         (p n : ℝ) ^ (k - 1) =
       ((n : ℝ) * Real.exp 1 / k) * ((n : ℝ) * Real.exp 1 ^ 2 * (p n : ℝ) / 2) ^ (k - 1) := by

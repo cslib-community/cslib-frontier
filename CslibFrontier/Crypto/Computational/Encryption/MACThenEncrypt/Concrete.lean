@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.MACThenEncrypt.EncForge
 public import CslibFrontier.Crypto.Computational.Encryption.MACThenEncrypt.RandomPads
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Conditional Concrete Reduction Steps for MAC-then-Encrypt
@@ -195,32 +196,7 @@ theorem ci_macThenEncrypt_prfCipher_succWithin_le_freshPads_of_reduction_le
     (mteCIToPrfDistinguisher M ptLen adv) (hredPRF n r adv hw)
   have hidealBound := hideal n (mapResIdeal n r) adv (hredIdeal n r adv hw)
   dsimp only at hprfBound hidealBound
-  have hbirth : (((((qBound n r).choose 2 : ℝ≥0) * ((2 : ℝ≥0) ^ ptLen n)⁻¹ : ℝ≥0) : ℝ≥0∞)) =
-      ↑((qBound n r).choose 2) * (1 / 2 ^ ptLen n) := by
-    rw [one_div, ENNReal.coe_mul, ENNReal.coe_natCast, ENNReal.coe_inv (by positivity),
-      ENNReal.coe_pow]
-    rfl
-  have hidealTrue : ((ProbComp.eval (M.keyGen n)).bind fun km =>
-      (ProbOracleComp.runWith (mteForgetfulOracle M n (ptLen n) km) (adv n []) {}).bind
-        (mteIdealFinal M n (ptLen n) km)) true ≤ ↑(εIdeal n (mapResIdeal n r)) := by
-    have hcoe : ((ProbComp.eval (M.keyGen n)).bind fun km =>
-        (ProbOracleComp.runWith (mteForgetfulOracle M n (ptLen n) km) (adv n []) {}).bind
-          (mteIdealFinal M n (ptLen n) km)) true =
-        (Game.succProbability ((ProbComp.eval (M.keyGen n)).bind fun km =>
-          (ProbOracleComp.runWith (mteForgetfulOracle M n (ptLen n) km) (adv n []) {}).bind
-            (mteIdealFinal M n (ptLen n) km)) : ℝ≥0∞) :=
-      (ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)).symm
-    rw [hcoe]
-    exact ENNReal.coe_le_coe.mpr hidealBound
-  have hbound : ((macThenEncrypt (prfCipher family hpoly hlen) M ptLen hptLenPoly hmsgLen
-      hpairLen).ciGame adv n).eval true ≤
-      ((εPRF (ptLen n) (mapResPRF n r) +
-        ((qBound n r).choose 2 : ℝ≥0) * ((2 : ℝ≥0) ^ ptLen n)⁻¹ +
-        εIdeal n (mapResIdeal n r) : ℝ≥0) : ℝ≥0∞) := by
-    refine hfresh.trans ?_
-    rw [ENNReal.coe_add, ENNReal.coe_add, hbirth]
-    exact add_le_add (add_le_add (ENNReal.coe_le_coe.mpr hprfBound) le_rfl) hidealTrue
-  simpa only [Game.succProbability, ENNReal.toNNReal_coe] using
-    ENNReal.toNNReal_mono ENNReal.coe_ne_top hbound
+  ennreal_to_nnreal [one_div] at hfresh
+  exact hfresh.trans (add_le_add (add_le_add hprfBound le_rfl) hidealBound)
 
 end Cslib.Crypto

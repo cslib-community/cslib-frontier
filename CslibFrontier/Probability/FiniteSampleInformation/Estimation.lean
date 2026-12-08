@@ -12,6 +12,7 @@ public import Mathlib.Basic.Real.Basic
 public import Mathlib.Geometry.Convex.ConvexSpace.Defs
 public import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
 public import Mathlib.Data.Fin.Tuple.Basic
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Tactic.Ring
 
 /-!
@@ -138,13 +139,10 @@ theorem expectationPolynomial_totalDegree (d : ℕ) (g : (Fin d → α) → ℝ)
   induction d with
   | zero => simp [expectationPolynomial]
   | succ d ih =>
-    change (∑ a, MvPolynomial.X a *
-      expectationPolynomial d (fun v => g (Fin.cons a v))).totalDegree ≤ d + 1
-    apply MvPolynomial.totalDegree_finsetSum_le
-    intro a _
-    exact (MvPolynomial.totalDegree_mul _ _).trans
-      (by simpa [MvPolynomial.totalDegree_X, Nat.add_comm] using
-        Nat.add_le_add_left (ih (fun v => g (Fin.cons a v))) 1)
+    unfold expectationPolynomial
+    total_degree
+    have := ih (fun v => g (Fin.cons ‹_› v))
+    omega
 
 private theorem expectation_const (p : Convexity.StdSimplex ℝ α)
     (d : ℕ) (c : ℝ) : expectation p.weights d (fun _ => c) = c := by

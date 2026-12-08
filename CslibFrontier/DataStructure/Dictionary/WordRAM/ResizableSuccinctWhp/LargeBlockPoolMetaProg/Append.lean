@@ -16,6 +16,7 @@ import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.StrideOmega
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -176,8 +177,7 @@ theorem realizesBounded_bindTailSlot :
     have := Nat.lt_trans hmul hval.fits_tailRingCap
   all_goals
     have h16 : 16 * L.M * L.K = 2 * (8 * L.M * L.K) := by ring
-    unfold Fits at *
-    omega
+    first | fits | omega
 
 /-- Push physical block `P` onto the unreserved-block stack in `blkReg` / `hdrReg`. -/
 def unresPushProg : BlockPoolLayout × ℕ → Memory.Prog Unit
@@ -296,9 +296,7 @@ theorem realizesBounded_unresPush :
     have h11 := hval.eleven_le_w
     have hf : L.hdrBase + 8 < 2 ^ w := hval.hwEq ▸ hval.hfitRegs.1
     have := hval.bounds_for_omega
-  all_goals
-    unfold Fits at *
-    omega
+  all_goals first | fits | omega
 
 /-- Allocate a tail-block ID (popping `freeTbStack` or advancing `tbHighWater`) for `P`
 (`cost ≤ 12`). -/
@@ -414,9 +412,7 @@ private theorem allocTb_finish {w P tb : ℕ} {L : BlockPoolLayout} {s₀ s₁ :
 
 private theorem allocTb_fit_8M {w : ℕ} {L : BlockPoolLayout} (hval : L.Valid w) :
     ∀ x, x ≤ 8 * L.M → Fits w x := fun x hx => by
-  have hK8 : 8 * L.M ≤ 8 * L.M * L.K := Nat.le_mul_of_pos_right _ hval.K_pos
-  have h816 : 8 * L.M * L.K ≤ 16 * L.M * L.K := Nat.mul_le_mul_right L.K (by omega)
-  exact hx.trans_lt (hK8.trans_lt (h816.trans_lt hval.fit_tailOwner))
+  stride_omega [hval.fit_tailOwner, Nat.le_mul_of_pos_right (8 * L.M) hval.K_pos]
 
 /-- `FramedTriple` specification for `allocTbForProg` (`cost ≤ 12`). -/
 theorem allocTbForProg_framedTriple {w P : ℕ} {L : BlockPoolLayout} {s₀ : Memory.State}
@@ -477,6 +473,8 @@ theorem allocTbForProg_framedTriple {w P : ℕ} {L : BlockPoolLayout} {s₀ : Me
       fun _ _ _ h3 => h2_ne _ (by omega)).frame_mono (Set.union_subset
       (Set.subset_union_right.trans Set.subset_union_left) Set.subset_union_right)
 
+attribute [local wram_arith] BlockPoolLayout.tailRingCap
+
 /-- Parameter-free `RealizesBounded .exact` certificate for `allocTbForProg`. -/
 theorem realizesBounded_allocTbFor :
     RealizesBounded .exact allocTbForProg
@@ -509,14 +507,11 @@ theorem realizesBounded_allocTbFor :
     | exact (BlockPoolLayout.tb_idx_lt (by omega : s.mem (L.hdrBase + 3) - 1 < 8 * L.M)).1
     | (by_cases hpos : 0 < s.mem (L.hdrBase + 3)
        · have hp := hpop hpos
-         unfold BlockPoolLayout.tailRingCap Fits at *
-         omega
+         stride_omega
        · contradiction)
     | (have hn := hnew (by omega)
-       unfold BlockPoolLayout.tailRingCap Fits at *
-       omega)
-    | (unfold BlockPoolLayout.tailRingCap Fits at *
-       omega)
+       stride_omega)
+    | stride_omega
 
 private theorem rawAppend_common_facts_loc {bp : BlockPoolState} (hbal : bp.Balanced)
     {b : ℕ} (hb : b < bp.M) :
@@ -621,14 +616,10 @@ private theorem rawPostAppend_common_loc (bp : BlockPoolState) (b : ℕ) :
 
 private theorem rawPostAppend_then_loc {bp : BlockPoolState} (hv : bp.CoreValid) (b : ℕ)
     (hmid : bp.rem + 1 < bp.K) : RawPostAppendThen bp (bp.rawPostAppend b) := by
-  have hK := hv.K_pos
-  have hns1 : bp.nSide + 1 = bp.bFull * bp.K + (bp.rem + 1) := by
-    have := bp.nSide_eq
-    omega
   have hbf : (bp.nSide + 1) / bp.K = bp.bFull := by
-    rw [hns1, Nat.add_comm, Nat.add_mul_div_right _ _ hK, Nat.div_eq_of_lt hmid, zero_add]
+    stride_omega [bp.nSide_eq, hv.K_pos, Nat.mul_comm bp.K ((bp.nSide + 1) / bp.K)]
   have hrm : (bp.nSide + 1) % bp.K = bp.rem + 1 := by
-    rw [hns1, Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hmid]
+    stride_omega [bp.nSide_eq, hv.K_pos, Nat.mul_comm bp.K ((bp.nSide + 1) / bp.K)]
   unfold BlockPoolState.rawPostAppend
   rw [ite_eq_left hmid]
   exact ⟨hbf, hrm, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -639,15 +630,11 @@ private theorem rawPostAppend_else_loc {bp : BlockPoolState} (hv : bp.CoreValid)
       (∀ P ≤ bp.bFull, (bp.blkTag P = 0 ∨ bp.blkTag P = 2) →
         (bp.rawPostAppend b).tbPhysBlk (bp.blkMeta2 P) = P) := by
   have hK := hv.K_pos
-  have hrm_lt : bp.rem < bp.K := Nat.mod_lt bp.nSide hK
   have hns1 : bp.nSide + 1 = (bp.bFull + 1) * bp.K := by
-    have := bp.nSide_eq
-    rw [Nat.add_one_mul]
-    omega
-  have hbf : (bp.nSide + 1) / bp.K = bp.bFull + 1 := by
-    rw [hns1, Nat.mul_div_cancel _ hK]
-  have hrm : (bp.nSide + 1) % bp.K = 0 := by
-    rw [hns1, Nat.mul_mod_left]
+    have := bp.nSide_eq; have : bp.rem < bp.K := Nat.mod_lt bp.nSide hK
+    rw [Nat.add_one_mul]; omega
+  have hbf : (bp.nSide + 1) / bp.K = bp.bFull + 1 := by rw [hns1, Nat.mul_div_cancel _ hK]
+  have hrm : (bp.nSide + 1) % bp.K = 0 := by rw [hns1, Nat.mul_mod_left]
   have h_bf : (bp.rawPostAppend b).bFull = bp.bFull + 1 := by
     unfold BlockPoolState.rawPostAppend
     rw [ite_eq_right hmid]

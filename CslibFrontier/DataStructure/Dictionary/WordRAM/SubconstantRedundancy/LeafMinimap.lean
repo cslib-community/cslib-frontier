@@ -120,6 +120,8 @@ instance : WordEncoding MinimapEnv := ⟨9, encMinimapEnv⟩
 @[expose] def mmLookupEndOff (e : MinimapEnv) : ℕ :=
   mmSubTabOff e + (e.uLeaf.choose e.nLeaf) * e.uLeaf * e.subEntryBits
 
+attribute [local wram_arith] mmSubTabOff mmLookupEndOff
+
 /-- Shared parameter, bit-width, and layout-offset validity predicate for `MinimapEnv`. -/
 structure MinimapEnv.Valid (e : MinimapEnv) (X : ℕ) : Prop where
   /-- Leaf capacity `n'` is positive. -/
@@ -430,19 +432,15 @@ def minimapLookupHeaderGenProg : MinimapEnv × (ℕ × ℕ) → Memory.Prog Mini
 theorem minimap_powK_off_lt {totalBits r : ℕ} {e : MinimapEnv}
     (hhb_pos : 0 < e.hdrBits) (hr : r ≤ e.nLeaf) (htab_bd : mmLookupEndOff e ≤ totalBits) :
     e.mmTabBitOff + r * e.hdrBits < totalBits := by
-  have := StrideOmega.mul_add_le_of_lt (s := e.hdrBits) (show r < e.nLeaf + 1 by omega)
-  unfold mmLookupEndOff mmSubTabOff at htab_bd
-  omega
+  stride_omega
 
 private theorem mm_subTab_off_lt {totalBits subIdx u : ℕ} {e : MinimapEnv}
     (hsub_lt : subIdx < e.uLeaf.choose e.nLeaf) (hu_lt : u < e.uLeaf) (hseb1 : 1 ≤ e.subEntryBits)
     (hso_eq : e.subTabOff = mmSubTabOff e) (htab_bd : mmLookupEndOff e ≤ totalBits) :
     e.subTabOff + (subIdx * e.uLeaf + u) * e.subEntryBits < totalBits := by
-  have := StrideOmega.mul_add_le_of_lt (s := e.subEntryBits)
-    (Nat.mul_comm subIdx e.uLeaf ▸ Nat.mul_add_lt_mul_of_lt_of_lt hsub_lt hu_lt)
-  unfold mmLookupEndOff at htab_bd
-  rw [← hso_eq] at htab_bd
-  omega
+  have : subIdx * e.uLeaf + u < e.uLeaf.choose e.nLeaf * e.uLeaf := by stride_omega
+  rw [hso_eq]
+  stride_omega
 
 /-- Uniform parameter-free `Realizes .exact` certificate for `minimapLookupHeaderGenProg`. -/
 theorem realizes_minimapLookupHeaderGen :
@@ -536,13 +534,11 @@ theorem minimapLookupHeader_framedTriple {w totalBits X : ℕ} {e : MinimapEnv}
   simp only [pure_bind]
   refine (hrt _ _ (minimap_powK_off_lt hrep.hdrBits_pos le_rfl htab_bd)).call_eq (c₂ := 4)
     subset_rfl ?_
-  rw [hpowK e.nLeaf le_rfl, show hdr.val / K ^ e.nLeaf = subIdx.val by
-      rw [Minimap.val_eq_headerEquiv_symm hdr, Nat.mul_comm (K ^ e.nLeaf),
-        Nat.add_mul_div_right _ _ (Nat.pow_pos (hK_eq ▸ hrep.spillRadix_pos)),
-        Nat.div_eq_zero_iff.mpr (.inr spillIdx.isLt), zero_add],
-    show hdr.val % K ^ e.nLeaf = spillIdx.val by
-      rw [Minimap.val_eq_headerEquiv_symm hdr, Nat.mul_comm (K ^ e.nLeaf),
-        Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt spillIdx.isLt]]
+  have ⟨hdiv, hmod⟩ :
+      hdr.val / K ^ e.nLeaf = subIdx.val ∧ hdr.val % K ^ e.nLeaf = spillIdx.val := by
+    rw [Minimap.val_eq_headerEquiv_symm hdr]
+    stride_omega [spillIdx.isLt]
+  rw [hpowK e.nLeaf le_rfl, hdiv, hmod]
   refine (hrt _ _ (mm_subTab_off_lt subIdx.isLt u.isLt hrep.subEntryBits_pos
     hrep.subTabOff_eq htab_bd)).call_eq (c₂ := 2) subset_rfl ?_
   rw [hsubTab]
@@ -752,7 +748,7 @@ theorem minimapQuery_framedTriple (hc : LeafCtxValid w totalBits Q V ctx scheme 
     rw [dite_eq_left hwf_u]
     have hfp : finProdFinEquiv.symm ⟨Spillover.decodeVal (kU, enc.slots bU), hwf_u⟩ =
         (⟨Spillover.decodeVal (kU, enc.slots bU) / V,
-          Nat.div_lt_of_lt_mul (Nat.mul_comm Q V ▸ hwf_u)⟩,
+          by stride_omega [hc.tables_rep.valBound_pos]⟩,
          ⟨Spillover.decodeVal (kU, enc.slots bU) % V,
            Nat.mod_lt _ hc.tables_rep.valBound_pos⟩) := by
       apply finProdFinEquiv.injective

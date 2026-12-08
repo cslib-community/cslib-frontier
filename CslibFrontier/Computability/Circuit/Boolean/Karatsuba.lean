@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.Word.Rewire
 public import CslibFrontier.Foundations.Data.Nat.LogTwoRpow
 import CslibFrontier.Foundations.Data.Nat.MasterTheoremAsymptotics
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Synthesis
 import Mathlib.Data.BitVec
 import Mathlib.Tactic.LinearCombination
@@ -533,9 +534,7 @@ theorem complexity_mulBits_le (w : ℕ) :
 /-- The `2w`-bit product has circuit complexity at most `1257 w ^ log₂ 3 + 1`. -/
 theorem complexity_mulBits_le_rpow (w : ℕ) :
     (complexity interpretation (mulBits w) : ℝ) ≤ 1257 * (w : ℝ) ^ Real.logb 2 3 + 1 := by
-  have h : (complexity interpretation (mulBits w) : ℝ) ≤ Karatsuba.gates w + 1 := by
-    exact_mod_cast complexity_mulBits_le w
-  linarith [Karatsuba.gates_le_rpow w]
+  cast_linarith [complexity_mulBits_le w, Karatsuba.gates_le_rpow w]
 
 end Boolean
 
