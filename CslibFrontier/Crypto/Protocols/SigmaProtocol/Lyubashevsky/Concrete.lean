@@ -41,9 +41,10 @@ Lyubashevsky's lattice identification protocol and Fiat–Shamir-with-aborts sig
    - `indistinguishableWithin_lyubashevskySignAttempts_le_one` packages
      `closeTo_lyubashevskySignAttempts_simulate_le_one` into `Game.IndistinguishableWithin` between
      `lyubashevskySignAttemptsProgGame` and `lyubashevskySignAttemptsSimGame` (leaving `K ≥ 2` and
-     honest memoizing signing `Sign → Prog` to `Signature/Simulation.lean`). No halting-time
-     `Within` predicate is defined here, as computational step bounds without encoded machine size
-     collapse under `Game.SuccWithin` (`#5285`).
+     honest memoizing signing `Sign → Prog` to
+     `CslibFrontier/Crypto/Protocols/SigmaProtocol/Lyubashevsky/Signature/Simulation.lean`).
+     No halting-time `Within` predicate is defined here, as computational step bounds without
+     encoded machine size collapse under `Game.SuccWithin` (`#5285`).
 
 ## Main definitions
 

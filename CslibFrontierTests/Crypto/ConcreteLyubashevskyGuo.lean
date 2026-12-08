@@ -226,7 +226,7 @@ private def testSignCont (A : Matrix (Fin 1) (Fin 2) (ZMod 43)) (_ : Unit)
 
 /-- Concrete `K = 1` visible ROM simulation `Game.IndistinguishableWithin` instantiation at
 `(n, m, k, q, η, γ, β) = (1, 2, 3, 43, 1, 20, 3)` witnessed by the explicit `2`-query continuation
-`testSignCont` (zero uninstantiated hypotheses, concrete advantage strictly `< 1 / 5 < 1`). -/
+`testSignCont` (zero uninstantiated hypotheses, concrete advantage ≤ 1 / 5 < 1). -/
 private theorem lyub_simulation_indistinguishable_one :
     WithinLyubashevskyContQueries 1 2 3 43 (fun _ => PMF.pure ()) 0 2 testSignCont ∧
     Game.advantage
