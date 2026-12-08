@@ -5,7 +5,7 @@ Authors: Phillipp Schoppmann
 -/
 
 module
--- upstream: local-only (test)
+-- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.Encryption.MessageRecovery.Concrete
 import CslibFrontier.Crypto.Computational.Encryption.ParityPrediction.Concrete
@@ -32,8 +32,9 @@ Standalone private test module exercising:
   refutation via `Game.IndistinguishableWithin.not_of_lt`),
 * `CslibFrontier.Crypto.Computational.Encryption.RepeatingCiphertexts.Concrete` (concrete
   `Game.WithinQueries` reduction bound `repeatCiphertextGame_withinQueries_of_cpa` applied to
-  `expandingOtpCipher` giving `1 / 4 < 1` at `n ≥ 1`, plus `taggedOtpCipher` 2-query
-  `Game.WithinQueries` refutations for both `repeatCiphertextGame` and `cpaGame`),
+  `expandingOtpCipher` under the 1-query schedule `fun _ q => if q ≤ 1 then 0 else 1` giving
+  `0 < 1` at `n ≥ 1, q ≤ 1`, plus concrete 2-query `Game.WithinQueries` refutations for both
+  `repeatCiphertextGame` and `cpaGame` on `expandingOtpCipher`),
 * `CslibFrontier.Crypto.Computational.Encryption.Roulette.Concrete` (bound
   `74 / 256 + 18 / 37 < 1` on `constIdealEncrypt` plus `spinUnaryEncrypt` attack, input-reading
   `IsPPT`, and concrete refutation via `Game.IndistinguishableWithin.not_of_lt`).
@@ -223,64 +224,40 @@ end ParityPredictionConcreteTests
 section RepeatingCiphertextsConcreteTests
 
 /-- Query-bounded reduction `repeatCiphertextGame_withinQueries_of_cpa` applied to
-`expandingOtpCipher` (reusing `expandingOtpCipher_ciphertextLength` from
-`CslibFrontierTests.Crypto.RepeatingCiphertexts`): CPA error `1 / 8` under `Game.WithinQueries`
-yields `repeatCiphertextGame` error `1 / 4 < 1` at `n ≥ 1` (and `1` at `n = 0`). -/
+`expandingOtpCipher` (reusing `expandingOtpCipher` and `expandingOtpCipher_ciphertextLength` from
+`CslibFrontierTests.Crypto.RepeatingCiphertexts`): a satisfiable 1-query CPA schedule
+`fun _ q => if q ≤ 1 then 0 else 1` yields `repeatCiphertextGame` bound `0 < 1` at `n ≥ 1, q ≤ 1`
+(and `1` at `n = 0`). -/
 private theorem expandingOtp_withinQueries_bound
     (hcpa : Game.IndistinguishableWithin
       (fun B n => ProbComp.eval (expandingOtpCipher.cpaGame B false n))
       (fun B n => ProbComp.eval (expandingOtpCipher.cpaGame B true n))
-      Game.WithinQueries (fun _ _ => (1 / 8 : ℝ≥0))) :
+      Game.WithinQueries (fun _ q => if q ≤ 1 then (0 : ℝ≥0) else 1)) :
     Game.SuccWithin (expandingOtpCipher.repeatCiphertextGame (α := Unit)) Game.WithinQueries
-        (fun n _q => if 1 ≤ n then 2 * (1 / 8 : ℝ≥0) else 1) ∧
-      (2 * (1 / 8 : ℝ≥0) : ℝ≥0) < 1 :=
+        (fun n q => if 1 ≤ n then 2 * (if q ≤ 1 then (0 : ℝ≥0) else 1) else 1) ∧
+      (if 1 ≤ (1 : ℕ) then 2 * (if (1 : ℕ) ≤ 1 then (0 : ℝ≥0) else 1) else 1) < 1 :=
   ⟨repeatCiphertextGame_withinQueries_of_cpa expandingOtpCipher (fun n => n + 1) hcpa
     (fun n _ k hk m hm ct hct =>
       (expandingOtpCipher_ciphertextLength n k hk m hm ct hct).le),
     by norm_num⟩
 
-private noncomputable def taggedOtpCipher : SymmetricCipher where
-  keyGen := BitString.sampleList
-  encrypt _ k msg := pure (true :: List.zipWith xor msg k)
-  decrypt _ k ct := some (List.zipWith xor ct.tail k)
-  keyGen_ppt := by ppt
-  encrypt_ppt := by ppt
-  decrypt_polyTime := by polytime
-  decrypt_encrypt := by
-    intro n k hk msg hmsg ct hct
-    rw [BitString.eval_sampleList] at hk
-    have hkLen : k.length = n := BitString.length_of_mem_support_uniformList hk
-    rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hct
-    subst hct
-    congr 1
-    exact List.ext_getElem (by simp [hmsg, hkLen]) fun i _ _ => by simp
-
-private theorem taggedOtpCipher_ciphertextLength (n : ℕ) :
-    taggedOtpCipher.CiphertextLength n (n + 1) := by
-  intro k hk msg hmsg ct hct
-  dsimp only [taggedOtpCipher] at hk hct
-  rw [BitString.eval_sampleList] at hk
-  have hkLen : k.length = n := BitString.length_of_mem_support_uniformList hk
-  rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hct
-  subst hct
-  simp [hmsg, hkLen]
-
 /-- Concrete 2-query `Game.WithinQueries` refutations for both `repeatCiphertextGame` and
-`cpaGame` on `taggedOtpCipher`. -/
-private theorem taggedOtp_repeat_and_cpa_withinQueries_refutations :
-    Game.succProbability (taggedOtpCipher.repeatCiphertextGame twoZeroRepeatAdversary 1) = 1 ∧
+`cpaGame` on `expandingOtpCipher`. -/
+private theorem expandingOtp_repeat_and_cpa_withinQueries_refutations :
+    Game.succProbability (expandingOtpCipher.repeatCiphertextGame twoZeroRepeatAdversary 1) = 1 ∧
       IsOraclePPT (encFinEnum Unit) twoZeroRepeatAdversary ∧
       Game.WithinQueries 1 2 twoZeroRepeatAdversary ∧
       Game.WithinQueries 1 2
         (repeatToCPAAdversary (fun n => n + 1) twoZeroRepeatAdversary) ∧
-      ¬ Game.SuccWithin (taggedOtpCipher.repeatCiphertextGame (α := Unit)) Game.WithinQueries
+      ¬ Game.SuccWithin (expandingOtpCipher.repeatCiphertextGame (α := Unit)) Game.WithinQueries
         (fun _ _ => (1 / 2 : ℝ≥0)) ∧
       ¬ Game.IndistinguishableWithin
-        (fun B n => ProbComp.eval (taggedOtpCipher.cpaGame B false n))
-        (fun B n => ProbComp.eval (taggedOtpCipher.cpaGame B true n))
+        (fun B n => ProbComp.eval (expandingOtpCipher.cpaGame B false n))
+        (fun B n => ProbComp.eval (expandingOtpCipher.cpaGame B true n))
         Game.WithinQueries (fun _ _ => (1 / 4 : ℝ≥0)) := by
-  have hdet : ∀ k ∈ (ProbComp.eval (taggedOtpCipher.keyGen 1)).support,
-      ∃ c, ProbComp.eval (taggedOtpCipher.encrypt 1 k (List.replicate 1 false)) = PMF.pure c :=
+  have hdet : ∀ k ∈ (ProbComp.eval (expandingOtpCipher.keyGen 1)).support,
+      ∃ c, ProbComp.eval (expandingOtpCipher.encrypt 1 k (List.replicate 1 false)) =
+        PMF.pure c :=
     fun k _ => ⟨_, ProbComp.eval_pure _⟩
   have hqRep : Game.WithinQueries 1 2 twoZeroRepeatAdversary :=
     isQueryBounded_twoZeroRepeatAdversary 1 []
@@ -288,15 +265,15 @@ private theorem taggedOtp_repeat_and_cpa_withinQueries_refutations :
       (repeatToCPAAdversary (fun n => n + 1) twoZeroRepeatAdversary) :=
     isQueryBounded_repeatToCPAAdversary (fun n => n + 1) hqRep
   have hcpaLB := le_advantage_cpaGame_repeatToCPAAdversary_twoZeroRepeat
-    taggedOtpCipher (fun n => n + 1) (n := 1) le_rfl
+    expandingOtpCipher (fun n => n + 1) (n := 1) le_rfl
     (fun k hk m hm ct hct =>
-      (taggedOtpCipher_ciphertextLength 1 k hk m hm ct hct).le)
+      (expandingOtpCipher_ciphertextLength 1 k hk m hm ct hct).le)
     hdet
   refine ⟨?_, isOraclePPT_twoZeroRepeatAdversary, hqRep, hqCPA, ?_, ?_⟩
   · exact succProbability_repeatCiphertextGame_twoZeroRepeatAdversary
-      taggedOtpCipher 1 hdet
+      expandingOtpCipher 1 hdet
   · exact Game.SuccWithin.not_of_lt 1 2 twoZeroRepeatAdversary hqRep (by
-      rw [succProbability_repeatCiphertextGame_twoZeroRepeatAdversary taggedOtpCipher 1 hdet]
+      rw [succProbability_repeatCiphertextGame_twoZeroRepeatAdversary expandingOtpCipher 1 hdet]
       norm_num)
   · exact Game.IndistinguishableWithin.not_of_lt 1 2
       (repeatToCPAAdversary (fun n => n + 1) twoZeroRepeatAdversary) hqCPA
