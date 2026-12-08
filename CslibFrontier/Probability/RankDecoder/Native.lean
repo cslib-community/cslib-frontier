@@ -12,8 +12,8 @@ public import CslibFrontier.Computability.GenericRAM.Native.ExpTimePolySpace.Ite
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeBinaryDivision
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Native realization of the integer-rank decoder
@@ -56,8 +56,8 @@ structure State (α : Type) where
   rank : ℕ
   deriving @[expose] DecidableEq
 
-/-- A framed input, followed by the raw prefix and binary residual rank:
-`(input, (prefix, rank))` encoded by `enc`, `encBits`, and `encNat`. -/
+/-- Framed `input` (`enc`) and framed raw-bit `prefix` (`encBits`), followed by unframed binary
+residual `rank` (`encNat`), as `(input, (prefix, rank))`. -/
 enc_structure stateEncoding (enc : α ↪ List Bool) : State α where
   input : enc, «prefix» : encBits, rank : encNat
 
@@ -108,9 +108,7 @@ private theorem state_length_step_le (enc : α ↪ List Bool) (mass : α → Lis
     simpa [Nat.size_eq_bits_len] using
       Nat.size_le_size (Nat.sub_le rank (mass a (pre ++ [false])))
   simp only [step]
-  split_ifs <;>
-    simp only [stateEncoding_apply, stateEncodingFields, length_encProd, encBits_apply,
-      List.length_append, List.length_singleton] <;> omega
+  split_ifs <;> enc_len [stateEncoding_apply, stateEncodingFields]
 
 private theorem state_length_iterate_le (enc : α ↪ List Bool) (mass : α → List Bool → ℕ)
     (depth : α → ℕ) (n : ℕ) (s : State α) :
@@ -129,6 +127,7 @@ private def finish (depth : α → ℕ) (p : State α × ℕ) : State α :=
     else ⟨p.1.input, p.1.prefix ++ [true], p.1.rank - p.2⟩
   else p.1
 
+@[local fun_prop]
 private theorem length_polyTime : ComputableInPolyTime List.length encBits encNat :=
   ComputableInO.lengthNat.computableInPolyTime
     (PolyBounded.of_forall_le 1 1 fun _ => by simp)
@@ -138,17 +137,8 @@ private theorem finish_polyTime {enc : α ↪ List Bool} {depth : α → ℕ}
     (hd : ComputableInPolyTime depth enc encNat) :
     ComputableInPolyTime (finish depth) (encProd (stateEncoding enc) encNat)
       (stateEncoding enc) := by
-  open ComputableInPolyTime in
-    have hstate := fst (stateEncoding enc) encNat
-    have hinput := stateEncoding_input_polyTime enc hstate
-    have hprefix := stateEncoding_prefix_polyTime enc hstate
-    have hrank := stateEncoding_rank_polyTime enc hstate
-    have hsplit := ite_decide (binary_lt.comp (hrank.prod (snd _ _)))
-      (stateEncoding_mk_polyTime enc hinput (bitsAppend hprefix (const [false])) hrank)
-      (stateEncoding_mk_polyTime enc hinput (bitsAppend hprefix (const [true]))
-        (binary_sub.comp (hrank.prod (snd _ _))))
-    exact ite_decide (binary_lt.comp ((length_polyTime.comp hprefix).prod (hd.comp hinput)))
-      hsplit hstate
+  unfold finish
+  fun_prop
 
 private theorem initial_polyTime {enc : α ↪ List Bool} {rank : α → ℕ}
     (hr : ComputableInPolyTime rank enc encNat) :
@@ -186,7 +176,7 @@ noncomputable def nativeCertificate {enc : α ↪ List Bool}
     NativeCertificate (fun a => decode (mass a) (depth a) [] (rank a)) enc encBits :=
   ((NativeCertificate.iterate (NativeCertificate.ofPolyTime hd)
     (NativeCertificate.ofPolyTime (initial_polyTime hr)) (stepCertificate hd cm)).post
-    (stateEncoding_prefix_deg enc).inO_one).congr
+    (stateEncoding_prefix_inO enc)).congr
     fun a => by simpa only [Function.comp_apply, List.nil_append] using
       iterate_step_prefix mass depth a [] (rank a) (depth a) (by simp)
 
