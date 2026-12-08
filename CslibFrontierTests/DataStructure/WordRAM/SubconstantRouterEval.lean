@@ -89,7 +89,7 @@ theorem test_router_round_regimes :
     exact eval_poly_5_eq_9
 
 /-- Single-step `idCompressorGenProg` helper on `witnessTp4` and `z = 5`. -/
-theorem id_compressor_step {xL : ℕ} {s : Memory.State}
+private theorem id_compressor_step {xL : ℕ} {s : Memory.State}
     (hmod : Memory.Modifies (triScratchSet 16 witnessTp4) tabInitState s)
     (hwf : Memory.WellFormed 16 s) (hfr : s.frontier = tabInitState.frontier) :
     let s' := (Memory.spec 0).clientState s (idCompressorGenProg (witnessTp4, (xL, 5)))
