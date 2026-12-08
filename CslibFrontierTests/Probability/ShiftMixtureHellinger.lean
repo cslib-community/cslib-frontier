@@ -1,0 +1,62 @@
+/-
+Copyright (c) 2026 Matthew Doty. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Matthew Doty
+-/
+
+module
+-- upstream: local-only (tests)
+
+import CslibFrontier.Probability.ShiftMixtureHellinger
+
+/-!
+# Randomly shifted Gaussian traces: coupling-bound clients
+
+* A two-sample signal `(a, 0)` against its cyclic delay `(0, a)`, under any shift law: the
+  diagonal coupling gives the aligned-trace bound `√(1 - exp (-N a² / (2 σ²)))`.
+* A one-sample delay under a shift uniform on `16` of `32` positions, with two traces: every test
+  has advantage at most `1/2`, whatever the signal. For a spike of height `10` and unit noise, the
+  aligned-trace bound of the diagonal coupling is `√(1 - exp (-100))`, above `1/2`, and the
+  Gaussian-floor bound of `Probability/ShiftMixture` is `10`.
+-/
+
+set_option linter.privateModule false
+
+namespace Cslib.Probability.ShiftMixtureHellingerTests
+
+open MeasureTheory ProbabilityTheory
+open scoped NNReal
+
+/-- **Aligned pairs.** The signal `(a, 0)` against `(0, a)` under random cyclic delays. -/
+example (π : Measure (Fin 2)) [IsProbabilityMeasure π] (a : ℝ) {N : ℕ} {v : ℝ≥0}
+    (hv : 1 ≤ (v : ℝ)) {A : Set (Fin N → Fin 2 → ℝ)} (hA : MeasurableSet A) :
+    |(Measure.pi fun _ : Fin N => gaussianMixture π (fun τ k => ![a, 0] (k - τ)) v).real A -
+        (Measure.pi fun _ : Fin N => gaussianMixture π (fun τ k => ![0, a] (k - τ)) v).real A| ≤
+      √(1 - Real.exp (-(N * (2 * a ^ 2) / 4))) := by
+  refine (abs_measureReal_pi_gaussianMixture_cyclic_sub_le π ![a, 0] ![0, a] one_pos hv
+    hA).trans_eq ?_
+  simp only [Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one]
+  ring_nf
+
+/-- **A strict gain.** A one-sample delay under a shift uniform on `16` positions: every test on
+two traces has advantage at most `1/2`, whatever the signal `s`. -/
+theorem delay_sixteen (s : Fin 32 → ℝ) {v : ℝ≥0} (hv : 1 ≤ (v : ℝ))
+    {A : Set (Fin 2 → Fin 32 → ℝ)} (hA : MeasurableSet A) :
+    |(Measure.pi fun _ : Fin 2 => gaussianMixture (uniformOn Set.univ)
+          (fun (τ : Fin 16) k => s (k - Fin.castLE (by norm_num) τ)) v).real A -
+        (Measure.pi fun _ : Fin 2 => gaussianMixture (uniformOn Set.univ)
+          (fun (τ : Fin 16) k => s (k - Fin.castLE (by norm_num) τ - 1)) v).real A| ≤ 1 / 2 := by
+  refine (abs_measureReal_pi_gaussianMixture_delay_sub_le (n := 15) (by norm_num) s one_pos hv
+    hA).trans_eq ?_
+  rw [show (2 : ℝ) * (2 : ℕ) * (1 / ((15 : ℕ) + 1)) = (1 / 2) ^ 2 by norm_num,
+    Real.sqrt_sq (by norm_num)]
+
+/-- The aligned-trace number for a spike of height `10` and unit noise over two traces,
+`√(1 - exp (-100))`, is above the bound `1/2` of `delay_sixteen`. -/
+example : (1 / 2 : ℝ) < √(1 - Real.exp (-100)) := by
+  refine (Real.lt_sqrt (by norm_num)).2 ?_
+  have hmul : Real.exp (-100) * Real.exp 100 = 1 := by
+    rw [← Real.exp_add]; norm_num
+  nlinarith [Real.add_one_le_exp (100 : ℝ), Real.exp_pos (-100 : ℝ)]
+
+end Cslib.Probability.ShiftMixtureHellingerTests
