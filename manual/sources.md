@@ -1665,6 +1665,15 @@ Richard P. Brent.
 Inspected author copy https://maths-people.anu.edu.au/~brent/pd/rpb022.pdf (SHA-256 `17548bc480968bc0255562d73e33590df7d92a431e9219074d90c2ec44744756`) on 2026-12-07 UTC for §4 Lemma 2 (p. 204: a computation of time `t` and `q` unit-time operations can be executed in time `t + (q - t) / p` on `p` processors).
 Cited in [Brent.lean](../CslibFrontier/Algorithms/Lean/Scheduling/Brent.lean) and [SpanningForestAndPRAM.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/SpanningForestAndPRAM.lean) (registered as `brent-crew-work-span-scheduling`).
 
+<a id="brickelldavenport1991"></a>
+## brickelldavenport1991
+
+Ernest F. Brickell and Daniel M. Davenport.
+"On the Classification of Ideal Secret Sharing Schemes."
+*Journal of Cryptology* 4(2), 123–134, 1991 (bibliography key `BrickellDavenport1991`). https://doi.org/10.1007/BF00196772.
+Bibliographic metadata was verified via Crossref on 2026-12-07 UTC; the paywalled SpringerLink article PDF was not inspected locally, so internal theorem and page locators are marked `unverified` in the results registry.
+Cited in [InformationBounds.lean](../CslibFrontier/Crypto/Protocols/SecretSharing/AccessStructure/InformationBounds.lean) for `brickell_davenport_ideal_unit_shares`, with the polymatroidal characterization consulted via [csirmazmatuspadro2024](#csirmazmatuspadro2024) (Section 1, p. 2).
+
 <a id="brier50"></a>
 ## brier50
 
@@ -2488,6 +2497,15 @@ A copy of the same manuscript (69 pages, dated August 14, 2003; SHA-256 `ac2250e
 Its printed page is the PDF page minus 3.
 Read there on 2026-11-18: Section 7.1 (key encapsulation mechanisms, with keys of `KEM.KeyLen(λ)` bits), Section 7.1.1 (soundness) and Section 7.1.2, printed pp. 38–39 (the adaptive chosen-ciphertext attack game for a KEM: Stage 1 gives the adversary the public key, Stages 2 and 4 are decryption queries, Stage 3 returns `(K†, ψ*)` with `K⁺` uniform on `ℓ`-bit strings, and `AdvCCA'` = 2 · `AdvCCA`).
 
+<a id="csirmaz1997"></a>
+## csirmaz1997
+
+László Csirmaz.
+"The Size of a Share Must Be Large."
+*Journal of Cryptology* 10(4), 223–231, 1997 (bibliography key `Csirmaz1997`). https://doi.org/10.1007/s001459900029.
+Bibliographic metadata was verified via Crossref on 2026-12-07 UTC; the paywalled SpringerLink article PDF was not inspected locally, so internal theorem and page locators are marked `unverified` in the results registry.
+Cited in [InformationBounds.lean](../CslibFrontier/Crypto/Protocols/SecretSharing/AccessStructure/InformationBounds.lean) for `csirmaz_shareRatio_lower_bound`, `AccessScheme.csirmaz_exists_large_share`, and `csirmaz_shannon_upper_bound`, with the polymatroidal lower bound and Shannon ceiling consulted via [csirmazmatuspadro2024](#csirmazmatuspadro2024) (Section 1, p. 2).
+
 <a id="csirmazcsirmaz2025"></a>
 ## csirmazcsirmaz2025
 
@@ -2495,6 +2513,15 @@ E. P. Csirmaz and L. Csirmaz.
 "Information Inequalities for Five Random Variables."
 Preprint arXiv:2512.23316v2, 2025 (v2 dated 3 March 2026). https://arxiv.org/pdf/2512.23316v2 . Checked firsthand on 2026-12-06 UTC against the arXiv:2512.23316v2 PDF (38 pages, 1,614,467 bytes, SHA-256 `9dda45a1169f2edb632cfc6b3cafde42dd4c25089332b554dbe5c682e3cf3cba`): Section 9, Theorem 22, eq. (29) (p. 34, crediting [matus2007](#matus2007), establishing the five-variable infinite family for both `□(a, b; c, d)` and `□(a, c; b, d)` by induction on `k` via conditional independence `(cd, z | ab) = 0` and three polymatroid inequalities).
 Cited in [NonShannon.lean](../CslibFrontier/Probability/NonShannon.lean) for `matusFiveExpr`, `matusFiveAltExpr`, `matusFive_ineq_entropic`, `matusFiveAlt_ineq_entropic`, `matusFive_ineq_almostEntropic`, and `matusFiveAlt_ineq_almostEntropic` (whose `Z = B` specialization yields `matusSecond_ineq_entropic` and `matusSecond_ineq_almostEntropic`).
+
+<a id="csirmazmatuspadro2024"></a>
+## csirmazmatuspadro2024
+
+László Csirmaz, František Matúš, and Carles Padró.
+"Bipartite Secret Sharing and Staircases."
+*Discrete Mathematics* 347(5), 113909, 2024 (bibliography key `CsirmazMatusPadro2024`). https://doi.org/10.1016/j.disc.2024.113909; preprint arXiv:2103.04904v2, https://arxiv.org/pdf/2103.04904v2.pdf.
+Checked firsthand on 2026-12-07 UTC against the arXiv:2103.04904v2 PDF (21 pages, 292,053 bytes, SHA-256 `df81820a112d9f1a3c355eb2a2c7d6fee27ce43652b1bb54d3695c6db0f55ff6`): Section 1 (p. 2) states the polymatroidal secret-sharing framework, the unit lower bound `h(i) ≥ h(0)` for essential participants, the information ratio `max_i h(i) / h(0)`, Brickell–Davenport's characterization of ideal schemes (citing [brickelldavenport1991](#brickelldavenport1991)), and Csirmaz's bounds `κ(Γ) ≤ n` and `κ(Γ) ≥ Ω(n / log n)` (citing [csirmaz1997](#csirmaz1997)).
+Cited in [InformationBounds.lean](../CslibFrontier/Crypto/Protocols/SecretSharing/AccessStructure/InformationBounds.lean) (registered as `csirmaz-secret-sharing-lower-bound`).
 
 <a id="cslib"></a>
 ## cslib
