@@ -10,12 +10,12 @@ module
 public import CslibFrontier.GameTheory.Market.GrossSubstitutes
 public import Mathlib.Analysis.Convex.Function
 import CslibFrontier.GameTheory.Market.GaleNikaidoDebreu
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.Floor.Ring
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 import Mathlib.Topology.Algebra.Monoid
@@ -1151,8 +1151,7 @@ theorem exists_le_tatonnementIter_sep_lt [Nonempty G] {Z : (G → ℝ) → G →
       have := hdrop (tatonnementIter Z η δ p₀ m)
         fun h => not_lt_of_ge (hnone m (by omega) h.1) h.2
       rw [tatonnementIter_succ]
-      push_cast
-      linarith [ih (by omega)]
+      cast_linarith [ih (by omega)]
   have hpot0_le : pot p₀ ≤ n := by
     refine (sum_le_sum (g := fun _ => (1 : ℝ)) fun g _ => ?_).trans_eq (by simp [n])
     have := hpStar g
@@ -1306,9 +1305,8 @@ theorem exists_weakApproxEquilibrium_of_wgs_oracle [Nonempty G]
   have hη1 : η ≤ 1 := by dsimp only [η]; linarith
   obtain ⟨hray', hu_nn', hd', hZ'_eq, hsup', hH', hW', hWGS', hcont'⟩ :=
     E.unitRescale_wgs_transfer hW hray hu_nn hd hZ_eq hH hWalras hWGS hcont
-  have hp0_box : (fun _ : G => (1 : ℝ)) ∈ tatonnementBox G η := fun g => by
-    have : (1 : ℝ) ≤ Fintype.card G := by exact_mod_cast Fintype.card_pos
-    exact ⟨(div_le_one (by positivity)).2 (by linarith), le_rfl⟩
+  have hp0_box : (fun _ : G => (1 : ℝ)) ∈ tatonnementBox G η := fun g =>
+    ⟨(div_le_one (by positivity)).2 (by cast_linarith [Fintype.card_pos (α := G), hη1]), le_rfl⟩
   obtain ⟨k, hk_le, -, hk_approx⟩ :=
     exists_le_tatonnementIter_isWeakApproxEquilibrium hray' hu_nn' hd' hZ'_eq hsup'
       hH' hW' hWGS' hcont' hη0 hη1 hη0 hη1 hp0_box

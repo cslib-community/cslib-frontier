@@ -11,6 +11,7 @@ public import CslibFrontier.GameTheory.LoadBalancing.Basic
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogDivLogLog
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fin.Basic
@@ -18,7 +19,6 @@ import Mathlib.Data.Finset.Max
 import Mathlib.Data.Nat.Factorial.BigOperators
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -569,8 +569,7 @@ theorem card_speedPrefix_step_of_sum_speed_le (G : LoadBalancingGame ι M) (L : 
   by_cases hne : (P (k + 1)).Nonempty
   · have hsub : P (k + 1) ⊆ P k := fun j hj => (hP k j).mpr fun j' hj' => by
       have := (hP (k + 1) j).mp hj j' hj'
-      push_cast at this
-      linarith
+      cast_linarith
     have hsum := hspeed_sum hne
     obtain ⟨jmin, hjmin, hmin⟩ := exists_min_image (P (k + 1)) G.speed hne
     set smin : ℝ := G.speed jmin
@@ -591,8 +590,7 @@ theorem card_speedPrefix_step_of_sum_speed_le (G : LoadBalancingGame ι M) (L : 
         _ = (#(P k \ P (k + 1)) : ℝ) * smin := by simp
     have hnat : k * #(P (k + 1)) ≤ #(P k \ P (k + 1)) := by
       rw [hsplit_sum] at hsum
-      push_cast at hsum
-      exact_mod_cast (by nlinarith [Nat.cast_nonneg (α := ℝ) k] :
+      exact_mod_cast (by cast_nlinarith :
         (k : ℝ) * (#(P (k + 1)) : ℝ) ≤ (#(P k \ P (k + 1)) : ℝ))
     rw [card_sdiff_of_subset hsub] at hnat
     rw [Nat.succ_mul]
@@ -652,8 +650,7 @@ theorem mem_prefix_of_nash_load_ge (G : LoadBalancingGame ι M) {Aopt : ι → M
   intro j' hj'
   have hdiv : G.weight i / G.speed j' ≤ G.weight i / G.speed (Aopt i) :=
     div_le_div_of_nonneg_left (G.weight_nonneg i) (G.speed_pos (Aopt i)) hj'
-  push_cast at hge
-  linarith [hNE j', hAopt ▸ G.weight_div_speed_le_makespan Aopt i]
+  cast_linarith [hNE j', hAopt ▸ G.weight_div_speed_le_makespan Aopt i]
 
 /-- **Prefix-list inclusion lemma** ([CzumajVocking2002]; [Vocking2007], §20.3.1, Lemma 20.8,
 p. 526): if `A` is a pure Nash equilibrium and `Aopt` is an optimal assignment, then any job whose
@@ -737,7 +734,7 @@ theorem le_log_div_log_log_add_three_mul_of_factorial_le {m : ℕ} (hm : 3 ≤ m
   · nlinarith
   · set q : ℕ := ⌊val / opt⌋₊
     have hq_ge2 : 2 ≤ q := (Nat.le_floor_iff (div_nonneg hval hopt.le)).mpr
-      ((le_div_iff₀ hopt).mpr (by push_cast; linarith))
+      ((le_div_iff₀ hopt).mpr (by cast_linarith))
     set c : ℕ := q - 1
     have hge : ((c + 1 : ℕ) : ℝ) * opt ≤ val :=
       Nat.sub_add_cancel (one_le_two.trans hq_ge2) ▸
@@ -765,10 +762,9 @@ theorem le_log_div_log_log_add_three_mul_of_factorial_le {m : ℕ} (hm : 3 ≤ m
       have hlog_pow : (r : ℝ) * Real.log (r : ℝ) ≤ x :=
         Real.log_pow (r : ℝ) r ▸ Real.log_le_log (pow_pos hr_pos r) (by exact_mod_cast hpow)
       linarith
-    have hq_real : (q : ℝ) ≤ 2 * (r : ℝ) + 2 := by exact_mod_cast (by omega : q ≤ 2 * r + 2)
     have hval_lt : val < ((q : ℝ) + 1) * opt := (div_lt_iff₀ hopt).mp (Nat.lt_floor_add_one _)
     rw [mul_div_assoc] at hr_lt ⊢
-    nlinarith
+    cast_nlinarith [show q ≤ 2 * r + 2 by omega]
 
 /-- **Asymptotic pure PoA for uniformly related machines** ([CzumajVocking2002]; [Vocking2007],
 §20.3.1, Theorem 20.7, pp. 525–527): for every load-balancing game on `m = |M| ≥ 3` uniformly

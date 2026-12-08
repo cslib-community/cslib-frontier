@@ -11,12 +11,12 @@ public import CslibFrontier.GameTheory.NetworkFormation.LocalConnection
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Acyclic
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.EdgeSide
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Metric
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Combinatorics.SimpleGraph.DegreeSum
 import Mathlib.Data.Fintype.Lattice
 import Mathlib.Data.Fintype.Sigma
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -556,9 +556,8 @@ theorem IsPureNash.socialCost_le_five_mul_of_isTree [DecidableEq V] {α : ℝ} (
               (hT.connected c x).dist_anti hmono
             have htri := hadj_uc.reachable.dist_triangle_left x
             have huc1 : (formedGraph s_dev).dist u c = 1 := dist_eq_one_iff_adj.mpr hadj_uc
-            have hnat : (((formedGraph s).dist u c + (formedGraph s_dev).dist u x : ℕ) : ℝ) ≤
-                (((formedGraph s).dist u x + 1 : ℕ) : ℝ) := Nat.cast_le.mpr (by omega)
-            push_cast at hnat; linarith
+            cast_linarith only [show (formedGraph s).dist u c + (formedGraph s_dev).dist u x ≤
+              (formedGraph s).dist u x + 1 by omega]
           have hsum_ge : (S.card : ℝ) * (((formedGraph s).dist u c : ℝ) - 1) ≤
               ∑ x ∈ S, (((formedGraph s).dist u x : ℝ) - ((formedGraph s_dev).dist u x : ℝ)) := by
             calc (S.card : ℝ) * (((formedGraph s).dist u c : ℝ) - 1)
@@ -605,10 +604,9 @@ theorem IsPureNash.socialCost_le_five_mul_of_isTree [DecidableEq V] {α : ℝ} (
       have hm : (formedGraph s).edgeSet.ncard = Fintype.card V - 1 := by
         have := hT.card_edgeFinset
         rw [ncard_edgeSet_eq_card_edgeFinset]; omega
-      have hn1_le : ((Fintype.card V - 1 : ℕ) : ℝ) ≤ (Fintype.card V : ℝ) := by
-        exact_mod_cast Nat.sub_le (Fintype.card V) 1
       have hdiv_le : ((Fintype.card V - 1 : ℕ) : ℝ) * (2 * α / (Fintype.card V : ℝ)) ≤ 2 * α := by
-        rw [mul_div_assoc', div_le_iff₀ hn_pos]; nlinarith
+        rw [mul_div_assoc', div_le_iff₀ hn_pos]
+        cast_nlinarith [Nat.sub_le (Fintype.card V) 1]
       have hstar_le : α * (Fintype.card V - 1 : ℕ) +
           2 * ((Fintype.card V - 1 : ℕ) : ℝ) ^ 2 ≤ socialCost α s' := by
         have hle := isOptimalNetwork_iff_forall_profile.mp (isOptimalNetwork_starGraph hα2 c) s'
@@ -727,11 +725,10 @@ theorem IsPureNash.socialCost_le_three_mul_sub_one_of_dist_le {α : ℝ} (hα₀
       have hH₀_conn : H₀.Connected :=
         ⟨fun x y => (hH₀_dist_root _ x rfl).1.symm.trans (hH₀_dist_root _ y rfl).1⟩
       have hH₀_diam : ∀ x y : V, (H₀.dist x y : ℝ) ≤ 2 * d := fun x y => by
-        have htri : (H₀.dist x y : ℝ) ≤ (H₀.dist x v₀ : ℝ) + (H₀.dist v₀ y : ℝ) := by
-          exact_mod_cast hH₀_conn.dist_triangle (u := x) (v := v₀) (w := y)
+        have htri := hH₀_conn.dist_triangle (u := x) (v := v₀) (w := y)
         rw [dist_comm (u := x) (v := v₀)] at htri
-        linarith [(Nat.cast_le.mpr (hH₀_dist_root _ x rfl).2).trans (hd v₀ x),
-          (Nat.cast_le.mpr (hH₀_dist_root _ y rfl).2).trans (hd v₀ y)]
+        cast_linarith only [htri, (hH₀_dist_root _ x rfl).2, (hH₀_dist_root _ y rfl).2,
+          hd v₀ x, hd v₀ y]
       classical
       have hH₀_edges : H₀.edgeFinset.card ≤ Fintype.card V - 1 := by
         have hsub : H₀.edgeFinset ⊆ (univ.erase v₀).image fun x => s(x, par x) := by
@@ -826,9 +823,8 @@ theorem IsPureNash.socialECost_le_three_diam_sub_one_mul [Nontrivial V] {α : �
     socialECost α s ≤
       ENNReal.ofReal (3 * ((formedGraph s).diam : ℝ) - 1) * socialECost α s' := by
   have hed : (formedGraph s).ediam ≠ ⊤ := connected_iff_ediam_ne_top.mp hs.connected
-  have hd1 : (1 : ℝ) ≤ ((formedGraph s).diam : ℝ) := by
-    exact_mod_cast Nat.pos_of_ne_zero (diam_ne_zero_of_ediam_ne_top hed)
-  exact hs.socialECost_le_ofReal_mul hα₀ (by linarith) s' fun hc' =>
+  exact hs.socialECost_le_ofReal_mul hα₀
+    (by cast_linarith only [Nat.pos_of_ne_zero (diam_ne_zero_of_ediam_ne_top hed)]) s' fun hc' =>
     hs.socialCost_le_three_diam_sub_one_mul hα₀ hc'
 
 /-- **Sharp `O(√α)` Price of Anarchy `(3√(4α + 1) - 1)`**
