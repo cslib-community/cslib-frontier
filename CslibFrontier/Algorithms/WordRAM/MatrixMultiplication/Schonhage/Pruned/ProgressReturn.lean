@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Progress
-public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Return
+import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Return
 
 /-!
 # Accumulation after a proved native child return

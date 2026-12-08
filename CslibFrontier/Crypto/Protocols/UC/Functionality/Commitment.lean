@@ -52,9 +52,11 @@ commit and opening messages sent by honest committer `0`.
   `Cslib.Crypto.Protocols.UC.fcom`,
   `Cslib.Crypto.Protocols.UC.FcomAdversary`: bit-commitment specializations (`sender = 0`,
   `E = Bool`) of `fcomVal`.
-* `Cslib.Crypto.Protocols.UC.fcomPartyPort`, `Cslib.Crypto.Protocols.UC.fcomBackPort`,
+* `Cslib.Crypto.Protocols.UC.valComInputPort`, `Cslib.Crypto.Protocols.UC.valComPartyPort`,
+  `Cslib.Crypto.Protocols.UC.valComBackPort`, `Cslib.Crypto.Protocols.UC.valComNetPort`,
+  `Cslib.Crypto.Protocols.UC.fcomPartyPort`, `Cslib.Crypto.Protocols.UC.fcomBackPort`,
   `Cslib.Crypto.Protocols.UC.fcomIdealNetPort`: certified binary word ports for the party,
-  backdoor, and routed network interfaces of `fcom`.
+  backdoor, and routed network interfaces of `fcomVal` and its `Bool` specialization `fcom`.
 * `Cslib.Crypto.Protocols.UC.PlainNetQ`, `Cslib.Crypto.Protocols.UC.PlainNetR`,
   `Cslib.Crypto.Protocols.UC.CommitterState`, `Cslib.Crypto.Protocols.UC.ReceiverState`,
   `Cslib.Crypto.Protocols.UC.PlainCommitmentScheme`,
@@ -71,12 +73,17 @@ commit and opening messages sent by honest committer `0`.
   `Cslib.Crypto.Protocols.UC.CommitmentBackdoor.equivOptionBool`,
   `Cslib.Crypto.Protocols.UC.finite_commitmentInput`,
   `Cslib.Crypto.Protocols.UC.finite_commitmentOutput`,
-  `Cslib.Crypto.Protocols.UC.finite_commitmentBackdoor`: bijective payload equivalences and
-  finiteness witnesses for `fcomVal`/`fcom` message types.
-* `Cslib.Crypto.Protocols.UC.length_fcomPartyPort_reply_le`: length bound on `fcomPartyPort`
-  replies.
+  `Cslib.Crypto.Protocols.UC.finite_commitmentBackdoor`,
+  `Cslib.Crypto.Protocols.UC.instFiniteCommitmentPhase`: bijective payload equivalences and
+  finiteness witnesses for `fcomVal`/`fcom` message and phase types.
+* `Cslib.Crypto.Protocols.UC.length_valComPartyPort_reply`,
+  `Cslib.Crypto.Protocols.UC.length_valComBackPort_reply`,
+  `Cslib.Crypto.Protocols.UC.length_fcomPartyPort_reply_le`: exact reply-length formulas and
+  bounds for `valComPartyPort`, `valComBackPort`, and `fcomPartyPort`.
 * `Cslib.Crypto.Protocols.UC.finset_fin2_cases`: exhaustive 4-way split on static corruption
   subsets of `Fin 2`.
+* `Cslib.Crypto.Protocols.UC.ValComState.backdoorView_active`: explicit `backdoorView` reduction
+  on `.active v phase`.
 
 ## References
 
@@ -177,6 +184,15 @@ structure CommitmentPhase : Type where
   openDelivered : Bool := false
   deriving DecidableEq, Repr
 
+/-- `CommitmentPhase` is finite (three Boolean flags). -/
+instance instFiniteCommitmentPhase : Finite CommitmentPhase :=
+  Finite.of_equiv (Bool × Bool × Bool) {
+    toFun := fun (op, rd, od) => ⟨op, rd, od⟩
+    invFun := fun ph => (ph.opened, ph.recDelivered, ph.openDelivered)
+    left_inv := fun ⟨_, _, _⟩ => rfl
+    right_inv := fun ⟨_, _, _⟩ => rfl
+  }
+
 /-- Internal state of `fcomVal sender E`: initially `idle`, and `active v phase` once `sender` has
 committed to `v`. -/
 inductive ValComState (E : Type) : Type
@@ -208,6 +224,14 @@ committer has opened, and `some .receipt` while committed and unopened. -/
 def ValComState.backdoorView {E : Type} : ValComState E → Option (ValComOutput E)
   | .idle => none
   | .active v phase => if phase.opened then some (.opened v) else some .receipt
+
+/-- On an active state, `ValComState.backdoorView` returns `some (.opened v)` once opened and
+`some .receipt` otherwise. -/
+theorem ValComState.backdoorView_active {E : Type} (v : E) (phase : CommitmentPhase) :
+    (ValComState.active v phase).backdoorView =
+      some (if phase.opened then .opened v else .receipt) := by
+  dsimp only [ValComState.backdoorView]
+  split_ifs <;> rfl
 
 /-- Pure `openCom` transition on a commitment state: sets `opened := true` when active and leaves
 `idle` unchanged. -/
@@ -386,37 +410,85 @@ theorem finite_commitmentInput : Finite CommitmentInput :=
 theorem finite_commitmentOutput : Finite CommitmentOutput :=
   Finite.of_equiv _ (ValComOutput.equivOption (E := Bool)).symm
 
-/-- Certified binary word presentation of the two-party `fcom` party port. Built with
-`WordPort.party` over the payload encodings `commit b ↦ [false, b]`, `openCom ↦ [true, false]`,
-`query ↦ [true, true]`, `receipt ↦ []`, and `opened b ↦ [true, b]`. On the exported port a
-request is the framed unary party index followed by the payload
-(`(0, .commit b) ↦ [false, false, b]`, `(1, .query) ↦ [true, true, false, true, true]`), and
-replies are `none ↦ []`, `some .receipt ↦ [true]`, and `some (.opened b) ↦ [true, true, b]`. -/
-def fcomPartyPort : WordPort (Fin 2 × CommitmentInput) (Option CommitmentOutput) :=
-  WordPort.party {
-    query := ValComInput.equivSum.toEmbedding.trans (encSum encBool encBool)
-    queryDecoder := (Decoder.sum Decoder.bool Decoder.bool).mapEquiv ValComInput.equivSum
-    reply := ValComOutput.equivOption.toEmbedding.trans (encSilentOption encBool)
-    replyDecoder := (Decoder.option Decoder.bool).mapEquiv ValComOutput.equivOption
-  }
+/-- Per-party certified `WordPort` for `fcomVal sender E`:
+* *Query*: `commit v ↦ false :: encE v`, `openCom ↦ [true, false]`, `query ↦ [true, true]`.
+* *Reply*: `receipt ↦ []`, `opened v ↦ true :: encE v`. -/
+def valComInputPort {E : Type} {encE : E ↪ List Bool} (decE : Decoder encE) :
+    WordPort (ValComInput E) (ValComOutput E) where
+  query := ValComInput.equivSum.toEmbedding.trans (encSum encE encBool)
+  queryDecoder := (Decoder.sum decE Decoder.bool).mapEquiv ValComInput.equivSum
+  reply := ValComOutput.equivOption.toEmbedding.trans (encSilentOption encE)
+  replyDecoder := (Decoder.option decE).mapEquiv ValComOutput.equivOption
 
-/-- Certified binary word presentation of the pull-based `fcom` backdoor port: requests
-`query ↦ []`, `deliverCommit ↦ [true, false]`, `deliverOpen ↦ [true, true]`, and replies
-`none ↦ []`, `some .receipt ↦ [true]`, `some (.opened b) ↦ [true, true, b]`. -/
-def fcomBackPort : WordPort CommitmentBackdoor (Option CommitmentOutput) where
+/-- Certified two-party `WordPort` for `fcomVal sender E`
+(`Fin 2 × ValComInput E → Option (ValComOutput E)`), built via `WordPort.party`. -/
+abbrev valComPartyPort {E : Type} {encE : E ↪ List Bool} (decE : Decoder encE) :
+    WordPort (Fin 2 × ValComInput E) (Option (ValComOutput E)) :=
+  WordPort.party (valComInputPort decE)
+
+/-- Certified backdoor `WordPort` for `fcomVal sender E`
+(`CommitmentBackdoor → Option (ValComOutput E)`).
+
+Wire layout:
+* *Query*: `query ↦ []`, `deliverCommit ↦ [true, false]`, `deliverOpen ↦ [true, true]`.
+* *Reply*: `none ↦ []`, `some .receipt ↦ [true]`, `some (.opened v) ↦ true :: true :: encE v`. -/
+def valComBackPort {E : Type} {encE : E ↪ List Bool} (decE : Decoder encE) :
+    WordPort CommitmentBackdoor (Option (ValComOutput E)) where
   query := CommitmentBackdoor.equivOptionBool.toEmbedding.trans (encSilentOption encBool)
   queryDecoder := (Decoder.option Decoder.bool).mapEquiv CommitmentBackdoor.equivOptionBool
-  reply := encSilentOption (ValComOutput.equivOption.toEmbedding.trans (encSilentOption encBool))
-  replyDecoder :=
-    Decoder.option ((Decoder.option Decoder.bool).mapEquiv ValComOutput.equivOption)
+  reply := encSilentOption (valComInputPort decE).reply
+  replyDecoder := Decoder.option (valComInputPort decE).replyDecoder
+
+/-- Certified corruption-routed network `WordPort` for `fcomVal sender E`:
+`WordPort.sum (valComPartyPort decE) (valComBackPort decE)`. -/
+abbrev valComNetPort {E : Type} {encE : E ↪ List Bool} (decE : Decoder encE) :
+    WordPort (RoutedNetQ 2 (ValComInput E) CommitmentBackdoor)
+      (RoutedNetR (ValComOutput E) (Option (ValComOutput E))) :=
+  WordPort.sum (valComPartyPort decE) (valComBackPort decE)
+
+/-- Exact length of an encoded `valComPartyPort` reply. -/
+@[simp] theorem length_valComPartyPort_reply {E : Type} {encE : E ↪ List Bool}
+    (decE : Decoder encE) (o : Option (ValComOutput E)) :
+    ((valComPartyPort decE).reply o).length = match o with
+      | none => 0
+      | some .receipt => 1
+      | some (.opened v) => (encE v).length + 2 := by
+  rcases o with _ | (_ | v) <;>
+    simp [valComPartyPort, valComInputPort, WordPort.party, ValComOutput.equivOption]
+
+/-- Exact length of an encoded `valComBackPort` reply. -/
+@[simp] theorem length_valComBackPort_reply {E : Type} {encE : E ↪ List Bool}
+    (decE : Decoder encE) (o : Option (ValComOutput E)) :
+    ((valComBackPort decE).reply o).length = match o with
+      | none => 0
+      | some .receipt => 1
+      | some (.opened v) => (encE v).length + 2 := by
+  rcases o with _ | (_ | v) <;>
+    simp [valComBackPort, valComInputPort, ValComOutput.equivOption]
+
+/-- Certified binary word presentation of the two-party `fcom` party port, defined as
+`valComPartyPort Decoder.bool` (`commit b ↦ [false, b]`, `openCom ↦ [true, false]`,
+`query ↦ [true, true]`, `receipt ↦ []`, `opened b ↦ [true, b]`; framed unary party index on
+requests and `none ↦ []`, `some .receipt ↦ [true]`, `some (.opened b) ↦ [true, true, b]` on
+replies). -/
+def fcomPartyPort : WordPort (Fin 2 × CommitmentInput) (Option CommitmentOutput) :=
+  valComPartyPort Decoder.bool
+
+/-- Certified binary word presentation of the pull-based `fcom` backdoor port, defined as
+`valComBackPort Decoder.bool`: requests `query ↦ []`, `deliverCommit ↦ [true, false]`,
+`deliverOpen ↦ [true, true]`, and replies `none ↦ []`, `some .receipt ↦ [true]`,
+`some (.opened b) ↦ [true, true, b]`. -/
+def fcomBackPort : WordPort CommitmentBackdoor (Option CommitmentOutput) :=
+  valComBackPort Decoder.bool
 
 /-- Certified routed ideal network word port for `fcom` behind static two-party corruption routing,
-formed as `WordPort.sum fcomPartyPort fcomBackPort` (`false :: _` for routed party requests and
-replies, `true :: _` for the backdoor). Every encoded reply has at most `4` bits. -/
+defined as `valComNetPort Decoder.bool` (`WordPort.sum fcomPartyPort fcomBackPort`, `false :: _` for
+routed party requests and replies, `true :: _` for the backdoor). Every encoded reply has at most
+`4` bits. -/
 def fcomIdealNetPort :
     WordPort (RoutedNetQ 2 CommitmentInput CommitmentBackdoor)
       (RoutedNetR CommitmentOutput (Option CommitmentOutput)) :=
-  WordPort.sum fcomPartyPort fcomBackPort
+  valComNetPort Decoder.bool
 
 /-- Every encoded reply of `fcomPartyPort` (and of `fcomBackPort`) has at most `3` bits. -/
 theorem length_fcomPartyPort_reply_le (r : Option CommitmentOutput) :

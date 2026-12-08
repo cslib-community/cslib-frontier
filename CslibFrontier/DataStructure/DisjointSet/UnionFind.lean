@@ -12,6 +12,7 @@ public import CslibFrontier.DataStructure.StateTransition.Resource
 public import CslibFrontier.DataStructure.StateTransition.StepFunction
 public import Batteries.Data.UnionFind
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.FinsetCard
 -- `import all` only to unfold `Batteries.UnionFind.find`, `Batteries.UnionFind.checkEquiv` and
 -- `Batteries.UnionFind.findAux`, whose bodies Batteries does not expose.
 import all Batteries.Data.UnionFind.Basic
@@ -346,14 +347,10 @@ private theorem link_aux {uf uf' : Batteries.UnionFind} (h : ValidRank uf)
   rw [hrank r]
   split_ifs with hcond
   · obtain ⟨heq_rk, rfl⟩ := hcond
-    have hcard : (equivClass uf child.val).card + (equivClass uf winner.val).card ≤
-        (equivClass uf' winner.val).card := by
-      rw [← Finset.card_union_of_disjoint (disjoint_equivClass_of_ne uf hne.symm)]
-      exact Finset.card_le_card (Finset.union_subset (hsub (.inr ⟨rfl, rfl⟩)) (hsub (.inl rfl)))
     have hchild_card := heq_rk ▸ h child.isLt hchild
     have hwinner_card := h winner.isLt hwinner
     rw [pow_succ]
-    omega
+    finset_card [disjoint_equivClass_of_ne uf hne.symm, hsub (.inr ⟨rfl, rfl⟩), hsub (.inl rfl)]
   · exact (h hr hp).trans (Finset.card_le_card (hsub (.inl rfl)))
 
 theorem link {uf : Batteries.UnionFind} (h : ValidRank uf) {x y : Fin uf.size}
@@ -425,11 +422,9 @@ theorem rank_succ_lt_of_ne_roots {uf : Batteries.UnionFind} (h : ValidRank uf)
     (hrx_root : uf.parent rx = rx) (hry_root : uf.parent ry = ry)
     (hne : rx ≠ ry) (hrk : uf.rank rx = uf.rank ry) :
     uf.rank ry + 1 < uf.size := by
-  have hsub : equivClass uf rx ∪ equivClass uf ry ⊆ Finset.range uf.size :=
-    Finset.union_subset (Finset.filter_subset _ _) (Finset.filter_subset _ _)
   have hcard : (equivClass uf rx).card + (equivClass uf ry).card ≤ uf.size := by
-    rw [← Finset.card_union_of_disjoint (disjoint_equivClass_of_ne uf hne)]
-    exact (Finset.card_le_card hsub).trans (by simp only [Finset.card_range, le_refl])
+    rw [← Finset.card_range uf.size]
+    finset_card [equivClass, disjoint_equivClass_of_ne uf hne]
   have hx := hrk ▸ h hrx_lt hrx_root
   have hy := h hry_lt hry_root
   have hpow : 2 ^ (uf.rank ry + 1) ≤ uf.size := by

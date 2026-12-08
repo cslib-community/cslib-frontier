@@ -164,11 +164,7 @@ theorem eval_P {R : Type*} [CommRing R] (ρ : Var V → R) :
 theorem map_P {R S : Type*} [CommRing R] [CommRing S] (f : R →+* S) :
     map f (P V R) = P V S := by
   classical
-  simp only [P, multilinearExtension, map_sum, map_mul, map_C, indicatorPoly, map_prod,
-    apply_ite (map f), map_X, map_sub, map_one]
-  refine Fintype.sum_congr _ _ fun z => ?_
-  congr 2
-  cases H V z <;> simp [bitVal]
+  simp only [P, map_multilinearExtension, Function.comp_def, map_bitVal]
 
 /-- **The value of `P` at every point of an algebra**, by `Cslib.Circuits.IncidenceCNF.eval_P`. -/
 theorem aeval_P {R S : Type*} [CommRing R] [CommRing S] [Algebra R S] (ρ : Var V → S) :

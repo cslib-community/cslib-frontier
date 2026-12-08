@@ -6,6 +6,7 @@ Authors: Samuel Schlesinger
 
 import CslibFrontier.Computability.Circuit.Boolean.SortingTrace
 import CslibFrontier.Foundations.Data.BitString.Basic
+import CslibFrontier.Computability.Circuit.Evaluation
 
 /-!
 # Saved-control sorting circuit clients

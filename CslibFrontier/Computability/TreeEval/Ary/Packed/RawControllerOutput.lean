@@ -171,8 +171,7 @@ private theorem step_inSpace :
   have hbank := encArgs_bank_budget hq
   have hindex := budget_natAdd (budget_natMul ht hr) (budget_natDiv hj hm)
   have hcell := budget_getD hbank hindex
-  have hbit := budget_comp_lin natTestBit (linear_mul 32)
-    (budget_prod (budget_natMod hcell hp) (budget_natMod hj hm))
+  have hbit := budget_natTestBit (budget_natMod hcell hp) (budget_natMod hj hm)
   exact (encWork_mk_budget hq (budget_natSucc hj) (budget_snoc hout hbit)).of_enc_eq
     fun _ => rfl
 

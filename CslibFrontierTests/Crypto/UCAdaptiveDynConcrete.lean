@@ -7,33 +7,41 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Protocols.SigmaProtocol.SchnorrIdentification
-public import CslibFrontier.Crypto.Protocols.UC.AdaptiveConcrete
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.DolevStrong.Concrete
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Concrete
-public import CslibFrontier.Crypto.Protocols.UC.DynamicMultiSessionConcrete
+import CslibFrontier.Crypto.Protocols.SigmaProtocol.SchnorrIdentification
+import CslibFrontier.Crypto.Protocols.UC.AdaptiveConcrete
+import CslibFrontier.Crypto.Protocols.UC.Constructions.DolevStrong.Concrete
+import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Concrete
+import CslibFrontier.Crypto.Protocols.UC.DynamicMultiSessionConcrete
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
+import CslibFrontier.Probability.IID
 import Mathlib.Tactic.NormNum
 
 /-!
-# Tests and concrete instantiations for `AdaptiveConcrete`, `DynamicMultiSessionConcrete`,
-`SigmaZK.Concrete`, and `DolevStrong.Concrete`
+# Checks for `AdaptiveConcrete`, `DynamicMultiSessionConcrete`, `SigmaZK.Concrete`, and
+`DolevStrong.Concrete`
 
-Provides:
+Standalone private test module providing:
 1. Positive and negative witnesses for `AdaptiveEmulatesDummyConcrete`, `AdaptiveEmulatesConcrete`,
    and `AdaptiveRealizesConcrete` (referenced by
-   `manual/programs-crypto-and-probability/assumptions.md`), plus concrete transitivity
-   (`1 / 16 + 1 / 16 = 1 / 8`) and single-session composition.
-2. Concrete dynamic multi-session composition (`SID = ℕ`) at exact router query bound `b = 2`
-   with concrete numerical error bound `(2 + 1) * (1 / 16) = 3 / 16`.
-3. Concrete `SigmaZK` instantiation (`ZMod 7`, `46`-fold parallel Schnorr) achieving
-   `(7 : ℝ≥0)⁻¹ ^ 46 ≤ (2 : ℝ≥0)⁻¹ ^ 128`, plus concrete vertical `compose (sigmaZKHybrid ...)`
-   realization.
-4. Concrete dishonest-majority (`n = 4, t = 3`) Dolev–Strong `0`-error concrete realization,
-   honest completeness, and `C.card > t` separation at `n = 4, t = 1`.
+   `manual/programs-crypto-and-probability/assumptions.md`), verifying the `Resource := ℕ`
+   single-simulator formulation (advantage `1 > 1 / 4` at `qZ = 1`), plus `toWithin`, `of_concrete`,
+   and `emulatesConcrete` instantiation.
+2. Concrete `SigmaZK` instantiation on the **non-surjective** relation
+   `schnorr7ProdRel w x := w • (1, 0) = x` in `ZMod 7 × ZMod 7` (with checked invalid statement
+   `(0, 1)` and valid witness `(3, 0)`), using fully explicit `ProbComp.uniform` parallel
+   commitment and simulator samplers for `46`-fold repetition achieving
+   `(7 : ℝ≥0)⁻¹ ^ 46 ≤ (2 : ℝ≥0)⁻¹ ^ 128`, plus parametric vertical composition over any concrete
+   commitment realization `π_com` of `fcomVal 1 (Fin 46 → ZMod 7)`.
+3. Concrete dynamic multi-session composition (`SID = ℕ`) via
+   `indistinguishableWithin_composeDyn_dummy_of_routerBound` instantiated with single-round
+   `schnorr7Prod` `sigmaZKProtocol` (genuine nonzero concrete error `((b + 1 : ℕ) : ℝ≥0) * 7⁻¹`,
+   strictly below `1` for `b ≤ 5`).
+4. Concrete dishonest-majority (`n = 4, t = 3`) Dolev–Strong `0`-error single-session and dynamic
+   multi-session realization (the `n = 4, t = 1` separation `exceedThreshold_uc_separation`
+   lives in `CslibFrontierTests/Crypto/UCDolevStrongRealize.lean`).
 -/
 
-@[expose] public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.UCAdaptiveDynConcrete
 
@@ -43,37 +51,31 @@ open scoped NNReal
 
 /-! ### 1. Adaptive concrete UC witnesses (`AdaptiveConcrete`) -/
 
-/-- Trivial 1-party ideal functionality ignoring inputs and backdoor queries. -/
-def trivialIdFunc : IdealFunctionality 1 Unit Bool Unit Unit where
+private def trivialIdFunc : IdealFunctionality 1 Unit Bool Unit Unit where
   State := Unit
   init _ _ := pure ()
   onInput _ _ := pure none
   onBackdoor _ := pure ()
 
-/-- Embedding of `trivialIdFunc` as an adaptive protocol with `Unit` leakage view. -/
-def trivialIdProto : AdaptiveProtocol 1 Unit Bool Unit Unit Unit :=
+private def trivialIdProto : AdaptiveProtocol 1 Unit Bool Unit Unit Unit :=
   trivialIdFunc.toAdaptive fun _ _ _ => ()
 
-/-- Positive witness for `AdaptiveEmulatesDummyConcrete` (by reflexivity). -/
-theorem adaptiveEmulatesDummyConcrete_id_witness :
+private theorem adaptiveEmulatesDummyConcrete_id_witness :
     AdaptiveEmulatesDummyConcrete .adaptive trivialIdProto trivialIdProto
-      (fun _ => 1) (fun _ => 3) (fun _ => 0) :=
-  AdaptiveEmulatesDummyConcrete.refl .adaptive trivialIdProto (fun _ => 3)
+      (fun _ => 1) (fun _ _ => 0) :=
+  AdaptiveEmulatesDummyConcrete.refl .adaptive trivialIdProto
 
-/-- Positive witness for `AdaptiveEmulatesConcrete` (by reflexivity). -/
-theorem adaptiveEmulatesConcrete_erasing_witness :
+private theorem adaptiveEmulatesConcrete_erasing_witness :
     AdaptiveEmulatesConcrete .adaptive trivialIdProto trivialIdProto
-      (fun _ => 1) (fun _ => 1) (fun _ => 3) (fun _ => 0) :=
-  AdaptiveEmulatesConcrete.refl .adaptive trivialIdProto (fun _ => 1) (fun _ => 3)
+      (fun _ => 1) (fun _ => 1) (fun _ _ => 0) :=
+  AdaptiveEmulatesConcrete.refl .adaptive trivialIdProto (fun _ => 1)
 
-/-- Positive witness for `AdaptiveRealizesConcrete` (by reflexivity). -/
-theorem adaptiveRealizesConcrete_id_witness :
+private theorem adaptiveRealizesConcrete_id_witness :
     AdaptiveRealizesConcrete .adaptive trivialIdProto trivialIdFunc (fun _ _ _ => ())
-      (fun _ => 1) (fun _ => 1) (fun _ => 3) (fun _ => 0) :=
-  AdaptiveEmulatesConcrete.refl .adaptive trivialIdProto (fun _ => 1) (fun _ => 3)
+      (fun _ => 1) (fun _ => 1) (fun _ _ => 0) :=
+  AdaptiveEmulatesConcrete.refl .adaptive trivialIdProto (fun _ => 1)
 
-/-- 1-party adaptive protocol whose party `0` always outputs `some true` when activated. -/
-def trueOutputProto : AdaptiveProtocol 1 Unit Bool Unit Unit Unit where
+private def trueOutputProto : AdaptiveProtocol 1 Unit Bool Unit Unit Unit where
   machine _ := {
     State := Unit
     init := pure ()
@@ -168,230 +170,245 @@ private theorem eval_trivialIdProto_any
   intro s
   rw [hzero s, mul_zero]
 
-/-- Negative witness showing `trueOutputProto` does NOT concretely dummy-emulate `trivialIdProto`
-within error `1 / 4` (actual distinguishing advantage is `1`). -/
-theorem not_adaptiveEmulatesDummyConcrete_leak :
+private theorem not_adaptiveEmulatesDummyConcrete_leak :
     ¬ AdaptiveEmulatesDummyConcrete .adaptive trueOutputProto trivialIdProto
-      (fun _ => 1) (fun _ => 1) (fun _ => 1 / 4) := by
+      (fun _ => 1) (fun _ _ => 1 / 4) := by
   intro h
   obtain ⟨S_D, -, hadv⟩ := h (fun _ => ∅)
-  have hle := hadv 0 () (probePartyZeroEnv, []) (probePartyZeroEnv_bounded 0 [])
+  have hle := hadv 0 1 ⟨probePartyZeroEnv, []⟩ (probePartyZeroEnv_bounded 0 [])
   have hadv1 : Game.advantage
       (adaptiveWorld .adaptive trueOutputProto
-        (adaptiveDummyAdversary (fun _ => ∅) Unit Unit) (probePartyZeroEnv, []) 0)
-      (adaptiveWorld .adaptive trivialIdProto S_D (probePartyZeroEnv, []) 0) = 1 := by
+        (adaptiveDummyAdversary (fun _ => ∅) Unit Unit) ⟨probePartyZeroEnv, []⟩ 0)
+      (adaptiveWorld .adaptive trivialIdProto S_D ⟨probePartyZeroEnv, []⟩ 0) = 1 := by
     rw [← NNReal.coe_inj, Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability]
     simp only [adaptiveWorld]
     rw [eval_trueOutputProto_dummy, eval_trivialIdProto_any S_D]
     norm_num
-  rw [hadv1] at hle
-  rw [← NNReal.coe_le_coe] at hle
+  rw [hadv1, ← NNReal.coe_le_coe] at hle
   norm_num at hle
 
-/-- Negative witness for `AdaptiveEmulatesConcrete` (`1 > 1 / 4`). -/
-theorem not_adaptiveEmulatesConcrete_leak :
+private theorem not_adaptiveEmulatesConcrete_leak :
     ¬ AdaptiveEmulatesConcrete .adaptive trueOutputProto trivialIdProto
-      (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 1 / 4) := fun h =>
+      (fun _ => 1) (fun _ => 1) (fun _ _ => 1 / 4) := fun h =>
   not_adaptiveEmulatesDummyConcrete_leak h.emulatesDummyConcrete
 
-/-- Negative witness for `AdaptiveRealizesConcrete` (`1 > 1 / 4`). -/
-theorem not_adaptiveRealizesConcrete_leak :
+private theorem not_adaptiveRealizesConcrete_leak :
     ¬ AdaptiveRealizesConcrete .adaptive trueOutputProto trivialIdFunc (fun _ _ _ => ())
-      (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 1 / 4) :=
+      (fun _ => 1) (fun _ => 1) (fun _ _ => 1 / 4) :=
   not_adaptiveEmulatesConcrete_leak
 
-/-- Concrete adaptive transitivity instantiation combining two `1 / 16` bounds into `1 / 8`. -/
-theorem adaptiveConcrete_trans_witness :
-    AdaptiveEmulatesConcrete .adaptive trivialIdProto trivialIdProto
-      (fun _ => 1) (fun _ => 1) (fun _ => 3) (fun _ => (1 : ℝ≥0) / 8) := by
-  have h1 : AdaptiveEmulatesConcrete .adaptive trivialIdProto trivialIdProto
-      (fun _ => 1) (fun _ => 1) (fun _ => 3) (fun _ => (1 : ℝ≥0) / 16) :=
-    (AdaptiveEmulatesConcrete.refl .adaptive trivialIdProto _ _).mono (fun _ => le_rfl)
-      fun _ => by simp
-  exact (h1.trans h1).mono (fun _ => le_rfl) fun _ => by norm_num
+private theorem adaptiveEmulates_of_concrete_id :
+    AdaptiveEmulates .adaptive trivialIdProto trivialIdProto :=
+  AdaptiveEmulates.of_concrete (polynomiallyBounded_iff_le.mpr ⟨1, 0, fun _ => by simp⟩)
+    (fun _ => negligible_zero) adaptiveEmulatesDummyConcrete_id_witness
 
-/-! ### 2. Concrete dynamic multi-session UC (`DynamicMultiSessionConcrete`) -/
-
-/-- Trivial 1-party static protocol making zero oracle queries per activation. -/
-def unitStaticProto : Protocol 1 Unit Unit Unit Unit := fun _ _ => {
-  State := Unit
-  init := pure ()
-  handle := fun q _ => match q with
-    | Sum.inl _ => pure (none, ())
-    | Sum.inr _ => pure ((), ())
-}
-
-/-- Trivial 1-party dynamic hybrid protocol making zero oracle queries per activation. -/
-def unitDynHybrid : DynHybridProtocol ℕ 1 Unit Unit Unit Unit Unit Unit := fun _ _ => {
-  State := Unit
-  init := pure ()
-  handle := fun q _ => match q with
-    | Sum.inl _ => pure (none, ())
-    | Sum.inr _ => pure ((), ())
-}
-
-private theorem isBounded_unitStaticProto (κ : ℕ) (C : Finset (Fin 1)) :
-    (unitStaticProto κ C).IsBounded 0 :=
-  ⟨.pure () 0, fun q _ => by
-    cases q <;> exact .pure _ 0⟩
-
-/-- Concrete dynamic multi-session instantiation over `SID = ℕ` with exact router query bound
-`b = 2` and sharp error `(2 + 1) * (1 / 16) = 3 / 16`. -/
-theorem composeDyn_concrete_router2 :
-    Game.IndistinguishableWithin
-      (staticWorld (composeDyn unitDynHybrid unitStaticProto) (dummyAdversary 1 _ _))
-      (staticWorld (composeDyn unitDynHybrid unitStaticProto)
-        (dynHybridSim (dummyAdversary 1 (RoutedNetQ 1 Unit Unit) (RoutedNetR Unit Unit))))
-      (StaticDynRouterWithin unitDynHybrid)
-      (fun _κ b => ((b + 1 : ℕ) : ℝ≥0) * ((1 : ℝ≥0) / 16)) := by
-  refine indistinguishableWithin_composeDyn_dummy_of_routerBound
-    (qπ := fun _ => 0) (qφ := fun _ => 0) (qD := fun _ => 1)
-    isBounded_unitStaticProto isBounded_unitStaticProto
-    (fun κ C => by
-      simpa using dummyAdversary_polyBounded 1 (RoutedNetQ 1 Unit Unit) (RoutedNetR Unit Unit) κ C)
-    ?_
-  intro b
-  exact (Game.IndistinguishableWithin.refl _ _).mono fun _ _ => by simp
-
-theorem composeDyn_concrete_router2_eval :
-    ((2 + 1 : ℕ) : ℝ≥0) * ((1 : ℝ≥0) / 16) = (3 : ℝ≥0) / 16 := by
-  norm_num
-
-/-! ### 3. Concrete `SigmaZK` with `2 ^ (-128)` soundness and vertical composition -/
+/-! ### 2. Non-surjective `ZMod 7 × ZMod 7` Schnorr `SigmaZK` (`2 ^ (-128)`) -/
 
 private instance : Fact (Nat.Prime 7) := ⟨by decide⟩
 
-/-- `46`-fold parallel repetition of Schnorr over `ZMod 7` concretely realizes `fzkMembership`
-with distinguishing error at most `(2 : ℝ≥0)⁻¹ ^ 128` (`7⁻¹ ^ 46 ≤ 2⁻¹ ^ 128`). -/
-theorem sigmaZK_schnorr46_128bit
-    (sampleCommit : ZMod 7 → ZMod 7 → ProbComp
-      ((Fin 46 → ZMod 7) ×
-        ((schnorr (Function.Embedding.refl (ZMod 7)) (1 : ZMod 7)).parallelRepetition 46).State))
-    (simComp : ZMod 7 → (Fin 46 → ZMod 7) → ProbComp ((Fin 46 → ZMod 7) × (Fin 46 → ZMod 7)))
-    (hcom : ((schnorr (Function.Embedding.refl (ZMod 7)) (1 : ZMod 7)).parallelRepetition
-      46).CommitRealizedBy sampleCommit)
-    (hsim : ∀ x e, (simComp x e).eval =
+private abbrev schnorr7Gen : ZMod 7 × ZMod 7 := (1, 0)
+
+private def schnorr7Rel (w : ZMod 7) (x : ZMod 7 × ZMod 7) : Prop :=
+  w • schnorr7Gen = x
+
+private instance : DecidableRel schnorr7Rel := fun w x =>
+  inferInstanceAs (Decidable (w • schnorr7Gen = x))
+
+private theorem schnorr7Rel_mem_and_not_mem :
+    (∃ w : ZMod 7, schnorr7Rel w (3, 0)) ∧ ¬ ∃ w : ZMod 7, schnorr7Rel w (0, 1) := by
+  refine ⟨⟨3, by decide⟩, ?_⟩
+  rintro ⟨w, hw⟩
+  have h2 := congrArg Prod.snd hw
+  simp [schnorr7Gen] at h2
+
+private noncomputable abbrev schnorr7 :
+    SigmaProtocol (ZMod 7) (ZMod 7 × ZMod 7) (ZMod 7 × ZMod 7) (ZMod 7) (ZMod 7) :=
+  schnorr (Function.Embedding.refl (ZMod 7)) schnorr7Gen
+
+private noncomputable def schnorr7ParCommit (k : ℕ) (_ : ZMod 7) (_ : ZMod 7 × ZMod 7) :
+    ProbComp ((Fin k → ZMod 7 × ZMod 7) × (Fin k → ZMod 7)) := do
+  let r ← ProbComp.uniform (Fin k → ZMod 7)
+  return (fun i => r i • schnorr7Gen, r)
+
+private noncomputable def schnorr7ParSim (k : ℕ) (x : ZMod 7 × ZMod 7) (e : Fin k → ZMod 7) :
+    ProbComp ((Fin k → ZMod 7 × ZMod 7) × (Fin k → ZMod 7)) := do
+  let z ← ProbComp.uniform (Fin k → ZMod 7)
+  return (fun i => z i • schnorr7Gen - e i • x, z)
+
+private theorem schnorr7ParCommit_realized (k : ℕ) :
+    (schnorr7.parallelRepetition k).CommitRealizedBy (schnorr7ParCommit k) := by
+  classical
+  intro w x
+  simp only [schnorr7ParCommit, SigmaProtocol.parallelRepetition, schnorr7, schnorr, linear,
+    LinearMap.toSpanSingleton_apply, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform,
+    Probability.PMF.iid_map, Probability.PMF.iid_uniformOfFintype, PMF.map_comp, Function.comp_def]
+  rfl
+
+private theorem schnorr7ParSim_eval (k : ℕ) (x : ZMod 7 × ZMod 7) (e : Fin k → ZMod 7) :
+    (schnorr7ParSim k x e).eval =
       SigmaProtocol.parallelSimulate
-        (linearSimulate (fun _ => LinearMap.toSpanSingleton (ZMod 7) (ZMod 7) 1) id
-          (Function.Embedding.refl (ZMod 7))) 46 x e)
-    {AdvQ AdvR : Type}
-    (A : ExecAdversary 2 (ZKInput (ZMod 7) (ZMod 7)) (ZKOutput (ZMod 7))
-      (SigmaZKFullNetQ (ZMod 7) (Fin 46 → ZMod 7) (Fin 46 → ZMod 7) (Fin 46 → ZMod 7))
-      (SigmaZKFullNetR (ZMod 7) (Fin 46 → ZMod 7) (Fin 46 → ZMod 7) (Fin 46 → ZMod 7))
+        (linearSimulate (fun _ => LinearMap.toSpanSingleton (ZMod 7) (ZMod 7 × ZMod 7) schnorr7Gen)
+          id (Function.Embedding.refl (ZMod 7))) k x e := by
+  classical
+  simp only [schnorr7ParSim, SigmaProtocol.parallelSimulate, linearSimulate,
+    LinearMap.toSpanSingleton_apply, Function.Embedding.refl_apply, id_eq, ProbComp.eval_bind,
+    ProbComp.eval_pure, ProbComp.eval_uniform, Probability.PMF.piFin_eq_pi,
+    Probability.PMF.pi_map, Probability.PMF.pi_uniformOfFintype, PMF.map_comp, Function.comp_def]
+  rfl
+
+private theorem sigmaZK_schnorr46_128bit {AdvQ AdvR : Type}
+    (A : ExecAdversary 2 (ZKInput (ZMod 7 × ZMod 7) (ZMod 7)) (ZKOutput (ZMod 7 × ZMod 7))
+      (SigmaZKFullNetQ (ZMod 7 × ZMod 7) (Fin 46 → ZMod 7 × ZMod 7) (Fin 46 → ZMod 7)
+        (Fin 46 → ZMod 7))
+      (SigmaZKFullNetR (ZMod 7 × ZMod 7) (Fin 46 → ZMod 7 × ZMod 7) (Fin 46 → ZMod 7)
+        (Fin 46 → ZMod 7))
       AdvQ AdvR) :
     Game.IndistinguishableWithin
-      (staticWorld
-        (sigmaZKProtocol
-          (constParams (fun α u : ZMod 7 => α • (1 : ZMod 7) = u)
-            ((schnorr (Function.Embedding.refl (ZMod 7)) (1 : ZMod 7)).parallelRepetition 46)
-            sampleCommit))
-        A)
-      (staticWorld (fzkMembership (fun α u : ZMod 7 => α • (1 : ZMod 7) = u)).toProtocol
-        (compSim
-          (sigmaZKSim
-            (constParams (fun α u : ZMod 7 => α • (1 : ZMod 7) = u)
-              ((schnorr (Function.Embedding.refl (ZMod 7)) (1 : ZMod 7)).parallelRepetition 46)
-              sampleCommit)
-            fun _ => simComp)
-          A))
-      (fun (_ : ℕ) (_ : Unit) _ => True)
+      (ucGame (sigmaZKProtocol
+        (constParams schnorr7Rel (schnorr7.parallelRepetition 46) (schnorr7ParCommit 46))) A)
+      (ucGame (fzkMembership schnorr7Rel).toProtocol
+        (compSim (sigmaZKSim
+          (constParams schnorr7Rel (schnorr7.parallelRepetition 46) (schnorr7ParCommit 46))
+          fun _ => schnorr7ParSim 46) A))
+      (fun (_ _ : ℕ) _ => True)
       (fun _ _ => (2 : ℝ≥0)⁻¹ ^ 128) := by
-  have hrep := sigmaZK_parallelRepetition_indistinguishableWithin 46
-    (schnorr (Function.Embedding.refl (ZMod 7)) (1 : ZMod 7))
-    sampleCommit simComp hcom schnorr_specialSoundness schnorr_specialHVZK hsim A
+  have hrep := sigmaZK_parallelRepetition_indistinguishableWithin 46 schnorr7
+    (schnorr7ParCommit 46) (schnorr7ParSim 46) (schnorr7ParCommit_realized 46)
+    schnorr_specialSoundness schnorr_specialHVZK (schnorr7ParSim_eval 46) A
+    (Within := fun (_ _ : ℕ) _ => True)
   refine hrep.mono fun _ _ => ?_
   rw [ZMod.card, ← NNReal.coe_le_coe]
   push_cast
   norm_num
 
-private theorem isQueryBounded_uniform_concrete {α : Type} [Fintype α] [Nonempty α] :
-    (ProbComp.uniform α).IsQueryBounded 1 :=
-  (OracleComp.isCostBounded_map_iff _ _ _).mpr
-    (ProbComp.isQueryBounded_unifFin (Fintype.card α - 1))
-
-/-- Concrete vertical composition for `SigmaZK` replacing `fcomVal 1 E` with `(fcomVal 1
-(ZMod 7)).toProtocol` (`0`-error dummy realization) preserves the concrete `2 ^ (-128)` bound. -/
-theorem sigmaZK_schnorr46_compose_dummy_128bit
-    (sampleCommit : ZMod 7 → ZMod 7 → ProbComp
-      ((Fin 46 → ZMod 7) ×
-        ((schnorr (Function.Embedding.refl (ZMod 7)) (1 : ZMod 7)).parallelRepetition 46).State))
-    (simComp : ZMod 7 → (Fin 46 → ZMod 7) → ProbComp ((Fin 46 → ZMod 7) × (Fin 46 → ZMod 7)))
-    {bCom : ℕ} (hComB : ∀ w x, (sampleCommit w x).IsQueryBounded bCom)
-    (hcom : ((schnorr (Function.Embedding.refl (ZMod 7)) (1 : ZMod 7)).parallelRepetition
-      46).CommitRealizedBy sampleCommit)
-    (hsim : ∀ x e, (simComp x e).eval =
-      SigmaProtocol.parallelSimulate
-        (linearSimulate (fun _ => LinearMap.toSpanSingleton (ZMod 7) (ZMod 7) 1) id
-          (Function.Embedding.refl (ZMod 7))) 46 x e)
-    (qZ : ℕ → ℕ) :
-    let cfg := constParams (fun α u : ZMod 7 => α • (1 : ZMod 7) = u)
-      ((schnorr (Function.Embedding.refl (ZMod 7)) (1 : ZMod 7)).parallelRepetition 46)
-      sampleCommit
+private theorem sigmaZK_schnorr46_compose_dummy_128bit {NQ NR : Type}
+    {π_com : Protocol 2 (ValComInput (Fin 46 → ZMod 7)) (ValComOutput (Fin 46 → ZMod 7)) NQ NR}
+    (S_com : Adversary 2
+      (RoutedNetQ 2 (ValComInput (Fin 46 → ZMod 7)) NQ)
+      (RoutedNetR (ValComOutput (Fin 46 → ZMod 7)) NR)
+      (RoutedNetQ 2 (ValComInput (Fin 46 → ZMod 7)) CommitmentBackdoor)
+      (RoutedNetR (ValComOutput (Fin 46 → ZMod 7)) (Option (ValComOutput (Fin 46 → ZMod 7)))))
+    {ε_com : ℕ → ℕ → ℝ≥0}
+    (hcom : Game.IndistinguishableWithin
+      (ucDummyGame π_com) (ucGame (fcomVal 1 (Fin 46 → ZMod 7)).toProtocol S_com)
+      ucWithinCalls ε_com) :
+    let cfg := constParams schnorr7Rel (schnorr7.parallelRepetition 46) (schnorr7ParCommit 46)
     Game.IndistinguishableWithin
-      (staticWorld (compose (sigmaZKHybrid cfg) (fcomVal 1 (Fin 46 → ZMod 7)).toProtocol)
-        (dummyAdversary 2 _ _))
-      (staticWorld (fzkMembership cfg.rel).toProtocol
-        (compSim (sigmaZKSim cfg fun _ => simComp) (hybridSim (dummyAdversary 2 _ _))))
-      (StaticEnvWithin qZ)
-      (fun _ _ => (2 : ℝ≥0)⁻¹ ^ 128) := by
+      (ucDummyGame (compose (sigmaZKHybrid cfg) π_com))
+      (ucGame (fzkMembership cfg.rel).toProtocol
+        (compSim (sigmaZKSim cfg fun _ => schnorr7ParSim 46) (hybridSim S_com)))
+      ucWithinCalls
+      (fun κ qZ => ε_com κ (ucAbsorbBound qZ 4) + (2 : ℝ≥0)⁻¹ ^ 128) := by
+  classical
   intro cfg
-  have hsec : SigmaZKSecurity cfg (fun _ => simComp)
-      (fun _ => 0) (fun _ => (2 : ℝ≥0)⁻¹ ^ 128) := {
-    commit_realized := fun _ => hcom
-    sound := fun _ =>
-      ⟨_, SigmaProtocol.parallelRepetition_specialSoundness schnorr_specialSoundness⟩
-    hvzk := fun _ w x hR e => by
-      rw [hsim x e,
-        (SigmaProtocol.parallelRepetition_specialHVZK schnorr_specialHVZK).transcript_eq
-          w x hR e]
-      exact Probability.CloseTo.refl _
-    challenge_atom := fun _ e => by
-      change (ProbComp.uniform (Fin 46 → ZMod 7)).eval e ≤ _
-      rw [ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_apply]
-      have hcard : Fintype.card (Fin 46 → ZMod 7) = 7 ^ 46 := by
-        rw [Fintype.card_fun, Fintype.card_fin, ZMod.card]
-      rw [hcard, ← ENNReal.coe_natCast, ← ENNReal.coe_inv (by positivity), ENNReal.coe_le_coe,
-        ← NNReal.coe_le_coe]
-      push_cast
-      norm_num }
-  have hCh : ∀ κ, (cfg.sampleChallenge κ).IsQueryBounded ((1 : Polynomial ℕ).eval κ) := fun _ => by
-    rw [Polynomial.eval_one]
-    exact isQueryBounded_uniform_concrete
-  have hcomp := sigmaZK_compose_indistinguishableWithin_dummy cfg hsec
-    (pCom := Polynomial.C bCom) (pCh := 1) (qZ := qZ)
-    (fun _ w x => by simpa [cfg, constParams] using hComB w x) hCh
-    (dummyAdversary 2 _ _) (Game.IndistinguishableWithin.refl _ _)
-  exact hcomp.mono fun _ _ => by simp
+  have hsec := sigmaZKSecurity_const (R := schnorr7Rel) (schnorr7.parallelRepetition 46)
+    (schnorr7ParCommit 46) (schnorr7ParSim 46) (schnorr7ParCommit_realized 46)
+    (SigmaProtocol.parallelRepetition_specialSoundness schnorr_specialSoundness)
+    (SigmaProtocol.parallelRepetition_specialHVZK schnorr_specialHVZK) (schnorr7ParSim_eval 46)
+  have hCom : ∀ κ w x, (cfg.sampleCommit κ w x).IsQueryBounded ((1 : Polynomial ℕ).eval κ) :=
+    fun _ _ _ => by
+      simp only [cfg, constParams, schnorr7ParCommit, Polynomial.eval_one]
+      exact (ProbComp.isQueryBounded_uniform _).bind fun _ => .pure _ 0
+  have hCh : ∀ κ, (cfg.sampleChallenge κ).IsQueryBounded ((1 : Polynomial ℕ).eval κ) :=
+    fun _ => by
+      simp only [cfg, Polynomial.eval_one]
+      exact ProbComp.isQueryBounded_uniform _
+  have hcomp := sigmaZK_compose_indistinguishableWithin_dummy cfg hsec hCom hCh S_com hcom
+  refine hcomp.mono fun κ qZ => ?_
+  have hbud : sigmaZKHybridBudget 1 1 κ = 4 := by
+    simp [sigmaZKHybridBudget]
+  have h7 : (Fintype.card (Fin 46 → ZMod 7) : ℝ≥0)⁻¹ ≤ (2 : ℝ≥0)⁻¹ ^ 128 := by
+    rw [Fintype.card_fun, Fintype.card_fin, ZMod.card, Nat.cast_pow, inv_pow, ← NNReal.coe_le_coe]
+    push_cast
+    norm_num
+  rw [hbud, max_eq_right zero_le]
+  exact add_le_add_right h7 _
+
+/-! ### 3. Concrete dynamic multi-session UC with genuine `7⁻¹` single-session error -/
+
+private noncomputable def schnorr7Commit (_ : ZMod 7) (_ : ZMod 7 × ZMod 7) :
+    ProbComp ((ZMod 7 × ZMod 7) × ZMod 7) := do
+  let r ← ProbComp.uniform (ZMod 7)
+  return (r • schnorr7Gen, r)
+
+private noncomputable def schnorr7Sim (x : ZMod 7 × ZMod 7) (e : ZMod 7) :
+    ProbComp ((ZMod 7 × ZMod 7) × ZMod 7) := do
+  let z ← ProbComp.uniform (ZMod 7)
+  return (z • schnorr7Gen - e • x, z)
+
+private def idleSchnorrDynHybrid : DynHybridProtocol ℕ 2 Unit Unit Unit Unit
+    (ZKInput (ZMod 7 × ZMod 7) (ZMod 7)) (ZKOutput (ZMod 7 × ZMod 7)) := fun _ _ => {
+  State := Unit
+  init := pure ()
+  handle := fun q _ => match q with
+    | Sum.inl _ => pure (none, ())
+    | Sum.inr _ => pure ((), ())
+}
+
+private theorem composeDyn_schnorr7_routerBound :
+    let cfg := constParams schnorr7Rel schnorr7 schnorr7Commit
+    Game.IndistinguishableWithin
+      (ucDummyGame (composeDyn idleSchnorrDynHybrid (sigmaZKProtocol cfg)))
+      (ucGame (composeDyn idleSchnorrDynHybrid (fzkMembership schnorr7Rel).toProtocol)
+        (dynHybridSim (sigmaZKSim cfg fun _ => schnorr7Sim)))
+      (StaticDynRouterWithin idleSchnorrDynHybrid)
+      (fun _κ b => ((b + 1 : ℕ) : ℝ≥0) * (7 : ℝ≥0)⁻¹) := by
+  intro cfg
+  have hcom : schnorr7.CommitRealizedBy schnorr7Commit := fun w x => by
+    simp only [schnorr7Commit, schnorr7, schnorr, linear, ProbComp.eval_bind, ProbComp.eval_pure,
+      ProbComp.eval_uniform, PMF.map, Function.comp_def, LinearMap.toSpanSingleton_apply]
+  have hsim : ∀ x e, (schnorr7Sim x e).eval =
+      linearSimulate (fun _ => LinearMap.toSpanSingleton (ZMod 7) (ZMod 7 × ZMod 7) schnorr7Gen)
+        id (Function.Embedding.refl (ZMod 7)) x e := fun x e => by
+    simp only [schnorr7Sim, linearSimulate, ProbComp.eval_bind, ProbComp.eval_pure,
+      ProbComp.eval_uniform, PMF.map, Function.comp_def, LinearMap.toSpanSingleton_apply,
+      Function.Embedding.refl_apply, id_eq]
+  have hsec := sigmaZKSecurity_const (R := schnorr7Rel) schnorr7 schnorr7Commit schnorr7Sim
+    hcom schnorr_specialSoundness schnorr_specialHVZK hsim
+  have hComB : ∀ κ w x, (cfg.sampleCommit κ w x).IsQueryBounded ((1 : Polynomial ℕ).eval κ) :=
+    fun _ _ _ => by
+      simp only [cfg, constParams, schnorr7Commit, Polynomial.eval_one]
+      exact (ProbComp.isQueryBounded_uniform _).bind fun _ => .pure _ 0
+  have hChB : ∀ κ, (cfg.sampleChallenge κ).IsQueryBounded ((1 : Polynomial ℕ).eval κ) :=
+    fun _ => by
+      simp only [cfg, Polynomial.eval_one]
+      exact ProbComp.isQueryBounded_uniform _
+  have hSimB : ∀ κ x e, (schnorr7Sim x e).IsQueryBounded ((1 : Polynomial ℕ).eval κ) :=
+    fun _ _ _ => by
+      simp only [schnorr7Sim, Polynomial.eval_one]
+      exact (ProbComp.isQueryBounded_uniform _).bind fun _ => .pure _ 0
+  have hπ : ∀ κ C, (sigmaZKProtocol cfg κ C).IsBounded 5 := fun κ C => by
+    simpa [sigmaZKProtocol] using compose_polyBounded (sigmaZKHybrid_polyBounded cfg hComB hChB)
+      (fcomVal_polyBounded 1 (ZMod 7)) κ C
+  have hφ : ∀ κ C, ((fzkMembership schnorr7Rel).toProtocol κ C).IsBounded 0 := fun κ C => by
+    simpa using fzkMembership_polyBounded schnorr7Rel κ C
+  have hS : ∀ κ C, (sigmaZKSim cfg (fun _ => schnorr7Sim) κ C).IsBounded 4 := fun κ C => by
+    simpa using sigmaZKSim_polyBounded cfg hChB hSimB κ C
+  exact indistinguishableWithin_composeDyn_dummy_of_routerBound (SID := ℕ)
+    (ρ := idleSchnorrDynHybrid) hπ hφ hS
+    ((sigmaZK_indistinguishableWithin_dummy cfg hsec (Within := ucWithinCalls)).mono fun _ _ => by
+      rw [max_eq_right zero_le, ZMod.card])
 
 /-! ### 4. Concrete dishonest-majority Dolev–Strong (`DolevStrong.Concrete`) -/
 
-/-- `n = 4, t = 3` dishonest-majority `0`-error concrete UC realization of `fbc 4 0 Bool`
-against all static corruption sets `C : Finset (Fin 4)` with simulator call budget `2`. -/
-theorem ds4_dishonest_majority_dummy :
+private theorem ds4_dishonest_majority_dummy :
     Game.IndistinguishableWithin
-      (staticWorld (DolevStrong.dsProtocol 4 (0 : Fin 4) 3 Bool) (dummyAdversary 4 _ _))
-      (staticWorld (fbc 4 (0 : Fin 4) Bool).toProtocol (DolevStrong.dsSim 4 (0 : Fin 4) 3 Bool))
-      (fun (_ : ℕ) (_ : Unit) _ => True)
+      (ucDummyGame (DolevStrong.dsProtocol 4 (0 : Fin 4) 3 Bool))
+      (ucGame (fbc 4 (0 : Fin 4) Bool).toProtocol (DolevStrong.dsSim 4 (0 : Fin 4) 3 Bool))
+      ucWithinCalls
       (fun _ _ => 0) :=
   DolevStrong.ds_indistinguishableWithin_dummy (n := 4) (M := Bool) 0
 
-/-- `n = 4, t = 3` dishonest-majority simulator budget (`2` for dummy, `3 * qA + 2` general). -/
-theorem ds4_sim_budget (κ : ℕ) (C : Finset (Fin 4)) :
-    ((DolevStrong.dsSim 4 (0 : Fin 4) 3 Bool) κ C).IsBounded 2 :=
-  DolevStrong.ds_isBounded_dsSim_concrete (n := 4) (M := Bool) 0 3 κ C
-
-/-- `n = 4, t = 3` honest-run completeness. -/
-theorem ds4_honest_complete (κ : ℕ) (z : List Bool) :
-    (exec (DolevStrong.dsProtocol 4 (0 : Fin 4) 3 Bool) (dummyAdversary 4 _ _) ∅
-      (DolevStrong.honestBroadcastEnv 4 0 3 Bool true) κ z).eval = PMF.pure true :=
-  DolevStrong.eval_exec_dolevStrong_honest_complete 0 3 true κ z
-
-/-- Threshold separation witness at `n = 4, t = 1`: `C = {0, 1}` violates
-`C.card ≤ 1 ∨ C = Finset.univ`. -/
-theorem ds4_threshold_violation_witness :
-    ¬ (({0, 1} : Finset (Fin 4)).card ≤ 1 ∨ ({0, 1} : Finset (Fin 4)) = Finset.univ) := by
-  decide
+private theorem ds4_composeDyn_dishonest_majority_dummy {SID In Out NetQ NetR : Type}
+    [DecidableEq SID]
+    (ρ : DynHybridProtocol SID 4 In Out NetQ NetR (BroadcastInput Bool) (BroadcastOutput Bool))
+    {qρ : ℕ → ℕ} (hρ : ∀ κ C, (ρ κ C).IsBounded (qρ κ)) :
+    Game.IndistinguishableWithin
+      (ucDummyGame (composeDyn ρ (DolevStrong.dsProtocol 4 (0 : Fin 4) 3 Bool)))
+      (ucGame (composeDyn ρ (fbc 4 (0 : Fin 4) Bool).toProtocol)
+        (dynHybridSim (DolevStrong.dsSim 4 (0 : Fin 4) 3 Bool)))
+      ucWithinCalls
+      (fun _ _ => 0) :=
+  DolevStrong.ds_composeDyn_indistinguishableWithin_dummy (n := 4) (M := Bool) 0 ρ hρ
 
 end CslibFrontierTests.Crypto.UCAdaptiveDynConcrete
-
-end

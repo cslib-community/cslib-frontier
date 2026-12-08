@@ -14,17 +14,9 @@ public import Mathlib.Data.Fintype.Powerset
 public import Mathlib.Data.Set.Card
 public import Mathlib.Data.Sym.Sym2
 
-import all CslibFrontier.Foundations.Combinatorics.Matroid.MatroidAtlas
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import CslibFrontier.Foundations.Combinatorics.Matroid.MatroidAtlas
 import Mathlib.Combinatorics.Matroid.IndepAxioms
 import Mathlib.Combinatorics.Matroid.Rank.ENat
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Sum
-import Mathlib.Data.Matrix.Mul
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -78,167 +70,7 @@ forests in `CslibFrontier.Algorithms.Lean.Kruskal.Basic`).
 
 public section
 
-open Matrix
-
-/-! ### 1. Inductive Combinatorial-Atlas Proof on the Private Finite-Set Kernel -/
-
-section AtlasInduction
-
-open Cslib.Combinatorics.Matroid
-
-/-- Master induction: `MHypH M k` holds for every private finite matroid `M` and `1 ≤ k`. -/
-private theorem mHypH_all : ∀ (k : ℕ), 1 ≤ k →
-    ∀ {E : Type*} [Fintype E] [DecidableEq E] (M : FinMatroid E), MHypH M k := by
-  classical
-  intro k
-  induction k with
-  | zero => intro hk; omega
-  | succ m ih =>
-    intro hk E _ _ M
-    by_cases hm : m = 0
-    · subst hm; exact mHypH_one M
-    have hk2 : 2 ≤ m + 1 := by omega
-    have hm_pos : (0 : ℚ) < m := Nat.cast_pos.mpr (by omega)
-    by_cases hI0 : M.indepCount (m + 2) = 0
-    · intro v
-      rw [dotProduct_matroidMat_mh_mh, hI0, Nat.cast_zero, mul_zero, mul_zero]
-      exact sq_nonneg _
-    have hhh_pos : 0 < mhVec E ⬝ᵥ (matroidMat M (m + 1) *ᵥ mhVec E) := by
-      rw [dotProduct_matroidMat_mh_mh]
-      have := Nat.pos_of_ne_zero hI0
-      positivity
-    rw [FinMatroid.indepCount, ncard_setOf_eq_card_filter] at hI0
-    obtain ⟨S₀, hS₀⟩ := Finset.card_pos.mp (Nat.pos_of_ne_zero hI0)
-    obtain ⟨hS₀I, hS₀card⟩ := (Finset.mem_filter.mp hS₀).2
-    have hsym := matroidMat_symm M (m + 1)
-    have hnn := matroidMat_nonneg M (m + 1)
-    refine hyp_of_orth_nonpos hsym (mhVec E) hhh_pos fun v hvh => ?_
-    -- Everything below lives on the non-loops `NL`: the rows of `Q(M, m + 1)` at loops vanish.
-    let NL := { u : E // {u} ∈ M.Indep }
-    let R : (E ⊕ Unit → ℚ) → E → ℚ := fun w u => (matroidMat M (m + 1) *ᵥ w) (Sum.inl u)
-    let d : E → ℚ := R (mhVec E)
-    have hnl : ∀ {u : E} {S : Finset E}, S ∈ M.Indep → u ∈ S → {u} ∈ M.Indep := fun hS hu =>
-      M.indep_subset (Finset.singleton_subset_iff.mpr hu) hS
-    have hrow0 : ∀ u : E, {u} ∉ M.Indep → ∀ j, matroidMat M (m + 1) (Sum.inl u) j = 0 := by
-      intro u hu j
-      have hS : ∀ S : Finset E, S ∈ M.Indep → u ∉ S := fun S hS huS => hu (hnl hS huS)
-      rcases j with f | ⟨⟩ <;>
-        simp +contextual [matroidMat, ncard_setOf_eq_card_filter, Finset.filter_eq_empty_iff, hS]
-    have hsum : ∀ g : E ⊕ Unit → ℚ, g (Sum.inr ()) = 0 →
-        (∀ u, {u} ∉ M.Indep → g (Sum.inl u) = 0) → ∑ j, g j = ∑ u : NL, g (Sum.inl u.val) :=
-      fun g h0 hl => by
-        simpa [Fintype.sum_sum_type, h0] using sum_subtype_of_zero _ (g ∘ Sum.inl) hl
-    have hdot : ∀ x w : E ⊕ Unit → ℚ, x (Sum.inr ()) = 0 →
-        x ⬝ᵥ (matroidMat M (m + 1) *ᵥ w) = ∑ u : NL, x (Sum.inl u.val) * R w u.val :=
-      fun x w hx => hsum (fun j => x j * (matroidMat M (m + 1) *ᵥ w) j) (by simp [hx])
-        fun u hu => by simp [mulVec, dotProduct, hrow0 u hu]
-    -- Every non-loop extends to an independent `(m + 2)`-set.
-    have hext : ∀ u : NL, ∃ S : Finset E, S ∈ M.Indep ∧ S.card = m + 2 ∧ u.val ∈ S := fun u => by
-      obtain ⟨S, huS, -, hSI, hScard⟩ :=
-        M.indep_extend (m + 1) u.property hS₀I (by rw [Finset.card_singleton]; omega)
-      exact ⟨S, hSI, by omega, huS (Finset.mem_singleton_self _)⟩
-    have hpos_of : ∀ {a b : E} {S : Finset E}, a ≠ b → S ∈ M.Indep → S.card = m + 2 →
-        a ∈ S → b ∈ S → 0 < matroidMat M (m + 1) (Sum.inl a) (Sum.inl b) := by
-      intro a b S hab hSI hSc haS hbS
-      simp only [matroidMat, hab, ↓reduceIte, ncard_setOf_eq_card_filter, Nat.cast_pos]
-      exact Finset.card_pos.mpr ⟨S, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hSI, hSc, haS, hbS⟩⟩
-    let A : NL → NL → ℚ := fun a b => matroidMat M (m + 1) (Sum.inl a.val) (Sum.inl b.val)
-    have hd_A : ∀ u : NL, ∑ u', A u u' = d u.val := fun u => by
-      have h := hsum (fun j => matroidMat M (m + 1) (Sum.inl u.val) j * mhVec E j) (mul_zero _)
-        fun w hw => by rw [hsym.apply (Sum.inl w) (Sum.inl u.val), hrow0 w hw, zero_mul]
-      simpa [A, d, R, mulVec, dotProduct, Fintype.sum_sum_type, mhVec] using h.symm
-    have hd_pos : ∀ u : NL, 0 < d u.val := fun u => by
-      obtain ⟨S, hSI, hScard, huS⟩ := hext u
-      obtain ⟨b, hbS, hbu⟩ := Finset.exists_mem_ne (by omega : 1 < S.card) u.val
-      have hb : A u ⟨b, hnl hSI hbS⟩ ≤ ∑ u', A u u' :=
-        Finset.single_le_sum (fun _ _ => hnn _ _) (Finset.mem_univ _)
-      exact hd_A u ▸ (hpos_of (Ne.symm hbu) hSI hScard huS hbS).trans_le hb
-    -- Inheritance: the contraction pullback and the induction hypothesis on each `M / u`.
-    have hquad_bound : ∀ w : E ⊕ Unit → ℚ,
-        w ⬝ᵥ (matroidMat M (m + 1) *ᵥ w) ≤ ∑ u : NL, R w u.val ^ 2 / d u.val := by
-      intro w
-      have hpb := matroid_pullback_quad M hk2 w
-      simp only [Nat.add_sub_cancel] at hpb
-      refine le_of_mul_le_mul_left ?_ hm_pos
-      rw [← hpb, Finset.mul_sum]
-      refine Finset.sum_le_sum fun u _ => ?_
-      have hrow := matroid_pullback_row M hk2 u.val u.property
-      simp only [Nat.add_sub_cancel] at hrow
-      have hdu := hrow (mhVec E)
-      rw [show restrictVec u.val (mhVec E) = mhVec { e : E // e ≠ u.val } from
-        funext fun i => by rcases i with _ | _ <;> rfl] at hdu
-      have hih := ih (by omega) (M.contract u.val u.property) (restrictVec u.val w)
-      rw [hrow w, hdu] at hih
-      rw [← mul_div_assoc, le_div_iff₀ (hd_pos u)]
-      exact le_of_mul_le_mul_left (by linarith) hm_pos
-    -- Irreducibility: the positive-weight graph on the non-loops has diameter `≤ 2`.
-    have hA_conn : ∀ a b : NL, a ≠ b → 0 < A a b ∨ ∃ t : NL, 0 < A a t ∧ 0 < A t b := by
-      intro a b hab
-      have hab' : a.val ≠ b.val := fun h => hab (Subtype.ext h)
-      obtain ⟨S, hSI, hScard, haS⟩ := hext a
-      obtain ⟨T, hbT, hTsub, hTI, hTcard⟩ :=
-        M.indep_extend (m + 1) b.property hSI (by rw [Finset.card_singleton]; omega)
-      replace hbT : b.val ∈ T := hbT (Finset.mem_singleton_self _)
-      by_cases haT : a.val ∈ T
-      · exact Or.inl (hpos_of hab' hTI (by omega) haT hbT)
-      obtain ⟨x, hxT, hxb⟩ := Finset.exists_mem_ne (by omega : 1 < T.card) b.val
-      have hxS : x ∈ S := by simpa [hxb] using hTsub hxT
-      have hxa : x ≠ a.val := fun h => haT (h ▸ hxT)
-      exact Or.inr ⟨⟨x, hnl hTI hxT⟩, hpos_of (Ne.symm hxa) hSI hScard haS hxS,
-        hpos_of hxb hTI (by omega) hxT hbT⟩
-    -- Solve the Laplacian system `L w = R v` on `NL` and correct `v` by the extension `δ` of `w`.
-    have : Nonempty NL := by
-      obtain ⟨e, he⟩ := Finset.card_pos.mp (by omega : 0 < S₀.card)
-      exact ⟨⟨e, hnl hS₀I he⟩⟩
-    obtain ⟨hL_psd, hL_surj⟩ := laplacian_surj A (fun a b => hsym.apply _ _) (fun _ _ => hnn _ _)
-      hA_conn
-    have hsum_Rv : ∑ u : NL, R v u.val = 0 := by
-      have h := hdot (mhVec E) v rfl
-      rw [hsym.dotProduct_mulVec_comm, hvh] at h
-      simpa [mhVec] using h.symm
-    obtain ⟨wU, hwU⟩ := hL_surj (fun u => R v u.val) hsum_Rv
-    have hL : ∀ u : NL, d u.val * wU u - ∑ u', A u u' * wU u' = R v u.val := fun u => by
-      rw [← hd_A]; exact congrFun hwU u
-    let δ : E ⊕ Unit → ℚ := Sum.elim (fun e => if h : {e} ∈ M.Indep then wU ⟨e, h⟩ else 0) 0
-    have hδ : ∀ u : NL, δ (Sum.inl u.val) = wU u := fun u => by simp [δ, u.property]
-    let v' := v + δ
-    have hRv' : ∀ u : NL, R v' u.val = d u.val * wU u := fun u => by
-      have hRδ : R δ u.val = ∑ u', A u u' * wU u' :=
-        (hsum (fun j => matroidMat M (m + 1) (Sum.inl u.val) j * δ j) (mul_zero _)
-          fun w hw => by simp [δ, hw]).trans (Finset.sum_congr rfl fun u' _ => by rw [hδ])
-      have hadd : R v' u.val = R v u.val + R δ u.val := by
-        simp only [R, v', Matrix.mulVec_add, Pi.add_apply]
-      linarith [hL u]
-    have hbd : v' ⬝ᵥ (matroidMat M (m + 1) *ᵥ v') ≤ ∑ u : NL, d u.val * wU u ^ 2 :=
-      (hquad_bound v').trans_eq <| Finset.sum_congr rfl fun u _ => by
-        rw [hRv']; field_simp [(hd_pos u).ne']
-    have hδv' : δ ⬝ᵥ (matroidMat M (m + 1) *ᵥ v') = ∑ u : NL, d u.val * wU u ^ 2 :=
-      (hdot δ v' rfl).trans <| Finset.sum_congr rfl fun u _ => by rw [hδ, hRv']; ring
-    have hδv : 0 ≤ δ ⬝ᵥ (matroidMat M (m + 1) *ᵥ v) := by
-      rw [hdot δ v rfl]
-      refine (hL_psd wU).trans_eq (Finset.sum_congr rfl fun u _ => ?_)
-      rw [hδ, ← hL u, ← hd_A]
-    have hexp : v' ⬝ᵥ (matroidMat M (m + 1) *ᵥ v') = v ⬝ᵥ (matroidMat M (m + 1) *ᵥ v) +
-        δ ⬝ᵥ (matroidMat M (m + 1) *ᵥ v) + δ ⬝ᵥ (matroidMat M (m + 1) *ᵥ v') := by
-      simp only [v', add_dotProduct, Matrix.mulVec_add, dotProduct_add,
-        hsym.dotProduct_mulVec_comm (x := v) (y := δ)]
-    linarith
-
-private theorem finMatroid_mason_ultra_log_concave {E : Type*} [Fintype E] [DecidableEq E]
-    (M : FinMatroid E) {k : ℕ} (hk : 1 ≤ k) :
-    (k + 1) * M.indepCount (k + 1) * M.indepCount (k - 1) ≤ k * (M.indepCount k) ^ 2 := by
-  have h := mHypH_all k hk M (me0Vec E)
-  rw [dotProduct_matroidMat_me0_me0, dotProduct_matroidMat_mh_mh,
-    (matroidMat_symm M k).dotProduct_mulVec_comm, dotProduct_matroidMat_mh_me0] at h
-  push_cast at h
-  have hq : ((k : ℚ) + 1) * M.indepCount (k + 1) * M.indepCount (k - 1) ≤
-      k * (M.indepCount k : ℚ) ^ 2 :=
-    le_of_mul_le_mul_left (by linarith) (by positivity : (0 : ℚ) < k)
-  exact_mod_cast hq
-
-end AtlasInduction
-
-/-! ### 2. Independent-Set Counts and Mason's Second Conjecture on `Matroid` -/
+/-! ### 1. Independent-Set Counts and Mason's Second Conjecture on `Matroid` -/
 
 namespace Matroid
 
@@ -329,7 +161,7 @@ theorem mason_ultra_log_concave {α : Type*} (M : Matroid α) [M.Finite]
           rw [← himg, Subtype.val_injective.encard_image, Set.encard_coe_eq_coe_finsetCard] at henc
           exact Nat.cast_injective henc)
   rw [hcount (k + 1), hcount (k - 1), hcount k]
-  exact finMatroid_mason_ultra_log_concave M' hk
+  exact M'.mason_ultra_log_concave hk
 
 /-- **Log-concavity of matroid independent-set counts** ([AdiprasitoHuhKatz2018], Theorem 9.9(3);
 conjectured by [Mason1972]): for every finite matroid `M` and `1 ≤ k`,
@@ -348,7 +180,7 @@ theorem indepCount_log_concave {α : Type*} (M : Matroid α) [M.Finite]
 
 end Matroid
 
-/-! ### 3. Graphic (Cycle) Matroid and Spanning-Forest Log-Concavity -/
+/-! ### 2. Graphic (Cycle) Matroid and Spanning-Forest Log-Concavity -/
 
 namespace SimpleGraph
 

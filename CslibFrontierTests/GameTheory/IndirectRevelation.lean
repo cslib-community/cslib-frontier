@@ -31,8 +31,10 @@ This `module` tests the public surface (without unfolding unexposed bodies) of:
   `Vickrey.singleItemFeasible` agreeing with `Vickrey.mechanism` on `![3, 5, 4]`, `toMechanismOn`
   subtype embedding, and separation between `IsIROn` on nonnegative valuations vs `Set.univ`);
 * `CslibFrontier.GameTheory.Mechanism.Randomized` (explicit expected-utility and branch-manipulation
-  check on `coinFlipMechanism`, plus universal-to-expected truthfulness on a uniform mixture of two
-  distinct constant zero-payment mechanisms);
+  check on `coinFlipMechanism`, universal-to-expected truthfulness on a uniform mixture of two
+  distinct constant zero-payment mechanisms, and a countably supported St. Petersburg boundary
+  witness whose divergent misreport series satisfies the raw `tsum` inequality via `tsum = 0` yet is
+  rejected by `IsTruthfulInExpectationOn` and `IsTruthfulInExpectation`);
 * `CslibFrontier.GameTheory.Mechanism.Indirect` (a 2-player incomplete-information game whose
   ex-post Nash equilibrium is not dominant until restricted to `Set.range` via Proposition 9.23,
   dominant-strategy revelation simulation of a scaled-bid auction, discrete 1-player and 2-player
@@ -395,6 +397,112 @@ example :
     rw [hsupp]
     exact (Set.finite_singleton _).insert _
   exact ⟨hne, hU, hU.isTruthfulInExpectationOn_of_support_finite hfin⟩
+
+/-- Geometric `PMF` on `ℕ` assigning probability `2^{-(n + 1)}` to each `n : ℕ`. -/
+noncomputable def geomHalfPMF : PMF ℕ :=
+  ⟨fun n => (2 : ENNReal)⁻¹ ^ (n + 1), by
+    rw [CompleteLattice.summable.hasSum_iff]
+    have h : (fun n : ℕ => (2 : ENNReal)⁻¹ ^ (n + 1)) =
+        fun n : ℕ => (2 : ENNReal)⁻¹ * (2 : ENNReal)⁻¹ ^ n := funext fun n => pow_succ' _ n
+    have hne : (2 : ENNReal)⁻¹ ≠ ⊤ := by simp
+    rw [h, ENNReal.tsum_mul_left, ENNReal.tsum_geometric,
+      show (1 : ENNReal) - (2 : ENNReal)⁻¹ = (2 : ENNReal)⁻¹ by
+        rw [← ENNReal.inv_two_add_inv_two, ENNReal.add_sub_cancel_right hne],
+      ENNReal.mul_inv_cancel (by simp) hne]⟩
+
+open Classical in
+/-- Branch `n` of a countably supported randomized mechanism on normalized single-item valuations
+(`Ω = Bool`): reporting `b () true = 0` yields outcome `false` and payment `0`, while any nonzero
+bid `b () true ≠ 0` yields outcome `true` and pays out `+2^n` (`payment = -2^n`). -/
+noncomputable def stPetersburgBranch (n : ℕ) : Mechanism Unit Bool where
+  outcome b := if b () true = 0 then false else true
+  payment b _ := if b () true = 0 then 0 else -(2 : ℝ) ^ n
+
+theorem stPetersburgBranch_injective : Function.Injective stPetersburgBranch := by
+  intro n₁ n₂ h
+  have hpay := congrArg (fun M : Mechanism Unit Bool => M.payment (fun _ _ => 1) ()) h
+  simp only [stPetersburgBranch, one_ne_zero, ↓reduceIte, neg_inj] at hpay
+  exact (pow_right_strictMono₀ (by norm_num : (1 : ℝ) < 2)).injective hpay
+
+/-- Boundary witness for the `HasSummableUtilityOn` guard in `IsTruthfulInExpectationOn`:
+mixing `stPetersburgBranch n` with probability `2^{-(n + 1)}` gives a mechanism on normalized
+nonnegative single-item valuations `V () = {v | v false = 0 ∧ 0 ≤ v true}` where:
+1. at `v₀ = 0`, truthful reporting is strictly dominated by misreporting `v₁ = (0, 1)` in every
+   realization in `R.dist.support` (`0 < 2 ^ n`);
+2. the raw real `tsum` collapses the divergent misreport series to `0`, so the unguarded inequality
+   `R.expectedUtility i v b ≤ R.expectedUtility i v (Function.update b i v)` holds everywhere on `V`
+   via `0 ≤ 0`;
+3. `IsTruthfulInExpectationOn V` (and hence `IsTruthfulInExpectation`) rejects `R`. -/
+example :
+    let R : RandomizedMechanism Unit Bool := ⟨geomHalfPMF.map stPetersburgBranch⟩
+    let V : Unit → Set (Bool → ℝ) := fun _ => {v | v false = 0 ∧ 0 ≤ v true}
+    let v₀ : Bool → ℝ := fun _ => 0
+    let v₁ : Bool → ℝ := fun c => if c then 1 else 0
+    (∀ M ∈ R.dist.support, M.utility () v₀ (fun _ => v₀) < M.utility () v₀ (fun _ => v₁)) ∧
+      R.expectedUtility () v₀ (fun _ => v₀) = 0 ∧
+      R.expectedUtility () v₀ (fun _ => v₁) = 0 ∧
+      (∀ (i : Unit) (b : Unit → Bool → ℝ) (v : Bool → ℝ), (∀ j, b j ∈ V j) → v ∈ V i →
+        R.expectedUtility i v b ≤ R.expectedUtility i v (Function.update b i v)) ∧
+      ¬ R.IsTruthfulInExpectationOn V ∧
+      ¬ R.IsTruthfulInExpectation := by
+  classical
+  intro R V v₀ v₁
+  have hprob (n : ℕ) : (R.dist (stPetersburgBranch n)).toReal = (1 / 2 : ℝ) ^ (n + 1) := by
+    rw [show R.dist (stPetersburgBranch n) = geomHalfPMF n from
+      Cslib.Probability.PMF.map_apply_of_injective geomHalfPMF stPetersburgBranch_injective n]
+    change ((2 : ENNReal)⁻¹ ^ (n + 1)).toReal = (1 / 2 : ℝ) ^ (n + 1)
+    rw [ENNReal.toReal_pow, ENNReal.toReal_inv, ENNReal.toReal_ofNat, one_div]
+  have hnsum : ∀ (v : Bool → ℝ) (b : Unit → Bool → ℝ), 0 ≤ v true → b () true ≠ 0 →
+      ¬ R.SummableUtility () v b := by
+    intro v b hv hb hsum
+    have hnat : Summable fun n : ℕ =>
+        (R.dist (stPetersburgBranch n)).toReal * (stPetersburgBranch n).utility () v b :=
+      hsum.comp_injective stPetersburgBranch_injective
+    have hle : ∀ n : ℕ, (1 / 2 : ℝ) ≤
+        (R.dist (stPetersburgBranch n)).toReal * (stPetersburgBranch n).utility () v b := by
+      intro n
+      rw [hprob n]
+      simp only [Cslib.GameTheory.Mechanism.utility, stPetersburgBranch, ite_eq_right hb,
+        sub_neg_eq_add]
+      have hpow : (1 / 2 : ℝ) ^ (n + 1) * (2 : ℝ) ^ n = 1 / 2 := by
+        rw [pow_succ', mul_assoc, ← mul_pow]
+        norm_num
+      have hterm : 0 ≤ (1 / 2 : ℝ) ^ (n + 1) * v true := mul_nonneg (by positivity) hv
+      linarith [mul_add ((1 / 2 : ℝ) ^ (n + 1)) (v true) ((2 : ℝ) ^ n)]
+    have hconst : Summable (fun _ : ℕ => (1 / 2 : ℝ)) :=
+      hnat.of_nonneg_of_le (fun _ => by norm_num) hle
+    have hzero : (1 / 2 : ℝ) = 0 := (summable_const_iff _).1 hconst
+    norm_num at hzero
+  have hexp_zero : ∀ (v : Bool → ℝ) (b : Unit → Bool → ℝ), v ∈ V () →
+      R.expectedUtility () v b = 0 := by
+    intro v b hv
+    rw [RandomizedMechanism.expectedUtility_def]
+    by_cases hb : b () true = 0
+    · have hzero : (fun M : Mechanism Unit Bool => (R.dist M).toReal * M.utility () v b) =
+          fun _ => 0 := by
+        funext M
+        by_cases hM : M ∈ R.dist.support
+        · obtain ⟨n, _, rfl⟩ := (PMF.mem_support_map_iff stPetersburgBranch geomHalfPMF M).1 hM
+          simp only [Cslib.GameTheory.Mechanism.utility, stPetersburgBranch, hb, ↓reduceIte,
+            hv.1, sub_zero, mul_zero]
+        · rw [PMF.mem_support_iff, not_not] at hM
+          simp only [hM, ENNReal.toReal_zero, zero_mul]
+      rw [hzero, tsum_zero]
+    · exact tsum_eq_zero_of_not_summable (hnsum v b hv.2 hb)
+  have hv0_mem : v₀ ∈ V () := ⟨rfl, le_rfl⟩
+  have hv1_mem : v₁ ∈ V () := ⟨rfl, by norm_num [v₁]⟩
+  have hnot_on : ¬ R.IsTruthfulInExpectationOn V := fun hT =>
+    hnsum v₀ (fun _ => v₁) le_rfl (by norm_num [v₁])
+      (hT.1 () (fun _ => v₁) v₀ (fun _ => hv1_mem) hv0_mem)
+  refine ⟨fun M hM => ?_, hexp_zero v₀ (fun _ => v₀) hv0_mem,
+    hexp_zero v₀ (fun _ => v₁) hv0_mem, fun i b v _ hv => ?_, hnot_on,
+    fun hT => hnot_on (hT.mono fun _ _ _ => Set.mem_univ _)⟩
+  · obtain ⟨n, _, rfl⟩ := (PMF.mem_support_map_iff stPetersburgBranch geomHalfPMF M).1 hM
+    simp only [Cslib.GameTheory.Mechanism.utility, stPetersburgBranch, v₀, v₁, ↓reduceIte,
+      one_ne_zero, sub_zero, zero_sub, neg_neg]
+    positivity
+  · cases i
+    rw [hexp_zero v b hv, hexp_zero v (Function.update b () v) hv]
 
 end RandomizedChecks
 

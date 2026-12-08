@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 import CslibFrontier.Computability.Circuit.Boolean.Sorting
 import CslibFrontier.Foundations.Data.BitString.Basic
 import Mathlib.Data.List.Sort
+import CslibFrontier.Computability.Circuit.Evaluation
 
 /-!
 # Batcher sorting clients

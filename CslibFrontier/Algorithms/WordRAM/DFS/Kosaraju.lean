@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.DFS.Visit
-import all CslibFrontier.Algorithms.WordRAM.DFS.CSR
+-- Reads private `visitRootCode`, `visitRootCode_spec`, `VisAt`, and `dfsRegs_of_frame` from
+-- `DFS.Visit`.
 import all CslibFrontier.Algorithms.WordRAM.DFS.Visit
 import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
 
@@ -63,6 +64,18 @@ def kosarajuIndexCode : Code .standard 28 :=
   (zeroBlockCode visB).seq
     ((ram[ finCnt ← cZero; compIdxReg ← cZero; iReg ← cZero ]).seq
       (.loop (.lt iReg nVerts) peelStepBody))
+
+/-- `kosarajuIndexCode` does not read the word width. -/
+theorem not_readsWidth_kosarajuIndexCode : ¬ kosarajuIndexCode.ReadsWidth := by
+  have hv : ¬ visitRootCode.ReadsWidth := by decide +kernel
+  simp [kosarajuIndexCode, peelStepBody, indexCompCode, writeCompBody, Code.ReadsWidth,
+    Op.ReadsWidth, Op.bin, not_readsWidth_zeroBlockCode, hv]
+
+/-- `kosarajuIndexCode` is `rand`-free. -/
+theorem isRandFree_kosarajuIndexCode : kosarajuIndexCode.IsRandFree := by
+  have hv : visitRootCode.IsRandFree := by decide +kernel
+  simp [kosarajuIndexCode, peelStepBody, indexCompCode, writeCompBody, Code.IsRandFree,
+    isRandFree_zeroBlockCode, hv]
 
 /-- `indexCompCode` writes `cIdx` at `compAddr + u` for the vertices `u` of `comp`, stored at
 `finAddr + F₀` on, and moves to the next component index if `comp` is not empty. -/
@@ -254,19 +267,24 @@ theorem kosarajuIndexCode_spec {N w : ℕ} (hN : 0 < N) (adj : Fin N → List (F
     have huniv : (sccs adj (List.finRange N)).flatten.toFinset = Finset.univ := by
       ext v; simp [hcond.mem_flatten v]
     rw [huniv, sum_length_transposeAdj, ← csrOffset_eq_outDegreeSum]
-  obtain ⟨y, hy, hcomp, hout⟩ : ∃ y, ExecWithin w kosarajuIndexCode x y (102 * N + 36 * Mc + 9) ∧
+  obtain ⟨x₁, hx₁_ex, hzero, hout₁, hx₁_fr⟩ :=
+    zeroBlockCode_spec visB (by decide) (kVisAddr wb N Mc) N
+      (hfit.of_le (by simp only [kVisAddr, kTopAddr]; omega))
+      hregs.czero hregs.cone hregs.hvis hNv
+  have hx₁_r := dfsRegs_of_frame hregs hx₁_fr
+  obtain ⟨y, hy, hcomp, hout⟩ : ∃ y,
+      ExecWithin w ((ram[ finCnt ← cZero; compIdxReg ← cZero; iReg ← cZero ]).seq
+        (.loop (.lt iReg nVerts) peelStepBody)) x₁ y (98 * N + 36 * Mc + 5) ∧
       (∀ u : Fin N, y.mem (kCompAddr wb N Mc + u.val) =
         indexComponents (sccs adj (List.finRange N)) u) ∧
       ∀ a, a < kVisAddr wb N Mc → y.mem a = x.mem a := by
     apply WP.exists_execWithin
-    wram_exec [kosarajuIndexCode]
-    wram_call (zeroBlockCode_spec visB (by decide) (kVisAddr wb N Mc) N
-        (hfit.of_le (by simp only [kVisAddr, kTopAddr]; omega)) ..)
-      framed [hregs.czero, hregs.cone, hregs.hvis, hNv] with v m ⟨hzero, hout₁, -⟩
-    wram_exec [hregs.czero]
+    wram_exec [hx₁_r.czero]
     wram_call (peelLoop_spec (wb := wb) (Mc := Mc) (rs := ord) (idx := 0) (cIdx := 0) (vis := ∅)
         (f := fun _ => 0) hN hord_len rfl hmc_rev hfit (Nat.zero_le _) ..)
-      framed [hregs.cone, hNv, hordB, hcompB, Finset.card_empty] with v' m' ⟨hcomp, hout⟩
+      framed [hx₁_r.cone, (hx₁_fr nVerts (by decide)).trans hNv,
+        (hx₁_fr ordB (by decide)).trans hordB, (hx₁_fr compB (by decide)).trans hcompB,
+        Finset.card_empty] with v' m' ⟨hcomp, hout⟩
     · rw [hsccs_eq, hord_len, hflat_len, hout_flat] at *
       exact ⟨by omega, fun u => hcomp u (.inr (hcond.mem_flatten u)),
         fun a ha => (hout a ha).trans (hout₁ a (by omega))⟩
@@ -276,6 +294,7 @@ theorem kosarajuIndexCode_spec {N w : ℕ} (hN : 0 < N) (adj : Fin N → List (F
     · exact fun q hq => (hout₁ _ (by simp only [kVisAddr, kOrdAddr]; omega)).trans (hord_mem q hq)
     · exact fun u => by simp [hzero u.val u.isLt]
     · simp
-  exact ⟨y, hy, hcomp, hout, fun r hr => hy.regs_eq (by revert r; decide +kernel)⟩
+  exact ⟨y, (hx₁_ex.seq hy).mono (by omega), hcomp, hout,
+    fun r hr => (hy.regs_eq (by revert r; decide +kernel)).trans (hx₁_fr r hr)⟩
 
 end Cslib.Algorithms.WordRAM.DFS

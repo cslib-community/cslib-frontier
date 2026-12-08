@@ -26,7 +26,6 @@ import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.Fintype.Sum
 import Mathlib.Data.List.GetD
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -351,10 +350,6 @@ private theorem nonLitMass_eq {N M : ℕ} {y : GilboaZemelStrategy N M → ℝ}
   rw [sum_gilboaZemelStrategy] at hsum
   dsimp only [litMass, varMass]
   linarith
-
-private theorem litMass_nonneg {N M : ℕ} {y : GilboaZemelStrategy N M → ℝ}
-    (hy : IsMixedStrategy y) : 0 ≤ litMass y :=
-  Finset.sum_nonneg fun _ _ => add_nonneg (hy.nonneg _) (hy.nonneg _)
 
 private theorem litMass_le_one {N M : ℕ} {y : GilboaZemelStrategy N M → ℝ}
     (hy : IsMixedStrategy y) : litMass y ≤ 1 := by

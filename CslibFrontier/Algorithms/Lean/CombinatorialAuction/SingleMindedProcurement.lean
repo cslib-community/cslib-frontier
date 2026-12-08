@@ -11,10 +11,10 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.SetCover.Greedy
 public import CslibFrontier.GameTheory.Mechanism.Frugality
 public import Mathlib.Data.Finset.Sort
+import CslibFrontier.Foundations.Data.List.ArgMin
 import Mathlib.Data.List.MinMax
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Greedy set-cover procurement mechanism for single-minded suppliers
@@ -91,235 +91,84 @@ open Cslib.GameTheory.Mechanism.Frugality
 
 section ArgminHelpers
 
-private theorem argmin_congr {α β : Type*} [LinearOrder β] {f₁ f₂ : α → β} :
-    ∀ {l : List α}, (∀ x ∈ l, f₁ x = f₂ x) → l.argmin f₁ = l.argmin f₂
-  | [], _ => rfl
-  | a :: t, h => by
-    have ha : f₁ a = f₂ a := h a List.mem_cons_self
-    have ht : ∀ x ∈ t, f₁ x = f₂ x := fun x hx => h x (List.mem_cons_of_mem a hx)
-    simp only [List.argmin_cons, argmin_congr ht]
-    cases harg : t.argmin f₂ with
-    | none => rfl
-    | some c =>
-      have hc : f₁ c = f₂ c := ht c (List.argmin_mem harg)
-      dsimp only
-      rw [ha, hc]
-
-private theorem argmin_eq_or_filter_ne {α β : Type*} [DecidableEq α] [LinearOrder β]
-    (L : List α) (f : α → β) (i : α) :
-    L.argmin f = some i ∨ L.argmin f = (L.filter (· ≠ i)).argmin f := by
-  induction L with
-  | nil => exact Or.inr rfl
-  | cons a t ih =>
-    by_cases hai : a = i
-    · subst hai
-      simp only [List.filter_cons, ne_eq, not_true_eq_false, decide_false, Bool.false_eq_true,
-        ↓reduceIte, List.argmin_cons]
-      rcases ih with h | h
-      · rw [h]; simp
-      · rw [h]
-        cases h' : (t.filter (· ≠ a)).argmin f with
-        | none => exact Or.inl rfl
-        | some c =>
-          dsimp only
-          split_ifs
-          · exact Or.inr rfl
-          · exact Or.inl rfl
-    · simp only [List.filter_cons, ne_eq, hai, not_false_eq_true, decide_true, ↓reduceIte,
-        List.argmin_cons]
-      rcases ih with h | h
-      · rw [h]
-        dsimp only
-        split_ifs with hlt
-        · exact Or.inl rfl
-        · refine Or.inr ?_
-          cases h' : (t.filter (· ≠ i)).argmin f with
-          | none => rfl
-          | some c =>
-            dsimp only
-            have hc : c ∈ t := (List.mem_filter.mp (List.argmin_mem h')).1
-            have hic : f i ≤ f c := List.le_of_mem_argmin hc h
-            have hnot : ¬ f c < f a := not_lt.mpr ((not_lt.mp hlt).trans hic)
-            simp [hnot]
-      · rw [h]
-        exact Or.inr rfl
-
-private theorem argmin_filter_eq_none_or_some {α β : Type*} [LinearOrder β]
-    {J : List α} {p₁ p₂ : α → Bool} {f₂ : α → β} {i : α}
-    (hp_ne : ∀ k ≠ i, p₁ k = p₂ k)
-    (hnone : (J.filter p₁).argmin f₂ = none) :
-    (J.filter p₂).argmin f₂ = none ∨ (J.filter p₂).argmin f₂ = some i := by
-  rw [List.argmin_eq_none, List.filter_eq_nil_iff] at hnone
-  cases h : (J.filter p₂).argmin f₂ with
-  | none => exact Or.inl rfl
-  | some c =>
-    refine Or.inr (congrArg some ?_)
-    by_contra hci
-    obtain ⟨hcJ, hpc2⟩ := List.mem_filter.mp (List.argmin_mem h)
-    have hpc1 : p₁ c = true := (hp_ne c hci).trans hpc2
-    exact absurd hpc1 (hnone c hcJ)
+private theorem idxOf_filter_le_iff {α : Type*} [DecidableEq α] {l : List α} {p : α → Bool}
+    {a b : α} (hpa : p a = true) (hpb : p b = true) :
+    (l.filter p).idxOf a ≤ (l.filter p).idxOf b ↔ l.idxOf a ≤ l.idxOf b := by
+  induction l with
+  | nil => simp
+  | cons x t ih =>
+    cases hpx : p x
+    · have hxa : x ≠ a := fun h => by simp [h, hpa] at hpx
+      have hxb : x ≠ b := fun h => by simp [h, hpb] at hpx
+      simp [hpx, hxa, hxb, ih]
+    · simp only [List.filter_cons, hpx, ↓reduceIte]
+      rcases eq_or_ne x a with rfl | hxa
+      · simp
+      · rcases eq_or_ne x b with rfl | hxb
+        · simp [hxa]
+        · simp [hxa, hxb, ih]
 
 /-- When candidate `i` becomes at least as eligible and no costlier, while all other candidates
-keep identical eligibility and cost, `i` winning implies `i` still wins, and another candidate `j`
-winning implies either `i` or `j` wins. -/
-private theorem argmin_filter_update_le {α β : Type*} [LinearOrder β]
-    {J : List α} (hnd : J.Nodup) {p₁ p₂ : α → Bool} {f₁ f₂ : α → β} {i : α}
+keep identical eligibility and cost, `i` winning implies `i` still wins. -/
+private theorem argmin_filter_update_eq_self {α β : Type*} [LinearOrder β]
+    {J : List α} {p₁ p₂ : α → Bool} {f₁ f₂ : α → β} {i : α}
     (hp_ne : ∀ k ≠ i, p₁ k = p₂ k) (hf_ne : ∀ k ≠ i, f₁ k = f₂ k)
-    (hp_i : p₁ i = true → p₂ i = true) (hf_i : p₁ i = true → f₂ i ≤ f₁ i) :
-    ((J.filter p₁).argmin f₁ = some i → (J.filter p₂).argmin f₂ = some i) ∧
-    (∀ j ≠ i, (J.filter p₁).argmin f₁ = some j →
-      (J.filter p₂).argmin f₂ = some i ∨ (J.filter p₂).argmin f₂ = some j) := by
-  induction J with
-  | nil => exact ⟨fun h => by simp at h, fun _ _ h => by simp at h⟩
-  | cons a t ih =>
-    obtain ⟨ha_not, ht_nd⟩ := List.nodup_cons.mp hnd
+    (hp_i : p₁ i = true → p₂ i = true) (hf_i : p₁ i = true → f₂ i ≤ f₁ i)
+    (h1 : (J.filter p₁).argmin f₁ = some i) :
+    (J.filter p₂).argmin f₂ = some i := by
+  classical
+  obtain ⟨hi1, hmin1, hidx1⟩ := List.argmin_eq_some_iff.mp h1
+  obtain ⟨hiJ, hpi1⟩ := List.mem_filter.mp hi1
+  have hpi2 : p₂ i = true := hp_i hpi1
+  have hfi : f₂ i ≤ f₁ i := hf_i hpi1
+  refine List.argmin_eq_some_iff.mpr ⟨List.mem_filter.mpr ⟨hiJ, hpi2⟩, ?_, ?_⟩
+  · intro a ha2
     by_cases hai : a = i
-    · subst hai
-      have hfilt_eq : t.filter p₁ = t.filter p₂ :=
-        List.filter_congr fun k hk => hp_ne k (fun h => ha_not (h ▸ hk))
-      have harg_eq : (t.filter p₁).argmin f₁ = (t.filter p₂).argmin f₂ := by
-        rw [hfilt_eq]
-        exact argmin_congr fun k hk =>
-          hf_ne k (fun h => ha_not (h ▸ (List.mem_filter.mp hk).1))
-      constructor
-      · intro h1
-        by_cases hpa : p₁ a = true
-        · have hpa2 : p₂ a = true := hp_i hpa
-          simp only [List.filter_cons, hpa, hpa2, ↓reduceIte, List.argmin_cons] at h1 ⊢
-          rw [← harg_eq]
-          cases ht : (t.filter p₁).argmin f₁ with
-          | none => rfl
-          | some c =>
-            rw [ht] at h1
-            dsimp only at h1 ⊢
-            have hcne : c ≠ a := fun h => ha_not (h ▸ (List.mem_filter.mp (List.argmin_mem ht)).1)
-            have hle : f₁ a ≤ f₁ c := by
-              by_contra hlt
-              push Not at hlt
-              simp only [hlt, ↓reduceIte, Option.some.injEq] at h1
-              exact hcne h1
-            have hnot : ¬ f₂ c < f₂ a := by
-              rw [← hf_ne c hcne]
-              exact not_lt.mpr ((hf_i hpa).trans hle)
-            simp [hnot]
-        · have hpa' : p₁ a = false := Bool.eq_false_iff.mpr hpa
-          simp only [List.filter_cons, hpa', Bool.false_eq_true, ↓reduceIte] at h1
-          exact absurd (List.mem_filter.mp (List.argmin_mem h1)).1 ha_not
-      · intro j hji h1
-        by_cases hpa : p₁ a = true
-        · have hpa2 : p₂ a = true := hp_i hpa
-          simp only [List.filter_cons, hpa, hpa2, ↓reduceIte, List.argmin_cons] at h1 ⊢
-          rw [← harg_eq]
-          cases ht : (t.filter p₁).argmin f₁ with
-          | none =>
-            rw [ht] at h1
-            simp only [Option.some.injEq] at h1
-            exact (hji h1.symm).elim
-          | some c =>
-            rw [ht] at h1
-            dsimp only at h1 ⊢
-            split_ifs at h1
-            · simp only [Option.some.injEq] at h1
-              subst h1
-              split_ifs
-              · exact Or.inr rfl
-              · exact Or.inl rfl
-            · simp only [Option.some.injEq] at h1
-              exact (hji h1.symm).elim
-        · have hpa' : p₁ a = false := Bool.eq_false_iff.mpr hpa
-          simp only [List.filter_cons, hpa', Bool.false_eq_true, ↓reduceIte] at h1
-          by_cases hpa2 : p₂ a = true
-          · simp only [List.filter_cons, hpa2, ↓reduceIte, List.argmin_cons, ← harg_eq, h1]
-            split_ifs
-            · exact Or.inr rfl
-            · exact Or.inl rfl
-          · have hpa2' : p₂ a = false := Bool.eq_false_iff.mpr hpa2
-            simp only [List.filter_cons, hpa2', Bool.false_eq_true, ↓reduceIte, ← harg_eq, h1]
-            exact Or.inr trivial
-    · obtain ⟨ih_i, ih_ne⟩ := ih ht_nd
-      have hpa_eq : p₁ a = p₂ a := hp_ne a hai
-      have hfa_eq : f₁ a = f₂ a := hf_ne a hai
-      by_cases hpa : p₁ a = true
-      · have hpa2 : p₂ a = true := hpa_eq.symm.trans hpa
-        constructor
-        · intro h1
-          simp only [List.filter_cons, hpa, hpa2, ↓reduceIte, List.argmin_cons] at h1 ⊢
-          cases ht1 : (t.filter p₁).argmin f₁ with
-          | none =>
-            rw [ht1] at h1
-            simp only [Option.some.injEq] at h1
-            exact (hai h1).elim
-          | some c =>
-            rw [ht1] at h1
-            dsimp only at h1
-            split_ifs at h1 with hlt
-            · simp only [Option.some.injEq] at h1
-              subst h1
-              have hpi : p₁ c = true := (List.mem_filter.mp (List.argmin_mem ht1)).2
-              rw [ih_i ht1]
-              dsimp only
-              have hlt2 : f₂ c < f₂ a := lt_of_le_of_lt (hf_i hpi) (hfa_eq ▸ hlt)
-              simp [hlt2]
-            · simp only [Option.some.injEq] at h1
-              exact (hai h1).elim
-        · intro j hji h1
-          simp only [List.filter_cons, hpa, hpa2, ↓reduceIte, List.argmin_cons] at h1 ⊢
-          cases ht1 : (t.filter p₁).argmin f₁ with
-          | none =>
-            rw [ht1] at h1
-            simp only [Option.some.injEq] at h1
-            subst h1
-            have hnone2 : (t.filter p₁).argmin f₂ = none := by
-              rw [List.argmin_eq_none] at ht1 ⊢; exact ht1
-            rcases argmin_filter_eq_none_or_some hp_ne hnone2 with h2 | h2
-            · rw [h2]; exact Or.inr rfl
-            · rw [h2]
-              dsimp only
-              split_ifs
-              · exact Or.inl rfl
-              · exact Or.inr rfl
-          | some c =>
-            rw [ht1] at h1
-            dsimp only at h1
-            by_cases hci : c = i
-            · subst hci
-              rw [ih_i ht1]
-              dsimp only
-              split_ifs at h1
-              · simp only [Option.some.injEq] at h1
-                exact (hji h1.symm).elim
-              · simp only [Option.some.injEq] at h1
-                subst h1
-                split_ifs
-                · exact Or.inl rfl
-                · exact Or.inr rfl
-            · rcases ih_ne c hci ht1 with h2 | h2
-              · rw [h2]
-                dsimp only
-                split_ifs at h1 with hlt1
-                · simp only [Option.some.injEq] at h1
-                  subst h1
-                  have hcmem2 : c ∈ t.filter p₂ := by
-                    obtain ⟨hc1, hc2⟩ := List.mem_filter.mp (List.argmin_mem ht1)
-                    exact List.mem_filter.mpr ⟨hc1, (hp_ne c hci).symm.trans hc2⟩
-                  have hi_le_c : f₂ i ≤ f₂ c := List.le_of_mem_argmin hcmem2 h2
-                  have hlt2 : f₂ i < f₂ a := by
-                    rw [← hfa_eq]
-                    exact lt_of_le_of_lt (hf_ne c hci ▸ hi_le_c) hlt1
-                  simp [hlt2]
-                · simp only [Option.some.injEq] at h1
-                  subst h1
-                  split_ifs
-                  · exact Or.inl rfl
-                  · exact Or.inr rfl
-              · rw [h2]
-                dsimp only
-                rw [← hf_ne c hci, ← hfa_eq]
-                exact Or.inr h1
-      · have hpa' : p₁ a = false := Bool.eq_false_iff.mpr hpa
-        have hpa2' : p₂ a = false := hpa_eq.symm.trans hpa'
-        simp only [List.filter_cons, hpa', hpa2', Bool.false_eq_true, ↓reduceIte]
-        exact ⟨ih_i, ih_ne⟩
+    · exact hai ▸ le_rfl
+    · obtain ⟨haJ, hpa2⟩ := List.mem_filter.mp ha2
+      have ha1 : a ∈ J.filter p₁ := List.mem_filter.mpr ⟨haJ, (hp_ne a hai).trans hpa2⟩
+      exact hfi.trans ((hmin1 a ha1).trans_eq (hf_ne a hai))
+  · intro a ha2 hle
+    by_cases hai : a = i
+    · exact hai ▸ le_rfl
+    · obtain ⟨haJ, hpa2⟩ := List.mem_filter.mp ha2
+      have hpa1 : p₁ a = true := (hp_ne a hai).trans hpa2
+      have ha1 : a ∈ J.filter p₁ := List.mem_filter.mpr ⟨haJ, hpa1⟩
+      have hle1 : f₁ a ≤ f₁ i := (hf_ne a hai).le.trans (hle.trans hfi)
+      exact (idxOf_filter_le_iff hpi2 hpa2).mpr
+        ((idxOf_filter_le_iff hpi1 hpa1).mp (hidx1 a ha1 hle1))
+
+/-- When all candidates other than `i` keep identical eligibility and cost, another candidate
+`j ≠ i` winning implies either `i` or `j` wins after the update. -/
+private theorem argmin_filter_update_eq_self_or_of_ne {α β : Type*} [LinearOrder β]
+    {J : List α} {p₁ p₂ : α → Bool} {f₁ f₂ : α → β} {i j : α}
+    (hp_ne : ∀ k ≠ i, p₁ k = p₂ k) (hf_ne : ∀ k ≠ i, f₁ k = f₂ k)
+    (hji : j ≠ i) (h1 : (J.filter p₁).argmin f₁ = some j) :
+    (J.filter p₂).argmin f₂ = some i ∨ (J.filter p₂).argmin f₂ = some j := by
+  classical
+  obtain ⟨hj1, hmin1, hidx1⟩ := List.argmin_eq_some_iff.mp h1
+  obtain ⟨hjJ, hpj1⟩ := List.mem_filter.mp hj1
+  have hpj2 : p₂ j = true := (hp_ne j hji).symm.trans hpj1
+  have hj2 : j ∈ J.filter p₂ := List.mem_filter.mpr ⟨hjJ, hpj2⟩
+  cases h2 : (J.filter p₂).argmin f₂ with
+  | none => exact absurd (List.argmin_eq_none.mp h2 ▸ hj2) List.not_mem_nil
+  | some m =>
+    by_cases hmi : m = i
+    · exact Or.inl (congrArg some hmi)
+    · refine Or.inr (congrArg some ?_)
+      obtain ⟨hm2, hmin2, hidx2⟩ := List.argmin_eq_some_iff.mp h2
+      obtain ⟨hmJ, hpm2⟩ := List.mem_filter.mp hm2
+      have hpm1 : p₁ m = true := (hp_ne m hmi).trans hpm2
+      have hm1 : m ∈ J.filter p₁ := List.mem_filter.mpr ⟨hmJ, hpm1⟩
+      have hle1 : f₁ m ≤ f₁ j :=
+        (hf_ne m hmi).le.trans ((hmin2 j hj2).trans_eq (hf_ne j hji).symm)
+      have hle2 : f₂ j ≤ f₂ m :=
+        (hf_ne j hji).symm.le.trans ((hmin1 m hm1).trans_eq (hf_ne m hmi))
+      have h1' : J.idxOf j ≤ J.idxOf m :=
+        (idxOf_filter_le_iff hpj1 hpm1).mp (hidx1 m hm1 hle1)
+      have h2' : J.idxOf m ≤ J.idxOf j :=
+        (idxOf_filter_le_iff hpm2 hpj2).mp (hidx2 j hj2 hle2)
+      exact (List.idxOf_inj hmJ).mp (le_antisymm h2' h1')
 
 end ArgminHelpers
 
@@ -334,7 +183,7 @@ p. 299): if candidate `i` is selected by `SetCover.greedyLoop`, then weakly decr
 (while keeping it nonnegative) and weakly enlarging `i`'s bundle `S i ⊆ S'` preserves `i`'s
 selection. -/
 private theorem mem_greedyLoop_of_le_of_subset {S : N → Finset M} {w : N → ℝ} {J : List N}
-    (hnd : J.Nodup) {i : N} {S' : Finset M} {c' : ℝ}
+    {i : N} {S' : Finset M} {c' : ℝ}
     (hc' : 0 ≤ c') (hle : c' ≤ w i) (hsub : S i ⊆ S') :
     ∀ {k : ℕ} {R : Finset M},
       i ∈ greedyLoop S w J k R →
@@ -351,32 +200,28 @@ private theorem mem_greedyLoop_of_le_of_subset {S : N → Finset M} {w : N → �
     | none => rw [hbest] at h; simp at h
     | some j =>
       rw [hbest] at h
-      have hupd := argmin_filter_update_le hnd (i := i)
-        (p₁ := fun x => decide (S x ∩ R).Nonempty)
-        (p₂ := fun x => decide (S₂ x ∩ R).Nonempty)
-        (f₁ := costPerUncovered S w R)
-        (f₂ := costPerUncovered S₂ w₂ R)
-        (fun x hx => by simp [S₂, Function.update_of_ne hx])
-        (fun x hx => by simp [costPerUncovered, S₂, w₂, Function.update_of_ne hx])
-        (fun h1 => by
-          have hne : (S i ∩ R).Nonempty := of_decide_eq_true h1
-          exact decide_eq_true (by
-            simpa [S₂] using hne.mono (Finset.inter_subset_inter_right hsub)))
-        (fun h1 => by
-          have hne : (S i ∩ R).Nonempty := of_decide_eq_true h1
-          have hpos₁ : (0 : ℝ) < (S i ∩ R).card := by exact_mod_cast hne.card_pos
-          have hcard_le : ((S i ∩ R).card : ℝ) ≤ (S' ∩ R).card := by
-            exact_mod_cast Finset.card_le_card (Finset.inter_subset_inter_right hsub)
-          simp only [costPerUncovered, S₂, w₂, Function.update_self]
-          calc c' / ((S' ∩ R).card : ℝ)
-              ≤ c' / ((S i ∩ R).card : ℝ) := div_le_div_of_nonneg_left hc' hpos₁ hcard_le
-            _ ≤ w i / ((S i ∩ R).card : ℝ) := div_le_div_of_nonneg_right hle hpos₁.le)
+      have hp_ne : ∀ x ≠ i, decide (S x ∩ R).Nonempty = decide (S₂ x ∩ R).Nonempty :=
+        fun x hx => by simp [S₂, Function.update_of_ne hx]
+      have hf_ne : ∀ x ≠ i, costPerUncovered S w R x = costPerUncovered S₂ w₂ R x :=
+        fun x hx => by simp [costPerUncovered, S₂, w₂, Function.update_of_ne hx]
       by_cases hji : j = i
       · subst hji
-        have hbest2 : bestSet S₂ w₂ J R = some j := hupd.1 hbest
+        have hbest2 : bestSet S₂ w₂ J R = some j :=
+          argmin_filter_update_eq_self hp_ne hf_ne
+            (fun h1 => decide_eq_true (by
+              simpa [S₂] using (of_decide_eq_true h1).mono (Finset.inter_subset_inter_right hsub)))
+            (fun h1 => by
+              have hne : (S j ∩ R).Nonempty := of_decide_eq_true h1
+              have hpos₁ : (0 : ℝ) < (S j ∩ R).card := by exact_mod_cast hne.card_pos
+              have hcard_le : ((S j ∩ R).card : ℝ) ≤ (S' ∩ R).card := by
+                exact_mod_cast Finset.card_le_card (Finset.inter_subset_inter_right hsub)
+              simp only [costPerUncovered, S₂, w₂, Function.update_self]
+              exact (div_le_div_of_nonneg_left hc' hpos₁ hcard_le).trans
+                (div_le_div_of_nonneg_right hle hpos₁.le))
+            hbest
         rw [hbest2]
         exact List.mem_cons_self
-      · rcases hupd.2 j hji hbest with hbest2 | hbest2
+      · rcases argmin_filter_update_eq_self_or_of_ne hp_ne hf_ne hji hbest with hbest2 | hbest2
         · change bestSet S₂ w₂ J R = some i at hbest2
           rw [hbest2]
           exact List.mem_cons_self
@@ -385,8 +230,7 @@ private theorem mem_greedyLoop_of_le_of_subset {S : N → Finset M} {w : N → �
           rcases List.mem_cons.mp h with rfl | htail
           · exact (hji rfl).elim
           · refine List.mem_cons_of_mem j ?_
-            have hSj : S₂ j = S j := Function.update_of_ne hji _ _
-            rw [hSj]
+            rw [show S₂ j = S j from Function.update_of_ne hji _ _]
             exact ih htail
 
 /-- **Bundle-and-cost monotonicity of `SetCover.greedy`** ([BlumrosenNisan2007], Exercise 11.9(b),
@@ -396,7 +240,8 @@ theorem mem_greedy_of_le_of_subset {S : N → Finset M} {w : N → ℝ} {J : Lis
     (hc' : 0 ≤ c') (hle : c' ≤ w i) (hsub : S i ⊆ S')
     (hi : i ∈ greedy S w J U) :
     i ∈ greedy (Function.update S i S') (Function.update w i c') J U :=
-  mem_greedyLoop_of_le_of_subset hnd hc' hle hsub hi
+  let _ := hnd
+  mem_greedyLoop_of_le_of_subset hc' hle hsub hi
 
 /-- **Cost monotonicity of `SetCover.greedy`** ([BlumrosenNisan2007], Exercise 11.9(b), p. 299):
 for fixed bundles `S`, lowering supplier `i`'s nonnegative bid preserves winning. -/
@@ -420,25 +265,20 @@ private theorem bestSet_filter_ne_update_cost (S : N → Finset M) (w : N → �
     bestSet S (Function.update w i z) (J.filter (· ≠ i)) R =
       bestSet S w (J.filter (· ≠ i)) R := by
   unfold bestSet
-  exact argmin_congr fun x hx => by
-    have hxne : x ≠ i := of_decide_eq_true (List.mem_filter.mp (List.mem_filter.mp hx).1).2
-    simp [costPerUncovered, Function.update_of_ne hxne]
+  exact List.argmin_congr_mem (J.filter (· ≠ i)) _ (fun _ hx => (List.mem_filter.mp hx).1)
+    fun x hx => by
+      simp [costPerUncovered, Function.update_of_ne (of_decide_eq_true (List.mem_filter.mp hx).2)]
 
 private theorem bestSet_filter_ne_update_bundle (S : N → Finset M) (w : N → ℝ) (J : List N)
     (R : Finset M) (i : N) (S' : Finset M) :
     bestSet (Function.update S i S') w (J.filter (· ≠ i)) R =
       bestSet S w (J.filter (· ≠ i)) R := by
   unfold bestSet
-  have hfilt :
-      (J.filter (· ≠ i)).filter (fun x => decide (Function.update S i S' x ∩ R).Nonempty) =
-        (J.filter (· ≠ i)).filter (fun x => decide (S x ∩ R).Nonempty) :=
-    List.filter_congr fun x hx => by
-      have hxne : x ≠ i := of_decide_eq_true (List.mem_filter.mp hx).2
-      simp [Function.update_of_ne hxne]
-  rw [hfilt]
-  exact argmin_congr fun x hx => by
-    have hxne : x ≠ i := of_decide_eq_true (List.mem_filter.mp (List.mem_filter.mp hx).1).2
-    simp [costPerUncovered, Function.update_of_ne hxne]
+  rw [List.filter_congr (q := fun x => decide (S x ∩ R).Nonempty) fun x hx => by
+    simp [Function.update_of_ne (of_decide_eq_true (List.mem_filter.mp hx).2)]]
+  exact List.argmin_congr_mem (J.filter (· ≠ i)) _ (fun _ hx => (List.mem_filter.mp hx).1)
+    fun x hx => by
+      simp [costPerUncovered, Function.update_of_ne (of_decide_eq_true (List.mem_filter.mp hx).2)]
 
 /-- Recursive computation of supplier `i`'s critical value along `k` rounds of `SetCover.greedy`
 run without supplier `i` (`J.filter (· ≠ i)`): takes the maximum over every round `(R, j)` of
@@ -487,19 +327,16 @@ theorem greedyCriticalValue_update_cost (S : N → Finset M) (w : N → ℝ) (J 
 
 /-- `greedyCriticalValueLoop` is nonnegative whenever all other candidates have nonnegative cost. -/
 private theorem greedyCriticalValueLoop_nonneg {S : N → Finset M} {w : N → ℝ} {J : List N} {i : N}
-    (hw : ∀ j ∈ J, j ≠ i → 0 ≤ w j) :
-    ∀ k R, 0 ≤ greedyCriticalValueLoop S w J i k R := by
-  intro k
-  induction k with
-  | zero => intro R; exact le_rfl
-  | succ k ih =>
-    intro R
+    (hw : ∀ j ∈ J, j ≠ i → 0 ≤ w j) (k : ℕ) (R : Finset M) :
+    0 ≤ greedyCriticalValueLoop S w J i k R := by
+  cases k with
+  | zero => exact le_rfl
+  | succ k =>
     unfold greedyCriticalValueLoop
     cases h : bestSet S w (J.filter (· ≠ i)) R with
     | none => exact le_rfl
     | some j =>
-      obtain ⟨hj_filt, _, _⟩ := bestSet_spec h
-      obtain ⟨hjJ, hji⟩ := List.mem_filter.mp hj_filt
+      obtain ⟨hjJ, hji⟩ := List.mem_filter.mp (bestSet_spec h).1
       have hwj : 0 ≤ w j := hw j hjJ (of_decide_eq_true hji)
       have hterm : 0 ≤ (S i ∩ R).card * costPerUncovered S w R j := by
         unfold costPerUncovered
@@ -557,19 +394,26 @@ private theorem bestSet_update_eq_self_or_filter_ne (S : N → Finset M) (w : N 
     (R : Finset M) (i : N) (z : ℝ) :
     bestSet S (Function.update w i z) J R = some i ∨
       bestSet S (Function.update w i z) J R = bestSet S w (J.filter (· ≠ i)) R := by
-  set w' := Function.update w i z
-  set L := J.filter fun x => decide (S x ∩ R).Nonempty
-  have hfilt_comm : L.filter (· ≠ i) =
-      (J.filter (· ≠ i)).filter fun x => decide (S x ∩ R).Nonempty := by
-    simp only [L, List.filter_filter]
-    exact List.filter_congr fun x _ => Bool.and_comm _ _
-  have hnoI : (L.filter (· ≠ i)).argmin (costPerUncovered S w' R) =
-      bestSet S w (J.filter (· ≠ i)) R := by
-    rw [hfilt_comm]
-    exact bestSet_filter_ne_update_cost S w J R i z
-  rcases argmin_eq_or_filter_ne L (costPerUncovered S w' R) i with h_i | h_eq
-  · exact Or.inl h_i
-  · exact Or.inr (h_eq.trans hnoI)
+  cases h : bestSet S (Function.update w i z) J R with
+  | none =>
+    rw [bestSet_eq_none_iff] at h
+    exact Or.inr (bestSet_eq_none_iff.mpr fun j hj => h j (List.mem_filter.mp hj).1).symm
+  | some j =>
+    by_cases hji : j = i
+    · exact Or.inl (congrArg some hji)
+    · refine Or.inr ?_
+      have hupd := argmin_filter_update_eq_self_or_of_ne (i := i)
+        (p₁ := fun x => decide (S x ∩ R).Nonempty)
+        (p₂ := fun x => decide (S x ∩ R).Nonempty && decide (x ≠ i))
+        (f₁ := costPerUncovered S (Function.update w i z) R)
+        (f₂ := costPerUncovered S w R)
+        (fun k hk => by simp [hk])
+        (fun k hk => by simp [costPerUncovered, Function.update_of_ne hk])
+        hji h
+      rw [← List.filter_filter] at hupd
+      rcases hupd with hi | hj
+      · exact absurd (List.mem_filter.mp (List.mem_filter.mp (List.argmin_mem hi)).1).2 (by simp)
+      · exact hj.symm
 
 /-- Helper: if `bestSet` without `i` chooses `j` and `i` has strictly better ratio at `z`, then
 `bestSet` with `i` chooses `i`. -/
@@ -579,21 +423,13 @@ private theorem bestSet_update_eq_self_of_lt {S : N → Finset M} {w : N → ℝ
     (hiR : (S i ∩ R).Nonempty)
     (hlt : costPerUncovered S (Function.update w i z) R i < costPerUncovered S w R j) :
     bestSet S (Function.update w i z) J R = some i := by
-  set w' := Function.update w i z
-  cases h : bestSet S w' J R with
-  | none =>
-    rw [bestSet_eq_none_iff] at h
-    exact absurd (h i hiJ) hiR.ne_empty
-  | some m =>
-    refine congrArg some ?_
-    by_contra hmi
-    obtain ⟨hmJ, hmR, hm_min⟩ := bestSet_spec h
-    obtain ⟨_, _, hj_min⟩ := bestSet_spec hbest
-    have hm_le_i : costPerUncovered S w' R m ≤ costPerUncovered S w' R i := hm_min i hiJ hiR
-    have hj_le_m : costPerUncovered S w R j ≤ costPerUncovered S w R m :=
-      hj_min m (List.mem_filter.mpr ⟨hmJ, decide_eq_true hmi⟩) hmR
-    have hcm_eq : costPerUncovered S w' R m = costPerUncovered S w R m := by
-      simp [costPerUncovered, w', Function.update_of_ne hmi]
+  rcases bestSet_update_eq_self_or_filter_ne S w J R i z with h_i | h_eq
+  · exact h_i
+  · exfalso
+    have hji : j ≠ i := of_decide_eq_true (List.mem_filter.mp (bestSet_spec hbest).1).2
+    have hle := (bestSet_spec (h_eq.trans hbest)).2.2 i hiJ hiR
+    have hcj : costPerUncovered S (Function.update w i z) R j = costPerUncovered S w R j := by
+      simp [costPerUncovered, Function.update_of_ne hji]
     linarith
 
 /-- Helper: if `bestSet` without `i` chooses `j` and `i` is either ineligible or strictly worse
@@ -826,39 +662,6 @@ theorem greedyProcurementMechanism_isIR (S : N → Finset M) (U : Finset M)
     linarith
   · simp [hi]
 
-/-- **Dominant-strategy incentive compatibility of `greedyProcurementMechanism`**
-([BlumrosenNisan2007], Exercise 11.9(b), p. 299) under the no-monopoly condition. -/
-theorem greedyProcurementMechanism_isDSIC (S : N → Finset M) (U : Finset M)
-    (hcov : ∀ a ∈ U, ∃ i : N, a ∈ S i) (hmono : IsMonopolyFree (setCoverFamily S U)) :
-    (greedyProcurementMechanism S U hcov).IsDSIC := by
-  intro i b c _ hc_i
-  have hcov_i : ∀ a ∈ U, ∃ j ∈ supplierList N, j ≠ i ∧ a ∈ S j := fun a ha => by
-    obtain ⟨j, hji, haj⟩ := (isMonopolyFree_setCoverFamily_iff S U).mp hmono i a ha
-    exact ⟨j, mem_supplierList j, hji, haj⟩
-  set crit := greedyCriticalValue S b (supplierList N) U i
-  have hcrit_upd : greedyCriticalValue S (Function.update b i c) (supplierList N) U i = crit :=
-    greedyCriticalValue_update_cost S b (supplierList N) U i c
-  unfold ProcurementMechanism.utility greedyProcurementMechanism
-  dsimp only
-  simp only [List.mem_toFinset, hcrit_upd]
-  by_cases hwin_b : i ∈ greedy S b (supplierList N) U <;>
-    by_cases hwin_t : i ∈ greedy S (Function.update b i c) (supplierList N) U
-  · simp only [hwin_b, hwin_t, ↓reduceIte]
-    exact le_rfl
-  · simp only [hwin_b, hwin_t, ↓reduceIte, sub_zero]
-    have hle : crit ≤ c := by
-      by_contra hlt
-      push Not at hlt
-      exact hwin_t (mem_greedy_of_lt_greedyCriticalValue (mem_supplierList i) hc_i hlt)
-    linarith
-  · simp only [hwin_b, hwin_t, ↓reduceIte, sub_zero]
-    have hle : c ≤ crit := by
-      by_contra hlt
-      push Not at hlt
-      exact notMem_greedy_of_greedyCriticalValue_lt hcov_i hlt hwin_t
-    linarith
-  · simp [hwin_b, hwin_t]
-
 /-- **Bundle-and-cost DSIC for single-minded suppliers** ([BlumrosenNisan2007], Exercise 11.9(b),
 p. 299): if supplier `i` has true bundle `S i` and true cost `c_i ≥ 0`, and deviates by reporting
 any deliverable sub-bundle `S' ⊆ S i` and cost `c' ≥ 0` (such that the profile still covers `U`),
@@ -906,6 +709,17 @@ theorem greedyProcurementMechanism_isDSIC_bundle (S : N → Finset M) (U : Finse
       linarith
     · simp [hwin_d, hwin_t]
 
+/-- **Dominant-strategy incentive compatibility of `greedyProcurementMechanism`**
+([BlumrosenNisan2007], Exercise 11.9(b), p. 299) under the no-monopoly condition. -/
+theorem greedyProcurementMechanism_isDSIC (S : N → Finset M) (U : Finset M)
+    (hcov : ∀ a ∈ U, ∃ i : N, a ∈ S i) (hmono : IsMonopolyFree (setCoverFamily S U)) :
+    (greedyProcurementMechanism S U hcov).IsDSIC := by
+  intro i b c hb hc_i
+  have h := greedyProcurementMechanism_isDSIC_bundle S U hcov hmono i b hb c hc_i (S i)
+    Finset.Subset.rfl (b i) (by simpa only [Function.update_eq_self] using hcov)
+  unfold ProcurementMechanism.utility greedyProcurementMechanism at h ⊢
+  simpa only [Function.update_eq_self] using h
+
 /-- **`H(|U|)` cost approximation of `greedyProcurementMechanism`** ([BlumrosenNisan2007],
 Exercise 11.9(a)–(b), p. 299), reusing `SetCover.sum_greedy_le_harmonic_card_mul`. -/
 theorem greedyProcurementMechanism_cost_le_harmonic_mul (S : N → Finset M) (U : Finset M)
@@ -913,12 +727,8 @@ theorem greedyProcurementMechanism_cost_le_harmonic_mul (S : N → Finset M) (U 
     {C : Finset N} (hC : C ∈ setCoverFamily S U) :
     ∑ i ∈ (greedyProcurementMechanism S U hcov).alloc b, b i ≤
       (harmonic U.card : ℝ) * ∑ j ∈ C, b j := by
-  have hsum :
-      ∑ i ∈ (greedyProcurementMechanism S U hcov).alloc b, b i =
-        ((greedy S b (supplierList N) U).map b).sum := by
-    change ∑ i ∈ (greedy S b (supplierList N) U).toFinset, b i = _
-    rw [List.sum_toFinset b nodup_greedy]
-  rw [hsum]
+  change ∑ i ∈ (greedy S b (supplierList N) U).toFinset, b i ≤ _
+  rw [List.sum_toFinset b nodup_greedy]
   exact sum_greedy_le_harmonic_card_mul (fun j _ => hb j) (fun j _ => mem_supplierList j)
     (Finset.mem_filter.mp hC).2
 
@@ -929,12 +739,8 @@ theorem greedyProcurementMechanism_cost_le_one_add_log_mul (S : N → Finset M) 
     {C : Finset N} (hC : C ∈ setCoverFamily S U) :
     ∑ i ∈ (greedyProcurementMechanism S U hcov).alloc b, b i ≤
       (1 + Real.log U.card) * ∑ j ∈ C, b j := by
-  have hsum :
-      ∑ i ∈ (greedyProcurementMechanism S U hcov).alloc b, b i =
-        ((greedy S b (supplierList N) U).map b).sum := by
-    change ∑ i ∈ (greedy S b (supplierList N) U).toFinset, b i = _
-    rw [List.sum_toFinset b nodup_greedy]
-  rw [hsum]
+  change ∑ i ∈ (greedy S b (supplierList N) U).toFinset, b i ≤ _
+  rw [List.sum_toFinset b nodup_greedy]
   exact sum_greedy_le_one_add_log_mul (d := U.card) (fun j _ => hb j)
     (fun j _ => mem_supplierList j) (Finset.mem_filter.mp hC).2
     (fun _ _ => Finset.card_le_card Finset.inter_subset_right)

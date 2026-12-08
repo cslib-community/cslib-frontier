@@ -92,7 +92,7 @@ theorem nodup_labels (F : System) : (labels F).Nodup :=
 /-- Compression allocates at most one column per variable occurrence in the input. -/
 theorem length_labels_le (F : System) :
     (labels F).length ≤ (F.flatMap AffineEquation.vars).length :=
-  (List.eraseDupsBy_sublist _).length_le
+  List.eraseDupsBy_sublist.length_le
 
 /-- Every compiled row has exactly the declared width. -/
 theorem width_compile (F : System) : Dense.Width (compile F).width (compile F).rows := by

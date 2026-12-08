@@ -125,10 +125,11 @@ class Underivable(Exception):
 
 
 def environment() -> dict[str, str]:
-    """The caller's environment without system attributes, replace refs or grafts."""
+    """The caller's environment without system attributes, replace refs, grafts or prompts."""
     env = {key: value for key, value in os.environ.items()
            if key not in UNSET_VARIABLES and not key.startswith("GIT_TEST_")}
-    env.update(GIT_ATTR_NOSYSTEM="1", GIT_NO_REPLACE_OBJECTS="1", GIT_GRAFT_FILE=os.devnull)
+    env.update(GIT_ATTR_NOSYSTEM="1", GIT_NO_REPLACE_OBJECTS="1", GIT_GRAFT_FILE=os.devnull,
+               GIT_TERMINAL_PROMPT="0")
     return env
 
 

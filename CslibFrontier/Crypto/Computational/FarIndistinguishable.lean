@@ -8,10 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.GoldreichLevin.HardCore
-public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
-import CslibFrontier.Languages.Probabilistic.BitString
-import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -40,16 +39,23 @@ headlines prove distance at least `1 / 2` at every `n`. The draft's "statistical
 (Exercise 8.9: distance greater than `1 / p(n)` for a positive polynomial `p` and all large `n`)
 follows with `p = 3`.
 
+## Main definitions
+
+* `Cslib.Crypto.generatorImageDist`: unbounded distinguisher deciding membership in the `n`-bit
+  image of a word function.
+
 ## Main results
 
 * `Cslib.Crypto.one_sub_div_le_of_closeTo_generatorEnsemble`: the support-size lower bound.
-* `Cslib.Crypto.PseudorandomGenerator.exists_far_indistinguishable`: [Goldreich2007DraftR4],
-  Exercise 8.7.
-* `Cslib.Crypto.closeTo_generatorEnsemble_hardCoreIdeal_iff`: distance exactly `1 / 2` for
-  one-to-one `f`.
-* `Cslib.Crypto.OneWay.exists_far_indistinguishable_of_injective`: [Goldreich2007DraftR4],
+* `Cslib.Crypto.advantage_prg_generatorImageDist_ge`,
+  `Cslib.Crypto.PseudorandomGenerator.exists_far_indistinguishable`: [Goldreich2007DraftR4],
+  Exercise 8.7, together with the explicit image-membership advantage lower bound.
+* `Cslib.Crypto.closeTo_generatorEnsemble_hardCoreIdeal_iff`,
+  `Cslib.Crypto.advantage_hardCore_generatorImageDist_eq`,
+  `Cslib.Crypto.OneWay.exists_far_indistinguishable_of_injective`: [Goldreich2007DraftR4],
   Exercise 8.8, through the Goldreich–Levin hard core (`GoldreichLevin.padded_hardCore`) of the
-  padded function `(x, r) ↦ (f(x), r)`.
+  padded function `(x, r) ↦ (f(x), r)`, together with the explicit `1 / 2` image-membership
+  separation.
 
 ## References
 
@@ -63,9 +69,36 @@ public section
 namespace Cslib.Crypto
 
 open Probability Turing.MultiTapeTM Cslib.Probability
-open scoped ENNReal
+open scoped ENNReal NNReal
 
 /-! ### Support size bounds the distance from uniform -/
+
+private def generatorImage (generator : List Bool → List Bool) (n : ℕ) : Finset (List Bool) :=
+  Finset.univ.image fun r : Fin n → Bool => generator (List.ofFn r)
+
+private theorem toOuterMeasure_uniformList_generatorImage_le (generator : List Bool → List Bool)
+    (n m : ℕ) :
+    (BitString.uniformList m).toOuterMeasure (generatorImage generator n : Set (List Bool)) ≤
+      2 ^ n / 2 ^ m := by
+  have hcard : ((generatorImage generator n).card : ℝ≥0∞) ≤ 2 ^ n := by
+    simpa only [generatorImage, Finset.card_univ, Fintype.card_fun, Fintype.card_bool,
+      Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat] using
+      (Nat.cast_le (α := ℝ≥0∞)).2
+        (Finset.card_image_le (s := (Finset.univ : Finset (Fin n → Bool)))
+          (f := fun r => generator (List.ofFn r)))
+  refine (BitString.toOuterMeasure_uniformList_finset_le m (generatorImage generator n)).trans ?_
+  rw [← mul_div_assoc, mul_one]
+  exact ENNReal.div_le_div_right hcard _
+
+private theorem toOuterMeasure_generatorEnsemble_generatorImage
+    (generator : List Bool → List Bool) (n : ℕ) :
+    (generatorEnsemble generator n).toOuterMeasure
+        (generatorImage generator n : Set (List Bool)) = 1 := by
+  rw [PMF.toOuterMeasure_apply_eq_one_iff]
+  intro word hword
+  rw [generatorEnsemble, BitString.uniformList, PMF.map_comp, PMF.mem_support_map_iff] at hword
+  obtain ⟨r, -, rfl⟩ := hword
+  exact Finset.mem_coe.2 (Finset.mem_image_of_mem _ (Finset.mem_univ r))
 
 /-- **A word function of `n`-bit seeds is far from uniform on `m` bits**: its output on a uniform
 seed takes at most `2 ^ n` values, so its statistical distance from a uniform `m`-bit word is at
@@ -75,27 +108,49 @@ theorem one_sub_div_le_of_closeTo_generatorEnsemble (generator : List Bool → L
     (h : CloseTo (generatorEnsemble generator n) (BitString.uniformList m) ε) :
     1 - 2 ^ n / 2 ^ m ≤ ε := by
   classical
-  let image : Finset (List Bool) := Finset.univ.image fun r : Fin n → Bool =>
-    generator (List.ofFn r)
-  have hreal : (generatorEnsemble generator n).toOuterMeasure image = 1 := by
-    rw [PMF.toOuterMeasure_apply_eq_one_iff]
-    intro word hword
-    rw [generatorEnsemble, BitString.uniformList, PMF.map_comp, PMF.mem_support_map_iff] at hword
-    obtain ⟨r, -, rfl⟩ := hword
-    exact Finset.mem_coe.2 (Finset.mem_image_of_mem _ (Finset.mem_univ r))
-  have hcard : (image.card : ℝ≥0∞) ≤ 2 ^ n := by
-    simpa only [Finset.card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
-      Nat.cast_pow, Nat.cast_ofNat] using
-      (Nat.cast_le (α := ℝ≥0∞)).2
-        (Finset.card_image_le (s := (Finset.univ : Finset (Fin n → Bool)))
-          (f := fun r => generator (List.ofFn r)))
-  have hideal : (BitString.uniformList m).toOuterMeasure image ≤ 2 ^ n / 2 ^ m := by
-    refine (BitString.toOuterMeasure_uniformList_finset_le m image).trans ?_
-    rw [← mul_div_assoc, mul_one]
-    exact ENNReal.div_le_div_right hcard _
-  calc 1 - 2 ^ n / 2 ^ m ≤ 1 - (BitString.uniformList m).toOuterMeasure image :=
-        tsub_le_tsub_left hideal 1
-    _ ≤ ε := tsub_le_iff_left.2 (hreal ▸ h image)
+  have hreal := toOuterMeasure_generatorEnsemble_generatorImage generator n
+  calc 1 - 2 ^ n / 2 ^ m ≤
+        1 - (BitString.uniformList m).toOuterMeasure
+          (generatorImage generator n : Set (List Bool)) :=
+        tsub_le_tsub_left (toOuterMeasure_uniformList_generatorImage_le generator n m) 1
+    _ ≤ ε := tsub_le_iff_left.2 (hreal ▸ h (generatorImage generator n))
+
+/-- Explicit unbounded distinguisher deciding membership in the `n`-bit image of `generator`. -/
+def generatorImageDist (generator : List Bool → List Bool) : Distinguisher :=
+  fun n word => pure (decide (word ∈ generatorImage generator n))
+
+private theorem eval_prgRealGame_generatorImageDist (generator : List Bool → List Bool) (n : ℕ) :
+    ProbComp.eval (prgRealGame generator (generatorImageDist generator) n) = PMF.pure true := by
+  simp only [prgRealGame, generatorImageDist, ProbComp.eval_bind, BitString.eval_sampleList,
+    ProbComp.eval_pure]
+  refine (PMF.bind_congr_on_support _ _ _ fun v hv => ?_).trans (PMF.bind_const _ _)
+  obtain ⟨r, -, rfl⟩ := (PMF.mem_support_map_iff List.ofFn
+    (PMF.uniformOfFintype (Fin n → Bool)) v).mp hv
+  simp [generatorImage, Finset.mem_image_of_mem _ (Finset.mem_univ r)]
+
+/-- **Generator-image advantage lower bound:** `generatorImageDist generator` achieves
+distinguishing advantage at least `1 - 2 ^ n / 2 ^ length n` between `prgRealGame generator` and
+`prgIdealGame length`. -/
+theorem advantage_prg_generatorImageDist_ge (generator : List Bool → List Bool)
+    (length : ℕ → ℕ) (n : ℕ) :
+    1 - ((2 : ℝ≥0) ^ n) / ((2 : ℝ≥0) ^ length n) ≤
+      Game.advantage (ProbComp.eval (prgRealGame generator (generatorImageDist generator) n))
+        (ProbComp.eval (prgIdealGame length (generatorImageDist generator) n)) := by
+  have hideal : Game.succProbability
+      (ProbComp.eval (prgIdealGame length (generatorImageDist generator) n)) ≤
+        ((2 : ℝ≥0) ^ n) / ((2 : ℝ≥0) ^ length n) := by
+    have htrue : ProbComp.eval (prgIdealGame length (generatorImageDist generator) n) true ≤
+        (((2 : ℝ≥0) ^ n / (2 : ℝ≥0) ^ length n : ℝ≥0) : ℝ≥0∞) := by
+      rw [eval_prgIdealGame, distinguishingGame_eq_bind, PMF.monad_bind_eq_bind]
+      simp only [generatorImageDist, ProbComp.eval_pure]
+      rw [Probability.PMF.bind_pure_decide_apply_true _ (· ∈ generatorImage generator n)]
+      refine (toOuterMeasure_uniformList_generatorImage_le generator n (length n)).trans_eq ?_
+      rw [ENNReal.coe_div (pow_ne_zero _ two_ne_zero), ENNReal.coe_pow, ENNReal.coe_pow,
+        ENNReal.coe_ofNat]
+    rw [Game.succProbability]
+    exact (ENNReal.toNNReal_mono ENNReal.coe_ne_top htrue).trans_eq (ENNReal.toNNReal_coe _)
+  rw [eval_prgRealGame_generatorImageDist, Game.advantage_pure_true_left, Game.failProbability_eq]
+  exact tsub_le_tsub_left hideal 1
 
 /-- The constructible form of a generator ensemble: sample a seed, then evaluate. -/
 private theorem eval_map_sampleList (generator : List Bool → List Bool) (n : ℕ) :
@@ -164,6 +219,37 @@ private theorem closeTo_generatorEnsemble_hardCoreIdeal (f : List Bool → List 
     exact le_trans (by simp [hword]) (le_tsum _ (predicate seed))
   · simp
 
+private theorem toOuterMeasure_hardCoreIdeal_generatorImage {f : List Bool → List Bool}
+    (predicate : List Bool → Bool) {n : ℕ} (hf : Set.InjOn f {seed | seed.length = n}) :
+    (hardCoreIdeal f n).toOuterMeasure
+        (generatorImage (fun seed => f seed ++ [predicate seed]) n : Set (List Bool)) = 2⁻¹ := by
+  let event : Set (List Bool) :=
+    (generatorImage (fun seed => f seed ++ [predicate seed]) n : Set (List Bool))
+  rw [hardCoreIdeal_eq_bind, PMF.toOuterMeasure_bind_apply]
+  have hpre (seed : List Bool) (hseed : seed.length = n) :
+      (fun bit => f seed ++ [bit]) ⁻¹' event = {predicate seed} := by
+    ext bit
+    simp only [event, Set.mem_preimage, Finset.mem_coe, generatorImage, Finset.mem_image,
+      Finset.mem_univ, true_and, Set.mem_singleton_iff]
+    constructor
+    · rintro ⟨r, heq⟩
+      obtain ⟨himage, hbit⟩ := List.append_inj' heq (by simp)
+      cases hf hseed List.length_ofFn himage.symm
+      simpa using hbit.symm
+    · rintro rfl
+      exact ⟨BitString.ofList n seed, by simp [BitString.ofFn_ofList hseed]⟩
+  calc ∑' seed, BitString.uniformList n seed *
+        ((PMF.uniformOfFintype Bool).map fun bit => f seed ++ [bit]).toOuterMeasure event
+      = ∑' seed, BitString.uniformList n seed * (2⁻¹ : ℝ≥0∞) := by
+        refine tsum_congr fun seed => ?_
+        by_cases hseed : seed ∈ (BitString.uniformList n).support
+        · rw [PMF.toOuterMeasure_map_apply,
+            hpre seed (BitString.length_of_mem_support_uniformList hseed)]
+          simp
+        · simp [(PMF.apply_eq_zero_iff _ seed).mpr hseed]
+    _ = 2⁻¹ := by
+        rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+
 /-- **Hiding the bit of a one-to-one image moves the law by exactly `1 / 2`**: if `f` is
 one-to-one on `n`-bit words, then `f(x) b(x)` and `f(x) σ`, for a uniform `n`-bit `x` and an
 independent fair bit `σ`, are at statistical distance exactly `1 / 2`, for every predicate `b`
@@ -176,26 +262,11 @@ theorem closeTo_generatorEnsemble_hardCoreIdeal_iff {f : List Bool → List Bool
       1 / 2 ≤ ε := by
   refine ⟨fun h => ?_, (closeTo_generatorEnsemble_hardCoreIdeal f predicate n).mono⟩
   let event : Set (List Bool) :=
-    {word | ∃ seed, seed.length = n ∧ word = f seed ++ [predicate seed]}
-  have hreal : (generatorEnsemble (fun seed => f seed ++ [predicate seed]) n).toOuterMeasure event
-      = 1 := by
-    rw [PMF.toOuterMeasure_apply_eq_one_iff]
-    intro word hword
-    rw [generatorEnsemble, PMF.mem_support_map_iff] at hword
-    obtain ⟨seed, hseed, rfl⟩ := hword
-    exact ⟨seed, BitString.length_of_mem_support_uniformList hseed, rfl⟩
-  have hideal : (hardCoreIdeal f n).toOuterMeasure event ≤ 2⁻¹ := by
-    rw [hardCoreIdeal_eq_bind, PMF.toOuterMeasure_bind_apply]
-    refine Probability.PMF.tsum_mul_le_of_support _ fun seed hseed => ?_
-    rw [PMF.toOuterMeasure_map_apply]
-    calc (PMF.uniformOfFintype Bool).toOuterMeasure ((fun bit => f seed ++ [bit]) ⁻¹' event)
-        ≤ (PMF.uniformOfFintype Bool).toOuterMeasure {predicate seed} := by
-          refine (PMF.uniformOfFintype Bool).toOuterMeasure.mono
-            fun bit ⟨other, hother, heq⟩ => ?_
-          obtain ⟨himage, hbit⟩ := List.append_inj' heq rfl
-          cases hf (BitString.length_of_mem_support_uniformList hseed) hother himage
-          simpa using hbit
-      _ = 2⁻¹ := by simp
+    (generatorImage (fun seed => f seed ++ [predicate seed]) n : Set (List Bool))
+  have hreal := toOuterMeasure_generatorEnsemble_generatorImage
+    (fun seed => f seed ++ [predicate seed]) n
+  have hideal : (hardCoreIdeal f n).toOuterMeasure event ≤ 2⁻¹ :=
+    (toOuterMeasure_hardCoreIdeal_generatorImage predicate hf).le
   calc (1 : ℝ≥0∞) / 2 = 1 - 2⁻¹ := by rw [one_div, ENNReal.one_sub_inv_two]
     _ ≤ ε := tsub_le_iff_left.2 ((hreal ▸ h event).trans (add_le_add_left hideal ε))
 
@@ -248,5 +319,31 @@ theorem OneWay.exists_far_indistinguishable_of_injective {f : List Bool → List
     fun n ε => by
       simp only [eval_map_sampleList, hideal]
       exact closeTo_generatorEnsemble_hardCoreIdeal_iff _ (injOn_paddedFunction hinj n)⟩
+
+/-- **Exact `1 / 2` hard-core statistical separation.** Whenever `f` is injective on `n`-bit
+words, `generatorImageDist (fun seed => f seed ++ [predicate seed])` separates
+`f(x) ‖ predicate(x)` from `hardCoreIdeal f n` with exact distinguishing advantage `1 / 2`. -/
+theorem advantage_hardCore_generatorImageDist_eq {f : List Bool → List Bool}
+    (predicate : List Bool → Bool) {n : ℕ} (hf : Set.InjOn f {seed | seed.length = n}) :
+    Game.advantage
+        (ProbComp.eval (prgRealGame (fun seed => f seed ++ [predicate seed])
+          (generatorImageDist (fun seed => f seed ++ [predicate seed])) n))
+        (distinguishingGame (hardCoreIdeal f n)
+          (generatorImageDist (fun seed => f seed ++ [predicate seed]) n)) = 1 / 2 := by
+  have hideal : Game.succProbability
+      (distinguishingGame (hardCoreIdeal f n)
+        (generatorImageDist (fun seed => f seed ++ [predicate seed]) n)) = 1 / 2 := by
+    rw [Game.succProbability, distinguishingGame_eq_bind, PMF.monad_bind_eq_bind]
+    simp only [generatorImageDist, ProbComp.eval_pure]
+    rw [Probability.PMF.bind_pure_decide_apply_true _
+      (· ∈ generatorImage (fun seed => f seed ++ [predicate seed]) n)]
+    change ((hardCoreIdeal f n).toOuterMeasure
+      (generatorImage (fun seed => f seed ++ [predicate seed]) n : Set (List Bool))).toNNReal =
+      1 / 2
+    rw [toOuterMeasure_hardCoreIdeal_generatorImage predicate hf, ENNReal.toNNReal_inv,
+      ENNReal.toNNReal_ofNat, one_div]
+  rw [eval_prgRealGame_generatorImageDist, Game.advantage_pure_true_left, Game.failProbability_eq,
+    hideal]
+  exact (eq_tsub_of_add_eq (add_halves (1 : ℝ≥0))).symm
 
 end Cslib.Crypto

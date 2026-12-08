@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Levels
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Pruned
-public import CslibFrontier.Foundations.Combinatorics.FunctionPlaces
 public import Mathlib.Algebra.Order.Ring.Rat
+import CslibFrontier.Foundations.Combinatorics.FunctionPlaces
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 import Mathlib.Tactic.Positivity
