@@ -638,22 +638,16 @@ private theorem exec_scanLoop {w : ℕ} (I : OptimalBSTInstance)
     lo + 1 ≤ k ∧ st.mem = st₀.mem ∧
       (⟨st.regs regBestCost, st.regs regBestRoot⟩ : Entry ℕ) =
         (List.range' (lo + 1) (k - (lo + 1))).foldl (bestStep c) ⟨c lo, lo⟩
-  refine WP.exists_execWithin ?_
-  refine WP.loop_count (N := hi + 1) (T := 15) P (by decide) hklim₀ (by omega) ?_ ?_ ?_
-  · dsimp only [P]
-    rw [hk₀, Nat.sub_self, List.range'_zero, List.foldl_nil]
-    exact ⟨le_rfl, rfl, hbest₀⟩
+  wram_loop_count P limit (hi + 1) cost 15 [hk₀, Nat.sub_self]
+  · exact ⟨le_rfl, by simpa only [List.range'_zero, List.foldl_nil] using hbest₀⟩
   · intro k hk_lt v m hk_r ⟨hk_ge, hmem, hbest⟩
-    wram_simp [Data.havoc_mem] at hk_r hmem hbest
     subst hmem
     let curBest := (List.range' (lo + 1) (k - (lo + 1))).foldl (bestStep c) ⟨c lo, lo⟩
     have hbc : v regBestCost = curBest.cost := congrArg Entry.cost hbest
     have hbr : v regBestRoot = curBest.root := congrArg Entry.root hbest
     unfold scanStepCode
-    apply WP.seq
     wram_call (exec_evalCandCode I hwAddr hwVal hi_lt (k := k) (by omega) (by omega)
         _ (by regs_frame) ..) framed [hi₀, hj₀, hk_r, hT] with v₁ m₁ ⟨rfl, hcand₁⟩
-    apply WP.seq
     wram_call (exec_scanUpdateCode c curBest k ..) framed
       [c, hbc, hbr, hcand₁, hk_r] with v₂ m₂ ⟨rfl, hbest₂⟩
     wram_exec *
@@ -662,7 +656,6 @@ private theorem exec_scanLoop {w : ℕ} (I : OptimalBSTInstance)
       List.foldl_cons, List.foldl_nil, show lo + 1 + 1 * (k - (lo + 1)) = k by omega, ← hbest₂]
     ext <;> wram_simp *
   · intro v m _ ⟨_, hmemf, hbestf⟩
-    rw [hk₀]
     rw [show hi + 1 - (lo + 1) = hi - lo by omega] at hbestf
     exact ⟨by omega, hmemf, hbestf⟩
 
@@ -776,11 +769,9 @@ private theorem exec_bstCode {w : ℕ} (I : OptimalBSTInstance) (hw : I.FitsWidt
         Data.havoc_regs_of_preserves (hwin_pres r hr) (q.set regJ (i + (d + 1))) v₃ q.mem
       obtain ⟨hlo_eq, hhi_eq⟩ := hW_congr d (memTable I q.mem) T₀ i hq_mem.2.1 hdb.2 (by omega)
       obtain ⟨h₁, h₂, h₃, h₄⟩ := hW d T₀ i hdb.2 (by omega)
-      apply WP.seq
       wram_call (exec_scanInitCode I hwAddr hwVal hi_lt h₁ (h₂.trans h₃) h₄ _ (by regs_frame) ..)
         framed [hfr_win, hi_r, hloW, hhiW, hlo_eq, hhi_eq, hq_mem.2.1]
         with v₄ m₄ ⟨rfl, hk4, hklim4, hbest4⟩
-      apply WP.seq
       wram_call (exec_scanLoop I hwAddr hwVal hi_lt h₁ (h₂.trans h₃) h₄ _ (by regs_frame) ..)
         framed [hfr_win, hi_r, hk4, hklim4, hbest4, hq_mem.2.1] with v₅ m₅ ⟨rfl, hbest5⟩
       have hcell_eq := cell_eq_opt hq_mem.2.1 (by omega) (hlo_eq.symm ▸ h₁) (hlo_eq.symm ▸ h₂)

@@ -104,10 +104,9 @@ theorem boundedSurfaceInputSymbol_inSpace {α ρ : Type} {encA : α ↪ List Boo
     (hs : ComputableInSpace s (encProd encR encA) encNat budget) (hRadius : s ≼ budget) :
     ComputableInSpace (fun p => boundedSurfaceInputSymbol mStack mState k (s p) (index p)
       (encA p.2)) (encProd encR encA) (encSilentOption encBool) budget := by
-  have hpos := encBoundedSurfaceDigits_inputPos_budget
-    (boundedSurfaceDigits_inSpace mStack mState k hi hs hRadius)
-  have hRead := budget_inputBit (budget_natPred hpos) hContext
-  exact budget_iteProp (budget_natIsZero hpos) (budget_const none) hRead
+  have := boundedSurfaceDigits_inSpace mStack mState k hi hs hRadius
+  have := budget_inputBit (budget_natPred (encBoundedSurfaceDigits_inputPos_budget this)) hContext
+  space [boundedSurfaceInputSymbol, Turing.inputAt]
 
 /-- Recognize an accepting empty-stack surface from its binary ID within the decoder's budget. -/
 theorem boundedSurfaceDigits_acceptsEmpty_inSpace {α : Type} {enc : α ↪ List Bool}

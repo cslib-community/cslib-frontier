@@ -18,7 +18,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.BitsGetElem
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.Recompute
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Split
@@ -782,15 +781,11 @@ private theorem walkPath_inSpace :
       (fun p : List EvalFrame × EvalInput => (p.1.reverse, (p.2.2.2.outputs 0).toNat))
       encCtx encW
       fun p => (encList encEvalFrame p.1).length + Nat.log2 (encEvalInput p.2).length := by
-    have hpath : ComputableInSpace (fun p : List EvalFrame × EvalInput => p.1)
-        encCtx (encList encEvalFrame)
-        fun p => (encList encEvalFrame p.1).length + Nat.log2 (encEvalInput p.2).length :=
-      budget_registers (.refl _)
-    have hout : ComputableInSpace (fun p : List EvalFrame × EvalInput => (p.2.2.2.outputs 0).toNat)
-        encCtx encNat
-        fun p => (encList encEvalFrame p.1).length + Nat.log2 (encEvalInput p.2).length :=
-      budget_ofInput outWire_inSpace (.refl _) (.of_le fun _ => Nat.le_add_left _ _)
-    exact budget_prod (budget_comp_linear (listReverse encEvalFrame) hpath) hout
+    have := budget_registers (encR := encList encEvalFrame) (encA := encEvalInput) (.refl _)
+    have := budget_ofInput (encR := encList encEvalFrame) outWire_inSpace (.refl _)
+      (.of_le fun _ => Nat.le_add_left _ _)
+    have := listReverse encEvalFrame
+    space
   let Inv (p : List EvalFrame × EvalInput) (m : ℕ) (r : List EvalFrame × ℕ) : Prop :=
     m = r.1.length ∧
       (encList encEvalFrame r.1).length ≤ (encList encEvalFrame p.1).length ∧
@@ -1366,20 +1361,19 @@ theorem computableInSpace_evalCircuit_depth :
     rw [one_mul]
     have hle : p.1.length ≤ (encEvalInput p).length := by enc_len [encEvalInput]
     exact length_encNat_le_log2 hle
-  have hn : ComputableInSpace (fun p : EvalInput => p.2.1) encEvalInput encNat B :=
-    inputCount_inSpace.mono_le fun _ => Nat.le_add_left _ _
-  have heq := budget_natEq hxlen hn
-  refine ((budget_ite heq evalCircuitLoop_inSpace (budget_const false)).of_enc_eq
-      fun p => ?_).mono_le fun ⟨x, ⟨n, c⟩⟩ => le_rfl
-  rcases p with ⟨xs, ⟨n, c⟩⟩
+  have := inputCount_inSpace.mono_le (S₁ := B) fun _ => Nat.le_add_left _ _
+  have := evalCircuitLoop_inSpace
+  refine ((by space : ComputableInSpace (fun p : EvalInput =>
+    if p.1.length = p.2.1 then p.2.2.eval interpretation (evalInputOf p) 0 else false)
+    encEvalInput encBool B).of_enc_eq fun ⟨xs, ⟨n, c⟩⟩ => ?_).mono_le fun _ => le_rfl
   unfold evalCircuitOnBits evalInputOf
   by_cases h : xs.length = n
-  · simp only [h, decide_true, ↓reduceIte, ↓reduceDIte]
+  · simp only [h, ↓reduceIte, ↓reduceDIte]
     have harg : (fun i : Fin n => xs[i.val]'(by omega)) =
         (fun i : Fin n => xs.getD i.val false) := by
       funext i
       rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega), Option.getD_some]
     simp only [harg]
-  · simp only [h, decide_false, Bool.false_eq_true, ↓reduceIte, ↓reduceDIte]
+  · simp only [h, ↓reduceIte, ↓reduceDIte]
 
 end Cslib.Circuits.Boolean

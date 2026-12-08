@@ -384,10 +384,8 @@ private theorem scatterCode_spec (I : KasaiInput) {w : ℕ}
     KasaiMem I (rankArray n (I.sa.take r)).toList (List.replicate n 0) s.mem
   refine WP.exists_execWithin ?_
   wram_exec * [scatterCode]
-  refine WP.loop_count (N := m) (T := 6) P (by decide) (by wram_simp *; rfl)
-    (by wram_simp; exact Nat.zero_le _) (by wram_simp [P, Data.set_mem]; exact hmem₁) ?_ ?_
+  wram_loop_count P limit m cost 6 [hrx₁.sl_eq]
   · intro r hr v m' hidx hmem'
-    wram_simp [P, Data.havoc_mem] at hidx hmem'
     have hs_sar : m' (3 + I.text.length + r) = I.sa[r] := hmem'.sa_holds.get r hr
     have htake : rankArray n (I.sa.take (r + 1)) = (rankArray n (I.sa.take r)).set! I.sa[r] r := by
       rw [List.take_add_one, List.getElem?_eq_getElem hr, Option.toList_some,
@@ -404,7 +402,6 @@ private theorem scatterCode_spec (I : KasaiInput) {w : ℕ}
         holdsList_set!_ge hmem'.rk_holds (by simpa only [size_rankArray] using hc) r,
         hmem'.lcp_holds⟩
   · intro v m' _ hmem'
-    wram_simp [P, Data.havoc_mem] at hmem' ⊢
     rw [List.take_length] at hmem'
     exact ⟨by omega, by struct_frame hrx₁, hmem'⟩
 
@@ -504,10 +501,9 @@ private theorem kasaiPotential_step {n i h k t : ℕ} (hi : i < n) (hk : 0 < k �
 
 private theorem kasaiBody_spec (I : KasaiInput) {w : ℕ}
     (hw : Fits w (3 * I.text.length + I.sa.length + 4))
-    (x : Data 20) (hx : KasaiLoopInv I x) (hc : (Cond.lt regi textLen).Holds x) :
+    (x : Data 20) (hx : KasaiLoopInv I x) (hi : x.regs regi < I.text.length) :
     ∃ y T, ExecWithin w kasaiBody x y T ∧ KasaiLoopInv I y ∧
       T + 2 + kasaiPotential I y ≤ kasaiPotential I x := by
-  have hi : x.regs regi < I.text.length := by simpa only [Cond.holds_lt, hx.regs.tl_eq] using hc
   let n := I.text.length
   let m := I.sa.length
   set i := x.regs regi
@@ -592,18 +588,17 @@ theorem kasaiCode_exec (I : KasaiInput) {w : ℕ}
   refine WP.seq ?_
   wram_call (scatterCode_spec I hw x₁ hrx₁ hmem₁) with x₂ ⟨hrx₂, hmem₂⟩
   wram_exec * [kasaiMainCode]
-  refine WP.loop_potential (KasaiLoopInv I) (kasaiPotential I) ?_ ?_ ?_
+  wram_loop_potential (KasaiLoopInv I) potential (kasaiPotential I) [hrx₂.tl_eq, hrx₂.out_eq]
   · exact ⟨by struct_frame hrx₂, by wram_simp; exact Nat.zero_le _,
       by wram_simp; exact Nat.zero_le _,
       ⟨Array.replicate I.text.length 0, Array.size_replicate,
         by simpa only [Array.toList_replicate, Data.set_mem] using hmem₂, by wram_simp; rfl⟩⟩
   · intro v m hinv hc
-    obtain ⟨z, t, hz, hz_inv, hpot⟩ := kasaiBody_spec I hw _ hinv hc
+    obtain ⟨z, t, hz, hz_inv, hpot⟩ := kasaiBody_spec I hw _ hinv (by wram_simp [hc])
     exact WP.of_execWithin hz ⟨hz_inv, hpot⟩
   · intro v m hy_inv hnc
-    simp only [Cond.holds_lt, hy_inv.regs.tl_eq, not_lt] at hnc
     have hy_i : (Data.havoc kasaiBody ((x₂.set regi 0).set regh 0) v m).regs regi = I.text.length :=
-      le_antisymm hy_inv.i_le hnc
+      le_antisymm hy_inv.i_le (by wram_simp; omega)
     have hpot₀ : kasaiPotential I ((x₂.set regi 0).set regh 0) = 47 * I.text.length := by
       unfold kasaiPotential; wram_simp; simp
     obtain ⟨lcp_fin, _, hmem_fin, hlcp_fin_eq⟩ := hy_inv.lcp_witness
@@ -616,7 +611,6 @@ theorem kasaiCode_exec (I : KasaiInput) {w : ℕ}
       rw [outputList_eq_iff, length_kasai]
       exact ⟨by simpa [Data.havoc_mem] using hmem_fin.out_hdr,
         by simpa only [hlcp_addr, Data.havoc_mem] using hlcp_fin_holds⟩
-    wram_simp [Data.havoc_mem, hy_inv.regs.out_eq]
     exact ⟨by rw [hpot₀]; omega, hout_list,
       by rw [length_kasai]; fits,
       by simpa [Data.havoc_mem] using hmem_fin.txt_holds,
@@ -923,7 +917,6 @@ private theorem twoBisections_spec (I : SearchInput) {w : ℕ}
       simp only [hres, probeAtMost, hget]
       cases cmpSuffix I.text.toArray I.pat I.sa[s.regs midReg] <;> decide
     · unfold probeBelowCode
-      refine WP.seq ?_
       wram_call (cmpSuffixCode_spec I hw s hs hm) framed with v m ⟨hres, hmem⟩
       have hfit_sub : Fits w (v resReg - 1) := by
         rw [hres]
@@ -1018,13 +1011,10 @@ theorem occurrencesCode_exec (I : SearchInput) {w : ℕ}
       (∀ a < out₀, s.mem a = x₂.mem a) ∧
       s.mem out₀ = hi - lo ∧
       Block.HoldsList (out₀ + 1) (occ.take k) s.mem
-    refine WP.loop_count (N := hi - lo) (T := 7) P (by decide) (by wram_simp; rfl)
-      (by wram_simp; exact Nat.zero_le _)
-      (by wram_simp [P, Data.set_mem, Data.write_mem]
-          exact ⟨fun a ha => by update_simp,
-            Function.update_self _ _ _, Block.holdsList_nil _ _⟩) ?_ ?_
+    wram_loop_count P limit (hi - lo) cost 7 [hrx₂.out_eq]
+    · wram_simp [Data.write_mem]
+      exact ⟨fun a ha => by update_simp, rfl, Block.holdsList_nil _ _⟩
     · intro k hk v m' hidx ⟨hlow, hout_hdr, hout_holds⟩
-      wram_simp at hidx hlow hout_hdr hout_holds
       have hread_sa :
           m' (4 + I.text.length + ((search I.text I.sa I.pat).1 + k)) = I.sa[lo + k]'(by omega) :=
         (hlow _ (by omega)).trans (hrx₂.sa_holds.get (lo + k) (by omega))
@@ -1042,7 +1032,6 @@ theorem occurrencesCode_exec (I : SearchInput) {w : ℕ}
         rw [List.length_take_of_le (by omega)]]
       exact hout_holds.append_one _
     · intro v m' _ ⟨hlow, hout_hdr, hout_holds⟩
-      wram_simp [Data.havoc_mem, hrx₂.out_eq] at hlow hout_hdr hout_holds ⊢
       rw [← hocc_len, List.take_length] at hout_holds
       exact ⟨by rw [hocc_len]; omega,
         outputList_eq_iff.mpr ⟨hout_hdr.trans hocc_len.symm, hout_holds⟩,

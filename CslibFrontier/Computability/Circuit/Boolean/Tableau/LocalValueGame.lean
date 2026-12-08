@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.Tableau.ValueGame
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.AlternatingQueryMachine
 import Mathlib.Data.Nat.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BitList
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
@@ -323,13 +322,6 @@ theorem LocalClaim.next_inSpace (b : Bool) :
     ComputableInSpace (fun lc : LocalClaim => lc.next tm b) encLocalClaim encLocalClaim
       fun lc => (encLocalClaim lc).length := by
   have := listReverse encNat
-  have : ComputableInSpace (fun lc : LocalClaim =>
-      if (lc.gate tm).1 = .not then !lc.value else lc.value)
-      encLocalClaim encBool fun lc => (encLocalClaim lc).length := by
-    exact budget_finite (encB := encProd encOp encBool)
-      (fun p : Op × Bool => if p.1 = .not then !p.2 else p.2)
-      (by space : ComputableInSpace (fun lc : LocalClaim => ((lc.gate tm).1, lc.value))
-        encLocalClaim (encProd encOp encBool) fun lc => (encLocalClaim lc).length)
   cases b <;> (dsimp only [LocalClaim.next]; space)
 
 /-- The local position of a local claim, given the read input bit, is computed within linear
@@ -337,25 +329,16 @@ space in the encoded local claim and read. -/
 theorem localPosition_inSpace :
     ComputableInSpace (localPosition tm) (encProd encLocalClaim (encSilentOption encBool)) encBits
       fun p => (encProd encLocalClaim (encSilentOption encBool) p).length := by
-  have hlc := fst encLocalClaim (encSilentOption encBool)
-  have hop := fst' (gate_budget (tm := tm) hlc)
-  have hw := encLocalClaim_wire_budget hlc
-  have hn := encLocalClaim_length_budget hlc
-  have hv := encLocalClaim_value_budget hlc
-  have hbit := budget_optionGetD false (snd encLocalClaim (encSilentOption encBool))
-  have hq := budget_prod (budget_natLt hw hn) (budget_prod hbit (budget_prod hop hv))
-  have hsome := budget_finite (encC := encBool) (fun q => (outcomeOf q).isSome) hq
-  have hres := budget_finite (encC := encBits)
-    (fun q => if (outcomeOf q).getD false then [true] else []) hq
-  have hplayer := budget_finite (encC := encList encBool)
-    (fun q : Op × Bool => [playerOf q, false, false]) (budget_prod hop hv)
   have hid := budget_comp_linear ((of_inO ComputableInDegree.id'.inO_one).of_enc_eq
-    (g := fun lc : LocalClaim => encLocalClaim lc) (encC := encBits) fun _ => rfl) hlc
-  have hcons := ((budget_comp_linear listToBits hplayer).append hid
+    (g := fun lc : LocalClaim => encLocalClaim lc) (encC := encBits) fun _ => rfl)
+    (fst encLocalClaim (encSilentOption encBool))
+  have := ((budget_comp_linear listToBits
+      (f := fun p : LocalClaim × Option Bool =>
+        [playerOf ((p.1.gate tm).1, p.1.value), false, false]) (by space)).append hid
     (g := fun p : LocalClaim × Option Bool =>
       playerOf ((p.1.gate tm).1, p.1.value) :: false :: false :: encLocalClaim p.1)
     (encD := encBits) fun p => by simp).weaken (.add (.refl _) (.refl _))
-  exact (budget_ite hsome hres hcons).of_enc_eq fun ⟨_, _⟩ => by simp only [localPosition]
+  space [localPosition]
 
 end Round
 

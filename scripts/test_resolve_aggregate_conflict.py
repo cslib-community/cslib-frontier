@@ -194,8 +194,26 @@ class DriverTests(unittest.TestCase):
                 patch("sys.stderr", new_callable=io.StringIO) as stderr:
             status = rac.main(list(map(str, paths)))
         self.assertEqual(status, 1)
-        self.assertIn("unexpected; leaving a text merge as a conflict", stderr.getvalue())
+        self.assertIn("unexpected; falling back to a text merge", stderr.getvalue())
         self.assertIn("<<<<<<< ours", paths[1].read_text(encoding="utf-8"))
+
+    def test_driver_refusal_with_clean_text_merge_returns_zero(self) -> None:
+        # `ours` changes only the header while `theirs` appends a distant import: `merge_aggregate`
+        # refuses on differing headers, and `git merge-file` resolves cleanly (rc=0, no markers).
+        base = aggregate("A", "B", "C", "D", "E", "F")
+        ours = aggregate("A", "B", "C", "D", "E", "F", preamble="module -- updated header\n\n")
+        theirs = aggregate("A", "B", "C", "D", "E", "F", "G")
+        paths = [self.root / name for name in ("base_clean", "ours_clean", "theirs_clean")]
+        for path, text in zip(paths, (base, ours, theirs)):
+            path.write_text(text, encoding="utf-8")
+        with patch("sys.stderr", new_callable=io.StringIO) as stderr:
+            status = rac.main(list(map(str, paths)))
+        self.assertEqual(status, 0)
+        self.assertIn("falling back to a text merge", stderr.getvalue())
+        merged_text = paths[1].read_text(encoding="utf-8")
+        self.assertNotIn("<<<<<<<", merged_text)
+        self.assertIn("module -- updated header", merged_text)
+        self.assertIn("public import CslibFrontier.G", merged_text)
 
     def test_unconfigured_git_uses_a_text_merge(self) -> None:
         merged = self.merge(aggregate("A", "B", "C", "E"), aggregate("A", "Bb", "C", "E"))

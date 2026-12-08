@@ -1122,8 +1122,14 @@ theorem coinInSourcesWithSymbols_ofFn_budget (machine : MultiTapePTM k Bool Stat
         (length_collectInSources_le machine (B a) (n a) (v a) recs _)).symm
     · rfl
 
+private theorem optionMatch_eq_ite {β : Type} (o : Option ℕ) (b : β) (f : ℕ → β) :
+    (match o with | none => b | some v => f v) = if o.isSome then f (o.getD 0) else b := by
+  cases o <;> rfl
+
+attribute [local fun_prop] polyClock_budget clockedVertexBound_budget
+
 private theorem clockedOutTarget_budget (machine : MultiTapePTM k Bool State)
-    (D d : ℕ) {n a p : α → ℕ} {symOut : α → Option Bool}
+    (D : ℕ) {n a p : α → ℕ} {symOut : α → Option Bool}
     (hn : ComputableInSpace n enc encNat S)
     (ha : ComputableInSpace a enc encNat S)
     (hp : ComputableInSpace p enc encNat S)
@@ -1133,21 +1139,15 @@ private theorem clockedOutTarget_budget (machine : MultiTapePTM k Bool State)
     let u x := a x % N x
     ComputableInSpace B enc encNat S ∧
     ComputableInSpace N enc encNat S ∧
-    ComputableInSpace
-      (fun x => decide (a x < clockedVertexBound (k := k) D d (n x)) &&
-        (decide (p x < 2) && decide (a x / N x < polyClock d (n x)))) enc encBool S ∧
     ComputableInSpace u enc encNat S ∧
     ComputableInSpace
       (fun x => (coinOutTargetsWithSymbol machine (B x) (n x) (u x) (symOut x))[p x]?)
       enc (encSilentOption encNat) S := by
   have hB := radix_budget D hn
   have hN := vertexBound_budget (k := k) hB
-  have := polyClock_budget d hn
-  have := clockedVertexBound_budget (k := k) D d hn
   have hu := budget_natMod ha hN
   have houtList := coinOutTargetsWithSymbol_budget machine hB hn hu hsym
-  have hvOpt := getElem?_budget 2 (fun _ => length_coinOutTargetsWithSymbol_le ..) houtList hp
-  exact ⟨hB, hN, by space, hu, hvOpt⟩
+  exact ⟨hB, hN, hu, getElem?_budget 2 (fun _ => length_coinOutTargetsWithSymbol_le ..) houtList hp⟩
 
 /-- Space budget for `clockedOutCountWithSymbol`. -/
 theorem clockedOutCountWithSymbol_budget (machine : MultiTapePTM k Bool State)
@@ -1159,13 +1159,10 @@ theorem clockedOutCountWithSymbol_budget (machine : MultiTapePTM k Bool State)
     ComputableInSpace
       (fun x => clockedOutCountWithSymbol machine D d (n x) (a x) (p x) (symOut x))
       enc encNat S := by
-  obtain ⟨hB, -, hcond, hu, hvOpt⟩ := clockedOutTarget_budget machine D d hn ha hp hsym
-  have hcnt := coinCountWithSymbol_budget machine hB hn hu (budget_optionGetD 0 hvOpt) hsym
-  refine (budget_ite hcond (budget_ite (budget_optionIsSome hvOpt) hcnt (budget_const 0))
-    (budget_const 0)).of_enc_eq fun x => ?_
-  clear * -
-  simp only [clockedOutCountWithSymbol, Bool.and_eq_true, decide_eq_true_eq]
-  split_ifs <;> (try split) <;> simp_all
+  obtain ⟨hB, hN, hu, hvOpt⟩ := clockedOutTarget_budget machine D hn ha hp hsym
+  have := coinCountWithSymbol_budget machine hB hn hu (budget_optionGetD 0 hvOpt) hsym
+  simp only [clockedOutCountWithSymbol, optionMatch_eq_ite]
+  space
 
 /-- Space budget for `clockedOutPortWithSymbols`. -/
 theorem clockedOutPortWithSymbols_budget (machine : MultiTapePTM k Bool State)
@@ -1180,19 +1177,13 @@ theorem clockedOutPortWithSymbols_budget (machine : MultiTapePTM k Bool State)
       (fun x => clockedOutPortWithSymbols machine D d (n x) (a x) (p x) (symOut x)
         (List.ofFn fun i => inSymAt i x))
       enc (encSilentOption (encProd encNat encNat)) S := by
-  obtain ⟨hB, hN, hcond, hu, hvOpt⟩ := clockedOutTarget_budget machine D d hn ha hp hsymOut
-  have hvVal := budget_optionGetD 0 hvOpt
-  have hinList := coinInSourcesWithSymbols_ofFn_budget machine inSymAt hB hn hvVal hinSym
-  have hqIdx := idxOf_budget (inPortBound machine) (fun _ => length_coinInSourcesWithSymbols_le ..)
+  obtain ⟨hB, hN, hu, hvOpt⟩ := clockedOutTarget_budget machine D hn ha hp hsymOut
+  have hinList :=
+    coinInSourcesWithSymbols_ofFn_budget machine inSymAt hB hn (budget_optionGetD 0 hvOpt) hinSym
+  have := idxOf_budget (inPortBound machine) (fun _ => length_coinInSourcesWithSymbols_le ..)
     hinList hu
-  have hbVal := budget_natAdd (budget_natMul (budget_natSucc (budget_natDiv ha hN)) hN) hvVal
-  refine (budget_ite hcond (budget_ite (budget_optionIsSome hvOpt)
-    (budget_optionSome (budget_prod hbVal hqIdx)) (budget_const none))
-    (budget_const none)).of_enc_eq fun x => ?_
-  clear * -
-  simp only [clockedOutPortWithSymbols, clockedOutPortWithSources, Bool.and_eq_true,
-    decide_eq_true_eq]
-  split_ifs <;> (try split) <;> simp_all
+  simp only [clockedOutPortWithSymbols, clockedOutPortWithSources, optionMatch_eq_ite]
+  space
 
 /-- Space budget for `clockedInPortWithSymbols`. -/
 theorem clockedInPortWithSymbols_budget (machine : MultiTapePTM k Bool State)
@@ -1210,25 +1201,15 @@ theorem clockedInPortWithSymbols_budget (machine : MultiTapePTM k Bool State)
       enc (encSilentOption (encProd encNat encNat)) S := by
   have hB := radix_budget D hn
   have hN := vertexBound_budget (k := k) hB
-  have hM := clockedVertexBound_budget (k := k) D d hn
-  have hcond := budget_boolAnd (budget_natLt hb hM)
-    (budget_boolAnd (budget_natLt hq (budget_const (inPortBound machine)))
-      (budget_natLt (budget_const 0) (budget_natDiv hb hN)))
   have hv := budget_natMod hb hN
   have hinList := coinInSourcesWithSymbols_ofFn_budget machine inSymAt hB hn hv hinSym
   have huOpt := getElem?_budget (inPortBound machine)
     (fun _ => length_coinInSourcesWithSymbols_le ..) hinList hq
-  have huVal := budget_optionGetD 0 huOpt
-  have houtList := coinOutTargetsWithSymbol_budget machine hB hn huVal hsymPred
-  have hpIdx := idxOf_budget 2 (fun _ => length_coinOutTargetsWithSymbol_le ..) houtList hv
-  have haVal := budget_natAdd (budget_natMul (budget_natPred (budget_natDiv hb hN)) hN) huVal
-  refine (budget_ite hcond (budget_ite (budget_optionIsSome huOpt)
-    (budget_optionSome (budget_prod haVal hpIdx)) (budget_const none))
-    (budget_const none)).of_enc_eq fun x => ?_
-  clear * -
-  simp only [clockedInPortWithSymbols, clockedInPortWithSources, Bool.and_eq_true,
-    decide_eq_true_eq]
-  split_ifs <;> (try split) <;> simp_all
+  have houtList :=
+    coinOutTargetsWithSymbol_budget machine hB hn (budget_optionGetD 0 huOpt) hsymPred
+  have := idxOf_budget 2 (fun _ => length_coinOutTargetsWithSymbol_le ..) houtList hv
+  simp only [clockedInPortWithSymbols, clockedInPortWithSources, optionMatch_eq_ite]
+  space
 
 end PortBudgets
 
