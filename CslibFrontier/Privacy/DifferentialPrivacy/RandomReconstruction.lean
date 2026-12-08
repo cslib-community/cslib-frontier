@@ -281,8 +281,7 @@ private theorem toOuterMeasure_patternBad_le [DecidableEq ι] [DecidableEq κ] (
     simp only [Set.mem_ofPred_eq, PatternBad, score, sum_boole]
     constructor <;> intro h' <;> linarith
   rw [hset]
-  rw [ENNReal.le_ofReal_iff_toReal_le (Probability.PMF.toOuterMeasure_ne_top _ _)
-    (Real.exp_pos _).le]
+  ennreal_to_real
   refine h.trans (le_of_eq ?_)
   congr 1
   ring

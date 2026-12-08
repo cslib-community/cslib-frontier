@@ -874,13 +874,9 @@ theorem pathrankDist_self {V : Type*} (G : TrustGraph V) (s : V) : pathrankDist 
 theorem pathrankRep_self {V : Type*} (G : TrustGraph V) (s : V) : pathrankRep G s s = 1 := by
   simp [pathrankRep]
 
-private theorem inv_one_add_strictAnti : StrictAnti fun d : ℝ≥0∞ => ((1 + d)⁻¹).toReal := by
-  intro d₁ d₂ hlt
-  by_cases hd2 : d₂ = ⊤
-  · subst hd2
-    simp only [add_top, ENNReal.inv_top, ENNReal.toReal_zero]
-    exact ENNReal.toReal_pos (ENNReal.inv_ne_zero.mpr (by finiteness)) (by finiteness)
-  · ennreal_to_real using ENNReal.inv_lt_inv.mpr (ENNReal.add_lt_add_left ENNReal.one_ne_top hlt)
+private theorem inv_one_add_strictAnti : StrictAnti fun d : ℝ≥0∞ => ((1 + d)⁻¹).toReal :=
+  fun _ _ hlt => by
+    ennreal_to_real using ENNReal.inv_lt_inv.mpr (ENNReal.add_lt_add_left ENNReal.one_ne_top hlt)
 
 theorem pathrankRep_lt_iff {V W : Type*} (G₁ : TrustGraph V) (G₂ : TrustGraph W)
     (s₁ v₁ : V) (s₂ v₂ : W) :
