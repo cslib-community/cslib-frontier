@@ -9,21 +9,24 @@ module
 
 public import Cslib.Foundations.Data.Nat.PolynomialBound
 public import CslibFrontier.Init
-public import CslibFrontier.Logics.Propositional.Frege.BoundedDepthPHP
+public import CslibFrontier.Logics.Propositional.Frege.TreeKEval
 public import CslibFrontier.Logics.Propositional.LineProof
+public import CslibFrontier.Logics.Propositional.Pigeonhole
 public import CslibFrontier.Logics.Propositional.Resolution.Proof
+import CslibFrontier.Logics.Propositional.Frege.BoundedDepthPHP
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
-# One-sided Tait-style `TC⁰`-Frege: soundness, completeness, and separation from `AC⁰`-Frege
+# One-sided Tait-style `TC⁰`-Frege: soundness, completeness, and stretched-exponential separation
+from `AC⁰`-Frege
 
 This module defines a one-sided Tait-style bounded-depth threshold Frege proof system
 (`Cslib.Logic.PL.TCFormula` / `Cslib.Logic.PL.TC0Frege`) over unbounded-fan-in De Morgan formulas
 with **ordered** input lists, **pushed-down negation**, and exact counting threshold gates
 `Th_k(f₁, …, fₘ)` (`Cslib.Logic.PL.TCFormula.atLeast`), together with an explicit depth-`3`,
 polynomial-size refutation of the pigeonhole principle `PHP^{n+1}_n` and an unconditional
-exponential separation from bounded-depth `AC⁰`-Frege (`PHP.DMFrege`).
+stretched-exponential separation from bounded-depth `AC⁰`-Frege (`PHP.DMFrege`).
 
 ## Model, resource conventions, and source attribution
 
@@ -43,19 +46,22 @@ exponential separation from bounded-depth `AC⁰`-Frege (`PHP.DMFrege`).
   calculus extending `PHP.DMFrege.IsProof` (`excludedMiddle`, `weaken`, `orMerge`, `orUnmerge`,
   `andIntro`, `cut`) with six one-sided recursive threshold axiom schemata (`atLeastZero`,
   `atLeastNil`, `atLeastConsIntroRight`, `atLeastConsIntroLeft`, `atLeastConsElimHead`,
-  `atLeastConsElimTail`). Wired onto `Cslib.Logic.PL.LineProof` via
-  `TC0Frege.isProof_iff_lineProof`, which supplies soundness (`TC0Frege.IsProof.eval`), linear-line
-  depth-`1` simulation of Resolution (`CNF.IsProof.tc0frege`), and depth-`1` completeness on
-  unsatisfiable CNFs (`CNF.exists_tc0frege_refutation_iff_not_satisfiable`).
+  `atLeastConsElimTail`). `TC0Frege.IsProof` is defined directly as
+  `Cslib.Logic.PL.LineProof (TC0Frege.rules V) {f | f ∈ Γ} L`, which supplies soundness
+  (`TC0Frege.IsProof.eval`), linear-line depth-`1` simulation of Resolution via
+  `CNF.IsProof.dmFrege` (`CNF.IsProof.tc0frege`), and depth-`1` completeness on unsatisfiable CNFs
+  (`CNF.exists_tc0frege_refutation_iff_not_satisfiable`).
 * **Source attribution:** The threshold-Frege calculus, its recursive threshold axiomatization, and
   the existence of polynomial-size constant-depth PHP refutations are inspired by
-  [Bonet, Pitassi, and Raz][BonetPitassiRaz2000] (§2, Definitions 2.1–2.2, pp. 1944–1945; Claim
-  7.41, p. 1964). Bonet–Pitassi–Raz §2 defines a two-sided calculus with unordered multiset gate
-  inputs, separate negation and parity (`Mod_q`) connectives, and left/right threshold inference
-  rules, and Claim 7.41 does not supply this explicit construction or its depth/size constants.
+  [Bonet, Pitassi, and Raz][BonetPitassiRaz2000] (§2, Definitions 2.1–2.2, pp. 1944–1945; proof of
+  Claim 7.41, final paragraph, p. 1964). Bonet–Pitassi–Raz §2 defines a two-sided calculus with
+  unordered multiset gate inputs, separate negation and binary parity (`⊕_0`, `⊕_1`) connectives,
+  and left/right threshold inference rules; on p. 1964, Claim 7.41 proves modular-residue
+  cancellation and the final paragraph of its proof invokes efficient `TC⁰`-Frege PHP proofs as
+  background without supplying this explicit construction or its depth/size constants.
   The explicit depth-`3`, `2000 * (n + 2)^5` tree-node-count refutation
   (`TC0Frege.pigeonhole_refutableInDepthAndSize`) and the combined separation theorems
-  (`TC0Frege.exponential_separation_from_DMFrege`,
+  (`TC0Frege.stretchedExponential_separation_from_DMFrege`,
   `TC0Frege.not_exists_polynomiallyBounded_dmFrege_simulates_pigeonhole`) are library-original
   results for the stated one-sided Tait-style `TC0Frege` calculus, directly depending on the
   existing Lean `PHP.DMFrege` lower bound in
@@ -70,26 +76,25 @@ exponential separation from bounded-depth `AC⁰`-Frege (`PHP.DMFrege`).
 
 * `Cslib.Logic.PL.TCFormula`: threshold De Morgan formulas with `eval`, `neg`, `subSize`, `depth`,
   `ofDM`, `ofClause`.
-* `Cslib.Logic.PL.TC0Frege.IsProof`, `Cslib.Logic.PL.TC0Frege.IsRule`,
-  `Cslib.Logic.PL.TC0Frege.rules`, `Cslib.Logic.PL.TC0Frege.proofSize`,
+* `Cslib.Logic.PL.TC0Frege.IsRule`, `Cslib.Logic.PL.TC0Frege.rules`,
+  `Cslib.Logic.PL.TC0Frege.IsProof`, `Cslib.Logic.PL.TC0Frege.proofSize`,
   `Cslib.Logic.PL.TC0Frege.RefutableInDepthAndSize`.
 * `Cslib.Logic.PL.TC0Frege.phpHypotheses`, `Cslib.Logic.PL.TC0Frege.phpSizeBound`.
 
 ## Main results
 
-* `Cslib.Logic.PL.TC0Frege.isProof_iff_lineProof`: `TC0Frege` proofs as `LineProof` derivations.
-* `Cslib.Logic.PL.TC0Frege.IsProof.eval`, `Cslib.Logic.PL.CNF.not_satisfiable_of_tc0frege`,
-  `Cslib.Logic.PL.CNF.IsProof.tc0frege`,
+* `Cslib.Logic.PL.TC0Frege.rules_sound`, `Cslib.Logic.PL.TC0Frege.IsProof.eval`,
+  `Cslib.Logic.PL.CNF.not_satisfiable_of_tc0frege`, `Cslib.Logic.PL.CNF.IsProof.tc0frege`,
   `Cslib.Logic.PL.CNF.exists_tc0frege_refutation_iff_not_satisfiable`: soundness, depth-`1`
   linear-line simulation of Resolution, and depth-`1` completeness on CNFs.
 * `Cslib.Logic.PL.PHP.DMFrege.IsProof.toTC0Frege`: exact embedding of `AC⁰`-Frege into
   `TC⁰`-Frege preserving depth and total tree-node size.
 * `Cslib.Logic.PL.TC0Frege.pigeonhole_refutableInDepthAndSize`: explicit depth-`3`,
   `2000 * (n + 2)^5` tree-node-count `TC0Frege` refutation of `PHP^{n+1}_n`.
-* `Cslib.Logic.PL.TC0Frege.exponential_separation_from_DMFrege`,
+* `Cslib.Logic.PL.TC0Frege.stretchedExponential_separation_from_DMFrege`,
   `Cslib.Logic.PL.TC0Frege.not_exists_polynomiallyBounded_dmFrege_simulates_pigeonhole`:
-  unconditional exponential separation of depth-`3` `TC0Frege` over bounded-depth `PHP.DMFrege`
-  on `PHP^{n+1}_n` under tree-node-count size.
+  unconditional stretched-exponential separation of depth-`3` `TC0Frege` over bounded-depth
+  `PHP.DMFrege` on `PHP^{n+1}_n` under tree-node-count size.
 
 ## References
 
@@ -461,75 +466,17 @@ theorem subSize_ofClause (c : Clause V) : (ofClause c).subSize = 1 + c.length :=
 
 end TCFormula
 
-/-! ### 2. One-sided Tait-style `TC⁰`-Frege (`TC0Frege`) and `LineProof` bridge -/
+/-! ### 2. One-sided Tait-style `TC⁰`-Frege (`TC0Frege`) via `LineProof` -/
 
 namespace TC0Frege
 
 variable {V : Type*}
 
-/-- One-sided Tait-style **threshold Frege (`TC⁰`-Frege)** proof system, listed from the last line
-to the first. Extends `PHP.DMFrege.IsProof` with six one-sided recursive defining axiom schemata
-for `TCFormula.atLeast`, inspired by the recursive threshold axiomatization in
-[Bonet, Pitassi, and Raz][BonetPitassiRaz2000] (§2, Definitions 2.1–2.2; see the module docstring
-for the differences from their two-sided unordered-multiset calculus with separate negation and
-parity). -/
-inductive IsProof (Γ : List (TCFormula V)) : List (TCFormula V) → Prop
-  /-- The empty proof. -/
-  | nil : IsProof Γ []
-  /-- A hypothesis from `Γ`. -/
-  | hyp {L : List (TCFormula V)} {f : TCFormula V} : IsProof Γ L → f ∈ Γ → IsProof Γ (f :: L)
-  /-- Excluded middle axiom `f ∨ ¬f`. -/
-  | excludedMiddle {L : List (TCFormula V)} (f : TCFormula V) :
-      IsProof Γ L → IsProof Γ (.or [f, f.neg] :: L)
-  /-- Arbitrary-arity weakening, permutation, and contraction of a disjunction. -/
-  | weaken {L : List (TCFormula V)} {fs gs : List (TCFormula V)} :
-      IsProof Γ L → .or fs ∈ L → (∀ x ∈ fs, x ∈ gs) → IsProof Γ (.or gs :: L)
-  /-- Merging a nested disjunction `fs₁ ∨ (⋁ fs₂) ∨ fs₃ ⊢ fs₁ ∨ fs₂ ∨ fs₃`. -/
-  | orMerge {L : List (TCFormula V)} {fs₁ fs₂ fs₃ : List (TCFormula V)} :
-      IsProof Γ L → .or (fs₁ ++ [.or fs₂] ++ fs₃) ∈ L →
-      IsProof Γ (.or (fs₁ ++ fs₂ ++ fs₃) :: L)
-  /-- Unmerging a disjunction `fs₁ ∨ fs₂ ∨ fs₃ ⊢ fs₁ ∨ (⋁ fs₂) ∨ fs₃`. -/
-  | orUnmerge {L : List (TCFormula V)} {fs₁ fs₂ fs₃ : List (TCFormula V)} :
-      IsProof Γ L → .or (fs₁ ++ fs₂ ++ fs₃) ∈ L →
-      IsProof Γ (.or (fs₁ ++ [.or fs₂] ++ fs₃) :: L)
-  /-- Unbounded-fan-in conjunction introduction with arbitrary side disjuncts `fs`. -/
-  | andIntro {L : List (TCFormula V)} {fs gs : List (TCFormula V)} :
-      IsProof Γ L → (∀ g ∈ gs, .or (g :: fs) ∈ L) →
-      IsProof Γ (.or (.and gs :: fs) :: L)
-  /-- Cut rule: from `a ∨ fs` and `¬a ∨ gs`, infer `fs ∨ gs`. -/
-  | cut {L : List (TCFormula V)} {fs gs : List (TCFormula V)} {a : TCFormula V} :
-      IsProof Γ L → .or (a :: fs) ∈ L → .or (a.neg :: gs) ∈ L →
-      IsProof Γ (.or (fs ++ gs) :: L)
-  /-- Threshold base axiom: `Th₀(fs)` always holds. -/
-  | atLeastZero {L : List (TCFormula V)} (fs : List (TCFormula V)) :
-      IsProof Γ L → IsProof Γ (.or [.atLeast 0 fs] :: L)
-  /-- Threshold base axiom: `¬Th_{k+1}([])` always holds. -/
-  | atLeastNil {L : List (TCFormula V)} (k : ℕ) :
-      IsProof Γ L → IsProof Γ (.or [(TCFormula.atLeast (k + 1) []).neg] :: L)
-  /-- Threshold recursive intro: `Th_{k+1}(fs) → Th_{k+1}(a :: fs)`. -/
-  | atLeastConsIntroRight {L : List (TCFormula V)} (k : ℕ) (a : TCFormula V)
-      (fs : List (TCFormula V)) :
-      IsProof Γ L →
-      IsProof Γ (.or [(TCFormula.atLeast (k + 1) fs).neg, .atLeast (k + 1) (a :: fs)] :: L)
-  /-- Threshold recursive intro: `a ∧ Th_k(fs) → Th_{k+1}(a :: fs)`. -/
-  | atLeastConsIntroLeft {L : List (TCFormula V)} (k : ℕ) (a : TCFormula V)
-      (fs : List (TCFormula V)) :
-      IsProof Γ L →
-      IsProof Γ (.or [a.neg, (TCFormula.atLeast k fs).neg, .atLeast (k + 1) (a :: fs)] :: L)
-  /-- Threshold recursive elim (head): `Th_{k+1}(a :: fs) → Th_{k+1}(fs) ∨ a`. -/
-  | atLeastConsElimHead {L : List (TCFormula V)} (k : ℕ) (a : TCFormula V)
-      (fs : List (TCFormula V)) :
-      IsProof Γ L →
-      IsProof Γ (.or [(TCFormula.atLeast (k + 1) (a :: fs)).neg, .atLeast (k + 1) fs, a] :: L)
-  /-- Threshold recursive elim (tail): `Th_{k+1}(a :: fs) → Th_{k+1}(fs) ∨ Th_k(fs)`. -/
-  | atLeastConsElimTail {L : List (TCFormula V)} (k : ℕ) (a : TCFormula V)
-      (fs : List (TCFormula V)) :
-      IsProof Γ L →
-      IsProof Γ
-        (.or [(TCFormula.atLeast (k + 1) (a :: fs)).neg, .atLeast (k + 1) fs, .atLeast k fs] :: L)
-
-/-- Inference rules and zero-premise axiom schemata of `TC0Frege` presented as
-`Cslib.Logic.PL.LineRule`s. -/
+/-- Inference rules and zero-premise axiom schemata of one-sided Tait-style `TC0Frege` presented as
+`Cslib.Logic.PL.LineRule`s. Extends `PHP.DMFrege` with six one-sided recursive defining axiom
+schemata for `TCFormula.atLeast`, inspired by [Bonet, Pitassi, and Raz][BonetPitassiRaz2000] (§2,
+Definitions 2.1–2.2; see the module docstring for the differences from their two-sided
+unordered-multiset calculus with separate negation and binary parity `⊕_0, ⊕_1`). -/
 inductive IsRule : LineRule (TCFormula V) → Prop
   /-- Excluded middle axiom `f ∨ ¬f`. -/
   | excludedMiddle (f : TCFormula V) : IsRule ⟨[], .or [f, f.neg]⟩
@@ -568,6 +515,92 @@ inductive IsRule : LineRule (TCFormula V) → Prop
 /-- The rule set of `TC0Frege` as a `Set (LineRule (TCFormula V))`. -/
 @[expose] def rules (V : Type*) : Set (LineRule (TCFormula V)) :=
   {r | IsRule r}
+
+/-- One-sided Tait-style **threshold Frege (`TC⁰`-Frege)** proof system, defined directly as a
+`Cslib.Logic.PL.LineProof` over `TC0Frege.rules` listed from the last line to the first. -/
+@[expose] def IsProof (Γ L : List (TCFormula V)) : Prop :=
+  LineProof (rules V) {f | f ∈ Γ} L
+
+/-- The empty `TC0Frege` proof. -/
+theorem IsProof.nil {Γ : List (TCFormula V)} : IsProof Γ [] :=
+  LineProof.nil
+
+/-- A hypothesis from `Γ`. -/
+theorem IsProof.hyp {Γ L : List (TCFormula V)} {f : TCFormula V}
+    (h : IsProof Γ L) (hf : f ∈ Γ) : IsProof Γ (f :: L) :=
+  LineProof.hyp h hf
+
+/-- Excluded middle axiom `f ∨ ¬f`. -/
+theorem IsProof.excludedMiddle {Γ L : List (TCFormula V)} (h : IsProof Γ L) (f : TCFormula V) :
+    IsProof Γ (.or [f, f.neg] :: L) :=
+  LineProof.step h (IsRule.excludedMiddle f) (by simp)
+
+/-- Arbitrary-arity weakening, permutation, and contraction of a disjunction. -/
+theorem IsProof.weaken {Γ L : List (TCFormula V)} {fs gs : List (TCFormula V)}
+    (h : IsProof Γ L) (hmem : .or fs ∈ L) (hsub : ∀ x ∈ fs, x ∈ gs) :
+    IsProof Γ (.or gs :: L) :=
+  LineProof.step h (IsRule.weaken hsub) (by simp [hmem])
+
+/-- Merging a nested disjunction `fs₁ ∨ (⋁ fs₂) ∨ fs₃ ⊢ fs₁ ∨ fs₂ ∨ fs₃`. -/
+theorem IsProof.orMerge {Γ L : List (TCFormula V)} {fs₁ fs₂ fs₃ : List (TCFormula V)}
+    (h : IsProof Γ L) (hmem : .or (fs₁ ++ [.or fs₂] ++ fs₃) ∈ L) :
+    IsProof Γ (.or (fs₁ ++ fs₂ ++ fs₃) :: L) :=
+  LineProof.step h (IsRule.orMerge fs₁ fs₂ fs₃) fun _ hp => (List.mem_singleton.mp hp) ▸ hmem
+
+/-- Unmerging a disjunction `fs₁ ∨ fs₂ ∨ fs₃ ⊢ fs₁ ∨ (⋁ fs₂) ∨ fs₃`. -/
+theorem IsProof.orUnmerge {Γ L : List (TCFormula V)} {fs₁ fs₂ fs₃ : List (TCFormula V)}
+    (h : IsProof Γ L) (hmem : .or (fs₁ ++ fs₂ ++ fs₃) ∈ L) :
+    IsProof Γ (.or (fs₁ ++ [.or fs₂] ++ fs₃) :: L) :=
+  LineProof.step h (IsRule.orUnmerge fs₁ fs₂ fs₃) fun _ hp => (List.mem_singleton.mp hp) ▸ hmem
+
+/-- Unbounded-fan-in conjunction introduction with arbitrary side disjuncts `fs`. -/
+theorem IsProof.andIntro {Γ L : List (TCFormula V)} {fs gs : List (TCFormula V)}
+    (h : IsProof Γ L) (hprem : ∀ g ∈ gs, .or (g :: fs) ∈ L) :
+    IsProof Γ (.or (.and gs :: fs) :: L) :=
+  LineProof.step h (IsRule.andIntro fs gs) fun _ hp => by
+    obtain ⟨g, hg, rfl⟩ := List.mem_map.mp hp
+    exact hprem g hg
+
+/-- Cut rule: from `a ∨ fs` and `¬a ∨ gs`, infer `fs ∨ gs`. -/
+theorem IsProof.cut {Γ L : List (TCFormula V)} {fs gs : List (TCFormula V)} {a : TCFormula V}
+    (h : IsProof Γ L) (h1 : .or (a :: fs) ∈ L) (h2 : .or (a.neg :: gs) ∈ L) :
+    IsProof Γ (.or (fs ++ gs) :: L) :=
+  LineProof.step h (IsRule.cut fs gs a) (by simp [h1, h2])
+
+/-- Threshold base axiom: `Th₀(fs)` always holds. -/
+theorem IsProof.atLeastZero {Γ L : List (TCFormula V)} (h : IsProof Γ L)
+    (fs : List (TCFormula V)) : IsProof Γ (.or [.atLeast 0 fs] :: L) :=
+  LineProof.step h (IsRule.atLeastZero fs) (by simp)
+
+/-- Threshold base axiom: `¬Th_{k+1}([])` always holds. -/
+theorem IsProof.atLeastNil {Γ L : List (TCFormula V)} (h : IsProof Γ L) (k : ℕ) :
+    IsProof Γ (.or [(TCFormula.atLeast (k + 1) []).neg] :: L) :=
+  LineProof.step h (IsRule.atLeastNil k) (by simp)
+
+/-- Threshold recursive intro: `Th_{k+1}(fs) → Th_{k+1}(a :: fs)`. -/
+theorem IsProof.atLeastConsIntroRight {Γ L : List (TCFormula V)} (h : IsProof Γ L) (k : ℕ)
+    (a : TCFormula V) (fs : List (TCFormula V)) :
+    IsProof Γ (.or [(TCFormula.atLeast (k + 1) fs).neg, .atLeast (k + 1) (a :: fs)] :: L) :=
+  LineProof.step h (IsRule.atLeastConsIntroRight k a fs) (by simp)
+
+/-- Threshold recursive intro: `a ∧ Th_k(fs) → Th_{k+1}(a :: fs)`. -/
+theorem IsProof.atLeastConsIntroLeft {Γ L : List (TCFormula V)} (h : IsProof Γ L) (k : ℕ)
+    (a : TCFormula V) (fs : List (TCFormula V)) :
+    IsProof Γ (.or [a.neg, (TCFormula.atLeast k fs).neg, .atLeast (k + 1) (a :: fs)] :: L) :=
+  LineProof.step h (IsRule.atLeastConsIntroLeft k a fs) (by simp)
+
+/-- Threshold recursive elim (head): `Th_{k+1}(a :: fs) → Th_{k+1}(fs) ∨ a`. -/
+theorem IsProof.atLeastConsElimHead {Γ L : List (TCFormula V)} (h : IsProof Γ L) (k : ℕ)
+    (a : TCFormula V) (fs : List (TCFormula V)) :
+    IsProof Γ (.or [(TCFormula.atLeast (k + 1) (a :: fs)).neg, .atLeast (k + 1) fs, a] :: L) :=
+  LineProof.step h (IsRule.atLeastConsElimHead k a fs) (by simp)
+
+/-- Threshold recursive elim (tail): `Th_{k+1}(a :: fs) → Th_{k+1}(fs) ∨ Th_k(fs)`. -/
+theorem IsProof.atLeastConsElimTail {Γ L : List (TCFormula V)} (h : IsProof Γ L) (k : ℕ)
+    (a : TCFormula V) (fs : List (TCFormula V)) :
+    IsProof Γ
+      (.or [(TCFormula.atLeast (k + 1) (a :: fs)).neg, .atLeast (k + 1) fs, .atLeast k fs] :: L) :=
+  LineProof.step h (IsRule.atLeastConsElimTail k a fs) (by simp)
 
 /-- Merging or unmerging a nested disjunction preserves Boolean evaluation. -/
 private theorem eval_or_merge_eq (σ : V → Bool) (fs₁ fs₂ fs₃ : List (TCFormula V)) :
@@ -625,51 +658,6 @@ theorem rules_sound {r : LineRule (TCFormula V)} (hr : r ∈ rules V) {σ : V �
       TCFormula.eval_neg, TCFormula.eval_atLeast, List.countP_cons]
     cases a.eval σ <;> by_cases h : k ≤ fs.countP (TCFormula.eval σ) <;> simp [h]
 
-/-- **`TC0Frege` proofs as `LineProof` derivations.** -/
-theorem isProof_iff_lineProof {Γ L : List (TCFormula V)} :
-    IsProof Γ L ↔ LineProof (rules V) {f | f ∈ Γ} L := by
-  constructor
-  · intro h
-    induction h with
-    | nil => exact .nil
-    | hyp _ hγ ih => exact ih.hyp hγ
-    | excludedMiddle f _ ih => exact ih.step (.excludedMiddle f) (by simp)
-    | weaken _ hmem hsub ih => exact ih.step (.weaken hsub) (by simp [hmem])
-    | orMerge _ hmem ih =>
-      exact ih.step (.orMerge _ _ _) fun _ hp => (List.mem_singleton.mp hp) ▸ hmem
-    | orUnmerge _ hmem ih =>
-      exact ih.step (.orUnmerge _ _ _) fun _ hp => (List.mem_singleton.mp hp) ▸ hmem
-    | andIntro _ hprem ih =>
-      exact ih.step (.andIntro _ _) fun p hp => by
-        obtain ⟨g, hg, rfl⟩ := List.mem_map.mp hp
-        exact hprem g hg
-    | @cut _ fs gs a _ h1 h2 ih => exact ih.step (.cut fs gs a) (by simp [h1, h2])
-    | atLeastZero fs _ ih => exact ih.step (.atLeastZero fs) (by simp)
-    | atLeastNil k _ ih => exact ih.step (.atLeastNil k) (by simp)
-    | atLeastConsIntroRight k a fs _ ih => exact ih.step (.atLeastConsIntroRight k a fs) (by simp)
-    | atLeastConsIntroLeft k a fs _ ih => exact ih.step (.atLeastConsIntroLeft k a fs) (by simp)
-    | atLeastConsElimHead k a fs _ ih => exact ih.step (.atLeastConsElimHead k a fs) (by simp)
-    | atLeastConsElimTail k a fs _ ih => exact ih.step (.atLeastConsElimTail k a fs) (by simp)
-  · intro h
-    induction h with
-    | nil => exact .nil
-    | hyp _ hγ ih => exact ih.hyp hγ
-    | step _ hr hp ih =>
-      cases hr with
-      | excludedMiddle f => exact ih.excludedMiddle f
-      | weaken hsub => exact ih.weaken (hp _ List.mem_cons_self) hsub
-      | orMerge => exact ih.orMerge (hp _ List.mem_cons_self)
-      | orUnmerge => exact ih.orUnmerge (hp _ List.mem_cons_self)
-      | andIntro fs gs => exact ih.andIntro fun g hg => hp _ (List.mem_map_of_mem hg)
-      | cut =>
-        exact ih.cut (hp _ List.mem_cons_self) (hp _ (List.mem_cons_of_mem _ List.mem_cons_self))
-      | atLeastZero fs => exact ih.atLeastZero fs
-      | atLeastNil k => exact ih.atLeastNil k
-      | atLeastConsIntroRight k a fs => exact ih.atLeastConsIntroRight k a fs
-      | atLeastConsIntroLeft k a fs => exact ih.atLeastConsIntroLeft k a fs
-      | atLeastConsElimHead k a fs => exact ih.atLeastConsElimHead k a fs
-      | atLeastConsElimTail k a fs => exact ih.atLeastConsElimTail k a fs
-
 /-- Total tree-node size (sum of `TCFormula.subSize`, counting each indexed threshold gate as a
 single symbol) of a `TC0Frege` proof. -/
 @[expose] def proofSize (L : List (TCFormula V)) : ℕ :=
@@ -698,7 +686,7 @@ theorem RefutableInDepthAndSize.mono {Γ : List (TCFormula V)} {d d' s s' : ℕ}
 line of a `TC0Frege.IsProof Γ L` evaluates to `true`. -/
 theorem IsProof.eval {Γ L : List (TCFormula V)} (h : IsProof Γ L) {σ : V → Bool}
     (hσ : ∀ γ ∈ Γ, γ.eval σ = true) : ∀ f ∈ L, f.eval σ = true :=
-  (isProof_iff_lineProof.1 h).holds hσ fun _ hr => rules_sound hr
+  h.holds hσ fun _ hr => rules_sound hr
 
 /-- A `TC0Frege` refutation of `Γ` rules out any assignment satisfying every formula of `Γ`. -/
 theorem RefutableInDepthAndSize.not_exists_eval {Γ : List (TCFormula V)} {d s : ℕ}
@@ -786,60 +774,21 @@ theorem CNF.not_satisfiable_of_tc0frege {φ : CNF V} {d s : ℕ}
 
 /-- **Depth-`1`, linear-line simulation of Resolution in `TC0Frege`**: every resolution proof `ls`
 from `φ` compiles into a depth-`1` `TC0Frege` proof containing `TCFormula.ofClause c` for every
-`c ∈ ls`, with at most `4 * ls.length` lines (1 line per hypothesis step and 4 per resolution
-step). -/
+`c ∈ ls`, with at most `4 * ls.length` lines (via `CNF.IsProof.dmFrege` and
+`PHP.DMFrege.IsProof.toTC0Frege`). -/
 theorem CNF.IsProof.tc0frege [DecidableEq V] {φ : CNF V} {ls : List (Clause V)} (h : φ.IsProof ls) :
     ∃ L, TC0Frege.IsProof (φ.map TCFormula.ofClause) L ∧
       (∀ c ∈ ls, TCFormula.ofClause c ∈ L) ∧ (∀ f ∈ L, f.depth ≤ 1) ∧
       L.length ≤ 4 * ls.length := by
-  let R₁ : Set (LineRule (TCFormula V)) := {r ∈ TC0Frege.rules V | r.concl.depth ≤ 1}
-  let Γ : Set (TCFormula V) := {f | f ∈ φ.map TCFormula.ofClause}
-  obtain ⟨L, g, hmem⟩ := LineProof.Grows.simulate (R₂ := R₁) (Γ₂ := Γ) TCFormula.ofClause 4
-    (CNF.isProof_iff_lineProof.1 h) LineProof.nil
-    (fun h' c hc _ =>
-      ⟨TCFormula.ofClause c :: _, (LineProof.Grows.hyp h' (List.mem_map_of_mem hc)).mono (by omega),
-        List.mem_cons_self⟩)
-    (fun h' r hr _ hp => by
-      obtain ⟨c₁, c₂, v, -, -, rfl⟩ := hr
-      let R : List (TCFormula V) := (c₁.resolvent c₂ v).map fun l => .lit l.1 l.2
-      have hR : TCFormula.ofClause (c₁.resolvent c₂ v) = .or R := TCFormula.ofClause_eq_or _
-      have hRdep : ∀ x ∈ R, x.depth ≤ 0 := fun x hx => by
-        obtain ⟨l, -, rfl⟩ := List.mem_map.mp hx
-        simp
-      have hsub (b : Bool) {c : Clause V}
-          (hmem_res : ∀ l ∈ c, l ≠ (v, b) → l ∈ c₁.resolvent c₂ v) :
-          ∀ x ∈ c.map (fun l => TCFormula.lit l.1 l.2), x ∈ TCFormula.lit v b :: R := fun x hx => by
-        obtain ⟨l, hl, rfl⟩ := List.mem_map.mp hx
-        by_cases hlv : l = (v, b)
-        · subst hlv; exact List.mem_cons_self
-        · exact List.mem_cons_of_mem _ (List.mem_map.mpr ⟨l, hmem_res l hl hlv, rfl⟩)
-      have hd_cons (b : Bool) : (TCFormula.or (TCFormula.lit v b :: R)).depth ≤ 1 :=
-        TCFormula.depth_or_le fun x hx =>
-          (List.mem_cons.mp hx).elim (fun h => h ▸ by simp) (hRdep x)
-      have hc₁ : TCFormula.or (c₁.map fun l => .lit l.1 l.2) ∈ _ :=
-        (TCFormula.ofClause_eq_or c₁) ▸ (hp c₁ List.mem_cons_self).2
-      have hc₂ : TCFormula.or (c₂.map fun l => .lit l.1 l.2) ∈ _ :=
-        (TCFormula.ofClause_eq_or c₂) ▸ (hp c₂ (List.mem_cons_of_mem _ List.mem_cons_self)).2
-      have g₁ := LineProof.Grows.step h'
-        ⟨TC0Frege.IsRule.weaken
-          (hsub true fun _ hl hlv => Clause.mem_resolvent.mpr (.inl ⟨hl, hlv⟩)),
-          hd_cons true⟩ (by simp [hc₁])
-      have g₂ := LineProof.Grows.step g₁.lineProof
-        ⟨TC0Frege.IsRule.weaken
-          (hsub false fun _ hl hlv => Clause.mem_resolvent.mpr (.inr ⟨hl, hlv⟩)),
-          hd_cons false⟩ (by simp [hc₂])
-      have g₃ := LineProof.Grows.step g₂.lineProof
-        ⟨TC0Frege.IsRule.cut R R (.lit v true), TCFormula.depth_or_le fun x hx =>
-          (List.mem_append.mp hx).elim (hRdep x) (hRdep x)⟩ (by simp)
-      have g₄ := LineProof.Grows.step g₃.lineProof
-        ⟨TC0Frege.IsRule.weaken (gs := R) fun x hx => (List.mem_append.mp hx).elim id id,
-          TCFormula.depth_or_le hRdep⟩ (by simp)
-      exact ⟨_, ((g₁.trans g₂).trans g₃).trans g₄, hR ▸ List.mem_cons_self⟩)
-  have hdep : ∀ f ∈ L, f.depth ≤ 1 := g.lineProof.holds
-    (fun γ hγ => by obtain ⟨c, -, rfl⟩ := List.mem_map.mp hγ; exact TCFormula.depth_ofClause_le c)
-    (fun _ hr _ => hr.2)
-  exact ⟨L, TC0Frege.isProof_iff_lineProof.2 (g.lineProof.mono_rules fun _ hr => hr.1),
-    hmem, hdep, g.length_of_nil⟩
+  obtain ⟨L, hL, hmem, hdep, hlen⟩ := h.dmFrege
+  refine ⟨L.map TCFormula.ofDM, ?_, fun c hc => List.mem_map_of_mem (hmem c hc), ?_,
+    by simpa using hlen⟩
+  · have hmap : φ.map TCFormula.ofClause = (φ.map DMFormula.ofClause).map TCFormula.ofDM := by
+      simp [TCFormula.ofClause, List.map_map, Function.comp_def]
+    exact hmap ▸ hL.toTC0Frege
+  · intro f hf
+    obtain ⟨g, hg, rfl⟩ := List.mem_map.mp hf
+    simpa [TCFormula.depth_ofDM] using hdep g hg
 
 /-- **Depth-`1` soundness and completeness of `TC0Frege` on CNFs**: `φ.map TCFormula.ofClause` has
 a depth-`1` `TC0Frege` refutation iff `φ` is unsatisfiable. -/
@@ -926,7 +875,7 @@ private theorem DepthProof.Extends.mem {Γ : List (TCFormula V)} {d : ℕ}
 
 private theorem DepthProof.Extends.refl {Γ : List (TCFormula V)} {d : ℕ} (s : DepthProof Γ d) :
     s.Extends s 0 :=
-  ⟨⟨0, LineProof.Grows.refl (isProof_iff_lineProof.1 s.proof)⟩, by omega⟩
+  ⟨⟨0, LineProof.Grows.refl s.proof⟩, by omega⟩
 
 private theorem DepthProof.Extends.trans {Γ : List (TCFormula V)} {d : ℕ}
     {s t u : DepthProof Γ d} {b₁ b₂ : ℕ} (h₁ : s.Extends t b₁) (h₂ : t.Extends u b₂) :
@@ -941,7 +890,7 @@ private theorem DepthProof.Extends.mono {Γ : List (TCFormula V)} {d : ℕ}
 private theorem DepthProof.extends_push {Γ : List (TCFormula V)} {d : ℕ} (st : DepthProof Γ d)
     (f : TCFormula V) (hp : IsProof Γ (f :: st.lines)) (hd : f.depth ≤ d) :
     st.Extends (st.push f hp hd) f.subSize :=
-  ⟨⟨1, LineProof.Grows.of_append (m₁ := [f]) (isProof_iff_lineProof.1 hp) le_rfl⟩,
+  ⟨⟨1, LineProof.Grows.of_append (m₁ := [f]) hp le_rfl⟩,
     by simp [DepthProof.push]; omega⟩
 
 /-- Every disjunct of a disjunction already in `st` satisfies `x.depth + 1 ≤ d`. -/
@@ -2121,10 +2070,11 @@ for every `n : ℕ`, `phpHypotheses n = (CNF.pigeonhole (n + 1) n).map TCFormula
 schemata) of **depth `≤ 3`** and total tree-node-count size (`proofSize`, treating each indexed
 threshold gate as one symbol) at most `phpSizeBound n = 2000 * (n + 2) ^ 5`.
 
-Inspired by the polynomial-size constant-depth threshold-Frege PHP upper bound noted in
-[Bonet, Pitassi, and Raz][BonetPitassiRaz2000] (§2, Definitions 2.1–2.2, pp. 1944–1945; Claim
-7.41, p. 1964), which uses a two-sided unordered-multiset calculus with separate negation and
-parity connectives and does not supply this explicit construction or its depth/size constants. -/
+Original depth-`3` construction for this calculus, inspired by the threshold-Frege calculus and
+background PHP remark in [Bonet, Pitassi, and Raz][BonetPitassiRaz2000] (§2, Definitions 2.1–2.2,
+pp. 1944–1945; proof of Claim 7.41, final paragraph, p. 1964), which uses a two-sided
+unordered-multiset calculus with separate negation and binary parity (`⊕_0`, `⊕_1`) connectives and
+does not supply this explicit construction or its depth/size constants. -/
 theorem pigeonhole_refutableInDepthAndSize (n : ℕ) :
     RefutableInDepthAndSize (phpHypotheses n) 3 (phpSizeBound n) := by
   let B := 3 * (n + 1) ^ 2 + 10
@@ -2190,22 +2140,22 @@ theorem polynomiallyBounded_phpSizeBound : Cslib.PolynomiallyBounded phpSizeBoun
       ≤ 2000 * (2 * (n + 1)) ^ 5 := Nat.mul_le_mul_left 2000 (Nat.pow_le_pow_left h 5)
     _ = 2000 * 2 ^ 5 * (n + 1) ^ 5 := by ring
 
-/-- **Unconditional exponential separation between depth-`3` one-sided Tait-style `TC0Frege` and
-bounded-depth `PHP.DMFrege` on `PHP^{n+1}_n`**: for every fixed `DMFrege` depth `d` and every
-`n : ℕ`, `PHP^{n+1}_n` has a depth-`3` `TC0Frege` refutation of tree-node-count size at most
-`phpSizeBound n = 2000 * (n + 2) ^ 5` (counting each indexed threshold gate as a single symbol),
-while every depth-`d` unbounded-fan-in `PHP.DMFrege` refutation of the exact same `PHP^{n+1}_n`
-clauses has tree-node-count size at least `2 ^ (⌊n ^ (1 / (2 * 4 ^ d))⌋ / 64)` (which exceeds `1`
-and grows stretched-exponentially once `n ≥ 64 ^ (2 * 4 ^ d)`).
+/-- **Unconditional stretched-exponential separation between depth-`3` one-sided Tait-style
+`TC0Frege` and bounded-depth `PHP.DMFrege` on `PHP^{n+1}_n`**: for every fixed `DMFrege` depth `d`
+and every `n : ℕ`, `PHP^{n+1}_n` has a depth-`3` `TC0Frege` refutation of tree-node-count size at
+most `phpSizeBound n = 2000 * (n + 2) ^ 5` (counting each indexed threshold gate as a single
+symbol), while every depth-`d` unbounded-fan-in `PHP.DMFrege` refutation of the exact same
+`PHP^{n+1}_n` clauses has tree-node-count size at least `2 ^ (⌊n ^ (1 / (2 * 4 ^ d))⌋ / 64)` (which
+exceeds `1` and grows stretched-exponentially once `n ≥ 64 ^ (2 * 4 ^ d)`).
 
-Combines `pigeonhole_refutableInDepthAndSize` (inspired by
-[Bonet, Pitassi, and Raz][BonetPitassiRaz2000], §2 Defs. 2.1–2.2 and Claim 7.41) directly with
-the existing Lean `PHP.DMFrege` lower bound
+Combines our original depth-`3` construction `pigeonhole_refutableInDepthAndSize` (inspired by
+[Bonet, Pitassi, and Raz][BonetPitassiRaz2000], §2 Defs. 2.1–2.2 and the final paragraph of the
+proof of Claim 7.41, p. 1964) directly with the existing Lean `PHP.DMFrege` lower bound
 `PHP.DMFrege.two_pow_le_proofSize_of_pigeonhole_refutation` in `BoundedDepthPHP.lean` (whose
 background sources [Pitassi, Beame, and Impagliazzo][PitassiBeameImpagliazzo1993] and
 [Krajíček, Pudlák, and Woods][KrajicekPudlakWoods1995] use different proof systems, PHP variants,
 and depth/size conventions). -/
-theorem exponential_separation_from_DMFrege (d n : ℕ) :
+theorem stretchedExponential_separation_from_DMFrege (d n : ℕ) :
     RefutableInDepthAndSize (phpHypotheses n) 3 (phpSizeBound n) ∧
     ∀ L : List (DMFormula (Fin (n + 1) × Fin n)),
       PHP.DMFrege.IsProof ((CNF.pigeonhole (n + 1) n).map DMFormula.ofClause) L →

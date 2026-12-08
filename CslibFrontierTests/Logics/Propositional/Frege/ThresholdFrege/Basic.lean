@@ -19,8 +19,9 @@ strict `module` client:
 - threshold syntax boundaries: duplicate inputs (multiplicity), above-arity cutoffs, and the
   double-negation truncation boundary `(atLeast 2 []).neg.neg = atLeast 1 []` with preserved
   Boolean duality;
-- `DMFormula` embedding, unified `ofClause` bridge, `LineProof` correspondence, linear-line
-  Resolution simulation, and fixed depth-`1` CNF completeness;
+- `DMFormula` embedding, unified `ofClause` bridge, direct `LineProof` representation, linear-line
+  Resolution simulation (`CNF.IsProof.dmFrege` / `CNF.IsProof.tc0frege`), and fixed depth-`1` CNF
+  completeness;
 - positive-depth (`d = 1`, `n = 64 ^ 8`) non-vacuity of the `PHP.DMFrege` lower bound, exhibiting
   an actual depth-`1` `PHP.DMFrege` refutation and verifying the arithmetic lower bound exceeds `1`.
 -/
@@ -82,7 +83,7 @@ example :
     hSz, (TCFormula.subSize_ofDM f).symm.trans hSz,
     hDep, (TCFormula.depth_ofDM f).symm.trans hDep, fun _ => rfl⟩
 
-/-- `DMFrege.IsProof.toTC0Frege`, `proofSize_map_ofDM`, and `LineProof` correspondence. -/
+/-- `DMFrege.IsProof.toTC0Frege`, `proofSize_map_ofDM`, and direct `LineProof` representation. -/
 example :
     let dmp : List (PHP.DMFormula (Fin 1)) :=
       [.or [.lit 0 true, (PHP.DMFormula.lit 0 true).neg]]
@@ -93,7 +94,7 @@ example :
       [.or [.lit 0 true, (PHP.DMFormula.lit 0 true).neg]] :=
     PHP.DMFrege.IsProof.excludedMiddle (.lit 0 true) .nil
   have htc := hdmp.toTC0Frege
-  exact ⟨htc, by simpa using TC0Frege.isProof_iff_lineProof.1 htc, TC0Frege.proofSize_map_ofDM _⟩
+  exact ⟨htc, by simpa [TC0Frege.IsProof] using htc, TC0Frege.proofSize_map_ofDM _⟩
 
 /-- Depth-`1` linear-line simulation of Resolution (`L.length ≤ 4 * ls.length`) and fixed depth-`1`
 CNF completeness on an unsatisfiable 1-variable CNF. -/
@@ -120,10 +121,11 @@ example :
     CNF.exists_tc0frege_refutation_iff_not_satisfiable.mpr hunsat, hunsat⟩
 
 /-- Positive-depth (`d = 1`, `n = 64 ^ 8`) non-vacuity and non-triviality of the separation:
-1. `PHP^{64^8 + 1}_{64^8}` actually admits a depth-`1` `PHP.DMFrege` refutation `L`;
+1. `PHP^{64^8 + 1}_{64^8}` actually admits a depth-`1` `PHP.DMFrege` refutation `L` (obtained
+   directly via `CNF.IsProof.dmFrege`);
 2. the stretched-exponential lower bound at `(d = 1, n = 64 ^ 8)` evaluates to `2 > 1`, so
-   `exponential_separation_from_DMFrege 1 (64 ^ 8)` yields `1 < PHP.DMFrege.proofSize L` on an
-   admitted witness while also giving a depth-`3` polynomial-size `TC0Frege` refutation. -/
+   `stretchedExponential_separation_from_DMFrege 1 (64 ^ 8)` yields `1 < PHP.DMFrege.proofSize L`
+   on an admitted witness while also giving a depth-`3` polynomial-size `TC0Frege` refutation. -/
 example :
     let n := 64 ^ 8
     TC0Frege.RefutableInDepthAndSize (TC0Frege.phpHypotheses n) 3 (TC0Frege.phpSizeBound n) ∧
@@ -133,55 +135,11 @@ example :
       1 < 2 ^ (Nat.floor ((n : ℝ) ^ (1 / (2 * 4 ^ 1 : ℝ))) / 64) ∧
       2 ^ (Nat.floor ((n : ℝ) ^ (1 / (2 * 4 ^ 1 : ℝ))) / 64) ≤ PHP.DMFrege.proofSize L) := by
   intro n
-  have hsim : ∀ {φ : CNF (Fin (n + 1) × Fin n)} {ls : List (Clause (Fin (n + 1) × Fin n))},
-      φ.IsProof ls →
-      ∃ L, PHP.DMFrege.IsProof (φ.map PHP.DMFormula.ofClause) L ∧
-        (∀ c ∈ ls, PHP.DMFormula.ofClause c ∈ L) ∧ (∀ f ∈ L, f.depth ≤ 1) := by
-    intro φ ls h
-    induction h with
-    | nil => exact ⟨[], .nil, by simp, by simp⟩
-    | @mem ls c _ hc ih =>
-      obtain ⟨L, hL, hmem, hdep⟩ := ih
-      exact ⟨PHP.DMFormula.ofClause c :: L, hL.hyp (List.mem_map_of_mem hc),
-        List.forall_mem_cons.mpr ⟨List.mem_cons_self,
-          fun c' h' => List.mem_cons_of_mem _ (hmem c' h')⟩,
-        List.forall_mem_cons.mpr ⟨PHP.DMFormula.depth_ofClause_le c, hdep⟩⟩
-    | @resolvent ls c₁ c₂ v _ hc₁ hc₂ _ _ ih =>
-      obtain ⟨L, hL, hmem, hdep⟩ := ih
-      let R : List (PHP.DMFormula (Fin (n + 1) × Fin n)) :=
-        (c₁.resolvent c₂ v).map fun l => .lit l.1 l.2
-      have hRdep : ∀ x ∈ R, x.depth ≤ 0 := fun _ hx => by
-        obtain ⟨_, _, rfl⟩ := List.mem_map.mp hx
-        simp
-      have hsub (b : Bool) {c : Clause (Fin (n + 1) × Fin n)}
-          (hr : ∀ l ∈ c, l ≠ (v, b) → l ∈ c₁.resolvent c₂ v) :
-          ∀ x ∈ c.map (fun l => PHP.DMFormula.lit l.1 l.2),
-            x ∈ PHP.DMFormula.lit v b :: R := fun _ hx => by
-        obtain ⟨l, hl, rfl⟩ := List.mem_map.mp hx
-        by_cases hlv : l = (v, b)
-        · exact hlv ▸ List.mem_cons_self
-        · exact List.mem_cons_of_mem _ (List.mem_map_of_mem (hr l hl hlv))
-      have hL₁ := hL.weaken (hmem c₁ hc₁)
-        (hsub true fun _ hl hlv => Clause.mem_resolvent.mpr (.inl ⟨hl, hlv⟩))
-      have hL₂ := hL₁.weaken (List.mem_cons_of_mem _ (hmem c₂ hc₂))
-        (hsub false fun _ hl hlv => Clause.mem_resolvent.mpr (.inr ⟨hl, hlv⟩))
-      have hL₃ := hL₂.cut (a := .lit v true) (gs := R) (List.mem_cons_of_mem _ List.mem_cons_self)
-        (by simp)
-      have hL₄ := hL₃.weaken List.mem_cons_self fun _ hx => (List.mem_append.mp hx).elim id id
-      have hcons_dep (b : Bool) : (PHP.DMFormula.or (.lit v b :: R)).depth ≤ 1 :=
-        PHP.DMFormula.depth_or_le (List.forall_mem_cons.mpr ⟨by simp, hRdep⟩)
-      exact ⟨_, hL₄, List.forall_mem_cons.mpr ⟨List.mem_cons_self,
-          fun c' h' => by simp [hmem c' h']⟩,
-        List.forall_mem_cons.mpr ⟨PHP.DMFormula.depth_or_le hRdep,
-          List.forall_mem_cons.mpr ⟨PHP.DMFormula.depth_or_le
-              fun _ hx => (List.mem_append.mp hx).elim (hRdep _) (hRdep _),
-            List.forall_mem_cons.mpr ⟨hcons_dep false,
-              List.forall_mem_cons.mpr ⟨hcons_dep true, hdep⟩⟩⟩⟩⟩
   have hunsat : ¬ (CNF.pigeonhole (n + 1) n).Satisfiable :=
     mt CNF.satisfiable_pigeonhole_iff.mp (by omega)
   obtain ⟨_, ls, hls, hnil, -⟩ := CNF.exists_refutableInSize_iff_not_satisfiable.mpr hunsat
-  obtain ⟨L, hL, hmem, hdep⟩ := hsim hls
-  have ⟨hup, hlb⟩ := TC0Frege.exponential_separation_from_DMFrege 1 n
+  obtain ⟨L, hL, hmem, hdep, -⟩ := hls.dmFrege
+  have ⟨hup, hlb⟩ := TC0Frege.stretchedExponential_separation_from_DMFrege 1 n
   have hpow : ((n : ℝ) ^ (1 / (2 * 4 ^ 1 : ℝ))) = 64 := by
     have hn : (n : ℝ) = (64 : ℝ) ^ (8 : ℕ) := by norm_num [n]
     rw [hn, ← Real.rpow_natCast, ← Real.rpow_mul (by norm_num)]
