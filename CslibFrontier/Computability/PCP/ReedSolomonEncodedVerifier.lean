@@ -76,6 +76,8 @@ above rank seven remains open in #10719.
   with the field-valued verifier on the decoded structured proof.
 * `exists_proof_reedSolomonEncodedOracleCheck_of_mem`: perfect completeness.
 * `exists_reedSolomon_close_of_encoded_rejection`: quantitative soundness.
+* `exists_reedSolomon_close_of_shifted_rejection`: distance bound for the multiplied input word
+  tested on a uniform tape.
 * `ReedSolomonModulusInput.exists_canonicalVerifier_bounds`: one uniform implementation
   with the field-symbol, encoded resource and correctness guarantees.
 -/
@@ -853,6 +855,41 @@ theorem exists_reedSolomon_close_of_encoded_rejection {w k : ℕ} (hw : 2 ≤ w)
   intro B encode parent word
   rw [eval_run_reedSolomonEncodedOracleCheck_eq_structuredRandomCheck hw htable b reply]
   exact ReedSolomonBasisProof.exists_reedSolomon_close_of_randomCheck _ word
+
+/-- With a uniform tape of the verifier's coin budget, rejection in the shifted check bounds
+the relative symbol distance of the multiplied word to the native one-eighth code. The input
+channel supplies the original word and the proof channel supplies a proof for its multiple. -/
+theorem exists_reedSolomon_close_of_shifted_rejection {Op : Type} {w k : ℕ} (hw : 2 ≤ w)
+    {table : List (List (List Bool))}
+    (htable : BinaryField.IsMulTable (BinaryField.basis (by omega : w ≠ 0)) table)
+    {L : Submodule (ZMod 2) (BinaryField w)} (b : Basis (Fin k) (ZMod 2) L)
+    (inputChannel proofChannel : Op) (exponent : ℕ) (reply : Op × List Bool → List Bool) :
+    let B := BinaryField.basis (by omega : w ≠ 0)
+    let encode := BinaryField.fieldBits B
+    let parent := List.ofFn (encode ∘ Subtype.val ∘ b)
+    let word := fun z : L => z.val ^ exponent *
+      BinaryField.fieldOfBits B (reply (inputChannel, encode z.val))
+    let rejection := ((BitString.uniformList (k + 4 * Nat.clog 2 (k - 5))).bind fun tape =>
+      ProbComp.eval ((reedSolomonEncodedOracleCheckOnTapeShifted inputChannel proofChannel
+        w table parent tape exponent).run (fun q => pure (reply q)))) false
+    ∃ codeword ∈ Code.reedSolomon Subtype.val (Nat.card L / 8),
+      (Nat.card {z : L | word z ≠ codeword z} : ℝ≥0∞) / Nat.card L ≤
+        (880 : ℝ≥0∞) ^ Nat.clog 2 (k - 5) * rejection := by
+  intro B encode parent word rejection
+  let shifted (q : Bool × List Bool) := if q.1 then reply (proofChannel, q.2) else
+    encode (BinaryField.fieldOfBits B q.2 ^ exponent *
+      BinaryField.fieldOfBits B (reply (inputChannel, q.2)))
+  have h := exists_reedSolomon_close_of_encoded_rejection hw htable b shifted
+  change ∃ codeword ∈ Code.reedSolomon Subtype.val (Nat.card L / 8),
+    (Nat.card {z : L | BinaryField.fieldOfBits B (shifted (false, encode z.val)) ≠ codeword z} :
+      ℝ≥0∞) / Nat.card L ≤ (880 : ℝ≥0∞) ^ Nat.clog 2 (k - 5) *
+        ProbComp.eval ((reedSolomonEncodedOracleCheck w table parent).run
+          (fun q => pure (shifted q))) false at h
+  have hlength : parent.length = k := List.length_ofFn
+  rw [eval_run_reedSolomonEncodedOracleCheck_eq_onTape, hlength] at h
+  simpa only [rejection, run_reedSolomonEncodedOracleCheckOnTapeShifted htable
+    (BinaryField.fieldOfBits_one (by omega : w ≠ 0)), shifted, Bool.false_eq_true, ite_false,
+    encode, BinaryField.fieldOfBits_fieldBits, word] using h
 
 namespace ReedSolomonModulusInput
 
