@@ -10,7 +10,6 @@ public import CslibFrontier.Init
 public import Mathlib.LinearAlgebra.Matrix.Charpoly.Coeff
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Charpoly.TraceExponential
 import CslibFrontier.Tactic.NatDegree
-import Mathlib.Algebra.Polynomial.BigOperators
 
 /-!
 # Parameter degrees of characteristic coefficients from trace degrees

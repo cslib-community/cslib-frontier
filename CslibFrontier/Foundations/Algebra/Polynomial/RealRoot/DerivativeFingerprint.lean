@@ -10,7 +10,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.ThomSign
 import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.Field.ZMod
-import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.Algebra.Polynomial.OfFn
 import Mathlib.NumberTheory.Bertrand
 import Mathlib.Tactic.NormNum

@@ -12,7 +12,6 @@ public import Mathlib.Algebra.Polynomial.Degree.Defs
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.LinearAlgebra.Matrix.Permanent
 import CslibFrontier.Tactic.NatDegree
-import Mathlib.Algebra.Polynomial.BigOperators
 
 /-!
 # Permanent of a matrix along an affine line
