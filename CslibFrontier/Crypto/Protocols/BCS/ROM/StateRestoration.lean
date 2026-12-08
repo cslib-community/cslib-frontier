@@ -1151,42 +1151,6 @@ private theorem bcsSRMemHandler_goodFlagInv [DecidableEq Stmt] [DecidableEq Chal
         obtain ⟨_, _, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hres
         exact bcsCoupledInv_of_mem_support_step_fs hinv hlookup hnot_ooo (by simp [hwf])
 
-private theorem fst_eq_of_mem_support_bcsSRMem_liftRight {γ : Type}
-    [DecidableEq Stmt] [DecidableEq Chal] [Fintype Chal] [Nonempty Chal]
-    (decSym : List Bool → Sym) (defaultSym : Sym) (σ : ℕ)
-    (prog : OracleComp (BCSFSSpec Stmt Chal) γ)
-    {p p' : BCSSRState Stmt Sym Chal d × Bool} {res : γ}
-    (hmem : (res, p') ∈
-      ((OracleComp.interpret (bcsSRMemHandler r d decSym defaultSym σ)
-        (OracleComp.liftRight (spec₁ := MerkleHashSpec) prog)).run p).support) :
-    p'.1.1.1 = p.1.1.1 := by
-  induction prog using OracleComp.induction generalizing p with
-  | pure a =>
-    supp_cases hmem [liftRight_pure, run_interpret_pure]
-    rfl
-  | query_bind q cont ih =>
-    rcases p with ⟨⟨⟨tr_MT, tr_FS⟩, unl⟩, flag⟩
-    rw [← OracleComp.runWith_eq_run_interpret] at hmem
-    supp_cases hmem [liftRight_freeMBind, liftRight_query, OracleComp.runWith_freeMBind,
-      OracleComp.runWith_query] with ⟨⟨c, p₁⟩, hq, hcont⟩
-    rcases q with ⟨x₀, rts₀, prev₀⟩
-    dsimp only [bcsSRMemHandler, withBadFlag, bcsSRStepWith] at hq
-    obtain ⟨⟨c', ⟨⟨⟨tr_MT₁, tr_FS₁⟩, unl₁⟩, b₁⟩⟩, hstep, heq⟩ :=
-      (PMF.mem_support_map_iff _ _ _).mp hq
-    have htr : p₁.1.1.1 = tr_MT := by
-      have hp₁ : p₁.1.1.1 = tr_MT₁ := congrArg (fun z => z.2.1.1.1) heq.symm
-      rw [hp₁]
-      cases hlookup : tr_FS.lookup (x₀, rts₀, prev₀) with
-      | some _ =>
-        rw [hlookup, PMF.mem_support_pure_iff, Prod.mk.injEq] at hstep
-        exact congrArg (fun z => z.1.1.1) hstep.2
-      | none =>
-        rw [hlookup, PMF.mem_support_map_iff] at hstep
-        obtain ⟨⟨_, _⟩, _, heq'⟩ := hstep
-        exact congrArg (fun z => z.2.1.1.1) heq'.symm
-    rw [OracleComp.runWith_eq_run_interpret] at hcont
-    exact (ih c hcont).trans htr
-
 private theorem extractTable_eq_of_mem_support_bcsSRMem_liftLeft {γ : Type}
     [DecidableEq Stmt] [DecidableEq Chal] [Fintype Chal] [Nonempty Chal]
     (decSym : List Bool → Sym) (defaultSym : Sym) (σ : ℕ)
@@ -1471,20 +1435,18 @@ private theorem bcsJointExec_mem_good_properties [DecidableEq Stmt] [DecidableEq
   obtain ⟨chals', hchain', hiop_acc'⟩ :=
     exists_validFSChain_and_iopVerify_of_mem_support_bcsVerifyROM iop hdec defaultSym σ x prf
       hV_mem hinv₃.1
-  have hch_mem' : (chals, s₂.1.1.2) ∈
-      ((OracleComp.interpret (memoize (fun _ : BCSFSQuery Stmt Chal => PMF.uniformOfFintype Chal))
-        (bcsChallengesProg x prf.roots)).run s₁.1.1.2).support := by
+  obtain ⟨htr₁₂, hch_mem'⟩ : s₂.1.1.1 = s₁.1.1.1 ∧
+      (chals, s₂.1.1.2) ∈
+        ((OracleComp.interpret (memoize (fun _ : BCSFSQuery Stmt Chal => PMF.uniformOfFintype Chal))
+          (bcsChallengesProg x prf.roots)).run s₁.1.1.2).support := by
     rw [bcsMemoize, RandomOracle.run_interpret_memoizeSum_liftRight,
       PMF.mem_support_map_iff] at hch_mem
     obtain ⟨⟨c, tr_FS'⟩, hc, heq'⟩ := hch_mem
-    simp only [Prod.mk.injEq] at heq'
-    obtain ⟨rfl, hst⟩ := heq'
+    obtain ⟨rfl, hst⟩ := Prod.mk.inj heq'
     rw [← hst]
-    exact hc
+    exact ⟨rfl, hc⟩
   have hchain₂ : ValidFSChain s₂.1.1.2 x (List.ofFn prf.roots) (List.ofFn chals) :=
     validFSChain_of_mem_support_bcsChallengesProg x prf.roots hch_mem'
-  have htr₁₂ : s₂.1.1.1 = s₁.1.1.1 :=
-    fst_eq_of_mem_support_bcsSRMem_liftRight decSym defaultSym σ (bcsChallengesProg x prf.roots) hch
   obtain ⟨_, hfs₂₃, hextract₂₃⟩ :=
     extractTable_eq_of_mem_support_bcsSRMem_liftLeft decSym defaultSym σ
       (bcsVerifyOpeningsProg iop encSym x prf chals) hopen hflag₃
