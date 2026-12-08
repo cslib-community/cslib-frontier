@@ -13,6 +13,7 @@ public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.Product
 import Mathlib.Tactic.Linarith
 
@@ -197,14 +198,13 @@ theorem exists_decodingMatching_of_nonadaptivePlan [Fintype ι] [DecidableEq ι]
               ← Probability.PMF.toOuterMeasure_toReal_eq_sum_ite]
     change 1 / 2 + ε ≤ ∑ plan, (planLaw plan).toReal * acc plan at hacc
     linarith
-  -- Step 2: form the hypergraph `H` of query sets of supported good plans.
-  let goodPlans : Finset (NonadaptivePlan P Γ q) :=
-    Finset.univ.filter fun plan => plan ∈ good ∧ plan ∈ planLaw.support
+  -- Step 2: form the hypergraph `H` of query sets of good plans.
+  let goodPlans : Finset (NonadaptivePlan P Γ q) := Finset.univ.filter fun plan => plan ∈ good
   let H : Finset (Finset P) := goodPlans.image NonadaptivePlan.querySet
   have hH_ne : ∀ e ∈ H, e.Nonempty := fun e he => by
     obtain ⟨plan, hplan, rfl⟩ := mem_image.mp he
     by_contra hemp
-    have hge : 1 / 2 + η ≤ acc plan := (mem_filter.mp hplan).2.1
+    have hge : 1 / 2 + η ≤ acc plan := (mem_filter.mp hplan).2
     dsimp only [acc] at hge
     linarith [acc_eq_half_of_querySet_eq_empty (C := C) i plan
       (Finset.not_nonempty_iff_eq_empty.mp hemp)]
@@ -229,7 +229,7 @@ theorem exists_decodingMatching_of_nonadaptivePlan [Fintype ι] [DecidableEq ι]
       simp only [predict, dite_eq_left heH]
       exact (mem_image.mp heH).choose.restrictEval_restrict (C x)
     have hg : 1 / 2 + η ≤ acc (mem_image.mp heH).choose :=
-      (mem_filter.mp (mem_image.mp heH).choose_spec.1).2.1
+      (mem_filter.mp (mem_image.mp heH).choose_spec.1).2
     simpa only [acc, heval] using hg
   refine ⟨⟨M, hMpd, fun e he => hH_ne e (hMH he), fun e he => hH_card e (hMH he),
     predict, hpredict_correct⟩, ?_⟩
@@ -244,23 +244,6 @@ theorem exists_decodingMatching_of_nonadaptivePlan [Fintype ι] [DecidableEq ι]
       calc V.card ≤ ∑ e ∈ M, e.card := Finset.card_biUnion_le
         _ ≤ ∑ _e ∈ M, q := Finset.sum_le_sum fun e he => hH_card e (hMH he)
         _ = q * M.card := by rw [Finset.sum_const, smul_eq_mul, mul_comm]
-    have hhit_le : (planLaw.toOuterMeasure good).toReal ≤
-        ∑ j ∈ V, (planLaw.toOuterMeasure {plan | j ∈ plan.querySet}).toReal := by
-      simp only [Probability.PMF.toOuterMeasure_apply_toReal, Set.mem_ofPred_eq]
-      rw [Finset.sum_comm]
-      refine Finset.sum_le_sum fun plan _ => ?_
-      by_cases hp : plan ∈ good ∧ plan ∈ planLaw.support
-      · obtain ⟨j₀, hj₀V, hj₀e⟩ :=
-          hMhit plan.querySet (mem_image_of_mem _ (mem_filter.mpr ⟨mem_univ _, hp⟩))
-        refine (?_ : _ ≤ _).trans
-          (Finset.single_le_sum (fun _ _ => by split_ifs <;> positivity) hj₀V)
-        simp only [hp.1, hj₀e, ↓reduceIte, le_rfl]
-      · have h0 : (if plan ∈ good then (planLaw plan).toReal else 0) = 0 := by
-          by_cases hg : plan ∈ good
-          · simp [hg, (PMF.apply_eq_zero_iff _ _).mpr fun hs => hp ⟨hg, hs⟩]
-          · simp [hg]
-        rw [h0]
-        exact Finset.sum_nonneg fun _ _ => by split_ifs <;> positivity
     have hn : (0 : ℝ) < Fintype.card P := by exact_mod_cast hPpos
     obtain ⟨j₀⟩ := Fintype.card_pos_iff.mp hPpos
     have hc_nonneg : 0 ≤ c := by
@@ -268,10 +251,10 @@ theorem exists_decodingMatching_of_nonadaptivePlan [Fintype ι] [DecidableEq ι]
         (mul_le_mul_of_nonneg_right (hsmooth j₀) hn.le)
       rwa [div_mul_cancel₀ _ hn.ne'] at h1
     have hbound : 2 * (ε - η) ≤ (V.card : ℝ) * (c / Fintype.card P) :=
-      hgood_prob.trans <| hhit_le.trans <| by
-        calc ∑ j ∈ V, (planLaw.toOuterMeasure {plan | j ∈ plan.querySet}).toReal
-            ≤ ∑ _j ∈ V, (c / Fintype.card P) := Finset.sum_le_sum fun j _ => hsmooth j
-          _ = (V.card : ℝ) * (c / Fintype.card P) := by rw [Finset.sum_const, nsmul_eq_mul]
+      hgood_prob.trans <| Probability.PMF.toOuterMeasure_toReal_le_card_mul planLaw V
+        (fun j => {plan | j ∈ plan.querySet})
+        (fun plan hp => hMhit plan.querySet (mem_image_of_mem _ (mem_filter.mpr ⟨mem_univ _, hp⟩)))
+        (fun j _ => hsmooth j)
     have hmul : 2 * (ε - η) * Fintype.card P ≤ (V.card : ℝ) * c := by
       have h := mul_le_mul_of_nonneg_right hbound hn.le
       have hcancel : (V.card : ℝ) * (c / Fintype.card P) * Fintype.card P = (V.card : ℝ) * c := by
