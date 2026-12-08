@@ -425,66 +425,76 @@ theorem toFinite_correct (hc : W.Correct) (k : ℕ) (f : Fn) :
   rw [← encodeWords_ofFn_labels _ hlen x]
   exact hc k f (List.ofFn x) (List.ofFn r) List.length_ofFn List.length_ofFn
 
+private theorem toFiniteRC_garble_explainGb (rc : W.RandomnessComposition) (k : ℕ) (f : Fn)
+    (r : BitString (W.coinLen k f)) (r' : BitString (W.rerandCoinLen k f)) :
+    (W.toFinite k f).garble ()
+        (BitString.ofList (W.coinLen k f) (rc.explainGb k f (List.ofFn r) (List.ofFn r'))) =
+      (W.toFinite k f).rerandGarbled ((W.toFinite k f).garble () r) r' := by
+  have he := BitString.ofFn_ofList
+    (rc.explainGb_length k f (List.ofFn r) (List.ofFn r') List.length_ofFn List.length_ofFn)
+  refine RerandomizableGarbling.Garbled.ext (Subtype.ext ?_) (funext fun i => Prod.ext ?_ ?_)
+  · change (W.gb k f _).1 = (W.rerand k (W.gb k f (List.ofFn r)).1 (List.ofFn r')).1
+    rw [he, rc.gb_explainGb_circuit k f (List.ofFn r) (List.ofFn r')
+      List.length_ofFn List.length_ofFn]
+  all_goals
+    apply Subtype.ext
+    have hlab := rc.gb_explainGb_labels k f (List.ofFn r) (List.ofFn r')
+      List.length_ofFn List.length_ofFn
+    have hlen1 := W.labels_length_gb k f
+      (rc.explainGb k f (List.ofFn r) (List.ofFn r'))
+      (rc.explainGb_length k f (List.ofFn r) (List.ofFn r') List.length_ofFn List.length_ofFn)
+    have hgb : (W.gb k f (List.ofFn (BitString.ofList (W.coinLen k f)
+        (rc.explainGb k f (List.ofFn r) (List.ofFn r'))))).2 =
+        (W.gb k f (rc.explainGb k f (List.ofFn r) (List.ofFn r'))).2 :=
+      congrArg Prod.snd (congrArg (W.gb k f) he)
+    have h1 := List.getElem_of_eq hgb (i := i.val)
+      (by rw [W.labels_length_gb k f _ List.length_ofFn]; exact i.isLt)
+    have h2 := List.getElem_of_eq hlab (i := i.val)
+      (by rw [hlen1]; exact i.isLt)
+    simp only [permEncodingWords, List.getElem_map, List.getElem_zip] at h2
+    dsimp only [toFinite, RerandomizableGarbling.rerandGarbled, RerandomizableGarbling.permEncoding]
+    first | exact congrArg Prod.fst (h1.trans h2) | exact congrArg Prod.snd (h1.trans h2)
+
+private theorem toFiniteRC_rerand_explainRerand (rc : W.RandomnessComposition) (k : ℕ) (f : Fn)
+    (r : BitString (W.coinLen k f)) (r₁ r₂ : BitString (W.rerandCoinLen k f)) :
+    (W.toFinite k f).rerand ((W.toFinite k f).garble () r).circuit
+        (BitString.ofList (W.rerandCoinLen k f)
+          (rc.explainRerand k f (List.ofFn r₁) (List.ofFn r₂))) =
+      (W.toFinite k f).rerandTwice ((W.toFinite k f).garble () r).circuit r₁ r₂ := by
+  have he := BitString.ofFn_ofList
+    (rc.explainRerand_length k f (List.ofFn r₁) (List.ofFn r₂) List.length_ofFn List.length_ofFn)
+  refine RerandomizableGarbling.Rerandomized.ext (Subtype.ext ?_) (funext fun i => Subtype.ext ?_)
+  · dsimp only [toFinite, RerandomizableGarbling.rerandTwice]
+    rw [he, rc.rerand_explainRerand_circuit k f (List.ofFn r) (List.ofFn r₁) (List.ofFn r₂)
+      List.length_ofFn List.length_ofFn List.length_ofFn]
+  · have hperm := rc.rerand_explainRerand_perm k f (List.ofFn r) (List.ofFn r₁) (List.ofFn r₂)
+      List.length_ofFn List.length_ofFn List.length_ofFn
+    have hl0 : (W.rerand k (W.gb k f (List.ofFn r)).1
+        (rc.explainRerand k f (List.ofFn r₁) (List.ofFn r₂))).2.length = W.inLen f :=
+      W.perm_length_rerand k f _ _ (W.validGC_gb k f (List.ofFn r) List.length_ofFn)
+        (rc.explainRerand_length k f (List.ofFn r₁) (List.ofFn r₂)
+          List.length_ofFn List.length_ofFn)
+    have hrer : (W.rerand k (W.gb k f (List.ofFn r)).1 (List.ofFn (BitString.ofList
+        (W.rerandCoinLen k f) (rc.explainRerand k f (List.ofFn r₁) (List.ofFn r₂))))).2 =
+        (W.rerand k (W.gb k f (List.ofFn r)).1
+          (rc.explainRerand k f (List.ofFn r₁) (List.ofFn r₂))).2 :=
+      congrArg Prod.snd (congrArg (W.rerand k (W.gb k f (List.ofFn r)).1) he)
+    have h1 := List.getElem_of_eq hrer (i := i.val)
+      (by rw [W.perm_length_rerand k f _ _ (W.validGC_gb k f (List.ofFn r) List.length_ofFn)
+        List.length_ofFn]; exact i.isLt)
+    have h2 := List.getElem_of_eq hperm (i := i.val) (by rw [hl0]; exact i.isLt)
+    simp only [List.getElem_map, List.getElem_zip] at h2
+    dsimp only [toFinite, RerandomizableGarbling.rerandTwice]
+    exact h1.trans h2
+
 /-- Project word-level randomness composition `rc` onto the finite slice `W.toFinite k f`. -/
 def toFiniteRC (rc : W.RandomnessComposition) (k : ℕ) (f : Fn) :
     (W.toFinite k f).RandomnessComposition where
   explainGb r r' := BitString.ofList (W.coinLen k f) (rc.explainGb k f (List.ofFn r) (List.ofFn r'))
   explainRerand r₁ r₂ :=
     BitString.ofList (W.rerandCoinLen k f) (rc.explainRerand k f (List.ofFn r₁) (List.ofFn r₂))
-  garble_explainGb _ r r' := by
-    have he := BitString.ofFn_ofList
-      (rc.explainGb_length k f (List.ofFn r) (List.ofFn r') List.length_ofFn List.length_ofFn)
-    refine RerandomizableGarbling.Garbled.ext (Subtype.ext ?_) (funext fun i => Prod.ext ?_ ?_)
-    · change (W.gb k f _).1 = (W.rerand k (W.gb k f (List.ofFn r)).1 (List.ofFn r')).1
-      rw [he, rc.gb_explainGb_circuit k f (List.ofFn r) (List.ofFn r')
-        List.length_ofFn List.length_ofFn]
-    all_goals
-      apply Subtype.ext
-      have hlab := rc.gb_explainGb_labels k f (List.ofFn r) (List.ofFn r')
-        List.length_ofFn List.length_ofFn
-      have hlen1 := W.labels_length_gb k f
-        (rc.explainGb k f (List.ofFn r) (List.ofFn r'))
-        (rc.explainGb_length k f (List.ofFn r) (List.ofFn r') List.length_ofFn List.length_ofFn)
-      have hgb : (W.gb k f (List.ofFn (BitString.ofList (W.coinLen k f)
-          (rc.explainGb k f (List.ofFn r) (List.ofFn r'))))).2 =
-          (W.gb k f (rc.explainGb k f (List.ofFn r) (List.ofFn r'))).2 :=
-        congrArg Prod.snd (congrArg (W.gb k f) he)
-      have h1 := List.getElem_of_eq hgb (i := i.val)
-        (by rw [W.labels_length_gb k f _ List.length_ofFn]; exact i.isLt)
-      have h2 := List.getElem_of_eq hlab (i := i.val)
-        (by rw [hlen1]; exact i.isLt)
-      simp only [permEncodingWords, List.getElem_map, List.getElem_zip] at h2
-      dsimp only [toFinite, RerandomizableGarbling.rerandGarbled,
-        RerandomizableGarbling.permEncoding]
-      first | exact congrArg Prod.fst (h1.trans h2) | exact congrArg Prod.snd (h1.trans h2)
-  rerand_explainRerand _ r r₁ r₂ := by
-    have he := BitString.ofFn_ofList
-      (rc.explainRerand_length k f (List.ofFn r₁) (List.ofFn r₂)
-        List.length_ofFn List.length_ofFn)
-    refine RerandomizableGarbling.Rerandomized.ext (Subtype.ext ?_) (funext fun i => Subtype.ext ?_)
-    · dsimp only [toFinite, RerandomizableGarbling.rerandTwice]
-      rw [he, rc.rerand_explainRerand_circuit k f (List.ofFn r) (List.ofFn r₁) (List.ofFn r₂)
-        List.length_ofFn List.length_ofFn List.length_ofFn]
-    · have hperm := rc.rerand_explainRerand_perm k f (List.ofFn r) (List.ofFn r₁) (List.ofFn r₂)
-        List.length_ofFn List.length_ofFn List.length_ofFn
-      have hl0 : (W.rerand k (W.gb k f (List.ofFn r)).1
-          (rc.explainRerand k f (List.ofFn r₁) (List.ofFn r₂))).2.length = W.inLen f :=
-        W.perm_length_rerand k f _ _ (W.validGC_gb k f (List.ofFn r) List.length_ofFn)
-          (rc.explainRerand_length k f (List.ofFn r₁) (List.ofFn r₂)
-            List.length_ofFn List.length_ofFn)
-      have hrer : (W.rerand k (W.gb k f (List.ofFn r)).1 (List.ofFn (BitString.ofList
-          (W.rerandCoinLen k f) (rc.explainRerand k f (List.ofFn r₁) (List.ofFn r₂))))).2 =
-          (W.rerand k (W.gb k f (List.ofFn r)).1
-            (rc.explainRerand k f (List.ofFn r₁) (List.ofFn r₂))).2 :=
-        congrArg Prod.snd (congrArg (W.rerand k (W.gb k f (List.ofFn r)).1) he)
-      have h1 := List.getElem_of_eq hrer (i := i.val)
-        (by rw [W.perm_length_rerand k f _ _ (W.validGC_gb k f (List.ofFn r) List.length_ofFn)
-          List.length_ofFn]; exact i.isLt)
-      have h2 := List.getElem_of_eq hperm (i := i.val)
-        (by rw [hl0]; exact i.isLt)
-      simp only [List.getElem_map, List.getElem_zip] at h2
-      dsimp only [toFinite, RerandomizableGarbling.rerandTwice]
-      exact h1.trans h2
+  garble_explainGb _ r r' := W.toFiniteRC_garble_explainGb rc k f r r'
+  rerand_explainRerand _ r r₁ r₂ := W.toFiniteRC_rerand_explainRerand rc k f r r₁ r₂
 
 private theorem bitString_bijective_of_inj {n : ℕ} (g : List Bool → List Bool)
     (hlen : ∀ w, w.length = n → (g w).length = n)
@@ -495,23 +505,86 @@ private theorem bitString_bijective_of_inj {n : ℕ} (g : List Bool → List Boo
     (hlen (List.ofFn r₂) List.length_ofFn) h
   exact List.ofFn_injective (hinj _ _ List.length_ofFn List.length_ofFn hof)
 
+private theorem toFiniteInvertible_unexplainGb_explainGb {rc : W.RandomnessComposition}
+    (hinv : W.WordInvertible rc) (k : ℕ) (f : Fn)
+    (r : BitString (W.coinLen k f)) (r' : BitString (W.rerandCoinLen k f)) :
+    BitString.ofList (W.coinLen k f)
+        (hinv.unexplainGb k f (List.ofFn ((W.toFiniteRC rc k f).explainGb r r')) (List.ofFn r')) =
+      r := by
+  dsimp only [toFiniteRC, toFinite] at r r' ⊢
+  rw [BitString.ofFn_ofList (rc.explainGb_length k f (List.ofFn r) (List.ofFn r')
+      List.length_ofFn List.length_ofFn),
+    hinv.unexplainGb_explainGb k f (List.ofFn r) (List.ofFn r') List.length_ofFn List.length_ofFn,
+    BitString.ofList_ofFn]
+
+private theorem toFiniteInvertible_explainGb_unexplainGb {rc : W.RandomnessComposition}
+    (hinv : W.WordInvertible rc) (k : ℕ) (f : Fn)
+    (r : BitString (W.coinLen k f)) (r' : BitString (W.rerandCoinLen k f)) :
+    (W.toFiniteRC rc k f).explainGb
+        (BitString.ofList (W.coinLen k f) (hinv.unexplainGb k f (List.ofFn r) (List.ofFn r'))) r' =
+      r := by
+  dsimp only [toFiniteRC, toFinite] at r r' ⊢
+  rw [BitString.ofFn_ofList (hinv.unexplainGb_length k f (List.ofFn r) (List.ofFn r')
+      List.length_ofFn List.length_ofFn),
+    hinv.explainGb_unexplainGb k f (List.ofFn r) (List.ofFn r') List.length_ofFn List.length_ofFn,
+    BitString.ofList_ofFn]
+
+private theorem toFiniteInvertible_rerand_invRerand {rc : W.RandomnessComposition}
+    (hinv : W.WordInvertible rc) (k : ℕ) (f : Fn)
+    (gc : (W.toFinite k f).GC) (r' : BitString (W.rerandCoinLen k f)) :
+    ((W.toFinite k f).rerand ((W.toFinite k f).rerand gc r').circuit
+        ((Equiv.ofBijective
+          (fun x : BitString (W.rerandCoinLen k f) =>
+            BitString.ofList (W.rerandCoinLen k f) (hinv.invRerand k f (List.ofFn x)))
+          (bitString_bijective_of_inj (hinv.invRerand k f)
+            (hinv.invRerand_length k f) (hinv.invRerand_inj k f))) r')).circuit = gc := by
+  apply Subtype.ext
+  dsimp only [toFinite] at gc r' ⊢
+  change (W.rerand k (W.rerand k gc.val (List.ofFn r')).1
+    (List.ofFn (BitString.ofList (W.rerandCoinLen k f)
+      (hinv.invRerand k f (List.ofFn r'))))).1 = gc.val
+  rw [BitString.ofFn_ofList (hinv.invRerand_length k f (List.ofFn r') List.length_ofFn)]
+  exact hinv.rerand_invRerand k f gc.val (List.ofFn r') gc.property List.length_ofFn
+
+private theorem toFiniteInvertible_act_invRerand {rc : W.RandomnessComposition}
+    (hinv : W.WordInvertible rc) (k : ℕ) (f : Fn)
+    (gc : (W.toFinite k f).GC) (r' : BitString (W.rerandCoinLen k f))
+    (i : Fin (W.inLen f)) (L : (W.toFinite k f).Label) :
+    (W.toFinite k f).act
+        (((W.toFinite k f).rerand ((W.toFinite k f).rerand gc r').circuit
+          ((Equiv.ofBijective
+            (fun x : BitString (W.rerandCoinLen k f) =>
+              BitString.ofList (W.rerandCoinLen k f) (hinv.invRerand k f (List.ofFn x)))
+            (bitString_bijective_of_inj (hinv.invRerand k f)
+              (hinv.invRerand_length k f) (hinv.invRerand_inj k f))) r')).perm i)
+        ((W.toFinite k f).act (((W.toFinite k f).rerand gc r').perm i) L) = L := by
+  apply Subtype.ext
+  dsimp only [toFinite] at gc r' L ⊢
+  have hinvLen := hinv.invRerand_length k f (List.ofFn r') List.length_ofFn
+  have hc₂ :
+      List.ofFn ((Equiv.ofBijective
+        (fun x : BitString (W.rerandCoinLen k f) =>
+          BitString.ofList (W.rerandCoinLen k f) (hinv.invRerand k f (List.ofFn x)))
+        (bitString_bijective_of_inj (hinv.invRerand k f)
+          (hinv.invRerand_length k f) (hinv.invRerand_inj k f))) r') =
+        hinv.invRerand k f (List.ofFn r') :=
+    BitString.ofFn_ofList hinvLen
+  have hq₂ := congrArg (fun c => (W.rerand k (W.rerand k gc.val (List.ofFn r')).1 c).2) hc₂
+  have hgc₁ := W.validGC_rerand k f gc.val (List.ofFn r') gc.property List.length_ofFn
+  have hperm₂ := List.getElem_of_eq hq₂ (i := i.val)
+    (by rw [W.perm_length_rerand k f _ _ hgc₁ List.length_ofFn]; exact i.isLt)
+  have hbase := hinv.act_invRerand k f gc.val (List.ofFn r') i L.val
+    gc.property List.length_ofFn L.property
+  dsimp only at hbase
+  exact (congrArg (fun π => W.act k π _) hperm₂).trans hbase
+
 /-- Project word-level inverse data `hinv` onto the finite slice `W.toFinite k f`. -/
 noncomputable def toFiniteInvertible {rc : W.RandomnessComposition}
     (hinv : W.WordInvertible rc) (k : ℕ) (f : Fn) : (W.toFiniteRC rc k f).Invertible where
   unexplainGb r r' :=
     BitString.ofList (W.coinLen k f) (hinv.unexplainGb k f (List.ofFn r) (List.ofFn r'))
-  unexplainGb_explainGb r r' := by
-    dsimp only [toFiniteRC, toFinite] at r r' ⊢
-    rw [BitString.ofFn_ofList (rc.explainGb_length k f (List.ofFn r) (List.ofFn r')
-        List.length_ofFn List.length_ofFn),
-      hinv.unexplainGb_explainGb k f (List.ofFn r) (List.ofFn r') List.length_ofFn List.length_ofFn,
-      BitString.ofList_ofFn]
-  explainGb_unexplainGb r r' := by
-    dsimp only [toFiniteRC, toFinite] at r r' ⊢
-    rw [BitString.ofFn_ofList (hinv.unexplainGb_length k f (List.ofFn r) (List.ofFn r')
-        List.length_ofFn List.length_ofFn),
-      hinv.explainGb_unexplainGb k f (List.ofFn r) (List.ofFn r') List.length_ofFn List.length_ofFn,
-      BitString.ofList_ofFn]
+  unexplainGb_explainGb := W.toFiniteInvertible_unexplainGb_explainGb hinv k f
+  explainGb_unexplainGb := W.toFiniteInvertible_explainGb_unexplainGb hinv k f
   explainRerand_bijective r₂ :=
     bitString_bijective_of_inj (fun r₁ => rc.explainRerand k f r₁ (List.ofFn r₂))
       (fun r₁ hr₁ => rc.explainRerand_length k f r₁ (List.ofFn r₂) hr₁ List.length_ofFn)
@@ -522,34 +595,8 @@ noncomputable def toFiniteInvertible {rc : W.RandomnessComposition}
       (fun r' => BitString.ofList (W.rerandCoinLen k f) (hinv.invRerand k f (List.ofFn r')))
       (bitString_bijective_of_inj (hinv.invRerand k f)
         (hinv.invRerand_length k f) (hinv.invRerand_inj k f))
-  rerand_invRerand gc r' := by
-    apply Subtype.ext
-    dsimp only [toFinite] at gc r' ⊢
-    change (W.rerand k (W.rerand k gc.val (List.ofFn r')).1
-      (List.ofFn (BitString.ofList (W.rerandCoinLen k f)
-        (hinv.invRerand k f (List.ofFn r'))))).1 = gc.val
-    rw [BitString.ofFn_ofList (hinv.invRerand_length k f (List.ofFn r') List.length_ofFn)]
-    exact hinv.rerand_invRerand k f gc.val (List.ofFn r') gc.property List.length_ofFn
-  act_invRerand gc r' i L := by
-    apply Subtype.ext
-    dsimp only [toFinite] at gc r' L ⊢
-    have hinvLen := hinv.invRerand_length k f (List.ofFn r') List.length_ofFn
-    have hc₂ :
-        List.ofFn ((Equiv.ofBijective
-          (fun x : BitString (W.rerandCoinLen k f) =>
-            BitString.ofList (W.rerandCoinLen k f) (hinv.invRerand k f (List.ofFn x)))
-          (bitString_bijective_of_inj (hinv.invRerand k f)
-            (hinv.invRerand_length k f) (hinv.invRerand_inj k f))) r') =
-          hinv.invRerand k f (List.ofFn r') :=
-      BitString.ofFn_ofList hinvLen
-    have hq₂ := congrArg (fun c => (W.rerand k (W.rerand k gc.val (List.ofFn r')).1 c).2) hc₂
-    have hgc₁ := W.validGC_rerand k f gc.val (List.ofFn r') gc.property List.length_ofFn
-    have hperm₂ := List.getElem_of_eq hq₂ (i := i.val)
-      (by rw [W.perm_length_rerand k f _ _ hgc₁ List.length_ofFn]; exact i.isLt)
-    have hbase := hinv.act_invRerand k f gc.val (List.ofFn r') i L.val
-      gc.property List.length_ofFn L.property
-    dsimp only at hbase
-    exact (congrArg (fun π => W.act k π _) hperm₂).trans hbase
+  rerand_invRerand := W.toFiniteInvertible_rerand_invRerand hinv k f
+  act_invRerand := W.toFiniteInvertible_act_invRerand hinv k f
 
 /-- Under randomness composition `rc`, word-level correctness implies rerandomization correctness
 via `RerandomizableGarbling.rerandCorrect_of_correct`. -/

@@ -354,6 +354,130 @@ private theorem mem_domRestrict_dagAccepts_iff (v : DAGNode L S U) (x : ι → U
   refine ⟨fun ⟨y, hy, hxy⟩ => ?_, fun hx => ⟨x, hx, rfl⟩⟩
   exact (P.dagAccepts_congr ord fun i hi => (congrFun hxy ⟨i, hi⟩).symm).mpr hy
 
+private theorem toDecomposableDAG_values_subsingleton [Fintype U] [DecidableEq S] [DecidableEq U]
+    (v : DAGNode L S U) (hg : P.dagGate v = .leaf) :
+    ((dagScope ord v).domRestrict '' dagAccepts P ord v).Subsingleton := by
+  rintro _ ⟨x, hx, rfl⟩ _ ⟨y, hy, rfl⟩
+  rcases v with ⟨t, q⟩ | ⟨t, a⟩ | ⟨t, q, a⟩
+  · simp only [dagGate] at hg
+    split_ifs at hg with ht
+    funext ⟨i, j, hj, _⟩
+    have := j.isLt
+    omega
+  · funext ⟨i, hi⟩
+    have hi' : i = ord t := Set.mem_singleton_iff.mp hi
+    subst hi'
+    exact hx.trans hy.symm
+  · cases hg
+
+private theorem toDecomposableDAG_scope_union [Fintype U] [DecidableEq S] [DecidableEq U]
+    (v : DAGNode L S U) (c : Finset (DAGNode L S U)) (hg : P.dagGate v = .union c)
+    (u : DAGNode L S U) (hu : u ∈ c) : dagScope ord u ⊆ dagScope ord v := by
+  rcases v with ⟨t, q⟩ | ⟨t, a⟩ | ⟨t, q, a⟩
+  · simp only [dagGate] at hg
+    split_ifs at hg with ht
+    injection hg with hc
+    subst hc
+    obtain ⟨a, -, rfl⟩ := Finset.mem_image.mp hu
+    exact Set.Subset.rfl
+  · cases hg
+  · cases hg
+
+private theorem toDecomposableDAG_rank_union [Fintype U] [DecidableEq S] [DecidableEq U]
+    (v : DAGNode L S U) (c : Finset (DAGNode L S U)) (hg : P.dagGate v = .union c)
+    (u : DAGNode L S U) (hu : u ∈ c) : dagRank u < dagRank v := by
+  rcases v with ⟨t, q⟩ | ⟨t, a⟩ | ⟨t, q, a⟩
+  · simp only [dagGate] at hg
+    split_ifs at hg with ht
+    injection hg with hc
+    subst hc
+    obtain ⟨a, -, rfl⟩ := Finset.mem_image.mp hu
+    simp only [dagRank]
+    omega
+  · cases hg
+  · cases hg
+
+private theorem toDecomposableDAG_values_union [Fintype U] [DecidableEq S] [DecidableEq U]
+    (v : DAGNode L S U) (c : Finset (DAGNode L S U)) (hg : P.dagGate v = .union c) (x : ι → U) :
+    (dagScope ord v).domRestrict x ∈ (dagScope ord v).domRestrict '' dagAccepts P ord v ↔
+      ∃ u ∈ c, (dagScope ord u).domRestrict x ∈
+        (dagScope ord u).domRestrict '' dagAccepts P ord u := by
+  rw [mem_domRestrict_dagAccepts_iff]
+  rcases v with ⟨t, q⟩ | ⟨t, a⟩ | ⟨t, q, a⟩
+  · simp only [dagGate] at hg
+    split_ifs at hg with ht
+    injection hg with hc
+    subst hc
+    simp only [Finset.mem_image, Finset.mem_univ, true_and]
+    change P.accept (P.runFrom (x ∘ ord) t.val q) = true ↔ _
+    rw [P.runFrom_step (x ∘ ord) ht q]
+    constructor
+    · intro hacc
+      refine ⟨.inr (.inr (⟨t, ht⟩, q, x (ord ⟨t, ht⟩))), ⟨x (ord ⟨t, ht⟩), rfl⟩, ?_⟩
+      rw [mem_domRestrict_dagAccepts_iff]
+      exact ⟨rfl, hacc⟩
+    · rintro ⟨_, ⟨a, rfl⟩, hacc⟩
+      rw [mem_domRestrict_dagAccepts_iff] at hacc
+      obtain ⟨ha, hrun⟩ := hacc
+      simpa only [Function.comp_apply, ha, Fin.val_succ] using hrun
+  · cases hg
+  · cases hg
+
+private theorem toDecomposableDAG_scope_product [Fintype U] [DecidableEq S] [DecidableEq U]
+    (v l r : DAGNode L S U) (hg : P.dagGate v = .product l r) :
+    dagScope ord v = dagScope ord l ∪ dagScope ord r := by
+  rcases v with ⟨t, q⟩ | ⟨t, a⟩ | ⟨t, q, a⟩
+  · simp only [dagGate] at hg; split_ifs at hg
+  · cases hg
+  · obtain ⟨rfl, rfl⟩ := DecomposableDAG.Gate.product.inj hg
+    ext i
+    simp only [dagScope, Set.mem_ofPred_eq, Set.mem_union, Set.mem_singleton_iff, Fin.val_succ]
+    constructor
+    · rintro ⟨j, hj, rfl⟩
+      rcases eq_or_lt_of_le hj with htj | htj
+      · exact .inl (congrArg ord (Fin.ext htj.symm))
+      · exact .inr ⟨j, htj, rfl⟩
+    · rintro (rfl | ⟨j, hj, rfl⟩)
+      · exact ⟨t, le_rfl, rfl⟩
+      · exact ⟨j, Nat.le_of_succ_le hj, rfl⟩
+
+private theorem toDecomposableDAG_disjoint_product [Fintype U] [DecidableEq S] [DecidableEq U]
+    (hord : Function.Injective ord) (v l r : DAGNode L S U) (hg : P.dagGate v = .product l r) :
+    Disjoint (dagScope ord l) (dagScope ord r) := by
+  rcases v with ⟨t, q⟩ | ⟨t, a⟩ | ⟨t, q, a⟩
+  · simp only [dagGate] at hg; split_ifs at hg
+  · cases hg
+  · obtain ⟨rfl, rfl⟩ := DecomposableDAG.Gate.product.inj hg
+    simp only [dagScope, Set.disjoint_singleton_left]
+    rintro ⟨j, hj, hjt⟩
+    have := hord hjt
+    simp only [Fin.val_succ] at hj
+    omega
+
+private theorem toDecomposableDAG_rank_product [Fintype U] [DecidableEq S] [DecidableEq U]
+    (v l r : DAGNode L S U) (hg : P.dagGate v = .product l r) :
+    dagRank l < dagRank v ∧ dagRank r < dagRank v := by
+  rcases v with ⟨t, q⟩ | ⟨t, a⟩ | ⟨t, q, a⟩
+  · simp only [dagGate] at hg; split_ifs at hg
+  · cases hg
+  · obtain ⟨rfl, rfl⟩ := DecomposableDAG.Gate.product.inj hg
+    have := t.isLt
+    simp only [dagRank, Fin.val_succ]
+    omega
+
+private theorem toDecomposableDAG_values_product [Fintype U] [DecidableEq S] [DecidableEq U]
+    (v l r : DAGNode L S U) (hg : P.dagGate v = .product l r) (x : ι → U) :
+    (dagScope ord v).domRestrict x ∈ (dagScope ord v).domRestrict '' dagAccepts P ord v ↔
+      (dagScope ord l).domRestrict x ∈ (dagScope ord l).domRestrict '' dagAccepts P ord l ∧
+        (dagScope ord r).domRestrict x ∈ (dagScope ord r).domRestrict '' dagAccepts P ord r := by
+  rw [mem_domRestrict_dagAccepts_iff, mem_domRestrict_dagAccepts_iff,
+    mem_domRestrict_dagAccepts_iff]
+  rcases v with ⟨t, q⟩ | ⟨t, a⟩ | ⟨t, q, a⟩
+  · simp only [dagGate] at hg; split_ifs at hg
+  · cases hg
+  · obtain ⟨rfl, rfl⟩ := DecomposableDAG.Gate.product.inj hg
+    rfl
+
 /-- Compile a read-once branching program over an arbitrary finite alphabet `U` (an ordered MDD)
 under an injective variable order into a deterministic `DecomposableDAG`. -/
 def toDecomposableDAG [Fintype U] [DecidableEq S] [DecidableEq U]
@@ -363,102 +487,14 @@ def toDecomposableDAG [Fintype U] [DecidableEq S] [DecidableEq U]
   gate := P.dagGate
   rank := dagRank
   values v := (dagScope ord v).domRestrict '' dagAccepts P ord v
-  values_subsingleton v hg := by
-    rintro _ ⟨x, hx, rfl⟩ _ ⟨y, hy, rfl⟩
-    rcases v with ⟨t, q⟩ | ⟨t, a⟩ | ⟨t, q, a⟩
-    · simp only [dagGate] at hg
-      split_ifs at hg with ht
-      funext ⟨i, j, hj, _⟩
-      have := j.isLt
-      omega
-    · funext ⟨i, hi⟩
-      have hi' : i = ord t := Set.mem_singleton_iff.mp hi
-      subst hi'
-      exact hx.trans hy.symm
-    · cases hg
-  scope_union v c hg u hu := by
-    rcases v with ⟨t, q⟩ | ⟨t, a⟩ | ⟨t, q, a⟩
-    · simp only [dagGate] at hg
-      split_ifs at hg with ht
-      injection hg with hc
-      subst hc
-      obtain ⟨a, -, rfl⟩ := Finset.mem_image.mp hu
-      exact Set.Subset.rfl
-    · cases hg
-    · cases hg
-  rank_union v c hg u hu := by
-    rcases v with ⟨t, q⟩ | ⟨t, a⟩ | ⟨t, q, a⟩
-    · simp only [dagGate] at hg
-      split_ifs at hg with ht
-      injection hg with hc
-      subst hc
-      obtain ⟨a, -, rfl⟩ := Finset.mem_image.mp hu
-      simp only [dagRank]
-      omega
-    · cases hg
-    · cases hg
-  values_union v c hg x := by
-    rw [mem_domRestrict_dagAccepts_iff]
-    rcases v with ⟨t, q⟩ | ⟨t, a⟩ | ⟨t, q, a⟩
-    · simp only [dagGate] at hg
-      split_ifs at hg with ht
-      injection hg with hc
-      subst hc
-      simp only [Finset.mem_image, Finset.mem_univ, true_and]
-      change P.accept (P.runFrom (x ∘ ord) t.val q) = true ↔ _
-      rw [P.runFrom_step (x ∘ ord) ht q]
-      constructor
-      · intro hacc
-        refine ⟨.inr (.inr (⟨t, ht⟩, q, x (ord ⟨t, ht⟩))), ⟨x (ord ⟨t, ht⟩), rfl⟩, ?_⟩
-        rw [mem_domRestrict_dagAccepts_iff]
-        exact ⟨rfl, hacc⟩
-      · rintro ⟨_, ⟨a, rfl⟩, hacc⟩
-        rw [mem_domRestrict_dagAccepts_iff] at hacc
-        obtain ⟨ha, hrun⟩ := hacc
-        simpa only [Function.comp_apply, ha, Fin.val_succ] using hrun
-    · cases hg
-    · cases hg
-  scope_product v l r hg := by
-    rcases v with ⟨t, q⟩ | ⟨t, a⟩ | ⟨t, q, a⟩
-    · simp only [dagGate] at hg; split_ifs at hg
-    · cases hg
-    · obtain ⟨rfl, rfl⟩ := DecomposableDAG.Gate.product.inj hg
-      ext i
-      simp only [dagScope, Set.mem_ofPred_eq, Set.mem_union, Set.mem_singleton_iff, Fin.val_succ]
-      constructor
-      · rintro ⟨j, hj, rfl⟩
-        rcases eq_or_lt_of_le hj with htj | htj
-        · exact .inl (congrArg ord (Fin.ext htj.symm))
-        · exact .inr ⟨j, htj, rfl⟩
-      · rintro (rfl | ⟨j, hj, rfl⟩)
-        · exact ⟨t, le_rfl, rfl⟩
-        · exact ⟨j, Nat.le_of_succ_le hj, rfl⟩
-  disjoint_product v l r hg := by
-    rcases v with ⟨t, q⟩ | ⟨t, a⟩ | ⟨t, q, a⟩
-    · simp only [dagGate] at hg; split_ifs at hg
-    · cases hg
-    · obtain ⟨rfl, rfl⟩ := DecomposableDAG.Gate.product.inj hg
-      simp only [dagScope, Set.disjoint_singleton_left]
-      rintro ⟨j, hj, hjt⟩
-      have := hord hjt
-      simp only [Fin.val_succ] at hj
-      omega
-  rank_product v l r hg := by
-    rcases v with ⟨t, q⟩ | ⟨t, a⟩ | ⟨t, q, a⟩
-    · simp only [dagGate] at hg; split_ifs at hg
-    · cases hg
-    · obtain ⟨rfl, rfl⟩ := DecomposableDAG.Gate.product.inj hg
-      have := t.isLt
-      simp only [dagRank, Fin.val_succ]
-      omega
-  values_product v l r hg x := by
-    rw [mem_domRestrict_dagAccepts_iff, mem_domRestrict_dagAccepts_iff,
-      mem_domRestrict_dagAccepts_iff]
-    rcases v with ⟨t, q⟩ | ⟨t, a⟩ | ⟨t, q, a⟩
-    · simp only [dagGate] at hg; split_ifs at hg
-    · cases hg
-    · obtain ⟨rfl, rfl⟩ := DecomposableDAG.Gate.product.inj hg
-      rfl
+  values_subsingleton v hg := by exact P.toDecomposableDAG_values_subsingleton ord v hg
+  scope_union v c hg u hu := by exact P.toDecomposableDAG_scope_union ord v c hg u hu
+  rank_union v c hg u hu := by exact P.toDecomposableDAG_rank_union v c hg u hu
+  values_union v c hg x := by exact P.toDecomposableDAG_values_union ord v c hg x
+  scope_product v l r hg := by exact P.toDecomposableDAG_scope_product ord v l r hg
+  disjoint_product v l r hg := by exact P.toDecomposableDAG_disjoint_product ord hord v l r hg
+  rank_product v l r hg := by exact P.toDecomposableDAG_rank_product v l r hg
+  values_product v l r hg x := by exact P.toDecomposableDAG_values_product ord v l r hg x
 
 /-- Each node of `P.toDecomposableDAG ord hord` accepts its corresponding input set. -/
 private theorem accepts_toDecomposableDAG [Fintype U] [DecidableEq S] [DecidableEq U]
