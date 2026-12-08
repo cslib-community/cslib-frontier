@@ -102,11 +102,6 @@ theorem expect_map (g : α → β) (m : ProbComp α) (f : β → ℝ≥0∞) :
     expect (g <$> m) f = expect m (fun a => f (g a)) := by
   simp only [← bind_pure_comp, expect_bind, expect_pure]
 
-/-- Programs with the same output law have the same expectations. -/
-theorem expect_eval_congr {p q : ProbComp α} (h : p.eval = q.eval) (f : α → ℝ≥0∞) :
-    expect p f = expect q f := by
-  simp only [expect, h]
-
 /-- Two functions that agree on the support of `m` have the same expectation under `m`. -/
 theorem expect_congr_on_support {m : ProbComp α} {f g : α → ℝ≥0∞}
     (h : ∀ a ∈ m.support, f a = g a) : expect m f = expect m g :=
