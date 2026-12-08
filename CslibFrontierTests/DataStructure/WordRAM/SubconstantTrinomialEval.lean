@@ -79,10 +79,11 @@ theorem tabInitState_spec :
   simp only [Set.mem_Ico, hpk]
   omega
 
-/-- Concrete `TrinomialParamsValid 16 77 1` witness on `tabInitState` for `kDeg ≤ 2` and
-`sOut < 16`. -/
-theorem trinomial_witness_valid {kDeg sOut : ℕ} (hk : kDeg ≤ 2) (hs : sOut < 16) :
-    let tp : TrinomialEvalParams := ⟨16, 1, 13, 10, 2, 18, 1, 3, kDeg, sOut⟩
+/-- Concrete `TrinomialParamsValid 16 77 1` witness on `tabInitState` at `seedBitOff`
+whenever `seedBitOff + kDeg * 6 ≤ 77` and `sOut < 16`. -/
+theorem trinomial_witness_valid_at {seedBitOff kDeg sOut : ℕ}
+    (hsb : seedBitOff + kDeg * 6 ≤ 77) (hs : sOut < 16) :
+    let tp : TrinomialEvalParams := ⟨16, 1, seedBitOff, 10, 2, 18, 1, 3, kDeg, sOut⟩
     TrinomialParamsValid 16 77 1 tp tabInitState := by
   intro tp
   dsimp only [tp]
@@ -117,6 +118,13 @@ theorem trinomial_witness_valid {kDeg sOut : ℕ} (hk : kDeg ≤ 2) (hs : sOut <
   · dsimp only
     rw [hpk18]
     decide
+
+/-- Concrete `TrinomialParamsValid 16 77 1` witness on `tabInitState` for `kDeg ≤ 2` and
+`sOut < 16`. -/
+theorem trinomial_witness_valid {kDeg sOut : ℕ} (hk : kDeg ≤ 2) (hs : sOut < 16) :
+    let tp : TrinomialEvalParams := ⟨16, 1, 13, 10, 2, 18, 1, 3, kDeg, sOut⟩
+    TrinomialParamsValid 16 77 1 tp tabInitState :=
+  trinomial_witness_valid_at (by omega) hs
 
 /-- Explicit degree-2 evaluation formula for `trinomialPolyHash 1 2 U sOut θ z`. -/
 theorem trinomialPolyHash_deg2_val {U sOut : ℕ} (θ : Fin 2 → Fin (2 ^ 6)) (z : Fin U)

@@ -5962,6 +5962,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Quantum
 public import CslibFrontier.Crypto.Computational.Homomorphic.Basic
 public import CslibFrontier.GameTheory.Mechanism.SponsoredSearch.GSP
 public import CslibFrontier.Algorithms.Lean.BinPacking.FirstFit
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.PrimStepCoordProg
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Complement
 public import CslibFrontier.Foundations.Data.List.FlatMapRange
 public import CslibFrontier.Foundations.Data.BitString.FunctionTables
