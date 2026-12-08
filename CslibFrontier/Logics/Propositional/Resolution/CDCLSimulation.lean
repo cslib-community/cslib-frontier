@@ -20,8 +20,8 @@ lines, then for every `P` that allows an asserting clause at every conflict
 (`Cslib.Algorithms.Lean.CDCL.IsLearningScheme`) the system `Cslib.Algorithms.Lean.CDCL.EagerStep P`
 has a run of at most `4 n² (n + 2) s + n + 2` steps from `φ` to `fail`
 (`Cslib.Algorithms.Lean.CDCL.relatesWithinSteps_fail_of_refutableInSize`). The run chooses the
-decisions, the restarts and the order of the unit propagations; which asserting clause is learned is
-up to the scheme.
+decisions, the restarts and the order of the unit propagations, and learns only clauses that `P`
+allows: a scheme allowing one clause at each conflict, such as first-UIP, fixes what is learned.
 
 Sizes count steps. Clauses are lists, so a learned clause may repeat literals, and the number of
 literals of the database is not bounded here. The bound is on the length of the run: the
@@ -30,7 +30,10 @@ not included.
 
 **Absorption.** `F` *absorbs* a clause `C` at a literal `l` of `C` if unit propagation on `F` from
 the negations of the other literals refutes `F` or derives `l`
-(`Cslib.Algorithms.Lean.CDCL.AbsorbsAt`). An entailed clause that is not absorbed is *1-empowering*.
+(`Cslib.Algorithms.Lean.CDCL.AbsorbsAt`). This is the unit-propagation form of the absorption of
+Atserias, Fichte and Thurley [AtseriasFichteThurley2011, Definition 3], who state it through rounds
+of the solver; by their Lemma 7, a consequence of `F` that is not absorbed at `l` is exactly one
+that is *1-empowering* via `l`, the notion of Pipatsrisawat and Darwiche.
 A clause is *1-provable* if unit propagation from its negation refutes `F`
 (`Cslib.Algorithms.Lean.CDCL.OneProvable`). The resolvent of two absorbed clauses is 1-provable
 (`Cslib.Algorithms.Lean.CDCL.oneProvable_resolvent`).
@@ -61,6 +64,8 @@ that is, unit propagation alone refutes the database.
 
 * [K. Pipatsrisawat, A. Darwiche, *On the power of clause-learning SAT solvers as resolution
   engines*][PipatsrisawatDarwiche2011]
+* [A. Atserias, J. K. Fichte, M. Thurley, *Clause-learning algorithms with many restarts and
+  bounded-width resolution*][AtseriasFichteThurley2011]
 -/
 
 @[expose] public section
@@ -506,9 +511,10 @@ private theorem reaches_lines (hP : IsLearningScheme P) {φ : CNF ℕ} {ls : Lis
     · exact ⟨(h c hc).1.mono hsub, (h c hc).2.mono hsub⟩
 
 /-- **CDCL polynomially simulates resolution** [PipatsrisawatDarwiche2011]: if `φ` has `n`
-variables and a resolution refutation with at most `s` lines, then, whichever asserting clauses
-the learning scheme `P` picks, some run of eager CDCL reaches `fail` within
-`4 n² (n + 2) s + n + 2` steps. -/
+variables and a resolution refutation with at most `s` lines, then for every `P` that allows an
+asserting clause at every conflict, some run of eager CDCL learning only clauses allowed by `P`
+reaches `fail` within `4 n² (n + 2) s + n + 2` steps. The bound counts steps: clauses are lists
+that may repeat literals, and their total length is not bounded here. -/
 theorem relatesWithinSteps_fail_of_refutableInSize (hP : IsLearningScheme P) {φ : CNF ℕ} {s : ℕ}
     (h : φ.RefutableInSize s) :
     RelatesWithinSteps (EagerStep P) (.run [] φ) .fail

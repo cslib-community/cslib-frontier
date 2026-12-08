@@ -33,4 +33,8 @@ register_result "cdcl-simulates-resolution" where
     order of unit propagations are chosen by the proof, not by a heuristic. Sizes count steps and \
     proof lines, not literals: clauses are lists and may repeat a literal. Cook–Reckhow \
     p-simulation, with encodings and a polynomial-time translation, is not included. The \
-    source was not read, so its statements have not been compared with these."
+    source was not read, so its statements have not been compared with these. The solver loop and \
+    the conditions on learned clauses were compared with Atserias, Fichte and Thurley, JAIR 40, \
+    Sections 2.2 and 2.3, which restarts only after a conflict (here also at any other state \
+    without a false clause) and, without a restart, backtracks until the learned clause is no \
+    longer false (here to its assertion level)."

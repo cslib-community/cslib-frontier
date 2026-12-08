@@ -72,6 +72,8 @@ variables of `φ` (`Cslib.Algorithms.Lean.CDCL.refutableInSize_of_relatesInSteps
 
 * [K. Pipatsrisawat, A. Darwiche, *On the power of clause-learning SAT solvers as resolution
   engines*][PipatsrisawatDarwiche2011]
+* [P. Beame, H. Kautz, A. Sabharwal, *Towards understanding and harnessing the potential of clause
+  learning*][BeameKautzSabharwal2004]
 * [R. Nieuwenhuis, A. Oliveras, C. Tinelli, *Solving SAT and SAT Modulo Theories: From an Abstract
   Davis–Putnam–Logemann–Loveland Procedure to DPLL(T)*][NieuwenhuisOliverasTinelli2006]
 -/
@@ -662,9 +664,9 @@ private theorem Proved.step (hP : IsAnalysisScheme P) {φ : CNF ℕ} {s : ℕ} {
       · rcases List.mem_cons.1 hc with rfl | hc
         exacts [hCls, hsub (hF c hc)]
 
-/-- **Resolution polynomially simulates CDCL**: if `P` learns only clauses obtained by conflict
-analysis, a run of `k` steps from `φ` to `fail` gives a resolution refutation with at most
-`|φ| + n * k` lines, where `n` is the number of variables of `φ`. -/
+/-- **Resolution polynomially simulates CDCL** [BeameKautzSabharwal2004]: if `P` learns only clauses
+obtained by conflict analysis, a run of `k` steps from `φ` to `fail` gives a resolution refutation
+with at most `|φ| + n * k` lines, where `n` is the number of variables of `φ`. -/
 theorem refutableInSize_of_relatesInSteps (hP : IsAnalysisScheme P) {φ : CNF ℕ} {k : ℕ}
     (h : RelatesInSteps (EagerStep P) (.run [] φ) .fail k) :
     φ.RefutableInSize (φ.length + φ.vars.toFinset.card * k) := by

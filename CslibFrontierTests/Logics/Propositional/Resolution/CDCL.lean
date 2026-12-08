@@ -7,15 +7,16 @@ Authors: Samuel Schlesinger, Olivia Daniels
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Logics.Propositional.Resolution.CDCL
+import CslibFrontier.Logics.Propositional.Resolution.CDCLSimulation
 
 /-!
 # Moves that eager CDCL forbids
 
 Whatever the learning scheme: with the unit clause `a` unassigned, nothing can be decided; once the
 clause `¬a` is false, there is no decision, propagation or restart; and a clause whose literal was
-falsified before the newest decision is not asserting. The last examples run first-UIP analysis and
-one learning step on a conflict over the four clauses on `a` and `b`.
+falsified before the newest decision is not asserting. The next examples run first-UIP analysis and
+one learning step on a conflict over the four clauses on `a` and `b`. Over the same four clauses the
+unit clause `a` is 1-provable but not absorbed, the case in which the simulation has to learn.
 -/
 
 set_option linter.privateModule false
@@ -107,5 +108,33 @@ example : EagerStep (fun M F C => C = firstUIP M F) (.run conflicting square)
   refine .learn (N := [⟨(1, true), false⟩]) (M₀ := []) (d := (0, false)) hconf rfl
     (isAssertingClause_firstUIP eager ⟨⟨(0, false), true⟩, by simp, rfl⟩ hconf) (by decide)
     (by decide) (by simp [Trail.vars]) fun N' d' M' h => by simp at h
+
+-- From `¬a`, unit propagation derives both `b` and `¬b`.
+example : OneProvable square [(0, true)] := by
+  have ha : UnitDerives square [(0, false)] (0, false) := .assume (by simp)
+  have hb (b : Bool) : UnitDerives square [(0, false)] (1, b) :=
+    .propagate (r := [(0, true), (1, b)]) (by cases b <;> simp) (by simp) fun x hx hne => by
+      obtain rfl : x = (0, true) := by simpa [hne] using hx
+      exact ha
+  exact .inr ⟨(1, true), hb true, hb false⟩
+
+private theorem nothing_derived (l : Literal ℕ) : ¬ UnitDerives square [] l := fun h => by
+  induction h with
+  | assume h => simp at h
+  | @propagate r l hr hl _ ih =>
+    have hlen : ∀ r ∈ square, ∀ x ∈ r, ∃ y ∈ r, y ≠ x := by decide
+    obtain ⟨y, hy, hne⟩ := hlen r hr l hl
+    exact ih y hy hne
+
+-- With nothing assumed there is no unit clause, so `a` is not absorbed at `a`.
+example : ¬ AbsorbsAt square [(0, true)] (0, true) := by
+  have h : negationsExcept [(0, true)] (0, true) = [] := by decide
+  rw [AbsorbsAt, h]
+  rintro ((⟨r, hr, h⟩ | ⟨l, h, _⟩) | h)
+  · have hne : ∀ r ∈ square, r ≠ [] := by decide
+    obtain ⟨x, hx⟩ := List.exists_mem_of_ne_nil r (hne r hr)
+    exact nothing_derived _ (h x hx)
+  · exact nothing_derived _ h
+  · exact nothing_derived _ h
 
 end CslibFrontierTests.Logics.Propositional.Resolution.CDCL
