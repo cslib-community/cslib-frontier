@@ -15,6 +15,7 @@ public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # Learning from uniform random examples
@@ -206,8 +207,7 @@ theorem Learns.isPACLearnerFor {A : Learner (ι → Bool) Bool m}
     PMF.toMeasure_apply_eq_toOuterMeasure_apply _ (Set.to_countable _).measurableSet]
   refine ((uniformExamples f m).toOuterMeasure.mono fun S hS => ?_).trans
     ((hA f hf).trans_eq ENNReal.ofReal_coe_nnreal)
-  simp only [Set.mem_ofPred_eq, hopt, zero_add, q, error_map_eq_ofReal_uniformError,
-    ← ENNReal.ofReal_coe_nnreal] at hS ⊢
-  exact (ENNReal.ofReal_lt_ofReal_iff'.1 hS).1
+  simp only [Set.mem_ofPred_eq, hopt, zero_add, q, error_map_eq_ofReal_uniformError] at hS
+  ennreal_to_real using hS
 
 end Cslib.MachineLearning.UniformLearning

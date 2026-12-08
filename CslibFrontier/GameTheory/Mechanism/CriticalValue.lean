@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Basic.ENNReal.Real
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -124,12 +125,9 @@ private theorem ecriticalVal_eq_ofReal {served : Q → ℝ → Prop} {q : Q}
     obtain ⟨z, ⟨hz0, hzw⟩, hzlt⟩ := exists_lt_of_csInf_lt
       (⟨v₀, hv₀⟩ : {z : ℝ | 0 ≤ z ∧ served q z}.Nonempty)
       (lt_add_of_pos_right (criticalVal served q) (NNReal.coe_pos.mpr hε))
-    calc ecriticalVal served q
-        ≤ ENNReal.ofReal z := ecriticalVal_le hz0 hzw
-      _ ≤ ENNReal.ofReal (criticalVal served q + (ε : ℝ)) := ENNReal.ofReal_le_ofReal hzlt.le
-      _ = ENNReal.ofReal (criticalVal served q) + ε := by
-          rw [ENNReal.ofReal_add (criticalVal_nonneg served q) ε.coe_nonneg,
-            ENNReal.ofReal_coe_nnreal]
+    have := criticalVal_nonneg served q
+    refine (ecriticalVal_le hz0 hzw).trans ?_
+    ennreal_to_real using hzlt.le
   · exact le_sInf fun _ ⟨z, hz, heq, hwin⟩ =>
       heq ▸ ENNReal.ofReal_le_ofReal (criticalVal_le hz hwin)
 
@@ -163,15 +161,17 @@ served. -/
 theorem served_of_ecriticalVal_lt {served : Q → ℝ → Prop} (hmono : IsMonotone served) {q : Q}
     {v : ℝ} (hlt : ecriticalVal served q < ENNReal.ofReal v) : served q v := by
   obtain ⟨_, ⟨z, hz, rfl, hwin⟩, hw⟩ := sInf_lt_iff.mp hlt
-  exact hmono hz le_rfl ((ENNReal.ofReal_lt_ofReal_iff_of_nonneg hz).mp hw) hwin
+  ennreal_to_real at hw
+  exact hmono hz le_rfl hw hwin
 
 /-- For a monotone allocation curve under which `q` wins at some nonnegative value `w`, every value
 strictly above `criticalVal served q` is served. -/
 theorem served_of_criticalVal_lt {served : Q → ℝ → Prop} (hmono : IsMonotone served) {q : Q}
     {w v : ℝ} (hw : 0 ≤ w) (hwin : served q w) (hlt : criticalVal served q < v) : served q v :=
   served_of_ecriticalVal_lt hmono <| by
+    have := criticalVal_nonneg served q
     rw [ecriticalVal_eq_ofReal ⟨w, hw, hwin⟩]
-    exact (ENNReal.ofReal_lt_ofReal_iff_of_nonneg (criticalVal_nonneg served q)).mpr hlt
+    ennreal_to_real using hlt
 
 /-- For a monotone allocation curve, the extended critical value is antitone in the qualifying
 parameter `q`. -/

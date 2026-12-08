@@ -10,6 +10,7 @@ module
 public import CslibFrontier.MachineLearning.PACBayes.Basic
 import CslibFrontier.Probability.DonskerVaradhan
 import CslibFrontier.Probability.SubGaussian
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Analysis.Convex.Integral
 import Mathlib.MeasureTheory.Integral.Pi
 import Mathlib.Tactic.FieldSimp
@@ -332,8 +333,8 @@ private theorem integral_lt_of_lintegral_exp_lt {P Q : Measure Θ} [IsProbabilit
     Integrable.of_mem_Icc 0 (exp K) hf.exp.aemeasurable
       (ae_of_all _ fun θ => ⟨(exp_pos _).le, exp_le_exp.mpr ((le_abs_self _).trans (hK θ))⟩)
   have hpos : 0 < ∫ θ, exp (f θ) ∂P := integral_exp_pos hexpP
-  rw [← ofReal_integral_eq_lintegral_ofReal hexpP (ae_of_all _ fun _ => (exp_pos _).le),
-    ENNReal.ofReal_lt_ofReal_iff_of_nonneg hpos.le] at h
+  rw [← ofReal_integral_eq_lintegral_ofReal hexpP (ae_of_all _ fun _ => (exp_pos _).le)] at h
+  ennreal_to_real at h
   linarith [log_lt_log hpos h, Cslib.Probability.integral_le_toReal_klDiv_add_log_integral_exp hQP
     (Integrable.of_bound hf.aestronglyMeasurable K
       (ae_of_all _ fun θ => (Real.norm_eq_abs _).trans_le (hK θ))) hexpP]
@@ -487,8 +488,8 @@ theorem measure_pi_exists_realizable_integral_risk_gt
     · exact (exp_pos _).le
   have hg_int : Integrable g P :=
     Integrable.of_mem_Icc 0 (exp m) hg_meas.aemeasurable (ae_of_all _ fun θ => ⟨hg_nn θ, hg_bd θ⟩)
-  rw [← ofReal_integral_eq_lintegral_ofReal hg_int (ae_of_all _ hg_nn),
-    ENNReal.ofReal_lt_ofReal_iff_of_nonneg (integral_nonneg hg_nn)] at hB
+  rw [← ofReal_integral_eq_lintegral_ofReal hg_int (ae_of_all _ hg_nn)] at hB
+  ennreal_to_real at hB
   -- Truncate outside `{L_S = 0}` to `log ε` so change of measure applies directly to `P`.
   have hfor (ε : ℝ) (hε : 0 < ε) :
       (m : ℝ) * ∫ θ, trueRisk ℓ D θ ∂Q ≤
@@ -714,11 +715,11 @@ theorem measure_pi_gibbs_oracle_gt
     have hkl : ((klDiv Q P).toReal + (klDiv Q P).toReal) / lam =
         2 * (klDiv Q P).toReal / lam := by ring
     linarith
-  · refine (add_le_add
-      (measure_pi_exists_hoeffding_integral_risk_gt (D := D) hℓ hℓ01 hm hlam P (half_pos hδ))
-      (measure_pi_exists_hoeffding_integral_risk_lt (D := D) hℓ hℓ01 hm hlam P (half_pos hδ))
-      ).trans_eq ?_
-    rw [← ENNReal.ofReal_add (half_pos hδ).le (half_pos hδ).le, add_halves]
+  · have h1 := measure_pi_exists_hoeffding_integral_risk_gt (D := D) hℓ hℓ01 hm hlam P (half_pos hδ)
+    have h2 := measure_pi_exists_hoeffding_integral_risk_lt (D := D) hℓ hℓ01 hm hlam P (half_pos hδ)
+    dsimp only [E₁, E₂]
+    ennreal_to_real at h1 h2 ⊢
+    linarith
 
 /-- **Sharp oracle inequality for the Gibbs posterior against a fixed comparator `Q`**
 [Alquier2024] (locator unverified): because `Q` is fixed before observing `S`, Hoeffding's lower
@@ -757,11 +758,11 @@ theorem measure_pi_gibbs_fixed_oracle_gt
     have hc := gibbs_oracle_combine (D := D) hℓ hℓ01 S hlam hQP hnot.1 hgood2
     rw [add_zero] at hc
     linarith
-  · refine (add_le_add
-      (measure_pi_exists_hoeffding_integral_risk_gt (D := D) hℓ hℓ01 hm hlam P (half_pos hδ))
-      (measure_pi_exists_hoeffding_integral_risk_lt (D := D) hℓ hℓ01 hm hlam Q (half_pos hδ))
-      ).trans_eq ?_
-    rw [← ENNReal.ofReal_add (half_pos hδ).le (half_pos hδ).le, add_halves]
+  · have h1 := measure_pi_exists_hoeffding_integral_risk_gt (D := D) hℓ hℓ01 hm hlam P (half_pos hδ)
+    have h2 := measure_pi_exists_hoeffding_integral_risk_lt (D := D) hℓ hℓ01 hm hlam Q (half_pos hδ)
+    dsimp only [E₁, E₂]
+    ennreal_to_real at h1 h2 ⊢
+    linarith
 
 end GeneralPACBayes
 

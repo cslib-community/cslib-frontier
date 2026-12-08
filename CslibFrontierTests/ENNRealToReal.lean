@@ -90,6 +90,47 @@ example (p : PMF α) (a : α) (r : ℝ) (h : r ≤ (p a).toReal) : ENNReal.ofRea
 example (p : PMF α) (a : α) (r : ℝ) (h : ENNReal.ofReal r ≤ p a) : r ≤ (p a).toReal := by
   ennreal_to_real using h
 
+-- Symmetric RHS `a ≤ ENNReal.ofReal r` (goal needs `a ≠ ∞` and `0 ≤ r`; hyp needs only `0 ≤ r`).
+example (x : ℝ≥0∞) (r : ℝ) (hr : 0 ≤ r) (h : x ≤ ENNReal.ofReal r) : x.toReal ≤ r := by
+  ennreal_to_real using h
+
+-- Both-sided `ENNReal.ofReal x ≤ ENNReal.ofReal y` needs only `0 ≤ y` (no `0 ≤ x` or `finiteness`).
+example (x y : ℝ) (hy : 0 ≤ y) (h : x ≤ y) : ENNReal.ofReal x ≤ ENNReal.ofReal y := by
+  ennreal_to_real using h
+
+example (x y : ℝ) (hy : 0 ≤ y) (h : ENNReal.ofReal x ≤ ENNReal.ofReal y) : x ≤ y := by
+  ennreal_to_real using h
+
+-- Strict `<` with `ENNReal.ofReal` on the RHS needs no `0 ≤ r` (and hyp needs no `a ≠ ∞`).
+example (p : PMF α) (a : α) (r : ℝ) (h : (p a).toReal < r) : p a < ENNReal.ofReal r := by
+  ennreal_to_real using h
+
+example (x : ℝ≥0∞) (r : ℝ) (h : x < ENNReal.ofReal r) : x.toReal < r := by
+  ennreal_to_real using h
+
+-- Both-sided strict `ENNReal.ofReal x < ENNReal.ofReal y`: goal needs `0 < y` or `0 ≤ x`; hyp needs
+-- neither.
+example (x y : ℝ) (hy : 0 < y) (h : x < y) : ENNReal.ofReal x < ENNReal.ofReal y := by
+  ennreal_to_real using h
+
+example (x y : ℝ) (hx : 0 ≤ x) (h : x < y) : ENNReal.ofReal x < ENNReal.ofReal y := by
+  ennreal_to_real using h
+
+example (x y : ℝ) (h : ENNReal.ofReal x < ENNReal.ofReal y) : x < y := by
+  ennreal_to_real using h
+
+-- Missing sign conditions fall back safely without unsoundness.
+example (x : ℝ≥0∞) (r : ℝ) (h : x ≤ ENNReal.ofReal r) : x.toReal ≤ (ENNReal.ofReal r).toReal := by
+  ennreal_to_real at h
+  exact h
+
+example (p : PMF α) (a : α) (r : ℝ) (h : (p a).toReal ≤ (ENNReal.ofReal r).toReal) :
+    p a ≤ ENNReal.ofReal r := by
+  ennreal_to_real using h
+
+example (x y : ℝ) (h : (ENNReal.ofReal x).toReal < y) : ENNReal.ofReal x < ENNReal.ofReal y := by
+  ennreal_to_real using h
+
 -- A strict hypothesis, with a bound `δ : ℝ≥0`.
 example (p : PMF α) (s t : Set α) (δ : NNReal) (h : p.toOuterMeasure s + δ < p.toOuterMeasure t) :
     (p.toOuterMeasure s).toReal + δ < (p.toOuterMeasure t).toReal := by
