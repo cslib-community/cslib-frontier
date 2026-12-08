@@ -1448,6 +1448,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 public import CslibFrontier.Foundations.Probability.Gaussian.SmoothingParameter
 public import CslibFrontier.Crypto.Protocols.MPC.BGW.Concrete
 public import CslibFrontier.Logics.Propositional.Parity.DepthThree
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.KickProbeConc
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.BoundedReduction
 public import CslibFrontier.Crypto.Computational.Kilian.RawVerifier
 public import CslibFrontier.Crypto.Computational.SIS.Ajtai
