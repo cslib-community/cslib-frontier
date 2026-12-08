@@ -20,9 +20,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
-import CslibFrontier.Crypto.Game.FourHop
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Tactic.GameHop
 
 /-!
 # Security against guessing Internet roulette outcomes
@@ -33,7 +33,7 @@ Semantic security gives security for single-zero Internet roulette (`Fin 37`, ou
 making the universal statements over all players stronger. Each bet wins on `18` nonzero
 wheel outcomes and loses on `0` and the remaining `18` outcomes, so an adversary betting against an
 encrypted wheel outcome has concrete Internet roulette advantage
-`nndist Pr[W(r, bet) = 1] (18 / 37)` (`|Pr[W(r, bet) = 1] - 18 / 37|`, p. 22).
+`nnDist Pr[W(r, bet) = 1] (18 / 37)` (`|Pr[W(r, bet) = 1] - 18 / 37|`, p. 22).
 
 In the concrete single-cipher model (`Cipher.oneTimeExperiment`), the explicit `TwoStage` reduction
 `rouletteReduction` asks to distinguish a uniform `r : Fin 37` from `0`, equating the roulette
@@ -185,11 +185,11 @@ theorem succProbability_idealRouletteExperiment {K C : Type}
   rw [htrue, ENNReal.toReal_ofReal hnn]
 
 /-- Internet roulette advantage `IRadv[A] := |Pr[W(r, bet) = 1] - 18 / 37|` ([BonehShoup2023],
-Section 2.2.4, p. 22), packaged as a nonnegative real via `nndist`. -/
+Section 2.2.4, p. 22), packaged as a nonnegative real via `nnDist`. -/
 @[expose] noncomputable def rouletteAdvantage {K C : Type}
     (E : Cipher K (Fin 37) C) (sampleKey : ProbComp K)
     (A : C → ProbComp RouletteBet) : ℝ≥0 :=
-  nndist Pr[rouletteExperiment E sampleKey A] (18 / 37 : ℝ)
+  nnDist Pr[rouletteExperiment E sampleKey A] (18 / 37 : ℝ)
 
 private theorem rouletteAdvantage_eq_advantage_ideal {K C : Type}
     (E : Cipher K (Fin 37) C) (sampleKey : ProbComp K)
@@ -198,7 +198,7 @@ private theorem rouletteAdvantage_eq_advantage_ideal {K C : Type}
       Experiment.advantage (rouletteExperiment E sampleKey A)
         (idealRouletteExperiment E sampleKey A) := by
   apply NNReal.eq
-  rw [rouletteAdvantage, coe_nndist, Real.dist_eq, Experiment.coe_advantage,
+  rw [rouletteAdvantage, coe_nnDist, Real.dist_eq, Experiment.coe_advantage,
     succProbability_idealRouletteExperiment]
 
 /-- Explicit `TwoStage` semantic-security reduction for Internet roulette, parameterized by the
@@ -261,7 +261,7 @@ defined directly through `rouletteDEMExperiment`. -/
 @[expose] noncomputable def rouletteDEMAdvantage (keyLen : ℕ → ℕ)
     (encryptSym : ℕ → List Bool → Fin 37 → ProbComp (List Bool))
     (A : ℕ → List Bool → ProbComp RouletteBet) (n : ℕ) : ℝ≥0 :=
-  nndist Pr[rouletteDEMExperiment keyLen encryptSym A n] (18 / 37 : ℝ)
+  nnDist Pr[rouletteDEMExperiment keyLen encryptSym A n] (18 / 37 : ℝ)
 
 /-- Word-level `AdversaryOf (Fin 37)` wrapper around `rouletteReduction`: phase 1 invokes
 `rouletteReduction` with `sampleModNat (width n) 37` and stores `r.val` in the unary state length;
@@ -408,15 +408,14 @@ theorem rouletteDEMAdvantage_le_demKeyGame_add (width keyLen : ℕ → ℕ)
         (demKeyGame keyLen encryptSym (rouletteToDEMAdversary width A) false n)
         (demKeyGame keyLen encryptSym (rouletteToDEMAdversary width A) true n) +
         (74 : ℝ≥0) / 2 ^ width n := by
-  let E : Cipher (List Bool) (Fin 37) (List Bool) := wordCipher encryptSym (fun _ _ _ => none) n
-  let sampleKey := BitString.sampleList (keyLen n)
-  have h0 := (Game.advantage_comm _ _).trans_le
-    (advantage_demKeyGame_rouletteMod_le width keyLen encryptSym A false n)
-  have h1 := (Game.advantage_comm _ _).trans_le
-    (advantage_demKeyGame_rouletteMod_le width keyLen encryptSym A true n)
-  change rouletteAdvantage E sampleKey (A n) ≤ _
+  let g b := ProbComp.eval (demKeyGame keyLen encryptSym (rouletteToDEMAdversary width A) b n)
+  change rouletteAdvantage (wordCipher encryptSym (fun _ _ _ => none) n)
+    (BitString.sampleList (keyLen n)) (A n) ≤ _
   rw [rouletteAdvantage_eq_advantage_ideal]
-  exact (Game.advantage_four_hop_le h0 h1).trans_eq (by ring)
+  unfold Experiment.advantage
+  game_trans [g false, g true] using [
+    by exact Game.advantage_comm _ _ ▸ advantage_demKeyGame_rouletteMod_le _ _ _ A false n, le_rfl,
+    by exact advantage_demKeyGame_rouletteMod_le _ _ _ A true n]
 
 /-- Asymptotic Theorem 2.9 ([BonehShoup2023], Section 2.2.4, p. 23): under
 `DEMOneTimeKeyINDCPAOf encIndex keyLen encryptSym`, every uniform strict PPT adversary

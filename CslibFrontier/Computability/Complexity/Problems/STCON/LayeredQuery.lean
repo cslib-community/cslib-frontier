@@ -52,7 +52,7 @@ structure LayeredQuery where
 the last field uses the option tag and, when present, its Boolean payload. -/
 enc_structure encLayeredQuery : LayeredQuery where
   radix : encNat, inputLength : encNat, fromLayer : encNat, fromLabel : encNat,
-  toLayer : encNat, toLabel : encNat, symbol : (encOption encBool)
+  toLayer : encNat, toLabel : encNat, symbol : (encSilentOption encBool)
 
 variable {k : ℕ} {State : Type} [Fintype State]
 
@@ -155,7 +155,7 @@ private theorem query_length_le (q : LayeredQuery) (L : ℕ)
     (hi : (encNat q.fromLayer).length ≤ L) (hu : (encNat q.fromLabel).length ≤ L)
     (hj : (encNat q.toLayer).length ≤ L) (hv : (encNat q.toLabel).length ≤ L) :
     (encLayeredQuery q).length ≤ 12 * L + 8 := by
-  have hs : (encOption encBool q.symbol).length ≤ 2 := by
+  have hs : (encSilentOption encBool q.symbol).length ≤ 2 := by
     cases q.symbol with
     | none => decide
     | some b => cases b <;> decide

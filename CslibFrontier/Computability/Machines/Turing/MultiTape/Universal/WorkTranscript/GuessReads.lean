@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Guess
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Composition
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Sequential
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.CountedMotion
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -94,5 +96,64 @@ public theorem haltsWithin_guessReadBits (p : Fin (input.length + 2)) (n : ℕ) 
   have h' := (runList_guessReadBits p n).mem_iff.mp h
   obtain ⟨bits, _, rfl⟩ := List.mem_map.mp h'
   rfl
+
+private def rewindReadRegisters : MultiTapeTM 3 Bool Bool :=
+  countedMotion 0 (fun _ => -1) (fun _ => -1) (fun _ => 1)
+
+/-- The buffered scanner followed by a deterministic rewind of its three work heads.
+The length word and boundary marker can be used again in the next round. -/
+public noncomputable def guessReadWords : MultiTapeCTM 3 Bool (Unit ⊕ Bool) :=
+  guessReadBits.seq (ofDeterministic rewindReadRegisters)
+
+/-- Neither the length scan nor the deterministic rewind blocks. -/
+public theorem guessReadWords_nonblocking : guessReadWords.Nonblocking :=
+  (GuessMachine.nonblocking.inputFromTape.outputToTape).seq (nonblocking_ofDeterministic _)
+
+/-- A guessed word at the origin of its output tape, with the three heads reset. -/
+@[expose] public def guessReadReady (p : Fin (input.length + 2)) (n : ℕ) (bits : List Bool) :
+    Cfg 3 Bool Unit input :=
+  { guessReadCfg p n none n bits with workTapePos := fun _ => 0 }
+
+private theorem rewindReadRegisters_run (p : Fin (input.length + 2)) (n : ℕ)
+    (bits : List Bool) (hbits : bits.length = n) :
+    rewindReadRegisters.runFrom
+        ((guessReadCfg p n none n bits).withState (some rewindReadRegisters.q₀)) (n + 2) =
+      (guessReadReady p n bits).withState none := by
+  let c := guessReadCfg p n none n bits
+  have hpos (j : ℕ) :
+      CountedMotion.position (fun _ => -1) (fun _ => -1) c 0 j = (n : ℤ) - 1 - j := by
+    simp [CountedMotion.position, c, guessReadCfg, sub_eq_add_neg]
+  have hinside (j : ℕ) (hj : j < n) :
+      c.workTapes 0 (CountedMotion.position (fun _ => -1) (fun _ => -1) c 0 j) ≠ none := by
+    rw [hpos, show (n : ℤ) - 1 - j = ((n - 1 - j : ℕ) : ℤ) by omega]
+    change tapeOfList (encUnary n) ((n - 1 - j : ℕ) : ℤ) ≠ none
+    have hj' : n - 1 - j < n := by omega
+    simp [tapeOfList_ofNat, encUnary_apply, hj']
+  have hleft : c.workTapes 0 (CountedMotion.position (fun _ => -1) (fun _ => -1) c 0 n) =
+      none := by
+    rw [hpos, show (n : ℤ) - 1 - n = -1 by omega]
+    change tapeOfList (encUnary n) (-1) = none
+    exact (tapeOfList_eq_none_iff _ _).mpr (Or.inl (by decide))
+  obtain ⟨hr, _⟩ := CountedMotion.run 0 (fun _ => -1) (fun _ => -1) (fun _ => 1) c n
+    hinside hleft
+  refine hr.trans (Cfg.ext rfl rfl rfl (funext fun i => ?_) rfl)
+  fin_cases i <;> simp [CountedMotion.finish, CountedMotion.position, guessReadReady, guessReadCfg,
+    Cfg.withState, c, hbits]
+
+/-- Every guessed word still occurs once after rewinding, now at the origin of its register.
+All branches halt within the scan and rewind clocks. -/
+public theorem haltsWithin_runList_guessReadWords (p : Fin (input.length + 2)) (n : ℕ) :
+    let start := (guessReadCfg p n none 0 []).withState (some guessReadWords.initial)
+    guessReadWords.HaltsWithin (2 * n + 3) start ∧
+      (guessReadWords.runList (2 * n + 3) start).Perm
+        ((BitString.enumList n).map fun bits => (guessReadReady p n bits).withState none) := by
+  let cfg := Config.emptyOracleEquiv.symm (guessReadCfg p n (some ()) 0 [])
+  have hnon : guessReadBits.Nonblocking := GuessMachine.nonblocking.inputFromTape.outputToTape
+  have t : n + 1 + (n + 2) = 2 * n + 3 := by omega
+  change guessReadWords.HaltsWithin (2 * n + 3) _ ∧ _
+  rw [← t]
+  exact haltsWithin_runList_perm_seq_ofDeterministic rewindReadRegisters cfg hnon
+    (haltsWithin_guessReadBits p n) (runList_guessReadBits p n) (guessReadReady p n)
+    (fun bits hb => rewindReadRegisters_run p n bits (BitString.length_of_mem_enumList hb))
 
 end Turing.MultiTapeTM.Universal.WorkTranscriptRow

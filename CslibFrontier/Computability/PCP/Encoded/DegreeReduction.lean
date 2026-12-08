@@ -77,12 +77,13 @@ def degreeReduceDarts (g : Graph C) (labels : List D) : List ((ℕ × Bool) × O
 /-- The constraint descriptor is `none` for equality or `some (reverse, original)` for an
 original edge constraint, with its argument order retained. -/
 def degreeReduceEdge (fallback : C) (rotate : ℕ × (ℕ × D) → ℕ × D)
-    (g : Graph C) (dart : (ℕ × Bool) × Option D) : Edge (Option (Bool × C)) :=
-  dart.2.elim
-    ⟨halfEdgeNumber dart.1, halfEdgeNumber (dart.1.1, !dart.1.2),
-      some (dart.1.2, (g.edgeAt fallback dart.1.1).constraint)⟩
-    fun d => ⟨halfEdgeNumber dart.1,
-      halfEdgeNumber (g.cloudRotation fallback rotate (dart.1, d)).1, none⟩
+    (g : Graph C) : (ℕ × Bool) × Option D → Edge (Option (Bool × C))
+  | ((edge, side), label) =>
+    label.elim
+      ⟨halfEdgeNumber (edge, side), halfEdgeNumber (edge, !side),
+        some (side, (g.edgeAt fallback edge).constraint)⟩
+      fun d => ⟨halfEdgeNumber (edge, side),
+        halfEdgeNumber (g.cloudRotation fallback rotate ((edge, side), d)).1, none⟩
 
 /-- Construct the entire degree-reduced graph as ordinary enumeration followed by mapping. -/
 def degreeReduce (fallback : C) (rotate : ℕ × (ℕ × D) → ℕ × D)
@@ -99,14 +100,14 @@ def degreeReduceEval [DecidableEq α] (eval : C → α → α → Bool)
 equality, is the empty word, and `some (reverse, c)`, for an original constraint `c`, is `true`
 followed by the framed orientation bit `reverse` and then `c` encoded by `enc`, unframed. -/
 abbrev encDegreeReduceConstraint (enc : C ↪ List Bool) : Option (Bool × C) ↪ List Bool :=
-  encOption (encProd encBool enc)
+  encSilentOption (encProd encBool enc)
 
 /-- Enumerating all darts of degree reduction charges the full output list. -/
 @[fun_prop]
 theorem isPolyTime_degreeReduceDarts {graph : Input → Graph C}
     (hgraph : ComputableInPolyTime graph input (encoding enc)) (labels : List D) :
     ComputableInPolyTime (fun x => (graph x).degreeReduceDarts labels)
-      input (encList (encProd (encProd encUnary encBool) (encOption labelEncoding))) := by
+      input (encList (encProd (encProd encUnary encBool) (encSilentOption labelEncoding))) := by
   polytime [degreeReduceDarts, List.product]
 
 /-- Every output edge is computed uniformly in the input graph and dart. -/
@@ -115,7 +116,7 @@ theorem isPolyTime_degreeReduceEdge {graph : Input → Graph C}
     {dart : Input → (ℕ × Bool) × Option D} {rotate : ℕ × (ℕ × D) → ℕ × D}
     (hgraph : ComputableInPolyTime graph input (encoding enc))
     (hdart : ComputableInPolyTime dart input
-      (encProd (encProd encUnary encBool) (encOption labelEncoding)))
+      (encProd (encProd encUnary encBool) (encSilentOption labelEncoding)))
     (hrotate : ComputableInPolyTime rotate
       (encProd encUnary (encProd encUnary labelEncoding)) (encProd encUnary labelEncoding))
     (fallback : C) :
@@ -163,7 +164,8 @@ theorem length_edges_degreeReduce (fallback : C) (rotate : ℕ × (ℕ × D) →
 theorem mem_degreeReduceDarts_iff (g : Graph C) (labels : List D)
     (p : (ℕ × Bool) × Option D) :
     p ∈ g.degreeReduceDarts labels ↔
-      p.1.1 < g.edges.length ∧ (p.2 = none ∨ ∃ d ∈ labels, p.2 = some d) := by
+      let (halfEdge, label) := p
+      halfEdge.1 < g.edges.length ∧ (label = none ∨ ∃ d ∈ labels, label = some d) := by
   rcases p with ⟨p, d⟩
   cases d <;> simp [degreeReduceDarts]
 
@@ -175,7 +177,7 @@ theorem nodup_degreeReduceDarts (g : Graph C) (labels : List D) (hlabels : label
 /-- Forget the finite index proofs in a mathematical degree-reduction dart. -/
 def numberDart {edges : ℕ} (p : (Fin edges × Bool) × (Unit ⊕ D)) :
     (ℕ × Bool) × Option D :=
-  ((p.1.1.val, p.1.2), p.2.elim (fun _ => none) some)
+  (Prod.map Fin.val id p.1, p.2.elim (fun _ => none) some)
 
 /-- The ordered output occurrences are indexed by the mathematical degree-reduction darts.
 The original edge precedes the cloud edges at each half-edge. -/
@@ -194,7 +196,7 @@ def degreeReduceEnumeration [DecidableEq D] (g : Graph C) (fallback : C)
 theorem src_degreeReduceEdge (fallback : C) (rotate : ℕ × (ℕ × D) → ℕ × D)
     (g : Graph C) (p : (ℕ × Bool) × Option D) :
     (g.degreeReduceEdge fallback rotate p).src = halfEdgeNumber p.1 := by
-  cases hp : p.2 <;> simp [degreeReduceEdge, hp]
+  rcases p with ⟨⟨_, _⟩, _ | _⟩ <;> rfl
 
 section Correctness
 

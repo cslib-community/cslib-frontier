@@ -43,22 +43,16 @@ variable {Rel : Type} {ar : Rel → ℕ} {s : Rel → List Bool → Bool}
 def figureOneAExpandedWitness {R : Set (Fin 4 → Bool)} [DecidablePred (· ∈ R)]
     {r : PPGadget ar s R} {d : PPGadget ar s disequality}
     (wr : GadgetWitness r) (wd : GadgetWitness d) :
-    GadgetWitness (figureOneAExpanded r d) := by
-  unfold figureOneAExpanded
-  refine GadgetWitness.expand (g := figureOneA R) figureOneABoundary _ ?_
-    (r.numAux + d.numAux) ?_
-  · intro t
-    cases t with
-    | relation => exact wr
-    | disequality => exact wd
-  · intro t
-    cases t <;> simp only [PPGadget.retarget] <;> omega
+    GadgetWitness (figureOneAExpanded r d) :=
+  GadgetWitness.expand (g := figureOneA R) figureOneABoundary _
+    (fun | .relation => wr | .disequality => wd)
+    (r.numAux + d.numAux)
+    (by intro t; cases t <;> simp only [PPGadget.retarget] <;> omega)
 
 /-- The second figure retains its literal cyclic order through actual expansion. -/
 def figureOneBExpandedWitness {r : PPGadget ar s nearCross}
-    (w : GadgetWitness r) : GadgetWitness (figureOneBExpanded r) := by
-  unfold figureOneBExpanded
-  exact GadgetWitness.expand figureOneBBoundary _ (fun _ => w) r.numAux (fun _ => le_rfl)
+    (w : GadgetWitness r) : GadgetWitness (figureOneBExpanded r) :=
+  GadgetWitness.expand figureOneBBoundary _ (fun _ => w) r.numAux (fun _ => le_rfl)
 
 /-- An actual standardized relation and actual disequality gadget give original-language
 CROSS with an internally constructed checked boundary. The first figure is used once; its

@@ -9,15 +9,14 @@ module
 
 public import Mathlib.Data.Fintype.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Capabilities
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.LinearCodecPrimitives
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Basic
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.FrameMachines
 
 /-!
 # Word operations for encodings
 
-The building blocks of concrete encodings of pairs, options and lists, and their plain computability
-in linear time and space (`Turing.MultiTapeTM.ComputableInDegree` with degrees `1 1`).
+The building blocks of concrete encodings of pairs, options and lists, together with the capability
+classes (`CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Capabilities`) and
+encoding transport along equivalences (`Turing.MultiTapeTM.encOfEquiv`).
 
 A word `w` is *framed* by writing each symbol `b` as `[true, b]` and appending `[false]`. A framed
 word marks its own end, so it can be followed by any word and still be read back.
@@ -27,18 +26,14 @@ word marks its own end, so it can be followed by any word and still be read back
 * `Cslib.Encoding.delimit`: the framed word.
 * `Cslib.Encoding.undelimit`, `Cslib.Encoding.dropDelimited`: the word framed at the start
   of a word, and what follows the frame.
+* `Turing.MultiTapeTM.encOfEquiv`: encoding transport along an equivalence.
 
 ## Main results
 
 * `Cslib.Encoding.delimit_append_inj`: a framed word followed by another word determines both.
-* Functions that act on encoded values by `delimit`, `undelimit`, `dropDelimited`, `List.cons true`,
-  `List.tail` or `List.take 1`, or that test the encoded value for emptiness, are computable
-  in linear time and space.
 -/
 
 namespace Turing.MultiTapeTM
-
-open Encodings Internal.FrameMachines
 
 -- upstream: vendored crei:crei/tidy-universal @9cce4cc7 (unsubmitted)
 -- vendored: `encOfEquiv` below, from that revision's `Encodings/Basic`

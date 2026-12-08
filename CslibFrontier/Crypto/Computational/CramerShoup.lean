@@ -8,16 +8,14 @@ module
 
 public import CslibFrontier.Crypto.Computational.CramerShoup.Scheme
 public import CslibFrontier.Crypto.Computational.CramerShoup.Reductions
-public import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Probabilistic.UniformNat
+import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Computational.Encryption.CCA.Multi
-import CslibFrontier.Crypto.Game.Statistical
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible

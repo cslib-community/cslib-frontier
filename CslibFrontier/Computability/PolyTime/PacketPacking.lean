@@ -417,7 +417,7 @@ theorem computableInPolyTime_labelStep :
   have hupd := computableInPolyTime_updateSlotSchedules.comp
     (show ComputableInPolyTime (fun q : (LabelParams × PartialWords) × (Bool × ℕ) =>
         ((q.2, some (bestLabel q.1.1 q.1.2 q.2)), q.1.2)) encStepIn
-        (encProd (encProd (encProd encBool encUnary) (encOption (encList encNat)))
+        (encProd (encProd (encProd encBool encUnary) (encSilentOption (encList encNat)))
           encPartialSchedules) by
       refine ((ComputableInPolyTime.snd _ _).prod ?_).prod (by fun_prop)
       exact (ComputableInPolyTime.optionSome (encList encNat)).comp computableInPolyTime_bestLabel)

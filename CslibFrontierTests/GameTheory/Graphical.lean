@@ -458,7 +458,8 @@ theorem corrSame_corrDiff_localNeighborhood :
     corrSame ≠ corrDiff ∧
       LocalNeighborhoodEquiv (⊥ : SimpleGraph (Fin 2)) corrSame corrDiff ∧
       ∃ M : GraphicalGame (Fin 2) (fun _ => Bool),
-        M.graph = ⊤ ∧ ¬ M.ExpectedPayoffEquiv corrSame corrDiff := by
+        M.graph = ⊤ ∧ (∀ i u, M.localPayoff i u = 0 ∨ M.localPayoff i u = 1) ∧
+          ¬ M.ExpectedPayoffEquiv corrSame corrDiff := by
   have hrew : ∀ (ρ : Convexity.StdSimplex ℝ (Fin 2 → Bool)) (P : (Fin 2 → Bool) → Prop)
       [DecidablePred P],
       ρ.weights.sum (fun s w => if P s then w else 0) =

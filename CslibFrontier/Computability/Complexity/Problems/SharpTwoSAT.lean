@@ -30,6 +30,7 @@ import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Foundations.Data.Polynomial.FiniteDifference
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Logics.Propositional.CNF.UnsatVal
+import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
 import Mathlib.Data.Nat.Choose.Basic
@@ -162,14 +163,6 @@ theorem SharpTwoSAT_clauseWeightTwoSAT (φ : CNF ℕ) (r : ℕ) :
   · exact absurd (List.all_eq_true.mpr fun c hc =>
       decide_eq_true (length_clause_clauseWeightTwoSAT_le φ r hc)) h
 
-private theorem two_mul_ne_zVar (v r i : ℕ) : 2 * v ≠ zVar r i := by
-  unfold zVar
-  omega
-
-private theorem two_mul_ne_uVar (v r i j : ℕ) : 2 * v ≠ uVar r i j := by
-  unfold uVar
-  omega
-
 /-- Decoding of an odd auxiliary index `2 * (i * (r + 1) + k) + 1` with `k ≤ r`. -/
 private theorem auxVar_decode {r i k w : ℕ} (hk : k < r + 1)
     (hw : w = 2 * (i * (r + 1) + k) + 1) :
@@ -184,21 +177,6 @@ private theorem uVar_decode {r j : ℕ} (i : ℕ) (hj : j < r - 1) :
     uVar r i j % 2 ≠ 0 ∧ (uVar r i j - 1) / 2 / (r + 1) = i ∧
       (uVar r i j - 1) / 2 % (r + 1) = j + 1 :=
   auxVar_decode (by omega) (by unfold uVar; omega)
-
-private theorem zVar_ne_uVar {r i₁ i₂ j : ℕ} (hj : j < r - 1) :
-    zVar r i₁ ≠ uVar r i₂ j := fun h => by
-  have h1 := (zVar_decode r i₁).2.2
-  rw [h, (uVar_decode i₂ hj).2.2] at h1
-  omega
-
-private theorem zVar_inj {r i₁ i₂ : ℕ} (h : zVar r i₁ = zVar r i₂) : i₁ = i₂ := by
-  rw [← (zVar_decode r i₁).2.1, h, (zVar_decode r i₂).2.1]
-
-private theorem uVar_inj {r i₁ i₂ j₁ j₂ : ℕ} (hj₁ : j₁ < r - 1) (hj₂ : j₂ < r - 1)
-    (h : uVar r i₁ j₁ = uVar r i₂ j₂) : i₁ = i₂ ∧ j₁ = j₂ := by
-  have h1 := (uVar_decode i₁ hj₁).2.2
-  rw [h, (uVar_decode i₂ hj₂).2.2] at h1
-  exact ⟨by rw [← (uVar_decode i₁ hj₁).2.1, h, (uVar_decode i₂ hj₂).2.1], by omega⟩
 
 private theorem mem_vars_clauseWeightTwoSAT (φ : CNF ℕ) (r w : ℕ) :
     w ∈ (clauseWeightTwoSAT φ r).vars ↔
@@ -286,8 +264,6 @@ theorem numVars_clauseWeightTwoSAT_le (φ : CNF ℕ) (r : ℕ) :
     · refine Or.inr (Finset.mem_biUnion.mpr ⟨i, Finset.mem_range.mpr hi, Finset.mem_insert_self ..⟩)
     · refine Or.inr (Finset.mem_biUnion.mpr ⟨i, Finset.mem_range.mpr hi,
         Finset.mem_insert_of_mem (Finset.mem_image.mpr ⟨j, Finset.mem_range.mpr hj, rfl⟩)⟩)
-  have hImg : (φ.vars.toFinset.image (2 * ·)).card ≤ φ.vars.toFinset.card :=
-    Finset.card_image_le
   have hVarsLen : φ.vars.toFinset.card ≤ φ.vars.length := List.toFinset_card_le φ.vars
   have hBi : ((Finset.range φ.length).biUnion fun i =>
       insert (zVar r i) ((Finset.range (r - 1)).image (uVar r i))).card ≤
@@ -296,20 +272,11 @@ theorem numVars_clauseWeightTwoSAT_le (φ : CNF ℕ) (r : ℕ) :
     Finset.card_biUnion_le
   have hSum : ∑ i ∈ Finset.range φ.length,
       (insert (zVar r i) ((Finset.range (r - 1)).image (uVar r i))).card ≤
-      ∑ _ ∈ Finset.range φ.length, (r + 1) := by
-    refine Finset.sum_le_sum fun i _ => ?_
-    have h1 := Finset.card_insert_le (zVar r i) ((Finset.range (r - 1)).image (uVar r i))
-    have h2 : ((Finset.range (r - 1)).image (uVar r i)).card ≤ r - 1 :=
-      Finset.card_image_le.trans (by simp)
-    omega
-  have hUnion : (clauseWeightTwoSAT φ r).numVars ≤
-      (φ.vars.toFinset.image (2 * ·)).card +
-        ((Finset.range φ.length).biUnion fun i =>
-          insert (zVar r i) ((Finset.range (r - 1)).image (uVar r i))).card :=
-    (Finset.card_le_card hsub).trans (Finset.card_union_le ..)
+      ∑ _ ∈ Finset.range φ.length, (r + 1) :=
+    Finset.sum_le_sum fun i _ => by finset_card [Finset.card_range (r - 1)]
   have hConstSum : ∑ _ ∈ Finset.range φ.length, (r + 1) = φ.length * (r + 1) := by
-    simp [Finset.sum_const, Finset.card_range, smul_eq_mul]
-  omega
+    simp [Finset.sum_const, Finset.card_range]
+  finset_card [CNF.numVars]
 
 /-- Binary size bound for `SharpTwoSAT (clauseWeightTwoSAT φ r)` whenever `r ≤ φ.length`. -/
 theorem size_SharpTwoSAT_clauseWeightTwoSAT_le {φ : CNF ℕ} {r : ℕ} (hr : r ≤ φ.length) :

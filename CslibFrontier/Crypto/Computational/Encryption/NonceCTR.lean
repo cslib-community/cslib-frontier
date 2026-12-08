@@ -27,8 +27,11 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Crypto.Game.HiddenBit
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.BitString.List.Operations
+import CslibFrontier.Foundations.Data.BitString.List.ZipWith
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
@@ -112,6 +115,9 @@ and differ only in the nonce-to-initial-counter map `toIV`:
   encryption and decryption.
 * `Cslib.Crypto.isOraclePPT_nonceCTRToPRF`: uniform strict oracle-PPT certificate for the PRF
   reduction.
+* `Cslib.Crypto.isQueryBounded_nonceCTRToPRF`: a CPA adversary making at most `Q` queries, each
+  with a left message of at most `B` blocks, yields a PRF distinguisher making at most `Q * B`
+  queries.
 * `Cslib.Crypto.advantage_cpaExperiment_nonceCTRCipher_eq_two_mul`: exact CPA-to-PRF advantage
   identity whose `.le` direction is `(5.32)` (printed p. 204).
 * `Cslib.Crypto.PseudorandomFunction.indcpa_nonceCTR`: nonce-based counter mode satisfies
@@ -450,6 +456,64 @@ private theorem isOraclePPTOn_nonceCTRHandler {nonceLen : ℕ → ℕ}
   simp only [MessagePair.select, Bool.cond_eq_ite]
   exact (ComputableInPolyTime.bitsCons (.const true)
     (computableInPolyTime_xorWithStream (by fun_prop) (by fun_prop))).prod (by fun_prop)
+
+/-- Number of keystream blocks the reduction's handler requests for a CPA query: the block count
+of the left message of a decodable query, and `0` otherwise. -/
+private def nonceCTRBlockCost (n : ℕ) (request : Unit × List Bool) : ℕ :=
+  match NonceCipher.unitCPACodec.decodeQuery request with
+  | none => 0
+  | some (pair, _, _) => pair.msg₀.length / n
+
+/-- **Query count of the reduction.** If a CPA adversary makes at most `Q` queries and the left
+message of every decodable query has at most `B` blocks of `n` bits, then
+`nonceCTRToPRF nonceLen adversary` makes at most `Q * B` PRF queries. -/
+theorem isQueryBounded_nonceCTRToPRF (nonceLen : ℕ → ℕ) (aux : List Bool)
+    {adversary : OracleDistinguisher} {n Q B : ℕ}
+    (hq : (adversary n []).IsQueryBounded Q)
+    (hblocks : (adversary n []).QueriesSatisfy fun request => ∀ pair d nonce,
+      NonceCipher.unitCPACodec.decodeQuery request = some (pair, d, nonce) →
+        pair.msg₀.length / n ≤ B) :
+    (nonceCTRToPRF nonceLen adversary n aux).IsQueryBounded (Q * B) := by
+  have hhandler : ∀ (b : Bool) (request : Unit × List Bool) (s : Bool × List (List Bool)),
+      ((nonceCTRHandler nonceLen n b request).run s).IsQueryBounded
+        (nonceCTRBlockCost n request) := by
+    intro b request s
+    dsimp only [nonceCTRHandler, StateT.run]
+    cases hdec : NonceCipher.unitCPACodec.decodeQuery request with
+    | none => exact .pure _ _
+    | some dec =>
+      rcases dec with ⟨pair, ⟨⟩, nonce⟩
+      simp only [nonceCTRBlockCost, hdec]
+      split_ifs
+      · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+          (isQueryBounded_ctrKeystreamQueries n _ _)
+      · exact .pure _ _
+  have hcost : ∀ request : Unit × List Bool, (∀ pair d nonce,
+      NonceCipher.unitCPACodec.decodeQuery request = some (pair, d, nonce) →
+        pair.msg₀.length / n ≤ B) → nonceCTRBlockCost n request ≤ B := by
+    intro request h
+    unfold nonceCTRBlockCost
+    cases hdec : NonceCipher.unitCPACodec.decodeQuery request with
+    | none => exact Nat.zero_le _
+    | some dec =>
+      rcases dec with ⟨pair, d, nonce⟩
+      exact h pair d nonce hdec
+  have hview : ∀ b : Bool,
+      (nonceCTRSimView nonceLen adversary b n aux).IsQueryBounded (Q * B) := by
+    intro b
+    dsimp only [nonceCTRSimView]
+    refine (OracleComp.IsCostBounded.bind (n := Q * B) (m := 0) ?_ ?_).mono (by omega)
+    · exact ProbOracleComp.IsCostBounded.run_interpret (cost := nonceCTRBlockCost n) (hhandler b)
+        (hq.mul_of_le_of_queriesSatisfy hblocks fun q hq' => by
+          cases q with
+          | inl _ => exact Nat.zero_le _
+          | inr req => simpa using hcost req hq') (true, [])
+    · rintro ⟨guess, ok, _⟩
+      exact .pure _ 0
+  dsimp only [nonceCTRToPRF]
+  refine (OracleComp.IsCostBounded.liftBind_iff).mpr ⟨Nat.zero_le _, fun b => ?_⟩
+  simp only [Sum.elim_inl, Nat.sub_zero]
+  exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (hview _)
 
 /-- **Efficiency of the Theorem 5.6 reduction.** When `nonceLen` is computable in polynomial time
 in unary and `adversary` is uniform strict oracle PPT, `nonceCTRToPRF nonceLen adversary` is
@@ -854,11 +918,6 @@ theorem isOraclePPT_unscaledNonceCTRAdversary :
     IsOraclePPT encBool unscaledNonceCTRAdversary := by
   ppt [unscaledNonceCTRAdversary]
 
-private theorem zipWith_xor_replicate_false :
-    ∀ w : List Bool, List.zipWith Bool.xor (List.replicate w.length false) w = w
-  | [] => rfl
-  | b :: w => by simp [List.replicate_succ, zipWith_xor_replicate_false w]
-
 private theorem zipWith_xor_replicate_true_ne :
     ∀ w : List Bool, w ≠ [] → List.zipWith Bool.xor (List.replicate w.length true) w ≠ w
   | [], h => (h rfl).elim
@@ -919,7 +978,7 @@ theorem advantage_cpaExperiment_unscaledNonceCTRAdversary
       dsimp only [z2]
       simp only [List.length_replicate, hdiv2, hks j hj]
       rw [xorWithStream_eq_zipWith (hlenKs.trans List.length_replicate.symm), ← hlenKs]
-      exact zipWith_xor_replicate_false _
+      exact BitString.zipWith_xor_replicate_false_left _
     have hwordCall (m₀ m₁ nonce : List Bool) (seen : List (List Bool))
         (hv : blockPairValid n m₀ m₁ = true) (hvn' : nonceCTRValidNonce id n nonce = true)
         (hfresh : nonce ∉ seen) :
@@ -956,7 +1015,7 @@ theorem advantage_cpaExperiment_unscaledNonceCTRAdversary
         have hrepLen : (List.replicate n true).length = (y 1).length := by simp [hyLen]
         rw [unscaledNonceCTRCipher, nonceStreamCipher_encrypt_eq, hm1Len, hdiv2, hks 1 htwoPow,
           xorWithStream_eq_zipWith hksLen, List.zipWith_append hrepLen,
-          ← hyLen 2, zipWith_xor_replicate_false]
+          ← hyLen 2, BitString.zipWith_xor_replicate_false_left]
       have hxorLen : (List.zipWith Bool.xor (List.replicate n true) (y 1)).length = n := by
         simp [hyLen]
       have hneBlock : List.zipWith Bool.xor (List.replicate n true) (y 1) ≠ y 1 :=

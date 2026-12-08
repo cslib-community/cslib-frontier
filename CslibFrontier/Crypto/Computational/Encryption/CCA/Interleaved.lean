@@ -36,12 +36,14 @@ import CslibFrontier.Languages.Probabilistic.Notation
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
+import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindCompare
 import CslibFrontier.Probability.PMF.Coupling
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.Negligible
 
@@ -108,6 +110,11 @@ queries and decryption queries in arbitrary order:
 
 ## Main results
 
+* `Cslib.Crypto.Encryption.InterleavedCCA2AdversaryOf.IsQueryBounded.mono`,
+  `Cslib.Crypto.Encryption.CCA2AdversaryOf.IsQueryBounded.toInterleaved`,
+  `Cslib.Crypto.Encryption.isQueryBounded_interleavedToSingle`: query-budget monotonicity,
+  `1`-round single-to-interleaved query preservation, and explicit decryption-query bounds for the
+  clamped `interleavedToSingle` reduction.
 * `Cslib.Crypto.Encryption.eval_interleavedCca2GameOn_toInterleaved`,
   `Cslib.Crypto.Encryption.INDCCA2InterleavedOn.indcca2On`,
   `Cslib.Crypto.Encryption.INDCCA2InterleavedOn.indcca2MultiOn`:
@@ -486,6 +493,19 @@ queries, and `finish` makes at most `qFinish n` inner decryption queries. -/
   (∀ n pk state lastReply,
     ProbOracleComp.IsQueryBounded (adversary.finish n pk state lastReply) (qFinish n))
 
+/-- Enlarging round, step, and final query budgets preserves
+`InterleavedCCA2AdversaryOf.IsQueryBounded`. -/
+theorem InterleavedCCA2AdversaryOf.IsQueryBounded.mono {Msg : Type}
+    {adversary : InterleavedCCA2AdversaryOf Msg}
+    {qRounds qStep qFinish qRounds' qStep' qFinish' : ℕ → ℕ}
+    (hQ : adversary.IsQueryBounded qRounds qStep qFinish)
+    (hR : ∀ n, qRounds n ≤ qRounds' n) (hS : ∀ n, qStep n ≤ qStep' n)
+    (hF : ∀ n, qFinish n ≤ qFinish' n) :
+    adversary.IsQueryBounded qRounds' qStep' qFinish' :=
+  ⟨fun n => le_trans (hQ.1 n) (hR n),
+   fun n pk st reply => (hQ.2.1 n pk st reply).mono (hS n),
+   fun n pk st reply => (hQ.2.2 n pk st reply).mono (hF n)⟩
+
 /-- Loop state `(state, lastReply, S)` carried between adaptive rounds of `interleavedCca2GameOn`:
 * `state : List Bool` is the adversary's saved state word,
 * `lastReply : List Bool` is the encoded oracle response from the previous round, and
@@ -661,6 +681,20 @@ theorem isPPT_toInterleaved {Msg : Type} {encMsg : Msg ↪ List Bool}
     have hpoly := Nat.mul_le_mul_left cs (Nat.pow_le_pow_left hsize ds)
     rw [Nat.mul_pow, ← Nat.mul_assoc] at hpoly
     exact (hlen (n, pk) State oracle s s' out hmem).trans hpoly
+
+/-- Embedding a `1CCA` adversary with per-stage budgets `(Q₁, Q₂)` via
+`CCA2AdversaryOf.toInterleaved` yields a `1`-round interleaved adversary with step budget `Q₁` and
+finalization budget `Q₂`. -/
+theorem CCA2AdversaryOf.IsQueryBounded.toInterleaved {Msg : Type}
+    {adversary : CCA2AdversaryOf Msg} {Q₁ Q₂ : ℕ → ℕ} (hQ : adversary.IsQueryBounded Q₁ Q₂) :
+    (adversary.toInterleaved).IsQueryBounded (fun _ => 1) Q₁ Q₂ := by
+  refine ⟨fun _ => le_rfl, fun n pk _ _ => ?_, fun n _ state lastReply => ?_⟩
+  · dsimp only [CCA2AdversaryOf.toInterleaved]
+    exact (hQ.1 n pk).bind fun _ => OracleComp.IsCostBounded.pure _ 0
+  · dsimp only [CCA2AdversaryOf.toInterleaved]
+    split_ifs
+    · exact hQ.2 n _ _
+    · exact OracleComp.IsCostBounded.pure false (Q₂ n)
 
 /-- Running `interleavedCca2GameOn` on `adversary.toInterleaved` has the exact same output
 distribution as running `cca2GameOn` on `adversary`. -/
@@ -930,7 +964,10 @@ noncomputable def interleavedToSingleAt {Msg : Type} [Inhabited Msg]
 /-- Single-challenge `CCA2AdversaryOf Msg` reduction that samples a uniform dyadic round index
 `split ← ProbOracleComp.sample (sampleDyadicIndex (Q n))` in Phase 1 and runs
 `interleavedToSingleAt valid encrypt decBound adversary split`
-([BonehShoup2023], Section 12.1, Theorem 12.1, printed p. 468). -/
+([BonehShoup2023], Section 12.1, Theorem 12.1, printed p. 468). Phase 2 clamps
+`(interleavedSingleStateDecoder.decode state).remRounds ≤ Q n` (returning `pure false`
+otherwise) so `guess` stays query-bounded on arbitrary `state` words, explaining why
+`eval_cca2GameOn_interleavedToSingle` assumes `adversary.numRounds n ≤ Q n`. -/
 noncomputable def interleavedToSingle {Msg : Type} [Inhabited Msg]
     (valid : ℕ → List Bool → Msg → Msg → Bool)
     (encrypt : ℕ → List Bool → Msg → ProbComp (List Bool))
@@ -940,7 +977,10 @@ noncomputable def interleavedToSingle {Msg : Type} [Inhabited Msg]
     let split ← ProbOracleComp.sample (ProbComp.sampleDyadicIndex (Q n))
     (interleavedToSingleAt valid encrypt decBound adversary split).choose n pk
   guess n state ct :=
-    (interleavedToSingleAt valid encrypt decBound adversary 0).guess n state ct
+    if (interleavedSingleStateDecoder.decode state).remRounds ≤ Q n then
+      (interleavedToSingleAt valid encrypt decBound adversary 0).guess n state ct
+    else
+      pure false
 
 private theorem isOraclePPTOn_filterInterleaved {α β : Type}
     {Eα : α ↪ List Bool} {EOut : β ↪ List Bool}
@@ -1200,36 +1240,14 @@ private theorem isOraclePPTOn_interleavedToSingleAt_choose {Msg : Type} [Inhabit
         (interleavedToSingleAt valid encrypt decBound adversary caller.2).choose
           caller.1.1 caller.1.2) := by
   have := hA.numRounds
-  let ECaller := encProd (encProd encUnary encBits) encUnary
-  let E2 := encProd ECaller encInterleavedLoopState
-  have hiter : IsOraclePPTOn (Operation := Unit) ECaller encInterleavedLoopState
-      (fun caller : (ℕ × List Bool) × ℕ =>
-        OracleComp.iterate caller.2
-          (interleavedOpenRoundStep valid encrypt decBound adversary true caller.1.1 caller.1.2)
-          initInterleavedLoopState) :=
-    (isOraclePPTOn_iterate_interleavedOpenRoundStep hvalid hencrypt hdecBound hA true).preprocess
-      (prepare := fun c : (ℕ × List Bool) × ℕ => (c.2, c.1, initInterleavedLoopState))
-      (by dsimp only [ECaller]; fun_prop)
-  have hstepFiltered : IsOraclePPTOn (Operation := Unit) E2
-      (encProd (encCCAQuery encMsg) encBits)
-      (fun p : ((ℕ × List Bool) × ℕ) × InterleavedLoopState =>
-        Prod.fst <$> (OracleComp.interpret
-          (OracleComp.sumHandler
-            (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-            (multiPhase2FilterHandler (decBound p.1.1.1) p.2.2.2))
-          (adversary.step p.1.1.1 p.1.1.2 p.2.1 p.2.2.1)).run ()) :=
-    isOraclePPTOn_filterInterleaved (Eα := ECaller) (nOf := fun c => c.1.1)
-      (by dsimp only [ECaller]; fun_prop) hdecBound
-      (hA.step.preprocess
-        (prepare := fun p : ((ℕ × List Bool) × ℕ) × InterleavedLoopState =>
-          (p.1.1.1, p.1.1.2, p.2.1, p.2.2.1))
-        (by dsimp only [ECaller, encInterleavedLoopState]; fun_prop))
-  dsimp only [interleavedToSingleAt, InterleavedLoopState.state, InterleavedLoopState.lastReply,
-    InterleavedLoopState.forbidden]
-  refine IsOraclePPTOn.cond (by fun_prop)
-    (hiter.bind_with (hstepFiltered.bind_with ?_)) (by fun_prop)
-  dsimp only [E2, ECaller, encInterleavedLoopState]
-  fun_prop
+  have hiter := isOraclePPTOn_iterate_interleavedOpenRoundStep hvalid hencrypt hdecBound hA true
+  have hstepFiltered := isOraclePPTOn_filterInterleaved
+    (Eα := encProd (encProd encUnary encBits) encUnary) (nOf := fun c => c.1.1)
+    (by realize_ppt) hdecBound
+    (hA.step.preprocess (prepare := fun p : ((ℕ × List Bool) × ℕ) × InterleavedLoopState =>
+      (p.1.1.1, p.1.1.2, p.2.1, p.2.2.1)) (by realize_ppt [encInterleavedLoopState]))
+  realize_ppt [interleavedToSingleAt, InterleavedLoopState.state, InterleavedLoopState.lastReply,
+    InterleavedLoopState.forbidden, encChoiceOut]
 
 /-- Phase 2 (`guess`) of `interleavedToSingleAt` is uniformly strict oracle PPT in
 `(n, state, ct)`. -/
@@ -1252,41 +1270,17 @@ private theorem isOraclePPTOn_interleavedToSingleAt_guess {Msg : Type} [Inhabite
       (fun p : ℕ × List Bool × List Bool =>
         (interleavedToSingleAt valid encrypt decBound adversary split).guess
           p.1 p.2.1 p.2.2) := by
-  have hiter : IsOraclePPTOn (Operation := Unit) encGuessInput encInterleavedLoopState
-      (fun p : ℕ × List Bool × List Bool =>
-        OracleComp.iterate (interleavedSingleStateDecoder.decode p.2.1).remRounds
-          (interleavedOpenRoundStep valid encrypt decBound adversary false
-            p.1 (interleavedSingleStateDecoder.decode p.2.1).pk)
-          ((interleavedSingleStateDecoder.decode p.2.1).state,
-            true :: p.2.2,
-            p.2.2 :: (interleavedSingleStateDecoder.decode p.2.1).forbidden)) :=
-    (isOraclePPTOn_iterate_interleavedOpenRoundStep hvalid hencrypt hdecBound hA false).preprocess
-      (prepare := fun p : ℕ × List Bool × List Bool =>
-        ((interleavedSingleStateDecoder.decode p.2.1).remRounds,
-          (p.1, (interleavedSingleStateDecoder.decode p.2.1).pk),
-          ((interleavedSingleStateDecoder.decode p.2.1).state,
-            true :: p.2.2,
-            p.2.2 :: (interleavedSingleStateDecoder.decode p.2.1).forbidden)))
-      (by dsimp only [encInterleavedLoopState]; fun_prop)
-  have hfinishFiltered : IsOraclePPTOn (Operation := Unit)
-      (encProd encGuessInput encInterleavedLoopState) encBool
-      (fun q : (ℕ × List Bool × List Bool) × InterleavedLoopState =>
-        Prod.fst <$> (OracleComp.interpret
-          (OracleComp.sumHandler
-            (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-            (multiPhase2FilterHandler (decBound q.1.1) q.2.2.2))
-          (adversary.finish q.1.1
-            (interleavedSingleStateDecoder.decode q.1.2.1).pk
-            q.2.1 q.2.2.1)).run ()) :=
-    isOraclePPTOn_filterInterleaved (nOf := Prod.fst) (by fun_prop) hdecBound
-      (hA.finish.preprocess
-        (prepare := fun q : (ℕ × List Bool × List Bool) × InterleavedLoopState =>
-          (q.1.1, (interleavedSingleStateDecoder.decode q.1.2.1).pk, q.2.1, q.2.2.1))
-        (by dsimp only [encInterleavedLoopState]; fun_prop))
-  dsimp only [interleavedToSingleAt, InterleavedLoopState.state, InterleavedLoopState.lastReply,
-    InterleavedLoopState.forbidden]
-  exact IsOraclePPTOn.cond (by fun_prop)
-    (by simpa only [bind_pure_comp] using hiter.bind_with hfinishFiltered) (by fun_prop)
+  have hiter := isOraclePPTOn_iterate_interleavedOpenRoundStep hvalid hencrypt hdecBound hA false
+  have hfinishFiltered := isOraclePPTOn_run_multiPhase2FilterHandler
+    (ECaller := encProd encGuessInput encInterleavedLoopState) (EOut := encBool)
+    (cap := fun a req => decBound a.1.1 req) (cts := fun a => a.2.2.2)
+    (by realize_ppt [encGuessInput]) (by realize_ppt [encInterleavedLoopState])
+    (hA.finish.preprocess
+      (prepare := fun q : (ℕ × List Bool × List Bool) × InterleavedLoopState =>
+        (q.1.1, (interleavedSingleStateDecoder.decode q.1.2.1).pk, q.2.1, q.2.2.1))
+      (by realize_ppt [encGuessInput, encInterleavedLoopState]))
+  realize_ppt [interleavedToSingleAt, InterleavedLoopState.state, InterleavedLoopState.lastReply,
+    InterleavedLoopState.forbidden, encGuessInput]
 
 /-- `interleavedToSingleAt` preserves strict oracle PPT admissibility (`CCA2AdversaryOf.IsPPT`). -/
 theorem isPPT_interleavedToSingleAt {Msg : Type} [Inhabited Msg]
@@ -1327,13 +1321,137 @@ theorem isPPT_interleavedToSingle {Msg : Type} [Inhabited Msg]
     (hA : adversary.IsPPT encMsg) :
     (interleavedToSingle valid encrypt decBound Q adversary).IsPPT encMsg where
   choose := by
-    have hsample : IsOraclePPTOn (Operation := Unit) (encProd encUnary encBits) encUnary
-        (fun caller : ℕ × List Bool =>
-          ProbOracleComp.sample (ProbComp.sampleDyadicIndex (Q caller.1))) :=
-      (isPPTOn_sampleDyadicIndex (hQ.comp (by fun_prop))).isOraclePPTOn (Operation := Unit)
-    exact (hsample.bind_with
-      (isOraclePPTOn_interleavedToSingleAt_choose hvalid hencrypt hdecBound hA)).isOraclePPT
-  guess := isOraclePPTOn_interleavedToSingleAt_guess valid encrypt hvalid hencrypt hdecBound hA 0
+    have hdy : IsPPTOn encUnary encUnary ProbComp.sampleDyadicIndex :=
+      isPPTOn_sampleDyadicIndex .id'
+    have := isOraclePPTOn_interleavedToSingleAt_choose hvalid hencrypt hdecBound hA
+    realize_ppt [interleavedToSingle]
+  guess := by
+    have := isOraclePPTOn_interleavedToSingleAt_guess valid encrypt hvalid hencrypt hdecBound hA 0
+    realize_ppt [interleavedToSingle, encGuessInput]
+
+private theorem isQueryBounded_interleavedInnerRound {Msg : Type} [Inhabited Msg]
+    (valid : ℕ → List Bool → Msg → Msg → Bool)
+    (encrypt : ℕ → List Bool → Msg → ProbComp (List Bool))
+    (decBound : ℕ → List Bool → ℕ)
+    {adversary : InterleavedCCA2AdversaryOf Msg} {qStep : ℕ → ℕ}
+    (hstep : ∀ n pk st lastReply,
+      ProbOracleComp.IsQueryBounded (adversary.step n pk st lastReply) (qStep n))
+    (roundBit : Bool) (n : ℕ) (pk : List Bool) (loopSt : InterleavedLoopState) :
+    ProbOracleComp.IsQueryBounded
+      (interleavedInnerRound valid encrypt decBound adversary roundBit n pk loopSt)
+      (qStep n + 1) := by
+  dsimp only [interleavedInnerRound]
+  refine (hstep n pk loopSt.state loopSt.lastReply).bind fun ⟨qOut, _⟩ => ?_
+  by_cases hch : qOut.isChallenge = true
+  · simp only [hch, ↓reduceIte]
+    by_cases hval : valid n pk qOut.challengePair.1 qOut.challengePair.2 = true
+    · simp only [hval, ↓reduceIte]
+      exact ((ProbOracleComp.IsQueryBounded.sample _).bind fun _ =>
+        OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+    · simp only [hval, Bool.false_eq_true, ↓reduceIte]
+      exact OracleComp.IsCostBounded.pure _ 1
+  · simp only [hch, Bool.false_eq_true, ↓reduceIte]
+    have hq : ProbOracleComp.IsQueryBounded
+        (ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
+          ((), qOut.decryptCiphertext)) 1 :=
+      ProbOracleComp.IsQueryBounded.query _
+    exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr hq).bind fun _ =>
+      OracleComp.IsCostBounded.pure _ 0
+
+private theorem isQueryBounded_interleavedOpenRoundStep {Msg : Type} [Inhabited Msg]
+    (valid : ℕ → List Bool → Msg → Msg → Bool)
+    (encrypt : ℕ → List Bool → Msg → ProbComp (List Bool))
+    (decBound : ℕ → List Bool → ℕ)
+    {adversary : InterleavedCCA2AdversaryOf Msg} {qStep : ℕ → ℕ}
+    (hstep : ∀ n pk st lastReply,
+      ProbOracleComp.IsQueryBounded (adversary.step n pk st lastReply) (qStep n))
+    (roundBit : Bool) (n : ℕ) (pk : List Bool) (loopSt : InterleavedLoopState) :
+    ProbOracleComp.IsQueryBounded
+      (interleavedOpenRoundStep valid encrypt decBound adversary roundBit n pk loopSt)
+      (qStep n + 1) := by
+  dsimp only [interleavedOpenRoundStep]
+  refine (OracleComp.isCostBounded_map_iff _ _ _).mpr ?_
+  exact ProbOracleComp.IsCostBounded.run_interpret
+    (isQueryBounded_multiPhase2FilterHandler (decBound n) loopSt.forbidden)
+    (isQueryBounded_interleavedInnerRound valid encrypt decBound hstep roundBit n pk loopSt) ()
+
+private theorem isQueryBounded_interleavedToSingle_choose {Msg : Type} [Inhabited Msg]
+    (valid : ℕ → List Bool → Msg → Msg → Bool)
+    (encrypt : ℕ → List Bool → Msg → ProbComp (List Bool))
+    (decBound : ℕ → List Bool → ℕ) (Q : ℕ → ℕ)
+    {adversary : InterleavedCCA2AdversaryOf Msg} {qStep qFinish : ℕ → ℕ}
+    (hQ : adversary.IsQueryBounded Q qStep qFinish) (n : ℕ) (pk : List Bool) :
+    ProbOracleComp.IsQueryBounded
+      ((interleavedToSingle valid encrypt decBound Q adversary).choose n pk)
+      (Q n * (qStep n + 1)) := by
+  rcases hQ with ⟨hRounds, hStep, _⟩
+  dsimp only [interleavedToSingle, interleavedToSingleAt]
+  rw [← Nat.zero_add (Q n * (qStep n + 1))]
+  refine (ProbOracleComp.IsQueryBounded.sample _).bind fun split => ?_
+  by_cases hlt : split < adversary.numRounds n
+  · simp only [hlt, decide_true, ↓reduceIte]
+    have hiter := OracleComp.IsCostBounded.iterate
+      (isQueryBounded_interleavedOpenRoundStep valid encrypt decBound hStep true n pk)
+      split initInterleavedLoopState
+    refine (hiter.bind (m := qStep n) fun stMid => ?_).mono ?_
+    · rw [← Nat.add_zero (qStep n)]
+      refine ((OracleComp.isCostBounded_map_iff Prod.fst _ _).mpr
+        (ProbOracleComp.IsCostBounded.run_interpret
+          (isQueryBounded_multiPhase2FilterHandler (decBound n) stMid.forbidden)
+          (hStep n pk stMid.state stMid.lastReply) ())).bind (m := 0) fun _ => ?_
+      split_ifs <;> exact OracleComp.IsCostBounded.pure _ 0
+    · have hle : split + 1 ≤ Q n := lt_of_lt_of_le hlt (hRounds n)
+      calc
+        split * (qStep n + 1) + qStep n ≤ (split + 1) * (qStep n + 1) := by
+          rw [Nat.add_mul, Nat.one_mul]
+          omega
+        _ ≤ Q n * (qStep n + 1) := Nat.mul_le_mul_right _ hle
+  · simp only [hlt, decide_false, Bool.false_eq_true, ↓reduceIte]
+    exact OracleComp.IsCostBounded.pure _ (Q n * (qStep n + 1))
+
+private theorem isQueryBounded_interleavedToSingle_guess {Msg : Type} [Inhabited Msg]
+    (valid : ℕ → List Bool → Msg → Msg → Bool)
+    (encrypt : ℕ → List Bool → Msg → ProbComp (List Bool))
+    (decBound : ℕ → List Bool → ℕ) (Q : ℕ → ℕ)
+    {adversary : InterleavedCCA2AdversaryOf Msg} {qStep qFinish : ℕ → ℕ}
+    (hQ : adversary.IsQueryBounded Q qStep qFinish) (n : ℕ) (state ct : List Bool) :
+    ProbOracleComp.IsQueryBounded
+      ((interleavedToSingle valid encrypt decBound Q adversary).guess n state ct)
+      (Q n * (qStep n + 1) + qFinish n) := by
+  rcases hQ with ⟨_, hStep, hFinish⟩
+  dsimp only [interleavedToSingle, interleavedToSingleAt]
+  let decSt := interleavedSingleStateDecoder.decode state
+  by_cases hcap : decSt.remRounds ≤ Q n
+  · simp only [decSt, hcap, ↓reduceIte]
+    by_cases hact : decSt.active = true
+    · simp only [decSt, hact, ↓reduceIte]
+      have hiter := OracleComp.IsCostBounded.iterate
+        (isQueryBounded_interleavedOpenRoundStep valid encrypt decBound hStep false n decSt.pk)
+        decSt.remRounds (decSt.state, true :: ct, ct :: decSt.forbidden)
+      refine (hiter.bind fun finalSt => ?_).mono
+        (Nat.add_le_add_right (Nat.mul_le_mul_right _ hcap) _)
+      refine (ProbOracleComp.IsCostBounded.run_interpret
+        (isQueryBounded_multiPhase2FilterHandler (decBound n) finalSt.forbidden)
+        (hFinish n decSt.pk finalSt.state finalSt.lastReply) ()).bind fun _ =>
+        OracleComp.IsCostBounded.pure _ 0
+    · simp only [decSt, hact, Bool.false_eq_true, ↓reduceIte]
+      exact OracleComp.IsCostBounded.pure _ (Q n * (qStep n + 1) + qFinish n)
+  · simp only [decSt, hcap, ↓reduceIte]
+    exact OracleComp.IsCostBounded.pure _ (Q n * (qStep n + 1) + qFinish n)
+
+/-- `interleavedToSingle` satisfies an explicit Phase 1 query budget `Q n * (qStep n + 1)` and
+Phase 2 query budget `Q n * (qStep n + 1) + qFinish n` whenever `adversary.IsQueryBounded Q qStep
+qFinish`. -/
+theorem isQueryBounded_interleavedToSingle {Msg : Type} [Inhabited Msg]
+    (valid : ℕ → List Bool → Msg → Msg → Bool)
+    (encrypt : ℕ → List Bool → Msg → ProbComp (List Bool))
+    (decBound : ℕ → List Bool → ℕ) (Q : ℕ → ℕ)
+    {adversary : InterleavedCCA2AdversaryOf Msg} {qStep qFinish : ℕ → ℕ}
+    (hQ : adversary.IsQueryBounded Q qStep qFinish) :
+    (interleavedToSingle valid encrypt decBound Q adversary).IsQueryBounded
+      (fun n => Q n * (qStep n + 1)) (fun n => Q n * (qStep n + 1) + qFinish n) :=
+  ⟨isQueryBounded_interleavedToSingle_choose valid encrypt decBound Q hQ,
+   isQueryBounded_interleavedToSingle_guess valid encrypt decBound Q hQ⟩
 
 /-- Interpreting `interleavedInnerRound` against `cca2MultiPhase2Oracle` has the same distribution
 as `interleavedRoundStep`. -/
@@ -1809,8 +1927,41 @@ theorem interleavedHybridGameOn_step_gap {Msg Out : Type} [Inhabited Msg]
       eval_cca2GameOn_interleavedToSingleAt_of_le valid encOut keyGen encrypt decrypt decBound
         adversary split false n hle]
 
+private theorem remRounds_le_choose_interleavedToSingleAt {Msg : Type} [Inhabited Msg] {Out : Type}
+    (valid : ℕ → List Bool → Msg → Msg → Bool)
+    (encrypt : ℕ → List Bool → Msg → ProbComp (List Bool))
+    (encOut : Out ↪ List Bool) (decrypt : ℕ → List Bool → List Bool → Option Out)
+    (decBound : ℕ → List Bool → ℕ) (Q : ℕ → ℕ)
+    (adversary : InterleavedCCA2AdversaryOf Msg) {split n : ℕ}
+    (hQ : adversary.numRounds n ≤ Q n) {pk sk : List Bool} {choice : ChoiceOut Msg}
+    (hmem : (choice, ()) ∈ (ProbOracleComp.runWith
+      (fun q state => (cca2Phase1Oracle encOut decrypt n sk q state).eval)
+      ((interleavedToSingleAt valid encrypt decBound adversary split).choose n pk) ()).support) :
+    (interleavedSingleStateDecoder.decode choice.2).remRounds ≤ Q n := by
+  dsimp only [interleavedToSingleAt] at hmem
+  by_cases hlt : split < adversary.numRounds n
+  · simp only [hlt, decide_true, ↓reduceIte, ProbOracleComp.runWith_bind,
+      PMF.mem_support_bind_iff] at hmem
+    rcases hmem with ⟨⟨stMid, u1⟩, -, hmem⟩
+    rcases hmem with ⟨⟨stepOut, u2⟩, -, hmem⟩
+    by_cases hval : (stepOut.1.isChallenge &&
+        valid n pk stepOut.1.challengePair.1 stepOut.1.challengePair.2) = true
+    · simp only [hval, ↓reduceIte, ProbOracleComp.runWith_pure,
+        PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
+      rcases hmem with ⟨rfl, -⟩
+      simp only [interleavedSingleStateDecoder.decode_enc]
+      omega
+    · simp only [hval, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure,
+        PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
+      rcases hmem with ⟨rfl, -⟩
+      simp only [decode_rejectInterleavedSingleState, Nat.zero_le]
+  · simp only [hlt, decide_false, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure,
+      PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
+    rcases hmem with ⟨rfl, -⟩
+    simp only [decode_rejectInterleavedSingleState, Nat.zero_le]
+
 /-- Running `interleavedToSingle` in `cca2GameOn` averages `interleavedToSingleAt` uniformly over
-`Fin (dyadicSize (Q n))`. -/
+`Fin (dyadicSize (Q n))` whenever `adversary.numRounds n ≤ Q n`. -/
 theorem eval_cca2GameOn_interleavedToSingle {Msg Out : Type} [Inhabited Msg]
     (valid : ℕ → List Bool → Msg → Msg → Bool)
     (encOut : Out ↪ List Bool)
@@ -1818,7 +1969,8 @@ theorem eval_cca2GameOn_interleavedToSingle {Msg Out : Type} [Inhabited Msg]
     (encrypt : ℕ → List Bool → Msg → ProbComp (List Bool))
     (decrypt : ℕ → List Bool → List Bool → Option Out)
     (decBound : ℕ → List Bool → ℕ) (Q : ℕ → ℕ)
-    (adversary : InterleavedCCA2AdversaryOf Msg) (bit : Bool) (n : ℕ) :
+    (adversary : InterleavedCCA2AdversaryOf Msg) (bit : Bool) (n : ℕ)
+    (hQ : adversary.numRounds n ≤ Q n) :
     ProbComp.eval
       (cca2GameOn valid encOut keyGen encrypt decrypt
         (interleavedToSingle valid encrypt decBound Q adversary) bit n) =
@@ -1830,9 +1982,16 @@ theorem eval_cca2GameOn_interleavedToSingle {Msg Out : Type} [Inhabited Msg]
   have hguess (i : ℕ) :
       (interleavedToSingleAt valid encrypt decBound adversary i).guess =
         (interleavedToSingleAt valid encrypt decBound adversary 0).guess := rfl
-  simp only [cca2GameOn, interleavedToSingle, ProbComp.eval_sampleDyadicIndex, hguess,
+  simp only [cca2GameOn, interleavedToSingle, ProbComp.eval_sampleDyadicIndex,
     runWith_norm, pmf_norm]
-  exact PMF.bind_comm _ _ _
+  rw [PMF.bind_comm]
+  refine PMF.bind_congr_on_support _ _ _ fun i _ => ?_
+  refine PMF.bind_congr_on_support _ _ _ fun keys _ => ?_
+  refine PMF.bind_congr_on_support _ _ _ fun ⟨choice, u⟩ hmem => ?_
+  cases u
+  have hrem := remRounds_le_choose_interleavedToSingleAt valid encrypt encOut decrypt decBound Q
+    adversary hQ hmem
+  simp only [ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.state, hguess i.val, hrem, ↓reduceIte]
 
 /-- **Quantitative signed hybrid gap for interleaved multi-challenge CCA** ([BonehShoup2023],
 Theorem 12.1, printed p. 468): when `adversary.numRounds n ≤ Q n`, the signed success-probability
@@ -1878,8 +2037,8 @@ theorem interleavedCca2GameOn_gap {Msg Out : Type} [Inhabited Msg]
       exact interleavedHybridGameOn_step_gap valid encOut keyGen encrypt decrypt decBound adversary
         split n hdecBound)
   simp only [Game.coe_succProbability] at hred
-  rw [← h0, ← htop, hred, mul_one, eval_cca2GameOn_interleavedToSingle,
-    eval_cca2GameOn_interleavedToSingle]
+  rw [← h0, ← htop, hred, mul_one, eval_cca2GameOn_interleavedToSingle (hQ := hQ),
+    eval_cca2GameOn_interleavedToSingle (hQ := hQ)]
   simp only [Fin.is_lt, ↓reduceIte]
 
 /-- **Quantitative hybrid advantage bound for interleaved multi-challenge CCA** ([BonehShoup2023],

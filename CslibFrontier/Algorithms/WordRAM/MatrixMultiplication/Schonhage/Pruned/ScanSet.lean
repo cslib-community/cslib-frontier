@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Codes
-public import CslibFrontier.Computability.WordRAM.ArrayAppend
 
 /-!
 # Finite-set invariant of the native deduplicating scan

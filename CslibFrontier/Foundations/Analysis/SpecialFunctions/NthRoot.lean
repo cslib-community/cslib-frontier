@@ -17,6 +17,8 @@ import Mathlib.Tactic.Positivity
 
 Sandwiches `(n : ℝ) ^ ((r : ℝ)⁻¹)` between `(Nat.nthRoot r n : ℝ)` and `(Nat.nthRoot r n : ℝ) + 1`
 for `r ≠ 0` (`Nat.cast_nthRoot_le_rpow`, `Real.rpow_lt_natCast_nthRoot_add_one`).
+The floor of a rational power is then an integer root of an integer power
+(`Nat.floor_rpow_div_natCast_eq_nthRoot_pow`).
 -/
 
 public section
@@ -37,3 +39,11 @@ theorem Real.rpow_lt_natCast_nthRoot_add_one (r n : ℕ) (hr : r ≠ 0) :
     exact_mod_cast Nat.lt_pow_nthRoot_add_one hr n
   have h' := Real.rpow_lt_rpow (by positivity) h (by positivity : (0 : ℝ) < (r : ℝ)⁻¹)
   rwa [Real.pow_rpow_inv_natCast (by positivity) hr, Nat.cast_add, Nat.cast_one] at h'
+
+/-- The floor of a natural number raised to a nonnegative rational power is an integer root. -/
+theorem Nat.floor_rpow_div_natCast_eq_nthRoot_pow (p q n : ℕ) (hq : q ≠ 0) :
+    ⌊(n : ℝ) ^ ((p : ℝ) / q)⌋₊ = Nat.nthRoot q (n ^ p) := by
+  have heq : (((n ^ p : ℕ) : ℝ)) ^ ((q : ℝ)⁻¹) = (n : ℝ) ^ ((p : ℝ) / q) := by
+    rw [Nat.cast_pow, ← Real.rpow_natCast, ← Real.rpow_mul (by positivity), div_eq_mul_inv]
+  rw [← heq, Nat.floor_eq_iff (by positivity)]
+  exact ⟨Nat.cast_nthRoot_le_rpow q _ hq, Real.rpow_lt_natCast_nthRoot_add_one q _ hq⟩

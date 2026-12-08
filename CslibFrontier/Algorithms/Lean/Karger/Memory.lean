@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.Lean.Karger.Memory.Contract
 public import CslibFrontier.DataStructure.Memory.Frame
 public import CslibFrontier.Foundations.Analysis.Asymptotics.CostBound
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # The contraction structure over memory
@@ -301,10 +302,8 @@ theorem exists_expectedCost_kargerProg_isBigO :
       (fun a b hab => by dsimp only; gcongr) ?_ fun _ => le_rfl
     refine Asymptotics.IsBigO.of_bound 85 ?_
     filter_upwards [Filter.eventually_ge_atTop 1] with n hn
-    have hn' : (1 : ℝ) ≤ n := by exact_mod_cast hn
     rw [Real.norm_of_nonneg (by positivity), Real.norm_of_nonneg (by positivity)]
-    push_cast
-    nlinarith
+    cast_nlinarith [hn]
   · refine (expectedCost_kargerProg_le he habs hn hW₀).trans ?_
     rw [hC]
     exact_mod_cast Nat.add_le_add_right (Nat.mul_le_mul_right _ (Nat.sub_le n 2)) _

@@ -45,10 +45,6 @@ open Cslib Cslib.Circuits Cslib.Circuits.Boolean Cslib.Circuits.Boolean.SymAnd
 example : FineExpLazyDiagonal.certLen 1 4 = 2 := by decide
 example : FineExpLazyDiagonal.horizon 2 3 = 32 := by decide
 
-example : ∃ k : ℕ, NTIME encBits (fun n => 2 ^ n / (n + 1) ^ k) ⊂
-    NTIME encBits fun n => 2 ^ n :=
-  exists_NTIME_two_pow_div_pow_ssubset
-
 example : NTIME encBits (fun n => ⌊(2 : ℝ) ^ ((n : ℝ) - (1 / 2 : ℝ) * (n : ℝ) ^ (1 / 4 : ℝ))⌋₊) ⊂
     NTIME encBits fun n => 2 ^ n :=
   NTIME_two_pow_sub_rpow_ssubset (by norm_num) (by norm_num)

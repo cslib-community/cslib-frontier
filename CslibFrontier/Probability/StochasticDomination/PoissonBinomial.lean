@@ -11,6 +11,7 @@ public import CslibFrontier.Probability.PoissonBinomial
 public import CslibFrontier.Probability.StochasticDomination.Basic
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Stochastic domination for Poisson-binomial and binomial distributions
@@ -193,8 +194,8 @@ theorem sum_binomial_real_Iio_le (N r : ℕ) {p : I} (hp : 0 < (p : ℝ)) :
       linarith [binomial_real_Iio_succ t r p]
     simp_rw [Finset.sum_mul, hrec, Finset.sum_add_distrib, Finset.sum_range_sub',
       ← Finset.sum_mul, binomial_zero_real_Iio_succ]
-    push_cast
-    linarith [ih N, measureReal_nonneg (μ := ProbabilityTheory.binomial N p) (s := Set.Iio (r + 1))]
+    cast_linarith [ih N,
+      measureReal_nonneg (μ := ProbabilityTheory.binomial N p) (s := Set.Iio (r + 1))]
 
 /-- Summability of the waiting-time tail probabilities
 `(ProbabilityTheory.binomial t p).real (Set.Iio r)` for `0 < (p : ℝ)`. -/
@@ -220,7 +221,6 @@ theorem tsum_binomial_real_Iio (r : ℕ) {p : I} (hp : 0 < (p : ℝ)) :
       simp_rw [binomial_real_Iio_succ]
       rw [(hs1.mul_left _).tsum_add (hs0.mul_left _), tsum_mul_left, tsum_mul_left]
     rw [binomial_zero_real_Iio_succ] at h1
-    push_cast
-    linarith
+    cast_linarith
 
 end Cslib.Probability

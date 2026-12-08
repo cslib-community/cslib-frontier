@@ -7,13 +7,7 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Sum
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Recursive
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.RecursiveParser
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Partial
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.RecursiveChild
+public import CslibFrontier.Init
 public meta import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.InductiveValidation
 public meta import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.InductiveRecursiveAccess
 public meta import Lean.Elab.Command
@@ -31,6 +25,15 @@ public meta section
 namespace Turing.MultiTapeTM.Internal
 open Lean Elab Command Term Meta
 
+-- Resolve MultiTape, encoding, and parser constants by global name so `public meta import` of
+-- this module does not pull their modules (and private closures) into every generator caller's
+-- meta/IR trace; `Encodings.Inductive`'s own `public import`s supply them at expansion time.
+private def tmConst (n : Name) : Ident := mkCIdent (`Turing.MultiTapeTM ++ n)
+
+private def encConst (n : Name) : Ident := mkCIdent (`Cslib.Encoding ++ n)
+
+private def parserConst (n : Name) : Ident := mkCIdent (`Cslib.PrefixParser ++ n)
+
 private def suffix (name : Name) (s : String) : Ident := mkIdent (name.appendAfter s)
 
 /-- Give internal binders a fresh scope while keeping declaration names and user parameters. -/
@@ -46,9 +49,10 @@ private def tuple (ts : Array Term) : MacroM Term := do
   return r
 
 private def tupleEnc (es : Array Term) : MacroM Term := do
-  if es.isEmpty then return ← `(encUnit)
+  if es.isEmpty then return tmConst `encUnit
+  let encProd := encConst `encProd
   let mut r := es.back!
-  for e in es.pop.reverse do r ← `(encProd $e $r)
+  for e in es.pop.reverse do r ← `($encProd $e $r)
   return r
 
 private def inject (t : Term) (i n : Nat) : MacroM Term := do
@@ -90,10 +94,12 @@ private def elabRecursiveConstructors (spec : RecursiveSpec) : CommandElabM Unit
   let tokens := suffix eT.getId "_tokens"
   let applied (id : Ident) : Term := Syntax.mkApp id (ps.map (⟨·.raw⟩))
   let ref (s : String) := applied (suffix eT.getId s)
+  let computableInO := tmConst `ComputableInO
+  let encBits := tmConst `encBits
   -- Constructor equations and native assembly: frame the scalar token once, then copy children.
   let mut rests : Array Term := #[payloadEncs.back!]
   for p in payloadEncs.pop.reverse do
-    rests := #[← `(encSum $p $(rests[0]!))] ++ rests
+    rests := #[← `($(encConst `encSum) $p $(rests[0]!))] ++ rests
   for i in [0:n] do
     let xs := (Array.range recs[i]!.size).map fun j => binder (Name.mkSimple s!"x{j}")
     let args : Array Term := xs.map (⟨·.raw⟩)
@@ -110,13 +116,14 @@ private def elabRecursiveConstructors (spec : RecursiveSpec) : CommandElabM Unit
       bs := bs.push (← `(bracketedBinder| ($(xs[j]!) : $((checked.fieldTypes[i]!)[j]!))))
     let equation := suffix eT.getId s!"_{cs[i]!.getId}_apply"
     elabCommand (← `(@[simp] public theorem $equation:ident $params* $bs* :
-        $(applied eT) ($value : $T) = delimit ($(ref "TokenEncoding") $token) ++ $tail := by
+        $(applied eT) ($value : $T) =
+          $(encConst `delimit) ($(ref "TokenEncoding") $token) ++ $tail := by
       simp [$(suffix eT.getId "_apply"):ident, $tokens:ident]))
     elabCommand (← `(public theorem $(suffix eT.getId s!"_{cs[i]!.getId}_length"):ident
         $params* $bs* : ($(applied eT) ($value : $T)).length =
           2 * ($(ref "TokenEncoding") $token).length + 1 + ($tail : List Bool).length := by
       rw [$equation:ident]
-      simp only [List.length_append, length_delimit]))
+      simp only [List.length_append, $(encConst `length_delimit):ident]))
     let fn (j : Nat) := binder (Name.mkSimple s!"f{j}")
     let hn (j : Nat) := binder (Name.mkSimple s!"h{j}")
     let tn (j : Nat) := binder (Name.mkSimple s!"T{j}")
@@ -129,23 +136,26 @@ private def elabRecursiveConstructors (spec : RecursiveSpec) : CommandElabM Unit
       rb := rb.push (← `(bracketedBinder| {$(tn j) $(sn j) : $gamma → ℕ}))
     for j in [0:xs.size] do
       rb := rb.push (← `(bracketedBinder| ($(hn j) :
-        ComputableInO $(fn j) $encoder $(fieldEncs[j]!) $(tn j) $(sn j))))
-    let mut htoken : Term ← `(ComputableInO.const ())
+        $computableInO $(fn j) $encoder $(fieldEncs[j]!) $(tn j) $(sn j))))
+    let mut htoken : Term ← `($(tmConst `ComputableInO.const) ())
     if !scalarIndices.isEmpty then
       htoken := hn scalarIndices.back!
-      for j in scalarIndices.pop.reverse do htoken ← `(ComputableInO.prod $(hn j) $htoken)
+      for j in scalarIndices.pop.reverse do
+        htoken ← `($(tmConst `ComputableInO.prod) $(hn j) $htoken)
     if i + 1 < n then
-      htoken ← `(ComputableInO.comp_linear
-        (ComputableInO.inl $(payloadEncs[i]!) $(rests[i + 1]!)) $htoken)
+      htoken ← `($(tmConst `ComputableInO.comp_linear)
+        ($(tmConst `ComputableInO.inl) $(payloadEncs[i]!) $(rests[i + 1]!)) $htoken)
     for j in (List.range i).reverse do
-      htoken ← `(ComputableInO.comp_linear
-        (ComputableInO.inr $(payloadEncs[j]!) $(rests[j + 1]!)) $htoken)
-    htoken ← `(ComputableInO.comp_linear
-      (ComputableInDegree.of_delimit (f := fun token => delimit ($(ref "TokenEncoding") token))
-        (encIn := $(ref "TokenEncoding")) (encMid := encBits) (fun _ => rfl)).inO_one $htoken)
-    let mut htail : Term ← `(ComputableInO.const ([] : List Bool) (encMid := encBits))
+      htoken ← `($(tmConst `ComputableInO.comp_linear)
+        ($(tmConst `ComputableInO.inr) $(payloadEncs[j]!) $(rests[j + 1]!)) $htoken)
+    htoken ← `($(tmConst `ComputableInO.comp_linear)
+      ($(tmConst `ComputableInDegree.of_delimit)
+        (f := fun token => $(encConst `delimit) ($(ref "TokenEncoding") token))
+        (encIn := $(ref "TokenEncoding")) (encMid := $encBits) (fun _ => rfl)).inO_one $htoken)
+    let mut htail : Term ← `($(tmConst `ComputableInO.const) ([] : List Bool) (encMid := $encBits))
     for j in childIndices.reverse do
-      htail ← `(ComputableInO.append $(hn j) $htail (encOut := encBits) (fun _ => rfl))
+      htail ← `($(tmConst `ComputableInO.append) $(hn j) $htail (encOut := $encBits)
+        (fun _ => rfl))
     let computedArgs ← (Array.range xs.size).mapM fun j => `($(fn j) a)
     let computed := Syntax.mkApp ctor computedArgs
     let mut sumT : Term ← `(2 * ($encoder a).length)
@@ -156,10 +166,11 @@ private def elabRecursiveConstructors (spec : RecursiveSpec) : CommandElabM Unit
     elabCommand (← `(@[scoped fun_prop] public theorem
         $(suffix eT.getId s!"_{cs[i]!.getId}_inO"):ident $params*
         {$gamma : Type} {$encoder : $gamma ↪ List Bool} $rb* :
-        ComputableInO (fun a => ($computed : $T)) $encoder $(applied eT)
+        $computableInO (fun a => ($computed : $T)) $encoder $(applied eT)
           (fun a => $sumT) (fun a => $sumS) := by
-      exact (ComputableInO.append $htoken $htail (fun a => by
-        simp only [$equation:ident, encBits_apply, Function.comp_apply] <;> rfl)).mono_le
+      exact ($(tmConst `ComputableInO.append) $htoken $htail (fun a => by
+        simp only [$equation:ident, $(tmConst `encBits_apply):ident, Function.comp_apply] <;>
+          rfl)).mono_le
         (fun a => by omega)
           (fun a => by omega)))
     let matcher := suffix eT.getId s!"_{cs[i]!.getId}_matches"
@@ -219,7 +230,6 @@ private def elabRecursiveConstructors (spec : RecursiveSpec) : CommandElabM Unit
                 value = $reconstructed := by
             rw [← $(suffix projection.getId "_isSome"):ident]
             simp only [Option.isSome_iff_exists, $valueIff:ident]))
-    let ofInO := mkIdent ``Turing.MultiTapeTM.ComputableInSpace.of_inO
     let inOName := suffix eT.getId s!"_{cs[i]!.getId}_inO"
     let inORef := applied inOName
     let mut sb : TSyntaxArray ``Lean.Parser.Term.bracketedBinder := #[]
@@ -229,19 +239,19 @@ private def elabRecursiveConstructors (spec : RecursiveSpec) : CommandElabM Unit
       sb := sb.push (← `(bracketedBinder| {$(sn j) : $gamma → ℕ}))
     for j in [0:xs.size] do
       sb := sb.push (← `(bracketedBinder| ($(hn j) :
-        ComputableInSpace $(fn j) $encoder $(fieldEncs[j]!) $(sn j))))
+        $(tmConst `ComputableInSpace) $(fn j) $encoder $(fieldEncs[j]!) $(sn j))))
       unpack := unpack.push (← `(tactic| obtain ⟨$(tn j), $(hn j)⟩ := $(hn j).exists_inO))
     if unpack.isEmpty then unpack := #[← `(tactic| skip)]
     let hs : Array Term := (Array.range xs.size).map fun j => hn j
     elabCommand (← `(@[scoped fun_prop] public theorem
         $(suffix eT.getId s!"_{cs[i]!.getId}_inSpace"):ident $params*
         {$gamma : Type} {$encoder : $gamma ↪ List Bool} $sb* :
-        ComputableInSpace (fun a => ($computed : $T)) $encoder $(applied eT)
+        $(tmConst `ComputableInSpace) (fun a => ($computed : $T)) $encoder $(applied eT)
           (fun a => $sumS) := by
       $unpack:tactic*
-      have ho : ComputableInO (fun a : $gamma => ($computed : $T)) $encoder $(applied eT)
+      have ho : $computableInO (fun a : $gamma => ($computed : $T)) $encoder $(applied eT)
           (fun a => $sumT) (fun a => $sumS) := $inORef $hs*
-      exact $ofInO ho))
+      exact $(tmConst `ComputableInSpace.of_inO) ho))
     let mut pb : TSyntaxArray ``Lean.Parser.Term.bracketedBinder := #[]
     let mut clocks : TSyntaxArray `tactic := #[]
     let dn (j : Nat) := binder (Name.mkSimple s!"d{j}")
@@ -249,24 +259,25 @@ private def elabRecursiveConstructors (spec : RecursiveSpec) : CommandElabM Unit
     let mut proofs : Array Term := #[]
     for j in [0:xs.size] do
       pb := pb.push (← `(bracketedBinder| {$(fn j) : $gamma → $((checked.fieldTypes[i]!)[j]!)}))
-    let mut polyBound : Term ← `((PolyBounded.const 2).mul PolyBounded.self)
+    let mut polyBound : Term ←
+      `(($(tmConst `PolyBounded.const) 2).mul $(tmConst `PolyBounded.self))
     let mut sumClock : Term ← `(2 * ($encoder a).length)
     for j in [0:xs.size] do
       pb := pb.push (← `(bracketedBinder| ($(hn j) :
-        ComputableInPolyTime $(fn j) $encoder $(fieldEncs[j]!))))
+        $(tmConst `ComputableInPolyTime) $(fn j) $encoder $(fieldEncs[j]!))))
       clocks := clocks.push (← `(tactic|
         obtain ⟨$(dn j), $(en j), $(hn j)⟩ := $(hn j).exists_degree))
       proofs := proofs.push (← `($(hn j).inO))
       sumClock ← `($sumClock + (($encoder a).length + 1) ^ $(dn j))
       polyBound ← `(($polyBound).add
-        ((PolyBounded.self.add (PolyBounded.const 1)).pow $(dn j)))
+        ((($(tmConst `PolyBounded.self)).add ($(tmConst `PolyBounded.const) 1)).pow $(dn j)))
     if clocks.isEmpty then clocks := #[← `(tactic| skip)]
     elabCommand (← `(@[scoped fun_prop] public theorem
         $(suffix eT.getId s!"_{cs[i]!.getId}_polyTime"):ident $params*
         {$gamma : Type} {$encoder : $gamma ↪ List Bool} $pb* :
-        ComputableInPolyTime (fun a => ($computed : $T)) $encoder $(applied eT) := by
+        $(tmConst `ComputableInPolyTime) (fun a => ($computed : $T)) $encoder $(applied eT) := by
       $clocks:tactic*
-      have ho : ComputableInO (fun a : $gamma => ($computed : $T)) $encoder $(applied eT)
+      have ho : $computableInO (fun a : $gamma => ($computed : $T)) $encoder $(applied eT)
           (fun a => $sumClock) (fun a => $sumClock) := $inORef $proofs*
       exact ho.computableInPolyTime $polyBound $polyBound))
 
@@ -281,7 +292,7 @@ private def elabRecursiveChildren (spec : RecursiveSpec) (tokenTy : Term) : Comm
   let recs := checked.recursiveFields
   let applied (id : Ident) : Term := Syntax.mkApp id (ps.map (⟨·.raw⟩))
   let ref (s : String) := applied (suffix eT.getId s)
-  let streamEnc : Term ← `(encList $(ref "TokenEncoding"))
+  let streamEnc : Term ← `($(encConst `encList) $(ref "TokenEncoding"))
   for i in [0:cs.size] do
     let xs := (Array.range recs[i]!.size).map fun j => binder (Name.mkSimple s!"x{j}")
     let args : Array Term := xs.map (⟨·.raw⟩)
@@ -301,27 +312,27 @@ private def elabRecursiveChildren (spec : RecursiveSpec) (tokenTy : Term) : Comm
       let projection := suffix eT.getId s!"_{cs[i]!.getId}_field{j}?"
       let matcher := suffix eT.getId s!"_{cs[i]!.getId}_matches"
       elabCommand (← `(private theorem $proof:ident $params* $bs* :
-          RecursiveEncoding.child? $(ref "_arity") $(quote rpos) ($(ref "_tokens") ($value : $T)) =
-            some ($(ref "_tokens") $(args[j]!)) := by
+          $(tmConst `RecursiveEncoding.child?) $(ref "_arity") $(quote rpos)
+              ($(ref "_tokens") ($value : $T)) = some ($(ref "_tokens") $(args[j]!)) := by
         simpa [$(suffix eT.getId "_tokens"):ident] using
-          (RecursiveEncoding.child?_node (arity := $(ref "_arity")) $token $children
+          ($(tmConst `RecursiveEncoding.child?_node) (arity := $(ref "_arity")) $token $children
             (by simp [$(suffix eT.getId "_tokens_forest"):ident]) $(quote rpos) (by simp) [])))
       elabCommand (← `(/-- Extracting a recursive field has a native polynomial-time certificate.
         The machine scans constructor arities and copies the selected child stream. -/
         @[scoped fun_prop] public theorem $(suffix projection.getId "_polyTime"):ident $params* :
-            ComputableInPolyTime $(applied projection) $(applied eT)
-              (encSilentOption $(applied eT)) := by
-          have hc := (RecursiveEncoding.child?_polyTime
+            $(tmConst `ComputableInPolyTime) $(applied projection) $(applied eT)
+              ($(tmConst `encSilentOption) $(applied eT)) := by
+          have hc := ($(tmConst `RecursiveEncoding.child?_polyTime)
             (encToken := $(ref "TokenEncoding"))
             ($(ref "_arity_deg")).computableInPolyTime $(ref "_arity_le") $(quote rpos)).comp
               ($(ref "_tokens_deg")).computableInPolyTime
-          have hd := ComputableInPolyTime.optionElimWithInput
+          have hd := $(tmConst `ComputableInPolyTime.optionElimWithInput)
             (body := fun _ stream => $(ref "_decodeTokens") stream) hc
-            (ComputableInPolyTime.const none)
+            ($(tmConst `ComputableInPolyTime.const) none)
             (($(ref "_decodeTokens_polyTime")).comp
-              (ComputableInPolyTime.snd $(applied eT) $streamEnc))
-          exact (ComputableInPolyTime.ite $(applied (suffix matcher.getId "_polyTime"))
-            hd (ComputableInPolyTime.const none)).of_enc_eq
+              ($(tmConst `ComputableInPolyTime.snd) $(applied eT) $streamEnc))
+          exact ($(tmConst `ComputableInPolyTime.ite) $(applied (suffix matcher.getId "_polyTime"))
+            hd ($(tmConst `ComputableInPolyTime.const) none)).of_enc_eq
               (fun value => by
                 cases value <;> simp [$projection:ident, $matcher:ident, $proof:ident,
                   $(suffix eT.getId "_decodeTokens_tokens"):ident])))
@@ -342,18 +353,20 @@ private def elabRecursivePayloads (spec : RecursiveSpec) : CommandElabM Unit := 
     let fieldEncs := (Array.range fields.size).map fun j =>
       if (recs[i]!)[j]! then applied eT else (spec.encodings[i]!)[j]!
     let out ← liftMacroM <| tupleEnc fieldEncs
-    let mut proof : Term ← `(ComputableInPolyTime.ite
+    let mut proof : Term ← `($(tmConst `ComputableInPolyTime.ite)
       $(applied (suffix matcher.getId "_polyTime"))
-      (ComputableInPolyTime.const (encOut := encSilentOption encUnit) (some ()))
-      (ComputableInPolyTime.const none))
+      ($(tmConst `ComputableInPolyTime.const)
+        (encOut := $(tmConst `encSilentOption) $(tmConst `encUnit)) (some ()))
+      ($(tmConst `ComputableInPolyTime.const) none))
     if !fields.isEmpty then
       proof := applied (suffix fields.back!.getId "_polyTime")
       for f in fields.pop.reverse do
-        proof ← `(ComputableInPolyTime.optionPair
+        proof ← `($(tmConst `ComputableInPolyTime.optionPair)
           $(applied (suffix f.getId "_polyTime")) $proof)
     elabCommand (← `(/-- Complete payload reconstruction is natively polynomial-time. -/
       @[scoped fun_prop] public theorem $(suffix payload.getId "_polyTime"):ident $params* :
-          ComputableInPolyTime $(applied payload) $(applied eT) (encSilentOption $out) :=
+          $(tmConst `ComputableInPolyTime) $(applied payload) $(applied eT)
+            ($(tmConst `encSilentOption) $out) :=
         ($proof).of_enc_eq (fun value : $T => by
           cases value <;> simp [$payload:ident, $matcher:ident, $[$fields:ident],*])))
 
@@ -373,12 +386,15 @@ def elabRecursiveInductive (doc : Option (TSyntax ``Lean.Parser.Command.docComme
     let n := cs.size
     let applied (id : Ident) : Term := Syntax.mkApp id (ps.map (⟨·.raw⟩))
     let ref (s : String) := applied (suffix eT.getId s)
+    let encBits := tmConst `encBits
+    let encUnary := tmConst `encUnary
+    let pdList := tmConst `PartialDecoder.list
     let scalarEncs := (Array.range n).map fun i =>
       (Array.range encss[i]!.size).filterMap fun j =>
         if (recs[i]!)[j]! then none else some (encss[i]!)[j]!
     let payloadEncs ← liftMacroM <| scalarEncs.mapM tupleEnc
     let mut tokenEnc : Term := payloadEncs.back!
-    for p in payloadEncs.pop.reverse do tokenEnc ← `(encSum $p $tokenEnc)
+    for p in payloadEncs.pop.reverse do tokenEnc ← `($(encConst `encSum) $p $tokenEnc)
     let tokenTy ← runTermElabM fun _ => do
       let e ← Term.elabTerm tokenEnc none
       Term.synthesizeSyntheticMVarsNoPostponing
@@ -390,7 +406,7 @@ def elabRecursiveInductive (doc : Option (TSyntax ``Lean.Parser.Command.docComme
     elabCommand (← `(/-- Constructor tags and scalar fields, in declaration order.
       Scalar tuples frame every field except the last. Recursive fields are omitted. -/
       @[nolint unusedArguments] public abbrev $tokEnc:ident $params* := $tokenEnc))
-    let streamEnc : Term ← `(encList $(ref "TokenEncoding"))
+    let streamEnc : Term ← `($(encConst `encList) $(ref "TokenEncoding"))
     let tokens := suffix eT.getId "_tokens"
     let readToken := suffix eT.getId "_readToken"
     let mut alts : Array (TSyntax ``Lean.Parser.Term.matchAlt) := #[]
@@ -467,26 +483,27 @@ def elabRecursiveInductive (doc : Option (TSyntax ``Lean.Parser.Command.docComme
     elabCommand (← `(/-- Read a constructor token and its fixed number of operands. -/
       @[expose, nolint unusedArguments defsWithUnderscore]
       public def $readToken:ident $params* :=
-        RecursiveEncoding.readNode $(ref "_arity") $(ref "_make")))
+        $(tmConst `RecursiveEncoding.readNode) $(ref "_arity") $(ref "_make")))
     let mut arityProofs : Array (TSyntax ``Lean.Parser.Term.matchAlt) := #[]
     let mut boundProofs : Array (TSyntax ``Lean.Parser.Term.matchAlt) := #[]
     let mut lawProofs : Array (TSyntax ``Lean.Parser.Term.matchAlt) := #[]
-    let mut raw : Term ← `(ComputableInDegree.of_eq
+    let mut raw : Term ← `($(tmConst `ComputableInDegree.of_eq)
       (f := fun token : $tokenTy => $(ref "TokenEncoding") token)
-      (encIn := $(ref "TokenEncoding")) (encMid := encBits) (fun _ => rfl))
+      (encIn := $(ref "TokenEncoding")) (encMid := $encBits) (fun _ => rfl))
     let mut bits : Array Term := #[]
     for _ in [0:n - 1] do
-      bits := bits.push (← `((ComputableInDegree.headD
-        (enc₁ := encBool) (enc := encBits) false).comp $raw))
-      raw ← `((ComputableInDegree.tail (enc₁ := encBool) (enc := encBits)).comp $raw)
+      bits := bits.push (← `(($(tmConst `ComputableInDegree.headD)
+        (enc₁ := $(encConst `encBool)) (enc := $encBits) false).comp $raw))
+      raw ← `(($(tmConst `ComputableInDegree.tail)
+        (enc₁ := $(encConst `encBool)) (enc := $encBits)).comp $raw)
     let counts := recs.map fun fields => fields.foldl (fun k b => k + if b then 1 else 0) 0
     let maxArity := counts.foldl max 0
-    let mut arityCert : Term ← `(ComputableInDegree.const
-      (encIn := $(ref "TokenEncoding")) (encMid := encUnary) $(quote counts.back!))
+    let mut arityCert : Term ← `($(tmConst `ComputableInDegree.const)
+      (encIn := $(ref "TokenEncoding")) (encMid := $encUnary) $(quote counts.back!))
     for i in (List.range (n - 1)).reverse do
       arityCert ← `((($(bits[i]!)).ite (($arityCert).restrict _)
-        ((ComputableInDegree.const (encMid := encUnary) $(quote counts[i]!)).restrict _)).mono
-          (d' := 1) (e' := 0))
+        (($(tmConst `ComputableInDegree.const) (encMid := $encUnary)
+          $(quote counts[i]!)).restrict _)).mono (d' := 1) (e' := 0))
     for pat in tokenPatterns, k in counts do
       arityProofs := arityProofs.push (← `(Lean.Parser.Term.matchAltExpr| | $pat => by rfl))
       boundProofs := boundProofs.push
@@ -497,7 +514,7 @@ def elabRecursiveInductive (doc : Option (TSyntax ``Lean.Parser.Command.docComme
           List.ofFn_zero, List.flatMap_cons, List.flatMap_nil, List.append_nil] <;> rfl))
     elabCommand (← `(/-- Reading recursive arities uses only finitely many constructor tag bits. -/
       @[scoped fun_prop] public theorem $(suffix eT.getId "_arity_deg"):ident $params* :
-          ComputableInDegree $(ref "_arity") $(ref "TokenEncoding") encUnary 1 0 :=
+          $(tmConst `ComputableInDegree) $(ref "_arity") $(ref "TokenEncoding") $encUnary 1 0 :=
         ($arityCert).of_enc_eq (fun token => match token with $arityProofs:matchAlt*)))
     elabCommand (← `(/-- Constructor arities are bounded independently of scalar fields. -/
       public theorem $(suffix eT.getId "_arity_le"):ident $params* (token : $tokenTy) :
@@ -513,36 +530,36 @@ def elabRecursiveInductive (doc : Option (TSyntax ``Lean.Parser.Command.docComme
       public theorem $(suffix eT.getId "_parseFuel_tokens"):ident $params*
           (value : $T) (rest : List $tokenTy) (fuel : ℕ)
           (hf : ($(ref "_tokens") value).length ≤ fuel) :
-          Cslib.PrefixParser.parseFuel $(ref "_readToken") fuel
+          $(parserConst `parseFuel) $(ref "_readToken") fuel
             ($(ref "_tokens") value ++ rest) = some (value, rest) := by
         induction value generalizing rest fuel <;> cases fuel <;>
           simp_all only [$tokens:ident, List.length_cons, List.length_append,
             List.length_nil, Nat.add_zero, Nat.not_succ_le_zero, List.cons_append,
-            List.append_nil, List.append_assoc, Cslib.PrefixParser.parseFuel, $readToken:ident,
-            RecursiveEncoding.readNode,
+            List.append_nil, List.append_assoc, $(parserConst `parseFuel):ident, $readToken:ident,
+            $(tmConst `RecursiveEncoding.readNode):ident,
             $arity:ident, $makeNode:ident,
-            Cslib.PrefixParser.parseOperands, Option.bind_eq_bind, Option.bind_some,
+            $(parserConst `parseOperands):ident, Option.bind_eq_bind, Option.bind_some,
             Option.pure_def, Fin.cases_zero, Fin.cases_succ]
         all_goals simp (disch := omega) [*, $tokens:ident, List.append_assoc,
-          Cslib.PrefixParser.parseOperands, Option.bind_eq_bind, Option.pure_def,
+          $(parserConst `parseOperands):ident, Option.bind_eq_bind, Option.pure_def,
           Fin.cases, Fin.induction, Fin.induction.go] <;> omega))
     let roundtrip := ref "_parseFuel_tokens"
     elabCommand (← `($[$doc:docComment]? @[expose] public def $eT:ident $params* : $T ↪ List Bool :=
       (⟨$(ref "_tokens"), fun x y h => by
-        have hp := Cslib.PrefixParser.append_injective $roundtrip
+        have hp := $(parserConst `append_injective) $roundtrip
           (rest := []) (rest' := []) (by simpa only [List.append_nil] using h)
         exact hp.1⟩ : $T ↪ List $tokenTy).trans $streamEnc))
     elabCommand (← `(public theorem $(suffix eT.getId "_apply"):ident $params*
         (value : $T) : $(applied eT) value = $streamEnc ($(ref "_tokens") value) := rfl))
     elabCommand (← `(@[scoped fun_prop] public theorem $(suffix eT.getId "_tokens_deg"):ident
-        $params* : ComputableInDegree $(ref "_tokens") $(applied eT) $streamEnc 1 1 :=
-      ComputableInDegree.of_eq fun _ => rfl))
+        $params* : $(tmConst `ComputableInDegree) $(ref "_tokens") $(applied eT) $streamEnc 1 1 :=
+      $(tmConst `ComputableInDegree.of_eq) fun _ => rfl))
     elabCommand (← `(/-- Exact size: every token is framed once, independently of depth. -/
       public theorem $(suffix eT.getId "_length"):ident $params* (value : $T) :
           ($(applied eT) value).length =
             (($(ref "_tokens") value).map fun token =>
               2 * ($(ref "TokenEncoding") token).length + 1).sum :=
-        length_encList _ _))
+        $(tmConst `length_encList) _ _))
     elabCommand (← `(/-- Number of stream tokens equals the number of constructors. -/
       @[simp] public theorem $(suffix eT.getId "_tokens_length"):ident $params* (value : $T) :
           ($(ref "_tokens") value).length = $(ref "_nodes") value := by
@@ -559,37 +576,39 @@ def elabRecursiveInductive (doc : Option (TSyntax ``Lean.Parser.Command.docComme
         induction value <;>
           simp_all [$(suffix eT.getId "_apply"):ident, $tokens:ident,
             $(suffix eT.getId "_nodes"):ident, $(suffix eT.getId "_leafSize"):ident,
-            $tokEnc:ident, length_encList, List.map_append, List.sum_append,
+            $tokEnc:ident, $(tmConst `length_encList):ident, List.map_append, List.sum_append,
             Nat.mul_add, Nat.add_mul] <;> omega))
     elabCommand (← `(/-- Parse exactly one tree from typed tokens; reject trailing tokens. -/
       @[expose, nolint defsWithUnderscore]
       public def $(suffix eT.getId "_decodeTokens"):ident $params* :=
-        Cslib.PrefixParser.decode $(ref "_readToken")))
+        $(parserConst `decode) $(ref "_readToken")))
     elabCommand (← `(@[simp] public theorem $(suffix eT.getId "_decodeTokens_tokens"):ident
         $params* (value : $T) : $(ref "_decodeTokens") ($(ref "_tokens") value) = some value :=
-      Cslib.PrefixParser.decode_tokens $roundtrip value))
+      $(parserConst `decode_tokens) $roundtrip value))
     elabCommand (← `(/-- Native decoding of typed token streams; no scalar decoder is assumed. -/
       @[scoped fun_prop] public theorem $(suffix eT.getId "_decodeTokens_polyTime"):ident
-          $params* : ComputableInPolyTime $(ref "_decodeTokens") $streamEnc
-            (encSilentOption $(applied eT)) :=
-        RecursiveEncoding.decode_readNode_polyTime $(ref "_arity") $(ref "_make")
+          $params* : $(tmConst `ComputableInPolyTime) $(ref "_decodeTokens") $streamEnc
+            ($(tmConst `encSilentOption) $(applied eT)) :=
+        $(tmConst `RecursiveEncoding.decode_readNode_polyTime) $(ref "_arity") $(ref "_make")
           $(ref "_tokens") $(ref "_tokens_make") $(ref "_apply")
           ($(ref "_arity_deg")).computableInPolyTime $(ref "_arity_le")))
     elabCommand (← `(/-- Serialized values are exactly complete one-root constructor streams. -/
       public theorem $(suffix eT.getId "_tokens_forest"):ident $params* (value : $T) :
-          RecursiveEncoding.Forest $(ref "_arity") 1 ($(ref "_tokens") value) := by
+          $(tmConst `RecursiveEncoding.Forest) $(ref "_arity") 1 ($(ref "_tokens") value) := by
         have h := $(ref "_parseFuel_tokens") value []
           ($(ref "_tokens") value).length le_rfl
         simp only [List.append_nil] at h
-        exact (RecursiveEncoding.parseFuel_readNode_sound $(ref "_arity") $(ref "_make")
+        exact ($(tmConst `RecursiveEncoding.parseFuel_readNode_sound) $(ref "_arity") $(ref "_make")
           $(ref "_tokens") $(ref "_tokens_make") _ _ _ _ h).2))
     elabCommand (← `(/-- Reencoding a decoded value recovers every input token; all other
       complete-word parses fail. -/
       public theorem $(suffix eT.getId "_decodeTokens_map"):ident $params*
           (stream : List $tokenTy) :
           ($(ref "_decodeTokens") stream).map $(ref "_tokens") =
-            if RecursiveEncoding.isTree $(ref "_arity") stream then some stream else none :=
-        RecursiveEncoding.decode_readNode_tokens $(ref "_arity") $(ref "_make")
+            if $(tmConst `RecursiveEncoding.isTree) $(ref "_arity") stream then
+              some stream
+            else none :=
+        $(tmConst `RecursiveEncoding.decode_readNode_tokens) $(ref "_arity") $(ref "_make")
           $(ref "_tokens") $(ref "_tokens_make") stream))
     let mut db : TSyntaxArray ``Lean.Parser.Term.bracketedBinder := #[]
     let mut payloadDecoders : Array Term := #[]
@@ -598,33 +617,35 @@ def elabRecursiveInductive (doc : Option (TSyntax ``Lean.Parser.Command.docComme
       for j in [0:recs[i]!.size] do
         unless (recs[i]!)[j]! do
           let d := binder (Name.mkSimple s!"decode{i}_{j}")
-          db := db.push (← `(bracketedBinder| ($d : PartialDecoder $((encss[i]!)[j]!))))
+          db := db.push (← `(bracketedBinder|
+            ($d : $(tmConst `PartialDecoder) $((encss[i]!)[j]!))))
           ds := ds.push (⟨d.raw⟩)
-      let mut payloadD : Term ← `(PartialDecoder.unit)
+      let mut payloadD : Term ← `($(tmConst `PartialDecoder.unit))
       if !ds.isEmpty then
         payloadD := ds.back!
-        for d in ds.pop.reverse do payloadD ← `(PartialDecoder.pair $d $payloadD)
+        for d in ds.pop.reverse do payloadD ← `($(tmConst `PartialDecoder.pair) $d $payloadD)
       payloadDecoders := payloadDecoders.push payloadD
     let mut tokenD := payloadDecoders.back!
-    for d in payloadDecoders.pop.reverse do tokenD ← `(PartialDecoder.sum $d $tokenD)
+    for d in payloadDecoders.pop.reverse do
+      tokenD ← `($(tmConst `PartialDecoder.sum) $d $tokenD)
     elabCommand (← `(/-- Strict bit-word decoder, conditional on explicitly supplied native
       partial decoders for every scalar field. Empty scalar types are supported. -/
       @[expose, nolint defsWithUnderscore]
       public def $(suffix eT.getId "_decoder"):ident $params* $db* :
-          PartialDecoder $(applied eT) :=
-        PartialDecoder.checked
-          (fun word => ((PartialDecoder.list $tokenD).decode word).bind $(ref "_decodeTokens"))
+          $(tmConst `PartialDecoder) $(applied eT) :=
+        $(tmConst `PartialDecoder.checked)
+          (fun word => (($pdList $tokenD).decode word).bind $(ref "_decodeTokens"))
           (fun value => by
-            rw [$(suffix eT.getId "_apply"):ident, PartialDecoder.decode_enc, Option.bind_some,
-              $(suffix eT.getId "_decodeTokens_tokens"):ident])
+            rw [$(suffix eT.getId "_apply"):ident, $(tmConst `PartialDecoder.decode_enc):ident,
+              Option.bind_some, $(suffix eT.getId "_decodeTokens_tokens"):ident])
           (by
-            have h := ComputableInPolyTime.optionElimWithInput
+            have h := $(tmConst `ComputableInPolyTime.optionElimWithInput)
               (body := fun _ stream => $(ref "_decodeTokens") stream)
-              (PartialDecoder.list $tokenD).computable (ComputableInPolyTime.const none)
+              ($pdList $tokenD).computable ($(tmConst `ComputableInPolyTime.const) none)
               (($(ref "_decodeTokens_polyTime")).comp
-                (ComputableInPolyTime.snd encBits $streamEnc))
+                ($(tmConst `ComputableInPolyTime.snd) $encBits $streamEnc))
             exact h.of_enc_eq (fun word => by
-              cases (PartialDecoder.list $tokenD).decode word <;> rfl))))
+              cases ($pdList $tokenD).decode word <;> rfl))))
     let spec : RecursiveSpec := {
       eT, ps, params, type := T, constructors := cs, encodings := encss, checked, payloadEncs }
     elabRecursiveConstructors spec

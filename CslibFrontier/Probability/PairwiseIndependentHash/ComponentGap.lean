@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.PiProduct
 public import CslibFrontier.Probability.PairwiseIndependentHash.SliceGap
 import CslibFrontier.Foundations.Combinatorics.Expander.PairShearTranslation
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # The spectral gap of the product walk over channels and free bits
@@ -177,9 +178,7 @@ theorem expect_sq_le_componentMove (hH : 3 ≤ H)
     (f : (∀ j, Frame (P j) H 1 × (Fin H → ZMod (L j))) × (Fin H → ZMod M) → ℝ)
     (hf : 𝔼 p, f p = 0) :
     𝔼 p, f p ^ 2 ≤ 38912 * H ^ 2 * ∑ k, 𝔼 p, (f (componentMove H M P L k p) - f p) ^ 2 := by
-  have hH0 : (0 : ℝ) < 38912 * H ^ 2 := by
-    have : (0 : ℝ) < H := by exact_mod_cast (by omega : 0 < H)
-    positivity
+  have hH0 : (0 : ℝ) < 38912 * H ^ 2 := by cast_nlinarith only [hH]
   -- Each component satisfies the Poincaré inequality with constant `1 / (38912 H²)`.
   have hc {V K : Type} [Fintype V] [Fintype K] (σ : K → Equiv.Perm V)
       (h : ∀ g : V → ℝ, 𝔼 v, g v = 0 →
@@ -192,8 +191,7 @@ theorem expect_sq_le_componentMove (hH : 3 ≤ H)
       𝔼 w, g w ^ 2 ≤ 38912 * H ^ 2 * ∑ k, 𝔼 w, (g (torusMove H M k w) - g w) ^ 2 := by
     refine (expect_sq_le_torusMove (by omega) g hg).trans <| mul_le_mul_of_nonneg_right ?_
       (sum_nonneg fun _ _ ↦ expect_nonneg fun _ _ ↦ sq_nonneg _)
-    have : (1 : ℝ) ≤ H := by exact_mod_cast (by omega : 1 ≤ H)
-    nlinarith
+    cast_nlinarith [hH]
   have h := mul_expect_sq_le_boxProdPerms
     (σ := piPerms fun j ↦ affineMove (P j) H (L j) 1) (τ := torusMove H M)
     (fun g hg ↦ mul_expect_sq_le_piPerms _
@@ -210,9 +208,8 @@ theorem secondEigenvalue_ofPerms_componentMove_le (hH : 3 ≤ H) :
   rcases subsingleton_or_nontrivial
       ((∀ j, Frame (P j) H 1 × (Fin H → ZMod (L j))) × (Fin H → ZMod M)) with hV | hV
   · rw [secondEigenvalue_eq_zero_of_subsingleton, sub_nonneg, div_le_one (by positivity)]
-    have : (1 : ℝ) ≤ H ^ 4 := one_le_pow₀ (by exact_mod_cast (by omega : 1 ≤ H))
-    have : (0 : ℝ) ≤ J := Nat.cast_nonneg _
-    nlinarith
+    have : (1 : ℝ) ≤ H ^ 4 := one_le_pow₀ (by cast_linarith only [hH])
+    cast_nlinarith
   have : Nonempty ((Σ _ : Fin J, {p : Fin H × Fin H // p.1 ≠ p.2} ⊕ Fin H) ⊕
       ({p : Fin H × Fin H // p.1 ≠ p.2} ⊕ Fin H)) := ⟨.inr (.inr ⟨0, by omega⟩)⟩
   have h := secondEigenvalue_ofPerms_le (componentMove H M P L) (c := 1 / (38912 * H ^ 2))

@@ -13,6 +13,7 @@ import CslibFrontier.Foundations.Data.Code.HammingBound
 import CslibFrontier.MachineLearning.PACLearning.Packing
 import CslibFrontier.Probability.BitString.Chaining
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Rademacher complexity of VC classes by chaining
@@ -113,8 +114,7 @@ theorem expect_ciSup_sum_mul_signVal_le_of_hammingDist {ι κ : Type*} [Fintype 
   set V : Finset (Fin n → Bool) := (Set.toFinite (Set.range ℓ)).toFinset with hV
   have hmemV (j : ι) : ℓ j ∈ V := (Set.Finite.mem_toFinset _).2 ⟨j, rfl⟩
   have hVex (v : Fin n → Bool) (hv : v ∈ V) : ∃ j, ℓ j = v := (Set.Finite.mem_toFinset _).1 hv
-  set rep : (Fin n → Bool) → κ → ℝ := fun v => if h : ∃ j, ℓ j = v then a h.choose else 0
-    with hrep
+  set rep : (Fin n → Bool) → κ → ℝ := Function.extend ℓ a 0 with hrep
   -- Hamming nets of the realized labelings at scales `n / 4 ^ (k + 1)`.
   choose N hNV hNsep hNcov using fun k : ℕ =>
     Cslib.Code.exists_subset_pairwise_lt_hammingDist_forall_exists_le V (n / 4 ^ (k + 1))
@@ -126,7 +126,7 @@ theorem expect_ciSup_sum_mul_signVal_le_of_hammingDist {ι κ : Type*} [Fintype 
     obtain ⟨v, hv, hd⟩ := hNcov k (ℓ j) (hmemV j)
     have hex : ∃ j', ℓ j' = v := hVex v (hNV k hv)
     refine ⟨rep v, by simp only [hT, hk.ne', ↓reduceIte]; exact mem_image_of_mem _ hv, ?_⟩
-    simp only [hrep, hex, ↓reduceDIte]
+    simp only [hrep, Function.extend_def, hex, ↓reduceDIte]
     refine (hdist j hex.choose).trans ?_
     rw [hex.choose_spec, hammingDist_comm]
     have h4 : (4 * hammingDist v (ℓ j) * 4 ^ k : ℝ) ≤ n := by
@@ -185,8 +185,7 @@ theorem expect_ciSup_sum_mul_signVal_le_of_hammingDist {ι κ : Type*} [Fintype 
     rw [Real.log_mul (by exact_mod_cast h1.ne') (by exact_mod_cast h2.ne')]
     have := hlogT (k + 1)
     have := hlogT k
-    push_cast at *
-    nlinarith
+    cast_nlinarith
   -- Dudley's chaining bound, for every truncation level `K`.
   have hK (K : ℕ) : 𝔼 σ : κ → Bool, ⨆ j, ∑ i, a j i * signVal (σ i) ≤
       32 * r * √d + r * √(Fintype.card κ) * (1 / 2) ^ K := by
@@ -197,7 +196,7 @@ theorem expect_ciSup_sum_mul_signVal_le_of_hammingDist {ι κ : Type*} [Fintype 
       have hs : √(2 * Real.log ((T (k + 1)).card * (T k).card)) ≤ √d * (k + 7) :=
         calc √(2 * Real.log ((T (k + 1)).card * (T k).card))
             ≤ √(d * (k + 7) ^ 2) := Real.sqrt_le_sqrt (by
-              nlinarith [hlog2 k, sq_nonneg ((k : ℝ) - 1), (Nat.cast_nonneg d : (0 : ℝ) ≤ d)])
+              cast_nlinarith [hlog2 k, sq_nonneg ((k : ℝ) - 1)])
           _ = √d * (k + 7) := by
               rw [Real.sqrt_mul (Nat.cast_nonneg _), Real.sqrt_sq (by positivity)]
       calc 2 * r / 2 ^ k * √(2 * Real.log ((T (k + 1)).card * (T k).card))

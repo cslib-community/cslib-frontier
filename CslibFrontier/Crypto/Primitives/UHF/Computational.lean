@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
@@ -41,6 +42,8 @@ and preserves the success probability.
 
 * `Cslib.Crypto.UHF.succProbability_multiQueryGame_le_collisionPairReduction`: the concrete
   `Q ^ 2 / 2` bound for the certified sampler, averaged over setup.
+* `Cslib.Crypto.UHF.succProbability_multiQueryGame_le_of_isUniversalHash`: the statistical
+  `Q.choose 2 * ε` multi-query bound for a setup-indexed pairwise `ε`-universal hash.
 * `Cslib.Crypto.UHF.IsComputationalUHF.isMultiQueryUHF`: the asymptotic implication for a
   strict PPT setup.
 * `Cslib.Crypto.UHF.IsMultiQueryUHF.isComputationalUHF`: the converse via a two-message batch.
@@ -69,6 +72,18 @@ private theorem valid_collision_iff_hashOn_eq {T : Type} (valid : M → Bool) (f
     m ≠ m' ∧ valid m = true ∧ valid m' = true ∧ f m = f m' ↔
       m ≠ m' ∧ hashOn valid f m = hashOn valid f m' := by
   cases hm : valid m <;> cases hm' : valid m' <;> simp [hashOn, hm, hm']
+
+private theorem isUniversalHash_hashOn {K₀ T : Type} (μ : PMF K₀) (valid : M → Bool)
+    (h : K₀ → M → T) {ε : ℝ≥0∞}
+    (hh : ∀ m₁ m₂, m₁ ≠ m₂ → valid m₁ = true → valid m₂ = true →
+      μ.toOuterMeasure {k | h k m₁ = h k m₂} ≤ ε) :
+    IsUniversalHash μ (fun k => hashOn valid (h k)) ε := by
+  intro m₁ m₂ hne
+  cases hv₁ : valid m₁ <;> cases hv₂ : valid m₂
+  · simp [hashOn, hv₁, hv₂, hne]
+  · simp [hashOn, hv₁, hv₂]
+  · simp [hashOn, hv₁, hv₂]
+  · simpa [hashOn, hv₁, hv₂] using hh m₁ m₂ hne hv₁ hv₂
 
 /-- Run a collision guesser and submit its two messages in order, including repeated guesses. -/
 def collisionPairToBatch (guess : ProbComp (CollisionGuess M)) : ProbComp (List M) :=
@@ -115,6 +130,27 @@ Repeated messages and invalid entries do not contribute a collision. -/
     let k ← ProbComp.uniform (K d)
     return decide (∃ m ∈ ms, ∃ m' ∈ ms,
       m ≠ m' ∧ valid n d m = true ∧ valid n d m' = true ∧ H n d k m = H n d k m')
+
+/-- The batch collision game depends on the validity test and equality of hash outputs
+for valid messages at the supported setups. The hash outputs may have different types. -/
+theorem multiQueryGame_congr {Y' : D → Type} [∀ d, DecidableEq (Y' d)]
+    {setup : ℕ → ProbComp D} {valid valid' : ℕ → D → M → Bool}
+    {H : ℕ → (d : D) → K d → M → Y d} {H' : ℕ → (d : D) → K d → M → Y' d}
+    {A : ℕ × D → ProbComp (List M)} {n : ℕ}
+    (hvalid : ∀ d ∈ (ProbComp.eval (setup n)).support, valid n d = valid' n d)
+    (hcollision : ∀ d ∈ (ProbComp.eval (setup n)).support, ∀ k m m',
+      valid n d m = true → valid n d m' = true →
+        (H n d k m = H n d k m' ↔ H' n d k m = H' n d k m')) :
+    multiQueryGame setup valid H A n = multiQueryGame setup valid' H' A n := by
+  simp only [multiQueryGame, Game.withSetup, ProbComp.eval_bind, ProbComp.eval_pure]
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun d hd => ?_
+  rw [← hvalid d hd]
+  have hWin (k : K d) (m m' : M) :
+      (m ≠ m' ∧ valid n d m = true ∧ valid n d m' = true ∧ H n d k m = H n d k m') ↔
+      (m ≠ m' ∧ valid n d m = true ∧ valid n d m' = true ∧ H' n d k m = H' n d k m') :=
+    and_congr_right fun _ => and_congr_right fun hm => and_congr_right fun hm' =>
+      hcollision d hd k m m' hm hm'
+  simp only [hWin]
 
 /-- Computational UHF security ([BonehShoup2023], Definition 7.2, printed p. 254) against
 uniform strict PPT adversaries. The unary parameter is framed before the public setup encoding.
@@ -193,6 +229,29 @@ theorem succProbability_multiQueryGame_le_collisionPairReduction
   simpa only [multiQueryExperiment, collisionExperiment, ← valid_collision_iff_hashOn_eq] using
     eval_multiQueryExperiment_le_collisionPairReduction
       (fun k => hashOn (valid n d) (H n d k)) fallback (A (n, d)) (hA d hd)
+
+/-- For a setup-indexed family whose restriction to valid messages is pairwise `ε`-universal under
+a uniform key at each supported setup, any adversary outputting at most `Q` messages wins
+`multiQueryGame` with probability at most `Q.choose 2 * ε` (via the union bound in
+`eval_multiQueryExperiment_le`, #5790). -/
+theorem succProbability_multiQueryGame_le_of_isUniversalHash
+    (setup : ℕ → ProbComp D) (valid : ℕ → D → M → Bool)
+    (H : ℕ → (d : D) → K d → M → Y d) (A : ℕ × D → ProbComp (List M)) (n : ℕ)
+    {Q : ℕ} {ε : ℝ≥0}
+    (hH : ∀ d ∈ (ProbComp.eval (setup n)).support,
+      ∀ m₁ m₂, m₁ ≠ m₂ → valid n d m₁ = true → valid n d m₂ = true →
+        (PMF.uniformOfFintype (K d)).toOuterMeasure {k | H n d k m₁ = H n d k m₂} ≤
+          (ε : ℝ≥0∞))
+    (hA : ∀ d ∈ (ProbComp.eval (setup n)).support,
+      ∀ ms ∈ (ProbComp.eval (A (n, d))).support, ms.length ≤ Q) :
+    Game.succProbability (multiQueryGame setup valid H A n) ≤ (Q.choose 2 : ℝ≥0) * ε := by
+  refine Game.succProbability_withSetup_le (ProbComp.eval (setup n)) _ fun d hd => ?_
+  apply ENNReal.coe_le_coe.mp
+  rw [ENNReal.coe_mul, Game.coe_succProbability_ennreal, ENNReal.coe_natCast]
+  simpa only [ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
+    multiQueryExperiment, ← valid_collision_iff_hashOn_eq] using
+    eval_multiQueryExperiment_le (isUniversalHash_hashOn _ (valid n d) (H n d) (hH d hd))
+      (hA d hd)
 
 /-- Computational UHF security implies multi-query UHF security (Boneh–Shoup Lemma 7.1,
 [BonehShoup2023], v0.6, printed pp. 254–255). The public setup is strict PPT and varies with the

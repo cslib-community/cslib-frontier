@@ -20,6 +20,7 @@ import CslibFrontier.Crypto.Computational.Encryption.CTRMode
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
@@ -83,6 +84,8 @@ keeping at most `n` bits of the reply.
 * `Cslib.Crypto.isOraclePPTOn_ctrKeystreamQueries`,
   `Cslib.Crypto.isOraclePPT_ctrToPrfDistinguisher`: the keystream queries and reduction are strict
   oracle PPT.
+* `Cslib.Crypto.isQueryBounded_ctrKeystreamQueries`: `blocks` keystream blocks cost `blocks`
+  function-oracle queries.
 * `Cslib.Crypto.eval_prfRealGame_ctrToPrfDistinguisher`: the real PRF game of the reduction is
   the CPA game.
 * `Cslib.Crypto.advantage_ctrWordCPAGame_le`: the concrete CPA bound.
@@ -237,6 +240,17 @@ def ctrKeystreamStep (n : ℕ) (iv : List Bool) (state : ℕ × List Bool) :
 def ctrKeystreamQueries (n : ℕ) (iv : List Bool) (blocks : ℕ) : WordOracleComp Unit (List Bool) :=
   Prod.snd <$> OracleComp.iterate blocks (ctrKeystreamStep n iv) (0, [])
 
+/-- Computing `blocks` keystream blocks issues at most `blocks` function-oracle queries. -/
+theorem isQueryBounded_ctrKeystreamQueries (n : ℕ) (iv : List Bool) (blocks : ℕ) :
+    (ctrKeystreamQueries n iv blocks).IsQueryBounded blocks := by
+  have hstep : ∀ st : ℕ × List Bool, (ctrKeystreamStep n iv st).IsQueryBounded 1 := fun st => by
+    dsimp only [ctrKeystreamStep]
+    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr ((OracleComp.isCostBounded_map_iff _ _ _).mpr
+      (ProbOracleComp.IsQueryBounded.query _))
+  have h := OracleComp.IsCostBounded.iterate hstep blocks (0, [])
+  rw [mul_one] at h
+  exact (OracleComp.isCostBounded_map_iff _ _ _).mpr h
+
 /-- The PRF distinguisher built from a left-or-right CPA adversary against counter mode
 ([BonehShoup2023], proof of Theorem 5.3): the shared stream reduction
 `ivStreamToPrfDistinguisher` with the counter keystream queries `ctrKeystreamQueries`. -/
@@ -352,6 +366,24 @@ private theorem run_ctrKeystreamQueries_randomFunction {n : ℕ} (f : BitString 
   rw [run_ctrKeystreamQueries_of_length fun x hx => by simp [randomFunctionOracle, hx]]
   simp [ctrMaskBlocks, ctrWordCounter_ofFn, randomFunctionOracle, List.flatMap_map]
 
+/-- Against the random-function oracle of any table `f`, `ctrToPrfDistinguisher adversary bit` has
+the law of `ctrReduction ctrModCounter ℓ bit (blockModeWordAdversary adversary n)` run against `f`,
+when requests have at most `ℓ` bits. This single identity covers both `prfIdealGame` (uniform `f`)
+and `prfRealGame` for any length-preserving family via `randomFunctionOracle_keyed`. -/
+private theorem eval_run_ctrToPrfDistinguisher (adversary : OracleDistinguisher) (bit : Bool)
+    {n ℓ : ℕ} (hℓ : (adversary n []).QueriesSatisfy fun request => request.2.length ≤ ℓ)
+    (f : BitString n → BitString n) :
+    ProbComp.eval (((ctrToPrfDistinguisher adversary bit) n []).run
+        fun request => pure (randomFunctionOracle n f request.2)) =
+      ProbComp.eval
+        ((ctrReduction ctrModCounter ℓ bit (blockModeWordAdversary adversary n)).run
+          fun x => pure (f x)) :=
+  eval_run_ivStreamToPrfDistinguisher
+    (keystreamBlocks := fun iv blocks => ctrMaskBlocks f ctrModCounter iv blocks)
+    (fun iv blocks => length_ctrMaskBlocks f ctrModCounter iv blocks)
+    (fun iv blocks => run_ctrMaskQueriesFrom_zero f ctrModCounter iv blocks)
+    (run_ctrKeystreamQueries_randomFunction f) adversary bit hℓ
+
 /-- Against a uniform random function, the reduction for an adversary whose requests have at most
 `ℓ` bits is the typed CTR reduction for the block-mode adversary. -/
 private theorem eval_prfIdealGame_ctrToPrfDistinguisher (adversary : OracleDistinguisher)
@@ -359,12 +391,9 @@ private theorem eval_prfIdealGame_ctrToPrfDistinguisher (adversary : OracleDisti
     (hℓ : (adversary n []).QueriesSatisfy fun request => request.2.length ≤ ℓ) :
     ProbComp.eval (prfIdealGame id id (ctrToPrfDistinguisher adversary bit) n) =
       ProbComp.eval (PRF.idealExperiment
-        (ctrReduction ctrModCounter ℓ bit (blockModeWordAdversary adversary n))) :=
-  eval_prfIdealGame_ivStreamToPrfDistinguisher
-    (keystreamBlocks := fun f iv blocks => ctrMaskBlocks f ctrModCounter iv blocks)
-    (fun f iv blocks => length_ctrMaskBlocks f ctrModCounter iv blocks)
-    (fun f iv blocks => run_ctrMaskQueriesFrom_zero f ctrModCounter iv blocks)
-    run_ctrKeystreamQueries_randomFunction adversary bit hℓ
+        (ctrReduction ctrModCounter ℓ bit (blockModeWordAdversary adversary n))) := by
+  simp only [prfIdealGame, id_eq, PRF.idealExperiment, ProbComp.eval_bind]
+  exact congrArg _ (funext fun f => eval_run_ctrToPrfDistinguisher adversary bit hℓ f)
 
 /-- **Concrete CPA bound for counter mode**, after [BonehShoup2023], Theorem 5.3, (5.14). At
 parameter `n`, an adversary making at most `Q` requests of at most `L ≤ 2 ^ n` bits has CPA

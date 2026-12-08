@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.SIS.MLKEM.KPKE
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -184,9 +184,9 @@ theorem randomGame_mlweReduction [NeZero P.q] (A : CpaAdversary P σ) (b : Bool)
     ← PMF.uniformOfFintype_map_equiv (extendPublicKeyEquiv P.k P.n P.q), PMF.bind_map]
   simp only [uniformCiphertextGame, mlweReduction, pmf_norm, ProbComp.eval_uniform,
     extendPublicKeyEquiv, Equiv.coe_fn_mk, unextendPublicKeyMatrix_extendPublicKeyMatrix]
-  refine congrArg _ (funext fun pk => ?_)
+  peel_binds pk
   pmf_hoist (ProbComp.eval (A.choose pk))
-  refine congrArg _ (funext fun ps => ?_)
+  peel_binds ps
   rw [← PMF.uniformOfFintype_map_equiv ((extendCiphertextEquiv P.k P.n P.q).symm.trans
     (Equiv.addRight ((0, messagePoly P (ps.1.select b)) : ModuleLWECiphertext P.k P.n P.q))),
     PMF.bind_map]
@@ -206,9 +206,9 @@ theorem advantage_cpaExperiment_uniformCiphertextGame_le [NeZero P.q] (A : CpaAd
         ModuleLWE.advantage (ProbComp.eval (sampleVecCBD P.k P.n P.q P.η₁))
           (ProbComp.eval (sampleVecCBD (P.k + 1) P.n P.q P.η₂)) (mlweReduction P A b) := by
   rw [eval_cpaExperiment_eq_realGame, ← randomGame_mlweReduction P A b]
-  refine le_trans (Game.advantage_triangle _
-    (ModuleLWE.randomGame (mlweKeyReduction P A b)) _) ?_
-  rw [ModuleLWE.advantage, ModuleLWE.advantage, ← randomGame_mlweKeyReduction]
+  simp only [ModuleLWE.advantage]
+  game_trans [ModuleLWE.randomGame (mlweKeyReduction P A b)] using
+    [le_rfl, by rw [randomGame_mlweKeyReduction]]
 
 /-- **Concrete two-stage IND-CPA bound for K-PKE**: for every two-stage adversary `A`, the IND-CPA
 advantage of `toExplicitCoinPKE P` (`ExplicitCoinPKE.cpaAdvantage`, messages chosen by `A` after
@@ -233,10 +233,9 @@ theorem cpaAdvantage_le [NeZero P.q] (A : CpaAdversary P σ) :
           (ProbComp.eval (sampleVecCBD P.k P.n P.q P.η₁)) (mlweKeyReduction P A true) +
         ModuleLWE.advantage (ProbComp.eval (sampleVecCBD P.k P.n P.q P.η₁))
           (ProbComp.eval (sampleVecCBD (P.k + 1) P.n P.q P.η₂)) (mlweReduction P A true)) := by
-  refine le_trans (Game.advantage_triangle _
-    (ProbComp.eval (uniformCiphertextGame P A)) _) ?_
-  rw [Game.advantage_comm (ProbComp.eval (uniformCiphertextGame P A))]
-  exact add_le_add (advantage_cpaExperiment_uniformCiphertextGame_le P A false)
-    (advantage_cpaExperiment_uniformCiphertextGame_le P A true)
+  unfold ExplicitCoinPKE.cpaAdvantage
+  game_trans [ProbComp.eval (uniformCiphertextGame P A)] using
+    [advantage_cpaExperiment_uniformCiphertextGame_le P A false,
+      advantage_cpaExperiment_uniformCiphertextGame_le P A true]
 
 end Cslib.Crypto.MLKEM

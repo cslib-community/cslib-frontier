@@ -15,13 +15,12 @@ public import Cslib.Algorithms.Lean.Query.Bounds
 public import Cslib.Foundations.Control.Monad.IsMonadHom
 public import Mathlib.Analysis.Complex.Exponential
 import CslibFrontier.Foundations.Data.List.EraseDups
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.List.Sublists
 import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Data.Nat.Factorial.Basic
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -884,7 +883,7 @@ private theorem sviridenkoGreedy_spec (f : Finset α → β) (w : α → β) (B 
   unfold sviridenkoGreedy
   dsimp only
   set u := xs.eraseDups
-  have hu_nodup : u.Nodup := List.nodup_eraseDups xs
+  have hu_nodup : u.Nodup := List.nodup_eraseDups (l := xs)
   set small := smallSeeds w B u
   set triples := tripleSeeds w B u
   have hu_sub : ∀ S : Finset α, S ⊆ xs.toFinset ↔ S ⊆ u.toFinset := fun S => by
@@ -1144,7 +1143,7 @@ theorem half_one_sub_exp_neg_one_mul_le_knapsackGreedy
       simpa [modularSum] using (List.mem_filter.mp hx).2
     have hmaster := densityGreedyLoop_master hf hmono (S₀ := ∅) (Finset.empty_subset OPT)
       hOPT_feas (fun x hx => hw_opt x (Finset.mem_sdiff.mp hx).1) feas.length ∅ feas rfl
-      ((List.nodup_eraseDups xs).filter _) (Finset.Subset.refl ∅)
+      ((List.nodup_eraseDups (l := xs)).filter _) (Finset.Subset.refl ∅)
       (fun _ _ => Finset.notMem_empty _) hw_feas hfeas_le hOPT_feas_sub (fun _ => by simp)
     simp only [modularSum_empty] at hmaster
     have hgrd_le := hgrd hnil
@@ -1178,9 +1177,7 @@ private theorem exists_seed_card {f : Finset α → ℝ} (hf : IsSubmodular f) {
     have hdim := hf.marginalGain_le e (Finset.subset_insert y S₀) he_not
     have hmax : marginalGain f S₀ e ≤ f (insert y S₀) - f S₀ := hy_max e he_sdiff
     have hih := hS₀_mg e he_sdiff
-    have hk_nn : (0 : ℝ) ≤ k := Nat.cast_nonneg k
-    push_cast
-    nlinarith
+    cast_nlinarith
 
 private theorem one_div_three_lt_exp_neg_one : (1 / 3 : ℝ) < Real.exp (-1) := by
   rw [Real.exp_neg, one_div, inv_lt_inv₀ (by norm_num) (Real.exp_pos 1)]
@@ -1232,7 +1229,7 @@ theorem one_sub_exp_neg_one_mul_le_sviridenkoGreedy
           decide_eq_true hwx⟩, decide_eq_true hmg⟩)
     have hmaster := densityGreedyLoop_master hf hmono hS₀_sub hOPT_feas
       (fun x hx => hw_opt x (Finset.mem_sdiff.mp hx).1) filt.length S₀ filt rfl
-      ((((List.nodup_eraseDups xs).filter _).filter _).filter _) (Finset.Subset.refl S₀)
+      ((((List.nodup_eraseDups (l := xs)).filter _).filter _).filter _) (Finset.Subset.refl S₀)
       (fun _ hx => (mem_seedFilt hx).2.1)
       (fun x hx => hw x (List.mem_toFinset.mp
         (List.toFinset_eraseDups xs ▸ List.mem_toFinset.mpr (mem_seedFilt hx).1)))
@@ -1599,7 +1596,7 @@ theorem two_mul_countInl_knapsackGreedyQuery_eq (xs : List α) (B : β) :
     have hloop := two_mul_countInl_densityGreedyLoopM oracle
       (readWeights (fun y => oracle (.inr (.weight y))) xs.eraseDups) B (c₀ :: cs).length ∅
       (FreeM.eval oracle (askVal (α := α) (β := β) ∅)) 0 (c₀ :: cs) rfl
-      (h ▸ (List.nodup_eraseDups xs).filter _)
+      (h ▸ (List.nodup_eraseDups (l := xs)).filter _)
     simp only [List.length_cons] at hloop
     nlinarith
 
@@ -1665,7 +1662,7 @@ theorem countInl_sviridenkoGreedyQuery_le (xs : List α) (B : β) :
   set u := xs.eraseDups
   set n := xs.toFinset.card
   have hu_len : u.length = n := List.length_eraseDups xs
-  have hu_nodup : u.Nodup := List.nodup_eraseDups xs
+  have hu_nodup : u.Nodup := List.nodup_eraseDups (l := xs)
   split_ifs with hempty
   · simp
   · simp only [SumQuery.countInl_bind, SumQuery.countInl_liftInl, countInl_scanMaxM_evalPairM,

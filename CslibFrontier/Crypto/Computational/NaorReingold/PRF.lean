@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 public import CslibFrontier.Crypto.Computational.NaorReingold.Security
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction
@@ -23,6 +24,7 @@ import CslibFrontier.Crypto.Computational.GGM.Security
 import CslibFrontier.Crypto.Computational.GeneratorReindex
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.TruthTable
 import CslibFrontier.Crypto.Computational.Stretch
+import CslibFrontier.Crypto.Game.Statistical
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
@@ -342,7 +344,7 @@ private theorem advantage_evalNaorReingoldTape_uniform_le (inLen outLen : ℕ �
   change Game.advantage
     ((Cslib.BitString.uniformList (E + (m * E + H))).bind _)
     (F.naorReingoldHashedRealGame _ _ _ _ _ n) ≤ _
-  rw [hlhs, hrhs, Game.advantage_eq_nndist, ← NNReal.coe_le_coe, coe_nndist]
+  rw [hlhs, hrhs, Game.advantage_eq_nnDist, ← NNReal.coe_le_coe, coe_nnDist]
   have hswap (p : PMF (ZMod (F.order d))) (q : PMF (Fin m → ZMod (F.order d))) :
       (p.bind fun α₀ => q.map (α₀, ·)) = (q.bind fun α => p.map (·, α)) := by
     simp only [PMF.map]; exact PMF.bind_comm p q _
@@ -636,8 +638,8 @@ private theorem uniformOfFintype_map_lowBits_randomFunction {r M : ℕ} (hM : M 
     ⟨fun j => BitString.ofList r (Cslib.BitString.lowBits r j.val), fun a b h => by
       ext
       exact Cslib.BitString.lowBits_injective_of_lt (a.isLt.trans_le hM) (b.isLt.trans_le hM)
-        (by simpa [BitString.ofFn_ofList (Cslib.BitString.length_lowBits r _)] using
-          congrArg List.ofFn h)⟩
+        (BitString.ofList_injOn r (BitString.length_lowBits r a.val)
+          (BitString.length_lowBits r b.val) h)⟩
   have hpref := Cslib.BitString.uniformOfFintype_map_readPrefixes x (fun _ => 1) (fun _ => le_rfl)
   simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_one] at hpref
   refine Eq.trans ?_ hpref

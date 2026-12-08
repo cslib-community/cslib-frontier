@@ -132,7 +132,7 @@ private theorem computableInPolyTime_knowList {n kk : γ → ℕ} {P : γ → Li
     (hn : ComputableInPolyTime n encIn encUnary) (hkk : ComputableInPolyTime kk encIn encUnary)
     (hP : ComputableInPolyTime P encIn (encList (encProd encUnary encUnary))) :
     ComputableInPolyTime (fun a => knowList (n a) (kk a) (P a)) encIn
-      (encList (encOption encBool)) := by
+      (encList (encSilentOption encBool)) := by
   polytime [knowList]
 
 /-- Comparing with a negated value, as a decidable equality. -/
@@ -155,8 +155,8 @@ private theorem computableInPolyTime_refutes {n kk : γ → ℕ}
   simp only [beq_some_not_eq]
   refine ComputableInPolyTime.anyWithInput (WeftOne.computableInPolyTime_checks hn hg hcl) ?_
   have hval := ComputableInPolyTime.listGetD_binary
-    (encIn := encProd encIn (encProd encNat encBool)) (encA := encOption encBool)
-    (encL := encList (encOption encBool)) (i := fun p => p.2.1) none
+    (encIn := encProd encIn (encProd encNat encBool)) (encA := encSilentOption encBool)
+    (encL := encList (encSilentOption encBool)) (i := fun p => p.2.1) none
     ((computableInPolyTime_kleeneEval (computableInPolyTime_knowList hn hkk hP) hg).comp
       (ComputableInPolyTime.fst _ _)) (by fun_prop)
   polytime

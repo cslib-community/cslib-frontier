@@ -8,10 +8,6 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate
--- `import all`: the kernel evaluates the parsers and checkers of `Text` and the step `stepTop` of
--- `Redundance`, whose bodies are not exposed.
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Text
 -- `#guard` runs the elaborator and the kernel checker at compile time.
 public meta import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate
 

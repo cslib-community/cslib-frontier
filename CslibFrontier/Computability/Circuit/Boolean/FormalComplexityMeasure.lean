@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.Formula
-import Mathlib.Data.Finset.Card
+import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # Formal complexity measures
@@ -146,13 +146,8 @@ theorem card_le_four_mul_card (f : BooleanFunction n) {c : ℕ} (hc : c ≤ μ.m
   have h₁ := card_filter_involution (fun g => c ≤ 4 * μ.measure g) shift hs
   have h₂ := card_filter_involution (fun g => c ≤ 4 * μ.measure g)
     (fun g => neg (shift g)) hns
-  have hcard := (Finset.card_le_card cover).trans <| (Finset.card_union_le _ _).trans <|
-    Nat.add_le_add_right ((Finset.card_union_le _ _).trans <|
-      Nat.add_le_add_right (Finset.card_union_le _ _) _) _
-  change _ = good.card at h₀ h₁ h₂
-  simp only [good, Finset.mem_filter, Finset.mem_univ, true_and, Finset.card_univ]
-    at hcard h₀ h₁ h₂ ⊢
-  omega
+  simp only [good, Finset.mem_filter, Finset.mem_univ, true_and] at cover h₀ h₁ h₂ ⊢
+  finset_card
 
 end FormalComplexityMeasure
 end Boolean

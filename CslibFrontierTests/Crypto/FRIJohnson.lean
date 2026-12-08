@@ -240,7 +240,7 @@ private theorem zero_mem_initialCode {F : Type} [Field F] (params : FRIParams F)
 
 /-- Parametric adaptive out-of-order accepting-shaped cheating prover (`t_FS = 2`, `t_MT = 2`,
 `params.proofOracleQueries` depth-`params.d` openings) for any `FRIParams F`. -/
-def mkAcceptingCheater {F : Type} [Field F] [DecidableEq F] (params : FRIParams F)
+public def mkAcceptingCheater {F : Type} [Field F] [DecidableEq F] (params : FRIParams F)
     (farWord : OracleTable params.d F) :
     OracleComp (BCSROMSpec (OracleTable params.d F) (FRIChal F params.d params.q))
       (OracleTable params.d F × BCSProof (params.m + 1) F) := do
@@ -261,7 +261,7 @@ def mkAcceptingCheater {F : Type} [Field F] [DecidableEq F] (params : FRIParams 
     { roots := fun _ => d₀
       openings := List.replicate params.proofOracleQueries ⟨0, List.replicate params.d sib⟩ })
 
-theorem isCostBounded_FS_mkAcceptingCheater {F : Type} [Field F] [DecidableEq F]
+public theorem isCostBounded_FS_mkAcceptingCheater {F : Type} [Field F] [DecidableEq F]
     (params : FRIParams F) (farWord : OracleTable params.d F) :
     IsCostBounded bcsFSCost (mkAcceptingCheater params farWord) 2 :=
   IsCostBounded.liftBind (cost := bcsFSCost) (Sum.inl [false]) _ 2 fun d₀ =>
@@ -276,7 +276,7 @@ theorem isCostBounded_FS_mkAcceptingCheater {F : Type} [Field F] [DecidableEq F]
             (Sum.inl [decide (c₀.foldScalar = c₁.foldScalar)]) _ 0 fun _ =>
           IsCostBounded.pure (cost := bcsFSCost) _ 0
 
-theorem isCostBounded_MT_mkAcceptingCheater {F : Type} [Field F] [DecidableEq F]
+public theorem isCostBounded_MT_mkAcceptingCheater {F : Type} [Field F] [DecidableEq F]
     (params : FRIParams F) (farWord : OracleTable params.d F) :
     IsCostBounded bcsMTCost (mkAcceptingCheater params farWord) 2 :=
   IsCostBounded.liftBind (cost := bcsMTCost) (Sum.inl [false]) _ 1 fun d₀ =>
@@ -291,7 +291,7 @@ theorem isCostBounded_MT_mkAcceptingCheater {F : Type} [Field F] [DecidableEq F]
             (Sum.inl [decide (c₀.foldScalar = c₁.foldScalar)]) _ 0 fun _ =>
           IsCostBounded.pure (cost := bcsMTCost) _ 0
 
-theorem mkAcceptingCheater_openings_le {F : Type} [Field F] [DecidableEq F]
+public theorem mkAcceptingCheater_openings_le {F : Type} [Field F] [DecidableEq F]
     (params : FRIParams F) (farWord : OracleTable params.d F)
     (x : OracleTable params.d F) (prf : BCSProof (params.m + 1) F)
     (hmem : (x, prf) ∈ (mkAcceptingCheater params farWord).support) :

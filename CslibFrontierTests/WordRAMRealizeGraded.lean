@@ -154,12 +154,6 @@ example : Realizes .exact
     (fun d s => iterationWork nestedBody
       (fun d s => iterationWork identityBody (fun _ _ => 0) () d.1 d.2 s) d.1 d.2 0 s) := by
   realize
-  apply le_of_eq
-  apply iterationWork_congr
-  · intro a
-    rfl
-  · intro a t
-    rfl
 
 -- Captured live words remain available in a query-free loop whose explicit environment is Unit.
 example : Realizes .exact
@@ -208,12 +202,6 @@ example (step : ℕ × ℕ → Memory.Prog ℕ) (work : ℕ × ℕ → Memory.St
       tripleWords word (fun _ _ _ => True)
       (fun d s => iterationWork step work d.1.1 d.2 d.1.2 s) := by
   realize
-  apply le_of_eq
-  apply iterationWork_congr
-  · intro a
-    rfl
-  · intro a t
-    rfl
 
 -- Bounded branch/iterate/bind composition retains the selected loop and following call's grade.
 example (m : ℕ → Memory.Prog ℕ) (work : ℕ → Memory.State → ℕ)

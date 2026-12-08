@@ -17,6 +17,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Traverse
+import CslibFrontier.Foundations.Control.Monad.MapM
+import CslibFrontier.Languages.Probabilistic.Traverse
 import CslibFrontier.Probability.PMF.Bind
 import Mathlib.Data.Nat.Size
 
@@ -202,12 +204,11 @@ theorem lsbRecover_lsbQueries {N e x m : ℕ} (hN : Odd N) (hx : x < N) (hm : N 
 
 private theorem eval_mapM_of_pure {α β : Type} (f : α → ProbComp β) (g : α → β) :
     ∀ list : List α, (∀ a ∈ list, ProbComp.eval (f a) = PMF.pure (g a)) →
-      ProbComp.eval (list.mapM f) = PMF.pure (list.map g)
-  | [], _ => by simp
-  | a :: list, h => by
-    rw [List.mapM_cons]
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, h a List.mem_cons_self, PMF.pure_bind,
-      eval_mapM_of_pure f g list fun b hb => h b (List.mem_cons_of_mem a hb), List.map_cons]
+      ProbComp.eval (list.mapM f) = PMF.pure (list.map g) := by
+  intro list h
+  rw [ProbComp.eval_mapM, List.mapM_congr_left (f := ProbComp.eval ∘ f)
+    (g := fun a => (pure (g a) : PMF β)) h]
+  exact List.mapM_pure
 
 /-- If `P` predicts the least significant bit correctly with certainty on every RSA image modulo
 an odd `N`, then `lsbInverter P` returns the preimage of every `y = x ^ e % N` with certainty. -/

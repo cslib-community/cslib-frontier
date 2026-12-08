@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Probabilistic.Traverse
 public import CslibFrontier.Crypto.Computational.Encryption.Basic
 public import CslibFrontier.Crypto.Encoding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -21,13 +20,13 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -196,6 +195,9 @@ And the two-phase decomposition of the 1CCA experiment (printed pp. 468–469):
 
 ## Main results
 
+* `Cslib.Crypto.Encryption.CCA2AdversaryOf.IsQueryBounded.mono`,
+  `Cslib.Crypto.Encryption.MultiCCA2AdversaryOf.IsQueryBounded.mono`: monotonicity of per-stage
+  decryption-query bounds for 1CCA and batch-challenge multi-challenge CCA adversaries.
 * `Cslib.Crypto.Encryption.CCA2AdversaryOf.IsPPT.query_bounds`,
   `Cslib.Crypto.Encryption.MultiCCA2AdversaryOf.IsPPT.query_bounds`: polynomial query,
   challenge-list, and saved-state length bounds for strict oracle PPT 1CCA and batch-challenge
@@ -304,6 +306,13 @@ structure CCA2AdversaryOf.IsPPT {Msg : Type} (encMsg : Msg ↪ List Bool)
     (Q₁ Q₂ : ℕ → ℕ) : Prop :=
   (∀ n pk, (adversary.choose n pk).IsQueryBounded (Q₁ n)) ∧
   (∀ n state ct, (adversary.guess n state ct).IsQueryBounded (Q₂ n))
+
+/-- Enlarging per-stage decryption query budgets preserves `CCA2AdversaryOf.IsQueryBounded`. -/
+theorem CCA2AdversaryOf.IsQueryBounded.mono {Msg : Type} {adversary : CCA2AdversaryOf Msg}
+    {Q₁ Q₂ Q₁' Q₂' : ℕ → ℕ} (hQ : adversary.IsQueryBounded Q₁ Q₂)
+    (h₁ : ∀ n, Q₁ n ≤ Q₁' n) (h₂ : ∀ n, Q₂ n ≤ Q₂' n) :
+    adversary.IsQueryBounded Q₁' Q₂' :=
+  ⟨fun n pk => (hQ.1 n pk).mono (h₁ n), fun n st ct => (hQ.2 n st ct).mono (h₂ n)⟩
 
 /-- Every strict oracle PPT `CCA2AdversaryOf Msg` has polynomial bounds on its Phase 1 queries and
 saved-state length in terms of `(n, pk.length)`, and on its Phase 2 queries in terms of
@@ -576,16 +585,10 @@ theorem isPPTOn_cca2GameOn {Msg Out : Type} {encMsg : Msg ↪ List Bool} {encOut
       (encKeyedInput encBits) (encSilentOption encOut))
     (hA : adversary.IsPPT encMsg) (bit : Bool) :
     IsPPTOn encUnary encBool (cca2GameOn valid encOut keyGen encrypt decrypt adversary bit) := by
-  unfold cca2GameOn
-  dsimp only [ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.state, ChoiceOut.msgs]
-  refine hkeyGen.bind_with ((isPPTOn_run_cca2Phase1Oracle hdecrypt hA).bind_with ?_)
-  refine IsPPTOn.cond (by fun_prop)
-    ((show IsPPTOn _ encBits _ by cases bit <;> fun_prop).bind_with ?_) (by fun_prop)
-  have hprep : ComputableInPolyTime (fun p => (p.1.1.1, p.1.1.2.2, p.1.2.1.2, p.2))
-      (encProd (encProd encKeyPairInput (encProd (encChoiceOut encMsg) (encFinEnum Unit)))
-        encBits) (encProd encUnary (encProd encBits (encProd encBits encBits))) := by fun_prop
-  exact ((isPPTOn_run_cca2Phase2Oracle hdecrypt hA).preprocess hprep).bind
-    (ComputableInPolyTime.fst _ _).isPPTOn
+  have _ := isPPTOn_run_cca2Phase1Oracle hdecrypt hA
+  have _ := isPPTOn_run_cca2Phase2Oracle hdecrypt hA
+  cases bit <;>
+    realize_ppt [cca2GameOn, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.state, ChoiceOut.msgs]
 
 /-- The complete `cca2Game` experiment is uniformly strict PPT on the unary security parameter
 whenever `keyGen`, `encrypt`, `decrypt`, and `adversary` are admissible. -/
@@ -836,6 +839,14 @@ structure MultiCCA2AdversaryOf.IsPPT {Msg : Type} (encMsg : Msg ↪ List Bool)
   (∀ n pk, (adversary.choose n pk).IsQueryBounded (Q₁ n)) ∧
   (∀ n state cts, (adversary.guess n state cts).IsQueryBounded (Q₂ n))
 
+/-- Enlarging per-stage decryption query budgets preserves
+`MultiCCA2AdversaryOf.IsQueryBounded`. -/
+theorem MultiCCA2AdversaryOf.IsQueryBounded.mono {Msg : Type}
+    {adversary : MultiCCA2AdversaryOf Msg} {Q₁ Q₂ Q₁' Q₂' : ℕ → ℕ}
+    (hQ : adversary.IsQueryBounded Q₁ Q₂) (h₁ : ∀ n, Q₁ n ≤ Q₁' n) (h₂ : ∀ n, Q₂ n ≤ Q₂' n) :
+    adversary.IsQueryBounded Q₁' Q₂' :=
+  ⟨fun n pk => (hQ.1 n pk).mono (h₁ n), fun n st cts => (hQ.2 n st cts).mono (h₂ n)⟩
+
 /-- Every strict oracle PPT `MultiCCA2AdversaryOf Msg` has polynomial bounds on its Phase 1 queries,
 challenge-list length, and saved-state length in terms of `(n, pk.length)`, and on its Phase 2
 queries in terms of `(n, state.length, (encList encBits cts).length)` for every input state word
@@ -915,9 +926,9 @@ other queries `request.2 ∉ cts` with `encSilentOption encOut (decrypt n sk req
 [BonehShoup2023], Section 12.1, Attack Game 12.1 and Definition 12.1, printed pp. 467–468) with
 challenge-pair admissibility predicate `valid : ℕ → List Bool → Msg → Msg → Bool`: sample
 `(pk, sk) ← keyGen n`, run Phase 1 (`choose`) against `cca2Phase1Oracle`, check
-`choice.1.all (fun p => valid n keys.1 p.1 p.2)` (returning `false` in both experiments when any
+`challenges.all (fun (m₀, m₁) => valid n pk m₀ m₁)` (returning `false` in both experiments when any
 chosen pair is invalid), encrypt each pair via
-`choice.1.mapM (fun p => encrypt n keys.1 (if bit then p.2 else p.1))` to obtain the challenge
+`challenges.mapM (fun (m₀, m₁) => encrypt n pk (if bit then m₁ else m₀))` to obtain the challenge
 ciphertext list `cts`, and run Phase 2 (`guess`) against `cca2MultiPhase2Oracle` rejecting any
 query in `cts`. -/
 @[expose] noncomputable def cca2MultiGameOn {Msg Out : Type}
@@ -927,19 +938,18 @@ query in `cts`. -/
     (encrypt : ℕ → List Bool → Msg → ProbComp (List Bool))
     (decrypt : ℕ → List Bool → List Bool → Option Out)
     (adversary : MultiCCA2AdversaryOf Msg) (bit : Bool) (n : ℕ) : ProbComp Bool := do
-  let keys ← keyGen n
-  let choiceOut ← (OracleComp.interpret
+  let (pk, sk) ← keyGen n
+  let ((challenges, state), _) ← (OracleComp.interpret
     (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
-      (cca2Phase1Oracle encOut decrypt n keys.2))
-    (adversary.choose n keys.1)).run ()
-  let choice := choiceOut.1
-  if choice.1.all (fun p => valid n keys.1 p.1 p.2) then
-    let cts ← choice.1.mapM (fun p => encrypt n keys.1 (if bit then p.2 else p.1))
-    let guessOut ← (OracleComp.interpret
+      (cca2Phase1Oracle encOut decrypt n sk))
+    (adversary.choose n pk)).run ()
+  if challenges.all (fun (m₀, m₁) => valid n pk m₀ m₁) then
+    let cts ← challenges.mapM (fun (m₀, m₁) => encrypt n pk (if bit then m₁ else m₀))
+    let (guess, _) ← (OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
-        (cca2MultiPhase2Oracle encOut decrypt n keys.2 cts))
-      (adversary.guess n choice.2 cts)).run ()
-    return guessOut.1
+        (cca2MultiPhase2Oracle encOut decrypt n sk cts))
+      (adversary.guess n state cts)).run ()
+    return guess
   else
     return false
 
@@ -1061,19 +1071,16 @@ theorem isPPTOn_cca2MultiGameOn {Msg Out : Type} {encMsg : Msg ↪ List Bool}
     (hA : adversary.IsPPT encMsg) (bit : Bool) :
     IsPPTOn encUnary encBool
       (cca2MultiGameOn valid encOut keyGen encrypt decrypt adversary bit) := by
-  unfold cca2MultiGameOn
-  dsimp only
-  refine hkeyGen.bind_with ((isPPTOn_run_cca2MultiPhase1Oracle hdecrypt hA).bind_with ?_)
-  refine IsPPTOn.cond (by fun_prop)
-    ((IsPPTOn.mapMWith (element := encProd encMsg encMsg) (by cases bit <;> fun_prop)
-      (by fun_prop)).bind_with ?_) (by fun_prop)
-  have hprep : ComputableInPolyTime (fun p => (p.1.1.1, p.1.1.2.2, p.1.2.1.2, p.2))
-      (encProd (encProd encKeyPairInput
-        (encProd (encProd (encList (encProd encMsg encMsg)) encBits) (encFinEnum Unit)))
-        (encList encBits))
-      (encProd encUnary (encProd encBits (encProd encBits (encList encBits)))) := by fun_prop
-  exact ((isPPTOn_run_cca2MultiPhase2Oracle hdecrypt hA).preprocess hprep).bind
-    (ComputableInPolyTime.fst _ _).isPPTOn
+  have _ := isPPTOn_run_cca2MultiPhase1Oracle hdecrypt hA
+  have _ := isPPTOn_run_cca2MultiPhase2Oracle hdecrypt hA
+  have _ : IsPPTOn
+      (encProd (encProd encUnary encBits) (encList (encProd encMsg encMsg)))
+      (encList encBits)
+      (fun p : (ℕ × List Bool) × List (Msg × Msg) =>
+        p.2.mapM fun (m₀, m₁) => encrypt p.1.1 p.1.2 (if bit then m₁ else m₀)) :=
+    IsPPTOn.mapMWith (element := encProd encMsg encMsg) (by cases bit <;> realize_ppt)
+      (by realize_ppt)
+  realize_ppt [cca2MultiGameOn]
 
 /-- The complete `cca2MultiGame` experiment is uniformly strict PPT on the unary security parameter
 whenever `keyGen`, `encrypt`, `decrypt`, and `adversary` are admissible. -/

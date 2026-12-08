@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.WordRAM.Structured
 public import CslibFrontier.DataStructure.Rope.WordRAM.Encoding
 import CslibFrontier.DataStructure.Rope.Balance
-import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.Copy
 import CslibFrontier.Computability.WordRAM.WordStack
 import CslibFrontier.Computability.WordRAM.Notation
@@ -96,8 +95,6 @@ open ToListReg
 /-- `ArrayCopy`'s seven registers, in order: source, destination, length, index, address, value
 and the constant `1`. -/
 private def copyBank : Fin 7 → Fin 14 := ![rSrc, rOut, rLen, rIdx, rTmp, rVal, rCopyOne]
-
-private theorem copyBank_injective : copyBank.Injective := by decide
 
 private def copyLeaf : Code .standard 14 := ram[
   rTmp ← rCur + rOne;

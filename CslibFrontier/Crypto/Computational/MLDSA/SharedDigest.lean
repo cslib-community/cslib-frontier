@@ -10,12 +10,11 @@ module
 public import CslibFrontier.Crypto.Computational.MLDSA.MatrixOracle
 public import CslibFrontier.Crypto.Computational.MLDSA.MatrixSampling
 public import CslibFrontier.Crypto.Computational.SIS.Hermite
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Memoize
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Sum
-import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
@@ -93,9 +92,6 @@ private theorem liftWitness_bound {s : Level} {y : SelfTargetCandidate s.params}
   · simpa [liftWitness] using (hc.1 j).trans (Nat.one_le_cast.mpr hr)
   · simpa only [liftWitness, Fin.snoc_castSucc, Fin.append_left] using hu a j
   · simpa only [liftWitness, Fin.snoc_castSucc, Fin.append_right] using hz b j
-
-private abbrev MatrixInstance (s : Level) :=
-  Matrix (Fin s.params.k) (Fin (s.params.k + s.params.ℓ + 1)) Poly
 
 /-- Recover the matrix and full vector from the nonidentity blocks of a systematic instance. -/
 def fullKey (s : Level) (M : Matrix (Fin s.params.k) (Fin (s.params.k + s.params.ℓ + 1)) Poly) :
@@ -272,12 +268,8 @@ abbrev GridPoint (s : Level) := BitString 512 × {v : Fin s.params.k → Poly //
           s.commitmentInputBits :=
       commitmentInput_length s (highBitsVec s.params v) (μ := List.ofFn m) List.length_ofFn
     have he : commitmentInput s (highBitsVec s.params x) (List.ofFn mx) =
-        commitmentInput s (highBitsVec s.params y) (List.ofFn my) := by
-      simpa only [BitString.ofFn_ofList (len mx x), BitString.ofFn_ofList (len my y)] using
-        congrArg List.ofFn (show BitString.ofList _
-            (commitmentInput s (highBitsVec s.params x) (List.ofFn mx)) =
-          BitString.ofList _
-            (commitmentInput s (highBitsVec s.params y) (List.ofFn my)) from h)
+        commitmentInput s (highBitsVec s.params y) (List.ofFn my) :=
+      BitString.ofList_injOn s.commitmentInputBits (len mx x) (len my y) h
     have decode_raw {μ : List Bool} {v : Fin s.params.k → Poly}
         (hμ : μ.length = 512) (hv : OnCommitmentGrid s v) :
         decodePoint s (commitmentInput s (highBitsVec s.params v) μ) = (μ, v) :=

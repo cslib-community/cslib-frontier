@@ -99,6 +99,13 @@ theorem positiveCheck_iff (φ : CNF ℕ) :
     positiveCheck φ = true ↔ ∀ c ∈ φ, ∀ l ∈ c, l.2 = true := by
   simp [positiveCheck]
 
+/-- Under positive literals, the true literal occurrences of a clause are its true variables. -/
+theorem countP_eval_eq {σ : ℕ → Bool} {c : Clause ℕ} (hpos : ∀ l ∈ c, l.2 = true) :
+    c.countP (Literal.eval σ) = (c.map Prod.fst).countP σ := by
+  rw [List.countP_map]
+  refine List.countP_congr fun l hl => ?_
+  simp [Literal.eval, hpos l hl]
+
 /-- Check for three distinct variable positions without any restriction on the input length. -/
 def exactClauseCheck (c : Clause ℕ) : Bool :=
   (c.length == 3) &&

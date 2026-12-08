@@ -31,17 +31,17 @@ example (n : ℕ) (value : Formula n) : encFormula_and_matches n value = true �
   encFormula_and_matches_iff n value
 
 example (n : ℕ) : ComputableInDegree (encFormula_eqZero_field0? n) (encFormula n)
-    (encOption (encTerm n)) 1 1 := by fun_prop
+    (encSilentOption (encTerm n)) 1 1 := by fun_prop
 
 example (n : ℕ) : ComputableInDegree (encFormula_not_matches n) (encFormula n) encBool 1 0 := by
   fun_prop
 
 example (n : ℕ) : ComputableInPolyTime (encFormula_and_field1? n) (encFormula n)
-    (encOption (encFormula n)) := by fun_prop
+    (encSilentOption (encFormula n)) := by fun_prop
 
 example (α : Type) (enc : α ↪ List Bool) :
     ComputableInPolyTime (encTree_fork_payload? α enc) (encTree α enc)
-      (encOption (encProd (encTree α enc)
+      (encSilentOption (encProd (encTree α enc)
         (encProd encBool (encProd (encTree α enc) (encProd enc (encTree α enc)))))) := by
   fun_prop
 
@@ -69,13 +69,13 @@ example {γ : Type} {input : γ ↪ List Bool} (n : ℕ) {left right : γ → Te
 example (word : List Bool) : formulaCodecZero.decode word = none ↔
     ¬ ∃ f, encFormula 0 f = word := formulaCodecZero.decode_eq_none_iff word
 
-example : ComputableInPolyTime treeCodec.decode encBits (encOption (encTree Bool encBool)) :=
+example : ComputableInPolyTime treeCodec.decode encBits (encSilentOption (encTree Bool encBool)) :=
   treeCodec.computable
 
 -- Malformed words and constructors without that field both return `none` in this real parser.
 example : ComputableInPolyTime
     (fun word => (formulaCodecZero.decode word).elim none (encFormula_and_field1? 0))
-    encBits (encOption (encFormula 0)) :=
+    encBits (encSilentOption (encFormula 0)) :=
   formulaCodecZero.computable.optionElimWithInput (ComputableInPolyTime.const none)
     ((encFormula_and_field1?_polyTime 0).comp
       (ComputableInPolyTime.snd encBits (encFormula 0)))

@@ -162,10 +162,10 @@ section Pairing
 
 variable [Fintype V]
 
+open Classical in
 /-- The `⟨τ₁, τ₂⟩`-orbit of a vertex `v` as a nonempty finset, where `ρ = τ₂ * τ₁`. -/
-private noncomputable def dihedralOrbit (τ₁ τ₂ : Perm V) (v : V) : Finset V := by
-  classical
-  exact Finset.univ.filter fun w =>
+private noncomputable def dihedralOrbit (τ₁ τ₂ : Perm V) (v : V) : Finset V :=
+  Finset.univ.filter fun w =>
     (τ₂ * τ₁).SameCycle v w ∨ (τ₂ * τ₁).SameCycle v (τ₁ w)
 
 private theorem mem_dihedralOrbit {τ₁ τ₂ : Perm V} {v w : V} :
@@ -270,31 +270,30 @@ private theorem isEvenSide_apply_right_iff {τ₁ τ₂ : Perm V}
   simp only [IsEvenSide, hm1, hm2]
   exact ⟨fun h => h.trans hsame.symm, fun h => h.trans hsame⟩
 
+open Classical in
 /-- Combine two fixed-point-free involutions into a single permutation by taking `τ₁` on the even
 side of each dihedral orbit and `τ₂` on the odd side. -/
 private noncomputable def pairPerm (τ₁ τ₂ : Perm V)
     (h₁ : ∀ v, τ₁ (τ₁ v) = v) (h₂ : ∀ v, τ₂ (τ₂ v) = v)
-    (hfix₁ : ∀ v, τ₁ v ≠ v) (hfix₂ : ∀ v, τ₂ v ≠ v) : Perm V := by
-  classical
-  exact
-    { toFun := fun v => if IsEvenSide τ₁ τ₂ v then τ₁ v else τ₂ v
-      invFun := fun v => if IsEvenSide τ₁ τ₂ v then τ₂ v else τ₁ v
-      left_inv := fun v => by
-        by_cases hv : IsEvenSide τ₁ τ₂ v
-        · have hnot : ¬ IsEvenSide τ₁ τ₂ (τ₁ v) :=
-            (isEvenSide_apply_left_iff h₁ h₂ hfix₁ hfix₂ v).1.mt (not_not.2 hv)
-          simp only [hv, ↓reduceIte, hnot, h₁]
-        · have hyes : IsEvenSide τ₁ τ₂ (τ₂ v) :=
-            (isEvenSide_apply_right_iff h₁ h₂ hfix₁ hfix₂ v).2 hv
-          simp only [hv, ↓reduceIte, hyes, h₂]
-      right_inv := fun v => by
-        by_cases hv : IsEvenSide τ₁ τ₂ v
-        · have hnot : ¬ IsEvenSide τ₁ τ₂ (τ₂ v) :=
-            (isEvenSide_apply_right_iff h₁ h₂ hfix₁ hfix₂ v).1.mt (not_not.2 hv)
-          simp only [hv, ↓reduceIte, hnot, h₂]
-        · have hyes : IsEvenSide τ₁ τ₂ (τ₁ v) :=
-            (isEvenSide_apply_left_iff h₁ h₂ hfix₁ hfix₂ v).2 hv
-          simp only [hv, ↓reduceIte, hyes, h₁] }
+    (hfix₁ : ∀ v, τ₁ v ≠ v) (hfix₂ : ∀ v, τ₂ v ≠ v) : Perm V where
+  toFun v := if IsEvenSide τ₁ τ₂ v then τ₁ v else τ₂ v
+  invFun v := if IsEvenSide τ₁ τ₂ v then τ₂ v else τ₁ v
+  left_inv v := by
+    by_cases hv : IsEvenSide τ₁ τ₂ v
+    · have hnot : ¬ IsEvenSide τ₁ τ₂ (τ₁ v) :=
+        (isEvenSide_apply_left_iff h₁ h₂ hfix₁ hfix₂ v).1.mt (not_not.2 hv)
+      simp only [hv, ↓reduceIte, hnot, h₁]
+    · have hyes : IsEvenSide τ₁ τ₂ (τ₂ v) :=
+        (isEvenSide_apply_right_iff h₁ h₂ hfix₁ hfix₂ v).2 hv
+      simp only [hv, ↓reduceIte, hyes, h₂]
+  right_inv v := by
+    by_cases hv : IsEvenSide τ₁ τ₂ v
+    · have hnot : ¬ IsEvenSide τ₁ τ₂ (τ₂ v) :=
+        (isEvenSide_apply_right_iff h₁ h₂ hfix₁ hfix₂ v).1.mt (not_not.2 hv)
+      simp only [hv, ↓reduceIte, hnot, h₂]
+    · have hyes : IsEvenSide τ₁ τ₂ (τ₁ v) :=
+        (isEvenSide_apply_left_iff h₁ h₂ hfix₁ hfix₂ v).2 hv
+      simp only [hv, ↓reduceIte, hyes, h₁]
 
 private theorem pairPerm_apply {τ₁ τ₂ : Perm V}
     (h₁ : ∀ v, τ₁ (τ₁ v) = v) (h₂ : ∀ v, τ₂ (τ₂ v) = v)

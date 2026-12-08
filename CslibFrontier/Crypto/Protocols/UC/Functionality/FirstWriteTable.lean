@@ -23,6 +23,8 @@ subsequent colliding insertions leave `table.lookup c` unchanged.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.lookup_insertTableIfAbsent`: lookup after a first-write-wins
+  insertion.
 * `Cslib.Crypto.Protocols.UC.lookup_insertTableIfAbsent_of_some`: existing entries are preserved.
 * `Cslib.Crypto.Protocols.UC.isSome_lookup_insertTableIfAbsent`: arbitrary-key presence law.
 * `Cslib.Crypto.Protocols.UC.isSome_lookup_insertTableIfAbsent_self`: self-presence after insertion.
@@ -37,6 +39,18 @@ immutable once present. -/
 def insertTableIfAbsent (table : List (List Bool × List Bool)) (c m : List Bool) :
     List (List Bool × List Bool) :=
   if (table.lookup c).isSome then table else (c, m) :: table
+
+/-- Lookup after `insertTableIfAbsent table c m`: a prior entry for `c` leaves every lookup
+unchanged; otherwise `c` now maps to `m` and every other key is unchanged. -/
+theorem lookup_insertTableIfAbsent (table : List (List Bool × List Bool)) (c m c' : List Bool) :
+    (insertTableIfAbsent table c m).lookup c' =
+      if (table.lookup c).isSome then table.lookup c'
+      else if c' = c then some m else table.lookup c' := by
+  unfold insertTableIfAbsent
+  split_ifs with h hc
+  · rfl
+  · rw [hc, List.lookup_cons_self]
+  · rw [List.lookup_cons, beq_eq_false_iff_ne.mpr hc]
 
 /-- Existing entries in `table` are preserved by `insertTableIfAbsent`. -/
 theorem lookup_insertTableIfAbsent_of_some {table : List (List Bool × List Bool)}

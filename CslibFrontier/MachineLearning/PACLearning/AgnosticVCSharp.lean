@@ -13,6 +13,7 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Combinatorics.Hoeffding
 import CslibFrontier.MachineLearning.PACLearning.VCDimension
 import CslibFrontier.MachineLearning.Rademacher.Chaining
+import CslibFrontier.Tactic.LinarithCast
 
 /-! # The sharp agnostic sample size for classes of finite VC dimension
 
@@ -230,9 +231,7 @@ theorem card_filter_swapSamples_exists_le_abs_le {Z : Type*} {G : ConceptClass Z
     rw [hkey] at hgap
     exact (le_abs.1 hgap).imp (fun h => ⟨⟨g, hg⟩, by simpa only [one_mul] using h⟩)
       (fun h => ⟨⟨g, hg⟩, by simpa only [neg_mul, one_mul, Finset.sum_neg_distrib] using h⟩)
-  have hcard := (Nat.cast_le (α := ℝ)).2 ((Finset.card_le_card hsub).trans
-    (Finset.card_union_le _ _))
-  push_cast at hcard; linarith
+  cast_linarith [(Finset.card_le_card hsub).trans (Finset.card_union_le _ _)]
 
 /-! ### Uniform convergence -/
 
@@ -256,8 +255,8 @@ theorem measure_pi_exists_le_abs_card_filter_div_sub_measure_le_exp (μ : Measur
   by_cases hbig : 1 ≤ 4 * Real.exp (-(m * ε ^ 2 / 32))
   · exact prob_le_one.trans (ENNReal.ofReal_one ▸ ENNReal.ofReal_le_ofReal hbig)
   have hexp : 4 * Real.exp (-(m * ε ^ 2 / 2)) ≤ 1 := by
-    have := mul_nonneg (Nat.cast_nonneg m : (0 : ℝ) ≤ m) (sq_nonneg ε)
-    linarith [Real.exp_le_exp.2 (show -(m * ε ^ 2 / 2) ≤ -(m * ε ^ 2 / 32) by linarith)]
+    linarith [Real.exp_le_exp.2 (show -(m * ε ^ 2 / 2) ≤ -(m * ε ^ 2 / 32) by
+      cast_nlinarith [sq_nonneg ε])]
   exact (measure_pi_exists_le_abs_card_filter_div_sub_measure_le_of_card_filter_swapSamples_le μ G
     m hε hexp (β := 2 * Real.exp (-(m * ε ^ 2 / 32)))
     fun z => card_filter_swapSamples_exists_le_abs_le hG hε hm z).trans_eq (by congr 1; ring)
@@ -302,12 +301,11 @@ theorem measure_pi_not_isRepresentative_le_of_chainingSampleSize_le_of_lossClass
   rcases le_or_gt 1 δ with hδ1 | hδ1
   · exact prob_le_one.trans (by rw [← ENNReal.ofReal_one]; exact ENNReal.ofReal_le_ofReal hδ1)
   have hlog : 0 ≤ Real.log (4 / δ) := Real.log_nonneg (by rw [le_div_iff₀ hδ]; linarith)
-  have hd : (0 : ℝ) ≤ d := Nat.cast_nonneg d
   rw [chainingSampleSize, div_le_iff₀ (by positivity)] at hm
-  refine (measure_pi_not_isRepresentative_le_exp_of_lossClass D hloss hε.le (by linarith)).trans
-    (ENNReal.ofReal_le_ofReal ?_)
+  refine (measure_pi_not_isRepresentative_le_exp_of_lossClass D hloss hε.le
+    (by cast_linarith)).trans (ENNReal.ofReal_le_ofReal ?_)
   rw [show -(m * ε ^ 2 / 32) = -(1 * (m * ε ^ 2 / 32)) by ring]
-  exact Real.mul_exp_neg_le_of_log le_rfl four_pos one_pos hδ (by rw [div_one]; linarith)
+  exact Real.mul_exp_neg_le_of_log le_rfl four_pos one_pos hδ (by rw [div_one]; cast_linarith)
 
 end LossClass
 

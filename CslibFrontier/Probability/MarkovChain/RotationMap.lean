@@ -15,6 +15,7 @@ public import CslibFrontier.Probability.MarkovChain.HittingTime
 public import CslibFrontier.Probability.MarkovChain.Spectral
 public import Mathlib.Combinatorics.SimpleGraph.Metric
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 
 /-!
@@ -94,13 +95,17 @@ label. -/
 noncomputable def randomWalk : MarkovChain V where
   step x := (PMF.uniformOfFintype D).map (G.neighbor x)
 
+omit [Fintype V] [DecidableEq V] in
+/-- A step of the random walk is the image of a uniform edge label under the neighbor map. -/
+theorem randomWalk_apply_eq_map (x : V) :
+    G.randomWalk x = (PMF.uniformOfFintype D).map (G.neighbor x) := by rfl
+
 omit [Fintype V] in
 /-- The transition probabilities of the random walk are the edge multiplicities divided by the
 degree. -/
 theorem randomWalk_apply (x y : V) :
     G.randomWalk x y = G.edgeCount x y / Fintype.card D := by
-  change ((PMF.uniformOfFintype D).map (G.neighbor x)) y = _
-  rw [PMF.map_apply, tsum_fintype]
+  rw [randomWalk_apply_eq_map, PMF.map_apply, tsum_fintype]
   simp [PMF.uniformOfFintype_apply, ← sum_filter, div_eq_mul_inv, edgeCount_eq_card_filter,
     eq_comm]
 
@@ -519,8 +524,7 @@ theorem conductance_randomWalk [Nonempty V] :
     refine G.le_edgeExpansion_iff.2 fun S hS => ?_
     have hhalf : ∑ x ∈ S, (PMF.uniformOfFintype V x).toReal ≤ 1 / 2 := by
       rw [hmass, div_le_iff₀ hcard]
-      have hSR : (2 : ℝ) * #S ≤ Fintype.card V := by exact_mod_cast hS
-      linarith
+      cast_linarith only [hS]
     have hmul := G.randomWalk.conductance_mul_le (PMF.uniformOfFintype V) hhalf
     rw [hmass, hflow,
       le_div_iff₀ (by positivity : (0 : ℝ) < Fintype.card V * Fintype.card D)] at hmul
