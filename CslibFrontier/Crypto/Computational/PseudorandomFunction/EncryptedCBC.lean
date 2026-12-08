@@ -91,7 +91,7 @@ theorem PseudorandomFunction.ecbc_indistinguishable
       (lpBlockValid ℓ)
       (fun _ => cbcMacFamily F) F n
       (fun key msg hk _ => (length_cbcMacFamily hF.length_eq key msg).trans hk)
-      (fun key query hk hq => hk ▸ (hF.length_eq key query (hq.trans hk.symm)).le) A
+      (fun key _ _ hk _ _ hq => hk ▸ (hF.length_eq key _ (hq.trans hk.symm)).le) A
 
 /-- Equation (6.19) of [BonehShoup2023], v0.6, §6.5.1.1, printed p. 234, for ECBC in the
 word model. The advantage is the absolute difference of real and ideal acceptance probabilities.
@@ -120,7 +120,7 @@ theorem PRF.advantage_ecbc_le
     (outLen := id) (lpBlockValid ℓ)
     (fun _ => cbcMacFamily F) F n
     (fun key msg hk _ => (length_cbcMacFamily hlen key msg).trans hk)
-    (fun key query hk hq => hk ▸ (hlen key query (hq.trans hk.symm)).le) A).trans
+    (fun key _ _ hk _ _ hq => hk ▸ (hlen key _ (hq.trans hk.symm)).le) A).trans
     (add_le_add le_rfl ?_)
   rw [multiQueryGame_ecbcDigest hlen]
   exact UHF.succProbability_multiQueryGame_cbcMac_le hlen ℓ Q _ (n := n)
