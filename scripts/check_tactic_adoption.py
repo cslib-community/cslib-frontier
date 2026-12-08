@@ -42,9 +42,8 @@ Detected rules:
    without a reason comment beside the import or in the module docstring (`CONTRIBUTING.md`).
 9. `foundations-mono-type`: public declaration header in `CslibFrontier/Foundations/` with a
    top-level bare `(X : Type)` or `{X : Type}` binder instead of `Type*`, excluding declarations
-   that also bind a `Type → Type _` functor/monad, `structure`/`class` declarations whose own
-   fields pin `Type`, declarations whose bound `Type` variable is passed to a small-universe-pinned
-   structure in the same file/directory, and declarations annotated with `-- mono-type: <reason>`.
+   that also bind a `Type → Type _` functor/monad and declarations annotated with
+   `-- mono-type: <reason>`.
 10. `long-inline-def-by`: non-`meta` `def`/`instance` command (excluding top-level
     `def ... := by` covered by rule 7 and recursive definitions containing `termination_by` or
     `decreasing_by`) whose body embeds >= 30 non-blank code lines across multi-line (> 3 lines)
@@ -349,29 +348,7 @@ _MONO_TYPE_CTOR_BINDER_RE = re.compile(
     r"^[({⦃][^)}⦄]*:\s*Type(?![A-Za-z0-9_'.*])\s*(?:→|->)\s*Type"
 )
 _MONO_TYPE_REASON_RE = re.compile(r"--\s*mono-type:\s*\S")
-_MONO_TYPE_LITERAL_RE = re.compile(r"Type(?![A-Za-z0-9_'.*])")
-_BODY_PINS_TYPE_RE = re.compile(r"(?::|→|->)\s*Type(?![A-Za-z0-9_'.*])")
-_FIELD_TAKES_MONO_TYPE_RE = re.compile(
-    r"(?:[\(\{⦃][^()\[\]{}⦃⦄]*:\s*Type(?![A-Za-z0-9_'.*])\s*[\)\}⦄]"
-    r"|∀\s+[^,:\n]*:\s*Type(?![A-Za-z0-9_'.*]))"
-)
-_STRUCT_DECL_FAST_RE = re.compile(
-    r"(?:^[ \t]*|\bin[ \t]+)(?:@\[[^\]]*\][ \t]*)*"
-    r"(?:(?:public|private|protected|noncomputable|local|scoped|meta|unsafe|partial)[ \t]+)*"
-    r"(?:structure|class)[ \t]+[A-Za-z_α-ωΑ-Ω]",
-    re.M,
-)
-_VAR_CMD_RE = re.compile(r"^[ \t]*variable(?![A-Za-z0-9_'])")
-_CALL_SPAN_STOP_RE = re.compile(
-    r"(?:→|->|↔|<->|:=|≤|≥|∧|∨|∈|∉|⊆|⊇|,|;|\||(?<![<>:=!])=(?![=>])|(?<![<])<(?![-=])|(?<![=-])>(?!=)|:(?!=))"
-)
 _IDENT_RE = re.compile(r"[A-Za-z_α-ωΑ-Ω][\w'α-ωΑ-Ω]*")
-_WHERE_KW_RE = re.compile(r"(?<![A-Za-z0-9_'])where(?![A-Za-z0-9_'])")
-_EXTENDS_CLAUSE_RE = re.compile(r"(?<![A-Za-z0-9_'])extends(?![A-Za-z0-9_'])([\s\S]*)")
-_STRUCT_FIELD_START_RE = re.compile(
-    r"^[ \t]{2}([A-Za-z_α-ωΑ-Ω][\w'α-ωΑ-Ω]*)\s*(?::|\(|\{|\[)",
-    re.M,
-)
 
 _OPEN_BRACKETS = "([{⟨⦃"
 _CLOSE_BRACKETS = ")]}⟩⦄"
@@ -395,14 +372,6 @@ _PREFIX_SCAN_RE = re.compile(
 _DEF_OR_INST_HEADER_RE = re.compile(
     r"^(?:@\[[^\]]*\]\s*)*(" + _EXT_MODIFIERS + r")(def|instance)(?![A-Za-z0-9_'])"
     r"(?:[ \t]+(?![:(\[{⟨⦃])((?:(?!\.\{)\S)+))?"
-)
-_STRUCT_OR_CLASS_HEADER_RE = re.compile(
-    r"^(?:@\[[^\]]*\]\s*)*(" + _EXT_MODIFIERS + r")(structure|class)\s+"
-    r"([A-Za-z_α-ωΑ-Ω][\w'.α-ωΑ-Ω]*)"
-)
-_DEF_OR_ABBREV_HEADER_RE = re.compile(
-    r"^(?:@\[[^\]]*\]\s*)*(" + _EXT_MODIFIERS + r")(def|abbrev)\s+"
-    r"([A-Za-z_α-ωΑ-Ω][\w'.α-ωΑ-Ω]*)"
 )
 _BY_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9_'.«`])by(?![A-Za-z0-9_'»])")
 _RECURSIVE_TERM_RE = re.compile(
@@ -666,7 +635,7 @@ _LOCAL_LET_SET_RE = re.compile(
 )
 _LOCAL_INTRO_RE = re.compile(
     r"(?:^[ \t]*(?:·[ \t]*)*|;[ \t]*|<;>[ \t]*|(?<![A-Za-z0-9_'.])by[ \t]+)"
-    r"r?intro[ \t]+([^\n;]+)",
+    r"r?intros?[ \t]+([^\n;]+)",
     re.M,
 )
 _INTRO_SKIP_TOKENS = frozenset({"rfl", "at", "using", "with", "fun", "match", "if", "then", "else"})
@@ -830,14 +799,6 @@ class LoadResult:
     incomplete: list[str]
     had_changed_files: bool
     base_texts: dict[str, str] = field(default_factory=dict)
-
-
-@dataclass(frozen=True)
-class FoundationsPinnedIndex:
-    structs_by_dir: dict[str, frozenset[str]]
-    fields_by_dir: dict[str, frozenset[str]]
-    defs_by_dir: dict[str, frozenset[str]]
-    producers_by_dir: dict[str, frozenset[str]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -2373,413 +2334,6 @@ def _function_extend_has_complex_else(
     return False
 
 
-def _foundations_dir_scope(dir_rel: str) -> list[str]:
-    """Return `[dir_rel]` plus ancestor directories strictly below `CslibFrontier/Foundations`."""
-    parts = dir_rel.split("/")
-    out = [dir_rel]
-    while len(parts) > 3:
-        parts = parts[:-1]
-        out.append("/".join(parts))
-    return out
-
-
-def _variable_checkpoints(
-    syntax: str, cmd_spans: list[tuple[int, int]]
-) -> list[tuple[int, list[tuple[list[str], str, bool]]]]:
-    """Return `(offset, active_var_binders)` checkpoints respecting `section`/`namespace`/`end`.
-
-    Each active entry is `(names, type_str, is_mono_type_binder)`.
-    """
-    events: list[tuple[int, str, object]] = []
-    for m in _SCOPE_PUBLIC_RE.finditer(syntax):
-        events.append((m.start(), "scope", (m[2], m[3])))
-    for cs, ce in cmd_spans:
-        cmd = syntax[cs:ce]
-        if not _VAR_CMD_RE.match(cmd):
-            continue
-        # Skip `variable (...) in <decl>` which scopes only to the single command.
-        if _POLYTIME_OPEN_IN_RE.search(cmd):
-            continue
-        parsed = [
-            (*_split_binder(bt), bool(_TOP_MONO_TYPE_BINDER_RE.match(bt)))
-            for _, bt in _top_level_binders(cmd, cmd.find("variable") + len("variable"))
-        ]
-        if parsed:
-            events.append((cs, "var", parsed))
-    if not any(ev[1] == "var" for ev in events):
-        return [(0, [])]
-    events.sort(key=lambda e: e[0])
-    top_vars: list[tuple[list[str], str, bool]] = []
-    scopes: list[list[tuple[list[str], str, bool]]] = []
-    checkpoints: list[tuple[int, list[tuple[list[str], str, bool]]]] = [(0, [])]
-    for pos, ev_type, payload in events:
-        if ev_type == "var":
-            entries = payload  # type: ignore[assignment]
-            if scopes:
-                scopes[-1].extend(entries)  # type: ignore[arg-type]
-            else:
-                top_vars.extend(entries)  # type: ignore[arg-type]
-        else:
-            kind, name = payload  # type: ignore[misc]
-            components = name.split(".") if name else [""]
-            if kind == "end":
-                del scopes[max(0, len(scopes) - len(components)):]
-            else:
-                scopes.extend([] for _ in components)
-        active = list(top_vars)
-        for sc in scopes:
-            active.extend(sc)
-        checkpoints.append((pos, active))
-    return checkpoints
-
-
-def _variables_at(
-    offset: int, checkpoints: list[tuple[int, list[tuple[list[str], str, bool]]]]
-) -> list[tuple[list[str], str, bool]]:
-    idx = bisect.bisect_right(checkpoints, offset, key=lambda item: item[0]) - 1
-    return checkpoints[idx][1]
-
-
-def _extract_foundations_decls_from_syntax(
-    syntax: str,
-) -> tuple[
-    list[tuple[str, str, str, frozenset[str]]],
-    list[tuple[str, int, str, str, bool]],
-]:
-    """Extract `(structs, defs)` metadata from one `Foundations/` file's masked `syntax`.
-
-    Each struct entry is `(name, header, body, fields_taking_mono_type)`.
-    Each def entry is `(name, name_end, sig, full_decl, binds_mono_type)`.
-    """
-    structs: list[tuple[str, str, str, frozenset[str]]] = []
-    defs: list[tuple[str, int, str, str, bool]] = []
-    boundaries = command_starts(syntax) + [len(syntax)]
-    cmd_spans = list(zip(boundaries, boundaries[1:]))
-    var_cps = _variable_checkpoints(syntax, cmd_spans) if "variable" in syntax else [(0, [])]
-    for cs, ce in cmd_spans:
-        cmd = syntax[cs:ce]
-        doff = _cmd_decl_offset(cmd)
-        decl = cmd[doff:]
-        sm = _STRUCT_OR_CLASS_HEADER_RE.match(decl)
-        if sm:
-            sname = sm.group(3).rsplit(".", 1)[-1]
-            wm = _WHERE_KW_RE.search(decl)
-            hdr = decl[:wm.start()] if wm else decl
-            body = decl[wm.end():] if wm else ""
-            pfields: set[str] = set()
-            field_starts = list(_STRUCT_FIELD_START_RE.finditer(body))
-            for idx, fm in enumerate(field_starts):
-                fn = fm.group(1)
-                if fn in ("where", "deriving"):
-                    continue
-                fend = field_starts[idx + 1].start() if idx + 1 < len(field_starts) else len(body)
-                if _FIELD_TAKES_MONO_TYPE_RE.search(body[fm.start():fend]):
-                    pfields.add(fn)
-            structs.append((sname, hdr, body, frozenset(pfields)))
-            continue
-        dm = _DEF_OR_ABBREV_HEADER_RE.match(decl)
-        if dm:
-            dname = dm.group(3).rsplit(".", 1)[-1]
-            try:
-                ss, _ = signature_end(decl)
-                dsig = decl[:ss]
-            except ValueError:
-                dsig = decl
-            binders = _top_level_binders(dsig, dm.end())
-            has_mono = any(_TOP_MONO_TYPE_BINDER_RE.match(bt) for _, bt in binders)
-            if not has_mono:
-                active_mono_vars = [
-                    vn
-                    for vnames, _, is_mono in _variables_at(cs, var_cps)
-                    if is_mono
-                    for vn in vnames
-                ]
-                if active_mono_vars:
-                    vpat = re.compile(
-                        r"(?<![A-Za-z0-9_'])(?:"
-                        + "|".join(re.escape(vn) for vn in active_mono_vars)
-                        + r")(?![A-Za-z0-9_'])"
-                    )
-                    if vpat.search(dsig):
-                        has_mono = True
-            defs.append((dname, dm.end(), dsig, decl, has_mono))
-    return (structs, defs)
-
-
-def _build_foundations_pinned_from_decls(
-    all_structs: dict[str, list[tuple[str, str, str, frozenset[str]]]],
-    all_defs: dict[str, list[tuple[str, int, str, str, bool]]],
-) -> FoundationsPinnedIndex:
-    """Build directory-indexed sets of small-universe-pinned structures, fields, defs, and producers."""
-    pinned_structs: dict[str, set[str]] = {}
-    pinned_fields: dict[str, set[str]] = {}
-    for d, slist in all_structs.items():
-        for sname, _hdr, body, pfields in slist:
-            if _BODY_PINS_TYPE_RE.search(body):
-                pinned_structs.setdefault(d, set()).add(sname)
-                pinned_fields.setdefault(d, set()).update(pfields)
-
-    changed = True
-    while changed:
-        changed = False
-        for d, slist in all_structs.items():
-            sp: set[str] = set()
-            for sc in _foundations_dir_scope(d):
-                sp |= pinned_structs.get(sc, set())
-            if not sp:
-                continue
-            pat = re.compile(
-                r"(?<![A-Za-z0-9_'])(?:" + "|".join(re.escape(s) for s in sp) + r")(?![A-Za-z0-9_'])"
-            )
-            for sname, hdr, body, pfields in slist:
-                if sname in pinned_structs.get(d, set()):
-                    continue
-                ext_m = _EXTENDS_CLAUSE_RE.search(hdr)
-                if (ext_m and pat.search(ext_m.group(1))) or pat.search(body):
-                    pinned_structs.setdefault(d, set()).add(sname)
-                    pinned_fields.setdefault(d, set()).update(pfields)
-                    changed = True
-
-    # `pinned_producers` tracks defs whose return type is a pinned struct (used strictly as
-    # receivers of `(<producer> ...).<field_or_def>`, never matched as bare identifiers).
-    # `pinned_defs` tracks ONLY defs that actually bind a monomorphic `Type` parameter AND
-    # connect to a pinned struct/field/def/producer.
-    pinned_producers: dict[str, set[str]] = {}
-    pinned_defs: dict[str, set[str]] = {}
-    for d, dlist in all_defs.items():
-        sp: set[str] = set()
-        for sc in _foundations_dir_scope(d):
-            sp |= pinned_structs.get(sc, set())
-        if not sp:
-            continue
-        sp_pat = re.compile(
-            r"(?<![A-Za-z0-9_'])(?:" + "|".join(re.escape(s) for s in sp) + r")(?![A-Za-z0-9_'])"
-        )
-        for dname, name_end, dsig, _full_decl, _has_mono in dlist:
-            if sp_pat.search(_sig_return_type(dsig, name_end)):
-                pinned_producers.setdefault(d, set()).add(dname)
-
-    for _ in range(3):
-        for d, dlist in all_defs.items():
-            sp: set[str] = set()
-            sf: set[str] = set()
-            sd_set: set[str] = set()
-            spr_set: set[str] = set()
-            for sc in _foundations_dir_scope(d):
-                sp |= pinned_structs.get(sc, set())
-                sf |= pinned_fields.get(sc, set())
-                sd_set |= pinned_defs.get(sc, set())
-                spr_set |= pinned_producers.get(sc, set())
-            if not sp:
-                continue
-            all_parts = [
-                rf"(?<![A-Za-z0-9_']){re.escape(s)}(?![A-Za-z0-9_'])"
-                for s in (sp | sd_set | spr_set)
-            ] + [rf"\.{re.escape(f)}(?![A-Za-z0-9_'])" for f in sf]
-            all_pat = re.compile("|".join(all_parts))
-            for dname, _name_end, _dsig, full_decl, has_mono in dlist:
-                if not has_mono or dname in pinned_defs.get(d, set()):
-                    continue
-                if all_pat.search(full_decl):
-                    pinned_defs.setdefault(d, set()).add(dname)
-
-    return FoundationsPinnedIndex(
-        structs_by_dir={d: frozenset(v) for d, v in pinned_structs.items() if v},
-        fields_by_dir={d: frozenset(v) for d, v in pinned_fields.items() if v},
-        defs_by_dir={d: frozenset(v) for d, v in pinned_defs.items() if v},
-        producers_by_dir={d: frozenset(v) for d, v in pinned_producers.items() if v},
-    )
-
-
-def _build_foundations_pinned_index(
-    syntaxes_by_dir: dict[str, list[str]],
-) -> FoundationsPinnedIndex:
-    """Build directory-indexed sets of small-universe-pinned structures, fields, defs, and producers."""
-    all_structs: dict[str, list[tuple[str, str, str, frozenset[str]]]] = {}
-    all_defs: dict[str, list[tuple[str, int, str, str, bool]]] = {}
-    for d, syn_list in syntaxes_by_dir.items():
-        for syn in syn_list:
-            st, df = _extract_foundations_decls_from_syntax(syn)
-            if st:
-                all_structs.setdefault(d, []).extend(st)
-            if df:
-                all_defs.setdefault(d, []).extend(df)
-    return _build_foundations_pinned_from_decls(all_structs, all_defs)
-
-
-_STRUCT_CONT_PREFIXES = ("where", "extends", "deriving", "--", "/-", ")", "}", "]", "|", ":")
-
-
-def _has_pinned_struct_candidate(txt: str) -> bool:
-    """Fast raw-text pre-filter: whether `txt` has a `structure`/`class` block containing `: Type`."""
-    if ("structure " not in txt and "class " not in txt) or "Type" not in txt:
-        return False
-    if not _MONO_TYPE_LITERAL_RE.search(txt):
-        return False
-    lines: list[str] | None = None
-    for m in _STRUCT_DECL_FAST_RE.finditer(txt):
-        if lines is None:
-            lines = txt.splitlines()
-        start_li = txt.count("\n", 0, m.start())
-        hdr_ind = _indent_of(lines[start_li])
-        chunk = [lines[start_li]]
-        for j in range(start_li + 1, len(lines)):
-            ln = lines[j]
-            s = ln.lstrip(" ")
-            if not s:
-                continue
-            if _indent_of(ln) <= hdr_ind and not s.startswith(_STRUCT_CONT_PREFIXES):
-                break
-            chunk.append(ln)
-        if _BODY_PINS_TYPE_RE.search("\n".join(chunk)):
-            return True
-    return False
-
-
-def _build_foundations_pinned_from_texts(
-    files_by_dir: dict[str, list[str]],
-) -> FoundationsPinnedIndex:
-    """Two-stage pre-filtered builder shared identically by `--report` and `--base` modes."""
-    extracted_cache: dict[
-        tuple[str, int],
-        tuple[
-            list[tuple[str, str, str, frozenset[str]]],
-            list[tuple[str, int, str, str, bool]],
-        ],
-    ] = {}
-    direct_dirs: set[str] = set()
-    direct_structs_by_dir: dict[str, set[str]] = {}
-    direct_fields_by_dir: dict[str, set[str]] = {}
-
-    # Stage 1: only mask files declaring a `structure`/`class` block containing a monomorphic `Type`.
-    for d, texts in files_by_dir.items():
-        for idx, txt in enumerate(texts):
-            if not _has_pinned_struct_candidate(txt):
-                continue
-            try:
-                _, syn = masks(txt)
-            except ValueError:
-                continue
-            st, df = _extract_foundations_decls_from_syntax(syn)
-            extracted_cache[(d, idx)] = (st, df)
-            for sname, _hdr, body, pfields in st:
-                if _BODY_PINS_TYPE_RE.search(body):
-                    direct_dirs.add(d)
-                    direct_structs_by_dir.setdefault(d, set()).add(sname)
-                    if pfields:
-                        direct_fields_by_dir.setdefault(d, set()).update(pfields)
-
-    if not direct_dirs:
-        return FoundationsPinnedIndex(
-            structs_by_dir={}, fields_by_dir={}, defs_by_dir={}, producers_by_dir={}
-        )
-
-    # Stage 2: only parse files in directories whose scope reaches a directly pinned directory,
-    # narrowing raw-text scanning to files mentioning a scoped pinned struct or `.field` (or, for
-    # files containing a monomorphic `: Type` def, a scoped pinned def), reusing Stage 1
-    # extractions so no file is masked or parsed twice.
-    all_structs: dict[str, list[tuple[str, str, str, frozenset[str]]]] = {}
-    all_defs: dict[str, list[tuple[str, int, str, str, bool]]] = {}
-    parsed_keys: set[tuple[str, int]] = set()
-    struct_toks_by_dir: dict[str, set[str]] = {
-        d: set(direct_structs_by_dir.get(d, set())) for d in direct_dirs
-    }
-    field_toks_by_dir: dict[str, set[str]] = {
-        d: set(direct_fields_by_dir.get(d, set())) for d in direct_dirs
-    }
-    def_toks_by_dir: dict[str, set[str]] = {}
-    for _ in range(2):
-        added_any = False
-        for d, texts in files_by_dir.items():
-            scoped_structs: set[str] = set()
-            scoped_fields: set[str] = set()
-            scoped_defs: set[str] = set()
-            for sc in _foundations_dir_scope(d):
-                scoped_structs |= struct_toks_by_dir.get(sc, set())
-                scoped_fields |= field_toks_by_dir.get(sc, set())
-                scoped_defs |= def_toks_by_dir.get(sc, set())
-            if not scoped_structs and not scoped_fields and not scoped_defs:
-                continue
-            struct_parts = [
-                rf"(?<![A-Za-z0-9_']){re.escape(t)}(?![A-Za-z0-9_'])" for t in scoped_structs
-            ]
-            struct_re_d = re.compile("|".join(struct_parts)) if struct_parts else None
-            mono_parts = [rf"\.{re.escape(f)}(?![A-Za-z0-9_'])" for f in scoped_fields] + [
-                rf"(?<![A-Za-z0-9_']){re.escape(dn)}(?![A-Za-z0-9_'])" for dn in scoped_defs
-            ]
-            mono_re_d = re.compile("|".join(mono_parts)) if mono_parts else None
-            scoped_dot_fields = tuple(f".{f}" for f in scoped_fields)
-            scoped_structs_t = tuple(scoped_structs)
-            scoped_defs_t = tuple(scoped_defs)
-            for idx, txt in enumerate(texts):
-                key = (d, idx)
-                if key in parsed_keys:
-                    continue
-                cached = extracted_cache.get(key)
-                if cached is None:
-                    if (
-                        "structure " not in txt
-                        and "class " not in txt
-                        and "def " not in txt
-                        and "abbrev " not in txt
-                    ):
-                        continue
-                    matched = bool(
-                        struct_re_d
-                        and any(t in txt for t in scoped_structs_t)
-                        and struct_re_d.search(txt)
-                    )
-                    if not matched and mono_re_d is not None:
-                        matched = (
-                            "Type" in txt
-                            and (
-                                any(df in txt for df in scoped_dot_fields)
-                                or any(dn in txt for dn in scoped_defs_t)
-                            )
-                            and bool(_MONO_TYPE_LITERAL_RE.search(txt))
-                            and bool(_BODY_PINS_TYPE_RE.search(txt))
-                            and bool(mono_re_d.search(txt))
-                        )
-                    if not matched:
-                        continue
-                    try:
-                        _, syn = masks(txt)
-                    except ValueError:
-                        continue
-                    cached = _extract_foundations_decls_from_syntax(syn)
-                    extracted_cache[key] = cached
-                parsed_keys.add(key)
-                st, df = cached
-                if st:
-                    all_structs.setdefault(d, []).extend(st)
-                if df:
-                    all_defs.setdefault(d, []).extend(df)
-                added_any = True
-        if not added_any:
-            break
-        partial = _build_foundations_pinned_from_decls(all_structs, all_defs)
-        grew_toks = False
-        for d_p in set(partial.structs_by_dir) | set(partial.fields_by_dir) | set(partial.defs_by_dir):
-            new_st = set(partial.structs_by_dir.get(d_p, frozenset()))
-            new_fl = set(partial.fields_by_dir.get(d_p, frozenset()))
-            new_df = set(partial.defs_by_dir.get(d_p, frozenset()))
-            cur_st = struct_toks_by_dir.setdefault(d_p, set())
-            cur_fl = field_toks_by_dir.setdefault(d_p, set())
-            cur_df = def_toks_by_dir.setdefault(d_p, set())
-            if (
-                not new_st.issubset(cur_st)
-                or not new_fl.issubset(cur_fl)
-                or not new_df.issubset(cur_df)
-            ):
-                cur_st.update(new_st)
-                cur_fl.update(new_fl)
-                cur_df.update(new_df)
-                grew_toks = True
-        if not grew_toks:
-            return partial
-    return _build_foundations_pinned_from_decls(all_structs, all_defs)
-
-
 def _has_mono_type_reason(raw_lines: list[str], cmd_first_line: int, binder_line: int) -> bool:
     """Whether `-- mono-type: <reason>` annotates the declaration, binder, or attached header block.
 
@@ -2817,214 +2371,6 @@ def _has_mono_type_reason(raw_lines: list[str], cmd_first_line: int, binder_line
             continue
         break
     return False
-
-
-def _call_arg_span(expr: str, start: int) -> str:
-    """Return the application argument slice of `expr[start:]` up to a depth-0 separator or unmatched closer."""
-    depth = 0
-    n = len(expr)
-    i = start
-    while i < n:
-        ch = expr[i]
-        if ch in _OPEN_BRACKETS:
-            depth += 1
-            i += 1
-            continue
-        if ch in _CLOSE_BRACKETS:
-            depth -= 1
-            if depth < 0:
-                return expr[start:i]
-            i += 1
-            continue
-        if depth == 0:
-            if _CALL_SPAN_STOP_RE.match(expr, i):
-                return expr[start:i]
-        i += 1
-    return expr[start:]
-
-
-def _matching_open_paren(expr: str, close_idx: int) -> int | None:
-    """Return index of `(` matching `)` at `close_idx`, or `None` if unmatched."""
-    depth = 0
-    for i in range(close_idx, -1, -1):
-        ch = expr[i]
-        if ch == ")":
-            depth += 1
-        elif ch == "(":
-            depth -= 1
-            if depth == 0:
-                return i
-    return None
-
-
-def _expr_connects_to_reach(
-    expr: str,
-    rpat: re.Pattern[str],
-    struct_re: re.Pattern[str] | None,
-    pvar_re: re.Pattern[str] | None,
-    def_re: re.Pattern[str] | None,
-    recv_entity_re: re.Pattern[str] | None,
-    method_names: set[str],
-) -> bool:
-    """Whether `expr` passes a `reach` term to a pinned struct, pinned-struct var, or pinned def/method."""
-    if not rpat.search(expr):
-        return False
-    # 1. Direct pinned struct application (e.g. `PinnedTensor Nat I`).
-    if struct_re is not None:
-        for m in struct_re.finditer(expr):
-            if rpat.search(_call_arg_span(expr, m.end())):
-                return True
-    # 2. Pinned-struct variable (or dotted projection chain on one, e.g. `M.Mem Y`, `D.dim (T.image A)`,
-    #    `F (wires K a b n)`, `S.toPricedSpace.price z ...`).
-    if pvar_re is not None:
-        for m in pvar_re.finditer(expr):
-            if rpat.search(_call_arg_span(expr, m.end())):
-                return True
-    # 3. Bare (non-dot-projected, non-shadowed) pinned `def` application (e.g. `unit K L n`,
-    #    `prices K V`, `prod fun e => ...`).
-    if def_re is not None:
-        for m in def_re.finditer(expr):
-            if rpat.search(_call_arg_span(expr, m.end())):
-                return True
-    # 4. Parenthesized receiver producing a pinned struct followed by `.field` / `.method`
-    #    (e.g. `((twoSite K e).point z)`, `((matrixRank K).pull π)`). Never matches capitalized
-    #    module paths (`Real.pi`) or unrelated receivers (`s.prod`, `(s.filter p).prod`).
-    if recv_entity_re is not None and method_names and ")." in expr:
-        for m in re.finditer(r"\)\.([A-Za-z_α-ωΑ-Ω][\w'α-ωΑ-Ω]*)(?![A-Za-z0-9_'])", expr):
-            if m.group(1) not in method_names:
-                continue
-            open_pos = _matching_open_paren(expr, m.start())
-            if open_pos is None:
-                continue
-            recv = expr[open_pos + 1:m.start()]
-            if recv_entity_re.search(recv) and rpat.search(_call_arg_span(expr, m.end())):
-                return True
-    return False
-
-
-def _var_is_pinned_in_decl(
-    kind: str,
-    decl_name: str,
-    decl: str,
-    name_end: int,
-    bvars: list[str],
-    pinned_structs: set[str],
-    pinned_fields: set[str],
-    pinned_defs: set[str],
-    pinned_producers: set[str] = (),  # type: ignore[assignment]
-    active_vars: list[tuple[list[str], str, bool]] = (),  # type: ignore[assignment]
-) -> bool:
-    """Whether every bound `Type` variable in `bvars` is constrained to `Type` by pinned entities."""
-    try:
-        ss, se = signature_end(decl)
-        sig = decl[:ss]
-        body = decl[se:]
-    except ValueError:
-        sig = decl
-        body = ""
-    binders = _top_level_binders(sig, name_end)
-    ret_type = _sig_return_type(sig, name_end)
-    parsed_binders: list[tuple[list[str], str]] = [_split_binder(bt) for _, bt in binders]
-    local_binder_names = {nm for names, _ in parsed_binders for nm in names}
-    self_leaf = decl_name.rsplit(".", 1)[-1]
-    other_defs = pinned_defs - {self_leaf} - local_binder_names
-
-    struct_re = (
-        re.compile(
-            r"(?<![A-Za-z0-9_'])(?:"
-            + "|".join(re.escape(s) for s in pinned_structs)
-            + r")(?![A-Za-z0-9_'])"
-        )
-        if pinned_structs
-        else None
-    )
-    def_re = (
-        re.compile(
-            r"(?<![A-Za-z0-9_'.])(?:"
-            + "|".join(re.escape(dn) for dn in other_defs)
-            + r")(?![A-Za-z0-9_'])"
-        )
-        if other_defs
-        else None
-    )
-
-    pinned_struct_vars: set[str] = set()
-    if struct_re is not None:
-        for names, btype in parsed_binders:
-            if struct_re.search(btype):
-                pinned_struct_vars.update(names)
-        for names, vtype, _ in active_vars:
-            if struct_re.search(vtype):
-                for nm in names:
-                    if nm not in local_binder_names:
-                        pinned_struct_vars.add(nm)
-    pvar_re = (
-        re.compile(
-            r"(?<![A-Za-z0-9_'.])(?:"
-            + "|".join(re.escape(vn) for vn in pinned_struct_vars)
-            + r")(?:\.[A-Za-z_α-ωΑ-Ω][\w'α-ωΑ-Ω]*)*(?![A-Za-z0-9_'])"
-        )
-        if pinned_struct_vars
-        else None
-    )
-    recv_entities = set(pinned_structs) | pinned_struct_vars | set(pinned_producers)
-    recv_entity_re = (
-        re.compile(
-            r"(?<![A-Za-z0-9_'])(?:"
-            + "|".join(re.escape(x) for x in recv_entities)
-            + r")(?![A-Za-z0-9_'])"
-        )
-        if recv_entities
-        else None
-    )
-    method_names = set(pinned_fields) | other_defs
-
-    for v in bvars:
-        # Bound variable used as domain of a `v → ... → Type` family binder pins `v : Type`.
-        fam_re = re.compile(
-            rf"(?<![A-Za-z0-9_']){re.escape(v)}\s*(?:→|->)[^:()\[\]{{}}]*\bType(?![A-Za-z0-9_'.*])"
-        )
-        if any(fam_re.search(btype) for _, btype in parsed_binders):
-            continue
-        if struct_re is None and pvar_re is None and def_re is None:
-            return False
-        reach = {v}
-        connected = False
-        for _ in range(3):
-            rpat = re.compile(
-                r"(?<![A-Za-z0-9_'])(?:" + "|".join(re.escape(x) for x in reach) + r")(?![A-Za-z0-9_'])"
-            )
-            for names, btype in parsed_binders:
-                if rpat.search(btype):
-                    if _expr_connects_to_reach(
-                        btype, rpat, struct_re, pvar_re, def_re, recv_entity_re, method_names
-                    ):
-                        connected = True
-                    # Family binder `b : κ → PinnedStruct ...` (without `=`/`↔`) pins index `κ`.
-                    elif (
-                        struct_re is not None
-                        and struct_re.search(btype)
-                        and re.search(r"→|->", btype)
-                        and not re.search(r"=|↔|<->", btype)
-                    ):
-                        connected = True
-                    reach.update(names)
-            if connected:
-                break
-        if not connected:
-            rpat = re.compile(
-                r"(?<![A-Za-z0-9_'])(?:" + "|".join(re.escape(x) for x in reach) + r")(?![A-Za-z0-9_'])"
-            )
-            if _expr_connects_to_reach(
-                ret_type, rpat, struct_re, pvar_re, def_re, recv_entity_re, method_names
-            ):
-                connected = True
-        if not connected and kind in ("def", "abbrev") and struct_re and struct_re.search(ret_type):
-            if re.search(rf"(?<![A-Za-z0-9_']){re.escape(v)}(?![A-Za-z0-9_'])", body):
-                connected = True
-        if not connected:
-            return False
-    return True
 
 
 # --- Import-closure computation -----------------------------------------------------------------
@@ -3151,72 +2497,6 @@ def _default_exemptions() -> ClosureExemptions:
     return _compute_exemptions(ROOT)
 
 
-def _compute_foundations_pinned(
-    root: Path,
-    *,
-    head_commit: str | None = None,
-    preloaded: dict[str, str] | None = None,
-    needed_dirs: set[str] | None = None,
-) -> FoundationsPinnedIndex:
-    """Index small-universe-pinned `Foundations/` structures, fields, defs, and producers."""
-    files_by_dir: dict[str, list[str]] = {}
-    if preloaded is not None:
-        for rel, text in preloaded.items():
-            if not rel.startswith("CslibFrontier/Foundations/"):
-                continue
-            d = rel.rsplit("/", 1)[0]
-            if needed_dirs is not None and d not in needed_dirs:
-                continue
-            files_by_dir.setdefault(d, []).append(text)
-        return _build_foundations_pinned_from_texts(files_by_dir)
-
-    if needed_dirs is not None and not needed_dirs:
-        return FoundationsPinnedIndex(
-            structs_by_dir={}, fields_by_dir={}, defs_by_dir={}, producers_by_dir={}
-        )
-
-    if head_commit is not None:
-        dirs_to_list = (
-            [f"{d}/" for d in sorted(needed_dirs)]
-            if needed_dirs is not None
-            else ["CslibFrontier/Foundations/"]
-        )
-        ls_args = ["-c", "core.quotepath=false", "ls-tree", "-z", "--name-only"]
-        if needed_dirs is None:
-            ls_args.append("-r")
-        ls_args.extend([head_commit, "--", *dirs_to_list])
-        ls_proc = _git(root, *ls_args)
-        paths = [
-            p for p in ls_proc.stdout.split("\0")
-            if p.startswith("CslibFrontier/Foundations/") and p.endswith(".lean")
-            and (needed_dirs is None or p.rsplit("/", 1)[0] in needed_dirs)
-        ] if ls_proc.returncode == 0 else []
-        fetched = _batch_read_commit_files(root, head_commit, paths)
-        for rel, text in fetched.items():
-            files_by_dir.setdefault(rel.rsplit("/", 1)[0], []).append(text)
-        return _build_foundations_pinned_from_texts(files_by_dir)
-
-    scan_dirs = (
-        [root / d for d in sorted(needed_dirs)]
-        if needed_dirs is not None
-        else [root / "CslibFrontier" / "Foundations"]
-    )
-    for dpath in scan_dirs:
-        if not dpath.is_dir():
-            continue
-        it = dpath.glob("*.lean") if needed_dirs is not None else dpath.rglob("*.lean")
-        for p in sorted(it):
-            if p.is_symlink() or not p.is_file():
-                continue
-            rel = str(p.relative_to(root).as_posix())
-            try:
-                text = p.read_text(encoding="utf-8", errors="replace")
-            except OSError:
-                continue
-            files_by_dir.setdefault(rel.rsplit("/", 1)[0], []).append(text)
-    return _build_foundations_pinned_from_texts(files_by_dir)
-
-
 # --- Scanner ------------------------------------------------------------------------------------
 
 def scan_file(
@@ -3227,7 +2507,6 @@ def scan_file(
     exemptions: ClosureExemptions | None = None,
     incomplete: list[str] | None = None,
     base_text: str | None = None,
-    foundations_pinned: FoundationsPinnedIndex | None = None,
 ) -> list[Finding]:
     """Scan one Lean file under `CslibFrontier/` for tactic-adoption and hygiene anti-patterns.
 
@@ -3523,8 +2802,6 @@ def scan_file(
     meta_sections = _meta_sections(syntax) if "meta" in syntax else [(0, False)]
     ns_cps: list[tuple[int, str]] | None = None
     base_by_counts: dict[tuple[str, str, str], int] | None = None
-    mono_pinned_cache: tuple[set[str], set[str], set[str], set[str]] | None = None
-    var_cps: list[tuple[int, list[tuple[list[str], str, bool]]]] | None = None
 
     for cmd_start, cmd_end in cmd_spans:
         cmd_syntax = syntax[cmd_start:cmd_end]
@@ -3908,78 +3185,26 @@ def scan_file(
                         _MONO_TYPE_CTOR_BINDER_RE.match(btext) for _, btext in binders
                     )
                     if not has_mono_type_ctor:
-                        mono_binders = [
-                            (boff, btext)
-                            for boff, btext in binders
-                            if _TOP_MONO_TYPE_BINDER_RE.match(btext)
-                        ]
-                        if mono_binders:
-                            if mono_pinned_cache is None:
-                                dir_rel = rel_path.rsplit("/", 1)[0]
-                                if foundations_pinned is not None:
-                                    sp: set[str] = set()
-                                    sf: set[str] = set()
-                                    sd: set[str] = set()
-                                    spr: set[str] = set()
-                                    for sc in _foundations_dir_scope(dir_rel):
-                                        sp |= foundations_pinned.structs_by_dir.get(sc, frozenset())
-                                        sf |= foundations_pinned.fields_by_dir.get(sc, frozenset())
-                                        sd |= foundations_pinned.defs_by_dir.get(sc, frozenset())
-                                        spr |= foundations_pinned.producers_by_dir.get(
-                                            sc, frozenset()
-                                        )
-                                else:
-                                    local_idx = _build_foundations_pinned_index({dir_rel: [syntax]})
-                                    sp = set(local_idx.structs_by_dir.get(dir_rel, frozenset()))
-                                    sf = set(local_idx.fields_by_dir.get(dir_rel, frozenset()))
-                                    sd = set(local_idx.defs_by_dir.get(dir_rel, frozenset()))
-                                    spr = set(local_idx.producers_by_dir.get(dir_rel, frozenset()))
-                                mono_pinned_cache = (sp, sf, sd, spr)
-                            if var_cps is None:
-                                var_cps = (
-                                    _variable_checkpoints(syntax, cmd_spans)
-                                    if "variable" in syntax
-                                    else [(0, [])]
-                                )
-                            sp, sf, sd, spr = mono_pinned_cache
-                            is_pinned_struct = (
-                                kind in ("structure", "class")
-                                and decl_name.rsplit(".", 1)[-1] in sp
-                            )
-                            if not is_pinned_struct:
-                                active_vars = _variables_at(cmd_start, var_cps)
-                                for boff, btext in mono_binders:
-                                    b_line = _line_of(starts, cmd_start + boff)
-                                    if not _line_in_ranges(b_line, changed_ranges):
-                                        continue
-                                    if _has_mono_type_reason(raw_lines, cmd_first_line, b_line):
-                                        continue
-                                    bvars = _split_binder(btext)[0]
-                                    if bvars and _var_is_pinned_in_decl(
-                                        kind,
-                                        decl_name,
-                                        cmd_syntax,
-                                        pub_m.end(),
-                                        bvars,
-                                        sp,
-                                        sf,
-                                        sd,
-                                        spr,
-                                        active_vars,
-                                    ):
-                                        continue
-                                    findings.append(Finding(
-                                        rule="foundations-mono-type",
-                                        path=rel_path,
-                                        line=b_line,
-                                        message=(
-                                            f"Public `{kind} {decl_name}` in `Foundations/` binds "
-                                            f"`{btext.strip()}` at universe `Type`; prefer "
-                                            "`Type*` (or an explicit universe parameter) unless "
-                                            "fixed to `Type` by an existing definition (or "
-                                            "annotate with `-- mono-type: <reason>`)."
-                                        ),
-                                    ))
+                        for boff, btext in binders:
+                            if not _TOP_MONO_TYPE_BINDER_RE.match(btext):
+                                continue
+                            b_line = _line_of(starts, cmd_start + boff)
+                            if not _line_in_ranges(b_line, changed_ranges):
+                                continue
+                            if _has_mono_type_reason(raw_lines, cmd_first_line, b_line):
+                                continue
+                            findings.append(Finding(
+                                rule="foundations-mono-type",
+                                path=rel_path,
+                                line=b_line,
+                                message=(
+                                    f"Public `{kind} {decl_name}` in `Foundations/` binds "
+                                    f"`{btext.strip()}` at universe `Type`; prefer "
+                                    "`Type*` (or an explicit universe parameter) unless "
+                                    "fixed to `Type` by an existing definition (or "
+                                    "annotate with `-- mono-type: <reason>`)."
+                                ),
+                            ))
 
         decl_off = _cmd_decl_offset(cmd_syntax)
         decl_syntax = cmd_syntax[decl_off:]
@@ -5123,7 +4348,6 @@ def format_annotations(
 
 _WORKER_EXEMPTIONS: ClosureExemptions | None = None
 _WORKER_BASE_TEXTS: dict[str, str] = {}
-_WORKER_FOUNDATIONS_PINNED: FoundationsPinnedIndex | None = None
 
 
 def _scan_target_worker(
@@ -5137,7 +4361,6 @@ def _scan_target_worker(
         exemptions=_WORKER_EXEMPTIONS,
         incomplete=inc,
         base_text=_WORKER_BASE_TEXTS.get(item[0]),
-        foundations_pinned=_WORKER_FOUNDATIONS_PINNED,
     )
     return found, inc
 
@@ -5147,9 +4370,8 @@ def _scan_targets(
     *,
     exemptions: ClosureExemptions | None = None,
     base_texts: dict[str, str] | None = None,
-    foundations_pinned: FoundationsPinnedIndex | None = None,
 ) -> tuple[list[Finding], list[str]]:
-    global _WORKER_EXEMPTIONS, _WORKER_BASE_TEXTS, _WORKER_FOUNDATIONS_PINNED
+    global _WORKER_EXEMPTIONS, _WORKER_BASE_TEXTS
     ex = exemptions if exemptions is not None else _default_exemptions()
     btexts = base_texts or {}
     workers = min(8, max(1, os.cpu_count() or 1))
@@ -5157,7 +4379,6 @@ def _scan_targets(
         import multiprocessing
         _WORKER_EXEMPTIONS = ex
         _WORKER_BASE_TEXTS = btexts
-        _WORKER_FOUNDATIONS_PINNED = foundations_pinned
         try:
             ctx = multiprocessing.get_context("fork")
             findings: list[Finding] = []
@@ -5180,7 +4401,6 @@ def _scan_targets(
                 exemptions=ex,
                 incomplete=incomplete,
                 base_text=btexts.get(rel_path),
-                foundations_pinned=foundations_pinned,
             )
         )
     return findings, incomplete
@@ -5204,7 +4424,6 @@ def run(args: argparse.Namespace) -> int:
     if scan_all:
         preloaded = {p: t for p, t, _ in loaded.targets}
         exemptions = _compute_exemptions(root, preloaded=preloaded)
-        foundations_pinned = _compute_foundations_pinned(root, preloaded=preloaded)
     else:
         head_commit: str | None = None
         if args.ref is not None:
@@ -5214,23 +4433,11 @@ def run(args: argparse.Namespace) -> int:
             if resolved_head.returncode == 0:
                 head_commit = resolved_head.stdout.strip()
         exemptions = _compute_exemptions(root, head_commit=head_commit)
-        needed_found_dirs: set[str] = set()
-        for rel_path, _, _ in loaded.targets:
-            if rel_path.startswith("CslibFrontier/Foundations/"):
-                needed_found_dirs.update(_foundations_dir_scope(rel_path.rsplit("/", 1)[0]))
-        foundations_pinned = (
-            _compute_foundations_pinned(
-                root, head_commit=head_commit, needed_dirs=needed_found_dirs
-            )
-            if needed_found_dirs
-            else None
-        )
 
     findings, scan_incomplete = _scan_targets(
         loaded.targets,
         exemptions=exemptions,
         base_texts=loaded.base_texts,
-        foundations_pinned=foundations_pinned,
     )
     incomplete = loaded.incomplete + scan_incomplete
     files_scanned = len(loaded.targets) - len(scan_incomplete)

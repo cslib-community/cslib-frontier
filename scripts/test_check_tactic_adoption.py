@@ -1370,99 +1370,28 @@ class RuleTests(unittest.TestCase):
             ["foundations-mono-type"],
         )
 
-        # Small-universe-pinned structures (fields pinning `Type` or extending a pinned structure)
-        # and declarations passing the bound `Type` variable to them are skipped, while unpinned
-        # structures and unrelated `Type` binders in the same file still trigger.
-        pinned_struct_file = (
-            "structure PinnedTensor (K : Type*) (I : Type) where\n"
-            "  Index : I → Type\n"
-            "structure PinnedSub (K : Type*) (I : Type) extends PinnedTensor K I where\n"
-            "  weight : Nat\n"
-            "structure UnpinnedBox (X : Type) where\n"
-            "  val : X\n"
-            "def makeUnit (J : Type) : PinnedTensor Nat J where\n"
-            "  Index _ := Unit\n"
-            "theorem ok_uses_struct {I : Type} (t : PinnedTensor Nat I) : True := trivial\n"
-            "theorem ok_uses_def {L : Type} : True := by\n"
-            "  have _ := makeUnit L; trivial\n"
-            "theorem ok_ret_uses_def {L : Type} : makeUnit L = makeUnit L := rfl\n"
-            "theorem ok_type_family {κ : Type} {α : κ → Nat → Type} : True := trivial\n"
-            "-- mono-type: pinned by external ClockedComp\n"
+        # `-- mono-type: <reason>` opt-out annotations (inline, directly above, or above attached
+        # `/-- ... -/` docstrings and `@[...]` attributes) suppress the advisory, whereas a blank
+        # line breaks attachment and unannotated declarations still trigger.
+        annotated_file = (
+            "-- mono-type: pinned by external API\n"
             "theorem ok_annotated_above {α : Type} : True := trivial\n"
             "theorem ok_annotated_inline {α : Type} : True := trivial -- mono-type: external API\n"
-            "theorem bad_unrelated {I : Type} (t : PinnedTensor Nat I) {X : Type} (xs : List X) :\n"
-            "    xs.length = xs.length := rfl\n"
-            "theorem bad_local_sum {α : Nat → Type} {κ : Type} (f : κ → Nat) : True := trivial\n"
-        )
-        # Note: `ok_uses_def` does NOT mention `makeUnit` in its signature, so it IS flagged,
-        # while `ok_ret_uses_def` mentions `makeUnit L` in its signature and IS skipped.
-        hits_pinned = cta.scan_file(
-            "CslibFrontier/Foundations/LinearAlgebra/Demo.lean", HEADER + pinned_struct_file
-        )
-        flagged_names = [h.message.split("`")[1] for h in hits_pinned]
-        self.assertEqual(
-            flagged_names,
-            [
-                "structure UnpinnedBox",
-                "theorem ok_uses_def",
-                "theorem bad_unrelated",
-                "theorem bad_local_sum",
-            ],
-        )
-        # Only the unrelated `{X : Type}` binder on `bad_unrelated` is flagged (not `{I : Type}`).
-        self.assertIn("{X : Type}", hits_pinned[2].message)
-
-        # Pinned field (e.g. `HadamardClass.Mem` / `Covering.CoveredBy`), `variable` receivers,
-        # bracket-aware instance binders, family binders `b : κ → PinnedTensor`, and `-- mono-type:`
-        # above `/-- ... -/` docstrings.
-        pinned_field_file = (
-            "structure MyClass where\n"
-            "  V : Type\n"
-            "  pi : (Y : Type) → Prop\n"
-            "  Mem : (Y : Type) → Prop\n"
-            "def one : MyClass where\n  V := Unit\n  pi _ := True\n  Mem _ := True\n"
-            "def restrict (c : MyClass) : MyClass := c\n"
-            "def prod {κ : Type} (b : κ → MyClass) : MyClass where\n"
-            "  V := κ\n  pi _ := True\n  Mem _ := True\n"
-            "def mkClass (n : Nat) : MyClass := one\n"
-            "variable (M : MyClass)\n"
-            "theorem mem_ok {Y : Type} (hY : M.Mem Y) : True := trivial\n"
-            "theorem producer_ok {Y : Type} : (mkClass 0).Mem Y := trivial\n"
-            "theorem inst_ok {I : Type} [Cls (MyClass) (a : Nat)] (b : I → MyClass) : True := trivial\n"
-            "theorem inst_bracket_ok {I : Type} [Cls (PinnedArg I) (a : Nat)] : True := trivial\n"
             "-- mono-type: pinned by external API\n"
             "/-- Documented theorem.\n"
             "Second line. -/\n"
             "@[simp]\n"
             "theorem ok_doc_annotated {α : Type} : True := trivial\n"
-            "theorem mem_bad {Y : Type} : True := trivial\n"
-            # Adversarial negative controls: generic leaf/field names must NEVER suppress
-            # unrelated monomorphic `{X : Type}` declarations!
-            "theorem bad_pi {X : Type} (x : X) : Real.pi = Real.pi → x = x := fun _ => rfl\n"
-            "theorem bad_restrict {X : Type} (s : Set X) (f : X → Nat) : s.restrict f = s.restrict f := rfl\n"
-            "theorem bad_one {X : Type} [One X] (x : X) : (one : X) = x → True := fun _ => trivial\n"
-            "theorem bad_prod {X : Type} (s : Finset X) (f : X → Nat) : s.prod f = s.prod f := rfl\n"
-            "theorem bad_paren_prod {X : Type} (s : Finset X) (p : X → Bool) (f : X → Nat) :\n"
-            "    (s.filter p).prod f = (s.filter p).prod f := rfl\n"
-            "theorem bad_V {X : Type} (s : S X) : s.V = s.V := rfl\n"
-            "theorem bad_bracket_inst {I : Type} [Cls (PinnedArg Nat) (a : I)] : True := trivial\n"
-            "structure PinnedArg (I : Type) where\n  F : I → Type\n"
+            "-- mono-type: separated by blank line does not attach\n"
+            "\n"
+            "theorem bad_blank_gap {α : Type} : True := trivial\n"
+            "-- mono-type:\n"
+            "theorem bad_empty_reason {α : Type} : True := trivial\n"
         )
-        hits_field = cta.scan_file(
-            "CslibFrontier/Foundations/Geometry/Demo.lean", HEADER + pinned_field_file
-        )
+        hits_ann = cta.scan_file("CslibFrontier/Foundations/A.lean", HEADER + annotated_file)
         self.assertEqual(
-            [h.message.split("`")[1] for h in hits_field],
-            [
-                "theorem mem_bad",
-                "theorem bad_pi",
-                "theorem bad_restrict",
-                "theorem bad_one",
-                "theorem bad_prod",
-                "theorem bad_paren_prod",
-                "theorem bad_V",
-                "theorem bad_bracket_inst",
-            ],
+            [h.message.split("`")[1] for h in hits_ann],
+            ["theorem bad_blank_gap", "theorem bad_empty_reason"],
         )
 
     def test_long_inline_def_by(self) -> None:
@@ -1813,6 +1742,11 @@ class RuleTests(unittest.TestCase):
                 "at_intro_hyp",
                 "theorem intro_div : ∀ a d : ℝ, a / d = 0 → a / d ≤ 1 := by\n"
                 "  intro a d h\n  rw [div_zero] at h\n  norm_num\n",
+            ),
+            (
+                "at_intros_hyp",
+                "theorem intros_div : ∀ a d : ℝ, a / d = 0 → a / d ≤ 1 := by\n"
+                "  intros a d h\n  rw [div_zero] at h\n  norm_num\n",
             ),
         ]
         for label, src in extra_pos_cases:
@@ -2434,6 +2368,11 @@ class RuleTests(unittest.TestCase):
             (
                 "CslibFrontier/Algorithms/WordRAM/A.lean",
                 "theorem t : True := by\n  rintro ⟨a, b⟩\n"
+                "  dsimp only [a, b]; omega\n",
+            ),
+            (
+                "CslibFrontier/Algorithms/WordRAM/A.lean",
+                "theorem t : True := by\n  intros a b\n"
                 "  dsimp only [a, b]; omega\n",
             ),
             (
@@ -3546,82 +3485,6 @@ class GitAndCLITests(unittest.TestCase):
             self.assertIn("6 advisory finding(s)", out_rep)
             self.assertIn("shrinkDef", out_rep)
             self.assertIn("sameDef", out_rep)
-
-    def test_foundations_mono_type_directory_pinned_in_git_repo(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            repo, git = self._init_repo(tmp)
-            area_dir = repo / "CslibFrontier" / "Foundations" / "Geo"
-            sub_dir = area_dir / "Sub"
-            sub_dir.mkdir(parents=True, exist_ok=True)
-            (area_dir / "Base.lean").write_text(
-                HEADER
-                + "structure PinnedGeo (I : Type) where\n"
-                + "  Space : I → Type\n"
-                + "  Mem : (Y : Type) → Prop\n",
-                encoding="utf-8",
-            )
-            # Producer-only file lacking literal `"Type"`, `"structure"`, or `"class"` tests
-            # behavioral parity between `--report` (`preloaded`), `--ref`, and working-tree modes.
-            (area_dir / "Mk.lean").write_text(
-                HEADER + "def mkGeo : PinnedGeo Nat := sorry\n",
-                encoding="utf-8",
-            )
-            (area_dir / "Sibling.lean").write_text(HEADER, encoding="utf-8")
-            (sub_dir / "Child.lean").write_text(HEADER, encoding="utf-8")
-            git("add", ".")
-            git("-c", "commit.gpgsign=false", "commit", "-q", "-m", "base")
-            c1 = git("rev-parse", "HEAD")
-
-            # Add pinned-structure clients + one genuinely unpinned theorem in sibling and child dirs.
-            (area_dir / "Sibling.lean").write_text(
-                HEADER
-                + "theorem ok_sib {I : Type} (g : PinnedGeo I) : True := trivial\n"
-                + "theorem ok_field {Y : Type} (g : PinnedGeo Nat) (h : g.Mem Y) : True := trivial\n"
-                + "theorem ok_producer {Y : Type} (h : (mkGeo).Mem Y) : True := trivial\n"
-                + "theorem bad_sib {X : Type} (xs : List X) : xs.length = xs.length := rfl\n",
-                encoding="utf-8",
-            )
-            (sub_dir / "Child.lean").write_text(
-                HEADER
-                + "theorem ok_child {I : Type} (g : PinnedGeo I) : True := trivial\n"
-                + "theorem bad_child {Z : Type} : True := trivial\n",
-                encoding="utf-8",
-            )
-
-            # Working-tree `--base` diff mode discovers pinned structs in sibling & parent dirs.
-            buf_wt = io.StringIO()
-            with contextlib.redirect_stdout(buf_wt):
-                rc_wt = cta.main(["--base", c1, "--root", str(repo)])
-            self.assertEqual(rc_wt, 0)
-            out_wt = buf_wt.getvalue()
-            self.assertIn("2 advisory finding(s)", out_wt)
-            self.assertIn("bad_sib", out_wt)
-            self.assertIn("bad_child", out_wt)
-            self.assertNotIn("ok_sib", out_wt)
-            self.assertNotIn("ok_field", out_wt)
-            self.assertNotIn("ok_producer", out_wt)
-            self.assertNotIn("ok_child", out_wt)
-
-            # Committed `--ref` `--base` diff mode and `--report` mode match identically.
-            git("add", ".")
-            git("-c", "commit.gpgsign=false", "commit", "-q", "-m", "clients")
-            c2 = git("rev-parse", "HEAD")
-            for cli_args in (
-                ["--base", c1, "--ref", c2, "--root", str(repo)],
-                ["--report", "--ref", c2, "--root", str(repo)],
-            ):
-                with self.subTest(cli_args=cli_args[0]):
-                    buf_m = io.StringIO()
-                    with contextlib.redirect_stdout(buf_m):
-                        rc_m = cta.main(cli_args)
-                    self.assertEqual(rc_m, 0)
-                    out_m = buf_m.getvalue()
-                    self.assertIn("2 advisory finding(s)", out_m)
-                    self.assertIn("bad_sib", out_m)
-                    self.assertIn("bad_child", out_m)
-                    self.assertNotIn("ok_sib", out_m)
-                    self.assertNotIn("ok_producer", out_m)
-                    self.assertNotIn("ok_child", out_m)
 
     def test_advisory_exits_zero_on_bad_base(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
