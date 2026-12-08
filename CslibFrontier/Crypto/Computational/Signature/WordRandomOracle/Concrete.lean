@@ -52,7 +52,7 @@ This module complements `CslibFrontier.Crypto.Computational.Signature.WordRandom
   `Game.SuccWithin` SUF-CMA refutation for any resource predicate satisfied by `tweakForger` and
   bound strictly below `1`.
 * `Cslib.Crypto.Protocols.ROMSignature.not_sufCma_of_malleable`: asymptotic `¬ SUFCMA` separation
-  from malleable signatures.
+  from frequently malleable signatures.
 
 ## References
 
@@ -230,7 +230,7 @@ theorem not_succWithin_wordSufCmaGame_of_malleable {Digest : ℕ → Type}
   exact hlt
 
 /-- Asymptotic `¬ SUFCMA` separation from polynomial-time computable signature tweaking: if
-`replyBound`, `msg`, and `tweak` are polynomial-time computable and eventually produce a valid
+`replyBound`, `msg`, and `tweak` are polynomial-time computable and frequently produce a valid
 distinct signature from fresh-cache signing executions, the scheme family is not `SUFCMA`. -/
 theorem not_sufCma_of_malleable {Digest : ℕ → Type}
     [∀ n, Fintype (Digest n)] [∀ n, Nonempty (Digest n)] {SK : Type}
@@ -242,7 +242,7 @@ theorem not_sufCma_of_malleable {Digest : ℕ → Type}
     (htweakPoly : ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool => tweak p.1 p.2.1 p.2.2)
       (encProd encUnary (encProd encBits encBits)) encBits)
-    (htweak : ∀ᶠ n in Filter.atTop,
+    (htweak : ∃ᶠ n in Filter.atTop,
       ∀ keys ∈ (scheme n).keyGen.support,
       ∀ sc ∈ ((scheme n).signCoins keys.2 (msg n)).support,
       ∀ out ∈ ((OracleComp.interpret (oracle (Digest n))
@@ -254,7 +254,7 @@ theorem not_sufCma_of_malleable {Digest : ℕ → Type}
           ver.1 = true) :
     ¬ SUFCMA digestEncoding scheme := by
   intro hsuf
-  refine not_negligible_of_eventually_eq_one ?_
+  refine not_negligible_of_frequently_ge (c := 1) one_ne_zero ?_
     (hsuf.negligible (tweakForger replyBound msg tweak)
       (isOraclePPT_tweakForger hbound hmsg htweakPoly))
   refine htweak.mono fun n hn => ?_

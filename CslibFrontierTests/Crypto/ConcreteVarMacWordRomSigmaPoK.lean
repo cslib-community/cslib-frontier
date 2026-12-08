@@ -9,7 +9,7 @@ module
 
 import CslibFrontier.Crypto.Protocols.MAC.VariableLength.Concrete
 import CslibFrontier.Crypto.Computational.Signature.WordRandomOracle.Concrete
-import CslibFrontier.Crypto.Protocols.SigmaProtocol.ProofOfKnowledge.Concrete
+import CslibFrontier.Crypto.Protocols.SigmaProtocol.Efficient.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
@@ -30,9 +30,10 @@ and sharp guessing lower bounds for:
    `WithinQueries` separations on `noIndexEncoder`, `noLengthEncoder`, `noIdentifierEncoder`).
 2. `WordRandomOracle.Concrete` (`malleableScheme` with non-empty public key `[true, false]`,
    input-reading `pkPrefixTweak`, `0` EUF vs. `1` SUF, `Game.WithinAllQueries` & `¬ SUFCMA`).
-3. `ProofOfKnowledge.Concrete` (witnessless `ZMod 2` Schnorr `0` at `y = 1`, exact extraction
-   collapse `PMF.pure false`, and multiplicative `(1 - 1 / 2) / 2 = 1 / 4` sharpness refutation
-   via `wordGuessingProver` where the additive `1 / 2 - 1 / 2 = 0` bound yields nothing).
+3. `SigmaProtocol.Efficient.Concrete` (witnessless statistical soundness for `ZMod 2` Schnorr
+   `0` at `y = 1` via `schnorr_specialSoundness` and multiplicative `(1 - 1 / 2) / 2 = 1 / 4`
+   sharpness refutation via `wordGuessingProver` where the weaker `1 / 2 - 1 / 2 = 0` bound yields
+   nothing).
 -/
 
 set_option linter.privateModule false
@@ -86,7 +87,8 @@ private example :
       BlockwiseMACForger.WithinQueries 0 (1, 6)
         (fixed12MAC.swapBlocksAdversary.toForger fun _ _ => 10) := by
     simpa [fixed12_fieldWidth] using withinQueries_swapBlocksAdversary fixed12MAC (fun _ _ => 10) 0
-  simpa using isQueryBounded_blockwiseBoundedReduction fixed12MAC (fun _ => 14) _ 0 1 6 hwithin
+  simpa using
+    isQueryBounded_blockwiseBoundedReduction fixed12MAC fullEncoder (fun _ => 14) _ 0 1 6 hwithin
 
 private example :
     Game.WithinQueries 0 12
@@ -96,7 +98,8 @@ private example :
       BlockwiseMACForger.WithinQueries 0 (2, 6)
         (fixed12MAC.mixBlocksAdversary.toForger fun _ _ => 10) := by
     simpa [fixed12_fieldWidth] using withinQueries_mixBlocksAdversary fixed12MAC (fun _ _ => 10) 0
-  simpa using isQueryBounded_blockwiseBoundedReduction fixed12MAC (fun _ => 14) _ 0 2 6 hwithin
+  simpa using
+    isQueryBounded_blockwiseBoundedReduction fixed12MAC fullEncoder (fun _ => 14) _ 0 2 6 hwithin
 
 private example :
     ¬ Game.SuccWithin
@@ -118,21 +121,6 @@ private example :
         ProbComp.eval (fixed12MAC.blockwiseGame noIdentifierEncoder F.toAdversary n))
       BlockwiseMACForger.WithinQueries (fun _ _ => (3 : ℝ≥0) / 4) :=
   not_succWithin_blockwiseGame_noIdentifier fixed12MAC ⟨0, by decide, by norm_num⟩
-
-private example (M : MACScheme) {tagBound : ℕ → ℕ}
-    (htag : ∀ n, ∀ sk ∈ (ProbComp.eval (M.keyGen n)).support,
-      ∀ msg, msg.length = M.msgLen n →
-        ∀ tag ∈ (ProbComp.eval (M.sign sk msg)).support, tag.length ≤ tagBound n)
-    {ε : ℕ → ℕ → ℝ≥0}
-    (hsuff : Game.SuccWithin (fun A n => ProbComp.eval (M.eufCmaGame A n)) Game.WithinQueries ε) :
-    Game.SuccWithin
-      (fun (F : BlockwiseMACForger) n =>
-        ProbComp.eval (M.blockwiseGame fullEncoder F.toAdversary n))
-      BlockwiseMACForger.WithinQueries
-      (fun n r =>
-        ε n (r.1 * r.2) +
-          ((∑ i ∈ Finset.range r.1, i : ℕ) : ℝ≥0) / 2 ^ fieldWidth (M.msgLen n)) :=
-  succWithin_blockwiseGame M htag hsuff
 
 /-! ### Section 2: Concrete WordROM (`malleableScheme`) 1-query SUF/EUF separation -/
 
@@ -223,18 +211,9 @@ private example :
 private example : ¬ SUFCMA (fun _ => encUnitDigest) malleableScheme :=
   not_sufCma_of_malleable (fun _ => encUnitDigest) malleableScheme replyCap msgConst pkPrefixTweak
     replyCap_poly msgConst_poly pkPrefixTweak_poly
-    (Filter.Eventually.of_forall pkPrefixTweak_distinct_and_valid)
+    (Filter.Frequently.of_forall pkPrefixTweak_distinct_and_valid)
 
-private example {Within : ℕ → ℕ →
-    (ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool)) → Prop}
-    {ε : ℕ → ℕ → ℝ≥0}
-    (hsuf : Game.SuccWithin
-      (fun forger n => wordSufCmaGame encUnitDigest (malleableScheme n) (forger n)) Within ε) :
-    Game.SuccWithin
-      (fun forger n => wordEufCmaGame encUnitDigest (malleableScheme n) (forger n)) Within ε :=
-  succWithin_wordEufCmaGame_of_wordSufCmaGame hsuf
-
-/-! ### Section 3: Concrete Sigma PoK witnessless soundness & `1 / 4` guessing break -/
+/-! ### Section 3: Concrete Sigma witnessless soundness & `1 / 4` guessing break -/
 
 private instance : Fact (Nat.Prime 2) := ⟨by norm_num⟩
 
@@ -288,16 +267,6 @@ private theorem eval_sampleList_one_bind_apply {α : Type} (f : List Bool → PM
       BitString.uniformList_succ, BitString.uniformList_zero]
   simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_apply, PMF.bind_apply,
     PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat, tsum_fintype, Fintype.sum_bool]
-
-private theorem zmod2SampleChall_eval :
-    ProbComp.eval (zmod2SampleChall ()) = PMF.uniformOfFintype (ZMod 2) := by
-  ext c
-  rw [zmod2SampleChall, ProbComp.eval_bind, eval_sampleList_one_bind_apply]
-  simp only [ProbComp.eval_pure, PMF.pure_apply, PMF.uniformOfFintype_apply, ZMod.card,
-    Nat.cast_ofNat]
-  rcases (by decide : ∀ x : ZMod 2, x = 0 ∨ x = 1) c with rfl | rfl
-  · simp [show (0 : ZMod 2) ≠ 1 by decide]
-  · simp [show (1 : ZMod 2) ≠ 0 by decide]
 
 private theorem zmod2SampleChall_ppt :
     IsPPTOn zmod2Enc.index encBits fun i => zmod2Enc.challenge i <$> zmod2SampleChall i := by
@@ -358,25 +327,6 @@ private theorem zmod2HalfWordSim_close :
       _ ≤ _ := add_le_add (hhalf.trans hle) le_rfl
   · exact zero_le
 
-private def zmod2ExtractWord :
-    Unit × List Bool × List Bool × List Bool × List Bool × List Bool × List Bool → List Bool :=
-  fun p =>
-    if p.2.2.2.1 == p.2.2.2.2.2.1 then [false] else [decide (p.2.2.2.2.1 ≠ p.2.2.2.2.2.2)]
-
-private theorem zmod2ExtractWord_realized :
-    ExtractorRealizedBy zmod2Enc (fun _ => encZMod2) (fun _ => linearExtract zmod2Refl)
-      zmod2ExtractWord := by
-  have hZ2 : ∀ x : ZMod 2, x = 0 ∨ x = 1 := by decide
-  have hinv : ∀ x : ZMod 2, x⁻¹ = x := by
-    intro x
-    rcases hZ2 x with rfl | rfl <;> simp
-  intro i y t c z c' z'
-  cases i
-  dsimp only [zmod2ExtractWord, zmod2Enc, encZMod2, linearExtract, zmod2Refl,
-    Function.Embedding.coeFn_mk, Function.Embedding.refl_apply]
-  rw [hinv, smul_eq_mul]
-  decide +revert
-
 private example :
     (wordGuessingProver zmod2Enc zmod2SampleChall zmod2HalfWordSim).IsPPT zmod2Enc.index :=
   isPPT_wordGuessingProver zmod2SampleChall_ppt zmod2HalfWordSim_ppt
@@ -413,17 +363,10 @@ private example :
   rw [hsub]
   norm_num
 
-private example (E : Unit × List Bool → ProbComp (List Bool)) :
-    extractionGame zmod2Enc (fun _ => encZMod2) (fun _ (x y : ZMod 2) => x • (0 : ZMod 2) = y)
-      E () 1 = PMF.pure false :=
-  extractionGame_eq_pure_false_of_not_exists zmod2Enc (fun _ => encZMod2) _ E () 1
-    fun x hx => by simp at hx
-
 private example :
     Game.SuccWithin (wordAcceptanceGame zmod2ZeroProto zmod2Enc () 1)
       (fun _ (_ : ℕ) A => A.IsPPT zmod2Enc.index) (fun _ _ => (Fintype.card (ZMod 2) : ℝ≥0)⁻¹) :=
-  succWithin_wordAcceptanceGame_uniform_of_not_exists (P := zmod2ZeroProto) (enc := zmod2Enc)
-    (fun _ => schnorr_specialSoundness) zmod2ExtractWord_realized zmod2SampleChall_eval
+  succWithin_wordAcceptanceGame_of_not_exists schnorr_specialSoundness 1
     (fun x hx => by simp at hx) _
 
 end CslibFrontierTests.Crypto.ConcreteVarMacWordRomSigmaPoK

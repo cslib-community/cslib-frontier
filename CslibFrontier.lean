@@ -7551,7 +7551,6 @@ public import CslibFrontier.Computability.Complexity.Classes.BPP.TargetedHSGRefu
 public import CslibFrontier.Foundations.BooleanAnalysis.MargulisRusso
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Consume
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.DyadicCost
-public import CslibFrontier.Crypto.Protocols.SigmaProtocol.ProofOfKnowledge.Concrete
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.StateCount
 public import CslibFrontier.Computability.Distributed.SetAgreement.AtomicSnapshot.ScanLoopInv
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PartialTranspose
