@@ -895,6 +895,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAuthChannel.Port
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.VisitorRelease
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Construction
 public import CslibFrontier.Crypto.Computational.MLDSA.RandomXofCoverage
+public import CslibFrontier.Crypto.Computational.Encryption.ParityPrediction.Concrete
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedCandidates
 public import CslibFrontier.Crypto.Computational.MLDSA.ExpansionTrial
 public import CslibFrontier.Crypto.Game.Multiplicative
@@ -5403,6 +5404,7 @@ public import CslibFrontier.Crypto.Computational.TreeSignature.Reduction
 public import CslibFrontier.Computability.MCSP.CommunicationCut
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CertificateCycles
 public import CslibFrontier.Computability.WordRAM.Notation
+public import CslibFrontier.Crypto.Computational.Encryption.RepeatingCiphertexts.Concrete
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Transfer
 public import CslibFrontier.GameTheory.ResourceAllocation.PowerElasticity
 public import CslibFrontier.Foundations.BooleanAnalysis.SpectralNorm
@@ -9628,6 +9630,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.LMN
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Moore
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ClosedPassages.Loop
 public import CslibFrontier.MachineLearning.Replicable.Amplification
+public import CslibFrontier.Crypto.Computational.Encryption.Roulette.Concrete
 public import CslibFrontier.Logics.FirstOrder.Ordered.Problems.Coloring
 public import CslibFrontier.Computability.Circuit.Monotone.Clique.Positive
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.SparseOrbit
@@ -10981,6 +10984,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.IncidenceComponents
 public import CslibFrontier.Computability.Complexity.Problems.CircleOneTwoDomination.Gadget
 public import CslibFrontier.Foundations.Quantum.Algebra.Tsirelson
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Counting
+public import CslibFrontier.Crypto.Computational.Encryption.MessageRecovery.Concrete
 public import CslibFrontier.Computability.BranchingProgram.MonoidProgram
 public import CslibFrontier.Computability.Complexity.Classes.BQP.Classical
 public import CslibFrontier.Foundations.Data.Finset.InteriorCharge

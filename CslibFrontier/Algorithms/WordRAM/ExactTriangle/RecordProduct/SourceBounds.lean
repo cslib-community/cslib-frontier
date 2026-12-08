@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Flat
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.NumericBounds
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PreparationBounds
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Original-size prefix bounds and the per-record thin saving
@@ -51,14 +52,8 @@ theorem initialized_time_le {m n g p : ℕ} (values : List ℤ) (qs : List (Fin 
         34603008 * ((19 * m + 1 : ℕ) : ℝ) * (n : ℝ) ^ 2 / (D m : ℝ) ^ (1 / 18 : ℝ) := by
   have hDn : D m ≤ n := (Nat.le_self_pow (by decide : 18 ≠ 0) (D m)).trans hN
   have hpTime := PreparationBounds.computed_timeBound_le values hD hDn hg hp
-  have hpReal : (preparationTime n (D m) g p values : ℝ) ≤
-      690 * (n : ℝ) ^ 2 * D m * g := by
-    have hpNat : preparationTime n (D m) g p values ≤ 690 * n ^ 2 * D m * g := by
-      simpa only [preparationTime, pow_two] using hpTime
-    exact_mod_cast hpNat
-  have ht := thin_timeBound_sparse qs hN hQ
-  push_cast
-  push_cast at ht
-  linarith only [hpReal, ht]
+  have hpNat : preparationTime n (D m) g p values ≤ 690 * n ^ 2 * D m * g := by
+    simpa only [preparationTime, pow_two] using hpTime
+  cast_linarith only [hpNat, thin_timeBound_sparse qs hN hQ]
 
 end Cslib.Algorithms.WordRAM.ExactTriangle.RecordProduct

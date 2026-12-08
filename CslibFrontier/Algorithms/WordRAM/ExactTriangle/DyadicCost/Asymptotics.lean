@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.DyadicCost
 public import CslibFrontier.Foundations.Data.Nat.LogRpow
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Log.Base
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -69,11 +69,10 @@ private theorem coefficient_le_log_cube {n : ℕ} {κ : ℝ} (hn : 1 ≤ n) (hκ
   have hlog : Real.log (n : ℝ) ≤ L ^ 3 :=
     (hl.trans ((mul_le_mul_of_nonneg_left Real.log_two_lt_one.le (by positivity)).trans_eq
       (mul_one L))).trans hLcube
-  have hlevel : (level n : ℝ) ≤ Nat.log 2 n := by exact_mod_cast level_le_log n
   have hleft : ((21 * level n + 1 : ℕ) : ℝ) ≤ 21 * L := by
-    push_cast; dsimp only [L]; linarith only [hlevel]
+    cast_linarith only [level_le_log n]
   have hright : ((level n + 1 : ℕ) : ℝ) ≤ L := by
-    push_cast; dsimp only [L]; linarith only [hlevel]
+    cast_linarith only [level_le_log n]
   have hdepth : ((21 * level n + 1 : ℕ) : ℝ) ^ 2 * ((level n + 1 : ℕ) : ℝ) ≤
       441 * L ^ 3 :=
     (mul_le_mul (pow_le_pow_left₀ (by positivity) hleft 2) hright (by positivity)
