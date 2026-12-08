@@ -199,7 +199,7 @@ private def normalizeSetMem (g : MVarId) (name : Name) :
     let some d := (← getLCtx).findFromUserName? name | return (g, false, #[])
     let type := (← instantiateMVars d.type).cleanupAnnotations
     match_expr type with
-    | Membership.mem _ _ _ s x =>
+    | Membership.mem _ _ inst s x =>
       unless isNormalizableSet s do return (g, false, #[])
       let s ← normalizeSupport s
       let sTy ← whnfR (← instantiateMVars (← inferType s))
@@ -208,6 +208,9 @@ private def normalizeSetMem (g : MVarId) (name : Name) :
         let .const _ [u] := sTy.cleanupAnnotations.getAppFn | return (g, false, #[])
         let instα := mkApp (mkConst ``Set.instMembership [u]) α
         let xTy ← instantiateMVars (← inferType x)
+        unless ← withNewMCtxDepth (isDefEq inst instα <&&> isDefEq xTy α) do
+          return (g, false, #[])
+        let st ← saveState
         let (g', hFVar, x', wraps) ←
           if ← withNewMCtxDepth (withReducible (isDefEq xTy α)) then
             pure (g, d.fvarId, x, #[])
@@ -218,9 +221,9 @@ private def normalizeSetMem (g : MVarId) (name : Name) :
             pure (g', reintroFVars[0]!, x', wraps)
         g'.withContext do
           let type' := mkApp5 (mkConst ``Membership.mem [u, u]) α sTy instα s x'
-          if type' == type then return (g, false, #[])
-          if ← withNewMCtxDepth (isDefEq type' type) then
+          if type' != type && (← withNewMCtxDepth (isDefEq type' type)) then
             return (← g'.replaceLocalDeclDefEq hFVar type', true, wraps)
+          restoreState st
           return (g, false, #[])
       | _ => return (g, false, #[])
     | _ => return (g, false, #[])
@@ -230,28 +233,30 @@ them from the local context. -/
 private def unwrapWrappers (g : MVarId) (wraps : Array FVarId) : MetaM MVarId := do
   if wraps.isEmpty then return g
   let strip (e : Expr) : MetaM Expr :=
-    transform e (post := fun t => do
-      if t.isApp then
-        if let .fvar fid := t.appFn!.cleanupAnnotations then
-          if wraps.contains fid then return .done t.appArg!
-      return .done t)
+    transform e (pre := fun t =>
+      t.withApp fun fn args => do
+        if let .fvar fid := fn.cleanupAnnotations then
+          if wraps.contains fid then
+            if _ : 0 < args.size then
+              return .visit (mkAppN args[0] (args.extract 1 args.size))
+            else if let some val := ((← getLCtx).find? fid).bind LocalDecl.value? then
+              return .done val
+        return .continue)
+  let stripIf (e : Expr) : MetaM (Option Expr) := do
+    let e ← instantiateMVars e
+    if !e.hasAnyFVar (wraps.contains ·) then return none
+    let e' ← strip e
+    if e' != e && (← withNewMCtxDepth (isDefEq e' e)) then return some e'
+    return none
   let mut g := g
   for fid in (← g.withContext getLCtx).getFVarIds do
     if wraps.contains fid then continue
     g ← g.withContext do
       let some ld := (← getLCtx).find? fid | return g
-      let t ← instantiateMVars ld.type
-      if !t.hasAnyFVar (wraps.contains ·) then return g
-      let t' ← strip t
-      if t' != t && (← withNewMCtxDepth (isDefEq t' t)) then
-        return ← g.replaceLocalDeclDefEq fid t'
+      if let some t' ← stripIf ld.type then return ← g.replaceLocalDeclDefEq fid t'
       return g
   g ← g.withContext do
-    let tgt ← instantiateMVars (← g.getType)
-    if !tgt.hasAnyFVar (wraps.contains ·) then return g
-    let tgt' ← strip tgt
-    if tgt' != tgt && (← withNewMCtxDepth (isDefEq tgt' tgt)) then
-      return ← g.replaceTargetDefEq tgt'
+    if let some tgt' ← stripIf (← g.getType) then return ← g.replaceTargetDefEq tgt'
     return g
   wraps.reverse.foldlM (fun g w => g.clear w) g
 

@@ -297,15 +297,24 @@ example (x : ℕ) (h : x ∈ (fun m : PMF ℕ => m.support) (PMF.pure 0)) : x = 
 -- Unassigned metavariables in sibling goals are not modified by `supp_cases`.
 example (x : NatAlias) (p : PMF ℕ) (f : ℕ → PMF ℕ)
     (h : ∀ z : ℕ, x ∈ (p.bind fun a => if id z = 0 then f a else f a).support) : True := by
-  have helper : ∀ z : ℕ, z = 42 →
-      (x ∈ (p.bind fun a => if id z = 0 then f a else f a).support → True) → True :=
-    fun _ _ hk => hk (h _)
-  apply helper
+  apply (fun (z : ℕ) (_ : z = 42)
+      (hk : x ∈ (p.bind fun a => if id z = 0 then f a else f a).support → True) => hk (h z))
   swap
   · intro h'
     supp_cases h' with ⟨_, _, _⟩
     trivial
   · rfl
+
+-- Function-valued synonyms strip over-applied coercions; non-standard `Membership` falls back.
+private def FunAlias := ℕ → ℕ
+example (f : FunAlias) (g : ℕ → ℕ) (h : f ∈ (PMF.pure g).support) : ∀ a, f a = g a := by
+  supp_cases h [funext_iff]
+  exact h
+example (inst : Membership NatAlias (Set ℕ)) (x : NatAlias) (n : ℕ)
+    (hinst : @Membership.mem NatAlias (Set ℕ) inst (PMF.pure n).support x ↔ x = n)
+    (h : @Membership.mem NatAlias (Set ℕ) inst (PMF.pure n).support x) : x = n := by
+  supp_cases h [hinst]
+  rfl
 
 /-! ### `supp_norm` on its own -/
 
