@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Logics.Propositional.CSP.DictatorVsNoNotables
 public import CslibFrontier.Foundations.BooleanAnalysis.HastadTest
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Tactic.Linarith
 
 /-!
 # Håstad's test as a Max-E3-Lin instance
@@ -211,7 +211,6 @@ theorem exists_isDictatorVsNoNotables_e3Lin {δ : ℝ} (hδ : 0 < δ) (hδ1 : δ
     exact_mod_cast h
   refine ⟨hastadTest 1 (k + 1), (isDictatorVsNoNotables_hastadTest one_pos hk2).of_le
     (by linarith) ?_⟩
-  push_cast
-  linarith
+  cast_linarith
 
 end Cslib.Logic.PL.CSP

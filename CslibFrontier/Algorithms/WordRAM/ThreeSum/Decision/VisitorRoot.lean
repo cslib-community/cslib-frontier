@@ -145,14 +145,13 @@ theorem root_exec {r κ n w : ℕ} {a : Arena} (c : Host.Callee r)
     (c.time (Host.sideLength (4 * a.N)) (2 * (n + 2) ^ envelopeExponent κ + 1)) + 8
   have hunsigned := Signed.unsigned_fits_of_signed hready.2.2
   have hsum := envelope_ge_sum a.ceiling a.n a.m a.Λ a.U a.N
-  have h2 : Fits (w + 2) 2 := hunsigned.of_le (by omega)
   have hcap : Fits (w + 2) (a.stack + a.capacity) := hunsigned.of_le (by
     have := h.heapBudget; have := h.floor; have := ha.2.1; have := ha.2.2.1; omega)
   obtain ⟨b, hinit, ⟨hstack, bcontrols, hframe, hbr⟩, hbouter⟩ :=
     Exec.rename_post (preprocessing_injective r)
       (initializeRoot_exec (x.comap (preprocessingRegisters r)) e
         ⟨fun i => h.bounded.1 (preprocessingRegisters r i), h.bounded.2⟩
-        h.controls h.loaded h2 hcap (by have := ha.2.2.2; omega))
+        h.controls h.loaded hcap (by have := ha.2.2.2; omega))
   obtain ⟨(bheap : b.regs (preprocessingRegisters r heap) =
       x.regs (preprocessingRegisters r heap)), -, -, bframe, -, bstored, bends, bbitmap, bfloor⟩ :=
     Arena.preserved_of_stack_frame (es := [e]) (x.comap (preprocessingRegisters r))
@@ -188,7 +187,7 @@ theorem root_exec {r κ n w : ℕ} {a : Arena} (c : Host.Callee r)
       verdict := by rw [bm]; exact h.verdict
       exactOutput := by rw [remaining]
       protectedMemory := fun q hq => (bframe q (Or.inl hq)).trans (h.protectedMemory q hq) }
-  obtain ⟨y, he, hfinal⟩ := loop_exec c hw ha hresources hready h2 hcap s b hi
+  obtain ⟨y, he, hfinal⟩ := loop_exec c hw ha hresources hready hcap s b hi
   have hexec : ExecWithin (w + 2) (oneRoot c.code) x y
       (70 + Math.work e.fuel * (visitTime a.n a.m a.N + 316) +
         (e.task.output (Nat.primesLE a.m) a.Λ).length * T) := by

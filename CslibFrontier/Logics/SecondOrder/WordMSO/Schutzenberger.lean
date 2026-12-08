@@ -9,8 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import Cslib.Computability.Languages.SyntacticMonoid
-public import CslibFrontier.Computability.Circuit.Boolean.BarringtonAperiodic
+public import CslibFrontier.Foundations.Algebra.AperiodicMonoid
 public import CslibFrontier.Logics.SecondOrder.WordMSO.McNaughtonPapert
+import CslibFrontier.Foundations.Data.List.Append
 
 /-!
 # Schützenberger's theorem: star-free languages are exactly the aperiodic ones
@@ -21,9 +22,9 @@ aperiodic monoid, if and only if it is regular and its syntactic monoid is aperi
 (`Cslib.Logic.WordMSO.foDefinable_iff_isStarFree`) this gives the classical trinity
 `FO[<] = star-free = aperiodic` [Diekert–Gastin][DiekertGastin2008].
 
-Aperiodicity is the predicate `Cslib.BranchingPrograms.IsAperiodicMonoid` of the
-Barrington–Thérien development (every element satisfies `m ^ (t + 1) = m ^ t` for some `t`), and
-the syntactic monoid is `Language.SyntacticMonoid` from cslib.
+Aperiodicity is the shared predicate `Cslib.IsAperiodicMonoid` from
+`CslibFrontier.Foundations.Algebra.AperiodicMonoid` (every element satisfies `m ^ (t + 1) = m ^ t`
+for some `t`), and the syntactic monoid is `Language.SyntacticMonoid` from cslib.
 
 ## Proof
 
@@ -85,7 +86,7 @@ public section
 
 namespace Cslib.Language
 
-open Cslib.BranchingPrograms FreeMonoid
+open FreeMonoid
 
 /-! ### Powers of words and aperiodicity thresholds -/
 
@@ -548,22 +549,6 @@ private theorem isStarFree_liftLang [Finite A] {p : A → Prop} :
 
 /-! #### Blocks ending in a marker letter -/
 
-private theorem append_cons_inj {c : A} :
-    ∀ {u v r s : List A}, c ∉ u → c ∉ v → u ++ c :: r = v ++ c :: s → u = v ∧ r = s
-  | [], [], _, _, _, _, h => ⟨rfl, by simpa using h⟩
-  | [], b :: v, _, _, _, hv, h => by
-    simp only [List.nil_append, List.cons_append, List.cons.injEq] at h
-    exact absurd (h.1 ▸ List.mem_cons_self) hv
-  | a :: u, [], _, _, hu, _, h => by
-    simp only [List.nil_append, List.cons_append, List.cons.injEq] at h
-    exact absurd (h.1 ▸ List.mem_cons_self) hu
-  | a :: u, b :: v, _, _, hu, hv, h => by
-    simp only [List.cons_append, List.cons.injEq] at h
-    obtain ⟨rfl, h'⟩ := h
-    obtain ⟨rfl, rfl⟩ := append_cons_inj (List.not_mem_of_not_mem_cons hu)
-      (List.not_mem_of_not_mem_cons hv) h'
-    exact ⟨rfl, rfl⟩
-
 /-- Factorizations into `c`-free blocks each followed by `c` are unique. -/
 private theorem blocks_inj {c : A} :
     ∀ {us vs : List (List A)}, (∀ u ∈ us, c ∉ u) → (∀ v ∈ vs, c ∉ v) →
@@ -573,7 +558,9 @@ private theorem blocks_inj {c : A} :
   | u :: us, [], _, _, h => by simp at h
   | u :: us, v :: vs, hus, hvs, h => by
     simp only [List.map_cons, List.flatten_cons, List.append_assoc, List.singleton_append] at h
-    obtain ⟨rfl, h'⟩ := append_cons_inj (hus u List.mem_cons_self) (hvs v List.mem_cons_self) h
+    obtain ⟨rfl, h'⟩ :=
+      (List.append_cons_inj_of_notMem_prefix (hus u List.mem_cons_self)
+        (hvs v List.mem_cons_self)).1 h
     rw [blocks_inj (fun u hu => hus u (List.mem_cons_of_mem _ hu))
       (fun v hv => hvs v (List.mem_cons_of_mem _ hv)) h']
 
@@ -950,15 +937,6 @@ section Decide
 
 open Cslib.Automata
 
-private theorem pow_eq_of_pow_succ_eq {M : Type*} [Monoid M] {m : M} {t : ℕ}
-    (h : m ^ (t + 1) = m ^ t) : ∀ k : ℕ, t ≤ k → m ^ k = m ^ t := by
-  intro k hk
-  obtain ⟨r, rfl⟩ := Nat.exists_eq_add_of_le hk
-  clear hk
-  induction r with
-  | zero => rw [add_zero]
-  | succ r ih => rw [← add_assoc, pow_succ, ih, ← pow_succ, h]
-
 /-- In a finite aperiodic monoid, every element satisfies `m ^ s = m ^ (s + 1)` as soon as `s` is
 at least the cardinality of the monoid. -/
 private theorem pow_eq_pow_succ_of_card_le {M : Type} [Monoid M] [Finite M]
@@ -1185,7 +1163,7 @@ end Cslib.Language
 
 namespace Cslib.Logic.WordMSO
 
-open Cslib.Language Cslib.BranchingPrograms
+open Cslib.Language
 
 variable {α : Type} [Finite α] {L : _root_.Language α}
 

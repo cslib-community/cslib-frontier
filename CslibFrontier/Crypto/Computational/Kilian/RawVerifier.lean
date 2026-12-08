@@ -211,9 +211,7 @@ private lemma length_encKilianOpening_le_of_merkleVerify {k root : List Bool} {d
   have hpathEnc : (encList encBits o.path).length ≤ d * (2 * k.length + 1) := by
     refine (length_encList_le encBits o.path fun s hs => ?_).trans (by rw [hpathLen])
     exact (hpathBits s hs).le.trans hroot
-  simp only [encKilianOpening_apply, length_encProd, encBool_apply, List.length_singleton,
-    kilianOpeningEncBound]
-  omega
+  enc_len [encKilianOpening_apply, kilianOpeningEncBound]
 
 private lemma length_encList_opening_le_of_kilianCheck {k : List Bool} {x : α} {root ρ : List Bool}
     {answers : List (MerkleOpening Bool)}
@@ -254,8 +252,7 @@ private lemma length_encKilianResponse_le_sum {k : List Bool} {x : α} (ρs : Li
       have htail := ih resp' hlen fun ρ' a' hmem =>
         hrep ρ' a' (by simp [List.zip_cons_cons, hmem])
       dsimp only [encKilianResponse] at htail ⊢
-      simp only [encList_cons, List.length_append, length_delimit, List.map_cons, List.sum_cons]
-      omega
+      enc_len [List.map_cons, List.sum_cons]
 
 /-- **Accepted transcripts fit under `kilianRawProverCap`**: any transcript accepted by
 `kilianVerify` with `root.length ≤ k.length` has encoded pair length at most
@@ -269,8 +266,7 @@ theorem length_encKilianProverMsg_le_cap_of_kilianVerify {k : List Bool} {x : α
   obtain ⟨hlenEq, hall⟩ := hver
   have hresp := length_encKilianResponse_le_sum (V := V) (k := k) (x := x) ρs resp hlenEq
     fun ρ answers hmem => length_encList_opening_le_of_kilianCheck (hall (ρ, answers) hmem) hroot
-  simp only [length_encProd, encBits_apply, kilianRawProverCap]
-  omega
+  enc_len [kilianRawProverCap]
 
 /-- Honest prover transcripts for digest-length hash functions fit strictly under
 `kilianRawProverCap`. -/
@@ -573,9 +569,7 @@ theorem computableInTimeAndSpace_kilianVerifyRawBounded_of_params
         (Nat.mul_le_mul_right _ (hn.trans (Nat.le_add_right _ _)))
     have hkey_le : ch.key.length ≤ n + (enc ch.stmt).length := hk.trans (Nat.le_add_right _ _)
     have hstmt_le : (enc ch.stmt).length ≤ n + (enc ch.stmt).length := Nat.le_add_left _ _
-    simp only [encKilianChallengeInput_apply, length_encProd, encBits_apply]
-    dsimp only [inBound]
-    omega
+    enc_len [encKilianChallengeInput_apply, inBound]
   have ht_mono :
       t (encKilianChallengeInput enc ch).length ≤ tBound (n + (enc ch.stmt).length) :=
     Nat.mul_le_mul_left ct (Nat.pow_le_pow_left (Nat.succ_le_succ hch_len) dt)

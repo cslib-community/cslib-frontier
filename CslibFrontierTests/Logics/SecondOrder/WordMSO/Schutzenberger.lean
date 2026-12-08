@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Logics.SecondOrder.WordMSO.Schutzenberger
+public import CslibFrontier.Computability.Circuit.Boolean.BarringtonAperiodic
 
 /-!
 # Smoke Tests for Schützenberger's Theorem

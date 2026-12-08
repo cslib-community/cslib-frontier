@@ -388,7 +388,7 @@ example :
     ¬ Game.SuccWithin (wordAcceptanceGame paritySigma parityEnc () (y₀ ()))
         parityProverTimeWithin (fun _ _ => (1 / 4 : ℝ≥0)) := by
   obtain ⟨t, ht⟩ := exists_parityProverTimeWithin_zero
-  exact not_wordAcceptanceGame_succWithin_lt_inv_card_sub (y₀ ())
+  exact not_wordAcceptanceGame_succWithin_lt_one_sub_div_card (y₀ ())
     (fun c _ tz htz => (specialHVZK_paritySigma ()).accepts (y₀ ()) c tz htz)
     wordSimulatorRealizedBy_parityWordSim (errBound := 0) le_rfl
     (ε := fun _ _ => (1 / 4 : ℝ≥0)) (κ := 0) (r := t) ht

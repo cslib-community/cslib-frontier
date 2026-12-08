@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Contract
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.DecisionTree.Basic
 import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.CSR
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.UpdateSimp
@@ -824,7 +825,7 @@ private theorem realizes_ccOuterStep_history : Realizes .exact
     | exact h16.of_le (by decide)
     | fits
     | exact fun _ => whileSafe_imp _ _ (fun _ => Iff.rfl) (fun _ => rfl)
-        (fun _ _ _ hs => by dsimp only; exact hs) (hbr hc).2
+        (fun _ _ _ hs => hs) (hbr hc).2
 
 private theorem realizes_ccOuterStep : Realizes .exact
     ccOuterStep (appendWords encOuterCfg encOuterPos) encOuterPos ccOuterStepSafe (fun _ _ => 0) :=
@@ -1770,9 +1771,7 @@ theorem realizes_compactVerticesProg :
       | (rw [allocDirty_cr, allocDirty_cs]; done)
       | (rw [allocDirty_cr, allocDirty_cs]; dsimp only at *
          first
-         | omega | exact hfit.of_le (by rw [hs4_fr]; omega)
-         | exact iterationSafe_imp hsafe_m (fun _ => rfl) (fun _ _ hs => hs)
-         | exact iterationSafe_imp hsafe_a (fun _ => rfl) (fun _ _ hs => hs))
+         | omega | exact hfit.of_le (by rw [hs4_fr]; omega))
   refine hraw.consequence (fun w g s _ hmem ⟨h16, hin_lt, hfit, hedges⟩ => ?_) (fun _ _ => le_rfl)
   let es := edgesOfMem g.numVertices g.numEdges g.edgeBase s.mem hedges
   have hlen : es.length = g.numEdges := edgesOfMem_length _ _ _ _ _
@@ -1914,11 +1913,7 @@ theorem card_le_two_mul_of_noIsolated {n : ℕ} {es : List (IndexedEdge n)}
     | nil => simp
     | cons a rest ih =>
       simp only [List.foldr_cons, List.length_cons]
-      have h1 := Finset.card_insert_le a.u (insert a.v (rest.foldr
-        (fun e acc => insert e.u (insert e.v acc)) ∅))
-      have h2 := Finset.card_insert_le a.v (rest.foldr
-        (fun e acc => insert e.u (insert e.v acc)) ∅)
-      omega
-  simpa [Fintype.card_fin] using (Finset.card_le_card hsub).trans (hcard es)
+      finset_card
+  finset_card [hcard es]
 
 end Cslib.Algorithms.WordRAM.MinimumSpanningForest

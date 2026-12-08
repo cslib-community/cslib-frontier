@@ -16,7 +16,7 @@ import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Algebra.BigOperators.Fin
 
 /-!
@@ -279,9 +279,7 @@ private theorem computableInPolyTime_keyWordOf {k w : α → ℕ} {keyCoins : α
     (hk : ComputableInPolyTime k input encUnary) (hw : ComputableInPolyTime w input encUnary)
     (hcoins : ComputableInPolyTime keyCoins input (encList encNat)) :
     ComputableInPolyTime (fun a => keyWordOf (k a) (w a) (keyCoins a)) input encBits := by
-  unfold keyWordOf
-  apply flatMapToBitsWithInput (by polytime)
-  polytime
+  realize_ppt [keyWordOf]
 
 private theorem computableInPolyTime_helperWordOf {m k l w : α → ℕ} {lweWord : α → List Bool}
     {a : α → List (List ℕ)} {b : α → List ℕ}
@@ -292,25 +290,7 @@ private theorem computableInPolyTime_helperWordOf {m k l w : α → ℕ} {lweWor
     (hb : ComputableInPolyTime b input (encList encNat)) :
     ComputableInPolyTime
       (fun x => helperWordOf (m x) (k x) (l x) (w x) (lweWord x) (a x) (b x)) input encBits := by
-  unfold helperWordOf
-  apply flatMapToBitsWithInput (by polytime)
-  have hrow : ComputableInPolyTime (fun p : α × ℕ => (a p.1).getD p.2 [])
-      (encProd input encUnary) (encList encNat) := by polytime
-  have hcell : ComputableInPolyTime
-      (fun q : (α × ℕ) × ℕ => ((a q.1.1).getD q.1.2 []).getD q.2 0)
-      (encProd (encProd input encUnary) encUnary) encNat :=
-    (listGetD (encA := encNat) 0).comp ((hrow.comp (fst _ encUnary)).prod (snd _ encUnary))
-  refine bitsAppend (bitsAppend ?_ ?_) ?_
-  · apply bitsLow (by polytime)
-    have hsum : ComputableInPolyTime
-        (fun p : α × ℕ =>
-          ((List.range (k p.1)).map fun j => ((a p.1).getD p.2 []).getD j 0 * (b p.1).getD j 0).sum)
-        (encProd input encUnary) encNat :=
-      binary_sum.comp (mapWithInput (encA := encUnary) (by polytime)
-        (binary_mul' hcell (by polytime)))
-    exact binary_add' hsum (by polytime)
-  · exact flatMapToBitsWithInput (by polytime) (bitsLow (by polytime) hcell)
-  · apply flatMapToBitsWithInput (by polytime); polytime
+  realize_ppt [helperWordOf]
 
 end PolyTime
 
@@ -381,7 +361,7 @@ private theorem isPPTOn_sampleCoins {β : Type} {enc : β ↪ List Bool} {κ : �
     (hκ : ComputableInPolyTime κ enc encUnary) (hk : ComputableInPolyTime k encUnary encUnary)
     (hw : ComputableInPolyTime w encUnary encUnary) :
     IsPPTOn enc (encList encNat) fun q => sampleCoins (k (κ q)) (w (κ q)) := by
-  ppt [sampleCoins]
+  realize_ppt [sampleCoins]
 
 /-- Sampling the coins is strict PPT on LWE inputs. -/
 private theorem isPPTOn_sampleCoinRows (hm : ComputableInPolyTime m encUnary encUnary)
@@ -389,9 +369,9 @@ private theorem isPPTOn_sampleCoinRows (hm : ComputableInPolyTime m encUnary enc
     (hw : ComputableInPolyTime w encUnary encUnary) :
     IsPPTOn (LWE.encInput l m w) (encList (encList encNat))
       fun x => sampleCoinRows (m x.secParam) (k x.secParam) (w x.secParam) := by
-  have hcoins := isPPTOn_sampleCoins (enc := LWE.encInput l m w)
+  have _ := isPPTOn_sampleCoins (enc := LWE.encInput l m w)
     LWE.computableInPolyTime_secParam hk hw
-  ppt [sampleCoinRows]
+  realize_ppt [sampleCoinRows]
 
 /-- **`keyReduction` is PPT.** When `m, k, l, w` are computable in polynomial time in unary, the
 real-key reduction of a PPT distinguisher family is a uniform strict PPT LWE distinguisher. -/
@@ -400,12 +380,12 @@ theorem isPPT_keyReduction (hm : ComputableInPolyTime m encUnary encUnary)
     (hl : ComputableInPolyTime l encUnary encUnary)
     (hw : ComputableInPolyTime w encUnary encUnary)
     {D : Distinguisher m k l w} (hD : D.IsPPT) : (keyReduction D).IsPPT := by
-  let encA := encProd (LWE.encInput l m w) (encList (encList encNat))
-  have hrun := hD.preprocess (input := encProd encA (encList encNat))
-    (prepare := fun q => reductionInput q.1.1 q.1.2 q.2 q.2) (by polytime)
-  exact ((isPPTOn_sampleCoinRows (l := l) hm hk hw).bind_with
-    ((isPPTOn_sampleCoins (enc := encA) (by polytime) hk hw).bind_with hrun)).congr
-    (eval_keyReductionWords D)
+  have _ := isPPTOn_sampleCoinRows (l := l) hm hk hw
+  have _ := isPPTOn_sampleCoins (enc := LWE.encInput l m w)
+    LWE.computableInPolyTime_secParam hk hw
+  unfold Distinguisher.IsPPT at hD
+  exact (show IsPPTOn (LWE.encInput l m w) encBool (keyReductionWords D) by
+    realize_ppt [keyReductionWords]).congr (eval_keyReductionWords D)
 
 /-- **`uniformReduction` is PPT.** When `m, k, l, w` are computable in polynomial time in unary,
 the uniform-key reduction of a PPT distinguisher family is a uniform strict PPT LWE
@@ -415,14 +395,12 @@ theorem isPPT_uniformReduction (hm : ComputableInPolyTime m encUnary encUnary)
     (hl : ComputableInPolyTime l encUnary encUnary)
     (hw : ComputableInPolyTime w encUnary encUnary)
     {D : Distinguisher m k l w} (hD : D.IsPPT) : (uniformReduction D).IsPPT := by
-  let encA := encProd (LWE.encInput l m w) (encList (encList encNat))
-  let encB := encProd encA (encList encNat)
-  have hrun := hD.preprocess (input := encProd encB (encList encNat))
-    (prepare := fun q => reductionInput q.1.1.1 q.1.1.2 q.1.2 q.2) (by polytime)
-  exact ((isPPTOn_sampleCoinRows (l := l) hm hk hw).bind_with
-    ((isPPTOn_sampleCoins (enc := encA) (by polytime) hk hw).bind_with
-      ((isPPTOn_sampleCoins (enc := encB) (by polytime) hk hw).bind_with hrun))).congr
-    (eval_uniformReductionWords D)
+  have _ := isPPTOn_sampleCoinRows (l := l) hm hk hw
+  have _ := isPPTOn_sampleCoins (enc := LWE.encInput l m w)
+    LWE.computableInPolyTime_secParam hk hw
+  unfold Distinguisher.IsPPT at hD
+  exact (show IsPPTOn (LWE.encInput l m w) encBool (uniformReductionWords D) by
+    realize_ppt [uniformReductionWords]).congr (eval_uniformReductionWords D)
 
 end LWEFamily
 

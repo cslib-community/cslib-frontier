@@ -59,8 +59,8 @@ theorem exec_stage_next {w p k A B a b out scratch frames frame : ℕ}
       ∀ d, (d < out ∨ out + 4 ^ (k + 1) * p ≤ d) →
         (d < scratch ∨ scratch + 2 * (4 ^ k * p) ≤ d) →
         (d < frame + 6 ∨ frame + 14 ≤ d) → y.mem d = x.mem d := by
-  let current : Fin 7 := ⟨phase.val, by omega⟩
-  let next : Fin 7 := ⟨phase.val + 1, by omega⟩
+  let current : Fin 7 := ⟨phase.val, by lia⟩
+  let next : Fin 7 := ⟨phase.val + 1, by lia⟩
   have hsize : 4 ^ (k + 1) * p = 4 * (4 ^ k * p) := by rw [pow_succ]; ring
   have ho := hl.output_before
   have hs := hl.scratch_before
@@ -73,11 +73,10 @@ theorem exec_stage_next {w p k A B a b out scratch frames frame : ℕ}
     (fun i hi => (hleft' i hi).trans (hleft i hi))
     (fun i hi => (hright' i hi).trans (hright i hi))
     hmag haddr
-  have hafter : afterReturn current = prepareChild next := by
-    fin_cases phase <;> rfl
-  have hstage := exec_stage_return current he (hafter.symm ▸ hy)
-  refine ⟨y, hstage.mono (by dsimp only [current]; omega), ready,
-    leftValues, rightValues, ?_, ?_, ?_⟩
+  refine ⟨y, ?_, ready, leftValues, rightValues, ?_, ?_, ?_⟩
+  · change ExecWithin _ (stage phase.castSucc.succ) _ _ _
+    rw [stage, Fin.cases_succ, Fin.lastCases_castSucc]
+    exact (he.seq hy).mono (by dsimp [current]; lia)
   · intro t j hj
     have ht := Nat.mul_le_mul_right (4 ^ k * p) (Nat.succ_le_of_lt t.isLt)
     rw [Nat.succ_mul] at ht

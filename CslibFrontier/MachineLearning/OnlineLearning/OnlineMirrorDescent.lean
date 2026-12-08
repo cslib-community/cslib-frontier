@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Foundations.Analysis.InnerProductSpace.MetricProjection
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Foundations.Algebra.BigOperators.Fin
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -602,7 +602,7 @@ theorem omd_regret_le_sqrt {K : Set E} {ψ : E → ℝ} {gradψ : E → E}
     have hη_pos : ∀ t, 0 < η t := fun t => by dsimp only [η]; positivity
     have hη_anti : ∀ t, η (t + 1) ≤ η t := fun t =>
       div_le_div_of_nonneg_left (Real.sqrt_nonneg _) (by positivity)
-        (mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt (by push_cast; linarith)) hG.le)
+        (mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt (by cast_linarith)) hG.le)
     have hx_mem : ∀ t ≤ m + 1, x t ∈ K := fun | 0, _ => hx0 | t + 1, ht => (hstep t (by omega)).1
     have hloss : ∑ t ∈ range (m + 1), (f t (x t) - f t u) ≤
         ∑ t ∈ range (m + 1), ⟪grad t (x t), x t - u⟫ :=

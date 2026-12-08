@@ -13,13 +13,13 @@ public import Mathlib.Data.ZMod.Basic
 /-!
 # Client tests for `CslibFrontier.Foundations.LinearAlgebra.Matrix.Pfaffian`
 
-Exercises `Matrix.pfaffian`, `Matrix.pfaffian_sq`, `Matrix.stdSkew`, and `Matrix.skewPerturb` from
-a strict `module` client:
-* exact `4 × 4` alternating integer matrix (`Pf(A) = 28`, `det(A) = 784 = 28²`),
+Exercises `Matrix.pfaffian`, `Matrix.pfaffian_sq`, `Matrix.pfaffian_submatrix_perm`, and
+`Matrix.stdSkew` from a strict `module` client:
+* exact `4 × 4` alternating integer matrix (`Pf(A) = 28`, `det(A) = 784 = 28²`, and sign flip under
+  a congruent row/column swap),
 * characteristic-`2` (`ZMod 2`) alternating matrix verifying `Pf(A)² = det(A)`,
 * characteristic-`2` counterexample (`I₂` over `ZMod 2`) showing `Aᵀ = -A` without `∀ i, A i i = 0`
-  fails `Pf(A)² = det(A)`,
-* concrete `2 × 2` `skewPerturb` coefficient and recurrence check.
+  fails `Pf(A)² = det(A)`.
 -/
 
 @[expose] public section
@@ -40,15 +40,25 @@ def alt4Int : Matrix (Fin (2 * 2)) (Fin (2 * 2)) ℤ :=
     | 2, 3 => 13  | 3, 2 => -13
     | _, _ => 0
 
-/-- `alt4Int` is alternating (`Aᵀ = -A` and zero diagonal), has `Pf(alt4Int) = 28`, and satisfies
-Cayley's identity `Pf(alt4Int)² = det(alt4Int) = 784`. -/
-example : alt4Int.pfaffian = 28 ∧ alt4Int.det = 784 := by
-  have hpf : alt4Int.pfaffian = 28 := by decide
+/-- `alt4Int` is alternating (`Aᵀ = -A` and zero diagonal), has `Pf(alt4Int) = 28`, satisfies
+Cayley's identity `Pf(alt4Int)² = det(alt4Int) = 784`, and flips sign under swapping rows/columns
+`0` and `1`. -/
+private theorem pfaffian_alt4Int : alt4Int.pfaffian = 28 := by
+  simp only [pfaffian, show List.finRange (2 * 2) = [0, 1, 2, 3] from rfl,
+    Cslib.Pfaffian.wick_cons, Cslib.Pfaffian.contract_cons, Cslib.Pfaffian.contract_nil,
+    Cslib.Pfaffian.wick_nil]
+  decide
+
+example : alt4Int.pfaffian = 28 ∧ alt4Int.det = 784 ∧
+    (alt4Int.submatrix (Equiv.swap 0 1) (Equiv.swap 0 1)).pfaffian = -28 := by
+  have hpf : alt4Int.pfaffian = 28 := pfaffian_alt4Int
   have hskew : alt4Intᵀ = -alt4Int := by decide
   have hdiag : ∀ i : Fin (2 * 2), alt4Int i i = 0 := by decide
   have hsq := pfaffian_sq hskew hdiag
   rw [hpf] at hsq
-  exact ⟨hpf, by omega⟩
+  have hswap := pfaffian_submatrix_perm hskew (Equiv.swap (0 : Fin (2 * 2)) 1)
+  rw [hpf, Equiv.Perm.sign_swap (by decide)] at hswap
+  exact ⟨hpf, by omega, by simpa using hswap⟩
 
 /-- Characteristic-`2` reduction of `alt4Int` over `ZMod 2` (`Pf = 28 ≡ 0`, `det = 0`), plus a
 nonzero-Pfaffian characteristic-`2` witness (`stdSkew 2` with `Pf = 1`, `det = 1`). -/
@@ -58,9 +68,7 @@ def alt4ZMod2 : Matrix (Fin (2 * 2)) (Fin (2 * 2)) (ZMod 2) :=
 example : alt4ZMod2.pfaffian = 0 ∧ alt4ZMod2.det = 0 ∧
     (stdSkew (R := ZMod 2) 2).pfaffian = 1 ∧ (stdSkew (R := ZMod 2) 2).det = 1 := by
   have hpf : alt4ZMod2.pfaffian = 0 := by
-    rw [alt4ZMod2, pfaffian_map]
-    have h28 : alt4Int.pfaffian = 28 := by decide
-    rw [h28]
+    rw [alt4ZMod2, pfaffian_map, pfaffian_alt4Int]
     decide
   have hskew : alt4ZMod2ᵀ = -alt4ZMod2 := by decide
   have hdiag : ∀ i : Fin (2 * 2), alt4ZMod2 i i = 0 := by decide
@@ -79,22 +87,10 @@ example :
       -(1 : Matrix (Fin (2 * 1)) (Fin (2 * 1)) (ZMod 2))) ∧
     (1 : Matrix (Fin (2 * 1)) (Fin (2 * 1)) (ZMod 2)).pfaffian ^ 2 ≠
       (1 : Matrix (Fin (2 * 1)) (Fin (2 * 1)) (ZMod 2)).det := by
+  have hpf : (1 : Matrix (Fin (2 * 1)) (Fin (2 * 1)) (ZMod 2)).pfaffian = 0 := by
+    simp only [pfaffian, show List.finRange (2 * 1) = [0, 1] from rfl, Cslib.Pfaffian.wick_pair]
+    decide
+  rw [hpf]
   decide
-
-/-- Concrete `2 × 2` `skewPerturb` coefficients and quadratic recurrence at `j = 1`. -/
-example :
-    let B : Matrix (Fin (2 * 1)) (Fin (2 * 1)) ℤ := (3 : ℤ) • stdSkew 1
-    (skewPerturb B).pfaffian.coeff 0 = 1 ∧
-      (skewPerturb B).pfaffian.coeff 1 = 3 ∧
-      2 * (skewPerturb B).pfaffian.coeff 1 = (skewPerturb B).det.coeff 1 := by
-  intro B
-  have hB_skew : Bᵀ = -B := by
-    ext i j
-    fin_cases i <;> fin_cases j <;> decide
-  have hB_diag : ∀ i : Fin (2 * 1), B i i = 0 := by decide
-  have hpfB : B.pfaffian = 3 := by decide
-  have hrec := skewPerturb_pfaffian_recurrence hB_skew hB_diag (j := 1) le_rfl
-  simp only [Finset.Ico_self, Finset.sum_empty, add_zero] at hrec
-  exact ⟨skewPerturb_pfaffian_coeff_zero B, (skewPerturb_pfaffian_coeff_top B).trans hpfB, hrec⟩
 
 end CslibFrontierTests.Pfaffian

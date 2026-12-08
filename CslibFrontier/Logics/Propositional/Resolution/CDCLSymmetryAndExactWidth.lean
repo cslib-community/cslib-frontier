@@ -23,6 +23,7 @@ public import Mathlib.Data.List.Basic
 public import Mathlib.GroupTheory.Perm.Basic
 import CslibFrontier.Logics.Propositional.CNF.Eval
 import CslibFrontier.Logics.Propositional.CNF.Tautology
+import CslibFrontier.Logics.Propositional.Resolution.OrderingPrinciple
 import CslibFrontier.Logics.Propositional.Resolution.PigeonholeSpace
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Data.Fin.Basic
@@ -30,7 +31,6 @@ import Mathlib.Data.Fintype.Card
 import Mathlib.Data.Fintype.Fin
 import Mathlib.Data.Fintype.Prod
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Zero-`Real` Two-Way `CDCL ↔ Resolution`, Symmetry-Rule `PHP`, and Exact Resolution Widths
@@ -38,27 +38,33 @@ import Mathlib.Tactic.Ring
 Strictly zero-`Real`, zero-`Complex`, zero-`noncomputable` (`assert_not_exists Real`,
 `assert_not_exists Complex`) propositional Resolution proof complexity:
 
-1. **Quantitative `CDCL ↔ Resolution` Equivalence** [PipatsrisawatDarwiche2011]
-   [AtseriasFichteThurley2011]: minimal proof-complexity 1-UIP asserting `CDCL` LTS over
-   `Clause V` (with explicit reverse-trail `ConflictResolves`, complementing the algorithmic
-   solver transition system in `CslibFrontier.Algorithms.Lean.CDCL.System` without cross-layer
-   imports), simulating general Resolution in `(n + 2) (w + 1) s` steps and extracting Resolution
-   in `(2 n + 1) T + 1` lines.
+1. **Quantitative `CDCL ↔ Resolution` Equivalence** [PipatsrisawatDarwiche2011]:
+   minimal proof-complexity nondeterministic asserting-clause `CDCL` LTS over `Clause V` (with
+   reverse-trail `ConflictResolves`, non-chronological backjumping, and restarts—allowing any
+   reverse-trail input-resolution chain producing an asserting clause rather than restricting to
+   1-UIP, and complementing the algorithmic solver transition system in
+   `CslibFrontier.Algorithms.Lean.CDCL.System` without cross-layer imports). Simulates general
+   Resolution of length `s` and width `≤ w` in `(w + 3) * s` transitions (and unconditionally in
+   `(n + 2) * s` transitions on `n` variables, using existential nondeterministic decision choices
+   in contrast to the randomized decision-order bounds of [AtseriasFichteThurley2011]), and extracts
+   general Resolution in `(2 n + 1) T + 1` lines.
 2. **Krishnamurthy Global Symmetry-Rule Resolution (`SymRes`)** [Krishnamurthy1985]: soundness,
    rigid-formula collapse, and exact `(2 n² + 2 n + 1)`-line refutation of
    `CNF.pigeonhole (n + 1) n`.
-3. **Exact Zero-Slack Resolution Width Laws** [Stalmarck1996] [BonetGalesi2001]
-   [AtseriasDalmau2008]: exact `iff`s for `pigeonhole`, `pigeonholeExt`, `ordering`, and
-   `countTwo (2 * k + 1)` (with sharp `2 k`-pebble Duplicator strategy existence vs. `2 k + 1`
-   impossibility).
+3. **Exact Zero-Slack Resolution Width Laws** [AtseriasDalmau2008] [Stalmarck1996]
+   [BonetGalesi2001]: exact `iff`s for `pigeonhole`, `pigeonholeExt`, `ordering` (reusing the
+   width-tracked Stålmarck elimination in
+   `CslibFrontier.Logics.Propositional.Resolution.OrderingPrinciple`), and `countTwo (2 * k + 1)`
+   (with sharp `2 k`-pebble Duplicator strategy existence vs. `2 k + 1` impossibility).
 
 ## Main definitions
 
 * `Cslib.Logic.PL.CDCLTrailEntry`, `Cslib.Logic.PL.CDCLState`, `Cslib.Logic.PL.CDCLMove`:
-  trail entries, solver states, and transition labels of 1-UIP `CDCL`.
+  trail entries, solver states, and transition labels of nondeterministic asserting-clause `CDCL`.
 * `Cslib.Logic.PL.CNF.ConflictResolves`, `Cslib.Logic.PL.CNF.CDCLStep`,
   `Cslib.Logic.PL.CNF.cdclLTS`, `Cslib.Logic.PL.CNF.CDCLRefutableInSteps`: reverse-trail conflict
-  resolution, 1-UIP `CDCL` transitions, labelled transition system, and bounded-step refutability.
+  resolution, asserting-clause `CDCL` transitions with non-chronological backjumping and restarts,
+  labelled transition system, and bounded-step refutability.
 * `Cslib.Logic.PL.CNF.IsSymmetry`, `Cslib.Logic.PL.CNF.IsSymProof`,
   `Cslib.Logic.PL.CNF.SymRefutableInSize`: global formula symmetries and Krishnamurthy's `SymRes`
   proof system.
@@ -68,8 +74,9 @@ Strictly zero-`Real`, zero-`Complex`, zero-`noncomputable` (`assert_not_exists R
 * `Cslib.Logic.PL.CNF.CDCLRefutableInSteps.refutableInSize`: soundness and `(2 n + 1) T + 1`
   extraction from `CDCL` to general Resolution.
 * `Cslib.Logic.PL.CNF.IsProof.cdclRefutableInSteps_of_width_le`,
-  `Cslib.Logic.PL.CNF.RefutableInSize.cdclRefutableInSteps`: width-sensitive and general
-  polynomial simulation of Resolution by 1-UIP `CDCL`.
+  `Cslib.Logic.PL.CNF.RefutableInSize.cdclRefutableInSteps`: width-sensitive `(w + 3) * s` and
+  unconditional `(n + 2) * s` polynomial simulation of Resolution by nondeterministic
+  asserting-clause `CDCL`.
 * `Cslib.Logic.PL.CNF.symRefutableInSize_sound_and_rigid`: soundness of `SymRes`, inclusion of
   Resolution, and equivalence on rigid formulas.
 * `Cslib.Logic.PL.CNF.symRefutableInSize_pigeonhole_succ`: Krishnamurthy's `(2 n² + 2 n + 1)`-line
@@ -77,11 +84,13 @@ Strictly zero-`Real`, zero-`Complex`, zero-`noncomputable` (`assert_not_exists R
 * `Cslib.Logic.PL.CNF.refutableInWidth_pigeonhole_iff`,
   `Cslib.Logic.PL.CNF.refutableInWidth_pigeonholeExt_iff`: exact Resolution refutation widths of
   `CNF.pigeonhole m n` and `CNF.pigeonholeExt m n` for `n < m`.
-* `Cslib.Logic.PL.CNF.refutableInWidth_ordering_iff_and_cdcl`: exact Resolution refutation width
-  and polynomial `CDCL` refutation bound for `CNF.ordering n`.
+* `Cslib.Logic.PL.CNF.refutableInWidth_ordering_iff`,
+  `Cslib.Logic.PL.CNF.cdclRefutableInSteps_ordering`: exact Resolution refutation width and
+  `(n + 3) * n ^ 3`-step `CDCL` refutation bound for `CNF.ordering n`.
 * `Cslib.Logic.PL.CNF.nonempty_duplicatorStrategy_countTwo`,
-  `Cslib.Logic.PL.CNF.refutableInWidth_countTwo_iff`: winning `2 k`-pebble Duplicator strategy,
-  exact width `2 k`, and `(2 k + 1)`-pebble impossibility on `CNF.countTwo (2 * k + 1)`.
+  `Cslib.Logic.PL.CNF.refutableInWidth_countTwo_iff`,
+  `Cslib.Logic.PL.CNF.not_nonempty_duplicatorStrategy_countTwo`: winning `2 k`-pebble Duplicator
+  strategy, exact width `2 k`, and `(2 k + 1)`-pebble impossibility on `CNF.countTwo (2 * k + 1)`.
 
 ## References
 
@@ -108,7 +117,7 @@ namespace Cslib.Logic.PL
 
 variable {V : Type*}
 
-/-! ### 1. 1-UIP `CDCL` Transition System and Two-Way Polynomial Equivalence with Resolution -/
+/-! ### 1. Nondeterministic Asserting-Clause `CDCL` and Two-Way Equivalence with Resolution -/
 
 /-- Entry on a proof-complexity `CDCL` trail: assigned literal and optional propagation reason. -/
 structure CDCLTrailEntry (V : Type*) where
@@ -117,30 +126,33 @@ structure CDCLTrailEntry (V : Type*) where
   /-- `none` for a branching decision, or `some r` for unit propagation from reason clause `r`. -/
   reason : Option (Clause V)
 
-/-- Solver state of 1-UIP `CDCL`: active clause database and newest-first assignment trail. -/
+/-- Solver state of nondeterministic asserting-clause `CDCL`: active clause database and
+newest-first assignment trail. -/
 structure CDCLState (V : Type*) where
   /-- Active CNF database (initial clauses plus learned clauses). -/
   clauses : CNF V
   /-- Newest-first assignment trail. -/
   trail : List (CDCLTrailEntry V)
 
-/-- Transition label of 1-UIP `CDCL` with asserting learning, backjumping, and restarts. -/
+/-- Transition label of nondeterministic asserting-clause `CDCL` with non-chronological
+backjumping and restarts. -/
 inductive CDCLMove (V : Type*) where
   /-- Branch on an unassigned literal `l`. -/
   | decide (l : Literal V)
   /-- Unit-propagate `l` from clause `c`. -/
   | propagate (c : Clause V) (l : Literal V)
-  /-- Learn 1-UIP asserting clause `learned`, backjump to `bjTrail`, and propagate `uip`. -/
-  | learnBackjump (conflict learned : Clause V) (uip : Literal V)
+  /-- Learn asserting clause `learned`, backjump to `bjTrail`, and propagate `assertLit`. -/
+  | learnBackjump (conflict learned : Clause V) (assertLit : Literal V)
       (bjTrail : List (CDCLTrailEntry V))
-  /-- Learn the empty clause from a level-`0` conflict. -/
+  /-- Learn the empty clause from a conflict resolved to `[]`. -/
   | learnEmpty (conflict : Clause V)
   /-- Clear the assignment trail while keeping all learned clauses. -/
   | restart
 
 namespace CNF
 
-/-- Reverse-trail input-resolution chain peeling propagated literals during conflict analysis. -/
+/-- Reverse-trail input-resolution chain peeling a subset of propagated literals during conflict
+analysis (permitting any reverse-trail chain rather than enforcing 1-UIP). -/
 inductive ConflictResolves [DecidableEq V] :
     List (CDCLTrailEntry V) → Clause V → Clause V → Prop where
   /-- Stop with the current conflict clause. -/
@@ -154,7 +166,8 @@ inductive ConflictResolves [DecidableEq V] :
       (h : ConflictResolves tr (if l.2 then r.resolvent c l.1 else c.resolvent r l.1) d) :
       ConflictResolves (⟨l, some r⟩ :: tr) c d
 
-/-- Valid transition step of 1-UIP `CDCL` on formula `φ`. -/
+/-- Valid transition step of nondeterministic asserting-clause `CDCL` with non-chronological
+backjumping and restarts on formula `φ`. -/
 inductive CDCLStep [DecidableEq V] (φ : CNF V) :
     CDCLState V → CDCLMove V → CDCLState V → Prop where
   /-- Branch on an unassigned variable occurring in `φ.vars`. -/
@@ -166,16 +179,17 @@ inductive CDCLStep [DecidableEq V] (φ : CNF V) :
       (hc : c ∈ S.clauses) (hl : l ∈ c) (hunset : ∀ e ∈ S.trail, e.lit.1 ≠ l.1)
       (hunit : ∀ x ∈ c, x ≠ l → ∃ e ∈ S.trail, e.lit = x.negate) :
       CDCLStep φ S (.propagate c l) ⟨S.clauses, ⟨l, some c⟩ :: S.trail⟩
-  /-- Derive asserting clause `d` by `ConflictResolves`, backjump over a decision, and propagate. -/
-  | learnBackjump {S : CDCLState V} {c d : Clause V} {uip : Literal V}
+  /-- Derive asserting clause `d` by `ConflictResolves`, backjump over at least one decision to
+  `bjTrail` where `d` is unit on `assertLit`, and propagate `assertLit`. -/
+  | learnBackjump {S : CDCLState V} {c d : Clause V} {assertLit : Literal V}
       {bjTrail : List (CDCLTrailEntry V)}
       (hc : c ∈ S.clauses) (hfals : ∀ x ∈ c, ∃ e ∈ S.trail, e.lit = x.negate)
-      (hres : ConflictResolves S.trail c d) (huip : uip ∈ d)
+      (hres : ConflictResolves S.trail c d) (hassertLit : assertLit ∈ d)
       (hsuff : ∃ pre dec, S.trail = pre ++ ⟨dec, none⟩ :: bjTrail)
-      (hunset : ∀ e ∈ bjTrail, e.lit.1 ≠ uip.1)
-      (hassert : ∀ x ∈ d, x ≠ uip → ∃ e ∈ bjTrail, e.lit = x.negate) :
-      CDCLStep φ S (.learnBackjump c d uip bjTrail)
-        ⟨d :: S.clauses, ⟨uip, some d⟩ :: bjTrail⟩
+      (hunset : ∀ e ∈ bjTrail, e.lit.1 ≠ assertLit.1)
+      (hassert : ∀ x ∈ d, x ≠ assertLit → ∃ e ∈ bjTrail, e.lit = x.negate) :
+      CDCLStep φ S (.learnBackjump c d assertLit bjTrail)
+        ⟨d :: S.clauses, ⟨assertLit, some d⟩ :: bjTrail⟩
   /-- Derive the empty clause `[]` from a falsified clause via `ConflictResolves`. -/
   | learnEmpty {S : CDCLState V} {c : Clause V}
       (hc : c ∈ S.clauses) (hfals : ∀ x ∈ c, ∃ e ∈ S.trail, e.lit = x.negate)
@@ -185,11 +199,12 @@ inductive CDCLStep [DecidableEq V] (φ : CNF V) :
   | restart {S : CDCLState V} :
       CDCLStep φ S .restart ⟨S.clauses, []⟩
 
-/-- Labelled transition system of 1-UIP `CDCL` on `φ`. -/
+/-- Labelled transition system of nondeterministic asserting-clause `CDCL` on `φ`. -/
 @[expose] def cdclLTS [DecidableEq V] (φ : CNF V) : LTS (CDCLState V) (CDCLMove V) where
   Tr S m S' := φ.CDCLStep S m S'
 
-/-- `φ` is refutable by 1-UIP `CDCL` in at most `T` transitions from `⟨φ, []⟩`. -/
+/-- `φ` is refutable by nondeterministic asserting-clause `CDCL` in at most `T` transitions from
+`⟨φ, []⟩`. -/
 @[expose] def CDCLRefutableInSteps [DecidableEq V] (φ : CNF V) (T : ℕ) : Prop :=
   ∃ (ms : List (CDCLMove V)) (S : CDCLState V),
     φ.cdclLTS.MTr ⟨φ, []⟩ ms S ∧ [] ∈ S.clauses ∧ ms.length ≤ T
@@ -312,7 +327,7 @@ private theorem CDCLStateInv.step [DecidableEq V] {φ : CNF V} {S S' : CDCLState
         rcases Option.some.inj hsome with rfl
         exact hc
       · exact h.reasons_ok l' r' hlr
-  | @learnBackjump c d uip bjTrail hc _ hres huip hsuff hunset _ =>
+  | @learnBackjump c d assertLit bjTrail hc _ hres hassertLit hsuff hunset _ =>
     obtain ⟨ext, hlen_ext, hp_ext, hd_mem, hcl_ext⟩ := hconf hc hres
     obtain ⟨pre, dec, htr_eq⟩ := hsuff
     have hbj_mem : ∀ e ∈ bjTrail, e ∈ S.trail := fun e he => by
@@ -325,7 +340,7 @@ private theorem CDCLStateInv.step [DecidableEq V] {φ : CNF V} {S S' : CDCLState
     refine ⟨ext, hlen_ext, hp_ext, hcl_ext, ?_, ?_, ?_⟩
     · intro e he
       rcases List.mem_cons.1 he with rfl | he
-      · exact hp_ext.fst_mem_vars hd_mem huip
+      · exact hp_ext.fst_mem_vars hd_mem hassertLit
       · exact h.trail_vars e (hbj_mem e he)
     · rw [List.map_cons, List.nodup_cons]
       refine ⟨?_, hbj_nodup⟩
@@ -410,32 +425,6 @@ private theorem cdcl_decide_list [DecidableEq V] {φ DB : CNF V} :
     refine ⟨ms ++ [.decide a.negate], hmtr.stepR _ htr_step, ?_⟩
     simp only [List.length_append, List.length_cons, List.length_nil, hlen]
 
-private theorem exists_split_first_decision :
-    ∀ {u : List (Literal V)} {d : Clause V},
-      d ≠ [] → (∀ x ∈ d, x ∈ u) →
-      ∃ (pre₀ bjTrail : List (CDCLTrailEntry V)) (dec : Literal V),
-        (u.map fun l => (⟨l.negate, none⟩ : CDCLTrailEntry V)) =
-          pre₀ ++ ⟨dec, none⟩ :: bjTrail ∧
-        dec.negate ∈ d ∧
-        ∀ x ∈ d, x ≠ dec.negate → ∃ e ∈ bjTrail, e.lit = x.negate
-  | [], d, hd, hdu => by
-    obtain ⟨x, hx⟩ := List.exists_mem_of_ne_nil d hd
-    exact absurd (hdu x hx) List.not_mem_nil
-  | a :: u, d, hd, hdu => by
-    classical
-    by_cases ha : a ∈ d
-    · refine ⟨[], u.map fun l => ⟨l.negate, none⟩, a.negate, rfl, ?_, ?_⟩
-      · simpa only [negate_negate] using ha
-      · intro x hx hxa
-        rw [negate_negate] at hxa
-        have hxu : x ∈ u := (List.mem_cons.1 (hdu x hx)).resolve_left hxa
-        exact ⟨⟨x.negate, none⟩, List.mem_map_of_mem hxu, rfl⟩
-    · have hdu' : ∀ x ∈ d, x ∈ u := fun x hx =>
-        (List.mem_cons.1 (hdu x hx)).resolve_left fun hxa => ha (hxa ▸ hx)
-      obtain ⟨pre₀, bjTrail, dec, hsplit, hdec, hbj⟩ := exists_split_first_decision hd hdu'
-      refine ⟨⟨a.negate, none⟩ :: pre₀, bjTrail, dec, ?_, hdec, hbj⟩
-      simp only [List.map_cons, List.cons_append, hsplit]
-
 private theorem resolvent_taut_or_disjoint [DecidableEq V] {c₁ c₂ : Clause V} {v : V}
     (hv₁ : (v, true) ∈ c₁) (hv₂ : (v, false) ∈ c₂)
     (hnt : isTautClause (c₁.resolvent c₂ v) = false) :
@@ -449,72 +438,60 @@ private theorem resolvent_taut_or_disjoint [DecidableEq V] {c₁ c₂ : Clause V
       simp only [isTautClause, List.any_eq_true, decide_eq_true_eq]
       exact ⟨(x, true), ht, hf⟩
     exact Bool.false_ne_true (hnt.symm.trans htaut)
+  have hmem_taut : ∀ {c : Clause V}, isTautClause c = true →
+      ∃ x, (x, true) ∈ c ∧ (x, false) ∈ c := fun h => by
+    obtain ⟨⟨x, b⟩, hxb, hxneg⟩ := by
+      simpa only [isTautClause, List.any_eq_true, decide_eq_true_eq] using h
+    exact ⟨x, by cases b <;> simp_all [Std.Sat.Literal.negate],
+      by cases b <;> simp_all [Std.Sat.Literal.negate]⟩
+  have hnot_taut_of_sub : ∀ {c : Clause V}, (∀ l ∈ c, l ∈ c₁.resolvent c₂ v) →
+      isTautClause c = false := fun hsub => by
+    rw [Bool.eq_false_iff]
+    intro ht
+    obtain ⟨y, hyt, hyf⟩ := hmem_taut ht
+    exact hno_both y ⟨hsub _ hyt, hsub _ hyf⟩
   by_cases ht₁ : isTautClause c₁ = true
-  · obtain ⟨⟨x, b⟩, hxb, hxneg⟩ := by
-      simpa only [isTautClause, List.any_eq_true, decide_eq_true_eq] using ht₁
+  · obtain ⟨x, hxt, hxf⟩ := hmem_taut ht₁
     by_cases hxv : x = v
     · subst hxv
-      have hvf₁ : (x, false) ∈ c₁ := by cases b <;> simp_all [Std.Sat.Literal.negate]
-      have hsub₂ : ∀ l ∈ c₂, l ∈ c₁.resolvent c₂ x := by
-        intro l hl
+      have hsub₂ : ∀ l ∈ c₂, l ∈ c₁.resolvent c₂ x := fun l hl => by
         by_cases hlf : l = (x, false)
-        · subst hlf
-          exact Clause.mem_resolvent.2 (Or.inl ⟨hvf₁, by simp⟩)
+        · exact hlf ▸ Clause.mem_resolvent.2 (Or.inl ⟨hxf, by simp⟩)
         · exact Clause.mem_resolvent.2 (Or.inr ⟨hl, hlf⟩)
-      have hnt₂ : isTautClause c₂ = false := by
-        rw [Bool.eq_false_iff]
-        intro ht₂
-        obtain ⟨⟨y, by_⟩, hy, hyneg⟩ := by
-          simpa only [isTautClause, List.any_eq_true, decide_eq_true_eq] using ht₂
-        cases by_
-        · exact hno_both y ⟨hsub₂ _ hyneg, hsub₂ _ hy⟩
-        · exact hno_both y ⟨hsub₂ _ hy, hsub₂ _ hyneg⟩
-      exact Or.inl ⟨hnt₂, hsub₂⟩
-    · exfalso
-      have hxt : (x, true) ∈ c₁ := by cases b <;> simp_all [Std.Sat.Literal.negate]
-      have hxf : (x, false) ∈ c₁ := by cases b <;> simp_all [Std.Sat.Literal.negate]
-      exact hno_both x
+      exact Or.inl ⟨hnot_taut_of_sub hsub₂, hsub₂⟩
+    · exact absurd
         ⟨Clause.mem_resolvent.2 (Or.inl ⟨hxt, fun h => hxv (Prod.mk.inj h).1⟩),
-         Clause.mem_resolvent.2 (Or.inl ⟨hxf, by simp⟩)⟩
+         Clause.mem_resolvent.2 (Or.inl ⟨hxf, by simp⟩)⟩ (hno_both x)
   · rw [Bool.not_eq_true] at ht₁
     by_cases ht₂ : isTautClause c₂ = true
-    · obtain ⟨⟨x, b⟩, hxb, hxneg⟩ := by
-        simpa only [isTautClause, List.any_eq_true, decide_eq_true_eq] using ht₂
+    · obtain ⟨x, hxt, hxf⟩ := hmem_taut ht₂
       by_cases hxv : x = v
       · subst hxv
-        have hvt₂ : (x, true) ∈ c₂ := by cases b <;> simp_all [Std.Sat.Literal.negate]
-        have hsub₁ : ∀ l ∈ c₁, l ∈ c₁.resolvent c₂ x := by
-          intro l hl
+        have hsub₁ : ∀ l ∈ c₁, l ∈ c₁.resolvent c₂ x := fun l hl => by
           by_cases hlt : l = (x, true)
-          · subst hlt
-            exact Clause.mem_resolvent.2 (Or.inr ⟨hvt₂, by simp⟩)
+          · exact hlt ▸ Clause.mem_resolvent.2 (Or.inr ⟨hxt, by simp⟩)
           · exact Clause.mem_resolvent.2 (Or.inl ⟨hl, hlt⟩)
         exact Or.inr (Or.inl ⟨ht₁, hsub₁⟩)
-      · exfalso
-        have hxt : (x, true) ∈ c₂ := by cases b <;> simp_all [Std.Sat.Literal.negate]
-        have hxf : (x, false) ∈ c₂ := by cases b <;> simp_all [Std.Sat.Literal.negate]
-        exact hno_both x
+      · exact absurd
           ⟨Clause.mem_resolvent.2 (Or.inr ⟨hxt, by simp⟩),
-           Clause.mem_resolvent.2 (Or.inr ⟨hxf, fun h => hxv (Prod.mk.inj h).1⟩)⟩
+           Clause.mem_resolvent.2 (Or.inr ⟨hxf, fun h => hxv (Prod.mk.inj h).1⟩)⟩ (hno_both x)
     · rw [Bool.not_eq_true] at ht₂
       refine Or.inr (Or.inr ⟨ht₁, ht₂, ?_⟩)
       rintro ⟨x, b⟩ hl rfl
       rcases Clause.mem_resolvent.1 hl with ⟨hl₁, hne₁⟩ | ⟨hl₂, hne₂⟩
       · have hb : b = false := by cases b <;> simp_all
         subst hb
-        have htaut₁ : isTautClause c₁ = true := by
+        exact Bool.false_ne_true (ht₁.symm.trans (by
           simp only [isTautClause, List.any_eq_true, decide_eq_true_eq]
-          exact ⟨(x, true), hv₁, hl₁⟩
-        exact Bool.false_ne_true (ht₁.symm.trans htaut₁)
+          exact ⟨(x, true), hv₁, hl₁⟩))
       · have hb : b = true := by cases b <;> simp_all
         subst hb
-        have htaut₂ : isTautClause c₂ = true := by
+        exact Bool.false_ne_true (ht₂.symm.trans (by
           simp only [isTautClause, List.any_eq_true, decide_eq_true_eq]
-          exact ⟨(x, true), hl₂, hv₂⟩
-        exact Bool.false_ne_true (ht₂.symm.trans htaut₂)
+          exact ⟨(x, true), hl₂, hv₂⟩))
 
-/-- Simulate one resolution step `c₁' ⋈_v c₂'` in at most `|vars(φ)| + 2` 1-UIP `CDCL` moves
-from an empty trail, either deriving `[]` or learning `c₁'.resolvent c₂' v` and restarting. -/
+/-- Simulate one resolution step `c₁' ⋈_v c₂'` from an empty trail by deciding the literals of
+`d = c₁'.resolvent c₂' v`, using at most `min (R.width + 3) (|vars(φ)| + 2)` transitions. -/
 private theorem cdcl_sim_resolvent [DecidableEq V] {φ DB : CNF V} {c₁' c₂' R : Clause V} {v : V}
     (hc₁'DB : c₁' ∈ DB) (hc₂'DB : c₂' ∈ DB) (hv₁' : (v, true) ∈ c₁') (hv₂' : (v, false) ∈ c₂')
     (htR : isTautClause R = false) (hR_vars : ∀ l ∈ R, l.1 ∈ φ.vars) (hv_mem : v ∈ φ.vars)
@@ -523,17 +500,37 @@ private theorem cdcl_sim_resolvent [DecidableEq V] {φ DB : CNF V} {c₁' c₂' 
     (hc₂'sub : ∀ l ∈ c₂', l = (v, false) ∨ l ∈ R) :
     (∃ (ms : List (CDCLMove V)) (S : CDCLState V),
       φ.cdclLTS.MTr ⟨DB, []⟩ ms S ∧ [] ∈ S.clauses ∧
-      ms.length ≤ φ.vars.toFinset.card + 2) ∨
+      ms.length ≤ min (R.width + 3) (φ.vars.toFinset.card + 2)) ∨
     (∃ ms : List (CDCLMove V),
       φ.cdclLTS.MTr ⟨DB, []⟩ ms ⟨c₁'.resolvent c₂' v :: DB, []⟩ ∧
-      ms.length ≤ φ.vars.toFinset.card + 2) := by
-  let u := R.dedup
-  have hu_nd : (u.map Prod.fst).Nodup := nodup_map_fst_dedup_of_not_isTautClause htR
+      ms.length ≤ min (R.width + 3) (φ.vars.toFinset.card + 2)) := by
+  set d := c₁'.resolvent c₂' v
+  have hd_sub_R : ∀ l ∈ d, l ∈ R := fun l hl =>
+    (Clause.mem_resolvent.1 hl).elim
+      (fun h => (hc₁'sub l h.1).resolve_left h.2)
+      (fun h => (hc₂'sub l h.1).resolve_left h.2)
+  have htd : isTautClause d = false := by
+    rw [Bool.eq_false_iff]
+    intro ht
+    obtain ⟨l, hld, hlneg⟩ := by
+      simpa only [isTautClause, List.any_eq_true, decide_eq_true_eq] using ht
+    have htR' : isTautClause R = true := by
+      simp only [isTautClause, List.any_eq_true, decide_eq_true_eq]
+      exact ⟨l, hd_sub_R l hld, hd_sub_R l.negate hlneg⟩
+    exact Bool.false_ne_true (htR.symm.trans htR')
+  let u := d.dedup
+  have hu_nd : (u.map Prod.fst).Nodup := nodup_map_fst_dedup_of_not_isTautClause htd
+  have hu_len_w : u.length ≤ R.width := by
+    have hsub : d.toFinset ⊆ R.toFinset := fun l hl =>
+      List.mem_toFinset.2 (hd_sub_R l (List.mem_toFinset.1 hl))
+    have hcard := Finset.card_le_card hsub
+    rw [← List.toFinset_dedup, List.toFinset_card_of_nodup (List.nodup_dedup d)] at hcard
+    exact hcard
   have hu_len_lt : u.length + 1 ≤ φ.vars.toFinset.card := by
     have hsub_er : (u.map Prod.fst).toFinset ⊆ φ.vars.toFinset.erase v := by
       intro x hx
       obtain ⟨l, hlu, rfl⟩ := List.mem_map.1 (List.mem_toFinset.1 hx)
-      have hlR : l ∈ R := List.mem_dedup.1 hlu
+      have hlR : l ∈ R := hd_sub_R l (List.mem_dedup.1 hlu)
       exact Finset.mem_erase.2 ⟨hv_notin l hlR, List.mem_toFinset.2 (hR_vars l hlR)⟩
     have hv_fin : v ∈ φ.vars.toFinset := List.mem_toFinset.2 hv_mem
     have hcard_u : (u.map Prod.fst).toFinset.card = u.length := by
@@ -541,61 +538,57 @@ private theorem cdcl_sim_resolvent [DecidableEq V] {φ DB : CNF V} {c₁' c₂' 
     have hle : (u.map Prod.fst).toFinset.card + 1 ≤ φ.vars.toFinset.card := by finset_card
     omega
   obtain ⟨ms_dec, hmtr_dec, hlen_dec⟩ :=
-    cdcl_decide_list (DB := DB) u (fun l hl => hR_vars l (List.mem_dedup.1 hl)) hu_nd
+    cdcl_decide_list (DB := DB) u (fun l hl => hR_vars l (hd_sub_R l (List.mem_dedup.1 hl))) hu_nd
   set tr₀ := u.map fun l => (⟨l.negate, none⟩ : CDCLTrailEntry V)
-  have hv_unset : ∀ e ∈ tr₀, e.lit.1 ≠ v := by
-    intro e he
+  have hv_unset : ∀ e ∈ tr₀, e.lit.1 ≠ v := fun e he => by
     obtain ⟨⟨x, b⟩, hlu, rfl⟩ := List.mem_map.1 he
-    exact hv_notin (x, b) (List.mem_dedup.1 hlu)
+    exact hv_notin (x, b) (hd_sub_R _ (List.mem_dedup.1 hlu))
   have hunit₁ : ∀ x ∈ c₁', x ≠ (v, true) → ∃ e ∈ tr₀, e.lit = x.negate := fun x hx hxv =>
     ⟨⟨x.negate, none⟩,
-      List.mem_map_of_mem (List.mem_dedup.2 ((hc₁'sub x hx).resolve_left hxv)), rfl⟩
+      List.mem_map_of_mem (List.mem_dedup.2 (Clause.mem_resolvent.2 (Or.inl ⟨hx, hxv⟩))), rfl⟩
   have hprop : φ.CDCLStep ⟨DB, tr₀⟩ (.propagate c₁' (v, true))
       ⟨DB, ⟨(v, true), some c₁'⟩ :: tr₀⟩ :=
     CDCLStep.propagate hc₁'DB hv₁' hv_unset hunit₁
   set tr₁ := ⟨(v, true), some c₁'⟩ :: tr₀
   have hfals₂ : ∀ x ∈ c₂', ∃ e ∈ tr₁, e.lit = x.negate := fun x hx => by
     by_cases hxv : x = (v, false)
-    · subst hxv
-      exact ⟨⟨(v, true), some c₁'⟩, List.mem_cons_self, rfl⟩
-    · exact ⟨⟨x.negate, none⟩,
-        List.mem_cons_of_mem _
-          (List.mem_map_of_mem (List.mem_dedup.2 ((hc₂'sub x hx).resolve_left hxv))), rfl⟩
-  set d := c₁'.resolvent c₂' v
-  have hd_sub_R : ∀ l ∈ d, l ∈ R := fun l hl => by
-    rcases Clause.mem_resolvent.1 hl with ⟨h1, hne⟩ | ⟨h2, hne⟩
-    · exact (hc₁'sub l h1).resolve_left hne
-    · exact (hc₂'sub l h2).resolve_left hne
+    · subst hxv; exact ⟨⟨(v, true), some c₁'⟩, List.mem_cons_self, rfl⟩
+    · exact ⟨⟨x.negate, none⟩, List.mem_cons_of_mem _ (List.mem_map_of_mem
+        (List.mem_dedup.2 (Clause.mem_resolvent.2 (Or.inr ⟨hx, hxv⟩)))), rfl⟩
   have hres_d : ConflictResolves tr₁ c₂' d :=
     ConflictResolves.resolve hv₂' hv₁' ConflictResolves.done
-  by_cases hd_nil : d = []
-  · rw [hd_nil] at hres_d
+  cases hu : u with
+  | nil =>
+    have hd_nil : d = [] := List.eq_nil_iff_forall_not_mem.2 fun l hl => by
+      have : l ∈ u := List.mem_dedup.2 hl
+      rw [hu] at this
+      exact List.not_mem_nil this
+    rw [hd_nil] at hres_d
     have hlearn0 : φ.CDCLStep ⟨DB, tr₁⟩ (.learnEmpty c₂') ⟨[] :: DB, []⟩ :=
       CDCLStep.learnEmpty hc₂'DB hfals₂ hres_d
     refine Or.inl ⟨_, ⟨[] :: DB, []⟩, (hmtr_dec.stepR _ hprop).stepR _ hlearn0,
       List.mem_cons_self, ?_⟩
-    simp only [List.length_append, List.length_cons, List.length_nil, hlen_dec]
+    simp only [List.length_append, List.length_cons, List.length_nil, hlen_dec, hu]
     omega
-  · have hdu : ∀ x ∈ d, x ∈ u := fun x hx => List.mem_dedup.2 (hd_sub_R x hx)
-    obtain ⟨pre₀, bjTrail, dec, hsplit, hdec_in, hassert⟩ := exists_split_first_decision hd_nil hdu
-    have hsuff : ∃ pre dec', tr₁ = pre ++ ⟨dec', none⟩ :: bjTrail :=
-      ⟨⟨(v, true), some c₁'⟩ :: pre₀, dec, by dsimp only [tr₁, tr₀]; rw [hsplit, List.cons_append]⟩
-    have hunset_bj : ∀ e ∈ bjTrail, e.lit.1 ≠ dec.negate.1 := by
-      have htr₀_nd : (tr₀.map fun e => e.lit.1).Nodup := by
-        have heq : (tr₀.map fun e => e.lit.1) = u.map Prod.fst := by
-          simp only [tr₀, List.map_map]
-          exact List.map_congr_left fun ⟨_, _⟩ _ => rfl
-        rwa [heq]
-      dsimp only [tr₀] at htr₀_nd
-      rw [hsplit, List.map_append, List.map_cons] at htr₀_nd
-      have hnotmem := (List.nodup_cons.1 htr₀_nd.of_append_right).1
+  | cons a u' =>
+    let bjTrail := u'.map fun l => (⟨l.negate, none⟩ : CDCLTrailEntry V)
+    have ha_in : a ∈ d :=
+      List.mem_dedup.1 (by change a ∈ u; rw [hu]; exact List.mem_cons_self)
+    have hsuff : ∃ pre dec, tr₁ = pre ++ ⟨dec, none⟩ :: bjTrail :=
+      ⟨[⟨(v, true), some c₁'⟩], a.negate, by simp [tr₁, tr₀, bjTrail, hu]⟩
+    have hunset_bj : ∀ e ∈ bjTrail, e.lit.1 ≠ a.1 := by
+      rw [hu, List.map_cons, List.nodup_cons] at hu_nd
       intro e he hcontra
-      have hsame : dec.negate.1 = dec.1 := by rcases dec with ⟨_, _⟩; rfl
+      obtain ⟨l, hlu', rfl⟩ := List.mem_map.1 he
+      have hsame : l.negate.1 = l.1 := by rcases l with ⟨_, _⟩; rfl
       rw [hsame] at hcontra
-      exact hnotmem (hcontra ▸ List.mem_map_of_mem he)
-    have hbj_step : φ.CDCLStep ⟨DB, tr₁⟩ (.learnBackjump c₂' d dec.negate bjTrail)
-        ⟨d :: DB, ⟨dec.negate, some d⟩ :: bjTrail⟩ :=
-      CDCLStep.learnBackjump hc₂'DB hfals₂ hres_d hdec_in hsuff hunset_bj hassert
+      exact hu_nd.1 (hcontra ▸ List.mem_map_of_mem hlu')
+    have hassert : ∀ x ∈ d, x ≠ a → ∃ e ∈ bjTrail, e.lit = x.negate := fun x hx hxa => by
+      have hxu : x ∈ a :: u' := by rw [← hu]; exact List.mem_dedup.2 hx
+      exact ⟨⟨x.negate, none⟩, List.mem_map_of_mem ((List.mem_cons.1 hxu).resolve_left hxa), rfl⟩
+    have hbj_step : φ.CDCLStep ⟨DB, tr₁⟩ (.learnBackjump c₂' d a bjTrail)
+        ⟨d :: DB, ⟨a, some d⟩ :: bjTrail⟩ :=
+      CDCLStep.learnBackjump hc₂'DB hfals₂ hres_d ha_in hsuff hunset_bj hassert
     refine Or.inr ⟨_, ((hmtr_dec.stepR _ hprop).stepR _ hbj_step).stepR _ CDCLStep.restart, ?_⟩
     simp only [List.length_append, List.length_cons, List.length_nil, hlen_dec]
     omega
@@ -604,30 +597,26 @@ private theorem cdcl_sim_proof [DecidableEq V] {φ : CNF V} {ls : List (Clause V
     (hp : φ.IsProof ls) (hw : ∀ c ∈ ls, isTautClause c = false → c.width ≤ w) :
     (∃ (ms : List (CDCLMove V)) (S : CDCLState V),
       φ.cdclLTS.MTr ⟨φ, []⟩ ms S ∧ [] ∈ S.clauses ∧
-      ms.length ≤ (φ.vars.toFinset.card + 2) * (w + 1) * ls.length) ∨
+      ms.length ≤ min (w + 3) (φ.vars.toFinset.card + 2) * ls.length) ∨
     (∃ (ms : List (CDCLMove V)) (DB : CNF V),
       φ.cdclLTS.MTr ⟨φ, []⟩ ms ⟨DB, []⟩ ∧
-      ms.length ≤ (φ.vars.toFinset.card + 2) * (w + 1) * ls.length ∧
+      ms.length ≤ min (w + 3) (φ.vars.toFinset.card + 2) * ls.length ∧
       φ ⊆ DB ∧
       ∀ c ∈ ls, isTautClause c = true ∨ ∃ c' ∈ DB, ∀ l ∈ c', l ∈ c) := by
+  set B := min (w + 3) (φ.vars.toFinset.card + 2)
   induction hp with
   | nil => exact Or.inr ⟨[], φ, .refl, Nat.zero_le _, fun _ h => h, by simp⟩
   | @mem ls₀ c _ hc ih =>
     rcases ih (fun c' hc' ht => hw c' (List.mem_cons_of_mem _ hc') ht) with
       ⟨ms, S, hmtr, hnilS, hlen⟩ | ⟨ms, DB, hmtr, hlen, hsub, hcov⟩
     · refine Or.inl ⟨ms, S, hmtr, hnilS, hlen.trans ?_⟩
-      simp only [List.length_cons, Nat.mul_succ]
-      omega
+      simp only [List.length_cons, Nat.mul_succ]; omega
     · refine Or.inr ⟨ms, DB, hmtr, hlen.trans ?_, hsub, fun x hx =>
         (List.mem_cons.1 hx).elim (fun h => h ▸ Or.inr ⟨c, hsub hc, fun _ hl => hl⟩) (hcov x)⟩
-      simp only [List.length_cons, Nat.mul_succ]
-      omega
+      simp only [List.length_cons, Nat.mul_succ]; omega
   | @resolvent ls₀ c₁ c₂ v h₀ h₁ h₂ hv₁ hv₂ ih =>
     set R := c₁.resolvent c₂ v
-    have hstep_le :
-        (φ.vars.toFinset.card + 2) * (w + 1) * ls₀.length +
-          (φ.vars.toFinset.card + 2) * (w + 1) =
-        (φ.vars.toFinset.card + 2) * (w + 1) * (R :: ls₀).length := by
+    have hstep_le : B * ls₀.length + B = B * (R :: ls₀).length := by
       simp only [List.length_cons, Nat.mul_succ]
     rcases ih (fun c' hc' ht => hw c' (List.mem_cons_of_mem _ hc') ht) with
       ⟨ms, S, hmtr, hnilS, hlen⟩ | ⟨ms, DB, hmtr, hlen, hsub, hcov⟩
@@ -639,8 +628,7 @@ private theorem cdcl_sim_proof [DecidableEq V] {φ : CNF V} {ls : List (Clause V
         have habsorb : ∀ {c' : Clause V}, c' ∈ DB → (∀ l ∈ c', l ∈ R) →
             ∃ (ms' : List (CDCLMove V)) (DB' : CNF V),
               φ.cdclLTS.MTr ⟨φ, []⟩ ms' ⟨DB', []⟩ ∧
-              ms'.length ≤ (φ.vars.toFinset.card + 2) * (w + 1) * (R :: ls₀).length ∧
-              φ ⊆ DB' ∧
+              ms'.length ≤ B * (R :: ls₀).length ∧ φ ⊆ DB' ∧
               ∀ c ∈ R :: ls₀, isTautClause c = true ∨ ∃ c'' ∈ DB', ∀ l ∈ c'', l ∈ c :=
           fun hc'DB hsubR => ⟨ms, DB, hmtr, hlen.trans (by omega), hsub, fun x hx =>
             (List.mem_cons.1 hx).elim (fun h => h ▸ Or.inr ⟨_, hc'DB, hsubR⟩) (hcov x)⟩
@@ -657,8 +645,9 @@ private theorem cdcl_sim_proof [DecidableEq V] {φ : CNF V} {ls : List (Clause V
             · have hR_vars : ∀ l ∈ R, l.1 ∈ φ.vars := fun l hl =>
                 (Clause.mem_resolvent.1 hl).elim (fun h => h₀.fst_mem_vars h₁ h.1)
                   (fun h => h₀.fst_mem_vars h₂ h.1)
-              have hmul : φ.vars.toFinset.card + 2 ≤ (φ.vars.toFinset.card + 2) * (w + 1) :=
-                Nat.le_mul_of_pos_right _ (Nat.succ_pos w)
+              have hRw : R.width ≤ w := hw R List.mem_cons_self htR
+              have hB_le : min (R.width + 3) (φ.vars.toFinset.card + 2) ≤ B := by
+                dsimp only [B]; omega
               rcases cdcl_sim_resolvent hc₁'DB hc₂'DB hv₁' hv₂' htR hR_vars
                 (h₀.fst_mem_vars h₁ hv₁) hv_notin
                 (fun l hl => by_cases (fun h => Or.inl h) fun h =>
@@ -667,12 +656,10 @@ private theorem cdcl_sim_proof [DecidableEq V] {φ : CNF V} {ls : List (Clause V
                   Or.inr (Clause.mem_resolvent.2 (Or.inr ⟨hc₂'sub l hl, h⟩))) with
                 ⟨ms', S, hmtr', hnilS, hlen'⟩ | ⟨ms', hmtr', hlen'⟩
               · refine Or.inl ⟨ms ++ ms', S, hmtr.comp _ hmtr', hnilS, ?_⟩
-                rw [List.length_append, ← hstep_le]
-                omega
+                rw [List.length_append, ← hstep_le]; omega
               · refine Or.inr ⟨ms ++ ms', c₁'.resolvent c₂' v :: DB, hmtr.comp _ hmtr', ?_,
                   fun _ hz => List.mem_cons_of_mem _ (hsub hz), fun x hx => ?_⟩
-                · rw [List.length_append, ← hstep_le]
-                  omega
+                · rw [List.length_append, ← hstep_le]; omega
                 · rcases List.mem_cons.1 hx with rfl | hx
                   · exact Or.inr ⟨_, List.mem_cons_self,
                       Clause.resolvent_subset_resolvent hc₁'sub hc₂'sub⟩
@@ -684,7 +671,7 @@ private theorem cdcl_sim_proof [DecidableEq V] {φ : CNF V} {ls : List (Clause V
 private theorem IsProof.cdclRefutableInSteps_of_not_taut_width_le [DecidableEq V] {φ : CNF V}
     {ls : List (Clause V)} {w : ℕ} (hp : φ.IsProof ls) (hnil : [] ∈ ls)
     (hw : ∀ c ∈ ls, isTautClause c = false → c.width ≤ w) :
-    φ.CDCLRefutableInSteps ((φ.vars.toFinset.card + 2) * (w + 1) * ls.length) := by
+    φ.CDCLRefutableInSteps (min (w + 3) (φ.vars.toFinset.card + 2) * ls.length) := by
   rcases cdcl_sim_proof hp hw with hdone | ⟨ms, DB, hmtr, hlen, -, hcov⟩
   · exact hdone
   · obtain ⟨c', hc'DB, hc'sub⟩ := (hcov [] hnil).resolve_left (by simp [isTautClause])
@@ -692,19 +679,24 @@ private theorem IsProof.cdclRefutableInSteps_of_not_taut_width_le [DecidableEq V
       List.eq_nil_iff_forall_not_mem.2 fun l hl => List.not_mem_nil (hc'sub l hl)
     exact ⟨ms, ⟨DB, []⟩, hmtr, hc'nil ▸ hc'DB, hlen⟩
 
-/-- **Pipatsrisawat–Darwiche / Atserias–Fichte–Thurley (2011) Width-Sensitive Simulation:** any
-`s`-line, width-`≤ w` Resolution refutation compiles into `(n + 2) (w + 1) s` `CDCL` steps. -/
+/-- **Width-sensitive simulation of Resolution by nondeterministic asserting-clause `CDCL`**
+[PipatsrisawatDarwiche2011]: any `s`-line, width-`≤ w` Resolution refutation compiles into at most
+`(w + 3) * s` transitions of nondeterministic asserting-clause `CDCL` with restarts (using
+existential decision choices rather than the randomized decision order of
+[AtseriasFichteThurley2011]). -/
 theorem IsProof.cdclRefutableInSteps_of_width_le [DecidableEq V] {φ : CNF V}
     {ls : List (Clause V)} {w : ℕ} (hp : φ.IsProof ls) (hnil : [] ∈ ls)
     (hw : ∀ c ∈ ls, c.width ≤ w) :
-    φ.CDCLRefutableInSteps ((φ.vars.toFinset.card + 2) * (w + 1) * ls.length) :=
-  hp.cdclRefutableInSteps_of_not_taut_width_le hnil fun c hc _ => hw c hc
+    φ.CDCLRefutableInSteps ((w + 3) * ls.length) := by
+  obtain ⟨ms, S, hmtr, hnilS, hlen⟩ :=
+    hp.cdclRefutableInSteps_of_not_taut_width_le hnil fun c hc _ => hw c hc
+  exact ⟨ms, S, hmtr, hnilS, hlen.trans (Nat.mul_le_mul_right _ (Nat.min_le_left _ _))⟩
 
-/-- Unconditional `(n + 2) (n + 1) s` polynomial simulation of general Resolution by `CDCL`. -/
+/-- Unconditional `(n + 2) * s` polynomial simulation of general Resolution by nondeterministic
+asserting-clause `CDCL` with restarts [PipatsrisawatDarwiche2011]. -/
 theorem RefutableInSize.cdclRefutableInSteps [DecidableEq V] {φ : CNF V} {s : ℕ}
     (h : φ.RefutableInSize s) :
-    φ.CDCLRefutableInSteps
-      ((φ.vars.toFinset.card + 2) * (φ.vars.toFinset.card + 1) * s) := by
+    φ.CDCLRefutableInSteps ((φ.vars.toFinset.card + 2) * s) := by
   obtain ⟨ls, hp, hnil, hlen⟩ := h
   have hw : ∀ c ∈ ls, isTautClause c = false → c.width ≤ φ.vars.toFinset.card := by
     intro c hc ht
@@ -719,7 +711,9 @@ theorem RefutableInSize.cdclRefutableInSteps [DecidableEq V] {φ : CNF V} {s : �
       rw [Clause.width, ← List.toFinset_dedup, List.toFinset_card_of_nodup (List.nodup_dedup c)]
     omega
   obtain ⟨ms, S, hmtr, hnilS, hms_len⟩ := hp.cdclRefutableInSteps_of_not_taut_width_le hnil hw
-  exact ⟨ms, S, hmtr, hnilS, hms_len.trans (Nat.mul_le_mul_left _ hlen)⟩
+  exact ⟨ms, S, hmtr, hnilS,
+    hms_len.trans ((Nat.mul_le_mul_right _ (Nat.min_le_right _ _)).trans
+      (Nat.mul_le_mul_left _ hlen))⟩
 
 /-! ### 2. Krishnamurthy Global Symmetry-Rule Resolution (`SymRes`) and Quadratic `PHP^{n+1}_n` -/
 
@@ -1128,58 +1122,72 @@ private theorem width_le_of_subset_finset [DecidableEq V] {c : Clause V} {S : Fi
 
 /-! #### 3.1 Wide Pigeonhole `PHP^m_n` -/
 
+private def WidePigeonholeMem (m n : ℕ) (σ : Fin m × Fin (n + 1) → Bool)
+    (d : Finset (Fin m × Fin (n + 1))) : Prop :=
+  d.card ≤ n + 1 ∧ ∃ f : Fin m → Fin (n + 1), Set.InjOn f (d.image Prod.fst) ∧
+    ∀ x ∈ d, σ x = decide (f x.1 = x.2)
+
+private theorem widePigeonhole_extend {m n : ℕ} {σ : Fin m × Fin (n + 1) → Bool}
+    {d : Finset (Fin m × Fin (n + 1))} (h : WidePigeonholeMem m n σ d) (hd : d.card + 1 ≤ n + 1)
+    (v : Fin m × Fin (n + 1)) :
+    ∃ τ, (∀ x ∈ d, τ x = σ x) ∧ WidePigeonholeMem m n τ (insert v d) := by
+  rcases h with ⟨-, f, hf, hσ⟩
+  have hcard' : (insert v d).card ≤ n + 1 := (Finset.card_insert_le v d).trans hd
+  by_cases hv : v.1 ∈ d.image Prod.fst
+  · refine ⟨fun x => decide (f x.1 = x.2), fun x hx => (hσ x hx).symm, hcard', f, ?_,
+      fun _ _ => rfl⟩
+    rwa [Finset.image_insert, Finset.insert_eq_of_mem hv]
+  · obtain ⟨j, hj⟩ : ∃ j : Fin (n + 1), j ∉ (d.image Prod.fst).image f := by
+      by_contra hno
+      have hall : ∀ j : Fin (n + 1), j ∈ (d.image Prod.fst).image f := fun j =>
+        of_not_not fun hj => hno ⟨j, hj⟩
+      have hle := (Finset.card_le_card fun j (_ : j ∈ Finset.univ) => hall j).trans
+        (Finset.card_image_le.trans Finset.card_image_le)
+      simp only [Finset.card_univ, Fintype.card_fin] at hle
+      omega
+    refine ⟨fun x => decide (Function.update f v.1 j x.1 = x.2), fun x hx => ?_, hcard',
+      Function.update f v.1 j, ?_, fun _ _ => rfl⟩
+    · have hne : x.1 ≠ v.1 := fun he => hv (he ▸ Finset.mem_image_of_mem _ hx)
+      dsimp only
+      rw [hσ x hx, Function.update_of_ne hne]
+    · rw [Finset.image_insert, Finset.coe_insert, Set.injOn_insert (by simpa using hv)]
+      have heq : Set.EqOn f (Function.update f v.1 j) ↑(d.image Prod.fst) :=
+        fun x hx => (Function.update_of_ne (fun he : x = v.1 =>
+          hv (he ▸ Finset.mem_coe.1 hx)) _ _).symm
+      refine ⟨hf.congr heq, ?_⟩
+      rw [← heq.image_eq, Function.update_self, ← Finset.coe_image, Finset.mem_coe]
+      exact hj
+
+private theorem widePigeonhole_not_falsifies {m n : ℕ} {σ : Fin m × Fin (n + 1) → Bool}
+    {d : Finset (Fin m × Fin (n + 1))} (h : WidePigeonholeMem m n σ d)
+    {c : Clause (Fin m × Fin (n + 1))} (hc : c ∈ pigeonhole m (n + 1)) :
+    ¬ Falsifies σ d c := by
+  rintro hfal
+  rcases h with ⟨-, f, hf, hσ⟩
+  have hfal' := hfal.congr fun x hx => (hσ x hx).symm
+  rcases mem_pigeonhole.1 hc with ⟨i, rfl⟩ | ⟨i, i', j, hii', rfl⟩
+  · have hmem : ((i, f i), true) ∈ pigeonClause (n + 1) i := by
+      simp only [pigeonClause, List.mem_map, List.mem_finRange, true_and]
+      exact ⟨f i, rfl⟩
+    have hf_false := (hfal' _ hmem).2
+    simp at hf_false
+  · have h₁ := hfal' ((i, j), false) List.mem_cons_self
+    have h₂ := hfal' ((i', j), false) (List.mem_cons_of_mem _ List.mem_cons_self)
+    simp only [ne_eq, decide_eq_false_iff_not, Classical.not_not] at h₁ h₂
+    exact hii'.ne (hf (Finset.mem_coe.2 (Finset.mem_image_of_mem _ h₁.1))
+      (Finset.mem_coe.2 (Finset.mem_image_of_mem _ h₂.1)) (h₁.2.trans h₂.2.symm))
+
 private def widePigeonholeStrategy (m n : ℕ) :
     DuplicatorStrategy (pigeonhole m (n + 1)) (n + 1) where
-  Mem σ d :=
-    d.card ≤ n + 1 ∧ ∃ f : Fin m → Fin (n + 1), Set.InjOn f (d.image Prod.fst) ∧
-      ∀ x ∈ d, σ x = decide (f x.1 = x.2)
+  Mem := WidePigeonholeMem m n
   nonempty := ⟨fun _ => false, ∅, Nat.zero_le _, fun _ => 0, by simp, by simp⟩
   card_le h := h.1
-  restrict := by
-    rintro σ d e ⟨hcard, f, hf, hσ⟩ hed
-    exact ⟨(Finset.card_le_card hed).trans hcard, f,
-      hf.mono (Finset.coe_subset.2 (Finset.image_subset_image hed)), fun x hx => hσ x (hed hx)⟩
-  extend := by
-    rintro σ d ⟨-, f, hf, hσ⟩ hd v
-    have hcard' : (insert v d).card ≤ n + 1 := (Finset.card_insert_le v d).trans hd
-    by_cases hv : v.1 ∈ d.image Prod.fst
-    · refine ⟨fun x => decide (f x.1 = x.2), fun x hx => (hσ x hx).symm, hcard', f, ?_,
-        fun _ _ => rfl⟩
-      rwa [Finset.image_insert, Finset.insert_eq_of_mem hv]
-    · obtain ⟨j, hj⟩ : ∃ j : Fin (n + 1), j ∉ (d.image Prod.fst).image f := by
-        by_contra hno
-        have hall : ∀ j : Fin (n + 1), j ∈ (d.image Prod.fst).image f := fun j =>
-          of_not_not fun hj => hno ⟨j, hj⟩
-        have hle := (Finset.card_le_card fun j (_ : j ∈ Finset.univ) => hall j).trans
-          (Finset.card_image_le.trans Finset.card_image_le)
-        simp only [Finset.card_univ, Fintype.card_fin] at hle
-        omega
-      refine ⟨fun x => decide (Function.update f v.1 j x.1 = x.2), fun x hx => ?_, hcard',
-        Function.update f v.1 j, ?_, fun _ _ => rfl⟩
-      · have hne : x.1 ≠ v.1 := fun he => hv (he ▸ Finset.mem_image_of_mem _ hx)
-        dsimp only
-        rw [hσ x hx, Function.update_of_ne hne]
-      · rw [Finset.image_insert, Finset.coe_insert, Set.injOn_insert (by simpa using hv)]
-        have heq : Set.EqOn f (Function.update f v.1 j) ↑(d.image Prod.fst) :=
-          fun x hx => (Function.update_of_ne (fun he : x = v.1 =>
-            hv (he ▸ Finset.mem_coe.1 hx)) _ _).symm
-        refine ⟨hf.congr heq, ?_⟩
-        rw [← heq.image_eq, Function.update_self, ← Finset.coe_image, Finset.mem_coe]
-        exact hj
-  not_falsifies := by
-    rintro σ d ⟨-, f, hf, hσ⟩ c hc hfal
-    have hfal' := hfal.congr fun x hx => (hσ x hx).symm
-    rcases mem_pigeonhole.1 hc with ⟨i, rfl⟩ | ⟨i, i', j, hii', rfl⟩
-    · have hmem : ((i, f i), true) ∈ pigeonClause (n + 1) i := by
-        simp only [pigeonClause, List.mem_map, List.mem_finRange, true_and]
-        exact ⟨f i, rfl⟩
-      have hf_false := (hfal' _ hmem).2
-      simp at hf_false
-    · have h₁ := hfal' ((i, j), false) List.mem_cons_self
-      have h₂ := hfal' ((i', j), false) (List.mem_cons_of_mem _ List.mem_cons_self)
-      simp only [ne_eq, decide_eq_false_iff_not, Classical.not_not] at h₁ h₂
-      exact hii'.ne (hf (Finset.mem_coe.2 (Finset.mem_image_of_mem _ h₁.1))
-        (Finset.mem_coe.2 (Finset.mem_image_of_mem _ h₂.1)) (h₁.2.trans h₂.2.symm))
+  restrict h hed :=
+    ⟨(Finset.card_le_card hed).trans h.1, h.2.choose,
+      h.2.choose_spec.1.mono (Finset.coe_subset.2 (Finset.image_subset_image hed)),
+      fun x hx => h.2.choose_spec.2 x (hed hx)⟩
+  extend h hd v := widePigeonhole_extend h hd v
+  not_falsifies h _ hc := widePigeonhole_not_falsifies h hc
 
 private theorem exists_hole_mem_pigeonhole {m n : ℕ} {i p₁ : Fin m} (hne : i ≠ p₁) (j : Fin n) :
     ∃ ax ∈ pigeonhole m n, ax.width ≤ 2 ∧ ((i, j), false) ∈ ax ∧
@@ -1744,505 +1752,130 @@ theorem refutableInWidth_pigeonholeExt_iff {m n w : ℕ} (hnm : n < m) :
 
 /-! #### 3.3 Ordering Principle `GT_n` (`CNF.ordering n`) -/
 
-private def wideOrderingStrategy (m : ℕ) :
-    DuplicatorStrategy (ordering (m + 2)) (m + 1) where
-  Mem σ d :=
-    d.card ≤ m + 1 ∧ ∃ r : Fin (m + 2) → ℕ,
-      (∀ x ∈ d, σ x = decide (r x.1 < r x.2)) ∧
-      ∀ j : Fin (m + 2), ¬ Falsifies σ d (orderingNoMinClause (m + 2) j)
-  nonempty := by
-    refine ⟨fun _ => false, ∅, Nat.zero_le _, fun _ => 0, by simp, fun j hf => ?_⟩
-    obtain ⟨i, hij⟩ : ∃ i : Fin (m + 2), i ≠ j := by
-      by_cases hj0 : j.val = 0
-      · refine ⟨⟨1, Nat.succ_lt_succ (Nat.zero_lt_succ m)⟩, fun h => ?_⟩
-        have hv := congrArg Fin.val h
-        dsimp only at hv
-        omega
-      · refine ⟨⟨0, Nat.zero_lt_succ (m + 1)⟩, fun h => ?_⟩
-        have hv := congrArg Fin.val h
-        dsimp only at hv
-        omega
-    have hmem : ((i, j), true) ∈ orderingNoMinClause (m + 2) j := by
-      simp only [orderingNoMinClause, List.mem_map, List.mem_filter, List.mem_finRange, true_and,
-        decide_eq_true_eq]
-      exact ⟨i, hij, rfl⟩
-    exact Finset.notMem_empty _ (hf _ hmem).1
-  card_le h := h.1
-  restrict := by
-    rintro σ d e ⟨hcard, r, hσ, hnf⟩ hed
-    exact ⟨(Finset.card_le_card hed).trans hcard, r, fun x hx => hσ x (hed hx),
-      fun j hfe => hnf j fun l hl => ⟨hed (hfe l hl).1, (hfe l hl).2⟩⟩
-  extend := by
-    rintro σ d ⟨-, r, hσ, -⟩ hd v
-    let d' := insert v d
-    have hcard' : d'.card ≤ m + 1 := (Finset.card_insert_le v d).trans hd
-    let τ₀ : Fin (m + 2) × Fin (m + 2) → Bool := fun x => decide (r x.1 < r x.2)
-    by_cases hok : ∀ j : Fin (m + 2), ¬ Falsifies τ₀ d' (orderingNoMinClause (m + 2) j)
-    · exact ⟨τ₀, fun x hx => (hσ x hx).symm, hcard', r, fun _ _ => rfl, hok⟩
-    · have hex : ∃ j₀ : Fin (m + 2), Falsifies τ₀ d' (orderingNoMinClause (m + 2) j₀) := by
-        by_contra hno
-        exact hok fun j hj => hno ⟨j, hj⟩
-      obtain ⟨j₀, hj₀⟩ := hex
-      let S₀ : Finset (Fin (m + 2) × Fin (m + 2)) :=
-        (Finset.univ.erase j₀).image (fun i => (i, j₀))
-      have hS₀_card : S₀.card = m + 1 := by
-        have hinj : Function.Injective (fun i : Fin (m + 2) => (i, j₀)) :=
-          fun _ _ h => (Prod.mk.inj h).1
-        rw [Finset.card_image_of_injective _ hinj,
-          Finset.card_erase_of_mem (Finset.mem_univ j₀), Finset.card_univ, Fintype.card_fin]
-        rfl
-      have hS₀_sub : S₀ ⊆ d' := by
-        intro p hp
-        obtain ⟨i, hi, rfl⟩ := Finset.mem_image.1 hp
-        have hij₀ : i ≠ j₀ := (Finset.mem_erase.1 hi).1
-        have hmem : ((i, j₀), true) ∈ orderingNoMinClause (m + 2) j₀ := by
+private def WideOrderingMem (m : ℕ) (σ : Fin (m + 2) × Fin (m + 2) → Bool)
+    (d : Finset (Fin (m + 2) × Fin (m + 2))) : Prop :=
+  d.card ≤ m + 1 ∧ ∃ r : Fin (m + 2) → ℕ,
+    (∀ x ∈ d, σ x = decide (r x.1 < r x.2)) ∧
+    ∀ j : Fin (m + 2), ¬ Falsifies σ d (orderingNoMinClause (m + 2) j)
+
+private theorem wideOrdering_nonempty (m : ℕ) :
+    ∃ σ d, WideOrderingMem m σ d := by
+  refine ⟨fun _ => false, ∅, Nat.zero_le _, fun _ => 0, by simp, fun j hf => ?_⟩
+  obtain ⟨i, hij⟩ : ∃ i : Fin (m + 2), i ≠ j := by
+    by_cases hj0 : j.val = 0
+    · refine ⟨⟨1, Nat.succ_lt_succ (Nat.zero_lt_succ m)⟩, fun h => ?_⟩
+      have hv := congrArg Fin.val h
+      dsimp only at hv
+      omega
+    · refine ⟨⟨0, Nat.zero_lt_succ (m + 1)⟩, fun h => ?_⟩
+      have hv := congrArg Fin.val h
+      dsimp only at hv
+      omega
+  have hmem : ((i, j), true) ∈ orderingNoMinClause (m + 2) j := by
+    simp only [orderingNoMinClause, List.mem_map, List.mem_filter, List.mem_finRange, true_and,
+      decide_eq_true_eq]
+    exact ⟨i, hij, rfl⟩
+  exact Finset.notMem_empty _ (hf _ hmem).1
+
+private theorem wideOrdering_extend {m : ℕ} {σ : Fin (m + 2) × Fin (m + 2) → Bool}
+    {d : Finset (Fin (m + 2) × Fin (m + 2))} (h : WideOrderingMem m σ d) (hd : d.card + 1 ≤ m + 1)
+    (v : Fin (m + 2) × Fin (m + 2)) :
+    ∃ τ, (∀ x ∈ d, τ x = σ x) ∧ WideOrderingMem m τ (insert v d) := by
+  rcases h with ⟨-, r, hσ, -⟩
+  let d' := insert v d
+  have hcard' : d'.card ≤ m + 1 := (Finset.card_insert_le v d).trans hd
+  let τ₀ : Fin (m + 2) × Fin (m + 2) → Bool := fun x => decide (r x.1 < r x.2)
+  by_cases hok : ∀ j : Fin (m + 2), ¬ Falsifies τ₀ d' (orderingNoMinClause (m + 2) j)
+  · exact ⟨τ₀, fun x hx => (hσ x hx).symm, hcard', r, fun _ _ => rfl, hok⟩
+  · have hex : ∃ j₀ : Fin (m + 2), Falsifies τ₀ d' (orderingNoMinClause (m + 2) j₀) := by
+      by_contra hno
+      exact hok fun j hj => hno ⟨j, hj⟩
+    obtain ⟨j₀, hj₀⟩ := hex
+    let S₀ : Finset (Fin (m + 2) × Fin (m + 2)) :=
+      (Finset.univ.erase j₀).image (fun i => (i, j₀))
+    have hS₀_card : S₀.card = m + 1 := by
+      have hinj : Function.Injective (fun i : Fin (m + 2) => (i, j₀)) :=
+        fun _ _ h => (Prod.mk.inj h).1
+      rw [Finset.card_image_of_injective _ hinj,
+        Finset.card_erase_of_mem (Finset.mem_univ j₀), Finset.card_univ, Fintype.card_fin]
+      rfl
+    have hS₀_sub : S₀ ⊆ d' := by
+      intro p hp
+      obtain ⟨i, hi, rfl⟩ := Finset.mem_image.1 hp
+      have hij₀ : i ≠ j₀ := (Finset.mem_erase.1 hi).1
+      have hmem : ((i, j₀), true) ∈ orderingNoMinClause (m + 2) j₀ := by
+        simp only [orderingNoMinClause, List.mem_map, List.mem_filter, List.mem_finRange,
+          true_and, decide_eq_true_eq]
+        exact ⟨i, hij₀, rfl⟩
+      exact (hj₀ _ hmem).1
+    have hd'_eq : d' = S₀ :=
+      (Finset.eq_of_subset_of_card_le hS₀_sub (by rw [hS₀_card]; exact hcard')).symm
+    have hv_not_d : v ∉ d := fun hvd => by
+      have heq : d' = d := Finset.insert_eq_of_mem hvd
+      rw [heq] at hd'_eq
+      rw [hd'_eq, hS₀_card] at hd
+      omega
+    have hv_S₀ : v ∈ S₀ := hd'_eq ▸ Finset.mem_insert_self v d
+    obtain ⟨a, ha_er, hva⟩ := Finset.mem_image.1 hv_S₀
+    have haj₀ : a ≠ j₀ := (Finset.mem_erase.1 ha_er).1
+    let r' : Fin (m + 2) → ℕ := fun z => if z = a then 0 else r z + 1
+    let τ : Fin (m + 2) × Fin (m + 2) → Bool := fun x => decide (r' x.1 < r' x.2)
+    refine ⟨τ, fun x hx => ?_, hcard', r', fun _ _ => rfl, fun j hf => ?_⟩
+    · have hx_S₀ : x ∈ S₀ := hd'_eq ▸ Finset.mem_insert_of_mem hx
+      obtain ⟨i, hi_er, rfl⟩ := Finset.mem_image.1 hx_S₀
+      have hij₀ : i ≠ j₀ := (Finset.mem_erase.1 hi_er).1
+      have hia : i ≠ a := fun heq => hv_not_d (hva ▸ heq ▸ hx)
+      rw [hσ (i, j₀) hx]
+      simp only [τ, r', hia, haj₀.symm, ↓reduceIte, Nat.add_lt_add_iff_right]
+    · by_cases hjj₀ : j = j₀
+      · subst hjj₀
+        have hmem : ((a, j), true) ∈ orderingNoMinClause (m + 2) j := by
           simp only [orderingNoMinClause, List.mem_map, List.mem_filter, List.mem_finRange,
             true_and, decide_eq_true_eq]
-          exact ⟨i, hij₀, rfl⟩
-        exact (hj₀ _ hmem).1
-      have hd'_eq : d' = S₀ :=
-        (Finset.eq_of_subset_of_card_le hS₀_sub (by rw [hS₀_card]; exact hcard')).symm
-      have hv_not_d : v ∉ d := fun hvd => by
-        have heq : d' = d := Finset.insert_eq_of_mem hvd
-        rw [heq] at hd'_eq
-        rw [hd'_eq, hS₀_card] at hd
-        omega
-      have hv_S₀ : v ∈ S₀ := hd'_eq ▸ Finset.mem_insert_self v d
-      obtain ⟨a, ha_er, hva⟩ := Finset.mem_image.1 hv_S₀
-      have haj₀ : a ≠ j₀ := (Finset.mem_erase.1 ha_er).1
-      let r' : Fin (m + 2) → ℕ := fun z => if z = a then 0 else r z + 1
-      let τ : Fin (m + 2) × Fin (m + 2) → Bool := fun x => decide (r' x.1 < r' x.2)
-      refine ⟨τ, fun x hx => ?_, hcard', r', fun _ _ => rfl, fun j hf => ?_⟩
-      · have hx_S₀ : x ∈ S₀ := hd'_eq ▸ Finset.mem_insert_of_mem hx
-        obtain ⟨i, hi_er, rfl⟩ := Finset.mem_image.1 hx_S₀
-        have hij₀ : i ≠ j₀ := (Finset.mem_erase.1 hi_er).1
-        have hia : i ≠ a := fun heq => hv_not_d (hva ▸ heq ▸ hx)
-        rw [hσ (i, j₀) hx]
-        simp only [τ, r', hia, haj₀.symm, ↓reduceIte, Nat.add_lt_add_iff_right]
-      · by_cases hjj₀ : j = j₀
-        · subst hjj₀
-          have hmem : ((a, j), true) ∈ orderingNoMinClause (m + 2) j := by
-            simp only [orderingNoMinClause, List.mem_map, List.mem_filter, List.mem_finRange,
-              true_and, decide_eq_true_eq]
-            exact ⟨a, haj₀, rfl⟩
-          have hf_false := (hf _ hmem).2
-          simp only [τ, r', ↓reduceIte, haj₀.symm] at hf_false
-          exact hf_false (decide_eq_true (Nat.zero_lt_succ _))
-        · have hmem : ((j₀, j), true) ∈ orderingNoMinClause (m + 2) j := by
-            simp only [orderingNoMinClause, List.mem_map, List.mem_filter, List.mem_finRange,
-              true_and, decide_eq_true_eq]
-            exact ⟨j₀, Ne.symm hjj₀, rfl⟩
-          have hin : (j₀, j) ∈ S₀ := hd'_eq ▸ (hf _ hmem).1
-          obtain ⟨i, -, heq⟩ := Finset.mem_image.1 hin
-          exact hjj₀ (Prod.mk.inj heq).2.symm
-  not_falsifies := by
-    rintro σ d ⟨-, r, hσ, hnf⟩ c hc hf
-    rcases mem_ordering.1 hc with ⟨j, rfl⟩ | ⟨i, j, -, rfl⟩ | ⟨i, j, k, -, -, -, rfl⟩
-    · exact hnf j hf
-    · have hf' := hf.congr fun x hx => (hσ x hx).symm
-      have h₁ := (hf' ((i, j), false) List.mem_cons_self).2
-      have h₂ := (hf' ((j, i), false) (List.mem_cons_of_mem _ List.mem_cons_self)).2
-      simp only [ne_eq, decide_eq_false_iff_not, Classical.not_not] at h₁ h₂
-      omega
-    · have hf' := hf.congr fun x hx => (hσ x hx).symm
-      have h₁ := (hf' ((i, j), false) List.mem_cons_self).2
-      have h₂ := (hf' ((j, k), false) (List.mem_cons_of_mem _ List.mem_cons_self)).2
-      have h₃ := (hf' ((i, k), true)
-        (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self))).2
-      simp only [ne_eq, decide_eq_false_iff_not, decide_eq_true_eq, Classical.not_not] at h₁ h₂ h₃
-      omega
+          exact ⟨a, haj₀, rfl⟩
+        have hf_false := (hf _ hmem).2
+        simp only [τ, r', ↓reduceIte, haj₀.symm] at hf_false
+        exact hf_false (decide_eq_true (Nat.zero_lt_succ _))
+      · have hmem : ((j₀, j), true) ∈ orderingNoMinClause (m + 2) j := by
+          simp only [orderingNoMinClause, List.mem_map, List.mem_filter, List.mem_finRange,
+            true_and, decide_eq_true_eq]
+          exact ⟨j₀, Ne.symm hjj₀, rfl⟩
+        have hin : (j₀, j) ∈ S₀ := hd'_eq ▸ (hf _ hmem).1
+        obtain ⟨i, -, heq⟩ := Finset.mem_image.1 hin
+        exact hjj₀ (Prod.mk.inj heq).2.symm
 
-private def IsOrdPred {n : ℕ} (m : ℕ) (j : Fin n) (c : Clause (Fin n × Fin n)) : Prop :=
-  ∀ l ∈ c, ∃ i : Fin n, i.val < m ∧ i ≠ j ∧ l = ((i, j), true)
-
-private def ordElimCost : ℕ → ℕ
-  | 0 => 0
-  | k + 1 => (k + 1) * (2 * (k + 1) + 1) + ordElimCost k
-
-private theorem ordElimCost_add_le_cube (k : ℕ) : ordElimCost k + (k + 1) ≤ (k + 1) ^ 3 := by
-  induction k with
-  | zero => simp [ordElimCost]
-  | succ k ih =>
-    simp only [ordElimCost]
-    nlinarith
-
-private theorem card_filter_lt_erase_le {n m : ℕ} (j : Fin n) (hjm : j.val < m) :
-    (Finset.univ.filter (fun i : Fin n => i.val < m ∧ i ≠ j)).card + 1 ≤ m := by
-  let S : Finset (Fin n) := Finset.univ.filter (fun i : Fin n => i.val < m)
-  have hjS : j ∈ S := Finset.mem_filter.2 ⟨Finset.mem_univ j, hjm⟩
-  have heq : Finset.univ.filter (fun i : Fin n => i.val < m ∧ i ≠ j) = S.erase j := by
-    ext i
-    simp only [S, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_erase, and_comm]
-  rw [heq, Finset.card_erase_add_one hjS]
-  let toFinM : {i : Fin n // i ∈ S} → Fin m :=
-    fun x => ⟨x.val.val, (Finset.mem_filter.1 x.property).2⟩
-  have hinj : Function.Injective toFinM := fun x y h =>
-    Subtype.ext (Fin.ext (by simpa only [toFinM] using congrArg Fin.val h))
-  have hcard := Fintype.card_le_of_injective toFinM hinj
-  simpa only [Fintype.card_coe, Fintype.card_fin] using hcard
-
-/-- Shared width bound `≤ max 3 (n - 1)` for intermediate clauses in `ord_elim_one`. -/
-private theorem ord_step_width_le {n m r : ℕ} (hm : m < n) {j : Fin n} (hjm : j.val < m)
-    (hr : r ≤ m) {c : Clause (Fin n × Fin n)}
-    (hc : ∀ l ∈ c,
-      l = ((⟨m, hm⟩, j), false) ∨
-      (∃ i : Fin n, i.val < r ∧ i ≠ j ∧ l = ((i, j), true)) ∨
-      (∃ i : Fin n, r ≤ i.val ∧ i.val < m ∧ i ≠ j ∧ l = ((i, ⟨m, hm⟩), true))) :
-    c.width ≤ max 3 (n - 1) := by
-  let e : Fin n := ⟨m, hm⟩
-  let U := Finset.univ.filter (fun i : Fin n => i.val < m ∧ i ≠ j)
-  let f : Fin n → Literal (Fin n × Fin n) := fun i =>
-    if i.val < r then ((i, j), true) else ((i, e), true)
-  let S : Finset (Literal (Fin n × Fin n)) := insert ((e, j), false) (U.image f)
-  refine ((width_le_of_subset_finset (S := S) fun l hl => ?_).trans ?_).trans
-    (le_max_right 3 (n - 1))
-  · rcases hc l hl with rfl | ⟨i, hir, hij, rfl⟩ | ⟨i, hri, him, hij, rfl⟩
-    · exact Finset.mem_insert_self _ _
-    · have hiU : i ∈ U := Finset.mem_filter.2 ⟨Finset.mem_univ i, by omega, hij⟩
-      exact Finset.mem_insert_of_mem
-        (by simpa only [f, hir, ↓reduceIte] using Finset.mem_image_of_mem f hiU)
-    · have hiU : i ∈ U := Finset.mem_filter.2 ⟨Finset.mem_univ i, him, hij⟩
-      have hnot : ¬ i.val < r := by omega
-      exact Finset.mem_insert_of_mem
-        (by simpa only [f, hnot, ↓reduceIte] using Finset.mem_image_of_mem f hiU)
-  · have h1 := Finset.card_insert_le ((e, j), false) (U.image f)
-    have h2 : (U.image f).card ≤ U.card := Finset.card_image_le
-    have h3 := card_filter_lt_erase_le j hjm
-    dsimp only [S, U] at h1 h2 ⊢
+private theorem wideOrdering_not_falsifies {m : ℕ} {σ : Fin (m + 2) × Fin (m + 2) → Bool}
+    {d : Finset (Fin (m + 2) × Fin (m + 2))} (h : WideOrderingMem m σ d)
+    {c : Clause (Fin (m + 2) × Fin (m + 2))} (hc : c ∈ ordering (m + 2)) :
+    ¬ Falsifies σ d c := by
+  rintro hf
+  rcases h with ⟨-, r, hσ, hnf⟩
+  rcases mem_ordering.1 hc with ⟨j, rfl⟩ | ⟨i, j, -, rfl⟩ | ⟨i, j, k, -, -, -, rfl⟩
+  · exact hnf j hf
+  · have hf' := hf.congr fun x hx => (hσ x hx).symm
+    have h₁ := (hf' ((i, j), false) List.mem_cons_self).2
+    have h₂ := (hf' ((j, i), false) (List.mem_cons_of_mem _ List.mem_cons_self)).2
+    simp only [ne_eq, decide_eq_false_iff_not, Classical.not_not] at h₁ h₂
+    omega
+  · have hf' := hf.congr fun x hx => (hσ x hx).symm
+    have h₁ := (hf' ((i, j), false) List.mem_cons_self).2
+    have h₂ := (hf' ((j, k), false) (List.mem_cons_of_mem _ List.mem_cons_self)).2
+    have h₃ := (hf' ((i, k), true)
+      (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self))).2
+    simp only [ne_eq, decide_eq_false_iff_not, decide_eq_true_eq, Classical.not_not] at h₁ h₂ h₃
     omega
 
-private theorem ord_elim_asym {n : ℕ} {ls : List (Clause (Fin n × Fin n))}
-    (hls : (ordering n).IsProof ls) {m : ℕ} (hm : m < n) {j : Fin n} (hjm : j.val < m)
-    {ce : Clause (Fin n × Fin n)} (hce_mem : ce ∈ ls) (hce : IsOrdPred (m + 1) ⟨m, hm⟩ ce) :
-    ∃ ext₀ : List (Clause (Fin n × Fin n)),
-      (ordering n).IsProof (ext₀ ++ ls) ∧ ext₀.length ≤ 2 ∧
-      (∀ c ∈ ext₀, c.width ≤ max 3 (n - 1)) ∧
-      ∃ d₀ ∈ ext₀ ++ ls, ∀ l ∈ d₀,
-        l = ((⟨m, hm⟩, j), false) ∨
-        ∃ i : Fin n, i.val < m ∧ i ≠ j ∧ l = ((i, ⟨m, hm⟩), true) := by
-  let e : Fin n := ⟨m, hm⟩
-  by_cases hje_in : ((j, e), true) ∈ ce
-  · let ax := orderingAsymClause j e
-    have hax : ax ∈ ordering n := mem_ordering.2 (Or.inr (Or.inl ⟨j, e, hjm, rfl⟩))
-    let d₀ := ce.resolvent ax (j, e)
-    have hd₀_prop : ∀ l ∈ d₀,
-        l = ((e, j), false) ∨ ∃ i : Fin n, i.val < m ∧ i ≠ j ∧ l = ((i, e), true) := by
-      intro l hl
-      rcases Clause.mem_resolvent.1 hl with ⟨hlce, hne⟩ | ⟨hlax, hne⟩
-      · obtain ⟨i, him1, hie, rfl⟩ := hce l hlce
-        have him : i.val < m := by
-          have : i.val ≠ m := fun h => hie (Fin.ext h)
-          omega
-        exact Or.inr ⟨i, him, fun h => hne (by rw [h]), rfl⟩
-      · simp only [ax, orderingAsymClause, List.mem_cons, List.not_mem_nil, or_false] at hlax
-        rcases hlax with rfl | rfl
-        · exact absurd rfl hne
-        · exact Or.inl rfl
-    have hd₀_w : d₀.width ≤ max 3 (n - 1) :=
-      ord_step_width_le hm hjm (Nat.zero_le m) fun l hl =>
-        (hd₀_prop l hl).elim Or.inl fun ⟨i, him, hij, h⟩ =>
-          Or.inr (Or.inr ⟨i, Nat.zero_le _, him, hij, h⟩)
-    refine ⟨[d₀, ax],
-      (hls.mem hax).resolvent (j, e) (List.mem_cons_of_mem _ hce_mem) List.mem_cons_self
-        hje_in List.mem_cons_self,
-      le_rfl, fun c hc => ?_, d₀, List.mem_cons_self, hd₀_prop⟩
-    rcases List.mem_cons.1 hc with rfl | hc
-    · exact hd₀_w
-    · rw [List.mem_singleton.1 hc]
-      exact ((List.toFinset_card_le _).trans (by simp [ax, orderingAsymClause])).trans
-        ((show 2 ≤ 3 by decide).trans (le_max_left 3 (n - 1)))
-  · refine ⟨[], hls, Nat.zero_le _, by simp, ce, hce_mem, fun l hl => ?_⟩
-    obtain ⟨i, him1, hie, rfl⟩ := hce l hl
-    have him : i.val < m := by
-      have : i.val ≠ m := fun h => hie (Fin.ext h)
-      omega
-    exact Or.inr ⟨i, him, fun h => hje_in (h ▸ hl), rfl⟩
-
-private theorem ord_elim_trans_loop {n m : ℕ} (hm : m < n) {j : Fin n} (hjm : j.val < m)
-    {ls : List (Clause (Fin n × Fin n))} (hp₀ : (ordering n).IsProof ls)
-    {d₀ : Clause (Fin n × Fin n)} (hd₀_mem : d₀ ∈ ls)
-    (hd₀ : ∀ l ∈ d₀,
-      l = ((⟨m, hm⟩, j), false) ∨
-      ∃ i : Fin n, i.val < m ∧ i ≠ j ∧ l = ((i, ⟨m, hm⟩), true)) :
-    ∀ r ≤ m, ∃ ext₁ : List (Clause (Fin n × Fin n)),
-      (ordering n).IsProof (ext₁ ++ ls) ∧
-      ext₁.length ≤ 2 * (r - if j.val < r then 1 else 0) ∧
-      (∀ c ∈ ext₁, c.width ≤ max 3 (n - 1)) ∧
-      ∃ d ∈ ext₁ ++ ls, ∀ l ∈ d,
-        l = ((⟨m, hm⟩, j), false) ∨
-        (∃ i : Fin n, i.val < r ∧ i ≠ j ∧ l = ((i, j), true)) ∨
-        (∃ i : Fin n, r ≤ i.val ∧ i.val < m ∧ i ≠ j ∧ l = ((i, ⟨m, hm⟩), true)) := by
-  let e : Fin n := ⟨m, hm⟩
-  intro r hr
-  induction r with
-  | zero =>
-    refine ⟨[], hp₀, Nat.zero_le _, by simp, d₀, hd₀_mem, fun l hl => ?_⟩
-    exact (hd₀ l hl).elim Or.inl fun ⟨i, him, hij, h⟩ =>
-      Or.inr (Or.inr ⟨i, Nat.zero_le _, him, hij, h⟩)
-  | succ r ih =>
-    obtain ⟨ext₁, hp₁, hlen₁, hw₁, d, hd_mem, hd⟩ := ih (by omega)
-    let i₀ : Fin n := ⟨r, by omega⟩
-    by_cases hij₀ : i₀ = j
-    · have hj_eq_r : j.val = r := by simpa only [i₀] using (congrArg Fin.val hij₀).symm
-      refine ⟨ext₁, hp₁, ?_, hw₁, d, hd_mem, fun l hl => ?_⟩
-      · have hif1 : ¬ j.val < r := by omega
-        have hif2 : j.val < r + 1 := by omega
-        simp only [hif1, hif2, ↓reduceIte] at hlen₁ ⊢
-        omega
-      · rcases hd l hl with rfl | ⟨i, hir, hij, rfl⟩ | ⟨i, hri, him, hij, rfl⟩
-        · exact Or.inl rfl
-        · exact Or.inr (Or.inl ⟨i, by omega, hij, rfl⟩)
-        · have hir_ne : i.val ≠ r := fun heq => hij (Fin.ext (heq.trans hj_eq_r.symm))
-          exact Or.inr (Or.inr ⟨i, by omega, him, hij, rfl⟩)
-    · have hj_ne_r : j.val ≠ r := fun heq => hij₀ (Fin.ext heq.symm)
-      have hif_eq : (if j.val < r + 1 then 1 else 0) = (if j.val < r then 1 else 0) := by
-        by_cases hjr : j.val < r
-        · simp only [hjr, show j.val < r + 1 by omega, ↓reduceIte]
-        · simp only [hjr, show ¬ j.val < r + 1 by omega, ↓reduceIte]
-      by_cases hmem : ((i₀, e), true) ∈ d
-      · have hie : i₀ ≠ e := fun h => by
-          have := congrArg Fin.val h
-          dsimp only [i₀, e] at this
-          omega
-        have hej_ne : e ≠ j := fun h => by
-          have := congrArg Fin.val h
-          dsimp only [e] at this
-          omega
-        let ax := orderingTransClause i₀ e j
-        have hax : ax ∈ ordering n :=
-          mem_ordering.2 (Or.inr (Or.inr ⟨i₀, e, j, hie, hej_ne, hij₀, rfl⟩))
-        let d' := d.resolvent ax (i₀, e)
-        have hd'_prop : ∀ l ∈ d',
-            l = ((e, j), false) ∨
-            (∃ i : Fin n, i.val < r + 1 ∧ i ≠ j ∧ l = ((i, j), true)) ∨
-            (∃ i : Fin n, r + 1 ≤ i.val ∧ i.val < m ∧ i ≠ j ∧ l = ((i, e), true)) := by
-          intro l hl
-          rcases Clause.mem_resolvent.1 hl with ⟨hld, hne⟩ | ⟨hlax, hne⟩
-          · rcases hd l hld with rfl | ⟨i, hir, hij, rfl⟩ | ⟨i, hri, him, hij, rfl⟩
-            · exact Or.inl rfl
-            · exact Or.inr (Or.inl ⟨i, by omega, hij, rfl⟩)
-            · have hir_ne : i.val ≠ r := fun heq => hne (by rw [show i = i₀ from Fin.ext heq])
-              exact Or.inr (Or.inr ⟨i, by omega, him, hij, rfl⟩)
-          · simp only [ax, orderingTransClause, List.mem_cons, List.not_mem_nil, or_false] at hlax
-            rcases hlax with rfl | rfl | rfl
-            · exact absurd rfl hne
-            · exact Or.inl rfl
-            · exact Or.inr (Or.inl ⟨i₀, by dsimp only [i₀]; omega, hij₀, rfl⟩)
-        have hd'_w : d'.width ≤ max 3 (n - 1) := ord_step_width_le hm hjm hr hd'_prop
-        refine ⟨d' :: ax :: ext₁,
-          (hp₁.mem hax).resolvent (i₀, e) (List.mem_cons_of_mem _ hd_mem) List.mem_cons_self
-            hmem List.mem_cons_self, ?_, fun c hc => ?_, d', List.mem_cons_self, hd'_prop⟩
-        · simp only [List.length_cons, hif_eq]
-          by_cases hjr : j.val < r <;> simp only [hjr, ↓reduceIte] at hlen₁ ⊢ <;> omega
-        · rcases List.mem_cons.1 hc with rfl | hc
-          · exact hd'_w
-          · rcases List.mem_cons.1 hc with rfl | hc
-            · exact ((List.toFinset_card_le _).trans
-                (by simp [ax, orderingTransClause])).trans (le_max_left 3 (n - 1))
-            · exact hw₁ c hc
-      · refine ⟨ext₁, hp₁, by rw [hif_eq]; omega, hw₁, d, hd_mem, fun l hl => ?_⟩
-        rcases hd l hl with rfl | ⟨i, hir, hij, rfl⟩ | ⟨i, hri, him, hij, rfl⟩
-        · exact Or.inl rfl
-        · exact Or.inr (Or.inl ⟨i, by omega, hij, rfl⟩)
-        · have hir_ne : i.val ≠ r := fun heq => hmem (by rwa [← show i = i₀ from Fin.ext heq])
-          exact Or.inr (Or.inr ⟨i, by omega, him, hij, rfl⟩)
-
-private theorem ord_elim_one {n : ℕ}
-    {ls : List (Clause (Fin n × Fin n))} (hls : (ordering n).IsProof ls)
-    {m : ℕ} (hm : m < n) {j : Fin n} (hjm : j.val < m)
-    {ce cj : Clause (Fin n × Fin n)} (hce_mem : ce ∈ ls) (hce : IsOrdPred (m + 1) ⟨m, hm⟩ ce)
-    (hcj_mem : cj ∈ ls) (hcj : IsOrdPred (m + 1) j cj) :
-    ∃ ext : List (Clause (Fin n × Fin n)),
-      (ordering n).IsProof (ext ++ ls) ∧ ext.length ≤ 2 * m + 1 ∧
-      (∀ c ∈ ext, c.width ≤ max 3 (n - 1)) ∧
-      ∃ c ∈ ext ++ ls, IsOrdPred m j c := by
-  let e : Fin n := ⟨m, hm⟩
-  by_cases hej : ((e, j), true) ∈ cj
-  · obtain ⟨ext₀, hp₀, hlen₀, hw₀, d₀, hd₀_mem, hd₀⟩ := ord_elim_asym hls hm hjm hce_mem hce
-    obtain ⟨ext₁, hp₁, hlen₁, hw₁, dm, hdm_mem, hdm⟩ :=
-      ord_elim_trans_loop hm hjm hp₀ hd₀_mem hd₀ m le_rfl
-    simp only [hjm, ↓reduceIte] at hlen₁
-    have hm_pos : 1 ≤ m := by omega
-    by_cases hdm_neg : ((e, j), false) ∈ dm
-    · let c_out := cj.resolvent dm (e, j)
-      have hcj_in : cj ∈ ext₁ ++ (ext₀ ++ ls) :=
-        List.mem_append_right _ (List.mem_append_right _ hcj_mem)
-      have hc_out_prop : IsOrdPred m j c_out := by
-        intro l hl
-        rcases Clause.mem_resolvent.1 hl with ⟨hlcj, hne⟩ | ⟨hldm, hne⟩
-        · obtain ⟨i, him1, hij, rfl⟩ := hcj l hlcj
-          have him : i.val < m := by
-            have : i.val ≠ m := fun h => hne (by rw [show i = e from Fin.ext h])
-            omega
-          exact ⟨i, him, hij, rfl⟩
-        · rcases hdm l hldm with rfl | hpred | ⟨i, hmi, him, -⟩
-          · exact absurd rfl hne
-          · exact hpred
-          · omega
-      have hc_out_w : c_out.width ≤ max 3 (n - 1) :=
-        ord_step_width_le hm hjm le_rfl fun l hl => Or.inr (Or.inl (hc_out_prop l hl))
-      refine ⟨c_out :: (ext₁ ++ ext₀),
-        by simpa only [List.append_assoc, List.cons_append] using
-          hp₁.resolvent (e, j) hcj_in hdm_mem hej hdm_neg,
-        by simp only [List.length_cons, List.length_append]; omega,
-        fun c hc => (List.mem_cons.1 hc).elim (· ▸ hc_out_w) fun hc' =>
-          (List.mem_append.1 hc').elim (hw₁ c) (hw₀ c),
-        c_out, List.mem_cons_self, hc_out_prop⟩
-    · refine ⟨ext₁ ++ ext₀, by simpa only [List.append_assoc] using hp₁,
-        by rw [List.length_append]; omega,
-        fun c hc => (List.mem_append.1 hc).elim (hw₁ c) (hw₀ c),
-        dm, by simpa only [List.append_assoc] using hdm_mem, fun l hl => ?_⟩
-      rcases hdm l hl with rfl | hpred | ⟨i, hmi, him, -⟩
-      · exact absurd hl hdm_neg
-      · exact hpred
-      · omega
-  · refine ⟨[], hls, Nat.zero_le _, by simp, cj, hcj_mem, fun l hl => ?_⟩
-    obtain ⟨i, him1, hij, rfl⟩ := hcj l hl
-    have him : i.val < m := by
-      have : i.val ≠ m := fun h => hej (by rwa [← show i = e from Fin.ext h])
-      omega
-    exact ⟨i, him, hij, rfl⟩
-
-private theorem ordering_refute_two :
-    ∃ ls : List (Clause (Fin 2 × Fin 2)),
-      (ordering 2).IsProof ls ∧ [] ∈ ls ∧ ls.length ≤ 2 ^ 3 ∧ ∀ c ∈ ls, c.width ≤ 2 := by
-  let c0 := orderingNoMinClause 2 0
-  let c1 := orderingNoMinClause 2 1
-  let ax := orderingAsymClause (0 : Fin 2) 1
-  have hc0 : c0 ∈ ordering 2 := mem_ordering.2 (Or.inl ⟨0, rfl⟩)
-  have hc1 : c1 ∈ ordering 2 := mem_ordering.2 (Or.inl ⟨1, rfl⟩)
-  have hax : ax ∈ ordering 2 := mem_ordering.2 (Or.inr (Or.inl ⟨0, 1, by decide, rfl⟩))
-  let r1 := c1.resolvent ax (0, 1)
-  let r2 := c0.resolvent r1 (1, 0)
-  have hr1_eq : r1 = [((1, 0), false)] := rfl
-  have hr2_eq : r2 = [] := rfl
-  have hp2 : (ordering 2).IsProof [r1, ax, c1, c0] :=
-    (((IsProof.nil.mem hc0).mem hc1).mem hax).resolvent (0, 1)
-      (List.mem_cons_of_mem _ List.mem_cons_self) List.mem_cons_self
-      List.mem_cons_self List.mem_cons_self
-  have hp3 : (ordering 2).IsProof [r2, r1, ax, c1, c0] :=
-    hp2.resolvent (1, 0)
-      (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self)))
-      List.mem_cons_self List.mem_cons_self (by rw [hr1_eq]; exact List.mem_cons_self)
-  refine ⟨[r2, r1, ax, c1, c0], hp3, hr2_eq ▸ List.mem_cons_self, by decide, fun c hc => ?_⟩
-  rcases List.mem_cons.1 hc with rfl | hc
-  · rw [hr2_eq, Clause.width_nil]
-    exact Nat.zero_le 2
-  · rcases List.mem_cons.1 hc with rfl | hc
-    · exact (List.toFinset_card_le _).trans (by rw [hr1_eq]; decide)
-    · rcases List.mem_cons.1 hc with rfl | hc
-      · exact (List.toFinset_card_le _).trans (by decide)
-      · rcases List.mem_cons.1 hc with rfl | hc
-        · exact (List.toFinset_card_le _).trans (by decide)
-        · rw [List.mem_singleton.1 hc]
-          exact (List.toFinset_card_le _).trans (by decide)
-
-private theorem ord_elim_level {n m : ℕ} (hm : m < n)
-    {ls : List (Clause (Fin n × Fin n))} (hls : (ordering n).IsProof ls)
-    (hprev : ∀ j : Fin n, j.val ≤ m → ∃ c ∈ ls, IsOrdPred (m + 1) j c) :
-    ∃ ext : List (Clause (Fin n × Fin n)),
-      (ordering n).IsProof (ext ++ ls) ∧ ext.length ≤ m * (2 * m + 1) ∧
-      (∀ c ∈ ext, c.width ≤ max 3 (n - 1)) ∧
-      ∀ j : Fin n, j.val < m → ∃ c ∈ ext ++ ls, IsOrdPred m j c := by
-  obtain ⟨ce, hce_mem, hce⟩ := hprev ⟨m, hm⟩ le_rfl
-  suffices ∀ r ≤ m, ∃ ext : List (Clause (Fin n × Fin n)),
-      (ordering n).IsProof (ext ++ ls) ∧ ext.length ≤ r * (2 * m + 1) ∧
-      (∀ c ∈ ext, c.width ≤ max 3 (n - 1)) ∧
-      ∀ j : Fin n, j.val < r → ∃ c ∈ ext ++ ls, IsOrdPred m j c from
-    this m le_rfl
-  intro r hr
-  induction r with
-  | zero => exact ⟨[], hls, Nat.zero_le _, by simp, fun j hj => by omega⟩
-  | succ r ih =>
-    obtain ⟨ext₁, hp₁, hlen₁, hw₁, hcov₁⟩ := ih (by omega)
-    let j₀ : Fin n := ⟨r, by omega⟩
-    obtain ⟨cj, hcj_mem, hcj⟩ := hprev j₀ (by dsimp only [j₀]; omega)
-    obtain ⟨ext₂, hp₂, hlen₂, hw₂, c', hc'_mem, hc'⟩ :=
-      ord_elim_one hp₁ hm (by dsimp only [j₀]; omega)
-        (List.mem_append_right _ hce_mem) hce (List.mem_append_right _ hcj_mem) hcj
-    refine ⟨ext₂ ++ ext₁, by simpa only [List.append_assoc] using hp₂,
-      by rw [List.length_append, Nat.succ_mul]; omega,
-      fun c hc => (List.mem_append.1 hc).elim (hw₂ c) (hw₁ c), fun j hj => ?_⟩
-    by_cases hjr : j.val < r
-    · obtain ⟨c, hc_mem, hc⟩ := hcov₁ j hjr
-      exact ⟨c, by rw [List.append_assoc]; exact List.mem_append_right _ hc_mem, hc⟩
-    · have hjeq : j = j₀ := Fin.ext (by dsimp only [j₀]; omega)
-      exact ⟨c', by simpa only [List.append_assoc] using hc'_mem, hjeq ▸ hc'⟩
-
-private theorem ord_elim_all {n : ℕ} :
-    ∀ k : ℕ, k + 1 ≤ n → ∀ {ls : List (Clause (Fin n × Fin n))},
-      (ordering n).IsProof ls →
-      (∀ j : Fin n, j.val < k + 1 → ∃ c ∈ ls, IsOrdPred (k + 1) j c) →
-      ∃ ext : List (Clause (Fin n × Fin n)),
-        (ordering n).IsProof (ext ++ ls) ∧ [] ∈ ext ++ ls ∧
-        ext.length ≤ ordElimCost k ∧ ∀ c ∈ ext, c.width ≤ max 3 (n - 1) := by
-  intro k
-  induction k with
-  | zero =>
-    intro hkn ls hls hprev
-    obtain ⟨c, hc_mem, hc⟩ := hprev ⟨0, hkn⟩ (by simp)
-    have hnil : c = [] := List.eq_nil_iff_forall_not_mem.2 fun l hl => by
-      obtain ⟨i, hi1, hi0, -⟩ := hc l hl
-      exact hi0 (Fin.ext (by dsimp only; omega))
-    exact ⟨[], hls, hnil ▸ hc_mem, le_rfl, by simp⟩
-  | succ k ih =>
-    intro hkn ls hls hprev
-    obtain ⟨ext₁, hp₁, hlen₁, hw₁, hcov₁⟩ :=
-      ord_elim_level (by omega) hls (fun j hj => hprev j (by omega))
-    obtain ⟨ext₂, hp₂, hnil₂, hlen₂, hw₂⟩ := ih (by omega) hp₁ hcov₁
-    refine ⟨ext₂ ++ ext₁, by simpa only [List.append_assoc] using hp₂,
-      by simpa only [List.append_assoc] using hnil₂,
-      by rw [List.length_append, ordElimCost]; omega,
-      fun c hc => (List.mem_append.1 hc).elim (hw₂ c) (hw₁ c)⟩
-
-private theorem ordering_refute_size_width {n : ℕ} (hn : 1 ≤ n) :
-    ∃ ls : List (Clause (Fin n × Fin n)),
-      (ordering n).IsProof ls ∧ [] ∈ ls ∧ ls.length ≤ n ^ 3 ∧
-      ∀ c ∈ ls, c.width ≤ (if n = 1 then 0 else if n = 2 then 2 else max 3 (n - 1)) := by
-  rcases eq_or_ne n 1 with rfl | hn1
-  · have hnil : ([] : Clause (Fin 1 × Fin 1)) ∈ ordering 1 := mem_ordering.2 (Or.inl ⟨0, rfl⟩)
-    exact ⟨[[]], IsProof.nil.mem hnil, List.mem_cons_self, by decide, fun c hc => by
-      rw [List.mem_singleton.1 hc]; simp⟩
-  · rcases eq_or_ne n 2 with rfl | hn2
-    · simpa only [show (2 : ℕ) ≠ 1 by decide, ↓reduceIte] using ordering_refute_two
-    · simp only [hn1, hn2, ↓reduceIte]
-      let init : List (Clause (Fin n × Fin n)) := (List.finRange n).map (orderingNoMinClause n)
-      have hinit_p : (ordering n).IsProof init := by
-        suffices ∀ (xs : List (Fin n)), (ordering n).IsProof (xs.map (orderingNoMinClause n)) from
-          this (List.finRange n)
-        intro xs
-        induction xs with
-        | nil => exact .nil
-        | cons j xs ih => exact ih.mem (mem_ordering.2 (Or.inl ⟨j, rfl⟩))
-      have hinit_w : ∀ c ∈ init, c.width ≤ max 3 (n - 1) := by
-        intro c hc
-        obtain ⟨j, -, rfl⟩ := List.mem_map.1 hc
-        let S : Finset (Literal (Fin n × Fin n)) :=
-          (Finset.univ.erase j).image (fun i => ((i, j), true))
-        refine ((width_le_of_subset_finset (S := S) fun l hl => ?_).trans ?_).trans
-          (le_max_right 3 (n - 1))
-        · simp only [orderingNoMinClause, List.mem_map, List.mem_filter, List.mem_finRange,
-            true_and, decide_eq_true_eq] at hl
-          obtain ⟨i, hij, rfl⟩ := hl
-          exact Finset.mem_image_of_mem _ (Finset.mem_erase.2 ⟨hij, Finset.mem_univ i⟩)
-        · exact Finset.card_image_le.trans_eq (by
-            rw [Finset.card_erase_of_mem (Finset.mem_univ j), Finset.card_univ, Fintype.card_fin])
-      have hcov_init : ∀ j : Fin n, j.val < (n - 1) + 1 →
-          ∃ c ∈ init, IsOrdPred ((n - 1) + 1) j c := fun j _ =>
-        ⟨orderingNoMinClause n j, List.mem_map.2 ⟨j, List.mem_finRange j, rfl⟩, fun l hl => by
-          simp only [orderingNoMinClause, List.mem_map, List.mem_filter, List.mem_finRange,
-            true_and, decide_eq_true_eq] at hl
-          obtain ⟨i, hij, rfl⟩ := hl
-          exact ⟨i, by omega, hij, rfl⟩⟩
-      obtain ⟨ext, hp, hnil, hlen, hw_ext⟩ := ord_elim_all (n - 1) (by omega) hinit_p hcov_init
-      refine ⟨ext ++ init, hp, hnil, ?_,
-        fun c hc => (List.mem_append.1 hc).elim (hw_ext c) (hinit_w c)⟩
-      have hcube := ordElimCost_add_le_cube (n - 1)
-      have hkn : (n - 1) + 1 = n := by omega
-      rw [hkn] at hcube
-      have hinit_len : init.length = n := by simp [init]
-      rw [List.length_append, hinit_len]
-      omega
+private def wideOrderingStrategy (m : ℕ) :
+    DuplicatorStrategy (ordering (m + 2)) (m + 1) where
+  Mem := WideOrderingMem m
+  nonempty := wideOrdering_nonempty m
+  card_le h := h.1
+  restrict h hed :=
+    ⟨(Finset.card_le_card hed).trans h.1, h.2.choose,
+      fun x hx => h.2.choose_spec.1 x (hed hx),
+      fun j hfe => h.2.choose_spec.2 j fun l hl => ⟨hed (hfe l hl).1, (hfe l hl).2⟩⟩
+  extend h hd v := wideOrdering_extend h hd v
+  not_falsifies h _ hc := wideOrdering_not_falsifies h hc
 
 private theorem three_le_of_refutableInWidth_ordering {n w : ℕ} (hn3 : 3 ≤ n)
     (hw : (ordering n).RefutableInWidth w) : 3 ≤ w := by
@@ -2296,57 +1929,56 @@ private theorem three_le_of_refutableInWidth_ordering {n w : ℕ} (hn3 : 3 ≤ n
         ((i, k), true), by simp [orderingTransClause], h12, h13, h23⟩
     omega
 
-/-- **Stålmarck (1996) / Bonet–Galesi (2001) Exact Width and Polynomial `CDCL` on `ordering n`.** -/
-theorem refutableInWidth_ordering_iff_and_cdcl {n w : ℕ} (hn : 1 ≤ n) :
-    ((CNF.ordering n).RefutableInWidth w ↔
-      (if n = 1 then 0 else if n = 2 then 2 else max 3 (n - 1)) ≤ w) ∧
-    (CNF.ordering n).CDCLRefutableInSteps ((n ^ 2 + 2) * (n + 1) ^ 4) := by
-  obtain ⟨ls_ord, hp_ord, hnil_ord, hlen_ord, hw_ord⟩ := ordering_refute_size_width hn
-  refine ⟨⟨fun hw => ?_, fun hw => RefutableInWidth.mono ⟨ls_ord, hp_ord, hnil_ord, hw_ord⟩ hw⟩, ?_⟩
-  · rcases eq_or_ne n 1 with rfl | hn1
-    · simp
-    · rcases eq_or_ne n 2 with rfl | hn2
-      · simp only [show (2 : ℕ) ≠ 1 by decide, ↓reduceIte]
+/-- Exact zero-slack Resolution refutation width of `CNF.ordering n` for every `n ≥ 1`
+(combining the width-tracked Stålmarck elimination `refutableInSizeAndWidth_ordering` with the
+Atserias–Dalmau existential pebble strategy `wideOrderingStrategy` [AtseriasDalmau2008]
+[Stalmarck1996]). -/
+theorem refutableInWidth_ordering_iff {n w : ℕ} (hn : 1 ≤ n) :
+    (CNF.ordering n).RefutableInWidth w ↔
+      (if n = 1 then 0 else if n = 2 then 2 else max 3 (n - 1)) ≤ w := by
+  obtain ⟨ls_ord, hp_ord, hnil_ord, -, hw_ord⟩ := refutableInSizeAndWidth_ordering hn
+  refine ⟨fun hw => ?_, fun hw => RefutableInWidth.mono ⟨ls_ord, hp_ord, hnil_ord, hw_ord⟩ hw⟩
+  rcases eq_or_ne n 1 with rfl | hn1
+  · simp
+  · rcases eq_or_ne n 2 with rfl | hn2
+    · simp only [show (2 : ℕ) ≠ 1 by decide, ↓reduceIte]
+      by_contra hlt
+      refine not_refutableInWidth_of_eval_narrow (σ := fun _ => true) (fun c hc hcw => ?_)
+        (hw.mono (show w ≤ 1 by omega))
+      rcases mem_ordering.1 hc with ⟨j, rfl⟩ | ⟨i, j, hij, rfl⟩ | ⟨i, j, k, hij, hjk, hik, -⟩
+      · rw [eval_orderingNoMinClause]
+        exact ⟨if j = 0 then 1 else 0, by revert j; decide, rfl⟩
+      · exfalso
+        have hne : ((i, j), false) ≠ ((j, i), false) := fun h =>
+          hij.ne (Prod.mk.inj (Prod.mk.inj h).1).1
+        have hcard : 1 < (orderingAsymClause i j).width :=
+          Finset.one_lt_card.2 ⟨((i, j), false), by simp [orderingAsymClause],
+            ((j, i), false), by simp [orderingAsymClause], hne⟩
+        omega
+      · exfalso
+        have hfalse : ¬ (i ≠ j ∧ j ≠ k ∧ i ≠ k) := by revert i j k; decide
+        exact hfalse ⟨hij, hjk, hik⟩
+    · have hn3 : 3 ≤ n := by omega
+      simp only [hn1, hn2, ↓reduceIte]
+      have hnm1 : n - 1 ≤ w := by
         by_contra hlt
-        refine not_refutableInWidth_of_eval_narrow (σ := fun _ => true) (fun c hc hcw => ?_)
-          (hw.mono (show w ≤ 1 by omega))
-        rcases mem_ordering.1 hc with ⟨j, rfl⟩ | ⟨i, j, hij, rfl⟩ | ⟨i, j, k, hij, hjk, hik, -⟩
-        · rw [eval_orderingNoMinClause]
-          exact ⟨if j = 0 then 1 else 0, by revert j; decide, rfl⟩
-        · exfalso
-          have hne : ((i, j), false) ≠ ((j, i), false) := fun h =>
-            hij.ne (Prod.mk.inj (Prod.mk.inj h).1).1
-          have hcard : 1 < (orderingAsymClause i j).width :=
-            Finset.one_lt_card.2 ⟨((i, j), false), by simp [orderingAsymClause],
-              ((j, i), false), by simp [orderingAsymClause], hne⟩
-          omega
-        · exfalso
-          have hfalse : ¬ (i ≠ j ∧ j ≠ k ∧ i ≠ k) := by revert i j k; decide
-          exact hfalse ⟨hij, hjk, hik⟩
-      · have hn3 : 3 ≤ n := by omega
-        simp only [hn1, hn2, ↓reduceIte]
-        have hnm1 : n - 1 ≤ w := by
-          by_contra hlt
-          have heq_n : n = (n - 2) + 2 := by omega
-          have hw' : (ordering ((n - 2) + 2)).RefutableInWidth (n - 2) := by
-            rw [← heq_n]
-            exact hw.mono (by omega)
-          exact (wideOrderingStrategy (n - 2)).not_refutableInWidth hw'
-        exact max_le (three_le_of_refutableInWidth_ordering hn3 hw) hnm1
-  · have hw_le_n : ∀ c ∈ ls_ord, c.width ≤ n := fun c hc => by
-      have hc_w := hw_ord c hc
-      split_ifs at hc_w <;> omega
-    obtain ⟨ms, S, hmtr, hnilS, hms_len⟩ := hp_ord.cdclRefutableInSteps_of_width_le hnil_ord hw_le_n
-    refine ⟨ms, S, hmtr, hnilS, hms_len.trans ?_⟩
-    have hvars : (ordering n).vars.toFinset.card ≤ n ^ 2 :=
-      (Finset.card_le_univ (ordering n).vars.toFinset).trans_eq (by simp [← sq])
-    have hlen_le : ls_ord.length ≤ (n + 1) ^ 3 :=
-      hlen_ord.trans (Nat.pow_le_pow_left (Nat.le_succ n) 3)
-    have h1 : ((ordering n).vars.toFinset.card + 2) * (n + 1) ≤ (n ^ 2 + 2) * (n + 1) :=
-      Nat.mul_le_mul_right (n + 1) (Nat.add_le_add_right hvars 2)
-    calc ((ordering n).vars.toFinset.card + 2) * (n + 1) * ls_ord.length
-        ≤ (n ^ 2 + 2) * (n + 1) * (n + 1) ^ 3 := Nat.mul_le_mul h1 hlen_le
-      _ = (n ^ 2 + 2) * (n + 1) ^ 4 := by ring
+        have heq_n : n = (n - 2) + 2 := by omega
+        have hw' : (ordering ((n - 2) + 2)).RefutableInWidth (n - 2) := by
+          rw [← heq_n]
+          exact hw.mono (by omega)
+        exact (wideOrderingStrategy (n - 2)).not_refutableInWidth hw'
+      exact max_le (three_le_of_refutableInWidth_ordering hn3 hw) hnm1
+
+/-- Polynomial `(n + 3) * n ^ 3`-step nondeterministic asserting-clause `CDCL` refutation of
+`CNF.ordering n` for every `n ≥ 1`, obtained by simulating `refutableInSizeAndWidth_ordering`. -/
+theorem cdclRefutableInSteps_ordering {n : ℕ} (hn : 1 ≤ n) :
+    (CNF.ordering n).CDCLRefutableInSteps ((n + 3) * n ^ 3) := by
+  obtain ⟨ls_ord, hp_ord, hnil_ord, hlen_ord, hw_ord⟩ := refutableInSizeAndWidth_ordering hn
+  have hw_le_n : ∀ c ∈ ls_ord, c.width ≤ n := fun c hc => by
+    have hc_w := hw_ord c hc
+    split_ifs at hc_w <;> omega
+  obtain ⟨ms, S, hmtr, hnilS, hms_len⟩ := hp_ord.cdclRefutableInSteps_of_width_le hnil_ord hw_le_n
+  exact ⟨ms, S, hmtr, hnilS, hms_len.trans (Nat.mul_le_mul_left _ hlen_ord)⟩
 
 /-! #### 3.4 Odd-Set Counting Principle `Count₂(2 k + 1)` -/
 
@@ -2793,10 +2425,9 @@ private theorem countTwo_matching_refute {k : ℕ} (hk : 1 ≤ k) :
       · exact Or.inl ⟨⟨v, (hfree_mem v).2 ⟨huv, hvnot⟩⟩, List.mem_attach _ _, rfl⟩
       · exact Or.inr hneg
 
-/-- Exact Resolution width `2 * k` of `CNF.countTwo (2 * k + 1)` and `(2 k + 1)`-pebble failure. -/
+/-- Exact Resolution refutation width `2 * k` of `CNF.countTwo (2 * k + 1)` for every `k : ℕ`. -/
 theorem refutableInWidth_countTwo_iff {k w : ℕ} :
-    ((CNF.countTwo (2 * k + 1)).RefutableInWidth w ↔ 2 * k ≤ w) ∧
-      (1 ≤ k → ¬ Nonempty (DuplicatorStrategy (CNF.countTwo (2 * k + 1)) (2 * k + 1))) := by
+    (CNF.countTwo (2 * k + 1)).RefutableInWidth w ↔ 2 * k ≤ w := by
   have hupper : (countTwo (2 * k + 1)).RefutableInWidth (2 * k) := by
     rcases eq_or_ne k 0 with rfl | hk0
     · have hnil : ([] : Clause (CountEdge 1)) ∈ countTwo 1 :=
@@ -2809,19 +2440,23 @@ theorem refutableInWidth_countTwo_iff {k w : ℕ} :
       have hnil : c = [] :=
         List.eq_nil_iff_forall_not_mem.2 fun l hl => by simpa using hc_nil l hl
       exact ⟨ls, hp, hnil ▸ hc_mem, hw⟩
-  refine ⟨?_, ?_⟩
-  · constructor
-    · intro hw
-      rcases eq_or_ne k 0 with rfl | hk0
-      · exact Nat.zero_le w
-      · by_contra hlt
-        obtain ⟨S⟩ := nonempty_duplicatorStrategy_countTwo k (Nat.one_le_iff_ne_zero.2 hk0)
-        have heq_k : 2 * k = (2 * k - 1) + 1 := by omega
-        have hS : DuplicatorStrategy (countTwo (2 * k + 1)) ((2 * k - 1) + 1) := heq_k ▸ S
-        exact hS.not_refutableInWidth (hw.mono (by omega))
-    · exact hupper.mono
-  · rintro _ ⟨S⟩
-    exact S.not_refutableInWidth hupper
+  constructor
+  · intro hw
+    rcases eq_or_ne k 0 with rfl | hk0
+    · exact Nat.zero_le w
+    · by_contra hlt
+      obtain ⟨S⟩ := nonempty_duplicatorStrategy_countTwo k (Nat.one_le_iff_ne_zero.2 hk0)
+      have heq_k : 2 * k = (2 * k - 1) + 1 := by omega
+      have hS : DuplicatorStrategy (countTwo (2 * k + 1)) ((2 * k - 1) + 1) := heq_k ▸ S
+      exact hS.not_refutableInWidth (hw.mono (by omega))
+  · exact hupper.mono
+
+/-- No `(2 * k + 1)`-pebble existential Duplicator strategy exists on `CNF.countTwo (2 * k + 1)`
+for any `k : ℕ`. -/
+theorem not_nonempty_duplicatorStrategy_countTwo (k : ℕ) :
+    ¬ Nonempty (DuplicatorStrategy (CNF.countTwo (2 * k + 1)) (2 * k + 1)) := by
+  rintro ⟨S⟩
+  exact S.not_refutableInWidth (refutableInWidth_countTwo_iff.2 le_rfl)
 
 end CNF
 

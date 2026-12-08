@@ -1080,8 +1080,7 @@ theorem advantage_psExperiment_retry_shift_le [Fintype Target] [Nonempty Target]
   rw [min_comm] at hcap
   rw [show psExperimentSim (retryTrapdoorSystem base K₂) D =
       psExperimentSim (retryTrapdoorSystem base K₁) D from rfl]
-  game_trans [ProbComp.eval (psExperimentReal (retryTrapdoorSystem base K₁) D)]
-    using [hcap, le_rfl]
+  game_trans using [hcap, le_rfl]
 
 private theorem closeTo_blockKeyGen_retry_of_markov {𝔽 : Type} [Field 𝔽] [Fintype 𝔽]
     [DecidableEq 𝔽] {v m : ℕ}

@@ -19,6 +19,7 @@ import CslibFrontier.Foundations.Data.BitString.Sign
 import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Algebra.BigOperators.Group.Finset.Preimage
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.FieldSimp
@@ -312,13 +313,13 @@ theorem greaterThanDistExplicit_eq_greaterThanDistSucc (m : ℕ) :
     rw [hfin, PMF.pure_bind, uniformOfFintype_map_greaterThanSplitAt_last]
     rfl
   | succ m ih =>
-    rw [uniform_fin_succ_eq_bernoulli m, PMF.bind_bind, greaterThanDistSucc]
-    refine congrArg (PMF.bind _) (funext fun isTop => ?_)
+    rw [uniform_fin_succ_eq_bernoulli m, greaterThanDistSucc]
+    pmf_swap with isTop
     cases isTop
     · -- `k = Fin.castSucc j`: the top bits agree
-      simp only [Bool.false_eq_true, ↓reduceIte, PMF.bind_map, Function.comp_def,
-        uniformOfFintype_map_greaterThanSplitAt_castSucc, ← ih, PMF.map_bind]
-      exact PMF.bind_comm _ _ _
+      simp only [Bool.false_eq_true, ↓reduceIte,
+        uniformOfFintype_map_greaterThanSplitAt_castSucc, ← ih, pmf_norm]
+      pmf_swap
     · -- `k = Fin.last (m + 1)`: the top bits differ
       simp only [↓reduceIte, PMF.pure_bind, uniformOfFintype_map_greaterThanSplitAt_last]
 

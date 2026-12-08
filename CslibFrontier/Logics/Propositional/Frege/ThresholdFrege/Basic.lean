@@ -113,7 +113,7 @@ variable {V : Type*}
 
 mutual
   /-- Structural decidable equality for `TCFormula`. -/
-  def tcDecEq [DecidableEq V] : (a b : TCFormula V) → Decidable (a = b)
+  private def tcDecEq [DecidableEq V] : (a b : TCFormula V) → Decidable (a = b)
     | .lit v₁ p₁, .lit v₂ p₂ =>
       match decEq v₁ v₂, decEq p₁ p₂ with
       | isTrue hv, isTrue hp => isTrue (by subst hv; subst hp; rfl)
@@ -146,7 +146,7 @@ mutual
     | .atLeast _ _, .and _ => isFalse (by intro h; cases h)
 
   /-- Structural decidable equality for lists of `TCFormula`s. -/
-  def tcDecEqList [DecidableEq V] : (as bs : List (TCFormula V)) → Decidable (as = bs)
+  private def tcDecEqList [DecidableEq V] : (as bs : List (TCFormula V)) → Decidable (as = bs)
     | [], [] => isTrue rfl
     | a :: as, b :: bs =>
       match tcDecEq a b, tcDecEqList as bs with
@@ -157,7 +157,7 @@ mutual
     | _ :: _, [] => isFalse (by intro h; cases h)
 end
 
-instance [DecidableEq V] : DecidableEq (TCFormula V) := tcDecEq
+private instance [DecidableEq V] : DecidableEq (TCFormula V) := tcDecEq
 
 mutual
   /-- Boolean evaluation of a threshold De Morgan formula. -/
@@ -364,12 +364,6 @@ private theorem listDepth_le_iff {fs : List (TCFormula V)} {k : ℕ} :
   | nil => simp [listDepth]
   | cons a l ih => simp [listDepth, ih]
 
-private theorem listDepth_eq_foldr (fs : List (TCFormula V)) :
-    listDepth fs = fs.foldr (fun g acc => max g.depth acc) 0 := by
-  induction fs with
-  | nil => rfl
-  | cons a l ih => simp only [listDepth, List.foldr_cons, ih]
-
 theorem depth_or_le {fs : List (TCFormula V)} {d : ℕ} (h : ∀ f ∈ fs, f.depth ≤ d) :
     (TCFormula.or fs).depth ≤ d + 1 := by
   cases fs with
@@ -507,26 +501,40 @@ mutual
     | .lit v pos => by rw [ofDM_lit, depth_lit, DMFormula.depth_lit]
     | .or [] => by rw [ofDM_or, List.map_nil, depth_or_nil, DMFormula.depth_or_nil]
     | .or (g :: gs) => by
-      rw [ofDM_or, List.map_cons, DMFormula.depth_or]
-      change 1 + listDepth (ofDM g :: gs.map ofDM) =
-        1 + (g :: gs).foldr (fun h acc => max h.depth acc) 0
-      rw [listDepth_eq_foldr, List.foldr_cons, List.foldr_cons, depth_ofDM g, depth_ofDM_foldr gs]
+      rw [ofDM_or, List.map_cons, DMFormula.depth_or_cons]
+      change 1 + listDepth (ofDM g :: gs.map ofDM) = 1 + DMFormula.listDepth (g :: gs)
+      exact congrArg (1 + ·) (listDepth_ofDM (g :: gs))
     | .and [] => by
       rw [ofDM_and, List.map_nil, DMFormula.depth_and_nil]
       rfl
     | .and (g :: gs) => by
-      rw [ofDM_and, List.map_cons, DMFormula.depth_and]
-      change 1 + listDepth (ofDM g :: gs.map ofDM) =
-        1 + (g :: gs).foldr (fun h acc => max h.depth acc) 0
-      rw [listDepth_eq_foldr, List.foldr_cons, List.foldr_cons, depth_ofDM g, depth_ofDM_foldr gs]
+      rw [ofDM_and, List.map_cons, DMFormula.depth_and_cons]
+      change 1 + listDepth (ofDM g :: gs.map ofDM) = 1 + DMFormula.listDepth (g :: gs)
+      exact congrArg (1 + ·) (listDepth_ofDM (g :: gs))
 
-  private theorem depth_ofDM_foldr :
-      ∀ fs : List (DMFormula V),
-        (fs.map ofDM).foldr (fun g acc => max g.depth acc) 0 =
-          fs.foldr (fun g acc => max g.depth acc) 0
-    | [] => rfl
-    | f :: fs => by
-      simp only [List.map_cons, List.foldr_cons, depth_ofDM f, depth_ofDM_foldr fs]
+  private theorem listDepth_ofDM :
+      ∀ fs : List (DMFormula V), listDepth (fs.map ofDM) = DMFormula.listDepth fs
+    | [] => le_antisymm (Nat.zero_le _) (DMFormula.listDepth_le_iff.mpr fun _ h => by cases h)
+    | f :: fs =>
+      have hdf : (ofDM f).depth = f.depth := depth_ofDM f
+      have hdl : listDepth (fs.map ofDM) = DMFormula.listDepth fs := listDepth_ofDM fs
+      le_antisymm
+        (listDepth_le_iff.mpr fun g hg => by
+          obtain ⟨h, hh, rfl⟩ := List.mem_map.mp hg
+          rcases List.mem_cons.mp hh with rfl | hh'
+          · rw [hdf]; exact DMFormula.depth_le_listDepth List.mem_cons_self
+          · have hsub : (ofDM h).depth ≤ listDepth (fs.map ofDM) :=
+              listDepth_le_iff.mp le_rfl _ (List.mem_map_of_mem hh')
+            rw [hdl] at hsub
+            exact hsub.trans (DMFormula.listDepth_le_iff.mpr fun x hx =>
+              DMFormula.depth_le_listDepth (List.mem_cons_of_mem _ hx)))
+        (DMFormula.listDepth_le_iff.mpr fun h hh => by
+          rcases List.mem_cons.mp hh with rfl | hh'
+          · rw [← hdf]; exact listDepth_le_iff.mp le_rfl _ List.mem_cons_self
+          · have hsub : h.depth ≤ DMFormula.listDepth fs := DMFormula.depth_le_listDepth hh'
+            rw [← hdl] at hsub
+            exact hsub.trans (listDepth_le_iff.mpr fun x hx =>
+              listDepth_le_iff.mp le_rfl _ (List.mem_cons_of_mem _ hx)))
 end
 
 /-- A CNF clause encoded as a depth-`≤ 1` disjunction of `TCFormula` literals. -/
@@ -937,20 +945,16 @@ theorem CNF.IsProof.tc0frege [DecidableEq V] {φ : CNF V} {ls : List (Clause V)}
     have hRdep : ∀ x ∈ R, x.depth ≤ 0 := fun x hx => by
       obtain ⟨l, -, rfl⟩ := List.mem_map.mp hx
       exact le_rfl
-    have hsub1 : ∀ x ∈ c₁.map (fun l => TCFormula.lit l.1 l.2),
-        x ∈ TCFormula.lit v true :: R := fun x hx => by
+    have hsub (b : Bool) {c : Clause V}
+        (hmem_res : ∀ l ∈ c, l ≠ (v, b) → l ∈ c₁.resolvent c₂ v) :
+        ∀ x ∈ c.map (fun l => TCFormula.lit l.1 l.2),
+          x ∈ TCFormula.lit v b :: R := fun x hx => by
       obtain ⟨l, hl, rfl⟩ := List.mem_map.mp hx
-      by_cases hlv : l = (v, true)
+      by_cases hlv : l = (v, b)
       · subst hlv; exact List.mem_cons_self
-      · exact List.mem_cons_of_mem _ (List.mem_map.mpr ⟨l,
-          Clause.mem_resolvent.mpr (Or.inl ⟨hl, hlv⟩), rfl⟩)
-    have hsub2 : ∀ x ∈ c₂.map (fun l => TCFormula.lit l.1 l.2),
-        x ∈ TCFormula.lit v false :: R := fun x hx => by
-      obtain ⟨l, hl, rfl⟩ := List.mem_map.mp hx
-      by_cases hlv : l = (v, false)
-      · subst hlv; exact List.mem_cons_self
-      · exact List.mem_cons_of_mem _ (List.mem_map.mpr ⟨l,
-          Clause.mem_resolvent.mpr (Or.inr ⟨hl, hlv⟩), rfl⟩)
+      · exact List.mem_cons_of_mem _ (List.mem_map.mpr ⟨l, hmem_res l hl hlv, rfl⟩)
+    have hsub1 := hsub true fun l hl hlv => Clause.mem_resolvent.mpr (Or.inl ⟨hl, hlv⟩)
+    have hsub2 := hsub false fun l hl hlv => Clause.mem_resolvent.mpr (Or.inr ⟨hl, hlv⟩)
     let L₁ : List (TCFormula V) := .or (.lit v true :: R) :: L
     have hL₁ : TC0Frege.IsProof (φ.map TCFormula.ofClause) L₁ :=
       hL.weaken (hmem c₁ hc₁) hsub1
@@ -1665,6 +1669,13 @@ private theorem derive_not_occ_of_pLit {n r : ℕ} (hr : r < n + 1) (j : Fin n)
     omega
   exact ⟨st2, (e1.trans e2).mono (by omega), List.mem_cons_self⟩
 
+/-- A binary disjunction of depth-`≤ 2` formulas has depth `≤ 3`. -/
+private theorem depth_or_pair_le_three {V : Type*} (x y : TCFormula V)
+    (hx : x.depth ≤ 2) (hy : y.depth ≤ 2) : (TCFormula.or [x, y]).depth ≤ 3 :=
+  TCFormula.depth_or_le fun z hz => by
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hz
+    rcases hz with rfl | rfl <;> assumption
+
 /-- Derive `¬occ(r, j) ∨ occ(r + 1, j)` in 5 lines of depth `≤ 2`. -/
 private theorem derive_occ_imp_succ {n r : ℕ} (hr : r < n + 1) (j : Fin n)
     (st : DepthProof (phpHypotheses n) 3) :
@@ -1679,13 +1690,6 @@ private theorem derive_occ_imp_succ {n r : ℕ} (hr : r < n + 1) (j : Fin n)
     fun r' hr' x hx => by
       obtain ⟨_, -, rfl⟩ := mem_occList_iff.mp hx
       exact Nat.zero_le 2
-  have hd_pair : ∀ (x y : TCFormula (Fin (n + 1) × Fin n)), x.depth ≤ 2 → y.depth ≤ 2 →
-      (TCFormula.or [x, y]).depth ≤ 3 := fun x y hx hy =>
-    TCFormula.depth_or_le fun z hz => by
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hz
-      rcases hz with rfl | rfl
-      · exact hx
-      · exact hy
   let f1 := TCFormula.or [a, a.neg]
   let f2 := TCFormula.or (occList n r (Nat.le_of_lt hr) j ++ [a.neg])
   let f3 := TCFormula.or (occList n (r + 1) hr j ++ [a.neg])
@@ -1698,8 +1702,9 @@ private theorem derive_occ_imp_succ {n r : ℕ} (hr : r < n + 1) (j : Fin n)
   have hd3 : f3.depth ≤ 3 := TCFormula.depth_or_le fun x hx =>
     (List.mem_append.mp hx).elim (hd_lit (r + 1) _ x) fun h =>
       (List.mem_singleton.mp h) ▸ hd_na
-  let s1 := st.push f1 (st.proof.excludedMiddle a) (hd_pair a a.neg (by omega) hd_na)
-  have e1 := st.extends_push f1 (st.proof.excludedMiddle a) (hd_pair a a.neg (by omega) hd_na) rfl
+  let s1 := st.push f1 (st.proof.excludedMiddle a) (depth_or_pair_le_three a a.neg (by omega) hd_na)
+  have e1 := st.extends_push f1 (st.proof.excludedMiddle a)
+    (depth_or_pair_le_three a a.neg (by omega) hd_na) rfl
   have hp2 : IsProof (phpHypotheses n) (f2 :: s1.lines) :=
     s1.proof.orMerge (fs₁ := []) (fs₂ := occList n r (Nat.le_of_lt hr) j) (fs₃ := [a.neg])
       List.mem_cons_self
@@ -1711,11 +1716,11 @@ private theorem derive_occ_imp_succ {n r : ℕ} (hr : r < n + 1) (j : Fin n)
       (List.mem_append_right _)) hd3
   have hp4 : IsProof (phpHypotheses n) (f4 :: s3.lines) :=
     s3.proof.orUnmerge (fs₁ := []) (fs₂ := occList n (r + 1) hr j) (fs₃ := [a.neg]) hm3
-  let s4 := s3.push f4 hp4 (hd_pair b a.neg (by omega) hd_na)
-  have e4 := s3.extends_push f4 hp4 (hd_pair b a.neg (by omega) hd_na) rfl
+  let s4 := s3.push f4 hp4 (depth_or_pair_le_three b a.neg (by omega) hd_na)
+  have e4 := s3.extends_push f4 hp4 (depth_or_pair_le_three b a.neg (by omega) hd_na) rfl
   obtain ⟨s5, e5, hm5⟩ := step_weaken s4 List.mem_cons_self (fun x hx => by
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hx ⊢
-    tauto) (hd_pair a.neg b hd_na (by omega))
+    tauto) (depth_or_pair_le_three a.neg b hd_na (by omega))
   refine ⟨s5, (((e1.trans e2).trans e3).trans e4 |>.trans e5).mono ?_, hm5⟩
   have hsa : a.subSize = 1 + r := subSize_occ n r (Nat.le_of_lt hr) j
   have hsb : b.subSize = 2 + r := by
@@ -1739,13 +1744,6 @@ private theorem derive_pLit_imp_occ_succ {n r : ℕ} (hr : r < n + 1) (j : Fin n
   let p : TCFormula (Fin (n + 1) × Fin n) := .lit (⟨r, hr⟩, j) true
   let b := occ n (r + 1) hr j
   have hdb : b.depth ≤ 1 := depth_occ_le n (r + 1) hr j
-  have hd_pair : ∀ (x y : TCFormula (Fin (n + 1) × Fin n)), x.depth ≤ 2 → y.depth ≤ 2 →
-      (TCFormula.or [x, y]).depth ≤ 3 := fun x y hx hy =>
-    TCFormula.depth_or_le fun z hz => by
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hz
-      rcases hz with rfl | rfl
-      · exact hx
-      · exact hy
   let f1 := TCFormula.or [p, p.neg]
   let f2 := TCFormula.or (occList n (r + 1) hr j ++ [p.neg])
   let f3 := TCFormula.or [b, p.neg]
@@ -1754,9 +1752,10 @@ private theorem derive_pLit_imp_occ_succ {n r : ℕ} (hr : r < n + 1) (j : Fin n
     (List.mem_append.mp hx).elim
       (fun h => by obtain ⟨_, -, rfl⟩ := mem_occList_iff.mp h; exact Nat.zero_le 2)
       (fun h => (List.mem_singleton.mp h) ▸ Nat.zero_le 2)
-  let s1 := st.push f1 (st.proof.excludedMiddle p) (hd_pair p p.neg (by simp [p]) (by simp [p]))
+  let s1 := st.push f1 (st.proof.excludedMiddle p)
+    (depth_or_pair_le_three p p.neg (by simp [p]) (by simp [p]))
   have e1 := st.extends_push f1 (st.proof.excludedMiddle p)
-    (hd_pair p p.neg (by simp [p]) (by simp [p])) rfl
+    (depth_or_pair_le_three p p.neg (by simp [p]) (by simp [p])) rfl
   obtain ⟨s2, e2, hm2⟩ := step_weaken s1 List.mem_cons_self (fun x hx => by
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
     rcases hx with rfl | rfl
@@ -1764,11 +1763,11 @@ private theorem derive_pLit_imp_occ_succ {n r : ℕ} (hr : r < n + 1) (j : Fin n
     · exact List.mem_append_right _ List.mem_cons_self) hd2
   have hp3 : IsProof (phpHypotheses n) (f3 :: s2.lines) :=
     s2.proof.orUnmerge (fs₁ := []) (fs₂ := occList n (r + 1) hr j) (fs₃ := [p.neg]) hm2
-  let s3 := s2.push f3 hp3 (hd_pair b p.neg (by omega) (by simp [p]))
-  have e3 := s2.extends_push f3 hp3 (hd_pair b p.neg (by omega) (by simp [p])) rfl
+  let s3 := s2.push f3 hp3 (depth_or_pair_le_three b p.neg (by omega) (by simp [p]))
+  have e3 := s2.extends_push f3 hp3 (depth_or_pair_le_three b p.neg (by omega) (by simp [p])) rfl
   obtain ⟨s4, e4, hm4⟩ := step_weaken s3 List.mem_cons_self (fun x hx => by
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hx ⊢
-    tauto) (hd_pair p.neg b (by simp [p]) (by omega))
+    tauto) (depth_or_pair_le_three p.neg b (by simp [p]) (by omega))
   refine ⟨s4, ((e1.trans e2).trans e3 |>.trans e4).mono ?_, hm4⟩
   have hsb : b.subSize = 2 + r := by
     simpa [Nat.add_comm, Nat.add_left_comm] using subSize_occ n (r + 1) hr j

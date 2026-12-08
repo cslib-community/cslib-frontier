@@ -23,7 +23,7 @@ import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.UniformRelabel
@@ -569,9 +569,9 @@ private theorem rompelBase_escape_succProbability_eq (c : ℕ) (g : List Bool �
               PMF.pure (decide (rompelEscPred c g outLen n ⟨x, s.1, s.2, rBits⟩ raw)))
                 true).toReal := by
   simp only [Game.succProbability, ENNReal.coe_toNNReal_eq_toReal, accessibleEscapeGame,
-    ProbComp.eval_bind, Cslib.BitString.eval_sampleList, ProbComp.eval_pure]
+    Cslib.BitString.eval_sampleList, pmf_norm]
   rw [uniformList_rompelBaseInLen_eq n (outLen n)]
-  simp only [PMF.bind_bind, PMF.bind_map, PMF.bind_apply_toReal]
+  simp only [pmf_norm, PMF.bind_apply_toReal]
   rfl
 
 private theorem rompelBase_inversion_succProbability_eq (c : ℕ) (g : List Bool → List Bool)

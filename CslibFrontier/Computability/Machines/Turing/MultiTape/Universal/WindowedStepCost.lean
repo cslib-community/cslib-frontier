@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WindowedBlockCost
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WindowedInit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Transducer
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.LinearPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Lists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
@@ -199,8 +198,7 @@ theorem stepCore_inO : ComputableInO stepCore eStepIn eSol Tstep Tstep := by
       have hL' := hL
       simp only [eStepIn_apply, length_encProd] at hL' ⊢
       omega
-    simp only [Prob.desc, Prob.steps, Prob.win] at hz
-    simp only [Tstep, Prob.desc, Prob.steps, Prob.win]
+    simp only [Tstep]
     omega
 
 /-! ### The initial windows -/
@@ -229,7 +227,7 @@ theorem initWin_inO (d : Desc) : ComputableInO (fun x : List ℕ => initWin d x)
   have hc := const (encIn := encList encUnary) (encMid := encBits) [true]
   have ht := lengthNat.comp_linear (bitsAppend' hc hw)
   have hi := hd.prod (hx.prod ht)
-  have hp := prob_w.comp_linear (initProb_inO.comp' hi)
+  have hp := eProb_win_inO.comp_linear (initProb_inO.comp' hi)
   have hlen (x : List ℕ) : ([true] ++ encList encUnary x).length =
       (encList encUnary x).length + 1 := by
     simp only [List.length_append, List.length_singleton]; omega

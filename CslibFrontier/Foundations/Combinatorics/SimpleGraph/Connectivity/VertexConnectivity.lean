@@ -9,10 +9,9 @@ module
 
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Separator
 public import Mathlib.SetTheory.Cardinal.Finite
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Combinatorics.SimpleGraph.Connectivity.Subgraph
 import Mathlib.Combinatorics.SimpleGraph.Walk.Maps
-import Mathlib.Data.Finset.Card
-import Mathlib.Data.Fintype.Card
 import Mathlib.Data.Set.Card
 
 /-!
@@ -209,11 +208,7 @@ theorem card_gt_of_injective_internallyDisjoint {G : SimpleGraph V} {u v : V} (h
       simp only [I, Finset.mem_sdiff, Finset.mem_univ, Finset.mem_filter, true_and,
         not_not] at hi hj
       exact hinj (Walk.ext_support (hi.trans hj.symm))
-    have hle : I.card ≤ k := by
-      simpa [Finset.card_univ, Fintype.card_fin] using Finset.card_le_univ I
-    rw [Finset.card_sdiff_of_subset (Finset.subset_univ I), Finset.card_univ,
-      Fintype.card_fin] at hsub
-    omega
+    finset_card
   choose x hxm hxu hxv using fun i (hi : i ∈ I) =>
     exists_internal_mem_support_of_support_ne huv (hW i) (Finset.mem_filter.mp hi).2
   let S : Finset V := insert u (insert v (I.attach.image fun i => x i.val i.property))
@@ -222,10 +217,9 @@ theorem card_gt_of_injective_internallyDisjoint {G : SimpleGraph V} {u v : V} (h
     exact by_contra fun hne => (hdisj (fun h => hne (Subtype.ext h)) _ (hxm i hi)
       (hij ▸ hxm j hj)).elim (hxu i hi) (hxv i hi)
   have hScard : k < S.card := by
-    rw [Finset.card_insert_of_notMem (by simp [huv, hxu]),
-      Finset.card_insert_of_notMem (by simp [hxv]),
-      Finset.card_image_of_injective _ hxinj, Finset.card_attach]
-    omega
+    finset_card [Finset.card_image_of_injective _ hxinj, I.card_attach,
+      (by simp [hxu] : u ∉ I.attach.image fun i => x i.val i.property),
+      (by simp [hxv] : v ∉ I.attach.image fun i => x i.val i.property)]
   exact (mod_cast hScard : (k : ℕ∞) < S.card).trans_le
     (Set.encard_coe_eq_coe_finsetCard S ▸ Set.encard_le_card)
 

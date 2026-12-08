@@ -432,10 +432,15 @@ theorem isWF_singleton {B : ℕ} (hB : 1 ≤ B) (x : α) : IsWF B (singleton x) 
 @[simp] theorem toList_ofList (B : ℕ) (xs : List α) : (ofList B xs).toList = xs := by
   rw [← flatten_chunks, chunks_ofList, List.flatten_toChunks]
 
-theorem cacheCorrect_ofList (B : ℕ) (xs : List α) : CacheCorrect (ofList B xs) :=
+/-- Joining leaf records with the balanced fold computes both cached fields correctly. -/
+theorem cacheCorrect_foldChunks (cs : List (List α)) :
+    CacheCorrect (cs.balancedFold mkNode .empty leaf) :=
   List.balancedFold_induction (op := mkNode) (e := .empty) (f := leaf)
     (p := fun _ (t : Rope α) => CacheCorrect t) trivial (fun _ => trivial)
-    (fun _ _ _ _ _ _ hx hy => cacheCorrect_mkNode hx hy) _
+    (fun _ _ _ _ _ _ hx hy => cacheCorrect_mkNode hx hy) cs
+
+theorem cacheCorrect_ofList (B : ℕ) (xs : List α) : CacheCorrect (ofList B xs) :=
+  cacheCorrect_foldChunks _
 
 /-- Bulk construction produces chunks of between `1` and `B` elements. -/
 theorem chunked_ofList {B : ℕ} (hB : 1 ≤ B) (xs : List α) : Chunked B (ofList B xs) := by
@@ -447,16 +452,16 @@ theorem chunked_ofList {B : ℕ} (hB : 1 ≤ B) (xs : List α) : Chunked B (ofLi
   have := List.length_pos_and_le_of_mem_toChunks (by omega) hc
   omega
 
-/-- The balanced fold of `n` leaves is balanced, with structural height `⌈log₂ n⌉`. -/
-private theorem balanced_ofList_aux (B : ℕ) (xs : List α) :
-    Balanced (ofList B xs) ∧
-      (ofList B xs).structuralHeight = Nat.clog 2 (xs.toChunks (max 1 B)).length := by
-  refine (List.balancedFold_induction_halves (op := mkNode) (e := .empty) (f := leaf)
+/-- Folding chunks into a rope builds a balanced tree of structural height `⌈log₂ n⌉`.
+Every nonempty list of chunks produces a nonempty rope. -/
+theorem balanced_foldChunks (cs : List (List α)) :
+    let t := cs.balancedFold mkNode .empty leaf
+    Balanced t ∧ t.structuralHeight = Nat.clog 2 cs.length ∧ (cs ≠ [] → t.isEmpty = false) := by
+  refine List.balancedFold_induction_halves (op := mkNode) (e := .empty) (f := leaf)
     (p := fun cs (t : Rope α) => Balanced t ∧ t.structuralHeight = Nat.clog 2 cs.length ∧
       (cs ≠ [] → t.isEmpty = false))
     ⟨trivial, by simp [structuralHeight], by simp⟩ (fun _ => ⟨trivial, by simp [structuralHeight],
-      fun _ => rfl⟩) (fun l₁ l₂ x y hne h₁₂ h₂₁ ⟨hbx, hsx, hex⟩ ⟨hby, hsy, hey⟩ => ?_) _).imp_right
-    And.left
+      fun _ => rfl⟩) (fun l₁ l₂ x y hne h₁₂ h₂₁ ⟨hbx, hsx, hex⟩ ⟨hby, hsy, hey⟩ => ?_) cs
   have hx := hex hne
   have hy := hey (by rintro rfl; simp_all)
   have hpos : 0 < l₁.length := List.length_pos_iff.2 hne
@@ -473,14 +478,19 @@ private theorem balanced_ofList_aux (B : ℕ) (xs : List α) :
   simp only [structuralHeight, hsx, hsy, hsum]
   omega
 
+/-- The cached height of a balanced fold of chunks is the logarithm of the chunk count. -/
+theorem height_foldChunks (cs : List (List α)) :
+    (cs.balancedFold mkNode .empty leaf).height = Nat.clog 2 cs.length :=
+  (height_eq_structuralHeight (cacheCorrect_foldChunks cs)).trans (balanced_foldChunks cs).2.1
+
 /-- Bulk construction is balanced. -/
 theorem balanced_ofList (B : ℕ) (xs : List α) : Balanced (ofList B xs) :=
-  (balanced_ofList_aux B xs).1
+  (balanced_foldChunks _).1
 
 /-- Bulk construction has height `⌈log₂ k⌉` for its `k` chunks. -/
 theorem height_ofList (B : ℕ) (xs : List α) :
-    (ofList B xs).height = Nat.clog 2 (xs.toChunks (max 1 B)).length := by
-  rw [height_eq_structuralHeight (cacheCorrect_ofList B xs), (balanced_ofList_aux B xs).2]
+    (ofList B xs).height = Nat.clog 2 (xs.toChunks (max 1 B)).length :=
+  height_foldChunks _
 
 /-- Bulk construction is well-formed. -/
 theorem isWF_ofList {B : ℕ} (hB : 1 ≤ B) (xs : List α) : IsWF B (ofList B xs) :=

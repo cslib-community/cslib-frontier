@@ -74,7 +74,7 @@ private theorem simonHasKernel_ofFn_iff {m n : ℕ} (zs : Fin m × Fin n → Boo
     exact List.length_ofFn
   have hmat (r : Fin m) (j : Fin n) :
       rowsToZModMatrix m n M r j = BitString.bitEquiv.symm (Function.curry zs r j) := by
-    simp only [rowsToZModMatrix, bitsToZModVec, hM_eq, List.getD_eq_getElem?_getD,
+    simp only [rowsToZModMatrix, BitString.bitsToZMod, hM_eq, List.getD_eq_getElem?_getD,
       List.getElem?_ofFn, r.isLt, j.isLt, ↓reduceDIte, Option.getD_some]
   have hmul (v : Fin n → ZMod 2) (r : Fin m) :
       Matrix.mulVec (rowsToZModMatrix m n M) v r =
@@ -84,7 +84,7 @@ private theorem simonHasKernel_ofFn_iff {m n : ℕ} (zs : Fin m × Fin n → Boo
     rw [hmat, map_mul, RingEquiv.symm_apply_apply]
   constructor
   · intro htrue
-    set v := bitsToZModVec n (kernelVecBits n M)
+    set v := BitString.bitsToZMod n (kernelVecBits n M)
     have hv_ne : v ≠ 0 := by
       intro hv0
       have hfalse := (bitsToZModVec_eq_zero_iff (length_kernelVecBits n M)).mp hv0

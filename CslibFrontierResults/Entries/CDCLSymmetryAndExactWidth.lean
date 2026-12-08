@@ -13,13 +13,10 @@ import CslibFrontier.Logics.Propositional.Resolution.CDCLSymmetryAndExactWidth
 -/
 
 register_result "cdcl-resolution-two-way-simulation" where
-  title := "Quantitative two-way simulation between 1-UIP asserting CDCL with restarts and \
-    general Resolution"
+  title := "Quantitative two-way simulation between nondeterministic asserting-clause CDCL with \
+    restarts and general Resolution"
   topic := "proof complexity"
   sources := [
-    { paper := AtseriasFichteThurley2011,
-      theorem := "Theorem 17 and Corollary 18",
-      locator := "JAIR 40 (2011), arXiv:1401.3868 (SHA-256 345a6a50), §3.5.2–§4, pp. 370–371" },
     { paper := PipatsrisawatDarwiche2011, theorem := unverified, locator := unverified }
   ]
   theorems := [
@@ -27,18 +24,23 @@ register_result "cdcl-resolution-two-way-simulation" where
     Cslib.Logic.PL.CNF.IsProof.cdclRefutableInSteps_of_width_le,
     Cslib.Logic.PL.CNF.RefutableInSize.cdclRefutableInSteps
   ]
+  corollaries := [
+    Cslib.Logic.PL.CNF.cdclRefutableInSteps_ordering
+  ]
   review := .recorded
-  scope := "Formalizes a nondeterministic 1-UIP asserting CDCL transition system with restarts \
-    over Clause V (CNF.CDCLStep / CNF.cdclLTS / CNF.CDCLRefutableInSteps) and proves a \
-    quantitative two-way simulation with general DAG Resolution: any T-step CDCL refutation \
-    extracts a general Resolution refutation of at most (2 * n + 1) * T + 1 lines (and \
-    unsatisfiability), while any general Resolution refutation of length s and width w on n \
-    variables is simulated by 1-UIP asserting CDCL with restarts in at most \
-    (n + 2) * (w + 1) * s transitions (hence (n + 2) * (n + 1) * s unconditionally). Unlike \
-    Atserias–Fichte–Thurley (JAIR 40:353–373, Theorem 17 and Corollary 18), which proves a \
-    high-probability bound under random decision order, the forward simulation here is \
-    nondeterministic (matching the proof-complexity model of Pipatsrisawat–Darwiche 2011, whose \
-    journal PDF was not inspected locally)."
+  scope := "Formalizes a nondeterministic asserting-clause CDCL transition system with \
+    reverse-trail conflict resolution, non-chronological backjumping, and restarts over Clause V \
+    (CNF.CDCLStep / CNF.cdclLTS / CNF.CDCLRefutableInSteps; ConflictResolves permits any \
+    reverse-trail input-resolution chain producing an asserting clause rather than restricting to \
+    1-UIP). Proves a quantitative two-way simulation with general DAG Resolution: any T-step CDCL \
+    refutation extracts a general Resolution refutation of at most (2 * n + 1) * T + 1 lines (and \
+    unsatisfiability), while any general Resolution refutation of length s and width <= w compiles \
+    into at most (w + 3) * s CDCL transitions—and any s-line general Resolution refutation on n \
+    variables into at most (n + 2) * s transitions (hence (n + 3) * n ^ 3 steps on GT_n). This \
+    formalizes the nondeterministic CDCL proof-complexity model of Pipatsrisawat–Darwiche (2011; \
+    journal PDF not inspected locally); by contrast, Atserias–Fichte–Thurley (JAIR 40:353–373, \
+    arXiv:1401.3868, Theorem 17 and Corollary 18) prove randomized decision-order bounds, which \
+    are background context and not claimed here."
 
 register_result "krishnamurthy-symres-pigeonhole" where
   title := "Krishnamurthy: quadratic-size Symmetry-Rule Resolution (SymRes) refutations of \
@@ -63,11 +65,9 @@ register_result "exact-resolution-width-benchmarks" where
   topic := "proof complexity"
   sources := [
     { paper := AtseriasDalmau2008,
-      theorem := "Lemma 2, Lemma 3, Theorem 2, and Lemma 6",
-      locator := "UPC submitted preprint submitted.pdf (SHA-256 67608688), §3–§4, pp. 5–7" },
-    { paper := BonetGalesi2001,
-      theorem := "Theorem 3.1",
-      locator := "UPC author copy computational_complexity.pdf (SHA-256 95513169), §3, pp. 6–8" },
+      theorem := "Theorem 2 and Lemma 6 (existential pebble-game characterization and unified \
+        width lower-bound method instantiated here)",
+      locator := "UPC submitted preprint submitted.pdf (SHA-256 67608688), §3 p. 6 and §5 p. 7" },
     { paper := Stalmarck1996, theorem := unverified, locator := unverified },
     { paper := Ajtai1990, theorem := unverified, locator := unverified },
     { paper := BeameEtAl1996, theorem := unverified, locator := unverified }
@@ -75,16 +75,21 @@ register_result "exact-resolution-width-benchmarks" where
   theorems := [
     Cslib.Logic.PL.CNF.refutableInWidth_pigeonhole_iff,
     Cslib.Logic.PL.CNF.refutableInWidth_pigeonholeExt_iff,
-    Cslib.Logic.PL.CNF.refutableInWidth_ordering_iff_and_cdcl,
+    Cslib.Logic.PL.CNF.refutableInWidth_ordering_iff,
     Cslib.Logic.PL.CNF.nonempty_duplicatorStrategy_countTwo,
-    Cslib.Logic.PL.CNF.refutableInWidth_countTwo_iff
+    Cslib.Logic.PL.CNF.refutableInWidth_countTwo_iff,
+    Cslib.Logic.PL.CNF.not_nonempty_duplicatorStrategy_countTwo
   ]
   review := .recorded
   scope := "Establishes exact zero-slack Resolution refutation width iff characterizations on \
     four standard proof-complexity CNF families: CNF.pigeonhole m n for n < m (exact width \
     if n = 0 then 0 else max 2 n), 3-CNF CNF.pigeonholeExt m n for n < m (exact width \
-    if n = 0 then 1 else max 3 n), CNF.ordering n for 1 ≤ n (exact width if n = 1 then 0 else \
-    if n = 2 then 2 else max 3 (n - 1), together with a ((n ^ 2 + 2) * (n + 1) ^ 4)-step CDCL \
-    refutation), and CNF.countTwo (2 * k + 1) (explicit 2k-pebble Atserias–Dalmau Duplicator \
-    strategy for k ≥ 1, exact width 2k for all k, and (2k + 1)-pebble impossibility for k ≥ 1). \
-    Paywalled texts for Stalmarck1996, Ajtai1990, and BeameEtAl1996 were not inspected locally."
+    if n = 0 then 1 else max 3 n), CNF.ordering n for 1 <= n (exact width if n = 1 then 0 else \
+    if n = 2 then 2 else max 3 (n - 1), reusing width-tracked Stålmarck elimination in \
+    Resolution/OrderingPrinciple.lean), and CNF.countTwo (2 * k + 1) (explicit 2k-pebble \
+    Atserias–Dalmau Duplicator strategy for k >= 1, exact width 2k for all k, and (2k + 1)-pebble \
+    impossibility for all k). The underlying pebble-game equivalence and PHP lower bound already \
+    live in ExistentialPebble.lean and PigeonholeSpace.lean, and Bonet–Galesi (2001, Theorem 3.1, \
+    computational_complexity.pdf SHA-256 95513169, pp. 6–8) gives related polynomial-size GT_n \
+    refutations (background context, registered in Entries/OrderingPrinciple.lean). Paywalled \
+    texts for Stalmarck1996, Ajtai1990, and BeameEtAl1996 were not inspected locally."

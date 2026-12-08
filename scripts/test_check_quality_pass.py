@@ -117,6 +117,10 @@ class RecognizedTemplateTests(unittest.TestCase):
             "**Quality pass**:",
             "`Quality pass:`",
             "`Quality pass`:",
+            "Quality pass",
+            "quality pass   ",
+            "**Quality pass**",
+            "`Quality pass`",
             "## Quality pass",
             "## Quality pass:",
             "### Quality pass:",
@@ -129,6 +133,66 @@ class RecognizedTemplateTests(unittest.TestCase):
         for hdr in headers:
             rep = cqp.check_body(f"Intro.\n\n{hdr}\n\n{items}")
             self.assertFalse(rep.needs_notice, (hdr, rep))
+        # Colonless plain headers also work with no blank line before `- Q1`.
+        for hdr in ("Quality pass", "**Quality pass**", "`Quality pass`"):
+            rep = cqp.check_body(f"Intro.\n\n{hdr}\n{items}")
+            self.assertFalse(rep.needs_notice, (hdr, rep))
+
+    def test_colonless_plain_header_pr12440_and_boundaries(self):
+        # Exact PR #12440 description: column-0 `Quality pass` without a colon followed by Q1–Q5.
+        pr12440_body = (
+            "This PR proves that the PMAC0 digest reduction has the same decision law against the "
+            "guarded lazy tag oracle and a uniform table at the declared width.\n\n"
+            "Quality pass\n\n"
+            "- Q1 checked. The table equality reuses the fixed-width ideal-game law and "
+            "query-sensitive cache congruence.\n"
+            "- Q2 checked. The trace proof uses the existing bounded fold and tags only retained "
+            "block and position pairs.\n"
+            "- Q3 checked. The two-block fixture rejects crossed pairs, and the repeat-query "
+            "fixture exercises the equality through an ordinary import.\n"
+            "- Q4 changed. The PR now contains the ideal-game layer. The real game and residue "
+            "challenger move to the quantitative comparison.\n"
+            "- Q5 checked. The exported trace theorem supplies the validity and width used by "
+            "the ideal-game law, and the real-game comparison can reuse that same theorem.\n\n"
+            "Strict focused Lean passed.\n"
+        )
+        rep = cqp.check_body(pr12440_body)
+        self.assertFalse(rep.needs_notice, rep)
+        self.assertFalse(rep.format_advisory)
+        self.assertFalse(rep.missing_block)
+
+        # Item-level checks still run under colonless plain headers (missing & placeholder items).
+        missing_q5 = (
+            "Quality pass\n\n"
+            "- Q1: checked — ok.\n- Q2: checked — ok.\n"
+            "- Q3: checked — ok.\n- Q4: checked — ok.\n"
+        )
+        rep_miss = cqp.check_body(missing_q5)
+        self.assertFalse(rep_miss.format_advisory)
+        self.assertEqual(rep_miss.missing_items, ("Q5",))
+
+        placeholder_q1 = "**Quality pass**\n- Q1: TODO\n" + TAIL_Q2_Q5
+        rep_ph = cqp.check_body(placeholder_q1)
+        self.assertFalse(rep_ph.format_advisory)
+        self.assertEqual(rep_ph.placeholder_items, ("Q1",))
+
+        # HTML comment between colonless header and `- Q1` is stripped before lookahead.
+        comment_gap = "Quality pass\n<!-- note -->\n- Q1: checked — ok.\n" + TAIL_Q2_Q5
+        self.assertFalse(cqp.check_body(comment_gap).needs_notice)
+
+        # Trailing colonless `Quality pass` followed by prose does NOT hijack an earlier header.
+        trailing_prose = (
+            CLEAN_BODY
+            + "\nQuality pass\nThis trailing prose mentions quality pass without Q items.\n"
+        )
+        self.assertFalse(cqp.check_body(trailing_prose).needs_notice)
+
+        # A newer colonless header followed by Q1–Q5 supersedes an earlier placeholder block.
+        superseded = (
+            "Quality pass:\n- Q1: TODO\n\n"
+            "Quality pass\n\n- Q1: checked — fixed.\n" + TAIL_Q2_Q5
+        )
+        self.assertFalse(cqp.check_body(superseded).needs_notice)
 
     def test_bullet_markers_labels_and_crlf(self):
         body = (
@@ -337,7 +401,16 @@ class FormatAdvisoryTests(unittest.TestCase):
         layouts = (
             "Quality pass: Q1–Q5\n\n- Q1: checked — ok.\n" + TAIL_Q2_Q5,
             "## Quality pass: Q1–Q5\n\n- Q1: checked — ok.\n" + TAIL_Q2_Q5,
-            "Quality pass\n\n- Q1: checked — ok.\n" + TAIL_Q2_Q5,
+            "Quality pass\n\nThis PR checked reuse and proof lengths.\n",
+            "**Quality pass**\n\nThis PR checked reuse and proof lengths.\n",
+            "Quality pass\n\n- Checked reuse and tactics.\n",
+            "Quality pass\n\n- Q1–Q5: checked — all good.\n",
+            "Quality pass\n\nQ1 Reuse: checked — ok.\nQ2 Tactics: checked — ok.\n",
+            "Quality pass\n\n| Item | Note |\n| Q1 | checked — ok |\n",
+            "Quality pass\n\n### Q1 Reuse\nchecked — ok.\n",
+            "Quality pass\n",
+            "  Quality pass\n\n- Q1: checked — ok.\n" + TAIL_Q2_Q5,
+            "Summary of Quality pass\n\n- Q1: checked — ok.\n" + TAIL_Q2_Q5,
             "  Quality pass:\n  - Q1: checked — ok.\n",
             "- **Quality pass:**\n  - **Q1 (Reuse):** checked — ok.\n",
             "Quality pass: Q1–Q5 checked — Q1: ok; Q2: ok; Q3: ok; Q4: ok; Q5: ok.",
@@ -393,6 +466,8 @@ class LinearTimeTests(unittest.TestCase):
             "hr_stars": "Quality pass:\n- Q1: checked — ok.\n" + "*" * 60_000 + "!",
             "q1_reuse_label": "Quality pass:\n- Q1: " + "Reuse " * 10_000 + "!",
             "degenerate_comments": "<!-->" * 12_000,
+            "colonless_blanks": "Quality pass\n" + "\n" * 30_000 + "prose\n",
+            "colonless_repeated": "Quality pass\n" * 5_000,
         }
         for name, text in payloads.items():
             t0 = time.perf_counter()

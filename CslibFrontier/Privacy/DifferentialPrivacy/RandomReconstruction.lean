@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.BitString.Sign
 import CslibFrontier.Foundations.Combinatorics.LittlewoodOfford
 import CslibFrontier.Probability.Chernoff
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Reconstruction from random `±1` queries
@@ -143,8 +144,7 @@ theorem answersWithin_signDot (A : κ → ι → Bool) (d : ι → Bool) {α η 
     (hη : η ≤ 1 / 2) : AnswersWithin A (fun j => signDot (A j) d) d α η := by
   rw [answersWithin_iff]
   simp only [sub_self, abs_zero, hα, filter_true, card_univ]
-  have : (0 : ℝ) ≤ Fintype.card κ := Nat.cast_nonneg _
-  nlinarith
+  cast_nlinarith
 
 /-- Fitting answers is monotone: a larger error `α` and a smaller fraction `1 / 2 + η` are easier
 to meet. -/
@@ -156,8 +156,7 @@ theorem AnswersWithin.mono {A : κ → ι → Bool} {y : κ → ℝ} {d : ι →
     Nat.cast_le.mpr <| card_le_card fun j hj => by
       simp only [mem_filter, mem_univ, true_and] at hj ⊢
       exact hj.trans hα
-  have : (0 : ℝ) ≤ Fintype.card κ := Nat.cast_nonneg _
-  nlinarith
+  cast_nlinarith
 
 /-! ### Anti-concentration and the bad event for one pattern -/
 
@@ -299,8 +298,6 @@ private theorem patternBad_diffPattern {A : κ → ι → Bool} {y : κ → ℝ}
   unfold PatternBad
   set Sc : Finset κ := {j | |y j - signDot (A j) c| ≤ α}
   set Sd : Finset κ := {j | |y j - signDot (A j) d| ≤ α}
-  have hinter : (#Sc : ℝ) + #Sd ≤ #(Sc ∩ Sd) + Fintype.card κ := by
-    exact_mod_cast (show #Sc + #Sd ≤ #(Sc ∩ Sd) + Fintype.card κ by finset_card)
   have hcard : (#(Sc ∩ Sd) : ℝ) ≤
       #{j | |∑ i, signVal (A j i) * (diffPattern c d i : ℝ)| ≤ α} := by
     refine Nat.cast_le.mpr (card_le_card fun j hj => ?_)
@@ -308,7 +305,7 @@ private theorem patternBad_diffPattern {A : κ → ι → Bool} {y : κ → ℝ}
     have h := signDot_sub_signDot (A j) c d
     exact ⟨by nlinarith [hj.1.1, hj.1.2, hj.2.1, hj.2.2],
       by nlinarith [hj.1.1, hj.1.2, hj.2.1, hj.2.2]⟩
-  linarith
+  cast_linarith [show #Sc + #Sd ≤ #(Sc ∩ Sd) + Fintype.card κ by finset_card]
 
 /-! ### The attack -/
 
@@ -408,8 +405,7 @@ theorem toOuterMeasure_exists_le_hammingDist_reconstructSigned_le [DecidableEq �
     refine ENNReal.ofReal_le_ofReal (Real.exp_le_exp.2 ?_)
     have hηm : η * (b * Fintype.card ι) ≤ η * Fintype.card κ :=
       mul_le_mul_of_nonneg_left hm hη.le
-    have hκ : (0 : ℝ) ≤ Fintype.card κ := Nat.cast_nonneg _
-    nlinarith
+    cast_nlinarith
 
 private theorem floor_add_one_le_two_mul {α : ℝ} (hα : 1 / 2 ≤ α) : (⌊α⌋₊ + 1 : ℝ) ≤ 2 * α := by
   rcases lt_or_ge α 1 with h1 | h1
@@ -529,12 +525,9 @@ private theorem exists_answersWithin_zero_of_le_two_mul {A : κ → ι → Bool}
       intro j hj
       rw [mem_compl] at hj
       simp only [mem_filter, mem_univ, true_and, y, hj, ↓reduceIte, sub_self, abs_zero, le_refl]
-    have h7' : (7 : ℝ) * Fintype.card κ ≤
-        10 * #({j | |y j - signDot (A j) c| ≤ 0} : Finset κ) := by
-      exact_mod_cast
-        (show 7 * Fintype.card κ ≤ 10 * #({j | |y j - signDot (A j) c| ≤ 0} : Finset κ) by
-          finset_card)
-    linarith
+    cast_linarith
+      [show 7 * Fintype.card κ ≤ 10 * #({j | |y j - signDot (A j) c| ≤ 0} : Finset κ) by
+        finset_card]
   · unfold AnswersWithin
     have hsub : T ∪ W ⊆ ({j | |y j - signDot (A j) d| ≤ 0} : Finset κ) := by
       intro j hj
@@ -544,12 +537,9 @@ private theorem exists_answersWithin_zero_of_le_two_mul {A : κ → ι → Bool}
       · have hjT : j ∈ T := (mem_union.1 hj).resolve_right hjW
         simp only [T, mem_filter, mem_univ, true_and] at hjT
         simp only [y, hjW, ↓reduceIte, hjT, sub_self, abs_zero, le_refl]
-    have h7' : (7 : ℝ) * Fintype.card κ ≤
-        10 * #({j | |y j - signDot (A j) d| ≤ 0} : Finset κ) := by
-      exact_mod_cast
-        (show 7 * Fintype.card κ ≤ 10 * #({j | |y j - signDot (A j) d| ≤ 0} : Finset κ) by
-          finset_card)
-    linarith
+    cast_linarith
+      [show 7 * Fintype.card κ ≤ 10 * #({j | |y j - signDot (A j) d| ≤ 0} : Finset κ) by
+        finset_card]
 
 /-- **The constant `(2 α / η) ^ 2` of [DworkRoth2014, Theorem 8.2] fails at `α = 0`.** Whatever
 the `m ≥ 10` queries on at least two rows, there are answers `y` and two databases at Hamming
@@ -616,11 +606,8 @@ theorem exists_answersWithin_lt_hammingDist {i₁ i₂ : ι} (hi : i₁ ≠ i₂
   by_cases hac : attack y = c
   · refine ⟨d, y, hd', ?_⟩
     rw [hac, h2]
-    push_cast
-    linarith
+    cast_linarith
   · refine ⟨c, y, hc', ?_⟩
-    have h1 : 1 ≤ hammingDist (attack y) c := Nat.one_le_iff_ne_zero.2 (hammingDist_ne_zero.2 hac)
-    have h1' : (1 : ℝ) ≤ hammingDist (attack y) c := by exact_mod_cast h1
-    linarith
+    cast_linarith [Nat.one_le_iff_ne_zero.2 (hammingDist_ne_zero.2 hac)]
 
 end Cslib.Privacy

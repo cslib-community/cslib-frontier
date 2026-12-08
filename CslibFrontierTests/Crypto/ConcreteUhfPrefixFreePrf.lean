@@ -7,6 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (test)
 
+import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Crypto.Primitives.UHF.PrefixFreePRF.Concrete
 import CslibFrontier.Probability.BitString.LinearHash
 
@@ -47,9 +48,7 @@ private theorem wordLinearHash21_isUniversal :
   have hm₂' : m₂.length = 2 := decide_eq_true_eq.mp hm₂
   let x₁ : BitString 2 := BitString.ofList 2 m₁
   let x₂ : BitString 2 := BitString.ofList 2 m₂
-  have hx : x₁ ≠ x₂ := fun heq => hne (by
-    rw [← BitString.ofFn_ofList hm₁', ← BitString.ofFn_ofList hm₂']
-    exact congrArg List.ofFn heq)
+  have hx : x₁ ≠ x₂ := fun heq => hne (BitString.ofList_injOn 2 hm₁' hm₂' heq)
   have hbound :
       (PMF.uniformOfFintype (BitString (1 * 2))).toOuterMeasure
         {k | LinearHash.hash (BitString.blocksEquiv (m := 1) (k := 2) k) x₁ =

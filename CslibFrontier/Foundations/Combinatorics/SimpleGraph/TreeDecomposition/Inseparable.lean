@@ -380,22 +380,8 @@ private theorem subRootedDecomp_comp_boundary {G : SimpleGraph V} {k : ℕ}
         (Finset.mem_sdiff.2 ⟨Finset.mem_univ b, hbS⟩) hxb
       exact Finset.mem_union_left _ (Finset.mem_inter.2 ⟨hbin, hbW'⟩)
   have hWC_card : WC.card ≤ 3 * k := by
-    have h1 := (Finset.card_le_card hWC_sub).trans (Finset.card_union_le _ _)
-    have h2 := hSsep v hvS
-    omega
-  have hC_sub_U : C ∪ WC ⊆ U :=
-    Finset.union_subset (hCU.trans Finset.sdiff_subset) ((Finset.filter_subset _ _).trans hBU)
-  have hltU : (C ∪ WC).card < U.card := by
-    obtain ⟨w₀, hw₀W', hw₀WC⟩ := Finset.not_subset.1 fun (h : W' ⊆ WC) => by
-      have := Finset.card_le_card h
-      omega
-    have hw₀not : w₀ ∉ C ∪ WC := fun hmem =>
-      (Finset.mem_union.1 hmem).elim
-        (fun h1 => (Finset.mem_sdiff.1 (hCU h1)).2 (Finset.mem_union_left _ hw₀W'))
-        hw₀WC
-    exact Finset.card_lt_card (Finset.ssubset_iff_subset_ne.2
-      ⟨hC_sub_U, fun heq => hw₀not (heq ▸ hW'U hw₀W')⟩)
-  exact ⟨hWC_card, hC_sub_U, hltU⟩
+    finset_card [WC, induceComp G (Finset.univ \ S) v ∩ W', S, hSsep v hvS]
+  exact ⟨hWC_card, by finset_card [C, WC, U, B], by finset_card [C, WC, W', U, S ∩ U]⟩
 
 open scoped Classical in
 omit [Fintype V] in

@@ -49,6 +49,10 @@ namespace Cslib.PCP
 
 open Code Module
 
+/-- Fair-bit budget for the additive Reed–Solomon verifier at root rank `k`.
+The same width suffices for encoded replay on a uniform tape. -/
+@[expose] def reedSolomonTapeBudget (k : ℕ) : ℕ := k + 4 * Nat.clog 2 (k - 5)
+
 variable {F : Type*} [Field F] [Algebra (ZMod 2) F]
 
 namespace AdditiveReedSolomonPath
@@ -131,8 +135,9 @@ theorem child_clog_lt {k d : ℕ} (hk : 7 ≤ k) (hd : d ≤ k / 2 + 3) :
 dimension `d`. The drop in the depth bound pays for at most four extra bits at this split. -/
 theorem label_add_child_budget_le {k d m : ℕ} (hk : 7 ≤ k) (hd : d ≤ k / 2 + 3)
     (hlocal : 1 + m + d ≤ k + 4) :
-    m + (d + 4 * Nat.clog 2 (d - 5)) ≤ k + 4 * Nat.clog 2 (k - 5) - 1 := by
+    m + reedSolomonTapeBudget d ≤ reedSolomonTapeBudget k - 1 := by
   have hdepth := child_clog_lt hk hd
+  unfold reedSolomonTapeBudget
   omega
 
 /-- Charge each sampling request by its index. Every request has index `1` and draws a fair bit. -/
@@ -140,7 +145,7 @@ theorem isCostBounded_sampler {G : Type} [Field G] [Algebra (ZMod 2) G]
     (cost : ℕ → ℕ)
     [FiniteDimensional (ZMod 2) G] (bases : ReedSolomonBases G) (L : Submodule (ZMod 2) G) :
     OracleComp.IsCostBounded cost (sampler bases L)
-      ((finrank (ZMod 2) L + 4 * Nat.clog 2 (finrank (ZMod 2) L - 5)) * cost 1) := by
+      (reedSolomonTapeBudget (finrank (ZMod 2) L) * cost 1) := by
   classical
   fun_induction sampler bases L with
   | case1 L hsmall => exact .pure _ _
@@ -151,8 +156,10 @@ theorem isCostBounded_sampler {G : Type} [Field G] [Algebra (ZMod 2) G]
     have hb : OracleComp.IsCostBounded cost (ProbComp.uniform Bool) (cost 1) :=
       (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query 1)
     simp only [PFunctor.FreeM.bind_eq_bind]
-    rw [show k + 4 * Nat.clog 2 (k - 5) = 1 + (k + 4 * Nat.clog 2 (k - 5) - 1) by omega,
-      Nat.add_mul, Nat.one_mul]
+    have hbudget : reedSolomonTapeBudget k = 1 + (reedSolomonTapeBudget k - 1) := by
+      unfold reedSolomonTapeBudget
+      omega
+    rw [hbudget, Nat.add_mul, Nat.one_mul]
     refine hb.bind fun row => ?_
     cases row
     · simp only [Bool.false_eq_true, ite_false]
@@ -165,7 +172,7 @@ theorem isCostBounded_sampler {G : Type} [Field G] [Algebra (ZMod 2) G]
       have hrec (label : split.rowLabels) :
           OracleComp.IsCostBounded cost
             (AdditiveReedSolomonPath.row hk label <$> sampler bases (split.rowSpace label))
-            ((k / 2 + 3 + 4 * Nat.clog 2 (k / 2 + 3 - 5)) * cost 1) := by
+            (reedSolomonTapeBudget (k / 2 + 3) * cost 1) := by
         apply (OracleComp.isCostBounded_map_iff _ _ _).mpr
         have h := ihRow label
         rwa [show finrank (ZMod 2) (split.rowSpace label) = k / 2 + 3 from hrows label] at h
@@ -185,8 +192,7 @@ theorem queriesSatisfy_sampler {G : Type} [Field G] [Algebra (ZMod 2) G]
 where `k` is the input dimension. -/
 theorem isQueryBounded_sampler {G : Type} [Field G] [Algebra (ZMod 2) G]
     [FiniteDimensional (ZMod 2) G] (bases : ReedSolomonBases G) (L : Submodule (ZMod 2) G) :
-    (sampler bases L).IsQueryBounded
-      (finrank (ZMod 2) L + 4 * Nat.clog 2 (finrank (ZMod 2) L - 5)) := by
+    (sampler bases L).IsQueryBounded (reedSolomonTapeBudget (finrank (ZMod 2) L)) := by
   simpa only [Nat.mul_one] using isCostBounded_sampler (fun _ => 1) bases L
 
 /-- The law of the recursive fair-branch and uniform-label sampler. -/

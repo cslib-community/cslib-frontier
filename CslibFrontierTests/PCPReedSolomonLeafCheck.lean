@@ -22,6 +22,15 @@ namespace CslibFrontierTests.PCPReedSolomonLeafCheck
 
 open Cslib Cslib.PCP
 
+-- Over X² + X + 1, the extra high bit cannot change the decoded element.
+example :
+    BinaryField.fieldOfBits (BinaryField.modulusBasis [true, true]) [false, true, true] =
+      AdjoinRoot.root (polyOfBits ([true, true] ++ [true])) := by
+  rw [BinaryField.fieldOfBits_modulusBasis]
+  change AdjoinRoot.mk _ (polyOfBits [false, true]) = _
+  rw [show polyOfBits [false, true] = Polynomial.X from
+    (polyOfBits_bits 2).trans polyOfCode_two, AdjoinRoot.mk_X]
+
 -- Eight points give one interpolation sample. Corrupting the last value must still be detected.
 example :
     let points := BitString.enumList 3
@@ -43,10 +52,10 @@ example :
     check.run (fun _ => pure answer) = pure true ∧
       check.run (fun q => pure (corrupt q)) = pure false := by
   dsimp only
-  simp (disch := decide) only [reedSolomonEncodedOracleCheck, ProbOracleComp.run_bind,
-    ProbOracleComp.run_sample, sampleReedSolomonEncodedPath_of_small, pure_bind,
-    reedSolomonLeafOracleCheck, ProbOracleComp.run_map, ReedSolomonLeafRequestPlan.run_read,
-    map_pure]
+  simp (disch := decide) only [reedSolomonEncodedOracleCheck, checkEncodedPath,
+    ProbOracleComp.run_bind, ProbOracleComp.run_sample, sampleReedSolomonEncodedPath_of_small,
+    pure_bind, reedSolomonLeafOracleCheck, ProbOracleComp.run_map,
+    ReedSolomonLeafRequestPlan.run_read, map_pure]
   constructor <;> apply congrArg (pure : Bool → ProbComp Bool) <;> decide +kernel
 
 end CslibFrontierTests.PCPReedSolomonLeafCheck

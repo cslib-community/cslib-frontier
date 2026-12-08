@@ -10,12 +10,6 @@ module
 public import CslibFrontier.Computability.Circuit.Prefix.ConsistentTree
 public import CslibFrontier.Computability.Circuit.Prefix.OptimalDepth.CharPoly
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
-public import Mathlib.NumberTheory.Real.GoldenRatio
--- `import all`: reads `exists_rippleOptimalPrefixCircuit` from `ConsistentTree` and private
--- characteristic-polynomial identities (`prefixCharPoly_three_halves_pos`, `pow_recurrence_sub`)
--- from `OptimalDepth.CharPoly` without widening the public export surface.
-import all CslibFrontier.Computability.Circuit.Prefix.ConsistentTree
-import all CslibFrontier.Computability.Circuit.Prefix.OptimalDepth.CharPoly
 import CslibFrontier.Computability.Circuit.Prefix.OptimalDepth.SegmentDecomposition
 import CslibFrontier.Computability.Circuit.Prefix.OptimalDepth.TreeBound
 
@@ -193,7 +187,7 @@ private theorem alphaRoot_pow_le_maxCircuitWidthUpper {k : ℕ} (hk : 2 ≤ k) :
           (fun _ _ => Nat.zero_le _) (Finset.mem_range.mpr (by omega : 0 < D + 1))
       exact hlhs_le.trans (by exact_mod_cast hw1)
     · have hkD : k ≤ D := le_of_not_gt hD
-      have hrec_α := pow_recurrence_sub hk hkD α
+      have hrec_α := pow_recurrence_sub hkD α
       rw [prefixCharPoly_alphaRoot hk, mul_zero] at hrec_α
       have hαD : α ^ D = (∑ j ∈ Finset.Ico 2 k, α ^ (D - j)) + 2 * α ^ (D - k) := by linarith
       have hlhs : (α ^ k)⁻¹ * α ^ D =
@@ -272,9 +266,9 @@ theorem width_le_mul_alphaRoot_pow {k : ℕ} (hk : 2 ≤ k) :
           dsimp only [B]
           linarith
         · have hkD : k ≤ D := le_of_not_gt hD
-          have hrec_α := pow_recurrence_sub hk hkD α
+          have hrec_α := pow_recurrence_sub hkD α
           rw [prefixCharPoly_alphaRoot hk, mul_zero] at hrec_α
-          have hrec_32 := pow_recurrence_sub hk hkD (3 / 2)
+          have hrec_32 := pow_recurrence_sub hkD (3 / 2)
           have hb_mul : b * ((3 / 2 : ℝ) ^ (D - k) * prefixCharPoly k (3 / 2)) =
               (3 / 2 : ℝ) ^ D := by
             dsimp only [b]

@@ -17,10 +17,10 @@ import CslibFrontier.Foundations.Probability.Combinatorics.BinomialRandomGraph.E
 import CslibFrontier.Foundations.Probability.UnionBound
 import CslibFrontier.Probability.Chernoff
 import CslibFrontier.Probability.PMF.Coin
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Combinatorics.SimpleGraph.DegreeSum
 import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Data.Sym.Card
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -564,9 +564,7 @@ theorem binomialRandom_real_exists_many_badDegree_le [Fintype V] (p : I) {η : �
       rcases lt_abs.1 hu with hpos | hneg
       · exact Or.inr (by linarith)
       · exact Or.inl (by linarith)
-    have hsplit : k ≤ #B₁ ∨ k ≤ #B₂ := by
-      have := (Finset.card_le_card hB_sub).trans (Finset.card_union_le B₁ B₂)
-      omega
+    have hsplit : k ≤ #B₁ ∨ k ≤ #B₂ := by finset_card
     rcases hsplit with h1 | h2
     · obtain ⟨K, hKB, hKc⟩ := Finset.exists_subset_card_eq h1
       refine ⟨(A, K), mem_product.2 ⟨mem_filter.2 ⟨mem_univ _, hA⟩,

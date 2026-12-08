@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.WordRAM.ListOutput
 import CslibFrontier.Algorithms.WordRAM.DFS.ForwardDFS
 import CslibFrontier.Algorithms.WordRAM.DFS.Transpose
 import CslibFrontier.Algorithms.WordRAM.DFS.Kosaraju
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Foundations.Data.List.RowMajor
 import Mathlib.Data.List.GetD
 
@@ -98,46 +98,40 @@ theorem sccIndexCode_spec {N w : ℕ} (hN : 0 < N) (adj : Fin N → List (Fin N)
         indexComponents (sccs adj (List.finRange N)) u) ∧
       (∀ a, a < wb → y.mem a = x.mem a) ∧
       (∀ r : Fin 28, r.val < 18 → r ≠ offB → r ≠ edgeB → r ≠ finB → y.regs r = x.regs r) := by
-  obtain ⟨s₁, hs₁_ex, hs₁_olen, hs₁_omem, hs₁_csr, hs₁_out, hs₁_fr⟩ :=
-    forwardDFSCode_spec hN adj wb Mc hmc hfit hregs hNv hcsr
-  obtain ⟨s₂, hs₂_ex, hs₂_rcsr, hs₂_off, hs₂_edge, hs₂_out, hs₂_fr⟩ :=
-    transposeCSRCode_spec adj wb Mc hmc hfit
-      (by wram_simp [hs₁_fr, hregs.czero]) (by wram_simp [hs₁_fr, hregs.cone])
-      (by wram_simp [hs₁_fr, hNv]) (by wram_simp [hs₁_fr, hregs.hoff])
-      (by wram_simp [hs₁_fr, hregs.hedge]) (by wram_simp [hs₁_fr, hcur])
-      (by wram_simp [hs₁_fr, hroff]) (by wram_simp [hs₁_fr, hredge]) hs₁_csr
+  refine WP.exists_execWithin ?_
+  unfold sccIndexCode
+  wram_call (forwardDFSCode_spec hN adj wb Mc hmc hfit hregs hNv hcsr)
+    with s₁ ⟨hs₁_olen, hs₁_omem, hs₁_csr, hs₁_out, hs₁_fr⟩
+  wram_call (transposeCSRCode_spec adj wb Mc hmc hfit ..)
+    [hs₁_fr, hregs.czero, hregs.cone, hNv, hregs.hoff, hregs.hedge, hcur, hroff, hredge, hs₁_csr]
+    with s₂ ⟨hs₂_rcsr, hs₂_off, hs₂_edge, hs₂_out, hs₂_fr⟩
   have hs₂_fr0 : ∀ r : Fin 28, r.val < 18 → r ≠ offB → r ≠ edgeB → s₂.regs r = x.regs r :=
     fun r hr hno hne => (hs₂_fr r hr hno hne).trans (hs₁_fr r hr)
-  let s₃ := s₂.set finB (kFinAddr wb N Mc)
-  have hs₃_ex : ExecWithin w (ram[ finB ← ordB + nVerts ]) s₂ s₃ 1 := by
-    have htriv : s₃ = s₂.set finB (kOrdAddr wb N Mc + N) :=
-      congrArg (s₂.set finB) (by simp only [kOrdAddr, kFinAddr]; omega)
-    rw [htriv]
-    wram_exec [hs₂_fr0, hordB, hNv]
-    exact hfit.of_le (by simp only [kOrdAddr, kTopAddr]; omega)
-  have hs₃_fr : ∀ r : Fin 28, r.val < 18 → r ≠ offB → r ≠ edgeB → r ≠ finB →
-      s₃.regs r = x.regs r := fun r hr h1 h2 h3 => by
-    wram_simp [s₃, hs₂_fr0 r hr h1 h2]
+  have htop_le : kOrdAddr wb N Mc + N ≤ kTopAddr wb N Mc + Mc + 4 := by
+    simp only [kOrdAddr, kTopAddr]; omega
+  wram_exec * [hs₂_fr0, hordB, hNv]
+  have hfin_eq : kOrdAddr wb N Mc + N = kFinAddr wb N Mc := by
+    simp only [kOrdAddr, kFinAddr]; omega
   have hs₃_dregs : DfsRegs (kRevOffAddr wb N Mc) (kRevEdgeAddr wb N Mc)
-      (kVisAddr wb N Mc) (kFinAddr wb N Mc) (kStkAddr wb N Mc) s₃ :=
-    by constructor <;> wram_simp [s₃, hs₂_fr0, hs₂_off, hs₂_edge, hregs.czero, hregs.cone,
-      hregs.cthree, hregs.hvis, hregs.hstk]
+      (kVisAddr wb N Mc) (kFinAddr wb N Mc) (kStkAddr wb N Mc)
+      (s₂.set finB (kOrdAddr wb N Mc + N)) := by
+    constructor <;> wram_simp [hs₂_fr0, hs₂_off, hs₂_edge, hregs.czero, hregs.cone,
+      hregs.cthree, hregs.hvis, hregs.hstk, hfin_eq]
   have hs₃_omem : ∀ idx (hidx : idx < N),
-      s₃.mem (kOrdAddr wb N Mc + (N - 1 - idx)) =
+      (s₂.set finB (kOrdAddr wb N Mc + N)).mem (kOrdAddr wb N Mc + (N - 1 - idx)) =
         ((topologicalSort adj (List.finRange N))[idx]'(by
           rw [length_topologicalSort_finRange]; exact hidx)).val :=
     fun idx hidx => by
-      simp only [s₃]; mem_upd
+      mem_upd
       rw [hs₂_out _ (by dsimp only [kRevOffAddr, kRevEdgeAddr, kCurAddr, kOrdAddr]; omega)]
       exact hs₁_omem idx hidx
-  obtain ⟨y, hy_ex, hy_comp, hy_out, hy_fr⟩ :=
-    kosarajuIndexCode_spec hN adj wb Mc hmc hfit hs₃_dregs
-      (by wram_simp [hs₃_fr, hNv]) (by wram_simp [hs₃_fr, hordB]) (by wram_simp [hs₃_fr, hcompB])
-      hs₂_rcsr hs₁_olen hs₃_omem
-  refine ⟨y, (hs₁_ex.seq (hs₂_ex.seq (hs₃_ex.seq hy_ex))).mono (by omega), hy_comp,
-    fun a ha => ?_, fun r hr h1 h2 h3 => (hy_fr r hr).trans (hs₃_fr r hr h1 h2 h3)⟩
+  wram_call (kosarajuIndexCode_spec hN adj wb Mc hmc hfit hs₃_dregs ..)
+    [hs₂_fr0, hNv, hordB, hcompB, hs₂_rcsr, hs₁_olen, hs₃_omem]
+    with y ⟨hy_comp, hy_out, hy_fr⟩
+  refine ⟨by omega, hy_comp, fun a ha => ?_,
+    fun r hr h1 h2 h3 => (hy_fr r hr).trans (by wram_simp [hs₂_fr0 r hr h1 h2])⟩
   rw [hy_out a (by simp only [kVisAddr]; omega)]
-  simp only [s₃]; mem_upd
+  mem_upd
   rw [hs₂_out a (by dsimp only [kRevOffAddr, kRevEdgeAddr, kCurAddr]; omega),
     hs₁_out a (by dsimp only [kVisAddr, kOrdAddr, kStkAddr]; omega)]
 
@@ -210,19 +204,18 @@ theorem csrAt_init (G : Graph) :
 `G.wordBound`. -/
 theorem inputFits_encodeCSR (G : Graph) {w : ℕ} (hfit : Fits w G.wordBound) :
     InputFits w G.encodeCSR := by
-  refine ⟨hfit.of_le ?_, fun v hv => hfit.of_le ?_⟩
+  unfold wordBound at hfit
+  refine ⟨?_, fun v hv => ?_⟩
   · simp only [encodeCSR, List.length_cons, List.length_append, List.length_map,
-      List.length_range, length_arcs, wordBound]
-    omega
+      List.length_range, length_arcs]
+    fits
   · simp only [encodeCSR, List.mem_cons, List.mem_append, List.mem_map, List.mem_range,
       List.mem_flatMap] at hv
     rcases hv with rfl | rfl | ⟨a, ha, rfl⟩ | ⟨u, -, e, -, rfl⟩
-    · unfold wordBound; omega
-    · unfold wordBound; omega
-    · have := csrOffset_mono G.adj (by omega : a ≤ G.n)
-      unfold wordBound m; omega
-    · have := e.isLt
-      unfold wordBound; omega
+    · fits
+    · fits
+    · have := csrOffset_mono G.adj (by omega : a ≤ G.n); unfold m at hfit; fits
+    · have := e.isLt; fits
 
 end Graph
 
@@ -254,14 +247,14 @@ private abbrev SetupAt (G : Graph) (s : Data 28) : Prop :=
 
 private theorem setupCode_spec (G : Graph) {w : ℕ} (hfit : Fits w G.wordBound) :
     ∃ s, ExecWithin w setupCode (Data.init G.encodeCSR) s 23 ∧ SetupAt G s := by
+  unfold Graph.wordBound at hfit
   have hm1 : (Data.init G.encodeCSR : Data 28).mem 1 = G.n := rfl
   have hm2 : (Data.init G.encodeCSR : Data 28).mem 2 = G.m := rfl
-  wram_exec [setupCode, Data.init_regs, hm1, hm2]
-  · refine ⟨rfl, by wram_simp [Data.init_regs], ?_,
-      ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_⟩ <;> wram_simp <;>
-      dsimp only [kOffAddr, kEdgeAddr, kRevOffAddr, kRevEdgeAddr, kCurAddr, kVisAddr,
-        kOrdAddr, kStkAddr, kCompAddr] <;> omega
-  all_goals exact hfit.of_le (by unfold Graph.wordBound; omega)
+  wram_exec * [setupCode, Data.init_regs, hm1, hm2]
+  refine ⟨rfl, by wram_simp [Data.init_regs], ?_,
+    ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_⟩ <;> wram_simp <;>
+    dsimp only [kOffAddr, kEdgeAddr, kRevOffAddr, kRevEdgeAddr, kCurAddr, kVisAddr,
+      kOrdAddr, kStkAddr, kCompAddr] <;> omega
 
 /-- One step of the reversed copy `out[i] := ord[N - 1 - i]`. -/
 private def revCopyBody : Code .standard 28 := ram[
@@ -284,31 +277,23 @@ private theorem revCopyLoop_spec {N w : ℕ} (O P : ℕ) (hOP : O + N ≤ P)
     exact ⟨x, ExecWithin.loop_exit hend, fun q hq => hcp q (by omega),
       fun _ _ => rfl, fun _ _ => rfl⟩
   | rem + 1, k, x, hk, hord, hcp, hc1, hNv, hO, hP, hi => by
-    have hm : x.mem (O + (N - 1 - k)) = f k := hord k (by omega)
-    obtain ⟨x₁, hx₁_ex, hx₁_ord, hx₁_cp, hx₁_low, hx₁_i, hx₁_fr⟩ :
-        ∃ x₁, ExecWithin w revCopyBody x x₁ 8 ∧
-          (∀ q, q < N → x₁.mem (O + (N - 1 - q)) = f q) ∧
-          (∀ q, q < k + 1 → x₁.mem (P + 1 + q) = f q) ∧
-          (∀ a, a ≤ P → x₁.mem a = x.mem a) ∧
-          x₁.regs iReg = k + 1 ∧
-          (∀ r : Fin 28, r.val < 18 → x₁.regs r = x.regs r) := by
-      wram_exec [revCopyBody, hc1, hNv, hO, hP, hi, hm]
-      refine ⟨fun q hq => ?_, fun q hq => ?_, fun a ha => ?_, by wram_simp, fun r hr => ?_⟩
-      · simp (disch := omega) only [Data.set_mem, Data.write_mem, Function.update_of_ne, hord q hq]
-      · mem_upd
-        rcases eq_or_ne q k with rfl | hqk
-        · rw [Nat.add_right_comm, Function.update_self]
-        · exact (Function.update_of_ne (by omega) _ _).trans (hcp q (by omega))
-      · simp (disch := omega) only [Data.set_mem, Data.write_mem, Function.update_of_ne]
-      · wram_simp
-    obtain ⟨y, hy_ex, hy_cp, hy_low, hy_fr⟩ :=
-      revCopyLoop_spec O P hOP hfit f rem (k + 1) x₁ (by omega) hx₁_ord hx₁_cp
-        (by wram_simp [hx₁_fr, hc1]) (by wram_simp [hx₁_fr, hNv]) (by wram_simp [hx₁_fr, hO])
-        (by wram_simp [hx₁_fr, hP]) hx₁_i
     have hlt : (Cond.lt iReg nVerts).Holds x := by rw [Cond.holds_lt]; omega
-    exact ⟨y, (hx₁_ex.loop_iter hlt hy_ex).mono (by omega), hy_cp,
-      fun a ha => (hy_low a ha).trans (hx₁_low a ha),
-      fun r hr => (hy_fr r hr).trans (hx₁_fr r hr)⟩
+    have hm : x.mem (O + (N - 1 - k)) = f k := hord k (by omega)
+    refine WP.exists_execWithin (WP.loop_iter hlt ?_)
+    wram_exec * [revCopyBody]
+    wram_call (revCopyLoop_spec O P hOP hfit f rem (k + 1) _ (by omega)
+        (fun q hq => by
+          simp (disch := omega) only [Data.set_mem, Data.write_mem, Function.update_of_ne,
+            hord q hq])
+        (fun q hq => by
+          mem_upd
+          rcases eq_or_ne q k with rfl | hqk
+          · rw [Nat.add_right_comm, Function.update_self]
+          · exact (Function.update_of_ne (by omega) _ _).trans (hcp q (by omega))) ..)
+      [hc1, hNv, hO, hP] with y ⟨hy_cp, hy_low, hy_fr⟩
+    refine ⟨by omega, hy_cp, fun a ha => ?_, fun r hr => (hy_fr r hr).trans (by wram_simp)⟩
+    rw [hy_low a ha]
+    simp (disch := omega) only [Data.set_mem, Data.write_mem, Function.update_of_ne]
 
 /-- Topological-sort output: `topologicalSort G.adj (List.finRange G.n)` (the vertices in reverse
 DFS finishing order) as vertex numbers. -/
@@ -351,25 +336,24 @@ private theorem setup_branch_spec (G : Graph) {w B : ℕ} (hfit : Fits w G.wordB
     ∃ y, ExecWithin w (setupCode.seq (Code.branch (.eq nVerts cZero) (ram[ *cZero ← cZero ]) pos))
         (Data.init G.encodeCSR) y B ∧
       outputList y.mem (y.regs outReg) = words ∧ Fits w (y.regs outReg + words.length) := by
-  obtain ⟨s, hs_ex, hs⟩ := setupCode_spec G hfit
+  refine WP.exists_execWithin ?_
+  wram_call (setupCode_spec G hfit) with s hs
   obtain ⟨_, hs_out, hs_n, hs_r, _⟩ := id hs
   by_cases hn0 : G.n = 0
-  · have hst : ExecWithin (B := .standard) w (ram[ *cZero ← cZero ]) s (s.write 0 0) 1 := by
-      wram_exec [hs_r.czero]
-    have hcond : (Cond.eq nVerts cZero).Holds s := hs_n.trans (hn0.trans hs_r.czero.symm)
-    refine ⟨s.write 0 0, (hs_ex.seq (hst.branch_pos hcond)).mono (by omega), ?_, ?_⟩
+  · wram_exec * [hs_r.czero, hn0]
+    refine ⟨?_, ?_⟩
     · rw [Data.write_regs, hs_out, hnil hn0, outputList_eq_iff]
       exact ⟨Data.write_mem_self _ _ _, Block.holdsList_nil _ _⟩
     · simpa only [Data.write_regs, hs_out, hnil hn0, List.length_nil, Nat.add_zero] using
         fits_zero w
-  · have hncond : ¬ (Cond.eq nVerts cZero).Holds s := by
-      simpa only [Cond.holds_eq, hs_n, hs_r.czero] using hn0
-    obtain ⟨y, hy_ex, hy_list, hy_fit⟩ := hpos (Nat.pos_of_ne_zero hn0) s hs
-    exact ⟨y, (hs_ex.seq (hy_ex.branch_neg hncond)).mono (by omega), hy_list, hy_fit⟩
+  · wram_exec * [hs_r.czero, hn0]
+    wram_call (hpos (Nat.pos_of_ne_zero hn0) s hs) with y ⟨hy_list, hy_fit⟩
+    exact ⟨by omega, hy_list, hy_fit⟩
 
 private theorem fits_top (G : Graph) {w : ℕ} (hfit : Fits w G.wordBound) :
-    Fits w (kTopAddr 3 G.n G.m + G.m + 4) :=
-  hfit.of_le (by simp only [kTopAddr, Graph.wordBound]; omega)
+    Fits w (kTopAddr 3 G.n G.m + G.m + 4) := by
+  simp only [kTopAddr, Graph.wordBound] at hfit ⊢
+  fits
 
 /-- **Linear-time topological sort on the word RAM.** From the CSR input `G.encodeCSR`, `topoCode`
 leaves `topoWords G` (the reverse DFS finishing order, which by
@@ -384,33 +368,30 @@ theorem topoCode_spec (G : Graph) {w : ℕ} (hfit : Fits w G.wordBound) :
     (fun hn0 => List.eq_nil_of_length_eq_zero
       (by simp [topoWords, length_topologicalSort_finRange, hn0]))
     fun hN s ⟨hs_mem, _, hs_n, hs_r, _, _, _, hs_ord, _⟩ => ?_
-  obtain ⟨s₁, hs₁_ex, -, hs₁_omem, -, -, hs₁_fr⟩ :=
-    forwardDFSCode_spec hN G.adj 3 G.m le_rfl (fits_top G hfit) hs_r hs_n (hs_mem ▸ G.csrAt_init)
   set O := kOrdAddr 3 G.n G.m with hO_def
   set P := O + G.n with hP_def
-  have hP_fit : Fits w (P + G.n + 1) := hfit.of_le (by
-    rw [hP_def, hO_def]; simp only [kOrdAddr, Graph.wordBound]; omega)
-  let x₂ := ((s₁.set outReg P).write P G.n).set iReg 0
-  have hs₂_ex : ExecWithin (B := .standard) w
-      (ram[ outReg ← ordB + nVerts; *outReg ← nVerts; iReg ← cZero ]) s₁ x₂ 3 := by
-    have hf_P : Fits w P := hP_fit.of_le (by omega)
-    wram_exec [hs₁_fr, hs_ord, hs_n, hs_r.czero, hf_P]
+  have hP_fit : Fits w (P + G.n + 1) := by
+    have : P + G.n + 1 ≤ G.wordBound := by
+      rw [hP_def, hO_def]; simp only [kOrdAddr, Graph.wordBound]; omega
+    fits
   have hlen : (topoWords G).length = G.n := by simp [topoWords, length_topologicalSort_finRange]
-  obtain ⟨y, hy_ex, hy_cp, hy_low, hy_fr⟩ :=
-    revCopyLoop_spec O P le_rfl hP_fit (fun q => (topoWords G).getD q 0) G.n 0 x₂ (by omega)
+  refine WP.exists_execWithin ?_
+  wram_call (forwardDFSCode_spec hN G.adj 3 G.m le_rfl (fits_top G hfit) hs_r hs_n
+      (hs_mem ▸ G.csrAt_init))
+    with s₁ ⟨-, hs₁_omem, -, -, hs₁_fr⟩
+  wram_exec * [hs₁_fr, hs_ord, hs_n, hs_r.czero, ← hP_def]
+  wram_call (revCopyLoop_spec O P le_rfl hP_fit (fun q => (topoWords G).getD q 0) G.n 0 _ (by omega)
       (fun q hq => by
-        simp only [x₂]; mem_upd
+        mem_upd
         rw [Function.update_of_ne (by omega), hs₁_omem q hq,
           List.getD_eq_getElem _ 0 (by rw [hlen]; exact hq)]
         simp [topoWords])
-      (fun q hq => absurd hq (Nat.not_lt_zero q))
-      (by wram_simp [x₂, hs₁_fr, hs_r.cone]) (by wram_simp [x₂, hs₁_fr, hs_n])
-      (by wram_simp [x₂, hs₁_fr, hs_ord]) (by wram_simp [x₂]) (by wram_simp [x₂])
-  have hy_out : y.regs outReg = P := (hy_fr outReg (by decide)).trans (by wram_simp [x₂])
-  refine ⟨y, (hs₁_ex.seq (hs₂_ex.seq hy_ex)).mono (by omega),
-    ?_, hlen ▸ hy_out ▸ hP_fit.of_le (by omega)⟩
+      (fun q hq => absurd hq (Nat.not_lt_zero q)) ..)
+    [hs₁_fr, hs_r.cone, hs_n, hs_ord] with y ⟨hy_cp, hy_low, hy_fr⟩
+  have hy_out : y.regs outReg = P := (hy_fr outReg (by decide)).trans (by wram_simp)
+  refine ⟨by omega, ?_, by rw [hlen, hy_out]; fits⟩
   rw [hy_out, outputList_eq_iff]
-  exact ⟨by simp [hy_low P le_rfl, hlen, x₂],
+  exact ⟨by simp [hy_low P le_rfl, hlen],
     fun i => (hy_cp i.val (hlen ▸ i.isLt)).trans (List.getD_eq_getElem _ 0 i.isLt)⟩
 
 /-- **Linear-time Kosaraju strongly connected components on the word RAM.** From the CSR input
@@ -426,27 +407,24 @@ theorem sccCode_spec (G : Graph) {w : ℕ} (hfit : Fits w G.wordBound) :
   refine setup_branch_spec G hfit _ (sccWords G) (by omega)
     (fun hn0 => by simp [sccWords, hn0])
     fun hN s ⟨hs_mem, _, hs_n, hs_r, hs_cur, hs_roff, hs_redge, hs_ord, hs_comp⟩ => ?_
-  obtain ⟨s₁, hs₁_ex, hs₁_comp, -, hs₁_fr⟩ :=
-    sccIndexCode_spec hN G.adj 3 G.m le_rfl (fits_top G hfit) hs_r hs_n hs_cur hs_roff hs_redge
-      hs_ord hs_comp (hs_mem ▸ G.csrAt_init)
   set C := kCompAddr 3 G.n G.m with hC_def
   set P := C - 1 with hP_def
   have hC : C = P + 1 := by rw [hP_def, hC_def]; simp only [kCompAddr]; omega
-  have hP_fit : Fits w (P + G.n + 1) := hfit.of_le (by
-    rw [hP_def, hC_def]; simp only [kCompAddr, Graph.wordBound]; omega)
-  let y := (s₁.set outReg P).write P G.n
-  have hs₂_ex : ExecWithin (B := .standard) w (ram[ outReg ← compB - cOne; *outReg ← nVerts ])
-      s₁ y 2 := by
-    have hf_P : Fits w P := hP_fit.of_le (by omega)
-    wram_exec [hs₁_fr, hs_comp, hs_r.cone, hs_n, hf_P]
+  have hP_fit : Fits w (P + G.n + 1) := by
+    have : P + G.n + 1 ≤ G.wordBound := by
+      rw [hP_def, hC_def]; simp only [kCompAddr, Graph.wordBound]; omega
+    fits
   have hlen : (sccWords G).length = G.n := by simp [sccWords]
-  have hy_out : y.regs outReg = P := by wram_simp [y]
-  refine ⟨y, (hs₁_ex.seq hs₂_ex).mono (by omega),
-    ?_, hlen ▸ hy_out ▸ hP_fit.of_le (by omega)⟩
-  rw [hy_out, outputList_eq_iff]
-  refine ⟨by simp [y, hlen], fun i => ?_⟩
-  change y.mem (P + 1 + i.val) = (sccWords G)[i.val]
-  simp (disch := omega) [y, Data.write_mem, Function.update_of_ne, ← hC,
+  refine WP.exists_execWithin ?_
+  wram_call (sccIndexCode_spec hN G.adj 3 G.m le_rfl (fits_top G hfit) hs_r hs_n hs_cur hs_roff
+      hs_redge hs_ord hs_comp (hs_mem ▸ G.csrAt_init))
+    with s₁ ⟨hs₁_comp, -, hs₁_fr⟩
+  wram_exec * [hs₁_fr, hs_comp, hs_r.cone, hs_n, ← hP_def]
+  refine ⟨?_, by wram_simp [hlen]; fits⟩
+  rw [outputList_eq_iff]
+  refine ⟨by wram_simp [hlen], fun i => ?_⟩
+  change ((s₁.set outReg P).write P G.n).mem (P + 1 + i.val) = (sccWords G)[i.val]
+  simp (disch := omega) [Data.write_mem, Function.update_of_ne, ← hC, hC_def,
     hs₁_comp ⟨i.val, hlen ▸ i.isLt⟩, sccWords]
 
 /-- `topoProgram` computes `topoWords` in `O(n + m)` instructions

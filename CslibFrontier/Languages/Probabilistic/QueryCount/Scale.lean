@@ -24,6 +24,8 @@ satisfies (`OracleComp.QueriesSatisfy`), such as a size bound on the requests.
   costs at most `c`.
 * `Cslib.OracleComp.IsCostBounded.mul_of_le`: a budget `n` for one cost gives the budget `n * c`
   for a cost at most `c` times it, for example external requests costing at most `c` each.
+* `Cslib.OracleComp.IsCostBounded.mul_of_le_of_queriesSatisfy`: the same when the comparison holds
+  only on calls satisfying a predicate that every call satisfies.
 -/
 
 public section
@@ -63,5 +65,18 @@ theorem IsCostBounded.mul_of_le {cost' : ι → ℕ} (h : IsCostBounded cost pro
   | liftBind q cont n _ ih =>
     rw [Nat.add_mul]
     exact (IsCostBounded.liftBind q cont (n * c) ih).mono (Nat.add_le_add_left (hcost q) _)
+
+/-- `IsCostBounded.mul_of_le` with the comparison `cost' q ≤ cost q * c` needed only on calls
+satisfying a predicate `p` that every call of the program satisfies. -/
+theorem IsCostBounded.mul_of_le_of_queriesSatisfy {p : ι → Prop} {cost' : ι → ℕ}
+    (h : IsCostBounded cost program n) (hp : QueriesSatisfy p program)
+    (hcost : ∀ q, p q → cost' q ≤ cost q * c) : IsCostBounded cost' program (n * c) := by
+  induction h with
+  | pure a n => exact .pure a (n * c)
+  | liftBind q cont n _ ih =>
+    obtain ⟨hq, hcont⟩ := QueriesSatisfy.liftBind_iff.mp hp
+    rw [Nat.add_mul]
+    exact (IsCostBounded.liftBind q cont (n * c) fun a => ih a (hcont a)).mono
+      (Nat.add_le_add_left (hcost q hq) _)
 
 end Cslib.OracleComp

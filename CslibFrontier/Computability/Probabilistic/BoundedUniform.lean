@@ -10,15 +10,10 @@ module
 public import CslibFrontier.Languages.Probabilistic.BoundedUniform
 public import CslibFrontier.Computability.Probabilistic.UniformNat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.Retry
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Tactic.PolyTime.Init
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Strict fair-bit implementations of bounded sampling
@@ -53,13 +48,9 @@ theorem isPPTOn_sampleUniformInterval {α : Type} {input : α ↪ List Bool}
     (hbound : ComputableInPolyTime bound input encUnary)
     (hattempts : ComputableInPolyTime attempts input encUnary) :
     IsPPTOn input (encSilentOption encUnary)
-      (fun a => sampleUniformInterval (bound a) (attempts a)) :=
-  let e1 := encProd input (encList encUnary)
-  ((isPPTOn_sampleBoundedIndex hbound).replicate hattempts).map_with
-    (ComputableInPolyTime.findWithInput (.snd input (encList encUnary))
-      (ComputableInPolyTime.unary_lt' (.snd e1 encUnary)
-        (((ComputableInPolyTime.fst e1 encUnary).trans (.fst input (encList encUnary))).trans
-          hbound)))
+      (fun a => sampleUniformInterval (bound a) (attempts a)) := by
+  have := isPPTOn_sampleBoundedIndex hbound
+  realize_ppt [sampleUniformInterval]
 
 /-- Binary bounds need only a unary attempt count. The sampler draws `log₂ bound + 1` bits, a
 width computed in polynomial time from the binary bound, not a unary copy of `bound`; exponential
@@ -82,11 +73,7 @@ theorem isPPTOn_sampleUniformInterval_binary {α : Type} {input : α ↪ List Bo
   have hs : IsPPTOn input encNat (fun a => sampleBoundedIndex (bound a)) :=
     ((isPPTOn_sampleBinaryNat.preprocess hwidth).map_with hmin).congr fun a => by
       rw [sampleBoundedIndex_eq_binary]
-  let e1 := encProd input (encList encNat)
-  exact (hs.replicate hattempts).map_with
-    (ComputableInPolyTime.findWithInput (.snd input (encList encNat))
-      (ComputableInPolyTime.binary_lt' (.snd e1 encNat)
-        (((ComputableInPolyTime.fst e1 encNat).trans (.fst input (encList encNat))).trans hbound)))
+  realize_ppt [sampleUniformInterval]
 
 open ComputableInPolyTime in
 /-- Early stopping is strict PPT for binary bounds and a unary attempt budget. Each attempt draws
@@ -129,23 +116,11 @@ theorem isPPTOn_sampleIntegerBox {α : Type} {input : α ↪ List Bool}
     (hdimension : ComputableInPolyTime dimension input encUnary)
     (hattempts : ComputableInPolyTime attempts input encUnary) :
     IsPPTOn input (encSilentOption (encList encIntUnary))
-      (fun a => sampleIntegerBox (radius a) (dimension a) (attempts a)) :=
-  let e1 := encProd input (encSilentOption encUnary)
-  let e2 := encSilentOption encIntUnary
-  let hb := ((ComputableInPolyTime.const 2).unary_mul' hradius).unary_add' (.const 1)
-  let hcoord := ComputableInPolyTime.optionElimWithInput
-    (body := fun (p : α × Option ℕ) (i : ℕ) => some ((i : ℤ) - radius p.1))
-    (.snd input (encSilentOption encUnary)) (.const none)
-    (((ComputableInPolyTime.snd e1 encUnary).prod
-      (((ComputableInPolyTime.fst e1 encUnary).trans (.fst input (encSilentOption encUnary))).trans
-        hradius)).trans (ComputableInPolyTime.int_natCast_sub.trans (.optionSome encIntUnary)))
-  let e3 := encList e2; let p2 := ComputableInPolyTime.snd e3 e2
-  let hcollect : ComputableInPolyTime collectBox e3 (encSilentOption (encList encIntUnary)) :=
-    (ComputableInPolyTime.allWithInput .id' p2.optionIsSome).ite
-      ((ComputableInPolyTime.mapWithInput .id' (p2.optionGetDWithInput (.const 0))).trans
-        (.optionSome (encList encIntUnary))) (.const none)
-  (((isPPTOn_sampleUniformInterval hb hattempts).map_with hcoord).replicate
-    hdimension).map hcollect
+      (fun a => sampleIntegerBox (radius a) (dimension a) (attempts a)) := by
+  have := isPPTOn_sampleUniformInterval (by realize_ppt : ComputableInPolyTime
+    (fun a => 2 * radius a + 1) input encUnary) hattempts
+  have := ComputableInPolyTime.int_natCast_sub
+  realize_ppt [sampleIntegerBox, collectBox]
 
 /-- The complete framed optional output has a direct linear bound in dimension and unary
 radius; failure encodes as the empty word. -/

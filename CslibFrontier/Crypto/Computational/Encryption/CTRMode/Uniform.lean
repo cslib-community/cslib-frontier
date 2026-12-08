@@ -20,6 +20,7 @@ import CslibFrontier.Crypto.Computational.Encryption.CTRMode
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
@@ -83,6 +84,8 @@ keeping at most `n` bits of the reply.
 * `Cslib.Crypto.isOraclePPTOn_ctrKeystreamQueries`,
   `Cslib.Crypto.isOraclePPT_ctrToPrfDistinguisher`: the keystream queries and reduction are strict
   oracle PPT.
+* `Cslib.Crypto.isQueryBounded_ctrKeystreamQueries`: `blocks` keystream blocks cost `blocks`
+  function-oracle queries.
 * `Cslib.Crypto.eval_prfRealGame_ctrToPrfDistinguisher`: the real PRF game of the reduction is
   the CPA game.
 * `Cslib.Crypto.advantage_ctrWordCPAGame_le`: the concrete CPA bound.
@@ -236,6 +239,17 @@ def ctrKeystreamStep (n : ℕ) (iv : List Bool) (state : ℕ × List Bool) :
 @[expose]
 def ctrKeystreamQueries (n : ℕ) (iv : List Bool) (blocks : ℕ) : WordOracleComp Unit (List Bool) :=
   Prod.snd <$> OracleComp.iterate blocks (ctrKeystreamStep n iv) (0, [])
+
+/-- Computing `blocks` keystream blocks issues at most `blocks` function-oracle queries. -/
+theorem isQueryBounded_ctrKeystreamQueries (n : ℕ) (iv : List Bool) (blocks : ℕ) :
+    (ctrKeystreamQueries n iv blocks).IsQueryBounded blocks := by
+  have hstep : ∀ st : ℕ × List Bool, (ctrKeystreamStep n iv st).IsQueryBounded 1 := fun st => by
+    dsimp only [ctrKeystreamStep]
+    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr ((OracleComp.isCostBounded_map_iff _ _ _).mpr
+      (ProbOracleComp.IsQueryBounded.query _))
+  have h := OracleComp.IsCostBounded.iterate hstep blocks (0, [])
+  rw [mul_one] at h
+  exact (OracleComp.isCostBounded_map_iff _ _ _).mpr h
 
 /-- The PRF distinguisher built from a left-or-right CPA adversary against counter mode
 ([BonehShoup2023], proof of Theorem 5.3): the shared stream reduction

@@ -13,6 +13,7 @@ public import Mathlib.Analysis.Matrix.PosDef
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Order.Filter.Extr
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Calculus.Deriv.Comp
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Convex.Deriv
@@ -22,8 +23,6 @@ import Mathlib.Analysis.Matrix.Order
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 import Mathlib.LinearAlgebra.Matrix.SchurComplement
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -919,12 +918,11 @@ theorem ons_regret_le {K : Set (EuclideanSpace ℝ (Fin d))} (hcl : IsClosed K) 
 /-- Elementary logarithmic estimate for `T ≥ 2`: `4 * (1 + log (1 + T / 64)) ≤ 5 * log (T + 1)`. -/
 private theorem four_mul_one_add_log_le_five_mul_log {T : ℕ} (hT : 2 ≤ T) :
     4 * (1 + Real.log (1 + (T : ℝ) / 64)) ≤ 5 * Real.log ((T : ℝ) + 1) := by
-  have hTr : (2 : ℝ) ≤ T := by exact_mod_cast hT
-  have hT1 : (0 : ℝ) < (T : ℝ) + 1 := by linarith
-  have h64 : (0 : ℝ) < 1 + (T : ℝ) / 64 := by linarith
+  have hT1 : (0 : ℝ) < (T : ℝ) + 1 := by positivity
+  have h64 : (0 : ℝ) < 1 + (T : ℝ) / 64 := by positivity
   have hratio : (96 / 33 : ℝ) ≤ ((T : ℝ) + 1) / (1 + (T : ℝ) / 64) := by
     rw [le_div_iff₀ h64]
-    linarith
+    cast_linarith
   have hexp4 : Real.exp 4 ≤ ((T : ℝ) + 1) ^ 5 / (1 + (T : ℝ) / 64) ^ 4 := by
     have he : Real.exp 1 < 3 := Real.exp_one_lt_d9.trans (by norm_num)
     have he4 : Real.exp 4 ≤ 81 := by
@@ -935,8 +933,8 @@ private theorem four_mul_one_add_log_le_five_mul_log {T : ℕ} (hT : 2 ≤ T) :
       pow_le_pow_left₀ (by norm_num) hratio 4
     have hprod : (81 : ℝ) ≤ ((T : ℝ) + 1) * (((T : ℝ) + 1) / (1 + (T : ℝ) / 64)) ^ 4 := by
       have hnum : (81 : ℝ) ≤ 3 * (96 / 33 : ℝ) ^ 4 := by norm_num
-      have hmul := mul_le_mul (show (3 : ℝ) ≤ (T : ℝ) + 1 by linarith) hpow (by positivity)
-        (by linarith)
+      have hmul := mul_le_mul (show (3 : ℝ) ≤ (T : ℝ) + 1 by cast_linarith) hpow (by positivity)
+        (by positivity)
       linarith
     have hrew : ((T : ℝ) + 1) * (((T : ℝ) + 1) / (1 + (T : ℝ) / 64)) ^ 4 =
         ((T : ℝ) + 1) ^ 5 / (1 + (T : ℝ) / 64) ^ 4 := by
@@ -945,8 +943,7 @@ private theorem four_mul_one_add_log_le_five_mul_log {T : ℕ} (hT : 2 ≤ T) :
   have hlog := Real.log_le_log (Real.exp_pos 4) hexp4
   rw [Real.log_exp, Real.log_div (pow_pos hT1 5).ne' (pow_pos h64 4).ne',
     Real.log_pow, Real.log_pow] at hlog
-  push_cast at hlog
-  linarith
+  cast_linarith
 
 /-- **Logarithmic regret of Online Newton Step** [HazanAgarwalKale2007, Hazan2022]: for
 `α`-exp-concave differentiable losses on a nonempty closed convex set `K ⊆ EuclideanSpace ℝ (Fin d)`
@@ -1045,7 +1042,7 @@ theorem ons_regret_le_log {K : Set (EuclideanSpace ℝ (Fin d))} (hcl : IsClosed
         have h2 : 0 < G * D := by positivity
         linarith
     have hlog_nn : 0 ≤ Real.log (1 + (T : ℝ) / 64) :=
-      Real.log_nonneg (by linarith [Nat.cast_nonneg (α := ℝ) T])
+      Real.log_nonneg (by cast_linarith)
     have hcomb1 : 1 / (2 * β) + (d : ℝ) / (2 * β) * Real.log (1 + (T : ℝ) / 64) ≤
         (d : ℝ) * (1 / (2 * β)) * (1 + Real.log (1 + (T : ℝ) / 64)) := by
       have hβpos : 0 < 1 / (2 * β) := by positivity

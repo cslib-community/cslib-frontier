@@ -23,7 +23,7 @@ public section
 
 namespace Cslib.PartyTensor.PricedSpace
 
-variable {K : Type} [Field K] {X : Type*} [PseudoMetricSpace X] (P : PricedSpace K X)
+variable {K : Type*} [Field K] {X : Type*} [PseudoMetricSpace X] (P : PricedSpace K X)
   {I J : Type} [Fintype I] [DecidableEq I] [Fintype J] [DecidableEq J]
 
 /-- The scaled exponent of every binary wire equals its distance, including coincident ends. -/

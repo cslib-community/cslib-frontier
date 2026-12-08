@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime.Loop
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime.Cost
-public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.First
+import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PreparationLocality
+import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PreparationSpec
+import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.First
 import CslibFrontier.Foundations.Data.List.GetD
 
 /-!

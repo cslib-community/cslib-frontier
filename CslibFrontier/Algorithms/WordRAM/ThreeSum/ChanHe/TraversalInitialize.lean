@@ -14,7 +14,7 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec
 # Shared native initialization of a Chan–He root
 
 The catalogue producer and in-place consumer execute the same four setup instructions and
-seven-word root push. This boundary proves their actual 68-instruction prefix once, retaining
+seven-word root push. This boundary proves their actual 21-instruction prefix once, retaining
 the root's word order, persistent registers and stack write frame.
 
 ## Main definitions
@@ -42,8 +42,8 @@ open Cslib.WordRAM
 outside the stack dispatcher and changing memory only in its reserved footprint. -/
 theorem initializeRoot_exec {a : Arena} {w : ℕ} (x : Data 128) (e : Entry)
     (hx : x.Bounded w) (hc : a.Controls x) (hl : e.Loaded x)
-    (h2 : Fits w 2) (hcap : Fits w (a.stack + a.capacity)) (hcapacity : 7 ≤ a.capacity) :
-    ∃ b, Exec w initializeRoot x b 68 ∧
+    (hcap : Fits w (a.stack + a.capacity)) (hcapacity : 7 ≤ a.capacity) :
+    ∃ b, Exec w initializeRoot x b 21 ∧
       WordStack.Rep w a.stack a.capacity e.words (b.comap registers) ∧
       a.Controls b ∧ Modifies (WordStack.footprint a.stack a.capacity) x.mem b.mem ∧
       ∀ i, Outside i → b.regs i = x.regs i := by
@@ -51,7 +51,7 @@ theorem initializeRoot_exec {a : Arena} {w : ℕ} (x : Data 128) (e : Entry)
     (registers WordStack.len) 0
   let ptr := registers WordStack.ptr
   let len := registers WordStack.len
-  have h1 : Fits w 1 := h2.of_le (by decide)
+  have h1 : Fits w 1 := hcap.of_le (by omega)
   have hp : Exec (B := .standard) w
       (ram[ zero ← #0; one ← #1; ptr ← stackBase; len ← #0 ]) x p 4 := by
     dsimp only [p, ptr, len]
@@ -80,7 +80,7 @@ theorem initializeRoot_exec {a : Arena} {w : ℕ} (x : Data 128) (e : Entry)
     · simpa +decide [p, Data.comap, Data.set, registers, WordStack.ptr, WordStack.len,
         zero, one] using hc.2.2.2.2.2.2.2.1
     · simp +decide [p, Data.comap, Data.set, registers, WordStack.ptr, WordStack.len, zero, one]
-  obtain ⟨b, hb, hs, hf, hr⟩ := pushFrame_exec p [] h2 hcap pstack
+  obtain ⟨b, hb, hs, hf, hr⟩ := pushFrame_exec p [] hcap pstack
     (fun i => (hp.bounded hx).1 (slot i)) (by simpa only [List.length_nil] using hcapacity)
   have bm (i : Fin 128) (hi : Outside i) : b.regs i = x.regs i :=
     (hr i hi).trans (pmeta i hi)

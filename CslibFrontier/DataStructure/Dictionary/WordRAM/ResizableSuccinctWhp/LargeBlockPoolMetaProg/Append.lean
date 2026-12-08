@@ -170,10 +170,10 @@ theorem realizesBounded_bindTailSlot :
   all_goals
     rcases d with ⟨L, ⟨b, ⟨rk, tIdx⟩⟩⟩
     obtain ⟨hval, hb, hrk, ht⟩ := h
+    proj_nf at *
     have := hval.bounds_for_omega
     have hmul : b * (6 * L.K) + rk < L.tailRingCap := BlockPoolLayout.tailRing_idx_lt hb hrk
     have := Nat.lt_trans hmul hval.fits_tailRingCap
-    dsimp only
   all_goals
     have h16 : 16 * L.M * L.K = 2 * (8 * L.M * L.K) := by ring
     unfold Fits at *
@@ -291,16 +291,18 @@ theorem realizesBounded_unresPush :
   all_goals
     rcases d with ⟨L, P⟩
     obtain ⟨hval, hfr, hP, hu⟩ := h
+    proj_nf at *
     have hb := (BlockPoolLayout.inFrontier_bounds hfr).1
     have h11 := hval.eleven_le_w
     have hf : L.hdrBase + 8 < 2 ^ w := hval.hwEq ▸ hval.hfitRegs.1
     have := hval.bounds_for_omega
-    try dsimp only
   all_goals
     unfold Fits at *
     omega
 
-private def allocTbForProg : BlockPoolLayout × ℕ → Memory.Prog Unit
+/-- Allocate a tail-block ID (popping `freeTbStack` or advancing `tbHighWater`) for `P`
+(`cost ≤ 12`). -/
+def allocTbForProg : BlockPoolLayout × ℕ → Memory.Prog Unit
   | (L, P) => do
     let ft ← Memory.read (L.hdrBase + 3)
     if 0 < ft then
@@ -416,7 +418,8 @@ private theorem allocTb_fit_8M {w : ℕ} {L : BlockPoolLayout} (hval : L.Valid w
   have h816 : 8 * L.M * L.K ≤ 16 * L.M * L.K := Nat.mul_le_mul_right L.K (by omega)
   exact hx.trans_lt (hK8.trans_lt (h816.trans_lt hval.fit_tailOwner))
 
-private theorem allocTbForProg_framedTriple {w P : ℕ} {L : BlockPoolLayout} {s₀ : Memory.State}
+/-- `FramedTriple` specification for `allocTbForProg` (`cost ≤ 12`). -/
+theorem allocTbForProg_framedTriple {w P : ℕ} {L : BlockPoolLayout} {s₀ : Memory.State}
     (hval : L.Valid w) (hwf : Memory.WellFormed w s₀) (hfr : L.inFrontier s₀.frontier)
     (hP : P < L.maxBlks) (hft : s₀.mem (L.hdrBase + 3) ≤ 8 * L.M)
     (hpop : 0 < s₀.mem (L.hdrBase + 3) →
@@ -474,7 +477,8 @@ private theorem allocTbForProg_framedTriple {w P : ℕ} {L : BlockPoolLayout} {s
       fun _ _ _ h3 => h2_ne _ (by omega)).frame_mono (Set.union_subset
       (Set.subset_union_right.trans Set.subset_union_left) Set.subset_union_right)
 
-private theorem realizesBounded_allocTbFor :
+/-- Parameter-free `RealizesBounded .exact` certificate for `allocTbForProg`. -/
+theorem realizesBounded_allocTbFor :
     RealizesBounded .exact allocTbForProg
       (WordEncoding.encode (α := BlockPoolLayout × ℕ)) (WordEncoding.encode (α := Unit))
       (fun w (L, P) s => L.Valid w ∧ L.inFrontier s.frontier ∧ P < L.maxBlks ∧
@@ -488,6 +492,9 @@ private theorem realizesBounded_allocTbFor :
   all_goals
     rcases d with ⟨L, P⟩
     obtain ⟨hval, hfr, hP, hft, hpop, hnew⟩ := h
+    simp only [clientResult_rdTailRingIdxProg] at *
+    dsimp only [BlockPoolLayout.rdFreeTbStack] at *
+    proj_nf at *
     have hb := (BlockPoolLayout.inFrontier_bounds hfr).1
     have h11 := hval.eleven_le_w
     have hf : L.hdrBase + 8 < 2 ^ w := hval.hwEq ▸ hval.hfitRegs.1
@@ -497,8 +504,6 @@ private theorem realizesBounded_allocTbFor :
       (show 8 * L.M ≤ 16 * L.M * L.K by
          rw [show 16 * L.M * L.K = 8 * L.M * (2 * L.K) by ring]
          exact Nat.le_mul_of_pos_right _ (by omega)).trans_lt (hval.hwEq ▸ hval.fit_tailOwner)
-    simp only [clientResult_rdTailRingIdxProg] at *
-    dsimp only [BlockPoolLayout.rdFreeTbStack] at *
   all_goals first
     | exact hval
     | exact (BlockPoolLayout.tb_idx_lt (by omega : s.mem (L.hdrBase + 3) - 1 < 8 * L.M)).1

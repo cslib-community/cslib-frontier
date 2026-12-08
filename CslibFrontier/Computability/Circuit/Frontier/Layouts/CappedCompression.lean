@@ -8,10 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.CompressionBlocks
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Data.Fintype.Card
 import Mathlib.SetTheory.Cardinal.NatCard
-import Mathlib.Tactic.IntervalCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -316,10 +315,7 @@ theorem Saturated.card_deg_one_two_mul_le [Fintype V] [Finite E] (hc : c.Saturat
       (Nat.mul_comm _ _))
     rw [← Set.ncard_eq_toFinset_card']
     exact c.quotient_maxDegreeLE B'
-  have hL_le : L.card ≤ 4 * H.card := by
-    have := Finset.card_sdiff_add_card_inter L H
-    have := Finset.card_le_card (Finset.inter_subset_right (s₁ := L) (s₂ := H))
-    omega
+  have hL_le : L.card ≤ 4 * H.card := by finset_card
   have hH_wt : (M / 2 + 1) * H.card ≤ ∑ v : V, w v := by
     rw [← c.sum_blockWeight_univ, mul_comm, ← smul_eq_mul]
     exact (H.card_nsmul_le_sum _ _ fun B hB => (Finset.mem_filter.mp hB).2).trans

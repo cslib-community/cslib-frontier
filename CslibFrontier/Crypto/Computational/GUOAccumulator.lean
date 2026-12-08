@@ -134,11 +134,6 @@ namespace Cslib.Crypto
 
 open Turing.MultiTapeTM
 
-/-- For a positive modulus, `powMod` is the power in `ZMod N`. -/
-private theorem natCast_powMod {N : ℕ} (hN : N ≠ 0) (x e : ℕ) :
-    ((powMod N x e : ℕ) : ZMod N) = (x : ZMod N) ^ e := by
-  rw [powMod_of_ne_zero hN, ZMod.natCast_mod, Nat.cast_pow]
-
 /-- For `0 < N` and `0 < e`, if `b ^ e mod N` is a unit modulo `N`, then so is `b`. -/
 private theorem coprime_of_coprime_powMod {N b e : ℕ} (hN : 0 < N) (he : 0 < e)
     (h : Nat.Coprime (powMod N b e) N) : Nat.Coprime b N := by

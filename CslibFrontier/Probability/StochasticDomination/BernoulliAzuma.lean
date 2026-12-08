@@ -10,9 +10,9 @@ import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.StochasticDomination.SequentialUpper
 public import CslibFrontier.Probability.StochasticDomination.Adapted
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -349,9 +349,7 @@ theorem azuma_bernoulli_lower {α : Type*}
         (seqCount (fun t h => (E t h)ᶜ) N h : ℝ)} := by
     ext h
     simp only [Set.mem_ofPred_eq, hμq]
-    have hadd : (seqCount E N h : ℝ) + (seqCount (fun t h => (E t h)ᶜ) N h : ℝ) = (N : ℝ) := by
-      exact_mod_cast seqCount_add_compl E N h
-    constructor <;> intro hle <;> linarith
+    constructor <;> intro hle <;> cast_linarith only [hle, seqCount_add_compl E N h]
   rw [hset]
   simpa only [hμq] using azuma_bernoulli_upper step (fun t h => (E t h)ᶜ) q N hq0 hq hΔ
 

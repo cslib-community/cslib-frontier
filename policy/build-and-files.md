@@ -71,12 +71,15 @@ excluding `public`, `meta`, `import all` and unlisted modules; honoring `-- shak
 thresholds; `#5163`) and uploads `lean-advisory-notices` right after linting, `pr-notices` posts
 early source and PR-description advisory notices (`scripts/proof_copies.py`,
 `scripts/proof_lengths.py` — also flagging long unnamed `example` proofs (`> 60` lines) and
-`;`-packing crossing review thresholds at `>= 3` packed semicolons,
+`;`-packing (crossing review thresholds, including newly added proofs with `>= 1` packed semicolon
+and modified proofs that newly cross or grow in raw and unpacked lines, or any modified proof adding
+net-new packed semicolons without reducing unpacked lines),
 `scripts/check_tactic_adoption.py`, `scripts/check_hub_impact.py` — reporting modified modules with
 `>= 500` transitive importers and newly added cross-topic `public import`s of low-fan-in heavy-leaf
 modules (`>= 100` incremental transitive public library dependencies),
 `scripts/check_pr_names.py`, `scripts/check_quality_pass.py` — checking post-`#10911` library PR
-descriptions for the template's standalone `Quality pass:` header, `-`/`*` `Q1`–`Q5` list lines,
+descriptions for the template's standalone `Quality pass:` header (or colonless `Quality pass`
+immediately followed by a `Q1`–`Q5` list line), `-`/`*` `Q1`–`Q5` list lines,
 and wrapped answers, with a non-blocking format advisory for other layouts; `policy/review.md`'s
 author-review requirement still applies to every accepted format, and
 `scripts/check_dead_code.py --pure-imports --base REF` for unused private imports and unused or
@@ -133,9 +136,8 @@ modules so that `lake test` checks them, and the dedicated library does not impo
    or axiom tests per `CONTRIBUTING.md` — and `-- upstream: local-only (<reason>)`, checked by
    `scripts/check_changed_files.py`). After edits,
    prune unused imports and demote proof-only `public import`s to plain `import` (for imports,
-   `scripts/check_hygiene.py` rejects bare `import Mathlib` and non-allowlisted bare
-   `import Mathlib.Tactic` umbrella imports across all maintained Lean source sets and requires
-   removing entries from `LEGACY_MATHLIB_TACTIC_IMPORTS` once cleaned up, and
+   `scripts/check_hygiene.py` unconditionally rejects bare `import Mathlib` and bare
+   `import Mathlib.Tactic` umbrella imports across all maintained Lean source sets, and
    `scripts/check_dead_code.py` checks only its tracked table of plain private tactic modules, so
    other unused or over-broad imports need manual review; add `-- shake: keep` only when an
    implicitly used import would otherwise be flagged by a dead-import check). Add a

@@ -16,7 +16,7 @@ import CslibFrontier.Probability.Uniform.Translate
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Computational Security of Word-Level CRS Bellare–Micali Oblivious Transfer
@@ -322,7 +322,7 @@ attribute [local fun_prop]
     IsPPTOn (encBMOTSimIn F) encBMOTSimOut
       (fun s : BMOTSimIn F =>
         bmOTSemiHonestSenderSim F s.secParam s.desc s.crs s.choice s.chosenMsg) := by
-  ppt [bmOTSemiHonestSenderSim]
+  realize_ppt [bmOTSemiHonestSenderSim]
 
 /-- Real game for semi-honest sender privacy: runs `bmOTSetup`, lets `env.choose` pick group
 element messages `(m₀, m₁)` and choice `σ`, executes the honest protocol, and feeds the receiver's
@@ -380,9 +380,8 @@ theorem isPPT_bmOTSemiHonestToDDHDistinguisher (F : DecodablePrimeOrderGroupFami
     (env : BMOTSemiHonestEnv F.toPrimeOrderGroupFamily) (henv : env.IsPPT) :
     PrimeOrderGroupFamily.DDHDistinguisher.IsPPT (bmOTSemiHonestToDDHDistinguisher F env) := by
   obtain ⟨hc, hd⟩ := henv
-  dsimp only [PrimeOrderGroupFamily.DDHDistinguisher.IsPPT, bmOTSemiHonestToDDHDistinguisher]
-  refine (hc.preprocess (by polytime)).bind_with
-    (.cond (by polytime) (.bind_with (by ppt) (hd.preprocess (by polytime))) (by ppt))
+  rw [PrimeOrderGroupFamily.DDHDistinguisher.IsPPT]
+  realize_ppt [bmOTSemiHonestToDDHDistinguisher]
 
 /-- Exact algebraic equivalence between the honest sender response and the DDH reduction's
 constructed response when `Z = (c * r) • g`. -/
@@ -767,10 +766,7 @@ theorem isPPT_bmOTMaliciousToWordCDHAdversary (F : DecodablePrimeOrderGroupFamil
     IsPPTOn F.toPrimeOrderGroupFamily.encWordCDHInput encBits
       (fun x => bmOTMaliciousToWordCDHAdversary F R x.1 x.2) := by
   obtain ⟨hc, hg⟩ := hR
-  dsimp only [bmOTMaliciousToWordCDHAdversary]
-  refine (hc.preprocess (by polytime)).bind_with (.cond (by polytime) ?_ (by ppt))
-  exact IsPPTOn.bind_with (by ppt) (IsPPTOn.bind_with (by ppt)
-    ((hg.preprocess (by polytime)).bind_with (by ppt)))
+  realize_ppt [bmOTMaliciousToWordCDHAdversary]
 
 /-- Algebraic recovery identity: when `pk₀ + pk₁ = c • g` and `cᵢ = r • pkᵢ + mᵢ`, subtracting
 `m₀` and `m₁` from `c₀` and `c₁` and adding recovers `(c * r) • g`. -/

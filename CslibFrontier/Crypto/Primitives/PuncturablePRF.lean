@@ -15,6 +15,7 @@ import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Primitives.PRG.Game
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Data.Fin.VecNotation
 
@@ -397,9 +398,7 @@ private theorem ggmPPRF_privacy_le {κ n : ℕ}
           Game.advantage ((pprfHybridWith G xStar true j).bind dist)
             ((pprfHybridWith G xStar true (j + 1)).bind dist) := by
     simpa only [pprfHybridWith_true_zero] using advantage_hybrid_zero_sim_le G xStar true dist
-  refine (Game.advantage_triangle _ ((pprfSimDist xStar).bind dist) _).trans ?_
-  rw [Game.advantage_comm ((pprfSimDist xStar).bind dist)]
-  exact add_le_add (ggmPPRF_real_vs_sim_le G xStar dist) hideal
+  game_trans [(pprfSimDist xStar).bind dist] using [ggmPPRF_real_vs_sim_le G xStar dist, hideal]
 
 /-- The real-vs-random advantage is at most the sum of `G.advantage` over the `2 * n` hop tests
 `pprfHopAdversaryWith`: `ggmPPRF_privacy_le` with each pair of adjacent hybrids rewritten by
@@ -499,13 +498,11 @@ private theorem advantage_bind_uniform_le {α β γ : Type*} [Fintype α] [Nonem
     (G : PRG.Generator β γ) (A : α → PRG.Adversary γ) {ε : ℝ≥0}
     (hA : ∀ a, G.advantage (A a) ≤ ε) :
     G.advantage (fun y => (uniformOfFintype α).bind fun a => A a y) ≤ ε := by
-  have hreal : G.realExperiment (fun y => (uniformOfFintype α).bind fun a => A a y) =
-      (uniformOfFintype α).bind fun a => G.realExperiment (A a) := PMF.bind_comm _ _ _
-  have hideal : Generator.idealExperiment (fun y => (uniformOfFintype α).bind fun a => A a y) =
-      (uniformOfFintype α).bind fun a => Generator.idealExperiment (A a) := PMF.bind_comm _ _ _
-  rw [PRG.Generator.advantage_eq_game, hreal, hideal, NNReal.coe_le_coe]
-  exact Game.advantage_bind_le_nnreal _ _ _ fun a =>
-    NNReal.coe_le_coe.mp ((PRG.Generator.advantage_eq_game G (A a)).symm ▸ hA a)
+  rw [PRG.Generator.advantage_eq_game]
+  dsimp only [PRG.Generator.realExperiment, Generator.idealExperiment]
+  rw [PMF.bind_comm]
+  peel_binds a
+  exact (PRG.Generator.advantage_eq_game G (A a)) ▸ hA a
 
 private theorem advantage_pprfHopAdversaryWith_le_of_circuit {κ m n₀ t : ℕ}
     (G : PRG.Generator (BitString κ) (BitString (2 * κ))) {ε : ℝ≥0}

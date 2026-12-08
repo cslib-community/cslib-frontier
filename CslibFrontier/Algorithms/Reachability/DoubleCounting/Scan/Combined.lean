@@ -13,7 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Streamin
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FramePrefix
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Combined parameter and ID input
@@ -205,9 +205,7 @@ private theorem reader_length_le (p : Parameters) (bits : List Bool) :
       List.take_length (l := bits) ▸ feed_run p.dimension bits bits.length le_rfl]
     have := length_run_le p.dimension bits bits.length
     have : p.dimension.size ≤ (encParameters p).length := by
-      simp only [encParameters_apply, encParametersFields, length_encProd,
-        encNat_apply, ← Nat.size_eq_bits_len]
-      omega
+      enc_len [encParameters_apply, encParametersFields, encNat_apply, ← Nat.size_eq_bits_len]
     have := Nat.log2_le_self p.dimension.size
     omega
 
@@ -221,17 +219,13 @@ theorem prefix_length_le (x : Input) (j : ℕ) :
     change (encState (start x).reader).length ≤ _ at hr
     have hk := (length_encNat_le_self
       ((delimit (encParameters x.parameters)).length - j)).trans (Nat.sub_le _ _)
-    simp only [length_delimit] at hk
-    simp only [encContext_apply, encContextFields, length_encProd, length_delimit]
-    omega
+    enc_len [encContext_apply, encContextFields] at hk ⊢
   · have hr := reader_length_le x.parameters
       (x.choices.take (j - (delimit (encParameters x.parameters)).length))
     change (encState ((x.choices.take (j - (delimit (encParameters x.parameters)).length)).foldl
       feed (start x).reader)).length ≤ _ at hr
-    simp only [encContext_apply, encContextFields, length_encProd]
     have hz : (encNat 0).length = 0 := rfl
-    rw [hz]
-    omega
+    enc_len [encContext_apply, encContextFields, hz] at hr ⊢
 
 private theorem parameters_inSpace : ComputableInSpace Input.parameters encInput encParameters
     (fun x => (encParameters x.parameters).length) :=
@@ -256,9 +250,7 @@ theorem start_inSpace : ComputableInSpace start encInput encContext
     apply congrArg encContext
     simp only [start]
     congr 1
-    simp only [encParameters_apply, encParametersFields, length_encProd,
-      encNat_apply, ← Nat.size_eq_bits_len]
-    omega
+    enc_len [encParameters_apply, encParametersFields, encNat_apply, ← Nat.size_eq_bits_len]
 
 private theorem feed_inSpace : ComputableInSpace (fun p : State × Bool => feed p.1 p.2)
     (encProd encState encBool) encState (fun p => (encProd encState encBool p).length) := by
@@ -329,12 +321,10 @@ theorem native_run : ∃ time c, ComputableInTimeAndSpace run encInput (encSilen
           (encProd encContext encBool
             (streamState (start x) step (encInput x) j, (encInput x)[j])).length + 1 ≤
             2 * B x + 3 by
-        simp only [length_encProd, encBool_apply, List.length_singleton, streamState]
-        dsimp only [B]
-        omega)
+        enc_len [streamState, B])
       simpa only [Nat.add_zero] using hm)
     (fun x j _ => prefix_length_le x j)
-    (fun x _ _ => by simp only [encBool_apply, List.length_singleton]; dsimp [B]; omega)
+    (fun x _ _ => by enc_len [B])
   refine ⟨_, c * (cI + 13 * cF + 27 * cN + 13),
     h.mono (fun _ => le_rfl) (fun x => ?_)⟩
   have hlast := prefix_length_le x (encInput x).length

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.TM2.PolyTime
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Data.Nat.Find
 
 /-!
@@ -60,10 +61,7 @@ private theorem card_boundedWords_lt (width : ℕ) :
   | zero => decide
   | succ width ih =>
     rw [boundedWords, pow_succ]
-    refine ((Finset.card_insert_le _ _).trans
-      (Nat.add_le_add_right ((Finset.card_union_le _ _).trans
-        (Nat.add_le_add Finset.card_image_le Finset.card_image_le)) 1)).trans_lt ?_
-    omega
+    finset_card
 
 private theorem iterate_eq_of_bounded_encoding {α : Type} (f : α → α) (enc : α ↪ List Bool)
     (initial final : α) (width : ℕ) (hfinal : f final = final)

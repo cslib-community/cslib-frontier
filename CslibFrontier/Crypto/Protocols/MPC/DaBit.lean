@@ -333,7 +333,7 @@ theorem sum_output_b2aProtocol {q m : ℕ} [NeZero m] [NeZero q] (x : Fin m → 
 
 /-- Ideal randomized `B2A` functionality: outputs uniform additive `ZMod q` shares of
 `((bitEquiv (∑ i, x i)).toNat : ZMod q)`. -/
-noncomputable def b2aFunctionality (q m : ℕ) [NeZero q] :
+@[expose] noncomputable def b2aFunctionality (q m : ℕ) [NeZero q] :
     Functionality m (fun _ => ZMod 2) (fun _ => ZMod q) :=
   fun x => ProbComp.sampleAdditiveShares m ((bitEquiv (∑ i : Fin m, x i)).toNat : ZMod q)
 

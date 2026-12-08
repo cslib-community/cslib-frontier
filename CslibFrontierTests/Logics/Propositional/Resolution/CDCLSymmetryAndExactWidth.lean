@@ -12,9 +12,10 @@ import CslibFrontier.Logics.Propositional.Resolution.CDCLSymmetryAndExactWidth
 /-!
 # Regression Tests for `CDCL ↔ Resolution`, `SymRes` `PHP`, and Exact Resolution Widths
 
-Binder-free concrete witnesses exercising 1-UIP `CDCL` conflict learning, forward and backward
-`CDCL ↔ Resolution` simulations, Krishnamurthy `SymRes` refutations and rigid-formula collapse,
-and all boundary regimes (`n = 0, 1, 2, 3, …`) of the exact Resolution width characterizations.
+Binder-free concrete witnesses exercising nondeterministic asserting-clause `CDCL` conflict
+learning, forward and backward `CDCL ↔ Resolution` simulations, Krishnamurthy `SymRes` refutations
+and rigid-formula collapse, and all boundary regimes (`n = 0, 1, 2, 3, …`) of the exact Resolution
+width characterizations.
 -/
 
 assert_not_exists Real
@@ -24,10 +25,11 @@ namespace CslibFrontierTests.Logics.Propositional.Resolution.CDCLSymmetryAndExac
 
 open Cslib.Logic.PL CNF
 
-/-! ### 1. Concrete 1-UIP `CDCL` Trace and Two-Way `CDCL ↔ Resolution` Witnesses -/
+/-! ### 1. Concrete `CDCL` Trace and Two-Way `CDCL ↔ Resolution` Witnesses -/
 
-/-- Explicit 1-UIP `CDCL` refutation of `x₀ ∧ ¬x₀` (`Fin 1`) in `2` transitions (`.propagate`
-followed by `.learnEmpty`), extracting a Resolution refutation and unsatisfiability. -/
+/-- Explicit asserting-clause `CDCL` refutation of `x₀ ∧ ¬x₀` (`Fin 1`) in `2` transitions
+(`.propagate` followed by `.learnEmpty`), extracting a Resolution refutation and
+unsatisfiability. -/
 example :
     CDCLRefutableInSteps ([[((0 : Fin 1), true)], [((0 : Fin 1), false)]] : CNF (Fin 1)) 2 ∧
     RefutableInSize ([[((0 : Fin 1), true)], [((0 : Fin 1), false)]] : CNF (Fin 1)) 7 ∧
@@ -52,16 +54,16 @@ example :
   rw [hcard] at href
   exact ⟨hcdcl, href, hunsat⟩
 
-/-- Explicit 1-UIP `.learnBackjump` transition witness on the four-clause `2`-variable
-contradiction, together with forward `IsProof.cdclRefutableInSteps_of_width_le` and
-`RefutableInSize.cdclRefutableInSteps` simulations. -/
+/-- Explicit `.learnBackjump` transition witness on the four-clause `2`-variable contradiction,
+together with forward `IsProof.cdclRefutableInSteps_of_width_le` (`(2 + 3) * 7 = 35` steps) and
+`RefutableInSize.cdclRefutableInSteps` (`(2 + 2) * 7 = 28` steps) simulations. -/
 example :
     CDCLRefutableInSteps
       ([[((0 : Fin 2), true), (1, true)], [(0, true), (1, false)],
-        [(0, false), (1, true)], [(0, false), (1, false)]] : CNF (Fin 2)) 84 ∧
+        [(0, false), (1, true)], [(0, false), (1, false)]] : CNF (Fin 2)) 35 ∧
     CDCLRefutableInSteps
       ([[((0 : Fin 2), true), (1, true)], [(0, true), (1, false)],
-        [(0, false), (1, true)], [(0, false), (1, false)]] : CNF (Fin 2)) 84 ∧
+        [(0, false), (1, true)], [(0, false), (1, false)]] : CNF (Fin 2)) 28 ∧
     ∃ S' : CDCLState (Fin 2),
       CDCLStep
         ([[((0 : Fin 2), true), (1, true)], [(0, true), (1, false)],
@@ -186,22 +188,22 @@ example :
     refutableInWidth_pigeonholeExt_iff (show 4 < 5 by decide)]
   decide
 
-/-- Exact width boundaries (`0`, `2`, `3`, `4`) and polynomial `CDCL` bound on `CNF.ordering n` at
-`n = 1, 2, 3, 5`. -/
+/-- Exact width boundaries (`0`, `2`, `3`, `4`) and `(n + 3) * n ^ 3` `CDCL` bound (`1000` at
+`n = 5`) on `CNF.ordering n` at `n = 1, 2, 3, 5`. -/
 example :
     (ordering 1).RefutableInWidth 0 ∧
     (ordering 2).RefutableInWidth 2 ∧ ¬ (ordering 2).RefutableInWidth 1 ∧
     (ordering 3).RefutableInWidth 3 ∧ ¬ (ordering 3).RefutableInWidth 2 ∧
     (ordering 5).RefutableInWidth 4 ∧ ¬ (ordering 5).RefutableInWidth 3 ∧
-    (ordering 5).CDCLRefutableInSteps 34992 := by
-  have h1 := (refutableInWidth_ordering_iff_and_cdcl (n := 1) (w := 0) (by decide)).1
-  have h2a := (refutableInWidth_ordering_iff_and_cdcl (n := 2) (w := 2) (by decide)).1
-  have h2b := (refutableInWidth_ordering_iff_and_cdcl (n := 2) (w := 1) (by decide)).1
-  have h3a := (refutableInWidth_ordering_iff_and_cdcl (n := 3) (w := 3) (by decide)).1
-  have h3b := (refutableInWidth_ordering_iff_and_cdcl (n := 3) (w := 2) (by decide)).1
-  have h5a := (refutableInWidth_ordering_iff_and_cdcl (n := 5) (w := 4) (by decide)).1
-  have h5b := (refutableInWidth_ordering_iff_and_cdcl (n := 5) (w := 3) (by decide)).1
-  have h5c := (refutableInWidth_ordering_iff_and_cdcl (n := 5) (w := 4) (by decide)).2
+    (ordering 5).CDCLRefutableInSteps 1000 := by
+  have h1 := refutableInWidth_ordering_iff (n := 1) (w := 0) (by decide)
+  have h2a := refutableInWidth_ordering_iff (n := 2) (w := 2) (by decide)
+  have h2b := refutableInWidth_ordering_iff (n := 2) (w := 1) (by decide)
+  have h3a := refutableInWidth_ordering_iff (n := 3) (w := 3) (by decide)
+  have h3b := refutableInWidth_ordering_iff (n := 3) (w := 2) (by decide)
+  have h5a := refutableInWidth_ordering_iff (n := 5) (w := 4) (by decide)
+  have h5b := refutableInWidth_ordering_iff (n := 5) (w := 3) (by decide)
+  have h5c := cdclRefutableInSteps_ordering (n := 5) (by decide)
   exact ⟨h1.2 (by decide), h2a.2 (by decide), fun h => absurd (h2b.1 h) (by decide),
     h3a.2 (by decide), fun h => absurd (h3b.1 h) (by decide),
     h5a.2 (by decide), fun h => absurd (h5b.1 h) (by decide), h5c⟩
@@ -210,20 +212,22 @@ example :
 at `k = 0, 1, 2`. -/
 example :
     (countTwo 1).RefutableInWidth 0 ∧
+    ¬ Nonempty (DuplicatorStrategy (countTwo 1) 1) ∧
     Nonempty (DuplicatorStrategy (countTwo 3) 2) ∧
     (countTwo 3).RefutableInWidth 2 ∧ ¬ (countTwo 3).RefutableInWidth 1 ∧
     ¬ Nonempty (DuplicatorStrategy (countTwo 3) 3) ∧
     Nonempty (DuplicatorStrategy (countTwo 5) 4) ∧
     (countTwo 5).RefutableInWidth 4 ∧ ¬ (countTwo 5).RefutableInWidth 3 ∧
     ¬ Nonempty (DuplicatorStrategy (countTwo 5) 5) :=
-  ⟨(refutableInWidth_countTwo_iff (k := 0) (w := 0)).1.2 (by decide),
+  ⟨(refutableInWidth_countTwo_iff (k := 0) (w := 0)).2 (by decide),
+   not_nonempty_duplicatorStrategy_countTwo 0,
    nonempty_duplicatorStrategy_countTwo 1 (by decide),
-   (refutableInWidth_countTwo_iff (k := 1) (w := 2)).1.2 (by decide),
-   fun h => absurd ((refutableInWidth_countTwo_iff (k := 1) (w := 1)).1.1 h) (by decide),
    (refutableInWidth_countTwo_iff (k := 1) (w := 2)).2 (by decide),
+   fun h => absurd ((refutableInWidth_countTwo_iff (k := 1) (w := 1)).1 h) (by decide),
+   not_nonempty_duplicatorStrategy_countTwo 1,
    nonempty_duplicatorStrategy_countTwo 2 (by decide),
-   (refutableInWidth_countTwo_iff (k := 2) (w := 4)).1.2 (by decide),
-   fun h => absurd ((refutableInWidth_countTwo_iff (k := 2) (w := 3)).1.1 h) (by decide),
-   (refutableInWidth_countTwo_iff (k := 2) (w := 4)).2 (by decide)⟩
+   (refutableInWidth_countTwo_iff (k := 2) (w := 4)).2 (by decide),
+   fun h => absurd ((refutableInWidth_countTwo_iff (k := 2) (w := 3)).1 h) (by decide),
+   not_nonempty_duplicatorStrategy_countTwo 2⟩
 
 end CslibFrontierTests.Logics.Propositional.Resolution.CDCLSymmetryAndExactWidth

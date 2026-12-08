@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.WordRAM.Schoening.Counter
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Data.Nat.CeilDiv
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!
@@ -124,9 +125,8 @@ theorem schoeningTrials_eq {k : ℕ} (hk : 3 ≤ k) (n c : ℕ) :
     schoeningTrials k n c =
       ((3 * n + 1) * (2 * (k - 1)) ^ n * k ^ (k - 3) + k ^ n * (k - 1) ^ (k - 3) - 1) /
         (k ^ n * (k - 1) ^ (k - 3)) * c := by
-  have hk3 : (3 : ℝ) ≤ k := by exact_mod_cast hk
-  have hk0 : (k : ℝ) ≠ 0 := by linarith
-  have hk1 : (k : ℝ) - 1 ≠ 0 := by linarith
+  have hk0 : (k : ℝ) ≠ 0 := by cast_linarith only [hk]
+  have hk1 : (k : ℝ) - 1 ≠ 0 := by cast_linarith only [hk]
   have hden : 0 < k ^ n * (k - 1) ^ (k - 3) :=
     Nat.mul_pos (by positivity) (pow_pos (by omega : 0 < k - 1) _)
   rw [schoeningTrials, ← natCeil_natCast_div hden]
@@ -267,8 +267,7 @@ theorem length_stages_le (k n c : ℕ) :
 /-- `(k / (k - 1)) ^ (k - 3) ≤ 3` for `k ≥ 3`: the constant factor of the trial count. -/
 theorem div_sub_one_pow_le_three {k : ℕ} (hk : 3 ≤ k) :
     ((k : ℝ) / ((k : ℝ) - 1)) ^ (k - 3) ≤ 3 := by
-  have hk3 : (3 : ℝ) ≤ k := by exact_mod_cast hk
-  have hk1 : (0 : ℝ) < (k : ℝ) - 1 := by linarith
+  have hk1 : (0 : ℝ) < (k : ℝ) - 1 := by cast_linarith only [hk]
   have h1 : (k : ℝ) / ((k : ℝ) - 1) = 1 / ((k : ℝ) - 1) + 1 := by field_simp; ring
   have hcast : ((k - 3 : ℕ) : ℝ) = (k : ℝ) - 3 := by rw [Nat.cast_sub hk]; norm_num
   calc ((k : ℝ) / ((k : ℝ) - 1)) ^ (k - 3) ≤ Real.exp (1 / ((k : ℝ) - 1)) ^ (k - 3) := by

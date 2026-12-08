@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.CCA
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Foundations.Data.List.TakeQuantifiers
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PolyTime
@@ -41,6 +42,8 @@ A scheme instantiates it by supplying its transformation and the reply that worl
   `Cslib.Crypto.Encryption.isQueryBounded_maulAdversary`: the adversary is strict oracle PPT
   when its message choices, transformation and target are polynomial-time, and makes `0` Phase 1
   queries and at most `1` Phase 2 query.
+* `Cslib.Crypto.Encryption.runWith_maulAdversary_guess`: running Phase 2 of `maulAdversary`
+  against a pure query-answering oracle.
 * `Cslib.Crypto.Encryption.eval_cca2GameOn_maulAdversary`: if the challenge pair is admissible
   under every honest public key, and on every honest key pair and challenge ciphertext of world
   `bit` the transformation changes the ciphertext and its decryption encodes to `target` exactly
@@ -113,17 +116,23 @@ theorem isQueryBounded_maulAdversary {Msg : Type} (msg₀ msg₁ : ℕ → List 
       (ProbOracleComp.IsQueryBounded.query ((), maul n state ct))).bind fun _ =>
         OracleComp.IsCostBounded.pure _ 0
 
-/-- Reading a prefix one bit longer than `l` decides equality with `l`. -/
-private theorem take_length_succ_beq (l r : List Bool) :
-    (List.take (l.length + 1) r == l) = decide (r = l) := by
-  by_cases h : r = l
-  · subst h
-    simp only [List.take_of_length_le (Nat.le_succ _), beq_self_eq_true, decide_true]
-  · simp only [h, decide_false, beq_eq_false_iff_ne, ne_eq]
-    intro htake
-    have hlen := congrArg List.length htake
-    rw [List.length_take] at hlen
-    exact h (by rwa [List.take_of_length_le (by omega)] at htake)
+/-- Running Phase 2 (`guess`) of `maulAdversary` against any oracle answering query
+`maul n pk ct` with `PMF.pure (reply, s)` returns `decide (reply = target n pk)` without
+changing `s`. -/
+theorem runWith_maulAdversary_guess {Msg State : Type} (msg₀ msg₁ : ℕ → List Bool → Msg)
+    (maul : ℕ → List Bool → List Bool → List Bool) (target : ℕ → List Bool → List Bool)
+    {oracle : Unit × List Bool → StateT State PMF (List Bool)} {n : ℕ} {pk ct : List Bool}
+    {s : State} {reply : List Bool}
+    (hquery : oracle ((), maul n pk ct) s = PMF.pure (reply, s)) :
+    ProbOracleComp.runWith oracle ((maulAdversary msg₀ msg₁ maul target).guess n pk ct) s =
+      PMF.pure (decide (reply = target n pk), s) := by
+  simp only [maulAdversary, runWith_norm, hquery, pmf_norm, List.take_length_succ_beq]
+
+private theorem maulAdversary_choose {Msg : Type} (msg₀ msg₁ : ℕ → List Bool → Msg)
+    (maul : ℕ → List Bool → List Bool → List Bool) (target : ℕ → List Bool → List Bool)
+    (n : ℕ) (pk : List Bool) :
+    (maulAdversary msg₀ msg₁ maul target).choose n pk = pure ((msg₀ n pk, msg₁ n pk), pk) :=
+  rfl
 
 /-- **A malleable scheme loses the 1CCA game with certainty** ([BonehShoup2023],
 Section 12.2.1, pp. 469–470). Suppose the challenge pair of `maulAdversary` is admissible under
@@ -146,7 +155,7 @@ theorem eval_cca2GameOn_maulAdversary {Msg Out : Type} {valid : ℕ → List Boo
             bit = true)) :
     ProbComp.eval (cca2GameOn valid encOut keyGen encrypt decrypt
       (maulAdversary msg₀ msg₁ maul target) bit n) = PMF.pure bit := by
-  simp only [cca2GameOn, maulAdversary, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.msgs,
+  simp only [cca2GameOn, maulAdversary_choose, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.msgs,
     ChoiceOut.state, ProbComp.eval_bind, runWith_norm, pmf_norm]
   rw [← PMF.bind_const (ProbComp.eval (keyGen n)) (PMF.pure bit)]
   refine PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_
@@ -155,8 +164,13 @@ theorem eval_cca2GameOn_maulAdversary {Msg Out : Type} {valid : ℕ → List Boo
   refine PMF.bind_congr_on_support _ _ _ fun ct hct => ?_
   obtain ⟨hne, hiff⟩ := hmaul keys hkeys ct hct
   have hct' : (maul n keys.1 ct == ct) = false := beq_eq_false_iff_ne.mpr hne
-  simp only [cca2Phase2Oracle, hct', Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure,
-    runWith_norm, pmf_norm, take_length_succ_beq]
+  have hguess := runWith_maulAdversary_guess msg₀ msg₁ maul target
+    (oracle := fun req s => ProbComp.eval (cca2Phase2Oracle encOut decrypt n keys.2 ct req s))
+    (n := n) (pk := keys.1) (ct := ct) (s := ())
+    (reply := encSilentOption encOut (decrypt n keys.2 (maul n keys.1 ct)))
+    (by simp [cca2Phase2Oracle, hct'])
+  rw [ProbOracleComp.eval_run_interpret_eq_runWith, hguess]
+  simp only [pmf_norm]
   exact congrArg PMF.pure (Bool.eq_iff_iff.mpr (by simpa only [decide_eq_true_eq] using hiff))
 
 /-- Under the hypotheses of `eval_cca2GameOn_maulAdversary` for both worlds, `maulAdversary` has

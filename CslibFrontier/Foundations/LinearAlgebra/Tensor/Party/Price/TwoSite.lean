@@ -24,7 +24,7 @@ public section
 
 namespace Cslib.PartyTensor.PricedSpace
 
-variable {K : Type} [Field K] {X : Type*} [MetricSpace X]
+variable {K : Type*} [Field K] {X : Type*} [MetricSpace X]
 
 private theorem dist_mul_wireExponent (e : X ≃ Fin 2) (a b : X) :
     dist (e.symm 0) (e.symm 1) * (SpectralPoint.matrixRank K).wireExponent (e a) (e b) =
@@ -36,7 +36,7 @@ private theorem dist_mul_wireExponent (e : X ≃ Fin 2) (a b : X) :
 
 /-- Group the legs by their site and evaluate the matrix-rank point at scale equal to the
 distance between the two sites. Empty fibers give one-dimensional matrix indices. -/
-noncomputable def twoSite (K : Type) [Field K] (e : X ≃ Fin 2) : PricedSpace K X where
+noncomputable def twoSite (K : Type*) [Field K] (e : X ≃ Fin 2) : PricedSpace K X where
   point z := (SpectralPoint.matrixRank K).pull (e ∘ z)
   scale _ := dist (e.symm 0) (e.symm 1)
   scale_nonneg _ := dist_nonneg

@@ -225,7 +225,8 @@ private theorem compDeleteFoundGenProg_effect {metaBase itemBase U V w N m_cap b
     let s' := (Memory.spec 0).clientState s (compDeleteFoundGenProg d)
     let s_fix' := (Memory.spec 0).clientState s_fix
       (deleteFoundProg U V (ghostW w) N (epochHashSpace U (ghostW w) N)
-        ((((0, b), j_del), phys_del), (m, m_last)))
+        { base := 0, bucket := b, idx := j_del, phys := phys_del,
+          micro := m, microLast := m_last })
     CompOpFrame metaBase itemBase U V w N m_cap s s' ∧
     FixedCoupled metaBase itemBase U V w N s_fix' s' ∧
     memoryCost (compDeleteFoundGenProg d) s +
@@ -249,7 +250,8 @@ private theorem compDeleteFoundGenProg_effect {metaBase itemBase U V w N m_cap b
   have hs_fix'_tail : s_fix' = (Memory.spec 0).clientState sf₁
       (if j_del < j_last then do
         deleteSwapProg U V (ghostW w) N (epochHashSpace U (ghostW w) N)
-          ((((0, b), j_del), phys_del), (m_last, j_last))
+          { base := 0, bucket := b, idx := j_del, phys := phys_del,
+            microLast := m_last, lastIdx := j_last }
         popBackSlotProg U V (ghostW w) N (epochHashSpace U (ghostW w) N) (0, b)
       else
         popBackSlotProg U V (ghostW w) N (epochHashSpace U (ghostW w) N) (0, b)) := by
@@ -525,7 +527,8 @@ theorem compDeleteFinishWithHashGenProg_effect
     let s_fix' := if found = 1 then
       (Memory.spec 0).clientState s_fix
         (deleteFoundProg U V (ghostW w) N (epochHashSpace U (ghostW w) N)
-          ((((0, b), j_del), phys_del), (m, m_last)))
+          { base := 0, bucket := b, idx := j_del, phys := phys_del,
+            micro := m, microLast := m_last })
     else s_fix
     CompOpFrame metaBase itemBase U V w N m_items s s' ∧
     FixedCoupled metaBase itemBase U V w N s_fix' s' ∧

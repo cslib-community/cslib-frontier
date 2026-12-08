@@ -12,7 +12,7 @@ public import CslibFrontier.Crypto.Game.Hybrid
 public import CslibFrontier.Computability.Probabilistic.Repeat
 public import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Replacing independent samples one coordinate at a time
@@ -168,14 +168,7 @@ theorem isPPTOn_sequenceHybrid {Param : Type} {input : Param ↪ List Bool} {sam
     (hsplit : ComputableInPolyTime split input encUnary) :
     IsPPTOn input (encList sample)
       (fun a => sequenceHybrid (replacement a) (original a) (count a) (split a)) := by
-  have hback := (horiginal.replicate
-    (ComputableInPolyTime.unary_sub.comp (hcount.prod hsplit))).preprocess
-    (ComputableInPolyTime.fst input (encList sample))
-  have houter := ComputableInPolyTime.fst (encProd input (encList sample)) (encList sample)
-  simpa only [sequenceHybrid, bind_pure_comp, Function.comp_def] using
-    (hreplacement.replicate hsplit).bind_with (hback.map_with
-      (ComputableInPolyTime.listAppend' houter.snd'
-        (ComputableInPolyTime.snd (encProd input (encList sample)) (encList sample))))
+  realize_ppt [sequenceHybrid]
 
 /-- The inserted challenge and every simulated coordinate are charged by the strict PPT
 certificate. The test may capture the complete original input. -/
@@ -192,21 +185,7 @@ theorem isPPTOn_spliceTest {Param : Type} {input : Param ↪ List Bool} {sample 
     IsPPTOn input encBool
       (fun a => spliceTest (replacement a) (original a) (before a) (after a)
         (test a) (challenge a)) := by
-  have hback := (horiginal.replicate hafter).preprocess
-    (ComputableInPolyTime.fst input (encList sample))
-  have houter := ComputableInPolyTime.fst (encProd input (encList sample)) (encList sample)
-  have harg := houter.fst'.prod (ComputableInPolyTime.listAppend' houter.snd'
-    (ComputableInPolyTime.cons' (hchallenge.comp houter.fst')
-      (ComputableInPolyTime.snd (encProd input (encList sample)) (encList sample))))
-  have hpost : IsPPTOn (encProd (encProd input (encList sample)) (encList sample)) encBool
-      (fun p => test p.1.1 (p.1.2 ++ challenge p.1.1 :: p.2)) := by
-    simpa only [Function.comp_def] using htest.preprocess harg
-  have hbody := hback.bind_with
-    (second := fun p back => test p.1 (p.2 ++ challenge p.1 :: back)) hpost
-  simpa only [spliceTest, Function.comp_def] using
-    (hreplacement.replicate hbefore).bind_with (second := fun a front => do
-      let back ← OracleComp.replicate (after a) (original a)
-      test a (front ++ challenge a :: back)) hbody
+  realize_ppt [spliceTest]
 
 attribute [program_certificate] isPPTOn_spliceTest
 
@@ -223,22 +202,7 @@ theorem isPPTOn_sequenceTest {Param : Type} {input : Param ↪ List Bool} {sampl
     (hchallenge : ComputableInPolyTime challenge input sample) :
     IsPPTOn input encBool
       (fun a => sequenceTest (replacement a) (original a) (count a) (test a) (challenge a)) := by
-  have ha := ComputableInPolyTime.fst input encUnary
-  have hi := ComputableInPolyTime.snd input encUnary
-  have htest' : IsPPTOn (encProd (encProd input encUnary) (encList sample)) encBool
-      (fun p => test p.1.1 p.2) := htest.preprocess
-    ((ComputableInPolyTime.fst (encProd input encUnary) (encList sample)).fst'.prod
-      (ComputableInPolyTime.snd (encProd input encUnary) (encList sample)))
-  have hafter := ComputableInPolyTime.unary_sub.comp
-    ((ComputableInPolyTime.unary_sub.comp ((hcount.comp ha).prod hi)).prod
-      (ComputableInPolyTime.const 1))
-  have hsplice := isPPTOn_spliceTest (test := fun p : Param × ℕ => test p.1)
-    (hreplacement.preprocess ha) (horiginal.preprocess ha) hi hafter htest' (hchallenge.comp ha)
-  have hbranch := IsPPTOn.ite (ComputableInPolyTime.unary_lt' hi (hcount.comp ha)) hsplice
-    (show IsPPTOn (encProd input encUnary) encBool fun _ => pure false from
-      (ComputableInPolyTime.const false).isPPTOn)
-  simpa only [sequenceTest, Function.comp_def] using
-    (isPPTOn_sampleDyadicIndex hcount).bind_with hbranch
+  realize_ppt [sequenceTest]
 
 attribute [program_certificate] isPPTOn_sequenceTest
 
@@ -259,14 +223,12 @@ theorem ComputationallyIndistinguishable.replicate_bind {orig repl : ℕ → Pro
   let test (n : ℕ) (xs : List (List Bool)) : ProbComp Bool := process n xs >>= adversary n
   have htest : IsPPTOn (encProd encUnary (encList encBits)) encBool
       (fun p => test p.1 p.2) := by
-    dsimp only [test]
-    ppt
+    have _ := hadversary.on
+    realize_ppt [test]
   let red : Distinguisher := fun n challenge =>
     sequenceTest (repl n) (orig n) (count n) (test n) challenge
   have hred : IsPPT encBool red := by
-    change IsPPTOn (encProd encUnary encBits) encBool (fun p => red p.1 p.2)
-    dsimp only [red]
-    ppt
+    realize_ppt [red]
   have hpoly : PolynomiallyBounded (fun n => dyadicSize (count n)) := by
     have := hcount.polynomiallyBounded
     fun_prop

@@ -1086,6 +1086,39 @@ theorem eval_wordEufCmaGame_sampledRomTargetForgerWord_eq {SK Digest : Type}
   simp only [hinner]
   exact PMF.bind_comm _ _ _
 
+/-- Exact `PMF` bridge equating the sampled `pairROMScheme` world game of `romTargetForger`
+over `ck ← BitString.sampleList n` with `wordEufCmaGame` of `sampledRomTargetForgerWord`. -/
+theorem eval_wordEufCmaGame_sampledRomTargetForgerWord_eq_worldGame {SK Digest : Type}
+    [Fintype Digest] [Nonempty Digest] (digestEncoding : Digest ↪ List Bool)
+    (scheme : ROMSignature.Scheme (List Bool) SK (List Bool) (List Bool) (List Bool) Digest)
+    (com : ℕ → List Bool → List Bool → List Bool → ℕ → List Bool → List Bool)
+    (verifyQuery : ℕ → List Bool → List Bool → List Bool → List Bool)
+    (verifyCheck : ℕ → List Bool → List Bool → List Bool → List Bool → Bool)
+    (sigBound : ℕ → ℕ → ℕ) (digestBound : ℕ → ℕ) (n : ℕ)
+    (hdigest : ∀ d : Digest, (digestEncoding d).length ≤ digestBound n)
+    (hsig : ∀ pk sk, (pk, sk) ∈ scheme.keyGen.support →
+      ∀ msg coins, coins ∈ (scheme.signCoins sk msg).support →
+        ∀ (dCache : List (List Bool × Digest)) sig dCache',
+          (sig, dCache') ∈ ((interpret (ROMSignature.oracle Digest)
+            (scheme.sign sk msg coins)).run dCache).support →
+          sig.length ≤ sigBound n msg.length)
+    (hverify : ∀ pk msg sig,
+      scheme.verify pk msg sig = (do
+        let d ← OracleComp.query (verifyQuery n pk msg sig)
+        pure (verifyCheck n pk msg sig (digestEncoding d))))
+    (A : WordROMExtractedAdversary) :
+    (BitString.sampleList n).eval.bind (fun ck =>
+      ROMSignature.worldGame (pairROMScheme scheme AnonymousToken.Conservation.wordTag)
+        (romTargetForger (com n ck) (pairROMScheme scheme AnonymousToken.Conservation.wordTag)
+          (A.toTyped digestEncoding n ck))
+        eufCmaAccept) =
+      ROMSignature.wordEufCmaGame digestEncoding scheme
+        (sampledRomTargetForgerWord sigBound digestBound com verifyQuery verifyCheck A n) := by
+  rw [eval_wordEufCmaGame_sampledRomTargetForgerWord_eq]
+  refine PMF.bind_congr_on_support _ _ _ fun ck _ => ?_
+  exact eval_wordEufCmaGame_romTargetForgerWord_eq digestEncoding scheme com verifyQuery
+    verifyCheck sigBound digestBound n hdigest hsig hverify A ck
+
 /-- Asymptotic EUF-CMA negligibility of `sampledRomTargetForgerWord` against any
 `ROMSignature.EUFCMA` scheme when `sigBound`, `digestBound`, `com`, `verifyQuery`, `verifyCheck`,
 and `A` are efficient. -/

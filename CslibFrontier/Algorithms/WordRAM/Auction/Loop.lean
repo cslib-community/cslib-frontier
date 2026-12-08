@@ -197,9 +197,9 @@ theorem auctionCoreProg_realizes :
       AuctionCoreSafe (fun _ _ => 0) := by
   unfold auctionCoreProg
   realize [initStep_realizes, bidStepProg_realizes, one_le_memoryCost_bidStepProg]
-  all_goals
-    rcases h with ⟨_, _⟩
-    assumption
+  · exact h.1
+  · exact fun hv => whileSafe_imp (safe := fun w x s => BidStepSafe w (d, x.2) s)
+      (safe' := BidStepSafe) _ _ (fun _ => Iff.rfl) (fun _ => rfl) (fun _ _ _ hs => hs) (h.2 hv)
 
 /-- Full specification of `auctionCoreProg`: initializes arrays and reaches the exact final state
 `auction (fun e => (C e : ℤ)) ws.eps` within `bids * (4 * n + 6) + 3 * n` memory steps. -/
