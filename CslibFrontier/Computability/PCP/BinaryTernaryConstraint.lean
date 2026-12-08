@@ -188,15 +188,15 @@ theorem degreeOf_ternaryPredicateTerms_le (tail : List Bool)
         (powerMulTable (tail ++ [true])) tail alphabet slots symbols)).degreeOf j ≤
         (Finset.univ.filter (fun i => j = slots i)).card * (alphabet.length - 1) := by
     simp only [ternaryIndicatorTerms, polynomialOfTerms_mulTerms (isMulTable_modulusBasis tail)]
-    rw [← hbudget, Fin.sum_univ_three]
-    refine (MvPolynomial.degreeOf_mul_le _ _ _).trans (Nat.add_le_add ?_ (hfactor _ _))
-    exact (MvPolynomial.degreeOf_mul_le _ _ _).trans (Nat.add_le_add (hfactor _ _) (hfactor _ _))
-  rw [ternaryPredicateTerms, polynomialOfTerms_flatMap]
-  induction rejecting with
-  | nil => simp
-  | cons symbols rest ih =>
-    rw [List.map_cons, List.sum_cons]
-    exact (MvPolynomial.degreeOf_add_le _ _ _).trans (max_le (hrow symbols) ih)
+    let factor (i : Fin 3) :=
+      polynomialOfTerms (modulusBasis tail) (indicatorTerms tail alphabet (slots i) (symbols i))
+    change (factor 0 * factor 1 * factor 2).degreeOf j ≤ _
+    rw [← Fin.prod_univ_three factor, ← hbudget]
+    exact (MvPolynomial.degreeOf_prod_le j _ factor).trans
+      (Finset.sum_le_sum fun i _ => hfactor (slots i) (symbols i))
+  rw [ternaryPredicateTerms, polynomialOfTerms_flatMap, ← Fin.sum_univ_fun_getElem]
+  exact (MvPolynomial.degreeOf_sum_le j _ _).trans
+    (Finset.sup_le fun i _ => hrow rejecting[i])
 
 /-- Placing the three variables in distinct slots preserves the individual degree bound of the
 local predicate polynomial. -/
