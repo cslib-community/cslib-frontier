@@ -185,9 +185,9 @@ printed p. 488): some tuple `(ẑ, v̂, ŵ, ρ̂)` in the output list has `(v̂
 `ρ̂ ≠ ρ`, and `ẑ = f'_{σ₁,τ₁,σ₂,τ₂}(v̂, ŵ, ρ̂)`. -/
 @[expose] noncomputable def universal2Wins (d : F.Desc)
     (σ₁ τ₁ σ₂ τ₂ ρ : ZMod (F.order d)) (u : F.Carrier d)
-    (guesses : List (F.Carrier d × F.Carrier d × F.Carrier d × ZMod (F.order d))) : Bool := by
-  classical
-  exact guesses.any fun (zHat, vHat, wHat, ρHat) =>
+    (guesses : List (F.Carrier d × F.Carrier d × F.Carrier d × ZMod (F.order d))) : Bool :=
+  open scoped Classical in
+  guesses.any fun (zHat, vHat, wHat, ρHat) =>
     decide (¬ IsDHTriple F d u vHat wHat ∧ ρHat ≠ ρ ∧
       zHat = projHash2 F d σ₁ τ₁ σ₂ τ₂ ρHat vHat wHat)
 

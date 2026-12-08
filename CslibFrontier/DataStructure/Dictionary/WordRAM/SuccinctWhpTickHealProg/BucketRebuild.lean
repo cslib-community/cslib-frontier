@@ -14,6 +14,7 @@ import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctStepSpec
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Internal
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Per-Bucket SWAR B+-Tree Slice Reconstruction for `csrToFastGenProg`
@@ -51,6 +52,9 @@ open Cslib.DataStructure.Dictionary.SuccinctBucket
 open Cslib.DataStructure.Dictionary.SuccinctWhp
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
+
+attribute [local wram_arith] offBktMeta offLocState offPermAct offValWhp offBackPtr offBtMeta
+  offPoolOwner offPoolFreeStack offBackAux
 
 /-! ## Slot Quotient Reader (`readHealSlotQuotProg`) -/
 
@@ -111,7 +115,7 @@ private theorem realizes_readHealSlotQuot :
     have hMcf_le : numBucketsWhp n_max * capFrontWhp n_max ≤ n_max :=
       (Nat.mul_le_mul_left _ (Nat.sub_le _ _)).trans (Nat.mul_div_le _ _)
     have hMcf_ps : numBucketsWhp n_max * capFrontWhp n_max + poolSizeWhp n_max ≤ n_max := by
-      unfold poolSizeWhp; omega
+      wram_omega
     have hqk : quotBitsWhp U n_max ≤ w :=
       (Nat.sub_le _ _).trans (keyBits_le_w henv.2.2.2.2.2.1)
     dsimp only [mkHealRt, hlBase, hlW, hlM, hlCF, hlCB, hlPoolSize, hlGBits, hlOffBp] at *
@@ -163,8 +167,7 @@ private theorem readHealSlotQuotProg_spec {c U V w n_max base b loc : ℕ} {s : 
       have hbp_step : StepSpec w (base + largeSpaceWhp c U V w n_max) s _ s bpVal :=
         StepSpec.readPackedGen hw hidx_bp hbp_b
       by_cases hbp : bpVal < poolSizeWhp n_max
-      · have hp_lt : numBucketsWhp n_max * capFrontWhp n_max + bpVal < n_max := by
-          unfold poolSizeWhp at hbp; omega
+      · have hp_lt : numBucketsWhp n_max * capFrontWhp n_max + bpVal < n_max := by wram_omega
         have hcomb := hbp_step.bind (g := fun v =>
             if v < poolSizeWhp n_max then
               readPackedGenProg
@@ -212,8 +215,7 @@ private theorem readHealSlotQuotProg_eq {c U V w n_max base b loc : ℕ}
   · have hge : capFrontWhp n_max ≤ loc := Nat.le_of_not_lt hcf
     have hbp_lt := hbp_ps hge
     have hp_lt : numBucketsWhp n_max * capFrontWhp n_max + backPtr b (loc - capFrontWhp n_max) <
-        n_max := by
-      unfold poolSizeWhp at hbp_lt; omega
+        n_max := by wram_omega
     simp only [hcf, hk_cb, ↓reduceIte]
     rw [clientResult_bind, clientState_readPackedProg,
       clientResult_readPackedProg, hbp_mem _ hk_cb]
@@ -351,11 +353,8 @@ private theorem buildBktSliceStep_transition {c U V w n_max base b salt l : ℕ}
   have hw := henv.2.1
   have hth := henv.2.2.2.1
   have htot3 := @totalLocalCoordsWhp_le_three_mul n_max
-  have hq_bm : offQuotWhp c w n_max ≤ offBktMeta c U V w n_max := by
-    unfold offBktMeta offLocState offPermAct offValWhp; omega
-  have hbase_lt : base < base + largeSpaceWhp c U V w n_max := by
-    have : 32 ≤ largeSpaceWhp c U V w n_max := by dsimp only [largeSpaceWhp]; omega
-    omega
+  have hq_bm : offQuotWhp c w n_max ≤ offBktMeta c U V w n_max := by wram_omega
+  have hbase_lt : base < base + largeSpaceWhp c U V w n_max := by wram_omega
   obtain ⟨hrq_st, _, hrq_vp⟩ := readHealSlotQuotProg_spec (b := b) (loc := l) henv hb (s := s)
   let qv := (Memory.spec 0).clientResult s
     (readHealSlotQuotProg
@@ -472,22 +471,19 @@ private theorem buildBktSliceLoop_spec {c U V w n_max base b salt cnt : ℕ}
   have hw := henv.2.1
   have hth := henv.2.2.2.1
   have htot3 := @totalLocalCoordsWhp_le_three_mul n_max
-  have hbase_lt : base < base + largeSpaceWhp c U V w n_max := by
-    have : 32 ≤ largeSpaceWhp c U V w n_max := by dsimp only [largeSpaceWhp]; omega
-    omega
+  have hbase_lt : base < base + largeSpaceWhp c U V w n_max := by wram_omega
   have hq_bm : offQuotWhp c w n_max + packedWords n_max (quotBitsWhp U n_max) w ≤
       offBktMeta c U V w n_max := by
     have h1 : offValWhp c U w n_max =
       offQuotWhp c w n_max + packedWords n_max (quotBitsWhp U n_max) w := rfl
-    unfold offBktMeta offLocState offPermAct; omega
+    wram_omega
   have hbp_bt : offFbStart c U V w n_max ≤ offBackPtr c U V w n_max ∧
       offBackPtr c U V w n_max +
         packedWords (numBucketsWhp n_max * capBackWhp n_max) (globalPtrBits n_max) w ≤
       offBtMeta c U V w n_max := by
     have h1 : offBackAux c U V w n_max = offBackPtr c U V w n_max +
         packedWords (numBucketsWhp n_max * capBackWhp n_max) (globalPtrBits n_max) w := rfl
-    refine ⟨by unfold offBackPtr; omega, ?_⟩
-    unfold offBtMeta offPoolOwner offPoolFreeStack; omega
+    exact ⟨by wram_omega, by wram_omega⟩
   have hdiv3 : (3 * b) / 3 = b := by omega
   have hmod3 : (3 * b) % 3 = 0 := by omega
   unfold buildBktSliceLoopProg
@@ -794,7 +790,7 @@ theorem buildAllBucketsOuterLoop_spec {c U V w n_max base : ℕ}
       packedWords (M + 1) (globalPtrBits n_max) w ≤ offBtMeta c U V w n_max := by
     have h6 : offBackPtr c U V w n_max =
       offFbStart c U V w n_max + packedWords (M + 1) (globalPtrBits n_max) w := rfl
-    unfold offBtMeta offPoolOwner offPoolFreeStack offBackAux; omega
+    wram_omega
   unfold buildAllBucketsOuterLoopProg
   obtain ⟨-, hvp, hj_eq, hrep', hsalt', hout', hfr'⟩ := validProg_iterate_of_inv (w := w)
     (F := base + largeSpaceWhp c U V w n_max) (body := buildAllBucketsOuterStepProg)

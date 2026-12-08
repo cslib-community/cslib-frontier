@@ -16,10 +16,10 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogDivLogLog
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
 import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
+import CslibFrontier.Tactic.LinarithCast
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Complex.LogBounds
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -153,22 +153,20 @@ private theorem andreev_block_size_bounds {b : ℕ} (hb : 1 ≤ b)
     exact Nat.div_pos h1 (by omega)
   have hm_ge : (2 ^ b : ℝ) / (2 * (b : ℝ)) ≤ (m : ℝ) := by
     have hdiv : 2 ^ b < b * (m + 1) := Nat.lt_mul_div_succ (2 ^ b) (by omega)
-    have hdiv_r : (2 ^ b : ℝ) < (b : ℝ) * ((m : ℝ) + 1) := by exact_mod_cast hdiv
     have hb_pos : (0 : ℝ) < (b : ℝ) := by positivity
     have h1_le : (1 : ℝ) ≤ (2 ^ b : ℝ) / (2 * (b : ℝ)) := by
       rw [le_div_iff₀ (by positivity), one_mul]
       exact_mod_cast (by nlinarith : 2 * b ≤ 2 ^ b)
     have hdiv_m : (2 ^ b : ℝ) / (b : ℝ) - 1 < (m : ℝ) := by
       rw [div_sub_one hb_pos.ne', div_lt_iff₀ hb_pos]
-      nlinarith
+      cast_nlinarith
     have hhalf : (2 ^ b : ℝ) / (b : ℝ) - (2 ^ b : ℝ) / (2 * (b : ℝ)) =
         (2 ^ b : ℝ) / (2 * (b : ℝ)) := by ring
     linarith [h1_le, hhalf, hdiv_m]
   have hm_le : (m : ℝ) ≤ (2 ^ b : ℝ) / (b : ℝ) := by
     have hmul : b * m ≤ 2 ^ b := Nat.mul_div_le (2 ^ b) b
-    have hmul_r : (b : ℝ) * (m : ℝ) ≤ (2 ^ b : ℝ) := by exact_mod_cast hmul
     rw [le_div_iff₀ (by positivity)]
-    linarith
+    cast_linarith
   exact ⟨hm_pos_nat, hm_ge, hm_le⟩
 
 private theorem andreev_shrinkage_sandwich {b m : ℕ} {p : ℝ}
@@ -186,9 +184,8 @@ private theorem andreev_shrinkage_sandwich {b m : ℕ} {p : ℝ}
   obtain ⟨f, hf_comp, hf_sz⟩ := exists_computes_leafSize_eq g
   have hexp_ub := expected_formulaSize_restrict_le hp0 hp1 f
   rw [show f.eval interpretation = g from funext fun x => hf_comp x] at hexp_ub
-  have hLf_le : (f.leafSize : ℝ) ≤ (formulaSize (andreev b m) : ℝ) := by
-    rw [hf_sz]
-    exact_mod_cast formulaSize_comp_fill_le (andreev b m) (andreevFixTable b m h)
+  have hLf_le : (f.leafSize : ℝ) ≤ (formulaSize (andreev b m) : ℝ) :=
+    hf_sz ▸ Nat.cast_le.mpr (formulaSize_comp_fill_le (andreev b m) (andreevFixTable b m h))
   have h1p_ge5 : (5 : ℝ) ≤ 1 / p := by rw [le_div_iff₀ hp0]; linarith
   have hlogp_0 : 0 ≤ Real.logb 2 (1 / p) := Real.logb_nonneg one_lt_two (by linarith)
   have hM_bound :
@@ -249,7 +246,7 @@ private theorem andreev_restriction_log_bounds {b m : ℕ} (hb64 : 64 ≤ b) {N 
       exact mul_le_of_le_one_right hlog_pos.le hlog2_le
     have h2b_le : (2 * (b : ℝ)) ≤ (Real.logb 2 N) ^ 2 := by
       have hb_le_N : (b : ℝ) ≤ Real.logb 2 N := hlogN_ge
-      nlinarith [show (64 : ℝ) ≤ (b : ℝ) by exact_mod_cast hb64]
+      cast_nlinarith
     have hlogb_sq : Real.logb 2 (2 * (b : ℝ)) ≤ 2 * Real.logb 2 (Real.logb 2 N) := by
       calc
         Real.logb 2 (2 * (b : ℝ)) ≤ Real.logb 2 ((Real.logb 2 N) ^ 2) :=
@@ -378,7 +375,7 @@ theorem andreev_almost_cubic_formulaSize_lower_bound :
     (hlogp_le_b.trans hlogN_ge) hp_bound
   have hquarter : (formulaSize h : ℝ) / 4 ≤
       12001 * p ^ 2 * L * Real.logb 2 (1 / p) * Real.sqrt (Real.logb 2 (1 / p)) := by
-    linarith only [hmain_ineq, show (4 : ℝ) ≤ (formulaSize h : ℝ) by exact_mod_cast hfour]
+    cast_linarith [hmain_ineq]
   have hbase : N / (24 * z) ≤ (formulaSize h : ℝ) / 4 := by
     rw [div_le_iff₀ (by positivity)]
     nlinarith only [hLower]

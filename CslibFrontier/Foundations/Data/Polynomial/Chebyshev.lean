@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.RingTheory.Polynomial.Chebyshev
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -43,12 +43,11 @@ theorem one_add_sq_mul_le_eval_T (n : ℕ) {μ : ℝ} (hμ : 0 ≤ μ) :
   | zero => simp [a]
   | succ k ih =>
     obtain ⟨h₁, h₂⟩ := ih
-    have h₃ : 1 + ((k + 1 : ℕ) : ℝ) ^ 2 * μ ≤ a (k + 1) := by push_cast; nlinarith
+    have h₃ : 1 + ((k + 1 : ℕ) : ℝ) ^ 2 * μ ≤ a (k + 1) := by cast_nlinarith
     refine ⟨h₃, ?_⟩
     have ha1 : 1 ≤ a (k + 1) := (le_add_of_nonneg_right (by positivity)).trans h₃
     have ha : μ ≤ μ * a (k + 1) := by nlinarith
     rw [hrec]
-    push_cast at h₃ ⊢
-    nlinarith
+    cast_nlinarith
 
 end Polynomial.Chebyshev

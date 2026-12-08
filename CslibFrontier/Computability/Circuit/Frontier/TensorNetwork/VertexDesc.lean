@@ -98,7 +98,7 @@ abbrev enc (encT : T ↪ List Bool) : VertexDesc T ↪ List Bool := encSum encT 
 /-- The number of target modes of a descriptor: those of its packet, and none for a root. -/
 @[expose] def modes : VertexDesc T → ℕ
   | .inl _ => 0
-  | .inr d => (targetModes d.1).length
+  | .inr d => (targetModes d.ctx).length
 
 /-- The number of row ports of a descriptor at the bits on its ports: those of its packet, and
 none for a root. -/
@@ -110,7 +110,7 @@ none for a root. -/
 long; no condition for a root. -/
 @[expose] def ReducedLE (Rv : ℕ) : VertexDesc T → Prop
   | .inl _ => True
-  | .inr d => ∀ y, SumOps.galois.Reduced (d.1.p, d.1.fl) y → (encList encNat y).length ≤ Rv
+  | .inr d => ∀ y, SumOps.galois.Reduced (d.ctx.p, d.ctx.fl) y → (encList encNat y).length ≤ Rv
 
 /-! ### Values -/
 
@@ -140,27 +140,27 @@ in which `2` is nilpotent, the entry of the descriptor at the bits on its ports 
 at any ring map `κ : ℤ_(2) → S`, the image of the interpolation value, the dense exponents, and
 the row and column ports read from the bits. -/
 theorem map_val_entry_inr {S : Type*} [CommRing S] (ev : T → List Bool → List ℕ)
-    (d : PacketDesc) (bs : List Bool) (ψ : Ring d.1.p d.1.fl →+* S) {n : ℕ}
+    (d : PacketDesc) (bs : List Bool) (ψ : Ring d.ctx.p d.ctx.fl →+* S) {n : ℕ}
     (hn : (2 : S) ^ n = 0) (κ : ℤ₍₂₎ →+* S)
-    (hL : d.1.L = 2 ^ d.1.a) (hia : d.1.i < d.1.a) (htiles : d.1.tiles = 2 ^ (d.1.i + 1))
-    (ht : d.1.t ∈ cauchyGrid (2 ^ d.1.a)) (hti : (2 : ℤ) ^ d.1.i ∣ d.1.t)
-    (hti' : ¬ (2 : ℤ) ^ (d.1.i + 1) ∣ d.1.t) (hports : ∀ x ∈ d.ports, x.2 < 2 ^ d.1.a) :
-    ψ (val d.1.p d.1.fl (entry ev (.inr d) bs)) =
-      let (ports, exponents) := d.2
-      packetEntry (p := d.1.nb) κ (ψ (val d.1.p d.1.fl d.1.ζ)) d.1.a d.1.i d.1.t
-        d.1.e₁ d.1.e₂ d.1.differ (fun Z => exponents.getD (finProdFinEquiv Z) 0)
-        (sidePorts ports bs true) (sidePorts ports bs false) := by
-  have hside (side : Bool) : ∀ r ∈ sidePorts d.2.1 bs side, r.1 < 2 ^ d.1.a := fun r hr => by
+    (hL : d.ctx.L = 2 ^ d.ctx.a) (hia : d.ctx.i < d.ctx.a)
+    (htiles : d.ctx.tiles = 2 ^ (d.ctx.i + 1)) (ht : d.ctx.t ∈ cauchyGrid (2 ^ d.ctx.a))
+    (hti : (2 : ℤ) ^ d.ctx.i ∣ d.ctx.t) (hti' : ¬ (2 : ℤ) ^ (d.ctx.i + 1) ∣ d.ctx.t)
+    (hports : ∀ x ∈ d.ports, x.2 < 2 ^ d.ctx.a) :
+    ψ (val d.ctx.p d.ctx.fl (entry ev (.inr d) bs)) =
+      packetEntry (p := d.ctx.nb) κ (ψ (val d.ctx.p d.ctx.fl d.ctx.ζ)) d.ctx.a d.ctx.i d.ctx.t
+        d.ctx.e₁ d.ctx.e₂ d.ctx.differ (fun Z => d.exponents.getD (finProdFinEquiv Z) 0)
+        (sidePorts d.ports bs true) (sidePorts d.ports bs false) := by
+  have hside (side : Bool) : ∀ r ∈ sidePorts d.ports bs side, r.1 < 2 ^ d.ctx.a := fun r hr => by
     obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hr
     exact hports _ (List.getD_eq_getElem _ _ (List.mem_range.mp (List.mem_filter.mp hj).1) ▸
       List.getElem_mem _)
-  exact map_val_packetEntryNative { d.1 with cols := sidePorts d.2.1 bs false } ψ hn κ hL hia
-    htiles ht hti hti' (hside true) (hside false) d.2.2
+  exact map_val_packetEntryNative { d.ctx with cols := sidePorts d.ports bs false } ψ hn κ hL hia
+    htiles ht hti hti' (hside true) (hside false) d.exponents
 
 /-- A packet entry is a reduced coefficient list at the packet's precision. -/
 theorem reduced_entry_inr (ev : T → List Bool → List ℕ) (d : PacketDesc) (bs : List Bool) :
-    SumOps.galois.Reduced (d.1.p, d.1.fl) (entry ev (.inr d) bs) :=
-  SumOps.galois.reduced_mul (d.1.p, d.1.fl) _ _
+    SumOps.galois.Reduced (d.ctx.p, d.ctx.fl) (entry ev (.inr d) bs) :=
+  SumOps.galois.reduced_mul (d.ctx.p, d.ctx.fl) _ _
 
 /-! ### The native evaluator -/
 
@@ -304,9 +304,9 @@ theorem entryCertificate_le
       (hps _).trans (hn ▸ mul_pow_le_mul_pow hnZ (by omega))
     have hlen : (encProd encPacketDesc encBits (d, bs)).length ≤ n := by enc_len [hn]
     obtain ⟨hvt, hvs⟩ := hK₀ (d, bs) Rv hRv
-    have hZ' : (encProd encPacketDesc encBits (d, bs)).length + (targetModes d.1).length + Rv + 2
+    have hZ' : (encProd encPacketDesc encBits (d, bs)).length + (targetModes d.ctx).length + Rv + 2
         ≤ Z := by rw [hZ]; simp only [modes]; omega
-    have hpowK : ((encProd encPacketDesc encBits (d, bs)).length + (targetModes d.1).length + Rv +
+    have hpowK : ((encProd encPacketDesc encBits (d, bs)).length + (targetModes d.ctx).length + Rv +
         2) ^ K₀ ≤ Z ^ D :=
       (Nat.pow_le_pow_left hZ' _).trans (Nat.pow_le_pow_right (by omega) (by omega))
     have hvt' : vertexCertificate.time (d, bs) ≤ K₀ * P * Z ^ D := by

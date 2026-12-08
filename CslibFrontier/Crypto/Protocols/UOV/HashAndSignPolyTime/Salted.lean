@@ -22,12 +22,10 @@ import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Run
@@ -987,32 +985,6 @@ theorem wordSaltedScheme_eufCma_of_wordPreimageSimulatable (sys : WordTrapdoorPr
       Game.advantage (ProbComp.eval (wordPsGameReal sys psW n))
         (ProbComp.eval (wordPsGameSim sys psW n)) :=
     hPS.negligible psW hpsW_ppt
-  have hbudgetPoly : ComputableInPolyTime budget encUnary encUnary := by
-    unfold budget savedCoinBudget
-    fun_prop
-  have hdyadPoly : ComputableInPolyTime (fun n => dyadicSize (budget n)) encUnary encUnary :=
-    ComputableInPolyTime.unary_dyadicSize.comp hbudgetPoly
-  have hslackPoly :
-      ComputableInPolyTime
-        (fun n => budget n * (dyadicSize (budget n) - 1) + budget n * budget n)
-        encUnary encUnary := by
-    fun_prop
-  have htermInv :
-      Negligible fun n =>
-        ((dyadicSize (budget n) : ℕ) : ℝ≥0) *
-          Game.succProbability (ProbComp.eval (wordTargetGame sys invW n)) := by
-    negligible using fun n =>
-      mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (le_refl _)) bot_le
-  have htermSalt :
-      Negligible fun n =>
-        ((budget n * (dyadicSize (budget n) - 1) + (budget n).choose 2 : ℕ) : ℝ≥0) *
-          (2 : ℝ≥0)⁻¹ ^ saltLen n := by
-    have hchoose : ∀ m : ℕ, m.choose 2 ≤ m * m := fun m => by
-      rw [Nat.choose_two_right]
-      exact (Nat.div_le_self _ _).trans (Nat.mul_le_mul_left m (Nat.sub_le m 1))
-    negligible using fun n =>
-      mul_le_mul_of_nonneg_right
-        (Nat.cast_le.mpr (Nat.add_le_add_left (hchoose (budget n)) _)) bot_le
   have hboundAll :
       ∀ n,
         Game.succProbability (ROMSignature.wordEufCmaGame (encBitString (sys.targetLen n))

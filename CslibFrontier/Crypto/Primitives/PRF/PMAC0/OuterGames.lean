@@ -11,13 +11,15 @@ public import CslibFrontier.Crypto.Computational.PseudorandomFunction.HashThenPR
 public import CslibFrontier.Crypto.Primitives.PRF.PMAC0.DigestReduction
 public import CslibFrontier.Crypto.Primitives.PRF.PMAC0.OuterReduction
 public import CslibFrontier.Crypto.Primitives.PRF.PMAC0.TaggedDomain
+import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Primitives.PRF.PMAC0.InnerSwitch
 
 /-!
 # The PMAC0 outer challenger games
 
 The outer reduction implements the switch after the inner PMAC0 table has been
-made uniform ([BonehShoup2023], v0.6, §7.3, printed pp. 264 and 266).
+made uniform ([BonehShoup2023], v0.6, §7.3, printed pp. 263–264, and §7.3.3,
+printed p. 265).
 A real outer challenger reproduces the lazy inner-table experiment. An ideal
 outer challenger gives two independent tables, one on tagged blocks and one on
 digests.
@@ -28,6 +30,8 @@ digests.
   reproduces the lazy ideal inner experiment.
 * `Cslib.Crypto.PRF.eval_prfIdealGame_pmac0OuterReduction`: the ideal outer experiment
   samples independent uniform inner and outer tables.
+* `Cslib.Crypto.PRF.advantage_prfIdealGame_pmac0OuterReduction_le`: the adaptive collision
+  bound when switching to a uniform function on valid messages.
 -/
 
 public section
@@ -35,6 +39,7 @@ public section
 namespace Cslib.Crypto.PRF
 
 open Cslib.Probability
+open scoped ENNReal NNReal
 
 /-- The real outer challenger reproduces the lazy ideal inner experiment. In both games
 the outer key is sampled independently, the inner table is shared across valid messages,
@@ -118,5 +123,41 @@ theorem eval_prfIdealGame_pmac0OuterReduction (p ℓ width digestWidth outWidth 
   simp only [ProbComp.eval_bind, ProbComp.eval_uniform,
     run_pmac0DigestReduction_randomFunctionOracle, reply, take_randomFunctionOracle_ofFn,
     PMF.bind_const]
+
+/-- Replacing the ideal outer experiment by a uniform function on the valid messages
+costs at most one digest-collision probability per unordered pair of queries. The bound
+counts raw queries, and the ideal run caches only distinct valid messages. -/
+theorem advantage_prfIdealGame_pmac0OuterReduction_le (p ℓ width digestWidth outWidth : ℕ → ℕ)
+    (A : OracleDistinguisher) (n Q : ℕ) (hQ : (A n []).IsQueryBounded Q) :
+    (Game.advantage
+      (ProbComp.eval (prfIdealGame digestWidth outWidth
+        (pmac0OuterReduction p ℓ width digestWidth outWidth A) n))
+      ((ProbComp.eval (hashThenPRFWordIdealRun outWidth
+        (fun k => pmac0MessageWordValid (p k) (ℓ k) (width k)) A (n, []))).map Prod.fst) :
+        ℝ≥0∞) ≤ (Q.choose 2 : ℕ) / (Fintype.card (BitString (digestWidth n)) : ℝ≥0∞) := by
+  let valid := fun k => pmac0MessageWordValid (p k) (ℓ k) (width k)
+  let hash := fun (_ d : ℕ) => pmac0DigestFromTable (digestWidth := digestWidth d) (ℓ d) (width d)
+  let ε : ℝ≥0 := (Fintype.card (BitString (digestWidth n)) : ℝ≥0)⁻¹
+  have εne : (Fintype.card (BitString (digestWidth n)) : ℝ≥0) ≠ 0 :=
+    Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+  rw [eval_prfIdealGame_pmac0OuterReduction]
+  refine (advantage_hashThenRandomFunctionWord_le_multiQuery valid hash A n).trans ?_
+  rw [← Game.coe_succProbability_ennreal]
+  have hbound := UHF.succProbability_multiQueryGame_le_of_isUniversalHash
+    (fun k => pure k) (fun k _ => valid k) hash
+    (fun x => hashThenPRFWordIdealQueries outWidth valid A (x.1, [])) n (Q := Q) (ε := ε)
+  have h := hbound (fun d hd m m' hne hm hm' => by
+    have heq : d = n := by simpa using hd
+    subst d
+    have hvalid {word : List Bool} (hw : valid n word = true) :
+        boundedBlockWordValid (fun _ => width n) (fun _ => ℓ n) 0 word = true := by
+      simp only [valid, pmac0MessageWordValid, Bool.and_eq_true] at hw
+      exact hw.1
+    simpa only [ε, ENNReal.coe_inv εne, ENNReal.coe_natCast] using
+      isUniversalHash_pmac0DigestFromTable (ℓ n) (width n) (digestWidth n)
+        ⟨m, hvalid hm⟩ ⟨m', hvalid hm'⟩ (fun h => hne (congrArg Subtype.val h)))
+    (fun _ _ _ hs => length_le_of_mem_support_hashThenPRFWordIdealQueries hQ hs)
+  simpa only [ε, ENNReal.coe_mul, ENNReal.coe_natCast, ENNReal.coe_inv εne, div_eq_mul_inv]
+    using ENNReal.coe_le_coe.mpr h
 
 end Cslib.Crypto.PRF

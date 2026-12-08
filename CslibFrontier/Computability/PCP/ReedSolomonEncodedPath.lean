@@ -14,6 +14,7 @@ public import CslibFrontier.Languages.Probabilistic.QueryCount
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.PCP.ReedSolomonRandomCheck
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Languages.Probabilistic.Iteration.Add
@@ -376,13 +377,7 @@ private theorem polyBounded_pathEncodingBound {γ : Type} {input : γ ↪ List B
     PolyBounded (fun x => (input x).length)
       (fun x => pathEncodingBound (parent x).length
         (pathWordBound (width x) (table x) (parent x))) := by
-  have hword := (hparent.polyBounded_length.add hwidth.polyBounded).add
-    ((length_list (encList encBits)).comp htable).polyBounded
-  have hbasis := ((length_list encBits).comp hparent).polyBounded.mul
-    (((PolyBounded.const 2).mul hword).add (.const 1))
-  have hframe := (((PolyBounded.const 2).mul hbasis).add (.const 4)).add hword
-  exact (((PolyBounded.const 2).mul ((computableInPolyTime_pathRounds hparent).polyBounded.mul
-    (((PolyBounded.const 2).mul hframe).add (.const 1)))).add (.const 1)).add hbasis
+  growth_poly
 
 open ComputableInPolyTime in
 private theorem sampleReedSolomonEncodedPath_spec {γ : Type} {input : γ ↪ List Bool}
@@ -455,18 +450,17 @@ theorem computableInPolyTime_replayReedSolomonEncodedPath {γ : Type} {input : �
       rw [List.length_drop, List.length_tail]
       exact (Nat.sub_le _ _).trans ((Nat.sub_le _ _).trans hstate.2)
     · exact ⟨pathInvariant_wait hstate.1 (Nat.le_of_not_gt ‹_›), hstate.2⟩
-  have hpathSize := polyBounded_pathEncodingBound hwidth htable hparent
-  exact (iterateWith_spec (step := fun p => replayAdvance p.1 p.2)
+  refine (iterateWith_spec (step := fun p => replayAdvance p.1 p.2)
     (hwidth.prod htable) (computableInPolyTime_pathRounds hparent)
     ((ReedSolomonEncodedPath.enc_mk_polyTime (const []) hparent).prod htape)
     computableInPolyTime_replayAdvance invariant
-    (fun x => ⟨pathInvariant_initial (width x) (table x) (parent x), le_rfl⟩) hpreserve
-    ((((PolyBounded.const 2).mul hpathSize).add (.const 1)).add htape.polyBounded_length)
+    (fun x => ⟨pathInvariant_initial (width x) (table x) (parent x), le_rfl⟩) hpreserve ?_
     (fun _ _ state hi hstate => by
       rw [length_encProd]
       exact Nat.add_le_add
         (Nat.add_le_add_right (Nat.mul_le_mul_left 2 (length_le_of_pathInvariant hi hstate.1)) 1)
         hstate.2)).1
+  growth_poly [polyBounded_pathEncodingBound hwidth htable hparent]
 
 /-- Sampling the whole encoded path is strict PPT in the unary width, multiplication table,
 and framed root basis. -/

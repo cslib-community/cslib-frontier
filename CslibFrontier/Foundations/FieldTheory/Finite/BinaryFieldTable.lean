@@ -136,21 +136,6 @@ theorem equivBits_fieldOfBits (hw : w ≠ 0) (a : List Bool) (j : Fin w) :
     BinaryField.equivBits hw (fieldOfBits (BinaryField.basis hw) a) j = a.getD j false := by
   rw [BinaryField.equivBits_apply, repr_fieldOfBits, RingEquiv.apply_symm_apply]
 
-/-- In a basis of powers of `α`, the coordinate word `[true]` represents one. -/
-private theorem fieldOfBits_one_of_powers {F : Type*} [Field F] [Algebra (ZMod 2) F] {n : ℕ}
-    (hn : 0 < n) (α : F) (b : Module.Basis (Fin n) (ZMod 2) F)
-    (hb : ∀ i, b i = α ^ i.val) : fieldOfBits b [true] = 1 := by
-  rw [fieldOfBits, ofBits, Fintype.sum_eq_single ⟨0, hn⟩]
-  · simp [hb, bitEquiv_symm_true]
-  · intro u hu
-    have : (u : ℕ) ≠ 0 := fun h => hu (Fin.ext h)
-    obtain ⟨k, hk⟩ := Nat.exists_eq_succ_of_ne_zero this
-    simp [hk, bitEquiv_symm_false]
-
-/-- The coordinates `[true]` are those of `1`. -/
-theorem fieldOfBits_one (hw : w ≠ 0) : fieldOfBits (BinaryField.basis hw) [true] = 1 :=
-  fieldOfBits_one_of_powers (Nat.pos_of_ne_zero hw) _ _ (BinaryField.basis_apply hw)
-
 /-- Evaluating a degree-width coefficient word in the generator gives its power-basis decoding. -/
 theorem fieldOfBits_eq_aeval_of_powers {A : Type*} [CommSemiring A] [Algebra (ZMod 2) A]
     {n : ℕ} (α : A) (b : Module.Basis (Fin n) (ZMod 2) A)
@@ -190,6 +175,13 @@ theorem fieldOfBits_modulusBasis (l word : List Bool) :
   simp only [listRow, Nat.zero_mul, List.drop_zero, List.take_append, List.take_replicate,
     polyOfBits_append, polyOfBits_replicate_false, mul_zero, add_zero]
 
+/-- The constant coordinate word represents one in the binary quotient. The empty modulus
+tail gives the zero ring, where the empty prefix also represents one. -/
+theorem fieldOfBits_modulusBasis_one (l : List Bool) :
+    fieldOfBits (modulusBasis l) [true] = 1 := by
+  rw [fieldOfBits_modulusBasis]
+  exact mk_polyOfBits_take_one l
+
 /-- A word within the modulus width decodes to its full polynomial residue. -/
 theorem fieldOfBits_modulusBasis_of_length_le (l word : List Bool)
     (h : word.length ≤ l.length) :
@@ -210,6 +202,14 @@ theorem map_fieldOfBits_of_canonical_modulus {l : List Bool} (hl : l.length ≠ 
     (polyOfBits (listRow l.length 0 word))
   simpa only [e, AdjoinRoot.algEquivOfEq_root, AlgHom.comp_apply, AlgEquiv.coe_toAlgHom]
     using he.symm
+
+/-- The coordinates `[true]` are those of `1`. -/
+theorem fieldOfBits_one (hw : w ≠ 0) : fieldOfBits (BinaryField.basis hw) [true] = 1 := by
+  obtain ⟨tail, hbits, rfl⟩ := exists_modulusBits_eq hw
+  have hmod : polyOfBits (tail ++ [true]) = leastIrreducible tail.length :=
+    hbits ▸ polyOfBits_modulusBits hw
+  simpa only [fieldOfBits_modulusBasis_one, map_one] using
+    (map_fieldOfBits_of_canonical_modulus hw hmod [true]).symm
 
 /-- The executable table multiplies in the supplied modulus's basis when the modulus is
 irreducible. -/
@@ -292,10 +292,8 @@ private theorem exactOrder_root_iff {l : List Bool}
       orderOf (AdjoinRoot.root (polyOfBits (l ++ [true]))) = d := by
   let p := polyOfBits (l ++ [true])
   let : Fact (Irreducible p) := ⟨hirr⟩
-  have hdeg : p.natDegree = l.length := natDegree_polyOfBits_append_true l
-  have hl : 0 < l.length := hdeg ▸ hirr.natDegree_pos
-  rw [exactOrder_iff (isMulTable_modulusBasis l)
-    (fieldOfBits_one_of_powers hl _ _ (modulusBasis_apply l)) hd, fieldOfBits_modulusBasis,
+  rw [exactOrder_iff (isMulTable_modulusBasis l) (fieldOfBits_modulusBasis_one l) hd,
+    fieldOfBits_modulusBasis,
     List.take_of_length_le (length_modBits l _).le, mk_polyOfBits_modBits]
   rw [show polyOfBits [false, true] = X from (polyOfBits_bits 2).trans polyOfCode_two,
     AdjoinRoot.mk_X]

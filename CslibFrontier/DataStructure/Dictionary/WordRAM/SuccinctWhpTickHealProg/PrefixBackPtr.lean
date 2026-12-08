@@ -13,6 +13,7 @@ import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctStepSpec
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Internal
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Backyard Prefix, Pointer Table, and Target-Permutation Specs for `csrToFastGenProg`
@@ -51,6 +52,8 @@ open Cslib.DataStructure.Dictionary.SuccinctBucket
 open Cslib.DataStructure.Dictionary.SuccinctWhp
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
+
+attribute [local wram_arith] offBackPtr offFbStart offBktMeta
 
 /-! ## Phase A: `bpPrefixLoopProg` (`buildBackPrefix` into even slots `offBktMeta[2 * x]`) -/
 
@@ -721,10 +724,8 @@ theorem csrPermute_eval_spec {c U V w n_max base : ℕ} {csr : CsrState}
   have hw := henv.2.1
   have hMcf_le : M * cf ≤ n_max :=
     (Nat.mul_le_mul_left _ (Nat.sub_le _ _)).trans (Nat.mul_div_le _ _)
-  have hls_fb : offLocState c U V w n_max ≤ offFbStart c U V w n_max := by
-    unfold offFbStart offBktMeta; omega
-  have hls_bp : offLocState c U V w n_max ≤ offBackPtr c U V w n_max := by
-    unfold offBackPtr offFbStart offBktMeta; omega
+  have hls_fb : offLocState c U V w n_max ≤ offFbStart c U V w n_max := by wram_omega
+  have hls_bp : offLocState c U V w n_max ≤ offBackPtr c U V w n_max := by wram_omega
   have hfb_s' : ∀ z ≤ M,
       readPacked (base + offFbStart c U V w n_max) (globalPtrBits n_max) w s'.mem z =
         csr.fbStart z := fun z hz =>
@@ -792,8 +793,7 @@ theorem csrPermute_eval_spec {c U V w n_max base : ℕ} {csr : CsrState}
         exact ⟨rfl, fun _ => (mul_add_lt_mul_bound hb_x' hcf).trans_le hMcf_le⟩
       · have hcf_rd : ¬(x - fbRd b_rd < capFrontWhp n_max) := by rw [hfb_bx]; exact hcf
         set k_x := loc_x - cf
-        have hk_rem : k_x < (csr.fbStart (b_x + 1) - csr.fbStart b_x) - cf := by
-          dsimp only [k_x, loc_x] at hcf ⊢; omega
+        have hk_rem : k_x < (csr.fbStart (b_x + 1) - csr.fbStart b_x) - cf := by wram_omega
         have hk_cb : k_x < capBackWhp n_max := hk_rem.trans (hback_cb b_x hb_x')
         have hk_cb_rd : x - fbRd b_rd - capFrontWhp n_max < capBackWhp n_max := by
           rw [hfb_bx]; exact hk_cb
@@ -806,8 +806,7 @@ theorem csrPermute_eval_spec {c U V w n_max base : ℕ} {csr : CsrState}
             hbp_adj b_x hb_x'
           have hleM : bp (b_x + 1) ≤ bp M := hbp_mono (b_x + 1) M hb_x' le_rfl
           have hbp_ps' : bp M ≤ poolSizeWhp n_max := hbp_ps
-          dsimp only [k_x, loc_x] at hk_rem ⊢
-          omega
+          wram_omega
         have hbp_rd : readPacked (base + offBackPtr c U V w n_max) (globalPtrBits n_max) w s'.mem
             (b_rd * capBackWhp n_max + (x - fbRd b_rd - capFrontWhp n_max)) = backPtr b_x k_x := by
           rw [hfb_bx, hb_congr]; exact hbp_s' b_x hb_x' k_x hk_cb
@@ -815,8 +814,7 @@ theorem csrPermute_eval_spec {c U V w n_max base : ℕ} {csr : CsrState}
             s'.mem (b_rd * capBackWhp n_max + (x - fbRd b_rd - capFrontWhp n_max)) <
             poolSizeWhp n_max := by
           rw [hbp_rd]; exact hbp_lt_ps
-        have hd_lt : M * cf + backPtr b_x k_x < n_max := by
-          unfold poolSizeWhp at hbp_lt_ps; dsimp only [M, cf]; omega
+        have hd_lt : M * cf + backPtr b_x k_x < n_max := by wram_omega
         have hd_eq : dest x = M * cf + backPtr b_x k_x := by
           dsimp only [dest]; exact ite_eq_right hcf
         rw [ite_eq_right hcf_rd, ite_eq_left hk_cb_rd, ite_eq_left hbp_lt_rd, hbp_rd, hd_eq]

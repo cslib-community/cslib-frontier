@@ -10,12 +10,12 @@ module
 public import CslibFrontier.Crypto.Computational.ElGamal.Decodable
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Crypto.Game.FourHop
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.SuppCases
 
@@ -291,11 +291,10 @@ private theorem advantage_elGamalGroupCPAGameOn_true_ddhRandomGame_le
     Game.withSetup_pure, eval_ddhRandomExperiment, ddhWordToElGamalAdversary, ProbComp.eval_bind,
     ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind,
     PMF.pure_bind, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.msgs, ↓reduceIte]
-  refine Game.advantage_bind_le_nnreal _ _ _ fun α => ?_
+  peel_binds α
   simp only [F.smul_encode, hvalid, ↓reduceIte, F.add_encode,
     dropDelimited_encProd_encBits, undelimit_encProd_encBits]
-  rw [PMF.bind_comm]
-  refine Game.advantage_bind_le_nnreal _ _ _ fun β => ?_
+  peel_binds β
   have hmask := F.uniform_smul_generator_add (d n) ((α * β) • F.generator (d n)) fun z =>
     ProbComp.eval (W n (d n, F.encode (d n) (α • F.generator (d n)),
       F.encode (d n) (β • F.generator (d n)), F.encode (d n) z))
@@ -331,15 +330,11 @@ theorem advantage_ddhGame_le_gameOn
           (F.ddhWordToElGamalAdversary d W) true n)) +
       5 / 2 ^ n := by
   let adv := F.ddhWordToElGamalAdversary d W
-  have hhop (b : Bool) := (Game.advantage_comm _ _).trans_le
-    (F.advantage_gameOn_elGamalMsgCPAGameOn_le valid (fun _ m => m) d adv b n)
-  have hcpa := Game.advantage_four_hop_le (hhop false) (hhop true)
   rw [F.ddhRealGame_eq_elGamalGroupCPAGameOn_false valid d W n hvalid]
-  exact ((Game.advantage_triangle _
-    (F.elGamalGroupCPAGameOn valid (fun m => PMF.pure (d m)) adv true n) _).trans
-    (add_le_add le_rfl
-      (F.advantage_elGamalGroupCPAGameOn_true_ddhRandomGame_le valid d W n hvalid))).trans
-    ((add_le_add hcpa le_rfl).trans_eq (by ring))
+  game_trans using
+    [F.advantage_gameOn_elGamalMsgCPAGameOn_le valid (fun _ m => m) d adv false n, le_rfl,
+      F.advantage_gameOn_elGamalMsgCPAGameOn_le valid (fun _ m => m) d adv true n,
+      F.advantage_elGamalGroupCPAGameOn_true_ddhRandomGame_le valid d W n hvalid]
 
 /-- **Native `INDCPAOn` security of group-element multiplicative ElGamal implies DDH**
 ([BonehShoup2023], Exercise 11.5(b), p. 459): for a polynomial-time group description family

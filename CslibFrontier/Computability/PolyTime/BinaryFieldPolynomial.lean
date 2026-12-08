@@ -14,6 +14,7 @@ public import Mathlib.Algebra.MvPolynomial.Eval
 public import Mathlib.Algebra.Polynomial.CoeffList
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
+import CslibFrontier.Foundations.Data.List.Blocks
 import Mathlib.Data.List.GetD
 
 /-!
@@ -34,6 +35,8 @@ See #12028 for the underlying affine verifier.
   time in the explicit table, term list and variable words.
 * `Cslib.BinaryField.polynomialOfTerms_ofCoefficients`: converting constant-first coefficients
   to terms represents the corresponding polynomial in one chosen variable.
+* `Cslib.BinaryField.polynomialOfTerms_mulTerms`: multiplying two lists of terms represents the
+  product in the same basis.
 -/
 
 public section
@@ -121,6 +124,13 @@ theorem polynomialOfTerms_eq_sum {F : Type*} [Field F] [Algebra (ZMod 2) F] {n :
           (term.factors.map MvPolynomial.X).prod).sum := by
   simp only [polynomialOfTerms]
 
+/-- Concatenating term lists represents the sum of their polynomials. -/
+theorem polynomialOfTerms_flatMap {F : Type*} [Field F] [Algebra (ZMod 2) F] {n : ℕ}
+    (B : Basis (Fin n) (ZMod 2) F) {α : Type*} (rows : List α) (terms : α → List PolynomialTerm) :
+    polynomialOfTerms B (rows.flatMap terms) =
+      (rows.map fun row => polynomialOfTerms B (terms row)).sum := by
+  simp only [polynomialOfTerms_eq_sum, List.sum_map_flatMap]
+
 /-- Turn constant-first coefficients into terms in one variable. The term for degree `i`
 contains `i` copies of the binary variable index. -/
 def PolynomialTerm.ofCoefficients (index : ℕ) (coefficients : List (List Bool)) :
@@ -168,6 +178,63 @@ theorem computableInPolyTime_ofCoefficients {I : Type} {enc : I ↪ List Bool}
       (replicate ((snd encBits encUnary).comp hentry) (fst encNat entry))
   unfold PolynomialTerm.ofCoefficients
   exact mapWith hstep hindex ((zipIdx encBits).comp hcoefficients)
+
+/-- Multiply two term lists in the supplied multiplication table. One term is emitted per
+pair, with multiplied coefficients and concatenated factor lists. -/
+def mulTerms (table : List (List (List Bool))) (left right : List PolynomialTerm) :
+    List PolynomialTerm :=
+  left.flatMap fun a => right.map fun b =>
+    ⟨fieldMul table a.coefficient b.coefficient, a.factors ++ b.factors⟩
+
+/-- In the basis represented by the table, the output represents the product of the inputs. -/
+theorem polynomialOfTerms_mulTerms {F : Type*} [Field F] [Algebra (ZMod 2) F] {n : ℕ}
+    {B : Basis (Fin n) (ZMod 2) F} {table : List (List (List Bool))}
+    (htable : IsMulTable B table) (left right : List PolynomialTerm) :
+    polynomialOfTerms B (mulTerms table left right) =
+      polynomialOfTerms B left * polynomialOfTerms B right := by
+  rw [mulTerms, polynomialOfTerms_flatMap]
+  simp only [polynomialOfTerms_eq_sum, List.map_map, Function.comp_def]
+  rw [← List.sum_map_mul_right]
+  apply congrArg List.sum
+  apply List.map_congr_left
+  intro a _
+  rw [← List.sum_map_mul_left]
+  apply congrArg List.sum
+  apply List.map_congr_left
+  intro b _
+  simp only [fieldOfBits_fieldMul htable, List.map_append, List.prod_append, map_mul]
+  ac_rfl
+
+/-- Pairwise multiplication is polynomial-time in the explicit table and both framed lists. -/
+@[fun_prop]
+theorem computableInPolyTime_mulTerms {I : Type} {enc : I ↪ List Bool}
+    {table : I → List (List (List Bool))} {left right : I → List PolynomialTerm}
+    (htable : ComputableInPolyTime table enc encTable)
+    (hleft : ComputableInPolyTime left enc (encList PolynomialTerm.enc))
+    (hright : ComputableInPolyTime right enc (encList PolynomialTerm.enc)) :
+    ComputableInPolyTime (fun a => mulTerms (table a) (left a) (right a))
+      enc (encList PolynomialTerm.enc) := by
+  let e := PolynomialTerm.enc
+  let context := encProd encTable e
+  have hfirst := (fst context e).snd'
+  have hsecond := snd context e
+  have hpair : ComputableInPolyTime
+      (fun p : (List (List (List Bool)) × PolynomialTerm) × PolynomialTerm =>
+        (⟨fieldMul p.1.1 p.1.2.coefficient p.2.coefficient, p.1.2.factors ++ p.2.factors⟩ :
+          PolynomialTerm)) (encProd context e) e :=
+    PolynomialTerm.enc_mk_polyTime
+      (computableInPolyTime_fieldMul' (fst context e).fst'
+        (PolynomialTerm.enc_coefficient_polyTime hfirst)
+        (PolynomialTerm.enc_coefficient_polyTime hsecond))
+      (listAppend' (PolynomialTerm.enc_factors_polyTime hfirst)
+        (PolynomialTerm.enc_factors_polyTime hsecond))
+  let params := encProd encTable (encList e)
+  have hfixed := fst params e
+  have hrow := mapWith hpair (hfixed.fst'.prod (snd params e)) hfixed.snd'
+  exact flatMapWith
+    (f := fun p => p.1.2.map fun b =>
+      (⟨fieldMul p.1.1 p.2.coefficient b.coefficient, p.2.factors ++ b.factors⟩ : PolynomialTerm))
+    (par := fun a => (table a, right a)) (list := left) hrow (htable.prod hright) hleft
 
 /-- Under the multiplication-table specification, the evaluator computes the represented
 multivariate polynomial on the decoded inputs. An out-of-range variable has value zero. -/

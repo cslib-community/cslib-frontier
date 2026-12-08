@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Prefix
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 
 /-!
 # A 2-approximation for metric `TSP`
@@ -307,8 +308,7 @@ private theorem computableInPolyTime_flatKruskalEdges :
       (par := fun _ => false) (step := fun _ s e => scanStep s e) (const false)
       computableInPolyTime_flatSortEdges hinit hstep
       (growth := fun D => 2 * (encList encFlatEdge (flatSortEdges D)).length + 1)
-      (((PolyBounded.const 2).mul computableInPolyTime_flatSortEdges.polyBounded_length).add
-        (PolyBounded.const 1))
+      (by growth_poly [computableInPolyTime_flatSortEdges])
       fun D s e he => ?_
     unfold scanStep
     split_ifs
@@ -474,8 +474,7 @@ theorem computableInPolyTime_approxTour :
       (length_list (encList encNat))
       (const [0])
       computableInPolyTime_flatGrowOnce
-      (((PolyBounded.const 2).mul computableInPolyTime_flatKruskalEdges.polyBounded_length).add
-        (PolyBounded.const 1))
+      (by growth_poly [computableInPolyTime_flatKruskalEdges])
       fun D t => length_encList_unary_flatGrowOnce_le (flatKruskalEdges D) t
   have hflat : ComputableInPolyTime flatApproxTour (encList (encList encNat)) (encList encNat) :=
     ite (listIsEmpty' (encList encNat)) (const []) (hgrow.reencodeList unary_to_binary)

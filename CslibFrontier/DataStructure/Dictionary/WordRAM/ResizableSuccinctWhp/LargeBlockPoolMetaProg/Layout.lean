@@ -17,6 +17,7 @@ public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Computability.WordRAM.Realization.GlueVector
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.Fits
+import CslibFrontier.Tactic.StrideOmega
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -391,10 +392,7 @@ theorem BktMetaOtherFrame.of_modifies_disj {wM : ℕ} {L : BlockPoolLayout}
     (hdisj : Disjoint S L.bktMetaReg) (hm : Memory.Modifies S s t) :
     L.BktMetaOtherFrame s.mem t.mem := by
   intro b hb st _ hst_lt
-  have hidx : L.bktStride * b + st < L.bktStride * L.M := by
-    have : L.bktStride * b + L.bktStride ≤ L.bktStride * L.M :=
-      (Nat.mul_succ L.bktStride b).symm ▸ Nat.mul_le_mul_left L.bktStride hb
-    omega
+  have hidx : L.bktStride * b + st < L.bktStride * L.M := by stride_omega
   refine readPacked_congr hval.w_pos (fun a ha => ?_) hidx
   exact hm.2 a (hfr a (L.reg_sub_fp.2.1 ha)) (Set.disjoint_right.mp hdisj ha)
 
@@ -437,9 +435,7 @@ theorem bktMeta_idx_lt {wM : ℕ} {L : BlockPoolLayout} (hval : L.Valid wM)
     {b j : ℕ} (hb : b < L.M) (hj : j < 5) :
     L.bktStride * b + j < L.bktStride * L.M := by
   have := hval.hbktStride
-  have hmul : L.bktStride * b + L.bktStride ≤ L.bktStride * L.M :=
-    (Nat.mul_succ L.bktStride b).symm ▸ Nat.mul_le_mul_left L.bktStride hb
-  omega
+  stride_omega
 
 /-- Index `L.bktStride * b + j` fits in `wM` bits under `L.Valid wM`. -/
 theorem bktMeta_idx_fit {wM : ℕ} {L : BlockPoolLayout} (hval : L.Valid wM)
@@ -459,10 +455,7 @@ theorem bktMeta_idx_inj {w b b' j j' : ℕ} {L : BlockPoolLayout} (hval : L.Vali
 /-- Index `b * L.maxSlabs + vp` lies within `slabOfReg`. -/
 theorem slabOf_idx_lt {L : BlockPoolLayout} {b vp : ℕ}
     (hb : b < L.M) (hvp : vp < L.maxSlabs) :
-    b * L.maxSlabs + vp < L.M * L.maxSlabs := by
-  have hmul : b * L.maxSlabs + L.maxSlabs ≤ L.M * L.maxSlabs :=
-    (Nat.succ_mul b L.maxSlabs).symm ▸ Nat.mul_le_mul_right L.maxSlabs hb
-  omega
+    b * L.maxSlabs + vp < L.M * L.maxSlabs := by stride_omega
 
 /-- Distinct `(b, vp)` coordinates with `vp₁, vp₂ < L.maxSlabs` map to distinct `slabOfReg`
 indices. -/

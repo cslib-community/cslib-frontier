@@ -10,13 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.BCS.ROM.State
 import CslibFrontier.Crypto.Protocols.BCS.ROM.StickyBad
--- `import all` only to apply private `exists_doomed_and_iopVerify_of_mem_support_bcsVerifyROM`
--- when connecting an accepting `bcsSoundnessProg` run to `BCSGoodState` failure.
-import all CslibFrontier.Crypto.Protocols.BCS.ROM.VerifyBounds
+import CslibFrontier.Crypto.Protocols.BCS.ROM.VerifyBounds
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -138,10 +134,10 @@ private theorem not_bcsGoodState_of_mem_support_bcsSoundnessProg
     ¬ BCSGoodState r d langᶜ doomed decSym defaultSym st' := by
   supp_cases hmem [bcsSoundnessProg, run_interpret_bind, run_interpret_pure,
     eq_comm (a := true), Bool.and_eq_true, decide_eq_true_eq] with
-    ⟨⟨⟨x, prf⟩, st₁⟩, hP, ⟨_, st₃⟩, hV, ⟨hx_not_lang, rfl⟩, rfl⟩
+    ⟨⟨⟨x, prf⟩, st₁⟩, -, ⟨_, st₃⟩, hV, ⟨hx_not_lang, rfl⟩, rfl⟩
   intro hgood
   obtain ⟨chals, -, hdoomed, hiop_acc⟩ :=
-    exists_doomed_and_iopVerify_of_mem_support_bcsVerifyROM iop hdec defaultSym σ hP hV hgood
+    exists_doomed_and_iopVerify_of_mem_support_bcsVerifyROM iop hdec defaultSym σ hV hgood
       hx_not_lang
   exact Bool.false_ne_true ((hrbr.reject_of_doomed x _ chals hdoomed).symm.trans hiop_acc)
 

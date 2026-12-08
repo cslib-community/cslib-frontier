@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.HashThenPRF
-public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Precomposition
+public import CslibFrontier.Crypto.Computational.PseudorandomFunction.BlockDomain
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade
 import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Crypto.Negligible.Dyadic
@@ -118,8 +118,8 @@ theorem PseudorandomFunctionOver.nmac_indistinguishable
     (valid := PRF.boundedBlockWordValid width ℓ) (outLen := id) .id' hValid hA).preprocess
     ((ComputableInPolyTime.fst encUnary encUnary).prod (ComputableInPolyTime.const []))
   have hCascade := hF.isMultiQueryUHF_cascade hWidth hℓ (valid := PRF.boundedBlockWordValid width ℓ)
-    hValid (fun _ _ h => (PRF.boundedBlockWordValid_spec h).1)
-    (fun _ _ h => (PRF.boundedBlockWordValid_spec h).2)
+    hValid (fun _ _ h => (PRF.boundedBlockWordValid_spec.mp h).1)
+    (fun _ _ h => (PRF.boundedBlockWordValid_spec.mp h).2)
     (negligible_inv_two_pow_comp_of_le hFits)
   refine negligible_of_le (hOuter.add (hCascade.negligible_succProbability _ hCollect)) fun n => ?_
   have hDigestWidth (key msg : List Bool) (hk : key.length = n) :=
@@ -173,8 +173,8 @@ theorem PRF.advantage_nmac_le_of_freshBlockRoom
       ((ComputableInPolyTime.fst encUnary encUnary).prod (ComputableInPolyTime.const []))
   have hBound := UHF.succProbability_multiQueryGame_cascade_le_pointwise
     (valid := valid) guess n (ℓ n) Q hWidth hValid hLen hEval hGuess
-    (fun _ h => (PRF.boundedBlockWordValid_spec h).1)
-    (fun _ h => (PRF.boundedBlockWordValid_spec h).2) hAlphabet
+    (fun _ h => (PRF.boundedBlockWordValid_spec.mp h).1)
+    (fun _ h => (PRF.boundedBlockWordValid_spec.mp h).2) hAlphabet
     (fun _ => PRF.length_le_of_mem_support_hashThenPRFWordIdealQueries hQ)
   obtain ⟨inner, hppt, hQuery, hCollision⟩ := hBound
   refine ⟨inner, hppt, hQuery, ?_⟩

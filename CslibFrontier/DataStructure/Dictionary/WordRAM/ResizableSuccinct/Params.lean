@@ -12,8 +12,9 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArray
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlotInv
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctParamSimps
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.RuntimeReducedKWise
-import Mathlib.Tactic.Ring
 public import CslibFrontier.Tactic.WramOmega.Init
+import CslibFrontier.Tactic.StrideOmega
+import Mathlib.Tactic.Ring
 
 /-!
 # Compacted Epoch Parameters and Dense Pair-Stream Packing
@@ -160,13 +161,10 @@ words (`wOffV + 1 < packedWords`). -/
 theorem wOffV_add_one_lt_packedWords {n q_bits v_bits w d : ℕ} (hw : 0 < w) (hd : d < n) :
     wOffV q_bits v_bits w d + 1 < packedWords n (q_bits + v_bits) w := by
   have hid := wOffV_mul_add_bOffV (q_bits := q_bits) (v_bits := v_bits) (w := w) (d := d)
-  have hle : d * (q_bits + v_bits) + q_bits ≤ n * (q_bits + v_bits) + w - 1 := by
-    have := Nat.add_one_mul d (q_bits + v_bits) ▸ Nat.mul_le_mul_right _ hd
-    omega
+  have hb := bOffV_lt (q_bits := q_bits) (v_bits := v_bits) (d := d) hw
   unfold packedWords
-  have hdiv := Nat.div_le_div_right (c := w) hle
-  rw [← hid, Nat.mul_comm _ w, Nat.mul_add_div hw,
-    Nat.div_eq_of_lt (bOffV_lt hw), add_zero] at hdiv
+  have : wOffV q_bits v_bits w d ≤ (n * (q_bits + v_bits) + w - 1) / w := by
+    stride_omega [Nat.mul_comm (wOffV q_bits v_bits w d) w]
   omega
 
 /-- Word footprint of `n` densely packed `(quotient, value)` entries in epoch `N`
@@ -231,12 +229,9 @@ private theorem pair_bitRange_disjoint {q v d₁ d₂ o₁ k₁ o₂ k₂ : ℕ}
     (hdisj : d₁ = d₂ → o₁ + k₁ ≤ o₂ ∨ o₂ + k₂ ≤ o₁) :
     d₁ * (q + v) + o₁ + k₁ ≤ d₂ * (q + v) + o₂ ∨
     d₂ * (q + v) + o₂ + k₂ ≤ d₁ * (q + v) + o₁ := by
-  rcases lt_trichotomy d₁ d₂ with hlt | rfl | hgt
-  · have := Nat.add_one_mul d₁ (q + v) ▸ Nat.mul_le_mul_right (q + v) hlt
-    exact Or.inl (by omega)
+  rcases eq_or_ne d₁ d₂ with rfl | hne
   · exact (hdisj rfl).imp (by omega) (by omega)
-  · have := Nat.add_one_mul d₂ (q + v) ▸ Nat.mul_le_mul_right (q + v) hgt
-    exact Or.inr (by omega)
+  · stride_omega
 
 /-- Reading the quotient field at `d` after writing `q < 2 ^ q_bits` returns `q`. -/
 theorem pairQuotAt_writePairQuot_self {itemBase q_bits v_bits w d q : ℕ} (mem : ℕ → ℕ)
@@ -552,18 +547,14 @@ theorem quotientBits_le_add_six_of_le_four_mul {n N : ℕ} (U : ℕ)
   have hlog : Nat.log 2 n ≤ Nat.log 2 N := Nat.log_mono_right hnN
   have hll : Dynamic.logLogFactor N ≤ Dynamic.logLogFactor n + 2 :=
     (Dynamic.logLogFactor_mono hN4).trans (Dynamic.logLogFactor_four_mul_le_add_two n)
-  unfold quotientBits bucketBits
-  omega
+  stride_omega
 
 theorem succinctWords_mul_w_le_bits (C C₀ U V w n : ℕ) :
     w * Dynamic.succinctWords C C₀ U V w n ≤
       Dynamic.optBits U V n + C * n * Dynamic.logLogFactor n + (C₀ + 1) * w := by
   unfold Dynamic.succinctWords
-  set B := Dynamic.optBits U V n + C * n * Dynamic.logLogFactor n
-  calc w * ((B + w - 1) / w + C₀)
-      = w * ((B + w - 1) / w) + C₀ * w := by ring
-    _ ≤ (B + w - 1) + C₀ * w := Nat.add_le_add_right (Nat.mul_div_le _ _) _
-    _ ≤ B + (C₀ + 1) * w := by rw [Nat.succ_mul]; omega
+  rw [Nat.mul_add]
+  stride_omega [Nat.mul_comm w C₀]
 
 /-! ## Section 3: Pure Metadata Extractors and Runtime `CompParams` -/
 

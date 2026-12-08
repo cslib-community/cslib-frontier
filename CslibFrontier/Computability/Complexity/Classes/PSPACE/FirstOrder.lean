@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpac
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Logics.FirstOrder.Encoding.PolyTime
 import CslibFrontier.Tactic.PolyTime
 
@@ -274,11 +275,9 @@ private theorem mapRangeToBits_polySpace {γ : Type} {enc : γ ↪ List Bool}
       (fun p : γ × ℕ × List Bool => p.2.2 ++ [f p.1 (min (n p.1) p.2.1)])
       (encProd enc (encProd encNat encBits)) encBits :=
     (of_polyTime happ).comp ((of_polyTime hacc).prod (hf.comp (of_polyTime harg)))
-  have hbound : PolyBounded (fun y => (enc y).length) n := by
-    simpa only [encUnary_apply, List.length_replicate] using hn.polyBounded_length
   have hfold := natFold (step := fun y i acc => acc ++ [f y (min (n y) i)])
     (init := fun _ => []) (count := n) (bound := n)
-    hcount (of_polyTime (by polytime)) hstep hbound
+    hcount (of_polyTime (by polytime)) hstep (by growth_poly)
     (fun y m hm => by
       rw [fold_map_eq (f y) m hm]
       simpa only [encBits_apply, List.length_map, List.length_range] using hm)
@@ -357,15 +356,11 @@ private theorem computableInPolySpace_pfp_op {γ : Type} {α : Type w} {enc : γ
   have hinit : ComputableInPolySpace (fun y => (y, ([] : List Bool)))
       enc (encProd enc encBits) :=
     id'.prod (of_polyTime (by polytime))
-  have hcntPB : PolyBounded (fun y => (enc y).length) (fun y => (a y).1 ^ k) := by
-    simpa only [encUnary_apply, List.length_replicate] using hcountU.polyBounded_length
-  have hB : PolyBounded (fun y => (enc y).length)
-      (fun y => 2 * (enc y).length + (a y).1 ^ k + 2) :=
-    (((PolyBounded.const 2).mul PolyBounded.self).add hcntPB).add (.const 2)
   have hiterPair : ComputableInPolySpace
       (fun y => (fun p : γ × List Bool => (p.1, stepFn p.1 p.2))^[2 ^ ((a y).1 ^ k)] (y, []))
       enc (encProd enc encBits) :=
-    iterate hsteps hinit hpairStep hB fun y m _ => by
+    iterate hsteps hinit hpairStep
+      (B := fun y => 2 * (enc y).length + (a y).1 ^ k + 2) (by growth_poly) fun y m _ => by
       rw [iterate_pair_snd]
       simp only [length_encProd, encBits_apply]
       cases m with

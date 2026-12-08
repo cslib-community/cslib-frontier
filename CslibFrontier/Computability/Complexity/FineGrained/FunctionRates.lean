@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFacts
 import CslibFrontier.Foundations.Data.Nat.Power
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Parameterized time bounds for functions
@@ -75,8 +76,7 @@ theorem ComputableInTimeO.mono (h : ComputableInTimeO f encIn encOut T) (c : ℕ
     ComputableInTimeO f encIn encOut T' := by
   obtain ⟨c₀, t, s, ht, hf⟩ := h
   refine ⟨c₀ * c + c₀, t, s, fun a => (ht a).trans ?_, hf⟩
-  push_cast
-  nlinarith [mul_le_mul_of_nonneg_left (hT a) c₀.cast_nonneg, mul_nonneg c₀.cast_nonneg (hT' a)]
+  cast_nlinarith [hT a, hT' a]
 
 /-- `f` is computable within time `2 ^ (δ * μ a)` times a polynomial in the encoded input length:
 within time `O(2 ^ (δ * μ a) * (L + 1) ^ e)` for some `e`. -/
@@ -134,11 +134,8 @@ variable {α β γ : Type} {encIn : α ↪ List Bool} {encMid : β ↪ List Bool
 length, `ComputableInTimeO` agrees with membership in `FTIME`. -/
 theorem mem_FTIME_iff_computableInTimeO {t : ℕ → ℕ} :
     f ∈ FTIME encIn encMid t ↔ ComputableInTimeO f encIn encMid fun a => t (encIn a).length := by
-  refine ⟨fun ⟨c₁, c₂, s, hf⟩ => ⟨c₁ + c₂, _, _, fun a => by
-      push_cast
-      nlinarith [(Nat.cast_nonneg (t (encIn a).length) : (0 : ℝ) ≤ _),
-        (Nat.cast_nonneg c₁ : (0 : ℝ) ≤ _), (Nat.cast_nonneg c₂ : (0 : ℝ) ≤ _)],
-    hf⟩, fun ⟨c, t', s, ht', hf⟩ => ?_⟩
+  refine ⟨fun ⟨c₁, c₂, s, hf⟩ => ⟨c₁ + c₂, _, _, fun a => by cast_nlinarith, hf⟩,
+    fun ⟨c, t', s, ht', hf⟩ => ?_⟩
   have ht (a) : t' a ≤ c * t (encIn a).length + c := by
     exact_mod_cast (show (t' a : ℝ) ≤ c * t (encIn a).length + c from ht' a)
   obtain ⟨k, hf'⟩ := hf.exists_space_linear
@@ -162,7 +159,7 @@ theorem ComputableInTimeO.of_computableInO {t S : α → ℕ}
     (hf : ComputableInO f encIn encMid t S) (hT : ∀ a, (t a : ℝ) ≤ T a) :
     ComputableInTimeO f encIn encMid T := by
   obtain ⟨c, hf', -⟩ := hf
-  exact ⟨c, _, _, fun a => by push_cast; nlinarith [hT a, (Nat.cast_nonneg c : (0 : ℝ) ≤ c)], hf'⟩
+  exact ⟨c, _, _, fun a => by cast_nlinarith [hT a], hf'⟩
 
 /-- A `ComputableInO` certificate within `c * (2 ^ (δ * μ a) * (L + 1) ^ e)` gives
 `ComputableInExpTime`. -/
@@ -201,10 +198,10 @@ theorem ComputableInTimeO.ite_polyTime_of_le {x y : α → ℝ} {e : ℕ} {p : �
   have hcX := mul_nonneg c.cast_nonneg (zero_le_one.trans hX)
   change ((((encIn a).length + 1) ^ dp +
     if p a then t a else ((encIn a).length + 1) ^ dg : ℕ) : ℝ) ≤ _
-  split_ifs with hpa <;> push_cast
-  · linarith [le_two_mul_mul_of_le_mul_add (ht a)
+  split_ifs with hpa
+  · cast_linarith [le_two_mul_mul_of_le_mul_add (ht a)
       (two_rpow_mul_pow_le_two_rpow_mul_pow (hxy a hpa) (by omega : e ≤ dp + dg + e)) hX]
-  · linarith
+  · cast_linarith
 
 /-- Guarding an exponential-time function by a polynomial-time test and fallback preserves rate
 `δ ≥ 0`. -/
@@ -242,8 +239,7 @@ theorem DecidableInTimeO.of_computableInTimeO_polyBounded {x : α → ℝ} {e : 
     (hx a) (by omega : q * d ≤ e + q * d)) ((p + 1) ^ d).cast_nonneg
   have hC : (0 : ℝ) ≤ (2 * c + 1 + (p + 1) ^ d : ℕ) := Nat.cast_nonneg _
   change ((t a + ((encMid (f a)).length + 1) ^ d : ℕ) : ℝ) ≤ _
-  push_cast at hout hq hC ⊢
-  linarith
+  cast_linarith
 
 /-- **Exact-rate decision from function computation.** If `f` is computable in time
 `2 ^ (δ * μ a) · poly(|a|)` (`δ ≥ 0`) and its encoded output length is polynomially bounded in

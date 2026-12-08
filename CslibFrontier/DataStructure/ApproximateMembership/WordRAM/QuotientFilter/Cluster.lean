@@ -14,6 +14,7 @@ import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.ValidProg
+import CslibFrontier.Tactic.WramOmega
 import Mathlib.Data.Nat.Bitwise
 
 /-!
@@ -190,8 +191,7 @@ theorem quotBits_lt_w_of_fits_space {base w w₀ n k : ℕ}
   have hpow_w : 2 ^ w = 2 * 2 ^ (w - 1) := by
     conv_lhs => rw [← Nat.sub_add_cancel (by omega : 1 ≤ w), pow_succ']
   have hlt : base + space w w₀ n k < 2 ^ w := hfit
-  dsimp only [space, b] at hpow_le hlt
-  omega
+  wram_omega
 
 private theorem mkClusterInput_slotAddr_lt {base w w₀ n k bound : ℕ}
     (hsp : base + space w w₀ n k ≤ bound)
@@ -2008,9 +2008,8 @@ private theorem slotFrame_writeFull_mk (base w w₀ n k : ℕ)
     SlotFrame base w w₀ n k s
       ((Memory.spec 0).clientState s
         (writeFullProg (mkClusterInput base w w₀ n k q r opTag, (idx, val)))) :=
-  slotFrame_writeBit_mk (fullBase base w w₀ n) s idx val le_rfl (by
-    have := remBase_add_packedWords_eq base w w₀ n k
-    dsimp only [remBase, runBase, occBase] at this; omega)
+  slotFrame_writeBit_mk (fullBase base w w₀ n) s idx val le_rfl
+    (by wram_omega [remBase_add_packedWords_eq base w w₀ n k])
 
 private theorem slotFrame_writeOcc_mk (base w w₀ n k : ℕ)
     (q : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
@@ -2018,9 +2017,8 @@ private theorem slotFrame_writeOcc_mk (base w w₀ n k : ℕ)
     SlotFrame base w w₀ n k s
       ((Memory.spec 0).clientState s
         (writeOccProg (mkClusterInput base w w₀ n k q r opTag, (idx, val)))) :=
-  slotFrame_writeBit_mk (occBase base w w₀ n) s idx val (by dsimp only [occBase]; omega) (by
-    have := remBase_add_packedWords_eq base w w₀ n k
-    dsimp only [remBase, runBase, occBase] at this ⊢; omega)
+  slotFrame_writeBit_mk (occBase base w w₀ n) s idx val (by wram_omega)
+    (by wram_omega [remBase_add_packedWords_eq base w w₀ n k])
 
 private theorem slotFrame_writeRunStart_mk (base w w₀ n k : ℕ)
     (q : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
@@ -2028,10 +2026,8 @@ private theorem slotFrame_writeRunStart_mk (base w w₀ n k : ℕ)
     SlotFrame base w w₀ n k s
       ((Memory.spec 0).clientState s
         (writeRunStartProg (mkClusterInput base w w₀ n k q r opTag, (idx, val)))) :=
-  slotFrame_writeBit_mk (runBase base w w₀ n) s idx val
-    (by dsimp only [runBase, occBase]; omega) (by
-      have := remBase_add_packedWords_eq base w w₀ n k
-      dsimp only [remBase, runBase, occBase] at this ⊢; omega)
+  slotFrame_writeBit_mk (runBase base w w₀ n) s idx val (by wram_omega)
+    (by wram_omega [remBase_add_packedWords_eq base w w₀ n k])
 
 private theorem slotFrame_writeRem_mk (base w w₀ n k : ℕ)
     (q : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
@@ -2040,8 +2036,7 @@ private theorem slotFrame_writeRem_mk (base w w₀ n k : ℕ)
       ((Memory.spec 0).clientState s
         (writeRemProg (mkClusterInput base w w₀ n k q r opTag, (idx, val)))) :=
   slotFrame_of_writePackedMem (remBase base w w₀ n) (remBits w₀ k) (maskedSlot (quotBits w₀ n) idx)
-    val rfl (mem_clientState_writeRem_mk base w w₀ n k q r opTag s idx val)
-    (by dsimp only [remBase, runBase, occBase]; omega)
+    val rfl (mem_clientState_writeRem_mk base w w₀ n k q r opTag s idx val) (by wram_omega)
     (remBase_add_packedWords_eq base w w₀ n k).le
 
 /-- A bounded counting loop whose state-preserving step reads the flag `full cnt`, advancing

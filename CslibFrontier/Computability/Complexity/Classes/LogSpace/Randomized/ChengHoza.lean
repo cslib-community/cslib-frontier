@@ -35,7 +35,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Nat.Dist
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -917,12 +916,10 @@ private theorem chWalkID_eq_runBetween (M : MultiTapePTM k Bool State) (G : Hitt
 private theorem abs_nat_sub_eq_dist (a b : ℕ) : |(a : ℝ) - (b : ℝ)| = (Nat.dist a b : ℝ) := by
   unfold Nat.dist
   by_cases h : a ≤ b
-  · have hR : (a : ℝ) ≤ b := Nat.cast_le.mpr h
-    rw [Nat.sub_eq_zero_of_le h, Nat.zero_add, Nat.cast_sub h, abs_of_nonpos (by linarith)]
+  · rw [Nat.sub_eq_zero_of_le h, Nat.zero_add, Nat.cast_sub h, abs_of_nonpos (by cast_linarith)]
     ring
   · have hlt : b ≤ a := Nat.le_of_not_ge h
-    have hR : (b : ℝ) ≤ a := Nat.cast_le.mpr hlt
-    rw [Nat.sub_eq_zero_of_le hlt, Nat.add_zero, Nat.cast_sub hlt, abs_of_nonneg (by linarith)]
+    rw [Nat.sub_eq_zero_of_le hlt, Nat.add_zero, Nat.cast_sub hlt, abs_of_nonneg (by cast_linarith)]
 
 private theorem nat_dist_mul_le_iff_abs_sub_div_le {c k_mul N m a b : ℕ}
     (hc : 0 < c) (hN : 0 < N) (hm : 0 < m) (hk : 0 < k_mul) :
@@ -937,7 +934,7 @@ private theorem nat_dist_mul_le_iff_abs_sub_div_le {c k_mul N m a b : ℕ}
   rw [abs_div, abs_nat_sub_eq_dist, abs_of_pos hkm, div_le_div_iff₀ hkm hckN]
   have hmul : (Nat.dist a b : ℝ) * (((c * k_mul : ℕ) : ℝ) * N) ≤ 1 * ((k_mul : ℝ) * m) ↔
       ((c * N * Nat.dist a b : ℕ) : ℝ) * k_mul ≤ (m : ℝ) * k_mul := by
-    push_cast; constructor <;> intro h <;> linarith
+    constructor <;> intro h <;> cast_linarith
   rw [hmul, mul_le_mul_iff_left₀ hk']
   exact_mod_cast Iff.rfl
 
@@ -1672,9 +1669,7 @@ theorem BPL_eq_L_of_hsg (G : HittingSetGenerator) (hlog : G.HasLogSeedLength)
       exact_mod_cast
         (by linarith only [h] : (chM k d D K len : ℝ) < 2 * chAcceptCountEst M G d D K enc (z, a))
     · intro h
-      have hR : (chM k d D K len : ℝ) < 2 * chAcceptCountEst M G d D K enc (z, a) := by
-        exact_mod_cast h
-      linarith only [hR]
+      cast_linarith
   obtain ⟨hmem_acc, hnot_acc⟩ := hacc a
   have h2T_pos : (0 : ℝ) < 2 ^ (chT d len) := by positivity
   constructor

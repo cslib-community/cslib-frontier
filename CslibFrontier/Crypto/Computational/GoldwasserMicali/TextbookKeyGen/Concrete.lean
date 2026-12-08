@@ -11,11 +11,11 @@ public import CslibFrontier.Crypto.Computational.GoldwasserMicali.TextbookKeyGen
 public import CslibFrontier.Crypto.Computational.Encryption.StageControl
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Jacobi
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindFailure
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Concrete error bounds and parameter attacks for textbook Goldwasser–Micali
@@ -265,17 +265,11 @@ submits `([false], [true])` and checks `jacobiSym` on the first ciphertext frame
 
 /-- `wordJacobiAttackAdversary` is a certified uniform strict-PPT `Encryption.WordAdversary`. -/
 theorem isPPT_wordJacobiAttackAdversary : wordJacobiAttackAdversary.IsPPT where
-  choose := ((ComputableInPolyTime.const (encIn := encProd encUnary encBits)
-    ([false], [true])).prod
-    (ComputableInPolyTime.undelimit.comp' (ComputableInPolyTime.snd encUnary encBits))).isPPTOn
+  choose := by realize_ppt [wordJacobiAttackAdversary]
   guess := by
-    have hs := ComputableInPolyTime.snd encUnary (encProd encBits encBits)
-    have hfirst := (ComputableInPolyTime.headD (encA := encBits) (encL := encList encBits) []).comp
-      (computableInPolyTime_frames.comp hs.snd')
-    exact ((ComputableInPolyTime.binary_jacobiSym'
-      (ComputableInPolyTime.bitsToNat.comp' hfirst)
-      (ComputableInPolyTime.bitsToNat.comp' hs.fst')).decide_eq'
-      (ComputableInPolyTime.const (-1 : ℤ))).isPPTOn
+    have _ := ComputableInPolyTime.binary_jacobiSym'
+      (input := encProd encNat encNat) (.fst _ _) (.snd _ _)
+    realize_ppt [wordJacobiAttackAdversary]
 
 /-- Whenever `1 ≤ maxLen n` and `z ∈ jacobiNegSet d.p d.q`, `wordJacobiAttackAdversary` achieves
 exact multi-bit IND-CPA advantage `1` at parameter `n` under `Encryption.publicKeyGameOn` on the
@@ -345,33 +339,8 @@ private theorem computableInPolyTime_qrPrepChoose :
 
 private theorem isPPTOn_qrGlue :
     IsPPTOn (encProd encQRInput (encChoiceOut encBool)) (encProd encBool encBits) qrGlue := by
-  let E := encProd encQRInput (encChoiceOut encBool)
-  have hm : ComputableInPolyTime
-      (fun p : ((ℕ × ℕ × ℕ) × ChoiceOut Bool) × Bool =>
-        if p.2 then ChoiceOut.msg₁ p.1.2 else ChoiceOut.msg₀ p.1.2)
-      (encProd E encBool) encBool := by fun_prop
-  have hn : ComputableInPolyTime
-      (fun p : ((ℕ × ℕ × ℕ) × ChoiceOut Bool) × Bool => p.1.1.1)
-      (encProd E encBool) encUnary := by fun_prop
-  have hpk : ComputableInPolyTime
-      (fun p : ((ℕ × ℕ × ℕ) × ChoiceOut Bool) × Bool => encProd encNat encNat p.1.1.2)
-      (encProd E encBool) encBits := by
-    have hpair : ComputableInPolyTime
-        (fun p : ((ℕ × ℕ × ℕ) × ChoiceOut Bool) × Bool => p.1.1.2)
-        (encProd E encBool) (encProd encNat encNat) := by fun_prop
-    exact hpair.encoding_comp
-  have henc : IsPPTOn (encProd E encBool) encBits (fun p =>
-      encrypt p.1.1.1 (encProd encNat encNat p.1.1.2)
-        (if p.2 then ChoiceOut.msg₁ p.1.2 else ChoiceOut.msg₀ p.1.2)) :=
-    (isPPTOn_encrypt.preprocess (prepare := fun p : ((ℕ × ℕ × ℕ) × ChoiceOut Bool) × Bool =>
-      (p.1.1.1, encProd encNat encNat p.1.1.2,
-        if p.2 then ChoiceOut.msg₁ p.1.2 else ChoiceOut.msg₀ p.1.2))
-      (hn.prod (hpk.prod hm))).congr fun _ => by dsimp only
-  have hunif : IsPPTOn E encBool (fun _ => ProbComp.uniform Bool) :=
-    isPPTOn_iff_exists_polyBounded_computesInTimeOn.mpr
-      ⟨fun _ => 1, PolyBounded.of_forall_le 1 0 fun _ => by simp,
-        ComputesInTimeOn.uniform_bool E⟩
-  exact hunif.bind_with (henc.pair (by fun_prop))
+  have _ := isPPTOn_encrypt
+  realize_ppt [qrGlue]
 
 private theorem computableInPolyTime_qrPrepGuess :
     ComputableInPolyTime qrPrepGuess

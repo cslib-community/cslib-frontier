@@ -226,17 +226,11 @@ theorem exec {w : ℕ} (x : Data 32) (C : ℕ → ℕ)
       (Nat.ceilDiv_le_iff hcap).mpr (Nat.le_mul_of_pos_right _ hcap)
     have hstep : P (v cursor) + C (v cursor) ≤ p * N := by
       nlinarith only [hbefore, hnew, Nat.mul_le_mul_right N hlt]
-    have h2rN : v cursor * (2 * N) ≤ 2 * p * N := by
-      nlinarith only [Nat.mul_le_mul_right N hlt]
     have hreadY : m (x.regs counts + v cursor) = C (v cursor) := by
       rw [hframe _ (by omega), hread _ hlt]
-    have hfitH : Fits w (d + 3 * P (v cursor) + 3 * C (v cursor) + 3) :=
-      hfit.of_le (by dsimp only [N] at hstep ⊢; nlinarith only [hstep])
-    have hfitQ : Fits w (v cursor * (2 * N) + b + 2 * C (v cursor)) :=
-      hfit.of_le (by dsimp only [N] at h2rN hnew ⊢; nlinarith only [h2rN, hnew, hqueries])
     refine ⟨by omega, ?_⟩
     wram_exec [body, deliver, chunks, hreadY, hhp]
-    wram_call (Chunks.exec _ ..) canonical [hcap, hfitH, hfitQ] with u ⟨huc, -, hucells, huframe⟩
+    wram_call (Chunks.exec _ ..) canonical [hcap] with u ⟨huc, -, hucells, huframe⟩
     wram_simp [htot] at huc hucells huframe ⊢
     change u.regs Chunks.count = C (v cursor) ⌈/⌉ Q at huc
     wram_exec [advance, huc, hwr, hhp, hstep, hCcap]

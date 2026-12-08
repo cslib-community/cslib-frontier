@@ -19,8 +19,8 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.Guessing.UniformList
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Probability.PMF.Finiteness
 
 /-!
 # One-way functions from collision-resistant hash families
@@ -199,9 +199,7 @@ theorem succProbability_inversionGame_le {H : List Bool → List Bool → List B
     · rcases isCollision_or_eq_of_keyDigest_eq hlen n (beq_iff_eq.1 hwin) with hcol | rfl
       · simpa only [hcol] using le_add_right le_rfl
       · simpa only [beq_self_eq_true] using le_add_left le_rfl
-  unfold Game.succProbability
-  refine (ENNReal.toNNReal_mono (by finiteness) key).trans_eq ?_
-  rw [ENNReal.toNNReal_add (PMF.apply_ne_top _ _) ENNReal.coe_ne_top, ENNReal.toNNReal_coe]
+  ennreal_to_nnreal [Game.succProbability] using key
 
 end CollisionResistantToOneWay
 

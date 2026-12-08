@@ -7,8 +7,8 @@ Authors: Samuel Schlesinger, Erik Demaine
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Computational.PseudorandomFunction.BlockDomain
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixFree
-public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Precomposition
 public import CslibFrontier.Crypto.Encoding
 public import CslibFrontier.Crypto.Primitives.PRF.RandPrefixFreeEncoding
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
@@ -25,6 +25,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -966,20 +967,12 @@ theorem exists_prefixFreeReductions_randomizedPrecomposition
     rw [Game.coe_succProbability_ennreal, ENNReal.coe_mul, ENNReal.coe_natCast]
     exact ideal_guardedConflictDistinguisher_le seed valid targetValid encode outLen A n Q (ε n)
       (hencode n) (htarget n) hQ
-  have hconflict := Game.advantage_triangle
-    (ProbComp.eval (prfRealGameOn targetValid F C n))
-    (ProbComp.eval (prfIdealGameOn targetValid outLen C n)) (PMF.pure false)
-  simp only [Game.advantage_pure_false] at hconflict
+  have hconflict : Game.succProbability (ProbComp.eval (prfRealGameOn targetValid F C n)) ≤
+      Game.advantage (ProbComp.eval (prfRealGameOn targetValid F C n))
+        (ProbComp.eval (prfIdealGameOn targetValid outLen C n)) + (Q.choose 2 : ℝ≥0) * ε n := by
+    game_trans using [le_rfl, hideal]
   rw [← eval_prfIdealGameOn_guardedReduction seed valid targetValid encode outLen A n (htarget n)]
-  have htriangle := Game.advantage_triangle
-    (ProbComp.eval (randomizedPrecompositionRealGame seed valid encode F A n))
-    (ProbComp.eval (prfRealGameOn targetValid F B n))
-    (ProbComp.eval (prfIdealGameOn targetValid outLen B n))
-  exact htriangle.trans (by
-    have h := add_le_add (hreal.trans (hconflict.trans (add_le_add le_rfl hideal)))
-      (le_refl (Game.advantage (ProbComp.eval (prfRealGameOn targetValid F B n))
-        (ProbComp.eval (prfIdealGameOn targetValid outLen B n))))
-    simpa only [add_assoc, add_left_comm, add_comm] using h)
+  game_trans using [hreal.trans hconflict, le_rfl]
 
 /-- Asymptotic randomized precomposition in the strict oracle-PPT word model, toward
 [BonehShoup2023], v0.6, Theorem 6.9, pp. 237–238. The real game implements (6.21) with a
@@ -1045,8 +1038,8 @@ theorem randomizedBlockPrecomposition_indistinguishable
     (hencode : ∀ n key msg, encode n key msg.val =
       (rpf n key msg).val.flatMap List.ofFn)
     (hε : Negligible ε)
-    (hF : PrefixFreePseudorandomFunctionOn (fun n word =>
-      decide (0 < word.length) && boundedBlockWordValid blockWidth maxBlocks n word) outLen F) :
+    (hF : PrefixFreePseudorandomFunctionOn
+      (nonemptyBlockWordValid blockWidth maxBlocks) outLen F) :
     Game.Indistinguishable
       (fun A n => ProbComp.eval (randomizedPrecompositionRealGame seed valid encode F A n))
       (fun A n => ProbComp.eval (prfIdealGameOn valid outLen A n))
@@ -1061,10 +1054,13 @@ theorem randomizedBlockPrecomposition_indistinguishable
   refine randomizedPrecomposition_indistinguishable hseed hvalid heval houtLen hflat ?_ hε hF
   intro n key _ msg hmsg
   have hlen := List.length_pos_iff.mpr ((hflat n).ne_nil key ⟨msg, hmsg⟩)
-  rw [Bool.and_eq_true, decide_eq_true_eq]
-  refine ⟨hlen, ?_⟩
-  rw [show encode n key msg = _ from hencode n key ⟨msg, hmsg⟩]
-  simpa [boundedBlockWordValid, List.length_flatMap] using
-    Nat.mul_le_mul_right (blockWidth n) (rpf n key ⟨msg, hmsg⟩).property
+  refine nonemptyBlockWordValid_spec.mpr ⟨hlen, ?_⟩
+  have hlength :
+      (encode n key msg).length = (rpf n key ⟨msg, hmsg⟩).val.length * blockWidth n := by
+    rw [show encode n key msg = _ from hencode n key ⟨msg, hmsg⟩]
+    simp [List.length_flatMap]
+  rw [hlength]
+  exact ⟨Nat.dvd_of_mod_eq_zero (Nat.mul_mod_left _ _),
+    Nat.mul_le_mul_right (blockWidth n) (rpf n key ⟨msg, hmsg⟩).property⟩
 
 end Cslib.Crypto.PRF

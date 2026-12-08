@@ -28,10 +28,11 @@ REF itself.
    like (`EVALUATION`): such a line only restates a signature, which is not a test (CONTRIBUTING,
    review criterion 8).
 3. Section-level `@[expose]`. A new or changed library or test file fails when an
-   `@[expose] … section` header has nothing to expose: the file declares no definition and nothing
-   that may generate one (`DEFINING`), so the attribute changes no declaration and only suggests
-   that bodies are exported. Write `public section` instead. Abbreviations, instances and
-   structures count as definitions here, to stay conservative.
+   `@[expose] … section` header has nothing to expose: no public defining command (or command that
+   may generate one, `DEFINING_COMMANDS`) appears inside that section's scope, so the attribute
+   changes no declaration and only suggests that bodies are exported. Write `public section`
+   instead. Abbreviations, instances and structures count as definitions here, to stay
+   conservative; `private` declarations, `meta import`, and bare identifier occurrences do not.
 
 `--source-only` runs lints 2 and 3, which read only the changed sources, and skips lint 1;
 `scripts/check.sh --quick` uses it.
@@ -40,6 +41,7 @@ REF itself.
 from __future__ import annotations
 
 import argparse
+import bisect
 import json
 import re
 import subprocess
@@ -75,12 +77,13 @@ NAME = re.compile(rf"{_COMPONENT}(?:\.{_COMPONENT})*")
 UPSTREAM_SYNTAX = {"aesop", "decide", "fun_prop", "gcongr", "grind", "norm_num", "omega",
                    "positivity", "simp"}
 # A `syntax`, `macro` or `elab` command whose syntax begins with an atom, such as
-# `syntax (name := foo) "fo_simp" … : tactic` or `scoped macro "ppt" : tactic`.
+# `syntax (name := foo) "fo_simp" … : tactic`, `public macro "ppt" : tactic`, or
+# `scoped macro "ppt" : tactic`.
+_SYNTAX_PREFIX = r"^(?:@\[[^\]\n]*\][ \t]*)*(?:(?:public|private|scoped|local|meta)[ \t]+)*"
 SYNTAX_ATOM = re.compile(
-    r"^(?:@\[[^\]\n]*\]\s*)?(?:(?:scoped|local)\s+)?(?:syntax|macro|elab)\b"
-    r"(?:\s*\([^()\n]*\))*\s*\"([^\"\n]+)\"", re.M)
-RULE_SETS = re.compile(r"^declare_aesop_rule_sets\s*\[([^\]\n]*)\]", re.M)
-SIMP_ATTR = re.compile(r"^register_simp_attr\s+(\S+)", re.M)
+    _SYNTAX_PREFIX + r"(?:syntax|macro|elab)\b(?:\s*\([^()\n]*\))*\s*\"([^\"\n]+)\"", re.M)
+RULE_SETS = re.compile(_SYNTAX_PREFIX + r"declare_aesop_rule_sets[ \t]*\[([^\]\n]*)\]", re.M)
+SIMP_ATTR = re.compile(_SYNTAX_PREFIX + r"register_simp_attr[ \t]+(\S+)", re.M)
 
 EXAMPLE = re.compile(r"(?:@\[[^\]\n]*\]\s*)*(?:(?:private|noncomputable)\s+)*example\b")
 RESTATEMENT = re.compile(rf"(?:by\s+exact\s+)?@?({NAME.pattern})")
@@ -134,6 +137,44 @@ def doc_blocks(text: str) -> list[str]:
     return [body for start, body in extract_docstrings(text) if text[start - 3:start] == "/-!"]
 
 
+def _bullet_code_spans(item: str) -> list[str]:
+    """Return CommonMark code spans in `item` before its first unquoted `:` in linear/O(n log n)
+    time, handling multi-backtick spans such as `` ``foo_bar`` ``."""
+    n = len(item)
+    runs_by_len: dict[int, list[int]] = defaultdict(list)
+    k = 0
+    while k < n:
+        if item[k] == "`":
+            start = k
+            while k < n and item[k] == "`":
+                k += 1
+            runs_by_len[k - start].append(start)
+        else:
+            k += 1
+    spans: list[str] = []
+    i = 0
+    while i < n:
+        if item[i] == ":":
+            break
+        if item[i] == "`":
+            start = i
+            while i < n and item[i] == "`":
+                i += 1
+            ticks = i - start
+            positions = runs_by_len[ticks]
+            idx = bisect.bisect_right(positions, start)
+            if idx < len(positions):
+                close_pos = positions[idx]
+                span = item[i:close_pos]
+                if len(span) >= 2 and span[0] == " " and span[-1] == " " and span.strip(" "):
+                    span = span[1:-1]
+                spans.append(span)
+                i = close_pos + ticks
+        else:
+            i += 1
+    return spans
+
+
 def listed_names(doc: str) -> list[str]:
     """Names listed in the "Main …" sections of a module docstring: the backquoted names before
     the first colon (outside backquotes) of each bullet."""
@@ -150,24 +191,20 @@ def listed_names(doc: str) -> list[str]:
             else:
                 items.append(None)
         for item in filter(None, items):
-            head, inside = item, False
-            for i, char in enumerate(item):
-                if char == "`":
-                    inside = not inside
-                elif char == ":" and not inside:
-                    head = item[:i]
-                    break
-            names += [token.lstrip("@.") for token in re.findall(r"`([^`]*)`", head)
+            names += [token.lstrip("@.") for token in _bullet_code_spans(item)
                       if DOC_NAME.fullmatch(token)]
     return names
 
 
 def syntax_names(text: str) -> set[str]:
     """Names of the tactics, attributes, rule sets and simp sets a source file declares."""
-    names = {atom.strip() for atom in SYNTAX_ATOM.findall(text)}
-    for block in RULE_SETS.findall(text):
+    # `code` masks comments while keeping `"atom"` literals; `masked` also masks string/char
+    # literals so declarations embedded inside raw strings are ignored.
+    code, masked = masks(text)
+    names = {m.group(1).strip() for m in SYNTAX_ATOM.finditer(code) if masked[m.start()] != " "}
+    for block in RULE_SETS.findall(masked):
         names |= {name.strip() for name in block.split(",")}
-    names |= set(SIMP_ATTR.findall(text))
+    names |= set(SIMP_ATTR.findall(masked))
     return names - {""}
 
 
@@ -199,10 +236,20 @@ def listed_identifiers(text: str) -> list[str]:
 def unresolved_doc_names(rel: str, text: str, by_last: dict[str, set[str]],
                          syntax: set[str]) -> list[str]:
     errors = []
+    mod_docs = [(start, body) for start, body in extract_docstrings(text)
+                if text[start - 3:start] == "/-!"]
     for token in dict.fromkeys(listed_identifiers(text)):
         if token in syntax or token in UPSTREAM_SYNTAX or resolves(token, by_last):
             continue
-        offset = max(text.find(f"`{token}`"), text.find(f"`@{token}`"), 0)
+        pat = re.compile(rf"(?<!`)(`+)(?!`) ?[@.]*{re.escape(token)} ?\1(?!`)")
+        offset = 0
+        for start, body in mod_docs:
+            if m := pat.search(body):
+                offset = start + m.start()
+                break
+        else:
+            if m := pat.search(text):
+                offset = m.start()
         errors.append(f"{rel}:{text.count(chr(10), 0, offset) + 1}: `{token}` is listed in a "
                       "\"Main …\" section of the module docstring but names no declaration")
     return errors
@@ -310,40 +357,280 @@ def check_new_tests(root: Path, added: list[str]) -> list[str]:
 
 # --- Section-level `@[expose]` ------------------------------------------------------------------
 
-# A section header carrying the `expose` scope attribute, after masking.
-EXPOSE_SECTION = re.compile(
-    r"^[ \t]*@\[expose\][ \t]+(?:public[ \t]+)?(?:noncomputable[ \t]+)?(?:meta[ \t]+)?section\b",
-    re.M)
-# Commands and attributes that declare, or may generate, a definition (or a derived instance) that
-# could read the scope attribute. Any of them anywhere in the file leaves the header alone. The
-# list is deliberately broad: a missed keyword would make the lint wrong, an extra one only lets a
-# no-op header through.
-DEFINING = (
+_SCOPE_NAME = r"(?:[^ \t«\n]|«[^»\n]*»)+"
+_EXPOSE_ATTR = re.compile(r"(?<![\w'!?])expose(?![\w'!?])")
+_NAMESPACE_CMD = re.compile(rf"^namespace(?![\w'!?])[ \t]+({_SCOPE_NAME})")
+_SECTION_CMD = re.compile(rf"^section(?![\w'!?])(?:[ \t]+({_SCOPE_NAME}))?")
+_MUTUAL_CMD = re.compile(r"^mutual(?![\w'!?])")
+_END_CMD = re.compile(rf"^end(?![\w'!?])(?:[ \t]+({_SCOPE_NAME}))?")
+_PREFIX_CMD = re.compile(
+    r"^(?:open(?:[ \t]+scoped)?|set_option|attribute|universe|variable|include|omit)(?![\w'!?])")
+_RESERVED_PREFIX_CMD = re.compile(
+    r"^(?:open(?:[ \t]+scoped)?|set_option|attribute|universe|variable)(?![\w'!?])")
+_IN_OR_BRACKET = re.compile(r"[([{⟨⦃)\]}⟩⦄]|(?<![\w'!?«.`])in(?![\w'!?»])")
+_LEADING_IN = re.compile(r"^in(?![\w'!?»])")
+_MODIFIER_HEAD = re.compile(
+    r"^(public|private|protected|noncomputable|partial|unsafe|nonrec|scoped|local|meta)\b[ \t]*")
+_CMD_HEAD = re.compile(r"^([#A-Za-z_][\w']*)")
+_DERIVING_INSTANCE = re.compile(r"^deriving[ \t]+instance\b")
+
+# Top-level (or `mutual`-level) non-private commands that declare, or may generate, a public
+# definition (or derived instance) that could read an enclosing `@[expose]` section attribute.
+DEFINING_COMMANDS = frozenset({
     "def", "abbrev", "instance", "opaque", "structure", "class", "inductive", "coinductive",
-    "mutual", "irreducible_def", "alias", "deriving", "where", "let rec", "partial", "unsafe",
-    "termination_by", "decreasing_by", "notation", "local_notation", "infix", "infixl", "infixr",
-    "prefix", "postfix", "macro", "macro_rules", "syntax", "elab", "elab_rules", "initialize",
-    "builtin_initialize", "simproc", "dsimproc", "register_option", "register_simp_attr",
-    "register_label_attr", "implemented_by", "extern", "csimp", "simps",
-    "initialize_simps_projections", "to_additive", "to_dual", "reassoc", "elementwise", "mk_iff",
-    "make_lemma", "recall", "run_cmd", "run_elab", "run_meta", "#eval", "unif_hint", "export",
-    "seal", "unseal", "meta",
-)
-DEFINING_TOKEN = re.compile(
-    r"(?<![\w.'!?#])(?:declare_\w+|"
-    + "|".join(re.escape(t).replace(r"\ ", r"\s+") for t in DEFINING) + r")(?![\w'!?])")
+    "irreducible_def", "alias", "deriving",
+    "notation", "local_notation", "infix", "infixl", "infixr", "prefix", "postfix",
+    "macro", "macro_rules", "syntax", "elab", "elab_rules",
+    "initialize", "builtin_initialize", "simproc", "dsimproc",
+    "register_option", "register_simp_attr", "register_label_attr",
+    "initialize_simps_projections", "unif_hint", "seal", "unseal",
+    "run_cmd", "run_elab", "run_meta", "#eval", "recall",
+    "enc_structure", "dec_structure", "dec_inductive", "port_equiv",
+    "mk_iff_of_inductive_prop",
+})
+
+# Reserved/command-only heads that cannot start a proof or term continuation line; used to break
+# out of `decl_base_indent` when an indented command follows a `theorem`/`lemma`/etc.
+_UNAMBIGUOUS_COMMAND_HEADS = frozenset({
+    "namespace", "section", "mutual", "end",
+    "theorem", "lemma", "example", "axiom",
+    "def", "abbrev", "instance", "opaque", "structure", "class", "inductive", "coinductive",
+    "irreducible_def", "notation", "local_notation", "infix", "infixl", "infixr",
+    "macro", "macro_rules", "syntax", "elab", "elab_rules",
+    "initialize", "builtin_initialize", "simproc", "dsimproc",
+    "register_option", "register_simp_attr", "register_label_attr",
+    "initialize_simps_projections", "unif_hint",
+    "run_cmd", "run_elab", "run_meta", "#eval",
+    "enc_structure", "dec_structure", "dec_inductive", "port_equiv",
+    "mk_iff_of_inductive_prop",
+})
+
+
+def _split_scope_name(name: str) -> list[str]:
+    """Split a dotted Lean scope name on `.` outside `«…»` guillemet escapes."""
+    parts: list[str] = []
+    start, in_guillemet = 0, False
+    for idx, ch in enumerate(name):
+        if ch == "«":
+            in_guillemet = True
+        elif ch == "»":
+            in_guillemet = False
+        elif ch == "." and not in_guillemet:
+            parts.append(name[start:idx])
+            start = idx + 1
+    parts.append(name[start:])
+    return [p for p in parts if p]
+
+
+def _consume_attr_block(s: str, pos: int, depth: int) -> tuple[int, int, bool]:
+    """Advance from `pos` through a `@[...]` attribute block starting at bracket `depth >= 1`.
+    Returns `(new_pos, new_depth, saw_expose)` where `saw_expose` is True if `expose` appeared
+    at top-level attribute depth 1."""
+    top_chunks: list[str] = []
+    n = len(s)
+    while pos < n and depth > 0:
+        ch = s[pos]
+        if ch == "[":
+            depth += 1
+        elif ch == "]":
+            depth -= 1
+            if depth == 0:
+                pos += 1
+                break
+        elif depth == 1:
+            top_chunks.append(ch)
+        pos += 1
+    return pos, depth, bool(_EXPOSE_ATTR.search("".join(top_chunks)))
+
+
+def _find_top_level_in(s: str) -> tuple[int, int] | None:
+    """Find the first standalone `in` keyword in `s` outside `()`, `[]`, `{}`, `⟨⟩`, `⦃⦄`."""
+    depth = 0
+    for m in _IN_OR_BRACKET.finditer(s):
+        tok = m.group(0)
+        if tok in "([{⟨⦃":
+            depth += 1
+        elif tok in ")]}⟩⦄":
+            depth = max(0, depth - 1)
+        elif depth == 0:
+            return m.start(), m.end()
+    return None
+
+
+def _strip_command_header(
+    line: str,
+) -> tuple[set[str], str, bool, int, bool]:
+    """Strip leading `@[...]` attributes (handling nested brackets), same-line
+    `open/set_option/... in` prefixes, and declaration modifiers from a masked command line.
+    Returns `(modifiers, remaining, saw_expose, unclosed_attr_depth, started_unclosed_prefix)`."""
+    rest = line
+    saw_expose = False
+    while True:
+        prev = rest
+        while rest.startswith("@["):
+            pos, depth, exp = _consume_attr_block(rest, 2, 1)
+            saw_expose = saw_expose or exp
+            if depth > 0:
+                return set(), "", saw_expose, depth, False
+            rest = rest[pos:].lstrip()
+        while _PREFIX_CMD.match(rest):
+            in_span = _find_top_level_in(rest)
+            if in_span is None:
+                return set(), "", saw_expose, 0, True
+            rest = rest[in_span[1]:].lstrip()
+        if rest == prev:
+            break
+    mods: set[str] = set()
+    while m_mod := _MODIFIER_HEAD.match(rest):
+        mods.add(m_mod.group(1))
+        rest = rest[m_mod.end():]
+    return mods, rest, saw_expose, 0, False
+
+
+def _starts_unambiguous_command(stripped: str) -> bool:
+    """Whether an indented masked line begins an unmistakable Lean command (never a proof or term
+    continuation), so it should break out of an enclosing declaration's `decl_base_indent`."""
+    if stripped.startswith("@["):
+        return True
+    _, rest, _, unclosed_attr, unclosed_prefix = _strip_command_header(stripped)
+    if unclosed_attr:
+        return True
+    if unclosed_prefix:
+        return bool(_RESERVED_PREFIX_CMD.match(stripped))
+    if not rest:
+        return False
+    head_m = _CMD_HEAD.match(rest)
+    if not head_m:
+        return False
+    head = head_m.group(1)
+    return (
+        head in _UNAMBIGUOUS_COMMAND_HEADS
+        or head.startswith("declare_")
+        or bool(_DERIVING_INSTANCE.match(rest))
+    )
 
 
 def noop_expose_sections(text: str) -> list[int]:
-    """Line numbers of the `@[expose] … section` headers of a source file that has no definition
-    for the attribute to expose. In Lean v4.36 only `def`-kind declarations (also those generated
-    by commands such as `irreducible_def` or `notation`) and the deriving handlers read it: it never
-    changes a theorem, abbreviation, structure or inductive, and non-Prop instances are exposed
-    anyway. Comments and string literals are ignored."""
+    """Line numbers of `@[expose] … section` headers whose own scope contains no public defining
+    declaration for the attribute to expose. In Lean v4.36+ only public `def`-kind declarations
+    (and commands/deriving handlers that generate one) read `@[expose]`: it never changes a
+    `theorem`, `lemma`, `example`, `private` declaration, `meta import`, or declarations outside
+    the section. Comments and string literals are ignored."""
     syntax = masks(text)[1]
-    if DEFINING_TOKEN.search(syntax):
+    if "expose" not in syntax or "section" not in syntax:
         return []
-    return [syntax.count("\n", 0, m.start()) + 1 for m in EXPOSE_SECTION.finditer(syntax)]
+    # Each stack item is `[is_expose, start_line, has_defining]`.
+    stack: list[list[int | bool]] = []
+    noop_lines: list[int] = []
+    decl_base_indent: int | None = None
+    attr_depth = 0
+    pending_expose = False
+    pending_expose_line = 0
+    pending_in_indent: int | None = None
+
+    for lineno, raw in enumerate(syntax.splitlines(), 1):
+        stripped = raw.strip()
+        if not stripped:
+            continue
+        indent = len(raw) - len(raw.lstrip())
+        rest = stripped
+
+        # 1. Continue a multiline `@[...` attribute block.
+        if attr_depth > 0:
+            pos, attr_depth, exp = _consume_attr_block(rest, 0, attr_depth)
+            if exp:
+                pending_expose = True
+                pending_expose_line = lineno
+            if attr_depth > 0:
+                continue
+            rest = rest[pos:].lstrip()
+            if not rest:
+                continue
+        # 2. Continue a multiline `open`/`set_option`/`attribute`/`universe`/`variable`/`include`/
+        #    `omit` prefix awaiting `in`, unless a new command starts or indentation drops back.
+        elif pending_in_indent is not None:
+            if indent <= pending_in_indent and not _LEADING_IN.match(rest):
+                pending_in_indent = None
+            else:
+                in_span = _find_top_level_in(rest)
+                if in_span is not None:
+                    pending_in_indent = None
+                    rest = rest[in_span[1]:].lstrip()
+                    if not rest:
+                        continue
+                elif _starts_unambiguous_command(rest):
+                    pending_in_indent = None
+                else:
+                    continue
+
+        # 3. Skip proof/term continuation lines indented deeper than their declaration, except
+        #    when the line itself starts an unmistakable nested/indented Lean command.
+        if decl_base_indent is not None:
+            if indent > decl_base_indent and not _starts_unambiguous_command(rest):
+                continue
+            decl_base_indent = None
+
+        mods, rest, saw_expose, unclosed_attr, started_prefix = _strip_command_header(rest)
+        if saw_expose:
+            pending_expose = True
+            pending_expose_line = lineno
+        if unclosed_attr:
+            attr_depth = unclosed_attr
+            continue
+        if started_prefix:
+            pending_expose = False
+            pending_in_indent = indent
+            continue
+        if not rest:
+            continue
+
+        # 4. Dispatch scope commands after header stripping so `open ... in mutual`,
+        #    `open ... in @[expose] public section`, and multiline `@[...]` headers work.
+        if m := _SECTION_CMD.match(rest):
+            is_expose = pending_expose
+            start_line = pending_expose_line if is_expose else lineno
+            pending_expose = False
+            parts = _split_scope_name(m.group(1)) if m.group(1) else [""]
+            for idx, _ in enumerate(parts):
+                stack.append([is_expose and idx == 0, start_line, False])
+            continue
+        if m := _NAMESPACE_CMD.match(rest):
+            pending_expose = False
+            for _ in _split_scope_name(m.group(1)):
+                stack.append([False, lineno, False])
+            continue
+        if _MUTUAL_CMD.match(rest):
+            pending_expose = False
+            stack.append([False, lineno, False])
+            continue
+        if m := _END_CMD.match(rest):
+            pending_expose = False
+            count = len(_split_scope_name(m.group(1))) if m.group(1) else 1
+            for _ in range(count):
+                if stack:
+                    is_expose, start_line, has_def = stack.pop()
+                    if is_expose and not has_def:
+                        noop_lines.append(int(start_line))
+            continue
+
+        pending_expose = False
+        head_m = _CMD_HEAD.match(rest)
+        if not head_m:
+            continue
+        head = head_m.group(1)
+        is_defining = head in DEFINING_COMMANDS or head.startswith("declare_")
+        if is_defining and "private" not in mods:
+            for entry in stack:
+                if entry[0]:
+                    entry[2] = True
+        if is_defining or head in ("theorem", "lemma", "example", "axiom", "where"):
+            decl_base_indent = indent
+
+    while stack:
+        is_expose, start_line, has_def = stack.pop()
+        if is_expose and not has_def:
+            noop_lines.append(int(start_line))
+    return sorted(noop_lines)
 
 
 def check_expose_sections(root: Path, changed: list[str]) -> list[str]:

@@ -152,11 +152,9 @@ private theorem gf8OneResidue : AdjoinRoot.mk gf8Modulus (polyOfBits [true]) = 1
 private theorem gf8Terms (includeLabel : Bool) :
     @BinaryField.polynomialOfTerms GF8 _ _ _ (BinaryField.modulusBasis reedSolomonInput.modulusTail)
       (gf8Input includeLabel).terms = MvPolynomial.rename Fin.val (gf8Constraint includeLabel) := by
-  have hone : BinaryField.fieldOfBits (BinaryField.modulusBasis reedSolomonInput.modulusTail)
-      [true] = 1 := by
-    rw [BinaryField.fieldOfBits_modulusBasis_of_length_le _ _ (by decide)]
-    exact gf8OneResidue
-  cases includeLabel <;> simp [BinaryField.polynomialOfTerms_eq_sum, gf8Constraint, hone]
+  cases includeLabel <;>
+    simp [BinaryField.polynomialOfTerms_eq_sum, gf8Constraint,
+      BinaryField.fieldOfBits_modulusBasis_one]
 
 private theorem gf8Roots (includeLabel : Bool) :
     ((gf8Input includeLabel).roots.map (AdjoinRoot.mk gf8Modulus ∘ polyOfBits)).toFinset = {0} := by

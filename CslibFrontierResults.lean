@@ -256,6 +256,7 @@ import CslibFrontierResults.Entries.NoncommutativeABP
 import CslibFrontierResults.Entries.WrapperMechanisms
 import CslibFrontierResults.Entries.ODonnellDNFWidth
 import CslibFrontierResults.Entries.UniformFanIn
+import CslibFrontierResults.Entries.Pfaffian
 import CslibFrontierResults.Entries.ODonnellCondorcetLimits
 import CslibFrontierResults.Entries.MatrixBernstein
 import CslibFrontierResults.Entries.LoadBalancing

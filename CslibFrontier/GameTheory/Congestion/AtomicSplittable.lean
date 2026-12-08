@@ -18,6 +18,7 @@ import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.EquivFin
+import Mathlib.Data.Fintype.Prod
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -337,120 +338,61 @@ theorem isEquilibrium_cost_eq_of_hasAffineLatencies [Finite E] (haff : G.HasAffi
   obtain ⟨a, b, ha, -, hl⟩ := haff
   have hvi_f := (isEquilibrium_iff_affine_vi ha hl).1 hf
   have hvi_g := (isEquilibrium_iff_affine_vi ha hl).1 hg
-  have hsum_f : 0 ≤ ∑ i, ∑ e, (a e * G.edgeFlow f e + b e + a e * G.playerEdgeFlow f i e) *
-      (G.playerEdgeFlow g i e - G.playerEdgeFlow f i e) :=
-    Finset.sum_nonneg fun i _ => hvi_f.2 i (g i) (hvi_g.1 i)
-  have hsum_g : 0 ≤ ∑ i, ∑ e, (a e * G.edgeFlow g e + b e + a e * G.playerEdgeFlow g i e) *
-      (G.playerEdgeFlow f i e - G.playerEdgeFlow g i e) :=
-    Finset.sum_nonneg fun i _ => hvi_g.2 i (f i) (hvi_f.1 i)
-  have hmono_nonpos :
-      ∑ e, (a e * (G.edgeFlow f e - G.edgeFlow g e) ^ 2 +
-        ∑ i, a e * (G.playerEdgeFlow f i e - G.playerEdgeFlow g i e) ^ 2) ≤ 0 := by
-    have hexpand :
-        (∑ i, ∑ e, (a e * G.edgeFlow f e + b e + a e * G.playerEdgeFlow f i e) *
-            (G.playerEdgeFlow g i e - G.playerEdgeFlow f i e)) +
-        (∑ i, ∑ e, (a e * G.edgeFlow g e + b e + a e * G.playerEdgeFlow g i e) *
-            (G.playerEdgeFlow f i e - G.playerEdgeFlow g i e)) =
-        -(∑ e, (a e * (G.edgeFlow f e - G.edgeFlow g e) ^ 2 +
-            ∑ i, a e * (G.playerEdgeFlow f i e - G.playerEdgeFlow g i e) ^ 2)) := by
-      have hc1 :
-          ∑ i, ∑ e, (a e * G.edgeFlow f e + b e + a e * G.playerEdgeFlow f i e) *
-              (G.playerEdgeFlow g i e - G.playerEdgeFlow f i e) =
-          ∑ e, ∑ i, (a e * G.edgeFlow f e + b e + a e * G.playerEdgeFlow f i e) *
-              (G.playerEdgeFlow g i e - G.playerEdgeFlow f i e) := Finset.sum_comm
-      have hc2 :
-          ∑ i, ∑ e, (a e * G.edgeFlow g e + b e + a e * G.playerEdgeFlow g i e) *
-              (G.playerEdgeFlow f i e - G.playerEdgeFlow g i e) =
-          ∑ e, ∑ i, (a e * G.edgeFlow g e + b e + a e * G.playerEdgeFlow g i e) *
-              (G.playerEdgeFlow f i e - G.playerEdgeFlow g i e) := Finset.sum_comm
-      rw [hc1, hc2, ← Finset.sum_add_distrib, ← Finset.sum_neg_distrib]
-      refine Finset.sum_congr rfl fun e _ => ?_
+  let V (f₁ f₂ : ι → P → ℝ) : ℝ :=
+    ∑ i, ∑ e, (a e * G.edgeFlow f₁ e + b e + a e * G.playerEdgeFlow f₁ i e) *
+      (G.playerEdgeFlow f₂ i e - G.playerEdgeFlow f₁ i e)
+  have hV_f : 0 ≤ V f g := Finset.sum_nonneg fun i _ => hvi_f.2 i (g i) (hvi_g.1 i)
+  have hV_g : 0 ≤ V g f := Finset.sum_nonneg fun i _ => hvi_g.2 i (f i) (hvi_f.1 i)
+  have hsum_zero :
+      ∑ p : E × ι, a p.1 * (G.playerEdgeFlow f p.2 p.1 - G.playerEdgeFlow g p.2 p.1) ^ 2 = 0 := by
+    have hexpand : V f g + V g f =
+        -(∑ e, a e * (G.edgeFlow f e - G.edgeFlow g e) ^ 2 +
+          ∑ p : E × ι, a p.1 * (G.playerEdgeFlow f p.2 p.1 - G.playerEdgeFlow g p.2 p.1) ^ 2) := by
+      rw [Fintype.sum_prod_type]
+      dsimp only [V]
       rw [← Finset.sum_add_distrib]
-      have h1 : ∑ i, ((a e * G.edgeFlow f e + b e + a e * G.playerEdgeFlow f i e) *
-            (G.playerEdgeFlow g i e - G.playerEdgeFlow f i e) +
-          (a e * G.edgeFlow g e + b e + a e * G.playerEdgeFlow g i e) *
-            (G.playerEdgeFlow f i e - G.playerEdgeFlow g i e)) =
-          ∑ i, (-a e * (G.edgeFlow f e - G.edgeFlow g e) *
-              (G.playerEdgeFlow f i e - G.playerEdgeFlow g i e) -
-            a e * (G.playerEdgeFlow f i e - G.playerEdgeFlow g i e) ^ 2) :=
-        Finset.sum_congr rfl fun i _ => by ring
-      rw [h1, Finset.sum_sub_distrib, ← Finset.mul_sum, Finset.sum_sub_distrib]
-      change -a e * (G.edgeFlow f e - G.edgeFlow g e) * (G.edgeFlow f e - G.edgeFlow g e) - _ = _
-      ring
-    linarith
-  have hterm_nn : ∀ e ∈ (Finset.univ : Finset E),
-      0 ≤ a e * (G.edgeFlow f e - G.edgeFlow g e) ^ 2 +
-        ∑ i, a e * (G.playerEdgeFlow f i e - G.playerEdgeFlow g i e) ^ 2 := fun e _ =>
-    add_nonneg (mul_nonneg (ha e) (sq_nonneg _))
-      (Finset.sum_nonneg fun i _ => mul_nonneg (ha e) (sq_nonneg _))
-  have hzero := (Finset.sum_eq_zero_iff_of_nonneg hterm_nn).1
-    (le_antisymm hmono_nonpos (Finset.sum_nonneg hterm_nn))
-  have ha_eq : ∀ e, a e * G.edgeFlow f e = a e * G.edgeFlow g e := fun e => by
-    have hz := hzero e (Finset.mem_univ e)
-    have h1 : 0 ≤ a e * (G.edgeFlow f e - G.edgeFlow g e) ^ 2 := mul_nonneg (ha e) (sq_nonneg _)
-    have h2 : 0 ≤ ∑ i, a e * (G.playerEdgeFlow f i e - G.playerEdgeFlow g i e) ^ 2 :=
-      Finset.sum_nonneg fun i _ => mul_nonneg (ha e) (sq_nonneg _)
-    have hsq0 : a e * (G.edgeFlow f e - G.edgeFlow g e) ^ 2 = 0 := by linarith
-    rcases mul_eq_zero.1 hsq0 with ha0 | hdiff0
-    · simp [ha0]
-    · have := eq_of_sub_eq_zero (sq_eq_zero_iff.1 hdiff0)
-      rw [this]
-  have ha_player_eq : ∀ e i, a e * G.playerEdgeFlow f i e = a e * G.playerEdgeFlow g i e := by
-    intro e i
-    have hz := hzero e (Finset.mem_univ e)
-    have h1 : 0 ≤ a e * (G.edgeFlow f e - G.edgeFlow g e) ^ 2 := mul_nonneg (ha e) (sq_nonneg _)
-    have h2_nn : ∀ j ∈ (Finset.univ : Finset ι),
-        0 ≤ a e * (G.playerEdgeFlow f j e - G.playerEdgeFlow g j e) ^ 2 :=
-      fun j _ => mul_nonneg (ha e) (sq_nonneg _)
-    have hsum0 : ∑ j, a e * (G.playerEdgeFlow f j e - G.playerEdgeFlow g j e) ^ 2 = 0 := by
-      linarith [Finset.sum_nonneg h2_nn]
-    have hsq0 := (Finset.sum_eq_zero_iff_of_nonneg h2_nn).1 hsum0 i (Finset.mem_univ i)
-    rcases mul_eq_zero.1 hsq0 with ha0 | hdiff0
-    · simp [ha0]
-    · have := eq_of_sub_eq_zero (sq_eq_zero_iff.1 hdiff0)
-      rw [this]
-  have hb_eq : ∑ e, b e * G.edgeFlow f e = ∑ e, b e * G.edgeFlow g e := by
-    have hsimp (f₁ f₂ : ι → P → ℝ)
-        (he : ∀ e, a e * G.edgeFlow f₁ e = a e * G.edgeFlow f₂ e)
-        (hp : ∀ e i, a e * G.playerEdgeFlow f₁ i e = a e * G.playerEdgeFlow f₂ i e) :
-        ∑ i, ∑ e, (a e * G.edgeFlow f₁ e + b e + a e * G.playerEdgeFlow f₁ i e) *
-            (G.playerEdgeFlow f₂ i e - G.playerEdgeFlow f₁ i e) =
-          ∑ e, b e * G.edgeFlow f₂ e - ∑ e, b e * G.edgeFlow f₁ e := by
-      rw [Finset.sum_comm, ← Finset.sum_sub_distrib]
+      simp_rw [← Finset.sum_add_distrib]
+      rw [Finset.sum_comm, ← Finset.sum_neg_distrib]
       refine Finset.sum_congr rfl fun e _ => ?_
-      have hterm (i : ι) :
-          (a e * G.edgeFlow f₁ e + b e + a e * G.playerEdgeFlow f₁ i e) *
-              (G.playerEdgeFlow f₂ i e - G.playerEdgeFlow f₁ i e) =
-            b e * (G.playerEdgeFlow f₂ i e - G.playerEdgeFlow f₁ i e) := by
-        have h1 : a e * (G.playerEdgeFlow f₂ i e - G.playerEdgeFlow f₁ i e) = 0 := by
-          linarith [hp e i]
-        calc (a e * G.edgeFlow f₁ e + b e + a e * G.playerEdgeFlow f₁ i e) *
-              (G.playerEdgeFlow f₂ i e - G.playerEdgeFlow f₁ i e)
-            = (G.edgeFlow f₁ e + G.playerEdgeFlow f₁ i e) *
-                (a e * (G.playerEdgeFlow f₂ i e - G.playerEdgeFlow f₁ i e)) +
-              b e * (G.playerEdgeFlow f₂ i e - G.playerEdgeFlow f₁ i e) := by ring
-          _ = b e * (G.playerEdgeFlow f₂ i e - G.playerEdgeFlow f₁ i e) := by
-              rw [h1, mul_zero, zero_add]
-      simp_rw [hterm, ← Finset.mul_sum, Finset.sum_sub_distrib]
-      change b e * (G.edgeFlow f₂ e - G.edgeFlow f₁ e) = _
-      ring
-    have hfg := hsimp f g ha_eq ha_player_eq
-    have hgf := hsimp g f (fun e => (ha_eq e).symm) (fun e i => (ha_player_eq e i).symm)
+      trans ∑ i, (-a e * (G.edgeFlow f e - G.edgeFlow g e) *
+          (G.playerEdgeFlow f i e - G.playerEdgeFlow g i e) -
+        a e * (G.playerEdgeFlow f i e - G.playerEdgeFlow g i e) ^ 2)
+      · exact Finset.sum_congr rfl fun i _ => by ring
+      · rw [Finset.sum_sub_distrib, ← Finset.mul_sum, Finset.sum_sub_distrib]
+        change -a e * (G.edgeFlow f e - G.edgeFlow g e) * (G.edgeFlow f e - G.edgeFlow g e) - _ = _
+        ring
+    have he_nn : 0 ≤ ∑ e, a e * (G.edgeFlow f e - G.edgeFlow g e) ^ 2 :=
+      Finset.sum_nonneg fun e _ => mul_nonneg (ha e) (sq_nonneg _)
+    have hp_nn : 0 ≤ ∑ p : E × ι,
+        a p.1 * (G.playerEdgeFlow f p.2 p.1 - G.playerEdgeFlow g p.2 p.1) ^ 2 :=
+      Finset.sum_nonneg fun p _ => mul_nonneg (ha p.1) (sq_nonneg _)
     linarith
+  have ha_cases (e : E) :
+      a e = 0 ∨ ∀ i, G.playerEdgeFlow f i e = G.playerEdgeFlow g i e :=
+    or_iff_not_imp_left.2 fun hne i =>
+      have hsq0 := congrFun ((Fintype.sum_eq_zero_iff_of_nonneg
+        fun p : E × ι => mul_nonneg (ha p.1) (sq_nonneg
+          (G.playerEdgeFlow f p.2 p.1 - G.playerEdgeFlow g p.2 p.1))).1 hsum_zero) (e, i)
+      eq_of_sub_eq_zero (sq_eq_zero_iff.1 ((mul_eq_zero.1 hsq0).resolve_left hne))
+  have hV_b (f₁ f₂ : ι → P → ℝ)
+      (hc : ∀ e, a e = 0 ∨ ∀ i, G.playerEdgeFlow f₁ i e = G.playerEdgeFlow f₂ i e) :
+      V f₁ f₂ = ∑ e, b e * (G.edgeFlow f₂ e - G.edgeFlow f₁ e) := by
+    dsimp only [V]
+    rw [Finset.sum_comm]
+    refine Finset.sum_congr rfl fun e _ => ?_
+    rcases hc e with ha0 | hpe
+    · simp [ha0, edgeFlow, Finset.mul_sum, Finset.sum_sub_distrib, mul_sub]
+    · simp [hpe, edgeFlow]
   rw [G.cost_eq_sum_edgeFlow, G.cost_eq_sum_edgeFlow]
   simp_rw [hl, mul_add, Finset.sum_add_distrib]
-  have ha_sq : ∑ e, G.edgeFlow f e * (a e * G.edgeFlow f e) =
-      ∑ e, G.edgeFlow g e * (a e * G.edgeFlow g e) :=
-    Finset.sum_congr rfl fun e _ => by
-      have h1 := ha_eq e
-      calc G.edgeFlow f e * (a e * G.edgeFlow f e)
-          = (a e * G.edgeFlow f e) * G.edgeFlow f e := by ring
-        _ = (a e * G.edgeFlow g e) * G.edgeFlow f e := by rw [h1]
-        _ = G.edgeFlow g e * (a e * G.edgeFlow f e) := by ring
-        _ = G.edgeFlow g e * (a e * G.edgeFlow g e) := by rw [h1]
-  have hb_comm : ∑ e, G.edgeFlow f e * b e = ∑ e, G.edgeFlow g e * b e := by
+  congr 1
+  · exact Finset.sum_congr rfl fun e _ =>
+      (ha_cases e).elim (fun h => by simp [h]) (fun h => by simp [h, edgeFlow])
+  · have h1 := hV_b f g ha_cases
+    have h2 := hV_b g f fun e => (ha_cases e).imp_right fun h i => (h i).symm
+    simp only [mul_sub, Finset.sum_sub_distrib] at h1 h2
+    have hb_eq : ∑ e, b e * G.edgeFlow f e = ∑ e, b e * G.edgeFlow g e := by linarith
     simpa only [mul_comm] using hb_eq
-  linarith
 
 end AffineEquilibrium
 

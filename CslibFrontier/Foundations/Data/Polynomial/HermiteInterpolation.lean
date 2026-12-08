@@ -15,6 +15,7 @@ public import Mathlib.RingTheory.PowerSeries.Inverse
 public import Mathlib.RingTheory.PowerSeries.Trunc
 import Mathlib.LinearAlgebra.Matrix.ToLinearEquiv
 import Mathlib.RingTheory.Polynomial.Basic
+import Mathlib.Tactic.ComputeDegree
 
 /-!
 # Confluent Hermite interpolation
@@ -173,11 +174,8 @@ theorem X_sub_C_pow_dvd_hermiteBasis {i k : ι} (hk : k ∈ s) (hki : k ≠ i) :
   rw [mul_pow]
 
 theorem natDegree_hermiteBasis_le (s : Finset ι) (t : ι → R) (J : ι → ℕ) (i : ι) :
-    (hermiteBasis s t J i).natDegree ≤ ∑ j ∈ s.erase i, J j := by
-  refine (natDegree_prod_le _ _).trans (Finset.sum_le_sum fun j _ => natDegree_pow_le.trans ?_)
-  calc J j * (C (Ring.inverse (t i - t j)) * (X - C (t j))).natDegree ≤ J j * 1 :=
-        Nat.mul_le_mul_left _ ((natDegree_C_mul_le _ _).trans (natDegree_X_sub_C_le _))
-    _ = J j := mul_one _
+    (hermiteBasis s t J i).natDegree ≤ ∑ j ∈ s.erase i, J j :=
+  (natDegree_prod_le _ _).trans (Finset.sum_le_sum fun j _ => by compute_degree!)
 
 /-- The Hermite basis commutes with ring homomorphisms, at nodes with unit differences. -/
 theorem map_hermiteBasis {S : Type*} [CommRing S] (f : R →+* S)
@@ -209,7 +207,7 @@ theorem eq_sum_hermiteBasis_mul_of_dvd (ht : (s : Set ι).Pairwise fun i j => Is
     rw [← Finset.add_sum_erase s J hi, Nat.cast_lt]
     have := (natDegree_lt_iff_degree_lt hri).mpr (hr i hi)
     have := natDegree_hermiteBasis_le s t J i
-    have := natDegree_mul_le (p := hermiteBasis s t J i) (q := r i)
+    compute_degree
     omega
   · rw [← Finset.add_sum_erase s _ hk, ← sub_sub]
     exact dvd_sub (hdvd k hk) (Finset.dvd_sum fun i hi =>

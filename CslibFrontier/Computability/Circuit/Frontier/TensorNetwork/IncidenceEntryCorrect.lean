@@ -108,19 +108,19 @@ private theorem sum_chosenBy {M : Type*} [AddCommMonoid M] (sel : List (ℕ × �
 product on distinct selected incidences. -/
 theorem val_rowSum (P ℓ : ℕ) (tests : List (List (List ℕ))) (sel : List (ℕ × ℕ))
     (hsel : sel.Nodup) :
-    val P (truncFl ℓ) (rowSum (P, ℓ, tests, sel)) =
+    val P (truncFl ℓ) (rowSum ⟨P, ℓ, tests, sel⟩) =
       truncRingHom P ℓ (subsetMobius (rowPolynomial ℓ tests) sel.toFinset) := by
   let term (w : List Bool) := (-1 : ℤ) ^ (sel.length - w.count true) •
     rowPolynomial ℓ tests (chosenBy sel w).toFinset
   have fold (ws : List (List Bool)) (acc : List ℕ) :
       val P (truncFl ℓ) ((ws.foldl (fun st w => rowBody ((sel.length, w), st))
-        ((P, ℓ, tests, sel), acc)).2) =
+        (⟨P, ℓ, tests, sel⟩, acc)).2) =
       val P (truncFl ℓ) acc + truncRingHom P ℓ (ws.map term).sum := by
     induction ws generalizing acc with
     | nil => simp
     | cons w ws ih =>
-      rw [List.foldl_cons, show rowBody ((sel.length, w), (P, ℓ, tests, sel), acc) =
-        ((P, ℓ, tests, sel), _) from rfl, ih]
+      rw [List.foldl_cons, show rowBody ((sel.length, w), ⟨P, ℓ, tests, sel⟩, acc) =
+        (⟨P, ℓ, tests, sel⟩, _) from rfl, ih]
       simp only [List.map_cons, List.sum_cons, map_add]
       by_cases h : (sel.length - w.count true) % 2 = 0 <;>
         simp [term, neg_one_pow_eq_ite, Nat.even_iff, h, val_add, val_sub, val_rowTerm,
@@ -148,7 +148,7 @@ theorem val_rowEntry_of_valid (P ℓ : ℕ) (tests : List (List (List ℕ))) (bl
     (hd : (selected blocks (blockIndices blocks bs)).Nodup)
     (ht : ∀ p ∈ selected blocks (blockIndices blocks bs), p.1 < tests.length)
     (heq : ∀ eq ∈ tests, (eq.map List.toFinset).Nodup) :
-    val P (truncFl ℓ) (rowEntry (P, ℓ, tests, blocks) bs) =
+    val P (truncFl ℓ) (rowEntry ⟨P, ℓ, tests, blocks⟩ bs) =
       truncRingHom P ℓ (∏ t ∈ range tests.length,
         parityCoeff ℓ (((tests.getD t []).map List.toFinset).toFinset)
           ((selected blocks (blockIndices blocks bs)).toFinset.prodFiber t)) := by
@@ -208,7 +208,7 @@ theorem val_incEntry_rowVertex (P ℓ J g : ℕ) (sys : List (List (List ℕ))) 
             ((selected blocks idx).toFinset.prodFiber t))
       else 0 := by
   intro group tests blocks idx
-  change val P (truncFl ℓ) (rowEntry (P, ℓ, tests, blocks) bs) = _
+  change val P (truncFl ℓ) (rowEntry ⟨P, ℓ, tests, blocks⟩ bs) = _
   split_ifs with hv
   · have hs := selected_sublist blocks idx
     rw [val_rowEntry_of_valid _ _ _ _ _ hv (hs.nodup (rowBlocks_nodup _ _ _ _))]
@@ -228,7 +228,7 @@ theorem val_incEntry_rowVertex (P ℓ J g : ℕ) (sys : List (List (List ℕ))) 
 /-- A column contributes a factor of two for each unselected variable, reduced in the
 same truncated ring as the rows. -/
 theorem val_colEntry (P ℓ : ℕ) (vars : List ℕ) (blocks : List Block) (bs : List Bool) :
-    val P (truncFl ℓ) (colEntry (P, vars, blocks) bs) =
+    val P (truncFl ℓ) (colEntry ⟨P, vars, blocks⟩ bs) =
       (2 : Ring P (truncFl ℓ)) ^
         unselectedCount vars (selected blocks (blockIndices blocks bs)) := by
   rw [colEntry, val_singleton, natCast_mod_two_pow, Nat.cast_pow, Nat.cast_ofNat]

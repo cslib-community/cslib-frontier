@@ -12,11 +12,11 @@ public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.Approxim
 public import Mathlib.Order.Filter.AtTopBot.Basic
 import CslibFrontier.Foundations.Analysis.Asymptotics.PowerAbsorption
 import CslibFrontier.Foundations.Combinatorics.SmallSubsets
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Data.Nat.Factorial.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -285,10 +285,7 @@ private theorem ParamSetup.rPos_sq_mul_δ_le_s {k d : ℕ} {η ε : ℝ} (S : Pa
 
 private theorem ParamSetup.rPos_mul_δ_half_le {k d : ℕ} {η ε : ℝ} (S : ParamSetup k d η ε) :
     (S.rPos : ℝ) * (S.δ / 2) ≤ S.ε_γ / 8 := by
-  have h1 : (S.rPos : ℝ) * S.δ ≤ ((S.s * S.rPos ^ 2 + S.rPos : ℕ) : ℝ) * S.δ :=
-    mul_le_mul_of_nonneg_right
-      (by exact_mod_cast Nat.le_add_left S.rPos (S.s * S.rPos ^ 2)) S.hδ_pos.le
-  linarith only [h1, S.hδ_γ]
+  cast_nlinarith [Nat.le_add_left S.rPos (S.s * S.rPos ^ 2), S.hδ_pos, S.hδ_γ]
 
 /-- Uniform bound on `P.τ⁻¹ ^ ((s + 1) * widthAt s ℓ)` for `ℓ < d`. -/
 private theorem ParamSetup.τ_inv_pow_le {k d : ℕ} {η ε : ℝ} (S : ParamSetup k d η ε)
@@ -492,12 +489,7 @@ private theorem ParamSetup.eventually_asympCore {k d : ℕ} {η ε : ℝ} (S : P
     ∀ᶠ n : ℕ in atTop, S.AsympCore n := by
   have hexp_W : ((S.rPos ^ 2 : ℕ) : ℝ) * S.δ + (-S.ε_γ) + (S.rPos : ℝ) * (S.δ / 2) <
       -(S.ε_γ / 2) := by
-    have h2 : ((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ + (S.rPos : ℝ) * S.δ =
-        ((S.s * S.rPos ^ 2 + S.rPos : ℕ) : ℝ) * S.δ := by
-      push_cast
-      ring
-    have h3 : 0 ≤ (S.rPos : ℝ) * S.δ := mul_nonneg (Nat.cast_nonneg _) S.hδ_pos.le
-    linarith only [S.rPos_sq_mul_δ_le_s, h2, h3, S.hδ_γ, S.hεγ_pos]
+    cast_nlinarith [S.rPos_sq_mul_δ_le_s, S.hδ_γ, S.hεγ_pos, S.hδ_pos]
   set C_W : ℝ := (1 + S.C_M) * (2 : ℝ) ^ (S.rRawMax + S.rPos)
   set C_sh2 : ℝ := S.C_sh1 * ((2 : ℝ) ^ (2 * S.rNext + 2)) ^ (S.s + 1)
   filter_upwards [eventually_ge_atTop (2 * k),
@@ -583,18 +575,13 @@ private theorem ParamSetup.eventually_stepOK_core {k d : ℕ} {η ε : ℝ} (S :
         (n : ℝ) ^ ((((d + 1 : ℕ) : ℝ) * S.βStep) * (k : ℝ) - 1) * P.γ ≤ ε / 16 := by
   have hRpos_pos : 1 ≤ S.rPos := Nat.mul_pos (Nat.succ_pos S.s) (widthAt_pos S.hs1 d)
   have hδ_half_le_γ : S.δ / 2 ≤ S.ε_γ / 4 := by
-    have h1 : (1 : ℝ) ≤ ((S.s * S.rPos ^ 2 + S.rPos : ℕ) : ℝ) := by
-      exact_mod_cast (by omega : 1 ≤ S.s * S.rPos ^ 2 + S.rPos)
-    have h2 : S.δ ≤ ((S.s * S.rPos ^ 2 + S.rPos : ℕ) : ℝ) * S.δ :=
-      le_mul_of_one_le_left S.hδ_pos.le h1
-    linarith only [h2, S.hδ_γ, S.hδ_pos]
-  have hdβ : (d : ℝ) * S.βStep ≤ ((d + 1 : ℕ) : ℝ) * S.βStep :=
-    mul_le_mul_of_nonneg_right (by exact_mod_cast Nat.le_succ d) S.hβ_pos.le
+    cast_nlinarith [show 1 ≤ S.s * S.rPos ^ 2 + S.rPos by omega, S.hδ_γ, S.hδ_pos]
   set C_fin1 : ℝ := (2 : ℝ) ^ S.rD * (2 * (k : ℝ)) ^ k
   filter_upwards [S.eventually_asympCore,
     ((tendsto_rpow_atTop S.hβ_pos).comp tendsto_natCast_atTop_atTop).eventually_ge_atTop
       ((2 : ℝ) * (4 : ℝ) ^ d),
-    ((tendsto_rpow_atTop (show 0 < 1 - (d : ℝ) * S.βStep by linarith only [hdβ, S.hβ_quarter])).comp
+    ((tendsto_rpow_atTop
+        (show 0 < 1 - (d : ℝ) * S.βStep by cast_linarith [S.hβ_pos, S.hβ_quarter])).comp
       tendsto_natCast_atTop_atTop).eventually_ge_atTop (4 * (k : ℝ) * (4 : ℝ) ^ d),
     eventually_mul_rpow_le (C := 8 * (4 : ℝ) ^ d)
       (e := -(1 - ((d + 1 : ℕ) : ℝ) * S.βStep)) (t := δLayer d ε / 12)
@@ -794,9 +781,8 @@ private theorem ParamSetup.shrink_planted_of_raw_le {k d : ℕ} {η ε : ℝ} (S
   set P := S.mkP n
   have hch_lo : (n : ℝ) ^ k / ((2 : ℝ) ^ k * (k.factorial : ℝ)) ≤ (n.choose k : ℝ) := by
     have hsub : (n : ℝ) / 2 ≤ ((n - k : ℕ) : ℝ) := by
-      have h2k' : (2 : ℝ) * (k : ℝ) ≤ (n : ℝ) := by exact_mod_cast h2k
       rw [Nat.cast_sub (by omega : k ≤ n)]
-      linarith only [h2k']
+      cast_linarith
     calc (n : ℝ) ^ k / ((2 : ℝ) ^ k * (k.factorial : ℝ))
         = ((n : ℝ) / 2) ^ k / (k.factorial : ℝ) := by rw [div_pow, div_div]
       _ ≤ ((n - k : ℕ) : ℝ) ^ k / (k.factorial : ℝ) := by gcongr
@@ -1950,8 +1936,7 @@ private theorem rossman_final_F_planted_le {n k d : ℕ} {ε : ℝ}
       by_cases hse : RossmanClique.Small k ({e} : Finset (Edge n))
       · exact potential_ge_one_of_nonempty_small hk (singleton_nonempty e) hse
       · have hge := potential_singleton_ge_of_not_small hk e hse
-        have hk3 : (3 : ℝ) ≤ (k : ℝ) := by exact_mod_cast hk
-        linarith only [hge, hk3]
+        cast_linarith [hge]
   refine (bernExpect_le_bernExpect hB.hp0 hB.hp1 fun G_in _ =>
     rossman_final_F_cov C hkUd (hlev.symm ▸ hout_dep) G_in).trans ?_
   rw [bernExpect_add, bernExpect_mul_const, bernExpect_mul_const, bernExpect_sum]
@@ -2197,9 +2182,7 @@ theorem rossman_avg_distinguish_le {k d : ℕ} {η ε : ℝ}
     exists_paramsLayerBudget (d := d) hk hη hε
   have hβtot0 : 0 ≤ (d : ℝ) * βStep := mul_nonneg (Nat.cast_nonneg d) hβ_pos.le
   have hβtot1 : (d : ℝ) * βStep < 1 := by
-    have h1 : (d : ℝ) * βStep ≤ ((d + 1 : ℕ) : ℝ) * βStep :=
-      mul_le_mul_of_nonneg_right (by exact_mod_cast Nat.le_succ d) hβ_pos.le
-    linarith only [h1, hβ_le]
+    cast_nlinarith [Nat.le_succ d, hβ_pos, hβ_le]
   obtain ⟨N₂, hWeight⟩ := weight_concentrates (k := k) (β_tot := (d : ℝ) * βStep) (ε := ε)
     (by omega) hβtot0 hβtot1 hε
   rw [Filter.eventually_atTop]

@@ -17,12 +17,10 @@ public import CslibFrontier.Languages.Probabilistic.Iteration
 import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
 import CslibFrontier.Computability.Circuit.Boolean.Substitution
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Truth tables of word oracles
@@ -79,7 +77,7 @@ the enumeration `Cslib.BitString.enumList` (`Cslib.BitString.enumList_eq_ofFn`).
 
 namespace Cslib.Crypto.KabanetsCai
 
-open Probability Turing.MultiTapeTM ComputableInPolyTime Circuits Circuits.Boolean
+open Probability Turing.MultiTapeTM Circuits Circuits.Boolean
 
 /-! ### Asking an oracle for a truth table -/
 
@@ -101,21 +99,18 @@ def queryTable (words : List (List Bool)) : WordOracleComp Unit (List Bool) :=
 and reads one reply bit. -/
 @[fun_prop]
 theorem isOraclePPTOn_queryTable : IsOraclePPTOn (encList encBits) encBits queryTable := by
-  refine IsOraclePPTOn.map (IsOraclePPTOn.iterate_of_bounded_growth
-    (stateEncoding := encProd (encList encBits) encBits) (by fun_prop) (by fun_prop) ?_
-    (growth := 0) ?_) (by fun_prop)
-  · refine IsOraclePPTOn.cond (by fun_prop) ComputableInPolyTime.id'.isOraclePPTOn <|
-      IsOraclePPTOn.map_with (IsOraclePPTOn.query_take () (by fun_prop) (by fun_prop))
-        (by fun_prop)
-  · rintro ⟨words, acc⟩ next hnext
-    cases words with
-    | nil =>
-      simp only [queryTableStep, List.isEmpty_nil, ite_true] at hnext
-      simp [OracleComp.eq_of_mem_supportWith_pure hnext]
-    | cons word words =>
-      simp only [queryTableStep, List.isEmpty_cons, Bool.false_eq_true, ite_false] at hnext
-      obtain ⟨_, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
-      enc_len [List.tail_cons]
+  refine (IsOraclePPTOn.iterate_of_bounded_growth
+    (stateEncoding := encProd (encList encBits) encBits) (by realize_ppt) (by realize_ppt)
+    (by realize_ppt [queryTableStep]) (growth := 0) ?_).map (by realize_ppt)
+  rintro ⟨words, acc⟩ next hnext
+  cases words with
+  | nil =>
+    simp only [queryTableStep, List.isEmpty_nil, ite_true] at hnext
+    simp [OracleComp.eq_of_mem_supportWith_pure hnext]
+  | cons word words =>
+    simp only [queryTableStep, List.isEmpty_cons, Bool.false_eq_true, ite_false] at hnext
+    obtain ⟨_, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
+    enc_len [List.tail_cons]
 
 /-- `queryTable words` makes at most `words.length` external oracle queries on every run. -/
 theorem isQueryBounded_queryTable (words : List (List Bool)) :

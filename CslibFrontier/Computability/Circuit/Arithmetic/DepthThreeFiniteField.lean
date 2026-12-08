@@ -1622,21 +1622,13 @@ private theorem monic_X_pow_sub_sum {R : Type*} [CommRing R] [Nontrivial R] {k :
     (Polynomial.X ^ k - ∑ j : Fin k, Polynomial.C (u j) * Polynomial.X ^ (j : ℕ)).Monic ∧
       (Polynomial.X ^ k - ∑ j : Fin k, Polynomial.C (u j) * Polynomial.X ^ (j : ℕ)).natDegree =
         k := by
-  have hdeg_sum_aux : ∀ s : Finset (Fin k),
-      (∑ j ∈ s, Polynomial.C (u j) * Polynomial.X ^ (j : ℕ)).degree < (k : WithBot ℕ) := by
-    intro s
-    induction s using Finset.induction_on with
-    | empty =>
-      simp only [Finset.sum_empty, Polynomial.degree_zero]
-      exact WithBot.bot_lt_coe _
-    | insert j s hj ih =>
-      rw [Finset.sum_insert hj]
-      refine (Polynomial.degree_add_le _ _).trans_lt (max_lt ?_ ih)
-      exact (Polynomial.degree_C_mul_X_pow_le _ _).trans_lt (WithBot.coe_lt_coe.mpr j.isLt)
   have hdeg_sum : (∑ j : Fin k, Polynomial.C (u j) * Polynomial.X ^ (j : ℕ)).degree <
       (Polynomial.X ^ k : Polynomial R).degree := by
     rw [Polynomial.degree_X_pow]
-    exact hdeg_sum_aux Finset.univ
+    refine (Polynomial.degree_sum_le _ _).trans_lt
+      ((Finset.sup_lt_iff (WithBot.bot_lt_coe _)).2 fun j _ => ?_)
+    compute_degree
+    exact WithBot.coe_lt_coe.mpr j.isLt
   refine ⟨(Polynomial.monic_X_pow k).sub_of_left hdeg_sum, ?_⟩
   apply Polynomial.natDegree_eq_of_degree_eq_some
   rw [Polynomial.degree_sub_eq_left_of_degree_lt hdeg_sum, Polynomial.degree_X_pow]

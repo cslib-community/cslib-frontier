@@ -10,6 +10,7 @@ import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.StochasticDomination.SequentialUpper
 public import CslibFrontier.Probability.StochasticDomination.Adapted
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import Mathlib.Tactic.FieldSimp
@@ -133,16 +134,10 @@ theorem seqProcess_exp_seqCount_le {α : Type*}
       have htot : ∑' x : α, ((step N h) x).toReal = 1 := PMF.tsum_toReal (step N h)
       have hind : ∑' x : α, ((step N h) x).toReal * (if x ∈ E N h then Real.exp u - 1 else 0) =
           ((step N h).toOuterMeasure (E N h)).toReal * (Real.exp u - 1) := by
-        have hrew2 : ∀ x : α,
-            ((step N h) x).toReal * (if x ∈ E N h then Real.exp u - 1 else 0) =
-            ((E N h).indicator (fun y => (step N h) y) x).toReal * (Real.exp u - 1) := by
-          intro x
-          by_cases hx : x ∈ E N h <;> simp [Set.indicator, hx]
-        simp_rw [hrew2]
-        rw [tsum_mul_right, ← ENNReal.tsum_toReal_eq (fun x => by
-          by_cases hx : x ∈ E N h
-          · simp [Set.indicator, hx, (step N h).apply_ne_top]
-          · simp [Set.indicator, hx]), PMF.toOuterMeasure_apply]
+        rw [PMF.toOuterMeasure_apply]
+        ennreal_to_real
+        rw [← tsum_mul_right]
+        exact tsum_congr fun x => by by_cases hx : x ∈ E N h <;> simp [Set.indicator, hx]
       rw [htot, hind]
       exact mul_le_mul_of_nonneg_left (add_le_add le_rfl (hcond N (Nat.lt_succ_self N) h hh))
         (Real.exp_pos _).le
@@ -272,20 +267,13 @@ theorem azuma_bernoulli_upper {α : Type*}
     let S : Set (Fin N → α) := {h | μ + Δ ≤ (seqCount E N h : ℝ)}
     have hS : ((seqProcess step N).toOuterMeasure S).toReal * Real.exp (u * (μ + Δ)) =
         ∑' h : Fin N → α,
-          (S.indicator (fun y => (seqProcess step N) y) h).toReal * Real.exp (u * (μ + Δ)) := by
-      rw [tsum_mul_right, ← ENNReal.tsum_toReal_eq (fun h => by
-        by_cases hh : h ∈ S
-        · simp [Set.indicator, hh, (seqProcess step N).apply_ne_top]
-        · simp [Set.indicator, hh]), PMF.toOuterMeasure_apply]
+          S.indicator (fun y => ((seqProcess step N) y).toReal) h * Real.exp (u * (μ + Δ)) := by
+      rw [tsum_mul_right, PMF.toOuterMeasure_apply]
+      ennreal_to_real
     rw [hS]
     have hsumL : Summable fun h : Fin N → α =>
-        (S.indicator (fun y => (seqProcess step N) y) h).toReal * Real.exp (u * (μ + Δ)) := by
-      refine Summable.mul_right _ ?_
-      refine Summable.of_nonneg_of_le (fun _ => ENNReal.toReal_nonneg) (fun h => ?_)
-        (PMF.summable_toReal (seqProcess step N))
-      by_cases hh : h ∈ S
-      · simp [Set.indicator, hh]
-      · simp [Set.indicator, hh]
+        S.indicator (fun y => ((seqProcess step N) y).toReal) h * Real.exp (u * (μ + Δ)) :=
+      ((PMF.summable_toReal (seqProcess step N)).indicator S).mul_right _
     have hsumR : Summable fun h : Fin N → α =>
         ((seqProcess step N) h).toReal * Real.exp (u * (seqCount E N h : ℝ)) :=
       summable_toReal_mul_of_abs_le (seqProcess step N) _ (C := Real.exp (u * N)) fun h _ => by
@@ -297,7 +285,7 @@ theorem azuma_bernoulli_upper {α : Type*}
     · simp only [Set.indicator_of_mem hh]
       refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
       exact Real.exp_le_exp.2 (mul_le_mul_of_nonneg_left hh hu0)
-    · simp only [Set.indicator_of_notMem hh, ENNReal.toReal_zero, zero_mul]
+    · simp only [Set.indicator_of_notMem hh, zero_mul]
       exact mul_nonneg ENNReal.toReal_nonneg (Real.exp_pos _).le
   have hprob_le :
       ((seqProcess step N).toOuterMeasure {h | μ + Δ ≤ (seqCount E N h : ℝ)}).toReal ≤

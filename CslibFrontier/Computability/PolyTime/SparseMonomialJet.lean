@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.BooleanAnalysis.SparseClearedSpecialization
 import CslibFrontier.Foundations.Data.Int.Order
 import CslibFrontier.Foundations.Data.List.Lookup
@@ -960,14 +961,11 @@ private lemma polyNorm1_truncZJet_getD_le_two_pow (J : ℕ) (varJets : List (Lis
     unfold SparseMonomialJet.hornerShiftStep; fun_prop
   let bElem (Lt Lc : ℕ) : ℕ := 2 * Lc + Lc * Lt + 2
   let bound (n Lt Lc : ℕ) : ℕ := n * (2 * bElem Lt Lc + 1)
-  have hLt := ht.polyBounded_length; have hLc := hcoeffs.polyBounded_length
-  have hpb : PolyBounded (fun x => (encIn x).length)
-      (fun x => bound (J x) (encIntBin (t x)).length (encList encIntBin (coeffs x)).length) :=
-    hJ.polyBounded.mul (((PolyBounded.const 2).mul
-      ((((PolyBounded.const 2).mul hLc).add (hLc.mul hLt)).add (.const 2))).add (.const 1))
   refine foldlWith (par := fun x => (J x, t x))
     (step := fun par acc c => SparseMonomialJet.hornerShiftStep par.1 par.2 acc c)
-    (hJ.prod ht) hrev hinit hstep hpb fun x i _ => ?_
+    (hJ.prod ht) hrev hinit hstep
+    (B := fun x => bound (J x) (encIntBin (t x)).length (encList encIntBin (coeffs x)).length)
+    (by growth_poly) fun x i _ => ?_
   set Lt := (encIntBin (t x)).length; set Lc := (encList encIntBin (coeffs x)).length
   set w := (coeffs x).reverse.take i
   set st := w.foldl (SparseMonomialJet.hornerShiftStep (J x) (t x)) (truncZJet (J x) [])
@@ -1094,14 +1092,11 @@ private theorem prodMonomialJet_polytime {J : α → ℕ} {varJets : α → List
       (computableInPolyTime_truncZJet (by fun_prop) hget)
   let bElem (Lv Lm : ℕ) : ℕ := 2 * Lv * Lm + 2
   let bound (n Lv Lm : ℕ) : ℕ := n * (2 * bElem Lv Lm + 1)
-  have hLv := hvarJets.polyBounded_length; have hLm := hmon.polyBounded_length
-  have hpb : PolyBounded (fun x => (encIn x).length)
-      (fun x => bound (J x) (encList (encList encIntBin) (varJets x)).length
-        (encList encNat (mon x)).length) :=
-    hJ.polyBounded.mul (((PolyBounded.const 2).mul
-      ((((PolyBounded.const 2).mul hLv).mul hLm).add (.const 2))).add (.const 1))
   refine foldlWith (par := fun x => (J x, varJets x)) (step := stepFn)
-    (hJ.prod hvarJets) hmon hinit hstep hpb fun x i _ => ?_
+    (hJ.prod hvarJets) hmon hinit hstep
+    (B := fun x => bound (J x) (encList (encList encIntBin) (varJets x)).length
+      (encList encNat (mon x)).length)
+    (by growth_poly) fun x i _ => ?_
   set Lv := (encList (encList encIntBin) (varJets x)).length
   set Lm := (encList encNat (mon x)).length; set w := (mon x).take i
   set st := SparseMonomialJet.prodMonomialJet (J x) (varJets x) w
@@ -1159,20 +1154,11 @@ private theorem prodMonomialJet_polytime {J : α → ℕ} {varJets : α → List
       (encList encIntBin) := by dsimp only [stepFn]; fun_prop
   let bElem (K Ld Lv Le : ℕ) : ℕ := Le + K * Ld + 2 * Lv * Le + 2
   let bound (n K Ld Lv Le : ℕ) : ℕ := n * (2 * bElem K Ld Lv Le + 1)
-  have hK := hk.polyBounded; have hLd := hdDen.polyBounded_length
-  have hLv := hvarJets.polyBounded_length; have hLe := heq.polyBounded_length
-  have hpb_elem : PolyBounded (fun x => (encIn x).length)
-      (fun x => bElem (k x) (encIntBin (dDen x)).length
-        (encList (encList encIntBin) (varJets x)).length
-        (encList (encList encNat) (eq x)).length) :=
-    ((hLe.add (hK.mul hLd)).add (((PolyBounded.const 2).mul hLv).mul hLe)).add (.const 2)
-  have hpb : PolyBounded (fun x => (encIn x).length)
-      (fun x => bound (J x) (k x) (encIntBin (dDen x)).length
-        (encList (encList encIntBin) (varJets x)).length
-        (encList (encList encNat) (eq x)).length) :=
-    hJ.polyBounded.mul (((PolyBounded.const 2).mul hpb_elem).add (.const 1))
   refine foldlWith (par := fun x => ((J x, k x), (dDen x, varJets x))) (step := stepFn)
-    ((hJ.prod hk).prod (hdDen.prod hvarJets)) heq hinit hstep hpb fun x i _ => ?_
+    ((hJ.prod hk).prod (hdDen.prod hvarJets)) heq hinit hstep
+    (B := fun x => bound (J x) (k x) (encIntBin (dDen x)).length
+      (encList (encList encIntBin) (varJets x)).length (encList (encList encNat) (eq x)).length)
+    (by growth_poly) fun x i _ => ?_
   set K := k x; set Ld := (encIntBin (dDen x)).length
   set Lv := (encList (encList encIntBin) (varJets x)).length
   set Le := (encList (encList encNat) (eq x)).length; set w := (eq x).take i

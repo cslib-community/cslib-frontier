@@ -172,10 +172,7 @@ theorem add_choose_two_le_sq (n : ℕ) : n + n.choose 2 ≤ n ^ 2 := by
 /-- `25 (N + s) + 2 ≤ 27 n² (s + 1)` for `n ≥ 1`. -/
 private theorem size_le_mul (n s : ℕ) (hn : 1 ≤ n) :
     25 * ((n : ℝ) + n.choose 2 + s) + 2 ≤ 27 * (n : ℝ) ^ 2 * (s + 1) := by
-  have hN : (n : ℝ) + n.choose 2 ≤ (n : ℝ) ^ 2 := by exact_mod_cast add_choose_two_le_sq n
-  have h1 : (1 : ℝ) ≤ (n : ℝ) ^ 2 := one_le_pow₀ (by exact_mod_cast hn)
-  have hs : (0 : ℝ) ≤ s := Nat.cast_nonneg s
-  nlinarith
+  cast_nlinarith [add_choose_two_le_sq n, Nat.cast_nonneg (α := ℝ) s]
 
 /-- A lower bound `κ n ^ γ log 2 ≤ log (27 n² (s + 1))` gives `2 ^ (N ^ δ) ≤ s` for every large `n`
 when `2 δ < γ`, where `N = n + n (n - 1) / 2 ≤ n²`. -/
@@ -313,8 +310,7 @@ private theorem eventually_log_of_noPorts (h : NoPortsCutBound K) :
     by_contra! hcon
     linarith [hn A hA hf, mul_le_mul_of_nonneg_left hcon hlogpos.le]
   exact hbig.le.trans <| log_le_log (by positivity) <| by
-    have : (1 : ℝ) ≤ (n : ℝ) ^ 2 := one_le_pow₀ (by exact_mod_cast hn1)
-    cast_nlinarith
+    cast_nlinarith [Nat.one_le_pow 2 n hn1]
 
 /-! ### The main theorem -/
 

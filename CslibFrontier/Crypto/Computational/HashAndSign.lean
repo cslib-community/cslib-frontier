@@ -20,6 +20,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -506,10 +507,7 @@ theorem succProbability_eufCmaGame_le
         exact le_add_right le_rfl
       · rw [isCollision_collisionOf_of_isSome H hfresh hfind]
         exact le_add_left le_rfl
-  unfold Game.succProbability
-  refine (ENNReal.toNNReal_mono
-    (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, PMF.apply_ne_top _ _⟩) key).trans_eq ?_
-  rw [ENNReal.toNNReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)]
+  ennreal_to_nnreal [Game.succProbability] using key
 
 /-! ### Key-Independent Collisions Break the Scheme -/
 

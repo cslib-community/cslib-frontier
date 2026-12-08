@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.GenericRAM.Native.IndexFold
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Foundations.Combinatorics.SubsetPairCount
 public import CslibFrontier.Foundations.Data.BitString.Combination
 public import CslibFrontier.Foundations.Data.BitString.Support
@@ -278,30 +279,26 @@ theorem length_encNat_subsetPairCount_le (n q : ℕ) :
 
 /-! ## Section 2: Polynomial-time combinatorial `(E, U)` unranker and bijection -/
 
-/-- Decoded `(indE, indU, negSign)` triple: length-`n` indicators and `Odd (#E - #U)` flag. -/
-abbrev DecodedPair : Type := List Bool × List Bool × Bool
+/-- Decoded `(indE, indU, negSign)` record: length-`n` indicators and `Odd (#E - #U)` flag. -/
+structure DecodedPair where
+  /-- First indicator list `indE` (length `n`). -/
+  indE : List Bool
+  /-- Second indicator list `indU` (length `n`, pointwise contained in `indE`). -/
+  indU : List Bool
+  /-- Parity sign flag `decide (Odd (#E - #U))`. -/
+  negSign : Bool
+  deriving DecidableEq, Inhabited
 
-/-- First indicator list `indE` of a `DecodedPair`. -/
-abbrev DecodedPair.indE (d : DecodedPair) : List Bool := d.1
-
-/-- Inner indicator and sign pair `(indU, negSign)` of a `DecodedPair`. -/
-abbrev DecodedPair.innerSign (d : DecodedPair) : List Bool × Bool := d.2
-
-/-- Second indicator list `indU` of a `DecodedPair`. -/
-abbrev DecodedPair.indU (d : DecodedPair) : List Bool := d.innerSign.1
-
-/-- Parity sign flag `negSign` of a `DecodedPair`. -/
-abbrev DecodedPair.negSign (d : DecodedPair) : Bool := d.innerSign.2
-
-/-- Combinatorial `(E, U)` unranker: decodes `j < subsetPairCount n q` into `(indE, indU, negSign)`
-without materializing subsets, with deterministic empty-pair fallback for `j ≥ C_q`. -/
+/-- Combinatorial `(E, U)` unranker: decodes `j < subsetPairCount n q` into
+`⟨indE, indU, negSign⟩` without materializing subsets, with deterministic empty-pair fallback
+for `j ≥ C_q`. -/
 def unrankSubsetPair (n q j : ℕ) : DecodedPair :=
   let table := pascalTable n
   (Internal.findBucket n q j table).elim
-    (List.replicate n false, List.replicate n false, false) fun bo =>
+    ⟨List.replicate n false, List.replicate n false, false⟩ fun bo =>
       let indE := Internal.unrankComb n bo.1 (bo.2 / 2 ^ bo.1) table
       let indU := Internal.scatterMask indE (bo.2 % 2 ^ bo.1)
-      (indE, indU, (indE.count true - indU.count true) % 2 == 1)
+      ⟨indE, indU, (indE.count true - indU.count true) % 2 == 1⟩
 
 private theorem foldl_bucketStep_spec (rowN : List ℕ) (m j : ℕ) :
     let res := (List.range m).foldl (Internal.bucketStep rowN) (j, none)
@@ -422,12 +419,12 @@ private theorem pureScatter_injective {indE : List Bool} {m₁ m₂ : ℕ}
 
 /-- Out-of-range indices `j ≥ subsetPairCount n q` return the empty-pair fallback. -/
 theorem unrankSubsetPair_of_le {n q j : ℕ} (hj : subsetPairCount n q ≤ j) :
-    unrankSubsetPair n q j = (List.replicate n false, List.replicate n false, false) := by
+    unrankSubsetPair n q j = ⟨List.replicate n false, List.replicate n false, false⟩ := by
   simp [unrankSubsetPair, findBucket_of_le hj]
 
 /-- The first indicator `indE` returned by `unrankSubsetPair n q j` has exact length `n`. -/
 @[simp] theorem length_fst_unrankSubsetPair (n q j : ℕ) :
-    (unrankSubsetPair n q j).1.length = n := by
+    (unrankSubsetPair n q j).indE.length = n := by
   by_cases hj : j < subsetPairCount n q
   · obtain ⟨_, _, hfb, -⟩ := findBucket_of_lt hj
     simp [unrankSubsetPair, hfb, unrankComb_eq_unrankCombination, length_unrankCombination]
@@ -436,7 +433,6 @@ theorem unrankSubsetPair_of_le {n q j : ℕ} (hj : subsetPairCount n q ≤ j) :
 /-- The second indicator `indU` returned by `unrankSubsetPair n q j` has exact length `n`. -/
 @[simp] theorem length_snd_unrankSubsetPair (n q j : ℕ) :
     (unrankSubsetPair n q j).indU.length = n := by
-  dsimp only [DecodedPair.indU, DecodedPair.innerSign]
   by_cases hj : j < subsetPairCount n q
   · obtain ⟨_, _, hfb, -⟩ := findBucket_of_lt hj
     simp [unrankSubsetPair, hfb, scatterMask_eq_pure, length_pureScatter,
@@ -447,7 +443,6 @@ theorem unrankSubsetPair_of_le {n q j : ℕ} (hj : subsetPairCount n q ≤ j) :
 theorem getD_snd_imp_fst_unrankSubsetPair (n q j i : ℕ) :
     (unrankSubsetPair n q j).indU.getD i false = true →
       (unrankSubsetPair n q j).indE.getD i false = true := by
-  dsimp only [DecodedPair.indU, DecodedPair.innerSign, DecodedPair.indE]
   by_cases hj : j < subsetPairCount n q
   · obtain ⟨_, _, hfb, -⟩ := findBucket_of_lt hj
     simp only [unrankSubsetPair, hfb, Option.elim_some, scatterMask_eq_pure]
@@ -456,7 +451,7 @@ theorem getD_snd_imp_fst_unrankSubsetPair (n q j i : ℕ) :
 
 /-- Weight bound: `indE` has at most `min q n` (hence at most `q`) `true` entries. -/
 theorem count_true_fst_unrankSubsetPair_le (n q j : ℕ) :
-    (unrankSubsetPair n q j).1.count true ≤ min q n := by
+    (unrankSubsetPair n q j).indE.count true ≤ min q n := by
   by_cases hj : j < subsetPairCount n q
   · obtain ⟨s, offset, hfb, hs_le, hoff_lt, -⟩ := findBucket_of_lt hj
     have hr_lt : offset / 2 ^ s < n.choose s := by
@@ -470,7 +465,6 @@ theorem snd_snd_unrankSubsetPair_eq_decide_odd (n q j : ℕ) :
     (unrankSubsetPair n q j).negSign =
       decide (Odd ((unrankSubsetPair n q j).indE.count true -
         (unrankSubsetPair n q j).indU.count true)) := by
-  dsimp only [DecodedPair.negSign, DecodedPair.indE, DecodedPair.indU, DecodedPair.innerSign]
   by_cases hj : j < subsetPairCount n q
   · obtain ⟨_, _, h, -⟩ := findBucket_of_lt hj; simp only [unrankSubsetPair, h, Option.elim_some]
     rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_eq, Nat.odd_iff]
@@ -482,7 +476,7 @@ abbrev ValidSubsetPair (n q : ℕ) : Type :=
 
 /-- Every decoded `unrankSubsetPair n q j` has `#E ≤ q`. -/
 theorem card_fst_supportOfList_unrankSubsetPair_le (n q j : ℕ) :
-    (supportOfList n (unrankSubsetPair n q j).1).card ≤ q := by
+    (supportOfList n (unrankSubsetPair n q j).indE).card ≤ q := by
   rw [card_supportOfList_of_length (length_fst_unrankSubsetPair n q j)]
   exact (count_true_fst_unrankSubsetPair_le n q j).trans (Nat.min_le_left q n)
 
@@ -501,8 +495,8 @@ def unrankValidSubsetPair (n q : ℕ) (j : Fin (subsetPairCount n q)) : ValidSub
 
 private theorem unrankPair_injective {n q j₁ j₂ : ℕ}
     (hj₁ : j₁ < subsetPairCount n q) (hj₂ : j₂ < subsetPairCount n q)
-    (hE : (unrankSubsetPair n q j₁).1 = (unrankSubsetPair n q j₂).1)
-    (hU : (unrankSubsetPair n q j₁).2.1 = (unrankSubsetPair n q j₂).2.1) : j₁ = j₂ := by
+    (hE : (unrankSubsetPair n q j₁).indE = (unrankSubsetPair n q j₂).indE)
+    (hU : (unrankSubsetPair n q j₁).indU = (unrankSubsetPair n q j₂).indU) : j₁ = j₂ := by
   obtain ⟨s₁, off₁, hfb₁, _, hoff₁, hj₁_eq⟩ := findBucket_of_lt hj₁
   obtain ⟨s₂, off₂, hfb₂, _, hoff₂, hj₂_eq⟩ := findBucket_of_lt hj₂
   have hr₁ : off₁ / 2 ^ s₁ < n.choose s₁ := by
@@ -589,7 +583,7 @@ theorem nodup_map_unrankSubsetPair (n q : ℕ) :
     ((List.range (subsetPairCount n q)).map (unrankSubsetPair n q)).Nodup := by
   rw [List.nodup_map_iff_inj_on List.nodup_range]; intro j₁ hj₁ j₂ hj₂ heq
   exact unrankPair_injective (List.mem_range.mp hj₁) (List.mem_range.mp hj₂)
-    (congrArg Prod.fst heq) (congrArg (fun x => x.2.1) heq)
+    (congrArg DecodedPair.indE heq) (congrArg DecodedPair.indU heq)
 
 /-- Exact completeness: every valid pair `(E, U)` with `#E ≤ q` and `U ⊆ E` is decoded at a
 unique index `j < subsetPairCount n q`. -/
@@ -597,21 +591,22 @@ theorem existsUnique_unrankSubsetPair (n q : ℕ) {E U : Finset (Fin n)}
     (hE : E.card ≤ q) (hU : U ⊆ E) :
     ∃! j, j < subsetPairCount n q ∧
       unrankSubsetPair n q j =
-        (List.ofFn (fun i => decide (i ∈ E)), List.ofFn (fun i => decide (i ∈ U)),
-          decide (Odd (E.card - U.card))) := by
+        ⟨List.ofFn (fun i => decide (i ∈ E)), List.ofFn (fun i => decide (i ∈ U)),
+          decide (Odd (E.card - U.card))⟩ := by
   obtain ⟨j₀, hj₀, hunique⟩ :=
     (bijective_unrankValidSubsetPair n q).existsUnique ⟨(E, U), ⟨hE, hU⟩⟩
   simp only [unrankValidSubsetPair, Subtype.mk.injEq, Prod.mk.injEq] at hj₀
   have hE₀ := (hj₀.1 ▸ ofFn_decide_mem_supportOfList (length_fst_unrankSubsetPair n q j₀.val)).symm
   have hU₀ := (hj₀.2 ▸ ofFn_decide_mem_supportOfList (length_snd_unrankSubsetPair n q j₀.val)).symm
-  refine ⟨j₀.val, ⟨j₀.isLt, Prod.ext hE₀ (Prod.ext hU₀ ?_)⟩, fun j ⟨hj_lt, hj_eq⟩ =>
-    congrArg Fin.val (hunique ⟨j, hj_lt⟩ (Subtype.ext ?_))⟩
-  · change (unrankSubsetPair n q j₀.val).negSign = _
-    rw [snd_snd_unrankSubsetPair_eq_decide_odd, DecodedPair.indE,
+  have hns : (unrankSubsetPair n q j₀.val).negSign = decide (Odd (E.card - U.card)) := by
+    rw [snd_snd_unrankSubsetPair_eq_decide_odd,
       ← card_supportOfList_of_length (length_fst_unrankSubsetPair n q j₀.val),
       ← card_supportOfList_of_length (length_snd_unrankSubsetPair n q j₀.val), hj₀.1, hj₀.2]
-  · simp only [unrankValidSubsetPair, DecodedPair.indE, DecodedPair.indU, DecodedPair.innerSign,
-      hj_eq, supportOfList_ofFn_decide]
+  refine ⟨j₀.val, ⟨j₀.isLt, ?_⟩, fun j ⟨hj_lt, hj_eq⟩ =>
+    congrArg Fin.val (hunique ⟨j, hj_lt⟩ (Subtype.ext ?_))⟩
+  · cases h : unrankSubsetPair n q j₀.val
+    simp_all
+  · simp only [unrankValidSubsetPair, hj_eq, supportOfList_ofFn_decide]
 
 /-! ## Section 3: Plain `ComputableInPolyTime` and `NativeCertificate` witnesses -/
 
@@ -633,8 +628,10 @@ abbrev SubsetPairQuery.deg (p : SubsetPairQuery) : ℕ := p.params.2
 /-- Binary rank index `j` of a `SubsetPairQuery`. -/
 abbrev SubsetPairQuery.index (p : SubsetPairQuery) : ℕ := p.2
 
-/-- Encoding for decoded `(indE, indU, negSign)` triples. -/
-abbrev encDecodedPair : DecodedPair ↪ List Bool := encProd encBits (encProd encBits encBool)
+/-- Encoding of `DecodedPair`, encoding `(indE, indU, negSign)` in field order as
+`encProd encBits (encProd encBits encBool)`. -/
+enc_structure encDecodedPair : DecodedPair where
+  indE : encBits, indU : encBits, negSign : encBool
 
 /-- Pascal tables of binomial coefficients, such as `pascalTable n`, as lists of rows with entries
 in binary: the concatenation of the framed rows, each row the concatenation of its framed entries,
@@ -865,7 +862,7 @@ private theorem computableInPolyTime_scatterMask :
   have hrepF : ComputableInPolyTime (fun n : ℕ => List.replicate n false) encUnary encBits := by
     fun_prop
   have hzeros := hrepF.comp hn_in
-  have hfall := hzeros.prod (hzeros.prod (const (encOut := encBool) false))
+  have hfall := encDecodedPair_mk_polyTime hzeros hzeros (const (encOut := encBool) false)
   have hq_fst := fst encIn (encProd encUnary encNat)
   have hq_snd := snd encIn (encProd encUnary encNat)
   have hq_pow := binary_two_pow.comp hq_snd.fst'
@@ -877,7 +874,7 @@ private theorem computableInPolyTime_scatterMask :
   have hq_diff := unary_sub.comp
     ((bitsCountWithInput hq_indE (const true)).prod (bitsCountWithInput hq_indU (const true)))
   have hq_sign := (binary_mod.comp ((unary_to_binary.comp hq_diff).prod (const 2))).beq (const 1)
-  exact optionElimWithInput hfb hfall (hq_indE.prod (hq_indU.prod hq_sign))
+  exact optionElimWithInput hfb hfall (encDecodedPair_mk_polyTime hq_indE hq_indU hq_sign)
 
 /-- **Unranking combinations is polynomial-time**, from `(m, k)` in unary and the rank in
 binary. -/
@@ -989,7 +986,7 @@ theorem run_eq_foldl_map (body : DecodedPair × β → β) (n q : ℕ) (initial 
 /-- Commutative-monoid accumulation via `run` sums over all `E ⊆ Fin n` (`#E ≤ q`) and `U ⊆ E`. -/
 theorem run_add_eq_sum_validSubsetPairs {M : Type} [AddCommMonoid M]
     (n q : ℕ) (f : Finset (Fin n) → Finset (Fin n) → Bool → M) :
-    run (fun ((indE, indU, negSign), acc) =>
+    run (fun (⟨indE, indU, negSign⟩, acc) =>
       acc + f (supportOfList n indE) (supportOfList n indU) negSign) n q 0 =
       ∑ E ∈ (Finset.univ : Finset (Fin n)).powerset.filter (fun E => E.card ≤ q),
         ∑ U ∈ E.powerset, f E U (decide (Odd (E.card - U.card))) := by
@@ -1008,8 +1005,7 @@ theorem run_add_eq_sum_validSubsetPairs {M : Type} [AddCommMonoid M]
       ∑ j : Fin (subsetPairCount n q), φ (validSubsetPairEquiv n q j) :=
     Finset.sum_congr rfl fun j _ => by
       simp only [φ, validSubsetPairEquiv, Equiv.ofBijective_apply, unrankValidSubsetPair,
-        snd_snd_unrankSubsetPair_eq_decide_odd, DecodedPair.indE,
-        DecodedPair.indU, DecodedPair.innerSign,
+        snd_snd_unrankSubsetPair_eq_decide_odd,
         card_supportOfList_of_length (length_fst_unrankSubsetPair n q j.val),
         card_supportOfList_of_length (length_snd_unrankSubsetPair n q j.val)]
   rw [hcongr, Equiv.sum_comp (validSubsetPairEquiv n q) φ]
@@ -1019,15 +1015,15 @@ theorem run_add_eq_sum_validSubsetPairs {M : Type} [AddCommMonoid M]
 over any commutative ring `R` ([OpenAI2026ETH], Lemma 3.3 eq. (3.10), Proposition 3.4). -/
 theorem run_mobius_eq_sum_restricted_subsets {R : Type} [CommRing R]
     (n q : ℕ) (g : Finset (Fin n) → Finset (Fin n) → R) :
-    run (fun ((indE, indU, negSign), acc) =>
+    run (fun (⟨indE, indU, negSign⟩, acc) =>
       let term := g (supportOfList n indE) (supportOfList n indU)
       if negSign then acc - term else acc + term) n q 0 =
       ∑ E ∈ (Finset.univ : Finset (Fin n)).powerset.filter (fun E => E.card ≤ q),
         ∑ U ∈ E.powerset, (-1 : R) ^ (E.card - U.card) * g E U := by
-  have hbody : (fun (((indE, indU, negSign), acc) : DecodedPair × R) =>
+  have hbody : (fun ((⟨indE, indU, negSign⟩, acc) : DecodedPair × R) =>
       let term := g (supportOfList n indE) (supportOfList n indU)
       if negSign then acc - term else acc + term) =
-      fun ((indE, indU, negSign), acc) => acc + (if negSign then (-1 : R) else 1) *
+      fun (⟨indE, indU, negSign⟩, acc) => acc + (if negSign then (-1 : R) else 1) *
         g (supportOfList n indE) (supportOfList n indU) := by
     funext ⟨⟨_, _, negSign⟩, _⟩; cases negSign <;> simp [sub_eq_add_neg]
   rw [hbody, run_add_eq_sum_validSubsetPairs n q

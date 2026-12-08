@@ -55,13 +55,25 @@ open Probability Probability.PMF Turing.MultiTapeTM Interactive
 open scoped ENNReal _root_.Matrix
 
 /-- Native signing input: parameters, secret integer rows, public matrix rows, message bits. -/
-abbrev LyubashevskySignInput :=
-  LyubashevskyParams × List (List ℤ) × List (List ℤ) × List Bool
+structure LyubashevskySignInput where
+  /-- Lattice and rejection-sampling parameters. -/
+  params : LyubashevskyParams
+  /-- Secret matrix rows as integer lists. -/
+  secret : List (List ℤ)
+  /-- Public matrix rows as integer lists. -/
+  matrix : List (List ℤ)
+  /-- Message bits. -/
+  msg : List Bool
+  deriving @[expose] DecidableEq, Repr
 
-/-- Matrix entries are binary; dimensions and sampling width retain the parameter encoding. -/
-@[expose] def encLyubashevskySignInput : LyubashevskySignInput ↪ List Bool :=
-  encProd encLyubashevskyParams
-    (encProd (encList (encList encIntBin)) (encProd (encList (encList encIntBin)) encBits))
+/-- Encoding of `LyubashevskySignInput`, encoding `(params, secret, matrix, msg)` in field order:
+`params` via `encLyubashevskyParams`, `secret` and `matrix` via `encList (encList encIntBin)`
+(binary entries), and `msg` via `encBits`, right-nested with `encProd`. -/
+enc_structure encLyubashevskySignInput : LyubashevskySignInput where
+  params : encLyubashevskyParams,
+  secret : (encList (encList encIntBin)),
+  matrix : (encList (encList encIntBin)),
+  msg : encBits
 
 /-- Input `(input, y)` of the native commitment, with the commitment randomness `y` in binary: the
 signing input encoded by `encLyubashevskySignInput`, then `y : List ℤ` as a list of binary
@@ -73,26 +85,27 @@ abbrev encLyubashevskySignWithRandomness : LyubashevskySignInput × List ℤ ↪
 /-- Native commitment from public matrix rows and commitment randomness. -/
 def lyubashevskySignCommitment
     (input : LyubashevskySignInput × List ℤ) : List Bool :=
-  let ((p, _, matrix, _), randomness) := input
-  encList encIntBin ((List.range p.n).map fun i =>
-    zmodReduce p.q (ListMatrix.dotProduct p.m (matrix.getD i []) randomness))
+  let (inp, randomness) := input
+  encList encIntBin ((List.range inp.params.n).map fun i =>
+    zmodReduce inp.params.q (ListMatrix.dotProduct inp.params.m (inp.matrix.getD i []) randomness))
 
 /-- Native shifted response from secret rows, commitment randomness and raw challenge bits. -/
 def lyubashevskySignResponse
     (input : (LyubashevskySignInput × List ℤ) × List Bool) : List ℤ :=
-  let (((p, secret, _, _), randomness), challenge) := input
-  (List.range p.m).map fun i =>
+  let ((inp, randomness), challenge) := input
+  (List.range inp.params.m).map fun i =>
     randomness.getD i 0 +
-      ListMatrix.dotProduct p.k (secret.getD i []) (challengeIntList p.k challenge)
+      ListMatrix.dotProduct inp.params.k (inp.secret.getD i [])
+        (challengeIntList inp.params.k challenge)
 
 /-- Compute the commitment and shifted response, retaining exactly the inner-box responses.
 A short hash result is padded with false bits, and excess bits are ignored. -/
 def lyubashevskySignPostprocess (hash : List Bool × List Bool → List Bool)
     (input : LyubashevskySignInput × List ℤ) : Option (List Bool × List Bool) :=
-  let ((p, _, _, msg), _) := input
+  let (inp, _) := input
   let commitment := lyubashevskySignCommitment input
-  let response := lyubashevskySignResponse (input, hash (msg, commitment))
-  if inBoxList p.m (p.γ - p.β) response then
+  let response := lyubashevskySignResponse (input, hash (inp.msg, commitment))
+  if inBoxList inp.params.m (inp.params.γ - inp.params.β) response then
     some (commitment, encList encIntBin response)
   else none
 
@@ -101,7 +114,7 @@ def lyubashevskySignPostprocess (hash : List Bool × List Bool → List Bool)
 theorem computableInPolyTime_lyubashevskySignCommitment :
     ComputableInPolyTime lyubashevskySignCommitment
       encLyubashevskySignWithRandomness encBits := by
-  unfold lyubashevskySignCommitment encLyubashevskySignWithRandomness encLyubashevskySignInput
+  unfold lyubashevskySignCommitment encLyubashevskySignWithRandomness
   fun_prop
 
 /-- Polynomial-time computation of the native response. -/
@@ -110,7 +123,7 @@ theorem computableInPolyTime_lyubashevskySignResponse :
     ComputableInPolyTime lyubashevskySignResponse
       (encProd encLyubashevskySignWithRandomness encBits)
       (encList encIntBin) := by
-  unfold lyubashevskySignResponse encLyubashevskySignWithRandomness encLyubashevskySignInput
+  unfold lyubashevskySignResponse encLyubashevskySignWithRandomness
   fun_prop
 
 /-- The actual signing postprocessing is polynomial-time for a polynomial-time hash. -/
@@ -120,34 +133,14 @@ theorem computableInPolyTime_lyubashevskySignPostprocess
     (hhash : ComputableInPolyTime hash (encProd encBits encBits) encBits) :
     ComputableInPolyTime (lyubashevskySignPostprocess hash)
       encLyubashevskySignWithRandomness encCommitResponseOrAbort := by
-  let e := encProd encLyubashevskySignInput (encList encIntBin)
-  have hw := computableInPolyTime_lyubashevskySignCommitment
-  have hmsg : ComputableInPolyTime (fun x : LyubashevskySignInput × List ℤ => x.1.2.2.2)
-      e encBits := by
-    unfold e encLyubashevskySignInput
-    fun_prop
-  have hh := hhash.comp (hmsg.prod hw)
-  have hz := computableInPolyTime_lyubashevskySignResponse.comp
-    ((ComputableInPolyTime.id').prod hh)
-  have hm : ComputableInPolyTime (fun x : LyubashevskySignInput × List ℤ => x.1.1.m)
-      e encUnary := by
-    unfold e encLyubashevskySignInput
-    fun_prop
-  have hb : ComputableInPolyTime
-      (fun x : LyubashevskySignInput × List ℤ => x.1.1.γ - x.1.1.β) e encNat := by
-    unfold e encLyubashevskySignInput
-    fun_prop
-  have hc := computableInPolyTime_inBoxList.comp (hm.prod (hb.prod hz))
-  exact hc.ite' ((ComputableInPolyTime.optionSome (encProd encBits encBits)).comp
-    (hw.prod hz.encoding_comp))
-    (ComputableInPolyTime.const none)
+  unfold lyubashevskySignPostprocess encLyubashevskySignWithRandomness
+  fun_prop
 
 /-- One native signing attempt, with `m * width` independent fair bits. -/
 noncomputable def lyubashevskySignAttemptNative (hash : List Bool × List Bool → List Bool)
     (input : LyubashevskySignInput) : ProbComp (Option (List Bool × List Bool)) :=
-  let (p, _, _, _) := input
   (fun r => lyubashevskySignPostprocess hash (input, r)) <$>
-    sampleIntBoxList p.γ p.m p.width
+    sampleIntBoxList input.params.γ input.params.m input.params.width
 
 /-- Uniform strict-PPT efficiency of the signing attempt, including its failure result. -/
 theorem isPPTOn_lyubashevskySignAttemptNative
@@ -157,9 +150,7 @@ theorem isPPTOn_lyubashevskySignAttemptNative
       (lyubashevskySignAttemptNative hash) := by
   refine (isPPTOn_sampleIntBoxList ?_ ?_ ?_).map_with
     (computableInPolyTime_lyubashevskySignPostprocess hhash)
-  all_goals
-    unfold encLyubashevskySignInput
-    fun_prop
+  all_goals fun_prop
 
 /-- Canonical native input for a typed secret and public matrix. The public `T = A S` matrix
 is not needed by signing. -/
@@ -167,8 +158,8 @@ def lyubashevskySignInput (p : LyubashevskyParams)
     (S : Matrix (Fin p.m) (Fin p.k) ℤ)
     (A : Matrix (Fin p.n) (Fin p.m) (ZMod p.q)) (msg : List Bool) :
     LyubashevskySignInput :=
-  (p, List.ofFn fun i => List.ofFn (S i),
-    List.ofFn fun i => List.ofFn fun j => ZMod.cast (A i j), msg)
+  ⟨p, List.ofFn fun i => List.ofFn (S i),
+    List.ofFn fun i => List.ofFn fun j => ZMod.cast (A i j), msg⟩
 
 /-- The typed challenge function actually implemented by the native hash call. -/
 def lyubashevskyNativeHash (hash : List Bool × List Bool → List Bool)
@@ -187,13 +178,13 @@ theorem lyubashevskySignCommitment_ofFn (p : LyubashevskyParams)
     (A : Matrix (Fin p.n) (Fin p.m) (ZMod p.q)) (msg : List Bool) (r : Fin p.m → ℤ) :
     lyubashevskySignCommitment (lyubashevskySignInput p S A msg, List.ofFn r) =
       encZModVec p.n p.q (A *ᵥ (Int.cast ∘ r)) := by
+  dsimp only [lyubashevskySignCommitment, lyubashevskySignInput]
   change encList encIntBin _ = encList encIntBin _
   apply congrArg (encList encIntBin)
   rw [← List.map_coe_finRange_eq_range, List.map_map]
   conv_rhs => rw [List.ofFn_eq_map]
   refine List.map_congr_left fun i _ => ?_
-  rw [Function.comp_apply, zmodReduce_eq_cast,
-    ListMatrix.intCast_dotProduct_matrix_ofFn A r i]
+  rw [Function.comp_apply, zmodReduce_eq_cast, ListMatrix.intCast_dotProduct_matrix_ofFn A r i]
 
 /-- Response computation agrees with the typed integer matrix product on canonical inputs. -/
 theorem lyubashevskySignResponse_ofFn (p : LyubashevskyParams)

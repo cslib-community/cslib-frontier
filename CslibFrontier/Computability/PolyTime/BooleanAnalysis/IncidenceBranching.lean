@@ -115,9 +115,9 @@ increasing order. -/
 @[expose] def branchVars (n : ℕ) (sys : List (List (List ℕ))) : List ℕ :=
   HeavyBranchFold.heavyVarList n (threshold n sys) sys
 
-/-- The input `(n, S, sys)` of the streaming branching, with `S = branchVars n sys`. -/
+/-- The input `⟨n, S, sys⟩` of the streaming branching, with `S = branchVars n sys`. -/
 @[expose] def branchInput (n : ℕ) (sys : List (List (List ℕ))) : HeavyBranchFold.BranchInput :=
-  (n, branchVars n sys, sys)
+  ⟨n, branchVars n sys, sys⟩
 
 /-- `(n', sys')` is a **reduced branch** of `(n, sys)`: fixing the branching variables to some
 values leaves the nonempty system `sys'` on its `n'` relabeled free variables, without a
@@ -395,10 +395,9 @@ theorem computableInPolyTime_branchVars :
 @[fun_prop]
 theorem computableInPolyTime_branchInput :
     CPT (fun p : ℕ × List (List (List ℕ)) => branchInput p.1 p.2)
-      (encProd encUnary encSparseSystem) HeavyBranchFold.encBranchInput := by
-  unfold HeavyBranchFold.encBranchInput
-  exact (fst encUnary encSparseSystem).prod
-    (computableInPolyTime_branchVars.prod (snd encUnary encSparseSystem))
+      (encProd encUnary encSparseSystem) HeavyBranchFold.encBranchInput :=
+  HeavyBranchFold.encBranchInput_mk_polyTime (fst encUnary encSparseSystem)
+    computableInPolyTime_branchVars (snd encUnary encSparseSystem)
 
 end
 

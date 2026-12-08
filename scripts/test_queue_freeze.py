@@ -47,9 +47,31 @@ class FreezeInForceTests(unittest.TestCase):
                                    ("no calendar time",
                                     "FREEZE owner=a until=2026-13-45T00:00Z reason=x", True),
                                    ("inside a longer fence",
-                                    f"````\n```\nquoted\n```\n{FREEZE}\n````", True)):
+                                    f"````\n```\nquoted\n```\n{FREEZE}\n````", True),
+                                   ("inside a 5-space list-item fence",
+                                    f"1. Note:\n   - Example:\n     ```text\n     {FREEZE}\n     ```\n",
+                                    True)):
             with self.subTest(name):
                 self.assertIsNone(self.state(post(body, writer=writer)))
+
+    def test_inline_triple_backticks_do_not_hide_a_freeze_and_list_fenced_release_is_ignored(self) -> None:
+        # Line-leading inline triple-backtick span and top-level 4-space fence do not swallow FREEZE.
+        for prefix in ("```FREEZE``` note", "    ```"):
+            with self.subTest(prefix=prefix):
+                state = self.state(post(f"{prefix}\n\n{FREEZE}\n"))
+                self.assertIsNotNone(state)
+                assert state is not None
+                self.assertEqual(state[0], "bump-1")
+        # A 5-space list-item fenced FREEZE-RELEASED must not release an active freeze.
+        quoted_release = post(
+            "1. Note:\n"
+            "   - To release later, post:\n"
+            "     ```text\n"
+            "     FREEZE-RELEASED by=bump-1 reason=example\n"
+            "     ```\n",
+            "2026-12-07T11:30:00Z",
+        )
+        self.assertIsNotNone(self.state(post(FREEZE), quoted_release))
 
     def test_a_line_binds_for_at_most_the_lease(self) -> None:
         long = "FREEZE owner=a until=2026-12-30T00:00Z reason=x"

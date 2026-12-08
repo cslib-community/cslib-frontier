@@ -12,9 +12,9 @@ public import CslibFrontier.Computability.Complexity.Classes.Space.Nondeterminis
 import CslibFrontier.Computability.Complexity.Problems.STCON.JustesenSourceLoop.Scheduler
 import CslibFrontier.Computability.Complexity.Problems.STCON.SeedScheduler.Replay
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.JustesenBit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.RadixRounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Routines
@@ -26,6 +26,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Foundations.Data.Fin.Prod
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Space
 
 /-!
 # Unambiguous space equals nondeterministic space without constructibility
@@ -235,19 +236,29 @@ private def radixEndpointIDs (p : STCON.LayeredParameters × ℕ) : ℕ × ℕ :
   let last := p.1.width - 1
   (rootID p.1.source p.2, rootID (last + p.1.width * last) p.2)
 
+attribute [local fun_prop] STCON.encLayeredParameters_source_budget
+  STCON.encLayeredParameters_width_budget
+  STCON.encLayeredQuery_radix_budget STCON.encLayeredQuery_inputLength_budget
+  STCON.encLayeredQuery_fromLayer_budget STCON.encLayeredQuery_fromLabel_budget
+  STCON.encLayeredQuery_toLayer_budget STCON.encLayeredQuery_toLabel_budget
+  STCON.encJustesenSubdivisionContext_parameters_budget
+  STCON.encJustesenSubdivisionContext_field_budget STCON.encJustesenSubdivisionContext_rank_budget
+  STCON.encSeedSearchParameters_graph_budget STCON.encSeedSearchParameters_search_budget
+  STCON.encSeedSearchSetup_mk_budget encSeedSearchSize_seedLimit_budget
+  encSeedSearchSize_subdivision_budget encSubdivisionSize_chainBound_budget
+
 private theorem radixEndpointIDs_inSpace :
     ComputableInSpace radixEndpointIDs (encProd STCON.encLayeredParameters encNat)
       (encProd encNat encNat)
       (fun p => (encProd STCON.encLayeredParameters encNat p).length) := by
-  have hp := fst STCON.encLayeredParameters encNat
-  have hb := snd STCON.encLayeredParameters encNat
-  have hw := STCON.encLayeredParameters_width_budget hp
-  have hl := budget_natPred hw
-  have hs := budget_comp_linear rootID_inSpace
-    (budget_prod (STCON.encLayeredParameters_source_budget hp) hb)
-  have ht := budget_comp_linear rootID_inSpace
-    (budget_prod (budget_natAdd hl (budget_natMul hw hl)) hb)
-  exact budget_prod hs ht
+  let E := encProd STCON.encLayeredParameters encNat
+  have := budget_comp_linear rootID_inSpace (by space : ComputableInSpace
+    (fun p : STCON.LayeredParameters × ℕ => (p.1.source, p.2)) E (encProd encNat encNat)
+    fun p => (E p).length)
+  have := budget_comp_linear rootID_inSpace (by space : ComputableInSpace
+    (fun p : STCON.LayeredParameters × ℕ => ((p.1.width - 1) + p.1.width * (p.1.width - 1), p.2))
+    E (encProd encNat encNat) fun p => (E p).length)
+  space [radixEndpointIDs]
 
 private def radixSetupOfParameters (p : STCON.SeedSearchParameters) : STCON.SeedSearchSetup :=
   let ids := radixEndpointIDs (p.graph, p.search.subdivision.chainBound)
@@ -448,34 +459,25 @@ private theorem modeLayeredEdgeQuery_inSpace {k : ℕ} {State : Type} [Fintype S
     (ntm : MultiTapeNTM k Bool State) :
     ComputableInSpace (modeLayeredEdgeQuery ntm) encModeLayeredQuery encBool
       (fun q => (encModeLayeredQuery q).length) := by
-  have hi := budget_id (enc := encModeLayeredQuery)
-    (S := fun q => (encModeLayeredQuery q).length) (.refl _)
-  have hB := encModeLayeredQuery_radix_budget hi
-  have hn := encModeLayeredQuery_inputLength_budget hi
-  have hm := modeIsAccept_budget (encModeLayeredQuery_mode_budget hi)
-  have hi₀ := encModeLayeredQuery_fromLayer_budget hi
-  have hu := encModeLayeredQuery_fromLabel_budget hi
-  have hi₁ := encModeLayeredQuery_toLayer_budget hi
-  have hv := encModeLayeredQuery_toLabel_budget hi
-  have hs := encModeLayeredQuery_symbol_budget hi
-  have hN := vertexBound_budget (k := k) hB
-  have he := edgeWithSymbol_budget ntm hB hn hu hv hs
+  let S (q : ModeLayeredQuery) := (encModeLayeredQuery q).length
+  have hB : ComputableInSpace ModeLayeredQuery.radix encModeLayeredQuery encNat S := by space
+  have hn : ComputableInSpace ModeLayeredQuery.inputLength encModeLayeredQuery encNat S := by space
+  have hu : ComputableInSpace ModeLayeredQuery.fromLabel encModeLayeredQuery encNat S := by space
+  have hv : ComputableInSpace ModeLayeredQuery.toLabel encModeLayeredQuery encNat S := by space
+  have hs : ComputableInSpace ModeLayeredQuery.symbol encModeLayeredQuery (encOption encBool) S :=
+    by space
+  have := vertexBound_budget (k := k) hB
+  have := edgeWithSymbol_budget ntm hB hn hu hv hs
   have hb := bad_budget (k := k) (State := State) hB hn hu
   have ho := overflow_budget ntm hB hn hu hs
-  have hsink : ComputableInSpace
-      (fun q : ModeLayeredQuery =>
+  have : ComputableInSpace (fun q : ModeLayeredQuery =>
         match q.mode with
         | .overflow => overflow ntm q.radix q.inputLength q.fromLabel q.symbol
         | .accept => bad (k := k) (State := State) q.radix q.inputLength q.fromLabel)
-      encModeLayeredQuery encBool (fun q => (encModeLayeredQuery q).length) :=
-    (budget_ite hm hb ho).of_enc_eq fun q => by
-      cases q.mode <;> rfl
-  have hlocal := budget_boolOr (budget_natEq hu hv)
-    (budget_iteProp (budget_natEq hu hN) (budget_const false)
-      (budget_iteProp (budget_natEq hv hN) hsink he))
-  exact budget_boolAnd (budget_boolAnd (budget_boolAnd (budget_boolAnd
-    (budget_natEq hi₁ (budget_natSucc hi₀)) (budget_natLt hi₀ hN))
-    (budget_natLe hu hN)) (budget_natLe hv hN)) hlocal
+      encModeLayeredQuery encBool S :=
+    (budget_ite (modeIsAccept_budget (m := ModeLayeredQuery.mode) (by space)) hb ho).of_enc_eq
+      fun q => by cases q.mode <;> rfl
+  space [modeLayeredEdgeQuery]
 
 private theorem modeLayeredCallback_parts_inSpace {k : ℕ} {State : Type} [Fintype State]
     (ntm : MultiTapeNTM k Bool State) (mode : TargetMode) :
@@ -492,20 +494,16 @@ private theorem modeLayeredCallback_parts_inSpace {k : ℕ} {State : Type} [Fint
   have hhalt := sumElim
     (budget_const (encIn := STCON.encLayeredQuery) (encB := encBool) false)
     (budget_const (encIn := encBool) true)
-  have hq := fst STCON.encLayeredQuery (encOption encBool)
-  have hs := snd STCON.encLayeredQuery (encOption encBool)
-  have hmq := encModeLayeredQuery_mk_budget
-    (STCON.encLayeredQuery_radix_budget hq)
-    (STCON.encLayeredQuery_inputLength_budget hq)
-    (budget_const mode)
-    (STCON.encLayeredQuery_fromLayer_budget hq)
-    (STCON.encLayeredQuery_fromLabel_budget hq)
-    (STCON.encLayeredQuery_toLayer_budget hq)
-    (STCON.encLayeredQuery_toLabel_budget hq) hs
-  have hinr := of_inO (ComputableInO.inr STCON.encLayeredQuery encBool)
-  have hleft := budget_comp_linear hinr
-    (budget_comp_linear (modeLayeredEdgeQuery_inSpace ntm) hmq)
-  have hright := budget_comp_linear hinr (fst encBool (encOption encBool))
+  have := modeLayeredEdgeQuery_inSpace ntm
+  have hleft : ComputableInSpace (fun p : STCON.LayeredQuery × Option Bool =>
+      (Sum.inr (modeLayeredEdgeQuery ntm ⟨p.1.radix, p.1.inputLength, mode, p.1.fromLayer,
+        p.1.fromLabel, p.1.toLayer, p.1.toLabel, p.2⟩) : STCON.LayeredQuery ⊕ Bool))
+      (encProd STCON.encLayeredQuery (encOption encBool)) STCON.encLayeredCallback
+      (fun p => (encProd STCON.encLayeredQuery (encOption encBool) p).length) := by space
+  have hright : ComputableInSpace (fun p : Bool × Option Bool =>
+      (Sum.inr p.1 : STCON.LayeredQuery ⊕ Bool))
+      (encProd encBool (encOption encBool)) STCON.encLayeredCallback
+      (fun p => (encProd encBool (encOption encBool) p).length) := by space
   exact ⟨hquery, sumElimFst hleft hright, hhalt⟩
 
 private theorem modeWeightedSubdivisionCallback_parts_inSpace {k : ℕ} {State : Type}
@@ -518,8 +516,6 @@ private theorem modeWeightedSubdivisionCallback_parts_inSpace {k : ℕ} {State :
     ComputableInSpace M.halted enc encBool (fun s => (enc s).length) := by
   let : Inhabited STCON.JustesenSubdivisionContext := ⟨dummySubdivisionContext⟩
   let enc := STCON.encJustesenSubdivisionContext
-  have hid := budget_id (enc := enc) (.refl _)
-  have hp := STCON.encJustesenSubdivisionContext_parameters_budget hid
   obtain ⟨hq, hn, hh⟩ := modeLayeredCallback_parts_inSpace ntm mode
   have ha := sumElim (budget_const (encIn := STCON.encLayeredQuery) (encB := encBool) false)
     (budget_id (enc := encBool) (.refl _))
@@ -528,14 +524,10 @@ private theorem modeWeightedSubdivisionCallback_parts_inSpace {k : ℕ} {State :
     exact (Nat.sub_le _ _).trans ((encSeedSearchSize_seedLimit_length_le _).trans
       ((STCON.encSeedSearchParameters_search_length_le _).trans
         (STCON.encJustesenSubdivisionContext_parameters_length_le ctx)))
-  have hwidth := budget_natPred (budget_comp_linear natSize
-    (encSeedSearchSize_seedLimit_budget (STCON.encSeedSearchParameters_search_budget hp)))
-  have hctxLabel := fst (encProd enc encNat) encNat
-  have hbit := budget_comp_linear fieldContext_indexedBit_inSpace (budget_prod
-    (budget_prod (STCON.encJustesenSubdivisionContext_field_budget
-      (budget_comp_linear (fst enc encNat) hctxLabel))
-      (budget_comp_linear (snd enc encNat) hctxLabel))
-    (snd (encProd enc encNat) encNat))
+  have hbit := budget_comp_linear fieldContext_indexedBit_inSpace (by space : ComputableInSpace
+    (fun p : (STCON.JustesenSubdivisionContext × ℕ) × ℕ => ((p.1.1.field, p.1.2), p.2))
+    (encProd (encProd enc encNat) encNat) (encProd (encProd encFieldContext encNat) encNat)
+    fun p => (encProd (encProd enc encNat) encNat p).length)
   have hcb := QueryMachine.Subdivision.callback_parts_inSpace enc STCON.encLayeredCallback
     (modeLayeredCallback ntm mode)
     (STCON.subdivisionLayeredCall (fun ctx => ctx.parameters.graph))
@@ -543,12 +535,9 @@ private theorem modeWeightedSubdivisionCallback_parts_inSpace {k : ℕ} {State :
       STCON.JustesenSubdivisionContext.rank
       modeSubdivisionSeedWidth modeSubdivisionCodeBit)
     (Sum.elim (fun _ => false) id)
-    (STCON.subdivisionLayeredCall_inSpace enc _ (STCON.encSeedSearchParameters_graph_budget hp))
-    (sourceWeight_inSpace enc _ _
-      modeSubdivisionSeedWidth modeSubdivisionCodeBit
-      (STCON.encLayeredParameters_width_budget (STCON.encSeedSearchParameters_graph_budget hp))
-      (STCON.encJustesenSubdivisionContext_rank_budget hid)
-      hwidth hsize hbit) ha hq hn hh
+    (STCON.subdivisionLayeredCall_inSpace enc _ (by space))
+    (sourceWeight_inSpace enc _ _ modeSubdivisionSeedWidth modeSubdivisionCodeBit
+      (by space) (by space) (by space [modeSubdivisionSeedWidth]) hsize hbit) ha hq hn hh
   exact ⟨hcb.1, hcb.2.1, hcb.2.2.1⟩
 
 private theorem modeWeightedSubdivisionChoice_parts_inSpace {k : ℕ} {State : Type}
@@ -673,17 +662,11 @@ private theorem modeSourceLoop_parts_inSpace {k : ℕ} {State : Type} [Fintype S
 private theorem radixSetupOfParameters_inSpace :
     ComputableInSpace radixSetupOfParameters STCON.encSeedSearchParameters
       STCON.encSeedSearchSetup (fun p => (STCON.encSeedSearchParameters p).length) := by
-  have hid := budget_id (enc := STCON.encSeedSearchParameters) (.refl _)
-  have hids := budget_comp_linear radixEndpointIDs_inSpace (budget_prod
-    (STCON.encSeedSearchParameters_graph_budget hid)
-    (encSubdivisionSize_chainBound_budget (encSeedSearchSize_subdivision_budget
-      (STCON.encSeedSearchParameters_search_budget hid))))
-  have he := snd STCON.encSeedSearchParameters (encProd encNat encNat)
-  have h := budget_comp_linear (STCON.encSeedSearchSetup_mk_budget
-    (fst STCON.encSeedSearchParameters (encProd encNat encNat))
-    (budget_comp_linear (fst encNat encNat) he)
-    (budget_comp_linear (snd encNat encNat) he)) (budget_prod hid hids)
-  exact h
+  have := budget_comp_linear radixEndpointIDs_inSpace (by space : ComputableInSpace
+    (fun p : STCON.SeedSearchParameters => (p.graph, p.search.subdivision.chainBound))
+    STCON.encSeedSearchParameters (encProd STCON.encLayeredParameters encNat)
+    fun p => (STCON.encSeedSearchParameters p).length)
+  space [radixSetupOfParameters]
 
 private theorem enterRadixRound_budget {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
     {k : ℕ} {State : Type} [Fintype State] (ntm : MultiTapeNTM k Bool State)
@@ -906,11 +889,10 @@ private theorem unambiguousRadixScheduler_parts_inSpace
       (fun st => (encUnambiguousRadixState st).length) ∧
     ComputableInSpace M.accept encUnambiguousRadixState encBool
       (fun st => (encUnambiguousRadixState st).length) :=
-  let hid := budget_id (enc := encUnambiguousRadixState) (.refl _)
   ⟨unambiguousRadixScheduler_query_inSpace ntm,
     unambiguousRadixScheduler_next_inSpace ntm,
-    encUnambiguousRadixState_done_budget hid,
-    encUnambiguousRadixState_accepted_budget hid⟩
+    by space [unambiguousRadixScheduler],
+    by space [unambiguousRadixScheduler]⟩
 
 /-! ### Section 2: Mode-parameterized STCON instance and graph semantics -/
 

@@ -14,6 +14,7 @@ public import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete hiding and binding of Pedersen verifiable secret sharing
@@ -289,15 +290,13 @@ theorem dlAdvantage_le_bindingExperiment_add [DecidableEq G]
       Experiment.succProbability
           (bindingExperiment params g fun h => equivocation params <$> B h) +
         (q : ℝ≥0)⁻¹ := by
-  have hzero : ((PMF.uniformOfFintype (ZMod q)).bind fun β => PMF.pure (decide (0 = β))) true =
-      ((q : ℝ≥0)⁻¹ : ℝ≥0) := by
-    rw [PMF.uniformOfFintype_bind_decide_eq_apply_true, ZMod.card]
-    simp
-  rw [dlAdvantage, Experiment.succProbability, Experiment.succProbability, Game.succProbability,
-    Game.succProbability, ← ENNReal.toNNReal_coe ((q : ℝ≥0)⁻¹), ← hzero,
-    ← ENNReal.toNNReal_add (PMF.apply_ne_top _ true) (PMF.apply_ne_top _ true)]
-  refine ENNReal.toNNReal_mono
-    (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ true, PMF.apply_ne_top _ true⟩) ?_
+  suffices ProbComp.eval (dlExperiment q g B) true ≤
+      ProbComp.eval (bindingExperiment params g fun h => equivocation params <$> B h) true +
+        (q : ℝ≥0∞)⁻¹ by
+    ennreal_to_nnreal [dlAdvantage, Experiment.succProbability, Game.succProbability] using this
+  conv_rhs =>
+    arg 2
+    rw [← ZMod.card q, ← PMF.uniformOfFintype_bind_decide_eq_apply_true (0 : ZMod q)]
   simp only [bindingExperiment, dlExperiment, ProbComp.eval_bind, ProbComp.eval_pure,
     ProbComp.eval_uniform, ProbComp.eval_map, PMF.bind_map, Function.comp_def]
   refine PMF.bind_apply_le_add_on_support _ true fun β _ => ?_

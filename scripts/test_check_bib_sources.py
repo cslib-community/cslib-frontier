@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 import sys
 import tempfile
+import time
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -309,10 +310,68 @@ class BibParserTests(unittest.TestCase):
                 r"{\v{S}}palek, \v s, \c{c}, \H{o}, V\'{\i}ctor, Fra\"{\i}sse, {$\delta + \rho$}",
                 "Spalek, s, c, o, Victor, Fraisse, delta + rho",
             ),
+            (
+                r"\href{https://x.org}{Title}",
+                "Title",
+            ),
+            (
+                r"See \href{https://x.org/a{b}c}{The {Busy Beaver} Frontier} and \emph{\href{https://y.org}{Notes}}",
+                "See The Busy Beaver Frontier and Notes",
+            ),
+            (
+                r"\href{https://x.org}{\emph{Nested} \href{https://y.org}{Link}} and \href{https://z.org}{\{0, 1\}}",
+                "Nested Link and {0, 1}",
+            ),
         )
         for raw, expected in cases:
             with self.subTest(raw=raw):
                 self.assertEqual(cbs.clean_latex(raw), expected)
+
+        # Linear-time safety on adversarial unclosed `\href{` sequences.
+        t0 = time.monotonic()
+        cbs.clean_latex(r"\href{" * 500)
+        self.assertLess(time.monotonic() - t0, 0.5)
+
+    def test_legacy_multiletter_arxiv_and_wrapped_urls(self) -> None:
+        bib = r"""
+@article{StatMech2001,
+  author        = {Doe, Jane},
+  title         = {Spin Glasses},
+  year          = {2001},
+  eprint        = {cond-mat.stat-mech/0102034},
+  archivePrefix = {arXiv}
+}
+
+@misc{WrappedArxiv2024,
+  author = {Smith, Alex},
+  title  = {Wrapped ArXiv URL},
+  year   = {2024},
+  url    = {\url{https://arxiv.org/abs/2401.12345v2}}
+}
+
+@article{WrappedDoi2024,
+  author = {Smith, Alex},
+  title  = {Wrapped DOI URL},
+  year   = {2024},
+  url    = {\url{https://doi.org/10.1145/1234\_5678}}
+}
+"""
+        entries, errors = cbs.parse_bibtex(bib)
+        self.assertEqual(errors, [])
+        by_key = {e.key: e for e in entries}
+        self.assertEqual(by_key["StatMech2001"].arxiv, "cond-mat.stat-mech/0102034")
+        self.assertEqual(by_key["WrappedArxiv2024"].arxiv, "2401.12345")
+        self.assertEqual(by_key["WrappedArxiv2024"].arxiv_version, "v2")
+        self.assertEqual(by_key["WrappedDoi2024"].doi, "10.1145/1234_5678")
+
+        for legacy in ("cond-mat.stat-mech/0102034", "cond-mat.mes-hall/0501234",
+                       "physics.comp-ph/0601001", "cs.CC/0102034"):
+            with self.subTest(legacy=legacy):
+                self.assertIsNotNone(cbs.ARXIV_ID_RE.fullmatch(legacy))
+        # Linear-time safety on adversarial hyphenated inputs.
+        t0 = time.monotonic()
+        self.assertIsNone(cbs.ARXIV_ID_RE.fullmatch("a-" * 150 + "a!"))
+        self.assertLess(time.monotonic() - t0, 0.5)
 
     def test_split_people_preserves_braced_corporate_authors(self) -> None:
         self.assertEqual(
@@ -429,7 +488,11 @@ class EndToEndAndCliTests(unittest.TestCase):
         res.write_text(
             'register_result "busy-beaver" where\n'
             '  title := "Busy Beaver"\n'
-            '  sources := [{ paper := Aaronson2020, theorem := "Prop 1", locator := "p. 2" }]\n',
+            '  sources := [{ paper := Aaronson2020, theorem := "Prop 1", locator := "p. 2" }]\n'
+            '  -- paper := CookMertz2024\n'
+            '  /- paper := Pass2026 -/\n'
+            '  scope := "-- fake paper := Hopcroft2006 and register_result \\"ghost\\" paper := Suri2007"\n'
+            '-- register_result "commented-out" where sources := [{ paper := Sangiorgi2011 }]\n',
             encoding="utf-8",
         )
 
@@ -453,6 +516,9 @@ class EndToEndAndCliTests(unittest.TestCase):
             entries = {e["key"]: e for e in exported["entries"]}
             self.assertEqual(entries["Aaronson2020"]["citing_modules"], ["CslibFrontier/Sample.lean"])
             self.assertEqual(entries["Aaronson2020"]["citing_results"], ["busy-beaver"])
+            # Comments and string literals in CslibFrontierResults/ must not count as citations.
+            for fake_key in ("CookMertz2024", "Pass2026", "Hopcroft2006", "Suri2007", "Sangiorgi2011"):
+                self.assertEqual(entries[fake_key]["citing_results"], [], fake_key)
             self.assertEqual(entries["Aaronson2020"]["source_notes"][0]["source_id"], "aaronson20")
             self.assertEqual(entries["Hopcroft2006"]["citing_module_count"], 1)
             self.assertEqual(entries["Suri2007"]["citing_module_count"], 0)

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.CauchyModes
+import Mathlib.Tactic.ComputeDegree
 
 /-!
 # The deformed contraction in local coordinates
@@ -149,9 +150,8 @@ theorem natDegree_deformedContraction_le {R : Type*} [CommRing R] (N : TensorNet
     natDegree_mul_le.trans ?_
   have h2 : ((∏ v ∈ Finset.univ.filter (side · = true), (N.map C).tensor v Y) *
       ∏ v ∈ Finset.univ.filter (side · = false), (N.map C).tensor v X).natDegree ≤ 0 := by
-    simpa only [map_tensor, ← map_prod, natDegree_C, add_zero] using
-      natDegree_mul_le (p := ∏ v ∈ Finset.univ.filter (side · = true), (N.map C).tensor v Y)
-        (q := ∏ v ∈ Finset.univ.filter (side · = false), (N.map C).tensor v X)
+    simp only [map_tensor, ← map_prod]
+    compute_degree!
   have hv (e : E) : (W.mulVec (fun e' => if X e' then (1 : R[X]) else 0) e).natDegree ≤ d :=
     natDegree_sum_le_of_forall_le _ _ fun e' _ => by
       dsimp only
@@ -171,12 +171,8 @@ theorem natDegree_localKernel_le {a : ℕ} {t d : ℤ} (ht : t ∈ cauchyGrid (2
     map_localKernel ht hd]
   refine natDegree_comp_le.trans ?_
   rw [natDegree_cauchyKernel hd]
-  have : (C (t : ℚ) + C ((2 : ℚ) ^ (a + 1)) * X).natDegree ≤ 1 :=
-    (natDegree_add_le _ _).trans (max_le (by rw [natDegree_C]; exact Nat.zero_le _)
-      ((natDegree_C_mul_le _ _).trans natDegree_X_le))
-  calc (2 * 2 ^ a - 1) * (C (t : ℚ) + C ((2 : ℚ) ^ (a + 1)) * X).natDegree
-      ≤ (2 * 2 ^ a - 1) * 1 := Nat.mul_le_mul_left _ this
-    _ = 2 * 2 ^ a - 1 := mul_one _
+  have : (C (t : ℚ) + C ((2 : ℚ) ^ (a + 1)) * X).natDegree ≤ 1 := by compute_degree!
+  exact (Nat.mul_le_mul_left _ this).trans_eq (mul_one _)
 
 /-- The local deformation has degree at most `M (2 L - 1)` for `M` edges. -/
 theorem natDegree_localDeformation_le (N : TensorNetwork B Bool V E) (side : V → Bool)

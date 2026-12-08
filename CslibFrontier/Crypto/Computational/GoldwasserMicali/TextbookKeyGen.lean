@@ -827,8 +827,7 @@ theorem advantage_textbookGame_le_qr {gen : ℕ → ProbComp ModulusDesc} {n : �
         (ideal bit) ≤ 1 / 2 ^ n := by
     rw [Encryption.eval_game_eq_publicKeyGame]
     exact Game.advantage_bind_le_of_closeTo (closeTo_textbookKeyGen_publicKeyLaw gen n) _
-  game_trans [ideal false, ideal true] using
-    [hhop false, advantage_idealPublicKeyGame_le_qr hsize adversary, hhop true]
+  game_trans using [hhop false, advantage_idealPublicKeyGame_le_qr hsize adversary, hhop true]
 
 /-- Single-bit IND-CPA step toward #5293 for textbook Goldwasser–Micali encryption
 (`textbookKeyGen gen`, `encrypt`) from `QuadraticResiduosityHard` alone, parameterized by a modulus

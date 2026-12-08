@@ -241,7 +241,7 @@ private theorem ineligible_length {α : Type*} (p : List (Entry α)) :
   induction p with
   | nil => rfl
   | cons e p ih =>
-      cases he : e.eligible <;> simp_all [pathFlags] <;> omega
+      cases he : e.eligible <;> simp_all [pathFlags, listFlagSum] <;> omega
 
 /-- Single-step potential and path-mark balance for `markedSearchRow s`. -/
 theorem search_step_balance (s : Spine (Entry (Fin n))) (now : ℕ) (hv : Valid s.before)

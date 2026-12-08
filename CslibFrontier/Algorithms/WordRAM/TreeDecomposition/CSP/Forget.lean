@@ -12,6 +12,7 @@ import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.BagOps
 import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.Radix
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Word-RAM `forget` node handler
@@ -196,9 +197,7 @@ private theorem forgetInnerProg_realizes :
   · unfold forgetInnerProg
     rw [memoryCost_bind', memoryCost_pure, Nat.add_zero]
     have hquery : ∀ x m, 1 ≤ memoryCost (forgetInnerStep x) m := fun ⟨a', d', acc'⟩ m => by
-      dsimp only [forgetInnerStep]
-      rw [memoryCost_bind', radixProjProg_state, memoryCost_bind', memoryCost_read]
-      omega
+      prog_cost [forgetInnerStep, radixProjProg_state]
     simpa only [iterationWork_zero, Nat.one_mul] using
       Nat.le_succ_of_le (iterationWork_zero_le forgetInnerStep hquery a a.dLim (0, 0) s)
 
@@ -358,9 +357,7 @@ private theorem forgetFillProg_realizes :
   · unfold forgetFillProg
     rw [memoryCost_bind', memoryCost_pure, Nat.add_zero]
     have hquery : ∀ x m, 1 ≤ memoryCost (forgetOuterStep x) m := fun ⟨a', m'⟩ st => by
-      dsimp only [forgetOuterStep]
-      rw [memoryCost_bind', forgetInnerProg_state, memoryCost_bind', memoryCost_write]
-      omega
+      prog_cost [forgetOuterStep, forgetInnerProg_state]
     simpa only [iterationWork_zero, Nat.one_mul] using
       Nat.le_succ_of_le (iterationWork_zero_le forgetOuterStep hquery a a.tblLen 0 s)
 

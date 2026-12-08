@@ -15,7 +15,7 @@ import CslibFrontier.Foundations.Data.BitString.Agree
 import CslibFrontier.Foundations.Combinatorics.Hypergeometric.Superset
 import CslibFrontier.Logics.Propositional.DNF.ModelCount
 import CslibFrontier.Foundations.Data.Nat.Choose
-import Mathlib.Tactic.FieldSimp
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Rify
 
@@ -230,11 +230,10 @@ private theorem card_filter_not_cnf_div_card_le_of_length_le_one {n s t : ℕ}
     refine le_of_mul_le_mul_left (hcount.trans_eq ?_) (by positivity : (0 : ℝ) < 2 ^ u)
     rw [← hu2]; ring
   -- `g ≤ 1` and `g ^ 2 ≤ u / n`
-  have hu' : (u : ℝ) ≤ n := by exact_mod_cast hun
-  have hg1 : g ≤ 1 := (div_le_one (by positivity)).2 (by linarith)
+  have hg1 : g ≤ 1 := (div_le_one (by positivity)).2 (by cast_linarith)
   have hg2 : g ^ 2 ≤ (u : ℝ) / n := by
     rw [div_pow, div_le_div_iff₀ (by positivity) hn]
-    nlinarith [sq_nonneg ((n : ℝ) - u)]
+    cast_nlinarith [sq_nonneg ((n : ℝ) - u)]
   calc (#B : ℝ) / #W ≤ (#(W.filter E) : ℝ) / #W :=
         div_le_div_of_nonneg_right (by exact_mod_cast card_le_card hsub) (by positivity)
     _ ≤ g ^ (s + 1) := hP
@@ -328,9 +327,8 @@ private theorem card_filter_not_cnf_div_card_le_of_ne_one {n k s t : ℕ} (hk : 
     -- `t' + 1 ≥ n / 2`, so `64 n u ≤ 256 (t' + 1) ^ 2 ≤ k ^ 8 (t' + 1) ^ 2`
     have ht' : (n : ℝ) ≤ 2 * ((n - u : ℕ) + 1) := by
       rw [Nat.cast_sub hun]; nlinarith [pow_le_pow_left₀ zero_le_two hk2 10]
-    have hun' : (u : ℝ) ≤ n := by exact_mod_cast hun
     rw [div_pow, div_le_div_iff₀ (by positivity) hnpos]
-    have hkey : 64 * (n : ℝ) * u ≤ (k : ℝ) ^ 8 * (((n - u : ℕ) : ℝ) + 1) ^ 2 := by nlinarith
+    have hkey : 64 * (n : ℝ) * u ≤ (k : ℝ) ^ 8 * (((n - u : ℕ) : ℝ) + 1) ^ 2 := by cast_nlinarith
     calc (8 * k * u : ℝ) ^ 2 * n = (k ^ 2 * u) * (64 * n * u) := by ring
       _ ≤ (k ^ 2 * u) * ((k : ℝ) ^ 8 * (((n - u : ℕ) : ℝ) + 1) ^ 2) := by gcongr
       _ = u * k ^ 10 * (((n - u : ℕ) : ℝ) + 1) ^ 2 := by ring
