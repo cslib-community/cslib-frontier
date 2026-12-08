@@ -76,16 +76,15 @@ theorem computableInPolyTime_orderedConstraints :
 private theorem dartReindex_polyTime :
     ComputableInPolyTime (fun p : RotationCertificate × ℕ => dartReindex p.1 p.2)
       encTableIndex encNat := by
-  unfold encTableIndex
   have hi := ComputableInPolyTime.snd encRotationCertificate encNat
   have hrow := hi.binary_div' (.const 6)
+  have hf := forward_polyTime.comp ((ComputableInPolyTime.fst _ _).prod hrow)
   have hport := ComputableInPolyTime.binary_mod' (hi.binary_div' (.const 2)) (.const 3)
-  have hsw := (forward_polyTime.comp' ((ComputableInPolyTime.fst _ _).prod hrow)).ite hport
-    ((by polytime : ComputableInPolyTime
-      (fun x : ℕ => if x = 1 then 2 else if x = 2 then 1 else x) encNat encNat).comp' hport)
-  exact (by polytime : ComputableInPolyTime (fun q : ℕ × ℕ × ℕ => 6 * q.1 + 2 * q.2.1 + q.2.2)
-    (encProd encNat (encProd encNat encNat)) encNat).comp'
-    (hrow.prod (hsw.prod (ComputableInPolyTime.binary_mod' hi (.const 2))))
+  have hside := ComputableInPolyTime.binary_mod' hi (.const 2)
+  have h1 := hport.decide_eq' (.const 1)
+  have h2 := hport.decide_eq' (.const 2)
+  dsimp only [dartReindex, encTableIndex]
+  fun_prop
 
 /-- Conjugating the supplied binary table executes a polynomial-time program on all raw
 inputs, even when lookups or table entries have enormous binary indices. -/

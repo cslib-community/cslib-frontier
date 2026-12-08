@@ -416,14 +416,14 @@ private theorem budget_poly (encRel : Rel ↪ List Bool) :
     PolyBounded (fun p : State Rel × List ℕ =>
       (encProd (encState encRel) (encList encNat) p).length) (scheduleBudget g encRel) := by
   let input := encProd (encState encRel) (encList encNat)
-  have hi : ComputableInPolyTime (Prod.fst : State Rel × List ℕ → State Rel)
-      input (encState encRel) := by polytime
+  have hi := ComputableInPolyTime.fst (encState encRel) (encList encNat)
+  have hj := ComputableInPolyTime.snd (encState encRel) (encList encNat)
+  have hb := encState_body_polyTime encRel hi
   have hm : ComputableInPolyTime (fun p : State Rel × List ℕ => p.1.body.occurrences.length)
       input encUnary := by
     simpa only [CSP.vars_length_eq_occurrences, Function.comp_def] using
-      (computableInPolyTime_length_vars encRel encNat).comp (encState_body_polyTime encRel hi)
-  have ht : ComputableInPolyTime (fun p : State Rel × List ℕ => p.2.length) input encUnary := by
-    polytime
+      (computableInPolyTime_length_vars encRel encNat).comp hb
+  have ht := (ComputableInPolyTime.length_list encNat).comp hj
   let measure := fun p : State Rel × List ℕ => (input p).length
   have hU : PolyBounded measure (fun p => (encState encRel p.1).length +
       p.1.body.occurrences.length + p.2.length + 1) :=

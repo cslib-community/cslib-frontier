@@ -1028,15 +1028,15 @@ private theorem computableInPolyTime_updateBest {α : Type} {encIn : α ↪ List
 
 private theorem computableInPolyTime_selectSlotStep :
     ComputableInPolyTime selectSlotStep (encProd encNat encSlotSelectAcc) encSlotSelectAcc := by
+  have hs1 := ComputableInPolyTime.fst encNat encSlotSelectAcc
   have hs2 := ComputableInPolyTime.snd encNat encSlotSelectAcc
-  have hw := computableInPolyTime_decodeLabelWord'
-    hs2.fst'.snd'.fst'.fst' hs2.fst'.fst'.snd' (.fst _ _)
-  have hcs := computableInPolyTime_updateSlotSchedules.comp'
-    ((hs2.snd'.fst'.prod ((ComputableInPolyTime.optionSome (encList encNat)).comp' hw)).prod
-      hs2.snd'.snd'.fst')
-  have hsc := computableInPolyTime_clearedJointScore.comp' (hs2.fst'.prod hcs)
-  exact hs2.fst'.prod (hs2.snd'.fst'.prod (hs2.snd'.snd'.fst'.prod
-    (computableInPolyTime_updateBest hs2.snd'.snd'.snd' hw hsc)))
+  have hsp := hs2.fst'; have hslot := hs2.snd'.fst'
+  have hscheds := hs2.snd'.snd'.fst'; have hbestOpt := hs2.snd'.snd'.snd'
+  have hw := computableInPolyTime_decodeLabelWord' hsp.snd'.fst'.fst' hsp.fst'.snd' hs1
+  have hcs := computableInPolyTime_updateSlotSchedules.comp
+    ((hslot.prod ((ComputableInPolyTime.optionSome (encList encNat)).comp hw)).prod hscheds)
+  have hsc := computableInPolyTime_clearedJointScore.comp (hsp.prod hcs)
+  exact hsp.prod (hslot.prod (hscheds.prod (computableInPolyTime_updateBest hbestOpt hw hsc)))
 
 private def streamSlotCount (a : StreamSlotIn) : ℕ := a.1.2.1.1 ^ a.1.1.2
 private def streamSlotInit (a : StreamSlotIn) : SlotSelectAcc := (a.1, (a.2.1, (a.2.2, none)))
