@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Computability.Communication.Lifting.UnsafeWitness
 public import CslibFrontier.Computability.Communication.Lifting.DangerousParameters
 import CslibFrontier.Foundations.Combinatorics.Subsets.Geometric
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 
 /-!
 # Intrinsic ratio eligibility for unsafe parity witnesses
@@ -117,8 +117,7 @@ theorem exists_ratio_parityTest_of_isDense_not_isSafe [NeZero m]
       (1 / 2 : ℝ) * (1 / (2 * n) : ℝ) ^ w.parity.card < w.bias g x := by
   apply exists_ratio_parityTest_of_not_isSafe g σ F Y hYne hn hσ _ x hunsafe
   intro J hJ hJne α hA
-  have hnR : (2 : ℝ) ≤ n := by exact_mod_cast hn
-  have hbase : 1 ≤ τ / σ := by nlinarith [sq_nonneg (n : ℝ)]
+  have hbase : 1 ≤ τ / σ := by cast_nlinarith [sq_nonneg (n : ℝ)]
   exact hgap.trans ((le_self_pow₀ hbase (card_ne_zero.mpr hJne)).trans
     (hY.le_conditioning_ratio hσ hJ hJne α hA))
 

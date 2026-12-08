@@ -20,10 +20,10 @@ import CslibFrontier.Probability.MedianTrick
 import CslibFrontier.Probability.PairwiseIndependentHash.Retention
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.Floor.Semiring
 import Mathlib.Order.Interval.Finset.Fin
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -308,9 +308,7 @@ private theorem dens_lt_kmvEstimate_le (hh : IsPairwiseIndependentHash h) {ε : 
     have hvK : v < K := Nat.cast_lt (α := ℝ) |>.1 (by linarith [hKR, Nat.le_ceil x])
     have hall : ∀ p ∈ lowest t (D.image (kmvKey h θ)), (ofLex p).1.val < K := fun p hp =>
       (le_sup (f := fun p : Fin M ×ₗ α => (ofLex p).1.val) hp).trans_lt hvK
-    have hXR : (t : ℝ) ≤ (D.filter fun a => (h θ a).val < K).card := by
-      exact_mod_cast (forall_mem_lowest_kmvKey_iff θ hD K).1 hall
-    exact le_abs.2 (.inl (by linarith))
+    exact le_abs.2 (.inl (by cast_linarith [(forall_mem_lowest_kmvKey_iff θ hD K).1 hall]))
   calc _ ≤ (dens ({θ | (t : ℝ) - μ ≤
         |((D.filter fun a => (h θ a).val < K).card : ℝ) - μ|} : Finset ι) : ℝ) := by
         exact_mod_cast dens_le_dens hsub

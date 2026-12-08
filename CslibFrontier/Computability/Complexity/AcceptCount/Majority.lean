@@ -17,7 +17,7 @@ import CslibFrontier.Foundations.Data.BitString.List.Vote
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Probability.MajorityVote
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Error counts for majority and plurality of independent seeded answers
@@ -76,9 +76,7 @@ theorem acceptCount_listStrictMajority_ne_le {α : Type} (V : α × List Bool �
   simp only [Function.comp_def, listVoteMargin, List.length_ofFn, hcount] at hmargin
   refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩
   exact_mod_cast (show ((Finset.univ.filter
-    fun i => BitString.blocksEquiv.toEmbedding x i ∈ G).card : ℝ) ≤ r from by
-      push_cast at hmargin
-      linarith)
+    fun i => BitString.blocksEquiv.toEmbedding x i ∈ G).card : ℝ) ≤ r from by cast_linarith)
 
 /-- If a seeded computation returns `truth` with error at most `ε < 1 / 2`, taking the
 plurality of `2 * r` independent seed blocks has error at most `(4 * ε * (1 - ε)) ^ r`.

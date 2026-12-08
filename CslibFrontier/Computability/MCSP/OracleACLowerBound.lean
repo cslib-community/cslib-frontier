@@ -20,6 +20,7 @@ import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Probability.TwoStage
 import CslibFrontier.Probability.KWiseIndependent.VarianceTail
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.NNRat.BigOperators
 
@@ -855,11 +856,9 @@ private theorem exists_rounds_shallowUpTo {g d : ℕ}
       hμbig)
   -- few gates are deep with probability at most `3 / 8`
   have hdeep' : (#{k | P.depthsWith cost k ≤ d} : ℝ) * (3 / 2 ^ n ^ 2) ≤ 3 / 8 := by
-    have h : (8 : ℝ) * #{k | P.depthsWith cost k ≤ d} ≤ 2 ^ n ^ 2 := by
-      exact_mod_cast (Nat.mul_le_mul_left 8
-        ((card_le_univ _).trans_eq (Fintype.card_fin _))).trans hsize
     rw [mul_div_assoc', div_le_div_iff₀ (by positivity) (by norm_num)]
-    linarith
+    cast_linarith [show 8 * #{k | P.depthsWith cost k ≤ d} ≤ 2 ^ n ^ 2 from
+      (Nat.mul_le_mul_left 8 ((card_le_univ _).trans_eq (Fintype.card_fin _))).trans hsize]
   -- some choice of rounds avoids both events
   obtain ⟨cs, hgood, hmany⟩ : ∃ cs : Fin T → Fin K → BinaryField n,
       ShallowUpTo cost P d (polynomialRestrictions hn0 b (List.ofFn cs)) ∧
