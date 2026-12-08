@@ -47,6 +47,10 @@ A pair `(x, c)` is presented to a solver for instances in `List Bool` as the wor
 `encProd encBits encBits (x, c) = delimit x ++ c`, which `undelimit` and `dropDelimited` take
 apart.
 
+Theorem, lemma and proposition numbers cited here are those of the 6 Nov 1995 preliminary version of
+[FennerFortnowNaikRogers2003], *On Inverting Onto Functions*; in the 2003 journal version, Theorems
+1 and 3 are Theorems 2 and 4.
+
 ## Main results
 
 * `Cslib.Complexity.propositionQ_iff_translate`, `Cslib.Complexity.propositionQ_iff_P`,
@@ -125,9 +129,9 @@ private theorem translate_mem_TFNPWithOracle {pM pN : Polynomial ℕ}
     · exact ⟨List.replicate (pN.eval (undelimit y).length) false, by simp, fun h => absurd h hM⟩
 
 /-- **Q holds exactly when accepting computations translate between NP machines**, relative to
-every oracle ([FennerFortnowNaikRogers2003], Theorem 1, (1) ⇔ (7)): for NP machines `M` and `N`
-with `L(M) ⊆ L(N)`, some function computable in polynomial time maps every accepting computation
-`c` of `M` on `x`, together with `x`, to an accepting computation of `N` on `x`. -/
+every oracle ([FennerFortnowNaikRogers2003], 1995 version, Theorem 1, (1) ⇔ (7)): for NP machines
+`M` and `N` with `L(M) ⊆ L(N)`, some function computable in polynomial time maps every accepting
+computation `c` of `M` on `x`, together with `x`, to an accepting computation of `N` on `x`. -/
 theorem propositionQ_iff_translate :
     PropositionQ A ↔ ∀ (pM pN : Polynomial ℕ) (VM VN : List Bool × List Bool → Bool),
       ComputableInPolyTimeWithOracle A VM (encProd encBits encBits) encBool →
@@ -155,7 +159,7 @@ theorem propositionQ_iff_translate :
       fun x => hfN x [] (verifierSearch_trivial x)⟩
 
 /-- **Q holds exactly when NP machines for problems in `P` have accepting computations computable in
-polynomial time**, relative to every oracle ([FennerFortnowNaikRogers2003], Theorem 1,
+polynomial time**, relative to every oracle ([FennerFortnowNaikRogers2003], 1995 version, Theorem 1,
 (1) ⇔ (8)). -/
 theorem propositionQ_iff_P :
     PropositionQ A ↔ ∀ L ∈ PWithOracle A encBits, ∀ (p : Polynomial ℕ)
@@ -196,10 +200,10 @@ theorem propositionQ_iff_P :
     exact ⟨f, hf, fun x => hfV x trivial⟩
 
 /-- **Q′ holds exactly when the first bit of an accepting computation translates between NP
-machines**, relative to every oracle ([FennerFortnowNaikRogers2003], Theorem 3, (1) ⇔ (6)): for NP
-machines `M` and `N` with `L(M) ⊆ L(N)`, some function computable in polynomial time maps every
-accepting computation `c` of `M` on `x`, together with `x`, to the first bit of an accepting
-computation of `N` on `x`. -/
+machines**, relative to every oracle ([FennerFortnowNaikRogers2003], 1995 version, Theorem 3, (1) ⇔
+(6)): for NP machines `M` and `N` with `L(M) ⊆ L(N)`, some function computable in polynomial time
+maps every accepting computation `c` of `M` on `x`, together with `x`, to the first bit of an
+accepting computation of `N` on `x`. -/
 theorem propositionQ'_iff_translate :
     PropositionQ' A ↔ ∀ (pM pN : Polynomial ℕ) (VM VN : List Bool × List Bool → Bool),
       ComputableInPolyTimeWithOracle A VM (encProd encBits encBits) encBool →
@@ -226,8 +230,8 @@ theorem propositionQ'_iff_translate :
       fun x => hfN x [] (verifierSearch_trivial x)⟩
 
 /-- **If `P = NP`, then Q holds** relative to every oracle in `P`, in particular without an oracle
-([FennerFortnowNaikRogers2003], Proposition 9 (iii)). An oracle in `P` adds nothing to polynomial
-time, and search reduces to decision. -/
+([FennerFortnowNaikRogers2003], 1995 version, Proposition 9 (iii)). An oracle in `P` adds nothing to
+polynomial time, and search reduces to decision. -/
 theorem propositionQ_of_NP_subset_P (h : ∀ {α : Type} (enc : α ↪ List Bool), NP enc ⊆ P enc)
     (hA : A ∈ P encBits) : PropositionQ A := by
   refine propositionQ_iff_TFNP_subset_FPSearch.2 fun R ⟨⟨hp, V, hV, hRV⟩, htot⟩ => ?_
@@ -236,9 +240,10 @@ theorem propositionQ_of_NP_subset_P (h : ∀ {α : Type} (enc : α ↪ List Bool
   exact ⟨⟨hp, V, hV, hRV⟩, f, hf.computableInPolyTimeWithOracle A, hsolve⟩
 
 /-- **Q holds exactly when Karp reductions are Levin reductions** ([FennerFortnowNaikRogers2003],
-Corollary 2), for Q relative to an oracle in `P`, in particular without an oracle: for NP relations
-`R` and `S` and a polynomial-time many-one reduction `f` of the language of `R` to that of `S`, some
-polynomial-time map takes every witness of `x` for `R` to a witness of `f x` for `S`. -/
+1995 version, Corollary 2), for Q relative to an oracle in `P`, in particular without an oracle: for
+NP relations `R` and `S` and a polynomial-time many-one reduction `f` of the language of `R` to that
+of `S`, some polynomial-time map takes every witness of `x` for `R` to a witness of `f x` for `S`.
+-/
 theorem propositionQ_iff_levin {O : Set (List Bool)} (hO : O ∈ P encBits) :
     PropositionQ O ↔ ∀ (R S : NPRelation encBits) (f : List Bool → List Bool),
       ComputableInPolyTime f encBits encBits → (∀ x, x ∈ R.language ↔ f x ∈ S.language) →
