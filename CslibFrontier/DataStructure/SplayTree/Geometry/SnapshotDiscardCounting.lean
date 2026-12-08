@@ -176,8 +176,7 @@ private theorem card_representatives_in_parent_source_time_le {n D d : ℕ} [NeZ
     have hmod : sourceBand G D p % d = sourceBand G D q % d := congrArg Prod.fst hpq
     have hdiv : sourceBand G (D * d) p = sourceBand G (D * d) q := congrArg Prod.fst hparent
     simp only [sourceBand_mul] at hdiv
-    have hchild : sourceBand G D p = sourceBand G D q := by
-      rw [← Nat.mod_add_div (sourceBand G D p) d, hmod, hdiv, Nat.mod_add_div]
+    have hchild : sourceBand G D p = sourceBand G D q := Nat.ext_div_mod hdiv hmod
     exact eq_of_receipts_in_parent_source_time hE hp hq
       (hempty p hp) (hempty q hq) (hsame p hp) (hsame q hq) hchild hparent
   calc

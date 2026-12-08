@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.SplayTree.Geometry.SnapshotIntervalBundling
 import CslibFrontier.DataStructure.SplayTree.Geometry.UniformGridCounting
 import CslibFrontier.Foundations.Combinatorics.IntervalBundling
+import CslibFrontier.Foundations.Data.Finset.InteriorCharge
 import CslibFrontier.Foundations.Data.Finset.OffDiag
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -261,8 +262,7 @@ private theorem child_bands_eq_of_pairClass_eq (B : ParentBundling X D d G E)
   simp only [sourceBand_mul] at hdiv₁ hdiv₂
   have hmod₁ : sourceBand G D a.1 % d = sourceBand G D b.1 % d := congrArg (fun z => z.2.1) h
   have hmod₂ : sourceBand G D a.2 % d = sourceBand G D b.2 % d := congrArg (fun z => z.2.2) h
-  exact ⟨by rw [← Nat.mod_add_div (sourceBand G D a.1) d, hmod₁, hdiv₁, Nat.mod_add_div],
-    by rw [← Nat.mod_add_div (sourceBand G D a.2) d, hmod₂, hdiv₂, Nat.mod_add_div]⟩
+  exact ⟨Nat.ext_div_mod hdiv₁ hmod₁, Nat.ext_div_mod hdiv₂ hmod₂⟩
 
 private theorem assigned_eq_of_pairClass_pairRank (B : ParentBundling X D d G E)
     {a b : Point n × Point n} (ha : a ∈ B.pairs) (hb : b ∈ B.pairs)
@@ -421,7 +421,7 @@ private theorem card_pairs_le (B : ParentBundling X D d G E) [NeZero d]
       2 * ((E.image (sourceVertex X (D * d) G)).card * (d * d)) := by
   classical
   let labels := (E.image (sourceVertex X (D * d) G)) ×ˢ (Finset.range d ×ˢ Finset.range d)
-  have hcard := IntervalBundling.card_le_of_interior_charge B.pairs labels G
+  have hcard := Finset.card_le_of_interior_charge B.pairs labels G
     (pairClass X D d G) B.pairRank (contactCharge G D) (by
       intro p hp
       have hpE := (mem_pairs.mp hp).2.1

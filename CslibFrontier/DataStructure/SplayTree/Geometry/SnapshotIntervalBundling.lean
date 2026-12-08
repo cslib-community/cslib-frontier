@@ -59,13 +59,6 @@ Integer coordinates avoid boundary exceptions at the first key band. -/
 /-- Twice the ray's right endpoint. -/
 @[expose] def extendedRepresentativeRight {n : ℕ} (p : Point n) : ℤ := 2 * p.1.val
 
-theorem extendedRepresentative_proper {n : ℕ} (X : List (Fin n)) (W : ℕ)
-    (p : Point n) : extendedRepresentativeLeft X W p < extendedRepresentativeRight p := by
-  have hband : ((uniformKeyBand W p.1 * W : ℕ) : ℤ) ≤ p.1.val := by
-    exact_mod_cast Nat.div_mul_le_self p.1.val W
-  unfold extendedRepresentativeLeft extendedRepresentativeRight
-  exact lt_of_le_of_lt (min_le_right _ _) (by omega)
-
 private theorem extendedRepresentative_contains_first {n : ℕ} (X : List (Fin n)) (W : ℕ)
     (p : Point n) :
     extendedRepresentativeLeft X W p < 2 * ((uniformKeyBand W p.1 * W : ℕ) : ℤ) ∧
@@ -74,6 +67,11 @@ private theorem extendedRepresentative_contains_first {n : ℕ} (X : List (Fin n
     exact_mod_cast Nat.div_mul_le_self p.1.val W
   unfold extendedRepresentativeLeft extendedRepresentativeRight
   exact ⟨lt_of_le_of_lt (min_le_right _ _) (by omega), by omega⟩
+
+theorem extendedRepresentative_proper {n : ℕ} (X : List (Fin n)) (W : ℕ)
+    (p : Point n) : extendedRepresentativeLeft X W p < extendedRepresentativeRight p :=
+  (extendedRepresentative_contains_first X W p).1.trans_le
+    (extendedRepresentative_contains_first X W p).2
 
 private theorem rightRaysDisjoint_of_extended {n : ℕ} {X : List (Fin n)} {W : ℕ}
     {p q : Point n}

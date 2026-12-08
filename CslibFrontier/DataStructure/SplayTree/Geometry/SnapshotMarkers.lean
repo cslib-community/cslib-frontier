@@ -74,9 +74,8 @@ private theorem markerGapRegion_convex {n : ℕ} (X : List (Fin n)) (D : ℕ)
     (uniformKeyBand D a) (uniformKeyBand D e)).mp ⟨haempty, heempty, hag.trans heg.symm⟩
   have hbetween := (uniformKeyBand_monotone D).image_uIcc_subset ⟨x, hax, rfl⟩
   have hxgap := (sameEmptyGap_iff_no_occupied_between (uniformOccupied X D) u
-    (uniformKeyBand D a) (uniformKeyBand D x)).mpr fun z hz => hno z (by
-      simp only [Set.mem_uIcc] at hbetween hz ⊢
-      omega)
+    (uniformKeyBand D a) (uniformKeyBand D x)).mpr fun z hz =>
+      hno z (Set.uIcc_subset_uIcc_left hbetween hz)
   exact Finset.mem_filter.mpr ⟨hregion a haR e heR x hax, hxgap.2.1, hxgap.2.2.symm.trans hag⟩
 
 /-- Space-time boxes for different source vertices `(u, g)` are disjoint. -/
@@ -179,16 +178,10 @@ private theorem markerRowKeys_order {n : ℕ} {X : List (Fin n)} {G : History n}
     obtain ⟨hyW, _⟩ := Finset.mem_orderedChunk.mp hy
     have hxg := (Finset.mem_filter.mp (mem_touchedKeysInSlab.mp hxW).1).2.2
     have hyg := (Finset.mem_filter.mp (mem_touchedKeysInSlab.mp hyW).1).2.2
-    have hband : uniformKeyBand D x < uniformKeyBand D y := by
-      by_contra hnot
-      change markerRowGap r < markerRowGap s at hgap
-      rw [← hxg, ← hyg, ht] at hgap
-      exact not_lt_of_ge
-        (gapIndex_mono (uniformOccupied X D) (markerRowTime s) (le_of_not_gt hnot)) hgap
-    by_contra hnot
-    have hdiv : uniformKeyBand D y ≤ uniformKeyBand D x :=
-      Nat.div_le_div_right (show y.val ≤ x.val from le_of_not_gt hnot)
-    omega
+    change markerRowGap r < markerRowGap s at hgap
+    rw [← hxg, ← hyg, ht] at hgap
+    exact (uniformKeyBand_monotone D).reflect_lt
+      ((gapIndex_mono (uniformOccupied X D) (markerRowTime s)).reflect_lt hgap)
   · have hg : markerRowGap r = markerRowGap s := hchunk.1
     exact Finset.orderedChunk_lt_of_index_lt hx
       (by simpa only [markerRowKeys, markerRowChunk, ht, hg] using hy) hchunk.2

@@ -123,10 +123,8 @@ private theorem containsPermutation_of_columnInflation_slabCapture
     have hupper := hcu (π.symm i)
     have hlower := hcl (π.symm j)
     simp only [π.apply_symm_apply] at hupper hlower
-    have hband : keyBand (p (π.symm i)).1 < keyBand (p (π.symm j)).1 :=
-      lt_of_le_of_lt hupper (lt_of_lt_of_le
-        (hc (columnPatternBlock_separated hij ⊤ ⊥)) hlower)
-    exact lt_of_not_ge fun hrev => (not_le_of_gt hband) (hkey hrev)
+    exact hkey.reflect_lt
+      (lt_of_le_of_lt hupper (lt_of_lt_of_le (hc (columnPatternBlock_separated hij ⊤ ⊥)) hlower))
   · intro i
     simpa only [π.symm_apply_apply, Prod.eta] using hp i
 

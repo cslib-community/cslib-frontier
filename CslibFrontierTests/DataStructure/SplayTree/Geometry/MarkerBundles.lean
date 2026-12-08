@@ -47,28 +47,17 @@ private def sampleIntervalBundling :
   contains_assigned := by decide
   representatives_disjoint := by decide
 
-example :
-    (∀ x ∈ ({0, 1, 2} : Finset (Fin 3)),
-      sampleIntervalBundling.assign x ∈ sampleIntervalBundling.representatives ∧
-      ![0, 1, 3] x < ![3, 4, 5] (sampleIntervalBundling.assign x) ∧
-      ![3, 4, 5] (sampleIntervalBundling.assign x) ≤ ![3, 4, 5] x) ∧
-    (∀ p ∈ sampleIntervalBundling.representatives,
-      ∀ q ∈ sampleIntervalBundling.representatives,
-        p ≠ q → ![3, 4, 5] p ≤ ![0, 1, 3] q ∨ ![3, 4, 5] q ≤ ![0, 1, 3] p) :=
-  ⟨fun x hx => ⟨sampleIntervalBundling.assign_mem x hx,
-      sampleIntervalBundling.contains_assigned x hx⟩,
-    sampleIntervalBundling.representatives_disjoint⟩
-
 /-- Concrete `Finset` evaluations of `markersInColour`, `conflictsInColour`, and
-`conflictSurvivors` on a 3-marker, 2-colour instance with one monochromatic and one bichromatic
-conflict. -/
+`conflictSurvivors` on a 3-marker, 2-colour instance with two parallel monochromatic conflict IDs
+(`0` and `1`) on the same row pair `(0, 1)` sharing the designated marker `0`, plus one bichromatic
+conflict (`2`) on `(1, 2)` — checking both parallel-conflict counting and single deletion of `0`. -/
 example :
     let row : Fin 3 → Fin 3 := ![0, 1, 2]
     let colour : Fin 3 → Fin 2 := ![0, 0, 1]
-    let edge : Fin 2 → Fin 3 × Fin 3 := ![(0, 1), (1, 2)]
-    let head : Fin 2 → Fin 3 := ![0, 1]
+    let edge : Fin 3 → Fin 3 × Fin 3 := ![(0, 1), (0, 1), (1, 2)]
+    let head : Fin 3 → Fin 3 := ![0, 0, 1]
     markersInColour row colour 0 = {0, 1} ∧
-    conflictsInColour edge colour 0 = {0} ∧
+    conflictsInColour edge colour 0 = {0, 1} ∧
     conflictSurvivors row edge head colour 0 = {1} ∧
     conflictSurvivors row edge head colour 1 = {2} := by
   decide

@@ -140,7 +140,12 @@ private theorem exists_thin_lateEmpty_bound {n s : ℕ}
   let L := lateEmptyParentRepresentatives X G D d E
   have hLsub : L ⊆ E := Finset.filter_subset _ _
   have hL := hE.mono hLsub
-  obtain ⟨F, hFL, hFcard, _, hFinj⟩ := exists_thin_childVertexParentKey (D := D) (d := d) X G L
+  let label := childVertexParentKey X G D d
+  obtain ⟨F, hFL', hFinj, hFimg⟩ := Finset.exists_subset_injOn_image_eq_of_surjOn
+    (↑L : Set (Point n)) (L.image label) fun _ hb => Finset.mem_image.mp hb
+  have hFL : F ⊆ L := fun _ hp => hFL' hp
+  have hFcard : F.card = (L.image label).card :=
+    (Finset.card_image_of_injOn hFinj).symm.trans (congrArg Finset.card hFimg)
   have hF := hL.mono hFL
   obtain ⟨E', hE'F, hE', hpair⟩ := exists_coarseParentFamily_card_bound hG hF
     { source_empty := fun _ hp => (Finset.mem_filter.mp (hFL hp)).2.1

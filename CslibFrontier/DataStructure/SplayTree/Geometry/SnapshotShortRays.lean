@@ -41,8 +41,6 @@ thinned pair count.
 * `Cslib.DataStructure.SplayTree.Geometry.card_occupiedParentSourceRepresentatives_le`,
   `card_earlyEmptyParentRepresentatives_le`: linear bounds on occupied-source and early-empty
   losses.
-* `Cslib.DataStructure.SplayTree.Geometry.exists_thin_childVertexParentKey`: injective thinning
-  onto distinct `(childSourceVertex, parentKeyBand)` pairs.
 * `Cslib.DataStructure.SplayTree.Geometry.card_representatives_le_pair_count`: combined bound on
   long and short rays by the thinned pair count.
 -/
@@ -142,6 +140,8 @@ private theorem card_le_add_add_of_subset_union {α : Type*} [DecidableEq α]
   (Finset.card_le_card hsub).trans
     ((Finset.card_union_le (A ∪ B) C).trans (Nat.add_le_add_right (Finset.card_union_le A B) _))
 
+/-- Empty-source points whose receipt falls inside the same parent time band as their source
+are linearly bounded in the child grid width `X.length ⌈/⌉ D` under pattern avoidance. -/
 theorem card_earlyEmptyParentRepresentatives_le {n s : ℕ}
     {X : List (Fin n)} {G : History n} (hlen : X.length = n)
     (π : Equiv.Perm (Fin s)) (havoid : AvoidsPermutation π (initialGrid X))
@@ -155,6 +155,8 @@ theorem card_earlyEmptyParentRepresentatives_le {n s : ℕ}
       (fun _ hp => (Finset.mem_filter.mp hp).2.1)
       (fun _ hp => (Finset.mem_filter.mp hp).2.2)
 
+/-- Every coarse rightward family is covered by its occupied-parent-source, early-empty-parent,
+and late-empty-parent subfamilies. -/
 theorem card_le_occupied_add_early_add_late {n : ℕ}
     (X : List (Fin n)) (G : History n) (D d : ℕ)
     {E : Finset (Point n)} (hE : IsCoarseRightwardFamily X D G E) :
@@ -179,20 +181,6 @@ theorem card_le_occupied_add_early_add_late {n : ℕ}
 @[expose] def childVertexParentKey {n : ℕ} (X : List (Fin n)) (G : History n)
     (D d : ℕ) (p : Point n) : (ℕ × ℕ) × ℕ :=
   (sourceVertex X D G p, uniformKeyBand (D * d) p.1)
-
-/-- Select one point from each occupied `(childSourceVertex, parentTargetKeyBand)` pair. -/
-theorem exists_thin_childVertexParentKey {n D d : ℕ} (X : List (Fin n)) (G : History n)
-    (E : Finset (Point n)) :
-    ∃ F ⊆ E, F.card = (E.image (childVertexParentKey X G D d)).card ∧
-      F.image (childVertexParentKey X G D d) = E.image (childVertexParentKey X G D d) ∧
-      (↑F : Set (Point n)).InjOn (childVertexParentKey X G D d) := by
-  let label := childVertexParentKey X G D d
-  have hsurj : (↑E : Set (Point n)).SurjOn label ↑(E.image label) :=
-    fun _ hb => Finset.mem_image.mp hb
-  obtain ⟨F, hsub, hinj, himg⟩ :=
-    Finset.exists_subset_injOn_image_eq_of_surjOn (↑E : Set (Point n)) (E.image label) hsurj
-  refine ⟨F, fun p hp => hsub hp, ?_, himg, hinj⟩
-  exact (Finset.card_image_of_injOn hinj).symm.trans (congrArg Finset.card himg)
 
 /-- Two long rightward rays at the same child vertex cannot end in the same parent key band
 because their actual rays would overlap. -/

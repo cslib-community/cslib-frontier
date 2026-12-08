@@ -49,20 +49,13 @@ open Cslib.PermutationPattern
 /-- Seven-column, two-row marker configuration ordered left to right. -/
 @[expose] def sevenColumnPattern : Fin 7 → Fin 2 := ![0, 0, 1, 1, 1, 0, 0]
 
-private theorem lt_of_monotone_band_lt {n d : ℕ} {band : Fin n → Fin d}
-    (hband : Monotone band) {x y : Fin n} (hxy : band x < band y) : x < y :=
-  by_contra fun h => (not_le_of_gt hxy) (hband (le_of_not_gt h))
-
 private theorem seven_target_labels_bracket {n d : ℕ} (p : Fin 7 → Point n)
     {band : Fin n → Fin d} (hband : Monotone band) (labels : Fin 7 → Fin d)
     (hlabels : StrictMono labels) (hlabel : ∀ i, labels i = band (p i).1) :
     (p 0).1 < (p 2).1 ∧ (p 2).1 < (p 3).1 ∧ (p 3).1 < (p 5).1 ∧
       labels 0 ≤ band (p 0).1 ∧ band (p 5).1 ≤ labels 6 := by
-  have hkeys : StrictMono (fun i => (p i).1) := by
-    intro i j hij
-    apply lt_of_monotone_band_lt hband
-    rw [← hlabel i, ← hlabel j]
-    exact hlabels hij
+  have hkeys : StrictMono (fun i => (p i).1) := fun i j hij =>
+    hband.reflect_lt (by simpa only [← hlabel i, ← hlabel j] using hlabels hij)
   refine ⟨hkeys (by decide), hkeys (by decide), hkeys (by decide), ?_, ?_⟩
   · exact (hlabel 0).le
   · rw [← hlabel 5]
@@ -78,11 +71,8 @@ private theorem seven_raw_labels_bracket {n d : ℕ} (X : List (Fin n)) (p : Fin
     (h56 : RightRaysDisjoint X (p 5) (p 6)) :
     (p 0).1 < (p 2).1 ∧ (p 2).1 < (p 3).1 ∧ (p 3).1 < (p 5).1 ∧
       labels 0 ≤ band (p 0).1 ∧ band (p 5).1 ≤ labels 6 := by
-  have hraws : StrictMono (fun i => accessColAt X (p i)) := by
-    intro i j hij
-    apply lt_of_monotone_band_lt hband
-    rw [← hlabel i, ← hlabel j]
-    exact hlabels hij
+  have hraws : StrictMono (fun i => accessColAt X (p i)) := fun i j hij =>
+    hband.reflect_lt (by simpa only [← hlabel i, ← hlabel j] using hlabels hij)
   have hA := h01.resolve_right (not_le_of_gt ((hraws (by decide)).trans (hright 1)))
   have hB := h23.resolve_right (not_le_of_gt ((hraws (by decide)).trans (hright 3)))
   have hF := h34.resolve_right (not_le_of_gt ((hraws (by decide)).trans (hright 4)))
@@ -169,6 +159,8 @@ private theorem localChildBand_val {n : ℕ} {D d K : ℕ} [NeZero d] {x : Fin n
   apply min_eq_right
   omega
 
+/-- Two keys inside the same parent band `K` with equal clipped `localChildBand` lie in the same
+child uniform key band. -/
 theorem childBand_eq_of_localChildBand_eq {n : ℕ} {D d K : ℕ} [NeZero d]
     {x y : Fin n} (hx : uniformKeyBand (D * d) x = K)
     (hy : uniformKeyBand (D * d) y = K)
@@ -183,6 +175,8 @@ theorem childBand_eq_of_localChildBand_eq {n : ℕ} {D d K : ℕ} [NeZero d]
   unfold uniformKeyBand at heq ⊢
   omega
 
+/-- Two disjoint rightward rays that each cross a child key-band boundary cannot start in the
+same child uniform key band. -/
 theorem rawBand_ne_of_crossing {n : ℕ} {X : List (Fin n)} {D : ℕ}
     {p q : Point n} (hp : uniformKeyBand D (accessColAt X p) < uniformKeyBand D p.1)
     (hq : uniformKeyBand D (accessColAt X q) < uniformKeyBand D q.1)

@@ -257,11 +257,6 @@ private theorem isStrictlyVisible_of_mem_greedyPositiveGridFrom {n : ℕ}
   rw [accessColAt_eq_getElem X hk hrow] at hrec
   exact ⟨k, hk, hrow, hrec⟩
 
-private theorem card_greedyPositiveGridFrom {n : ℕ} (initial : History n) (heights : HeightState n)
-    (below : HistoryBelow initial 1) (X : List (Fin n)) :
-    (greedyPositiveGridFrom initial heights X).card = positiveRowCostFrom heights X :=
-  card_positive_accumulatedHistoryFrom_one (heights := heights) X below
-
 private theorem greedyPositiveGridFrom_card_le {n : ℕ} (initial : History n)
     (heights : HeightState n) (rep : Represents initial heights) (below : HistoryBelow initial 1)
     (X : List (Fin n)) (hlen : X.length = n) :
@@ -292,6 +287,7 @@ theorem exists_positiveRowCostFrom_le_mul_length_of_avoidsPermutation (s : ℕ) 
       greedyPositiveGridFrom_card_le initial heights rep below X hlen
     omega
   have h := hC π n X G hlen (weaklyVisible_greedyPositiveGridFrom rep below X) havoid hunit
-  simpa only [G, card_greedyPositiveGridFrom initial heights below X] using h
+  simpa only [G, greedyPositiveGridFrom,
+    card_positive_accumulatedHistoryFrom_one (heights := heights) X below] using h
 
 end Cslib.DataStructure.SplayTree.Geometry

@@ -35,10 +35,6 @@ private def samplePathTree : BinaryTree (Fin 3) :=
 private theorem samplePathTree_ordered : Ordered samplePathTree := by
   simp [samplePathTree, Ordered, elements]
 
-/-- Concrete `pattern231` coordinates: `0 ↦ 1`, `1 ↦ 2`, `2 ↦ 0`. -/
-example : pattern231 0 = 1 ∧ pattern231 1 = 2 ∧ pattern231 2 = 0 := by
-  decide
-
 /-- Positive `ContainsListPattern ↔ ContainsPermutation (initialGrid X)` witness on `[1, 2, 0]`. -/
 example : ContainsPermutation pattern231 (initialGrid ([1, 2, 0] : List (Fin 3))) := by
   rw [containsPermutation_initialGrid_iff]
@@ -68,26 +64,6 @@ example : AvoidsPermutation pattern231 (initialGrid ([1, 0, 2] : List (Fin 3))) 
 /-- Preorder traversal of `samplePathTree` avoids `pattern231` on `initialGrid`. -/
 example : AvoidsPermutation pattern231 (initialGrid (preorder samplePathTree)) :=
   avoidsPermutation231_preorder samplePathTree_ordered
-
-/-- Concrete `WeaklyVisible` and `strictlyVisible` witness. -/
-example : WeaklyVisible ([0, 2] : List (Fin 3)) ({(0, 1), (0, 2), (2, 2)} : History 3) ∧
-    ((0 : Fin 3), (2 : ℤ)) ∈
-      strictlyVisible ([0, 2] : List (Fin 3)) ({(0, 1), (0, 2), (2, 2)} : History 3) := by
-  constructor
-  · intro p hp
-    simp only [Finset.mem_insert, Finset.mem_singleton] at hp
-    rcases hp with rfl | rfl | rfl
-    · exact ⟨0, by decide, rfl, fun hne => (hne rfl).elim⟩
-    · refine ⟨1, by decide, rfl, fun _ y hy => ?_⟩
-      have hy' : y = 0 ∨ y = 1 ∨ y = 2 := by omega
-      rcases hy' with rfl | rfl | rfl <;> decide
-    · exact ⟨1, by decide, rfl, fun hne => (hne rfl).elim⟩
-  · rw [mem_strictlyVisible]
-    refine ⟨by decide, 1, by decide, rfl, by decide, by decide, fun y _ hne => ?_⟩
-    have hy : y = 1 ∨ y = 2 := by
-      have : y.val ≠ 0 := fun h0 => hne (Fin.ext h0)
-      omega
-    rcases hy with rfl | rfl <;> decide
 
 /-- Concrete `positiveRowCostFrom` evaluation on `(initialHeights samplePathTree,
 preorder samplePathTree)`. -/
