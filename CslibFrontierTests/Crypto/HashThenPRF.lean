@@ -58,6 +58,13 @@ example (msg : List Bool) :
   · simp [h]
   · simp [beq_eq_false_iff_ne.mpr h]
 
+example :
+    (hashThenPRFWordReduction (fun _ => 2) (fun _ => 1) (fun _ _ => true)
+      (fun _ key _ => key) (readFirstReply [true]) 1 []).QueriesSatisfy
+        (fun q => q.2.length = 2) :=
+  queriesSatisfy_hashThenPRFWordReduction _ _ _ _ _ _ _
+    (P := fun word => word.length = 2) (fun _ _ hkey _ => hkey)
+
 private def checkRepeatedReply : OracleDistinguisher := fun _ _ => do
   let first ← ProbOracleComp.query ((), [true])
   let malformed ← ProbOracleComp.query ((), [])
