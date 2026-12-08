@@ -760,12 +760,6 @@ private theorem isOraclePPTOn_extractBitsProgram :
     rw [extractBitsProgram, OracleComp.interpret_iterate] at hw
     exact hit.2 q₀ w hw
 
-private theorem id_pure_eq {α : Type} (x : α) : (pure x : Id α) = x := rfl
-
-private theorem id_bind_eq {α β : Type} (x : Id α) (f : α → Id β) : (x >>= f) = f x := rfl
-
-private theorem id_map_eq {α β : Type} (f : α → β) (x : Id α) : (f <$> x) = f x := rfl
-
 private theorem interpret_extractBitsProgram {V_raw : List Bool × List Bool → Bool}
     {q₀ : CaiOracleQuery}
     (hq₀ : { q₀ with prefixBits := [] } ∈ encCaiOracleQuery ⁻¹' caiOracle V_raw) :
@@ -786,7 +780,8 @@ private theorem interpret_extractBitsProgram {V_raw : List Bool × List Bool →
     simp only [Set.mem_preimage, caiOracle, encCaiOracleQuery.injective.mem_set_image,
       Set.mem_ofPred_eq, caiQueryHolds] at hmem
     dsimp only [extractStepProgram]
-    rw [OracleComp.interpret_map, id_map_eq, interpret_queryBit, caiOracle,
+    rw [OracleComp.interpret_map]
+    simp only [Functor.map, interpret_queryBit, caiOracle,
       encCaiOracleQuery.injective.mem_set_image]
     constructor
     · simp only [List.length_append, List.length_singleton]
@@ -1464,23 +1459,18 @@ private theorem caiStateAt_roundIdx (enc : α ↪ List Bool) (p q : Polynomial �
   | zero => rfl
   | succ k ihk =>
     rw [caiStateAt_succ]
+    change (OracleComp.interpret (m := Id) (languageOracle (caiOracle V_raw))
+      (caiRoundStepProgram _ _)).run.roundIdx = _
     dsimp only [caiRoundStepProgram]
-    by_cases hres : (caiStateAt enc p q V_raw a k coins).result.isSome
-    · rw [ite_eq_left hres, OracleComp.interpret_pure, id_pure_eq]; exact congrArg (· + 1) ihk
-    · rw [ite_eq_right hres, OracleComp.interpret_bind, id_bind_eq]
-      by_cases hY : !(OracleComp.interpret (m := Id) (languageOracle (caiOracle V_raw))
-          (queryBit (encCaiOracleQuery (caiQueryY (caiRoundInputOf enc p q (a, coins))
-            (caiStateAt enc p q V_raw a k coins).sideZ))))
-      · rw [ite_eq_left hY, OracleComp.interpret_pure, id_pure_eq]; exact congrArg (· + 1) ihk
-      · rw [ite_eq_right hY, OracleComp.interpret_bind, id_bind_eq, OracleComp.interpret_bind,
-          id_bind_eq]
-        by_cases hZ : !(OracleComp.interpret (m := Id) (languageOracle (caiOracle V_raw))
-            (queryBit (encCaiOracleQuery (caiQueryZ (caiRoundInputOf enc p q (a, coins))
-              (OracleComp.interpret (m := Id) (languageOracle (caiOracle V_raw))
-                (buildTrialListProgram (caiRoundTrialInput (caiRoundInputOf enc p q (a, coins))
-                  (caiStateAt enc p q V_raw a k coins)))).found))))
-        · rw [ite_eq_left hZ, OracleComp.interpret_pure, id_pure_eq]; exact congrArg (· + 1) ihk
-        · rw [ite_eq_right hZ, OracleComp.interpret_map, id_map_eq]; exact congrArg (· + 1) ihk
+    split_ifs
+    · simp only [OracleComp.interpret_pure, Id.run_pure]; exact congrArg (· + 1) ihk
+    · simp only [OracleComp.interpret_bind, Id.run_bind]
+      split_ifs
+      · simp only [OracleComp.interpret_pure, Id.run_pure]; exact congrArg (· + 1) ihk
+      · simp only [OracleComp.interpret_bind, Id.run_bind]
+        split_ifs
+        · simp only [OracleComp.interpret_pure, Id.run_pure]; exact congrArg (· + 1) ihk
+        · simp only [OracleComp.interpret_map, Id.run_map]; exact congrArg (· + 1) ihk
 
 private theorem caiStateAt_take_eq (enc : α ↪ List Bool) (p q : Polynomial ℕ)
     (V_raw : List Bool × List Bool → Bool) (a : α) (coins₁ coins₂ : List Bool) (t : ℕ)
@@ -1541,15 +1531,18 @@ private theorem length_mem_found_buildTrialListProgram {V_raw : List Bool × Lis
     | succ j ih =>
       rw [OracleComp.interpret_id_iterate, Function.iterate_succ_apply',
         ← OracleComp.interpret_id_iterate]
+      change ∀ y ∈ (OracleComp.interpret (m := Id) (languageOracle (caiOracle V_raw))
+        (caiTrialStepProgram inp _)).run.found, y.length = inp.lenY
       dsimp only [caiTrialStepProgram]
-      rw [OracleComp.interpret_bind, id_bind_eq]
+      simp only [OracleComp.interpret_bind, Id.run_bind]
       set st := OracleComp.interpret (m := Id) (languageOracle (caiOracle V_raw))
         (OracleComp.iterate j (caiTrialStepProgram inp) ⟨0, []⟩)
-      by_cases hhit : OracleComp.interpret (m := Id) (languageOracle (caiOracle V_raw))
-          (queryBit (encCaiOracleQuery (trialSeedQuery inp st.trialIdx))) = true
-      · rw [ite_eq_left hhit, OracleComp.interpret_map, id_map_eq]
+      by_cases hhit : (OracleComp.interpret (m := Id) (languageOracle (caiOracle V_raw))
+          (queryBit (encCaiOracleQuery (trialSeedQuery inp st.trialIdx)))).run = true
+      · simp only [ite_eq_left hhit, OracleComp.interpret_map, Id.run_map]
         have hqMem : { trialSeedQuery inp st.trialIdx with prefixBits := [] } ∈
             encCaiOracleQuery ⁻¹' caiOracle V_raw := by
+          dsimp only [Id.run] at hhit
           rwa [interpret_queryBit, decide_eq_true_eq] at hhit
         have hyLen := (interpret_extractBitsProgram hqMem).1
         simp only [trialSeedQuery, Bool.false_eq_true, ↓reduceIte] at hyLen
@@ -1557,7 +1550,7 @@ private theorem length_mem_found_buildTrialListProgram {V_raw : List Bool × Lis
         rcases List.mem_append.mp hy with hy' | hy'
         · exact ih y hy'
         · rw [List.mem_singleton.mp hy']; exact hyLen
-      · rw [ite_eq_right hhit, OracleComp.interpret_pure, id_pure_eq]
+      · simp only [ite_eq_right hhit, OracleComp.interpret_pure, Id.run_pure]
         exact ih
   exact hind inp.numTrials
 
@@ -1601,41 +1594,45 @@ private theorem caiStateAt_soundness {p q : Polynomial ℕ} {V : α × List Bool
   | succ t ih =>
     rcases ih with ⟨hidx, hzLen, htrue, hfalse⟩
     rw [caiStateAt_succ]
+    change let st := (OracleComp.interpret (m := Id) (languageOracle (caiOracle V_raw))
+      (caiRoundStepProgram (caiRoundInputOf enc p q (a, coins))
+        (caiStateAt enc p q V_raw a t coins))).run
+      st.roundIdx = t + 1 ∧ (∀ z ∈ st.sideZ, z.length = q.eval (enc a).length) ∧
+        (st.result = some true → a ∈ A) ∧ (st.result = some false → a ∉ A)
     dsimp only [caiRoundStepProgram]
     by_cases hres : (caiStateAt enc p q V_raw a t coins).result.isSome
-    · rw [ite_eq_left hres, OracleComp.interpret_pure, id_pure_eq]
+    · simp only [ite_eq_left hres, OracleComp.interpret_pure, Id.run_pure]
       exact ⟨congrArg (· + 1) hidx, hzLen, htrue, hfalse⟩
-    · rw [ite_eq_right hres, OracleComp.interpret_bind, id_bind_eq]
-      set hasY := OracleComp.interpret (m := Id) (languageOracle (caiOracle V_raw))
+    · simp only [ite_eq_right hres, OracleComp.interpret_bind, Id.run_bind]
+      set hasY := (OracleComp.interpret (m := Id) (languageOracle (caiOracle V_raw))
         (queryBit (encCaiOracleQuery (caiQueryY (caiRoundInputOf enc p q (a, coins))
-          (caiStateAt enc p q V_raw a t coins).sideZ)))
+          (caiStateAt enc p q V_raw a t coins).sideZ)))).run
       have hhasY : hasY = decide (caiQueryY (caiRoundInputOf enc p q (a, coins))
           (caiStateAt enc p q V_raw a t coins).sideZ ∈
           {q' : CaiOracleQuery | caiQueryHolds V_raw q'}) := by
-        dsimp only [hasY]
+        dsimp only [hasY, Id.run]
         rw [interpret_queryBit, caiOracle, encCaiOracleQuery.injective.mem_set_image]
       by_cases hY : !hasY
-      · rw [ite_eq_left hY, OracleComp.interpret_pure, id_pure_eq]
+      · simp only [ite_eq_left hY, OracleComp.interpret_pure, Id.run_pure]
         refine ⟨congrArg (· + 1) hidx, hzLen, fun h => by simp at h, fun _ ha => ?_⟩
         rw [hhasY, Bool.not_eq_true', decide_eq_false_iff_not] at hY
         exact hY (caiQueryY_holds_of_mem hagree hS ha coins hzLen)
-      · rw [ite_eq_right hY, OracleComp.interpret_bind, id_bind_eq]
+      · simp only [ite_eq_right hY, OracleComp.interpret_bind, Id.run_bind]
         let trialInp := caiRoundTrialInput (caiRoundInputOf enc p q (a, coins))
           (caiStateAt enc p q V_raw a t coins)
-        let trialSt := OracleComp.interpret (m := Id) (languageOracle (caiOracle V_raw))
-          (buildTrialListProgram trialInp)
+        let trialSt := (OracleComp.interpret (m := Id) (languageOracle (caiOracle V_raw))
+          (buildTrialListProgram trialInp)).run
         have hTlen : ∀ y ∈ trialSt.found, y.length = m :=
           length_mem_found_buildTrialListProgram trialInp
-        rw [OracleComp.interpret_bind, id_bind_eq]
-        set hasZ := OracleComp.interpret (m := Id) (languageOracle (caiOracle V_raw))
+        set hasZ := (OracleComp.interpret (m := Id) (languageOracle (caiOracle V_raw))
           (queryBit (encCaiOracleQuery (caiQueryZ (caiRoundInputOf enc p q (a, coins))
-            trialSt.found)))
+            trialSt.found)))).run
         have hhasZ : hasZ = decide (caiQueryZ (caiRoundInputOf enc p q (a, coins)) trialSt.found ∈
             {q' : CaiOracleQuery | caiQueryHolds V_raw q'}) := by
-          dsimp only [hasZ]
+          dsimp only [hasZ, Id.run]
           rw [interpret_queryBit, caiOracle, encCaiOracleQuery.injective.mem_set_image]
         by_cases hZ : !hasZ
-        · rw [ite_eq_left hZ, OracleComp.interpret_pure, id_pure_eq]
+        · simp only [ite_eq_left hZ, OracleComp.interpret_pure, Id.run_pure]
           refine ⟨congrArg (· + 1) hidx, hzLen, fun _ => by_contra fun ha => ?_,
             fun h => by simp at h⟩
           obtain ⟨zStar, hzStarLen, hzStar⟩ := (hS a).2 ha
@@ -1647,7 +1644,7 @@ private theorem caiStateAt_soundness {p q : Polynomial ℕ} {V : α × List Bool
             exact hzStar y (hTlen y hy)
           rw [hhasZ, Bool.not_eq_true', decide_eq_false_iff_not] at hZ
           exact hZ hholds
-        · rw [ite_eq_right hZ, OracleComp.interpret_map, id_map_eq]
+        · simp only [ite_eq_right hZ, OracleComp.interpret_map, Id.run_map]
           have hZmem : caiQueryZ (caiRoundInputOf enc p q (a, coins)) trialSt.found ∈
               {q' : CaiOracleQuery | caiQueryHolds V_raw q'} := by
             rw [hhasZ] at hZ
@@ -1662,7 +1659,8 @@ private theorem caiStateAt_soundness {p q : Polynomial ℕ} {V : α × List Bool
           rcases List.mem_append.mp hw with hw' | hw'
           · exact hzLen w hw'
           · rw [List.mem_singleton.mp hw']
-            simpa only [caiQueryZ, caiRoundInputOf, trialSt, trialInp, ↓reduceIte] using hextr.1
+            simpa only [caiQueryZ, caiRoundInputOf, trialSt, trialInp, Id.run, ↓reduceIte] using
+              hextr.1
 
 /-- Surviving YES-witness set `Y(S)` at state `st` for raw verifier `V_raw` and instance `a`. -/
 private def survivingY (V_raw : List Bool × List Bool → Bool) (a : α)
@@ -1701,50 +1699,46 @@ private theorem mem_found_buildTrialListProgram {V_raw : List Bool × List Bool 
     dsimp only [stateAt]
     rw [OracleComp.interpret_id_iterate, Function.iterate_succ_apply',
       ← OracleComp.interpret_id_iterate]
+  have hstep (s : CaiTrialState) :
+      let s' := (OracleComp.interpret (m := Id) (languageOracle (caiOracle V_raw))
+        (caiTrialStepProgram inp s)).run
+      s'.trialIdx = s.trialIdx + 1 ∧ s.found ⊆ s'.found := by
+    dsimp only [caiTrialStepProgram]
+    simp only [OracleComp.interpret_bind, Id.run_bind]
+    split_ifs <;> simp only [OracleComp.interpret_map, OracleComp.interpret_pure,
+      Id.run_map, Id.run_pure, List.subset_append_left, List.Subset.refl, and_self]
   have hstepMono : ∀ j, (stateAt j).trialIdx = j ∧
       (stateAt j).found ⊆ (stateAt (j + 1)).found := by
     intro j
-    induction j with
-    | zero =>
-      constructor
-      · dsimp only [stateAt]
+    refine ⟨?_, ?_⟩
+    · induction j with
+      | zero =>
+        dsimp only [stateAt]
         rw [OracleComp.interpret_id_iterate, Function.iterate_zero_apply]
-      · rw [stateAt_succ 0]
-        dsimp only [caiTrialStepProgram]
-        rw [OracleComp.interpret_bind, id_bind_eq]
-        split_ifs
-        · simp only [OracleComp.interpret_map, id_map_eq, List.subset_append_left]
-        · simp only [OracleComp.interpret_pure, id_pure_eq, List.Subset.refl]
-    | succ j ih =>
-      obtain ⟨hidx, _⟩ := ih
-      have hidxS : (stateAt (j + 1)).trialIdx = j + 1 := by
+      | succ j ih =>
         rw [stateAt_succ j]
-        dsimp only [caiTrialStepProgram]
-        rw [OracleComp.interpret_bind, id_bind_eq]
-        split_ifs <;> simp only [OracleComp.interpret_map, OracleComp.interpret_pure,
-          id_map_eq, id_pure_eq, hidx]
-      refine ⟨hidxS, fun w hw => ?_⟩
-      rw [stateAt_succ (j + 1)]
-      dsimp only [caiTrialStepProgram]
-      rw [OracleComp.interpret_bind, id_bind_eq]
-      split_ifs <;> simp only [OracleComp.interpret_map, OracleComp.interpret_pure, id_map_eq,
-        id_pure_eq, List.mem_append, hw, true_or]
+        exact (hstep (stateAt j)).1.trans (congrArg (· + 1) ih)
+    · rw [stateAt_succ j]
+      exact (hstep (stateAt j)).2
   have hmemAt : y₀ ∈ (stateAt (i + 1)).found := by
     have hidx : (stateAt i).trialIdx = i := (hstepMono i).1
     rw [stateAt_succ i]
+    change y₀ ∈ (OracleComp.interpret (m := Id) (languageOracle (caiOracle V_raw))
+      (caiTrialStepProgram inp (stateAt i))).run.found
     dsimp only [caiTrialStepProgram]
-    rw [hidx, OracleComp.interpret_bind, id_bind_eq]
+    simp only [hidx, OracleComp.interpret_bind, Id.run_bind]
     have hqMem : { trialSeedQuery inp i with prefixBits := [] } ∈
         encCaiOracleQuery ⁻¹' caiOracle V_raw := by
       rw [Set.mem_preimage, caiOracle, encCaiOracleQuery.injective.mem_set_image]
       simp only [Set.mem_ofPred_eq, caiQueryHolds, trialSeedQuery, Bool.false_eq_true, ↓reduceIte]
       exact ⟨y₀, hy₀Len, List.nil_prefix, hy₀Hash, hy₀All⟩
-    have hqBit : OracleComp.interpret (m := Id) (languageOracle (caiOracle V_raw))
-        (queryBit (encCaiOracleQuery (trialSeedQuery inp i))) = true := by
+    have hqBit : (OracleComp.interpret (m := Id) (languageOracle (caiOracle V_raw))
+        (queryBit (encCaiOracleQuery (trialSeedQuery inp i)))).run = true := by
+      dsimp only [Id.run]
       rw [interpret_queryBit, decide_eq_true_eq]
       exact hqMem
     rw [hqBit]
-    simp only [↓reduceIte, OracleComp.interpret_map, id_map_eq]
+    simp only [↓reduceIte, OracleComp.interpret_map, Id.run_map]
     have hextr := interpret_extractBitsProgram hqMem
     have hyLen : (OracleComp.interpret (m := Id) (languageOracle (caiOracle V_raw))
         (extractBitsProgram (trialSeedQuery inp i))).length = inp.lenY := by
@@ -1770,7 +1764,7 @@ private theorem mem_found_buildTrialListProgram {V_raw : List Bool × List Bool 
         (extractBitsProgram (trialSeedQuery inp i)) = y₀ := by
       rw [← hweq]
       exact huniq w hwLen hwHash hwAll
-    simp only [hyEq, List.mem_append, List.mem_singleton, or_true]
+    simp only [hyEq, Id.run, List.mem_append, List.mem_singleton, or_true]
   have hlift : ∀ d, y₀ ∈ (stateAt (i + 1 + d)).found := by
     intro d
     induction d with
@@ -1814,38 +1808,41 @@ private theorem caiRoundStep_not_halted_spec {V_raw : List Bool × List Bool →
       (caiRoundStepProgram inp st) =
       OracleComp.interpret (m := Id) (languageOracle (caiOracle V_raw))
         (caiRoundStepProgram inp st) := rfl
+  change ((OracleComp.interpret (m := Id) (languageOracle (caiOracle V_raw))
+      (caiRoundStepProgram inp st)).run).result.isSome = false at hnext
+  change ((OracleComp.interpret (m := Id) (languageOracle (caiOracle V_raw))
+      (caiRoundStepProgram inp st)).run).sideZ = _ ∧ _
   dsimp only [caiRoundStepProgram] at hnext ⊢
-  rw [ite_eq_right hnotRes, OracleComp.interpret_bind, id_bind_eq] at hnext ⊢
-  set hasY : Bool := OracleComp.interpret (m := Id) (languageOracle (caiOracle V_raw))
-    (queryBit (encCaiOracleQuery (caiQueryY inp st.sideZ)))
+  simp only [ite_eq_right hnotRes, OracleComp.interpret_bind, Id.run_bind] at hnext ⊢
+  set hasY : Bool := (OracleComp.interpret (m := Id) (languageOracle (caiOracle V_raw))
+    (queryBit (encCaiOracleQuery (caiQueryY inp st.sideZ)))).run
   have hhasY : hasY = true := by
     by_contra hYf
     have hYf' : (!hasY) = true := by
       rw [Bool.eq_false_iff.mpr hYf]
       rfl
-    rw [ite_eq_left hYf', OracleComp.interpret_pure, id_pure_eq] at hnext
+    simp only [ite_eq_left hYf', OracleComp.interpret_pure, Id.run_pure] at hnext
     exact Bool.noConfusion hnext
   have hYfFalse : ¬ (!hasY) = true := by
     rw [hhasY]
     exact Bool.false_ne_true
-  rw [ite_eq_right hYfFalse, OracleComp.interpret_bind, id_bind_eq,
-    OracleComp.interpret_bind, id_bind_eq] at hnext ⊢
-  set hasZ : Bool := OracleComp.interpret (m := Id) (languageOracle (caiOracle V_raw))
-    (queryBit (encCaiOracleQuery (caiQueryZ inp trialSt.found)))
+  simp only [ite_eq_right hYfFalse, OracleComp.interpret_bind, Id.run_bind] at hnext ⊢
+  set hasZ : Bool := (OracleComp.interpret (m := Id) (languageOracle (caiOracle V_raw))
+    (queryBit (encCaiOracleQuery (caiQueryZ inp (Id.run trialSt).found)))).run
   have hhasZ : hasZ = true := by
     by_contra hZf
     have hZf' : (!hasZ) = true := by
       rw [Bool.eq_false_iff.mpr hZf]
       rfl
-    rw [ite_eq_left hZf', OracleComp.interpret_pure, id_pure_eq] at hnext
+    simp only [ite_eq_left hZf', OracleComp.interpret_pure, Id.run_pure] at hnext
     exact Bool.noConfusion hnext
   have hZfFalse : ¬ (!hasZ) = true := by
     rw [hhasZ]
     exact Bool.false_ne_true
-  rw [ite_eq_right hZfFalse, OracleComp.interpret_map, id_map_eq]
+  simp only [ite_eq_right hZfFalse, OracleComp.interpret_map, Id.run_map]
   have hqZmem : { caiQueryZ inp trialSt.found with prefixBits := [] } ∈
       encCaiOracleQuery ⁻¹' caiOracle V_raw := by
-    dsimp only [hasZ] at hhasZ
+    dsimp only [hasZ, Id.run] at hhasZ
     rw [interpret_queryBit, decide_eq_true_eq, caiOracle,
       encCaiOracleQuery.injective.mem_set_image] at hhasZ
     rw [Set.mem_preimage, caiOracle, encCaiOracleQuery.injective.mem_set_image]
@@ -1961,7 +1958,7 @@ private theorem round_step_fail_implies {enc : α ↪ List Bool} {p q : Polynomi
       refine hfail (Or.inl ?_)
       rw [hstepEq]
       dsimp only [caiRoundStepProgram]
-      rw [ite_eq_left htr, OracleComp.interpret_pure, id_pure_eq]
+      rw [ite_eq_left htr, OracleComp.interpret_pure]
       exact htr
   have hYbound : 2 ^ t * (survivingY V_raw a enc m st.sideZ).card ≤ 2 ^ m := by
     rcases hgood with h | h
@@ -2098,7 +2095,7 @@ private theorem card_filter_round_fail_of_prefix_le {enc : α ↪ List Bool} {p 
             (List.ofFn u) t (List.take_append_of_le_length hlenU.le) t le_rfl
           rw [caiStateAt_succ, hst]
           dsimp only [caiRoundStepProgram]
-          rw [ite_eq_left hres, OracleComp.interpret_pure, id_pure_eq]
+          rw [ite_eq_left hres, OracleComp.interpret_pure]
           exact hres))
       rw [Finset.filter_eq_empty_iff.mpr fun wv _ => hzero wv, Finset.card_empty, mul_zero]
       exact Nat.zero_le _
@@ -2326,15 +2323,22 @@ private theorem caiFn_eq (enc : α ↪ List Bool) (p q : Polynomial ℕ)
           (queryBit (encCaiOracleQuery (caiQueryY (caiRoundInputOf enc p q (a, coins))
             finalSt.sideZ)))
         if !hasY then some false else none := by
-  dsimp only [caiFn, caiProgram, caiStateAt]
-  rw [OracleComp.interpret_bind, id_bind_eq]
+  change (OracleComp.interpret (m := Id) (languageOracle (caiOracle V_raw))
+    (caiProgram enc p q (a, coins))).run = _
+  dsimp only [caiProgram, caiStateAt]
+  simp only [OracleComp.interpret_bind, Id.run_bind]
   have hlenY : (caiRoundInputOf enc p q (a, coins)).lenY = p.eval (enc a).length := rfl
   rw [hlenY]
   by_cases hres : (OracleComp.interpret (m := Id) (languageOracle (caiOracle V_raw))
       (OracleComp.iterate (p.eval (enc a).length + 1)
-        (caiRoundStepProgram (caiRoundInputOf enc p q (a, coins))) ⟨0, none, []⟩)).result.isSome
-  · rw [ite_eq_left hres, ite_eq_left hres, OracleComp.interpret_pure, id_pure_eq]
-  · rw [ite_eq_right hres, ite_eq_right hres, OracleComp.interpret_map, id_map_eq]
+        (caiRoundStepProgram (caiRoundInputOf enc p q (a, coins)))
+        ⟨0, none, []⟩)).run.result.isSome
+  · simp only [ite_eq_left hres, OracleComp.interpret_pure, Id.run_pure]
+    dsimp only [Id.run] at hres ⊢
+    rw [ite_eq_left hres]
+  · simp only [ite_eq_right hres, OracleComp.interpret_map, Id.run_map]
+    dsimp only [Id.run] at hres ⊢
+    rw [ite_eq_right hres]
 
 private theorem caiFn_isSome_of_goodAt {p q : Polynomial ℕ} {V_raw : List Bool × List Bool → Bool}
     {a : α} {coins : List Bool}

@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.UnitaryOracle
-import CslibFrontier.Computability.Circuit.Quantum.Controlled
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
@@ -56,8 +55,7 @@ without `P_σ⁻¹`) and **bidirectional** (`P_σ` and `P_σ⁻¹`) query access
   `Cslib.Quantum.UniformUnitaryOracleVerifierFamily.expectedAcceptProb`: distributional in-place
   permutation oracles and expected acceptance probability.
 * `Cslib.Complexity.ForwardQMAWithUnitaryOracle`,
-  `Cslib.Complexity.ForwardQCMAWithUnitaryOracle`,
-  `Cslib.Complexity.ForwardBQPWithUnitaryOracle`: forward-only unitary-oracle complexity classes.
+  `Cslib.Complexity.ForwardQCMAWithUnitaryOracle`: forward-only unitary-oracle complexity classes.
 * `Cslib.Complexity.ForwardQMAWithDistPermOracle`,
   `Cslib.Complexity.ForwardQCMAWithDistPermOracle`: forward-only distributional
   permutation-oracle `QMA` and `QCMA`.
@@ -66,9 +64,6 @@ without `P_σ⁻¹`) and **bidirectional** (`P_σ` and `P_σ⁻¹`) query access
 
 * `Cslib.Quantum.isPermutationOracle_languageUnitaryOracle`: every classical language oracle
   `languageUnitaryOracle A` is a permutation oracle.
-* `Cslib.Quantum.eval_place_ofPerm_apply`,
-  `Cslib.Quantum.eval_place_controlled_ofPerm_apply`: exact action of placed uncontrolled and
-  controlled permutation gates on arbitrary `m`-qubit states.
 * `Cslib.Quantum.UniformUnitaryOracleVerifierFamily.expectedAcceptProb_plant_eq_avg`:
   factorization of `expectedAcceptProb` across a planted arity `n` and the remaining arities.
 * `Cslib.Complexity.ForwardQCMAWithUnitaryOracle_subset_ForwardQMAWithUnitaryOracle`,
@@ -91,35 +86,7 @@ namespace Cslib.Quantum
 
 open Finset Matrix Turing.MultiTapeTM
 
-/-! ### Permutation gates and in-place permutation oracles -/
-
-namespace Gate
-
-theorem ofPerm_one (k : ℕ) : ofPerm (Equiv.refl (Fin k → Bool)) = 1 := by
-  apply Subtype.ext
-  ext y x
-  simp only [ofPerm_apply, Equiv.refl_apply, Submonoid.coe_one, Matrix.one_apply]
-  by_cases h : y = x <;> simp [h]
-
-theorem ofPerm_mul {k : ℕ} (σ τ : Equiv.Perm (Fin k → Bool)) :
-    ofPerm (σ * τ) = ofPerm σ * ofPerm τ := by
-  apply Subtype.ext
-  ext y x
-  rw [Submonoid.coe_mul, Matrix.mul_apply, ofPerm_apply, Equiv.Perm.mul_apply]
-  rw [Finset.sum_eq_single (τ x)]
-  · simp only [ofPerm_apply, ↓reduceIte, mul_one]
-  · intro z _ hz
-    simp only [ofPerm_apply, hz, ↓reduceIte, mul_zero]
-  · intro h; exact absurd (mem_univ _) h
-
-theorem ofPerm_inv {k : ℕ} (σ : Equiv.Perm (Fin k → Bool)) :
-    (ofPerm σ)⁻¹ = ofPerm σ.symm := by
-  refine inv_eq_of_mul_eq_one_right ?_
-  rw [← ofPerm_mul]
-  have h : σ * σ.symm = Equiv.refl _ := mul_inv_cancel σ
-  rw [h, ofPerm_one]
-
-end Gate
+/-! ### In-place permutation oracles -/
 
 /-- A unitary oracle `U` is a **permutation oracle** when every arity `U k` is a pure `0`–`1`
 in-place permutation matrix `Gate.ofPerm (σ k)` mapping `|x⟩ ↦ |σ k x⟩`
@@ -169,141 +136,12 @@ theorem isPermutationOracle_languageUnitaryOracle (A : Set (List Bool)) :
     IsPermutationOracle (languageUnitaryOracle A) :=
   fun k => ⟨languageUnitaryPerm A k, languageUnitaryOracle_apply A k⟩
 
-/-! ### Exact action of placed permutation gates on arbitrary states -/
-
-/-- Exact action of an uncontrolled placed permutation gate `P_σ[A]` on an arbitrary state `ψ`:
-amplitude at `y` equals the amplitude of `ψ` at the unique preimage under `σ` on wires `A`. -/
-theorem eval_place_ofPerm_apply {n m : ℕ} (A : Fin n ↪ Fin m)
-    (σ : Equiv.Perm (Fin n → Bool)) (ψ : Qubits m) (y : Fin m → Bool) :
-    (unitaryEquiv (place A (Gate.ofPerm σ)) ψ).ofLp y =
-      ψ.ofLp ((splitEquiv A).symm (σ.symm (y ∘ A), (splitEquiv A y).2)) := by
-  rw [unitaryEquiv_apply, mulVec, dotProduct]
-  set x₀ : Fin m → Bool := (splitEquiv A).symm (σ.symm (y ∘ A), (splitEquiv A y).2)
-  rw [Finset.sum_eq_single x₀]
-  · have hagree : ∀ j, (¬∃ i, A i = j) → y j = x₀ j := fun j hj => by
-      rw [show x₀ j = (splitEquiv A y).2 ⟨j, hj⟩ from splitEquiv_symm_apply_of_not A _ _ j hj]
-      rfl
-    have hcomp : x₀ ∘ A = σ.symm (y ∘ A) := by
-      funext i
-      exact splitEquiv_symm_apply_wire A _ _ i
-    rw [place_apply, ite_eq_left hagree, Gate.ofPerm_apply, hcomp, Equiv.apply_symm_apply,
-      ite_eq_left rfl, one_mul]
-  · intro x _ hx
-    rw [place_apply]
-    split_ifs with hagree
-    · rw [Gate.ofPerm_apply]
-      have hne : y ∘ A ≠ σ (x ∘ A) := by
-        intro heq
-        apply hx
-        apply (splitEquiv A).injective
-        apply Prod.ext
-        · simp only [x₀, Equiv.apply_symm_apply, splitEquiv_apply_fst]
-          exact (Equiv.eq_symm_apply σ).mpr heq.symm
-        · funext j
-          simp only [x₀, Equiv.apply_symm_apply, splitEquiv_apply_snd]
-          exact (hagree j.val j.property).symm
-      rw [ite_eq_right hne, zero_mul]
-    · rw [zero_mul]
-  · intro hm; exact absurd (mem_univ x₀) hm
-
-/-- Exact action of a controlled placed permutation gate `Λ(P_σ)[A']` on an arbitrary state `ψ`:
-when the control bit `y c` is `false`, the amplitude is unchanged; when `y c` is `true`, `σ`
-permutes the target wires `A`. -/
-theorem eval_place_controlled_ofPerm_apply {n m : ℕ} (A : Fin n ↪ Fin m) (c : Fin m)
-    (hc : ∀ i, A i ≠ c) (A' : Fin (n + 1) ↪ Fin m) (h0 : A' 0 = c)
-    (hsucc : ∀ i, A' i.succ = A i) (σ : Equiv.Perm (Fin n → Bool))
-    (ψ : Qubits m) (y : Fin m → Bool) :
-    (unitaryEquiv (place A' (Gate.controlledGate (Gate.ofPerm σ))) ψ).ofLp y =
-      if y c = false then ψ.ofLp y
-      else ψ.ofLp ((splitEquiv A).symm (σ.symm (y ∘ A), (splitEquiv A y).2)) := by
-  rw [unitaryEquiv_apply, mulVec, dotProduct]
-  cases hyc : y c
-  · simp only [↓reduceIte]
-    rw [Finset.sum_eq_single y]
-    · rw [place_apply, ite_eq_left (fun _ _ => rfl), Gate.controlledGate_apply]
-      have hy0 : (y ∘ A') 0 = false := by simp only [Function.comp_apply, h0, hyc]
-      simp only [ne_eq, not_true_eq_false, ↓reduceIte, hy0, one_mul]
-    · intro x _ hxy
-      rw [place_apply]
-      split_ifs with hagree
-      · rw [Gate.controlledGate_apply]
-        by_cases h0eq : (y ∘ A') 0 = (x ∘ A') 0
-        · have hx0 : (x ∘ A') 0 = false := by
-            rw [← h0eq, Function.comp_apply, h0, hyc]
-          have hne_comp : y ∘ A' ≠ x ∘ A' := by
-            intro heq
-            apply hxy
-            funext j
-            by_cases hj : ∃ i, A' i = j
-            · obtain ⟨i, rfl⟩ := hj
-              exact (congrFun heq i).symm
-            · exact (hagree j hj).symm
-          simp only [h0eq, ne_eq, not_true_eq_false, ↓reduceIte, hx0, hne_comp, zero_mul]
-        · rw [ite_eq_left h0eq, zero_mul]
-      · rw [zero_mul]
-    · exact fun hm => absurd (mem_univ y) hm
-  · simp only [Bool.true_eq_false, ↓reduceIte]
-    set x₀ : Fin m → Bool := (splitEquiv A).symm (σ.symm (y ∘ A), (splitEquiv A y).2)
-    have hx₀c : x₀ c = true := by
-      have hcnot : ¬∃ i, A i = c := fun ⟨i, hi⟩ => hc i hi
-      rw [show x₀ c = (splitEquiv A y).2 ⟨c, hcnot⟩ from splitEquiv_symm_apply_of_not A _ _ c hcnot]
-      exact hyc
-    have htail_y : Fin.tail (y ∘ A') = y ∘ A :=
-      funext fun i => by simp only [Fin.tail, Function.comp_apply, hsucc]
-    have htail_x₀ : Fin.tail (x₀ ∘ A') = σ.symm (y ∘ A) := by
-      funext i
-      simp only [Fin.tail, Function.comp_apply, hsucc]
-      exact splitEquiv_symm_apply_wire A _ _ i
-    rw [Finset.sum_eq_single x₀]
-    · have hagree : ∀ j, (¬∃ i, A' i = j) → y j = x₀ j := fun j hj => by
-        have hjA : ¬∃ i, A i = j := fun ⟨i, hi⟩ => hj ⟨i.succ, (hsucc i).trans hi⟩
-        rw [show x₀ j = (splitEquiv A y).2 ⟨j, hjA⟩ from splitEquiv_symm_apply_of_not A _ _ j hjA]
-        rfl
-      rw [place_apply, ite_eq_left hagree, Gate.controlledGate_apply]
-      have hy0 : (y ∘ A') 0 = true := by simp only [Function.comp_apply, h0, hyc]
-      have hx0 : (x₀ ∘ A') 0 = true := by simp only [Function.comp_apply, h0, hx₀c]
-      rw [hy0, hx0, ite_eq_right (by decide), ite_eq_right (by decide),
-        Gate.ofPerm_apply, htail_y, htail_x₀, Equiv.apply_symm_apply, ite_eq_left rfl, one_mul]
-    · intro x _ hx
-      rw [place_apply]
-      split_ifs with hagree
-      · rw [Gate.controlledGate_apply]
-        by_cases h0eq : (y ∘ A') 0 = (x ∘ A') 0
-        · have hx0 : (x ∘ A') 0 = true := by
-            rw [← h0eq, Function.comp_apply, h0, hyc]
-          rw [ite_eq_right (not_not.mpr h0eq), hx0, ite_eq_right (by decide), Gate.ofPerm_apply,
-            htail_y]
-          have htail_x : Fin.tail (x ∘ A') = x ∘ A :=
-            funext fun i => by simp only [Fin.tail, Function.comp_apply, hsucc]
-          rw [htail_x]
-          have hne : y ∘ A ≠ σ (x ∘ A) := by
-            intro heq
-            apply hx
-            apply (splitEquiv A).injective
-            apply Prod.ext
-            · simp only [x₀, Equiv.apply_symm_apply, splitEquiv_apply_fst]
-              exact (Equiv.eq_symm_apply σ).mpr heq.symm
-            · funext j
-              simp only [x₀, Equiv.apply_symm_apply, splitEquiv_apply_snd]
-              by_cases hjc : j.val = c
-              · have hx_c : x c = true := by simpa only [Function.comp_apply, h0] using hx0
-                rw [hjc, hx_c, hyc]
-              · have hjA' : ¬∃ i, A' i = j.val := by
-                  rintro ⟨i, hi⟩
-                  refine Fin.cases (fun h0j => hjc (h0.symm.trans h0j).symm)
-                    (fun r hr => j.property ⟨r, (hsucc r).symm.trans hr⟩) i hi
-                exact (hagree j.val hjA').symm
-          rw [ite_eq_right hne, zero_mul]
-        · rw [ite_eq_left h0eq, zero_mul]
-      · rw [zero_mul]
-    · exact fun hm => absurd (mem_univ x₀) hm
-
 /-! ### Forward-only vs bidirectional unitary-oracle query interface -/
 
 namespace UnitaryOracleQueryCode
 
 /-- Replace any inverse flag by `false`, converting a query to a forward-only query. -/
-@[expose] def stripInv (q : UnitaryOracleQueryCode) : UnitaryOracleQueryCode :=
+private def stripInv (q : UnitaryOracleQueryCode) : UnitaryOracleQueryCode :=
   { inv := false, ctrl := q.ctrl, wires := q.wires }
 
 private theorem toPlacedGate_stripInv_of_involutive {m : ℕ} {U : UnitaryOracle}
@@ -317,7 +155,7 @@ end UnitaryOracleQueryCode
 namespace UnitaryOracleGateCode
 
 /-- Replace any query inverse flag by `false`, leaving elementary phase gates unchanged. -/
-@[expose] def stripInv : UnitaryOracleGateCode → UnitaryOracleGateCode
+private def stripInv : UnitaryOracleGateCode → UnitaryOracleGateCode
   | .gate c => .gate c
   | .query q => .query q.stripInv
 
@@ -353,10 +191,10 @@ has `inv = false`. -/
   ∀ q, UnitaryOracleGateCode.query q ∈ codes → q.wires.length = n → q.inv = false
 
 /-- Strip the inverse flag from every oracle query in `codes`. -/
-@[expose] def stripInv (codes : UnitaryOracleCircuit) : UnitaryOracleCircuit :=
+private def stripInv (codes : UnitaryOracleCircuit) : UnitaryOracleCircuit :=
   codes.map UnitaryOracleGateCode.stripInv
 
-theorem isForwardOnly_stripInv (codes : UnitaryOracleCircuit) :
+private theorem isForwardOnly_stripInv (codes : UnitaryOracleCircuit) :
     IsForwardOnly (stripInv codes) := by
   intro q hq
   obtain ⟨g, _, hg⟩ := List.mem_map.mp hq
@@ -367,7 +205,7 @@ theorem isForwardOnly_stripInv (codes : UnitaryOracleCircuit) :
     rw [← hg]
     rfl
 
-theorem toCircuit_stripInv_of_involutive {m : ℕ} {U : UnitaryOracle}
+private theorem toCircuit_stripInv_of_involutive {m : ℕ} {U : UnitaryOracle}
     (hU : ∀ k, (U k)⁻¹ = U k) (codes : UnitaryOracleCircuit) :
     toCircuit m U (stripInv codes) = toCircuit m U codes := by
   simp only [toCircuit, stripInv, List.filterMap_map]
@@ -776,15 +614,6 @@ variable {α : Type} {enc : α ↪ List Bool}
     (a ∉ L → ∀ y : Fin (V.description (enc a).length).witnessLength → Bool,
         V.acceptProb U (enc a) (ket y) ≤ 1 / 3)}
 
-/-- **Forward-only `BQP^U`**: witness-free forward-only unitary-oracle decision class. -/
-@[expose] def ForwardBQPWithUnitaryOracle (U : UnitaryOracle) (enc : α ↪ List Bool) :
-    Set (Set α) :=
-  {L | ∃ V : UniformUnitaryOracleVerifierFamily, V.IsForwardOnly ∧
-    (∀ ℓ, (V.description ℓ).witnessLength = 0) ∧
-    ∀ a,
-      (a ∈ L → 2 / 3 ≤ V.acceptProb U (enc a) (ket fun _ => false)) ∧
-      (a ∉ L → V.acceptProb U (enc a) (ket fun _ => false) ≤ 1 / 3)}
-
 theorem ForwardQMAWithUnitaryOracle_subset_QMAWithUnitaryOracle (U : UnitaryOracle)
     (enc : α ↪ List Bool) :
     ForwardQMAWithUnitaryOracle U enc ⊆ QMAWithUnitaryOracle U enc :=
@@ -794,18 +623,6 @@ theorem ForwardQCMAWithUnitaryOracle_subset_QCMAWithUnitaryOracle (U : UnitaryOr
     (enc : α ↪ List Bool) :
     ForwardQCMAWithUnitaryOracle U enc ⊆ QCMAWithUnitaryOracle U enc :=
   fun _ ⟨V, _, hV⟩ => ⟨V, hV⟩
-
-theorem ForwardBQPWithUnitaryOracle_subset_ForwardQCMAWithUnitaryOracle (U : UnitaryOracle)
-    (enc : α ↪ List Bool) :
-    ForwardBQPWithUnitaryOracle U enc ⊆ ForwardQCMAWithUnitaryOracle U enc := by
-  rintro L ⟨V, hfwd, hw, hV⟩
-  refine ⟨V, hfwd, fun a => ⟨fun ha => ⟨fun _ => false, (hV a).1 ha⟩, fun ha y => ?_⟩⟩
-  have hy : y = fun _ => false := by
-    funext i
-    have h0 : i.val < 0 := hw (enc a).length ▸ i.isLt
-    exact absurd h0 (Nat.not_lt_zero _)
-  rw [hy]
-  exact (hV a).2 ha
 
 /-- Witness-decoherence transfer of completeness `2 / 3` and soundness `1 / 3` from classical
 basis witnesses to arbitrary unit quantum witnesses. -/

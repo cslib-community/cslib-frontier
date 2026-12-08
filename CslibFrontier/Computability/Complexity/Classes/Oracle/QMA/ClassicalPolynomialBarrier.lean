@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-import CslibFrontier.Computability.Circuit.Quantum.Controlled
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.UnitaryOracle
 public import CslibFrontier.Computability.QueryComplexity.Quantum.Polynomial
+import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Foundations.Quantum.Measurement.Restrict
 import CslibFrontier.Tactic.LinarithCast
@@ -31,20 +31,18 @@ certificate polynomial separating it from all no-instances.
 
 We prove this barrier in both the canonical query model (`Cslib.Quantum.run`) and the uniform
 unitary-oracle verifier model (`Cslib.Quantum.UnitaryOracleCircuit`,
-`Cslib.Quantum.UniformUnitaryOracleVerifierFamily`) via `Cslib.Quantum.bitTableUnitaryOracle`, and
-record the open classical-oracle separation problem `Cslib.Complexity.OpenClassicalOracleQMAvsQCMA`.
+`Cslib.Quantum.UniformUnitaryOracleVerifierFamily`) via `Cslib.Quantum.bitTableUnitaryOracle`.
+Whether there exists a classical language oracle `A` separating `QCMA^{U_A} ⊂ QMA^{U_A}` remains
+open [Aaronson and Kuperberg][AaronsonKuperberg2007].
 
 ## Main definitions
 
 * `Cslib.Quantum.classicalOracleQmaAcceptMatrix`: Hermitian acceptance POVM matrix `M_x`.
 * `Cslib.Quantum.bitTablePerm`, `Cslib.Quantum.bitTableUnitaryOracle`: involutive `(n + 1)`-qubit
   coherent XOR embedding of `f : (Fin n → Bool) → Bool` into `UnitaryOracle`.
-* `Cslib.Complexity.OpenClassicalOracleQMAvsQCMA`: open classical-oracle `QMA` vs `QCMA` gap.
 
 ## Main results
 
-* `Cslib.BitString.conj_mem_lowDegree`, `Cslib.BitString.norm_sq_mem_lowDegree`,
-  `Cslib.BitString.ite_bit_mem_lowDegree`, `Cslib.BitString.lowDegree_reindex`.
 * `Cslib.Quantum.classicalOracleQmaAcceptMatrix_entry_mem_lowDegree`,
   `Cslib.Quantum.classicalOracle_qma_acceptProb_eq_quadForm`,
   `Cslib.Quantum.classicalOracle_qma_yes_certificate_poly`.
@@ -71,50 +69,16 @@ open scoped NNReal
 
 namespace Cslib
 
-/-! ### Complex conjugation, branching, and reindexing for `lowDegree` -/
+/-! ### Branching helper for `lowDegree` -/
 
 namespace BitString
 
 open Finset
 
-variable {ι κ : Type*} {D : ℕ}
-
-/-- **Complex conjugation preserves `lowDegree`**: if `f` has degree at most `D`, then its
-pointwise complex conjugate `x ↦ star (f x)` also has degree at most `D`. -/
-theorem conj_mem_lowDegree {f : (ι → Bool) → ℂ} (hf : f ∈ lowDegree ℂ ι D) :
-    (fun x => star (f x)) ∈ lowDegree ℂ ι D := by
-  induction hf using Submodule.span_induction with
-  | mem g hg =>
-    obtain ⟨S, hS, rfl⟩ := hg
-    rw [show (fun x => star (monomial ℂ S x)) = monomial ℂ S from funext fun x => by
-      rw [monomial_apply]; split_ifs <;> simp]
-    exact monomial_mem_lowDegree hS
-  | zero =>
-    rw [show (fun x : ι → Bool => star ((0 : (ι → Bool) → ℂ) x)) = fun _ => 0 from
-      funext fun _ => star_zero ℂ]
-    exact const_mem_lowDegree D 0
-  | add g h _ _ hg hh =>
-    rw [show (fun x => star ((g + h) x)) = (fun x => star (g x)) + (fun x => star (h x)) from
-      funext fun x => star_add (g x) (h x)]
-    exact Submodule.add_mem _ hg hh
-  | smul c g _ hg =>
-    rw [show (fun x => star ((c • g) x)) = star c • (fun x => star (g x)) from
-      funext fun x => by simp only [Pi.smul_apply, smul_eq_mul, star_mul']]
-    exact Submodule.smul_mem _ (star c) hg
-
-/-- The squared modulus of a complex function of degree at most `D` is a real function of degree
-at most `2 * D`. -/
-theorem norm_sq_mem_lowDegree {f : (ι → Bool) → ℂ} (hf : f ∈ lowDegree ℂ ι D) :
-    (fun x => ‖f x‖ ^ 2) ∈ lowDegree ℝ ι (2 * D) := by
-  have hEq : (fun x => ‖f x‖ ^ 2) = (fun x => (f x).re) ^ 2 + (fun x => (f x).im) ^ 2 :=
-    funext fun x => by
-      simp only [Pi.add_apply, Pi.pow_apply, Complex.sq_norm, Complex.normSq_apply]; ring
-  rw [hEq]
-  exact Submodule.add_mem _
-    (pow_mem_lowDegree (re_mem_lowDegree hf) 2) (pow_mem_lowDegree (im_mem_lowDegree hf) 2)
+variable {ι : Type*} {D : ℕ}
 
 /-- Branching on a single coordinate `x i` raises polynomial degree by at most `1`. -/
-theorem ite_bit_mem_lowDegree {R : Type*} [CommRing R] (i : ι) {g h : (ι → Bool) → R}
+private theorem ite_bit_mem_lowDegree {R : Type*} [CommRing R] (i : ι) {g h : (ι → Bool) → R}
     (hg : g ∈ lowDegree R ι D) (hh : h ∈ lowDegree R ι D) :
     (fun x => if x i then g x else h x) ∈ lowDegree R ι (D + 1) := by
   have hEq : (fun x => if x i then g x else h x) =
@@ -126,22 +90,6 @@ theorem ite_bit_mem_lowDegree {R : Type*} [CommRing R] (i : ι) {g h : (ι → B
   exact Submodule.add_mem _
     (mul_mem_lowDegree (bitVal_mem_lowDegree (R := R) i) hg)
     (mul_mem_lowDegree (one_sub_mem_lowDegree (bitVal_mem_lowDegree (R := R) i)) hh)
-
-/-- Reindexing the coordinate type along an equivalence preserves `lowDegree`. -/
-theorem lowDegree_reindex {R : Type*} [CommRing R] (e : ι ≃ κ) {p : (ι → Bool) → R}
-    (hp : p ∈ lowDegree R ι D) :
-    (fun x : κ → Bool => p (x ∘ e)) ∈ lowDegree R κ D := by
-  induction hp using Submodule.span_induction with
-  | mem g hg =>
-    obtain ⟨S, hS, rfl⟩ := hg
-    have hEq : (fun x : κ → Bool => monomial R S (x ∘ e)) = monomial R (S.map e.toEmbedding) :=
-      funext fun x => by
-        simp only [monomial, Finset.prod_map, Function.comp_apply, Equiv.coe_toEmbedding]
-    rw [hEq]
-    exact monomial_mem_lowDegree (by rw [Finset.card_map]; exact hS)
-  | zero => exact const_mem_lowDegree D 0
-  | add g h _ _ hg hh => exact Submodule.add_mem _ hg hh
-  | smul c g _ hg => exact Submodule.smul_mem _ c hg
 
 end BitString
 
@@ -327,10 +275,6 @@ theorem bitTablePerm_involutive (n : ℕ) (f : (Fin n → Bool) → Bool) :
     Function.Involutive (bitTablePerm n f) :=
   (bitTablePerm n f).left_inv
 
-@[simp] theorem bitTablePerm_symm (n : ℕ) (f : (Fin n → Bool) → Bool) :
-    (bitTablePerm n f).symm = bitTablePerm n f :=
-  rfl
-
 /-- Embed a Boolean truth table `f : (Fin n → Bool) → Bool` into `UnitaryOracle`: at arity `n + 1`
 it applies `Gate.ofPerm (bitTablePerm n f)`, and at every other arity it acts as `1`. -/
 @[expose] noncomputable def bitTableUnitaryOracle (n : ℕ) (f : (Fin n → Bool) → Bool) :
@@ -351,14 +295,8 @@ theorem bitTableUnitaryOracle_inv (n : ℕ) (f : (Fin n → Bool) → Bool) (k :
     (bitTableUnitaryOracle n f k)⁻¹ = bitTableUnitaryOracle n f k := by
   by_cases hk : k = n + 1
   · subst hk
-    rw [bitTableUnitaryOracle_self]
-    refine inv_eq_of_mul_eq_one_right (Subtype.ext (Matrix.ext fun y x => ?_))
-    rw [Submonoid.coe_mul, Submonoid.coe_one, Matrix.mul_apply, Matrix.one_apply]
-    simp only [Gate.ofPerm_apply]
-    rw [Finset.sum_eq_single (bitTablePerm n f x)]
-    · rw [bitTablePerm_involutive n f x]; by_cases hyx : y = x <;> simp [hyx]
-    · exact fun z _ hz => by simp only [hz, ↓reduceIte, mul_zero]
-    · exact fun hmem => absurd (mem_univ _) hmem
+    rw [bitTableUnitaryOracle_self, Gate.ofPerm_inv]
+    rfl
   · rw [bitTableUnitaryOracle_ne n f hk, inv_one]
 
 /-- On positive query width `0 < n`, `bitTableUnitaryOracle n f` agrees with
@@ -371,26 +309,6 @@ theorem bitTableUnitaryOracle_eq_languageUnitaryOracle {n : ℕ} (hn : 0 < n)
   rw [bitTableUnitaryOracle_self, languageUnitaryOracle_apply]
   congr 1; ext z j
   simp only [bitTablePerm_apply, languageUnitaryPerm, Equiv.coe_fn_mk, hf]
-
-/-- On circuits whose oracle calls all have arity `< 2` or `n + 1`, `bitTableUnitaryOracle n f`
-produces the exact same circuit as `languageUnitaryOracle A` when `f` agrees with
-`languageOracleBit A`. -/
-theorem toCircuit_bitTableUnitaryOracle_eq_languageUnitaryOracle {n W : ℕ} (hn : 0 < n)
-    (A : Set (List Bool)) {f : (Fin n → Bool) → Bool}
-    (hf : ∀ q, f q = languageOracleBit A q) {codes : UnitaryOracleCircuit}
-    (hcodes : ∀ q, UnitaryOracleGateCode.query q ∈ codes →
-      q.wires.length < 2 ∨ q.wires.length = n + 1) :
-    UnitaryOracleCircuit.toCircuit W (bitTableUnitaryOracle n f) codes =
-      UnitaryOracleCircuit.toCircuit W (languageUnitaryOracle A) codes := by
-  refine UnitaryOracleCircuit.toCircuit_congr fun q hq => ?_
-  rcases hcodes q hq with hlt | heq
-  · rw [bitTableUnitaryOracle_ne n f (by omega), languageUnitaryOracle_apply]
-    have hperm : languageUnitaryPerm A q.wires.length = Equiv.refl _ := by
-      rcases hlen : q.wires.length with _ | _ | _ <;> [rfl; rfl; omega]
-    rw [hperm]
-    exact Subtype.ext (Matrix.ext fun y x => by
-      rw [Submonoid.coe_one, Matrix.one_apply, Gate.ofPerm_apply, Equiv.refl_apply])
-  · rw [heq, bitTableUnitaryOracle_eq_languageUnitaryOracle hn A hf]
 
 end BitTableUnitaryOracle
 
@@ -411,25 +329,32 @@ private theorem eval_const_placedGate_mem_lowDegree {n W d : ℕ} (pg : PlacedGa
   rw [hEq]
   exact sum_mem_lowDegree univ fun x _ => Submodule.smul_mem _ _ (hψ x)
 
-/-- Any single-qubit controlled XOR `z ↦ update z t (z t ^^ p z)` whose predicate `p` does not
-depend on qubit `t` is involutive, so a placed gate implementing it on basis states acts by
-branching on `p y`. -/
-private theorem eval_placed_bitFlip_apply {W : ℕ} (pg : PlacedGate W) (t : Fin W)
-    (p : (Fin W → Bool) → Bool) (hp : ∀ z b, p (Function.update z t b) = p z)
-    (hket : ∀ x, pg.eval (ket x) = ket (Function.update x t (x t ^^ p x)))
-    (φ : Qubits W) (y : Fin W → Bool) :
-    (pg.eval φ).ofLp y =
-      if p y then φ.ofLp (Function.update y t (!y t)) else φ.ofLp y := by
-  have hinv : Function.Involutive (fun z : Fin W → Bool => Function.update z t (z t ^^ p z)) := by
-    intro z; funext j; dsimp only
-    by_cases hj : j = t
-    · subst hj; rw [Function.update_self, Function.update_self, hp]
-      cases z j <;> cases p z <;> rfl
-    · rw [Function.update_of_ne hj, Function.update_of_ne hj]
-  rw [PlacedGate.eval_apply_of_involutive pg hinv hket]
-  cases hpy : p y
-  · simp only [Bool.xor_false, Function.update_eq_self, Bool.false_eq_true, ↓reduceIte]
-  · simp only [Bool.xor_true, ↓reduceIte]
+private theorem splitEquiv_symm_bitTablePerm {n W : ℕ} (f : (Fin n → Bool) → Bool)
+    (A : Fin (n + 1) ↪ Fin W) (y : Fin W → Bool) :
+    (splitEquiv A).symm ((bitTablePerm n f).symm (y ∘ A), (splitEquiv A y).2) =
+      if f (Fin.init (y ∘ A)) then
+        Function.update y (A (Fin.last n)) (!y (A (Fin.last n)))
+      else y := by
+  have hsymm : (bitTablePerm n f).symm = bitTablePerm n f := rfl
+  rw [hsymm]
+  apply (splitEquiv A).injective
+  apply Prod.ext
+  · simp only [Equiv.apply_symm_apply, splitEquiv_apply_fst]
+    funext i
+    simp only [bitTablePerm_apply]
+    by_cases hf : f (Fin.init (y ∘ A)) = true
+    · simp only [hf, Bool.xor_true, ↓reduceIte]
+      by_cases hi : i = Fin.last n
+      · subst hi; simp only [Function.comp_apply, Function.update_self]
+      · simp only [Function.comp_apply, Function.update_of_ne hi,
+          Function.update_of_ne (fun h => hi (A.injective h))]
+    · simp only [Bool.eq_false_iff.mpr hf, Bool.xor_false, Function.update_eq_self,
+        Bool.false_eq_true, ↓reduceIte]
+  · simp only [Equiv.apply_symm_apply, splitEquiv_apply_snd]
+    funext ⟨j, hj⟩
+    split_ifs
+    · simp only [Function.update_of_ne fun h => hj ⟨Fin.last n, h.symm⟩]
+    · rfl
 
 private theorem eval_bitTableGate_apply {n W : ℕ} (f : (Fin n → Bool) → Bool)
     (A : Fin (n + 1) ↪ Fin W) (φ : Qubits W) (y : Fin W → Bool) :
@@ -437,22 +362,9 @@ private theorem eval_bitTableGate_apply {n W : ℕ} (f : (Fin n → Bool) → Bo
       if f (Fin.init (y ∘ A)) then
         φ.ofLp (Function.update y (A (Fin.last n)) (!y (A (Fin.last n))))
       else φ.ofLp y := by
-  refine eval_placed_bitFlip_apply _ (A (Fin.last n)) (fun z => f (Fin.init (z ∘ A)))
-    (fun z b => congrArg f (funext fun i => by
-      simp only [Fin.init, Function.comp_apply,
-        Function.update_of_ne (fun h => Fin.castSucc_ne_last i (A.injective h))]))
-    (fun x => ?_) φ y
-  rw [PlacedGate.eval_ofPerm_ket]
-  congr 1; rw [Equiv.symm_apply_eq]; apply Prod.ext
-  · funext i
-    simp only [splitEquiv_apply_fst, Function.comp_apply, bitTablePerm_apply]
-    by_cases hi : i = Fin.last n
-    · subst hi; simp only [Function.update_self]
-    · simp only [Function.update_of_ne hi,
-        Function.update_of_ne (fun h => hi (A.injective h)), Function.comp_apply]
-  · funext ⟨j, hj⟩
-    simp only [splitEquiv_apply_snd,
-      Function.update_of_ne (fun h => hj ⟨Fin.last n, h.symm⟩)]
+  change (unitaryEquiv (place A (Gate.ofPerm (bitTablePerm n f))) φ).ofLp y = _
+  rw [eval_place_ofPerm_apply, splitEquiv_symm_bitTablePerm]
+  exact apply_ite φ.ofLp _ _ _
 
 private theorem eval_controlled_bitTableGate_apply {n W : ℕ} (f : (Fin n → Bool) → Bool)
     (A : Fin (n + 2) ↪ Fin W) (φ : Qubits W) (y : Fin W → Bool) :
@@ -463,68 +375,20 @@ private theorem eval_controlled_bitTableGate_apply {n W : ℕ} (f : (Fin n → B
           φ.ofLp (Function.update y (A (Fin.last (n + 1))) (!y (A (Fin.last (n + 1)))))
         else φ.ofLp y
       else φ.ofLp y := by
-  let t : Fin W := A (Fin.last (n + 1))
-  let p : (Fin W → Bool) → Bool := fun z => z (A 0) && f (Fin.init (Fin.tail (z ∘ A)))
-  have h0ne : A 0 ≠ t := fun h => by
-    have hval := congrArg Fin.val (A.injective h)
-    simp only [Fin.val_zero, Fin.val_last] at hval; omega
-  have hp (z : Fin W → Bool) (b : Bool) : p (Function.update z t b) = p z := by
-    dsimp only [p]; rw [Function.update_of_ne h0ne]; congr 2; funext i
-    have hne : A i.castSucc.succ ≠ t := fun h => by
-      have hval := congrArg Fin.val (A.injective h)
-      simp only [Fin.val_succ, Fin.val_castSucc, Fin.val_last] at hval; omega
-    simp only [Fin.init, Fin.tail, Function.comp_apply, Function.update_of_ne hne]
-  have hket (x : Fin W → Bool) :
-      (PlacedGate.mk (n + 2) (Gate.controlledGate (Gate.ofPerm (bitTablePerm n f))) A).eval
-          (ket x) =
-        ket (Function.update x t (x t ^^ p x)) := by
-    ext z
-    rw [PlacedGate.eval_ket_apply, PlacedGate.matrix_apply]; dsimp only
-    rw [Gate.controlledGate_apply, ket_apply]
-    by_cases hoff : ∀ j, (¬∃ i, A i = j) → z j = x j
-    · rw [ite_eq_left hoff]
-      by_cases h0 : z (A 0) = x (A 0)
-      · rw [ite_eq_right (show ¬((z ∘ A) 0 ≠ (x ∘ A) 0) from not_not.mpr h0)]
-        cases hx0 : x (A 0)
-        · have hp0 : p x = false := by simp only [p, hx0, Bool.false_and]
-          simp only [hp0, Bool.xor_false, Function.update_eq_self, Function.comp_apply, hx0,
-            ↓reduceIte]
-          refine if_congr ⟨fun hcomp => funext fun j => ?_, fun hzx => hzx ▸ rfl⟩ rfl rfl
-          by_cases hj : ∃ i, A i = j
-          · obtain ⟨i, rfl⟩ := hj; exact congrFun hcomp i
-          · exact hoff j hj
-        · simp only [Function.comp_apply, hx0, Bool.true_eq_false, ↓reduceIte, Gate.ofPerm_apply]
-          have htailEq (k : Fin (n + 1)) :
-              Function.update x t (x t ^^ p x) (A k.succ) =
-                bitTablePerm n f (Fin.tail (x ∘ A)) k := by
-            rw [bitTablePerm_apply]
-            by_cases hkl : k = Fin.last n
-            · subst hkl
-              have hl : A (Fin.last n).succ = t := congrArg A (Fin.succ_last n)
-              rw [hl, Function.update_self, Function.update_self]
-              simp only [p, hx0, Bool.true_and, Fin.tail, Function.comp_apply, hl]
-            · have hne : A k.succ ≠ t := fun h => by
-                have hval := congrArg Fin.val (A.injective h)
-                simp only [Fin.val_succ, Fin.val_last] at hval
-                exact hkl (Fin.ext (by simp only [Fin.val_last]; omega))
-              rw [Function.update_of_ne hne, Function.update_of_ne hkl]; rfl
-          refine if_congr ⟨fun htail => funext fun j => ?_, fun hzx => funext fun k => ?_⟩ rfl rfl
-          · by_cases hj : ∃ i, A i = j
-            · obtain ⟨i, rfl⟩ := hj
-              refine Fin.cases ?_ (fun k => (htailEq k).symm ▸ congrFun htail k) i
-              rw [Function.update_of_ne h0ne, h0]
-            · rw [hoff j hj, Function.update_of_ne (fun h => hj ⟨Fin.last (n + 1), h.symm⟩)]
-          · exact hzx ▸ htailEq k
-      · rw [ite_eq_left (show (z ∘ A) 0 ≠ (x ∘ A) 0 from h0), ite_eq_right]
-        exact fun hzx => h0 (by rw [hzx, Function.update_of_ne h0ne])
-    · rw [ite_eq_right hoff, ite_eq_right]
-      exact fun hzx => hoff fun j hj => by
-        rw [hzx, Function.update_of_ne (fun h => hj ⟨Fin.last (n + 1), h.symm⟩)]
-  rw [eval_placed_bitFlip_apply _ t p hp hket φ y]
-  dsimp only [p, t]
-  by_cases hy0 : y (A 0) = true
-  · simp only [hy0, Bool.true_and, ↓reduceIte]
-  · simp only [Bool.eq_false_iff.mpr hy0, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+  let At : Fin (n + 1) ↪ Fin W :=
+    ⟨fun i => A i.succ, fun _ _ h => Fin.succ_injective _ (A.injective h)⟩
+  have hc : ∀ i, At i ≠ A 0 := fun i h => Fin.succ_ne_zero i (A.injective h)
+  change (unitaryEquiv (place A (Gate.controlledGate (Gate.ofPerm (bitTablePerm n f)))) φ).ofLp y =
+    _
+  rw [eval_place_controlled_ofPerm_apply At (A 0) hc A rfl (fun _ => rfl),
+    splitEquiv_symm_bitTablePerm]
+  have hcomp : y ∘ At = Fin.tail (y ∘ A) := rfl
+  have hlast : At (Fin.last n) = A (Fin.last (n + 1)) := congrArg A (Fin.succ_last n)
+  rw [hcomp, hlast]
+  cases y (A 0)
+  · simp only [↓reduceIte, Bool.false_eq_true]
+  · simp only [Bool.true_eq_false, ↓reduceIte]
+    exact apply_ite φ.ofLp _ _ _
 
 private theorem eval_bitTableUnitaryOracle_mem_lowDegree {n k W d : ℕ} (hk : k = n + 1)
     (A : Fin k ↪ Fin W) (ψ : ((Fin n → Bool) → Bool) → Qubits W)
@@ -726,24 +590,6 @@ theorem bitTableUnitaryOracle_qma_yes_certificate_poly
     fun g => bitTableUnitaryOracle_qma_acceptProb_mem_Icc V n x hψ g,
     hc, fun g hg => hNo g hg ψ hψ⟩
 
-/-- **Polynomial-degree bound for uniform `QMA` verifier families**: for every uniform verifier
-family `V`, there is a single polynomial `2 * C * (|x| + 1) ^ d` bounding the degree of the
-classical-oracle acceptance polynomial uniformly over all inputs `x`, widths `n`, and witnesses
-`ψ`. -/
-theorem bitTableUnitaryOracle_qma_exists_poly_degree_bound
-    (V : UniformUnitaryOracleVerifierFamily) :
-    ∃ C d : ℕ, ∀ (n : ℕ) (x : List Bool)
-      (ψ : Qubits (V.description x.length).witnessLength),
-      (fun f : (Fin n → Bool) → Bool => V.acceptProb (bitTableUnitaryOracle n f) x ψ) ∈
-        lowDegree ℝ (Fin n → Bool) (2 * (C * (x.length + 1) ^ d)) := by
-  obtain ⟨C, d, hbound⟩ := V.exists_poly_bound
-  refine ⟨C, d, fun n x ψ => lowDegree_mono (Nat.mul_le_mul_left 2 ?_)
-    (bitTableUnitaryOracle_qma_witness_poly_degree_le V n x ψ)⟩
-  have h1 := UnitaryOracleCircuit.queryCountAt_le_length (n + 1)
-    (V.description x.length).instructions
-  have h2 := hbound x.length
-  omega
-
 /-! ### Fixed-witness approximate-degree and block-sensitivity bounds -/
 
 /-- **Approximate-degree lower bound for `UnitaryOracleCircuit` against `bitTableUnitaryOracle`**:
@@ -757,7 +603,8 @@ theorem bitTableUnitaryOracle_approxDegree_le_two_mul {n W : ℕ} {F : BooleanFu
         bitVal ℝ (F x)| ≤ ε) :
     approxDegree ε F ≤ 2 * codes.queryCountAt (n + 1) :=
   approxDegree_le_of_mem_lowDegree
-    (lowDegree_reindex (BitString.equivFin n)
+    (comp_mem_lowDegree (φ := fun x : BitString (2 ^ n) => x ∘ BitString.equivFin n)
+      (fun i => bitVal_mem_lowDegree (BitString.equivFin n i))
       (bitTableUnitaryOracle_measureProb_mem_lowDegree n W codes ψ (accepting W))) h
 
 /-- **Nisan–Szegedy block-sensitivity bound for `UnitaryOracleCircuit`**: if a circuit `codes`
@@ -771,7 +618,8 @@ theorem bitTableUnitaryOracle_blockSensitivity_le_sixteen_mul_sq {n W : ℕ}
         bitVal ℝ (F x)| ≤ 1 / 3) :
     blockSensitivity F ≤ 16 * codes.queryCountAt (n + 1) ^ 2 := by
   have hns := one_sub_two_mul_mul_blockSensitivity_le_of_mem_Icc
-    (lowDegree_reindex (BitString.equivFin n)
+    (comp_mem_lowDegree (φ := fun x : BitString (2 ^ n) => x ∘ BitString.equivFin n)
+      (fun i => bitVal_mem_lowDegree (BitString.equivFin n i))
       (bitTableUnitaryOracle_measureProb_mem_lowDegree n W codes ψ (accepting W))) h
     (δ := 0) (fun x => ⟨by simpa only [neg_zero] using measureProb_nonneg _ _, by
       simpa only [add_zero, measureProb_univ, Circuit.norm_eval, hψ, one_pow] using
@@ -784,28 +632,5 @@ theorem bitTableUnitaryOracle_blockSensitivity_le_sixteen_mul_sq {n W : ℕ}
 end UnitaryOraclePolynomialBarrier
 
 end Quantum
-
-/-! ### The open classical-oracle `QMA` vs `QCMA` problem -/
-
-namespace Complexity
-
-open Quantum Turing.MultiTapeTM
-
-/-- **Open problem: classical-oracle separation of `QMA` and `QCMA`**
-([Aaronson and Kuperberg][AaronsonKuperberg2007]).
-
-Whereas Aaronson and Kuperberg separate `QCMA^U` from `QMA^U` relative to a *quantum unitary*
-oracle `U`, it remains open whether there exists a *classical* language oracle
-`A : Set (List Bool)` such that `QCMA^{U_A} ⊂ QMA^{U_A}`. The polynomial-degree barrier proved in
-this module (following [Beals, Buhrman, Cleve, Mosca, de Wolf][BealsBuhrmanCleveMoscaDeWolf2001])
-captures one structural obstruction: for every classical truth-table oracle `f`, any
-`T`-query `QMA` verifier's acceptance probability for a fixed witness is a degree-`2T` polynomial
-in the bits of `f`, and the acceptance POVM matrix `M_f` has entries of degree at most `2T`. -/
-@[expose] def OpenClassicalOracleQMAvsQCMA : Prop :=
-  ∃ A : Set (List Bool),
-    QCMAWithUnitaryOracle (languageUnitaryOracle A) encBits ⊂
-      QMAWithUnitaryOracle (languageUnitaryOracle A) encBits
-
-end Complexity
 
 end Cslib

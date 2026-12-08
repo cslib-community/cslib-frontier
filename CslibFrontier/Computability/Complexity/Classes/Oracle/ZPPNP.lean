@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.BPP
+public import CslibFrontier.Computability.Complexity.Classes.BPP.Oracle
 public import CslibFrontier.Computability.Complexity.Classes.PH
 public import CslibFrontier.Computability.Complexity.Classes.ValiantVazirani
 public import CslibFrontier.Computability.Complexity.Classes.ZPP
@@ -22,6 +23,7 @@ import CslibFrontier.Computability.Complexity.Classes.Oracle.Lowness
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Substitution
 import CslibFrontier.Computability.Complexity.Classes.PH.Oracle
 import CslibFrontier.Computability.Complexity.Classes.PH.SipserLautemann
+import CslibFrontier.Computability.Complexity.Classes.RP.Amplification
 import CslibFrontier.Computability.Complexity.Classes.RepeatedTrials
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Configuration
@@ -81,6 +83,8 @@ multi-tape oracle machine model, and proves three structural results:
 ## Main results
 
 * `Cslib.Complexity.ZPPWithOracle_eq_RPWithOracle_inter_coRPWithOracle`: `ZPP^A = RP^A ∩ coRP^A`.
+* `Cslib.Complexity.RPWithOracle_subset_BPPWithOracle`,
+  `Cslib.Complexity.ZPPWithOracle_subset_BPPWithOracle`: `ZPP^A ⊆ RP^A ⊆ BPP^A`.
 * `Cslib.Complexity.RPWithOracle_subset_SigmaP_succ`,
   `Cslib.Complexity.coRPWithOracle_subset_PiP_succ`,
   `Cslib.Complexity.ZPPWithOracle_subset_SigmaP_succ_inter_PiP_succ`,
@@ -171,6 +175,21 @@ theorem ZPPWithOracle_subset_RPWithOracle (A : Set (List Bool)) (enc : α ↪ Li
 theorem ZPPWithOracle_subset_coRPWithOracle (A : Set (List Bool)) (enc : α ↪ List Bool) :
     ZPPWithOracle A enc ⊆ coRPWithOracle A enc := fun _ hL =>
   ZPPWithOracle_subset_RPWithOracle A enc (compl_mem_ZPPWithOracle hL)
+
+/-- **`RP^A ⊆ BPP^A`**: two independent runs of a one-sided-error oracle verifier reduce the
+false-negative probability from `≤ 1 / 2` to `≤ 1 / 4 < 1 / 3` while keeping zero false
+positives. -/
+theorem RPWithOracle_subset_BPPWithOracle (A : Set (List Bool)) (enc : α ↪ List Bool) :
+    RPWithOracle A enc ⊆ BPPWithOracle A enc := by
+  rintro L ⟨p, V, hV, hL⟩
+  exact ⟨2 * p, repeatAny enc 2 p V, computableInPolyTimeWithOracle_repeatAny hV 2 p,
+    (PromiseProblem.SolvesWithOneSidedError.repeatAny hL
+      2).solvesWithErrorExponent.solvesWithBoundedError fun _ => by simp⟩
+
+/-- **`ZPP^A ⊆ BPP^A`** for every oracle language `A` and instance encoding `enc`. -/
+theorem ZPPWithOracle_subset_BPPWithOracle (A : Set (List Bool)) (enc : α ↪ List Bool) :
+    ZPPWithOracle A enc ⊆ BPPWithOracle A enc :=
+  (ZPPWithOracle_subset_RPWithOracle A enc).trans (RPWithOracle_subset_BPPWithOracle A enc)
 
 /-- Combining one-sided-error deciders for `L` and `Lᶜ` on disjoint halves of the random string
 yields a zero-error decider for `L`. -/

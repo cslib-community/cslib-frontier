@@ -16,6 +16,7 @@ import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Computability.Complexity.Classes.NP.SelfReduction
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Classes.Oracle.QueryBit
+import CslibFrontier.Computability.Complexity.Classes.RP.Closure
 import CslibFrontier.Computability.Complexity.Classes.RP.Reduction
 import CslibFrontier.Computability.Complexity.Classes.RepeatedTrials
 import CslibFrontier.Computability.Complexity.Classes.ValiantVazirani.Collapse
@@ -92,10 +93,6 @@ yields:
   `Cslib.Complexity.NP_subset_ZPPWithPromiseOracle_of_SAT_mem_coRPWithPromiseOracle`,
   `Cslib.Complexity.coNP_subset_ZPPWithPromiseOracle_of_SAT_mem_coRPWithPromiseOracle`: downward
   self-reduction upgrading `SAT ∈ coRP^Q` to `NP ⊆ ZPP^Q` and `coNP ⊆ ZPP^Q`.
-* `Cslib.Complexity.PromiseProblem.RPReducibleWithError.SAT_mem_ZPPWithPromiseOracle_of_inv_poly`,
-  `Cslib.Complexity.PromiseProblem.RPReducibleWithError.NP_subset_ZPPWithPromiseOracle_of_inv_poly`,
-  `PromiseProblem.RPReducibleWithError.coNP_subset_ZPPWithPromiseOracle_of_inv_poly`:
-  inverse-polynomial one-sided reductions from `SAT` to `Q` yield uniform zero-error reductions.
 * `Cslib.Complexity.PromiseProblem.RPReducible.NP_subset_ZPPWithPromiseOracle`,
   `Cslib.Complexity.PromiseProblem.RPReducible.coNP_subset_ZPPWithPromiseOracle`: one-sided
   randomized reductions from `SAT` to `Q` yield uniform zero-error reductions for `NP` and `coNP`.
@@ -1044,39 +1041,6 @@ theorem coNP_subset_ZPPWithPromiseOracle_of_SAT_mem_coRPWithPromiseOracle {Q : P
 
 /-! ### Part 4: Consequences for `RPReducible` and unrelativized `ZPP` -/
 
-/-- **Downward self-reduction theorem for inverse-polynomial-error one-sided reductions from
-`SAT`** (uniform promise-oracle generalization after [Ko][Ko1982]): if `ofSet SAT` reduces to a
-promise problem `Q` via `RPReducibleWithError` with inverse-polynomial soundness
-`1 / q(|encCNF φ|)` (`0 < q(n)` for all `n`), then `SAT ∈ ZPPWithPromiseOracle Q encQ encCNF`
-(uniform zero-error Cook reducibility to `Q`). -/
-theorem PromiseProblem.RPReducibleWithError.SAT_mem_ZPPWithPromiseOracle_of_inv_poly
-    {Q : PromiseProblem β} {encQ : β ↪ List Bool} (q : Polynomial ℕ) (hq : ∀ n, 0 < q.eval n)
-    (hred : PromiseProblem.RPReducibleWithError encCNF encQ
-      (fun φ => 1 / ((q.eval (encCNF φ).length : ℕ) : ℝ)) (PromiseProblem.ofSet SAT) Q) :
-    SAT ∈ ZPPWithPromiseOracle Q encQ encCNF :=
-  SAT_mem_ZPPWithPromiseOracle_of_mem_coRPWithPromiseOracle
-    (hred.mem_coRPWithPromiseOracle_of_inv_poly q hq)
-
-/-- If `SAT` reduces to `Q` with one-sided error and inverse-polynomial soundness `1 / q(|φ|)`,
-then `NP enc ⊆ ZPPWithPromiseOracle Q encQ enc`. -/
-theorem PromiseProblem.RPReducibleWithError.NP_subset_ZPPWithPromiseOracle_of_inv_poly
-    {Q : PromiseProblem β} {encQ : β ↪ List Bool} (q : Polynomial ℕ) (hq : ∀ n, 0 < q.eval n)
-    (hred : PromiseProblem.RPReducibleWithError encCNF encQ
-      (fun φ => 1 / ((q.eval (encCNF φ).length : ℕ) : ℝ)) (PromiseProblem.ofSet SAT) Q)
-    (enc : α ↪ List Bool) : NP enc ⊆ ZPPWithPromiseOracle Q encQ enc :=
-  NP_subset_ZPPWithPromiseOracle_of_SAT_mem_coRPWithPromiseOracle
-    (hred.mem_coRPWithPromiseOracle_of_inv_poly q hq) enc
-
-/-- If `SAT` reduces to `Q` with one-sided error and inverse-polynomial soundness `1 / q(|φ|)`,
-then `coNP enc ⊆ ZPPWithPromiseOracle Q encQ enc`. -/
-theorem PromiseProblem.RPReducibleWithError.coNP_subset_ZPPWithPromiseOracle_of_inv_poly
-    {Q : PromiseProblem β} {encQ : β ↪ List Bool} (q : Polynomial ℕ) (hq : ∀ n, 0 < q.eval n)
-    (hred : PromiseProblem.RPReducibleWithError encCNF encQ
-      (fun φ => 1 / ((q.eval (encCNF φ).length : ℕ) : ℝ)) (PromiseProblem.ofSet SAT) Q)
-    (enc : α ↪ List Bool) : coNP enc ⊆ ZPPWithPromiseOracle Q encQ enc :=
-  coNP_subset_ZPPWithPromiseOracle_of_SAT_mem_coRPWithPromiseOracle
-    (hred.mem_coRPWithPromiseOracle_of_inv_poly q hq) enc
-
 /-- If `ofSet SAT` reduces to `Q` via `PromiseProblem.RPReducible`, then every problem in `NP`
 lies in `ZPPWithPromiseOracle Q encQ enc` (and hence in `ZPPWithOracle A enc` for every language
 `A` solving `Q`; library generalization after [Ko][Ko1982]). -/
@@ -1101,17 +1065,12 @@ theorem PromiseProblem.RPReducible.coNP_subset_ZPPWithPromiseOracle {Q : Promise
 `SAT_mem_ZPPWithPromiseOracle_of_mem_coRPWithPromiseOracle` to `ofSet ∅` and eliminate the `∅ ∈ ZPP`
 oracle via `ZPPWithPromiseOracle_ofSet_eq_ZPPWithOracle` and `ZPPWithOracle_eq_ZPP_of_mem_ZPP`. -/
 theorem SAT_mem_ZPP_of_mem_coRP (hSAT : SAT ∈ coRP encCNF) : SAT ∈ ZPP encCNF := by
-  have hempty : (∅ : Set (List Bool)) ∈ ZPP encBits :=
-    ⟨0, fun _ => some false, ComputableInPolyTime.const (some false),
-      fun _ => ⟨fun _ b hb => by cases hb; simp,
-        by simp only [acceptCount, Polynomial.eval_zero, Option.isSome_some, filter_true,
-          card_univ, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool]; norm_num⟩⟩
   have hZPP : SAT ∈ ZPPWithPromiseOracle (PromiseProblem.ofSet (∅ : Set (List Bool)))
       encBits encCNF :=
     SAT_mem_ZPPWithPromiseOracle_of_mem_coRPWithPromiseOracle
       (coRP_subset_coRPWithPromiseOracle _ encBits encCNF hSAT)
   rw [ZPPWithPromiseOracle_ofSet_eq_ZPPWithOracle,
-    ZPPWithOracle_eq_ZPP_of_mem_ZPP hempty encCNF] at hZPP
+    ZPPWithOracle_eq_ZPP_of_mem_ZPP (P_subset_ZPP empty_mem_P) encCNF] at hZPP
   exact hZPP
 
 /-- **`SAT ∈ coRP ⇒ NP = ZPP`.** -/

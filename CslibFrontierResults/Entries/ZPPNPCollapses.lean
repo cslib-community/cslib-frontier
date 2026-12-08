@@ -62,6 +62,7 @@ register_result "sat-corp-self-reduction-collapse" where
     { paper := AroraBarak09, theorem := unverified, locator := unverified }
   ]
   theorems := [
+    Cslib.Complexity.SAT_mem_ZPPWithPromiseOracle_of_mem_coRPWithPromiseOracle,
     Cslib.Complexity.SAT_mem_ZPP_of_mem_coRP,
     Cslib.Complexity.NP_eq_ZPP_of_SAT_mem_coRP,
     Cslib.Complexity.coNP_eq_ZPP_of_SAT_mem_coRP,

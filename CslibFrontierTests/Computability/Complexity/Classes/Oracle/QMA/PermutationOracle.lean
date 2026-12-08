@@ -63,11 +63,10 @@ example (σ : (k : ℕ) → Equiv.Perm (Fin k → Bool))
 /-- Concrete chaining of forward-only inclusions and involutive collapse on a classical language
 oracle. -/
 example (A : Set (List Bool)) :
-    ForwardBQPWithUnitaryOracle (languageUnitaryOracle A) encBits ⊆
+    ForwardQCMAWithUnitaryOracle (languageUnitaryOracle A) encBits ⊆
       QMAWithUnitaryOracle (languageUnitaryOracle A) encBits := by
   rw [← ForwardQMAWithUnitaryOracle_eq_QMAWithUnitaryOracle_of_involutive
     (languageUnitaryOracle_inv A) encBits]
-  exact (ForwardBQPWithUnitaryOracle_subset_ForwardQCMAWithUnitaryOracle _ _).trans
-    (ForwardQCMAWithUnitaryOracle_subset_ForwardQMAWithUnitaryOracle _ _)
+  exact ForwardQCMAWithUnitaryOracle_subset_ForwardQMAWithUnitaryOracle _ _
 
 end CslibFrontierTests.OracleQMAPermutationOracle

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.PPoly
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin
-public import CslibFrontier.Computability.Complexity.Classes.BPP.Oracle
 public import CslibFrontier.Computability.Complexity.Classes.BQP.Nondeterministic
 public import CslibFrontier.Computability.Complexity.Classes.CeqP
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.PP
@@ -27,6 +26,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.De
 import CslibFrontier.Computability.Circuit.Boolean.PPoly.Closure
 import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
 import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.PH
+import CslibFrontier.Computability.Complexity.Classes.Counting.OracleSpace
 import CslibFrontier.Computability.Complexity.Classes.NP.Image
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Lowness
@@ -44,12 +44,9 @@ import CslibFrontier.Computability.Complexity.Classes.SharpP.PolyTime
 import CslibFrontier.Computability.Complexity.CookLevin.Counting
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Extension
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Foundations.Data.BitString.WordCount
-import Mathlib.Tactic.Ring
 
 /-!
 # Counting-class non-uniform collapses, oracle inclusions, and Köbler–Watanabe (`PH = ZPP^NP`)
@@ -76,13 +73,11 @@ and De Morgan `PPolyOn` models:
    [Vinodchandran2005] to `exists_SharpP_testBit_of_mem_PP` collapses `PP = MA`, whence
    `O ∈ PP ⊆ Σ₂^P` collapses `NP^O ⊆ Σ₃^P ⊆ PH = MA`, yielding `PP = P^PP = QMA = PH = MA`.
    (Note that the converse `PP = MA → PP ⊆ P/poly` is open because `MA ⊆ P/poly` is open.)
-3. **Counting-oracle and probabilistic-oracle inclusions**
+3. **Counting-oracle inclusions**
    (`Cslib.Complexity.PP_subset_NPWithOracle_image_SharpSATExact`,
    `Cslib.Complexity.image_SAT_mem_PWithOracle_image_SharpSATExact`,
-   `Cslib.Complexity.S2P_subset_ZPPWithOracle_image_SharpSATExact`,
-   `Cslib.Complexity.ZPPWithOracle_subset_BPPWithOracle`):
-   `PP ⊆ NP^{SharpSATExact}`, `SAT ∈ P^{SharpSATExact}`, `S₂P ⊆ ZPP^{SharpSATExact}`, and
-   `ZPP^A ⊆ BPP^A`.
+   `Cslib.Complexity.S2P_subset_ZPPWithOracle_image_SharpSATExact`):
+   `PP ⊆ NP^{SharpSATExact}`, `SAT ∈ P^{SharpSATExact}`, and `S₂P ⊆ ZPP^{SharpSATExact}`.
 4. **Köbler–Watanabe / Cai collapse (`NP ⊆ P/poly → PH = ZPP^NP`)**
    (`Cslib.Complexity.PH_eq_ZPPNP_of_SAT`,
    `Cslib.Complexity.PH_eq_ZPPNP_of_NP_subset_PPoly` [KoeblerWatanabe1998], [Cai2007]):
@@ -91,7 +86,6 @@ and De Morgan `PPolyOn` models:
 ## Main results
 
 * `Cslib.Complexity.mem_CeqP_image`: decodable images of `C₌P` problems lie in `C₌P` on bitstrings.
-* `Cslib.Complexity.PWithPPOracle_eq_biUnion_PWithOracle`: `P^PP = ⋃ O ∈ PP, P^O`.
 * `Cslib.Complexity.CeqP_subset_PPolyOn_iff_PP_subset_PPolyOn`,
   `Cslib.Complexity.coCeqP_subset_PPolyOn_iff_PP_subset_PPolyOn`,
   `Cslib.Complexity.NQP_subset_PPolyOn_iff_PP_subset_PPolyOn`,
@@ -104,9 +98,7 @@ and De Morgan `PPolyOn` models:
   `Cslib.Complexity.QMA_eq_MA_of_PP_subset_PPolyOn`: `MA` collapses under `PP ⊆ P/poly`.
 * `Cslib.Complexity.PP_subset_NPWithOracle_image_SharpSATExact`,
   `Cslib.Complexity.image_SAT_mem_PWithOracle_image_SharpSATExact`,
-  `Cslib.Complexity.S2P_subset_ZPPWithOracle_image_SharpSATExact`,
-  `Cslib.Complexity.ZPPWithOracle_subset_BPPWithOracle`: counting and probabilistic oracle
-  inclusions.
+  `Cslib.Complexity.S2P_subset_ZPPWithOracle_image_SharpSATExact`: counting-oracle inclusions.
 * `Cslib.Complexity.PH_eq_ZPPNP_of_SAT`, `Cslib.Complexity.PH_eq_ZPPNP_of_NP_subset_PPoly`:
   Köbler–Watanabe collapse `NP ⊆ P/poly → PH = ZPP^NP`.
 
@@ -156,26 +148,13 @@ theorem mem_CeqP_image {β : Type} {encB : β ↪ List Bool} (D : Decoder encB) 
     rintro ⟨b, -, rfl⟩
     exact hc (congrArg encB (D.decode_enc b))
 
-/-- Every `PP` problem over an arbitrary encoding is the preimage of a bitstring `PP` problem. -/
-private theorem exists_mem_PP_encBits_agree {β : Type} {encβ : β ↪ List Bool} {B : Set β}
-    (hB : B ∈ PP encβ) :
-    ∃ A ∈ PP encBits, ∀ b, encβ b ∈ A ↔ b ∈ B := by
-  obtain ⟨p, V, hV, hBV⟩ := hB
-  obtain ⟨V_raw, hV_raw, hagree⟩ := hV.exists_pair_bool_extension
-  refine ⟨{x | 2 ^ p.eval x.length < 2 * acceptCount V_raw x (p.eval x.length)},
-    ⟨p, V_raw, hV_raw, fun _ => Iff.rfl⟩, fun b => ?_⟩
-  have hacc : acceptCount V_raw (encβ b) (p.eval (encβ b).length) =
-      acceptCount V b (p.eval (encβ b).length) :=
-    congrArg Finset.card (Finset.filter_congr fun r _ => by simp only [hagree])
-  simpa only [Set.mem_ofPred_eq, hacc] using (hBV b).symm
-
 /-- **`P^PP = ⋃ O ∈ PP, P^O`**: the polymorphic encoded-oracle class `PWithPPOracle` coincides with
 the union of `PWithOracle O` over all bitstring `PP` oracles `O`. -/
-theorem PWithPPOracle_eq_biUnion_PWithOracle {α : Type} (enc : α ↪ List Bool) :
+private theorem PWithPPOracle_eq_biUnion_PWithOracle {α : Type} (enc : α ↪ List Bool) :
     PWithPPOracle enc = ⋃ O ∈ PP encBits, PWithOracle O enc := by
   apply Set.Subset.antisymm
   · rintro L ⟨β, encβ, B, hB, hprog⟩
-    obtain ⟨A, hA, hAB⟩ := exists_mem_PP_encBits_agree hB
+    obtain ⟨A, hA, hAB⟩ := exists_PP_extension hB
     obtain ⟨g, hg, hLg⟩ := hprog.exists_computableInPolyTimeWithOracle hAB
     exact Set.mem_biUnion hA ⟨g, hg, hLg⟩
   · exact Set.iUnion₂_subset fun _ hO => PWithOracle_subset_PWithPPOracle hO
@@ -381,6 +360,25 @@ private theorem exists_mem_MA {α : Type} {enc : α ↪ List Bool} {k : Polynomi
     rw [card_filter_ofFn_congr hp_eq (P := fun r => V ((a, w), List.ofFn y₀ ++ r) = false), hp_eq]
     exact hy₀
 
+/-- Existence of a `(B + 1)`-bit binary witness for `SharpSAT φ` satisfying bit test `k`. -/
+private theorem testBit_SharpSAT_iff_exists_binaryWitness {φ : CNF ℕ} {B k : ℕ}
+    (hB : (encCNF φ).length ≤ B) :
+    (SharpSAT φ).testBit k = true ↔
+      ∃ w : List Bool, w.length = B + 1 ∧
+        (BitString.binaryValue w).testBit k = true ∧
+        SharpSAT φ = BitString.binaryValue w := by
+  constructor
+  · intro hbit_t
+    have hlt : SharpSAT φ < 2 ^ (B + 1) := by
+      have h2 : φ.numVars ≤ B :=
+        ((CNF.numVars_le_length_vars φ).trans (SAT.length_vars_le φ)).trans hB
+      exact (CNF.modelCount_le_two_pow_numVars φ).trans_lt
+        (Nat.pow_lt_pow_right one_lt_two (by omega))
+    obtain ⟨u, hu⟩ := BitString.exists_binaryValue_eq hlt
+    exact ⟨List.ofFn u, List.length_ofFn, hu.symm ▸ hbit_t, hu.symm⟩
+  · rintro ⟨w, -, hbit_t, heq⟩
+    rwa [heq]
+
 private theorem mem_MA_of_SharpP_testBit_of_PP_subset_PPolyOn {α : Type} {enc : α ↪ List Bool}
     (hPP : PP encBits ⊆ PPolyOn encBits) {L : Set α} {f : α → ℕ} (hf : f ∈ SharpP enc)
     {q : Polynomial ℕ} (hLq : ∀ a, a ∈ L ↔ (f a).testBit (q.eval (enc a).length) = true) :
@@ -413,19 +411,9 @@ private theorem mem_MA_of_SharpP_testBit_of_PP_subset_PPolyOn {α : Type} {enc :
     exists_mem_MA (inter_mem_MA_of_mem_P hbit_P hsat_MA)
   convert hEx using 1
   ext a
-  simp only [Set.mem_ofPred_eq, Set.mem_inter_iff, SharpSATExact, hLq a, hfr a]
-  constructor
-  · intro hbit_t
-    have hlt : SharpSAT (r a) < 2 ^ K_bits.eval (enc a).length := by
-      have h2 : (r a).numVars ≤ B_len.eval (enc a).length :=
-        ((CNF.numVars_le_length_vars (r a)).trans (SAT.length_vars_le (r a))).trans (hB_len a)
-      simp only [K_bits, Polynomial.eval_add, Polynomial.eval_one]
-      exact (CNF.modelCount_le_two_pow_numVars (r a)).trans_lt
-        (Nat.pow_lt_pow_right one_lt_two (by omega))
-    obtain ⟨u, hu⟩ := BitString.exists_binaryValue_eq hlt
-    exact ⟨List.ofFn u, List.length_ofFn, hu.symm ▸ hbit_t, hu.symm⟩
-  · rintro ⟨w, -, hbit_t, heq⟩
-    rwa [heq]
+  simpa only [Set.mem_ofPred_eq, Set.mem_inter_iff, SharpSATExact, hLq a, hfr a, K_bits,
+    Polynomial.eval_add, Polynomial.eval_one] using
+    testBit_SharpSAT_iff_exists_binaryWitness (hB_len a)
 
 /-- **`PP = MA` under `PP ⊆ P/poly`** [LundFortnowKarloffNisan1992], [Vinodchandran2005]. -/
 theorem PP_eq_MA_of_PP_subset_PPolyOn {α : Type} {enc : α ↪ List Bool}
@@ -442,7 +430,7 @@ theorem PH_eq_MA_of_PP_subset_PPolyOn {α : Type} {enc : α ↪ List Bool}
 
 /-- Under `PP ⊆ P/poly`, `NP^O ⊆ MA` for every oracle `O ∈ PP` (since `O ∈ PP = MA ⊆ Σ₂^P` places
 `NP^O ⊆ Σ₃^P ⊆ PH = MA`). -/
-theorem NPWithOracle_subset_MA_of_PP_subset_PPolyOn {α : Type} {enc : α ↪ List Bool}
+private theorem NPWithOracle_subset_MA_of_PP_subset_PPolyOn {α : Type} {enc : α ↪ List Bool}
     (hPP : PP encBits ⊆ PPolyOn encBits) {O : Set (List Bool)} (hO : O ∈ PP encBits) :
     NPWithOracle O enc ⊆ MA enc := by
   have hO_S2 : O ∈ SigmaP 2 encBits :=
@@ -507,20 +495,9 @@ theorem PP_subset_NPWithOracle_image_SharpSATExact {α : Type} (enc : α ↪ Lis
       (encProd enc encBits) encBool :=
     (hbit.computableInPolyTimeWithOracle _ |>.prod hmem).map bool_and
   refine ⟨K_bits, V, hV, fun a => ?_⟩
-  simp only [V, Bool.and_eq_true, decide_eq_true_eq, encSharpSATTarget.injective.mem_set_image,
-    SharpSATExact, Set.mem_ofPred_eq, hLq a, hfr a]
-  constructor
-  · intro hbit_t
-    have hlt : SharpSAT (r a) < 2 ^ K_bits.eval (enc a).length := by
-      have h2 : (r a).numVars ≤ B_len.eval (enc a).length :=
-        ((CNF.numVars_le_length_vars (r a)).trans (SAT.length_vars_le (r a))).trans (hB_len a)
-      simp only [K_bits, Polynomial.eval_add, Polynomial.eval_one]
-      exact (CNF.modelCount_le_two_pow_numVars (r a)).trans_lt
-        (Nat.pow_lt_pow_right one_lt_two (by omega))
-    obtain ⟨u, hu⟩ := BitString.exists_binaryValue_eq hlt
-    exact ⟨List.ofFn u, List.length_ofFn, hu.symm ▸ hbit_t, hu.symm⟩
-  · rintro ⟨w, -, hbit_t, heq⟩
-    rwa [heq]
+  simpa only [V, Bool.and_eq_true, decide_eq_true_eq, encSharpSATTarget.injective.mem_set_image,
+    SharpSATExact, Set.mem_ofPred_eq, hLq a, hfr a, K_bits, Polynomial.eval_add,
+    Polynomial.eval_one] using testBit_SharpSAT_iff_exists_binaryWitness (hB_len a)
 
 /-- `encCNF '' SAT ∈ P^{SharpSATExact}` (since `SATᶜ ∈ coNP ⊆ C₌P` reduces to `SharpSATExact` and
 `P^A` is closed under complement). -/
@@ -543,127 +520,7 @@ theorem S2P_subset_ZPPWithOracle_image_SharpSATExact {α : Type} (enc : α ↪ L
   (S2P_subset_ZPPWithOracle_image_SAT enc).trans
     (ZPPWithOracle_subset_of_mem_PWithOracle image_SAT_mem_PWithOracle_image_SharpSATExact enc)
 
-/-! ### 4. Köbler–Watanabe / Cai collapse (`NP ⊆ P/poly → PH = ZPP^NP`) and `ZPP^A ⊆ BPP^A` -/
-
-/-- Running a zero-error decider `V` on two independent coin blocks and defaulting `(none, none)`
-to `false` decides `L` with bounded error `(3 / 4, 0) ⊆ (2 / 3, 1 / 3)`. -/
-private theorem decidesWithBoundedError_two_trials_of_zeroError {α : Type} {enc : α ↪ List Bool}
-    {p : Polynomial ℕ} {V : α × List Bool → Option Bool} {L : Set α}
-    (hdec : DecidesWithZeroError enc p V L) :
-    DecidesWithBoundedError enc (p + p)
-      (fun z =>
-        match V (z.1, z.2.take (p.eval (enc z.1).length)) with
-        | some b => b
-        | none => (V (z.1, z.2.drop (p.eval (enc z.1).length))).getD false) L := by
-  intro a
-  set m := p.eval (enc a).length with hm_def
-  let W : α × List Bool → Bool := fun z =>
-    match V (z.1, z.2.take (p.eval (enc z.1).length)) with
-    | some b => b
-    | none => (V (z.1, z.2.drop (p.eval (enc z.1).length))).getD false
-  have hsound (u : Fin m → Bool) {b : Bool} (hb : V (a, List.ofFn u) = some b) :
-      b = true ↔ a ∈ L := (hdec a).1 u b hb
-  have hnone_le : 2 * (univ.filter fun u : Fin m → Bool => V (a, List.ofFn u) = none).card ≤
-      2 ^ m := by
-    have hsum := acceptCount_add_card_filter_eq_false (V := fun z => (V z).isSome) (a := a) (n := m)
-    have hhalf : 2 ^ m ≤ 2 * acceptCount (fun z => (V z).isSome) a m := (hdec a).2
-    have hfilt : (univ.filter fun u : Fin m → Bool => V (a, List.ofFn u) = none).card =
-        (univ.filter fun u : Fin m → Bool => (V (a, List.ofFn u)).isSome = false).card :=
-      congrArg Finset.card (Finset.filter_congr fun u _ => by cases V (a, List.ofFn u) <;> simp)
-    rw [hfilt]
-    omega
-  rw [BoundedErrorAt, BoundedErrorAt,
-    show (p + p).eval (enc a).length = m + m from Polynomial.eval_add]
-  change (a ∈ L → _) ∧ (a ∉ L → _)
-  constructor
-  · intro ha
-    have hfalse_iff (u v : Fin m → Bool) :
-        W (a, List.ofFn u ++ List.ofFn v) = false →
-          V (a, List.ofFn u) = none ∧ V (a, List.ofFn v) = none := by
-      simp only [W, ← hm_def, List.take_left' List.length_ofFn, List.drop_left' List.length_ofFn]
-      cases hu : V (a, List.ofFn u) with
-      | some b =>
-        intro hb
-        have : b = true := (hsound u hu).2 ha
-        exact Bool.noConfusion (this ▸ hb)
-      | none =>
-        cases hv : V (a, List.ofFn v) with
-        | some b =>
-          intro hb
-          have : b = true := (hsound v hv).2 ha
-          exact Bool.noConfusion (this ▸ hb)
-        | none => intro _; exact ⟨rfl, rfl⟩
-    have hbad : (univ.filter fun r : Fin (m + m) → Bool => W (a, List.ofFn r) = false).card ≤
-        (univ.filter fun u : Fin m → Bool => V (a, List.ofFn u) = none).card *
-          (univ.filter fun v : Fin m → Bool => V (a, List.ofFn v) = none).card := by
-      have hprod := BitString.card_filter_take_drop (Nat.le_add_right m m)
-        (fun w => V (a, w) = none) (fun w => V (a, w) = none)
-      rw [Nat.add_sub_cancel_left] at hprod
-      rw [← hprod]
-      refine Finset.card_le_card fun r hr => ?_
-      simp only [mem_filter, mem_univ, true_and] at hr ⊢
-      let u : Fin m → Bool := fun i => r ⟨i.val, by omega⟩
-      let v : Fin m → Bool := fun i => r ⟨m + i.val, by omega⟩
-      have hru : (List.ofFn r).take m = List.ofFn u :=
-        List.ext_getElem (by simp) fun _ _ _ => by simp [u]
-      have hrv : (List.ofFn r).drop m = List.ofFn v :=
-        List.ext_getElem (by simp) fun _ _ _ => by simp [v]
-      have hcat : List.ofFn u ++ List.ofFn v = List.ofFn r := by
-        rw [← hru, ← hrv, List.take_append_drop]
-      rw [hru, hrv]
-      exact hfalse_iff u v (hcat.symm ▸ hr)
-    have h4 : 4 * (univ.filter fun r : Fin (m + m) → Bool => W (a, List.ofFn r) = false).card ≤
-        2 ^ (m + m) := by
-      calc 4 * (univ.filter fun r : Fin (m + m) → Bool => W (a, List.ofFn r) = false).card
-          ≤ 4 * ((univ.filter fun u : Fin m → Bool => V (a, List.ofFn u) = none).card *
-              (univ.filter fun v : Fin m → Bool => V (a, List.ofFn v) = none).card) :=
-            Nat.mul_le_mul_left 4 hbad
-        _ = (2 * (univ.filter fun u : Fin m → Bool => V (a, List.ofFn u) = none).card) *
-              (2 * (univ.filter fun v : Fin m → Bool => V (a, List.ofFn v) = none).card) := by ring
-        _ ≤ 2 ^ m * 2 ^ m := Nat.mul_le_mul hnone_le hnone_le
-        _ = 2 ^ (m + m) := (pow_add 2 m m).symm
-    have htot := acceptCount_add_card_filter_eq_false (V := W) (a := a) (n := m + m)
-    change 2 * 2 ^ (m + m) ≤ 3 * acceptCount W a (m + m)
-    omega
-  · intro ha
-    have hall (r : Fin (m + m) → Bool) : W (a, List.ofFn r) = false := by
-      let u : Fin m → Bool := fun i => r ⟨i.val, by omega⟩
-      let v : Fin m → Bool := fun i => r ⟨m + i.val, by omega⟩
-      have hru : (List.ofFn r).take m = List.ofFn u :=
-        List.ext_getElem (by simp) fun _ _ _ => by simp [u]
-      have hrv : (List.ofFn r).drop m = List.ofFn v :=
-        List.ext_getElem (by simp) fun _ _ _ => by simp [v]
-      simp only [W, ← hm_def, hru, hrv]
-      cases hu : V (a, List.ofFn u) with
-      | some b => exact Bool.eq_false_iff.mpr fun hbt => ha ((hsound u hu).1 hbt)
-      | none =>
-        cases hv : V (a, List.ofFn v) with
-        | some b => exact Bool.eq_false_iff.mpr fun hbt => ha ((hsound v hv).1 hbt)
-        | none => rfl
-    rw [Finset.filter_true_of_mem fun r _ => hall r, Finset.card_univ, Fintype.card_fun,
-      Fintype.card_bool, Fintype.card_fin]
-    omega
-
-/-- **`ZPP^A ⊆ BPP^A`**: running a `ZPP^A` verifier on two independent coin blocks halves the
-`none` probability from `≤ 1 / 2` to `≤ 1 / 4 < 1 / 3`, so defaulting `none` to `false` decides `L`
-with bounded error `(2 / 3, 1 / 3)` (in fact `(3 / 4, 0)`). -/
-theorem ZPPWithOracle_subset_BPPWithOracle {α : Type} (A : Set (List Bool))
-    (enc : α ↪ List Bool) : ZPPWithOracle A enc ⊆ BPPWithOracle A enc := by
-  rintro L ⟨p, V, hV, hdec⟩
-  let comb : Option Bool × Option Bool → Bool := fun o =>
-    match o.1 with
-    | some b => b
-    | none => o.2.getD false
-  have hf₁ : ComputableInPolyTimeWithOracle A
-      (fun z : α × List Bool => V (z.1, z.2.take (p.eval (enc z.1).length)))
-      (encProd enc encBits) (encOption encBool) :=
-    hV.preprocess (by fun_prop)
-  have hf₂ : ComputableInPolyTimeWithOracle A
-      (fun z : α × List Bool => V (z.1, z.2.drop (p.eval (enc z.1).length)))
-      (encProd enc encBits) (encOption encBool) :=
-    hV.preprocess (by fun_prop)
-  exact ⟨p + p, _, (hf₁.prod hf₂).map (ComputableInPolyTime.of_finite comb),
-    decidesWithBoundedError_two_trials_of_zeroError hdec⟩
+/-! ### 4. Köbler–Watanabe / Cai collapse (`NP ⊆ P/poly → PH = ZPP^NP`) -/
 
 /-- **Köbler–Watanabe / Cai collapse (`SAT ∈ P/poly ⇒ PH = ZPP^NP`)**
 ([KoeblerWatanabe1998], [Cai2007]): if `SAT` has polynomial-size Boolean circuits, then the

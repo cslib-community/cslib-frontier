@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Computability.Complexity.Classes.Promise.SelfReduction
+import CslibFrontier.Computability.Complexity.Classes.RP.Closure
 
 /-!
 # Tests for `Classes.Promise.SelfReduction`
@@ -23,16 +24,6 @@ open Cslib.Complexity Turing.MultiTapeTM
 
 /-! ### Concrete non-vacuity and oracle-elimination witnesses -/
 
-/-- The empty bit-string language lies in `ZPP` (via `ZPP = RP ∩ coRP`). -/
-public theorem empty_mem_ZPP : (∅ : Set (List Bool)) ∈ ZPP encBits := by
-  rw [ZPP_eq_RP_inter_coRP]
-  refine ⟨⟨0, fun _ => false, by fun_prop, fun _ => ⟨fun h => h.elim, fun _ _ => rfl⟩⟩,
-    ⟨0, fun _ => true, by fun_prop, fun w => ⟨fun _ => ?_, fun h => (h (Set.notMem_empty _)).elim⟩⟩⟩
-  have hpos : 0 < acceptCount (fun _ : List Bool × List Bool => true) w 0 :=
-    Finset.card_pos.2 ⟨Fin.elim0, Finset.mem_filter.2 ⟨Finset.mem_univ _, rfl⟩⟩
-  simp only [Polynomial.eval_zero, pow_zero]
-  omega
-
 example :
     coRPWithPromiseOracle (PromiseProblem.ofSet (∅ : Set (List Bool))) encBits encBits =
       coRP encBits ∧
@@ -41,13 +32,13 @@ example :
   have hemptyP : PromiseProblem.ofSet (∅ : Set (List Bool)) ∈ PromiseP encBits :=
     ofSet_mem_promiseClass.2 empty_mem_P
   exact ⟨coRPWithPromiseOracle_eq_coRP_of_mem_PromiseP Decoder.bits hemptyP encBits,
-    ZPPWithPromiseOracle_ofSet_eq_ZPP_of_mem_ZPP Decoder.bits empty_mem_ZPP encBits⟩
+    ZPPWithPromiseOracle_ofSet_eq_ZPP_of_mem_ZPP Decoder.bits (P_subset_ZPP empty_mem_P) encBits⟩
 
 example : (∅ : Set (List Bool)) ∈
     RPWithPromiseOracle (PromiseProblem.ofSet (∅ : Set (List Bool))) encBits encBits ∩
       coRPWithPromiseOracle (PromiseProblem.ofSet (∅ : Set (List Bool))) encBits encBits := by
   rw [← ZPPWithPromiseOracle_eq_RPWithPromiseOracle_inter_coRPWithPromiseOracle]
-  exact ZPP_subset_ZPPWithPromiseOracle _ encBits encBits empty_mem_ZPP
+  exact ZPP_subset_ZPPWithPromiseOracle _ encBits encBits (P_subset_ZPP empty_mem_P)
 
 /-! ### Unconditional self-reduction on `PromiseProblem.ofSet SAT` and collapse endpoints -/
 

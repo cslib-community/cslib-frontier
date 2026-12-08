@@ -75,16 +75,14 @@ Consequently either `2 ^ (n - n / 2) < 4 * m` or `√(2 ^ (n / 2 - 1)) ≤ 648 *
 
 ## Main definitions
 
-* `Cslib.Quantum.halfZero`, `Cslib.Quantum.targetPrefix`, `Cslib.Quantum.preimageSet`,
-  `Cslib.Quantum.preimageState`: subset-preimage objects and uniform preimage witness state.
+* `Cslib.Quantum.halfZero`, `Cslib.Quantum.targetPrefix`, `Cslib.Quantum.preimageSet`:
+  subset-preimage sets.
 * `Cslib.Quantum.IsYesPreimagePerm`, `Cslib.Quantum.IsNoPreimagePerm`,
   `Cslib.Quantum.IsYesDistPermAt`, `Cslib.Quantum.IsNoDistPermAt`,
   `Cslib.Quantum.IsPreimageDistOracle`, `Cslib.Quantum.permPreimageLanguage`: YES/NO predicates
   and unary subset-preimage language.
 * `Cslib.Quantum.subsetPreimageVerifier`: 4-query polynomial-time uniform forward-only `QMA`
   verifier family.
-* `Cslib.Quantum.bucketEquiv`, `Cslib.Quantum.specPermFinset`: bucketed distributional
-  permutation families for the `QCMA` lower bound.
 
 ## Main results
 
@@ -165,14 +163,14 @@ private def targetPrefixEquiv (n : ℕ) :
   rw [preimageSet, card_map, card_targetPrefix]
 
 /-- Uniform superposition `|S⟩ = |S|^{-1/2} ∑_{x ∈ S} |x⟩` over a subset `S ⊆ {0,1}^n`. -/
-@[expose] noncomputable def subsetState {n : ℕ} (S : Finset (Fin n → Bool)) : Qubits n :=
+private noncomputable def subsetState {n : ℕ} (S : Finset (Fin n → Bool)) : Qubits n :=
   WithLp.toLp 2 fun x => if x ∈ S then (((Real.sqrt (S.card : ℝ))⁻¹ : ℝ) : ℂ) else 0
 
-@[simp] theorem subsetState_apply {n : ℕ} (S : Finset (Fin n → Bool)) (x : Fin n → Bool) :
+@[simp] private theorem subsetState_apply {n : ℕ} (S : Finset (Fin n → Bool)) (x : Fin n → Bool) :
     (subsetState S).ofLp x = if x ∈ S then (((Real.sqrt (S.card : ℝ))⁻¹ : ℝ) : ℂ) else 0 :=
   rfl
 
-theorem norm_subsetState {n : ℕ} {S : Finset (Fin n → Bool)} (hS : S.Nonempty) :
+private theorem norm_subsetState {n : ℕ} {S : Finset (Fin n → Bool)} (hS : S.Nonempty) :
     ‖subsetState S‖ = 1 := by
   have hpos : (0 : ℝ) < S.card := Nat.cast_pos.mpr hS.card_pos
   have hsq : ‖subsetState S‖ ^ 2 = 1 := by
@@ -190,23 +188,12 @@ theorem norm_subsetState {n : ℕ} {S : Finset (Fin n → Bool)} (hS : S.Nonempt
   nlinarith [norm_nonneg (subsetState S)]
 
 /-- The uniform preimage witness state `|S_pre(σ)⟩ = 2^{-(n - n/2)/2} ∑_{σ(x) ∈ T} |x⟩`. -/
-@[expose] noncomputable def preimageState {n : ℕ} (σ : Equiv.Perm (Fin n → Bool)) : Qubits n :=
+private noncomputable def preimageState {n : ℕ} (σ : Equiv.Perm (Fin n → Bool)) : Qubits n :=
   subsetState (preimageSet σ)
 
-theorem norm_preimageState {n : ℕ} (σ : Equiv.Perm (Fin n → Bool)) : ‖preimageState σ‖ = 1 :=
+private theorem norm_preimageState {n : ℕ} (σ : Equiv.Perm (Fin n → Bool)) :
+    ‖preimageState σ‖ = 1 :=
   norm_subsetState (Finset.card_pos.mp (by rw [card_preimageSet]; positivity))
-
-/-- `P_σ` maps `|S_pre(σ)⟩` exactly to `|targetPrefix n⟩`. -/
-theorem eval_ofPerm_preimageState {n : ℕ} (σ : Equiv.Perm (Fin n → Bool)) :
-    unitaryEquiv (Gate.ofPerm σ) (preimageState σ) = subsetState (targetPrefix n) := by
-  ext y
-  rw [unitaryEquiv_apply, mulVec, dotProduct, Finset.sum_eq_single (σ.symm y)]
-  · simp only [Gate.ofPerm_apply, Equiv.apply_symm_apply, ↓reduceIte, one_mul,
-      preimageState, subsetState_apply, mem_preimageSet, card_preimageSet, card_targetPrefix]
-  · intro x _ hx
-    have hne : y ≠ σ x := fun h => hx ((Equiv.symm_apply_eq σ).mpr h).symm
-    simp only [Gate.ofPerm_apply, hne, ↓reduceIte, zero_mul]
-  · intro hm; exact absurd (mem_univ _) hm
 
 /-- **YES permutation**: every preimage of `targetPrefix n` lies in `halfZero n`. -/
 @[expose] def IsYesPreimagePerm {n : ℕ} (σ : Equiv.Perm (Fin n → Bool)) : Prop :=
@@ -402,11 +389,6 @@ private theorem singleCopy_soundness_bound {n : ℕ} {σ : Equiv.Perm (Fin n →
 
 /-! #### Circuit building blocks for the 4-copy forward-only verifier -/
 
-/-- Classical prefix checking `x.all id` into qubit `6 * n`, using scratch `5 * n .. 6 * n`. -/
-private def preimageCheckAllTrueCodes (n : ℕ) : List GateCode :=
-  (false, 5 * n, []) ::
-    (List.range n).map fun i => (false, 5 * n + i + 1, [i, 5 * n + i])
-
 /-- Witness wire list `[n + r * n, …, n + r * n + n - 1]` for copy `r ∈ {0, 1, 2, 3}`. -/
 private def copyWitnessWires (n r : ℕ) : List ℕ :=
   (List.range n).map fun i => n + r * n + i
@@ -454,7 +436,7 @@ private def preimageFinalAndCodes (n : ℕ) : List GateCode :=
 
 /-- Full 4-copy forward-only instruction list for input length `n`. -/
 private def preimageVerifierInstructions (n : ℕ) : UnitaryOracleCircuit :=
-  (preimageCheckAllTrueCodes n).map (fun g => UnitaryOracleGateCode.gate (false, g)) ++
+  (GateCode.checkAllTrueCodes (5 * n) n).map (fun g => UnitaryOracleGateCode.gate (false, g)) ++
     copyInstructions n 0 ++ copyInstructions n 1 ++
     copyInstructions n 2 ++ copyInstructions n 3 ++
     (preimageFinalAndCodes n).map (fun g => UnitaryOracleGateCode.gate (false, g))
@@ -469,17 +451,6 @@ private def preimageVerifierDesc (ℓ : ℕ) : UnitaryOracleCircuitDescription :
   else
     { width := 10 * ℓ + 18, witnessLength := 4 * ℓ,
       instructions := preimageVerifierInstructions ℓ }
-
-private theorem isClassical_preimageCheckAllTrueCodes (n : ℕ) :
-    GateCode.IsClassical (10 * n + 18) (preimageCheckAllTrueCodes n) := by
-  intro g hg
-  rcases List.mem_cons.mp hg with rfl | hg
-  · refine ⟨rfl, by simp, by simp, fun q hq => ?_⟩
-    simp only [List.mem_singleton] at hq; omega
-  · obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hg
-    rw [List.mem_range] at hi
-    refine ⟨rfl, by simp, by simp; omega, fun q hq => ?_⟩
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hq; omega
 
 private theorem isClassical_copyHalfZeroTestCodes {W w0 coin out : ℕ}
     (hw0 : w0 < W) (hcoin : coin < W) (hout : out < W)
@@ -573,7 +544,7 @@ private theorem preimageVerifierDesc_wellFormed (ℓ : ℕ) :
     simp only [List.mem_append] at hg
     rcases hg with ((((hg | hg) | hg) | hg) | hg) | hg
     · obtain ⟨gc, hgc, rfl⟩ := List.mem_map.mp hg
-      exact (isClassical_preimageCheckAllTrueCodes ℓ gc hgc).2
+      exact (GateCode.isClassical_checkAllTrueCodes (by omega) (by omega) gc hgc).2
     · exact copyInstructions_wellFormed h6 (by omega) g hg
     · exact copyInstructions_wellFormed h6 (by omega) g hg
     · exact copyInstructions_wellFormed h6 (by omega) g hg
@@ -666,9 +637,9 @@ def subsetPreimageVerifier : UniformUnitaryOracleVerifierFamily where
       unfold encPhaseGateCode; fun_prop
     have hgate : ComputableInPolyTime (fun g : GateCode => UnitaryOracleGateCode.gate (false, g))
         encGateCode encUnitaryOracleGateCode := by fun_prop
-    have hcheck : ComputableInPolyTime preimageCheckAllTrueCodes
+    have hcheck : ComputableInPolyTime (fun n => GateCode.checkAllTrueCodes (5 * n) n)
         encUnary (encList encGateCode) := by
-      unfold preimageCheckAllTrueCodes; fun_prop
+      unfold GateCode.checkAllTrueCodes; fun_prop
     have hfin : ComputableInPolyTime preimageFinalAndCodes encUnary (encList encGateCode) := by
       unfold preimageFinalAndCodes copyAncBase GateCode.swapWireCodes
       fun_prop
@@ -756,70 +727,6 @@ theorem subsetPreimageVerifier_queryCount (ℓ : ℕ) :
       simp only [List.countP_append, h0a, hcopy1, zero_add, add_zero]
 
 /-! #### Exact semantics of a single copy and 4-copy completeness / soundness -/
-
-/-- Exact action of the classical prefix `preimageCheckAllTrueCodes n`. -/
-private theorem classicalRun_preimageCheckAllTrueCodes (n : ℕ) (x : List Bool) (hx : x.length = n) :
-    let s := GateCode.classicalRun (preimageCheckAllTrueCodes n) (inputState (10 * n + 18) x)
-    readBit s (6 * n) = x.all id ∧
-    (∀ q, n ≤ q → q < 5 * n → readBit s q = false) ∧
-    (∀ q, 6 * n < q → readBit s q = false) := by
-  set W := 10 * n + 18
-  set s₀ := inputState W x
-  have hs₀_high (q : ℕ) (hq : n ≤ q) : readBit s₀ q = false :=
-    readBit_inputState_of_le (hx ▸ hq)
-  set s1 := GateCode.classicalStep (false, 5 * n, []) s₀
-  have hs1_5n : readBit s1 (5 * n) = true := by
-    rw [GateCode.readBit_classicalStep]
-    simp [show 5 * n < W by omega, hs₀_high (5 * n) (by omega)]
-  have hs1_ne (q : ℕ) (hq : q ≠ 5 * n) : readBit s1 q = readBit s₀ q := by
-    rw [GateCode.readBit_classicalStep]; simp [hq]
-  suffices hchain : ∀ k ≤ n,
-      let sk := GateCode.classicalRun
-        ((List.range k).map fun i => (false, 5 * n + i + 1, [i, 5 * n + i])) s1
-      readBit sk (5 * n + k) = (x.take k).all id ∧
-      (∀ q, q < 5 * n → readBit sk q = readBit s₀ q) ∧
-      (∀ q, 5 * n + k < q → readBit sk q = false) by
-    obtain ⟨hall, hlow, hhigh⟩ := hchain n le_rfl
-    have htake : x.take n = x := List.take_of_length_le (le_of_eq hx)
-    rw [preimageCheckAllTrueCodes, GateCode.classicalRun_cons]
-    refine ⟨?_, fun q hq1 hq2 => (hlow q hq2).trans (hs₀_high q hq1),
-      fun q hq => hhigh q (by omega)⟩
-    simpa only [show 5 * n + n = 6 * n by omega, htake] using hall
-  intro k hk
-  induction k with
-  | zero =>
-    refine ⟨?_, fun q hq => hs1_ne q (by omega),
-      fun q hq => (hs1_ne q (by omega)).trans (hs₀_high q (by omega))⟩
-    simpa only [List.range_zero, List.map_nil, GateCode.classicalRun_nil, Nat.add_zero,
-      List.take_zero, List.all_nil] using hs1_5n
-  | succ k ih =>
-    obtain ⟨hprev, hlow, hhigh⟩ := ih (Nat.le_of_succ_le hk)
-    set sk := GateCode.classicalRun
-      ((List.range k).map fun i => (false, 5 * n + i + 1, [i, 5 * n + i])) s1
-    have hsplit : ((List.range (k + 1)).map fun i => (false, 5 * n + i + 1, [i, 5 * n + i])) =
-        ((List.range k).map fun i => (false, 5 * n + i + 1, [i, 5 * n + i])) ++
-          [(false, 5 * n + k + 1, [k, 5 * n + k])] := by
-      simp [List.range_succ]
-    rw [hsplit, GateCode.classicalRun_append, GateCode.classicalRun_cons, GateCode.classicalRun_nil]
-    have hstep (q : ℕ) :
-        readBit (GateCode.classicalStep (false, 5 * n + k + 1, [k, 5 * n + k]) sk) q =
-          if q = 5 * n + k + 1 ∧ 5 * n + k + 1 < W then
-            readBit sk q ^^ (readBit sk k && readBit sk (5 * n + k))
-          else readBit sk q := by
-      rw [GateCode.readBit_classicalStep]
-      simp only [GateCode.target_mk, GateCode.controls_mk, List.all_cons, List.all_nil,
-        Bool.and_true]
-      by_cases hc : q = 5 * n + k + 1 ∧ 5 * n + k + 1 < W
-      · rw [decide_eq_true hc, ite_eq_left hc, Bool.true_and]
-      · rw [decide_eq_false hc, ite_eq_right hc, Bool.false_and, Bool.xor_false]
-    refine ⟨?_, fun q hq => by rw [hstep, ite_eq_right (by omega), hlow q hq],
-      fun q hq => by rw [hstep, ite_eq_right (by omega), hhigh q (by omega)]⟩
-    rw [← Nat.add_assoc, hstep, ite_eq_left ⟨rfl, by omega⟩, hhigh (5 * n + k + 1) (by omega),
-      Bool.false_xor, hlow k (by omega), hprev, readBit_inputState (by omega) k]
-    have hklt : k < x.length := by omega
-    rw [List.take_succ_eq_append_getElem hklt, List.all_append, List.all_cons, List.all_nil,
-      Bool.and_true, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hklt, Option.getD_some,
-      id_eq, Bool.and_comm]
 
 /-- Action of `copyHalfZeroTestCodes w0 coin out` on any basis string. -/
 private theorem readBit_classicalRun_copyHalfZeroTestCodes {W w0 coin out : ℕ}
@@ -1296,24 +1203,6 @@ private theorem not_inCopyBlock_of_anc_ne {n r s q : ℕ} (hr : r < 4) (_hs : s 
       have : s * (n + 3) + (n + 3) ≤ r * (n + 3) := by linarith
       omega
 
-/-- Copy `r` preserves `AncZero n s` for every `s ≠ r` (`r, s < 4`). -/
-private theorem copyCircuit_preserves_ancZero {n r s : ℕ} (hn : 6 ≤ n) (hr : r < 4) (hs : s < 4)
-    (hrs : r ≠ s) (U : UnitaryOracle) {φ : Qubits (10 * n + 18)} (hφ : AncZero n s φ) :
-    AncZero n s
-      ((UnitaryOracleCircuit.toCircuit (10 * n + 18) U (copyInstructions n r)).eval φ) := by
-  intro z ⟨j, hj1, hj2, hzj⟩
-  have hnot := not_inCopyBlock_of_anc_ne hr hs hrs hj1 hj2
-  have hproj0 : bitProj j true φ = 0 := by
-    ext y
-    simp only [bitProj_apply, WithLp.ofLp_zero, Pi.zero_apply]
-    split_ifs with hy
-    · exact hφ y ⟨j, hj1, hj2, hy⟩
-    · rfl
-  have hcomm := copyCircuit_comm_bitProj hn hr U j hnot true φ
-  rw [hproj0, map_zero] at hcomm
-  have hz := congrArg (fun v : Qubits (10 * n + 18) => v.ofLp z) hcomm.symm
-  simpa only [bitProj_apply, hzj, ↓reduceIte, WithLp.ofLp_zero, Pi.zero_apply] using hz
-
 /-- Copy `r` preserves support on `z j = false` for any qubit `j` outside `InCopyBlock n r`. -/
 private theorem copyCircuit_preserves_bit_false {n r : ℕ} (hn : 6 ≤ n) (hr : r < 4)
     (U : UnitaryOracle) (j : Fin (10 * n + 18)) (hj : ¬InCopyBlock n r j.val)
@@ -1332,6 +1221,15 @@ private theorem copyCircuit_preserves_bit_false {n r : ℕ} (hn : 6 ≤ n) (hr :
   rw [hproj0, map_zero] at hcomm
   have hz := congrArg (fun v : Qubits (10 * n + 18) => v.ofLp z) hcomm.symm
   simpa only [bitProj_apply, hzj, ↓reduceIte, WithLp.ofLp_zero, Pi.zero_apply] using hz
+
+/-- Copy `r` preserves `AncZero n s` for every `s ≠ r` (`r, s < 4`). -/
+private theorem copyCircuit_preserves_ancZero {n r s : ℕ} (hn : 6 ≤ n) (hr : r < 4) (hs : s < 4)
+    (hrs : r ≠ s) (U : UnitaryOracle) {φ : Qubits (10 * n + 18)} (hφ : AncZero n s φ) :
+    AncZero n s
+      ((UnitaryOracleCircuit.toCircuit (10 * n + 18) U (copyInstructions n r)).eval φ) :=
+  fun z ⟨j, hj1, hj2, hzj⟩ =>
+    copyCircuit_preserves_bit_false hn hr U j (not_inCopyBlock_of_anc_ne hr hs hrs hj1 hj2)
+      (fun y hy => hφ y ⟨j, hj1, hj2, hy⟩) z hzj
 
 /-- Embedding of copy `r`'s `n` witness qubits `[n + r * n, n + (r + 1) * n)` into `10 * n + 18`. -/
 private def copyWitnessEmb (n r : ℕ) (hr : r < 4) : Fin n ↪ Fin (10 * n + 18) :=
@@ -2474,44 +2372,22 @@ private theorem subsetPreimageVerifier_acceptProb_eq_of_ge {U : UnitaryOracle}
       rw [ite_eq_right (by omega), ite_eq_right (by omega)])
     (subsetPreimageVerifier.wellFormed n) w (fun _ => rfl)
 
-private theorem preimagePrefix_eval {n : ℕ} (x : List Bool) (ψ : Qubits (4 * n)) :
-    let W := 10 * n + 18
-    let e4 : Fin (4 * n) ↪ Fin W := blockEmb n (by omega : n + 4 * n ≤ W)
-    let s₁ := GateCode.classicalRun (preimageCheckAllTrueCodes n) (inputState W x)
-    (Circuit.ofCodes W (preimageCheckAllTrueCodes n)).eval (embedState e4 (inputState W x) ψ) =
-      embedState e4 s₁ ψ := by
-  intro W e4 s₁
-  have hht : ∀ g ∈ preimageCheckAllTrueCodes n, ∀ i : Fin (4 * n), (e4 i : ℕ) ≠ g.2.1 := by
-    intro g hg i
-    simp only [e4, blockEmb_apply_val]
-    rcases List.mem_cons.mp hg with rfl | hg
-    · dsimp only; omega
-    · obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hg; rw [List.mem_range] at hj; dsimp only; omega
-  have hhc : ∀ g ∈ preimageCheckAllTrueCodes n, ∀ i : Fin (4 * n), (e4 i : ℕ) ∉ g.2.2 := by
-    intro g hg i
-    simp only [e4, blockEmb_apply_val]
-    rcases List.mem_cons.mp hg with rfl | hg
-    · simp
-    · obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hg; rw [List.mem_range] at hj
-      simp only [List.mem_cons, List.not_mem_nil, or_false]; omega
-  exact Circuit.eval_ofCodes_embedState (isClassical_preimageCheckAllTrueCodes n) e4 e4
-    (inputState W x) s₁ (fun z => GateCode.classicalRun_glue e4 hht hhc z _) ψ
-
 private theorem preimagePrefix_bit_false {n : ℕ} {x : List Bool} (hx : x.length = n)
     (ψ : Qubits (4 * n)) (j : Fin (10 * n + 18)) (hj : 6 * n < j.val) :
     let W := 10 * n + 18
     let e4 : Fin (4 * n) ↪ Fin W := blockEmb n (by omega : n + 4 * n ≤ W)
-    let s₁ := GateCode.classicalRun (preimageCheckAllTrueCodes n) (inputState W x)
+    let s₁ := GateCode.classicalRun (GateCode.checkAllTrueCodes (5 * n) n) (inputState W x)
     ∀ z, z j = true → (embedState e4 s₁ ψ).ofLp z = 0 := by
   intro W e4 s₁ z hzj
-  obtain ⟨_, _, hhigh⟩ := classicalRun_preimageCheckAllTrueCodes n x hx
+  obtain ⟨_, _, hhigh⟩ := GateCode.classicalRun_checkAllTrueCodes (W := W) (offset := 5 * n)
+    (by omega) (by omega) x hx
   rw [embedState_apply]
   split_ifs with hagree
   · exfalso
     have hnot : ∀ i : Fin (4 * n), e4 i ≠ j := fun i hi => by
       have := congrArg Fin.val hi; simp only [e4, blockEmb_apply_val] at this; omega
     have h1 := hagree j hnot
-    have h2 := hhigh j.val hj
+    have h2 := hhigh j.val (by omega)
     rw [readBit_of_lt _ j.isLt] at h2
     have h2' : s₁ j = false := by simpa only [s₁, Fin.eta] using h2
     rw [h1, h2'] at hzj; cases hzj
@@ -2521,7 +2397,7 @@ private theorem preimagePrefix_ancZero {n : ℕ} {x : List Bool} (hx : x.length 
     (ψ : Qubits (4 * n)) (r : ℕ) :
     let W := 10 * n + 18
     let e4 : Fin (4 * n) ↪ Fin W := blockEmb n (by omega : n + 4 * n ≤ W)
-    let s₁ := GateCode.classicalRun (preimageCheckAllTrueCodes n) (inputState W x)
+    let s₁ := GateCode.classicalRun (GateCode.checkAllTrueCodes (5 * n) n) (inputState W x)
     AncZero n r (embedState e4 s₁ ψ) := fun z ⟨j, hj1, _, hzj⟩ =>
   preimagePrefix_bit_false hx ψ j (by simp only [copyAncBase] at hj1; omega) z hzj
 
@@ -2529,10 +2405,13 @@ private theorem preimagePrefix_bit_6n {n : ℕ} {x : List Bool} (hx : x.length =
     (ψ : Qubits (4 * n)) {b : Bool} (hb : x.all id = b) :
     let W := 10 * n + 18
     let e4 : Fin (4 * n) ↪ Fin W := blockEmb n (by omega : n + 4 * n ≤ W)
-    let s₁ := GateCode.classicalRun (preimageCheckAllTrueCodes n) (inputState W x)
+    let s₁ := GateCode.classicalRun (GateCode.checkAllTrueCodes (5 * n) n) (inputState W x)
     ∀ z, z ⟨6 * n, by omega⟩ = !b → (embedState e4 s₁ ψ).ofLp z = 0 := by
   intro W e4 s₁ z hzj
-  obtain ⟨h6n, _, _⟩ := classicalRun_preimageCheckAllTrueCodes n x hx
+  obtain ⟨h6n, _, _⟩ := GateCode.classicalRun_checkAllTrueCodes (W := W) (offset := 5 * n)
+    (by omega) (by omega) x hx
+  have h6n : readBit s₁ (6 * n) = x.all id := by
+    simpa only [show 5 * n + n = 6 * n by omega] using h6n
   rw [embedState_apply]
   split_ifs with hagree
   · exfalso
@@ -2571,15 +2450,18 @@ private theorem preimageVerifier_eval_eq_finalAnd {n : ℕ} (U : UnitaryOracle) 
     (ψ : Qubits (4 * n)) :
     let W := 10 * n + 18
     let e4 : Fin (4 * n) ↪ Fin W := blockEmb n (by omega : n + 4 * n ≤ W)
-    let s₁ := GateCode.classicalRun (preimageCheckAllTrueCodes n) (inputState W x)
+    let s₁ := GateCode.classicalRun (GateCode.checkAllTrueCodes (5 * n) n) (inputState W x)
     (UnitaryOracleCircuit.toCircuit W U (preimageVerifierInstructions n)).eval
         (embedState e4 (inputState W x) ψ) =
       (Circuit.ofCodes W (preimageFinalAndCodes n)).eval
         (evalFourCopies n U (embedState e4 s₁ ψ)) := by
   intro W e4 s₁
-  have hpref : (Circuit.ofCodes W (preimageCheckAllTrueCodes n)).eval
+  have hpref : (Circuit.ofCodes W (GateCode.checkAllTrueCodes (5 * n) n)).eval
       (embedState e4 (inputState W x) ψ) = embedState e4 s₁ ψ :=
-    preimagePrefix_eval x ψ
+    eval_checkAllTrueCodes_embedState (by omega) (by omega) e4
+      (fun i => by simp only [e4, blockEmb_apply_val]; omega)
+      (fun i => by simp only [e4, blockEmb_apply_val]; omega)
+      (inputState W x) ψ
   unfold preimageVerifierInstructions evalFourCopies
   simp only [UnitaryOracleCircuit.toCircuit_append, Circuit.eval_append,
     UnitaryOracleCircuit.toCircuit_map_gateCode, hpref]
@@ -2923,7 +2805,7 @@ theorem subsetPreimageVerifier_completeness {n : ℕ} (hn : 6 ≤ n)
   set x := List.replicate n true
   set W := 10 * n + 18
   set e4 : Fin (4 * n) ↪ Fin W := blockEmb n (by omega : n + 4 * n ≤ W)
-  set s₁ := GateCode.classicalRun (preimageCheckAllTrueCodes n) (inputState W x)
+  set s₁ := GateCode.classicalRun (GateCode.checkAllTrueCodes (5 * n) n) (inputState W x)
   set φ₀ : Qubits W := embedState e4 s₁ (fourCopyWitness S)
   have hyes : IsYesPreimagePerm σ := by rw [IsYesPreimagePerm, hpre]; exact hS
   set φ₁ := (UnitaryOracleCircuit.toCircuit W U (copyInstructions n 0)).eval φ₀
@@ -3161,7 +3043,7 @@ theorem subsetPreimageVerifier_soundness {n : ℕ} (hn : 6 ≤ n)
     preimageVerifier_eval_eq_finalAnd]
   set W := 10 * n + 18
   set e4 : Fin (4 * n) ↪ Fin W := blockEmb n (by omega : n + 4 * n ≤ W)
-  set s₁ := GateCode.classicalRun (preimageCheckAllTrueCodes n) (inputState W x)
+  set s₁ := GateCode.classicalRun (GateCode.checkAllTrueCodes (5 * n) n) (inputState W x)
   set φ₀ : Qubits W := embedState e4 s₁ ψ
   have hle1 := preimageFinalAnd_measureProb_le_proj hn (evalFourCopies n U φ₀) fun j hj =>
     evalFourCopies_preserves_bit_false hn U ⟨10 * n + 13 + j, by omega⟩
@@ -3278,7 +3160,7 @@ private theorem subsetPreimageVerifier_acceptProb_not_all_true_ge (U : UnitaryOr
   rw [subsetPreimageVerifier_acceptProb_eq_of_len hge6 U x rfl w ψ hwlen (fun _ => rfl),
     preimageVerifier_eval_eq_finalAnd]
   set e4 : Fin (4 * n) ↪ Fin W := blockEmb n (by omega : n + 4 * n ≤ W)
-  set s₁ := GateCode.classicalRun (preimageCheckAllTrueCodes n) (inputState W x)
+  set s₁ := GateCode.classicalRun (GateCode.checkAllTrueCodes (5 * n) n) (inputState W x)
   set φ₀ : Qubits W := embedState e4 s₁ ψ
   set φ₄ := evalFourCopies n U φ₀
   have h6n_4 : ∀ z, z ⟨6 * n, by omega⟩ = true → φ₄.ofLp z = 0 :=
@@ -3409,7 +3291,7 @@ open Finset
 
 /-- Explicit bijection splitting `Fin n → Bool` (`6 ≤ n`) into
 `(halfBit, slot, bucket) : Bool × (Fin (n / 2 - 1) → Bool) × (Fin (n - n / 2) → Bool)`. -/
-@[expose] def bucketEquiv {n : ℕ} (hn : 6 ≤ n) :
+private def bucketEquiv {n : ℕ} (hn : 6 ≤ n) :
     (Fin n → Bool) ≃ Bool × (Fin (n / 2 - 1) → Bool) × (Fin (n - n / 2) → Bool) where
   toFun x :=
     (x ⟨0, by omega⟩,
@@ -3440,12 +3322,12 @@ open Finset
       congr 1; exact Fin.ext (by dsimp only; omega)
 
 /-- Bitstring in `Fin n → Bool` with half-bit `b`, slot `a`, and bucket `v`. -/
-@[expose] def bucketElem {n : ℕ} (hn : 6 ≤ n) (b : Bool) (a : Fin (n / 2 - 1) → Bool)
+private def bucketElem {n : ℕ} (hn : 6 ≤ n) (b : Bool) (a : Fin (n / 2 - 1) → Bool)
     (v : Fin (n - n / 2) → Bool) : Fin n → Bool :=
   (bucketEquiv hn).symm (b, a, v)
 
 /-- Canonical element of `targetPrefix n` indexed by bucket `v`. -/
-@[expose] def targetOf {n : ℕ} (hn : 6 ≤ n) (v : Fin (n - n / 2) → Bool) : Fin n → Bool :=
+private def targetOf {n : ℕ} (hn : 6 ≤ n) (v : Fin (n - n / 2) → Bool) : Fin n → Bool :=
   bucketElem hn false (fun _ => false) v
 
 private theorem bucketElem_mem_halfZero {n : ℕ} (hn : 6 ≤ n) (b : Bool)
@@ -3475,12 +3357,12 @@ private theorem bucketElem_injective {n : ℕ} (hn : 6 ≤ n)
 
 /-- All permutations `σ` mapping `bucketElem hn (spec v).1 (spec v).2 v` to `targetOf hn v`
 for every bucket `v : Fin (n - n / 2) → Bool`. -/
-@[expose] def specPermFinset {n : ℕ} (hn : 6 ≤ n)
+private def specPermFinset {n : ℕ} (hn : 6 ≤ n)
     (spec : (Fin (n - n / 2) → Bool) → Bool × (Fin (n / 2 - 1) → Bool)) :
     Finset (Equiv.Perm (Fin n → Bool)) :=
   univ.filter fun σ => ∀ v, σ (bucketElem hn (spec v).1 (spec v).2 v) = targetOf hn v
 
-theorem specPermFinset_nonempty {n : ℕ} (hn : 6 ≤ n)
+private theorem specPermFinset_nonempty {n : ℕ} (hn : 6 ≤ n)
     (spec : (Fin (n - n / 2) → Bool) → Bool × (Fin (n / 2 - 1) → Bool)) :
     (specPermFinset hn spec).Nonempty := by
   let f : Bool × (Fin (n / 2 - 1) → Bool) × (Fin (n - n / 2) → Bool) →
@@ -3515,7 +3397,7 @@ private theorem preimageSet_of_mem_specPermFinset {n : ℕ} (hn : 6 ≤ n)
 
 /-- Every specification with `(spec v).1 = false` for all `v` defines a YES distributional
 permutation finset whose permutations share the exact same preimage subset `T ⊆ halfZero n`. -/
-theorem specPermFinset_isYes {n : ℕ} (hn : 6 ≤ n)
+private theorem specPermFinset_isYes {n : ℕ} (hn : 6 ≤ n)
     {spec : (Fin (n - n / 2) → Bool) → Bool × (Fin (n / 2 - 1) → Bool)}
     (hspec : ∀ v, (spec v).1 = false) :
     ∃ T : Finset (Fin n → Bool), T ⊆ halfZero n ∧ T.card = 2 ^ (n - n / 2) ∧
@@ -3530,7 +3412,7 @@ theorem specPermFinset_isYes {n : ℕ} (hn : 6 ≤ n)
 
 /-- Every specification with at most `2 ^ (n - n / 2) / 4` buckets in `halfZero n` defines a NO
 distributional permutation finset. -/
-theorem specPermFinset_isNo {n : ℕ} (hn : 6 ≤ n)
+private theorem specPermFinset_isNo {n : ℕ} (hn : 6 ≤ n)
     {spec : (Fin (n - n / 2) → Bool) → Bool × (Fin (n / 2 - 1) → Bool)}
     (hspec : 4 * (univ.filter fun v => (spec v).1 = false).card ≤ 2 ^ (n - n / 2)) :
     ∀ σ ∈ specPermFinset hn spec, IsNoPreimagePerm σ := by

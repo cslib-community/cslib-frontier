@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.SubsetVerification
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.ClassicalPolynomialBarrier
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 
 /-!
@@ -63,10 +62,9 @@ Every sampled realization of `D` is a pure `0`–`1` permutation gate `Gate.ofPe
    Kimmel][FeffermanKimmel2018]).
 2. **Bidirectional / classical bit oracles**: allowing inverse queries `P_σ⁻¹` makes `(P_σ, P_σ⁻¹)`
    equivalent to a classical XOR oracle, and separating `QCMA^{U_A} ⊂ QMA^{U_A}` relative to a
-   standard classical language oracle `languageUnitaryOracle A` (`OpenClassicalOracleQMAvsQCMA`)
-   remains open. We record `openClassicalOracleQMAvsQCMA_implies_permOracle`, showing that any
-   resolution of `OpenClassicalOracleQMAvsQCMA` immediately yields a deterministic bidirectional
-   permutation-oracle separation.
+   standard classical language oracle `languageUnitaryOracle A` remains open (note that every
+   `languageUnitaryOracle A` satisfies `IsPermutationOracle`, so any classical-oracle separation
+   would immediately yield a deterministic bidirectional permutation-oracle separation).
 
 ## Main results
 
@@ -76,8 +74,6 @@ Every sampled realization of `D` is a pure `0`–`1` permutation gate `Gate.ofPe
 * `Cslib.Complexity.exists_distPermOracle_forwardQCMA_ssubset_forwardQMA`:
   `∃ D : DistPermOracle, ForwardQCMAWithDistPermOracle D encBits ⊂
   ForwardQMAWithDistPermOracle D encBits` [Fefferman and Kimmel][FeffermanKimmel2018].
-* `Cslib.Complexity.openClassicalOracleQMAvsQCMA_implies_permOracle`: any classical language oracle
-  separation implies a deterministic bidirectional `IsPermutationOracle` separation.
 
 ## References
 
@@ -253,12 +249,15 @@ private theorem exists_defeating_finset (V : UniformUnitaryOracleVerifierFamily)
         refine ⟨y, ?_⟩
         rwa [V.expectedAcceptProb_plant_of_gt st.oracle x hBn]
     · push Not at hsound
-      let S := specPermFinset hn6 (fun _ => (false, fun _ => false))
-      have hS := specPermFinset_nonempty hn6 (fun _ => (false, fun _ => false))
-      refine ⟨S, hS, Or.inl ⟨?_, fun y => ?_⟩⟩
+      refine ⟨{Equiv.refl _}, Finset.singleton_nonempty _, Or.inl ⟨?_, fun y => ?_⟩⟩
       · unfold IsYesDistPermAt
         rw [st.oracle.plant_perms_self]
-        exact specPermFinset_isYes hn6 fun _ => rfl
+        refine ⟨targetPrefix n, ?_, card_targetPrefix n, fun σ hσ => ?_⟩
+        · have h := isYesPreimagePerm_refl (n := n) (by omega)
+          simpa [IsYesPreimagePerm, preimageSet] using h
+        · obtain rfl := Finset.mem_singleton.mp hσ
+          ext z
+          simp [mem_preimageSet]
       · rw [V.expectedAcceptProb_plant_of_gt st.oracle x hBn]
         linarith [hsound y]
 
@@ -453,18 +452,5 @@ theorem exists_distPermOracle_forwardQCMA_ssubset_forwardQMA :
   refine ⟨D, ForwardQCMAWithDistPermOracle_subset_ForwardQMAWithDistPermOracle D encBits, ?_⟩
   intro hsub
   exact hnot (hsub (permPreimageLanguage_mem_ForwardQMAWithDistPermOracle hD_pre))
-
-/-- **Bridge to the open classical-oracle problem**: any resolution of
-`OpenClassicalOracleQMAvsQCMA` (separating `QCMA^{U_A} ⊂ QMA^{U_A}` relative to a standard
-classical language oracle `A`) immediately yields a deterministic bidirectional permutation-oracle
-separation `∃ U, IsPermutationOracle U ∧ QCMAWithUnitaryOracle U encBits ⊂
-QMAWithUnitaryOracle U encBits`. -/
-theorem openClassicalOracleQMAvsQCMA_implies_permOracle :
-    OpenClassicalOracleQMAvsQCMA →
-      ∃ U : UnitaryOracle,
-        IsPermutationOracle U ∧
-          QCMAWithUnitaryOracle U encBits ⊂ QMAWithUnitaryOracle U encBits := by
-  rintro ⟨A, hsep⟩
-  exact ⟨languageUnitaryOracle A, isPermutationOracle_languageUnitaryOracle A, hsep⟩
 
 end Cslib.Complexity
