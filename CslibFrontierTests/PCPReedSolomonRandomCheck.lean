@@ -341,15 +341,16 @@ example :
   · decide +kernel
 
 -- Over GF(8) the terminal code has cutoff one. The data channel gives a constant word with
--- an excess reply bit. Multiplication by the address yields X, which fails the same check.
+-- an excess reply bit. The pair accepts at exponent zero and rejects at exponent one because
+-- the second check then sees X.
 example :
     let table := BinaryField.powerMulTable [true, true, false, true]
     let basis := [[true, false, false], [false, true, false], [false, false, true]]
     let oracle := OracleComp.sumHandler (m := Id) (spec₁ := unifSpec)
-      (spec₂ := fun _ : Bool × List Bool => List Bool) (fun n => ⟨0, Nat.zero_lt_succ n⟩)
-      (fun q : Bool × List Bool => if q.1 then [true, false, false, true] else [])
+      (spec₂ := fun _ : Fin 3 × List Bool => List Bool) (fun n => ⟨0, Nat.zero_lt_succ n⟩)
+      (fun q : Fin 3 × List Bool => if q.1 = 0 then [true, false, false, true] else [])
     let run : ℕ → Bool := fun exponent => OracleComp.interpret (m := Id) oracle
-      (reedSolomonEncodedOracleCheckOnTapeShifted true false 3 table basis [] exponent)
+      (reedSolomonEncodedOracleCheckOnTapePaired 0 1 2 3 table basis [] exponent)
     run 0 = true ∧ run 1 = false := by
   decide +kernel
 
