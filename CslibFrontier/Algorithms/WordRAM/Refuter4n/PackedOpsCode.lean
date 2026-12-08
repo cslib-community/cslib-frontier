@@ -982,9 +982,7 @@ theorem exec_restrictCode {w x la ln : ℕ} {L : Layout} {P : PackedState} (y₀
   have hn1 : Fits w (2 ^ (N + 1) - 1) :=
     Nat.lt_of_le_of_lt (Nat.sub_le _ _) (Nat.pow_lt_pow_right (by decide) (by omega))
   have hfx : Fits w (2 ^ x) := Nat.pow_lt_pow_right (by decide) (by omega)
-  have hphi₀ : Fits w (Layout.phiAddr ⟨b, N, E, n⟩ 0) := by
-    dsimp only [Layout.phiAddr]
-    fits
+  have hphi₀ : Fits w (Layout.phiAddr ⟨b, N, E, n⟩ 0) := by dsimp only [Layout.phiAddr]; fits
   have hphiN : Fits w (b + 5 + 3 * N + E + P.phiRows.length) := by fits
   have hgl₁ : (P.subst N x la ln).gateRows.length = N := by simp [PackedState.subst, hgl]
   have hel₁ : (P.subst N x la ln).eqnRows.length = E := by simp [PackedState.subst, hel]

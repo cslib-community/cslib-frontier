@@ -234,9 +234,6 @@ theorem Stored.of_eq_below_of_codeOK {L : Layout} {P : PackedState} {mem mem' : 
 
 /-! ### Deleting an equation -/
 
-private theorem ne_of_fourteen_le {i j : Fin 32} (hi : 14 ≤ i.val) (hj : j.val < 14) : i ≠ j :=
-  fun h => by subst h; omega
-
 namespace Reg
 
 /-- Scratch register `1` of the step programs (a register of the callee bank), usually an
@@ -343,8 +340,7 @@ theorem exec_pDeleteEqnCode {w e : ℕ} {L : Layout} {P : PackedState} (x : Data
     with x₁ ⟨m₁, r₁, s₁⟩
   have hkeep (i : Fin 32) (hi : 14 ≤ i.val) (hA : i ≠ Reg.argA) (hD : i ≠ Reg.argD)
       (hlen : i ≠ Reg.passLen) : x₁.regs i = x.regs i := by
-    have : i ≠ dA := ne_of_fourteen_le hi (by decide)
-    have : i ≠ dB := ne_of_fourteen_le hi (by decide)
+    have := not_mem_lowRegs hi
     regs_frame
   rcases hv : (List.range N).find? (fun i => W.testBit i && P.aux.testBit i) with _ | v
   · wram_exec * [s₁, hv, Option.getD_none]
@@ -721,16 +717,7 @@ theorem exec_pUnitDeleteCode {w x e : ℕ} {L : Layout} {P : PackedState} (y₀ 
     ⟨by wram_simp [Nat.zero_le], by wram_simp; rfl,
       fun i hi hQ hD _ _ _ => by wram_simp, fun _ _ => rfl⟩ ?_ ?_
   · intro v mem ⟨hle, hF, hr, hm⟩ hlt
-    let z := Data.havoc udBody ((y₀.set Reg.argQ 0).set Reg.argD N) v mem
-    change z.regs Reg.argQ ≤ N at hle
-    change z.regs Reg.argD = ((List.range (z.regs Reg.argQ)).find? p).getD N at hF
-    change ∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.argQ → i ≠ Reg.argD → i ≠ Reg.argC →
-      i ≠ Reg.tmp₁ → i ≠ Reg.tmp₂ → z.regs i = y₀.regs i at hr
-    change ∀ c, (c < b + 5 + 3 * N + E + n + 2 * N ∨
-      b + 5 + 3 * N + E + n + 2 * N + E + N + 1 ≤ c) → z.mem c = y₀.mem c at hm
-    change Cond.Holds (.lt Reg.argQ Reg.argN) z at hlt
-    change WP w udBody z fun z' t => t ≤ findAffineRepTime N E + 15 ∧ Inv z' ∧
-      N - z'.regs Reg.argQ < N - z.regs Reg.argQ
+    set z := Data.havoc udBody ((y₀.set Reg.argQ 0).set Reg.argD N) v mem
     have kN : z.regs Reg.argN = N := by regs_frame
     have hQlt : z.regs Reg.argQ < N := by
       rw [Cond.holds_lt, kN] at hlt

@@ -28,8 +28,8 @@ step code of issue `#4322` (Milestone 4); it claims no running time for a step o
 **Register file.** All routines run in `Code .standard 32`. Registers `0` to `13` form the callee
 bank (`calleeBank`, the identity embedding of `Fin 14`) in which the dense elimination routines
 `XORSATDense.elimPass` and `XORSATDense.elimCode` run, so every register from `14` on survives a
-call (`calleeBank_injective`, `calleeBank_val`, `calleeBank_ne`). The arguments of the routines
-live in the registers of `Reg`.
+call (`calleeBank_injective`, `calleeBank_val`, `calleeBank_ne`, `not_mem_lowRegs`). The arguments
+of the routines live in the registers of `Reg`.
 
 **Memory image.** The packed state lives at the addresses of a `Layout` and is described by the
 predicate `Stored` of `InputLayout`, the one that `exec_initCode` establishes. `Stored` does not

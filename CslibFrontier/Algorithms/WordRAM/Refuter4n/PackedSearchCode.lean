@@ -44,11 +44,6 @@ a step or for the refuter.
 * `Cslib.Algorithms.WordRAM.Refuter4n.exec_pairSearchCode`: `pairSearchCode` leaves that first
   candidate (or `8 N`) and, when there is one, its record within `8 N (12 k + 32) + 39`
   instructions, `k` the number of pair records.
-
-## Supporting lemmas
-
-* `Cslib.Algorithms.WordRAM.Refuter4n.fits_gateRowLoad`: the word bounds of a load of the three
-  words of a gate row, shared by `exec_rowLitCode_row` and the gate-row load of the pair steps.
 -/
 
 public section
@@ -149,21 +144,6 @@ private theorem exec_rlCore {w : ℕ} (y : Data 32) (r : GateRow) (hT : y.regs l
           by simp [Data.set, rowLit, hl, hr, hi0, hi3, e0, e1], fun i hi h₁ h₂ => ?_⟩ <;>
         · have := not_mem_lowRegs hi
           wram_simp
-
-/-- **The word bounds of a gate-row load.** At a width `w ≥ max 4 (N + 2)` at which
-`b + 5 + 3 N` fits, for a gate name `J < N` and a row `r` within range (`RowLt N r`): the three
-words of `r`, the addresses `b + 5 + 3 J`, `+ 1`, `+ 2` of the three cells of row `J` with the
-partial sums of `b + 5 + 3 J`, and the constants `5`, `1`, `2` all fit. Shared by the loads of
-`exec_rowLitCode_row` and of the pair steps, which write different registers. -/
-theorem fits_gateRowLoad {w b N J : ℕ} {r : GateRow} (hrow : RowLt N r) (hJN : J < N)
-    (h4 : 4 ≤ w) (hw : N + 2 ≤ w) (haddr : Fits w (b + 5 + 3 * N)) :
-    Fits w r.tt ∧ Fits w r.left ∧ Fits w r.right ∧ Fits w (b + 5 + (J + J + J) + 1 + 1) ∧
-      Fits w (b + 5 + (J + J + J) + 1) ∧ Fits w (b + 5 + (J + J + J)) ∧ Fits w (J + J + J) ∧
-      Fits w (J + J) ∧ Fits w (b + 5) ∧ Fits w 5 ∧ Fits w 1 ∧ Fits w 2 := by
-  obtain ⟨rt, rl, rr⟩ := hrow
-  have h15 : Fits w 15 := Fits.mono (by decide : 15 < 2 ^ 4) h4
-  have hN2 : Fits w (N + 2) := Fits.mono Nat.lt_two_pow_self hw
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> fits
 
 /-- **The literal of a gate row from its three words.** With the base address `b` and a gate
 name `J < N` in `Reg.base` and `Reg.passVar`, and the three words of a row `r` within range
