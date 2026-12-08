@@ -240,17 +240,17 @@ lemma sup_mk (f g : ℕ →. ℕ) :
 instance instSemilatticeSup : SemilatticeSup TuringDegree where
   sup := sup
   le_sup_left a b := by
-    induction a using Quotient.inductionOn'
-    induction b using Quotient.inductionOn'
+    induction a using Quotient.inductionOn
+    induction b using Quotient.inductionOn
     exact left_le_join _ _
   le_sup_right a b := by
-    induction a using Quotient.inductionOn'
-    induction b using Quotient.inductionOn'
+    induction a using Quotient.inductionOn
+    induction b using Quotient.inductionOn
     exact right_le_join _ _
   sup_le {a b c} ha hb := by
-    induction a using Quotient.inductionOn'
-    induction b using Quotient.inductionOn'
-    induction c using Quotient.inductionOn'
+    induction a using Quotient.inductionOn
+    induction b using Quotient.inductionOn
+    induction c using Quotient.inductionOn
     exact join_le _ _ _ ha hb
 
 /-- The sup on Turing degrees agrees with the Turing join on representatives. -/

@@ -44,6 +44,14 @@ theorem timeKey_lt {d w : ℕ} (rows : Fin (2 ^ d) → Probe) (i : Fin (2 ^ d))
     _ = ((rows i).address + 1) * 2 ^ d := (Nat.succ_mul ..).symm
     _ ≤ _ := Nat.mul_le_mul_right _ hi
 
+/-- The low `d` bits of a packed key recover the original time row. -/
+theorem timeKey_injective {d : ℕ} (rows : Fin (2 ^ d) → Probe) :
+    Function.Injective (timeKey rows) := by
+  intro i j h
+  apply Fin.ext
+  have hm := congrArg (· % 2 ^ d) h
+  simpa [timeKey, Nat.add_mod, Nat.mod_eq_of_lt i.isLt, Nat.mod_eq_of_lt j.isLt] using hm
+
 /-- The fixed `d × d` flat comparator layers route the chronological probe indices. -/
 @[expose] def bitonicOrder (d : ℕ) (rows : Fin (2 ^ d) → Probe) : Fin (2 ^ d) → Fin (2 ^ d) :=
   flatBitonicSort (timeKey rows) d d true id

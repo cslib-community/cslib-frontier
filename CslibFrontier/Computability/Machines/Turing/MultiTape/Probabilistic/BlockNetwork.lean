@@ -102,7 +102,7 @@ public section
 
 namespace Turing.MultiTapePTM
 
-open Cslib.Circuits.Frontier MultiTapeNTM.ChoiceTable
+open Cslib.Circuits.Frontier
 
 variable {k q : ℕ} {State : Type}
 
@@ -391,15 +391,6 @@ private def AgreesBefore (machine : MultiTapePTM k Bool State) (input : List Boo
       x (.inl j) = trueLetters machine input σ y (.inl j) ∧
       ∀ h d, x (.inr (j, h, d)) = trueLetters machine input σ y (.inr (j, h, d))
 
-omit [NeZero b] in
-/-- The control record of the start configuration. -/
-private theorem blockControl_init (q₀ : State) :
-    (Cfg.init q₀ input : Cfg k Bool State input).blockControl b = (some q₀, 0, .empty) := by
-  have h : ∀ head, ((Cfg.init q₀ input : Cfg k Bool State input).headPos head : ZMod b) = 0 :=
-    fun head => by rw [Cfg.headPos_init, Int.cast_zero]
-  rw [Cfg.blockControl, funext h]
-  rfl
-
 /-- A work-tape cell of a block outside the window of a configuration is outside its three
 blocks. -/
 theorem notMem_blockWindow {c : Cfg k Bool State input} {h : Fin k} {j : ℤ}
@@ -429,7 +420,7 @@ private theorem inView_eq (y : Fin (q * b) → Bool) {x : BlockEdge k q → Bloc
   · -- The control record.
     unfold inControl
     split_ifs with hi
-    · rw [trueRun, hi, intervalStart_zero, blockControl_init]
+    · rw [trueRun, hi, intervalStart_zero, Cfg.blockControl_init]
     · rw [(hx ⟨i - 1, by omega⟩ (by simp; omega)).2.1]
       simp only [trueLetters, BlockLetter.control]
       congr 3
@@ -594,7 +585,7 @@ theorem contraction_blockNetwork [Fintype State] (hq : 0 < q) :
     · have hσ' := (forall_intervalHolds_trueLetters_iff y).mp hall
       rw [ite_eq_left hall, one_mul, hlast, acceptWeight]
       refine if_congr ?_ rfl rfl
-      rw [Cfg.blockControl, OutputTrack.ofWord_eq_accept_iff, runClosedCoins_eq, hσ']
+      rw [Cfg.blockControl, OutputSummary.ofList_eq_accept_iff, runClosedCoins_eq, hσ']
       exact (and_iff_left rfl).symm
     · have hσ' := fun h => hall ((forall_intervalHolds_trueLetters_iff y).mpr h)
       rw [ite_eq_right hall, zero_mul]

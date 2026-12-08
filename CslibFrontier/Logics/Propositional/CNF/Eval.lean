@@ -21,6 +21,8 @@ The module also characterizes membership of a signed literal after relabelling.
 ## Main results
 
 * `Cslib.Logic.PL.Clause.eval_eq_false_iff`: a clause is false iff each of its literals is false.
+* `Cslib.Logic.PL.Clause.eval_append`: appending two clauses evaluates to the disjunction of their
+  evaluations.
 * `Cslib.Logic.PL.Clause.eval_congr`: a clause depends only on the values of its variables.
 -/
 
@@ -35,6 +37,11 @@ theorem Clause.eval_eq_false_iff {V : Type*} (σ : V → Bool) (c : Clause V) :
   simp only [not_exists, not_and]
   refine forall₂_congr fun l _ => ?_
   cases σ l.1 <;> cases l.2 <;> simp
+
+/-- Appending two clauses evaluates to the disjunction of their evaluations. -/
+theorem Clause.eval_append {V : Type*} (σ : V → Bool) (c₁ c₂ : Clause V) :
+    (c₁ ++ c₂).eval σ = (c₁.eval σ || c₂.eval σ) := by
+  simp [Clause.eval]
 
 /-- A clause only depends on the values of its variables. -/
 theorem Clause.eval_congr {V : Type*} {σ τ : V → Bool} {c : Clause V}

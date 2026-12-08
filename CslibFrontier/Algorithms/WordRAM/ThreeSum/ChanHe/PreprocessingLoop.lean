@@ -13,16 +13,26 @@ import CslibFrontier.Computability.WordRAM.Sequence
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 
 /-!
-# Internal forest invariant and execution proof
+# Forest invariant and execution proof for native preprocessing
 
 Each native iteration loads the next frontend descriptor and executes its complete recursion.
 The invariant reserves heap and pointer cells for every remaining root, so a root cannot consume
-another root's budget. The private loop proof charges all control instructions and establishes
-exact finite forest output. These native composition and resource proofs are original.
+another root's budget. The loop proof charges all control instructions and establishes exact
+finite forest output.
+
+## Main definitions
+
+* `ForestCursor`: outer descriptor-loop progress state.
+* `ForestCursor.Invariant`: frontend output, controller registers, and remaining-root reservations.
+
+## Main results
+
+* `forest_exec`: executes every native frontend root with exact finite output and charged control.
+
+These native composition and resource proofs are original.
 -/
 
--- Proof-only companion; PreprocessingExecute imports these helpers with `import all`.
-set_option linter.privateModule false
+public section
 
 namespace Cslib.Algorithms.WordRAM.ThreeSum.ChanHe.Preprocessing
 
@@ -48,14 +58,14 @@ private theorem rootArena_ready {a : Traversal.Arena} {w : ℕ} {x : Data 128}
   exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by dsimp only [rootArena] at *; omega) 4)
 
 /-- Mathematical proof state of the native outer descriptor loop. -/
-private structure ForestCursor where
+structure ForestCursor where
   /-- Number of root descriptors already executed. -/
   index : ℕ
   /-- Actual native pointer and existing-node pairs already emitted. -/
   nodes : List (ℕ × Node)
 
 /-- Exact frontend output, native controller registers and all remaining-root reservations. -/
-private structure ForestCursor.Invariant (a : Traversal.Arena) (w : ℕ) (l : Frontend.Layout)
+structure ForestCursor.Invariant (a : Traversal.Arena) (w : ℕ) (l : Frontend.Layout)
     (U : ℕ) (rs : List (ℕ × ℕ)) (s : ForestCursor) (x : Data 128) : Prop where
   /-- Every actual word fits. -/
   bounded : x.Bounded (w + 2)
@@ -266,7 +276,7 @@ private theorem forest_body_exec {a : Traversal.Arena} {w U : ℕ} {l : Frontend
     · exact fun p hp => (hprefix p hp).trans (h.protectedMemory p hp)
 
 /-- Execute every native frontend root with exact finite output and all loop control charged. -/
-private theorem forest_exec {a : Traversal.Arena} {w U : ℕ} {l : Frontend.Layout}
+theorem forest_exec {a : Traversal.Arena} {w U : ℕ} {l : Frontend.Layout}
     {input : List ℤ} {rs : List (ℕ × ℕ)} {s : ForestCursor} {x : Data 128}
     (ha : a.Separated) (hw : a.Ready w) (h : s.Invariant a w l U rs x)
     (hn : a.n = l.n + 1) (hU : a.U = 2 * U)
