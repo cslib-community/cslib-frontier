@@ -44,7 +44,7 @@ open Cslib.Probability Turing.MultiTapeTM
 structure PMAC0WordInput where
   /-- Public security level. -/
   level : ℕ
-  /-- Fair-bit encoding of the modular mask key. -/
+  /-- Most-significant-bit-first encoding of the modular mask key. -/
   maskKey : List Bool
   /-- Key of the masked-block function. -/
   innerKey : List Bool
@@ -62,9 +62,10 @@ enc_structure encPMAC0WordInput : PMAC0WordInput where
   outerKey : encBits,
   message : encBits
 
-/-- Evaluate PMAC0 on a flat message sampled with the fair-bit key convention.
-Each masked-block reply is interpreted at the scheduled digest width. The outer
-reply is capped, and a malformed message returns the empty word. -/
+/-- Evaluate PMAC0 on a supplied flat message and supplied keys.
+Read the mask key most significant bit first and reduce it modulo the modulus.
+Zero-pad or truncate each inner reply to the digest width. The outer reply has at
+most the scheduled output width. A malformed message returns the empty word. -/
 @[expose] def pmac0WordEval (p ℓ width digestWidth outWidth : ℕ → ℕ)
     (inner outer : List Bool → List Bool → List Bool) (input : PMAC0WordInput) : List Bool :=
   let n := input.level
@@ -170,18 +171,27 @@ private theorem pmac0DigestFromTable_masked_eq {p ℓ width digestWidth : ℕ} [
     table
   have htyped := run_pmac0DigestQueries hwidth hfit msg masked
     (randomFunctionOracle (ℓ + width) table) fun b i => by
-      have hlen : (UHF.xorHashTaggedWord ℓ (BitString.binaryWord width b.val) i.val).length =
-          ℓ + width := by
-        rw [UHF.length_xorHashTaggedWord i.isLt.le,
-          BitString.length_binaryWord ((ZMod.val_lt b).trans_le hfit)]
-      rw [randomFunctionOracle, ite_eq_left hlen]
+      let block := BitString.binaryWord width b.val
+      have hblock : block.length = width :=
+        BitString.length_binaryWord ((ZMod.val_lt b).trans_le hfit)
+      let request := UHF.xorHashTaggedWord ℓ block i.val
+      have hlen : request.length = ℓ + width := by
+        dsimp only [request]
+        rw [UHF.length_xorHashTaggedWord i.isLt.le, hblock]
+      have hreply : randomFunctionOracle (ℓ + width) table request =
+          List.ofFn (table (BitString.ofList (ℓ + width) request)) := by
+        simpa only [request, BitString.ofFn_ofList hblock] using
+          UHF.randomFunctionOracle_xorHashTaggedWord table (BitString.ofList width block) i
+      change randomFunctionOracle (ℓ + width) table request = List.ofFn (masked (b, i))
+      rw [hreply]
       simp only [table, masked, BitString.ofFn_ofList hlen, pmac0MaskWordHash]
+      dsimp only [request, block]
       rw [← ZMod.val_natCast, pmac0MaskedWord_tagged]
   exact List.ofFn_injective ((PFunctor.FreeM.pure_inj _ _).mp (hword.symm.trans htyped))
 
 /-- At a positive fitted block width, deterministic word evaluation of an encoded
 message gives the typed PMAC0 tag. The typed mask is the residue of the binary key
-word, and the inner and outer functions use the scheduled output widths. -/
+word. Inner replies are interpreted at the digest width and the outer reply is capped. -/
 theorem pmac0WordEval_eq_pmac0 (p ℓ width digestWidth outWidth : ℕ → ℕ)
     (inner outer : List Bool → List Bool → List Bool) (n : ℕ) [NeZero (p n)]
     (hwidth : 0 < width n) (hfit : p n ≤ 2 ^ width n)

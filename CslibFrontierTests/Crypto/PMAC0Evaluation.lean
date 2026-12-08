@@ -14,16 +14,19 @@ set_option linter.privateModule false
 /-!
 # Tests for the deterministic PMAC0 evaluator
 
-The first block receives one copy of the mask key. The valid example also caps the
-outer reply to the scheduled width. The invalid example rejects a partial block.
+The valid example checks both positions of a two-block message, zero-padding of
+short inner replies and the outer reply cap. The invalid example rejects a partial block.
 -/
 
 namespace Cslib.Crypto.PRF.Tests
 
+-- Two zero blocks and mask one give 001 and 010. The inner function drops the leading
+-- zero, and padding the replies on the right gives 010 XOR 100 = 110.
 example :
-    pmac0WordEval (fun _ => 5) (fun _ => 2) (fun _ => 3) (fun _ => 1) (fun _ => 1)
-      (fun _ word => [word.headD false]) (fun _ digest => digest ++ [false])
-      ⟨0, [true], [], [], [false, true, true]⟩ = [true] := by decide
+    pmac0WordEval (fun _ => 5) (fun _ => 2) (fun _ => 3) (fun _ => 3) (fun _ => 3)
+      (fun _ word => word.drop 1) (fun _ digest => digest ++ [true])
+      ⟨0, [true], [], [], [false, false, false, false, false, false]⟩ =
+      [true, true, false] := by decide
 
 example :
     pmac0WordEval (fun _ => 5) (fun _ => 2) (fun _ => 3) (fun _ => 1) (fun _ => 1)
