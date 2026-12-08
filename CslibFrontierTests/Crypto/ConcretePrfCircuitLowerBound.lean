@@ -5,26 +5,32 @@ Authors: Phillipp Schoppmann
 -/
 
 module
--- upstream: candidate
+-- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Computational.PseudorandomFunction.CircuitLowerBound.Concrete
-public import CslibFrontier.Crypto.Game.Concrete
-public import CslibFrontier.Computability.Circuit.Basic
-public import CslibFrontier.Languages.Probabilistic.Basic
-public import Mathlib.Basic.NNReal.Defs
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.CircuitLowerBound.Concrete
 import Mathlib.Tactic.NormNum
 
 /-!
 # Concrete tests for the Boolean-PRF `2n - 2` circuit lower bound
 
-Substantive finite instantiations of concrete `Game.IndistinguishableWithin` / `Game.SuccWithin`
-transfers, `5 ≤ n` complexity slack inequalities, and explicit `1`-query / `= 1` attacks from
-`CslibFrontier.Crypto.Computational.PseudorandomFunction.CircuitLowerBound.Concrete`.
-All helper fixtures are `private` or theorem-local, and no test theorem assumes a refutable
-hypothesis.
+Substantive finite instantiations of concrete `Game.WithinQueries` bounds and attacks from
+`CslibFrontier.Crypto.Computational.PseudorandomFunction.CircuitLowerBound.Concrete`:
+
+* verifying that `zeroInputDistinguisher false` genuinely rejects empty oracle replies `[]`,
+  achieves exact ideal acceptance `1 / 2` and advantage `1 / 2` in `1` query, and refutes
+  `(Game.WithinQueries, fun _ _ => 1 / 4)` for the all-`false` ensemble;
+* refuting `(Game.WithinQueries, fun _ _ => 1 / 4)` at `n = 2` (`q = 2 * 2 ^ 2`) against the
+  projection ensemble via `isolatedVarDistinguisher`;
+* exercising `exists_mem_support_two_mul_sub_two_le_complexity_withinQueries` at the non-trivial
+  `n = 62` threshold (both unconditionally for the uniform Boolean ensemble and with `ε = 1 / 100`),
+  showing a `62`-bit Boolean function requires at least `2 * 62 - 2 = 122` `B₂` gates, and
+  verifying `indistinguishableWithin_booleanPRF_withinQueries_of_prf` against a concrete `0`-query
+  PRF instance at `n = 2`.
+
+All declarations in this test module are `private` (`0` exported declarations).
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.ConcretePrfCircuitLowerBound
 
@@ -48,48 +54,52 @@ private theorem proj0Circuit2_hasIsolatedVar : proj0Circuit2.HasIsolatedVar := b
   refine ⟨1, ?_, ?_⟩
   · rfl
   · intro h
-    rw [Circuit.outputsFinset] at h
-    rw [Finset.mem_image] at h
+    rw [Circuit.outputsFinset, Finset.mem_image] at h
     obtain ⟨j, -, hj⟩ := h
     exact absurd (congrArg Fin.val (Wire.input.inj hj)) (by decide)
 
-/-- Concrete `1`-query ideal probability (`1 / 2`) and distinguishing break against the constant
-`false` ensemble using `zeroInputDistinguisher`. -/
-theorem test_zeroInputDistinguisher_constFalse :
+/-- `zeroInputDistinguisher false` genuinely rejects an empty oracle reply `[]`. -/
+private theorem test_zeroInputDistinguisher_rejects_empty :
+    ProbComp.eval ((zeroInputDistinguisher false 2 []).run fun _ => pure []) =
+      PMF.pure false := by
+  simp only [zeroInputDistinguisher, ProbOracleComp.run, OracleComp.interpret_map,
+    ProbOracleComp.interpret_query, map_pure, List.take_nil, List.headD_nil,
+    Bool.not_false, ProbComp.eval_pure]
+  rfl
+
+/-- Concrete `1`-query `Game.WithinQueries` ideal probability (`1 / 2`), advantage (`1 / 2`), and
+refutation against the constant-`false` ensemble using `zeroInputDistinguisher false`. -/
+private theorem test_zeroInputDistinguisher_constFalse :
     let d : ∀ n, PMF (BitString n → Bool) := fun _ => PMF.pure (fun _ => false)
-    let within (k q : ℕ) (adv : OracleDistinguisher) : Prop :=
-      IsOraclePPT Turing.MultiTapeTM.encBool adv ∧ ∀ aux, (adv k aux).IsQueryBounded q
-    Game.succProbability (booleanPRFIdealGame (zeroInputDistinguisher false) 2) = 1 / 2 ∧
+    Game.WithinQueries 2 1 (zeroInputDistinguisher false) ∧
+      Game.succProbability (booleanPRFIdealGame (zeroInputDistinguisher false) 2) = 1 / 2 ∧
       Game.advantage (booleanPRFRealGame d (zeroInputDistinguisher false) 2)
           (booleanPRFIdealGame (zeroInputDistinguisher false) 2) = 1 / 2 ∧
       ¬ Game.IndistinguishableWithin (booleanPRFRealGame d) booleanPRFIdealGame
-          within (fun _ _ => 1 / 4) := by
-  intro d within
+          Game.WithinQueries (fun _ _ => 1 / 4) := by
+  intro d
   have hconst : ∀ f ∈ (d 2).support,
-      f (Cslib.BitString.ofList 2 (List.replicate 2 false)) = false := by
+      f (BitString.ofList 2 (List.replicate 2 false)) = false := by
     intro f hf
     dsimp only [d] at hf
     rw [PMF.support_pure, Set.mem_singleton_iff] at hf
     rw [hf]
-  refine ⟨succProbability_booleanPRFIdealGame_zeroInputDistinguisher false 2, ?_, ?_⟩
-  · exact advantage_booleanPRFRealGame_zeroInputDistinguisher_eq_half false hconst
-  · refine not_indistinguishableWithin_booleanPRF_zeroInput false (r := 1) ?_ hconst
-      (by norm_num)
-    exact ⟨isOraclePPT_zeroInputDistinguisher false,
-      fun aux => isQueryBounded_zeroInputDistinguisher false 2 aux⟩
+  have hw : Game.WithinQueries 2 1 (zeroInputDistinguisher false) :=
+    isQueryBounded_zeroInputDistinguisher false 2 []
+  have hadv := advantage_booleanPRFRealGame_zeroInputDistinguisher_eq_half false hconst
+  refine ⟨hw, succProbability_booleanPRFIdealGame_zeroInputDistinguisher false 2, hadv, ?_⟩
+  refine Game.IndistinguishableWithin.not_of_lt 2 1 (zeroInputDistinguisher false) hw ?_
+  rw [hadv]
+  norm_num
 
-/-- Concrete `= 1` `evalBooleanOracle` break and `Game.IndistinguishableWithin` refutation at
-`n = 2` for the first-coordinate projection via `isolatedVarDistinguisher`. -/
-theorem test_isolatedVarDistinguisher_proj0 :
+/-- Concrete `Game.WithinQueries` separation (`q = 2 * 2 ^ 2 = 8`) at `n = 2` for the
+first-coordinate projection via `isolatedVarDistinguisher`. -/
+private theorem test_isolatedVarDistinguisher_proj0 :
     let proj0 : ∀ n, BitString n → Bool :=
       fun n => if h : 0 < n then fun x => x ⟨0, h⟩ else fun _ => false
-    ¬ Game.SuccWithin (fun adv k => evalBooleanOracle adv k (proj0 k))
-        (fun _ (_ : Unit) adv => IsOraclePPT Turing.MultiTapeTM.encBool adv)
-        (fun _ _ => 1 / 2) ∧
+    Game.WithinQueries 2 (2 * 2 ^ 2) isolatedVarDistinguisher ∧
       ¬ Game.IndistinguishableWithin (booleanPRFRealGame fun k => PMF.pure (proj0 k))
-        booleanPRFIdealGame
-        (fun _ (_ : Unit) adv => IsOraclePPT Turing.MultiTapeTM.encBool adv)
-        (fun _ _ => 1 / 4) := by
+          booleanPRFIdealGame Game.WithinQueries (fun _ _ => 1 / 4) := by
   intro proj0
   have hcomp : proj0Circuit2.Computes fullInterpretation (single (proj0 2)) := by
     have heq : proj0 2 = fun x : BitString 2 => x ⟨0, by decide⟩ := by
@@ -97,33 +107,87 @@ theorem test_isolatedVarDistinguisher_proj0 :
       simp only [proj0, Nat.ofNat_pos, ↓reduceDIte]
     rw [heq]
     exact proj0Circuit2_computes
-  refine ⟨?_, ?_⟩
-  · exact not_succWithin_evalBooleanOracle_of_hasIsolatedVar (n := 2) (by decide) (r := ())
-      hcomp proj0Circuit2_hasIsolatedVar isOraclePPT_isolatedVarDistinguisher (by norm_num)
-  · refine not_indistinguishableWithin_booleanPRF_of_hasIsolatedVar (n := 2) (by decide) (r := ())
-      isOraclePPT_isolatedVarDistinguisher ?_ ?_
-    · intro f hf
-      rw [PMF.support_pure, Set.mem_singleton_iff] at hf
-      rw [hf]
-      exact ⟨proj0Circuit2, hcomp, proj0Circuit2_hasIsolatedVar⟩
-    · rw [← NNReal.coe_lt_coe, NNReal.coe_sub (by norm_num)]
-      norm_num
+  refine ⟨isQueryBounded_isolatedVarDistinguisher 2 [],
+    not_indistinguishableWithin_withinQueries_booleanPRF_of_hasIsolatedVar (n := 2) (by decide)
+      (fun f hf => ?_) (by norm_num)⟩
+  rw [PMF.support_pure, Set.mem_singleton_iff] at hf
+  rw [hf]
+  exact ⟨proj0Circuit2, hcomp, proj0Circuit2_hasIsolatedVar⟩
 
-/-- Concrete finite-`n` `B₂` complexity slack inequality at `n = 5` from
-`prob_complexity_lt_two_mul_sub_two_le_advantage`. -/
-theorem test_complexity_advantage_n5 :
-    let d : ∀ n, PMF (BitString n → Bool) := fun _ => PMF.pure (fun _ => false)
-    ((PMF.map
-          (fun f => decide (complexity (fullInterpretation (k := 2)) (single f) < 2 * 5 - 2))
-          (d 5))
-        true).toNNReal ≤
-      Game.advantage (booleanPRFRealGame d isolatedVarDistinguisher 5)
-          (booleanPRFIdealGame isolatedVarDistinguisher 5) +
-        Game.advantage (booleanPRFRealGame d criticalPathDistinguisher 5)
-          (booleanPRFIdealGame criticalPathDistinguisher 5) +
-        ((5 : ℝ≥0) * (1 / 2 : ℝ≥0) ^ 5 +
-          (5 : ℝ≥0) ^ 2 * ((1 / 2 : ℝ≥0) ^ 5 + (7 / 8 : ℝ≥0) ^ 5)) := by
-  intro d
-  exact prob_complexity_lt_two_mul_sub_two_le_advantage d (n := 5) (by decide)
+/-- Non-vacuous finite-`n` `B₂`-circuit gate lower bound at the threshold `n = 62`: for the
+uniform Boolean ensemble (`0` advantage under `Game.WithinQueries`), the slack falls strictly below
+`1`, yielding a `62`-bit function needing at least `2 * 62 - 2 = 122` gates. -/
+private theorem test_complexity_lower_bound_n62 :
+    ∃ f : BitString 62 → Bool,
+      2 * 62 - 2 ≤ complexity (fullInterpretation (k := 2)) (single f) := by
+  have hsec : Game.IndistinguishableWithin
+      (booleanPRFRealGame fun n => PMF.uniformOfFintype (BooleanFunction n))
+      booleanPRFIdealGame Game.WithinQueries (fun _ _ => 0) := fun _ _ _ _ => by
+    simp only [booleanPRFRealGame, booleanPRFIdealGame, Game.advantage_self, le_refl]
+  obtain ⟨f, -, hle⟩ := exists_mem_support_two_mul_sub_two_le_complexity_withinQueries hsec
+    (n := 62) (by decide) (by norm_num)
+  exact ⟨f, hle⟩
+
+private theorem interpret_sumHandler_zero {α : Type}
+    (o₁ o₂ : Unit × List Bool → ProbComp (List Bool))
+    {prog : WordOracleComp Unit α} (h : prog.IsQueryBounded 0) :
+    OracleComp.interpret (OracleComp.sumHandler ProbComp.unifFin o₁) prog =
+      OracleComp.interpret (OracleComp.sumHandler ProbComp.unifFin o₂) prog := by
+  have aux : ∀ {k} {p : WordOracleComp Unit α}, p.IsQueryBounded k → k = 0 →
+      OracleComp.interpret (OracleComp.sumHandler ProbComp.unifFin o₁) p =
+        OracleComp.interpret (OracleComp.sumHandler ProbComp.unifFin o₂) p := by
+    intro k p hk
+    induction hk with
+    | pure a n => intro _; rfl
+    | liftBind q cont n hcont ih =>
+      intro hk0
+      rcases q with m | _
+      · simp only [OracleComp.interpret_bind, OracleComp.interpret_query, OracleComp.sumHandler]
+        congr 1
+        funext a
+        exact ih a (by simpa only [Sum.elim_inl, Nat.add_zero] using hk0)
+      · simp only [Sum.elim_inr] at hk0
+        omega
+  exact aux h rfl
+
+/-- Concrete `0`-query `indistinguishableWithin_booleanPRF_withinQueries_of_prf` instantiation on
+`fun key _ => key` at `n = 2`, giving `0` distinguishing advantage against `0`-query distinguishers
+and non-trivial `n = 62` `prob_complexity_lt_two_mul_sub_two_le_withinQueries` slack check
+(`< 1` with `ε = 1 / 100`). -/
+private theorem test_withinQueries_firstBit_and_n62_slack :
+    (∀ adv, Game.WithinQueries 2 0 adv →
+      Game.advantage (booleanPRFRealGame (prfFirstBitEnsemble fun key _ => key) adv 2)
+        (booleanPRFIdealGame adv 2) ≤ 0) ∧
+      ((1 / 100 : ℝ≥0) + (1 / 100 : ℝ≥0) +
+        ((62 : ℝ≥0) * (1 / 2 : ℝ≥0) ^ 62 +
+          (62 : ℝ≥0) ^ 2 * ((1 / 2 : ℝ≥0) ^ 62 + (7 / 8 : ℝ≥0) ^ 62)) < 1) := by
+  have hprf : Game.IndistinguishableWithin
+      (fun adv n => ProbComp.eval (prfRealGame id (fun key _ => key) adv n))
+      (fun adv n => ProbComp.eval (prfIdealGame id id adv n))
+      Game.WithinQueries (fun _ q => if q = 0 then 0 else 1) := by
+    intro n q adv hq
+    rcases Nat.eq_zero_or_pos q with rfl | hqp
+    · have heq : ProbComp.eval (prfRealGame id (fun key _ => key) adv n) =
+          ProbComp.eval (prfIdealGame id id adv n) := by
+        simp only [prfRealGame, prfIdealGame, id_eq, ProbOracleComp.run, ProbComp.eval_bind]
+        have h1 : ∀ key : List Bool,
+            OracleComp.interpret (OracleComp.sumHandler ProbComp.unifFin
+              fun req => pure (prfOracle (fun key _ => key) n key req.2)) (adv n []) =
+            OracleComp.interpret (OracleComp.sumHandler ProbComp.unifFin
+              fun _ => pure []) (adv n []) :=
+          fun key => interpret_sumHandler_zero _ _ hq
+        have h2 : ∀ table : BitString n → BitString n,
+            OracleComp.interpret (OracleComp.sumHandler ProbComp.unifFin
+              fun req => pure (randomFunctionOracle n table req.2)) (adv n []) =
+            OracleComp.interpret (OracleComp.sumHandler ProbComp.unifFin
+              fun _ => pure []) (adv n []) :=
+          fun table => interpret_sumHandler_zero _ _ hq
+        simp_rw [h1, h2, PMF.bind_const]
+      simp only [↓reduceIte, heq, Game.advantage_self, le_refl]
+    · simp only [hqp.ne', ↓reduceIte, Game.advantage_le_one]
+  have hbool := indistinguishableWithin_booleanPRF_withinQueries_of_prf
+    (family := fun key _ => key) (fun _ _ _ => rfl) hprf
+  refine ⟨fun adv hq => ?_, by norm_num⟩
+  simpa only [OfNat.ofNat_ne_zero, ↓reduceIte] using hbool 2 0 adv hq
 
 end CslibFrontierTests.Crypto.ConcretePrfCircuitLowerBound
