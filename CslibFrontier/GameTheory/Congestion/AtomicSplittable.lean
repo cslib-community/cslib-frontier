@@ -18,6 +18,7 @@ import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.EquivFin
+import Mathlib.Data.Fintype.Prod
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -343,10 +344,11 @@ theorem isEquilibrium_cost_eq_of_hasAffineLatencies [Finite E] (haff : G.HasAffi
   have hV_f : 0 ≤ V f g := Finset.sum_nonneg fun i _ => hvi_f.2 i (g i) (hvi_g.1 i)
   have hV_g : 0 ≤ V g f := Finset.sum_nonneg fun i _ => hvi_g.2 i (f i) (hvi_f.1 i)
   have hsum_zero :
-      ∑ e, ∑ i, a e * (G.playerEdgeFlow f i e - G.playerEdgeFlow g i e) ^ 2 = 0 := by
+      ∑ p : E × ι, a p.1 * (G.playerEdgeFlow f p.2 p.1 - G.playerEdgeFlow g p.2 p.1) ^ 2 = 0 := by
     have hexpand : V f g + V g f =
         -(∑ e, a e * (G.edgeFlow f e - G.edgeFlow g e) ^ 2 +
-          ∑ e, ∑ i, a e * (G.playerEdgeFlow f i e - G.playerEdgeFlow g i e) ^ 2) := by
+          ∑ p : E × ι, a p.1 * (G.playerEdgeFlow f p.2 p.1 - G.playerEdgeFlow g p.2 p.1) ^ 2) := by
+      rw [Fintype.sum_prod_type]
       dsimp only [V]
       rw [← Finset.sum_add_distrib]
       simp_rw [← Finset.sum_add_distrib]
@@ -361,17 +363,16 @@ theorem isEquilibrium_cost_eq_of_hasAffineLatencies [Finite E] (haff : G.HasAffi
         ring
     have he_nn : 0 ≤ ∑ e, a e * (G.edgeFlow f e - G.edgeFlow g e) ^ 2 :=
       Finset.sum_nonneg fun e _ => mul_nonneg (ha e) (sq_nonneg _)
-    have hp_nn : 0 ≤ ∑ e, ∑ i, a e * (G.playerEdgeFlow f i e - G.playerEdgeFlow g i e) ^ 2 :=
-      Finset.sum_nonneg fun e _ => Finset.sum_nonneg fun i _ => mul_nonneg (ha e) (sq_nonneg _)
+    have hp_nn : 0 ≤ ∑ p : E × ι,
+        a p.1 * (G.playerEdgeFlow f p.2 p.1 - G.playerEdgeFlow g p.2 p.1) ^ 2 :=
+      Finset.sum_nonneg fun p _ => mul_nonneg (ha p.1) (sq_nonneg _)
     linarith
   have ha_cases (e : E) :
       a e = 0 ∨ ∀ i, G.playerEdgeFlow f i e = G.playerEdgeFlow g i e :=
     or_iff_not_imp_left.2 fun hne i =>
-      have he0 := (Finset.sum_eq_zero_iff_of_nonneg fun e _ =>
-        Finset.sum_nonneg fun j _ => mul_nonneg (ha e) (sq_nonneg _)).1
-        hsum_zero e (Finset.mem_univ e)
-      have hsq0 := (Finset.sum_eq_zero_iff_of_nonneg fun j _ =>
-        mul_nonneg (ha e) (sq_nonneg _)).1 he0 i (Finset.mem_univ i)
+      have hsq0 := congrFun ((Fintype.sum_eq_zero_iff_of_nonneg
+        fun p : E × ι => mul_nonneg (ha p.1) (sq_nonneg
+          (G.playerEdgeFlow f p.2 p.1 - G.playerEdgeFlow g p.2 p.1))).1 hsum_zero) (e, i)
       eq_of_sub_eq_zero (sq_eq_zero_iff.1 ((mul_eq_zero.1 hsq0).resolve_left hne))
   have hV_b (f₁ f₂ : ι → P → ℝ)
       (hc : ∀ e, a e = 0 ∨ ∀ i, G.playerEdgeFlow f₁ i e = G.playerEdgeFlow f₂ i e) :

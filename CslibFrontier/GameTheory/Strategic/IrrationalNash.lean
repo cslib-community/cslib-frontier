@@ -10,6 +10,7 @@ module
 public import CslibFrontier.GameTheory.Strategic.Correlated
 public import Mathlib.Analysis.Convex.Extreme
 public import Mathlib.NumberTheory.Real.Irrational
+import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.VertexExtremePoints
 import Mathlib.Data.Fintype.Prod
 import Mathlib.Data.Fintype.Sum
@@ -367,40 +368,6 @@ theorem irrationalThreePlayerGame_cost_rat (i : Fin 3) (s : Fin 3 → Bool) :
   obtain ⟨z, hz⟩ := irrationalThreePlayerGame_cost_int i s
   exact ⟨(z : ℚ), by simpa using hz⟩
 
-private def mk3 (a b c : Bool) : Fin 3 → Bool
-  | ⟨0, _⟩ => a
-  | ⟨1, _⟩ => b
-  | ⟨2, _⟩ => c
-
-private def fin3BoolEquiv : (Fin 3 → Bool) ≃ Bool × Bool × Bool where
-  toFun s := (s 0, s 1, s 2)
-  invFun t := mk3 t.1 t.2.1 t.2.2
-  left_inv s := by
-    funext i
-    fin_cases i <;> rfl
-  right_inv _ := rfl
-
-private theorem sum_fin3Bool (f : (Fin 3 → Bool) → ℝ) :
-    ∑ s : Fin 3 → Bool, f s =
-      f (mk3 true true true) + f (mk3 true true false) +
-        (f (mk3 true false true) + f (mk3 true false false)) +
-        (f (mk3 false true true) + f (mk3 false true false) +
-          (f (mk3 false false true) + f (mk3 false false false))) := by
-  rw [← fin3BoolEquiv.symm.sum_comp, Fintype.sum_prod_type]
-  simp only [Fintype.sum_prod_type, Fintype.sum_bool]
-  rfl
-
-private theorem productWeight_fin3 (p : Fin 3 → Bool → ℝ) (a b c : Bool) :
-    productWeight p (mk3 a b c) = p 0 a * p 1 b * p 2 c := by
-  rw [productWeight_def, Fin.prod_univ_three]
-  simp only [mk3, mul_assoc]
-
-private theorem bool_mixed_false {x : Bool → ℝ} (hx : IsMixedStrategy x) :
-    x false = 1 - x true := by
-  have hsum := hx.sum_eq_one
-  rw [Fintype.sum_bool] at hsum
-  linarith
-
 private theorem deviationCost_false {p : Fin 3 → Bool → ℝ} (i : Fin 3) :
     irrationalThreePlayerGame.deviationCost p i false = 0 := by
   rw [CostGame.deviationCost_def]
@@ -410,17 +377,12 @@ private theorem deviationCost_true {p : Fin 3 → Bool → ℝ}
     (hp : ∀ i, IsMixedStrategy (p i)) (i : Fin 3) :
     irrationalThreePlayerGame.deviationCost p i true =
       (if i = 0 then (1 : ℝ) else -1) * (p (i + 1) true * (2 + p (i + 2) true) - 1) := by
+  have hcons2 (a : Bool) (v : Fin 2 → Bool) : (Fin.cons a v : Fin 3 → Bool) 2 = v 1 := rfl
   fin_cases i <;>
-    (rw [CostGame.deviationCost_def, sum_fin3Bool]
-     simp [productWeight_fin3, irrationalThreePlayerGame, mk3, boolToReal,
-       bool_mixed_false (hp 0), bool_mixed_false (hp 1), bool_mixed_false (hp 2)]
+    (simp [CostGame.deviationCost_def, Fin.sum_univ_cons_bool, productWeight_def,
+       Fin.prod_univ_three, hcons2, irrationalThreePlayerGame, boolToReal,
+       (hp 0).bool_apply_false, (hp 1).bool_apply_false, (hp 2).bool_apply_false]
      ring)
-
-private theorem eq_zero_of_lt_deviationCost {G : CostGame (Fin 3) (fun _ => Bool)}
-    {p : Fin 3 → Bool → ℝ} (hp : G.IsMixedNash p) {i : Fin 3} {a b : Bool}
-    (hlt : G.deviationCost p i b < G.deviationCost p i a) : p i a = 0 :=
-  le_antisymm (not_lt.1 fun hpos => hlt.not_ge (hp.deviationCost_eq_of_pos i hpos ▸ hp.2 i b))
-    ((hp.1 i).nonneg a)
 
 private theorem sqrt_two_bounds : 1 < Real.sqrt 2 ∧ Real.sqrt 2 < 2 :=
   ⟨(Real.lt_sqrt (by norm_num)).2 (by norm_num), (Real.sqrt_lt' (by norm_num)).2 (by norm_num)⟩
@@ -431,6 +393,7 @@ places probability `√2 - 1` on `true` and `2 - √2` on `false`). -/
 theorem isMixedNash_irrationalThreePlayerGame_iff {p : Fin 3 → Bool → ℝ} :
     irrationalThreePlayerGame.IsMixedNash p ↔ p = irrationalThreePlayerEq := by
   set α : ℝ := Real.sqrt 2 - 1
+  have hα_pos : 0 < α := sub_pos.2 sqrt_two_bounds.1
   have hα_eq : α * (2 + α) = 1 := by
     nlinarith only [show α = Real.sqrt 2 - 1 from rfl, Real.mul_self_sqrt zero_le_two]
   constructor
@@ -438,12 +401,12 @@ theorem isMixedNash_irrationalThreePlayerGame_iff {p : Fin 3 → Bool → ℝ} :
     have hstep (i : Fin 3) (b : Bool) (h : p (i + 1) true = boolToReal b) :
         p i true = boolToReal (if i = 0 then !b else b) := by
       set c := if i = 0 then !b else b
-      have hzero : p i (!c) = 0 := eq_zero_of_lt_deviationCost hp (b := c) (by
+      have hzero : p i (!c) = 0 := hp.eq_zero_of_lt_deviationCost (b := c) (by
         have hnn := (hp.1 (i + 2)).nonneg true
         by_cases hi : i = 0 <;> cases b <;>
           simp_all [c, boolToReal, deviationCost_false, deviationCost_true hp.1] <;> linarith)
       rcases Bool.eq_false_or_eq_true c with hc | hc <;>
-        simp [hc, boolToReal] at hzero ⊢ <;> linarith [bool_mixed_false (hp.1 i)]
+        simp [hc, boolToReal] at hzero ⊢ <;> linarith [(hp.1 i).bool_apply_false]
     have hnb (i : Fin 3) (b : Bool) : p i true ≠ boolToReal b := fun h => by
       have h1 := hstep (i + 2) b (by rwa [show i + 2 + 1 = i by fin_cases i <;> decide])
       have h2 := hstep (i + 1) _ (by rwa [show i + 1 + 1 = i + 2 by fin_cases i <;> decide])
@@ -452,7 +415,7 @@ theorem isMixedNash_irrationalThreePlayerGame_iff {p : Fin 3 → Bool → ℝ} :
     have hpos (i : Fin 3) : 0 < p i true ∧ 0 < p i false :=
       ⟨lt_of_le_of_ne ((hp.1 i).nonneg true) (hnb i false).symm,
        lt_of_le_of_ne ((hp.1 i).nonneg false) fun h =>
-         hnb i true (by simp only [boolToReal]; linarith [bool_mixed_false (hp.1 i)])⟩
+         hnb i true (by simp only [boolToReal]; linarith [(hp.1 i).bool_apply_false])⟩
     have heq (i : Fin 3) : p (i + 1) true * (2 + p (i + 2) true) = 1 := by
       have h := (hp.deviationCost_eq_of_pos i (hpos i).1).trans
         (hp.deviationCost_eq_of_pos i (hpos i).2).symm
@@ -461,7 +424,6 @@ theorem isMixedNash_irrationalThreePlayerGame_iff {p : Fin 3 → Bool → ℝ} :
     have heq0 : p 1 true * (2 + p 2 true) = 1 := by simpa using heq 0
     have heq1 : p 2 true * (2 + p 0 true) = 1 := by simpa using heq 1
     have heq2 : p 0 true * (2 + p 1 true) = 1 := by simpa using heq 2
-    have hα_pos : 0 < α := by linarith [sqrt_two_bounds.1]
     have hflip {x y : ℝ} (hx : 0 < x) (hxy : x * (2 + y) = 1) :
         (x < α → α < y) ∧ (α < x → y < α) :=
       ⟨fun h => by nlinarith only [hx, hxy, hα_pos, hα_eq, h],
@@ -478,12 +440,13 @@ theorem isMixedNash_irrationalThreePlayerGame_iff {p : Fin 3 → Bool → ℝ} :
     funext i b
     have hpt : p i true = α := by fin_cases i <;> assumption
     cases b <;> simp only [irrationalThreePlayerEq_true, irrationalThreePlayerEq_false] <;>
-      linarith [bool_mixed_false (hp.1 i)]
+      linarith [(hp.1 i).bool_apply_false]
   · rintro rfl
-    have hpos (i : Fin 3) (b : Bool) : 0 < irrationalThreePlayerEq i b :=
-      b.casesOn (sub_pos.2 sqrt_two_bounds.2) (sub_pos.2 sqrt_two_bounds.1)
-    have hsum (i : Fin 3) : ∑ b, irrationalThreePlayerEq i b = 1 := by
-      simp [irrationalThreePlayerEq]; ring
+    have hbm (i : Fin 3) : irrationalThreePlayerEq i = boolMixed (2 - Real.sqrt 2) :=
+      funext fun b => b.casesOn rfl (by simp [irrationalThreePlayerEq, boolMixed]; ring)
+    have hpos (i : Fin 3) : ∀ b, 0 < irrationalThreePlayerEq i b :=
+      hbm i ▸ forall_pos_boolMixed_iff.2 ⟨sub_pos.2 sqrt_two_bounds.2, by linarith [hα_pos]⟩
+    have hsum (i : Fin 3) : ∑ b, irrationalThreePlayerEq i b = 1 := hbm i ▸ boolMixed_sum_eq_one _
     refine (irrationalThreePlayerGame.isTotallyMixedNash_iff.2 ⟨hpos, hsum, fun i a b => ?_⟩).1
     have hmix j := isMixedStrategy_iff.2 ⟨fun c => (hpos j c).le, hsum j⟩
     cases a <;> cases b <;>

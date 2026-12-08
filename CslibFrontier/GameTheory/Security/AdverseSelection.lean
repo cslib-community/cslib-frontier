@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.GameTheory.Strategic.Dominance
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
+import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Max
-import Mathlib.Logic.Equiv.Fin.Basic
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -226,17 +226,6 @@ theorem not_isPureNash (I : InspectionGameSpec)
     simp only [toCostGame, h0, h1, update_self, ↓reduceIte, Bool.false_eq_true] at h
     linarith
 
-private theorem sum_fin2_bool (F : (Fin 2 → Bool) → ℝ) :
-    (∑ s : Fin 2 → Bool, F s) =
-      F ![false, false] + F ![false, true] + F ![true, false] + F ![true, true] := by
-  have heq : (∑ s : Fin 2 → Bool, F s) =
-      ∑ u : Bool × Bool, F ![u.1, u.2] :=
-    (Fintype.sum_equiv (finTwoArrowEquiv Bool).symm (fun u : Bool × Bool => F ![u.1, u.2]) F
-      fun _ => rfl).symm
-  rw [heq, Fintype.sum_prod_type]
-  simp only [Fintype.sum_bool]
-  ring
-
 private theorem inspection_deviationCost_eval (I : InspectionGameSpec) (m : Fin 2 → Bool → ℝ)
     (hm : ∀ i, IsMixedStrategy (m i)) :
     I.toCostGame.deviationCost m 0 false = 0 ∧
@@ -244,15 +233,12 @@ private theorem inspection_deviationCost_eval (I : InspectionGameSpec) (m : Fin 
     I.toCostGame.deviationCost m 1 false = m 0 true * I.victimLoss ∧
     I.toCostGame.deviationCost m 1 true =
       m 0 true * I.victimLoss + I.auditCost - m 0 true * (I.detectProb * I.victimLoss) := by
-  have h0f : m 0 false = 1 - m 0 true := by
-    have := (hm 0).sum_eq_one; simp only [Fintype.sum_bool] at this; linarith
-  have h1f : m 1 false = 1 - m 1 true := by
-    have := (hm 1).sum_eq_one; simp only [Fintype.sum_bool] at this; linarith
   refine ⟨?_, ?_, ?_, ?_⟩ <;>
-  · rw [CostGame.deviationCost_def, sum_fin2_bool]
-    simp only [productWeight_def, Fin.prod_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one,
-      toCostGame, update_self, update_of_ne (by decide : (1 : Fin 2) ≠ 0),
-      update_of_ne (by decide : (0 : Fin 2) ≠ 1), ↓reduceIte, Bool.false_eq_true, h0f, h1f]
+  · rw [CostGame.deviationCost_def]
+    simp only [Fin.sum_univ_cons_bool, Fintype.sum_unique, productWeight_def, Fin.prod_univ_two,
+      Fin.cons_zero, Fin.cons_one, toCostGame, update_self,
+      update_of_ne (by decide : (1 : Fin 2) ≠ 0), update_of_ne (by decide : (0 : Fin 2) ≠ 1),
+      ↓reduceIte, Bool.false_eq_true, (hm 0).bool_apply_false, (hm 1).bool_apply_false]
     ring
 
 /-- **Unique mixed Nash equilibrium of the inspection game**: in the interior regime
@@ -277,46 +263,40 @@ theorem isMixedNash_iff_unique (I : InspectionGameSpec)
   constructor
   · intro hM
     obtain ⟨hA0, hA1, hD0, hD1⟩ := I.inspection_deviationCost_eval mix hM.1
-    have hsum (i : Fin 2) : mix i false + mix i true = 1 := by
-      simpa only [Fintype.sum_bool, add_comm] using (hM.1 i).sum_eq_one
-    have hzero {i a b}
-        (h : I.toCostGame.deviationCost mix i b < I.toCostGame.deviationCost mix i a) :=
-      le_antisymm (not_lt.1 fun hp => h.not_ge (hM.deviationCost_eq_of_pos i hp ▸ hM.2 i b))
-        ((hM.1 i).nonneg a)
+    have h0f_eq := (hM.1 0).bool_apply_false
+    have h1f_eq := (hM.1 1).bool_apply_false
     have h1t_pos : 0 < mix 1 true := lt_of_le_of_ne ((hM.1 1).nonneg true) fun h1z => by
-      have h0f : mix 0 false = 0 := hzero (b := true) (by
+      have h0f : mix 0 false = 0 := hM.eq_zero_of_lt_deviationCost (b := true) (by
         rw [hA0, hA1, ← h1z]
         linarith only [hG])
-      have h1f : mix 1 false = 0 := hzero (b := true) (by
-        rw [hD0, hD1, show mix 0 true = 1 by linarith only [hsum 0, h0f]]
+      have h1f : mix 1 false = 0 := hM.eq_zero_of_lt_deviationCost (b := true) (by
+        rw [hD0, hD1, show mix 0 true = 1 by linarith only [h0f_eq, h0f]]
         linarith only [hDetD])
-      linarith only [hsum 1, h1z, h1f]
+      linarith only [h1f_eq, h1z, h1f]
     have h1f_pos : 0 < mix 1 false := lt_of_le_of_ne ((hM.1 1).nonneg false) fun h1z => by
-      have h0t : mix 0 true = 0 := hzero (b := false) (by
-        rw [hA0, hA1, show mix 1 true = 1 by linarith only [hsum 1, h1z]]
+      have h0t : mix 0 true = 0 := hM.eq_zero_of_lt_deviationCost (b := false) (by
+        rw [hA0, hA1, show mix 1 true = 1 by linarith only [h1f_eq, h1z]]
         linarith only [hDetA])
-      have h1t : mix 1 true = 0 := hzero (b := false) (by
+      have h1t : mix 1 true = 0 := hM.eq_zero_of_lt_deviationCost (b := false) (by
         rw [hD0, hD1, h0t]
         linarith only [hC])
-      linarith only [hsum 1, h1z, h1t]
+      linarith only [h1f_eq, h1z, h1t]
     have ha_eq : mix 0 true = aStar := (eq_div_iff hpL.ne').2 <| by
       linarith only [hD0, hD1, hM.deviationCost_eq_of_pos 1 h1t_pos,
         hM.deviationCost_eq_of_pos 1 h1f_pos]
     have hq_eq : mix 1 true = qStar := (eq_div_iff hpP.ne').2 <| by
       linarith only [hA0, hA1, hM.deviationCost_eq_of_pos 0 (ha_eq ▸ ha.1),
-        hM.deviationCost_eq_of_pos 0 (show 0 < mix 0 false by linarith only [hsum 0, ha_eq, ha.2])]
+        hM.deviationCost_eq_of_pos 0 (show 0 < mix 0 false by linarith only [h0f_eq, ha_eq, ha.2])]
     refine ⟨funext fun b => ?_, funext fun b => ?_⟩
-    · cases b <;> simp only [↓reduceIte, Bool.false_eq_true] <;> linarith only [hsum 0, ha_eq]
-    · cases b <;> simp only [↓reduceIte, Bool.false_eq_true] <;> linarith only [hsum 1, hq_eq]
+    · cases b <;> simp only [↓reduceIte, Bool.false_eq_true] <;> linarith only [h0f_eq, ha_eq]
+    · cases b <;> simp only [↓reduceIte, Bool.false_eq_true] <;> linarith only [h1f_eq, hq_eq]
   · rintro ⟨hm0, hm1⟩
-    have hpos (i : Fin 2) (b : Bool) : 0 < mix i b := by
-      fin_cases i <;> cases b <;>
-        simp only [Fin.zero_eta, Fin.mk_one, hm0, hm1, ↓reduceIte, Bool.false_eq_true] <;>
-        linarith only [ha.1, ha.2, hq.1, hq.2]
-    have hsum (i : Fin 2) : ∑ b, mix i b = 1 := by
-      fin_cases i <;>
-        simp only [Fin.zero_eta, Fin.mk_one, Fintype.sum_bool, hm0, hm1, ↓reduceIte,
-          Bool.false_eq_true] <;> ring
+    have hbm (i : Fin 2) : mix i = boolMixed (1 - if i = 0 then aStar else qStar) := by
+      fin_cases i <;> funext b <;> cases b <;> simp [hm0, hm1, boolMixed]
+    have hpos (i : Fin 2) : ∀ b, 0 < mix i b := by
+      rw [hbm i, forall_pos_boolMixed_iff]
+      fin_cases i <;> constructor <;> simp <;> linarith only [ha.1, ha.2, hq.1, hq.2]
+    have hsum (i : Fin 2) : ∑ b, mix i b = 1 := hbm i ▸ boolMixed_sum_eq_one _
     refine (I.toCostGame.isTotallyMixedNash_iff.2 ⟨hpos, hsum, fun i a b => ?_⟩).1
     obtain ⟨hA0, hA1, hD0, hD1⟩ := I.inspection_deviationCost_eval mix
       fun j => isMixedStrategy_iff.2 ⟨fun c => (hpos j c).le, hsum j⟩
