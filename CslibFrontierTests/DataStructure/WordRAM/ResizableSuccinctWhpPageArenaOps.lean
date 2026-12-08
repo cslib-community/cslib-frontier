@@ -344,47 +344,6 @@ private theorem extractPagePair_twoTailMem :
     ext s
     cases s <;> decide
 
-private theorem pagePairValid_twoTailMem : (extractPagePair testPgL twoTailMem).Valid := by
-  rw [extractPagePair_twoTailMem]
-  refine
-    { pageSize_pos := by decide
-      tailCount_lt := fun s => by cases s <;> decide
-      tailHead_lt := fun s => by cases s <;> decide
-      page_lt := fun _ _ h => absurd h (Nat.not_lt_zero _)
-      owner_pageOf := fun _ _ h => absurd h (Nat.not_lt_zero _)
-      pageOf_owner := fun _ h => absurd h (Nat.not_lt_zero _)
-      tailRes_lt := fun _ _ _ => by
-        dsimp only [PagePairState.ringSlot, circOffset]
-        split_ifs <;> decide
-      tail_lt := fun s t ht => by
-        dsimp only at ht
-        have ht0 : t = 0 := by omega
-        subst ht0
-        cases s <;> (
-          simp only [PagePairState.tailPhys, PagePairState.totalPages, PagePairState.totalItems,
-            PagePairState.virtLen, denseOfCirc, PagePairState.ringSlot]
-          decide)
-      owner_tail := fun s t ht => by
-        dsimp only at ht
-        have ht0 : t = 0 := by omega
-        subst ht0
-        cases s <;> (
-          simp only [PagePairState.ringSlot, Function.update]
-          decide)
-      tail_owner := fun p hlo hhi => by
-        dsimp only [PagePairState.totalItems, PagePairState.virtLen,
-          PagePairState.totalPages] at hlo hhi
-        have hp01 : p = 0 ∨ p = 1 := by omega
-        rcases hp01 with rfl | rfl
-        · exact ⟨by decide, by decide, by
-            simp only [PagePairState.tailPhys, PagePairState.totalPages, PagePairState.ringSlot,
-              denseOfCirc, circOffset, Function.update]
-            decide⟩
-        · exact ⟨by decide, by decide, by
-            simp only [PagePairState.tailPhys, PagePairState.totalPages, PagePairState.ringSlot,
-              denseOfCirc, circOffset, Function.update]
-            decide⟩ }
-
 private theorem twoTailMem_pairs :
     arenaPairAt testPgL twoTailMem 0 = (42, 7) ∧
     arenaPairAt testPgL twoTailMem 1 = (19, 13) := by
@@ -417,27 +376,17 @@ theorem swapTailSlots_distinct_payloads :
   have hps : (extractPagePair testPgL twoTailMem).pageSize = testPgL.pgB := by
     rw [hst]
     rfl
-  have hti : (extractPagePair testPgL twoTailMem).totalItems ≤ testPgL.nCap := by
-    rw [hst]
-    dsimp only [PagePairState.totalItems, PagePairState.virtLen]
-    decide
-  have h0lo : (extractPagePair testPgL twoTailMem).totalPages * testPgL.pgB ≤ 0 := by
+  have hto0 : (extractPagePair testPgL twoTailMem).tailOwnerRing (0 % (8 * testPgL.pgB)) <
+      4 * testPgL.pgB := by
     rw [hst]
     decide
-  have h0hi : 0 < (extractPagePair testPgL twoTailMem).totalItems := by
+  have hto1 : (extractPagePair testPgL twoTailMem).tailOwnerRing (1 % (8 * testPgL.pgB)) <
+      4 * testPgL.pgB := by
     rw [hst]
-    dsimp only [PagePairState.totalItems, PagePairState.virtLen]
-    decide
-  have h1lo : (extractPagePair testPgL twoTailMem).totalPages * testPgL.pgB ≤ 1 := by
-    rw [hst]
-    decide
-  have h1hi : 1 < (extractPagePair testPgL twoTailMem).totalItems := by
-    rw [hst]
-    dsimp only [PagePairState.totalItems, PagePairState.virtLen]
-    decide
+    simp [testPgL, Function.update]
   have hsw := pageSwapTailSlotsProg_framedTriple (L := testPgL) (s := ⟨twoTailMem, 600⟩)
-    wellFormed_twoTailMem valid_testPgL inFrontier_testPgL pagePairValid_twoTailMem hps hti
-    (p₁ := 0) (p₂ := 1) h0lo h0hi h1lo h1hi
+    wellFormed_twoTailMem valid_testPgL inFrontier_testPgL hps (p₁ := 0) (p₂ := 1)
+    (by decide) (by decide) hto0 hto1
   obtain ⟨_, _, _, hu1, har1⟩ := hsw.post
   have hs0 : arenaPairAt testPgL s₁.mem 0 = (19, 13) := (har1 0 (by decide)).trans (by
     rw [congrArg Prod.snd (PagePairState.swapTailSlots_of_ne _ (by decide : (0 : ℕ) ≠ 1)),

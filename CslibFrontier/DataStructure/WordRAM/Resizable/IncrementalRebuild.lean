@@ -97,9 +97,7 @@ metadata updates without bulk array shifts. `stepAppend` and `stepPopBack` prese
 * `PagePairState.WellBalanced.tailCount_le`,
   `PagePairState.WellBalanced.tailCount_pos_of_virtLen`: tail-occupancy consequences of
   `WellBalanced`.
-* `PagePairState.swapTailSlots_self`, `PagePairState.swapTailSlots_of_ne`,
-  `PagePairState.swapTailSlots_spec`, `PagePairState.maybeStartJob_of_ne_idle`,
-  `PagePairState.maybeStartJob_of_idle`, `PagePairState.maybeStartJob_toPhys`,
+* `PagePairState.swapTailSlots_spec`, `PagePairState.maybeStartJob_toPhys`,
   `PagePairState.maybeStartJob_wellBalanced`, `PagePairState.tick_driftInv`,
   `PagePairState.rawAppend_valid_spec`, `PagePairState.Valid.rawAppend_toPhysWith`,
   `PagePairState.rawPopBack_valid_spec`:
