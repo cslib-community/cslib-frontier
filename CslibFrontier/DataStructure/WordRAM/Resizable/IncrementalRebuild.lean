@@ -335,8 +335,7 @@ structure PagePairState where
   /-- Active incremental page promotion/demotion job. -/
   job : PageJob
 
-/-- Update a curried two-argument function `f` at `(i, j)` to `v`. -/
-@[expose] def set2 {ι₁ ι₂ α : Type*} [DecidableEq ι₁] [DecidableEq ι₂]
+private def set2 {ι₁ ι₂ α : Type*} [DecidableEq ι₁] [DecidableEq ι₂]
     (f : ι₁ → ι₂ → α) (i : ι₁) (j : ι₂) (v : α) : ι₁ → ι₂ → α :=
   Function.update f i (Function.update (f i) j v)
 
@@ -991,9 +990,7 @@ theorem WellBalanced.tailCount_pos_of_virtLen {st : PagePairState} (hw : st.Well
     rw [hq0, Nat.zero_mul, Nat.zero_add] at hv
     exact hv
 
-/-- Update `tailRes`, `tailOwnerSide`, and `tailOwnerRing` to swap physical tail slots `p₁`
-and `p₂`. -/
-@[expose] def swapTailSlotsState (st : PagePairState) (p₁ p₂ : ℕ) : PagePairState :=
+private def swapTailSlotsState (st : PagePairState) (p₁ p₂ : ℕ) : PagePairState :=
   let M := 8 * st.pageSize
   let r₁ := p₁ % M
   let r₂ := p₂ % M
@@ -1008,12 +1005,50 @@ and `p₂`. -/
 
 /-- Swap physical tail slots `p₁` and `p₂` in the tail directory (emitting `[]` if `p₁ = p₂`,
 otherwise `[⟨p₁, p₂⟩]`). -/
-@[expose] def swapTailSlots (st : PagePairState) (p₁ p₂ : ℕ) : PagePairState × List PhysSwap :=
+def swapTailSlots (st : PagePairState) (p₁ p₂ : ℕ) : PagePairState × List PhysSwap :=
   if p₁ = p₂ then (st, []) else (st.swapTailSlotsState p₁ p₂, [⟨p₁, p₂⟩])
 
-/-- Choose a promotion or demotion `PageJob` for side `s` when its tail count crosses a
-hysteresis threshold, or `none` otherwise. -/
-@[expose] def startSideJob (st : PagePairState) (s : Bool) : Option PageJob :=
+/-- Swapping a tail slot with itself is a no-op emitting `[]`. -/
+@[simp] theorem swapTailSlots_self (st : PagePairState) (p : ℕ) :
+    st.swapTailSlots p p = (st, []) := by
+  simp [swapTailSlots]
+
+/-- Exact pointwise specification of `PagePairState.swapTailSlots` for distinct slots `p₁ ≠ p₂`. -/
+theorem swapTailSlots_of_ne (st : PagePairState) {p₁ p₂ : ℕ} (hne : p₁ ≠ p₂) :
+    let M := 8 * st.pageSize
+    let r₁ := p₁ % M
+    let r₂ := p₂ % M
+    let s₁ := st.tailOwnerSide r₁
+    let k₁ := st.tailOwnerRing r₁
+    let s₂ := st.tailOwnerSide r₂
+    let k₂ := st.tailOwnerRing r₂
+    st.swapTailSlots p₁ p₂ =
+      ({ st with
+        tailRes := fun s k =>
+          if s = s₂ ∧ k = k₂ then r₁ else if s = s₁ ∧ k = k₁ then r₂ else st.tailRes s k
+        tailOwnerSide := Function.update (Function.update st.tailOwnerSide r₁ s₂) r₂ s₁
+        tailOwnerRing := Function.update (Function.update st.tailOwnerRing r₁ k₂) r₂ k₁ },
+       [⟨p₁, p₂⟩]) := by
+  unfold swapTailSlots swapTailSlotsState set2
+  dsimp only
+  rw [ite_eq_right hne]
+  refine Prod.ext ?_ rfl
+  rw [PagePairState.mk.injEq]
+  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, rfl, rfl, rfl⟩
+  ext s k
+  have hu := congrFun
+    (Function.uncurry_update_update
+      (Function.update st.tailRes (st.tailOwnerSide (p₁ % (8 * st.pageSize)))
+        (Function.update (st.tailRes (st.tailOwnerSide (p₁ % (8 * st.pageSize))))
+          (st.tailOwnerRing (p₁ % (8 * st.pageSize))) (p₂ % (8 * st.pageSize))))
+      (st.tailOwnerSide (p₂ % (8 * st.pageSize)))
+      (st.tailOwnerRing (p₂ % (8 * st.pageSize)))
+      (p₁ % (8 * st.pageSize))) (s, k)
+  refine hu.trans ?_
+  rw [Function.uncurry_update_update]
+  simp only [Function.update_apply, Prod.ext_iff, Function.uncurry_apply_pair]
+
+private def startSideJob (st : PagePairState) (s : Bool) : Option PageJob :=
   if 11 * st.pageSize ≤ 4 * st.tailCount s then
     some (.promote s 0)
   else if 0 < st.fullPages s ∧ 4 * st.tailCount s ≤ 5 * st.pageSize then
@@ -1026,7 +1061,7 @@ hysteresis threshold, or `none` otherwise. -/
 
 /-- Launch a background promotion or demotion job if `st.job = .idle` and either side has crossed
 its hysteresis threshold (`4 * r ≥ 11 * B` or `0 < q ∧ 4 * r ≤ 5 * B`). -/
-@[expose] def maybeStartJob (st : PagePairState) : PagePairState :=
+def maybeStartJob (st : PagePairState) : PagePairState :=
   match st.job with
   | .idle =>
     match st.startSideJob false with
@@ -1036,6 +1071,37 @@ its hysteresis threshold (`4 * r ≥ 11 * B` or `0 < q ∧ 4 * r ≤ 5 * B`). -/
       | some j => { st with job := j }
       | none => st
   | _ => st
+
+/-- When `st.job ≠ .idle`, `PagePairState.maybeStartJob` leaves `st` unchanged. -/
+theorem maybeStartJob_of_ne_idle {st : PagePairState} (h : st.job ≠ .idle) :
+    st.maybeStartJob = st := by
+  unfold maybeStartJob
+  cases hjob : st.job
+  · exact absurd hjob h
+  · rfl
+  · rfl
+  · rfl
+
+/-- When `st.job = .idle`, `PagePairState.maybeStartJob` inspects side `false`, then side `true`,
+selecting `.promote` (`11 * B ≤ 4 * r`), `.demoteBuild` (`0 < q ∧ 4 * r ≤ 5 * B` and top page is
+`totalPages - 1`), or `.demoteSwap` otherwise. -/
+theorem maybeStartJob_of_idle {st : PagePairState} (h : st.job = .idle) :
+    st.maybeStartJob =
+      let sideJob (s : Bool) : Option PageJob :=
+        if 11 * st.pageSize ≤ 4 * st.tailCount s then some (.promote s 0)
+        else if 0 < st.fullPages s ∧ 4 * st.tailCount s ≤ 5 * st.pageSize then
+          if st.pageOf s (st.fullPages s - 1) = st.totalPages - 1 then some (.demoteBuild s 0)
+          else some (.demoteSwap s 0)
+        else none
+      match sideJob false with
+      | some j => { st with job := j }
+      | none =>
+        match sideJob true with
+        | some j => { st with job := j }
+        | none => st := by
+  unfold maybeStartJob startSideJob
+  rw [h]
+  rfl
 
 private def commitPromoteState (st : PagePairState) (s : Bool) : PagePairState :=
   let B := st.pageSize
