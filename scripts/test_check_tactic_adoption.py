@@ -67,7 +67,17 @@ class RuleTests(unittest.TestCase):
             with self.subTest(path=exempt_path):
                 self.assertEqual(rules(exempt_path, HEADER + body), [])
 
-        # Qualified unary_*/binary_*/bool_* combinators trigger too.
+        # Qualified unary_*/binary_*/bool_* combinators trigger too, without backtracking
+        # past trailing `'` or matching longer identifiers like `unary_add'foo`.
+        self.assertEqual(
+            cta._POLYTIME_CALL_RE.search("ComputableInPolyTime.unary_add' f g").group(0),
+            "ComputableInPolyTime.unary_add'",
+        )
+        self.assertEqual(
+            cta._POLYTIME_CALL_RE.search("ComputableInPolyTime.fst' x").group(0),
+            "ComputableInPolyTime.fst'",
+        )
+        self.assertIsNone(cta._POLYTIME_CALL_RE.search("ComputableInPolyTime.unary_add'foo f g"))
         qual_arith = (
             "theorem p : True := by\n"
             "  have h1 := ComputableInPolyTime.unary_add' f g\n"
@@ -75,9 +85,17 @@ class RuleTests(unittest.TestCase):
             "  have h3 := ComputableInPolyTime.bool_and' f g\n"
             "  trivial\n"
         )
-        self.assertEqual(
-            rules("CslibFrontier/Crypto/Foo.lean", HEADER + qual_arith), ["polytime-bypass"]
+        hits_qual = cta.scan_file("CslibFrontier/Crypto/Foo.lean", HEADER + qual_arith)
+        self.assertEqual([h.rule for h in hits_qual], ["polytime-bypass"])
+        self.assertIn("bool_*", hits_qual[0].message)
+        qual_ident_suffix = (
+            "theorem p : True := by\n"
+            "  have h1 := ComputableInPolyTime.unary_add'foo f g\n"
+            "  have h2 := ComputableInPolyTime.fst'bar x\n"
+            "  have h3 := ComputableInPolyTime.snd'baz y\n"
+            "  trivial\n"
         )
+        self.assertEqual(rules("CslibFrontier/Crypto/Foo.lean", HEADER + qual_ident_suffix), [])
 
         # Unqualified combinators inside `open ComputableInPolyTime in` inside a proof block
         # (e.g. `OneWay/Amplification.lean:633-650`).
@@ -117,10 +135,32 @@ class RuleTests(unittest.TestCase):
             "  have h2 := (.snd encBits encBits)\n"
             "  exact h1\n"
         )
+        # Persistent multiline top-level `open ... \n ... ComputableInPolyTime`
+        # (e.g. `EXP/Assignment.lean:75-76`, `BQP/TensorContraction.lean:126-127`).
+        multiline_persistent_open = (
+            "open Cslib Turing.MultiTapeTM\n"
+            "  Turing.MultiTapeTM.ComputableInPolyTime\n"
+            "theorem p : ComputableInPolyTime f encBits encBits := by\n"
+            "  have h1 := unary_add' id' (const 1)\n"
+            "  have h2 := h1.comp (fst encUnary encBits)\n"
+            "  exact h2\n"
+        )
+        # Indented multiline `open ComputableInPolyTime\n  in` triggers inside the proof
+        # without leaking as a persistent open into later declarations.
+        multiline_local_open = (
+            "theorem p : ComputableInPolyTime f encBits encBits := by\n"
+            "  open ComputableInPolyTime\n"
+            "    in\n"
+            "  have h1 := unary_add' id' (const 1)\n"
+            "  have h2 := unary_mul' h1 (const 2)\n"
+            "  exact h2.comp h1\n"
+        )
         for label, src in (
             ("cmd_open_in", cmd_open_in),
             ("bullet_open_in", bullet_open_in),
             ("persistent_open", persistent_open),
+            ("multiline_persistent_open", multiline_persistent_open),
+            ("multiline_local_open", multiline_local_open),
         ):
             with self.subTest(label=label):
                 self.assertEqual(
@@ -191,7 +231,7 @@ class RuleTests(unittest.TestCase):
             "  have h3 := f.comp g\n"
             "  fun_prop\n"
         )
-        # 7. Indented `open ComputableInPolyTime in` does not leak past dedent.
+        # 7. Indented `open ComputableInPolyTime in` (single-line or multiline) does not leak.
         local_dedent = (
             "theorem p : ComputableInPolyTime f encBits encBits := by\n"
             "  have h0 : True := by\n"
@@ -203,6 +243,55 @@ class RuleTests(unittest.TestCase):
             "  have h4 := h.comp f\n"
             "  fun_prop\n"
         )
+        multiline_local_no_leak = (
+            "theorem p : True := by\n"
+            "  open ComputableInPolyTime\n"
+            "    in\n"
+            "  have h1 := unary_add' f g\n"
+            "  trivial\n"
+            "theorem after_local : ComputableInPolyTime f encBits encBits := by\n"
+            "  have h1 := f.comp g\n"
+            "  have h2 := g.comp h\n"
+            "  have h3 := h.comp f\n"
+            "  fun_prop\n"
+        )
+        # 8. Explicit-identifier `open Ns (ComputableInPolyTime)` (single-line or multiline, e.g.
+        # `PPT/Composition.lean:44`, `AWPP/Lowness.lean:59-60`) does NOT open the namespace.
+        open_explicit_ident = (
+            "open Turing.MultiTapeTM (ComputableInPolyTime)\n"
+            "theorem p : ComputableInPolyTime f encBits encBits := by\n"
+            "  have h1 := f.comp g\n"
+            "  have h2 := g.comp h\n"
+            "  have h3 := h.comp f\n"
+            "  fun_prop\n"
+        )
+        open_explicit_ident_multiline = (
+            "open _root_.Turing.MultiTapeTM\n"
+            "  (ComputableInPolyTime encBits encUnary)\n"
+            "theorem p : ComputableInPolyTime f encBits encBits := by\n"
+            "  have h1 := f.comp g\n"
+            "  have h2 := g.comp h\n"
+            "  have h3 := h.comp f\n"
+            "  fun_prop\n"
+        )
+        # 9. Non-polytime dot calls inside `open ComputableInPolyTime`:
+        # `encUnary.injective.comp`, `·.comp q`, `Computable.encode.comp`, `s.prod fun ...`,
+        # `⟨a, b⟩.fst`, and `x |>.fst`.
+        spurious_dot_calls = (
+            "open ComputableInPolyTime\n"
+            "noncomputable def encA : α ↪ List Bool :=\n"
+            "  ⟨fun x => encUnary (idx x), encUnary.injective.comp idx_injective⟩\n"
+            "theorem p (s : Finset ℕ) (ps : List (Polynomial ℕ)) (q : Polynomial ℕ) :\n"
+            "    ComputableInPolyTime f encBits encBits := by\n"
+            "  have h1 := ps.map (·.comp q)\n"
+            "  have h2 := Computable.encode.comp g\n"
+            "  have h3 := s.prod fun i => i + 1\n"
+            "  have h4 := s.prod (fun i => i + 1)\n"
+            "  have h5 := ⟨1, 2⟩.fst\n"
+            "  have h6 := (1, 2) |>.fst\n"
+            "  have h7 := (1, 2) |>.snd\n"
+            "  fun_prop\n"
+        )
         for label, src in (
             ("open_fun_prop", open_fun_prop),
             ("attr_only", attr_only),
@@ -212,9 +301,26 @@ class RuleTests(unittest.TestCase):
             ("open_scoped", open_scoped),
             ("open_hiding", open_hiding),
             ("local_dedent", local_dedent),
+            ("multiline_local_no_leak", multiline_local_no_leak),
+            ("open_explicit_ident", open_explicit_ident),
+            ("open_explicit_ident_multiline", open_explicit_ident_multiline),
+            ("spurious_dot_calls", spurious_dot_calls),
         ):
             with self.subTest(label=label):
                 self.assertEqual(rules("CslibFrontier/Crypto/Foo.lean", HEADER + src), [])
+
+        # `changed_ranges`: touching only qualified calls in a file with an earlier unchanged
+        # `open ComputableInPolyTime in` reports the qualified-only wording.
+        mixed_file = HEADER + open_in_proof + "\n" + qual_arith
+        qual_start = next(
+            i for i, ln in enumerate(mixed_file.splitlines(), 1)
+            if "ComputableInPolyTime.unary_add'" in ln
+        )
+        hits_qual_only = cta.scan_file(
+            "CslibFrontier/Crypto/Foo.lean", mixed_file, [(qual_start, qual_start + 2)]
+        )
+        self.assertEqual([h.rule for h in hits_qual_only], ["polytime-bypass"])
+        self.assertIn("bool_*", hits_qual_only[0].message)
 
         # `changed_ranges`: only newly added/modified lines count toward the >= 3 threshold.
         full_open = HEADER + open_in_proof
@@ -490,10 +596,15 @@ class RuleTests(unittest.TestCase):
             "  push_cast\n"
             "  constructor <;> linarith\n"
         )
-        # 4. Second inline `(by push_cast; linarith)` on a line whose earlier `push_cast` closed with `exact`.
+        # 4. Second inline `(by push_cast; linarith)` on a line whose earlier `push_cast`
+        # closed with `exact` (even when the earlier call was `push_cast [bar]`).
         second_push_on_line = (
             "theorem t (x : ℝ) : x ≤ x := by\n"
             "  exact foo (by push_cast; exact hx) (by push_cast; linarith)\n"
+        )
+        second_push_after_args = (
+            "theorem t (x : ℝ) : x ≤ x := by\n"
+            "  exact foo (by push_cast [bar]; exact hx) (by push_cast; linarith)\n"
         )
         # 5. Multi-line `linarith [\n h1,\n h2]` passing `h1` as a bare element.
         multiline_bare_lin_arg = (
@@ -542,6 +653,7 @@ class RuleTests(unittest.TestCase):
             ("split_push_lin", split_push_lin),
             ("push_constructor_lin", push_constructor_lin),
             ("second_push_on_line", second_push_on_line),
+            ("second_push_after_args", second_push_after_args),
             ("multiline_bare_lin_arg", multiline_bare_lin_arg),
             ("sibling_reuses_short_name", sibling_reuses_short_name),
             ("field_have_with_inner_nat", field_have_with_inner_nat),
@@ -640,12 +752,20 @@ class RuleTests(unittest.TestCase):
             "      fun a _ b _ h => by\n"
             "        dsimp at h; omega)]\n"
         )
-        # Outer `omega` after `Finset.card_image_of_injective` side-goal still triggers.
+        # Outer `omega` after `Finset.card_image_of_injective` side-goal still triggers,
+        # including when `Finset.card_image_of_injective` ends a line before `exact foo (by omega)`.
         card_image_inj_with_outer_omega = (
             "theorem t : True := by\n"
             "  rw [Finset.card_union_of_disjoint hd1, Finset.card_union_of_disjoint hd2,\n"
             "    Finset.card_image_of_injective _ (fun _ _ h => by omega)]\n"
             "  omega\n"
+        )
+        card_image_inj_next_line_tactic = (
+            "theorem t : True := by\n"
+            "  have h1 := Finset.card_union_of_disjoint hd1\n"
+            "  have h2 := Finset.card_le_card hsub\n"
+            "  have h3 := Finset.card_image_of_injective s hf\n"
+            "  exact foo (by omega)\n"
         )
         self.assertEqual(rules("CslibFrontier/Area/A.lean", HEADER + one_lemma), [])
         self.assertEqual(rules("CslibFrontier/Area/A.lean", HEADER + no_omega), [])
@@ -655,6 +775,10 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(rules("CslibFrontier/Area/A.lean", HEADER + card_image_injOn_multiline), [])
         self.assertEqual(
             rules("CslibFrontier/Area/A.lean", HEADER + card_image_inj_with_outer_omega),
+            ["finset-card-bypass"],
+        )
+        self.assertEqual(
+            rules("CslibFrontier/Area/A.lean", HEADER + card_image_inj_next_line_tactic),
             ["finset-card-bypass"],
         )
         self.assertEqual(rules("CslibFrontier/Tactic/FinsetCard.lean", HEADER + code), [])

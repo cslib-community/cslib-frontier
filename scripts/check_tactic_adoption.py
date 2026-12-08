@@ -100,11 +100,17 @@ _POLYTIME_ARITH_COMBINATORS = (
     r"bool_(?:and|or|not|xor)'?"
 )
 _POLYTIME_CALL_RE = re.compile(
-    rf"\bComputableInPolyTime\.(?:comp|prod|fst'?|snd'?|{_POLYTIME_ARITH_COMBINATORS})\b"
+    rf"\bComputableInPolyTime\.(?:comp|prod|fst'?|snd'?|{_POLYTIME_ARITH_COMBINATORS})"
+    r"(?![A-Za-z0-9_'])"
 )
-_POLYTIME_OPEN_LINE_RE = re.compile(
-    r"^[ \t]*(?:·\s*)?open(?!\s+scoped\b)[^\n]*?(?<![A-Za-z0-9_'])ComputableInPolyTime\b[^\n]*",
-    re.M,
+_OPEN_CMD_RE = re.compile(r"^[ \t]*open(?![A-Za-z0-9_'])")
+_OPEN_CLAUSE_START_RE = re.compile(r"^[ \t]*(?:·\s*)?open(?![A-Za-z0-9_'])", re.M)
+_OPEN_SCOPED_RE = re.compile(r"^(?:·\s*)?open\s+scoped(?![A-Za-z0-9_'])")
+_OPEN_POLYTIME_NAME_RE = re.compile(r"(?<![A-Za-z0-9_'])ComputableInPolyTime(?![A-Za-z0-9_'.])")
+_OPEN_HIDING_RE = re.compile(r"(?<![A-Za-z0-9_'])(?:hiding|renaming)(?![A-Za-z0-9_'])")
+_OPEN_HEADER_STOP_RE = re.compile(
+    r":=|;|(?<![A-Za-z0-9_'])(?:open|theorem|lemma|def|abbrev|instance|structure|class|"
+    r"inductive|example|where|by|have|let|set|exact|refine|apply)(?![A-Za-z0-9_'])"
 )
 _POLYTIME_OPEN_IN_RE = re.compile(r"(?<![A-Za-z0-9_'])in(?![A-Za-z0-9_'])")
 _ATTR_CMD_RE = re.compile(r"^\s*(?:(?:local|scoped)\s+)?attribute(?![A-Za-z0-9_'])")
@@ -113,14 +119,17 @@ _POLYTIME_UNQUAL_UNAMBIG_RE = re.compile(
     r"|\.(?:fst'|snd')(?![A-Za-z0-9_'])"
 )
 _POLYTIME_DOT_CP_RE = re.compile(
-    r"([A-Za-z_α-ωΑ-Ω][\w'α-ωΑ-Ω]*)?\.(comp|prod)(?=\s+(?:[A-Za-z_(\[⟨.@]|<\|))"
+    r"(?:([A-Za-z_α-ωΑ-Ω][\w'α-ωΑ-Ω]*)|(?<![A-Za-z0-9_'·]))\.(comp|prod)"
+    r"(?=\s+(?:[A-Za-z_(\[⟨.@]|<\|))"
 )
-_POLYTIME_ANON_FS_RE = re.compile(r"(?<![A-Za-z0-9_'\)\]}])\.(?:fst|snd)(?![A-Za-z0-9_'])")
+_PROD_FUN_RE = re.compile(r"\s+\(?\s*fun(?![A-Za-z0-9_'])")
+_POLYTIME_ANON_FS_RE = re.compile(r"(?<![A-Za-z0-9_'\)\]}⟩>])\.(?:fst|snd)(?![A-Za-z0-9_'])")
 _POLYTIME_BARE_FS_RE = re.compile(r"(?<![A-Za-z0-9_.'])(?:fst|snd)\s+(?:\(|enc[A-Z]|_)")
 _NON_POLYTIME_RECEIVERS = frozenset({
     "Prod", "Function", "Equiv", "Polynomial", "LinearMap", "RingHom",
     "Circuit", "List", "Finset", "Multiset", "Set", "MonoidHom", "AlgHom",
     "MultiTapePTM", "MultiTapeTM",
+    "injective", "surjective", "bijective", "encode",
 })
 _POLYTIME_CMD_CTX_RE = re.compile(
     r"\b(?:ComputableInPolyTime|IsPPT(?:On)?|PolyTime|PolyTimeReducible|encoding_length|"
@@ -396,19 +405,36 @@ def _proof_indent_of(line: str) -> int:
     return indent
 
 
-def _open_polytime_checkpoints(syntax: str) -> list[tuple[int, bool]]:
-    """Return `(offset, in_open_polytime)` checkpoints for persistent `open ... ComputableInPolyTime`."""
+def _open_opens_polytime(header: str) -> bool:
+    """Whether an `open` clause header (before any `in`) opens the `ComputableInPolyTime` namespace."""
+    stripped = header.lstrip()
+    if _OPEN_SCOPED_RE.match(stripped):
+        return False
+    for m in _OPEN_POLYTIME_NAME_RE.finditer(stripped):
+        before = stripped[:m.start()]
+        if before.count("(") > before.count(")"):
+            continue
+        if _OPEN_HIDING_RE.search(before):
+            continue
+        return True
+    return False
+
+
+def _open_polytime_checkpoints(
+    syntax: str, cmd_spans: list[tuple[int, int]]
+) -> list[tuple[int, bool]]:
+    """Return `(offset, in_open_polytime)` checkpoints for persistent top-level `open` commands."""
     events: list[tuple[int, str, str | None, str | None]] = []
     for m in _SCOPE_PUBLIC_RE.finditer(syntax):
         events.append((m.start(), "scope", m[2], m[3]))
-    for m in _POLYTIME_OPEN_LINE_RE.finditer(syntax):
-        line = m.group(0)
-        before_pt = line.split("ComputableInPolyTime", 1)[0]
-        if re.search(r"\bhiding\b", before_pt):
+    for cmd_start, cmd_end in cmd_spans:
+        cmd = syntax[cmd_start:cmd_end]
+        if not _OPEN_CMD_RE.match(cmd):
             continue
-        if _POLYTIME_OPEN_IN_RE.search(line):
+        if _POLYTIME_OPEN_IN_RE.search(cmd):
             continue
-        events.append((m.start(), "open", None, None))
+        if _open_opens_polytime(cmd):
+            events.append((cmd_start, "open", None, None))
     events.sort(key=lambda e: e[0])
     file_open = False
     scopes: list[bool] = []
@@ -437,22 +463,27 @@ def _local_open_polytime_spans(cmd: str) -> list[tuple[int, int]]:
     line_offs = [0]
     for ln in lines[:-1]:
         line_offs.append(line_offs[-1] + len(ln) + 1)
-    for m in _POLYTIME_OPEN_LINE_RE.finditer(cmd):
-        line = m.group(0)
-        before_pt = line.split("ComputableInPolyTime", 1)[0]
-        if re.search(r"\bhiding\b", before_pt):
-            continue
-        in_m = _POLYTIME_OPEN_IN_RE.search(line)
+    for om in _OPEN_CLAUSE_START_RE.finditer(cmd):
+        tail = cmd[om.start():]
+        in_m = _POLYTIME_OPEN_IN_RE.search(tail)
         if not in_m:
             continue
-        scope_start = m.start() + in_m.end()
-        if m.start() < decl_off or _indent_of(line) == 0:
+        header = tail[:in_m.start()]
+        after_kw = header[om.end() - om.start():]
+        if _OPEN_HEADER_STOP_RE.search(after_kw):
+            continue
+        if not _open_opens_polytime(header):
+            continue
+        scope_start = om.start() + in_m.end()
+        open_li = _line_of(line_offs, om.start()) - 1
+        in_li = _line_of(line_offs, om.start() + in_m.start()) - 1
+        open_line = lines[open_li]
+        if om.start() < decl_off or _indent_of(open_line) == 0:
             spans.append((scope_start, len(cmd)))
         else:
-            open_indent = _proof_indent_of(line)
-            li = _line_of(line_offs, m.start()) - 1
+            open_indent = _proof_indent_of(open_line)
             scope_end = len(cmd)
-            for j in range(li + 1, len(lines)):
+            for j in range(in_li + 1, len(lines)):
                 if lines[j].strip() and _indent_of(lines[j]) < open_indent:
                     scope_end = line_offs[j]
                     break
@@ -469,9 +500,8 @@ def _polytime_call_lines(
     """Return `(lines, used_unqualified)` for manual `ComputableInPolyTime` combinator calls."""
     if "ComputableInPolyTime" not in syntax:
         return ([], False)
-    open_cps = _open_polytime_checkpoints(syntax)
-    used_unqualified = False
-    offsets: set[int] = set()
+    open_cps = _open_polytime_checkpoints(syntax, cmd_spans)
+    offset_is_unqual: dict[int, bool] = {}
     for cmd_start, cmd_end in cmd_spans:
         cmd = syntax[cmd_start:cmd_end]
         if _ATTR_CMD_RE.match(cmd):
@@ -479,7 +509,7 @@ def _polytime_call_lines(
         qual_spans: list[tuple[int, int]] = []
         for m in _POLYTIME_CALL_RE.finditer(cmd):
             qual_spans.append((m.start(), m.end()))
-            offsets.add(cmd_start + m.start())
+            offset_is_unqual[cmd_start + m.start()] = False
         if _in_section(cmd_start, open_cps):
             active = [(0, len(cmd))]
         elif "ComputableInPolyTime" in cmd:
@@ -496,32 +526,31 @@ def _polytime_call_lines(
                 if any(qs <= off < qe for qs, qe in qual_spans):
                     continue
                 has_unambig = True
-                used_unqualified = True
-                offsets.add(cmd_start + off)
+                offset_is_unqual.setdefault(cmd_start + off, True)
         if has_unambig or _POLYTIME_CMD_CTX_RE.search(cmd):
             for sa, sb in active:
                 sub = cmd[sa:sb]
                 for m in _POLYTIME_DOT_CP_RE.finditer(sub):
                     if m.group(1) in _NON_POLYTIME_RECEIVERS:
                         continue
+                    if m.group(2) == "prod" and _PROD_FUN_RE.match(sub[m.end():]):
+                        continue
                     dot_off = sa + m.start(2) - 1
                     if any(qs <= dot_off < qe for qs, qe in qual_spans):
                         continue
-                    used_unqualified = True
-                    offsets.add(cmd_start + dot_off)
+                    offset_is_unqual.setdefault(cmd_start + dot_off, True)
                 for pat in (_POLYTIME_ANON_FS_RE, _POLYTIME_BARE_FS_RE):
                     for m in pat.finditer(sub):
                         off = sa + m.start()
                         if any(qs <= off < qe for qs, qe in qual_spans):
                             continue
-                        used_unqualified = True
-                        offsets.add(cmd_start + off)
-    lines = [
-        _line_of(starts, off)
-        for off in sorted(offsets)
+                        offset_is_unqual.setdefault(cmd_start + off, True)
+    filtered = [
+        (_line_of(starts, off), is_unqual)
+        for off, is_unqual in sorted(offset_is_unqual.items())
         if _line_in_ranges(_line_of(starts, off), changed_ranges)
     ]
-    return (lines, used_unqualified)
+    return ([ln for ln, _ in filtered], any(is_unqual for _, is_unqual in filtered))
 
 
 def _linarith_bracket_span(
@@ -632,14 +661,17 @@ def _excluded_omega_spans(body_syntax: str) -> list[tuple[int, int]]:
     spans = [(m.start(), m.end()) for m in _CAST_SUB_OMEGA_RE.finditer(body_syntax)]
     n = len(body_syntax)
     for m in _CARD_IMAGE_INJ_RE.finditer(body_syntax):
+        line_start = body_syntax.rfind("\n", 0, m.start()) + 1
+        call_indent = _proof_indent_of(body_syntax[line_start:m.start()])
         i = m.end()
-        while i < n:
+        arg_count = 0
+        while i < n and arg_count < 6:
             while i < n and body_syntax[i] in " \t\r\n":
                 if body_syntax[i] == "\n":
                     j = i + 1
                     while j < n and body_syntax[j] in " \t":
                         j += 1
-                    if j >= n or body_syntax[j] in ",];)|·":
+                    if j >= n or body_syntax[j] in "\r\n,];)|·" or (j - (i + 1)) <= call_indent:
                         i = n
                         break
                     i = j
@@ -659,6 +691,7 @@ def _excluded_omega_spans(body_syntax: str) -> list[tuple[int, int]]:
                         if depth == 0:
                             i += 1
                             spans.append((start, i))
+                            arg_count += 1
                             break
                     i += 1
                 else:
@@ -666,6 +699,7 @@ def _excluded_omega_spans(body_syntax: str) -> list[tuple[int, int]]:
             elif ch == "_" or ch.isalnum() or ch in ".'@":
                 while i < n and (body_syntax[i].isalnum() or body_syntax[i] in "_.'@"):
                     i += 1
+                arg_count += 1
             else:
                 break
     return spans
@@ -1240,7 +1274,7 @@ def scan_file(
             detail = (
                 "`ComputableInPolyTime` combinator"
                 if used_unqualified
-                else "`ComputableInPolyTime.{comp,prod,fst,snd,unary_*,binary_*}`"
+                else "`ComputableInPolyTime.{comp,prod,fst,snd,unary_*,binary_*,bool_*}`"
             )
             findings.append(Finding(
                 rule="polytime-bypass",
@@ -1377,7 +1411,7 @@ def scan_file(
                     ";" in before_lin
                     and same_push_m
                     and _PUSH_CAST_TO_LIN_RE.match(before_lin[same_push_m.end():])
-                    and not _PUSH_CAST_ARGS_RE.search(before_lin)
+                    and not _PUSH_CAST_ARGS_RE.search(before_lin[same_push_m.start():])
                     and not _FIELD_SIMP_RE.search(before_lin)
                     and not _NONFIELD_CAST_RE.search(before_lin)
                     and _line_in_ranges(ln_no, changed_ranges)
