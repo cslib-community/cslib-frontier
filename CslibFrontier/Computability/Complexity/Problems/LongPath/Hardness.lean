@@ -12,12 +12,9 @@ public import CslibFrontier.Computability.Complexity.Problems.LongPath
 public import CslibFrontier.Computability.Complexity.Reduction
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Undirected
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TakeDropUnary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Foundations.Data.List.IsChain
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # k-Path is `NP`-complete
@@ -169,57 +166,25 @@ def pendantCopy (x : PathInstance) (i : ℕ) : Graph :=
 
 /-! ### Polynomial time -/
 
+@[local fun_prop]
 private theorem computableInPolyTime_copyLabel {γ : Type} {enc : γ ↪ List Bool}
     {G : γ → Graph} {i v : γ → ℕ} (hG : ComputableInPolyTime G enc encGraph)
     (hi : ComputableInPolyTime i enc encUnary) (hv : ComputableInPolyTime v enc encNat) :
     ComputableInPolyTime (fun c => copyLabel (G c) (i c) (v c)) enc encNat := by
-  have hpair : ComputableInPolyTime (fun p : ℕ × ℕ => Nat.pair p.1 p.2)
-      (encProd encUnary encUnary) encUnary := by fun_prop
-  have hV : ComputableInPolyTime (fun c => (G c).vertices) enc (encList encNat) := by
-    fun_prop
-  have hidx : ComputableInPolyTime (fun c => (G c).vertices.idxOf (v c)) enc encUnary :=
-    idxOfWithInput hV hv
-  exact unary_to_binary.comp (hpair.comp (hi.prod (by fun_prop)))
+  have h : ComputableInPolyTime (fun c => copyLabel (G c) (i c) (v c)) enc encUnary := by
+    polytime [copyLabel]
+  exact unary_to_binary.comp h
 
 /-- Building a pendant copy is polynomial-time, with the copy index in unary. -/
 theorem computableInPolyTime_pendantCopy :
     ComputableInPolyTime (fun p : PathInstance × ℕ => pendantCopy p.1 p.2)
       (encProd encPathInstance encUnary) encGraph := by
-  have hpair : ComputableInPolyTime (fun p : ℕ × ℕ => Nat.pair p.1 p.2)
-      (encProd encUnary encUnary) encUnary := by fun_prop
-  have hG : ComputableInPolyTime (fun p : PathInstance × ℕ => p.1.graph)
-      (encProd encPathInstance encUnary) encGraph := by fun_prop
-  have hi : ComputableInPolyTime (fun p : PathInstance × ℕ => p.2)
-      (encProd encPathInstance encUnary) encUnary := by fun_prop
   have h0 : ComputableInPolyTime (fun p : PathInstance × ℕ => Nat.pair p.2 0)
-      (encProd encPathInstance encUnary) encNat :=
-    unary_to_binary.comp (hpair.comp (hi.prod (const 0)))
+      (encProd encPathInstance encUnary) encNat := unary_to_binary.comp (by polytime)
   have h1 : ComputableInPolyTime (fun p : PathInstance × ℕ => Nat.pair p.2 1)
-      (encProd encPathInstance encUnary) encNat :=
-    unary_to_binary.comp (hpair.comp (hi.prod (const 1)))
-  have hs : ComputableInPolyTime
-      (fun p : PathInstance × ℕ => copyLabel p.1.graph p.2 p.1.source)
-      (encProd encPathInstance encUnary) encNat :=
-    computableInPolyTime_copyLabel hG hi (by fun_prop)
-  have ht : ComputableInPolyTime
-      (fun p : PathInstance × ℕ => copyLabel p.1.graph p.2 p.1.target)
-      (encProd encPathInstance encUnary) encNat :=
-    computableInPolyTime_copyLabel hG hi (by fun_prop)
-  have hV : ComputableInPolyTime
-      (fun p : PathInstance × ℕ => p.1.graph.vertices.map (copyLabel p.1.graph p.2))
-      (encProd encPathInstance encUnary) (encList encNat) := by
-    refine mapWithInput (by fun_prop) ?_
-    exact computableInPolyTime_copyLabel (hG.comp (fst _ _)) (hi.comp (fst _ _)) (snd _ _)
-  have hE : ComputableInPolyTime
-      (fun p : PathInstance × ℕ =>
-        p.1.graph.edges.map fun e => (copyLabel p.1.graph p.2 e.1, copyLabel p.1.graph p.2 e.2))
-      (encProd encPathInstance encUnary) (encList (encProd encNat encNat)) := by
-    refine mapWithInput (by fun_prop) ?_
-    exact (computableInPolyTime_copyLabel (hG.comp (fst _ _)) (hi.comp (fst _ _))
-      (snd _ _).fst').prod
-      (computableInPolyTime_copyLabel (hG.comp (fst _ _)) (hi.comp (fst _ _)) (snd _ _).snd')
+      (encProd encPathInstance encUnary) encNat := unary_to_binary.comp (by polytime)
   unfold pendantCopy
-  exact encGraph_mk_polyTime (cons' h0 (cons' h1 hV)) (cons' (h0.prod hs) (cons' (h1.prod ht) hE))
+  exact encGraph_mk_polyTime (by polytime) (by polytime)
 
 /-! ### Labels -/
 
@@ -506,13 +471,12 @@ the graph has. -/
 theorem LongPath_npHard : NPHard encLongPath LongPath := by
   have hk : ComputableInPolyTime (fun x : PathInstance => x.graph.distinctVertices.length + 2)
       encPathInstance encNat := by
-    have hn : ComputableInPolyTime (fun x : PathInstance => x.graph.distinctVertices.length)
-        encPathInstance encUnary :=
-      (length_list encNat).comp (Graph.computableInPolyTime_distinctVertices.comp (by fun_prop))
-    exact unary_to_binary.comp (by fun_prop)
+    have := Graph.computableInPolyTime_distinctVertices
+    exact unary_to_binary.comp (by polytime)
   have hf : ComputableInPolyTime (fun x : PathInstance => HamPath.pendantCopy x 0)
-      encPathInstance encGraph :=
-    (HamPath.computableInPolyTime_pendantCopy.comp (id'.prod (const 0))).of_enc_eq fun _ => rfl
+      encPathInstance encGraph := by
+    have := HamPath.computableInPolyTime_pendantCopy
+    polytime
   exact HamPath_npHard.trans ⟨_, encLongPath_mk_polyTime hf hk,
     fun ⟨_, _, _⟩ => HamPath.pendantCopy_mem_LongPath_iff.symm⟩
 

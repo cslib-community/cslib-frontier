@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeBi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString.Cut
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -127,9 +128,7 @@ public theorem exists_link_time_bound :
     rw [List.length_map] at hlength
     have hmult := Nat.mul_le_mul hN
       (show 2*K j+1 ≤ 2*((encModLeveledChoiceJob j).length + K j)+1 by omega)
-    simpa only [length_encProd, post] using (show 2*(encModLeveledChoiceJob j).length+1+
-      (encList (encProd encBits encBits) (j.linkSeeds.map (evalK j.primitive.n))).length+1 ≤
-      post ((encModLeveledChoiceJob j).length + K j) by dsimp only [post]; omega)
+    enc_len [post]
   have reduceTime (j : ModLeveledChoiceJob) :
       let size := (encModLeveledChoiceJob j).length
       let s := size + K j
@@ -391,9 +390,7 @@ theorem exists_choose_dispatch_bound :
       ((encModLeveledPrimitiveParameters x.parameters.primitive).length + 1)^d ≤
         ((encModLeveledSelectorInput (selectorInput x)).length + 1)^d := by
     apply Nat.pow_le_pow_left
-    simp only [encModLeveledSelectorInput_apply, encModLeveledSelectorInputFields, selectorInput,
-      length_encProd]
-    omega
+    enc_len [encModLeveledSelectorInput_apply, encModLeveledSelectorInputFields, selectorInput]
   refine (hraw.mono 64 ?_ ?_).of_enc_eq (fun x =>
     congrArg (Encryption.encChoiceOut encBool) (choose_eq_dispatch evalK evalE evalCh x))
   all_goals

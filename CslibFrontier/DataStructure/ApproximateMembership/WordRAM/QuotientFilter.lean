@@ -17,6 +17,7 @@ import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.Fits
+import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.WramOmega
 
@@ -132,10 +133,7 @@ theorem seedRep_congr {base w w₀ b b' k : ℕ} (θ : ReducedPolySeed w₀ b b'
   dsimp only [ReducedKWise.SeedRep]
   refine and_congr (by rw [h base (by wram_omega)]) (forall₂_congr fun j m => ?_)
   have hlt : m.val + reducedLimbCount (reducedTrinomialStep w₀ b b') * j.val <
-      k * reducedLimbCount (reducedTrinomialStep w₀ b b') := by
-    have := Nat.mul_le_mul_right (reducedLimbCount (reducedTrinomialStep w₀ b b')) j.isLt
-    have := m.isLt
-    linarith
+      k * reducedLimbCount (reducedTrinomialStep w₀ b b') := by stride_omega [j.isLt, m.isLt]
   rw [h _ (by wram_omega [hlt])]
 
 /-- Seed-coupled Word-RAM representation invariant linking seed `p : FilterSeed w₀ n`, active key
@@ -502,6 +500,8 @@ private theorem clusterOpProg_spec {U base w w₀ n k : ℕ} (hU : U ≤ 2 ^ w�
     cases decide (remHash U w₀ k p.2 u' ∈ bucketRun S (quotHash U w₀ n p.1)
       (remHash U w₀ k p.2) (quotHash U w₀ n p.1 u')) <;> rfl
 
+attribute [local wram_arith] ReducedKWise.evalBound opStepBound
+
 theorem opCode_execWithin {U base w w₀ n k : ℕ}
     (hw₀_pos : 0 < w₀) (hw : 2 * w₀ ≤ w) (hU : U ≤ 2 ^ w₀)
     (hfit_space : Fits w (base + space w w₀ n k))
@@ -557,12 +557,9 @@ theorem opCode_execWithin {U base w w₀ n k : ℕ}
       hinv_s6 hS_lt)
     with y ⟨hy_bdd, hy_0, hy_fr, hy_1, hy_mem⟩
   refine ⟨?_, ?_⟩
-  · have hev := ReducedKWise.evalSteps_le w₀ (quotBits w₀ n) (quotBits w₀ n) 5
-    have hmul := Nat.mul_le_mul_left clusterFactor
-      (Nat.add_le_add_right (Nat.mul_le_mul_left 11
-        (hinv_s6.clusterLen_le_seedClusterBound hS_lt u)) 14)
-    dsimp only [ReducedKWise.evalBound, opStepBound, u, Data.set_mem] at hev hmul ⊢
-    omega
+  · dsimp only [u, Data.set_mem] at *
+    stride_omega [ReducedKWise.evalSteps_le w₀ (quotBits w₀ n) (quotBits w₀ n) 5,
+      hinv_s6.clusterLen_le_seedClusterBound hS_lt u]
   · simp only [Data.set_mem, hs6_mem] at hy_fr hy_1 hy_mem
     obtain ⟨hframe_y, hinv', hdec⟩ := clusterOpProg_spec hU hS ho s₀ hinv hS_lt
     have hbelow : ∀ a < base + ReducedKWise.space w w₀ b b 5, y.mem a = x.mem a :=

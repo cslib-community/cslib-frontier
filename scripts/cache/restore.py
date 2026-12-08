@@ -38,11 +38,17 @@ STALLED_FALLBACK_REVISIONS = 20
 MAPPING_VERSION = b'"2026-03-17"'
 INPUT_HASH = re.compile(r"[0-9a-f]{16}")
 ARCHIVE_NAME = re.compile(r"[0-9a-f]{16}\.ltar")
+DEP_HASH_RE = re.compile(r'"depHash": *"([0-9a-f]+)"')
+TOOLCHAIN_SCOPE = re.compile(r"\A[A-Za-z0-9_.+-]+\Z")
 # Exit status of an origin attempt that found no ancestor worth asking any origin for.
 NO_COMPATIBLE_ANCESTOR = 3
 # The files that fix the toolchain and every dependency revision.
 PIN_FILES = ("lean-toolchain", "lake-manifest.json")
-BRANCH_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*(?:/[A-Za-z0-9][A-Za-z0-9._-]*)*")
+_BRANCH_SEGMENT = (
+    r"(?![A-Za-z0-9_.-]*\.lock(?:/|\Z))"
+    r"[A-Za-z0-9](?:[A-Za-z0-9_-]|\.(?=[A-Za-z0-9_-]))*"
+)
+BRANCH_NAME = re.compile(rf"\A{_BRANCH_SEGMENT}(?:/{_BRANCH_SEGMENT})*\Z")
 # How many first-parent commits of `--from-branch` are fetched and asked for.
 BRANCH_DEPTH = 5
 
@@ -83,6 +89,8 @@ def candidate_revisions(root, limit=MAX_REVISIONS, stalled_limit=STALLED_FALLBAC
     - If a long (>limit) side branch still stalls an earlier merge base, append up to
       stalled_limit nearest stalled ancestors after the topological window.
     """
+    if limit <= 0:
+        return []
     raw = subprocess.check_output(
         ["git", "rev-list", "--parents", "--timestamp", "HEAD"],
         cwd=root, text=True,
@@ -232,7 +240,19 @@ def same_pins(root, revisions):
 
 
 def branch_ref(branch):
+    if not isinstance(branch, str) or not BRANCH_NAME.fullmatch(branch):
+        raise ValueError(f"invalid branch name: {branch!r}")
     return f"refs/cache-candidates/{branch}"
+
+
+def read_toolchain_scope(root):
+    """Read and validate the encoded `lean-toolchain` cache path segment."""
+    raw = (root / "lean-toolchain").read_text(encoding="utf-8").strip()
+    toolchain = raw.replace("/", "--").replace(":", "---")
+    if (not TOOLCHAIN_SCOPE.fullmatch(toolchain) or ".." in toolchain
+            or toolchain == "." or toolchain.startswith("-")):
+        raise ValueError("Unsupported toolchain scope")
+    return toolchain
 
 
 def branch_revisions(root, branch):
@@ -269,9 +289,15 @@ def read_output_mapping(path):
 
 def one_origin(root, origin, work, missing, branch=None):
     """This worker and all curl/Lake children share the parent's supervised group."""
+    if work is None:
+        raise ValueError("work directory is required")
     env = {**os.environ, "LAKE_CACHE_ARTIFACT_ENDPOINT": origin + "/a0",
            "LAKE_CACHE_REVISION_ENDPOINT": origin + "/r0"}
-    toolchain = (root / "lean-toolchain").read_text().strip().replace("/", "--").replace(":", "---")
+    try:
+        toolchain = read_toolchain_scope(root)
+    except (OSError, UnicodeError, ValueError) as error:
+        print(f"Unsupported or unreadable lean-toolchain for {origin}: {error}", flush=True)
+        return 1
     try:
         ancestors = branch_revisions(root, branch) if branch else candidate_revisions(root)
     except subprocess.CalledProcessError as error:
@@ -331,14 +357,16 @@ def one_origin(root, origin, work, missing, branch=None):
         current = set()
         for trace in (root / ".lake/build").rglob("*.trace"):
             try:
-                current.update(re.findall(r'"depHash": *"([0-9a-f]+)"', trace.read_text()))
+                current.update(DEP_HASH_RE.findall(trace.read_text()))
             except (OSError, UnicodeError):
                 pass
         needed = [line for input_hash, line in entries.items() if input_hash not in current]
-        mapping = work / "missing.jsonl"
-        mapping.write_bytes(header + b"".join(needed))
         print(f"Remote cache: {revision} (candidate {back + 1}/{len(revisions)}) has outputs for "
               f"{total} modules; {len(needed)} of them are not current in .lake.", flush=True)
+        if not needed:
+            return 0
+        mapping = work / "missing.jsonl"
+        mapping.write_bytes(header + b"".join(needed))
     else:
         print(f"Remote cache: {revision} (candidate {back + 1}/{len(revisions)}) has outputs for "
               f"{total} modules.", flush=True)
@@ -425,6 +453,8 @@ def main():
     if args.from_branch is not None and not BRANCH_NAME.fullmatch(args.from_branch):
         parser.error("--from-branch must be a plain branch name")
     if args.one is not None:
+        if args.work is None:
+            parser.error("--one requires --work")
         return one_origin(args.checkout, args.one, args.work, args.missing, args.from_branch)
     if args.from_branch is not None and not args.origin:
         # Another branch's outputs come only from the origin the caller names for them.

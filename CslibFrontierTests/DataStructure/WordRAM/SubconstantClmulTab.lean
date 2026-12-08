@@ -32,7 +32,8 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.DataStructure.WordRAM.SubconstantClmulTab
 
-open Cslib Cslib.WordRAM Cslib.WordRAM.Realization Cslib.DataStructure Cslib.DataStructure.Memory
+open Cslib Cslib.WordRAM Cslib.WordRAM.Realization Cslib.WordRAM.FourRussians
+open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ClmulTabProg
 open CslibFrontierTests.DataStructure.WordRAM.KickTreeTestSupport
@@ -135,19 +136,22 @@ theorem test_clmulTab_zero_and_two_bit_behavioral :
     have hp : packedWords (2 ^ (2 * 2)) (2 * 2) 16 = 6 := by decide
     dsimp only [m₂Mut]
     rw [ite_eq_right (by omega), ite_eq_right (by omega)]
-  have hp15 : readPacked 1 4 16 t₂.mem 15 = 5 := (hrep₂ 15 (by decide)).trans (by
-    change clmul 3 3 = 5
-    rw [clmul_step, show (3 >>> 1) = 1 from rfl, clmul_step, show (1 >>> 1) = 0 from rfl,
-      clmul_zero_right]
-    decide)
-  have hp11 : readPacked 1 4 16 t₂.mem 11 = 6 := (hrep₂ 11 (by decide)).trans (by
-    change clmul 2 3 = 6
-    rw [clmul_step, show (3 >>> 1) = 1 from rfl, clmul_step, show (1 >>> 1) = 0 from rfl,
-      clmul_zero_right]
-    decide)
-  have hp12 : readPacked 1 4 16 t₂.mem 12 = 0 := (hrep₂ 12 (by decide)).trans (by
-    change clmul 3 0 = 0
-    exact clmul_zero_right 3)
+  have hp15 : readPacked 1 4 16 t₂.mem 15 = 5 := by
+    simpa only [StorageBackend.bitPacked_read] using (hrep₂ 15 (by decide)).trans (by
+      change clmul 3 3 = 5
+      rw [clmul_step, show (3 >>> 1) = 1 from rfl, clmul_step, show (1 >>> 1) = 0 from rfl,
+        clmul_zero_right]
+      decide)
+  have hp11 : readPacked 1 4 16 t₂.mem 11 = 6 := by
+    simpa only [StorageBackend.bitPacked_read] using (hrep₂ 11 (by decide)).trans (by
+      change clmul 2 3 = 6
+      rw [clmul_step, show (3 >>> 1) = 1 from rfl, clmul_step, show (1 >>> 1) = 0 from rfl,
+        clmul_zero_right]
+      decide)
+  have hp12 : readPacked 1 4 16 t₂.mem 12 = 0 := by
+    simpa only [StorageBackend.bitPacked_read] using (hrep₂ 12 (by decide)).trans (by
+      change clmul 3 0 = 0
+      exact clmul_zero_right 3)
   have hout₀2 : t₀.mem 2 = 777 :=
     hmod₀.2 2 (by decide)
       (by simp only [Set.mem_Ico]; change ¬(0 ≤ 2 ∧ 2 < 0 + packedWords 1 0 16); decide)
@@ -157,8 +161,9 @@ theorem test_clmulTab_zero_and_two_bit_behavioral :
     hmod₂.2 7 (by decide)
       (by simp only [Set.mem_Ico]; change ¬(1 ≤ 7 ∧ 7 < 1 + packedWords 16 4 16); decide)
   exact ⟨hsafe₀, hcost₀, hres₀, hfr₀, hwf₀', hrep₀,
-    (hrep₀ 0 (by decide)).trans (by change clmul 0 0 = 0; exact clmul_zero_right 0), hout₀2,
-    hsafe₂, hcost₂, hres₂, hfr₂, hwf₂', hrep₂, hcongr₂, hp15, hp11, hp12, hout₂0, hout₂7⟩
+    by simpa only [StorageBackend.bitPacked_read] using
+      (hrep₀ 0 (by decide)).trans (by change clmul 0 0 = 0; exact clmul_zero_right 0),
+    hout₀2, hsafe₂, hcost₂, hres₂, hfr₂, hwf₂', hrep₂, hcongr₂, hp15, hp11, hp12, hout₂0, hout₂7⟩
 
 /-- At word width seven, entry 31 starts at bit 186 and stores nonzero bits in both words. -/
 theorem test_clmulTab_straddles_words :
@@ -173,11 +178,17 @@ theorem test_clmulTab_straddles_words :
   obtain ⟨_, hft⟩ := initClmulTabGenProg_framedTriple
     (w := 7) (clmulBase := 1) (b_tri := 3) hwf (by decide)
   obtain ⟨_, _, hmod, _, _, _, hrep⟩ := framedTriple_iff.mp hft
-  have hval : readPacked 1 6 7 out.mem 31 = 9 := (hrep 31 (by decide)).trans (by
+  have hval : readPacked 1 6 7 out.mem 31 = 9 := by
+    have h31 := hrep 31 (by decide)
+    simp only [StorageBackend.bitPacked_read, clmulLayout, clmulSpec] at h31
+    have hmul : (2 * 3 : ℕ) = 6 := rfl
+    have hpow : (2 ^ (2 * 3) : ℕ) = 64 := rfl
+    rw [hmul, hpow] at h31
+    refine h31.trans ?_
     change clmul 3 7 = 9
     rw [clmul_step, show (7 >>> 1) = 3 from rfl, clmul_step, show (3 >>> 1) = 1 from rfl,
       clmul_step, show (1 >>> 1) = 0 from rfl, clmul_zero_right]
-    decide)
+    decide
   exact ⟨hval, hmod.2 0 (by decide) (by simp only [Set.mem_Ico]; omega),
     hmod.2 58 (by decide) (by change ¬(1 ≤ 58 ∧ 58 < 1 + packedWords 64 6 7); decide)⟩
 

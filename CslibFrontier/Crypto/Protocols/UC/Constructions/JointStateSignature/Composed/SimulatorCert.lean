@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Composed.HybridCert
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Composed.Simulator
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -238,9 +239,7 @@ private theorem length_plainSimCodec (m : ℕ) [NeZero m] (S : WordSignatureSche
       4 * (((jucSigSimCertificate m).codec κ C).enc st.sigState).length +
         2 * (encProd encBits encBits (st.pk, st.sk)).length +
         2 * st.pendingSignLen + sigPot m S κ C st.pendingSignLen + 4 := by
-  simp only [plainSimCodec, plainSimEnc, plainPackWord, Function.Embedding.coeFn_mk,
-    length_encProd, encBits_apply, encUnary_apply, List.length_replicate]
-  omega
+  enc_len [plainSimCodec, plainSimEnc, plainPackWord, Function.Embedding.coeFn_mk]
 
 private abbrev PlainArg := PPTParam 2 × (Unit × List Bool) × List Bool
 
@@ -644,13 +643,12 @@ private theorem jucSigSim_fwd_pendingSign_le (m : ℕ) [NeZero m] (p : PPTParam 
         · split_ifs at hm; simp [he] at hm
         · split_ifs at hm
           · simp only [Option.some.injEq] at hm; subst hm
-            have h1 : msg0.length ≤ (sigIOPort.query (.sign msg0)).length := by
-              change msg0.length ≤ msg0.length + 3; omega
+            have h1 : msg0.length ≤ (sigIOPort.query (.sign msg0)).length := Nat.le_add_right _ 3
             have h2 : (sigIOPort.query (.sign msg0)).length ≤
                 ((jucSigPlainNetPort m).query (.inr (.inr (.inl (0, .sign msg0))))).length := by
               change _ ≤ (true :: true :: false :: encProd (encFinEnum (Fin 2)) sigIOPort.query
                 (0, .sign msg0)).length
-              simp only [List.length_cons, length_encProd]; omega
+              enc_len
             omega
           · simp [he] at hm
       · have h0 := sigRoutedCall_verifier_pendingSign_none (∅ : Finset (Fin 2)) x he

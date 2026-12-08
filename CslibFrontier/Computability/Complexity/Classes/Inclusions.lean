@@ -17,7 +17,7 @@ import CslibFrontier.Computability.Complexity.Classes.Space.Time
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace
 import CslibFrontier.Computability.Complexity.Reduction.Word
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 
 /-!
@@ -76,7 +76,7 @@ inclusions of the chains are elsewhere: `P ⊆ PSPACE` (`Cslib.Complexity.P_subs
 * [L. Stockmeyer, *The polynomial-time hierarchy*][Stockmeyer1976]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity
 
@@ -91,8 +91,7 @@ most polynomially many work-tape cells. -/
 theorem NP_subset_NPSPACE : NP enc ⊆ NPSPACE enc := by
   intro A hA
   obtain ⟨t, ht, k, State, hfinite, ntm, hdec⟩ := decidableInPolyTime_of_mem_NP hA
-  exact ⟨k, State, hfinite, ntm, fun a => k * (t a + 1), (PolyBounded.const k).mul
-    (ht.add (.const 1)), hdec.decidesInSpace⟩
+  exact ⟨k, State, hfinite, ntm, fun a => k * (t a + 1), by growth_poly, hdec.decidesInSpace⟩
 
 /-- **`NP ⊆ PSPACE`** [Arora and Barak, Theorem 4.2][AroraBarak09]: `NP ⊆ NPSPACE`, and
 `NPSPACE = PSPACE` by Savitch's theorem. -/

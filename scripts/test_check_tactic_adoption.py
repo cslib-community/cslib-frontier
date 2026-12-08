@@ -1589,6 +1589,103 @@ class RuleTests(unittest.TestCase):
             ["theorem bad_blank_gap", "theorem bad_empty_reason"],
         )
 
+        # `Type`-pinned type constructors (`PartyTensor`, `PPExpr`, `DimCalculus`, `HadamardClass`,
+        # `Covering`/`CoveredBy`, `ClockedComp`) and dependent `... → Type` families exclude the
+        # pinned binders, while non-dependent binders (`localApply_sum`) and scalar/module rings
+        # (`[Field K]`, `[AddCommGroup E] [Module K E]`) are still flagged.
+        pinned_decls = (
+            "structure PartyTensor (I : Type) where\n  val : Nat\n"
+            "theorem localApply_prod {κ : Type} {α : κ → I → Type} (x : PartyTensor I) : True := trivial\n"
+            "theorem localApply_sum {I : Type*} {α : I → Type} {κ : Type} (x : PartyTensor I) : True := trivial\n"
+            "theorem pp_ker {m : Type} (e : PPExpr m) : True := trivial\n"
+            "theorem had_mem {Y : Type} (h : HadamardClass Y) : True := trivial\n"
+            "theorem cov_mul {κ : Type} (h : D.CoveredBy t b) : True := trivial\n"
+            "theorem clk_eval {α : Type} (c : ClockedComp α) : True := trivial\n"
+            "theorem scalar_ring {K : Type} [Field K] {I : Type} (x : PartyTensor I) : True := trivial\n"
+        )
+        hits_pin = cta.scan_file(
+            "CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/A.lean", HEADER + pinned_decls
+        )
+        self.assertEqual(
+            [h.message.split("`")[1] for h in hits_pin],
+            ["theorem scalar_ring"],
+        )
+        # Non-dependent `{κ : Type}` without `PartyTensor` in signature (`localApply_sum` shape).
+        nondep_family = (
+            "theorem localApply_sum {I : Type*} {α β : I → Type} {κ : Type} : True := trivial\n"
+        )
+        self.assertEqual(
+            rules("CslibFrontier/Foundations/LinearAlgebra/A.lean", HEADER + nondep_family),
+            ["foundations-mono-type"],
+        )
+
+        # Public-section `variable (... : Type)` binders are flagged; private sections of `module`
+        # files, `variable ... in def`, functor/monad files (`Type → Type _`), `ClockedComp`
+        # sections, and `PartyTensor` index binders are skipped, while scalar-ring `variable`
+        # binders in `PartyTensor` sections remain flagged.
+        var_pub = (
+            "module\n"
+            "public import CslibFrontier.Init\n"
+            "variable {Priv : Type}\n"
+            "public section\n"
+            "section PlainSec\n"
+            "variable {α β : Type}\n"
+            "end PlainSec\n"
+            "variable (K : Type) in\n"
+            "private theorem priv_in : True := trivial\n"
+            "-- mono-type: pinned by API\n"
+            "variable {Ann : Type}\n"
+            "section PartySec\n"
+            "variable {K : Type} [Field K] {I : Type}\n"
+            "def p_use : PartyTensor I := sorry\n"
+            "end PartySec\n"
+            "section ClockSec\n"
+            "variable {γ : Type}\n"
+            "def c_use : ClockedComp γ := sorry\n"
+            "end ClockSec\n"
+        )
+        hits_var = cta.scan_file("CslibFrontier/Foundations/Data/A.lean", var_pub)
+        self.assertEqual([h.rule for h in hits_var], ["foundations-mono-type", "foundations-mono-type"])
+        self.assertIn("{α β : Type}", hits_var[0].message)
+        self.assertIn("`variable`", hits_var[0].message)
+        self.assertIn("{K : Type}", hits_var[1].message)
+
+        # File with `Type → Type _` functor/monad binder suppresses `variable` in `section Pure`.
+        var_monad_file = (
+            HEADER
+            + "section Poly\n"
+            + "variable {α : Type} {m : Type → Type w} [Monad m]\n"
+            + "end Poly\n"
+            + "section Pure\n"
+            + "variable {α β : Type}\n"
+            + "end Pure\n"
+        )
+        self.assertEqual(rules("CslibFrontier/Foundations/Data/A.lean", var_monad_file), [])
+
+        # `[Module K E]` marks `E` as an unpinned scalar/module binder in `PartyTensor` decls,
+        # whereas dotted heads like `[Module.Finite K E]` must NOT match `Module`, and long
+        # malformed `[Module ... 0]` binders must run in linear time without backtracking.
+        mod_decls = (
+            "theorem mod_scalar {K : Type*} [Field K] {E : Type} [Module K E] (x : PartyTensor I) : True := trivial\n"
+            "theorem mod_dotted {K : Type*} [Field K] {E : Type} [Module.Finite K E] (x : PartyTensor I) : True := trivial\n"
+        )
+        hits_mod = cta.scan_file(
+            "CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/A.lean", HEADER + mod_decls
+        )
+        self.assertEqual(
+            [h.message.split("`")[1] for h in hits_mod],
+            ["theorem mod_scalar"],
+        )
+        self.assertEqual(
+            cta._mono_type_scalar_vars([
+                (0, "[Module K E]"),
+                (1, "[Module (R × S) M]"),
+                (2, "[Module.Finite K F]"),
+                (3, "[Module" + " " * 2000 + "a" * 2000 + " 0]"),
+            ]),
+            {"E", "M"},
+        )
+
     def test_long_inline_def_by(self) -> None:
         tactics_15 = "".join(f"    have h{i} : True := trivial\n" for i in range(14)) + "    trivial\n"
         tactics_30 = "".join(f"    have h{i} : True := trivial\n" for i in range(29)) + "    trivial\n"
@@ -2168,18 +2265,22 @@ class RuleTests(unittest.TestCase):
         )
 
     def test_public_tactic_import(self) -> None:
-        tactics = (
+        tactics = cta._MATHLIB_PURE_PROOF_TACTICS
+        self.assertEqual(len(tactics), len(set(tactics)))
+        for expected in (
+            "Abel",
+            "ByContra",
+            "Contrapose",
             "DeriveFintype",
-            "Linarith",
-            "Ring",
-            "Omega",
-            "NormNum",
-            "Positivity",
-            "FieldSimp",
-            "IntervalCases",
-            "FinCases",
-            "SplitIfs",
-        )
+            "Group",
+            "LinearCombination",
+            "Module",
+            "Peel",
+            "Push",
+            "Tauto",
+            "WLOG",
+        ):
+            self.assertIn(expected, tactics)
         all_pub = (
             "module\n"
             "-- upstream: candidate\n"
@@ -2198,6 +2299,11 @@ class RuleTests(unittest.TestCase):
 
         # Pure-proof `CslibFrontier.Tactic.*` modules are also flagged, with `.Init` hints where
         # a companion `.Init` module exists.
+        self.assertEqual(
+            len(cta._CSLIB_PURE_PROOF_TACTICS), len(set(cta._CSLIB_PURE_PROOF_TACTICS))
+        )
+        for expected in ("ENNRealToNNReal", "RealizeRand", "TotalDegree"):
+            self.assertIn(expected, cta._CSLIB_PURE_PROOF_TACTICS)
         cslib_all_pub = (
             "module\n"
             "-- upstream: candidate\n"
@@ -2222,18 +2328,46 @@ class RuleTests(unittest.TestCase):
             else:
                 self.assertNotIn(".Init`", hit.message)
 
-        # Every allowlisted `CslibFrontier.Tactic.*` module exists on disk and none is an `.Init`
-        # or attribute-defining module.
+        # Every `CslibFrontier/Tactic/**/*.lean` file on disk is accounted for as either a pure
+        # proof tactic in `_CSLIB_PURE_PROOF_TACTICS`, an `.Init` attribute/simp-set companion, or
+        # an explicit non-pure attribute/meta-helper module.
         repo_tactic_dir = cta.ROOT / "CslibFrontier" / "Tactic"
         if repo_tactic_dir.is_dir():
+            non_pure = frozenset({
+                "BindChain",
+                "CertificatePreparation",
+                "FailureNote",
+                "KernelExplain",
+                "PositivityLemma",
+                "WramOmega.Prove",
+            })
+            pure_set = frozenset(cta._CSLIB_PURE_PROOF_TACTICS)
+            self.assertEqual(pure_set & non_pure, frozenset())
             for tac in cta._CSLIB_PURE_PROOF_TACTICS:
                 self.assertFalse(tac.endswith(".Init"), tac)
-                self.assertNotEqual(tac, "PositivityLemma")
                 mod_file = repo_tactic_dir / (tac.replace(".", "/") + ".lean")
                 self.assertTrue(mod_file.is_file(), f"Missing tactic module for allowlist entry: {tac}")
+            for tac in non_pure:
+                mod_file = repo_tactic_dir / (tac.replace(".", "/") + ".lean")
+                self.assertTrue(mod_file.is_file(), f"Missing tactic module for non_pure entry: {tac}")
             for init_mod in cta._CSLIB_TACTIC_INIT_COMPANION.values():
                 init_file = cta.ROOT / (init_mod.replace(".", "/") + ".lean")
                 self.assertTrue(init_file.is_file(), f"Missing .Init companion: {init_mod}")
+            disk_mods = {
+                str(p.relative_to(repo_tactic_dir).with_suffix("")).replace("/", ".")
+                for p in repo_tactic_dir.rglob("*.lean")
+            }
+            unclassified = sorted(
+                m for m in disk_mods
+                if not m.endswith(".Init") and m not in pure_set and m not in non_pure
+            )
+            self.assertEqual(
+                unclassified,
+                [],
+                "Unclassified CslibFrontier/Tactic/ module(s); add pure proof tactics to "
+                "_CSLIB_PURE_PROOF_TACTICS in scripts/check_tactic_adoption.py (or non-pure "
+                "attribute/helper modules to non_pure in test_check_tactic_adoption.py).",
+            )
 
         # Exempt inside `CslibFrontier/Tactic/` or any `/Tactic/` subdirectory.
         self.assertEqual(rules("CslibFrontier/Tactic/Foo.lean", all_pub), [])
@@ -2499,6 +2633,15 @@ class RuleTests(unittest.TestCase):
         )
         self.assertEqual(rules("CslibFrontier/Crypto/A.lean", HEADER + rw_at), ["supp-cases-bypass"])
 
+        multi_hyp_at = (
+            "theorem t : True := by\n"
+            "  simp only [PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at h1 h2\n"
+            "  trivial\n"
+        )
+        multi_hits = cta.scan_file("CslibFrontier/Crypto/A.lean", HEADER + multi_hyp_at)
+        self.assertEqual([h.rule for h in multi_hits], ["supp-cases-bypass"])
+        self.assertIn("`h1`, `h2`", multi_hits[0].message)
+
         # Case B: >= 2 forward `.mp`/`.1` inversions within 10 lines in the same proof scope
         # (including nested parentheses in arguments).
         chain_mp = (
@@ -2536,8 +2679,9 @@ class RuleTests(unittest.TestCase):
 
         # Negative controls:
         # 1. `.mpr` with `z.1` or parenthesized `(g z).1` inside parentheses must NOT match `.mp`/`.1`.
-        # 2. Multi-target `at *`, `at h ⊢`, `at h1 h2` are not single-hypothesis `supp_cases h`.
-        # 3. Single `supp_norm` lemma in `simp only` or single `.mp` per lambda/branch (`Converse.lean`).
+        # 2. Goal-rewriting `at *` and `at h ⊢` are not pure-hypothesis `supp_cases`.
+        # 3. Single `supp_norm` lemma in `simp only` or single `.mp` per lambda/branch/subproof
+        #    (never crossing `have`, `by`-subproof, or `intro`/`refine`/`apply`/`exact` boundaries).
         for clean in (
             (
                 "theorem t : True := by\n"
@@ -2555,7 +2699,6 @@ class RuleTests(unittest.TestCase):
                 "theorem t : True := by\n"
                 "  simp only [PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at *\n"
                 "  simp only [PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at h ⊢\n"
-                "  simp only [PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at h1 h2\n"
                 "  trivial\n"
             ),
             (
@@ -2579,6 +2722,31 @@ class RuleTests(unittest.TestCase):
                 "    (fun _ hy => by\n"
                 "      obtain ⟨_, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hy\n"
                 "      trivial)\n"
+            ),
+            (
+                "theorem t : True := by\n"
+                "  have h1 : P := by\n"
+                "    obtain ⟨a, ha, rfl⟩ := (PMF.mem_support_bind_iff _ _ _).mp h0\n"
+                "    exact ha\n"
+                "  have h2 : Q := by\n"
+                "    obtain ⟨b, hb, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp h0\n"
+                "    exact hb\n"
+                "  trivial\n"
+            ),
+            (
+                "theorem t : True := by\n"
+                "  obtain ⟨a, ha, rfl⟩ := (PMF.mem_support_bind_iff _ _ _).mp h0\n"
+                "  apply foo\n"
+                "  intro h1\n"
+                "  obtain ⟨b, hb, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp h1\n"
+                "  trivial\n"
+            ),
+            (
+                "theorem t : True := by\n"
+                "  obtain ⟨a, ha, rfl⟩ := (PMF.mem_support_bind_iff _ _ _).mp h0\n"
+                "  refine bar ?_\n"
+                "  obtain ⟨b, hb, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp h1\n"
+                "  trivial\n"
             ),
         ):
             with self.subTest(clean=clean.splitlines()[1]):
@@ -2891,6 +3059,9 @@ class RuleTests(unittest.TestCase):
             "theorem t : Negligible f := by\n  refine negligible_of_eventually_le (h1.polynomiallyBounded_mul hQ) ?_\n  trivial\n",
             "theorem t : Negligible f := by\n  have hsum := (h1.add h2).const_mul 2\n  exact negligible_of_le hsum hle\n",
             "theorem t : Negligible f := by\n  have h1 := hA.polynomiallyBounded_mul hQ\n  exact h1.const_mul 2\n",
+            "theorem t : Negligible f := by\n  exact (Negligible.add_fun h1 h2).add_fun h3\n",
+            "theorem t : Negligible f := by\n  exact negligible_of_le (negligible_inv_two_pow_of_polynomiallyLowerBounded hp) hle\n",
+            "theorem t : Negligible f := by\n  exact negligible_of_le negligible_seven_div_two_pow hle\n",
         ):
             with self.subTest(snippet=snippet.splitlines()[1]):
                 self.assertEqual(
@@ -2905,9 +3076,18 @@ class RuleTests(unittest.TestCase):
         self.assertEqual([h.rule for h in hits_imp], ["negligible-bypass"])
         self.assertIn("never invoked", hits_imp[0].message)
 
-        # Invoking `negligible` in tactic position suppresses; non-tactic mention does NOT.
+        # Per-declaration suppression: invoking `negligible` in another declaration does NOT mask
+        # a manual declaration, while invoking `negligible` in the same declaration DOES suppress.
+        hits_other = cta.scan_file(
+            "CslibFrontier/Crypto/A.lean", imp_unused + "theorem ok : True := by negligible\n"
+        )
+        self.assertEqual([h.rule for h in hits_other], ["negligible-bypass"])
+        self.assertIn("in this declaration", hits_other[0].message)
         self.assertEqual(
-            rules("CslibFrontier/Crypto/A.lean", imp_unused + "theorem ok : True := by negligible\n"),
+            rules(
+                "CslibFrontier/Crypto/A.lean",
+                HEADER + "theorem t : Negligible f := by\n  have := negligible_of_le (h1.add h2) hle\n  negligible\n",
+            ),
             [],
         )
         self.assertEqual(
@@ -2920,7 +3100,9 @@ class RuleTests(unittest.TestCase):
         # 2. Bare `negligible_of_le hneg hle` with `PolynomiallyBounded.id.add` either before
         #    (`Crypto/Game/Concrete.lean:624`) or after (`GeneratorReindex.lean:188`,
         #    `OneWay/Weak.lean:508`), and non-`@[fun_prop]` `comp_of_polynomial_bound`.
-        # 3. `Crypto/Negligible*` prefix, `Negligible` closure, `Tactic/`, and `changed_ranges`.
+        # 3. Cross-statement / cross-subproof separation (`BlumGoldwasser:417`, `UHF/Cascade:115`,
+        #    `CamenischLysyanskayaSig:645`, unrelated `have` binding).
+        # 4. `Crypto/Negligible*` prefix, `Negligible` closure, `Tactic/`, and `changed_ranges`.
         for clean in (
             (
                 "theorem t : ¬ Negligible f := by\n"
@@ -2941,6 +3123,33 @@ class RuleTests(unittest.TestCase):
                 "theorem t : Negligible f := by\n"
                 "  have h1 := Negligible.comp_of_polynomial_bound hε hT hp hle\n"
                 "  exact Negligible.comp_of_polynomial_bound h1 hT hp hle\n"
+            ),
+            (
+                "theorem t : Negligible f := by\n"
+                "  have hsum : ∀ m, Negligible (g m) := by\n"
+                "    intro m\n"
+                "    induction m with\n"
+                "    | zero => simp [negligible_zero]\n"
+                "    | succ m ih => exact ih.add (hstep m)\n"
+                "  exact negligible_of_le (hsum k) hle\n"
+            ),
+            (
+                "theorem t : Negligible f := by\n"
+                "  have hSecure := foo negligible_inv_two_pow\n"
+                "  apply Game.Indistinguishable.of_negligible_succProbability\n"
+                "  intro guess hGuess\n"
+                "  apply negligible_of_eventually_le (hSecure.negligible guess hGuess)\n"
+                "  trivial\n"
+            ),
+            (
+                "theorem t : Negligible f := by\n"
+                "  have hsq : Negligible g := negligible_of_le hA hle1\n"
+                "  exact hsq.sqrt\n"
+            ),
+            (
+                "theorem t : Negligible f := by\n"
+                "  have hunrel := h1.add h2\n"
+                "  exact negligible_of_le hother hle\n"
             ),
         ):
             with self.subTest(clean=clean.splitlines()[1]):
@@ -3554,6 +3763,11 @@ class RuleTests(unittest.TestCase):
             "theorem t (u C : ℕ) : u = u := by\n"
             "  have h1 := Nat.div_add_mod u C; omega\n"
         )
+        p_divmod_prime = (
+            "theorem t (u C : ℕ) : u = u := by\n"
+            "  have h1 := Nat.div_add_mod' u C\n"
+            "  omega\n"
+        )
         p_shared_op = (
             "theorem t : True := by\n"
             "  have hmul : s * (v + 1) ≤ s * p := Nat.mul_le_mul_left s (by omega)\n"
@@ -3564,6 +3778,7 @@ class RuleTests(unittest.TestCase):
             ("divmod_sup", p_divmod),
             ("divmod_om", p_divmod_om),
             ("divmod_same_om", p_divmod_same_om),
+            ("divmod_prime", p_divmod_prime),
             ("shared_op_a1", p_shared_op),
         ):
             self.assertEqual(
@@ -3572,15 +3787,18 @@ class RuleTests(unittest.TestCase):
                 pos_name,
             )
 
-        # Negative controls: non-WordRAM path, `nlinarith`/`ring`/`Nat.clog`/`Nat.pow_le_pow*`/`ℝ`,
-        # bare two-sided `Nat.mul_le_mul`, `^` on mul/have line, `fits` on line, inline/multiline
-        # `(by omega)` or following unrelated `have ... := by omega`, sibling branch dedent,
-        # body already invoking `stride_omega`, closure exemption.
+        # Negative controls: non-WordRAM path, `nlinarith`/`ring`/`Nat.clog`/`Nat.iterLog`/
+        # `Nat.pow_le_pow*`/`ℝ`, bare two-sided `Nat.mul_le_mul`, `^` on mul/have line, `fits` on
+        # line, inline/multiline `(by omega)` or following unrelated `have ... := by omega`, sibling
+        # branch dedent, 1-line term-mode `Fin` div/mod destructuring, non-arithmetic `simpa`
+        # rewrites, inline `(by rw [..., Nat.div_add_mod'])`, body invoking `stride_omega`, closure.
         self.assertEqual(rules("CslibFrontier/Algorithms/Other/A.lean", HEADER + p_succ), [])
         for excl in (
             "nlinarith",
             "ring",
             "Nat.clog 2 n",
+            "Nat.iterLog 2 n",
+            "Nat.iterClog 2 n",
             "Nat.pow_le_pow_right h1 h2",
             "Nat.pow_lt_pow_right h1 h2",
             "Real.log n",
@@ -3734,6 +3952,51 @@ class RuleTests(unittest.TestCase):
         )
         self.assertEqual(rules("CslibFrontier/Algorithms/WordRAM/A.lean", divmod_inline_om), [])
 
+        # Tightened `div/mod` sub-branch negatives: 1-line term-mode `Fin` destructuring,
+        # non-arithmetic `simpa`/`simp` rewrites (including multiline inside pattern arms),
+        # and inline `(by rw [..., Nat.div_add_mod'])` before unrelated outer `omega`.
+        for neg_dm_name, neg_dm_body in (
+            (
+                "term_have_fin_destructure",
+                "theorem t (i n : ℕ) (hi : i < n * n) (hn : 0 < n) : True := by\n"
+                "  have hu : i / n < n := Nat.div_lt_of_lt_mul hi\n"
+                "  have hv : i % n < n := Nat.mod_lt i hn\n"
+                "  trivial\n",
+            ),
+            (
+                "let_fin_destructure",
+                "theorem t (i n : ℕ) (hi : i < n * n) (hn : 0 < n) : True := by\n"
+                "  let u : Fin n := ⟨i / n, Nat.div_lt_of_lt_mul hi⟩\n"
+                "  let v : Fin n := ⟨i % n, Nat.mod_lt i hn⟩\n"
+                "  trivial\n",
+            ),
+            (
+                "simpa_mul_comm_div_add_mod",
+                "theorem t (i H : ℕ) : i = (i / H) * H + i % H := by\n"
+                "  simpa only [Nat.mul_comm] using (Nat.div_add_mod i H).symm\n",
+            ),
+            (
+                "multiline_simpa_in_match_arm",
+                "theorem t (i j : Fin 3) : True := by\n"
+                "  cases v with\n"
+                "  | z i j =>\n"
+                "    simpa [pack,\n"
+                "      Nat.add_mul_div_left, Nat.div_eq_of_lt hi] using ih\n",
+            ),
+            (
+                "inline_by_rw_div_add_mod_prime",
+                "theorem t (a b c : ℕ) : a < a + 1 := by\n"
+                "  have h := foo\n"
+                "    (by rw [h1, Nat.div_add_mod'])\n"
+                "  omega\n",
+            ),
+        ):
+            self.assertEqual(
+                rules("CslibFrontier/Algorithms/WordRAM/A.lean", HEADER + neg_dm_body),
+                [],
+                neg_dm_name,
+            )
+
         # Same-line `; omega` must reject depth-0 `have`/`by`/goal-changing tactics before `; omega`.
         same_line_have_by = HEADER + (
             "theorem t (hab : a ≤ b) : True := by\n"
@@ -3885,33 +4148,52 @@ class RuleTests(unittest.TestCase):
 
     def test_compute_degree_bypass(self) -> None:
         poly_hdr = HEADER + "open Polynomial\n\n"
-        # Positive: combining univariate natDegree_*_le paired with another degree lemma in-branch.
-        pos_cd = (
-            "theorem t (p q : R[X]) : (p + C a * q).natDegree ≤ d := by\n"
-            "  refine (natDegree_add_le _ _).trans (max_le hp ?_)\n"
-            "  exact (natDegree_C_mul_le a q).trans hq\n"
-        )
-        self.assertEqual(
-            rules("CslibFrontier/Foundations/Algebra/A.lean", poly_hdr + pos_cd),
-            ["compute-degree-bypass"],
-        )
+        # Positive: combining univariate natDegree_*_le / *_le_of_(degree_)le / C_mul_X_pow_le
+        # paired with another degree lemma in the same proof branch.
+        for pos_name, pos_cd in (
+            (
+                "add_and_C_mul",
+                "theorem t (p q : R[X]) : (p + C a * q).natDegree ≤ d := by\n"
+                "  refine (natDegree_add_le _ _).trans (max_le hp ?_)\n"
+                "  exact (natDegree_C_mul_le a q).trans hq\n",
+            ),
+            (
+                "add_le_of_degree_le_and_C_mul_X_pow_le",
+                "theorem t (p : R[X]) : (p + C a * X ^ k).natDegree ≤ k := by\n"
+                "  exact natDegree_add_le_of_degree_le hp (natDegree_C_mul_X_pow_le k a)\n",
+            ),
+            (
+                "sub_le_of_le",
+                "theorem t (a : R) : (C a - C b * X).natDegree ≤ 1 := by\n"
+                "  exact natDegree_sub_le_of_le ((natDegree_C _).le.trans zero_le_one)\n"
+                "    ((natDegree_C_mul_le _ _).trans natDegree_X_le)\n",
+            ),
+            (
+                "clean_have_inside_sum_theorem",
+                "theorem t (p : Fin n → R[X]) : (∑ i, p i).natDegree ≤ d := by\n"
+                "  have hlin : (C a * X).natDegree ≤ 1 := (natDegree_C_mul_le _ _).trans natDegree_X_le\n"
+                "  exact sorry\n",
+            ),
+        ):
+            self.assertEqual(
+                rules("CslibFrontier/Foundations/Algebra/A.lean", poly_hdr + pos_cd),
+                ["compute-degree-bypass"],
+                pos_name,
+            )
 
         # Negative: non-Polynomial file, MvPolynomial/MLPoly decl, only 1 lemma (plus natDegree_zero),
-        # sibling-branch separation, body calling `compute_degree` / `compute_degree!`.
+        # Finset.sum/Finset.prod/∑/∏, strict `<`, unsupported `comp_le`, cross-`have`, sibling
+        # branch separation, body calling `compute_degree` / `compute_degree!`.
         non_poly_decl = (
             "theorem t (p q : CustomExpr) : True := by\n"
-            "  have h1 := natDegree_add_le p q\n"
-            "  have h2 := natDegree_C_mul_le a q\n"
-            "  trivial\n"
+            "  exact (natDegree_add_le p q).trans (max_le hp (natDegree_C_mul_le a q))\n"
         )
         self.assertEqual(
             rules("CslibFrontier/Foundations/Algebra/A.lean", HEADER + non_poly_decl), []
         )
         neg_mv = (
             "theorem t (p : MvPolynomial σ R) : True := by\n"
-            "  have := natDegree_add_le _ _\n"
-            "  have := natDegree_mul_le\n"
-            "  trivial\n"
+            "  exact (natDegree_add_le _ _).trans (max_le hp natDegree_mul_le)\n"
         )
         self.assertEqual(rules("CslibFrontier/Foundations/Algebra/A.lean", poly_hdr + neg_mv), [])
         neg_zero = (
@@ -3921,16 +4203,53 @@ class RuleTests(unittest.TestCase):
             "  trivial\n"
         )
         self.assertEqual(rules("CslibFrontier/Foundations/Algebra/A.lean", poly_hdr + neg_zero), [])
-        # Finset.sum / Finset.prod are opaque to Mathlib's `compute_degree`.
-        for neg_bigop in (
-            "  have h1 := degree_sum_le s f\n  have h2 := degree_C_mul_X_pow_le n a\n",
-            "  have h1 := natDegree_prod_le s f\n  have h2 := natDegree_X_sub_C_le a\n",
+        # Finset.sum / Finset.prod, strict `<`, `comp_le`, and cross-`have` are excluded.
+        for neg_name, neg_body in (
+            (
+                "degree_sum_le",
+                "theorem t (p : R[X]) : True := by\n"
+                "  exact (degree_sum_le s f).trans (Finset.sup_le fun _ _ => degree_C_mul_X_pow_le n a)\n",
+            ),
+            (
+                "natDegree_prod_le",
+                "theorem t (p : R[X]) : True := by\n"
+                "  refine (natDegree_prod_le s f).trans ?_\n"
+                "  exact (natDegree_C_mul_le _ _).trans (natDegree_X_sub_C_le a)\n",
+            ),
+            (
+                "finset_sum_in_sig",
+                "theorem t (s : Finset ℕ) (f : ℕ → R[X]) : (∑ i ∈ s, C (c i) * f i).natDegree ≤ d := by\n"
+                "  exact (natDegree_C_mul_le _ _).trans (natDegree_X_pow_le _)\n",
+            ),
+            (
+                "strict_lt_trans_lt",
+                "theorem t (p q : R[X]) : (p + X ^ n).degree < q.degree := by\n"
+                "  exact (degree_add_le _ _).trans_lt (max_lt hp ((degree_X_pow_le n).trans_lt hq))\n",
+            ),
+            (
+                "strict_lt_of_le_of_lt",
+                "theorem t (p : R[X]) : (p - 1).degree < q.degree := by\n"
+                "  refine lt_of_le_of_lt (degree_sub_le _ _) (max_lt hp ?_)\n"
+                "  exact lt_of_le_of_lt degree_one_le hq\n",
+            ),
+            (
+                "unsupported_comp_le",
+                "theorem t (p q : R[X]) : (p.comp q).natDegree ≤ d := by\n"
+                "  refine (natDegree_C_mul_le _ _).trans (natDegree_comp_le.trans ?_)\n"
+                "  exact natDegree_X_le\n",
+            ),
+            (
+                "cross_have_separation",
+                "theorem t (p q : R[X]) : True := by\n"
+                "  rw [natDegree_mul hq hx, natDegree_X_sub_C] at hmul\n"
+                "  have hsub : (p - C c).natDegree ≤ d := (natDegree_sub_le p _).trans (by simp [hp])\n"
+                "  omega\n",
+            ),
         ):
-            neg_bo = "theorem t (p : R[X]) : True := by\n" + neg_bigop + "  trivial\n"
             self.assertEqual(
-                rules("CslibFrontier/Foundations/Algebra/A.lean", poly_hdr + neg_bo),
+                rules("CslibFrontier/Foundations/Algebra/A.lean", poly_hdr + neg_body),
                 [],
-                neg_bigop.strip(),
+                neg_name,
             )
         neg_branch = (
             "theorem t (p q : R[X]) : True ∧ True := by\n"
@@ -3944,7 +4263,7 @@ class RuleTests(unittest.TestCase):
         for call in ("compute_degree", "compute_degree!"):
             with_cd = (
                 "theorem t (p q : R[X]) : (p + C a * q).natDegree ≤ d := by\n"
-                "  have := natDegree_add_le p q\n"
+                "  refine (natDegree_add_le _ _).trans (max_le hp ?_)\n"
                 "  have := natDegree_C_mul_le a q\n"
                 f"  {call}\n"
             )
@@ -3954,10 +4273,10 @@ class RuleTests(unittest.TestCase):
 
         # Exact `changed_ranges`.
         full_cd = poly_hdr + (
-            "theorem t (p q : R[X]) : True := by\n"    # line 10
-            "  have h1 := natDegree_add_le p q\n"      # line 11
-            "  have h2 := natDegree_C_mul_le a q\n"    # line 12
-            "  trivial\n"                              # line 13
+            "theorem t (p q : R[X]) : (p + C a * q).natDegree ≤ d := by\n"  # line 10
+            "  refine (natDegree_add_le p _).trans (max_le hp ?_)\n"          # line 11
+            "  exact (natDegree_C_mul_le a q).trans hq\n"                     # line 12
+            "  -- trailing line\n"                                            # line 13
         )
         self.assertEqual(
             rules("CslibFrontier/Foundations/Algebra/A.lean", full_cd, [(12, 12)]),
@@ -4084,19 +4403,44 @@ class RuleTests(unittest.TestCase):
             ["circuit-bound-bypass"],
         )
 
-        # Positive 2: 1 qualified Circuit/Formula/Unbounded *_le paired with max_le / wiring.
-        pos_sup = (
-            "theorem t : c.depth ≤ d := by\n"
-            "  refine (Circuit.depth_append_le _ _).trans ?_\n"
-            "  exact max_le h1 h2\n"
-        )
-        self.assertEqual(
-            rules("CslibFrontier/Computability/Circuit/A.lean", HEADER + pos_sup),
-            ["circuit-bound-bypass"],
-        )
+        # Positive 2: 1 qualified Circuit/Formula/Unbounded *_le paired with max_le / wiring /
+        # oneGate, plus `depthWith_*` variants.
+        for pos_name, pos_cb in (
+            (
+                "append_and_max_le",
+                "theorem t : c.depth ≤ d := by\n"
+                "  refine (Circuit.depth_append_le _ _).trans ?_\n"
+                "  exact max_le h1 h2\n",
+            ),
+            (
+                "comp_and_depth_oneGate",
+                "theorem t : c.depth ≤ d + 1 := by\n"
+                "  exact (Circuit.depth_comp_le _ _).trans (by rw [Circuit.depth_oneGate]; omega)\n",
+            ),
+            (
+                "depthWith_comp_and_pi",
+                "theorem t : c.depthWith w ≤ d := by\n"
+                "  refine (Circuit.depthWith_comp_le w _ _).trans ?_\n"
+                "  have hpi := Circuit.depthWith_pi_le w f hf\n"
+                "  omega\n",
+            ),
+            (
+                "depthWith_comp_and_oneGate",
+                "theorem t : c.depthWith w ≤ d := by\n"
+                "  refine (Circuit.depthWith_comp_le w _ _).trans ?_\n"
+                "  simp only [Circuit.depthWith_oneGate]; omega\n",
+            ),
+        ):
+            self.assertEqual(
+                rules("CslibFrontier/Computability/Circuit/A.lean", HEADER + pos_cb),
+                ["circuit-bound-bypass"],
+                pos_name,
+            )
 
-        # Negative: equality signature (no `≤`), unqualified custom lemmas only, sibling branch
-        # separation, body invoking `circuit_bound`, closure exemption, unrelated `changed_ranges`.
+        # Negative: equality signature (no `≤`), unqualified custom lemmas only, non-`@[circuit_bound]`
+        # `Circuit.depth_simulate_le`, single `Formula.depth_toCircuit_le` (no self-pairing),
+        # sibling branch separation, body invoking `circuit_bound`, closure exemption, unrelated
+        # `changed_ranges`.
         neg_eq = (
             "theorem t : c.depth = d := by\n"
             "  have h1 := Circuit.depth_comp_le a b\n"
@@ -4112,6 +4456,21 @@ class RuleTests(unittest.TestCase):
         )
         self.assertEqual(
             rules("CslibFrontier/Computability/Circuit/A.lean", HEADER + neg_unqual), []
+        )
+        neg_simulate = (
+            "theorem t : c.depth ≤ d := by\n"
+            "  refine (Circuit.depth_simulate_le _ _ _).trans ?_\n"
+            "  exact Nat.add_le_add (Circuit.depth_simulate_le _ _ _) h\n"
+        )
+        self.assertEqual(
+            rules("CslibFrontier/Computability/Circuit/A.lean", HEADER + neg_simulate), []
+        )
+        neg_self_pair = (
+            "theorem t : f.toCircuit.depth ≤ d := by\n"
+            "  exact (Formula.depth_toCircuit_le f).trans h\n"
+        )
+        self.assertEqual(
+            rules("CslibFrontier/Computability/Circuit/A.lean", HEADER + neg_self_pair), []
         )
         neg_branch = (
             "theorem t : c.depth ≤ d ∧ c'.depth ≤ d := by\n"

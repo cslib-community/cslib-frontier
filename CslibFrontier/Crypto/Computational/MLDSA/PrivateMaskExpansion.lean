@@ -9,14 +9,13 @@ module
 
 public import CslibFrontier.Crypto.Computational.MLDSA.AdaptiveKeySeed
 import CslibFrontier.Crypto.Game.CloseTo.UntilBad
-import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Game.Statistical
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.UniformExtend
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.UniformEmbedding
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -686,9 +685,8 @@ theorem privateMaskSeedGame_le_freshExpansionGame (C : QuantumSigningForger) (s 
       pmf_swap
     rw [reord]
     simp only [middle, expansionSetup, PMF.monad_bind_eq_bind]
-    exact Game.advantage_bind_le _ _ _ fun T₁ => Game.advantage_bind_le _ _ _ fun T₂ =>
-      Game.advantage_bind_le _ _ _ fun rows => Game.advantage_bind_le _ _ _ fun seed =>
-        setup_advantage_le C s base ha hb hn T₁ T₂ rows seed
+    peel_binds T₁ T₂ rows seed
+    exact setup_advantage_le C s base ha hb hn T₁ T₂ rows seed
   let loss : ℝ := 2 * m * √(n / 2 ^ 512)
   have sq : PMF.sqSqrtDiffAt true middle ideal ≤ loss ^ 2 := by
     simp only [middle, ideal, C.freshExpansionGame_eq_setup (a := a) s base hb hn, expansionSetup,

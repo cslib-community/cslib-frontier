@@ -15,10 +15,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Probabilistic.Memoize
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Game.Hybrid
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Probability.Product
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.SuppCases
 
@@ -486,16 +486,14 @@ private theorem eval_prfIdealGame_prfMultiReduction
     ProbComp.eval (prfIdealGame id id (prfMultiReduction family t j adversary) n) =
       hybridGame family t (j + 1) adversary n := by
   classical
-  simp only [prfIdealGame, id_eq, ProbOracleComp.run, ProbComp.eval_bind, ProbComp.eval_uniform,
-    ProbOracleComp.eval_interpret, ProbComp.eval_pure, interpret_prfMultiReduction,
-    run_semanticHandler]
-  simp only [hybridGame, PMF.monad_bind_eq_bind]
+  simp only [prfIdealGame, id_eq, ProbOracleComp.run, ProbComp.eval_uniform,
+    ProbOracleComp.eval_interpret, interpret_prfMultiReduction, run_semanticHandler,
+    hybridGame, pmf_norm]
   conv_rhs =>
     arg 2
     ext keys
     rw [PMF.bind_uniformOfFintype_update ⟨j, hj⟩]
-  conv_rhs => rw [PMF.bind_comm]
-  congr 1 with table : 1
+  pmf_swap with table
   refine (uniformList_bind_keyBlock t n (fun blocks =>
     (PMF.uniformOfFintype (Fin t → BitString n → BitString n)).bind fun tables =>
       OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle

@@ -15,16 +15,15 @@ public import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Arctan
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Logic.Function.Iterate
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Real.Pi.Bounds
@@ -69,6 +68,8 @@ public section
 namespace Cslib.FixedPointExp
 
 open Turing.MultiTapeTM ComputableInPolyTime
+
+attribute [local fun_prop] binary_div' binary_min'
 
 /-! ### 1. Alternating `arctan` remainder bound -/
 
@@ -424,26 +425,18 @@ theorem abs_piApprox_div_sub_pi_le (qBits : ℕ) :
 private theorem computableInPolyTime_arctanInvApprox (d : ℕ) :
     ComputableInPolyTime (fun p : ℕ × ℕ => arctanInvApprox d p.1 p.2)
       (encProd encUnary encUnary) encNat := by
-  have hcount : ComputableInPolyTime (fun p : ℕ × ℕ => 2 * p.2)
-      (encProd encUnary encUnary) encUnary :=
-    unary_mul' (const 2) (snd encUnary encUnary)
-  have hinit : ComputableInPolyTime (fun p : ℕ × ℕ => (0, (2 ^ p.1 / d, 0)))
-      (encProd encUnary encUnary) (encProd encNat (encProd encNat encNat)) :=
-    (const 0).prod
-      ((binary_div' (binary_two_pow.comp (fst encUnary encUnary)) (const d)).prod (const 0))
   have hstep : ComputableInPolyTime (arctanStep (d * d))
       (encProd encNat (encProd encNat encNat)) (encProd encNat (encProd encNat encNat)) := by
-    unfold arctanStep
-    have hk := fst encNat (encProd encNat encNat)
-    have hpow := (snd encNat (encProd encNat encNat)).fst'
-    have hacc := (snd encNat (encProd encNat encNat)).snd'
-    have hterm := binary_div' hpow (binary_add' (binary_mul' (const 2) hk) (const 1))
     have hcond : ComputableInPolyTime (fun st : ℕ × (ℕ × ℕ) => decide (st.1 % 2 = 0))
         (encProd encNat (encProd encNat encNat)) encBool :=
-      decide_eq' (binary_mod' hk (const 2)) (const 0)
-    have hacc' := ite_decide hcond (binary_add' hacc hterm) (binary_sub' hacc hterm)
-    exact (binary_add' hk (const 1)).prod ((binary_div' hpow (const (d * d))).prod hacc')
-  have hiter := iterate hcount hinit hstep
+      (binary_mod' (fst encNat (encProd encNat encNat)) (const 2)).decide_eq' (const 0)
+    polytime [arctanStep]
+  have := binary_two_pow
+  have hiter := iterate (encIn := encProd encUnary encUnary)
+    (encState := encProd encNat (encProd encNat encNat))
+    (count := fun p : ℕ × ℕ => 2 * p.2)
+    (init := fun p : ℕ × ℕ => (0, (2 ^ p.1 / d, 0)))
+    (by polytime) (by polytime) hstep
     (bound := fun p => 12 * (encProd encUnary encUnary p).length + 20) (by growth_poly)
     (fun p i hi => by
       have hinv := arctanStep_inv d p.1 i
@@ -462,25 +455,23 @@ private theorem computableInPolyTime_arctanInvApprox (d : ℕ) :
       omega)
   exact hiter.snd'.snd'
 
+@[local fun_prop]
 private theorem computableInPolyTime_piGuard : ComputableInPolyTime piGuard encUnary encUnary := by
-  unfold piGuard
-  exact unary_add' (binary_clog_two.comp (unary_to_binary.comp (unary_add' id' (const 8))))
-    (const 10)
+  have := binary_clog_two
+  polytime [piGuard]
 
 /-- `piApprox` is computable in polynomial time in unary precision `qBits`. -/
 theorem computableInPolyTime_piApprox : ComputableInPolyTime piApprox encUnary encNat := by
+  have hargs : ComputableInPolyTime (fun q => (q + piGuard q, q + 4))
+      encUnary (encProd encUnary encUnary) := by polytime
+  have ha5 := (computableInPolyTime_arctanInvApprox 5).comp' hargs
+  have ha239 := (computableInPolyTime_arctanInvApprox 239).comp' hargs
+  have hhalf : ComputableInPolyTime (fun q => 2 ^ (piGuard q - 1)) encUnary encNat :=
+    binary_two_pow.comp' (g := fun q => piGuard q - 1) (by polytime)
+  have hraw : ComputableInPolyTime (fun q => 16 * arctanInvApprox 5 (q + piGuard q) (q + 4) -
+      4 * arctanInvApprox 239 (q + piGuard q) (q + 4)) encUnary encNat := by polytime
   unfold piApprox
-  have hg := computableInPolyTime_piGuard
-  have hM : ComputableInPolyTime (fun q => q + piGuard q) encUnary encUnary :=
-    unary_add' id' hg
-  have hL : ComputableInPolyTime (fun q => q + 4) encUnary encUnary :=
-    unary_add' id' (const 4)
-  have ha5 := (computableInPolyTime_arctanInvApprox 5).comp (hM.prod hL)
-  have ha239 := (computableInPolyTime_arctanInvApprox 239).comp (hM.prod hL)
-  have hraw := binary_sub' (binary_mul' (const 16) ha5) (binary_mul' (const 4) ha239)
-  have hhalf := binary_two_pow.comp (unary_sub' hg (const 1))
-  have hden := binary_two_pow.comp hg
-  exact binary_div' (binary_add' hraw hhalf) hden
+  exact binary_div' (binary_add' hraw hhalf) (binary_two_pow.comp computableInPolyTime_piGuard)
 
 
 /-! ### 3. Pure-`ℕ` fixed-point `exp(-z)` and range-reduced powering -/
@@ -556,40 +547,22 @@ theorem expNegPow_le (qBits zFp K : ℕ) : expNegPow qBits zFp K ≤ 2 ^ qBits :
 theorem computableInPolyTime_expNegSeries :
     ComputableInPolyTime (fun p : ℕ × ℕ => expNegSeries p.1 p.2)
       (encProd encUnary encNat) encNat := by
-  have hS : ComputableInPolyTime (fun p : ℕ × ℕ => 2 ^ p.1)
-      (encProd encUnary encNat) encNat :=
-    binary_two_pow.comp (fst encUnary encNat)
-  have hzC : ComputableInPolyTime (fun p : ℕ × ℕ => min p.2 (2 ^ p.1))
-      (encProd encUnary encNat) encNat :=
-    binary_min' (snd encUnary encNat) hS
-  have hpar := hS.prod hzC
-  have hcount : ComputableInPolyTime (fun p : ℕ × ℕ => 2 * (p.1 + 2))
-      (encProd encUnary encNat) encUnary :=
-    unary_mul' (const 2) (unary_add' (fst encUnary encNat) (const 2))
-  have hinit : ComputableInPolyTime (fun p : ℕ × ℕ => (0, (2 ^ p.1, 0)))
-      (encProd encUnary encNat) (encProd encNat (encProd encNat encNat)) :=
-    (const 0).prod (hS.prod (const 0))
+  have := binary_two_pow
   have hstep : ComputableInPolyTime
       (fun q : (ℕ × ℕ) × (ℕ × (ℕ × ℕ)) => expNegStep q.1 q.2)
       (encProd (encProd encNat encNat) (encProd encNat (encProd encNat encNat)))
       (encProd encNat (encProd encNat encNat)) := by
-    unfold expNegStep
-    have hpar_q := fst (encProd encNat encNat) (encProd encNat (encProd encNat encNat))
-    have hst_q := snd (encProd encNat encNat) (encProd encNat (encProd encNat encNat))
-    have hSq := hpar_q.fst'
-    have hzq := hpar_q.snd'
-    have hj := hst_q.fst'
-    have hterm := hst_q.snd'.fst'
-    have hacc := hst_q.snd'.snd'
     have hcond : ComputableInPolyTime
         (fun q : (ℕ × ℕ) × (ℕ × (ℕ × ℕ)) => decide (q.2.1 % 2 = 0))
         (encProd (encProd encNat encNat) (encProd encNat (encProd encNat encNat))) encBool :=
-      decide_eq' (binary_mod' hj (const 2)) (const 0)
-    have hacc' := ite_decide hcond (binary_add' hacc hterm) (binary_sub' hacc hterm)
-    have hterm' := binary_div' (binary_mul' hterm hzq)
-      (binary_mul' (binary_add' hj (const 1)) hSq)
-    exact (binary_add' hj (const 1)).prod (hterm'.prod hacc')
-  have hiter := iterateWith hpar hcount hinit hstep
+      (binary_mod' (snd (encProd encNat encNat) _).fst' (const 2)).decide_eq' (const 0)
+    polytime [expNegStep]
+  have hiter := iterateWith (encPar := encProd encNat encNat)
+    (encState := encProd encNat (encProd encNat encNat))
+    (par := fun p : ℕ × ℕ => (2 ^ p.1, min p.2 (2 ^ p.1)))
+    (count := fun p : ℕ × ℕ => 2 * (p.1 + 2))
+    (init := fun p : ℕ × ℕ => (0, (2 ^ p.1, 0)))
+    (by polytime) (by polytime) (by polytime) hstep
     (bound := fun p => 12 * (encProd encUnary encNat p).length + 30) (by growth_poly)
     (fun p i hi => by
       have hinv := expNegStep_inv (2 ^ p.1) (min p.2 (2 ^ p.1)) (min_le_right _ _) i
@@ -612,23 +585,13 @@ theorem computableInPolyTime_expNegSeries :
 theorem computableInPolyTime_expNegPow :
     ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => expNegPow p.1.1 p.1.2 p.2)
       (encProd (encProd encUnary encNat) encUnary) encNat := by
-  have hS : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => 2 ^ p.1.1)
-      (encProd (encProd encUnary encNat) encUnary) encNat :=
-    binary_two_pow.comp (fst (encProd encUnary encNat) encUnary).fst'
-  have hb : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => expNegSeries p.1.1 p.1.2)
-      (encProd (encProd encUnary encNat) encUnary) encNat :=
-    computableInPolyTime_expNegSeries.comp (fst (encProd encUnary encNat) encUnary)
-  have hpar := hS.prod hb
-  have hcount : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => p.2)
-      (encProd (encProd encUnary encNat) encUnary) encUnary :=
-    snd (encProd encUnary encNat) encUnary
-  have hstep : ComputableInPolyTime
-      (fun q : (ℕ × ℕ) × ℕ => (q.2 * q.1.2) / q.1.1)
-      (encProd (encProd encNat encNat) encNat) encNat := by
-    have hpar_q := fst (encProd encNat encNat) encNat
-    have hp_q := snd (encProd encNat encNat) encNat
-    exact binary_div' (binary_mul' hp_q hpar_q.snd') hpar_q.fst'
-  exact iterateWith (step := fun (par : ℕ × ℕ) (x : ℕ) => (x * par.2) / par.1) hpar hcount hS hstep
+  have := binary_two_pow
+  have := computableInPolyTime_expNegSeries
+  exact iterateWith (encPar := encProd encNat encNat) (encState := encNat)
+    (par := fun p : (ℕ × ℕ) × ℕ => (2 ^ p.1.1, expNegSeries p.1.1 p.1.2))
+    (count := fun p : (ℕ × ℕ) × ℕ => p.2) (init := fun p : (ℕ × ℕ) × ℕ => 2 ^ p.1.1)
+    (step := fun (par : ℕ × ℕ) (x : ℕ) => (x * par.2) / par.1)
+    (by polytime) (by polytime) (by polytime) (by polytime)
     (bound := fun p => (encProd (encProd encUnary encNat) encUnary p).length + 2) (by growth_poly)
     (fun p i _ => by
       have hle : (fun x => (x * expNegSeries p.1.1 p.1.2) / 2 ^ p.1.1)^[i] (2 ^ p.1.1) ≤

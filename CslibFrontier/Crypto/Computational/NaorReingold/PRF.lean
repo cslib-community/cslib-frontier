@@ -18,7 +18,6 @@ import CslibFrontier.Crypto.Computational.PseudorandomFunction.TruthTable
 import CslibFrontier.Crypto.Computational.Stretch
 import CslibFrontier.Crypto.Game.Statistical
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.BitString.List
@@ -28,6 +27,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.Linarith
 
@@ -319,21 +319,16 @@ private theorem advantage_evalNaorReingoldTape_uniform_le (inLen outLen : ℕ �
       F.naorReingoldHashedRealGame (fun k => PMF.pure (desc k)) inLen outLen bound
         (fun k _ => adversary k []) n =
       (ν.bind fun α₀ => (PMF.iid ν m).map (α₀, ·)).bind detRun := by
-    simp only [pmf_norm, naorReingoldHashedRealGame, seededSetup, linearHashSeedLen]
-    change ((Cslib.BitString.uniformList H).bind fun seed =>
-      ν.bind fun α₀ => (PMF.uniformOfFintype (Fin m → ZMod (F.order d))).bind fun α => _) =
-      ν.bind fun α₀ => (PMF.iid ν m).bind fun α => detRun (α₀, α)
-    rw [PMF.bind_comm (Cslib.BitString.uniformList H) ν]
-    congr 1 with α₀ : 1
-    rw [PMF.bind_comm (Cslib.BitString.uniformList H)
-      (PMF.uniformOfFintype (Fin m → ZMod (F.order d))), ← PMF.iid_uniformOfFintype m]
+    simp only [pmf_norm, naorReingoldHashedRealGame, seededSetup, linearHashSeedLen,
+      ν, detRun, H, d, ℓ, m, PMF.iid_uniformOfFintype]
+    pmf_swap
   change Game.advantage
     ((Cslib.BitString.uniformList (E + (m * E + H))).bind _)
     (F.naorReingoldHashedRealGame _ _ _ _ _ n) ≤ _
   rw [hlhs, hrhs, Game.advantage_eq_nnDist, ← NNReal.coe_le_coe, coe_nnDist]
   have hswap (p : PMF (ZMod (F.order d))) (q : PMF (Fin m → ZMod (F.order d))) :
       (p.bind fun α₀ => q.map (α₀, ·)) = (q.bind fun α => p.map (·, α)) := by
-    simp only [PMF.map]; exact PMF.bind_comm p q _
+    pmf_swap
   calc dist ((μ.bind fun α₀ => (PMF.iid μ m).map (α₀, ·)).bind detRun)
         ((ν.bind fun α₀ => (PMF.iid ν m).map (α₀, ·)).bind detRun)
       ≤ dist (μ.bind fun α₀ => (PMF.iid μ m).map (α₀, ·))

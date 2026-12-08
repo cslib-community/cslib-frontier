@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSwarProg
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Certified `Memory.Prog` Hash, Feistel Quotient, and Salted Fingerprint Subroutines
@@ -71,22 +72,6 @@ open Cslib.Probability
 @[expose] def hashEvalCostWhp (c : ℕ) : ℕ :=
   1 + 2 * dTabWhp c * (cTabWhp c + 2)
 
-private theorem stage1RedGenProg_spec {U w w₀ R c_tab d b_char M_out hBase F : ℕ}
-    {θ : BitPackedDoubleTabulation.Seed w₀ c_tab d b_char M_out} {s : Memory.State}
-    (hw₀ : 0 < w₀) (hh_lt : hBase < F)
-    (hrep : BitPackedDoubleTabulation.SeedRep hBase w w₀ c_tab d b_char M_out θ s.mem)
-    (u : Fin U) :
-    let prog := stage1RedGenProg (mkHashParams w w₀ R c_tab d b_char M_out, (hBase, u.val))
-    (Memory.spec 0).clientState s prog = s ∧
-    (Memory.spec 0).clientResult s prog = (multiplyShiftReduced U w₀ R θ.1 u).val ∧
-    memoryCost prog s = 1 ∧
-    ValidProg w F s prog := by
-  refine ⟨clientState_stage1RedGenProg .., clientResult_stage1RedGenProg hw₀ hrep.1 u,
-    memoryCost_stage1RedGenProg .., ?_⟩
-  unfold stage1RedGenProg
-  simp only [pure_bind]
-  exact validProg_bind (validProg_read hh_lt) (validProg_pure _)
-
 private theorem evalGenProg_spec {U w w₀ R c_tab d b_char M_out s_max hBase F : ℕ}
     {θ : BitPackedDoubleTabulation.Seed w₀ c_tab d b_char M_out} {s : Memory.State}
     (hw : 0 < w) (hw₀ : 0 < w₀) (hs_max : s_max ≤ 2 ^ b_char)
@@ -105,6 +90,24 @@ private theorem evalGenProg_spec {U w w₀ R c_tab d b_char M_out s_max hBase F 
   exact ⟨hst, hres, BitPackedDoubleTabulation.memoryCost_evalGenProg ..,
     fun hm => BitPackedDoubleTabulation.validHistory_evalGenProg rfl hw
       (salt.isLt.trans_le hs_max) (hseg.trans hm.2)⟩
+
+attribute [local irreducible] ValidProg
+attribute [local valid_prog] validProg_pure validProg_bind validProg_ite
+
+private theorem stage1RedGenProg_spec {U w w₀ R c_tab d b_char M_out hBase F : ℕ}
+    {θ : BitPackedDoubleTabulation.Seed w₀ c_tab d b_char M_out} {s : Memory.State}
+    (hw₀ : 0 < w₀) (hh_lt : hBase < F)
+    (hrep : BitPackedDoubleTabulation.SeedRep hBase w w₀ c_tab d b_char M_out θ s.mem)
+    (u : Fin U) :
+    let prog := stage1RedGenProg (mkHashParams w w₀ R c_tab d b_char M_out, (hBase, u.val))
+    (Memory.spec 0).clientState s prog = s ∧
+    (Memory.spec 0).clientResult s prog = (multiplyShiftReduced U w₀ R θ.1 u).val ∧
+    memoryCost prog s = 1 ∧
+    ValidProg w F s prog := by
+  refine ⟨clientState_stage1RedGenProg .., clientResult_stage1RedGenProg hw₀ hrep.1 u,
+    memoryCost_stage1RedGenProg .., ?_⟩
+  unfold stage1RedGenProg
+  valid_prog [validProg_read hh_lt]
 
 /-! ## Section 2: Compact 38-Word Hash Runtime Parameter Bundle (`HashRt`) -/
 
@@ -319,14 +322,12 @@ theorem feistelSplitRtProg_spec {c U V w n_max base u_val : ℕ} {θ : SeedWhp c
   unfold feistelSplitRtProg
   have hbb : hrBBits (mkHashRt c U w n_max base) = bWhp n_max := rfl
   simp only [pure_bind, hbb]
-  refine ⟨by rw [clientState_bind, hst]; rfl, ?_, ?_,
-    validProg_bind hvp (hst ▸ validProg_pure _)⟩
-  · rw [clientResult_bind, hst, hres, StateTransitionSpec.clientResult_pure]
-    refine Prod.ext ?_ hq_eq
-    dsimp only [mkHashRt, hrBBits, hrMaskBkt, feistelBucket, keyLow, numBucketsWhp]
-    rw [← hq_eq, Nat.and_two_pow_sub_one_eq_mod, Nat.and_two_pow_sub_one_eq_mod]
-  · simpa only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hst, memoryCost_pure,
-      Nat.add_zero] using hmc
+  refine ⟨by rw [clientState_bind, hst]; rfl, ?_, by prog_cost [hst, hmc],
+    by valid_prog [hvp] with [hst]⟩
+  rw [clientResult_bind, hst, hres, StateTransitionSpec.clientResult_pure]
+  refine Prod.ext ?_ hq_eq
+  dsimp only [mkHashRt, hrBBits, hrMaskBkt, feistelBucket, keyLow, numBucketsWhp]
+  rw [← hq_eq, Nat.and_two_pow_sub_one_eq_mod, Nat.and_two_pow_sub_one_eq_mod]
 
 /-- Reconstruct key `feistelReconstruct (bWhp n_max) (bktHash ...) b q` (`d = ((hrt, b), q)` with
 `q < 2 ^ quotBitsWhp U n_max`). -/
@@ -386,13 +387,11 @@ private theorem feistelReconstructRtProg_spec {c U V w n_max base b q : ℕ} {θ
   dsimp only
   unfold feistelReconstructRtProg
   simp only [pure_bind]
-  refine ⟨by rw [clientState_bind, hst]; rfl, ?_, ?_,
-    validProg_bind hvp (hst ▸ validProg_pure _)⟩
-  · rw [clientResult_bind, hst, hres, StateTransitionSpec.clientResult_pure]
-    dsimp only [mkHashRt, hrMaskBkt, hrBBits, feistelReconstruct, numBucketsWhp]
-    rw [Nat.shiftLeft_eq, Nat.and_two_pow_sub_one_eq_mod, Nat.and_two_pow_sub_one_eq_mod]
-  · simpa only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hst, memoryCost_pure,
-      Nat.add_zero] using hmc
+  refine ⟨by rw [clientState_bind, hst]; rfl, ?_, by prog_cost [hst, hmc],
+    by valid_prog [hvp] with [hst]⟩
+  rw [clientResult_bind, hst, hres, StateTransitionSpec.clientResult_pure]
+  dsimp only [mkHashRt, hrMaskBkt, hrBBits, feistelReconstruct, numBucketsWhp]
+  rw [Nat.shiftLeft_eq, Nat.and_two_pow_sub_one_eq_mod, Nat.and_two_pow_sub_one_eq_mod]
 
 /-- Compute `if h : kv < U then fpReducedKey c U n_max θ.2 ⟨kv, h⟩ else 0` (`d = (hrt, kv)`). -/
 @[irreducible] def fpReducedKeyOptRtProg (d : HashRt × ℕ) : Memory.Prog ℕ := do
@@ -568,11 +567,10 @@ theorem rKeyOfQuotRtProg_spec {c U V w n_max base b q : ℕ} {θ : SeedWhp c U n
     fpReducedKeyOptRtProg_spec (kv := kv) henv hseed (s := s)
   dsimp only
   unfold rKeyOfQuotRtProg
-  refine ⟨by rw [clientState_bind, hst1, hres1, hst2],
-    by rw [clientResult_bind, hst1, hres1, hres2], ?_,
-    validProg_bind hvp1 (by rwa [hst1, hres1])⟩
-  rw [memoryCost_bind_of_clientState_eq hst1, hres1]
-  exact Nat.add_le_add hmc1 hmc2
+  exact ⟨by rw [clientState_bind, hst1, hres1, hst2],
+    by rw [clientResult_bind, hst1, hres1, hres2],
+    by prog_cost [hst1, hres1, hmc1, hmc2],
+    by valid_prog [hvp1, hvp2] with [hst1, hres1]⟩
 
 /-- Composite salted fingerprint from `(((hrt, salt), b), q)` (`q < 2 ^ quotBitsWhp U n_max`),
 matching `FastState.fpAt` when `q = fs.quotArr (fs.physSlot n_max b loc)`. -/
@@ -619,11 +617,10 @@ theorem fpOfQuotRtProg_spec {c U V w n_max base salt b q : ℕ} {θ : SeedWhp c 
     fpOfSaltOptRtProg_spec (salt := salt) (kv := kv) henv hseed (s := s)
   dsimp only
   unfold fpOfQuotRtProg
-  refine ⟨by rw [clientState_bind, hst1, hres1, hst2],
-    by rw [clientResult_bind, hst1, hres1, hres2], ?_,
-    validProg_bind hvp1 (by rwa [hst1, hres1])⟩
-  rw [memoryCost_bind_of_clientState_eq hst1, hres1, Nat.two_mul]
-  exact Nat.add_le_add hmc1 hmc2
+  exact ⟨by rw [clientState_bind, hst1, hres1, hst2],
+    by rw [clientResult_bind, hst1, hres1, hres2],
+    by prog_cost [hst1, hres1, hmc1, hmc2],
+    by valid_prog [hvp1, hvp2] with [hst1, hres1]⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 

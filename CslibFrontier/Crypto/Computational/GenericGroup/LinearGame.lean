@@ -24,6 +24,7 @@ import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.PMF.UniformSubset
 import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.SuppCases
 import Mathlib.Algebra.Field.ZMod
 
 /-!
@@ -579,8 +580,7 @@ private theorem consistent_of_mem_support_realStep {x : ι → ZMod q} {tab : Ta
   | fwd K =>
     rcases h₁ : tab.lookup K with _ | ℓ
     · rcases h₂ : (rep x tab).lookup (ev x K) with _ | ℓ
-      · simp only [realStep, h₁, h₂, PMF.mem_support_map_iff] at hy
-        obtain ⟨ℓ, hℓ, rfl⟩ := hy
+      · supp_cases hy [realStep, h₁, h₂] with ⟨ℓ, hℓ, rfl⟩
         have hK : ev x K ∉ tab.map fun e => ev x e.1 := by
           intro hmem
           obtain ⟨e, he, heq⟩ := List.mem_map.mp hmem
@@ -595,18 +595,13 @@ private theorem consistent_of_mem_support_realStep {x : ι → ZMod q} {tab : Ta
     rcases h : keyOf tab ℓ with _ | K
     · have hℓ : ℓ ∉ tab.map Prod.snd := keyOf_eq_none_iff.mp h
       have hlen : tab.length < q := by simpa using length_lt_of_notMem hcon.2 hℓ
-      simp only [realStep, h, PMF.mem_support_bind_iff] at hy
-      obtain ⟨b, hb, hy⟩ := hy
+      supp_cases hy [realStep, h] with ⟨b, hb, hy⟩
       have hb' := mem_of_mem_support_draw (freshConsts_nonempty hlen) hb
       obtain ⟨b₀, _, rfl, hv⟩ : ∃ b₀ flag, y = ((0, b₀), ((0, b₀), ℓ) :: tab, flag) ∧
           b₀ ∈ freshValues x tab := by
-        by_cases hcl : Clash x tab (0, b)
-        · rw [ite_eq_left hcl, PMF.mem_support_map_iff] at hy
-          obtain ⟨b', hb'', rfl⟩ := hy
-          exact ⟨b', true, rfl, mem_of_mem_support_draw (freshValues_nonempty x hlen) hb''⟩
-        · rw [ite_eq_right hcl, PMF.mem_support_pure_iff] at hy
-          subst hy
-          exact ⟨b, false, rfl, not_not.mp (mt (clash_iff_notMem_freshValues hb').mpr hcl)⟩
+        rcases hy with ⟨-, b', hb'', rfl⟩ | ⟨hcl, rfl⟩
+        · exact ⟨b', true, rfl, mem_of_mem_support_draw (freshValues_nonempty x hlen) hb''⟩
+        · exact ⟨b, false, rfl, not_not.mp (mt (clash_iff_notMem_freshValues hb').mpr hcl)⟩
       simp only [freshValues, Finset.mem_filter, Finset.mem_univ, true_and] at hv
       exact ⟨List.nodup_cons.mpr ⟨by simpa [ev_zero_left] using hv, hcon.1⟩,
         List.nodup_cons.mpr ⟨hℓ, hcon.2⟩⟩
@@ -665,25 +660,23 @@ private theorem symStep_support {x : ι → ZMod q} {tab : Tab ι q} (p : Prim �
   cases p with
   | fwd K =>
     rcases h₁ : tab.lookup K with _ | ℓ
-    · simp only [symStep, h₁, PMF.mem_support_map_iff] at hy
-      obtain ⟨ℓ, -, rfl⟩ := hy
+    · supp_cases hy [symStep, h₁] with ⟨ℓ, -, rfl⟩
       refine ⟨fun e he => List.mem_cons_of_mem _ he, fun hflag => ?_⟩
       obtain ⟨m, hm⟩ := Option.isSome_iff_exists.mp hflag
       obtain ⟨e, he, heq⟩ := List.mem_map.mp (List.mem_of_lookup_eq_some hm)
       simp only [Prod.mk.injEq] at heq
       exact ⟨e, List.mem_cons_of_mem _ he, (K, ℓ), List.mem_cons_self,
         lookup_eq_none_iff'.mp h₁ e he, heq.1⟩
-    · simp only [symStep, h₁, PMF.mem_support_pure_iff] at hy
-      exact hy ▸ ⟨fun _ he => he, by simp⟩
+    · supp_cases hy [symStep, h₁]
+      exact ⟨fun _ he => he, by simp⟩
   | inv ℓ =>
     rcases h : keyOf tab ℓ with _ | K
-    · simp only [symStep, h, PMF.mem_support_map_iff] at hy
-      obtain ⟨b, -, rfl⟩ := hy
+    · supp_cases hy [symStep, h] with ⟨b, -, rfl⟩
       refine ⟨fun e he => List.mem_cons_of_mem _ he, fun hflag => ?_⟩
       obtain ⟨e, he, hne, heq⟩ := of_decide_eq_true hflag
       exact ⟨e, List.mem_cons_of_mem _ he, ((0, b), ℓ), List.mem_cons_self, hne, heq⟩
-    · simp only [symStep, h, PMF.mem_support_pure_iff] at hy
-      exact hy ▸ ⟨fun _ he => he, by simp⟩
+    · supp_cases hy [symStep, h]
+      exact ⟨fun _ he => he, by simp⟩
 
 omit [DecidableEq ι] in
 /-- A raised flag of the symbolic handler means that two distinct keys agree at `x`. -/
@@ -692,8 +685,7 @@ private theorem symFlag_preserve (x : ι → ZMod q) (p : Prim ι q) (s : Tab ι
     (h : (a, s') ∈ (withBadFlag (symStep x) p s).support) :
     s'.2 = true → HasImageCollision (ev x) s'.1 := by
   obtain ⟨tab, b⟩ := s
-  simp only [withBadFlag, PMF.mem_support_map_iff, Prod.map, id, Prod.mk.injEq] at h
-  obtain ⟨y, hy, -, rfl⟩ := h
+  supp_cases h [withBadFlag, Prod.map, id] with ⟨y, hy, -, rfl⟩
   obtain ⟨hsub, hflag⟩ := symStep_support p hy
   exact fun hb => (Bool.or_eq_true_iff.mp hb).elim (fun h => (hs h).mono hsub) hflag
 
@@ -704,19 +696,13 @@ private theorem length_le_of_mem_support_symOracle (p : Prim ι q) (tab : Tab ι
     tab'.length ≤ tab.length + 1 := by
   cases p with
   | fwd K =>
-    cases h₁ : tab.lookup K <;>
-      simp only [symOracle, h₁, PMF.mem_support_map_iff, PMF.mem_support_pure_iff,
-        Prod.mk.injEq] at h
-    · obtain ⟨_, -, -, rfl⟩ := h
-      exact le_rfl
-    · exact h.2 ▸ Nat.le_succ _
+    cases h₁ : tab.lookup K <;> supp_cases h [symOracle, h₁]
+    · exact le_rfl
+    · exact Nat.le_succ _
   | inv ℓ =>
-    cases h₂ : keyOf tab ℓ <;>
-      simp only [symOracle, h₂, PMF.mem_support_map_iff, PMF.mem_support_pure_iff,
-        Prod.mk.injEq] at h
-    · obtain ⟨_, -, -, rfl⟩ := h
-      exact le_rfl
-    · exact h.2 ▸ Nat.le_succ _
+    cases h₂ : keyOf tab ℓ <;> supp_cases h [symOracle, h₂]
+    · exact le_rfl
+    · exact Nat.le_succ _
 
 end Tables
 
@@ -873,7 +859,7 @@ omit [DecidableEq ι] in
 private theorem consistent_of_mem_support_withBadFlag {x : ι → ZMod q} {s : Tab ι q × Bool}
     (hs : Consistent x s.1) (p : Prim ι q) {y : PrimSpec ι q p × (Tab ι q × Bool)}
     (h : y ∈ (withBadFlag (realStep x) p s).support) : Consistent x y.2.1 := by
-  obtain ⟨z, hz, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp h
+  supp_cases h [withBadFlag] with ⟨z, hz, rfl⟩
   simpa using consistent_of_mem_support_realStep hs p hz
 
 omit [DecidableEq ι] in

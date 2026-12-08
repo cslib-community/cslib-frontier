@@ -11,6 +11,7 @@ public import CslibFrontier.Probability.MarkovChain.Spectral
 public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.Quantile
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Data.Finset.Max
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -165,12 +166,10 @@ theorem edgeFlow_le_sum (P : MarkovChain S) (π : PMF S) (A B : Finset S) :
 theorem edgeFlow_lazy_of_disjoint (P : MarkovChain S) (π : PMF S) {A B : Finset S}
     (hAB : Disjoint A B) :
     P.lazy.edgeFlow π A B = P.edgeFlow π A B / 2 := by
-  rw [edgeFlow_eq_sum, edgeFlow_eq_sum, sum_div]
-  refine sum_congr rfl fun x hx => ?_
-  rw [sum_div]
-  refine sum_congr rfl fun y hy => ?_
-  have hxy : x ≠ y := fun h => Finset.disjoint_left.1 hAB hx (h ▸ hy)
-  rw [lazy_apply_of_ne P hxy, ENNReal.toReal_mul, ENNReal.toReal_inv, ENNReal.toReal_ofNat]
+  simp only [edgeFlow_eq_sum, sum_div]
+  refine sum_congr rfl fun x hx => sum_congr rfl fun y hy => ?_
+  rw [lazy_apply_of_ne P (Finset.disjoint_iff_ne.1 hAB x hx y hy)]
+  ennreal_to_real
   ring
 
 variable [Fintype S]
@@ -922,11 +921,8 @@ theorem isReversible_ofSymmetricWeights [DecidableEq S]
   intro x y
   rcases eq_or_ne x y with rfl | hxy
   · rfl
-  · refine (ENNReal.toReal_eq_toReal_iff'
-      (ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _))
-      (ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _))).1 ?_
-    rw [ENNReal.toReal_mul, ENNReal.toReal_mul,
-      toReal_mul_ofSymmetricWeights_of_ne c w hc_nn hw hW hxy,
+  · ennreal_to_real
+    rw [toReal_mul_ofSymmetricWeights_of_ne c w hc_nn hw hW hxy,
       toReal_mul_ofSymmetricWeights_of_ne c w hc_nn hw hW hxy.symm, hc_symm x y]
 
 /-- Edge flow of `ofSymmetricWeights c w` between disjoint sets `A` and `B` equals

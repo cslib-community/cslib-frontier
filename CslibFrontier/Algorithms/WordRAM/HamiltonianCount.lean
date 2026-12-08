@@ -163,17 +163,13 @@ private theorem one_le_word_prod (n : ℕ) : 1 ≤ 2 ^ n * (n + 1) ^ n :=
 
 theorem inputFits (I : Instance) {w : ℕ} (hfit : I.FitsWidth w) : InputFits w I.encode := by
   have h1 := one_le_word_prod I.n
+  unfold FitsWidth wordBound at hfit
   rw [Instance.encode, ← List.singleton_append]
   simp only [List.ofFn_eq_map]
   exact InputFits.flatMap_finRange [I.n] (fun u v => if I.adj u v then 1 else 0)
-    (hfit.of_le (by simp only [List.length_singleton]; unfold wordBound; nlinarith))
-    (fun x hx => by
-      simp only [List.mem_singleton] at hx; subst hx
-      exact hfit.of_le (by unfold wordBound; nlinarith))
-    (fun _ _ => by
-      split_ifs
-      · exact hfit.of_le (by unfold wordBound; nlinarith)
-      · exact fits_zero w)
+    (by simp only [List.length_singleton]; fits)
+    (fun x hx => by simp only [List.mem_singleton] at hx; subst hx; fits)
+    (fun _ _ => by split_ifs <;> fits)
 
 private theorem init_mem_adj (I : Instance) (u v : Fin I.n) :
     (Memory.State.init I.encode).mem (2 + u.val * I.n + v.val) = if I.adj u v then 1 else 0 := by
@@ -1113,17 +1109,14 @@ private theorem pow2Prog_spec {w : ℕ} (I : Instance) (hfit : I.FitsWidth w)
     (s₀ : Memory.State) (hs₀_fr : 0 < s₀.frontier) :
     iterationSafe pow2Step Pow2StepSafe w I.n I.n 1 s₀ ∧
       Memory.FramedTriple w s₀ (pow2Prog I.n) I.n ∅ fun r t => r = 2 ^ I.n ∧ t = s₀ := by
-  have h2n_fit : Fits w (2 ^ I.n) := hfit.of_le (by
-    have := Nat.le_mul_of_pos_right (2 ^ I.n) (Nat.one_le_pow I.n (I.n + 1) (by omega))
-    unfold Instance.wordBound
-    omega)
+  have h2n_fit : Fits w (2 ^ I.n) := by
+    unfold Instance.FitsWidth Instance.wordBound at hfit
+    fits [Nat.one_le_pow I.n (I.n + 1) (by omega)]
   refine (Memory.FramedTriple.iterate (body := pow2Step) (c := 1)
     (fun k p t => p = 2 ^ k ∧ t = s₀) ⟨rfl, rfl⟩ (fun k hk p t ⟨hp, ht⟩ _ => ?_)
     fun _ _ h _ => h).imp_right fun h => h.mono (by omega) fun _ _ => id
   subst hp ht
-  refine ⟨h2n_fit.of_le ?_, ?_⟩
-  · rw [← two_mul, ← pow_succ']
-    exact Nat.pow_le_pow_right (by norm_num) hk
+  refine ⟨by dsimp only [Pow2StepSafe]; fits, ?_⟩
   unfold pow2Step
   framed_triple
 
@@ -1212,8 +1205,7 @@ private theorem maskStep_realizes :
     obtain ⟨h2, hwalks, hodo, hsum⟩ := h
     first
     | decide
-    | exact h2
-    | exact h2.of_le (by omega)
+    | fits
     | exact hwalks
     | exact hodo
     | (simp only [hc, ↓reduceIte] at hsum; exact hsum)
@@ -1259,8 +1251,7 @@ private theorem countHamProg_realizes :
   all_goals
     obtain ⟨hfr, h3, h3n, hzero, hpow, hmask, hsub⟩ := h
     first
-    | exact h3.of_le (by decide)
-    | exact h3n
+    | fits
     | exact hzero
     | exact hpow
     | exact hmask

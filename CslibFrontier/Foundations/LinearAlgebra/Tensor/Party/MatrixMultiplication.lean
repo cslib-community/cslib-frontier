@@ -39,7 +39,7 @@ private abbrev target : Fin 3 → Fin 3 := ![2, 1, 2]
 
 section
 
-variable (K : Type) [CommSemiring K] (p q r : ℕ)
+variable (K : Type*) [CommSemiring K] (p q r : ℕ)
 
 private abbrev triangle := wires K source target (![p, q, r] : Fin 3 → ℕ)
 
@@ -88,7 +88,7 @@ end
 
 namespace SpectralPoint
 
-variable {K I : Type} [Field K] [Fintype I] [DecidableEq I] (F : SpectralPoint K I)
+variable {K : Type*} {I : Type} [Field K] [Fintype I] [DecidableEq I] (F : SpectralPoint K I)
 
 /-- A spectral point prices the three wires of rectangular matrix multiplication at most as
 highly as the shared label of a rank decomposition. The three sites may coincide. -/

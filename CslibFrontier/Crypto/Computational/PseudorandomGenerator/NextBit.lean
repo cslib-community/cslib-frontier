@@ -19,9 +19,9 @@ import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.HiddenBit
 import CslibFrontier.Crypto.Game.Hybrid
-import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Crypto.Primitives.PRG.NextBit
-import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Probability.Product.Split
 import CslibFrontier.Tactic.PPT
@@ -486,9 +486,8 @@ theorem guessingAdvantage_nextBitPredictionGame_wordNextBitPredictor
           wordNextBitStepGame generator length adversary n ⟨i.val, hi⟩
         else
           PMF.uniformOfFintype Bool := by
-    simp only [nextBitPredictionGame, hpos, ↓reduceDIte, PMF.monad_bind_eq_bind]
-    rw [PMF.bind_comm]
-    refine congrArg _ (funext fun i => ?_)
+    simp only [nextBitPredictionGame, hpos, ↓reduceDIte, pmf_norm]
+    pmf_swap with i
     simp only [i.isLt, ↓reduceDIte, wordNextBitStepGame]
     rfl
   apply NNReal.coe_injective
@@ -576,23 +575,17 @@ theorem eval_prgIdealGame_nextBitDistinguisher (length : ℕ → ℕ)
       PMF.uniformOfFintype Bool := by
   rw [eval_prgIdealGame, distinguishingGame_eq_bind]
   by_cases hl : 0 < length n
-  · simp only [nextBitDistinguisher, hl, ↓reduceIte, ProbComp.eval_bind,
-      ProbComp.eval_sampleDyadicIndex, PMF.monad_bind_eq_bind, PMF.bind_map, Function.comp_def]
-    rw [PMF.bind_comm]
-    refine (congrArg _ (funext fun i => ?_)).trans (PMF.bind_const _ _)
+  · simp only [nextBitDistinguisher, hl, ↓reduceIte, ProbComp.eval_sampleDyadicIndex, pmf_norm]
+    rw [← PMF.bind_const (PMF.uniformOfFintype (Fin (dyadicSize (length n - 1))))
+      (PMF.uniformOfFintype Bool)]
+    pmf_swap with i
     by_cases hi : i.val < length n
-    · simp only [hi, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure]
-      rw [show (fun word : List Bool =>
-          (ProbComp.eval (predictor n (word.take i.val))).bind fun guess =>
-            PMF.pure (decide (guess = word.getD i.val false))) =
-          fun word => (ProbComp.eval (predictor n (word.take i.val))).map
-            fun guess => decide (guess = word.getD i.val false) from
-        funext fun word => PMF.bind_pure_comp _ _]
+    · simp only [hi, ↓reduceIte, pmf_norm]
       exact uniformList_bind_take_getD_eq_uniform_bool hi
         (fun w => ProbComp.eval (predictor n w))
     · simp only [hi, ↓reduceIte, ProbComp.eval_uniform, PMF.bind_const]
-  · simp only [nextBitDistinguisher, hl, ↓reduceIte, ProbComp.eval_uniform, PMF.monad_bind_eq_bind,
-      PMF.bind_const]
+  · simp only [nextBitDistinguisher, hl, ↓reduceIte, ProbComp.eval_uniform, PMF.bind_const,
+      pmf_norm]
 
 /-- Exact quantitative advantage of `nextBitDistinguisher`: when `0 < length n`, its PRG advantage
 equals `(length n / dyadicSize (length n - 1))` times `predictor`'s random-index guessing
@@ -614,22 +607,18 @@ theorem advantage_nextBitDistinguisher_eq (generator : List Bool → List Bool)
         (PMF.uniformOfFintype (Fin (dyadicSize (length n - 1)))).bind fun i =>
           if hi : i.val < length n then stepGame ⟨i.val, hi⟩ else PMF.uniformOfFintype Bool := by
     rw [eval_prgRealGame, distinguishingGame_eq_bind]
-    simp only [nextBitDistinguisher, hpos, ↓reduceIte, ProbComp.eval_bind,
-      ProbComp.eval_sampleDyadicIndex, PMF.monad_bind_eq_bind, PMF.bind_map, Function.comp_def]
-    rw [PMF.bind_comm]
-    refine congrArg _ (funext fun i => ?_)
+    simp only [nextBitDistinguisher, hpos, ↓reduceIte, ProbComp.eval_sampleDyadicIndex, pmf_norm]
+    pmf_swap with i
     by_cases hi : i.val < length n
-    · simp only [hi, ↓reduceIte, ↓reduceDIte, stepGame, ProbComp.eval_bind, ProbComp.eval_pure,
-        PMF.bind_map, generatorEnsemble]
+    · simp only [hi, ↓reduceIte, ↓reduceDIte, stepGame, generatorEnsemble, pmf_norm]
       rfl
     · simp only [hi, ↓reduceIte, ↓reduceDIte, ProbComp.eval_uniform, PMF.bind_const]
   have hpred :
       nextBitPredictionGame generator length predictor n =
         (PMF.uniformOfFintype (Fin (length n))).bind fun i =>
           if hi : i.val < length n then stepGame ⟨i.val, hi⟩ else PMF.uniformOfFintype Bool := by
-    simp only [nextBitPredictionGame, hpos, ↓reduceDIte, PMF.monad_bind_eq_bind]
-    rw [PMF.bind_comm]
-    refine congrArg _ (funext fun i => ?_)
+    simp only [nextBitPredictionGame, hpos, ↓reduceDIte, pmf_norm]
+    pmf_swap with i
     simp only [i.isLt, ↓reduceDIte, stepGame, Fin.eta]
     rfl
   have hLD : length n ≤ dyadicSize (length n - 1) := by
@@ -686,8 +675,7 @@ theorem PseudorandomGenerator.nextBitUnpredictableRandomIndex
         (ProbComp.eval (prgRealGame generator (nextBitDistinguisher length predictor) n))
         (ProbComp.eval (prgIdealGame length (nextBitDistinguisher length predictor) n))) := by
     simpa only [eval_prgRealGame, eval_prgIdealGame] using hG.indistinguishable _ hD
-  refine negligible_of_le (hadv.const_mul 2) fun n => ?_
-  exact guessingAdvantage_nextBitPredictionGame_le generator length predictor
+  negligible using fun n => guessingAdvantage_nextBitPredictionGame_le generator length predictor
     (lt_of_le_of_lt (Nat.zero_le n) (hG.stretch n))
 
 /-- A deterministic polynomial-time generator with positive fixed output length (`0 < length n`)
@@ -709,15 +697,12 @@ theorem computationallyIndistinguishable_of_nextBitUnpredictableRandomIndex
       (fun n => BitString.uniformList (length n)) := by
   intro adversary ha
   have hl := PRG.polyTime_length hg hlen
-  have hP : IsPPT encBool (wordNextBitPredictor length adversary) :=
-    isPPT_wordNextBitPredictor hl ha
-  have hadv : Negligible (fun n => Game.guessingAdvantage
-      (nextBitPredictionGame generator length (wordNextBitPredictor length adversary) n)) :=
-    hunpred _ hP
-  refine (hadv.polynomiallyBounded_mul hl.polynomiallyBounded).congr fun n => ?_
-  have hLne : (length n : ℝ≥0) ≠ 0 := by exact_mod_cast (hpos n).ne'
-  rw [guessingAdvantage_nextBitPredictionGame_wordNextBitPredictor hlen adversary (hpos n),
-    mul_div_cancel₀ _ hLne, eval_prgRealGame, eval_prgIdealGame]
+  have _ := hunpred _ (isPPT_wordNextBitPredictor hl ha)
+  negligible using fun n => by
+    have hLne : (length n : ℝ≥0) ≠ 0 := by exact_mod_cast (hpos n).ne'
+    simpa only [eval_prgRealGame, eval_prgIdealGame] using ((div_eq_iff hLne).mp
+      (guessingAdvantage_nextBitPredictionGame_wordNextBitPredictor
+        hlen adversary (hpos n)).symm).le
 
 /-- A polynomial-time length-stretching generator that is random-index next-bit unpredictable is a
 `PseudorandomGenerator`. -/
@@ -924,21 +909,14 @@ theorem eval_prgIdealGame_twoStageNextBitDistinguisher {σ : Type} (length : ℕ
     ProbComp.eval (prgIdealGame length (twoStageNextBitDistinguisher length adversary) n) =
       PMF.uniformOfFintype Bool := by
   rw [eval_prgIdealGame, distinguishingGame_eq_bind]
-  simp only [PMF.monad_bind_eq_bind, eval_twoStageNextBitDistinguisher_eq]
-  rw [PMF.bind_comm]
-  have hconst : (fun p : ℕ × σ =>
-      (BitString.uniformList (length n)).bind fun word =>
-        if p.1 < length n then
-          (ProbComp.eval ((adversary n).guess p.2 (word.take p.1))).map
-            fun guess => decide (guess = word.getD p.1 false)
-        else PMF.uniformOfFintype Bool) = fun _ => PMF.uniformOfFintype Bool := by
-    funext p
-    by_cases hi : p.1 < length n
-    · simp only [hi, ↓reduceIte]
-      exact uniformList_bind_take_getD_eq_uniform_bool hi
-        (fun w => ProbComp.eval ((adversary n).guess p.2 w))
-    · simp only [hi, ↓reduceIte, PMF.bind_const]
-  rw [hconst, PMF.bind_const]
+  simp only [pmf_norm, eval_twoStageNextBitDistinguisher_eq]
+  rw [← PMF.bind_const (ProbComp.eval ((adversary n).choose ())) (PMF.uniformOfFintype Bool)]
+  pmf_swap with p
+  by_cases hi : p.1 < length n
+  · simp only [hi, ↓reduceIte]
+    exact uniformList_bind_take_getD_eq_uniform_bool hi
+      (fun w => ProbComp.eval ((adversary n).guess p.2 w))
+  · simp only [hi, ↓reduceIte, PMF.bind_const]
 
 /-- On generated inputs, `twoStageNextBitDistinguisher` agrees identically with
 `nextBitExperiment`. -/
@@ -948,14 +926,11 @@ theorem eval_prgRealGame_twoStageNextBitDistinguisher {σ : Type}
     ProbComp.eval (prgRealGame generator (twoStageNextBitDistinguisher length adversary) n) =
       ProbComp.eval (nextBitExperiment generator length (adversary n) n) := by
   rw [eval_prgRealGame, distinguishingGame_eq_bind, generatorEnsemble]
-  simp only [PMF.monad_bind_eq_bind]
-  rw [PMF.bind_map]
-  simp only [Function.comp_def, eval_twoStageNextBitDistinguisher_eq]
-  rw [PMF.bind_comm]
-  simp only [nextBitExperiment, ProbComp.eval_bind, BitString.eval_sampleList]
-  refine congrArg _ (funext fun p => congrArg _ (funext fun seed => ?_))
+  simp only [nextBitExperiment, eval_twoStageNextBitDistinguisher_eq, BitString.eval_sampleList,
+    pmf_norm]
+  pmf_swap with p seed
   by_cases hi : p.1 < length n
-  · simp only [hi, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure]
+  · simp only [hi, ↓reduceIte, pmf_norm]
     rfl
   · simp only [hi, ↓reduceIte, ProbComp.eval_uniform]
 
@@ -1007,18 +982,13 @@ theorem PseudorandomGenerator.of_nextBitUnpredictable
   have hA : TwoStage.IsPPT encUnit encNat encBits encBool encUnit
       (wordNextBitTwoStage length adversary) :=
     isPPT_wordNextBitTwoStage hl ha
-  have hadv : Negligible (fun n => Game.guessingAdvantage
-      (ProbComp.eval
-        (nextBitExperiment generator length (wordNextBitTwoStage length adversary n) n))) :=
-    hunpred encUnit _ hA
-  have hpoly : PolynomiallyBounded (fun n => dyadicSize (length n - 1)) :=
-    dyadicSize_polynomiallyBounded.comp (hl.polynomiallyBounded.tsub _)
-  refine (hadv.polynomiallyBounded_mul hpoly).congr fun n => ?_
-  have hpos : 0 < length n := lt_of_le_of_lt (Nat.zero_le n) (hstretch n)
-  have hDne : (dyadicSize (length n - 1) : ℝ≥0) ≠ 0 :=
-    by exact_mod_cast (Probability.dyadicSize_pos (length n - 1)).ne'
-  rw [guessingAdvantage_nextBitExperiment_wordNextBitTwoStage hlen adversary hpos,
-    mul_div_cancel₀ _ hDne, eval_prgRealGame, eval_prgIdealGame]
+  have _ := hunpred encUnit _ hA
+  negligible using fun n => by
+    have hDne : (dyadicSize (length n - 1) : ℝ≥0) ≠ 0 := by
+      exact_mod_cast (Probability.dyadicSize_pos (length n - 1)).ne'
+    simpa only [eval_prgRealGame, eval_prgIdealGame] using ((div_eq_iff hDne).mp
+      (guessingAdvantage_nextBitExperiment_wordNextBitTwoStage hlen adversary
+        (lt_of_le_of_lt (Nat.zero_le n) (hstretch n))).symm).le
 
 /-- **Yao's next-bit theorem for an adversary-chosen position.** For a deterministic
 polynomial-time generator that maps every `n`-bit seed to exactly `length n` bits with

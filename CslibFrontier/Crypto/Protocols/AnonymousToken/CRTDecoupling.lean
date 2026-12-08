@@ -22,6 +22,7 @@ import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.DensityBounds
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
 
@@ -130,12 +131,10 @@ private lemma samplePi_replace {n : ℕ} {α : Type}
   | zero => exact Fin.elim0 j
   | succ n ih =>
     refine Fin.cases ?_ (fun j => ?_) j
-    · simp only [samplePi, Fin.succ_ne_zero, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
-        PMF.bind_bind, PMF.pure_bind]
+    · simp only [samplePi, Fin.succ_ne_zero, ↓reduceIte, pmf_norm]
       pmf_swap
       exact congrArg PMF.pure (Fin.update_cons_zero ..)
-    · simp only [samplePi, (Fin.succ_ne_zero j).symm, Fin.succ_inj, ↓reduceIte,
-        ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+    · simp only [samplePi, (Fin.succ_ne_zero j).symm, Fin.succ_inj, ↓reduceIte, pmf_norm]
       rw [← ih (fun i => f i.succ) (fun i => default i.succ) j]
       pmf_swap
       exact congrArg PMF.pure (Fin.cons_update ..).symm
@@ -545,8 +544,8 @@ private lemma g85Bad_le_hiding [DecidableEq C] [Fintype IV]
           CRTProofToken C IV nMult lam nMask)) =
         mkTok setup ck (Function.update rOthers jStar rStar) d iv cmult :=
       funext fun j => by by_cases hj : j = jStar <;> simp [hj]
-    simp only [htok, ProbOracleComp.eval_runState, h5LogHandlerP, ProbComp.eval_pure,
-      PMF.bind_bind, PMF.pure_bind, hitAt, Function.update_self]
+    simp only [htok, ProbOracleComp.eval_runState, h5LogHandlerP, hitAt, Function.update_self,
+      pmf_norm]
     rfl
   have hlog (ck r d iv h5 cmult) :
       (logRun setup ck r d iv h5 cmult).map (fun res => res.2.any (isBadH5Query setup ck iv d r)) =
@@ -596,9 +595,7 @@ private lemma hiding_true_le_binding [DecidableEq C] [Fintype IV] [DecidableEq N
         (setup.Com.toScheme.bindingExperiment (badH5BindingReduction setup)) true := by
   simp only [Commitment.Scheme.eval_hidingExperiment, Commitment.Scheme.bindingExperiment,
     Game.withSetup, eval_lrExperiment, badH5HidingReduction, badH5BindingReduction,
-    OpeningCommitment.toScheme, Commitment.Scheme.commitment, MessagePair.select_true,
-    ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_uniform, ProbComp.eval_pure,
-    PMF.bind_map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+    OpeningCommitment.toScheme, Commitment.Scheme.commitment, MessagePair.select_true, pmf_norm]
   refine Probability.PMF.bind_apply_mono_on_support _ true fun ck _ =>
     Probability.PMF.bind_apply_mono_on_support _ true fun jStar _ =>
       Probability.PMF.bind_apply_mono_on_support _ true fun rDummy _ =>
@@ -677,11 +674,9 @@ theorem crtDecouple_advantage_le [DecidableEq C] [Fintype IV]
     Probability.PMF.bind_apply_le_add_on_support _ true fun ⟨_, b, c⟩ _ => by
       cases b <;> cases c <;> simp
   have hadv := Game.advantage_le_of_apply_le (PMF.apply_ne_top _ _) hmix.1 hmix.2
-  have hE := ENNReal.toReal_le_add hunion (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)
-  have hB := ENNReal.toReal_mono (ENNReal.mul_ne_top (ENNReal.natCast_ne_top qTok)
-    (PMF.apply_ne_top _ _)) (g85Bad_le_hiding setup)
-  rw [ENNReal.toReal_mul, ENNReal.toReal_natCast] at hB
-  have hb := ENNReal.toReal_mono (PMF.apply_ne_top _ _) (hiding_true_le_binding setup)
+  have hB := g85Bad_le_hiding setup
+  have hb := hiding_true_le_binding setup
+  ennreal_to_real at hunion hB hb
   rw [Experiment.coe_advantage, Experiment.coe_succProbability, g85IvCollisionProb]
   nlinarith [Nat.cast_nonneg (α := ℝ) qTok, le_abs_self
     ((ProbComp.eval
@@ -719,9 +714,8 @@ public commitments, including adaptive `H5` queries made after the batch is deli
 theorem g85Game_eq_simulator [Fintype IV]
     (setup : G85Setup CommitKey C Nullifier Context IV nMult lam nMask qTok) :
     g85Game setup = g85SimulatorGame setup := by
-  simp only [g85Game, g85FullRun, g85SimulatorGame, sampleDecoupledCRTBatch, ProbComp.eval_bind,
-    ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, PMF.map_bind, PMF.pure_map,
-    ProbOracleComp.eval_runState]
+  simp only [g85Game, g85FullRun, g85SimulatorGame, sampleDecoupledCRTBatch,
+    ProbOracleComp.eval_runState, pmf_norm]
   peel_binds
   exact runWith_map_fst_of_answer _ _ (fun q s => by simp [g85HandlerP]) _ false
 

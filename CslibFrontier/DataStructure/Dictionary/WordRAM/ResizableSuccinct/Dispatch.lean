@@ -11,6 +11,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.D
 public import CslibFrontier.Computability.WordRAM.Resizable.Randomized
 public import CslibFrontier.DataStructure.WordRAM.Resizable.StateTransition
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Tactic.Fits
 import Mathlib.Tactic.Ring
 
 /-!
@@ -287,12 +288,9 @@ private theorem factor_mul_const_mul (k a : ℕ) :
 private theorem fits_four_add_compactedItemWords {U V w N m base : ℕ}
     (hm : 0 < m) (hfit : Fits w (base + compactedEpochWords U V w N m)) :
     Fits w (4 + compactedItemWords U V w N m) := by
-  have hce : compactedEpochWords U V w N m =
-      offCompItems U w N + compactedItemWords U V w N m := by
-    unfold compactedEpochWords; rw [ite_eq_right hm.ne']
   have hoff := le_offCompItems_225 U w N
-  rw [hce] at hfit
-  exact hfit.of_le (by omega)
+  simp only [compactedEpochWords, hm.ne', ↓reduceIte] at hfit
+  fits
 
 /-- Execute a frontier-preserving `RealizesBounded` witness from an `EpochRegs` state, rewriting
 `memoryState rFr x.toData` to `⟨x.mem, x.frontier⟩` and preserving `EpochRegs`. -/
@@ -564,8 +562,7 @@ private theorem inEpochInsertMissTailCode_exec {U V w N n n_init base L_peak : �
   set b := feistelBucket (bucketBits N) (hValOfSeed U N θ) u.val
   set m := mOfSeed U N θ (keyQuotient (bucketBits N) u.val)
   have h8 : 8 ≤ compactedEpochWords U V w N n := eight_le_compactedEpochWords U V w N n
-  have hfit1 : Fits w 1 := hr.bdd.frontier_fits.of_le (by omega)
-  have hfit6 : Fits w 6 := hr.bdd.frontier_fits.of_le (by omega)
+  have hfr_fit := hr.bdd.frontier_fits
   have hce_pos1 : compactedEpochWords U V w N (n + 1) =
       offCompItems U w N + compactedItemWords U V w N (n + 1) := by
     unfold compactedEpochWords; simp
@@ -592,7 +589,7 @@ private theorem inEpochInsertMissTailCode_exec {U V w N n n_init base L_peak : �
   have hfr_plus_Δ : x₆.frontier + Δ = base + compactedEpochWords U V w N (n + 1) := by
     have := compactedItemWords_mono (U := U) (V := V) (w := w) (N := N) (by omega : n ≤ n + 1)
     rw [hx₆f, hx_ff, hce_pos0, hce_pos1]; dsimp only [Δ]; omega
-  have hex_gz := growZeroCode_exec (L_peak := L_peak) hr₆.bdd rGrow_nodup hfit1
+  have hex_gz := growZeroCode_exec (L_peak := L_peak) hr₆.bdd rGrow_nodup (by fits)
     (by rw [hx₆_k, hfr_plus_Δ]; exact hL_peak) (by rw [hx₆_k, hfr_plus_Δ]; exact hfit_peak)
   set x₇ := growZeroPost rK rRes rCur rIdx rZero rOne x₆
   set x₈ := x₇.set rFr (base + compactedEpochWords U V w N (n + 1))
@@ -600,7 +597,7 @@ private theorem inEpochInsertMissTailCode_exec {U V w N n n_init base L_peak : �
     change x₆.frontier + x₆.regs rK = _; rw [hx₆_k, hfr_plus_Δ]
   obtain ⟨hex_add_fr, hx₈b⟩ := RDemonicExec.add_bdd (x := x₇) rFr rFr rK
     (base + compactedEpochWords U V w N (n + 1))
-    (growZeroPost_bounded hr₆.bdd hfit1 (by rw [hx₆_k, hfr_plus_Δ]; exact hfit_peak))
+    (growZeroPost_bounded hr₆.bdd (by fits) (by rw [hx₆_k, hfr_plus_Δ]; exact hfit_peak))
     (hx₈_ff.le.trans hL_peak) (by simp [x₇, growZeroPost, hr₆.fr, hx₆_k, hfr_plus_Δ]) hfit_peak
   have hr₈ : EpochRegs U V w N n base x₈ :=
     hr₆.of_pres hx₈b
@@ -647,11 +644,10 @@ private theorem inEpochInsertMissTailCode_exec {U V w N n n_init base L_peak : �
     hdr_params_hash_of_opFrame (s := ⟨x₈.mem, x₈.frontier⟩)
       (hmem8 ▸ hsplit.root_hdr) (hmem8 ▸ hsplit.params_stored)
       (hmem8 ▸ hsplit.hash_rep) (hs9_eq ▸ hfr_app)
-  have hfit_n1 : Fits w (n + 1) :=
-    lt_of_le_of_lt (by have := henv.le_U; omega : n + 1 ≤ U) henv.lt_pow_U
   obtain ⟨y, hex_tail, hyb, hy_ff, hsplit_y, hy_base, hbelow_y, hpot_y⟩ :=
     updateCountAndStore_exec .add hr₉.bdd ((hx₉f.trans hx₈_ff).le.trans hL_peak)
-      (hx₉f.trans hx₈_ff) hr₉.rbase hr₉.cnt hfit1 hfit6 hfit_n1 rfl henv.pos_w
+      (hx₉f.trans hx₈_ff) hr₉.rbase hr₉.cnt (by fits) (by fits)
+      (by fits [henv.le_U, henv.lt_pow_U]) rfl henv.pos_w
       hhdr9 hpar9 hhash9 hn'_eq hvals' hinv' (hs9_eq ▸ hcpl')
   have hmul := Nat.mul_le_mul_left inEpochFactor hcost_app
   refine ⟨y, _,
@@ -725,10 +721,9 @@ private theorem inEpochInsertCode_active_exec {U V w N n n_init base L_peak : �
     rw [hfr]
     exact (Nat.add_le_add_left (compactedEpochWords_mono (le_max_left n n')) base).trans hL_peak
   have h8 : 8 ≤ compactedEpochWords U V w N n := eight_le_compactedEpochWords U V w N n
-  have hfit1 : Fits w 1 := hx.frontier_fits.of_le (by omega)
-  have hfit6 : Fits w 6 := hx.frontier_fits.of_le (by omega)
-  obtain ⟨hex_ld, hx₁b⟩ := loadAtOffCode_exec (rAddr := rBase) (rDst := rCnt) (rTmp := rCur) hx hL
-    (eReg_ne (by decide)) hbase hfit6 (by omega)
+  have hfr_fit := hx.frontier_fits
+  obtain ⟨hex_ld, hx₁b⟩ := loadAtOffCode_exec (rAddr := rBase) (rDst := rCnt) (rTmp := rCur)
+    (off := 6) hx hL (eReg_ne (by decide)) hbase (by fits) (by omega)
   have hcnt : x.mem (base + 6) = n := hsplit.root_hdr.hdr_n
   rw [hcnt] at hex_ld hx₁b
   obtain ⟨x₃, hctx, c⟩ :=
@@ -768,9 +763,9 @@ private theorem inEpochInsertCode_active_exec {U V w N n n_init base L_peak : �
       reg ≠ rFound → reg ≠ rPhys → reg ≠ rBucket → reg ≠ rMicro → x₄.regs reg = x₃.regs reg :=
     fun reg h1 h88 hf hp hb hm => hframe_sr reg h1 (tmpInsSearch_ne_reg h88 hf hp hb hm)
   set x₅ := x₄.set rOne 1
-  have hex_o := RDemonicExec.const (B := .exact) (d := rOne) (x := x₄)
-    ((hx₄f.trans c.ff).le.trans (hfr ▸ hL)) hfit1
-  have hr₅ : EpochRegs U V w N n base x₅ := hr₄.set_eReg hfit1 (by decide)
+  have hex_o := RDemonicExec.const (B := .exact) (w := w) (d := rOne) (v := 1) (x := x₄)
+    ((hx₄f.trans c.ff).le.trans (hfr ▸ hL)) (by fits)
+  have hr₅ : EpochRegs U V w N n base x₅ := hr₄.set_eReg (by fits) (by decide)
   have hx₅_ff : x₅.frontier = base + compactedEpochWords U V w N n := hx₄f.trans c.ff
   have hx₅_u : x₅.regs rArgU = u.val := by simp [x₅, RData.set, hx₄_pres, c.u_reg]
   have hx₅_v : x₅.regs rArgV = v := by simp [x₅, RData.set, hx₄_pres, hx₃_v]
@@ -887,8 +882,7 @@ private theorem inEpochDeleteHitTailCode_exec {U V w N n n' n_init base L_peak :
         (98 * inEpochFactor) * slotPotential N (compGmAt base U w N x.mem) ∧
       steps_h ≤ inEpochFactor + 18 := by
   have h8 : 8 ≤ compactedEpochWords U V w N n := eight_le_compactedEpochWords U V w N n
-  have hfit1 : Fits w 1 := hr.bdd.frontier_fits.of_le (by omega)
-  have hfit6 : Fits w 6 := hr.bdd.frontier_fits.of_le (by omega)
+  have hfr_fit := hr.bdd.frontier_fits
   have hce_n : compactedEpochWords U V w N n =
       offCompItems U w N + compactedItemWords U V w N n := by
     unfold compactedEpochWords; rw [ite_eq_right hn.ne']
@@ -919,7 +913,7 @@ private theorem inEpochDeleteHitTailCode_exec {U V w N n n' n_init base L_peak :
     rw [hx₁₀f, hx_ff, hce_n, hce_n', hn'_eq]; dsimp only [Δ]; omega
   have hk_le_fr : x₁₀.regs rK ≤ x₁₀.frontier := by
     rw [hx₁₀_k, hx₁₀f, hx_ff, hce_n]; dsimp only [Δ]; omega
-  have hex_sh := shrinkCode_exec hr₁₀.bdd rShrink_nodup hfit1 (hx₁₀f.le.trans hL) hk_le_fr
+  have hex_sh := shrinkCode_exec hr₁₀.bdd rShrink_nodup (by fits) (hx₁₀f.le.trans hL) hk_le_fr
   set x₁₁ := shrinkPost rK rIdx rZero rOne x₁₀
   have hx₁₁_ff : x₁₁.frontier = base + compactedEpochWords U V w N n' := by
     change x₁₀.frontier - x₁₀.regs rK = _; rw [hx₁₀_k, hfr_sub_Δ]
@@ -951,13 +945,11 @@ private theorem inEpochDeleteHitTailCode_exec {U V w N n n' n_init base L_peak :
   have hcpl11 : FixedCoupled base (base + offCompItems U w N) U V w N s_fix'
       ⟨x₁₁.mem, x₁₁.frontier⟩ :=
     hcpl.of_views_eq htot8 hlm11 hgm11 htd11 hdt11 hq11 hv11
-  have hfit_n' : Fits w n' := by
-    have hnN := (epochValid_iff_capacity_bounds.mp hev).1
-    rw [hn'_eq]; exact ((Nat.sub_le n 1).trans (hnN.trans hNU)).trans_lt hltU
   obtain ⟨y, hex_tail, hyb, hy_ff, hsplit_y, hy_base, hbelow_y, hpot_y⟩ :=
-    updateCountAndStore_exec .sub (shrinkPost_bounded hr₁₀.bdd hfit1 hk_le_fr) hL_sh hx₁₁_ff
+    updateCountAndStore_exec .sub (shrinkPost_bounded hr₁₀.bdd (by fits) hk_le_fr) hL_sh hx₁₁_ff
       (by simp [shrinkPost, hr₁₀.rbase]) (by simp [shrinkPost, hr₁₀.cnt])
-      hfit1 hfit6 hfit_n' (by simp [BinOp.evalExact, show 1 ≤ n from hn, hn'_eq])
+      (by fits) (by fits) (by fits [(epochValid_iff_capacity_bounds.mp hev).1])
+      (by simp [BinOp.evalExact, show 1 ≤ n from hn, hn'_eq])
       hw hhdr11 hpar11 hhash11 hcard' hvals' hinv' hcpl11
   refine ⟨y, _, hex_sd.seq_eq (hex_sh.seq_eq hex_tail), hyb, hy_ff, hsplit_y, hy_base,
     fun addr haddr => (hbelow_y addr haddr).trans (hclr_below addr (Nat.lt_add_right _ haddr)),

@@ -12,6 +12,7 @@ public import CslibFrontier.Probability.Product
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Primitives.PRG.Game
 import CslibFrontier.Probability.Product.Resample
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Parallel composition of finite pseudorandom generators: concrete hybrid step
@@ -162,17 +163,15 @@ theorem advantage_parallel_eq (G : Generator Seed Output) (n : ℕ) [NeZero n]
   have hreal_red : G.realExperiment (G.parallelReduction n A) =
       (PMF.uniformOfFintype (Fin n)).bind fun ω =>
         if ω.val < n then games ω.val else PMF.pure false := by
-    unfold parallelReduction
-    rw [Generator.realExperiment, PMF.bind_comm]
-    refine congrArg _ (funext fun ω => ?_)
+    unfold Generator.realExperiment parallelReduction
+    pmf_swap with ω
     simp only [ω.isLt, ↓reduceIte, games]
     exact parallelHybrid_bind_of_lt G n A ω
   have hideal_red : Generator.idealExperiment (G.parallelReduction n A) =
       (PMF.uniformOfFintype (Fin n)).bind fun ω =>
         if ω.val < n then games (ω.val + 1) else PMF.pure false := by
-    unfold parallelReduction
-    rw [Generator.idealExperiment, PMF.bind_comm]
-    refine congrArg _ (funext fun ω => ?_)
+    unfold Generator.idealExperiment parallelReduction
+    pmf_swap with ω
     simp only [ω.isLt, ↓reduceIte, games]
     exact parallelHybrid_succ_bind G n A ω
   rw [h0, hn_eq, ← hreal_red, ← hideal_red] at havg

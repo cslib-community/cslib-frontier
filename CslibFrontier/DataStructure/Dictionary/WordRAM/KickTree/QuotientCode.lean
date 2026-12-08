@@ -13,6 +13,7 @@ public import CslibFrontier.DataStructure.Dictionary.KickTree.QuotientPerm
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.SeedBundleProg
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.MultiLimbDoubleTabulation
 public import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
+import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -117,6 +118,8 @@ open Cslib.DataStructure.HashFamily.WordRAM
 @[expose] def cubbyExp (n_max : ℕ) : ℕ :=
   6 * Dynamic.logLogFactor n_max
 
+attribute [local wram_arith] cubbyExp cTabKick qTabKick SuccinctWhp.cEff SuccinctWhp.qTabWhp
+
 /-- Power-of-two primary slot count `2 ^ cubbyExp n_max = (slabScale n_max) ^ 6` per cubby. -/
 @[expose] def cubbySize (n_max : ℕ) : ℕ :=
   2 ^ cubbyExp n_max
@@ -168,12 +171,8 @@ theorem log_ge_of_kickThreshold {c n_max : ℕ} (hth : kickThreshold c ≤ n_max
 /-- Above `kickThreshold c`, `⌊log₂ n_max⌋` is at least `64000000000000000000`. -/
 theorem log_ge_big_of_kickThreshold {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     64000000000000000000 ≤ Nat.log 2 n_max := by
-  have hc : 496 ≤ cTabKick c := by
-    unfold cTabKick SuccinctWhp.cTabWhp SuccinctWhp.cEff
-    omega
-  have hq : 250 ≤ qTabKick c := by
-    unfold qTabKick SuccinctWhp.qTabWhp SuccinctWhp.cEff
-    omega
+  have hc : 496 ≤ cTabKick c := by wram_omega
+  have hq : 250 ≤ qTabKick c := by wram_omega
   have hcode : 1000000000 ≤ 640 + 16 * (cTabKick c + 4) ^ 2 * qTabKick c := by
     have hsq : 500 ^ 2 ≤ (cTabKick c + 4) ^ 2 := Nat.pow_le_pow_left (by omega) 2
     nlinarith
@@ -191,8 +190,7 @@ theorem numFac_mul_scale_pow12_eq {c n_max : ℕ} (hth : kickThreshold c ≤ n_m
     SuccinctWhp.numBucketsWhp n_max * (slabScale n_max) ^ 12 = 2 ^ Nat.log 2 n_max := by
   have h := bCharWhp_ge_mul_ell hth
   have hadd : SuccinctWhp.bWhp n_max + 12 * Dynamic.logLogFactor n_max = Nat.log 2 n_max := by
-    unfold SuccinctWhp.bWhp SuccinctWhp.bCharWhp at *
-    omega
+    wram_omega
   unfold SuccinctWhp.numBucketsWhp slabScale
   rw [← Nat.pow_mul, Nat.mul_comm _ 12, ← Nat.pow_add, hadd]
 
@@ -459,14 +457,10 @@ theorem quot_lt_fullQuotBits {c U n_max uVal : ℕ} (hth : kickThreshold c ≤ n
       2 ^ fullQuotBits U n_max := by
   have h := bCharWhp_ge_mul_ell hth
   have hadd_m : SuccinctWhp.bWhp n_max + (cubbyExp n_max + cubbyExp n_max) =
-      bucketIndexBits n_max := by
-    unfold SuccinctWhp.bWhp SuccinctWhp.bCharWhp cubbyExp bucketIndexBits at *
-    omega
+      bucketIndexBits n_max := by wram_omega
   rw [Nat.shiftRight_eq_div_pow, Nat.shiftRight_eq_div_pow, Nat.shiftRight_eq_div_pow,
     Nat.div_div_eq_div_mul, Nat.div_div_eq_div_mul, ← Nat.pow_add, ← Nat.pow_add, hadd_m]
-  have hle : keyBits U ≤ bucketIndexBits n_max + fullQuotBits U n_max := by
-    unfold fullQuotBits
-    omega
+  have hle : keyBits U ≤ bucketIndexBits n_max + fullQuotBits U n_max := by wram_omega
   have hu' := (hu.trans_le (Nat.pow_le_pow_right two_pos hle)).trans_eq
     (Nat.pow_add 2 (bucketIndexBits n_max) (fullQuotBits U n_max))
   exact Nat.div_lt_of_lt_mul hu'
@@ -571,10 +565,10 @@ theorem encodeKey_injective (c U n_max : ℕ) (θ : KickSeedPrefix c U n_max 32)
 /-- Intra-cubby kick-tree depth parameter `k - 1`. -/
 @[expose] def cubbyKickDepth (k : ℕ) : ℕ := k - 1
 
+attribute [local wram_arith] cubbyKickDepth
+
 /-- Depth-step bound `cubbyKickDepth k + 1 ≤ k + 1`. -/
-theorem cubbyKickDepth_add_one_le (k : ℕ) : cubbyKickDepth k + 1 ≤ k + 1 := by
-  unfold cubbyKickDepth
-  omega
+theorem cubbyKickDepth_add_one_le (k : ℕ) : cubbyKickDepth k + 1 ≤ k + 1 := by wram_omega
 
 /-- Intra-cubby `BallsToSlots.KickTree.standardParams` instance at capacity `n_max` and `k`. -/
 @[expose] def cubbyKickParams (k n_max : ℕ) : BallsToSlots.KickTree.Params :=
@@ -692,10 +686,7 @@ private theorem cubbyExp_le_seven_iterLog_two {c n_max : ℕ} (hth : kickThresho
     refine (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr ?_
     rw [Nat.pow_succ]
     omega
-  unfold cubbyExp
-  have h63 : 63 ≤ Nat.iterLog 2 n_max := by omega
-  have hle : Nat.iterLog 2 n_max ≤ max (Nat.iterLog 2 n_max) 1 := le_max_left _ _
-  exact ⟨h63, by omega⟩
+  exact ⟨by omega, by wram_omega [le_max_left (Nat.iterLog 2 n_max) 1]⟩
 
 /-- Large-regime iterated-log cubby bridge:
 `max (Nat.iterLog (cubbyKickDepth k + 1) (cubbySize n_max)) 1 ≤`
@@ -715,9 +706,8 @@ theorem max_iterLog_cubbySize_le_seven_mul {c n_max : ℕ}
     have h640 := bCharWhp_ge_mul_ell hth
     have h4b : 4 * SuccinctWhp.bCharWhp n_max ≤ Nat.log 2 n_max := Nat.mul_div_le _ 4
     have hle_m : cubbyExp n_max ≤ Nat.iterLog 1 n_max := by
-      unfold cubbyExp
       simp only [Nat.iterLog_succ, Nat.iterLog_zero]
-      omega
+      wram_omega
     exact (max_le_max hle_m le_rfl).trans (Nat.le_mul_of_pos_left _ (by decide))
   | 1 =>
     change max (Nat.iterLog 1 (cubbySize n_max)) 1 ≤ 7 * max (Nat.iterLog 2 n_max) 1
@@ -726,17 +716,12 @@ theorem max_iterLog_cubbySize_le_seven_mul {c n_max : ℕ}
   | r + 2 =>
     change max (Nat.iterLog (cubbyKickDepth (r + 2) + 1) (cubbySize n_max)) 1 ≤
       7 * max (Nat.iterLog (r + 3) n_max) 1
-    have hk_eq : cubbyKickDepth (r + 2) + 1 = r + 2 := by
-      unfold cubbyKickDepth
-      omega
+    have hk_eq : cubbyKickDepth (r + 2) + 1 = r + 2 := by wram_omega
     rw [hk_eq]
     have hmax_eq : max (Nat.iterLog 2 n_max) 1 = Nat.iterLog 2 n_max := max_eq_left (by omega)
     rw [hmax_eq] at hce7
     have hlt2 := Nat.lt_pow_succ_log_self Nat.one_lt_two (Nat.iterLog 2 n_max)
-    have hce_pos : 0 < cubbyExp n_max := by
-      unfold cubbyExp
-      have := Dynamic.one_le_logLogFactor n_max
-      omega
+    have hce_pos : 0 < cubbyExp n_max := by wram_omega [Dynamic.one_le_logLogFactor n_max]
     have hce_lt : cubbyExp n_max < 2 ^ (Nat.iterLog 3 n_max + 4) := by
       rw [show Nat.iterLog 3 n_max = Nat.log 2 (Nat.iterLog 2 n_max) from Nat.iterLog_succ 2 _,
         show Nat.log 2 (Nat.iterLog 2 n_max) + 4 = (Nat.log 2 (Nat.iterLog 2 n_max) + 1) + 3 by

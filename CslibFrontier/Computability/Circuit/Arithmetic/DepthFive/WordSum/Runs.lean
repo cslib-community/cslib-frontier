@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 public import Mathlib.Algebra.BigOperators.Intervals
 public import Mathlib.Basic.Real.Basic
-public import Mathlib.Tactic.Linarith
 
 /-!
 # The weight of the runs of a type word
@@ -150,8 +149,8 @@ theorem runWeight_le {B : ℝ} {N : ℕ} (hc : ∀ t, 0 ≤ c t) (hB : 1 ≤ B) 
   rcases h : τ N with _ | _
   · exact (hF h).1.trans (pow_le_pow_right₀ hB (by omega))
   · obtain ⟨i, -, hi⟩ := hT h
-    calc runWeight τ S c N ≤ B ^ switchCount τ N * B ^ 2 := by
-          refine hi.trans ?_; gcongr; exact hM _ _ le_rfl
+    calc runWeight τ S c N ≤ B ^ switchCount τ N * B ^ 2 :=
+        hi.trans <| mul_le_mul_of_nonneg_left (hM _ _ le_rfl) (pow_nonneg (zero_le_one.trans hB) _)
       _ = _ := by ring
 
 end Cslib.Circuits.DepthFive

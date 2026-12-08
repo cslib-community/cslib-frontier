@@ -14,9 +14,7 @@ public import CslibFrontier.Foundations.Data.MvPolynomial.AffineTaylor
 public import Mathlib.Algebra.Polynomial.Taylor
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.BooleanAnalysis.SparseClearedSpecialization
 import CslibFrontier.Foundations.Data.Int.Order
@@ -924,6 +922,8 @@ section PolyTime
 
 open Turing MultiTapeTM MultiTapeTM.ComputableInPolyTime
 
+attribute [local fun_prop] singleton_intBin_polytime
+
 variable {α : Type} {encIn : α ↪ List Bool}
 
 private lemma natAbs_succ_le_two_pow_encIntBin (t : ℤ) :
@@ -1005,15 +1005,7 @@ Boolean list encoding `encX` (both `encBits` and `encList encBool`). -/
     (hx : ComputableInPolyTime x encIn encX)
     [ListEncoding encBool encX] [SizedListEncoding encBool encX] :
     ComputableInPolyTime (fun a => evalBaselineAt (t a) (rowCoeffs a) (x a)) encIn encIntBin := by
-  have hrange := range.comp ((length_list (encList encIntBin)).comp hrow)
-  have ha := fst encIn encUnary
-  have hu := unary_to_binary.comp (snd encIn encUnary)
-  have hxu := listGetD_binary (encA := encBool) (encL := encX) false (hx.comp ha) hu
-  have hcu := listGetD_binary (encA := encList encIntBin) [] (hrow.comp ha) hu
-  exact intBin_sum.comp (mapWithInput hrange (hxu.ite'
-    (by fun_prop : ComputableInPolyTime
-      (fun p : α × ℕ => (taylorShiftZJet 1 (t p.1) ((rowCoeffs p.1).getD p.2 [])).getD 0 0)
-      (encProd encIn encUnary) encIntBin) (const 0)))
+  polytime [evalBaselineAt]
 
 /-- Compositional plain polynomial-time certificate for `evalTaylorCorrectionZJet` supporting any
 sized Boolean list encoding `encU` (both `encBits` and `encList encBool`). -/
@@ -1025,20 +1017,7 @@ sized Boolean list encoding `encU` (both `encBits` and `encList encBool`). -/
     [ListEncoding encBool encU] [SizedListEncoding encBool encU] :
     ComputableInPolyTime (fun a => evalTaylorCorrectionZJet (J a) (t a) (rowCoeffs a) (U a))
       encIn (encList encIntBin) := by
-  have hrangeU := range.comp ((length_list (encList encIntBin)).comp hrow)
-  have ha := fst encIn encUnary
-  have hu := unary_to_binary.comp (snd encIn encUnary)
-  have hUu := listGetD_binary (encA := encBool) (encL := encU) false (hU.comp ha) hu
-  have hcu := listGetD_binary (encA := encList encIntBin) [] (hrow.comp ha) hu
-  have huJets := mapWithInput
-    (f := fun a u => if (U a).getD u false then
-      combineAffineInputZJet (J a) 0 (taylorShiftZJet (J a) (t a) ((rowCoeffs a).getD u []))
-      else truncZJet (J a) []) hrangeU
-    (hUu.ite' (by fun_prop)
-      (by fun_prop))
-  have hcol : ComputableInPolyTime (fun p : (α × ℕ) × List ℤ => p.2.getD p.1.2 0)
-      (encProd (encProd encIn encUnary) (encList encIntBin)) encIntBin := by fun_prop
-  exact mapWithInput (range.comp hJ) (intBin_sum.comp (mapWithInput (huJets.comp ha) hcol))
+  polytime [evalTaylorCorrectionZJet]
 
 /-- Compositional plain polynomial-time certificate for `evalAffineInputZJet` supporting both
 `encBits` and `encList encBool` for `(U, x)`. -/
@@ -1068,6 +1047,7 @@ sized Boolean list encoding `encU` (both `encBits` and `encList encBool`). -/
       encIn encIntTable :=
   mapWithInput hrows (by fun_prop)
 
+@[local fun_prop]
 private theorem prodMonomialJet_polytime {J : α → ℕ} {varJets : α → List (List ℤ)}
     {mon : α → List ℕ}
     (hJ : ComputableInPolyTime J encIn encUnary)
@@ -1085,11 +1065,11 @@ private theorem prodMonomialJet_polytime {J : α → ℕ} {varJets : α → List
         encNat)
       (encList encIntBin) := by
     let encLeft := encProd (encProd encUnary (encList (encList encIntBin))) (encList encIntBin)
-    have hget := listGetD_binary (encA := encList encIntBin) []
-      (fst encLeft encNat).fst'.snd' (snd encLeft encNat)
-    dsimp only [stepFn]
-    exact computableInPolyTime_mulZJet (by fun_prop) (by fun_prop)
-      (computableInPolyTime_truncZJet (by fun_prop) hget)
+    have := listGetD_binary (encA := encList encIntBin) []
+      (by polytime : ComputableInPolyTime
+        (fun p : ((ℕ × List (List ℤ)) × List ℤ) × ℕ => p.1.1.2)
+        (encProd encLeft encNat) (encList (encList encIntBin))) (snd encLeft encNat)
+    polytime [stepFn]
   let bElem (Lv Lm : ℕ) : ℕ := 2 * Lv * Lm + 2
   let bound (n Lv Lm : ℕ) : ℕ := n * (2 * bElem Lv Lm + 1)
   refine foldlWith (par := fun x => (J x, varJets x)) (step := stepFn)
@@ -1123,10 +1103,7 @@ private theorem prodMonomialJet_polytime {J : α → ℕ} {varJets : α → List
     ComputableInPolyTime
       (fun x => evalClearedMonomialJet (J x) (k x) (dDen x) (varJets x) (mon x))
       encIn (encList encIntBin) := by
-  have hexp := unary_sub.comp (hk.prod ((length_list encNat).comp hmon))
-  have hscale := singleton_intBin_polytime (intBin_pow' hdDen hexp)
-  unfold evalClearedMonomialJet
-  exact computableInPolyTime_mulZJet hJ hscale (prodMonomialJet_polytime hJ hvarJets hmon)
+  polytime [evalClearedMonomialJet]
 
 /-- Compositional plain polynomial-time certificate for `evalClearedEquationJet` on unary `(J, k)`.
 -/
@@ -1151,11 +1128,11 @@ private theorem prodMonomialJet_polytime {J : α → ℕ} {varJets : α → List
         (encProd (encProd (encProd encUnary encUnary) (encProd encIntBin
           (encList (encList encIntBin)))) (encList encIntBin))
         (encList encNat))
-      (encList encIntBin) := by dsimp only [stepFn]; fun_prop
+      (encList encIntBin) := by polytime [stepFn]
   let bElem (K Ld Lv Le : ℕ) : ℕ := Le + K * Ld + 2 * Lv * Le + 2
   let bound (n K Ld Lv Le : ℕ) : ℕ := n * (2 * bElem K Ld Lv Le + 1)
   refine foldlWith (par := fun x => ((J x, k x), (dDen x, varJets x))) (step := stepFn)
-    ((hJ.prod hk).prod (hdDen.prod hvarJets)) heq hinit hstep
+    (by polytime) heq hinit hstep
     (B := fun x => bound (J x) (k x) (encIntBin (dDen x)).length
       (encList (encList encIntBin) (varJets x)).length (encList (encList encNat) (eq x)).length)
     (by growth_poly) fun x i _ => ?_

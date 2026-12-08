@@ -23,6 +23,7 @@ import CslibFrontierResults.Entries.PointerChasing
 import CslibFrontierResults.Entries.MinimumSpanningTree
 import CslibFrontierResults.Entries.SergeevORComplement
 import CslibFrontierResults.Entries.QRACApplications
+import CslibFrontierResults.Entries.SymRes
 import CslibFrontierResults.Entries.LocallyDecodable
 import CslibFrontierResults.Entries.ListDecodingCertificateBound
 import CslibFrontierResults.Entries.ZPPNPCollapses
@@ -137,6 +138,7 @@ import CslibFrontierResults.Entries.SinglePeaked
 import CslibFrontierResults.Entries.ODonnellSpectralConcentration
 import CslibFrontierResults.Entries.TensorFlattening
 import CslibFrontierResults.Entries.EvolutionaryCliqueHardness
+import CslibFrontierResults.Entries.PMAC0
 import CslibFrontierResults.Entries.TilesUPB
 import CslibFrontierResults.Entries.SequentialShattering
 import CslibFrontierResults.Entries.Nepomnjascii
@@ -227,6 +229,7 @@ import CslibFrontierResults.Entries.DominanceSymmetric
 import CslibFrontierResults.Entries.MedianFive
 import CslibFrontierResults.Entries.ChengHozaLogSpace
 import CslibFrontierResults.Entries.VertexCoverLocality
+import CslibFrontierResults.Entries.ExactWidth
 import CslibFrontierResults.Entries.AGMIntegral
 import CslibFrontierResults.Entries.PredictionMarketNoTradeMatching
 import CslibFrontierResults.Entries.SelfReducibilityAmplification
@@ -329,6 +332,7 @@ import CslibFrontierResults.Entries.BlackWhitePebbling
 import CslibFrontierResults.Entries.GoldenThompson
 import CslibFrontierResults.Entries.HigherTypePolyTime
 import CslibFrontierResults.Entries.FiniteSampleEstimation
+import CslibFrontierResults.Entries.ThresholdFrege
 import CslibFrontierResults.Entries.PrefixFreePRF
 import CslibFrontierResults.Entries.SergeevPrefixDepth
 import CslibFrontierResults.Entries.BPPDerandomizationTradeoffs

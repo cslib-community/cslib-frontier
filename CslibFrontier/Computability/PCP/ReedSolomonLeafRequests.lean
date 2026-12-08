@@ -18,6 +18,7 @@ public import CslibFrontier.Foundations.FieldTheory.Finite.Coordinates
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Foundations.Data.List.EraseDupsBy
 import CslibFrontier.Foundations.Data.List.FilterMap
@@ -66,10 +67,8 @@ theorem computableInPolyTime_reedSolomonLeafPointWords {α : Type} {input : α �
     ComputableInPolyTime (fun x => reedSolomonLeafPointWords (width x) (vectors x))
       input (encList encBits) := by
   have _ := ComputableInPolyTime.bitsEnumList_of_polyBounded
-    (by polytime : ComputableInPolyTime (fun x => min (vectors x).length 6) input encUnary) <|
-    (PolyBounded.const 64).mono fun x => by
-      simpa only [Function.comp_apply, reedSolomonLeafPointWords, List.length_map,
-        BitString.length_enumList] using length_reedSolomonLeafPointWords_le (width x) (vectors x)
+    (by polytime : ComputableInPolyTime (fun x => min (vectors x).length 6) input encUnary)
+    (by growth_poly)
   have _ := ComputableInPolyTime.bitsXorSelected
   polytime [reedSolomonLeafPointWords]
 

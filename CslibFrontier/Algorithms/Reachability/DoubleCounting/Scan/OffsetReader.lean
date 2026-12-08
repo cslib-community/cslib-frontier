@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.Offset
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # A supplied-word ID callee with a runtime offset
@@ -66,8 +67,7 @@ theorem length_encRequest_le (r : Request) :
       3 * (Nat.log2 (r.parameters.dimension + r.parameters.width) + 1) + 2 := by
   have ho := length_encNat_le_log2 (le_refl r.offset)
   have hp := length_encParameters_le r.parameters
-  simp only [encRequest_apply, encRequestFields, length_encProd]
-  omega
+  enc_len [encRequest_apply, encRequestFields]
 
 /-- Validate parameters and attach the offset; invalid widths reject before calling. -/
 @[expose] def load (r : Request) : Option Context :=

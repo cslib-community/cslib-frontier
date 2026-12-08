@@ -13,6 +13,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.QuotientCo
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -496,21 +497,9 @@ private theorem multiLimbPre_fac_of_witness {w c U k n_max base : ℕ} {qenv : Q
       omega
     exact (by decide : 0 + 5 ≤ 2 ^ 4).trans (Nat.pow_le_pow_right two_pos (by omega))
   · rw [hw.hqenv]
-    dsimp only [mkQEnv, BitPackedDoubleTabulation.hpBChar_mk, Fits]
-    have h5b : 5 * SuccinctWhp.bCharWhp n_max < 2 * w := by
-      have := g.h4b
-      have := g.hm_lt_w
-      omega
-    have h2w : 2 * w ≤ 2 ^ w := by
-      have hw_pos : 0 < w := by
-        have := g.hm_ge
-        have := g.hm_lt_w
-        omega
-      have hw1 : w - 1 < 2 ^ (w - 1) := Nat.lt_two_pow_self
-      have hpow : 2 ^ w = 2 ^ (w - 1) + 2 ^ (w - 1) := by
-        conv_lhs => rw [← Nat.sub_add_cancel hw_pos, Nat.pow_succ, Nat.mul_two]
-      omega
-    omega
+    dsimp only [mkQEnv, BitPackedDoubleTabulation.hpBChar_mk]
+    have : w - 1 < 2 ^ (w - 1) := Nat.lt_two_pow_self
+    fits [g.h4b, g.hm_ge, g.hm_lt_w]
 
 private theorem inCub_lt {U w n_max fac uSlot quot : ℕ} (g : KickGeom U w n_max)
     (hfac : fac < 2 ^ SuccinctWhp.bWhp n_max) (hslot : uSlot < 2 ^ cubbyExp n_max)
@@ -521,17 +510,8 @@ private theorem inCub_lt {U w n_max fac uSlot quot : ℕ} (g : KickGeom U w n_ma
     fac ||| (uSlot <<< SuccinctWhp.bWhp n_max) < 2 ^ e ∧
     (fac ||| (uSlot <<< SuccinctWhp.bWhp n_max)) |||
       (quot <<< (SuccinctWhp.bWhp n_max + cubbyExp n_max)) < 2 ^ e := by
-  have hadd := g.hadd_m
-  have hm_le := g.hm_le_a
-  have h1 : uSlot <<< SuccinctWhp.bWhp n_max < 2 ^ (keyBits U - cubbyExp n_max) :=
-    shiftLeft_lt_two_pow_of_lt hslot (by omega)
-  have h2 : quot <<< (SuccinctWhp.bWhp n_max + cubbyExp n_max) < 2 ^ (keyBits U - cubbyExp n_max) :=
-    shiftLeft_lt_two_pow_of_lt hquot (by
-      unfold fullQuotBits bucketIndexBits
-      omega)
-  have h3 := Nat.or_lt_two_pow
-    (hfac.trans_le (Nat.pow_le_pow_right two_pos (by omega))) h1
-  exact ⟨h1, h2, h3, Nat.or_lt_two_pow h3 h2⟩
+  have := g.hadd_m; have := g.hm_le_a; unfold fullQuotBits bucketIndexBits at hquot
+  exact ⟨by fits, by fits, by fits, by fits⟩
 
 private theorem pfx_inPre_lt {U w n_max fac cLocal bWrap quot : ℕ} (g : KickGeom U w n_max)
     (hfac : fac < 2 ^ SuccinctWhp.bWhp n_max) (hcLocal : cLocal < cubbiesPerFac n_max)
@@ -547,30 +527,10 @@ private theorem pfx_inPre_lt {U w n_max fac cLocal bWrap quot : ℕ} (g : KickGe
     (pfx ||| (bWrap <<< shPfx)) |||
       (quot <<< (SuccinctWhp.bWhp n_max + cubbyExp n_max + 2)) < 2 ^ e ∧
     e ≤ keyBits U := by
-  have hadd := g.hadd_m
-  have hm_le := g.hm_le_a
-  have hc_lt : cLocal < 2 ^ (cubbyExp n_max + 1) := hcLocal.trans g.hcf_lt
-  have hshCub : cLocal <<< SuccinctWhp.bWhp n_max <
-      2 ^ (SuccinctWhp.bWhp n_max + cubbyExp n_max + 1) :=
-    shiftLeft_lt_two_pow_of_lt hc_lt (by omega)
-  have hpfx : fac ||| (cLocal <<< SuccinctWhp.bWhp n_max) <
-      2 ^ (SuccinctWhp.bWhp n_max + cubbyExp n_max + 1) :=
-    Nat.or_lt_two_pow (hfac.trans_le (Nat.pow_le_pow_right two_pos (by omega))) hshCub
-  have hshWrap : bWrap <<< (SuccinctWhp.bWhp n_max + cubbyExp n_max + 1) <
-      2 ^ (keyBits U - cubbyExp n_max + 2) :=
-    shiftLeft_lt_two_pow_of_lt (show bWrap < 2 ^ 1 from hbWrap) (by omega)
-  have hshQ : quot <<< (SuccinctWhp.bWhp n_max + cubbyExp n_max + 2) <
-      2 ^ (keyBits U - cubbyExp n_max + 2) :=
-    shiftLeft_lt_two_pow_of_lt hquot (by
-      unfold fullQuotBits bucketIndexBits
-      omega)
-  have h1 := Nat.or_lt_two_pow
-    (hpfx.trans_le (Nat.pow_le_pow_right two_pos (by omega))) hshWrap
-  have he : keyBits U - cubbyExp n_max + 2 ≤ keyBits U := by
-    have := g.hell1
-    unfold cubbyExp at *
-    omega
-  exact ⟨hshCub, hpfx, hshWrap, hshQ, h1, Nat.or_lt_two_pow h1 hshQ, he⟩
+  have := g.hadd_m; have := g.hm_le_a; have := hcLocal.trans g.hcf_lt
+  have : bWrap < 2 ^ 1 := hbWrap; have := g.hell1
+  unfold fullQuotBits bucketIndexBits at hquot; unfold cubbyExp at *
+  exact ⟨by fits, by fits, by fits, by fits, by fits, by fits, by omega⟩
 
 private theorem uRest_reconstruct_lt {U w n_max uCub uSlot quot uFac : ℕ}
     (g : KickGeom U w n_max) (huCub : uCub < 2 ^ cubbyExp n_max)
@@ -585,24 +545,11 @@ private theorem uRest_reconstruct_lt {U w n_max uCub uSlot quot uFac : ℕ}
     uRest < 2 ^ e ∧
     uRest <<< SuccinctWhp.bWhp n_max < 2 ^ keyBits U ∧
     uFac ||| (uRest <<< SuccinctWhp.bWhp n_max) < 2 ^ keyBits U := by
-  have hadd := g.hadd_m
-  have hm_le := g.hm_le_a
-  have h1 : uSlot <<< cubbyExp n_max < 2 ^ (keyBits U - SuccinctWhp.bWhp n_max) :=
-    shiftLeft_lt_two_pow_of_lt huSlot (by omega)
-  have h2 : quot <<< (cubbyExp n_max + cubbyExp n_max) <
-      2 ^ (keyBits U - SuccinctWhp.bWhp n_max) :=
-    shiftLeft_lt_two_pow_of_lt hquot (by
-      unfold fullQuotBits bucketIndexBits
-      omega)
-  have h3 := Nat.or_lt_two_pow
-    (huCub.trans_le (Nat.pow_le_pow_right two_pos (by omega))) h1
-  have huRest := Nat.or_lt_two_pow h3 h2
-  have hshRest : ((uCub ||| (uSlot <<< cubbyExp n_max)) |||
-      (quot <<< (cubbyExp n_max + cubbyExp n_max))) <<< SuccinctWhp.bWhp n_max < 2 ^ keyBits U :=
-    shiftLeft_lt_two_pow_of_lt huRest (by omega)
-  have hfinal := Nat.or_lt_two_pow
-    (huFac.trans_le (Nat.pow_le_pow_right two_pos (by omega))) hshRest
-  exact ⟨h1, h2, h3, huRest, hshRest, hfinal⟩
+  have := g.hadd_m; have := g.hm_le_a; unfold fullQuotBits bucketIndexBits at hquot
+  have huRest : ((uCub ||| (uSlot <<< cubbyExp n_max)) |||
+      (quot <<< (cubbyExp n_max + cubbyExp n_max))) < 2 ^ (keyBits U - SuccinctWhp.bWhp n_max) := by
+    fits
+  exact ⟨by fits, by fits, by fits, huRest, by fits, by fits⟩
 
 private theorem nrIn_lt {U w n_max pfx inHalf : ℕ} (g : KickGeom U w n_max)
     (hpfx : pfx < 2 ^ (SuccinctWhp.bWhp n_max + cubbyExp n_max + 1))
@@ -610,15 +557,8 @@ private theorem nrIn_lt {U w n_max pfx inHalf : ℕ} (g : KickGeom U w n_max)
     let sh := SuccinctWhp.bWhp n_max + cubbyExp n_max + 1
     inHalf <<< sh < 2 ^ Nat.log 2 n_max ∧
     pfx ||| (inHalf <<< sh) < 2 ^ Nat.log 2 n_max := by
-  have hsum : SuccinctWhp.bWhp n_max + cubbyExp n_max + 1 + 3 * Dynamic.logLogFactor n_max ≤
-      Nat.log 2 n_max := by
-    have := g.hadd_m
-    have := g.hell1
-    unfold cubbyExp at *
-    omega
-  have hsh : inHalf <<< (SuccinctWhp.bWhp n_max + cubbyExp n_max + 1) < 2 ^ Nat.log 2 n_max :=
-    shiftLeft_lt_two_pow_of_lt hin (by omega)
-  exact ⟨hsh, Nat.or_lt_two_pow (hpfx.trans_le (Nat.pow_le_pow_right two_pos (by omega))) hsh⟩
+  have := g.hadd_m; have := g.hell1; unfold cubbyExp at *
+  exact ⟨by fits, by fits⟩
 
 private structure NrIntraEnv where
   qenv : QEnv

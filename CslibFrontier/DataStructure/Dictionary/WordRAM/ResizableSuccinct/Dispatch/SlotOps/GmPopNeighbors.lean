@@ -11,6 +11,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.I
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.SlotOps.Env
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.SlotOps.Internal
 import CslibFrontier.DataStructure.StateTransition.ClientMap
+import CslibFrontier.Tactic.ValidProg
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -41,6 +42,8 @@ attribute [local simp] prog_runClient_state_pure StateTransitionSpec.clientResul
 attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_runClient_state_read
 attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClient_state_write
 attribute [local simp] prog_memoryCost_write
+attribute [local irreducible] ValidProg
+attribute [local valid_prog] validProg_pure validProg_bind validProg_ite
 
 private def compGmReadMovedMetaProg :
     (CompParams × ℕ) × ℕ → Memory.Prog ((ℕ × ℕ) × (ℕ × ℕ))
@@ -124,11 +127,9 @@ theorem memoryCost_compGmLinkMovedNeighborsGenProg_le
     (d : ((CompParams × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     memoryCost (compGmLinkMovedNeighborsGenProg d) s ≤ 34 := by
   rcases d with ⟨⟨⟨cp, metaBase⟩, p_del⟩, p_last⟩
-  dsimp only [compGmLinkMovedNeighborsGenProg, compGmReadMovedMetaProg,
-    compGmUpdateNeighborLinksProg, compGmCopyMovedMetaProg]
-  simp only [Realization.memoryCost_bind', memoryCost_readCompGMGenProg,
-    memoryCost_writeCompGMGenProg, memoryCost_pure]
-  split_ifs <;> simp
+  prog_cost [compGmLinkMovedNeighborsGenProg, compGmReadMovedMetaProg,
+    compGmUpdateNeighborLinksProg, compGmCopyMovedMetaProg,
+    memoryCost_readCompGMGenProg, memoryCost_writeCompGMGenProg]
 
 theorem compGmLinkMovedNeighborsGenProg_effect
     {metaBase itemBase U V w N m_items p_del p_last : ℕ}
@@ -379,13 +380,10 @@ private theorem validProg_compGmReadMovedMeta {w : ℕ} {d : (CompParams × ℕ)
   obtain ⟨hownB_last, hownS_last, hbel_last, habv_last, hpl4⟩ := gmSlabIdx_facts hb_pos hp_last_cap
   dsimp only [compGmReadMovedMetaProg, cpGmSlabMetaBase_mk]
   rw [hpl4]
-  refine validProg_bind (validProg_readCompGMGen ⟨henv, hownB_last⟩) ?_
-  rw [clientState_readCompGMGenProg]
-  refine validProg_bind (validProg_readCompGMGen ⟨henv, hownS_last⟩) ?_
-  rw [clientState_readCompGMGenProg]
-  refine validProg_bind (validProg_readCompGMGen ⟨henv, hbel_last⟩) ?_
-  rw [clientState_readCompGMGenProg]
-  exact validProg_bind (validProg_readCompGMGen ⟨henv, habv_last⟩) (validProg_pure _)
+  have rd {i : ℕ} (hi : i < globalMetaLen N) :=
+    validProg_readCompGMGen (d := ((mkCompParams U V w N, metaBase), i)) ⟨henv, hi⟩
+  valid_prog [rd hownB_last, rd hownS_last, rd hbel_last, rd habv_last]
+    with [clientState_readCompGMGenProg]
 
 private theorem validProg_compGmUpdateNeighborLinks {w : ℕ}
     {d : ((CompParams × ℕ) × ℕ) × ((ℕ × ℕ) × (ℕ × ℕ))} {s : Memory.State}
@@ -405,13 +403,11 @@ private theorem validProg_compGmUpdateNeighborLinks {w : ℕ}
       gmSlabBelowIdx N abv_last := by wram_omega
   dsimp only [compGmUpdateNeighborLinksProg, cpGmSlabMetaBase_mk]
   rw [hq_eq, hbl4, hal4]
-  refine validProg_bind (validProg_readCompGMGen ⟨mkEnv s rfl, hq_lt⟩) ?_
-  rw [clientState_readCompGMGenProg, clientResult_readCompGMGenProg hq_lt]
-  refine validProg_writeCompGM_ite_bind (0 < s_last)
-    (fun hs0 => ⟨mkEnv s rfl, gmSlabAboveIdx_lt hb_pos (hbel_cap hs0)⟩) fun s1 hs1 => ?_
-  exact validProg_ite
-    (fun hsa => validProg_writeCompGMGen ⟨mkEnv s1 hs1, gmSlabBelowIdx_lt hb_pos (habv_cap hsa)⟩)
-    (fun _ => validProg_pure ())
+  valid_prog [validProg_readCompGMGen (d := ((_, _), gmQIdx b_last)) ⟨mkEnv s rfl, hq_lt⟩]
+    with [clientState_readCompGMGenProg, clientResult_readCompGMGenProg hq_lt]
+  · exact validProg_writeCompGMGen ⟨mkEnv s rfl, gmSlabAboveIdx_lt hb_pos (hbel_cap ‹_›)⟩
+  · refine validProg_writeCompGMGen ⟨mkEnv _ ?_, gmSlabBelowIdx_lt hb_pos (habv_cap ‹_›)⟩
+    split_ifs <;> simp [StateTransitionSpec.clientState, runClient_state_writeCompGMGenProg]
 
 private theorem validProg_compGmCopyMovedMeta {w : ℕ}
     {d : ((CompParams × ℕ) × ℕ) × ((ℕ × ℕ) × (ℕ × ℕ))} {s : Memory.State}

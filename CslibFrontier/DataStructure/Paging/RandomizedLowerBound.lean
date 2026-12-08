@@ -637,8 +637,7 @@ private theorem not_competitive_of_oblivious_cost {k : ℕ} (hk : 0 < k) {s₀ S
     (hcomp : ∀ reqs offStates, (problem α k).ValidSchedule s₀ reqs offStates →
       costE reqs ≤ c * (problem α k).scheduleCost s₀ reqs offStates + b) : False := by
   have hc_ne_top : c ≠ ⊤ := ne_top_of_lt hc
-  have hc_lt : c.toReal < (harmonic k : ℝ) :=
-    (ENNReal.lt_ofReal_iff_toReal_lt hc_ne_top).mp hc
+  have hc_lt : c.toReal < (harmonic k : ℝ) := by ennreal_to_real using hc
   obtain ⟨M₀, hM₀_sub, hM₀_card⟩ :=
     Finset.exists_subset_card_eq (show k ≤ S.card by omega)
   obtain ⟨reqs₀, ss₀, hv₀, hfin₀, hcost₀⟩ := exists_warmup_to_subset hs₀ hM₀_card

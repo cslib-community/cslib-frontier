@@ -21,9 +21,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.OutputLength
 import CslibFrontier.Foundations.Data.BitString.List.Binary
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Tactic.GCongr
 
 /-!
@@ -301,9 +301,7 @@ private theorem computableInPolyTime_paddedQuery :
     have hlog := ComputableInPolyTime.unary_log_two.comp (snd encBits encUnary)
     fun_prop
   have henum := ComputableInPolyTime.bitsEnumList_of_le_mul_log (c := 1) hcount fun p => by
-    have hN : p.2 ≤ (E p).length := by
-      simp only [E, length_encProd, encUnary_apply, List.length_replicate]
-      omega
+    have hN : p.2 ≤ (E p).length := by enc_len [E]
     have := Nat.log_mono_right (b := 2) hN
     have := min_le_right (R.addressBits (undelimit p.1)) (Nat.log 2 p.2)
     omega

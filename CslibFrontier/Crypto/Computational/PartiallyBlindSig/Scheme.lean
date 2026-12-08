@@ -27,6 +27,7 @@ import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Computational Abe–Okamoto partially blind Schnorr-OR signatures over prime-order groups
@@ -1037,11 +1038,7 @@ private theorem pbsSignSessionHonest_step (d : F.Desc) (m : ℕ) (sk : List Bool
   refine (Cslib.Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) ?_).trans
     (PMF.bind_const _ _)
   rintro ⟨c, st'⟩ hc
-  obtain ⟨⟨c₁, st₁⟩, hc₁, hpair⟩ := (PMF.mem_support_map_iff _ _ _).mp hc
-  obtain ⟨⟨c₀, st₀⟩, hc₀, hpair0⟩ := (PMF.mem_support_map_iff _ _ _).mp hc₁
-  simp only [Prod.map, id_eq, Prod.mk.injEq] at hpair hpair0
-  obtain ⟨rfl, rfl⟩ := hpair
-  obtain ⟨rfl, rfl⟩ := hpair0
+  supp_cases hc [Prod.map, id_eq] with ⟨⟨c₁, st₁⟩, ⟨⟨c₀, st₀⟩, hc₀, rfl, rfl⟩, rfl, rfl⟩
   have htake : List.take m (List.ofFn c₀) = List.ofFn c₀ :=
     List.take_of_length_le (by rw [List.length_ofFn])
   have hview := F.pbsViewValidWord_honest d sk u zv hsk sc
@@ -1162,18 +1159,14 @@ theorem pbsWordSigma_complete (d : F.Desc) {m : ℕ} (hm : 2 ^ m ≤ F.order d) 
   dsimp only [PbsOrWitnessRel] at hw
   cases w with
   | inl x =>
-    simp only [SigmaProtocol.transcript, pbsWordSigma, PMF.map_comp, PMF.mem_support_map_iff,
-      Function.comp_def] at hmem
-    obtain ⟨p, _, rfl⟩ := hmem
+    supp_cases hmem [SigmaProtocol.transcript, pbsWordSigma]
     rw [pbsWordSigma_accepts_iff]
     refine ⟨rfl, ?_, by simp [decodePbsSignature_toWord, signerRespond]⟩
     simp only [decodePbsSignature_toWord, reconCommit, signerRespond, signerCommit]
     rw [CommitPair.mk.injEq]
     exact ⟨by rw [← hw]; module, rfl⟩
   | inr α =>
-    simp only [SigmaProtocol.transcript, pbsWordSigma, PMF.map_comp, PMF.mem_support_map_iff,
-      Function.comp_def] at hmem
-    obtain ⟨p, _, rfl⟩ := hmem
+    supp_cases hmem [SigmaProtocol.transcript, pbsWordSigma]
     rw [pbsWordSigma_accepts_iff]
     refine ⟨rfl, ?_, by simp [decodePbsSignature_toWord]⟩
     simp only [decodePbsSignature_toWord, reconCommit]
@@ -1194,7 +1187,7 @@ theorem pbsWordSigma_complete (d : F.Desc) {m : ℕ} (hm : 2 ^ m ≤ F.order d) 
 theorem pbsWordSigma_specialHVZK (d : F.Desc) {m : ℕ} (hm : 2 ^ m ≤ F.order d) :
     (F.pbsWordSigma d hm).SpecialHVZK (F.PbsOrWitnessRel d) (F.pbsWordSimulate d hm) where
   accepts y eps tr hmem := by
-    obtain ⟨p, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hmem
+    supp_cases hmem [pbsWordSimulate]
     rw [pbsWordSigma_accepts_iff]
     simp [decodePbsSignature_toWord]
   transcript_eq w y hw eps := by
@@ -1363,8 +1356,7 @@ theorem pbsWordSigma_commit_map_fst_le (d : F.Desc) {m : ℕ} (hm : 2 ^ m ≤ F.
 theorem mem_support_pbsIdealWitnessKeyGen (d : F.Desc)
     {key : (ZMod (F.order d) ⊕ ZMod (F.order d)) × (F.Carrier d × F.Carrier d)}
     (h : key ∈ (F.pbsIdealWitnessKeyGen d).support) : F.PbsOrWitnessRel d key.1 key.2 := by
-  simp only [pbsIdealWitnessKeyGen, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at h
-  obtain ⟨x, _, α, _, rfl⟩ := h
+  supp_cases h [pbsIdealWitnessKeyGen]
   rfl
 
 /-- Canonical word-ROM Fiat–Shamir instantiation of Abe–Okamoto static-info signatures. -/
@@ -1595,11 +1587,8 @@ private theorem eufCmaGame_pbsStaticInfoEncodedROMScheme_eq (d : F.Desc) {m : �
   simp only [PMF.monad_bind_eq_bind, PMF.bind_map]
   apply PMF.bind_congr_on_support
   rintro ⟨y₀, w, y₁⟩ hmem
-  simp only [pbsWordROMScheme, fiatShamir, pbsIdealWitnessKeyGen, PMF.mem_support_map_iff,
-    PMF.mem_support_bind_iff] at hmem
-  obtain ⟨⟨w', y'⟩, ⟨x, _, α, _, heq⟩, hpair⟩ := hmem
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
-  obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj hpair
+  supp_cases hmem [pbsWordROMScheme, fiatShamir, pbsIdealWitnessKeyGen] with
+    ⟨⟨w', y'⟩, ⟨x, α, rfl, rfl⟩, rfl, rfl, rfl⟩
   apply PMF.bind_congr_on_support
   intro coins _
   rw [← OracleComp.runWith_eq_run_interpret

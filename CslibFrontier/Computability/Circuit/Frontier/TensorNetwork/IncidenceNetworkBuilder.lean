@@ -10,14 +10,10 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceNetworkIndex
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TruncatedPolyTime
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceEntryPolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListSum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.UnaryArithmetic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -37,84 +33,84 @@ open Cslib.Complexity Turing.MultiTapeTM ComputableInPolyTime
 
 variable {α : Type} {input : α ↪ List Bool}
 
+attribute [local fun_prop] unary_ceilQuarter
+
+@[local fun_prop]
+private theorem unary_sum_pt {l : α → List ℕ}
+    (hl : ComputableInPolyTime l input (encList encUnary)) :
+    ComputableInPolyTime (fun x => (l x).sum) input encUnary :=
+  unary_sum.comp hl
+
+@[local fun_prop]
+private theorem arrayOfIndex_pt {J K i : α → ℕ}
+    (hJ : ComputableInPolyTime J input encUnary)
+    (hK : ComputableInPolyTime K input encUnary)
+    (hi : ComputableInPolyTime i input encNat) :
+    ComputableInPolyTime (fun x => arrayOfIndex (J x) (K x) (i x)) input (encList encUnary) :=
+  arrayOfIndex_polyTime.comp (g := fun x => ((J x, K x), i x)) (by polytime)
+
+@[local fun_prop]
 private theorem residueClass_pt {J m g : α → ℕ}
     (hJ : ComputableInPolyTime J input encUnary) (hm : ComputableInPolyTime m input encUnary)
     (hg : ComputableInPolyTime g input encUnary) :
     ComputableInPolyTime (fun x => List.residueClass (J x) (m x) (g x)) input
       (encList encUnary) := by
-  let hp := fst input encUnary
-  exact filterWithInput (test := fun (x : α) i => decide (i % J x = g x)) (range.comp hm)
-    (decide_eq' (unary_mod' (snd input encUnary) (hJ.comp hp)) (hg.comp hp))
+  have := unary_mod' (snd input encUnary) (hJ.comp (fst input encUnary))
+  polytime [List.residueClass]
 
+private theorem residueClass_bin_pt {J m g : α → ℕ}
+    (hJ : ComputableInPolyTime J input encUnary) (hm : ComputableInPolyTime m input encUnary)
+    (hg : ComputableInPolyTime g input encUnary) :
+    ComputableInPolyTime (fun x => List.residueClass (J x) (m x) (g x)) input
+      (encList encNat) := by
+  simpa only [Function.comp_def, List.map_id_fun', id_eq] using
+    (map unary_to_binary).comp (residueClass_pt hJ hm hg)
+
+@[local fun_prop]
 private theorem pairInc_pt {J g h : α → ℕ} {sys : α → List (List (List ℕ))}
     (hJ : ComputableInPolyTime J input encUnary)
     (hsys : ComputableInPolyTime sys input encSparseSystem)
     (hg : ComputableInPolyTime g input encUnary) (hh : ComputableInPolyTime h input encUnary) :
     ComputableInPolyTime (fun x => pairInc (J x) (sys x) (g x) (h x)) input encIncidences := by
-  let ei := encProd encUnary encUnary
-  let ep := encProd input ei
-  have hx := fst input ei
-  have hip := snd input ei
-  have htest := listGetDWithInput (hsys.comp hx) ((fst encUnary encUnary).comp hip) []
-  have hvars := computableInPolyTime_equationVars.comp htest
-  have hctx := fst ep encNat
-  have hfilter := filterWithInput (test := fun (p : α × ℕ × ℕ) v => decide (v % J p.1 = h p.1))
-    hvars (decide_eq' (binary_mod.comp ((snd ep encNat).prod
-      (unary_to_binary.comp ((hJ.comp hx).comp hctx))))
-      (unary_to_binary.comp ((hh.comp hx).comp hctx)))
-  have hpair := mapWithInput (f := fun (p : α × ℕ × ℕ) v => (p.2.2, v))
-    hfilter ((unary_to_binary.comp (((snd encUnary encUnary).comp hip).comp hctx)).prod
-      (snd ep encNat))
-  exact flatMapWithInput
-    (f := fun (x : α) (p : ℕ × ℕ) =>
-      ((equationVars ((sys x).getD p.1 [])).filter (· % J x = h x)).map fun v => (p.2, v))
-    ((zipIdx encUnary).comp (residueClass_pt hJ ((length_list encSparseEquation).comp hsys) hg))
-    hpair
+  have := computableInPolyTime_equationVars
+  have hmod : ComputableInPolyTime
+      (fun q : (α × ℕ × ℕ) × ℕ => decide (q.2 % J q.1.1 = h q.1.1))
+      (encProd (encProd input (encProd encUnary encUnary)) encNat) encBool :=
+    (binary_mod' (snd _ _) (unary_to_binary.comp (by polytime))).decide_eq'
+      (unary_to_binary.comp (by polytime))
+  polytime [pairInc, encIncidences]
 
-private theorem block_pt {J g h : α → ℕ} {sys : α → List (List (List ℕ))} {d : α → List ℕ}
-    (hJ : ComputableInPolyTime J input encUnary)
-    (hsys : ComputableInPolyTime sys input encSparseSystem)
-    (hd : ComputableInPolyTime d input (encList encUnary))
-    (hg : ComputableInPolyTime g input encUnary) (hh : ComputableInPolyTime h input encUnary) :
-    ComputableInPolyTime (fun x => (pairInc (J x) (sys x) (g x) (h x),
-      (d x).getD (g x * J x + h x) 0)) input encBlock :=
-  (pairInc_pt hJ hsys hg hh).prod (listGetDWithInput hd (unary_add' (unary_mul' hg hJ) hh) 0)
-
+@[local fun_prop]
 private theorem blockWidth_pt {J b : α → ℕ} {sys : α → List (List (List ℕ))} {d : α → List ℕ}
     (hJ : ComputableInPolyTime J input encUnary)
     (hsys : ComputableInPolyTime sys input encSparseSystem)
     (hd : ComputableInPolyTime d input (encList encUnary))
     (hb : ComputableInPolyTime b input encUnary) :
     ComputableInPolyTime (fun x => blockWidth (J x) (sys x) (d x) (b x)) input encUnary :=
-  blockWires_polyTime.comp (block_pt hJ hsys hd (unary_div' hb hJ) (unary_mod' hb hJ))
+  blockWires_polyTime.comp (by polytime : ComputableInPolyTime
+    (fun x => (pairInc (J x) (sys x) (b x / J x) (b x % J x),
+      (d x).getD ((b x / J x) * J x + b x % J x) 0)) input encBlock)
 
-private theorem blockStart_pt {b : α → ℕ} {w : α → ℕ → ℕ}
-    (hb : ComputableInPolyTime b input encUnary)
-    (hw : ComputableInPolyTime (fun p : α × ℕ => w p.1 p.2) (encProd input encUnary) encUnary) :
-    ComputableInPolyTime (fun x => List.blockStart (w x) (b x)) input encUnary :=
-  unary_sum.comp (mapWithInput (f := w) (range.comp hb) hw)
-
-private theorem blockRange_pt {b : α → ℕ} {w : α → ℕ → ℕ}
-    (hb : ComputableInPolyTime b input encUnary)
-    (hw : ComputableInPolyTime (fun p : α × ℕ => w p.1 p.2) (encProd input encUnary) encUnary) :
-    ComputableInPolyTime (fun x => List.blockRange (w x) (b x)) input (encList encNat) := by
-  simp only [List.blockRange, List.range'_eq_map_range]
-  apply mapWithInput (f := fun (x : α) i => List.blockStart (w x) (b x) + i)
-    (range.comp (hw.comp (id'.prod hb)))
-  exact unary_to_binary.comp (unary_add' ((blockStart_pt hb hw).comp (fst input encUnary))
-    (snd input encUnary))
-
-private theorem groupPorts_pt {J : α → ℕ} {b w : α → ℕ → ℕ}
+@[local fun_prop]
+private theorem blockRange_pt {J b : α → ℕ} {sys : α → List (List (List ℕ))} {d : α → List ℕ}
     (hJ : ComputableInPolyTime J input encUnary)
-    (hb : ComputableInPolyTime (fun p : α × ℕ => b p.1 p.2) (encProd input encUnary) encUnary)
-    (hw : ComputableInPolyTime (fun p : α × ℕ => w p.1 p.2) (encProd input encUnary) encUnary) :
-    ComputableInPolyTime
-      (fun x => (List.range (J x)).flatMap fun j => List.blockRange (w x) (b x j))
+    (hsys : ComputableInPolyTime sys input encSparseSystem)
+    (hd : ComputableInPolyTime d input (encList encUnary))
+    (hb : ComputableInPolyTime b input encUnary) :
+    ComputableInPolyTime (fun x => List.blockRange (blockWidth (J x) (sys x) (d x)) (b x))
       input (encList encNat) := by
-  apply flatMapWithInput (f := fun (x : α) j => List.blockRange (w x) (b x j)) (range.comp hJ)
-  have hctx := fst (encProd input encUnary) encUnary
-  exact blockRange_pt (w := fun (p : α × ℕ) => w p.1) hb
-    (hw.comp (((fst input encUnary).comp hctx).prod (snd (encProd input encUnary) encUnary)))
+  simp only [List.blockRange, List.range'_eq_map_range]
+  polytime [List.blockStart]
+
+private theorem padRow_pt {e : α → ℕ} (he : ComputableInPolyTime e input encUnary) :
+    ComputableInPolyTime (fun x => padRow (e x)) input (DescribedNetwork.encVertex encDesc) := by
+  have : ComputableInPolyTime e input encNat := unary_to_binary.comp he
+  polytime [padRow]
+
+private theorem padCol_pt {e : α → ℕ} (he : ComputableInPolyTime e input encUnary) :
+    ComputableInPolyTime (fun x => padCol (e x)) input (DescribedNetwork.encVertex encDesc) := by
+  have : ComputableInPolyTime e input encNat := unary_to_binary.comp he
+  polytime [padCol]
 
 /-- Construct the entire input to one truncated contraction in polynomial time, including
 the wire lists, grouped equations, variable descriptors, and any required padding. The index
@@ -125,83 +121,63 @@ theorem indexedNetwork_polyTime {K n i : α → ℕ} {sys : α → List (List (L
     (hi : ComputableInPolyTime i input encNat) :
     ComputableInPolyTime (fun x => indexedNetwork (K x) (n x) (sys x) (i x))
       input (encTrunc encDesc) := by
-  let J (x : α) := Nat.ceilQuarter (n x)
-  let d (x : α) := arrayOfIndex (J x) (K x) (i x)
-  let w (x : α) := blockWidth (J x) (sys x) (d x)
-  let eg := encProd input encUnary
-  let egh := encProd eg encUnary
-  have hJ : ComputableInPolyTime J input encUnary := unary_ceilQuarter.comp hn
-  have hd : ComputableInPolyTime d input (encList encUnary) :=
-    arrayOfIndex_polyTime.comp ((hJ.prod hK).prod hi)
-  have hx := fst input encUnary
-  have hg := snd input encUnary
-  have hxg := fst eg encUnary
-  have hh := snd eg encUnary
-  have hxx := hx.comp hxg
-  have hJ₂ := hJ.comp hxx
-  have hg₂ := hg.comp hxg
-  have hgh := unary_add' (unary_mul' hg₂ hJ₂) hh
-  have hhg := unary_add' (unary_mul' hh hJ₂) hg₂
-  have hw : ComputableInPolyTime (fun p : α × ℕ => w p.1 p.2) eg encUnary :=
-    blockWidth_pt (hJ.comp hx) (hsys.comp hx) (hd.comp hx) hg
-  have hw₂ : ComputableInPolyTime (fun p : (α × ℕ) × ℕ => w p.1.1 p.2) egh encUnary :=
-    hw.comp (hxx.prod hh)
-  -- Each row and column sees the same pair blocks in its own port order.
-  have hrows := groupPorts_pt (w := fun (p : α × ℕ) => w p.1)
-    (b := fun (p : α × ℕ) k => p.2 * J p.1 + k) (hJ.comp hx) hgh hw₂
-  have hcols := groupPorts_pt (w := fun (p : α × ℕ) => w p.1)
-    (b := fun (p : α × ℕ) k => k * J p.1 + p.2) (hJ.comp hx) hhg hw₂
-  have hblockR := mapWithInput (f := fun (p : α × ℕ) k =>
-    (pairInc (J p.1) (sys p.1) p.2 k, (d p.1).getD (p.2 * J p.1 + k) 0))
-    (range.comp (hJ.comp hx)) (block_pt hJ₂ (hsys.comp hxx) (hd.comp hxx) hg₂ hh)
-  have hblockC := mapWithInput (f := fun (p : α × ℕ) k =>
-    (pairInc (J p.1) (sys p.1) k p.2, (d p.1).getD (k * J p.1 + p.2) 0))
-    (range.comp (hJ.comp hx)) (block_pt hJ₂ (hsys.comp hxx) (hd.comp hxx) hh hg₂)
-  have hgroup := residueClass_pt (hJ.comp hx)
-    (((length_list encSparseEquation).comp hsys).comp hx) hg
-  have htests := mapWithInput (f := fun (p : α × ℕ) j => (sys p.1).getD j [])
-    hgroup (listGetDWithInput (hsys.comp hxx) hh [])
-  have hvars : ComputableInPolyTime
-      (fun p : α × ℕ => List.residueClass (J p.1) (n p.1) p.2) eg (encList encNat) := by
-    simpa only [Function.comp_def, List.map_id_fun', id_eq] using
-      (map unary_to_binary).comp (residueClass_pt (hJ.comp hx) (hn.comp hx) hg)
-  have hP := unary_add' hn (const 1)
-  have hPx := hP.comp hx
-  let ev := DescribedNetwork.encVertex encDesc
-  have hrlist : ComputableInPolyTime (fun x =>
-      (List.range (J x)).map (rowVertex (n x + 1) (n x + 1) (J x) (sys x) (d x)))
-      input (encList ev) :=
-    mapWithInput (range.comp hJ) (by polytime [rowVertex, rowBlocks])
-  have hclist : ComputableInPolyTime (fun x =>
-      (List.range (J x)).map (colVertex (n x + 1) (J x) (n x) (sys x) (d x)))
-      input (encList ev) :=
-    mapWithInput (range.comp hJ) (by polytime [colVertex, colBlocks])
-  -- A dead array has its isolated zero row and padding, and no group columns.
-  have hJJ := unary_mul' hJ hJ
-  have hsel := mapWithInput (f := fun (x : α) j => (d x).getD j 0) (range.comp hJJ)
-    (listGetDWithInput (hd.comp hx) hg 0)
-  have hlive : ComputableInPolyTime (fun x => live (J x) (K x) (d x)) input encBool :=
-    unary_le' (unary_sum.comp hsel) hK
-  have hM : ComputableInPolyTime (fun x => mainWires (J x) (K x) (sys x) (d x))
-      input encUnary := ComputableInPolyTime.ite hlive (blockStart_pt (w := w) hJJ hw) (const 0)
-  have hs := unary_mul' hn ((unary_clog_const 2).comp ((unary_clog_const 2).comp hn))
-  have hq := unary_sub' hs hM
-  have he := unary_to_binary.comp (unary_add' (hM.comp hx) hg)
-  have hpads (f : ℕ → List ℕ × Desc)
-      (hf : ComputableInPolyTime f encNat ev) :=
-    mapWithInput (f := fun (x : α) j => f (mainWires (J x) (K x) (sys x) (d x) + j))
-      (range.comp hq) (hf.comp he)
-  have hpadR := hpads padRow ((cons' id' (const [])).prod (const _))
-  have hpadC := hpads padCol ((cons' id' (const [])).prod (const _))
-  have hrout := listAppend' (ComputableInPolyTime.ite hlive hrlist (const [deadRow])) hpadR
-  have hcout := listAppend' (ComputableInPolyTime.ite hlive hclist (const [])) hpadC
-  -- The contraction input stores the number of rows in binary and the edge count in unary.
-  have hnet := (unary_add' hM hq).prod (listAppend' hrout hcout)
-  have hmk := of_eq (encIn := encProd encUnary (encList ev))
-    (encOut := DescribedNetwork.encDescribed encDesc)
-    (f := fun p : ℕ × List (List ℕ × Desc) => (⟨p.1, p.2⟩ : DescribedNetwork Desc))
-    fun _ => rfl
-  exact hP.prod (hP.prod ((unary_to_binary.comp ((length_list ev).comp hrout)).prod
-    (hmk.comp hnet)))
+  have := unary_clog_const 2
+  have hmk : ComputableInPolyTime
+      (fun p : ℕ × List (List ℕ × Desc) => (⟨p.1, p.2⟩ : DescribedNetwork Desc))
+      (encProd encUnary (encList (DescribedNetwork.encVertex encDesc)))
+      (DescribedNetwork.encDescribed encDesc) := of_eq fun _ => rfl
+  have hlive : ComputableInPolyTime (fun x => live (Nat.ceilQuarter (n x)) (K x)
+      (arrayOfIndex (Nat.ceilQuarter (n x)) (K x) (i x))) input encBool := by
+    polytime [live]
+  have hmain : ComputableInPolyTime
+      (fun x => mainWires (Nat.ceilQuarter (n x)) (K x) (sys x)
+        (arrayOfIndex (Nat.ceilQuarter (n x)) (K x) (i x))) input encUnary := by
+    polytime [mainWires, numWires, List.blockStart]
+  have hrlist : ComputableInPolyTime
+      (fun x => (List.range (Nat.ceilQuarter (n x))).map
+        (rowVertex (n x + 1) (n x + 1) (Nat.ceilQuarter (n x)) (sys x)
+          (arrayOfIndex (Nat.ceilQuarter (n x)) (K x) (i x))))
+      input (encList (DescribedNetwork.encVertex encDesc)) :=
+    mapWithInput (range.comp (by polytime)) (by polytime [rowVertex, rowPorts, rowBlocks])
+  have hclist : ComputableInPolyTime
+      (fun x => (List.range (Nat.ceilQuarter (n x))).map
+        (colVertex (n x + 1) (Nat.ceilQuarter (n x)) (n x) (sys x)
+          (arrayOfIndex (Nat.ceilQuarter (n x)) (K x) (i x))))
+      input (encList (DescribedNetwork.encVertex encDesc)) :=
+    mapWithInput (range.comp (by polytime)) (by
+      have := residueClass_bin_pt (input := encProd input encUnary)
+        (J := fun p => Nat.ceilQuarter (n p.1)) (m := fun p => n p.1)
+        (by polytime) (by polytime) (snd input encUnary)
+      polytime [colVertex, colPorts, colBlocks])
+  have he : ComputableInPolyTime
+      (fun p : α × ℕ => mainWires (Nat.ceilQuarter (n p.1)) (K p.1) (sys p.1)
+        (arrayOfIndex (Nat.ceilQuarter (n p.1)) (K p.1) (i p.1)) + p.2)
+      (encProd input encUnary) encUnary :=
+    unary_add' (hmain.comp (fst input encUnary)) (snd input encUnary)
+  have hrows : ComputableInPolyTime
+      (fun x => rows (n x + 1) (n x + 1) (Nat.ceilQuarter (n x)) (K x)
+        (n x * Nat.clog 2 (Nat.clog 2 (n x))) (sys x)
+        (arrayOfIndex (Nat.ceilQuarter (n x)) (K x) (i x)))
+      input (encList (DescribedNetwork.encVertex encDesc)) :=
+    (hlive.ite' hrlist (const [deadRow])).listAppend'
+      (mapWithInput (range.comp (by polytime)) (padRow_pt he))
+  have hcols : ComputableInPolyTime
+      (fun x => cols (n x + 1) (Nat.ceilQuarter (n x)) (K x)
+        (n x * Nat.clog 2 (Nat.clog 2 (n x))) (n x) (sys x)
+        (arrayOfIndex (Nat.ceilQuarter (n x)) (K x) (i x)))
+      input (encList (DescribedNetwork.encVertex encDesc)) :=
+    (hlive.ite' hclist (const [])).listAppend'
+      (mapWithInput (range.comp (by polytime)) (padCol_pt he))
+  have hnet : ComputableInPolyTime
+      (fun x => (lemmaNetwork (K x) (n x) (sys x)
+        (arrayOfIndex (Nat.ceilQuarter (n x)) (K x) (i x))).2)
+      input (DescribedNetwork.encDescribed encDesc) :=
+    hmk.comp (g := fun x =>
+      let nd := (lemmaNetwork (K x) (n x) (sys x)
+        (arrayOfIndex (Nat.ceilQuarter (n x)) (K x) (i x))).2
+      (nd.numEdges, nd.vertices)) (by
+        dsimp only [lemmaNetwork, network, sizeParam]
+        polytime)
+  polytime [indexedNetwork, lemmaNetwork, network, encTrunc]
 
 end Cslib.Circuits.Frontier.IncidenceNetwork

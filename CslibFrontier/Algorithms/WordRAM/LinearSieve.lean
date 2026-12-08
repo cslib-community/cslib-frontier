@@ -320,11 +320,7 @@ private theorem realizes_markStep :
   all_goals
     dsimp only [markStepSafe] at h
     obtain ⟨h1, h2, h3⟩ := h
-    have hfront := hmem.frontier_fits
-    first
-    | exact h2
-    | exact hfront.of_le h1.le
-    | exact hfront.of_le (h3 (Nat.le_of_not_lt hc)).le
+    fits [hmem.frontier_fits]
 
 private def markLoopSafe (w : ℕ) (e : ℕ × ℕ × ℕ × ℕ × ℕ) (s : Memory.State) : Prop :=
   whileSafe (fun (_, _, _, _, c) j => j < c) markStep markStepSafe w e e.2.2.2.2 0 s
@@ -515,7 +511,6 @@ private theorem sieveStep_spec {w n lpf primes F i cnt : ℕ} {u : Memory.State}
   obtain ⟨hcnt, hufr, huwf, hlp, hpr⟩ := hI
   rw [card_cofactor_eq hi]
   have hfit := huwf.frontier_fits
-  have hfi : Fits w i := hfit.of_le (by omega)
   have hcn : cnt ≤ n := hcnt ▸ (Nat.count_le (p := Nat.Prime)).trans hin
   have hS : Set.Ico lpf (lpf + (n + 1)) ⊆ Set.Ico lpf (primes + (n + 1)) :=
     Set.Ico_subset_Ico_right (by omega)
@@ -523,8 +518,8 @@ private theorem sieveStep_spec {w n lpf primes F i cnt : ℕ} {u : Memory.State}
   · have hl0 : u.mem (lpf + i) = 0 := by rw [hlp i hin, ite_eq_right fun h => (h.2.1 hp).false]
     have hwf1 : Memory.WellFormed w
         ⟨Function.update (Function.update u.mem (lpf + i) i) (primes + cnt) i, u.frontier⟩ :=
-      (huwf.step (o := .write (lpf + i) i) ⟨by omega, hfi⟩).step (o := .write (primes + cnt) i)
-        ⟨show primes + cnt < u.frontier by omega, hfi⟩
+      (huwf.step (o := .write (lpf + i) i) ⟨by omega, by fits⟩).step (o := .write (primes + cnt) i)
+        ⟨show primes + cnt < u.frontier by omega, by fits⟩
     have hcnt1 : cnt + 1 = Nat.count Nat.Prime (i + 1) := by simp [Nat.count_succ, hp, hcnt]
     have hpr1 : ∀ j < cnt + 1, Function.update (Function.update u.mem (lpf + i) i)
         (primes + cnt) i (primes + j) = Nat.nth Nat.Prime j := by
@@ -547,7 +542,7 @@ private theorem sieveStep_spec {w n lpf primes F i cnt : ℕ} {u : Memory.State}
     have hmin : min i (n / i) = min i.minFac (n / i) := by rw [hp.minFac_eq]
     refine ⟨?_, ?_⟩
     · dsimp only [sieveStepSafe]
-      exact ⟨by omega, by omega, by omega, hfit.of_le (by omega), hfit.of_le (by omega),
+      exact ⟨by omega, by omega, by omega, by fits, by fits,
         fun _ => hmin ▸ hsafeM, fun h => absurd hl0 h⟩
     · dsimp only [sieveStep]
       framed_triple [hl0, hmin]
@@ -566,7 +561,7 @@ private theorem sieveStep_spec {w n lpf primes F i cnt : ℕ} {u : Memory.State}
     obtain ⟨r, t, -, -, hftM', -, htfr, htwf, htout, htmarks⟩ := hftM.exists_eq
     refine ⟨?_, ?_⟩
     · dsimp only [sieveStepSafe]
-      exact ⟨by omega, by omega, by omega, hfit.of_le (by omega), hfit.of_le (by omega),
+      exact ⟨by omega, by omega, by omega, by fits, by fits,
         fun h => absurd (hl ▸ h) hl0, fun _ => hl ▸ hsafeM⟩
     · dsimp only [sieveStep]
       framed_triple [hl, hl0]
@@ -632,11 +627,10 @@ private theorem linearSieve_pipeline {w n : ℕ} {s : Memory.State} (hwf : Memor
       s'.frontier = s.frontier + 2 * (n + 1) ∧ Memory.WellFormed w s' ∧
       (∀ c ≤ n, s'.mem (s.frontier + c) = if 2 ≤ c then c.minFac else 0) ∧
       ∀ j < Nat.primeCounting n, s'.mem (s.frontier + (n + 1) + j) = Nat.nth Nat.Prime j := by
-  have hfit₁ : Fits w (s.frontier + (n + 1)) := hfit.of_le (by omega)
-  have hfit₂ : Fits w (s.frontier + (n + 1) + (n + 1)) := hfit.of_le (by omega)
   have hwf₀ : Memory.WellFormed w
       ⟨clear s.mem s.frontier (n + 1), s.frontier + (n + 1) + (n + 1)⟩ :=
-    (hwf.step (o := .alloc (n + 1)) hfit₁).step (o := .allocDirty (n + 1)) hfit₂
+    (hwf.step (o := .alloc (n + 1)) (show Fits w _ by fits)).step (o := .allocDirty (n + 1))
+      (show Fits w (s.frontier + (n + 1) + (n + 1)) by fits)
   obtain ⟨hsafe, hft⟩ := sieveLoop_spec (n := n) (lpf := s.frontier)
     (primes := s.frontier + (n + 1)) hwf₀ le_rfl (by dsimp only; omega)
     fun c hc => clear_of_owns (Block.owns_add (b := ⟨s.frontier, n + 1⟩) (Nat.lt_succ_of_le hc))

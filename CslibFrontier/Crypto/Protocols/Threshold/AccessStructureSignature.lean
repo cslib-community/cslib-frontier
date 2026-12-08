@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Linea
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Signatures for a monotone access structure
@@ -479,9 +480,7 @@ private theorem exists_eq_of_mem_support_lsssKeyGen
     {keys : LsssPublicKey PG d P × ((i : Party) → LinearShare P i)}
     (hkeys : keys ∈ (ProbComp.eval (lsssKeyGen PG d P)).support) :
     ∃ x k, keys = (lsssPublicKey P k x, linearShare P k x) := by
-  simp only [lsssKeyGen, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hkeys
-  obtain ⟨x, -, k, -, rfl⟩ := hkeys
+  supp_cases hkeys [lsssKeyGen] with ⟨x, k, rfl⟩
   exact ⟨x, k, rfl⟩
 
 /-- **Correctness of the LSSS-based scheme**: if the weights `W J` are valid on every coalition `J`

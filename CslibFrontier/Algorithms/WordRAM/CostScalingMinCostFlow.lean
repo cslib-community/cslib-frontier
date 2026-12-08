@@ -685,51 +685,55 @@ cycle arcs `(i, (i + 1) % n)` have cost `-ε`, unit capacities, and zero balance
 @[expose] def sharpCycleZeroFlow (n : ℕ) (ε : ℤ) : (sharpCycleNetwork n ε).Flow :=
   CostNetwork.Flow.zero (sharpCycleNetwork n ε) fun _ => rfl
 
+private theorem sharpCycleUnitFlow_balance_eq (n : ℕ) (hn : 2 ≤ n) (v : Fin n) :
+    (∑ w : Fin n, ((if w.val = (v.val + 1) % n then 1 else 0 : ℕ) : ℤ)) -
+      (∑ u : Fin n, ((if v.val = (u.val + 1) % n then 1 else 0 : ℕ) : ℤ)) = 0 := by
+  have hn0 : 0 < n := by omega
+  let nxt : Fin n := ⟨(v.val + 1) % n, Nat.mod_lt _ hn0⟩
+  let prv : Fin n := ⟨(v.val + n - 1) % n, Nat.mod_lt _ hn0⟩
+  have hout : (∑ w : Fin n, ((if w.val = (v.val + 1) % n then 1 else 0 : ℕ) : ℤ)) = 1 := by
+    rw [Finset.sum_eq_single nxt]
+    · simp [nxt]
+    · intro w _ hne
+      have hval : w.val ≠ (v.val + 1) % n := fun h => hne (Fin.ext h)
+      simp [hval]
+    · intro h
+      exact absurd (Finset.mem_univ nxt) h
+  have hin : (∑ u : Fin n, ((if v.val = (u.val + 1) % n then 1 else 0 : ℕ) : ℤ)) = 1 := by
+    rw [Finset.sum_eq_single prv]
+    · have hmod : (prv.val + 1) % n = v.val := by
+        dsimp only [prv]
+        by_cases hv0 : v.val = 0
+        · rw [hv0, Nat.zero_add, Nat.mod_eq_of_lt (by omega : n - 1 < n),
+            Nat.sub_add_cancel (by omega : 1 ≤ n), Nat.mod_self]
+        · have h1 : (v.val + n - 1) % n = v.val - 1 := by
+            rw [show v.val + n - 1 = (v.val - 1) + n by omega, Nat.add_mod_right,
+              Nat.mod_eq_of_lt (by omega)]
+          rw [h1, Nat.sub_add_cancel (by omega), Nat.mod_eq_of_lt v.isLt]
+      simp only [hmod, ↓reduceIte, Nat.cast_one]
+    · intro u _ hne
+      have hval : v.val ≠ (u.val + 1) % n := by
+        intro heq
+        apply hne
+        apply Fin.ext
+        dsimp only [prv]
+        by_cases hu : u.val + 1 < n
+        · rw [Nat.mod_eq_of_lt hu] at heq
+          rw [heq, show u.val + 1 + n - 1 = u.val + n by omega, Nat.add_mod_right,
+            Nat.mod_eq_of_lt u.isLt]
+        · have hun : u.val = n - 1 := by omega
+          rw [hun, Nat.sub_add_cancel (by omega : 1 ≤ n), Nat.mod_self] at heq
+          rw [heq, Nat.zero_add, Nat.mod_eq_of_lt (by omega : n - 1 < n), hun]
+      simp only [hval, ↓reduceIte, Nat.cast_zero]
+    · intro h
+      exact absurd (Finset.mem_univ prv) h
+  rw [hout, hin, sub_self]
+
 /-- Unit circulation around the cycle of `sharpCycleNetwork n ε`. -/
 @[expose] def sharpCycleUnitFlow (n : ℕ) (hn : 2 ≤ n) (ε : ℤ) : (sharpCycleNetwork n ε).Flow where
   toFun u v := if v.val = (u.val + 1) % n then 1 else 0
   le_cap u v := le_rfl
-  balance_eq v := by
-    have hn0 : 0 < n := by omega
-    let nxt : Fin n := ⟨(v.val + 1) % n, Nat.mod_lt _ hn0⟩
-    let prv : Fin n := ⟨(v.val + n - 1) % n, Nat.mod_lt _ hn0⟩
-    have hout : (∑ w : Fin n, ((if w.val = (v.val + 1) % n then 1 else 0 : ℕ) : ℤ)) = 1 := by
-      rw [Finset.sum_eq_single nxt]
-      · simp [nxt]
-      · intro w _ hne
-        have hval : w.val ≠ (v.val + 1) % n := fun h => hne (Fin.ext h)
-        simp [hval]
-      · intro h; exact absurd (Finset.mem_univ nxt) h
-    have hin : (∑ u : Fin n, ((if v.val = (u.val + 1) % n then 1 else 0 : ℕ) : ℤ)) = 1 := by
-      rw [Finset.sum_eq_single prv]
-      · have hmod : (prv.val + 1) % n = v.val := by
-          dsimp only [prv]
-          by_cases hv0 : v.val = 0
-          · rw [hv0, Nat.zero_add, Nat.mod_eq_of_lt (by omega : n - 1 < n),
-              Nat.sub_add_cancel (by omega : 1 ≤ n), Nat.mod_self]
-          · have h1 : (v.val + n - 1) % n = v.val - 1 := by
-              rw [show v.val + n - 1 = (v.val - 1) + n by omega, Nat.add_mod_right,
-                Nat.mod_eq_of_lt (by omega)]
-            rw [h1, Nat.sub_add_cancel (by omega), Nat.mod_eq_of_lt v.isLt]
-        simp only [hmod, ↓reduceIte, Nat.cast_one]
-      · intro u _ hne
-        have hval : v.val ≠ (u.val + 1) % n := by
-          intro heq
-          apply hne
-          apply Fin.ext
-          dsimp only [prv]
-          by_cases hu : u.val + 1 < n
-          · rw [Nat.mod_eq_of_lt hu] at heq
-            rw [heq, show u.val + 1 + n - 1 = u.val + n by omega, Nat.add_mod_right,
-              Nat.mod_eq_of_lt u.isLt]
-          · have hun : u.val = n - 1 := by omega
-            rw [hun, Nat.sub_add_cancel (by omega : 1 ≤ n), Nat.mod_self] at heq
-            rw [heq, Nat.zero_add, Nat.mod_eq_of_lt (by omega : n - 1 < n), hun]
-        simp only [hval, ↓reduceIte, Nat.cast_zero]
-      · intro h; exact absurd (Finset.mem_univ prv) h
-    change (∑ w : Fin n, ((if w.val = (v.val + 1) % n then 1 else 0 : ℕ) : ℤ)) -
-      (∑ u : Fin n, ((if v.val = (u.val + 1) % n then 1 else 0 : ℕ) : ℤ)) = 0
-    rw [hout, hin, sub_self]
+  balance_eq v := by exact sharpCycleUnitFlow_balance_eq n hn v
 
 /-- **Sharpness of the `(n - 1) * ε` arc-fixing threshold:** on `sharpCycleNetwork n ε`
 (`n ≥ 2`, `0 < ε`), the zero flow is `ε`-optimal with `π = 0`, arc `(0, 1)` attains exact equality
@@ -2445,81 +2449,86 @@ private theorem phase1_totalCost_eq (inst : CostFlowInstance)
   rw [hA, hB, Finset.sum_add_distrib]
   omega
 
+private abbrev extendFlowToPhase1Fn (inst : CostFlowInstance) (f : inst.toCostNetwork.Flow)
+    (u v : Fin (inst.n + 1)) : ℕ :=
+  if hu : u.val < inst.n then
+    if hv : v.val < inst.n then f ⟨u.val, hu⟩ ⟨v.val, hv⟩
+    else if inst.balance ⟨u.val, hu⟩ < 0 then (-inst.balance ⟨u.val, hu⟩).toNat else 0
+  else
+    if hv : v.val < inst.n then
+      if 0 < inst.balance ⟨v.val, hv⟩ then (inst.balance ⟨v.val, hv⟩).toNat else 0
+    else 0
+
+private theorem extendFlowToPhase1_le_cap (inst : CostFlowInstance) (f : inst.toCostNetwork.Flow)
+    (u v : Fin (inst.n + 1)) :
+    extendFlowToPhase1Fn inst f u v ≤ (phase1Network inst).cap u v := by
+  dsimp only [extendFlowToPhase1Fn, phase1Network]
+  split_ifs
+  · exact f.le_cap _ _
+  · exact le_rfl
+  · exact le_rfl
+  · exact le_rfl
+  · exact le_rfl
+  · exact le_rfl
+
+private theorem net_extend_of_lt {n : ℕ} (g : Fin (n + 1) → Fin (n + 1) → ℕ)
+    (f : Fin n → Fin n → ℕ)
+    (hagree : ∀ u v : Fin n, g u.castSucc v.castSucc = f u v)
+    (x : Fin (n + 1)) (hx : x.val < n) :
+    (∑ w : Fin (n + 1), (g x w : ℤ)) - (∑ u : Fin (n + 1), (g u x : ℤ)) =
+      ((∑ w : Fin n, (f ⟨x.val, hx⟩ w : ℤ)) + (g x (Fin.last n) : ℤ)) -
+        ((∑ u : Fin n, (f u ⟨x.val, hx⟩ : ℤ)) + (g (Fin.last n) x : ℤ)) := by
+  have hx_eq : x = (⟨x.val, hx⟩ : Fin n).castSucc := Fin.ext rfl
+  rw [Fin.sum_univ_castSucc, Fin.sum_univ_castSucc]
+  congr 1
+  · congr 1
+    exact Finset.sum_congr rfl fun w _ =>
+      (congrArg (fun z => (g z w.castSucc : ℤ)) hx_eq).trans (congrArg Nat.cast (hagree _ _))
+  · congr 1
+    exact Finset.sum_congr rfl fun u _ =>
+      (congrArg (fun z => (g u.castSucc z : ℤ)) hx_eq).trans (congrArg Nat.cast (hagree _ _))
+
+private theorem extendFlowToPhase1_balance_eq (inst : CostFlowInstance)
+    (f : inst.toCostNetwork.Flow) (x : Fin (inst.n + 1)) :
+    (∑ w : Fin (inst.n + 1), (extendFlowToPhase1Fn inst f x w : ℤ)) -
+      (∑ u : Fin (inst.n + 1), (extendFlowToPhase1Fn inst f u x : ℤ)) =
+        (phase1Network inst).balance x := by
+  have hbal0 : (∑ v : Fin inst.n, inst.balance v) = 0 :=
+    (decide_eq_true_eq.mp (balanceCheck_of_flow inst f)).1
+  by_cases hx : x.val < inst.n
+  · let xv : Fin inst.n := ⟨x.val, hx⟩
+    rw [net_extend_of_lt (extendFlowToPhase1Fn inst f) (fun u v => f u v)
+      (fun u v => by simp [extendFlowToPhase1Fn, u.isLt, v.isLt]) x hx]
+    have hfb := f.balance_eq xv
+    simp only [CostFlowInstance.toCostNetwork] at hfb
+    simp only [extendFlowToPhase1Fn, Fin.val_last, Nat.lt_irrefl, ↓reduceDIte, hx, phase1Network]
+    change (∑ w : Fin inst.n, (f xv w : ℤ)) +
+        ((if inst.balance xv < 0 then (-inst.balance xv).toNat else 0 : ℕ) : ℤ) -
+      ((∑ u : Fin inst.n, (f u xv : ℤ)) +
+        ((if 0 < inst.balance xv then (inst.balance xv).toNat else 0 : ℕ) : ℤ)) = 0
+    split_ifs <;> omega
+  · have hxn : x.val = inst.n := by omega
+    rw [Fin.sum_univ_castSucc, Fin.sum_univ_castSucc]
+    have hsum_eq :
+        (∑ w : Fin inst.n,
+          ((if 0 < inst.balance w then (inst.balance w).toNat else 0 : ℕ) : ℤ)) -
+        (∑ u : Fin inst.n,
+          ((if inst.balance u < 0 then (-inst.balance u).toNat else 0 : ℕ) : ℤ)) = 0 := by
+      rw [← Finset.sum_sub_distrib]
+      have hpt : ∀ v : Fin inst.n,
+          ((if 0 < inst.balance v then (inst.balance v).toNat else 0 : ℕ) : ℤ) -
+            ((if inst.balance v < 0 then (-inst.balance v).toNat else 0 : ℕ) : ℤ) =
+            inst.balance v := fun v => by split_ifs <;> omega
+      rw [Finset.sum_congr rfl fun v _ => hpt v, hbal0]
+    simp only [extendFlowToPhase1Fn, phase1Network, hxn, Nat.lt_irrefl, ↓reduceDIte, Fin.val_last,
+      Fin.val_castSucc, Fin.is_lt, Nat.cast_zero, add_zero]
+    exact hsum_eq
+
 private def extendFlowToPhase1 (inst : CostFlowInstance) (f : inst.toCostNetwork.Flow) :
     (phase1Network inst).Flow where
-  toFun u v :=
-    if hu : u.val < inst.n then
-      if hv : v.val < inst.n then f ⟨u.val, hu⟩ ⟨v.val, hv⟩
-      else if inst.balance ⟨u.val, hu⟩ < 0 then (-inst.balance ⟨u.val, hu⟩).toNat else 0
-    else
-      if hv : v.val < inst.n then
-        if 0 < inst.balance ⟨v.val, hv⟩ then (inst.balance ⟨v.val, hv⟩).toNat else 0
-      else 0
-  le_cap u v := by
-    dsimp only [phase1Network]
-    split_ifs
-    · exact f.le_cap _ _
-    · exact le_rfl
-    · exact le_rfl
-    · exact le_rfl
-    · exact le_rfl
-    · exact le_rfl
-  balance_eq x := by
-    have hbal0 : (∑ v : Fin inst.n, inst.balance v) = 0 := by
-      have h : (∑ v : Fin inst.n, inst.balance v) =
-          ∑ v : Fin inst.n, ((∑ w : Fin inst.n, (f v w : ℤ)) - ∑ u : Fin inst.n, (f u v : ℤ)) :=
-        Finset.sum_congr rfl fun v _ => (f.balance_eq v).symm
-      rw [h, Finset.sum_sub_distrib, Finset.sum_comm, sub_self]
-    by_cases hx : x.val < inst.n
-    · let xv : Fin inst.n := ⟨x.val, hx⟩
-      rw [Fin.sum_univ_castSucc, Fin.sum_univ_castSucc]
-      have hout_i :
-          (∑ w : Fin inst.n,
-            ((if hu : x.val < inst.n then
-                if hv : w.castSucc.val < inst.n then f ⟨x.val, hu⟩ ⟨w.castSucc.val, hv⟩
-                else if inst.balance ⟨x.val, hu⟩ < 0 then (-inst.balance ⟨x.val, hu⟩).toNat else 0
-              else
-                if hv : w.castSucc.val < inst.n then
-                  if 0 < inst.balance ⟨w.castSucc.val, hv⟩ then
-                    (inst.balance ⟨w.castSucc.val, hv⟩).toNat else 0
-                else 0 : ℕ) : ℤ)) = ∑ w : Fin inst.n, (f xv w : ℤ) :=
-        Finset.sum_congr rfl fun w _ => by simp [hx, w.isLt, xv]
-      have hin_i :
-          (∑ u : Fin inst.n,
-            ((if hu : u.castSucc.val < inst.n then
-                if hv : x.val < inst.n then f ⟨u.castSucc.val, hu⟩ ⟨x.val, hv⟩
-                else if inst.balance ⟨u.castSucc.val, hu⟩ < 0 then
-                  (-inst.balance ⟨u.castSucc.val, hu⟩).toNat else 0
-              else
-                if hv : x.val < inst.n then
-                  if 0 < inst.balance ⟨x.val, hv⟩ then (inst.balance ⟨x.val, hv⟩).toNat else 0
-                else 0 : ℕ) : ℤ)) = ∑ u : Fin inst.n, (f u xv : ℤ) :=
-        Finset.sum_congr rfl fun u _ => by simp [hx, u.isLt, xv]
-      have hfb := f.balance_eq xv
-      simp only [CostFlowInstance.toCostNetwork] at hfb
-      rw [hout_i, hin_i]
-      simp only [Fin.val_last, Nat.lt_irrefl, ↓reduceDIte, hx, phase1Network]
-      change (∑ w : Fin inst.n, (f xv w : ℤ)) +
-          ((if inst.balance xv < 0 then (-inst.balance xv).toNat else 0 : ℕ) : ℤ) -
-        ((∑ u : Fin inst.n, (f u xv : ℤ)) +
-          ((if 0 < inst.balance xv then (inst.balance xv).toNat else 0 : ℕ) : ℤ)) = 0
-      split_ifs <;> omega
-    · have hxn : x.val = inst.n := by omega
-      rw [Fin.sum_univ_castSucc, Fin.sum_univ_castSucc]
-      have hsum_eq :
-          (∑ w : Fin inst.n,
-            ((if 0 < inst.balance w then (inst.balance w).toNat else 0 : ℕ) : ℤ)) -
-          (∑ u : Fin inst.n,
-            ((if inst.balance u < 0 then (-inst.balance u).toNat else 0 : ℕ) : ℤ)) = 0 := by
-        rw [← Finset.sum_sub_distrib]
-        have hpt : ∀ v : Fin inst.n,
-            ((if 0 < inst.balance v then (inst.balance v).toNat else 0 : ℕ) : ℤ) -
-              ((if inst.balance v < 0 then (-inst.balance v).toNat else 0 : ℕ) : ℤ) =
-              inst.balance v := fun v => by split_ifs <;> omega
-        rw [Finset.sum_congr rfl fun v _ => hpt v, hbal0]
-      simp only [phase1Network, hxn, Nat.lt_irrefl, ↓reduceDIte, Fin.val_last, Fin.val_castSucc,
-        Fin.is_lt, Nat.cast_zero, add_zero]
-      exact hsum_eq
+  toFun := extendFlowToPhase1Fn inst f
+  le_cap := extendFlowToPhase1_le_cap inst f
+  balance_eq := extendFlowToPhase1_balance_eq inst f
 
 private def restrictPhase1Flow (inst : CostFlowInstance) (g : (phase1Network inst).Flow)
     (hsat : ∀ v : Fin inst.n,
@@ -2585,11 +2594,11 @@ theorem CostFlowInstance.solve_eq_none_iff (inst : CostFlowInstance) :
         have he1 : ∀ v : Fin inst.n,
             (extendFlowToPhase1 inst f) r ⟨v.val, Nat.lt_succ_of_lt v.isLt⟩ =
               M₁.cap r ⟨v.val, Nat.lt_succ_of_lt v.isLt⟩ := fun v => by
-          simp [extendFlowToPhase1, M₁, phase1Network, r, v.isLt]
+          simp [extendFlowToPhase1, extendFlowToPhase1Fn, M₁, phase1Network, r, v.isLt]
         have he2 : ∀ v : Fin inst.n,
             (extendFlowToPhase1 inst f) ⟨v.val, Nat.lt_succ_of_lt v.isLt⟩ r =
               M₁.cap ⟨v.val, Nat.lt_succ_of_lt v.isLt⟩ r := fun v => by
-          simp [extendFlowToPhase1, M₁, phase1Network, r, v.isLt]
+          simp [extendFlowToPhase1, extendFlowToPhase1Fn, M₁, phase1Network, r, v.isLt]
         have hcap_art : ∀ v : Fin inst.n,
             (g r ⟨v.val, Nat.lt_succ_of_lt v.isLt⟩ : ℤ) ≤
               (M₁.cap r ⟨v.val, Nat.lt_succ_of_lt v.isLt⟩ : ℤ) ∧
@@ -8291,114 +8300,110 @@ private theorem totalCost_ofMaxFlowInstance {n : ℕ} (N : Network (Fin n)) (hst
     simp [ofMaxFlowInstance, CostFlowInstance.toCostNetwork, hne]
   · intro h; exact absurd (Finset.mem_univ r) h
 
+private abbrev extendMaxFlowFn {n : ℕ} (N : Network (Fin n)) (f : N.Flow)
+    (u v : Fin (n + 1)) : ℕ :=
+  if hu : u.val < n then
+    if hv : v.val < n then f ⟨u.val, hu⟩ ⟨v.val, hv⟩
+    else if u.val = N.t.val then f.value.toNat else 0
+  else
+    if v.val = N.s.val then f.value.toNat else 0
+
+private theorem extendMaxFlow_le_cap {n : ℕ} (N : Network (Fin n)) (hst : N.s ≠ N.t)
+    (f : N.Flow) (hnonneg : 0 ≤ f.value) (u v : Fin (n + 1)) :
+    extendMaxFlowFn N f u v ≤ (ofMaxFlowInstance N).toCostNetwork.cap u v := by
+  have hval_le : f.value.toNat ≤ ∑ w : Fin n, N.cap N.s w := by
+    have hout : (∑ w : Fin n, (f N.s w : ℤ)) ≤
+        ((∑ w : Fin n, N.cap N.s w : ℕ) : ℤ) := by
+      rw [Nat.cast_sum]
+      exact Finset.sum_le_sum fun w _ => Nat.cast_le.mpr (f.le_cap N.s w)
+    have hin : (0 : ℤ) ≤ ∑ x : Fin n, (f x N.s : ℤ) :=
+      Finset.sum_nonneg fun _ _ => Int.natCast_nonneg _
+    have hv : f.value = (∑ w : Fin n, (f N.s w : ℤ)) -
+        ∑ x : Fin n, (f x N.s : ℤ) := rfl
+    have hcast : (f.value.toNat : ℤ) = f.value := Int.toNat_of_nonneg hnonneg
+    exact Nat.cast_le (α := ℤ).mp (by omega)
+  dsimp only [extendMaxFlowFn, ofMaxFlowInstance, CostFlowInstance.toCostNetwork]
+  by_cases hu : u.val < n
+  · simp only [hu, ↓reduceDIte]
+    by_cases hv : v.val < n
+    · simp only [hv, ↓reduceDIte]
+      exact f.le_cap _ _
+    · simp only [hv, ↓reduceDIte]
+      by_cases hut : u.val = N.t.val
+      · simp only [hut, hst, ne_eq, not_false_eq_true, and_self, ↓reduceIte]
+        exact hval_le
+      · simp [hut]
+  · simp only [hu, ↓reduceDIte]
+    by_cases hv : v.val < n
+    · simp only [hv, ↓reduceIte]
+      by_cases hvs : v.val = N.s.val
+      · simp only [hvs, hst, ne_eq, not_false_eq_true, and_self, ↓reduceIte]
+        exact hval_le
+      · simp [hvs]
+    · have hne : v.val ≠ N.s.val := by
+        have := N.s.isLt
+        omega
+      simp [hv, hne]
+
+private theorem extendMaxFlow_balance_eq {n : ℕ} (N : Network (Fin n)) (hst : N.s ≠ N.t)
+    (f : N.Flow) (hnonneg : 0 ≤ f.value) (x : Fin (n + 1)) :
+    (∑ w : Fin (n + 1), (extendMaxFlowFn N f x w : ℤ)) -
+      (∑ u : Fin (n + 1), (extendMaxFlowFn N f u x : ℤ)) =
+        (ofMaxFlowInstance N).toCostNetwork.balance x := by
+  have htot_net : (∑ y : Fin n, f.netOut y) = 0 := by
+    simp only [Network.Flow.netOut, Finset.sum_sub_distrib]
+    exact sub_eq_zero.mpr Finset.sum_comm
+  have ht_net : f.netOut N.t = -f.value := by
+    have h1 := Fintype.sum_eq_add N.s N.t hst fun y hy => f.netOut_eq_zero hy.1 hy.2
+    have hs : f.netOut N.s = f.value := rfl
+    omega
+  change (∑ w : Fin (n + 1), (extendMaxFlowFn N f x w : ℤ)) -
+    (∑ u : Fin (n + 1), (extendMaxFlowFn N f u x : ℤ)) = 0
+  by_cases hx : x.val < n
+  · let xv : Fin n := ⟨x.val, hx⟩
+    rw [net_extend_of_lt (extendMaxFlowFn N f) (fun u v => f u v)
+      (fun u v => by simp [extendMaxFlowFn, u.isLt, v.isLt]) x hx]
+    simp only [extendMaxFlowFn, Fin.val_last, Nat.lt_irrefl, ↓reduceDIte, hx]
+    have hnet_eq : (∑ w : Fin n, (f ⟨x.val, hx⟩ w : ℤ)) - (∑ u : Fin n, (f u ⟨x.val, hx⟩ : ℤ)) =
+        f.netOut xv := rfl
+    have hval_cast : (f.value.toNat : ℤ) = f.value := Int.toNat_of_nonneg hnonneg
+    by_cases hxs : xv = N.s
+    · have hnet_s : f.netOut xv = f.value := hxs ▸ rfl
+      rw [ite_eq_right (fun h => hst (hxs ▸ Fin.ext h)), ite_eq_left (congrArg Fin.val hxs)]
+      simp only [Nat.cast_zero, add_zero]
+      omega
+    · have hxs_val : x.val ≠ N.s.val := fun h => hxs (Fin.ext h)
+      by_cases hxt : xv = N.t
+      · have hnet_t : f.netOut xv = -f.value := hxt ▸ ht_net
+        rw [ite_eq_left (congrArg Fin.val hxt), ite_eq_right hxs_val]
+        simp only [Nat.cast_zero, add_zero]
+        omega
+      · have hnet0 : f.netOut xv = 0 := f.netOut_eq_zero hxs hxt
+        rw [ite_eq_right (fun h => hxt (Fin.ext h)), ite_eq_right hxs_val]
+        simp only [Nat.cast_zero, add_zero]
+        omega
+  · have hxn : x.val = n := by
+      have hlt : x.val < n + 1 := x.isLt
+      omega
+    rw [Fin.sum_univ_castSucc, Fin.sum_univ_castSucc]
+    simp only [extendMaxFlowFn, hxn, Nat.lt_irrefl, ↓reduceDIte, Fin.val_last, Fin.val_castSucc,
+      Fin.is_lt, show n ≠ N.s.val by have := N.s.isLt; omega, ↓reduceIte, Nat.cast_zero,
+      add_zero]
+    have hsum_eq : ∀ (a : Fin n),
+        (∑ w : Fin n, ((if w.val = a.val then f.value.toNat else 0 : ℕ) : ℤ)) =
+          (f.value.toNat : ℤ) := fun a => by
+      rw [Finset.sum_eq_single a
+        (fun w _ hne => by simp [show w.val ≠ a.val from fun h => hne (Fin.ext h)])
+        (fun h => absurd (Finset.mem_univ a) h)]
+      simp
+    rw [hsum_eq N.s, hsum_eq N.t, sub_self]
+
 private def extendMaxFlow {n : ℕ} (N : Network (Fin n)) (hst : N.s ≠ N.t)
     (f : N.Flow) (hnonneg : 0 ≤ f.value) :
     (ofMaxFlowInstance N).toCostNetwork.Flow where
-  toFun u v :=
-    if hu : u.val < n then
-      if hv : v.val < n then f ⟨u.val, hu⟩ ⟨v.val, hv⟩
-      else if u.val = N.t.val then f.value.toNat else 0
-    else
-      if v.val = N.s.val then f.value.toNat else 0
-  le_cap u v := by
-    have hval_le : f.value.toNat ≤ ∑ w : Fin n, N.cap N.s w := by
-      have hout : (∑ w : Fin n, (f N.s w : ℤ)) ≤
-          ((∑ w : Fin n, N.cap N.s w : ℕ) : ℤ) := by
-        rw [Nat.cast_sum]
-        exact Finset.sum_le_sum fun w _ => Nat.cast_le.mpr (f.le_cap N.s w)
-      have hin : (0 : ℤ) ≤ ∑ x : Fin n, (f x N.s : ℤ) :=
-        Finset.sum_nonneg fun _ _ => Int.natCast_nonneg _
-      have hv : f.value = (∑ w : Fin n, (f N.s w : ℤ)) -
-          ∑ x : Fin n, (f x N.s : ℤ) := rfl
-      have hcast : (f.value.toNat : ℤ) = f.value := Int.toNat_of_nonneg hnonneg
-      exact Nat.cast_le (α := ℤ).mp (by omega)
-    dsimp only [ofMaxFlowInstance, CostFlowInstance.toCostNetwork]
-    by_cases hu : u.val < n
-    · simp only [hu, ↓reduceDIte]
-      by_cases hv : v.val < n
-      · simp only [hv, ↓reduceDIte]; exact f.le_cap _ _
-      · simp only [hv, ↓reduceDIte]
-        by_cases hut : u.val = N.t.val
-        · simp only [hut, hst, ne_eq, not_false_eq_true, and_self, ↓reduceIte]
-          exact hval_le
-        · simp [hut]
-    · simp only [hu, ↓reduceDIte]
-      by_cases hv : v.val < n
-      · simp only [hv, ↓reduceIte]
-        by_cases hvs : v.val = N.s.val
-        · simp only [hvs, hst, ne_eq, not_false_eq_true, and_self, ↓reduceIte]
-          exact hval_le
-        · simp [hvs]
-      · have hne : v.val ≠ N.s.val := by have := N.s.isLt; omega
-        simp [hv, hne]
-  balance_eq x := by
-    have htot_net : (∑ y : Fin n, f.netOut y) = 0 := by
-      simp only [Network.Flow.netOut, Finset.sum_sub_distrib]
-      exact sub_eq_zero.mpr Finset.sum_comm
-    have ht_net : f.netOut N.t = -f.value := by
-      have h1 := Fintype.sum_eq_add N.s N.t hst fun y hy => f.netOut_eq_zero hy.1 hy.2
-      have hs : f.netOut N.s = f.value := rfl
-      omega
-    change (∑ w : Fin (n + 1),
-        ((if hu : x.val < n then
-            if hv : w.val < n then f ⟨x.val, hu⟩ ⟨w.val, hv⟩
-            else if x.val = N.t.val then f.value.toNat else 0
-          else if w.val = N.s.val then f.value.toNat else 0 : ℕ) : ℤ)) -
-      (∑ u : Fin (n + 1),
-        ((if hu : u.val < n then
-            if hv : x.val < n then f ⟨u.val, hu⟩ ⟨x.val, hv⟩
-            else if u.val = N.t.val then f.value.toNat else 0
-          else if x.val = N.s.val then f.value.toNat else 0 : ℕ) : ℤ)) = 0
-    by_cases hx : x.val < n
-    · let xv : Fin n := ⟨x.val, hx⟩
-      rw [Fin.sum_univ_castSucc, Fin.sum_univ_castSucc]
-      have hout_i :
-          (∑ w : Fin n,
-            ((if hu : x.val < n then
-                if hv : w.castSucc.val < n then f ⟨x.val, hu⟩ ⟨w.castSucc.val, hv⟩
-                else if x.val = N.t.val then f.value.toNat else 0
-              else if w.castSucc.val = N.s.val then f.value.toNat else 0 : ℕ) : ℤ)) =
-          ∑ w : Fin n, (f xv w : ℤ) :=
-        Finset.sum_congr rfl fun w _ => by simp [hx, w.isLt, xv]
-      have hin_i :
-          (∑ u : Fin n,
-            ((if hu : u.castSucc.val < n then
-                if hv : x.val < n then f ⟨u.castSucc.val, hu⟩ ⟨x.val, hv⟩
-                else if u.castSucc.val = N.t.val then f.value.toNat else 0
-              else if x.val = N.s.val then f.value.toNat else 0 : ℕ) : ℤ)) =
-          ∑ u : Fin n, (f u xv : ℤ) :=
-        Finset.sum_congr rfl fun u _ => by simp [hx, u.isLt, xv]
-      rw [hout_i, hin_i]
-      simp only [Fin.val_last, Nat.lt_irrefl, ↓reduceDIte, hx]
-      have hnet_eq : (∑ w : Fin n, (f xv w : ℤ)) - (∑ u : Fin n, (f u xv : ℤ)) =
-          f.netOut xv := rfl
-      have hval_cast : (f.value.toNat : ℤ) = f.value := Int.toNat_of_nonneg hnonneg
-      by_cases hxs : xv = N.s
-      · have hnet_s : f.netOut xv = f.value := hxs ▸ rfl
-        rw [ite_eq_right (fun h => hst (hxs ▸ Fin.ext h)), ite_eq_left (congrArg Fin.val hxs)]
-        simp only [Nat.cast_zero, add_zero]; omega
-      · have hxs_val : x.val ≠ N.s.val := fun h => hxs (Fin.ext h)
-        by_cases hxt : xv = N.t
-        · have hnet_t : f.netOut xv = -f.value := hxt ▸ ht_net
-          rw [ite_eq_left (congrArg Fin.val hxt), ite_eq_right hxs_val]
-          simp only [Nat.cast_zero, add_zero]; omega
-        · have hnet0 : f.netOut xv = 0 := f.netOut_eq_zero hxs hxt
-          rw [ite_eq_right (fun h => hxt (Fin.ext h)), ite_eq_right hxs_val]
-          simp only [Nat.cast_zero, add_zero]; omega
-    · have hxn : x.val = n := by
-        have hlt : x.val < n + 1 := x.isLt
-        omega
-      rw [Fin.sum_univ_castSucc, Fin.sum_univ_castSucc]
-      simp only [hxn, Nat.lt_irrefl, ↓reduceDIte, Fin.val_last, Fin.val_castSucc, Fin.is_lt,
-        show n ≠ N.s.val by have := N.s.isLt; omega, ↓reduceIte, Nat.cast_zero,
-        add_zero]
-      have hsum_eq : ∀ (a : Fin n),
-          (∑ w : Fin n, ((if w.val = a.val then f.value.toNat else 0 : ℕ) : ℤ)) =
-            (f.value.toNat : ℤ) := fun a => by
-        rw [Finset.sum_eq_single a
-          (fun w _ hne => by simp [show w.val ≠ a.val from fun h => hne (Fin.ext h)])
-          (fun h => absurd (Finset.mem_univ a) h)]; simp
-      rw [hsum_eq N.s, hsum_eq N.t, sub_self]
+  toFun := extendMaxFlowFn N f
+  le_cap := extendMaxFlow_le_cap N hst f hnonneg
+  balance_eq := extendMaxFlow_balance_eq N hst f hnonneg
 
 /-- **Exact `O(n³ log(n + 2))` deterministic Word-RAM maximum flow via cost scaling:**
 running `program` on `ofMaxFlowInstance N` halts in `mcfTime (n + 1) 1` instructions
@@ -8457,7 +8462,7 @@ theorem maxFlow_of_costScaling {n : ℕ} (N : Network (Fin n)) {w : ℕ}
           have hext_rs :
               (extendMaxFlow N hst h hnonneg).toFun ⟨n, Nat.lt_succ_self _⟩
                 ⟨N.s.val, Nat.lt_succ_of_lt N.s.isLt⟩ = h.value.toNat := by
-            simp [extendMaxFlow]
+            simp [extendMaxFlow, extendMaxFlowFn]
           have hcast : (h.value.toNat : ℤ) = h.value := Int.toNat_of_nonneg hnonneg
           dsimp only [r, s'] at hval_f
           have hcmp' : -(g.toFun ⟨n, Nat.lt_succ_self _⟩

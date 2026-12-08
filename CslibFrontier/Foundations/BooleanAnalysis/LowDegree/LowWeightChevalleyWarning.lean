@@ -431,9 +431,7 @@ theorem exists_add_commonSolution_ne_zero (F : κ → MvPolynomial ι (ZMod 2))
   by_contra! hnone
   let I : Finset κ := {k | 1 < (F k).totalDegree}
   let g : MvPolynomial ι (ZMod 2) := ∏ k ∈ I, (1 + F k)
-  have hg_deg : g.totalDegree ≤ nonlinearDegree F := by
-    dsimp only [g]
-    total_degree
+  have hg_deg : g.totalDegree ≤ nonlinearDegree F := by total_degree
   have hg_eval (z : ι → Bool) :
       evalCubeHom ι (ZMod 2) g z =
         if ∀ k ∈ I, evalCubeHom ι (ZMod 2) (F k) z = 0 then 1 else 0 := by

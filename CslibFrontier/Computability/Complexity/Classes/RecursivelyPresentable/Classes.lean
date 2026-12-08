@@ -341,10 +341,7 @@ private theorem computableInPolyTime_foldPair :
     (par := Prod.fst) (list := Prod.snd) (init := fun _ => ((false, false), []))
     (step := stepPair) (.fst encBool encBits) (.snd encBool encBits) (.const ((false, false), []))
     hstep (.const 1) fun _ state b _ => by
-      by_cases h : state.1.1 <;>
-        simp only [stepPair, h, Bool.false_eq_true, ↓reduceIte, length_encProd, encBool_apply,
-          List.length_singleton, encBits_apply, List.length_append] <;>
-        omega
+      by_cases h : state.1.1 <;> enc_len [stepPair, h, Bool.false_eq_true, ↓reduceIte]
   have heq : (fun p : Bool × List Bool => foldPair p.1 p.2) =
       Prod.snd ∘ fun p : Bool × List Bool => p.2.foldl (stepPair p.1) ((false, false), []) := by
     funext ⟨pol, l⟩
@@ -368,10 +365,8 @@ private theorem computableInPolyTime_stepBlock :
     (by fun_prop) (by fun_prop) (by fun_prop) computableInPolyTime_foldPair
     (bound := fun p => (encProd encUnary (encProd encBool encBits) p).length) .self
     fun p r _ => by
-      simp only [encBits_apply, length_encProd, encUnary_apply, List.length_replicate,
-        encBool_apply, List.length_singleton]
       have := length_iterate_foldPair_le p.2.1 r p.2.2
-      omega
+      enc_len
   have hnot : ComputableInPolyTime (fun p : ℕ × (Bool × List Bool) => !p.2.1)
       (encProd encUnary (encProd encBool encBits)) encBool := by fun_prop
   exact hnot.prod hiter
@@ -466,8 +461,7 @@ private theorem computableInPolyTime_phEvalCap :
         calc 2 ^ capWidth s ≤ 2 ^ capWidth s * (2 * capWidth s + 1) :=
               Nat.le_mul_of_pos_right _ (by omega)
           _ ≤ _ := hbud
-      rw [length_encProd, encBool_apply, List.length_singleton, encBits_apply]
-      omega
+      enc_len at hpow ⊢
   exact (by fun_prop : ComputableInPolyTime (fun q : Bool × List Bool => q.2.headD false)
     (encProd encBool encBits) encBool).comp hiter
 

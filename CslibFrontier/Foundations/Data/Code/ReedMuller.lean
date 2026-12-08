@@ -138,9 +138,7 @@ theorem minDist_reedMuller (hd : d < Fintype.card F) :
   obtain ⟨T, -, hT⟩ := exists_subset_card_eq (s := (univ : Finset F)) (n := d)
     (by rw [card_univ]; omega)
   let P : MvPolynomial (Fin (m + 1)) F := ∏ t ∈ T, (X 0 - C t)
-  have hP : P.totalDegree ≤ d := by
-    dsimp only [P]
-    total_degree
+  have hP : P.totalDegree ≤ d := by total_degree
   -- it vanishes exactly where the first coordinate is in `T`
   have hne : ({x | eval x P ≠ 0} : Finset (Fin (m + 1) → F)) =
       Fintype.piFinset (Fin.cons (univ \ T) fun _ => univ : Fin (m + 1) → Finset F) := by

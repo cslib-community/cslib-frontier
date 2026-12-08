@@ -21,6 +21,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # MAC-then-Encrypt Composition and Chosen-Ciphertext Counterexample
@@ -153,11 +154,9 @@ noncomputable def macThenEncrypt (E : SymmetricCipher) (M : MACScheme)
     realize_ppt
   decrypt_encrypt := by
     intro n k hk msg hmsg ct hct
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at hk hct
-    obtain ⟨ke, hke, km, hkm, rfl⟩ := hk
-    rw [undelimit_encProd_encBits, dropDelimited_encProd_encBits] at hct
-    obtain ⟨tag, htag, hct2⟩ := hct
+    supp_cases hk with ⟨ke, hke, km, hkm, rfl⟩
+    supp_cases hct [undelimit_encProd_encBits, dropDelimited_encProd_encBits] with
+      ⟨tag, htag, hct2⟩
     have hdec : E.decrypt (ptLen n) ke ct = some (encProd encBits encBits (msg, tag)) :=
       E.decrypt_encrypt (ptLen n) ke hke (encProd encBits encBits (msg, tag))
         (hpairLen n km hkm msg hmsg tag htag) ct hct2
@@ -230,11 +229,9 @@ theorem isOraclePPT_mteToCPAAdversary (M : MACScheme) (ptLen ctBound : ℕ → �
     unfold mteToCPAHandler at hreply
     dsimp only at hreply
     split_ifs at hreply with hlenEq
-    · obtain ⟨tag0, _, hreply⟩ := OracleComp.mem_supportWith_bind_iff.mp hreply
-      obtain ⟨tag1, _, hreply⟩ := OracleComp.mem_supportWith_bind_iff.mp hreply
-      obtain ⟨ct, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
+    · supp_cases hreply
       exact List.length_take_le _ _
-    · cases OracleComp.eq_of_mem_supportWith_pure hreply
+    · supp_cases hreply
       exact Nat.zero_le _
   realize_ppt [mteToCPAAdversary]
 
@@ -372,9 +369,7 @@ noncomputable def extendCipher (E : SymmetricCipher) : SymmetricCipher where
   decrypt_polyTime := by have := E.decrypt_polyTime; realize_ppt
   decrypt_encrypt := by
     intro n k hk msg hmsg ct hct
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at hct
-    obtain ⟨c, hc, rfl⟩ := hct
+    supp_cases hct with ⟨c, hc, rfl⟩
     have hdec : E.decrypt n k c = some msg := E.decrypt_encrypt n k hk msg hmsg c hc
     have ht : (c ++ [false]).length = c.length + 1 := by simp
     have heq : (c ++ [false]).take ((c ++ [false]).length - 1) = c := by
@@ -417,13 +412,12 @@ theorem isOraclePPT_extendCPAAdversary {ctBound : ℕ → ℕ}
   unfold extendCPAHandler at hreply
   dsimp only at hreply
   split_ifs at hreply with hlenEq
-  · obtain ⟨raw, hraw, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
-    obtain ⟨ct, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hraw
+  · supp_cases hreply with ⟨raw, ⟨ct, _, rfl⟩, rfl⟩
     have htake : (List.take (ctBound caller.1) ct).length ≤ ctBound caller.1 :=
       List.length_take_le _ _
     simp only [List.length_append, List.length_singleton]
     lia
-  · cases OracleComp.eq_of_mem_supportWith_pure hreply
+  · supp_cases hreply
     simp
 
 /-- When `ctBound n` bounds `E` ciphertexts on `n`-bit plaintexts, `E.cpaGame` running
@@ -615,13 +609,9 @@ private theorem malleate_macThenEncrypt_extendCipher_ciphertext
     (ct.take (ct.length - 1) ++ [true]) ≠ ct ∧
     (macThenEncrypt E.extendCipher M ptLen hptLenPoly hmsgLen hpairLen).decrypt n
       k (ct.take (ct.length - 1) ++ [true]) = some msg := by
-  simp only [macThenEncrypt, SymmetricCipher.extendCipher, ProbComp.eval_bind,
-    ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hk
-  obtain ⟨ke, hke, km, hkm, rfl⟩ := hk
-  simp only [macThenEncrypt, SymmetricCipher.extendCipher, ProbComp.eval_bind,
-    ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff,
-    dropDelimited_encProd_encBits, undelimit_encProd_encBits] at hct
-  obtain ⟨tag, htag, c, hc, rfl⟩ := hct
+  supp_cases hk [macThenEncrypt, SymmetricCipher.extendCipher] with ⟨ke, hke, km, hkm, rfl⟩
+  supp_cases hct [macThenEncrypt, SymmetricCipher.extendCipher,
+    dropDelimited_encProd_encBits, undelimit_encProd_encBits] with ⟨tag, htag, c, hc, rfl⟩
   have ht : (c ++ [false]).length = c.length + 1 := by simp
   have htake : (c ++ [false]).take ((c ++ [false]).length - 1) = c := by
     rw [ht, Nat.add_sub_cancel]
@@ -835,8 +825,7 @@ theorem prfMAC_pair_length
   dsimp only [prfMAC, prfMACOver, id] at hkm htag
   rw [BitString.eval_sampleList] at hkm
   have hkmLen : km.length = n := BitString.length_of_mem_support_uniformList hkm
-  simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at htag
-  subst htag
+  supp_cases htag
   have htagLen : (prfOracle family km.length km msg).length = n := by
     simp only [prfOracle, hmsg, hkmLen, ↓reduceIte]
     rw [hlen km msg (by rw [hmsg, hkmLen]), hkmLen]

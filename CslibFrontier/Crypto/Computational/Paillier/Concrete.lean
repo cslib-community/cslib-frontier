@@ -16,8 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -318,10 +317,8 @@ theorem indcpaOn_paillier_of_controlWithin {gen : ℕ → ProbComp Desc}
   obtain ⟨kGlue, sGlue, c, d, hconc⟩ := indcpaControlWithin_paillier hsize hDCR
   intro adversary hA
   obtain ⟨B, hB₁, hB₂, hwB⟩ := hA.exists_withinStageControl
-  have hwrap : PolynomiallyBounded
-      (twoStageWrapperControlProfile kGlue sGlue c d B).profile :=
-    polynomiallyBounded_twoStageWrapperSteps hB₁ hB₂
-  have herr := ((hneg _ hwrap).const_mul 2).add (negligible_const_div_two_pow 10)
-  exact negligible_of_le herr fun n => hconc n B adversary (hwB n)
+  have _ := hneg (twoStageWrapperControlProfile kGlue sGlue c d B)
+    (polynomiallyBounded_twoStageWrapperSteps hB₁ hB₂)
+  negligible using fun n => hconc n B adversary (hwB n)
 
 end Cslib.Crypto.Paillier

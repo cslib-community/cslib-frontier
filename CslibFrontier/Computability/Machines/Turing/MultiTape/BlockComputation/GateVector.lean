@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.GateInterpolation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.CallSpace
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Sum
 import CslibFrontier.Tactic.Space
 
 /-!
@@ -28,6 +26,7 @@ namespace Turing.MultiTapePTM.BlockComputation.QueryReplay.GateVector
 
 open MultiTapeTM MultiTapeTM.ComputableInSpace
 open Cslib.TreeEval.Ary.Packed
+open scoped QueryGate Interpolation
 
 variable {k s : ℕ} {Q : Type}
 
@@ -107,37 +106,20 @@ theorem setChunk_inSpace : ComputableInSpace (fun a => setChunk a.1 a.2)
     (encProd (QueryGate.encParams Interpolation.encContext) encNat)
     (QueryGate.encParams Interpolation.encContext)
     (fun a => (encProd (QueryGate.encParams Interpolation.encContext) encNat a).length) := by
-  have hpar := fst (QueryGate.encParams Interpolation.encContext) encNat
-  have hctx := QueryGate.encParams_context_budget Interpolation.encContext hpar
-  exact QueryGate.encParams_mk_budget Interpolation.encContext
-    (Interpolation.encContext_mk_budget
-      (Interpolation.encContext_inputLength_budget hctx)
-      (Interpolation.encContext_blockWidth_budget hctx)
-      (Interpolation.encContext_schedule_budget hctx)
-      (Interpolation.encContext_interval_budget hctx)
-      (Interpolation.encContext_chunkWidth_budget hctx)
-      (snd (QueryGate.encParams Interpolation.encContext) encNat)
-      (Interpolation.encContext_stride_budget hctx))
-    (QueryGate.encParams_grid_budget Interpolation.encContext hpar)
-    (QueryGate.encParams_point_budget Interpolation.encContext hpar)
-    (QueryGate.encParams_limit_budget Interpolation.encContext hpar)
+  space [setChunk]
 
 /-- Preparing one coordinate is native in the actual caller-state storage. -/
 theorem start_inSpace : ComputableInSpace (start (k := k) (Q := Q)) encCaller
     Interpolation.encState (fun a => (encCaller a).length) := by
   have := Interpolation.initial_inSpace (k := k) (Q := Q)
-  have := budget_comp_linear setChunk_inSpace (by space : ComputableInSpace
-    (fun a : CallerState => (a.params.1, a.chunk)) encCaller
-    (encProd (QueryGate.encParams Interpolation.encContext) encNat) fun a => (encCaller a).length)
+  have := budget_comp_linear (encIn := encCaller) setChunk_inSpace
+    (f := fun a : CallerState => (a.params.1, a.chunk)) (by space)
   space [start]
 
 /-- Reading a completed accumulator needs no output stream. -/
 theorem answer_inSpace : ComputableInSpace (answer (k := k) (Q := Q))
-    Interpolation.encState encNat (fun a => (Interpolation.encState a).length) := by
-  have hleft := QueryGate.encState_acc_budget Interpolation.encContext (budget_id (.refl _))
-  exact sumElim hleft
-    (budget_const (encIn := encProd (QueryGate.encState Interpolation.encContext)
-      (SupplierChunk.encState (k := k) (Q := Q))) (encB := encNat) 0)
+    Interpolation.encState encNat (fun a => (Interpolation.encState a).length) :=
+  sumElim (QueryGate.encState_acc_budget _ (budget_id (.refl _))) (budget_const 0)
 
 /-- Resumption charges the appended returned coordinate and the retained output prefix. -/
 theorem resume_inSpace : ComputableInSpace
@@ -145,9 +127,6 @@ theorem resume_inSpace : ComputableInSpace
     (encProd encCaller Interpolation.encState) encCaller
     (fun a => (encProd encCaller Interpolation.encState a).length) := by
   have := answer_inSpace (k := k) (Q := Q)
-  have := QueryGate.encGridParams_modulus_budget (QueryGate.encParams_grid_budget
-    Interpolation.encContext ((encCaller_params_budget
-      (fst encCaller (Interpolation.encState (k := k) (Q := Q)))).fst'))
   space [resume]
 
 /-- A call is requested only while a coordinate remains. -/

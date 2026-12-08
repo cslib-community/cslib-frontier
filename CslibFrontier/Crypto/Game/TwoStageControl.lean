@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Probabilistic.ControlTime
 public import CslibFrontier.Crypto.Computational.TwoStage
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Finite-control concrete budgets for two-stage adversaries
@@ -146,9 +147,7 @@ theorem twoStage_exists_polyControlSchedule {O₁ I₂ O σ : Type}
   have hsteps : PolynomiallyBounded steps₁ := by
     refine polynomiallyBounded_iff_le.mpr ⟨c₁ * 2 ^ d₁, d₁, fun k => ?_⟩
     have hlen : (encProd encUnary encUnit (k, ())).length + 1 ≤ 2 * (k + 1) := by
-      simp only [length_encProd, encUnary_apply, List.length_replicate,
-        show (encUnit ()).length = 0 from rfl]
-      omega
+      enc_len [show (encUnit ()).length = 0 from rfl]
     calc
       steps₁ k ≤ c₁ * (2 * (k + 1)) ^ d₁ :=
         Nat.mul_le_mul_left c₁ (Nat.pow_le_pow_left hlen d₁)

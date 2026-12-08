@@ -111,8 +111,7 @@ theorem exists_runFrom_sumState_encoding_le (encG : γ ↪ List Bool)
         16 * ((encParams encG q).length + 1) + B + 2 := by
   have h0 := sumState_encoding_le encG q table 0 (Nat.zero_le _) hp
   refine QueryMachine.exists_runFrom_chain_encoding_le (encMachineState encG encT)
-    (fun j => .inl (sumState q table j)) j
-    (by simp only [encMachineState, encSum_inl, List.length_cons]; omega) fun i hi => ?_
+    (fun j => .inl (sumState q table j)) j (by enc_len [encMachineState]) fun i hi => ?_
   obtain ⟨U, hpre, hhalt, hans, hsize⟩ := hsupplier i (by omega)
   exact ⟨U + 2, runFrom_one q N start answer w table i U (by omega) hpre hhalt hans,
     runFrom_one_encoding_le encG encT q N start answer w table i U B (by omega) hp

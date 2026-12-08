@@ -44,6 +44,7 @@ import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Word encodings, trapdoor preimage systems, and shared UOV ROM helpers
@@ -617,8 +618,7 @@ private theorem bind_sampleDyadicIndex_eq {q : ℕ} {β : Type} (f : ℕ → PMF
 
 private theorem support_sampleList_length {m : ℕ} {w : List Bool}
     (hw : w ∈ (ProbComp.eval (BitString.sampleList m)).support) : w.length = m := by
-  rw [BitString.eval_sampleList, BitString.uniformList, PMF.mem_support_map_iff] at hw
-  obtain ⟨bs, _, rfl⟩ := hw
+  supp_cases hw [BitString.eval_sampleList, BitString.uniformList]
   exact List.length_ofFn
 
 private theorem invTable_len_of_keyGen {sys : WordTrapdoorPreimageSystem} :
@@ -827,44 +827,48 @@ rather than polynomial-time. -/
       let y ← OracleComp.query (encProd encBits encBits (m, encBitString (saltLen n) d.1))
       pure (sys.wordCheck n pk (encBitString (sys.targetLen n) y) d.2)
 
+private theorem wordCheck_clipPreimageWord_of_invertCorrect (sys : WordTrapdoorPreimageSystem)
+    (hcorr : ∀ n, (sys.toTyped n).InvertCorrect) (n : ℕ) {keys : List Bool × List Bool}
+    (hks : keys ∈ (ProbComp.eval (sys.keyGen n)).support) (y : BitString (sys.targetLen n))
+    {tbl : BitString (sys.targetLen n) → Option { s : List Bool // s.length ≤ sysInvBound sys n }}
+    (htbl : ∀ y', ∃ opt ∈ (ProbComp.eval
+        (sys.invert n keys.2 (encBitString (sys.targetLen n) y'))).support,
+      clipPreimageWord (sysInvBound sys n) opt = tbl y') :
+    sys.wordCheck n keys.1 (encBitString (sys.targetLen n) y) ((tbl y).map Subtype.val) = true := by
+  obtain ⟨opt, hopt, hclip⟩ := htbl y
+  have hopt' : opt ∈ (ProbComp.eval ((sys.toTyped n).invert keys.2 y)).support := hopt
+  obtain ⟨s, rfl, heval⟩ := hcorr n keys hks y opt hopt'
+  have hbound : s.length ≤ sysInvBound sys n := sysInvBound_spec sys n hks y hopt
+  have hclip_eq : clipPreimageWord (sysInvBound sys n) (some s) = some ⟨s, hbound⟩ := by
+    simp [clipPreimageWord, hbound]
+  have heval_bits : sys.eval n keys.1 s = encBitString (sys.targetLen n) y := by
+    have hof := congrArg List.ofFn heval
+    simpa only [WordTrapdoorPreimageSystem.toTyped, encBitString_apply,
+      BitString.ofFn_ofList (sys.eval_length n keys.1 s)] using hof
+  rw [← hclip, hclip_eq, Option.map_some]
+  simp [WordTrapdoorPreimageSystem.wordCheck, heval_bits]
+
 /-- Completeness of `wordDetScheme`: when `(sys.toTyped n).InvertCorrect` holds, every signature
 produced by `wordDetScheme sys n` verifies under the same random-oracle cache. -/
 theorem wordDetScheme_correct (sys : WordTrapdoorPreimageSystem)
     (hcorr : ∀ n, (sys.toTyped n).InvertCorrect) (n : ℕ) :
     (wordDetScheme sys n).Correct := by
   intro keys hkeys m _ _ cache signed hsigned verified hverified
-  simp only [wordDetScheme, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hkeys
-  obtain ⟨⟨pk, sk⟩, hks, invTable, htable, rfl⟩ := hkeys
-  simp only [wordInvTable, PMF.mem_support_map_iff, PMF.mem_support_pi_iff] at htable
-  obtain ⟨tbl, htbl, rfl⟩ := htable
-  simp only [wordDetScheme, interp_norm, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hsigned hverified
-  obtain ⟨⟨y, cache₁⟩, hy, rfl⟩ := hsigned
-  obtain ⟨y₂, hy', rfl⟩ := hverified
+  supp_cases hkeys [wordDetScheme] with ⟨⟨pk, sk⟩, hks, invTable, htable, rfl⟩
+  supp_cases htable [wordInvTable, PMF.mem_support_pi_iff] with ⟨tbl, htbl, rfl⟩
+  supp_cases hsigned [wordDetScheme, interp_norm] with ⟨⟨y, cache₁⟩, hy, rfl⟩
+  supp_cases hverified [wordDetScheme, interp_norm] with ⟨y₂, hy', rfl⟩
   dsimp only [ROMSignature.oracle, StateT.run] at hy
   have hlookup :=
     (@RandomOracle.mem_support_memoize_lookup _ _ instBEqOfDecidableEq _ _ _ _ _ _ hy).1
   have hor := ROMSignature.run_oracle_of_lookup_eq_some hlookup
   change y₂ ∈ ((ROMSignature.oracle (BitString (sys.targetLen n)) m).run cache₁).support at hy'
-  rw [hor, PMF.mem_support_pure_iff] at hy'
-  rw [hy']
-  have hmem := htbl y
-  obtain ⟨opt, hopt, hclip⟩ := hmem
-  have hopt' : opt ∈ (ProbComp.eval ((sys.toTyped n).invert sk y)).support := hopt
-  obtain ⟨s, rfl, heval⟩ := hcorr n (pk, sk) hks y opt hopt'
-  have hbound : s.length ≤ sysInvBound sys n := sysInvBound_spec sys n hks y hopt
-  have hclip_eq : clipPreimageWord (sysInvBound sys n) (some s) = some ⟨s, hbound⟩ := by
-    simp [clipPreimageWord, hbound]
-  have heval_bits : sys.eval n pk s = encBitString (sys.targetLen n) y := by
-    have hof := congrArg List.ofFn heval
-    simpa only [WordTrapdoorPreimageSystem.toTyped, encBitString_apply,
-      BitString.ofFn_ofList (sys.eval_length n pk s)] using hof
+  supp_cases hy' [hor]
   have htbl_arg : BitString.ofList (sys.targetLen n) (encBitString (sys.targetLen n) y) = y := by
     simp [encBitString_apply, BitString.ofList_ofFn]
   dsimp only
-  rw [htbl_arg, ← hclip, hclip_eq, Option.map_some, decodePreimageWord_encOption]
-  simp [WordTrapdoorPreimageSystem.wordCheck, heval_bits]
+  rw [htbl_arg, decodePreimageWord_encOption]
+  exact wordCheck_clipPreimageWord_of_invertCorrect sys hcorr n hks y htbl
 
 /-- Completeness of `wordSaltedScheme`: when `(sys.toTyped n).InvertCorrect` holds, every
 signature produced by `wordSaltedScheme sys saltLen n` verifies under the same random-oracle
@@ -876,15 +880,10 @@ theorem wordSaltedScheme_correct (sys : WordTrapdoorPreimageSystem) (saltLen : �
   simp only [wordSaltedScheme] at hkeys
   dsimp only [wordSaltedScheme] at coins hcoins
   replace hcoins := (PMF.mem_support_iff _ coins).mpr hcoins
-  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hcoins
-  obtain ⟨r, -, f, hf, rfl⟩ := hcoins
-  simp only [wordInvTable, PMF.mem_support_map_iff, PMF.mem_support_pi_iff] at hf
-  obtain ⟨tbl, htbl, rfl⟩ := hf
-  simp only [wordSaltedScheme, interp_norm, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hsigned hverified
-  obtain ⟨⟨y, cache₁⟩, hy, rfl⟩ := hsigned
-  obtain ⟨y₂, hy', rfl⟩ := hverified
+  supp_cases hcoins with ⟨r, f, hf, rfl⟩
+  supp_cases hf [wordInvTable, PMF.mem_support_pi_iff] with ⟨tbl, htbl, rfl⟩
+  supp_cases hsigned [wordSaltedScheme, interp_norm] with ⟨⟨y, cache₁⟩, hy, rfl⟩
+  supp_cases hverified [wordSaltedScheme, interp_norm] with ⟨y₂, hy', rfl⟩
   dsimp only [ROMSignature.oracle, StateT.run] at hy
   have hlookup :=
     (@RandomOracle.mem_support_memoize_lookup _ _ instBEqOfDecidableEq _ _ _ _ _ _ hy).1
@@ -898,24 +897,12 @@ theorem wordSaltedScheme_correct (sys : WordTrapdoorPreimageSystem) (saltLen : �
   change y₂ ∈
       ((ROMSignature.oracle (BitString (sys.targetLen n))
         (encProd encBits encBits (m, encBitString (saltLen n) r))).run cache₁).support at hy'
-  rw [hor, PMF.mem_support_pure_iff] at hy'
-  rw [hy']
-  have hmem := htbl y
-  obtain ⟨opt, hopt, hclip⟩ := hmem
-  have hopt' : opt ∈ (ProbComp.eval ((sys.toTyped n).invert keys.2 y)).support := hopt
-  obtain ⟨s, rfl, heval⟩ := hcorr n keys hkeys y opt hopt'
-  have hbound : s.length ≤ sysInvBound sys n := sysInvBound_spec sys n hkeys y hopt
-  have hclip_eq : clipPreimageWord (sysInvBound sys n) (some s) = some ⟨s, hbound⟩ := by
-    simp [clipPreimageWord, hbound]
-  have heval_bits : sys.eval n keys.1 s = encBitString (sys.targetLen n) y := by
-    have hof := congrArg List.ofFn heval
-    simpa only [WordTrapdoorPreimageSystem.toTyped, encBitString_apply,
-      BitString.ofFn_ofList (sys.eval_length n keys.1 s)] using hof
+  supp_cases hy' [hor]
   change sys.wordCheck n keys.1 (encBitString (sys.targetLen n) y)
       (decodeSaltedSig (saltLen n) (encProd encBits (encSilentOption encBits)
         (encBitString (saltLen n) r, (tbl y).map Subtype.val))).2 = true
-  rw [hdec_eq, ← hclip, hclip_eq, Option.map_some]
-  simp [WordTrapdoorPreimageSystem.wordCheck, heval_bits]
+  rw [hdec_eq]
+  exact wordCheck_clipPreimageWord_of_invertCorrect sys hcorr n hkeys y htbl
 
 private theorem decodePreimageWord_length_le (w : List Bool) {s : List Bool}
     (h : decodePreimageWord w = some s) : s.length ≤ w.length := by
@@ -1204,13 +1191,12 @@ private theorem oracleRunWith_invariant_of_costBounded
   | pure a =>
     intro rem s _ hinv res s' hsup
     change (res, s') ∈ (PMF.pure (a, s)).support at hsup
-    rw [PMF.mem_support_pure_iff, Prod.mk.injEq] at hsup
-    exact hsup.2 ▸ hmono 0 rem s (Nat.zero_le rem) hinv
+    supp_cases hsup with ⟨rfl, rfl⟩
+    exact hmono 0 rem s' (Nat.zero_le rem) hinv
   | liftBind q k ih =>
     intro rem s hcost hinv res s' hsup
     rw [OracleComp.IsCostBounded.liftBind_iff] at hcost
-    rw [oracleRunWith_liftBind, PMF.mem_support_bind_iff] at hsup
-    obtain ⟨⟨a, s₁⟩, ha, hsup'⟩ := hsup
+    supp_cases hsup [oracleRunWith_liftBind] with ⟨⟨a, s₁⟩, ha, hsup'⟩
     exact ih a (rem - cost q) s₁ (hcost.2 a) (hpreserve rem q s hinv hcost.1 a s₁ ha) res s' hsup'
 
 private theorem eval_bind_take_decodeWordPSReplyList
@@ -1406,8 +1392,7 @@ private theorem eval_wordPsGame_eq_of_typed (sys : WordTrapdoorPreimageSystem)
       (encProd encBits (encSilentOption encBits) <$> sys.wordSampleRealPair n sk)
       (fun _ => (toBoundedTyped sys n bound).sampleRealPair sk)
       (fun yxWord hyx => by
-        rw [ProbComp.eval_map, PMF.mem_support_map_iff] at hyx
-        obtain ⟨p, hp, rfl⟩ := hyx
+        supp_cases hyx with ⟨p, hp, rfl⟩
         exact hpsReal (pk, sk) hkeys p hp)
       (by
         rw [ProbComp.eval_map, wordSampleRealPair_eq_map sys n bound hboundInv hkeys, PMF.map_comp]
@@ -1419,8 +1404,7 @@ private theorem eval_wordPsGame_eq_of_typed (sys : WordTrapdoorPreimageSystem)
       (encProd encBits (encSilentOption encBits) <$> sys.wordSampleSimPair n pk)
       (fun _ => (toBoundedTyped sys n bound).sampleSimPair pk)
       (fun yxWord hyx => by
-        rw [ProbComp.eval_map, PMF.mem_support_map_iff] at hyx
-        obtain ⟨p, hp, rfl⟩ := hyx
+        supp_cases hyx with ⟨p, hp, rfl⟩
         exact hpsSim (pk, sk) hkeys p hp)
       (by
         rw [ProbComp.eval_map,

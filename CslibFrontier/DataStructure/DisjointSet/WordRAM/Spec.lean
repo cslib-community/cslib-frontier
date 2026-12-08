@@ -12,7 +12,7 @@ public import CslibFrontier.DataStructure.DisjointSet.WordRAM.Program
 public import CslibFrontier.DataStructure.WordRAM.StateTransition
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.SymbolicExec
-import CslibFrontier.Tactic.WramOmega
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Execution semantics and step-cost transfer for Word-RAM Disjoint-Set
@@ -247,9 +247,8 @@ private theorem compressLoop_exec {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
       ext a; rw [hx₁]; rfl
     have hmem_next : ∀ j < n, uf.rank next.val ≤ uf.rank j → x₁.mem (b + 1 + j) = uf.parent j := by
       intro j hj hle
-      rw [hx₁_mem, Function.update_of_ne (fun heq => by
-        have : j = cur.val := by omega
-        subst this; omega)]
+      have hne : j ≠ cur.val := fun h => by subst h; omega
+      update_simp [hx₁_mem]
       exact hmem j hj (Nat.le_trans (Nat.le_of_lt hrank_lt) hle)
     obtain ⟨y, hy, hy_par, hy_out⟩ := compressLoop_exec hfit hsz next (x := x₁)
       (by rw [hx₁]; wram_simp [hpbase]) (by rw [hx₁]; wram_simp [hone])
@@ -362,12 +361,10 @@ private theorem matchesState_link_no_promote {b n : ℕ} {s : UnionFind.State n}
     · simp only [hlt, ↓reduceIte]; exact update_parent_eq hm.parent_eq ry.val rx.val hi
     · simp only [hlt, ↓reduceIte]; exact update_parent_eq hm.parent_eq rx.val ry.val hi
   rank_eq i hi := by
-    have hrx_lt : rx.val < n := by have := s.size_eq; have := rx.isLt; omega
-    have hry_lt : ry.val < n := by have := s.size_eq; have := ry.isLt; omega
     have hchild_lt : (if s.uf.rank ry.val < s.uf.rank rx.val then ry.val else rx.val) < n := by
-      split_ifs <;> assumption
-    rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega), UnionFind.rank_link,
-      ite_eq_right (by omega)]
+      have := s.size_eq; have := rx.isLt; have := ry.isLt; split_ifs <;> omega
+    update_simp
+    rw [UnionFind.rank_link, ite_eq_right (by omega)]
     exact hm.rank_eq i hi
 
 private theorem matchesState_link_le_eq {b n : ℕ} {s : UnionFind.State n} {mem : ℕ → ℕ}
@@ -382,17 +379,14 @@ private theorem matchesState_link_le_eq {b n : ℕ} {s : UnionFind.State n} {mem
         b (s.numComp - 1)) where
   numComp_eq := Function.update_self _ _ _
   parent_eq i hi := by
-    rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-      Batteries.UnionFind.parent_link hyroot, ite_eq_right hne, ite_eq_right (by omega)]
+    update_simp
+    rw [Batteries.UnionFind.parent_link hyroot, ite_eq_right hne, ite_eq_right (by omega)]
     exact update_parent_eq hm.parent_eq rx.val ry.val hi
   rank_eq i hi := by
-    have hrx_lt : rx.val < n := by have := s.size_eq; have := rx.isLt; omega
-    rw [Function.update_of_ne (by omega), UnionFind.rank_link]
-    by_cases hir : ry.val = i
-    · subst hir
-      simp only [hne, heq, ne_eq, not_false_eq_true, and_self, ↓reduceIte, Function.update_self]
-    · rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-        ite_eq_right (by intro h; exact hir h.2.2)]
+    rw [UnionFind.rank_link]
+    rcases eq_or_ne ry.val i with rfl | hir
+    · update_simp
+    · update_simp [s.size_eq, rx.isLt]
       exact hm.rank_eq i hi
 
 private theorem modifies_update_of_mem {F : Finset ℕ} {m : ℕ → ℕ} {a v : ℕ} (ha : a ∈ F) :

@@ -23,6 +23,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
 
 /-!
@@ -861,10 +862,7 @@ private theorem length_eReduceState_le (st : ReduceSimState) :
       2 * (eCfg st.cfgB).length + 2 * (eCfg st.cfgF).length +
       2 * (encNat st.inOff).length + 2 * (encNat st.cur).length +
       2 * (encNat st.count).length + 16 := by
-  have hout : (encOption encBool st.outBit).length ≤ 2 := by
-    rcases st.outBit with _ | _ <;> simp
-  simp only [eReduceState_apply, length_encProd, encBool_apply, List.length_singleton]
-  omega
+  rcases h : st.outBit with _ | b <;> enc_len [eReduceState_apply, h]
 
 private theorem stepOut_iterate_eq (d : Desc) (x : List ℕ) (r : ℕ) :
     (stepOut d x)^[r] (init d, []) =

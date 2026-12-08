@@ -29,6 +29,7 @@ import CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers
 import CslibFrontier.Languages.Probabilistic.Oracle.Run
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 
@@ -320,23 +321,17 @@ private theorem dhTupleChallenge_isReplyBounded (F : DecodablePrimeOrderGroupFam
       obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx'
       have hf := encDhTuple_desc_length_le F t
       change ((keGroupPartyPort F descDecoder).reply (some (.inl t.desc))).length ≤ _
-      simp only [keGroupPartyPort_reply, encSilentOption_some, encSum_inl, List.length_cons]
-      omega
+      enc_len [keGroupPartyPort_reply]
     | key =>
       obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx'
       have hf := encDhTuple_key_length_le F t
       change ((keGroupPartyPort F descDecoder).reply _).length ≤ _
-      split_ifs
-      · simp only [keGroupPartyPort_reply, encSilentOption_some, encSum_inr, List.length_cons,
-          encBits_apply] at hf ⊢
-        omega
-      · simp [keGroupPartyPort_reply, encSilentOption]
+      split_ifs <;> enc_len [keGroupPartyPort_reply] at hf ⊢
   · obtain ⟨t, hdl, hx'⟩ := htuple hx
     obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx'
     have hf := encDhTuple_desc_length_le F t
     change ((dhRawNetPort F descDecoder).reply (.inl (some t.desc))).length ≤ _
-    simp only [dhRawNetPort_reply, encSum_inl, encSilentOption_some, List.length_cons]
-    omega
+    enc_len [dhRawNetPort_reply]
   · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx
     simp [WordInterface.protocol, WordInterface.sum, WordInterface.net, WordPort.sum,
       encSilentOption]
@@ -349,11 +344,7 @@ private theorem dhTupleChallenge_isReplyBounded (F : DecodablePrimeOrderGroupFam
       | 1 => simpa only [DhTuple.share, one_ne_zero, ↓reduceIte, encBits_apply] using
           encDhTuple_share1_length_le F t
     change ((dhRawNetPort F descDecoder).reply _).length ≤ _
-    split_ifs
-    · simp only [dhRawNetPort_reply, WordPort.sum, encSum_inr, duplexBackdoorPort_reply,
-        encSilentOption_some, encBits_apply, List.length_cons]
-      omega
-    · simp [WordPort.sum, encSilentOption]
+    split_ifs <;> enc_len [dhRawNetPort_reply, WordPort.sum, duplexBackdoorPort_reply]
   · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx
     simp [WordInterface.protocol, WordInterface.sum, WordInterface.net, WordPort.sum,
       encSilentOption]

@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Space
 public import CslibFrontier.Computability.Complexity.Classes.Space.Nondeterministic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.Savitch
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.CodeEdge
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -352,10 +353,8 @@ theorem computableInPolyTime_savitchVerifier :
     computableInPolyTime_midpointStep
     (growth := fun x => 2 * ntm.viewCodeWidth c d (enc x.1))
     (ComputableInPolyTime.polyBounded (by polytime)) fun x ⟨u, v, moves⟩ => by
-      unfold midpointStep
-      dsimp only
-      split <;> simp only [length_encProd, encBits_apply, List.length_drop,
-        length_midpointMoves] <;> omega
+      dsimp only [midpointStep]
+      split_ifs <;> enc_len [List.length_drop, length_midpointMoves]
   have _ := ntm.computableInPolyTime_codeEdge
     (ComputableInPolyTime.fst encBits (encProd encBits encBits))
     (ComputableInPolyTime.snd encBits (encProd encBits encBits)).fst'

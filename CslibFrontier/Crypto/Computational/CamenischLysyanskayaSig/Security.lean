@@ -10,11 +10,11 @@ module
 public import CslibFrontier.Crypto.Computational.CamenischLysyanskayaSig.Scheme
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
-import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -479,18 +479,7 @@ theorem LRSWHard.clEufCmaSecure (P : DecodablePairingGroupFamily)
   obtain ⟨cq, kq, hQ⟩ := exists_poly_query_bound_cl P.toPairingGroupFamily hdesc hF
   have hred := hLRSW (clToLrswAdversary P.toPairingGroupFamily forger)
     (isOraclePPT_clToLrswAdversary P.toPairingGroupFamily hF)
-  have hgeo : Negligible fun n => (1 / 2 : ℝ≥0) ^ n :=
-    negligible_geometric (by norm_num)
-  have hpow : Negligible fun n => (1 : ℝ≥0) / 2 ^ n :=
-    negligible_of_le hgeo fun n => by rw [div_pow, one_pow]
-  have hloss : Negligible fun n => (((cq * (n + 1) ^ kq : ℕ) : ℝ≥0) + 2) / 2 ^ n := by
-    have h1 : Negligible fun n => ((cq * (n + 1) ^ kq : ℕ) : ℝ≥0) / 2 ^ n :=
-      negligible_of_le (hpow.mul_polynomiallyBounded (p := fun n => cq * (n + 1) ^ kq)
-        (by fun_prop)) fun n => by simp [div_eq_mul_inv, mul_comm]
-    have h2 : Negligible fun n => (2 : ℝ≥0) / 2 ^ n :=
-      negligible_of_le (hpow.const_mul 2) fun n => by simp [div_eq_mul_inv]
-    exact negligible_of_le (h1.add h2) fun n => by rw [add_div]; rfl
-  exact negligible_of_le (hred.add hloss) fun n =>
+  exact negligible_of_le (by negligible) fun n =>
     succProbability_clEufCmaGame_le_lrsw P setupGen forger n (cq * (n + 1) ^ kq) (hQ n)
 
 /-! ### Relation to standard DiscreteLog (`LRSWHard.discreteLog`) -/

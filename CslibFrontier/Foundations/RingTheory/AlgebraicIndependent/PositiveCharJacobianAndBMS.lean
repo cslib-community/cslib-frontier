@@ -516,13 +516,12 @@ private theorem exists_bounded_none_relation {F : Type*} [Field F] {n : ℕ} (hn
       _ = D * ((D + 1) * #W) := by ring
   let evalIdx (p : Idx) : MvPolynomial (Fin n) F :=
     Y ^ p.1.val * ∏ u : Fin n, (g u) ^ (p.2.val u)
-  have hevalIdx_deg : ∀ p : Idx, (evalIdx p).totalDegree ≤ L + D := fun p =>
-    (totalDegree_mul _ _).trans <| add_comm D L ▸ Nat.add_le_add
-      ((totalDegree_pow _ _).trans ((Nat.mul_le_mul_left _ hY).trans (by have := p.1.isLt; omega)))
-      ((totalDegree_finsetProd _ _).trans <| (Finset.sum_le_sum fun u _ =>
-        (totalDegree_pow _ _).trans
-          ((Nat.mul_le_mul_left _ (hdeg u)).trans_eq (mul_comm _ _))).trans
-        (hW_deg p.2.val p.2.property))
+  have hevalIdx_deg : ∀ p : Idx, (evalIdx p).totalDegree ≤ L + D := fun p => by
+    total_degree
+    have := p.1.isLt
+    have := hW_deg p.2.val p.2.property
+    simp_rw [Nat.mul_comm]
+    omega
   let φ_lin : (Idx → F) →ₗ[F] (Target → F) :=
     { toFun := fun c t => ∑ p : Idx, c p * (evalIdx p).coeff (Finsupp.equivFunOnFinite.symm t.val)
       map_add' := fun _ _ => by ext; simp [add_mul, Finset.sum_add_distrib]

@@ -14,6 +14,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.SuppCases
 import Mathlib.Algebra.GroupWithZero.Units.Fintype
 
 /-!
@@ -247,12 +248,8 @@ theorem sum_output_invProtocol {F : Type} [Field F] [Fintype F] [DecidableEq F] 
   by_cases hm : m = 0
   · subst hm; simp
   · have : NeZero m := ⟨hm⟩
-    rw [evalWith_invProtocol, PMF.mem_support_bind_iff] at hres
-    obtain ⟨rShares, hrShares, hres⟩ := hres
-    rw [PMF.mem_support_map_iff] at hres
-    obtain ⟨wShares, hwShares, rfl⟩ := hres
-    simp only [sampleUnitMask, pmf_norm, PMF.mem_support_bind_iff] at hrShares
-    obtain ⟨r, _, hrShares⟩ := hrShares
+    supp_cases hres [evalWith_invProtocol] with ⟨rShares, hrShares, wShares, hwShares, rfl⟩
+    supp_cases hrShares [sampleUnitMask] with ⟨r, hrShares⟩
     have hsumR : ∑ i : Fin m, rShares i = (r : F) :=
       ProbComp.sum_sampleAdditiveShares (r : F) hrShares
     have hsumW : ∑ j : Fin m, wShares j = (∑ i : Fin m, x i) * (r : F) := by
@@ -596,27 +593,20 @@ theorem sum_output_divProtocol {F : Type} [Field F] [Fintype F] [DecidableEq F] 
     change _ ∈ ((ProbComp.eval (OracleComp.pi (fun _ : Fin m => (pure () : ProbComp Unit)))).bind
       _).support at hrj
     rw [ProbComp.eval_pi_pure, PMF.pure_bind] at hrj
-    simp only [divHybridProtocol, divSub, Composition.kernelRun, Function.Embedding.refl_apply,
-      Round.deliverOracle_apply, PMF.mem_support_map_iff, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at hrj
-    obtain ⟨w1, ⟨⟨_, y⟩, hy, ⟨w2, ⟨⟨_, z⟩, hz, ⟨_, rfl, hzEq⟩⟩, hyEq⟩⟩, hEq⟩ := hrj
+    supp_cases hrj [divHybridProtocol, divSub, Composition.kernelRun,
+      Function.Embedding.refl_apply, Round.deliverOracle_apply] with
+        ⟨w1, ⟨⟨_, y⟩, hy, ⟨w2, ⟨⟨_, z⟩, hz, hzEq⟩, hyEq⟩⟩, _, h1⟩
     have hz_eq : res.2 = z := by
-      have h1 : w1.2 = res.2 := (Prod.mk.inj hEq).2
       have h2 : w2.2 = w1.2 := (Prod.mk.inj hyEq).2
       have h3 : z = w2.2 := (Prod.mk.inj hzEq).2
       rw [← h1, ← h2, ← h3]
-    rw [Protocol.realJoint, PMF.mem_support_map_iff] at hy
-    obtain ⟨resInv, hresInv, hInvEq⟩ := hy
-    have hy_sum : ∑ i : Fin m, y i = (∑ i : Fin m, (ab i).2)⁻¹ := by
-      rw [← (Prod.mk.inj hInvEq).2]
-      exact sum_output_invProtocol (fun i => (ab i).2) hresInv
-    rw [← idealJoint_eq_realJoint_sharedMulOracle, eval_idealJoint, PMF.mem_support_bind_iff] at hz
-    obtain ⟨z', hz', hz'Eq⟩ := hz
-    rw [PMF.mem_support_map_iff] at hz'Eq
-    obtain ⟨_, _, hz'Eq⟩ := hz'Eq
-    rw [hz_eq, ← (Prod.mk.inj hz'Eq).2]
+    supp_cases hy [Protocol.realJoint, Prod.map] with ⟨resInv, hresInv, _, rfl⟩
+    have hy_sum := sum_output_invProtocol (fun i => (ab i).2) hresInv
+    supp_cases hz [← idealJoint_eq_realJoint_sharedMulOracle, eval_idealJoint] with
+      ⟨z', hz', _, _, _, hz'Eq⟩
+    rw [hz_eq, ← hz'Eq]
     have hmul := ProbComp.sum_sampleAdditiveShares
-      ((∑ i : Fin m, ((ab i).1, y i).1) * ∑ i : Fin m, ((ab i).1, y i).2) hz'
+      ((∑ i : Fin m, ((ab i).1, resInv.2 i).1) * ∑ i : Fin m, ((ab i).1, resInv.2 i).2) hz'
     simpa [hy_sum, div_eq_mul_inv] using hmul
 
 /-- Exact joint view-and-output equality for `divProtocol` in `invWorld F m`: for every proper

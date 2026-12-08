@@ -29,6 +29,7 @@ import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.PolynomialAgreement
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Algebra.Polynomial.Roots
@@ -681,10 +682,7 @@ theorem qsMaskedCheckSimulate_accepts {d : ℕ} (hd : 1 ≤ d)
     {view : (F × (Fin (n + (d - 1)) → F)) × Transcript (qsMaskedCheckSpec F ι n d)}
     (hv : view ∈ (ProbComp.eval (qsMaskedCheckSimulate d constraints)).support) :
     QSMaskedCheckAccepts d constraints view.1 view.2 := by
-  simp only [qsMaskedCheckSimulate, ProbComp.eval_bind, ProbComp.eval_uniform,
-    ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_uniformOfFintype,
-    true_and, PMF.mem_support_pure_iff] at hv
-  obtain ⟨delta, q, d_corr, r, hiReply, rfl⟩ := hv
+  supp_cases hv [qsMaskedCheckSimulate] with ⟨delta, q, d_corr, r, hiReply, rfl⟩
   change qsMaskedCheckValue d constraints delta q d_corr r =
     qsPolySum d (qsConsReply d _ hiReply) delta
   rw [qsPolySum_qsConsReply hd]
@@ -1087,9 +1085,7 @@ theorem qsMaskedCheckReceiverSimulate_accepts {Aux View : Type} {d : ℕ} (hd : 
       (ProbComp.eval (qsMaskedCheckReceiverSimulate d constraints V z)).support) :
     QSMaskedCheckAccepts d constraints share transcript := by
   rw [qsMaskedCheckReceiverSimulate_eq] at hv
-  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hv
-  rcases hv with ⟨_, _, _, _, _, _, _, _, _, _, ⟨_, _⟩, _, _, _, _, _, _, _, rfl, rfl, -⟩
+  supp_cases hv
   change qsMaskedCheckValue d constraints _ _ _ _ = qsPolySum d (qsConsReply d _ _) _
   rw [qsPolySum_qsConsReply hd]
   ring

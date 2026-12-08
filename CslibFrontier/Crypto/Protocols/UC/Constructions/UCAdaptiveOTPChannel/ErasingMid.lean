@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.Core
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Beaver–Haber erasing adaptive DH-OTP channel: real/mid hybrid machine
@@ -608,17 +609,14 @@ theorem mem_support_bhMidHandle_inl_p0 (F : DecodablePrimeOrderGroupFamily) (des
   simp only [h0, ↓reduceIte] at hx
   cases u with
   | recv =>
-    rw [closeEval_bind, PMF.mem_support_bind_iff] at hx
-    obtain ⟨y, hy, hx'⟩ := hx; obtain rfl := mem_support_closeEval_pure.mp hx'
+    supp_cases hx [closeEval_bind, closeEval_pure] with ⟨y, hy, rfl⟩
     exact ⟨rfl, Or.inl hy⟩
   | send w =>
     by_cases hc : (st.inner.pendingMsg.isNone && !st.inner.senderSent && F.isElem (desc, w)) = true
-    · simp only [hc, ↓reduceIte, closeEval_bind, PMF.mem_support_bind_iff] at hx
-      obtain ⟨a, _, y, hy, hx'⟩ := hx; obtain rfl := mem_support_closeEval_pure.mp hx'
+    · supp_cases hx [hc, closeEval_bind, closeEval_pure] with ⟨a, -, y, hy, rfl⟩
       exact ⟨rfl, Or.inr ⟨w, a, rfl, hc, hy⟩⟩
-    · simp only [hc, Bool.false_eq_true, ↓reduceIte, closeEval_bind,
-        PMF.mem_support_bind_iff] at hx
-      obtain ⟨y, hy, hx'⟩ := hx; obtain rfl := mem_support_closeEval_pure.mp hx'
+    · supp_cases hx [hc, Bool.false_eq_true, ↓reduceIte, closeEval_bind, closeEval_pure] with
+        ⟨y, hy, rfl⟩
       exact ⟨rfl, Or.inl hy⟩
 
 /-- Program-level bind-expansion of `bhMidHandle` for an honest sender activation

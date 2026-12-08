@@ -257,8 +257,7 @@ private theorem input_le (c : C) (m P : ℕ) (rows : List (List Bool)) :
     m ≤ (encInput encC (c, m, P, rows)).length ∧
     P ≤ (encInput encC (c, m, P, rows)).length ∧
     (encList encBits rows).length ≤ (encInput encC (c, m, P, rows)).length := by
-  simp only [encInput, encSelectBestIn, length_encProd, encUnary_apply, List.length_replicate]
-  exact ⟨by omega, by omega, by omega, by omega⟩
+  enc_len [encInput, encSelectBestIn]
 
 section
 variable {α β γ : Type} {ei : α ↪ List Bool} {eb : β ↪ List Bool} {eg : γ ↪ List Bool}
@@ -460,9 +459,7 @@ private theorem greedy_input_le (c : C) (n m P : ℕ) (rows : List (List Bool)) 
     m ≤ (encGreedyInput encC (c, n, m, P, rows)).length ∧
     P ≤ (encGreedyInput encC (c, n, m, P, rows)).length ∧
     (encList encBits rows).length ≤ (encGreedyInput encC (c, n, m, P, rows)).length := by
-  simp only [encGreedyInput, encGreedyIn, encSelectBestIn, length_encProd,
-    encUnary_apply, List.length_replicate]
-  exact ⟨by omega, by omega, by omega, by omega, by omega⟩
+  enc_len [encGreedyInput, encGreedyIn, encSelectBestIn]
 
 private theorem greedy_bounds {count : C × List (List Bool) → ℕ}
     (cCount : NativeCertificate count (encContextRows encC) encNat)
@@ -491,12 +488,11 @@ private theorem greedy_bounds {count : C × List (List Bool) → ℕ}
     obtain ⟨hc_le, hn_le, hm_le, hP_le, hrows0_le⟩ := greedy_input_le (encC := encC) c n m P rows₀
     set L := (encGreedyInput encC (c, n, m, P, rows₀)).length
     dsimp only [roundCount, outerInit] at hi ⊢
-    simp only [outerStep_iterate, encInput, encSelectBestIn, length_encProd,
-      encUnary_apply, List.length_replicate, length_encList_greedyParityRowsAt]
     have hgrow : i * (2 * m + 1) ≤ (3 * L) * (2 * L + 1) :=
       Nat.mul_le_mul (by omega) (by omega)
     have hxp : (3 * L) * (2 * L + 1) = 6 * L * L + 3 * L := by ring
-    dsimp only [bOuter]; omega
+    enc_len [outerStep_iterate, encInput, encSelectBestIn, length_encList_greedyParityRowsAt,
+      bOuter]
   refine AdditiveBounds.mono (c := greedyCertificate cCount) (AdditiveBounds.iterate
     (NativeCertificate.ofPolyTime (roundCount_polyTime (encC := encC)))
     (NativeCertificate.ofPolyTime (outerInit_polyTime (encC := encC)))
@@ -584,7 +580,7 @@ private theorem unitInput {α : Type} (enc : α ↪ List Bool) :
 
 private theorem length_unitInput {α : Type} (enc : α ↪ List Bool) (a : α) :
     (encProd encUnit enc ((), a)).length = (enc a).length + 1 := by
-  simp only [length_encProd, encUnit_apply, List.length_nil]; omega
+  enc_len [encUnit_apply]
 
 /-- **Fixed-counter per-round `ComputableInO` time and polynomial-workspace bound for
 `selectBestTestRow`** (with `countSys` and `cCount` fixed before runtime inputs `(m, P, rows)`). -/

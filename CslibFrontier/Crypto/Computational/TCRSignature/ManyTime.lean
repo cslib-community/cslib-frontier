@@ -28,6 +28,7 @@ import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Many-time fresh-key TCR hash-and-sign on arbitrary-length bit words
@@ -233,10 +234,7 @@ private theorem isOraclePPTOn_run_manyTimeHandler (H : KeyedHashFamily) {sigBoun
     (fun _ _ => True) (fun _ => trivial) hresources ?_
   intro caller _ state _ _ hres
   cases state
-  simp only [manyTimeHandler, bind_map_left] at hres
-  obtain ⟨k, hk, hres⟩ := OracleComp.mem_supportWith_bind_iff.mp hres
-  obtain ⟨raw, _, hres⟩ := OracleComp.mem_supportWith_bind_iff.mp hres
-  obtain rfl := OracleComp.eq_of_mem_supportWith_pure hres
+  supp_cases hres [manyTimeHandler, bind_map_left] with ⟨k, hk, raw, _, rfl⟩
   have hkLen : k.length = H.keyLen caller.1 := BitString.length_of_mem_support_uniformList <| by
     simpa [BitString.eval_sampleList] using
       (ProbOracleComp.support_sample (BitString.sampleList (H.keyLen caller.1))).subset hk
@@ -485,12 +483,10 @@ private theorem exists_ots_of_mem_support_appendTraceStep {k : ℕ} {Control : T
   unfold appendTraceStep at hnext
   cases hq : queryOf machine (replayCfg machine limit word trace) b with
   | none =>
-    simp only [hq, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hnext
-    exact ⟨[], hnext, Or.inl rfl⟩
+    supp_cases hnext [hq]
+    exact ⟨[], rfl, Or.inl rfl⟩
   | some msg =>
-    simp only [hq, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at hnext
-    obtain ⟨ots, hots, rfl⟩ := hnext
+    supp_cases hnext [hq] with ⟨ots, hots, rfl⟩
     exact ⟨ots, rfl, Or.inr ⟨msg, hots⟩⟩
 
 @[local fun_prop]
@@ -525,9 +521,7 @@ private theorem isPPTOn_iterate_sampleStep {k : ℕ} {Control α : Type} [Finite
     ((((PolyBounded.const 4).mul (H.keyLen_polyTime.comp hn).polyBounded).add
       ((PolyBounded.const 2).mul hpolySig)).add (.const 10)) ?_
   intro a tr next hnext
-  simp only [sampleStep, ProbComp.eval_bind, ProbComp.eval_uniform, BitString.eval_sampleList,
-    PMF.mem_support_bind_iff] at hnext
-  obtain ⟨b, _, k, hk, hrest⟩ := hnext
+  supp_cases hnext [sampleStep, BitString.eval_sampleList] with ⟨b, k, hk, hrest⟩
   have hkLen : k.length = H.keyLen (n a) := BitString.length_of_mem_support_uniformList hk
   obtain ⟨ots, rfl, hotsCases⟩ := exists_ots_of_mem_support_appendTraceStep S H machine
     (n a) (otsk a) (limit a) (word a) tr b k hrest
@@ -810,9 +804,7 @@ private theorem mem_support_iterate_sampleStep_props {k : ℕ} {Control : Type}
         ∀ item ∈ tr, item.hashKey.length = H.keyLen n))
     ⟨List.prefix_refl init, Nat.add_zero _, id⟩
     (fun _ _ tr ⟨hpre, hlen, hkeys⟩ _ hnext => ?_) trace h
-  simp only [sampleStep, ProbComp.eval_bind, ProbComp.eval_uniform, BitString.eval_sampleList,
-    PMF.mem_support_bind_iff] at hnext
-  obtain ⟨b, _, hashKey, hk, hrest⟩ := hnext
+  supp_cases hnext [sampleStep, BitString.eval_sampleList] with ⟨b, hashKey, hk, hrest⟩
   obtain ⟨_, rfl, _⟩ := exists_ots_of_mem_support_appendTraceStep S H machine
     n otsk limit word tr b hashKey hrest
   refine ⟨hpre.trans (List.prefix_append tr _), by simp [hlen, Nat.add_assoc], fun h0 item hi => ?_⟩
@@ -1080,11 +1072,8 @@ private theorem winWordGame_imp_winSigGame_or_winTcrAt {k : ℕ} {Control : Type
     winSigGame S H machine c d n sample = true ∨
       ∃ i : Fin (dyadicSize (fuelUpper H ckg dkg c d n)),
         winTcrAt H machine c d n i.val sample = true := by
-  rcases sample with ⟨keys, trace⟩
-  simp only [traceSamplePMF, PMF.monad_bind_eq_bind, PMF.mem_support_bind_iff,
-    PMF.mem_support_map_iff] at hsupp
-  obtain ⟨_, hkeys, _, htrace, heq⟩ := hsupp
-  rcases Prod.mk.inj heq.symm with ⟨rfl, rfl⟩
+  rcases sample with ⟨_, _⟩
+  supp_cases hsupp [traceSamplePMF] with ⟨keys, hkeys, trace, htrace, rfl, rfl⟩
   have hpkLen := hpkBound keys.1 keys.2 hkeys
   have hfuelLtD : simFuelOf c d n keys.1 < dyadicSize (fuelUpper H ckg dkg c d n) :=
     Nat.lt_of_le_of_lt (Nat.mul_le_mul_left c (Nat.pow_le_pow_left

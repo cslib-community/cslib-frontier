@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.FlipHeadBit
 public import CslibFrontier.Crypto.Computational.SecondPreimageResistant.XorTarget
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -562,15 +563,7 @@ theorem succProbability_targetCollisionGame_targetedPairHash_le
             mul_le_mul_of_nonneg_left (targetedPairHash_hit_prob_le choice.1) zero_le
       _ = (2 : ℝ≥0∞) / (2 ^ n : ℝ≥0∞) := by
           rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-  have hle_enn :
-      (ProbComp.eval
-        (targetCollisionGame id (fun _ => targetedPairHash) (fun m x => x.length == m)
-          adversary n)) true ≤ (((2 : ℝ≥0) / (2 ^ n : ℝ≥0) : ℝ≥0) : ℝ≥0∞) := by
-    refine (hgame.trans hbind).trans ?_
-    rw [ENNReal.coe_div (pow_ne_zero n (by norm_num))]
-    simp
-  unfold Game.succProbability
-  exact (ENNReal.toNNReal_mono (by finiteness) hle_enn).trans_eq (ENNReal.toNNReal_coe _)
+  ennreal_to_nnreal [Game.succProbability] using hgame.trans hbind
 
 /-- **Unconditional concrete `Game.SuccWithin` TCR security for `targetedPairHash`**: holds against
 every resource predicate `Within` with bound `if n = 0 then 0 else 2 / 2 ^ n` (exact `0` at `n = 0`

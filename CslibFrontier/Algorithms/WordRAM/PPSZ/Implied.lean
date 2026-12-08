@@ -14,6 +14,7 @@ public import CslibFrontier.Algorithms.WordRAM.PPSZ.Clauses
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
 import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
+import CslibFrontier.Tactic.StrideOmega
 import Mathlib.Data.Nat.Bitwise
 
 /-!
@@ -1009,9 +1010,8 @@ theorem innerSearch_spec (t : List ℕ) (ht : t ∈ (List.replicate s (clauseAdd
       simp only [List.length_cons] at this
       omega
     refine ⟨?_, hzf, fun a ha => by mem_frame, ?_⟩
-    · have := Nat.mul_le_mul_right (innerIter s) hlen'
-      simp only [innerTime]
-      omega
+    · simp only [innerTime]
+      stride_omega
     · rw [hzs, ← hxs]
       congr 1
       exact any_congr_of_mem fun e he =>
@@ -1139,9 +1139,8 @@ theorem outerSearch_spec (hφ : φ ≠ []) (y : Data 32) (hf : ImpFrame w φ τ 
     rw [hxs] at this
     simpa using this
   refine ⟨?_, hzf, fun a ha => by mem_frame, ?_⟩
-  · have := Nat.mul_le_mul_right (outerIter s (encodeClauses φ).length) hcount
-    simp only [outerTime]
-    omega
+  · simp only [outerTime]
+    stride_omega
   · rw [hzs, ← hxs]
     congr 1
     refine all_congr_of_mem fun t ht => ?_

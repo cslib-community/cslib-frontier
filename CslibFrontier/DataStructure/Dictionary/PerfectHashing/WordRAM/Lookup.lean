@@ -431,6 +431,92 @@ def decode : Query → (Fin rLookup → ℕ) → Option Bool
     else if regs regOut = 1 then some true
     else none
 
+private theorem impl_arguments_fit {w base space : ℕ} (hfit_end : Fits w (base + space))
+    {s : Finset ℕ} (o : Query)
+    (hv : (staticMemberSpec w).valid s o) (i : Fin rLookup) :
+    Fits w (encode base o i) := by
+  cases o with
+  | member key =>
+    dsimp only [encode]
+    split_ifs <;> first | exact hv | fits
+
+private theorem impl_incCur_eval {w : ℕ} {x : Data rLookup}
+    (h1 : x.regs subroutineCode.oneReg = 1) (hfit : Fits w (x.regs subroutineCode.curReg + 1)) :
+    subroutineCode.incCur.eval w x =
+      some (x.set subroutineCode.curReg (x.regs subroutineCode.curReg + 1)) := by
+  change x.regs regOne = 1 at h1
+  change Fits w (x.regs regTwo + 1) at hfit
+  change (BinOp.add.evalExact (x.regs regTwo) (x.regs regOne)).bind
+    (Data.put w x regTwo) = some (x.set regTwo (x.regs regTwo + 1))
+  rw [BinOp.evalExact, h1, Option.bind_some, Data.put_of_fits hfit]
+
+private theorem impl_span_exec {w₀ w base space : ℕ} (hfit_end : Fits w (base + space))
+    {x : Data rLookup}
+    (hfr : x.regs subroutineCode.frontierReg = base)
+    (hpar : ∀ j, x.regs (subroutineCode.initParams j) = ![w₀, space] j) :
+    ∃ x₁, ExecWithin w subroutineCode.allocSpan x x₁ 2 ∧ x₁.mem = x.mem ∧
+      x₁.regs subroutineCode.baseReg = base ∧
+      x₁.regs subroutineCode.frontierReg = base + space ∧
+      ∀ j, x₁.regs (subroutineCode.initParams j) = ![w₀, space] j := by
+  have hfr' : x.regs regFrontier = base := hfr
+  have hpar0 : x.regs regThree = w₀ := hpar 0
+  have hpar1 : x.regs regW0 = space := hpar 1
+  refine WP.exists_execWithin ?_
+  change WP w allocSpanCode x _
+  wram_exec [allocSpanCode, hfr', hpar1]
+  refine ⟨rfl, by wram_simp, by wram_simp, fun j => ?_⟩
+  fin_cases j
+  · simp [subroutineCode, regBase, regFrontier, regThree, hpar0]
+  · simp [subroutineCode, regBase, regFrontier, regW0, hpar1]
+
+private theorem impl_setup_exec {w₀ w base space : ℕ} (hspace : 6 ≤ space) {x₁ : Data rLookup}
+    (hbdd₁ : x₁.Bounded w) (hb₁ : x₁.regs subroutineCode.baseReg = base)
+    (hfr₁ : x₁.regs subroutineCode.frontierReg = base + space)
+    (hpar₁ : ∀ j, x₁.regs (subroutineCode.initParams j) = ![w₀, space] j)
+    (hzero : ∀ a ∈ (Block.mk base space).footprint, x₁.mem a = 0) :
+    ∃ y, ExecWithin w subroutineCode.initSetup x₁ y 1 ∧
+      y.regs subroutineCode.frontierReg = base + space ∧
+      Rep w₀ w base space ∅ y ∧ 0 ≤ 0 ∧
+      Modifies (Block.mk base space).footprint x₁.mem y.mem := by
+  have hb₁' : x₁.regs regBase = base := hb₁
+  have hfr₁' : x₁.regs regFrontier = base + space := hfr₁
+  have hpar0 : x₁.regs regThree = w₀ := hpar₁ 0
+  refine WP.exists_execWithin (WP.bounded hbdd₁ ?_)
+  change WP w initSetupCode x₁ _
+  wram_exec [initSetupCode, hb₁', hpar0]
+  refine fun hbdd => ⟨le_rfl, hfr₁, ?_, le_rfl, ?_⟩
+  · refine ⟨hbdd, Table.emptyTable w₀, [], (Table.emptyTable_valid w₀).secondaryInjective,
+      by rw [Table.emptyTable_wordSize]; exact hspace, ?_, keySet_nil w₀⟩
+    refine Table.emptyTable_storedAt_of_zero (by wram_simp) fun off hpos hlt => ?_
+    rw [show (x₁.write base w₀).mem (base + off) = x₁.mem (base + off) from
+      Data.write_mem_of_ne (by omega) w₀]
+    exact hzero (base + off) (by simp only [Block.mem_footprint, Block.Owns]; omega)
+  · intro a ha
+    have hne : a ≠ base := by
+      intro h
+      subst h
+      exact ha (by simp only [Block.mem_footprint, Block.Owns]; omega)
+    exact Data.write_mem_of_ne hne w₀
+
+private theorem impl_step_exec {w₀ w base space : ℕ} (hw₀ : 0 < w₀) (hw : 2 * w₀ ≤ w)
+    (hfit_end : Fits w (base + space)) {s : Finset ℕ} {x : Data rLookup} (o : Query)
+    (hr : Rep w₀ w base space s x) (harg : argMatch base o x.regs) :
+    ∃ y n, Exec w subroutineCode.code x y n ∧
+      decode o y.regs = some ((staticMemberSpec w).stepFn s o).2 ∧
+      Rep w₀ w base space ((staticMemberSpec w).stepFn s o).1 y ∧
+      Modifies (Block.mk base space).footprint x.mem y.mem ∧
+      n + 0 ≤ lookupTime + 0 := by
+  cases o with
+  | member key =>
+    obtain ⟨hbdd, T, keys, hT, hsz, hst, rfl⟩ := hr
+    obtain ⟨y, ⟨n, hn, he⟩, hmem, hb', hk', hout⟩ :=
+      lookupCode_execWithin hw₀ hw (by fits) hT hst harg.1 harg.2
+    refine ⟨y, n, he, ?_, ⟨he.bounded hbdd, T, keys, hT, hsz, hmem ▸ hst, rfl⟩,
+      hmem ▸ Modifies.refl _ _, by omega⟩
+    dsimp only [decode, staticMemberSpec, StateTransitionSpec.stepFn, StateTransitionSpec.ofFn]
+    rw [hout]
+    by_cases hmem_k : key ∈ keySet keys <;> simp [hmem_k]
+
 /-- Certified `WordRAM.StateTransitionImpl` over `Basis.exact` for the fixed FKS lookup subroutine
 at word width `w`, universe width `w₀`, base address `base`, and footprint `space ≥ 6`. -/
 def impl {w₀ w base space : ℕ} (hw₀ : 0 < w₀) (hw : 2 * w₀ ≤ w)
@@ -446,71 +532,23 @@ def impl {w₀ w base space : ℕ} (hw₀ : 0 < w₀) (hw : 2 * w₀ ≤ w)
     (argMatch := argMatch base)
     (decode := decode)
     (bounded := fun hr => hr.1)
-    (arguments_fit := by
-      intro _ o hv i _
-      cases o with
-      | member key =>
-        dsimp only [encode]
-        split_ifs <;> first | exact hv | fits)
+    (arguments_fit := fun o hv i _ => by exact impl_arguments_fit hfit_end o hv i)
     (encode_matches := fun o _ => by
       cases o with
       | member key =>
         simp [argMatch, encode, subroutineCode])
     (rep_supported := fun _ hmem hbdd ⟨_, T, keys, hT, hsz, hst, hs⟩ =>
-      ⟨hbdd, T, keys, hT, hsz, fun off hoff => by
-        have hfp : base + off ∈ (Block.mk base space).footprint := by
-          simp only [Block.mem_footprint, Block.Owns]; omega
-        exact (hmem (base + off) hfp).trans (hst off hoff), hs⟩)
+      ⟨hbdd, T, keys, hT, hsz, fun off hoff =>
+        (hmem (base + off) (by simp only [Block.mem_footprint, Block.Owns]; omega)).trans
+          (hst off hoff), hs⟩)
     (potential_supported := fun _ _ _ => rfl)
     (clear_nodup := by decide)
     (params_not_clear := fun j => by fin_cases j <;> decide)
-    (incCur_eval := fun {x} h1 hfit => by
-      change x.regs regOne = 1 at h1
-      change Fits w (x.regs regTwo + 1) at hfit
-      change (BinOp.add.evalExact (x.regs regTwo) (x.regs regOne)).bind
-        (Data.put w x regTwo) = some (x.set regTwo (x.regs regTwo + 1))
-      rw [BinOp.evalExact, h1, Option.bind_some, Data.put_of_fits hfit])
-    (span_exec := fun {x} _ hfr hpar => by
-      have hfr' : x.regs regFrontier = base := hfr
-      have hpar0 : x.regs regThree = w₀ := hpar 0
-      have hpar1 : x.regs regW0 = space := hpar 1
-      refine WP.exists_execWithin ?_
-      change WP w allocSpanCode x _
-      wram_exec [allocSpanCode, hfr', hpar1]
-      refine ⟨rfl, by wram_simp, by wram_simp, fun j => ?_⟩
-      fin_cases j
-      · simp [subroutineCode, regBase, regFrontier, regThree, hpar0]
-      · simp [subroutineCode, regBase, regFrontier, regW0, hpar1])
-    (setup_exec := fun {x₁} hbdd₁ hb₁ hfr₁ hpar₁ hzero => by
-      have hb₁' : x₁.regs regBase = base := hb₁
-      have hfr₁' : x₁.regs regFrontier = base + space := hfr₁
-      have hpar0 : x₁.regs regThree = w₀ := hpar₁ 0
-      refine WP.exists_execWithin (WP.bounded hbdd₁ ?_)
-      change WP w initSetupCode x₁ _
-      wram_exec [initSetupCode, hb₁', hpar0]
-      refine fun hbdd => ⟨le_rfl, hfr₁, ?_, le_rfl, ?_⟩
-      · refine ⟨hbdd, Table.emptyTable w₀, [], (Table.emptyTable_valid w₀).secondaryInjective,
-          by rw [Table.emptyTable_wordSize]; exact hspace, ?_, keySet_nil w₀⟩
-        refine Table.emptyTable_storedAt_of_zero (by wram_simp) fun off hpos hlt => ?_
-        rw [show (x₁.write base w₀).mem (base + off) = x₁.mem (base + off) from
-          Data.write_mem_of_ne (by omega) w₀]
-        exact hzero (base + off) (by simp only [Block.mem_footprint, Block.Owns]; omega)
-      · intro a ha
-        have hne : a ≠ base := by
-          intro h; subst h
-          exact ha (by simp only [Block.mem_footprint, Block.Owns]; omega)
-        exact Data.write_mem_of_ne hne w₀)
-    (step_exec := fun {s x} o hr _ harg => by
-      cases o with
-      | member key =>
-        obtain ⟨hbdd, T, keys, hT, hsz, hst, rfl⟩ := hr
-        obtain ⟨y, ⟨n, hn, he⟩, hmem, hb', hk', hout⟩ :=
-          lookupCode_execWithin hw₀ hw (hfit_end.of_le (by omega)) hT hst harg.1 harg.2
-        refine ⟨y, n, he, ?_, ⟨he.bounded hbdd, T, keys, hT, hsz, hmem ▸ hst, rfl⟩,
-          hmem ▸ Modifies.refl _ _, by omega⟩
-        dsimp only [decode, staticMemberSpec, StateTransitionSpec.stepFn, StateTransitionSpec.ofFn]
-        rw [hout]
-        by_cases hmem_k : key ∈ keySet keys <;> simp [hmem_k])
+    (incCur_eval := fun h1 hfit => by exact impl_incCur_eval h1 hfit)
+    (span_exec := fun _ hfr hpar => by exact impl_span_exec hfit_end hfr hpar)
+    (setup_exec := fun hbdd₁ hb₁ hfr₁ hpar₁ hzero => by
+      exact impl_setup_exec hspace hbdd₁ hb₁ hfr₁ hpar₁ hzero)
+    (step_exec := fun o hr _ harg => by exact impl_step_exec hw₀ hw hfit_end o hr harg)
 
 /-- Standard-basis `WordRAM.StateTransitionImpl`, lifted from `Basis.exact`. -/
 abbrev implStandard {w₀ w base space : ℕ} (hw₀ : 0 < w₀) (hw : 2 * w₀ ≤ w)

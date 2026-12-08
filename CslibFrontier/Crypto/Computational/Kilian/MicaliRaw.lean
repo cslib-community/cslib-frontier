@@ -26,6 +26,7 @@ import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Bounded-prefix raw Micali verification, native ROM verifier runtime, and raw ROM soundness
@@ -1121,9 +1122,7 @@ private theorem merkleWordStep_preserve (p : ℕ × (List (List Bool) × List Bo
     (hinv : merkleWordLoopInv p j st) (next : List (List Bool) × List Bool × ℕ)
     (hnext : next ∈ OracleComp.support (merkleWordStep p.1 st)) :
     merkleWordLoopInv p (j + 1) next := by
-  unfold merkleWordStep at hnext
-  obtain ⟨node, hnode, rfl⟩ := OracleComp.mem_supportWith_bind_iff.mp hnext
-  obtain ⟨reply, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnode
+  supp_cases hnext [merkleWordStep] with ⟨node, ⟨reply, -, rfl⟩, rfl⟩
   have hsib : (st.1.headD []).length ≤ (encList encBits p.2.1).length := by
     cases hrem : st.1 with
     | nil => simp
@@ -1717,9 +1716,8 @@ private theorem map_fst_runWith_micaliVerifyRawBounded_le {State : Type}
     split_ifs at hmem with hhas
     · simp at hmem
     · have hhas' : micaliHasRootPrefix σ rawProof = true := by simpa using hhas
-      simp only [OracleComp.runWith_bind, OracleComp.liftRight_query, OracleComp.runWith_query,
-        PMF.mem_support_bind_iff] at hmem
-      obtain ⟨⟨ρs, s₁⟩, _, hrest⟩ := hmem
+      supp_cases hmem [OracleComp.runWith_bind, OracleComp.liftRight_query,
+        OracleComp.runWith_query] with ⟨⟨ρs, s₁⟩, _, hrest⟩
       dsimp only at hrest
       have ⟨hch', hle, hst'⟩ :
           (ρs.length = m ∧ ∀ ρ ∈ ρs, ρ.length = V.coins x) ∧
@@ -1764,8 +1762,7 @@ theorem micaliRawSoundness_bound [DecidableEq α] (V : PCPVerifier α) (L : Set 
   have hV' : ∀ x proof, (x, proof) ∈ P'.support →
       OracleComp.IsCostBounded micaliMTCost (micaliVerify V x proof) q_V := by
     intro x proof hmem
-    obtain ⟨⟨x₀, rawProof⟩, hmemP, hEq⟩ := OracleComp.mem_supportWith_bind_iff.mp hmem
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hEq)
+    supp_cases hmem [P'] with ⟨⟨x₀, rawProof⟩, hmemP, rfl, rfl⟩
     exact (isCostBounded_micaliMTCost_micaliVerify_sanitizeRaw V σ m d x rawProof).mono
       (hdepth x rawProof hmemP)
   refine le_trans ?_ (micaliSoundness_bound_of_prover_verifier V L σ m hsound

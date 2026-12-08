@@ -13,6 +13,7 @@ import CslibFrontier.Computability.WordRAM.PreservesMask
 import CslibFrontier.Computability.WordRAM.Sequence
 import CslibFrontier.Computability.WordRAM.SymbolicExec.CanonicalCall
 import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Native ExactTriangle instance preparation
@@ -222,10 +223,8 @@ private theorem parameter_bounds {n D g : ℕ} (hD : 1 ≤ D) (hDn : D ≤ n)
   have hHn : numPieces n D g ≤ n :=
     (Nat.ceilDiv_le_iff hB).mpr (Nat.le_mul_of_pos_right n hB)
   refine ⟨hB, hBn, hH, hHn, fun j hj => ?_⟩
-  have hover : numPieces n D g * pieceSize D g < n + pieceSize D g := Nat.ceilDiv_mul_lt hB
-  have hstep := Nat.mul_le_mul_right (pieceSize D g) (Nat.succ_le_of_lt hj)
-  rw [Nat.succ_mul] at hstep
-  omega
+  stride_omega
+    [show numPieces n D g * pieceSize D g < n + pieceSize D g from Nat.ceilDiv_mul_lt hB]
 
 /-- One bounded instruction graph with no word-size reads. -/
 theorem program_fixed : program.size ≤ 640 ∧ ¬program.ReadsWidth :=
@@ -250,10 +249,8 @@ theorem budget_covers_loop {n D g p K H B : ℕ}
     2 * (5 + 6 * (n * n) + p + 2 * (n * n) * p + 3 * K) +
       K * H * (6 + 2 * (n * D)) + 11 * (n * n) + 2 * p + n + H + H * B + K * H + 26 ≤
         budget n D g p := by
-  have hT := Nat.mul_le_mul hK hH
-  have hTS := Nat.mul_le_mul_right (6 + 2 * (n * D)) hT
   dsimp only [budget]
-  omega
+  stride_omega [Nat.mul_le_mul hK hH]
 
 /-- Specification of the delivered metadata, not a runtime layout input. Scratch registers
 are irrelevant: the pair arguments and record words read only registers 17–28. -/
@@ -367,7 +364,7 @@ theorem exec_visit {w : ℕ} (x : Data 64) (L R : ℕ → ℕ)
   refine WP.exists_execWithin ?_
   unfold visit
   refine WP.seq ?_
-  wram_call (exec_select x ho ht hH hi (hfit.of_le (by omega))) framed
+  wram_call (exec_select x ho ht hH hi (by fits)) framed
     with v₁ m₁ ⟨-, haj, harho, haq, hacount, hafirst, halen, hamem⟩
   wram_exec (disch := first | fits | decide | omega)
     [deliver, pair, harho, haq, hacount, hafirst, halen, haj]
@@ -438,8 +435,7 @@ private theorem exec_loop {w : ℕ} (x : Data 64) (L R : ℕ → ℕ)
     have hlt : v produced < T := by omega
     have hi : v produced < x.regs chunks * x.regs pieces := by simpa only [T, htotal] using hlt
     have hk' : v produced / x.regs pieces < x.regs chunks := (Nat.div_lt_iff_lt_mul hH).mpr hi
-    have hstep : v produced * x.regs stride + x.regs stride ≤ T * x.regs stride := by
-      simpa only [Nat.succ_mul] using Nat.mul_le_mul_right (x.regs stride) (Nat.succ_le_of_lt hlt)
+    have hstep : v produced * x.regs stride + x.regs stride ≤ T * x.regs stride := by stride_omega
     have hreadonly (a : ℕ) (ha : a < x.regs output) : m a = x.mem a := hyframe a (by omega)
     refine ⟨by omega, ?_⟩
     wram_call (exec_visit (x.havoc visit v m) L R
@@ -488,9 +484,7 @@ private theorem exec_loop {w : ℕ} (x : Data 64) (L R : ℕ → ℕ)
     rcases eq_or_ne j (v produced) with rfl | hji
     · exact ⟨hzrecord, hzL, hzR⟩
     · obtain ⟨hjrecord, hjL, hjR⟩ := hywritten j (by omega)
-      have hprev : j * x.regs stride + x.regs stride ≤ v produced * x.regs stride := by
-        simpa only [Nat.succ_mul] using
-          Nat.mul_le_mul_right (x.regs stride) (show j + 1 ≤ v produced by omega)
+      have hprev : j * x.regs stride + x.regs stride ≤ v produced * x.regs stride := by stride_omega
       have hrealize {base len : ℕ} {f : Fin len → ℕ}
           (h : (Block.mk base len).Realizes (x.havoc visit v m).mem f)
           (hle : base + len ≤ x.regs output + v produced * x.regs stride) :
@@ -672,12 +666,10 @@ private theorem output_of_loop {n D g p : ℕ} (values : ℕ → ℤ)
     ?_⟩
   · intro rho hrho q hq hRq
     have hcount : Nat.count (fun k => R k = rho) q ≤ q := Nat.count_le _
-    have hbound := Nat.mul_le_mul_left (2 * N) (Nat.succ_le_of_lt hrho)
-    rw [Nat.mul_succ] at hbound
     have hread := hvpairs rho hrho q hq hRq
     have hm (t : ℕ) (ht : t ≤ 1) :=
       hbefore (5 + 6 * N + p + 2 * N * rho + 2 * Nat.count (fun k => R k = rho) q + t)
-        (by dsimp only [out, desc, N] at hq hbound ⊢; omega)
+        (by dsimp only [out, desc, N] at hq ⊢; stride_omega)
     exact ⟨(hm 0 (by omega)).trans hread.1, (hm 1 (by omega)).trans hread.2⟩
   · intro rho hrho k hk
     have hindex := ChunkCatalogue.before_add_lt C (queryCap n D) hrho hk

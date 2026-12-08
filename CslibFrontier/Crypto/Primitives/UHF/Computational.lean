@@ -17,6 +17,7 @@ import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Computational universal hashing
@@ -279,12 +280,10 @@ theorem succProbability_multiQueryGame_le_of_isUniversalHash
       ∀ ms ∈ (ProbComp.eval (A (n, d))).support, ms.length ≤ Q) :
     Game.succProbability (multiQueryGame setup valid H A n) ≤ (Q.choose 2 : ℝ≥0) * ε := by
   refine Game.succProbability_withSetup_le (ProbComp.eval (setup n)) _ fun d hd => ?_
-  apply ENNReal.coe_le_coe.mp
-  rw [ENNReal.coe_mul, Game.coe_succProbability_ennreal, ENNReal.coe_natCast]
-  simpa only [ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-    multiQueryExperiment, ← valid_collision_iff_hashOn_eq] using
-    eval_multiQueryExperiment_le (isUniversalHash_hashOn _ (valid n d) (H n d) (hH d hd))
-      (hA d hd)
+  ennreal_to_nnreal [Experiment.succProbability, Game.succProbability, ProbComp.eval_bind,
+    ProbComp.eval_uniform, ProbComp.eval_pure, multiQueryExperiment,
+    ← valid_collision_iff_hashOn_eq] using
+    eval_multiQueryExperiment_le (isUniversalHash_hashOn _ (valid n d) (H n d) (hH d hd)) (hA d hd)
 
 /-- Computational UHF security implies multi-query UHF security (Boneh–Shoup Lemma 7.1,
 [BonehShoup2023], v0.6, printed pp. 254–255). The public setup is strict PPT and varies with the

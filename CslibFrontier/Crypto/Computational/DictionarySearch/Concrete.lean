@@ -139,9 +139,8 @@ theorem succProbability_dictionaryOracleInversionGame_ge {P X Y : ℕ → Type}
       dictionaryInverter (H n) (input n) (D n) := by
     funext vk
     simp [dictionaryOracleInverter, OracleComp.evalPure_map, dictionaryInverter_apply]
-  have hle := le_inversionExperiment_dictionaryInverter (μ n) (H n) (input n) (D n)
-  rw [← hfun] at hle
-  exact ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) hle
+  ennreal_to_nnreal [Game.succProbability, dictionaryOracleInversionGame, hfun] using
+    le_inversionExperiment_dictionaryInverter (μ n) (H n) (input n) (D n)
 
 /-- Conditional `Game.SuccWithin` refutation over a restricted caller-supplied class `Within`
 admitting `dictionaryOracleInverter input D` at `(n, r)`: no bound below `μ {pw | pw ∈ D n}`

@@ -12,8 +12,8 @@ import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Protocol
 import CslibFrontier.Foundations.Data.ZMod.NatCast
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Tactic.GameHop
 
 /-!
 # Shared-CRS Corrupt-Committer Simulation and Binding for `UCJointStateCRS`
@@ -771,8 +771,7 @@ theorem advantage_jucCRS_corruptCommitter_le (F : PrimeOrderGroupFamily) (d : �
       (Z κ z) (simInitCorrupt F desc m x s t,
         ({ secParam := κ, corrupted := C, sessions := fun _ => some .idle } :
           MultiSessionState 2 (Fin m) CommitmentState))).map Prod.fst
-  refine Game.advantage_bind_le_nnreal _ _ _ fun x => ?_
-  refine Game.advantage_bind_le_nnreal _ _ _ fun s => ?_
+  peel_binds x s
   exact F.advantage_bind_sampleExp_of_eq_of_ne κ desc ((x : ZMod qOrd) * s)
     (realG (x : ZMod qOrd) (s : ZMod qOrd)) (idealG (x : ZMod qOrd) (s : ZMod qOrd))
     fun t ht => eval_fixedCRS_eq_ideal_corruptCommitter_of_ne F d m κ h0 h1 x s t ht (Z κ z)

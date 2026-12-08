@@ -297,9 +297,8 @@ theorem one_sub_exp_le_eval_dlSelfReduce_smul_some [DecidableEq G]
     1 - Real.exp (-(n : ℝ)) ≤
       (ProbComp.eval (dlSelfReduce q g A (n * ⌈(dlAdvantage q g A)⁻¹⌉₊) (α • g))
         (some α)).toReal := by
-  have hsome := ENNReal.eq_sub_of_add_eq (PMF.apply_ne_top _ _)
-    (eval_dlSelfReduce_smul_some_add_none q g hg A (n * ⌈(dlAdvantage q g A)⁻¹⌉₊) α)
-  rw [hsome, ENNReal.toReal_sub_of_le (PMF.coe_le_one _ _) ENNReal.one_ne_top, ENNReal.toReal_one]
+  have hsum := eval_dlSelfReduce_smul_some_add_none q g hg A (n * ⌈(dlAdvantage q g A)⁻¹⌉₊) α
+  ennreal_to_real at hsum
   linarith [eval_dlSelfReduce_smul_none_le_exp q g A hε n α]
 
 /-! ### Computational Diffie–Hellman -/

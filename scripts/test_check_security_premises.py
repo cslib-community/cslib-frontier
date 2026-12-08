@@ -479,7 +479,8 @@ class CompiledFixtureTests(unittest.TestCase):
         source.write_text(FIXTURE)
         subprocess.run(["lake", "env", "lean", f"--root={root / 'src'}", "-o", str(olean),
                         str(source)], cwd=c.ROOT, check=True, capture_output=True)
-        out = subprocess.run(["lake", "env", "lean", "--run", c.TOOL, str(root / "build")],
+        cls.build = root / "build"
+        out = subprocess.run(["lake", "env", "lean", "--run", c.TOOL, str(cls.build)],
                              cwd=c.ROOT, input="CslibFrontier.Crypto.Fixture\n",
                              capture_output=True, text=True, check=True).stdout
         hits, cls.summary = c.parse(out)
@@ -561,6 +562,137 @@ class CompiledFixtureTests(unittest.TestCase):
     def test_exactly_the_expected_theorems(self) -> None:
         self.assertEqual(len(self.flagged), 19)
         self.assertEqual(self.summary["missing"], [])
+
+    def test_incomplete_split_outputs_fail_closed_across_all_modes(self) -> None:
+        # Dropping `.olean.private`, `.olean.server`, or both must fail closed rather than
+        # silently reading the exported `.olean` (where theorems appear as axioms) with 0 hits.
+        src_dir = self.build / "CslibFrontier/Crypto"
+        for drop in ((".private",), (".server",), (".server", ".private")):
+            with tempfile.TemporaryDirectory() as inc_dir:
+                inc = pathlib.Path(inc_dir)
+                dst_dir = inc / "CslibFrontier/Crypto"
+                dst_dir.mkdir(parents=True)
+                for path in src_dir.glob("Fixture.*"):
+                    if not any(path.name.endswith(suffix) for suffix in drop):
+                        shutil.copy2(path, dst_dir / path.name)
+                for mode_args in ([], ["--assumptions"], ["--reductions"]):
+                    with self.subTest(drop=drop, mode=mode_args):
+                        proc = subprocess.run(
+                            ["lake", "env", "lean", "--run", c.TOOL, str(inc), *mode_args],
+                            cwd=c.ROOT, input="CslibFrontier.Crypto.Fixture\n",
+                            capture_output=True, text=True,
+                        )
+                        self.assertNotEqual(proc.returncode, 0)
+                        self.assertIn("incomplete split module outputs", proc.stderr)
+        # Control: a classic non-`module` `.olean` (no `.server`/`.private`) still succeeds.
+        with tempfile.TemporaryDirectory() as classic_dir:
+            root = pathlib.Path(classic_dir)
+            src = root / "src/CslibFrontier/Crypto/Classic.lean"
+            olean = root / "build/CslibFrontier/Crypto/Classic.olean"
+            src.parent.mkdir(parents=True)
+            olean.parent.mkdir(parents=True)
+            src.write_text("namespace Cslib.Crypto\ntheorem ok : True := trivial\nend Cslib.Crypto\n")
+            subprocess.run(["lake", "env", "lean", f"--root={root / 'src'}", "-o", str(olean),
+                            str(src)], cwd=c.ROOT, check=True, capture_output=True)
+            proc = subprocess.run(
+                ["lake", "env", "lean", "--run", c.TOOL, str(root / "build")],
+                cwd=c.ROOT, input="CslibFrontier.Crypto.Classic\n",
+                capture_output=True, text=True, check=True,
+            )
+            _, summary = c.parse(proc.stdout)
+            self.assertEqual(summary, {"theorems": 1, "modules": 1, "missing": []})
+
+    def test_precomputed_referrers_handles_private_chains_and_import_scope(self) -> None:
+        base_src = """module
+public import Init
+public section
+structure PMF (α : Type) where
+  weight : α → Nat
+namespace Cslib.Crypto.RefChain
+def Negligible (f : Nat → Nat) : Prop := ∀ n, f n = 0
+def IsPPT (_p : PMF Bool) : Prop := True
+def advantage (_p : PMF Bool) (_n : Nat) : Nat := 0
+def step : PMF Bool := ⟨fun _ => 0⟩
+def prog : PMF Bool := ⟨fun _ => 0⟩
+theorem isPPT_prog : IsPPT prog := by trivial
+theorem eval_step : prog = step := by rfl
+theorem headline : Negligible (advantage prog) := by intro _; rfl
+end Cslib.Crypto.RefChain
+"""
+        mid_src = """module
+public import CslibFrontier.Crypto.RefBase
+public section
+namespace Cslib.Crypto.RefChain
+private def priv1 : PMF Bool := step
+private def priv2 : PMF Bool := priv1
+theorem midViaPrivate : True := by
+  have _ : priv2 = priv2 := rfl
+  trivial
+def midPublicWrapper : PMF Bool := step
+theorem midThroughPublic : midPublicWrapper = midPublicWrapper := rfl
+end Cslib.Crypto.RefChain
+"""
+        top_src = """module
+public import CslibFrontier.Crypto.RefMid
+public section
+namespace Cslib.Crypto.RefChain
+theorem topDirect : step = step := rfl
+end Cslib.Crypto.RefChain
+"""
+        side_src = """module
+public import Init
+public section
+namespace Cslib.Crypto.RefChain
+theorem sideUnrelated : True := trivial
+end Cslib.Crypto.RefChain
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            build = root / "build"
+            lean = ["lake", "env", "sh", "-c", 'LEAN_PATH="$0:$LEAN_PATH" exec lean "$@"',
+                    str(build)]
+            mods = (
+                ("CslibFrontier.Crypto.RefBase", base_src),
+                ("CslibFrontier.Crypto.RefMid", mid_src),
+                ("CslibFrontier.Crypto.RefTop", top_src),
+                ("CslibFrontier.Crypto.RefSide", side_src),
+            )
+            for mod, text in mods:
+                src = root / "src" / c.module_path(mod)
+                olean = (build / c.module_path(mod)).with_suffix(".olean")
+                src.parent.mkdir(parents=True, exist_ok=True)
+                olean.parent.mkdir(parents=True, exist_ok=True)
+                src.write_text(text)
+                subprocess.run([*lean, f"--root={root / 'src'}", "-o", str(olean), str(src)],
+                               cwd=c.ROOT, check=True, capture_output=True)
+            prefix = "Cslib.Crypto.RefChain."
+            via = "\t".join([
+                "via", prefix + "step", "CslibFrontier.Crypto.RefBase",
+                prefix + "prog", prefix + "isPPT_prog",
+                prefix + "eval_step", "CslibFrontier.Crypto.RefBase",
+                prefix + "headline", "instance",
+                "concrete:" + prefix + "midViaPrivate",
+                "reduction:" + prefix + "midPublicWrapper",
+                "concrete:" + prefix + "topDirect",
+            ])
+            stdin = "\n".join([*(m for m, _ in mods), via]) + "\n"
+            proc = subprocess.run(
+                ["lake", "env", "lean", "--run", c.TOOL, str(build), "--reductions"],
+                cwd=c.ROOT, input=stdin, capture_output=True, text=True, check=True,
+            )
+            verdicts = [json.loads(line) for line in proc.stdout.splitlines() if '"v"' in line]
+            self.assertEqual(len(verdicts), 1)
+            v = verdicts[0]
+            self.assertEqual(v["p"], [])
+            self.assertEqual(set(v["refs"]), {
+                prefix + "midViaPrivate",
+                prefix + "midPublicWrapper",
+                prefix + "topDirect",
+            })
+            self.assertEqual(v["defs"], [{
+                "n": prefix + "midPublicWrapper",
+                "m": "CslibFrontier.Crypto.RefMid",
+            }])
 
 
 class CommittedFilesTests(unittest.TestCase):

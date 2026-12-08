@@ -137,6 +137,63 @@ variable (p : Proc encP encQ encB encR) (k : Proc (encProd encP encR) encQ encB 
   z.elim (fun z => p.Saves x z q) fun y => p.Res x y.1 ∧
     ((y.2 = none ∧ q = noop) ∨ ∃ z, y.2 = some z ∧ k.Saves (x, y.1) z q)
 
+private theorem seq_view_space :
+    ComputableInSpace (seqView p k noop)
+      (encProcViewInput encP (encSum p.enc (encProd encR (encSilentOption k.enc))) encB)
+      (encProcViewOutput (encSum p.enc (encProd encR (encSilentOption k.enc))) encQ encR')
+      fun q => (encProcViewInput encP (encSum p.enc (encProd encR (encSilentOption k.enc)))
+        encB q).length := by
+  have h₁ : ComputableInSpace (seqFst p k noop) (encSum (encProd p.enc encQ) encR)
+      (encSum (encProd (encSum p.enc (encProd encR (encSilentOption k.enc))) encQ) encR')
+      fun q => (encSum (encProd p.enc encQ) encR q).length :=
+    sumElim (budget_sumInl (budget_prod (budget_sumInl (fst p.enc encQ)) (snd p.enc encQ)))
+      (budget_sumInl (budget_prod (budget_sumInr (budget_prod (budget_id (.refl _))
+        (budget_const none))) (budget_const noop)))
+  have h₂ : ComputableInSpace (seqSnd p k) (encProd encR (encSum (encProd k.enc encQ) encR'))
+      (encSum (encProd (encSum p.enc (encProd encR (encSilentOption k.enc))) encQ) encR')
+      fun q => (encProd encR (encSum (encProd k.enc encQ) encR') q).length := by
+    have hr := fst encR (encProd k.enc encQ)
+    have hq := snd encR (encProd k.enc encQ)
+    exact sumElimSnd (budget_sumInl (budget_prod (budget_sumInr (budget_prod hr
+      (budget_optionSome hq.fst'))) hq.snd')) (budget_sumInr (snd encR encR'))
+  have hc := fst (encProd encP (encSilentOption encB)) p.enc
+  have hb₁ := budget_comp_linear h₁ (budget_comp_linear p.view_space (budget_prod hc.fst'
+    (budget_prod (snd (encProd encP (encSilentOption encB)) p.enc) hc.snd')))
+  have hd := fst (encProd encP (encSilentOption encB)) (encProd encR (encSilentOption k.enc))
+  have hy := snd (encProd encP (encSilentOption encB)) (encProd encR (encSilentOption k.enc))
+  have hb₂ := budget_comp_linear h₂ (budget_prod hy.fst' (budget_comp_linear k.raw.again_space
+    (budget_prod (budget_prod (budget_prod hd.fst' hy.fst') hd.snd') hy.snd')))
+  have hx := fst encP (encProd (encSum p.enc (encProd encR (encSilentOption k.enc)))
+    (encSilentOption encB))
+  have hz := snd encP (encProd (encSum p.enc (encProd encR (encSilentOption k.enc)))
+    (encSilentOption encB))
+  have h := budget_comp_linear (sumElimSnd hb₁ hb₂)
+    (budget_prod (budget_prod hx hz.snd') hz.fst')
+  exact h
+
+private theorem seq_follows (x : Par) :
+    Script.Follows (fun c => seqView p k noop (x, c)) (SeqSaves p k noop x)
+      (seqScript noop (p.script x) fun r => k.script (x, r)) (.inl (p.start x), none) := by
+  have hk (r : R) (hr : p.Res x r) (b : β) : Script.Follows (fun c => seqView p k noop (x, c))
+      (SeqSaves p k noop x) (k.script (x, r)) (.inr (r, none), some b) := by
+    rw [← PFunctor.FreeM.bind_pure (k.script (x, r))]
+    refine Script.Follows.bind (fun c c' => ∃ o b, c' = (.inr (r, o), b) ∧
+      c = o.elim (k.start (x, r), none) fun z => (z, b)) ?_ ?_ (k.all (x, r))
+      ⟨none, some b, rfl, rfl⟩ (k.follows (x, r))
+    · rintro _ _ z q ⟨o, b, rfl, rfl⟩ hz hS
+      refine ⟨.inr (r, some z), ?_, ⟨hr, .inr ⟨z, rfl, hS⟩⟩, fun b => ⟨some z, some b, rfl, rfl⟩⟩
+      simp only [seqView, Sum.elim_inr, seqSnd, RawProc.again_eq, hz, Sum.elim_inl]
+    · rintro _ _ v ⟨o, b, rfl, rfl⟩ - hv
+      change seqView p k noop (x, .inr (r, o), b) = .inr v
+      simp only [seqView, Sum.elim_inr, seqSnd, RawProc.again_eq, hv]
+  refine Script.Follows.bind (fun c c' => c' = (.inl c.1, c.2)) ?_ ?_ (p.all x) rfl (p.follows x)
+  · rintro c _ z q rfl hz hS
+    refine ⟨.inl z, ?_, hS, fun b => rfl⟩
+    simp only [seqView, Sum.elim_inl, seqFst, hz]
+  · rintro c _ r rfl hr hv
+    refine ⟨.inr (r, none), ?_, ⟨hr, .inl ⟨rfl, rfl⟩⟩, hk r hr⟩
+    simp only [seqView, Sum.elim_inl, seqFst, hv, Sum.elim_inr]
+
 /-- Two procedures in sequence. -/
 @[expose] def seq : Proc encP encQ encB encR' where
   Z := p.Z ⊕ R × Option k.Z
@@ -147,54 +204,8 @@ variable (p : Proc encP encQ encB encR) (k : Proc (encProd encP encR) encQ encB 
   Saves := SeqSaves p k noop
   Res x r' := ∃ r, p.Res x r ∧ k.Res (x, r) r'
   start_space := budget_sumInl p.start_space
-  view_space := by
-    have h₁ : ComputableInSpace (seqFst p k noop) (encSum (encProd p.enc encQ) encR)
-        (encSum (encProd (encSum p.enc (encProd encR (encSilentOption k.enc))) encQ) encR')
-        fun q => (encSum (encProd p.enc encQ) encR q).length :=
-      sumElim (budget_sumInl (budget_prod (budget_sumInl (fst p.enc encQ)) (snd p.enc encQ)))
-        (budget_sumInl (budget_prod (budget_sumInr (budget_prod (budget_id (.refl _))
-          (budget_const none))) (budget_const noop)))
-    have h₂ : ComputableInSpace (seqSnd p k) (encProd encR (encSum (encProd k.enc encQ) encR'))
-        (encSum (encProd (encSum p.enc (encProd encR (encSilentOption k.enc))) encQ) encR')
-        fun q => (encProd encR (encSum (encProd k.enc encQ) encR') q).length := by
-      have hr := fst encR (encProd k.enc encQ)
-      have hq := snd encR (encProd k.enc encQ)
-      exact sumElimSnd (budget_sumInl (budget_prod (budget_sumInr (budget_prod hr
-        (budget_optionSome hq.fst'))) hq.snd')) (budget_sumInr (snd encR encR'))
-    have hc := fst (encProd encP (encSilentOption encB)) p.enc
-    have hb₁ := budget_comp_linear h₁ (budget_comp_linear p.view_space (budget_prod hc.fst'
-      (budget_prod (snd (encProd encP (encSilentOption encB)) p.enc) hc.snd')))
-    have hd := fst (encProd encP (encSilentOption encB)) (encProd encR (encSilentOption k.enc))
-    have hy := snd (encProd encP (encSilentOption encB)) (encProd encR (encSilentOption k.enc))
-    have hb₂ := budget_comp_linear h₂ (budget_prod hy.fst' (budget_comp_linear k.raw.again_space
-      (budget_prod (budget_prod (budget_prod hd.fst' hy.fst') hd.snd') hy.snd')))
-    have hx := fst encP (encProd (encSum p.enc (encProd encR (encSilentOption k.enc)))
-      (encSilentOption encB))
-    have hz := snd encP (encProd (encSum p.enc (encProd encR (encSilentOption k.enc)))
-      (encSilentOption encB))
-    have h := budget_comp_linear (sumElimSnd hb₁ hb₂)
-      (budget_prod (budget_prod hx hz.snd') hz.fst')
-    exact h
-  follows x := by
-    have hk (r : R) (hr : p.Res x r) (b : β) : Script.Follows (fun c => seqView p k noop (x, c))
-        (SeqSaves p k noop x) (k.script (x, r)) (.inr (r, none), some b) := by
-      rw [← PFunctor.FreeM.bind_pure (k.script (x, r))]
-      refine Script.Follows.bind (fun c c' => ∃ o b, c' = (.inr (r, o), b) ∧
-        c = o.elim (k.start (x, r), none) fun z => (z, b)) ?_ ?_ (k.all (x, r))
-        ⟨none, some b, rfl, rfl⟩ (k.follows (x, r))
-      · rintro _ _ z q ⟨o, b, rfl, rfl⟩ hz hS
-        refine ⟨.inr (r, some z), ?_, ⟨hr, .inr ⟨z, rfl, hS⟩⟩, fun b => ⟨some z, some b, rfl, rfl⟩⟩
-        simp only [seqView, Sum.elim_inr, seqSnd, RawProc.again_eq, hz, Sum.elim_inl]
-      · rintro _ _ v ⟨o, b, rfl, rfl⟩ - hv
-        change seqView p k noop (x, .inr (r, o), b) = .inr v
-        simp only [seqView, Sum.elim_inr, seqSnd, RawProc.again_eq, hv]
-    refine Script.Follows.bind (fun c c' => c' = (.inl c.1, c.2)) ?_ ?_ (p.all x) rfl (p.follows x)
-    · rintro c _ z q rfl hz hS
-      refine ⟨.inl z, ?_, hS, fun b => rfl⟩
-      simp only [seqView, Sum.elim_inl, seqFst, hz]
-    · rintro c _ r rfl hr hv
-      refine ⟨.inr (r, none), ?_, ⟨hr, .inl ⟨rfl, rfl⟩⟩, hk r hr⟩
-      simp only [seqView, Sum.elim_inl, seqFst, hv, Sum.elim_inr]
+  view_space := by exact seq_view_space p k noop
+  follows := by exact seq_follows p k noop
   all x := (p.all x).bind fun r hr _ => (k.all (x, r)).mono fun r' hr' => ⟨r, hr, hr'⟩
 
 end Seq
@@ -335,6 +346,124 @@ private theorem loopAns_space
   ∃ r i o, z = some ((r, i), o) ∧ i ∈ items x ∧ Inv x (some i) r ∧
     ((o = none ∧ q = noop) ∨ ∃ z', o = some z' ∧ p.Saves (x, r, i) z' q)
 
+private theorem loop_start_space (init : Par → R) (first : Par → Option ι)
+    (hinit : ComputableInSpace init encP encR fun x => (encP x).length)
+    (hfirst : ComputableInSpace first encP (encSilentOption encI) fun x => (encP x).length) :
+    ComputableInSpace (fun x => (first x).map fun i => ((init x, i), (none : Option p.Z)))
+      encP (encSilentOption (encProd (encProd encR encI) (encSilentOption p.enc)))
+      fun x => (encP x).length := by
+  have h := optionElimSnd (encP := encP) (encA := encI)
+    (encE := encSilentOption (encProd (encProd encR encI) (encSilentOption p.enc)))
+    (f := fun _ => none) (g := fun q : Par × ι => some ((init q.1, q.2), none))
+    (budget_const none) (budget_optionSome (budget_prod (budget_prod
+      (budget_comp_linear hinit (fst encP encI)) (snd encP encI)) (budget_const none)))
+  refine (budget_comp_linear h (budget_prod (budget_id (.refl _)) hfirst)).of_enc_eq fun x => ?_
+  dsimp only
+  cases first x <;> rfl
+
+private theorem loop_view_space (init : Par → R)
+    (hinit : ComputableInSpace init encP encR fun x => (encP x).length)
+    (hnext : ComputableInSpace next (encProd encP encI) (encSilentOption encI)
+      fun x => (encProd encP encI x).length) :
+    ComputableInSpace (loopView p noop next init)
+      (encProcViewInput encP
+        (encSilentOption (encProd (encProd encR encI) (encSilentOption p.enc))) encB)
+      (encProcViewOutput
+        (encSilentOption (encProd (encProd encR encI) (encSilentOption p.enc))) encQ encR)
+      fun q => (encProcViewInput encP
+        (encSilentOption (encProd (encProd encR encI) (encSilentOption p.enc))) encB q).length := by
+  have hl := p.loopAns_space noop next hnext
+  have hx := fst encP (encSilentOption encB)
+  have h₀ := budget_sumInr (encB := encProd (encSilentOption (encProd (encProd encR encI)
+    (encSilentOption p.enc))) encQ) (budget_comp_linear hinit hx)
+  have hc := fst (encProd encP (encSilentOption encB)) (encProd (encProd encR encI)
+    (encSilentOption p.enc))
+  have hy := snd (encProd encP (encSilentOption encB)) (encProd (encProd encR encI)
+    (encSilentOption p.enc))
+  have hxi := budget_prod hc.fst' hy.fst'
+  have h₁ := budget_comp_linear hl (budget_prod hxi (budget_comp_linear p.raw.again_space
+    (budget_prod (budget_prod hxi hc.snd') hy.snd')))
+  have hx' := fst encP (encProd (encSilentOption (encProd (encProd encR encI)
+    (encSilentOption p.enc)))
+    (encSilentOption encB))
+  have hz := snd encP (encProd (encSilentOption (encProd (encProd encR encI)
+    (encSilentOption p.enc)))
+    (encSilentOption encB))
+  have h := budget_comp_linear (optionElimSnd h₀ h₁)
+    (budget_prod (budget_prod hx' hz.snd') hz.fst')
+  exact h
+
+private theorem loop_follows (init : Par → R) (first : Par → Option ι) (items : Par → List ι)
+    (hf : ∀ x, first x = (items x).head?)
+    (hn : ∀ x L i L', items x = L ++ i :: L' → next (x, i) = L'.head?)
+    (Inv : Par → Option ι → R → Prop) (hI : ∀ x, Inv x (items x).head? (init x))
+    (hs : ∀ x L i L' r r', items x = L ++ i :: L' → Inv x (some i) r → p.Res (x, r, i) r' →
+      Inv x L'.head? r') (x : Par) :
+    Script.Follows (fun c => loopView p noop next init (x, c)) (LoopSaves p noop items Inv x)
+      (loopScript noop (fun r i => p.script (x, r, i)) (init x) (items x))
+      ((first x).map fun i => ((init x, i), none), none) := by
+  have hall (L : List ι) : ∀ L₀, items x = L₀ ++ L → L ≠ [] → ∀ r b, Inv x L.head? r →
+      Script.Follows (fun c => loopView p noop next init (x, c)) (LoopSaves p noop items Inv x)
+        (loopScript noop (fun r i => p.script (x, r, i)) r L)
+        (L.head?.map fun j => ((r, j), none), b) := by
+    induction L with
+    | nil => exact fun _ _ h => absurd rfl h
+    | cons i L ih =>
+      intro L₀ hL₀ _ r b hr
+      have hi := hn x L₀ i L hL₀
+      have hview {c : Option p.Z × Option β} {v} (hv : p.view ((x, r, i), c.1.elim
+          (p.start (x, r, i), none) fun z => (z, c.2)) = v) :
+          loopView p noop next init (x, some ((r, i), c.1), c.2) =
+            loopAns p noop next ((x, r, i), v) := by
+        rw [← hv, ← RawProc.again_eq]
+        rfl
+      have hround {k : R → Script Q β R} (hk : ∀ c v, p.Res (x, r, i) v →
+          loopView p noop next init (x, c) = loopAns p noop next ((x, r, i), .inr v) →
+          Script.Follows (fun c => loopView p noop next init (x, c))
+            (LoopSaves p noop items Inv x) (k v) c) :
+          Script.Follows (fun c => loopView p noop next init (x, c))
+            (LoopSaves p noop items Inv x) ((p.script (x, r, i)).bind k)
+            (some ((r, i), none), b) := by
+        refine Script.Follows.bind (fun c c' => ∃ o b, c' = (some ((r, i), o), b) ∧
+          c = o.elim (p.start (x, r, i), none) fun z => (z, b)) ?_ ?_ (p.all (x, r, i))
+          ⟨none, b, rfl, rfl⟩ (p.follows (x, r, i))
+        · rintro _ _ z q ⟨o, b, rfl, rfl⟩ hz hS
+          exact ⟨some ((r, i), some z), hview (c := (o, b)) hz,
+            ⟨r, i, _, rfl, by simp [hL₀], hr, .inr ⟨z, rfl, hS⟩⟩,
+            fun b => ⟨some z, some b, rfl, rfl⟩⟩
+        · rintro _ _ v ⟨o, b, rfl, rfl⟩ hv hv'
+          exact hk _ v hv (hview (c := (o, b)) hv')
+      rcases L with _ | ⟨j, L⟩
+      · have h := hround (k := Script.ret) fun c v _ hv =>
+          (show loopView p noop next init (x, c) = .inr v from hv.trans (by simp [loopAns, hi]))
+        rw [show (p.script (x, r, i)).bind Script.ret = p.script (x, r, i) from
+          PFunctor.FreeM.bind_pure _] at h
+        exact h
+      · refine hround fun c v hv hv' => ⟨some ((v, j), none), hv'.trans (by simp [loopAns, hi]),
+          ⟨v, j, _, rfl, by simp [hL₀], hs x L₀ i _ r v hL₀ hr hv, .inl ⟨rfl, rfl⟩⟩, fun b => ?_⟩
+        exact ih (L₀ ++ [i]) (by simp [hL₀]) (by simp) v (some b) (hs x L₀ i _ r v hL₀ hr hv)
+  rw [hf]
+  rcases hL : items x with _ | ⟨i, L⟩
+  · rfl
+  · exact hall (i :: L) [] hL (by simp) (init x) none (hL ▸ hI x)
+
+private theorem loop_all (init : Par → R) (items : Par → List ι)
+    (Inv : Par → Option ι → R → Prop) (hI : ∀ x, Inv x (items x).head? (init x))
+    (hs : ∀ x L i L' r r', items x = L ++ i :: L' → Inv x (some i) r → p.Res (x, r, i) r' →
+      Inv x L'.head? r') (x : Par) :
+    (loopScript noop (fun r i => p.script (x, r, i)) (init x) (items x)).All (Inv x none) := by
+  have hall (L : List ι) : ∀ L₀, items x = L₀ ++ L → ∀ r, Inv x L.head? r →
+      (loopScript noop (fun r i => p.script (x, r, i)) r L).All (Inv x none) := by
+    induction L with
+    | nil => exact fun _ _ r hr => hr
+    | cons i L ih =>
+      intro L₀ hL₀ r hr
+      have hp := (p.all (x, r, i)).mono fun r' => hs x L₀ i L r r' hL₀ hr
+      rcases L with _ | ⟨j, L⟩
+      · exact hp
+      · exact hp.bind fun r' hr' _ => ih (L₀ ++ [i]) (by simp [hL₀]) r' hr'
+  exact hall _ [] rfl _ (hI x)
+
 /-- **A loop.** The rounds are those of the list `items x`, which `first` and `next` enumerate. -/
 @[expose] def loop (init : Par → R) (first : Par → Option ι) (items : Par → List ι)
     (hinit : ComputableInSpace init encP encR fun x => (encP x).length)
@@ -355,94 +484,10 @@ private theorem loopAns_space
   script x := loopScript noop (fun r i => p.script (x, r, i)) (init x) (items x)
   Res x r := Inv x none r
   Saves := LoopSaves p noop items Inv
-  start_space := by
-    have h := optionElimSnd (encP := encP) (encA := encI)
-      (encE := encSilentOption (encProd (encProd encR encI) (encSilentOption p.enc)))
-      (f := fun _ => none) (g := fun q : Par × ι => some ((init q.1, q.2), none))
-      (budget_const none) (budget_optionSome (budget_prod (budget_prod
-        (budget_comp_linear hinit (fst encP encI)) (snd encP encI)) (budget_const none)))
-    refine (budget_comp_linear h (budget_prod (budget_id (.refl _)) hfirst)).of_enc_eq fun x => ?_
-    dsimp only
-    cases first x <;> rfl
-  view_space := by
-    have hl := p.loopAns_space noop next hnext
-    have hx := fst encP (encSilentOption encB)
-    have h₀ := budget_sumInr (encB := encProd (encSilentOption (encProd (encProd encR encI)
-      (encSilentOption p.enc))) encQ) (budget_comp_linear hinit hx)
-    have hc := fst (encProd encP (encSilentOption encB)) (encProd (encProd encR encI)
-      (encSilentOption p.enc))
-    have hy := snd (encProd encP (encSilentOption encB)) (encProd (encProd encR encI)
-      (encSilentOption p.enc))
-    have hxi := budget_prod hc.fst' hy.fst'
-    have h₁ := budget_comp_linear hl (budget_prod hxi (budget_comp_linear p.raw.again_space
-      (budget_prod (budget_prod hxi hc.snd') hy.snd')))
-    have hx' := fst encP (encProd (encSilentOption (encProd (encProd encR encI)
-      (encSilentOption p.enc)))
-      (encSilentOption encB))
-    have hz := snd encP (encProd (encSilentOption (encProd (encProd encR encI)
-      (encSilentOption p.enc)))
-      (encSilentOption encB))
-    have h := budget_comp_linear (optionElimSnd h₀ h₁)
-      (budget_prod (budget_prod hx' hz.snd') hz.fst')
-    exact h
-  follows x := by
-    have hall (L : List ι) : ∀ L₀, items x = L₀ ++ L → L ≠ [] → ∀ r b, Inv x L.head? r →
-        Script.Follows (fun c => loopView p noop next init (x, c)) (LoopSaves p noop items Inv x)
-          (loopScript noop (fun r i => p.script (x, r, i)) r L)
-          (L.head?.map fun j => ((r, j), none), b) := by
-      induction L with
-      | nil => exact fun _ _ h => absurd rfl h
-      | cons i L ih =>
-        intro L₀ hL₀ _ r b hr
-        have hi := hn x L₀ i L hL₀
-        have hview {c : Option p.Z × Option β} {v} (hv : p.view ((x, r, i), c.1.elim
-            (p.start (x, r, i), none) fun z => (z, c.2)) = v) :
-            loopView p noop next init (x, some ((r, i), c.1), c.2) =
-              loopAns p noop next ((x, r, i), v) := by
-          rw [← hv, ← RawProc.again_eq]
-          rfl
-        -- the round, and then the rest of the script
-        have hround {k : R → Script Q β R} (hk : ∀ c v, p.Res (x, r, i) v →
-            loopView p noop next init (x, c) = loopAns p noop next ((x, r, i), .inr v) →
-            Script.Follows (fun c => loopView p noop next init (x, c))
-              (LoopSaves p noop items Inv x) (k v) c) :
-            Script.Follows (fun c => loopView p noop next init (x, c))
-              (LoopSaves p noop items Inv x) ((p.script (x, r, i)).bind k)
-              (some ((r, i), none), b) := by
-          refine Script.Follows.bind (fun c c' => ∃ o b, c' = (some ((r, i), o), b) ∧
-            c = o.elim (p.start (x, r, i), none) fun z => (z, b)) ?_ ?_ (p.all (x, r, i))
-            ⟨none, b, rfl, rfl⟩ (p.follows (x, r, i))
-          · rintro _ _ z q ⟨o, b, rfl, rfl⟩ hz hS
-            exact ⟨some ((r, i), some z), hview (c := (o, b)) hz,
-              ⟨r, i, _, rfl, by simp [hL₀], hr, .inr ⟨z, rfl, hS⟩⟩,
-              fun b => ⟨some z, some b, rfl, rfl⟩⟩
-          · rintro _ _ v ⟨o, b, rfl, rfl⟩ hv hv'
-            exact hk _ v hv (hview (c := (o, b)) hv')
-        rcases L with _ | ⟨j, L⟩
-        · have h := hround (k := Script.ret) fun c v _ hv =>
-            (show loopView p noop next init (x, c) = .inr v from hv.trans (by simp [loopAns, hi]))
-          rw [show (p.script (x, r, i)).bind Script.ret = p.script (x, r, i) from
-            PFunctor.FreeM.bind_pure _] at h
-          exact h
-        · refine hround fun c v hv hv' => ⟨some ((v, j), none), hv'.trans (by simp [loopAns, hi]),
-            ⟨v, j, _, rfl, by simp [hL₀], hs x L₀ i _ r v hL₀ hr hv, .inl ⟨rfl, rfl⟩⟩, fun b => ?_⟩
-          exact ih (L₀ ++ [i]) (by simp [hL₀]) (by simp) v (some b) (hs x L₀ i _ r v hL₀ hr hv)
-    rw [hf]
-    rcases hL : items x with _ | ⟨i, L⟩
-    · rfl
-    · exact hall (i :: L) [] hL (by simp) (init x) none (hL ▸ hI x)
-  all x := by
-    have hall (L : List ι) : ∀ L₀, items x = L₀ ++ L → ∀ r, Inv x L.head? r →
-        (loopScript noop (fun r i => p.script (x, r, i)) r L).All (Inv x none) := by
-      induction L with
-      | nil => exact fun _ _ r hr => hr
-      | cons i L ih =>
-        intro L₀ hL₀ r hr
-        have hp := (p.all (x, r, i)).mono fun r' => hs x L₀ i L r r' hL₀ hr
-        rcases L with _ | ⟨j, L⟩
-        · exact hp
-        · exact hp.bind fun r' hr' _ => ih (L₀ ++ [i]) (by simp [hL₀]) r' hr'
-    exact hall _ [] rfl _ (hI x)
+  start_space := by exact loop_start_space p init first hinit hfirst
+  view_space := by exact loop_view_space p noop next init hinit hnext
+  follows := by exact loop_follows p noop next init first items hf hn Inv hI hs
+  all := by exact loop_all p noop init items Inv hI hs
 
 private theorem of_range'_eq {a n : ℕ} {L : List ℕ} {i : ℕ} {L' : List ℕ}
     (h : List.range' a n = L ++ i :: L') :

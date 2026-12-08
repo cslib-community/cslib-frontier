@@ -10,6 +10,7 @@ module
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps.CoordsDelta
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps.DeleteSwap
 import CslibFrontier.DataStructure.StateTransition.ClientMap
+import CslibFrontier.Tactic.ValidProg
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -45,6 +46,8 @@ attribute [local simp] prog_runClient_state_pure StateTransitionSpec.clientResul
 attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_runClient_state_read
 attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClient_state_write
 attribute [local simp] prog_memoryCost_write
+attribute [local irreducible] ValidProg
+attribute [local valid_prog] validProg_pure validProg_bind validProg_ite
 
 private def compDeleteFoundTailProg :
     ((((CompParams × (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ) × ℕ) × ℕ → Memory.Prog Unit
@@ -334,30 +337,22 @@ private theorem validProg_compDeleteFoundGen {w : ℕ}
     hb, hm, hm_last, hj_del_bc, rfl, hval, hmem_del, hmem_last⟩ := h
   obtain ⟨hpre_u, _, henv1, hcpl1, hgm1, hslot1, hm_cap1, hbc_pos, L₁, hval₁, hmem_last₁⟩ :=
     compUnlinkIfIndexed_step henv hcpl hslot hm_cap hb hm hm_last hj_del_bc hval hmem_del hmem_last
-  simp only [compDeleteFoundGenProg, compDeleteFoundTailProg, pure_bind]
-  refine validProg_bind (validProg_compUnlinkIfIndexedGen hpre_u)
-    (validProg_bind (validProg_readCompBucketCountGen
-      ⟨U, V, N, henv.pos_w, henv.pos_N, henv.le_U, henv.lt_pow_U, henv.le_pow_V,
-        rfl, henv1.meta_le_frontier, hslot1, hb⟩) ?_)
-  rw [clientState_readCompBucketCountGenProg, clientResult_readCompBucketCountGenProg hb, hgm1]
-  refine validProg_ite (fun hlt => ?_) (fun _ =>
-    validProg_compPopBackSlotGen
-      ⟨U, V, N, m_cap, _, rfl, henv1, hcpl1, hslot1, hb, hgm1.symm ▸ hbc_pos, hm_cap1⟩)
-  set j_last := bCount N (compGmAt metaBase U w N s.mem) b - 1
-  have hj_last_bc1 : j_last < bCount N (compGmAt metaBase U w N
-      ((Memory.spec 0).clientState s
-        (compUnlinkIfIndexedGenProg (((mkCompParams U V w N, metaBase), (b, m)), j_del))).mem)
-      b := by
-    rw [hgm1]; exact Nat.sub_lt hbc_pos Nat.one_pos
-  refine validProg_bind
-    (validProg_compDeleteSwapGen
-      ⟨U, V, N, m_cap, _, L₁, rfl, henv1, hcpl1, hslot1, hm_cap1, hb, hm_last,
-        hlt, hj_last_bc1, by rw [hgm1], hval₁, hmem_last₁ hlt⟩) ?_
-  have hpop_pre := compDeleteFoundTail_popPre
-    henv1 hcpl1 hslot1 hm_cap1 hb hm_last (hgm1.symm ▸ hj_del_bc)
-    (hgm1.symm ▸ hlt) hval₁ (hgm1.symm ▸ hmem_last₁ hlt)
-  rw [hgm1] at hpop_pre
-  exact validProg_compPopBackSlotGen hpop_pre
+  simp only [compDeleteFoundGenProg, compDeleteFoundTailProg]
+  valid_prog [validProg_compUnlinkIfIndexedGen hpre_u]
+    with [clientState_readCompBucketCountGenProg, clientResult_readCompBucketCountGenProg hb, hgm1]
+  · exact validProg_readCompBucketCountGen ⟨U, V, N, henv.pos_w, henv.pos_N, henv.le_U,
+      henv.lt_pow_U, henv.le_pow_V, rfl, henv1.meta_le_frontier, hslot1, hb⟩
+  · rename_i hlt
+    exact validProg_compDeleteSwapGen ⟨U, V, N, m_cap, _, L₁, rfl, henv1, hcpl1, hslot1, hm_cap1,
+      hb, hm_last, hlt, hgm1.symm ▸ Nat.sub_lt hbc_pos Nat.one_pos, by rw [hgm1], hval₁,
+      hmem_last₁ hlt⟩
+  · rename_i hlt
+    have hpop_pre := compDeleteFoundTail_popPre henv1 hcpl1 hslot1 hm_cap1 hb hm_last
+      (hgm1.symm ▸ hj_del_bc) (hgm1.symm ▸ hlt) hval₁ (hgm1.symm ▸ hmem_last₁ hlt)
+    rw [hgm1] at hpop_pre
+    exact validProg_compPopBackSlotGen hpop_pre
+  · exact validProg_compPopBackSlotGen ⟨U, V, N, m_cap, _, rfl, henv1, hcpl1, hslot1, hb,
+      hgm1.symm ▸ hbc_pos, hm_cap1⟩
 
 /-- Compacted Phase 2 of `delete` at bucket level (`¬ReadsWidth`):
 branches on `found = 1` to call `compDeleteFoundGenProg`, else returns `()`. -/
@@ -396,10 +391,9 @@ private theorem validProg_compDeleteFinishGen {w : ℕ}
     {d : (((((CompParams × (ℕ × ℕ)) × ℕ) × (ℕ × ℕ)) × ℕ) × ℕ) × ℕ} {s : Memory.State}
     (h : CompDeleteFinishPre w d s) : ValidProg w 0 s (compDeleteFinishGenProg d) := by
   rcases d with ⟨⟨⟨⟨⟨⟨cp, ⟨metaBase, itemBase⟩⟩, b⟩, ⟨found, j_del⟩⟩, phys_del⟩, m⟩, m_last⟩
-  obtain ⟨_, hfound⟩ := h
-  simp only [compDeleteFinishGenProg, pure_bind]
-  exact validProg_ite (fun hc => validProg_compDeleteFoundGen (hfound hc))
-    (fun _ => validProg_pure _)
+  dsimp only [compDeleteFinishGenProg]
+  valid_prog
+  exact validProg_compDeleteFoundGen (h.2 ‹_›)
 
 /-- Feistel-dispatched Phase 2 of compacted `delete` (`¬ReadsWidth`):
 `d = ((((cp, (metaBase, itemBase)), (u, h_q)), ((found, j_del), phys_del)), h_q_last)`. -/
@@ -444,11 +438,9 @@ theorem validProg_compDeleteFinishWithHashGen {w : ℕ}
     (h : CompDeleteFinishWithHashPre w d s) :
     ValidProg w 0 s (compDeleteFinishWithHashGenProg d) := by
   rcases d with ⟨⟨⟨⟨cp, ⟨metaBase, itemBase⟩⟩, ⟨u, h_q⟩⟩, ⟨⟨found, j_del⟩, phys_del⟩⟩, h_q_last⟩
-  obtain ⟨_, _, hdf_pre⟩ := h
   dsimp only [compDeleteFinishWithHashGenProg]
-  refine validProg_bind (validProg_compFeistelCoords _ s) ?_
-  rw [clientState_compFeistelCoordsProg, pure_bind]
-  exact validProg_compDeleteFinishGen hdf_pre
+  valid_prog [validProg_compFeistelCoords _ s, validProg_compDeleteFinishGen h.2.2]
+    with [clientState_compFeistelCoordsProg]
 
 /-- Construct `CompDeleteFinishWithHashPre` from Feistel coordinate fits and the found-branch
 bucket invariant. -/
@@ -541,11 +533,8 @@ theorem compDeleteFinishWithHashGenProg_effect
     simp only [pure_bind, cpBucketBits_mk]
     rfl
   have hcost_eq : memoryCost prog_fin s = memoryCost df_prog s := by
-    dsimp only [prog_fin, d_fin, compDeleteFinishWithHashGenProg]
-    rw [memoryCost_bind_of_clientState_eq (clientState_compFeistelCoordsProg _ s) _,
-      memoryCost_compFeistelCoordsProg, hc_res, zero_add]
-    simp only [pure_bind, cpBucketBits_mk]
-    rfl
+    prog_cost [prog_fin, d_fin, compDeleteFinishWithHashGenProg, clientState_compFeistelCoordsProg,
+      memoryCost_compFeistelCoordsProg, hc_res, cpBucketBits_mk, fcBucket, df_prog, b, m, m_last]
   rw [hs'_eq, hcost_eq]
   dsimp only [df_prog, compDeleteFinishGenProg, s_fix']
   by_cases hf1 : found = 1

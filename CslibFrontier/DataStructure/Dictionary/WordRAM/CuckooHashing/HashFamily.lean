@@ -197,19 +197,17 @@ def hashPairSpace (c_exp n_max : ℕ) : ℕ :=
 def hash2Base (hashBase c_exp n_max : ℕ) : ℕ :=
   hashBase + singleHashSpace c_exp n_max
 
+attribute [local wram_arith] DoubleTabulation.provableC DoubleTabulation.provableD
+  KWise.space KWise.spaceFromB
+
 theorem le_singleHashSpace (c_exp n_max : ℕ) :
     47 ≤ singleHashSpace c_exp n_max := by
   dsimp only [singleHashSpace, DoubleTabulation.provableSpace]
   split_ifs
-  · dsimp only [KWise.space, KWise.spaceFromB]
-    have hk := thirtyEight_le_cuckooK n_max
-    have hpow : 1 ≤ 2 ^ (2 * KWise.chunkBits n_max) := Nat.one_le_two_pow
-    omega
+  · wram_omega [thirtyEight_le_cuckooK n_max, Nat.one_le_two_pow (n := 2 * KWise.chunkBits n_max)]
   · dsimp only [DoubleTabulation.space]
-    have hc : 2 ≤ DoubleTabulation.provableC c_exp := by
-      dsimp only [DoubleTabulation.provableC]; omega
-    have hd : 16 ≤ DoubleTabulation.provableD c_exp := by
-      dsimp only [DoubleTabulation.provableD, DoubleTabulation.provableC]; omega
+    have hc : 2 ≤ DoubleTabulation.provableC c_exp := by wram_omega
+    have hd : 16 ≤ DoubleTabulation.provableD c_exp := by wram_omega
     have hb : 2 ≤ 2 ^ DoubleTabulation.provableB n_max := by
       have h1 := DoubleTabulation.one_le_provableB n_max
       exact Nat.le_self_pow (by omega) 2
@@ -229,9 +227,7 @@ private theorem add_cuckooK_lt_singleHashSpace {c_exp n_max : ℕ}
     (h : n_max < doubleTabThreshold c_exp) :
     8 + cuckooK n_max < singleHashSpace c_exp n_max := by
   rw [singleHashSpace_of_lt h]
-  change 8 + cuckooK n_max < 8 + cuckooK n_max + 2 ^ (2 * KWise.chunkBits n_max)
-  have := Nat.one_le_two_pow (n := 2 * KWise.chunkBits n_max)
-  omega
+  wram_omega [Nat.one_le_two_pow (n := 2 * KWise.chunkBits n_max)]
 
 /-- From `doubleTabThreshold c_exp` on, a single hash instance occupies a Double Tabulation
 table. -/
@@ -266,19 +262,14 @@ theorem cuckooK_le_cuckooKBound_of_lt {c_exp n_max : ℕ}
   have hmax_le : max n_max 2 ≤ 2 ^ (2 * doubleTabMinB c_exp) := by
     rw [← doubleTabThreshold_eq]
     exact max_le (le_of_lt hlt) (by rw [doubleTabThreshold_eq]; exact hpow_ge_2)
-  have hclog : Nat.clog 2 (max n_max 2) ≤ 2 * doubleTabMinB c_exp :=
-    Nat.clog_le_of_le_pow hmax_le
-  dsimp only [cuckooK, maxEvictions, cuckooKBound]
-  omega
+  wram_omega [Nat.clog_le_of_le_pow hmax_le]
 
 theorem singleHashSpace_le_provableSpace_cuckooKBound (c_exp n_max : ℕ) :
     singleHashSpace c_exp n_max ≤
       DoubleTabulation.provableSpace c_exp (cuckooKBound c_exp) n_max := by
   dsimp only [singleHashSpace, DoubleTabulation.provableSpace]
   split_ifs with h
-  · dsimp only [KWise.space, KWise.spaceFromB]
-    have hk := cuckooK_le_cuckooKBound_of_lt h
-    omega
+  · wram_omega [cuckooK_le_cuckooKBound_of_lt h]
   · exact le_rfl
 
 /-- Explicit `O_{c_exp}(1)` linear-space factor for `hashPairSpace c_exp n_max`. -/

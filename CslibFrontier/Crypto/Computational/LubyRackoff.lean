@@ -20,6 +20,7 @@ import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # The Luby–Rackoff block ciphers from a pseudorandom function
@@ -386,9 +387,8 @@ private theorem length_le_of_mem_support_feistelNetworkQuery (rounds : List (Fin
     simpa [feistelNetworkQuery, OracleComp.support] using congrArg List.length hreply |>.le
   | cons i rounds ih =>
     intro block reply hreply
-    simp only [feistelNetworkQuery, List.foldlM_cons, OracleComp.mem_supportWith_bind_iff,
-      feistelRoundQuery, OracleComp.mem_supportWith_map_iff] at hreply
-    obtain ⟨_, ⟨_, ⟨raw, _, rfl⟩, rfl⟩, hrest⟩ := hreply
+    supp_cases hreply [feistelNetworkQuery, List.foldlM_cons, feistelRoundQuery] with
+      ⟨_, ⟨_, ⟨raw, -, rfl⟩, rfl⟩, hrest⟩
     refine (ih _ _ hrest).trans ?_
     simp only [List.length_append, List.length_drop, List.length_zipWith, List.length_take]; omega
 
@@ -403,9 +403,8 @@ private theorem length_le_of_mem_support_feistelNetworkInvQuery (rounds : List (
     simpa [feistelNetworkInvQuery, OracleComp.support] using congrArg List.length hreply |>.le
   | cons i rounds ih =>
     intro block reply hreply
-    simp only [feistelNetworkInvQuery, List.foldrM_cons, OracleComp.mem_supportWith_bind_iff,
-      feistelInvRoundQuery, OracleComp.mem_supportWith_map_iff] at hreply
-    obtain ⟨word, hword, _, ⟨raw, _, rfl⟩, rfl⟩ := hreply
+    supp_cases hreply [feistelNetworkInvQuery, List.foldrM_cons, feistelInvRoundQuery] with
+      ⟨word, hword, _, ⟨raw, -, rfl⟩, rfl⟩
     refine le_trans ?_ (ih _ _ hword)
     simp only [List.length_append, List.length_drop, List.length_zipWith, List.length_take]; omega
 
@@ -493,8 +492,8 @@ theorem isOraclePPT_lubyRackoffAdversary {adversary : OracleDistinguisher}
   simp only [lubyRackoffQuery] at hreply
   split_ifs at hreply with hblock
   · exact (length_le_of_mem_support_feistelNetworkQuery _ _ _ _ hreply).trans hblock.le
-  · simp only [OracleComp.support, OracleComp.supportWith_pure, Set.mem_singleton_iff] at hreply
-    subst hreply; simp
+  · supp_cases hreply
+    simp
 
 /-- The three-round Luby–Rackoff adapter `lubyRackoffAdversary` multiplies the query count by at
 most `3` (`3 * q` PRF queries for a `q`-query PRP adversary). -/
@@ -870,8 +869,8 @@ theorem isOraclePPT_strongLubyRackoffAdversary {adversary : StrongPRPDistinguish
   split_ifs at hreply with hblock hinverse
   · exact (length_le_of_mem_support_feistelNetworkInvQuery _ _ _ _ hreply).trans hblock.le
   · exact (length_le_of_mem_support_feistelNetworkQuery _ _ _ _ hreply).trans hblock.le
-  · simp only [OracleComp.support, OracleComp.supportWith_pure, Set.mem_singleton_iff] at hreply
-    subst hreply; simp
+  · supp_cases hreply
+    simp
 
 /-- The four-round bidirectional Luby–Rackoff adapter `strongLubyRackoffAdversary` multiplies the
 query count by at most `4`. -/

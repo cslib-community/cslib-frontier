@@ -216,9 +216,7 @@ theorem exists_largeField_density_le {F : Type*} [Field F] [Fintype F] [Decidabl
   let i0 : Fin n := ⟨0, hn⟩
   let polyOf : Finset F → MvPolynomial (Fin n) F :=
     fun S => ∏ c ∈ S, (MvPolynomial.X i0 - MvPolynomial.C c)
-  have hdeg : ∀ S : Finset F, (polyOf S).totalDegree ≤ S.card := fun S => by
-    dsimp only [polyOf]
-    total_degree
+  have hdeg : ∀ S : Finset F, (polyOf S).totalDegree ≤ S.card := fun S => by total_degree
   have hne : ∀ S : Finset F, polyOf S ≠ 0 := by
     intro S
     refine Finset.prod_ne_zero_iff.2 fun c _ h0 => ?_

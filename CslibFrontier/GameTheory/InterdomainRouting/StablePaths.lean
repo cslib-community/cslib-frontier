@@ -678,71 +678,92 @@ private theorem exists_bestDirectCand {S : SPP V} (st : ElimState S) {u : V}
   have hle := hw₀_max w' hw'W
   simpa [score, hqw', hqw₀] using hle
 
+private theorem extendElimState_surviving_mono {S : SPP V} (st : ElimState S) {u : V} {p : List V}
+    (huA : u ∉ st.settled) (v : V) (q : List V)
+    (hsurv : Surviving S (insert u st.settled) (Function.update st.assign u (some p)) v q) :
+    Surviving S st.settled st.assign v q := by
+  obtain ⟨hperm, hall, hagr⟩ := hsurv
+  refine ⟨hperm, hall, ?_⟩
+  clear hperm hall
+  generalize q.tail = l at hagr ⊢
+  induction l with
+  | nil => trivial
+  | cons x t ih =>
+    refine ⟨fun hx => ?_, ih hagr.2⟩
+    have hx' : x ∈ insert u st.settled := Finset.mem_insert_of_mem hx
+    have hx_ne : x ≠ u := fun h => huA (h ▸ hx)
+    have h1 := hagr.1 hx'
+    simpa [Function.update_of_ne hx_ne] using h1
+
+private theorem extendElimState_allSuffixesMatch_update {S : SPP V} (st : ElimState S) {u : V}
+    {p : List V} (huA : u ∉ st.settled) (r : List V) (hsub : ∀ x ∈ r, x ∈ st.settled)
+    (hm : AllSuffixesMatch st.assign r) :
+    AllSuffixesMatch (Function.update st.assign u (some p)) r := by
+  induction r with
+  | nil => trivial
+  | cons a t ih =>
+    have ha_ne : a ≠ u := fun h => huA (h ▸ hsub a List.mem_cons_self)
+    exact ⟨by simpa [Function.update_of_ne ha_ne] using hm.1,
+      ih (fun x hx => hsub x (List.mem_cons_of_mem a hx)) hm.2⟩
+
+private theorem extendElimState_assign_some {S : SPP V} (st : ElimState S) {u : V} {p : List V}
+    (hdir : IsDirectCand st u p) (v : V) (hv : v ∈ insert u st.settled) :
+    ∃ q, Function.update st.assign u (some p) v = some q ∧ S.permitted v q ∧
+      AllSuffixesPermitted S q ∧ (∀ x ∈ q, x ∈ insert u st.settled) ∧
+      AllSuffixesMatch (Function.update st.assign u (some p)) q := by
+  have huA : u ∉ st.settled := hdir.1
+  have hall_p : AllSuffixesPermitted S p := (isDirectCand_surviving hdir).2.1
+  rcases Finset.mem_insert.mp hv with rfl | hvA
+  · rcases hdir with ⟨_, hperm_p, w, hw, q, _, hqw, rfl⟩
+    obtain ⟨_, hpw, _, _, hsub_w, hmatch_w⟩ := st.assign_some_of_mem w hw
+    obtain rfl := Option.some.inj (hqw.symm.trans hpw)
+    refine ⟨v :: q, by simp, hperm_p, hall_p, fun x hx => ?_,
+      ⟨by simp, extendElimState_allSuffixesMatch_update st huA _ hsub_w hmatch_w⟩⟩
+    rcases List.mem_cons.mp hx with rfl | hxq
+    · exact Finset.mem_insert_self _ _
+    · exact Finset.mem_insert_of_mem (hsub_w x hxq)
+  · have hv_ne : v ≠ u := fun h => huA (h ▸ hvA)
+    obtain ⟨pv, hpv, hperm_v, hall_v, hsub_v, hmatch_v⟩ := st.assign_some_of_mem v hvA
+    exact ⟨pv, by simpa [Function.update_of_ne hv_ne] using hpv, hperm_v, hall_v,
+      fun x hx => Finset.mem_insert_of_mem (hsub_v x hx),
+      extendElimState_allSuffixesMatch_update st huA pv hsub_v hmatch_v⟩
+
+private theorem extendElimState_assign_none {S : SPP V} (st : ElimState S) {u : V} {p : List V}
+    (v : V) (hv : v ∉ insert u st.settled) :
+    Function.update st.assign u (some p) v = none := by
+  have hv_ne : v ≠ u := fun h => hv (h ▸ Finset.mem_insert_self _ _)
+  have hvA : v ∉ st.settled := fun h => hv (Finset.mem_insert_of_mem h)
+  simpa [Function.update_of_ne hv_ne] using st.assign_none_of_not_mem v hvA
+
+private theorem extendElimState_optimal {S : SPP V} (st : ElimState S) {u : V} {p : List V}
+    (hdir : IsDirectCand st u p)
+    (hopt : ∀ p', Surviving S st.settled st.assign u p' →
+      S.rank u (some p') ≤ S.rank u (some p))
+    (v : V) (hv : v ∈ insert u st.settled) (hvne : v ≠ S.dest) (p' : List V)
+    (hp' : Surviving S (insert u st.settled) (Function.update st.assign u (some p)) v p') :
+    S.rank v (some p') ≤ S.rank v (Function.update st.assign u (some p) v) := by
+  have hp'_old := extendElimState_surviving_mono st hdir.1 v p' hp'
+  rcases Finset.mem_insert.mp hv with rfl | hvA
+  · simpa using hopt p' hp'_old
+  · have hv_ne : v ≠ u := fun h => hdir.1 (h ▸ hvA)
+    simpa [Function.update_of_ne hv_ne] using st.optimal v hvA hvne p' hp'_old
+
 /-- Adding a node whose best direct candidate dominates all its surviving paths yields a larger
 `ElimState`. -/
 private def extendElimState {S : SPP V} (st : ElimState S) (u : V) (p : List V)
     (hdir : IsDirectCand st u p)
     (hopt : ∀ p', Surviving S st.settled st.assign u p' →
       S.rank u (some p') ≤ S.rank u (some p)) :
-    ElimState S :=
-  let settled' := insert u st.settled
-  let assign' := Function.update st.assign u (some p)
-  have huA : u ∉ st.settled := hdir.1
-  have hu_ne_dest : u ≠ S.dest := fun h => huA (h ▸ st.dest_mem)
-  have hsurv_mono : ∀ v q, Surviving S settled' assign' v q →
-      Surviving S st.settled st.assign v q := by
-    intro v q ⟨hperm, hall, hagr⟩
-    refine ⟨hperm, hall, ?_⟩
-    clear hperm hall
-    generalize q.tail = l at hagr ⊢
-    induction l with
-    | nil => trivial
-    | cons x t ih =>
-      refine ⟨fun hx => ?_, ih hagr.2⟩
-      have hx' : x ∈ settled' := Finset.mem_insert_of_mem hx
-      have hx_ne : x ≠ u := fun h => huA (h ▸ hx)
-      have h1 := hagr.1 hx'
-      simpa [assign', Function.update_of_ne hx_ne] using h1
-  have hall_p : AllSuffixesPermitted S p := (isDirectCand_surviving hdir).2.1
-  have haux : ∀ r, (∀ x ∈ r, x ∈ st.settled) → AllSuffixesMatch st.assign r →
-      AllSuffixesMatch assign' r := by
-    intro r
-    induction r with
-    | nil => intro _ _; trivial
-    | cons a t ih =>
-      intro hsub hm
-      have ha_ne : a ≠ u := fun h => huA (h ▸ hsub a List.mem_cons_self)
-      exact ⟨by simpa [assign', Function.update_of_ne ha_ne] using hm.1,
-        ih (fun x hx => hsub x (List.mem_cons_of_mem a hx)) hm.2⟩
-  have hsub_match : (∀ x ∈ p, x ∈ settled') ∧ AllSuffixesMatch assign' p := by
-    rcases hdir with ⟨_, _, w, hw, q, _, hqw, rfl⟩
-    obtain ⟨_, hpw, _, _, hsub_w, hmatch_w⟩ := st.assign_some_of_mem w hw
-    obtain rfl := Option.some.inj (hqw.symm.trans hpw)
-    refine ⟨fun x hx => ?_, ⟨by simp [assign'], haux _ hsub_w hmatch_w⟩⟩
-    rcases List.mem_cons.mp hx with rfl | hxq
-    · exact Finset.mem_insert_self _ _
-    · exact Finset.mem_insert_of_mem (hsub_w x hxq)
-  { settled := settled'
-    assign := assign'
-    dest_mem := Finset.mem_insert_of_mem st.dest_mem
-    assign_dest := by simp [assign', Function.update_of_ne hu_ne_dest.symm, st.assign_dest]
-    assign_some_of_mem := fun v hv => by
-      rcases Finset.mem_insert.mp hv with rfl | hvA
-      · exact ⟨p, by simp [assign'], hdir.2.1, hall_p, hsub_match.1, hsub_match.2⟩
-      · have hv_ne : v ≠ u := fun h => huA (h ▸ hvA)
-        obtain ⟨pv, hpv, hperm_v, hall_v, hsub_v, hmatch_v⟩ := st.assign_some_of_mem v hvA
-        exact ⟨pv, by simpa [assign', Function.update_of_ne hv_ne] using hpv, hperm_v, hall_v,
-          fun x hx => Finset.mem_insert_of_mem (hsub_v x hx), haux pv hsub_v hmatch_v⟩
-    assign_none_of_not_mem := fun v hv => by
-      have hv_ne : v ≠ u := fun h => hv (h ▸ Finset.mem_insert_self _ _)
-      have hvA : v ∉ st.settled := fun h => hv (Finset.mem_insert_of_mem h)
-      simpa [assign', Function.update_of_ne hv_ne] using st.assign_none_of_not_mem v hvA
-    optimal := fun v hv hvne p' hp' => by
-      have hp'_old := hsurv_mono v p' hp'
-      rcases Finset.mem_insert.mp hv with rfl | hvA
-      · simpa [assign'] using hopt p' hp'_old
-      · have hv_ne : v ≠ u := fun h => huA (h ▸ hvA)
-        simpa [assign', Function.update_of_ne hv_ne] using st.optimal v hvA hvne p' hp'_old }
+    ElimState S where
+  settled := insert u st.settled
+  assign := Function.update st.assign u (some p)
+  dest_mem := Finset.mem_insert_of_mem st.dest_mem
+  assign_dest := by
+    have hu_ne_dest : u ≠ S.dest := fun h => hdir.1 (h ▸ st.dest_mem)
+    simp [Function.update_of_ne hu_ne_dest.symm, st.assign_dest]
+  assign_some_of_mem := extendElimState_assign_some st hdir
+  assign_none_of_not_mem := extendElimState_assign_none st
+  optimal := extendElimState_optimal st hdir hopt
 
 /-- Splitting a surviving path from an unsettled node at its first transition into `st.settled`
 yields a suffix starting at an unsettled node that is a direct candidate for `st`. -/

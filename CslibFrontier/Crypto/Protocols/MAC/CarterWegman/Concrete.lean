@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MAC.CarterWegman.RandomNonce
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.Negligible
 
 /-!
@@ -133,8 +134,7 @@ theorem succWithin_oneTimeGame {K M Y : ℕ → Type}
       (fun _ (_ : Unit) _ => True)
       (fun n _ => ε n) := by
   intro n _ F _
-  simpa only [Game.succProbability, ENNReal.toNNReal_coe] using
-    ENNReal.toNNReal_mono ENNReal.coe_ne_top (oneTimeGame_le (hh n) (F n))
+  ennreal_to_nnreal [Game.succProbability] using oneTimeGame_le (hh n) (F n)
 
 /-- **Concrete ideal nonce-based Carter–Wegman SUF-CMA security (`Game.SuccWithin`)**
 ([BonehShoup2023], Attack Game 7.4 / Theorem 7.10 with a truly random function): every unbounded
@@ -168,15 +168,10 @@ theorem succWithin_randomNonceStrongGame_sharp {K M N Y : ℕ → Type}
       WithinRandomNonceQueries
       (fun n Q => randomNonceSharpBound (Fintype.card (N n)) (Fintype.card (Y n)) (ε n) Q) := by
   intro n Q F hq
-  refine (ENNReal.toNNReal_mono ENNReal.coe_ne_top
-    ((randomNonceStrongGame_le_sum_add_max (hh n) hq).trans_eq ?_)).trans_eq
-    (ENNReal.toNNReal_coe _)
-  have hsum : ∑ i ∈ Finset.range Q, i = Q.choose 2 := by
-    rw [Finset.sum_range_id, Nat.choose_two_right]
-  rw [hsum]
-  simp [randomNonceSharpBound, ENNReal.coe_add, ENNReal.coe_div
-    (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), ENNReal.coe_max,
-    ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)]
+  have hcard : (Fintype.card (Y n) : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+  ennreal_to_nnreal [Game.succProbability, randomNonceSharpBound, Finset.sum_range_id,
+    Nat.choose_two_right, ← ENNReal.coe_natCast (Fintype.card (Y n)), ← ENNReal.coe_inv hcard,
+    ← ENNReal.coe_max] using randomNonceStrongGame_le_sum_add_max (hh n) hq
 
 /-- **Growing-family asymptotic recovery for ideal randomized-nonce Carter–Wegman**: when
 `1 / |N n|`, `1 / |Y n|`, and `ε n` are negligible, every family of eventually polynomially

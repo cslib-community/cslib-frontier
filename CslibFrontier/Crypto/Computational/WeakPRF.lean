@@ -10,7 +10,7 @@ module
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 public import CslibFrontier.Crypto.Computational.MAC
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindCompare
@@ -18,6 +18,7 @@ import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Weak pseudorandom functions
@@ -147,15 +148,9 @@ private theorem isOraclePPTOn_weakSampleQuery :
 
 private theorem length_le_of_mem_support_weakSampleQuery {n : ℕ} {reply : List Bool}
     (hreply : reply ∈ OracleComp.support (weakSampleQuery n)) : reply.length ≤ 2 * n + 2 := by
-  unfold weakSampleQuery at hreply
-  obtain ⟨point, hpoint, hreply⟩ := OracleComp.mem_supportWith_bind_iff.mp hreply
-  change point ∈ OracleComp.support
-    (ProbOracleComp.sample (BitString.sampleList n)) at hpoint
-  rw [ProbOracleComp.support_sample, BitString.eval_sampleList] at hpoint
-  obtain ⟨answer, hanswer, hreply⟩ := OracleComp.mem_supportWith_bind_iff.mp hreply
-  obtain ⟨raw, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hanswer
-  rw [OracleComp.eq_of_mem_supportWith_pure hreply, List.length_append,
-    BitString.length_of_mem_support_uniformList hpoint]
+  supp_cases hreply [weakSampleQuery] with ⟨point, hpoint, _, ⟨raw, -, rfl⟩, rfl⟩
+  rw [← OracleComp.support, ProbOracleComp.support_sample, BitString.eval_sampleList] at hpoint
+  rw [List.length_append, BitString.length_of_mem_support_uniformList hpoint]
   have := List.length_take_le n raw
   lia
 
@@ -388,16 +383,13 @@ theorem WeakPseudorandomFunction.zeroPatch {family : List Bool → List Bool →
     let Q : ℕ → ℕ := fun n => cq * (n + 2) ^ dq
     have hq (n : ℕ) : (adversary n []).IsQueryBounded (Q n) := by
       simpa only [Q, List.length_nil, Nat.add_zero] using (hqbounds n []).1
-    have hpolyQ : PolynomiallyBounded fun n => cq * (n + 2) ^ dq := by fun_prop
-    have hpatch :=
-      (negligible_geometric (ratio := (1 / 2 : ℝ≥0)) (by norm_num)).polynomiallyBounded_mul hpolyQ
-    refine negligible_of_le ((hweak.secure adversary hadversary).add hpatch) fun n => ?_
-    have hbound := advantage_weakPrfRealGame_zeroPatch_le family adversary n (Q n) (hq n)
-    rw [← NNReal.coe_le_coe]
-    game_trans using [hbound, le_rfl]
-    simp only [Pi.add_apply, NNReal.coe_add, NNReal.coe_mul, NNReal.coe_natCast, NNReal.coe_pow,
-      NNReal.coe_div, NNReal.coe_one, NNReal.coe_ofNat]
-    rw [one_div, inv_pow, ← div_eq_mul_inv]; linarith
+    have _ := hweak.secure adversary hadversary
+    negligible using fun n =>
+      (show (_ : ℝ) ≤ (Q n : ℝ) / 2 ^ n +
+          Game.advantage (ProbComp.eval (weakPrfRealGame family adversary n))
+            (ProbComp.eval (weakPrfIdealGame adversary n)) by
+        game_trans using [advantage_weakPrfRealGame_zeroPatch_le family adversary n (Q n) (hq n),
+          le_rfl])
 
 /-! ### Separations -/
 

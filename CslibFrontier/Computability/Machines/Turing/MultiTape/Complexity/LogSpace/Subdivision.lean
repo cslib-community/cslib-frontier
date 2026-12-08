@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Combinatorics.Digraph.Layered.Subdivision
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
@@ -140,11 +139,8 @@ abbrev encCallback := QueryMachine.encWithCalls (encCaller encContext) encT
 /-- Decoding the returned Boolean uses linear native workspace in the callback state. -/
 theorem callbackVerdict_inSpace :
     ComputableInSpace callbackVerdict (encCallback encContext encT) encBool
-      (fun s => (encCallback encContext encT s).length) := by
-  have hcaller : ComputableInSpace (Sum.elim (fun _ => false) id) (encCaller encContext) encBool
-      (fun s => (encCaller encContext s).length) :=
-    sumElim (budget_const false) (budget_id (.refl _))
-  exact sumElim hcaller (budget_const false)
+      (fun s => (encCallback encContext encT s).length) :=
+  sumElim (sumElim (budget_const false) (budget_id (.refl _))) (budget_const false)
 
 /-- Running the supplied read-only callee returns the subdivision answer after its own
 first-halting time plus call entry and return. No answer bit is assumed in the initial query. -/

@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.Classes.TFNP
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Completeness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Counting solutions of search relations
@@ -102,11 +103,8 @@ theorem searchCount_mem_SharpP {R : α → List Bool → Prop} (hR : R ∈ FNP e
   refine Nat.card_eq_of_bijective
     (fun w : {w // R a w} => (⟨paddedSolution (q.eval (enc a).length) w.val, by
       have hlen := hp a w.val w.property
-      have hframe : (Cslib.Encoding.delimit w.val).length ≤ q.eval (enc a).length := by
-        simp only [length_delimit, q, Polynomial.eval_add, Polynomial.eval_mul,
-          Polynomial.eval_ofNat, Polynomial.eval_one]
-        omega
-      refine ⟨by simp only [paddedSolution, List.length_append, List.length_replicate]; omega, ?_⟩
+      refine ⟨by enc_len [paddedSolution, q, Polynomial.eval_add, Polynomial.eval_mul,
+        Polynomial.eval_ofNat, Polynomial.eval_one], ?_⟩
       simp only [V', undelimit_paddedSolution, decide_true, Bool.true_and]
       exact (hRV a w.val).1 w.property⟩ : {w // S w})) ⟨fun u v h => Subtype.ext (by
         simpa only [undelimit_paddedSolution] using congrArg (fun w => undelimit w.val) h), ?_⟩

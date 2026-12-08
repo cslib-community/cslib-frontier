@@ -10,7 +10,7 @@ Usage:
 For each module in cslib export mode, the script
   * locates `CslibFrontier/<Path>.lean` and the mirrored destination `<cslib>/Cslib/<Path>.lean`
     (or `<out-dir>/Cslib/<Path>.lean` when `--out-dir` is given),
-  * rewrites local imports, including `public`, `meta` and `all` modifiers, to `Cslib.`,
+  * rewrites local imports, including `public`, `private`, `meta` and `all` modifiers, to `Cslib.`,
     mapping `CslibFrontier.Init` to `Cslib.Init`, and likewise backticked module names
     (`` `CslibFrontier.Foo.Bar` `` naming an existing module) in comments and docstrings,
   * drops standalone `-- upstream:` marker comments (including wrapped continuation lines),
@@ -43,17 +43,24 @@ LIB = "CslibFrontier"
 UPSTREAM_LIB = "Cslib"
 
 HEADER_RE = re.compile(r"\s*(?:module\s+)?(?:prelude\s+)?")
-IMPORT_RE = re.compile(r"(?:public\s+)?(?:meta\s+)?import\s+(?:all\s+)?(?P<module>\S+)\s*")
+IMPORT_RE = re.compile(
+    r"(?:(?:public|private)\s+)?(?:meta\s+)?import\s+(?:all\s+)?(?P<module>\S+)\s*"
+)
 COMMENT_RE = re.compile(r"/-|--")
 BLOCK_DELIMITER_RE = re.compile(r"/-|-/")
 MARKER_RE = re.compile(r"^--\s*upstream:\s*(?P<status>.*?)\s*$")
 VENDORED_NOTE_RE = re.compile(r"^--\s*vendored:(?:\s|$)")
+_REF_SEGMENT = (
+    r"(?![A-Za-z0-9_.-]*\.lock(?:/|[ \t]|:|\Z))"
+    r"[A-Za-z0-9](?:[A-Za-z0-9_-]|\.(?=[A-Za-z0-9_-]))*"
+)
 SUBMITTED_RE = re.compile(
-    r"submitted\s+#(?P<pr>\d+)(?:\s+@(?P<sha>[0-9a-f]{7,40}))?(?:\s+(?P<note>.*))?$"
+    r"submitted[ \t]+#(?P<pr>\d+)(?:[ \t]+@(?P<sha>[0-9a-fA-F]{7,40}))?(?:[ \t]+(?P<note>.*))?\Z"
 )
 VENDORED_RE = re.compile(
-    r"(?:vendored|subset of)\s+(?:(?P<owner>[\w.-]+):)?(?P<branch>[\w.-]+(?:/[\w.-]+)*)"
-    r"(?:\s+@(?P<sha>[0-9a-f]{7,40}))?(?:\s+(?P<note>.*))?$"
+    rf"(?:vendored|subset of)[ \t]+(?:(?P<owner>{_REF_SEGMENT}):)?"
+    rf"(?P<branch>{_REF_SEGMENT}(?:/{_REF_SEGMENT})*)"
+    r"(?:[ \t]+@(?P<sha>[0-9a-fA-F]{7,40}))?(?:[ \t]+(?P<note>.*))?\Z"
 )
 TITLE_RE = re.compile(r"^#\s+(?P<title>.+?)\s*$", re.M)
 MODULE_REF_RE = re.compile(r"`CslibFrontier(?P<rest>(?:\.[A-Z][A-Za-z0-9_']*)+)`")
@@ -85,6 +92,7 @@ def comment_spans(text: str, code: str | None = None) -> list[tuple[int, int]]:
             end = len(text) if end < 0 else end
         else:
             depth = 1
+            end = len(text)
             for delimiter in BLOCK_DELIMITER_RE.finditer(text, match.end()):
                 depth += 1 if delimiter[0] == "/-" else -1
                 if depth == 0:
@@ -96,6 +104,8 @@ def comment_spans(text: str, code: str | None = None) -> list[tuple[int, int]]:
 
 def marker_match(text: str, start: int, end: int) -> re.Match[str] | None:
     """Only a standalone line comment is an upstream marker."""
+    if not text.startswith("--", start):
+        return None
     line_start = text.rfind("\n", 0, start) + 1
     if text[line_start:start].strip():
         return None
@@ -119,9 +129,11 @@ def consume_marker_span(
     n = len(text)
     line_start = text.rfind("\n", 0, start) + 1
     span_end = end + (1 if end < n and text[end] == "\n" else 0)
-    status = mm.group("status")
+    first = mm.group("status")
+    parts = [first] if first else []
+    open_parens = first.count("(") - first.count(")")
     next_idx = idx + 1
-    while status.count("(") > status.count(")") and next_idx < len(spans):
+    while open_parens > 0 and next_idx < len(spans):
         nxt_start, nxt_end = spans[next_idx]
         nxt_comment = text[nxt_start:nxt_end]
         nxt_line_start = text.rfind("\n", 0, nxt_start) + 1
@@ -135,18 +147,24 @@ def consume_marker_span(
             break
         cont = nxt_comment[2:].strip()
         if cont:
-            status = f"{status} {cont}".strip()
+            parts.append(cont)
+            open_parens += cont.count("(") - cont.count(")")
         span_end = nxt_end + (1 if nxt_end < n and text[nxt_end] == "\n" else 0)
         next_idx += 1
-    return status, line_start, span_end, next_idx
+    return " ".join(parts), line_start, span_end, next_idx
 
 
 def upstream_markers(text: str) -> list[str]:
-    return [
-        match.group("status")
-        for start, end in comment_spans(text)
-        if (match := marker_match(text, start, end))
-    ]
+    spans = comment_spans(text)
+    found: list[str] = []
+    idx = 0
+    while idx < len(spans):
+        if consumed := consume_marker_span(text, spans, idx):
+            status, _, _, idx = consumed
+            found.append(status)
+        else:
+            idx += 1
+    return found
 
 
 def marker_of(path: pathlib.Path) -> str | None:
@@ -194,8 +212,15 @@ def rewrite(module: str, text: str, root: pathlib.Path = ROOT) -> tuple[str, lis
             edits.append((start, end, rewritten))
         idx += 1
 
-    for start, end, replacement in sorted(edits, reverse=True):
-        text = text[:start] + replacement + text[end:]
+    if edits:
+        parts: list[str] = []
+        cursor = 0
+        for start, end, replacement in sorted(edits):
+            parts.append(text[cursor:start])
+            parts.append(replacement)
+            cursor = end
+        parts.append(text[cursor:])
+        text = "".join(parts)
     return text if text.endswith("\n") else text + "\n", local_imports, title
 
 

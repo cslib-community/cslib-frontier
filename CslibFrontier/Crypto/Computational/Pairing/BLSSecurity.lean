@@ -548,16 +548,14 @@ theorem isPPT_blsBankedCoCDHAdversary (P : DecodablePairingGroupFamily)
       (hrun.keep_input.bind (computableInPolyTime_blsBankAdversaryFinish P).isPPTOn)))
   refine hcomp.congr fun x => ?_
   dsimp only [blsBankedCoCDHAdversary, blsBankAdversaryCaller]
-  simp only [ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind,
-    PMF.bind_map, Function.comp_def]
+  simp only [pmf_norm]
   refine PMF.bind_congr_on_support _ _ _ fun s _ =>
     PMF.bind_congr_on_support _ _ _ fun cs _ =>
       PMF.bind_congr_on_support _ _ _ fun rhos _ =>
-        PMF.bind_congr_on_support _ _ _ fun res _ => ?_
-  rw [PMF.pure_map]
-  exact congrArg PMF.pure
-    (P.toDecodableG₀.encode_decode_getD x.groupParameters _
-      (0 : P.G₀.Carrier x.groupParameters)).symm
+        PMF.bind_congr_on_support _ _ _ fun res _ =>
+          congrArg PMF.pure
+            (P.toDecodableG₀.encode_decode_getD x.groupParameters _
+              (0 : P.G₀.Carrier x.groupParameters)).symm
 
 /-! ### Bridging native word forgers to typed BLS and banked co-CDH -/
 
@@ -622,21 +620,17 @@ private theorem interpret_handler_blsNative_eq_decoded (P : DecodablePairingGrou
     rw [PFunctor.FreeM.bind_eq_bind]
     cases q with
     | inl m =>
-      simp only [OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind,
-        OracleComp.interpret_map, handler, blsNativeROMScheme,
-        PairingGroupFamily.blsTypedROMScheme, StateT.run_map, PMF.monad_pure_eq_pure,
-        PMF.monad_bind_eq_bind, PMF.bind_const]
-      dsimp only [StateT.run, OracleComp.sumHandler_inl]
-      simp only [PMF.monad_map_eq_map, PMF.bind_map, Function.comp_def, PMF.bind_bind,
-        PMF.pure_bind]
+      simp only [interp_norm, handler, blsNativeROMScheme, PairingGroupFamily.blsTypedROMScheme,
+        PMF.bind_const, pmf_norm]
+      dsimp only [StateT.run]
+      simp only [pmf_norm]
       refine PMF.bind_congr_on_support _ _ _ fun r _ => ?_
       simpa only [StateT.run, blsNativeROMScheme, PairingGroupFamily.blsTypedROMScheme, hsk,
         P.G₀.smul_encode] using ih (P.G₀.encode d (α • r.1)) (r.2, m :: state.2)
     | inr x =>
-      simp only [OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind, handler,
-        PMF.monad_bind_eq_bind]
-      dsimp only [StateT.run, OracleComp.sumHandler_inr]
-      simp only [PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind]
+      simp only [interp_norm, handler, pmf_norm]
+      dsimp only [StateT.run]
+      simp only [pmf_norm]
       exact PMF.bind_congr_on_support _ _ _ fun r _ => ih r.1 (r.2, state.2)
 
 private theorem succProbability_eufCmaGame_blsNativeROMScheme_le
@@ -1027,9 +1021,8 @@ private theorem coCdhExperiment_blsBankedCoCDHAdversary_eq
                 PMF.pure (P.blsBankedOutcome d machine c e keyC keyD n α β s cs
                   fun i => (rhosN i : ZMod (P.G₀.order d))) := by
     dsimp only [coCdhExperiment, blsBankedCoCDHAdversary, blsBankReplay]
-    simp only [ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.pure_bind,
-      PMF.bind_bind, BitString.eval_sampleList, ProbComp.eval_replicate_iid, PMF.bind_map,
-      Function.comp_def]
+    simp only [pmf_norm, ProbComp.eval_uniform, BitString.eval_sampleList,
+      ProbComp.eval_replicate_iid]
     refine PMF.bind_congr_on_support _ _ _ fun α _ =>
       PMF.bind_congr_on_support _ _ _ fun β _ =>
         PMF.bind_congr_on_support _ _ _ fun s _ =>
@@ -1066,8 +1059,7 @@ private theorem coCdhExperiment_blsBankedCoCDHAdversary_eq
                 PMF.pure (P.blsBankedOutcome d machine c e keyC keyD n α β s cs
                   fun i => (rhosN i : ZMod (P.G₀.order d))) := by
     dsimp only [PairingGroupFamily.blsBankedReduction, blsDecodedForger, savedCoinForger]
-    simp only [PMF.iid_map, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-      PMF.bind_bind, PMF.bind_map, Function.comp_def]
+    simp only [PMF.iid_map, pmf_norm]
     rfl
   exact hEqGame.trans hRHS_eq.symm
 

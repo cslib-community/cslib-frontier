@@ -12,15 +12,12 @@ public import CslibFrontier.Computability.Complexity.HardnessEncoding.Program
 public import CslibFrontier.Computability.Complexity.AffineDisperser.PolyTime
 public import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization.Generator
 public import CslibFrontier.Computability.Complexity.Classes.EXP
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # The worst-case-to-average-case encoding is computable in exponential time
@@ -91,40 +88,24 @@ private theorem computableInPolyTime_lagrangeNum : ComputableInPolyTime
       lagrangeNum p.1.1.1 p.1.1.2 p.1.2 p.2.1 p.2.2)
     (encProd (encProd (encProd encTable encUnary) (encList encBits)) (encProd encBits encBits))
     encBits := by
-  have helse : ComputableInPolyTime
-      (fun q : (((List (List (List Bool)) × ℕ) × (List Bool × List Bool)) × List Bool) ×
-          List Bool =>
-        fieldMul q.1.1.1.1 q.1.2 (Cslib.BitString.listXor q.1.1.1.2 [q.1.1.2.2, q.2]))
-      (encProd (encProd encLagrangePar encBits) encBits) encBits := by
-    fun_prop
-  have hstep : ComputableInPolyTime
-      (fun q : (((List (List (List Bool)) × ℕ) × (List Bool × List Bool)) × List Bool) ×
-          List Bool => lagrangeStep q.1.1 q.1.2 q.2)
-      (encProd (encProd encLagrangePar encBits) encBits) encBits := by
-    unfold lagrangeStep
-    exact ite_decide
-      (decide_eq' (snd _ _) ((fst _ _).comp ((snd _ _).comp ((fst _ _).comp (fst _ _)))))
-      ((snd _ _).comp (fst _ _)) helse
   have hlen : ComputableInPolyTime
       (fun p : ((List (List (List Bool)) × ℕ) × List (List Bool)) × (List Bool × List Bool) =>
         p.1.1.1.length)
       (encProd (encProd (encProd encTable encUnary) (encList encBits)) (encProd encBits encBits))
-      encUnary :=
-    (length_list (encList encBits)).comp ((fst _ _).comp ((fst _ _).comp (fst _ _)))
-  have h := foldlWith_of_bounded_growth (encA := encBits) (encL := encList encBits)
+      encUnary := by polytime
+  unfold lagrangeNum
+  exact foldlWith_of_bounded_growth (encA := encBits) (encL := encList encBits)
     (encIn := encProd (encProd (encProd encTable encUnary) (encList encBits))
       (encProd encBits encBits)) (encP := encLagrangePar)
     (par := fun p : ((List (List (List Bool)) × ℕ) × List (List Bool)) ×
       (List Bool × List Bool) => ((p.1.1.1, p.1.1.2), (p.2.1, p.2.2)))
     (list := fun p => p.1.2) (init := fun _ => [true]) (step := lagrangeStep)
-    (by fun_prop) (by fun_prop) (by fun_prop) hstep (growth := fun p => p.1.1.1.length)
-    hlen.polyBounded fun p state value _ => by
+    (by polytime) (by polytime) (by polytime) (by polytime [lagrangeStep, encLagrangePar])
+    (growth := fun p => p.1.1.1.length) hlen.polyBounded fun p state value _ => by
       simp only [lagrangeStep]
       split_ifs
       · simp
       · simp [length_fieldMul]
-  unfold lagrangeNum
-  exact h
 
 /-- The Lagrange numerator, as a composition rule. -/
 @[fun_prop]
@@ -167,19 +148,7 @@ theorem computableInPolyTime_interpolateVal {α : Type} {input : α ↪ List Boo
     (ht : ComputableInPolyTime t input encBits) :
     ComputableInPolyTime (fun x => interpolateVal (tab x) (w x) (samples x) (t x))
       input encBits := by
-  let encSample := encProd encBits encBits
-  have hnodes : ComputableInPolyTime (fun x => (samples x).map Prod.fst)
-      input (encList encBits) :=
-    mapWith (f := fun q : α × (List Bool × List Bool) => q.2.1)
-      ((fst encBits encBits).comp (snd input encSample)) id' hs
-  have hparam := fst input encSample
-  have hnode := (fst encBits encBits).comp (snd input encSample)
-  have hvalue := (snd encBits encBits).comp (snd input encSample)
-  have hterm := computableInPolyTime_fieldMul' (htab.comp hparam)
-    (computableInPolyTime_lagrangeVal' (htab.comp hparam) (hw.comp hparam) (hnodes.comp hparam)
-      hnode (ht.comp hparam)) hvalue
-  unfold interpolateVal
-  exact bitsXorWithInput hw (mapWith hterm id' hs)
+  polytime [interpolateVal]
 
 /-- The input of a term: the table, the width, the block length and the number of blocks; the
 nodes and the coordinates of the point; and the accepted input. -/
@@ -194,49 +163,18 @@ private theorem computableInPolyTime_termVal : ComputableInPolyTime
     (fun p : (((List (List (List Bool)) × ℕ) × ℕ) × ℕ) ×
         ((List (List Bool) × List (List Bool)) × List Bool) =>
       termVal p.1.1.1.1 p.1.1.1.2 p.1.1.2 p.1.2 p.2.1.1 p.2.1.2 p.2.2) encTermIn encBits := by
-  let encQ := encProd (encProd encTermIn encBits) encUnary
-  have htabP : ComputableInPolyTime (fun p => p.1.1.1.1) encTermIn encTable :=
-    (fst _ _).comp ((fst _ _).comp ((fst _ _).comp (fst _ _)))
-  have hlen : ComputableInPolyTime (fun p => p.1.1.1.1.length) encTermIn encUnary :=
-    (length_list (encList encBits)).comp htabP
-  have hqP : ComputableInPolyTime (fun q => q.1.1) encQ encTermIn :=
-    (fst _ _).comp (fst _ _)
-  have htabQ : ComputableInPolyTime (fun q => q.1.1.1.1.1.1) encQ encTable := htabP.comp hqP
-  have hwQ : ComputableInPolyTime (fun q => q.1.1.1.1.1.2) encQ encUnary :=
-    ((snd _ _).comp ((fst _ _).comp ((fst _ _).comp (fst _ _)))).comp hqP
-  have hbQ : ComputableInPolyTime (fun q => q.1.1.1.1.2) encQ encUnary :=
-    ((snd _ _).comp ((fst _ _).comp (fst _ _))).comp hqP
-  have hEQ : ComputableInPolyTime (fun q => q.1.1.2.1.1) encQ (encList encBits) :=
-    ((fst _ _).comp ((fst _ _).comp (snd _ _))).comp hqP
-  have hxsQ : ComputableInPolyTime (fun q => q.1.1.2.1.2) encQ (encList encBits) :=
-    ((snd _ _).comp ((fst _ _).comp (snd _ _))).comp hqP
-  have hzQ : ComputableInPolyTime (fun q => q.1.1.2.2) encQ encBits :=
-    ((snd _ _).comp (snd _ _)).comp hqP
-  have haccQ : ComputableInPolyTime (fun q => q.1.2) encQ encBits :=
-    (snd _ _).comp (fst _ _)
-  have hiQ : ComputableInPolyTime (fun q => q.2) encQ encUnary := snd _ _
-  have hstep : ComputableInPolyTime
-      (fun q : ((((((List (List (List Bool)) × ℕ) × ℕ) × ℕ) ×
-          ((List (List Bool) × List (List Bool)) × List Bool)) × List Bool) × ℕ) =>
-        fieldMul q.1.1.1.1.1.1 q.1.2 (lagrangeVal q.1.1.1.1.1.1 q.1.1.1.1.1.2 q.1.1.2.1.1
-          (BitString.listBlock q.1.1.1.1.2 q.1.1.2.2 q.2) (q.1.1.2.1.2.getD q.2 [])))
-      encQ encBits := by
-    unfold BitString.listBlock
-    exact computableInPolyTime_fieldMul' htabQ haccQ (computableInPolyTime_lagrangeVal' htabQ hwQ
-      hEQ (bitsTakeWithInput (bitsDropWithInput hzQ (unary_mul.comp (hiQ.prod hbQ))) hbQ)
-      (listGetDWithInput hxsQ hiQ []))
-  have hM : ComputableInPolyTime (fun p => p.1.2) encTermIn encUnary :=
-    (snd _ _).comp (fst _ _)
-  have h := foldlWithInput_of_bounded_growth (encIn := encTermIn) (encA := encUnary)
+  have hlen : ComputableInPolyTime (fun p => p.1.1.1.1.length) encTermIn encUnary := by
+    polytime [encTermIn]
+  unfold termVal
+  exact foldlWithInput_of_bounded_growth (encIn := encTermIn) (encA := encUnary)
     (encL := encList encUnary) (encB := encBits)
     (list := fun p => List.range p.1.2) (init := fun _ => [true])
     (step := fun p acc i => fieldMul p.1.1.1.1 acc (lagrangeVal p.1.1.1.1 p.1.1.1.2 p.2.1.1
       (BitString.listBlock p.1.1.2 p.2.2 i) (p.2.1.2.getD i [])))
-    (const [true]) ⟨unary_range' hM, hstep, inferInstance, inferInstance⟩
+    (by polytime) ⟨by polytime [encTermIn], by polytime [BitString.listBlock, encTermIn],
+      inferInstance, inferInstance⟩
     (growth := fun p => p.1.1.1.1.length) ⟨hlen.polyBounded, fun p state value _ => by
       simp [length_fieldMul]⟩
-  unfold termVal
-  exact h
 
 /-- A term of the extension, as a composition rule. -/
 @[fun_prop]
@@ -297,12 +235,10 @@ private theorem two_pow_padLength_le (x : List Bool × ℕ) : 2 ^ padLength x �
 theorem computableInPolyTime_padLength :
     ComputableInPolyTime padLength (encProd encBits encUnary) encUnary := by
   unfold padLength
-  have h1 : ComputableInPolyTime (fun x : List Bool × ℕ => x.1.length)
-      (encProd encBits encUnary) encUnary := length_bits.comp (fst _ _)
-  have h2 : ComputableInPolyTime (fun x : List Bool × ℕ => Nat.log 2 x.2)
-      (encProd encBits encUnary) encUnary :=
-    binary_log_two.comp (unary_to_binary.comp (snd _ _))
-  simpa only [Nat.min_def] using ite_decide (unary_le' h1 h2) h1 h2
+  simp only [Nat.min_def]
+  have : ComputableInPolyTime (fun x : List Bool × ℕ => Nat.log 2 x.2)
+      (encProd encBits encUnary) encUnary := binary_log_two.comp (unary_to_binary.comp (snd _ _))
+  polytime
 
 /-- **The encoding program from an explicit list of accepted points is polynomial-time** when
 `2 ^ (4 b + 1)` is polynomially bounded in the input length. -/
@@ -313,8 +249,6 @@ theorem computableInPolyTime_encodedProgramFromPts {γ : Type} {encIn : γ ↪ L
     (hb : ComputableInPolyTime b encIn encUnary)
     (hpow4 : PolyBounded (fun x => (encIn x).length) fun x => 2 ^ (4 * b x + 1)) :
     ComputableInPolyTime (fun x => encodedProgramFromPts M (pts x) (y x) (b x)) encIn encBool := by
-  have h4b : ComputableInPolyTime (fun x => 4 * b x) encIn encUnary := by fun_prop
-  have hM4b : ComputableInPolyTime (fun x => M * (4 * b x)) encIn encUnary := by fun_prop
   have hpow_b : PolyBounded (fun x => (encIn x).length) fun x => 2 ^ b x :=
     hpow4.mono fun x => Nat.pow_le_pow_right two_pos (by omega)
   have hE : ComputableInPolyTime (fun x => BitString.enumList (b x)) encIn (encList encBits) :=
@@ -322,33 +256,14 @@ theorem computableInPolyTime_encodedProgramFromPts {γ : Type} {encIn : γ ↪ L
   obtain ⟨C4, d4, hC4⟩ := hpow4.exists_le
   have h24b_bound : ComputableInPolyTime (fun x => C4 * ((encIn x).length + 1) ^ d4)
       encIn encUnary := by
-    have hlen := encoding_length encIn
-    fun_prop
+    have := encoding_length encIn
+    polytime
   have hpow : ComputableInPolyTime (fun x => 2 ^ (4 * b x + 1)) encIn encUnary :=
-    binary_to_unary_bounded (binary_two_pow.comp (by fun_prop)) h24b_bound hC4
-  have hmod : ComputableInPolyTime (fun x => modulusBits (4 * b x)) encIn encBits := by
-    simpa only [modulusBits, Function.comp_def] using
-      computableInPolyTime_bits_unary.comp
-        (computableInPolyTime_leastIrreducibleCode.comp (hpow.prod h4b))
-  have htab : ComputableInPolyTime (fun x => fieldTable (4 * b x)) encIn encTable := by
-    unfold fieldTable
-    exact computableInPolyTime_powerMulTable.comp hmod
-  have h4bp : ComputableInPolyTime (fun p : γ × ℕ => 4 * b p.1)
-      (encProd encIn encUnary) encUnary :=
-    h4b.comp (fst encIn encUnary)
-  have hyp : ComputableInPolyTime (fun p : γ × ℕ => y p.1)
-      (encProd encIn encUnary) encBits :=
-    hy.comp (fst encIn encUnary)
-  have hxs : ComputableInPolyTime
-      (fun x => (List.range M).map fun i => ((y x).drop (i * (4 * b x))).take (4 * b x))
-      encIn (encList encBits) :=
-    mapWithInput (const (List.range M))
-      (bitsTakeWithInput (bitsDropWithInput hyp (unary_mul.comp ((snd _ _).prod h4bp))) h4bp)
-  have hlde := computableInPolyTime_ldeVal' htab h4b hb (const M) hE hpts hxs
-  have hsel := bitsTakeWithInput (bitsDropWithInput hy hM4b) h4b
-  have helse := bitsListDot hsel hlde
-  unfold encodedProgramFromPts
-  exact ite_decide (decide_eq' hb (const 0)) (const false) helse
+    binary_to_unary_bounded (by polytime) h24b_bound hC4
+  have := computableInPolyTime_bits_unary
+  have := computableInPolyTime_leastIrreducibleCode
+  have := computableInPolyTime_powerMulTable
+  polytime [encodedProgramFromPts, fieldTable, modulusBits]
 
 /-- **The padded program is polynomial-time**, for any function `gL` on bit words computable in
 time `2 ^ O(n)`: every loop runs over at most `p ^ O(1)` elements for the padding `p`, the modulus

@@ -20,6 +20,7 @@ import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # The PRF reduction for random-IV modes
@@ -138,10 +139,8 @@ private theorem length_le_of_mem_support_ivModePrfHandler
   unfold ivModePrfHandler at hreply
   dsimp only at hreply
   split at hreply
-  · obtain ⟨iv, hiv, hreply⟩ := OracleComp.mem_supportWith_bind_iff.mp hreply
-    change iv ∈ OracleComp.support (ProbOracleComp.sample (BitString.sampleList n)) at hiv
-    rw [ProbOracleComp.support_sample, BitString.eval_sampleList] at hiv
-    obtain ⟨body, hbody, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
+  · supp_cases hreply with ⟨iv, hiv, body, hbody, rfl⟩
+    rw [← OracleComp.support, ProbOracleComp.support_sample, BitString.eval_sampleList] at hiv
     have hmsg : (if bit then dropDelimited request.2 else undelimit request.2).length ≤
         request.2.length := by cases bit <;> simp [length_undelimit_le, length_dropDelimited_le]
     have := hbodyLen _ _ _ _ hbody

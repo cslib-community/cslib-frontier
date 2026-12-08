@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplaySpace
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Pi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Pi
 import CslibFrontier.Tactic.Space
 
 /-!
@@ -84,27 +83,16 @@ widths, origins, positions and windows are runtime data charged by their actual 
 theorem valid_inSpace : ComputableInSpace (valid (k := k) (Q := Q)) encArgs encBool
     (fun a => (encArgs a).length) := by
   classical
-  have := of_inO (encArgs_positive_inO (k := k) (Q := Q))
-  have := of_inO (encArgs_negative_inO (k := k) (Q := Q))
-  have hexpected := of_inO (encArgs_expected_inO (k := k) (Q := Q))
-  have hstate := of_inO (encArgs_config_inO (k := k) (Q := Q))
-  have := budget_comp_linear width_inSpace hstate
-  have := budget_comp_linear inputPos_inSpace hstate
-  have hheads := budget_comp_linear
-    (equivProd_inSpace (k := k) (Q := Q)).snd'.snd'.snd'.snd'.snd'.fst' hstate
-  have := budget_comp_linear
-    (of_inO (ComputableInO.pi_apply (encFinite SignType) (none : Option (Fin k)))) hexpected
+  have := width_inSpace (k := k) (Q := Q)
+  have := inputPos_inSpace (k := k) (Q := Q)
+  have : ComputableInSpace (Config.heads (k := k) (Q := Q)) encConfig (encPi encNat)
+      (fun s => (encConfig s).length) :=
+    (equivProd_inSpace (k := k) (Q := Q)).snd'.snd'.snd'.snd'.snd'.fst'
   have hwork : ComputableInSpace
       (fun a : Args k Q => fun h : Fin k =>
         workMatches a.config.width (a.config.heads h) (a.expected (some h)))
       encArgs (encPi (Index := Fin k) encBool) fun a => (encArgs a).length :=
-    pi_linear (Index := Fin k) fun h => by
-      have : ComputableInSpace (fun a : Args k Q => a.config.heads h) encArgs encNat
-          fun a => (encArgs a).length :=
-        budget_comp_linear (of_inO (ComputableInO.pi_apply encNat h)) hheads
-      have := budget_comp_linear
-        (of_inO (ComputableInO.pi_apply (encFinite SignType) (some h))) hexpected
-      space [workMatches]
+    pi_linear (Index := Fin k) fun _ => by space [workMatches]
   have := budget_finite (encC := encBool)
     (fun f : Fin k → Bool => decide (∀ h, f h = true)) hwork
   space [valid, inputMatches]

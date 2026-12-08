@@ -27,13 +27,13 @@ import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
-import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Foundations.Data.BitString.List.Rows
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Logic.Function.Iterate
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.RealizePPT
@@ -1176,9 +1176,7 @@ theorem length_fst_of_mem_support_shoupComposeChoose {outLen s t : ℕ → ℕ}
     {adversary : TargetCollisionFinder} {n : ℕ} {p : List Bool × List Bool}
     (hp : p ∈ (ProbComp.eval (shoupComposeChoose outLen s t adversary n)).support) :
     p.1.length = outLen n + s n := by
-  simp only [shoupComposeChoose, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hp
-  obtain ⟨_, _, _, _, _, _, rfl⟩ := hp
+  supp_cases hp [shoupComposeChoose]
   simp only [List.length_append, BitString.length_listRow, length_shoupChunk]
 
 theorem isPPTOn_shoupComposeChoose {outLen s t : ℕ → ℕ} {adversary : TargetCollisionFinder}
@@ -1212,9 +1210,7 @@ theorem length_of_mem_support_shoupComposeFindWith {baseKeyLen outLen s t : ℕ}
     (hw₁ : w₁ ∈ (ProbComp.eval
       (shoupComposeFindWith baseKeyLen outLen s t stepOfKey adversary n savedState k)).support) :
     w₁.length = outLen + s := by
-  simp only [shoupComposeFindWith, pmf_norm, PMF.mem_support_bind_iff,
-    PMF.mem_support_pure_iff] at hw₁
-  obtain ⟨_, _, rfl⟩ := hw₁
+  supp_cases hw₁ [shoupComposeFindWith]
   exact length_shoupStepInput _ _ _ _ _ _
 
 theorem isPPTOn_shoupComposeFindWith
@@ -1462,8 +1458,7 @@ theorem succProbability_targetCollisionGame_shoupCompose_le
     · rw [shoupSlotTrial_eq_map adversary hraw h_len]
     · have hWi : (μ.map (shoupSlotWin baseKeyLen outLen s t h n r)) true = 0 :=
         (PMF.apply_eq_zero_iff _ _).mpr fun hm => by
-          obtain ⟨_, -, h⟩ := (PMF.mem_support_map_iff _ _ _).mp hm
-          simp only [shoupSlotWin, hraw, ↓reduceIte, Bool.false_eq_true] at h
+          supp_cases hm [shoupSlotWin, hraw]
       rw [hWi]; exact zero_le
   have : Nonempty (Fin D) := ⟨⟨0, dyadicSize_pos (t n)⟩⟩
   have hpos : (D : ℝ≥0) ≠ 0 := by exact_mod_cast (dyadicSize_pos (t n)).ne'
@@ -1492,13 +1487,8 @@ theorem targetCollisionResistantOn_shoupCompose
       (shoupComposeEval baseKeyLen outLen s t h) (fun m x => x.length == L m) := by
   apply TargetCollisionResistantOn.of_negligible
   intro adversary hadversary
-  have hred_ppt : (shoupComposeAdversary baseKeyLen outLen s t h adversary).IsPPT :=
-    isPPT_shoupComposeAdversary hbase hout hs ht hh h_len hadversary
-  have hneg := hTCR.negligible (shoupComposeAdversary baseKeyLen outLen s t h adversary) hred_ppt
-  have hloss : PolynomiallyBounded (fun n => dyadicSize (t n)) :=
-    dyadicSize_polynomiallyBounded.comp ht.polynomiallyBounded
-  refine negligible_of_le (hneg.polynomiallyBounded_mul hloss) fun n => ?_
-  exact succProbability_targetCollisionGame_shoupCompose_le adversary n
+  have _ := hTCR.negligible _ (isPPT_shoupComposeAdversary hbase hout hs ht hh h_len hadversary)
+  negligible using fun n => succProbability_targetCollisionGame_shoupCompose_le adversary n
     (hs_pos n) (hb_le n) (hL_le n) (h_len n)
 
 end Cslib.Crypto

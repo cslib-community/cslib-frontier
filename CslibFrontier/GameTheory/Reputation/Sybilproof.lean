@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.MaxFlow.Basic
 public import CslibFrontier.Algorithms.Lean.MaxFlow.RealFlow
 public import Mathlib.Basic.ENNReal.Basic
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Basic.ENNReal.Inv
@@ -873,17 +874,9 @@ theorem pathrankDist_self {V : Type*} (G : TrustGraph V) (s : V) : pathrankDist 
 theorem pathrankRep_self {V : Type*} (G : TrustGraph V) (s : V) : pathrankRep G s s = 1 := by
   simp [pathrankRep]
 
-private theorem inv_one_add_strictAnti : StrictAnti fun d : ℝ≥0∞ => ((1 + d)⁻¹).toReal := by
-  intro d₁ d₂ hlt
-  have h1top : (1 + d₁)⁻¹ ≠ ⊤ := ENNReal.inv_ne_top.mpr (zero_lt_one.trans_le le_self_add).ne'
-  by_cases hd2 : d₂ = ⊤
-  · subst hd2
-    have hinv_pos : (0 : ℝ≥0∞) < (1 + d₁)⁻¹ :=
-      ENNReal.inv_pos.mpr (ENNReal.add_ne_top.mpr ⟨ENNReal.one_ne_top, hlt.ne_top⟩)
-    simpa using ENNReal.toReal_pos hinv_pos.ne' h1top
-  · exact (ENNReal.toReal_lt_toReal
-      (ENNReal.inv_ne_top.mpr (zero_lt_one.trans_le le_self_add).ne') h1top).mpr
-      (ENNReal.inv_lt_inv.mpr (ENNReal.add_lt_add_left ENNReal.one_ne_top hlt))
+private theorem inv_one_add_strictAnti : StrictAnti fun d : ℝ≥0∞ => ((1 + d)⁻¹).toReal :=
+  fun _ _ hlt => by
+    ennreal_to_real using ENNReal.inv_lt_inv.mpr (ENNReal.add_lt_add_left ENNReal.one_ne_top hlt)
 
 theorem pathrankRep_lt_iff {V W : Type*} (G₁ : TrustGraph V) (G₂ : TrustGraph W)
     (s₁ v₁ : V) (s₂ v₂ : W) :

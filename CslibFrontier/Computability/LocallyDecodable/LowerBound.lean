@@ -172,10 +172,7 @@ theorem card_mul_one_sub_binEntropy_le_logb_card [Fintype ι] [DecidableEq ι] [
   let U := PMF.uniformOfFintype (ι → Bool)
   -- Since `T` is nonempty, `1 / 2 + η ≤ 1`, so `η ≤ 1 / 2`.
   have hη_le : η ≤ 1 / 2 := by
-    have h1 : (U.toOuterMeasure {x | g i₀ (C x) = x i₀}).toReal ≤ 1 := by
-      simpa only [ENNReal.toReal_one] using ENNReal.toReal_mono ENNReal.one_ne_top
-        (Probability.PMF.toOuterMeasure_le_one U _)
-    linarith [hg i₀ hi₀]
+    linarith [hg i₀ hi₀, Probability.PMF.toOuterMeasure_toReal_le_one U {x | g i₀ (C x) = x i₀}]
   -- `H(X_T) = |T|`.
   have hHXT : PMF.entropy (U.map T.restrict) = T.card := by
     rw [Probability.PMF.uniformOfFintype_pi_map_restrict (π := fun _ => Bool) T,

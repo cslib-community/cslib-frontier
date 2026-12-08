@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.CompositeResiduosity
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete distinguishing bounds for decisional composite residuosity
@@ -107,9 +108,8 @@ theorem eval_dcrRandomExperiment_dcrFiniteDistinguisher_true (d : BalancedModulu
 theorem dcrAdvantage_dcrFiniteDistinguisher (d : BalancedModulus.Desc) :
     dcrAdvantage d.modulus (dcrFiniteDistinguisher d) = 1 - (d.modulus : ℝ≥0)⁻¹ := by
   rw [dcrAdvantage, Experiment.advantage, eval_dcrRealExperiment_dcrFiniteDistinguisher,
-    Game.advantage_pure_true_left, Game.failProbability_eq, Game.succProbability,
-    eval_dcrRandomExperiment_dcrFiniteDistinguisher_true, ENNReal.toNNReal_inv,
-    ENNReal.toNNReal_natCast]
+    Game.advantage_pure_true_left, Game.failProbability_eq]
+  ennreal_to_nnreal [Game.succProbability, eval_dcrRandomExperiment_dcrFiniteDistinguisher_true]
 
 /-- On `dcrRealGame`, `factorToDCR F` returns `true` with probability `1` whenever every output
 of `F n d.modulus` factors `d.modulus` nontrivially on every `d` in `(setup n).support`. -/
@@ -220,8 +220,7 @@ theorem succProbability_dcrRandomGame_factorToDCR_le
                 (ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr (hle d hd))) zero_le
             · simp [(_root_.PMF.apply_eq_zero_iff _ _).mpr hd]
       _ = (Nmin : ℝ≥0∞)⁻¹ := by rw [ENNReal.tsum_mul_right, (setup n).tsum_coe, one_mul]
-  simpa [Game.succProbability, ENNReal.toNNReal_inv] using
-    ENNReal.toNNReal_mono (ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr hNmin.ne')) hsum
+  ennreal_to_nnreal [Game.succProbability] using hsum
 
 /-- **Lower bound on DCR advantage of `factorToDCR F`.** When `F n d.modulus` produces nontrivial
 factors of every supported modulus and every supported modulus is at least `Nmin > 0`, the DCR

@@ -12,6 +12,7 @@ public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModel
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpPermHealProg
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Internal
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.WramOmega
 
@@ -436,10 +437,8 @@ private theorem realizes_initFastHdrs :
   all_goals (
     rcases d with ⟨base, ps⟩
     obtain ⟨hw3, hfit32⟩ := h
-    have h5_fit : Fits w 5 :=
-      (by decide : 5 < 2 ^ 3).trans_le (Nat.pow_le_pow_right two_pos hw3)
     first
-    | exact h5_fit.of_le (by decide)
+    | fits
     | exact hfit32.of_le (by wram_omega)
   )
 
@@ -455,18 +454,15 @@ private theorem initFastHdrsProg_step {w F base ps : ℕ}
         if off = 1 then ps else if off = 4 then 5
         else if off = 0 ∨ off = 12 ∨ off = 14 then 1 else 0) ∧
       ∀ a, (a < base ∨ base + 32 ≤ a) → m a = s.mem a := by
-  have h5_fit : Fits w 5 :=
-    (by decide : 5 < 2 ^ 3).trans_le (Nat.pow_le_pow_right two_pos hw3)
-  have h1_fit : Fits w 1 := h5_fit.of_le (by decide)
   have ha : ∀ off < 32, base + off < F := fun _ _ => by omega
   unfold initFastHdrsProg
   simp only [pure_bind]
   refine ⟨fun _ => rfl, _, CostBoundedStep.mono
-    ((CostBoundedStep.memWrite (by omega : base < F) h1_fit).bind <|
+    ((CostBoundedStep.memWrite (by omega : base < F) (by fits)).bind <|
       (CostBoundedStep.memWrite (ha hdrPoolFreeTop (by decide)) hps_fit).bind <|
-      (CostBoundedStep.memWrite (ha hdrRebStage (by decide)) h5_fit).bind <|
-      (CostBoundedStep.memWrite (ha hdrBuf0NodeAlloc (by decide)) h1_fit).bind <|
-      CostBoundedStep.memWrite (ha hdrBuf1NodeAlloc (by decide)) h1_fit) le_rfl,
+      (CostBoundedStep.memWrite (ha hdrRebStage (by decide)) (by fits)).bind <|
+      (CostBoundedStep.memWrite (ha hdrBuf0NodeAlloc (by decide)) (by fits)).bind <|
+      CostBoundedStep.memWrite (ha hdrBuf1NodeAlloc (by decide)) (by fits)) le_rfl,
     fun off hoff => ?_, fun a ha => ?_⟩ <;>
   simp only [Function.update_apply, hdrPoolFreeTop, hdrRebStage, hdrBuf0NodeAlloc,
     hdrBuf1NodeAlloc] <;>
@@ -1183,8 +1179,7 @@ private theorem realizes_rKeyInnerStep :
   realize [realizes_csrRKeyAt]
   all_goals first
     | exact h
-    | exact h.1.fits_succ h.2
-    | exact Fits.of_le (h.1.fits_succ h.2) (Nat.le_add_left 1 _)
+    | fits [h.1.fits_succ h.2]
 
 private theorem realizes_rKeyInnerLoop :
     Realizes .exact (pdInnerLoopProg csrRKeyAtProg)
@@ -1210,8 +1205,7 @@ private theorem realizes_rKeyOuterStep :
   realize [realizes_csrRKeyAt, realizes_rKeyInnerLoop]
   all_goals first
     | exact h
-    | exact h.1.fits_succ h.2
-    | exact Fits.of_le (h.1.fits_succ h.2) (Nat.le_add_left 1 _)
+    | fits [h.1.fits_succ h.2]
     | (rcases d with ⟨⟨crt, hrt⟩, i, ok⟩
        obtain ⟨⟨c, U, V, w₀, n_max, θ, henv, heq_crt, heq_hrt, hseed⟩, hi⟩ := h
        have hw_eq := henv.2.2.1; subst hw_eq
