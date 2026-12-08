@@ -7527,6 +7527,7 @@ public import CslibFrontier.Crypto.Game.HiddenBit
 public import CslibFrontier.Computability.PointerMachine.Notation
 public import CslibFrontier.Computability.Complexity.Classes.SBP.Amplification
 public import CslibFrontier.Foundations.BooleanAnalysis.CoordinateOperators
+public import CslibFrontier.Computability.PolyTime.BinaryFieldInterpolation
 public import CslibFrontier.Algorithms.WordRAM.TwoSAT.EquivDFS
 public import CslibFrontier.Foundations.BooleanAnalysis.RademacherBerryEsseen
 public import CslibFrontier.Logics.Propositional.LineProof
