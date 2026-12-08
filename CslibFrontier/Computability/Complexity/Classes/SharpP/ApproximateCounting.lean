@@ -16,17 +16,12 @@ public import CslibFrontier.Computability.Complexity.AcceptCount
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Probability.BitString.AffineHash.Word
 public import CslibFrontier.Probability.ApproximateCounting.Relative
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Polynomial
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.NthRoot
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Search
 import CslibFrontier.Computability.Probabilistic.AffineHash
-import CslibFrontier.Foundations.Data.BitString.Block
 import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Monotone
@@ -35,9 +30,9 @@ import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Complexity.Classes.PH.Collapse
 import CslibFrontier.Computability.Complexity.Classes.PH.SipserLautemann
 import CslibFrontier.Computability.Complexity.Reduction.Turing
-import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Foundations.Data.Finset.Density
 import CslibFrontier.Probability.BitString.AffineHash
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Stockmeyer's approximate counting with an `NP` oracle
@@ -592,30 +587,6 @@ private theorem eval_randomLengthPoly (n : ℕ) :
     (randomLengthPoly R q).eval n = randomLength R q n := by
   simp [randomLengthPoly]
 
-private theorem unary_of_eval {f : ℕ → ℕ} (P : Polynomial ℕ) (h : ∀ n, P.eval n = f n) :
-    ComputableInPolyTime f encUnary encUnary := by
-  rw [show f = P.eval from funext fun n => (h n).symm]
-  exact ComputableInPolyTime.unary_eval P
-
-private theorem unary_copies : ComputableInPolyTime (copies q) encUnary encUnary :=
-  unary_of_eval (Polynomial.C 7 * q) fun n => by simp
-
-private theorem unary_tupleLength :
-    ComputableInPolyTime (tupleLength R q) encUnary encUnary :=
-  unary_of_eval (Polynomial.C 7 * q * R.certLength) fun n => by simp
-
-private theorem unary_majority : ComputableInPolyTime (majority R q) encUnary encUnary :=
-  unary_of_eval (Polynomial.C 6 * (Polynomial.C 7 * q * R.certLength + 1 + (Polynomial.X + 2)))
-    fun n => by simp
-
-private theorem unary_trials : ComputableInPolyTime (trials R q) encUnary encUnary :=
-  unary_of_eval (Polynomial.C 2 * (Polynomial.C 6 *
-    (Polynomial.C 7 * q * R.certLength + 1 + (Polynomial.X + 2)))) fun n => by simp
-
-private theorem unary_seedLength : ComputableInPolyTime (seedLength R q) encUnary encUnary :=
-  unary_of_eval ((Polynomial.C 7 * q * R.certLength) * (Polynomial.C 7 * q * R.certLength) +
-    Polynomial.C 7 * q * R.certLength) fun n => by simp
-
 /-- The `k`-th root of `16` times Stockmeyer's estimate from polynomial-time levels `D` is
 computable in polynomial time. -/
 private theorem computableInPolyTime_nthRoot_estimate {β : Type} {encB : β ↪ List Bool}
@@ -639,56 +610,29 @@ private theorem computableInPolyTime_nthRoot_estimate {β : Type} {encB : β ↪
 private theorem computableInPolyTime_estimateOf :
     ComputableInPolyTime (fun x : α × List Bool => estimateOf R q x.1 x.2)
       (encProd enc encBits) encNat := by
-  have hn : ComputableInPolyTime (fun x : α × List Bool => (enc x.1).length)
-      (encProd enc encBits) encUnary := by fun_prop
-  have hyes : ComputableInPolyTime
-      (fun p : (α × List Bool) × ℕ => levelYes R q p.1.1 p.1.2 p.2)
-      (encProd (encProd enc encBits) encUnary) encBool := by
-    have hn' := hn.comp (.fst _ encUnary)
-    have hrow : ComputableInPolyTime (fun p : (α × List Bool) × ℕ =>
-        listRow (trials R q (enc p.1.1).length) p.2 p.1.2)
-        (encProd (encProd enc encBits) encUnary) encBits :=
-      ComputableInPolyTime.bitsRowWithInput ((unary_trials R q).comp hn') (.snd _ _)
-        ((ComputableInPolyTime.snd _ _).comp (.fst _ _))
-    unfold levelYes
-    exact ComputableInPolyTime.unary_lt' ((unary_majority R q).comp hn')
-      (ComputableInPolyTime.bitsCountWithInput hrow (.const true))
   unfold estimateOf
-  have h := computableInPolyTime_nthRoot_estimate ((unary_tupleLength R q).comp hn)
-    ((unary_copies q).comp hn) hyes
-  exact h
+  exact computableInPolyTime_nthRoot_estimate
+    (D := fun p : (α × List Bool) × ℕ => levelYes R q p.1.1 p.1.2 p.2)
+    (by polytime [tupleLength, copies]) (by polytime [copies]) (by
+      unfold levelYes
+      exact ComputableInPolyTime.unary_lt' (by polytime [majority, tupleLength, copies])
+        (ComputableInPolyTime.bitsCountWithInput
+          (ComputableInPolyTime.bitsRowWithInput
+            (by polytime [trials, majority, tupleLength, copies]) (by polytime) (by polytime))
+          (.const true)))
 
 /-- The queries are computable in polynomial time. -/
 private theorem computableInPolyTime_query :
     ComputableInPolyTime (fun p : (α × List Bool) × ℕ => query R q p.1 p.2)
-      (encProd (encProd enc encBits) encUnary) (encHashQuery α enc) := by
-  have hn : ComputableInPolyTime (fun p : (α × List Bool) × ℕ => (enc p.1.1).length)
-      (encProd (encProd enc encBits) encUnary) encUnary := by fun_prop
-  have hk := (unary_copies q).comp hn
-  have htr := (unary_trials R q).comp hn
-  have hK := (unary_seedLength R q).comp hn
-  have hlevel : ComputableInPolyTime (fun p : (α × List Bool) × ℕ =>
-      p.2 / trials R q (enc p.1.1).length) (encProd (encProd enc encBits) encUnary) encUnary :=
-    ComputableInPolyTime.unary_div' (.snd _ _) htr
-  have hseed : ComputableInPolyTime (fun p : (α × List Bool) × ℕ =>
-      listRow (seedLength R q (enc p.1.1).length) p.2 p.1.2)
-      (encProd (encProd enc encBits) encUnary) encBits :=
-    ComputableInPolyTime.bitsRowWithInput hK (.snd _ _)
-      ((ComputableInPolyTime.snd _ _).comp (.fst _ _))
-  have hinst : ComputableInPolyTime (fun p : (α × List Bool) × ℕ => p.1.1)
-      (encProd (encProd enc encBits) encUnary) enc :=
-    (ComputableInPolyTime.fst _ _).comp (.fst _ _)
-  unfold query
-  exact encHashQuery_mk_polyTime α enc hinst hk hlevel hseed
+      (encProd (encProd enc encBits) encUnary) (encHashQuery α enc) :=
+  encHashQuery_mk_polyTime α enc (by polytime) (by polytime [copies])
+    (by polytime [trials, majority, tupleLength, copies])
+    (by polytime [seedLength, tupleLength, copies])
 
 private theorem computableInPolyTime_queryCount : ComputableInPolyTime (fun x : α × List Bool =>
     (tupleLength R q (enc x.1).length + 1) * trials R q (enc x.1).length)
     (encProd enc encBits) encUnary := by
-  have hn : ComputableInPolyTime (fun x : α × List Bool => (enc x.1).length)
-      (encProd enc encBits) encUnary := by fun_prop
-  exact (unary_of_eval ((Polynomial.C 7 * q * R.certLength + 1) * (Polynomial.C 2 *
-    (Polynomial.C 6 * (Polynomial.C 7 * q * R.certLength + 1 + (Polynomial.X + 2)))))
-      (f := fun n => (tupleLength R q n + 1) * trials R q n) fun n => by simp).comp hn
+  polytime [tupleLength, trials, majority, copies]
 
 /-- **Stockmeyer's estimator is computable in polynomial time with a `SAT` oracle**: each query
 is reduced to `SAT` by the Cook–Levin theorem and asked as an encoded formula. -/
@@ -705,11 +649,8 @@ theorem computableInPolyTimeWithOracle_estimator :
     ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp hcount)
       (hg.encoding_comp.comp (computableInPolyTime_query R q))
   have hmem := (computableInPolyTimeWithOracle_map_mem (encCNF '' SAT)).preprocess hwords
-  have hpost : ComputableInPolyTime (fun p : (α × List Bool) × List Bool =>
-      estimateOf R q p.1.1 p.2) (encProd (encProd enc encBits) encBits) encNat :=
-    (computableInPolyTime_estimateOf R q).comp
-      (((ComputableInPolyTime.fst _ _).comp (.fst _ _)).prod (.snd _ _))
-  have h := hmem.map_with (g := fun x ans => estimateOf R q x.1 ans) hpost
+  have _ := computableInPolyTime_estimateOf R q
+  have h := hmem.map_with (g := fun x ans => estimateOf R q x.1 ans) (by polytime)
   convert h using 2 with x
   simp only [estimator, answers, List.map_map]
   congr 2
@@ -824,13 +765,9 @@ private theorem levelLanguage_mem_P
     levelLanguage R q ∈ P (encProd enc encUnary) := by
   classical
   obtain ⟨d, hd, hdL⟩ := h _ R.hashQuery.language_mem_NP
-  have hn : ComputableInPolyTime (fun x : (α × ℕ) × List Bool => (enc x.1.1).length)
-      (encProd (encProd enc encUnary) encBits) encUnary := by fun_prop
   have hQ : ComputableInPolyTime (fun x : (α × ℕ) × List Bool =>
       (⟨x.1.1, copies q (enc x.1.1).length, x.1.2, x.2⟩ : HashQuery α))
-      (encProd (encProd enc encUnary) encBits) (encHashQuery α enc) :=
-    encHashQuery_mk_polyTime α enc ((ComputableInPolyTime.fst _ _).comp (.fst _ _))
-      ((unary_copies q).comp hn) ((ComputableInPolyTime.snd _ _).comp (.fst _ _)) (.snd _ _)
+      (encProd (encProd enc encUnary) encBits) (encHashQuery α enc) := by polytime
   have hV : ComputableInPolyTime (levelTrial R q) (encProd (encProd enc encUnary) encBits)
       encBool :=
     (hd.comp hQ).of_enc_eq fun x => by
@@ -1046,9 +983,7 @@ theorem exists_deterministic_approxCount_of_NP_subset_P
   refine ⟨fun a => Nat.nthRoot (copies q (enc a).length)
     (16 * Probability.ApproximateCounting.estimate (tupleLength R q (enc a).length)
       fun j => D (a, j) = true), ?_, fun a => ?_⟩
-  · have hn : ComputableInPolyTime (fun a : α => (enc a).length) enc encUnary := by fun_prop
-    exact computableInPolyTime_nthRoot_estimate ((unary_tupleLength R q).comp hn)
-      ((unary_copies q).comp hn) hD
+  · exact computableInPolyTime_nthRoot_estimate (by polytime) (by polytime) hD
   · rw [hfV a, ← R.card_witnessSet a]
     exact le_and_mul_le_nthRoot_estimate R q a (hq _) fun j => (hDL (a, j)).symm
 
