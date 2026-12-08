@@ -3,6 +3,7 @@
 # Authors: Samuel Schlesinger
 """Unit tests for `scripts/audit_packet.py` (pure Python, no Lean installation required)."""
 import contextlib
+import gc
 import inspect
 import io
 import json
@@ -12,6 +13,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -2329,6 +2331,64 @@ register_result "demo-single" where
         self.assertEqual(ap._parse_bib_fields('title = "unclosed'), {"title": "unclosed"})
         self.assertEqual(ap._parse_bib_fields('title = "trailing\\'), {"title": "trailing\\"})
         self.assertEqual(ap._parse_bib_fields("title = {unclosed {nested"), {"title": "unclosed {nested"})
+
+    @staticmethod
+    def _min_cpu_ms(fn, payload: str, repeats: int = 5) -> float:
+        fn(payload)
+        best = float("inf")
+        for _ in range(repeats):
+            gc.collect()
+            t0 = time.process_time()
+            fn(payload)
+            dt = (time.process_time() - t0) * 1000.0
+            if dt < best:
+                best = dt
+        return best
+
+    def test_extract_md_links_and_trailing_anchor_edge_cases_and_linear_scaling(self):
+        self.assertEqual(
+            ap._extract_md_links("See [One](a/b.lean), [Skip ws](a b), [Empty](), [][x], [Two](c.lean)"),
+            [("One", "a/b.lean"), ("Two", "c.lean")],
+        )
+        self.assertEqual(
+            ap._extract_md_links("[a](b [c](d)) and [[nested](e) and [unclosed]("),
+            [("c", "d"), ("[nested", "e")],
+        )
+        self.assertEqual(
+            ap._TRAILING_ANCHOR_RE.sub("", 'Body text.\n\n<a id="nextkey"></a>  \n').strip(),
+            "Body text.",
+        )
+
+        # End-to-end check on load_assumptions_inventory with an adversarial nonvacuity cell.
+        with tempfile.TemporaryDirectory(prefix="cslib-audit-packet-assump-") as tmp_dir:
+            tmp_root = Path(tmp_dir)
+            assump_path = tmp_root / "manual/programs-crypto-and-probability/assumptions.md"
+            assump_path.parent.mkdir(parents=True, exist_ok=True)
+            adversarial_cell = "[a](" * 4000 + " [Test](../../CslibFrontierTests/Sample.lean)"
+            assump_path.write_text(
+                "# Assumptions\n\n"
+                "## Standard\n\n"
+                "| Assumption | Status | Source definition | Deviations or relation | Nonvacuity |\n"
+                "|---|---|---|---|---|\n"
+                f"| `Cslib.Crypto.Foo` | standard | [Src](x) | exact | {adversarial_cell} |\n",
+                encoding="utf-8",
+            )
+            rows = ap.load_assumptions_inventory(tmp_root)
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["nonvacuity_files"], ["CslibFrontierTests/Sample.lean"])
+
+        cases = (
+            ("md_links_[a](", ap._extract_md_links, lambda n: "[a](" * (n // 4)),
+            ("md_links_[a", ap._extract_md_links, lambda n: "[a" * (n // 2)),
+            ("md_links_ws_trap", ap._extract_md_links, lambda n: "[a](x" * (n // 5) + " )"),
+            ("trailing_anchor_newlines", lambda s: ap._TRAILING_ANCHOR_RE.sub("", s), lambda n: "\n" * n + "x"),
+        )
+        for label, fn, gen in cases:
+            with self.subTest(case=label):
+                t16 = self._min_cpu_ms(fn, gen(16384))
+                t64 = self._min_cpu_ms(fn, gen(65536))
+                self.assertLess(t64, 200.0, f"{label}: 64K took {t64:.2f}ms")
+                self.assertLess(t64 / max(t16, 0.5), 9.0, f"{label}: t16={t16:.2f}ms, t64={t64:.2f}ms")
 
 
 if __name__ == "__main__":

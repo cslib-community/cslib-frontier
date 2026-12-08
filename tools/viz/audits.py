@@ -453,24 +453,27 @@ def _split_md_row(line: str, max_cols: int | None = None) -> list[str]:
 
 
 def _strip_outer_parens(s: str) -> str:
-    """Strip one pair of balanced outer parentheses `( ... )` if they wrap the entire string."""
+    """Strip balanced outer parentheses `( ... )` wrapping the entire string in O(n) time."""
     t = s.strip()
-    while len(t) >= 2 and t[0] == "(" and t[-1] == ")":
-        depth = 0
-        wraps = True
-        for idx, ch in enumerate(t):
-            if ch == "(":
-                depth += 1
-            elif ch == ")":
-                depth -= 1
-                if depth == 0 and idx < len(t) - 1:
-                    wraps = False
-                    break
-        if wraps and depth == 0:
-            t = t[1:-1].strip()
-        else:
-            break
-    return t
+    if len(t) < 2 or t[0] != "(" or t[-1] != ")":
+        return t
+    n = len(t)
+    match = [-1] * n
+    stack: list[int] = []
+    for idx, ch in enumerate(t):
+        if ch == "(":
+            stack.append(idx)
+        elif ch == ")" and stack:
+            match[stack.pop()] = idx
+    lo, hi = 0, n - 1
+    while lo < hi and t[lo] == "(" and t[hi] == ")" and match[lo] == hi:
+        lo += 1
+        hi -= 1
+        while lo <= hi and t[lo].isspace():
+            lo += 1
+        while lo <= hi and t[hi].isspace():
+            hi -= 1
+    return t[lo : hi + 1] if lo <= hi else ""
 
 
 def _clean_note(text: str, limit: int = 240) -> str:
