@@ -1363,7 +1363,6 @@ theorem realizes_overmarsStepGen :
   all_goals (
     rcases d with ⟨⟨wp, base⟩, b⟩
     dsimp only at *
-    try simp only [Prod.mk.eta] at *
     obtain ⟨c, U, V, w₀, n_max, θ, fs, henv, rfl, hseed, hrep,
       ⟨hb, hce_or, _, hor, hcnt_le, hq_all, hbp_v, hscan16⟩⟩ := h
     obtain rfl := henv.2.2.1

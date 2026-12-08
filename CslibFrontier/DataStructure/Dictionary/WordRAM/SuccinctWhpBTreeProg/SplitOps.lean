@@ -460,6 +460,7 @@ theorem realizesBounded_writeSplitFourLayout :
     obtain ⟨B, hv, hu1, hu2, hu3⟩ := h
     rcases hv.hwEq with rfl
     dsimp only
+    proj_nf at *
     have hnr := hv.hnodeRange
     have hhdr := hv.hhdrIdx
     have hi1 : r.nodeBase + idx1 < B.totalNodes := by omega

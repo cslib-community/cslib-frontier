@@ -218,7 +218,7 @@ theorem memScan_realizes :
       (fun w args _ => Fits w 1 ∧ Fits w (args.base + args.len)) (fun _ _ => 0) := by
   unfold memScan
   realize
-  refine iterationSafe_of_stepInv _ _ w d
+  refine iterationSafe_of_stepInv _ _ w _
     (fun j st _ => st.cur + j = d.base + d.len) (fun j st t hinv => ?_)
     (show (⟨d.base, 0⟩ : ScanState).cur + d.len = d.base + d.len from rfl)
   dsimp only

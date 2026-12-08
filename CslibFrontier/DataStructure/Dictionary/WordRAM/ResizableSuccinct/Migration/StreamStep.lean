@@ -348,6 +348,7 @@ theorem realizesBounded_initNewEpochMeta :
       (WordEncoding.encode (α := (HashParams × CompParams) × ℕ))
       (WordEncoding.encode (α := Unit))
       InitNewEpochMetaPre (fun _ _ => 0) := by
+  set_option realize.stageLoopEnv true in
   realize [realizesBounded_initTableGen, realizesBounded_zeroWordsStep]
   all_goals (
     rcases d with ⟨⟨newHp, newCp⟩, newMetaBase⟩
@@ -366,8 +367,7 @@ theorem realizesBounded_initNewEpochMeta :
       (s₀ := (Memory.spec 0).clientState s (initTableGenProg
         (mkHashParams w (qBits U N) (hashB N) (totalMicroBits N) 3, newMetaBase + 225)))
       (by rw [hfr_tab]; dsimp only [offCompLM, epochHdrWords] at hlm_le; omega)).1
-    exact iterationSafe_imp hzw (fun _ => rfl) fun _ _ hs =>
-      ⟨hfit.of_le (by dsimp only [offCompLM, epochHdrWords] at hlm_le ⊢; omega), hs⟩
+    exact hzw
 
 theorem initNewEpochMetaProg_spec {w U V N newMetaBase arenaBase : ℕ}
     {θ_new : QuotHashSeed U N} {s₀ : Memory.State}
