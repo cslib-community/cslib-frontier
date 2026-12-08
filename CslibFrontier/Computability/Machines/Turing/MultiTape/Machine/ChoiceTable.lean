@@ -94,15 +94,16 @@ noncomputable def perform (track : OutputSummary) (action : Turing.Action k Bool
 
 /-- One instruction of the choice table: take or skip the candidate `j`, or reject if there is
 no such candidate. -/
-noncomputable def scan (s : ScanState k State) (symbol : Option Bool) (work : Fin k → Option Bool)
-    (bit : Bool) : Turing.Action k Bool (ScanState k State) :=
-  let candidates := ntm.actions s.1 symbol work
-  match candidates[s.2.1.val]? with
-  | none => Action.idle none
-  | some action =>
-    if bit || s.2.1.val + 1 = candidates.length then perform s.2.2 action
-    else Action.idle (some (s.1, ⟨min (s.2.1.val + 1) (Nat.card (Turing.Action k Bool State)),
-      Nat.lt_succ_of_le (min_le_right _ _)⟩, s.2.2))
+noncomputable def scan : ScanState k State → Option Bool → (Fin k → Option Bool) → Bool →
+    Turing.Action k Bool (ScanState k State)
+  | (state, j, track), symbol, work, bit =>
+    let candidates := ntm.actions state symbol work
+    match candidates[j.val]? with
+    | none => Action.idle none
+    | some action =>
+      if bit || j.val + 1 = candidates.length then perform track action
+      else Action.idle (some (state, ⟨min (j.val + 1) (Nat.card (Turing.Action k Bool State)),
+        Nat.lt_succ_of_le (min_le_right _ _)⟩, track))
 
 end ChoiceTable
 

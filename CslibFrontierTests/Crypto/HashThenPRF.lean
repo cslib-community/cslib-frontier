@@ -49,7 +49,7 @@ example (msg : List Bool) :
   rw [eval_prfRealGame_hashThenPRFWordReduction (keyLen := fun _ => 2)
     (inLen := fun _ => 1) (outLen := fun _ => 1)
     (fun _ word => word.length == 1) (fun _ _ word => word) (fun _ query => query)
-    1 (fun _ _ _ hv => beq_iff_eq.mp hv) (fun _ _ h => h) (readFirstReply msg)]
+    1 (fun _ _ _ hv => beq_iff_eq.mp hv) (fun _ _ _ h => h.le) (readFirstReply msg)]
   simp only [hashThenPRFWordRealGame, readFirstReply, ProbOracleComp.run_map,
     ProbOracleComp.run_query,
     ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map, PMF.bind_const,

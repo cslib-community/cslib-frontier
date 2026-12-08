@@ -13,7 +13,7 @@ import CslibFrontier.DataStructure.Dictionary.SuccinctWhpProb
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.KWiseIndependent.FallingMoment
 import CslibFrontier.Probability.PMF.Uniform
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -473,8 +473,7 @@ private theorem expect_salt_factor_out {c U n_max : ℕ} (hth : kickThreshold c 
       exact_mod_cast hle
     have hsup := expect_sup_minValidSalt_succ_le hth j θ₀ (BOf θ₀) hB_cap
     have hmul : (#(BOf θ₀) : ℝ) ^ 3 * ((#(BOf θ₀) : ℝ) + 3) ≤ 3 * (#(BOf θ₀) : ℝ) ^ 4 := by
-      have hm2 : (2 : ℝ) ≤ #(BOf θ₀) := by exact_mod_cast hB2
-      nlinarith [pow_nonneg (by linarith : (0 : ℝ) ≤ #(BOf θ₀)) 3]
+      cast_nlinarith [pow_nonneg (Nat.cast_nonneg (α := ℝ) #(BOf θ₀)) 3]
     calc 𝔼 sd, (if Cond (Function.update θ₀ j sd) then
             (bktSubWork c U n_max j (Function.update θ₀ j sd) (BOf θ₀) : ℝ) else 0)
         ≤ 𝔼 sd, (#(BOf θ₀) : ℝ) ^ 3 *

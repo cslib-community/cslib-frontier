@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.Basic
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -662,18 +662,12 @@ theorem explainRerandAdvantage_le (rc : G.RandomnessComposition) (hinv : rc.Inve
     G.explainRerandAdvantage rc f x D ≤
       G.rerandAdvantage f x (G.explainRerandReductionLeft hinv f D) +
         G.rerandAdvantage f x (G.explainRerandReductionRight f D) := by
-  calc G.explainRerandAdvantage rc f x D
-      ≤ Game.advantage (ProbComp.eval (G.explainRerandRealExperiment rc f x D))
-          (ProbComp.eval (G.rerandIdealExperiment f x (G.explainRerandReductionRight f D))) +
-        Game.advantage
-          (ProbComp.eval (G.rerandIdealExperiment f x (G.explainRerandReductionRight f D)))
-          (ProbComp.eval (G.explainRerandIdealExperiment f x D)) :=
-        Game.advantage_triangle _ _ _
-    _ = _ := by
-        rw [rerandAdvantage, rerandAdvantage, rerandRealExperiment_explainRerandReductionRight,
-          Game.advantage_comm (ProbComp.eval (G.explainRerandIdealExperiment f x D)),
-          eval_explainRerandRealExperiment rc hinv hcomp,
-          eval_rerandIdealExperiment_explainRerandReductionRight rc hinv]
+  unfold explainRerandAdvantage rerandAdvantage
+  rw [rerandRealExperiment_explainRerandReductionRight,
+    eval_explainRerandRealExperiment rc hinv hcomp,
+    eval_rerandIdealExperiment_explainRerandReductionRight rc hinv]
+  game_trans [ProbComp.eval (G.rerandIdealExperiment f x (G.explainRerandReductionLeft hinv f D))]
+    using [le_rfl, le_rfl]
 
 /-! ### Zero error under bijectivity in the second argument -/
 
@@ -684,8 +678,7 @@ theorem eval_rerandRealView (rc : G.RandomnessComposition)
     ProbComp.eval (G.rerandRealView f x) = ProbComp.eval (G.rerandIdealView f x) := by
   simp only [rerandRealView, rerandIdealView, ProbComp.eval_bind, ProbComp.eval_uniform,
     ProbComp.eval_pure]
-  congr 1
-  funext r
+  peel_binds r
   relabel_uniform (rc.explainGb r) with r'
   rw [rc.garble_explainGb]
   dsimp only [rerandGarbled]

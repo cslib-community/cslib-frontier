@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Logics.Propositional.Resolution.SpaceWidth
 public import CslibFrontier.Logics.Propositional.Resolution.TseitinExpander
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Tseitin formulas on expanders need linear clause space
@@ -103,9 +104,7 @@ theorem edgeExpansion_mul_card_div_three_add_three_le_of_refutableInSpace
   have hpos : (0 : ℝ) < Multigraph.minBalancedCut G.edgeEnds :=
     lt_of_lt_of_le (by have := Fintype.one_lt_card (α := V); positivity) he
   have hpos' : 0 < Multigraph.minBalancedCut G.edgeEnds := by exact_mod_cast hpos
-  have : (Multigraph.minBalancedCut G.edgeEnds : ℝ) + 3 ≤ s + Fintype.card D := by
-    exact_mod_cast (show Multigraph.minBalancedCut G.edgeEnds + 3 ≤ s + Fintype.card D by omega)
-  linarith
+  cast_linarith [show Multigraph.minBalancedCut G.edgeEnds + 3 ≤ s + Fintype.card D by omega]
 
 end Tseitin
 

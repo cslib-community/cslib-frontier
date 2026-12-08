@@ -18,10 +18,10 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Union
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -664,8 +664,7 @@ theorem uniform_not_accurate_le (f : (ι → Bool) → Bool) (θ : ℝ) (m : ℕ
   · have hcard : (#I : ℝ) ≤ (n + 2) * 2 ^ n := by
       rw [card_product, card_insert_of_notMem (by simp),
         card_image_of_injective _ (Option.some_injective _), card_univ, Fintype.card_finset]
-      push_cast
-      nlinarith [show (0 : ℝ) ≤ 2 ^ n by positivity]
+      cast_nlinarith [show (0 : ℝ) ≤ 2 ^ n by positivity]
     calc (#I : ℝ) * c ≤ ((n + 2) * 2 ^ n) * c := by gcongr
       _ = _ := by rw [hcdef]; ring
 

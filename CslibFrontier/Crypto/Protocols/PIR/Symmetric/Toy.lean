@@ -12,6 +12,7 @@ public import Mathlib.Data.Fintype.Perm
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -159,10 +160,8 @@ theorem toyScheme_isPerfectlyDataPrivate (n k : ℕ) : (toyScheme n k).IsPerfect
   intro D₀ D₁ Q hD
   simp only [Scheme.clientView, Scheme.clientViewAt, toyScheme, bind_assoc, pure_bind,
     ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
-  rw [PMF.bind_comm]
-  conv_rhs => rw [PMF.bind_comm]
-  congr 1
-  funext π
+  pmf_hoist (PMF.uniformOfFintype (Equiv.Perm (Fin n)))
+  congr 1 with π : 1
   relabel_uniform
     (fun (r : Fin n → Bool) m => xor (r m) (xor (D₀ (π.symm m)) (D₁ (π.symm m)))) with r
   have hDj (j) : D₀ (Q j) = D₁ (Q j) := congrFun hD j
@@ -306,10 +305,8 @@ theorem parallelToyScheme_isPerfectlyDataPrivate (n k : ℕ) :
   intro D₀ D₁ Q hD
   simp only [Scheme.clientView, Scheme.clientViewAt, parallelToyScheme, bind_assoc, pure_bind,
     ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
-  rw [PMF.bind_comm]
-  conv_rhs => rw [PMF.bind_comm]
-  congr 1
-  funext π
+  pmf_hoist (PMF.uniformOfFintype (Fin k → Equiv.Perm (Fin n)))
+  congr 1 with π : 1
   relabel_uniform (fun (r : Fin k → Fin n → Bool) j m =>
     xor (r j m) (xor (D₀ ((π j).symm m)) (D₁ ((π j).symm m)))) with r
   have hDj (j) : D₀ (Q j) = D₁ (Q j) := congrFun hD j

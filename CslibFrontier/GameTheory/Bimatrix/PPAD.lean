@@ -11,6 +11,7 @@ public import CslibFrontier.GameTheory.Bimatrix.FNP
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses
 import CslibFrontier.GameTheory.Bimatrix.RationalVertex
 import CslibFrontier.GameTheory.Bimatrix.ShapleyOrientation
+import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Circuit.Rational.Runtime.Determinant
 import CslibFrontier.Computability.Circuit.Rational.Runtime.Point
@@ -896,11 +897,8 @@ private lemma pivotBasisRows_spec {m n k : ℕ} (S : IntSystem m n k)
   have hTy' : T_y.card = k := hTy
   have hl'_not_y : l' ∉ T_y := hx_v.notMem_tightRows_pivotVertex hnd hrec hl_tight
   have hsub_erase : (finsetOfList m n T).erase l' ⊆ T_y := htx ▸ hy_sub
-  have hcard_erase : ((finsetOfList m n T).erase l').card = k - 1 := by
-    rw [Finset.card_erase_of_mem hl', hT.card]
-  have hkpos : 1 ≤ k := hT.card ▸ Finset.card_pos.2 ⟨l', hl'⟩
   have hcard_sdiff : (T_y \ (finsetOfList m n T).erase l').card = 1 := by
-    rw [Finset.card_sdiff_of_subset hsub_erase, hTy', hcard_erase]; omega
+    finset_card [hT.card]
   obtain ⟨c', hc'eq⟩ := Finset.card_eq_one.1 hcard_sdiff
   have hc'_sdiff : c' ∈ T_y \ (finsetOfList m n T).erase l' := by simp [hc'eq]
   have hc'_not_Tset : c' ∉ finsetOfList m n T := fun h =>
@@ -936,10 +934,7 @@ private lemma pivotBasisRows_spec {m n k : ℕ} (S : IntSystem m n k)
   have hT'_fin : finsetOfList m n T' = insert c₀' ((finsetOfList m n T).erase l') := by
     rw [hT'_eq, ← show (finSumFinEquiv c₀').val = c₀ by simp [c₀']]
     exact finsetOfList_replaceSorted
-  have hT'_card : (finsetOfList m n T').card = k := by
-    rw [hT'_fin, Finset.card_insert_of_notMem fun h => hc₀'_not_Tset (Finset.mem_erase.1 h).2,
-      hcard_erase]
-    omega
+  have hT'_card : (finsetOfList m n T').card = k := by finset_card [hT.card]
   have hT' : IsBasisList m n k T' :=
     ⟨hT'_eq ▸ replaceSorted_sorted _ _ _ _, fun _ hr => replaceSorted_lt (hT'_eq ▸ hr),
       (Finset.card_decodeFinEquiv (hT'_eq ▸ replaceSorted_sorted _ _ _ _).nodup

@@ -176,6 +176,11 @@ private theorem eraseUnwindBody_spec {d w stackBase₀ sp₀ base newMin : ℕ}
       Nat.add_sub_cancel]
     exact ⟨by struct_frame hs, by wram_simp⟩
 
+private abbrev EraseRun (w stackBase₀ sp₀ base : ℕ) {d : ℕ} (tree : Tree d) (s : Data 32) :=
+  StackRun w eraseDescentBody eraseUnwindBody 50 22 d s fun _ ret =>
+    EraseUnwindState stackBase₀ sp₀ ret ∧ Rep tree base ret.mem ∧
+      ∀ a, (a < base ∨ base + span d ≤ a) → (a < sp₀ ∨ sp₀ + d ≤ a) → ret.mem a = s.mem a
+
 /-- Terminate `eraseDescent` in one body pass when `eraseDescentBody` clears `runFlag` without
 pushing a stack frame. -/
 private theorem erase_finish {d w stackBase₀ sp₀ base key : ℕ} {tree' : Tree d} {s : Data 32}
@@ -184,20 +189,13 @@ private theorem erase_finish {d w stackBase₀ sp₀ base key : ℕ} {tree' : Tr
       s₁.regs runFlag = 0 ∧ EraseUnwindState stackBase₀ sp₀ s₁ ∧
       Rep tree' base s₁.mem ∧
       (∀ a, a < base ∨ base + span d ≤ a → s₁.mem a = s.mem a)) :
-    ∃ s₁ s₃, ExecWithin w eraseDescent s s₁ (52 * (d + 1) + 2) ∧
-      EraseUnwindState stackBase₀ sp₀ s₃ ∧
-      Rep tree' base s₃.mem ∧
-      (∀ a, (a < base ∨ base + span d ≤ a) → (a < sp₀ ∨ sp₀ + d ≤ a) → s₃.mem a = s.mem a) ∧
-      ∀ z T, ExecWithin w eraseUnwind s₃ z T →
-        ExecWithin w eraseUnwind s₁ z (24 * d + T) := by
+    EraseRun w stackBase₀ sp₀ base tree' s := by
   obtain ⟨s₁, he, hk, hu, hrep, hframe⟩ := hstep
-  refine ⟨s₁, s₁, (he.loop_once (cond := .lt zero runFlag) ?_ ?_).mono (by omega),
-    hu, hrep, fun a ha _ => hframe a ha, fun _ _ hcont => hcont.mono (by omega)⟩
-  · simp [Cond.holds_lt, hs.zero_eq, hs.runFlag_eq]
-  · simp [Cond.holds_lt, hu.zero_eq, hk]
+  exact StackRun.finish (by simp [Cond.holds_lt, hs.zero_eq, hs.runFlag_eq]) he
+    (by simp [Cond.holds_lt, hu.zero_eq, hk]) ⟨hu, hrep, fun a ha _ => hframe a ha⟩
 
 /-- Combine one frame-pushing `eraseDescentBody` step with the recursive child certificate and
-one `eraseUnwindBody` step into the CPS certificate at depth `d + 1`. -/
+one `eraseUnwindBody` step into the traversal at depth `d + 1`. -/
 private theorem erase_push_step
     {d w stackBase₀ sp₀ base key P X : ℕ} {tree' : Tree (d + 1)} {child : Tree d} {s : Data 32}
     (hs : StackEntry stackBase₀ sp₀ base key s)
@@ -220,36 +218,17 @@ private theorem erase_push_step
       StackEntry stackBase₀ (sp₀ + 1) P X next →
       Rep child P next.mem → stackBase₀ ≤ sp₀ + 1 →
       P + span d ≤ sp₀ + 1 → Fits w (sp₀ + 1 + d) →
-      ∃ s₁ s₂, ExecWithin w eraseDescent next s₁ (52 * (d + 1) + 2) ∧
-        EraseUnwindState stackBase₀ (sp₀ + 1) s₂ ∧
-        Rep (child.erase X) P s₂.mem ∧
-        (∀ a, (a < P ∨ P + span d ≤ a) → (a < sp₀ + 1 ∨ sp₀ + 1 + d ≤ a) →
-          s₂.mem a = next.mem a) ∧
-        ∀ z T, ExecWithin w eraseUnwind s₂ z T →
-          ExecWithin w eraseUnwind s₁ z (24 * d + T)) :
-    ∃ s₁ s₃, ExecWithin w eraseDescent s s₁ (52 * (d + 1 + 1) + 2) ∧
-      EraseUnwindState stackBase₀ sp₀ s₃ ∧
-      Rep tree' base s₃.mem ∧
-      (∀ a, (a < base ∨ base + span (d + 1) ≤ a) →
-        (a < sp₀ ∨ sp₀ + (d + 1) ≤ a) → s₃.mem a = s.mem a) ∧
-      ∀ z T, ExecWithin w eraseUnwind s₃ z T →
-        ExecWithin w eraseUnwind s₁ z (24 * (d + 1) + T) := by
+      EraseRun w stackBase₀ (sp₀ + 1) P (child.erase X) next) :
+    EraseRun w stackBase₀ sp₀ base tree' s := by
   obtain ⟨next, he, hentry, _, hrc_next, hnext_away, hclose⟩ := hstep
-  have hfit' : Fits w (sp₀ + 1 + d) := hfit.of_le (by omega)
-  obtain ⟨s₁, s₂, hs₁, hs₂, hrc_s₂, hframe_s₂, hunwind₁⟩ :=
-    hrec hentry hrc_next (by omega) (by omega) hfit'
-  obtain ⟨s₃, hbody, hs₃, hrep_s₃, hframe_s₃⟩ := hclose s₂ hs₂ hrc_s₂ hframe_s₂
-  have h5_d1 := five_le_span (d + 1)
-  refine ⟨s₁, s₃, (he.loop_iter (cond := .lt zero runFlag) ?_ hs₁).mono (by omega),
-    hs₃, hrep_s₃, fun a ha_t ha_s => ?_, ?_⟩
-  · simp [Cond.holds_lt, hs.zero_eq, hs.runFlag_eq]
-  · rw [hframe_s₃ a (by omega), hframe_s₂ a (by omega) (by omega), hnext_away a ha_t (by omega)]
-  · intro z T hcont
-    have hiter : ExecWithin w eraseUnwind s₂ z (24 + T) := by
-      refine (hbody.loop_iter (cond := .lt stackBase sp) ?_ hcont).mono (by omega)
-      simp only [Cond.holds_lt, hs₂.stackBase_eq, hs₂.sp_eq]
-      omega
-    exact (hunwind₁ z (24 + T) hiter).mono (by omega)
+  have childRun := hrec hentry hrc_next (by lia) (by lia) (hfit.of_le (by lia))
+  apply StackRun.step (by simp [Cond.holds_lt, hs.zero_eq, hs.runFlag_eq]) he childRun
+  rintro _ ret ⟨hret, hrep, hframe⟩
+  obtain ⟨parent, pop, hparent, treeRep, hframe'⟩ := hclose ret hret hrep hframe
+  have := five_le_span (d + 1)
+  refine ⟨by simp only [Cond.holds_lt, hret.stackBase_eq, hret.sp_eq]; lia,
+    parent, pop, hparent, treeRep, fun a ha_t ha_s => ?_⟩
+  rw [hframe' a (by lia), hframe a (by lia) (by lia), hnext_away a ha_t (by lia)]
 
 /-- Execute the prefix of `eraseDescentBody` on an internal node with `m < M` and `m ≤ key ≤ M`,
 joining the `key = m` (minimum promotion) and `key ≠ m` (coordinate splitting) paths via `WP.cut`
@@ -335,12 +314,7 @@ private theorem erase_leaf_spec {w stackBase₀ sp₀ base key m M : ℕ} {s : D
     (hs : StackEntry stackBase₀ sp₀ base key s) (ht : (Tree.leaf (some (m, M))).Valid)
     (hr : Rep (Tree.leaf (some (m, M))) base s.mem) (hm_lt : m < M)
     (hlt_m : ¬key < m) (hgt_M : ¬M < key) (ha : Fits w (base + span 0)) :
-    ∃ s₁ s₃, ExecWithin w eraseDescent s s₁ (52 * (0 + 1) + 2) ∧
-      EraseUnwindState stackBase₀ sp₀ s₃ ∧
-      Rep ((Tree.leaf (some (m, M))).erase key) base s₃.mem ∧
-      (∀ a, (a < base ∨ base + span 0 ≤ a) → (a < sp₀ ∨ sp₀ + 0 ≤ a) → s₃.mem a = s.mem a) ∧
-      ∀ z T, ExecWithin w eraseUnwind s₃ z T →
-        ExecWithin w eraseUnwind s₁ z (24 * 0 + T) := by
+    EraseRun w stackBase₀ sp₀ base ((Tree.leaf (some (m, M))).erase key) s := by
   have heq_mM : m ≠ M := Nat.ne_of_lt hm_lt
   have hMlt : M < 2 := (ht.extrema_of_bounds rfl).2.1
   have h5_le := five_le_span 0
@@ -419,19 +393,8 @@ private theorem erase_node_summary_spec {d w stackBase₀ sp₀ base key m M new
       Rep summary (base + summaryOffset) s'.mem →
       stackBase₀ ≤ sp₀ + 1 → base + summaryOffset + span d ≤ sp₀ + 1 →
       Fits w (sp₀ + 1 + d) →
-      ∃ s₁ s₂, ExecWithin w eraseDescent s' s₁ (52 * (d + 1) + 2) ∧
-        EraseUnwindState stackBase₀ (sp₀ + 1) s₂ ∧
-        Rep (summary.erase i.val) (base + summaryOffset) s₂.mem ∧
-        (∀ a, (a < base + summaryOffset ∨ base + summaryOffset + span d ≤ a) →
-          (a < sp₀ + 1 ∨ sp₀ + 1 + d ≤ a) → s₂.mem a = s'.mem a) ∧
-        ∀ z T, ExecWithin w eraseUnwind s₂ z T → ExecWithin w eraseUnwind s₁ z (24 * d + T)) :
-    ∃ s₁ s₃, ExecWithin w eraseDescent s s₁ (52 * (d + 1 + 1) + 2) ∧
-      EraseUnwindState stackBase₀ sp₀ s₃ ∧
-      Rep ((Tree.node (some (m, M)) summary cluster).erase key) base s₃.mem ∧
-      (∀ a, (a < base ∨ base + span (d + 1) ≤ a) →
-        (a < sp₀ ∨ sp₀ + (d + 1) ≤ a) → s₃.mem a = s.mem a) ∧
-      ∀ z T, ExecWithin w eraseUnwind s₃ z T →
-        ExecWithin w eraseUnwind s₁ z (24 * (d + 1) + T) := by
+      EraseRun w stackBase₀ (sp₀ + 1) (base + summaryOffset) (summary.erase i.val) s') :
+    EraseRun w stackBase₀ sp₀ base ((Tree.node (some (m, M)) summary cluster).erase key) s := by
   have heq_mM : m ≠ M := Nat.ne_of_lt hm_lt
   have h5_d := five_le_span d
   have hend_i := cluster_end_le_span d i.isLt
@@ -515,19 +478,8 @@ private theorem erase_node_cluster_spec {d w stackBase₀ sp₀ base key m M new
       Rep (cluster i) (base + clusterOffset d i.val) s'.mem →
       stackBase₀ ≤ sp₀ + 1 → base + clusterOffset d i.val + span d ≤ sp₀ + 1 →
       Fits w (sp₀ + 1 + d) →
-      ∃ s₁ s₂, ExecWithin w eraseDescent s' s₁ (52 * (d + 1) + 2) ∧
-        EraseUnwindState stackBase₀ (sp₀ + 1) s₂ ∧
-        Rep ((cluster i).erase lo) (base + clusterOffset d i.val) s₂.mem ∧
-        (∀ a, (a < base + clusterOffset d i.val ∨ base + clusterOffset d i.val + span d ≤ a) →
-          (a < sp₀ + 1 ∨ sp₀ + 1 + d ≤ a) → s₂.mem a = s'.mem a) ∧
-        ∀ z T, ExecWithin w eraseUnwind s₂ z T → ExecWithin w eraseUnwind s₁ z (24 * d + T)) :
-    ∃ s₁ s₃, ExecWithin w eraseDescent s s₁ (52 * (d + 1 + 1) + 2) ∧
-      EraseUnwindState stackBase₀ sp₀ s₃ ∧
-      Rep ((Tree.node (some (m, M)) summary cluster).erase key) base s₃.mem ∧
-      (∀ a, (a < base ∨ base + span (d + 1) ≤ a) →
-        (a < sp₀ ∨ sp₀ + (d + 1) ≤ a) → s₃.mem a = s.mem a) ∧
-      ∀ z T, ExecWithin w eraseUnwind s₃ z T →
-        ExecWithin w eraseUnwind s₁ z (24 * (d + 1) + T) := by
+      EraseRun w stackBase₀ (sp₀ + 1) (base + clusterOffset d i.val) ((cluster i).erase lo) s') :
+    EraseRun w stackBase₀ sp₀ base ((Tree.node (some (m, M)) summary cluster).erase key) s := by
   have heq_mM : m ≠ M := Nat.ne_of_lt hm_lt
   have h5_d := five_le_span d
   have hend_i := cluster_end_le_span d i.isLt
@@ -604,13 +556,7 @@ private theorem erase_node_noop {d w stackBase₀ sp₀ base key m M newMin lo :
         T' ≤ 16 ∧ z.regs runFlag = 0 ∧ EraseUnwindState stackBase₀ sp₀ z ∧
           Rep (Tree.node (some (m, M)) summary cluster) base z.mem ∧
           (∀ a, a < base ∨ base + span (d + 1) ≤ a → z.mem a = s.mem a)) :
-    ∃ s₁ s₃, ExecWithin w eraseDescent s s₁ (52 * (d + 1 + 1) + 2) ∧
-      EraseUnwindState stackBase₀ sp₀ s₃ ∧
-      Rep ((Tree.node (some (m, M)) summary cluster).erase key) base s₃.mem ∧
-      (∀ a, (a < base ∨ base + span (d + 1) ≤ a) →
-        (a < sp₀ ∨ sp₀ + (d + 1) ≤ a) → s₃.mem a = s.mem a) ∧
-      ∀ z T, ExecWithin w eraseUnwind s₃ z T →
-        ExecWithin w eraseUnwind s₁ z (24 * (d + 1) + T) := by
+    EraseRun w stackBase₀ sp₀ base ((Tree.node (some (m, M)) summary cluster).erase key) s := by
   have hm : s.mem (base + 1) = m := hr.1.2.1.1
   rw [her]; apply erase_finish hs
   refine exists_execWithin_eraseBody_internal hs ht hr hm_lt (not_lt.mp hlt_m) (not_lt.mp hgt_M)
@@ -630,18 +576,8 @@ private theorem erase_node_spec {d w stackBase₀ sp₀ base key m M : ℕ}
     (hrec : ∀ {child : Tree d} {P X : ℕ} {s' : Data 32},
       StackEntry stackBase₀ (sp₀ + 1) P X s' → child.Valid → Rep child P s'.mem →
       stackBase₀ ≤ sp₀ + 1 → P + span d ≤ sp₀ + 1 → Fits w (sp₀ + 1 + d) →
-      ∃ s₁ s₂, ExecWithin w eraseDescent s' s₁ (52 * (d + 1) + 2) ∧
-        EraseUnwindState stackBase₀ (sp₀ + 1) s₂ ∧
-        Rep (child.erase X) P s₂.mem ∧
-        (∀ a, (a < P ∨ P + span d ≤ a) → (a < sp₀ + 1 ∨ sp₀ + 1 + d ≤ a) → s₂.mem a = s'.mem a) ∧
-        ∀ z T, ExecWithin w eraseUnwind s₂ z T → ExecWithin w eraseUnwind s₁ z (24 * d + T)) :
-    ∃ s₁ s₃, ExecWithin w eraseDescent s s₁ (52 * (d + 1 + 1) + 2) ∧
-      EraseUnwindState stackBase₀ sp₀ s₃ ∧
-      Rep ((Tree.node (some (m, M)) summary cluster).erase key) base s₃.mem ∧
-      (∀ a, (a < base ∨ base + span (d + 1) ≤ a) →
-        (a < sp₀ ∨ sp₀ + (d + 1) ≤ a) → s₃.mem a = s.mem a) ∧
-      ∀ z T, ExecWithin w eraseUnwind s₃ z T →
-        ExecWithin w eraseUnwind s₁ z (24 * (d + 1) + T) := by
+      EraseRun w stackBase₀ (sp₀ + 1) P (child.erase X) s') :
+    EraseRun w stackBase₀ sp₀ base ((Tree.node (some (m, M)) summary cluster).erase key) s := by
   have heq_mM : m ≠ M := Nat.ne_of_lt hm_lt
   have ha : Fits w (base + span (d + 1)) := hfit.of_le (by omega)
   obtain ⟨newMin, i, lo, htarget, hcase_eq, hcase_ne⟩ :=
@@ -681,17 +617,12 @@ private theorem erase_node_spec {d w stackBase₀ sp₀ base key m M : ℕ}
     · exact erase_node_cluster_spec hs ht hr hm_lt hlt_m hgt_M htarget hcase_eq hcase_ne
         hcb hcm hsp_le hdisj hfit fun he' => hrec he' (ht.2.2.1 i)
 
-/-- Combined inductive certification of `eraseDescent` and CPS `eraseUnwind` at any depth. -/
+/-- Deletion at any depth, including the return-loop prefix that restores this caller. -/
 private theorem erase_spec {d w stackBase₀ sp₀ base key : ℕ} {tree : Tree d} {s : Data 32}
     (hs : StackEntry stackBase₀ sp₀ base key s) (ht : tree.Valid)
     (hr : Rep tree base s.mem) (hsp_le : stackBase₀ ≤ sp₀)
     (hdisj : base + span d ≤ sp₀) (hfit : Fits w (sp₀ + d)) :
-    ∃ s₁ s₃, ExecWithin w eraseDescent s s₁ (52 * (d + 1) + 2) ∧
-      EraseUnwindState stackBase₀ sp₀ s₃ ∧
-      Rep (tree.erase key) base s₃.mem ∧
-      (∀ a, (a < base ∨ base + span d ≤ a) → (a < sp₀ ∨ sp₀ + d ≤ a) → s₃.mem a = s.mem a) ∧
-      ∀ z T, ExecWithin w eraseUnwind s₃ z T →
-        ExecWithin w eraseUnwind s₁ z (24 * d + T) := by
+    EraseRun w stackBase₀ sp₀ base (tree.erase key) s := by
   have ha : Fits w (base + span d) := hfit.of_le (by omega)
   have h5_le := five_le_span d
   have hbase4 : Fits w (base + 4) := ha.of_le (by omega)
@@ -745,10 +676,8 @@ theorem erase_loop_spec {d w stackBase₀ base key : ℕ} {tree : Tree d} {s : D
       z.regs sp = stackBase₀ ∧
       (∀ a, (a < base ∨ base + span d ≤ a) →
         (a < stackBase₀ ∨ stackBase₀ + d ≤ a) → z.mem a = s.mem a) := by
-  obtain ⟨s₁, z, hs₁, hz, hrep, hframe, hunwind₁⟩ :=
-    erase_spec hs ht hr le_rfl hdisj hfit
-  have hunwind := hunwind₁ z 2
-    (ExecWithin.loop_exit (by simp [Cond.holds_lt, hz.stackBase_eq, hz.sp_eq]))
-  exact ⟨z, (hs₁.seq hunwind).mono (by omega), hrep, hz.sp_eq, hframe⟩
+  obtain ⟨_, z, run, hz, hrep, hframe⟩ := (erase_spec hs ht hr le_rfl hdisj hfit).execWithin
+    (fun _ _ ⟨h, _⟩ => by simp [Cond.holds_lt, h.stackBase_eq, h.sp_eq])
+  exact ⟨z, run.mono (by lia), hrep, hz.sp_eq, hframe⟩
 
 end Cslib.DataStructure.VanEmdeBoas.WordRAM

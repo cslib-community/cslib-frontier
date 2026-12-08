@@ -16,7 +16,6 @@ import CslibFrontier.Computability.WordRAM.Randomized.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
-import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -327,7 +326,7 @@ private theorem computeScaleCode_execWithin {w c_exp n_max : ℕ} {x : Data 19}
   have hM_lt : tableBits n_max < tableSize n_max := Nat.lt_two_pow_self
   have hsp : space c_exp n_max =
       20 + hashPairSpace c_exp n_max + 2 * tableSize n_max + 2 * n_max := rfl
-  wram_exec [computeScaleCode]
+  wram_exec * [computeScaleCode]
   exact ⟨rfl, fun r hr => by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp,
     by wram_simp, by wram_simp⟩
 
@@ -357,11 +356,11 @@ theorem allocSpan_execWithin {w base c_exp n_max U : ℕ} {x : Data 19}
   have hfit_sp : Fits w (space c_exp n_max) := by fits
   unfold allocSpan spanSteps
   refine WP.exists_execWithin (WP.seq ?_)
-  wram_exec [hfr]
+  wram_exec *
   wram_call (computeScaleCode_execWithin (c_exp := c_exp) (n_max := n_max) hfit_sp hfit_ev)
     with d ⟨hd_mem, hd_low, -, -, -, -, -, hd_13⟩
   have hd_0 : d.regs 0 = base := by regs_frame
-  wram_exec [hd_0, hd_13]
+  wram_exec *
   exact ⟨hd_mem, by regs_frame, by wram_simp, by regs_frame, by regs_frame⟩
 
 /-- Subprogram storing the static header constants `base + 0 .. 10`, saving `reg 1` (`frontierReg`)
@@ -421,7 +420,7 @@ private theorem writeHeaderAndAdvanceCode_exec {w base c_exp n_max U : ℕ} {x :
       y.mem (base + 19) = base + space c_exp n_max ∧
       (∀ a, (a < base ∨ base + 20 ≤ a) → y.mem a = x.mem a) := by
   have hle_sp := le_space c_exp n_max
-  wram_exec [writeHeaderAndAdvanceCode, h0, h1, h3, h4, h6, h8, h9, h10, h11]
+  wram_exec * [writeHeaderAndAdvanceCode]
   refine ⟨by wram_simp [hashBase], by wram_simp, by wram_simp, by wram_simp, ?_, by wram_simp,
     by wram_simp, fun a ha => by mem_frame⟩
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> wram_simp <;> rfl
@@ -443,7 +442,7 @@ private theorem restoreAfterHashInitCode_exec {w base c_exp n_max : ℕ} {d : Da
     Exec w restoreAfterHashInitCode d (restoreAfterHashInitData base c_exp n_max d) 5 := by
   have hle_sp := le_space c_exp n_max
   unfold restoreAfterHashInitCode restoreAfterHashInitData
-  wram_exec [h0, hm19, hashBase, Nat.add_sub_cancel]
+  wram_exec * [hashBase, Nat.add_sub_cancel]
 
 @[simp]
 private theorem restoreAfterHashInitData_mem (base c_exp n_max : ℕ) (d : Data 19) :
@@ -560,7 +559,7 @@ theorem initSetup_spec {w base c_exp n_max U V : ℕ} {x₁ : Data 19}
   have hle_hp := le_hashPairSpace c_exp n_max
   have hts : tableSize n_max = 2 ^ tableBits n_max := rfl
   have h4le := four_mul_max_le_tableSize n_max
-  have hfit_n : Fits w (max n_max 2) := hfit_sp.of_le (by wram_omega)
+  have hfit_n : Fits w (max n_max 2) := by wram_omega
   have hfit_hp : Fits w (hashBase base + hashPairSpace c_exp n_max) := by wram_omega
   obtain ⟨d1, ⟨t_sc, ht_sc, he_sc⟩, hd1_mem, hd1_low, hd1_6, hd1_8, hd1_9, hd1_10,
       hd1_11, -⟩ :=
@@ -699,9 +698,9 @@ private theorem evalHashAtBaseCode_execWithin (second : Bool) {w base c_exp n_ma
           hw hfit_hp
       exact ⟨s2, he, h0', h2', hm⟩
   unfold evalHashAtBaseCode evalHashAtBaseSteps shiftToHashBaseCode unshiftFromHashBaseCode
-  wram_exec [h0, show base + 20 = hashBase base from rfl]
+  wram_exec * [show base + 20 = hashBase base from rfl]
   wram_call hs1_eval with s2 ⟨hs2_0, hs2_2, hs2_mem⟩
-  wram_exec [hs2_0, hashBase, Nat.add_sub_cancel]
+  wram_exec * [hashBase, Nat.add_sub_cancel]
   exact ⟨by wram_simp, by wram_simp [hs2_2], hs2_mem⟩
 
 /-- Distributional execution specification for `resampleAtBaseCode`. -/
@@ -721,8 +720,7 @@ theorem resampleAtBaseCode_execCodeDist {w base c_exp n_max U : ℕ} {x : Data 1
         (∀ a, (a < hashBase base ∨
           hashBase base + hashPairSpace c_exp n_max ≤ a) → y.mem a = x.mem a) := by
   have hle_sp := le_space c_exp n_max
-  have hfit_hp : Fits w (hashBase base + hashPairSpace c_exp n_max) :=
-    hfit_end.of_le (by dsimp only [hashBase, space]; omega)
+  have hfit_hp : Fits w (hashBase base + hashPairSpace c_exp n_max) := by wram_omega
   set s1 := (x.set 15 20).set 0 (hashBase base)
   obtain ⟨hres_dist, hres_law, hres_supp⟩ :=
     resampleHashPairCode_execCodeDist (w := w) (x := s1) htab (by wram_simp [s1]) hfit_hp hfit_q
@@ -760,7 +758,7 @@ theorem loadHeaderCode_exec {w base off : ℕ} (dst : Fin 19) {x : Data 19}
     (hfit_addr : Fits w (base + off)) :
     Exec w (loadHeaderCode dst off) x
       (((x.set 15 off).set dst (base + off)).set dst (x.mem (base + off))) 3 := by
-  wram_exec [loadHeaderCode, h0]
+  wram_exec * [loadHeaderCode]
 
 /-- Helper subprogram that stores `reg src` into `mem[base + off]` using `reg 15, 16` as scratch. -/
 @[expose]
@@ -776,7 +774,7 @@ theorem storeHeaderCode_exec {w base off : ℕ} (src : Fin 19) {x : Data 19}
     (hfit_addr : Fits w (base + off)) :
     Exec w (storeHeaderCode off src) x
       (((x.set 15 off).set 16 (base + off)).write (base + off) (x.regs src)) 3 := by
-  wram_exec [storeHeaderCode, h0]
+  wram_exec * [storeHeaderCode]
 
 /-- Helper subprogram that stores constant `val` into `mem[base + off]` using `reg 15, 16, 18` as
 scratch. -/
@@ -844,7 +842,7 @@ private theorem probeCheckOccupiedCode_execWithin {w base c_exp n_max U : ℕ}
     exact Option.some.inj hkey_idx
   unfold probeCheckOccupiedCode loadHeaderCode storeHeaderConstCode storeHeaderCode
   by_cases hku : e.key = u <;>
-    wram_exec [h0, h17, hm9, hm11, hmem_key, hks_eq, hku, Fin.val_inj, Nat.add_sub_cancel] <;>
+    wram_exec * [hks_eq, hku, Fin.val_inj, Nat.add_sub_cancel] <;>
     exact ⟨by regs_frame, by wram_simp [hku], by wram_simp [hku], by mem_frame⟩
 
 /-- Every entry in `tbl` comes from `ks` at its recorded index `e.idx`. -/
@@ -899,7 +897,7 @@ private theorem probeTableSlotCode_execWithin (second : Bool) {w base c_exp n_ma
   let b := cond second (evalHash2 θ u) (evalHash1 θ u)
   have hb_lt := b.isLt
   have hoff_le : tablePtrOff ≤ 10 := by cases second <;> decide
-  have hm_ptr : x.mem (base + tablePtrOff) = tableBase := by
+  have hm_ptr : x.mem (base + cond second 8 7) = tableBase := by
     cases second <;> [exact hm7; exact hm8]
   have htb_hi : tableBase + 2 ^ tableBits n_max ≤ base + space c_exp n_max := by
     rw [← hts]
@@ -912,23 +910,21 @@ private theorem probeTableSlotCode_execWithin (second : Bool) {w base c_exp n_ma
     · exact htiv e (Or.inl ⟨evalHash1 θ u, he⟩)
     · exact htiv e (Or.inr ⟨evalHash2 θ u, he⟩)
   unfold probeTableSlotCode probeTableSlotSteps loadHeaderCode
-  wram_exec [h0, hm11]
+  wram_exec *
   wram_call (evalHashAtBaseCode_execWithin second (u := u) hrep_hash (by regs_frame) (by wram_simp)
       hw hfit_end)
     with s2 ⟨hs2_0, hs2_2, hs2_mem⟩
   have hs2_mem_x : s2.mem = x.mem := hs2_mem
   change s2.regs 2 = b.val at hs2_2
-  wram_exec -split [hs2_0, hs2_2, (show s2.mem (base + cond second 8 7) = tableBase by
-      rw [hs2_mem_x]; exact hm_ptr),
-    (show s2.mem (tableBase + b.val) = encodeSlot slotOpt by rw [hs2_mem_x]; exact hslot_mem)]
+  wram_exec * -split [hs2_mem_x, hm_ptr, hslot_mem]
   cases hslot_eq : slotOpt with
   | none =>
-    wram_exec [encodeSlot_none]
+    wram_exec * [encodeSlot_none]
     exact ⟨by regs_frame, congrFun hs2_mem_x _, congrFun hs2_mem_x _,
       fun a _ _ => congrFun hs2_mem_x a⟩
   | some e =>
     obtain ⟨hidx_lt, hkey_idx⟩ := hslot_valid e hslot_eq
-    wram_exec [encodeSlot_some]
+    wram_exec * [encodeSlot_some]
     wram_call (probeCheckOccupiedCode_execWithin (c_exp := c_exp) (e := e) (u := u)
       (by regs_frame) (by wram_simp [encodeSlot_some])
       (by dsimp only [Data.set]; rw [hs2_mem_x]; exact hm9)
@@ -982,7 +978,7 @@ theorem probeKeyCode_execWithin {w base c_exp n_max U : ℕ}
   have hhp := le_hashPairSpace c_exp n_max
   have hts : tableSize n_max = 2 ^ tableBits n_max := rfl
   unfold probeKeyCode probeKeySteps storeHeaderConstCode storeHeaderCode loadHeaderCode
-  wram_exec [h0]
+  wram_exec *
   refine WP.name fun s1 hs1 => ?_
   have hs1_13 : s1.mem (base + 13) = 0 := by mem_frame
   wram_call (probeTableSlotCode_execWithin false (θ := θ) (ks := ks) (tbl := tbl) (u := u)
@@ -995,7 +991,7 @@ theorem probeKeyCode_execWithin {w base c_exp n_max U : ℕ}
   by_cases hfound1 : ∃ e₁, tbl.t1 (evalHash1 θ u) = some e₁ ∧ e₁.key = u
   · obtain ⟨e₁, ht1, hk1⟩ := hfound1
     simp only [ht1, hk1, ↓reduceIte] at hs2_13 hs2_14
-    wram_exec [hs2_0, hs2_13]
+    wram_exec *
     refine ⟨by regs_frame, ?_, by mem_frame⟩
     simp only [lookupEntry, ht1, hk1, ↓reduceIte]
     exact ⟨hs2_13, hs2_14⟩
@@ -1004,7 +1000,7 @@ theorem probeKeyCode_execWithin {w base c_exp n_max U : ℕ}
       cases ht1 : tbl.t1 (evalHash1 θ u) with
       | none => rfl
       | some e₁ => simp only [show e₁.key ≠ u from fun h => hfound1 ⟨e₁, ht1, h⟩, ↓reduceIte]
-    wram_exec [hs2_0, hs2_13_eq]
+    wram_exec *
     wram_call (probeTableSlotCode_execWithin true (θ := θ) (ks := ks) (tbl := tbl) (u := u)
         (by struct_frame hhdr) (hrep_hash.congr_of_ge_hashBase (by mem_frame))
         (by struct_frame hslots) htiv hlen_le (by mem_frame)
@@ -1070,7 +1066,7 @@ theorem queryCode_execWithin {w base c_exp n_max U V : ℕ}
   unfold queryCode querySteps branchHeaderPosCode queryFoundBranchCode storeHeaderCode
     loadHeaderCode
   refine WP.exists_execWithin (WP.bounded hx_bdd ?_)
-  wram_exec [h0, h3]
+  wram_exec *
   refine WP.name fun s1 hs1 => ?_
   wram_call (probeKeyCode_execWithin (ks := ks) (tbl := tbl) (u := u)
       (by struct_frame hhdr) (hhash.congr_of_ge_hashBase (by mem_frame)) (by struct_frame hslots)
@@ -1098,7 +1094,7 @@ theorem queryCode_execWithin {w base c_exp n_max U V : ℕ}
     have hsu : s u = some (s2.mem (valsBase base c_exp n_max + idx)) :=
       hks_idx ▸ (hs2_kv.2.2.2.2.1 idx hlt).2
     have hv_lt : s2.mem (valsBase base c_exp n_max + idx) < V := hvb u _ hsu
-    wram_exec [hs2_0, hs2_lookup.1, hs2_lookup.2, hs2_hdr.2.2.2.2.2.2.2.2.2]
+    wram_exec * [hs2_lookup.1, hs2_lookup.2, hs2_hdr.2.2.2.2.2.2.2.2.2]
     exact fun hb => ⟨by omega, by wram_simp [hsu, encodeOptionNat],
       hrep2 _ hb (by regs_frame) rfl, hs2_seed_x, hs2_mod⟩
   · have hlkp := pureReplay_lookupEntry_of_notMem hnodup hreplay hmem
@@ -1106,7 +1102,7 @@ theorem queryCode_execWithin {w base c_exp n_max U V : ℕ}
     have hsu : s u = none := by
       rw [← Dictionary.notMem_dom_iff]
       exact fun h => hmem ((hdom_iff u).mpr h)
-    wram_exec [hs2_0, hs2_lookup]
+    wram_exec *
     exact fun hb => ⟨by omega, by wram_simp [hsu, encodeOptionNat],
       hrep2 _ hb (by regs_frame) rfl, hs2_seed_x, hs2_mod⟩
 
@@ -1209,7 +1205,7 @@ private theorem putTableSlotCode_execWithin (second : Bool) {w base c_exp n_max 
   let slotFn := cond second tbl.t2 tbl.t1
   have hb_lt := b₀.isLt
   have hptr_lt : tablePtrOff < 20 := by cases second <;> decide
-  have hm_ptr : x.mem (base + tablePtrOff) = tableBase := by
+  have hm_ptr : x.mem (base + cond second 8 7) = tableBase := by
     cases second <;> [exact hm7; exact hm8]
   have htb_ge : t1Base base c_exp n_max ≤ tableBase := by
     cases second <;> dsimp only [tableBase, Bool.cond_false, Bool.cond_true] <;> wram_omega
@@ -1261,20 +1257,16 @@ private theorem putTableSlotCode_execWithin (second : Bool) {w base c_exp n_max 
   have htiv_res : TableIdxValid ks res.1 := hres_fst ▸ htiv.putSide second he
   unfold putTableSlotCode putTableSlotSteps putSlotSwapCode putDisplacedBranchCode
     storeHeaderConstCode storeHeaderCode loadHeaderCode
-  wram_exec [h0, hm11]
+  wram_exec *
   wram_call (evalHashAtBaseCode_execWithin second (u := e.key) hrep_hash (by regs_frame)
       (by wram_simp) hw hfit_end)
     with s2 ⟨hs2_0, hs2_2, hs2_mem⟩
+  have hs2_mem_x : s2.mem = x.mem := hs2_mem
   change s2.regs 2 = b₀.val at hs2_2
   rw [hres_snd]
   cases hold : slotFn b₀ with
   | none =>
-    wram_exec [hs2_0, hs2_2,
-      (show s2.mem (base + cond second 8 7) = tableBase by rw [hs2_mem]; exact hm_ptr),
-      (show s2.mem (base + 12) = e.idx by rw [hs2_mem]; exact hm12),
-      (show s2.mem (tableBase + b₀.val) = encodeSlot (slotFn b₀) by
-        rw [hs2_mem]; exact hslots_side b₀),
-      hold, encodeSlot_none]
+    wram_exec * [hs2_mem_x, hm_ptr, hm12, hslots_side b₀, hold, encodeSlot_none]
     exact ⟨by regs_frame, hslots_post _ (by mem_frame) (by mem_frame), htiv_res,
       by mem_frame, by mem_frame⟩
   | some e_old =>
@@ -1282,16 +1274,8 @@ private theorem putTableSlotCode_execWithin (second : Bool) {w base c_exp n_max 
     have hks_eq : ks[e_old.idx] = e_old.key := by
       rw [List.getElem?_eq_getElem hidx_lt] at hkey_idx
       exact Option.some.inj hkey_idx
-    wram_exec [hs2_0, hs2_2,
-      (show s2.mem (base + cond second 8 7) = tableBase by rw [hs2_mem]; exact hm_ptr),
-      (show s2.mem (base + 12) = e.idx by rw [hs2_mem]; exact hm12),
-      (show s2.mem (tableBase + b₀.val) = encodeSlot (slotFn b₀) by
-        rw [hs2_mem]; exact hslots_side b₀),
-      hold, encodeSlot_some,
-      (show s2.mem (base + 9) = keysBase base c_exp n_max by rw [hs2_mem]; exact hm9),
-      (show s2.mem (keysBase base c_exp n_max + e_old.idx) = ks[e_old.idx].val by
-        rw [hs2_mem]; exact hmem_keys _ hidx_lt),
-      hks_eq, Nat.add_sub_cancel]
+    wram_exec * [hs2_mem_x, hm_ptr, hm12, hslots_side b₀, hold, encodeSlot_some, hm9,
+      hmem_keys _ hidx_lt, hks_eq, Nat.add_sub_cancel]
     exact ⟨by regs_frame, hslots_post _ (by mem_frame) (by mem_frame), htiv_res,
       ⟨by mem_frame, by mem_frame, by mem_frame, hidx_lt, hkey_idx⟩, by mem_frame⟩
 
@@ -1360,21 +1344,20 @@ private theorem evictRoundBodyCode_execWithin {w base c_exp n_max U fuel : ℕ}
   | none =>
     have hres_eq : res = (tbl₁, none) := by simp only [res, pureEvictRound, hput1]
     rw [hres_eq]
-    wram_exec [hs1_0, hs1_out, Nat.add_sub_cancel,
-      (by mem_frame : s1.mem (base + 15) = fuel + 1)]
+    wram_exec * [Nat.add_sub_cancel, (by mem_frame : s1.mem (base + 15) = fuel + 1)]
     exact ⟨by regs_frame, by struct_frame hhdr, hrep_hash.congr_of_footprint (by mem_frame),
       by struct_frame hs1_slots, hs1_tiv, by mem_frame, by mem_frame, by mem_frame⟩
   | some e₁ =>
     have hres_eq : res = putT2 (evalHash2 θ) tbl₁ e₁ := by simp only [res, pureEvictRound, hput1]
     rw [hres_eq]
     obtain ⟨hs1_16, hs1_11, hs1_12, he₁⟩ := hs1_out
-    wram_exec [hs1_0, hs1_16]
+    wram_exec *
     wram_call (putTableSlotCode_execWithin true (by struct_frame hhdr)
         (hrep_hash.congr_of_footprint (by mem_frame)) hs1_slots hs1_tiv he₁ hlen_le
         (by mem_frame) (by regs_frame) hs1_11 hs1_12 hw hfit_end)
       with s4 ⟨hs4_0, hs4_slots, hs4_tiv, hs4_out, hs4_frame⟩
     dsimp only [Bool.cond_true] at hs4_slots hs4_tiv hs4_out
-    wram_exec [hs4_0, Nat.add_sub_cancel, (by mem_frame : s4.mem (base + 15) = fuel + 1)]
+    wram_exec * [Nat.add_sub_cancel, (by mem_frame : s4.mem (base + 15) = fuel + 1)]
     refine ⟨by regs_frame, by struct_frame hhdr, hrep_hash.congr_of_footprint (by mem_frame),
       by struct_frame hs4_slots, hs4_tiv, by mem_frame, ?_, by mem_frame⟩
     cases hput2 : (putT2 (evalHash2 θ) tbl₁ e₁).2 with
@@ -1403,9 +1386,9 @@ private theorem syncEvictCondCode_exec {w base c_exp n_max act fuel : ℕ} {x : 
       y.regs 18 = 0 ∧
       y.mem = x.mem := by
   have hle_sp := le_space c_exp n_max
-  have hfit_prod : Fits w (act * fuel) :=
-    hfit_fuel.of_le ((Nat.mul_le_mul_right fuel hact).trans_eq (Nat.one_mul fuel))
-  wram_exec [syncEvictCondCode, loadHeaderCode, h0, hm15, hm16]
+  have hfit_prod : Fits w (act * fuel) := by
+    fits [(Nat.mul_le_mul_right fuel hact).trans_eq (Nat.one_mul fuel)]
+  wram_exec * [syncEvictCondCode, loadHeaderCode]
   exact ⟨by regs_frame, by wram_simp, by wram_simp, rfl⟩
 
 private def evictLoopInner (c_exp n_max : ℕ) : Code .exact 19 :=

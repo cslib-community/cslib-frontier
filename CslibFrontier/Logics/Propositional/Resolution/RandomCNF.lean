@@ -9,13 +9,13 @@ module
 
 public import CslibFrontier.Logics.Propositional.Resolution.BoundaryExpansion
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.CardEmbedding
 import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Data.Nat.Factorial.Basic
 import Mathlib.Data.Nat.Sqrt
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -229,11 +229,8 @@ private theorem random3CNFProb_compl {n m : ℕ} (hn : 3 ≤ n)
   have hsum : (Finset.univ.filter (fun ω => ¬ P ω)).card + (Finset.univ.filter P).card =
       Fintype.card (Fin m → Exact3Clause n) := by
     rw [← Finset.card_union_of_disjoint hdisj, hunion, Finset.card_univ]
-  have hsumR : ((Finset.univ.filter (fun ω => ¬ P ω)).card : ℝ) +
-      ((Finset.univ.filter P).card : ℝ) = (Fintype.card (Fin m → Exact3Clause n) : ℝ) := by
-    exact_mod_cast hsum
   field_simp [hpos.ne']
-  linarith
+  cast_linarith
 
 private theorem random3CNFProb_or_le {n m : ℕ} (P Q : (Fin m → Exact3Clause n) → Prop) :
     random3CNFProb n m (fun ω => P ω ∨ Q ω) ≤
@@ -680,9 +677,8 @@ private theorem sum_Icc_expansion_terms_le {n : ℕ} (hn : 2 ^ 51 ≤ n) :
     dsimp only [f]
     rw [hs]
     have h1 : (2 * (s : ℝ) / (n : ℝ)) ^ 2 ≤ (2 * (s : ℝ)) ^ 2 / (n : ℝ) := by
-      have hn1 : (1 : ℝ) ≤ n := by exact_mod_cast (show 1 ≤ n by omega)
       rw [div_pow, div_le_div_iff₀ (pow_pos hn_pos 2) hn_pos]
-      exact mul_le_mul_of_nonneg_left (by nlinarith) (sq_nonneg _)
+      exact mul_le_mul_of_nonneg_left (by cast_nlinarith [show 1 ≤ n by omega]) (sq_nonneg _)
     calc (324 : ℝ) ^ s * (2 * (s : ℝ) / (n : ℝ)) ^ 2
         ≤ (324 : ℝ) ^ s * ((2 * (s : ℝ)) ^ 2 / (n : ℝ)) :=
           mul_le_mul_of_nonneg_left h1 (by positivity)
@@ -708,24 +704,20 @@ private theorem sum_Icc_expansion_terms_le {n : ℕ} (hn : 2 ^ 51 ≤ n) :
         f s ≤ (32 * (B / (n : ℝ))) * (1 / 2 : ℝ) ^ s := by
       intro s hs
       simp only [Finset.mem_Icc] at hs
-      have hq1 : 2 * (s : ℝ) / (n : ℝ) ≤ 1 := by
-        rw [div_le_one hn_pos]
-        have : 2 * s ≤ n := by omega
-        exact_mod_cast this
+      have hq1 : 2 * (s : ℝ) / (n : ℝ) ≤ 1 :=
+        (div_le_one hn_pos).mpr (by cast_linarith [show 2 * s ≤ n by omega])
       have hsq : (2 * (s : ℝ) / (n : ℝ)) ^ 2 ≤ 4 / (n : ℝ) := by
         have hs2 : s ^ 2 ≤ n := by
           calc s ^ 2 = s * s := sq s
             _ ≤ Nat.sqrt n * Nat.sqrt n := Nat.mul_le_mul hs.2 hs.2
             _ ≤ n := Nat.sqrt_le n
         rw [div_pow, div_le_div_iff₀ (pow_pos hn_pos 2) hn_pos]
-        have hs2R : (s : ℝ) ^ 2 ≤ n := by exact_mod_cast hs2
-        nlinarith
+        cast_nlinarith
       have hBn : B / (n : ℝ) ≤ (1 / 2 : ℝ) ^ 5 := by
         dsimp only [B]
         rw [div_le_iff₀ hn_pos]
-        have hnR : (2 ^ 51 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn
         norm_num
-        linarith
+        cast_linarith
       have h5 : (f s) ^ 5 ≤ ((32 * (B / (n : ℝ))) * (1 / 2 : ℝ) ^ s) ^ 5 := by
         have hshift : (32 : ℝ) * (1 / 2 : ℝ) ^ s = (1 / 2 : ℝ) ^ (s - 5) := by
           have hpow : (1 / 2 : ℝ) ^ s = (1 / 2 : ℝ) ^ 5 * (1 / 2 : ℝ) ^ (s - 5) := by
@@ -775,8 +767,7 @@ private theorem sum_Icc_expansion_terms_le {n : ℕ} (hn : 2 ^ 51 ≤ n) :
               _ ≤ n := Nat.div_mul_le_self n (2 ^ 25)
           have h2 : 2 * s * 2 ^ 24 = s * 2 ^ 25 := by ring
           linarith
-        have h2sR : (2 * s * 2 ^ 24 : ℝ) ≤ n := by exact_mod_cast h2s
-        linarith
+        cast_linarith
       have hq1 : 2 * (s : ℝ) / (n : ℝ) ≤ 1 := hq.trans (by norm_num)
       have hbase : (324 : ℝ) ^ 5 * (2 * (s : ℝ) / (n : ℝ)) ^ 2 ≤ (1 / 2 : ℝ) ^ 5 := by
         calc (324 : ℝ) ^ 5 * (2 * (s : ℝ) / (n : ℝ)) ^ 2
@@ -895,9 +886,7 @@ theorem isHard3CNF_of_random3CNF {n : ℕ} (hn : 12 * 2 ^ 29 ≤ n)
       have hdiv : n ≤ (W + 1) * 2 ^ 29 := by
         have := Nat.lt_div_mul_add (a := n) (b := 2 ^ 29) (by positivity)
         omega
-      have hdivR : (n : ℝ) ≤ ((W : ℝ) + 1) * (2 ^ 29 : ℝ) := by exact_mod_cast hdiv
-      have hnR : (12 * 2 ^ 29 : ℝ) ≤ n := by exact_mod_cast hn
-      nlinarith
+      cast_nlinarith
     have harg : (n : ℝ) / 2 ^ 63 ≤ (((W : ℝ) - 3 - 2) ^ 2 / (8 * (n : ℝ))) := by
       have hsq : ((n : ℝ) / 2 ^ 30) ^ 2 ≤ ((W : ℝ) - 3 - 2) ^ 2 :=
         pow_le_pow_left₀ (by positivity) hW_lower 2

@@ -439,15 +439,9 @@ theorem RabinOneWay.indcpaOn_blumGoldwasser (k : ℕ) {gen : ℕ → ProbComp Bl
         (negligible_hybrid_zero_to_top k gen hsize hRabin hA false)).add
       ((negligible_hybrid_zero_to_top k gen hsize hRabin hA true).add
         (negligible_const_div_two_pow 5))) fun n => ?_
-  simp only [Pi.add_apply, Nat.cast_ofNat]
-  game_trans
-    [hybridGame k 0 gen adversary false n,
-      hybridGame k k gen adversary false n,
-      hybridGame k k gen adversary true n,
-      hybridGame k 0 gen adversary true n]
-    using [advantage_gameOn_hybridZero_le k gen hsize adversary false n, le_rfl,
-      hybridGame_top_false_eq_true k gen adversary n, le_rfl,
-      advantage_gameOn_hybridZero_le k gen hsize adversary true n]
+  game_trans using [advantage_gameOn_hybridZero_le k gen hsize adversary false n, le_rfl,
+    hybridGame_top_false_eq_true k gen adversary n, le_rfl,
+    advantage_gameOn_hybridZero_le k gen hsize adversary true n]
 
 /-- Fixed-length (`k`-bit) IND-CPA security for the **Goldreich–Levin inner-product mask
 variant** of Blum–Goldwasser encryption under `FactoringHard` (a step toward #5293, not the

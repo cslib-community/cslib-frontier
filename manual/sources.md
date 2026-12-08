@@ -945,6 +945,16 @@ DOI: [10.1137/0215070](https://doi.org/10.1137/0215070).
 Inspected author copy https://homes.cs.washington.edu/~beame/papers/division.pdf (SHA-256 `ea9036f748229d44ffa54844d0dd3c6b6d39f94f71410cbdfe0e15a01cf31a06`) on 2026-12-07 UTC for §4 Theorem 4.2 (pp. 996–997, discrete-log iterated product modulo small prime powers), §5 Lemma 5.1 and Theorems 5.2–5.3 (pp. 997–999, Chinese remaindering and CRT iterated product), and §8 Theorem 8.1 steps (e), (5)–(6) and Theorem 8.2 (p. 1001, precomputed-reciprocal modular reduction and iterated product).
 Cited in [IteratedArithmetic.lean](../CslibFrontier/Computability/Circuit/Boolean/Threshold/IteratedArithmetic.lean) (registered as `tc0-iterated-multiplication` and `tc0-fixed-modulus-subset-product`) alongside [reiftate1992](#reiftate1992) for nonuniform constant-depth threshold circuits for Chinese-remainder iterated multiplication and reciprocal modular reduction in `TC⁰`.
 
+<a id="beameetal2018stabbingplanes"></a>
+## beameetal2018stabbingplanes
+
+Paul Beame, Noah Fleming, Russell Impagliazzo, Antonina Kolokolova, Denis Pankratov, Toniann Pitassi and Robert Robere.
+"Stabbing Planes."
+*9th Innovations in Theoretical Computer Science Conference (ITCS 2018)*, LIPIcs 94, 10:1–10:20, Schloss Dagstuhl, 2018 (bibliography key `BeameEtAl2018StabbingPlanes`).
+DOI: [10.4230/LIPIcs.ITCS.2018.10](https://doi.org/10.4230/LIPIcs.ITCS.2018.10) ; preprint arXiv:1710.03219.
+Inspected the open-access LIPIcs ITCS 2018 PDF (SHA-256 `84d73c809012cf4d7956c42654dec8ec988170756968374e9980f3fdac9b22ee`) and arXiv:1710.03219 PDF (SHA-256 `83d5406a33966876c895e79ae72e80debedfb81e1035b328378a34be573b3989`) on 2026-12-07 UTC for ITCS 2018 §2 Definition 3 (p. 10:6, Stabbing Planes proof system), §3 Theorem 6 (p. 10:9, quasipolynomial-size and $O(\log^2 n)$-rank Stabbing Planes refutations of Tseitin formulas), §4 Theorem 12 (p. 10:11, Stabbing Planes polynomially simulates Cutting Planes), and §5.1–§5.2 Definitions 15–16, Lemma 17, Theorem 21, and Corollary 23 (pp. 10:13, 10:16–10:17; §6 pp. 20–22 of arXiv:1710.03219).
+Cited by [StabbingPlanes.lean](../CslibFrontier/Logics/Propositional/StabbingPlanes.lean) (registered as `stabbing-planes-tseitin-quasipoly` for Definition 3, Theorem 6, and Theorem 12), and referenced as related stronger work in [StabbingPlanes/LowerBounds.lean](../CslibFrontier/Logics/Propositional/StabbingPlanes/LowerBounds.lean) (both `stabbing-planes-communication-depth-lb` — which uses `|φ|` binary search instead of Carathéodory $O(\log n)$ and imposes the `hunit` single-shared-variable hypothesis on `ΓA` — and `stabbing-planes-bounded-weight-depth-lb` are marked `original := true` with `sources := []` and do not claim ITCS 2018 Lemma 17, Theorem 21, or Corollary 23).
+
 <a id="beameriis1998"></a>
 ## beameriis1998
 
@@ -1047,6 +1057,14 @@ Michael Ben-Or.
 "Another Advantage of Free Choice (Extended Abstract): Completely Asynchronous Agreement Protocols."
 *Proceedings of the Second Annual ACM Symposium on Principles of Distributed Computing (PODC '83)*, 27–30, 1983. https://doi.org/10.1145/800221.806707 ; open copy https://cs.nyu.edu/~apanda/classes/sp26/papers/benor83.pdf . Checked against that PDF (SHA-256 `d094451eea8ce287ab4b4625eb50604e32e247dbf724a88d35b57e6fa2a778c4`) on 2026-11-22 UTC: Section 2 ("The Consensus Problem", printed pp. 27–28: binary inputs `x_P`, write-once `0`/`1` output register, unanimous validity `(C1)`, asynchronous message buffer `M`, history- and configuration-dependent adversary step/delivery schedule, and `t`-correctness) and Section 3 ("A Consensus Protocol", printed pp. 28–29: Protocol A on p. 28 with `N - t` Stage-1/Stage-2 waits, `> N / 2` majority for `(2, r, v, D)` vs `(2, r, ?)`, Stage-2 adoption on at least one `D`-message, decision on `> t` `D`-messages, and independent `1 / 2` local coin flip fallback; Theorem 1 and the `N ≤ 2t` partition remark on p. 29).
 [BenOr/Basic.lean](../CslibFrontier/Computability/Distributed/BenOr/Basic.lean) formalizes quorum-phase execution (`PhaseSchedule.Valid`) and phased mid-stage crash safety (`CrashSchedule.Valid`, `crashRun_agreement`) for Protocol A's thresholds under arbitrary coin sequences; [BenOr/Liveness.lean](../CslibFrontier/Computability/Distributed/BenOr/Liveness.lean) proves a **pre-coin phase-scheduler termination step** (`probRun`, selecting each phase's complete `PhaseSchedule` from the phase boundary state before sampling `localCoinLaw`), alongside a separate common-coin variant (`commonCoinLaw`, not in `[BenOr1983]`), while termination in Section 2's arbitrary step/delivery-interleaving scheduler model remains open in `#7120`.
+
+<a id="bensasson2002"></a>
+## bensasson2002
+
+Eli Ben-Sasson.
+"Hard Examples for the Bounded Depth Frege Proof System."
+*Computational Complexity* 11(3–4), 109–136, 2002 (bibliography key `BenSasson2002`). https://doi.org/10.1007/s00037-002-0172-5 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass, so internal section and theorem locators remain unverified against the primary PDF.
+Cited by [BoundedDepthTseitin.lean](../CslibFrontier/Logics/Propositional/Frege/BoundedDepthTseitin.lean) and [ResLin.lean](../CslibFrontier/Logics/Propositional/Resolution/ResLin.lean) for bounded-depth Frege exponential lower bounds for Tseitin tautologies on odd grids via depth-1 reduction from the mod-2 counting principle.
 
 <a id="bensassonkopparty12"></a>
 ## bensassonkopparty12
@@ -1791,6 +1809,16 @@ Samuel R. Buss.
 In *Arithmetic, Proof Theory, and Computational Complexity* (Peter Clote and Jan Krajíček, eds.), Oxford Logic Guides 23, 95–115, Oxford University Press, 1993 (bibliography key `Buss1993`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
 Cited in [FormulaBalance.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/FormulaBalance.lean) as context for the intermediate combinatorial/flat-specification step (no `ALOGTIME` or `NC¹` circuit bound is proved there).
+
+<a id="bussgrigorievimpagliazzopitassi2001"></a>
+## bussgrigorievimpagliazzopitassi2001
+
+Samuel R. Buss, Dima Grigoriev, Russell Impagliazzo and Toniann Pitassi.
+"Linear Gaps between Degrees for the Polynomial Calculus Modulo Distinct Primes."
+*Journal of Computer and System Sciences* 62(2), 267–289, 2001 (bibliography key `BussGrigorievImpagliazzoPitassi2001`).
+DOI: [10.1006/jcss.2000.1726](https://doi.org/10.1006/jcss.2000.1726).
+Open-access UCSD author JCSS final manuscript `journalfinal.pdf` (SHA-256 `3cc1ca32`) verified in `CslibFrontierResults/Entries/PCRProjection.lean` for §2 pp. 5–6, §3 Lemmas 1–2 p. 7, §6 Theorem 10 p. 14, and §7 Corollary 21 p. 19; the paywalled publisher JCSS PDF is unverified.
+Cited by [PCRProjection.lean](../CslibFrontier/Logics/Propositional/Algebraic/PolynomialCalculus/PCRProjection.lean) (registered as `pcr-tseitin-linear-degree`), and referenced as related work in [ModQIncidence.lean](../CslibFrontier/Logics/Propositional/Algebraic/CNF/ModQIncidence.lean) and [Mod3Tseitin.lean](../CslibFrontier/Logics/Propositional/Algebraic/Nullstellensatz/Mod3Tseitin.lean) (`mod3-tseitin-nullstellensatz-degree`, marked `original := true`, formalizes the static Nullstellensatz degree lower bound for mod-3 Tseitin over fields of characteristic $\ne 3$, rather than dynamic Polynomial Calculus or a characteristic-3 upper bound).
 
 <a id="busspitassi1998"></a>
 ## busspitassi1998
@@ -2985,6 +3013,14 @@ These are source operations, not Lean or native steps.
 It does not formalize the floating-point approximation that produced `z`, PRNG-buffer refills, `BaseSampler`, `SamplerZ`, the Gaussian or retry law, or native resource use.
 In `Reference_Implementation/falcon512/falcon512int/shake.c`, `i_shake256_inject`, `i_shake256_flip` and `i_shake256_extract` confirm the 136-byte rate chunks, least-significant-byte lane convention, `0x1F` domain/padding byte and final `0x80` bit; `common.c`'s `hash_to_point_vartime` consumes successive output bytes as big-endian 16-bit words.
 The SHAKE256 client checks `count = 0`'s exact 40-byte salt followed by its 33-byte message against the first 20 output bytes; these finite fixtures are not a full key/signature KAT verification, a complete Gaussian sampler, a native resource certificate or a claim about the still-developing FIPS 206 standard.
+
+<a id="feffermankimmel2018"></a>
+## feffermankimmel2018
+
+Bill Fefferman and Shelby Kimmel.
+"Quantum vs. Classical Proofs and Subset Verification."
+*43rd International Symposium on Mathematical Foundations of Computer Science (MFCS 2018)*, LIPIcs 117, 22:1–22:23, 2018 (bibliography key `FeffermanKimmel2018`). https://doi.org/10.4230/LIPIcs.MFCS.2018.22 ; preprint arXiv:1510.06750.
+Bibliographic metadata only (`references.bib`); the full text was not inspected on disk in this pass, so no internal section, theorem, or page locator is asserted.
 
 <a id="feige1998"></a>
 ## feige1998
@@ -4565,6 +4601,16 @@ Dmitry Itsykson and Petr Smirnov.
 Electronic Colloquium on Computational Complexity (ECCC), Report TR26-332, 2026 (bibliography key `ItsyksonSmirnov2026`). https://eccc.weizmann.ac.il/report/2026/332/ . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal page locators are asserted here.
 Cited by [Inseparable.lean](../CslibFrontier/Foundations/Combinatorics/SimpleGraph/TreeDecomposition/Inseparable.lean), [BridgeCycleRank.lean](../CslibFrontier/Foundations/Combinatorics/Multigraph/BridgeCycleRank.lean), [SingleDefect.lean](../CslibFrontier/Logics/Propositional/Resolution/TseitinAutomatability/SingleDefect.lean), [RegularUB.lean](../CslibFrontier/Logics/Propositional/Resolution/TseitinAutomatability/RegularUB.lean), and [TreewidthLB.lean](../CslibFrontier/Logics/Propositional/Resolution/TseitinAutomatability/TreewidthLB.lean) for treewidth inseparability, bridge-block reduction, multigraph cycle-space rank bounds, single-defect Tseitin coset counting, treewidth-parameterized regular Resolution upper bounds, and unconditional `2 ^ Ω(tw(G))` regular Resolution lower bounds on Tseitin formulas.
 
+<a id="itsyksonsokolov2020"></a>
+## itsyksonsokolov2020
+
+Dmitry Itsykson and Dmitry Sokolov.
+"Resolution over Linear Equations Modulo Two."
+*Annals of Pure and Applied Logic* 171(1), 102722, 2020 (bibliography key `ItsyksonSokolov2020`).
+DOI: [10.1016/j.apal.2019.102722](https://doi.org/10.1016/j.apal.2019.102722).
+Bibliographic metadata only (`references.bib`); the paywalled journal PDF was not inspected locally in this pass, so internal section and theorem locators remain unverified.
+Referenced as related work in [ResLin.lean](../CslibFrontier/Logics/Propositional/Resolution/ResLin.lean) (not in `sources` of `res-lin-tseitin-and-separations`: Itsykson–Sokolov studies the semantic-weakening $\mathrm{Res}(\oplus)$ system, whereas `ResLin.lean` formalizes syntactic weakening, so its upper bounds hold *a fortiori* there).
+
 <a id="jainmahdian07"></a>
 ## jainmahdian07
 
@@ -5195,6 +5241,13 @@ Kojiro Kobayashi.
 *Theoretical Computer Science* 35, 215–225, 1985. https://doi.org/10.1016/0304-3975(85)90015-5 . Bibliographic metadata checked through Crossref; the article body was not inspected in this pass.
 The manual cites it, as [Pighizzini 2009](#pighizzini2009) §4 does, as an independent proof of the `n log n` bound.
 
+<a id="koeblerwatanabe1998"></a>
+## koeblerwatanabe1998
+
+Johannes Köbler and Osamu Watanabe.
+"New Collapse Consequences of NP Having Small Circuits."
+*SIAM Journal on Computing* 28(1), 311–324, 1998 (bibliography key `KoeblerWatanabe1998`). https://doi.org/10.1137/S0097539795296206 . Bibliographic metadata only (`references.bib`); the full text was not inspected on disk in this pass, so no internal section, theorem, or page locator is asserted.
+
 <a id="kollarronyaiszabo1996"></a>
 ## kollarronyaiszabo1996
 
@@ -5292,6 +5345,16 @@ Peter Kairouz, Sewoong Oh and Pramod Viswanath.
 *The Composition Theorem for Differential Privacy*.
 IEEE Transactions on Information Theory 63(6), 4037–4049, 2017. https://doi.org/10.1109/TIT.2017.2685505 ; theorem numbering cited from arXiv:1311.0776v4, 2015.
 Theorem 3.4 (equation (7)) was checked against the arXiv v4 PDF on 2026-11-07; the journal metadata was checked against Crossref.
+
+<a id="krajicek1998"></a>
+## krajicek1998
+
+Jan Krajíček.
+"Interpolation by a Game."
+*Mathematical Logic Quarterly* 44(4), 450–458, 1998 (bibliography key `Krajicek1998`).
+DOI: [10.1002/malq.19980440403](https://doi.org/10.1002/malq.19980440403).
+Bibliographic metadata only (`references.bib`); the paywalled journal PDF was not inspected locally in this pass, so internal section and theorem locators remain unverified.
+Cited by [StabbingPlanes/LowerBounds.lean](../CslibFrontier/Logics/Propositional/StabbingPlanes/LowerBounds.lean) for deterministic two-party real communication protocols (`RealProtocol`).
 
 <a id="krichevskii1964"></a>
 ## krichevskii1964
@@ -7403,6 +7466,16 @@ The library's key is `Parkes2007`.
 Checked firsthand on 2026-11-29 UTC against the 2007 CUP book PDF (printed pp. 411–439 = PDF pp. 432–460): Section 16.3.3 (pp. 424–427: random-ordering adversarial model matching a set of `N` values with `N` arrival–departure intervals, offline Vickrey revenue benchmark `R*(θ)`, Example 16.20 naive `⌊6/e⌋ = 2` cutoff delayed-arrival manipulation on p. 426, adaptive limited-supply `Auction 3` and Theorem 16.21 strong truthfulness under no early-arrival and arbitrary departure misreports on p. 426, Example 16.22 six-agent trace on p. 427, and Theorem 16.23 `(e + o(1))`-efficiency and `(e² + o(1))`-revenue competitive bounds as `N → ∞` on p. 427).
 Formalized in [SecretaryAuction.lean](../CslibFrontier/GameTheory/Mechanism/Online/SecretaryAuction.lean).
 
+<a id="parttzameret2020"></a>
+## parttzameret2020
+
+Fedor Part and Iddo Tzameret.
+"Resolution with Counting: Dag-Like Lower Bounds and Different Moduli."
+*11th Innovations in Theoretical Computer Science Conference (ITCS 2020)*, LIPIcs 151, 19:1–19:37, Schloss Dagstuhl, 2020 (bibliography key `PartTzameret2020`).
+DOI: [10.4230/LIPIcs.ITCS.2020.19](https://doi.org/10.4230/LIPIcs.ITCS.2020.19) ; preprint arXiv:1806.09383.
+Inspected the open-access LIPIcs ITCS 2020 PDF (SHA-256 `2140c4d7316fe6260eed8a7d2678f83244784e74a8ce3e5be6a33f89a6e0fecb`) and arXiv:1806.09383 PDF (SHA-256 `278e5542067cc1582d6d6f114f4aa2e9d424f46467775daf4e7e2660789a5292`) on 2026-12-07 UTC for ITCS 2020 §3 Definition 5 and Proposition 6 (pp. 19:13–19:14, $\mathrm{Res}(\mathrm{lin}_R)$ over general rings, Cook–Reckhow binary proof size, and soundness; implicational completeness is not formalized here), §3 Theorem 16 (p. 19:19, stronger tree-like mod-$p$ Tseitin upper bound for general primes $p$), and §4 Theorem 21 (p. 19:22; Theorem 23 p. 23 in arXiv:1806.09383, stronger clause-count lower bound independent of coefficient magnitudes for the Binary Value Principle $1 + 2 x_1 + \cdots + 2^n x_n = 0$).
+Cited by [ResLin.lean](../CslibFrontier/Logics/Propositional/Resolution/ResLin.lean) in `res-lin-tseitin-and-separations` solely for Definition 5 and Proposition 6 (soundness); Theorem 16 (tree-like mod-$p$ Tseitin) and Theorem 21 (clause-count BVP lower bound) are cited only as related stronger work (`res-lin-subset-sum-bit-size` is marked `original := true` with `sources := []` because `two_pow_le_bitSize_sq_bvp` proves a binary coefficient bit-size lower bound $2^{n-1} \le 24 \cdot S^2$ with weights $2^0, \dots, 2^{n-1}$ rather than Theorem 21's clause-count bound).
+
 <a id="paulpippengerszemereditrotter1983"></a>
 ## paulpippengerszemereditrotter1983
 
@@ -7678,6 +7751,16 @@ Ran Raz and Amir Shpilka.
 *Computational Complexity* 14(1), 1–19, 2005. https://doi.org/10.1007/s00037-005-0188-8 (bibliography key `RazShpilka2005`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
 Cited in [SparseRazShpilka.lean](../CslibFrontier/Algorithms/WordRAM/ROABP/SparseRazShpilka.lean).
+
+<a id="raztzameret2008"></a>
+## raztzameret2008
+
+Ran Raz and Iddo Tzameret.
+"Resolution over Linear Equations and Multilinear Proofs."
+*Annals of Pure and Applied Logic* 155(3), 194–224, 2008 (bibliography key `RazTzameret2008`).
+DOI: [10.1016/j.apal.2008.04.001](https://doi.org/10.1016/j.apal.2008.04.001) ; preprint arXiv:0708.1529.
+Inspected the open-access arXiv:0708.1529 PDF (SHA-256 `04969893cbaef5c02b87888c4e2778e246abd65d0ab38d57d934710628090dea`) on 2026-12-07 UTC for §3 Definition 3.1 (p. 9, $R(\mathrm{lin})$ proof system), §3 Proposition 1 (p. 10, soundness, completeness, and simulation of Resolution), and §6.2 Theorem 19 (p. 22, polynomial-size $R^0(\mathrm{lin})$ refutations of constant-degree Tseitin mod-$p$ formulas); the paywalled APAL journal PDF is unverified.
+Cited by [ResLin.lean](../CslibFrontier/Logics/Propositional/Resolution/ResLin.lean) (registered as `res-lin-tseitin-and-separations`) for $\mathrm{Res}(\mathrm{lin}_R)$ over general commutative rings, linear simulation of Resolution, and polynomial-size $\mathrm{Res}(\oplus)$ refutations of Tseitin formulas.
 
 <a id="reedsmithvetta2004"></a>
 ## reedsmithvetta2004
@@ -9329,6 +9412,13 @@ Daniel H. Younger.
 *Information and Control* 10(2), 189–208, 1967. https://doi.org/10.1016/S0019-9958(67)80007-X . Bibliographic metadata was checked on 2026-11-08; the article body was not inspected.
 It is cited, with [Kasami 1965](#kasami65), as an original source of the CYK algorithm.
 
+<a id="zachosheller1986"></a>
+## zachosheller1986
+
+Stathis Zachos and Hans Heller.
+"A Decisive Characterization of BPP."
+*Information and Control* 69(1–3), 125–135, 1986 (bibliography key `ZachosHeller1986`). https://doi.org/10.1016/S0019-9958(86)80044-4 . Bibliographic metadata only (`references.bib`); the full text was not inspected on disk in this pass, so no internal section, theorem, or page locator is asserted.
+
 <a id="zak1983"></a>
 ## zak1983
 
@@ -9383,7 +9473,7 @@ Cited in [NonShannon.lean](../CslibFrontier/Probability/NonShannon.lean) and [Al
 Renfei Zhou.
 "Dynamically Suboptimal: Lean 4 Proofs of Linear Upper Bounds for Splay and Greedy Binary Search Trees."
 GitHub repository `orbitingflea/dynamically-suboptimal`, commit `cec89367d5137bf8334b522171bdb377db2ac8cf` (2026-12-07 UTC, Apache 2.0, unrefereed AI-generated Lean 4 formalization, bibliography key `Zhou2026DynamicallySuboptimal`), https://github.com/orbitingflea/dynamically-suboptimal/tree/cec89367d5137bf8334b522171bdb377db2ac8cf . `DynamicallySuboptimal/Abstract.lean` (definitions at lines 24–66 and 160–230, results at lines 359–364, 375–383, and 406–411) was independently checked by `reviewer-codex-edemaine-12276-8e1c898a` on 2026-12-08 UTC in PR #12276 against `weaklyVisible_linear`, `exists_positiveRowCostFrom_le_mul_length_of_avoidsPermutation`, and `exists_greedy_traversal_linear`; definitions at lines 24–66 and 68–124 and results at lines 368–373, 392–397, and 399–404 were independently checked by automated non-author review on 2026-12-08 UTC in PR #12383 (https://github.com/cslib-community/cslib-frontier/pull/12383#issuecomment-7507049716) against `exists_splaySeqRotations_le_of_avoidsPattern`, `exists_splayStrategy_linear_of_avoidsPattern`, `exists_splay_traversal_linear`, `splayAccessSeq_patternAvoiding_linear`, and `splayAccessSeq_traversal_linear`.
-Cited in [PatternLinear.lean](../CslibFrontier/DataStructure/SplayTree/Geometry/PatternLinear.lean), [Traversal.lean](../CslibFrontier/DataStructure/SplayTree/Geometry/Traversal.lean), [PatternLinear.lean](../CslibFrontier/DataStructure/SplayTree/PatternLinear.lean) (`exists_splaySeqRotations_le_of_avoidsPattern`, `exists_splayStrategy_linear_of_avoidsPattern`, `exists_splay_traversal_linear`, lines 368–373, 392–397, and 399–404), and [WordRAMPatternLinear.lean](../CslibFrontier/DataStructure/SplayTree/WordRAMPatternLinear.lean) (`splayAccessSeq_patternAvoiding_linear`, `splayAccessSeq_traversal_linear`).
+Cited in [PatternLinear.lean](../CslibFrontier/DataStructure/SplayTree/Geometry/PatternLinear.lean), [Traversal.lean](../CslibFrontier/DataStructure/SplayTree/Geometry/Traversal.lean), [PatternLinear.lean](../CslibFrontier/DataStructure/SplayTree/PatternLinear.lean) (`exists_splaySeqRotations_le_of_avoidsPattern`, `exists_splayStrategy_linear_of_avoidsPattern`, `exists_splay_traversal_linear`, lines 368–373, 392–397, and 399–404), [WordRAMPatternLinear.lean](../CslibFrontier/DataStructure/SplayTree/WordRAMPatternLinear.lean) (`splayAccessSeq_patternAvoiding_linear`, `splayAccessSeq_traversal_linear`), [Split/Splay.lean](../CslibFrontier/DataStructure/SplayTree/Split/Splay.lean) (`exists_splay_splitCost_linear`, `exists_splay_splitRotations_linear`, `splitCost_eq_splitRotations_add_length`, lines 422–434), and [Split/Greedy.lean](../CslibFrontier/DataStructure/SplayTree/Split/Greedy.lean) (`exists_greedy_split_linear`, `exists_greedy_split_from_heights_linear`, lines 436–440).
 
 <a id="zimin1984"></a>
 ## zimin1984

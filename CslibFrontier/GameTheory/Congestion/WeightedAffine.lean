@@ -11,11 +11,10 @@ public import CslibFrontier.GameTheory.Congestion.Affine
 public import CslibFrontier.GameTheory.Congestion.Weighted
 public import CslibFrontier.GameTheory.Strategic.Nash
 public import Mathlib.Analysis.Real.Sqrt
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -669,11 +668,7 @@ theorem isSmooth_two_zero_of_card_le_two (hcard : Fintype.card ι ≤ 2) (h : C.
     _ ≤ ∑ e, 2 * ((C.load s' e : ℝ) * C.latency e (C.load s' e)) :=
           Finset.sum_le_sum fun e _ => by
             rw [hl, hl]
-            have hk_sq : (C.load s' e : ℝ) ≤ (C.load s' e : ℝ) ^ 2 := by
-              exact_mod_cast Nat.le_self_pow two_ne_zero (C.load s' e)
-            push_cast
-            nlinarith [mul_le_mul_of_nonneg_left hk_sq (ha e), hb e,
-              Nat.cast_nonneg (α := ℝ) (C.load s' e)]
+            cast_nlinarith only [Nat.le_self_pow two_ne_zero (C.load s' e), ha e, hb e]
     _ = 2 * C.toCostGame.socialCost s' + 0 * C.toCostGame.socialCost s := by
           rw [C.socialCost_toCostGame s', Finset.mul_sum, zero_mul, add_zero]
 

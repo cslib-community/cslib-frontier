@@ -9,10 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Intervals
-public import Mathlib.NumberTheory.Real.GoldenRatio
--- `import all`: reads private index-shifting and diagonal-sum recurrence helpers
--- (`sum_Ico_one_succ_shift`, `diagSum_recurrence`) from `ConsistentTree`.
-import all CslibFrontier.Computability.Circuit.Prefix.ConsistentTree
+public import Mathlib.Basic.Real.Basic
+import CslibFrontier.Computability.Circuit.Prefix.ConsistentTree
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity

@@ -67,6 +67,10 @@ private structure PredUnwindState (stackBase₀ sp₀ : ℕ) (ans : Option ℕ) 
     | some v => s.regs out = v
   mem_eq : s.mem = mem
 
+private abbrev PredecessorRun (w d stackBase₀ sp₀ : ℕ) (answer : Option ℕ) (s : Data 32) :=
+  QueryRun w predecessorDescentBody predecessorUnwindBody 42 21 d sp₀ s
+    (PredUnwindState stackBase₀ sp₀ answer)
+
 /-- One cluster-return unwind step (`kind = 0`) executes in at most 21 instructions and reconstructs
 `some (pay + childAns)` in `(found, out)` at stack pointer `sp₀`. -/
 private theorem predecessorUnwindBody_cluster_spec {w stackBase₀ sp₀ pay childAns : ℕ}
@@ -211,17 +215,9 @@ private theorem predecessor_node_summary_step {d w stackBase₀ sp₀ base query
       StackEntry stackBase₀ (sp₀ + 4) (base + 5) i.val next →
       Rep summary (base + 5) next.mem → stackBase₀ ≤ sp₀ + 4 →
       base + 5 + span d ≤ sp₀ + 4 → Fits w (sp₀ + 4 + 4 * d) →
-      ∃ s₁ s₂, ExecWithin w predecessorDescent next s₁ (44 * (d + 1) + 2) ∧
-        (∀ a, a < sp₀ + 4 ∨ sp₀ + 4 + 4 * d ≤ a → s₁.mem a = next.mem a) ∧
-        PredUnwindState stackBase₀ (sp₀ + 4) (summary.predecessor i.val) s₁.mem s₂ ∧
-        ∀ z T, ExecWithin w predecessorUnwind s₂ z T →
-          ExecWithin w predecessorUnwind s₁ z (23 * d + T)) :
-    ∃ s₁ s₃, ExecWithin w predecessorDescent s s₁ (44 * (d + 1 + 1) + 2) ∧
-      (∀ a, a < sp₀ ∨ sp₀ + 4 * (d + 1) ≤ a → s₁.mem a = s.mem a) ∧
-      PredUnwindState stackBase₀ sp₀
-        ((Tree.node (some (m, M)) summary cluster).predecessor query) s₁.mem s₃ ∧
-      ∀ z T, ExecWithin w predecessorUnwind s₃ z T →
-        ExecWithin w predecessorUnwind s₁ z (23 * (d + 1) + T) := by
+      PredecessorRun w d stackBase₀ (sp₀ + 4) (summary.predecessor i.val) next) :
+    PredecessorRun w (d + 1) stackBase₀ sp₀
+      ((Tree.node (some (m, M)) summary cluster).predecessor query) s := by
   have hsum_end : base + 5 + span d ≤ base + span (d + 1) := by
     have := summary_end_le_span d; dsimp only [summaryOffset] at this; omega
   have hpred_eq : (Tree.node (some (m, M)) summary cluster).predecessor query =
@@ -238,8 +234,8 @@ private theorem predecessor_node_summary_step {d w stackBase₀ sp₀ base query
     (fun hentry' haway hfit' => by
       have hrc' : Rep summary (base + 5) _ :=
         rep_frame hr.2.1 fun a _ _ => haway a (Or.inl (by omega))
-      obtain ⟨s₁, s₂, hs₁, hfr₁, hs₂, hu₁⟩ := hrec hentry' hrc' (by omega) (by omega) hfit'
-      exact ⟨s₁, s₂, hs₁, hfr₁, hs₂, hs₂.stackBase_eq, hs₂.sp_eq, hu₁⟩)
+      exact hrec hentry' hrc' (by omega) (by omega) hfit')
+    (fun h => ⟨h.stackBase_eq, h.sp_eq⟩)
     fun _ _ hs₂ hk hpay hqv htv hlow =>
       predecessor_summary_unwind ht hr hdisj hfit hs₂ hk hpay hqv htv hlow
 
@@ -256,17 +252,9 @@ private theorem predecessor_node_spec {d w stackBase₀ sp₀ base query m M : �
     (hrec : ∀ {child : Tree d} {P X : ℕ} {next : Data 32},
       StackEntry stackBase₀ (sp₀ + 4) P X next → child.Valid → Rep child P next.mem →
       stackBase₀ ≤ sp₀ + 4 → P + span d ≤ sp₀ + 4 → Fits w (sp₀ + 4 + 4 * d) →
-      ∃ s₁ s₂, ExecWithin w predecessorDescent next s₁ (44 * (d + 1) + 2) ∧
-        (∀ a, a < sp₀ + 4 ∨ sp₀ + 4 + 4 * d ≤ a → s₁.mem a = next.mem a) ∧
-        PredUnwindState stackBase₀ (sp₀ + 4) (child.predecessor X) s₁.mem s₂ ∧
-        ∀ z T, ExecWithin w predecessorUnwind s₂ z T →
-          ExecWithin w predecessorUnwind s₁ z (23 * d + T)) :
-    ∃ s₁ s₃, ExecWithin w predecessorDescent s s₁ (44 * (d + 1 + 1) + 2) ∧
-      (∀ a, a < sp₀ ∨ sp₀ + 4 * (d + 1) ≤ a → s₁.mem a = s.mem a) ∧
-      PredUnwindState stackBase₀ sp₀
-        ((Tree.node (some (m, M)) summary cluster).predecessor query) s₁.mem s₃ ∧
-      ∀ z T, ExecWithin w predecessorUnwind s₃ z T →
-        ExecWithin w predecessorUnwind s₁ z (23 * (d + 1) + T) := by
+      PredecessorRun w d stackBase₀ (sp₀ + 4) (child.predecessor X) next) :
+    PredecessorRun w (d + 1) stackBase₀ sp₀
+      ((Tree.node (some (m, M)) summary cluster).predecessor query) s := by
   have ha : Fits w (base + span (d + 1)) := hfit.of_le (by omega)
   have hbase4 : Fits w (base + 4) := ha.of_le (by have := five_le_span (d + 1); omega)
   obtain ⟨hpres : s.mem base = 1, ⟨hm, hM⟩, hq, hspan⟩ := hr.header
@@ -305,11 +293,11 @@ private theorem predecessor_node_spec {d w stackBase₀ sp₀ base query m M : �
         simp only [Tree.predecessor, hgt_M, not_le.mpr hgt_m, hi, ↓reduceIte, ↓reduceDIte,
           i, Tree.minimum, hcb, Option.map_some, Option.any_some, hcm_lo, decide_true]]
       refine stack4_push_step (P := ch) (qv := universeSize d) (tv := span d) hs hsp_le hfit ?_
-        (fun hentry' haway hfit' => by
-          obtain ⟨s₁, s₂, hs₁, hfr₁, hs₂, hu₁⟩ := hrec hentry' (ht.2.2.1 i)
+        (fun hentry' haway hfit' =>
+          hrec hentry' (ht.2.2.1 i)
             (rep_frame (hr.2.2 i) fun a _ _ => haway a (Or.inl (by omega)))
-            (by omega) (by omega) hfit'
-          exact ⟨s₁, s₂, hs₁, hfr₁, hs₂, hs₂.stackBase_eq, hs₂.sp_eq, hu₁⟩)
+            (by omega) (by omega) hfit')
+        (fun h => ⟨h.stackBase_eq, h.sp_eq⟩)
         fun _ _ hs₂ hk hpay _ _ _ =>
           predecessor_cluster_unwind (ht.2.2.1 i) hcb hcm_lo hdisj hfit hs₂ hk hpay
       apply WP.exists_execWithin
@@ -325,17 +313,12 @@ private theorem predecessor_node_spec {d w stackBase₀ sp₀ base query m M : �
       exact ⟨by struct_frame hs, ⟨by wram_simp, by wram_simp, by wram_simp, by wram_simp⟩,
         by mem_frame⟩
 
-/-- Combined inductive certification of `predecessorDescent` and CPS `predecessorUnwind` for both
-present and absent predecessors at any depth. -/
+/-- Predecessor descent and the matching return-loop prefix, for present and absent answers. -/
 private theorem predecessor_spec {d w stackBase₀ sp₀ base query : ℕ} {tree : Tree d}
     {s : Data 32} (hs : StackEntry stackBase₀ sp₀ base query s) (ht : tree.Valid)
     (hr : Rep tree base s.mem) (hsp_le : stackBase₀ ≤ sp₀)
     (hdisj : base + span d ≤ sp₀) (hfit : Fits w (sp₀ + 4 * d)) :
-    ∃ s₁ s₃, ExecWithin w predecessorDescent s s₁ (44 * (d + 1) + 2) ∧
-      (∀ a, a < sp₀ ∨ sp₀ + 4 * d ≤ a → s₁.mem a = s.mem a) ∧
-      PredUnwindState stackBase₀ sp₀ (tree.predecessor query) s₁.mem s₃ ∧
-      ∀ z T, ExecWithin w predecessorUnwind s₃ z T →
-        ExecWithin w predecessorUnwind s₁ z (23 * d + T) := by
+    PredecessorRun w d stackBase₀ sp₀ (tree.predecessor query) s := by
   have ha : Fits w (base + span d) := hfit.of_le (by omega)
   have hbase4 : Fits w (base + 4) := ha.of_le (by have := five_le_span d; omega)
   have hheader := hr.header
@@ -395,10 +378,8 @@ theorem predecessor_loop_spec {d w stackBase₀ base query : ℕ} {tree : Tree d
       z.regs sp = stackBase₀ ∧
       Rep tree base z.mem ∧
       (∀ a, a < stackBase₀ ∨ stackBase₀ + 4 * d ≤ a → z.mem a = s.mem a) := by
-  obtain ⟨s₁, z, hs₁, hframe, hz, hunwind₁⟩ :=
-    predecessor_spec hs ht hr le_rfl hdisj hfit
-  have hunwind := hunwind₁ z 2
-    (ExecWithin.loop_exit (by simp [Cond.holds_lt, hz.stackBase_eq, hz.sp_eq]))
+  obtain ⟨_, z, run, hframe, hz⟩ := (predecessor_spec hs ht hr le_rfl hdisj hfit).execWithin
+    (fun _ _ ⟨_, h⟩ => by simp [Cond.holds_lt, h.stackBase_eq, h.sp_eq])
   have hrep : Rep tree base z.mem := by
     rw [hz.mem_eq]
     exact rep_frame hr fun a _ ha_hi => hframe a (Or.inl (by omega))
@@ -413,7 +394,7 @@ theorem predecessor_loop_spec {d w stackBase₀ base query : ℕ} {tree : Tree d
       have ho := hz'.out_eq
       simp only [Option.isSome_some, ↓reduceIte] at hf
       simp [hf, ho]
-  exact ⟨z, (hs₁.seq hunwind).mono (by omega), hz.found_eq, hans, hz.sp_eq, hrep,
+  exact ⟨z, run.mono (by lia), hz.found_eq, hans, hz.sp_eq, hrep,
     fun a ha => by rw [hz.mem_eq]; exact hframe a ha⟩
 
 end Cslib.DataStructure.VanEmdeBoas.WordRAM

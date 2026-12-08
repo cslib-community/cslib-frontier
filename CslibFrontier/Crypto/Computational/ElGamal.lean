@@ -457,13 +457,10 @@ theorem advantage_elGamalMsgCPAGameWith_le_ideal {Msg : Type}
           (F.elGamalMsgToDDHDistinguisherWith guard encodeMsg adversary true) n) := by
   rw [← F.ddhRealGame_elGamalMsgToDDHDistinguisherWith guard encodeMsg setup adversary false n,
     ← F.ddhRealGame_elGamalMsgToDDHDistinguisherWith guard encodeMsg setup adversary true n]
-  game_trans
-    [F.ddhRandomGame setup (F.elGamalMsgToDDHDistinguisherWith guard encodeMsg adversary false) n,
-     F.ddhRandomGame setup (F.elGamalMsgToDDHDistinguisherWith guard encodeMsg adversary true) n]
-    using [le_rfl,
-      F.ddhRandomGame_elGamalMsgToDDHDistinguisherWith_false_eq_true guard encodeMsg setup
-        adversary n hsound,
-      le_rfl]
+  game_trans using [le_rfl,
+    F.ddhRandomGame_elGamalMsgToDDHDistinguisherWith_false_eq_true guard encodeMsg setup
+      adversary n hsound,
+    le_rfl]
 
 /-- `elGamalMsgToDDHDistinguisherWith` is uniform strict PPT whenever `guard`, `encodeMsg`, and
 `adversary` are efficient. -/
@@ -1174,8 +1171,7 @@ theorem advantage_hashedElGamalCPAGame_le_ideal (setup : ℕ → PMF F.Desc)
   simp only [ddhRealGame_hashedElGamalToDDHDistinguisher, ddhRandomGame_kdfToDDHDistinguisher]
   game_trans
     [F.kdfRealGame setup H (F.hashedElGamalToKDFDistinguisher adversary false) n,
-     F.kdfIdealGame setup msgLen (F.hashedElGamalToKDFDistinguisher adversary false) n,
-     F.kdfIdealGame setup msgLen (F.hashedElGamalToKDFDistinguisher adversary true) n,
+     _, _,
      F.kdfRealGame setup H (F.hashedElGamalToKDFDistinguisher adversary true) n]
     using [le_rfl, le_rfl,
       F.kdfIdealGame_hashedElGamalToKDFDistinguisher_false_eq_true setup msgLen adversary n,

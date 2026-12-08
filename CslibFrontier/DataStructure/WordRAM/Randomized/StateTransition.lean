@@ -10,6 +10,7 @@ module
 public import CslibFrontier.DataStructure.WordRAM.StateTransition
 public import CslibFrontier.Computability.WordRAM.Randomized.Expected
 import CslibFrontier.DataStructure.StateTransition.SeedCoupled
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.SuppCases
@@ -1043,8 +1044,7 @@ theorem call_rename (C : StateTransitionImpl P D w base params s₀)
       (hcode ⟨t.seed, t.state, x'⟩ (hmem_prep ht hx')).2 q hq_code
     exact ⟨a, hstep_a, hdec, hrep', x', hx', hmod, hregs⟩
   · have hbind_eq : ν.bind μ_call = ν_prep.bind μ_code := by
-      simp only [ν_prep, frameStateDist, μ_call, PMF.bind_bind, PMF.bind_map]
-      rfl
+      simp only [ν_prep, frameStateDist, μ_call, pmf_norm]
     rw [hbind_eq]
     exact hseed_code θ'
   · have hpot_prep :

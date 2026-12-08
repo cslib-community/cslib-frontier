@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.KEMFromPKE
 public import CslibFrontier.Crypto.Computational.Encryption.Hybrid.CCA
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -142,10 +143,7 @@ theorem eval_cca2GameOn_kemToCCAAdversary_true (ctSpace : ℕ → List Bool → 
   rw [eval_cca2GameOn_kemToCCAAdversary]
   simp only [pmf_norm, kemCCAIdealGame, kemIdealGameWith, kemRealGameWith, encryptKeyEncaps,
     BitString.eval_sampleList, ↓reduceIte]
-  congr 1 with keys : 1
-  rw [PMF.bind_comm]
-  congr 1 with k : 1
-  rw [PMF.bind_comm]
+  pmf_swap
 
 /-- Loss one in the adaptive CCA experiment restricted to `ctSpace`. There is no correctness premise
 and no error term: the reduction preserves both output distributions. -/

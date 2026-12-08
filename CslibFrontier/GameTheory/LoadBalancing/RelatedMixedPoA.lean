@@ -10,13 +10,13 @@ module
 public import CslibFrontier.GameTheory.LoadBalancing.MixedPoA
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.GameTheory.LoadBalancing.PurePoA
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Nat.Factorial.BigOperators
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -287,8 +287,7 @@ private theorem exists_mem_expectedGroup_speed_gt_two_mul (G : LoadBalancingGame
       G.mem_expectedSpeedPrefix_of_expectedLoad_ge hp hAopt hpos ha_ge
     have hNE_b := G.expectedLoad_le_of_isMixedNash_pos hp hpos b
     have hdiv_gt : 2 * G.optMakespan < G.weight i / G.speed b := by
-      push_cast at ha_ge hb
-      linarith
+      cast_linarith
     have hw_gt : 2 * G.speed b * G.optMakespan < G.weight i := by
       have := (lt_div_iff₀ (G.speed_pos b)).mp hdiv_gt
       linarith
@@ -319,8 +318,7 @@ private theorem exists_mem_expectedGroup_speed_gt_two_mul (G : LoadBalancingGame
     sum_le_sum_of_subset_of_nonneg hH_sub fun j _ _ => (G.speed_pos j).le
   have hsum_pos : 0 < ∑ a ∈ G.expectedSpeedPrefix p (k + 3), G.speed a :=
     sum_pos (fun a _ => G.speed_pos a) hne
-  have hk3 : (3 : ℝ) ≤ ((k + 3 : ℕ) : ℝ) := by exact_mod_cast (by omega : 3 ≤ k + 3)
-  nlinarith
+  cast_nlinarith
 
 /-- **Speed doubling across expected-load groups** ([CzumajVocking2002]; [Vocking2007], §20.5,
 Lemma 20.16, pp. 534–535): for `G_r = L_r \ L_{r + 1}`, if `0 < optMakespan`, `G_k` is nonempty,
@@ -398,8 +396,7 @@ theorem weight_le_twelve_mul_speed_mul_optMakespan (G : LoadBalancingGame ι M) 
       have hrhs_le : (1 - p i j') * (G.weight i / G.speed j') ≤ G.weight i / G.speed j' := by
         have : 0 ≤ G.weight i / G.speed j' := div_nonneg (G.weight_nonneg i) (G.speed_pos j').le
         nlinarith [(hp.1 i).nonneg j']
-      push_cast at hEj'
-      linarith
+      cast_linarith
     · -- `L_{k+3}` is empty, so every machine (including `Aopt i`) has `E[ℓ] < (k + 4) * OPT`.
       obtain ⟨Aopt, hAopt⟩ := G.exists_makespan_eq_optMakespan
       have hEAopt_lt : G.expectedLoad p (Aopt i) < ((k + 4 : ℕ) : ℝ) * G.optMakespan := by
@@ -415,8 +412,7 @@ theorem weight_le_twelve_mul_speed_mul_optMakespan (G : LoadBalancingGame ι M) 
         have : 0 ≤ G.weight i / G.speed (Aopt i) :=
           div_nonneg (G.weight_nonneg i) (G.speed_pos (Aopt i)).le
         nlinarith [(hp.1 i).nonneg (Aopt i)]
-      push_cast at hEAopt_lt
-      linarith
+      cast_linarith
 
 end SpeedDoublingAndJobCap
 
@@ -436,7 +432,7 @@ theorem expectedMakespan_le_log_div_log_log_log (G : LoadBalancingGame ι M)
   classical
   set m : ℕ := Fintype.card M
   have hm16 : (16 : ℝ) ≤ (m : ℝ) := by exact_mod_cast hm
-  have hm_pos : (0 : ℝ) < (m : ℝ) := by linarith
+  have hm_pos : (0 : ℝ) < (m : ℝ) := Nat.cast_pos.mpr (by omega)
   -- Establish `e < log m`, hence `1 < log (log m)` and `0 < log (log (log m))`.
   have hexp1_lt_log16 : Real.exp 1 < Real.log (16 : ℝ) := by
     have hlog16 : Real.log (16 : ℝ) = 4 * Real.log 2 := by

@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 public import Mathlib.Data.Nat.Log
 public import CslibFrontier.Crypto.Game
 import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Goldreich–Levin parameters and the asymptotic reduction
@@ -86,13 +87,10 @@ theorem maskCount_le (n precision : ℕ) : maskCount n precision ≤ 2 * n * pre
 theorem maskCount_sufficient (n precision : ℕ) (hp : 0 < precision) :
     (n : ℝ) ≤ 2 * ((1 / (precision : ℝ)) / 2) ^ 2 *
       (2 ^ maskCount n precision - 1 : ℕ) := by
-  have hreal : 2 * (n : ℝ) * (precision : ℝ) ^ 2 ≤ (2 ^ maskCount n precision - 1 : ℕ) := by
-    exact_mod_cast subsetCount_maskCount_ge n precision
-  have hpReal : (0 : ℝ) < precision := by exact_mod_cast hp
   rw [show 2 * ((1 / (precision : ℝ)) / 2) ^ 2 * (2 ^ maskCount n precision - 1 : ℕ) =
       (2 ^ maskCount n precision - 1 : ℕ) / (2 * (precision : ℝ) ^ 2) by field_simp,
     le_div_iff₀ (by positivity)]
-  nlinarith
+  cast_nlinarith [subsetCount_maskCount_ge n precision]
 
 /-- Signed parity correlation is bounded by decoder success and its chosen accuracy.
 This pointwise form allows auxiliary input to be guessed in later reductions. -/
@@ -102,11 +100,10 @@ theorem correlation_le_invertFixed {n : ℕ} {Image : Type*} [BEq Image] [Lawful
     2 * agreement predictor x - 1 ≤ 1 / (precision : ℝ) +
       2 * (((invertFixed f predictor (maskCount n precision) (f x)).map
         (fun z => f z == f x)) true).toReal := by
-  have hpReal : (0 : ℝ) < precision := by exact_mod_cast hp
   by_cases h : 1 / 2 + (1 / (precision : ℝ)) / 2 ≤ agreement predictor x
   · linarith [invertFixed_success_ge_half f predictor x _ (by positivity)
       (maskCount_pos n precision) h (maskCount_sufficient n precision hp),
-      agreement_le_one predictor x, one_div_pos.mpr hpReal]
+      agreement_le_one predictor x, show (0 : ℝ) < 1 / precision by positivity]
   · linarith [ENNReal.toReal_nonneg (a :=
       ((invertFixed f predictor (maskCount n precision) (f x)).map (fun z => f z == f x)) true)]
 
@@ -122,13 +119,12 @@ theorem invertSigned_advantage_le {n : ℕ} {Image : Type*} [BEq Image] [LawfulB
         8 * (inversionExperiment (PMF.uniformOfFintype (BitString n)) f
           (invertSigned f predictor coins (maskCount n precision)) true).toReal := by
   let bias := |(parityPredictionExperiment f predictor coins true).toReal - 1 / 2|
-  have hpReal : (0 : ℝ) < precision := by exact_mod_cast hp
   change bias ≤ _
   by_cases h : 1 / (precision : ℝ) ≤ bias
   · have hb : 0 < bias := lt_of_lt_of_le (by positivity) h
     have hi := invertSigned_success_ge f predictor coins bias hb (maskCount_pos n precision)
       le_rfl ((maskCount_sufficient n precision hp).trans (by gcongr))
-    linarith [one_div_pos.mpr hpReal]
+    linarith [show (0 : ℝ) < 1 / precision by positivity]
   · linarith [ENNReal.toReal_nonneg (a := inversionExperiment
       (PMF.uniformOfFintype (BitString n)) f
       (invertSigned f predictor coins (maskCount n precision)) true)]

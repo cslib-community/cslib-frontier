@@ -18,10 +18,10 @@ import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Foundations.Probability.TwoStage
 import CslibFrontier.Probability.KWiseIndependent.Concentration
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 public import CslibFrontier.Tactic.WramOmega.Init
@@ -728,10 +728,9 @@ theorem dens_childRouter_bucketLoad_outside_le {c q b s T : ℕ}
     rw [hu3, le_div_iff₀ (by positivity)]
     exact_mod_cast (mul_comm _ _).trans_le hconc
   have ha_pos : 0 < a := by dsimp [a]; positivity
-  have hm_real : (4 : ℝ) ≤ m := by exact_mod_cast hm4
   have hmμ : 2 * (m : ℝ) ≤ 3 * μ := by
     rw [← hu3]
-    nlinarith [sq_nonneg u]
+    cast_nlinarith [sq_nonneg u]
   have hrat : 3 * (m : ℝ) * μ / a ^ 2 ≤ (1 : ℝ) / 2 := by
     rw [div_le_iff₀ (pow_pos ha_pos 2)]
     have ha2 : a ^ 2 = ((1 : ℝ) / 25) * u ^ 4 := by dsimp [a]; rw [hu2]; ring
@@ -746,8 +745,7 @@ theorem dens_childRouter_bucketLoad_outside_le {c q b s T : ℕ}
       rw [hexp, pow_mul]
       exact_mod_cast Nat.pow_le_pow_left hcode 2
     rw [div_le_div_iff₀ (by positivity) (by positivity)]
-    push_cast at h
-    linarith
+    cast_linarith
   have hch : (2 ^ (s + 1) : ℝ) * (3 * (m : ℝ) * μ / a ^ 2) ^ m ≤ 1 / (8 * (#S : ℝ) ^ 2) := by
     have h2m_nat : 8 * #S ^ 2 * 2 ^ (s + 1) ≤ 2 ^ m := by
       set Ln := Nat.clog 2 (max #S 2)

@@ -16,7 +16,9 @@ public import CslibFrontier.Crypto.Computational.WordSignature
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
 
@@ -57,7 +59,8 @@ pointwise into two cases:
 This yields the tight pointwise bound `succProbability_eufCmaGame_le` with loss factor `1` on both
 terms, and hence `SignatureScheme.EUFCMA.wordEUFCMA_hashAndSign`,
 `SignatureScheme.EUFCMA.wordEUFCMA_of_hashFamily`, and
-`SignatureScheme.EUFCMA.wordEUFCMA_merkleDamgard`.
+`SignatureScheme.EUFCMA.wordEUFCMA_merkleDamgard`; `isQueryBounded_baseForger` also records exact
+factor-`1` signing-query preservation for `baseForger`.
 
 In the negative direction, `HashAndSign.not_eufCMA_scheme_of_collision` shows that key-independent
 collisions break the scheme: if two distinct messages `m₀ ≠ m₁` collide under every hash key `s`,
@@ -85,6 +88,8 @@ collisions break the scheme: if two distinct messages `m₀ ≠ m₁` collide un
   `CompressionFamily` via the one-bit-per-block Merkle–Damgård instance `merkleDamgard`.
 * `Cslib.Crypto.HashAndSign.not_eufCMA_scheme_of_collision`: key-independent collisions break the
   scheme.
+* `Cslib.Crypto.HashAndSign.isQueryBounded_baseForger`: exact factor-`1` signing-query
+  preservation for `baseForger`.
 
 ## References
 
@@ -323,6 +328,40 @@ theorem isOraclePPT_baseForger
       obtain ⟨raw, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hsig
       exact ⟨trivial, List.length_take_le _ _, Nat.le_add_right _ _⟩)
   realize_ppt [baseForger]
+
+private theorem isQueryBounded_hashSigningHandler
+    (s : List Bool) (b : ℕ) (request : Unit × List Bool) (st : Unit) :
+    ((hashSigningHandler H s b request).run st).IsQueryBounded 1 := by
+  unfold hashSigningHandler
+  change ProbOracleComp.IsQueryBounded
+    (do
+      let sig ← List.take b <$>
+        ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), H s request.2)
+      return (sig, ())) 1
+  have hq : (List.take b <$> ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
+      ((), H s request.2)).IsQueryBounded 1 := by
+    simpa [ProbOracleComp.IsQueryBounded, OracleComp.isCostBounded_map_iff] using
+      ProbOracleComp.IsQueryBounded.query (spec := fun _ : Unit × List Bool => List Bool)
+        ((), H s request.2)
+  simpa using hq.bind fun sig => OracleComp.IsCostBounded.pure (sig, ()) 0
+
+/-- **Exact factor-`1` query preservation of `baseForger`**: if `adversary n ⟨pk₀, s⟩` issues at
+most `q` signing queries for every `n`-bit hash key `s`, then `baseForger H bound adversary n pk₀`
+issues at most `q` signing queries to the base signature scheme. -/
+theorem isQueryBounded_baseForger
+    (bound : ℕ → ℕ) (adversary : Forger) {n q : ℕ} {pk₀ : List Bool}
+    (hQ : ∀ s : List Bool, s.length = n →
+      (adversary n (encProd encBits encBits (pk₀, s))).IsQueryBounded q) :
+    (baseForger H bound adversary n pk₀).IsQueryBounded q := by
+  unfold baseForger
+  simpa only [Nat.zero_add] using
+    OracleComp.IsCostBounded.bind_on_support
+      (ProbOracleComp.IsQueryBounded.sample (BitString.sampleList n)) fun s hsMem => by
+      rw [ProbOracleComp.support_sample, BitString.eval_sampleList] at hsMem
+      exact (ProbOracleComp.IsCostBounded.run_interpret
+        (fun req st => isQueryBounded_hashSigningHandler H s (bound n) req st)
+        (hQ s (BitString.length_of_mem_support_uniformList hsMem)) ()).bind fun out =>
+          OracleComp.IsCostBounded.pure (H s out.1.1, out.1.2) 0
 
 /-- When `bound` upper-bounds the bit-length of every signature in the support of
 `S.sign sk₀ (H s msg)` and `|H s msg| = n`, interpreting `hashSigningHandler` against

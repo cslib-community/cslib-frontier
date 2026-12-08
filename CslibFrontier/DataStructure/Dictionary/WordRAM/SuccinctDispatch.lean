@@ -10,6 +10,7 @@ module
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctHash
 public import CslibFrontier.DataStructure.WordRAM.Randomized.StateTransition
 import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.Fits
 
 /-!
 # Register Wiring and Per-Operation Native Dispatch for the Succinct Dictionary
@@ -819,11 +820,12 @@ theorem fits_mkDictParams {U V w n_max base : ℕ}
   let h_space := hashSpace U w n_max
   have henv : DictEnvGen w (mkDictParams U V w n_max h_space) base :=
     dictEnvGen_mk ⟨hw, hnU, hU, hV⟩ hfit
-  have hspace : Fits w (totalSpace U V w n_max h_space) := hfit.of_le (Nat.le_add_left _ _)
+  have hfit_sp := hfit
+  dsimp only [space, totalSpace, offGM, offLM, offVal, offQuot, valBits] at hfit_sp
   have hw_fit : Fits w w := Nat.lt_two_pow_self
   have hmax_fit : Fits w (max n_max 1) := max_n_one_lt_two_pow_w hw hnU hU
-  have hb_mask := fits_bucketBits_and_mask henv hw hnU hU
-  have hslab_fit : Fits w (slabSize n_max) := hmax_fit.of_le (slabSize_le_max_n_one n_max)
+  obtain ⟨hbm1, hbm2⟩ := fits_bucketBits_and_mask henv hw hnU hU
+  have hslab_fit : Fits w (slabSize n_max) := by fits [slabSize_le_max_n_one n_max]
   obtain ⟨h2s, hdir, htail, hgd, hgp, hgo, hgm⟩ :
       Fits w (2 * slabSize n_max) ∧ Fits w (dirSlabsPerBucket n_max) ∧
       Fits w (tailCapPerBucket n_max) ∧ Fits w (gmSlabDirBase n_max) ∧
@@ -845,41 +847,25 @@ theorem fits_mkDictParams {U V w n_max base : ℕ}
         linarith
       have hlen := gmSlabMetaBase_add_eq_globalMetaLen hb_pos
       unfold gmSlabMetaBase gmTailOwnerBase gmTailPtrBase at hlen
-      refine ⟨hmax_fit.of_le ((h2slab.trans (numBuckets_mul_slabScale_cubed_le hb_pos)).trans
-          (le_max_left _ _)),
+      refine ⟨by fits [h2slab, numBuckets_mul_slabScale_cubed_le hb_pos],
         hgm (dirSlabsPerBucket_le_globalMetaLen hb_pos),
         hgm (tailCapPerBucket_le_globalMetaLen hb_pos),
         hgm (by omega),
         hgm (by simp only [gmTailPtrBase]; omega),
         hgm (by simp only [gmTailOwnerBase, gmTailPtrBase]; omega),
         hgm (by simp only [gmSlabMetaBase, gmTailOwnerBase, gmTailPtrBase]; omega)⟩
-  have hmicro_fit : Fits w (numMicroPerBucket n_max) :=
-    hmax_fit.of_le ((totalMicroBuckets_eq_mul n_max ▸
-      Nat.le_mul_of_pos_left _ (numBuckets_pos n_max)).trans (totalMicroBuckets_le n_max))
-  have hU_fit : Fits w U := hU
-  have hoffQ : Fits w (offQuot h_space) :=
-    hspace.of_le (by unfold totalSpace offGM offLM offVal offQuot; omega)
-  have hoffV : Fits w (offVal U w n_max h_space) :=
-    hspace.of_le (by unfold totalSpace offGM offLM offVal; omega)
-  have hoffGM : Fits w (offGM U V w n_max h_space) :=
-    hspace.of_le (by unfold totalSpace; omega)
-  have hoffLM (c : ℕ) (hc : c ≤ 8) : Fits w (offLMSub U V w n_max h_space c) :=
-    hspace.of_le (by
-      have := Nat.mul_le_mul_right (lmSubWords n_max w) hc
-      unfold totalSpace offGM offLMSub offLM
-      omega)
-  rcases i with ⟨_ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ |
-    _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | k, hi⟩
-  exacts [hw_fit, hU_fit.of_le hnU, hU_fit.of_le (show n_max - 1 ≤ U by omega), hoffQ,
-    hw_fit.of_le (quotientBits_le_of_le_pow (le_of_lt hU)), hoffV,
-    hw_fit.of_le (Nat.clog_le_of_le_pow hV), hoffLM 0 (by decide), hoffLM 1 (by decide),
-    hoffLM 2 (by decide), hoffLM 3 (by decide), hoffLM 4 (by decide), hoffLM 5 (by decide),
-    hoffLM 6 (by decide), hoffLM 7 (by decide), hoffLM 8 (by decide),
-    hw_fit.of_le (effBucketPosBits_le_of_lt_pow hnU hU), hoffGM,
-    hw_fit.of_le (globalPtrBits_le_of_lt_pow hnU hU), hb_mask.1, hb_mask.2, hslab_fit,
-    hslab_fit.of_le (Nat.sub_le _ _), h2s, hdir, hdir.of_le (Nat.sub_le _ _), htail, hgd, hgp,
-    hgo, hgm, hmicro_fit, hU_fit.of_le ((Nat.min_le_left _ _).trans hnU), hU_fit, hV_fit, hoffQ,
-    by omega]
+  have hmicro_fit : Fits w (numMicroPerBucket n_max) := by
+    fits [totalMicroBuckets_eq_mul n_max ▸ Nat.le_mul_of_pos_left _ (numBuckets_pos n_max),
+      totalMicroBuckets_le n_max]
+  have hq_le := quotientBits_le_of_le_pow (n := n_max) (le_of_lt hU)
+  have hv_le := Nat.clog_le_of_le_pow hV
+  have he_le := effBucketPosBits_le_of_lt_pow hnU hU
+  have hg_le := globalPtrBits_le_of_lt_pow hnU hU
+  have hmin := Nat.min_le_left n_max (effBucketCap n_max)
+  fin_cases i
+  all_goals
+    simp only [mkDictParams, valBits, offGM, offLMSub, offLM, offVal, offQuot]
+    fits
 
 /-- Any register below `256` is disjoint from the `paramReg` block `[256, 292)`. -/
 private theorem ne_paramReg_of_lt {r : Fin rSuccinct} (hr : r.val < 256) (j : Fin 36) :

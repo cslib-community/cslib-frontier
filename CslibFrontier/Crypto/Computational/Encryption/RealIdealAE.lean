@@ -383,16 +383,11 @@ theorem advantage_cpaGame_le_aeRealGame_aeIdealGame (E : SymmetricCipher) (ctBou
           (ProbComp.eval (E.aeIdealGame (cpaToAEAdversary ctBound false adversary) n)) +
         Game.advantage (ProbComp.eval (E.aeRealGame (cpaToAEAdversary ctBound true adversary) n))
           (ProbComp.eval (E.aeIdealGame (cpaToAEAdversary ctBound true adversary) n)) := by
-  game_trans
-    [ProbComp.eval (E.aeRealGame (cpaToAEAdversary ctBound false adversary) n),
-     ProbComp.eval (E.aeIdealGame (cpaToAEAdversary ctBound false adversary) n),
-     ProbComp.eval (E.aeIdealGame (cpaToAEAdversary ctBound true adversary) n),
-     ProbComp.eval (E.aeRealGame (cpaToAEAdversary ctBound true adversary) n)]
-    using [eval_aeRealGame_cpaToAEAdversary E ctBound adversary false n hctBound,
-           le_rfl,
-           eval_aeIdealGame_cpaToAEAdversary E ctBound adversary n,
-           le_rfl,
-           eval_aeRealGame_cpaToAEAdversary E ctBound adversary true n hctBound]
+  game_trans using [eval_aeRealGame_cpaToAEAdversary E ctBound adversary false n hctBound,
+    le_rfl,
+    (eval_aeIdealGame_cpaToAEAdversary E ctBound adversary n).symm,
+    le_rfl,
+    eval_aeRealGame_cpaToAEAdversary E ctBound adversary true n hctBound]
 
 /-- Real/ideal authenticated encryption implies adaptive CPA security (`INDCPA`). -/
 theorem RealIdealAE.indcpa {E : SymmetricCipher} (h : E.RealIdealAE) : E.INDCPA := by
@@ -840,14 +835,10 @@ theorem advantage_aeRealGame_aeIdealGame_le (E : SymmetricCipher) (ctBound Qd : 
     (aeToCCAAdversary ctBound decBound adversary) true n hq hctBound).trans
     (sum_succProbability_ccaToCIAtIndexAdversary_le E ctBound Qd true
       (aeToCCAAdversary ctBound decBound adversary) n)
-  game_trans
-    [ProbComp.eval (E.ccaGame (aeToCCAAdversary ctBound decBound adversary) false n),
-     ProbComp.eval (E.ccaGame (aeToCCAAdversary ctBound decBound adversary) true n),
-     ProbComp.eval (E.ccaRejectGame (aeToCCAAdversary ctBound decBound adversary) true n)]
-    using [eval_ccaGame_aeToCCAAdversary E ctBound decBound adversary n hctBound hdecBound,
-           le_rfl,
-           hhop,
-           eval_ccaRejectGame_aeToCCAAdversary E ctBound decBound adversary n hctBound]
+  game_trans using [eval_ccaGame_aeToCCAAdversary E ctBound decBound adversary n hctBound hdecBound,
+    le_rfl,
+    hhop,
+    eval_ccaRejectGame_aeToCCAAdversary E ctBound decBound adversary n hctBound]
 
 /-- CCA security and ciphertext integrity imply real/ideal security. -/
 theorem realIdealAE_of_indcca_of_ciphertextIntegrity {E : SymmetricCipher} (hcca : E.INDCCA)

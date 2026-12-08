@@ -7,7 +7,9 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Prepare
+public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Program
+import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Kernel
+import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Prepare
 
 /-!
 # Complete native per-record product execution

@@ -374,13 +374,10 @@ theorem realDistribution_lweFuzzyExtractor_uniform (m k l q : ℕ) [NeZero q]
   rw [uniform_bind_offset fun A _ c =>
     (PMF.uniformOfFintype (Fin k → ZMod q)).bind fun u => PMF.pure (u, DecodeHelper.mk A c ())]
   congr 1 with A : 1
-  rw [PMF.bind_const]
   symm
   rw [← Probability.PMF.uniformOfFintype_bind_bind_equiv (Fin.appendEquiv k l)]
-  conv_rhs => rw [PMF.bind_comm]
-  congr 1 with s₁ : 1
   simp only [Fin.appendEquiv, Equiv.coe_fn_mk, Fin.append_left]
-  rw [PMF.bind_const]
+  pmf_swap
 
 /-- The real-key branch of the reduction behind [FullerMengReyzin2020], Lemma 4.7 (from
 Akavia, Goldwasser, and Vaikuntanathan), as an LWE distinguisher: given a sample `(A₂, c₂)` for
@@ -469,8 +466,7 @@ private theorem randomGame_hardcoreKeyReduction
     (Eq.trans ?_ (uniform_bind_offset fun A₁ _ c =>
       (PMF.uniformOfFintype (Fin k → ZMod q)).bind fun r =>
         ProbComp.eval (D r ⟨joinCols A₁ A₂, c, ()⟩)).symm)
-  congr 1 with A₁ : 1
-  rw [PMF.bind_const, PMF.bind_comm]
+  pmf_swap
 
 /-- Security of Construction 4.1 from decisional LWE in dimension `l`
 ([FullerMengReyzin2020], Lemma 4.7 and the security part of Theorem 4.11): for every source `W`

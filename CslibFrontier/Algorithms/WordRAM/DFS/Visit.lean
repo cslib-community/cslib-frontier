@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.DFS.CSR
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.LoopPrefix
 
 /-!
 # Explicit-stack iterative CSR depth-first search (`O(N + M)`)
@@ -334,16 +335,14 @@ private theorem FinAt.append {N : ℕ} {A B : List (Fin N)} {base : ℕ} {mem : 
   · rw [List.getElem_append_right (by omega), ← hB (q - A.length) (by omega)]
     congr 1; omega
 
-/-- One iteration of the DFS loop on a nonempty stack, then the rest of the loop. -/
-private theorem dfsLoop_iter {w offAddr edgeAddr visAddr finAddr stkAddr d T₁ T₂ : ℕ}
-    {x x₁ z : Data 28} (hregs : DfsRegs offAddr edgeAddr visAddr finAddr stkAddr x)
-    (hp : x.regs pReg = d + 1) (h₁ : ExecWithin w dfsStepBody x x₁ T₁)
-    (h₂ : ExecWithin w dfsLoop x₁ z T₂) : ExecWithin w dfsLoop x z (T₁ + T₂ + 2) := by
-  have hlt : (Cond.lt cZero pReg).Holds x := by
-    change x.regs cZero < x.regs pReg; rw [hregs.czero, hp]; omega
-  exact h₁.loop_iter hlt h₂
+private theorem DfsRegs.active {offAddr edgeAddr visAddr finAddr stkAddr d : ℕ} {x : Data 28}
+    (h : DfsRegs offAddr edgeAddr visAddr finAddr stkAddr x) (hp : x.regs pReg = d + 1) :
+    (Cond.lt cZero pReg).Holds x := by
+  change x.regs cZero < x.regs pReg
+  rw [h.czero, hp]
+  lia
 
-private theorem dfsLoop_cps {N w : ℕ} (adj : Fin N → List (Fin N))
+private theorem dfsLoop_prefix {N w : ℕ} (adj : Fin N → List (Fin N))
     (offAddr edgeAddr visAddr finAddr stkAddr Mc : ℕ)
     (hdisj1 : offAddr + N + 1 ≤ visAddr)
     (hdisj2 : edgeAddr + Mc ≤ visAddr)
@@ -352,8 +351,8 @@ private theorem dfsLoop_cps {N w : ℕ} (adj : Fin N → List (Fin N))
     (hmc : csrOffset adj N ≤ Mc)
     (hfit : Fits w (stkAddr + 3 * N + Mc + 4)) :
     ∀ (k : ℕ),
-      ∀ (u : Fin N) (es : List (Fin N)) (idx d F₀ T_cont : ℕ)
-        (vis : Finset (Fin N)) (x : Data 28) (Q : Data 28 → Prop)
+      ∀ (u : Fin N) (es : List (Fin N)) (idx d F₀ : ℕ)
+        (vis : Finset (Fin N)) (x : Data 28)
         (_ : idx + es.length = (adj u).length),
         (∀ q (hq : q < es.length),
           (adj u)[idx + q]'(by omega) = es[q]) →
@@ -367,140 +366,114 @@ private theorem dfsLoop_cps {N w : ℕ} (adj : Fin N → List (Fin N))
         x.mem (stkAddr + 3 * d) = u.val →
         x.mem (stkAddr + 3 * d + 1) = csrOffset adj u.val + idx →
         x.mem (stkAddr + 3 * d + 2) = csrOffset adj (u.val + 1) →
-        (∀ y : Data 28,
-          let s := foldEmpty adj k es vis
-          DfsRegs offAddr edgeAddr visAddr finAddr stkAddr y →
-          CSRAt adj offAddr edgeAddr y.mem →
-          VisAt s.visited visAddr y.mem →
-          y.regs pReg = d →
-          y.regs finCnt = F₀ + s.finished.length + 1 →
-          FinAt (s.finished.reverse ++ [u]) (finAddr + F₀) y.mem →
+        let s := foldEmpty adj k es vis
+        ∃ y, LoopPrefix w (.lt cZero pReg) dfsStepBody x y (dfsFrameTime adj es s.finished) ∧
+          DfsRegs offAddr edgeAddr visAddr finAddr stkAddr y ∧ CSRAt adj offAddr edgeAddr y.mem ∧
+          VisAt s.visited visAddr y.mem ∧ y.regs pReg = d ∧
+          y.regs finCnt = F₀ + s.finished.length + 1 ∧
+          FinAt (s.finished.reverse ++ [u]) (finAddr + F₀) y.mem ∧
           (∀ a, ¬ ((visAddr ≤ a ∧ a < visAddr + N) ∨
               (finAddr + F₀ ≤ a ∧ a < finAddr + F₀ + s.finished.length + 1) ∨
-              (stkAddr + 3 * d ≤ a ∧ a < stkAddr + 3 * N)) → y.mem a = x.mem a) →
-          (∀ r : Fin 28, (r.val < 19 ∨ r = compIdxReg ∨ r = oldFinReg) → y.regs r = x.regs r) →
-          ∃ z, ExecWithin w dfsLoop y z T_cont ∧ Q z) →
-        ∃ z, ExecWithin w dfsLoop x z
-          (dfsFrameTime adj es (foldEmpty adj k es vis).finished + T_cont) ∧ Q z := by
+              (stkAddr + 3 * d ≤ a ∧ a < stkAddr + 3 * N)) → y.mem a = x.mem a) ∧
+          (∀ r : Fin 28, (r.val < 19 ∨ r = compIdxReg ∨ r = oldFinReg) → y.regs r = x.regs r) := by
   intro k
   induction k using Nat.strong_induction_on with
   | ind k ih_k =>
     intro u es
     induction es with
     | nil =>
-      intro idx d F₀ T_cont vis x Q hidx _ _ hcons hregs hcsr hvis hp hfc hstk0 hstk1 hstk2 hcont
+      intro idx d F₀ vis x hidx _ _ hcons hregs hcsr hvis hp hfc hstk0 hstk1 hstk2
       simp only [List.length_nil, Nat.add_zero] at hidx
       obtain ⟨x₁, hx₁, hx₁_r, hx₁_csr, hx₁_vis, hx₁_p, hx₁_fc, hx₁_fin0, hx₁_out, hx₁_fr⟩ :=
         dfsStepBody_pop adj offAddr edgeAddr visAddr finAddr stkAddr Mc
           hdisj1 hdisj2 hdisj3 hdisj4 hmc hfit u idx d F₀ vis hidx hcons
           hregs hcsr hvis hp hfc hstk0 hstk1 hstk2
-      obtain ⟨z, hz, hQz⟩ := hcont x₁ hx₁_r hx₁_csr hx₁_vis hx₁_p
-        (by simpa [foldEmpty] using hx₁_fc)
-        (fun q hq => by
-          obtain rfl : q = 0 := by simpa [foldEmpty] using hq
-          simpa [foldEmpty] using hx₁_fin0)
-        (fun a ha => hx₁_out a (by dsimp only [foldEmpty, List.length_nil] at ha; omega))
-        hx₁_fr
-      exact ⟨z, (dfsLoop_iter hregs hp hx₁ hz).mono
-        (by dsimp only [dfsFrameTime, foldEmpty, outDegreeSum]; omega), hQz⟩
+      refine ⟨x₁, (LoopPrefix.single (hregs.active hp) hx₁).mono ?_, hx₁_r, hx₁_csr,
+        hx₁_vis, hx₁_p, ?_, ?_, fun a ha => hx₁_out a ?_, hx₁_fr⟩
+      · simp [dfsFrameTime, foldEmpty, outDegreeSum]
+      · simpa [foldEmpty] using hx₁_fc
+      · intro q hq
+        obtain rfl : q = 0 := by simpa [foldEmpty] using hq
+        simpa [foldEmpty] using hx₁_fin0
+      · dsimp only [foldEmpty, List.length_nil] at ha
+        lia
     | cons v es' ih_es =>
-      intro idx d F₀ T_cont vis x Q hidx hes hk hcons hregs hcsr hvis hp hfc hstk0 hstk1 hstk2
-        hcont
+      intro idx d F₀ vis x hidx hes hk hcons hregs hcsr hvis hp hfc hstk0 hstk1 hstk2
       simp only [List.length_cons] at hidx
       have hv_eq : (adj u)[idx]'(by omega) = v := by
-        have h0 := hes 0 (by simp)
-        simpa only [Nat.add_zero, List.getElem_cons_zero] using h0
-      have hes' : ∀ q (hq : q < es'.length), (adj u)[idx + 1 + q]'(by omega) = es'[q] := by
-        intro q hq
-        have h := hes (q + 1) (by simp only [List.length_cons]; omega)
-        simp only [show idx + 1 + q = idx + (q + 1) by omega]
-        simpa only [List.getElem_cons_succ] using h
+        simpa only [Nat.add_zero, List.getElem_cons_zero] using hes 0 (Nat.zero_lt_succ _)
+      have hes' : ∀ q (hq : q < es'.length), (adj u)[idx + 1 + q]'(by omega) = es'[q] :=
+        fun q hq => by
+          simpa only [show idx + 1 + q = idx + (q + 1) by omega, List.getElem_cons_succ] using
+            hes (q + 1) (Nat.succ_lt_succ hq)
       by_cases hmem : v ∈ vis
       · -- Case 1: `v ∈ vis`
-        have hvisit_v : visit adj k v ⟨vis, []⟩ = ⟨vis, []⟩ := by
-          cases k
-          exacts [rfl, visit_of_mem hmem]
-        have hfold_eq : foldEmpty adj k (v :: es') vis = foldEmpty adj k es' vis := by
-          rw [foldEmpty_cons, hvisit_v]
-          simp
-        rw [hfold_eq] at hcont ⊢
+        have hvisit_v : visit adj k v ⟨vis, []⟩ = ⟨vis, []⟩ :=
+          match k with | 0 => rfl | _ + 1 => visit_of_mem hmem
+        simp only [foldEmpty_cons, hvisit_v, List.append_nil]
         obtain ⟨x₁, hx₁, hx₁_r, hx₁_csr, hx₁_vis, hx₁_p, hx₁_fc, hx₁_s0, hx₁_s1, hx₁_s2, hx₁_out,
           hx₁_fr⟩ :=
           dfsStepBody_skip adj offAddr edgeAddr visAddr finAddr stkAddr Mc
             hdisj1 hdisj2 hdisj3 hdisj4 hmc hfit u v idx d F₀ vis (by omega) hv_eq hmem hcons
             hregs hcsr hvis hp hfc hstk0 hstk1 hstk2
-        obtain ⟨z, hz, hQz⟩ := ih_es (idx + 1) d F₀ T_cont vis x₁ Q (by omega) hes'
-          hk hcons hx₁_r hx₁_csr hx₁_vis hx₁_p hx₁_fc hx₁_s0 hx₁_s1 hx₁_s2
-          (fun y hy_r hy_csr hy_vis hy_p hy_fc hy_fin hy_out hy_fr =>
-            hcont y hy_r hy_csr hy_vis hy_p hy_fc hy_fin
-              (fun a ha => (hy_out a ha).trans (hx₁_out a (by omega)))
-              (fun r hr => (hy_fr r hr).trans (hx₁_fr r hr)))
-        refine ⟨z, (dfsLoop_iter hregs hp hx₁ hz).mono ?_, hQz⟩
+        obtain ⟨z, rest, hr, hc, hv, hp', hf, hfin, hmem, hreg⟩ :=
+          ih_es (idx + 1) d F₀ vis x₁ (by lia) hes' hk hcons hx₁_r hx₁_csr hx₁_vis hx₁_p
+            hx₁_fc hx₁_s0 hx₁_s1 hx₁_s2
+        refine ⟨z, ((LoopPrefix.single (hregs.active hp) hx₁).trans rest).mono ?_,
+          hr, hc, hv, hp', hf, hfin, fun a ha => (hmem a ha).trans (hx₁_out a (by lia)),
+          fun r h => (hreg r h).trans (hx₁_fr r h)⟩
         simp only [dfsFrameTime, List.length_cons]
-        omega
+        lia
       · -- Case 2: `v ∉ vis`
         have hcard_lt : vis.card < N := by simpa using Finset.card_lt_univ_of_notMem hmem
-        rcases k with _ | k'
-        · omega
+        obtain ⟨k', rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : k ≠ 0)
         set vis₁ := insert v vis
         have hcard_vis₁ : vis₁.card = vis.card + 1 := Finset.card_insert_of_notMem hmem
-        have hcard_vis₁_le : vis₁.card ≤ N := by simpa using Finset.card_le_univ vis₁
-        have hk' : N - vis₁.card ≤ k' := by omega
         have hcons_child : F₀ + (d + 1) + 1 + (N - vis₁.card) ≤ N := by omega
         obtain ⟨x₁, hx₁, hx₁_r, hx₁_csr, hx₁_vis, hx₁_p, hx₁_fc, hx₁_d0, hx₁_d1,
           hx₁_d2, hx₁_c0, hx₁_c1, hx₁_c2, hx₁_out, hx₁_fr⟩ :=
           dfsStepBody_push adj offAddr edgeAddr visAddr finAddr stkAddr Mc
             hdisj1 hdisj2 hdisj3 hdisj4 hmc hfit u v idx d F₀ vis (by omega) hv_eq hmem
             hcons_child hregs hcsr hvis hp hfc hstk0 hstk1 hstk2
-        obtain ⟨s₁, hs₁_def⟩ : ∃ s₁, visit adj (k' + 1) v ⟨vis, []⟩ = s₁ := ⟨_, rfl⟩
-        obtain ⟨s_child, hsc_def⟩ : ∃ s_child, foldEmpty adj k' (adj v) vis₁ = s_child := ⟨_, rfl⟩
-        have hs₁_eq : s₁ = ⟨s_child.visited, v :: s_child.finished⟩ := by
-          rw [← hs₁_def, ← hsc_def]; exact visit_eq_foldEmpty hmem
-        obtain ⟨s₂, hs₂_def⟩ : ∃ s₂, foldEmpty adj (k' + 1) es' s₁.visited = s₂ := ⟨_, rfl⟩
-        have hfold_cons : foldEmpty adj (k' + 1) (v :: es') vis =
-            ⟨s₂.visited, s₂.finished ++ s₁.finished⟩ := by
-          rw [← hs₂_def, ← hs₁_def]; exact foldEmpty_cons adj (k' + 1) v es' vis
-        have hcard_s₁ : s₁.visited.card = vis.card + s₁.finished.length := by
-          rw [← hs₁_def]; exact card_visit_nil adj (k' + 1) v vis
+        dsimp only
+        rw [foldEmpty_cons]
+        set s_child := foldEmpty adj k' (adj v) vis₁
+        set s₁ := visit adj (k' + 1) v ⟨vis, []⟩
+        have hs₁_eq : s₁ = ⟨s_child.visited, v :: s_child.finished⟩ := visit_eq_foldEmpty hmem
+        have hcard_s₁ : s₁.visited.card = vis.card + s₁.finished.length :=
+          card_visit_nil adj (k' + 1) v vis
         have hcard_s₁_le : s₁.visited.card ≤ N := by
           simpa only [Fintype.card_fin] using Finset.card_le_univ s₁.visited
-        have hlen_s₁ : s₁.finished.length = s_child.finished.length + 1 := by
-          rw [hs₁_eq]; rfl
-        have hk_s₁ : N - s₁.visited.card ≤ k' + 1 := by omega
-        have hcons_after : (F₀ + s₁.finished.length) + d + 1 + (N - s₁.visited.card) ≤ N := by
-          omega
-        rw [hfold_cons] at hcont ⊢
-        dsimp only at hcont
-        obtain ⟨z, hz, hQz⟩ := ih_k k' (Nat.lt_succ_self k') v (adj v) 0 (d + 1) F₀
-          (dfsFrameTime adj es' s₂.finished + T_cont) vis₁ x₁ Q (Nat.zero_add _)
-          (fun q hq => by simp only [Nat.zero_add]) hk' hcons_child hx₁_r hx₁_csr hx₁_vis hx₁_p
-          hx₁_fc hx₁_c0 hx₁_c1 hx₁_c2
-          (fun y₁ hy₁_r hy₁_csr hy₁_vis hy₁_p hy₁_fc hy₁_fin hy₁_out hy₁_fr => by
-            rw [hsc_def] at hy₁_vis hy₁_fc hy₁_fin hy₁_out
-            have hy₁_fin' : FinAt s₁.finished.reverse (finAddr + F₀) y₁.mem := by
-              rw [hs₁_eq, List.reverse_cons]; exact hy₁_fin
-            rw [← hs₂_def]
-            refine ih_es (idx + 1) d (F₀ + s₁.finished.length) T_cont s₁.visited y₁ Q
-              (by omega) hes' hk_s₁ hcons_after hy₁_r hy₁_csr (by rw [hs₁_eq]; exact hy₁_vis)
-              hy₁_p (by omega) ((hy₁_out _ (by omega)).trans hx₁_d0)
-              ((hy₁_out _ (by omega)).trans hx₁_d1) ((hy₁_out _ (by omega)).trans hx₁_d2)
-              (fun y₂ hy₂_r hy₂_csr hy₂_vis hy₂_p hy₂_fc hy₂_fin hy₂_out hy₂_fr => ?_)
-            rw [hs₂_def] at hy₂_vis hy₂_fc hy₂_fin hy₂_out
-            refine hcont y₂ hy₂_r hy₂_csr hy₂_vis hy₂_p
-              (by simp only [List.length_append]; omega) ?_ (fun a ha => ?_)
-              (fun r hr => (hy₂_fr r hr).trans ((hy₁_fr r hr).trans (hx₁_fr r hr)))
-            · rw [List.reverse_append, List.append_assoc]
-              refine FinAt.append (fun q hq => (hy₂_out _ ?_).trans (hy₁_fin' q hq)) ?_
-              · simp only [List.length_reverse] at hq; omega
-              · rwa [List.length_reverse, Nat.add_assoc]
-            · simp only [List.length_append] at ha
-              exact (hy₂_out a (by omega)).trans ((hy₁_out a (by omega)).trans
-                (hx₁_out a (by have := v.isLt; omega))))
-        refine ⟨z, (dfsLoop_iter hregs hp hx₁ hz).mono ?_, hQz⟩
-        rw [hsc_def, hs₁_eq]
-        simp only [dfsFrameTime, outDegreeSum, List.length_cons, List.length_append,
-          List.map_append, List.map_cons, List.sum_append, List.sum_cons]
-        omega
+        have hlen_s₁ : s₁.finished.length = s_child.finished.length + 1 :=
+          congrArg (fun s => s.finished.length) hs₁_eq
+        obtain ⟨y₁, child, hr, hc, hv, depth, count, fin, outside, regs⟩ :=
+          ih_k k' (Nat.lt_succ_self k') v (adj v) 0 (d + 1) F₀ vis₁ x₁ (Nat.zero_add _)
+            (by simp) (by omega) hcons_child hx₁_r hx₁_csr hx₁_vis hx₁_p hx₁_fc hx₁_c0 hx₁_c1 hx₁_c2
+        have hfin : FinAt s₁.finished.reverse (finAddr + F₀) y₁.mem := by
+          rwa [hs₁_eq, List.reverse_cons]
+        obtain ⟨y₂, siblings, hr', hc', hv', depth', count', fin', outside', regs'⟩ :=
+          ih_es (idx + 1) d (F₀ + s₁.finished.length) s₁.visited y₁ (by lia) hes'
+            (by omega) (by omega) hr hc (hs₁_eq ▸ hv) depth (by lia)
+            ((outside _ (by lia)).trans hx₁_d0) ((outside _ (by lia)).trans hx₁_d1)
+            ((outside _ (by lia)).trans hx₁_d2)
+        have run := (LoopPrefix.single (hregs.active hp) hx₁).trans (child.trans siblings)
+        refine ⟨y₂, run.mono ?_,
+          hr', hc', hv', depth', ?_, ?_, fun a ha => ?_,
+          fun r h => (regs' r h).trans ((regs r h).trans (hx₁_fr r h))⟩
+        · rw [hs₁_eq]
+          simp only [dfsFrameTime, outDegreeSum, List.length_cons, List.length_append,
+            List.map_append, List.map_cons, List.sum_append, List.sum_cons]
+          lia
+        · simp only [List.length_append]
+          lia
+        · rw [List.reverse_append, List.append_assoc]
+          refine FinAt.append (fun q hq => (outside' _ ?_).trans (hfin q hq)) ?_
+          · have := List.length_reverse (as := s₁.finished)
+            lia
+          · rwa [List.length_reverse, Nat.add_assoc]
+        · simp only [List.length_append] at ha
+          have hvlt := v.isLt
+          exact (outside' a (by lia)).trans ((outside a (by lia)).trans (hx₁_out a (by lia)))
 
 private theorem visitRootCode_spec {N w : ℕ} (hN : 0 < N) (adj : Fin N → List (Fin N))
     (offAddr edgeAddr visAddr finAddr stkAddr Mc : ℕ)
@@ -600,23 +573,22 @@ private theorem visitRootCode_spec {N w : ℕ} (hN : 0 < N) (adj : Fin N → Lis
         ⟨(foldEmpty adj k' (adj r) vis₁).visited,
           r :: (foldEmpty adj k' (adj r) vis₁).finished⟩ :=
       (congrArg (fun fuel => visit adj fuel r ⟨vis, []⟩) hkN).trans (visit_eq_foldEmpty hmem)
-    obtain ⟨z, ⟨t_loop, ht_loop, he_loop⟩, hRz⟩ := dfsLoop_cps adj offAddr edgeAddr visAddr
-      finAddr stkAddr Mc hdisj1 hdisj2 hdisj3 hdisj4 hmc hfit k' r (adj r) 0 0 F₀ 2 vis₁ x₁
-      RootPost (by simp) (fun q hq => by simp) hk' hcons_root hx₁_r hx₁_csr hx₁_vis hx₁_p hx₁_fc
+    obtain ⟨z, run, hr, hc, hv, hp, hf, hfin, hm, hreg⟩ := dfsLoop_prefix adj offAddr
+      edgeAddr visAddr finAddr stkAddr Mc hdisj1 hdisj2 hdisj3 hdisj4 hmc hfit k' r (adj r)
+      0 0 F₀ vis₁ x₁ (by simp) (by simp) hk' hcons_root hx₁_r hx₁_csr hx₁_vis hx₁_p hx₁_fc
       hx₁_s0 hx₁_s1 hx₁_s2
-      (fun y hy_r hy_csr hy_vis hy_p hy_fc hy_fin hy_out hy_fr => by
-        have hend : ¬ (Cond.lt cZero pReg).Holds y := by
-          change ¬ y.regs cZero < y.regs pReg
-          have := hy_r.czero; omega
-        refine ⟨y, ExecWithin.loop_exit hend, ?_⟩
-        dsimp only [RootPost]
-        rw [hs_eq]
-        dsimp only
-        refine ⟨hy_r, hy_csr, hy_vis, by rw [List.length_cons, hy_fc]; omega,
-          fun q hq => ?_, fun a ha => ?_, fun reg hreg => (hy_fr reg hreg).trans (hx₁_fr reg hreg)⟩
-        · simp only [List.reverse_cons] at hq ⊢; exact hy_fin q hq
-        · simp only [List.length_cons] at ha
-          exact (hy_out a (by omega)).trans (hx₁_out a (by omega)))
+    obtain ⟨t_loop, ht_loop, he_loop⟩ := run.finish (by
+      change ¬ z.regs cZero < z.regs pReg
+      rw [hr.czero, hp]
+      exact Nat.lt_irrefl _)
+    have hRz : RootPost z := by
+      dsimp only [RootPost]
+      rw [hs_eq]
+      refine ⟨hr, hc, hv, by rw [List.length_cons, hf]; lia, ?_, fun a ha => ?_,
+        fun reg h => (hreg reg h).trans (hx₁_fr reg h)⟩
+      · simpa only [List.reverse_cons, FinAt] using hfin
+      · simp only [List.length_cons] at ha
+        exact (hm a (by lia)).trans (hx₁_out a (by lia))
     have hbound : 2 + 1 + 11 + t_loop ≤
         16 + 60 * (visit adj N r ⟨vis, []⟩).finished.length +
           36 * outDegreeSum adj (visit adj N r ⟨vis, []⟩).finished := by

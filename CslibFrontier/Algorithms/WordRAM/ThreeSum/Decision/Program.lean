@@ -140,15 +140,7 @@ def visit {r : ℕ} (solver : Code .standard (r + 7)) : Code .standard (register
 /-- Pop and apply the exact zero-fuel and three empty-column guards before a live visit. -/
 def body {r : ℕ} (solver : Code .standard (r + 7)) : Code .standard (registerCount r) :=
   let p := preprocessingRegisters r
-  let f := p (ChanHe.Traversal.slot 0)
-  let n₀ := p (ChanHe.Traversal.slot 2)
-  let n₁ := p (ChanHe.Traversal.slot 4)
-  let n₂ := p (ChanHe.Traversal.slot 6)
-  let z := p ChanHe.Traversal.zero
-  let selfCopy := Code.op (B := Basis.standard) (.copy f f)
-  .seq (ChanHe.Traversal.popFrame.rename p) (.branch (.eq f z) selfCopy
-    (.branch (.eq n₀ z) selfCopy (.branch (.eq n₁ z) selfCopy
-      (.branch (.eq n₂ z) selfCopy (visit solver)))))
+  .seq (ChanHe.Traversal.popFrame.rename p) (ChanHe.Traversal.dispatch p (visit solver))
 
 /-- Initialize the actual native stack, then consume one root in preorder. -/
 def oneRoot {r : ℕ} (solver : Code .standard (r + 7)) : Code .standard (registerCount r) :=

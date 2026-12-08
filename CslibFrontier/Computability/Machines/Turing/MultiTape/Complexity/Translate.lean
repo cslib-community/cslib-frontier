@@ -61,7 +61,9 @@ variable {Q E σ : Type*} (tr : Translator Q E)
 /-- The step of a fold on bits from the step `next` of a fold on events: step the translator and,
 if it emits an event, the fold. -/
 @[expose] public def lift (next : σ × E → σ) (p : (Q × σ) × Bool) : Q × σ :=
-  ((tr.step p.1.1 p.2).1, (tr.step p.1.1 p.2).2.elim p.1.2 fun e => next (p.1.2, e))
+  let ((q, s), b) := p
+  let (q', ev) := tr.step q b
+  (q', ev.elim s fun e => next (s, e))
 
 /-- **The lifted fold** folds over the events, and ends in the state of the translator. -/
 public theorem foldl_lift (next : σ × E → σ) (q : Q) (s : σ) (w : List Bool) :

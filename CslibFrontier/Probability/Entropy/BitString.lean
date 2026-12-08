@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Probability.Entropy
 public import CslibFrontier.Probability.StatisticalDistance
+import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
@@ -185,10 +186,12 @@ theorem entropy_ofList_take_ge {m k : ℕ} (hk : k ≤ m) (p : PMF (BitString m)
     (BitString.ofList k ((List.ofFn x).take k),
       BitString.ofList (m - k) ((List.ofFn x).drop k))
   have hinj : Function.Injective split := fun x y hxy => List.ofFn_inj.mp <| by
-    have h1 := congrArg (List.ofFn ∘ Prod.fst) hxy
-    have h2 := congrArg (List.ofFn ∘ Prod.snd) hxy
-    simp only [Function.comp_apply, split, BitString.ofFn_ofList, List.length_take,
-      List.length_ofFn, min_eq_left hk, List.length_drop] at h1 h2
+    have takeLen (z : BitString m) : ((List.ofFn z).take k).length = k := by
+      rw [List.length_take, List.length_ofFn, min_eq_left hk]
+    have dropLen (z : BitString m) : ((List.ofFn z).drop k).length = m - k := by
+      rw [List.length_drop, List.length_ofFn]
+    have h1 := BitString.ofList_injOn k (takeLen x) (takeLen y) (congrArg Prod.fst hxy)
+    have h2 := BitString.ofList_injOn (m - k) (dropLen x) (dropLen y) (congrArg Prod.snd hxy)
     rw [← List.take_append_drop k (List.ofFn x), ← List.take_append_drop k (List.ofFn y), h1, h2]
   have hcond := conditionalEntropy_le_log_card (p.map split)
   rw [conditionalEntropy, entropy_map_of_injective p hinj, PMF.map_comp,
@@ -206,8 +209,10 @@ theorem entropy_append_uniform {m k : ℕ} (p : PMF (BitString m)) :
     BitString.ofList (m + k) (List.ofFn xz.1 ++ List.ofFn xz.2)
   have hinj : Function.Injective join := by
     rintro ⟨x₁, z₁⟩ ⟨x₂, z₂⟩ hxy
-    have h : List.ofFn x₁ ++ List.ofFn z₁ = List.ofFn x₂ ++ List.ofFn z₂ := by
-      simpa [join, BitString.ofFn_ofList] using congrArg List.ofFn hxy
+    have appendLen (x : BitString m) (z : BitString k) :
+        (List.ofFn x ++ List.ofFn z).length = m + k := by
+      simp
+    have h := BitString.ofList_injOn (m + k) (appendLen x₁ z₁) (appendLen x₂ z₂) hxy
     obtain ⟨hx, hz⟩ := List.append_inj h (by simp)
     exact Prod.ext (List.ofFn_inj.mp hx) (List.ofFn_inj.mp hz)
   have hmap : (p.bind fun x => (PMF.uniformOfFintype (BitString k)).map (x, ·)).map join =

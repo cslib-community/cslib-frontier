@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger, Erik Demaine
 module
 -- upstream: local-only (test suite)
 
-import CslibFrontier.Crypto.Primitives.PRF.PMAC0.DigestReduction
+import CslibFrontier.Crypto.Primitives.PRF.PMAC0.InnerSwitch
 
 set_option linter.privateModule false
 
@@ -18,7 +18,9 @@ Check the width-zero encoding and the empty and full messages modulo five. A par
 an out-of-range block and a message exceeding the cap are rejected. For two blocks,
 the digest XORs distinct replies from the two positions. The digest itself disregards
 excess and partial blocks, which the fixed-table fixtures exercise.
-The reduction also caps a two-bit outer reply at one bit after a valid query.
+The reduction caps a two-bit outer reply at one bit after a valid query.
+The trace fixture checks two retained block-position pairs, and the ideal-game fixture
+uses the uniform table law for a repeat-query adversary.
 -/
 
 namespace Cslib.Crypto.PRF.Tests
@@ -69,5 +71,27 @@ example (table : BitString 5 → BitString 1) :
   have hconstant : (BitString.uniformList 3).map (fun _ => true) = PMF.pure true :=
     PMF.map_const _ true
   simp [hvalid, hconstant]
+
+example : (UHF.xorHashWordQueries 2 1 [[false], [true], [false]]).QueriesSatisfy
+    (fun q => q.2 = [false, false, false] ∨ q.2 = [true, false, true]) := by
+  refine UHF.queriesSatisfy_xorHashWordQueries
+    (valid := fun word => word = [false, false, false] ∨ word = [true, false, true]) ?_
+  rintro ⟨block, i⟩ hpair
+  change (block, i) ∈ [([false], 0), ([true], 1)] at hpair
+  simp only [List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at hpair
+  rcases hpair with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> decide
+
+private def repeatDigestProbe : OracleDistinguisher := fun _ _ => do
+  let first ← ProbOracleComp.query ((), [true, false, false])
+  let second ← ProbOracleComp.query ((), [true, false, false])
+  return first == second
+
+example :
+    let B := pmac0DigestReduction (fun _ => 5) (fun _ => 2) (fun _ => 3)
+      (fun _ => 1) (fun _ => 1) (fun _ digest => digest) repeatDigestProbe
+    (ProbComp.eval (hashThenPRFWordIdealRun (fun _ => 1)
+      (fun _ => pmac0TaggedWordValid 5 2 3) B (3, []))).map Prod.fst =
+      ProbComp.eval (prfIdealGame (fun _ => 5) (fun _ => 1) B 3) :=
+  eval_pmac0DigestReduction_idealRun _ _ _ _ _ _ _ _
 
 end Cslib.Crypto.PRF.Tests

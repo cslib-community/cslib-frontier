@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Protocols.MPC.BatchOT
 public import CslibFrontier.Crypto.Protocols.MPC.Composition
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.SuppCases
 
@@ -1463,7 +1462,8 @@ noncomputable def scOfRCProtocol (k : ℕ) (R : Type) [AddCommGroup R] [Fintype 
   (unleakOTProtocol Unit () k R).compose fun _ =>
     (senderOTCombiner Bool false true k R).compose (fun _ => receiverOTCombiner Bool false true k R)
 
-private def rcOfSCInput (c : Fin 1 → Bool) :
+/-- Sender-zeros input tuple for `rcOfSCProtocol 1 (ZMod 2)` parameterized by choice bit `c`. -/
+@[expose] def rcOfSCInput (c : Fin 1 → Bool) :
     (s : Fin 2) → (batchOTSpec 1 (ZMod 2)).Query () s :=
   Fin.cases (fun _ _ => 0) (fun _ => c)
 
@@ -1501,7 +1501,9 @@ private theorem senderOTCombinerSim_rcOfSC
     Bool.false_eq_true, ↓reduceIte]
   rfl
 
-private def rcOfSCExtractChoice :
+/-- Explicit corrupt-sender extractor recovering receiver choice bit `c 0` from the leaked
+views of `rcOfSCProtocol 1 (ZMod 2)`. -/
+def rcOfSCExtractChoice :
     ((i : ({0} : Finset (Fin 2))) →
       PartyView ((batchOTSpec 1 (ZMod 2)).Query ())
         (Schedule.ComposedCoins (fun _ =>
@@ -1520,7 +1522,9 @@ private def rcOfSCExtractChoice :
     | some b0, some b1 => some (xor (b0 0) (b1 0))
     | _, _ => none
 
-private theorem rcOfSC_extractChoice (c : Fin 1 → Bool) :
+/-- On every supported corrupt-sender view of `rcOfSCProtocol 1 (ZMod 2)` when candidate `false` is
+`.receiverLeaky`, `rcOfSCExtractChoice` recovers `some (c 0)`. -/
+theorem rcOfSC_extractChoice (c : Fin 1 → Bool) :
     ∀ y ∈ (((rcOfSCProtocol 1 (ZMod 2)).realJoint
         (otBehaviorWorld 1 (ZMod 2) (fun b => if b then .ideal else .receiverLeaky)) {0}
         (rcOfSCInput c)).map (rcOfSCExtractChoice ∘ Prod.fst)).support,
@@ -1616,11 +1620,13 @@ theorem rcOfSC_leaks_to_corrupt_sender :
     rcOfSCExtractChoice (a₀ := some false) (a₁ := some true) (by decide)
     (rcOfSC_extractChoice _) (rcOfSC_extractChoice _)
 
-private def scOfRCInput (m : Fin 1 → Bool → ZMod 2) :
+/-- Receiver-false input tuple for batch OT over `ZMod 2` parameterized by sender table `m`. -/
+@[expose] def scOfRCInput (m : Fin 1 → Bool → ZMod 2) :
     (s : Fin 2) → (batchOTSpec 1 (ZMod 2)).Query () s :=
   Fin.cases m (fun _ _ => false)
 
-private theorem scOfRCInput_restrict_one (m₀ m₁ : Fin 1 → Bool → ZMod 2) :
+/-- Any two `scOfRCInput` tuples induce the same corrupt-receiver input restriction `{1}`. -/
+theorem scOfRCInput_restrict_one (m₀ m₁ : Fin 1 → Bool → ZMod 2) :
     ({1} : Finset (Fin 2)).restrict (scOfRCInput m₀) =
       ({1} : Finset (Fin 2)).restrict (scOfRCInput m₁) := by
   funext ⟨i, hi⟩
@@ -1628,7 +1634,9 @@ private theorem scOfRCInput_restrict_one (m₀ m₁ : Fin 1 → Bool → ZMod 2)
   · exact absurd hi (by decide)
   · rfl
 
-private theorem scOfRCInput_answer_eq (m₀ m₁ : Fin 1 → Bool → ZMod 2)
+/-- When `m₀ 0 false = m₁ 0 false`, `batchOTAnswer` agrees on `scOfRCInput m₀` and
+`scOfRCInput m₁`. -/
+theorem scOfRCInput_answer_eq (m₀ m₁ : Fin 1 → Bool → ZMod 2)
     (h0 : m₀ 0 false = m₁ 0 false) :
     batchOTAnswer (scOfRCInput m₀) = batchOTAnswer (scOfRCInput m₁) := by
   funext s
@@ -1675,7 +1683,9 @@ private theorem not_perfectSemiHonestPrivate_of_unchosen_extract
     (scOfRCInput_restrict_one _ _) (scOfRCInput_answer_eq _ _ rfl)
     extract (a₀ := some 0) (a₁ := some 1) (by decide) (hext _) (hext _)
 
-private def senderBatchExtractUnchosen :
+/-- Explicit corrupt-receiver extractor recovering the unchosen sender message `m 0 true` in
+`senderBatchOTCombiner`. -/
+def senderBatchExtractUnchosen :
     ((i : ({1} : Finset (Fin 2))) →
       PartyView ((batchOTSpec 1 (ZMod 2)).Query ())
         (Schedule.ComposedCoins (fun _ => senderOTCoins 1 (ZMod 2)) (fun _ => Unit)
@@ -1690,7 +1700,9 @@ private def senderBatchExtractUnchosen :
     | some t0, some t1 => some (t0 0 true + t1 0 true)
     | _, _ => none
 
-private theorem senderBatchOTCombiner_extractUnchosen (mode : Bool → OTLeakage)
+/-- Whenever both candidates fail sender privacy, `senderBatchExtractUnchosen` recovers
+`some (m 0 true)` on every supported corrupt-receiver view of `senderBatchOTCombiner`. -/
+theorem senderBatchOTCombiner_extractUnchosen (mode : Bool → OTLeakage)
     (hsp0 : (mode false).senderPrivate = false) (hsp1 : (mode true).senderPrivate = false)
     (m : Fin 1 → Bool → ZMod 2) :
     ∀ y ∈ (((senderBatchOTCombiner Bool false true 1 (ZMod 2)).realJoint
@@ -1722,6 +1734,8 @@ theorem senderBatchOTCombiner_leaks_to_corrupt_receiver (mode : Bool → OTLeaka
   not_perfectSemiHonestPrivate_of_unchosen_extract _ _ senderBatchExtractUnchosen
     (senderBatchOTCombiner_extractUnchosen mode hsp0 hsp1)
 
+/-- Helper extracting the unchosen sender message in a single `receiverOTCombiner` sub-call
+from corrupt receiver coins `b₀`, candidate oracle answers, and masked table `table`. -/
 private def receiverUnchosenAt (b₀ : Fin 1 → Bool)
     (p0 p1 p2 : (Fin 1 → ZMod 2) × Option (Fin 1 → Bool → ZMod 2))
     (table : Bool → Bool → Fin 1 → ZMod 2) : Option (ZMod 2) :=
@@ -1766,7 +1780,9 @@ private theorem realJoint_receiverOTCombiner_senderLeaky_extractUnchosen
     show ∀ b : Bool, xor false b = b from by decide]
   exact congrArg some (by abel)
 
-private def scOfRCExtractUnchosen :
+/-- Explicit corrupt-receiver extractor recovering the unchosen sender message `m 0 true` in
+`scOfRCProtocol 1 (ZMod 2)`. -/
+def scOfRCExtractUnchosen :
     ((i : ({1} : Finset (Fin 2))) →
       PartyView ((batchOTSpec 1 (ZMod 2)).Query ())
         (Schedule.ComposedCoins (fun _ =>
@@ -1787,7 +1803,9 @@ private def scOfRCExtractUnchosen :
     | some mA1, some mB1 => some (mA1 + mB1)
     | _, _ => none
 
-private theorem scOfRC_extractUnchosen (m : Fin 1 → Bool → ZMod 2) (y : Option (ZMod 2))
+/-- When candidate `false` is `.senderLeaky` and `true` is `.ideal`, `scOfRCExtractUnchosen`
+recovers `some (m 0 true)` on every supported corrupt-receiver view of `scOfRCProtocol`. -/
+theorem scOfRC_extractUnchosen (m : Fin 1 → Bool → ZMod 2) (y : Option (ZMod 2))
     (hy : y ∈ (((scOfRCProtocol 1 (ZMod 2)).realJoint
         (otBehaviorWorld 1 (ZMod 2) (fun b => if b then .ideal else .senderLeaky)) {1}
         (scOfRCInput m)).map (scOfRCExtractUnchosen ∘ Prod.fst)).support) :

@@ -12,6 +12,7 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 import CslibFrontier.Foundations.Probability.UnionBound
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.Chebyshev
@@ -20,7 +21,6 @@ import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Probability.Moments.SubGaussian
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -522,8 +522,7 @@ private theorem sum_Ico_two_div_cube_le_one {K T : ℕ} (hK : 2 ≤ K) :
       have htwo : (2 : ℝ) - 1 = 1 := by norm_num
       simpa only [neg_sub_neg, Nat.cast_add, Nat.cast_one, Nat.cast_ofNat, add_sub_cancel_right,
         htwo, div_one] using hsum
-    have hT2 : (2 : ℝ) ≤ T := by exact_mod_cast (hK.trans hKT.le)
-    have : 0 ≤ 1 / ((T : ℝ) - 1) := one_div_nonneg.mpr (by linarith)
+    have : 0 ≤ 1 / ((T : ℝ) - 1) := one_div_nonneg.mpr (by cast_linarith)
     linarith
   · rw [Ico_eq_empty hKT, sum_empty]; norm_num
 

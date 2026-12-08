@@ -22,6 +22,7 @@ import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Game.RepeatedInversion.SlotBound
 import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PolyTime
 
@@ -512,8 +513,7 @@ private theorem eval_hashChainAuthGame_eq_repeated (f : List Bool → List Bool)
         (BitString.sampleList n) f 1 D (toRepeatedForger n adversary)) := by
   simp only [hashChainAuthGame, repeatedIterateUnrevealedExperiment, forgeExperiment,
     chainKeyGen, OracleComp.replicate_succ, OracleComp.replicate_zero, List.map_cons,
-    List.map_nil, toRepeatedForger, ProbComp.eval_bind, ProbComp.eval_map,
-    ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, PMF.bind_map, Function.comp_def]
+    List.map_nil, toRepeatedForger, pmf_norm]
   refine PMF.bind_congr_on_support _ _ _ fun seed _ => ?_
   have hinit : ([f^[D] seed].getD 0 []) = (initState f seed D).current := by
     simp [initState, otp]

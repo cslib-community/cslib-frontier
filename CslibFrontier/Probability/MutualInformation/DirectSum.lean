@@ -14,6 +14,7 @@ import CslibFrontier.Probability.Divergence.Pi
 import CslibFrontier.Probability.MutualInformation.DataProcessing
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -95,10 +96,8 @@ private theorem map_head_tail_pi {n : ℕ} {δ : Fin (n + 1) → Type*} [∀ i, 
     (p : ∀ i, PMF (δ i)) :
     (PMF.pi p).map (fun w => (w 0, Fin.tail w)) =
       (p 0).bind fun a => (PMF.pi fun j : Fin n => p j.succ).map (a, ·) := by
-  rw [PMF.pi_fin_succ_dep p, PMF.map_bind]
-  refine congrArg (p 0).bind (funext fun a => ?_)
-  rw [PMF.map_comp]
-  rfl
+  rw [PMF.pi_fin_succ_dep p]
+  pmf_swap
 
 /-- Direct sum for mutual information: if the law of `W : Ω → ∀ i : Fin n, δ i` is an independent
 product `PMF.pi p`, then `∑ i, I(W i; T) ≤ I(W; T)`. -/
@@ -116,24 +115,15 @@ theorem mutualInfo_pi_ge_sum {n : ℕ} {δ : Fin n → Type*} [∀ i, Finite (δ
     let Wtail : Ω → ∀ j : Fin n, δ j.succ := fun ω => Fin.tail (W ω)
     have hind_law : (ν.map fun ω => (W₀ ω, Wtail ω)) =
         (p 0).bind fun a => (PMF.pi fun j : Fin n => p j.succ).map (a, ·) := by
-      have hcomp : (ν.map fun ω => (W₀ ω, Wtail ω)) =
-          (ν.map W).map (fun w => (w 0, Fin.tail w)) := by
-        rw [PMF.map_comp]
-        rfl
-      rw [hcomp, hW, map_head_tail_pi]
+      rw [← map_head_tail_pi, ← hW]
+      pmf_swap
     have hind : mutualInfo (ν.map fun ω => (W₀ ω, Wtail ω)) = 0 := by
       rw [hind_law]
       exact mutualInfo_bind_map_prodMk _ _
     have htail_law : ν.map Wtail = PMF.pi (fun j : Fin n => p j.succ) := by
-      have hcomp : ν.map Wtail = (ν.map fun ω => (W₀ ω, Wtail ω)).map Prod.snd := by
-        rw [PMF.map_comp]; rfl
-      rw [hcomp, hind_law, PMF.map_bind]
-      have hconst : (fun a : δ 0 =>
-          ((PMF.pi fun j : Fin n => p j.succ).map (a, ·)).map Prod.snd) =
-          fun _ => PMF.pi fun j : Fin n => p j.succ := by
-        funext a
-        exact (PMF.map_comp _ _ _).trans (PMF.map_id _)
-      rw [hconst, PMF.bind_const]
+      have hcomp : ν.map Wtail = (ν.map fun ω => (W₀ ω, Wtail ω)).map Prod.snd := by pmf_swap
+      rw [hcomp, hind_law]
+      pmf_swap
     have hih := ih Wtail (fun j => p j.succ) htail_law
     have hsplit := mutualInfo_add_le_of_indep ν W₀ Wtail T hind
     have hreenc : mutualInfo (ν.map fun ω => ((W₀ ω, Wtail ω), T ω)) =
@@ -275,8 +265,7 @@ theorem dist_sq_div_two_le_mutualInfo_bool [Fintype τ] (P₀ P₁ : PMF τ) :
     (PMF.mem_support_bind_iff μ P t).mpr ⟨b, hb, ht⟩
   have hswap :
       ((μ.bind fun b => (P b).map (b, ·)).map Prod.swap) = (μ.bind fun b => (P b).map (·, b)) := by
-    simp only [PMF.map_bind, PMF.map_comp]
-    rfl
+    pmf_swap
   have hgold := mutualInfo_bind_mul_log_two_eq_sum_klDiv_sub μ P (Q := Q) hQ
   rw [← hswap, mutualInfo_map_swap, InformationTheory.klDiv_self, ENNReal.toReal_zero, sub_zero,
     Fintype.sum_bool] at hgold

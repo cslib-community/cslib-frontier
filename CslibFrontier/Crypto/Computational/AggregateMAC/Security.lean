@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Crypto.Computational.AggregateMAC.Scheme
 public import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
@@ -978,8 +979,7 @@ private theorem count_entry_eq_countP {K : Type} [DecidableEq K] (n : ℕ)
       have h1 : batch[i].key = eStar.key := congrArg (Entry.key (M := BitString n)) h
       have h2 : BitString.ofList n batch[i].msg = BitString.ofList n eStar.msg :=
         congrArg (Entry.msg (M := BitString n)) h
-      have h2' := congrArg List.ofFn h2
-      simp only [BitString.ofFn_ofList hilen, BitString.ofFn_ofList heLen] at h2'
+      have h2' := BitString.ofList_injOn _ hilen heLen h2
       cases hbi : batch[i]
       cases eStar
       simp only [hbi] at h1 h2'

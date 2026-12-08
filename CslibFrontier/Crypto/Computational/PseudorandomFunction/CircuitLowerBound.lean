@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.CriticalPath
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.TruthTable
+import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Circuit.InnerSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
@@ -378,9 +379,8 @@ private theorem ofList_spliceOne_injective {n : ℕ} (hn : 2 ≤ n) (x : Fin n) 
     Function.Injective fun p : Fin n × Bool =>
       BitString.ofList n (spliceOne n x.val p.1.val p.2) := by
   rintro ⟨t₁, b₁⟩ ⟨t₂, b₂⟩ h
-  have hlist := congrArg List.ofFn h
-  rw [BitString.ofFn_ofList (length_spliceOne (by omega) _ _ _),
-    BitString.ofFn_ofList (length_spliceOne (by omega) _ _ _)] at hlist
+  have hlist := BitString.ofList_injOn n (length_spliceOne (by omega) x.val t₁.val b₁)
+    (length_spliceOne (by omega) x.val t₂.val b₂) h
   dsimp only [spliceOne] at hlist
   have hxle : ∀ t : ℕ, x.val ≤ (BitString.lowBits (n - 1) t).length := by
     intro t
@@ -429,9 +429,8 @@ private theorem ofList_spliceTwo_injective {n : ℕ} (hn : 5 ≤ n) {x y : Fin n
     Function.Injective fun p : Fin n × Bool × Bool =>
       BitString.ofList n (spliceTwo n x.val y.val p.1.val p.2.1 p.2.2) := by
   rintro ⟨t₁, bx₁, by₁⟩ ⟨t₂, bx₂, by₂⟩ h
-  have hlist := congrArg List.ofFn h
-  rw [BitString.ofFn_ofList (length_spliceTwo (by omega) _ _ _ _ _),
-    BitString.ofFn_ofList (length_spliceTwo (by omega) _ _ _ _ _)] at hlist
+  have hlist := BitString.ofList_injOn n (length_spliceTwo (by omega) x.val y.val t₁.val bx₁ by₁)
+    (length_spliceTwo (by omega) x.val y.val t₂.val bx₂ by₂) h
   have hlowLen : ∀ t : ℕ, x.val ≤ (BitString.lowBits (n - 2) t).length := fun t => by
     simp only [BitString.length_lowBits]; have : x.val < y.val := hxy; omega
   have hmidLen : ∀ t b, y.val ≤ (insertBitAt (BitString.lowBits (n - 2) t) x.val b).length :=

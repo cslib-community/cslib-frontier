@@ -21,8 +21,8 @@ import CslibFrontier.Crypto.Game.HiddenBit
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Primitives.PRG.NextBit
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.UniformNat
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.Product.Split
 import CslibFrontier.Tactic.PPT
 
@@ -823,9 +823,8 @@ theorem guessingAdvantage_nextBitExperiment_wordNextBitTwoStage
             wordNextBitStepGame generator length adversary n ⟨i.val, hi⟩
           else
             PMF.uniformOfFintype Bool := by
-    simp only [nextBitExperiment, wordNextBitTwoStage, ProbComp.eval_bind,
-      ProbComp.eval_sampleDyadicIndex, ProbComp.eval_pure, BitString.eval_sampleList,
-      PMF.bind_bind, PMF.bind_map, PMF.pure_bind, Function.comp_def]
+    simp only [nextBitExperiment, wordNextBitTwoStage, ProbComp.eval_sampleDyadicIndex,
+      BitString.eval_sampleList, pmf_norm]
     refine congrArg _ (funext fun i => ?_)
     by_cases hi : i.val < length n
     · simp only [hi, ↓reduceIte, ↓reduceDIte, wordNextBitStepGame, ProbComp.eval_bind,

@@ -34,6 +34,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Run
@@ -53,7 +54,11 @@ Equates `detCommitmentBindingReductionWord` and `saltedCommitmentBindingReductio
 with `HashAndSign` binding experiments and establishes extracted+ROM credit
 conservation steps
 `negligible_romExtractedConservationWord_detScheme_of_wordPreimageSimulatable` and
-`negligible_romExtractedConservationWord_saltedScheme_of_wordPreimageSimulatable`.
+`negligible_romExtractedConservationWord_saltedScheme_of_wordPreimageSimulatable`
+for the promoted word-level schemes `wordDetScheme` and `wordSaltedScheme` (classical
+no-retry ROM under novel `WordPreimageSimulatable`, after `[KosugeXagawa2022]`, Figs. 3–4,
+Defs. 4 & 7, Thm. 1; typed query-bounded reductions and idealized inversion-table
+`detScheme`/`saltedScheme` in `HashAndSign.lean` retain their original scope).
 -/
 
 public section
@@ -306,7 +311,7 @@ private theorem lazyInvertWord_step_eq (sys : WordTrapdoorPreimageSystem) (n bou
       ProbComp.eval_pure, PMF.pure_map, PMF.mem_support_pure_iff, Prod.mk.injEq]
     refine ⟨trivial, fun xOpt' inv' ⟨hx, hi⟩ => ?_⟩
     rw [hx, hi]
-    have hmem := list_mem_of_lookup_eq_some hlu
+    have hmem := List.mem_of_lookup_eq_some hlu
     exact ⟨(hInvCacheInv (yWord, xOpt) hmem).2, hInvCacheInv⟩
   | none =>
     simp only [Option.map_none,
@@ -1566,6 +1571,69 @@ private theorem exists_wordSaltedScheme_sigBound (sys : WordTrapdoorPreimageSyst
     sigBound]
   omega
 
+/-- Concrete word-level extracted + ROM credit conservation bound for any ROM signature scheme
+satisfying the verification/output-length interface (`verifyQuery`, `verifyCheck`, `sigBound`,
+`digestBound`), decomposing `romExtractedConservationWordGame` into `wordEufCmaGame` of
+`sampledRomTargetForgerWord` plus the sampled-`ck` `romBindingExperiment` probability. -/
+theorem romExtractedConservationWordGame_succProbability_le
+    {SK : Type} {Digest : ℕ → Type}
+    [(n : ℕ) → Fintype (Digest n)] [(n : ℕ) → Nonempty (Digest n)]
+    (digestEncoding : (n : ℕ) → Digest n ↪ List Bool)
+    (scheme : (n : ℕ) → Crypto.Protocols.ROMSignature.Scheme (List Bool) SK
+      (List Bool) (List Bool) (List Bool) (Digest n))
+    (H : List Bool → List Bool → List Bool)
+    {sigBound : ℕ → ℕ → ℕ} {digestBound : ℕ → ℕ}
+    {verifyQuery : ℕ → List Bool → List Bool → List Bool → List Bool}
+    {verifyCheck : ℕ → List Bool → List Bool → List Bool → List Bool → Bool}
+    (n : ℕ)
+    (hverify : ∀ pk m sig,
+      (scheme n).verify pk m sig = (do
+        let d ← OracleComp.query (verifyQuery n pk m sig)
+        pure (verifyCheck n pk m sig (digestEncoding n d))))
+    (hsigLen : ∀ pk sk, (pk, sk) ∈ (scheme n).keyGen.support →
+      ∀ msg coins, coins ∈ ((scheme n).signCoins sk msg).support →
+        ∀ (dCache : List (List Bool × Digest n)) sig dCache',
+          (sig, dCache') ∈ ((interpret (ROMSignature.oracle (Digest n))
+            ((scheme n).sign sk msg coins)).run dCache).support →
+          sig.length ≤ sigBound n msg.length)
+    (hdigestLen : ∀ d : Digest n, (digestEncoding n d).length ≤ digestBound n)
+    (A : WordROMExtractedAdversary) :
+    Game.succProbability (romExtractedConservationWordGame digestEncoding scheme H A n) ≤
+      Game.succProbability (ROMSignature.wordEufCmaGame (digestEncoding n) (scheme n)
+        (sampledRomTargetForgerWord sigBound digestBound
+          (AnonymousToken.Conservation.wordNoteCom H) verifyQuery verifyCheck A n)) +
+      Game.succProbability
+        ((ProbComp.eval (BitString.sampleList n)).bind fun ck =>
+          romBindingExperiment (AnonymousToken.Conservation.wordNoteCom H n ck)
+            (wordNoteComScheme H n ck)
+            (pairROMScheme (scheme n) AnonymousToken.Conservation.wordTag)
+            (A.toTyped (digestEncoding n) n ck)) := by
+  have hbound :
+      (romExtractedConservationWordGame digestEncoding scheme H A n) true ≤
+        (ROMSignature.wordEufCmaGame (digestEncoding n) (scheme n)
+          (sampledRomTargetForgerWord sigBound digestBound
+            (AnonymousToken.Conservation.wordNoteCom H) verifyQuery verifyCheck A n)) true +
+          ((ProbComp.eval (BitString.sampleList n)).bind fun ck =>
+            romBindingExperiment (AnonymousToken.Conservation.wordNoteCom H n ck)
+              (wordNoteComScheme H n ck)
+              (pairROMScheme (scheme n) AnonymousToken.Conservation.wordTag)
+              (A.toTyped (digestEncoding n) n ck)) true := by
+    dsimp only [romExtractedConservationWordGame, PMF.monad_bind_eq_bind]
+    rw [← eval_wordEufCmaGame_sampledRomTargetForgerWord_eq_worldGame (digestEncoding n)
+        (scheme n) (AnonymousToken.Conservation.wordNoteCom H) verifyQuery verifyCheck sigBound
+        digestBound n hdigestLen hsigLen hverify A]
+    refine Probability.PMF.bind_apply_le_add_on_support _ true fun ck _ => ?_
+    have hcons := romExtractedConservationExperiment_succProbability_le
+      (AnonymousToken.Conservation.wordNoteCom H n ck) (wordNoteComScheme H n ck)
+      (fun _ _ _ _ _ _ => rfl) (pairROMScheme (scheme n) AnonymousToken.Conservation.wordTag)
+      (A.toTyped (digestEncoding n) n ck)
+    simpa only [Game.succProbability, ← ENNReal.coe_le_coe, ENNReal.coe_add,
+      ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)] using hcons
+  simpa only [Game.succProbability, Pi.add_apply,
+    ENNReal.toNNReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)] using
+    ENNReal.toNNReal_mono
+      (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, PMF.apply_ne_top _ _⟩) hbound
+
 /-- Generic word-level credit conservation step in the extracted + ROM model: for any
 `ROMSignature.EUFCMA` scheme whose verification oracle query and check are efficient, any
 collision-resistant note commitment hash `H`, and any efficient binding-collision extractor `red`
@@ -1622,48 +1690,19 @@ private theorem negligible_romExtractedConservationWord_of_eufCma
     hcom hvq hvc hA
   have hbindNeg := negligible_wordNoteComBinding_of_isPPT H hCR red hredPPT
   refine negligible_of_le (hforgeNeg.add hbindNeg) fun n => ?_
-  have hbound :
-      (romExtractedConservationWordGame digestEncoding scheme H A n) true ≤
-        (ROMSignature.wordEufCmaGame (digestEncoding n) (scheme n)
-          (sampledRomTargetForgerWord sigBound digestBound
-            (AnonymousToken.Conservation.wordNoteCom H) verifyQuery verifyCheck A n)) true +
-          ((ProbComp.eval (BitString.sampleList n)).bind fun ck =>
-            ProbComp.eval ((wordNoteComScheme H n ck).bindingExperiment
-              (fun _ => red n ck))) true := by
-    rw [romExtractedConservationWordGame,
-      eval_wordEufCmaGame_sampledRomTargetForgerWord_eq (digestEncoding n) (scheme n)
-        (AnonymousToken.Conservation.wordNoteCom H) verifyQuery verifyCheck sigBound
-        digestBound A n]
-    refine Probability.PMF.bind_apply_le_add_on_support _ true fun ck hck => ?_
-    have hcons := romExtractedConservationExperiment_succProbability_le
-      (AnonymousToken.Conservation.wordNoteCom H n ck) (wordNoteComScheme H n ck)
-      (fun _ _ _ _ _ _ => rfl)
-      (pairROMScheme (scheme n) AnonymousToken.Conservation.wordTag)
-      (A.toTyped (digestEncoding n) n ck)
-    have hcons' :
-        (romExtractedConservationExperiment (AnonymousToken.Conservation.wordNoteCom H n ck)
-            (pairROMScheme (scheme n) AnonymousToken.Conservation.wordTag)
-            (A.toTyped (digestEncoding n) n ck)) true ≤
-          (ROMSignature.worldGame (pairROMScheme (scheme n) AnonymousToken.Conservation.wordTag)
-            (romTargetForger (AnonymousToken.Conservation.wordNoteCom H n ck)
-              (pairROMScheme (scheme n) AnonymousToken.Conservation.wordTag)
-              (A.toTyped (digestEncoding n) n ck))
-            eufCmaAccept) true +
-            (romBindingExperiment (AnonymousToken.Conservation.wordNoteCom H n ck)
-              (wordNoteComScheme H n ck)
-              (pairROMScheme (scheme n) AnonymousToken.Conservation.wordTag)
-              (A.toTyped (digestEncoding n) n ck)) true := by
-      simpa only [Game.succProbability, ← ENNReal.coe_le_coe, ENNReal.coe_add,
-        ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)] using hcons
-    rw [eval_wordEufCmaGame_romTargetForgerWord_eq (digestEncoding n) (scheme n)
-        (AnonymousToken.Conservation.wordNoteCom H) verifyQuery verifyCheck sigBound
-        digestBound n (hdigestLen n) (hsigLen n) (hverify n) A ck,
-      hbind n ck hck] at hcons'
-    exact hcons'
-  simpa only [Game.succProbability, Pi.add_apply,
-    ENNReal.toNNReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)] using
-    ENNReal.toNNReal_mono
-      (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, PMF.apply_ne_top _ _⟩) hbound
+  have hle := romExtractedConservationWordGame_succProbability_le digestEncoding scheme H n
+    (hverify n) (hsigLen n) (hdigestLen n) A (sigBound := sigBound) (digestBound := digestBound)
+    (verifyQuery := verifyQuery) (verifyCheck := verifyCheck)
+  have hbindEq :
+      ((ProbComp.eval (BitString.sampleList n)).bind fun ck =>
+        romBindingExperiment (AnonymousToken.Conservation.wordNoteCom H n ck)
+          (wordNoteComScheme H n ck)
+          (pairROMScheme (scheme n) AnonymousToken.Conservation.wordTag)
+          (A.toTyped (digestEncoding n) n ck)) =
+      ((ProbComp.eval (BitString.sampleList n)).bind fun ck =>
+        ProbComp.eval ((wordNoteComScheme H n ck).bindingExperiment (fun _ => red n ck))) :=
+    PMF.bind_congr_on_support _ _ _ (hbind n)
+  simpa only [Pi.add_apply, hbindEq] using hle
 
 /-- Extracted + ROM credit conservation step for deterministic unsalted hash-and-sign trapdoor
 signatures (`wordDetScheme`): combines `wordDetScheme_eufCma_of_wordPreimageSimulatable` with

@@ -132,9 +132,9 @@ private theorem exec_markMLCode {w bOff : ℕ} {inst : SparseInstance}
   refine WP.exists_execWithin ?_
   unfold markMLCode
   wram_call (exec_clearAt bMLReg rm (by decide) (by decide) x
-      hb.hzero hb.hone hb.hbML hb.hrm (hfit.of_le (by omega))) with y₁ ⟨hr₁, hzero₁, hkeep₁⟩
+      hb.hzero hb.hone hb.hbML hb.hrm (by fits)) with y₁ ⟨hr₁, hzero₁, hkeep₁⟩
   have hb₁ : BaseRegs inst bOff y₁ := hb.of_eq fun i hi => hr₁ i (by omega)
-  wram_exec
+  wram_exec *
   let P (k : ℕ) (y : Data 34) : Prop :=
     (∀ u : Fin inst.m, y.mem (bOff + inst.m + 1 + inst.numEdges + inst.r + u.val) =
       if vget (((List.finRange inst.r).take k).foldl (hkMarkStep mate)
@@ -155,17 +155,17 @@ private theorem exec_markMLCode {w bOff : ℕ} {inst : SparseInstance}
     have htk : (List.finRange inst.r).take (k + 1) = (List.finRange inst.r).take k ++ [rv] :=
       List.take_succ_finRange hlt
     wram_simp at hidx
-    wram_exec -split [markMLBody, hb₁.hbColMate, hidx, hcol]
+    wram_exec * -split [markMLBody, hb₁.hbColMate, hidx, hcol]
     cases hmv : vget mate rv with
     | none =>
-      wram_exec [encodeOptFin, hb₁.hrm, hb₁.hzero, hb₁.hone]
+      wram_exec * [encodeOptFin, hb₁.hrm, hb₁.hzero, hb₁.hone]
       refine ⟨by wram_simp [hidx], fun u => ?_,
         by simpa only [Data.set_mem, Data.havoc_mem] using hf⟩
       simpa only [Data.set_mem, Data.havoc_mem, htk, List.foldl_append, List.foldl_cons,
         List.foldl_nil, hkMarkStep, hmv] using hm u
     | some w₀ =>
       have hwlt := w₀.isLt
-      wram_exec [encodeOptFin, hb₁.hrm, hwlt, hb₁.hbML, hb₁.hone]
+      wram_exec * [encodeOptFin, hb₁.hrm, hwlt, hb₁.hbML, hb₁.hone]
       refine ⟨by wram_simp [hidx], fun u => ?_, fun a ha => by wram_simp [hf a ha]⟩
       rw [htk, List.foldl_append, List.foldl_cons, List.foldl_nil, hkMarkStep, hmv]
       rcases eq_or_ne u w₀ with rfl | hne
@@ -221,9 +221,9 @@ private theorem exec_seedBfsCode {w bOff : ℕ} {inst : SparseInstance}
   refine WP.exists_execWithin ?_
   unfold seedBfsCode
   wram_call (exec_clearAt bDistReg rm (by decide) (by decide) x
-      hb.hzero hb.hone hb.hbDist hb.hrm (hfit.of_le (by omega))) with y₁ ⟨hr₁, hzero₁, hkeep₁⟩
+      hb.hzero hb.hone hb.hbDist hb.hrm (by fits)) with y₁ ⟨hr₁, hzero₁, hkeep₁⟩
   have hb₁ : BaseRegs inst bOff y₁ := hb.of_eq fun i hi => hr₁ i (by omega)
-  wram_exec
+  wram_exec *
   let pk (k : ℕ) :=
     ((List.finRange inst.m).take k).foldl (hkBfsInitStep ml) (Vector.replicate inst.m none, [])
   let P (k : ℕ) (y : Data 34) : Prop :=
@@ -255,10 +255,10 @@ private theorem exec_seedBfsCode {w bOff : ℕ} {inst : SparseInstance}
         List.foldl_nil]
       rfl
     wram_simp at hidx hqt
-    wram_exec -split [seedBfsBody, hb₁.hbML, hidx, hml_u]
+    wram_exec * -split [seedBfsBody, hb₁.hbML, hidx, hml_u]
     by_cases hmu : vget ml u = true
     · have hpk1 : pk (k + 1) = pk k := by rw [htk, hkBfsInitStep, ite_eq_left hmu]
-      wram_exec [hmu, hb₁.hzero, hb₁.hone]
+      wram_exec * [hmu, hb₁.hzero, hb₁.hone]
       exact ⟨by wram_simp [hidx],
         by simpa only [hpk1, Data.set_mem, Data.havoc_mem] using hdM,
         by simpa only [hpk1, Data.set_mem, Data.havoc_mem] using hqM,
@@ -271,7 +271,7 @@ private theorem exec_seedBfsCode {w bOff : ℕ} {inst : SparseInstance}
       have hlen_lt : (pk k).2.length < inst.m := by omega
       have hpk0 : pk (k + 1) = (vset (pk k).1 u (some 0), (pk k).2 ++ [u]) := by
         rw [htk, hkBfsInitStep, ite_eq_right hmu]
-      wram_exec [hmu, hb₁.hzero, hb₁.hbDist, hb₁.hbQueue, hb₁.hone, hidx, hqt]
+      wram_exec * [hmu, hb₁.hzero, hb₁.hbDist, hb₁.hbQueue, hb₁.hone, hidx, hqt]
       obtain ⟨hdM', hqM', hbound', hout⟩ :=
         distQueue_discover (start := 0) (d := 0) hdM hqM u hdu (by omega)
       refine ⟨by wram_simp [hidx], ?_, ?_, by wram_simp [hpk0, hqt]; simp,
@@ -295,14 +295,12 @@ private theorem exec_seedBfsCode {w bOff : ℕ} {inst : SparseInstance}
           x.regs i := by
       rw [Data.havoc_regs_of_preserves (seedBfsBody_preserves i hi)]
       wram_simp [hr₁ i (by omega)]
-    by_cases hne : 0 < p.2.length
-    · wram_exec [hb₁.hone, hb₁.hzero, hqt, hne]
-      exact ⟨fun i hi => by wram_simp [hregs i hi], hdM, hqM, by wram_simp, by wram_simp [hqt],
-        by wram_simp, by wram_simp, by wram_simp [List.ne_nil_of_length_pos hne], hbound, hf⟩
-    · wram_exec [hb₁.hone, hb₁.hzero, hqt, hne]
-      exact ⟨fun i hi => by wram_simp [hregs i hi], hdM, hqM, by wram_simp, by wram_simp [hqt],
+    wram_exec * [hb₁.hone, hb₁.hzero, hqt]
+    · exact ⟨fun i hi => by wram_simp [hregs i hi], hdM, hqM, by wram_simp, by wram_simp [hqt],
+        by wram_simp, by wram_simp, by wram_simp [List.ne_nil_of_length_pos hc], hbound, hf⟩
+    · exact ⟨fun i hi => by wram_simp [hregs i hi], hdM, hqM, by wram_simp, by wram_simp [hqt],
         by wram_simp, by wram_simp,
-        by wram_simp [List.eq_nil_of_length_eq_zero (Nat.eq_zero_of_not_pos hne)], hbound, hf⟩
+        by wram_simp [List.eq_nil_of_length_eq_zero (Nat.eq_zero_of_not_pos hc)], hbound, hf⟩
 
 private def bfsEdgeBody : Code .standard 34 := ram[
   addr ← bEdgesReg + idx; val ← *addr;
@@ -465,10 +463,10 @@ private theorem exec_bfsEdgeLoop {w bOff : ℕ} {inst : SparseInstance}
       rw [← Data.havoc_mem bfsEdgeBody x v m]
       exact hy.hmate rv
     refine ⟨by rw [hlim, hoff_succ]; omega, ?_⟩
-    wram_exec -split [bfsEdgeBody, hinv.hb.hbEdges, hinv.hb.hbColMate, hidx_y, hedge_y, hmate_v]
+    wram_exec * -split [bfsEdgeBody, hinv.hb.hbEdges, hinv.hb.hbColMate, hidx_y, hedge_y, hmate_v]
     cases hmv : vget mate rv with
     | none =>
-      wram_exec [encodeOptFin, hinv.hb.hrm, hinv.hb.hone]
+      wram_exec * [encodeOptFin, hinv.hb.hrm, hinv.hb.hone]
       exact ⟨i + 1, hkBfsStep inst.graph mate j u s' rv, by omega, hdrop_rs, hfold,
         by wram_simp [hidx_y]; omega,
         hy.of_no_alloc (by simp [hkBfsStep, hGu, hmv]) (by simp [hkBfsStep, hGu, hmv]) rfl
@@ -481,7 +479,7 @@ private theorem exec_bfsEdgeLoop {w bOff : ℕ} {inst : SparseInstance}
           encodeDist (vget s'.dist w₀) := by
         rw [← Data.havoc_mem bfsEdgeBody x v m]
         exact hy.hdM w₀
-      wram_exec -split [encodeOptFin, hinv.hb.hrm, ne_of_lt hw_lt, hinv.hb.hbDist, hdist_w]
+      wram_exec * -split [encodeOptFin, hinv.hb.hrm, ne_of_lt hw_lt, hinv.hb.hbDist, hdist_w]
       cases hdw : vget s'.dist w₀ with
       | none =>
         have hpot := vecPotential_vset_add (c := fun _ => 1) (p := (· = none))
@@ -489,7 +487,7 @@ private theorem exec_bfsEdgeLoop {w bOff : ℕ} {inst : SparseInstance}
         have hqt_lt_m : le + s'.next.length < inst.m := by have := hy.hqt_bound; omega
         have hqt_v := hy.hqt
         wram_simp at hqt_v
-        wram_exec [encodeOptFin, encodeDist, hinv.hb.hzero, hinv.hb.hbDist, hinv.hb.hbQueue,
+        wram_exec * [encodeOptFin, encodeDist, hinv.hb.hzero, hinv.hb.hbDist, hinv.hb.hbQueue,
           hinv.hb.hone, hinv.hb.htwo, hinv.hrk, hqt_v]
         refine ⟨i + 1, hkBfsStep inst.graph mate j u s' rv, by omega, hdrop_rs, hfold,
           by wram_simp [hidx_y]; omega, ?_⟩
@@ -499,7 +497,7 @@ private theorem exec_bfsEdgeLoop {w bOff : ℕ} {inst : SparseInstance}
           fun hwf' a ha => (hwf' a ha).trans
             (by simpa only [Data.havoc_mem] using hwf a ha)
       | some d₀ =>
-        wram_exec [encodeDist, hinv.hb.hzero, hinv.hb.hone]
+        wram_exec * [encodeDist, hinv.hb.hzero, hinv.hb.hone]
         exact ⟨i + 1, hkBfsStep inst.graph mate j u s' rv, by omega, hdrop_rs, hfold,
           by wram_simp [hidx_y]; omega,
           hy.of_no_alloc (by simp [hkBfsStep, hGu, hmv, hdw])
@@ -558,7 +556,7 @@ private theorem exec_bfsFrontierLoop {w bOff : ℕ} {inst : SparseInstance}
     have hqt_lt := hy.hqt_bound
     have hoff_le := inst.offset_le_numEdges u.val
     have hoff1_le := inst.offset_le_numEdges (u.val + 1)
-    wram_exec [bfsVertexBody, hinv.hb.hbQueue, hinv.hb.hbOff, hinv.hb.hone, hqh_v, hq_u, hoff_u,
+    wram_exec * [bfsVertexBody, hinv.hb.hbQueue, hinv.hb.hbOff, hinv.hb.hone, hqh_v, hq_u, hoff_u,
       hoff_u1]
     wram_call (exec_bfsEdgeLoop u (s := s') (queued := us) ..) framed
       with v₂ m₂ ⟨hinv₂, hwf₂⟩
@@ -612,7 +610,7 @@ private theorem exec_bfsLayersLoop {w bOff : ℕ} {inst : SparseInstance}
       let le := qh + frontier.length
       have hpos_f : 0 < frontier.length := List.length_pos_iff.mpr hnil
       have hqt_x : x.regs qTail = le := by simpa [le] using hinv.hqt
-      wram_exec [bfsLayerBody, hqt_x]
+      wram_exec * [bfsLayerBody]
       have hinv₁ := hinv.of_no_alloc (z := x.set layerEnd le) rfl rfl rfl
         (fun i hi _ => by wram_simp) (by wram_simp [hinv.hrf])
       wram_call (exec_bfsFrontierLoop frontier hinv₁ (Data.set_regs_self _ _ _) (by omega) hfit)
@@ -625,7 +623,7 @@ private theorem exec_bfsLayersLoop {w bOff : ℕ} {inst : SparseInstance}
       wram_simp at hrf₂
       by_cases hsf : s.found = true
       · have hrf_one : v₂ rfound = 1 := by simpa [hsf] using hrf₂
-        wram_exec [hrf_one, hinv.hb.hone, hinv.hb.hzero]
+        wram_exec * [hrf_one, hinv.hb.hone, hinv.hb.hzero]
         refine WP.loop_exit (by wram_simp [Cond.holds_eq, hinv.hb.hone]) ?_
         have hres : hkBfsLoop inst.graph inst.adj mate (fuel + 1) j dist frontier =
             ⟨s.dist, j, s.found⟩ := by simp [hkBfsLoop, ← hs_def, hsf]
@@ -638,7 +636,7 @@ private theorem exec_bfsLayersLoop {w bOff : ℕ} {inst : SparseInstance}
         wram_simp at hqh₂ hqt₂
         by_cases hs_nil : s.next = []
         · have hqt_le : v₂ qTail = le := by simpa [hs_nil] using hqt₂
-          wram_exec [hrf_zero, hinv.hb.hone, hinv.hb.hzero, hqh₂, hqt_le]
+          wram_exec * [hrf_zero, hinv.hb.hone, hinv.hb.hzero, hqh₂, hqt_le]
           refine WP.loop_exit (by wram_simp [Cond.holds_eq, hinv.hb.hone]) ?_
           have hres : hkBfsLoop inst.graph inst.adj mate (fuel + 1) j dist frontier =
               ⟨s.dist, j, s.found⟩ := by simp [hkBfsLoop, ← hs_def, hsf, hs_nil]
@@ -648,7 +646,7 @@ private theorem exec_bfsLayersLoop {w bOff : ℕ} {inst : SparseInstance}
         · have hne : le ≠ le + s.next.length := fun h =>
             hs_nil (List.eq_nil_of_length_eq_zero (by omega))
           have hbd₂ := hinv₂.hqt_bound
-          wram_exec [hrf_zero, hinv.hb.hone, hinv.hrk, hqh₂, hqt₂, hne]
+          wram_exec * [hrf_zero, hinv.hb.hone, hinv.hrk, hqh₂, hqt₂, hne]
           wram_call (ih (j + 1) le s.dist s.next
               { hb := hinv₂.hb.of_eq fun i hi => by wram_simp
                 hcsr := hinv₂.hcsr, hmate := hinv₂.hmate, hdM := hinv₂.hdM

@@ -1,0 +1,198 @@
+/-
+Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Computability.WordRAM.Realization.Random
+public import CslibFrontier.Computability.WordRAM.Realization.RandomCost
+
+/-!
+# Derived rules for randomized realizations
+
+`RealizesRand` (`CslibFrontier.Computability.WordRAM.Realization.Random`) states one uniform
+time and `rand` budget for every path. Its sequencing rule asks for continuation budgets `T`, `R`
+that hold at every supported intermediate outcome. This module supplies the canonical choices,
+so that composed certificates need no invented bounds:
+
+* `RealizesRand.bindMax`: the continuation's budgets are maximized over the first client's
+  outcomes by `pathMax`
+  (`CslibFrontier.Computability.WordRAM.Realization.RandomCost`); only the continuation's domain
+  remains quantified over the support.
+* `RealizesRand.bind_of_run`: a first client with one outcome passes its answer and memory
+  in closed form.
+* `RealizesRand.bind_coinWord`: after a coin `coinWord n` the continuation is required at every
+  `i ≤ n`, and its budgets are maximized over `Finset.range (n + 1)`.
+
+Uniform worst-case budgets compose additively. The time bound of `ExecRandLaw`
+maximizes the two sequential parts separately.
+
+## Main results
+
+* `RealizesRand.reindex`: call a certified randomized method on selected live words.
+* `RealizesRand.mono_mul`: absorb a constant multiple into the exchange factor.
+* `RealizesRand.bindMax`, `RealizesRand.bind_of_run`, `RealizesRand.bind_coinWord`:
+  sequencing with canonical budgets.
+* `RealizesRand.coinWord₀`: a coin over a live word with constant time absorbed.
+-/
+
+public section
+
+namespace Cslib.WordRAM.Realization
+
+open Cslib.DataStructure
+
+variable {B : Basis} {ε δ α β : Type} {k l m : ℕ}
+
+/-- A coin's outcomes are the words `i ≤ n`, with memory unchanged. -/
+private theorem mem_support_run_coinWord {w n a : ℕ} {s s' : Memory.State} :
+    (a, s') ∈ ((Memory.spec w).toRandomized.withCoins.run (coinWord n) s).support ↔
+      a ≤ n ∧ s' = s := by
+  rw [coinWord, RandomizedSpec.run_map, RandomizedSpec.withCoins_run_sample,
+    ProbComp.eval_unifFin, PMF.map_comp, PMF.mem_support_map_iff]
+  constructor
+  · rintro ⟨c, -, h⟩
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
+    exact ⟨Nat.lt_succ_iff.mp c.isLt, rfl⟩
+  · rintro ⟨ha, rfl⟩
+    exact ⟨⟨a, Nat.lt_succ_of_le ha⟩, by simp, rfl⟩
+
+namespace Realizes
+
+variable {p : δ → Memory.Prog α} {input : δ ↪ (Fin k → ℕ)} {output : α ↪ (Fin l → ℕ)}
+  {safe : ℕ → δ → Memory.State → Prop}
+
+/-- A deterministic certificate without local work, as a randomized one whose time is the
+memory charge. -/
+theorem toRand₀ (h : Realizes B p input output safe (fun _ _ => 0)) :
+    RealizesRand B (fun d => OracleComp.liftRight (p d)) input output safe
+      (fun d s => memoryCost (p d) s) (fun _ _ => 0) :=
+  h.toRand
+
+/-- A certified returned value, as a randomized client with no time and no coin. -/
+theorem toRandPure {f : δ → α}
+    (h : Realizes B (fun d => (pure (f d) : Memory.Prog α)) input output safe (fun _ _ => 0)) :
+    RealizesRand B (fun d => (pure (f d) : ProbOracleComp Memory.Op.Result α)) input output safe
+      (fun _ _ => 0) (fun _ _ => 0) :=
+  h.toRand
+
+end Realizes
+
+namespace RealizesRand
+
+variable {p : δ → ProbOracleComp Memory.Op.Result α} {input : δ ↪ (Fin k → ℕ)}
+  {output : α ↪ (Fin l → ℕ)} {safe : ℕ → δ → Memory.State → Prop}
+  {time calls time' : δ → Memory.State → ℕ}
+
+/-- **Method calls.** A fixed input-index map rewires registers: a certified randomized method
+runs on words selected from a larger environment, with no native computation. -/
+theorem reindex (h : RealizesRand B p input output safe time calls)
+    (f : ε → δ) (env : ε ↪ (Fin m → ℕ)) (ix : Fin k → Fin m)
+    (hw : ∀ e i, input (f e) i = env e (ix i)) :
+    RealizesRand B (fun e => p (f e)) env output
+      (fun w e s => safe w (f e) s) (fun e s => time (f e) s) (fun e s => calls (f e) s) := by
+  obtain ⟨n, C, emit, he⟩ := h
+  refine ⟨n, C, fun frontier src tmp => emit frontier (src ∘ ix) tmp, ?_⟩
+  intro r frontier src tmp hi hd hf hs
+  obtain ⟨hnw, hrun⟩ := he frontier (src ∘ ix) tmp hi (fun i j => hd (ix i) j) hf
+    (fun i => hs (ix i))
+  refine ⟨hnw, fun w e x hx hin hsafe hv => ?_⟩
+  have hin' : x.regs ∘ (src ∘ ix) = input (f e) := by
+    funext i
+    exact (congrFun hin (ix i)).trans (hw e i).symm
+  exact hrun w (f e) x hx hin' hsafe hv
+
+/-- A time within a constant multiple of another grade plus one is absorbed by the exchange
+factor; the emitter, scratch and `rand` budget are unchanged. -/
+theorem mono_mul (h : RealizesRand B p input output safe time calls) (K : ℕ)
+    (htime : ∀ d s, time d s ≤ K * (time' d s + 1)) :
+    RealizesRand B p input output safe time' calls := by
+  obtain ⟨n, C, emit, he⟩ := h
+  refine ⟨n, C * (K + 1), emit, fun frontier src tmp hi hd hf hs => ?_⟩
+  obtain ⟨hnw, hrun⟩ := he frontier src tmp hi hd hf hs
+  refine ⟨hnw, fun w d x hx hin hsafe hv => (hrun w d x hx hin hsafe hv).mono (fun _ h => h)
+    ?_ le_rfl⟩
+  have h1 := htime d (memoryState frontier x)
+  have h2 : time d (memoryState frontier x) + 1 ≤
+      (K + 1) * (time' d (memoryState frontier x) + 1) := by
+    rw [Nat.add_mul, Nat.one_mul]; omega
+  rw [Nat.mul_assoc]
+  exact Nat.mul_le_mul_left C h2
+
+/-- A coin over a live word, with its constant time absorbed. -/
+theorem coinWord₀ (input : δ ↪ (Fin k → ℕ)) (i : Fin k) :
+    RealizesRand B (fun d => Realization.coinWord (input d i)) input
+      (Equiv.funUnique (Fin 1) ℕ).symm.toEmbedding (fun _ _ _ => True)
+      (fun _ _ => 0) (fun _ _ => 1) :=
+  (coin input i).mono_mul 1 fun _ _ => le_rfl
+
+/-- Absorb one unit of fixed control into the exchange factor. -/
+theorem drop_one (h : RealizesRand B p input output safe (fun d s => time d s + 1) calls) :
+    RealizesRand B p input output safe time calls :=
+  h.mono_mul 2 fun _ _ => by omega
+
+section Bind
+
+variable {q : δ × α → ProbOracleComp Memory.Op.Result β} {answer : α ↪ (Fin l → ℕ)}
+  {output : β ↪ (Fin m → ℕ)}
+  {safeP : ℕ → δ → Memory.State → Prop} {safeQ : ℕ → δ × α → Memory.State → Prop}
+  {timeP callsP : δ → Memory.State → ℕ} {timeQ callsQ : δ × α → Memory.State → ℕ}
+
+/-- **Sequencing with canonical budgets.** The continuation's time and `rand` budgets are
+maximized over the first client's outcomes; its domain is required at each of them. -/
+theorem bindMax (hP : RealizesRand B p input answer safeP timeP callsP)
+    (hQ : RealizesRand B q (appendWords input answer) output safeQ timeQ callsQ) :
+    RealizesRand B (fun d => p d >>= fun a => q (d, a)) input output
+      (fun w d s => safeP w d s ∧ ∀ a s',
+        (a, s') ∈ ((Memory.spec w).toRandomized.withCoins.run (p d) s).support →
+          safeQ w (d, a) s')
+      (fun d s => timeP d s + pathMax (p d) (fun a => timeQ (d, a)) s + 1)
+      (fun d s => callsP d s + pathMax (p d) (fun a => callsQ (d, a)) s) :=
+  (bind hP hQ (fun d => pathMax (p d) (fun a => timeQ (d, a)))
+    (fun d => pathMax (p d) (fun a => callsQ (d, a)))).consequence
+    fun _ _ _ _ _ h => ⟨⟨h.1, fun _ _ hm => ⟨h.2 _ _ hm, le_pathMax (g := fun a => timeQ (_, a)) hm,
+      le_pathMax (g := fun a => callsQ (_, a)) hm⟩⟩,
+      le_rfl, le_rfl⟩
+
+/-- **Sequencing after a client with one outcome.** The continuation runs at its answer and
+memory, given in closed form. -/
+theorem bind_of_run (hP : RealizesRand B p input answer safeP timeP callsP)
+    (hQ : RealizesRand B q (appendWords input answer) output safeQ timeQ callsQ)
+    (reply : δ → Memory.State → α) (next : δ → Memory.State → Memory.State)
+    (hrun : ∀ w d s, (Memory.spec w).toRandomized.withCoins.run (p d) s =
+      PMF.pure (reply d s, next d s)) :
+    RealizesRand B (fun d => p d >>= fun a => q (d, a)) input output
+      (fun w d s => safeP w d s ∧ safeQ w (d, reply d s) (next d s))
+      (fun d s => timeP d s + timeQ (d, reply d s) (next d s) + 1)
+      (fun d s => callsP d s + callsQ (d, reply d s) (next d s)) :=
+  (bind hP hQ (fun d s => timeQ (d, reply d s) (next d s))
+    (fun d s => callsQ (d, reply d s) (next d s))).consequence
+    fun w d s _ _ h => ⟨⟨h.1, fun a s' hm => by
+      rw [hrun, PMF.mem_support_pure_iff] at hm
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj hm
+      exact ⟨h.2, le_rfl, le_rfl⟩⟩, le_rfl, le_rfl⟩
+
+/-- **Sequencing after a coin** `coinWord (n d)`: the continuation is required at every word
+`i ≤ n d`, with memory unchanged, and its budgets are maximized over them. -/
+theorem bind_coinWord {n : δ → ℕ} {answer : ℕ ↪ (Fin l → ℕ)}
+    {q : δ × ℕ → ProbOracleComp Memory.Op.Result β} {safeQ : ℕ → δ × ℕ → Memory.State → Prop}
+    {timeQ callsQ : δ × ℕ → Memory.State → ℕ}
+    (hP : RealizesRand B (fun d => Realization.coinWord (n d)) input answer safeP timeP callsP)
+    (hQ : RealizesRand B q (appendWords input answer) output safeQ timeQ callsQ) :
+    RealizesRand B (fun d => Realization.coinWord (n d) >>= fun a => q (d, a)) input output
+      (fun w d s => safeP w d s ∧ ∀ i ≤ n d, safeQ w (d, i) s)
+      (fun d s => timeP d s + (Finset.range (n d + 1)).sup (fun i => timeQ (d, i) s) + 1)
+      (fun d s => callsP d s + (Finset.range (n d + 1)).sup (fun i => callsQ (d, i) s)) :=
+  (bindMax hP hQ).consequence fun w d s _ _ h => ⟨⟨h.1, fun a s' hm => by
+      obtain ⟨ha, rfl⟩ := mem_support_run_coinWord.mp hm
+      exact h.2 a ha⟩, by rw [pathMax_coinWord], by rw [pathMax_coinWord]⟩
+
+
+end Bind
+
+end RealizesRand
+
+end Cslib.WordRAM.Realization

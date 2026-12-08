@@ -13,6 +13,7 @@ import CslibFrontier.Crypto.Computational.MLDSA.RandomXofMask
 import CslibFrontier.Foundations.Quantum.POVM.Mixture
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Traverse.FindM
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -299,7 +300,7 @@ theorem all_windows (C : QuantumSigningForger) (s : Level) (H : Xofs)
       exact_mod_cast (by lia : 1 + ys.length ≤ 814)
     have rest : |prob (μ.bind adjacentLaw) - prob (μ.bind last)| ≤ k * B := by
       rw [prob, prob, ← Game.coe_succProbability, ← Game.coe_succProbability, ← Game.coe_advantage]
-      refine Game.advantage_bind_le μ adjacentLaw last fun y => ?_
+      peel_binds y
       rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability]
       exact ih (ys ++ [y])
         (by simpa only [List.length_append, List.length_singleton, Nat.add_assoc,
@@ -500,19 +501,18 @@ private theorem conditioned_call_gap (C : QuantumSigningForger) (s : Level) (H :
   have erase : |prob programmed - prob fresh| ≤ 814 * (4 * qH * √δ + (815 * n + 2) * δ) := by
     rw [abs_sub_comm, prob, prob, ← Game.coe_succProbability, ← Game.coe_succProbability,
       ← Game.coe_advantage]
-    refine Game.advantage_bind_le rows _ _ fun rs => Game.advantage_bind_le U _ _ fun D => ?_
+    peel_binds rs D
     rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability]
     exact C.erase_at_cut s H keys sk A key mat hash calls i D _
   have refresh : |prob fresh - prob native| ≤
       814 * (2 * (4 * qH * √δ + (815 * i.val + 814) * δ)) := by
     have source : native = rows.bind fun rs => (maskList s 814).bind fun ys =>
         U.bind (C.callWindow s H A keys sk (C.nativeAfter s H A keys) i (List.ofFn rs) ys 0) := by
-      pmf_hoist U
-      pmf_swap with D
+      peel_binds D
       exact (C.read_window_eq s H keys sk A key mat i D).symm
     rw [source, prob, prob, ← Game.coe_succProbability, ← Game.coe_succProbability,
       ← Game.coe_advantage]
-    refine Game.advantage_bind_le rows _ _ fun rs => ?_
+    peel_binds rs
     rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability]
     have write : C.callWindow s H A keys sk (C.nativeAfter s H A keys) i (List.ofFn rs) [] 814 =
         fun D => C.chosenCall s H A keys i D true (List.ofFn rs) :=

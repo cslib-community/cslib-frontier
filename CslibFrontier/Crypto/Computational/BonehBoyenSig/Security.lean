@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Computational.BonehBoyenSig
 public import CslibFrontier.Crypto.Computational.BonehBoyenSig.QSDH
 public import CslibFrontier.Crypto.Computational.Pairing.Decodable
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleNonzeroExp
@@ -21,7 +20,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Weak chosen-message security of Boneh–Boyen short signatures under `QSDHHard`
@@ -104,36 +103,10 @@ noncomputable def weakKeyGen (P : PairingGroupFamily) (n : ℕ) (d : P.G₀.Desc
   let x ← P.G₀.sampleExp n d
   return weakKeyGenPair P d α x
 
-private theorem computableInPolyTime_weakKeyGenPair (P : PairingGroupFamily) :
-    ComputableInPolyTime
-      (fun p : ((ℕ × P.G₀.Desc) × ℕ) × ℕ => weakKeyGenPair P p.1.1.2 p.1.2 p.2)
-      (encProd (encProd (encProd encUnary P.G₀.encDesc) encNat) encNat)
-      (encProd (encPublicKey P) (encSecretKey P)) := by
-  let encIn := encProd (encProd (encProd encUnary P.G₀.encDesc) encNat) encNat
-  have hd : ComputableInPolyTime (fun p : ((ℕ × P.G₀.Desc) × ℕ) × ℕ => p.1.1.2)
-      encIn P.G₀.encDesc := by fun_prop
-  have hα : ComputableInPolyTime (fun p : ((ℕ × P.G₀.Desc) × ℕ) × ℕ => p.1.2)
-      encIn encNat := by fun_prop
-  have hx : ComputableInPolyTime (fun p : ((ℕ × P.G₀.Desc) × ℕ) × ℕ => p.2)
-      encIn encNat := by fun_prop
-  have hg₀ := P.G₀.computableInPolyTime_smul_comp hd hα
-    (P.G₀.computableInPolyTime_encode_generator hd)
-  have hg₁ := P.G₁.toFamily.computableInPolyTime_smul_comp hd hx
-    (P.G₁.toFamily.computableInPolyTime_encode_generator hd)
-  exact (encPublicKey_mk_polyTime P hd hg₀ hg₁).prod (encSecretKey_mk_polyTime P hd hα hx)
-
 theorem isPPTOn_weakKeyGen (P : PairingGroupFamily) :
     IsPPTOn (encProd encUnary P.G₀.encDesc) (encProd (encPublicKey P) (encSecretKey P))
       (fun input => weakKeyGen P input.1 input.2) := by
-  let encIn := encProd encUnary P.G₀.encDesc
-  have hunit := P.G₀.isPPTOn_sampleNonzeroExp
-    (ComputableInPolyTime.fst encUnary P.G₀.encDesc)
-    (ComputableInPolyTime.snd encUnary P.G₀.encDesc)
-  have hexp := P.G₀.isPPTOn_sampleExp
-    (ComputableInPolyTime.fst encIn encNat).fst'
-    (ComputableInPolyTime.fst encIn encNat).snd'
-  unfold weakKeyGen
-  exact hunit.bind_with (hexp.bind_with (computableInPolyTime_weakKeyGenPair P).isPPTOn)
+  realize_ppt [weakKeyGen, weakKeyGenPair]
 
 /-- Deterministic word-level Weak Boneh–Boyen signing algorithm: returns `((x + m)⁻¹ * α) • g₀`
 when `x + m ≢ 0 (mod q)` and `0` otherwise. -/
@@ -148,24 +121,7 @@ def weakSignWord (P : PairingGroupFamily) (sk : SecretKey P) (m : ℕ) : List Bo
 theorem computableInPolyTime_weakSignWord (P : PairingGroupFamily) :
     ComputableInPolyTime (fun p : SecretKey P × ℕ => weakSignWord P p.1 p.2)
       (encProd (encSecretKey P) encNat) encBits := by
-  let encIn := encProd (encSecretKey P) encNat
-  have hid := ComputableInPolyTime.id' (encIn := encIn)
-  have hd : ComputableInPolyTime (fun p : SecretKey P × ℕ => p.1.desc) encIn P.G₀.encDesc :=
-    by fun_prop
-  have hα : ComputableInPolyTime (fun p : SecretKey P × ℕ => p.1.αNat) encIn encNat :=
-    by fun_prop
-  have hx : ComputableInPolyTime (fun p : SecretKey P × ℕ => p.1.xNat) encIn encNat :=
-    by fun_prop
-  have hm := hid.snd'
-  have hq := P.G₀.computableInPolyTime_order_comp hd
-  have hdenom := ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_add' hx hm) hq
-  have hexp := ComputableInPolyTime.binary_mod'
-    (ComputableInPolyTime.binary_mul' (ComputableInPolyTime.binary_modInv' hdenom hq) hα) hq
-  have hzero := P.G₀.computableInPolyTime_encode_zero hd
-  have hnonzero := P.G₀.computableInPolyTime_smul_comp hd hexp
-    (P.G₀.computableInPolyTime_encode_generator hd)
-  exact (ComputableInPolyTime.decide_eq' hdenom (ComputableInPolyTime.const 0)).ite_decide
-    hzero hnonzero
+  realize_ppt [weakSignWord]
 
 theorem weakSignWord_eq_encode_weakSignVal (P : PairingGroupFamily) (sk : SecretKey P) (m : ℕ) :
     weakSignWord P sk m =
@@ -208,28 +164,8 @@ theorem computableInPolyTime_weakVerifyWord (P : DecodablePairingGroupFamily) :
     ComputableInPolyTime (fun p : (PublicKey P.toPairingGroupFamily × ℕ) × List Bool =>
       weakVerifyWord P p.1.1 p.1.2 p.2)
       (encProd (encProd (encPublicKey P.toPairingGroupFamily) encNat) encBits) encBool := by
-  let encIn := encProd (encProd (encPublicKey P.toPairingGroupFamily) encNat) encBits
-  have hid := ComputableInPolyTime.id' (encIn := encIn)
-  have hd : ComputableInPolyTime
-      (fun p : (PublicKey P.toPairingGroupFamily × ℕ) × List Bool => p.1.1.desc)
-      encIn P.G₀.encDesc := by fun_prop
-  have hg₀ : ComputableInPolyTime
-      (fun p : (PublicKey P.toPairingGroupFamily × ℕ) × List Bool => p.1.1.g₀Word)
-      encIn encBits := by fun_prop
-  have hu : ComputableInPolyTime
-      (fun p : (PublicKey P.toPairingGroupFamily × ℕ) × List Bool => p.1.1.uWord)
-      encIn encBits := by fun_prop
-  have hm := hid.fst'.snd'
-  have hσ := hid.snd'
-  have he1 := P.computableInPolyTime_isElem₀_app hd hσ
-  have he2 := P.computableInPolyTime_isElem₀_app hd hg₀
-  have hrhs_g₁ := P.G₁.toFamily.computableInPolyTime_encode_generator hd
-  have hmg₁ := P.G₁.toFamily.computableInPolyTime_smul_comp hd hm hrhs_g₁
-  have husum := P.G₁.toFamily.computableInPolyTime_add_comp hd hu hmg₁
-  have hpairL := P.computableInPolyTime_pairEncoded.comp (hd.prod (hσ.prod husum))
-  have hpairR := P.computableInPolyTime_pairEncoded.comp (hd.prod (hg₀.prod hrhs_g₁))
-  unfold weakVerifyWord
-  exact (he1.bool_and' he2).bool_and' (ComputableInPolyTime.beq hpairL hpairR)
+  have _ := P.computableInPolyTime_pairEncoded
+  realize_ppt [weakVerifyWord]
 
 theorem weakVerifyWord_weakSignWord (P : DecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
     {pk : PublicKey P.toPairingGroupFamily} {sk : SecretKey P.toPairingGroupFamily}
@@ -383,16 +319,7 @@ private theorem computableInPolyTime_qsdhFindZero (P : PairingGroupFamily)
     (hmsgs : ComputableInPolyTime msgs encIn (encList encNat)) :
     ComputableInPolyTime (fun a => qsdhFindZero P (d a) (powers a) (msgs a))
       encIn (encSilentOption encNat) := by
-  let encT := encProd (encProd P.G₀.encDesc (encProd encBits (encProd encBits encBits))) encNat
-  have hg₀ := ComputableInPolyTime.listGetDWithInput hpow (ComputableInPolyTime.const 0) []
-  have hu₀ := ComputableInPolyTime.listGetDWithInput hpow (ComputableInPolyTime.const 1) []
-  have hpar := hd.prod (hg₀.prod (hu₀.prod (P.G₀.computableInPolyTime_encode_zero hd)))
-  have htest : ComputableInPolyTime
-      (fun t : (P.G₀.Desc × (List Bool × (List Bool × List Bool))) × ℕ =>
-        P.G₀.add (t.1.1, t.1.2.2.1, P.G₀.smul (t.1.1, t.2, t.1.2.1)) == t.1.2.2.2)
-      encT encBool := by
-    polytime
-  exact ComputableInPolyTime.findWith htest hpar hmsgs
+  realize_ppt [qsdhFindZero]
 
 @[fun_prop]
 private theorem computableInPolyTime_qsdhSimSignatures (P : PairingGroupFamily)
@@ -407,16 +334,7 @@ private theorem computableInPolyTime_qsdhSimSignatures (P : PairingGroupFamily)
     ComputableInPolyTime
       (fun a => qsdhSimSignatures P (cap a) (d a) (powers a) (f a) (msgs a))
       encIn (encList encBits) := by
-  have hpar := hd.prod (hcap.prod (hpow.prod hf))
-  have hmap : ComputableInPolyTime
-      (fun t : (P.G₀.Desc × (ℕ × (List (List Bool) × List ℕ))) × ℕ =>
-        P.G₀.evalPowers t.1.2.1 t.1.1 (polyDivLinear (P.G₀.order t.1.1) t.2 t.1.2.2.2).1
-          t.1.2.2.1)
-      (encProd
-        (encProd P.G₀.encDesc (encProd encUnary (encProd (encList encBits) (encList encNat))))
-        encNat) encBits := by
-    polytime
-  exact ComputableInPolyTime.mapWith hmap hpar hmsgs
+  realize_ppt [qsdhSimSignatures]
 
 @[fun_prop]
 private theorem computableInPolyTime_qsdhFinish (P : PairingGroupFamily)
@@ -432,78 +350,14 @@ private theorem computableInPolyTime_qsdhFinish (P : PairingGroupFamily)
     ComputableInPolyTime
       (fun a => qsdhFinish P (cap a) (d a) (powers a) (f a) (mStar a) (σWord a))
       encIn (encProd encNat encBits) := by
-  have hq := P.G₀.computableInPolyTime_order_comp hd
-  have hdiv : ComputableInPolyTime
-      (fun a => polyDivLinear (P.G₀.order (d a)) (mStar a) (f a))
-      encIn (encProd (encList encNat) encNat) := by
-    polytime
-  have hqstar : ComputableInPolyTime
-      (fun a => P.G₀.evalPowers (cap a) (d a) (polyDivLinear (P.G₀.order (d a)) (mStar a) (f a)).1
-        (powers a))
-      encIn encBits := by
-    polytime
-  have hneg := P.G₀.computableInPolyTime_smul_comp hd (.binary_sub' hq (.const 1)) hqstar
-  have hdiff := P.G₀.computableInPolyTime_add_comp hd hσ hneg
-  exact hm.prod (P.G₀.computableInPolyTime_smul_comp hd (.binary_modInv' hdiv.snd' hq) hdiff)
+  realize_ppt [qsdhFinish]
 
 theorem isPPT_qsdhAdversary (P : PairingGroupFamily) {deg : ℕ → ℕ}
     (hdeg : ComputableInPolyTime deg encUnary encUnary) {A : WeakForger P} (hA : A.IsPPT) :
     QSDHAdversary.IsPPT (qsdhAdversary P deg A) := by
-  let encIn := encProd encUnary (encQSDHInput P)
-  let Ctx := (ℕ × QSDHInput P) × (List ℕ × A.State)
-  let encCtx : Ctx ↪ List Bool := encProd encIn (encProd (encList encNat) A.encState)
-  let encMid := encProd encCtx encNat
-  have hguard : ComputableInPolyTime (fun p : Ctx => decide (deg p.1.1 < p.2.1.length))
-      encCtx encBool :=
-    ComputableInPolyTime.unary_lt.comp (g := fun p : Ctx => (deg p.1.1, p.2.1.length)) (by polytime)
-  have hd : ComputableInPolyTime (fun p : Ctx => p.1.2.desc) encCtx P.G₀.encDesc := by polytime
-  have hpow : ComputableInPolyTime (fun p : Ctx => p.1.2.powers) encCtx (encList encBits) := by
-    polytime
-  have hn : ComputableInPolyTime (fun p : Ctx => p.1.1) encCtx encUnary := by polytime
-  have hfind : ComputableInPolyTime (fun p : Ctx => qsdhFindZero P p.1.2.desc p.1.2.powers p.2.1)
-      encCtx (encSilentOption encNat) := by polytime
-  have hsome : ComputableInPolyTime
-      (fun p : Ctx => ((qsdhFindZero P p.1.2.desc p.1.2.powers p.2.1).getD 0 + 1,
-        p.1.2.powers.getD 0 [])) encCtx (encProd encNat encBits) :=
-    (ComputableInPolyTime.binary_add' (.optionGetDWithInput hfind (.const 0)) (.const 1)).prod
-      (.listGetDWithInput hpow (.const 0) [])
-  have hβ := P.G₀.isPPTOn_sampleNonzeroExp hn hd
-  let hm1 := ComputableInPolyTime.fst encCtx encNat
-  let hmd := hd.comp hm1
-  let hmcap := P.G₀.computableInPolyTime_elemLenBound hmd
-  let hmpow := hpow.comp hm1
-  have hmmsgs : ComputableInPolyTime (fun p : Ctx × ℕ => p.1.2.1) encMid (encList encNat) := by
-    polytime
-  have hmst : ComputableInPolyTime (fun p : Ctx × ℕ => p.1.2.2) encMid A.encState := by polytime
-  have hmu : ComputableInPolyTime (fun p : Ctx × ℕ => p.1.1.2.uWord) encMid encBits := by polytime
-  let hmf := computableInPolyTime_polyProd (P.G₀.computableInPolyTime_order_comp hmd)
-    (ComputableInPolyTime.snd encCtx encNat) hmmsgs
-  let hmpk := encPublicKey_mk_polyTime P hmd
-    (P.G₀.computableInPolyTime_evalPowers hmcap hmd hmf hmpow) hmu
-  let hmsigs := computableInPolyTime_qsdhSimSignatures P hmcap hmd hmpow hmf hmmsgs
-  have hforgeRun := IsPPTOn.preprocess hA.2 ((hn.comp hm1).prod (hmpk.prod (hmsigs.prod hmst)))
-  let hq1 := ComputableInPolyTime.fst encMid (encProd encNat encBits)
-  let hq2 := ComputableInPolyTime.snd encMid (encProd encNat encBits)
-  have hfin := computableInPolyTime_qsdhFinish P (hmcap.comp hq1) (hmd.comp hq1) (hmpow.comp hq1)
-    (hmf.comp hq1) hq2.fst' hq2.snd'
-  have hnone : IsPPTOn encCtx (encProd encNat encBits) (fun p =>
-      (P.G₀.sampleNonzeroExp p.1.1 p.1.2.desc).bind fun β => (A.forge p.1.1 ⟨p.1.2.desc,
-          P.G₀.evalPowers (P.G₀.elemLenBound p.1.2.desc) p.1.2.desc
-            (polyProd (P.G₀.order p.1.2.desc) β p.2.1) p.1.2.powers, p.1.2.uWord⟩
-        (qsdhSimSignatures P (P.G₀.elemLenBound p.1.2.desc) p.1.2.desc p.1.2.powers
-          (polyProd (P.G₀.order p.1.2.desc) β p.2.1) p.2.1) p.2.2).bind fun res =>
-      pure (qsdhFinish P (P.G₀.elemLenBound p.1.2.desc) p.1.2.desc p.1.2.powers
-        (polyProd (P.G₀.order p.1.2.desc) β p.2.1) res.1 res.2)) :=
-    hβ.bind_with (hforgeRun.bind_with hfin.isPPTOn)
-  exact (IsPPTOn.preprocess (prepare := fun input : ℕ × QSDHInput P => (input.1, input.2.desc))
-    hA.1 (by polytime)).bind_with ((IsPPTOn.cond hguard
-      (ComputableInPolyTime.const (0, [])).isPPTOn
-      (IsPPTOn.cond (by polytime : ComputableInPolyTime
-        (fun p : Ctx => qsdhFindZero P p.1.2.desc p.1.2.powers p.2.1 == none) encCtx encBool)
-        hnone hsome.isPPTOn)).congr fun ⟨⟨n, inp⟩, ⟨msgs, st⟩⟩ => by
-      by_cases hlt : deg n < msgs.length
-      · simp [hlt]
-      · cases hfz : qsdhFindZero P inp.desc inp.powers msgs <;> simp [hlt, hfz])
+  rcases hA with ⟨hcommit, hforge⟩
+  rw [QSDHAdversary.IsPPT]
+  realize_ppt [qsdhAdversary]
 
 /-! ### Three-hop security proof and asymptotic theorems -/
 

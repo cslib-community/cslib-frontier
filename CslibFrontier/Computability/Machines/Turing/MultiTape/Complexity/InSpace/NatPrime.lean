@@ -32,12 +32,22 @@ namespace PrimeSearch
 /-- Candidate, divisor and whether all earlier tested divisors failed to divide it. -/
 abbrev TrialState := ℕ × ℕ × Bool
 
+/-- The candidate natural number being tested. -/
+abbrev TrialState.candidate (q : TrialState) : ℕ := q.1
+
+/-- The next divisor to test. -/
+abbrev TrialState.divisor (q : TrialState) : ℕ := q.2.1
+
+/-- Whether all previously tested proper divisors failed to divide the candidate. -/
+abbrev TrialState.ok (q : TrialState) : Bool := q.2.2
+
 /-- Binary candidate and divisor with the accumulated primality test bit. -/
 abbrev encTrialState : TrialState ↪ List Bool := encProd encNat (encProd encNat encBool)
 
 /-- One trial-division iteration. Divisors at or above the candidate have no effect. -/
 @[expose] def trialStep (q : TrialState) : TrialState :=
-  (q.1, q.2.1 + 1, q.2.2 && decide (q.2.1 < q.1 → q.1 % q.2.1 ≠ 0))
+  (q.candidate, q.divisor + 1,
+    q.ok && decide (q.divisor < q.candidate → q.candidate % q.divisor ≠ 0))
 
 /-- The counted trial-division run. -/
 @[expose] def trialRun (n k : ℕ) : TrialState := trialStep^[k] (n, 2, true)
@@ -47,24 +57,24 @@ abbrev encTrialState : TrialState ↪ List Bool := encProd encNat (encProd encNa
 theorem trialRun_succ (n k : ℕ) : trialRun n (k + 1) = trialStep (trialRun n k) :=
   Function.iterate_succ_apply' _ _ _
 
-@[simp] theorem trialRun_candidate (n k : ℕ) : (trialRun n k).1 = n := by
+@[simp] theorem trialRun_candidate (n k : ℕ) : (trialRun n k).candidate = n := by
   induction k with
   | zero => rfl
   | succ k ih => rw [trialRun_succ]; exact ih
 
-@[simp] theorem trialRun_divisor (n k : ℕ) : (trialRun n k).2.1 = 2 + k := by
+@[simp] theorem trialRun_divisor (n k : ℕ) : (trialRun n k).divisor = 2 + k := by
   induction k with
   | zero => rfl
-  | succ k ih => rw [trialRun_succ]; change (trialRun n k).2.1 + 1 = 2 + (k + 1); omega
+  | succ k ih => rw [trialRun_succ]; change (trialRun n k).divisor + 1 = 2 + (k + 1); omega
 
 /-- Exactly the tested proper divisors contribute to the Boolean accumulator. -/
 theorem trialRun_true_iff (n k : ℕ) :
-    (trialRun n k).2.2 = true ↔ ∀ i < k, 2 + i < n → n % (2 + i) ≠ 0 := by
+    (trialRun n k).ok = true ↔ ∀ i < k, 2 + i < n → n % (2 + i) ≠ 0 := by
   induction k with
   | zero => simp [trialRun]
   | succ k ih =>
     rw [trialRun_succ]
-    simp only [trialStep, trialRun_candidate, trialRun_divisor, Bool.and_eq_true,
+    simp only [TrialState.ok, trialStep, trialRun_candidate, trialRun_divisor, Bool.and_eq_true,
       decide_eq_true_eq]
     rw [ih]
     constructor
@@ -76,7 +86,7 @@ theorem trialRun_true_iff (n k : ℕ) :
       exact ⟨fun i hi => h i (by omega), h k (by omega)⟩
 
 /-- Trial division, including the explicit lower bound on prime candidates. -/
-@[expose] def isPrime (n : ℕ) : Bool := decide (2 ≤ n) && (trialRun n n).2.2
+@[expose] def isPrime (n : ℕ) : Bool := decide (2 ≤ n) && (trialRun n n).ok
 
 theorem isPrime_eq (n : ℕ) : isPrime n = decide n.Prime := by
   apply Bool.eq_iff_iff.mpr

@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.TwoStage
 public import CslibFrontier.Crypto.Primitives.Garbling.BinaryToOneHotObliviousness
 public import CslibFrontier.Crypto.Primitives.Garbling.LabelWord
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
+import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -122,9 +123,8 @@ ciphertexts, each encoded as `k + 2` bits via `labelBits`. -/
 theorem stepTweak_injective {k n : ℕ} (hn : n ≤ 2 ^ k) {t t' : ℕ}
     {j : Fin (t + 1) → Bool} {j' : Fin (t' + 1) → Bool}
     (ht : t < n) (ht' : t' < n) (heq : stepTweak k t j = stepTweak k t' j') : t = t' := by
-  have hfn := congrArg List.ofFn heq
-  have hbits : BitString.lowBits k t = BitString.lowBits k t' := by
-    simpa only [stepTweak, BitString.ofFn_ofList (BitString.length_lowBits k _)] using hfn
+  have hbits := BitString.ofList_injOn k (BitString.length_lowBits k t)
+    (BitString.length_lowBits k t') heq
   exact BitString.lowBits_injective_of_lt (ht.trans_le hn) (ht'.trans_le hn) hbits
 
 /-- The oblivious simulator: sample `(2 * n + 1) * (k + 2)` uniform bits directly on words. -/

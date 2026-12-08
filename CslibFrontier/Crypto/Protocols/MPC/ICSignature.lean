@@ -165,8 +165,7 @@ theorem eval_icGen_view_eq {q : ℕ} [Fact (Nat.Prime q)] (s : ZMod q) :
         (PMF.uniformOfFintype (ZMod q)).map fun c => (⟨b.val, c⟩ : CheckVec q) := by
   simp only [icGen, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
     PMF.map_bind, PMF.pure_map]
-  rw [PMF.bind_comm]
-  refine congrArg (PMF.uniformOfFintype (ZMod q)ˣ).bind (funext fun b => ?_)
+  pmf_swap with b
   have hb : b.val ≠ 0 := b.ne_zero
   calc ((PMF.uniformOfFintype (ZMod q)).bind fun y =>
           PMF.pure (⟨b.val, s + y * b.val⟩ : CheckVec q))
@@ -295,8 +294,7 @@ theorem icBatchGen_receiverView_indep {q k : ℕ} [Fact (Nat.Prime q)] (s₁ s�
             (fun j : Fin k => (⟨(b j).val, c j⟩ : CheckVec q)) := by
     simp only [icBatchGen, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
       PMF.map_bind, PMF.pure_map]
-    rw [PMF.bind_comm]
-    refine congrArg (PMF.uniformOfFintype (Fin k → (ZMod q)ˣ)).bind (funext fun b => ?_)
+    pmf_swap with b
     let e : (Fin k → ZMod q) ≃ (Fin k → ZMod q) :=
       Equiv.piCongrRight fun j =>
         (Equiv.mulRight₀ (b j).val (b j).ne_zero).trans (Equiv.addLeft s)

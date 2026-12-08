@@ -717,21 +717,16 @@ theorem advantage_cramerShoupMsgCCA2Game_game5_le
           (F.cramerShoupMsgToCollisionFinder hasAD encodeMsg encodeAD H isElem adversary bit) n) +
       ((Q₁ + Q₂ + 1 : ℕ) : ℝ≥0) / (m : ℝ≥0) +
       21 / 2 ^ n := by
-  game_trans [
-    F.cramerShoupGame1 hasAD encodeMsg encodeAD setup H isElem adversary bit n,
-    F.cramerShoupGame2 hasAD encodeMsg encodeAD setup H isElem adversary bit n,
-    F.cramerShoupGame3 hasAD encodeMsg encodeAD setup H isElem adversary bit n,
-    F.cramerShoupGame4 hasAD encodeMsg encodeAD setup H isElem adversary bit n]
-    using [
-      F.cramerShoupMsgCCA2Game_eq_game1 hasAD encodeMsg encodeAD setup H isElem adversary bit n,
-      F.advantage_cramerShoupGame1_game2_le hasAD encodeMsg encodeAD setup H isElem hmem
-        adversary bit n,
-      F.advantage_cramerShoupGame2_game3_le hasAD encodeMsg encodeAD setup H isElem hmem hAD
-        adversary bit n,
-      F.advantage_cramerShoupGame3_game4_le hasAD encodeMsg encodeAD setup H isElem hmem
-        adversary bit n Q₁ Q₂ m hm0 hm hQ₁ hQ₂,
-      F.advantage_cramerShoupGame4_game5_le hasAD encodeMsg encodeAD setup H isElem hmem
-        adversary bit n m hm0 hm]
+  game_trans using [
+    F.cramerShoupMsgCCA2Game_eq_game1 hasAD encodeMsg encodeAD setup H isElem adversary bit n,
+    F.advantage_cramerShoupGame1_game2_le hasAD encodeMsg encodeAD setup H isElem hmem
+      adversary bit n,
+    F.advantage_cramerShoupGame2_game3_le hasAD encodeMsg encodeAD setup H isElem hmem hAD
+      adversary bit n,
+    F.advantage_cramerShoupGame3_game4_le hasAD encodeMsg encodeAD setup H isElem hmem
+      adversary bit n Q₁ Q₂ m hm0 hm hQ₁ hQ₂,
+    F.advantage_cramerShoupGame4_game5_le hasAD encodeMsg encodeAD setup H isElem hmem
+      adversary bit n m hm0 hm]
   exact le_of_eq (by push_cast; ring)
 
 /-- Concrete upper-bound expression for the two-run single-bit Theorem 12.9 / Exercise 12.27 1CCA
@@ -790,12 +785,9 @@ theorem advantage_cramerShoupMsgCCA2Game_le_ideal_of_honest_bounds
     isElem hmem hAD adversary false n Q₁ Q₂ m hm0 hm hQ₁ hQ₂
   have htrue := F.advantage_cramerShoupMsgCCA2Game_game5_le hasAD encodeMsg encodeAD setup H
     isElem hmem hAD adversary true n Q₁ Q₂ m hm0 hm hQ₁ hQ₂
-  game_trans [
-    F.cramerShoupGame5 hasAD encodeMsg encodeAD setup H isElem adversary false n,
-    F.cramerShoupGame5 hasAD encodeMsg encodeAD setup H isElem adversary true n]
-    using [hfalse,
-      F.cramerShoupGame5_false_eq_true hasAD encodeMsg encodeAD setup H isElem adversary n,
-      htrue]
+  game_trans using [hfalse,
+    F.cramerShoupGame5_false_eq_true hasAD encodeMsg encodeAD setup H isElem adversary n,
+    htrue]
   dsimp only [cramerShoupCCA2Bound]
   exact le_of_eq (by push_cast; ring)
 

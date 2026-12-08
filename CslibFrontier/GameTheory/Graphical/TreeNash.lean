@@ -10,11 +10,11 @@ module
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeSide
 public import CslibFrontier.GameTheory.Graphical.Basic
 public import Mathlib.Algebra.Order.Archimedean.Real.Basic
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -924,7 +924,7 @@ private theorem floor_mul_add_half_le {m : ℕ} {x : Bool → ℝ} (hx : IsMixed
     have hsum := hx.sum_eq_one
     simp only [Fintype.sum_bool] at hsum
     linarith [hx.nonneg true]
-  exact Nat.lt_succ_iff.mp ((Nat.floor_lt' (Nat.succ_ne_zero m)).mpr (by push_cast; nlinarith))
+  exact Nat.lt_succ_iff.mp ((Nat.floor_lt' (Nat.succ_ne_zero m)).mpr (by cast_nlinarith))
 
 private theorem abs_mul_sub_floor_le_half {m : ℕ} {x : Bool → ℝ} (hx : IsMixedStrategy x) :
     |(m : ℝ) * x false - (⌊(m : ℝ) * x false + 1 / 2⌋₊ : ℝ)| ≤ 1 / 2 := by
@@ -964,14 +964,12 @@ theorem l1_nearestGridStrategy_le_of_mem {m : ℕ} (hm : 1 ≤ m) {x y : Bool �
   have hm_pos : (0 : ℝ) < m := Nat.cast_pos.mpr hm
   let r := ⌊(m : ℝ) * x false + 1 / 2⌋₊
   have hr_abs : |(m : ℝ) * x false - (r : ℝ)| ≤ 1 / 2 := abs_mul_sub_floor_le_half hx
-  have hr_bounds := abs_le.mp hr_abs
+  obtain ⟨hr_lo, hr_hi⟩ := abs_le.mp hr_abs
   have hscaled : |(m : ℝ) * x false - (r : ℝ)| ≤ |(m : ℝ) * x false - (j : ℝ)| := by
     rcases lt_trichotomy j r with hj_lt | rfl | hr_lt
-    · have : (j : ℝ) + 1 ≤ (r : ℝ) := by exact_mod_cast Nat.succ_le_of_lt hj_lt
-      exact hr_abs.trans ((by linarith [hr_bounds.1] : (1 / 2 : ℝ) ≤ _).trans (le_abs_self _))
+    · exact hr_abs.trans ((by cast_linarith : (1 / 2 : ℝ) ≤ _).trans (le_abs_self _))
     · exact le_rfl
-    · have : (r : ℝ) + 1 ≤ (j : ℝ) := by exact_mod_cast Nat.succ_le_of_lt hr_lt
-      exact hr_abs.trans ((by linarith [hr_bounds.2] : (1 / 2 : ℝ) ≤ (j : ℝ) - _).trans
+    · exact hr_abs.trans ((by cast_linarith : (1 / 2 : ℝ) ≤ (j : ℝ) - _).trans
         (abs_sub_comm (j : ℝ) _ ▸ le_abs_self _))
   have h1 : x false - (r : ℝ) / (m : ℝ) = ((m : ℝ) * x false - (r : ℝ)) / (m : ℝ) := by field_simp
   have h2 : x false - (j : ℝ) / (m : ℝ) = ((m : ℝ) * x false - (j : ℝ)) / (m : ℝ) := by field_simp

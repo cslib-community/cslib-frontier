@@ -10,16 +10,13 @@ module
 public import CslibFrontier.Crypto.Computational.SIS.Module
 public import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Foundations.Data.ZMod.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Probabilistic.Repeat
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
 import CslibFrontier.Languages.Probabilistic.Vector
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Native structured module matrices
@@ -168,22 +165,9 @@ private noncomputable def sampledMatrixWord (a : MatrixParams) : ProbComp (List 
 
 private theorem sampledMatrixWord_ppt :
     IsPPTOn matrixSamplerEncoding encBits sampledMatrixWord := by
-  have hw : ComputableInPolyTime (fun a : MatrixParams => a.2)
-      matrixSamplerEncoding encUnary := by unfold matrixSamplerEncoding; fun_prop
-  have h := ((hw.sampleBinaryNat.replicate
-      (show ComputableInPolyTime (fun a : MatrixParams => a.1.2)
-        matrixSamplerEncoding encUnary by unfold matrixSamplerEncoding; fun_prop)).replicate
-      (show ComputableInPolyTime (fun a : MatrixParams => a.1.1.2)
-        matrixSamplerEncoding encUnary by unfold matrixSamplerEncoding; fun_prop)).replicate
-      (show ComputableInPolyTime (fun a : MatrixParams => a.1.1.1)
-        matrixSamplerEncoding encUnary by unfold matrixSamplerEncoding; fun_prop)
-  have hpre : ComputableInPolyTime
-      (fun p : MatrixParams × MatrixCoefficients => ((p.1.1, 2 ^ p.1.2), p.2))
-      (encProd matrixSamplerEncoding matrixCoefficientEncoding)
-      (encProd matrixParamEncoding matrixCoefficientEncoding) := by
-    unfold matrixSamplerEncoding matrixParamEncoding matrixCoefficientEncoding
-    fun_prop
-  exact h.map_with (expandedWord_polyTime.comp hpre)
+  have h := expandedWord_polyTime
+  unfold matrixParamEncoding matrixCoefficientEncoding at h
+  realize_ppt [sampledMatrixWord, matrixSamplerEncoding]
 
 private theorem eval_matrixCoefficients (d k n w : ℕ) :
     ProbComp.eval (OracleComp.replicate d

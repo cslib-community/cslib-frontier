@@ -25,7 +25,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.BitString.WordsOfLength
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Auxiliary-Input and Infinitely-Often Cryptographic Primitives
@@ -392,12 +392,9 @@ theorem isPPTOn_aiPrgInverterDist (G : AuxInputFamily)
     {A : List Bool → List Bool → ProbComp (List Bool)}
     (hA : IsPPTOn (encProd encBits encBits) encBits (fun p => A p.1 p.2)) :
     IsPPTOn (encProd encBits encBits) encBool (fun p => aiPrgInverterDist G A p.1 p.2) := by
-  have hin := G.polyTime_inputLen
-  have heval := G.polyTime_eval
-  have hlen : ComputableInPolyTime (fun z : List Bool => z.length) encBits encUnary :=
-    ComputableInPolyTime.length_bits
-  simp only [aiPrgInverterDist, Bool.decide_and, ← Bool.beq_eq_decide_eq]
-  ppt
+  have _ := G.polyTime_inputLen
+  have _ := G.polyTime_eval
+  realize_ppt [aiPrgInverterDist]
 
 /-- Any distinguisher accepting only words in the image of length-`G.inputLen |z|` seeds accepts
 uniform outputs of length `G.outputLen |z|` with probability at most
@@ -506,17 +503,10 @@ theorem IsAIPRG.isAIOWF_of_sq_lt {G : AuxInputFamily} (hG : IsAIPRG G)
     if useBrute z then pure ((List.range (Ncap z)).any fun j => isPre z (Ladner.word j) y)
     else aiPrgInverterDist G A z y
   have hD_ppt : IsPPTOn (encProd encBits encBits) encBool (fun p => D p.1 p.2) := by
-    have hin := G.polyTime_inputLen
-    have heval := G.polyTime_eval
-    have hlen : ComputableInPolyTime (fun z : List Bool => z.length) encBits encUnary :=
-      ComputableInPolyTime.length_bits
-    have huse : ComputableInPolyTime (fun p : List Bool × List Bool => useBrute p.1)
-        (encProd encBits encBits) encBool := by
-      dsimp only [useBrute, Ncap]; fun_prop
-    have hbrute : ComputableInPolyTime (fun p : List Bool × List Bool =>
-        (List.range (Ncap p.1)).any fun j => isPre p.1 (Ladner.word j) p.2)
-        (encProd encBits encBits) encBool := by dsimp only [isPre, Ncap]; fun_prop
-    exact hbrute.isPPTOn.cond huse (isPPTOn_aiPrgInverterDist G hA)
+    have _ := G.polyTime_inputLen
+    have _ := G.polyTime_eval
+    have _ := isPPTOn_aiPrgInverterDist G hA
+    realize_ppt [D, useBrute, isPre, Ncap]
   obtain ⟨z, hNz, hdist⟩ := hG.2 (c + 1) D hD_ppt (max N 2)
   have hinv := hnot z ((le_max_left N 2).trans hNz)
   set s : ℝ := (z.length + 1 : ℝ)⁻¹ with hs_def
@@ -628,12 +618,7 @@ private theorem isPPT_replicateFalse {β : Type} {encOut : β ↪ List Bool}
     {A : List Bool → List Bool → ProbComp β}
     (hA : IsPPTOn (encProd encBits encBits) encOut (fun p => A p.1 p.2)) :
     IsPPT encOut (fun n y => A (List.replicate n false) y) := by
-  have hrep : ComputableInPolyTime (fun p : ℕ × List Bool => (List.replicate p.1 false, p.2))
-      (encProd encUnary encBits) (encProd encBits encBits) :=
-    ((ComputableInPolyTime.bitsReplicate false).comp
-      (ComputableInPolyTime.fst encUnary encBits)).prod
-      (ComputableInPolyTime.snd encUnary encBits)
-  exact hA.preprocess hrep
+  realize_ppt
 
 /-- Every infinitely-often one-way function with an exact output-length schedule yields an
 auxiliary-input one-way function (by ignoring the auxiliary string `z` except for its length). -/
@@ -671,10 +656,7 @@ theorem IsIoPRF.exists_aiPRF {f : List Bool → List Bool → Bool} (hf : IsIoPR
   refine ⟨F, fun d A hA N => ?_⟩
   let A_unif : OracleDistinguisher := fun n _ => A (List.replicate n false)
   have hA_unif : IsOraclePPT encBool A_unif := by
-    have hrep : ComputableInPolyTime (fun p : ℕ × List Bool => List.replicate p.1 false)
-        (encProd encUnary encBits) encBits :=
-      (ComputableInPolyTime.bitsReplicate false).comp (ComputableInPolyTime.fst encUnary encBits)
-    exact hA.preprocess hrep
+    realize_ppt [A_unif]
   obtain ⟨n, hNn, hlt⟩ := hsec d A_unif hA_unif N
   refine ⟨List.replicate n false, by simpa using hNn, ?_⟩
   have hrep_len : (List.replicate n false).length = n := List.length_replicate

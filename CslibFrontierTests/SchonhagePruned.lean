@@ -79,10 +79,9 @@ example : ∃ y, ExecWithin 9 controller leafData y 8194 ∧ y.mem 13 = encode (
     (fun _ => -3) (fun _ => 2) leafData leafData_ready
     (by intro v; rfl) (by intro v; rfl) (by intro v; decide) (by intro v; decide)
     (by decide) (by decide) (by decide)
-  have hexit : ExecWithin 9 controller y y 2 := ExecWithin.loop_exit
-    (by simp only [Cond.holds_lt, hy.regs.nil_eq, hy.active_eq]; decide)
   refine ⟨y, ?_, ?_⟩
-  · simpa only [traceWeight_zero, S, Finset.card_singleton] using hrun y 2 hexit
+  · simpa only [controller, traceWeight_zero, S, Finset.card_singleton] using
+      hrun.finish (by simp only [Cond.holds_lt, hy.regs.nil_eq, hy.active_eq]; decide)
   · have hv := hy.values Fin.elim0 (Finset.mem_singleton_self _)
     simpa [Cslib.Algorithms.MatrixMultiplication.Schonhage.Pruned.result,
       Cslib.Algorithms.MatrixMultiplication.Schonhage.Pruned.run, Finset.piecewise, S] using hv
@@ -101,10 +100,9 @@ example : ∃ y, ExecWithin 7 controller leafData y 8194 ∧ y.mem 13 = encode (
         have he : q = 0 := by omega
         subst q
         decide) (by decide)
-  have hexit : ExecWithin 7 controller y y 2 :=
-    ExecWithin.loop_exit (by simp only [Cond.holds_lt, hregs.nil_eq, hactive]; decide)
   refine ⟨y, ?_, ?_, ?_⟩
-  · simpa only [traceWeight_zero, S, Finset.card_singleton] using hrun y 2 hexit
+  · simpa only [controller, traceWeight_zero, S, Finset.card_singleton] using
+      hrun.finish (by simp only [Cond.holds_lt, hregs.nil_eq, hactive]; decide)
   · have hv := hvalue Fin.elim0 (Finset.mem_singleton_self _)
     simpa [Cslib.Algorithms.MatrixMultiplication.Schonhage.Pruned.result,
       Cslib.Algorithms.MatrixMultiplication.Schonhage.Pruned.run,

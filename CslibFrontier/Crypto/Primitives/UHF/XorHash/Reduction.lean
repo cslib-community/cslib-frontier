@@ -14,6 +14,7 @@ public import CslibFrontier.Crypto.Primitives.UHF.Computational
 public import CslibFrontier.Crypto.Primitives.UHF.XorHash.PRF
 public import CslibFrontier.Foundations.Data.BitString.List.Operations
 public import CslibFrontier.Crypto.Primitives.UHF.XorHash.Word
+import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
@@ -567,10 +568,7 @@ private def taggedRequestEmbedding (ℓ blockWidth : ℕ) :
   toFun p := BitString.ofList (ℓ + blockWidth) (xorHashTaggedWord ℓ (List.ofFn p.1) p.2.val)
   inj' := by
     intro p q hpq
-    have hword := congrArg List.ofFn hpq
-    change List.ofFn (BitString.ofList _ _) = List.ofFn (BitString.ofList _ _) at hword
-    rw [BitString.ofFn_ofList (taggedRequest_length p),
-      BitString.ofFn_ofList (taggedRequest_length q)] at hword
+    have hword := BitString.ofList_injOn _ (taggedRequest_length p) (taggedRequest_length q) hpq
     have hpair : (List.ofFn p.1, p.2) = (List.ofFn q.1, q.2) :=
       xorHashTaggedWord_injective ℓ hword
     exact Prod.ext (List.ofFn_injective (congrArg Prod.fst hpair))

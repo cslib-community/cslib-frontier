@@ -9,6 +9,8 @@ import CslibFrontierResults.Registry
 import CslibFrontier.DataStructure.SplayTree.Geometry.PatternLinear
 import CslibFrontier.DataStructure.SplayTree.Geometry.Traversal
 import CslibFrontier.DataStructure.SplayTree.PatternLinear
+import CslibFrontier.DataStructure.SplayTree.Split.Greedy
+import CslibFrontier.DataStructure.SplayTree.Split.Splay
 import CslibFrontier.DataStructure.SplayTree.WordRAMPatternLinear
 
 /-!
@@ -169,3 +171,51 @@ register_result "splay-bst-preorder-traversal-linear" where
     399 * C * (SearchTree.elements (keys tree)).card bound on WordRAM.splayAccessProgram). \
     Generalizes the source from Fin n to arbitrary [LinearOrder α] and subsumes the source's \
     path-traversal corollary (Abstract.splay_path_linear)."
+
+open Cslib.DataStructure.SplayTree.Split in
+register_result "splay-bst-split-linear" where
+  title := "Linear split cost and rotation bounds for bottom-up splay trees"
+  topic := "data structures"
+  sources := [
+    { paper := Zhou2026DynamicallySuboptimal,
+      theorem := "Abstract.splay_split_linear, Abstract.splay_split_rotations",
+      locator := "DynamicallySuboptimal/Abstract.lean, commit \
+        cec89367d5137bf8334b522171bdb377db2ac8cf, lines 422–434 \
+        (definitions lines 24–158)" }
+  ]
+  theorems := [
+    exists_splay_splitCost_linear,
+    exists_splay_splitRotations_linear,
+    splitCost_eq_splitRotations_add_length
+  ]
+  review := .recorded
+  scope := "There exists a uniform constant C : ℕ such that for every [LinearOrder α], every \
+    Ordered tree t : BinaryTree α, and every chronological pivot sequence xs : List α of keys \
+    in t, splitCost xs t ≤ C * (elements t).card and splitRotations xs t ≤ C * (elements t).card \
+    (allowing repeated pivots as zero-cost no-ops without List.Nodup), and when xs.Nodup holds, \
+    splitCost xs t = splitRotations xs t + xs.length. Destructive splitDelete removes the splayed \
+    pivot rather than retaining it as in SplayTree.split; generalizes the source from Fin n and \
+    duplicate-free pivot lists to arbitrary [LinearOrder α] and arbitrary pivot lists."
+
+open Cslib.DataStructure.SplayTree.Split in
+register_result "greedy-bst-split-linear" where
+  title := "Linear split cost for Geometric Greedy BST"
+  topic := "data structures"
+  sources := [
+    { paper := Zhou2026DynamicallySuboptimal,
+      theorem := "Abstract.greedy_split_linear",
+      locator := "DynamicallySuboptimal/Abstract.lean, commit \
+        cec89367d5137bf8334b522171bdb377db2ac8cf, lines 436–440 \
+        (definitions lines 24–66, 160–202)" }
+  ]
+  theorems := [
+    exists_greedy_split_linear,
+    exists_greedy_split_from_heights_linear
+  ]
+  review := .recorded
+  scope := "There exists a uniform constant C : ℕ such that for all n : ℕ, any initial tree \
+    t : BinaryTree (Fin n) (with no Ordered or key-coverage assumption), and any pivot list \
+    xs : List (Fin n), greedySplitCost (initialHeights t) xs ≤ C * n, and more generally \
+    greedySplitCost h xs ≤ C * n for any FreshAt h 1 height frontier h (allowing repeated pivots \
+    as zero-cost no-ops without List.Nodup). Generalizes the source's full-BST and \
+    duplicate-free-pivot assumptions."

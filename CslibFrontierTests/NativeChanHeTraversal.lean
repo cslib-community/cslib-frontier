@@ -55,7 +55,7 @@ private theorem fixture_rep : WordStack.Rep 8 20 7 [] (fixture.comap registers) 
   · decide
 
 -- The native transfer contracts have a fully admitted client, including old nonzero memory.
-example : ∃ y, Exec 8 roundTrip fixture y 163 ∧
+example : ∃ y, Exec 8 roundTrip fixture y 34 ∧
     WordStack.Rep 8 20 7 [] (y.comap registers) ∧
     (∀ i, y.regs (slot i) = fixture.regs (slot i)) := by
   have hwords (i : Fin 7) : Fits 8 (fixture.regs (slot i)) := by
@@ -69,10 +69,10 @@ example : ∃ y, Exec 8 roundTrip fixture y 163 ∧
           have := (slot i).isLt
           omega
         · decide
-  obtain ⟨z, hz, hrz, _, _⟩ := pushFrame_exec fixture [] (by decide) (by decide)
+  obtain ⟨z, hz, hrz, _, _⟩ := pushFrame_exec fixture [] (by decide)
     fixture_rep hwords (by decide)
   obtain ⟨y, hy, hry, hslots, _, _⟩ := popFrame_exec z []
-    (fun i => fixture.regs (slot i)) (by decide) (by decide) hrz
+    (fun i => fixture.regs (slot i)) (by decide) hrz
   exact ⟨y, hz.seq hy, hry, hslots⟩
 
 -- Pending entries include zero-fuel calls; capacity bounds are neither empty nor universal.
@@ -186,15 +186,15 @@ private theorem treeInput_zero_bounded : (treeInput 0 1 0).Bounded 8 := by
       · split <;> decide
 
 -- All premises of the complete-controller theorem are discharged in a concrete native state.
-example : ∃ y, Exec 8 oneRoot (treeInput 0 1 0) y 173 ∧
+example : ∃ y, Exec 8 oneRoot (treeInput 0 1 0) y 44 ∧
     y.regs outputCount = 0 ∧ y.regs heap = 100 := by
   obtain ⟨y, hy, _, _, hc, hh, _⟩ := oneRoot_zero (capacity := 7) (treeInput 0 1 0)
-    treeInput_zero_bounded (by decide) (by decide) (by decide) rfl
+    treeInput_zero_bounded (by decide) (by decide) rfl
   exact ⟨y, hy, hc, hh⟩
 
 /-- info: true -/
 #guard_msgs in
-#eval decide ((Code.eval 8 16 oneRoot (treeInput 0 1 0)).map Prod.snd = some 173)
+#eval decide ((Code.eval 8 16 oneRoot (treeInput 0 1 0)).map Prod.snd = some 44)
 
 private def admittedTree : Data 128 where
   regs i := if i = zero then 0 else if i = one then 1 else (treeInput 1 1 0).regs i
