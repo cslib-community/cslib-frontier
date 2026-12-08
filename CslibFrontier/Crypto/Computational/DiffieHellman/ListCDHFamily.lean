@@ -15,6 +15,7 @@ import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.DensityBounds
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 
@@ -153,11 +154,7 @@ theorem succProbability_listCDHGame_le (setup : ℕ → PMF F.Desc) (width Q : �
         (Q n : ℝ≥0∞) / 2 ^ width n :=
     PMF.bind_apply_le_mul_bind_apply_add _ fun d =>
       eval_listCDHExperiment_le_mul_add (F.order d) (F.generator d) (width n) (Q n) (adversary n d)
-  simp only [Game.succProbability]
-  rw [← ENNReal.coe_le_coe]
-  push_cast [ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
-    ENNReal.coe_div (pow_ne_zero _ two_ne_zero)]
-  exact hle
+  ennreal_to_nnreal [Game.succProbability] using hle
 
 /-- **More entries that count cannot hurt the adversary**: if `Q n ≤ Q' n`, the list form of CDH
 with bound `Q'` is won at `n` with probability at least that with bound `Q`, since the first `Q n`

@@ -196,12 +196,9 @@ theorem succProbability_vecLinearCombCheckAdvGame_const (q k : ℕ → ℕ)
     intro h0
     have hval := congrFun h0 ⟨0, hk⟩
     simp only [Pi.zero_apply, ↓reduceIte, one_ne_zero] at hval
-  have heval : (vecLinearCombCheckAdvGame q k x (vecLinearCombConstCheatAdv q k) n) true =
-      (q n : ℝ≥0∞)⁻¹ := by
-    simp only [vecLinearCombCheckAdvGame, vecLinearCombConstCheatAdv, ProbComp.eval_bind,
-      ProbComp.eval_pure, PMF.pure_bind, hne, ↓reduceIte]
-    exact eval_vecLinearCombCheckGame_eq (x n) hne 0
-  rw [Game.succProbability, heval, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
+  ennreal_to_nnreal [Game.succProbability, vecLinearCombCheckAdvGame, vecLinearCombConstCheatAdv,
+    ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, hne, ↓reduceIte] using
+    eval_vecLinearCombCheckGame_eq (x n) hne 0
 
 /-! ### 3. Batched SPDZ scalar-MAC check (`Game.SuccWithin` and two-factor sharpness) -/
 

@@ -202,12 +202,10 @@ theorem succProbability_icForgeUnitsConcreteGame_const {q : ℕ → ℕ} [∀ n,
     one_ne_zero (by linear_combination h : (1 : ZMod (q n)) = 0)
   have hm : (sig n).mask + 1 ≠ (sig n).mask := fun h =>
     one_ne_zero (by linear_combination h : (1 : ZMod (q n)) = 0)
-  have heval : (icForgeUnitsConcreteGame q sig (icForgeConstShiftAdv q sig) n) true =
-      ((q n - 1 : ℕ) : ℝ≥0∞)⁻¹ := by
-    simp only [icForgeUnitsConcreteGame, icForgeConstShiftAdv, ProbComp.eval_bind,
-      ProbComp.eval_pure, PMF.pure_bind, hs, ↓reduceIte]
-    rw [eval_icForgeUnitsGame_eq hs, ite_eq_right hm]
-  rw [Game.succProbability, heval, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
+  simp only [Game.succProbability, icForgeUnitsConcreteGame, icForgeConstShiftAdv,
+    ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, hs, ↓reduceIte]
+  rw [eval_icForgeUnitsGame_eq hs, ite_eq_right hm]
+  ennreal_to_nnreal
 
 /-- Concrete `k`-fold batch unit-key forging game lifting `icBatchForgeUnitsAdvGame`. -/
 noncomputable def icBatchForgeUnitsGame (q k : ℕ → ℕ) [∀ n, NeZero (q n)]
@@ -269,12 +267,9 @@ theorem succProbability_dealerCheckCheatGame_const (q : ℕ → ℕ) [∀ n, Fac
     {n : ℕ} (hcheat : ¬ (check n).Verify (sig n)) :
     Game.succProbability (dealerCheckCheatGame q sig check (dealerCheckConstCheatAdv q) n) =
       (q n : ℝ≥0)⁻¹ := by
-  have heval : (dealerCheckCheatGame q sig check (dealerCheckConstCheatAdv q) n) true =
-      (q n : ℝ≥0∞)⁻¹ := by
-    simp only [dealerCheckCheatGame, dealerCheckConstCheatAdv, ProbComp.eval_bind,
-      ProbComp.eval_pure, PMF.pure_bind]
-    exact eval_dealerCheckGame_cheat_eq (sig n) ⟨0, 0⟩ (check n) 0 hcheat
-  rw [Game.succProbability, heval, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
+  ennreal_to_nnreal [Game.succProbability, dealerCheckCheatGame, dealerCheckConstCheatAdv,
+    ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind] using
+    eval_dealerCheckGame_cheat_eq (sig n) ⟨0, 0⟩ (check n) 0 hcheat
 
 /-- Predictable-challenge (`d = 0`) dealer-check baseline showing why `d` must be random. -/
 noncomputable def dealerCheckZeroChallengeGame (q : ℕ → ℕ)
@@ -380,8 +375,7 @@ theorem advantage_dealerCheckTranscript_cheat (q : ℕ → ℕ) [∀ n, Fact (Na
       rw [Cslib.Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true, ZMod.card]
     rw [Cslib.Probability.PMF.bind_apply_of_forall _ fun s₀ =>
       Cslib.Probability.PMF.bind_apply_of_forall _ fun y₀ => hconst s₀ y₀]
-  rw [hsim, Game.advantage_comm, Game.advantage_pure_true_left]
-  rw [Game.failProbability_eq, Game.succProbability, hreal_true, ENNReal.toNNReal_inv,
-    ENNReal.toNNReal_natCast]
+  rw [hsim, Game.advantage_comm, Game.advantage_pure_true_left, Game.failProbability_eq]
+  ennreal_to_nnreal [Game.succProbability, hreal_true]
 
 end Cslib.Crypto.Protocols.MPC.ICSignature

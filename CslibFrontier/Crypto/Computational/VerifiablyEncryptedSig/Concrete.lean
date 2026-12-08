@@ -269,10 +269,8 @@ theorem succProbability_vesKeyGuessGame_zero_eq
       (P n).verifyVES (skS • (P n).g₂) (pkA₂ n) (h n) ⟨0, 0⟩ ↔ 0 = skS :=
     ⟨fun hsk => (verifyVES_unique_skS (P n) hh ⟨0, 0⟩ hsk h0).symm,
      fun hs => hs ▸ h0⟩
-  have hprob : (vesKeyGuessGame P pkA₂ h vesZeroAdversary n) true = (q n : ℝ≥0∞)⁻¹ := by
-    simp only [vesKeyGuessGame_eq, vesZeroAdversary, PMF.pure_map, hiff]
-    rw [Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true, ZMod.card]
-  rw [Game.succProbability, hprob, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
+  ennreal_to_nnreal [Game.succProbability, vesKeyGuessGame_eq, vesZeroAdversary, PMF.pure_map,
+    hiff, Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true, ZMod.card]
 
 end VesConcrete
 
