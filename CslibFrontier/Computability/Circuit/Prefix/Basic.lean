@@ -280,16 +280,6 @@ theorem wireDepths_gate_mul {N g : ℕ} (p : Program prefixSignature N g) (k : F
     Nat.zero_max]
   rfl
 
-/-- Every argument wire read by gate `k` has rank strictly smaller than `k.val + 1`. -/
-theorem rank_lt_of_lines_eq {N g : ℕ} (p : Program prefixSignature N g) (k : Fin g)
-    {op : PrefixOp} {wires : Fin op.arity → Wire N g} (h : p.lines k = ⟨op, wires⟩)
-    (a : Fin op.arity) : (wires a).rank < k.val + 1 := by
-  cases hw : wires a with
-  | input _ => exact Nat.zero_lt_succ _
-  | gate j =>
-    obtain ⟨s, hs⟩ : ∃ s, (p.lines k).wires s = .gate j := h ▸ ⟨a, hw⟩
-    exact Nat.succ_lt_succ (p.lt_of_lines_wires_eq_gate k s j hs)
-
 /-- Structural induction on wires of a `{mul, id}` prefix program, splitting gates into `id` and
 `mul` cases. -/
 @[elab_as_elim]
@@ -362,24 +352,6 @@ instance instDecidableFanoutAtMost {N m : ℕ} (c : Circuit prefixSignature N m)
 
 /-! #### DAG decomposition for Snir–Fich and zero-deficiency circuits -/
 
-/-- Splitting a contiguous range `List.range' a len` into two nonempty lists `L₁ ++ L₂` yields two
-contiguous adjacent subranges with strict midpoint `a + L₁.length`. -/
-theorem range_split_of_append {a len : ℕ} {L₁ L₂ : List ℕ}
-    (h1 : L₁ ≠ []) (h2 : L₂ ≠ []) (happ : L₁ ++ L₂ = List.range' a len) :
-    a < a + L₁.length ∧ a + L₁.length < a + len ∧
-      L₁ = List.range' a L₁.length ∧ L₂ = List.range' (a + L₁.length) (len - L₁.length) := by
-  have hlen : L₁.length + L₂.length = len := by
-    have := congrArg List.length happ
-    simpa only [List.length_append, List.length_range'] using this
-  have hl1 : 0 < L₁.length := List.length_pos_iff.mpr h1
-  have hl2 : 0 < L₂.length := List.length_pos_iff.mpr h2
-  have hdecomp : List.range' a len =
-      List.range' a L₁.length ++ List.range' (a + L₁.length) (len - L₁.length) := by
-    rw [List.range'_append_1, show L₁.length + (len - L₁.length) = len by omega]
-  rw [hdecomp] at happ
-  obtain ⟨e1, e2⟩ := List.append_inj happ (by rw [List.length_range'])
-  exact ⟨by omega, by omega, e1, e2⟩
-
 private theorem card_mulGates_eq_cost {N g : ℕ} (p : Program prefixSignature N g) :
     (Finset.univ.filter fun k : Fin g => (p.lines k).op = .mul).card =
       p.cost (fun | .mul => 1 | .id => 0) := by
@@ -420,7 +392,7 @@ def ancMul {N g : ℕ} (p : Program prefixSignature N g) : Wire N g → Finset (
       | ⟨.mul, wires⟩ => insert k (ancMul p (wires 0) ∪ ancMul p (wires 1))
 termination_by w => w.rank
 decreasing_by
-  all_goals exact rank_lt_of_lines_eq p k _h _
+  all_goals exact p.rank_lt_of_lines_eq k _h _
 
 /-- Input wires have no `mul`-gate ancestors. -/
 theorem ancMul_input {N g : ℕ} (p : Program prefixSignature N g) (i : Fin N) :
@@ -452,20 +424,18 @@ private theorem ancMul_op_eq_mul_and_rank_le {N g : ℕ} (p : Program prefixSign
     (fun k wires hline ih0 j hj => ?_)
     (fun k wires hline ih0 ih1 j hj => ?_) w
   · rw [ancMul_gate_id p k wires hline] at hj
-    exact ⟨(ih0 j hj).1, (ih0 j hj).2.trans (rank_lt_of_lines_eq p k hline 0).le⟩
+    exact ⟨(ih0 j hj).1, (ih0 j hj).2.trans (p.rank_lt_of_lines_eq k hline 0).le⟩
   · rw [ancMul_gate_mul p k wires hline, Finset.mem_insert, Finset.mem_union] at hj
     rcases hj with rfl | hj0 | hj1
     · exact ⟨by rw [hline], le_rfl⟩
-    · exact ⟨(ih0 j hj0).1, (ih0 j hj0).2.trans (rank_lt_of_lines_eq p k hline 0).le⟩
-    · exact ⟨(ih1 j hj1).1, (ih1 j hj1).2.trans (rank_lt_of_lines_eq p k hline 1).le⟩
+    · exact ⟨(ih0 j hj0).1, (ih0 j hj0).2.trans (p.rank_lt_of_lines_eq k hline 0).le⟩
+    · exact ⟨(ih1 j hj1).1, (ih1 j hj1).2.trans (p.rank_lt_of_lines_eq k hline 1).le⟩
 
 /-- A gate is not a multiplication ancestor of its own arguments. -/
 private theorem notMem_ancMul_wires {N g : ℕ} (p : Program prefixSignature N g) {k : Fin g}
     {op : PrefixOp} {wires : Fin op.arity → Wire N g} (h : p.lines k = ⟨op, wires⟩)
-    (a : Fin op.arity) : k ∉ ancMul p (wires a) := fun hk => by
-  have := (ancMul_op_eq_mul_and_rank_le p _ k hk).2
-  have := rank_lt_of_lines_eq p k h a
-  omega
+    (a : Fin op.arity) : k ∉ ancMul p (wires a) := fun hk =>
+  (p.rank_lt_of_lines_eq k h a).not_ge (ancMul_op_eq_mul_and_rank_le p _ k hk).2
 
 /-- Every `mul` ancestor of a wire computing `List.range' a len` computes a contiguous nonempty
 subrange inside `[a, a + len)`, and there are exactly `len - 1` such ancestors. -/
@@ -486,9 +456,10 @@ theorem ancMul_range_and_card {N g : ℕ} (p : Program prefixSignature N g) :
   · rw [ancMul_gate_id p k wires hline]
     exact ih0 a len (programWord_gate_id p k wires hline ▸ hw)
   · rw [programWord_gate_mul p k wires hline] at hw
-    obtain ⟨hm1, hm2, hw0, hw1⟩ := range_split_of_append
-      (programWord_ne_nil p (wires 0)) (programWord_ne_nil p (wires 1)) hw
-    set len0 := (programWord p (wires 0)).length
+    obtain ⟨len0, hle, hw0, hw1⟩ := List.range'_eq_append_iff.mp hw.symm
+    rw [Nat.mul_one] at hw1
+    have h0 : len0 ≠ 0 := fun h => programWord_ne_nil p (wires 0) (by rw [hw0, h]; rfl)
+    have h1 : len - len0 ≠ 0 := fun h => programWord_ne_nil p (wires 1) (by rw [hw1, h]; rfl)
     obtain ⟨hsub0, hcard0⟩ := ih0 a len0 hw0
     obtain ⟨hsub1, hcard1⟩ := ih1 (a + len0) (len - len0) hw1
     rw [ancMul_gate_mul p k wires hline]
@@ -527,7 +498,7 @@ def stripId {N g : ℕ} (p : Program prefixSignature N g) : Wire N g → Wire N 
       | ⟨.mul, _⟩ => .gate k
 termination_by w => w.rank
 decreasing_by
-  exact rank_lt_of_lines_eq p k _h 0
+  exact p.rank_lt_of_lines_eq k _h 0
 
 /-- `stripId p w` preserves `programWord`, does not increase rank, and whenever it returns a gate
 that gate is a `mul` gate. -/
@@ -547,9 +518,8 @@ theorem stripId_spec {N g : ℕ} (p : Program prefixSignature N g) (w : Wire N g
       split <;> rename_i w' hw' <;> cases hline.symm.trans hw'
       rfl
     obtain ⟨hw, hrk, hop⟩ := ih0
-    have hlt := rank_lt_of_lines_eq p k hline 0
     rw [heq, programWord_gate_id p k wires hline]
-    exact ⟨hw, by simp only [Wire.rank_gate]; omega, hop⟩
+    exact ⟨hw, hrk.trans (p.rank_lt_of_lines_eq k hline 0).le, hop⟩
   · have heq : stripId p (.gate k) = .gate k := by
       conv_lhs => unfold stripId
       split <;> rename_i w' hw' <;> cases hline.symm.trans hw'
@@ -567,7 +537,7 @@ def leftSpine {N g : ℕ} (p : Program prefixSignature N g) : Wire N g → List 
       | ⟨.mul, wires⟩ => leftSpine p (wires 0) ++ [k]
 termination_by w => w.rank
 decreasing_by
-  all_goals exact rank_lt_of_lines_eq p k _h 0
+  all_goals exact p.rank_lt_of_lines_eq k _h 0
 
 /-- An input wire has an empty left spine. -/
 theorem leftSpine_input {N g : ℕ} (p : Program prefixSignature N g) (i : Fin N) :
@@ -630,8 +600,9 @@ theorem zero_mem_ancMul_iff_mem_leftSpine {N g : ℕ} (p : Program prefixSignatu
     rw [leftSpine_gate_id p k wires hline]
     exact ih0 len (programWord_gate_id p k wires hline ▸ hw) j hj
   · rw [programWord_gate_mul p k wires hline] at hw
-    obtain ⟨hm1, hm2, hw0, hw1⟩ := range_split_of_append
-      (programWord_ne_nil p (wires 0)) (programWord_ne_nil p (wires 1)) hw
+    obtain ⟨len0, hle, hw0, hw1⟩ := List.range'_eq_append_iff.mp hw.symm
+    rw [Nat.zero_add, Nat.mul_one] at hw1
+    have h0 : len0 ≠ 0 := fun h => programWord_ne_nil p (wires 0) (by rw [hw0, h]; rfl)
     rw [ancMul_gate_mul p k wires hline, Finset.mem_insert, Finset.mem_union] at hj
     rw [leftSpine_gate_mul p k wires hline, List.mem_append, List.mem_singleton]
     rcases hj with rfl | hj0 | hj1

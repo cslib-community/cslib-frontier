@@ -88,7 +88,7 @@ private theorem buildSegTree_props {N k : ℕ} (c : PrefixCircuit N) (a b D : �
       · obtain ⟨p, hp1, hp2, hpw, -⟩ := h
         exact ⟨p, hp1, by omega, hpw⟩
       · exact ⟨s, hs1, hs2, h⟩
-  have hws : wireState c.program w = s := by simp only [wireState, hpw, List.length_range']
+  have hws : (programWord c.program w).length = s := by simp only [hpw, List.length_range']
   have hmem (i : Fin (segChildren c a b root w).length) :
       (segChildren c a b root w)[i] ∈ segChildren c a b root w := List.getElem_mem _
   rw [buildSegTree_eq]
@@ -326,15 +326,16 @@ theorem optimal_segment_decomposition {N k : ℕ} (hN : 1 ≤ N)
     refine hsum_le_one fun u v ⟨hu, hwu⟩ _ ⟨hv, hwv⟩ _ => ?_
     obtain ⟨j, -, -, rfl⟩ := of_decide_eq_true hu
     obtain ⟨j', -, -, rfl⟩ := of_decide_eq_true hv
-    simp only [wireState, houtWord, List.length_range'] at hwu hwv
+    simp only [houtWord, List.length_range'] at hwu hwv
     exact congrArg c.outputs (Fin.ext (by omega))
   · -- Each state is reached by at most one multiplication gate.
     rw [show t.mulCount m = _ from hmul_cnt m]
     have key {g : Fin c.size} (hop : (c.program.lines g).op = .mul)
-        (hws : wireState c.program (.gate g) = m) (hr : ReachesInSeg c a b root root (.gate g)) :
+        (hws : (programWord c.program (.gate g)).length = m)
+        (hr : ReachesInSeg c a b root root (.gate g)) :
         ∃ r : Fin (N - 1), m = r.val + 2 ∧ g = lastMul r := by
       obtain ⟨⟨s_g, hs1, _, hpw_g, -⟩, -⟩ := hprops (.gate g) (hr.segActive_of hroot_act)
-      obtain rfl : s_g = m := by simpa only [wireState, hpw_g, List.length_range'] using hws
+      obtain rfl : s_g = m := by simpa only [hpw_g, List.length_range'] using hws
       exact hmul_index g s_g (by omega) hop hpw_g
     refine hsum_le_one fun g g' ⟨hop, hws, _⟩ hr ⟨hop', hws', _⟩ hr' => ?_
     obtain ⟨r, hr_eq, rfl⟩ := key hop hws hr
