@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Probabilistic.Semantics
+import Cslib.Foundations.Control.Monad.IsMonadHom.List
 
 /-!
 # Evaluating oracle programs against a deterministic oracle
@@ -84,23 +85,28 @@ theorem evalPure_map (h : (q : ι) → spec q) (f : α → β) (prog : OracleCom
     evalPure h (f <$> prog) = f (evalPure h prog) := by
   rw [← bind_pure_comp, evalPure_bind, evalPure_pure]
 
+/-- Deterministic oracle evaluation is a monad morphism into `Id`. -/
+theorem isMonadHom_evalPure (h : (q : ι) → spec q) :
+    IsMonadHom (OracleComp spec) Id (fun {γ} (p : OracleComp spec γ) => evalPure h p) :=
+  PFunctor.FreeM.isMonadHom_liftM (P := ⟨ι, spec⟩) (m := Id) fun q => pure (h q)
+
 @[simp]
 theorem evalPure_mapM {γ : Type v} (h : (q : ι) → spec q)
     (f : γ → OracleComp spec α) (xs : List γ) :
     evalPure h (xs.mapM f) = xs.map (fun x => evalPure h (f x)) := by
-  induction xs with
-  | nil => rfl
-  | cons x xs ih =>
-    simp only [List.mapM_cons, evalPure_bind, evalPure_pure, List.map_cons, ih]
+  calc
+    _ = (xs.mapM (m := Id) fun x => evalPure h (f x)).run :=
+      congrArg Id.run ((isMonadHom_evalPure h).map_listMapM f xs)
+    _ = _ := List.idRun_mapM
 
 @[simp]
 theorem evalPure_foldlM {γ : Type v} (h : (q : ι) → spec q)
     (f : α → γ → OracleComp spec α) (init : α) (xs : List γ) :
     evalPure h (xs.foldlM f init) = xs.foldl (fun acc x => evalPure h (f acc x)) init := by
-  induction xs generalizing init with
-  | nil => rfl
-  | cons x xs ih =>
-    simp only [List.foldlM_cons, evalPure_bind, List.foldl_cons, ih]
+  calc
+    _ = (xs.foldlM (m := Id) (fun acc x => evalPure h (f acc x)) init).run :=
+      congrArg Id.run ((isMonadHom_evalPure h).map_listFoldlM f init xs)
+    _ = _ := List.idRun_foldlM
 
 /-- Evaluating an oracle program with `PMF.pure (h q)` produces the point mass at `evalPure h`. -/
 @[simp]

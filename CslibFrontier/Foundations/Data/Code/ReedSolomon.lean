@@ -102,6 +102,19 @@ theorem eval_mem_reedSolomon (α : ι → F) {p : F[X]} (hp : p.degree < k) :
     (fun i => p.eval (α i)) ∈ reedSolomon α k :=
   mem_reedSolomon.2 ⟨p, hp, rfl⟩
 
+/-- Multiplying a codeword at the reduced cutoff `k - g.natDegree` by the evaluations of
+`g` gives a codeword at cutoff `k`. -/
+theorem mul_eval_mem_reedSolomon {g : F[X]} {word : ι → F}
+    (hword : word ∈ reedSolomon α (k - g.natDegree)) :
+    (fun i => g.eval (α i) * word i) ∈ reedSolomon α k := by
+  obtain ⟨p, hp, rfl⟩ := mem_reedSolomon.mp hword
+  by_cases hp0 : p = 0
+  · simpa only [hp0, eval_zero, mul_zero, Pi.zero_def] using zero_mem (reedSolomon α k)
+  have hpn := (natDegree_lt_iff_degree_lt hp0).mpr hp
+  have hdeg := degree_mul_lt_add_of_lt_of_le hp (degree_le_natDegree (p := g))
+  rw [Nat.sub_add_cancel (by omega : g.natDegree ≤ k)] at hdeg
+  simpa only [eval_mul, mul_comm] using eval_mem_reedSolomon α hdeg
+
 /-- The linear **Reed–Solomon evaluation encoder** mapping a coefficient vector `msg : Fin k → F`
 to the codeword `i ↦ (∑ j : Fin k, msg j * (α i) ^ (j : ℕ))` in `reedSolomon α k`, formed by
 composing `(LinearMap.pi fun i => leval (α i)).domRestrict (degreeLT F k)` with
