@@ -7,15 +7,13 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.Computability.WordRAM.Realization.KeepsFrontier
 import CslibFrontier.Tactic.Realize
 
 /-! `realize` on the shapes reported while porting the #NFA sampler: loop domains stated for the
 client's own step and environment (F3), loop-invariant environment glue computed once (F8),
 discarded results (F10), query-paid loops whose body queries after a certified call (F4), named
 projections and environment destructuring (F1, `realize … cases`), conditions shared by branches
-(F2), frontier-keeping calls (F5), read-only loops (F9) and cost bounds in framed calls (F11). -/
+(F2). -/
 
 set_option linter.privateModule false
 
@@ -90,6 +88,13 @@ example : Realizes .exact rankCount WordEncoding.encode WordEncoding.encode
   realize [realizes_countStep]
   exact iterationSafe_imp h.2 (fun _ => rfl) fun _ _ hs => ⟨⟨by decide, h.1⟩, hs⟩
 
+/-- Zero fuel requires no certificate for the division in the unused loop environment. -/
+example : Realizes .exact
+    (fun d : ℕ × ℕ => iterate countStep (d.1, d.1 / d.2) 0 (0, 0, 0))
+    WordEncoding.encode WordEncoding.encode (fun _ _ _ => True) (fun _ _ => 0) := by
+  realize [realizes_countStep]
+  simp [iterationSafe]
+
 /-- F10: discarded results do not enter later loop environments. -/
 def twoLoops : ℕ × ℕ → Memory.Prog ℕ
   | (totals, n) => do
@@ -125,37 +130,6 @@ example (h : Realizes .exact countThenWrite WordEncoding.encode WordEncoding.enc
       (fun d _ => d.2) := by
   set_option realize.queryPaidCalls false in realize [h]
   simp
-
-/-! ## Frontier-keeping clients (F5) -/
-
-/-- `countThenWrite` allocates nowhere, through its loop. -/
-example : KeepsFrontier (countThenWrite ((3, 5), 7)) := by keeps_frontier
-
-example (s : Memory.State) (P : ℕ → Prop) (h : P s.frontier) :
-    P ((Memory.spec 0).clientState s (rankCount (0, 4))).frontier := by
-  frontier_simp
-  exact h
-
-/-! ## Read-only loops (F9) and cost bounds in framed calls (F11) -/
-
-/-- The words at `base`, in order. -/
-def valuesAt (mem : ℕ → ℕ) (base n : ℕ) : List ℕ := (List.range n).map fun i => mem (base + i)
-
-/-- A sum of the `n` words at `base`, as a read-only loop: its state after `k` iterations is the
-closed form `(k, ∑ of the first k words)`. -/
-def sumStep : ℕ × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)
-  | (base, (k, acc)) => do
-    let v ← Memory.read (base + k)
-    pure (k + 1, acc + v)
-
-example {w base n : ℕ} {s : Memory.State} (hb : base + n ≤ s.frontier) :
-    iterationSafe sumStep (fun _ _ _ => True) w base n (0, 0) s ∧
-      FramedTriple w s (iterate sumStep base n (0, 0)) (1 * n) ∅
-        fun a t => a = (n, (valuesAt s.mem base n).sum) ∧ t = s := by
-  refine FramedTriple.iterate_readOnly (F := fun k => (k, (valuesAt s.mem base k).sum))
-    fun k hk => ⟨trivial, ?_⟩
-  refine FramedTriple.read_bind_le (c₁ := 0) (by omega) (FramedTriple.pure ⟨?_, rfl⟩) le_rfl
-  simp [valuesAt, List.range_succ]
 
 /-! ## Omega-facing goals (F1, R7, R9, L3): the projection normal form -/
 

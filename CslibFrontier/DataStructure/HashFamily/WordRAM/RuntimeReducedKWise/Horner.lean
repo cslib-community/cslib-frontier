@@ -1195,6 +1195,19 @@ private theorem sharedHornerStep_aux {ops : HornerOps} {w tStep : ℕ} {S : Set 
       ⟨tStep, S, C, B, ht, by omega, hm, fun d hd => (hprod' d hd).symm ▸ getLimb_lt _ _ _⟩
   exact ⟨B.zp s hs, hOut.1, hRed.1⟩
 
+private theorem hornerStep_loop_cost (ops : HornerOps) :
+    (∀ x s, 1 ≤ memoryCost (outerClmulStepProg ops x) s) ∧
+    (∀ x s, 1 ≤ memoryCost (reduceAddStepProg ops x) s) := by
+  constructor
+  · intro x s
+    unfold outerClmulStepProg
+    rw [memoryCost_bind']
+    exact Nat.le_trans (ops.readAcc_cost _ s) (Nat.le_add_right _ _)
+  · intro x s
+    unfold reduceAddStepProg
+    rw [memoryCost_bind']
+    exact Nat.le_trans (ops.readSeedLimb_cost _ s) (Nat.le_add_right _ _)
+
 /-- Parameterized `Realizes .exact` certificate for `hornerStepProg`. -/
 theorem realizes_hornerStepProg (ops : HornerOps)
     {sra swa srp swp src srs sz}
@@ -1224,13 +1237,8 @@ theorem realizes_hornerStepProg (ops : HornerOps)
   have hout := realizes_outerClmulStepProg (swa := swa) (srs := srs) (sz := sz) ops hra hrc hrp hwp
   have hred := realizes_reduceAddStepProg (sra := sra) (swp := swp) (src := src) (sz := sz)
     ops hrs hrp hwa
-  have hout_cost : ∀ x s, 1 ≤ memoryCost (outerClmulStepProg ops x) s := fun x s => by
-    unfold outerClmulStepProg; rw [memoryCost_bind']
-    exact Nat.le_trans (ops.readAcc_cost _ s) (Nat.le_add_right _ _)
-  have hred_cost : ∀ x s, 1 ≤ memoryCost (reduceAddStepProg ops x) s := fun x s => by
-    unfold reduceAddStepProg; rw [memoryCost_bind']
-    exact Nat.le_trans (ops.readSeedLimb_cost _ s) (Nat.le_add_right _ _)
-  realize [hz, hout, hred]
+  have ⟨hout_cost, hred_cost⟩ := hornerStep_loop_cost ops
+  set_option realize.stageLoopEnv true in realize [hz, hout, hred]
   all_goals (
     rcases d with ⟨env, j⟩
     obtain ⟨tStep, S, C, B, accVal, hacc_deg, hs, hj, hacc⟩ := h
@@ -1308,13 +1316,8 @@ theorem realizesBounded_hornerStepProg (ops : HornerOps)
     ops hra hrc hrp hwp
   have hred := realizesBounded_reduceAddStepProg (sra := sra) (swp := swp) (src := src) (sz := sz)
     ops hrs hrp hwa
-  have hout_cost : ∀ x s, 1 ≤ memoryCost (outerClmulStepProg ops x) s := fun x s => by
-    unfold outerClmulStepProg; rw [memoryCost_bind']
-    exact Nat.le_trans (ops.readAcc_cost _ s) (Nat.le_add_right _ _)
-  have hred_cost : ∀ x s, 1 ≤ memoryCost (reduceAddStepProg ops x) s := fun x s => by
-    unfold reduceAddStepProg; rw [memoryCost_bind']
-    exact Nat.le_trans (ops.readSeedLimb_cost _ s) (Nat.le_add_right _ _)
-  realize [hz, hout, hred]
+  have ⟨hout_cost, hred_cost⟩ := hornerStep_loop_cost ops
+  set_option realize.stageLoopEnv true in realize [hz, hout, hred]
   all_goals (
     rcases d with ⟨env, j⟩
     obtain ⟨tStep, S, C, B, accVal, hacc_deg, hs, hj, hacc⟩ := h
@@ -1452,7 +1455,7 @@ private theorem realizesBounded_rwkZeroProd :
     RealizesBounded .exact rwkZeroProd (WordEncoding.encode (α := HornerEnv))
       (WordEncoding.encode (α := Unit)) rwkSz (fun _ _ => 0) := by
   have hz := realizesBounded_zeroWordsStep
-  realize [hz]
+  set_option realize.stageLoopEnv true in realize [hz]
   all_goals (dsimp only [rwkSz] at h)
   all_goals first
     | wram_omega [hmem.frontier_fits]

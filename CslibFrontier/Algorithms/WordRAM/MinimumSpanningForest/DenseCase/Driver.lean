@@ -1305,6 +1305,7 @@ private theorem realizes_densePhaseLoopProg_work : Realizes .exact
         ⟨d.mRef, selBase, selBase + d.numVertices⟩ d.numVertices
         ⟨d.numVertices, d.numEdges, d.edgeBase, 0⟩ s₁) := by
   unfold densePhaseLoopProg
+  set_option realize.stageLoopEnv true in
   realize [realizes_allocBlockDirty, realizes_densePhaseStepProg]
   · exact h.2.1
   · exact fun _ => h.2.2

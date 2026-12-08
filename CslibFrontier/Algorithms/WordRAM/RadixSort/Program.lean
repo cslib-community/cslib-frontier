@@ -136,46 +136,4 @@ theorem exec {w base keyBits : ℕ} (xs : List ℕ) (x : Data 16)
     (passes_correct keyBits xs hkeys).1, (passes_correct keyBits xs hkeys).2,
     hyp.imp And.left And.left, hyf⟩
 
-/-- Sort the keys in the two radix buffers and return their upper median in `value`. -/
-def medianCode : Code .standard 16 :=
-  let divisor : Fin 16 := 14
-  ram[ ⟪code⟫; divisor ← #2; addr ← len / divisor; addr ← src + addr; value ← *addr ]
-
-/-- Read the key of rank `n / 2` after sorting a nonempty range of `n` words. -/
-theorem medianCode_spec {w base keyBits : ℕ} (keys : List ℕ) (x : Data 16)
-    (hne : 0 < keys.length) (hn : x.regs len = keys.length) (hsrc : x.regs src = base)
-    (hdst : x.regs dst = base + keys.length) (hbits : x.regs bits = keyBits)
-    (hmem : Block.HoldsList base keys x.mem) (hkeys : ∀ v ∈ keys, v < 2 ^ keyBits)
-    (hwords : ∀ v ∈ keys, Fits w v)
-    (hfit : Fits w (base + 2 * keys.length)) (hbitFit : Fits w keyBits) (h2 : Fits w 2) :
-    ∃ y, ExecWithin w medianCode x y (timeBound keys.length keyBits + 4) ∧
-      y.regs value = (keys.mergeSort (fun a b => decide (a ≤ b)))[keys.length / 2]?.getD 0 ∧
-      Modifies (Block.mk base (2 * keys.length)).footprint x.mem y.mem := by
-  obtain ⟨z, he, hsorted, hperm, hord, hzbase, frame⟩ :=
-    exec keys x hn hsrc hdst hbits hmem hkeys hwords hfit hbitFit h2
-  let sorted := passes keyBits keys
-  have hzlen : z.regs len = keys.length := (he.regs_eq (i := len) (by decide)).trans hn
-  let mid := keys.length / 2
-  have hm : mid < sorted.length := hperm.length_eq.symm ▸ Nat.div_lt_self hne (by decide)
-  have hm' : Fits w mid := hfit.of_le (by dsimp only [mid]; omega)
-  have hadd : Fits w (z.regs src + mid) := hfit.of_le (by
-    rcases hzbase with heq | heq
-    · rw [heq]
-      omega
-    · rw [heq]
-      omega)
-  have hread : z.mem (z.regs src + mid) = sorted[mid] := hsorted ⟨mid, hm⟩
-  let next := (((z.set 14 2).set addr mid).set addr (z.regs src + mid)).set value sorted[mid]
-  have hfinish : ExecWithin w (let divisor : Fin 16 := 14; ram[
-      divisor ← #2; addr ← len / divisor; addr ← src + addr; value ← *addr ]) z next 4 := by
-    dsimp only
-    wram_exec [hzlen, mid, hread, next]
-  have hs : sorted = keys.mergeSort (fun a b => decide (a ≤ b)) :=
-    (hperm.trans (List.mergeSort_perm _ _).symm).eq_of_pairwise' hord
-      (List.pairwise_mergeSort' (· ≤ ·) _)
-  refine ⟨next, he.seq hfinish, ?_, frame⟩
-  change sorted[mid] = _
-  rw [← hs, List.getElem?_eq_getElem hm]
-  rfl
-
 end Cslib.Algorithms.WordRAM.RadixSort

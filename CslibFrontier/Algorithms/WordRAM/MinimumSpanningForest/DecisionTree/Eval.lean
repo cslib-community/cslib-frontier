@@ -642,6 +642,7 @@ private theorem realizes_evalDTRunTree : Realizes .exact
     evalDTRunTree (WordEncoding.encode (α := DTRunArgs)) (WordEncoding.encode (α := ℕ))
     evalDTRunTreeSafe (fun _ _ => 0) := by
   unfold evalDTRunTree
+  set_option realize.stageLoopEnv true in
   realize [realizes_dtFillOrigStep, realizes_dtWalkStep, realizes_dtEmitStep]
   all_goals
     obtain ⟨h16, hp, hle, hlt, hint, ham, hla, hd1, hl, hf, hw, he⟩ := h

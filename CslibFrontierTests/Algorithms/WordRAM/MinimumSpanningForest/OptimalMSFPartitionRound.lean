@@ -520,7 +520,9 @@ private def e2eTriMultiProgSafe (w : ℕ) (_ : Unit) (s : Memory.State) : Prop :
 
 private theorem realizes_e2eTriMultiProg : Realizes .exact e2eTriMultiProg
     WordEncoding.encode WordEncoding.encode e2eTriMultiProgSafe (fun _ _ => 2) := by
-  unfold e2eTriMultiProg; realize [realizes_precomputeDTProg, realizes_pr02LoopBodyProg]
+  unfold e2eTriMultiProg
+  set_option realize.stageLoopEnv true in
+  realize [realizes_precomputeDTProg, realizes_pr02LoopBodyProg]
   all_goals
     have hfront := hmem.frontier_fits
     have h16 : Fits w 16 := h.1.of_le (by decide)

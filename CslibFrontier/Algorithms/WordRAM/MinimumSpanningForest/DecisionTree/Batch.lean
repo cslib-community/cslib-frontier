@@ -452,6 +452,7 @@ private theorem realizes_dtBatchEvalAndLift : Realizes .exact
     (WordEncoding.encode (α := ℕ × ℕ))
     dtBatchEvalAndLiftSafe (fun _ _ => 0) := by
   unfold dtBatchEvalAndLift
+  set_option realize.stageLoopEnv true in
   realize [realizes_evalDecisionTreeWithSlotMapProg, realizes_dtLiftOutStep]
   all_goals
     obtain ⟨h16, hob, hci, hoc, hdt, hlift⟩ := h

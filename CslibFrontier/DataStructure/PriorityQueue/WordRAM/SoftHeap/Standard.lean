@@ -16,7 +16,6 @@ public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Collect
 public import CslibFrontier.Computability.WordRAM.Realization.WordEncoding.Equiv
 public import CslibFrontier.Computability.WordRAM.Realization.Absorb
 public import CslibFrontier.Computability.WordRAM.Realization.Loop
-import CslibFrontier.Computability.WordRAM.Realization.LoopCongr
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
@@ -521,6 +520,7 @@ theorem realizes_shBatchProg : Realizes .exact
     (WordEncoding.encode (α := SHBatchResult))
     SHBatchProgSafe (fun _ _ => 0) := by
   unfold shBatchProg shFuelBound
+  set_option realize.stageLoopEnv true in
   realize [realizes_allocPool_pair, realizes_shBatchStep, realizes_shCollectCorrupted]
   all_goals
     obtain ⟨h16, hpool, hfuel, hiter, hcol⟩ := h

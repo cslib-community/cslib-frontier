@@ -158,7 +158,7 @@ def countdownWhileProg (b : ℕ) : Memory.Prog ℕ := do
 theorem countdownWhileProg_realizesBounded :
     RealizesBounded .exact countdownWhileProg singleWord singleWord
       (fun w b _ => Fits w (b + 1)) (fun _ _ => 0) := by
-  realize
+  set_option realize.stageLoopEnv true in realize
   · exact h
   intro hv
   refine whileSafe_of_measure _ _ _ w _ (fun _ _ => True) (fun r _ => r)
