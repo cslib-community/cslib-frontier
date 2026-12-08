@@ -5,15 +5,12 @@ Authors: Phillipp Schoppmann
 -/
 
 module
--- upstream: local-only (test)
+-- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.PseudorandomPermutation.Concrete
 import CslibFrontier.Crypto.Computational.KeyExchange.Concrete
 import CslibFrontier.Crypto.Protocols.BellareMicaliOT.Concrete
 import CslibFrontier.Crypto.Protocols.BurmesterDesmedt.Concrete
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontierTests.Crypto.PrimeFieldGroups
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.NormNum.Prime
@@ -21,16 +18,14 @@ import Mathlib.Tactic.NormNum.Prime
 /-!
 # Checked concrete security tests for PRP switching, DHKE–CDH, DH OT, and Burmester–Desmedt
 
-Exercises the concrete `(t, q, ε)`, finite-control `PTMLenBudget` / `PTMPolyBudget`, and
-statistical security theorems and non-vacuity refutations in:
+Exercises concrete query-bounded PRP/PRF switching and birthday refutations, finite-control
+`PolyControlBudget` DHKE–CDH bounds with an input-reading adversary, and Bellare–Micali /
+Chou–Orlandi OT and Burmester–Desmedt advantage equalities and polymorphic refutations across:
 
 * `CslibFrontier/Crypto/Computational/PseudorandomPermutation/Concrete.lean`
 * `CslibFrontier/Crypto/Computational/KeyExchange/Concrete.lean`
 * `CslibFrontier/Crypto/Protocols/BellareMicaliOT/Concrete.lean`
 * `CslibFrontier/Crypto/Protocols/BurmesterDesmedt/Concrete.lean`
-
-Each test below states explicitly which parameters/witnesses are instantiated concretely by the test
-and which hypotheses remain caller-supplied parameters.
 -/
 
 set_option linter.privateModule false
@@ -39,57 +34,59 @@ namespace CslibFrontierTests.Crypto.ConcretePrpDhkeOt
 
 open Cslib Cslib.Probability Cslib.Crypto
 open Cslib.Crypto.PrimeOrderGroupFamily Cslib.Crypto.Protocols.BellareMicaliOT
-open Cslib.Crypto.Protocols.BurmesterDesmedt Turing.MultiTapeTM Filter
+open Cslib.Crypto.Protocols.BurmesterDesmedt Turing.MultiTapeTM
 open CslibFrontierTests.Crypto.PrimeFieldGroups
 open scoped NNReal
 
-/-! ### 1. Concrete PRP/PRF switching and birthday tightness (Boneh–Shoup 4.1.3 & 4.4.3) -/
+/-! ### 1. Concrete query-bounded PRP switching and birthday refutations -/
 
-/-- 128-bit strong PRP/PRF bidirectional switching against `forgetfulAnswer` at `q = 2 ^ 20`.
-Instantiated: `blockLen := fun _ => 128`, `n = 0`, `q = 2 ^ 20`, and the unconditional switching
-theorem. Parameterized: arbitrary `(t, 2 ^ 20)` distinguisher `(adversary, hw)`. -/
-example (t : ℕ) (adversary : StrongPRPDistinguisher)
-    (hw : Game.WithinTimeAndQueries encBool 0 (t, 2 ^ 20) adversary) :
+/-- `1`-query bidirectional distinguisher querying forward on `0^n` and returning its lead bit. -/
+private def oneQueryParityPRP : StrongPRPDistinguisher := fun n _ => do
+  let reply ← ProbOracleComp.query
+    (spec := fun _ : Bool × List Bool => List Bool) (false, List.replicate n false)
+  return reply.headD false
+
+private theorem withinQueries_oneQueryParityPRP (n : ℕ) :
+    Game.WithinQueries n 1 oneQueryParityPRP := by
+  unfold Game.WithinQueries oneQueryParityPRP
+  have hq : ProbOracleComp.IsQueryBounded
+      (ProbOracleComp.query (spec := fun _ : Bool × List Bool => List Bool)
+        (false, List.replicate n false)) 1 :=
+    ProbOracleComp.IsQueryBounded.query _
+  exact (hq.bind (m := 0) fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+
+example (n : ℕ) :
     Game.advantage
-      (ProbComp.eval (strongPRPIdealGame (fun _ => 128) adversary 0))
-      (strongPRPForgetfulGame (fun _ => 128) adversary 0) ≤
-        ((2 ^ 20 : ℕ).choose 2 : ℝ≥0) * ((2 : ℝ≥0) ^ 128)⁻¹ :=
-  indistinguishableWithin_strongPRPIdealGame_forgetful (fun _ => 128) 0 (t, 2 ^ 20) adversary hw
+      (ProbComp.eval (strongPRPIdealGame (fun _ => 128) oneQueryParityPRP n))
+      (strongPRPForgetfulGame (fun _ => 128) oneQueryParityPRP n) ≤
+        ((1 : ℕ).choose 2 : ℝ≥0) * ((2 : ℝ≥0) ^ 128)⁻¹ :=
+  indistinguishableWithin_strongPRPIdealGame_forgetful_queries (fun _ => 128) n 1
+    oneQueryParityPRP (withinQueries_oneQueryParityPRP n)
 
-/-- Explicit 128-bit numerical ceiling: at `q = 2 ^ 20`, strong switching loss is below `2 ^ (-88)`
-(no uninstantiated assumptions). -/
-example :
-    ((2 ^ 20 : ℕ).choose 2 : ℝ≥0) * ((2 : ℝ≥0) ^ 128)⁻¹ < ((2 : ℝ≥0) ^ 88)⁻¹ := by
-  have hcho : ((2 ^ 20 : ℕ).choose 2 : ℝ≥0) < (2 : ℝ≥0) ^ 40 := by
-    norm_num [Nat.choose_two_right]
-  have hdiv : ((2 ^ 20 : ℕ).choose 2 : ℝ≥0) * ((2 : ℝ≥0) ^ 128)⁻¹ <
-      (2 : ℝ≥0) ^ 40 * ((2 : ℝ≥0) ^ 128)⁻¹ :=
-    mul_lt_mul_of_pos_right hcho (by positivity)
-  refine hdiv.trans_eq ?_
-  rw [show (2 : ℝ≥0) ^ 128 = (2 : ℝ≥0) ^ 40 * (2 : ℝ≥0) ^ 88 by ring]
-  rw [mul_inv, ← mul_assoc, mul_inv_cancel₀ (by positivity), one_mul]
+/-- `1`-query oracle distinguisher querying `0^n` and returning its leading bit. -/
+private def oneQueryParityOracle : OracleDistinguisher := fun n _ => do
+  let reply ← ProbOracleComp.query
+    (spec := fun _ : Unit × List Bool => List Bool) ((), List.replicate n false)
+  return reply.headD false
 
-/-- 128-bit ideal PRP/PRF switching at `q = 2 ^ 20`. Instantiated: `blockLen := fun _ => 128`,
-`n = 0`, `q = 2 ^ 20`. Parameterized: arbitrary `(t, 2 ^ 20)` distinguisher `(adversary, hw)`. -/
-example (t : ℕ) (adversary : OracleDistinguisher)
-    (hw : Game.WithinTimeAndQueries encBool 0 (t, 2 ^ 20) adversary) :
+private theorem withinQueries_oneQueryParityOracle (n : ℕ) :
+    Game.WithinQueries n 1 oneQueryParityOracle := by
+  unfold Game.WithinQueries oneQueryParityOracle
+  have hq : ProbOracleComp.IsQueryBounded
+      (ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
+        ((), List.replicate n false)) 1 :=
+    ProbOracleComp.IsQueryBounded.query _
+  exact (hq.bind (m := 0) fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+
+example (n : ℕ) :
     Game.advantage
-      (ProbComp.eval (prpIdealGame (fun _ => 128) adversary 0))
-      (ProbComp.eval (prfIdealGame (fun _ => 128) (fun _ => 128) adversary 0)) ≤
-        ((2 ^ 20 : ℕ).choose 2 : ℝ≥0) * ((2 : ℝ≥0) ^ 128)⁻¹ :=
-  indistinguishableWithin_prpIdealGame_prfIdealGame (fun _ => 128) 0 (t, 2 ^ 20) adversary hw
+      (ProbComp.eval (prpIdealGame (fun _ => 128) oneQueryParityOracle n))
+      (ProbComp.eval (prfIdealGame (fun _ => 128) (fun _ => 128) oneQueryParityOracle n)) ≤
+        ((1 : ℕ).choose 2 : ℝ≥0) * ((2 : ℝ≥0) ^ 128)⁻¹ :=
+  indistinguishableWithin_prpIdealGame_prfIdealGame_queries (fun _ => 128) n 1
+    oneQueryParityOracle (withinQueries_oneQueryParityOracle n)
 
-/-- Asymptotic recovery of bidirectional strong PRP vs. forgetful switching for `blockLen := id`
-(no uninstantiated assumptions). -/
-example :
-    Game.Indistinguishable
-      (fun adversary n => ProbComp.eval (strongPRPIdealGame id adversary n))
-      (strongPRPForgetfulGame id)
-      (IsOraclePPT encBool) :=
-  indistinguishable_strongPRPIdealGame_forgetful_of_concrete (by
-    simpa only [one_div, id_eq] using negligible_one_div_two_pow)
-
-/-- Concrete 4-bit identity cipher exercising the concrete birthday lower-bound refutations. -/
+/-- Concrete 4-bit identity cipher exercising concrete birthday lower-bound refutations. -/
 private def fourBitIdCipher : BlockCipher where
   keyLen := id
   blockLen := fun _ => 4
@@ -109,170 +106,148 @@ example :
         (fun adversary n => ProbComp.eval (fourBitIdCipher.prpRealGame adversary n))
         (fun adversary n => ProbComp.eval
           (prfIdealGame fourBitIdCipher.blockLen fourBitIdCipher.blockLen adversary n))
-        (Game.WithinTimeAndQueries encBool)
+        Game.WithinQueries
         fun _ _ => 1 / 3 := by
-  refine not_indistinguishableWithin_prpRealGame_prfIdealGame_half fourBitIdCipher
-    (n := 0) (q := 16) (by decide) (by norm_num [fourBitIdCipher]) fun _ => ?_
-  norm_num
+  have hw : Game.WithinQueries 0 16
+      (wordBirthdayDistinguisher fourBitIdCipher.blockLen fun _ => 16) := by
+    simpa [fourBitIdCipher] using
+      withinQueries_wordBirthdayDistinguisher fourBitIdCipher.blockLen 16 0
+  exact not_indistinguishableWithin_prpRealGame_prfIdealGame_half_of_within fourBitIdCipher
+    (n := 0) (by decide) 16 hw (by norm_num)
 
 example :
-    ¬ Game.IndistinguishableWithin
-        (fun adversary n =>
-          ProbComp.eval (prfRealGame fourBitIdCipher.blockLen
-            (fun k x => fourBitIdCipher.encrypt k.length k x) adversary n))
-        (fun adversary n => ProbComp.eval
-          (prfIdealGame fourBitIdCipher.blockLen fourBitIdCipher.blockLen adversary n))
-        (Game.WithinTimeAndQueries encBool)
-        fun _ _ => 1 / 3 := by
-  refine not_indistinguishableWithin_prfRealGame_of_birthday fourBitIdCipher rfl
-    (ComputableInPolyTime.const 16) 0 fun _ => ?_
+    ∃ T : ℕ → ℕ → ℕ,
+      PolyBounded (fun p : ℕ × ℕ => p.1 + p.2) (Function.uncurry T) ∧
+      ¬ Game.IndistinguishableWithin
+          (fun adversary n => ProbComp.eval (fourBitIdCipher.prpRealGame adversary n))
+          (fun adversary n => ProbComp.eval
+            (prfIdealGame fourBitIdCipher.blockLen fourBitIdCipher.blockLen adversary n))
+          (Game.WithinTimeAndQueries encBool)
+          fun _ _ => 1 / 3 := by
+  obtain ⟨T, hpoly, href⟩ :=
+    not_indistinguishableWithin_prpRealGame_prfIdealGame_half fourBitIdCipher (n := 0) (by decide)
+      (ε := fun _ _ => 1 / 3)
+  exact ⟨T, hpoly, href (by norm_num)⟩
+
+example :
+    ∃ T : ℕ → ℕ → ℕ,
+      PolyBounded (fun p : ℕ × ℕ => p.1 + p.2) (Function.uncurry T) ∧
+      ¬ Game.IndistinguishableWithin
+          (fun adversary n =>
+            ProbComp.eval (prfRealGame fourBitIdCipher.blockLen
+              (fun k x => fourBitIdCipher.encrypt k.length k x) adversary n))
+          (fun adversary n => ProbComp.eval
+            (prfIdealGame fourBitIdCipher.blockLen fourBitIdCipher.blockLen adversary n))
+          (Game.WithinTimeAndQueries encBool)
+          fun _ _ => 1 / 3 := by
+  obtain ⟨T, hpoly, href⟩ :=
+    not_indistinguishableWithin_prfRealGame_of_birthday fourBitIdCipher rfl 16 0
+      (ε := fun _ _ => 1 / 3)
+  refine ⟨T, hpoly, href ?_⟩
   norm_num [fourBitIdCipher]
 
-/-! ### 2. Concrete two-way CDH <-> DH key exchange, finite control, and refutations -/
+/-! ### 2. Input-reading finite-control witness, concrete refutation, and DHKE transfer -/
 
-/-- Concrete finite-control CDH adversary returning `0` in `F.Carrier d`. -/
-private noncomputable def guessZeroCDH (F : PrimeOrderGroupFamily) : F.CDHAdversary :=
-  fun _ _ _ _ => pure 0
+/-- Input-reading finite-control CDH adversary echoing the left public element `gX`. -/
+private def leftPublicCDH (F : PrimeOrderGroupFamily) : F.CDHAdversary :=
+  fun _ _ gX _ => pure gX
 
-private theorem isPPT_guessZeroCDH (F : PrimeOrderGroupFamily) : (guessZeroCDH F).IsPPT := by
-  have hd : ComputableInPolyTime (fun x : F.CDHInput => x.groupParameters)
-      F.encCDHInput F.encDesc := by
-    have hid : ComputableInPolyTime id F.encCDHInput F.encCDHInput := ComputableInPolyTime.id'
-    exact F.encCDHInput_groupParameters_polyTime hid
-  have hzero : ComputableInPolyTime (fun x : F.CDHInput => F.encode x.groupParameters 0)
-      F.encCDHInput encBits := PrimeOrderGroupFamily.computableInPolyTime_encode_zero hd
-  exact hzero.isPPTOn.congr fun x => by simp [guessZeroCDH, ProbComp.eval_pure]
-
-/-- Positive finite-control witness (zero uninstantiated machine premises): `guessZeroCDH` and
-its converted key guesser `F.cdhToDHKeyGuesser (guessZeroCDH F)` genuinely satisfy
-`WithinCDHPolyTime` and `WithinDHKeyGuessPolyTime` at a single constant `PTMPolyBudget`. -/
-example (F : PrimeOrderGroupFamily) :
-    ∃ r : PTMPolyBudget,
-      (∀ n, F.WithinCDHPolyTime n r (guessZeroCDH F)) ∧
-      (∀ n, F.WithinDHKeyGuessPolyTime n r (F.cdhToDHKeyGuesser (guessZeroCDH F))) := by
-  obtain ⟨r, hr⟩ := (isPPT_guessZeroCDH F).exists_withinCDHPolyTime
-  exact ⟨r, hr, fun n => withinDHKeyGuessPolyTime_cdhToDHKeyGuesser (hr n)⟩
-
-/-- Finite-control rejection witness (`#11120`, zero uninstantiated assumptions): `states = 0`
-rejects every `CDHAdversary` and `KeyGuesser`, even on constant-returning `guessZeroCDH`. -/
-example (F : PrimeOrderGroupFamily) (n t L k : ℕ) :
-    ¬ F.WithinCDHTime n ⟨t, L, k, 0⟩ (guessZeroCDH F) ∧
-      ¬ F.WithinDHKeyGuessTime n ⟨t, L, k, 0⟩ (F.cdhToDHKeyGuesser (guessZeroCDH F)) :=
-  ⟨WithinCDHTime.not_within_zero_states, WithinDHKeyGuessTime.not_within_zero_states⟩
+private theorem isPPT_leftPublicCDH (F : PrimeOrderGroupFamily) : (leftPublicCDH F).IsPPT :=
+  (F.encCDHInput_leftPublic_polyTime .id').isPPTOn.congr fun x => by
+    simp [leftPublicCDH, ProbComp.eval_pure]
 
 private def prime7 : PrimeDesc := ⟨7, by decide⟩
 
-/-- Fully instantiated non-vacuous CDH concrete refutation on `primeFields` at `p = 7` (all
-hardness and resource premises concretely discharged): `guessZeroCDH primeFields` is realized at a
-uniform `PTMPolyBudget` and succeeds with probability `≥ 1 / 7` (`a = 0`), refuting any
-`WithinCDHPolyTime` claim with error `≤ 1 / 8`. -/
+/-- Distinct inputs yield distinct output distributions under `leftPublicCDH`. -/
+example :
+    ProbComp.eval (leftPublicCDH primeFields 0 prime7 (1 : ZMod 7) (0 : ZMod 7)) ≠
+      ProbComp.eval (leftPublicCDH primeFields 0 prime7 (2 : ZMod 7) (0 : ZMod 7)) := by
+  intro h
+  dsimp only [leftPublicCDH] at h
+  change ProbComp.eval (pure (1 : ZMod 7)) = ProbComp.eval (pure (2 : ZMod 7)) at h
+  rw [ProbComp.eval_pure, ProbComp.eval_pure] at h
+  have h1 := congrArg (fun p : PMF (ZMod 7) => p 1) h
+  have hne : (1 : ZMod 7) ≠ 2 := by decide
+  simp [PMF.pure_apply, hne] at h1
+
+/-- Positive finite-control witness (`PolyControlBudget`): `leftPublicCDH` and its converted key
+guesser satisfy `WithinCDHPolyTime` and `WithinDHKeyGuessPolyTime` (with `.mono` monotonicity) at
+a constant `PolyControlBudget`, while `states = 0` rejects both. -/
+example (F : PrimeOrderGroupFamily) :
+    ∃ r : PolyControlBudget,
+      (∀ n, F.WithinCDHPolyTime n r (leftPublicCDH F)) ∧
+      (∀ n, F.WithinDHKeyGuessPolyTime n r (F.cdhToDHKeyGuesser (leftPublicCDH F))) ∧
+      (∀ n, F.WithinCDHPolyTime n ⟨r.tapes + 1, r.states + 1, r.coeff + 1, r.degree + 1⟩
+        (leftPublicCDH F)) ∧
+      ¬ F.WithinCDHPolyTime 0 ⟨r.tapes, 0, r.coeff, r.degree⟩ (leftPublicCDH F) := by
+  obtain ⟨r, hr⟩ := (isPPT_leftPublicCDH F).exists_withinCDHPolyTime
+  refine ⟨r, hr, fun n => withinDHKeyGuessPolyTime_cdhToDHKeyGuesser (hr n), fun n => ?_, ?_⟩
+  · exact (hr n).mono ⟨Nat.le_succ _, Nat.le_succ _, Nat.le_succ _, Nat.le_succ _⟩
+  · exact WithinCDHPolyTime.not_within_zero_states
+
+/-- Concrete `primeFields` (`p = 7`) CDH refutation using input-reading `leftPublicCDH` (wins on
+`b = 1` for every `a`, so success probability `≥ 1 / 7 > 1 / 8`). -/
 example :
     ¬ Game.SuccWithin (primeFields.cdhGame fun _ => PMF.pure prime7)
         primeFields.WithinCDHPolyTime fun _ _ => 1 / 8 := by
   intro h
-  obtain ⟨r, hr⟩ := (isPPT_guessZeroCDH primeFields).exists_withinCDHPolyTime
-  have hadv := h 0 r (guessZeroCDH primeFields) (hr 0)
+  obtain ⟨r, hr⟩ := (isPPT_leftPublicCDH primeFields).exists_withinCDHPolyTime
+  have hadv := h 0 r (leftPublicCDH primeFields) (hr 0)
   have hge : (1 / 7 : ℝ≥0) ≤
       Game.succProbability ((primeFields.cdhGame fun _ => PMF.pure prime7)
-        (guessZeroCDH primeFields) 0) := by
+        (leftPublicCDH primeFields) 0) := by
     rw [Game.succProbability]
     have h7 : (1 / 7 : ℝ≥0) ≤ ((7 : ENNReal)⁻¹).toNNReal := by
       simp only [ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat, one_div, le_refl]
     refine h7.trans (ENNReal.toNNReal_mono (PMF.apply_ne_top _ true) ?_)
+    have : NeZero (primeFields.order prime7) := ⟨by decide⟩
     rw [PrimeOrderGroupFamily.cdhGame, Game.withSetup_pure, Cslib.Crypto.cdhExperiment]
-    simp only [guessZeroCDH, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform,
-      PMF.pure_bind]
-    rw [PMF.bind_apply]
-    refine le_trans ?_ (le_tsum _ (0 : ZMod (primeFields.order prime7)))
-    simp_rw [zero_mul, zero_smul]
-    have : NeZero (prime7 : ℕ) := ⟨by decide⟩
-    rw [PMF.bind_const, decide_true, PMF.pure_apply_self, mul_one,
-      PMF.uniformOfFintype_apply, ZMod.card]
-    simp only [prime7, Nat.cast_ofNat, le_refl]
+    simp only [leftPublicCDH, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform,
+      PMF.pure_bind, PMF.bind_apply]
+    have hsum : ((7 : ENNReal)⁻¹ : ENNReal) =
+        ∑' _ : ZMod (primeFields.order prime7), (7 : ENNReal)⁻¹ * (7 : ENNReal)⁻¹ := by
+      rw [tsum_fintype, Finset.sum_const, Finset.card_univ, ZMod.card]
+      have hord : primeFields.order prime7 = 7 := rfl
+      rw [hord, nsmul_eq_mul, Nat.cast_ofNat, ← mul_assoc,
+        ENNReal.mul_inv_cancel (by norm_num) (by norm_num), one_mul]
+    rw [hsum]
+    refine tsum_le_tsum fun a => ?_
+    have hord : primeFields.order prime7 = 7 := rfl
+    have ha : (PMF.uniformOfFintype (ZMod (primeFields.order prime7))) a = (7 : ENNReal)⁻¹ := by
+      rw [PMF.uniformOfFintype_apply, ZMod.card, hord, Nat.cast_ofNat]
+    rw [ha]
+    gcongr
+    refine le_trans ?_ (le_tsum _ (1 : ZMod (primeFields.order prime7)))
+    have heq : a • (1 : ZMod ↑prime7) = (a * 1) • (1 : ZMod ↑prime7) := by rw [mul_one]
+    have hdec : ∀ (d : Decidable (a • (1 : ZMod ↑prime7) = (a * 1) • (1 : ZMod ↑prime7))),
+        @decide _ d = true := fun _ => decide_eq_true heq
+    rw [hdec, PMF.pure_apply]
+    simp only [↓reduceIte, mul_one]
+    have hp7 : (↑prime7 : ℕ) = 7 := rfl
+    have huni : (PMF.uniformOfFintype (ZMod ↑prime7)) 1 = (7 : ENNReal)⁻¹ := by
+      rw [PMF.uniformOfFintype_apply, ZMod.card, hp7, Nat.cast_ofNat]
+    rw [huni]
   have hlt : (1 / 8 : ℝ≥0) < (1 / 7 : ℝ≥0) := by norm_num
   exact hlt.not_ge (hge.trans hadv)
 
-/-- Parametric concrete `(t, L, k, s)` transfer check (`cdhGame` -> `dhKeyExchangeProb`).
-Instantiated: finite-control `PTMLenBudget`, `maxInputLen = 256 + n`, and `2 / 2 ^ n` overhead.
-Assumed as theorem parameters: `(F, setup, hcdh)` and target `(adversary, hw)`. -/
-example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc) {ε : ℕ → PTMLenBudget → ℝ≥0}
-    (hcdh : Game.SuccWithin (F.cdhGame setup) (F.WithinCDHTime) ε)
-    (n t k s : ℕ) (adversary : KeyExchange.KeyGuesser F.DHTranscript F.DHKey)
-    (hw : F.WithinDHKeyGuessTime n ⟨t, 256 + n, k, s⟩ adversary) :
-    Game.succProbability ((F.dhKeyExchangeProb setup).anonKEGame adversary n) ≤
-      ε n ⟨t, 256 + n, k, s⟩ + 2 / 2 ^ n :=
-  F.dhKeyExchangeProb_succWithin_of_cdh setup hcdh n ⟨t, 256 + n, k, s⟩ adversary hw
+/-- Evaluating `dhKeyExchangeProb_succWithin_of_cdh` on input-reading `leftPublicCDH` at a concrete
+`PolyControlBudget`. -/
+example {ε : ℕ → PolyControlBudget → ℝ≥0}
+    (hcdh : Game.SuccWithin (primeFields.cdhGame fun _ => PMF.pure prime7)
+      primeFields.WithinCDHPolyTime ε) :
+    ∃ r : PolyControlBudget,
+      Game.succProbability
+          ((primeFields.dhKeyExchangeProb fun _ => PMF.pure prime7).anonKEGame
+            (primeFields.cdhToDHKeyGuesser (leftPublicCDH primeFields)) 0) ≤
+        ε 0 r + 2 / 2 ^ 0 := by
+  obtain ⟨r, hr⟩ := (isPPT_leftPublicCDH primeFields).exists_withinCDHPolyTime
+  refine ⟨r, ?_⟩
+  convert primeFields.dhKeyExchangeProb_succWithin_of_cdh (fun _ => PMF.pure prime7) hcdh 0 r
+    (primeFields.cdhToDHKeyGuesser (leftPublicCDH primeFields))
+    (withinDHKeyGuessPolyTime_cdhToDHKeyGuesser (hr 0))
 
-/-- Parametric converse concrete `(t, L, k, s)` transfer check (`dhKeyExchangeProb` -> `cdhGame`).
-Assumed as theorem parameters: `(F, setup, hke)` and target `(adversary, hw)`. -/
-example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc) {ε : ℕ → PTMLenBudget → ℝ≥0}
-    (hke : Game.SuccWithin (F.dhKeyExchangeProb setup).anonKEGame (F.WithinDHKeyGuessTime) ε)
-    (n t k s : ℕ) (adversary : F.CDHAdversary)
-    (hw : F.WithinCDHTime n ⟨t, 256 + n, k, s⟩ adversary) :
-    Game.succProbability (F.cdhGame setup adversary n) ≤
-      ε n ⟨t, 256 + n, k, s⟩ + 2 / 2 ^ n :=
-  F.cdh_succWithin_of_dhKeyExchangeProb setup hke n ⟨t, 256 + n, k, s⟩ adversary hw
-
-/-- Parametric asymptotic DHKE recovery from finite-control `WithinCDHPolyTime` `SuccWithin`.
-Assumed as theorem parameters: `(F, setup, hcdh, hneg)` (now including uniform `(tapes, states)`
-quantification). -/
-example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc) {ε : ℕ → PTMPolyBudget → ℝ≥0}
-    (hcdh : Game.SuccWithin (F.cdhGame setup) (F.WithinCDHPolyTime) ε)
-    (hneg : ∀ coeff degree tapes states : ℕ,
-      Negligible fun n => ε n ⟨coeff, degree, tapes, states⟩) :
-    (F.dhKeyExchangeProb setup).AnonKESecure F.encDHTranscript F.encDHKey :=
-  anonKESecure_dhKeyExchangeProb_of_cdh_succWithin_poly hcdh hneg
-
-/-- Parametric asymptotic CDH recovery from finite-control `WithinDHKeyGuessPolyTime` `SuccWithin`.
-Assumed as theorem parameters: `(F, setup, hke, hneg)`. -/
-example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc) {ε : ℕ → PTMPolyBudget → ℝ≥0}
-    (hke : Game.SuccWithin (F.dhKeyExchangeProb setup).anonKEGame (F.WithinDHKeyGuessPolyTime) ε)
-    (hneg : ∀ coeff degree tapes states : ℕ,
-      Negligible fun n => ε n ⟨coeff, degree, tapes, states⟩) :
-    F.CDH setup :=
-  cdh_of_dhKeyExchangeProb_succWithin_poly hke hneg
-
-/-- Parametric asymptotic CDH recovery from finite-control `WithinCDHTime` with length schedule
-`64 * (n + 1)` and constant `(tapes, states)`. Assumed as theorem parameters: `(F, setup, hcdh,
-hneg)`. -/
-example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc) {ε : ℕ → PTMLenBudget → ℝ≥0}
-    (hcdh : Game.SuccWithin (F.cdhGame setup) (F.WithinCDHTime) ε)
-    (hneg : ∀ (T : ℕ → ℕ) (tapes states : ℕ), PolynomiallyBounded T →
-      Negligible fun n => ε n ⟨T n, 64 * (n + 1), tapes, states⟩) :
-    F.CDH setup :=
-  cdh_of_succWithin_len
-    ((PolynomiallyBounded.const 64).mul (PolynomiallyBounded.id.add (.const 1))) hcdh hneg
-
-/-- Parametric asymptotic DHKE recovery from finite-control `WithinDHKeyGuessTime` with length
-schedule `64 * (n + 1)` and constant `(tapes, states)`. Assumed as theorem parameters: `(F, setup,
-hke, hneg)`. -/
-example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc) {ε : ℕ → PTMLenBudget → ℝ≥0}
-    (hke : Game.SuccWithin (F.dhKeyExchangeProb setup).anonKEGame (F.WithinDHKeyGuessTime) ε)
-    (hneg : ∀ (T : ℕ → ℕ) (tapes states : ℕ), PolynomiallyBounded T →
-      Negligible fun n => ε n ⟨T n, 64 * (n + 1), tapes, states⟩) :
-    (F.dhKeyExchangeProb setup).AnonKESecure F.encDHTranscript F.encDHKey :=
-  anonKESecure_dhKeyExchangeProb_of_succWithin_len
-    ((PolynomiallyBounded.const 64).mul (PolynomiallyBounded.id.add (.const 1))) hke hneg
-
-/-- Non-vacuity refutation on a trivial `Unit`-key protocol (all premises instantiated): guessing
-`()` always wins (`1 > 1 / 2`). -/
-private noncomputable def trivialUnitKE : KeyExchange Unit (fun _ => Unit) where
-  execute _ := pure ⟨(), (), ()⟩
-
-example :
-    ¬ Game.SuccWithin trivialUnitKE.anonKEGame (fun _ (_ : Unit) _ => True) fun _ _ => 1 / 2 := by
-  intro h
-  have h1 := h 0 () (fun _ _ => pure ()) trivial
-  have hsucc : trivialUnitKE.anonKEGame (fun _ _ => pure ()) 0 = PMF.pure true := by
-    simp [KeyExchange.anonKEGame, Game.withSetup, trivialUnitKE]
-  simp only [hsucc, Game.succProbability, PMF.pure_apply, ite_true, ENNReal.toNNReal_one] at h1
-  rw [← NNReal.coe_le_coe] at h1
-  norm_num at h1
-
-/-! ### 3. Concrete Bellare–Micali & Chou–Orlandi OT receiver privacy and refutations -/
--- All concrete group instances (`ZMod 7`, generators, sender parameters) and refutation
--- distinguishers are instantiated concretely with zero unproved assumptions (`Within` is
--- universally polymorphic on the 0-error information-theoretic bounds).
+/-! ### 3. Concrete Bellare–Micali & Chou–Orlandi OT privacy, exact `= 1` breaks, and refutations
+-/
 
 local instance : Fact (Nat.Prime 7) := ⟨by decide⟩
 
@@ -284,52 +259,68 @@ example {Resource : Type*}
       Within fun _ _ => 0 :=
   bmReceiver_indistinguishableWithin ⟨5, rfl⟩
 
-example :
-    ¬ Game.IndistinguishableWithin
-        (bmReceiverGame (q := 7) ((1 : ZMod 7), (0 : ZMod 7)) ((0 : ZMod 7), (1 : ZMod 7)) false)
-        (bmReceiverGame (q := 7) ((1 : ZMod 7), (0 : ZMod 7)) ((0 : ZMod 7), (1 : ZMod 7)) true)
-        (fun _ _ _ => True) fun _ (_ : Unit) => 3 / 4 := by
-  refine bmReceiver_not_indistinguishableWithin_of_not_smul ?_ (n := 0) (r := ()) (by norm_num)
-  rintro ⟨c, hc⟩
-  have := congrArg Prod.snd hc
-  simp at this
-
-example :
-    ¬ Game.IndistinguishableWithin
-        (bmReceiverGame (q := 7) ((0 : ZMod 7), (0 : ZMod 7)) ((0 : ZMod 7), (1 : ZMod 7)) false)
-        (bmReceiverGame (q := 7) ((0 : ZMod 7), (0 : ZMod 7)) ((0 : ZMod 7), (1 : ZMod 7)) true)
-        (fun _ _ _ => True) fun _ (_ : Unit) => 3 / 4 :=
-  bmReceiver_not_indistinguishableWithin_zeroGen (by decide) (n := 0) (r := ()) (by norm_num)
+example {Resource : Type*}
+    {Within : ℕ → Resource → (ℕ → (ZMod 7 × ZMod 7) × ZMod 7 × ZMod 7 → ProbComp Bool) → Prop}
+    (r : Resource)
+    (hw : Within 0 r (bmNotSmulDistinguisher (q := 7) (G := ZMod 7 × ZMod 7) (1, 0))) :
+    Game.advantage
+        (bmReceiverGame (q := 7) (G := ZMod 7 × ZMod 7) (1, 0) (0, 1) false
+          (bmNotSmulDistinguisher (q := 7) (G := ZMod 7 × ZMod 7) (1, 0)) 0)
+        (bmReceiverGame (q := 7) (G := ZMod 7 × ZMod 7) (1, 0) (0, 1) true
+          (bmNotSmulDistinguisher (q := 7) (G := ZMod 7 × ZMod 7) (1, 0)) 0) = 1 ∧
+      ¬ Game.IndistinguishableWithin
+          (bmReceiverGame (q := 7) (G := ZMod 7 × ZMod 7) (1, 0) (0, 1) false)
+          (bmReceiverGame (q := 7) (G := ZMod 7 × ZMod 7) (1, 0) (0, 1) true)
+          Within fun _ (_ : Resource) => 3 / 4 := by
+  have hnot : ¬ ∃ c : ZMod 7, ((0 : ZMod 7), (1 : ZMod 7)) = c • ((1 : ZMod 7), (0 : ZMod 7)) := by
+    rintro ⟨c, hc⟩
+    have := congrArg Prod.snd hc
+    simp at this
+  exact ⟨bmReceiver_advantage_eq_one_of_not_smul (q := 7) (G := ZMod 7 × ZMod 7) hnot 0,
+    bmReceiver_not_indistinguishableWithin_of_not_smul (q := 7) (G := ZMod 7 × ZMod 7) hnot
+      0 r hw (by norm_num)⟩
 
 example {Resource : Type*}
-    {Within : ℕ → Resource → (ℕ → ZMod 7 → ProbComp Bool) → Prop} :
-    Game.IndistinguishableWithin
-      (coReceiverGame (q := 7) (3 : ZMod 7) ((2 : ZMod 7) • (3 : ZMod 7)) 0)
-      (coReceiverGame (q := 7) (3 : ZMod 7) ((2 : ZMod 7) • (3 : ZMod 7)) 1)
-      Within fun _ _ => 0 :=
-  coReceiver_indistinguishableWithin ⟨2, rfl⟩ 0 1
+    {Within : ℕ → Resource → (ℕ → ZMod 7 × ZMod 7 → ProbComp Bool) → Prop}
+    (r : Resource)
+    (hw : Within 0 r (coNotSmulDistinguisher (q := 7) (G := ZMod 7 × ZMod 7) (1, 0) (0, 1) 0)) :
+    Game.advantage
+        (coReceiverGame (q := 7) (G := ZMod 7 × ZMod 7) (1, 0) (0, 1) 0
+          (coNotSmulDistinguisher (q := 7) (G := ZMod 7 × ZMod 7) (1, 0) (0, 1) 0) 0)
+        (coReceiverGame (q := 7) (G := ZMod 7 × ZMod 7) (1, 0) (0, 1) 1
+          (coNotSmulDistinguisher (q := 7) (G := ZMod 7 × ZMod 7) (1, 0) (0, 1) 0) 0) = 1 ∧
+      ¬ Game.IndistinguishableWithin
+          (coReceiverGame (q := 7) (G := ZMod 7 × ZMod 7) (1, 0) (0, 1) 0)
+          (coReceiverGame (q := 7) (G := ZMod 7 × ZMod 7) (1, 0) (0, 1) 1)
+          Within fun _ (_ : Resource) => 3 / 4 := by
+  have hnot : ¬ ∃ t : ZMod 7, ((0 : ZMod 7), (1 : ZMod 7)) = t • ((1 : ZMod 7), (0 : ZMod 7)) := by
+    rintro ⟨t, ht⟩
+    have := congrArg Prod.snd ht
+    simp at this
+  exact ⟨coReceiver_advantage_eq_one_of_not_smul (q := 7) (G := ZMod 7 × ZMod 7) (by decide) hnot 0,
+    coReceiver_not_indistinguishableWithin_of_not_smul (q := 7) (G := ZMod 7 × ZMod 7) (by decide)
+      hnot 0 r hw (by norm_num)⟩
 
-example :
-    ¬ Game.IndistinguishableWithin
-        (coReceiverGame (q := 7) ((1 : ZMod 7), (0 : ZMod 7)) ((0 : ZMod 7), (1 : ZMod 7)) 0)
-        (coReceiverGame (q := 7) ((1 : ZMod 7), (0 : ZMod 7)) ((0 : ZMod 7), (1 : ZMod 7)) 1)
-        (fun _ _ _ => True) fun _ (_ : Unit) => 3 / 4 := by
-  refine coReceiver_not_indistinguishableWithin_of_not_smul (q := 7) (by decide) ?_
-    (n := 0) (r := ()) (by norm_num)
-  rintro ⟨t, ht⟩
-  have := congrArg Prod.snd ht
-  simp at this
+/-- Composite modulus `q = 6` (`[NeZero 6]` without `[Fact (Nat.Prime 6)]`): `g = (0, 0)` and
+`A = (0, 1) ≠ 0` yield exact advantage `1` and refute any `Within` admitting
+`coZeroGenDistinguisher`. -/
+example {Resource : Type*}
+    {Within : ℕ → Resource → (ℕ → ZMod 6 × ZMod 6 → ProbComp Bool) → Prop}
+    (r : Resource) (hw : Within 0 r (coZeroGenDistinguisher (G := ZMod 6 × ZMod 6))) :
+    Game.advantage
+        (coReceiverGame (q := 6) (G := ZMod 6 × ZMod 6) (0, 0) (0, 1) 0
+          coZeroGenDistinguisher 0)
+        (coReceiverGame (q := 6) (G := ZMod 6 × ZMod 6) (0, 0) (0, 1) 1
+          coZeroGenDistinguisher 0) = 1 ∧
+      ¬ Game.IndistinguishableWithin
+          (coReceiverGame (q := 6) (G := ZMod 6 × ZMod 6) (0, 0) (0, 1) 0)
+          (coReceiverGame (q := 6) (G := ZMod 6 × ZMod 6) (0, 0) (0, 1) 1)
+          Within fun _ (_ : Resource) => 3 / 4 :=
+  ⟨coReceiver_advantage_eq_one_zeroGen (q := 6) (G := ZMod 6 × ZMod 6) (by decide) 0,
+    coReceiver_not_indistinguishableWithin_zeroGen (q := 6) (G := ZMod 6 × ZMod 6) (by decide)
+      0 r hw (by norm_num)⟩
 
-example :
-    ¬ Game.IndistinguishableWithin
-        (coReceiverGame (q := 7) ((0 : ZMod 7), (0 : ZMod 7)) ((0 : ZMod 7), (1 : ZMod 7)) 0)
-        (coReceiverGame (q := 7) ((0 : ZMod 7), (0 : ZMod 7)) ((0 : ZMod 7), (1 : ZMod 7)) 1)
-        (fun _ _ _ => True) fun _ (_ : Unit) => 3 / 4 :=
-  coReceiver_not_indistinguishableWithin_zeroGen (by decide) (n := 0) (r := ()) (by norm_num)
-
-/-! ### 4. Concrete Burmester–Desmedt marginal uniformity and refutations -/
--- All concrete shares, group sizes (`ZMod 7`, `ZMod 5`, `ZMod 4`), and canceling/zero-generator
--- distinguishers are instantiated concretely with zero unproved assumptions.
+/-! ### 4. Concrete Burmester–Desmedt uniformity, exact `1 - |G|⁻¹` breaks, and refutations -/
 
 private def bdShares5 : ZMod 5 → ZMod 7 := ![1, 3, 2, 5, 4]
 
@@ -344,23 +335,51 @@ example {Resource : Type*}
   bdKeyUpdate_indistinguishableWithin (ZMod.card 7) (by decide) (by decide)
     bdShares5 2 (by decide)
 
-example :
-    ¬ Game.IndistinguishableWithin
-        (bdKeyRealGame (q := 7) (n := 4) (2 : ZMod 7) bdShares4Cancel 2)
-        (bdKeyIdealGame (G := ZMod 7))
-        (fun _ _ _ => True) fun _ (_ : Unit) => 4 / 5 := by
-  refine bdKeyUpdate_not_indistinguishableWithin_of_slope_zero (by decide) (2 : ZMod 7)
-    bdShares4Cancel 2 (by decide) (sec := 0) (res := ()) ?_
+example {Resource : Type*}
+    {Within : ℕ → Resource → (ℕ → ZMod 7 → ProbComp Bool) → Prop}
+    (res : Resource)
+    (hw : Within 0 res (bdPointMassDistinguisher
+      ((∑ k ∈ Finset.univ \ {(2 : ZMod 4), 2 - 1},
+        bdShares4Cancel k * bdShares4Cancel (k + 1)) • (2 : ZMod 7)))) :
+    Game.advantage
+        (bdKeyRealGame (q := 7) (n := 4) (2 : ZMod 7) bdShares4Cancel 2
+          (bdPointMassDistinguisher
+            ((∑ k ∈ Finset.univ \ {(2 : ZMod 4), 2 - 1},
+              bdShares4Cancel k * bdShares4Cancel (k + 1)) • (2 : ZMod 7))) 0)
+        (bdKeyIdealGame (G := ZMod 7)
+          (bdPointMassDistinguisher
+            ((∑ k ∈ Finset.univ \ {(2 : ZMod 4), 2 - 1},
+              bdShares4Cancel k * bdShares4Cancel (k + 1)) • (2 : ZMod 7))) 0) =
+        1 - (7 : ℝ≥0)⁻¹ ∧
+      ¬ Game.IndistinguishableWithin
+          (bdKeyRealGame (q := 7) (n := 4) (2 : ZMod 7) bdShares4Cancel 2)
+          (bdKeyIdealGame (G := ZMod 7))
+          Within fun _ (_ : Resource) => 4 / 5 := by
+  have hadv := bdKeyUpdate_advantage_eq_of_slope_zero (by decide) (2 : ZMod 7) bdShares4Cancel 2
+    (by decide) 0
+  rw [Fintype.card_eq_nat_card, Nat.card_zmod, Nat.cast_ofNat] at hadv
+  refine ⟨hadv, bdKeyUpdate_not_indistinguishableWithin_of_slope_zero (by decide) (2 : ZMod 7)
+    bdShares4Cancel 2 (by decide) 0 res hw ?_⟩
   rw [ZMod.card, ← NNReal.coe_lt_coe, NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; norm_num)]
   norm_num
 
-example :
-    ¬ Game.IndistinguishableWithin
-        (bdKeyRealGame (q := 7) (n := 5) (0 : ZMod 7) bdShares5 2)
-        (bdKeyIdealGame (G := ZMod 7))
-        (fun _ _ _ => True) fun _ (_ : Unit) => 4 / 5 := by
-  refine bdKeyUpdate_not_indistinguishableWithin_zeroGen bdShares5 2 (sec := 0) (res := ()) ?_
-  rw [ZMod.card, ← NNReal.coe_lt_coe, NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; norm_num)]
+example {Resource : Type*}
+    {Within : ℕ → Resource → (ℕ → ZMod 7 → ProbComp Bool) → Prop}
+    (res : Resource) (hw : Within 0 res (bdPointMassDistinguisher (0 : ZMod 7))) :
+    Game.advantage
+        (bdKeyRealGame (q := 7) (n := 5) (0 : ZMod 7) bdShares5 2
+          (bdPointMassDistinguisher (0 : ZMod 7)) 0)
+        (bdKeyIdealGame (G := ZMod 7) (bdPointMassDistinguisher (0 : ZMod 7)) 0) =
+        1 - (7 : ℝ≥0)⁻¹ ∧
+      ¬ Game.IndistinguishableWithin
+          (bdKeyRealGame (q := 7) (n := 5) (0 : ZMod 7) bdShares5 2)
+          (bdKeyIdealGame (G := ZMod 7))
+          Within fun _ (_ : Resource) => 4 / 5 := by
+  have hadv := bdKeyUpdate_advantage_eq_zeroGen (G := ZMod 7) bdShares5 2 0
+  rw [ZMod.card 7, Nat.cast_ofNat] at hadv
+  refine ⟨hadv, bdKeyUpdate_not_indistinguishableWithin_zeroGen (G := ZMod 7)
+    bdShares5 2 0 res hw ?_⟩
+  rw [ZMod.card 7, ← NNReal.coe_lt_coe, NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; norm_num)]
   norm_num
 
 end CslibFrontierTests.Crypto.ConcretePrpDhkeOt

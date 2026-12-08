@@ -9,47 +9,56 @@ module
 
 public import CslibFrontier.Crypto.Protocols.BellareMicaliOT
 public import CslibFrontier.Crypto.Game.Concrete
-import Mathlib.FieldTheory.Finite.Basic
 
 /-!
 # Concrete receiver-privacy bounds and degeneracy refutations for DH OT
 
 This module packages the information-theoretic receiver-privacy characterizations of
 `CslibFrontier/Crypto/Protocols/BellareMicaliOT.lean` as `0`-error concrete
-`Game.IndistinguishableWithin` theorems over arbitrary resource predicates `Within`, together
-with concrete advantage-`1` refutations when the sender's parameter fails to lie in `⟨g⟩` (including
-the `g = 0` degeneracy):
+`Game.IndistinguishableWithin` theorems over arbitrary resource predicates `Within`, together with
+explicit algebraic distinguishers and exact advantage-`1` refutations when the sender's parameter
+fails to lie in `⟨g⟩` (including `g = 0` without assuming prime modulus `q`):
 
 1. **Bellare–Micali OT (`bmReceiverGame`):** Exact `0`-error concrete receiver choice-bit privacy
    whenever `u` is a scalar multiple of `g` (`bmReceiver_indistinguishableWithin`), paired with
-   advantage-`1` concrete refutations whenever `¬ ∃ c, u = c • g`
-   (`bmReceiver_not_indistinguishableWithin_of_not_smul`) or when `g = 0` and `u ≠ 0`
-   (`bmReceiver_not_indistinguishableWithin_zeroGen`).
+   `bmNotSmulDistinguisher` achieving exact `1` advantage
+   (`bmReceiver_advantage_eq_one_of_not_smul`) and refuting `Game.IndistinguishableWithin` for any
+   `{Within}` admitting it (`bmReceiver_not_indistinguishableWithin_of_not_smul`).
 2. **Chou–Orlandi OT (`coReceiverGame`):** Exact `0`-error concrete receiver choice-bit privacy
-   whenever `A = a • g` (`coReceiver_indistinguishableWithin`), paired with advantage-`1` concrete
-   refutations in prime order when `c ≠ c'` and `¬ ∃ t, A = t • g`
-   (`coReceiver_not_indistinguishableWithin_of_not_smul`) or when `g = 0`, `A ≠ 0`, and `c = 0`,
-   `c' = 1` (`coReceiver_not_indistinguishableWithin_zeroGen`).
+   whenever `A = a • g` (`coReceiver_indistinguishableWithin`), paired with:
+   - `coNotSmulDistinguisher` (`coReceiver_advantage_eq_one_of_not_smul`,
+     `coReceiver_not_indistinguishableWithin_of_not_smul`) in prime order when `c ≠ c'` and
+     `¬ ∃ t, A = t • g`;
+   - `coZeroGenDistinguisher` (`coReceiver_advantage_eq_one_zeroGen`,
+     `coReceiver_not_indistinguishableWithin_zeroGen`) over any `[NeZero q]` (including composite
+     `q`) when `g = 0` and `A ≠ 0`.
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.BellareMicaliOT.bmReceiverGame`: receiver's message experiment in
   Bellare–Micali OT.
+* `Cslib.Crypto.Protocols.BellareMicaliOT.bmNotSmulDistinguisher`: non-member distinguisher for
+  Bellare–Micali OT.
 * `Cslib.Crypto.Protocols.BellareMicaliOT.coReceiverGame`: receiver's message experiment in
   Chou–Orlandi OT.
+* `Cslib.Crypto.Protocols.BellareMicaliOT.coNotSmulDistinguisher`,
+  `Cslib.Crypto.Protocols.BellareMicaliOT.coZeroGenDistinguisher`: explicit non-member and
+  degenerate-generator distinguishers for Chou–Orlandi OT.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.BellareMicaliOT.bmReceiver_indistinguishableWithin`: `0`-error concrete
   receiver privacy in Bellare–Micali OT when `u = c • g`.
-* `Cslib.Crypto.Protocols.BellareMicaliOT.bmReceiver_not_indistinguishableWithin_of_not_smul`,
-  `Cslib.Crypto.Protocols.BellareMicaliOT.bmReceiver_not_indistinguishableWithin_zeroGen`:
-  advantage-`1` refutations when `u ∉ ⟨g⟩` or `g = 0, u ≠ 0`.
+* `Cslib.Crypto.Protocols.BellareMicaliOT.bmReceiver_advantage_eq_one_of_not_smul`,
+  `Cslib.Crypto.Protocols.BellareMicaliOT.bmReceiver_not_indistinguishableWithin_of_not_smul`:
+  exact advantage-`1` break and polymorphic `{Within}` refutation when `u ∉ ⟨g⟩`.
 * `Cslib.Crypto.Protocols.BellareMicaliOT.coReceiver_indistinguishableWithin`: `0`-error concrete
   receiver privacy in Chou–Orlandi OT when `A = a • g`.
-* `Cslib.Crypto.Protocols.BellareMicaliOT.coReceiver_not_indistinguishableWithin_of_not_smul`,
-  `Cslib.Crypto.Protocols.BellareMicaliOT.coReceiver_not_indistinguishableWithin_zeroGen`:
-  advantage-`1` refutations when `A ∉ ⟨g⟩` or `g = 0, A ≠ 0`.
+* `Cslib.Crypto.Protocols.BellareMicaliOT.coReceiver_advantage_eq_one_of_not_smul`,
+  `Cslib.Crypto.Protocols.BellareMicaliOT.coReceiver_not_indistinguishableWithin_of_not_smul`,
+  `Cslib.Crypto.Protocols.BellareMicaliOT.coReceiver_advantage_eq_one_zeroGen`,
+  `Cslib.Crypto.Protocols.BellareMicaliOT.coReceiver_not_indistinguishableWithin_zeroGen`: exact
+  advantage-`1` breaks and polymorphic `{Within}` refutations when `A ∉ ⟨g⟩` or `g = 0, A ≠ 0`.
 
 ## References
 
@@ -95,22 +104,27 @@ private theorem eval_bmReceiverGame_const (g u : G) (σ : Bool) (p : G × G → 
   rw [bmReceiverGame, Game.withSetup, PMF.bind_map]
   simp only [Function.comp_def, ProbComp.eval_pure, hp, PMF.bind_const]
 
-/-- **Non-vacuity refutation for Bellare–Micali OT:** when `u` is not a multiple of `g`, an
-explicit sender distinguisher achieves advantage `1`, refuting `Game.IndistinguishableWithin` below
-`1`. -/
-theorem bmReceiver_not_indistinguishableWithin_of_not_smul {g u : G}
-    (hu : ¬ ∃ c : ZMod q, u = c • g) {Resource : Type*} {n : ℕ} {r : Resource}
-    {ε : ℕ → Resource → ℝ≥0} (hsmall : ε n r < 1) :
-    ¬ Game.IndistinguishableWithin (bmReceiverGame (q := q) g u false)
-        (bmReceiverGame (q := q) g u true) (fun _ _ _ => True) ε := by
-  classical
+open scoped Classical in
+/-- Algebraic `⟨g⟩`-membership distinguisher for Bellare–Micali OT (`decide (∃ b, msg.1 = b • g)`).
+-/
+@[expose] noncomputable def bmNotSmulDistinguisher (g : G) : ℕ → G × G → ProbComp Bool :=
+  fun _ msg => pure (decide (∃ b : ZMod q, msg.1 = b • g))
+
+open scoped Classical in
+/-- When `u ∉ ⟨g⟩`, `bmNotSmulDistinguisher` distinguishes `bmReceiverGame` choices `false` and
+`true` with exact advantage `1`. -/
+theorem bmReceiver_advantage_eq_one_of_not_smul {g u : G} (hu : ¬ ∃ c : ZMod q, u = c • g)
+    (n : ℕ) :
+    Game.advantage (bmReceiverGame (q := q) g u false (bmNotSmulDistinguisher (q := q) g) n)
+      (bmReceiverGame (q := q) g u true (bmNotSmulDistinguisher (q := q) g) n) = 1 := by
   let p : G × G → Bool := fun msg => decide (∃ b : ZMod q, msg.1 = b • g)
-  let adv : ℕ → G × G → ProbComp Bool := fun _ msg => pure (p msg)
-  have hfalse : bmReceiverGame (q := q) g u false adv n = PMF.pure true :=
+  have hfalse : bmReceiverGame (q := q) g u false (bmNotSmulDistinguisher (q := q) g) n =
+      PMF.pure true :=
     eval_bmReceiverGame_const g u false p n fun b => by
       dsimp [p, ddhOTReceiverMsg]
       exact decide_eq_true ⟨b, rfl⟩
-  have htrue : bmReceiverGame (q := q) g u true adv n = PMF.pure false :=
+  have htrue : bmReceiverGame (q := q) g u true (bmNotSmulDistinguisher (q := q) g) n =
+      PMF.pure false :=
     eval_bmReceiverGame_const g u true p n fun b' => by
       rw [decide_eq_false_iff_not]
       rintro ⟨b, hb⟩
@@ -118,30 +132,20 @@ theorem bmReceiver_not_indistinguishableWithin_of_not_smul {g u : G}
       refine ⟨b + b', ?_⟩
       change u - b' • g = b • g at hb
       rw [add_smul, ← hb, sub_add_cancel]
-  intro h
-  have hadv := h n r adv trivial
-  rw [hfalse, htrue, Game.advantage_pure_false] at hadv
-  simp only [Game.succProbability, PMF.pure_apply, ite_true, ENNReal.toNNReal_one] at hadv
-  exact hsmall.not_ge hadv
+  rw [hfalse, htrue, Game.advantage_pure_false]
+  simp only [Game.succProbability, PMF.pure_apply, ite_true, ENNReal.toNNReal_one]
 
-/-- **Degenerate-generator refutation (`g = 0`):** when `g = 0` and `u ≠ 0`, the constant-time
-test `msg.1 = 0` breaks Bellare–Micali receiver privacy with advantage `1`. -/
-theorem bmReceiver_not_indistinguishableWithin_zeroGen {u : G} (hu : u ≠ 0)
-    {Resource : Type*} {n : ℕ} {r : Resource} {ε : ℕ → Resource → ℝ≥0} (hsmall : ε n r < 1) :
-    ¬ Game.IndistinguishableWithin (bmReceiverGame (q := q) (0 : G) u false)
-        (bmReceiverGame (q := q) (0 : G) u true) (fun _ _ _ => True) ε := by
-  classical
-  let p : G × G → Bool := fun msg => decide (msg.1 = 0)
-  let adv : ℕ → G × G → ProbComp Bool := fun _ msg => pure (p msg)
-  have hfalse : bmReceiverGame (q := q) (0 : G) u false adv n = PMF.pure true :=
-    eval_bmReceiverGame_const (0 : G) u false p n fun b => by simp [p, ddhOTReceiverMsg]
-  have htrue : bmReceiverGame (q := q) (0 : G) u true adv n = PMF.pure false :=
-    eval_bmReceiverGame_const (0 : G) u true p n fun b => by simp [p, ddhOTReceiverMsg, hu]
-  intro h
-  have hadv := h n r adv trivial
-  rw [hfalse, htrue, Game.advantage_pure_false] at hadv
-  simp only [Game.succProbability, PMF.pure_apply, ite_true, ENNReal.toNNReal_one] at hadv
-  exact hsmall.not_ge hadv
+/-- **Non-vacuity refutation for Bellare–Micali OT:** whenever `u ∉ ⟨g⟩` and `Within n r` admits
+`bmNotSmulDistinguisher (q := q) g`, no `Game.IndistinguishableWithin` bound `< 1` can hold. -/
+theorem bmReceiver_not_indistinguishableWithin_of_not_smul {g u : G}
+    (hu : ¬ ∃ c : ZMod q, u = c • g) {Resource : Type*}
+    {Within : ℕ → Resource → (ℕ → G × G → ProbComp Bool) → Prop} {ε : ℕ → Resource → ℝ≥0}
+    (n : ℕ) (r : Resource) (hadmit : Within n r (bmNotSmulDistinguisher (q := q) g))
+    (hsmall : ε n r < 1) :
+    ¬ Game.IndistinguishableWithin (bmReceiverGame (q := q) g u false)
+        (bmReceiverGame (q := q) g u true) Within ε :=
+  Game.IndistinguishableWithin.not_of_lt n r (bmNotSmulDistinguisher (q := q) g) hadmit
+    (by simpa [bmReceiver_advantage_eq_one_of_not_smul hu n] using hsmall)
 
 end BellareMicali
 
@@ -174,49 +178,72 @@ private theorem eval_coReceiverGame_const (g A : G) (c : ZMod q) (p : G → Bool
   rw [coReceiverGame, Game.withSetup, PMF.bind_map]
   simp only [Function.comp_def, ProbComp.eval_pure, hp, PMF.bind_const]
 
-/-- **Non-vacuity refutation for Chou–Orlandi OT in prime order:** when `c ≠ c'` and `A` is not a
-multiple of `g`, an explicit distinguisher achieves advantage `1`, refuting
-`Game.IndistinguishableWithin` below `1`. -/
-theorem coReceiver_not_indistinguishableWithin_of_not_smul [Fact q.Prime]
-    {g A : G} {c c' : ZMod q} (hc : c ≠ c') (hA : ¬ ∃ t : ZMod q, A = t • g)
-    {Resource : Type*} {n : ℕ} {r : Resource} {ε : ℕ → Resource → ℝ≥0} (hsmall : ε n r < 1) :
-    ¬ Game.IndistinguishableWithin (coReceiverGame g A c) (coReceiverGame g A c')
-        (fun _ _ _ => True) ε := by
-  classical
+open scoped Classical in
+/-- Algebraic coset-membership distinguisher for Chou–Orlandi OT at choice `c`. -/
+@[expose] noncomputable def coNotSmulDistinguisher (g A : G) (c : ZMod q) :
+    ℕ → G → ProbComp Bool :=
+  fun _ B => pure (decide (∃ k : ZMod q, B = coReceiverMsg g A c k))
+
+open scoped Classical in
+/-- In prime order, when `c ≠ c'` and `A ∉ ⟨g⟩`, `coNotSmulDistinguisher` achieves exact
+advantage `1` between choices `c` and `c'`. -/
+theorem coReceiver_advantage_eq_one_of_not_smul [Fact q.Prime] {g A : G} {c c' : ZMod q}
+    (hc : c ≠ c') (hA : ¬ ∃ t : ZMod q, A = t • g) (n : ℕ) :
+    Game.advantage (coReceiverGame g A c (coNotSmulDistinguisher g A c) n)
+      (coReceiverGame g A c' (coNotSmulDistinguisher g A c) n) = 1 := by
   let p : G → Bool := fun B => decide (∃ k : ZMod q, B = coReceiverMsg g A c k)
-  let adv : ℕ → G → ProbComp Bool := fun _ B => pure (p B)
-  have h1 : coReceiverGame g A c adv n = PMF.pure true :=
+  have h1 : coReceiverGame g A c (coNotSmulDistinguisher g A c) n = PMF.pure true :=
     eval_coReceiverGame_const g A c p n fun k => decide_eq_true ⟨k, rfl⟩
-  have h2 : coReceiverGame g A c' adv n = PMF.pure false :=
+  have h2 : coReceiverGame g A c' (coNotSmulDistinguisher g A c) n = PMF.pure false :=
     eval_coReceiverGame_const g A c' p n fun k' => by
       rw [decide_eq_false_iff_not]
       rintro ⟨k, hk⟩
       exact hA ((exists_coReceiverMsg_eq_iff g A hc).mp ⟨k, k', hk.symm⟩)
-  intro h
-  have hadv := h n r adv trivial
-  rw [h1, h2, Game.advantage_pure_false] at hadv
-  simp only [Game.succProbability, PMF.pure_apply, ite_true, ENNReal.toNNReal_one] at hadv
-  exact hsmall.not_ge hadv
+  rw [h1, h2, Game.advantage_pure_false]
+  simp only [Game.succProbability, PMF.pure_apply, ite_true, ENNReal.toNNReal_one]
 
-/-- **Degenerate-generator refutation (`g = 0`):** when `g = 0` and `A ≠ 0` (which forces
-`q ≥ 2`), the constant-time test `B = 0` distinguishes choices `0` and `1` with advantage `1`. -/
-theorem coReceiver_not_indistinguishableWithin_zeroGen {A : G} (hA : A ≠ 0)
-    {Resource : Type*} {n : ℕ} {r : Resource}
-    {ε : ℕ → Resource → ℝ≥0} (hsmall : ε n r < 1) :
-    ¬ Game.IndistinguishableWithin (coReceiverGame (q := q) (0 : G) A 0)
-        (coReceiverGame (q := q) (0 : G) A 1) (fun _ _ _ => True) ε := by
-  classical
+/-- **Non-vacuity refutation for Chou–Orlandi OT in prime order:** whenever `c ≠ c'`, `A ∉ ⟨g⟩`,
+and `Within n r` admits `coNotSmulDistinguisher g A c`, no concrete bound `< 1` can hold. -/
+theorem coReceiver_not_indistinguishableWithin_of_not_smul [Fact q.Prime]
+    {g A : G} {c c' : ZMod q} (hc : c ≠ c') (hA : ¬ ∃ t : ZMod q, A = t • g)
+    {Resource : Type*} {Within : ℕ → Resource → (ℕ → G → ProbComp Bool) → Prop}
+    {ε : ℕ → Resource → ℝ≥0} (n : ℕ) (r : Resource)
+    (hadmit : Within n r (coNotSmulDistinguisher g A c)) (hsmall : ε n r < 1) :
+    ¬ Game.IndistinguishableWithin (coReceiverGame g A c) (coReceiverGame g A c') Within ε :=
+  Game.IndistinguishableWithin.not_of_lt n r (coNotSmulDistinguisher g A c) hadmit
+    (by simpa [coReceiver_advantage_eq_one_of_not_smul hc hA n] using hsmall)
+
+open scoped Classical in
+/-- Algebraic zero-test distinguisher `decide (B = 0)` separating choices `0` and `1` when
+`g = 0` and `A ≠ 0`, valid for every `[NeZero q]` (not requiring `[Fact q.Prime]`). -/
+@[expose] noncomputable def coZeroGenDistinguisher : ℕ → G → ProbComp Bool :=
+  fun _ B => pure (decide (B = 0))
+
+open scoped Classical in
+/-- When `g = 0` and `A ≠ 0` (for arbitrary `[NeZero q]`), `coZeroGenDistinguisher` distinguishes
+choices `0` and `1` with exact advantage `1`. -/
+theorem coReceiver_advantage_eq_one_zeroGen {A : G} (hA : A ≠ 0) (n : ℕ) :
+    Game.advantage (coReceiverGame (q := q) (0 : G) A 0 coZeroGenDistinguisher n)
+      (coReceiverGame (q := q) (0 : G) A 1 coZeroGenDistinguisher n) = 1 := by
   let p : G → Bool := fun B => decide (B = 0)
-  let adv : ℕ → G → ProbComp Bool := fun _ B => pure (p B)
-  have h0 : coReceiverGame (q := q) (0 : G) A 0 adv n = PMF.pure true :=
+  have h0 : coReceiverGame (q := q) (0 : G) A 0 coZeroGenDistinguisher n = PMF.pure true :=
     eval_coReceiverGame_const (0 : G) A 0 p n fun k => by simp [p, coReceiverMsg]
-  have h1 : coReceiverGame (q := q) (0 : G) A 1 adv n = PMF.pure false :=
+  have h1 : coReceiverGame (q := q) (0 : G) A 1 coZeroGenDistinguisher n = PMF.pure false :=
     eval_coReceiverGame_const (0 : G) A 1 p n fun k => by simp [p, coReceiverMsg, hA]
-  intro h
-  have hadv := h n r adv trivial
-  rw [h0, h1, Game.advantage_pure_false] at hadv
-  simp only [Game.succProbability, PMF.pure_apply, ite_true, ENNReal.toNNReal_one] at hadv
-  exact hsmall.not_ge hadv
+  rw [h0, h1, Game.advantage_pure_false]
+  simp only [Game.succProbability, PMF.pure_apply, ite_true, ENNReal.toNNReal_one]
+
+/-- **Degenerate-generator refutation (`g = 0`, arbitrary `[NeZero q]`):** whenever `A ≠ 0` and
+`Within n r` admits `coZeroGenDistinguisher`, no concrete bound `< 1` can hold between choices `0`
+and `1`. -/
+theorem coReceiver_not_indistinguishableWithin_zeroGen {A : G} (hA : A ≠ 0)
+    {Resource : Type*} {Within : ℕ → Resource → (ℕ → G → ProbComp Bool) → Prop}
+    {ε : ℕ → Resource → ℝ≥0} (n : ℕ) (r : Resource)
+    (hadmit : Within n r coZeroGenDistinguisher) (hsmall : ε n r < 1) :
+    ¬ Game.IndistinguishableWithin (coReceiverGame (q := q) (0 : G) A 0)
+        (coReceiverGame (q := q) (0 : G) A 1) Within ε :=
+  Game.IndistinguishableWithin.not_of_lt n r coZeroGenDistinguisher hadmit
+    (by simpa [coReceiver_advantage_eq_one_zeroGen hA n] using hsmall)
 
 end ChouOrlandi
 
