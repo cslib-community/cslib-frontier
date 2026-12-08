@@ -23,6 +23,7 @@ import CslibFrontier.Foundations.Control.Monad.MapM
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.CompleteRows
 
 /-!
 # ECB mode of a word-level block cipher
@@ -340,7 +341,7 @@ private theorem computableInPolyTime_ecbBlocks {α : Type} {input : α ↪ List 
     {n : α → ℕ} {m : α → List Bool} (hn : ComputableInPolyTime n input encUnary)
     (hm : ComputableInPolyTime m input encBits) :
     ComputableInPolyTime (fun a => E.ecbBlocks (n a) (m a)) input (encList encBits) :=
-  ComputableInPolyTime.bitsRowsWithInput (by fun_prop) (E.blockLen_polyTime.comp hn) hm
+  ComputableInPolyTime.bitsCompleteRowsWithInput (E.blockLen_polyTime.comp hn) hm
 
 /-- Admissibility of a computed pair is decided in polynomial time. -/
 private theorem computableInPolyTime_ecbValid {α : Type} {input : α ↪ List Bool} {ℓ : ℕ → ℕ}
