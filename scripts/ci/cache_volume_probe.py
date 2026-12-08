@@ -51,7 +51,11 @@ def _touch_and_prune_merge_group(queue: Path, run: str,
         return
     target = queue / _safe_entry_name(run)
     fd = os.open(target, os.O_WRONLY | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o644)
-    os.close(fd)
+    try:
+        if os.utime in os.supports_fd:
+            os.utime(fd, None)
+    finally:
+        os.close(fd)
     if limit < 1:
         return
     entries: list[tuple[int, str, Path]] = []
@@ -89,6 +93,8 @@ def probe(env, now):
         return result
     result["volume"] = True
     directory = volume / "cslib-frontier-probe"
+    if directory.is_symlink():
+        return result
     marker = directory / "main.json"
     queue = directory / "merge-group"
     try:
@@ -109,13 +115,11 @@ def probe(env, now):
             1 for entry in queue.iterdir() if not entry.name.startswith(".")
         )
     if result["event"] == "push" and env.get("GITHUB_REF") == MAIN_REF:
+        directory.mkdir(parents=True, exist_ok=True)
         if not directory.is_symlink():
-            directory.mkdir(parents=True, exist_ok=True)
-            if not directory.is_symlink():
-                _write_json_atomic(marker, {"sha": result["sha"], "run": result["run"], "time": now})
+            _write_json_atomic(marker, {"sha": result["sha"], "run": result["run"], "time": now})
     elif result["event"] == "merge_group":
-        if not directory.is_symlink():
-            _touch_and_prune_merge_group(queue, result["run"])
+        _touch_and_prune_merge_group(queue, result["run"])
     return result
 
 

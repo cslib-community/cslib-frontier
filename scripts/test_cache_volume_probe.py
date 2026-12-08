@@ -127,6 +127,44 @@ class ProbeTests(unittest.TestCase):
         self.assertEqual(seen["merge_group_files"],
                          sum(1 for p in queue.iterdir() if not p.name.startswith(".")))
 
+    def test_symlinked_probe_directory_is_ignored_on_read_and_write(self):
+        with tempfile.TemporaryDirectory() as external_tmp:
+            external = Path(external_tmp)
+            marker_payload = json.dumps({"sha": "leak", "run": "1-1", "time": 999.0})
+            (external / "main.json").write_text(marker_payload, encoding="utf-8")
+            (external / "merge-group").mkdir()
+            (external / "merge-group" / "prior-1").write_text("", encoding="utf-8")
+            (self.volume / "cslib-frontier-probe").symlink_to(external)
+
+            for event in ("pull_request", "push", "merge_group"):
+                with self.subTest(event=event):
+                    seen = probe.probe(env(self.volume, event, "newsha", run="9"), 1010.0)
+                    self.assertTrue(seen["volume"])
+                    self.assertIsNone(seen["marker"])
+                    self.assertEqual(seen["merge_group_files"], 0)
+            self.assertEqual((external / "main.json").read_text(encoding="utf-8"), marker_payload)
+            self.assertEqual([p.name for p in (external / "merge-group").iterdir()], ["prior-1"])
+
+    def test_retouching_existing_merge_group_marker_refreshes_mtime(self):
+        ref = "refs/heads/gh-readonly-queue/main/pr-1-aaa"
+        probe.probe(env(self.volume, "merge_group", "aaa", run="same", ref=ref), 1000.0)
+        queue = self.volume / "cslib-frontier-probe" / "merge-group"
+        target = queue / "same-1"
+        os.utime(target, (1000, 1000))
+        self.assertEqual(target.stat().st_mtime, 1000.0)
+
+        # Create another older-than-now marker and re-touch `same-1`; its mtime must refresh.
+        other = queue / "older-1"
+        other.write_text("", encoding="utf-8")
+        os.utime(other, (2000, 2000))
+        probe.probe(env(self.volume, "merge_group", "aaa", run="same", ref=ref), 1010.0)
+        self.assertGreater(target.stat().st_mtime, 2000.0)
+
+        # When a third marker triggers pruning at limit 2, `older-1` is evicted, not `same-1`.
+        with mock.patch.object(probe, "MAX_MERGE_GROUP_FILES", 2):
+            probe.probe(env(self.volume, "merge_group", "aaa", run="newest", ref=ref), 1020.0)
+        self.assertEqual(sorted(p.name for p in queue.iterdir()), ["newest-1", "same-1"])
+
 
 if __name__ == "__main__":
     unittest.main()

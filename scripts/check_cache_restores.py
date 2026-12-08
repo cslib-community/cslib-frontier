@@ -364,6 +364,19 @@ def elaborate(root: Path, rel: str, env: Mapping[str, str] | None = None,
         return subprocess.CompletedProcess(cmd, proc.returncode, output)
 
 
+def _safe_print(text: str, *, file=None, flush: bool = False) -> None:
+    """Print `text`, replacing unencodable characters if `file` uses a non-UTF-8 encoding."""
+    target = sys.stdout if file is None else file
+    line = text + "\n"
+    try:
+        target.write(line)
+    except UnicodeEncodeError:
+        encoding = getattr(target, "encoding", None) or "ascii"
+        target.write(line.encode(encoding, errors="replace").decode(encoding, errors="replace"))
+    if flush:
+        target.flush()
+
+
 def report_result(rel: str, result: subprocess.CompletedProcess, failed: list[str],
                   print_lock: threading.Lock | None) -> None:
     """Record and print any elaboration failure or message for `rel`."""
@@ -374,10 +387,10 @@ def report_result(rel: str, result: subprocess.CompletedProcess, failed: list[st
         message = (f"FAIL  {rel} (restored or missing trace; messages from it or its "
                    f"imports)\n{result.stdout.rstrip()}")
         if print_lock is None:
-            print(message, flush=True)
+            _safe_print(message, flush=True)
         else:
             with print_lock:
-                print(message, flush=True)
+                _safe_print(message, flush=True)
 
 
 def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
@@ -407,14 +420,14 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
             raise ValueError("--files-from must contain a JSON list of source paths")
         files = restored_files(root, selected, args.built_under)
     except (OSError, ValueError) as error:
-        print(f"Cannot audit restored sources: {error}", file=sys.stderr)
+        _safe_print(f"Cannot audit restored sources: {error}", file=sys.stderr)
         return 1
     workers = min(jobs, max(1, len(files)))
     worker_env = ({**os.environ, "LEAN_NUM_THREADS": "1"}
                   if workers > 1 and os.environ.get("LEAN_NUM_THREADS") != "1" else None)
     if args.progress:
         mode = "serially" if workers == 1 else f"with {workers} worker(s)"
-        print(f"Cache-restore audit: checking {len(files)} source(s) {mode}.", flush=True)
+        _safe_print(f"Cache-restore audit: checking {len(files)} source(s) {mode}.", flush=True)
     failed: list[str] = []
     print_lock = threading.Lock() if workers > 1 else None
     active_procs: set[subprocess.Popen] | None = set() if workers > 1 else None
@@ -429,11 +442,11 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
             line = (f"Cache-restore audit [{index + 1}/{len(files)}]: {rel} "
                     f"(elapsed {time.monotonic() - started:.1f}s)")
             if print_lock is None:
-                print(line, flush=True)
+                _safe_print(line, flush=True)
             else:
                 with print_lock:
                     if stopping is None or not stopping.is_set():
-                        print(line, flush=True)
+                        _safe_print(line, flush=True)
         if workers == 1:
             return elaborate(root, rel)
         kwargs: dict[str, object] = {}
@@ -500,13 +513,13 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
                     pass
     elapsed = time.monotonic() - started
     if failed:
-        print(f"Re-elaborating {len(failed)} file(s) with restored or missing traces "
-              "printed messages that `lake build --wfail --iofail` did not replay; "
-              f"see #4523. Audit elapsed {elapsed:.1f}s.",
-              file=sys.stderr)
+        _safe_print(f"Re-elaborating {len(failed)} file(s) with restored or missing traces "
+                    "printed messages that `lake build --wfail --iofail` did not replay; "
+                    f"see #4523. Audit elapsed {elapsed:.1f}s.",
+                    file=sys.stderr)
         return 1
-    print(f"Files with restored or missing traces re-elaborated cleanly ({len(files)}) "
-          f"in {elapsed:.1f}s.")
+    _safe_print(f"Files with restored or missing traces re-elaborated cleanly ({len(files)}) "
+                f"in {elapsed:.1f}s.")
     return 0
 
 

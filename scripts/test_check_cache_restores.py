@@ -553,11 +553,46 @@ class MainTests(Fixture):
             "PATH": f"{fake_bin}{os.pathsep}{os.environ.get('PATH', '')}",
             "LC_ALL": "C",
             "LANG": "C",
+            "PYTHONCOERCECLOCALE": "0",
+            "PYTHONUTF8": "0",
         }
         result = c.elaborate(self.root, "Demo/Base.lean", env=env)
         self.assertEqual(result.returncode, 0)
         self.assertIn("∀ x : ℕ, x → ⊢ ok", result.stdout)
         self.assertIn("bad:\ufffd", result.stdout)
+
+        # Direct `report_result` call on a strict ASCII stream must not raise UnicodeEncodeError.
+        raw_buf = io.BytesIO()
+        ascii_out = io.TextIOWrapper(raw_buf, encoding="ascii", errors="strict")
+        failed: list[str] = []
+        with redirect_stdout(ascii_out):
+            c.report_result("Demo/Base.lean", result, failed, None)
+        self.assertEqual(failed, ["Demo/Base.lean"])
+        rendered = raw_buf.getvalue().decode("ascii")
+        self.assertIn("FAIL  Demo/Base.lean", rendered)
+        self.assertIn("warning: ? x : ?, x ? ? ok", rendered)
+
+        # End-to-end subprocess under genuine non-coerced ASCII C locale exercising `main()`.
+        scripts_dir = str(Path(c.__file__).resolve().parent)
+        driver = (
+            "import sys; from pathlib import Path; "
+            "assert sys.stdout.encoding.lower() in ('ascii', 'ansi_x3.4-1968'), sys.stdout.encoding; "
+            "sys.path.insert(0, sys.argv[1]); "
+            "import check_cache_restores as c; "
+            "raise SystemExit(c.main(['--jobs', '1', '--quiet'], Path(sys.argv[2])))"
+        )
+        proc = subprocess.run(
+            [sys.executable, "-B", "-c", driver, scripts_dir, str(self.root)],
+            env=env, capture_output=True, text=True, encoding="ascii", errors="strict",
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        self.assertNotIn("UnicodeDecodeError", proc.stderr)
+        self.assertNotIn("UnicodeEncodeError", proc.stderr)
+        self.assertIn("FAIL  Demo/Base.lean", proc.stdout)
+        self.assertIn("warning: ? x : ?, x ? ? ok", proc.stdout)
+        self.assertIn("bad:?", proc.stdout)
+        self.assertIn("Re-elaborating 1 file(s)", proc.stderr)
 
 
 class InterruptReadinessTests(ProcessAssertions, Fixture):

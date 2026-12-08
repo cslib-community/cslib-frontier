@@ -342,6 +342,48 @@ class DeleteTests(unittest.TestCase):
                       sleep=lambda s: None, out=io.StringIO())
         self.assertEqual(gh._run.writes(), [])
 
+    def test_delete_allows_deleted_fork_and_fails_closed_on_malformed_head_repo(self):
+        # A PR from a deleted fork (`head.repo is None`) protects `base.ref` only.
+        deleted_fork = {"base": {"ref": "base-protected"}, "head": {"ref": "feat/old", "repo": None}}
+        plan = [
+            {"branch": "base-protected", "sha": sha(1), "restore": "r1", "status": "planned"},
+            {"branch": "feat/old", "sha": sha(2), "restore": "r2", "status": "planned"},
+        ]
+        gh = fake_github({
+            f"repos/{REPO}/pulls?state=open&per_page=100": [deleted_fork],
+            f"repos/{REPO}/git/ref/heads/feat/old": {"object": {"sha": sha(2)}},
+            f"DELETE repos/{REPO}/git/refs/heads/feat/old": None,
+        })
+        with tempfile.TemporaryDirectory() as directory, \
+                mock.patch.object(bc.gr, "utcnow", return_value=NOW):
+            self.assertTrue(bc.delete(gh, plan, {"branches": plan}, Path(directory) / "log.json",
+                                      sleep=lambda s: None, out=io.StringIO()))
+        self.assertEqual(plan[0]["status"], "kept: an open PR now uses it")
+        self.assertEqual(plan[1]["status"], "deleted")
+
+        # Any malformed `head.repo` shape must fail closed with zero deletions.
+        bad_heads = (
+            {"ref": "feat/old"},
+            {"ref": "feat/old", "repo": "bad"},
+            {"ref": "feat/old", "repo": 123},
+            {"ref": "feat/old", "repo": {}},
+            {"ref": "feat/old", "repo": {"full_name": None}},
+            {"ref": "feat/old", "repo": {"full_name": 123}},
+        )
+        for bad_head in bad_heads:
+            with self.subTest(bad_head=bad_head):
+                gh_bad = fake_github({
+                    f"repos/{REPO}/pulls?state=open&per_page=100": [
+                        {"base": {"ref": "main"}, "head": bad_head}
+                    ],
+                })
+                single = [{"branch": "feat/old", "sha": sha(2), "restore": "r", "status": "planned"}]
+                with tempfile.TemporaryDirectory() as directory, \
+                        self.assertRaises(bc.gr.GitHubError):
+                    bc.delete(gh_bad, single, {"branches": single}, Path(directory) / "log.json",
+                              sleep=lambda s: None, out=io.StringIO())
+                self.assertEqual(gh_bad._run.writes(), [])
+
     def test_write_log_uses_unique_atomic_temp_file_and_cleans_up_on_error(self):
         import concurrent.futures
         with tempfile.TemporaryDirectory() as directory:

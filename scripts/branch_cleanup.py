@@ -350,9 +350,14 @@ def _open_pr_branches(fresh: object, repo_lower: str) -> set[str]:
                 or not isinstance(head, dict) or not isinstance(head.get("ref"), str)):
             raise gr.GitHubError("unexpected open pull request head/base")
         used.add(base["ref"])
-        head_repo = head.get("repo")
-        full_name = head_repo.get("full_name") if isinstance(head_repo, dict) else None
-        if isinstance(full_name, str) and full_name.lower() == repo_lower:
+        if "repo" not in head:
+            raise gr.GitHubError("unexpected open pull request head.repo")
+        head_repo = head["repo"]
+        if head_repo is None:
+            continue
+        if not isinstance(head_repo, dict) or not isinstance(head_repo.get("full_name"), str):
+            raise gr.GitHubError("unexpected open pull request head.repo")
+        if head_repo["full_name"].lower() == repo_lower:
             used.add(head["ref"])
     return used
 
