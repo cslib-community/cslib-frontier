@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Computational.GUOAccumulator.Security
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Crypto.Negligible.InversePolynomial
+import CslibFrontier.Probability.PMF.Support
 import Mathlib.FieldTheory.Finite.Basic
 
 /-!
@@ -136,15 +136,14 @@ theorem succProbability_guoAccumulatorGame_knownOrder_eq_one (setup : ℕ → PM
         Nat.Coprime (H (x n p)) (u n p)) :
     Game.succProbability (guoAccumulatorGame setup H (guoKnownOrderForger H u x) n) = 1 := by
   have heq : guoAccumulatorGame setup H (guoKnownOrderForger H u x) n = PMF.pure true := by
-    refine (_root_.Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun p hp => ?_).trans
-      (PMF.bind_const _ _)
+    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun p hp => ?_
     obtain ⟨hN, hu, hg, hcop⟩ := h p hp
     simp [guoKnownOrderForger, isValid_guoKnownOrderForger hN hu hg hcop]
   simp [Game.succProbability, heq]
 
 /-- **Asymptotic refutation under known-order multiple `u`**: if `H`, `u`, and `x` are computable
-in polynomial time and at every security parameter `n` every supported `(N, g)` satisfies `1 < N`,
-`0 < u`, `g ^ u ≡ 1 [MOD N]`, and `Nat.Coprime (H x) u`, then PPT unforgeability fails. -/
+in polynomial time and infinitely often (`∃ᶠ n in Filter.atTop`) every supported `(N, g)` satisfies
+`1 < N`, `0 < u`, `g ^ u ≡ 1 [MOD N]`, and `Nat.Coprime (H x) u`, then PPT unforgeability fails. -/
 theorem not_forall_ppt_negligible_guoAccumulatorGame_of_knownOrder (setup : ℕ → PMF GUOParams)
     {H : List Bool → ℕ} {u : ℕ → GUOParams → ℕ} {x : ℕ → GUOParams → List Bool}
     (hH : ComputableInPolyTime H encBits encNat)
@@ -152,19 +151,34 @@ theorem not_forall_ppt_negligible_guoAccumulatorGame_of_knownOrder (setup : ℕ 
       (encProd encUnary encGUOParams) encNat)
     (hx : ComputableInPolyTime (fun p : ℕ × GUOParams => x p.1 p.2)
       (encProd encUnary encGUOParams) encBits)
-    (h : ∀ n, ∀ p ∈ (setup n).support,
+    (h : ∃ᶠ n in Filter.atTop, ∀ p ∈ (setup n).support,
       1 < p.modulus ∧ 0 < u n p ∧ p.base ^ u n p ≡ 1 [MOD p.modulus] ∧
         Nat.Coprime (H (x n p)) (u n p)) :
     ¬ ∀ A : GUOForger, A.IsPPT →
       Negligible fun n => Game.succProbability (guoAccumulatorGame setup H A n) := by
   intro hsec
   have hneg := hsec _ (isPPT_guoKnownOrderForger hH hu hx)
-  simp only [succProbability_guoAccumulatorGame_knownOrder_eq_one setup H u x _ (h _)] at hneg
-  exact not_negligible_const one_ne_zero hneg
+  exact not_negligible_of_frequently_ge one_ne_zero
+    (h.mono fun n hn => (succProbability_guoAccumulatorGame_knownOrder_eq_one setup H u x n hn).ge)
+    hneg
+
+private theorem rsaTotient_knownOrder_spec (gen : RSAGen) (H : List Bool → ℕ)
+    (tot : ℕ → GUOParams → ℕ) (x : ℕ → GUOParams → List Bool) (n : ℕ)
+    (htot_eq : ∀ p ∈ (rsaGUOSetup gen n).support,
+      tot n p = p.modulus.totient ∧ Nat.Coprime (H (x n p)) p.modulus.totient) :
+    ∀ p ∈ (rsaGUOSetup gen n).support,
+      1 < p.modulus ∧ 0 < tot n p ∧ p.base ^ tot n p ≡ 1 [MOD p.modulus] ∧
+        Nat.Coprime (H (x n p)) (tot n p) := by
+  intro p hp
+  obtain ⟨d, _, hmod, hgcop⟩ := exists_of_mem_support_rsaGUOSetup hp
+  have hN : 1 < p.modulus := hmod ▸ d.modulus_gt_one
+  obtain ⟨hteq, hxcop⟩ := htot_eq p hp
+  refine ⟨hN, hteq.symm ▸ Nat.totient_pos.mpr (by omega), ?_, hteq.symm ▸ hxcop⟩
+  rw [hteq]
+  exact Nat.ModEq.pow_totient hgcop
 
 /-- **Asymptotic refutation on `rsaGUOSetup gen`** whenever an efficiently computable totient oracle
-`tot` equals `p.modulus.totient` (`φ(N)`) and `H (x n p)` is coprime to `φ(N)` on keys with
-`1 < N`. -/
+`tot` equals `p.modulus.totient` (`φ(N)`) and `H (x n p)` is coprime to `φ(N)` infinitely often. -/
 theorem not_forall_ppt_negligible_guoAccumulatorGame_of_rsaTotient (gen : RSAGen)
     {H : List Bool → ℕ} {tot : ℕ → GUOParams → ℕ} {x : ℕ → GUOParams → List Bool}
     (hH : ComputableInPolyTime H encBits encNat)
@@ -172,19 +186,12 @@ theorem not_forall_ppt_negligible_guoAccumulatorGame_of_rsaTotient (gen : RSAGen
       (encProd encUnary encGUOParams) encNat)
     (hx : ComputableInPolyTime (fun p : ℕ × GUOParams => x p.1 p.2)
       (encProd encUnary encGUOParams) encBits)
-    (hkey : ∀ n, ∀ d ∈ (gen n).support, 1 < d.modulus)
-    (htot_eq : ∀ n, ∀ p ∈ (rsaGUOSetup gen n).support,
+    (htot_eq : ∃ᶠ n in Filter.atTop, ∀ p ∈ (rsaGUOSetup gen n).support,
       tot n p = p.modulus.totient ∧ Nat.Coprime (H (x n p)) p.modulus.totient) :
     ¬ ∀ A : GUOForger, A.IsPPT →
-      Negligible fun n => Game.succProbability (guoAccumulatorGame (rsaGUOSetup gen) H A n) := by
-  refine not_forall_ppt_negligible_guoAccumulatorGame_of_knownOrder (rsaGUOSetup gen) hH htot hx ?_
-  intro n p hp
-  obtain ⟨d, hd, hmod, hgcop⟩ := exists_of_mem_support_rsaGUOSetup hp
-  have hN : 1 < p.modulus := hmod ▸ hkey n d hd
-  obtain ⟨hteq, hxcop⟩ := htot_eq n p hp
-  refine ⟨hN, hteq.symm ▸ Nat.totient_pos.mpr (by omega), ?_, hteq.symm ▸ hxcop⟩
-  rw [hteq]
-  exact Nat.ModEq.pow_totient hgcop
+      Negligible fun n => Game.succProbability (guoAccumulatorGame (rsaGUOSetup gen) H A n) :=
+  not_forall_ppt_negligible_guoAccumulatorGame_of_knownOrder (rsaGUOSetup gen) hH htot hx
+    (htot_eq.mono fun n hn => rsaTotient_knownOrder_spec gen H tot x n hn)
 
 /-- **Concrete `Game.SuccWithin` refutation under known-order multiple `u`**: if at parameter `n₀`
 every supported `(N, g)` satisfies `1 < N`, `0 < u`, `g ^ u ≡ 1 [MOD N]`, and
@@ -207,26 +214,19 @@ theorem not_succWithin_guoAccumulatorGame_of_knownOrder {Resource : Type*}
       (hsucc n₀ r _ hA)) hlt
 
 /-- **Concrete `Game.SuccWithin` refutation on `rsaGUOSetup gen`** under a totient oracle `tot`
-agreeing with `p.modulus.totient` (`φ(N)`) and `Nat.Coprime (H (x n₀ p)) (φ(N))` on keys with
-`1 < N`, over any `Within` admitting `guoKnownOrderForger H tot x` at `(n₀, r)`. -/
+agreeing with `p.modulus.totient` (`φ(N)`) and `Nat.Coprime (H (x n₀ p)) (φ(N))`, over any
+`Within` admitting `guoKnownOrderForger H tot x` at `(n₀, r)`. -/
 theorem not_succWithin_guoAccumulatorGame_of_rsaTotient {Resource : Type*} (gen : RSAGen)
     (H : List Bool → ℕ) (tot : ℕ → GUOParams → ℕ) (x : ℕ → GUOParams → List Bool)
     {Within : ℕ → Resource → GUOForger → Prop} {ε : ℕ → Resource → ℝ≥0}
     {n₀ : ℕ} {r : Resource}
     (hA : Within n₀ r (guoKnownOrderForger H tot x))
-    (hkey : ∀ d ∈ (gen n₀).support, 1 < d.modulus)
     (htot_eq : ∀ p ∈ (rsaGUOSetup gen n₀).support,
       tot n₀ p = p.modulus.totient ∧ Nat.Coprime (H (x n₀ p)) p.modulus.totient)
     (hlt : ε n₀ r < 1) :
-    ¬ Game.SuccWithin (guoAccumulatorGame (rsaGUOSetup gen) H) Within ε := by
-  refine not_succWithin_guoAccumulatorGame_of_knownOrder (rsaGUOSetup gen) H tot x hA ?_ hlt
-  intro p hp
-  obtain ⟨d, hd, hmod, hgcop⟩ := exists_of_mem_support_rsaGUOSetup hp
-  have hN : 1 < p.modulus := hmod ▸ hkey d hd
-  obtain ⟨hteq, hxcop⟩ := htot_eq p hp
-  refine ⟨hN, hteq.symm ▸ Nat.totient_pos.mpr (by omega), ?_, hteq.symm ▸ hxcop⟩
-  rw [hteq]
-  exact Nat.ModEq.pow_totient hgcop
+    ¬ Game.SuccWithin (guoAccumulatorGame (rsaGUOSetup gen) H) Within ε :=
+  not_succWithin_guoAccumulatorGame_of_knownOrder (rsaGUOSetup gen) H tot x hA
+    (rsaTotient_knownOrder_spec gen H tot x n₀ htot_eq) hlt
 
 end KnownOrderAttack
 
