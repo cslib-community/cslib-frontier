@@ -15,6 +15,7 @@ public import CslibFrontier.Computability.Probabilistic.PPT
 import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.BitString.Weight
 import CslibFrontier.Foundations.Data.List.GetD
@@ -513,17 +514,45 @@ private theorem simViewWord_eq_data (k : ℕ) (y : List Bool) (t : XorTopology)
             y.getD o false⟩ := by
   simp only [simViewWord, simFn_eq, Topo.length_gateList, List.map_range_eq_ofFn]
 
-private abbrev encSimInput : (ℕ × List Bool × XorTopology) ↪ List Bool :=
-  encProd encUnary (encProd encBits encXorTopology)
+/-- Simulator input: unary security parameter, target output, and XOR topology. -/
+private structure SimInput where
+  /-- Security parameter `k` (encoded in unary). -/
+  k : ℕ
+  /-- Target output bitstring `y`. -/
+  output : List Bool
+  /-- Circuit topology and XOR-gate flags `t`. -/
+  topology : XorTopology
+
+/-- Framing encoding of `SimInput`: unary `k`, `output`, and `encXorTopology topology` in field
+order, matching `encProd encUnary (encProd encBits encXorTopology)`. -/
+private enc_structure encSimInput : SimInput where
+  k : encUnary, output : encBits, topology : encXorTopology
+
+/-- Fold parameters for active-label propagation in the Free-XOR simulator: security parameter,
+input count, XOR-gate flags, and simulator coins. -/
+private structure SimPropParams where
+  /-- Security parameter `k` (encoded in unary). -/
+  k : ℕ
+  /-- Number of input wires `n` (encoded in unary). -/
+  inLen : ℕ
+  /-- XOR-gate indicator bits. -/
+  free : List Bool
+  /-- Simulator random coins. -/
+  coins : List Bool
+
+/-- Framing encoding of `SimPropParams`: unary `k`, unary `inLen`, `free`, and `coins` in field
+order, matching `encProd encUnary (encProd encUnary (encProd encBits encBits))`. -/
+private enc_structure encSimPropParams : SimPropParams where
+  k : encUnary, inLen : encUnary, free : encBits, coins : encBits
 
 attribute [local fun_prop] PointPermute.simLabel_polyTime keyHashWord_polyTime
   PointPermute.tweak_polyTime
 
 private theorem simPropStep_polyTime :
-    ComputableInPolyTime (fun p : ((ℕ × ℕ × List Bool × List Bool) × List (List Bool)) ×
-        (ℕ × ℕ) => simPropStep p.1.1.1 p.1.1.2.1 p.1.1.2.2.1 p.1.1.2.2.2 p.1.2 p.2)
-      (encProd (encProd (encProd encUnary (encProd encUnary (encProd encBits encBits)))
-        (encList encBits)) (encProd encNat encNat)) (encList encBits) := by
+    ComputableInPolyTime (fun p : (SimPropParams × List (List Bool)) × (ℕ × ℕ) =>
+        simPropStep p.1.1.k p.1.1.inLen p.1.1.free p.1.1.coins p.1.2 p.2)
+      (encProd (encProd encSimPropParams (encList encBits)) (encProd encNat encNat))
+      (encList encBits) := by
   realize_ppt [simPropStep]
 
 /-- `simPropWords` is computed in polynomial time for any polynomial-time topology satisfying the
@@ -541,11 +570,11 @@ theorem simPropWords_polyTime_of {γ : Type} {encIn : γ ↪ List Bool}
       encIn (encList encBits) := by
   have hn := hd.fst'
   have hfold := ComputableInPolyTime.foldlWith_of_bounded_growth
-    (encP := encProd encUnary (encProd encUnary (encProd encBits encBits)))
+    (encP := encSimPropParams)
     (encL := encList (encProd encNat encNat)) (encB := encList encBits)
     (encA := encProd encNat encNat) (encIn := encIn)
-    (step := fun par ws gate => simPropStep par.1 par.2.1 par.2.2.1 par.2.2.2 ws gate)
-    (par := fun x => (k x, (t x).n, free x, coins x))
+    (step := fun par ws gate => simPropStep par.k par.inLen par.free par.coins ws gate)
+    (par := fun x => (⟨k x, (t x).n, free x, coins x⟩ : SimPropParams))
     (list := fun x => (t x).gateList)
     (init := fun x => (List.range (t x).n).map (PointPermute.simLabel (k x) (coins x)))
     (by realize_ppt) hd.snd'.snd' (by realize_ppt) simPropStep_polyTime
@@ -623,12 +652,13 @@ include hf in
 
 include hf in
 private theorem simViewWord_polyTime :
-    ComputableInPolyTime (fun p : (ℕ × List Bool × XorTopology) × List Bool =>
-      simViewWord hash p.1.1 p.1.2.1 p.1.2.2 p.2) (encProd encSimInput encBits) encPrvView := by
+    ComputableInPolyTime (fun p : SimInput × List Bool =>
+      simViewWord hash p.1.k p.1.output p.1.topology p.2) (encProd encSimInput encBits)
+      encPrvView := by
   simp only [simViewWord_eq_data]
   refine encPrvView_mk_polyTime ?_ (by realize_ppt) (by realize_ppt [HalfGates.colourWord])
-  have hgate : ComputableInPolyTime (fun p : ((ℕ × List Bool × XorTopology) × List Bool) × ℕ =>
-      p.1.1.2.2.topo.val.gateList.getD p.2 (0, 0))
+  have hgate : ComputableInPolyTime (fun p : (SimInput × List Bool) × ℕ =>
+      p.1.1.topology.topo.val.gateList.getD p.2 (0, 0))
       (encProd (encProd encSimInput encBits) encUnary) (encProd encNat encNat) := by
     realize_ppt
   refine (ComputableInPolyTime.of_eq (encIn := PointPermute.encFn) (encOut := encBits)
@@ -644,7 +674,11 @@ theorem isPPTOn_simWord :
     IsPPTOn (encProd encUnary (encProd encBits encXorTopology)) encPrvView
       (fun (k, y, t) => simWord hash k y t) := by
   have _ := simViewWord_polyTime hf
-  realize_ppt [simWord]
+  convert (show IsPPTOn encSimInput encPrvView (fun x : SimInput =>
+      simWord hash x.k x.output x.topology) by realize_ppt [simWord]).preprocess
+    (ComputableInPolyTime.of_eq (encIn := encProd encUnary (encProd encBits encXorTopology))
+      (f := fun p : ℕ × List Bool × XorTopology => (⟨p.1, p.2.1, p.2.2⟩ : SimInput))
+      fun _ => rfl) using 1
 
 end Efficiency
 
