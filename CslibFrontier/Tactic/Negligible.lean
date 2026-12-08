@@ -65,12 +65,6 @@ theorem toNNReal_sqrt_le_of_le {a : ℝ} {u : ℝ≥0} (h : Real.toNNReal a ≤ 
   rw [Real.sqrt, Real.toNNReal_coe, NNReal.sqrt_le_sqrt]
   exact h
 
-/-- Pointwise maxima of negligible functions are negligible. -/
-@[fun_prop]
-theorem negligible_max {ε δ : ℕ → ℝ≥0} (hε : Negligible ε) (hδ : Negligible δ) :
-    Negligible (fun n => max (ε n) (δ n)) :=
-  negligible_of_le (hε.add hδ) fun _ => max_le (le_add_right le_rfl) (le_add_left le_rfl)
-
 /-- Pull `Nat.cast` out across `+ 1` in `ℝ≥0`. -/
 theorem natCast_add_one_eq (m : ℕ) : (m : ℝ≥0) + 1 = ((m + 1 : ℕ) : ℝ≥0) :=
   (Nat.cast_add_one m).symm
@@ -603,14 +597,11 @@ private meta def abstractHypothesisAt (gGoal : MVarId) (fvarId : FVarId) (predNa
     try gNext.clear fvarId catch _ => pure gNext
 
 /-- Collect non-trivial local hypothesis IDs with head `predName` (skipping plain `cdecl` fvar
-arguments unless `includeLetFVars` holds and the argument is a local `let`). Composite expressions
-are ordered before bare local `let` fvars so outer composite bounds match before inner `let`s are
-abstracted. -/
+arguments unless `includeLetFVars` holds and the argument is a local `let`). -/
 private meta def collectAbstractableHypIds (gGoal : MVarId) (predName : Name)
     (includeLetFVars : Bool) : MetaM (Array FVarId) :=
   gGoal.withContext do
-    let mut compositeIds : Array FVarId := #[]
-    let mut letIds : Array FVarId := #[]
+    let mut ids : Array FVarId := #[]
     for decl in ← getLCtx do
       if decl.isImplementationDetail || decl.isLet then continue
       let ty ← whnfR (← instantiateMVars decl.type)
@@ -619,11 +610,11 @@ private meta def collectAbstractableHypIds (gGoal : MVarId) (predName : Name)
       if arg.isFVar then
         if includeLetFVars then
           if let some argDecl := (← getLCtx).find? arg.fvarId! then
-            if argDecl.isLet then
-              letIds := letIds.push decl.fvarId
-      else
-        compositeIds := compositeIds.push decl.fvarId
-    return compositeIds ++ letIds
+            if !argDecl.isLet then continue
+        else
+          continue
+      ids := ids.push decl.fvarId
+    return ids
 
 /-- Abstract local `Negligible g` and composite/`let`-backed `PolynomiallyBounded p` hypotheses
 whose pointwise values appear in the goal (up to `.instances` transparency) into fresh local `cdecl`

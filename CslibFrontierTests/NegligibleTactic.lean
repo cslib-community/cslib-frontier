@@ -90,20 +90,12 @@ example {g₁ g₂ : ℕ → Game} {f : ℕ → ℝ≥0}
     Negligible (fun n => max (Game.advantage (g₁ n) (g₂ n)) (δ n)) ∧ Negligible f :=
   ⟨by negligible, by negligible using hle⟩
 
-/-- Composite polynomial hypotheses over a local `let` match inside `-` and `Nat.choose`. -/
-example {base wrap : ℕ → ℕ} {f : ℕ → ℝ≥0} (hε : Negligible ε)
-    (hQ : ComputableInPolyTime base encUnary encUnary)
-    (hwrap : ComputableInPolyTime (fun n => wrap (base n)) encUnary encUnary)
-    (hle : ∀ n, f n ≤
-      ((wrap (base n) : ℕ) : ℝ≥0) * ε n +
-        (((base n + (wrap (base n) - 1)).choose 2 : ℕ) : ℝ≥0) * ε n) :
-    Negligible f := by
+/-- Local `let` polynomial hypotheses match inside truncated subtraction `-` and `Nat.choose`. -/
+example {base : ℕ → ℕ} {f : ℕ → ℝ≥0} (hε : Negligible ε) (hQ : PolynomiallyBounded base)
+    (hle : ∀ n, f n ≤ (((base n + (base n - 1)).choose 2 : ℕ) : ℝ≥0) * ε n) : Negligible f := by
   let budget := base
-  have _ : ComputableInPolyTime budget encUnary encUnary := hQ
-  have _ : ComputableInPolyTime (fun n => wrap (budget n)) encUnary encUnary := hwrap
-  have hle' : ∀ n, f n ≤
-      ((wrap (budget n) : ℕ) : ℝ≥0) * ε n +
-        (((budget n + (wrap (budget n) - 1)).choose 2 : ℕ) : ℝ≥0) * ε n := hle
+  have _ : PolynomiallyBounded budget := hQ
+  have hle' : ∀ n, f n ≤ (((budget n + (budget n - 1)).choose 2 : ℕ) : ℝ≥0) * ε n := hle
   negligible using hle'
 
 /-! ### Local `let` definitions and unary `ComputableInPolyTime` certificates -/

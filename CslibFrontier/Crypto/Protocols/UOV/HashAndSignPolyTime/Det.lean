@@ -13,7 +13,6 @@ import all CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.Basic
 -- Reads private `DetPrograms.lean` handlers and typed-forger adapters (`detAdaptHandler`,
 -- `wordDetDecodeSig`, `wordDetProbForgerToTyped`, `wordDetProbForgerToTyped_callBounded`).
 import all CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.DetPrograms
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Run
@@ -743,11 +742,6 @@ theorem wordDetScheme_eufCma_of_wordPreimageSimulatable (sys : WordTrapdoorPreim
     hPS.negligible psOneW hpsOneW_ppt
   have htargNeg : Negligible fun n => (2 : ℝ≥0)⁻¹ ^ sys.targetLen n :=
     negligible_inv_two_pow_targetLen_of_wordPreimageResistant sys hInv
-  have hbudgetPoly : ComputableInPolyTime budget encUnary encUnary := by
-    unfold budget savedCoinBudget
-    fun_prop
-  have hdyadPoly : ComputableInPolyTime (fun n => dyadicSize (budget n)) encUnary encUnary :=
-    ComputableInPolyTime.unary_dyadicSize.comp hbudgetPoly
   have hboundAll :
       ∀ n,
         Game.succProbability (ROMSignature.wordEufCmaGame (encBitString (sys.targetLen n))

@@ -327,7 +327,7 @@ theorem indistinguishable_nonceStrong_ghashBits_of_negligible {F X N : ℕ → T
     (fun _ : ℕ → Unit => True)
     (fun _ _ => ⟨fun _ => (), trivial, fun _ => trivial⟩)
     (fun _ _ => ?_)
-  negligible using fun n => max_le le_self_add le_add_self
+  negligible
 
 end GHASHConcrete
 
