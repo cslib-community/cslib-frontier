@@ -13,7 +13,7 @@ public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Commitme
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Signature.RandomOracle
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -190,13 +190,11 @@ private theorem hybrid_eq_simulate {Ω M α : Type} [DecidableEq M]
       let out ← (interpret (oracle (BitString k)) (cont A h view)).run
         (lyubashevskySimCache (msg h) c (cache h) view)
       return (A, h, out.1)) := by
-  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-  congr 1 with A : 1
-  refine PMF.bind_congr_on_support (H A) _ _ fun h hh => ?_
-  pmf_swap with c
+  peel_binds A h c
   rw [(lyubashevsky_nonAbortSpecialHVZK (n := n) (m := m) (k := k) (q := q)
-    (γ := γ) (β := β) hβ hη).acceptedTranscript_eq (S h) (A, T A h) (hvalid A h hh) c]
-  simp only [acceptedTranscript, transcript, PMF.bind_map, Function.comp_def]
+    (γ := γ) (β := β) hβ hη).acceptedTranscript_eq (S h) (A, T A h) (hvalid A h h_mem) c]
+  simp only [acceptedTranscript, transcript, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+    PMF.bind_map, Function.comp_def]
 
 private theorem outerMeasure_entry_le_lookup_isSome {M α : Type} [DecidableEq M]
     {n k q : ℕ}
@@ -561,10 +559,7 @@ theorem lyubashevskySignAttemptsVisibleSim_one_eq {Ω M α : Type} [DecidableEq 
     lyubashevskySignVisibleSim n m k q γ β H T msg cache cont := by
   simp only [lyubashevskySignAttemptsVisibleSim, lyubashevskySignVisibleSim,
     lyubashevskySimAttempts, pmf_norm]
-  congr 1 with A : 1
-  congr 1 with h : 1
-  congr 1 with c : 1
-  congr 1 with view : 1
+  peel_binds A h c view
   rcases view with _ | ⟨u, z⟩ <;> simp
 
 /-- The one-attempt programmed hybrid agrees with the single-attempt programmed signer. -/
@@ -580,14 +575,12 @@ theorem lyubashevskySignAttemptsVisibleProg_one_eq {Ω M α : Type} [DecidableEq
     lyubashevskySignAttemptsVisibleProg n m k q γ β 1 H S T msg cache cont =
     lyubashevskySignVisibleProg n m k q γ β H S T msg cache cont := by
   dsimp only [lyubashevskySignAttemptsVisibleProg, lyubashevskySignVisibleProg]
-  congr 1 with A : 1
-  congr 1 with h : 1
+  peel_binds A h
   rw [fiatShamirAbortSign_run_succ (K := 0)]
   simp only [interp_norm, pmf_norm, iid, fiatShamirAbortSign, interpret_pure, StateT.run_pure,
     PMF.map]
   simp only [StateT.run, PMF.bind_bind, PMF.pure_bind]
-  congr 1 with coin : 1
-  congr 1 with c : 1
+  peel_binds coin c
   cases (lyubashevsky n m k q γ β).respond (S h) (A, T A h) coin.2 c <;> rfl
 
 /-- For one attempt, the multi-attempt simulation bridge recovers the single-attempt bridge. -/

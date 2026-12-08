@@ -43,6 +43,7 @@ import CslibFrontier.Probability.PMF.BindCompare
 import CslibFrontier.Probability.PMF.Coupling
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.Negligible
 
@@ -1239,36 +1240,14 @@ private theorem isOraclePPTOn_interleavedToSingleAt_choose {Msg : Type} [Inhabit
         (interleavedToSingleAt valid encrypt decBound adversary caller.2).choose
           caller.1.1 caller.1.2) := by
   have := hA.numRounds
-  let ECaller := encProd (encProd encUnary encBits) encUnary
-  let E2 := encProd ECaller encInterleavedLoopState
-  have hiter : IsOraclePPTOn (Operation := Unit) ECaller encInterleavedLoopState
-      (fun caller : (ℕ × List Bool) × ℕ =>
-        OracleComp.iterate caller.2
-          (interleavedOpenRoundStep valid encrypt decBound adversary true caller.1.1 caller.1.2)
-          initInterleavedLoopState) :=
-    (isOraclePPTOn_iterate_interleavedOpenRoundStep hvalid hencrypt hdecBound hA true).preprocess
-      (prepare := fun c : (ℕ × List Bool) × ℕ => (c.2, c.1, initInterleavedLoopState))
-      (by dsimp only [ECaller]; fun_prop)
-  have hstepFiltered : IsOraclePPTOn (Operation := Unit) E2
-      (encProd (encCCAQuery encMsg) encBits)
-      (fun p : ((ℕ × List Bool) × ℕ) × InterleavedLoopState =>
-        Prod.fst <$> (OracleComp.interpret
-          (OracleComp.sumHandler
-            (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-            (multiPhase2FilterHandler (decBound p.1.1.1) p.2.2.2))
-          (adversary.step p.1.1.1 p.1.1.2 p.2.1 p.2.2.1)).run ()) :=
-    isOraclePPTOn_filterInterleaved (Eα := ECaller) (nOf := fun c => c.1.1)
-      (by dsimp only [ECaller]; fun_prop) hdecBound
-      (hA.step.preprocess
-        (prepare := fun p : ((ℕ × List Bool) × ℕ) × InterleavedLoopState =>
-          (p.1.1.1, p.1.1.2, p.2.1, p.2.2.1))
-        (by dsimp only [ECaller, encInterleavedLoopState]; fun_prop))
-  dsimp only [interleavedToSingleAt, InterleavedLoopState.state, InterleavedLoopState.lastReply,
-    InterleavedLoopState.forbidden]
-  refine IsOraclePPTOn.cond (by fun_prop)
-    (hiter.bind_with (hstepFiltered.bind_with ?_)) (by fun_prop)
-  dsimp only [E2, ECaller, encInterleavedLoopState]
-  fun_prop
+  have hiter := isOraclePPTOn_iterate_interleavedOpenRoundStep hvalid hencrypt hdecBound hA true
+  have hstepFiltered := isOraclePPTOn_filterInterleaved
+    (Eα := encProd (encProd encUnary encBits) encUnary) (nOf := fun c => c.1.1)
+    (by realize_ppt) hdecBound
+    (hA.step.preprocess (prepare := fun p : ((ℕ × List Bool) × ℕ) × InterleavedLoopState =>
+      (p.1.1.1, p.1.1.2, p.2.1, p.2.2.1)) (by realize_ppt [encInterleavedLoopState]))
+  realize_ppt [interleavedToSingleAt, InterleavedLoopState.state, InterleavedLoopState.lastReply,
+    InterleavedLoopState.forbidden, encChoiceOut]
 
 /-- Phase 2 (`guess`) of `interleavedToSingleAt` is uniformly strict oracle PPT in
 `(n, state, ct)`. -/
@@ -1291,41 +1270,17 @@ private theorem isOraclePPTOn_interleavedToSingleAt_guess {Msg : Type} [Inhabite
       (fun p : ℕ × List Bool × List Bool =>
         (interleavedToSingleAt valid encrypt decBound adversary split).guess
           p.1 p.2.1 p.2.2) := by
-  have hiter : IsOraclePPTOn (Operation := Unit) encGuessInput encInterleavedLoopState
-      (fun p : ℕ × List Bool × List Bool =>
-        OracleComp.iterate (interleavedSingleStateDecoder.decode p.2.1).remRounds
-          (interleavedOpenRoundStep valid encrypt decBound adversary false
-            p.1 (interleavedSingleStateDecoder.decode p.2.1).pk)
-          ((interleavedSingleStateDecoder.decode p.2.1).state,
-            true :: p.2.2,
-            p.2.2 :: (interleavedSingleStateDecoder.decode p.2.1).forbidden)) :=
-    (isOraclePPTOn_iterate_interleavedOpenRoundStep hvalid hencrypt hdecBound hA false).preprocess
-      (prepare := fun p : ℕ × List Bool × List Bool =>
-        ((interleavedSingleStateDecoder.decode p.2.1).remRounds,
-          (p.1, (interleavedSingleStateDecoder.decode p.2.1).pk),
-          ((interleavedSingleStateDecoder.decode p.2.1).state,
-            true :: p.2.2,
-            p.2.2 :: (interleavedSingleStateDecoder.decode p.2.1).forbidden)))
-      (by dsimp only [encInterleavedLoopState]; fun_prop)
-  have hfinishFiltered : IsOraclePPTOn (Operation := Unit)
-      (encProd encGuessInput encInterleavedLoopState) encBool
-      (fun q : (ℕ × List Bool × List Bool) × InterleavedLoopState =>
-        Prod.fst <$> (OracleComp.interpret
-          (OracleComp.sumHandler
-            (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-            (multiPhase2FilterHandler (decBound q.1.1) q.2.2.2))
-          (adversary.finish q.1.1
-            (interleavedSingleStateDecoder.decode q.1.2.1).pk
-            q.2.1 q.2.2.1)).run ()) :=
-    isOraclePPTOn_filterInterleaved (nOf := Prod.fst) (by fun_prop) hdecBound
-      (hA.finish.preprocess
-        (prepare := fun q : (ℕ × List Bool × List Bool) × InterleavedLoopState =>
-          (q.1.1, (interleavedSingleStateDecoder.decode q.1.2.1).pk, q.2.1, q.2.2.1))
-        (by dsimp only [encInterleavedLoopState]; fun_prop))
-  dsimp only [interleavedToSingleAt, InterleavedLoopState.state, InterleavedLoopState.lastReply,
-    InterleavedLoopState.forbidden]
-  exact IsOraclePPTOn.cond (by fun_prop)
-    (by simpa only [bind_pure_comp] using hiter.bind_with hfinishFiltered) (by fun_prop)
+  have hiter := isOraclePPTOn_iterate_interleavedOpenRoundStep hvalid hencrypt hdecBound hA false
+  have hfinishFiltered := isOraclePPTOn_run_multiPhase2FilterHandler
+    (ECaller := encProd encGuessInput encInterleavedLoopState) (EOut := encBool)
+    (cap := fun a req => decBound a.1.1 req) (cts := fun a => a.2.2.2)
+    (by realize_ppt [encGuessInput]) (by realize_ppt [encInterleavedLoopState])
+    (hA.finish.preprocess
+      (prepare := fun q : (ℕ × List Bool × List Bool) × InterleavedLoopState =>
+        (q.1.1, (interleavedSingleStateDecoder.decode q.1.2.1).pk, q.2.1, q.2.2.1))
+      (by realize_ppt [encGuessInput, encInterleavedLoopState]))
+  realize_ppt [interleavedToSingleAt, InterleavedLoopState.state, InterleavedLoopState.lastReply,
+    InterleavedLoopState.forbidden, encGuessInput]
 
 /-- `interleavedToSingleAt` preserves strict oracle PPT admissibility (`CCA2AdversaryOf.IsPPT`). -/
 theorem isPPT_interleavedToSingleAt {Msg : Type} [Inhabited Msg]
@@ -1366,40 +1321,13 @@ theorem isPPT_interleavedToSingle {Msg : Type} [Inhabited Msg]
     (hA : adversary.IsPPT encMsg) :
     (interleavedToSingle valid encrypt decBound Q adversary).IsPPT encMsg where
   choose := by
-    have hsample : IsOraclePPTOn (Operation := Unit) (encProd encUnary encBits) encUnary
-        (fun caller : ℕ × List Bool =>
-          ProbOracleComp.sample (ProbComp.sampleDyadicIndex (Q caller.1))) :=
-      (isPPTOn_sampleDyadicIndex (hQ.comp (by fun_prop))).isOraclePPTOn (Operation := Unit)
-    exact (hsample.bind_with
-      (isOraclePPTOn_interleavedToSingleAt_choose hvalid hencrypt hdecBound hA)).isOraclePPT
+    have hdy : IsPPTOn encUnary encUnary ProbComp.sampleDyadicIndex :=
+      isPPTOn_sampleDyadicIndex .id'
+    have := isOraclePPTOn_interleavedToSingleAt_choose hvalid hencrypt hdecBound hA
+    realize_ppt [interleavedToSingle]
   guess := by
-    have hrem : ComputableInPolyTime
-        (fun p : ℕ × List Bool × List Bool =>
-          (interleavedSingleStateDecoder.decode p.2.1).remRounds)
-        encGuessInput encUnary := by
-      have hdec : ComputableInPolyTime
-          (fun p : ℕ × List Bool × List Bool => interleavedSingleStateDecoder.decode p.2.1)
-          encGuessInput encInterleavedSingleState :=
-        (Decoder.computableInPolyTime _).comp (by
-          dsimp only [encGuessInput]
-          fun_prop)
-      fun_prop
-    have hcond : ComputableInPolyTime
-        (fun p : ℕ × List Bool × List Bool =>
-          decide ((interleavedSingleStateDecoder.decode p.2.1).remRounds ≤ Q p.1))
-        encGuessInput encBool :=
-      ComputableInPolyTime.unary_le' hrem (hQ.comp (by
-        dsimp only [encGuessInput]
-        fun_prop))
-    have hfalse : IsOraclePPTOn (Operation := Unit) encGuessInput encBool
-        (fun _ => pure false) := by fun_prop
-    refine (IsOraclePPTOn.cond hcond
-      (isOraclePPTOn_interleavedToSingleAt_guess valid encrypt hvalid hencrypt hdecBound hA 0)
-      hfalse).congr fun p _ _ _ => ?_
-    dsimp only [interleavedToSingle]
-    by_cases hremLe : (interleavedSingleStateDecoder.decode p.2.1).remRounds ≤ Q p.1
-    · simp only [hremLe, decide_true, ↓reduceIte]
-    · simp only [hremLe, decide_false, Bool.false_eq_true, ↓reduceIte]
+    have := isOraclePPTOn_interleavedToSingleAt_guess valid encrypt hvalid hencrypt hdecBound hA 0
+    realize_ppt [interleavedToSingle, encGuessInput]
 
 private theorem isQueryBounded_interleavedInnerRound {Msg : Type} [Inhabited Msg]
     (valid : ℕ → List Bool → Msg → Msg → Bool)

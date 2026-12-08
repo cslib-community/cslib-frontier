@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.Query.Submodular.Greedy
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.Fintype.Card
-import Mathlib.Tactic.Linarith
 
 /-!
 # Adversarial Value-Oracle Lower Bounds for Submodular Maximization
@@ -199,8 +199,7 @@ private theorem cappedModular_ite_le {E out : Finset α} {e : α} {a b cap : ℝ
     Finset.sum_congr rfl fun x hx => by simp [show x ≠ e from fun h => he (h ▸ hx)]
   rw [cappedModular_eq_min_sum_inter, Finset.inter_eq_left.mpr hout, hsum, Finset.sum_const,
     nsmul_eq_mul]
-  have hcard_r : (out.card : ℝ) ≤ 1 := by exact_mod_cast hcard
-  exact (min_le_left _ _).trans (by nlinarith)
+  exact (min_le_left _ _).trans (by cast_nlinarith [hcard])
 
 /-- If a run of `alg xs 1` against the uniform capped-modular objective with weight `b` never
 isolates `e` (no queried `S` has `S ∩ E = {e}`), then its output is `c`-approximate for the

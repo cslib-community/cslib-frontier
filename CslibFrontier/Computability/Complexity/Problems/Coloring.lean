@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Data.List.GetD
 
 /-!
@@ -657,9 +658,7 @@ private theorem card_filter_notMem_lt {S : Finset ℕ} {n x : ℕ}
     rcases hy with rfl | ⟨hy, hyS⟩
     · exact ⟨hxlt, hx⟩
     · exact ⟨by omega, hyS⟩
-  have := Finset.card_le_card hsub
-  rw [Finset.card_insert_of_notMem (by simp)] at this
-  omega
+  finset_card [(by simp : x ∉ (Finset.range x).filter (· ∉ S))]
 
 private theorem card_filter_notMem_strictMono {S : Finset ℕ} {x y : ℕ} (hx : x ∉ S)
     (hxy : x < y) :

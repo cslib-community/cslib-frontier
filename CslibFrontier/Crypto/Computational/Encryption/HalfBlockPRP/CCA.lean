@@ -16,9 +16,9 @@ import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.PolyTime
@@ -167,9 +167,9 @@ theorem eval_strongPRPRealGame_ccaToStrongPRPAdversary (F : BlockCipher)
     ProbOracleComp.eval_run, runWith_norm, pmf_norm]
   change ((BitString.sampleList (F.keyLen n)).eval.bind _) =
     ((BitString.sampleList (F.keyLen n)).eval.bind _)
-  refine PMF.bind_congr_on_support _ _ _ fun k hk => ?_
+  peel_binds k
   have hkLen : k.length = F.keyLen n :=
-    BitString.length_of_mem_support_uniformList (by simpa [BitString.eval_sampleList] using hk)
+    BitString.length_of_mem_support_uniformList (by simpa [BitString.eval_sampleList] using k_mem)
   rw [interpret_eq_map_fst_runWith, ProbOracleComp.runWith_bind,
     ProbOracleComp.runWith_run_interpret]
   have hsim := ProbOracleComp.runWith_map_state
@@ -203,8 +203,8 @@ theorem eval_strongPRPRealGame_ccaToStrongPRPAdversary (F : BlockCipher)
           rw [ProbOracleComp.runWith_sample_bind]
           simp only [BlockCipher.halfBlockCipher, ProbComp.eval_bind, ProbComp.eval_pure,
             BitString.eval_sampleList, PMF.map_bind, PMF.bind_bind, PMF.pure_bind]
-          refine PMF.bind_congr_on_support _ _ _ fun r hr => ?_
-          have hrLen := BitString.length_of_mem_support_uniformList hr
+          peel_binds r
+          have hrLen := BitString.length_of_mem_support_uniformList r_mem
           have hlen : (r ++ if bit then dropDelimited request.2 else undelimit request.2).length =
               F.blockLen n := by
             rw [List.length_append, hrLen, hmbLen, hblock, Nat.two_mul]
@@ -642,8 +642,8 @@ private theorem coupledHandler_map_coupledCache (n : ℕ) (bit : Bool) (request 
       simp only [ccaToStrongPRPHandler, h1, h2, Bool.false_eq_true, ↓reduceIte]
       rw [ProbOracleComp.runWith_sample_bind]
       simp only [BitString.eval_sampleList, PMF.map_bind]
-      refine PMF.bind_congr_on_support _ _ _ fun r hr => ?_
-      have hrLen := BitString.length_of_mem_support_uniformList hr
+      peel_binds r
+      have hrLen := BitString.length_of_mem_support_uniformList r_mem
       have hmbLen : (if bit = true then dropDelimited request.2 else undelimit request.2).length =
         n := by
         cases bit <;> simp [hlen]
@@ -767,11 +767,7 @@ theorem advantage_strongPRPIdealGame_ccaToStrongPRPAdversary_le (adversary : CCA
   let f (b : Bool) :=
     (ProbOracleComp.runWith ((strongBitStringCodec (2 * n)).wordOracle forgetfulAnswer)
       (ccaToStrongPRPAdversary b adversary n []) []).map Prod.fst
-  refine (NNReal.coe_le_coe.mpr ((Game.advantage_triangle _ (f false) _).trans
-    (add_le_add le_rfl (Game.advantage_triangle _ (f true) _)))).trans ?_
-  rw [Game.advantage_comm (f true), NNReal.coe_add, NNReal.coe_add]
-  dsimp only [f]
-  linarith
+  game_trans [f false, f true] using [h0, hmid, h1]
 
 /-! ### Exercise 9.12(a) and the missing integrity -/
 
@@ -806,11 +802,7 @@ theorem BlockCipher.advantage_ccaGame_halfBlockCipher_le (F : BlockCipher)
     eval_strongPRPRealGame_ccaToStrongPRPAdversary F hblock]
   let g (b : Bool) := ProbComp.eval (strongPRPIdealGame (fun n => 2 * n)
     (ccaToStrongPRPAdversary b adversary) n)
-  refine (NNReal.coe_le_coe.mpr ((Game.advantage_triangle _ (g false) _).trans
-    (add_le_add le_rfl (Game.advantage_triangle _ (g true) _)))).trans ?_
-  rw [Game.advantage_comm (g true), NNReal.coe_add, NNReal.coe_add]
-  dsimp only [g]
-  linarith
+  game_trans [g false, g true] using [le_rfl, hideal, le_rfl]
 
 /-- **Boneh–Shoup, Exercise 9.12(a)**, for the half-block scheme: if `F` is a strong pseudorandom
 permutation on `2 * n`-bit blocks, then encrypting an `n`-bit message `m` as `F_k(r ‖ m)` for a

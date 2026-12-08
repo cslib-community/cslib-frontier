@@ -15,6 +15,7 @@ public import Mathlib.NumberTheory.Harmonic.Defs
 import CslibFrontier.Foundations.Data.Fin.CardFilter
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.TupleSampler
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Complex.LogBounds
 import Mathlib.Data.Finset.Sort
@@ -1598,9 +1599,8 @@ theorem exists_rand_exp_upper_bound {n : ℕ} (hn : 1 ≤ n) (μ : RandAlg (Fin 
     refine ⟨σ, hle.trans ?_⟩
     have hexp_lt : Real.exp (-1) < 1 := Real.exp_lt_one_iff.mpr (by norm_num)
     have hexp_pos : 0 < Real.exp (-1) := Real.exp_pos (-1)
-    have hn_le : (n : ℝ) ≤ 2 := by exact_mod_cast hn3
     simp only [Nat.cast_zero, zero_mul, sub_zero]
-    nlinarith
+    cast_nlinarith [hn3]
   · have hn_ge : 3 ≤ n := by omega
     have he_gt : 2 < Real.exp 1 := lt_trans (by norm_num) Real.exp_one_gt_d9
     have he_lt : Real.exp 1 < 3 := lt_trans Real.exp_one_lt_d9 (by norm_num)
@@ -1608,8 +1608,7 @@ theorem exists_rand_exp_upper_bound {n : ℕ} (hn : 1 ≤ n) (μ : RandAlg (Fin 
     set m : ℕ := Nat.floor (((n : ℝ) + 1) / Real.exp 1)
     have hm_ge1 : 1 ≤ m := by
       rw [Nat.one_le_floor_iff, one_le_div he_pos]
-      have : (3 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn_ge
-      linarith
+      cast_linarith [hn_ge]
     set s : ℕ := m - 1
     have hs_eq : (s : ℝ) + 1 = (m : ℝ) := by
       have : s + 1 = m := Nat.sub_add_cancel hm_ge1

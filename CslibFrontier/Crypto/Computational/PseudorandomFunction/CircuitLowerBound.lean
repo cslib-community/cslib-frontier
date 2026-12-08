@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.BitString.List.Binary
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
@@ -25,6 +26,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Probability.PMF.Finiteness
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.Negligible
 
@@ -91,20 +93,26 @@ output bit of a word-valued PRF and then to circuits computing all its output bi
 ## Main results
 
 * `Cslib.Crypto.isOraclePPT_firstBitDistinguisher`,
+  `Cslib.Crypto.isQueryBounded_firstBitDistinguisher`,
   `Cslib.Crypto.booleanPRFRealGame_prfFirstBitEnsemble_eq`,
   `Cslib.Crypto.booleanPRFIdealGame_eq_prfIdealGame`,
   `Cslib.Crypto.PseudorandomFunction.booleanPRF`: a word-valued `PseudorandomFunction` induces a
   `BooleanPRF` on its first output bit.
 * `Cslib.Crypto.isOraclePPT_isolatedVarDistinguisher`,
+  `Cslib.Crypto.isQueryBounded_isolatedVarDistinguisher`,
   `Cslib.Crypto.succProbability_isolatedVarDistinguisher_of_hasIsolatedVar`,
   `Cslib.Crypto.succProbability_booleanPRFIdealGame_isolatedVarDistinguisher_le`,
   `Cslib.Crypto.negligible_booleanPRFIdealGame_isolatedVarDistinguisher`: Lemma 7.3.
 * `Cslib.Crypto.isOraclePPT_criticalPathDistinguisher`,
+  `Cslib.Crypto.isQueryBounded_criticalPathDistinguisher`,
   `Cslib.Crypto.succProbability_criticalPathDistinguisher_of_not_disjoint_criticalPath`,
   `Cslib.Crypto.succProbability_booleanPRFIdealGame_criticalPathDistinguisher_le`,
   `Cslib.Crypto.negligible_booleanPRFIdealGame_criticalPathDistinguisher`: Lemma 7.2.
-* `Cslib.Crypto.BooleanPRF.eventually_exists_mem_support_two_mul_sub_two_le_complexity`:
-  the eventual worst-case gate lower bound of [FanLiYang2022, Theorem 7.5].
+* `Cslib.Crypto.prob_complexity_lt_two_mul_sub_two_le_advantage_ideal`,
+  `Cslib.Crypto.exists_mem_support_two_mul_sub_two_le_complexity_of_lt_one`,
+  `Cslib.Crypto.BooleanPRF.eventually_exists_mem_support_two_mul_sub_two_le_complexity`:
+  the finite-`n` decomposition and eventual worst-case gate lower bound of
+  [FanLiYang2022, Theorem 7.5].
 * `Cslib.Crypto.BooleanPRF.negligible_complexity_lt_two_mul_sub_two`: the probability of sampling
   a function below this bound is negligible.
 * `Cslib.Crypto.PseudorandomFunction.negligible_complexity_restriction_lt_two_mul_sub_two`,
@@ -196,6 +204,16 @@ theorem isOraclePPT_firstBitDistinguisher {adversary : OracleDistinguisher}
     fun _ _ _ hreply => by
       obtain ⟨raw, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
       exact List.length_take_le _ _).isOraclePPT
+
+/-- Truncating every oracle reply to `1` bit preserves external query budgets. -/
+theorem isQueryBounded_firstBitDistinguisher {adversary : OracleDistinguisher} {n q : ℕ}
+    {aux : List Bool} (hadversary : (adversary n aux).IsQueryBounded q) :
+    (firstBitDistinguisher adversary n aux).IsQueryBounded q := by
+  refine hadversary.interpret fun q => ?_
+  rcases q with k | _
+  · exact ProbOracleComp.IsQueryBounded.sample _
+  · simpa only [OracleComp.sumHandler, firstBitQuery, ProbOracleComp.IsQueryBounded,
+      OracleComp.isCostBounded_map_iff, Sum.elim_inr] using ProbOracleComp.IsQueryBounded.query _
 
 private theorem evalBooleanOracle_eq_run_firstBit (adversary : OracleDistinguisher) {n : ℕ}
     {f : BooleanFunction n} (oracle : List Bool → List Bool)
@@ -565,6 +583,18 @@ theorem isOraclePPT_isolatedVarDistinguisher : IsOraclePPT encBool isolatedVarDi
   have hc := computableInPolyTime_checkIsoAnswers
   ppt [isolatedVarDistinguisher]
 
+private theorem length_isoQueries (n : ℕ) : (isoQueries n).length = 2 * n ^ 2 := by
+  simp only [isoQueries, List.length_flatMap, List.map_const', List.length_range,
+    List.sum_replicate, smul_eq_mul, List.length_cons, List.length_nil]
+  ring
+
+/-- `isolatedVarDistinguisher` makes at most `2 * n ^ 2` external oracle queries on every run. -/
+theorem isQueryBounded_isolatedVarDistinguisher (n : ℕ) (aux : List Bool) :
+    (isolatedVarDistinguisher n aux).IsQueryBounded (2 * n ^ 2) := by
+  simpa only [isolatedVarDistinguisher, ProbOracleComp.IsQueryBounded,
+    OracleComp.isCostBounded_map_iff, length_isoQueries] using
+    KabanetsCai.isQueryBounded_queryTable (isoQueries n)
+
 private theorem evalBooleanOracle_isolatedVarDistinguisher (n : ℕ) (f : BooleanFunction n) :
     evalBooleanOracle isolatedVarDistinguisher n f =
       PMF.pure (checkIsoAnswers n
@@ -822,6 +852,18 @@ theorem isOraclePPT_criticalPathDistinguisher : IsOraclePPT encBool criticalPath
   have hc := computableInPolyTime_checkCritAnswers
   ppt [criticalPathDistinguisher]
 
+private theorem length_critQueries (n : ℕ) : (critQueries n).length = 4 * n ^ 3 := by
+  simp only [critQueries, List.length_flatMap, List.map_const', List.length_range,
+    List.sum_replicate, smul_eq_mul, List.length_cons, List.length_nil]
+  ring
+
+/-- `criticalPathDistinguisher` makes at most `4 * n ^ 3` external oracle queries on every run. -/
+theorem isQueryBounded_criticalPathDistinguisher (n : ℕ) (aux : List Bool) :
+    (criticalPathDistinguisher n aux).IsQueryBounded (4 * n ^ 3) := by
+  simpa only [criticalPathDistinguisher, ProbOracleComp.IsQueryBounded,
+    OracleComp.isCostBounded_map_iff, length_critQueries] using
+    KabanetsCai.isQueryBounded_queryTable (critQueries n)
+
 private theorem evalBooleanOracle_criticalPathDistinguisher (n : ℕ) (f : BooleanFunction n) :
     evalBooleanOracle criticalPathDistinguisher n f =
       PMF.pure (checkCritAnswers n
@@ -1009,10 +1051,6 @@ theorem negligible_booleanPRFIdealGame_criticalPathDistinguisher :
 
 /-! ### Theorem 7.5: `2n - 2` `B₂`-circuit lower bound for PRFs -/
 
-private theorem succProbability_le_advantage_add (g₁ g₂ : Game) :
-    Game.succProbability g₁ ≤ Game.advantage g₁ g₂ + Game.succProbability g₂ := by
-  simpa only [Game.advantage_pure_false] using Game.advantage_triangle g₁ g₂ (PMF.pure false)
-
 private theorem evalBooleanOracle_true_eq_one {d : OracleDistinguisher} {n : ℕ}
     {f : BooleanFunction n} (h : Game.succProbability (evalBooleanOracle d n f) = 1) :
     evalBooleanOracle d n f true = 1 := by
@@ -1046,33 +1084,21 @@ private theorem lt_two_mul_sub_two_distinguishers_ge_one {n : ℕ} (hn : 2 ≤ n
         hn hCcomp hCnoDead hnotDisj)]
     exact le_add_self
 
-/-- Distributional strengthening of [FanLiYang2022, Theorem 7.5]. For every Boolean PRF
-ensemble, the probability of sampling a function with `B₂`-circuit complexity strictly below
-`2 * n - 2` is negligible in `n`. -/
-theorem BooleanPRF.negligible_complexity_lt_two_mul_sub_two {D : ∀ n, PMF (BooleanFunction n)}
-    (hD : BooleanPRF D) :
-    Negligible (fun n =>
-      ((D n).map (fun f =>
-        decide (complexity (fullInterpretation (k := 2)) (single f) < 2 * n - 2))
-        true).toNNReal) := by
-  have hbound : Negligible (fun n =>
-      (Game.advantage (booleanPRFRealGame D isolatedVarDistinguisher n)
+/-- Finite-`n` advantage decomposition of the `2 * n - 2` `B₂`-circuit failure probability
+(`2 ≤ n`), before substituting explicit random-function bounds for `isolatedVarDistinguisher`
+and `criticalPathDistinguisher`. -/
+theorem prob_complexity_lt_two_mul_sub_two_le_advantage_ideal
+    (D : ∀ n, PMF (BooleanFunction n)) {n : ℕ} (hn : 2 ≤ n) :
+    ((PMF.map
+          (fun f => decide (complexity (fullInterpretation (k := 2)) (single f) < 2 * n - 2))
+          (D n))
+        true).toNNReal ≤
+      Game.advantage (booleanPRFRealGame D isolatedVarDistinguisher n)
           (booleanPRFIdealGame isolatedVarDistinguisher n) +
-        Game.succProbability (booleanPRFIdealGame isolatedVarDistinguisher n)) +
-      (Game.advantage (booleanPRFRealGame D criticalPathDistinguisher n)
+        Game.advantage (booleanPRFRealGame D criticalPathDistinguisher n)
           (booleanPRFIdealGame criticalPathDistinguisher n) +
-        Game.succProbability (booleanPRFIdealGame criticalPathDistinguisher n))) :=
-    ((hD isolatedVarDistinguisher isOraclePPT_isolatedVarDistinguisher).add
-      negligible_booleanPRFIdealGame_isolatedVarDistinguisher).add
-      ((hD criticalPathDistinguisher isOraclePPT_criticalPathDistinguisher).add
-        negligible_booleanPRFIdealGame_criticalPathDistinguisher)
-  refine negligible_of_eventually_le hbound ?_
-  filter_upwards [Filter.eventually_ge_atTop 2] with n hn
-  refine le_trans ?_ (add_le_add
-    (succProbability_le_advantage_add (booleanPRFRealGame D isolatedVarDistinguisher n)
-      (booleanPRFIdealGame isolatedVarDistinguisher n))
-    (succProbability_le_advantage_add (booleanPRFRealGame D criticalPathDistinguisher n)
-      (booleanPRFIdealGame criticalPathDistinguisher n)))
+        (Game.succProbability (booleanPRFIdealGame isolatedVarDistinguisher n) +
+          Game.succProbability (booleanPRFIdealGame criticalPathDistinguisher n)) := by
   have htsum :
       ((D n).map (fun f =>
         decide (complexity (fullInterpretation (k := 2)) (single f) < 2 * n - 2))) true ≤
@@ -1084,9 +1110,75 @@ theorem BooleanPRF.negligible_complexity_lt_two_mul_sub_two {D : ∀ n, PMF (Boo
         lt_two_mul_sub_two_distinguishers_ge_one hn hlt
     · simp only [Function.comp_apply, hlt, decide_false, PMF.pure_apply, Bool.true_eq_false,
         ↓reduceIte, zero_le]
-  simpa only [Game.succProbability,
-    ENNReal.toNNReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)] using
-    ENNReal.toNNReal_mono (by finiteness) htsum
+  have hreal :
+      ((PMF.map
+            (fun f => decide (complexity (fullInterpretation (k := 2)) (single f) < 2 * n - 2))
+            (D n))
+          true).toNNReal ≤
+        Game.succProbability (booleanPRFRealGame D isolatedVarDistinguisher n) +
+          Game.succProbability (booleanPRFRealGame D criticalPathDistinguisher n) := by
+    simpa only [Game.succProbability,
+      ENNReal.toNNReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)] using
+      ENNReal.toNNReal_mono (by finiteness) htsum
+  refine hreal.trans ?_
+  have h1 := Game.succProbability_le_add_of_advantage_le
+    (g₀ := booleanPRFRealGame D isolatedVarDistinguisher n)
+    (g₁ := booleanPRFIdealGame isolatedVarDistinguisher n) le_rfl
+  have h2 := Game.succProbability_le_add_of_advantage_le
+    (g₀ := booleanPRFRealGame D criticalPathDistinguisher n)
+    (g₁ := booleanPRFIdealGame criticalPathDistinguisher n) le_rfl
+  calc
+    Game.succProbability (booleanPRFRealGame D isolatedVarDistinguisher n) +
+        Game.succProbability (booleanPRFRealGame D criticalPathDistinguisher n) ≤
+      (Game.succProbability (booleanPRFIdealGame isolatedVarDistinguisher n) +
+        Game.advantage (booleanPRFRealGame D isolatedVarDistinguisher n)
+          (booleanPRFIdealGame isolatedVarDistinguisher n)) +
+      (Game.succProbability (booleanPRFIdealGame criticalPathDistinguisher n) +
+        Game.advantage (booleanPRFRealGame D criticalPathDistinguisher n)
+          (booleanPRFIdealGame criticalPathDistinguisher n)) := add_le_add h1 h2
+    _ = _ := by rw [add_add_add_comm, add_comm]
+
+/-- Distributional strengthening of [FanLiYang2022, Theorem 7.5]. For every Boolean PRF
+ensemble, the probability of sampling a function with `B₂`-circuit complexity strictly below
+`2 * n - 2` is negligible in `n`. -/
+theorem BooleanPRF.negligible_complexity_lt_two_mul_sub_two {D : ∀ n, PMF (BooleanFunction n)}
+    (hD : BooleanPRF D) :
+    Negligible (fun n =>
+      ((D n).map (fun f =>
+        decide (complexity (fullInterpretation (k := 2)) (single f) < 2 * n - 2))
+        true).toNNReal) := by
+  have hbound : Negligible (fun n =>
+      Game.advantage (booleanPRFRealGame D isolatedVarDistinguisher n)
+          (booleanPRFIdealGame isolatedVarDistinguisher n) +
+        Game.advantage (booleanPRFRealGame D criticalPathDistinguisher n)
+          (booleanPRFIdealGame criticalPathDistinguisher n) +
+        (Game.succProbability (booleanPRFIdealGame isolatedVarDistinguisher n) +
+          Game.succProbability (booleanPRFIdealGame criticalPathDistinguisher n))) :=
+    ((hD isolatedVarDistinguisher isOraclePPT_isolatedVarDistinguisher).add
+      (hD criticalPathDistinguisher isOraclePPT_criticalPathDistinguisher)).add
+      (negligible_booleanPRFIdealGame_isolatedVarDistinguisher.add
+        negligible_booleanPRFIdealGame_criticalPathDistinguisher)
+  refine negligible_of_eventually_le hbound ?_
+  filter_upwards [Filter.eventually_ge_atTop 2] with n hn
+  exact prob_complexity_lt_two_mul_sub_two_le_advantage_ideal D hn
+
+/-- If the probability that `D n` draws a function of `B₂`-complexity strictly below `2 * n - 2` is
+strictly less than `1`, then `(D n).support` contains a function needing at least `2 * n - 2`
+gates. -/
+theorem exists_mem_support_two_mul_sub_two_le_complexity_of_lt_one
+    {D : ∀ n, PMF (BooleanFunction n)} {n : ℕ}
+    (hlt : ((PMF.map
+      (fun f => decide (complexity (fullInterpretation (k := 2)) (single f) < 2 * n - 2))
+      (D n)) true).toNNReal < 1) :
+    ∃ f ∈ (D n).support,
+      2 * n - 2 ≤ complexity (fullInterpretation (k := 2)) (single f) := by
+  by_contra! hall
+  have hmap : ((D n).map (fun f =>
+      decide (complexity (fullInterpretation (k := 2)) (single f) < 2 * n - 2))) =
+      PMF.pure true :=
+    Probability.PMF.map_eq_pure_iff.mpr fun f hf => decide_eq_true (hall f hf)
+  rw [hmap, PMF.pure_apply_self, ENNReal.toNNReal_one] at hlt
+  exact lt_irrefl 1 hlt
 
 /-- The worst-case lower bound of [FanLiYang2022, §7.1, Theorem 7.5, p. 41]. For every
 `BooleanPRF D` and all sufficiently large `n`, a function in the support of `D n` needs at least
@@ -1101,16 +1193,9 @@ theorem BooleanPRF.eventually_exists_mem_support_two_mul_sub_two_le_complexity
   have hev := hnegl.eventually_le_inv_polynomial (p := fun _ => 2)
     (PolynomiallyBounded.const 2) (fun _ => by omega)
   filter_upwards [hev] with n hn
-  by_contra hall
-  push Not at hall
-  have hmap : ((D n).map (fun f =>
-      decide (complexity (fullInterpretation (k := 2)) (single f) < 2 * n - 2))) =
-      PMF.pure true := by
-    rw [← _root_.PMF.bind_pure_comp, ← PMF.bind_const (D n) (PMF.pure true)]
-    refine PMF.bind_congr_on_support _ _ _ fun f hf => ?_
-    simp only [Function.comp_apply, hall f hf, decide_true]
-  rw [hmap, PMF.pure_apply_self, ENNReal.toNNReal_one, NNReal.coe_one] at hn
-  norm_num at hn
+  refine exists_mem_support_two_mul_sub_two_le_complexity_of_lt_one ?_
+  rw [← NNReal.coe_lt_coe]
+  exact hn.trans_lt (by norm_num)
 
 /-- For a uniform key of a word-valued PRF, the probability that its first output bit is
 computable with fewer than `2 * n - 2` gates is negligible. -/

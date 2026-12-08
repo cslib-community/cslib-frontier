@@ -21,6 +21,7 @@ import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Foundations.Control.Monad.MapM
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.CompleteRows
@@ -74,6 +75,8 @@ challenge message to the oracle in one list traversal, certified by
   semantic security (§4.1.4, pp. 102, 104).
 * `Cslib.Crypto.BlockCipher.advantage_demKeyGameOn_ecbEncrypt`: equation (4.3) on words.
 * `Cslib.Crypto.BlockCipher.isOraclePPT_ecbToPrpDistinguisher`: efficiency of the reduction.
+* `Cslib.Crypto.BlockCipher.isQueryBounded_ecbToPrpDistinguisher`: the reduction makes at most
+  `ℓ n` block-cipher queries.
 * `Cslib.Crypto.BlockCipher.isPPT_ecbTwoBlockAdversary`: efficiency of `ecbTwoBlockAdversary`.
 * `Cslib.Crypto.BlockCipher.advantage_demKeyGameOn_ecbTwoBlockAdversary`: the two-block attack has
   advantage `1` when `2 ≤ ℓ n` and `1 ≤ E.blockLen n`.
@@ -415,6 +418,17 @@ theorem isOraclePPT_ecbToPrpDistinguisher {ℓ : ℕ → ℕ}
     (second := fun i b => do
       let c ← ProbOracleComp.sample (A.choose i.1 [])
       E.ecbChallenge ℓ A i.1 b c) hstage).isOraclePPT
+
+/-- **Query count of the distinguisher.** Regardless of the one-time adversary `A`,
+`ecbToPrpDistinguisher E ℓ A` makes at most `ℓ n` block-cipher queries at parameter `n`: it
+encrypts at most one admissible message of at most `ℓ n` blocks. -/
+theorem isQueryBounded_ecbToPrpDistinguisher (ℓ : ℕ → ℕ)
+    (A : Encryption.AdversaryOf (List Bool)) (n : ℕ) (aux : List Bool) :
+    (E.ecbToPrpDistinguisher ℓ A n aux).IsQueryBounded (ℓ n) := by
+  dsimp only [ecbToPrpDistinguisher]
+  exact ProbOracleComp.IsQueryBounded.simulate (fun x =>
+    (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _))
+    (ECB.isQueryBounded_reduction (ℓ n) (E.ecbTypedAdversary ℓ A n))
 
 /-! ### Theorem 4.1 on words -/
 

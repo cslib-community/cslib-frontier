@@ -13,18 +13,12 @@ public import CslibFrontier.Crypto.Computational.CollisionResistant
 public import CslibFrontier.Crypto.Computational.MerkleDamgard
 public import CslibFrontier.Crypto.Computational.Signature
 public import CslibFrontier.Crypto.Computational.WordSignature
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # The Hash-and-Sign Paradigm from Collision-Resistant Hashing
@@ -172,28 +166,16 @@ theorem verify_sign (hlen : ∀ s msg, (H s msg).length = s.length) (n : ℕ)
 
 @[program_certificate]
 theorem isPPTOn_keyGen : IsPPTOn encUnary (encProd encBits encBits) (keyGen S) := by
-  change IsPPTOn encUnary (encProd encBits encBits) (fun n => keyGen S n)
-  have hkg := S.keyGen_ppt
-  have hn := ComputableInPolyTime.fst encUnary (encProd encBits encBits)
-  have hp := ComputableInPolyTime.id'
-    (encIn := encProd (encProd encUnary (encProd encBits encBits)) encBits)
-  have hout := (hp.fst'.snd'.fst'.prod hp.snd').encoding_comp.prod
-    (hp.fst'.snd'.snd'.prod hp.snd').encoding_comp
-  simpa only [keyGen, bind_pure_comp] using
-    hkg.bind_with (by
-      simpa only [bind_pure_comp] using
-        (ComputableInPolyTime.sampleList hn).map_with hout)
+  have := S.keyGen_ppt
+  realize_ppt [keyGen]
 
 @[program_certificate]
 theorem isPPTOn_sign
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
       (encProd encBits encBits) encBits) :
     IsPPTOn (encProd encBits encBits) encBits (fun ⟨sk, msg⟩ => sign S H sk msg) := by
-  have hsign := S.sign_ppt
-  have hHt := hH
-  have hdec := keyDecoder.computableInPolyTime
-  unfold sign
-  ppt
+  have := S.sign_ppt
+  realize_ppt [sign]
 
 @[fun_prop]
 theorem computableInPolyTime_verify
@@ -201,10 +183,8 @@ theorem computableInPolyTime_verify
       (encProd encBits encBits) encBits) :
     ComputableInPolyTime (fun ⟨pk, msg, sig⟩ => verify S H pk msg sig)
       (encProd encBits (encProd encBits encBits)) encBool := by
-  have hverify := S.verify_polyTime
-  have hdec := keyDecoder.computableInPolyTime
-  unfold verify
-  polytime
+  have := S.verify_polyTime
+  realize_ppt [verify]
 
 /-- **Construction 13.3** ([KatzLindell2020], Section 13.3, p. 468): the single-public-key
 hash-and-sign `WordSignatureScheme` built from a fixed-length `SignatureScheme` `S` and a
@@ -238,10 +218,7 @@ theorem computableInPolyTime_collisionOf
         collisionOf H p.1 p.2)
       (encProd encBits (encProd (encProd encBits encBits) (encList encBits)))
       (encProd encBits encBits) := by
-  change ComputableInPolyTime (fun p : List Bool × ((List Bool × List Bool) × List (List Bool)) =>
-      collisionOf H p.1 ((p.2.1.1, p.2.1.2), p.2.2)) _ _
-  simp only [collisionOf]
-  polytime
+  realize_ppt [collisionOf]
 
 /-- Whenever `m* ∉ queried` and `queried.find? (fun m => H s m == H s m*)` succeeds, `collisionOf`
 produces a genuine collision for `H` under key `s`. -/
@@ -284,35 +261,10 @@ theorem isPPT_collisionFinder
     {adversary : Forger}
     (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     IsPPT (encProd encBits encBits) (collisionFinder S H hH hlen adversary) := by
-  change IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
-    (fun p => collisionFinder S H hH hlen adversary p.1 p.2)
-  have hkeys : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
-      (fun p : ℕ × List Bool => S.keyGen p.1) :=
-    S.isPPTOn_keyGen_comp (ComputableInPolyTime.fst encUnary encBits)
-  let E1 := encProd (encProd encUnary encBits) (encProd encBits encBits)
-  have hfst := ComputableInPolyTime.fst (encProd encUnary encBits) (encProd encBits encBits)
-  have hsnd := ComputableInPolyTime.snd (encProd encUnary encBits) (encProd encBits encBits)
-  have henc : ComputableInPolyTime (encProd encBits encBits)
-      (encProd encBits encBits) encBits := .of_eq fun _ => rfl
-  have hprep : ComputableInPolyTime
-      (fun q : (ℕ × List Bool) × (List Bool × List Bool) =>
-        (q.1.1, encProd encBits encBits (q.2.1, q.1.2), encProd encBits encBits (q.2.2, q.1.2)))
-      E1 encKeyPairInput :=
-    hfst.fst'.prod ((henc.comp (hsnd.fst'.prod hfst.snd')).prod
-      (henc.comp (hsnd.snd'.prod hfst.snd')))
-  have hrun₀ := (scheme S H hH hlen).isPPTOn_run_signingOracle hadversary
-  have hrun := hrun₀.preprocess hprep
-  let EOut := encProd (encProd encBits encBits) (encList encBits)
-  have hrfst := ComputableInPolyTime.fst E1 EOut
-  have hrsnd := ComputableInPolyTime.snd E1 EOut
-  have hpost : ComputableInPolyTime
-      (fun r : ((ℕ × List Bool) × (List Bool × List Bool)) ×
-          ((List Bool × List Bool) × List (List Bool)) =>
-        collisionOf H r.1.1.2 r.2)
-      (encProd E1 EOut) (encProd encBits encBits) :=
-    (computableInPolyTime_collisionOf H hH).comp (hrfst.fst'.snd'.prod hrsnd)
-  unfold collisionFinder
-  exact hkeys.bind_with (hrun.bind_with hpost.isPPTOn)
+  have := S.keyGen_ppt
+  have := (scheme S H hH hlen).isPPTOn_run_signingOracle hadversary
+  have := computableInPolyTime_collisionOf H hH
+  realize_ppt [collisionFinder]
 
 /-- Stateless oracle handler that answers a `WordSignatureScheme` signing query `((), msg)` by
 querying the external fixed-length signing oracle on `((), H s msg)` and truncating the response to
@@ -345,22 +297,7 @@ private theorem isOraclePPTOn_hashSigningHandler
       (encProd encBits (encFinEnum Unit))
       (fun p : ((ℕ × List Bool) × List Bool) × ((Unit × List Bool) × Unit) =>
         hashSigningHandler H p.1.2 (bound p.1.1.1) p.2.1 p.2.2) := by
-  let ECaller := encProd (encProd encUnary encBits) encBits
-  let EReq := encProd (encProd (encFinEnum Unit) encBits) (encFinEnum Unit)
-  let EIn := encProd ECaller EReq
-  have hc := ComputableInPolyTime.fst ECaller EReq
-  have hr := ComputableInPolyTime.snd ECaller EReq
-  have hq := IsOraclePPTOn.query_take (input := EIn) ()
-    (hH.comp' (hc.snd'.prod hr.fst'.snd')) (hboundPoly.comp' hc.fst'.fst')
-  have hpost : ComputableInPolyTime
-      (fun r : (((ℕ × List Bool) × List Bool) × ((Unit × List Bool) × Unit)) × List Bool =>
-        (r.2, ()))
-      (encProd EIn encBits) (encProd encBits (encFinEnum Unit)) :=
-    (ComputableInPolyTime.snd EIn encBits).prod (ComputableInPolyTime.const ())
-  unfold hashSigningHandler
-  simpa [bind_pure_comp] using hq.map_with
-    (f := fun (_ : ((ℕ × List Bool) × List Bool) × ((Unit × List Bool) × Unit)) sig => (sig, ()))
-    hpost
+  realize_ppt [hashSigningHandler]
 
 theorem isOraclePPT_baseForger
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
@@ -369,22 +306,6 @@ theorem isOraclePPT_baseForger
     {adversary : Forger}
     (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     IsOraclePPT (encProd encBits encBits) (baseForger H bound adversary) := by
-  change IsOraclePPTOn (Operation := Unit) (encProd encUnary encBits) (encProd encBits encBits)
-    (fun p : ℕ × List Bool => baseForger H bound adversary p.1 p.2)
-  have hs : IsOraclePPTOn (Operation := Unit) (encProd encUnary encBits) encBits
-      (fun p : ℕ × List Bool => ProbOracleComp.sample (BitString.sampleList p.1)) :=
-    (ComputableInPolyTime.sampleList (ComputableInPolyTime.fst encUnary encBits)).isOraclePPTOn
-  let ECaller := encProd (encProd encUnary encBits) encBits
-  have hcfst := ComputableInPolyTime.fst (encProd encUnary encBits) encBits
-  have hcsnd := ComputableInPolyTime.snd (encProd encUnary encBits) encBits
-  have hprep : ComputableInPolyTime
-      (fun c : (ℕ × List Bool) × List Bool => (c.1.1, encProd encBits encBits (c.1.2, c.2)))
-      ECaller (encProd encUnary encBits) :=
-    hcfst.fst'.prod (hcfst.snd'.prod hcsnd).encoding_comp
-  have hres : ComputableInPolyTime
-      (fun pair : ((ℕ × List Bool) × List Bool) × List Bool => bound pair.1.1.1)
-      (encProd ECaller encBits) encUnary :=
-    ((ComputableInPolyTime.fst ECaller encBits).trans hcfst.fst').trans hboundPoly
   have hrun := hadversary.run_interpret_preprocess_open
     (prepare := fun c : (ℕ × List Bool) × List Bool =>
       (c.1.1, encProd encBits encBits (c.1.2, c.2)))
@@ -392,8 +313,8 @@ theorem isOraclePPT_baseForger
       hashSigningHandler H c.2 (bound c.1.1) request state)
     (initial := fun _ => ())
     (resources := fun c _ => bound c.1.1)
-    hprep (isOraclePPTOn_hashSigningHandler H hH hboundPoly) (.const ())
-    (fun _ _ => True) (fun _ => trivial) hres
+    (by realize_ppt) (isOraclePPTOn_hashSigningHandler H hH hboundPoly) (.const ())
+    (fun _ _ => True) (fun _ => trivial) (by realize_ppt)
     (fun c request state _ result hresult => by
       cases state
       dsimp only [hashSigningHandler] at hresult
@@ -401,16 +322,7 @@ theorem isOraclePPT_baseForger
       obtain ⟨sig, hsig, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
       obtain ⟨raw, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hsig
       exact ⟨trivial, List.length_take_le _ _, Nat.le_add_right _ _⟩)
-  let EOut := encProd (encProd encBits encBits) (encFinEnum Unit)
-  have hrfst := ComputableInPolyTime.fst ECaller EOut
-  have hrsnd := ComputableInPolyTime.snd ECaller EOut
-  have hfinal : ComputableInPolyTime
-      (fun r : ((ℕ × List Bool) × List Bool) × ((List Bool × List Bool) × Unit) =>
-        (H r.1.2 r.2.1.1, r.2.1.2))
-      (encProd ECaller EOut) (encProd encBits encBits) :=
-    (hH.comp (hrfst.snd'.prod hrsnd.fst'.fst')).prod hrsnd.fst'.snd'
-  unfold baseForger
-  exact hs.bind_with (hrun.bind_with (hfinal.isOraclePPTOn (Operation := Unit)))
+  realize_ppt [baseForger]
 
 /-- When `bound` upper-bounds the bit-length of every signature in the support of
 `S.sign sk₀ (H s msg)` and `|H s msg| = n`, interpreting `hashSigningHandler` against

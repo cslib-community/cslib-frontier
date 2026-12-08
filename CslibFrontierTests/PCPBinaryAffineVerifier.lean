@@ -30,7 +30,7 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.PCPBinaryAffineVerifier
 
-open Cslib PCP
+open Cslib PCP Probability
 
 private def input : BinaryAffineVerifierInput where
   modulusTail := [true, true]
@@ -66,18 +66,22 @@ private def reedSolomonInput : BinaryAffineVerifierInput where
 private def reedSolomonBasis : List (List Bool) :=
   [[true, false, false], [false, true, false], [false, false, true]]
 
-private abbrev Channel := AffineProximityWordOp Unit Unit
-
-private def reedSolomonReply (corrupt : Bool) (q : Channel × List Bool) : List Bool :=
+private def reedSolomonReply {LabelProof QuotientProof : Type} (corrupt : Bool)
+    (q : AffineProximityWordOp LabelProof QuotientProof × List Bool) : List Bool :=
   match q.1 with
   | .inl (.inl ()) => [!corrupt, false, false, true]
   | .inr (.inl ()) | .inr (.inr (.inl ())) => [false, true]
   | _ => []
 
-private noncomputable def affineRun (corrupt : Bool) :=
+private noncomputable def runReedSolomonFixture {LabelProof QuotientProof : Type}
+    (check : WordOracleComp (AffineProximityWordOp LabelProof QuotientProof) Bool)
+    (corrupt : Bool) :=
   OracleComp.interpret (m := Id) (fun n => (⟨0, Nat.zero_lt_succ n⟩ : Fin (n + 1)))
-    ((binaryAffineReedSolomonRandomCheck (fun _ : Unit => reedSolomonInput)
-      (fun _ => reedSolomonBasis) ()).runLog (fun q => pure (reedSolomonReply corrupt q)))
+    (check.runLog (fun q => pure (reedSolomonReply corrupt q)))
+
+private noncomputable def affineRun :=
+  runReedSolomonFixture (binaryAffineReedSolomonRandomCheck (fun _ : Unit => reedSolomonInput)
+    (fun _ => reedSolomonBasis) ())
 
 -- Both Reed–Solomon checks accept constant words over the eight distinct field points.
 -- The affine comparison multiplies the label by X, so changing its constant breaks only
@@ -89,5 +93,35 @@ example :
     (affineRun false).2.contains ((.inr (.inr (.inl ())), [false, false, true]),
       [false, true]) = true := by
   decide +kernel
+
+-- Either shifted check alone rejects when its exponent changes from zero to one.
+-- A label shift rejects before any quotient query. A quotient shift reaches its data channel.
+example :
+    let check (labelingExponent quotientExponent : ℕ) := runReedSolomonFixture
+      (binaryAffinePairedReedSolomonRandomCheck (fun _ : Unit => reedSolomonInput)
+        (fun _ => reedSolomonBasis) (fun _ => labelingExponent)
+        (fun _ => quotientExponent) ()) false
+    let reachedQuotient (log : List ((AffineProximityWordOp Bool Bool × List Bool) × List Bool)) :=
+      log.any fun entry => entry.1.1 == .inr (.inr (.inl ()))
+    (check 0 0).1 = true ∧ (check 1 0).1 = false ∧ (check 0 1).1 = false ∧
+      reachedQuotient (check 1 0).2 = false ∧ reachedQuotient (check 0 1).2 = true := by
+  decide +kernel
+
+-- The degree-three modulus gives three bits per prefix and the three coordinate vectors.
+-- With one root, the labeling cutoff is one and the quotient cutoff is zero.
+example :
+    let input := { reedSolomonInput with roots := [[]] }
+    let prepared := { input with labelingWidth := 3, quotientWidth := 3, pointWidth := 3 }
+    binaryAffineCanonicalPairedReedSolomonRandomCheck (fun _ : Unit => input) (fun _ => 1) () =
+      binaryAffinePairedReedSolomonRandomCheck (fun _ : Unit => prepared)
+        (fun _ => reedSolomonBasis) (fun _ => 0) (fun _ => 1) () := by
+  unfold binaryAffineCanonicalPairedReedSolomonRandomCheck
+  congr 1
+  · funext _
+    change 2 ^ 3 / 8 - 1 = 0
+    decide
+  · funext _
+    change 2 ^ 3 / 8 - 1 * 1 * (1 - 1) = 1
+    decide
 
 end CslibFrontierTests.PCPBinaryAffineVerifier
