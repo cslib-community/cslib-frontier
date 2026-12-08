@@ -25,16 +25,10 @@ public section
 namespace Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 
 open Finset
-open scoped BigOperators
 open Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.WordRAM.Realization.WordEncoding (encode)
 open Cslib.DataStructure Cslib.DataStructure.Memory
-open Cslib.DataStructure.StateTransitionSpec (clientState_bind clientResult_bind)
-open Cslib.DataStructure.Dictionary.FeistelQuotient
-open Cslib.DataStructure.Dictionary.SuccinctBucket
 open Cslib.DataStructure.Dictionary.SuccinctWhp
-open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
-open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 
 theorem descendToLeaf_leaf {isRoot : Bool}
     {fpBits W_val tMin alloc lo hi q fuel : ℕ}
