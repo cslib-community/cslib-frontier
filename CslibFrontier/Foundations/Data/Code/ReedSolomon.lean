@@ -13,6 +13,7 @@ public import Mathlib.Algebra.Polynomial.OfFn
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 public import Mathlib.LinearAlgebra.Lagrange
 public import Mathlib.RingTheory.Polynomial.Basic
+import CslibFrontier.Foundations.Algebra.Polynomial.Degree
 import CslibFrontier.Foundations.Data.Code.Linear
 import CslibFrontier.Foundations.Data.Hamming
 import Mathlib.LinearAlgebra.Dimension.Constructions
@@ -258,21 +259,25 @@ theorem eq_of_hammingDist_le_reedSolomon (hα : Function.Injective α) {e : ℕ}
       (le_minDist_reedSolomon hα k))
     hc₁ hc₂ (by rwa [hammingDist_comm]) (by rwa [hammingDist_comm])
 
-/-- Let `w` and its coordinatewise multiple by a nonzero polynomial `g` be close to codewords
+/-- Let `w` and its coordinatewise multiple by a polynomial `g` be close to codewords
 `u` and `v` below cutoff `k`. If their combined Hamming error is at most the block length
 minus `k + g.natDegree`, then `u` is already below cutoff `k - g.natDegree`. The multiplier
-may vanish at evaluation points. -/
+may vanish at evaluation points.
+
+This is the algebraic step from the proof of Proposition 6.14 of [BenSassonSudan2008], §6.5,
+pp. 594–595. For the paper's inclusive bounds `d' < d`, take `k = d + 1` and `g = X ^ (d - d')`.
+The bound here counts absolute symbol errors and admits any polynomial multiplier. -/
 theorem mem_reedSolomon_of_close_mul_eval (hα : Function.Injective α) {g : F[X]}
-    (hg : g ≠ 0) {w u v : ι → F} (hu : u ∈ reedSolomon α k) (hv : v ∈ reedSolomon α k)
+    {w u v : ι → F} (hu : u ∈ reedSolomon α k) (hv : v ∈ reedSolomon α k)
     (hsize : hammingDist w u + hammingDist (fun i => g.eval (α i) * w i) v +
       (k + g.natDegree) ≤ Fintype.card ι) :
     u ∈ reedSolomon α (k - g.natDegree) := by
+  by_cases hg : g = 0
+  · simpa only [hg, natDegree_zero, Nat.sub_zero] using hu
   obtain ⟨p, hp, rfl⟩ := mem_reedSolomon.mp hu
   obtain ⟨q, hq, rfl⟩ := mem_reedSolomon.mp hv
   by_cases hp0 : p = 0
   · exact eval_mem_reedSolomon α (by simp [hp0])
-  have hpNat := (natDegree_lt_iff_degree_lt hp0).mpr hp
-  have hdeg := natDegree_mul hg hp0
   let agree := Finset.univ.filter fun i => (g * p).eval (α i) = q.eval (α i)
   have hdist : hammingDist (fun i => (g * p).eval (α i)) (fun i => q.eval (α i)) ≤
       hammingDist w (fun i => p.eval (α i)) +
@@ -284,13 +289,15 @@ theorem mem_reedSolomon_of_close_mul_eval (hα : Function.Injective α) {g : F[X
     (fun i => (g * p).eval (α i)) (fun i => q.eval (α i))
   change agree.card + _ = _ at hcard
   have hagree : k + g.natDegree ≤ agree.card := by omega
-  have hprod : (g * p).degree < (k + g.natDegree : ℕ) :=
-    (natDegree_lt_iff_degree_lt (mul_ne_zero hg hp0)).mp (by omega)
+  have hprod : (g * p).degree < (k + g.natDegree : ℕ) := by
+    rw [mul_comm]
+    exact degree_mul_lt_add_of_lt_of_le hp degree_le_natDegree
   have heq : g * p = q := eq_of_degrees_lt_of_eval_index_eq agree hα.injOn
     (hprod.trans_le (by exact_mod_cast hagree))
     (hq.trans_le (by exact_mod_cast (show k ≤ agree.card by omega)))
     (fun i hi => (Finset.mem_filter.mp hi).2)
   have hqNat := (natDegree_lt_iff_degree_lt (heq ▸ mul_ne_zero hg hp0)).mpr hq
+  have hdeg := natDegree_mul hg hp0
   rw [heq] at hdeg
   exact eval_mem_reedSolomon α ((natDegree_lt_iff_degree_lt hp0).mp (by omega))
 
