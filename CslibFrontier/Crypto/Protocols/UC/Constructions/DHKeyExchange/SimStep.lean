@@ -232,6 +232,104 @@ private theorem computable_submitSlot :
     (by realize_ppt : ComputableInPolyTime (fun p : AuthSlot × List Bool => ((0, p.2), p.1))
       (encProd encAuthSlot encBits) (encProd (encProd encUnary encBits) encAuthSlot))
 
+/-- Internal input bundle for `dhSyncAuth`: corruption set, ideal status, exponents, and duplex
+state. -/
+private structure SyncAuthIn (F : DecodablePrimeOrderGroupFamily) where
+  /-- Corrupted party set. -/
+  corrupted : Finset (Fin 2)
+  /-- Ideal key-exchange group status. -/
+  status : KeGroupStatus F
+  /-- Simulator exponents. -/
+  exps : DhExps
+  /-- Authenticated duplex channel state. -/
+  auth : DuplexState
+
+/-- Internal context `(corrupted, auth)` shared by party and backdoor duplex routing. -/
+private structure DuplexCtx where
+  /-- Corrupted party set. -/
+  corrupted : Finset (Fin 2)
+  /-- Authenticated duplex channel state. -/
+  auth : DuplexState
+
+/-- Decoded party request `(party, msg)` for duplex routing (`none` = recv, `some w` = send). -/
+private structure DuplexPartyReq where
+  /-- Target party index. -/
+  party : Fin 2
+  /-- Optional message payload (`none` for `recv`, `some w` for `send w`). -/
+  msg : Option (List Bool)
+
+/-- Internal input bundle for routed duplex party queries. -/
+private structure DuplexPartyIn where
+  /-- Shared corruption set and duplex state. -/
+  ctx : DuplexCtx
+  /-- Decoded party request. -/
+  req : DuplexPartyReq
+
+/-- Decoded backdoor request `(isRelease, isOne)` for duplex routing. -/
+private structure DuplexBackdoorReq where
+  /-- `false` for `leak`, `true` for `release`. -/
+  isRelease : Bool
+  /-- `false` for party `0`, `true` for party `1`. -/
+  isOne : Bool
+
+/-- Internal input bundle for routed duplex backdoor queries. -/
+private structure DuplexBackdoorIn where
+  /-- Shared corruption set and duplex state. -/
+  ctx : DuplexCtx
+  /-- Decoded backdoor request. -/
+  req : DuplexBackdoorReq
+
+/-- Internal input bundle for `dhFlushSlots`: corruption set, group description, exponents, and
+duplex state. -/
+private structure FlushSlotsIn (F : DecodablePrimeOrderGroupFamily) where
+  /-- Corrupted party set. -/
+  corrupted : Finset (Fin 2)
+  /-- Group description. -/
+  desc : F.Desc
+  /-- Simulator exponents. -/
+  exps : DhExps
+  /-- Authenticated duplex channel state. -/
+  auth : DuplexState
+
+/-- Encoding of `DuplexPartyReq` matching `encProd (encFinEnum (Fin 2)) (encSilentOption encBits)`.
+-/
+private enc_structure encDuplexPartyReq : DuplexPartyReq where
+  party : (encFinEnum (Fin 2)), msg : (encSilentOption encBits)
+
+/-- Encoding of `DuplexBackdoorReq` matching `encProd encBool encBool`. -/
+private enc_structure encDuplexBackdoorReq : DuplexBackdoorReq where
+  isRelease : encBool, isOne : encBool
+
+noncomputable section
+
+/-- Encoding of `SyncAuthIn F` matching `encProd (encFinite (Finset (Fin 2)))` paired with
+`encProd (encKeGroupStatus F) (encProd encDhExps encDuplexState)`. -/
+private enc_structure encSyncAuthIn (F : DecodablePrimeOrderGroupFamily) : SyncAuthIn F where
+  corrupted : (encFinite (Finset (Fin 2))),
+  status : (encKeGroupStatus F),
+  exps : encDhExps,
+  auth : encDuplexState
+
+/-- Encoding of `DuplexCtx` matching `encProd (encFinite (Finset (Fin 2))) encDuplexState`. -/
+private enc_structure encDuplexCtx : DuplexCtx where
+  corrupted : (encFinite (Finset (Fin 2))), auth : encDuplexState
+
+/-- Encoding of `DuplexPartyIn` matching `encProd encDuplexCtx encDuplexPartyReq`. -/
+private enc_structure encDuplexPartyIn : DuplexPartyIn where
+  ctx : encDuplexCtx, req : encDuplexPartyReq
+
+/-- Encoding of `DuplexBackdoorIn` matching `encProd encDuplexCtx encDuplexBackdoorReq`. -/
+private enc_structure encDuplexBackdoorIn : DuplexBackdoorIn where
+  ctx : encDuplexCtx, req : encDuplexBackdoorReq
+
+/-- Encoding of `FlushSlotsIn F` matching
+`encProd (encFinite (Finset (Fin 2))) (encProd F.encDesc (encProd encDhExps encDuplexState))`. -/
+private enc_structure encFlushSlotsIn (F : DecodablePrimeOrderGroupFamily) : FlushSlotsIn F where
+  corrupted : (encFinite (Finset (Fin 2))),
+  desc : F.encDesc,
+  exps : encDhExps,
+  auth : encDuplexState
+
 /-- `dhSyncAuth` is computable in polynomial time. -/
 theorem computable_dhSyncAuth (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) :
@@ -244,17 +342,23 @@ theorem computable_dhSyncAuth (F : DecodablePrimeOrderGroupFamily)
   rw [keBackdoorPort_reply]
   have := computable_shareWord F
   have := computable_submitSlot
-  refine (by realize_ppt : ComputableInPolyTime
-    (fun p : Finset (Fin 2) × KeGroupStatus F × DhExps × DuplexState =>
-      ({ secParam := p.2.2.2.secParam
-         slot0 := if decide ((0 : Fin 2) ∉ p.1) && p.2.1.req0 then
-           p.2.2.2.slot0.submit (fun _ => true) (shareWord F p.2.1.desc p.2.2.1.exp0)
-           else p.2.2.2.slot0
-         slot1 := if decide ((1 : Fin 2) ∉ p.1) && p.2.1.req1 then
-           p.2.2.2.slot1.submit (fun _ => true) (shareWord F p.2.1.desc p.2.2.1.exp1)
-           else p.2.2.2.slot1 } : DuplexState)) _ _).of_enc_eq fun p => ?_
-  by_cases h0 : (0 : Fin 2) ∈ p.1 <;> by_cases h1 : (1 : Fin 2) ∈ p.1 <;>
-    cases hr0 : p.2.1.req0 <;> cases hr1 : p.2.1.req1 <;>
+  have hstruct : ComputableInPolyTime
+      (fun s : SyncAuthIn F =>
+        ({ secParam := s.auth.secParam
+           slot0 := if decide ((0 : Fin 2) ∉ s.corrupted) && s.status.req0 then
+             s.auth.slot0.submit (fun _ => true) (shareWord F s.status.desc s.exps.exp0)
+             else s.auth.slot0
+           slot1 := if decide ((1 : Fin 2) ∉ s.corrupted) && s.status.req1 then
+             s.auth.slot1.submit (fun _ => true) (shareWord F s.status.desc s.exps.exp1)
+             else s.auth.slot1 } : DuplexState))
+      (encSyncAuthIn F) encDuplexState := by
+    realize_ppt
+  refine (hstruct.comp (ComputableInPolyTime.of_eq
+    (f := fun p : Finset (Fin 2) × KeGroupStatus F × DhExps × DuplexState =>
+      (⟨p.1, p.2.1, p.2.2.1, p.2.2.2⟩ : SyncAuthIn F))
+    fun _ => rfl)).of_enc_eq fun ⟨C, st, e, auth⟩ => ?_
+  by_cases h0 : (0 : Fin 2) ∈ C <;> by_cases h1 : (1 : Fin 2) ∈ C <;>
+    cases hr0 : st.req0 <;> cases hr1 : st.req1 <;>
     simp [dhSyncAuth, KeGroupStatus.req, DuplexState.get, DuplexState.set, DhExps.get,
       h0, h1, hr0, hr1]
 
@@ -265,38 +369,39 @@ theorem computable_duplexRouted :
         DuplexState.routed (fun _ _ => true) p.1 p.2.2 p.2.1)
       (encProd (encFinite (Finset (Fin 2))) (encProd encDuplexState duplexNetPort.query))
       (encProd duplexNetPort.reply encDuplexState) := by
-  let ctxEnc := encProd (encFinite (Finset (Fin 2))) encDuplexState
   let resEnc := encProd duplexNetPort.reply encDuplexState
+  let outEnc := encProd (encSum (encSilentOption encBits) (encSilentOption encBits)) encDuplexState
   have hparty : ComputableInPolyTime
-      (fun p : (Finset (Fin 2) × DuplexState) × (Fin 2 × AuthInput) =>
-        DuplexState.routed (fun _ _ => true) p.1.1 (.inl p.2) p.1.2)
-      (encProd ctxEnc duplexPartyPort.query) resEnc := by
+      (fun p : DuplexCtx × (Fin 2 × AuthInput) =>
+        DuplexState.routed (fun _ _ => true) p.1.corrupted (.inl p.2) p.1.auth)
+      (encProd encDuplexCtx duplexPartyPort.query) resEnc := by
     have := computable_authSlot_read
     have := computable_submitSlot
-    let outEnc := encProd (encSum (encSilentOption encBits) (encSilentOption encBits))
-      encDuplexState
     have hfull : ComputableInPolyTime
-        (fun p : (Finset (Fin 2) × DuplexState) × (Fin 2 × Option (List Bool)) =>
-          if decide (p.2.1 ∈ p.1.1) then
-            p.2.2.elim
-              ((Sum.inl (if decide (p.2.1 = 0) then p.1.2.slot1.read else p.1.2.slot0.read) :
-                RoutedNetR (List Bool) (Option (List Bool))), p.1.2)
+        (fun s : DuplexPartyIn =>
+          if decide (s.req.party ∈ s.ctx.corrupted) then
+            s.req.msg.elim
+              ((Sum.inl (if decide (s.req.party = 0) then s.ctx.auth.slot1.read
+                  else s.ctx.auth.slot0.read) :
+                RoutedNetR (List Bool) (Option (List Bool))), s.ctx.auth)
               (fun w =>
                 ((Sum.inl none : RoutedNetR (List Bool) (Option (List Bool))),
-                  ({ secParam := p.1.2.secParam
-                     slot0 := if decide (p.2.1 = 0) then
-                       p.1.2.slot0.submit (fun _ => true) w else p.1.2.slot0
-                     slot1 := if decide (p.2.1 = 0) then
-                       p.1.2.slot1 else p.1.2.slot1.submit (fun _ => true) w } : DuplexState)))
-          else ((Sum.inl none : RoutedNetR (List Bool) (Option (List Bool))), p.1.2))
-        (encProd ctxEnc (encProd (encFinEnum (Fin 2)) (encSilentOption encBits))) outEnc := by
-      unfold ctxEnc outEnc
+                  ({ secParam := s.ctx.auth.secParam
+                     slot0 := if decide (s.req.party = 0) then
+                       s.ctx.auth.slot0.submit (fun _ => true) w else s.ctx.auth.slot0
+                     slot1 := if decide (s.req.party = 0) then
+                       s.ctx.auth.slot1 else s.ctx.auth.slot1.submit (fun _ => true) w } :
+                    DuplexState)))
+          else ((Sum.inl none : RoutedNetR (List Bool) (Option (List Bool))), s.ctx.auth))
+        encDuplexPartyIn outEnc := by
+      unfold outEnc
       realize_ppt
     refine (hfull.comp (ComputableInPolyTime.of_eq
-      (f := fun p : (Finset (Fin 2) × DuplexState) × (Fin 2 × AuthInput) =>
-        (p.1, (p.2.1, match p.2.2 with | .recv => none | .send w => some w)))
+      (f := fun p : DuplexCtx × (Fin 2 × AuthInput) =>
+        (⟨p.1, ⟨p.2.1, match p.2.2 with | .recv => none | .send w => some w⟩⟩ : DuplexPartyIn))
       fun ⟨c, i, x⟩ => by
-        simp only [encProd_apply, duplexPartyPort_query]; rfl)).of_enc_eq fun ⟨⟨C, d⟩, i, x⟩ => ?_
+        simp only [encDuplexPartyIn_apply, encDuplexPartyReq_apply, encProd_apply,
+          duplexPartyPort_query]; rfl)).of_enc_eq fun ⟨⟨C, d⟩, i, x⟩ => ?_
     have hres : ∀ r, resEnc r = outEnc r := fun ⟨rep, st⟩ => by
       cases rep <;> simp [resEnc, outEnc, duplexNetPort, WordPort.sum]
     rw [hres]
@@ -306,32 +411,32 @@ theorem computable_duplexRouted :
         Function.comp_apply, decide_true, decide_false, Bool.false_eq_true, Option.elim_none,
         Option.elim_some] <;> rfl
   have hback : ComputableInPolyTime
-      (fun p : (Finset (Fin 2) × DuplexState) × DuplexBackdoor =>
-        DuplexState.routed (fun _ _ => true) p.1.1 (.inr p.2) p.1.2)
-      (encProd ctxEnc duplexBackdoorPort.query) resEnc := by
+      (fun p : DuplexCtx × DuplexBackdoor =>
+        DuplexState.routed (fun _ _ => true) p.1.corrupted (.inr p.2) p.1.auth)
+      (encProd encDuplexCtx duplexBackdoorPort.query) resEnc := by
     have := computable_authSlot_release
-    let outEnc := encProd (encSum (encSilentOption encBits) (encSilentOption encBits))
-      encDuplexState
     have hfull : ComputableInPolyTime
-        (fun p : (Finset (Fin 2) × DuplexState) × (Bool × Bool) =>
-          if p.2.1 then
+        (fun s : DuplexBackdoorIn =>
+          if s.req.isRelease then
             ((Sum.inr none : RoutedNetR (List Bool) (Option (List Bool))),
-              ({ secParam := p.1.2.secParam
-                 slot0 := if p.2.2 then p.1.2.slot0 else p.1.2.slot0.release
-                 slot1 := if p.2.2 then p.1.2.slot1.release else p.1.2.slot1 } : DuplexState))
+              ({ secParam := s.ctx.auth.secParam
+                 slot0 := if s.req.isOne then s.ctx.auth.slot0 else s.ctx.auth.slot0.release
+                 slot1 := if s.req.isOne then s.ctx.auth.slot1.release else s.ctx.auth.slot1 } :
+                DuplexState))
           else
-            ((Sum.inr (if p.2.2 then p.1.2.slot1.msg else p.1.2.slot0.msg) :
-              RoutedNetR (List Bool) (Option (List Bool))), p.1.2))
-        (encProd ctxEnc (encProd encBool encBool)) outEnc := by
-      unfold ctxEnc outEnc
+            ((Sum.inr (if s.req.isOne then s.ctx.auth.slot1.msg else s.ctx.auth.slot0.msg) :
+              RoutedNetR (List Bool) (Option (List Bool))), s.ctx.auth))
+        encDuplexBackdoorIn outEnc := by
+      unfold outEnc
       realize_ppt
     refine (hfull.comp (ComputableInPolyTime.of_eq
-      (f := fun p : (Finset (Fin 2) × DuplexState) × DuplexBackdoor =>
-        (p.1, match p.2 with
-          | .leak i => (false, decide (i = 1))
-          | .release i => (true, decide (i = 1))))
+      (f := fun p : DuplexCtx × DuplexBackdoor =>
+        (⟨p.1, match p.2 with
+          | .leak i => ⟨false, decide (i = 1)⟩
+          | .release i => ⟨true, decide (i = 1)⟩⟩ : DuplexBackdoorIn))
       fun ⟨c, q⟩ => by
-        simp only [encProd_apply, duplexBackdoorPort_query]; rfl)).of_enc_eq fun ⟨⟨C, d⟩, q⟩ => ?_
+        cases q <;> simp only [encDuplexBackdoorIn_apply, encDuplexBackdoorReq_apply, encProd_apply,
+          duplexBackdoorPort_query])).of_enc_eq fun ⟨⟨C, d⟩, q⟩ => ?_
     have hres : ∀ r, resEnc r = outEnc r := fun ⟨rep, st⟩ => by
       cases rep <;> simp [resEnc, outEnc, duplexNetPort, WordPort.sum]
     rw [hres]
@@ -340,17 +445,17 @@ theorem computable_duplexRouted :
     | leak i => fin_cases i <;> rfl
     | release i => fin_cases i <;> rfl
   have hsum := ComputableInPolyTime.sumElimSnd
-    (left := fun (c : Finset (Fin 2) × DuplexState) (q : Fin 2 × AuthInput) =>
-      DuplexState.routed (fun _ _ => true) c.1 (.inl q) c.2)
-    (right := fun (c : Finset (Fin 2) × DuplexState) (q : DuplexBackdoor) =>
-      DuplexState.routed (fun _ _ => true) c.1 (.inr q) c.2)
+    (left := fun (c : DuplexCtx) (q : Fin 2 × AuthInput) =>
+      DuplexState.routed (fun _ _ => true) c.corrupted (.inl q) c.auth)
+    (right := fun (c : DuplexCtx) (q : DuplexBackdoor) =>
+      DuplexState.routed (fun _ _ => true) c.corrupted (.inr q) c.auth)
     hparty hback
   exact (hsum.comp (by
-    unfold ctxEnc; realize_ppt : ComputableInPolyTime
+    realize_ppt : ComputableInPolyTime
       (fun p : Finset (Fin 2) × DuplexState × RoutedNetQ 2 AuthInput DuplexBackdoor =>
-        ((p.1, p.2.1), p.2.2))
+        ((⟨p.1, p.2.1⟩ : DuplexCtx), p.2.2))
       (encProd (encFinite (Finset (Fin 2))) (encProd encDuplexState duplexNetPort.query))
-      (encProd ctxEnc duplexNetPort.query))).of_enc_eq fun ⟨C, d, q⟩ => by
+      (encProd encDuplexCtx duplexNetPort.query))).of_enc_eq fun ⟨C, d, q⟩ => by
     apply congrArg resEnc
     cases q <;> rfl
 
@@ -376,23 +481,31 @@ theorem computable_dhFlushSlots (F : DecodablePrimeOrderGroupFamily)
       (slot.msg.elim none fun w => deriveKey F d e w).elim
         (none, none) fun k => (some (KeBackdoor.setKey k), some (KeBackdoor.deliver j))
     else (none, none)
-  exact (by
-    dsimp only [flushCorrupt]
-    realize_ppt : ComputableInPolyTime
-      (fun p : Finset (Fin 2) × F.Desc × DhExps × DuplexState =>
-        let c0 := decide ((0 : Fin 2) ∈ p.1)
-        let c1 := decide ((1 : Fin 2) ∈ p.1)
+  have hstruct : ComputableInPolyTime
+      (fun s : FlushSlotsIn F =>
+        let c0 := decide ((0 : Fin 2) ∈ s.corrupted)
+        let c1 := decide ((1 : Fin 2) ∈ s.corrupted)
         if !c0 && !c1 then
-          (if p.2.2.2.slot1.released then some (KeBackdoor.deliver 0) else none,
-           if p.2.2.2.slot0.released then some (KeBackdoor.deliver 1) else none)
-        else if !c0 && c1 then flushCorrupt 0 p.2.1 p.2.2.1.exp0 p.2.2.2.slot1
-        else if c0 && !c1 then flushCorrupt 1 p.2.1 p.2.2.1.exp1 p.2.2.2.slot0
-        else (none, none)) _ _).of_enc_eq fun ⟨C, d, e, auth⟩ => by
+          (if s.auth.slot1.released then some (KeBackdoor.deliver 0) else none,
+           if s.auth.slot0.released then some (KeBackdoor.deliver 1) else none)
+        else if !c0 && c1 then flushCorrupt 0 s.desc s.exps.exp0 s.auth.slot1
+        else if c0 && !c1 then flushCorrupt 1 s.desc s.exps.exp1 s.auth.slot0
+        else (none, none))
+      (encFlushSlotsIn F)
+      (encProd (encSilentOption (keBackdoorPort F descDecoder).query)
+        (encSilentOption (keBackdoorPort F descDecoder).query)) := by
+    dsimp only [flushCorrupt]
+    realize_ppt
+  exact (hstruct.comp (ComputableInPolyTime.of_eq
+    (f := fun p : Finset (Fin 2) × F.Desc × DhExps × DuplexState =>
+      (⟨p.1, p.2.1, p.2.2.1, p.2.2.2⟩ : FlushSlotsIn F))
+    fun _ => rfl)).of_enc_eq fun ⟨C, d, e, auth⟩ => by
     apply congrArg (encProd (encSilentOption (keBackdoorPort F descDecoder).query)
       (encSilentOption (keBackdoorPort F descDecoder).query))
     by_cases h0 : (0 : Fin 2) ∈ C <;> by_cases h1 : (1 : Fin 2) ∈ C <;>
-      simp only [dhFlushSlots, flushCorrupt, h0, h1, decide_true, decide_false, Bool.not_true,
-        Bool.not_false, Bool.and_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+      simp only [Function.comp_apply, dhFlushSlots, flushCorrupt, h0, h1, decide_true, decide_false,
+        Bool.not_true, Bool.not_false, Bool.and_true, Bool.and_false, Bool.false_eq_true,
+        ↓reduceIte]
     · split_ifs
       · cases auth.slot0.msg with
         | none => rfl
@@ -408,16 +521,40 @@ theorem computable_dhFlushSlots (F : DecodablePrimeOrderGroupFamily)
           cases deriveKey F d e.exp0 w <;> rfl
       · rfl
 
+end
+
+/-- Internal key `(secParam, desc)` for sampling or resolving simulator exponents. -/
+private structure ResolveExpsKey (F : DecodablePrimeOrderGroupFamily) where
+  /-- Security parameter in unary. -/
+  secParam : ℕ
+  /-- Group description. -/
+  desc : F.Desc
+
+/-- Encoding of `ResolveExpsKey F` matching `encProd encUnary F.encDesc`. -/
+private enc_structure encResolveExpsKey (F : DecodablePrimeOrderGroupFamily) :
+    ResolveExpsKey F where
+  secParam : encUnary, desc : F.encDesc
+
+/-- Internal input bundle `(key, prev)` for `isPPTOn_dhResolveExps`. -/
+private structure ResolveExpsIn (F : DecodablePrimeOrderGroupFamily) where
+  /-- Security parameter and group description. -/
+  key : ResolveExpsKey F
+  /-- Optional previously sampled exponents. -/
+  prev : Option DhExps
+
+/-- Encoding of `ResolveExpsIn F` matching
+`encProd (encResolveExpsKey F) (encSilentOption encDhExps)`. -/
+private enc_structure encResolveExpsIn (F : DecodablePrimeOrderGroupFamily) :
+    ResolveExpsIn F where
+  key : (encResolveExpsKey F), prev : (encSilentOption encDhExps)
+
 private theorem isPPTOn_dhSampleExps (F : DecodablePrimeOrderGroupFamily) :
-    IsPPTOn (encProd encUnary F.encDesc) encDhExps (fun p : ℕ × F.Desc => do
-      let x0 ← F.sampleExp p.1 p.2
-      let x1 ← F.sampleExp p.1 p.2
-      return { exp0 := x0 % F.order p.2, exp1 := x1 % F.order p.2 }) := by
+    IsPPTOn (encResolveExpsKey F) encDhExps (fun k : ResolveExpsKey F => do
+      let x0 ← F.sampleExp k.secParam k.desc
+      let x1 ← F.sampleExp k.secParam k.desc
+      return { exp0 := x0 % F.order k.desc, exp1 := x1 % F.order k.desc }) := by
   have hs := F.toPrimeOrderGroupFamily.isPPTOn_sampleExp
-    (by realize_ppt : ComputableInPolyTime (fun p : ℕ × F.Desc => p.1)
-      (encProd encUnary F.encDesc) encUnary)
-    (by realize_ppt : ComputableInPolyTime (fun p : ℕ × F.Desc => p.2)
-      (encProd encUnary F.encDesc) F.encDesc)
+    (encResolveExpsKey_secParam_polyTime F .id') (encResolveExpsKey_desc_polyTime F .id')
   have hord := F.computableInPolyTime_order
   have hmod : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 % p.2) (encProd encNat encNat) encNat :=
     ComputableInPolyTime.binary_mod' (by realize_ppt) (by realize_ppt)
@@ -431,17 +568,20 @@ theorem isPPTOn_dhResolveExps (F : DecodablePrimeOrderGroupFamily) :
   have hmod : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 % p.2) (encProd encNat encNat) encNat :=
     ComputableInPolyTime.binary_mod' (by realize_ppt) (by realize_ppt)
   have hsamp := isPPTOn_dhSampleExps F
-  refine (by realize_ppt : IsPPTOn
-    (encProd (encProd encUnary F.encDesc) (encSilentOption encDhExps)) encDhExps
-    (fun p : (ℕ × F.Desc) × Option DhExps =>
-      p.2.elim
-        (do
-          let x0 ← F.sampleExp p.1.1 p.1.2
-          let x1 ← F.sampleExp p.1.1 p.1.2
-          pure ({ exp0 := x0 % F.order p.1.2, exp1 := x1 % F.order p.1.2 } : DhExps))
-        (fun prev => pure ({ exp0 := prev.exp0 % F.order p.1.2,
-                             exp1 := prev.exp1 % F.order p.1.2 } : DhExps)))).congr
-      fun ⟨⟨κ, d⟩, ox⟩ => by
+  have hstruct : IsPPTOn (encResolveExpsIn F) encDhExps
+      (fun s : ResolveExpsIn F =>
+        s.prev.elim
+          (do
+            let x0 ← F.sampleExp s.key.secParam s.key.desc
+            let x1 ← F.sampleExp s.key.secParam s.key.desc
+            pure ({ exp0 := x0 % F.order s.key.desc,
+                    exp1 := x1 % F.order s.key.desc } : DhExps))
+          (fun prev => pure ({ exp0 := prev.exp0 % F.order s.key.desc,
+                               exp1 := prev.exp1 % F.order s.key.desc } : DhExps))) := by
+    realize_ppt
+  refine (hstruct.preprocess (ComputableInPolyTime.of_eq
+    (f := fun p : (ℕ × F.Desc) × Option DhExps => (⟨⟨p.1.1, p.1.2⟩, p.2⟩ : ResolveExpsIn F))
+    fun _ => rfl)).congr fun ⟨⟨κ, d⟩, ox⟩ => by
     cases ox <;> rfl
 
 end Cslib.Crypto.Protocols.UC

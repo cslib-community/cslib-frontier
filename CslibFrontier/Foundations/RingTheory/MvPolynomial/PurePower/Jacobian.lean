@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.MvPolynomial.PDerivDegree
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.Determinant
+import CslibFrontier.Tactic.TotalDegree
 public import Mathlib.Algebra.MvPolynomial.PDeriv
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 
@@ -57,7 +57,6 @@ theorem totalDegree_jacobian_le (d : ℕ) (r : Fin n → MvPolynomial (Fin n) S)
   classical
   refine (totalDegree_det_le _ d fun i j => (totalDegree_pderiv_le _ j).trans ?_).trans_eq
     (by rw [Fintype.card_fin])
-  exact Nat.sub_le_of_le_add <|
-    totalDegree_sub_le (totalDegree_X_pow_le i _) ((hr i).trans (Nat.le_succ d))
+  exact Nat.sub_le_of_le_add (by total_degree)
 
 end MvPolynomial.PurePower

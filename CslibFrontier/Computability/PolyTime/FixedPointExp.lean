@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Logic.Function.Iterate
 import CslibFrontier.Tactic.LinarithCast
@@ -178,47 +179,60 @@ private theorem abs_altStep_sub_le {acc term n : ℕ} {A t B e e' : ℝ}
       show (acc : ℝ) - term - (A + -t) = (acc - A) - (term - t) by ring]
     exact (abs_sub _ _).trans (add_le_add ih ht)
 
-/-- One step of fixed-point `arctan(1/d)` series at scale `S`: state is `(k, (powTerm, acc))`. -/
-private def arctanStep (dSq : ℕ) (st : ℕ × (ℕ × ℕ)) : ℕ × (ℕ × ℕ) :=
-  let k := st.1
-  let powTerm := st.2.1
-  let acc := st.2.2
-  let term := powTerm / (2 * k + 1)
-  let acc' := if k % 2 = 0 then acc + term else acc - term
-  (k + 1, (powTerm / dSq, acc'))
+/-- State of the fixed-point `arctan(1/d)` series loop: term index `idx`, current power term
+`powTerm`, and running accumulator `acc`. -/
+private structure ArctanState where
+  /-- Current series index `k`. -/
+  idx : ℕ
+  /-- Current fixed-point power term `⌊2^M / d^(2k+1)⌋`. -/
+  powTerm : ℕ
+  /-- Current alternating partial sum accumulator. -/
+  acc : ℕ
+
+/-- Binary encoding of `ArctanState` in field order `(idx, powTerm, acc)` via
+`encProd encNat (encProd encNat encNat)`. -/
+private enc_structure encArctanState : ArctanState where
+  idx : encNat, powTerm : encNat, acc : encNat
+
+/-- One step of fixed-point `arctan(1/d)` series at scale `S`. -/
+private def arctanStep (dSq : ℕ) (st : ArctanState) : ArctanState :=
+  let term := st.powTerm / (2 * st.idx + 1)
+  let acc' := if st.idx % 2 = 0 then st.acc + term else st.acc - term
+  ⟨st.idx + 1, st.powTerm / dSq, acc'⟩
 
 /-- Fixed-point approximation to `2 ^ M * arctan (1 / d)` using `2 * L` terms. -/
 private def arctanInvApprox (d M L : ℕ) : ℕ :=
-  ((arctanStep (d * d))^[2 * L] (0, (2 ^ M / d, 0))).2.2
+  ((arctanStep (d * d))^[2 * L] ⟨0, 2 ^ M / d, 0⟩).acc
 
-private theorem arctanStep_fst (dSq : ℕ) (st : ℕ × (ℕ × ℕ)) (i : ℕ) :
-    ((arctanStep dSq)^[i] st).1 = st.1 + i :=
-  Function.Semiconj.iterate_right_add_one (g := Prod.fst) (f := arctanStep dSq) (fun _ => rfl) i st
+private theorem arctanStep_idx (dSq : ℕ) (st : ArctanState) (i : ℕ) :
+    ((arctanStep dSq)^[i] st).idx = st.idx + i :=
+  Function.Semiconj.iterate_right_add_one (g := ArctanState.idx) (f := arctanStep dSq)
+    (fun _ => rfl) i st
 
 private theorem arctanStep_inv (d M : ℕ) (i : ℕ) :
-    let st := (arctanStep (d * d))^[i] (0, (2 ^ M / d, 0))
-    let term := st.2.1 / (2 * st.1 + 1)
-    st.2.1 ≤ 2 ^ M ∧
-      (if i % 2 = 0 then st.2.2 + term ≤ 2 ^ M else term ≤ st.2.2 ∧ st.2.2 ≤ 2 ^ M) := by
+    let st := (arctanStep (d * d))^[i] ⟨0, 2 ^ M / d, 0⟩
+    let term := st.powTerm / (2 * st.idx + 1)
+    st.powTerm ≤ 2 ^ M ∧
+      (if i % 2 = 0 then st.acc + term ≤ 2 ^ M else term ≤ st.acc ∧ st.acc ≤ 2 ^ M) := by
   induction i with
   | zero =>
     simp only [Function.iterate_zero, id_eq, Nat.zero_mod, ↓reduceIte, zero_add]
     exact ⟨Nat.div_le_self _ _, (Nat.div_le_self _ _).trans (Nat.div_le_self _ _)⟩
   | succ i ih =>
-    set st := (arctanStep (d * d))^[i] (0, (2 ^ M / d, 0)) with hst_def
-    have hfst : st.1 = i := by simpa [hst_def] using arctanStep_fst (d * d) (0, (2 ^ M / d, 0)) i
-    have hterm_le : (st.2.1 / (d * d)) / (2 * (i + 1) + 1) ≤ st.2.1 / (2 * i + 1) :=
+    set st := (arctanStep (d * d))^[i] ⟨0, 2 ^ M / d, 0⟩ with hst_def
+    have hidx : st.idx = i := by simpa [hst_def] using arctanStep_idx (d * d) ⟨0, 2 ^ M / d, 0⟩ i
+    have hterm_le : (st.powTerm / (d * d)) / (2 * (i + 1) + 1) ≤ st.powTerm / (2 * i + 1) :=
       (Nat.div_le_div_right (Nat.div_le_self _ _)).trans
         (Nat.div_le_div_left (by omega) (by omega))
-    have := Nat.div_le_self st.2.1 (d * d)
+    have := Nat.div_le_self st.powTerm (d * d)
     rw [Function.iterate_succ_apply']
     dsimp only [arctanStep] at ih ⊢
-    rw [← hst_def, hfst] at ⊢
-    rw [hfst] at ih
+    rw [← hst_def, hidx] at ⊢
+    rw [hidx] at ih
     split_ifs at ih ⊢ <;> omega
 
 private theorem arctanStep_powTerm_error (d M : ℕ) (hd : 5 ≤ d) (i : ℕ) :
-    let p := ((arctanStep (d * d))^[i] (0, (2 ^ M / d, 0))).2.1
+    let p := ((arctanStep (d * d))^[i] ⟨0, 2 ^ M / d, 0⟩).powTerm
     (p : ℝ) ≤ (2 : ℝ) ^ M / (d : ℝ) ^ (2 * i + 1) ∧
       (2 : ℝ) ^ M / (d : ℝ) ^ (2 * i + 1) - (p : ℝ) ≤ 2 := by
   have hd2 : (25 : ℝ) ≤ (d : ℝ) ^ 2 := by cast_nlinarith
@@ -231,7 +245,7 @@ private theorem arctanStep_powTerm_error (d M : ℕ) (hd : 5 ≤ d) (i : ℕ) :
   | succ i ih =>
     rw [Function.iterate_succ_apply']
     dsimp only [arctanStep]
-    set p := ((arctanStep (d * d))^[i] (0, (2 ^ M / d, 0))).2.1
+    set p := ((arctanStep (d * d))^[i] ⟨0, 2 ^ M / d, 0⟩).powTerm
     have h := cast_div_bounds p (d * d)
     rw [Nat.cast_mul, ← sq (d : ℝ)] at h
     have hpow : (2 : ℝ) ^ M / (d : ℝ) ^ (2 * (i + 1) + 1) =
@@ -252,7 +266,7 @@ private theorem arctanInvApprox_series_error (d M L : ℕ) (hd : 5 ≤ d) :
           ((-1 : ℝ) ^ k * (1 / (d : ℝ)) ^ (2 * k + 1) / (2 * k + 1 : ℝ))| ≤
       6 * (L : ℝ) := by
   have hgen : ∀ n : ℕ,
-      |(((arctanStep (d * d))^[n] (0, (2 ^ M / d, 0))).2.2 : ℝ) -
+      |(((arctanStep (d * d))^[n] ⟨0, 2 ^ M / d, 0⟩).acc : ℝ) -
           (2 : ℝ) ^ M * ∑ k ∈ Finset.range n,
             ((-1 : ℝ) ^ k * (1 / (d : ℝ)) ^ (2 * k + 1) / (2 * k + 1 : ℝ))| ≤
         3 * (n : ℝ) := by
@@ -262,31 +276,31 @@ private theorem arctanInvApprox_series_error (d M L : ℕ) (hd : 5 ≤ d) :
     | succ n ih =>
       have hinv := arctanStep_inv d M n
       have hp := arctanStep_powTerm_error d M hd n
-      set st := (arctanStep (d * d))^[n] (0, (2 ^ M / d, 0))
-      have hfst : st.1 = n := by simpa [st] using arctanStep_fst (d * d) (0, (2 ^ M / d, 0)) n
+      set st := (arctanStep (d * d))^[n] ⟨0, 2 ^ M / d, 0⟩
+      have hidx : st.idx = n := by simpa [st] using arctanStep_idx (d * d) ⟨0, 2 ^ M / d, 0⟩ n
       dsimp only at hinv hp
-      rw [hfst] at hinv
-      have h := cast_div_bounds st.2.1 (2 * n + 1)
-      set term : ℕ := st.2.1 / (2 * n + 1)
+      rw [hidx] at hinv
+      have h := cast_div_bounds st.powTerm (2 * n + 1)
+      set term : ℕ := st.powTerm / (2 * n + 1)
       push_cast at h
       have hterm_err :
           |(term : ℝ) - (2 : ℝ) ^ M * ((1 / (d : ℝ)) ^ (2 * n + 1) / (2 * n + 1 : ℝ))| ≤ 3 := by
         rw [one_div_pow, mul_div_assoc', mul_one_div]
         have h1 : ((2 : ℝ) ^ M / (d : ℝ) ^ (2 * n + 1)) / (2 * n + 1 : ℝ) -
-            (st.2.1 : ℝ) / (2 * n + 1 : ℝ) ≤ 2 := by
+            (st.powTerm : ℝ) / (2 * n + 1 : ℝ) ≤ 2 := by
           rw [← sub_div]
           exact (div_le_self (by linarith [hp.1])
             (by linarith [Nat.cast_nonneg (α := ℝ) n])).trans hp.2
-        have h2 : (st.2.1 : ℝ) / (2 * n + 1 : ℝ) ≤
+        have h2 : (st.powTerm : ℝ) / (2 * n + 1 : ℝ) ≤
             ((2 : ℝ) ^ M / (d : ℝ) ^ (2 * n + 1)) / (2 * n + 1 : ℝ) :=
           div_le_div_of_nonneg_right hp.1 (by positivity)
         rw [abs_le]
         constructor <;> linarith [h.1, h.2]
-      have hle : n % 2 = 1 → term ≤ st.2.2 := fun h => by
+      have hle : n % 2 = 1 → term ≤ st.acc := fun h => by
         rw [ite_eq_right (by omega)] at hinv; exact hinv.2.1
       rw [Function.iterate_succ_apply', Finset.sum_range_succ]
       dsimp only [arctanStep]
-      rw [hfst]
+      rw [hidx]
       exact (abs_altStep_sub_le (by ring) hle ih hterm_err).trans_eq (by push_cast; ring)
   simpa only [arctanInvApprox, Nat.cast_mul, Nat.cast_ofNat,
     show (3 : ℝ) * (2 * (L : ℝ)) = 6 * (L : ℝ) by ring]
@@ -425,25 +439,23 @@ theorem abs_piApprox_div_sub_pi_le (qBits : ℕ) :
 private theorem computableInPolyTime_arctanInvApprox (d : ℕ) :
     ComputableInPolyTime (fun p : ℕ × ℕ => arctanInvApprox d p.1 p.2)
       (encProd encUnary encUnary) encNat := by
-  have hstep : ComputableInPolyTime (arctanStep (d * d))
-      (encProd encNat (encProd encNat encNat)) (encProd encNat (encProd encNat encNat)) := by
-    have hcond : ComputableInPolyTime (fun st : ℕ × (ℕ × ℕ) => decide (st.1 % 2 = 0))
-        (encProd encNat (encProd encNat encNat)) encBool :=
-      (binary_mod' (fst encNat (encProd encNat encNat)) (const 2)).decide_eq' (const 0)
+  have hstep : ComputableInPolyTime (arctanStep (d * d)) encArctanState encArctanState := by
+    have hcond : ComputableInPolyTime (fun st : ArctanState => decide (st.idx % 2 = 0))
+        encArctanState encBool :=
+      (binary_mod' (encArctanState_idx_polyTime .id') (const 2)).decide_eq' (const 0)
     polytime [arctanStep]
   have := binary_two_pow
-  have hiter := iterate (encIn := encProd encUnary encUnary)
-    (encState := encProd encNat (encProd encNat encNat))
+  have hiter := iterate (encIn := encProd encUnary encUnary) (encState := encArctanState)
     (count := fun p : ℕ × ℕ => 2 * p.2)
-    (init := fun p : ℕ × ℕ => (0, (2 ^ p.1 / d, 0)))
+    (init := fun p : ℕ × ℕ => (⟨0, 2 ^ p.1 / d, 0⟩ : ArctanState))
     (by polytime) (by polytime) hstep
     (bound := fun p => 12 * (encProd encUnary encUnary p).length + 20) (by growth_poly)
     (fun p i hi => by
       have hinv := arctanStep_inv d p.1 i
-      have hfst : ((arctanStep (d * d))^[i] (0, (2 ^ p.1 / d, 0))).1 = i := by
-        simpa using arctanStep_fst (d * d) (0, (2 ^ p.1 / d, 0)) i
+      have hidx : ((arctanStep (d * d))^[i] ⟨0, 2 ^ p.1 / d, 0⟩).idx = i := by
+        simpa using arctanStep_idx (d * d) ⟨0, 2 ^ p.1 / d, 0⟩ i
       dsimp only at hinv
-      have hacc_le : ((arctanStep (d * d))^[i] (0, (2 ^ p.1 / d, 0))).2.2 ≤ 2 ^ p.1 := by
+      have hacc_le : ((arctanStep (d * d))^[i] ⟨0, 2 ^ p.1 / d, 0⟩).acc ≤ 2 ^ p.1 := by
         split_ifs at hinv
         exacts [(Nat.le_add_right _ _).trans hinv.2, hinv.2.2]
       have hl1 := length_encNat_le_of_lt_two_pow (lt_of_le_of_lt hi Nat.lt_two_pow_self)
@@ -451,9 +463,10 @@ private theorem computableInPolyTime_arctanInvApprox (d : ℕ) :
         length_encNat_le_of_lt_two_pow (hinv.1.trans_lt (Nat.pow_lt_pow_succ one_lt_two))
       have hl3 :=
         length_encNat_le_of_lt_two_pow (hacc_le.trans_lt (Nat.pow_lt_pow_succ one_lt_two))
-      simp only [length_encProd, encUnary_apply, List.length_replicate, hfst] at hl1 hl2 hl3 ⊢
+      simp only [encArctanState_apply, length_encProd, encUnary_apply, List.length_replicate,
+        hidx] at hl1 hl2 hl3 ⊢
       omega)
-  exact hiter.snd'.snd'
+  exact encArctanState_acc_polyTime hiter
 
 @[local fun_prop]
 private theorem computableInPolyTime_piGuard : ComputableInPolyTime piGuard encUnary encUnary := by
@@ -476,23 +489,43 @@ theorem computableInPolyTime_piApprox : ComputableInPolyTime piApprox encUnary e
 
 /-! ### 3. Pure-`ℕ` fixed-point `exp(-z)` and range-reduced powering -/
 
-private def expNegStep (par : ℕ × ℕ) (st : ℕ × (ℕ × ℕ)) : ℕ × (ℕ × ℕ) :=
-  let S := par.1
-  let zFp := par.2
-  let j := st.1
-  let term := st.2.1
-  let acc := st.2.2
-  let acc' := if j % 2 = 0 then acc + term else acc - term
-  let term' := (term * zFp) / ((j + 1) * S)
-  (j + 1, (term', acc'))
+/-- Fixed-point parameters `(scale, zFp)` for the alternating Taylor loop of `exp(-z)`. -/
+private structure ExpNegParam where
+  /-- Fixed-point scale `2 ^ qBits`. -/
+  scale : ℕ
+  /-- Clamped fixed-point numerator `min zFp scale`. -/
+  zFp : ℕ
+
+/-- Binary encoding of `ExpNegParam` in field order `(scale, zFp)` via `encProd encNat encNat`. -/
+private enc_structure encExpNegParam : ExpNegParam where
+  scale : encNat, zFp : encNat
+
+/-- State of the fixed-point `exp(-z)` Taylor loop: term index `idx`, current term `term`, and
+running alternating partial sum `acc`. -/
+private structure ExpNegState where
+  /-- Current series index `j`. -/
+  idx : ℕ
+  /-- Current fixed-point Taylor term `⌊scale * z^j / j!⌋`. -/
+  term : ℕ
+  /-- Current alternating partial sum accumulator. -/
+  acc : ℕ
+
+/-- Binary encoding of `ExpNegState` in field order `(idx, term, acc)` via
+`encProd encNat (encProd encNat encNat)`. -/
+private enc_structure encExpNegState : ExpNegState where
+  idx : encNat, term : encNat, acc : encNat
+
+private def expNegStep (par : ExpNegParam) (st : ExpNegState) : ExpNegState :=
+  let acc' := if st.idx % 2 = 0 then st.acc + st.term else st.acc - st.term
+  let term' := (st.term * par.zFp) / ((st.idx + 1) * par.scale)
+  ⟨st.idx + 1, term', acc'⟩
 
 /-- Fixed-point approximation to `2 ^ qBits * exp(-zFp / 2 ^ qBits)`
 using `2 * (qBits + 2)` terms. -/
 def expNegSeries (qBits zFp : ℕ) : ℕ :=
   let S := 2 ^ qBits
   let zC := min zFp S
-  let (_, (_, acc)) := (expNegStep (S, zC))^[2 * (qBits + 2)] (0, (S, 0))
-  acc
+  ((expNegStep ⟨S, zC⟩)^[2 * (qBits + 2)] ⟨0, S, 0⟩).acc
 
 /-- Range-reduced fixed-point approximation of `exp(-K * zFp / 2 ^ qBits)` via `K`-fold
 fixed-point multiplication `(P_r * base) / 2 ^ qBits` starting from `2 ^ qBits`. -/
@@ -501,23 +534,24 @@ def expNegPow (qBits zFp K : ℕ) : ℕ :=
   let b := expNegSeries qBits zFp
   (fun p => (p * b) / S)^[K] S
 
-private theorem expNegStep_fst (par : ℕ × ℕ) (st : ℕ × (ℕ × ℕ)) (i : ℕ) :
-    ((expNegStep par)^[i] st).1 = st.1 + i :=
-  Function.Semiconj.iterate_right_add_one (g := Prod.fst) (f := expNegStep par) (fun _ => rfl) i st
+private theorem expNegStep_idx (par : ExpNegParam) (st : ExpNegState) (i : ℕ) :
+    ((expNegStep par)^[i] st).idx = st.idx + i :=
+  Function.Semiconj.iterate_right_add_one (g := ExpNegState.idx) (f := expNegStep par)
+    (fun _ => rfl) i st
 
 private theorem expNegStep_inv (S zC : ℕ) (hz : zC ≤ S) (i : ℕ) :
-    let st := (expNegStep (S, zC))^[i] (0, (S, 0))
-    st.2.1 ≤ S ∧ (if i % 2 = 0 then st.2.2 + st.2.1 ≤ S else st.2.1 ≤ st.2.2 ∧ st.2.2 ≤ S) := by
+    let st := (expNegStep ⟨S, zC⟩)^[i] ⟨0, S, 0⟩
+    st.term ≤ S ∧ (if i % 2 = 0 then st.acc + st.term ≤ S else st.term ≤ st.acc ∧ st.acc ≤ S) := by
   induction i with
   | zero => simp
   | succ i ih =>
-    set st := (expNegStep (S, zC))^[i] (0, (S, 0)) with hst_def
-    have hfst : st.1 = i := by simpa [hst_def] using expNegStep_fst (S, zC) (0, (S, 0)) i
-    have hterm_le : (st.2.1 * zC) / ((i + 1) * S) ≤ st.2.1 := Nat.div_le_of_le_mul <| by
-      nlinarith [Nat.mul_le_mul_left st.2.1 hz, Nat.zero_le (i * S * st.2.1)]
+    set st := (expNegStep ⟨S, zC⟩)^[i] ⟨0, S, 0⟩ with hst_def
+    have hidx : st.idx = i := by simpa [hst_def] using expNegStep_idx ⟨S, zC⟩ ⟨0, S, 0⟩ i
+    have hterm_le : (st.term * zC) / ((i + 1) * S) ≤ st.term := Nat.div_le_of_le_mul <| by
+      nlinarith [Nat.mul_le_mul_left st.term hz, Nat.zero_le (i * S * st.term)]
     rw [Function.iterate_succ_apply']
     dsimp only [expNegStep] at ih ⊢
-    rw [← hst_def, hfst]
+    rw [← hst_def, hidx]
     split_ifs at ih ⊢ <;> omega
 
 /-- `expNegSeries qBits zFp` stays in `[0, 2 ^ qBits]`. -/
@@ -525,8 +559,7 @@ theorem expNegSeries_le (qBits zFp : ℕ) : expNegSeries qBits zFp ≤ 2 ^ qBits
   have hinv := expNegStep_inv (2 ^ qBits) (min zFp (2 ^ qBits)) (min_le_right _ _) (2 * (qBits + 2))
   have hev : (2 * (qBits + 2)) % 2 = 0 := by omega
   simp only [hev, ↓reduceIte] at hinv
-  change ((expNegStep (2 ^ qBits, min zFp (2 ^ qBits)))^[2 * (qBits + 2)]
-    (0, (2 ^ qBits, 0))).2.2 ≤ _
+  change ((expNegStep ⟨2 ^ qBits, min zFp (2 ^ qBits)⟩)^[2 * (qBits + 2)] ⟨0, 2 ^ qBits, 0⟩).acc ≤ _
   omega
 
 private theorem expNegPow_step_le (S b : ℕ) (hb : b ≤ S) (p : ℕ) (hp : p ≤ S) :
@@ -548,28 +581,27 @@ theorem computableInPolyTime_expNegSeries :
     ComputableInPolyTime (fun p : ℕ × ℕ => expNegSeries p.1 p.2)
       (encProd encUnary encNat) encNat := by
   have := binary_two_pow
-  have hstep : ComputableInPolyTime
-      (fun q : (ℕ × ℕ) × (ℕ × (ℕ × ℕ)) => expNegStep q.1 q.2)
-      (encProd (encProd encNat encNat) (encProd encNat (encProd encNat encNat)))
-      (encProd encNat (encProd encNat encNat)) := by
+  have hstep : ComputableInPolyTime (fun q : ExpNegParam × ExpNegState => expNegStep q.1 q.2)
+      (encProd encExpNegParam encExpNegState) encExpNegState := by
     have hcond : ComputableInPolyTime
-        (fun q : (ℕ × ℕ) × (ℕ × (ℕ × ℕ)) => decide (q.2.1 % 2 = 0))
-        (encProd (encProd encNat encNat) (encProd encNat (encProd encNat encNat))) encBool :=
-      (binary_mod' (snd (encProd encNat encNat) _).fst' (const 2)).decide_eq' (const 0)
+        (fun q : ExpNegParam × ExpNegState => decide (q.2.idx % 2 = 0))
+        (encProd encExpNegParam encExpNegState) encBool :=
+      (binary_mod' (encExpNegState_idx_polyTime (snd encExpNegParam encExpNegState))
+        (const 2)).decide_eq' (const 0)
     polytime [expNegStep]
-  have hiter := iterateWith (encPar := encProd encNat encNat)
-    (encState := encProd encNat (encProd encNat encNat))
-    (par := fun p : ℕ × ℕ => (2 ^ p.1, min p.2 (2 ^ p.1)))
+  have hiter := iterateWith (encIn := encProd encUnary encNat) (encPar := encExpNegParam)
+    (encState := encExpNegState)
+    (par := fun p : ℕ × ℕ => (⟨2 ^ p.1, min p.2 (2 ^ p.1)⟩ : ExpNegParam))
     (count := fun p : ℕ × ℕ => 2 * (p.1 + 2))
-    (init := fun p : ℕ × ℕ => (0, (2 ^ p.1, 0)))
+    (init := fun p : ℕ × ℕ => (⟨0, 2 ^ p.1, 0⟩ : ExpNegState))
     (by polytime) (by polytime) (by polytime) hstep
     (bound := fun p => 12 * (encProd encUnary encNat p).length + 30) (by growth_poly)
     (fun p i hi => by
       have hinv := expNegStep_inv (2 ^ p.1) (min p.2 (2 ^ p.1)) (min_le_right _ _) i
-      have hfst : ((expNegStep (2 ^ p.1, min p.2 (2 ^ p.1)))^[i] (0, (2 ^ p.1, 0))).1 = i := by
-        simpa using expNegStep_fst (2 ^ p.1, min p.2 (2 ^ p.1)) (0, (2 ^ p.1, 0)) i
+      have hidx : ((expNegStep ⟨2 ^ p.1, min p.2 (2 ^ p.1)⟩)^[i] ⟨0, 2 ^ p.1, 0⟩).idx = i := by
+        simpa using expNegStep_idx ⟨2 ^ p.1, min p.2 (2 ^ p.1)⟩ ⟨0, 2 ^ p.1, 0⟩ i
       dsimp only at hinv
-      have ha_le : ((expNegStep (2 ^ p.1, min p.2 (2 ^ p.1)))^[i] (0, (2 ^ p.1, 0))).2.2 ≤
+      have ha_le : ((expNegStep ⟨2 ^ p.1, min p.2 (2 ^ p.1)⟩)^[i] ⟨0, 2 ^ p.1, 0⟩).acc ≤
           2 ^ p.1 := by
         split_ifs at hinv <;> omega
       have hl1 := length_encNat_le_of_lt_two_pow (lt_of_le_of_lt hi Nat.lt_two_pow_self)
@@ -577,9 +609,10 @@ theorem computableInPolyTime_expNegSeries :
         length_encNat_le_of_lt_two_pow (hinv.1.trans_lt (Nat.pow_lt_pow_succ one_lt_two))
       have hl3 :=
         length_encNat_le_of_lt_two_pow (ha_le.trans_lt (Nat.pow_lt_pow_succ one_lt_two))
-      simp only [length_encProd, encUnary_apply, List.length_replicate, hfst] at hl1 hl2 hl3 ⊢
+      simp only [encExpNegState_apply, length_encProd, encUnary_apply, List.length_replicate,
+        hidx] at hl1 hl2 hl3 ⊢
       omega)
-  exact hiter.snd'.snd'
+  exact encExpNegState_acc_polyTime hiter
 
 /-- `expNegPow` is computable in polynomial time. -/
 theorem computableInPolyTime_expNegPow :
@@ -633,7 +666,7 @@ private theorem fixedPoint_ratio_mem_unit (qBits zFp : ℕ) (hz : zFp ≤ 2 ^ qB
 private theorem expNegStep_term_error (qBits zFp : ℕ) (hz : zFp ≤ 2 ^ qBits) (j : ℕ) :
     let S : ℕ := 2 ^ qBits
     let z : ℝ := (zFp : ℝ) / (S : ℝ)
-    let term := ((expNegStep (S, zFp))^[j] (0, (S, 0))).2.1
+    let term := ((expNegStep ⟨S, zFp⟩)^[j] ⟨0, S, 0⟩).term
     (term : ℝ) ≤ (S : ℝ) * z ^ j / (Nat.factorial j : ℝ) ∧
       (S : ℝ) * z ^ j / (Nat.factorial j : ℝ) - (term : ℝ) ≤ if j = 0 then 0 else 2 := by
   obtain ⟨hz0, hz1⟩ := fixedPoint_ratio_mem_unit qBits zFp hz
@@ -647,10 +680,10 @@ private theorem expNegStep_term_error (qBits zFp : ℕ) (hz : zFp ≤ 2 ^ qBits)
     dsimp only
     rw [Function.iterate_succ_apply']
     dsimp only [expNegStep]
-    set st := (expNegStep (S, zFp))^[j] (0, (S, 0))
-    have hfst : st.1 = j := by simpa [st] using expNegStep_fst (S, zFp) (0, (S, 0)) j
-    rw [hfst]
-    set term := st.2.1
+    set st := (expNegStep ⟨S, zFp⟩)^[j] ⟨0, S, 0⟩
+    have hidx : st.idx = j := by simpa [st] using expNegStep_idx ⟨S, zFp⟩ ⟨0, S, 0⟩ j
+    rw [hidx]
+    set term := st.term
     have h := cast_div_bounds (term * zFp) ((j + 1) * S)
     have hterm_eq : ((term * zFp : ℕ) : ℝ) / (((j + 1) * S : ℕ) : ℝ) =
         (term : ℝ) * z / (j + 1 : ℝ) := by
@@ -693,7 +726,7 @@ theorem abs_expNegSeries_div_sub_exp_le (qBits zFp : ℕ) (hz : zFp ≤ 2 ^ qBit
   set z : ℝ := (zFp : ℝ) / (S : ℝ)
   have hSpos : (0 : ℝ) < (S : ℝ) := by positivity
   have hgen : ∀ n : ℕ,
-      |(((expNegStep (S, zFp))^[n] (0, (S, 0))).2.2 : ℝ) -
+      |(((expNegStep ⟨S, zFp⟩)^[n] ⟨0, S, 0⟩).acc : ℝ) -
           (S : ℝ) * ∑ k ∈ Finset.range n, (-z) ^ k / (Nat.factorial k : ℝ)| ≤
         2 * (n : ℝ) := by
     intro n
@@ -702,20 +735,20 @@ theorem abs_expNegSeries_div_sub_exp_le (qBits zFp : ℕ) (hz : zFp ≤ 2 ^ qBit
     | succ n ih =>
       have hinv := expNegStep_inv S zFp hz n
       have ht := expNegStep_term_error qBits zFp hz n
-      set st := (expNegStep (S, zFp))^[n] (0, (S, 0))
-      have hfst : st.1 = n := by simpa [st] using expNegStep_fst (S, zFp) (0, (S, 0)) n
+      set st := (expNegStep ⟨S, zFp⟩)^[n] ⟨0, S, 0⟩
+      have hidx : st.idx = n := by simpa [st] using expNegStep_idx ⟨S, zFp⟩ ⟨0, S, 0⟩ n
       dsimp only at hinv ht
-      have ht_err : |(st.2.1 : ℝ) - (S : ℝ) * (z ^ n / (Nat.factorial n : ℝ))| ≤ 2 := by
-        have h2 : (S : ℝ) * z ^ n / (Nat.factorial n : ℝ) - (st.2.1 : ℝ) ≤ 2 := by
+      have ht_err : |(st.term : ℝ) - (S : ℝ) * (z ^ n / (Nat.factorial n : ℝ))| ≤ 2 := by
+        have h2 : (S : ℝ) * z ^ n / (Nat.factorial n : ℝ) - (st.term : ℝ) ≤ 2 := by
           have := ht.2
           split_ifs at this <;> linarith
         rw [← mul_div_assoc, abs_le]
         constructor <;> linarith [ht.1]
-      have hle : n % 2 = 1 → st.2.1 ≤ st.2.2 := fun h => by
+      have hle : n % 2 = 1 → st.term ≤ st.acc := fun h => by
         rw [ite_eq_right (by omega)] at hinv; exact hinv.2.1
       rw [Function.iterate_succ_apply', Finset.sum_range_succ]
       dsimp only [expNegStep]
-      rw [hfst]
+      rw [hidx]
       exact (abs_altStep_sub_le (by rw [neg_pow]; ring) hle ih ht_err).trans_eq
         (by push_cast; ring)
   have hsum_err :
@@ -724,7 +757,7 @@ theorem abs_expNegSeries_div_sub_exp_le (qBits zFp : ℕ) (hz : zFp ≤ 2 ^ qBit
         4 * ((qBits : ℝ) + 2) / (S : ℝ) := by
     have hg := hgen (2 * (qBits + 2))
     have hEq : expNegSeries qBits zFp =
-        ((expNegStep (S, zFp))^[2 * (qBits + 2)] (0, (S, 0))).2.2 := by
+        ((expNegStep ⟨S, zFp⟩)^[2 * (qBits + 2)] ⟨0, S, 0⟩).acc := by
       dsimp only [expNegSeries]
       rw [min_eq_left hz]
     rw [hEq, ← mul_div_cancel_left₀ (∑ k ∈ Finset.range (2 * (qBits + 2)), _) hSpos.ne',

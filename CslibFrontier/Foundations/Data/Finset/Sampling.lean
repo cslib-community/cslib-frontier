@@ -17,6 +17,7 @@ import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Algebra.Order.Ring.Pow
 import Mathlib.Data.Fintype.BigOperators
+import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Data.Rat.Cast.Lemmas
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.LinearCombination
@@ -24,8 +25,8 @@ import Mathlib.Tactic.LinearCombination
 /-!
 # Finding a good sample
 
-Two estimates for finding, by uniform sampling, a point of a finite type at which a function is
-large.
+Estimates for finding, by uniform sampling, a point of a finite type at which a function is
+large, and for bounding the samples that land in a set often.
 
 *Reverse averaging.* If `f ≤ 1` has average `μ`, then `f ≤ θ + (1 - θ) 𝟙[θ ≤ f]` pointwise, so
 `μ ≤ θ + (1 - θ) dens {θ ≤ f}` (`Fintype.expect_le_add_mul_dens_filter`): `f` is at least `θ` on
@@ -41,6 +42,10 @@ once `k p ≥ 1` (`Fintype.half_le_dens_filter_exists_apply_mem`): by Bernoulli'
 `(1 + p) ^ k ≥ 1 + k p ≥ 2`, while `(1 - p) ^ k (1 + p) ^ k = (1 - p ^ 2) ^ k ≤ 1`
 (`one_sub_pow_le_half`).
 
+*Many trials in a set.* Among the tuples indexed by `ι` with entries in `G`, at most
+`2 ^ card ι * #D ^ h * #G ^ (card ι - h)` have at least `h` entries in `D`
+(`Fintype.card_filter_le_card_apply_mem_le`).
+
 ## Main results
 
 * `Fintype.expect_le_add_mul_dens_filter`, `Fintype.expect_sub_div_le_dens_filter`,
@@ -51,6 +56,7 @@ once `k p ≥ 1` (`Fintype.half_le_dens_filter_exists_apply_mem`): by Bernoulli'
   `Fintype.half_le_dens_filter_exists_apply_mem`: lower bounds for repeated trials.
 * `one_sub_pow_le_half`: `k` trials of success probability `p ≥ 1 / k` all fail with probability
   at most `1 / 2`.
+* `Fintype.card_filter_le_card_apply_mem_le`: few tuples have many entries in a small set.
 -/
 
 public section
@@ -183,5 +189,39 @@ theorem half_le_dens_filter_exists_apply_mem [Field 𝕜] [LinearOrder 𝕜] [Is
     one_sub_pow_le_dens_filter_exists_apply_mem (ι := ι) hq]
 
 end RepeatedTrials
+
+/-! ### Many trials in a set -/
+
+/-- Among the tuples of members of `G` indexed by `ι`, at most
+`2 ^ card ι * #D ^ h * #G ^ (card ι - h)` have at least `h` entries in `D`: choose `h` positions
+and fill them from `D`. -/
+theorem card_filter_le_card_apply_mem_le [DecidableEq ι] {β : Type*} [DecidableEq β] (h : ℕ)
+    (G D : Finset β) :
+    #{t ∈ piFinset fun _ : ι => G | h ≤ #{i | t i ∈ D}} ≤
+      2 ^ card ι * #D ^ h * #G ^ (card ι - h) := by
+  calc #{t ∈ piFinset fun _ : ι => G | h ≤ #{i | t i ∈ D}}
+      ≤ #((powersetCard h univ).biUnion fun J =>
+          piFinset fun i : ι => if i ∈ J then D else G) := by
+        refine Finset.card_le_card fun t ht => ?_
+        obtain ⟨htT, hcard⟩ := mem_filter.mp ht
+        obtain ⟨J, hJ, rfl⟩ := exists_subset_card_eq hcard
+        refine mem_biUnion.mpr ⟨J, mem_powersetCard.mpr ⟨subset_univ J, rfl⟩,
+          mem_piFinset.mpr fun i => ?_⟩
+        split_ifs with hi
+        · exact (mem_filter.mp (hJ hi)).2
+        · exact mem_piFinset.mp htT i
+    _ ≤ ∑ J ∈ powersetCard h univ, #(piFinset fun i : ι => if i ∈ J then D else G) :=
+        card_biUnion_le
+    _ = ∑ _J ∈ powersetCard h (univ : Finset ι), #D ^ h * #G ^ (card ι - h) := by
+        refine Finset.sum_congr rfl fun J hJ => ?_
+        rw [mem_powersetCard] at hJ
+        rw [card_piFinset]
+        simp only [apply_ite Finset.card, prod_ite, prod_const, filter_mem_eq_inter, univ_inter,
+          hJ.2]
+        rw [filter_not, filter_mem_eq_inter, univ_inter, card_sdiff_of_subset hJ.1, hJ.2,
+          card_univ]
+    _ ≤ 2 ^ card ι * #D ^ h * #G ^ (card ι - h) := by
+        rw [Finset.sum_const, card_powersetCard, card_univ, smul_eq_mul, mul_assoc]
+        exact Nat.mul_le_mul_right _ (Nat.choose_le_two_pow _ h)
 
 end Fintype

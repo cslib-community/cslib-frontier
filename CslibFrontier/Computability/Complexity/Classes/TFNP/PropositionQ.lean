@@ -28,7 +28,10 @@ machines that accept every input.
   computable in polynomial time (`Cslib.Complexity.PropositionQ'`).
 
 An NP machine is a verifier `V` with certificates of length `p`, as in `Cslib.Complexity.NP`, and
-an accepting computation is an accepted certificate. Every statement here is relative to an
+an accepting computation is an accepted certificate. Theorem and proposition numbers cited here
+are those of the 6 Nov 1995 preliminary version of [FennerFortnowNaikRogers2003], *On Inverting
+Onto Functions*, against which the statements were checked; in the 2003 journal version,
+Theorems 1 and 3 are Theorems 2 and 4. Every statement here is relative to an
 arbitrary oracle language `A`: the machines, the solvers and the classes compute in polynomial time
 relative to `A`. Relative to an oracle in `P`, in particular the empty oracle, these are the
 unrelativized statements of the source, since such an oracle adds nothing to polynomial time
@@ -62,16 +65,16 @@ without oracles; all the proofs below relativize.
 * `Cslib.Complexity.propositionQ_iff_TFNP_subset_FPSearch`: Q holds exactly when
   `TFNP ⊆ FPSearch`, the form of Q used by Egidy, Glaßer and Pleyer [EgidyGlasserPleyer2026].
 * `Cslib.Complexity.propositionQ_iff_NPMV`: Q holds exactly when total `NPMV` functions have
-  refinements in `PF` ([FennerFortnowNaikRogers2003], Theorem 1, (1) ⇔ (3)).
+  refinements in `PF` ([FennerFortnowNaikRogers2003], 1995 version, Theorem 1, (1) ⇔ (3)).
 * `Cslib.Complexity.propositionQ'_iff_TFNP`: Q′ holds exactly when the first bit of a solution of
   every `TFNP` problem is computable in polynomial time.
 * `Cslib.Complexity.propositionQ'_iff_NPbV`: Q′ holds exactly when total `NPbV` functions have
-  refinements in `PF` ([FennerFortnowNaikRogers2003], Theorem 3, (1) ⇔ (3)).
+  refinements in `PF` ([FennerFortnowNaikRogers2003], 1995 version, Theorem 3, (1) ⇔ (3)).
 * `Cslib.Complexity.propositionQ'_iff_separable`: Q′ holds exactly when all disjoint pairs of `coNP`
-  sets are `P`-separable ([FennerFortnowNaikRogers2003], Theorem 3, (1) ⇔ (7), due to Fortnow
-  and Rogers [FortnowRogers1994]).
+  sets are `P`-separable ([FennerFortnowNaikRogers2003], 1995 version, Theorem 3, (1) ⇔ (7), due to
+  Fortnow and Rogers [FortnowRogers1994]).
 * `Cslib.Complexity.PWithOracle_eq_NPWithOracle_inter_coNPWithOracle_of_propositionQ'`: Q′ implies
-  `P = NP ∩ coNP` ([FennerFortnowNaikRogers2003], Proposition 9 (i)).
+  `P = NP ∩ coNP` ([FennerFortnowNaikRogers2003], 1995 version, Proposition 9 (i)).
 
 ## References
 
@@ -177,27 +180,24 @@ private theorem computableInPolyTimeWithOracle_ite_nil {d : α → Bool} {f : α
 /-- **An `NPMV` function as an `FNP` relation**, relative to every oracle: a value `w` of `R` at
 `x`, framed and followed by a certificate for the membership of `(x, w)` in the graph, is a
 solution of a relation in `FNP`, and every value arises in this way. -/
-theorem NPMVWithOracle.exists_FNPWithOracle {R : List Bool → List Bool → Prop}
-    (hR : R ∈ NPMVWithOracle A encBits) :
-    ∃ T ∈ FNPWithOracle A encBits, (∀ x z, T x z → R x (undelimit z)) ∧
+theorem NPMVWithOracle.exists_FNPWithOracle {R : α → List Bool → Prop}
+    (hR : R ∈ NPMVWithOracle A enc) :
+    ∃ T ∈ FNPWithOracle A enc, (∀ x z, T x z → R x (undelimit z)) ∧
       ∀ x w, R x w → ∃ z, T x z ∧ undelimit z = w := by
   obtain ⟨⟨p, hp⟩, hG⟩ := hR
   obtain ⟨H, ⟨⟨q, hq⟩, VH, hVH, hHV⟩, hHG⟩ := mem_NPWithOracle_iff_exists_FNPWithOracle.1 hG
   -- The length bound `B` keeps the relation balanced.
   let B : Polynomial ℕ := 2 * p + 1 + q.comp (2 * Polynomial.X + 1 + p)
-  refine ⟨fun x z => z.length ≤ B.eval x.length ∧ (undelimit z).length ≤ p.eval x.length ∧
-      H (x, undelimit z) (dropDelimited z), ⟨⟨B, fun x z hz => hz.1⟩,
-      fun xz => decide (xz.2.length ≤ B.eval xz.1.length) &&
-        decide ((undelimit xz.2).length ≤ p.eval xz.1.length) &&
-          VH ((xz.1, undelimit xz.2), dropDelimited xz.2), ?_, fun x z => ?_⟩, ?_, ?_⟩
-  · exact (hVH.preprocess (input := encProd encBits encBits)
-      (g := fun xz : List Bool × List Bool => ((xz.1, undelimit xz.2), dropDelimited xz.2))
+  refine ⟨fun x z => z.length ≤ B.eval (enc x).length ∧ H (x, undelimit z) (dropDelimited z),
+    ⟨⟨B, fun x z hz => hz.1⟩, fun xz => decide (xz.2.length ≤ B.eval (enc xz.1).length) &&
+      VH ((xz.1, undelimit xz.2), dropDelimited xz.2), ?_, fun x z => ?_⟩, ?_, ?_⟩
+  · exact (hVH.preprocess (input := encProd enc encBits)
+      (g := fun xz : α × List Bool => ((xz.1, undelimit xz.2), dropDelimited xz.2))
       (by fun_prop)).map_with (output := encBool)
-      (g := fun xz b => decide (xz.2.length ≤ B.eval xz.1.length) &&
-        decide ((undelimit xz.2).length ≤ p.eval xz.1.length) && b) (by fun_prop)
-  · simp only [hHV, Bool.and_eq_true, decide_eq_true_eq, and_assoc]
+      (g := fun xz b => decide (xz.2.length ≤ B.eval (enc xz.1).length) && b) (by fun_prop)
+  · simp only [hHV, Bool.and_eq_true, decide_eq_true_eq]
   · intro x z hz
-    have : (x, undelimit z) ∈ searchDomain H := ⟨_, hz.2.2⟩
+    have : (x, undelimit z) ∈ searchDomain H := ⟨_, hz.2⟩
     rw [hHG] at this
     exact this
   · intro x w hw
@@ -205,12 +205,11 @@ theorem NPMVWithOracle.exists_FNPWithOracle {R : List Bool → List Bool → Pro
     obtain ⟨c, hc⟩ := this
     have hw' := hp x w hw
     have hc' := hq _ _ hc
-    simp only [encBits, Function.Embedding.refl_apply, length_encProd] at hc' hw'
-    have hmono := q.eval_mono (show 2 * x.length + 1 + w.length ≤
-      2 * x.length + 1 + p.eval x.length by omega)
-    refine ⟨delimit w ++ c, ⟨?_, by simpa [undelimit_delimit_append] using hw',
-      by simpa [undelimit_delimit_append, dropDelimited_delimit_append] using hc⟩,
-      undelimit_delimit_append w c⟩
+    simp only [length_encProd, encBits, Function.Embedding.refl_apply] at hc'
+    have hmono := q.eval_mono (show 2 * (enc x).length + 1 + w.length ≤
+      2 * (enc x).length + 1 + p.eval (enc x).length by omega)
+    refine ⟨delimit w ++ c, ⟨?_, by simpa [undelimit_delimit_append,
+      dropDelimited_delimit_append] using hc⟩, undelimit_delimit_append w c⟩
     simp only [B, List.length_append, length_delimit, Polynomial.eval_add, Polynomial.eval_mul,
       Polynomial.eval_ofNat, Polynomial.eval_one, Polynomial.eval_comp, Polynomial.eval_X]
     omega
@@ -310,8 +309,9 @@ private theorem PropositionQ.polyTimeSelectable {R : List Bool → List Bool →
     (propositionQ_iff_TFNP_subset_FPSearch.1 hQ ⟨hR, htot⟩)
 
 /-- **Q holds exactly when total `NPMV` functions have refinements in `PF`**, relative to every
-oracle ([FennerFortnowNaikRogers2003], Theorem 1, (1) ⇔ (3)). A value of a total `NPMV` function
-together with a certificate for its membership in the graph is a solution of a `TFNP` problem. -/
+oracle ([FennerFortnowNaikRogers2003], 1995 version, Theorem 1, (1) ⇔ (3)). A value of a total
+`NPMV` function together with a certificate for its membership in the graph is a solution of a
+`TFNP` problem. -/
 theorem propositionQ_iff_NPMV :
     PropositionQ A ↔ ∀ R ∈ NPMVWithOracle A encBits, IsTotalSearch R →
       PolyTimeSelectableWithOracle A encBits R := by
@@ -362,7 +362,7 @@ private theorem PropositionQ'.firstBitSelectable {R : List Bool → List Bool �
   propositionQ'_iff_TFNP.1 hQ R ⟨hR, htot⟩
 
 /-- **Q′ holds exactly when total `NPbV` functions have refinements in `PF`**, relative to every
-oracle ([FennerFortnowNaikRogers2003], Theorem 3, (1) ⇔ (3)). -/
+oracle ([FennerFortnowNaikRogers2003], 1995 version, Theorem 3, (1) ⇔ (3)). -/
 theorem propositionQ'_iff_NPbV :
     PropositionQ' A ↔ ∀ R ∈ NPbVWithOracle A encBits, IsTotalSearch R →
       PolyTimeSelectableWithOracle A encBits R := by
@@ -450,7 +450,7 @@ theorem propositionQ'_iff_NPbV :
       · exact ⟨s, hs, by simp [hW', hsg]⟩
 
 /-- **Q′ holds exactly when all disjoint pairs of `coNP` sets are `P`-separable**, relative to every
-oracle ([FennerFortnowNaikRogers2003], Theorem 3, (1) ⇔ (7), due to Fortnow and Rogers
+oracle ([FennerFortnowNaikRogers2003], 1995 version, Theorem 3, (1) ⇔ (7), due to Fortnow and Rogers
 [FortnowRogers1994]). A pair is `P`-separable when some set in `P` contains its first set and is
 disjoint from its second, which is membership of the promise problem in
 `promiseClass (PWithOracle A encBits)`.
@@ -511,38 +511,28 @@ theorem propositionQ'_iff_separable :
       obtain ⟨s, hs⟩ := htot x
       simpa using (ht s hs).symm.trans (hf s hs)
     obtain ⟨L, ⟨d, hd, hdL⟩, hL1, hL2⟩ := h ⟨S true, S false, hdisj⟩ (hS true) (hS false)
-    refine ⟨fun x => if W (x, []) then [] else [d x],
-      (((computableInPolyTimeWithOracle_nil hW).prod hd).map
-        (g := fun bb : Bool × Bool => if bb.1 then [] else [bb.2]) (by fun_prop)), fun x => ?_⟩
+    refine ⟨_, computableInPolyTimeWithOracle_ite_nil (computableInPolyTimeWithOracle_nil hW)
+      (hd.map (g := fun b => [b]) (by fun_prop)), fun x => ?_⟩
     by_cases hnil : R x []
     · exact ⟨[], hnil, by simp [(hRW x []).1 hnil]⟩
     · have hW' : W (x, []) = false := by simpa [hRW] using hnil
       simp only [hW', Bool.false_eq_true, ↓reduceIte]
-      cases hdx : d x
-      · -- `x ∉ L`, so `x ∉ S true`: some solution does not start with `true`.
-        have hxL : x ∉ L := by simpa [hdL] using hdx
-        have : x ∉ S true := fun hx => hxL (hL1 hx)
-        simp only [S, Set.mem_ofPred_eq, not_forall] at this
-        obtain ⟨s, hs, hst⟩ := this
-        refine ⟨s, hs, ?_⟩
-        rcases s with _ | ⟨_ | _, s⟩
-        · exact absurd hs hnil
-        · rfl
-        · simp at hst
-      · -- `x ∈ L`, so `x ∉ S false`: some solution does not start with `false`.
-        have hxL : x ∈ L := (hdL x).2 hdx
-        have : x ∉ S false := fun hx => Set.disjoint_left.1 hL2 hxL hx
-        simp only [S, Set.mem_ofPred_eq, not_forall] at this
-        obtain ⟨s, hs, hst⟩ := this
-        refine ⟨s, hs, ?_⟩
-        rcases s with _ | ⟨_ | _, s⟩
-        · exact absurd hs hnil
-        · simp at hst
-        · rfl
+      -- `x` is not in the set of instances all of whose solutions start with `!d x`.
+      have hnotS : x ∉ S (!d x) := by
+        cases hdx : d x
+        · exact fun hx => (by simpa [hdL] using hdx : x ∉ L) (hL1 hx)
+        · exact fun hx => Set.disjoint_left.1 hL2 ((hdL x).2 hdx) hx
+      simp only [S, Set.mem_ofPred_eq, not_forall] at hnotS
+      obtain ⟨s, hs, hst⟩ := hnotS
+      refine ⟨s, hs, ?_⟩
+      rcases s with _ | ⟨b, s⟩
+      · exact absurd hs hnil
+      · revert hst
+        cases b <;> cases d x <;> simp
 
-/-- **Q′ implies `P = NP ∩ coNP`**, relative to every oracle ([FennerFortnowNaikRogers2003],
-Proposition 9 (i)): a problem in `NP ∩ coNP` and its complement form a disjoint pair of `coNP`
-sets, and a separator of the pair is the problem itself. -/
+/-- **Q′ implies `P = NP ∩ coNP`**, relative to every oracle ([FennerFortnowNaikRogers2003], 1995
+version, Proposition 9 (i)): a problem in `NP ∩ coNP` and its complement form a disjoint pair of
+`coNP` sets, and a separator of the pair is the problem itself. -/
 theorem PWithOracle_eq_NPWithOracle_inter_coNPWithOracle_of_propositionQ'
     (hQ : PropositionQ' A) :
     PWithOracle A encBits = NPWithOracle A encBits ∩ coNPWithOracle A encBits := by

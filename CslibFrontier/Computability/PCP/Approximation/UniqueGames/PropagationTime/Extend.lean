@@ -120,7 +120,7 @@ private theorem extendFwdLoop_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (x 
   have hed := edge_end_le_headBase hj
   have hcb_src := tabRow_hi_le_candBase (g := g) hsrc_lt
   have hcb_dst := tabRow_hi_le_candBase (g := g) hdst_lt
-  have hf (t : ℕ) (ht : t ≤ outBaseAddr g + slots g + 2) : Fits w t := fits_top hw ht
+  have htop := fits_top hw le_rfl
   refine guessLoop_fill (T := 8) (d := tabBase g + g.edges[j].dst * L) (body := extendFwdBody)
     (fun a => (g.edges[j].constraint (f a)).val) hC.regL hlab (by decide) (by decide)
     fun v m hk hfr => ?_
@@ -130,7 +130,7 @@ private theorem extendFwdLoop_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (x 
   have hcfa : m (4 + j * (L + 2) + ((f ⟨_, hk⟩).val + 2)) =
       (g.edges[j].constraint (f ⟨_, hk⟩)).val :=
     (hfr _ (by wram_omega)).trans (hinp.edge_val j hj _ hfk)
-  wram_exec [extendFwdBody, hC.one, hC.two, ht2, ht3, heptr, hfa, hcfa, hf]
+  wram_exec * [extendFwdBody, hfa, hcfa]
   wram_simp
 
 private theorem invLoops_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (x : Data 34)
@@ -146,17 +146,17 @@ private theorem invLoops_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (x : Dat
       ∀ addr, ¬ (invBase g ≤ addr ∧ addr < invBase g + L) → y.mem addr = x.mem addr := by
   subst he
   have hed := edge_end_le_headBase hj
-  have hf (t : ℕ) (ht : t ≤ outBaseAddr g + slots g + 2) : Fits w t := fits_top hw ht
+  have htop := fits_top hw le_rfl
   apply WP.exists_execWithin
-  wram_exec [invLoopsCode, hC.zero]
+  wram_exec * [invLoopsCode]
   wram_call (guessLoop_fill (w := w) (T := 3) (d := invBase g) (body := invInitBody)
     (fun (_ : Fin L) => L) (hL := by wram_simp [hC.regL]) (step := fun v m hk _ => by
-      wram_exec [invInitBody, hC.one, hC.regL, hC.invB, hf]; wram_simp) ..) framed
-    with v m ⟨hinit, hfr1⟩
+      wram_exec * [invInitBody]
+      wram_simp) ..) framed with v m ⟨hinit, hfr1⟩
   let invAt (k b : ℕ) (hb : b < L) : ℕ :=
     (((List.finRange L).take k).find? fun a => decide (g.edges[j].constraint a = ⟨b, hb⟩)).elim
       L Fin.val
-  wram_exec [hC.zero]
+  wram_exec * []
   -- `invBase g + b` holds the first guess below `rLabIdx` sent to `b`, or `L` if there is none.
   wram_fold (fun rest z => z.regs rLabIdx + rest.length = L ∧
       (∀ b (hb : b < L), z.mem (invBase g + b) = invAt (z.regs rLabIdx) b hb) ∧
@@ -179,14 +179,16 @@ private theorem invLoops_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (x : Dat
           (fun a => decide (g.edges[j].constraint a = ⟨b, hb⟩)) with
       | none => simp [Fin.ext_iff, eq_comm]; split <;> rfl
       | some a => simp [Fin.ext_iff, eq_comm, a.isLt.ne']
-    wram_exec [invFillBody, hC.one, hC.two, hC.regL, hC.invB, heptr, hcm, hinv, hf]
+    wram_exec * [invFillBody, hcm, hinv]
     all_goals wram_simp
     · refine ⟨by omega, fun b hb => ?_, fun a ha => ?_⟩ <;>
         simp only [Data.write_mem, Data.set_mem, Data.havoc_mem]
       · rcases eq_or_ne b (g.edges[j].constraint ⟨_, hk'⟩).val with rfl | hne
         · simp [hnext, hc]
-        · rw [Function.update_of_ne (by omega), hinv b hb, hnext]; simp [hne]
-      · rw [Function.update_of_ne (by omega)]; exact hfr a ha
+        · update_simp
+          simpa [hinv b hb, hne] using (hnext b hb).symm
+      · update_simp
+        exact hfr a ha
     · refine ⟨by omega, fun b hb => ?_, hfr⟩
       rw [hinv b hb, hnext]
       rcases eq_or_ne b (g.edges[j].constraint ⟨_, hk'⟩).val with rfl | hne
@@ -222,7 +224,7 @@ private theorem extendBwdLoop_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (x 
   subst he
   have hcb_src := tabRow_hi_le_candBase (g := g) hsrc_lt
   have hcb_dst := tabRow_hi_le_candBase (g := g) hdst_lt
-  have hf (t : ℕ) (ht : t ≤ outBaseAddr g + slots g + 2) : Fits w t := fits_top hw ht
+  have htop := fits_top hw le_rfl
   refine guessLoop_fill (T := 10) (d := tabBase g + g.edges[j].src * L) (body := extendBwdBody)
     (fun a => (preimage (List.finRange L) g.edges[j].constraint (h a)).val) hC.regL hlab
     (by decide) (by decide) fun v m hk hfr => ?_
@@ -236,7 +238,7 @@ private theorem extendBwdLoop_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (x 
       else x.mem (invBase g + (h ⟨_, hk⟩).val)) =
       (preimage (List.finRange L) g.edges[j].constraint (h ⟨_, hk⟩)).val := by
     simpa only [Fin.eta] using hinv_mem _ hhk
-  wram_exec [extendBwdBody, hC.one, hC.regL, hC.invB, ht2, ht3, hha, hiv, hf]
+  wram_exec * [extendBwdBody, hha, hiv]
   all_goals wram_simp; rw [← hb]; simp [hc]
 
 /-- Specification for `extendCode`. -/
@@ -261,14 +263,8 @@ theorem extendCode_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (S : State (Fi
   have hd_lt : e.dst < slots g := dst_lt_slots (List.getElem_mem hj)
   have hcb_s := tabRow_hi_le_candBase (g := g) hs_lt
   have hcb_d := tabRow_hi_le_candBase (g := g) hd_lt
-  have hstk : S.stack.length ≤ slots g := by
-    have hpot : S.potential ≤ slots g := hS.pot_le
-    unfold State.potential at hpot; omega
-  obtain ⟨_, _, _, _, _, _, _, _⟩ : Fits w (e.src * L) ∧ Fits w (e.dst * L) ∧
-      Fits w (visBase g + e.src) ∧ Fits w (visBase g + e.dst) ∧ Fits w (tabBase g + e.src * L) ∧
-      Fits w (tabBase g + e.dst * L) ∧ Fits w (stackBase g + S.stack.length) ∧
-      Fits w (S.stack.length + 1) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> exact fits_top hw (by wram_omega)
+  have hstk : S.stack.length ≤ slots g := (Nat.le_add_left ..).trans hS.pot_le
+  have htop := fits_top hw le_rfl
   -- Push the unvisited slot `v` whose row `fn` memory `m` holds, over the memory `mb` that differs
   -- from that of `x` only in the inversion scratch array.
   have mkPush {y : Data 34} {mb m : ℕ → ℕ} {v : ℕ} {fn : Fin L → Fin L}
@@ -287,15 +283,15 @@ theorem extendCode_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (S : State (Fi
     have hstk : HoldsList (stackBase g) (S.stack.reverse ++ [v]) y.mem := by
       simpa only [hym, List.length_reverse] using
         (hSb.stack_mem.frame fun a ha1 ha2 => by
-          rw [Function.update_of_ne (by wram_omega), hfr _ (by wram_omega)]).append_one v
+          update_simp
+          exact hfr _ (by wram_omega)).append_one v
     refine ⟨hSb.push_slot hcy hv hn (fun a ha => ?_) ?_ hstk hsl hcl fun a hnr hnv hns => ?_,
       fun a ha => ?_⟩ <;> update_simp [hym]
     · exact hrow a ha
     · exact hfr a hnr
     · rw [hfr _ (by wram_omega), hmb _ (by wram_omega)]
   apply WP.exists_execWithin
-  wram_exec [extendCode, edgeVisLoad, extendPrep, extendPush, hC.visB, hC.one, hC.zero, hC.regL,
-    hC.tabB, hsrc_reg, hdst_reg]
+  wram_exec * [extendCode, edgeVisLoad, extendPrep, extendPush]
   case pos.pos =>
     rename_i hvs
     obtain ⟨f, hgs⟩ : ∃ f, S.get e.src = some f := Option.ne_none_iff_exists'.mp fun hn => by
@@ -305,7 +301,7 @@ theorem extendCode_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (S : State (Fi
     have hsd : e.src ≠ e.dst := fun h0 => by rw [h0, hgd] at hgs; cases hgs
     have htab_s := (hS.vis_some _ hs_lt f hgs).2
     wram_call (extendFwdLoop_spec (w := w) g _ j hj e he_def f ..) framed with v m ⟨hrow, hfr⟩
-    wram_exec [extendPush, hC.one, hC.visB, hC.stackB, hS.stack_len, hdst_reg]
+    wram_exec * [extendPush]
     simp only [extend, hgs, hgd]
     wram_simp [heptr, hsrc_reg, hdst_reg]
     exact mkPush (fun _ _ => rfl) hd_lt hgd hrow hfr (by wram_simp [hC])
@@ -319,11 +315,11 @@ theorem extendCode_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (S : State (Fi
     have hsd : e.src ≠ e.dst := fun h0 => by rw [h0, hgd] at hgs; cases hgs
     have htab_d := (hS.vis_some _ hd_lt h hgd).2
     wram_call (invLoops_spec (w := w) g _ j hj e he_def ..) framed with v m ⟨hinv, hfr⟩
-    wram_exec [extendPrep, hC.zero, hC.regL, hC.tabB, hsrc_reg, hdst_reg]
+    wram_exec * [extendPrep]
     wram_call (extendBwdLoop_spec (w := w) g _ j hj e he_def h (hC := by wram_simp [hC])
       (hh_mem := fun a ha => by wram_simp; exact (hfr _ (by wram_omega)).trans (htab_d a ha)) ..)
       framed with v' m' ⟨hrow, hfr'⟩
-    wram_exec [extendPush, hC.one, hC.visB, hC.stackB, hS.stack_len, hsrc_reg]
+    wram_exec * [extendPush]
     simp only [extend, hgs, hgd]
     wram_simp [heptr, hsrc_reg, hdst_reg]
     exact mkPush hfr hs_lt hgs hrow hfr' (by wram_simp [hC]) (by wram_simp [hS.stack_len])

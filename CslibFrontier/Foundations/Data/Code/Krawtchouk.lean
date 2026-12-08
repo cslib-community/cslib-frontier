@@ -16,6 +16,7 @@ public import Mathlib.Algebra.Polynomial.Degree.Defs
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 import CslibFrontier.Foundations.Data.BitString.Balanced
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
 import Mathlib.Data.Finset.Powerset
@@ -186,11 +187,7 @@ private theorem natDegree_and_leadingCoeff_krawtchouk (n : ℕ) :
       have hsub_lt :
           (Polynomial.C ((n : ℝ) - (k : ℝ)) * krawtchouk n k).natDegree <
             ((Polynomial.C (n : ℝ) - 2 * Polynomial.X) * krawtchouk n (k + 1)).natDegree := by
-        calc (Polynomial.C ((n : ℝ) - (k : ℝ)) * krawtchouk n k).natDegree
-            ≤ (krawtchouk n k).natDegree := Polynomial.natDegree_C_mul_le _ _
-          _ = k := hd0
-          _ < k + 2 := by omega
-          _ = _ := hprod_deg.symm
+        nat_degree
       have hdiff_deg :
           ((Polynomial.C (n : ℝ) - 2 * Polynomial.X) * krawtchouk n (k + 1) -
             Polynomial.C ((n : ℝ) - (k : ℝ)) * krawtchouk n k).natDegree = k + 2 := by

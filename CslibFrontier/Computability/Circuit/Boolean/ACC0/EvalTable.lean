@@ -12,11 +12,9 @@ public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Encoding
 public import CslibFrontier.Computability.Circuit.Encoding.Combinators
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Computability.Circuit.CompositionDepth
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Copies of a circuit with hardwired prefixes, with polynomial-time codes
@@ -177,22 +175,18 @@ theorem computableInPolyTime_withInputsCode {a : α → ℕ}
     (ha : ComputableInPolyTime a enc encUnary)
     (hc : ComputableInPolyTime code enc (Circuit.encCode encExtOp)) :
     ComputableInPolyTime (fun z => withInputsCode (a z) (code z)) enc
-      (Circuit.encCode encExtOp) := by
-  have hrange : ComputableInPolyTime
-      (fun z => (([] : List (ExtOp × List ℕ)), List.range (a z))) enc
       (Circuit.encCode encExtOp) :=
-    (const ([] : List (ExtOp × List ℕ))).prod (range_binary.comp ha)
-  exact Circuit.computableInPolyTime_appendCode (unary_to_binary.comp ha) hc hrange
+  Circuit.computableInPolyTime_appendCode (unary_to_binary.comp ha) hc <| by
+    have := range_binary.comp ha
+    polytime
 
 /-- `constsCode` is computable in polynomial time from a binary input count and the bits. -/
 theorem computableInPolyTime_constsCode {a : α → ℕ} {z : α → List Bool}
     (ha : ComputableInPolyTime a enc encNat)
     (hz : ComputableInPolyTime z enc (encList encBool)) :
-    ComputableInPolyTime (fun w => constsCode (a w) (z w)) enc (Circuit.encCode encExtOp) := by
-  have hf : ComputableInPolyTime (fun q : ℕ × Bool => if q.2 then q.1 + 1 else q.1)
-      (encProd encNat encBool) encNat := by
-    fun_prop
-  exact (const [(ExtOp.ac (.or 0), []), (ExtOp.ac (.and 0), [])]).prod (mapWith hf ha hz)
+    ComputableInPolyTime (fun w => constsCode (a w) (z w)) enc (Circuit.encCode encExtOp) :=
+  (const [(ExtOp.ac (.or 0), []), (ExtOp.ac (.and 0), [])]).prod
+    (mapWith (f := fun q : ℕ × Bool => if q.2 then q.1 + 1 else q.1) (by polytime) ha hz)
 
 /-- The code of `evalTable G P bits` is computable in polynomial time from a unary count of live
 inputs, the code of `G` and the prefixes as bit strings. -/
@@ -204,16 +198,12 @@ theorem computableInPolyTime_evalTableCode {a : α → ℕ}
     ComputableInPolyTime (fun z => evalTableCode (a z) (Gcode z) (bits z)) enc
       (Circuit.encCode encExtOp) := by
   have hbin : ComputableInPolyTime a enc encNat := unary_to_binary.comp ha
-  have hblock : ComputableInPolyTime
-      (fun p : α × List Bool =>
-        Circuit.compCode (a p.1) (Gcode p.1) (withInputsCode (a p.1) (constsCode (a p.1) p.2)))
-      (encProd enc encBits) (Circuit.encCode encExtOp) := by
-    have hfst := fst enc encBits
-    have hb := (bits_encList_polyTime encBool).1.comp (snd enc encBits)
-    exact Circuit.computableInPolyTime_compCode (hbin.comp hfst) (hG.comp hfst)
-      (computableInPolyTime_withInputsCode (ha.comp hfst)
-        (computableInPolyTime_constsCode (hbin.comp hfst) hb))
-  exact Circuit.computableInPolyTime_appendCodes hbin (mapWithInput hbits hblock)
+  exact Circuit.computableInPolyTime_appendCodes hbin <|
+    mapWithInput hbits <|
+      Circuit.computableInPolyTime_compCode (by polytime) (by polytime)
+        (computableInPolyTime_withInputsCode (by polytime)
+          (computableInPolyTime_constsCode (by polytime)
+            ((bits_encList_polyTime encBool).1.comp (snd enc encBits))))
 
 end PolyTime
 

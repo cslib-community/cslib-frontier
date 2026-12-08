@@ -10,16 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.InaccessibleEntropy.Amplify
 public import CslibFrontier.Crypto.Computational.ShoupComposition
 public import CslibFrontier.Crypto.Computational.TargetCollisionResistant
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PadicVal
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Probability.BitString.List
@@ -366,9 +356,7 @@ theorem computableInPolyTime_rompelCompressionEval (G : ShrinkingCollisionGrid) 
     ComputableInPolyTime
       (fun ⟨n, K, x⟩ => rompelCompressionEval G n K x)
       (encProd encUnary (encProd encBits encBits)) encBits := by
-  unfold rompelCompressionEval
-  exact ComputableInPolyTime.flatMapToBitsWithInput
-    (ComputableInPolyTime.unary_range' (by fun_prop)) (by realize_ppt)
+  realize_ppt [rompelCompressionEval]
 
 /-- **Rompel / HHRVW halving `KeyedCompressionFamily`** (adapting `[Shoup2000]`;
 `[HHRVW2020]`, Section 5.1.5, STEP 4 and STEP 5(ii–iii), pp. 31–32): compresses
@@ -401,14 +389,6 @@ private theorem clampIdx_eq_of_lt {bound guess : ℕ} (h : guess < bound) :
     clampIdx bound guess = guess := by
   unfold clampIdx; omega
 
-@[local fun_prop]
-private theorem computableInPolyTime_clampIdx {γ : Type} {encIn : γ ↪ List Bool}
-    {bound guess : γ → ℕ}
-    (hb : ComputableInPolyTime bound encIn encUnary)
-    (hg : ComputableInPolyTime guess encIn encUnary) :
-    ComputableInPolyTime (fun a => clampIdx (bound a) (guess a)) encIn encUnary := by
-  unfold clampIdx; fun_prop
-
 /-- **Planted-subkey reduction to `randomCollisionGame`** (`[Shoup2000]`; `[HHRVW2020]`,
 Section 5.1.4, Lemmas 5.6–5.7, pp. 29–30; Section 5.1.5, STEPS 4–5, pp. 31–32): samples a dyadic
 candidate guess `qGuess`, runs `shoupComposeChoose` to obtain the planted `G.inLen n`-bit step
@@ -430,16 +410,16 @@ strict PPT. -/
 theorem isPPT_rompelCompressionInverter (G : ShrinkingCollisionGrid)
     {adversary : TargetCollisionFinder} (ha : adversary.IsPPT) :
     IsPPT encBits (rompelCompressionInverter G adversary) := by
-  unfold rompelCompressionInverter
-  dsimp only
-  refine IsPPTOn.isPPT ((isPPTOn_sampleDyadicIndex (by fun_prop)).bind_with ?_)
-  refine ((isPPTOn_shoupComposeChoose G.polyTime_outLen G.polyTime_shrinkLen
-    (computableInPolyTime_rompelCascadeSteps G) ha.choose).preprocess (by fun_prop)).bind_with ?_
-  refine (isPPTOn_shoupComposeFindWith
-    (stepOfKey := fun ((((n, _), qGuess), _) : ((ℕ × List Bool) × ℕ) × (List Bool × List Bool)) =>
-      rompelShiftedStep G n (clampIdx (G.gridCount n) qGuess))
-    ?_ ?_ ?_ ?_ ?_ ?_ (fun _ _ w _ _ => length_rompelShiftedStep G _ _ _ w)
-    ?_ ?_ ha.find).bind_with ?_ <;> fun_prop
+  have := isPPTOn_shoupComposeChoose G.polyTime_outLen G.polyTime_shrinkLen
+    (computableInPolyTime_rompelCascadeSteps G) ha.choose
+  have _ : IsPPTOn (encProd encUnary (encProd encUnary (encProd encBits encBits))) encBits
+      fun p : ℕ × ℕ × List Bool × List Bool =>
+        shoupComposeFindWith (G.inLen p.1) (G.outLen p.1) (G.shrinkLen p.1)
+          (rompelCascadeSteps G p.1) (rompelShiftedStep G p.1 p.2.1)
+          adversary p.1 p.2.2.1 p.2.2.2 := by
+    refine isPPTOn_shoupComposeFindWith ?_ ?_ ?_ ?_ ?_ ?_
+      (fun _ _ w _ _ => length_rompelShiftedStep G _ _ _ w) ?_ ?_ ha.find <;> realize_ppt
+  realize_ppt [rompelCompressionInverter, clampIdx]
 
 /-- **Concrete security bound for `rompelCompression G`**: at every candidate index
 `qStar < G.gridCount n`, the target-collision success probability of `adversary` against

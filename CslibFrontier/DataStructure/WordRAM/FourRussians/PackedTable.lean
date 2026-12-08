@@ -147,6 +147,13 @@ words. -/
       0 < L.wordWidth ∧ L.entryBits ≤ L.wordWidth ∧
         L.base + packedWords L.numEntries L.entryBits L.wordWidth ≤ fr := by rfl
 
+/-- Every `StorageBackend.bitPacked` write issues at least one memory query. -/
+theorem StorageBackend.bitPacked_one_le_writeMem (x : (TableLayout × ℕ) × ℕ) (s : Memory.State) :
+    1 ≤ memoryCost (StorageBackend.bitPacked.writeProg x) s := by
+  rcases x with ⟨⟨L, i⟩, v⟩
+  rw [StorageBackend.bitPacked_writeProg, memoryCost_writePackedGen]
+  decide
+
 end
 
 end Cslib.WordRAM.FourRussians

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingProgram
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
 # Executing the native ternary reservation
@@ -41,40 +41,35 @@ theorem reserve_exec {w F : ℕ} (x : Data 128)
     ∃ y, ExecWithin w reserve x y (4 * (F + 1) + 2) ∧
       y.regs power = 3 ^ (F + 1) ∧ y.regs remaining = 0 ∧ y.mem = x.mem ∧
       ∀ i : Fin 128, i ≠ power → i ≠ remaining → y.regs i = x.regs i := by
-  let I (y : Data 128) : Prop :=
-    y.regs remaining ≤ F + 1 ∧ y.regs power = 3 ^ (F + 1 - y.regs remaining) ∧
-      y.regs zero = 0 ∧ y.regs one = 1 ∧ y.regs scalar = 3 ∧ y.mem = x.mem
-  have hbody (y : Data 128) (hy : I y) (hc : (Cond.lt zero remaining).Holds y) :
-      ∃ z, ExecWithin w powerBody y z 2 ∧ I z ∧
-        z.regs remaining < y.regs remaining := by
-    rcases hy with ⟨hle, hpow, hzero, hone, hscalar, hmem⟩
-    have hpos : 0 < y.regs remaining := by
-      simpa only [Cond.holds_lt, hzero] using hc
-    have hmul : Fits w (y.regs power * y.regs scalar) := by
-      rw [hpow, hscalar, ← pow_succ]
-      exact hfit.of_le (Nat.pow_le_pow_right (by decide) (by omega))
-    have hsub : Fits w (y.regs remaining - 1) := hfit.of_le (by
-      have hp : F + 1 < 3 ^ (F + 1) := Nat.lt_pow_self (by decide)
+  have hF : F + 1 < 3 ^ (F + 1) := Nat.lt_pow_self (by decide)
+  refine WP.exists_execWithin ?_
+  unfold reserve
+  refine WP.loop_invariant
+    (fun y => y.regs remaining ≤ F + 1 ∧ y.regs power = 3 ^ (F + 1 - y.regs remaining) ∧
+      y.mem = x.mem)
+    (fun y => y.regs remaining) (T := 2)
+    ⟨by omega, by simp only [hp, hr, Nat.sub_self, pow_zero], rfl⟩
+    (fun v m ⟨hle, hpow, hmem⟩ hc => by
+      wram_simp at hle hpow
+      have hpos : 0 < v remaining := by
+        have hzero : (x.havoc powerBody v m).regs zero = 0 := by regs_frame
+        wram_simp [Cond.holds_lt, hzero] at hc
+        exact hc
+      have hmul : Fits w (3 ^ (F + 1 - v remaining) * 3) := by
+        rw [← pow_succ]
+        exact hfit.of_le (Nat.pow_le_pow_right (by decide) (by omega))
+      wram_exec * [powerBody, hpow, hmul]
+      refine ⟨⟨by wram_simp; omega, ?_, by wram_simp [hmem]⟩, by wram_simp; omega⟩
+      wram_simp [hpow]
+      rw [← pow_succ]
+      congr 1
       omega)
-    refine WP.exists_execWithin ?_
-    wram_exec [powerBody, hone, hmul, hsub]
-    refine ⟨⟨by wram_simp; omega, ?_, by wram_simp [hzero], by wram_simp [hone],
-      by wram_simp [hscalar], by wram_simp [hmem]⟩, by wram_simp; omega⟩
-    wram_simp
-    rw [hpow, hscalar, ← pow_succ]
-    congr 1
-    omega
-  have hx : I x := by
-    refine ⟨by omega, ?_, hz, ho, hs, rfl⟩
-    rw [hp, hr, Nat.sub_self, pow_zero]
-  obtain ⟨y, he, hy, hc⟩ := ExecWithin.loop_invariant I (fun y => y.regs remaining) hbody hx
-  have hend : y.regs remaining = 0 := by
-    have hzero := hy.2.2.1
-    simpa only [Cond.holds_lt, hzero, not_lt, Nat.le_zero] using hc
-  refine ⟨y, ?_, ?_, hend, hy.2.2.2.2.2, ?_⟩
-  · simpa only [reserve, hr, Nat.reduceAdd, Nat.mul_comm] using he
-  · simpa only [hend, Nat.sub_zero] using hy.2.1
-  · intro i hi hj
-    exact he.regs_eq (reserve_preserves i hi hj)
+    (fun v m ⟨hle, hpow, hmem⟩ hc => by
+      have hzero : (x.havoc powerBody v m).regs zero = 0 := by regs_frame
+      have hend : (x.havoc powerBody v m).regs remaining = 0 := by
+        simpa only [Cond.holds_lt, hzero, not_lt, Nat.le_zero] using hc
+      exact ⟨by omega, by simpa only [hend, Nat.sub_zero] using hpow, hend, hmem,
+        fun i hi hj =>
+          Data.havoc_regs_of_preserves (c := powerBody) (reserve_preserves i hi hj) x v m⟩)
 
 end Cslib.Algorithms.WordRAM.ThreeSum.ChanHe.Preprocessing

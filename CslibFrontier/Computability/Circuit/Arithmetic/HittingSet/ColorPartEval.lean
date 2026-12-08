@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ColorPart
 public import CslibFrontier.Foundations.Data.MvPolynomial.WeightedHomogeneous
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.Polynomial.Eval.SMul
 import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.Data.Nat.Choose.Sum
@@ -152,12 +153,8 @@ theorem exists_eval_ne_zero_of_eval_colorPart_ne_zero [CommRing F] [IsDomain F]
     · rw [Polynomial.eval_finsetSum]
       refine Finset.sum_eq_zero fun J _ => ?_
       rw [Polynomial.eval_smul, heval, h t ht J, smul_zero]
-    · refine Polynomial.natDegree_sum_le_of_forall_le _ _ fun J _ =>
-        (Polynomial.natDegree_smul_le _ _).trans ?_
-      simpa using aeval_natDegree_le (n := 1) G le_rfl _ fun v => by
-        split_ifs
-        · simp
-        · exact Polynomial.natDegree_C_mul_le _ _ |>.trans Polynomial.natDegree_X_le
+    · nat_degree
+      simpa using aeval_natDegree_le (n := 1) G le_rfl _ fun v => by split_ifs <;> nat_degree
   refine hb ?_
   rw [colorPart, ← coeff_aeval_monomial, ← coeff_sum_neg_one_pow_card_smul_aeval]
   simp only [← hP, hQ, Polynomial.coeff_zero]

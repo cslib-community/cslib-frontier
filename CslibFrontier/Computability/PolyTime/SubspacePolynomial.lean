@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PolyTime.BinaryField
 public import CslibFrontier.Foundations.FieldTheory.Finite.LinearizedPolynomial
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.OfFn
 
 /-!
@@ -84,21 +84,11 @@ theorem length_le_of_mem_subspaceEvalWords (table : List (List (List Bool)))
     rw [length_of_mem_subspaceEvalStep table hword]
     exact Nat.le_max_left _ _
 
-open ComputableInPolyTime in
 private theorem computableInPolyTime_subspaceEvalStep :
     ComputableInPolyTime
       (fun p : List (List (List Bool)) × List (List Bool) => subspaceEvalStep p.1 p.2)
       (encProd encTable (encList encBits)) (encList encBits) := by
-  let encState := encProd encTable (encList encBits)
-  have hinput := fst encState encBits
-  have htable := (fst encTable (encList encBits)).comp hinput
-  have hpivot := (headD (encA := encBits) []).comp
-    ((snd encTable (encList encBits)).comp hinput)
-  have hword := snd encState encBits
-  have hwords := cons' hword (cons' hpivot (const []))
-  have hxor := bitsXorWithInput ((length_list (encList encBits)).comp htable) hwords
-  exact mapWith (computableInPolyTime_fieldMul' htable hword hxor) id'
-    ((listTail encBits).comp (snd encTable (encList encBits)))
+  polytime [subspaceEvalStep]
 
 open ComputableInPolyTime in
 /-- Subspace polynomial evaluation is polynomial time uniformly in the supplied table and

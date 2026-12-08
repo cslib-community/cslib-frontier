@@ -27,6 +27,7 @@ import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Foundations.Data.BitString.List.Rows
 import CslibFrontier.Foundations.Logic.Function.Iterate
@@ -473,9 +474,7 @@ private theorem computableInPolyTime_shoupAdvance {γ : Type} {encIn : γ ↪ Li
       exact ⟨by omega, hstep_len a _ (length_shoupStepInput _ _ _ _ _ _)⟩)
     (size := fun a => 2 * (lo a + hi a + b a) + 4)
     (ComputableInPolyTime.polyBounded (by realize_ppt))
-    (fun a i acc hi_lt ⟨hacc1, hacc2⟩ => by
-      simp only [length_encProd, encUnary_apply, encBits_apply, List.length_replicate, hacc2]
-      omega)
+    (fun a i acc hi_lt ⟨hacc1, hacc2⟩ => by enc_len [hacc2])
   exact (ComputableInPolyTime.snd encUnary encBits).comp heff
 
 @[fun_prop]
@@ -1062,9 +1061,7 @@ theorem computableInPolyTime_shoupPackMasks {γ : Type} {encIn : γ ↪ List Boo
         exact ⟨by omega, h2, h3, h4⟩)
     (size := fun a => 8 * (iStar a + b a + shoupMasksLen (b a) (t a)) + 20)
     (ComputableInPolyTime.polyBounded (by realize_ppt))
-    fun a _ acc _ ⟨h1, h2, h3, h4⟩ => by
-      simp only [encShoupPackAcc_apply, length_encProd, encUnary_apply, encBits_apply,
-        List.length_replicate, h3, h4]; omega
+    fun a _ acc _ ⟨h1, h2, h3, h4⟩ => by enc_len [encShoupPackAcc_apply, h3, h4]
   exact encShoupPackAcc_masks_polyTime heff
 
 /-! ### Standalone Shoup composition (`[Shoup2000]`, `[HHRVW2020]` Lemma 5.7) -/

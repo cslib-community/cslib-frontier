@@ -19,15 +19,19 @@ sequential `;`-packing (excluding `<;>`, `<;> [...]` goal-arm separators, `ram[.
 single- or multi-line terminal `simp`/`dsimp`/`simp_all`/`wram_simp ...; <closing tactic>` pairs) heavily, to
 stay at or below review thresholds (`60` / `100` / `--warn-over`), or to add net-new `;`-packing to a
 modified proof without reducing unpacked lines, it appends an advisory
-`Semicolon-packing notice` reporting unpacked line estimates. Added or lengthened unnamed `example`
+`Semicolon-packing notice` reporting unpacked line estimates. When any added or modified proof
+calls added or lengthened unattributed `private theorem`/`private lemma` helpers (`>= 15` lines,
+referenced exactly once across the file) whose combined proof-body length crosses `60` / `100` /
+`--warn-over` while the caller itself stays at or below that threshold, it appends an advisory
+`Single-use private proof-split notice` (policy/review.md, "Review record"). Added or lengthened unnamed `example`
 proofs over `LONG_PROOF` lines across `EXAMPLE_ROOTS` are also reported in an advisory
 `Long unnamed example proofs` section (without entering `long_proofs()` or `queue_pr.py`'s `Proofs:`
 gate). When any changed file adds more than
 `LARGE_FILE_DELTA` net proof-body lines, it also appends an advisory per-file proof-body summary table
 for the files crossing that threshold. The list is advisory: it always exits 0. With `--github` it
 also writes the job summary and emits up to `--limit` (default `10`) `::warning` annotations (for
-compression-pass targets) and `::notice` annotations (for long unnamed `example` proofs and
-semicolon-packed proofs) to stdout.
+compression-pass targets) and `::notice` annotations (for long unnamed `example` proofs,
+semicolon-packed proofs, and single-use `private` proof-split chains) to stdout.
 
 With `--path`, the scan is restricted to the named file(s) or directory prefix(es) under
 `CslibFrontier/` (repeatable), skipping unrelated files for fast area triage. With `--file-totals`,
@@ -77,6 +81,8 @@ SEMICOLON_MOD_CROSSING_DELTA = 2
 SEMICOLON_NEW_CROSSING_MIN = 1
 SEMICOLON_MOD_JUMP_MIN = 4
 SEMICOLON_NEW_HEAVY_MIN = 8
+# Minimum proof-body lines for an unattributed single-use `private` helper in split-chain notices.
+SINGLE_USE_HELPER_MIN_LINES = 15
 # Lean.Parser.charLitFnAux/quotedCharCoreFn: one character, or a supported escape.
 # Apostrophes inside identifiers are primes, not the start of character literals.
 CHAR_LITERAL = re.compile(r"(?<![\w'!?])'(?:\\(?:[\\\"'rnt]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4})|[^\\'])'")
@@ -175,12 +181,24 @@ def _skip_inline_prefix(
 class _DeclMatch:
     """Regex-compatible match object returned by `_DeclMatcher`."""
 
-    __slots__ = ("_start", "_end", "_groups")
+    __slots__ = ("_start", "_end", "_groups", "_tail_start")
 
-    def __init__(self, start: int, end: int, groups: tuple[str | None, ...]) -> None:
+    def __init__(
+        self,
+        start: int,
+        end: int,
+        groups: tuple[str | None, ...],
+        *,
+        tail_start: int | None = None,
+    ) -> None:
         self._start = start
         self._end = end
         self._groups = groups
+        self._tail_start = start if tail_start is None else tail_start
+
+    @property
+    def tail_start(self) -> int:
+        return self._tail_start
 
     def start(self) -> int:
         return self._start
@@ -233,7 +251,7 @@ class _DeclMatcher:
         if tail is None:
             return None, cur
         end = tail.end()
-        return _DeclMatch(pos, end, (text[pos:end], *tail.groups())), end
+        return _DeclMatch(pos, end, (text[pos:end], *tail.groups()), tail_start=cur), end
 
     def match(self, text: str, pos: int = 0) -> _DeclMatch | None:
         matched, _ = self._match_at(text, pos, {})
@@ -710,6 +728,9 @@ def _followed_by_semicolon(text: str, pos: int, end: int) -> bool:
 _SIMP_AT_KW = re.compile(r"at(?![\w'!?])")
 _SIMP_PRE_BRACKET_CONT = re.compile(r"(?:only(?![\w'!?])|\[|\((?:config|disch)[ \t]*:=|[+-][A-Za-z_])")
 _SIMP_AT_ITEM = re.compile(r"(?:[^\W\d][\w'!?]*|⊢|\*)(?:[ \t]+(?:[^\W\d][\w'!?]*|⊢|\*))*[ \t]*(?=;|\n|$)")
+_PRIVATE_MOD_RE = re.compile(r"\bprivate\b")
+# Linear identifier tokenizer (`[^«»\n]+` avoids quadratic backtracking on repeated unclosed `«`).
+_IDENT_TOKEN = re.compile(r"«[^«»\n]+»|[^\W\d][\w'!?]*")
 
 
 def _terminal_simp_semicolon_offsets(text: str) -> set[int]:
@@ -1108,6 +1129,215 @@ def _select_semicolon_packed(
     return sorted(found, key=_semicolon_packed_sort_key)
 
 
+def scan_single_use_private_chains(
+    text: str,
+    path: str,
+    *,
+    min_helper_lines: int = SINGLE_USE_HELPER_MIN_LINES,
+) -> list[dict]:
+    """Find proofs in `text` that exclusively own single-use `private` helper chains.
+
+    An unattributed `private theorem`/`private lemma` with `>= min_helper_lines` proof-body lines
+    whose leaf identifier occurs exactly once in the entire masked file (outside its own declared
+    name) and strictly inside another theorem/lemma's proof body is folded into that caller's tree.
+    Runs in O(n) single-pass identifier scanning with O(k) memoized root resolution.
+    """
+    code, syntax = masks(text)
+    if "private" not in syntax:
+        return []
+    boundaries = command_starts(syntax) + [len(syntax)]
+    prefixes = scope_prefixes(syntax)
+    decls: list[dict] = []
+    line_no = 1
+    line_pos = 0
+    for match in DECL.finditer(syntax):
+        start = match.start()
+        line_no += text.count("\n", line_pos, start)
+        line_pos = start
+        end = boundaries[bisect.bisect_right(boundaries, match.end())]
+        try:
+            offset = start + signature_end(syntax[start:end])[1]
+        except ValueError as error:
+            raise ValueError(f"{match[2]}: {error}") from error
+        body = re.sub(r"^\s*by\b", "", code[offset:end], count=1)
+        body_lines = [line.strip() for line in body.splitlines() if line.strip()]
+        prefix = prefixes[bisect.bisect_right(prefixes, start, key=lambda item: item[0]) - 1][1]
+        name = match[2]
+        assert name is not None and match[1] is not None
+        full_name = name.removeprefix("_root_.") if name.startswith("_root_.") else prefix + name
+        has_attr = "@[" in syntax[start:match.tail_start]
+        decl_head = syntax[match.tail_start:match.end()]
+        kw_idx = decl_head.rfind(match[1], 0, len(decl_head) - len(name))
+        is_private = kw_idx >= 0 and bool(_PRIVATE_MOD_RE.search(decl_head[:kw_idx]))
+        short = name.rsplit(".", 1)[-1]
+        leaf_end = match.end()
+        leaf_start = leaf_end - len(short)
+        decls.append({
+            "full_name": full_name,
+            "name": name,
+            "short": short,
+            "kind": match[1],
+            "file": path,
+            "line": line_no,
+            "body_lines": len(body_lines),
+            "body_start": offset,
+            "end": end,
+            "leaf_span": (leaf_start, leaf_end),
+            "is_private": is_private,
+            "has_attr": has_attr,
+        })
+
+    cand_indices = [
+        i for i, d in enumerate(decls)
+        if d["is_private"] and not d["has_attr"] and d["body_lines"] >= min_helper_lines
+    ]
+    if not cand_indices:
+        return []
+
+    cand_shorts = {decls[i]["short"] for i in cand_indices}
+    occurrences: dict[str, list[tuple[int, int]]] = {}
+    for tok in _IDENT_TOKEN.finditer(syntax):
+        ident = tok.group(0)
+        if ident in cand_shorts:
+            bucket = occurrences.setdefault(ident, [])
+            if len(bucket) < 3:
+                bucket.append((tok.start(), tok.end()))
+
+    body_starts = [d["body_start"] for d in decls]
+    parent_of: dict[int, int] = {}
+    for i in cand_indices:
+        d = decls[i]
+        refs = [span for span in occurrences.get(d["short"], ()) if span != d["leaf_span"]]
+        if len(refs) != 1:
+            continue
+        ref_pos = refs[0][0]
+        p_idx = bisect.bisect_right(body_starts, ref_pos) - 1
+        if p_idx >= 0 and p_idx != i and decls[p_idx]["body_start"] <= ref_pos < decls[p_idx]["end"]:
+            parent_of[i] = p_idx
+    if not parent_of:
+        return []
+
+    # Memoized root resolution keeps deep single-use chains strictly O(k) and cycle-safe.
+    root_of: dict[int, int | None] = {}
+    for i in parent_of:
+        if i in root_of:
+            continue
+        trail: list[int] = []
+        seen: set[int] = set()
+        cur = i
+        while cur in parent_of and cur not in root_of and cur not in seen:
+            seen.add(cur)
+            trail.append(cur)
+            cur = parent_of[cur]
+        if cur in root_of:
+            resolved = root_of[cur]
+        elif cur in seen:
+            resolved = None
+        else:
+            resolved = cur
+        for node in trail:
+            root_of[node] = resolved
+
+    children_by_root: dict[int, list[dict]] = defaultdict(list)
+    for i, root_idx in root_of.items():
+        if root_idx is not None:
+            children_by_root[root_idx].append(decls[i])
+
+    chains: list[dict] = []
+    for root_idx, helpers in children_by_root.items():
+        root = decls[root_idx]
+        helpers.sort(key=lambda h: (-h["body_lines"], h["line"], h["full_name"]))
+        combined = root["body_lines"] + sum(h["body_lines"] for h in helpers)
+        chains.append({
+            "full_name": root["full_name"],
+            "name": root["name"],
+            "file": path,
+            "line": root["line"],
+            "kind": root["kind"],
+            "body_lines": root["body_lines"],
+            "combined_lines": combined,
+            "helpers": [
+                {
+                    "full_name": h["full_name"],
+                    "name": h["name"],
+                    "line": h["line"],
+                    "body_lines": h["body_lines"],
+                }
+                for h in helpers
+            ],
+        })
+    chains.sort(key=lambda item: (-item["combined_lines"], item["file"], item["line"]))
+    return chains
+
+
+def single_use_private_splits(
+    old: dict[str, str],
+    new: dict[str, str],
+    *,
+    warn_over: int = COMPRESSION_PASS_PROOF,
+    min_helper_lines: int = SINGLE_USE_HELPER_MIN_LINES,
+    deltas: list[tuple[dict, dict | None]] | None = None,
+) -> list[dict]:
+    """Added or modified proofs whose single-use `private` helper chains duck review thresholds."""
+    if deltas is None:
+        deltas = _proof_deltas(old, new)
+    delta_map = {(row["file"], row["full_name"]): prev for row, prev in deltas}
+    thresholds = _semicolon_thresholds(warn_over)
+
+    def old_len(path: str, full_name: str, current_lines: int) -> int:
+        key = (path, full_name)
+        if key not in delta_map:
+            # `_proof_deltas` omits only verbatim unchanged/moved/renamed proofs.
+            return current_lines
+        prev = delta_map[key]
+        return prev["body_lines"] if prev is not None else 0
+
+    found: list[dict] = []
+    for path, text in new.items():
+        for chain in scan_single_use_private_chains(text, path, min_helper_lines=min_helper_lines):
+            crossed = tuple(
+                t for t in thresholds if chain["body_lines"] <= t < chain["combined_lines"]
+            )
+            if not crossed:
+                continue
+            has_new_helper = False
+            has_grown_helper = False
+            for h in chain["helpers"]:
+                key = (path, h["full_name"])
+                if key not in delta_map:
+                    continue
+                prev = delta_map[key]
+                if prev is None:
+                    has_new_helper = True
+                elif h["body_lines"] > prev["body_lines"]:
+                    has_grown_helper = True
+            if not (has_new_helper or has_grown_helper):
+                continue
+            if not has_new_helper:
+                old_combined = old_len(path, chain["full_name"], chain["body_lines"]) + sum(
+                    old_len(path, h["full_name"], h["body_lines"]) for h in chain["helpers"]
+                )
+                if not (
+                    any(old_combined <= t < chain["combined_lines"] for t in crossed)
+                    or chain["combined_lines"] > old_combined + LONG_GROWTH
+                ):
+                    continue
+            found.append({
+                **chain,
+                "crossed_thresholds": crossed,
+                "has_new_helper": has_new_helper,
+            })
+    found.sort(
+        key=lambda item: (
+            -max(item["crossed_thresholds"]),
+            -item["combined_lines"],
+            item["file"],
+            item["line"],
+        )
+    )
+    return found
+
+
 def long_proofs(old: dict[str, str], new: dict[str, str]) -> list[dict]:
     """The long proofs that a change of these sources (text by path) adds or lengthens.
 
@@ -1198,6 +1428,7 @@ def report_changes(
     rows = _select_long_proofs(deltas, LONG_PROOF)
     severe = _select_long_proofs(deltas, warn_over, include_crossings=True) if warn_over > 0 else []
     packed_rows = _select_semicolon_packed(deltas, warn_over=warn_over)
+    split_rows = single_use_private_splits(old, new, warn_over=warn_over, deltas=deltas)
     ex_old, ex_new = _comparison_example_sources(base, head_commit, old, new)
     ex_deltas = _example_deltas(ex_old, ex_new)
     ex_rows = _select_long_proofs(ex_deltas, LONG_PROOF)
@@ -1271,6 +1502,27 @@ def report_changes(
                 f'{semi_detail}): `{item["full_name"]}` ({item["file"]}:{item["line"]})'
             )
         blocks.append("\n".join(packed_lines))
+
+    if split_rows:
+        split_lines = [
+            "### Single-use private proof-split notice (advisory)\n\n"
+            f"{len(split_rows)} added or modified proof(s) call single-use `private` helper(s) "
+            f"(>= {SINGLE_USE_HELPER_MIN_LINES} lines, 1 reference in file) whose combined body "
+            "length crosses a review threshold; count single-use private splits as one proof "
+            '(policy/review.md, "Review record").\n'
+        ]
+        for item in split_rows:
+            helpers_str = ", ".join(
+                f"`{h['name']}` {h['body_lines']}L" for h in item["helpers"]
+            )
+            crossed_str = ", ".join(f">{t}" for t in item["crossed_thresholds"])
+            noun = "helper" if len(item["helpers"]) == 1 else "helpers"
+            split_lines.append(
+                f'- {item["body_lines"]} lines ({item["combined_lines"]} combined with '
+                f'{len(item["helpers"])} single-use `private` {noun}: {helpers_str}; '
+                f'crosses {crossed_str}): `{item["full_name"]}` ({item["file"]}:{item["line"]})'
+            )
+        blocks.append("\n".join(split_lines))
 
     large_delta_files = sorted(
         (item for item in per_file if item["delta"] > LARGE_FILE_DELTA),
@@ -1359,6 +1611,22 @@ def report_changes(
             print(
                 f"::notice file={escape_github(item['file'], prop=True)},line={item['line']},"
                 f"title={escape_github('Semicolon-packed proof', prop=True)}::"
+                f"{escape_github(msg)}"
+            )
+        for item in split_rows[:limit]:
+            helpers_str = ", ".join(
+                f"`{h['name']}` ({h['body_lines']}L)" for h in item["helpers"]
+            )
+            crossed_str = ", ".join(f">{t}" for t in item["crossed_thresholds"])
+            msg = (
+                f"`{item['full_name']}` has {item['body_lines']} proof-body lines "
+                f"({item['combined_lines']} combined with single-use `private` helper(s) "
+                f"{helpers_str}, crossing {crossed_str}). Count single-use private splits "
+                "as one proof (policy/review.md#review-record)."
+            )
+            print(
+                f"::notice file={escape_github(item['file'], prop=True)},line={item['line']},"
+                f"title={escape_github('Single-use private proof split', prop=True)}::"
                 f"{escape_github(msg)}"
             )
 

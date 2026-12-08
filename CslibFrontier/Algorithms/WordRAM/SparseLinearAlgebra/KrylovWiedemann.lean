@@ -27,6 +27,7 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Foundations.Algebra.Polynomial.LinearRecurringSequence
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Data.List.GetD
 import Mathlib.FieldTheory.Finite.Basic
@@ -34,7 +35,6 @@ import Mathlib.LinearAlgebra.Dimension.Finrank
 import Mathlib.LinearAlgebra.FreeModule.Finite.Basic
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 import Mathlib.RingTheory.PrincipalIdealDomain
-import Mathlib.Tactic.ComputeDegree
 import Mathlib.Tactic.Ring
 
 /-!
@@ -756,12 +756,6 @@ private theorem bmDisc_sub_shift {s : ℕ → K} {P Q : K[X]} {c : K} {sh L degQ
       rw [Polynomial.coeff_eq_zero_of_natDegree_lt (lt_of_le_of_lt hQ hgt), mul_zero, zero_mul]
     · simp only [hle, ↓reduceIte, zero_mul]
 
-private theorem natDegree_sub_shift_le {P Q : K[X]} {c : K} {sh L degQ : ℕ}
-    (hP : P.natDegree ≤ L) (hQ : Q.natDegree ≤ degQ) (hsh : sh + degQ ≤ L) :
-    (P - C c * X ^ sh * Q).natDegree ≤ L := by
-  compute_degree!
-  omega
-
 private theorem bmInv_init (s : ℕ → K) : BMInv s 0 (bmInit K) :=
   ⟨⟨by simp [bmInit], by simp [bmInit], fun _ _ hlt => absurd hlt (Nat.not_lt_zero _)⟩,
    one_ne_zero, by simp [bmInit], by simp [bmInit], le_rfl, Or.inl ⟨rfl, rfl, rfl, rfl, rfl⟩,
@@ -813,8 +807,9 @@ private theorem bmInv_step [DecidableEq K] {s : ℕ → K} {N : ℕ} {st : BMSta
         GeneratesPrefix s (N + 1) Lnew C' := fun Lnew hLnew => by
       have hL_le : st.L ≤ Lnew := by omega
       have hsh_le : st.shift + st.degB ≤ Lnew := by omega
-      refine ⟨hC'_c0, natDegree_sub_shift_le (h.gen.deg_le.trans hL_le) h.B_deg hsh_le,
-        fun k hLk hk => ?_⟩
+      have _ := h.gen.deg_le
+      have _ := h.B_deg
+      refine ⟨hC'_c0, by nat_degree, fun k hLk hk => ?_⟩
       rw [bmDisc_sub_shift h.B_deg hsh_le, bmDisc_eq_of_deg_le h.gen.deg_le hL_le]
       rcases h.prev with ⟨hL0, -, hdegB0, hsh0, -⟩ | ⟨hLpos, hshN, hLeq, h2, hgenB, hdiscB⟩
       · omega
@@ -2251,13 +2246,6 @@ private theorem bmStepCost_sum_le {p M : ℕ} [Fact p.Prime] {s : ℕ → ZMod p
     Nat.le_log_of_pow_le (by decide : 1 < 2) (by simpa using (Fact.out : p.Prime).two_le)
   nlinarith
 
-private theorem natDegree_add_C_X_pow_mul_le {p M degB shift : ℕ} [Fact p.Prime]
-    {C B : Polynomial (ZMod p)} {c : ZMod p}
-    (hC : C.natDegree ≤ M) (hB : B.natDegree ≤ degB) (hsh : shift + degB ≤ M) :
-    (C + Polynomial.C c * X ^ shift * B).natDegree ≤ M := by
-  compute_degree!
-  omega
-
 private theorem bmDiscLoop_exec {w M p N seqBase cBase : ℕ} [Fact p.Prime]
     {s : ℕ → ZMod p} {C : Polynomial (ZMod p)} {L : ℕ}
     (hN_lt : N < 2 * M) (hL_le_M : L ≤ M) (hL_le_N : L ≤ N) (hC0 : C.coeff 0 = 1)
@@ -2338,7 +2326,9 @@ private theorem bmAxpyCode_exec {w M p cBase bBase degB shift : ℕ} [Fact p.Pri
       Modifies (Block.mk cBase (M + 1)).footprint z.mem u.mem ∧
       (∀ i : Fin 21, i ≠ rScr → i ≠ 15 → i ≠ 16 → i ≠ 17 → i ≠ 19 → u.regs i = z.regs i) := by
   obtain ⟨hp_pos, hfit_p, _⟩ := fits_mod_p_basics hmod
-  have hC'_deg := natDegree_add_C_X_pow_mul_le (c := negCoef) hC.1 hB_deg hsh_deg
+  have hC'_deg : (C + Polynomial.C negCoef * X ^ shift * B).natDegree ≤ M := by
+    have _ := hC.1
+    nat_degree
   have hScr_ne : ∀ k : Fin 21, k = 1 ∨ k = 12 ∨ k = 15 ∨ k = 16 ∨ k = 17 ∨ k = 18 ∨ k = 19 →
       k ≠ rScr := fun k hk => by
     rcases hScr with rfl | rfl <;> rcases hk with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide

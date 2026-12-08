@@ -10,10 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.ReedSolomonRowDomains
 public import CslibFrontier.Computability.PolyTime.BinaryField
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.PolyTime.SubspacePolynomial
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Fin.Tuple.Take
 import Mathlib.Data.List.GetD
 
@@ -133,7 +132,6 @@ theorem length_le_of_mem_reedSolomonRowBasisWords (parent : List (List Bool))
       exact Nat.zero_le _
   · exact hlabel
 
-open ComputableInPolyTime in
 /-- Computing the row basis is polynomial time in the framed parent basis and the row label. -/
 theorem computableInPolyTime_reedSolomonRowBasisWords {γ : Type} {input : γ ↪ List Bool}
     {parent : γ → List (List Bool)} {label : γ → List Bool}
@@ -141,14 +139,10 @@ theorem computableInPolyTime_reedSolomonRowBasisWords {γ : Type} {input : γ �
     (hlabel : ComputableInPolyTime label input encBits) :
     ComputableInPolyTime (fun x => reedSolomonRowBasisWords (parent x) (label x))
       input (encList encBits) := by
-  have hhalf := unary_div' ((length_list encBits).comp hparent) (const 2)
-  have hcut := unary_add.comp (hhalf.prod (const 2))
-  have hprefix := listTakeWithInput hparent hcut
-  have hpivots := BinaryField.computableInPolyTime_pivotBasisOfWords.comp hprefix
-  have hv := BinaryField.computableInPolyTime_boolToNatVector.comp hlabel
-  have hinside := computableInPolyTime_inSpanBool.comp (((const 2).prod hpivots).prod hv)
-  have hdirection := ite hinside (listGetDWithInput hparent hcut []) hlabel
-  exact listAppend' hprefix (cons' hdirection (const []))
+  have := BinaryField.computableInPolyTime_pivotBasisOfWords
+  have := BinaryField.computableInPolyTime_boolToNatVector
+  have := computableInPolyTime_inSpanBool
+  polytime [reedSolomonRowBasisWords]
 
 /-- The computed row words encode the ordered typed basis for the selected label. -/
 theorem reedSolomonRowBasisWords_of_basis {F : Type*} [Field F] [Algebra (ZMod 2) F]
