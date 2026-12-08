@@ -16,8 +16,8 @@ import CslibFrontier.Tactic.Realize
 # Internal SWAR B+-Tree Slice Parameter Bounds and Frame Helpers
 
 Internal bit-width bounds (`validSubtree_root_bounds_gen`, `validSubtree_root_bounds`,
-`descendToLeaf_leaf`), leaf-hit helper (`checkLeafHitGenProg`), and tail-node preservation
-(`btreeInsert_nodes_eq_of_ge_alloc`).
+`descendToLeaf_leaf`), split-child preservation (`splitFullChild_next_valid`), leaf-hit helper
+(`checkLeafHitGenProg`), and tail-node preservation (`btreeInsert_nodes_eq_of_ge_alloc`).
 -/
 
 public section
