@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.DecisionTree.Basic
 import CslibFrontier.Foundations.Data.Nat.PairIdx
 import Mathlib.Data.Nat.Bitwise
-import Mathlib.Data.Nat.Choose.Basic
 
 /-!
 # Canonical MSF Decision-Tree Complexity `T*(m, n)` and Lower Bound

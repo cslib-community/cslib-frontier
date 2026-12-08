@@ -86,9 +86,8 @@ block-cipher modes of operation (such as OFB, CTR and CBC):
   `Cslib.Crypto.advantage_idealExperiment_blockModeReduction_le`: if in addition a query of `k`
   blocks adds at most `k` table entries and, from a table of `t` entries, raises the flag with
   probability at most `(k t + k.choose 2) / 2 ^ n`, the program (in particular
-  `blockModeReduction`) run against a uniform random function is within `K.choose 2 / 2 ^ n` (or
-  the concrete `K`-block bound) of `blockModeIdealExperiment` when the queries ask at most `K`
-  blocks in total.
+  `blockModeReduction`) run against a uniform random function is within `K.choose 2 / 2 ^ n` of
+  `blockModeIdealExperiment` when the queries ask at most `K` blocks in total.
 * `Cslib.Crypto.advantage_le_two`, `Cslib.Crypto.advantage_le_four`: two-step and four-step
   triangle-inequality bounds for `Game.advantage`.
 

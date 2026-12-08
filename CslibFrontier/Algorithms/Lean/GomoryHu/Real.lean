@@ -77,7 +77,8 @@ theorem IsGomoryHuTree.isLeast_minRealCutBetween {W : V → V → K} {T : Simple
     (hp : p.IsPath) :
     IsLeast ((fun d : T.Dart => minRealCutBetween W d.fst d.snd) '' {d | d ∈ p.darts})
       (minRealCutBetween W s t) :=
-  hT.isLeast_of_isMinCutBetween_iff (isMinCutBetween_cutWeight_iff_minRealCutBetween W) hst hp
+  hT.isLeast_of_isMinCutBetween
+    (fun h => ((isMinCutBetween_cutWeight_iff_minRealCutBetween W).mp h).2.2) hst hp
 
 /-- An undirected weighted graph on `n` vertices has at most `n - 1` distinct minimum cut values
 `λ(s, t)` over pairs of distinct vertices ([GomoryHu1961]). -/
@@ -88,7 +89,7 @@ theorem card_image_minRealCutBetween_le {W : V → V → K} (hWs : ∀ u v, W u 
   rcases isEmpty_or_nonempty V with hV | hV
   · simp
   obtain ⟨T, hT⟩ := exists_isGomoryHuTree_cutWeight_of_symm hWs hWn
-  exact hT.card_image_le (isMinCutBetween_cutWeight_iff_minRealCutBetween W)
+  exact hT.card_image_le (fun h => ((isMinCutBetween_cutWeight_iff_minRealCutBetween W).mp h).2.2)
     (minRealCutBetween_comm hWs)
 
 end Cslib.Algorithms.Lean.GomoryHu

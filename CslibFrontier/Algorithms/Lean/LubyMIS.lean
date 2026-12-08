@@ -228,9 +228,11 @@ theorem invariant_init : Invariant G (init : State V) where
   disjoint := by simp [init]
   dominated := by simp [init]
 
+omit [Fintype V] [DecidableRel G.Adj] in
 /-- Adding an independent subset `J ⊆ s.live` of joiners to `s.chosen` and removing `J` and its
 neighbours from `s.live` preserves `Invariant`. -/
 theorem Invariant.of_joiners {s : State V} (h : Invariant G s) {J : Finset V}
+    [DecidablePred fun v => v ∉ J ∧ ∀ u ∈ J, ¬ G.Adj u v]
     (hJ_live : J ⊆ s.live) (hJ_ind : G.IsIndepSet (J : Set V)) :
     Invariant G ⟨s.chosen ∪ J, {v ∈ s.live | v ∉ J ∧ ∀ u ∈ J, ¬ G.Adj u v}⟩ := by
   refine ⟨?_, ?_, ?_⟩
