@@ -9,14 +9,17 @@ module
 
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Primitives.Hash.Sponge
+public import CslibFrontier.Languages.Probabilistic.Oracle
+public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.RandomPermutation
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
+import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Languages.Probabilistic.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.PMF.UniformSubset
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.Nat.Choose.Basic
@@ -24,89 +27,69 @@ import Mathlib.Data.Nat.Choose.Basic
 /-!
 # Ideal-permutation collision resistance of the sponge construction
 
-This module establishes ideal-permutation collision resistance for the sponge construction of
-`CslibFrontier/Crypto/Primitives/Hash/Sponge.lean` ([BertoniDaemenPeetersVanAssche2008];
-[KatzLindell2020], Section 7.3.3, Construction 7.6, Theorem 7.7, and Claims 7.8–7.9) against
-adaptive adversaries making **both forward (`P`) and inverse (`P⁻¹`)** queries to a uniformly
-random permutation `π : Equiv.Perm (R × C)`.
+This module establishes ideal-permutation collision-resistance bounds for the sponge construction of
+`CslibFrontier/Crypto/Primitives/Hash/Sponge.lean` (after [BertoniDaemenPeetersVanAssche2008] and
+[KatzLindell2020], Section 7.3.3, Construction 7.6) against **randomized adaptive adversaries**
+(`ProbOracleComp (PermOracleSpec ...)`) making both forward (`P`) and inverse (`P⁻¹`) queries to a
+uniformly random permutation `π : Equiv.Perm (R × C)`.
 
-## Proof overview
+## Scope and deviations
 
-1. **Direction-tagged lazy bidirectional permutation (`HistEntry`, `histAnswer`)**: wrapping
-   `Cslib.RandomPermutation.answer`, each fresh (cache-miss) query records whether `(x, y)` was
-   first discovered by a forward query (`isFwd = true`) or an inverse query (`isFwd = false`).
-   Projecting to `Hist.toCache` recovers `RandomPermutation.answer` identically, so
-   `RandomPermutation.run_interpret_answer_complete` gives exact joint `(result, π)` equivalence
-   with eager uniform `π ← PMF.uniformOfFintype (Equiv.Perm (R × C))`.
-2. **Post-evaluating collision coverage (`absorbQuery`, `withAbsorbEval`, `withHashAbsorbEval`)**:
-   evaluating `absorb` via `.forward` queries after the adversary outputs `(ms₁, ms₂)` does not
-   change the distribution under `evalPerm π` (`interpret_evalPerm_withAbsorbEval`), while
-   ensuring that every `Sponge.IsInput` of both messages is present in the lazy history. Query
-   bounds `Q` count total permutation queries including evaluating both output messages, matching
-   the standard query-complete model of [KatzLindell2020], Section 7.3.3.
-3. **Bidirectional Claim 7.8 (`not_isGoodHist_of_out_eq`)**: a fresh forward miss is flagged bad
-   (`stepBad`) if its output hits zero capacity, an earlier output capacity, an earlier input
-   capacity, or an earlier output image under `out`; a fresh inverse miss is flagged bad if its
-   input hits zero capacity or an earlier output capacity. Whenever `isGoodHist out h = true`,
-   induction along any absorbed message proves that every `Sponge.IsInput` was first queried in
-   the **forward** direction in strictly increasing chronological order
-   (`isInput_mem_fwd_of_isGoodHist`). Applying `Cslib.Crypto.Sponge.badEvent_of_out_eq` then rules
-   out any collision.
-4. **Claim 7.9 and Theorem 7.7 (`toOuterMeasure_not_isGoodHist_le`,
-   `succProbability_spongeBlockCollisionExp_le_exact`, `succProbability_spongeBlockCollisionExp_le`,
-   `succProbability_spongeHashCollisionExp_prefixBits_le`)**: summing the per-step
-   without-replacement bad-event probability yields the exact denominator bound
-   `(Q ^ 2 * |R| + Q.choose 2 * fiberBound) / (|R| * |C| - Q)` for `Q < |R| * |C|`, and the
-   unconditional bound `2 * Q ^ 2 / |C| + 2 * Q.choose 2 * fiberBound / (|R| * |C|)` for all
-   `Q : ℕ` (with `2 * Q ^ 2 / 2 ^ c + 2 * Q.choose 2 / 2 ^ v` for `v`-bit prefix outputs
-   `prefixBits`). All bounds are information-theoretic in the ideal-permutation model (no
-   computational hardness assumption).
+* **Citation status (step toward `#5293`)**: the bounds formalize the security analysis after
+  [KatzLindell2020], Section 7.3.3, proving the `2 * Q ^ 2 / 2 ^ c + 2 * Q.choose 2 / 2 ^ v`
+  concrete bound (`succProbability_spongeHashCollisionExp_prefixBits_le`) and asymptotic
+  `Negligible` guarantees (`negligible_spongeHashCollisionExp_prefixBits`), while leaving an
+  independent primary-source locator audit and `register_result` entry open under `#5293`.
+* **Randomized adaptive adversary class**: adversaries run as `ProbOracleComp (PermOracleSpec ...)`
+  with private finite uniform coins (`ProbOracleComp.sample`) and bidirectional oracle queries
+  (`ProbOracleComp.query`), reduced to deterministic programs per coin choice via
+  `ProbOracleComp.coinLaw` and `ProbOracleComp.fixCoins`.
+* **Query-complete budget and `< 2×` constant**: the budget `Q` bounds `withAbsorbEval A` /
+  `withHashAbsorbEval r c A` (`A`'s oracle queries together with forward queries absorbing both
+  output messages), and the unconditional capacity bound carries constant `2 * Q ^ 2 / 2 ^ c`
+  (within factor `2` of `q * (q + 1) / 2 ^ c` in `[KatzLindell2020]`, Section 7.3.3). All bounds
+  are information-theoretic in the ideal-permutation model (zero computational hardness
+  assumptions).
 
 ## Main definitions
 
-* `Cslib.Crypto.Sponge.HistEntry`, `Cslib.Crypto.Sponge.Hist`, `Cslib.Crypto.Sponge.Hist.toCache`:
-  direction-tagged reverse-chronological history of fresh bidirectional permutation queries.
-* `Cslib.Crypto.Sponge.stepBad`, `Cslib.Crypto.Sponge.isGoodHist`: chronological bad-event
-  predicate for forward and inverse sponge queries.
-* `Cslib.Crypto.Sponge.histAnswer`: exact without-replacement lazy bidirectional permutation
-  handler recording `Hist`.
-* `Cslib.Crypto.Sponge.absorbQueryFrom`, `Cslib.Crypto.Sponge.absorbQuery`,
-  `Cslib.Crypto.Sponge.withAbsorbEval`, `Cslib.Crypto.Sponge.withHashAbsorbEval`: oracle-level
-  sponge absorption and post-evaluating adversary wrappers.
+* `Cslib.Crypto.Sponge.absorbQuery`, `Cslib.Crypto.Sponge.withAbsorbEval`,
+  `Cslib.Crypto.Sponge.withHashAbsorbEval`: oracle-level sponge absorption and post-evaluating
+  wrappers on `ProbOracleComp`.
 * `Cslib.Crypto.Sponge.spongeBlockCollisionExp`, `Cslib.Crypto.Sponge.spongeHashCollisionExp`:
   adaptive bidirectional ideal-permutation collision games on block sequences and bit-string
-  messages.
+  messages against randomized `ProbOracleComp` adversaries.
 * `Cslib.Crypto.Sponge.prefixBits`: `v`-bit output projection of an `(r + c)`-bit sponge state
-  (Construction 7.6).
+  (after [KatzLindell2020], Section 7.3.3, Construction 7.6).
 
 ## Main results
 
-* `Cslib.Crypto.Sponge.not_isGoodHist_of_out_eq`: **Claim 7.8 (forward + inverse queries)**:
-  no collision between distinct nonempty block sequences can occur on a good bidirectional history.
-* `Cslib.Crypto.Sponge.toOuterMeasure_not_isGoodHist_le`: **Claim 7.9**: exact without-replacement
-  union bound on triggering `stepBad` across `Q` adaptive bidirectional queries.
+* `Cslib.Crypto.Sponge.isQueryBounded_absorbQuery`,
+  `Cslib.Crypto.Sponge.isQueryBounded_withAbsorbEval_of_length_le`,
+  `Cslib.Crypto.Sponge.isQueryBounded_withHashAbsorbEval_of_length_le`: support-restricted
+  query-budget transfer laws for post-evaluated block and padded bit-string collision finders.
+* `Cslib.Crypto.Sponge.card_filter_prefixBits`: exact preimage fiber cardinality `2 ^ (r + c - v)`
+  for `prefixBits`.
 * `Cslib.Crypto.Sponge.succProbability_spongeBlockCollisionExp_le_exact`,
-  `Cslib.Crypto.Sponge.succProbability_spongeBlockCollisionExp_le`: exact and unconditional
-  ideal-permutation collision bounds for block-level sponges over any finite `(R, C, O)`.
+  `Cslib.Crypto.Sponge.succProbability_spongeBlockCollisionExp_le`: exact without-replacement and
+  unconditional ideal-permutation collision bounds for block-level sponges over finite `(R, C, O)`.
 * `Cslib.Crypto.Sponge.succProbability_spongeHashCollisionExp_le`,
-  `Cslib.Crypto.Sponge.succProbability_spongeHashCollisionExp_prefixBits_le`: **Theorem 7.7** for
-  padded bit-string sponge hashing with `v`-bit prefix outputs
-  (`2 * Q ^ 2 / 2 ^ c + 2 * Q.choose 2 / 2 ^ v`).
+  `Cslib.Crypto.Sponge.succProbability_spongeHashCollisionExp_prefixBits_le`: collision-resistance
+  bounds for padded bit-string sponge hashing with `v`-bit prefix outputs (after [KatzLindell2020],
+  Section 7.3.3).
 * `Cslib.Crypto.Sponge.negligible_spongeHashCollisionExp_prefixBits`,
   `Cslib.Crypto.Sponge.negligible_spongeHashCollisionExp_prefixBits_of_linear`: asymptotic
-  `Negligible` collision probability for polynomially query-bounded adversaries.
+  `Negligible` collision probability for polynomially query-bounded randomized adversaries.
 
 ## References
 
 * [G. Bertoni, J. Daemen, M. Peeters, G. Van Assche, *On the Indifferentiability of the Sponge
   Construction*][BertoniDaemenPeetersVanAssche2008].
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*, 3rd ed.][KatzLindell2020],
-  Section 7.3.3 (Construction 7.6, Theorem 7.7, Claims 7.8–7.9; section and theorem numbering
-  follows `CslibFrontier/Crypto/Primitives/Hash/Sponge.lean`; page numbers not independently
-  verified).
+  Section 7.3.3 (Construction 7.6).
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.Sponge
 
@@ -115,39 +98,22 @@ open scoped ENNReal NNReal BigOperators
 
 /-! ### Direction-tagged bidirectional permutation history -/
 
-/-- One fresh (cache-miss) bidirectional permutation query recorded in reverse chronological order:
-`isFwd = true` for `.forward input ↦ output`, and `isFwd = false` for `.inverse output ↦ input`. -/
-structure HistEntry (R C : Type) where
-  /-- `true` if first discovered by a forward query `P(input) = output`, `false` if by an inverse
-  query `P⁻¹(output) = input`. -/
+private structure HistEntry (R C : Type) where
   isFwd : Bool
-  /-- Permutation input `(rate, capacity)`. -/
   input : R × C
-  /-- Permutation output `(rate, capacity)`. -/
   output : R × C
   deriving DecidableEq
 
-/-- Reverse-chronological history of fresh bidirectional permutation queries. -/
-abbrev Hist (R C : Type) := List (HistEntry R C)
+private abbrev Hist (R C : Type) := List (HistEntry R C)
 
-/-- Forget query directions to obtain a `RandomPermutation.Cache`. -/
-def Hist.toCache {R C : Type} (h : Hist R C) : Cache (R × C) :=
+private def Hist.toCache {R C : Type} (h : Hist R C) : Cache (R × C) :=
   h.map fun e => (e.input, e.output)
 
-@[simp] theorem Hist.toCache_nil {R C : Type} : Hist.toCache ([] : Hist R C) = [] := rfl
-
-@[simp] theorem Hist.toCache_cons {R C : Type} (e : HistEntry R C) (h : Hist R C) :
-    Hist.toCache (e :: h) = (e.input, e.output) :: Hist.toCache h := rfl
-
-@[simp] theorem Hist.length_toCache {R C : Type} (h : Hist R C) :
+private lemma Hist.length_toCache {R C : Type} (h : Hist R C) :
     (Hist.toCache h).length = h.length :=
   List.length_map _
 
-/-- Whether inserting fresh entry `e` after history `h` triggers a Claim 7.8 bad event:
-* forward miss (`e.isFwd = true`): output capacity is `0`, matches an earlier output or input
-  capacity, or `out e.output` collides with an earlier output image;
-* inverse miss (`e.isFwd = false`): input capacity is `0` or matches an earlier output capacity. -/
-def stepBad {R C O : Type} [Zero C] [DecidableEq C] [DecidableEq O]
+private def stepBad {R C O : Type} [Zero C] [DecidableEq C] [DecidableEq O]
     (out : R × C → O) (h : Hist R C) (e : HistEntry R C) : Bool :=
   if e.isFwd then
     decide (e.output.2 = 0) ||
@@ -159,16 +125,12 @@ def stepBad {R C O : Type} [Zero C] [DecidableEq C] [DecidableEq O]
     decide (e.input.2 = 0) ||
       h.any fun prev => decide (e.input.2 = prev.output.2)
 
-/-- A history `h` is good when no fresh entry triggered `stepBad` against its predecessors. -/
-def isGoodHist {R C O : Type} [Zero C] [DecidableEq C] [DecidableEq O]
+private def isGoodHist {R C O : Type} [Zero C] [DecidableEq C] [DecidableEq O]
     (out : R × C → O) : Hist R C → Bool
   | [] => true
   | e :: h => !stepBad out h e && isGoodHist out h
 
-@[simp] theorem isGoodHist_nil {R C O : Type} [Zero C] [DecidableEq C] [DecidableEq O]
-    (out : R × C → O) : isGoodHist out ([] : Hist R C) = true := rfl
-
-@[simp] theorem isGoodHist_cons {R C O : Type} [Zero C] [DecidableEq C] [DecidableEq O]
+@[simp] private lemma isGoodHist_cons {R C O : Type} [Zero C] [DecidableEq C] [DecidableEq O]
     (out : R × C → O) (e : HistEntry R C) (h : Hist R C) :
     isGoodHist out (e :: h) = (!stepBad out h e && isGoodHist out h) := rfl
 
@@ -179,9 +141,7 @@ section LazyHist
 variable {R C : Type} [Fintype R] [Fintype C] [DecidableEq R] [DecidableEq C]
   [Nonempty R] [Nonempty C]
 
-/-- Exact without-replacement lazy bidirectional permutation handler on `R × C` that records each
-fresh miss together with its direction in `Hist R C`. -/
-noncomputable def histAnswer (q : PermQuery (R × C)) :
+private noncomputable def histAnswer (q : PermQuery (R × C)) :
     StateT (Hist R C) PMF (R × C) := fun h =>
   match q with
   | .forward x =>
@@ -212,37 +172,24 @@ private lemma map_histAnswer_eq_answer (q : PermQuery (R × C)) (h : Hist R C) :
     cases (Hist.toCache h).lookup x with
     | some y => simp
     | none =>
-      split_ifs <;> simp [PMF.map_comp, Function.comp_def]
+      split_ifs <;> simp [PMF.map_comp, Function.comp_def, Hist.toCache]
   | inverse y =>
     simp only [histAnswer, RandomPermutation.answer]
     cases invLookup (Hist.toCache h) y with
     | some x => simp
     | none =>
-      split_ifs <;> simp [PMF.map_comp, Function.comp_def]
+      split_ifs <;> simp [PMF.map_comp, Function.comp_def, Hist.toCache]
 
-private lemma map_run_interpret_histAnswer_eq_answer {β : Type}
-    (program : OracleComp (PermOracleSpec (R × C)) β) (h : Hist R C) :
-    ((OracleComp.interpret histAnswer program).run h).map (fun p => (p.1, Hist.toCache p.2)) =
-      (OracleComp.interpret RandomPermutation.answer program).run (Hist.toCache h) := by
-  induction program using OracleComp.induction generalizing h with
-  | pure b => simp
-  | query_bind q cont ih =>
-    simp only [PFunctor.FreeM.bind_eq_bind, run_interpret_bind, run_interpret_query,
-      Probability.PMF.monad_bind_eq_bind, PMF.map_bind]
-    rw [← map_histAnswer_eq_answer q h, PMF.bind_map]
-    exact congrArg ((histAnswer q h).bind) (funext fun ⟨a, h₁⟩ => ih a h₁)
-
-/-- Joint eager/lazy equivalence for `histAnswer`: running an adaptive program against `histAnswer`
-from `[]` and completing `Hist.toCache h'` to a full permutation gives the exact same joint
-distribution on `(result, π)` as sampling `π ← uniformOfFintype (Equiv.Perm (R × C))` eagerly. -/
-theorem run_interpret_histAnswer_complete {β : Type}
+private lemma run_interpret_histAnswer_complete {β : Type}
     (program : OracleComp (PermOracleSpec (R × C)) β) :
     ((OracleComp.interpret histAnswer program).run []).bind
       (fun (result, h') => (complete (Hist.toCache h')).map (result, ·)) =
     (PMF.uniformOfFintype (Equiv.Perm (R × C))).bind fun π =>
       (OracleComp.interpret (fun q => PMF.pure (evalPerm π q)) program).map (·, π) := by
-  have hsim := map_run_interpret_histAnswer_eq_answer program ([] : Hist R C)
-  simp only [Hist.toCache_nil] at hsim
+  have hsim := OracleComp.run_interpret_map_state histAnswer RandomPermutation.answer Hist.toCache
+    map_histAnswer_eq_answer program ([] : Hist R C)
+  have hnil : Hist.toCache ([] : Hist R C) = [] := rfl
+  simp only [hnil] at hsim
   have hcomp := run_interpret_answer_complete program ([] : Cache (R × C)) isPartialBijection_nil
   simp only [complete_nil, PMF.monad_bind_eq_bind] at hcomp
   rw [← hcomp, ← hsim, PMF.bind_map]
@@ -250,10 +197,8 @@ theorem run_interpret_histAnswer_complete {β : Type}
 
 private lemma mem_support_histAnswer_inv (q : PermQuery (R × C)) (h : Hist R C)
     (hb : IsPartialBijection (Hist.toCache h))
-    (hp : h.Pairwise (fun a b => a.input ≠ b.input))
     {a : R × C} {h' : Hist R C} (hmem : (a, h') ∈ (histAnswer q h).support) :
     IsPartialBijection (Hist.toCache h') ∧
-      h'.Pairwise (fun u v => u.input ≠ v.input) ∧
       h'.length ≤ h.length + 1 ∧
       (∀ e ∈ Hist.toCache h, e ∈ Hist.toCache h') := by
   cases q with
@@ -263,58 +208,42 @@ private lemma mem_support_histAnswer_inv (q : PermQuery (R × C)) (h : Hist R C)
     | some y =>
       rw [hx] at hmem
       supp_cases hmem
-      exact ⟨hb, hp, Nat.le_succ _, fun _ he => he⟩
+      exact ⟨hb, Nat.le_succ _, fun _ he => he⟩
     | none =>
       have hne := hb.unusedRange_nonempty hx
       simp only [hx, hne, ↓reduceDIte] at hmem
       supp_cases hmem [PMF.mem_support_uniformOfFinset_iff]
       rename_i y hy
-      refine ⟨hb.cons_of_lookup_eq_none hx (mem_unusedRange_iff.mp hy), ?_, le_rfl,
+      exact ⟨hb.cons_of_lookup_eq_none hx (mem_unusedRange_iff.mp hy), le_rfl,
         fun _ he => List.mem_cons_of_mem _ he⟩
-      refine List.pairwise_cons.mpr ⟨fun e he hEq => ?_, hp⟩
-      exact lookup_eq_none_iff.mp hx (e.input, e.output)
-        (List.mem_map.mpr ⟨e, he, rfl⟩) hEq.symm
   | inverse y =>
     simp only [histAnswer] at hmem
     cases hy : invLookup (Hist.toCache h) y with
     | some x =>
       rw [hy] at hmem
       supp_cases hmem
-      exact ⟨hb, hp, Nat.le_succ _, fun _ he => he⟩
+      exact ⟨hb, Nat.le_succ _, fun _ he => he⟩
     | none =>
       have hne := hb.unusedDomain_nonempty hy
       simp only [hy, hne, ↓reduceDIte] at hmem
       supp_cases hmem [PMF.mem_support_uniformOfFinset_iff]
       rename_i x hx
-      have hx' := mem_unusedDomain_iff.mp hx
-      refine ⟨hb.cons_of_lookup_eq_none hx' hy, ?_, le_rfl,
+      exact ⟨hb.cons_of_lookup_eq_none (mem_unusedDomain_iff.mp hx) hy, le_rfl,
         fun _ he => List.mem_cons_of_mem _ he⟩
-      refine List.pairwise_cons.mpr ⟨fun e he hEq => ?_, hp⟩
-      exact lookup_eq_none_iff.mp hx' (e.input, e.output)
-        (List.mem_map.mpr ⟨e, he, rfl⟩) hEq.symm
 
 private lemma run_interpret_histAnswer_inv {β : Type}
-    (program : OracleComp (PermOracleSpec (R × C)) β) (h : Hist R C)
+    (program : OracleComp (PermOracleSpec (R × C)) β) (h₀ h : Hist R C)
     (hb : IsPartialBijection (Hist.toCache h))
-    (hp : h.Pairwise (fun a b => a.input ≠ b.input))
+    (hsub₀ : ∀ e ∈ Hist.toCache h₀, e ∈ Hist.toCache h)
     {res : β} {h' : Hist R C}
     (hmem : (res, h') ∈ ((OracleComp.interpret histAnswer program).run h).support) :
     IsPartialBijection (Hist.toCache h') ∧
-      h'.Pairwise (fun u v => u.input ≠ v.input) ∧
-      (∀ e ∈ Hist.toCache h, e ∈ Hist.toCache h') := by
-  induction program using OracleComp.induction generalizing h with
-  | pure b =>
-    simp only [run_interpret_pure, Probability.PMF.monad_pure_eq_pure,
-      PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-    rcases hmem with ⟨_, rfl⟩
-    exact ⟨hb, hp, fun _ he => he⟩
-  | query_bind q cont ih =>
-    simp only [PFunctor.FreeM.bind_eq_bind, run_interpret_bind, run_interpret_query,
-      Probability.PMF.monad_bind_eq_bind, PMF.mem_support_bind_iff] at hmem
-    rcases hmem with ⟨⟨a, h₁⟩, hstep, hcont⟩
-    obtain ⟨hb₁, hp₁, _, hsub₁⟩ := mem_support_histAnswer_inv q h hb hp hstep
-    obtain ⟨hb₂, hp₂, hsub₂⟩ := ih a h₁ hb₁ hp₁ hcont
-    exact ⟨hb₂, hp₂, fun e he => hsub₂ e (hsub₁ e he)⟩
+      (∀ e ∈ Hist.toCache h₀, e ∈ Hist.toCache h') := by
+  refine OracleComp.run_interpret_invariant histAnswer
+    (fun s => IsPartialBijection (Hist.toCache s) ∧ ∀ e ∈ Hist.toCache h₀, e ∈ Hist.toCache s)
+    (fun q s hs a s' hstep => ?_) program h ⟨hb, hsub₀⟩ res h' hmem
+  obtain ⟨hb', _, hsub'⟩ := mem_support_histAnswer_inv q s hs.1 hstep
+  exact ⟨hb', fun e he => hsub' e (hs.2 e he)⟩
 
 private lemma histAnswer_forward_mem_cache (x : R × C) (h : Hist R C)
     (hb : IsPartialBijection (Hist.toCache h))
@@ -340,110 +269,161 @@ section AbsorbOracle
 
 variable {R C : Type} [AddGroup R]
 
-/-- Evaluate `ms.foldl (absorbStep P) y` using forward queries to `PermOracleSpec (R × C)`. -/
-def absorbQueryFrom (y : R × C) : List R → OracleComp (PermOracleSpec (R × C)) (R × C)
+private def absorbQueryFrom (y : R × C) :
+    List R → ProbOracleComp (PermOracleSpec (R × C)) (R × C)
   | [] => pure y
   | m :: ms => do
-    let y' ← OracleComp.query (spec := PermOracleSpec (R × C)) (.forward (y.1 + m, y.2))
+    let y' ← ProbOracleComp.query (spec := PermOracleSpec (R × C)) (.forward (y.1 + m, y.2))
     absorbQueryFrom y' ms
 
-theorem isQueryBounded_absorbQueryFrom (y : R × C) (ms : List R) :
-    IsQueryBounded (absorbQueryFrom y ms) ms.length := by
+private lemma isQueryBounded_absorbQueryFrom (y : R × C) (ms : List R) :
+    (absorbQueryFrom y ms).IsQueryBounded ms.length := by
   induction ms generalizing y with
   | nil => exact IsCostBounded.pure y 0
   | cons m ms ih =>
-    change IsQueryBounded
-      (OracleComp.query (spec := PermOracleSpec (R × C)) (.forward (y.1 + m, y.2)) >>=
+    change IsCostBounded (Sum.elim (fun _ => 0) (fun _ => 1))
+      (ProbOracleComp.query (spec := PermOracleSpec (R × C)) (.forward (y.1 + m, y.2)) >>=
         fun y' => absorbQueryFrom y' ms) (ms.length + 1)
     simpa [Nat.add_comm] using
-      (IsCostBounded.query (spec := PermOracleSpec (R × C)) (.forward (y.1 + m, y.2))).bind ih
+      (ProbOracleComp.IsQueryBounded.query (spec := PermOracleSpec (R × C))
+        (.forward (y.1 + m, y.2))).bind ih
 
-theorem interpret_evalPerm_absorbQueryFrom (π : Equiv.Perm (R × C)) (y : R × C) (ms : List R) :
-    OracleComp.interpret (fun q => PMF.pure (evalPerm π q)) (absorbQueryFrom y ms) =
+private lemma interpret_evalPerm_absorbQueryFrom (π : Equiv.Perm (R × C)) (y : R × C)
+    (ms : List R) :
+    OracleComp.interpret
+        (OracleComp.sumHandler ProbComp.unifOracle (fun q => PMF.pure (evalPerm π q)))
+        (absorbQueryFrom y ms) =
       PMF.pure (ms.foldl (absorbStep π) y) := by
   induction ms generalizing y with
   | nil => simp [absorbQueryFrom]
   | cons m ms ih =>
-    change ((PMF.pure (π (y.1 + m, y.2))).bind fun y' =>
-      OracleComp.interpret (fun q => PMF.pure (evalPerm π q)) (absorbQueryFrom y' ms)) = _
-    rw [PMF.pure_bind, ih]
+    change (OracleComp.interpret
+        (OracleComp.sumHandler ProbComp.unifOracle (fun q => PMF.pure (evalPerm π q)))
+        (ProbOracleComp.query (.forward (y.1 + m, y.2)) >>= fun y' =>
+          absorbQueryFrom y' ms)) = _
+    rw [OracleComp.interpret_bind, ProbOracleComp.interpret_query,
+      Probability.PMF.monad_bind_eq_bind, PMF.pure_bind, ih]
     rfl
 
 variable [Zero C]
 
-/-- Evaluate `absorb P ms` using forward queries to `PermOracleSpec (R × C)`. -/
-def absorbQuery (ms : List R) : OracleComp (PermOracleSpec (R × C)) (R × C) :=
+/-- Evaluate `absorb P ms` using forward queries to `PermOracleSpec (R × C)` inside
+`ProbOracleComp`. -/
+def absorbQuery (ms : List R) : ProbOracleComp (PermOracleSpec (R × C)) (R × C) :=
   absorbQueryFrom 0 ms
 
-/-- Run a block-collision adversary `A` and then evaluate `absorb` on both output block sequences
-via forward queries, returning the original pair `(ms₁, ms₂)`. -/
-def withAbsorbEval (A : OracleComp (PermOracleSpec (R × C)) (List R × List R)) :
-    OracleComp (PermOracleSpec (R × C)) (List R × List R) := do
+/-- Run a randomized block-collision adversary `A` and then evaluate `absorb` on both output block
+sequences via forward queries, returning the original pair `(ms₁, ms₂)`. -/
+def withAbsorbEval (A : ProbOracleComp (PermOracleSpec (R × C)) (List R × List R)) :
+    ProbOracleComp (PermOracleSpec (R × C)) (List R × List R) := do
   let (ms₁, ms₂) ← A
   let _ ← absorbQuery ms₁
   let _ ← absorbQuery ms₂
   return (ms₁, ms₂)
 
-/-- `absorbQuery ms` makes at most `ms.length` oracle queries. -/
+/-- `absorbQuery ms` makes at most `ms.length` external permutation queries. -/
 theorem isQueryBounded_absorbQuery (ms : List R) :
-    IsQueryBounded (absorbQuery (C := C) ms) ms.length :=
+    (absorbQuery (C := C) ms).IsQueryBounded ms.length :=
   isQueryBounded_absorbQueryFrom (C := C) 0 ms
 
-/-- If `A` makes at most `qA` queries and every output pair `(ms₁, ms₂)` in `A` has total block
-length `ms₁.length + ms₂.length ≤ L`, then `withAbsorbEval A` makes at most `qA + L` queries. -/
+/-- If `A` makes at most `qA` external queries and every output pair `(ms₁, ms₂) ∈ A.support` has
+total block length `ms₁.length + ms₂.length ≤ L`, then `withAbsorbEval A` makes at most `qA + L`
+external queries. -/
 theorem isQueryBounded_withAbsorbEval_of_length_le
-    {A : OracleComp (PermOracleSpec (R × C)) (List R × List R)} {qA L : ℕ}
-    (hA : IsQueryBounded A qA)
-    (hL : ∀ ms₁ ms₂ : List R, ms₁.length + ms₂.length ≤ L) :
-    IsQueryBounded (withAbsorbEval A) (qA + L) := by
+    {A : ProbOracleComp (PermOracleSpec (R × C)) (List R × List R)} {qA L : ℕ}
+    (hA : A.IsQueryBounded qA)
+    (hL : ∀ ms₁ ms₂ : List R, (ms₁, ms₂) ∈ A.support → ms₁.length + ms₂.length ≤ L) :
+    (withAbsorbEval A).IsQueryBounded (qA + L) := by
   unfold withAbsorbEval
-  refine hA.bind fun ⟨ms₁, ms₂⟩ => ?_
+  refine hA.bind_on_support fun ⟨ms₁, ms₂⟩ hsupp => ?_
   have h1 := isQueryBounded_absorbQuery (C := C) ms₁
   have h2 := isQueryBounded_absorbQuery (C := C) ms₂
-  exact (h1.bind fun _ => h2.bind fun _ => IsCostBounded.pure (ms₁, ms₂) 0).mono (hL ms₁ ms₂)
+  exact (h1.bind fun _ => h2.bind fun _ => IsCostBounded.pure (ms₁, ms₂) 0).mono
+    (hL ms₁ ms₂ hsupp)
 
-/-- Evaluating `withAbsorbEval A` against any fixed permutation `π` has the exact same output
-distribution as evaluating `A` directly. -/
-theorem interpret_evalPerm_withAbsorbEval (π : Equiv.Perm (R × C))
-    (A : OracleComp (PermOracleSpec (R × C)) (List R × List R)) :
-    OracleComp.interpret (fun q => PMF.pure (evalPerm π q)) (withAbsorbEval A) =
-      OracleComp.interpret (fun q => PMF.pure (evalPerm π q)) A := by
-  unfold withAbsorbEval
-  simp only [OracleComp.interpret_bind, OracleComp.interpret_pure, absorbQuery,
+private lemma interpret_evalPerm_withAbsorbEval (π : Equiv.Perm (R × C))
+    (A : ProbOracleComp (PermOracleSpec (R × C)) (List R × List R)) :
+    OracleComp.interpret
+        (OracleComp.sumHandler ProbComp.unifOracle (fun q => PMF.pure (evalPerm π q)))
+        (withAbsorbEval A) =
+      OracleComp.interpret
+        (OracleComp.sumHandler ProbComp.unifOracle (fun q => PMF.pure (evalPerm π q))) A := by
+  unfold withAbsorbEval absorbQuery
+  rw [OracleComp.interpret_bind, Probability.PMF.monad_bind_eq_bind]
+  conv_rhs => rw [← PMF.bind_pure (OracleComp.interpret _ A)]
+  refine congrArg _ (funext fun ⟨ms₁, ms₂⟩ => ?_)
+  simp only [OracleComp.interpret_bind, OracleComp.interpret_pure,
     interpret_evalPerm_absorbQueryFrom, Probability.PMF.monad_bind_eq_bind,
-    Probability.PMF.monad_pure_eq_pure, PMF.pure_bind, Prod.mk.eta, PMF.bind_pure]
+    Probability.PMF.monad_pure_eq_pure, PMF.pure_bind]
 
-variable [Fintype R] [Fintype C] [DecidableEq R] [DecidableEq C] [Nonempty R] [Nonempty C]
+variable [Fintype R] [Fintype C] [DecidableEq R] [DecidableEq C]
+
+omit [AddGroup R] [Zero C] in
+private lemma run_interpret_fixCoins_bind_suffix [Nonempty R] [Nonempty C]
+    {α β : Type} (prog : ProbOracleComp (PermOracleSpec (R × C)) α)
+    (next : α → ProbOracleComp (PermOracleSpec (R × C)) β)
+    (ω : ProbOracleComp.Coins (prog >>= next))
+    (h : Hist R C) (hb : IsPartialBijection (Hist.toCache h))
+    {res : β} {h' : Hist R C}
+    (hmem : (res, h') ∈ ((OracleComp.interpret histAnswer
+      (ProbOracleComp.fixCoins (prog >>= next) ω)).run h).support) :
+    ∃ (a : α) (h₁ : Hist R C) (ω₁ : ProbOracleComp.Coins (next a)),
+      IsPartialBijection (Hist.toCache h₁) ∧
+      (res, h') ∈ ((OracleComp.interpret histAnswer
+        (ProbOracleComp.fixCoins (next a) ω₁)).run h₁).support := by
+  induction prog generalizing h with
+  | pure a => exact ⟨a, h, ω, hb, hmem⟩
+  | liftBind q cont ih =>
+    cases q with
+    | inl k => exact ih ω.1 ω.2 h hb hmem
+    | inr q' =>
+      change (res, h') ∈
+        ((histAnswer q' h).bind fun p =>
+          (OracleComp.interpret histAnswer
+            (ProbOracleComp.fixCoins (cont p.1 >>= next) (ω p.1))).run p.2).support at hmem
+      supp_cases hmem with ⟨⟨a, h₁⟩, hstep, hcont⟩
+      obtain ⟨hb₁, _, _⟩ := mem_support_histAnswer_inv q' h hb hstep
+      exact ih a (ω a) h₁ hb₁ hcont
 
 omit [Zero C] in
-private lemma absorbQueryFrom_mem_cache (y : R × C) (ms : List R) (h : Hist R C)
-    (hb : IsPartialBijection (Hist.toCache h))
-    (hp : h.Pairwise (fun a b => a.input ≠ b.input))
-    {yEnd : R × C} {h' : Hist R C}
-    (hmem : (yEnd, h') ∈ ((OracleComp.interpret histAnswer (absorbQueryFrom y ms)).run h).support) :
-    ∀ π : Equiv.Perm (R × C), AgreesWith (Hist.toCache h') π →
-      yEnd = ms.foldl (absorbStep π) y ∧
-      ∀ a m b, ms = a ++ m :: b →
-        ∃ y', (((a.foldl (absorbStep π) y).1 + m, (a.foldl (absorbStep π) y).2), y') ∈
-          Hist.toCache h' := by
+private lemma absorbQueryFrom_fixCoins_mem_cache [Nonempty R] [Nonempty C] (y : R × C)
+    (ms : List R) {β : Type} (k : R × C → ProbOracleComp (PermOracleSpec (R × C)) β)
+    (ω : ProbOracleComp.Coins (absorbQueryFrom y ms >>= k))
+    (h : Hist R C) (hb : IsPartialBijection (Hist.toCache h))
+    {res : β} {h' : Hist R C}
+    (hmem : (res, h') ∈
+      ((OracleComp.interpret histAnswer
+        (ProbOracleComp.fixCoins (absorbQueryFrom y ms >>= k) ω)).run h).support) :
+    ∃ (yEnd : R × C) (h₁ : Hist R C) (ω₁ : ProbOracleComp.Coins (k yEnd)),
+      IsPartialBijection (Hist.toCache h₁) ∧
+      (∀ e ∈ Hist.toCache h, e ∈ Hist.toCache h₁) ∧
+      (res, h') ∈
+        ((OracleComp.interpret histAnswer
+          (ProbOracleComp.fixCoins (k yEnd) ω₁)).run h₁).support ∧
+      ∀ π : Equiv.Perm (R × C), AgreesWith (Hist.toCache h₁) π →
+        yEnd = ms.foldl (absorbStep π) y ∧
+        ∀ a m b, ms = a ++ m :: b →
+          ∃ y', (((a.foldl (absorbStep π) y).1 + m, (a.foldl (absorbStep π) y).2), y') ∈
+            Hist.toCache h₁ := by
   induction ms generalizing y h with
   | nil =>
-    simp only [absorbQueryFrom, run_interpret_pure, Probability.PMF.monad_pure_eq_pure,
-      PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-    rcases hmem with ⟨rfl, rfl⟩
-    intro π _
-    exact ⟨rfl, fun a m b hnil => absurd hnil (by simp)⟩
+    exact ⟨y, h, ω, hb, fun _ he => he, hmem, fun π _ =>
+      ⟨rfl, fun a m b hnil => absurd hnil (by simp)⟩⟩
   | cons m₀ ms ih =>
-    change (yEnd, h') ∈
+    change (res, h') ∈
       ((histAnswer (.forward (y.1 + m₀, y.2)) h).bind fun p =>
-        (OracleComp.interpret histAnswer (absorbQueryFrom p.1 ms)).run p.2).support at hmem
-    supp_cases hmem with ⟨⟨y₁, h₁⟩, hstep, hcont⟩
-    obtain ⟨hb₁, hp₁, _, _⟩ := mem_support_histAnswer_inv (.forward (y.1 + m₀, y.2)) h hb hp hstep
-    obtain ⟨_, _, hsub⟩ := run_interpret_histAnswer_inv (absorbQueryFrom y₁ ms) h₁ hb₁ hp₁ hcont
-    have hmem₁ := hsub _ (histAnswer_forward_mem_cache (y.1 + m₀, y.2) h hb hstep)
-    intro π hπ
+        (OracleComp.interpret histAnswer
+          (ProbOracleComp.fixCoins (absorbQueryFrom p.1 ms >>= k) (ω p.1))).run p.2).support
+      at hmem
+    supp_cases hmem with ⟨⟨y₁, hmid⟩, hstep, hcont⟩
+    obtain ⟨hbmid, _, hsub_mid⟩ :=
+      mem_support_histAnswer_inv (.forward (y.1 + m₀, y.2)) h hb hstep
+    obtain ⟨yEnd, h₁, ω₁, hb₁, hsub₁, hcont₁, hcov⟩ :=
+      ih y₁ (ω y₁) hmid hbmid hcont
+    have hmem₁ := hsub₁ _ (histAnswer_forward_mem_cache (y.1 + m₀, y.2) h hb hstep)
+    refine ⟨yEnd, h₁, ω₁, hb₁, fun e he => hsub₁ e (hsub_mid e he), hcont₁, fun π hπ => ?_⟩
     have hy₁ : y₁ = π (y.1 + m₀, y.2) := (hπ _ hmem₁).symm
-    obtain ⟨hyEnd, hcov⟩ := ih y₁ h₁ hb₁ hp₁ hcont π hπ
+    obtain ⟨hyEnd, hcov'⟩ := hcov π hπ
     refine ⟨by simpa [List.foldl_cons, absorbStep, hy₁] using hyEnd, fun a m b heq => ?_⟩
     cases a with
     | nil =>
@@ -453,30 +433,38 @@ private lemma absorbQueryFrom_mem_cache (y : R × C) (ms : List R) (h : Hist R C
     | cons m' a' =>
       simp only [List.cons_append, List.cons.injEq] at heq
       rcases heq with ⟨rfl, htail⟩
-      simpa [List.foldl_cons, absorbStep, hy₁] using hcov a' m b htail
+      simpa [List.foldl_cons, absorbStep, hy₁] using hcov' a' m b htail
 
-private lemma withAbsorbEval_mem_cache
-    (A : OracleComp (PermOracleSpec (R × C)) (List R × List R))
+private lemma withAbsorbEval_fixCoins_mem_cache [Nonempty R] [Nonempty C]
+    (A : ProbOracleComp (PermOracleSpec (R × C)) (List R × List R))
+    (ω : ProbOracleComp.Coins (withAbsorbEval A))
     {ms₁ ms₂ : List R} {h' : Hist R C}
     (hmem : ((ms₁, ms₂), h') ∈
-      ((OracleComp.interpret histAnswer (withAbsorbEval A)).run []).support)
+      ((OracleComp.interpret histAnswer (ProbOracleComp.fixCoins (withAbsorbEval A) ω)).run
+        []).support)
     {π : Equiv.Perm (R × C)} (hπ : AgreesWith (Hist.toCache h') π) :
     (∀ x, IsInput π ms₁ x → ∃ y, (x, y) ∈ Hist.toCache h') ∧
       (∀ x, IsInput π ms₂ x → ∃ y, (x, y) ∈ Hist.toCache h') := by
-  unfold withAbsorbEval at hmem
-  simp only [run_interpret_bind, Probability.PMF.monad_bind_eq_bind,
-    PMF.mem_support_bind_iff] at hmem
-  rcases hmem with ⟨⟨⟨ms₁', ms₂'⟩, hA⟩, hmA, ⟨_, h₁⟩, hm₁, ⟨_, h₂⟩, hm₂, hret⟩
+  unfold withAbsorbEval absorbQuery at hmem
+  obtain ⟨⟨ms₁', ms₂'⟩, hA, ω₁, hbA, hm₁⟩ :=
+    run_interpret_fixCoins_bind_suffix A
+      (fun p => absorbQueryFrom 0 p.1 >>= fun _ =>
+        absorbQueryFrom 0 p.2 >>= fun _ => pure (p.1, p.2))
+      ω [] isPartialBijection_nil hmem
+  obtain ⟨_, h₁, ω₂, hb₁, _, hm₂, hcov₁⟩ :=
+    absorbQueryFrom_fixCoins_mem_cache 0 ms₁'
+      (fun _ => absorbQueryFrom 0 ms₂' >>= fun _ => pure (ms₁', ms₂')) ω₁ hA hbA hm₁
+  obtain ⟨_, h₂, ω₃, hb₂, hsub₂, hm₃, hcov₂⟩ :=
+    absorbQueryFrom_fixCoins_mem_cache 0 ms₂'
+      (fun _ => pure (ms₁', ms₂')) ω₂ h₁ hb₁ hm₂
+  change ((ms₁, ms₂), h') ∈
+    ((OracleComp.interpret histAnswer (pure (ms₁', ms₂'))).run h₂).support at hm₃
   simp only [run_interpret_pure, Probability.PMF.monad_pure_eq_pure,
-    PMF.mem_support_pure_iff, Prod.mk.injEq] at hret
-  rcases hret with ⟨⟨rfl, rfl⟩, rfl⟩
-  obtain ⟨hbA, hpA, _⟩ :=
-    run_interpret_histAnswer_inv A [] isPartialBijection_nil List.Pairwise.nil hmA
-  obtain ⟨hb₁, hp₁, _⟩ := run_interpret_histAnswer_inv (absorbQuery ms₁) hA hbA hpA hm₁
-  obtain ⟨_, _, hsub₂⟩ := run_interpret_histAnswer_inv (absorbQuery ms₂) h₁ hb₁ hp₁ hm₂
+    PMF.mem_support_pure_iff, Prod.mk.injEq] at hm₃
+  rcases hm₃ with ⟨⟨rfl, rfl⟩, rfl⟩
   have hπ₁ : AgreesWith (Hist.toCache h₁) π := fun e he => hπ e (hsub₂ e he)
-  have hc₁ := (absorbQueryFrom_mem_cache 0 ms₁ hA hbA hpA hm₁ π hπ₁).2
-  have hc₂ := (absorbQueryFrom_mem_cache 0 ms₂ h₁ hb₁ hp₁ hm₂ π hπ).2
+  have hc₁ := (hcov₁ π hπ₁).2
+  have hc₂ := (hcov₂ π hπ).2
   refine ⟨fun x hx => ?_, fun x hx => ?_⟩
   · rcases hx with ⟨a, m, b, rfl, rfl⟩
     obtain ⟨y, hy⟩ := hc₁ a m b rfl
@@ -486,26 +474,25 @@ private lemma withAbsorbEval_mem_cache
 
 end AbsorbOracle
 
-/-! ### Deterministic Claim 7.8 for bidirectional (forward + inverse) queries -/
+/-! ### Deterministic collision separation on bidirectional histories -/
 
 section Claim78
 
 variable {R C O : Type}
 
-private lemma exists_split_of_mem_of_ne {α : Type*} {l : List α} {p : α → α → Prop}
-    (hp : l.Pairwise p) {a b : α} (ha : a ∈ l) (hb : b ∈ l) (hab : a ≠ b) :
+private lemma exists_split_of_mem_of_ne {α : Type*} {l : List α} {a b : α}
+    (ha : a ∈ l) (hb : b ∈ l) (hab : a ≠ b) :
     (∃ l₁ l₂, l = l₁ ++ a :: l₂ ∧ b ∈ l₂) ∨ (∃ l₁ l₂, l = l₁ ++ b :: l₂ ∧ a ∈ l₂) := by
   induction l with
   | nil => simp at ha
   | cons x xs ih =>
-    rcases List.pairwise_cons.mp hp with ⟨_, hxs⟩
     rcases List.mem_cons.mp ha with rfl | ha'
     · rcases List.mem_cons.mp hb with rfl | hb'
       · exact absurd rfl hab
       · exact Or.inl ⟨[], xs, rfl, hb'⟩
     · rcases List.mem_cons.mp hb with rfl | hb'
       · exact Or.inr ⟨[], xs, rfl, ha'⟩
-      · rcases ih hxs ha' hb' with ⟨l₁, l₂, rfl, hmem⟩ | ⟨l₁, l₂, rfl, hmem⟩
+      · rcases ih ha' hb' with ⟨l₁, l₂, rfl, hmem⟩ | ⟨l₁, l₂, rfl, hmem⟩
         · exact Or.inl ⟨x :: l₁, l₂, rfl, hmem⟩
         · exact Or.inr ⟨x :: l₁, l₂, rfl, hmem⟩
 
@@ -582,7 +569,6 @@ private lemma step_input_ne_prev_of_isGoodHist (out : R × C → O) {h : Hist R 
 
 private lemma isInput_mem_fwd_of_isGoodHist (out : R × C → O) {h : Hist R C}
     {π : Equiv.Perm (R × C)} (hπ : AgreesWith (Hist.toCache h) π)
-    (hp : h.Pairwise (fun a b => a.input ≠ b.input))
     (hgood : isGoodHist out h = true) :
     ∀ ms : List R, (∀ x, IsInput π ms x → ∃ y, (x, y) ∈ Hist.toCache h) →
       ∀ a m, ms = a ++ [m] →
@@ -623,7 +609,7 @@ private lemma isInput_mem_fwd_of_isGoodHist (out : R × C → O) {h : Hist R C}
           step_input_ne_prev_of_isGoodHist out hgood he₀Mem he₀Prev (m := m)
       have hneEntry : HistEntry.mk isFwd x (π x) ≠ HistEntry.mk true x₀ (π x₀) :=
         fun hEq => hxne (congrArg HistEntry.input hEq)
-      rcases exists_split_of_mem_of_ne hp heMem he₀Mem hneEntry with
+      rcases exists_split_of_mem_of_ne heMem he₀Mem hneEntry with
         ⟨h₁, h₂, hsp, hmem₂⟩ | ⟨h₁, h₂, hsp, hmem₂⟩
       · have hbad := stepBad_eq_false_of_isGoodHist_split out hgood hsp
         cases isFwd with
@@ -639,7 +625,6 @@ private lemma isInput_mem_fwd_of_isGoodHist (out : R × C → O) {h : Hist R C}
 
 private lemma isInput_mem_fwd_all (out : R × C → O) {h : Hist R C}
     {π : Equiv.Perm (R × C)} (hπ : AgreesWith (Hist.toCache h) π)
-    (hp : h.Pairwise (fun a b => a.input ≠ b.input))
     (hgood : isGoodHist out h = true) {ms : List R}
     (hcov : ∀ x, IsInput π ms x → ∃ y, (x, y) ∈ Hist.toCache h)
     {x : R × C} (hx : IsInput π ms x) :
@@ -650,15 +635,10 @@ private lemma isInput_mem_fwd_all (out : R × C → O) {h : Hist R C}
     have hmem : IsInput π (a ++ m :: b) z := by
       simpa [List.append_assoc] using hz.append_right b
     exact hcov z hmem
-  exact (isInput_mem_fwd_of_isGoodHist out hπ hp hgood (a ++ [m]) hcov' a m rfl).1
+  exact (isInput_mem_fwd_of_isGoodHist out hπ hgood (a ++ [m]) hcov' a m rfl).1
 
-/-- **Claim 7.8 for bidirectional (forward + inverse) queries** ([KatzLindell2020], Section 7.3.3):
-if a partial-bijection history `h` agrees with `π`, has pairwise-distinct inputs, and covers all
-`Sponge.IsInput` queries of two distinct nonempty block sequences `ms₁ ≠ ms₂` with
-`out (absorb π ms₁) = out (absorb π ms₂)`, then `isGoodHist out h = false`. -/
-theorem not_isGoodHist_of_out_eq (out : R × C → O) {h : Hist R C}
+private lemma not_isGoodHist_of_out_eq (out : R × C → O) {h : Hist R C}
     {π : Equiv.Perm (R × C)} (hπ : AgreesWith (Hist.toCache h) π)
-    (hp : h.Pairwise (fun a b => a.input ≠ b.input))
     {ms₁ ms₂ : List R} (hms₁ : ms₁ ≠ []) (hms₂ : ms₂ ≠ []) (hne : ms₁ ≠ ms₂)
     (hcov₁ : ∀ x, IsInput π ms₁ x → ∃ y, (x, y) ∈ Hist.toCache h)
     (hcov₂ : ∀ x, IsInput π ms₂ x → ∃ y, (x, y) ∈ Hist.toCache h)
@@ -667,14 +647,14 @@ theorem not_isGoodHist_of_out_eq (out : R × C → O) {h : Hist R C}
   by_contra hgood
   have hg : isGoodHist out h = true := by simpa using hgood
   have hfwd : ∀ x, (IsInput π ms₁ x ∨ IsInput π ms₂ x) → HistEntry.mk true x (π x) ∈ h :=
-    fun x hx => hx.elim (isInput_mem_fwd_all out hπ hp hg hcov₁)
-      (isInput_mem_fwd_all out hπ hp hg hcov₂)
+    fun x hx => hx.elim (isInput_mem_fwd_all out hπ hg hcov₁)
+      (isInput_mem_fwd_all out hπ hg hcov₂)
   have hpair : ∀ x x' : R × C, HistEntry.mk true x (π x) ∈ h → HistEntry.mk true x' (π x') ∈ h →
       x ≠ x' → (π x).2 ≠ (π x').2 ∧ out (π x) ≠ out (π x') := by
     intro x x' hx hx' hxx'
     have hneE : HistEntry.mk true x (π x) ≠ HistEntry.mk true x' (π x') :=
       fun hE => hxx' (congrArg HistEntry.input hE)
-    rcases exists_split_of_mem_of_ne hp hx hx' hneE with ⟨_, _, hsp, hm⟩ | ⟨_, _, hsp, hm⟩
+    rcases exists_split_of_mem_of_ne hx hx' hneE with ⟨_, _, hsp, hm⟩ | ⟨_, _, hsp, hm⟩
     · have hf := (stepBad_fwd_false_facts (stepBad_eq_false_of_isGoodHist_split out hg hsp)).2 _ hm
       exact ⟨hf.1, hf.2.2⟩
     · have hf := (stepBad_fwd_false_facts (stepBad_eq_false_of_isGoodHist_split out hg hsp)).2 _ hm
@@ -688,7 +668,7 @@ theorem not_isGoodHist_of_out_eq (out : R × C → O) {h : Hist R C}
 
 end Claim78
 
-/-! ### Probabilistic Claim 7.9 and Theorem 7.7 on finite groups -/
+/-! ### Probabilistic bad-event bounds and block-level collision security -/
 
 section Claim79
 
@@ -715,77 +695,67 @@ private lemma card_filter_or_le {α : Type*} [Fintype α] (p q : α → Bool) :
     exact hx
   exact (Finset.card_le_card hsub).trans (Finset.card_union_le _ _)
 
+private lemma card_filter_any_le {α β : Type*} [Fintype α] (l : List β) (p : β → α → Bool)
+    (B : ℕ) (hp : ∀ b, (Finset.univ.filter fun x : α => p b x = true).card ≤ B) :
+    (Finset.univ.filter fun x : α => (l.any fun b => p b x) = true).card ≤ l.length * B := by
+  induction l with
+  | nil => simp
+  | cons b bs ih =>
+    have hstep := card_filter_or_le (p b) (fun x => bs.any fun b => p b x)
+    have hlt : (Finset.univ.filter fun x : α => ((b :: bs).any fun b => p b x) = true).card ≤
+        (Finset.univ.filter fun x : α => p b x = true).card +
+        (Finset.univ.filter fun x : α => (bs.any fun b => p b x) = true).card := by
+      convert hstep using 2
+      · simp [List.any_cons]
+    have hadd := Nat.add_le_add (hp b) ih
+    rw [List.length_cons, Nat.add_mul, one_mul]
+    omega
+
 private lemma card_stepBad_fwd_le {R C O : Type} [Zero C] [Fintype R] [Fintype C]
     [DecidableEq C] [DecidableEq O] (out : R × C → O) {fiberBound : ℕ}
     (hfiber : ∀ o : O, (Finset.univ.filter fun y : R × C => out y = o).card ≤ fiberBound)
     (h : Hist R C) (x : R × C) :
     (Finset.univ.filter fun y : R × C => stepBad out h ⟨true, x, y⟩ = true).card ≤
       h.length * (2 * Fintype.card R + fiberBound) + Fintype.card R := by
-  have hany : ∀ l : Hist R C,
+  have hprev : ∀ e : HistEntry R C,
       (Finset.univ.filter fun y : R × C =>
-        (l.any fun prev =>
-          decide (y.2 = prev.output.2) || decide (y.2 = prev.input.2) ||
-          decide (out y = out prev.output)) = true).card ≤
-      l.length * (2 * Fintype.card R + fiberBound) := by
-    intro l
-    induction l with
-    | nil => simp
-    | cons e es ih =>
-      simp only [List.any_cons, List.length_cons]
-      refine (card_filter_or_le _ _).trans ?_
-      have he1 := card_filter_or_le
-        (fun y : R × C => decide (y.2 = e.output.2) || decide (y.2 = e.input.2))
-        (fun y : R × C => decide (out y = out e.output))
-      have he2 := card_filter_or_le
-        (fun y : R × C => decide (y.2 = e.output.2))
-        (fun y : R × C => decide (y.2 = e.input.2))
-      have hc1 : (Finset.univ.filter fun y : R × C => decide (y.2 = e.output.2) = true).card =
-          Fintype.card R := by simpa only [decide_eq_true_eq] using card_filter_snd_eq e.output.2
-      have hc2 : (Finset.univ.filter fun y : R × C => decide (y.2 = e.input.2) = true).card =
-          Fintype.card R := by simpa only [decide_eq_true_eq] using card_filter_snd_eq e.input.2
-      have hc3 : (Finset.univ.filter fun y : R × C => decide (out y = out e.output) = true).card ≤
-          fiberBound := by simpa only [decide_eq_true_eq] using hfiber (out e.output)
-      have he : (Finset.univ.filter fun y : R × C =>
-          (decide (y.2 = e.output.2) || decide (y.2 = e.input.2) ||
-            decide (out y = out e.output)) = true).card ≤
-          2 * Fintype.card R + fiberBound := by omega
-      rw [Nat.add_mul, one_mul]
-      omega
+        (decide (y.2 = e.output.2) || decide (y.2 = e.input.2) ||
+          decide (out y = out e.output)) = true).card ≤ 2 * Fintype.card R + fiberBound := by
+    intro e
+    have he1 := card_filter_or_le
+      (fun y : R × C => decide (y.2 = e.output.2) || decide (y.2 = e.input.2))
+      (fun y : R × C => decide (out y = out e.output))
+    have he2 := card_filter_or_le
+      (fun y : R × C => decide (y.2 = e.output.2))
+      (fun y : R × C => decide (y.2 = e.input.2))
+    have hc1 : (Finset.univ.filter fun y : R × C => decide (y.2 = e.output.2) = true).card =
+        Fintype.card R := by simpa only [decide_eq_true_eq] using card_filter_snd_eq e.output.2
+    have hc2 : (Finset.univ.filter fun y : R × C => decide (y.2 = e.input.2) = true).card =
+        Fintype.card R := by simpa only [decide_eq_true_eq] using card_filter_snd_eq e.input.2
+    have hc3 : (Finset.univ.filter fun y : R × C => decide (out y = out e.output) = true).card ≤
+        fiberBound := by simpa only [decide_eq_true_eq] using hfiber (out e.output)
+    omega
   unfold stepBad
   simp only [↓reduceIte]
-  refine (card_filter_or_le _ _).trans ?_
   have h0 : (Finset.univ.filter fun y : R × C => decide (y.2 = 0) = true).card =
-      Fintype.card R := by
-    simpa only [decide_eq_true_eq] using card_filter_snd_eq (0 : C)
-  have h1 := hany h
-  omega
+      Fintype.card R := by simpa only [decide_eq_true_eq] using card_filter_snd_eq (0 : C)
+  have h1 := card_filter_any_le h _ _ hprev
+  exact (card_filter_or_le _ _).trans (by omega)
 
 private lemma card_stepBad_inv_le {R C O : Type} [Zero C] [Fintype R] [Fintype C]
     [DecidableEq C] [DecidableEq O] (out : R × C → O) (h : Hist R C) (y : R × C) :
     (Finset.univ.filter fun x : R × C => stepBad out h ⟨false, x, y⟩ = true).card ≤
       h.length * Fintype.card R + Fintype.card R := by
-  have hany : ∀ l : Hist R C,
-      (Finset.univ.filter fun x : R × C =>
-        (l.any fun prev => decide (x.2 = prev.output.2)) = true).card ≤
-      l.length * Fintype.card R := by
-    intro l
-    induction l with
-    | nil => simp
-    | cons e es ih =>
-      simp only [List.any_cons, List.length_cons]
-      refine (card_filter_or_le _ _).trans ?_
-      have hc : (Finset.univ.filter fun x : R × C => decide (x.2 = e.output.2) = true).card =
-          Fintype.card R := by simpa only [decide_eq_true_eq] using card_filter_snd_eq e.output.2
-      rw [Nat.add_mul, one_mul]
-      omega
+  have hprev : ∀ e : HistEntry R C,
+      (Finset.univ.filter fun x : R × C => decide (x.2 = e.output.2) = true).card ≤
+        Fintype.card R := fun e => by
+    simpa only [decide_eq_true_eq] using (card_filter_snd_eq e.output.2).le
   unfold stepBad
   simp only [Bool.false_eq_true, ↓reduceIte]
-  refine (card_filter_or_le _ _).trans ?_
   have h0 : (Finset.univ.filter fun x : R × C => decide (x.2 = 0) = true).card =
-      Fintype.card R := by
-    simpa only [decide_eq_true_eq] using card_filter_snd_eq (0 : C)
-  have h1 := hany h
-  omega
+      Fintype.card R := by simpa only [decide_eq_true_eq] using card_filter_snd_eq (0 : C)
+  have h1 := card_filter_any_le h _ _ hprev
+  exact (card_filter_or_le _ _).trans (by omega)
 
 private lemma toOuterMeasure_uniformOfFinset_filter_le {α : Type*} [Fintype α]
     (s : Finset α) (hs : s.Nonempty) (p : α → Bool) {M D : ℕ}
@@ -821,10 +791,10 @@ private lemma toOuterMeasure_uniformMiss_bad_le {R C O : Type} [Zero C] [Fintype
     omega
   exact toOuterMeasure_uniformOfFinset_filter_le s hs _ hM hcard
 
-variable {R C O : Type} [AddGroup R] [Zero C] [Fintype R] [Fintype C] [DecidableEq R]
-  [DecidableEq C] [Nonempty C] [DecidableEq O]
+variable {R C O : Type} [Zero C] [Fintype R] [Fintype C] [DecidableEq R]
+  [DecidableEq C] [Nonempty R] [DecidableEq O]
 
-private lemma toOuterMeasure_histAnswer_bad_le (out : R × C → O) {fiberBound Q : ℕ}
+private lemma toOuterMeasure_histAnswer_bad_le [Nonempty C] (out : R × C → O) {fiberBound Q : ℕ}
     (hfiber : ∀ o : O, (Finset.univ.filter fun y : R × C => out y = o).card ≤ fiberBound)
     (q : PermQuery (R × C)) (h : Hist R C)
     (hb : IsPartialBijection (Hist.toCache h)) (hgood : isGoodHist out h = true)
@@ -864,12 +834,12 @@ private lemma toOuterMeasure_histAnswer_bad_le (out : R × C → O) {fiberBound 
       exact toOuterMeasure_uniformMiss_bad_le out h hgood hne (fun x => ⟨false, x, y⟩)
         hM (card_unusedDomain_ge _) hlen
 
-private lemma toOuterMeasure_not_isGoodHist_aux {β : Type} (out : R × C → O)
+private lemma toOuterMeasure_not_isGoodHist_aux [Nonempty C] {β : Type} (out : R × C → O)
     {fiberBound Q : ℕ}
     (hfiber : ∀ o : O, (Finset.univ.filter fun y : R × C => out y = o).card ≤ fiberBound)
     {program : OracleComp (PermOracleSpec (R × C)) β} {n : ℕ}
     (hn : IsQueryBounded program n) (h : Hist R C)
-    (hb : IsPartialBijection (Hist.toCache h)) (hp : h.Pairwise (fun a b => a.input ≠ b.input))
+    (hb : IsPartialBijection (Hist.toCache h))
     (hgood : isGoodHist out h = true) (hlen : h.length + n ≤ Q) :
     ((OracleComp.interpret histAnswer program).run h).toOuterMeasure
         {x | isGoodHist out x.2 = false} ≤
@@ -893,8 +863,8 @@ private lemma toOuterMeasure_not_isGoodHist_aux {β : Type} (out : R × C → O)
         (histAnswer q h).toOuterMeasure {y | isGoodHist out y.2 = false} + K := by
       refine Probability.PMF.toOuterMeasure_bind_le_add _ _ _ _ K fun y hmem hy => ?_
       have hygood : isGoodHist out y.2 = true := by simpa using hy
-      obtain ⟨hb', hp', hlen', _⟩ := mem_support_histAnswer_inv q h hb hp hmem
-      refine (ih y.1 y.2 hb' hp' hygood (by omega)).trans ?_
+      obtain ⟨hb', hlen', _⟩ := mem_support_histAnswer_inv q h hb hmem
+      refine (ih y.1 y.2 hb' hygood (by omega)).trans ?_
       dsimp only [K, A, D]
       gcongr
     have hchoose : (a + 1).choose 2 = a.choose 2 + a := by
@@ -909,20 +879,17 @@ private lemma toOuterMeasure_not_isGoodHist_aux {β : Type} (out : R × C → O)
         dsimp only [K]
         rw [← add_mul, ← Nat.cast_add, hnat]
 
-/-- **Claim 7.9 (exact without-replacement bad-event bound)** ([KatzLindell2020], Section 7.3.3):
-starting from an empty history, any `Q`-query adaptive bidirectional program triggers
-`isGoodHist out h' = false` with probability at most
-`(Q ^ 2 * |R| + Q.choose 2 * fiberBound) * (|R| * |C| - Q)⁻¹` in `ℝ≥0∞`. -/
-theorem toOuterMeasure_not_isGoodHist_le {β : Type} (out : R × C → O)
+private lemma toOuterMeasure_not_isGoodHist_le {β : Type} (out : R × C → O)
     {fiberBound Q : ℕ}
     (hfiber : ∀ o : O, (Finset.univ.filter fun y : R × C => out y = o).card ≤ fiberBound)
     {program : OracleComp (PermOracleSpec (R × C)) β} (hb : IsQueryBounded program Q) :
-    ((OracleComp.interpret histAnswer program).run []).toOuterMeasure
+    ((OracleComp.interpret (@histAnswer R C _ _ _ _ _ ⟨0⟩) program).run []).toOuterMeasure
         {x | isGoodHist out x.2 = false} ≤
       ((Q ^ 2 * Fintype.card R + Q.choose 2 * fiberBound : ℕ) : ℝ≥0∞) *
         ((Fintype.card R * Fintype.card C - Q : ℕ) : ℝ≥0∞)⁻¹ := by
+  have : Nonempty C := ⟨0⟩
   have h := toOuterMeasure_not_isGoodHist_aux (Q := Q) out hfiber hb [] isPartialBijection_nil
-    List.Pairwise.nil rfl (by simp)
+    rfl (by simp)
   have hsq : 2 * Q.choose 2 + Q = Q ^ 2 := by
     rw [Nat.choose_two_right, sq]
     cases Q with
@@ -942,33 +909,80 @@ theorem toOuterMeasure_not_isGoodHist_le {β : Type} (out : R × C → O)
       _ = Q ^ 2 * Fintype.card R + Q.choose 2 * fiberBound := by rw [hsq]
   simpa only [List.length_nil, mul_zero, zero_add, hnat] using h
 
-/-- Adaptive bidirectional ideal-permutation block-collision experiment: sample a uniform
-permutation `π : Equiv.Perm (R × C)`, run `A` with forward and inverse oracle access `evalPerm π`,
-and win iff `A` outputs distinct nonempty block sequences with equal `out (absorb π ·)`. -/
-noncomputable def spongeBlockCollisionExp (out : R × C → O)
-    (A : OracleComp (PermOracleSpec (R × C)) (List R × List R)) : Game :=
-  (PMF.uniformOfFintype (Equiv.Perm (R × C))).bind fun π =>
-    (OracleComp.interpret (fun q => PMF.pure (evalPerm π q)) A).map fun (ms₁, ms₂) =>
-      decide (ms₁ ≠ [] ∧ ms₂ ≠ [] ∧ ms₁ ≠ ms₂ ∧ out (absorb π ms₁) = out (absorb π ms₂))
+end Claim79
 
-private lemma spongeBlockCollisionExp_true_le_not_isGoodHist (out : R × C → O)
-    (A : OracleComp (PermOracleSpec (R × C)) (List R × List R)) :
-    spongeBlockCollisionExp out A true ≤
-      ((OracleComp.interpret histAnswer (withAbsorbEval A)).run []).toOuterMeasure
-        {x | isGoodHist out x.2 = false} := by
+section BlockCollisionExp
+
+variable {R C O : Type} [AddGroup R] [Zero C] [Fintype R] [Fintype C] [DecidableEq R]
+  [DecidableEq C] [DecidableEq O]
+
+/-- Adaptive randomized bidirectional ideal-permutation block-collision experiment: sample a
+uniform permutation `π : Equiv.Perm (R × C)`, run `A` with private uniform coins and forward and
+inverse oracle access `evalPerm π`, and win iff `A` outputs distinct nonempty block sequences with
+equal `out (absorb π ·)`. -/
+@[expose] noncomputable def spongeBlockCollisionExp (out : R × C → O)
+    (A : ProbOracleComp (PermOracleSpec (R × C)) (List R × List R)) : Game :=
+  (PMF.uniformOfFintype (Equiv.Perm (R × C))).bind fun π =>
+    (OracleComp.interpret
+      (OracleComp.sumHandler ProbComp.unifOracle (fun q => PMF.pure (evalPerm π q))) A).map
+      fun (ms₁, ms₂) =>
+        decide (ms₁ ≠ [] ∧ ms₂ ≠ [] ∧ ms₁ ≠ ms₂ ∧ out (absorb π ms₁) = out (absorb π ms₂))
+
+private lemma spongeBlockCollisionExp_eq_coinLaw_bind (out : R × C → O)
+    (A : ProbOracleComp (PermOracleSpec (R × C)) (List R × List R)) :
+    spongeBlockCollisionExp out A =
+      (ProbOracleComp.coinLaw (withAbsorbEval A)).bind fun ω =>
+        (PMF.uniformOfFintype (Equiv.Perm (R × C))).bind fun π =>
+          (OracleComp.interpret (fun q => PMF.pure (evalPerm π q))
+            (ProbOracleComp.fixCoins (withAbsorbEval A) ω)).map fun (ms₁, ms₂) =>
+              decide (ms₁ ≠ [] ∧ ms₂ ≠ [] ∧ ms₁ ≠ ms₂ ∧
+                out (absorb π ms₁) = out (absorb π ms₂)) := by
+  unfold spongeBlockCollisionExp
+  have hinner (π : Equiv.Perm (R × C)) :
+      OracleComp.interpret
+          (OracleComp.sumHandler ProbComp.unifOracle (fun q => PMF.pure (evalPerm π q))) A =
+        (ProbOracleComp.coinLaw (withAbsorbEval A)).bind fun ω =>
+          OracleComp.interpret (fun q => PMF.pure (evalPerm π q))
+            (ProbOracleComp.fixCoins (withAbsorbEval A) ω) := by
+    rw [← interpret_evalPerm_withAbsorbEval π A, ProbOracleComp.bind_interpret_fixCoins]
+  simp_rw [hinner, PMF.map_bind]
+  exact PMF.bind_comm _ _ _
+
+private lemma spongeBlockCollisionExp_fixCoins_true_le_not_isGoodHist
+    [Nonempty R] [Nonempty C] (out : R × C → O)
+    (A : ProbOracleComp (PermOracleSpec (R × C)) (List R × List R))
+    (ω : ProbOracleComp.Coins (withAbsorbEval A)) :
+    ((PMF.uniformOfFintype (Equiv.Perm (R × C))).bind fun π =>
+        (OracleComp.interpret (fun q => PMF.pure (evalPerm π q))
+          (ProbOracleComp.fixCoins (withAbsorbEval A) ω)).map fun (ms₁, ms₂) =>
+            decide (ms₁ ≠ [] ∧ ms₂ ≠ [] ∧ ms₁ ≠ ms₂ ∧ out (absorb π ms₁) = out (absorb π ms₂)))
+        true ≤
+      ((OracleComp.interpret histAnswer
+        (ProbOracleComp.fixCoins (withAbsorbEval A) ω)).run []).toOuterMeasure
+          {x | isGoodHist out x.2 = false} := by
+  let p := ProbOracleComp.fixCoins (withAbsorbEval A) ω
   let win : (List R × List R) × Equiv.Perm (R × C) → Bool := fun ((ms₁, ms₂), π) =>
     decide (ms₁ ≠ [] ∧ ms₂ ≠ [] ∧ ms₁ ≠ ms₂ ∧ out (absorb π ms₁) = out (absorb π ms₂))
-  have hjoint : spongeBlockCollisionExp out A =
-      (((OracleComp.interpret histAnswer (withAbsorbEval A)).run []).bind fun (res, h') =>
-        (complete (Hist.toCache h')).map (res, ·)).map win := by
-    rw [run_interpret_histAnswer_complete]
-    unfold spongeBlockCollisionExp
-    simp only [PMF.map_bind, PMF.map_comp, Function.comp_def, interpret_evalPerm_withAbsorbEval]
-    rfl
-  rw [hjoint, PMF.map_bind, PMF.bind_apply, PMF.toOuterMeasure_apply]
+  have heq_lhs :
+      ((PMF.uniformOfFintype (Equiv.Perm (R × C))).bind fun π =>
+        (OracleComp.interpret (fun q => PMF.pure (evalPerm π q)) p).map fun (ms₁, ms₂) =>
+          decide (ms₁ ≠ [] ∧ ms₂ ≠ [] ∧ ms₁ ≠ ms₂ ∧ out (absorb π ms₁) = out (absorb π ms₂)))
+        true =
+      ((((OracleComp.interpret histAnswer p).run []).bind fun (res, h') =>
+        (complete (Hist.toCache h')).map (res, ·)).map win) true :=
+    congrArg (fun μ : PMF Bool => μ true) (by
+      rw [run_interpret_histAnswer_complete p]
+      simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
+      rfl)
+  change ((PMF.uniformOfFintype (Equiv.Perm (R × C))).bind fun π =>
+      (OracleComp.interpret (fun q => PMF.pure (evalPerm π q)) p).map fun (ms₁, ms₂) =>
+        decide (ms₁ ≠ [] ∧ ms₂ ≠ [] ∧ ms₁ ≠ ms₂ ∧ out (absorb π ms₁) = out (absorb π ms₂)))
+      true ≤
+    ((OracleComp.interpret histAnswer p).run []).toOuterMeasure
+      {x | isGoodHist out x.2 = false}
+  rw [heq_lhs, PMF.map_bind, PMF.bind_apply, PMF.toOuterMeasure_apply]
   refine tsum_le_tsum fun ⟨⟨ms₁, ms₂⟩, h'⟩ => ?_
-  by_cases hmem : ((ms₁, ms₂), h') ∈
-      ((OracleComp.interpret histAnswer (withAbsorbEval A)).run []).support
+  by_cases hmem : ((ms₁, ms₂), h') ∈ ((OracleComp.interpret histAnswer p).run []).support
   · by_cases hg : isGoodHist out h' = false
     · rw [Set.indicator_of_mem (show ((ms₁, ms₂), h') ∈ {x | isGoodHist out x.2 = false} from hg)]
       exact mul_le_of_le_one_right zero_le (PMF.coe_le_one _ _)
@@ -979,35 +993,47 @@ private lemma spongeBlockCollisionExp_true_le_not_isGoodHist (out : R × C → O
         rcases htrue with ⟨⟨_, π⟩, ⟨π', hπmem, hEq⟩, hwin⟩
         rcases Prod.mk.inj hEq with ⟨hresEq, hπEq⟩
         subst hresEq hπEq
-        obtain ⟨hb', hp', _⟩ := run_interpret_histAnswer_inv (withAbsorbEval A) []
-          isPartialBijection_nil List.Pairwise.nil hmem
+        obtain ⟨hb', _⟩ :=
+          run_interpret_histAnswer_inv p [] [] isPartialBijection_nil (fun _ h => h) hmem
         have hne : (extPerms (Hist.toCache h')).Nonempty := extPerms_nonempty_iff.mpr hb'
         have hπext : π' ∈ extPerms (Hist.toCache h') := by
           simpa [complete, hne, PMF.mem_support_uniformOfFinset_iff] using hπmem
         have hπag : AgreesWith (Hist.toCache h') π' := mem_extPerms_iff.mp hπext
-        obtain ⟨hc₁, hc₂⟩ := withAbsorbEval_mem_cache A hmem hπag
+        obtain ⟨hc₁, hc₂⟩ := withAbsorbEval_fixCoins_mem_cache A ω hmem hπag
         simp only [win, decide_eq_true_eq] at hwin
-        exact hg (not_isGoodHist_of_out_eq out hπag hp' hwin.1 hwin.2.1 hwin.2.2.1 hc₁ hc₂
-          hwin.2.2.2)
+        exact hg (not_isGoodHist_of_out_eq out hπag hwin.1 hwin.2.1 hwin.2.2.1 hc₁ hc₂ hwin.2.2.2)
       rw [hzero, mul_zero]
       exact zero_le
   · rw [(PMF.apply_eq_zero_iff _ _).mpr hmem, zero_mul]
     exact zero_le
 
-/-- **Exact without-replacement block-level Theorem 7.7** ([KatzLindell2020], Section 7.3.3):
-when `withAbsorbEval A` makes at most `Q < |R| * |C|` bidirectional queries, the collision
-probability is at most `(Q ^ 2 * |R| + Q.choose 2 * fiberBound) / (|R| * |C| - Q)`. -/
+/-- Exact without-replacement block-level ideal-permutation collision bound (step after
+[KatzLindell2020], Section 7.3.3; leaves source-locator audit open under `#5293`): when
+`withAbsorbEval A` makes at most `Q < |R| * |C|` external queries, the randomized adversary `A`
+finds a collision with probability at most `(Q ^ 2 * |R| + Q.choose 2 * fiberBound) /
+(|R| * |C| - Q)`. -/
 theorem succProbability_spongeBlockCollisionExp_le_exact (out : R × C → O)
     {fiberBound Q : ℕ}
     (hfiber : ∀ o : O, (Finset.univ.filter fun y : R × C => out y = o).card ≤ fiberBound)
     (hQ : Q < Fintype.card R * Fintype.card C)
-    {A : OracleComp (PermOracleSpec (R × C)) (List R × List R)}
-    (hbound : IsQueryBounded (withAbsorbEval A) Q) :
+    {A : ProbOracleComp (PermOracleSpec (R × C)) (List R × List R)}
+    (hbound : (withAbsorbEval A).IsQueryBounded Q) :
     Game.succProbability (spongeBlockCollisionExp out A) ≤
       ((Q ^ 2 * Fintype.card R + Q.choose 2 * fiberBound : ℕ) : ℝ≥0) /
         ((Fintype.card R * Fintype.card C - Q : ℕ) : ℝ≥0) := by
-  have hle := (spongeBlockCollisionExp_true_le_not_isGoodHist out A).trans
-    (toOuterMeasure_not_isGoodHist_le out hfiber hbound)
+  have : Nonempty R := ⟨0⟩
+  have : Nonempty C := ⟨0⟩
+  rw [Game.succProbability, spongeBlockCollisionExp_eq_coinLaw_bind]
+  obtain ⟨ω, -, hω⟩ := Probability.PMF.exists_bind_apply_le
+    (ProbOracleComp.coinLaw (withAbsorbEval A))
+    (fun ω => (PMF.uniformOfFintype (Equiv.Perm (R × C))).bind fun π =>
+      (OracleComp.interpret (fun q => PMF.pure (evalPerm π q))
+        (ProbOracleComp.fixCoins (withAbsorbEval A) ω)).map fun (ms₁, ms₂) =>
+          decide (ms₁ ≠ [] ∧ ms₂ ≠ [] ∧ ms₁ ≠ ms₂ ∧ out (absorb π ms₁) = out (absorb π ms₂)))
+    true
+  have hdet := ProbOracleComp.isQueryBounded_fixCoins hbound ω
+  have hle := hω.trans ((spongeBlockCollisionExp_fixCoins_true_le_not_isGoodHist out A ω).trans
+    (toOuterMeasure_not_isGoodHist_le out hfiber hdet))
   have hDpos : 0 < Fintype.card R * Fintype.card C - Q := Nat.sub_pos_of_lt hQ
   have htop : ((Q ^ 2 * Fintype.card R + Q.choose 2 * fiberBound : ℕ) : ℝ≥0∞) *
       ((Fintype.card R * Fintype.card C - Q : ℕ) : ℝ≥0∞)⁻¹ ≠ ⊤ :=
@@ -1018,15 +1044,16 @@ theorem succProbability_spongeBlockCollisionExp_le_exact (out : R × C → O)
     ENNReal.toNNReal_natCast, ← div_eq_mul_inv] at hnn
   exact hnn
 
-/-- **Unconditional block-level Theorem 7.7** ([KatzLindell2020], Section 7.3.3): for every
-`Q : ℕ` (with no side condition on `Q` vs `|R| * |C|`), any adversary whose post-evaluated
-execution `withAbsorbEval A` makes at most `Q` bidirectional queries finds a collision with
-probability at most `2 * Q ^ 2 / |C| + 2 * Q.choose 2 * fiberBound / (|R| * |C|)`. -/
+/-- Unconditional block-level ideal-permutation collision bound (step after [KatzLindell2020],
+Section 7.3.3; leaves source-locator audit open under `#5293`): for every `Q : ℕ` (with no side
+condition on `Q` vs `|R| * |C|`), any randomized adversary whose post-evaluated execution
+`withAbsorbEval A` makes at most `Q` external queries finds a collision with probability at most
+`2 * Q ^ 2 / |C| + 2 * Q.choose 2 * fiberBound / (|R| * |C|)`. -/
 theorem succProbability_spongeBlockCollisionExp_le (out : R × C → O)
     {fiberBound Q : ℕ}
     (hfiber : ∀ o : O, (Finset.univ.filter fun y : R × C => out y = o).card ≤ fiberBound)
-    {A : OracleComp (PermOracleSpec (R × C)) (List R × List R)}
-    (hbound : IsQueryBounded (withAbsorbEval A) Q) :
+    {A : ProbOracleComp (PermOracleSpec (R × C)) (List R × List R)}
+    (hbound : (withAbsorbEval A).IsQueryBounded Q) :
     Game.succProbability (spongeBlockCollisionExp out A) ≤
       (2 * (Q ^ 2 : ℝ≥0)) / (Fintype.card C : ℝ≥0) +
         (2 * (Q.choose 2 : ℝ≥0) * (fiberBound : ℝ≥0)) /
@@ -1073,17 +1100,18 @@ theorem succProbability_spongeBlockCollisionExp_le (out : R × C → O)
       exact_mod_cast hCle
     exact (Game.succProbability_le_one _).trans (hone.trans le_self_add)
 
-end Claim79
+end BlockCollisionExp
 
-/-! ### Bit-string Construction 7.6 and asymptotic `Negligible` collision resistance -/
+/-! ### Bit-string construction and asymptotic `Negligible` collision resistance -/
 
 section BitStringSponge
 
 open BitString
 
 /-- Output projection extracting the first `v` bits of an `(r + c)`-bit sponge state
-`(rate, capacity) : BitString r × BitString c` ([KatzLindell2020], Construction 7.6). -/
-def prefixBits {r c : ℕ} (v : ℕ) (hv : v ≤ r + c)
+`(rate, capacity) : BitString r × BitString c` (after [KatzLindell2020], Section 7.3.3,
+Construction 7.6). -/
+@[expose] def prefixBits {r c : ℕ} (v : ℕ) (hv : v ≤ r + c)
     (y : BitString r × BitString c) : BitString v :=
   fun i => if h : i.val < r then y.1 ⟨i.val, h⟩ else y.2 ⟨i.val - r, by omega⟩
 
@@ -1128,49 +1156,52 @@ theorem card_filter_prefixBits {r c v : ℕ} (hv : v ≤ r + c) (o : BitString v
   rw [hbij, Finset.card_image_of_injective _ (fun z₁ z₂ h => (Prod.mk.inj (e.symm.injective h)).2),
     Finset.card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
 
-/-- Adaptive bidirectional ideal-permutation collision experiment for Construction 7.6
+/-- Adaptive randomized bidirectional ideal-permutation collision experiment for Construction 7.6
 (`Sponge.hash` with `k + 1` squeezing outputs): sample a uniform permutation `π` on
-`BitString r × BitString c`, run `A` with forward and inverse oracle access `evalPerm π`, and win
-iff `A` outputs distinct bit-string messages `m₁ ≠ m₂` with
+`BitString r × BitString c`, run `A` with private uniform coins and forward/inverse oracle access
+`evalPerm π`, and win iff `A` outputs distinct bit-string messages `m₁ ≠ m₂` with
 `hash π out (k + 1) m₁ = hash π out (k + 1) m₂`. -/
-noncomputable def spongeHashCollisionExp (r c : ℕ) {O : Type} [DecidableEq O]
+@[expose] noncomputable def spongeHashCollisionExp (r c : ℕ) {O : Type} [DecidableEq O]
     (out : BitString r × BitString c → O) (k : ℕ)
-    (A : OracleComp (PermOracleSpec (BitString r × BitString c)) (List Bool × List Bool)) : Game :=
+    (A : ProbOracleComp (PermOracleSpec (BitString r × BitString c)) (List Bool × List Bool)) :
+    Game :=
   (PMF.uniformOfFintype (Equiv.Perm (BitString r × BitString c))).bind fun π =>
-    (OracleComp.interpret (fun q => PMF.pure (evalPerm π q)) A).map fun (m₁, m₂) =>
-      decide (m₁ ≠ m₂ ∧ hash π out (k + 1) m₁ = hash π out (k + 1) m₂)
+    (OracleComp.interpret
+      (OracleComp.sumHandler ProbComp.unifOracle (fun q => PMF.pure (evalPerm π q))) A).map
+      fun (m₁, m₂) => decide (m₁ ≠ m₂ ∧ hash π out (k + 1) m₁ = hash π out (k + 1) m₂)
 
-/-- Wrap a bit-string collision adversary `A` to pad its outputs into `r`-bit block sequences and
-evaluate `absorb` on both via forward queries. -/
+/-- Wrap a randomized bit-string collision adversary `A` to pad its outputs into `r`-bit block
+sequences and evaluate `absorb` on both via forward queries. -/
 def withHashAbsorbEval (r c : ℕ)
-    (A : OracleComp (PermOracleSpec (BitString r × BitString c)) (List Bool × List Bool)) :
-    OracleComp (PermOracleSpec (BitString r × BitString c))
+    (A : ProbOracleComp (PermOracleSpec (BitString r × BitString c)) (List Bool × List Bool)) :
+    ProbOracleComp (PermOracleSpec (BitString r × BitString c))
       (List (BitString r) × List (BitString r)) :=
   withAbsorbEval (do
     let (m₁, m₂) ← A
     pure (toBlocks r (pad10star r m₁), toBlocks r (pad10star r m₂)))
 
-/-- If `A` makes at most `qA` queries and every output pair `(m₁, m₂)` has total padded block count
-at most `L`, then `withHashAbsorbEval r c A` makes at most `qA + L` queries. -/
+/-- If `A` makes at most `qA` external queries and every output pair `(m₁, m₂) ∈ A.support` has
+total padded block count at most `L`, then `withHashAbsorbEval r c A` makes at most `qA + L`
+external queries. -/
 theorem isQueryBounded_withHashAbsorbEval_of_length_le {r c qA L : ℕ}
-    {A : OracleComp (PermOracleSpec (BitString r × BitString c)) (List Bool × List Bool)}
-    (hA : IsQueryBounded A qA)
-    (hL : ∀ m₁ m₂,
+    {A : ProbOracleComp (PermOracleSpec (BitString r × BitString c)) (List Bool × List Bool)}
+    (hA : A.IsQueryBounded qA)
+    (hL : ∀ m₁ m₂ : List Bool, (m₁, m₂) ∈ A.support →
       (toBlocks r (pad10star r m₁)).length + (toBlocks r (pad10star r m₂)).length ≤ L) :
-    IsQueryBounded (withHashAbsorbEval r c A) (qA + L) := by
+    (withHashAbsorbEval r c A).IsQueryBounded (qA + L) := by
   unfold withHashAbsorbEval withAbsorbEval
   rw [bind_assoc]
-  refine hA.bind fun ⟨m₁, m₂⟩ => ?_
+  refine hA.bind_on_support fun ⟨m₁, m₂⟩ hsupp => ?_
   rw [pure_bind]
   have h1 := isQueryBounded_absorbQuery (R := BitString r) (C := BitString c)
     (toBlocks r (pad10star r m₁))
   have h2 := isQueryBounded_absorbQuery (R := BitString r) (C := BitString c)
     (toBlocks r (pad10star r m₂))
-  exact (h1.bind fun _ => h2.bind fun _ => IsCostBounded.pure _ 0).mono (hL m₁ m₂)
+  exact (h1.bind fun _ => h2.bind fun _ => IsCostBounded.pure _ 0).mono (hL m₁ m₂ hsupp)
 
 private lemma succProbability_spongeHashCollisionExp_le_block {r c : ℕ} (hr : 0 < r)
     {O : Type} [DecidableEq O] (out : BitString r × BitString c → O) (k : ℕ)
-    (A : OracleComp (PermOracleSpec (BitString r × BitString c)) (List Bool × List Bool)) :
+    (A : ProbOracleComp (PermOracleSpec (BitString r × BitString c)) (List Bool × List Bool)) :
     Game.succProbability (spongeHashCollisionExp r c out k A) ≤
       Game.succProbability (spongeBlockCollisionExp out (do
         let (m₁, m₂) ← A
@@ -1194,17 +1225,19 @@ private lemma succProbability_spongeHashCollisionExp_le_block {r c : ℕ} (hr : 
     simp [hwin, hblk]
   · simp [hwin]
 
-/-- **General Theorem 7.7 for padded bit-string sponge hashing**: for any output projection `out`
-with fiber cardinality at most `fiberBound` and any adversary `A` whose post-evaluated execution
-`withHashAbsorbEval r c A` makes at most `Q` bidirectional queries, the collision probability is at
-most `2 * Q ^ 2 / 2 ^ c + 2 * Q.choose 2 * fiberBound / 2 ^ (r + c)`. -/
+/-- General ideal-permutation collision bound for padded bit-string sponge hashing (step after
+[KatzLindell2020], Section 7.3.3; leaves source-locator audit open under `#5293`): for any output
+projection `out` with fiber cardinality at most `fiberBound` and any randomized adversary `A` whose
+post-evaluated execution `withHashAbsorbEval r c A` makes at most `Q` external queries, the
+collision probability is at most `2 * Q ^ 2 / 2 ^ c + 2 * Q.choose 2 * fiberBound / 2 ^ (r + c)`.
+-/
 theorem succProbability_spongeHashCollisionExp_le {r c : ℕ} (hr : 0 < r)
     {O : Type} [DecidableEq O] (out : BitString r × BitString c → O)
     {fiberBound Q : ℕ} (k : ℕ)
     (hfiber : ∀ o : O, (Finset.univ.filter fun y : BitString r × BitString c => out y = o).card ≤
       fiberBound)
-    {A : OracleComp (PermOracleSpec (BitString r × BitString c)) (List Bool × List Bool)}
-    (hbound : IsQueryBounded (withHashAbsorbEval r c A) Q) :
+    {A : ProbOracleComp (PermOracleSpec (BitString r × BitString c)) (List Bool × List Bool)}
+    (hbound : (withHashAbsorbEval r c A).IsQueryBounded Q) :
     Game.succProbability (spongeHashCollisionExp r c out k A) ≤
       (2 * (Q ^ 2 : ℝ≥0)) / (2 ^ c : ℝ≥0) +
         (2 * (Q.choose 2 : ℝ≥0) * (fiberBound : ℝ≥0)) / (2 ^ (r + c) : ℝ≥0) := by
@@ -1214,15 +1247,17 @@ theorem succProbability_spongeHashCollisionExp_le {r c : ℕ} (hr : 0 < r)
   simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat,
     pow_add]
 
-/-- **Theorem 7.7 for Construction 7.6 (`v`-bit prefix outputs)** ([KatzLindell2020],
-Section 7.3.3): for `0 < r`, `v ≤ r + c`, any `k : ℕ`, and any adaptive adversary `A` making
-forward and inverse queries to a uniformly random permutation on `BitString r × BitString c`
-whose post-evaluated execution `withHashAbsorbEval r c A` uses at most `Q` queries, the collision
-probability is at most `2 * Q ^ 2 / 2 ^ c + 2 * Q.choose 2 / 2 ^ v`. -/
+/-- Ideal-permutation collision bound for padded bit-string sponge hashing with `v`-bit prefix
+outputs (`prefixBits`, after [KatzLindell2020], Section 7.3.3; step toward `#5293` leaving primary
+source-locator audit and `register_result` open): for `0 < r`, `v ≤ r + c`, any `k : ℕ`, and any
+randomized adaptive adversary `A` making forward and inverse queries to a uniformly random
+permutation on `BitString r × BitString c` whose post-evaluated execution `withHashAbsorbEval r c A`
+uses at most `Q` external queries, the collision probability is at most
+`2 * Q ^ 2 / 2 ^ c + 2 * Q.choose 2 / 2 ^ v`. -/
 theorem succProbability_spongeHashCollisionExp_prefixBits_le {r c v : ℕ} (hr : 0 < r)
     (hv : v ≤ r + c) {Q : ℕ} (k : ℕ)
-    {A : OracleComp (PermOracleSpec (BitString r × BitString c)) (List Bool × List Bool)}
-    (hbound : IsQueryBounded (withHashAbsorbEval r c A) Q) :
+    {A : ProbOracleComp (PermOracleSpec (BitString r × BitString c)) (List Bool × List Bool)}
+    (hbound : (withHashAbsorbEval r c A).IsQueryBounded Q) :
     Game.succProbability (spongeHashCollisionExp r c (prefixBits v hv) k A) ≤
       (2 * (Q ^ 2 : ℝ≥0)) / (2 ^ c : ℝ≥0) + (2 * (Q.choose 2 : ℝ≥0)) / (2 ^ v : ℝ≥0) := by
   have hle := succProbability_spongeHashCollisionExp_le hr (prefixBits v hv) k
@@ -1234,18 +1269,18 @@ theorem succProbability_spongeHashCollisionExp_prefixBits_le {r c v : ℕ} (hr :
   have hne : (2 ^ (r + c - v) : ℝ≥0) ≠ 0 := pow_ne_zero _ (by norm_num)
   rw [hpow, Nat.cast_pow, Nat.cast_ofNat, mul_div_mul_right _ _ hne]
 
-/-- **Asymptotic ideal-permutation collision resistance of the sponge construction**: when the
-query budget `Q n` is polynomially bounded and both `1 / 2 ^ c n` and `1 / 2 ^ v n` are
-`Negligible`, the collision probability of any adaptive bidirectional adversary family is
-`Negligible`. -/
+/-- Asymptotic ideal-permutation collision resistance of the sponge construction (step after
+[KatzLindell2020], Section 7.3.3): when the query budget `Q n` is polynomially bounded and both
+`1 / 2 ^ c n` and `1 / 2 ^ v n` are `Negligible`, the collision probability of any randomized
+adaptive bidirectional adversary family is `Negligible`. -/
 theorem negligible_spongeHashCollisionExp_prefixBits
     {r c v k Q : ℕ → ℕ} (hr : ∀ n, 0 < r n) (hv : ∀ n, v n ≤ r n + c n)
     (hQ : PolynomiallyBounded Q)
     (hc : Negligible fun n => (1 / 2 ^ c n : ℝ≥0))
     (hvn : Negligible fun n => (1 / 2 ^ v n : ℝ≥0))
-    (A : ∀ n, OracleComp (PermOracleSpec (BitString (r n) × BitString (c n)))
+    (A : ∀ n, ProbOracleComp (PermOracleSpec (BitString (r n) × BitString (c n)))
       (List Bool × List Bool))
-    (hbound : ∀ n, IsQueryBounded (withHashAbsorbEval (r n) (c n) (A n)) (Q n)) :
+    (hbound : ∀ n, (withHashAbsorbEval (r n) (c n) (A n)).IsQueryBounded (Q n)) :
     Negligible fun n =>
       Game.succProbability (spongeHashCollisionExp (r n) (c n) (prefixBits (v n) (hv n))
         (k n) (A n)) := by
@@ -1269,15 +1304,15 @@ theorem negligible_spongeHashCollisionExp_prefixBits
     simpa [Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat] using hvn.polynomiallyBounded_mul hpoly
   negligible using hle
 
-/-- **Linear-parameter asymptotic corollary**: whenever `n ≤ c n` and `n ≤ v n` (with `0 < r n`
-and `v n ≤ r n + c n`), any polynomially query-bounded adaptive bidirectional adversary has
-`Negligible` sponge collision probability. -/
+/-- Linear-parameter asymptotic corollary: whenever `n ≤ c n` and `n ≤ v n` (with `0 < r n`
+and `v n ≤ r n + c n`), any polynomially query-bounded randomized adaptive bidirectional adversary
+has `Negligible` sponge collision probability. -/
 theorem negligible_spongeHashCollisionExp_prefixBits_of_linear
     {r c v k Q : ℕ → ℕ} (hr : ∀ n, 0 < r n) (hv : ∀ n, v n ≤ r n + c n)
     (hc : ∀ n, n ≤ c n) (hvl : ∀ n, n ≤ v n) (hQ : PolynomiallyBounded Q)
-    (A : ∀ n, OracleComp (PermOracleSpec (BitString (r n) × BitString (c n)))
+    (A : ∀ n, ProbOracleComp (PermOracleSpec (BitString (r n) × BitString (c n)))
       (List Bool × List Bool))
-    (hbound : ∀ n, IsQueryBounded (withHashAbsorbEval (r n) (c n) (A n)) (Q n)) :
+    (hbound : ∀ n, (withHashAbsorbEval (r n) (c n) (A n)).IsQueryBounded (Q n)) :
     Negligible fun n =>
       Game.succProbability (spongeHashCollisionExp (r n) (c n) (prefixBits (v n) (hv n))
         (k n) (A n)) := by
