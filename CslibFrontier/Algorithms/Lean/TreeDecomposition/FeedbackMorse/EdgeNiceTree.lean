@@ -9,7 +9,7 @@ module
 public import CslibFrontier.Algorithms.Lean.TreeDecomposition.FeedbackMorse.Basic
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.EdgeNice
 import CslibFrontier.Foundations.Data.List.InsertIdx
-import Mathlib.Tactic
+import Mathlib.Tactic.Linarith
 
 /-!
 # Edge-Refined Nice Tree Decompositions and Boundary Order Surgery

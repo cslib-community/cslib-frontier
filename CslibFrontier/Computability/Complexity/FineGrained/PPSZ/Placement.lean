@@ -8,13 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.BooleanAnalysis.Bernoulli
+public import CslibFrontier.Foundations.Combinatorics.BernoulliSubset
 public import Mathlib.Data.Fintype.Perm
 public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
-import Mathlib.Combinatorics.SetFamily.FourFunctions
 import Mathlib.GroupTheory.Perm.DomMulAct
+import Mathlib.Algebra.BigOperators.Group.Finset.Powerset
 
 /-!
 # PPSZ: random placements and the depth recursion
@@ -32,14 +32,14 @@ variables placed before `x` equals a given set `S` with probability
 every event `E` on sets of variables, the probability of `E(A)` is the average over `r ∈ [0, 1]`
 of the probability of `E` when each of the other variables is included independently with
 probability `r` (`card_filter_placedBefore_div_factorial_eq_integral`). The integrand
-`bernoulliProb U r E` is a finite sum, so no measure on `[0, 1]ⁿ` is needed. This reduction is
-ours (original).
+`Cslib.Combinatorics.BernoulliSubset.bernProb U r E` is a finite sum, so no measure on `[0, 1]ⁿ`
+is needed. This reduction is ours (original).
 
-For a fixed `r`, the Harris inequality (`bernoulliProb_mul_le`, from Mathlib's `fkg`) bounds the
-probability of an intersection of increasing events below by the product of their probabilities.
-This gives the fixed-`r` form of Lemma 7 of the paper with all `qᵢ = r`
-(`prod_le_bernoulliProb_forall_or`), and by induction on the depth the bound `Q k d r` of the
-PPSZ recursion (`Q_le_bernoulliProb`)
+For a fixed `r`, the Harris inequality
+(`Cslib.Combinatorics.BernoulliSubset.prod_le_bernProb_forall`) bounds the probability of an
+intersection of increasing events below by the product of their probabilities. This gives the
+fixed-`r` form of Lemma 7 of the paper with all `qᵢ = r` (`prod_le_bernoulliProb_forall_or`), and
+by induction on the depth the bound `Q k d r` of the PPSZ recursion (`Q_le_bernoulliProb`)
 [Paturi, Pudlák, Saks, Zane, Lemma 7 (p. 350) and p. 351][PaturiPudlakSaksZane2005].
 
 ## Main definitions
@@ -49,8 +49,6 @@ PPSZ recursion (`Q_le_bernoulliProb`)
   [Paturi, Pudlák, Saks, Zane, p. 351][PaturiPudlakSaksZane2005].
 * `Cslib.Complexity.PPSZ.qbar`: its average `∫₀¹ Q k d r dr`.
 * `Cslib.Complexity.PPSZ.placedBefore`: the variables placed before `x` in an order.
-* `Cslib.Complexity.PPSZ.bernoulliProb`: the probability of an event on subsets of `U` when
-  every element is included independently with probability `r`, as an explicit finite sum.
 
 ## Main results
 
@@ -62,15 +60,9 @@ PPSZ recursion (`Q_le_bernoulliProb`)
 * `Cslib.Complexity.PPSZ.card_filter_placedBefore_mul_choose`: the set placed before `x` is a given
   set `S` in a `1 / (n * C(n - 1, |S|))` fraction of the orders (original).
 * `Cslib.Complexity.PPSZ.card_filter_placedBefore_div_factorial_eq_integral`: the probability of
-  any event on the set placed before `x` is `∫₀¹ bernoulliProb (univ.erase x) r E dr`
-  (original).
-* `Cslib.Complexity.PPSZ.bernoulliProb_eq_bernoulliAverage`: `bernoulliProb` is the
-  `BitString.bernoulliAverage` of the indicator of the event, over masks `U → Bool`.
-* `Cslib.Complexity.PPSZ.bernoulliProb_union_of_forall_insert`: elements that an event ignores
-  can be dropped (original).
+  any event on the set placed before `x` is `∫₀¹ bernProb (univ.erase x) r E dr` (original).
 * `Cslib.Complexity.PPSZ.card_add_one_mul_integral_bernoulliProb`: conditioning a random order on
   its first element, in the form of independent inclusion (original).
-* `Cslib.Complexity.PPSZ.bernoulliProb_mul_le`: the Harris inequality for increasing events.
 * `Cslib.Complexity.PPSZ.prod_le_bernoulliProb_forall_or`: Lemma 7 of the paper, for a fixed
   `r`, with all `qᵢ = r` [Paturi, Pudlák, Saks, Zane, Lemma 7][PaturiPudlakSaksZane2005].
 * `Cslib.Complexity.PPSZ.Q_le_bernoulliProb`: the depth recursion bounds a recursively defined
@@ -89,7 +81,7 @@ PPSZ recursion (`Q_le_bernoulliProb`)
 
 namespace Cslib.Complexity.PPSZ
 
-open Finset
+open Finset Cslib.Combinatorics.BernoulliSubset
 
 /-! ### The depth recursion -/
 
@@ -278,165 +270,15 @@ theorem integral_pow_mul_one_sub_pow (i j : ℕ) :
 
 section Bernoulli
 
-variable {α : Type*}
-
-open Classical in
-/-- **Independent inclusion.** The probability that a random subset of `U`, containing each
-element independently with probability `r`, satisfies `E`: the sum of the weights
-`r ^ |S| * (1 - r) ^ (|U| - |S|)` over the subsets `S ⊆ U` that satisfy `E`.
-
-This is the measure of `BitString.bernoulliAverage` carried by subsets of `U` instead of masks
-`U → Bool`: `bernoulliProb_eq_bernoulliAverage` identifies the two through the bijection between
-subsets of `U` and their indicator masks. We keep the `Finset` carrier because the events of PPSZ
-are monotone families of variable sets and Mathlib's FKG inequality `fkg`, which gives the Harris
-inequality `bernoulliProb_mul_le`, is stated on the lattice `Finset α`. -/
-noncomputable def bernoulliProb (U : Finset α) (r : ℝ) (E : Finset α → Prop) : ℝ :=
-  ∑ S ∈ U.powerset with E S, r ^ #S * (1 - r) ^ (#U - #S)
-
-variable {U : Finset α} {r : ℝ} {E F : Finset α → Prop}
-
-/-- `bernoulliProb` as a sum, for any decidability instance of the event. -/
-theorem bernoulliProb_eq_sum (U : Finset α) (r : ℝ) (E : Finset α → Prop) [DecidablePred E] :
-    bernoulliProb U r E = ∑ S ∈ U.powerset with E S, r ^ #S * (1 - r) ^ (#U - #S) := by
-  unfold bernoulliProb
-  congr
-
-/-- Events that agree on the subsets of `U` have the same probability. -/
-theorem bernoulliProb_congr (h : ∀ S ⊆ U, E S ↔ F S) :
-    bernoulliProb U r E = bernoulliProb U r F := by
-  classical
-  rw [bernoulliProb_eq_sum, bernoulliProb_eq_sum, filter_congr fun S hS => h S (mem_powerset.1 hS)]
-
-/-- Probabilities are nonnegative for `r ∈ [0, 1]`. -/
-theorem bernoulliProb_nonneg (hr : r ∈ Set.Icc (0 : ℝ) 1) : 0 ≤ bernoulliProb U r E := by
-  classical
-  rw [bernoulliProb_eq_sum]
-  exact sum_nonneg fun _ _ => mul_nonneg (pow_nonneg hr.1 _) (pow_nonneg (sub_nonneg.2 hr.2) _)
-
-/-- The weights sum to one. -/
-theorem bernoulliProb_true (U : Finset α) (r : ℝ) : bernoulliProb U r (fun _ => True) = 1 := by
-  classical
-  rw [bernoulliProb_eq_sum, filter_true, sum_pow_mul_eq_add_pow, add_sub_cancel, one_pow]
-
-/-- The impossible event has probability `0`. -/
-@[simp]
-theorem bernoulliProb_false (U : Finset α) (r : ℝ) : bernoulliProb U r (fun _ => False) = 0 := by
-  classical
-  rw [bernoulliProb_eq_sum, filter_false, sum_empty]
-
-/-- Probabilities are at most `1` for `r ∈ [0, 1]`. -/
-theorem bernoulliProb_le_one (hr : r ∈ Set.Icc (0 : ℝ) 1) : bernoulliProb U r E ≤ 1 := by
-  classical
-  rw [← bernoulliProb_true U r, bernoulliProb_eq_sum, bernoulliProb_eq_sum]
-  exact sum_le_sum_of_subset_of_nonneg (monotone_filter_right _ fun _ _ _ => trivial)
-    fun _ _ _ => mul_nonneg (pow_nonneg hr.1 _) (pow_nonneg (sub_nonneg.2 hr.2) _)
-
-/-- **Masks and subsets.** `bernoulliProb U r E` is the expectation, under
-`BitString.bernoulliAverage` at rate `r`, of the indicator of `E` evaluated at the subset
-`{a ∈ U | s a}` of `U` selected by a mask `s : U → Bool`. -/
-theorem bernoulliProb_eq_bernoulliAverage [DecidableEq α] (U : Finset α) (r : ℝ)
-    (E : Finset α → Prop) [DecidablePred E] :
-    bernoulliProb U r E = BitString.bernoulliAverage r fun s : U → Bool =>
-      if E (({i | s i} : Finset U).map (Function.Embedding.subtype (· ∈ U))) then 1 else 0 := by
-  rw [bernoulliProb_eq_sum, sum_filter]
-  unfold BitString.bernoulliAverage BitString.bernoulliWeight
-  symm
-  refine sum_nbij' (fun s => ({i | s i} : Finset U).map (Function.Embedding.subtype (· ∈ U)))
-    (fun S i => decide (i.val ∈ S)) ?_ ?_ ?_ ?_ ?_
-  · intro s _
-    rw [mem_powerset]
-    intro a ha
-    obtain ⟨i, -, rfl⟩ := mem_map.1 ha
-    exact i.property
-  · intro _ _
-    exact mem_univ _
-  · intro s _
-    funext i
-    simp
-  · intro S hS
-    rw [mem_powerset] at hS
-    ext a
-    simp only [mem_map, mem_filter, mem_univ, true_and, decide_eq_true_eq,
-      Function.Embedding.coe_subtype]
-    exact ⟨fun ⟨i, hi, he⟩ => he ▸ hi, fun ha => ⟨⟨a, hS ha⟩, ha, rfl⟩⟩
-  · intro s _
-    have hc : #({i | ¬ s i} : Finset U) = #U - #({i | s i} : Finset U) := by
-      finset_card [Fintype.card_coe U]
-    rw [prod_ite, prod_const, prod_const, card_map, hc, mul_ite, mul_one, mul_zero]
-
-/-- The probability of an event is a polynomial in `r`, hence continuous. -/
-@[fun_prop]
-theorem continuous_bernoulliProb (U : Finset α) (E : Finset α → Prop) :
-    Continuous fun r => bernoulliProb U r E := by
-  classical
-  simp only [bernoulliProb_eq_sum]
-  fun_prop
-
-/-- **Conditioning on one element.** For `v ∉ U`, a random subset of `insert v U` omits `v` with
-probability `1 - r` and contains it with probability `r`. -/
-theorem bernoulliProb_insert [DecidableEq α] {v : α} (hv : v ∉ U) (E : Finset α → Prop) :
-    bernoulliProb (insert v U) r E =
-      (1 - r) * bernoulliProb U r E + r * bernoulliProb U r fun S => E (insert v S) := by
-  classical
-  simp only [bernoulliProb_eq_sum, sum_filter]
-  rw [sum_powerset_insert hv, mul_sum, mul_sum]
-  congr 1 <;> refine sum_congr rfl fun t ht => ?_
-  · have htU := card_le_card (mem_powerset.1 ht)
-    rw [card_insert_of_notMem hv, show #U + 1 - #t = #U - #t + 1 by omega]
-    split_ifs <;> ring
-  · have hvt : v ∉ t := fun h => hv (mem_powerset.1 ht h)
-    rw [card_insert_of_notMem hv, card_insert_of_notMem hvt, Nat.add_sub_add_right]
-    split_ifs <;> ring
-
-/-- **An element and an independent event.** If `v ∈ U` and `E` does not depend on `v`, then a
-random subset contains `v` or satisfies `E` with probability `r + (1 - r) * Pr[E]`. -/
-theorem bernoulliProb_mem_or [DecidableEq α] {v : α} (hv : v ∈ U)
-    (hind : ∀ S, E (insert v S) ↔ E S) :
-    bernoulliProb U r (fun S => v ∈ S ∨ E S) = r + (1 - r) * bernoulliProb U r E := by
-  have hv' : v ∉ U.erase v := notMem_erase v U
-  have h1 : bernoulliProb (U.erase v) r (fun S => v ∈ S ∨ E S) = bernoulliProb (U.erase v) r E :=
-    bernoulliProb_congr fun S hS => or_iff_right fun h => hv' (hS h)
-  have h2 : bernoulliProb (U.erase v) r (fun S => v ∈ insert v S ∨ E (insert v S)) = 1 := by
-    rw [← bernoulliProb_true (U.erase v) r]
-    exact bernoulliProb_congr fun S _ => by simp
-  have h3 : bernoulliProb (U.erase v) r (fun S => E (insert v S)) =
-      bernoulliProb (U.erase v) r E :=
-    bernoulliProb_congr fun S _ => hind S
-  rw [← insert_erase hv, bernoulliProb_insert hv', bernoulliProb_insert hv', h1, h2, h3]
-  ring
-
-/-- A given element is in the random set with probability `r`. -/
-theorem bernoulliProb_mem {v : α} (hv : v ∈ U) :
-    bernoulliProb U r (fun S => v ∈ S) = r := by
-  classical
-  rw [bernoulliProb_congr (E := fun S => v ∈ S) (F := fun S => v ∈ S ∨ False)
-      fun S _ => by simp,
-    bernoulliProb_mem_or hv fun _ => Iff.rfl, bernoulliProb_false, mul_zero, add_zero]
-
-/-- **Ignored elements do not matter** (original). If `D` is disjoint from `U` and `E` does not
-depend on the elements of `D`, then a random subset of `U ∪ D` satisfies `E` with the same
-probability as a random subset of `U`. -/
-theorem bernoulliProb_union_of_forall_insert [DecidableEq α] {D : Finset α} (hUD : Disjoint U D)
-    (hE : ∀ v ∈ D, ∀ S, E (insert v S) ↔ E S) :
-    bernoulliProb (U ∪ D) r E = bernoulliProb U r E := by
-  induction D using Finset.induction_on with
-  | empty => rw [union_empty]
-  | insert v D hv ih =>
-    have hvU : v ∉ U ∪ D :=
-      mem_union.not.2 <| not_or.2 ⟨fun h => disjoint_left.1 hUD h (mem_insert_self v D), hv⟩
-    rw [union_insert, bernoulliProb_insert hvU,
-      bernoulliProb_congr (E := fun S => E (insert v S)) (F := E)
-        fun S _ => hE v (mem_insert_self v D) S,
-      ih (disjoint_of_subset_right (subset_insert v D) hUD) fun u hu => hE u (mem_insert_of_mem hu)]
-    ring
+variable {α : Type*} {U : Finset α} {r : ℝ}
 
 /-- **Averaging independent inclusion over `r`** (original): `∫₀¹ Pr[E] dr` gives each subset
 `S ⊆ U` the weight `|S|! * (|U| - |S|)! / (|U| + 1)!`, by the Beta integral. -/
 theorem integral_bernoulliProb (U : Finset α) (E : Finset α → Prop) [DecidablePred E] :
-    ∫ r in (0 : ℝ)..1, bernoulliProb U r E =
+    ∫ r in (0 : ℝ)..1, bernProb U r E =
       ∑ S ∈ U.powerset with E S,
         ((#S).factorial * (#U - #S).factorial : ℝ) / (#U + 1).factorial := by
-  simp only [bernoulliProb_eq_sum]
+  simp only [bernProb_eq_sum, bernWeight]
   rw [intervalIntegral.integral_finsetSum fun S _ =>
     (by fun_prop : Continuous fun r : ℝ => r ^ #S * (1 - r) ^ (#U - #S)).intervalIntegrable 0 1]
   refine sum_congr rfl fun S hS => ?_
@@ -471,9 +313,9 @@ The identity conditions on the first element of the order: it is `x` with probab
 probability, and the rest of the order is then uniform. -/
 theorem card_add_one_mul_integral_bernoulliProb [DecidableEq α] (U : Finset α)
     (E : Finset α → Prop) [DecidablePred E] :
-    (#U + 1 : ℝ) * ∫ r in (0 : ℝ)..1, bernoulliProb U r E =
+    (#U + 1 : ℝ) * ∫ r in (0 : ℝ)..1, bernProb U r E =
       (if E ∅ then 1 else 0) +
-        ∑ y ∈ U, ∫ r in (0 : ℝ)..1, bernoulliProb (U.erase y) r fun S => E (insert y S) := by
+        ∑ y ∈ U, ∫ r in (0 : ℝ)..1, bernProb (U.erase y) r fun S => E (insert y S) := by
   set N := #U with hN
   set d : Finset α → ℝ := fun S => ((#S).factorial * (N - 1 - #S).factorial : ℝ) / N.factorial
   have hNf : (N.factorial : ℝ) ≠ 0 := by positivity
@@ -518,123 +360,35 @@ theorem card_add_one_mul_integral_bernoulliProb [DecidableEq α] (U : Finset α)
   · refine sum_congr rfl fun y _ => sum_congr rfl fun S hS => ?_
     rw [erase_insert fun h => notMem_erase y U (mem_powerset.1 hS h)]
 
-/-- **The Harris inequality.** Increasing events are positively correlated under independent
-inclusion; a consequence of the FKG inequality (Mathlib's `fkg`). -/
-theorem bernoulliProb_mul_le [Finite α] (hr : r ∈ Set.Icc (0 : ℝ) 1) (hE : Monotone E)
-    (hF : Monotone F) :
-    bernoulliProb U r E * bernoulliProb U r F ≤ bernoulliProb U r fun S => E S ∧ F S := by
-  classical
-  have := Fintype.ofFinite α
-  obtain ⟨hr0, hr1⟩ := hr
-  set μ : Finset α → ℝ := fun S => if S ⊆ U then r ^ #S * (1 - r) ^ (#U - #S) else 0 with hμ
-  set ind : (Finset α → Prop) → Finset α → ℝ := fun P S => if P S then 1 else 0 with hind
-  have key : ∀ P : Finset α → Prop, bernoulliProb U r P = ∑ S, μ S * ind P S := by
-    intro P
-    rw [bernoulliProb_eq_sum, sum_filter,
-      ← sum_subset (subset_univ U.powerset) (f := fun S => μ S * ind P S) ?_]
-    · refine sum_congr rfl fun S hS => ?_
-      simp only [hμ, hind, mem_powerset.1 hS, ite_true, mul_ite, mul_one, mul_zero]
-    · intro S _ hS
-      have hSU : ¬ S ⊆ U := fun h => hS (mem_powerset.2 h)
-      simp only [hμ, hSU, ite_false, zero_mul]
-  have hμ0 : 0 ≤ μ := fun S => by
-    simp only [hμ, Pi.zero_apply]
-    split_ifs
-    · exact mul_nonneg (pow_nonneg hr0 _) (pow_nonneg (sub_nonneg.2 hr1) _)
-    · exact le_rfl
-  have hind0 : ∀ P, 0 ≤ ind P := fun P S => by
-    simp only [hind, Pi.zero_apply]
-    split_ifs <;> norm_num
-  have hindm : ∀ P : Finset α → Prop, Monotone P → Monotone (ind P) := fun P hP S T hST => by
-    simp only [hind]
-    by_cases hS : P S
-    · simp [hS, hP hST hS]
-    · simp only [hS, ite_false]
-      split_ifs <;> norm_num
-  have hμm : ∀ a b, μ a * μ b ≤ μ (a ⊓ b) * μ (a ⊔ b) := by
-    intro a b
-    by_cases ha : a ⊆ U
-    · by_cases hb : b ⊆ U
-      · have hab : a ∩ b ⊆ U := inter_subset_left.trans ha
-        have hab' : a ∪ b ⊆ U := union_subset ha hb
-        have ⟨e1, e2⟩ : #a + #b = #(a ∩ b) + #(a ∪ b) ∧
-            (#U - #a) + (#U - #b) = (#U - #(a ∩ b)) + (#U - #(a ∪ b)) := by finset_card
-        refine le_of_eq ?_
-        simp only [hμ, ha, hb, hab, hab', ite_true]
-        calc r ^ #a * (1 - r) ^ (#U - #a) * (r ^ #b * (1 - r) ^ (#U - #b))
-            = r ^ (#a + #b) * (1 - r) ^ ((#U - #a) + (#U - #b)) := by ring
-          _ = r ^ (#(a ∩ b) + #(a ∪ b)) * (1 - r) ^ ((#U - #(a ∩ b)) + (#U - #(a ∪ b))) := by
-            rw [e1, e2]
-          _ = _ := by ring
-      · have : μ b = 0 := by simp [hμ, hb]
-        rw [this, mul_zero]
-        exact mul_nonneg (hμ0 _) (hμ0 _)
-    · have : μ a = 0 := by simp [hμ, ha]
-      rw [this, zero_mul]
-      exact mul_nonneg (hμ0 _) (hμ0 _)
-  have h := fkg (μ := μ) (f := ind E) (g := ind F) (hμ₀ := hμ0) (hf₀ := hind0 E)
-    (hg₀ := hind0 F) (hf := hindm E hE) (hg := hindm F hF) (hμ := hμm)
-  have htot : ∑ S, μ S = 1 := by
-    rw [← bernoulliProb_true U r, key]
-    simp [hind]
-  have hprod : ∀ S, ind E S * ind F S = ind (fun S => E S ∧ F S) S := fun S => by
-    simp only [hind]
-    split_ifs <;> simp_all
-  rw [key E, key F, key fun S => E S ∧ F S]
-  simpa only [htot, one_mul, hprod] using h
-
-/-- **The Harris inequality for a finite family** of increasing events. -/
-theorem prod_le_bernoulliProb_forall [Finite α] (hr : r ∈ Set.Icc (0 : ℝ) 1) {ι : Type*}
-    (s : Finset ι) {E : ι → Finset α → Prop} (hE : ∀ i ∈ s, Monotone (E i)) :
-    ∏ i ∈ s, bernoulliProb U r (E i) ≤ bernoulliProb U r fun S => ∀ i ∈ s, E i S := by
-  classical
-  induction s using Finset.induction_on with
-  | empty =>
-    rw [prod_empty, bernoulliProb_congr (E := fun S => ∀ i ∈ (∅ : Finset ι), E i S)
-      (F := fun _ => True) fun S _ => by simp,
-      bernoulliProb_true]
-  | insert a s ha ih =>
-    rw [prod_insert ha]
-    have hmono : Monotone fun S => ∀ i ∈ s, E i S :=
-      fun S T hST hS i hi => hE i (mem_insert_of_mem hi) hST (hS i hi)
-    calc bernoulliProb U r (E a) * ∏ i ∈ s, bernoulliProb U r (E i)
-        ≤ bernoulliProb U r (E a) * bernoulliProb U r fun S => ∀ i ∈ s, E i S :=
-          mul_le_mul_of_nonneg_left (ih fun i hi => hE i (mem_insert_of_mem hi))
-            (bernoulliProb_nonneg hr)
-      _ ≤ bernoulliProb U r fun S => E a S ∧ ∀ i ∈ s, E i S :=
-          bernoulliProb_mul_le hr (hE a (mem_insert_self a s)) hmono
-      _ = bernoulliProb U r fun S => ∀ i ∈ insert a s, E i S :=
-          bernoulliProb_congr fun S _ => by simp
-
 /-- **The PPSZ product bound**, the fixed-`r` form of
 [Paturi, Pudlák, Saks, Zane, Lemma 7][PaturiPudlakSaksZane2005] with all `qᵢ = r`. Let `vᵢ ∈ U`
 and let `Eᵢ` be increasing events that do not depend on `vᵢ`. Then the event that every `vᵢ` is
 in the random set or `Eᵢ` holds has probability at least `∏ᵢ (r + (1 - r) * Pr[Eᵢ])`. In the
 paper, `vᵢ` are the children of the root of a critical clause tree and `Eᵢ` are the cut events of
 the subtrees below them. -/
-theorem prod_le_bernoulliProb_forall_or [Finite α] [DecidableEq α]
+theorem prod_le_bernoulliProb_forall_or [DecidableEq α]
     (hr : r ∈ Set.Icc (0 : ℝ) 1) {ι : Type*} (s : Finset ι) {v : ι → α}
     {E : ι → Finset α → Prop} (hv : ∀ i ∈ s, v i ∈ U) (hE : ∀ i ∈ s, Monotone (E i))
     (hind : ∀ i ∈ s, ∀ S, E i (insert (v i) S) ↔ E i S) :
-    ∏ i ∈ s, (r + (1 - r) * bernoulliProb U r (E i)) ≤
-      bernoulliProb U r fun S => ∀ i ∈ s, v i ∈ S ∨ E i S := by
-  rw [prod_congr rfl fun i hi => (bernoulliProb_mem_or (hv i hi) (hind i hi)).symm]
-  exact prod_le_bernoulliProb_forall hr s fun i hi S T hST hS =>
+    ∏ i ∈ s, (r + (1 - r) * bernProb U r (E i)) ≤
+      bernProb U r fun S => ∀ i ∈ s, v i ∈ S ∨ E i S := by
+  rw [prod_congr rfl fun i hi => (bernProb_mem_or (hv i hi) (hind i hi)).symm]
+  exact prod_le_bernProb_forall U hr.1 hr.2 s fun i hi S T hST hS =>
     hS.imp (fun h => hST h) (hE i hi hST)
 
 /-- **The PPSZ product bound, uniform form.** If there are at most `m` events `Eᵢ` as in
 `prod_le_bernoulliProb_forall_or`, each of probability at least `q ∈ [0, 1]`, the probability is
 at least `(r + (1 - r) * q) ^ m`. -/
-theorem pow_le_bernoulliProb_forall_or [Finite α] [DecidableEq α]
+theorem pow_le_bernoulliProb_forall_or [DecidableEq α]
     (hr : r ∈ Set.Icc (0 : ℝ) 1) {ι : Type*} {s : Finset ι} {v : ι → α}
     {E : ι → Finset α → Prop} (hv : ∀ i ∈ s, v i ∈ U) (hE : ∀ i ∈ s, Monotone (E i))
     (hind : ∀ i ∈ s, ∀ S, E i (insert (v i) S) ↔ E i S) {m : ℕ} (hs : #s ≤ m) {q : ℝ}
-    (hq : q ∈ Set.Icc (0 : ℝ) 1) (hqE : ∀ i ∈ s, q ≤ bernoulliProb U r (E i)) :
-    (r + (1 - r) * q) ^ m ≤ bernoulliProb U r fun S => ∀ i ∈ s, v i ∈ S ∨ E i S := by
+    (hq : q ∈ Set.Icc (0 : ℝ) 1) (hqE : ∀ i ∈ s, q ≤ bernProb U r (E i)) :
+    (r + (1 - r) * q) ^ m ≤ bernProb U r fun S => ∀ i ∈ s, v i ∈ S ∨ E i S := by
   obtain ⟨hb0, hb1⟩ := add_one_sub_mul_mem_Icc hr hq
   calc (r + (1 - r) * q) ^ m ≤ (r + (1 - r) * q) ^ #s := pow_le_pow_of_le_one hb0 hb1 hs
     _ = ∏ _i ∈ s, (r + (1 - r) * q) := (prod_const _).symm
-    _ ≤ ∏ i ∈ s, (r + (1 - r) * bernoulliProb U r (E i)) :=
+    _ ≤ ∏ i ∈ s, (r + (1 - r) * bernProb U r (E i)) :=
         prod_le_prod₀ (fun _ _ => hb0) fun i hi =>
           (add_le_add_iff_left r).2 (mul_le_mul_of_nonneg_left (hqE i hi) (sub_nonneg.2 hr.2))
     _ ≤ _ := prod_le_bernoulliProb_forall_or hr s hv hE hind
@@ -642,12 +396,12 @@ theorem pow_le_bernoulliProb_forall_or [Finite α] [DecidableEq α]
 /-- **One step of the depth recursion.** If at most `k - 1` increasing events `Eᵢ`, each not
 depending on `vᵢ ∈ U`, have probability at least `Q k d r`, then the event that every `vᵢ` is in
 the random set or `Eᵢ` holds has probability at least `Q k (d + 1) r`. -/
-theorem Q_succ_le_bernoulliProb_forall_or [Finite α] [DecidableEq α]
+theorem Q_succ_le_bernoulliProb_forall_or [DecidableEq α]
     (hr : r ∈ Set.Icc (0 : ℝ) 1) {ι : Type*} {s : Finset ι} {v : ι → α}
     {E : ι → Finset α → Prop} (hv : ∀ i ∈ s, v i ∈ U) (hE : ∀ i ∈ s, Monotone (E i))
     (hind : ∀ i ∈ s, ∀ S, E i (insert (v i) S) ↔ E i S) {k d : ℕ} (hs : #s ≤ k - 1)
-    (hqE : ∀ i ∈ s, Q k d r ≤ bernoulliProb U r (E i)) :
-    Q k (d + 1) r ≤ bernoulliProb U r fun S => ∀ i ∈ s, v i ∈ S ∨ E i S :=
+    (hqE : ∀ i ∈ s, Q k d r ≤ bernProb U r (E i)) :
+    Q k (d + 1) r ≤ bernProb U r fun S => ∀ i ∈ s, v i ∈ S ∨ E i S :=
   pow_le_bernoulliProb_forall_or hr hv hE hind hs (Q_mem_Icc hr) hqE
 
 /-- **The depth recursion bounds recursive events**
@@ -658,20 +412,20 @@ good node `b` of height `d + 1` has a set `ch b ⊆ U` of at most `k - 1` child 
 holds exactly when every child label is in the set or its child's event holds. Then every good
 node of height `d` has `Q k d r ≤ Pr[E d b]`. For a critical clause tree, `E d b` is the event
 that the paths of length `d` below `b` are cut. -/
-theorem Q_le_bernoulliProb [Finite α] [DecidableEq α] (hr : r ∈ Set.Icc (0 : ℝ) 1)
+theorem Q_le_bernoulliProb [DecidableEq α] (hr : r ∈ Set.Icc (0 : ℝ) 1)
     {k : ℕ} {β : Type*} (E : ℕ → β → Finset α → Prop) (good : ℕ → β → Prop) (ch : β → Finset α)
     (nxt : β → α → β) (hmono : ∀ d b, good d b → Monotone (E d b))
     (hch : ∀ d b, good (d + 1) b → ch b ⊆ U ∧ #(ch b) ≤ k - 1)
     (hgood : ∀ d b, good (d + 1) b → ∀ y ∈ ch b, good d (nxt b y))
     (hind : ∀ d b, good (d + 1) b → ∀ y ∈ ch b, ∀ S, E d (nxt b y) (insert y S) ↔ E d (nxt b y) S)
     (hrec : ∀ d b, good (d + 1) b → ∀ S ⊆ U, E (d + 1) b S ↔ ∀ y ∈ ch b, y ∈ S ∨ E d (nxt b y) S) :
-    ∀ d b, good d b → Q k d r ≤ bernoulliProb U r (E d b) := by
+    ∀ d b, good d b → Q k d r ≤ bernProb U r (E d b) := by
   intro d
   induction d with
-  | zero => exact fun b _ => bernoulliProb_nonneg hr
+  | zero => exact fun b _ => bernProb_nonneg U hr.1 hr.2 _
   | succ d ih =>
     intro b hb
-    rw [bernoulliProb_congr (hrec d b hb)]
+    rw [bernProb_congr (hrec d b hb)]
     exact Q_succ_le_bernoulliProb_forall_or hr (v := id) (fun y hy => (hch d b hb).1 hy)
       (fun y hy => hmono d _ (hgood d b hb y hy)) (hind d b hb) (hch d b hb).2
       fun y hy => ih _ (hgood d b hb y hy)
@@ -869,7 +623,7 @@ independently with probability `r`. -/
 theorem card_filter_placedBefore_div_factorial_eq_integral (x : Fin n)
     (E : Finset (Fin n) → Prop) [DecidablePred E] :
     (#(univ.filter fun π : Equiv.Perm (Fin n) => E (placedBefore π x)) : ℝ) / n.factorial =
-      ∫ r in (0 : ℝ)..1, bernoulliProb (univ.erase x) r E := by
+      ∫ r in (0 : ℝ)..1, bernProb (univ.erase x) r E := by
   have hU : #(univ.erase x) = n - 1 := by finset_card
   have hfib := card_eq_sum_card_fiberwise (f := fun π : Equiv.Perm (Fin n) => placedBefore π x)
     (s := univ.filter fun π => E (placedBefore π x))
@@ -878,7 +632,7 @@ theorem card_filter_placedBefore_div_factorial_eq_integral (x : Fin n)
   have hx : ∀ S ∈ (univ.erase x).powerset.filter E, x ∉ S := fun S hS h =>
     notMem_erase x univ (mem_powerset.1 (mem_filter.1 hS).1 h)
   rw [hfib, Nat.cast_sum, sum_div]
-  simp only [bernoulliProb_eq_sum, hU]
+  simp only [bernProb_eq_sum, bernWeight, hU]
   rw [intervalIntegral.integral_finsetSum fun S _ =>
     (by fun_prop : Continuous fun r : ℝ => r ^ #S * (1 - r) ^ (n - 1 - #S)).intervalIntegrable 0 1]
   refine sum_congr rfl fun S hS => ?_
@@ -896,12 +650,12 @@ over a uniformly random order the set placed before `x` satisfies `E` with proba
 `qbar k d`. -/
 theorem qbar_le_card_filter_placedBefore_div_factorial {k d : ℕ} {x : Fin n}
     {E : Finset (Fin n) → Prop} [DecidablePred E]
-    (h : ∀ r ∈ Set.Icc (0 : ℝ) 1, Q k d r ≤ bernoulliProb (univ.erase x) r E) :
+    (h : ∀ r ∈ Set.Icc (0 : ℝ) 1, Q k d r ≤ bernProb (univ.erase x) r E) :
     qbar k d ≤
       (#(univ.filter fun π : Equiv.Perm (Fin n) => E (placedBefore π x)) : ℝ) / n.factorial := by
   rw [card_filter_placedBefore_div_factorial_eq_integral]
   exact intervalIntegral.integral_mono_on zero_le_one ((continuous_Q k d).intervalIntegrable 0 1)
-    ((continuous_bernoulliProb _ E).intervalIntegrable 0 1) h
+    ((continuous_bernProb _ E).intervalIntegrable 0 1) h
 
 end Placement
 

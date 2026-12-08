@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Complexity.Reduction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Nondeterministic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Basic
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 
 /-!
 # Polynomial space

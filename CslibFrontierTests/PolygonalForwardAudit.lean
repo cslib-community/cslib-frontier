@@ -6,7 +6,7 @@ Authors: Erik Demaine, OpenAI
 
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Equivalence
 import Lean.Util.CollectAxioms
-import Batteries.Tactic.Lint
+import Batteries.Linter
 
 /-!
 Scoped standard-three-axiom and environment-linter audit of all stored declarations in the
@@ -15,7 +15,7 @@ generated declarations.
 The audit includes the finite PL equivalence and does not replace independent mathematical review.
 -/
 
-open Lean Elab Command Batteries.Tactic.Lint in
+open Lean Elab Command Batteries.Linter in
 run_cmd do
   let env := (← getEnv).setExporting false
   let targets : List Name :=
