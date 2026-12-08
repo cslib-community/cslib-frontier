@@ -314,31 +314,30 @@ private structure BisectTri (h : ℝ × ℝ → ℝ × ℝ) where
 private noncomputable def bisectStep {h : ℝ × ℝ → ℝ × ℝ}
     (hmono : ∀ p, inTri (0, 0) (1, 0) (0, 1) p → ∀ q, inTri (0, 0) (1, 0) (0, 1) q →
       0 ≤ dot2 (p.1 - q.1, p.2 - q.2) ((h p).1 - (h q).1, (h p).2 - (h q).2))
-    (s : BisectTri h) : BisectTri h := by
-  classical
+    (s : BisectTri h) : BisectTri h :=
+  open scoped Classical in
   have hma : inTri s.a s.b s.c (midPt s.a s.b) :=
     inTri_midPt (inTri_left s.a s.b s.c) (inTri_mid s.a s.b s.c)
   have hmb : inTri s.a s.b s.c (midPt s.b s.c) :=
     inTri_midPt (inTri_mid s.a s.b s.c) (inTri_right s.a s.b s.c)
   have hmc : inTri s.a s.b s.c (midPt s.c s.a) :=
     inTri_midPt (inTri_right s.a s.b s.c) (inTri_left s.a s.b s.c)
-  exact
-    if h1 : triCirc h s.a (midPt s.a s.b) (midPt s.c s.a) ≠ 0 then
-      ⟨s.a, midPt s.a s.b, midPt s.c s.a,
-        fun p hp => s.sub p (inTri_mono (inTri_left _ _ _) hma hmc hp), h1⟩
-    else if h2 : triCirc h (midPt s.a s.b) s.b (midPt s.b s.c) ≠ 0 then
-      ⟨midPt s.a s.b, s.b, midPt s.b s.c,
-        fun p hp => s.sub p (inTri_mono hma (inTri_mid _ _ _) hmb hp), h2⟩
-    else if h3 : triCirc h (midPt s.c s.a) (midPt s.b s.c) s.c ≠ 0 then
-      ⟨midPt s.c s.a, midPt s.b s.c, s.c,
-        fun p hp => s.sub p (inTri_mono hmc hmb (inTri_right _ _ _) hp), h3⟩
-    else
-      ⟨midPt s.b s.c, midPt s.c s.a, midPt s.a s.b,
-        fun p hp => s.sub p (inTri_mono hmb hmc hma hp), fun h4 => by
-          have hsum := triCirc_subdiv (T := {p | inTri (0, 0) (1, 0) (0, 1) p})
-            (fun p hp q hq => hmono p hp q hq) s.sub
-          push Not at h1 h2 h3
-          exact s.circ_ne (by linarith)⟩
+  if h1 : triCirc h s.a (midPt s.a s.b) (midPt s.c s.a) ≠ 0 then
+    ⟨s.a, midPt s.a s.b, midPt s.c s.a,
+      fun p hp => s.sub p (inTri_mono (inTri_left _ _ _) hma hmc hp), h1⟩
+  else if h2 : triCirc h (midPt s.a s.b) s.b (midPt s.b s.c) ≠ 0 then
+    ⟨midPt s.a s.b, s.b, midPt s.b s.c,
+      fun p hp => s.sub p (inTri_mono hma (inTri_mid _ _ _) hmb hp), h2⟩
+  else if h3 : triCirc h (midPt s.c s.a) (midPt s.b s.c) s.c ≠ 0 then
+    ⟨midPt s.c s.a, midPt s.b s.c, s.c,
+      fun p hp => s.sub p (inTri_mono hmc hmb (inTri_right _ _ _) hp), h3⟩
+  else
+    ⟨midPt s.b s.c, midPt s.c s.a, midPt s.a s.b,
+      fun p hp => s.sub p (inTri_mono hmb hmc hma hp), fun h4 => by
+        have hsum := triCirc_subdiv (T := {p | inTri (0, 0) (1, 0) (0, 1) p})
+          (fun p hp q hq => hmono p hp q hq) s.sub
+        push Not at h1 h2 h3
+        exact s.circ_ne (by linarith)⟩
 
 private theorem bisectStep_inTri {h : ℝ × ℝ → ℝ × ℝ}
     (hmono : ∀ p, inTri (0, 0) (1, 0) (0, 1) p → ∀ q, inTri (0, 0) (1, 0) (0, 1) q →

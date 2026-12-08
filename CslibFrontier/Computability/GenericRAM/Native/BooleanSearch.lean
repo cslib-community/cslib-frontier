@@ -218,8 +218,8 @@ encoding before invoking the test. -/
 noncomputable def stepCertificate {test : C × List Bool → Bool}
     (ct : NativeCertificate test (encTestInput encC) encBool) :
     NativeCertificate (step test)
-      (BooleanFold.encCallbackInput (encProd encC encResult)) (encProd encC encResult) := by
-  exact (contextCertificate.prod
+      (BooleanFold.encCallbackInput (encProd encC encResult)) (encProd encC encResult) :=
+  (contextCertificate.prod
     (NativeCertificate.branch
       (resultCertificate.post (ComputableInDegree.isSome (encList encBool)).inO_one)
       resultCertificate

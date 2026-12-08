@@ -305,9 +305,9 @@ member of group `g` executes faithfully (`tamper = none`), group `g` outputs the
 `(outcome, payment)` on the reported profile; otherwise it outputs a tampered pair from some
 manipulating member of group `g`. -/
 noncomputable def replicatedGroupResult (M : Mechanism ι Ω) (V : ι → Set (Ω → ℝ))
-    (group : ι → Bool) (g : Bool) (σ : ∀ i, ReplicatedAction V i) : Ω × (ι → ℝ) := by
-  classical
-  exact if h : ∃ i, group i = g ∧ (σ i).tamper.isSome then
+    (group : ι → Bool) (g : Bool) (σ : ∀ i, ReplicatedAction V i) : Ω × (ι → ℝ) :=
+  open scoped Classical in
+  if h : ∃ i, group i = g ∧ (σ i).tamper.isSome then
     ((σ h.choose).tamper).get h.choose_spec.2
   else
     (M.outcome (fun j => (σ j).report.val), M.payment (fun j => (σ j).report.val))
@@ -1400,10 +1400,10 @@ ASes). -/
 noncomputable def bgpPolicyOutcome {G : SimpleGraph V} {dest : V}
     {basePermitted : V → List V → Prop}
     (hbase : ∀ u p, basePermitted u p → IsSimplePath G u dest p)
-    (σ : ∀ u, BGPNodePolicy G dest basePermitted u) : V → Option (List V) := by
-  classical
+    (σ : ∀ u, BGPNodePolicy G dest basePermitted u) : V → Option (List V) :=
+  open scoped Classical in
   let S := bgpPolicyProfileToSPP hbase σ
-  exact if h : ∃! π, S.IsStable π then h.choose else S.initAssignment
+  if h : ∃! π, S.IsStable π then h.choose else S.initAssignment
 
 theorem bgpPolicyOutcome_isPermitted {G : SimpleGraph V} {dest : V}
     {basePermitted : V → List V → Prop}

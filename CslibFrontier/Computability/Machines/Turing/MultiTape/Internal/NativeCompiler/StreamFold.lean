@@ -196,9 +196,10 @@ this function only over `Finset.range input.2.length`. -/
       (inputFromWordWorkspace K unframedFinish finalState +
         (finalFrame.length + 1 + K) + K))
 
-/-- Retain the concrete pair-prefix streaming fold. `sMax` bounds the sum of the two lifted
-callback workspaces in each round; `lMax` bounds every encoded stream state and element. -/
-@[expose] def streamFoldPair
+/-- Correctness of `streamFoldPairTable`: on every encoded `(state, list)` pair, the stream
+machine tidily computes the concatenated emissions and finalizer output within
+`streamFoldPairTime` steps and `streamFoldPairWorkspace` cells. -/
+theorem computesTidily_streamFoldPairTable
     {Alpha Sigma Epsilon Phi Omega : Type*}
     {next : Sigma × Alpha → Sigma} {emit : Sigma × Alpha → Epsilon}
     {finish : Sigma → Phi} {result : Sigma × List Alpha → Omega}
@@ -221,8 +222,12 @@ callback workspaces in each round; `lMax` bounds every encoded stream state and 
     (hstate : ∀ input j, j ≤ input.2.length →
       (encS (streamState input.1 next input.2 j)).length ≤ lMax input)
     (helem : ∀ input j (hj : j < input.2.length),
-      (encA input.2[j]).length ≤ lMax input) :
-    NativeCompiler result (encProd encS (encList encA)) encOut := by
+      (encA input.2[j]).length ≤ lMax input)
+    (input : Sigma × List Alpha) :
+    (streamFoldPairTable nextCompiler emitCompiler finishCompiler).toTM.ComputesTidilyInTimeAndSpace
+      (encProd encS (encList encA) input) (encOut (result input))
+      (streamFoldPairTime nextCompiler emitCompiler finishCompiler input)
+      (streamFoldPairWorkspace nextCompiler emitCompiler finishCompiler sMax lMax input) := by
   let framedNext := streamFramedNext nextCompiler
   let unframedFinish := streamUnframedFinish finishCompiler
   let M := emitCompiler.tapeCount + framedNext.tapeCount + unframedFinish.tapeCount + 8
@@ -272,43 +277,6 @@ callback workspaces in each round; `lMax` bounds every encoded stream state and 
     (MultiTapeMachine.onWords framedNext.table true).extendTapes nextEmbedding
   let finalizer :=
     (unframedFinish.table.inputFromWord true).extendTapes finishEmbedding
-  let table := streamFoldPairTable nextCompiler emitCompiler finishCompiler
-  letI := emitCompiler.stateFintype
-  letI := framedNext.stateFintype
-  letI := unframedFinish.stateFintype
-  let appendReadEncoding := sumStateEncoding unitStateEncoding
-    (sumStateEncoding Universal.eBit rewindWorkStateEncoding)
-  let clearEncoding := sumStateEncoding unitStateEncoding rewindWorkStateEncoding
-  let copyEncoding := sumStateEncoding markWorkStateEncoding
-    (sumStateEncoding
-      (sumStateEncoding (sumStateEncoding unitStateEncoding rewindStateEncoding)
-        rewindWorkStateEncoding)
-      markWorkStateEncoding)
-  let emitterEncoding := sumStateEncoding markWorkStateEncoding
-    (sumStateEncoding emitCompiler.stateEncoding markWorkStateEncoding)
-  let nextEncoding := sumStateEncoding markWorkStateEncoding
-    (sumStateEncoding
-      (sumStateEncoding framedNext.stateEncoding rewindWorkStateEncoding)
-      markWorkStateEncoding)
-  let finalizerEncoding := sumStateEncoding markWorkStateEncoding
-    (sumStateEncoding unframedFinish.stateEncoding markWorkStateEncoding)
-  let frozenRoundEncoding := sumStateEncoding emitterEncoding
-    (sumStateEncoding nextEncoding
-      (sumStateEncoding clearEncoding (sumStateEncoding copyEncoding clearEncoding)))
-  let roundEncoding := sumStateEncoding appendReadEncoding frozenRoundEncoding
-  let stateEncoding := sumStateEncoding appendReadEncoding
-    (sumStateEncoding (sumStateEncoding roundEncoding unitStateEncoding)
-      (sumStateEncoding (sumStateEncoding finalizerEncoding clearEncoding)
-        rewindStateEncoding))
-  refine
-    { tapeCount := K
-      State := _
-      table := table
-      stateEncoding := stateEncoding
-      time := streamFoldPairTime nextCompiler emitCompiler finishCompiler
-      workspace := streamFoldPairWorkspace nextCompiler emitCompiler finishCompiler sMax lMax
-      computes := ?_ }
-  intro input
   let finalState := streamState input.1 next input.2 input.2.length
   have hreadInit : rawFrameReader.read rawFrameReader.q₀
       ((encProd encS (encList encA) input).drop 0) =
@@ -375,5 +343,70 @@ callback workspaces in each round; `lMax` bounds every encoded stream state and 
     omega
   · simp only [streamFoldPairWorkspace, inputFromWordWorkspace, finalState, unframedFinish]
     exact le_rfl
+
+/-- Retain the concrete pair-prefix streaming fold. `sMax` bounds the sum of the two lifted
+callback workspaces in each round; `lMax` bounds every encoded stream state and element. -/
+@[expose] def streamFoldPair
+    {Alpha Sigma Epsilon Phi Omega : Type*}
+    {next : Sigma × Alpha → Sigma} {emit : Sigma × Alpha → Epsilon}
+    {finish : Sigma → Phi} {result : Sigma × List Alpha → Omega}
+    {encA : Alpha ↪ List Bool} {encS : Sigma ↪ List Bool}
+    {encE : Epsilon ↪ List Bool} {encF : Phi ↪ List Bool}
+    {encOut : Omega ↪ List Bool}
+    (nextCompiler : NativeCompiler next (encProd encS encA) encS)
+    (emitCompiler : NativeCompiler emit (encProd encS encA) encE)
+    (finishCompiler : NativeCompiler finish encS encF)
+    (hresult : ∀ input, encOut (result input) =
+      streamEmit next (fun pair => encE (emit pair)) input.1 input.2 ++
+        encF (finish (streamState input.1 next input.2 input.2.length)))
+    (sMax lMax : Sigma × List Alpha → ℕ)
+    (hspace : ∀ input j (hj : j < input.2.length),
+      let pair := (streamState input.1 next input.2 j, input.2[j])
+      inputFromWordWorkspace (streamFoldPairTapeCount nextCompiler emitCompiler finishCompiler)
+          emitCompiler pair +
+        onWordsWorkspace (streamFoldPairTapeCount nextCompiler emitCompiler finishCompiler)
+          (streamFramedNext nextCompiler) pair ≤ sMax input)
+    (hstate : ∀ input j, j ≤ input.2.length →
+      (encS (streamState input.1 next input.2 j)).length ≤ lMax input)
+    (helem : ∀ input j (hj : j < input.2.length),
+      (encA input.2[j]).length ≤ lMax input) :
+    NativeCompiler result (encProd encS (encList encA)) encOut :=
+  let framedNext := streamFramedNext nextCompiler
+  let unframedFinish := streamUnframedFinish finishCompiler
+  letI := emitCompiler.stateFintype
+  letI := framedNext.stateFintype
+  letI := unframedFinish.stateFintype
+  let appendReadEncoding := sumStateEncoding unitStateEncoding
+    (sumStateEncoding Universal.eBit rewindWorkStateEncoding)
+  let clearEncoding := sumStateEncoding unitStateEncoding rewindWorkStateEncoding
+  let copyEncoding := sumStateEncoding markWorkStateEncoding
+    (sumStateEncoding
+      (sumStateEncoding (sumStateEncoding unitStateEncoding rewindStateEncoding)
+        rewindWorkStateEncoding)
+      markWorkStateEncoding)
+  let emitterEncoding := sumStateEncoding markWorkStateEncoding
+    (sumStateEncoding emitCompiler.stateEncoding markWorkStateEncoding)
+  let nextEncoding := sumStateEncoding markWorkStateEncoding
+    (sumStateEncoding
+      (sumStateEncoding framedNext.stateEncoding rewindWorkStateEncoding)
+      markWorkStateEncoding)
+  let finalizerEncoding := sumStateEncoding markWorkStateEncoding
+    (sumStateEncoding unframedFinish.stateEncoding markWorkStateEncoding)
+  let frozenRoundEncoding := sumStateEncoding emitterEncoding
+    (sumStateEncoding nextEncoding
+      (sumStateEncoding clearEncoding (sumStateEncoding copyEncoding clearEncoding)))
+  let roundEncoding := sumStateEncoding appendReadEncoding frozenRoundEncoding
+  let stateEncoding := sumStateEncoding appendReadEncoding
+    (sumStateEncoding (sumStateEncoding roundEncoding unitStateEncoding)
+      (sumStateEncoding (sumStateEncoding finalizerEncoding clearEncoding)
+        rewindStateEncoding))
+  { tapeCount := streamFoldPairTapeCount nextCompiler emitCompiler finishCompiler
+    State := _
+    table := streamFoldPairTable nextCompiler emitCompiler finishCompiler
+    stateEncoding := stateEncoding
+    time := streamFoldPairTime nextCompiler emitCompiler finishCompiler
+    workspace := streamFoldPairWorkspace nextCompiler emitCompiler finishCompiler sMax lMax
+    computes := computesTidily_streamFoldPairTable nextCompiler emitCompiler finishCompiler
+      hresult sMax lMax hspace hstate helem }
 
 end Turing.MultiTapeTM.Internal.NativeCompiler
