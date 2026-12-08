@@ -43,6 +43,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.HaltsAt
 import Mathlib.Data.Nat.Bits
+import CslibFrontier.Tactic.LogSpace
+import CslibFrontier.Tactic.Space
 import Mathlib.Data.Nat.Size
 
 /-!
@@ -1053,9 +1055,6 @@ private theorem natLtStep_inSpace :
   have hcov : CoversContext (encProd encNat encBool) (encProd encNat encNat)
       (fun p => (encProd encNat encBool p.fst).length +
         Nat.log2 (encProd encNat encNat p.snd).length) := .refl _
-  have hreg := budget_registers hcov
-  have hk := fst' hreg
-  have hlt := snd' hreg
   have hbit {f : ℕ × ℕ → ℕ}
       (hf : ComputableInLogSpace f (encProd encNat encNat) encNat) :
       ComputableInSpace (fun p : (ℕ × Bool) × (ℕ × ℕ) => (encNat (f p.snd))[p.fst.fst]?)
@@ -1064,32 +1063,15 @@ private theorem natLtStep_inSpace :
           Nat.log2 (encProd encNat encNat p.snd).length) := by
     have hlog : ComputableInLogSpace
         (fun p : (ℕ × Bool) × (ℕ × ℕ) => (encNat (f p.snd), p.fst.fst))
-        (encProd (encProd encNat encBool) (encProd encNat encNat)) (encProd encBits encNat) :=
-      ComputableInLogSpace.pair
-        ((ComputableInLogSpace.of_eq (f := fun n : ℕ => encNat n) fun _ => rfl).comp
-          (hf.comp (ComputableInLogSpace.snd (encProd encNat encBool) (encProd encNat encNat))))
-        ((ComputableInLogSpace.fst encNat encBool).comp
-          (ComputableInLogSpace.fst (encProd encNat encBool) (encProd encNat encNat)))
+        (encProd (encProd encNat encBool) (encProd encNat encNat)) (encProd encBits encNat) := by
+      logspace
     exact (computableInLogSpace_bitsGetElem?.comp hlog).inSpace_context ⟨2, fun p => by
       have ho := length_encOption_encBool_le ((encNat (f p.snd))[p.fst.fst]?)
       simp only [Function.comp_apply, length_encProd, encBool_apply, List.length_singleton]
       omega⟩
   have hba := hbit (ComputableInLogSpace.fst encNat encNat)
   have hbb := hbit (ComputableInLogSpace.snd encNat encNat)
-  have hstop : ComputableInSpace
-      (fun p : (ℕ × Bool) × (ℕ × ℕ) =>
-        (encNat p.snd.fst)[p.fst.fst]?.isNone && (encNat p.snd.snd)[p.fst.fst]?.isNone)
-      (encProd (encProd encNat encBool) (encProd encNat encNat)) encBool
-      (fun p => (encProd encNat encBool p.fst).length +
-        Nat.log2 (encProd encNat encNat p.snd).length) :=
-    budget_boolAnd (budget_finite Option.isNone hba) (budget_finite Option.isNone hbb)
-  have hx := budget_finite (encC := encBool) (fun o : Option Bool => o.getD false) hba
-  have hy := budget_finite (encC := encBool) (fun o : Option Bool => o.getD false) hbb
-  have hnextLt := budget_ite
-    (budget_finite (encC := encBool) (fun q : Bool × Bool => q.fst != q.snd) (budget_prod hx hy))
-    hy hlt
-  have hnext := budget_optionSome (budget_prod (budget_natSucc hk) hnextLt)
-  exact (budget_ite hstop (budget_const none) hnext).of_enc_eq fun _ => rfl
+  space [natLtStep]
 
 private theorem computableInLogSpace_natLt :
     ComputableInLogSpace (fun p : ℕ × ℕ => decide (p.fst < p.snd))
@@ -2128,9 +2110,10 @@ private theorem msfWeightLeStep_inSpace :
         (encWeightedGraphWeightBound p.snd).length)
       (encProd encMSFReg encWeightedGraphWeightBound) encNat :=
     (computableInLogSpace_bitsLength.comp
-      ((ComputableInLogSpace.of_eq (f := fun inst : WeightedGraphWeightBound =>
-          encWeightedGraphWeightBound inst) fun _ => rfl).comp
-        (ComputableInLogSpace.snd encMSFReg encWeightedGraphWeightBound))).congr_fun fun _ => rfl
+      (by logspace : ComputableInLogSpace
+        (fun p : ((ℕ × ℕ) × Bool) × WeightedGraphWeightBound =>
+          encWeightedGraphWeightBound p.snd)
+        (encProd encMSFReg encWeightedGraphWeightBound) encBits)).congr_fun fun _ => rfl
   have hL : ComputableInSpace
       (fun p : ((ℕ × ℕ) × Bool) × WeightedGraphWeightBound =>
         (encWeightedGraphWeightBound p.snd).length)
@@ -2140,22 +2123,14 @@ private theorem msfWeightLeStep_inSpace :
       dsimp only
       have hnat := length_encNat_le_log2 (le_refl (encWeightedGraphWeightBound p.snd).length)
       omega⟩
-  have hlim := budget_natAdd (budget_natMul (budget_const 2) hL) (budget_const 1)
-  have hstop := budget_natLe hlim hk
-  have hpair_k : ComputableInLogSpace
-      (fun p : ((ℕ × ℕ) × Bool) × WeightedGraphWeightBound => (p.fst.fst.fst, p.snd))
-      (encProd encMSFReg encWeightedGraphWeightBound)
-      (encProd encNat encWeightedGraphWeightBound) :=
-    ComputableInLogSpace.pair
-      ((ComputableInLogSpace.fst encNat encNat).comp
-        ((ComputableInLogSpace.fst (encProd encNat encNat) encBool).comp
-          (ComputableInLogSpace.fst encMSFReg encWeightedGraphWeightBound)))
-      (ComputableInLogSpace.snd encMSFReg encWeightedGraphWeightBound)
   have hcol_log : ComputableInLogSpace
       (fun p : ((ℕ × ℕ) × Bool) × WeightedGraphWeightBound =>
         msfColSum p.snd.numVerts p.snd.edges p.fst.fst.fst)
       (encProd encMSFReg encWeightedGraphWeightBound) encNat :=
-    (computableInLogSpace_msfColSum.comp hpair_k).congr_fun fun _ => rfl
+    (computableInLogSpace_msfColSum.comp
+      (by logspace : ComputableInLogSpace (fun p : ((ℕ × ℕ) × Bool) × WeightedGraphWeightBound =>
+        (p.fst.fst.fst, p.snd)) (encProd encMSFReg encWeightedGraphWeightBound)
+        (encProd encNat encWeightedGraphWeightBound))).congr_fun fun _ => rfl
   have hcol : ComputableInSpace
       (fun p : ((ℕ × ℕ) × Bool) × WeightedGraphWeightBound =>
         msfColSum p.snd.numVerts p.snd.edges p.fst.fst.fst)
@@ -2169,19 +2144,10 @@ private theorem msfWeightLeStep_inSpace :
       have h3 := encWeightedGraphWeightBound_edges_length_le p.snd
       have hnat := length_encNat_le_log2 (h1.trans (h2.trans h3))
       omega⟩
-  have htot := budget_natAdd hcarry hcol
-  have hsBit := budget_natLe (budget_const 1) (budget_natMod htot (budget_const 2))
   have hwb_log : ComputableInLogSpace
       (fun p : ((ℕ × ℕ) × Bool) × WeightedGraphWeightBound =>
         (encNat p.snd.weightBound, p.fst.fst.fst))
-      (encProd encMSFReg encWeightedGraphWeightBound) (encProd encBits encNat) :=
-    (ComputableInLogSpace.pair
-      ((ComputableInLogSpace.of_eq (f := fun n : ℕ => encNat n) fun _ => rfl).comp
-        (encWeightedGraphWeightBound_weightBound_logSpace.comp
-          (ComputableInLogSpace.snd encMSFReg encWeightedGraphWeightBound)))
-      ((ComputableInLogSpace.fst encNat encNat).comp
-        ((ComputableInLogSpace.fst (encProd encNat encNat) encBool).comp
-          (ComputableInLogSpace.fst encMSFReg encWeightedGraphWeightBound)))).congr_fun fun _ => rfl
+      (encProd encMSFReg encWeightedGraphWeightBound) (encProd encBits encNat) := by logspace
   have hbOpt : ComputableInSpace
       (fun p : ((ℕ × ℕ) × Bool) × WeightedGraphWeightBound =>
         (encNat p.snd.weightBound)[p.fst.fst.fst]?)
@@ -2196,15 +2162,7 @@ private theorem msfWeightLeStep_inSpace :
         simp only [Function.comp_apply, encBool_apply, List.length_singleton]
         omega⟩
   have hbBit := budget_finite (encC := encBool) (fun o : Option Bool => o.getD false) hbOpt
-  have hnextLe := budget_ite
-    (budget_finite (encC := encBool) (fun q : Bool × Bool => q.fst != q.snd)
-      (budget_prod hsBit hbBit)) hbBit hle
-  have hnext := budget_optionSome
-    (budget_prod (budget_prod (budget_natSucc hk) (budget_natDiv htot (budget_const 2))) hnextLe)
-  exact (budget_ite hstop (budget_const none) hnext).of_enc_eq fun _ => by
-    congr 1
-    simp only [decide_eq_true_eq]
-    rfl
+  space [msfWeightLeStep]
 
 private theorem msfWeightList_sum_lt (inst : WeightedGraphWeightBound) :
     let wList := (List.range inst.edges.length).map fun i =>
@@ -4941,42 +4899,25 @@ private theorem depth_svCircuit_le {k : ℕ} (F : UniformBoolCREWFamily k) :
     nlinarith
   nlinarith
 
-private theorem singletonNatList_inSpace {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
-    {f : α → ℕ} (hf : ComputableInSpace f encIn encNat Bs) :
-    ComputableInSpace (fun x => [f x]) encIn (encList encNat) Bs :=
-  (budget_comp_linear (ComputableInSpace.delimit encNat) hf).of_enc_eq fun _ => by
-    simp only [encList_cons, encList_nil, List.append_nil, encBits_apply]
-
+@[local fun_prop]
 private theorem crewOpGate_inSpace {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
     {op : α → Op} {w₁ w₂ : α → ℕ}
     (hop : ComputableInSpace op encIn encOp Bs)
     (hw₁ : ComputableInSpace w₁ encIn encNat Bs)
     (hw₂ : ComputableInSpace w₂ encIn encNat Bs) :
     ComputableInSpace (fun x => crewOpGate (op x) (w₁ x) (w₂ x)) encIn encGate Bs := by
-  have hconst_f : ComputableInSpace (fun _ : α => (Op.const false, ([] : List ℕ)))
-      encIn encGate Bs := budget_const _
-  have hconst_t : ComputableInSpace (fun _ : α => (Op.const true, ([] : List ℕ)))
-      encIn encGate Bs := budget_const _
-  have hnot := budget_prod (budget_const (encB := encOp) Op.not) (singletonNatList_inSpace hw₁)
-  have hand := binaryGate_inSpace .and hw₁ hw₂
-  have hor := binaryGate_inSpace .or hw₁ hw₂
-  have his_cf : ComputableInSpace (fun x => decide (op x = .const false)) encIn encBool Bs :=
-    budget_finite (encC := encBool) (fun o : Op => decide (o = .const false)) hop
-  have his_ct : ComputableInSpace (fun x => decide (op x = .const true)) encIn encBool Bs :=
-    budget_finite (encC := encBool) (fun o : Op => decide (o = .const true)) hop
-  have his_not : ComputableInSpace (fun x => decide (op x = .not)) encIn encBool Bs :=
-    budget_finite (encC := encBool) (fun o : Op => decide (o = .not)) hop
-  have his_and : ComputableInSpace (fun x => decide (op x = .and)) encIn encBool Bs :=
-    budget_finite (encC := encBool) (fun o : Op => decide (o = .and)) hop
-  refine (budget_ite his_cf hconst_f
-    (budget_ite his_ct hconst_t
-      (budget_ite his_not hnot
-        (budget_ite his_and hand hor)))).of_enc_eq fun x => ?_
-  cases op x with
-  | const c => cases c <;> simp [crewOpGate]
-  | not => simp [crewOpGate]
-  | and => simp [crewOpGate]
-  | or => simp [crewOpGate]
+  refine (?_ : ComputableInSpace (fun x =>
+      if op x = .const false then (Op.const false, [])
+      else if op x = .const true then (Op.const true, [])
+      else if op x = .not then (Op.not, [w₁ x])
+      else if op x = .and then (Op.and, [w₁ x, w₂ x])
+      else (Op.or, [w₁ x, w₂ x])) encIn encGate Bs).of_enc_eq fun x => ?_
+  · space
+  · cases op x with
+    | const c => cases c <;> simp [crewOpGate]
+    | not => simp [crewOpGate]
+    | and => simp [crewOpGate]
+    | or => simp [crewOpGate]
 
 private theorem svStepIn_projs :
     ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => p.fst.snd.fst)
@@ -5012,19 +4953,17 @@ private theorem svGeom_inSpace {k : ℕ} (F : UniformBoolCREWFamily k) :
   have hP := budget_comp_linear F.inSpace_numProcs hn
   have hL := leafCount_inSpace hP
   have hts : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => treeSize (F.numProcs p.fst.snd.fst))
-      WriterSpec.encStepIn encNat (fun p => wBudget p.fst) :=
-    budget_natSub (budget_natMul (budget_const 2) hL) (budget_const 1)
+      WriterSpec.encStepIn encNat (fun p => wBudget p.fst) := by space [treeSize]
   have hcb : ComputableInSpace
       (fun p : (ℕ × ℕ × ℕ) × Bool => svCellBlock (F.numProcs p.fst.snd.fst))
-      WriterSpec.encStepIn encNat (fun p => wBudget p.fst) :=
-    budget_natAdd (budget_natMul (budget_const 2) hts) (budget_const 3)
+      WriterSpec.encStepIn encNat (fun p => wBudget p.fst) := by space [svCellBlock]
   have hss : ComputableInSpace
       (fun p : (ℕ × ℕ × ℕ) × Bool => svStageSize (F.memCells p.fst.snd.fst)
         (F.numProcs p.fst.snd.fst))
-      WriterSpec.encStepIn encNat (fun p => wBudget p.fst) :=
-    budget_natAdd (budget_natMul (budget_const 2) hP) (budget_natMul hM hcb)
+      WriterSpec.encStepIn encNat (fun p => wBudget p.fst) := by space [svStageSize]
   exact ⟨hM, hP, hL, hts, hcb, hss⟩
 
+@[local fun_prop]
 private theorem svMemWire_inSpace {k : ℕ} (F : UniformBoolCREWFamily k)
     {t a : (ℕ × ℕ × ℕ) × Bool → ℕ}
     (ht : ComputableInSpace t WriterSpec.encStepIn encNat fun p => wBudget p.fst)
@@ -5034,19 +4973,7 @@ private theorem svMemWire_inSpace {k : ℕ} (F : UniformBoolCREWFamily k)
       WriterSpec.encStepIn encNat fun p => wBudget p.fst := by
   have hn := svStepIn_projs.1
   obtain ⟨hM, hP, _, hts, hcb, hss⟩ := svGeom_inSpace F
-  have h2P := budget_natMul (budget_const 2) hP
-  have hgt := budget_natAdd
-    (budget_natAdd
-      (budget_natAdd
-        (budget_natAdd hM (budget_natMul (budget_natSub ht (budget_const 1)) hss)) h2P)
-      (budget_natMul ha hcb))
-    (budget_natAdd (budget_natMul (budget_const 2) hts) (budget_const 2))
-  have hidx : ComputableInSpace (fun x => svMemGateIdx (F.memCells x.fst.snd.fst)
-      (F.numProcs x.fst.snd.fst) (t x) (a x))
-      WriterSpec.encStepIn encNat fun p => wBudget p.fst := by
-    simpa only [svMemGateIdx, decide_eq_true_eq] using
-      budget_ite (budget_natEq ht (budget_const 0)) ha hgt
-  exact budget_natAdd hn hidx
+  space [svMemWire, svMemGateIdx]
 
 private def svCellGate {k : ℕ} (F : UniformBoolCREWFamily k) (n t a j : ℕ) : Op × List ℕ :=
   let M := F.memCells n
@@ -5074,6 +5001,7 @@ private def svCellGate {k : ℕ} (F : UniformBoolCREWFamily k) (n t a j : ℕ) :
   else if j = 2 * ts + 1 then (.and, [n + cellBase + 2 * ts, svMemWire n M P t a])
   else (.or, [n + cellBase + (2 * ts - 1), n + cellBase + (2 * ts + 1)])
 
+@[local fun_prop]
 private theorem svCellGate_inSpace {k : ℕ} (F : UniformBoolCREWFamily k)
     {t a j : (ℕ × ℕ × ℕ) × Bool → ℕ}
     (ht : ComputableInSpace t WriterSpec.encStepIn encNat fun p => wBudget p.fst)
@@ -5083,54 +5011,10 @@ private theorem svCellGate_inSpace {k : ℕ} (F : UniformBoolCREWFamily k)
       WriterSpec.encStepIn encGate fun p => wBudget p.fst := by
   have hn := svStepIn_projs.1
   obtain ⟨hM, hP, hL, hts, hcb, hss⟩ := svGeom_inSpace F
-  have h2ts := budget_natMul (budget_const 2) hts
-  have h2P := budget_natMul (budget_const 2) hP
-  have hstageBase := budget_natAdd hM (budget_natMul ht hss)
-  have hcellBase := budget_natAdd (budget_natAdd hstageBase h2P) (budget_natMul ha hcb)
-  have htri {p : (ℕ × ℕ × ℕ) × Bool → ℕ}
-      (hp : ComputableInSpace p WriterSpec.encStepIn encNat fun q => wBudget q.fst) :=
-    encCREWIndex_mk_budget hn ht hp
-  have hfireW {p : (ℕ × ℕ × ℕ) × Bool → ℕ}
-      (hp : ComputableInSpace p WriterSpec.encStepIn encNat fun q => wBudget q.fst) :=
-    budget_natAdd hn (budget_natAdd hstageBase hp)
-  have hvalW {p : (ℕ × ℕ × ℕ) × Bool → ℕ}
-      (hp : ComputableInSpace p WriterSpec.encStepIn encNat fun q => wBudget q.fst) :=
-    budget_natAdd hn (budget_natAdd (budget_natAdd hstageBase hP) hp)
-  have hfalse : ComputableInSpace (fun _ : (ℕ × ℕ × ℕ) × Bool => (Op.const false, ([] : List ℕ)))
-      WriterSpec.encStepIn encGate fun p => wBudget p.fst := budget_const _
-  have hwc_j := budget_comp_linear F.inSpace_writeCell (htri hj)
-  have hfw_j := hfireW hj
-  have hbase1 := budget_natAdd (budget_natAdd hn hcellBase)
-    (budget_natMul (budget_const 2) (budget_natSub hj hL))
-  have htree1 := budget_ite (budget_natLt hj hL)
-    (budget_ite (budget_natLt hj hP)
-      (budget_ite (budget_natEq hwc_j ha) (binaryGate_inSpace .or hfw_j hfw_j) hfalse) hfalse)
-    (binaryGate_inSpace .or hbase1 (budget_natAdd hbase1 (budget_const 1)))
-  have hj' := budget_natSub hj hts
-  have hwc_j' := budget_comp_linear F.inSpace_writeCell (htri hj')
-  have hbase2 := budget_natAdd (budget_natAdd (budget_natAdd hn hcellBase) hts)
-    (budget_natMul (budget_const 2) (budget_natSub hj' hL))
-  have htree2 := budget_ite (budget_natLt hj' hL)
-    (budget_ite (budget_natLt hj' hP)
-      (budget_ite (budget_natEq hwc_j' ha)
-        (binaryGate_inSpace .and (hfireW hj') (hvalW hj')) hfalse) hfalse)
-    (binaryGate_inSpace .or hbase2 (budget_natAdd hbase2 (budget_const 1)))
-  have hnot_gate := budget_prod (budget_const (encB := encOp) Op.not)
-    (singletonNatList_inSpace
-      (budget_natAdd (budget_natAdd hn hcellBase) (budget_natSub hts (budget_const 1))))
-  have hkeep_gate := binaryGate_inSpace .and
-    (budget_natAdd (budget_natAdd hn hcellBase) h2ts) (svMemWire_inSpace F ht ha)
-  have hnew_gate := binaryGate_inSpace .or
-    (budget_natAdd (budget_natAdd hn hcellBase) (budget_natSub h2ts (budget_const 1)))
-    (budget_natAdd (budget_natAdd hn hcellBase) (budget_natAdd h2ts (budget_const 1)))
-  refine (budget_ite (budget_natLt hj hts) htree1
-    (budget_ite (budget_natLt hj h2ts) htree2
-      (budget_ite (budget_natEq hj h2ts) hnot_gate
-        (budget_ite (budget_natEq hj (budget_natAdd h2ts (budget_const 1)))
-          hkeep_gate hnew_gate)))).of_enc_eq fun x => ?_
-  congr 1
-  simp only [decide_eq_true_eq]
-  rfl
+  have hwc_j := budget_comp_linear F.inSpace_writeCell (encCREWIndex_mk_budget hn ht hj)
+  have hwc_j' := budget_comp_linear F.inSpace_writeCell
+    (encCREWIndex_mk_budget hn ht (budget_natSub hj hts))
+  space [svCellGate, svFireWire, svValWire]
 
 private theorem svGateCode_inSpace {k : ℕ} (F : UniformBoolCREWFamily k) :
     ComputableInSpace
@@ -5138,32 +5022,41 @@ private theorem svGateCode_inSpace {k : ℕ} (F : UniformBoolCREWFamily k) :
       WriterSpec.encStepIn encGate fun p => wBudget p.fst := by
   obtain ⟨hn, hi⟩ := svStepIn_projs
   obtain ⟨hM, hP, _, _, hcb, hss⟩ := svGeom_inSpace F
-  have h2P := budget_natMul (budget_const 2) hP
-  have hi' := budget_natSub hi hM
-  have ht := budget_natDiv hi' hss
-  have hr := budget_natMod hi' hss
+  have ht := budget_natDiv (budget_natSub hi hM) hss
+  have hr := budget_natMod (budget_natSub hi hM) hss
   have htri {p : (ℕ × ℕ × ℕ) × Bool → ℕ}
       (hp : ComputableInSpace p WriterSpec.encStepIn encNat fun q => wBudget q.fst) :=
     encCREWIndex_mk_budget hn ht hp
-  have hstage0 := budget_ite (budget_natLt hi hn)
-    (binaryGate_inSpace .or hi hi) (budget_const (encB := encGate) (.const false, []))
-  have hact_r := budget_comp_linear F.inSpace_active (htri hr)
-  have hcw_r := svMemWire_inSpace F ht (budget_comp_linear F.inSpace_condCell (htri hr))
-  have hbr_fire := budget_ite hact_r (binaryGate_inSpace .or hcw_r hcw_r)
-    (budget_const (encB := encGate) (.const false, []))
+  have := budget_comp_linear F.inSpace_active (htri hr)
+  have := budget_comp_linear F.inSpace_condCell (htri hr)
   have hp_val := budget_natSub hr hP
-  have hbr_val := crewOpGate_inSpace
-    (budget_comp_linear F.inSpace_valOp (htri hp_val))
-    (svMemWire_inSpace F ht (budget_comp_linear F.inSpace_arg1 (htri hp_val)))
-    (svMemWire_inSpace F ht (budget_comp_linear F.inSpace_arg2 (htri hp_val)))
-  have hu := budget_natSub hr h2P
-  have hcell_br := svCellGate_inSpace F ht (budget_natDiv hu hcb) (budget_natMod hu hcb)
-  have hbody := budget_ite (budget_natLt hr hP) hbr_fire
-    (budget_ite (budget_natLt hr h2P) hbr_val hcell_br)
-  refine (budget_ite (budget_natLt hi hM) hstage0 hbody).of_enc_eq fun x => ?_
-  congr 1
-  simp only [decide_eq_true_eq]
-  rfl
+  have := budget_comp_linear F.inSpace_valOp (htri hp_val)
+  have := budget_comp_linear F.inSpace_arg1 (htri hp_val)
+  have := budget_comp_linear F.inSpace_arg2 (htri hp_val)
+  refine (?_ : ComputableInSpace (fun p =>
+      let n := p.fst.snd.fst
+      let i := p.fst.snd.snd
+      let M := F.memCells n
+      let P := F.numProcs n
+      let cb := svCellBlock P
+      let ss := svStageSize M P
+      if i < M then if i < n then (.or, [i, i]) else (.const false, [])
+      else
+        let t := (i - M) / ss
+        let r := (i - M) % ss
+        if r < P then
+          if F.active n t r then
+            let cw := svMemWire n M P t (F.condCell n t r)
+            (.or, [cw, cw])
+          else (.const false, [])
+        else if r < 2 * P then
+          let p' := r - P
+          crewOpGate (F.valOp n t p')
+            (svMemWire n M P t (F.arg1 n t p')) (svMemWire n M P t (F.arg2 n t p'))
+        else
+          svCellGate F n t ((r - 2 * P) / cb) ((r - 2 * P) % cb))
+      WriterSpec.encStepIn encGate fun p => wBudget p.fst).of_enc_eq fun _ => rfl
+  space
 
 private theorem computableInLogSpace_svCircuit {k : ℕ} (F : UniformBoolCREWFamily k) :
     ComputableInLogSpace (fun n => (⟨n, svCircuit F n⟩ : Σ n, Circuit signature n 1))
