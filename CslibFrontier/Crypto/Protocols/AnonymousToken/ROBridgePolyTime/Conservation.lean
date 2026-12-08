@@ -372,7 +372,7 @@ noncomputable def romConsAdversaryToTypedBounded
 
 end
 
-@[expose] public section
+public section
 
 private theorem isCostBounded_romConsAdversaryToTypedBounded
     (d : ℕ) (sdLen comLen rowLen chalLen pkBound : ℕ → ℕ)
@@ -859,7 +859,7 @@ noncomputable def romUnextractedConservationWordGame
 
 end
 
-@[expose] public section
+public section
 
 private theorem wordExtractedReqTargetCom_wordConsReqToExtracted
     (q : ROMConservationQuery (List Bool) (List Bool) (List Bool))
