@@ -716,9 +716,8 @@ private theorem pairCodec_wordOracle (n : ℕ)
 
 /-- Table replies, cut at `n` bits, represent the table. -/
 private theorem represents_randomFunctionOracle_take {n : ℕ} (f : BitString n → BitString n) :
-    Represents (fun query => (randomFunctionOracle n f query).take n) f := fun x => by
-  simp only [randomFunctionOracle, List.length_ofFn, ↓reduceIte, BitString.ofList_ofFn]
-  exact List.take_of_length_le List.length_ofFn.le
+    Represents (fun query => (randomFunctionOracle n f query).take n) f :=
+  take_randomFunctionOracle_ofFn f
 
 /-- Word Feistel rounds that read the tables `f` on `n`-bit channels compute the three-round
 network of the tables on `2 * n`-bit blocks. -/

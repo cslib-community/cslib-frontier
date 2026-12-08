@@ -564,9 +564,8 @@ private theorem cbcChainWords_randomFunction_map_ofFn {n : ℕ} (f : BitString n
   induction ms generalizing iv with
   | nil => rfl
   | cons m ms ih =>
-    simp only [List.map_cons, cbcChainWords, ← BitString.ofFn_add iv m, randomFunctionOracle,
-      List.length_ofFn, ↓reduceIte, BitString.ofList_ofFn,
-      List.take_of_length_le (List.length_ofFn (f := f (iv + m))).le, cbcEncryptBlocks_cons, ih]
+    simp only [List.map_cons, cbcChainWords, ← BitString.ofFn_add iv m,
+      take_randomFunctionOracle_ofFn, cbcEncryptBlocks_cons, ih]
 
 private theorem cbcWordBody_randomFunction_ofFn {n : ℕ} (f : BitString n → BitString n)
     (iv : BitString n) (m : List Bool) :

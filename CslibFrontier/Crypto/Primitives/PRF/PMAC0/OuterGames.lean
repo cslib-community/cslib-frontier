@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Primitives.PRF.PMAC0.DigestReduction
 public import CslibFrontier.Crypto.Primitives.PRF.PMAC0.OuterReduction
 public import CslibFrontier.Crypto.Primitives.PRF.PMAC0.TaggedDomain
 import CslibFrontier.Crypto.Primitives.PRF.PMAC0.InnerSwitch
-import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 
 /-!
 # The PMAC0 outer challenger games
@@ -55,19 +54,12 @@ theorem eval_prfRealGame_pmac0OuterReduction (p ℓ width digestWidth outWidth :
       hashThenPRFWordIdealRun digestWidth
         (fun k => pmac0TaggedWordValid (p k) (ℓ k) (width k))
         (pmac0DigestReduction p ℓ width digestWidth outWidth outer A) (n, []) := by
-    unfold hashThenPRFWordIdealRun ProbOracleComp.runState
+    unfold hashThenPRFWordIdealRun
     apply congrArg (fun run : StateT (List (List Bool × List Bool)) ProbComp Bool => run.run [])
-    refine OracleComp.QueriesSatisfy.interpret_congr
-      (queriesSatisfy_pmac0DigestReduction_tagged p ℓ width digestWidth outWidth outer A n [])
-      fun q hq => ?_
-    cases q with
-    | inl _ => rfl
-    | inr request =>
-      obtain ⟨hvalid, _⟩ := hq
-      change pmac0TaggedWordValid (p n) (ℓ n) (width n) request.2 = true at hvalid
-      simp only [OracleComp.sumHandler, tagOracle, cachedRandomFunctionOracle]
-      funext cache
-      simp [cachedSamplerOracle, hvalid]
+    refine runState_cachedSamplerOracle_congr (valid := fun _ => true)
+      (BitString.sampleList (digestWidth n)) ?_
+    exact (queriesSatisfy_pmac0DigestReduction_tagged p ℓ width digestWidth outWidth outer A n
+      []).mono fun _ h => h.1.symm
   rw [← hguard, ← ProbComp.eval_map]
   congr 1
   simp only [prfRealGame, runState_pmac0DigestReduction, StateT.run_bind, StateT.run_lift,
@@ -119,15 +111,12 @@ theorem eval_prfIdealGame_pmac0OuterReduction (p ℓ width digestWidth outWidth 
       by_cases h : query.length = digestWidth n <;>
         simp [prfOracle, reply, randomFunctionOracle, h]
     simpa only [hreply, PMF.bind_const] using hreal
-  have hfull (table : BitString (digestWidth n) → BitString (outWidth n))
-      (digest : BitString (digestWidth n)) :
-      (reply table (List.ofFn digest)).take (outWidth n) = List.ofFn (table digest) := by
-    simp [reply, randomFunctionOracle]
   simp only [prfIdealGame, ProbComp.eval_bind, ProbComp.eval_uniform]
   rw [PMF.bind_comm]
   congr 1 with table
   rw [hlaw table, prfIdealGame]
   simp only [ProbComp.eval_bind, ProbComp.eval_uniform,
-    run_pmac0DigestReduction_randomFunctionOracle, hfull, PMF.bind_const]
+    run_pmac0DigestReduction_randomFunctionOracle, reply, take_randomFunctionOracle_ofFn,
+    PMF.bind_const]
 
 end Cslib.Crypto.PRF
