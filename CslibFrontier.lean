@@ -3375,6 +3375,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Nat
 public import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Serialized.Correctness
 public import CslibFrontier.Computability.Complexity.Problems.QuantifiedSAT
 public import CslibFrontier.Foundations.Analysis.LaplaceTransform.Basic
+public import CslibFrontier.Logics.Propositional.Resolution.CDCLSimulation
 public import CslibFrontier.MachineLearning.UniformLearning.AC0
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.PH
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.DegZ
@@ -3451,6 +3452,7 @@ public import CslibFrontier.Computability.Distributed.FailureDetectors.Consensus
 public import CslibFrontier.Crypto.Computational.HashAndSign
 public import CslibFrontier.Computability.Circuit.Boolean.ModGates.Coprime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.Bounds
+public import CslibFrontier.Logics.Propositional.Resolution.CDCL
 public import CslibFrontier.Crypto.Computational.CircularCorrelationRobust.Concrete
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.MatrixSpec
 public import CslibFrontier.GameTheory.Reputation.RankingSystems

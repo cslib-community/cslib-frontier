@@ -224,6 +224,13 @@ theorem append (h : φ.IsProof ls) (h' : φ.IsProof ls') : φ.IsProof (ls ++ ls'
 theorem mono (h : φ.IsProof ls) (hφψ : φ ⊆ ψ) : ψ.IsProof ls :=
   isProof_iff_lineProof.2 ((isProof_iff_lineProof.1 h).mono_hyp fun _ hc => hφψ hc)
 
+/-- Clauses of a formula, listed in any order, form a proof from it. -/
+theorem of_forall_mem {es : List (Clause V)} (hes : ∀ e ∈ es, e ∈ φ) : φ.IsProof es := by
+  induction es with
+  | nil => exact .nil
+  | cons e es ih =>
+    exact (ih fun x hx => hes x (List.mem_cons_of_mem _ hx)).mem (hes e List.mem_cons_self)
+
 /-- The lines of a proof only mention variables of the formula. -/
 theorem fst_mem_vars (h : φ.IsProof ls) (hc : c ∈ ls) {l : Literal V} (hl : l ∈ c) :
     l.1 ∈ φ.vars :=
