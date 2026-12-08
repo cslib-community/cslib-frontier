@@ -862,7 +862,7 @@ private theorem length_eReduceState_le (st : ReduceSimState) :
       2 * (eCfg st.cfgB).length + 2 * (eCfg st.cfgF).length +
       2 * (encNat st.inOff).length + 2 * (encNat st.cur).length +
       2 * (encNat st.count).length + 16 := by
-  cases st.outBit <;> enc_len [eReduceState_apply, encOption_none, encOption_some]
+  rcases h : st.outBit with _ | b <;> enc_len [eReduceState_apply, h]
 
 private theorem stepOut_iterate_eq (d : Desc) (x : List ℕ) (r : ℕ) :
     (stepOut d x)^[r] (init d, []) =

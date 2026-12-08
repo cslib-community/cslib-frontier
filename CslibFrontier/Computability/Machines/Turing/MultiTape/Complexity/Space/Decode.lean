@@ -148,7 +148,7 @@ theorem length_stackStep_le (state : Option Bool × StackTape Bool) (bit : Bool)
   rcases state with ⟨_ | symbol, tape⟩
   · simp [stackStep, encSilentOption_some, encBool_apply]
   · simp only [stackStep, length_encProd, encStackTape_apply, StackTape.cons_toList]
-    split_ifs <;> enc_len [encOption_some, encOption_none]
+    split_ifs <;> enc_len
 
 /-! ### Two-sided tapes and configurations -/
 

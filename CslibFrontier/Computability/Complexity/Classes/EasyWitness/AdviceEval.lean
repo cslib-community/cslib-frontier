@@ -273,7 +273,7 @@ theorem exists_adviceEval_of_PSPACE_subset_PPoly
         length_evalPrefix_le_of_le hm.le (Cb m) hrb
       have hl : (evalPrefix (Cl m)).length ≤ bb N :=
         length_evalPrefix_le_of_le hm.le (Cl m) hrl
-      enc_len [encProd_apply]
+      enc_len
   · -- the advice computes `f x`
     have hg : (f x).length ≤ q.eval N := by
       have h1 := hb₀le x

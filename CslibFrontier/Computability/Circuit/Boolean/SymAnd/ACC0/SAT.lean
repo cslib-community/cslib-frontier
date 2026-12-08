@@ -963,14 +963,11 @@ bit-length. -/
 private theorem length_encSymOutParam_le (p : SymOutParam) {B : ℕ}
     (hB : ∀ M ∈ p.mods, M.size ≤ B) :
     (encSymOutParam p).length ≤ 2 * p.thresh.size + p.mods.length * (2 * B + 1) + 1 := by
-  rw [encSymOutParam_apply, length_encProd]
-  dsimp only
-  have hth : (encNat p.thresh).length = p.thresh.size := by
-    rw [encNat_apply, Nat.size_eq_bits_len]
+  have hth : (encNat p.thresh).length = p.thresh.size := Nat.size_eq_bits_len p.thresh
   have hmods := length_encList_le encNat p.mods (b := B) fun M hM => by
     rw [encNat_apply]
     simpa only [← Nat.size_eq_bits_len] using hB M hM
-  omega
+  enc_len [encSymOutParam_apply]
 
 /-- Polynomial bound on the per-element streaming parameter
 `q.1.n + |enc q.2| + q.1.gates.length.size + 1` of the compiled `SYM ∘ AND` circuit. -/
