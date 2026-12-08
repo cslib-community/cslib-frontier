@@ -496,16 +496,15 @@ def _has_shake_keep_on_span(
     *,
     next_start: int | None = None,
 ) -> bool:
-    """Whether any `--` line comment on the line(s) spanned by `[start, end)` (before any
-    following import on the same line) carries `shake: keep`."""
+    """Whether any `--` line comment within `[start, line_end)` (before any following import on
+    the same line) carries `shake: keep`."""
     if not line_comments:
         return False
-    line_start = text.rfind("\n", 0, start) + 1
     nl = text.find("\n", end)
     line_end = len(text) if nl == -1 else nl
     if next_start is not None and next_start < line_end:
         line_end = next_start
-    idx = bisect.bisect_left(line_comments, (line_start, 0))
+    idx = bisect.bisect_left(line_comments, (start, 0))
     while idx < len(line_comments):
         cs, ce = line_comments[idx]
         if cs >= line_end:

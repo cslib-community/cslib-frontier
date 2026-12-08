@@ -249,9 +249,13 @@ class RestatementTests(unittest.TestCase):
             ("heq_refl", "example (x : Nat) : x ≍ x := HEq.refl x\n"),
             ("heq_by_rfl", "example (x : Nat) : x ≍ x := by rfl\n"),
             ("iff_rfl", "example (P : Prop) : P ↔ P := Iff.rfl\n"),
+            ("iff_refl_wild", "example (x : Nat) : P x ↔ P x := Iff.refl _\n"),
             ("iff_by_rfl", "example (P : Prop) : P ↔ P := by rfl\n"),
             ("le_rfl", "example (x : Nat) : x ≤ x := le_rfl\n"),
+            ("le_refl_wild", "example (x : Nat) : foo x ≤ foo x := le_refl _\n"),
             ("le_by_rfl", "example (x : Nat) : x ≤ x := by rfl\n"),
+            ("same_ws_literal_rfl", 'example : collapse "a  b" = collapse "a  b" := rfl\n'),
+            ("outer_ws_only_diff_rfl", 'example : collapse   "a  b" = collapse "a  b" := rfl\n'),
         )
         for label, body in tautologies:
             with self.subTest(tautology=label):
@@ -262,14 +266,23 @@ class RestatementTests(unittest.TestCase):
             ("concrete_eval", "example : 1 + 1 = 2 := by rfl\n"),
             ("distinct_string_rfl", 'example : normalize "A" = normalize "a" := rfl\n'),
             ("distinct_string_by_rfl", 'example : normalize "A" = normalize "a" := by rfl\n'),
+            ("distinct_string_ws_rfl", 'example : collapse "a  b" = collapse "a b" := rfl\n'),
+            ("distinct_string_ws_by_rfl", 'example : collapse "a  b" = collapse "a b" := by rfl\n'),
+            ("distinct_string_tab_rfl", 'example : collapse "a\tb" = collapse "a b" := rfl\n'),
+            ("distinct_string_spaces_rfl", 'example : trim "  " = trim " " := rfl\n'),
             ("distinct_char_rfl", "example : toLower 'A' = toLower 'a' := rfl\n"),
+            ("distinct_char_tab_space_rfl", "example : f '\\t' = f ' ' := rfl\n"),
             ("distinct_raw_string_rfl", 'example : parse r#"foo"# = parse r#"bar"# := rfl\n'),
+            ("distinct_raw_string_ws_rfl", 'example : parse r#"a  b"# = parse r#"a b"# := rfl\n'),
+            ("distinct_interp_string_ws_rfl", 'example (x : Nat) : s!"a  {x}" = s!"a {x}" := rfl\n'),
             ("distinct_string_eq_refl", 'example : normalize "A" = normalize "a" := Eq.refl _\n'),
             ("distinct_string_iff_rfl", 'example : P "A" ↔ P "a" := Iff.rfl\n'),
             ("distinct_string_le_rfl", 'example : f "A" ≤ f "a" := le_rfl\n'),
             ("distinct_string_heq_rfl", 'example : f "A" ≍ f "a" := HEq.rfl\n'),
             ("defeq_iff", "example (x : Nat) : P x ↔ Q x := Iff.rfl\n"),
+            ("defeq_iff_refl_wild", "example (x : Nat) : P x ↔ Q x := Iff.refl _\n"),
             ("defeq_le", "example (x : Nat) : foo x ≤ bar x := le_rfl\n"),
+            ("defeq_le_refl_wild", "example (x : Nat) : foo x ≤ bar x := le_refl _\n"),
         )
         for label, body in legitimate:
             with self.subTest(legitimate=label):
@@ -741,6 +754,41 @@ class ChangedFileTests(unittest.TestCase):
         code, err = self.run_main("--source-only")
         self.assertEqual(code, 1)
         self.assertIn("CslibFrontierTests/Refactor.lean:9: newly added example(s) only restate", err)
+
+        # Same-hunk partial edit + append of a brand-new restatement MUST fail (the surviving
+        # partially-edited multiline example cannot also grant `local_budget` to the appended one).
+        self.write(
+            "CslibFrontierTests/Refactor.lean",
+            "module\n-- upstream: local-only (test)\n\n"
+            "example (x : Nat)\n"
+            "    (h : OldType x) :\n"
+            "    P x :=\n"
+            "  Demo.bar x h\n"
+            "example (y : Nat) : Q y := Demo.baz y\n\n"
+            "example : 1 + 1 = 2 := by decide\n",
+        )
+        code, err = self.run_main("--source-only")
+        self.assertEqual(code, 1)
+        self.assertIn("CslibFrontierTests/Refactor.lean:8: newly added example(s) only restate", err)
+
+        # Cross-hunk partial edit + verbatim append of the pre-edit restatement MUST fail (the
+        # surviving partially-edited multiline example never enters `remaining_base_keys`).
+        self.write(
+            "CslibFrontierTests/Refactor.lean",
+            "module\n-- upstream: local-only (test)\n\n"
+            "example (x : Nat)\n"
+            "    (h : NewType x) :\n"
+            "    P x :=\n"
+            "  Demo.foo x h\n\n"
+            "example : 1 + 1 = 2 := by decide\n\n"
+            "example (x : Nat)\n"
+            "    (h : OldType x) :\n"
+            "    P x :=\n"
+            "  Demo.foo x h\n",
+        )
+        code, err = self.run_main("--source-only")
+        self.assertEqual(code, 1)
+        self.assertIn("CslibFrontierTests/Refactor.lean:11: newly added example(s) only restate", err)
 
     def test_only_changed_files_get_the_expose_lint(self) -> None:
         noop = "@[expose] public section\n\ntheorem t : True := trivial\n"

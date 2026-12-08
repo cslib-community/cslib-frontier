@@ -59,7 +59,7 @@ TEST_DIRS = ("CslibFrontierTests/", "CslibFrontierKiCadTests/")
 sys.path.insert(0, str(ROOT / "scripts"))
 import lean_outputs as lo  # noqa: E402
 from check_hygiene import extract_docstrings  # noqa: E402
-from proof_lengths import command_starts, masks, signature_end  # noqa: E402
+from proof_lengths import CHAR_LITERAL, command_starts, masks, signature_end  # noqa: E402
 from upstream import comment_spans, upstream_markers  # noqa: E402
 
 try:
@@ -91,7 +91,7 @@ SIMP_ATTR = re.compile(_SYNTAX_PREFIX + r"register_simp_attr[ \t]+(\S+)", re.M)
 
 # Bodies that check the statement by evaluation, typeclass synthesis, or trivial proof.
 EVALUATION = {
-    "rfl", "Eq.refl", "Iff.rfl", "HEq.rfl", "HEq.refl", "le_rfl",
+    "rfl", "Eq.refl", "Iff.rfl", "Iff.refl", "HEq.rfl", "HEq.refl", "le_rfl", "le_refl",
     "trivial", "True.intro", "inferInstance", "inferInstanceAs",
 }
 
@@ -325,14 +325,16 @@ _BINDER_STOP_WORDS = frozenset({
     "fun", "let", "have", "by", "match", "with", "if", "then", "else", "do",
     "Type", "Prop", "Sort", "where", "in", "at", "as", "forall", "exists", "return",
 })
-# `(rel_kind, plain_arg_count, at_max_arg_count)` for reflexive proof heads.
+# `(rel_kind, plain_max_arg_count, at_max_arg_count)` for reflexive proof heads.
 _REFL_SPEC: dict[str, tuple[str, int, int]] = {
     "rfl": ("eq", 0, 2),
     "Eq.refl": ("eq", 1, 2),
     "HEq.rfl": ("heq", 0, 2),
     "HEq.refl": ("heq", 1, 2),
     "Iff.rfl": ("iff", 0, 1),
+    "Iff.refl": ("iff", 1, 1),
     "le_rfl": ("le", 0, 3),
+    "le_refl": ("le", 1, 3),
 }
 
 
@@ -551,21 +553,87 @@ def _split_top_rel_pos(expr: str, rel_kind: str) -> int | None:
     return None
 
 
+def _normalize_code_outside_literals(syn: str, code: str) -> str:
+    """Collapse runs of whitespace outside string/raw-string/char/guillemet literals (and strip
+    outer whitespace) in O(n), using aligned `(syn, code)` from `masks` so literal contents stay
+    exact."""
+    n = len(code)
+    out: list[str] = []
+    pending_ws = False
+    i = 0
+    while i < n:
+        ch = code[i]
+        if syn[i] != ch:
+            if pending_ws and out:
+                out.append(" ")
+            pending_ws = False
+            if ch == '"':
+                j = i + 1
+                while j < n:
+                    if code[j] == "\\" and j + 1 < n:
+                        j += 2
+                    elif code[j] == '"':
+                        j += 1
+                        break
+                    else:
+                        j += 1
+            elif ch == "r":
+                j = i + 1
+                while j < n and code[j] == "#":
+                    j += 1
+                if j < n and code[j] == '"':
+                    close = '"' + "#" * (j - i - 1)
+                    end = code.find(close, j + 1)
+                    j = n if end < 0 else end + len(close)
+                else:
+                    j = i + 1
+            elif ch == "'":
+                m_char = CHAR_LITERAL.match(code, i)
+                j = m_char.end() if m_char else i + 1
+            else:
+                j = i + 1
+            out.append(code[i:j])
+            i = j
+        elif ch == "«":
+            if pending_ws and out:
+                out.append(" ")
+            pending_ws = False
+            close = code.find("»", i + 1)
+            j = n if close < 0 else close + 1
+            out.append(code[i:j])
+            i = j
+        elif ch.isspace():
+            pending_ws = True
+            i += 1
+        else:
+            if pending_ws and out:
+                out.append(" ")
+            pending_ws = False
+            j = i + 1
+            while j < n and syn[j] == code[j] and code[j] != "«" and not code[j].isspace():
+                j += 1
+            out.append(code[i:j])
+            i = j
+    return "".join(out)
+
+
 def _is_reflexive_tautology(sig_syn: str, sig_code: str, rel_kind: str) -> bool:
     """Whether `sig`'s return type has syntactically identical LHS and RHS (e.g. `x = x`),
-    splitting on `sig_syn` (literals masked) and comparing `sig_code` (literals preserved)."""
+    splitting on `sig_syn` (literals masked) and comparing `sig_code` with literal contents
+    preserved verbatim."""
     _, colon = _sig_return_colon(sig_syn)
     if colon < 0:
         return False
     ret_syn = sig_syn[colon + 1 :]
     ret_code = sig_code[colon + 1 :]
     _, body_start = _extract_forall_binders(ret_syn)
-    rel_pos = _split_top_rel_pos(ret_syn[body_start:], rel_kind)
+    body_syn = ret_syn[body_start:]
+    rel_pos = _split_top_rel_pos(body_syn, rel_kind)
     if rel_pos is None:
         return False
     body_code = ret_code[body_start:]
-    lhs = " ".join(body_code[:rel_pos].split())
-    rhs = " ".join(body_code[rel_pos + 1 :].split())
+    lhs = _normalize_code_outside_literals(body_syn[:rel_pos], body_code[:rel_pos])
+    rhs = _normalize_code_outside_literals(body_syn[rel_pos + 1 :], body_code[rel_pos + 1 :])
     return bool(lhs) and lhs == rhs
 
 
@@ -673,10 +741,8 @@ def _is_restatement_parts(sig_syn: str, sig_code: str, body_code: str | None) ->
         return False
     refl_spec = _REFL_SPEC.get(head)
     if refl_spec is not None:
-        rel_kind, plain_arity, at_max_arity = refl_spec
-        if (head_start and len(args) <= at_max_arity) or (
-            not head_start and len(args) == plain_arity
-        ):
+        rel_kind, plain_max_arity, at_max_arity = refl_spec
+        if len(args) <= (at_max_arity if head_start else plain_max_arity):
             return _is_reflexive_tautology(sig_syn, sig_code, rel_kind)
         return False
     if head in EVALUATION:
@@ -785,9 +851,11 @@ def check_modified_tests(root: Path, modified: list[str], base: str) -> list[str
         diff = git(root, "diff", "--no-ext-diff", "-U0", base, "--", rel)
         if diff.returncode != 0:
             continue
-        hunks = [h for h in _parse_git_hunks(diff.stdout) if h[3] > 0]
+        all_hunks = _parse_git_hunks(diff.stdout)
+        hunks = [h for h in all_hunks if h[3] > 0]
         if not hunks:
             continue
+        old_hunks = [(old_start, old_count) for old_start, old_count, _, _ in all_hunks if old_count > 0]
         added_lines: set[int] = set()
         for _, _, new_start, new_count in hunks:
             added_lines.update(range(new_start, new_start + new_count))
@@ -809,6 +877,9 @@ def check_modified_tests(root: Path, modified: list[str], base: str) -> list[str
         if added_concrete_cmd:
             continue
         base_show = git(root, "show", f"{base}:{rel}")
+        # Only credit base examples whose lines were ALL deleted/replaced by a single old hunk
+        # (symmetric with head full-containment), so untouched or partially edited multiline
+        # examples never enter `remaining_base_keys` or `base_restatement_spans`.
         remaining_base_keys: Counter[tuple[str, str | None]] = Counter()
         base_restatement_spans: list[tuple[int, int, tuple[str, str | None]]] = []
         if base_show.returncode == 0:
@@ -816,20 +887,27 @@ def check_modified_tests(root: Path, modified: list[str], base: str) -> list[str
                 base_code, base_syntax = masks(base_show.stdout)
             except ValueError:
                 base_code, base_syntax = "", ""
+            oi = 0
             for kind, b_decl, b_end, bsig_syn, bsig_code, _, bbody_code in _iter_decl_commands(
                 base_code, base_syntax
             ):
-                if kind == "example":
+                if kind != "example":
+                    continue
+                while oi < len(old_hunks) and old_hunks[oi][0] + old_hunks[oi][1] <= b_decl:
+                    oi += 1
+                if (
+                    oi < len(old_hunks)
+                    and old_hunks[oi][0] <= b_decl
+                    and b_end < old_hunks[oi][0] + old_hunks[oi][1]
+                ):
                     b_key = _example_key(bsig_code, bbody_code)
                     remaining_base_keys[b_key] += 1
                     if _is_restatement_parts(bsig_syn, bsig_code, bbody_code):
                         base_restatement_spans.append((b_decl, b_end, b_key))
 
         head_decls = _iter_decl_commands(code, syntax)
-        # First pass (O(decls + hunks)): classify working-tree declarations, decrementing
-        # `remaining_base_keys` for all examples NOT fully contained in a single added hunk
-        # (untouched or edited in-place) so appending a duplicate copy of an untouched restatement
-        # cannot consume its base count.
+        # First pass (O(decls + hunks)): collect working-tree examples fully contained in a single
+        # added hunk (skipping untouched and partially-edited examples symmetrically with base).
         hunk_examples: list[list[tuple[int, str, str, str | None]]] = [[] for _ in hunks]
         added_concrete_decl = False
         hi = 0
@@ -844,20 +922,16 @@ def check_modified_tests(root: Path, modified: list[str], base: str) -> list[str
                 else -1
             )
             if kind == "example":
-                if hunk_idx < 0:
-                    key = _example_key(sig_code, body_code)
-                    if remaining_base_keys[key] > 0:
-                        remaining_base_keys[key] -= 1
-                    continue
-                hunk_examples[hunk_idx].append((decl_line, sig_syn, sig_code, body_code))
+                if hunk_idx >= 0:
+                    hunk_examples[hunk_idx].append((decl_line, sig_syn, sig_code, body_code))
             elif hunk_idx >= 0 and not _is_restatement_parts(sig_syn, sig_code, body_code):
                 added_concrete_decl = True
         if added_concrete_decl:
             continue
 
         # Second pass (O(hunks + base_spans)): per hunk, conserve `remaining_base_keys` so each
-        # base restatement can exempt at most one head restatement (via in-hunk match, verbatim
-        # move, or in-place rename/refactor, never double-counted).
+        # fully-replaced base restatement can exempt at most one head restatement (via in-hunk
+        # match, verbatim move, or in-place rename/refactor, never double-counted).
         net_new_restatement_lines: list[int] = []
         bi = 0
         for (old_start, old_count, _, _), exs in zip(hunks, hunk_examples):
@@ -874,8 +948,12 @@ def check_modified_tests(root: Path, modified: list[str], base: str) -> list[str
                 while (
                     bj < len(base_restatement_spans) and base_restatement_spans[bj][0] <= old_end
                 ):
-                    b_key = base_restatement_spans[bj][2]
-                    if local_replaced[b_key] < remaining_base_keys[b_key]:
+                    b_decl, b_end, b_key = base_restatement_spans[bj]
+                    if (
+                        old_start <= b_decl
+                        and b_end <= old_end
+                        and local_replaced[b_key] < remaining_base_keys[b_key]
+                    ):
                         local_replaced[b_key] += 1
                     bj += 1
             local_budget = sum(local_replaced.values())

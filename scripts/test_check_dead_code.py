@@ -838,6 +838,12 @@ class UnusedTacticImportTests(unittest.TestCase):
                 "theorem t : True := trivial\n",
                 [(2, "Mathlib.Tactic.Ring")],
             ),
+            (
+                "guillemet_shake_keep_does_not_bleed_right",
+                "module\nimport «foo-- shake: keep» import Mathlib.Tactic.Ring\n"
+                "theorem t : True := trivial\n",
+                [(2, "Mathlib.Tactic.Ring")],
+            ),
         ]
         for label, text, expected in cases:
             with self.subTest(label=label):
