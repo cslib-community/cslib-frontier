@@ -13,6 +13,7 @@ public import Mathlib.Data.Nat.Totient
 import CslibFrontier.Foundations.Algebra.BigOperators.Intervals
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpLogQuadratic
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.Polynomial.Coeff
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
@@ -178,14 +179,9 @@ private theorem natDegree_modByMonic_X_pow_sub_X_lt (P : ℤ[X]) {p : ℕ} (hp :
     (P %ₘ (X ^ p - X : ℤ[X])).natDegree < p := by
   set D : ℤ[X] := X ^ p - X
   have hD_monic : D.Monic := monic_X_pow_sub_X hp
-  by_cases hR0 : P %ₘ D = 0
-  · simpa [hR0] using show 0 < p by omega
-  · have h1 : (P %ₘ D).degree < (p : WithBot ℕ) := by
-      have hlt := degree_modByMonic_lt P hD_monic
-      rw [degree_eq_natDegree hD_monic.ne_zero, natDegree_X_pow_sub_X hp] at hlt
-      exact hlt
-    rw [degree_eq_natDegree hR0] at h1
-    exact_mod_cast h1
+  have hlt := degree_modByMonic_lt P hD_monic
+  rw [degree_eq_natDegree hD_monic.ne_zero, natDegree_X_pow_sub_X hp] at hlt
+  nat_degree
 
 private theorem coeff_modByMonic_X_pow_sub_X_eq_sum {P : ℤ[X]} {n p j : ℕ} (hp : 2 ≤ p)
     (hdeg : P.natDegree ≤ n) (hQ0 : P /ₘ (X ^ p - X : ℤ[X]) ≠ 0) (hj1 : 1 ≤ j) (hjp : j < p) :

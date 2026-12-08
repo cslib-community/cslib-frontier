@@ -20,10 +20,10 @@ import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.CheckedDecoders
 import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Reduction
 import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.WitnessLanguage
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.BinaryWord
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Foundations.Data.Nat.NthRootGrowth
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.GCongr
 
 /-!
@@ -88,16 +88,12 @@ private def clauseOutputBits (r : ℕ) (c : Clause ℕ) : List Bool :=
 private theorem computableInPolyTime_clauseOutputBits {α : Type} {enc : α ↪ List Bool} {r : α → ℕ}
     {c : α → Clause ℕ} (hr : ComputableInPolyTime r enc encUnary)
     (hc : ComputableInPolyTime c enc (encList (encProd encNat encBool))) :
-    ComputableInPolyTime (fun z => clauseOutputBits (r z) (c z)) enc encBits := by
-  unfold clauseOutputBits
-  have hbody : ComputableInPolyTime
-      (fun q : α × (ℕ × Bool) => Cslib.BitString.binaryWord (r q.1) q.2.1 ++ [q.2.2])
-      (encProd enc (encProd encNat encBool)) (encList encBool) := by
-    have hw := Cslib.Complexity.binaryWord_polyTime (hr.comp (fst _ _))
-      ((fst encNat encBool).comp (snd _ _))
-    exact listAppend' (ComputableInPolyTime.bitsToList.comp hw)
-      (cons' ((snd encNat encBool).comp (snd _ _)) (const []))
-  exact ComputableInPolyTime.listToBits.comp (flatMapWithInput hc hbody)
+    ComputableInPolyTime (fun z => clauseOutputBits (r z) (c z)) enc encBits :=
+  ComputableInPolyTime.listToBits.comp <| flatMapWithInput hc <| by
+    have := ComputableInPolyTime.bitsToList.comp <| Cslib.Complexity.binaryWord_polyTime
+      (w := fun q : α × (ℕ × Bool) => r q.1) (a := fun q => q.2.1)
+      (input := encProd enc (encProd encNat encBool)) (by polytime) (by polytime)
+    polytime
 
 /-- The bits at a position of block `j` of a clause over variables below `2 ^ r`. -/
 private theorem getD_clauseOutputBits {r : ℕ} {c : Clause ℕ} (hcr : ∀ l ∈ c, l.1 < 2 ^ r)
@@ -209,9 +205,7 @@ private theorem exists_hard_formula {d m : ℕ} (hm : 2 ≤ m)
       (fun p : List Bool × List Bool =>
         clauseOutputBits (R.variableBits p.1) (R.clause (p.1, Cslib.BitString.binaryValue p.2)))
       (encProd encBits encBits) encBits :=
-    computableInPolyTime_clauseOutputBits (R.variableBits_polyTime.comp (fst _ _))
-      (R.clause_polyTime.comp ((fst _ _).prod
-        (ComputableInPolyTime.bitsBinaryValue.comp (snd _ _))))
+    computableInPolyTime_clauseOutputBits (by polytime) (by polytime)
   obtain ⟨D, hsound, hcomp⟩ :=
     exists_checkedDecoders (show 0 < m by omega) huniform R.addressBits_polyTime hJ hF
   have hiff (x e : List Bool) (h : ⟨R.addressBits x, D.check (x, e)⟩ ∉

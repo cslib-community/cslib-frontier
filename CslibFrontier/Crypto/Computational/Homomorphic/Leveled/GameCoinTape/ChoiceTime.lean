@@ -9,12 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Time
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.Composition
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeBinaryDivision
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString.Cut
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Clocks for the original modular choice
@@ -32,15 +29,6 @@ namespace ModLeveledChoiceJob
 /-- Original capped modular index for one selector block. -/
 @[expose] public def index (bound width : ℕ) (seed : List Bool) :=
   min bound (BitString.binaryValue (seed.take width) % bound)
-
-private theorem index_poly {α : Type} {input : α ↪ List Bool} {bound width : α → ℕ}
-    {seed : α → List Bool} (hb : ComputableInPolyTime bound input encUnary)
-    (hw : ComputableInPolyTime width input encUnary)
-    (hs : ComputableInPolyTime seed input encBits) :
-    ComputableInPolyTime (fun x => index (bound x) (width x) (seed x)) input encUnary :=
-  ComputableInPolyTime.binary_min_unary' hb (ComputableInPolyTime.binary_mod.comp
-    ((ComputableInPolyTime.bitsBinaryValue.comp (hs.bitsTakeWithInput hw)).prod
-      (ComputableInPolyTime.unary_to_binary.comp hb)))
 
 /-- All key seeds presented to the original link choice, in their actual order. -/
 @[expose] public def linkSeeds (j : ModLeveledChoiceJob) : List (List Bool) :=
@@ -71,23 +59,16 @@ public theorem exists_link_time_bound :
   let before := fun j : ModLeveledChoiceJob => j.primitive.depth - r j - 1
   let tape := fun j : ModLeveledChoiceJob => (j.seed.drop j.primitive.indexCoins).drop
     j.primitive.indexCoins
-  have hr : ComputableInPolyTime r encModLeveledChoiceJob encUnary :=
-    index_poly (by fun_prop) (by fun_prop) (by fun_prop)
-  have hk : ComputableInPolyTime k encModLeveledChoiceJob encUnary :=
-    index_poly (by fun_prop) (by fun_prop) (by fun_prop)
-  have hbefore : ComputableInPolyTime before encModLeveledChoiceJob encUnary := by
-    dsimp only [before]; fun_prop
-  have ht : ComputableInPolyTime tape encModLeveledChoiceJob encBits := by
-    dsimp only [tape]; fun_prop
   let valid := fun j : ModLeveledChoiceJob =>
     decide (r j < j.primitive.depth ∧ k j < j.primitive.capacity)
   have htest : ComputableInPolyTime valid encModLeveledChoiceJob encBool := by
-    dsimp only [valid]; polytime
+    realize_ppt [valid, r, k, index]
   obtain ⟨g, _, htdeg⟩ := htest.exists_degree
   obtain ⟨P, hP, d, hlink⟩ := linkChoice_time_bound
-    (n := fun j : ModLeveledChoiceJob => j.primitive.n)
-    (width := fun j => j.primitive.keyCoins) (pk := ModLeveledChoiceJob.pk)
-    (by fun_prop) hbefore hr (by fun_prop) hk (by fun_prop) ht
+    (n := fun j : ModLeveledChoiceJob => j.primitive.n) (before := before) (after := r)
+    (width := fun j => j.primitive.keyCoins) (cut := k) (pk := ModLeveledChoiceJob.pk)
+    (tape := tape) (by realize_ppt) (by realize_ppt [before, r, index]) (by realize_ppt [r, index])
+    (by realize_ppt) (by realize_ppt [k, index]) (by realize_ppt) (by realize_ppt [tape])
   obtain ⟨c, e, hbase⟩ := polynomiallyBounded_iff_le.mp hP
   let post := fun s : ℕ => 2*s + 1 + (s+1)*(2*s+1) + 1
   let F := fun s : ℕ => (s+1)^g + s + c*(s+1)^e + (s+2)*((s+1)*(s+1)) + (post s)^d
@@ -258,28 +239,7 @@ namespace ModLeveledGameParameters
 
 private theorem selectorTag_poly : ComputableInPolyTime selectorTag encModLeveledSelectorInput
     (encProd encBool encBool) := by
-  let idx {α : Type} (b : α → ℕ) (bits : α → List Bool) := fun x =>
-    min (b x) (BitString.binaryValue (bits x) % b x)
-  have hidx {α : Type} {input : α ↪ List Bool} {b : α → ℕ} {bits : α → List Bool}
-      (hb : ComputableInPolyTime b input encUnary)
-      (hbits : ComputableInPolyTime bits input encBits) :
-      ComputableInPolyTime (idx b bits) input encUnary :=
-    ComputableInPolyTime.binary_min_unary' hb (ComputableInPolyTime.binary_mod.comp
-      ((ComputableInPolyTime.bitsBinaryValue.comp hbits).prod
-        (ComputableInPolyTime.unary_to_binary.comp hb)))
-  have hh := hidx (input := encModLeveledSelectorInput) (b := fun _ => 3)
-    (bits := ModLeveledSelectorInput.hopBits) (.const _) (by fun_prop)
-  have hr := hidx (input := encModLeveledSelectorInput) (b := fun x => x.primitive.depth)
-    (bits := ModLeveledSelectorInput.reverseBits) (by fun_prop) (by fun_prop)
-  have hk := hidx (input := encModLeveledSelectorInput) (b := fun x => x.primitive.capacity)
-    (bits := ModLeveledSelectorInput.bitBits) (by fun_prop) (by fun_prop)
-  dsimp only [idx] at hh hr hk
-  unfold selectorTag
-  refine .ite_decide (by polytime) ?_ (.const _)
-  refine .ite_decide (ComputableInPolyTime.unary_decide_eq hh (.const 0)) (.const _) ?_
-  refine .ite_decide (ComputableInPolyTime.unary_decide_eq hh (.const 1)) (.const _) ?_
-  refine .ite_decide (ComputableInPolyTime.unary_decide_eq hr (.const 0)) ?_ (.const _)
-  exact .ite_decide (ComputableInPolyTime.unary_decide_eq hk (.const 0)) (.const _) (.const _)
+  realize_ppt [selectorTag]
 
 private theorem tag_linear (a b : Bool) : ComputableInO (tagLeveledChoice a b)
     (Encryption.encChoiceOut encBool) (Encryption.encChoiceOut encBool)

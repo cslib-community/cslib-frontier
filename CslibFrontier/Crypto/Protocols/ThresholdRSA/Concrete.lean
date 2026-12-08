@@ -11,8 +11,8 @@ public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.ThresholdRSA
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.FieldTheory.Finite.Basic
-import Mathlib.Tactic.ComputeDegree
 
 /-!
 # Concrete security for practical threshold RSA signatures
@@ -124,10 +124,9 @@ private theorem thresholdPoly_eval_zero {m t : ℕ} (d : ZMod m) (a : Fin t → 
 
 theorem thresholdPolyLift_degree_le {m t : ℕ} (d : ZMod m) (a : Fin t → ZMod m) :
     (thresholdPolyLift d a).degree ≤ t := by
-  refine (Polynomial.degree_add_le _ _).trans (max_le ?_ ?_)
-  · exact Polynomial.degree_C_le.trans (Nat.cast_nonneg _)
-  · refine (Polynomial.degree_sum_le _ _).trans (Finset.sup_le fun k _ => ?_)
-    exact (Polynomial.degree_C_mul_X_pow_le _ _).trans (Nat.cast_le.mpr (by omega))
+  refine Polynomial.degree_le_natDegree.trans (Nat.cast_le.mpr ?_)
+  unfold thresholdPolyLift
+  nat_degree
 
 private theorem thresholdPolyLift_degree_lt {m t : ℕ} {α : Type*} {S : Finset α}
     (htS : t < S.card) (d : ZMod m) (a : Fin t → ZMod m) :
@@ -203,12 +202,6 @@ private theorem shiftPoly_eval_mem {m n : ℕ} (C : Finset (Fin n)) (inv : Fin n
   refine mul_eq_zero_of_right _ (Finset.prod_eq_zero hj ?_)
   simp [hinv j hj]
 
-private theorem shiftPoly_natDegree_le {m n : ℕ} (C : Finset (Fin n)) (inv : Fin n → ZMod m)
-    (δ : ZMod m) :
-    (shiftPoly C inv δ).natDegree ≤ C.card :=
-  (Polynomial.natDegree_C_mul_le δ _).trans ((Polynomial.natDegree_prod_le C _).trans
-    ((Finset.sum_le_sum fun _ _ => (by compute_degree! : _ ≤ 1)).trans (by simp)))
-
 private theorem shiftPoly_eq_thresholdPoly {m n t : ℕ} (C : Finset (Fin n)) (inv : Fin n → ZMod m)
     (δ : ZMod m) (hC : C.card ≤ t) :
     shiftPoly C inv δ =
@@ -222,8 +215,9 @@ private theorem shiftPoly_eq_thresholdPoly {m n t : ℕ} (C : Finset (Fin n)) (i
     by_cases hi : i < t
     · rw [thresholdPoly_coeff_succ (d := δ) (a := fun k => (shiftPoly C inv δ).coeff (k.val + 1))
         ⟨i, hi⟩]
-    · have hgt : (shiftPoly C inv δ).natDegree < i + 1 :=
-        (shiftPoly_natDegree_le C inv δ).trans_lt (by omega)
+    · have hgt : (shiftPoly C inv δ).natDegree < i + 1 := by
+        unfold shiftPoly
+        nat_degree
       rw [Polynomial.coeff_eq_zero_of_natDegree_lt hgt]
       simp only [thresholdPoly, Polynomial.coeff_add, Polynomial.coeff_C_succ, zero_add,
         Polynomial.finsetSum_coeff, Polynomial.coeff_C_mul_X_pow]

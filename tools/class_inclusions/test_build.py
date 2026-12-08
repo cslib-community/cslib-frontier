@@ -9,7 +9,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
+from unittest import mock
 
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parents[1]
@@ -189,6 +191,38 @@ class IndexTests(unittest.TestCase):
             "../CslibFrontier/Classes/NP.html#Cslib.Complexity.P_subset_NP"))
         self.assertIn("VP_ssubset_VNP", loaded)
         self.assertNotIn("VNP_subset_VP", loaded)
+
+    def test_library_facts_escapes_relations_and_stays_linear(self) -> None:
+        base_thms = ci.load_theorems(_base_extra_index())
+        thms = {
+            **base_thms,
+            "PCP_log_subset_NP": ("Cslib.PCP_log_subset_NP", "../CslibFrontier/M.html#x"),
+            "P_not_subset_NP": ("Cslib.P_not_subset_NP", "../CslibFrontier/M.html#y"),
+            "_subset_NP": ("Cslib._subset_NP", "../CslibFrontier/M.html#z1"),
+            "P_subset_": ("Cslib.P_subset_", "../CslibFrontier/M.html#z2"),
+        }
+        facts = ci.library_facts(ci.UNIFORM, thms)
+        self.assertIn(("PCP[log,1]", "subset", "NP", "PCP_log_subset_NP"), facts)
+        self.assertIn(("P", "not_subset", "NP", "P_not_subset_NP"), facts)
+        self.assertFalse(any(f[3] in ("_subset_NP", "P_subset_") for f in facts))
+
+        # Metacharacters in RELATIONS must be matched literally (via re.escape), not as regex wildcards.
+        with mock.patch.object(ci, "RELATIONS", ("a.b",)):
+            grid = {"A": "A", "B": "B"}
+            escaped_facts = ci.library_facts(
+                grid,
+                {
+                    "A_a.b_B": ("Cslib.A_a.b_B", "../CslibFrontier/M.html#1"),
+                    "A_axb_B": ("Cslib.A_axb_B", "../CslibFrontier/M.html#2"),
+                },
+            )
+        self.assertEqual(escaped_facts, [("A", "a.b", "B", "A_a.b_B")])
+
+        # Long multi-underscore names stay strictly linear.
+        adversarial = "a_" * 8192 + "b"
+        t0 = time.perf_counter()
+        ci.library_facts(ci.UNIFORM, {**base_thms, adversarial: ("Cslib." + adversarial, "../CslibFrontier/M.html#a")})
+        self.assertLess((time.perf_counter() - t0) * 1000.0, 150.0)
 
     def test_render_links_direct_marks_and_rejects_contradictions(self) -> None:
         index = _base_extra_index()

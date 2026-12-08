@@ -7,6 +7,7 @@ import contextlib
 import io
 import os
 import pathlib
+import random
 import subprocess
 import sys
 import tempfile
@@ -67,6 +68,14 @@ class LocalNameTests(unittest.TestCase):
         # Without a name, `by_cases` binds nothing: `Nat.Prime` and `p` are not bound here.
         self.assertEqual(self.names("by_cases Nat.Prime p"), set())
         self.assertEqual(self.names("have : ∀ y ∈ s, y ≤ t := foo"), {"y"})
+        # `generalize` binds both the optional hypothesis before `:` and the variable after `=`.
+        self.assertEqual(self.names("generalize h : f a = x"), {"h", "x"})
+        self.assertEqual(self.names("generalize f a = x"), {"x"})
+        self.assertEqual(self.names("generalize h1 : f a = x, h2 : g b = y at h0"),
+                         {"h1", "x", "h2", "y"})
+        self.assertEqual(self.names("generalize h : (a = b) = p"), {"h", "p"})
+        self.assertEqual(self.names("generalize (a : Nat) = x"), {"x"})
+        self.assertEqual(self.names("generalize h : f a = x; exact x"), {"h", "x"})
 
     def test_signature(self) -> None:
         # Anonymous instance binders and the statement's free names are not local.
@@ -156,6 +165,181 @@ class DetectionTests(unittest.TestCase):
                          (5, (), (8, 12), (17, 21)))
         self.assertIn("`first` (lines 8–12) and `second` (lines 17–21) share 5 tactic lines",
                       copy.text())
+
+    def test_generalize_bound_variable_is_not_counted_as_renaming(self) -> None:
+        def gen_body(hyp: str, var: str) -> str:
+            return (
+                f"  generalize {hyp} : Nat.succ n = {var}\n"
+                f"  rw [Nat.add_comm, Nat.add_sub_cancel, Nat.add_zero] at {hyp}\n"
+                f"  refine Nat.le_trans (Nat.le_add_right {var} 1) ?_\n"
+                f"  exact Nat.succ_le_succ (Nat.zero_le (List.length (List.replicate {var} true)))\n"
+                "  exact absurd (Nat.lt_irrefl 0) (Nat.not_lt_zero 0)\n"
+            )
+
+        self.write("CslibFrontier/Gen/A.lean",
+                   theorem("gen_a", gen_body("h1", "x")),
+                   theorem("gen_b", gen_body("h2", "y")))
+        proofs = pc.scan_file((self.root / "CslibFrontier/Gen/A.lean").read_text(), "CslibFrontier/Gen/A.lean")
+        # `x` is bound by `generalize`, so line 0 carries only `Nat.succ` (weight=1), not `x`.
+        self.assertEqual(proofs[0].lines[0].weight, 1)
+        found = self.find()
+        self.assertEqual([(c.a.name, c.b.name, c.renamed) for c in found],
+                         [("gen_a", "gen_b", ())])
+
+    def test_fast_prefilter_preserves_exact_parity_on_tricky_syntax(self) -> None:
+        # Exercise every edge case of the fast background prefilter: same-line `:= by <first>`,
+        # `· by` pure lines, `<;>` continuations, char/string/raw-string literals containing
+        # brackets, nested comments, and guillemet identifiers.
+        tricky = (
+            "  obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_le (Nat.le_of_lt_succ h)\n"
+            "  · by\n"
+            "  rw [hk, Nat.add_comm, Nat.add_sub_cancel] at h\n"
+            "  refine Nat.le_trans (Nat.le_add_right k 1) ?_\n"
+            "    <;> exact Nat.succ_le_succ (Nat.zero_le (List.length (List.replicate k true)))\n"
+            "  exact absurd (Nat.lt_irrefl 0) (Nat.not_lt_zero 0)\n"
+        )
+        same_line_head = (
+            "theorem bg_same_line (n : Nat) (h : n < 5) : n ≤ 5 := by "
+            "obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_le (Nat.le_of_lt_succ h)\n"
+            "  · by\n"
+            "  rw [hk, Nat.add_comm, Nat.add_sub_cancel] at h\n"
+            "  refine Nat.le_trans (Nat.le_add_right k 1) ?_\n"
+            "    <;> exact Nat.succ_le_succ (Nat.zero_le (List.length (List.replicate k true)))\n"
+            "  exact absurd (Nat.lt_irrefl 0) (Nat.not_lt_zero 0)\n"
+        )
+        literals_preamble = (
+            "def c1 : Char := '('\n"
+            'def s1 : String := "\\"(" \n'
+            'def r1 : String := r#"([{"#\n'
+            "/- outer /- ( -/ -/\n"
+        )
+        self.write("CslibFrontier/Tricky/Exam.lean", theorem("exam_t", tricky))
+        self.write("CslibFrontier/Other/BgSameLine.lean", literals_preamble + same_line_head)
+        self.write("CslibFrontier/Other/BgGuillemet.lean",
+                   "def «weird(» : Nat := 0\n" + theorem("bg_guil", tricky))
+        self.write("CslibFrontier/Other/BgNoise.lean",
+                   theorem("bg_noise", "  intro a\n  simp\n  omega\n  rfl\n"))
+
+        full_found, _ = pc.find(
+            self.root,
+            [
+                "CslibFrontier/Tricky/Exam.lean",
+                "CslibFrontier/Other/BgSameLine.lean",
+                "CslibFrontier/Other/BgGuillemet.lean",
+                "CslibFrontier/Other/BgNoise.lean",
+            ],
+            None,
+            scope="repo",
+        )
+        sub_found, _ = pc.find(self.root, ["CslibFrontier/Tricky/Exam.lean"], None, scope="repo")
+        sub_pairs = sorted((c.a.name, c.b.name) for c in sub_found)
+        full_exam_pairs = sorted(
+            (c.a.name, c.b.name) if c.a.name == "exam_t" else (c.b.name, c.a.name)
+            for c in full_found
+            if "exam_t" in (c.a.name, c.b.name)
+        )
+        self.assertEqual(sub_pairs, [("exam_t", "bg_guil"), ("exam_t", "bg_same_line")])
+        self.assertEqual(sub_pairs, full_exam_pairs)
+
+    def test_guillemet_in_examined_file_matches_plain_background_and_preserves_max_copies(self) -> None:
+        def body_with_local(ident: str) -> str:
+            return (
+                "  obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_le (Nat.le_of_lt_succ h)\n"
+                "  rw [hk, Nat.add_comm, Nat.add_sub_cancel, Nat.add_zero] at h\n"
+                f"  have {ident} := Nat.add_comm n 1\n"
+                "  refine Nat.le_trans (Nat.le_add_right k 1) ?_\n"
+                "  exact Nat.succ_le_succ (Nat.zero_le (List.length (List.replicate k true)))\n"
+            )
+
+        # 1. False-negative regression: examined proof uses `«x:y»` (present in every 4-line tail),
+        #    while background proof has no `«` and uses plain `xy`.
+        self.write("CslibFrontier/Exam/A.lean", theorem("exam_guil5", body_with_local("«x:y»")))
+        self.write("CslibFrontier/Bg/B.lean", theorem("bg_plain5", body_with_local("xy")))
+        full_fn, _ = pc.find(
+            self.root, ["CslibFrontier/Exam/A.lean", "CslibFrontier/Bg/B.lean"], None, scope="repo"
+        )
+        sub_fn, _ = pc.find(self.root, ["CslibFrontier/Exam/A.lean"], None, scope="repo")
+        self.assertEqual(len(full_fn), 1)
+        self.assertEqual([(c.a.name, c.b.name, c.n) for c in sub_fn], [("exam_guil5", "bg_plain5", 5)])
+
+        # 2. `max_copies` false-positive regression: two examined proofs with `«x=y»` plus 13 plain
+        #    background proofs (> max_copies=12) must be suppressed identically in scoped and full modes.
+        self.write(
+            "CslibFrontier/Exam/A.lean",
+            theorem("exam_a", body_with_local("«x=y»")),
+            theorem("exam_b", body_with_local("«x=y»")),
+        )
+        for idx in range(13):
+            self.write(f"CslibFrontier/Bg{idx}/B.lean", theorem(f"bg_{idx}", body_with_local("xy")))
+        all_paths = sorted(
+            str(p.relative_to(self.root)) for p in (self.root / "CslibFrontier").rglob("*.lean")
+        )
+        full_fp, _ = pc.find(self.root, all_paths, None, scope="repo", max_copies=12)
+        sub_fp, _ = pc.find(self.root, ["CslibFrontier/Exam/A.lean"], None, scope="repo", max_copies=12)
+        self.assertEqual(full_fp, [])
+        self.assertEqual(sub_fp, [])
+
+    def test_fast_strip_char_literal_newline_and_differential_parity_with_masks(self) -> None:
+        # End-to-end regression: `'\n'` inside a Lean character literal must preserve its newline
+        # in `_fast_strip_comments_strings` so scoped `find` matches full `find`.
+        exam_body = (
+            "  obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_le (Nat.le_of_lt_succ h)\n"
+            "  rw [hk, Nat.add_comm, Nat.add_sub_cancel, Nat.add_zero] at h\n"
+            "  have h1 := Nat.add_comm n 1\n"
+            "  refine Nat.le_trans (Nat.le_add_right k 1) ?_\n"
+            "  exact Nat.succ_le_succ (Nat.zero_le (List.length (List.replicate k true)))\n"
+        )
+        bg_body = (
+            "  obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_le (Nat.le_of_lt_succ h)\n"
+            "  rw [hk, Nat.add_comm, Nat.add_sub_cancel, Nat.add_zero] at h\n"
+            "  have h1 := Nat.add_comm n 1 '\n' refine Nat.le_trans (Nat.le_add_right k 1) ?_\n"
+            "  exact Nat.succ_le_succ (Nat.zero_le (List.length (List.replicate k true)))\n"
+        )
+        self.write("CslibFrontier/CharNl/Exam.lean", theorem("exam_t", exam_body))
+        self.write("CslibFrontier/Other/BgCharNl.lean", theorem("bg_t", bg_body))
+        full_found, _ = pc.find(
+            self.root,
+            ["CslibFrontier/CharNl/Exam.lean", "CslibFrontier/Other/BgCharNl.lean"],
+            None,
+            scope="repo",
+        )
+        sub_found, _ = pc.find(self.root, ["CslibFrontier/CharNl/Exam.lean"], None, scope="repo")
+        self.assertEqual(len(full_found), 1)
+        self.assertEqual([(c.a.name, c.b.name, c.n) for c in sub_found], [("exam_t", "bg_t", 5)])
+
+        # Differential fuzz check: 5,000 random Lean-like snippets must produce identical per-line
+        # `TOKEN_WORDS` streams (and identical unterminated-error outcomes) vs `masks(text)[1]`.
+        rng = random.Random(12815)
+        alphabet = [
+            "a", "b", " ", "\n", "--", "/-", "-/", "'", '"', "\\", 'r"', 'r#"', '"#',
+            "(", ")", "[", "]", ":=", "=>", "::", "«x:y»", "x", "\t", "0", "'a'", "'\\n'", "'\n'", "'\\''",
+        ]
+        for trial in range(5_000):
+            txt = "".join(rng.choices(alphabet, k=rng.randint(1, 30)))
+            try:
+                _, ref = pc.masks(txt)
+                ref_err = False
+            except ValueError:
+                ref = None
+                ref_err = True
+            fast = pc._fast_strip_comments_strings(txt)
+            if ref_err:
+                self.assertIsNone(fast, f"trial={trial} txt={txt!r}")
+            else:
+                self.assertIsNotNone(fast, f"trial={trial} txt={txt!r}")
+                assert ref is not None and fast is not None
+                self.assertEqual(
+                    [pc.TOKEN_WORDS.findall(ln) for ln in fast.split("\n")],
+                    [pc.TOKEN_WORDS.findall(ln) for ln in ref.split("\n")],
+                    f"trial={trial} txt={txt!r}",
+                )
+
+    def test_generalize_and_fast_strip_adversarial_linear_scaling(self) -> None:
+        t0 = time.perf_counter()
+        pc.bound_names(pc.tokens("generalize " * 8_000))
+        pc.bound_names(pc.tokens("generalize " + ", ".join(f"h{i} : f {i} = x{i}" for i in range(2_000))))
+        pc._fast_strip_comments_strings("a /- b -/ " * 6_000 + '"hello \\"world\\"" ' * 2_000)
+        self.assertLess(time.perf_counter() - t0, 1.0)
 
     def test_copy_across_directories_and_dir_scope(self) -> None:
         self.write("CslibFrontier/Area/A.lean", theorem("first", block()))

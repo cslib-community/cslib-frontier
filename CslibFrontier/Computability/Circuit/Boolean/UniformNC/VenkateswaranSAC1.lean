@@ -2318,15 +2318,13 @@ private theorem exists_pdaRoutines {α σ : Type} {enc : α ↪ List Bool} {encS
     Nonempty (PdaRoutines M start enc S) := by
   classical
   obtain ⟨cS, hS⟩ := hsize
-  have hhalted : ComputableInSpace M.halted encS encBool fun s => (encS s).length :=
-    (budget_finite (encC := encBool) (fun a : PdaNext => decide (a = .halt)) hpdaNext).of_enc_eq
-      fun _ => rfl
+  have hhalted : ComputableInSpace M.halted encS encBool fun s => (encS s).length := by
+    space [PushdownQueryMachine.halted]
   have hflag : ComputableInSpace (fun p : PassState σ => pdaFlagWord (M.pdaNext p.1))
-      (encPass encS) encBits fun p => (encPass encS p).length :=
-    budget_finite (encC := encBits) pdaFlagWord (budget_comp_linear hpdaNext (.fst _ _))
+      (encPass encS) encBits fun p => (encPass encS p).length := by
+    space
   have hstart' : ComputableInSpace (fun a => ((start a, 0, none) : PassState σ)) enc
-      (encPass encS) S :=
-    (hstart.prod ((ComputableInSpace.constZero 0).prod (.constZero none))).mono_le fun _ => le_rfl
+      (encPass encS) S := by space
   obtain ⟨TI, cI, hI, -⟩ := Internal.NormalForm.space hstart'
   obtain ⟨cE, hE⟩ := computableInTimeAndSpace_of_const
     (encIn := encProd (encPass encS) encBool) (encOut := encBits) ([] : List Bool)
@@ -2584,26 +2582,21 @@ private theorem recomputePda_next_inSpace {σ : Type} {encS : σ ↪ List Bool}
       (encProd (eRecomputePda σ encS) (encOption encBool)) (eRecomputePda σ encS)
       fun p => (encProd (eRecomputePda σ encS) (encOption encBool) p).length := by
   have hp := fst (eRecomputePda σ encS) (encOption encBool)
-  have hq := snd (eRecomputePda σ encS) (encOption encBool)
   have hinner := eRecomputePda_inner_budget σ encS hp
   have hcfg := eRecomputePda_cfg_budget σ encS hp
   have hcount := eRecomputePda_count_budget σ encS hp
   have hfound := eRecomputePda_found_budget σ encS hp
   have hans : ComputableInSpace (fun q : RecomputePdaState σ × Option Bool => q.1.answer)
-      _ (encOption encBool) _ :=
-    (budget_ite (budget_natIsZero hcount) (budget_optionSome hfound)
-      (budget_const none)).of_enc_eq fun _ => by
-        simp only [RecomputePdaState.answer, decide_eq_true_eq]
+      (encProd (eRecomputePda σ encS) (encOption encBool)) (encOption encBool)
+      (fun q => (encProd (eRecomputePda σ encS) (encOption encBool) q).length) := by
+    space [RecomputePdaState.answer]
   have hm := budget_comp_linear (hnext top b) (budget_prod hinner hans)
-  have hsym := nuSym_budget (eCfg_inputPos_budget hcfg) hq
   have hstep := budget_comp_linear (of_inO stepWith_inO)
-    (budget_prod (budget_prod (budget_const d) hcfg) hsym)
-  have heqSym : ComputableInSpace (fun q : Option ℕ × Option ℕ => decide (q.1 = q.2))
-      (encProd eSym eSym) encBool fun q => (encProd eSym eSym q).length :=
-    of_inO (ComputableInO.eq eSym)
+    (budget_prod (budget_prod (budget_const d) hcfg)
+      (nuSym_budget (eCfg_inputPos_budget hcfg) (snd (eRecomputePda σ encS) (encOption encBool))))
   have hnz : ComputableInSpace (fun q : RecomputePdaState σ × Option Bool =>
       decide ((stepWith d q.1.cfg (nuSym q.1.cfg.inputPos q.2)).2 ≠ some 0)) _ encBool _ :=
-    (budget_finite (encC := encBool) Bool.not (budget_comp_linear heqSym
+    (budget_boolNot (budget_comp_linear (of_inO (ComputableInO.eq eSym))
       (budget_prod hstep.snd' (budget_const (some 0))))).of_enc_eq fun _ => by simp
   have htick : ComputableInSpace (fun q : RecomputePdaState σ × Option Bool =>
       NondeterministicQueryMachine.tickOpt (q.1.count, q.1.found)
@@ -2789,24 +2782,18 @@ private theorem mem_LogCFL_of_pushdownQueryMachine_recompute {β σ : Type}
       ⟨⟨polyClock d_u x.length, fun i => tm.runFrom (tm.initCfg x) i.val,
         fun i => by simp [MultiTapeTM.step_iff, MultiTapeTM.runFrom_succ]⟩, rfl⟩
     exact hrun (hrt p (by simp [p, MultiTapeNTM.ComputationPath.time, MultiTapeNTM.RunPath.time]))
-  have hrec_id : ComputableInSpace (fun s : RecomputePdaState σ => s)
-      (eRecomputePda σ encS) (eRecomputePda σ encS) fun s => (eRecomputePda σ encS s).length :=
-    of_inO (ComputableInO.of_eq fun _ => rfl)
   obtain ⟨cS, hS⟩ := hsize
   obtain ⟨cq, hcq⟩ := hquery.length_le
   have hrec_size := recomputePda_size_le M d start hhalt_d hy
     (fun x r hr => (length_eCfg_le_cfgSpace d _ hr).trans
       (cfgSpace_desc_le ⟨ef, hef⟩ tm x (htm x).2.2 (u x))) hS hcq
   obtain ⟨R⟩ := exists_pdaRoutines (recomputePda M d)
-    (budget_natPred (eCfg_inputPos_budget (eRecomputePda_cfg_budget σ encS hrec_id)))
+    (by space [recomputePda])
     (recomputePda_next_inSpace M d hquery hnext hpdaNext)
-    (eRecomputePda_pending_budget σ encS hrec_id)
-    (budget_comp_linear (f := fun s : RecomputePdaState σ => s.inner) haccept
-      (eRecomputePda_inner_budget σ encS hrec_id))
+    (by space [recomputePda])
+    (by space [recomputePda])
     (fun x => recomputePdaStart M d (start x)) (fun x => Nat.log2 x.length + 1) (fun _ => le_rfl)
-    (eRecomputePda_mk_budget σ encS hstart (budget_const (Universal.init d))
-      (budget_natSucc (budget_comp_linear hquery hstart)) (budget_const false)
-      (budget_comp_linear hpdaNext hstart)) hrec_size
+    (by space [recomputePdaStart]) hrec_size
   have hrec_vp (x : List Bool) := recomputePda_validPop M d (start x) (hhalt_d x) (hy x) (hvp x)
   have hrec_halts (x : List Bool) :
       (recomputePda M d).HaltsWithin x (recomputePdaStart M d (start x))

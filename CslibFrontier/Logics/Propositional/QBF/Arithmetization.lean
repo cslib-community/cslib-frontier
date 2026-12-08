@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Logics.Propositional.QBF
 public import Mathlib.Algebra.Polynomial.Degree.Defs
 public import Mathlib.Algebra.Polynomial.Eval.Defs
-import Mathlib.Tactic.ComputeDegree
+import CslibFrontier.Tactic.NatDegree
 
 /-!
 # Arithmetization of quantified Boolean formulas with linearization
@@ -254,19 +254,19 @@ def degBound (x : V) : ArithQBF V → ℕ
 degrees. -/
 theorem Connective.natDegree_apply_le (o : Connective) (p q : R[X]) :
     (o.apply p q).natDegree ≤ p.natDegree + q.natDegree := by
-  cases o <;> dsimp only [Connective.apply] <;> compute_degree
+  cases o <;> dsimp only [Connective.apply] <;> nat_degree
 
 /-- Applying an operator at a constant `C t` to polynomials of degree at most `d` has degree at
 most `o.degMul * d`. -/
 theorem Operator.natDegree_apply_le (o : Operator) (t : R) {p q : R[X]} {d : ℕ}
     (hp : p.natDegree ≤ d) (hq : q.natDegree ≤ d) :
     (o.apply (C t) p q).natDegree ≤ o.degMul * d := by
-  cases o <;> dsimp only [Operator.apply, degMul] <;> compute_degree <;> omega
+  cases o <;> dsimp only [Operator.apply, degMul] <;> nat_degree
 
 /-- Applying an operator at `X` to constant polynomials `C a` and `C b` has degree at most `1`. -/
 theorem Operator.natDegree_apply_X_le (o : Operator) (a b : R) :
     (o.apply X (C a) (C b)).natDegree ≤ 1 := by
-  cases o <;> dsimp only [Operator.apply] <;> compute_degree!
+  cases o <;> dsimp only [Operator.apply] <;> nat_degree
 
 /-- The restriction of a formula to `x` has degree at most `degBound x`. -/
 theorem natDegree_restrict_le (x : V) : (e.restrict r x).natDegree ≤ e.degBound x := by
@@ -277,8 +277,7 @@ theorem natDegree_restrict_le (x : V) : (e.restrict r x).natDegree ≤ e.degBoun
   | case4 => simp only [degBound, natDegree_zero, le_refl] -- bot
   | case5 r e ih => -- not
     dsimp only [degBound]
-    compute_degree
-    omega
+    nat_degree
   | case6 r o e₁ e₂ ih₁ ih₂ => -- bin
     exact (Connective.natDegree_apply_le o _ _).trans (Nat.add_le_add ih₁ ih₂)
   | case7 r o => simpa [degBound] using Operator.natDegree_apply_X_le o _ _ -- op binding x

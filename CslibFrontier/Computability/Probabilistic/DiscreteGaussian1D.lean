@@ -18,17 +18,13 @@ public import CslibFrontier.Foundations.Probability.Gaussian.Int
 public import CslibFrontier.Foundations.Probability.Gaussian.SmoothingParameter
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Sqrt
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.PolyTime.FixedPointExp
 import CslibFrontier.Computability.Probabilistic.RejectionSampling
 import CslibFrontier.Foundations.Data.Nat.Clog
@@ -221,12 +217,7 @@ private theorem sampleZShift_bound (tail prec : ℕ) :
 private theorem computableInPolyTime_sampleZShift :
     ComputableInPolyTime (fun p : ℕ × ℕ => sampleZShift p.1 p.2)
       (encProd encUnary encUnary) encUnary := by
-  unfold sampleZShift
-  have hT := binary_clog_two.comp
-    (unary_to_binary.comp (unary_add' (fst encUnary encUnary) (const 3)))
-  have hP := binary_clog_two.comp
-    (unary_to_binary.comp (unary_add' (snd encUnary encUnary) (const 16)))
-  exact unary_add' (unary_add' (unary_mul' (const 3) hT) hP) (const 12)
+  polytime [sampleZShift]
 
 /-- Squared normalized rational distance `(x - c)² / s²`. -/
 private def sampleZRatArg (inp : SampleZInput) (x : ℤ) : ℚ :=
@@ -267,13 +258,11 @@ private theorem computableInPolyTime_sampleZQBits :
 
 private theorem computableInPolyTime_sampleZZFp :
     ComputableInPolyTime (fun p : SampleZInput × ℤ => sampleZZFp p.1 p.2)
-      (encProd SampleZInput.enc encIntBin) encNat := by
-  have hpi := computableInPolyTime_piApprox.comp
-    (computableInPolyTime_sampleZQBits.comp (fst SampleZInput.enc encIntBin))
-  have hK := unary_to_binary.comp
-    (computableInPolyTime_sampleZK.comp (fst SampleZInput.enc encIntBin))
-  have hr := computableInPolyTime_sampleZRatArg
-  exact binary_div' (binary_mul' hpi (by fun_prop)) (binary_mul' (by fun_prop) hK)
+      (encProd SampleZInput.enc encIntBin) encNat :=
+  binary_div' (binary_mul' (computableInPolyTime_piApprox.comp
+      (computableInPolyTime_sampleZQBits.comp (fst _ _))) (by polytime))
+    (binary_mul' (by polytime)
+      (unary_to_binary.comp (computableInPolyTime_sampleZK.comp (fst _ _))))
 
 /-- Numerator `w ≤ 2 ^ inp.prec` approximating `2 ^ inp.prec * exp(-π (x - c)² / s²)` in
 polynomial time. Returns `0` if `inp.sSq ≤ 0`. -/
@@ -296,18 +285,17 @@ private theorem sampleZWeightNum_le (inp : SampleZInput) (x : ℤ) :
 private theorem computableInPolyTime_sampleZWeightNum :
     ComputableInPolyTime (fun p : SampleZInput × ℤ => sampleZWeightNum p.1 p.2)
       (encProd SampleZInput.enc encIntBin) encNat := by
-  have hfst := fst SampleZInput.enc encIntBin
-  have hshift := computableInPolyTime_sampleZShiftOfInput.comp hfst
-  have hqBits := computableInPolyTime_sampleZQBits.comp hfst
-  have hK := computableInPolyTime_sampleZK.comp hfst
-  have hraw : ComputableInPolyTime
-      (fun p : SampleZInput × ℤ =>
-        expNegPow (p.1.prec + sampleZShift p.1.tail p.1.prec) (sampleZZFp p.1 p.2)
-          (4 * (p.1.tail + 3) ^ 2))
-      (encProd SampleZInput.enc encIntBin) encNat :=
-    ((hqBits.prod computableInPolyTime_sampleZZFp).prod hK).trans computableInPolyTime_expNegPow
+  have hshift := computableInPolyTime_sampleZShiftOfInput.comp (fst SampleZInput.enc encIntBin)
+  have hraw : ComputableInPolyTime (fun p : SampleZInput × ℤ =>
+      expNegPow (p.1.prec + sampleZShift p.1.tail p.1.prec) (sampleZZFp p.1 p.2)
+        (4 * (p.1.tail + 3) ^ 2)) (encProd SampleZInput.enc encIntBin) encNat :=
+    computableInPolyTime_expNegPow.comp
+      (((computableInPolyTime_sampleZQBits.comp (fst _ _)).prod
+        computableInPolyTime_sampleZZFp).prod (by polytime))
   exact ite_decide (condition := fun p : SampleZInput × ℤ => p.1.sSq ≤ 0) (by fun_prop) (const 0)
-    (binary_min' (by fun_prop) (binary_div' (binary_add' hraw (by fun_prop)) (by fun_prop)))
+    (binary_min' (binary_two_pow.comp (by polytime))
+      (binary_div' (binary_add' hraw (binary_two_pow.comp (unary_sub' hshift (const 1))))
+        (binary_two_pow.comp hshift)))
 
 end SampleZWeightPolyTime
 attribute [local fun_prop] computableInPolyTime_sampleZWeightNum
@@ -493,27 +481,21 @@ attribute [local irreducible] SampleZInput.enc encRat encIntBin encNat encUnary
 @[local fun_prop]
 private theorem computableInPolyTime_sampleZBitWidth :
     ComputableInPolyTime (fun inp : SampleZInput => Nat.clog 2 (2 * sampleZRadius inp + 1))
-      SampleZInput.enc encUnary := by
-  fun_prop
+      SampleZInput.enc encUnary :=
+  binary_clog_two.comp (by polytime)
 
 private theorem computableInPolyTime_sampleZAttempt :
     ComputableInPolyTime
       (fun p : SampleZInput × List Bool => (sampleZIntSpec p.1).attempt p.2)
       (encProd SampleZInput.enc encBits) (encSilentOption encIntBin) := by
-  have hfst := fst SampleZInput.enc encBits
-  have hsnd := snd SampleZInput.enc encBits
-  have hk := computableInPolyTime_sampleZBitWidth.comp hfst
-  have hidx := bitsBinaryValue.comp (bitsTakeWithInput hsnd hk)
-  have hcoin := bitsBinaryValue.comp (bitsDropWithInput hsnd hk)
-  have hx : ComputableInPolyTime
-      (fun p : SampleZInput × List Bool =>
-        p.1.center.floor - (sampleZRadius p.1 : ℤ) + (Cslib.BitString.binaryValue
-          (p.2.take (Nat.clog 2 (2 * sampleZRadius p.1 + 1))) : ℤ))
-      (encProd SampleZInput.enc encBits) encIntBin := by
-    fun_prop
-  have hw := (hfst.prod hx).trans computableInPolyTime_sampleZWeightNum
-  exact ite_decide (by fun_prop) (ite_decide (by fun_prop) (by fun_prop) (const none))
-    (const none)
+  have hk := computableInPolyTime_sampleZBitWidth.comp (fst SampleZInput.enc encBits)
+  have hidx : ComputableInPolyTime (fun p : SampleZInput × List Bool =>
+      BitString.binaryValue (p.2.take (Nat.clog 2 (2 * sampleZRadius p.1 + 1))))
+      (encProd SampleZInput.enc encBits) encNat :=
+    bitsBinaryValue.comp (bitsTakeWithInput (snd _ _) hk)
+  have hcoin := bitsBinaryValue.comp (bitsDropWithInput (snd _ _) hk)
+  exact ite_decide (binary_lt' hidx (by polytime))
+    (ite_decide (binary_lt' hcoin (by fun_prop)) (by fun_prop) (const none)) (const none)
 
 /-- Strict-PPT certificate for the 1-D discrete Gaussian sampler `sampleZ`. -/
 theorem isPPTOn_sampleZ : IsPPTOn SampleZInput.enc encIntBin sampleZ :=

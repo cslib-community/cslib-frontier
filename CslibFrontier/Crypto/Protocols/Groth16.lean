@@ -15,9 +15,9 @@ public import Mathlib.LinearAlgebra.BilinearMap
 public import Mathlib.LinearAlgebra.Lagrange
 import CslibFrontier.Foundations.Data.Polynomial.RingLagrange
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.Polynomial.Div
 import Mathlib.Data.Fin.Tuple.Basic
-import Mathlib.Tactic.ComputeDegree
 
 /-!
 # R1CS-to-QAP Compilation and Groth16 Pairing Verification
@@ -225,19 +225,6 @@ theorem R1CS.toQAP_satisfies_iff [Fact q.Prime] (inst : R1CS q m ℓ n)
   refine forall_congr' fun j => ?_
   simp only [QAP.residual, eval_sub, eval_mul, eval_evalLin_interpolate hinj, sub_eq_zero]
 
-/-- Degree bound `degree < m` for any linear combination of `m`-node Lagrange interpolants. -/
-private theorem degree_evalLin_interpolate_lt [Fact q.Prime] {k : ℕ} {roots : Fin m → ZMod q}
-    (hinj : Function.Injective roots) (mat : Fin m → Fin k → ZMod q)
-    (assignment : Fin k → ZMod q) :
-    (QAP.evalLin (fun i => Lagrange.interpolate Finset.univ roots (fun r => mat r i))
-      assignment).degree < (m : WithBot ℕ) := by
-  rw [QAP.evalLin, ← mem_degreeLT]
-  refine Submodule.sum_mem _ fun i _ => ?_
-  rw [← smul_eq_C_mul]
-  refine Submodule.smul_mem _ _ (mem_degreeLT.mpr ?_)
-  simpa only [Finset.card_univ, Fintype.card_fin] using
-    Lagrange.degree_interpolate_lt (fun r => mat r i) (s := Finset.univ) (v := roots) hinj.injOn
-
 /-- `natDegree` bound `< m' + 1` for a linear combination of `(m' + 1)`-node Lagrange
 interpolants. -/
 private theorem natDegree_evalLin_interpolate_lt [Fact q.Prime] {m' k : ℕ}
@@ -245,11 +232,10 @@ private theorem natDegree_evalLin_interpolate_lt [Fact q.Prime] {m' k : ℕ}
     (mat : Fin (m' + 1) → Fin k → ZMod q) (assignment : Fin k → ZMod q) :
     (QAP.evalLin (fun i => Lagrange.interpolate Finset.univ roots (fun r => mat r i))
       assignment).natDegree < m' + 1 := by
-  by_cases hp : QAP.evalLin (fun i => Lagrange.interpolate Finset.univ roots (fun r => mat r i))
-      assignment = 0
-  · rw [hp, natDegree_zero]
-    exact Nat.succ_pos m'
-  · exact (natDegree_lt_iff_degree_lt hp).mpr (degree_evalLin_interpolate_lt hinj mat assignment)
+  have _ (i : Fin k) :=
+    Lagrange.degree_interpolate_lt (fun r => mat r i) (s := Finset.univ) (v := roots) hinj.injOn
+  unfold QAP.evalLin
+  nat_degree
 
 /-- **Quotient degree bound**: for any quotient `h` witnessing
 `(inst.toQAP roots).residual pub priv = Lagrange.nodal Finset.univ roots * h` on distinct roots
@@ -281,8 +267,7 @@ theorem R1CS.toQAP_quotient_coeff_eq_zero [Fact q.Prime] (inst : R1CS q m ℓ n)
         natDegree_evalLin_interpolate_lt hinj _ _
       have hresDeg : ((inst.toQAP roots).residual pub priv).natDegree < 2 * (m' + 1) := by
         unfold QAP.residual
-        compute_degree
-        omega
+        nat_degree
       have hprodDeg :
           (Lagrange.nodal Finset.univ roots * h).natDegree = m' + 1 + h.natDegree := by
         rw [Lagrange.nodal_monic.natDegree_mul' hh, Lagrange.natDegree_nodal,

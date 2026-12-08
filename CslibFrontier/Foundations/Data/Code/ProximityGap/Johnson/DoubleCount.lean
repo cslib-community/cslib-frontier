@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.DegZ
 public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 public import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.LinearAlgebra.Lagrange
 
@@ -139,17 +140,8 @@ theorem exists_correlatedAgreement_of_lifted_poly {ι : Type*} [Fintype ι] [Dec
       exact Finset.sum_congr rfl fun j _ => by
         rw [Polynomial.eval_map_apply, Polynomial.C_mul_X_pow_eq_monomial]
     rw [Polynomial.eval_map_apply, hFZ]
-  have hP_L_deg_lt : P_L.degree < k := Polynomial.degree_map_le.trans_lt <|
-    (degree_sum_le _ _).trans_lt <| (Finset.sup_lt_iff (WithBot.bot_lt_coe _)).2 fun j _ =>
-      (degree_mul_le _ _).trans_lt <|
-        (add_le_add Polynomial.degree_map_le degree_C_le).trans_lt (by simpa using hPj_deg j)
-  have hPstar_deg_lt : Pstar.degree < k := by
-    rcases eq_or_ne Pstar 0 with rfl | h0
-    · exact WithBot.bot_lt_coe k
-    · rw [Polynomial.degree_eq_natDegree h0]; exact Nat.cast_lt.2 (by omega)
   have hPstar_eq : Pstar = P_L := sub_eq_zero.1 <| by_contra fun hne => by
-    have hdeg := (Polynomial.natDegree_lt_iff_degree_lt hne).2
-      ((degree_sub_le _ _).trans_lt (max_lt hPstar_deg_lt hP_L_deg_lt))
+    have hdeg : (Pstar - P_L).natDegree < k := by nat_degree
     let f_pts : ι → L := fun i => j_L (C (α i))
     have hcard := card_filter_eval_eq_zero_le hne (J.image f_pts)
     have hvan : ∀ x ∈ J.image f_pts, (Pstar - P_L).eval x = 0 := fun x hx => by
