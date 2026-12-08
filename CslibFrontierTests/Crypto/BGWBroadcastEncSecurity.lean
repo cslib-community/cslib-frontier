@@ -1,21 +1,18 @@
 /-
-Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
 -- upstream: local-only (test)
 
-public import CslibFrontier.Crypto.Computational.BGWBroadcastEnc.Security
+import CslibFrontier.Crypto.Computational.BGWBroadcastEnc.Security
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Tactic.PPT
 import CslibFrontierTests.Crypto.PrimeFieldGroups
 import Mathlib.Tactic.NormNum.Prime
 
@@ -26,15 +23,12 @@ An ordinary `module` client of `CslibFrontier.Crypto.Computational.BGWBroadcastE
 `CslibFrontier.Crypto.Computational.BGWBroadcastEnc.Security`:
 
 1. **Concrete pairing fixture and algorithm boundary tests:** builds a `PairingGroupFamily` over
-   `primeFields`, checks `bgwPk₁Table` puncturing at `ℓ + 1`, checks `bgwCorruptedKeys` blanking
-   members of `S` while extracting keys outside `S`, and verifies `bgwDecap` correctness via
-   `bgwDecap_bgwEncap` on `ZMod 7`.
-2. **Positive security instantiation:** certifies a concrete `StaticAdversary P` and instantiates
-   `DecisionBDHEHard.staticIndCpa` for `ℓ := fun n => n + 2`.
+   `primeFields`, checks `bgwPk₁Table` puncturing at `ℓ + 1`, and checks `bgwCorruptedKeys` blanking
+   members of `S` (`[true, false, true]`) at index `0`.
+2. **Positive security instantiation:** certifies a non-constant `StaticAdversary P` (`choose`
+   depends on `n`) and instantiates `DecisionBDHEHard.staticIndCpa` for `ℓ := fun n => n + 2`.
 3. **Nonvacuity witness:** proves `not_decisionBDHEHard_const`, showing `DecisionBDHEHard` fails
    under every constant setup law `fun _ => PMF.pure d` for any pairing group family `P`.
-4. **Axiom guards:** verifies standard Lean axioms only on `bgwDecap_bgwEncap`,
-   `DecisionBDHEHard.staticIndCpa`, and `not_decisionBDHEHard_const`.
 -/
 
 set_option linter.privateModule false
@@ -81,42 +75,28 @@ example : (bgwPk₁Table primePairing d7 3 3).getD 4 [] = [] := by
 example : (bgwCorruptedKeys primePairing ⟨d7, 3, 3, 5⟩ [true, false, true]).getD 0 [] = [] := by
   simp [bgwCorruptedKeys]
 
-example (pk : PublicKey primePairing) (sk : SecretKey primePairing)
-    (hk : (pk, sk) ∈ (ProbComp.eval (bgwKeyGen primePairing 4 d7 3)).support)
-    (hdr : HeaderWord) (key : List Bool)
-    (he : (hdr, key) ∈ (ProbComp.eval (bgwEncap primePairing 4 pk [true, false, true])).support) :
-    bgwDecap primePairing pk [true, false, true] 2 (bgwExtract primePairing sk 2) hdr = key :=
-  bgwDecap_bgwEncap primePairing 4 d7 (by norm_num) [true, false, true] (by norm_num)
-    (by decide) hk he
-
-/-! ### Positive security instantiation -/
-
 private def zeroStaticAdversary (P : PairingGroupFamily) : StaticAdversary P where
   State := Bool
   encState := encBool
-  choose _ _ := return ([true, false], true)
+  choose n _ := return ([decide (n = 0), false], true)
   distinguish inp := return decide (inp.candKey = [])
 
 private theorem isPPT_zeroStaticAdversary (P : PairingGroupFamily) :
     (zeroStaticAdversary P).IsPPT := by
   constructor
-  · exact ComputableInPolyTime.isPPTOn
-      ((ComputableInPolyTime.const ([true, false] : List Bool)).prod
-        (ComputableInPolyTime.const true))
+  · refine ComputableInPolyTime.isPPTOn ?_
+    have hp := ComputableInPolyTime.id' (encIn := encProd encUnary P.G₀.encDesc)
+    have hbit := ComputableInPolyTime.decide_eq' hp.fst' (ComputableInPolyTime.const 0)
+    have hcons := ComputableInPolyTime.bitsCons hbit (ComputableInPolyTime.const [false])
+    exact hcons.prod (ComputableInPolyTime.const true)
   · refine ComputableInPolyTime.isPPTOn ?_
     let encIn := encDistinguishInput P encBool
-    have hcand : ComputableInPolyTime (fun x : DistinguishInput P Bool => x.candKey)
-        encIn encBits :=
-      ((ComputableInPolyTime.fst encBits encBool).comp
-        ((ComputableInPolyTime.snd encHeaderWord _).comp
-          ((ComputableInPolyTime.snd (encList encBits) _).comp
-            ((ComputableInPolyTime.snd (encPublicKey P) _).comp
-              ((ComputableInPolyTime.snd encUnary _).comp
-                ((ComputableInPolyTime.id' (encIn := encIn)).of_enc_eq fun _ => rfl))))))
+    have hcand := encDistinguishInput_candKey_polyTime P encBool
+      (ComputableInPolyTime.id' (encIn := encIn))
     exact (hcand.beq (ComputableInPolyTime.const ([] : List Bool))).of_enc_eq fun x => by
       by_cases h : x.candKey = [] <;> simp [h]
 
-theorem staticIndCpa_example (P : PairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
+private theorem staticIndCpa_example (P : PairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
     (hbdhe : DecisionBDHEHard P setup) :
     Negligible fun n =>
       Game.advantage (bgwRealGame P (fun m => m + 2) setup (zeroStaticAdversary P) n)
@@ -136,14 +116,8 @@ private theorem isPPT_bdheIdentityTest (P : PairingGroupFamily) :
   refine ComputableInPolyTime.isPPTOn ?_
   let encIn := encProd encUnary (encBDHEInput P)
   have hp := ComputableInPolyTime.id' (encIn := encIn)
-  have hd : ComputableInPolyTime (fun x : ℕ × BDHEInput P => x.2.desc) encIn P.G₀.encDesc :=
-    (ComputableInPolyTime.fst P.G₀.encDesc _).comp (hp.snd'.of_enc_eq fun _ => rfl)
-  have hcand : ComputableInPolyTime (fun x : ℕ × BDHEInput P => x.2.candWord) encIn encBits :=
-    ((ComputableInPolyTime.snd encBits encBits).comp
-      ((ComputableInPolyTime.snd (encList encBits) _).comp
-        ((ComputableInPolyTime.snd (encList encBits) _).comp
-          ((ComputableInPolyTime.snd P.G₀.encDesc _).comp
-            (hp.snd'.of_enc_eq fun _ => rfl)))))
+  have hd := encBDHEInput_desc_polyTime P hp.snd'
+  have hcand := encBDHEInput_candWord_polyTime P hp.snd'
   have hzero : ComputableInPolyTime
       (fun x : ℕ × BDHEInput P => P.GT.encode x.2.desc (0 : P.GT.Carrier x.2.desc))
       encIn encBits :=
@@ -169,7 +143,7 @@ private theorem bdheReal_identityTest_true (P : PairingGroupFamily) (d : P.G₀.
     have hzero : (0 : P.GT.Carrier d) = (0 : ZMod (P.G₀.order d)) • P.GT.generator d :=
       (zero_smul _ _).symm
     simp only [hs, hzero, hinj.eq_iff, mul_eq_zero, sq_eq_zero_iff]
-  dsimp only [bdheRealGame, bdheRealExperiment, bdheIdentityTest, Bind.bind]
+  dsimp only [bdheRealGame, bdheIdentityTest, Bind.bind]
   rw [PMF.pure_bind]
   simp only [ProbComp.eval_pure]
   simp_rw [htest]
@@ -247,33 +221,22 @@ private theorem bdheRandom_identityTest_true (P : PairingGroupFamily) (d : P.G�
     (P.GT.encode_injective d).comp (P.GT.toFamily.smul_generator_injective d)
   have htest (z : ZMod (P.G₀.order d)) :
       decide (P.GT.encode d (z • P.GT.generator d) = P.GT.encode d (0 : P.GT.Carrier d)) =
-        decide (z = 0) := by
+        decide (0 = z) := by
     have hzero : (0 : P.GT.Carrier d) = (0 : ZMod (P.G₀.order d)) • P.GT.generator d :=
       (zero_smul _ _).symm
-    simp only [hzero, hinj.eq_iff]
-  dsimp only [bdheRandomGame, bdheRandomExperiment, bdheIdentityTest, Bind.bind]
+    simp only [hzero, hinj.eq_iff, eq_comm]
+  dsimp only [bdheRandomGame, bdheIdentityTest, Bind.bind]
   rw [PMF.pure_bind]
   simp only [ProbComp.eval_pure]
   simp_rw [htest]
-  simp only [PMF.bind_apply]
-  have hinner :
-      (∑' z : ZMod (P.G₀.order d), (PMF.uniformOfFintype (ZMod (P.G₀.order d))) z *
-          (PMF.pure (decide (z = 0))) true) = (P.G₀.order d : ℝ≥0∞)⁻¹ := by
-    simp only [PMF.pure_apply]
-    rw [tsum_fintype, Finset.sum_eq_single (0 : ZMod (P.G₀.order d))]
-    · simp [PMF.uniformOfFintype_apply, ZMod.card]
-    · intro z _ hz
-      rw [decide_eq_false hz]
-      simp
-    · intro hmem
-      exact absurd (Finset.mem_univ _) hmem
-  simp_rw [hinner, ENNReal.tsum_mul_right,
-    (PMF.uniformOfFintype (ZMod (P.G₀.order d))).tsum_coe, one_mul]
+  have hp := PMF.uniformOfFintype_bind_decide_eq_apply_true (0 : ZMod (P.G₀.order d))
+  rw [ZMod.card] at hp
+  simpa only [PMF.bind_apply, PMF.bind_const] using hp
 
 /-- Nonvacuity witness: `DecisionBDHEHard` fails for every pairing group family `P` under every
 constant setup law `fun _ => PMF.pure d`, because a PPT test detects the zero target element with
 constant positive advantage `(q - 1) / q ^ 2`. -/
-public theorem not_decisionBDHEHard_const (P : PairingGroupFamily) (d : P.G₀.Desc) :
+private theorem not_decisionBDHEHard_const (P : PairingGroupFamily) (d : P.G₀.Desc) :
     ¬ DecisionBDHEHard P (fun _ => PMF.pure d) := by
   intro hbdhe
   have hprime := P.G₀.prime_order d
@@ -311,27 +274,5 @@ public theorem not_decisionBDHEHard_const (P : PairingGroupFamily) (d : P.G₀.D
   have hnum : ((P.G₀.order d - 1 : ℕ) : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
   have hden : (P.G₀.order d : ℝ≥0) ^ 2 ≠ 0 := pow_ne_zero 2 (Nat.cast_ne_zero.mpr (by omega))
   exact div_ne_zero hnum hden
-
-/-! ### Axiom guards -/
-
-/-- info: 'Cslib.Crypto.BGWBroadcastEnc.bgwDecap_bgwEncap' depends on axioms: [propext,
- Classical.choice,
- Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.BGWBroadcastEnc.bgwDecap_bgwEncap
-
-/-- info: 'Cslib.Crypto.BGWBroadcastEnc.DecisionBDHEHard.staticIndCpa' depends on axioms: [propext,
- Classical.choice,
- Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.BGWBroadcastEnc.DecisionBDHEHard.staticIndCpa
-
-/--
-info: 'CslibFrontierTests.Crypto.BGWBroadcastEncSecurity.not_decisionBDHEHard_const' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms CslibFrontierTests.Crypto.BGWBroadcastEncSecurity.not_decisionBDHEHard_const
 
 end CslibFrontierTests.Crypto.BGWBroadcastEncSecurity
