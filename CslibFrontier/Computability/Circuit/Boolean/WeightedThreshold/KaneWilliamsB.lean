@@ -17,6 +17,7 @@ import CslibFrontier.Foundations.Data.Finset.Markov
 import CslibFrontier.Probability.SmallBias.Correlation
 import CslibFrontier.Probability.SmallBias.Powering
 import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # The Kane–Williams depth-three function: gate, wire and correlation bounds
@@ -445,12 +446,12 @@ theorem card_eval_eq_kaneWilliamsB_le_of_unforced_mean_le (hℓ : 0 < ℓ)
         kaneWilliamsB r ℓ (embedUpdate (kaneWilliamsLiveVar n k ℓ σ) w u)} : ℝ) ≤
       2 ^ k * ((1 + γ) / 2) + 2 ^ k * (if kaneWilliamsMessage n k ℓ w ∈ bad then 1 else 0) +
         2 ^ k * (if Q < U σ w then 1 else 0) := by
-    have hle : (#{u : BitString k | f (embedUpdate (kaneWilliamsLiveVar n k ℓ σ) w u) =
-        kaneWilliamsB r ℓ (embedUpdate (kaneWilliamsLiveVar n k ℓ σ) w u)} : ℝ) ≤ 2 ^ k := by
-      exact_mod_cast (card_le_univ _).trans_eq (by simp)
+    have hle : #{u : BitString k | f (embedUpdate (kaneWilliamsLiveVar n k ℓ σ) w u) =
+        kaneWilliamsB r ℓ (embedUpdate (kaneWilliamsLiveVar n k ℓ σ) w u)} ≤ 2 ^ k :=
+      (card_le_univ _).trans_eq (by simp)
     have hγ2 : 0 ≤ 2 ^ k * ((1 + γ) / 2) := by positivity
     split_ifs with hb hq hq
-    any_goals linarith only [hle, hγ2, h2k]
+    any_goals cast_linarith [hle, hγ2, h2k]
     have hh : IsDepthTwoOverWeights (W σ) Q
         fun u => f (embedUpdate (kaneWilliamsLiveVar n k ℓ σ) w u) :=
       (hU σ w).mono (not_lt.mp hq)
@@ -724,9 +725,8 @@ private theorem discriminator_condition (hp : 1 ≤ p) {t : ℕ} (ht : 4 * t ≤
     calc a ≤ (1 / 2) ^ 3 := pow_le_pow_of_le_one (by norm_num) (by norm_num) (by omega)
       _ = 1 / 8 := by norm_num
   have hta : (t : ℝ) * a ≤ 1 / 4 := by
-    have hcast : (4 : ℝ) * t ≤ 2 ^ (3 * p) := by exact_mod_cast ht
     rw [ha, one_div_pow, ← div_eq_mul_one_div, div_le_iff₀ (by positivity)]
-    linarith only [hcast]
+    cast_linarith
   have h7 : (1 / 2 : ℝ) ^ (7 * p) ≤ a ^ 2 := by
     rw [ha, ← pow_mul]; exact pow_le_pow_of_le_one (by norm_num) (by norm_num) (by omega)
   have hb1 : ((t : ℝ) + 1) * (1 / 2) ^ (7 * p) ≤ ((t : ℝ) + 1) * a ^ 2 := by gcongr
@@ -756,10 +756,9 @@ private theorem exists_survivorBudget {R : ℕ} (hR : R ≤ n) :
 /-- For `0 < ℓ ≤ 2 ^ p`, `ℓ √ℓ ≤ 2 ^ (3 p)`. -/
 private theorem mul_sqrt_le_two_pow (hℓ : 0 < ℓ) (hℓp : ℓ ≤ 2 ^ p) :
     (ℓ : ℝ) * Real.sqrt ℓ ≤ 2 ^ (3 * p) := by
-  have hℓ1 : (1 : ℝ) ≤ ℓ := by exact_mod_cast hℓ
   have hℓ' : (ℓ : ℝ) ≤ 2 ^ p := by exact_mod_cast hℓp
   have hsℓ : Real.sqrt ℓ ≤ ℓ :=
-    Real.sqrt_le_iff.mpr ⟨by linarith, by nlinarith⟩
+    Real.sqrt_le_iff.mpr ⟨by positivity, by cast_nlinarith⟩
   calc (ℓ : ℝ) * Real.sqrt ℓ ≤ 2 ^ p * 2 ^ p :=
         mul_le_mul hℓ' (hsℓ.trans hℓ') (Real.sqrt_nonneg _) (by positivity)
     _ ≤ 2 ^ (3 * p) := by

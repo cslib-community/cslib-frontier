@@ -145,8 +145,7 @@ theorem logb_ncard_accepted_le [Nontrivial U] (hfree : RectangleFree N.accepted 
     mod_cast N.ncard_accepted_le_pow hfree hbig π hw hd hm
   have hlog := Real.logb_le_logb_add_of_le_mul_pow hq hpos hle
   rw [Real.logb_mul (by positivity) (by positivity), Real.logb_pow] at hlog
-  push_cast at hlog
-  linarith
+  cast_linarith
 
 end Network
 

@@ -12,9 +12,9 @@ public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 import CslibFrontier.Foundations.BooleanAnalysis.Bernoulli
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.Nat.Log
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -159,9 +159,8 @@ private theorem abs_one_sub_sum_le {T : Fin K → Bool} {w : Fin K → ℝ} {B :
     _ ≤ 1 + ∑ j with T j = true, B := add_le_add_right (sum_le_sum fun j _ => hw j) 1
     _ ≤ 1 + K * B := by
         rw [sum_const, nsmul_eq_mul]
-        have : (#{j | T j = true} : ℝ) ≤ K := by
-          exact_mod_cast (card_filter_le _ _).trans (card_univ.trans (Fintype.card_fin K)).le
-        nlinarith
+        cast_nlinarith [(card_filter_le univ fun j => T j = true).trans_eq
+          (card_univ.trans (Fintype.card_fin K))]
 
 /-- A product of factors `1 - ∑_{j ∈ T c} w j` is at most `(1 + K B) ^ |κ|` in absolute value. -/
 private theorem abs_prod_le {T : κ → Fin K → Bool} {w : Fin K → ℝ} {B : ℝ} (hB : 0 ≤ B)
@@ -389,9 +388,6 @@ private theorem nine_div_fifty_le {r z : ℕ} (h₁ : 2 ^ r ≤ z) (h₂ : z < 2
   have hzN : (z : ℝ) * 2 ≥ N := by
     rw [hN, pow_succ]
     exact_mod_cast Nat.mul_le_mul_right 2 h₁
-  have hzN' : (z : ℝ) + 1 ≤ N := by
-    rw [hN]
-    exact_mod_cast Nat.succ_le_of_lt h₂
   set p : ℝ := 1 / N with hp
   set q : ℝ := 1 - p with hq
   have hpq : p + q = 1 := by ring
@@ -416,8 +412,8 @@ private theorem nine_div_fifty_le {r z : ℕ} (h₁ : 2 ^ r ≤ z) (h₂ : z < 2
           have hpq' : p / q = 1 / (N - 1) := by
             rw [hp, hq, hp]
             field_simp
-          rw [hpq', mul_neg, mul_one_div, neg_le_neg_iff, div_le_one (by linarith)]
-          linarith
+          rw [hpq', mul_neg, mul_one_div, neg_le_neg_iff, div_le_one (by linarith), hN]
+          cast_linarith
       _ ≤ q ^ (z - 1) := pow_le_pow_left₀ (Real.exp_pos _).le hexp _
   have he : Real.exp 1 < 25 / 9 := Real.exp_one_lt_d9.trans (by norm_num)
   have he' : 9 / 25 < Real.exp (-1) := by
@@ -498,11 +494,11 @@ theorem exists_sum_andMiss_le {X : Type*} [Fintype X] (hK : K < 2 ^ ℓ) (ν : X
   have hsum (x : X) : ∑ r, μ r x ≤ ν x := by
     simp only [μ]
     rw [sum_ite_const_zero, nsmul_eq_mul]
-    have hcard : (#{r : Fin ℓ | 0 < z x ∧ Nat.log 2 (z x) = r} : ℝ) ≤ 1 := by
-      exact_mod_cast card_le_one.2 fun a ha c hc => by
+    have hcard : #{r : Fin ℓ | 0 < z x ∧ Nat.log 2 (z x) = r} ≤ 1 :=
+      card_le_one.2 fun a ha c hc => by
         simp only [mem_filter, mem_univ, true_and] at ha hc
         exact Fin.ext (ha.2.symm.trans hc.2)
-    nlinarith [hν x]
+    cast_nlinarith [hν x]
   calc ∑ x with AndMiss S (u x), ν x
       = ∑ x, if AndMiss S (u x) then ν x else 0 := sum_filter _ _
     _ ≤ ∑ x, ∑ r, μ r x * ∏ i, f x (T r i) := sum_le_sum fun x _ => hpoint x

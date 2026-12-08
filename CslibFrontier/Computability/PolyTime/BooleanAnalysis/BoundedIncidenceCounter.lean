@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.PolyTime.BooleanAnalysis.BoundedIncide
 public import CslibFrontier.Computability.PolyTime.CNF.BranchedSparseCNFCounter
 import CslibFrontier.Computability.PolyTime.BooleanAnalysis.BoundedIncidenceStepCert
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Computability.Complexity.FineGrained.SparseBranchAsymptotics
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolynomialQueries
@@ -28,7 +29,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.Fold
 import Mathlib.Data.List.GetD
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -152,9 +152,8 @@ private theorem threeTerm_product_le_two_pow {β β' n' b w a q c_meas d_max c_d
     (by omega : 1 ≤ R) (by omega : R ≤ Q) hq_real
   have hM : (((2 * D + 1) ^ c_meas : ℕ) : ℝ) ≤ Real.exp
       (((c_deg : ℝ) + 4) * (n' : ℝ) * (ReplacementParams.tau n' * Real.log (2 * D + 1))) := by
-    refine nat_pow_le_exp_of_le (by push_cast; linarith) hc_meas ?_
-    push_cast
-    nlinarith [Nat.cast_nonneg (α := ℝ) c_deg, mul_nonneg (Nat.cast_nonneg (α := ℝ) n')
+    refine nat_pow_le_exp_of_le (by cast_linarith) hc_meas ?_
+    cast_nlinarith [mul_nonneg (Nat.cast_nonneg (α := ℝ) n')
       (mul_nonneg hF.tau_pos.le
         (Real.log_nonneg (le_add_of_nonneg_left (mul_nonneg zero_le_two (Nat.cast_nonneg D)))))]
   have hG : ((2 ^ d_max : ℕ) : ℝ) ≤

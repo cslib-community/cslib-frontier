@@ -15,6 +15,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Nat.Size
 import CslibFrontier.Probability.PMF.EventBind
 
@@ -546,8 +547,8 @@ private theorem fit_of_approx {m p N N₀ N₁ : ℕ} {e e₀ e₁ : ℕ × ℕ}
   have hu₁ := upper_of_approx he₁
   have hM : ((m - 1 : ℕ) : ℝ) = m - 1 := by rw [Nat.cast_sub hm, Nat.cast_one]
   have hp' : (0 : ℝ) < p := Nat.cast_pos.2 (by omega)
-  have hpm : 2 * (m : ℝ) ≤ p + 1 := by exact_mod_cast Nat.le_add_of_sub_le hp
-  have hdiv : (2 * (m : ℝ) - 1) / p ≤ 1 := (div_le_one hp').2 (by linarith only [hpm])
+  have hdiv : (2 * (m : ℝ) - 1) / p ≤ 1 :=
+    (div_le_one hp').2 (by cast_linarith [Nat.le_add_of_sub_le hp])
   have hkey : ((m : ℝ) - 1) * (1 + 1 / p) ≤ m * (1 - 1 / p) :=
     sub_nonneg.1 ((sub_nonneg.2 hdiv).trans_eq (by ring))
   have hN' : (N : ℝ) = N₀ + N₁ := by exact_mod_cast hN
@@ -666,12 +667,11 @@ private theorem precision_aux (ℓ q : ℕ) :
     ((3 * ℓ + 1 : ℕ) : ℝ) * (1 / 2 : ℝ) ^ precision ℓ q ≤ (1 / 2 : ℝ) ^ q / 4 := by
   have hpow : (1 / 2 : ℝ) ^ precision ℓ q = (1 / 2) ^ q / 16 * (1 / 2) ^ ℓ := by
     rw [precision, pow_add, pow_add]; ring
-  have h2 : ((ℓ + 1 : ℕ) : ℝ) ≤ 2 ^ ℓ := by exact_mod_cast Nat.lt_two_pow_self
   have hx : (2 : ℝ) ^ ℓ * (1 / 2) ^ ℓ = 1 := by rw [← mul_pow]; norm_num
   have hb : ((3 * ℓ + 1 : ℕ) : ℝ) * (1 / 2) ^ ℓ ≤ 4 := by
     calc ((3 * ℓ + 1 : ℕ) : ℝ) * (1 / 2) ^ ℓ ≤ 4 * 2 ^ ℓ * (1 / 2) ^ ℓ :=
           mul_le_mul_of_nonneg_right
-            (by push_cast at h2 ⊢; linarith only [h2, (Nat.cast_nonneg ℓ : (0 : ℝ) ≤ ℓ)])
+            (by cast_linarith [Nat.lt_two_pow_self (n := ℓ)])
             (by positivity)
       _ = 4 := by rw [mul_assoc, hx, mul_one]
   rw [hpow, mul_left_comm]
@@ -690,9 +690,8 @@ private theorem half_le_stepFactor_pow (ℓ q : ℕ) :
     (by linarith only [hδ1]) (3 * ℓ)
   have haux := precision_aux ℓ q
   have hq : (1 / 2 : ℝ) ^ q ≤ 1 := pow_le_one₀ (by norm_num) (by norm_num)
-  push_cast at hbern haux
   rw [← sub_eq_add_neg] at hbern
-  linarith only [hbern, haux, hq, hδ, mul_neg (3 * (ℓ : ℝ)) ((1 / 2 : ℝ) ^ precision ℓ q),
+  cast_linarith [hbern, haux, hq, hδ, mul_neg (3 * (ℓ : ℝ)) ((1 / 2 : ℝ) ^ precision ℓ q),
     add_one_mul (3 * (ℓ : ℝ)) ((1 / 2 : ℝ) ^ precision ℓ q)]
 
 private theorem half_le_levelFactor_pow (ℓ : ℕ) : 1 / 2 ≤ levelFactor (damping ℓ) ^ ℓ := by
@@ -727,8 +726,7 @@ private theorem final_aux (ℓ q : ℕ) :
   have hq0 : (0 : ℝ) ≤ (1 / 2) ^ q := by positivity
   have hq1 : (1 / 2 : ℝ) ^ q ≤ 1 := pow_le_one₀ (by norm_num) (by norm_num)
   have hA : 1 - (1 / 2 : ℝ) ^ q / 4 ≤ (1 - (1 / 2) ^ precision ℓ q) ^ (3 * ℓ + 1) := by
-    push_cast at hbern haux
-    linarith only [hbern, haux, mul_neg (3 * (ℓ : ℝ) + 1) ((1 / 2 : ℝ) ^ precision ℓ q)]
+    cast_linarith [hbern, haux, mul_neg (3 * (ℓ : ℝ) + 1) ((1 / 2 : ℝ) ^ precision ℓ q)]
   have hB : 1 - (1 / 2 : ℝ) ^ q / 4 ≤ 1 - (7 / 8) ^ trials q := by linarith only [hc]
   calc 1 - (1 / 2 : ℝ) ^ q ≤ (1 - (1 / 2) ^ q / 4) * (1 - (1 / 2) ^ q / 4) := by
         nlinarith only [hq0]
