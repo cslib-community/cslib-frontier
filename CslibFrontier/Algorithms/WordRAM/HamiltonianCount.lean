@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.Lean.TSP.HamiltonianCount
 public import CslibFrontier.Computability.WordRAM.Function
 public import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 import CslibFrontier.Computability.WordRAM.InputArray
+import CslibFrontier.Computability.WordRAM.Realization.ArrayOps
 import CslibFrontier.Computability.WordRAM.Realization.ArrayScan
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.Structure

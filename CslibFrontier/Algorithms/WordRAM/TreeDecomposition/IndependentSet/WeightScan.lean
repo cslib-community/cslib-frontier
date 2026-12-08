@@ -153,12 +153,12 @@ theorem forgetWeightProg_spec {w : ℕ} (args : ForgetWeightArgs) {wtL LP LB : L
       have hwu : s.mem (args.wtPtr + s.mem (args.bagBPtr + k)) =
           wtL.getD (s.mem (args.bagBPtr + k)) 0 := by
         rw [hwt.get _ hu, List.getElem_eq_getD 0]
+      have hwf_hi : args.wtPtr + s.mem (args.bagBPtr + k) < s.frontier := by
+        have := hwt.1
+        omega
       dsimp only [forgetWeightStep]
-      refine Memory.FramedTriple.mono
-        (Memory.FramedTriple.read_bind (c := args.bagPLen) (by have := hwt.1; omega)
-          (Memory.FramedTriple.call_eq (c₂ := 0) hbm subset_rfl
-            (Memory.FramedTriple.pure ⟨?_, rfl⟩)))
-        (by omega) fun _ _ => id
+      framed_triple
+      refine ⟨?_, rfl⟩
       dsimp only
       rw [← hacc, hwu, hLB.get k (by omega), List.drop_eq_getElem_cons (i := k) (by omega)]
       dsimp only [forgetWeight]
@@ -166,11 +166,11 @@ theorem forgetWeightProg_spec {w : ℕ} (args : ForgetWeightArgs) {wtL LP LB : L
   have hft : Memory.FramedTriple w s (forgetWeightProg args) (args.bagBLen * (args.bagPLen + 2))
       ∅ fun r t => r = forgetWeight (fun u => wtL.getD u 0) LP LB args.mask ∧ t = s := by
     unfold forgetWeightProg
-    refine Memory.FramedTriple.mono (Memory.FramedTriple.call (c₂ := 0) hfold subset_rfl
-      fun st t ⟨h, ht⟩ _ => Memory.FramedTriple.pure ⟨?_, ht⟩) (by simp [Nat.mul_comm])
-      fun _ _ => id
-    rw [← hlenB, List.drop_length] at h
-    simpa only [forgetWeight, Nat.add_zero] using h
+    framed_triple
+    · obtain ⟨h, ht⟩ := (framedTriple_iff_realization.mp hfold).2.2.2
+      rw [List.drop_of_length_le hlenB.le] at h
+      exact ⟨by simpa only [forgetWeight, Nat.add_zero] using h, ht⟩
+    · simp only [Nat.add_zero, Nat.mul_comm, le_refl]
   obtain ⟨hv, hc, -, hres, hst⟩ := framedTriple_iff_realization.mp hft
   exact ⟨hv, hst, hres, hc⟩
 

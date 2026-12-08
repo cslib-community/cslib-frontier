@@ -116,9 +116,7 @@ theorem subsetBagProg_spec {w : ℕ} (args : SubsetBagArgs)
       have hbm := bagMemProg_framed (w := w) ⟨s.mem (args.scopePtr + k), args.bagPtr, args.bagLen⟩
         hbag hbag_len
       dsimp only [subsetBagStep]
-      refine Memory.FramedTriple.mono
-        (Memory.FramedTriple.call_eq (c₂ := 0) hbm subset_rfl (Memory.FramedTriple.pure ⟨?_, rfl⟩))
-        (Nat.add_zero _).le fun _ _ => id
+      framed_triple
       rw [hfd, hscope.get k (by omega), List.take_add_one,
         List.getElem?_eq_getElem (by omega), memBag_eq_decide]
       simp only [Option.toList_some, List.forall_mem_append, List.forall_mem_singleton]

@@ -10,10 +10,10 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.CSP.VariableElimination
 public import CslibFrontier.Computability.WordRAM.ListArray
-public import CslibFrontier.Computability.WordRAM.Realization.ArrayScan
 public import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 public import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
+import CslibFrontier.Computability.WordRAM.Realization.ArrayScan
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -100,11 +100,11 @@ theorem lookupAssign_state (args : LookupArgs) (s : Memory.State) :
 
 theorem lookupAssign_cost (args : LookupArgs) (s : Memory.State) :
     memoryCost (lookupAssign args) s ≤ args.outLen := by
-  unfold lookupAssign arrayFoldProg
-  simp only [memoryCost_bind', memoryCost_pure, Nat.add_zero]
-  simpa only [Nat.one_mul, Nat.add_zero] using memoryCost_iterate_le_of (arrayFoldStep lookupStep) 1
-    ⟨args.dom, args.target⟩ (fun _ _ => by simp [arrayFoldStep, lookupStep, client_simps])
-    args.outLen (args.outPtr, ⟨args.idx, 0, 0⟩) s
+  unfold lookupAssign
+  rw [memoryCost_bind', memoryCost_pure, Nat.add_zero]
+  simpa only [Nat.zero_add, Nat.one_mul] using
+    memoryCost_arrayFoldProg_le (step := lookupStep) (c := 0) (fun _ _ => le_rfl)
+      ⟨args.dom, args.target⟩ args.outPtr args.outLen ⟨args.idx, 0, 0⟩ s
 
 theorem lookupAssign_valid {w : ℕ} (args : LookupArgs) {s : Memory.State}
     (hb : args.outPtr + args.outLen ≤ s.frontier) :
@@ -151,15 +151,12 @@ theorem lookupAssign_result {args : LookupArgs} {us : List ℕ} {s : Memory.Stat
     (hus : Block.HoldsList args.outPtr us s.mem) (hlen : us.length = args.outLen) :
     (Memory.spec 0).clientResult s (lookupAssign args) =
       assignScope us (lsbDecode args.dom us.length args.idx) args.target := by
-  have hus_eq : (List.ofFn fun i : Fin args.outLen => s.mem (args.outPtr + i.val)) = us := by
-    refine List.ext_getElem (by simp [hlen]) fun i _ h₂ => ?_
-    simpa [Block.read] using hus ⟨i, h₂⟩
   unfold lookupAssign
   rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_pure]
   change ((Memory.spec 0).clientResult s
     (arrayFoldProg (fun ((e, a), v) => pure (lookupFoldFn e a v))
       ⟨args.dom, args.target⟩ args.outPtr args.outLen ⟨args.idx, 0, 0⟩)).ans = _
-  rw [arrayFoldProg_pure_result (f := lookupFoldFn), hus_eq, foldl_lookupFoldFn_eq]
+  rw [arrayFoldProg_pure_result_holdsList (f := lookupFoldFn) hus hlen, foldl_lookupFoldFn_eq]
 
 theorem lookupAssign_realizes :
     Realizes .exact lookupAssign WordEncoding.encode WordEncoding.encode

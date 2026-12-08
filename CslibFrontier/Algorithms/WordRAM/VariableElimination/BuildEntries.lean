@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.SumDomain
+import CslibFrontier.Computability.WordRAM.Realization.ArrayScan
 import CslibFrontier.Tactic.Realize
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.List

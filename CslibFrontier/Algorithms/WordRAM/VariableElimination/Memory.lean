@@ -9,12 +9,12 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.CSP.VariableElimination
-public import CslibFrontier.Computability.WordRAM.Realization.ArrayScan
 public import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 public import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.Computability.WordRAM.Realization.PrefixFrame
 public import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.Computability.WordRAM.Realization.ArrayScan
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.UpdateSimp
 

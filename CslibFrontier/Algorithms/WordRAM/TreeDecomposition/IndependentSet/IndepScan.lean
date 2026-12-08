@@ -11,7 +11,6 @@ public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.Scan
 import CslibFrontier.Computability.WordRAM.Realization.ArrayScan
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.WramOmega
 
@@ -131,8 +130,8 @@ private theorem noAdjScanProg_spec {w m : ℕ} (args : NoAdjArgs) {adjL xs : Lis
           adjL.getD (args.x * m + s.mem (args.ptr + k)) 0 := by
         rw [hnv, Nat.add_assoc, hadj.get _ hidx_lt, List.getElem_eq_getD 0]
       dsimp only [noAdjStep]
-      refine Memory.FramedTriple.read_bind (c := 0) haddr
-        (Memory.FramedTriple.pure ⟨⟨by split_ifs <;> omega, ?_⟩, rfl⟩)
+      framed_triple
+      refine ⟨⟨by split_ifs <;> omega, ?_⟩, rfl⟩
       dsimp only
       rw [← hiff, hentry, hxs.get k (by omega), List.drop_eq_getElem_cons (i := k) (by omega)]
       dsimp only [noAdjInst]
@@ -140,9 +139,10 @@ private theorem noAdjScanProg_spec {w m : ℕ} (args : NoAdjArgs) {adjL xs : Lis
       · simp
       · by_cases hbit : curM % 2 = 1 <;> simp [hbit, adj, and_comm]
   unfold noAdjScanProg
-  refine Memory.FramedTriple.mono (Memory.FramedTriple.call (c₂ := 0) hfold subset_rfl
-    fun st t ⟨⟨hok, hiff⟩, ht⟩ _ => Memory.FramedTriple.pure ⟨?_, ht⟩) (by omega) fun _ _ => id
-  rw [← hlen, List.drop_length] at hiff
+  framed_triple
+  obtain ⟨⟨hok, hiff⟩, ht⟩ := (framedTriple_iff_realization.mp hfold).2.2.2
+  rw [List.drop_of_length_le hlen.le] at hiff
+  refine ⟨?_, ht⟩
   rcases hok with h | h <;> simp [h, noAdjInst] at hiff ⊢ <;> simp [hiff]
 
 private theorem holdsIn_drop_step {m len j cur : ℕ} {xs : List ℕ} {t : Memory.State}

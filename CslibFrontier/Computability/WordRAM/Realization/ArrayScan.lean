@@ -8,24 +8,25 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.WordRAM.Realization.ArrayOps
-import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
+public import CslibFrontier.Computability.WordRAM.ListArray
+public import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.Tactic.Fits
+import CslibFrontier.Computability.WordRAM.Realization.Structure
 import CslibFrontier.Tactic.Realize
 
 /-!
 # Parameterized read-only array folds, linear membership scans, and exponentiation
 
-This module extends the verified `Memory.Prog` array primitives of
-`CslibFrontier.Computability.WordRAM.Realization.ArrayOps` with:
+This module provides reusable read-only `Memory.Prog` scan and exponentiation primitives:
 
 1. `arrayFoldProg`: a parameterized read-only left fold over a contiguous memory slice
    `[base, base + len)`, pairing a region-empty `Memory.FramedTriple` specification
    (`arrayFoldProg_framed`, plus pure-step `List.foldl` specialization
-   `arrayFoldProg_pure_framed`) with a uniform
-   `Realizes .exact` (`work = 0`) certificate (`realizes_arrayFoldProg`) discharged from a pure
-   accumulator invariant on the unchanged memory state.
+   `arrayFoldProg_pure_framed`) and total-interpreter cost/result laws
+   (`memoryCost_arrayFoldProg_le`, `arrayFoldProg_pure_result`,
+   `arrayFoldProg_pure_result_holdsList`) with a uniform `Realizes .exact` (`work = 0`)
+   certificate (`realizes_arrayFoldProg`) discharged from a pure accumulator invariant on the
+   unchanged memory state.
 2. `arrayContainsProg`: linear membership scan over `[base, base + len)`, returning `1` iff
    `target` occurs in the slice and `0` otherwise, instantiated directly from `arrayFoldProg`.
 3. `powProg`: bounded-word repeated-multiplication exponentiation computing `base ^ exp` in `exp`
@@ -36,17 +37,18 @@ All constructions and specifications are original Word-RAM realization infrastru
 
 ## Main definitions
 
-* `Cslib.WordRAM.Realization.arrayFoldStep`, `Cslib.WordRAM.Realization.arrayFoldProg`:
-  parameterized read-only array-fold step and loop combinator.
+* `Cslib.WordRAM.Realization.arrayFoldProg`: parameterized read-only array-fold loop combinator.
 * `Cslib.WordRAM.Realization.arrayContainsProg`: linear membership scan over `[base, base + len)`.
 * `Cslib.WordRAM.Realization.powProg`: bounded-word exponentiation `base ^ exp`.
 
 ## Main results
 
 * `Cslib.WordRAM.Realization.arrayFoldProg_state`,
-  `Cslib.WordRAM.Realization.arrayFoldProg_pure_result`,
+  `Cslib.WordRAM.Realization.memoryCost_arrayFoldProg_le`,
   `Cslib.WordRAM.Realization.arrayFoldProg_framed`,
   `Cslib.WordRAM.Realization.arrayFoldProg_pure_framed`,
+  `Cslib.WordRAM.Realization.arrayFoldProg_pure_result`,
+  `Cslib.WordRAM.Realization.arrayFoldProg_pure_result_holdsList`,
   `Cslib.WordRAM.Realization.realizes_arrayFoldProg`: specifications and realization certificate
   for `arrayFoldProg`.
 * `Cslib.WordRAM.Realization.arrayContainsProg_state`,
@@ -68,9 +70,7 @@ open Cslib.DataStructure
 
 /-! ## Parameterized read-only array fold (`arrayFoldProg`) -/
 
-/-- One step of a read-only fold over a contiguous memory slice: read the word at `cur`, pass
-`((env, acc), v)` to `step`, and advance `cur` by `1`. -/
-@[expose] def arrayFoldStep {Env Acc : Type}
+private def arrayFoldStep {Env Acc : Type}
     (step : (Env × Acc) × ℕ → Memory.Prog Acc) (x : Env × (ℕ × Acc)) : Memory.Prog (ℕ × Acc) := do
   let (env, (cur, acc)) := x
   let v ← Memory.read cur
@@ -79,7 +79,7 @@ open Cslib.DataStructure
 
 /-- Read-only left fold over the `len` consecutive words `[base, base + len)`, starting from
 accumulator `init` and updating it at each word via `step ((env, acc), v)`. -/
-@[expose] def arrayFoldProg {Env Acc : Type}
+def arrayFoldProg {Env Acc : Type}
     (step : (Env × Acc) × ℕ → Memory.Prog Acc) (env : Env) (base len : ℕ) (init : Acc) :
     Memory.Prog Acc := do
   let res ← iterate (arrayFoldStep step) env len (base, init)
@@ -100,6 +100,20 @@ theorem arrayFoldProg_state {Env Acc : Type} {step : (Env × Acc) × ℕ → Mem
         StateTransitionSpec.clientState_pure])
     len (base, init) s
 
+/-- Total-interpreter memory cost bound for `arrayFoldProg step`: at most `(c + 1) * len` when
+each step costs at most `c`. -/
+theorem memoryCost_arrayFoldProg_le {Env Acc : Type}
+    {step : (Env × Acc) × ℕ → Memory.Prog Acc} {c : ℕ}
+    (hstep : ∀ x t, memoryCost (step x) t ≤ c)
+    (env : Env) (base len : ℕ) (init : Acc) (s : Memory.State) :
+    memoryCost (arrayFoldProg step env base len init) s ≤ (c + 1) * len := by
+  unfold arrayFoldProg
+  rw [memoryCost_bind', memoryCost_pure, Nat.add_zero]
+  exact memoryCost_iterate_le_of (arrayFoldStep step) (c + 1) env (fun x t => by
+    dsimp only [arrayFoldStep]
+    simp only [memoryCost_bind', memoryCost_read, memoryCost_pure, Nat.add_zero]
+    exact Nat.add_comm 1 c ▸ Nat.add_le_add_left (hstep _ _) 1) len (base, init) s
+
 /-- Framed triple specification for `arrayFoldProg` with an arbitrary read-only step `step` of
 memory cost at most `c`. Total memory cost is at most `(c + 1) * len` with empty frame `∅`. -/
 theorem arrayFoldProg_framed {Env Acc : Type} {step : (Env × Acc) × ℕ → Memory.Prog Acc}
@@ -118,18 +132,14 @@ theorem arrayFoldProg_framed {Env Acc : Type} {step : (Env × Acc) × ℕ → Me
       dsimp only at hcur hinv
       subst ht hcur
       refine ⟨trivial, ?_⟩
+      have hs := hstep k hk acc hinv
       dsimp only [arrayFoldStep]
-      refine Memory.FramedTriple.mono
-        (Memory.FramedTriple.read_bind (c := c) (by omega)
-          (Memory.FramedTriple.call (c₂ := 0) (hstep k hk acc hinv) subset_rfl
-            fun acc' t' ⟨hinv', ht'⟩ _ => Memory.FramedTriple.pure ⟨by omega, hinv', ht'⟩))
-        (by omega) fun _ _ => id)
+      framed_triple
+      exact ⟨by omega, (framedTriple_iff_realization.mp hs).2.2.2⟩)
     fun _ _ ⟨_, hinv, ht⟩ _ => ⟨hinv, ht⟩
   unfold arrayFoldProg
-  exact Memory.FramedTriple.mono
-    (Memory.FramedTriple.call (c₂ := 0) hloop subset_rfl
-      fun _ _ h _ => Memory.FramedTriple.pure h)
-    (by omega) fun _ _ => id
+  framed_triple
+  exact (framedTriple_iff_realization.mp hloop).2.2.2
 
 /-- Framed triple specification for `arrayFoldProg` with a pure step `f : Env → Acc → ℕ → Acc`:
 costs at most `len`, preserves `s` exactly, and returns the `List.foldl` over the `len` words
@@ -169,16 +179,29 @@ theorem arrayFoldProg_pure_result {Env Acc : Type} {f : Env → Acc → ℕ → 
       dsimp only at hcur hacc
       subst hcur
       have hsub : len - j = (len - (j + 1)) + 1 := by omega
-      refine ⟨rfl, by omega, ?_, ?_⟩
-      · change base + (len - (j + 1)) + 1 = base + (len - j)
-        omega
-      · change f env acc (s.mem (base + (len - (j + 1)))) = _
-        rw [hsub, List.ofFn_succ', List.concat_eq_append, List.foldl_append, List.foldl_cons,
-          List.foldl_nil, hacc]
-        rfl)
-    (n := len) (a := (base, init)) (s := s)
-    ⟨rfl, le_rfl, by simp, by simp⟩
+      refine ⟨rfl, by omega, by change base + (len - (j + 1)) + 1 = base + (len - j); omega, ?_⟩
+      change f env acc (s.mem (base + (len - (j + 1)))) = _
+      rw [hsub, List.ofFn_succ', List.concat_eq_append, List.foldl_append, List.foldl_cons,
+        List.foldl_nil, hacc]
+      rfl)
+    (n := len) (a := (base, init)) (s := s) ⟨rfl, le_rfl, by simp, by simp⟩
   simpa only [Nat.sub_zero] using h.2.2.2
+
+private theorem ofFn_mem_eq_of_holdsList {base len : ℕ} {xs : List ℕ} {mem : ℕ → ℕ}
+    (hxs : Block.HoldsList base xs mem) (hlen : xs.length = len) :
+    (List.ofFn fun i : Fin len => mem (base + i.val)) = xs := by
+  refine List.ext_getElem (by simp [hlen]) fun i _ h₂ => ?_
+  simpa [Block.read] using hxs ⟨i, h₂⟩
+
+/-- In the total memory interpreter, a pure-step `arrayFoldProg` over a `Block.HoldsList` slice
+evaluates to `xs.foldl (f env) init`, with no frontier precondition. -/
+theorem arrayFoldProg_pure_result_holdsList {Env Acc : Type} {f : Env → Acc → ℕ → Acc}
+    {env : Env} {base len : ℕ} {init : Acc} {xs : List ℕ} {s : Memory.State}
+    (hxs : Block.HoldsList base xs s.mem) (hlen : xs.length = len) :
+    (Memory.spec 0).clientResult s
+        (arrayFoldProg (fun ((e, a), v) => pure (f e a v)) env base len init) =
+      xs.foldl (f env) init := by
+  rw [arrayFoldProg_pure_result (f := f), ofFn_mem_eq_of_holdsList hxs hlen]
 
 private theorem arrayFoldStep_iterationSafe {Env Acc : Type}
     {step : (Env × Acc) × ℕ → Memory.Prog Acc}
@@ -191,8 +214,7 @@ private theorem arrayFoldStep_iterationSafe {Env Acc : Type}
       (Memory.spec 0).clientState s (step ((env, acc), s.mem (base + k))) = s ∧
       inv (k + 1) ((Memory.spec 0).clientResult s (step ((env, acc), s.mem (base + k))))) :
     iterationSafe (arrayFoldStep step)
-      (fun w (e, (cur, acc)) t =>
-        stepSafe w ((e, acc), t.mem cur) t ∧ Fits w (cur + 1))
+      (fun w (e, (cur, acc)) t => stepSafe w ((e, acc), t.mem cur) t ∧ Fits w (cur + 1))
       w env len (base, init) s := by
   refine iterationSafe_of_stepInv _ _ w _
     (fun rem (st : ℕ × Acc) t =>
@@ -202,72 +224,14 @@ private theorem arrayFoldStep_iterationSafe {Env Acc : Type}
   subst t
   dsimp only at hcur hinv
   subst hcur
-  have hk : len - (rem + 1) < len := by omega
-  obtain ⟨hsafe, hst, hinv'⟩ := hstep (len - (rem + 1)) hk acc hinv
-  have hstep_res : (Memory.spec 0).clientResult s
-      (arrayFoldStep step (env, (base + (len - (rem + 1)), acc))) =
-      (base + (len - (rem + 1)) + 1,
-        (Memory.spec 0).clientResult s (step ((env, acc), s.mem (base + (len - (rem + 1)))))) := by
-    dsimp only [arrayFoldStep]
-    rw [clientResult_bind_read, StateTransitionSpec.clientResult_bind, hst,
-      StateTransitionSpec.clientResult_pure]
-  have hstep_st : (Memory.spec 0).clientState s
-      (arrayFoldStep step (env, (base + (len - (rem + 1)), acc))) = s := by
-    dsimp only [arrayFoldStep]
-    rw [clientState_bind_read, StateTransitionSpec.clientState_bind, hst,
-      StateTransitionSpec.clientState_pure]
-  refine ⟨⟨hsafe, by fits⟩, ?_⟩
-  rw [hstep_res, hstep_st]
+  obtain ⟨hsafe, hst, hinv'⟩ := hstep (len - (rem + 1)) (by omega) acc hinv
   have hsub : len - (rem + 1) + 1 = len - rem := by omega
-  refine ⟨by omega, ?_, rfl, hsub ▸ hinv'⟩
-  dsimp only
-  omega
-
-private theorem realizes_arrayFoldAdvance {Env Acc : Type} {kE kA : ℕ}
-    (eE : Env ↪ (Fin kE → ℕ)) (eA : Acc ↪ (Fin kA → ℕ)) :
-    let eIn := appendWords eE (appendWords wordWords eA)
-    let eAfterStep := appendWords (appendWords eIn wordWords) eA
-    Realizes .exact
-      (fun x : ((Env × (ℕ × Acc)) × ℕ) × Acc => pure (x.1.1.2.1 + 1, x.2))
-      eAfterStep (appendWords wordWords eA)
-      (fun w (((_, (cur, _)), _), _) _ => Fits w (cur + 1)) (fun _ _ => 0) := by
-  intro eIn eAfterStep
-  let ixCur : Fin (kE + (1 + kA)) := Fin.natAdd kE (Fin.castAdd kA 0)
-  let ixCur' : Fin (((kE + (1 + kA)) + 1) + kA) := Fin.castAdd kA (Fin.castAdd 1 ixCur)
-  let ixAcc' (j : Fin kA) : Fin (((kE + (1 + kA)) + 1) + kA) :=
-    Fin.natAdd ((kE + (1 + kA)) + 1) j
-  have hUniv : (Finset.univ : Finset (Fin (((kE + (1 + kA)) + 1) + kA))).Nonempty :=
-    ⟨ixCur', Finset.mem_univ _⟩
-  let g : Fin (1 + kA) → (Fin (((kE + (1 + kA)) + 1) + kA) → ℕ) → ℕ :=
-    Fin.addCases (fun _ v => v ixCur' + 1) (fun j v => v (ixAcc' j))
-  let bound : (Fin (((kE + (1 + kA)) + 1) + kA) → ℕ) → ℕ :=
-    fun v => max (v ixCur' + 1) (Finset.univ.sup' hUniv v)
-  refine (Realizes.pure₀ (B := .exact) eAfterStep (appendWords wordWords eA)
-    (fun (((_, (cur, _)), _), acc') => (cur + 1, acc')) g (P := fun _ => True)
-    (bound := bound) (need := fun w v => Fits w (v ixCur' + 1))
-    (fun _ => Fin.addCases
-      (fun j => by
-        simp [g, ixCur', ixCur, eAfterStep, eIn, wordWords, appendWords_castAdd,
-          appendWords_natAdd])
-      (fun j => by simp [g, ixAcc', eAfterStep, appendWords_natAdd]))
-    (fun i => by
-      refine Fin.addCases (fun _ => ?_) (fun j => ?_) i
-      · dsimp only [g, bound]
-        rw [Fin.addCases_left]
-        exact .add
-          (.proj ixCur' fun _ _ => le_trans (Nat.le_succ _) (le_max_left _ _))
-          (.const 1 fun _ _ => le_trans (Nat.le_add_left _ _) (le_max_left _ _))
-          fun _ _ => le_max_left _ _
-      · dsimp only [g, bound]
-        rw [Fin.addCases_right]
-        exact .proj (ixAcc' j) fun v _ =>
-          le_trans (Finset.le_sup' v (Finset.mem_univ _)) (le_max_right _ _))
-    (fun w v hw _ hfit => max_lt_iff.mpr ⟨hfit, (Finset.sup'_lt_iff hUniv).mpr fun j _ => hw j⟩)
-    ).consequence_valid ?_
-  rintro w ⟨⟨⟨e, ⟨cur, acc⟩⟩, v⟩, acc'⟩ s _ _ _ hfit
-  refine ⟨trivial, ?_⟩
-  simpa [ixCur', ixCur, eAfterStep, eIn, wordWords, appendWords_castAdd, appendWords_natAdd]
-    using hfit
+  refine ⟨⟨hsafe, by fits⟩, ?_⟩
+  dsimp only [arrayFoldStep]
+  rw [clientResult_bind_read, StateTransitionSpec.clientResult_bind, hst,
+    StateTransitionSpec.clientResult_pure, clientState_bind_read,
+    StateTransitionSpec.clientState_bind, hst, StateTransitionSpec.clientState_pure]
+  exact ⟨by omega, by dsimp only; omega, rfl, hsub ▸ hinv'⟩
 
 private theorem realizes_arrayFoldStep {Env Acc : Type} {kE kA : ℕ}
     (eE : Env ↪ (Fin kE → ℕ)) (eA : Acc ↪ (Fin kA → ℕ))
@@ -277,51 +241,59 @@ private theorem realizes_arrayFoldStep {Env Acc : Type} {kE kA : ℕ}
       stepSafe (fun _ _ => 0)) :
     Realizes .exact (arrayFoldStep step)
       (appendWords eE (appendWords wordWords eA)) (appendWords wordWords eA)
-      (fun w (e, (cur, acc)) t =>
-        stepSafe w ((e, acc), t.mem cur) t ∧ Fits w (cur + 1))
+      (fun w (e, (cur, acc)) t => stepSafe w ((e, acc), t.mem cur) t ∧ Fits w (cur + 1))
       (fun _ _ => 0) := by
   let eIn := appendWords eE (appendWords wordWords eA)
   let eAfterRead := appendWords eIn wordWords
+  let eAfterStep := appendWords eAfterRead eA
   let ixCur : Fin (kE + (1 + kA)) := Fin.natAdd kE (Fin.castAdd kA 0)
+  let ixCur' : Fin (((kE + (1 + kA)) + 1) + kA) := Fin.castAdd kA (Fin.castAdd 1 ixCur)
+  have : NeZero (((kE + (1 + kA)) + 1) + kA) := ⟨by omega⟩
   have hRead : Realizes .exact (fun x : Env × (ℕ × Acc) => Memory.read x.2.1) eIn wordWords
-      (fun _ _ _ => True) (fun _ _ => 0) := by
-    refine (Realizes.read (B := .exact) eIn ixCur).congr fun ⟨e, cur, acc⟩ => ?_
-    simp [eIn, ixCur, appendWords_natAdd, appendWords_castAdd, wordWords]
+      (fun _ _ _ => True) (fun _ _ => 0) :=
+    (Realizes.read (B := .exact) eIn ixCur).congr fun ⟨_, _, _⟩ => by
+      simp [eIn, ixCur, appendWords_natAdd, appendWords_castAdd, wordWords]
   let ixStep : Fin ((kE + kA) + 1) → Fin ((kE + (1 + kA)) + 1) :=
-    Fin.addCases
-      (Fin.addCases
-        (fun j => Fin.castAdd 1 (Fin.castAdd (1 + kA) j))
-        (fun j => Fin.castAdd 1 (Fin.natAdd kE (Fin.natAdd 1 j))))
-      (fun j => Fin.natAdd (kE + (1 + kA)) j)
+    Fin.addCases (Fin.addCases (fun j => Fin.castAdd 1 (Fin.castAdd (1 + kA) j))
+      (fun j => Fin.castAdd 1 (Fin.natAdd kE (Fin.natAdd 1 j)))) (Fin.natAdd (kE + (1 + kA)))
   have hStep := hstep.reindex (fun ((e, (_, acc)), v) => ((e, acc), v)) eAfterRead ixStep fun _ =>
-    Fin.addCases
-      (Fin.addCases
-        (fun j => by simp [ixStep, eAfterRead, eIn, appendWords_castAdd])
-        (fun j => by simp [ixStep, eAfterRead, eIn, appendWords_castAdd, appendWords_natAdd]))
+    Fin.addCases (Fin.addCases (fun j => by simp [ixStep, eAfterRead, eIn, appendWords_castAdd])
+      (fun j => by simp [ixStep, eAfterRead, eIn, appendWords_castAdd, appendWords_natAdd]))
       (fun j => by simp [ixStep, eAfterRead, appendWords_natAdd])
-  refine (hRead.bind₀ (hStep.bind₀ (realizes_arrayFoldAdvance eE eA))).consequence_valid ?_
+  let bound (v : Fin (((kE + (1 + kA)) + 1) + kA) → ℕ) : ℕ :=
+    max (v ixCur' + 1) (Finset.univ.sup' Finset.univ_nonempty v)
+  have hAdv : Realizes .exact
+      (fun x : ((Env × (ℕ × Acc)) × ℕ) × Acc => pure (x.1.1.2.1 + 1, x.2))
+      eAfterStep (appendWords wordWords eA)
+      (fun w (((_, (cur, _)), _), _) _ => Fits w (cur + 1)) (fun _ _ => 0) := by
+    refine (Realizes.pure₀ (B := .exact) eAfterStep (appendWords wordWords eA)
+      (fun (((_, (cur, _)), _), acc') => (cur + 1, acc'))
+      (Fin.addCases (fun _ v => v ixCur' + 1) (fun j v => v (Fin.natAdd _ j)))
+      (P := fun _ => True) (bound := bound) (need := fun w v => Fits w (v ixCur' + 1))
+      (fun _ => Fin.addCases
+        (fun _ => by
+          simp [ixCur', ixCur, eAfterStep, eAfterRead, eIn, wordWords, appendWords_castAdd,
+            appendWords_natAdd])
+        (fun j => by simp [eAfterStep, appendWords_natAdd]))
+      (fun i => by
+        refine Fin.addCases (fun _ => ?_) (fun j => ?_) i
+        · rw [Fin.addCases_left]
+          exact .add (.proj ixCur' fun _ _ => le_trans (Nat.le_succ _) (le_max_left _ _))
+            (.const 1 fun _ _ => le_trans (Nat.le_add_left _ _) (le_max_left _ _))
+            fun _ _ => le_max_left _ _
+        · rw [Fin.addCases_right]
+          exact .proj (Fin.natAdd _ j) fun v _ =>
+            le_trans (Finset.le_sup' v (Finset.mem_univ _)) (le_max_right _ _))
+      (fun _ _ hw _ hfit =>
+        max_lt_iff.mpr ⟨hfit, (Finset.sup'_lt_iff Finset.univ_nonempty).mpr fun j _ => hw j⟩)
+      ).consequence_valid ?_
+    rintro w ⟨⟨⟨e, ⟨cur, acc⟩⟩, v⟩, acc'⟩ _ _ _ _ hfit
+    exact ⟨trivial, by
+      simpa [ixCur', ixCur, eAfterStep, eAfterRead, eIn, wordWords, appendWords_castAdd,
+        appendWords_natAdd] using hfit⟩
+  refine (hRead.bind₀ (hStep.bind₀ hAdv)).consequence_valid ?_
   rintro w ⟨e, ⟨cur, acc⟩⟩ s _ _ _ ⟨hsafe, hfit⟩
   exact ⟨trivial, hsafe, hfit⟩
-
-private theorem realizes_arrayFoldProj {Env Acc : Type} {kE kA : ℕ}
-    (eE : Env ↪ (Fin kE → ℕ)) (eA : Acc ↪ (Fin kA → ℕ)) :
-    let eState := appendWords wordWords eA
-    let eIn := appendWords (appendWords (appendWords eE wordWords) wordWords) eA
-    Realizes .exact (fun ((_, res) : (((Env × ℕ) × ℕ) × Acc) × (ℕ × Acc)) => pure res.2)
-      (appendWords eIn eState) eA (fun _ _ _ => True) (fun _ _ => 0) := by
-  intro eState eIn
-  let ixOut (j : Fin kA) : Fin ((((kE + 1) + 1) + kA) + (1 + kA)) :=
-    Fin.natAdd _ (Fin.natAdd 1 j)
-  have hUniv : (Finset.univ : Finset (Fin ((((kE + 1) + 1) + kA) + (1 + kA)))).Nonempty :=
-    ⟨Fin.natAdd _ (Fin.castAdd _ 0), Finset.mem_univ _⟩
-  refine (Realizes.pure₀ (B := .exact) (appendWords eIn eState) eA
-    (fun (_, res) => res.2) (fun j v => v (ixOut j)) (P := fun _ => True)
-    (bound := fun v => Finset.univ.sup' hUniv v) (need := fun _ _ => True)
-    (fun _ j => by simp [ixOut, eState, appendWords_natAdd])
-    (fun j => .proj (ixOut j) fun v _ => Finset.le_sup' v (Finset.mem_univ _))
-    (fun _ v hw _ _ => (Finset.sup'_lt_iff hUniv).mpr fun j _ => hw j)).consequence_valid ?_
-  intro _ _ _ _ _ _ _
-  exact ⟨trivial, trivial⟩
 
 /-- Uniform `Realizes .exact` certificate (`work = 0`) for `arrayFoldProg step`, discharging loop
 safety from a pure accumulator invariant on the unchanged memory state `s`. -/
@@ -347,35 +319,29 @@ theorem realizes_arrayFoldProg {Env Acc : Type} [WordEncoding Env] [WordEncoding
   let eA := WordEncoding.encode (α := Acc)
   let eState := appendWords wordWords eA
   let eIn := appendWords (appendWords (appendWords eE wordWords) wordWords) eA
+  have : NeZero ((((WordEncoding.width Env + 1) + 1) + WordEncoding.width Acc) +
+      (1 + WordEncoding.width Acc)) := ⟨by omega⟩
   have hloop := Realizes.iterate₀ eE eState
     (realizes_arrayFoldStep eE eA hstep) fun ⟨_, (_, _)⟩ _ => one_le_memoryCost_liftBind _ _ _
   let ixLoop : Fin ((WordEncoding.width Env + (1 + WordEncoding.width Acc)) + 1) →
       Fin (((WordEncoding.width Env + 1) + 1) + WordEncoding.width Acc) :=
     Fin.addCases
-      (Fin.addCases
-        (fun j => Fin.castAdd _ (Fin.castAdd 1 (Fin.castAdd 1 j)))
-        (Fin.addCases
-          (fun j => Fin.castAdd _ (Fin.castAdd 1 (Fin.natAdd _ j)))
-          (fun j => Fin.natAdd _ j)))
+      (Fin.addCases (fun j => Fin.castAdd _ (Fin.castAdd 1 (Fin.castAdd 1 j)))
+        (Fin.addCases (fun j => Fin.castAdd _ (Fin.castAdd 1 (Fin.natAdd _ j))) (Fin.natAdd _)))
       (fun j => Fin.castAdd _ (Fin.natAdd _ j))
   have hLoop := hloop.reindex (fun (((e, base), len), init) => ((e, (base, init)), len))
-    eIn ixLoop fun _ =>
-    Fin.addCases
+    eIn ixLoop fun _ => Fin.addCases
       (Fin.addCases
-        (fun j => by
-          change appendWords (appendWords eE eState) wordWords _ _ = _
-          simp [ixLoop, eIn, appendWords_castAdd])
+        (fun j => by simp [appendWords, ixLoop, eIn])
         (Fin.addCases
-          (fun j => by
-            change appendWords (appendWords eE eState) wordWords _ _ = _
-            simp [ixLoop, eIn, eState, appendWords_castAdd, appendWords_natAdd])
-          (fun j => by
-            change appendWords (appendWords eE eState) wordWords _ _ = _
-            simp [ixLoop, eIn, eState, appendWords_castAdd, appendWords_natAdd])))
-      (fun j => by
-        change appendWords (appendWords eE eState) wordWords _ _ = _
-        simp [ixLoop, eIn, appendWords_castAdd, appendWords_natAdd])
-  refine (hLoop.bind₀ (realizes_arrayFoldProj eE eA)).consequence_valid ?_
+          (fun j => by simp [appendWords, ixLoop, eIn, eState])
+          (fun j => by simp [appendWords, ixLoop, eIn, eState])))
+      (fun j => by simp [appendWords, ixLoop, eIn])
+  have hProj := (RealizesBounded.pure₀_sup (B := .exact) (appendWords eIn eState) eA
+    (fun (_, res) => res.2) (fun j v => v (Fin.natAdd _ (Fin.natAdd 1 j)))
+    (fun _ j => by simp [eState, appendWords_natAdd])
+    (fun j => .proj _ fun v _ => Finset.le_sup' v (Finset.mem_univ _))).toRealizes
+  refine (hLoop.bind₀ hProj).consequence_valid ?_
   rintro w ⟨⟨⟨env, base⟩, len⟩, init⟩ s _ hwf _ hpre
   obtain ⟨hfit, inv, h₀, hst⟩ := hinv w env base len init s hwf hpre
   exact ⟨arrayFoldStep_iterationSafe hfit inv h₀ hst, trivial⟩
@@ -409,12 +375,6 @@ private theorem foldl_contains_eq (target : ℕ) (xs : List ℕ) (init : ℕ)
       simp
     · rcases hinit with rfl | rfl <;> simp [hu, Ne.symm hu]
 
-private theorem ofFn_mem_eq_of_holdsList {base len : ℕ} {xs : List ℕ} {mem : ℕ → ℕ}
-    (hxs : Block.HoldsList base xs mem) (hlen : xs.length = len) :
-    (List.ofFn fun i : Fin len => mem (base + i.val)) = xs := by
-  refine List.ext_getElem (by simp [hlen]) fun i _ h₂ => ?_
-  simpa [Block.read] using hxs ⟨i, h₂⟩
-
 /-- In the total memory interpreter, `arrayContainsProg` over a `Block.HoldsList` slice returns
 `1` iff `target ∈ xs`, with no frontier precondition. -/
 theorem arrayContainsProg_result {target base len : ℕ} {xs : List ℕ} {s : Memory.State}
@@ -424,8 +384,8 @@ theorem arrayContainsProg_result {target base len : ℕ} {xs : List ℕ} {s : Me
   change (Memory.spec 0).clientResult s
       (arrayFoldProg (fun ((t, found), v) => pure (if v = t then 1 else found)) target base len 0) =
     _
-  rw [arrayFoldProg_pure_result (f := fun t found v => if v = t then 1 else found),
-    ofFn_mem_eq_of_holdsList hxs hlen, foldl_contains_eq target xs 0 (.inl rfl)]
+  rw [arrayFoldProg_pure_result_holdsList (f := fun t found v => if v = t then 1 else found)
+    hxs hlen, foldl_contains_eq target xs 0 (.inl rfl)]
   simp only [Nat.zero_ne_one, false_or]
 
 /-- Framed triple specification for `arrayContainsProg` on a `Block.HoldsList` slice: read-only
