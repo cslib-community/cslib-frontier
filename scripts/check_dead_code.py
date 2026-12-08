@@ -530,7 +530,11 @@ def _has_shake_keep_on_span(
 
 
 def _skip_header_ws_and_comments(text: str, pos: int) -> int:
-    """Advance past header whitespace, `--` line comments, and nested `/- -/` block comments."""
+    """Advance past header whitespace, `--` line comments, and nested `/- -/` block comments.
+
+    Stops before `/-!` and `/--` doc comments (excluding `/---` dividers), matching
+    `scripts/ci/select_guide._skip_ws_and_comments`.
+    """
     n = len(text)
     while pos < n:
         ch = text[pos]
@@ -542,6 +546,8 @@ def _skip_header_ws_and_comments(text: str, pos: int) -> int:
             pos = n if nl < 0 else nl + 1
             continue
         if ch == "/" and pos + 1 < n and text[pos + 1] == "-":
+            if text.startswith(("/-!", "/--"), pos) and not text.startswith("/---", pos):
+                break
             depth = 1
             pos += 2
             while pos < n and depth > 0:
@@ -651,17 +657,6 @@ def _parse_header(text: str) -> _ParsedHeader | None:
     return None
 
 
-def _parse_header_import_spans(
-    text: str,
-) -> tuple[list[_HeaderImportSpan], int] | None:
-    """Parse header import spans `(start, end, is_pub, is_meta, is_all, mod)` and `body_off`."""
-    parsed = _parse_header(text)
-    if parsed is None:
-        return None
-    _, _, imports, body_off = parsed
-    return imports, body_off
-
-
 @dataclass(frozen=True)
 class Finding:
     """A single dead-code finding in a Lean source file."""
@@ -724,14 +719,10 @@ def ext_command_starts(syntax: str) -> list[int]:
     return starts
 
 
-def parse_private_decl(cmd: str) -> tuple[str, str, int, int] | None:
-    """If `cmd` is an unattributed `private theorem|lemma|def|abbrev`, return
-    `(kw, name, kw_off, name_end_off)`.
-
-    Handles arbitrarily ordered `@[...]` attribute blocks and `open ... in` / `set_option ... in` /
-    `omit ... in` / `include ... in` / `variable ... in` / `attribute ... in` prefixes. Any `@[...]`
-    attribute on the declaration suppresses reporting.
-    """
+def _parse_private_decl_with_mod(cmd: str) -> tuple[str, str, int, int, int] | None:
+    """Internal helper returning `(kw, name, mod_off, kw_off, name_end_off)` for an unattributed
+    `private theorem|lemma|def|abbrev`, where `mod_off` is the offset of the declaration's
+    modifier span (after any `open ... in` / `set_option ... in` prefixes)."""
     pos = _skip_space(cmd, 0)
     has_attr = False
     while pos < len(cmd):
@@ -770,7 +761,22 @@ def parse_private_decl(cmd: str) -> tuple[str, str, int, int] | None:
     name_match = _NAME_RE.match(cmd, name_pos)
     if not name_match:
         return None
-    return kw, name_match.group(0), match.start(2), name_match.end()
+    return kw, name_match.group(0), match.start(1), match.start(2), name_match.end()
+
+
+def parse_private_decl(cmd: str) -> tuple[str, str, int, int] | None:
+    """If `cmd` is an unattributed `private theorem|lemma|def|abbrev`, return
+    `(kw, name, kw_off, name_end_off)`.
+
+    Handles arbitrarily ordered `@[...]` attribute blocks and `open ... in` / `set_option ... in` /
+    `omit ... in` / `include ... in` / `variable ... in` / `attribute ... in` prefixes. Any `@[...]`
+    attribute on the declaration suppresses reporting.
+    """
+    parsed = _parse_private_decl_with_mod(cmd)
+    if parsed is None:
+        return None
+    kw, name, _mod_off, kw_off, name_end_off = parsed
+    return kw, name, kw_off, name_end_off
 
 
 def _has_intervening_command(
@@ -949,18 +955,38 @@ def _extract_decl_sig_info(
 def _has_shake_keep_for_decl(
     text: str,
     code: str,
+    all_comments: list[tuple[int, int]],
     line_comments: list[tuple[int, int]],
     start: int,
     name_end: int,
 ) -> bool:
     """Whether a declaration carries `-- shake: keep` on its header line or immediately preceding
-    standalone `--` comment lines."""
+    standalone `--` comment lines (including directly above a preceding `/-- ... -/` docstring)."""
     if not line_comments:
         return False
     if _has_shake_keep_on_span(text, line_comments, start, name_end):
         return True
-    idx = bisect.bisect_left(line_comments, (start, 0)) - 1
-    cur = start
+    # If `start` is immediately preceded by a `/-- ... -/` docstring (without blank lines),
+    # allow `-- shake: keep` directly above that docstring as well.
+    anchor = start
+    if all_comments:
+        cidx = bisect.bisect_right(all_comments, (anchor, anchor)) - 1
+        while cidx >= 0 and all_comments[cidx][1] > anchor:
+            cidx -= 1
+        if cidx >= 0:
+            dcs, dce = all_comments[cidx]
+            if (
+                text.startswith("/--", dcs)
+                and not text.startswith("/---", dcs)
+                and not text[dce:anchor].strip()
+                and text[dce:anchor].count("\n") <= 1
+            ):
+                nl = text.rfind("\n", 0, dcs)
+                doc_line_start = 0 if nl == -1 else nl + 1
+                if not text[doc_line_start:dcs].strip():
+                    anchor = doc_line_start
+    idx = bisect.bisect_left(line_comments, (anchor, 0)) - 1
+    cur = anchor
     while idx >= 0:
         cs, ce = line_comments[idx]
         gap = text[ce:cur]
@@ -979,16 +1005,29 @@ def _has_shake_keep_for_decl(
 
 def _has_preceding_docstring(
     text: str,
-    doc_ends: dict[int, int],
+    all_comments: list[tuple[int, int]],
     pos: int,
 ) -> bool:
-    """Whether `pos` is immediately preceded (modulo whitespace) by a `/-- ... -/` doc comment."""
-    if not doc_ends:
+    """Whether `pos` is immediately preceded (modulo whitespace and ordinary comments) by a
+    `/-- ... -/` doc comment."""
+    if not all_comments:
         return False
-    end = pos
-    while end > 0 and text[end - 1].isspace():
-        end -= 1
-    return end in doc_ends
+    idx = bisect.bisect_right(all_comments, (pos, pos)) - 1
+    cur = pos
+    while idx >= 0:
+        cs, ce = all_comments[idx]
+        if ce > cur:
+            idx -= 1
+            continue
+        if text[ce:cur].strip():
+            return False
+        if text.startswith("/--", cs) and not text.startswith("/---", cs):
+            return True
+        if text.startswith("/-!", cs):
+            return False
+        cur = cs
+        idx -= 1
+    return False
 
 
 def orphaned_private_decls(
@@ -1023,14 +1062,14 @@ def orphaned_private_decls(
 
     # Collect candidate private declarations in one pass, then index all identifier occurrences in
     # a single O(N) pass over `code` instead of scanning the file per declaration.
-    candidates: list[tuple[int, int, str, str, int, int, tuple[str, ...], bool]] = []
+    candidates: list[tuple[int, int, str, str, int, int, int, tuple[str, ...], bool]] = []
     plain_targets: set[str] = set()
     guillemet_targets: set[str] = set()
     for start, end in zip(starts, bounds[1:]):
-        parsed = parse_private_decl(syntax[start:end])
+        parsed = _parse_private_decl_with_mod(syntax[start:end])
         if parsed is None:
             continue
-        kw, name, kw_off, name_end_off = parsed
+        kw, name, mod_off, kw_off, name_end_off = parsed
         if is_test and kw not in ("def", "abbrev"):
             continue
         last = name.rsplit(".", 1)[-1]
@@ -1054,7 +1093,9 @@ def orphaned_private_decls(
                 alts.append(inner)
         else:
             use_fallback = True
-        candidates.append((start, end, kw, name, kw_off, name_end_off, tuple(alts), use_fallback))
+        candidates.append(
+            (start, end, kw, name, mod_off, kw_off, name_end_off, tuple(alts), use_fallback)
+        )
 
     if not candidates:
         return []
@@ -1064,11 +1105,11 @@ def orphaned_private_decls(
     listed: set[str] | None = None
     listed_suffixes: set[str] = set()
     line_starts: list[int] | None = None
+    all_comments: list[tuple[int, int]] | None = None
     line_comments: list[tuple[int, int]] | None = None
-    doc_ends: dict[int, int] | None = None
     findings: list[Finding] = []
 
-    for start, end, kw, name, kw_off, name_end_off, alts, use_fallback in candidates:
+    for start, end, kw, name, mod_off, kw_off, name_end_off, alts, use_fallback in candidates:
         name_end = start + name_end_off
         if use_fallback:
             ref_pat = _reference_pattern(name)
@@ -1104,21 +1145,19 @@ def orphaned_private_decls(
             sig_info = _extract_decl_sig_info(cmd, kw_off, name_end_off)
             if sig_info is not None:
                 binders, ret_type, body_op = sig_info
-                if ret_type in _UNIT_RETURN_TYPES:
+                if kw == "def" and ret_type in _UNIT_RETURN_TYPES:
                     continue
                 if kw == "def" and body_op == "where" and not binders:
-                    if doc_ends is None:
-                        doc_ends = {
-                            ce: cs
-                            for cs, ce in comment_spans(text, code)
-                            if text.startswith("/--", cs) and not text.startswith("/---", cs)
-                        }
-                    if _has_preceding_docstring(text, doc_ends, start):
+                    if all_comments is None:
+                        all_comments = comment_spans(text, code)
+                    if _has_preceding_docstring(text, all_comments, start + mod_off):
                         continue
             if "keep" in text:
+                if all_comments is None:
+                    all_comments = comment_spans(text, code)
                 if line_comments is None:
-                    line_comments = _line_comment_spans(text, code)
-                if _has_shake_keep_for_decl(text, code, line_comments, start, name_end):
+                    line_comments = [(s, e) for s, e in all_comments if text.startswith("--", s)]
+                if _has_shake_keep_for_decl(text, code, all_comments, line_comments, start, name_end):
                     continue
 
         if listed is None:
@@ -1908,7 +1947,6 @@ class ModuleIndex:
         )
         self._pub_ns_cache: dict[str, frozenset[str]] = {}
         self._closure_cache: dict[str, frozenset[str]] = {}
-        self._pattern_cache: dict[str, re.Pattern[str]] = {}
 
     def _rel_for(self, mod: str) -> str | None:
         if not mod.startswith(_LIB_MOD_PREFIX):
@@ -2042,16 +2080,6 @@ class ModuleIndex:
             mod, self._pub_ns_cache, "public_namespaces", frozenset(), self._parse_pub_ns
         )
 
-    def ref_pattern(self, mod: str, info: PureLemmaInfo) -> re.Pattern[str]:
-        pat = self._pattern_cache.get(mod)
-        if pat is None:
-            alts = "|".join(re.escape(n) for n in (*info.short_names, mod))
-            pat = re.compile(
-                rf"(?<![{_ADVISORY_ID_LOOKBEHIND}])(?:{alts})(?![{_ADVISORY_ID_REST}])"
-            )
-            self._pattern_cache[mod] = pat
-        return pat
-
 
 def _extract_open_tokens(body_syntax: str) -> frozenset[str]:
     """Identifier segments referenced inside `open`, `export`, or `scoped[...]` clauses."""
@@ -2157,9 +2185,7 @@ class _CoverageIndex:
 
 
 _ADVISORY_ID_REST_RUN_RE = re.compile(rf"[{_ADVISORY_ID_REST}]+")
-_LIB_MOD_REF_RE = re.compile(
-    rf"(?<![{_ADVISORY_ID_LOOKBEHIND}])CslibFrontier(?:\.[{_ADVISORY_ID_REST}]+)+"
-)
+_LIB_MOD_START_RE = re.compile(rf"(?<![{_ADVISORY_ID_LOOKBEHIND}])CslibFrontier\.")
 
 
 def _find_matched_pure_refs(body: str, cand_info: dict[str, PureLemmaInfo]) -> set[str]:
@@ -2194,13 +2220,41 @@ def _find_matched_pure_refs(body: str, cand_info: dict[str, PureLemmaInfo]) -> s
                         matched_mods.update(short_to_mods[hit])  # type: ignore[index]
 
     if len(matched_mods) < len(cand_info) and _LIB_MOD_PREFIX in body:
-        for m in _LIB_MOD_REF_RE.finditer(body):
-            parts = m.group(0).split(".")
-            cur = parts[0]
+        mod_trie: dict[str, object] = {}
+        for mod in cand_info:
+            if mod in matched_mods:
+                continue
+            parts = mod.split(".")
+            if parts[0] != "CslibFrontier" or len(parts) < 2:
+                continue
+            tnode = mod_trie
             for seg in parts[1:]:
-                cur = f"{cur}.{seg}"
-                if cur in cand_info:
-                    matched_mods.add(cur)
+                nxt = tnode.get(seg)
+                if nxt is None:
+                    nxt = {}
+                    tnode[seg] = nxt
+                tnode = nxt  # type: ignore[assignment]
+            tnode[""] = mod
+        if mod_trie:
+            size = len(body)
+            for m in _LIB_MOD_START_RE.finditer(body):
+                pos = m.end()
+                tnode = mod_trie
+                while pos < size:
+                    seg_m = _ADVISORY_ID_REST_RUN_RE.match(body, pos)
+                    if seg_m is None:
+                        break
+                    nxt = tnode.get(seg_m.group(0))
+                    if nxt is None:
+                        break
+                    tnode = nxt  # type: ignore[assignment]
+                    hit = tnode.get("")
+                    if hit is not None:
+                        matched_mods.add(hit)  # type: ignore[arg-type]
+                    pos = seg_m.end()
+                    if pos >= size or body[pos] != ".":
+                        break
+                    pos += 1
     return matched_mods
 
 
@@ -2944,12 +2998,6 @@ def scan_text(
     if not in_checked:
         return []
     findings: list[Finding] = []
-    parsed_header: _ParsedHeader | None = None
-    if check_imports and "import" in text:
-        parsed_header = _parse_header(text)
-        if parsed_header is not None:
-            findings.extend(duplicate_imports(text, rel, parsed_header=parsed_header))
-
     need_private = (
         check_private
         and "private" in text
@@ -2962,6 +3010,11 @@ def scan_text(
     need_pure_imports = (
         check_pure_imports and module_index is not None and _LIB_MOD_PREFIX in text
     )
+    parsed_header: _ParsedHeader | None = None
+    if (check_imports or need_pure_imports) and "import" in text:
+        parsed_header = _parse_header(text)
+        if check_imports and parsed_header is not None:
+            findings.extend(duplicate_imports(text, rel, parsed_header=parsed_header))
     if not need_private and not need_tactic_imports and not need_pure_imports:
         findings.sort(key=lambda f: (f.line, f.kind, f.name))
         return findings
@@ -3426,7 +3479,7 @@ def check_against_base(
         if need_base_pure and base_index is None:
             assert current_index is not None
             base_index = current_index.at_git_ref(base)
-        base_keys = {
+        base_counts = Counter(
             f.key
             for f in scan_text(
                 base_text,
@@ -3436,9 +3489,10 @@ def check_against_base(
                 check_pure_imports=need_base_pure,
                 module_index=base_index if need_base_pure else None,
             )
-        }
+        )
         for finding in path_findings:
-            if finding.key in base_keys:
+            if base_counts[finding.key] > 0:
+                base_counts[finding.key] -= 1
                 preexisting.append(finding)
             else:
                 new_findings.append(finding)

@@ -6,6 +6,7 @@ import contextlib
 import io
 import os
 import pathlib
+import random
 import re
 import subprocess
 import sys
@@ -452,11 +453,27 @@ class OrphanedPrivateDeclTests(unittest.TestCase):
             "/-- Concrete non-vacuity witness for `Bundled`. -/\n"
             "private def sampleBundled : Bundled where\n"
             "  val := 1\n"
+            "open Nat in\n"
+            "/-- Prefixed concrete witness for `Bundled`. -/\n"
+            "private def prefixedWitness : Bundled where\n"
+            "  val := 1\n"
+            "set_option linter.unusedVariables false in\n"
+            "/-- Prefixed witness with intervening line comment. -/\n"
+            "-- ordinary comment between docstring and decl\n"
+            "private noncomputable def prefixedWithNote : Bundled where\n"
+            "  val := 1\n"
+            "-- shake: keep\n"
+            "/-- Kept via pragma directly above docstring. -/\n"
+            "private def keptAboveDoc : Bundled := ⟨1⟩\n"
             "-- Non-exempt cases that MUST still be flagged:\n"
+            "private abbrev unitAbbrev : Unit := ()\n"
             "private def envOfUnit : List Unit := [()]\n"
             "private def fnFromUnit : Unit → Nat := fun _ => 0\n"
             "private def undocWhere : Bundled where\n"
             "  val := 2\n"
+            "open Nat in\n"
+            "private def prefixedUndocWhere : Bundled where\n"
+            "  val := 3\n"
             "/-- Documented parameterized helper is NOT a ground witness. -/\n"
             "private def paramWhere (k : Nat) : Bundled where\n"
             "  val := k\n"
@@ -470,9 +487,11 @@ class OrphanedPrivateDeclTests(unittest.TestCase):
         self.assertEqual(
             [f.name for f in found],
             [
+                "unitAbbrev",
                 "envOfUnit",
                 "fnFromUnit",
                 "undocWhere",
+                "prefixedUndocWhere",
                 "paramWhere",
                 "notKeptByPrevTrailing",
                 "notKeptAcrossBlankLine",
@@ -3229,6 +3248,88 @@ class LineWrappedHeaderAndOverlapTests(unittest.TestCase):
             ],
         )
 
+    def test_parse_header_stops_before_doc_comments_matching_select_guide(self) -> None:
+        # Doc comments (`/-!`, `/--` excluding `/---`) begin the body; they must NOT be skipped
+        # when checking for `prelude` or computing `body_off`.
+        self.assertEqual(cdc._parse_header("/-! Doc -/\nprelude\n"), (False, False, [], 0))
+        self.assertEqual(cdc._parse_header("module\n/-! Doc -/\nprelude\n"), (True, False, [], 6))
+        self.assertEqual(cdc._parse_header("module\n/-- Doc -/\nprelude\n"), (True, False, [], 6))
+        # Ordinary block comments (`/- ... -/`) and `/---` dividers ARE header comments.
+        is_mod, has_pre, imps, body_off = cdc._parse_header("module\n/--- divider ---/\nprelude\n")  # type: ignore[misc]
+        self.assertEqual((is_mod, has_pre, imps), (True, True, []))
+        self.assertEqual(body_off, len("module\n/--- divider ---/\nprelude"))
+        is_mod2, has_pre2, imps2, _ = cdc._parse_header("module\n/- note -/\nprelude\n")  # type: ignore[misc]
+        self.assertEqual((is_mod2, has_pre2, imps2), (True, True, []))
+
+    def test_find_matched_pure_refs_nested_and_differential_fuzz_parity(self) -> None:
+        cands = {
+            "CslibFrontier.M0": cdc.PureLemmaInfo(("lem0",), (), frozenset()),
+            "CslibFrontier.A": cdc.PureLemmaInfo(("lemA",), (), frozenset()),
+            "CslibFrontier.A.B": cdc.PureLemmaInfo(("lemAB",), (), frozenset()),
+            "CslibFrontier.B": cdc.PureLemmaInfo(("lemB",), (), frozenset()),
+            "CslibFrontier.Rényi": cdc.PureLemmaInfo(("r_lem!", "q_lem?"), (), frozenset()),
+        }
+
+        def exact_ref_matches(body: str) -> set[str]:
+            hit: set[str] = set()
+            for mod, info in cands.items():
+                alts = "|".join(re.escape(n) for n in (*info.short_names, mod))
+                pat = re.compile(
+                    rf"(?<![{cdc._ADVISORY_ID_LOOKBEHIND}])(?:{alts})(?![{cdc._ADVISORY_ID_REST}])"
+                )
+                if pat.search(body):
+                    hit.add(mod)
+            return hit
+
+        targeted = [
+            "CslibFrontier.Foo.CslibFrontier.M0",
+            "CslibFrontier.CslibFrontier.M0",
+            "CslibFrontier.A!CslibFrontier.B",
+            "CslibFrontier.A?CslibFrontier.B",
+            "CslibFrontier.A.foo!CslibFrontier.B",
+            "CslibFrontier.A.B!tail",
+            "foo!CslibFrontier.A.B",
+            "myCslibFrontier.M0",
+            "CslibFrontier.A.CslibFrontier.A.B",
+            "x!lem0 y?r_lem! z!q_lem? CslibFrontier.Rényi.extra",
+            "CslibFrontier." * 40 + "M0",
+        ]
+        for snippet in targeted:
+            with self.subTest(snippet=snippet):
+                self.assertEqual(
+                    cdc._find_matched_pure_refs(snippet, cands),
+                    exact_ref_matches(snippet),
+                )
+
+        # Randomized differential fuzz against the exact reference regex (3,000 trials).
+        rng = random.Random(20261208)
+        atoms = [
+            "CslibFrontier",
+            "M0",
+            "A",
+            "B",
+            "Foo",
+            "Rényi",
+            "lem0",
+            "lemA",
+            "lemB",
+            "r_lem!",
+            "q_lem?",
+            "x",
+            "my",
+            "0",
+        ]
+        seps = [".", "!", "?", " ", "\n", "(", ")", "'", "_"]
+        for _ in range(3000):
+            pieces: list[str] = []
+            for _ in range(rng.randint(2, 10)):
+                pieces.append(rng.choice(atoms))
+                pieces.append(rng.choice(seps))
+            body = "".join(pieces)
+            got = cdc._find_matched_pure_refs(body, cands)
+            exp = exact_ref_matches(body)
+            self.assertEqual(got, exp, msg=f"mismatch on {body!r}")
+
     def test_duplicate_import_overlap_in_pure_imports(self) -> None:
         self.write(
             "CslibFrontier/PureWithDep.lean",
@@ -3509,6 +3610,33 @@ class GitBatchRefAndRenameTests(unittest.TestCase):
         code_ex, _, err_ex = self.run_main("--base", "origin/main", "--ref", pr2_sha)
         self.assertEqual(code_ex, 1)
         self.assertIn("hidden_dead", err_ex)
+
+    def test_duplicate_import_multiset_ratchet_catches_additional_duplicate(self) -> None:
+        # Base already has 1 subsumed duplicate of `CslibFrontier.Init`.
+        self.write(
+            "CslibFrontier/MultiDup.lean",
+            "module\npublic import CslibFrontier.Init\nimport CslibFrontier.Init\n\n"
+            "theorem live : True := trivial\n",
+        )
+        self.git("add", ".")
+        self.git("commit", "-qm", "base with one duplicate")
+        base_sha = self.git("rev-parse", "HEAD").strip()
+        self.git("update-ref", "refs/remotes/origin/main", base_sha)
+
+        # PR adds a SECOND duplicate `import CslibFrontier.Init`: must report 1 pre-existing + 1 new!
+        self.write(
+            "CslibFrontier/MultiDup.lean",
+            "module\npublic import CslibFrontier.Init\nimport CslibFrontier.Init\n"
+            "import CslibFrontier.Init\n\n"
+            "theorem live : True := trivial\n",
+        )
+        new_f, pre_f, _ = cdc.check_against_base(self.root, "origin/main")
+        self.assertEqual([(f.kind, f.name) for f in pre_f], [("duplicate_import", "CslibFrontier.Init")])
+        self.assertEqual([(f.kind, f.name) for f in new_f], [("duplicate_import", "CslibFrontier.Init")])
+        code, out, err = self.run_main("--base", "origin/main")
+        self.assertEqual(code, 1)
+        self.assertIn("Note: 1 pre-existing dead-code finding(s)", out)
+        self.assertIn("ERROR: CslibFrontier/MultiDup.lean:4:", err)
 
 
 class LinearScalingRegressionTests(unittest.TestCase):
