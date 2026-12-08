@@ -37,8 +37,9 @@ values with the product distribution `PMF.pi`.
   coordinatewise.
 * `Cslib.ProbComp.mem_support_pi_iff`, `Cslib.ProbComp.mem_support_replicateFin_iff`: its special
   case for closed programs, even for infinite types.
-* `Cslib.ProbComp.eval_pi_eq_piFin`, `Cslib.ProbComp.eval_pi_map_ofFn`: homogeneous `pi` evaluates
-  to `PMF.piFin` without finiteness assumptions and agrees with `(List.finRange m).mapM` under
+* `Cslib.OracleComp.evalWith_pi_eq_piFin`, `Cslib.ProbComp.eval_pi_eq_piFin`: dependent `pi`
+  evaluates to `PMF.piFin` without finiteness assumptions on the coordinate types.
+* `Cslib.ProbComp.eval_pi_map_ofFn`: homogeneous `pi` agrees with `(List.finRange m).mapM` under
   `List.ofFn`.
 * `Cslib.ProbComp.eval_pi`, `Cslib.ProbComp.eval_replicateFin`: independent finite coordinates have
   the product law `PMF.pi`.
@@ -162,6 +163,15 @@ theorem mem_supportWith_pi_iff (possible : (q : Query) → Set (spec q)) {m : �
     refine ⟨fun ⟨first, h0, rest, hs, hEq⟩ => hEq ▸ Fin.cases h0 hs, fun hr => ?_⟩
     exact ⟨r 0, hr 0, fun j => r j.succ, fun j => hr j.succ, funext (Fin.cases rfl fun _ => rfl)⟩
 
+/-- The output law of a tuple of oracle computations is the product of the coordinate laws. -/
+theorem evalWith_pi_eq_piFin (oracle : (q : Query) → PMF (spec q)) :
+    ∀ {m : ℕ} {β : Fin m → Type v} (programs : ∀ i, OracleComp spec (β i)),
+      evalWith oracle (pi programs) = Probability.PMF.piFin (fun i => evalWith oracle (programs i))
+  | 0, _, _ => rfl
+  | m + 1, _, programs => by
+    simp only [pi_succ, Probability.PMF.piFin, evalWith_bind, evalWith_map,
+      evalWith_pi_eq_piFin oracle (fun i => programs i.succ)]
+
 end OracleComp
 
 namespace ProbComp
@@ -276,15 +286,10 @@ theorem eval_bind_pi_update {m : ℕ} {α : Fin m → Type} (programs : (i : Fin
       conv_rhs => rw [← ih (fun i => programs i.succ) k]
       simp only [pmf_norm]
 
-/-- Evaluating a homogeneous `OracleComp.pi` run produces `PMF.piFin` of the coordinate laws,
-without any finiteness assumption on `α`. -/
-theorem eval_pi_eq_piFin :
-    ∀ {m : ℕ} (programs : Fin m → ProbComp α),
-      eval (OracleComp.pi programs) = Probability.PMF.piFin fun i => eval (programs i)
-  | 0, _ => rfl
-  | _ + 1, programs => by
-    simp only [OracleComp.pi_succ, Probability.PMF.piFin, eval_bind, eval_map,
-      eval_pi_eq_piFin (fun i => programs i.succ)]
+/-- Evaluating a tuple of closed programs produces the product of their coordinate laws. -/
+theorem eval_pi_eq_piFin {m : ℕ} {β : Fin m → Type} (programs : ∀ i, ProbComp (β i)) :
+    eval (OracleComp.pi programs) = Probability.PMF.piFin fun i => eval (programs i) :=
+  OracleComp.evalWith_pi_eq_piFin unifOracle programs
 
 /-- Mapping `List.ofFn` over `eval (OracleComp.pi programs)` has the same law as
 `eval ((List.finRange m).mapM programs)`. -/

@@ -154,6 +154,13 @@ theorem expectReal_pi_prod :
     conv_lhs => arg 2; ext a; rw [mul_comm]
     rw [expectReal_mul_left, mul_comm]
 
+/-- A score depending on one coordinate of independent draws has its coordinate expectation. -/
+theorem expectReal_pi_coord {n : ℕ} {α : Fin n → Type} (programs : ∀ i, ProbComp (α i))
+    (i : Fin n) (score : α i → ℝ) :
+    expectReal (OracleComp.pi programs) (fun v => score (v i)) = (programs i).expectReal score := by
+  rw [← expectReal_map]
+  simp only [expectReal, expect, eval_map, eval_pi_eq_piFin, Probability.PMF.piFin_map_eval]
+
 /-- Real expectation distributes over pointwise addition. -/
 theorem expectReal_add {α : Type} (p : ProbComp α) (f g : α → ℝ) :
     p.expectReal (fun a => f a + g a) = p.expectReal f + p.expectReal g := by
