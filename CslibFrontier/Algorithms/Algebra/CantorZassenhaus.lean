@@ -14,6 +14,7 @@ import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Data.List.Prime
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.FieldTheory.Finite.GaloisField
@@ -312,16 +313,15 @@ theorem isQueryBounded_findRootsCZ [Fintype F] (rounds : ℕ) (p : List F) :
   dsimp only [findRootsCZ]
   split_ifs
   · exact IsCostBounded.pure [] rounds
-  · have hunif : (ProbComp.uniform F).IsQueryBounded 1 :=
-      (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbComp.isQueryBounded_unifFin _)
-    have hloop : ∀ (r : ℕ) (facs : List (List F)),
+  · have hloop : ∀ (r : ℕ) (facs : List (List F)),
         (czLoopFacs (F := F) r facs).IsQueryBounded r := by
       intro r
       induction r with
       | zero => intro facs; exact IsCostBounded.pure _ 0
       | succ r ih =>
         intro facs
-        exact (hunif.bind fun a => ih (czRefineList (Fintype.card F) a facs)).mono (by omega)
+        exact ((ProbComp.isQueryBounded_uniform F).bind fun a =>
+          ih (czRefineList (Fintype.card F) a facs)).mono (by omega)
     exact ((hloop rounds _).bind fun facs =>
       IsCostBounded.pure (extractLinearRoots facs) 0).mono (by omega)
 
@@ -496,9 +496,7 @@ private theorem card_cz_not_split_le [Fintype F] {r₁ r₂ : F} (hr : r₁ ≠ 
           (Finset.univ.filter fun u : F => u ^ e = -1) := by
         intro u hu
         simpa using hdich (Finset.mem_erase.mp hu).1
-      have hcard := (Finset.card_le_card hcover).trans (Finset.card_union_le _ _)
-      rw [Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ] at hcard
-      omega
+      finset_card [Finset.mem_univ (0 : F)]
     have hne1 : ∀ u : F, u ^ e = -1 → 1 - u ≠ 0 := fun u hu =>
       sub_ne_zero.mpr fun h => by subst h; simp only [one_pow] at hu; exact hone_ne_neg hu
     have hev_odd : ∀ (a r : F), Polynomial.X - Polynomial.C r ∣ ofCoeffList g →

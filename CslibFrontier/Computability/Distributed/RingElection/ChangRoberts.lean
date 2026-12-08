@@ -13,7 +13,6 @@ public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Algebra.Field.Rat
 public import Mathlib.Algebra.Group.Fin.Basic
 public import Mathlib.Data.Fintype.Perm
-public import Mathlib.GroupTheory.Perm.Basic
 public import Mathlib.Order.Interval.Finset.Nat
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -22,8 +21,8 @@ import Mathlib.Data.Finset.Max
 import Mathlib.Data.Fintype.Card
 import Mathlib.Data.Fintype.Prod
 import Mathlib.Data.List.Count
+import Mathlib.GroupTheory.Perm.Basic
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # All-Initiator Unidirectional FIFO Ring Election Steps
@@ -317,14 +316,8 @@ private theorem crHops_eq_n_iff_max {n : ℕ} [NeZero n] {U : Type*} [LinearOrde
 private theorem sum_update_fin {n : ℕ} {α : Type*} [AddCommMonoid α] (f : Fin n → α)
     (i : Fin n) (v : α) :
     (∑ j : Fin n, Function.update f i v j) + f i = (∑ j : Fin n, f j) + v := by
-  have h1 := Finset.add_sum_erase Finset.univ (Function.update f i v) (Finset.mem_univ i)
-  have h2 := Finset.add_sum_erase Finset.univ f (Finset.mem_univ i)
-  have herase : ∑ j ∈ Finset.univ.erase i, Function.update f i v j =
-      ∑ j ∈ Finset.univ.erase i, f j :=
-    Finset.sum_congr rfl fun j hj =>
-      Function.update_of_ne (Finset.ne_of_mem_erase hj) v f
-  simp only [Function.update_self] at h1
-  rw [← h1, herase, ← h2]
+  rw [Finset.sum_update_of_mem (Finset.mem_univ i), Finset.sdiff_singleton_eq_erase,
+    ← Finset.add_sum_erase Finset.univ f (Finset.mem_univ i)]
   ac_rfl
 
 private theorem sum_length_update {n : ℕ} {α : Type*} (ch : Fin n → List α) (i : Fin n)
@@ -333,13 +326,6 @@ private theorem sum_length_update {n : ℕ} {α : Type*} (ch : Fin n → List α
       (∑ j : Fin n, (ch j).length) + xs.length := by
   simpa only [Function.apply_update (fun _ => List.length)] using
     sum_update_fin (fun k => (ch k).length) i xs.length
-
-private theorem sum_length_update_cons {n : ℕ} {α : Type*} (ch : Fin n → List α) (i : Fin n)
-    {m : α} {tl : List α} (hq : ch i = m :: tl) :
-    (∑ j : Fin n, (Function.update ch i tl j).length) + 1 = ∑ j : Fin n, (ch j).length := by
-  have hu := sum_length_update ch i tl
-  have hq_len : (ch i).length = tl.length + 1 := by rw [hq, List.length_cons]
-  omega
 
 /-- Message conservation along every valid execution `(crLTS uid).MTr (crAllInit uid) sched cfg`:
 total messages transmitted equal messages delivered (`sched.length`) plus messages still in flight
@@ -367,8 +353,8 @@ private theorem crExecMsgs_eq_length_add_inFlight {n : ℕ} [NeZero n] {U : Type
     | cons m tl =>
       simp only [crForwardedMsgs, crStepMsgs, List.length_cons]
       let chan₁ := Function.update s1.chan (target - 1) tl
-      have hlen1 : (∑ j : Fin n, (chan₁ j).length) + 1 = s1.inFlight :=
-        sum_length_update_cons s1.chan (target - 1) hq
+      have hlen1 := sum_length_update s1.chan (target - 1) tl
+      rw [hq, List.length_cons] at hlen1
       by_cases hlt : uid target < m
       · have hstep_eq : crStep uid target s1 =
             CRConfig.mk s1.isLeader (Function.update chan₁ target (chan₁ target ++ [m])) := by
@@ -376,237 +362,172 @@ private theorem crExecMsgs_eq_length_add_inFlight {n : ℕ} [NeZero n] {U : Type
         simp only [hq, hlt, ↓reduceIte, hstep_eq] at ih ⊢
         have hu2 := sum_length_update chan₁ target (chan₁ target ++ [m])
         rw [List.length_append, List.length_singleton] at hu2
-        dsimp only [CRConfig.inFlight] at hlen1 ih ⊢
+        dsimp only [CRConfig.inFlight] at ih ⊢
         linarith
       · have hinf : (crStep uid target s1).inFlight = ∑ j : Fin n, (chan₁ j).length := by
           simp only [crStep, hq, hlt, ↓reduceIte, chan₁]
           split_ifs <;> rfl
         simp only [hq, hlt, ↓reduceIte] at ih ⊢
         rw [hinf] at ih
-        dsimp only [CRConfig.inFlight] at hlen1 ih ⊢
+        dsimp only [CRConfig.inFlight] at ih ⊢
         linarith
 
 /-- Global state invariant relating any configuration `cfg` reachable from `crAllInit uid` to a
 per-origin hop progress vector `prog : Fin n → ℕ`. -/
-private def CRStateInv {n : ℕ} [NeZero n] {U : Type*} [LinearOrder U]
-    (uid : Fin n → U) (schedLen : ℕ) (cfg : CRConfig n U) (prog : Fin n → ℕ) : Prop :=
-  (∀ s, prog s ≤ crHops uid s) ∧
-  (∀ e m, m ∈ cfg.chan e → ∃ s, m = uid s) ∧
-  (∀ e s, (cfg.chan e).count (uid s) =
-    if prog s < crHops uid s ∧ e = s + Fin.ofNat n (prog s) then 1 else 0) ∧
-  (∀ i, cfg.isLeader i = decide ((∀ j, uid j ≤ uid i) ∧ prog i = crHops uid i)) ∧
-  schedLen = ∑ s : Fin n, prog s ∧
-  cfg.inFlight = (Finset.univ.filter fun s => prog s < crHops uid s).card
+private structure CRStateInv {n : ℕ} [NeZero n] {U : Type*} [LinearOrder U]
+    (uid : Fin n → U) (schedLen : ℕ) (cfg : CRConfig n U) (prog : Fin n → ℕ) : Prop where
+  prog_le : ∀ s, prog s ≤ crHops uid s
+  mem_uid : ∀ e m, m ∈ cfg.chan e → ∃ s, m = uid s
+  count_uid : ∀ e s, (cfg.chan e).count (uid s) =
+    if prog s < crHops uid s ∧ e = s + Fin.ofNat n (prog s) then 1 else 0
+  isLeader_eq : ∀ i, cfg.isLeader i = decide ((∀ j, uid j ≤ uid i) ∧ prog i = crHops uid i)
+  len_eq : schedLen = ∑ s : Fin n, prog s
+
+private theorem CRStateInv.inFlight_eq {n : ℕ} [NeZero n] {U : Type*} [LinearOrder U]
+    {uid : Fin n → U} {len : ℕ} {cfg : CRConfig n U} {prog : Fin n → ℕ}
+    (hinv : CRStateInv uid len cfg prog) (huid : Function.Injective uid) :
+    cfg.inFlight = (Finset.univ.filter fun s => prog s < crHops uid s).card := by
+  have hlen : ∀ e : Fin n, (cfg.chan e).length = ∑ s : Fin n, (cfg.chan e).count (uid s) := by
+    intro e
+    have hsub : ∀ a ∈ (cfg.chan e : Multiset U), a ∈ Finset.univ.image uid := by
+      intro a ha
+      obtain ⟨s, rfl⟩ := hinv.mem_uid e a ha
+      exact Finset.mem_image_of_mem uid (Finset.mem_univ s)
+    rw [← Finset.sum_image (f := fun a => (cfg.chan e).count a) (fun _ _ _ _ h => huid h),
+      ← Multiset.coe_card]
+    simpa only [Multiset.coe_count] using (Multiset.sum_count_eq_card hsub).symm
+  calc cfg.inFlight
+      = ∑ e : Fin n, ∑ s : Fin n, (cfg.chan e).count (uid s) :=
+        Finset.sum_congr rfl fun e _ => hlen e
+    _ = ∑ s : Fin n, ∑ e : Fin n, (cfg.chan e).count (uid s) := Finset.sum_comm
+    _ = ∑ s : Fin n, if prog s < crHops uid s then 1 else 0 :=
+        Finset.sum_congr rfl fun s _ => by
+          by_cases hs : prog s < crHops uid s
+          · simp only [hinv.count_uid, hs, true_and, Finset.sum_ite_eq', Finset.mem_univ,
+              ↓reduceIte]
+          · simp only [hinv.count_uid, hs, false_and, ↓reduceIte, Finset.sum_const_zero]
+    _ = (Finset.univ.filter fun s => prog s < crHops uid s).card :=
+        (Finset.card_filter _ _).symm
 
 private theorem crStateInv_init {n : ℕ} [NeZero n] {U : Type*} [LinearOrder U]
     {uid : Fin n → U} (huid : Function.Injective uid) :
     CRStateInv uid 0 (crAllInit uid) (fun _ => 0) := by
-  refine ⟨fun _ => Nat.zero_le _, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨fun _ => Nat.zero_le _, ?_, ?_, ?_, (Finset.sum_const_zero).symm⟩
   · intro e m hm
-    simp only [crAllInit, List.mem_singleton] at hm
-    exact ⟨e, hm⟩
+    exact ⟨e, List.mem_singleton.mp hm⟩
   · intro e s
     have h1 : 0 < crHops uid s := (crHops_spec uid s).1
     simp only [crAllInit, ofNat_zero_fin, add_zero, h1, true_and]
-    by_cases hes : e = s
-    · rcases hes with rfl
-      simp only [List.count_singleton_self, ↓reduceIte]
-    · have hne : uid e ≠ uid s := fun h => hes (huid h)
-      simp only [hes, ↓reduceIte, List.count_cons_of_ne hne, List.count_nil]
+    rcases eq_or_ne e s with rfl | hes
+    · simp only [List.count_singleton_self, ↓reduceIte]
+    · simp only [hes, ↓reduceIte, List.count_cons_of_ne (huid.ne hes), List.count_nil]
   · intro i
     have hne : 0 ≠ crHops uid i := ne_of_lt (crHops_spec uid i).1
     simp only [crAllInit, hne, and_false, decide_false]
-  · simp only [Finset.sum_const_zero]
-  · have hfilt : (Finset.univ.filter fun s : Fin n => 0 < crHops uid s) = Finset.univ := by
-      ext s
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-      exact iff_of_true (crHops_spec uid s).1 trivial
-    simp only [CRConfig.inFlight, crAllInit, List.length_singleton, Finset.sum_const,
-      Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_one, hfilt]
 
 private theorem crStateInv_step {n : ℕ} [NeZero n] {U : Type*} [LinearOrder U]
     {uid : Fin n → U} (huid : Function.Injective uid) {len : ℕ} {cfg cfg' : CRConfig n U}
     {target : Fin n} {prog : Fin n → ℕ}
     (hinv : CRStateInv uid len cfg prog) (htr : (crLTS uid).Tr cfg target cfg') :
-    CRStateInv uid (len + 1) cfg' (Function.update prog
-      (Classical.choose (hinv.2.1 (target - 1) ((cfg.chan (target - 1)).head htr.1)
-        (List.head_mem htr.1)))
-      (prog (Classical.choose (hinv.2.1 (target - 1) ((cfg.chan (target - 1)).head htr.1)
-        (List.head_mem htr.1))) + 1)) := by
-  obtain ⟨hprog_le, hmem_uid, hcnt, hlead, hsum, hflight⟩ := hinv
+    ∃ prog', CRStateInv uid (len + 1) cfg' prog' := by
   obtain ⟨hne, rfl⟩ := htr
-  let m := (cfg.chan (target - 1)).head hne
-  let rest := (cfg.chan (target - 1)).tail
-  have hq : cfg.chan (target - 1) = m :: rest := (List.cons_head_tail hne).symm
-  let s := Classical.choose (hmem_uid (target - 1) m (List.head_mem hne))
-  have hm_eq : m = uid s := Classical.choose_spec (hmem_uid (target - 1) m (List.head_mem hne))
-  let prog' := Function.update prog s (prog s + 1)
-  change CRStateInv uid (len + 1) (crStep uid target cfg) prog'
-  have hcnt_s := hcnt (target - 1) s
-  rw [hq, hm_eq, List.count_cons_self] at hcnt_s
-  have hcond : prog s < crHops uid s ∧ target - 1 = s + Fin.ofNat n (prog s) := by
-    by_contra hnot
-    simp only [hnot, ↓reduceIte] at hcnt_s
-    omega
-  obtain ⟨hs_lt, htarget_pred⟩ := hcond
-  have hrest_cnt_s : rest.count (uid s) = 0 := by
-    simp only [hs_lt, htarget_pred, and_self, ↓reduceIte] at hcnt_s
-    omega
-  have htarget_eq : target = s + Fin.ofNat n (prog s + 1) := by
-    calc target = (target - 1) + 1 := (sub_add_cancel target 1).symm
-      _ = s + Fin.ofNat n (prog s) + Fin.ofNat n 1 := by rw [htarget_pred, ofNat_one_fin]
-      _ = s + Fin.ofNat n (prog s + 1) := by rw [add_assoc, ← ofNat_add_fin]
-  have hprog'_le : ∀ x, prog' x ≤ crHops uid x := fun x => by
-    rcases eq_or_ne x s with rfl | hx
-    · simp only [prog', Function.update_self]; omega
-    · simpa only [prog', Function.update_of_ne hx] using hprog_le x
-  have hsum' : len + 1 = ∑ x : Fin n, prog' x := by
-    have hu := sum_update_fin prog s (prog s + 1)
-    change (∑ j : Fin n, prog' j) + prog s = (∑ j : Fin n, prog j) + (prog s + 1) at hu
-    omega
-  let chan₁ := Function.update cfg.chan (target - 1) rest
-  have hlen1 : (∑ j : Fin n, (chan₁ j).length) + 1 = cfg.inFlight :=
-    sum_length_update_cons cfg.chan (target - 1) hq
-  have hchan1_mem : ∀ e x, x ∈ chan₁ e → ∃ s', x = uid s' := fun e x hx => by
-    rcases eq_or_ne e (target - 1) with rfl | he
-    · simp only [chan₁, Function.update_self] at hx
-      exact hmem_uid (target - 1) x (hq ▸ List.mem_cons_of_mem m hx)
-    · simp only [chan₁, Function.update_of_ne he] at hx
-      exact hmem_uid e x hx
-  have hchan1_cnt : ∀ e s', (chan₁ e).count (uid s') =
-      if s' = s then 0
-      else if prog s' < crHops uid s' ∧ e = s' + Fin.ofNat n (prog s') then 1 else 0 := by
-    intro e s'
-    rcases eq_or_ne e (target - 1) with rfl | he
-    · simp only [chan₁, Function.update_self]
-      rcases eq_or_ne s' s with rfl | hs'
-      · simp only [↓reduceIte, hrest_cnt_s]
-      · have hne_uid : uid s ≠ uid s' := fun h => hs' (huid h).symm
-        have hc := hcnt (target - 1) s'
-        rw [hq, hm_eq, List.count_cons_of_ne hne_uid] at hc
-        simp only [hs', ↓reduceIte, hc]
-    · simp only [chan₁, Function.update_of_ne he, hcnt e s']
-      rcases eq_or_ne s' s with rfl | hs'
-      · have hne_e : e ≠ s + Fin.ofNat n (prog s) := fun h => he (h.trans htarget_pred.symm)
-        simp only [↓reduceIte, hne_e, and_false]
-      · simp only [hs', ↓reduceIte]
-  obtain ⟨_, hcr_le, hcr_stop, hcr_pass⟩ := crHops_spec uid s
-  rcases lt_or_eq_of_le (show prog s + 1 ≤ crHops uid s by omega) with hmore | hdone
-  · -- Subcase A: `prog s + 1 < crHops uid s`, so `uid target < uid s = m`.
-    have hlt_uid : uid target < m := by
-      rw [hm_eq, htarget_eq]
-      exact hcr_pass (prog s + 1) (by omega) hmore
-    have hstep_eq : crStep uid target cfg =
-        CRConfig.mk cfg.isLeader (Function.update chan₁ target (chan₁ target ++ [m])) := by
-      simp only [crStep, hq, hlt_uid, ↓reduceIte, chan₁]
-    rw [hstep_eq]
-    refine ⟨hprog'_le, ?_, ?_, ?_, hsum', ?_⟩
-    · intro e x hx
-      by_cases he : e = target
-      · rw [he] at hx
-        simp only [Function.update_self, List.mem_append, List.mem_singleton] at hx
-        rcases hx with hx1 | rfl
-        · exact hchan1_mem target x hx1
-        · exact ⟨s, hm_eq⟩
-      · simp only [Function.update_of_ne he] at hx
-        exact hchan1_mem e x hx
-    · intro e s'
-      by_cases he : e = target
-      · rw [he]
-        simp only [Function.update_self, List.count_append, hchan1_cnt target s']
-        rcases eq_or_ne s' s with rfl | hs'
-        · simp only [↓reduceIte, zero_add, hm_eq, List.count_singleton_self, prog',
-            Function.update_self, hmore, htarget_eq, and_self]
-        · have hne_uid : uid s ≠ uid s' := fun h => hs' (huid h).symm
-          simp only [hs', ↓reduceIte, hm_eq, List.count_cons_of_ne hne_uid, List.count_nil,
-            add_zero, prog', Function.update_of_ne hs']
-      · simp only [Function.update_of_ne he, hchan1_cnt e s']
-        rcases eq_or_ne s' s with rfl | hs'
-        · have hne_t : e ≠ s + Fin.ofNat n (prog s + 1) := fun h => he (h.trans htarget_eq.symm)
-          simp only [↓reduceIte, prog', Function.update_self, hne_t, and_false]
-        · simp only [hs', ↓reduceIte, prog', Function.update_of_ne hs']
-    · intro i
-      rw [hlead i]
-      rcases eq_or_ne i s with rfl | hi
-      · have hne1 : prog s ≠ crHops uid s := by omega
-        have hne2 : prog s + 1 ≠ crHops uid s := by omega
-        simp only [prog', Function.update_self, hne1, hne2, and_false]
-      · simp only [prog', Function.update_of_ne hi]
-    · have hfilt_eq : (Finset.univ.filter fun x => prog' x < crHops uid x) =
-          Finset.univ.filter fun x => prog x < crHops uid x := by
-        ext x
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-        rcases eq_or_ne x s with rfl | hx
-        · simp only [prog', Function.update_self]
-          exact ⟨fun _ => hs_lt, fun _ => hmore⟩
-        · simp only [prog', Function.update_of_ne hx]
-      have hu2 := sum_length_update chan₁ target (chan₁ target ++ [m])
-      rw [List.length_append, List.length_singleton] at hu2
-      rw [hfilt_eq, ← hflight]
-      dsimp only [CRConfig.inFlight] at hlen1 ⊢
-      linarith
-  · -- Subcase B: `prog s + 1 = crHops uid s`, so `m = uid s ≤ uid target`.
-    have hm_le : m ≤ uid target := by
-      rw [hm_eq, htarget_eq, hdone]
-      exact hcr_stop
-    have hnot_lt : ¬ uid target < m := not_lt.mpr hm_le
-    have hfilt_erase : (Finset.univ.filter fun x => prog' x < crHops uid x) =
-        (Finset.univ.filter fun x => prog x < crHops uid x).erase s := by
-      ext x
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_erase, ne_eq]
+  cases hq : cfg.chan (target - 1) with
+  | nil => exact absurd hq hne
+  | cons m rest =>
+    obtain ⟨s, rfl⟩ := hinv.mem_uid (target - 1) m (hq ▸ List.mem_cons_self)
+    have hcnt_s := hinv.count_uid (target - 1) s
+    rw [hq, List.count_cons_self] at hcnt_s
+    have hcond : prog s < crHops uid s ∧ target - 1 = s + Fin.ofNat n (prog s) := by
+      by_contra hnot
+      simp only [hnot, ↓reduceIte] at hcnt_s
+      omega
+    obtain ⟨hs_lt, htarget_pred⟩ := hcond
+    have htarget_eq : target = s + Fin.ofNat n (prog s + 1) := by
+      rw [← sub_add_cancel target 1, htarget_pred, add_assoc, ← ofNat_one_fin, ← ofNat_add_fin]
+    let prog' := Function.update prog s (prog s + 1)
+    let chan₁ := Function.update cfg.chan (target - 1) rest
+    obtain ⟨_, hcr_le, hcr_stop, hcr_pass⟩ := crHops_spec uid s
+    have hlt_iff : uid target < uid s ↔ prog s + 1 < crHops uid s := by
+      rcases lt_or_eq_of_le (show prog s + 1 ≤ crHops uid s by omega) with hmore | hdone
+      · exact iff_of_true (htarget_eq ▸ hcr_pass (prog s + 1) (Nat.succ_pos _) hmore) hmore
+      · exact iff_of_false (not_lt_of_ge (htarget_eq ▸ hdone ▸ hcr_stop)) (by omega)
+    have hts_iff : target = s ↔ (∀ j, uid j ≤ uid s) ∧ prog s + 1 = crHops uid s := by
+      rw [htarget_eq, fin_add_ofNat_eq_self_iff s (by omega) (by omega),
+        ← crHops_eq_n_iff_max huid s]
+      omega
+    have hstep_chan : (crStep uid target cfg).chan =
+        if prog s + 1 < crHops uid s then Function.update chan₁ target (chan₁ target ++ [uid s])
+        else chan₁ := by
+      simp only [crStep, hq, ← hlt_iff, chan₁]
+      split_ifs <;> rfl
+    refine ⟨prog', ?_, ?_, ?_, ?_, ?_⟩
+    · intro x
       rcases eq_or_ne x s with rfl | hx
-      · simp only [prog', Function.update_self, hdone, lt_self_iff_false, not_true_eq_false,
-          false_and]
-      · simp only [prog', Function.update_of_ne hx, hx, not_false_eq_true, true_and]
-    have hmem_s_filt : s ∈ Finset.univ.filter fun x => prog x < crHops uid x :=
-      Finset.mem_filter.mpr ⟨Finset.mem_univ s, hs_lt⟩
-    have hcard_erase := Finset.card_erase_add_one hmem_s_filt
-    have hchan1_cnt' : ∀ e s', (chan₁ e).count (uid s') =
-        if prog' s' < crHops uid s' ∧ e = s' + Fin.ofNat n (prog' s') then 1 else 0 := by
-      intro e s'
-      rw [hchan1_cnt e s']
+      · simp only [prog', Function.update_self]
+        omega
+      · simpa only [prog', Function.update_of_ne hx] using hinv.prog_le x
+    · intro e x hx
+      have hmem1 : x ∈ chan₁ e → ∃ s', x = uid s' := by
+        rcases eq_or_ne e (target - 1) with rfl | he
+        · simp only [chan₁, Function.update_self]
+          exact fun hx1 => hinv.mem_uid (target - 1) x (hq ▸ List.mem_cons_of_mem _ hx1)
+        · simp only [chan₁, Function.update_of_ne he]
+          exact hinv.mem_uid e x
+      rw [hstep_chan] at hx
+      split_ifs at hx
+      · rcases eq_or_ne e target with rfl | he
+        · simp only [Function.update_self, List.mem_append, List.mem_singleton] at hx
+          exact hx.elim hmem1 fun h => ⟨s, h⟩
+        · rw [Function.update_of_ne he] at hx
+          exact hmem1 hx
+      · exact hmem1 hx
+    · intro e s'
+      have hpop : (chan₁ e).count (uid s') + (if e = target - 1 ∧ s' = s then 1 else 0) =
+          (cfg.chan e).count (uid s') := by
+        rcases eq_or_ne e (target - 1) with rfl | he
+        · simp only [chan₁, Function.update_self, hq, List.count_cons, beq_iff_eq, huid.eq_iff,
+            true_and, eq_comm (a := s)]
+        · simp only [chan₁, Function.update_of_ne he, he, false_and, ↓reduceIte, add_zero]
+      have hpush : ((crStep uid target cfg).chan e).count (uid s') = (chan₁ e).count (uid s') +
+          if prog s + 1 < crHops uid s ∧ e = target ∧ s' = s then 1 else 0 := by
+        rw [hstep_chan]
+        by_cases hmore : prog s + 1 < crHops uid s
+        · rcases eq_or_ne e target with rfl | he
+          · simp only [hmore, ↓reduceIte, Function.update_self, List.count_append,
+              List.count_cons, List.count_nil, zero_add, beq_iff_eq, huid.eq_iff, true_and,
+              eq_comm (a := s)]
+          · simp only [hmore, ↓reduceIte, Function.update_of_ne he, he, false_and, true_and,
+              add_zero]
+        · simp only [hmore, false_and, ↓reduceIte, add_zero]
+      rw [hinv.count_uid e s'] at hpop
+      rw [hpush]
       rcases eq_or_ne s' s with rfl | hs'
-      · simp only [↓reduceIte, prog', Function.update_self, hdone, lt_self_iff_false, false_and]
-      · simp only [hs', ↓reduceIte, prog', Function.update_of_ne hs']
-    rcases lt_or_eq_of_le hm_le with hm_strict | hm_self
-    · -- Subcase B1: `m < uid target` (dropped, non-maximum `s`).
-      have hstep_eq : crStep uid target cfg = CRConfig.mk cfg.isLeader chan₁ := by
-        simp only [crStep, hq, hnot_lt, hm_strict, ↓reduceIte, chan₁]
-      rw [hstep_eq]
-      refine ⟨hprog'_le, hchan1_mem, hchan1_cnt', ?_, hsum', ?_⟩
-      · intro i
-        rw [hlead i]
-        rcases eq_or_ne i s with rfl | hi
-        · have hnot_max : ¬ ∀ j, uid j ≤ uid s := fun hall =>
-            not_lt_of_ge (hall target) (hm_eq ▸ hm_strict)
-          simp only [hnot_max, false_and]
-        · simp only [prog', Function.update_of_ne hi]
-      · rw [hfilt_erase]
-        dsimp only [CRConfig.inFlight] at hflight hlen1 ⊢
-        linarith
-    · -- Subcase B2: `m = uid target` (`target = s`, unique global maximum elected!).
-      have hnot_strict : ¬ m < uid target := hm_self ▸ lt_irrefl m
-      have hstep_eq : crStep uid target cfg =
-          CRConfig.mk (Function.update cfg.isLeader target true) chan₁ := by
-        simp only [crStep, hq, hnot_lt, hnot_strict, ↓reduceIte, chan₁]
-      have hts : target = s := (huid (hm_eq.symm.trans hm_self)).symm
-      have hd_eq_n : crHops uid s = n := by
-        have hself : s + Fin.ofNat n (crHops uid s) = s := by
-          rw [← hdone, ← htarget_eq, hts]
-        exact (fin_add_ofNat_eq_self_iff s (by omega) hcr_le).mp hself
-      have hs_max : ∀ j, uid j ≤ uid s := (crHops_eq_n_iff_max huid s).mp hd_eq_n
-      rw [hstep_eq]
-      refine ⟨hprog'_le, hchan1_mem, hchan1_cnt', ?_, hsum', ?_⟩
-      · intro i
-        dsimp only
-        rcases eq_or_ne i s with rfl | hi
-        · simp only [hts, Function.update_self, prog', hs_max, hdone, implies_true, and_self,
-            decide_true]
-        · have hit : i ≠ target := fun h => hi (h.trans hts)
-          simp only [Function.update_of_ne hit, hlead i, prog', Function.update_of_ne hi]
-      · rw [hfilt_erase]
-        dsimp only [CRConfig.inFlight] at hflight hlen1 ⊢
-        linarith
+      · simp only [htarget_pred, hs_lt, true_and, and_true] at hpop
+        simp only [prog', Function.update_self, htarget_eq, and_true]
+        omega
+      · simp only [hs', and_false, ↓reduceIte, add_zero] at hpop ⊢
+        simpa only [prog', Function.update_of_ne hs'] using hpop
+    · have hstep_lead : (crStep uid target cfg).isLeader =
+          if target = s then Function.update cfg.isLeader s true else cfg.isLeader := by
+        simp only [crStep, hq]
+        by_cases hts : target = s
+        · simp only [hts, lt_irrefl, ↓reduceIte]
+        · rcases lt_or_gt_of_ne (huid.ne hts) with hlt | hgt
+          · simp only [hts, hlt, ↓reduceIte]
+          · simp only [hts, not_lt.mpr hgt.le, hgt, ↓reduceIte]
+      intro i
+      rw [hstep_lead]
+      rcases eq_or_ne i s with rfl | hi
+      · simp only [prog', Function.update_self, ← hts_iff]
+        split_ifs with hts
+        · simp only [Function.update_self, hts, decide_true]
+        · simp only [hinv.isLeader_eq i, ne_of_lt hs_lt, and_false, hts, decide_false]
+      · simp only [apply_ite (fun f : Fin n → Bool => f i), Function.update_of_ne hi, ite_self,
+          hinv.isLeader_eq i, prog']
+    · have hu := sum_update_fin prog s (prog s + 1)
+      have := hinv.len_eq
+      change (∑ j : Fin n, prog' j) + prog s = (∑ j : Fin n, prog j) + (prog s + 1) at hu
+      omega
 
 private theorem crStateInv_of_mtr {n : ℕ} [NeZero n] {U : Type*} [LinearOrder U]
     {uid : Fin n → U} (huid : Function.Injective uid) {sched : List (Fin n)} {cfg : CRConfig n U}
@@ -624,8 +545,8 @@ private theorem crStateInv_of_mtr {n : ℕ} [NeZero n] {U : Type*} [LinearOrder 
     exact ⟨prog₀, by simpa only [List.length_nil, add_zero] using hinv⟩
   | @stepL s1 target s2 rest s3 htr _ ih =>
     intro l₀ prog₀ hinv
-    have h1 := crStateInv_step huid hinv htr
-    obtain ⟨prog₁, h2⟩ := ih (l₀ + 1) _ h1
+    obtain ⟨prog', h1⟩ := crStateInv_step huid hinv htr
+    obtain ⟨prog₁, h2⟩ := ih (l₀ + 1) prog' h1
     exact ⟨prog₁, by simpa only [List.length_cons, add_assoc, add_comm 1 rest.length] using h2⟩
 
 /-! ### Correctness and termination theorems -/
@@ -637,25 +558,25 @@ theorem crAllInit_isLeader_le {n : ℕ} [NeZero n] {U : Type*} [LinearOrder U]
     {uid : Fin n → U} (huid : Function.Injective uid) {sched : List (Fin n)} {cfg : CRConfig n U}
     (hmtr : (crLTS uid).MTr (crAllInit uid) sched cfg) {i : Fin n} (hi : cfg.isLeader i = true) :
     ∀ j : Fin n, uid j ≤ uid i := by
-  obtain ⟨prog, _, _, _, hlead, _, _⟩ := crStateInv_of_mtr huid hmtr
-  rw [hlead i, decide_eq_true_eq] at hi
+  obtain ⟨prog, hinv⟩ := crStateInv_of_mtr huid hmtr
+  rw [hinv.isLeader_eq i, decide_eq_true_eq] at hi
   exact hi.1
 
-private theorem isTerminal_iff_inFlight_eq_zero {n : ℕ} [NeZero n] {U : Type*} [LinearOrder U]
-    (uid : Fin n → U) (cfg : CRConfig n U) :
-    (crLTS uid).IsTerminal cfg ↔ cfg.inFlight = 0 := by
-  constructor
-  · intro hterm
-    simp only [CRConfig.inFlight, Finset.sum_eq_zero_iff, Finset.mem_univ, forall_true_left,
-      List.length_eq_zero_iff]
-    intro e
-    by_contra hne
-    have hpred : (e + 1) - 1 = e := add_sub_cancel_right e 1
-    exact hterm (e + 1) (crStep uid (e + 1) cfg) ⟨by rwa [hpred], rfl⟩
-  · intro hzero target cfg' ⟨hne, _⟩
-    simp only [CRConfig.inFlight, Finset.sum_eq_zero_iff, Finset.mem_univ, forall_true_left,
-      List.length_eq_zero_iff] at hzero
-    exact hne (hzero (target - 1))
+private theorem chan_eq_nil_of_isTerminal {n : ℕ} [NeZero n] {U : Type*} [LinearOrder U]
+    {uid : Fin n → U} {cfg : CRConfig n U} (hterm : (crLTS uid).IsTerminal cfg) (e : Fin n) :
+    cfg.chan e = [] := by
+  by_contra hne
+  exact hterm (e + 1) _ ⟨by rwa [add_sub_cancel_right], rfl⟩
+
+private theorem CRStateInv.prog_eq_of_isTerminal {n : ℕ} [NeZero n] {U : Type*} [LinearOrder U]
+    {uid : Fin n → U} {len : ℕ} {cfg : CRConfig n U} {prog : Fin n → ℕ}
+    (hinv : CRStateInv uid len cfg prog) (hterm : (crLTS uid).IsTerminal cfg) (s : Fin n) :
+    prog s = crHops uid s := by
+  have hcnt := hinv.count_uid (s + Fin.ofNat n (prog s)) s
+  rw [chan_eq_nil_of_isTerminal hterm, List.count_nil] at hcnt
+  have := hinv.prog_le s
+  split_ifs at hcnt
+  omega
 
 /-- A quiescent-characterization step for simultaneous all-initiator unidirectional FIFO ring
 election (a step towards [Chang and Roberts][ChangRoberts1979], not the arbitrary-initiator
@@ -666,14 +587,8 @@ theorem crAllInit_isLeader_iff_max {n : ℕ} [NeZero n] {U : Type*} [LinearOrder
     (hmtr : (crLTS uid).MTr (crAllInit uid) sched cfg) (hterm : (crLTS uid).IsTerminal cfg)
     (i : Fin n) :
     cfg.isLeader i = true ↔ ∀ j : Fin n, uid j ≤ uid i := by
-  obtain ⟨prog, hle, _, _, hlead, _, hflight⟩ := crStateInv_of_mtr huid hmtr
-  have hzero : cfg.inFlight = 0 := (isTerminal_iff_inFlight_eq_zero uid cfg).mp hterm
-  rw [hzero, eq_comm, Finset.card_eq_zero, Finset.filter_eq_empty_iff] at hflight
-  have hprog_eq : prog i = crHops uid i := by
-    have hnot_lt : ¬ prog i < crHops uid i := hflight (Finset.mem_univ i)
-    have := hle i
-    omega
-  rw [hlead i, hprog_eq, decide_eq_true_eq]
+  obtain ⟨prog, hinv⟩ := crStateInv_of_mtr huid hmtr
+  rw [hinv.isLeader_eq i, hinv.prog_eq_of_isTerminal hterm i, decide_eq_true_eq]
   exact ⟨fun h => h.1, fun h => ⟨h, rfl⟩⟩
 
 /-- A complete-run message-count step for simultaneous all-initiator unidirectional FIFO ring
@@ -685,16 +600,13 @@ theorem crAllInit_execMsgs_eq_totalMsgs {n : ℕ} [NeZero n] {U : Type*} [Linear
     (hmtr : (crLTS uid).MTr (crAllInit uid) sched cfg) (hterm : (crLTS uid).IsTerminal cfg) :
     crAllInitMsgs uid sched = crAllInitTotalMsgs uid ∧
       sched.length = crAllInitTotalMsgs uid := by
-  obtain ⟨prog, hle, _, _, _, hsum, hflight⟩ := crStateInv_of_mtr huid hmtr
-  have hzero : cfg.inFlight = 0 := (isTerminal_iff_inFlight_eq_zero uid cfg).mp hterm
-  rw [hzero, eq_comm, Finset.card_eq_zero, Finset.filter_eq_empty_iff] at hflight
-  have hprog_eq : ∀ s : Fin n, prog s = crHops uid s := fun s => by
-    have := hflight (Finset.mem_univ s)
-    have := hle s
-    omega
+  obtain ⟨prog, hinv⟩ := crStateInv_of_mtr huid hmtr
   have hlen : sched.length = crAllInitTotalMsgs uid := by
-    rw [hsum, crAllInitTotalMsgs]
-    exact Finset.sum_congr rfl fun s _ => hprog_eq s
+    rw [hinv.len_eq, crAllInitTotalMsgs]
+    exact Finset.sum_congr rfl fun s _ => hinv.prog_eq_of_isTerminal hterm s
+  have hzero : cfg.inFlight = 0 := by
+    simp only [CRConfig.inFlight, chan_eq_nil_of_isTerminal hterm, List.length_nil,
+      Finset.sum_const_zero]
   have hmsgs := crExecMsgs_eq_length_add_inFlight uid hmtr
   rw [hzero, add_zero, hlen] at hmsgs
   exact ⟨hmsgs, hlen⟩
@@ -704,15 +616,15 @@ private theorem crExecMsgs_le_totalMsgs {n : ℕ} [NeZero n] {U : Type*} [Linear
     (hmtr : (crLTS uid).MTr (crAllInit uid) sched cfg) :
     sched.length ≤ crAllInitTotalMsgs uid ∧
       crAllInitMsgs uid sched ≤ crAllInitTotalMsgs uid := by
-  obtain ⟨prog, hle, _, _, _, hsum, hflight⟩ := crStateInv_of_mtr huid hmtr
+  obtain ⟨prog, hinv⟩ := crStateInv_of_mtr huid hmtr
   have hlen : sched.length ≤ crAllInitTotalMsgs uid := by
-    rw [hsum, crAllInitTotalMsgs]
-    exact Finset.sum_le_sum fun s _ => hle s
+    rw [hinv.len_eq, crAllInitTotalMsgs]
+    exact Finset.sum_le_sum fun s _ => hinv.prog_le s
   refine ⟨hlen, ?_⟩
-  rw [crExecMsgs_eq_length_add_inFlight uid hmtr, hsum, hflight]
+  rw [crExecMsgs_eq_length_add_inFlight uid hmtr, hinv.len_eq, hinv.inFlight_eq huid]
   simp only [Finset.card_filter, ← Finset.sum_add_distrib, crAllInitTotalMsgs]
   refine Finset.sum_le_sum fun s _ => ?_
-  have := hle s
+  have := hinv.prog_le s
   split_ifs <;> omega
 
 /-- A bounded-termination and unique-leader step for simultaneous all-initiator unidirectional FIFO

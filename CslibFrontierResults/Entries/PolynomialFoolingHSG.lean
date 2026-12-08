@@ -1,0 +1,112 @@
+/-
+Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger
+-/
+
+-- upstream: local-only (result registry collection)
+import CslibFrontierResults.Registry
+import CslibFrontier.Probability.Fooling.CohenPolyPRG.ExpanderWalk
+import CslibFrontier.Probability.Fooling.LowDegreeHSG.F2HSG
+import CslibFrontier.Probability.Fooling.LowDegreeHSG.LargeFieldHSG
+import CslibFrontier.Probability.Fooling.ModCompositePolyPRG.FourierGrowth
+
+/-!
+# Collected results: clean-room polynomial fooling, HSGs, and modular Fourier growth
+-/
+
+register_result "expander-walk-fools-low-degree-f2-poly" where
+  title := "Balanced-label spectral expander walks fool low-degree F₂-polynomials"
+  topic := "pseudorandomness and derandomization"
+  sources := [
+    { paper := Cohen2026PolyPRG,
+      theorem := unverified,
+      locator := unverified },
+    { paper := CohenPeriTaShma2021,
+      theorem := unverified,
+      locator := unverified }
+  ]
+  theorems := [
+    Cslib.Probability.CohenPolyPRG.expanderWalk_fools_lowDegree_polySign,
+    Cslib.Probability.CohenPolyPRG.expanderWalk_fools_lowDegree_bitVal,
+    Cslib.Probability.CohenPolyPRG.shearTranslationWalk_fools_lowDegree
+  ]
+  review := .recorded
+  scope := "Clean-room formalization after the public ECCC TR26-243 abstract (Cohen2026PolyPRG) \
+    and CohenPeriTaShma2021; primary PDFs were not locally inspected and no PDF theorem/page \
+    locators are claimed. Every D-regular rotation map with spectral expansion ≤ λ and balanced \
+    Boolean vertex labeling fools all degree-≤ d ZMod 2 polynomials within 256 * d * λ \
+    (128 * d * λ for {0, 1}-valued acceptance), independent of walk length n. Any 1-bit-per-step \
+    walk with |D| ≥ 2 uses ≥ n seed bits, so this is a pseudorandom-walk fooling step rather \
+    than a < n-seed PRG; shearTranslationWalk_fools_lowDegree witnesses joint satisfiability."
+
+register_result "f2-low-degree-hsg-almost-optimal-density" where
+  title := "Algebraic F₂ low-degree polynomial hitting set generator with almost optimal density"
+  topic := "pseudorandomness and derandomization"
+  sources := [
+    { paper := Yankovitz2026,
+      theorem := unverified,
+      locator := unverified }
+  ]
+  theorems := [
+    Cslib.BitString.card_filter_lowDegree_ne_zero_ge,
+    Cslib.BitString.exists_lowDegree_density_le,
+    Cslib.BitString.linearCombGen_density_ge,
+    Cslib.BitString.exists_f2_lowDegree_hsg,
+    Cslib.BitString.exists_f2_lowDegree_hitting_point
+  ]
+  review := .recorded
+  scope := "Clean-room construction inspired by the public ECCC TR26-267 abstract (Yankovitz2026; \
+    primary report PDF not locally inspected, no PDF theorem/page locators claimed). Proves the \
+    Reed–Muller 2^(-d) density optimality barrier and constructs an explicit linear-combination \
+    generator hitting every nonzero n-variate degree-≤ d polynomial over ZMod 2 with density \
+    ≥ (1 - 2^(-t)) * 2^(-d) and seed length f2HSGSeedLen n d t = O((d + t) log n). Machine-level \
+    polynomial-time or circuit evaluation complexity of the generator is not certified."
+
+register_result "large-field-low-degree-hsg-almost-optimal-density" where
+  title := "Elementary large-field low-degree polynomial HSG matching Schwartz–Zippel density"
+  topic := "pseudorandomness and derandomization"
+  sources := [
+    { paper := Yankovitz2026,
+      theorem := unverified,
+      locator := unverified }
+  ]
+  theorems := [
+    Cslib.Circuits.Arithmetic.exists_largeField_density_le,
+    Cslib.Circuits.Arithmetic.largeFieldLinearGen_density_ge,
+    Cslib.Circuits.Arithmetic.exists_largeField_lowDegree_hsg,
+    Cslib.Circuits.Arithmetic.exists_largeField_lowDegree_isHittingSet,
+    Cslib.Circuits.Arithmetic.exists_n_largeField_beats_pow
+  ]
+  review := .recorded
+  scope := "Clean-room elementary construction (without algebraic-geometry codes) inspired by the \
+    public ECCC TR26-267 abstract (Yankovitz2026; primary report PDF not locally inspected, no \
+    PDF theorem/page locators claimed). Over any finite field F with d < |F|, proves the \
+    Schwartz–Zippel 1 - d/|F| optimality barrier and constructs a hitting set generator \
+    achieving density ≥ (1 - 2^(-t)) * (1 - d/|F|) with seed length O_{q,d,t}(log_q n) field \
+    elements, beating B^n for every B ≥ 2 and sufficiently large n. Machine-level \
+    polynomial-time evaluation complexity is not certified."
+
+register_result "mod-composite-low-degree-fourier-growth" where
+  title := "Level-k Fourier L₁ growth bounds for low-degree modular polynomials"
+  topic := "analysis of Boolean functions"
+  sources := [
+    { paper := LeeLovettNareddyViola2026,
+      theorem := unverified,
+      locator := unverified }
+  ]
+  theorems := [
+    Cslib.Probability.ModCompositePolyPRG.levelOneNorm_modulus_reduction,
+    Cslib.Probability.ModCompositePolyPRG.levelOneNorm_domain_reduction,
+    Cslib.Probability.ModCompositePolyPRG.levelOneNorm_modLowDegree_le,
+    Cslib.Probability.ModCompositePolyPRG.levelOneNorm_bool_lowDegree_le
+  ]
+  review := .recorded
+  scope := "Clean-room formalization after the public ECCC TR26-251 abstract \
+    (LeeLovettNareddyViola2026; primary report PDF not locally inspected, no PDF theorem/page \
+    locators claimed). Proves via short-interval Lagrange interpolation, iterated discrete \
+    derivatives, modulus reduction, and domain reduction that for every modulus m ≥ 2 (prime or \
+    composite), alphabet 2 ≤ r ≤ m.minFac, degree d, and level k, every P ∈ modLowDegree r m ι d \
+    satisfies levelOneNorm r (fun x => ZMod.stdAddChar (P x)) k ≤ (2 ^ (2 * m ^ 2 * d)) ^ k \
+    independently of |ι|, with specialization to lowDegree (ZMod m) ι d on the Boolean cube. \
+    Downstream PRG constructions are not included."

@@ -7,8 +7,6 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFacts
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimePrimitives
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 
@@ -17,7 +15,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 
 Decidability can be stated using any Boolean decider. Captured projections and conditionals
 compose the direct plain providers, retaining their encodings and independent resource bounds.
-A polynomial time bound on a machine also supplies a polynomial space bound via its real run.
 -/
 
 public section

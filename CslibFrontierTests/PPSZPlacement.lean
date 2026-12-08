@@ -12,7 +12,7 @@ three variables, and instances of the Harris inequality and of one recursion ste
 
 namespace CslibFrontierTests.PPSZPlacement
 
-open Finset Cslib.Complexity.PPSZ
+open Finset Cslib.Complexity.PPSZ Cslib.Combinatorics.BernoulliSubset
 
 /-! ### The depth recursion -/
 
@@ -72,7 +72,7 @@ example : #(univ.filter fun π : Equiv.Perm (Fin 3) => placedBefore π 0 = ∅) 
 example : #(univ.filter fun π : Equiv.Perm (Fin 3) => (1 : Fin 3) ∈ placedBefore π 0) = 3 := by
   have h := card_filter_placedBefore_div_factorial_eq_integral (0 : Fin 3) fun S => 1 ∈ S
   rw [intervalIntegral.integral_congr (g := fun r => r) fun r _ =>
-    bernoulliProb_mem (by decide)] at h
+    bernProb_mem (by decide)] at h
   simp only [integral_id, one_pow, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow,
     sub_zero, Nat.factorial, Nat.succ_eq_add_one, zero_add, mul_one] at h
   have : (#(univ.filter fun π : Equiv.Perm (Fin 3) => (1 : Fin 3) ∈ placedBefore π 0) : ℝ) = 3 := by
@@ -83,8 +83,8 @@ example : #(univ.filter fun π : Equiv.Perm (Fin 3) => (1 : Fin 3) ∈ placedBef
 
 /-- Through the bridge to masks, `BitString.bernoulliAverage_coordinate` gives the probability
 that a fixed element is included. -/
-example {U : Finset ℕ} {v : ℕ} (hv : v ∈ U) (r : ℝ) : bernoulliProb U r (fun S => v ∈ S) = r := by
-  rw [bernoulliProb_eq_bernoulliAverage]
+example {U : Finset ℕ} {v : ℕ} (hv : v ∈ U) (r : ℝ) : bernProb U r (fun S => v ∈ S) = r := by
+  rw [bernProb_eq_bernoulliAverage]
   refine Eq.trans ?_ (Cslib.BitString.bernoulliAverage_coordinate r (⟨v, hv⟩ : U))
   congr 1 with s : 1
   have h : v ∈ ({i | s i} : Finset U).map (Function.Embedding.subtype (· ∈ U)) ↔ s ⟨v, hv⟩ := by
@@ -95,15 +95,15 @@ example {U : Finset ℕ} {v : ℕ} (hv : v ∈ U) (r : ℝ) : bernoulliProb U r 
 
 /-- Two increasing events on three variables. -/
 example {r : ℝ} (hr : r ∈ Set.Icc (0 : ℝ) 1) :
-    r * r ≤ bernoulliProb (univ : Finset (Fin 3)) r fun S => 1 ∈ S ∧ 2 ∈ S := by
-  have h := bernoulliProb_mul_le (U := (univ : Finset (Fin 3))) hr
-    (E := fun S => (1 : Fin 3) ∈ S) (F := fun S => (2 : Fin 3) ∈ S)
+    r * r ≤ bernProb (univ : Finset (Fin 3)) r fun S => 1 ∈ S ∧ 2 ∈ S := by
+  have h := bernProb_mul_le_of_monotone (univ : Finset (Fin 3)) hr.1 hr.2
+    (P := fun S => (1 : Fin 3) ∈ S) (Q := fun S => (2 : Fin 3) ∈ S)
     (fun _ _ h h1 => h h1) (fun _ _ h h2 => h h2)
-  rwa [bernoulliProb_mem (mem_univ _), bernoulliProb_mem (mem_univ _)] at h
+  rwa [bernProb_mem (mem_univ _), bernProb_mem (mem_univ _)] at h
 
 /-- One recursion step from depth zero for `k = 3`: both children placed before the root. -/
 example {r : ℝ} (hr : r ∈ Set.Icc (0 : ℝ) 1) :
-    Q 3 1 r ≤ bernoulliProb (univ : Finset (Fin 3)) r
+    Q 3 1 r ≤ bernProb (univ : Finset (Fin 3)) r
       fun S => ∀ i ∈ ({1, 2} : Finset (Fin 3)), id i ∈ S ∨ False :=
   Q_succ_le_bernoulliProb_forall_or hr (fun i _ => mem_univ _) (fun _ _ _ _ _ h => h)
     (fun _ _ _ => Iff.rfl) (by decide) fun _ _ => by simp

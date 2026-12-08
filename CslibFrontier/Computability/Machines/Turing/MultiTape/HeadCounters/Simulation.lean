@@ -84,25 +84,28 @@ private def Encodes (f : ℤ → Option Bool) (p : ℤ) (L R : ℕ) : Prop :=
 
 private lemma encodes_blank : Encodes (fun _ => none) 0 0 0 := fun n => by simp [symbol]
 
-private lemma Encodes.symbol_right {f : ℤ → Option Bool} {p : ℤ} {L R : ℕ}
-    (h : Encodes f p L R) : f (p + 1) = symbol R := by
-  simpa using (h 0).1
-
-private lemma Encodes.symbol_left {f : ℤ → Option Bool} {p : ℤ} {L R : ℕ}
-    (h : Encodes f p L R) : f (p - 1) = symbol L := by
-  simpa using (h 0).2
-
 /-- Writing under the head leaves both halves unchanged. -/
 private lemma Encodes.write {f : ℤ → Option Bool} {p : ℤ} {L R : ℕ} (h : Encodes f p L R)
     (s : Option Bool) : Encodes (update f p s) p L R := fun n => by
   rw [update_of_ne (by omega), update_of_ne (by omega)]
   exact h n
 
-/-- Writing `s` and moving right pushes `s` onto the left half and pops the right half. -/
+/-- Reflecting the tape and its head swaps the two halves. -/
+private lemma Encodes.reflect {f : ℤ → Option Bool} {p : ℤ} {L R : ℕ}
+    (h : Encodes f p L R) : Encodes (f ∘ Neg.neg) (-p) R L := fun n => by
+  obtain ⟨hR, hL⟩ := h n
+  constructor
+  · rwa [comp_apply, neg_add, neg_neg, ← sub_eq_add_neg]
+  · rwa [comp_apply, neg_sub, sub_neg_eq_add, add_comm _ p]
+
+/-- Writing `s` and moving right pushes `s` onto the left half and scans the popped symbol. -/
 private lemma Encodes.move_right {f : ℤ → Option Bool} {p : ℤ} {L R : ℕ}
     (h : Encodes f p L R) (s : Option Bool) :
-    Encodes (update f p s) (p + 1) (3 * L + digit s) (R / 3) := fun n => by
-  refine ⟨?_, ?_⟩
+    symbol R = update f p s (p + 1) ∧
+      Encodes (update f p s) (p + 1) (3 * L + digit s) (R / 3) := by
+  refine ⟨?_, fun n => ⟨?_, ?_⟩⟩
+  · rw [update_of_ne (by lia)]
+    simpa using (h 0).1.symm
   · have e : p + 1 + ((n : ℤ) + 1) = p + (((n + 1 : ℕ) : ℤ) + 1) := by omega
     rw [update_of_ne (by omega), e, (h (n + 1)).1, Nat.div_div_eq_div_mul, pow_succ']
   · cases n with
@@ -112,19 +115,18 @@ private lemma Encodes.move_right {f : ℤ → Option Bool} {p : ℤ} {L R : ℕ}
       rw [update_of_ne (by omega), e, (h n).2, pow_succ', ← Nat.div_div_eq_div_mul,
         three_mul_add_div]
 
-/-- Writing `s` and moving left pushes `s` onto the right half and pops the left half. -/
+/-- Moving left is moving right on the reflected tape. -/
 private lemma Encodes.move_left {f : ℤ → Option Bool} {p : ℤ} {L R : ℕ}
     (h : Encodes f p L R) (s : Option Bool) :
-    Encodes (update f p s) (p - 1) (L / 3) (3 * R + digit s) := fun n => by
-  refine ⟨?_, ?_⟩
-  · cases n with
-    | zero => simp [symbol_three_mul_add]
-    | succ n =>
-      have e : p - 1 + (((n + 1 : ℕ) : ℤ) + 1) = p + ((n : ℤ) + 1) := by omega
-      rw [update_of_ne (by omega), e, (h n).1, pow_succ', ← Nat.div_div_eq_div_mul,
-        three_mul_add_div]
-  · have e : p - 1 - ((n : ℤ) + 1) = p - (((n + 1 : ℕ) : ℤ) + 1) := by omega
-    rw [update_of_ne (by omega), e, (h (n + 1)).2, Nat.div_div_eq_div_mul, pow_succ']
+    symbol L = update f p s (p - 1) ∧
+      Encodes (update f p s) (p - 1) (L / 3) (3 * R + digit s) := by
+  have reflect_write : update (f ∘ Neg.neg) (-p) s = update f p s ∘ Neg.neg := by
+    simpa only [neg_neg] using (update_comp_eq_of_injective f neg_injective (-p) s).symm
+  have hm := h.reflect.move_right s
+  rw [reflect_write] at hm
+  exact ⟨by simpa only [comp_apply, neg_add, neg_neg, ← sub_eq_add_neg] using hm.1,
+    by simpa only [comp_assoc, neg_involutive.comp_self, comp_id, neg_add, neg_neg,
+      ← sub_eq_add_neg] using hm.2.reflect⟩
 
 /-! ### The controller -/
 
@@ -196,6 +198,12 @@ private def target (j : Fin k) (d : SignType) : Fin (k + k + 1) := if d = 1 then
 
 /-- The stack that a move in direction `d` pops from: the half ahead of the head. -/
 private def source (j : Fin k) (d : SignType) : Fin (k + k + 1) := if d = 1 then hi j else lo j
+
+/-- After a nonzero head move, push the written symbol behind the head and pop the stack ahead. -/
+private def moveStacks (cs : Fin (k + k + 1) → ℕ) (j : Fin k) (d : SignType)
+    (s : Option Bool) : Fin (k + k + 1) → ℕ :=
+  update (update cs (target j d) (3 * cs (target j d) + digit s)) (source j d)
+    (cs (source j d) / 3)
 
 /-- Move one unit from counter `x` to counter `y`. -/
 private def transfer {m : ℕ} (x y : Fin m) : Fin m → SignType :=
@@ -307,11 +315,6 @@ private lemma reach_trans {m : ℕ} {S : Type} {M : MultiTapeTM m Bool S} {input
   let ⟨n₂, h₂⟩ := h₂
   ⟨n₁ + n₂, by rw [runFrom_add, h₁, h₂]⟩
 
-/-- Counter vectors agreeing at `a`, at `b` and everywhere else are equal. -/
-private lemma funext_two {f g : Fin (k + k + 1) → ℕ} (a b : Fin (k + k + 1)) (ha : f a = g a)
-    (hb : f b = g b) (h : ∀ i, i ≠ a → i ≠ b → f i = g i) : f = g :=
-  funext fun i => if h1 : i = a then h1 ▸ ha else if h2 : i = b then h2 ▸ hb else h i h1 h2
-
 /-! ### Runs of the stages -/
 
 section Stages
@@ -355,10 +358,9 @@ private lemma run_triple (X : ℕ) (cs : Fin (k + k + 1) → ℕ)
       runFrom_succ_of_ctl tm pos out (c' := ⟨q, inp, sc, cur, .triple j 0⟩)
         (mv := Pi.single tmp 1) (fun _ => by simp [ctl]),
       moveCounters_single_one, ih _ (by simp [hne, hX])]
-    congr 1
-    exact funext_two tmp (target j (dir tm q inp sc j)) (by simp only [update_self]; omega)
-      (by simp only [update_of_ne hne, update_self]) fun i h1 h2 => by
-        simp only [update_of_ne h1, update_of_ne h2]
+    simp only [update_self, update_idem, update_comm hne.symm]
+    congr 2
+    lia
 
 /-- Drain `tmp` onto `dst`, then advance the control state. -/
 private lemma run_drainTmp {p p' : Control k State} (dst : Fin (k + k + 1)) (hne : dst ≠ tmp)
@@ -378,10 +380,7 @@ private lemma run_drainTmp {p p' : Control k State} (dst : Fin (k + k + 1)) (hne
   | succ T ih =>
     rw [runFrom_succ_of_ctl tm pos out (hs hT), moveCounters_transfer _ hne.symm,
       ih _ (by simp [hne.symm, hT])]
-    congr 1
-    exact funext_two dst tmp (by simp only [update_self]; omega)
-      (by simp only [update_of_ne hne.symm, update_self]) fun i h2 h1 => by
-        simp only [update_of_ne h1, update_of_ne h2]
+    simp only [update_self, update_idem, update_comm hne, Nat.add_assoc, Nat.add_comm 1]
 
 /-- Move scratch back onto the target stack, then start adding the digit. -/
 private lemma run_back (T : ℕ) (cs : Fin (k + k + 1) → ℕ) (hT : cs tmp = T) :
@@ -410,11 +409,7 @@ private lemma run_addDigit (δ : ℕ) (hδ : δ < 3) (cs : Fin (k + k + 1) → �
     rw [runFrom_succ_of_ctl tm pos out (c' := ⟨q, inp, sc, cur, .addDigit j ⟨δ, by omega⟩⟩)
         (mv := Pi.single (target j (dir tm q inp sc j)) 1) (fun _ => by simp [ctl]),
       moveCounters_single_one, ih (by omega)]
-    congr 1
-    funext i
-    rcases eq_or_ne i (target j (dir tm q inp sc j)) with rfl | h2
-    · simp only [update_self]; omega
-    · simp only [update_of_ne h2]
+    simp only [update_self, update_idem, Nat.add_assoc, Nat.add_comm 1]
 
 /-- The residue modulo three. -/
 private def rem3 (n : ℕ) : Fin 3 := ⟨n % 3, Nat.mod_lt _ (by decide)⟩
@@ -443,10 +438,9 @@ private lemma run_count (Y r : ℕ) (hr : r < 3) (cs : Fin (k + k + 1) → ℕ)
       rw [runFrom_succ_of_ctl tm pos out (c' := ⟨q, inp, sc, cur, .count j ⟨0, by omega⟩⟩)
           (mv := transfer (source j (dir tm q inp sc j)) tmp) (fun _ => by simp [ctl, hY]),
         moveCounters_transfer _ hne, ih 0 (by omega) _ (by simp [hne, hY]), hrem]
-      congr 1
-      exact funext_two tmp (source j (dir tm q inp sc j)) (by simp only [update_self]; omega)
-        (by simp only [update_of_ne hne, update_self]) fun i h1 h3 => by
-          simp only [update_of_ne h1, update_of_ne h3]
+      simp only [update_self, update_idem, update_comm hne.symm]
+      congr 2
+      lia
     · have hsucc : (⟨r, hr⟩ + 1 : Fin 3) = ⟨r + 1, by omega⟩ := by fin_index [Fin.val_add]
       have hrem : rem3 (r + 1 + Y) = rem3 (r + (Y + 1)) := by rw [Nat.add_assoc, Nat.add_comm 1]
       have hne2 : (⟨r, hr⟩ : Fin 3) ≠ 2 := by fin_index
@@ -454,11 +448,9 @@ private lemma run_count (Y r : ℕ) (hr : r < 3) (cs : Fin (k + k + 1) → ℕ)
           (mv := Pi.single (source j (dir tm q inp sc j)) (-1))
           (fun _ => by simp [ctl, hY, hne2, hsucc]),
         moveCounters_single_neg_one, ih (r + 1) (by omega) _ (by simp [hY]), hrem]
-      congr 1
-      exact funext_two tmp (source j (dir tm q inp sc j))
-        (by simp only [update_self, update_of_ne hne.symm]; omega)
-        (by simp only [update_of_ne hne, update_self]) fun i h1 h3 => by
-          simp only [update_of_ne h1, update_of_ne h3]
+      simp only [update_idem, update_of_ne hne.symm]
+      congr 2
+      lia
 
 /-- Move scratch back onto the source stack, record the popped symbol and go to the next tape. -/
 private lemma run_restore (T : ℕ) (r : Fin 3) (cs : Fin (k + k + 1) → ℕ) (hT : cs tmp = T) :
@@ -475,9 +467,7 @@ private lemma run_move (hd : dir tm q inp sc j ≠ 0) (cs : Fin (k + k + 1) → 
     ∃ n, (simulator tm).runFrom (cfg (some ⟨q, inp, sc, cur, .tape j⟩) pos cs out) n =
       cfg (some ⟨q, inp, sc, update cur j (symbol (cs (source j (dir tm q inp sc j)))),
           phaseAt k (j + 1)⟩) pos
-        (update (update cs (target j (dir tm q inp sc j))
-            (3 * cs (target j (dir tm q inp sc j)) + digit (written (tm.tr q inp sc) sc j)))
-          (source j (dir tm q inp sc j)) (cs (source j (dir tm q inp sc j)) / 3)) out := by
+        (moveStacks cs j (dir tm q inp sc j) (written (tm.tr q inp sc) sc j)) out := by
   have hx := target_ne_tmp j (dir tm q inp sc j)
   have hy := source_ne_tmp j (dir tm q inp sc j)
   have hxy := source_ne_target j (dir tm q inp sc j)
@@ -493,13 +483,12 @@ private lemma run_move (hd : dir tm q inp sc j ≠ 0) (cs : Fin (k + k + 1) → 
     ⟨_, run_restore tm pos out q inp sc cur j (cs (source j (dir tm q inp sc j)) / 3) _ _
       (by simp [moveCounters_zero, hx.symm, h0])⟩
   refine ⟨n, hn.trans ?_⟩
-  simp only [rem3, Nat.zero_add, symbol, Nat.mod_mod]
+  simp only [rem3, Nat.zero_add, symbol, Nat.mod_mod, moveStacks]
   congr 1
-  refine funext_two tmp (target j (dir tm q inp sc j))
-    (by simp [moveCounters_zero, hx.symm, hy.symm, h0])
-    (by simp [moveCounters_zero, hx, hxy.symm, h0]) fun i h1 h2 => ?_
-  rcases eq_or_ne i (source j (dir tm q inp sc j)) with rfl | h3 <;>
-    simp [moveCounters_zero, *]
+  -- Commute the scratch updates past the two stack updates, then discard the reset to zero.
+  simp only [moveCounters_zero, update_self, update_idem, update_comm hx.symm, update_comm hy.symm,
+    update_of_ne hx, update_of_ne hy, update_of_ne hx.symm, Nat.zero_add]
+  rw [update_eq_self_iff, update_of_ne hy.symm, update_of_ne hx.symm, h0]
 
 end Stages
 
@@ -508,6 +497,24 @@ end Stages
 section Steps
 
 variable (tm : MultiTapeTM k Bool State) {input : List Bool}
+
+/-- After a nonzero move, the popped symbol is under the head and the counters encode the
+new halves. -/
+private lemma Encodes.move {f : ℤ → Option Bool} {p : ℤ} {cs : Fin (k + k + 1) → ℕ}
+    {j : Fin k} (h : Encodes f p (cs (lo j)) (cs (hi j))) {d : SignType} (hd : d ≠ 0)
+    (s : Option Bool) :
+    let cs' := moveStacks cs j d s
+    symbol (cs (source j d)) = update f p s (p + d.cast) ∧
+      Encodes (update f p s) (p + d.cast) (cs' (lo j)) (cs' (hi j)) := by
+  cases d with
+  | zero => exact (hd rfl).elim
+  | neg =>
+    simpa only [SignType.neg_eq_neg_one, target, source, moveStacks, reduceCtorEq, ↓reduceIte,
+      SignType.coe_neg_one, ← sub_eq_add_neg, update_self, update_of_ne (lo_ne_hi j j).symm]
+      using h.move_left s
+  | pos =>
+    simpa only [SignType.pos_eq_one, target, source, moveStacks, ↓reduceIte, SignType.coe_one,
+      update_self, update_of_ne (lo_ne_hi j j)] using h.move_right s
 
 /-- After an action, the written symbol replaces the scanned one. -/
 private lemma apply_workTapes (a : Action k Bool State) (c : Cfg k Bool State input) (j : Fin k) :
@@ -553,7 +560,7 @@ private lemma run_tape (pos : Fin (input.length + 2)) (out : List Bool) (q : Sta
       cfg (some ⟨q, c.inputSymbol, c.workTapeSymbols, cur', phaseAt k (j + 1)⟩) pos cs' out ∧
       StepInv c (tm.tr q c.inputSymbol c.workTapeSymbols) (j + 1) cur' cs' := by
   obtain ⟨h0, hinv⟩ := h
-  obtain ⟨hcur, henc⟩ := (hinv j).2 le_rfl
+  obtain ⟨-, henc⟩ := (hinv j).2 le_rfl
   let a := tm.tr q c.inputSymbol c.workTapeSymbols
   have hw := apply_workTapes a c j
   -- the tapes other than `j` keep their state in the invariant
@@ -582,27 +589,13 @@ private lemma run_tape (pos : Fin (input.length + 2)) (out : List Bool) (q : Sta
   · obtain ⟨n, hn⟩ := run_move tm pos out q c.inputSymbol c.workTapeSymbols cur j hd0 cs h0
     refine ⟨n, _, _, hn, hother _ _ ?_ (fun i hi => update_of_ne hi _ _) (fun i hi => ?_)
       (fun i hi => ?_) ?_⟩
-    · simp [(target_ne_tmp j _).symm, (source_ne_tmp j _).symm, h0]
-    · unfold target source
+    · simp [moveStacks, (target_ne_tmp j _).symm, (source_ne_tmp j _).symm, h0]
+    · unfold moveStacks target source
       split_ifs <;> simp [lo_inj, lo_ne_hi, hi]
-    · unfold target source
+    · unfold moveStacks target source
       split_ifs <;> simp [hi_inj, (lo_ne_hi _ _).symm, hi]
-    · rcases hd : (a.workTapes j).2 with _ | _ | _
-      · exact absurd (by simp [dir, a, SignType.zero_eq_zero, hd]) hd0
-      · -- move left
-        rw [SignType.neg_eq_neg_one] at hd
-        have hne_pos : c.workTapePos j - 1 ≠ c.workTapePos j := by omega
-        simp only [target, source, dir, a, Cfg.workTapeSymbols, hw, Action.apply_workTapePos, hd,
-          reduceCtorEq, ↓reduceIte, SignType.coe_neg_one, ← sub_eq_add_neg, update_self,
-          update_of_ne (lo_ne_hi j j).symm, update_of_ne hne_pos]
-        exact ⟨henc.symbol_left.symm, henc.move_left _⟩
-      · -- move right
-        rw [SignType.pos_eq_one] at hd
-        have hne_pos : c.workTapePos j + 1 ≠ c.workTapePos j := by omega
-        simp only [target, source, dir, a, Cfg.workTapeSymbols, hw, Action.apply_workTapePos, hd,
-          ↓reduceIte, SignType.coe_one, update_self, update_of_ne (lo_ne_hi j j),
-          update_of_ne hne_pos]
-        exact ⟨henc.symbol_right.symm, henc.move_right _⟩
+    · simp only [Cfg.workTapeSymbols, hw, Action.apply_workTapePos, update_self]
+      exact henc.move hd0 _
 
 /-- Simulate the step on all tapes from tape `j` on. -/
 private lemma run_tapes (pos : Fin (input.length + 2)) (out : List Bool) (q : State)

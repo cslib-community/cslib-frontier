@@ -22,6 +22,7 @@ The [version before the scope-only rewrite of 2026-11-08](https://github.com/csl
 | Optional experiment: formalize unformalized STOC 2027 submission results, subject to independent source-correspondence review | [#2527](https://github.com/cslib-community/cslib-frontier/issues/2527) |
 | Metacomplexity: time-bounded Kolmogorov complexity, partial MCSP, hardness magnification | [#798](https://github.com/cslib-community/cslib-frontier/issues/798), cleanup [#4644](https://github.com/cslib-community/cslib-frontier/issues/4644) |
 | Plain computability: delete the tidy calculus, keeping a machine-level kernel | [#862](https://github.com/cslib-community/cslib-frontier/issues/862) |
+| Systems foundations: reusable semantics, refinement and correctness proofs for programs and system interfaces | [#11882](https://github.com/cslib-community/cslib-frontier/issues/11882) |
 | Consolidation: duplicates, accurate statements and docs, less churn | [#949](https://github.com/cslib-community/cslib-frontier/issues/949) |
 | Fully homomorphic encryption: follow-ups to the instantiated bootstrapping theorem, then modern schemes | [#2585](https://github.com/cslib-community/cslib-frontier/issues/2585) |
 | Boneh–Shoup cryptography tracks; zero-knowledge architecture | [#640](https://github.com/cslib-community/cslib-frontier/issues/640), [#643](https://github.com/cslib-community/cslib-frontier/issues/643) |
@@ -29,6 +30,10 @@ The [version before the scope-only rewrite of 2026-11-08](https://github.com/csl
 | Randomized Word RAM: broader expected-time rules and simulation bridges | [#1124](https://github.com/cslib-community/cslib-frontier/issues/1124) |
 | Proof automation: predictable polynomial-time certificate search | [#1155](https://github.com/cslib-community/cslib-frontier/issues/1155) |
 | Statistical learning theory: the textbook pillars still missing from the PAC, Rademacher and online layers, and links to cryptography and complexity | [#4920](https://github.com/cslib-community/cslib-frontier/issues/4920); directions under [learning](roadmap/models.md) |
+
+The systems program contributes reusable, upstreamable definitions and substantial theorems, with small checked examples that exercise their APIs.
+The growing deployment and hardware testbed belongs in a companion project depending on this library: pinned Linux userspace, service packaging, implementation-specific simulation and semiconductor characterization.
+One end-to-end client guides the interfaces; building a complete verified operating system here or filling a curriculum slot alone does not justify new library infrastructure.
 
 ### Landmark theorems, in priority order
 

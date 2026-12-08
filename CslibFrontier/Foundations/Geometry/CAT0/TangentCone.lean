@@ -59,13 +59,15 @@ scoped instance fact_succ (k : ℕ) : Fact (0 < (k : ℝ) + 1) := ⟨by positivi
 /-- The non-principal ultrafilter of the blow-ups. -/
 noncomputable abbrev ω : Ultrafilter ℕ := hyperfilter ℕ
 
-variable {Y : Type} [MetricSpace Y] [CompleteCAT0Space Y]
+universe u
+
+variable {Y : Type u} [MetricSpace Y] [CompleteCAT0Space Y]
 
 /-- The rescaling of `Y` by `k + 1`. -/
-abbrev Scaled (Y : Type) (k : ℕ) : Type := Rescaled ((k : ℝ) + 1) Y
+abbrev Scaled (Y : Type u) (k : ℕ) : Type u := Rescaled ((k : ℝ) + 1) Y
 
 /-- The *blow-up* of `Y` at `o`: the pointed ultralimit of the rescalings of `Y` by `k + 1`. -/
-abbrev Blow (o : Y) : Type := Ultralimit (X := Scaled Y) ω fun _ => Rescaled.of o
+abbrev Blow (o : Y) : Type u := Ultralimit (X := Scaled Y) ω fun _ => Rescaled.of o
 
 /-- The tip of the blow-up. -/
 noncomputable abbrev tip (o : Y) : Blow o := Ultralimit.base ω fun _ => Rescaled.of o
@@ -236,7 +238,7 @@ theorem dist_log_le (o y y' : Y) : dist (log o y) (log o y') ≤ dist y y' := by
 
 /-- The *tangent cone* at `o`: the closure of the points of directions and lengths in the
 blow-up. -/
-abbrev Space (o : Y) : Type := closure (cone o)
+abbrev Space (o : Y) : Type u := closure (cone o)
 
 private theorem pt_mem_cone (o y : Y) {α : ℝ} (hα : 0 ≤ α) : pt o y α ∈ cone o := ⟨y, α, hα, rfl⟩
 
@@ -592,18 +594,7 @@ private theorem mid_mem_closure_cone (o : Y) [CompleteCAT0Space (Blow o)] {x z :
 /-- **The tangent cone is convex** in the blow-up: it contains the midpoints of its points. -/
 theorem mid_mem_space (o : Y) [CompleteCAT0Space (Blow o)] {x z : Blow o}
     (hx : x ∈ closure (cone o)) (hz : z ∈ closure (cone o)) : mid x z ∈ closure (cone o) := by
-  have hc1 : ∀ a : Blow o, Continuous (mid a) := fun a =>
-    (LipschitzWith.of_dist_le_mul (K := 1) fun b b' => by
-      have := dist_mid_mid_le a b b'
-      simp only [NNReal.coe_one, one_mul]
-      linarith [dist_nonneg (x := b) (y := b')]).continuous
-  have hc2 : ∀ b : Blow o, Continuous (mid · b) := fun b =>
-    (LipschitzWith.of_dist_le_mul (K := 1) fun a a' => by
-      have := dist_mid_mid_le_add a b a' b
-      rw [dist_self, add_zero] at this
-      simp only [NNReal.coe_one, one_mul]
-      linarith [dist_nonneg (x := a) (y := a')]).continuous
-  have h := map_mem_closure₂' hc1 hc2 hx hz fun a ha b hb => mid_mem_closure_cone o ha hb
+  have h := map_mem_closure₂ continuous_mid hx hz fun a ha b hb => mid_mem_closure_cone o ha hb
   rwa [closure_closure] at h
 
 end Tangent

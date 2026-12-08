@@ -47,9 +47,9 @@ development follows this plan but is not a literal transcription:
 * **The recurrence.** It is the parallelogram law `WeierstrassCurve.Manin.parallelogram`. That law
   comes from conjugating Mathlib's add-sub map identity on the twist (`ManinTwist`) and comparing
   heights of primitive triples (this file), rather than from Manin's own computation.
-* **The sequence index.** The closed form `WeierstrassCurve.Manin.d_P₁_sub_zsmul_P₀` is stated for
-  `P₁ - n • P₀`, with `P₁` the Frobenius point and `P₀` the generic point. Manin's sequence adds
-  the generic point, so his index corresponds to `-n`.
+* **The sequence index.** The closed form `WeierstrassCurve.Manin.d_sub_zsmul` is stated for
+  `P - n • Q` with `d Q = 1`; in odd characteristic `P` is the Frobenius point `P₁` and `Q` the
+  generic point `P₀`. Manin's sequence adds the generic point, so his index corresponds to `-n`.
 * **The cancellation count.** Lemma 2 corresponds to `WeierstrassCurve.Manin.d_P₁_sub_P₀`: the
   reduced denominator of `x(P₁ - P₀) / D` is `∏_c (T - c)^(1 + χ(g(c)))`, of degree `q + S`.
 * **Affine points and the point at infinity.** Manin counts the solutions of the congruence
@@ -60,11 +60,18 @@ development follows this plan but is not a literal transcription:
   and removing that term needs `3` to be invertible. Here `g = X³ + α X² + β X + γ` keeps the
   quadratic term, so only odd characteristic is needed (to complete the square), and
   characteristic three is included.
+* **Characteristic two.** `HasseCharTwoSupersingular` (`j = 0`) and `HasseCharTwoOrdinary`
+  (`j ≠ 0`) run the same argument on Artin–Schreier twists; Chahal, Soomro and Top
+  [ChahalSoomroTop2014] extend Manin's proof to this case. The parallelogram law and the closed
+  form are stated once, for any twist whose `b`-invariants are those of a curve over `k` scaled by
+  powers of `D` (`WeierstrassCurve.Manin.HasScaledBInvariants`).
 
 ## References
 
 * [Ju. I. Manin, *On cubic congruences to a prime modulus*][Manin1956], Izv. Akad. Nauk SSSR
   Ser. Mat. 20:5 (1956), pp. 673–678: §2 (pp. 675–676) and Lemma 2 (p. 676).
+* [J. S. Chahal, A. Soomro, J. Top, *A supplement to Manin's proof of the Hasse
+  inequality*][ChahalSoomroTop2014], for characteristic two.
 * Hasse's bound is Theorem 9.72 of
   [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020] (p. 351), which
   states it without proof.

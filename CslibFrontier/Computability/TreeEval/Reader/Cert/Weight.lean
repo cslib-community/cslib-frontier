@@ -128,9 +128,7 @@ private theorem halfStep_inSpace :
   have ha := snd' hja
   have hsucc := budget_comp_lin natSucc linear_succ hj
   have hoj := budget_comp_lin natAdd linear_succ (budget_prod ho hj)
-  have hbit := budget_comp natTestBit (budget_prod hk hoj) (.of_le_linear 64 64 fun s => by
-    have := length_encNat_add_le_add s.1.1.2.2 s.2.1
-    simp only [length_encProd] at this ⊢; omega)
+  have hbit := budget_natTestBit hk hoj
   have hxj := budget_getD hx hj
   have hc := budget_comp_linear chi_inSpace (budget_prod (budget_prod hp hxj) hbit)
   have hm := budget_comp_linear mulMod_inSpace (budget_prod hp (budget_prod ha hc))

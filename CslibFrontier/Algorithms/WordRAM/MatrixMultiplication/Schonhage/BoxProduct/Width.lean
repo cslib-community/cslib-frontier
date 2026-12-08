@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct.Exec
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct.Bounds
-public import CslibFrontier.Computability.WordRAM.Width
-import Mathlib.Data.List.GetD
+import CslibFrontier.Computability.WordRAM.Width
 
 /-!
 # Initialized routed box products and every wider execution prefix

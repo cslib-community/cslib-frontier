@@ -12,6 +12,7 @@ import Mathlib.Data.Nat.Factorial.BigOperators
 import Mathlib.Data.Nat.Factorial.NatCast
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Foundations.FieldTheory.Finite.Basic
+import CslibFrontier.Foundations.Data.BitString.WeightedEnumeration
 
 /-!
 # Factorials modulo a prime from binary indices

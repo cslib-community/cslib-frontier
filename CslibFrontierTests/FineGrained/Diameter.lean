@@ -39,8 +39,22 @@ example : toDiameter ([], []) =
     ⟨[0, 1, 2, 3], [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3)]⟩ := rfl
 
 /-- The parser emits the same vertices on the encoded instance. -/
-example : parseRun Diameter.bitVertices Diameter.endVertices ((((false, false), false), 0), 0)
+example : parseRun Diameter.bitVertices Diameter.endVertices ⟨false, false, false, 0, 0⟩
     (encOV p₁) ++ Diameter.constVertices = (toDiameter p₁).vertices := by decide
+
+/-- `encParseState` preserves the left-nested tuple wire layout
+`((((inSecond, afterOuter), expectBit), coord), vec)`. -/
+example (inSecond afterOuter expectBit : Bool) (coord vec : ℕ) :
+    encParseState ⟨inSecond, afterOuter, expectBit, coord, vec⟩ =
+      Turing.MultiTapeTM.encProd
+        (Turing.MultiTapeTM.encProd
+          (Turing.MultiTapeTM.encProd
+            (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encBool Turing.MultiTapeTM.encBool)
+            Turing.MultiTapeTM.encBool)
+          Turing.MultiTapeTM.encNat)
+        Turing.MultiTapeTM.encNat
+        ((((inSecond, afterOuter), expectBit), coord), vec) :=
+  rfl
 
 /-! ### The diameter -/
 

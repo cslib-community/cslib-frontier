@@ -44,6 +44,7 @@ an exhaustive search over codes finds the irreducible polynomial of least code
 ## Main results
 
 * `Cslib.mk_polyOfBits_modBits`: `modBits g f` is congruent to `f` modulo `g`.
+* `Cslib.polyOfBits_modBits`: the returned word is the canonical polynomial remainder.
 * `Cslib.modBits_all_false_iff`: the divisibility test.
 * `Cslib.isIrreducibleCode_iff`: trial division decides irreducibility.
 * `Cslib.polyOfCode_leastIrreducibleCode`: the search finds `leastIrreducible p`.
@@ -100,7 +101,7 @@ theorem polyOfBits_replicate_false (k : ℕ) : polyOfBits (List.replicate k fals
   | succ k ih => simp [List.replicate_succ, ih, bitEquiv_symm_false]
 
 /-- The coefficient list of the monomial `X ^ k`. -/
-private theorem polyOfBits_replicate_append_true (k : ℕ) :
+theorem polyOfBits_replicate_append_true (k : ℕ) :
     polyOfBits (List.replicate k false ++ [true]) = X ^ k := by
   simp [polyOfBits_append, bitEquiv_symm_true]
 
@@ -347,16 +348,23 @@ theorem mk_polyOfBits_modBits (l f : List Bool) :
     mk_polyOfBits_one]
   simp
 
+/-- For a monic modulus, reducing coefficient words computes the canonical polynomial remainder. -/
+theorem polyOfBits_modBits (l f : List Bool) :
+    polyOfBits (modBits (l ++ [true]) f) = polyOfBits f %ₘ polyOfBits (l ++ [true]) := by
+  have hp := monic_of_ne_zero (polyOfBits_ne_zero_of_mem (by simp : true ∈ l ++ [true]))
+  have hlt : (polyOfBits (modBits (l ++ [true]) f)).degree <
+      (polyOfBits (l ++ [true])).degree := by
+    rw [degree_eq_natDegree hp.ne_zero, natDegree_polyOfBits_append_true, ← length_modBits l f]
+    exact degree_polyOfBits_lt _
+  have heq := congrArg (AdjoinRoot.modByMonicHom hp) (mk_polyOfBits_modBits l f)
+  simpa only [AdjoinRoot.modByMonicHom_mk, (modByMonic_eq_self_iff hp).2 hlt] using heq
+
 /-- **The divisibility test**: the polynomial with coefficient list `l ++ [true]` divides the one
 with coefficient list `f` exactly when the remainder `modBits` vanishes. -/
 theorem modBits_all_false_iff (l f : List Bool) :
     (∀ b ∈ modBits (l ++ [true]) f, b = false) ↔ polyOfBits (l ++ [true]) ∣ polyOfBits f := by
-  rw [← polyOfBits_eq_zero_iff, ← AdjoinRoot.mk_eq_zero, ← mk_polyOfBits_modBits,
-    AdjoinRoot.mk_eq_zero]
-  refine ⟨fun h => h ▸ dvd_zero _, fun h => eq_zero_of_dvd_of_degree_lt h ?_⟩
-  rw [degree_eq_natDegree (polyOfBits_ne_zero_of_mem (by simp : true ∈ l ++ [true])),
-    natDegree_polyOfBits_append_true, ← length_modBits l f]
-  exact degree_polyOfBits_lt _
+  have hp := monic_of_ne_zero (polyOfBits_ne_zero_of_mem (by simp : true ∈ l ++ [true]))
+  rw [← polyOfBits_eq_zero_iff, polyOfBits_modBits, modByMonic_eq_zero_iff_dvd hp]
 
 private theorem natDegree_polyOfCode_eq_log (m : ℕ) : (polyOfCode m).natDegree = Nat.log 2 m := by
   rcases eq_or_ne m 0 with rfl | hm

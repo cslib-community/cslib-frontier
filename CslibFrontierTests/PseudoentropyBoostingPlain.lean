@@ -27,7 +27,7 @@ example : ComputableInPolyTime (fun word : List Bool =>
       (fun code observation => code.isEmpty == observation.isEmpty) word) encBits encBits := by
   apply State.isPolyTime_votes
   · fun_prop
-  · apply State.isPolyTime_mk <;> fun_prop
+  · fun_prop
   · fun_prop
 
 -- Raw vote order is preserved, including empty stored descriptions and an empty observation.
