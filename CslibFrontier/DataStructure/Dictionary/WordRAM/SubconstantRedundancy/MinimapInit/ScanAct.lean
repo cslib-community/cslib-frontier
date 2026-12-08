@@ -16,13 +16,14 @@ import CslibFrontier.Tactic.StrideOmega
 /-!
 # Shared `Minimap` Active-Set Initialization and Circle-Scan Subroutines on the Word RAM
 
-Intermediate Word-RAM realization step toward `#5349` ([LiLiangYuZhou2024]), compiling and verifying
-Stage 4a (`ScanAct`) of `MinimapInit` over `MinimapScanEnv`: clearing a `subTab` row and active
-bitmask (`clearSubActLoopProg`), marking active bins (`setActBinsLoopProg`) and active subset
-elements from `ElemTabRep` (`setActBallsLoopProg`), and scanning a sampled `RoundPerm` circle in
-sorted order (`scanCircleNextProg`). The remaining `MinimapInit` round-matching stages and the full
-dynamic dictionary tree remain open under `#5349`; the `WordEncoding` wrapper, validity bundle,
-and Word-RAM realizations here are original formalization infrastructure.
+Intermediate Word-RAM realization step toward `#5349` ([LiLiangYuZhou2024];
+[arXiv:2310.20536v1, §3.4, Lemma 3.7](https://arxiv.org/html/2310.20536v1#S3.SS4)), compiling
+and verifying Stage 4a (`ScanAct`) of `MinimapInit` over `MinimapScanEnv`: clearing a `subTab` row
+and active bitmask (`clearSubActLoopProg`), marking active bins (`setActBinsLoopProg`) and active
+subset elements from `ElemTabRep` (`setActBallsLoopProg`), and scanning a sampled `RoundPerm`
+circle in sorted order (`scanCircleNextProg`). The remaining `MinimapInit` round-matching stages
+and the full dynamic dictionary tree remain open under `#5349`; the `WordEncoding` wrapper,
+validity bundle, and Word-RAM realizations here are original formalization infrastructure.
 
 ## Main definitions
 
@@ -37,9 +38,9 @@ and Word-RAM realizations here are original formalization infrastructure.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.scanCircleStepPure`: pure
   single-step accumulator advancing the circular successor scan on `act` and `perm`.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ScanCircleEnv`,
-  `MinimapScanEnv.toScanCircleEnv`, `scanCircleStepProg`, `scanCircleLoopProg`,
-  `scanCircleNextIdx`, `scanCircleNextProg`, `ScanCircleNextPre`: flat circle-scan context,
-  loop, successor extractor, and precondition.
+  `MinimapScanEnv.toScanCircleEnv`, `ScanCircleState`, `encScanCircleState`, `scanCircleStepProg`,
+  `scanCircleLoopProg`, `scanCircleNextIdx`, `scanCircleNextProg`, `ScanCircleNextPre`: flat
+  circle-scan context, accumulator state, loop, successor extractor, and precondition.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.clearSubActStepProg`,
   `clearSubActLoopProg`, `ClearSubActStepPre`: `subTab` row and active-ball bitmask clear loop
   and precondition.
@@ -116,7 +117,9 @@ instance : WordEncoding MinimapScanEnv := ⟨20, encMinimapScanEnv⟩
 @[expose] def MinimapScanEnv.actEndBit (env : MinimapScanEnv) : ℕ :=
   env.actOff + (env.elem.base.ctx.env.uLeaf + env.elem.base.ctx.env.nLeaf)
 
-/-- Highest bit offset written during Stage 4a (`ScanAct`) and `subTab` initialization. -/
+/-- Conservative upper bit bound (`max env.elem.writeEndBit env.actEndBit`) covering Stage 4a
+(`ScanAct`) and `subTab` initialization; a superset of the bits actually modified in `subTab` and
+`[actOff, actEndBit)`. -/
 @[expose] def MinimapScanEnv.writeEndBit (env : MinimapScanEnv) : ℕ :=
   max env.elem.writeEndBit env.actEndBit
 
@@ -124,7 +127,10 @@ instance : WordEncoding MinimapScanEnv := ⟨20, encMinimapScanEnv⟩
 @[expose] def MinimapScanEnv.endBit (env : MinimapScanEnv) : ℕ :=
   max env.schemeEndBit env.writeEndBit
 
-/-- Word footprint modified during Stage 4a (does not touch `schemeSlice` above `writeEndBit`). -/
+/-- Conservative word footprint (`Set.Ico streamBase (streamBase + packedWords writeEndBit 1 w)`)
+covering Stage 4a (`ScanAct`) and `subTab` initialization; a superset of the words actually modified
+in `subTab` and `[actOff, actEndBit)`, leaving `schemeSlice` untouched when
+`writeEndBit ≤ schemeOff`. -/
 @[expose] def MinimapScanEnv.writeRegion (env : MinimapScanEnv) : Set ℕ :=
   Set.Ico env.elem.base.ctx.env.streamBase
     (env.elem.base.ctx.env.streamBase + packedWords env.writeEndBit 1 env.elem.base.ctx.env.w)
@@ -153,13 +159,6 @@ structure MinimapScanEnv.Valid (env : MinimapScanEnv) (X : ℕ) (frontier : ℕ)
   /-- Allocated bitstream words (including `schemeSlice`) lie strictly below `frontier`. -/
   scanFrontier_le :
     env.elem.base.ctx.env.streamBase + packedWords env.endBit 1 env.elem.base.ctx.env.w ≤ frontier
-
-private theorem packedWords_mono {n m k w : ℕ} (h : n ≤ m) :
-    packedWords n k w ≤ packedWords m k w := by
-  unfold packedWords
-  exact Nat.add_le_add_right
-    (Nat.div_le_div_right (Nat.sub_le_sub_right
-      (Nat.add_le_add_right (Nat.mul_le_mul_right k h) w) 1)) 2
 
 /-- The `actTab` region ends at or before `writeEndBit`. -/
 theorem MinimapScanEnv.actEndBit_le_writeEndBit (env : MinimapScanEnv) :
@@ -225,7 +224,8 @@ theorem MinimapScanEnv.Valid.frontier_writeEnd {env : MinimapScanEnv} {X fr : �
     (hv : env.Valid X fr) :
     env.elem.base.ctx.env.streamBase + packedWords env.writeEndBit 1 env.elem.base.ctx.env.w ≤
       fr := by
-  have hpw := packedWords_mono (k := 1) (w := env.elem.base.ctx.env.w) env.writeEndBit_le_endBit
+  have hpw := BitPackedArray.packedWords_mono (w := env.elem.base.ctx.env.w)
+    env.writeEndBit_le_endBit (le_refl 1)
   exact (Nat.add_le_add_left hpw _).trans hv.scanFrontier_le
 
 /-- Row `subIdx < chooseUn` of `subTab` ends within `env.writeEndBit`. -/
@@ -321,8 +321,7 @@ theorem writeBitsAt_scan_ft {env : MinimapScanEnv} {X : ℕ} {s : Memory.State}
         { mem := writeBitsAt env.elem.base.ctx.env.streamBase bitPos width
             env.elem.base.ctx.env.w s.mem val
           frontier := s.frontier } :=
-  (writeBitsAtGenProg_framedTriple rfl hkw hpos hwf hv.frontier_writeEnd).mono le_rfl
-    fun _ _ h => ⟨rfl, h⟩
+  writeBitsAtGenProg_framedTriple_unit hkw hpos hwf hv.frontier_writeEnd
 
 /-- Frontier preservation through bounded `iterate` whenever each step preserves `t.frontier`. -/
 theorem frontier_clientState_iterate {δ σ : Type} (body : δ × σ → Memory.Prog σ)
@@ -335,19 +334,33 @@ theorem frontier_clientState_iterate {δ σ : Type} (body : δ × σ → Memory.
 
 /-! ### 2. Pure and Word-RAM circular successor scan (`scanCircleNextProg`) -/
 
-/-- Extracts the `fg` branch flag from the circle-scan accumulator. -/
-abbrev scanCircleFlag (out : ℕ × (ℕ × ℕ × ℕ) × (ℕ × ℕ)) : ℕ := out.2.1.1
+/-- Six-word accumulator state for the circular successor scan on `[0, N)`. -/
+structure ScanCircleState where
+  /-- Current item index `z` (`0 ≤ z ≤ N`). -/
+  z : ℕ
+  /-- Flag `1` iff at least one active item `z₀ < z` satisfies `perm z₀ > pa`. -/
+  fg : ℕ
+  /-- Minimum `perm z₀` among active items with `perm z₀ > pa` (initialized to `N`). -/
+  mgp : ℕ
+  /-- Item index `z₀` achieving `mgp`. -/
+  mgz : ℕ
+  /-- Global minimum `perm z₀` among all active items (initialized to `N`). -/
+  map_ : ℕ
+  /-- Item index `z₀` achieving `map_`. -/
+  maz : ℕ
+  deriving DecidableEq
 
-/-- Extracts the candidate `mgz` (with `perm > pa`) from the circle-scan accumulator. -/
-abbrev scanCircleGtZ (out : ℕ × (ℕ × ℕ × ℕ) × (ℕ × ℕ)) : ℕ := out.2.1.2.2
+/-- Faithful 6-word encoding of `ScanCircleState`. -/
+word_enc_structure encScanCircleState : ScanCircleState where
+  z : wordWords, fg : wordWords, mgp : wordWords,
+  mgz : wordWords, map_ : wordWords, maz : wordWords
 
-/-- Extracts the global minimum candidate `maz` from the circle-scan accumulator. -/
-abbrev scanCircleAllZ (out : ℕ × (ℕ × ℕ × ℕ) × (ℕ × ℕ)) : ℕ := out.2.2.2
+instance : WordEncoding ScanCircleState := ⟨6, encScanCircleState⟩
 
-/-- Extracts the next clockwise item index `mgz` (when `fg = 1`) or `maz` from the circle-scan
-accumulator. -/
-abbrev scanCircleNextIdx : ℕ × (ℕ × ℕ × ℕ) × (ℕ × ℕ) → ℕ
-  | (_, (fg, _, mgz), (_, maz)) => if fg = 1 then mgz else maz
+/-- Extracts the next clockwise item index `mgz` (when `fg = 1`) or `maz` from
+`ScanCircleState`. -/
+abbrev scanCircleNextIdx (out : ScanCircleState) : ℕ :=
+  if out.fg = 1 then out.mgz else out.maz
 
 /-- Flat 7-word projection of `MinimapScanEnv` used by `scanCircleStepProg` and
 `scanCircleLoopProg`. -/
@@ -382,20 +395,22 @@ abbrev MinimapScanEnv.toScanCircleEnv (env : MinimapScanEnv) : ScanCircleEnv :=
 
 /-- Pure accumulator step tracking both the minimal active element with `perm z > pa` and the
 global minimal active element on `[0, N)`. -/
-@[expose] def scanCircleStepPure (act perm : ℕ → ℕ) (pa : ℕ)
-    (st : ℕ × (ℕ × ℕ × ℕ) × (ℕ × ℕ)) : ℕ × (ℕ × ℕ × ℕ) × (ℕ × ℕ) :=
-  let (z, (fg, mgp, mgz), (map_, maz)) := st
-  if act z = 1 then
-    let pz := perm z
-    let gtState := if pa < pz ∧ pz < mgp then (1, pz, z) else (fg, mgp, mgz)
-    let allPair := if pz < map_ then (pz, z) else (map_, maz)
-    (z + 1, gtState, allPair)
-  else
-    (z + 1, (fg, mgp, mgz), (map_, maz))
+@[expose] def scanCircleStepPure (act perm : ℕ → ℕ) (pa : ℕ) :
+    ScanCircleState → ScanCircleState
+  | ⟨z, fg, mgp, mgz, map_, maz⟩ =>
+    if act z = 1 then
+      let pz := perm z
+      let fg' := if pa < pz ∧ pz < mgp then 1 else fg
+      let mgp' := if pa < pz ∧ pz < mgp then pz else mgp
+      let mgz' := if pa < pz ∧ pz < mgp then z else mgz
+      let map' := if pz < map_ then pz else map_
+      let maz' := if pz < map_ then z else maz
+      ⟨z + 1, fg', mgp', mgz', map', maz'⟩
+    else
+      ⟨z + 1, fg, mgp, mgz, map_, maz⟩
 
-private def ScanCirclePureInv (act perm : ℕ → ℕ) (pa N k : ℕ) :
-    ℕ × (ℕ × ℕ × ℕ) × (ℕ × ℕ) → Prop
-  | (z, (fg, mgp, mgz), (map_, maz)) =>
+private def ScanCirclePureInv (act perm : ℕ → ℕ) (pa N k : ℕ) : ScanCircleState → Prop
+  | ⟨z, fg, mgp, mgz, map_, maz⟩ =>
     z = k ∧
     ((fg = 0 ∧ mgp = N ∧ ∀ z₀ < k, act z₀ = 1 → perm z₀ ≤ pa) ∨
       (fg = 1 ∧ mgz < k ∧ act mgz = 1 ∧ perm mgz = mgp ∧ pa < mgp ∧ mgp < N ∧
@@ -409,15 +424,17 @@ private theorem scanCircleGt_step {act perm : ℕ → ℕ} {pa N k fg mgp mgz : 
     (hgt : (fg = 0 ∧ mgp = N ∧ ∀ z₀ < k, act z₀ = 1 → perm z₀ ≤ pa) ∨
       (fg = 1 ∧ mgz < k ∧ act mgz = 1 ∧ perm mgz = mgp ∧ pa < mgp ∧ mgp < N ∧
         ∀ z₀ < k, act z₀ = 1 → pa < perm z₀ → mgp ≤ perm z₀)) :
-    let gt := if pa < perm k ∧ perm k < mgp then (1, perm k, k) else (fg, mgp, mgz)
-    (gt.1 = 0 ∧ gt.2.1 = N ∧ ∀ z₀ < k + 1, act z₀ = 1 → perm z₀ ≤ pa) ∨
-    (gt.1 = 1 ∧ gt.2.2 < k + 1 ∧ act gt.2.2 = 1 ∧ perm gt.2.2 = gt.2.1 ∧ pa < gt.2.1 ∧
-      gt.2.1 < N ∧ ∀ z₀ < k + 1, act z₀ = 1 → pa < perm z₀ → gt.2.1 ≤ perm z₀) := by
-  intro gt
-  dsimp only [gt]
+    let fg' := if pa < perm k ∧ perm k < mgp then 1 else fg
+    let mgp' := if pa < perm k ∧ perm k < mgp then perm k else mgp
+    let mgz' := if pa < perm k ∧ perm k < mgp then k else mgz
+    (fg' = 0 ∧ mgp' = N ∧ ∀ z₀ < k + 1, act z₀ = 1 → perm z₀ ≤ pa) ∨
+    (fg' = 1 ∧ mgz' < k + 1 ∧ act mgz' = 1 ∧ perm mgz' = mgp' ∧ pa < mgp' ∧
+      mgp' < N ∧ ∀ z₀ < k + 1, act z₀ = 1 → pa < perm z₀ → mgp' ≤ perm z₀) := by
+  intro fg' mgp' mgz'
+  dsimp only [fg', mgp', mgz']
   have hpk := hperm k hk
   by_cases hc : pa < perm k ∧ perm k < mgp
-  · rw [ite_eq_left hc]
+  · simp only [hc]
     refine .inr ⟨rfl, Nat.lt_succ_self k, ha, rfl, hc.1, hpk, fun z₀ hz₀ ha₀ hgt0 => ?_⟩
     rcases Nat.lt_succ_iff_lt_or_eq.mp hz₀ with hlt | rfl
     · rcases hgt with ⟨_, rfl, hle⟩ | ⟨_, _, _, _, _, _, hmin⟩
@@ -427,7 +444,9 @@ private theorem scanCircleGt_step {act perm : ℕ → ℕ} {pa N k fg mgp mgz : 
   · simp only [hc, ↓reduceIte]
     rcases hgt with ⟨rfl, rfl, hle⟩ | ⟨rfl, hmgz, hamgz, hpm, hpa, hmgp, hmin⟩
     · refine .inl ⟨rfl, rfl, fun z₀ hz₀ ha₀ => ?_⟩
-      rcases Nat.lt_succ_iff_lt_or_eq.mp hz₀ with hlt | rfl <;> [exact hle z₀ hlt ha₀; omega]
+      rcases Nat.lt_succ_iff_lt_or_eq.mp hz₀ with hlt | rfl
+      · exact hle z₀ hlt ha₀
+      · omega
     · refine .inr ⟨rfl, Nat.lt_succ_of_lt hmgz, hamgz, hpm, hpa, hmgp, fun z₀ hz₀ ha₀ hgt0 => ?_⟩
       rcases Nat.lt_succ_iff_lt_or_eq.mp hz₀ with hlt | rfl
       · exact hmin z₀ hlt ha₀ hgt0
@@ -438,12 +457,13 @@ private theorem scanCircleAll_step {act perm : ℕ → ℕ} {N k map_ maz : ℕ}
     (hall : ((∀ z₀ < k, act z₀ ≠ 1) ∧ map_ = N) ∨
       (maz < k ∧ act maz = 1 ∧ perm maz = map_ ∧ map_ < N ∧
         ∀ z₀ < k, act z₀ = 1 → map_ ≤ perm z₀)) :
-    let ap := if perm k < map_ then (perm k, k) else (map_, maz)
-    ((∀ z₀ < k + 1, act z₀ ≠ 1) ∧ ap.1 = N) ∨
-    (ap.2 < k + 1 ∧ act ap.2 = 1 ∧ perm ap.2 = ap.1 ∧ ap.1 < N ∧
-      ∀ z₀ < k + 1, act z₀ = 1 → ap.1 ≤ perm z₀) := by
-  intro ap
-  dsimp only [ap]
+    let map' := if perm k < map_ then perm k else map_
+    let maz' := if perm k < map_ then k else maz
+    ((∀ z₀ < k + 1, act z₀ ≠ 1) ∧ map' = N) ∨
+    (maz' < k + 1 ∧ act maz' = 1 ∧ perm maz' = map' ∧ map' < N ∧
+      ∀ z₀ < k + 1, act z₀ = 1 → map' ≤ perm z₀) := by
+  intro map' maz'
+  dsimp only [map', maz']
   by_cases hc : perm k < map_
   · simp only [hc, ↓reduceIte]
     refine .inr ⟨Nat.lt_succ_self k, ha, trivial, hperm k hk, fun z₀ hz₀ ha₀ => ?_⟩
@@ -457,13 +477,15 @@ private theorem scanCircleAll_step {act perm : ℕ → ℕ} {N k map_ maz : ℕ}
     · have := hperm k hk
       omega
     · refine .inr ⟨Nat.lt_succ_of_lt hmaz, hamaz, hpm, hmap, fun z₀ hz₀ ha₀ => ?_⟩
-      rcases Nat.lt_succ_iff_lt_or_eq.mp hz₀ with hlt | rfl <;> [exact hmin z₀ hlt ha₀; omega]
+      rcases Nat.lt_succ_iff_lt_or_eq.mp hz₀ with hlt | rfl
+      · exact hmin z₀ hlt ha₀
+      · omega
 
 private theorem scanCirclePureInv_step {act perm : ℕ → ℕ} {pa N k : ℕ}
     (hk : k < N) (hperm : ∀ z₀ < N, perm z₀ < N)
-    {st : ℕ × (ℕ × ℕ × ℕ) × (ℕ × ℕ)} (hinv : ScanCirclePureInv act perm pa N k st) :
+    {st : ScanCircleState} (hinv : ScanCirclePureInv act perm pa N k st) :
     ScanCirclePureInv act perm pa N (k + 1) (scanCircleStepPure act perm pa st) := by
-  rcases st with ⟨z, ⟨fg, mgp, mgz⟩, map_, maz⟩
+  rcases st with ⟨z, fg, mgp, mgz, map_, maz⟩
   obtain ⟨hz, hgt, hall⟩ := hinv
   subst z
   dsimp only [scanCircleStepPure]
@@ -491,7 +513,7 @@ private theorem scanCirclePureInv_step {act perm : ℕ → ℕ} {pa N k : ℕ}
 private theorem scanCirclePureInv_iter (act perm : ℕ → ℕ) (pa N : ℕ)
     (hperm : ∀ z₀ < N, perm z₀ < N) :
     ∀ k ≤ N, ScanCirclePureInv act perm pa N k
-      ((scanCircleStepPure act perm pa)^[k] (0, (0, N, 0), (N, 0)))
+      ((scanCircleStepPure act perm pa)^[k] ⟨0, 0, N, 0, N, 0⟩)
   | 0, _ => by simp [ScanCirclePureInv]
   | k + 1, hk => by
     rw [Function.iterate_succ_apply']
@@ -541,7 +563,7 @@ theorem scanCircleStepPure_nextZ_spec {U' n' : ℕ} (π : DynamicMatching.RoundP
     (hperm : ∀ z : Fin (U' + n'), perm z.val = (π z).val) :
     let N := U' + n'
     let pa := (π (Fin.castAdd n' a)).val
-    let out := (scanCircleStepPure act perm pa)^[N] (0, (0, N, 0), (N, 0))
+    let out := (scanCircleStepPure act perm pa)^[N] ⟨0, 0, N, 0, N, 0⟩
     let nextZ := scanCircleNextIdx out
     ∃ hlt : nextZ < N,
       let nz : Fin (U' + n') := ⟨nextZ, hlt⟩
@@ -562,7 +584,7 @@ theorem scanCircleStepPure_nextZ_spec {U' n' : ℕ} (π : DynamicMatching.RoundP
       rw [hperm ⟨z₀, hz₀⟩]
       exact (π ⟨z₀, hz₀⟩).isLt) N le_rfl
   change ScanCirclePureInv act perm pa N N out at hinv
-  rcases h_out : out with ⟨z, ⟨fg, mgp, mgz⟩, map_, maz⟩
+  rcases h_out : out with ⟨z, fg, mgp, mgz, map_, maz⟩
   rw [h_out] at hinv
   obtain ⟨_, hgt, hall⟩ := hinv
   have ha1 : act a.val = 1 := (hact (Fin.castAdd n' a)).mpr (by simp [a.isLt, ha])
@@ -604,7 +626,7 @@ theorem scanCircleStepPure_spec {U' n' : ℕ} (π : DynamicMatching.RoundPerm U'
     (hperm : ∀ z : Fin (U' + n'), perm z.val = (π z).val) :
     let N := U' + n'
     let pa := (π (Fin.castAdd n' a)).val
-    let out := (scanCircleStepPure act perm pa)^[N] (0, (0, N, 0), (N, 0))
+    let out := (scanCircleStepPure act perm pa)^[N] ⟨0, 0, N, 0, N, 0⟩
     let nextZ := scanCircleNextIdx out
     (if h : U' ≤ nextZ then some (⟨nextZ - U', by
       have : nextZ < N := (scanCircleStepPure_nextZ_spec π A B a ha act perm hact hperm).1
@@ -641,12 +663,13 @@ theorem scanCircleStepPure_spec {U' n' : ℕ} (π : DynamicMatching.RoundPerm U'
     have hbin_act : (∃ a' ∈ A, Fin.natAdd U' b = Fin.castAdd n' a') ∨
         (∃ b' ∈ B, Fin.natAdd U' b = Fin.natAdd U' b') := .inr ⟨b, hbB, rfl⟩
     have hp_eq : π nz = π (Fin.natAdd U' b) := by
-      rcases hcw with ⟨hlt1, hmin1⟩ | ⟨hmax1, hmin1⟩ <;>
-        rcases hcw_b with ⟨hlt2, hmin2⟩ | ⟨hmax2, hmin2⟩
-      · exact le_antisymm (hmin1 _ hbin_act hlt2) (hmin2 _ hact_nz hlt1)
-      · exact absurd hlt1 (not_lt_of_ge (hmax2 nz hact_nz))
-      · exact absurd hlt2 (not_lt_of_ge (hmax1 _ hbin_act))
-      · exact le_antisymm (hmin1 _ hbin_act) (hmin2 _ hact_nz)
+      rcases hcw with ⟨hlt1, hmin1⟩ | ⟨hmax1, hmin1⟩
+      · rcases hcw_b with ⟨hlt2, hmin2⟩ | ⟨hmax2, hmin2⟩
+        · exact le_antisymm (hmin1 _ hbin_act hlt2) (hmin2 _ hact_nz hlt1)
+        · exact absurd hlt1 (not_lt_of_ge (hmax2 nz hact_nz))
+      · rcases hcw_b with ⟨hlt2, hmin2⟩ | ⟨hmax2, hmin2⟩
+        · exact absurd hlt2 (not_lt_of_ge (hmax1 _ hbin_act))
+        · exact le_antisymm (hmin1 _ hbin_act) (hmin2 _ hact_nz)
     have hnz_val := congrArg Fin.val (π.injective hp_eq)
     dsimp only [nz] at hnz_val
     simp only [Fin.val_natAdd] at hnz_val
@@ -671,32 +694,36 @@ theorem round_act_mem_iff {U' n' : ℕ} (A : Finset (Fin U')) (B : Finset (Fin n
   · have := hA ⟨z.val, hz⟩
     dsimp only at this
     rw [this]
-    split_ifs <;> simp_all
+    split_ifs
+    all_goals simp_all
   · have := hB ⟨z.val - U', by omega⟩
     have hadd : actOff + U' + (z.val - U') = actOff + z.val := by omega
     rw [hadd] at this
     rw [this]
-    split_ifs <;> simp_all
+    split_ifs
+    all_goals simp_all
 
 /-- Single-element circle-scan step reading `act[z]` and (when active) `perm[z]` to update
 the running successor and minimum accumulators. -/
 @[expose] def scanCircleStepProg :
-    (ScanCircleEnv × (ℕ × ℕ)) × (ℕ × (ℕ × ℕ × ℕ) × (ℕ × ℕ)) →
-      Memory.Prog (ℕ × (ℕ × ℕ × ℕ) × (ℕ × ℕ))
-  | ((se, roundIdx, pa), (z, (fg, mgp, mgz), (map_, maz))) => do
+    (ScanCircleEnv × (ℕ × ℕ)) × ScanCircleState → Memory.Prog ScanCircleState
+  | ((se, roundIdx, pa), ⟨z, fg, mgp, mgz, map_, maz⟩) => do
     let actZ ← readBitsAtGenProg ⟨se.streamBase, se.actOff + z, 1, se.w⟩
     if actZ = 1 then do
       let pz ← readBitsAtGenProg
         ⟨se.streamBase, se.schemeOff + (roundIdx * (se.uLeaf + se.nLeaf) + z) * (se.idBits + 1),
           se.idBits + 1, se.w⟩
-      let gtState ← pure (if pa < pz ∧ pz < mgp then (1, pz, z) else (fg, mgp, mgz))
-      let allPair ← pure (if pz < map_ then (pz, z) else (map_, maz))
-      pure (z + 1, gtState, allPair)
-    else pure (z + 1, (fg, mgp, mgz), (map_, maz))
+      if pa < pz ∧ pz < mgp then
+        if pz < map_ then pure ⟨z + 1, 1, pz, z, pz, z⟩
+        else pure ⟨z + 1, 1, pz, z, map_, maz⟩
+      else
+        if pz < map_ then pure ⟨z + 1, fg, mgp, mgz, pz, z⟩
+        else pure ⟨z + 1, fg, mgp, mgz, map_, maz⟩
+    else pure ⟨z + 1, fg, mgp, mgz, map_, maz⟩
 
 private def ScanCircleStepPre (w : ℕ) :
-    (ScanCircleEnv × (ℕ × ℕ)) × (ℕ × (ℕ × ℕ × ℕ) × (ℕ × ℕ)) → Memory.State → Prop
-  | ((se, roundIdx, pa), (z, (fg, mgp, mgz), (map_, maz))), s =>
+    (ScanCircleEnv × (ℕ × ℕ)) × ScanCircleState → Memory.State → Prop
+  | ((se, roundIdx, pa), ⟨z, fg, mgp, mgz, map_, maz⟩), s =>
     ∃ (env : MinimapScanEnv) (X : ℕ), env.toScanCircleEnv = se ∧
       env.elem.base.ctx.env.w = w ∧ env.Valid X s.frontier ∧
       roundIdx < se.uLeaf ∧ pa < se.uLeaf + se.nLeaf ∧ z < se.uLeaf + se.nLeaf ∧
@@ -709,7 +736,7 @@ private theorem realizes_scanCircleStep :
   realize [realizes_readBitsAtGen]
   all_goals
     clear hwords
-    rcases d with ⟨⟨se, roundIdx, pa⟩, z, ⟨fg, mgp, mgz⟩, map_, maz⟩
+    rcases d with ⟨⟨se, roundIdx, pa⟩, z, fg, mgp, mgz, map_, maz⟩
     obtain ⟨env, X, hse, hew, hv, hrnd, hpa, hz, hfg, hmgp, hmgz, hmap, hmaz⟩ := h
     subst hse hew
     have := hv.scanEndBit_fits
@@ -760,8 +787,7 @@ private theorem realizes_scanCircleStep :
 
 /-- Bounded loop running `fuel` steps of `scanCircleStepProg` from accumulator `st₀`. -/
 @[expose] def scanCircleLoopProg :
-    ((ScanCircleEnv × (ℕ × ℕ)) × (ℕ × (ℕ × ℕ × ℕ) × (ℕ × ℕ))) × ℕ →
-      Memory.Prog (ℕ × (ℕ × ℕ × ℕ) × (ℕ × ℕ))
+    ((ScanCircleEnv × (ℕ × ℕ)) × ScanCircleState) × ℕ → Memory.Prog ScanCircleState
   | ((er, st₀), fuel) => iterate scanCircleStepProg er fuel st₀
 
 private theorem realizes_scanCircleLoop :
@@ -810,12 +836,12 @@ private theorem scanCircleLoopProg_ft {X roundIdx pa : ℕ} {env : MinimapScanEn
       (env.elem.idBits + 1) env.elem.base.ctx.env.w s.mem
     let N := env.elem.base.ctx.env.uLeaf + env.elem.base.ctx.env.nLeaf
     iterationSafe scanCircleStepProg ScanCircleStepPre env.elem.base.ctx.env.w
-      (env.toScanCircleEnv, roundIdx, pa) N (0, (0, N, 0), (N, 0)) s ∧
+      (env.toScanCircleEnv, roundIdx, pa) N ⟨0, 0, N, 0, N, 0⟩ s ∧
     Memory.FramedTriple env.elem.base.ctx.env.w s
-      (scanCircleLoopProg (((env.toScanCircleEnv, roundIdx, pa), (0, (0, N, 0), (N, 0))), N))
+      (scanCircleLoopProg (((env.toScanCircleEnv, roundIdx, pa), ⟨0, 0, N, 0, N, 0⟩), N))
       (4 * N) ∅ fun out s' =>
-      out = (scanCircleStepPure act perm pa)^[N] (0, (0, N, 0), (N, 0)) ∧ s' = s ∧
-      out.2.1.2.2 ≤ N ∧ out.2.2.2 ≤ N := by
+      out = (scanCircleStepPure act perm pa)^[N] ⟨0, 0, N, 0, N, 0⟩ ∧ s' = s ∧
+      out.mgz ≤ N ∧ out.maz ≤ N := by
   intro act perm N
   have h2n : N < 2 ^ (env.elem.idBits + 1) := by
     have h2 : 2 ^ (env.elem.idBits + 1) = 2 * 2 ^ env.elem.idBits := by
@@ -828,16 +854,15 @@ private theorem scanCircleLoopProg_ft {X roundIdx pa : ℕ} {env : MinimapScanEn
   exact Memory.FramedTriple.iterate (w := env.elem.base.ctx.env.w) (s := s)
     (body := scanCircleStepProg) (safe := ScanCircleStepPre)
     (d := (env.toScanCircleEnv, roundIdx, pa)) (n := N)
-    (a₀ := (0, (0, N, 0), (N, 0))) (c := 4) (S := ∅)
+    (a₀ := ⟨0, 0, N, 0, N, 0⟩) (c := 4) (S := ∅)
     (fun k st t =>
-      t = s ∧ st = (scanCircleStepPure act perm pa)^[k] (0, (0, N, 0), (N, 0)) ∧
-      st.1 = k ∧ st.2.1.1 ≤ 1 ∧ st.2.1.2.1 ≤ N ∧ st.2.1.2.2 ≤ N ∧
-      st.2.2.1 ≤ N ∧ st.2.2.2 ≤ N)
+      t = s ∧ st = (scanCircleStepPure act perm pa)^[k] ⟨0, 0, N, 0, N, 0⟩ ∧
+      st.z = k ∧ st.fg ≤ 1 ∧ st.mgp ≤ N ∧ st.mgz ≤ N ∧ st.map_ ≤ N ∧ st.maz ≤ N)
     ⟨rfl, rfl, rfl, Nat.zero_le _, le_rfl, Nat.zero_le _, le_rfl, Nat.zero_le _⟩
     (fun k hk st t ⟨ht, hst, hz, hfg, hmgp, hmgz, hmap, hmaz⟩ _ => by
       subst ht hst
-      rcases h_eq : (scanCircleStepPure act perm pa)^[k] (0, (0, N, 0), (N, 0)) with
-        ⟨z, ⟨fg, mgp, mgz⟩, map_, maz⟩
+      rcases h_eq : (scanCircleStepPure act perm pa)^[k] ⟨0, 0, N, 0, N, 0⟩ with
+        ⟨z, fg, mgp, mgz, map_, maz⟩
       rw [h_eq] at hz hfg hmgp hmgz hmap hmaz
       dsimp only at hz hfg hmgp hmgz hmap hmaz
       subst z
@@ -848,18 +873,21 @@ private theorem scanCircleLoopProg_ft {X roundIdx pa : ℕ} {env : MinimapScanEn
       unfold scanCircleStepProg
       have hpost :
           (if act k = 1 then
-            (k + 1,
-              (if pa < perm k ∧ perm k < mgp then (1, perm k, k) else (fg, mgp, mgz)),
-              (if perm k < map_ then (perm k, k) else (map_, maz)))
-          else (k + 1, (fg, mgp, mgz), (map_, maz))) =
-            (scanCircleStepPure act perm pa)^[k + 1] (0, (0, N, 0), (N, 0)) := by
+            if pa < perm k ∧ perm k < mgp then
+              if perm k < map_ then ⟨k + 1, 1, perm k, k, perm k, k⟩
+              else ⟨k + 1, 1, perm k, k, map_, maz⟩
+            else
+              if perm k < map_ then ⟨k + 1, fg, mgp, mgz, perm k, k⟩
+              else ⟨k + 1, fg, mgp, mgz, map_, maz⟩
+          else ⟨k + 1, fg, mgp, mgz, map_, maz⟩) =
+            (scanCircleStepPure act perm pa)^[k + 1] ⟨0, 0, N, 0, N, 0⟩ := by
         rw [Function.iterate_succ_apply', h_eq]
-        rfl
+        dsimp only [scanCircleStepPure]
+        split_ifs
+        all_goals rfl
       framed_triple [ha, hp]
-      · simp only [act, perm] at hpost ⊢
-        split_ifs at hpost ⊢ <;> dsimp only at hpost ⊢ <;> exact ⟨trivial, hpost, trivial,
-          by omega, by omega, by omega, by omega, by omega⟩
-      · simp only [act, perm] at hpost ⊢
+      all_goals
+        simp only [act, perm] at hpost ⊢
         split_ifs at hpost ⊢
         exact ⟨trivial, hpost, trivial, by omega, by omega, by omega, by omega, by omega⟩)
     (fun _ t ⟨ht, hst, _, _, _, hmgz, _, hmaz⟩ _ => ⟨hst, ht, hmgz, hmaz⟩)
@@ -867,14 +895,13 @@ private theorem scanCircleLoopProg_ft {X roundIdx pa : ℕ} {env : MinimapScanEn
 private theorem clientState_scanCircleStep {d a s} :
     (Memory.spec 0).clientState s (scanCircleStepProg (d, a)) = s := by
   rcases d with ⟨env, roundIdx, pa⟩
-  rcases a with ⟨z, ⟨fg, mgp, mgz⟩, map_, maz⟩
+  rcases a with ⟨z, fg, mgp, mgz, map_, maz⟩
   dsimp only [scanCircleStepProg]
   rw [StateTransitionSpec.clientState_bind, clientState_readBitsAtGenProg]
   split_ifs
-  · rw [StateTransitionSpec.clientState_bind, clientState_readBitsAtGenProg,
-      StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_pure,
-      StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_pure,
-      StateTransitionSpec.clientState_pure]
+  · rw [StateTransitionSpec.clientState_bind, clientState_readBitsAtGenProg]
+    split_ifs
+    all_goals rfl
   · rfl
 
 private theorem clientState_scanCircleLoop {d a₀ n s} :
@@ -892,8 +919,8 @@ private theorem clientState_scanCircleLoop {d a₀ n s} :
   | (env, roundIdx, pa) => do
     let n := env.elem.base.ctx.env.uLeaf + env.elem.base.ctx.env.nLeaf
     let out ← scanCircleLoopProg
-      (((env.toScanCircleEnv, roundIdx, pa), (0, (0, n, 0), (n, 0))), n)
-    if scanCircleFlag out = 1 then pure (scanCircleGtZ out) else pure (scanCircleAllZ out)
+      (((env.toScanCircleEnv, roundIdx, pa), ⟨0, 0, n, 0, n, 0⟩), n)
+    if out.fg = 1 then pure out.mgz else pure out.maz
 
 /-- Safety precondition for `scanCircleNextProg` at machine word width `w`. -/
 @[expose] def ScanCircleNextPre (w : ℕ) : MinimapScanEnv × (ℕ × ℕ) → Memory.State → Prop
@@ -910,6 +937,7 @@ theorem realizes_scanCircleNext :
   all_goals
     clear hwords
     rcases d with ⟨env, roundIdx, pa⟩
+    dsimp only at *
     obtain ⟨X, hew, hv, hrnd, hpa⟩ := h
     subst hew
     have hft := scanCircleLoopProg_ft hv hrnd hpa
@@ -925,7 +953,8 @@ theorem clientState_scanCircleNextProg {env : MinimapScanEnv} {roundIdx pa : ℕ
     (Memory.spec 0).clientState s (scanCircleNextProg (env, roundIdx, pa)) = s := by
   dsimp only [scanCircleNextProg]
   rw [StateTransitionSpec.clientState_bind, clientState_scanCircleLoop]
-  split_ifs <;> rfl
+  split_ifs
+  all_goals rfl
 
 /-- `Memory.FramedTriple` specification of `scanCircleNextProg`, running in cost at most
 `4 * (uLeaf + nLeaf)` with empty modified footprint `∅`. -/
@@ -941,7 +970,7 @@ theorem scanCircleNextProg_ft {X roundIdx pa : ℕ} {env : MinimapScanEnv}
           (env.elem.idBits + 1))
       (env.elem.idBits + 1) env.elem.base.ctx.env.w s.mem
     let N := env.elem.base.ctx.env.uLeaf + env.elem.base.ctx.env.nLeaf
-    let out := (scanCircleStepPure act perm pa)^[N] (0, (0, N, 0), (N, 0))
+    let out := (scanCircleStepPure act perm pa)^[N] ⟨0, 0, N, 0, N, 0⟩
     Memory.FramedTriple env.elem.base.ctx.env.w s (scanCircleNextProg (env, roundIdx, pa))
       (4 * N) ∅ fun nz s' =>
       nz = scanCircleNextIdx out ∧ s' = s := by
@@ -951,8 +980,9 @@ theorem scanCircleNextProg_ft {X roundIdx pa : ℕ} {env : MinimapScanEnv}
   rw [← Nat.add_zero (4 * N)]
   exact Memory.FramedTriple.call hsc Set.Subset.rfl fun r t ⟨hr, ht, _⟩ _ => by
     subst ht hr
-    dsimp only [scanCircleFlag, scanCircleGtZ, scanCircleAllZ, scanCircleNextIdx]
-    split_ifs <;> exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
+    dsimp only [scanCircleNextIdx]
+    split_ifs
+    all_goals exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
 
 /-! ### 3. Clearing `subTab[subIdx]` and active balls (`clearSubActLoopProg`) -/
 
@@ -981,6 +1011,7 @@ private theorem realizes_clearSubActStep :
   all_goals
     clear hwords
     rcases d with ⟨⟨env, subIdx⟩, u⟩
+    dsimp only at *
     obtain ⟨X, hew, hv, hsub, hu⟩ := h
     subst hew
     have := hv.uLeaf_lt_pow
@@ -1113,8 +1144,82 @@ private theorem clearSubActStepProg_ft {X subIdx u : ℕ} {env : MinimapScanEnv}
   rw [hr2.2.2.2.1 _ _ (by
     obtain ⟨htab_lo, htab_hi⟩ := hv.subTab_hi_le_tables hsub
     dsimp only [DisjointIntervals, MinimapScanEnv.actEndBit] at hd_tables_act
-    rcases hd_tables_act with hle | hle <;> [left; right] <;> omega)]
+    rcases hd_tables_act with hle | hle
+    · left
+      omega
+    · right
+      omega)]
   exact hr1.2.2.1 (Nat.pow_pos two_pos)
+
+private theorem clearSubAct_row_act_disjoint {X fr subIdx : ℕ} {env : MinimapScanEnv}
+    (hv : env.Valid X fr) (hsub : subIdx < env.elem.base.chooseUn) :
+    env.elem.base.ctx.env.subTabOff +
+        (subIdx + 1) * env.elem.base.ctx.env.uLeaf * env.elem.base.ctx.env.subEntryBits ≤
+        env.actOff ∨
+      env.actOff + env.elem.base.ctx.env.uLeaf ≤
+        env.elem.base.ctx.env.subTabOff +
+          subIdx * env.elem.base.ctx.env.uLeaf * env.elem.base.ctx.env.subEntryBits := by
+  have hda := hv.tables_act_disjoint
+  obtain ⟨htab_lo, htab_hi⟩ := hv.subTab_hi_le_tables hsub
+  dsimp only [DisjointIntervals, MinimapScanEnv.actEndBit] at hda
+  rcases hda with hle | hle
+  · left
+    omega
+  · right
+    omega
+
+private theorem clearSubAct_sub_prev_ok {X fr subIdx k v : ℕ} {env : MinimapScanEnv}
+    (hv : env.Valid X fr) (hsub : subIdx < env.elem.base.chooseUn)
+    (hk : k < env.elem.base.ctx.env.uLeaf) (hvlt : v < k) :
+    (env.elem.base.ctx.env.subTabOff +
+        (subIdx * env.elem.base.ctx.env.uLeaf + v) * env.elem.base.ctx.env.subEntryBits +
+        env.elem.base.ctx.env.subEntryBits ≤
+        env.elem.base.ctx.env.subTabOff +
+          (subIdx * env.elem.base.ctx.env.uLeaf + k) * env.elem.base.ctx.env.subEntryBits ∨
+      env.elem.base.ctx.env.subTabOff +
+        (subIdx * env.elem.base.ctx.env.uLeaf + k + 1) * env.elem.base.ctx.env.subEntryBits ≤
+        env.elem.base.ctx.env.subTabOff +
+          (subIdx * env.elem.base.ctx.env.uLeaf + v) * env.elem.base.ctx.env.subEntryBits) ∧
+    (env.elem.base.ctx.env.subTabOff +
+        (subIdx * env.elem.base.ctx.env.uLeaf + v) * env.elem.base.ctx.env.subEntryBits +
+        env.elem.base.ctx.env.subEntryBits ≤ env.actOff + k ∨
+      env.actOff + k + 1 ≤
+        env.elem.base.ctx.env.subTabOff +
+          (subIdx * env.elem.base.ctx.env.uLeaf + v) * env.elem.base.ctx.env.subEntryBits) := by
+  have hdis := StrideOmega.mul_add_le_of_lt (s := env.elem.base.ctx.env.subEntryBits) hvlt
+  have hv_m := StrideOmega.mul_add_le_of_lt
+    (s := env.elem.base.ctx.env.subEntryBits) (hvlt.trans hk)
+  have hrow := clearSubAct_row_act_disjoint hv hsub
+  refine ⟨by
+    rw [Nat.add_mul, Nat.add_mul]
+    left
+    omega, ?_⟩
+  simp only [Nat.add_mul, Nat.one_mul] at hv_m hrow ⊢
+  rcases hrow with hle | hle
+  · left
+    omega
+  · right
+    omega
+
+private theorem clearSubAct_act_prev_ok {X fr subIdx k v : ℕ} {env : MinimapScanEnv}
+    (hv : env.Valid X fr) (hsub : subIdx < env.elem.base.chooseUn)
+    (hk : k < env.elem.base.ctx.env.uLeaf) (hvlt : v < k) :
+    (env.actOff + v + 1 ≤
+        env.elem.base.ctx.env.subTabOff +
+          (subIdx * env.elem.base.ctx.env.uLeaf + k) * env.elem.base.ctx.env.subEntryBits ∨
+      env.elem.base.ctx.env.subTabOff +
+        (subIdx * env.elem.base.ctx.env.uLeaf + k + 1) * env.elem.base.ctx.env.subEntryBits ≤
+        env.actOff + v) ∧
+    (env.actOff + v + 1 ≤ env.actOff + k ∨ env.actOff + k + 1 ≤ env.actOff + v) := by
+  have hbd1 := StrideOmega.mul_add_le_of_lt (s := env.elem.base.ctx.env.subEntryBits) hk
+  have hrow := clearSubAct_row_act_disjoint hv hsub
+  refine ⟨?_, Or.inl (by omega)⟩
+  simp only [Nat.add_mul, Nat.one_mul] at hbd1 hrow ⊢
+  rcases hrow with hle | hle
+  · right
+    omega
+  · left
+    omega
 
 /-- `Memory.FramedTriple` and `iterationSafe` certificate for `clearSubActLoopProg`, zeroing
 `subTab[subIdx]` and `act[0..uLeaf)` within `8 * uLeaf` cost and `env.writeRegion`. -/
@@ -1177,29 +1282,14 @@ theorem clearSubActLoopProg_ft {X subIdx : ℕ} {env : MinimapScanEnv} {s : Memo
       · rcases eq_or_lt_of_le (Nat.lt_succ_iff.mp hv_lt) with heq | hvlt
         · rw [heq]
           exact hs0
-        · have hdis := StrideOmega.mul_add_le_of_lt (s := env.elem.base.ctx.env.subEntryBits) hvlt
-          have hda := hv.tables_act_disjoint
-          obtain ⟨htab_lo, htab_hi⟩ := hv.subTab_hi_le_tables hsub
-          have hv_m := StrideOmega.mul_add_le_of_lt
-            (s := env.elem.base.ctx.env.subEntryBits) (hvlt.trans hk)
-          dsimp only [DisjointIntervals, MinimapScanEnv.actEndBit] at hda
-          rw [hbp _ _ (by
-            rw [Nat.add_mul, Nat.add_mul]
-            left
-            omega) (by
-            simp only [Nat.add_mul, Nat.one_mul] at htab_lo htab_hi hv_m ⊢
-            rcases hda with hle | hle <;> [left; right] <;> omega)]
+        · have hok := clearSubAct_sub_prev_ok hv hsub hk hvlt
+          rw [hbp _ _ hok.1 hok.2]
           exact hsub_t v hvlt
       · rcases eq_or_lt_of_le (Nat.lt_succ_iff.mp hv_lt) with heq | hvlt
         · rw [heq]
           exact ha0
-        · have hda := hv.tables_act_disjoint
-          obtain ⟨htab_lo, htab_hi⟩ := hv.subTab_hi_le_tables hsub
-          have hbd1 := StrideOmega.mul_add_le_of_lt (s := env.elem.base.ctx.env.subEntryBits) hk
-          dsimp only [DisjointIntervals, MinimapScanEnv.actEndBit] at hda
-          rw [hbp _ _ (by
-            simp only [Nat.add_mul, Nat.one_mul] at htab_lo htab_hi hbd1 ⊢
-            rcases hda with hle | hle <;> [right; left] <;> omega) (by left; omega)]
+        · have hok := clearSubAct_act_prev_ok hv hsub hk hvlt
+          rw [hbp _ _ hok.1 hok.2]
           exact hact_t v hvlt)
     (fun _ t ⟨_, hwft, hfrt, hsub_t, hact_t, hdisjt⟩ _ => ⟨hwft, hfrt, hsub_t, hact_t, hdisjt⟩)
 
@@ -1234,6 +1324,7 @@ private theorem realizes_setActBinsStep :
   all_goals
     clear hwords
     rcases d with ⟨env, b⟩
+    dsimp only at *
     obtain ⟨X, hew, hv, hb⟩ := h
     subst hew
     have := hv.uLeaf_add_nLeaf_lt_pow
@@ -1374,6 +1465,7 @@ private theorem realizes_setActBallsStep :
   all_goals
     clear hwords
     rcases d with ⟨⟨env, subIdx⟩, r⟩
+    dsimp only at *
     obtain ⟨X, hew, hv, hsub, hr⟩ := h
     subst hew
     have := hv.uLeaf_lt_pow
@@ -1408,7 +1500,7 @@ private theorem realizes_setActBallsStep :
     have := Nat.le_mul_of_pos_right
       (subIdx * env.elem.base.ctx.env.nLeaf + r) hv.idBits_pos
     try rw [clientState_readBitsAtGenProg] at *
-    simp only [clientResult_readBitsAtGenProg] at *
+    try simp only [clientResult_readBitsAtGenProg] at *
     dsimp only [BitAccessPre, Fits] at *
     first
       | exact ⟨env.endBit, rfl, hv.w_pos, hv.idBits_le_w, hel_bd, hv.scanFrontier_le⟩
@@ -1493,7 +1585,11 @@ private theorem elemTabRep_of_act_disjoint {X : ℕ} {env : MinimapScanEnv}
   have hmul := StrideOmega.mul_add_le_of_lt (s := env.elem.idBits) hi
   rw [hdisj _ _ (by
     dsimp only [DisjointIntervals, MinimapScanEnv.actEndBit, MinimapElemEnv.elemEndBit] at *
-    rcases ha_disj with hle | hle <;> [left; right] <;> omega)]
+    rcases ha_disj with hle | hle
+    · left
+      omega
+    · right
+      omega)]
   exact helem si' r'
 
 /-- `Memory.FramedTriple` and `iterationSafe` certificate for `setActBallsLoopProg`, marking
@@ -1556,7 +1652,12 @@ theorem setActBallsLoopProg_ft {X subIdx : ℕ} {env : MinimapScanEnv} {s : Memo
       · have hne' : (S.val.orderEmbOfFin S.property ⟨k, hk⟩).val ≠ u.val :=
           Fin.val_ne_of_ne (Ne.symm hu)
         dsimp only [si, S] at hne'
-        rw [hbp _ _ (by rcases Nat.lt_or_gt_of_ne hne' with h | h <;> [right; left] <;> omega),
+        rw [hbp _ _ (by
+          rcases Nat.lt_or_gt_of_ne hne' with h | h
+          · right
+            omega
+          · left
+            omega),
           hact_t u]
         congr 1
         ext

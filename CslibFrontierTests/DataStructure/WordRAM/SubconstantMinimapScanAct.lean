@@ -7,9 +7,9 @@ Authors: Renfei Zhou
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInit.ScanAct
-public import CslibFrontierTests.DataStructure.WordRAM.SubconstantMinimapElemTab
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInit.ScanAct
 import CslibFrontierTests.DataStructure.WordRAM.KickTreeTestSupport
+import CslibFrontierTests.DataStructure.WordRAM.SubconstantMinimapPowChoose
 
 /-!
 # Native Word-RAM Tests for `MinimapInit.ScanAct`
@@ -21,7 +21,7 @@ updates, circular successor matching `DynamicMatching.roundMatchOpt`, `y.mem ≠
 on mutating routines, and sentinel `y.mem 80 = 42`.
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.DataStructure.WordRAM.SubconstantMinimapScanAct
 
@@ -34,10 +34,13 @@ open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafMinimap
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafMinimapReplace
 open CslibFrontierTests.DataStructure.WordRAM.KickTreeTestSupport
 open CslibFrontierTests.DataStructure.WordRAM.SubconstantMinimapPowChoose
-open CslibFrontierTests.DataStructure.WordRAM.SubconstantMinimapElemTab
+
+/-- Concrete `MinimapElemEnv` fixture reusing `testInitEnv` (`idBits = 2, elemOff = 3200`). -/
+private abbrev testElemEnv : MinimapElemEnv :=
+  { base := testInitEnv, idBits := 2, elemOff := 3200 }
 
 /-- Concrete `MinimapScanEnv` fixture reusing `testElemEnv` (`schemeOff = 3584, actOff = 3300`). -/
-abbrev testScanEnv : MinimapScanEnv :=
+private abbrev testScanEnv : MinimapScanEnv :=
   { elem := testElemEnv, schemeOff := 3584, actOff := 3300 }
 
 private theorem testScanValid : testScanEnv.Valid 2 90 where
@@ -66,6 +69,9 @@ private theorem testScanValid : testScanEnv.Valid 2 90 where
   frontier_le := by decide
   uLeaf_le_pow_idBits := by decide
   idBits_le_w := by decide
+  pow_elem_disjoint := by
+    simp only [DisjointIntervals]
+    decide
   choose_elem_disjoint := by
     simp only [DisjointIntervals]
     decide
@@ -165,7 +171,8 @@ private theorem scanMem0_wf : Memory.WellFormed 64 ⟨scanMem0, 90⟩ where
   mem_fits a := writeSlice_lt_two_pow (by decide)
     (writeSlice_lt_two_pow (by decide) (fun _ => by
       dsimp only [baseSentinelMem]
-      split_ifs <;> decide)) a
+      split_ifs
+      all_goals decide)) a
 
 private theorem scanMem0_80 : scanMem0 80 = 42 := by
   dsimp only [scanMem0]
@@ -209,7 +216,10 @@ private def dirtyActMem : ℕ → ℕ :=
 
 private theorem dirtyActMem_wf : Memory.WellFormed 64 ⟨dirtyActMem, 90⟩ := by
   have h0 : Memory.WellFormed 64 ⟨baseSentinelMem, 90⟩ :=
-    ⟨by decide, fun _ => by dsimp only [baseSentinelMem]; split_ifs <;> decide⟩
+    ⟨by decide, fun _ => by
+      dsimp only [baseSentinelMem]
+      split_ifs
+      all_goals decide⟩
   dsimp only [dirtyActMem]
   exact (h0.writeBitsAt (base := 5) (bitPos := 248) (k := 8) (by decide) 1).writeBitsAt
     (base := 5) (bitPos := 3300) (k := 1) (by decide) 1
@@ -223,7 +233,8 @@ private theorem dirtyActMem_80 : dirtyActMem 80 = 42 := by
 private theorem testScanEnv_fits :
     ∀ i, Fits testScanEnv.elem.base.ctx.env.w (WordEncoding.encode testScanEnv i) := by
   intro i
-  fin_cases i <;> decide
+  fin_cases i
+  all_goals decide
 
 private theorem fits_prod {α β : Type} [WordEncoding α] [WordEncoding β] {w : ℕ}
     {a : α} {b : β}
@@ -242,7 +253,7 @@ private theorem fits_nat {w n : ℕ} (hn : n < 2 ^ w) :
 
 /-- Native `ExecWithin 64` (`¬ReadsWidth`) test for `clearSubActLoopProg`, verifying zeroing of
 `subTab[0]` and `act[0..4)`, `y.mem ≠ x.mem`, `y ≠ x`, and sentinel `y.mem 80 = 42`. -/
-theorem test_native_clearSubAct :
+private theorem test_native_clearSubAct :
     let env := testScanEnv
     ∃ (s₀ : Memory.State) (r C : ℕ) (frontier : Fin r)
       (src : Fin 23 → Fin r) (c : Code .exact r) (x y : Data r),
@@ -291,7 +302,7 @@ theorem test_native_clearSubAct :
 
 /-- Native `ExecWithin 64` (`¬ReadsWidth`) test for `setActBinsLoopProg`, setting `act[4..6) = 1`
 and verifying `y.mem ≠ x.mem`, `y ≠ x`, and sentinel `y.mem 80 = 42`. -/
-theorem test_native_setActBins :
+private theorem test_native_setActBins :
     let env := testScanEnv
     ∃ (s₀ : Memory.State) (r C : ℕ) (frontier : Fin r)
       (src : Fin 22 → Fin r) (c : Code .exact r) (x y : Data r),
@@ -339,7 +350,7 @@ theorem test_native_setActBins :
 
 /-- Native `ExecWithin 64` (`¬ReadsWidth`) test for `setActBallsLoopProg`, marking subset `0` from
 `ElemTabRep` into `act[0..4)` and verifying `y.mem ≠ x.mem`, `y ≠ x`, and `y.mem 80 = 42`. -/
-theorem test_native_setActBalls :
+private theorem test_native_setActBalls :
     let env := testScanEnv
     let S₀ := (Cslib.BitString.subsetEquiv 4 2).symm ⟨0, by decide⟩
     ∃ (s₀ : Memory.State) (r C : ℕ) (frontier : Fin r)
@@ -404,7 +415,8 @@ private theorem scanCircleMem_actA (u : Fin 4) :
     readBitsAt 5 (3300 + u.val) 1 64 scanCircleMem =
       if u ∈ ({1} : Finset (Fin 4)) then 1 else 0 := by
   dsimp only [scanCircleMem]
-  fin_cases u <;> dsimp only
+  fin_cases u
+  all_goals dsimp only
   · rw [readBitsAt_writeBitsAt_of_disjoint (by decide) (Or.inr (by decide)),
       readBitsAt_writeBitsAt_of_disjoint (by decide) (Or.inr (by decide))]
     exact scanMem0_act_zero 0 (by decide)
@@ -422,7 +434,8 @@ private theorem scanCircleMem_actB (b : Fin 2) :
     readBitsAt 5 (3300 + 4 + b.val) 1 64 scanCircleMem =
       if b ∈ ({1} : Finset (Fin 2)) then 1 else 0 := by
   dsimp only [scanCircleMem]
-  fin_cases b <;> dsimp only
+  fin_cases b
+  all_goals dsimp only
   · rw [readBitsAt_writeBitsAt_of_disjoint (by decide) (Or.inr (by decide)),
       readBitsAt_writeBitsAt_of_disjoint (by decide) (Or.inl (by decide))]
     dsimp only [scanMem0]
@@ -458,7 +471,7 @@ private theorem scanCircleMem_roundMatch :
 
 /-- Native `ExecWithin 64` (`¬ReadsWidth`) test for `scanCircleNextProg` on `roundIdx = 0`,
 `pa = 1` with `act = {1, 5}`, certifying `nz = 5`, `y.mem = x.mem`, and `y.mem 80 = 42`. -/
-theorem test_native_scanCircleNext :
+private theorem test_native_scanCircleNext :
     let env := testScanEnv
     let perm₀ : DynamicMatching.RoundPerm 4 2 := Equiv.refl (Fin 6)
     ∃ (s₀ : Memory.State) (r C : ℕ) (frontier : Fin r)
@@ -469,7 +482,7 @@ theorem test_native_scanCircleNext :
       ExecWithin 64 c x y (C * (memoryCost (scanCircleNextProg (env, 0, 1)) s₀ + 1)) ∧
       (let act := fun z => readBitsAt 5 (3300 + z) 1 64 s₀.mem
        let perm := fun z => readBitsAt 5 (3584 + z * 3) 3 64 s₀.mem
-       let out := (scanCircleStepPure act perm 1)^[6] (0, (0, 6, 0), (6, 0))
+       let out := (scanCircleStepPure act perm 1)^[6] ⟨0, 0, 6, 0, 6, 0⟩
        scanCircleNextIdx out = 5 ∧
        some (⟨5 - 4, by decide⟩ : Fin 2) =
          DynamicMatching.roundMatchOpt perm₀ ({1} : Finset (Fin 4)) ({1} : Finset (Fin 2)) 1) ∧
@@ -478,7 +491,10 @@ theorem test_native_scanCircleNext :
     (s := ⟨scanCircleMem, 90⟩) testScanValid (by decide) (by decide)
   obtain ⟨r, C, frontier, src, _, c, hnw, hrun⟩ := runNativeShared realizes_scanCircleNext
   obtain ⟨x, y, _, hsrc, hms, hex, hm, _⟩ := hrun testScanEnv.elem.base.ctx.env.w
-    (testScanEnv, 0, 1) ⟨scanCircleMem, 90⟩ (fun i => by fin_cases i <;> decide) scanCircleMem_wf
+    (testScanEnv, 0, 1) ⟨scanCircleMem, 90⟩ (fun i => by
+      fin_cases i
+      all_goals decide)
+    scanCircleMem_wf
     ⟨2, rfl, testScanValid, by decide, by decide⟩ hft.validHistory
   have hw_eq : testScanEnv.elem.base.ctx.env.w = 64 := rfl
   rw [hw_eq] at hex
@@ -491,13 +507,13 @@ theorem test_native_scanCircleNext :
   dsimp only at hsp
   have hcong : ∀ (actF permF : ℕ → ℕ),
       scanCircleNextIdx ((scanCircleStepPure actF permF
-        ↑((Equiv.refl (Fin 6)) (Fin.castAdd 2 1)))^[4 + 2] (0, (0, 4 + 2, 0), (4 + 2, 0))) =
-      scanCircleNextIdx ((scanCircleStepPure actF permF 1)^[6] (0, (0, 6, 0), (6, 0))) :=
+        ↑((Equiv.refl (Fin 6)) (Fin.castAdd 2 1)))^[4 + 2] ⟨0, 0, 4 + 2, 0, 4 + 2, 0⟩) =
+      scanCircleNextIdx ((scanCircleStepPure actF permF 1)^[6] ⟨0, 0, 6, 0, 6, 0⟩) :=
     fun _ _ => rfl
   have hnz_eq : scanCircleNextIdx
       ((scanCircleStepPure (fun z => readBitsAt 5 (3300 + z) 1 64 scanCircleMem)
         (fun z => readBitsAt 5 (3584 + z * 3) 3 64 scanCircleMem) 1)^[6]
-        (0, (0, 6, 0), (6, 0))) = 5 := by
+        ⟨0, 0, 6, 0, 6, 0⟩) = 5 := by
     split_ifs at hsp with hge
     have h5 := congrArg Fin.val (Option.some.inj hsp)
     dsimp only at h5
@@ -515,5 +531,3 @@ theorem test_native_scanCircleNext :
   exact ⟨hnz_eq, scanCircleMem_roundMatch.symm⟩
 
 end CslibFrontierTests.DataStructure.WordRAM.SubconstantMinimapScanAct
-
-end
