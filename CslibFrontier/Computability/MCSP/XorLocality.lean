@@ -32,15 +32,19 @@ of length `N` are yes-instances, so `Cslib.Circuits.Boolean.localAndXorClass_of_
 applies.
 
 They observe the same for `MCSP[2 ^ √n]` and a GapAND gate over formulas
-[ChenHiraharaOliveiraPichRajgopalSanthanam2020, Theorem 47 (D1O)], and again
-`localGapAndFormulaClass_yesSet` proves it for every size bound `2 ^ o(n)`, from
-`Cslib.Circuits.Boolean.localGapAndFormulaClass_of_ncard_le`.
+[ChenHiraharaOliveiraPichRajgopalSanthanam2020, Theorem 47 (D1O)], citing a proof whose circuits
+feed the oracle gates with parities [ChenHiraharaOliveiraPichRajgopalSanthanam2020, Theorem 25].
+`localGapAndXorClass_yesSet` gives such circuits for every size bound `2 ^ o(n)`, from
+`Cslib.Circuits.Boolean.localGapAndXorClass_of_ncard_le`, and `localGapAndFormulaClass_yesSet`
+is the statement over formulas.
 
 ## Main results
 
 * `Cslib.GapMCSP.localAndXorClass_yesSet`: the upper half of the locality barrier for the
   Formula-XOR frontier.
-* `Cslib.GapMCSP.localGapAndFormulaClass_yesSet`: the upper half for the GapAND frontier.
+* `Cslib.GapMCSP.localGapAndXorClass_yesSet`,
+  `Cslib.GapMCSP.localGapAndFormulaClass_yesSet`: the upper half for the GapAND frontier, over
+  parity gates and over formulas.
 
 ## References
 
@@ -116,25 +120,20 @@ theorem localAndXorClass_yesSet {s : ℕ → ℕ} (hs : SubexponentiallyBounded 
   exact ⟨_, _, (eventually_andXor_bounds hk).1, (eventually_andXor_bounds hk).2,
     localAndXorClass_of_ncard_le disjoint_compl_right (ncard_setOf_ofFn_mem_yesSet_le s)⟩
 
-/-- **Theorem 47 (D1O)**
-[ChenHiraharaOliveiraPichRajgopalSanthanam2020, Section 5.1.4, p. 70:31]. If `s n = 2 ^ o(n)`
+/-- **Theorem 47 (D1O) over parity gates.** If `s n = 2 ^ o(n)`
 (`SubexponentiallyBounded s`), then the language of truth tables of circuit complexity at most
-`s n` is in a local GapAND-O-Formula class
-(`Cslib.Circuits.Boolean.LocalGapAndFormulaClass`) with, at input length `N`,
+`s n` is in a local GapAND-O-XOR class (`Cslib.Circuits.Boolean.LocalGapAndXorClass`) with, at
+input length `N`,
 - a GapAND gate of fan-in `N + 1`,
-- over oracle gates of fan-in at most `ℓ N = N ^ o(1)`,
-- each argument of which is a De Morgan formula with at most `4 ^ ⌈log₂ N⌉` leaves, that is
-  `N ^ 2` leaves at the lengths `N = 2 ^ n` of truth tables.
+- over oracle gates of fan-in at most `ℓ N = N ^ o(1)`, reading parity gates and constants.
 
-The source states `MCSP[2 ^ √n] ∈ GapAND_O(N)-O_(N^o(1))-Formula[N^2]`: take `s n = ⌊2 ^ √n⌋`.
-Here `N ^ 2` bounds the leaves of each argument of an oracle gate, so one gate reads
-`N ^ (2 + o(1))` leaves in all; the arguments are parities, each of which can need `N ^ 2` leaves
-(`Cslib.Circuits.Boolean.sq_le_leafSize_of_computes_parity`). No bound on the complexity of the
-oracle is claimed. -/
-theorem localGapAndFormulaClass_yesSet {s : ℕ → ℕ} (hs : SubexponentiallyBounded s) :
+The source states the item over formulas. The proof it cites
+[ChenHiraharaOliveiraPichRajgopalSanthanam2020, Theorem 25, p. 70:18] also feeds its oracle gates
+with parities; its oracle is in `NQP`, and no bound on the complexity of the oracle here is
+claimed. -/
+theorem localGapAndXorClass_yesSet {s : ℕ → ℕ} (hs : SubexponentiallyBounded s) :
     ∃ ℓ : ℕ → ℕ, (∀ ε : ℝ, 0 < ε → ∀ᶠ N : ℕ in atTop, (ℓ N : ℝ) ≤ (N : ℝ) ^ ε) ∧
-      LocalGapAndFormulaClass (fun N => N + 1) ℓ (fun N => 4 ^ Nat.clog 2 N)
-        (yesSet s) (yesSet s)ᶜ := by
+      LocalGapAndXorClass (fun N => N + 1) ℓ (yesSet s) (yesSet s)ᶜ := by
   let k (N : ℕ) : ℕ := computableFunctionsLogBound (Nat.log 2 N) (s (Nat.log 2 N))
   have hk : ∀ ε : ℝ, 0 < ε → ∀ᶠ N : ℕ in atTop, ((k N + 18 : ℕ) : ℝ) ≤ (N : ℝ) ^ ε := by
     intro ε hε
@@ -149,8 +148,31 @@ theorem localGapAndFormulaClass_yesSet {s : ℕ → ℕ} (hs : SubexponentiallyB
     rw [hsplit]
     nlinarith
   refine ⟨fun N => k N + 6 * Nat.size N + 23, fun ε hε => ?_,
-    localGapAndFormulaClass_of_ncard_le disjoint_compl_right (ncard_setOf_ofFn_mem_yesSet_le s)⟩
+    localGapAndXorClass_of_ncard_le disjoint_compl_right (ncard_setOf_ofFn_mem_yesSet_le s)⟩
   filter_upwards [(eventually_andXor_bounds hk).1 ε hε] with N h
   exact (Nat.cast_le.2 (by omega)).trans h
+
+/-- **Theorem 47 (D1O)**
+[ChenHiraharaOliveiraPichRajgopalSanthanam2020, Section 5.1.4, p. 70:31]. If `s n = 2 ^ o(n)`
+(`SubexponentiallyBounded s`), then the language of truth tables of circuit complexity at most
+`s n` is in a local GapAND-O-Formula class
+(`Cslib.Circuits.Boolean.LocalGapAndFormulaClass`) with, at input length `N`,
+- a GapAND gate of fan-in `N + 1`,
+- over oracle gates of fan-in at most `ℓ N = N ^ o(1)`,
+- each argument of which is a De Morgan formula with at most `4 ^ ⌈log₂ N⌉` leaves, that is
+  `N ^ 2` leaves at the lengths `N = 2 ^ n` of truth tables.
+
+The source states `MCSP[2 ^ √n] ∈ GapAND_O(N)-O_(N^o(1))-Formula[N^2]`: take `s n = ⌊2 ^ √n⌋`.
+Here `N ^ 2` bounds the leaves of each argument of an oracle gate, so one gate reads
+`N ^ (2 + o(1))` leaves in all, as the source counts the circuits of its proof
+[ChenHiraharaOliveiraPichRajgopalSanthanam2020, Remark 26]. The arguments are parities and
+constants (`localGapAndXorClass_yesSet`), and a parity can need `N ^ 2` leaves
+(`Cslib.Circuits.Boolean.sq_le_leafSize_of_computes_parity`). No bound on the complexity of the
+oracle is claimed. -/
+theorem localGapAndFormulaClass_yesSet {s : ℕ → ℕ} (hs : SubexponentiallyBounded s) :
+    ∃ ℓ : ℕ → ℕ, (∀ ε : ℝ, 0 < ε → ∀ᶠ N : ℕ in atTop, (ℓ N : ℝ) ≤ (N : ℝ) ^ ε) ∧
+      LocalGapAndFormulaClass (fun N => N + 1) ℓ (fun N => 4 ^ Nat.clog 2 N)
+        (yesSet s) (yesSet s)ᶜ :=
+  (localGapAndXorClass_yesSet hs).imp fun _ h => h.imp id fun h => h.localGapAndFormulaClass
 
 end Cslib.GapMCSP
