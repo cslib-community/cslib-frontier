@@ -4,8 +4,10 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.GuardedGame
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.RandomOracle
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.RandomizedPrefixFree
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.PPT
 
 namespace CslibFrontierTests.PseudorandomFunction
@@ -45,6 +47,31 @@ example :
   isOraclePPT_simulate_guardWordOracleQuery
     ((IsOraclePPTOn.query_take () (ComputableInPolyTime.snd encUnary encBits)
       (ComputableInPolyTime.const 1)).isOraclePPT) (by fun_prop) (ComputableInPolyTime.const 0)
+
+-- The ideal comparison also applies at a reply width larger than the security parameter.
+example :
+    let guard := fun _ (word : List Bool) => word.length == 1
+    let A : OracleDistinguisher := fun _ _ => do
+      let first ← ProbOracleComp.query ((), [false])
+      let rejected ← ProbOracleComp.query ((), [])
+      let again ← ProbOracleComp.query ((), [false])
+      return rejected.isEmpty && first.length == 2 && first == again
+    ProbComp.eval (prfIdealGameOn (fun _ _ => true) (fun _ => 2)
+      (fun n aux => ProbOracleComp.simulate
+        (guardWordOracleQuery (guard n) (List.take 2)) (A n aux)) 1) =
+      PMF.pure true := by
+  intro guard A
+  rw [eval_prfIdealGameOn_simulate_guard (fun _ _ => rfl), prfIdealGameOn, ProbComp.eval_map]
+  change (ProbComp.eval (((A 1 []).runState
+    fun req => cachedRandomFunctionOracle (guard 1) 2 req.2).run [])).map Prod.fst = _
+  simp only [ProbOracleComp.eval_runState, cachedRandomFunctionOracle, eval_cachedSamplerOracle,
+    BitString.eval_sampleList, A, guard, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+    PMF.map_bind]
+  refine PMF.bind_eq_pure_of_forall_mem_support fun first hfirst => ?_
+  change first ∈ ((BitString.uniformList 2).map
+    (fun reply => (reply, [([false], reply)]))).support at hfirst
+  obtain ⟨reply, hreply, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hfirst
+  simp [cachedDistOracle, memoize, BitString.length_of_mem_support_uniformList hreply]
 
 private noncomputable def repeatQuery (n : ℕ) (_ : List Bool) : WordOracleComp Unit Bool := do
   let word ← ProbOracleComp.sample (BitString.sampleList n)

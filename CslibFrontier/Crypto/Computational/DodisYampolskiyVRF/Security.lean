@@ -25,9 +25,9 @@ import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
@@ -1543,11 +1543,11 @@ private lemma qDbdhiSlice_advantage_le (P : PairingGroupFamily) {B degree : ℕ 
             ((if r₀ = 0 then (1 : ZMod q) else r₀) *
               Polynomial.evalCoeffList (s + (xGuess : ZMod q))
                 ((shiftedLinearPoly q (B n) xGuess none).map Nat.cast)) s := by
-    rw [PMF.bind_comm,
-      ← Cslib.Probability.PMF.uniformOfFintype_bind_equiv (Equiv.addRight (xGuess : ZMod q))]
-    congr 1; funext s; congr 1; funext r₀
-    rw [show (Equiv.addRight (xGuess : ZMod q)) s = s + (xGuess : ZMod q) from rfl,
-      qDbdhiCore_eq_dyVrfCoreUnifAtGuess P A n d isReal hBq hdeg hx s r₀, natCast_ite_val_eq_ite]
+    rw [PMF.bind_comm]
+    symm
+    relabel_uniform (fun s : ZMod q => s + (xGuess : ZMod q)) with s
+    peel_binds r₀
+    rw [qDbdhiCore_eq_dyVrfCoreUnifAtGuess P A n d isReal hBq hdeg hx s r₀, natCast_ite_val_eq_ite]
   rw [hshift, PMF.bind_comm (PMF.uniformOfFintype (ZMod q)) (PMF.uniformOfFintype (ZMod q))
     (dyVrfCoreUnifAtGuess P B A n d isReal xGuess)]
   peel_binds s
@@ -1757,19 +1757,16 @@ private lemma dyVrfCoreUnifDesc_eq_pure_false (P : PairingGroupFamily) (B : ℕ 
     (A : VRFAdversary P) (n : ℕ) (d : P.G₀.Desc) (isReal : Bool)
     (hcond : ¬ (0 < B n ∧ B n ≤ P.G₀.order d)) :
     dyVrfCoreUnifDesc P B A n d isReal = PMF.pure false := by
-  let q := P.G₀.order d
   dsimp only [dyVrfCoreUnifDesc]
-  conv_rhs => rw [← PMF.bind_const (PMF.uniformOfFintype (ZMod q)) (PMF.pure false)]
-  congr 1; funext δ
-  conv_rhs => rw [← PMF.bind_const (PMF.uniformOfFintype (ZMod q)) (PMF.pure false)]
-  congr 1; funext s
+  drop_uniform with δ
+  drop_uniform with s
   rcases Nat.eq_zero_or_pos (B n) with h0 | hpos
   · dsimp only [dyVrfCoreUnif, dyVrfCoreBody]
     cases !(B n ≤ P.G₀.order d) || decide (δ = 0) ||
         decide (∃ j ∈ Finset.range (B n), s + (j : ZMod (P.G₀.order d)) = 0)
     · simp only [Bool.false_eq_true, ↓reduceIte]
-      refine (congrArg (PMF.bind _) ?_).trans (PMF.bind_const _ _)
-      funext ⟨_, _⟩; simp [h0]
+      drop_uniform with p
+      simp [h0]
     · rfl
   · have hnot : ¬ (B n ≤ P.G₀.order d) := fun h => hcond ⟨hpos, h⟩
     simp [dyVrfCoreUnif, dyVrfCoreBody, hnot]
@@ -1842,8 +1839,7 @@ private lemma qDbdhiGame_eq_bind_qDbdhiAtDesc (P : PairingGroupFamily) (degree B
       dyVrfSimWithGuess]
     congr 1; funext d
     congr 1; funext α
-    refine (PMF.bind_const (PMF.uniformOfFintype (ZMod (P.G₀.order d))) _).symm.trans ?_
-    congr 1; funext β
+    drop_uniform with β
     simp only [apply_ite ProbComp.eval, ProbComp.eval_bind, ProbComp.eval_pure, ↓reduceIte]
 
 private lemma dyVrfCoreUnif_advantage_le_scaled (P : PairingGroupFamily) (B : ℕ → ℕ)
@@ -1886,9 +1882,9 @@ private lemma dyVrfGame_eq_pure_false_of_zero (P : PairingGroupFamily) (B : ℕ 
         Bool.false_eq_true, hB0, Nat.not_lt_zero, decide_false, Bool.not_false, Bool.true_or,
         ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_const]
   cases isReal <;>
-    simpa only [↓reduceIte, Bool.false_eq_true, dyVrfRealGame, dyVrfIdealGame, Game.withSetup,
-      dyVrfExperimentAt] using
-      (congrArg (PMF.bind (setup n)) (funext hexp)).trans (PMF.bind_const _ _)
+    · simp only [↓reduceIte, Bool.false_eq_true, dyVrfRealGame, dyVrfIdealGame, Game.withSetup]
+      drop_uniform with d
+      exact hexp d
 
 private lemma dyVrfInner_coreUnif_per_desc (P : PairingGroupFamily) (B : ℕ → ℕ)
     (A : VRFAdversary P) (n : ℕ) (d : P.G₀.Desc) (hpos : 0 < B n) (isReal : Bool) :

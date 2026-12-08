@@ -80,12 +80,17 @@ Detected rules:
 13. `update-simp-bypass`: chained or conditional `Function.update` peeling inside a theorem/lemma
     body outside the `UpdateSimp` closure and `CslibFrontier/Tactic/` (`rw`/`simp` bracket with
     >= 2 top-level `Function.update_{of_ne,noteq,self}` including at least one inline
-    `omega`/`wram_omega`/`stride_omega`/`decide` proof, same-line `;`-chained or consecutive-line
-    `rw [Function.update_{of_ne,noteq} ...]` steps with inline `omega`/`decide`, `repeat` with
-    `Function.update_{of_ne,noteq}`, `split_ifs <;>` with `Function.update_{of_ne,noteq}` and
-    inline `omega`/`decide`, `simp (disch := omega|decide) [only] [... Function.update_apply ...]`,
-    or non-`funext` `rw`/`simp [only] [... Function.update_apply ...]` paired directly with
-    `split_ifs`/`if_neg` + `omega`/`decide`).
+    `by`/`show ... by`/`fun ... by`/`Nat.ne_of_* (by ...)` proof using
+    `omega`/`wram_omega`/`stride_omega`/`decide`/`contradiction`, OR >= 3 qualifying
+    hypothesis-/helper-arg `Function.update_{of_ne,noteq}` in one `rw`/`simp` bracket,
+    same-target `;`-chain, or consecutive standalone same-target `rw`/`erw`/`simp [only]` lines
+    at matching proof indentation (or >= 2 consecutive lines when at least one has an inline tactic
+    proof), same-line `;`-chained or consecutive-line `rw [Function.update_{of_ne,noteq} ...]`
+    steps with inline `omega`/`decide`, `repeat` with `Function.update_{of_ne,noteq}`,
+    `split_ifs <;>` with `Function.update_{of_ne,noteq}` and inline `omega`/`decide`,
+    `simp (disch := omega|decide) [only] [... Function.update_apply ...]`, or non-`funext`
+    `rw`/`simp [only] [... Function.update_apply ...]` paired directly with `split_ifs`/`if_neg` +
+    `omega`/`decide`).
 14. `enc-len-bypass`: `simp [only] [...]` or `rw [...]` expanding standard encoding-length lemmas
     (`length_encProd`, `length_delimit`, `length_encSum`, `encList_{nil,cons}`, `encSum_{inl,inr}`,
     `encSilentOption_{none,some}`, `encOption_{none,some}`, or `{encUnary,encBits,encBool}_apply`
@@ -213,6 +218,14 @@ Detected rules:
     (including >= 1 contract consumer) when not invoking `wram_call`, or (c) manual list induction
     (`| nil`, `| cons`) with `{ExecWithin,WP}.loop_iter` and `{ExecWithin,WP}.loop_exit` when not
     invoking `wram_fold` or `WP.loop_list`.
+33. `framed-triple-unpack-bypass`: in non-`↔` `FramedTriple`-returning `theorem`/`lemma`
+    declarations (outside `CslibFrontier/Tactic/` and the `FramedLoop` import closure, and not
+    already flagged by rule 32 `wram-framed-bypass`), manual unpacking of `FramedTriple` hypotheses
+    via `(Memory.)?framedTriple_iff(_realization)?` (`.mp`/`.1` or hypothesis-side `rw`/`simp`
+    `at <hyp>`), optionally followed by `.mpr`/`.2` repacking, instead of composing via
+    `FramedTriple.{call,seq,weaken,exists_eq}`, `.post`/`.modifies`/`.validHistory`, or
+    `framed_triple`/`framed_walk`. One-way raw-spec-to-`FramedTriple` lifting bridges (`.mpr` or
+    goal-only `rw`) and non-`FramedTriple`-returning consumers are excluded.
 
 Advisory only: always exits 0. With `--github`, writes the Markdown summary to
 `$GITHUB_STEP_SUMMARY` and emits up to `--limit` `::notice` (and incomplete-coverage `::warning`)
@@ -798,15 +811,46 @@ _GROWTH_POLY_EXEMPT_PREFIXES = (
 )
 
 # Rule 13: update-simp-bypass
-_UPD_BRACKET_START_RE = re.compile(r"(?<![A-Za-z0-9_'])(?:rw|simp(?:\s+only)?)\s*\[")
+_UPD_BRACKET_START_RE = re.compile(r"(?<![A-Za-z0-9_'])(?:e?rw|simp(?:\s+only)?)\s*\[")
 _UPD_LEMMA_RE = re.compile(r"\bFunction\.update_(?:of_ne|noteq|self)(?![A-Za-z0-9_'])")
+_UPD_NE_TOK_RE = re.compile(r"\bFunction\.update_(?:of_ne|noteq)(?![A-Za-z0-9_'])")
 _UPD_NE_OPEN_RE = re.compile(r"\bFunction\.update_(?:of_ne|noteq)\s*\(")
 _UPD_OMEGA_HEAD_RE = re.compile(
     r"\s*(?:by(?![A-Za-z0-9_'])|Nat\.ne_of_(?:lt|gt)\s*\(\s*by(?![A-Za-z0-9_']))"
 )
+_UPD_TACTIC_HEAD_RE = re.compile(
+    r"\s*(?:"
+    r"by(?![A-Za-z0-9_'])"
+    r"|show(?![A-Za-z0-9_'])"
+    r"|fun(?![A-Za-z0-9_'])"
+    r"|Nat\.ne_of_(?:lt|gt)[ \t]*\([ \t]*by(?![A-Za-z0-9_'])"
+    r")"
+)
 _ANY_OMEGA_RE = re.compile(
     r"(?<![A-Za-z0-9_'])(?:(?:wram_|stride_)?omega|decide)(?![A-Za-z0-9_'])"
 )
+_UPD_TACTIC_BODY_RE = re.compile(
+    r"(?<![A-Za-z0-9_'])(?:(?:wram_|stride_)?omega|decide|contradiction)(?![A-Za-z0-9_'])"
+)
+_UPD_SIMPLE_HYP_ARG_RE = re.compile(
+    r"[ \t]+([A-Za-z_α-ωΑ-Ω][\w'α-ωΑ-Ω]*(?:\.(?:[A-Za-z_α-ωΑ-Ω][\w'α-ωΑ-Ω]*|\d+))*)"
+    r"(?=\s*(?:[,\]\);⟩}]|$))"
+)
+_UPD_PAREN_AFTER_OK_RE = re.compile(
+    r"(?:\.(?!injective(?![A-Za-z0-9_']))(?:[A-Za-z_α-ωΑ-Ω][\w'α-ωΑ-Ω]*|\d+))*"
+    r"\s*(?:[,\]\);⟩}]|$)"
+)
+_UPD_SIMPLE_CALL_ARG_RE = re.compile(
+    r"[ \t]*(?!(?:by|show|fun|if|match|let)(?![A-Za-z0-9_']))"
+    r"[A-Za-z_α-ωΑ-Ω][\w'.α-ωΑ-Ω]*"
+    r"(?:[ \t]+(?:[A-Za-z0-9_α-ωΑ-Ω'.]+|\([^()]{1,60}\))){1,3}[ \t]*"
+)
+_UPD_EXCL_ARG_RE = re.compile(r"▸|\.injective(?![A-Za-z0-9_'])")
+_UPD_FUN_WORD_RE = re.compile(r"(?<![A-Za-z0-9_'])fun(?![A-Za-z0-9_'])")
+_UPD_HYP_SKIP_TOKS = frozenset({"fun", "show", "by", "if", "match", "let"})
+_UPD_STEP_LINE_START_RE = re.compile(r"[ \t]*(?:·[ \t]*)?(?:e?rw|simp(?:\s+only)?)\s*\[")
+_UPD_STEP_LINE_TAIL_RE = re.compile(r"(?:[ \t]+at(?![A-Za-z0-9_'])[^;<\[\]()\n]*|[ \t]*)")
+_UPD_AT_TAIL_RE = re.compile(r"[ \t]+at[ \t]+([^\n;]+)")
 _UPD_RW_LINE_RE = re.compile(r"^\s*(?:·\s*)?rw\s*\[")
 _UPD_SAME_LINE_SEMI_RE = re.compile(
     r"(?:[ \t]+at(?![A-Za-z0-9_'])[^;<,\[\]()\}⟩\n]*|[ \t]*);[ \t]*$"
@@ -1360,6 +1404,16 @@ _WF_LOOP_EXIT_RE = re.compile(r"\b(?:ExecWithin|WP)\.loop_exit(?![A-Za-z0-9_'])"
 _WF_IND_NIL_RE = re.compile(r"\|\s*nil(?![A-Za-z0-9_'])")
 _WF_IND_CONS_RE = re.compile(r"\|\s*cons(?![A-Za-z0-9_'])")
 _WF_PM_EXCL_RE = re.compile(r"\b(?:Program\.ExecWithin|PointerMachine)\b")
+
+# Rule 33: framed-triple-unpack-bypass
+_FT_IFF_RE = re.compile(r"\b(?:Memory\.)?framedTriple_iff(?:_realization)?(?![A-Za-z0-9_'])")
+_FT_RET_RE = re.compile(r"\b(?:Memory\.)?FramedTriple(?![A-Za-z0-9_'])")
+_FT_MP_DOT_RE = re.compile(r"\.(?:mp|1)(?![A-Za-z0-9_'])")
+_FT_MPR_DOT_RE = re.compile(r"\.(?:mpr|2)(?![A-Za-z0-9_'])")
+_FT_RW_OPEN_RE = re.compile(
+    r"(?<![A-Za-z0-9_'])(?:e?rw|rwa|simp(?:_rw)?(?:\s+only)?)[ \t]*\["
+)
+_FT_RW_AT_HYP_RE = re.compile(r"[ \t]+at[ \t]+([^\n;<)\]}⟩]+)")
 
 _C_UNESCAPE_MAP = {
     "\\": ord("\\"),
@@ -2669,6 +2723,247 @@ def _has_update_omega_arg(text: str) -> bool:
         ):
             return True
     return False
+
+
+def _update_qualifying_ne_args(
+    tb_body: str,
+    p_matches: dict[int, int] | None = None,
+) -> list[tuple[int, bool]]:
+    """Return `[(offset, is_tactic)]` for qualifying `Function.update_{of_ne,noteq}` args in O(n log n).
+
+    `is_tactic=True` marks inline `by`/`show ... by`/`fun ... by`/`Nat.ne_of_* (by ...)` proofs
+    containing `omega`/`wram_omega`/`stride_omega`/`decide`/`contradiction` (excluding `▸` and
+    `.injective`). `is_tactic=False` marks bare hypothesis/projection chains (`h`, `h.symm`,
+    `hne.2.1`) or short helper calls (`(ne_of_lt_26_le hr (by decide))`, `(hl _)`, `(ne 0)`).
+    """
+    ne_matches = list(_UPD_NE_TOK_RE.finditer(tb_body))
+    if not ne_matches:
+        return []
+    tactic_body_offs = [m.start() for m in _UPD_TACTIC_BODY_RE.finditer(tb_body)]
+    by_offs = [m.start() for m in _BY_TOKEN_RE.finditer(tb_body)]
+    excl_offs = [m.start() for m in _UPD_EXCL_ARG_RE.finditer(tb_body)]
+    fun_offs = [m.start() for m in _UPD_FUN_WORD_RE.finditer(tb_body)]
+    out: list[tuple[int, bool]] = []
+    n = len(tb_body)
+    for m in ne_matches:
+        pos = m.end()
+        hm = _UPD_SIMPLE_HYP_ARG_RE.match(tb_body, pos)
+        if (
+            hm is not None
+            and hm.group(1) not in _UPD_HYP_SKIP_TOKS
+            and not _UPD_EXCL_ARG_RE.search(hm.group(1))
+        ):
+            out.append((m.start(), False))
+            continue
+        i = pos
+        while i < n and tb_body[i].isspace():
+            i += 1
+        if i >= n or tb_body[i] != "(":
+            continue
+        if p_matches is None:
+            p_matches = _paren_matches(tb_body)
+        cp = p_matches.get(i)
+        if cp is None:
+            continue
+        if not _UPD_PAREN_AFTER_OK_RE.match(tb_body, cp + 1):
+            continue
+        arg_start = i + 1
+        if _has_offset_in_range(excl_offs, arg_start, cp):
+            continue
+        if (
+            _UPD_TACTIC_HEAD_RE.match(tb_body, arg_start, cp)
+            and _has_offset_in_range(by_offs, arg_start, cp)
+            and _has_offset_in_range(tactic_body_offs, arg_start, cp)
+        ):
+            out.append((m.start(), True))
+            continue
+        if (
+            cp - arg_start <= 160
+            and not _has_offset_in_range(fun_offs, arg_start, cp)
+            and _UPD_SIMPLE_CALL_ARG_RE.fullmatch(tb_body, arg_start, cp)
+        ):
+            out.append((m.start(), False))
+    return out
+
+
+def _sig_codomain(ret_type: str) -> str:
+    """Strip leading top-level implication premises (`A → B`) from `ret_type` in O(n) time.
+
+    Preserves `→` inside brackets, inside `let ... := ...` declarations, inside `fun`/`∃` bodies,
+    and inside trailing `∀` conjuncts appearing after `∧`/`∨`/`↔`.
+    """
+    if "→" not in ret_type and "->" not in ret_type:
+        return ret_type
+    depths = _bracket_depths(ret_type)
+    n = len(ret_type)
+    cod_start = 0
+    saw_conj = False
+    in_binder = False
+    in_let = False
+    i = 0
+    while i < n:
+        if depths[i] != 0:
+            i += 1
+            continue
+        ch = ret_type[i]
+        if in_let:
+            if ch in "\n;":
+                in_let = False
+                in_binder = False
+            i += 1
+            continue
+        if ch in "∧∨↔":
+            saw_conj = True
+            i += 1
+            continue
+        if ch == "∃":
+            in_binder = True
+            i += 1
+            continue
+        if ch == "∀":
+            if saw_conj:
+                in_binder = True
+            i += 1
+            continue
+        prev_ok = i == 0 or not (ret_type[i - 1].isalnum() or ret_type[i - 1] in "_'.")
+        if prev_ok and ch == "l" and ret_type.startswith("let", i):
+            after_ok = i + 3 == n or not (ret_type[i + 3].isalnum() or ret_type[i + 3] in "_'")
+            if after_ok:
+                in_let = True
+                i += 3
+                continue
+        if prev_ok and ch == "f" and ret_type.startswith("fun", i):
+            after_ok = i + 3 == n or not (ret_type[i + 3].isalnum() or ret_type[i + 3] in "_'")
+            if after_ok:
+                in_binder = True
+                i += 3
+                continue
+        if not in_binder:
+            if ch == "→":
+                cod_start = i + 1
+                saw_conj = False
+                i += 1
+                continue
+            if ch == "-" and i + 1 < n and ret_type[i + 1] == ">":
+                cod_start = i + 2
+                saw_conj = False
+                i += 2
+                continue
+        i += 1
+    return ret_type[cod_start:]
+
+
+def _is_top_level_iff(ret_type: str) -> bool:
+    """Return True if `ret_type` has a top-level `↔` equating a `FramedTriple` proposition.
+
+    Ignores `↔` inside brackets or inside a postcondition `fun ... => ...` / trailing `∀`/`∃`
+    conjunct appearing after `FramedTriple`.
+    """
+    if "↔" not in ret_type:
+        return False
+    ft_match = _FT_RET_RE.search(ret_type)
+    ft_pos = ft_match.start() if ft_match is not None else len(ret_type)
+    depths = _bracket_depths(ret_type)
+    n = len(ret_type)
+    saw_binder_after_ft = False
+    for i, ch in enumerate(ret_type):
+        if depths[i] != 0:
+            continue
+        if i > ft_pos and (
+            ch in "∀∃"
+            or (
+                ch == "f"
+                and ret_type.startswith("fun", i)
+                and (i == 0 or not (ret_type[i - 1].isalnum() or ret_type[i - 1] in "_'."))
+                and (i + 3 == n or not (ret_type[i + 3].isalnum() or ret_type[i + 3] in "_'"))
+            )
+        ):
+            saw_binder_after_ft = True
+        elif ch == "↔" and not saw_binder_after_ft:
+            return True
+    return False
+
+
+def _framed_triple_unpack_info(tb_body: str) -> tuple[list[int], bool]:
+    """Return `(unpack_offsets, has_repack)` for `framedTriple_iff*` unpacks in `tb_body` in O(n)."""
+    iff_matches = list(_FT_IFF_RE.finditer(tb_body))
+    if not iff_matches:
+        return ([], False)
+    p_matches: dict[int, int] | None = None
+    unpack_offs: list[int] = []
+    bare_iff_offs: list[int] = []
+    has_repack = False
+    prev_end = 0
+    for m in iff_matches:
+        if _FT_MP_DOT_RE.match(tb_body, m.end()):
+            unpack_offs.append(m.start())
+            prev_end = m.end()
+            continue
+        if _FT_MPR_DOT_RE.match(tb_body, m.end()):
+            has_repack = True
+            prev_end = m.end()
+            continue
+        j = m.start() - 1
+        found_dir: str | None = None
+        while j >= prev_end:
+            ch = tb_body[j]
+            if ch in " \t\n":
+                j -= 1
+                continue
+            if ch == "(":
+                if p_matches is None:
+                    p_matches = _paren_matches(tb_body)
+                cp = p_matches.get(j)
+                if cp is not None:
+                    if _FT_MP_DOT_RE.match(tb_body, cp + 1):
+                        found_dir = "mp"
+                        break
+                    if _FT_MPR_DOT_RE.match(tb_body, cp + 1):
+                        found_dir = "mpr"
+                        break
+                j -= 1
+                continue
+            break
+        if found_dir == "mp":
+            unpack_offs.append(m.start())
+        elif found_dir == "mpr":
+            has_repack = True
+        else:
+            # Bare rewrite candidate only if directly preceded by `[`, `,`, or `←` (top-level item).
+            k = m.start() - 1
+            while k >= prev_end and tb_body[k] in " \t\n←":
+                k -= 1
+            if k >= 0 and tb_body[k] in "[,":
+                bare_iff_offs.append(m.start())
+        prev_end = m.end()
+    if "at" in tb_body and bare_iff_offs:
+        body_depths = _bracket_depths(tb_body)
+        bare_by_depth: dict[int, list[int]] = {}
+        for off in bare_iff_offs:
+            bare_by_depth.setdefault(body_depths[off], []).append(off)
+        sq_matches: dict[int, int] | None = None
+        for rm in _FT_RW_OPEN_RE.finditer(tb_body):
+            if sq_matches is None:
+                sq_matches = _square_bracket_matches(tb_body)
+            close_sq = sq_matches.get(rm.end() - 1)
+            if close_sq is None:
+                continue
+            rw_depth = body_depths[rm.start()]
+            if not _has_offset_in_range(
+                bare_by_depth.get(rw_depth + 1, []), rm.end(), close_sq
+            ):
+                continue
+            am = _FT_RW_AT_HYP_RE.match(tb_body, close_sq + 1)
+            if am is None:
+                continue
+            at_tokens = am.group(1).split()
+            if any(tok != "⊢" for tok in at_tokens):
+                unpack_offs.append(rm.start())
+                if "⊢" in at_tokens or "*" in at_tokens:
+                    has_repack = True
+    if len(unpack_offs) > 1:
+        unpack_offs.sort()
+    return (unpack_offs, has_repack)
 
 
 def _starts_tactic_step(before_match: str) -> bool:
@@ -4796,6 +5091,12 @@ def scan_file(
         and "loop_exit" in syntax
     )
     check_wram_framed = check_wram_framed_triple or check_wram_call or check_wram_fold
+    check_framed_triple_unpack = (
+        not is_tactic_file
+        and rel_path not in ex.wram_framed_triple
+        and "framedTriple_iff" in syntax
+        and "FramedTriple" in syntax
+    )
     check_mono_type = rel_path.startswith("CslibFrontier/Foundations/")
     if check_mono_type:
         file_has_mono_ctor = bool(_MONO_TYPE_FILE_CTOR_RE.search(syntax))
@@ -5574,7 +5875,7 @@ def scan_file(
                                     ),
                                 ))
 
-        # Per-theorem/lemma body checks (13, 14, 15, 16, 18, 19, 20, 22-32)
+        # Per-theorem/lemma body checks (13, 14, 15, 16, 18, 19, 20, 22-33)
         if (
             check_update_simp
             or check_enc_len
@@ -5594,6 +5895,7 @@ def scan_file(
             or check_total_degree
             or check_uniform_relabel
             or check_wram_framed
+            or check_framed_triple_unpack
         ):
             thm_body_m = DECL.match(decl_syntax)
             if thm_body_m:
@@ -5647,15 +5949,21 @@ def scan_file(
                         body_depths: list[int] | None = None
                         upd_lem_by_depth: dict[int, list[int]] | None = None
                         upd_omega_by_depth: dict[int, list[int]] | None = None
+                        upd_qne_by_depth: dict[int, list[int]] | None = None
                         prev_nb_of: list[int] | None = None
                         next_nb_of: list[int] | None = None
                         funext_line_cache: dict[int, bool] = {}
                         apply_tail_cache: dict[int, tuple[int, int]] = {}
                         # Track previous `[...]` rewrite state in a monotonic stack of
-                        # `(depth, (close_idx, s_ln, e_ln, u_count, has_omega))` so nested
-                        # `rw [bar]` inside `rw [Function.update_of_ne ..., foo (by rw [bar])]`
+                        # `(depth, (close_idx, chain_s_ln, e_ln, chain_u_cnt, chain_has_omega, chain_q_cnt, at_tgt))`
+                        # so nested `rw [bar]` inside `rw [Function.update_of_ne ..., foo (by rw [bar])]`
                         # does not clobber outer `;`-chain tracking in O(1) amortized time.
-                        prev_stack: list[tuple[int, tuple[int, int, int, int, bool]]] = []
+                        prev_stack: list[
+                            tuple[int, tuple[int, int, int, int, bool, int, str]]
+                        ] = []
+                        # Track consecutive standalone lines:
+                        # `(chain_s_ln, prev_e_ln, ind, at_tgt, chain_q_cnt, chain_has_omega)`
+                        prev_consec: tuple[int, int, int, str, int, bool] | None = None
                         for um in _UPD_BRACKET_START_RE.finditer(tb_body):
                             if upd_brackets is None:
                                 upd_brackets = _square_bracket_matches(tb_body)
@@ -5670,29 +5978,15 @@ def scan_file(
                                         body_depths[m2.start()], []
                                     ).append(m2.start())
                                 upd_omega_by_depth = {}
-                                ne_matches = list(_UPD_NE_OPEN_RE.finditer(tb_body))
-                                if ne_matches:
-                                    any_omega_offs = [
-                                        m2.start() for m2 in _ANY_OMEGA_RE.finditer(tb_body)
-                                    ]
-                                    if any_omega_offs:
-                                        p_matches = _paren_matches(tb_body)
-                                        for nm in ne_matches:
-                                            close_p = p_matches.get(nm.end() - 1)
-                                            if (
-                                                close_p is not None
-                                                and _UPD_OMEGA_HEAD_RE.match(
-                                                    tb_body, nm.end(), close_p
-                                                )
-                                                and _has_offset_in_range(
-                                                    any_omega_offs, nm.end(), close_p
-                                                )
-                                            ):
-                                                upd_omega_by_depth.setdefault(
-                                                    body_depths[nm.start()], []
-                                                ).append(nm.start())
+                                upd_qne_by_depth = {}
+                                for q_off, is_tac in _update_qualifying_ne_args(tb_body):
+                                    q_d = body_depths[q_off]
+                                    upd_qne_by_depth.setdefault(q_d, []).append(q_off)
+                                    if is_tac:
+                                        upd_omega_by_depth.setdefault(q_d, []).append(q_off)
                             assert upd_lem_by_depth is not None
                             assert upd_omega_by_depth is not None
+                            assert upd_qne_by_depth is not None
                             u_depth = body_depths[um.start()]
                             while prev_stack and prev_stack[-1][0] > u_depth:
                                 prev_stack.pop()
@@ -5708,11 +6002,31 @@ def scan_file(
                                 if lem_offs
                                 else 0
                             )
+                            qne_offs = upd_qne_by_depth.get(u_depth + 1)
+                            q_ne_count = (
+                                bisect.bisect_left(qne_offs, close_idx)
+                                - bisect.bisect_left(qne_offs, um.end())
+                                if qne_offs
+                                else 0
+                            )
                             has_omega = u_count >= 1 and _has_offset_in_range(
                                 upd_omega_by_depth.get(u_depth + 1, []), um.end(), close_idx
                             )
                             s_ln = _line_of(starts, body_abs + um.start())
                             e_ln = _line_of(starts, body_abs + close_idx)
+                            s_li = s_ln - body_first_line
+                            e_li = e_ln - body_first_line
+                            line_end = (
+                                min(tb_len_upd, starts[e_ln] - 1 - body_abs)
+                                if e_ln < n_starts_upd
+                                else tb_len_upd
+                            )
+                            am_at = _UPD_AT_TAIL_RE.match(tb_body, close_idx + 1, line_end)
+                            at_tgt = " ".join(am_at.group(1).split()) if am_at is not None else ""
+                            chain_u_cnt = u_count
+                            chain_has_omega = has_omega
+                            chain_q_cnt = q_ne_count
+                            chain_start_ln = s_ln
                             if u_count >= 2 and has_omega:
                                 if s_ln not in seen_upd and _span_in_ranges(
                                     s_ln, e_ln, changed_ranges
@@ -5723,7 +6037,23 @@ def scan_file(
                                         line=s_ln,
                                         message=(
                                             f"Chained `Function.update` rewrite ({u_count} "
-                                            "lemmas with inline `omega`/`decide`); consider "
+                                            "lemmas with inline `omega`/`decide`/`contradiction`); "
+                                            "consider `update_simp` from "
+                                            "`CslibFrontier.Tactic.UpdateSimp`."
+                                        ),
+                                    ))
+                                    seen_upd.add(s_ln)
+                            elif q_ne_count >= 3:
+                                if s_ln not in seen_upd and _span_in_ranges(
+                                    s_ln, e_ln, changed_ranges
+                                ):
+                                    findings.append(Finding(
+                                        rule="update-simp-bypass",
+                                        path=rel_path,
+                                        line=s_ln,
+                                        message=(
+                                            f"Chained `Function.update` rewrite ({q_ne_count} "
+                                            "`Function.update_of_ne`/`noteq` lemmas); consider "
                                             "`update_simp` from `CslibFrontier.Tactic.UpdateSimp`."
                                         ),
                                     ))
@@ -5736,9 +6066,20 @@ def scan_file(
                                 and _UPD_SAME_LINE_SEMI_RE.match(
                                     tb_body, prev_state[0] + 1, um.start()
                                 )
-                                and (has_omega or prev_state[4])
+                                and (
+                                    (has_omega or prev_state[4])
+                                    or (
+                                        q_ne_count >= 1
+                                        and prev_state[6] == at_tgt
+                                        and prev_state[5] + q_ne_count >= 3
+                                    )
+                                )
                             ):
                                 chain_s = prev_state[1]
+                                chain_u_cnt = prev_state[3] + u_count
+                                chain_has_omega = has_omega or prev_state[4]
+                                chain_q_cnt = prev_state[5] + q_ne_count
+                                chain_start_ln = chain_s
                                 if chain_s not in seen_upd and _span_in_ranges(
                                     chain_s, e_ln, changed_ranges
                                 ):
@@ -5748,13 +6089,26 @@ def scan_file(
                                         line=chain_s,
                                         message=(
                                             "Chained `;`-separated `Function.update` rewrites "
-                                            f"({prev_state[3] + u_count} lemmas with inline "
-                                            "`omega`/`decide`); consider `update_simp` from "
-                                            "`CslibFrontier.Tactic.UpdateSimp`."
+                                            f"({chain_u_cnt} lemmas); consider "
+                                            "`update_simp` from `CslibFrontier.Tactic.UpdateSimp`."
                                         ),
                                     ))
                                     seen_upd.add(chain_s)
                                     seen_upd.add(s_ln)
+                            elif (
+                                q_ne_count >= 1
+                                and prev_state is not None
+                                and prev_state[2] == s_ln
+                                and prev_state[6] == at_tgt
+                                and prev_state[0] + 1 <= um.start()
+                                and _UPD_SAME_LINE_SEMI_RE.match(
+                                    tb_body, prev_state[0] + 1, um.start()
+                                )
+                            ):
+                                chain_u_cnt = prev_state[3] + u_count
+                                chain_has_omega = has_omega or prev_state[4]
+                                chain_q_cnt = prev_state[5] + q_ne_count
+                                chain_start_ln = prev_state[1]
                             elif (
                                 s_ln not in seen_upd
                                 and upd_apply_offs
@@ -5775,8 +6129,6 @@ def scan_file(
                                         if body_lines[bi].strip():
                                             nxt_nb = bi
                                 assert next_nb_of is not None
-                                s_li = s_ln - body_first_line
-                                e_li = e_ln - body_first_line
                                 cur_line_txt = (
                                     body_lines[s_li] if 0 <= s_li < len(body_lines) else ""
                                 )
@@ -5790,11 +6142,6 @@ def scan_file(
                                     )
                                     funext_line_cache[s_li] = has_funext
                                 if not has_funext:
-                                    line_end = (
-                                        min(tb_len_upd, starts[e_ln] - 1 - body_abs)
-                                        if e_ln < n_starts_upd
-                                        else tb_len_upd
-                                    )
                                     tail_info = apply_tail_cache.get(e_ln)
                                     if tail_info is None:
                                         line_s = max(0, starts[e_ln - 1] - body_abs)
@@ -5853,8 +6200,93 @@ def scan_file(
                                             ),
                                         ))
                                         seen_upd.add(s_ln)
+                            line_start_off = max(0, starts[s_ln - 1] - body_abs)
+                            if (
+                                0 <= s_li < len(body_lines)
+                                and _UPD_STEP_LINE_START_RE.fullmatch(
+                                    tb_body, line_start_off, um.end()
+                                )
+                            ):
+                                tail_ok = bool(
+                                    _UPD_STEP_LINE_TAIL_RE.fullmatch(
+                                        tb_body, close_idx + 1, line_end
+                                    )
+                                )
+                                if tail_ok and q_ne_count >= 1:
+                                    if prev_nb_of is None:
+                                        n_bl = len(body_lines)
+                                        prev_nb_of = [-1] * n_bl
+                                        last_nb = -1
+                                        for bi, bl in enumerate(body_lines):
+                                            prev_nb_of[bi] = last_nb
+                                            if bl.strip():
+                                                last_nb = bi
+                                        next_nb_of = [-1] * n_bl
+                                        nxt_nb = -1
+                                        for bi in range(n_bl - 1, -1, -1):
+                                            next_nb_of[bi] = nxt_nb
+                                            if body_lines[bi].strip():
+                                                nxt_nb = bi
+                                    cur_ln_txt = body_lines[s_li]
+                                    cur_ind = _proof_indent_of(cur_ln_txt)
+                                    if (
+                                        prev_consec is not None
+                                        and prev_consec[2] == cur_ind
+                                        and prev_consec[3] == at_tgt
+                                        and not _BRANCH_BOUNDARY_RE.match(cur_ln_txt)
+                                        and prev_nb_of[s_li] == prev_consec[1] - body_first_line
+                                    ):
+                                        consec_s = prev_consec[0]
+                                        consec_q = prev_consec[4] + q_ne_count
+                                        consec_tac = prev_consec[5] or has_omega
+                                        if (
+                                            (consec_q >= 3 or (consec_q >= 2 and consec_tac))
+                                            and consec_s not in seen_upd
+                                            and s_ln not in seen_upd
+                                            and _span_in_ranges(consec_s, e_ln, changed_ranges)
+                                        ):
+                                            findings.append(Finding(
+                                                rule="update-simp-bypass",
+                                                path=rel_path,
+                                                line=consec_s,
+                                                message=(
+                                                    "Consecutive `Function.update_of_ne`/`noteq` "
+                                                    f"rewrites (lines {consec_s}-{s_ln}); "
+                                                    "consider `update_simp` from "
+                                                    "`CslibFrontier.Tactic.UpdateSimp`."
+                                                ),
+                                            ))
+                                            seen_upd.add(consec_s)
+                                            seen_upd.add(s_ln)
+                                        prev_consec = (
+                                            consec_s,
+                                            e_ln,
+                                            cur_ind,
+                                            at_tgt,
+                                            consec_q,
+                                            consec_tac,
+                                        )
+                                    else:
+                                        prev_consec = (
+                                            s_ln,
+                                            e_ln,
+                                            cur_ind,
+                                            at_tgt,
+                                            q_ne_count,
+                                            has_omega,
+                                        )
+                                else:
+                                    prev_consec = None
                             if u_count >= 1:
-                                new_state = (close_idx, s_ln, e_ln, u_count, has_omega)
+                                new_state = (
+                                    close_idx,
+                                    chain_start_ln,
+                                    e_ln,
+                                    chain_u_cnt,
+                                    chain_has_omega,
+                                    chain_q_cnt,
+                                    at_tgt,
+                                )
                                 if prev_stack and prev_stack[-1][0] == u_depth:
                                     prev_stack[-1] = (u_depth, new_state)
                                 else:
@@ -7493,8 +7925,8 @@ def scan_file(
                                         break
 
                     # 32. wram-framed-bypass
+                    wf_emitted = False
                     if check_wram_framed and not _WF_PM_EXCL_RE.search(decl_syntax):
-                        wf_emitted = False
                         if (
                             check_wram_framed_triple
                             and "FramedTriple." in tb_body
@@ -7586,6 +8018,44 @@ def scan_file(
                                             "consider `wram_fold` from `CslibFrontier."
                                             "Computability.WordRAM.SymbolicExec.ListLoop`."
                                         ),
+                                    ))
+                                    wf_emitted = True
+
+                    # 33. framed-triple-unpack-bypass
+                    if (
+                        check_framed_triple_unpack
+                        and not wf_emitted
+                        and "framedTriple_iff" in tb_body
+                    ):
+                        ft_ret = _sig_codomain(_sig_return_type(sig_syn))
+                        if _FT_RET_RE.search(ft_ret) and not _is_top_level_iff(ft_ret):
+                            unpack_offs, has_repack = _framed_triple_unpack_info(tb_body)
+                            if unpack_offs:
+                                unpack_lines = [
+                                    _line_of(starts, body_abs + off) for off in unpack_offs
+                                ]
+                                if any(_line_in_ranges(ln, changed_ranges) for ln in unpack_lines):
+                                    if has_repack:
+                                        ft_msg = (
+                                            "Manual unpack+repack of `FramedTriple` via "
+                                            "`framedTriple_iff*`; compose via "
+                                            "`FramedTriple.{call,seq,weaken}` or "
+                                            "`framed_triple`/`framed_walk` from "
+                                            "`CslibFrontier.Computability.WordRAM."
+                                            "Realization.FramedLoop`."
+                                        )
+                                    else:
+                                        ft_msg = (
+                                            "Manual unpack of `FramedTriple` via "
+                                            "`framedTriple_iff*.mp`; compose via "
+                                            "`FramedTriple.{call,seq,weaken,exists_eq}` or "
+                                            "`.post`/`.modifies`/`.validHistory` projections."
+                                        )
+                                    findings.append(Finding(
+                                        rule="framed-triple-unpack-bypass",
+                                        path=rel_path,
+                                        line=unpack_lines[0],
+                                        message=ft_msg,
                                     ))
 
     findings.sort(key=lambda f: (f.path, f.line, f.rule))

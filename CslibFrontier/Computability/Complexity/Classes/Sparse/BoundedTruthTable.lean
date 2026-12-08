@@ -12,10 +12,8 @@ public import CslibFrontier.Computability.Complexity.Classes.Sparse.Hausdorff
 public import CslibFrontier.Computability.Complexity.Classes.Sparse.Prune
 public import CslibFrontier.Computability.Complexity.Problems.SAT.LeftSet
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
+import CslibFrontier.Tactic.PolyTime
 import Cslib.Foundations.Data.Polynomial.Monotone
 
 /-!
@@ -171,14 +169,9 @@ theorem computableInPolyTime_accepts {α : Type} {enc : α ↪ List Bool} {A : S
       (Q := fun (q : (α × ℕ) × List (List Bool)) j u =>
         key j (q.1.1, WitnessTree.pad (T.len q.1.1) u))
       (s := fun q => q.1.2) (N := fun q => (WitnessTree.expand q.2).reverse) D
-      (fun j => by
-        have hpair : ComputableInPolyTime
-            (fun p : ((α × ℕ) × List (List Bool)) × List Bool => (p.1.1.1, p.2))
-            (encProd (encProd (encProd enc encUnary) (encList encBits)) encBits)
-            (encProd enc encBits) := by fun_prop
-        exact (hkey j).comp ((((fst _ _).comp (fst _ _)).comp (fst _ _)).prod (hpad.comp hpair)))
-      (by fun_prop) (by unfold WitnessTree.expand; fun_prop)
-    fun_prop
+      (fun j => (hkey j).comp' (by polytime))
+      (by polytime) (by polytime [WitnessTree.expand])
+    polytime
   exact T.computableInPolyTime_acceptsWith (par := fun x => (x, s x))
     (prune := fun p l =>
       (prune (fun j u => key j (p.1, WitnessTree.pad (T.len p.1) u)) p.2 D l.reverse).reverse)
@@ -210,17 +203,17 @@ theorem mem_P_of_leftSet_polyTimeCTTReducible {α β γ : Type} {enc : α ↪ Li
     have := (hrqj j).1
     have := (hrqj j).2
     fun_prop
-  have hpad := T.computableInPolyTime_pad
+  have _ := T.computableInPolyTime_pad
   have hnode (j : ℕ) : ComputableInPolyTime
       (fun p : α × List Bool => key j (p.1, WitnessTree.pad (T.len p.1) p.2))
       (encProd enc encBits) (encList encUnary) :=
-    (hkey j).comp ((fst enc encBits).prod hpad)
+    (hkey j).comp' (by polytime)
   choose p hp using fun j => (hnode j).polyBounded_length.exists_polynomial
   obtain ⟨plen, hplen⟩ := T.len_polytime.polyBounded.exists_polynomial
   let M : Polynomial ℕ := ∑ j ∈ Finset.range (2 * D),
     (p j).comp (2 * Polynomial.X + 1 + plen)
   refine ⟨fun x => accepts T.len T.verify key D ((M + 1).eval (enc x).length) x,
-    computableInPolyTime_accepts T hkey D ((unary_eval (M + 1)).comp (encoding_length enc)),
+    computableInPolyTime_accepts T hkey D (by polytime),
     fun x => (accepts_iff T (C := fun j a => Hausdorff (fun v => d (a, v))
         (truthTableAnswers (q ⁻¹' B) r a) j) (K := K) (M := M.eval (enc x).length)
       (fun _ _ ha => ha.of_succ) (fun a => ?_) (fun j _ a => by simpa [key] using hK j a)

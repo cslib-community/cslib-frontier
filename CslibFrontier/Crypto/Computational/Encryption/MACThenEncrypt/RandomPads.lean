@@ -17,6 +17,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -512,9 +513,7 @@ theorem isOraclePPT_mteCIToPrfDistinguisher (M : MACScheme) (ptLen : ℕ → ℕ
         rwa [← BitString.eval_sampleList, ← ProbOracleComp.support_sample]
       refine ⟨trivial, ?_, ?_⟩
       · simp only [List.length_append, List.length_zipWith, List.length_take, hrLen]; omega
-      · simp only [encList_cons, List.length_append, length_delimit, encBits_apply,
-          List.length_zipWith, List.length_take, hrLen]
-        lia
+      · enc_len [List.length_zipWith, List.length_take, hrLen]
     · exact ⟨trivial, by simp, Nat.le_add_right _ _⟩
   have hprod : ComputableInPolyTime (fun p : List Bool × List Bool => encProd encBits encBits p)
       (encProd encBits encBits) encBits := ComputableInPolyTime.id'.encoding_comp

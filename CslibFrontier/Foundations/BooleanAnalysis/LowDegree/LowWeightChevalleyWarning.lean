@@ -583,8 +583,7 @@ theorem exists_commonSolution_hammingDist_le (F : κ → MvPolynomial ι (ZMod 2
     ∃ x : ι → Bool, x ≠ x₀ ∧ IsCommonSolution F x ∧ hammingDist x x₀ ≤ w := by
   let shift : ι → MvPolynomial ι (ZMod 2) :=
     fun i => MvPolynomial.X i + MvPolynomial.C (bitVal (ZMod 2) (x₀ i))
-  have hshift_deg (i : ι) : (shift i).totalDegree ≤ 1 :=
-    (MvPolynomial.totalDegree_add _ _).trans (by simp [MvPolynomial.totalDegree_X])
+  have hshift_deg (i : ι) : (shift i).totalDegree ≤ 1 := by total_degree
   let F' : κ → MvPolynomial ι (ZMod 2) := fun k => MvPolynomial.aeval shift (F k)
   have heval_poly (p : MvPolynomial ι (ZMod 2)) (z : ι → Bool) :
       evalCubeHom ι (ZMod 2) (MvPolynomial.aeval shift p) z =

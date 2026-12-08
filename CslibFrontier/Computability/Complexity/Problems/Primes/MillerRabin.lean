@@ -10,9 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.RP
 public import CslibFrontier.Foundations.NumberTheory.Primality.StrongLiars
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
@@ -99,48 +97,25 @@ the round. -/
   else if x.1 % 2 = 0 then x.1 != 2
   else !passes (x.1 - 1) (1 + ofBits x.2 % (x.1 - 1))
 
+attribute [local fun_prop] ComputableInPolyTime.binary_mod'
+
 /-- A Miller–Rabin round is computable in polynomial time. -/
 theorem passes_polyTime :
     ComputableInPolyTime (fun p : ℕ × ℕ => passes p.1 p.2) (encProd encNat encNat) encBool := by
   unfold passes
-  apply ComputableInPolyTime.anyWithInput (encA := encUnary)
-  · fun_prop
-  · have hexp : ComputableInPolyTime (fun q : (ℕ × ℕ) × ℕ => q.1.1 / 2 ^ q.2)
-        (encProd (encProd encNat encNat) encUnary) encNat := by
-      fun_prop
-    have hpow : ComputableInPolyTime
-        (fun q : (ℕ × ℕ) × ℕ => q.1.2 ^ (q.1.1 / 2 ^ q.2) % (q.1.1 + 1))
-        (encProd (encProd encNat encNat) encUnary) encNat :=
-      ComputableInPolyTime.binary_powMod (by fun_prop) hexp (by fun_prop) fun _ => Nat.succ_pos _
-    have hmod2 := ComputableInPolyTime.binary_mod' hexp (ComputableInPolyTime.const 2)
-    have hdivisible := ComputableInPolyTime.binary_mod'
-      ((ComputableInPolyTime.fst (encProd encNat encNat) encUnary).fst')
-      (ComputableInPolyTime.binary_two_pow.comp
-        (ComputableInPolyTime.snd (encProd encNat encNat) encUnary))
-    fun_prop
+  refine ComputableInPolyTime.anyWithInput (encA := encUnary) (by polytime) ?_
+  have _ : ComputableInPolyTime
+      (fun q : (ℕ × ℕ) × ℕ => q.1.2 ^ (q.1.1 / 2 ^ q.2) % (q.1.1 + 1))
+      (encProd (encProd encNat encNat) encUnary) encNat :=
+    ComputableInPolyTime.binary_powMod (by polytime) (by polytime) (by polytime)
+      fun _ => Nat.succ_pos _
+  polytime
 
 /-- The Miller–Rabin verifier is computable in polynomial time. -/
 theorem verifier_polyTime :
     ComputableInPolyTime verifier (encProd encNat encBits) encBool := by
-  have hinner : ComputableInPolyTime
-      (fun x : ℕ × List Bool => (x.1 - 1, 1 + ofBits x.2 % (x.1 - 1)))
-      (encProd encNat encBits) (encProd encNat encNat) := by
-    have hn := ComputableInPolyTime.fst encNat encBits
-    have hpred := ComputableInPolyTime.binary_sub.comp
-      (hn.prod (ComputableInPolyTime.const 1))
-    have hword := ComputableInPolyTime.snd encNat encBits
-    have hnumber := ComputableInPolyTime.bitsToNat.comp hword
-    have hrem := ComputableInPolyTime.binary_mod' hnumber hpred
-    exact hpred.prod (ComputableInPolyTime.binary_add.comp
-      ((ComputableInPolyTime.const 1).prod hrem))
-  have hpasses : ComputableInPolyTime
-      (fun x : ℕ × List Bool => passes (x.1 - 1) (1 + ofBits x.2 % (x.1 - 1)))
-      (encProd encNat encBits) encBool :=
-    passes_polyTime.comp hinner
-  have hmod2 := ComputableInPolyTime.binary_mod'
-    (ComputableInPolyTime.fst encNat encBits) (ComputableInPolyTime.const 2)
-  unfold verifier
-  fun_prop
+  have _ := passes_polyTime
+  polytime [verifier]
 
 private theorem pow_mod_eq_one_iff {m a e : ℕ} (hm : 0 < m) :
     a ^ e % (m + 1) = 1 ↔ (a : ZMod (m + 1)) ^ e = 1 := by

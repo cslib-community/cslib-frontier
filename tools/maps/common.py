@@ -10,8 +10,14 @@ import dataclasses
 import json
 import re
 import subprocess
+import sys
 from pathlib import Path
-from typing import Iterator
+
+_TOOLS_DIR = str(Path(__file__).resolve().parent.parent)
+if _TOOLS_DIR not in sys.path:
+    sys.path.append(_TOOLS_DIR)
+
+from _md_links import iter_md_links, strip_md_links  # noqa: E402, F401
 
 DEFAULT_REPO_URL = "https://github.com/cslib-community/cslib-frontier"
 LOCAL_DOC_PREFIXES = ("./CslibFrontier/", "./Cslib/")
@@ -34,46 +40,6 @@ _NS_STMT_RE = re.compile(
 _IMPORT_RE = re.compile(r"^(?:public[ \t]+)?import[ \t]+(CslibFrontier\.[A-Za-z0-9_.']+)", re.MULTILINE)
 _GUIDE_TITLE_RE = re.compile(r'#doc\s*\(Manual\)\s*"([^"]+)"')
 _GUIDE_TAG_RE = re.compile(r'tag\s*:=\s*"([^"]+)"')
-
-
-def iter_md_links(text: str) -> Iterator[tuple[int, int, str, str]]:
-    """Yield `(start, end, label, target)` for every Markdown `[label](target)` link in O(n) time."""
-    n = len(text)
-    i = 0
-    while i < n:
-        open_b = text.find("[", i)
-        if open_b < 0:
-            return
-        close_b = text.find("]", open_b + 1)
-        if close_b < 0:
-            return
-        if close_b == open_b + 1 or close_b + 1 >= n or text[close_b + 1] != "(":
-            i = close_b + 1
-            continue
-        close_p = text.find(")", close_b + 2)
-        if close_p < 0:
-            return
-        if close_p == close_b + 2:
-            i = close_p + 1
-            continue
-        yield open_b, close_p + 1, text[open_b + 1 : close_b], text[close_b + 2 : close_p]
-        i = close_p + 1
-
-
-def strip_md_links(text: str) -> str:
-    """Replace every `[label](target)` link with `label` in O(n) time."""
-    if "[" not in text:
-        return text
-    out: list[str] = []
-    pos = 0
-    for start, end, label, _ in iter_md_links(text):
-        out.append(text[pos:start])
-        out.append(label)
-        pos = end
-    if pos == 0:
-        return text
-    out.append(text[pos:])
-    return "".join(out)
 
 
 @dataclasses.dataclass
@@ -157,12 +123,12 @@ def repo_meta(repo: Path, repo_url: str = DEFAULT_REPO_URL) -> dict:
     try:
         out = subprocess.check_output(
             ["git", "-C", str(repo), "log", "-1", "--format=%H %ct"],
-            text=True, stderr=subprocess.DEVNULL,
+            text=True, stderr=subprocess.DEVNULL, timeout=30,
         ).strip()
         parts = out.split()
         if len(parts) == 2:
             sha, ts = parts[0], int(parts[1])
-    except (OSError, subprocess.CalledProcessError, ValueError):
+    except (OSError, subprocess.SubprocessError, ValueError):
         pass
     return {
         "sha": sha,

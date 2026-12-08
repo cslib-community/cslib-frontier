@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLo
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Polynomial-time runs of a fixed deterministic machine
@@ -234,8 +235,7 @@ private theorem length_encTracked_le : ∃ C : ℕ, ∀ (inputSize steps : ℕ)
   have hfin : (encFiniteCfg c.1).length ≤ C * (inputSize + steps + 0 + 1) := by
     refine le_trans ?_ (hC _ _ 0 (⟨c.1, Empty.elim⟩ : FiniteConfig k Bool State Empty)
       ⟨h.input, h.work, h.output, fun e => e.elim, fun e => e.elim⟩)
-    simp only [encFiniteConfig_apply, length_encProd]
-    lia
+    enc_len [encFiniteConfig_apply]
   have hpos : (encPi encIntUnary c.2).length ≤ k * (2 * (steps + 1) + 1) := by
     simpa using length_encPi_le encIntUnary c.2 (bound := steps + 1) fun i => by
       have := abs_le.mp (h.positions i)
@@ -261,10 +261,7 @@ theorem computableInPolyTime_trackedRun (tm : MultiTapeTM k Bool State) :
       (encProd encBits encUnary x).length + 1)) (by growth_poly) ?_).1
   intro x i c hi hc
   refine (hC _ _ _ hc).trans (Nat.mul_le_mul_left C ?_)
-  have h1 := length_le_encProd_left encBits encUnary x
-  have h2 := length_le_encProd_right encBits encUnary x
-  simp only [encBits_apply, encUnary_apply, List.length_replicate] at h1 h2
-  lia
+  enc_len
 
 end PolyTime
 
