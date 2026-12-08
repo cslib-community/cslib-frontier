@@ -261,8 +261,7 @@ private theorem validHistory_ekFullProg {n B w : ℕ} (N : Network (Fin n))
   have h2 : st.mem 2 = N.s.val := by simp [st, Memory.State.init, encodeFlowInput]
   have h3 : st.mem 3 = N.t.val := by simp [st, Memory.State.init, encodeFlowInput]
   unfold ekFullProg
-  valid_prog
-  all_goals try omega
+  iterate 3 refine validHistory_read_bind (by omega) ?_
   rw [h1, h2, h3]
   unfold ekFullMain
   dsimp only
@@ -281,8 +280,8 @@ private theorem validHistory_ekFullProg {n B w : ℕ} (N : Network (Fin n))
     refine validHistory_iterate_fst (Inv := fun t => Memory.WellFormed w t ∧
         ekWorkspace n ≤ t.frontier) (n * n) 0 0 (fun i hi b t ht => ⟨?_, ?_⟩) ⟨hwf1, hfr1⟩
     · unfold ekMaxStep
-      valid_prog
-      wram_omega [ht.2]
+      refine validHistory_read_bind (by wram_omega [ht.2]) ?_
+      exact validHistory_ite (fun _ => validHistory_pure _ _ _) (fun _ => validHistory_pure _ _ _)
     · exact clientResult_ekMaxStep_fst _ t
   refine validHistory_bind_step hmx ?_
   rw [ekMaxScan_state]

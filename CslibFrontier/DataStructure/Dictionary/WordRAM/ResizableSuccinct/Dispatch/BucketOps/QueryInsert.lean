@@ -124,10 +124,10 @@ theorem validProg_compWritePhysValGen {w : ℕ} {d : ((CompParams × (ℕ × ℕ
     ValidProg w 0 s (compWritePhysValGenProg d) := by
   rcases d with ⟨⟨⟨cp, ⟨metaBase, itemBase⟩⟩, phys⟩, v_new⟩
   obtain ⟨U, V, N, m_items, s_fix, b, j, rfl, henv, hcpl, hslot, hm_items, hb, hj, rfl⟩ := h
-  obtain ⟨hd_lt, _, _⟩ := hcpl.quot_val_at_slotOf hslot hm_items hb hj
   dsimp only [compWritePhysValGenProg]
-  valid_prog [validProg_denseOfPhysGen (hcpl.denseOfPhysPre_slotOf henv hslot hb hj)]
-    with [clientState_denseOfPhysGenProg, clientResult_denseOfPhys_slotOf hcpl henv hslot hb hj]
+  refine validProg_bind (validProg_denseOfPhysGen (hcpl.denseOfPhysPre_slotOf henv hslot hb hj)) ?_
+  rw [clientState_denseOfPhysGenProg, clientResult_denseOfPhys_slotOf hcpl henv hslot hb hj]
+  obtain ⟨hd_lt, _, _⟩ := hcpl.quot_val_at_slotOf hslot hm_items hb hj
   exact validProg_writeCompValGen ⟨m_items, henv.compItemEnv, lt_of_lt_of_le hd_lt hm_items⟩
 
 
@@ -278,8 +278,8 @@ theorem compInsertSearchWithHashGenProg_exec (U V w N metaBase itemBase u h_q : 
   · rw [StateTransitionSpec.clientResult_bind, clientState_compFeistelCoordsProg, hc_res,
       StateTransitionSpec.clientResult_bind, clientResult_compPackInsertSearchResProg]
   · rw [memoryCost_bind_of_clientState_eq (clientState_compFeistelCoordsProg _ s) _,
-      memoryCost_compFeistelCoordsProg, hc_res]
-    prog_cost [memoryCost_compPackInsertSearchResProg]
+      memoryCost_compFeistelCoordsProg, hc_res, zero_add,
+      Realization.memoryCost_bind', memoryCost_compPackInsertSearchResProg, add_zero]
 
 /-- Phase 2b (miss path) of split compacted insertion (`¬ReadsWidth`):
 after `growZeroCode` has extended `s.frontier` to cover `n + 1` dense items, appends `(q, v)` to

@@ -12,7 +12,6 @@ public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Core
 public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Internal
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.ValidProg
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -35,10 +34,6 @@ open StateTransitionSpec (clientResult_bind clientState_bind clientResult_pure c
 attribute [local client_simps] runClient_read runClient_write
 
 /-! ### Memory-operation counts -/
-
-private theorem memoryCost_readResCap_le (d : (Ctx × ℕ) × ℕ) (s : Memory.State) :
-    memoryCost (readResCap d) s ≤ 3 := by
-  prog_cost [readResCap]
 
 private theorem memoryCost_bfsInnerStep_le (d : ((Ctx × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     memoryCost (bfsInnerStep d) s ≤ 6 := by

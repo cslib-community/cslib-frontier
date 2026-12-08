@@ -2487,18 +2487,15 @@ theorem validProg_compSearchBucketGen {w : ℕ}
     hb, hm_lt, hchain, hc_lt⟩ := h
   have hst1 := (compSearchMicroChainGenProg_spec (q_target := q_target)
     henv hcpl hslot hm_items hb hm_lt hchain hc_lt).1
-  dsimp only [compSearchBucketGenProg]
-  simp only [pure_bind]
-  valid_prog with [hst1]
-  · exact validProg_compSearchMicroChainGen
-      ⟨U, V, N, m_items, s_fix, L, rfl, henv, hcpl, hslot, hm_items, hb, hm_lt, hchain, hc_lt⟩
-  · rcases (Memory.spec 0).clientResult s _ with ⟨⟨⟨_, found1⟩, j1⟩, phys1⟩
-    dsimp only [compUnpackMicroResProg]
-    exact validProg_pure _
-  · rcases (Memory.spec 0).clientResult s _ with ⟨⟨⟨_, found1⟩, j1⟩, phys1⟩
-    simp only [compUnpackMicroResProg, StateTransitionSpec.clientState, prog_runClient_state_pure]
-    exact validProg_compSearchOverflowGen
-      ⟨U, V, N, m_items, s_fix, rfl, henv, hcpl, hslot, hm_items, hb⟩
+  dsimp only [compSearchBucketGenProg]; simp only [pure_bind]
+  refine validProg_bind (validProg_compSearchMicroChainGen
+    ⟨U, V, N, m_items, s_fix, L, rfl, henv, hcpl, hslot, hm_items, hb, hm_lt, hchain, hc_lt⟩) ?_
+  rw [hst1]
+  rcases (Memory.spec 0).clientResult s _ with ⟨⟨⟨_, found1⟩, j1⟩, phys1⟩
+  dsimp only [compUnpackMicroResProg]; simp only [pure_bind]
+  exact validProg_ite (fun _ => validProg_pure _)
+    (fun _ => validProg_compSearchOverflowGen
+      ⟨U, V, N, m_items, s_fix, rfl, henv, hcpl, hslot, hm_items, hb⟩)
 
 private def compQueryFoundValProg :
     (CompParams × (ℕ × ℕ)) × ℕ → Memory.Prog (Option ℕ)

@@ -15,7 +15,6 @@ import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.ValidProg
 import Mathlib.Algebra.Order.BigOperators.Group.List
-import Mathlib.Tactic.Ring
 
 /-!
 # Top-Level `runProg` Compilation and Realization
