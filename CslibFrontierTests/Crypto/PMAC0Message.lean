@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger, Erik Demaine
 module
 -- upstream: local-only (test suite)
 
+import CslibFrontier.Crypto.Primitives.PRF.PMAC0.InnerSwitch
 import CslibFrontier.Crypto.Primitives.PRF.PMAC0.RealGame
 
 set_option linter.privateModule false

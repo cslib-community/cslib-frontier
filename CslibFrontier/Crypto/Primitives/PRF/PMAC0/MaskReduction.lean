@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Primitives.PRF.PMAC0.Word
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
-import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
 import CslibFrontier.Tactic.PolyTime
 
 /-!

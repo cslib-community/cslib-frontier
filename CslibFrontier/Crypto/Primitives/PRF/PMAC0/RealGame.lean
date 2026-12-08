@@ -7,10 +7,10 @@ Authors: Samuel Schlesinger, Erik Demaine
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Primitives.PRF.PMAC0.DigestReduction
 public import CslibFrontier.Crypto.Primitives.PRF.PMAC0.Evaluation
-public import CslibFrontier.Crypto.Primitives.PRF.PMAC0.InnerSwitch
-import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
-import CslibFrontier.Foundations.Data.BitString.List.Rows
+public import CslibFrontier.Crypto.Primitives.PRF.PMAC0.TaggedDomain
+import CslibFrontier.Crypto.Primitives.PRF.PMAC0.InnerSwitch
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Probability.PMF.Bind
 
