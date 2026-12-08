@@ -15,10 +15,10 @@ import CslibFrontierTests.DataStructure.WordRAM.SubconstantMinimapPowChoose
 # Native Word-RAM Tests for `MinimapInit.ScanAct`
 
 Verifies stub-rejecting parameter-free (`¬ReadsWidth`) native `ExecWithin 64` execution for
-`clearSubActLoopProg`, `setActBinsLoopProg`, `setActBallsLoopProg`, and `scanCircleNextProg` on
+`clearSubActProg`, `setActBinsProg`, `setActBallsProg`, and `scanCircleNextProg` on
 `U' = 4, n' = 2, idBits = 2, chooseUn = 6, X = 2`, certifying row clearing, active-bitmask
-updates, circular successor matching `DynamicMatching.roundMatchOpt`, `y.mem ≠ x.mem` / `y ≠ x`
-on mutating routines, and sentinel `y.mem 80 = 42`.
+updates, native output register `y.regs (res 0) = 5` matching `DynamicMatching.roundMatchOpt`,
+`y.mem ≠ x.mem` / `y ≠ x` on mutating routines, and sentinel `y.mem 80 = 42`.
 -/
 
 set_option linter.privateModule false
@@ -251,33 +251,30 @@ private theorem fits_nat {w n : ℕ} (hn : n < 2 ^ w) :
   fin_cases i
   exact hn
 
-/-- Native `ExecWithin 64` (`¬ReadsWidth`) test for `clearSubActLoopProg`, verifying zeroing of
+/-- Native `ExecWithin 64` (`¬ReadsWidth`) test for `clearSubActProg`, verifying zeroing of
 `subTab[0]` and `act[0..4)`, `y.mem ≠ x.mem`, `y ≠ x`, and sentinel `y.mem 80 = 42`. -/
 private theorem test_native_clearSubAct :
     let env := testScanEnv
     ∃ (s₀ : Memory.State) (r C : ℕ) (frontier : Fin r)
-      (src : Fin 23 → Fin r) (c : Code .exact r) (x y : Data r),
+      (src : Fin 21 → Fin r) (c : Code .exact r) (x y : Data r),
       ¬c.ReadsWidth ∧
-      x.regs ∘ src = WordEncoding.encode (((env, 0), 0), 4) ∧
+      x.regs ∘ src = WordEncoding.encode (env, 0) ∧
       memoryState frontier x = s₀ ∧
-      ExecWithin 64 c x y (C * (memoryCost (clearSubActLoopProg (((env, 0), 0), 4)) s₀ + 1)) ∧
+      ExecWithin 64 c x y (C * (memoryCost (clearSubActProg (env, 0)) s₀ + 1)) ∧
       (∀ u < 4, readBitsAt 5 (248 + u * 8) 8 64 y.mem = 0) ∧
       (∀ u < 4, readBitsAt 5 (3300 + u) 1 64 y.mem = 0) ∧
       y.mem 80 = 42 ∧ y.mem ≠ x.mem ∧ y ≠ x := by
-  have hft := clearSubActLoopProg_ft (X := 2) (subIdx := 0) (env := testScanEnv)
+  have hft := clearSubActProg_ft (X := 2) (subIdx := 0) (env := testScanEnv)
     (s := ⟨dirtyActMem, 90⟩) testScanValid dirtyActMem_wf (by decide)
-  obtain ⟨r, C, frontier, src, _, c, hnw, hrun⟩ := runNativeShared realizes_clearSubActLoop
+  obtain ⟨r, C, frontier, src, _, c, hnw, hrun⟩ := runNativeShared realizes_clearSubAct
   obtain ⟨x, y, _, hsrc, hms, hex, hm, _⟩ := hrun testScanEnv.elem.base.ctx.env.w
-    (((testScanEnv, 0), 0), testScanEnv.elem.base.ctx.env.uLeaf) ⟨dirtyActMem, 90⟩
-    (fits_prod (fits_prod (fits_prod testScanEnv_fits (fits_nat (by decide)))
-      (fits_nat (by decide))) (fits_nat (by decide)))
-    dirtyActMem_wf hft.1 hft.2.validHistory
+    (testScanEnv, 0) ⟨dirtyActMem, 90⟩
+    (fits_prod testScanEnv_fits (fits_nat (by decide)))
+    dirtyActMem_wf ⟨2, rfl, testScanValid, dirtyActMem_wf, by decide⟩ hft.validHistory
   have hw_eq : testScanEnv.elem.base.ctx.env.w = 64 := rfl
-  have hu_eq : testScanEnv.elem.base.ctx.env.uLeaf = 4 := rfl
-  rw [hu_eq] at hsrc
-  rw [hw_eq, hu_eq] at hex
+  rw [hw_eq] at hex
   have hmy := congrArg Memory.State.mem hm
-  have ⟨_, _, hsub0, hact0, _⟩ := hft.2.post
+  have ⟨_, _, hsub0, hact0, _⟩ := hft.post
   have hsub_y : ∀ u < 4, readBitsAt 5 (248 + u * 8) 8 64 y.mem = 0 := fun u hu => by
     have hs := (congrArg (fun m => readBitsAt _ _ _ _ m) hmy).trans (hsub0 u hu)
     dsimp only [testScanEnv, testElemEnv, testInitEnv, testInitMm] at hs
@@ -296,37 +293,34 @@ private theorem test_native_clearSubAct :
     omega
   have h80 : y.mem 80 = 42 :=
     (congrFun hmy 80).trans
-      ((hft.2.modifies.2 80 (by decide) not_mem_scanWriteRegion_80).trans dirtyActMem_80)
+      ((hft.modifies.2 80 (by decide) not_mem_scanWriteRegion_80).trans dirtyActMem_80)
   exact ⟨⟨dirtyActMem, 90⟩, r, C, frontier, src, c, x, y, hnw, hsrc, hms, hex,
     hsub_y, hact_y, h80, hmn, fun heq => hmn (congrArg Data.mem heq)⟩
 
-/-- Native `ExecWithin 64` (`¬ReadsWidth`) test for `setActBinsLoopProg`, setting `act[4..6) = 1`
+/-- Native `ExecWithin 64` (`¬ReadsWidth`) test for `setActBinsProg`, setting `act[4..6) = 1`
 and verifying `y.mem ≠ x.mem`, `y ≠ x`, and sentinel `y.mem 80 = 42`. -/
 private theorem test_native_setActBins :
     let env := testScanEnv
     ∃ (s₀ : Memory.State) (r C : ℕ) (frontier : Fin r)
-      (src : Fin 22 → Fin r) (c : Code .exact r) (x y : Data r),
+      (src : Fin 20 → Fin r) (c : Code .exact r) (x y : Data r),
       ¬c.ReadsWidth ∧
-      x.regs ∘ src = WordEncoding.encode ((env, 0), 2) ∧
+      x.regs ∘ src = WordEncoding.encode env ∧
       memoryState frontier x = s₀ ∧
-      ExecWithin 64 c x y (C * (memoryCost (setActBinsLoopProg ((env, 0), 2)) s₀ + 1)) ∧
+      ExecWithin 64 c x y (C * (memoryCost (setActBinsProg env) s₀ + 1)) ∧
       (∀ b < 2, readBitsAt 5 (3300 + 4 + b) 1 64 y.mem = 1) ∧
       y.mem 80 = 42 ∧ y.mem ≠ x.mem ∧ y ≠ x := by
-  have hft := setActBinsLoopProg_ft (X := 2) (env := testScanEnv) (s := ⟨scanMem0, 90⟩)
+  have hft := setActBinsProg_ft (X := 2) (env := testScanEnv) (s := ⟨scanMem0, 90⟩)
     testScanValid scanMem0_wf
-  obtain ⟨r, C, frontier, src, _, c, hnw, hrun⟩ := runNativeShared realizes_setActBinsLoop
+  obtain ⟨r, C, frontier, src, _, c, hnw, hrun⟩ := runNativeShared realizes_setActBins
   obtain ⟨x, y, _, hsrc, hms, hex, hm, _⟩ := hrun testScanEnv.elem.base.ctx.env.w
-    ((testScanEnv, 0), testScanEnv.elem.base.ctx.env.nLeaf) ⟨scanMem0, 90⟩
-    (fits_prod (fits_prod testScanEnv_fits (fits_nat (by decide))) (fits_nat (by decide)))
-    scanMem0_wf hft.1 hft.2.validHistory
+    testScanEnv ⟨scanMem0, 90⟩ testScanEnv_fits
+    scanMem0_wf ⟨2, rfl, testScanValid, scanMem0_wf⟩ hft.validHistory
   have hw_eq : testScanEnv.elem.base.ctx.env.w = 64 := rfl
-  have hn_eq : testScanEnv.elem.base.ctx.env.nLeaf = 2 := rfl
-  rw [hn_eq] at hsrc
-  rw [hw_eq, hn_eq] at hex
+  rw [hw_eq] at hex
   have hmy : y.mem = ((Memory.spec testScanEnv.elem.base.ctx.env.w).clientState ⟨scanMem0, 90⟩
-      (setActBinsLoopProg ((testScanEnv, 0), testScanEnv.elem.base.ctx.env.nLeaf))).mem :=
+      (setActBinsProg testScanEnv)).mem :=
     congrArg Memory.State.mem hm
-  have ⟨_, _, hbins, _⟩ := hft.2.post
+  have ⟨_, _, hbins, _⟩ := hft.post
   have hbins_y : ∀ b < 2, readBitsAt 5 (3300 + 4 + b) 1 64 y.mem = 1 := fun b hb => by
     have hb1 := (congrArg (fun m => readBitsAt _ _ _ _ m) hmy).trans (hbins b hb)
     dsimp only [testScanEnv, testElemEnv, testInitEnv, testInitMm] at hb1
@@ -342,42 +336,41 @@ private theorem test_native_setActBins :
       exact baseSentinelMem_read_zero (by decide)
     omega
   have h80 : y.mem 80 = 42 := by
-    rw [congrFun hmy 80, hft.2.modifies.2 80 (by decide) not_mem_scanWriteRegion_80]
+    rw [congrFun hmy 80, hft.modifies.2 80 (by decide) not_mem_scanWriteRegion_80]
     dsimp only
     exact scanMem0_80
   exact ⟨⟨scanMem0, 90⟩, r, C, frontier, src, c, x, y, hnw, hsrc, hms, hex,
     hbins_y, h80, hmn, fun heq => hmn (congrArg Data.mem heq)⟩
 
-/-- Native `ExecWithin 64` (`¬ReadsWidth`) test for `setActBallsLoopProg`, marking subset `0` from
+/-- Native `ExecWithin 64` (`¬ReadsWidth`) test for `setActBallsProg`, marking subset `0` from
 `ElemTabRep` into `act[0..4)` and verifying `y.mem ≠ x.mem`, `y ≠ x`, and `y.mem 80 = 42`. -/
 private theorem test_native_setActBalls :
     let env := testScanEnv
     let S₀ := (Cslib.BitString.subsetEquiv 4 2).symm ⟨0, by decide⟩
     ∃ (s₀ : Memory.State) (r C : ℕ) (frontier : Fin r)
-      (src : Fin 23 → Fin r) (c : Code .exact r) (x y : Data r),
+      (src : Fin 21 → Fin r) (c : Code .exact r) (x y : Data r),
       ¬c.ReadsWidth ∧
-      x.regs ∘ src = WordEncoding.encode (((env, 0), 0), 2) ∧
+      x.regs ∘ src = WordEncoding.encode (env, 0) ∧
       memoryState frontier x = s₀ ∧
-      ExecWithin 64 c x y (C * (memoryCost (setActBallsLoopProg (((env, 0), 0), 2)) s₀ + 1)) ∧
+      ExecWithin 64 c x y (C * (memoryCost (setActBallsProg (env, 0)) s₀ + 1)) ∧
       (∀ u : Fin 4, readBitsAt 5 (3300 + u.val) 1 64 y.mem = if u ∈ S₀.val then 1 else 0) ∧
       y.mem 80 = 42 ∧ y.mem ≠ x.mem ∧ y ≠ x := by
-  have hft := setActBallsLoopProg_ft (X := 2) (subIdx := 0) (env := testScanEnv)
+  have hft := setActBallsProg_ft (X := 2) (subIdx := 0) (env := testScanEnv)
     (s := ⟨scanMem0, 90⟩) testScanValid scanMem0_wf (by decide) scanMem0_elemTabRep
     scanMem0_act_zero
-  obtain ⟨r, C, frontier, src, _, c, hnw, hrun⟩ := runNativeShared realizes_setActBallsLoop
+  obtain ⟨r, C, frontier, src, _, c, hnw, hrun⟩ := runNativeShared realizes_setActBalls
   obtain ⟨x, y, _, hsrc, hms, hex, hm, _⟩ := hrun testScanEnv.elem.base.ctx.env.w
-    (((testScanEnv, 0), 0), testScanEnv.elem.base.ctx.env.nLeaf) ⟨scanMem0, 90⟩
-    (fits_prod (fits_prod (fits_prod testScanEnv_fits (fits_nat (by decide)))
-      (fits_nat (by decide))) (fits_nat (by decide)))
-    scanMem0_wf hft.1 hft.2.validHistory
+    (testScanEnv, 0) ⟨scanMem0, 90⟩
+    (fits_prod testScanEnv_fits (fits_nat (by decide)))
+    scanMem0_wf ⟨2, rfl, testScanValid, scanMem0_wf, by decide, scanMem0_elemTabRep,
+      scanMem0_act_zero⟩
+    hft.validHistory
   have hw_eq : testScanEnv.elem.base.ctx.env.w = 64 := rfl
-  have hn_eq : testScanEnv.elem.base.ctx.env.nLeaf = 2 := rfl
-  rw [hn_eq] at hsrc
-  rw [hw_eq, hn_eq] at hex
+  rw [hw_eq] at hex
   have hmy : y.mem = ((Memory.spec testScanEnv.elem.base.ctx.env.w).clientState ⟨scanMem0, 90⟩
-      (setActBallsLoopProg (((testScanEnv, 0), 0), testScanEnv.elem.base.ctx.env.nLeaf))).mem :=
+      (setActBallsProg (testScanEnv, 0))).mem :=
     congrArg Memory.State.mem hm
-  have ⟨_, _, hballs, _⟩ := hft.2.post
+  have ⟨_, _, hballs, _⟩ := hft.post
   have hballs_y : ∀ u : Fin 4, readBitsAt 5 (3300 + u.val) 1 64 y.mem =
       if u ∈ ((Cslib.BitString.subsetEquiv 4 2).symm ⟨0, by decide⟩).val then 1 else 0 := by
     intro u
@@ -394,7 +387,7 @@ private theorem test_native_setActBalls :
     simp only [hu_mem, ↓reduceIte, scanMem0_act_zero u₀.val u₀.isLt] at h1
     omega
   have h80 : y.mem 80 = 42 := by
-    rw [congrFun hmy 80, hft.2.modifies.2 80 (by decide) not_mem_scanWriteRegion_80]
+    rw [congrFun hmy 80, hft.modifies.2 80 (by decide) not_mem_scanWriteRegion_80]
     dsimp only
     exact scanMem0_80
   exact ⟨⟨scanMem0, 90⟩, r, C, frontier, src, c, x, y, hnw, hsrc, hms, hex,
@@ -470,27 +463,25 @@ private theorem scanCircleMem_roundMatch :
     exact le_rfl
 
 /-- Native `ExecWithin 64` (`¬ReadsWidth`) test for `scanCircleNextProg` on `roundIdx = 0`,
-`pa = 1` with `act = {1, 5}`, certifying `nz = 5`, `y.mem = x.mem`, and `y.mem 80 = 42`. -/
+`pa = 1` with `act = {1, 5}`, certifying `y.regs (res 0) = 5`, `y.mem = x.mem`, and
+`y.mem 80 = 42`. -/
 private theorem test_native_scanCircleNext :
     let env := testScanEnv
     let perm₀ : DynamicMatching.RoundPerm 4 2 := Equiv.refl (Fin 6)
     ∃ (s₀ : Memory.State) (r C : ℕ) (frontier : Fin r)
-      (src : Fin 22 → Fin r) (c : Code .exact r) (x y : Data r),
+      (src : Fin 22 → Fin r) (res : Fin 1 → Fin r) (c : Code .exact r) (x y : Data r),
       ¬c.ReadsWidth ∧
       x.regs ∘ src = WordEncoding.encode (env, 0, 1) ∧
       memoryState frontier x = s₀ ∧
       ExecWithin 64 c x y (C * (memoryCost (scanCircleNextProg (env, 0, 1)) s₀ + 1)) ∧
-      (let act := fun z => readBitsAt 5 (3300 + z) 1 64 s₀.mem
-       let perm := fun z => readBitsAt 5 (3584 + z * 3) 3 64 s₀.mem
-       let out := (scanCircleStepPure act perm 1)^[6] ⟨0, 0, 6, 0, 6, 0⟩
-       scanCircleNextIdx out = 5 ∧
-       some (⟨5 - 4, by decide⟩ : Fin 2) =
-         DynamicMatching.roundMatchOpt perm₀ ({1} : Finset (Fin 4)) ({1} : Finset (Fin 2)) 1) ∧
+      y.regs (res 0) = 5 ∧
+      some (⟨5 - 4, by decide⟩ : Fin 2) =
+        DynamicMatching.roundMatchOpt perm₀ ({1} : Finset (Fin 4)) ({1} : Finset (Fin 2)) 1 ∧
       y.mem = x.mem ∧ y.mem 80 = 42 := by
   have hft := scanCircleNextProg_ft (X := 2) (roundIdx := 0) (pa := 1) (env := testScanEnv)
     (s := ⟨scanCircleMem, 90⟩) testScanValid (by decide) (by decide)
-  obtain ⟨r, C, frontier, src, _, c, hnw, hrun⟩ := runNativeShared realizes_scanCircleNext
-  obtain ⟨x, y, _, hsrc, hms, hex, hm, _⟩ := hrun testScanEnv.elem.base.ctx.env.w
+  obtain ⟨r, C, frontier, src, res, c, hnw, hrun⟩ := runNativeShared realizes_scanCircleNext
+  obtain ⟨x, y, _, hsrc, hms, hex, hm, hres⟩ := hrun testScanEnv.elem.base.ctx.env.w
     (testScanEnv, 0, 1) ⟨scanCircleMem, 90⟩ (fun i => by
       fin_cases i
       all_goals decide)
@@ -519,15 +510,26 @@ private theorem test_native_scanCircleNext :
     dsimp only at h5
     rw [hcong _ _] at h5
     omega
+  have hreg0 : y.regs (res 0) = 5 := by
+    have h0 := hres 0
+    have hpost1 : (Memory.spec 64).clientResult ⟨scanCircleMem, 90⟩
+        (scanCircleNextProg (testScanEnv, 0, 1)) = 5 := by
+      have hp := hft.post.1
+      dsimp only [testScanEnv, testElemEnv, testInitEnv, testInitMm] at hp
+      simp only [Nat.zero_mul, Nat.zero_add] at hp
+      rw [show (2 : ℕ) + 1 = 3 from rfl, show (4 : ℕ) + 2 = 6 from rfl] at hp
+      exact hp.trans hnz_eq
+    change y.regs (res 0) = WordEncoding.encode ((Memory.spec 64).clientResult ⟨scanCircleMem, 90⟩
+      (scanCircleNextProg (testScanEnv, 0, 1))) 0 at h0
+    rw [hpost1] at h0
+    exact h0
   have h80 : y.mem 80 = 42 := by
     rw [hmy]
     dsimp only [scanCircleMem]
     rw [writeBitsAt_outside (totalBits := 3306) (by decide) (by decide) _ _ (by decide),
       writeBitsAt_outside (totalBits := 3302) (by decide) (by decide) _ _ (by decide)]
     exact scanMem0_80
-  refine ⟨⟨scanCircleMem, 90⟩, r, C, frontier, src, c, x, y, hnw, hsrc, hms, hex,
-    ?_, hmy.trans (congrArg Memory.State.mem hms).symm, h80⟩
-  dsimp only
-  exact ⟨hnz_eq, scanCircleMem_roundMatch.symm⟩
+  exact ⟨⟨scanCircleMem, 90⟩, r, C, frontier, src, res, c, x, y, hnw, hsrc, hms, hex,
+    hreg0, scanCircleMem_roundMatch.symm, hmy.trans (congrArg Memory.State.mem hms).symm, h80⟩
 
 end CslibFrontierTests.DataStructure.WordRAM.SubconstantMinimapScanAct

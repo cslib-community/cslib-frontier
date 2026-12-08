@@ -31,43 +31,40 @@ validity bundle, and Word-RAM realizations here are original formalization infra
   descriptor extending `MinimapElemEnv` with `schemeOff` and `actOff`.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.encMinimapScanEnv`: faithful
   20-word embedding for `WordEncoding MinimapScanEnv`.
-* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapScanEnv.writeRegion`: word
-  footprint modified during `ScanAct` and `subTab` initialization.
+* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapScanEnv.schemeEndBit`,
+  `MinimapScanEnv.actEndBit`, `MinimapScanEnv.writeEndBit`, `MinimapScanEnv.endBit`,
+  `MinimapScanEnv.writeRegion`: slice end-bit bounds and conservative writable word footprint.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapScanEnv.Valid`: parameter,
   bit-width, and slice-disjointness validity predicate extending `MinimapElemEnv.Valid`.
-* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.scanCircleStepPure`: pure
-  single-step accumulator advancing the circular successor scan on `act` and `perm`.
-* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ScanCircleEnv`,
-  `MinimapScanEnv.toScanCircleEnv`, `ScanCircleState`, `encScanCircleState`, `scanCircleStepProg`,
-  `scanCircleLoopProg`, `scanCircleNextIdx`, `scanCircleNextProg`, `ScanCircleNextPre`: flat
-  circle-scan context, accumulator state, loop, successor extractor, and precondition.
-* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.clearSubActStepProg`,
-  `clearSubActLoopProg`, `ClearSubActStepPre`: `subTab` row and active-ball bitmask clear loop
-  and precondition.
-* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.setActBinsStepProg`,
-  `setActBinsLoopProg`, `SetActBinsStepPre`: active-bin bitmask initialization loop and
+* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ScanCircleState`,
+  `scanCircleStepPure`, `scanCircleNextIdx`, `scanCircleNextProg`, `ScanCircleNextPre`:
+  6-field circle-scan accumulator state, pure step, successor extractor, Word-RAM program, and
   precondition.
-* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.setActBallsStepProg`,
-  `setActBallsLoopProg`, `SetActBallsStepPre`: active-ball bitmask population loop and
-  precondition.
+* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.clearSubActProg`, `ClearSubActPre`:
+  parameter-free `subTab` row and active-ball bitmask clear program and precondition.
+* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.setActBinsProg`, `SetActBinsPre`:
+  parameter-free active-bin bitmask initialization program and precondition.
+* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.setActBallsProg`, `SetActBallsPre`:
+  parameter-free active-ball bitmask population program and precondition.
 
 ## Main results
 
+* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapScanEnv.Valid`
+  (`subTab_hi_le_tables`): places `subTab[subIdx]` within `[mmTabBitOff, mmTablesEndOff)`.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.scanCircleStepPure_nextZ_spec`,
   `scanCircleStepPure_spec`, `round_act_mem_iff`: pure circle-scan correctness matching
   `DynamicMatching.roundMatchOpt`.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.realizes_scanCircleNext`,
   `scanCircleNextProg_ft`, `clientState_scanCircleNextProg`: uniform `Realizes .exact`,
   `Memory.FramedTriple`, and read-only state certificates for `scanCircleNextProg`.
-* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.realizes_clearSubActLoop`,
-  `clearSubActLoopProg_ft`, `frontier_clearSubActStep`: realization, framed triple, and frontier
-  invariance for clearing `subTab[subIdx]` and `act[0..U')`.
-* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.realizes_setActBinsLoop`,
-  `setActBinsLoopProg_ft`, `frontier_setActBinsStep`: realization, framed triple, and frontier
-  invariance for setting active bins `act[U'..U'+n')`.
-* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.realizes_setActBallsLoop`,
-  `setActBallsLoopProg_ft`, `frontier_setActBallsStep`: realization, framed triple, and frontier
-  invariance for setting active balls `act[0..U')` from `ElemTabRep`.
+* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.realizes_clearSubAct`,
+  `clearSubActProg_ft`: realization and framed triple for clearing `subTab[subIdx]` and
+  `act[0..U')`.
+* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.realizes_setActBins`,
+  `setActBinsProg_ft`: realization and framed triple for setting active bins `act[U'..U'+n')`.
+* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.realizes_setActBalls`,
+  `setActBallsProg_ft`: realization and framed triple for setting active balls `act[0..U')` from
+  `ElemTabRep`.
 
 ## References
 
@@ -128,9 +125,10 @@ instance : WordEncoding MinimapScanEnv := ⟨20, encMinimapScanEnv⟩
   max env.schemeEndBit env.writeEndBit
 
 /-- Conservative word footprint (`Set.Ico streamBase (streamBase + packedWords writeEndBit 1 w)`)
-covering Stage 4a (`ScanAct`) and `subTab` initialization; a superset of the words actually modified
-in `subTab` and `[actOff, actEndBit)`, leaving `schemeSlice` untouched when
-`writeEndBit ≤ schemeOff`. -/
+covering Stage 4a (`ScanAct`) and `subTab` initialization (a superset of the words actually written
+in `subTab` and `[actOff, actEndBit)`). Bit-level `readBitsAt` invariance holds on any bit
+interval disjoint from those written bits; word-level disjointness of `writeRegion` from
+`schemeSlice` additionally requires `packedWords env.writeEndBit 1 w * w ≤ env.schemeOff`. -/
 @[expose] def MinimapScanEnv.writeRegion (env : MinimapScanEnv) : Set ℕ :=
   Set.Ico env.elem.base.ctx.env.streamBase
     (env.elem.base.ctx.env.streamBase + packedWords env.writeEndBit 1 env.elem.base.ctx.env.w)
@@ -160,57 +158,23 @@ structure MinimapScanEnv.Valid (env : MinimapScanEnv) (X : ℕ) (frontier : ℕ)
   scanFrontier_le :
     env.elem.base.ctx.env.streamBase + packedWords env.endBit 1 env.elem.base.ctx.env.w ≤ frontier
 
-/-- The `actTab` region ends at or before `writeEndBit`. -/
-theorem MinimapScanEnv.actEndBit_le_writeEndBit (env : MinimapScanEnv) :
+private theorem MinimapScanEnv.actEndBit_le_writeEndBit (env : MinimapScanEnv) :
     env.actEndBit ≤ env.writeEndBit :=
   le_max_right _ _
 
-/-- The `elemTab` region ends at or before `writeEndBit`. -/
-theorem MinimapScanEnv.elemEndBit_le_writeEndBit (env : MinimapScanEnv) :
+private theorem MinimapScanEnv.elemEndBit_le_writeEndBit (env : MinimapScanEnv) :
     env.elem.elemEndBit ≤ env.writeEndBit :=
   (le_max_right _ _).trans (le_max_left _ _)
 
-/-- The `schemeSlice` region ends at or before `endBit`. -/
-theorem MinimapScanEnv.schemeEndBit_le_endBit (env : MinimapScanEnv) :
+private theorem MinimapScanEnv.schemeEndBit_le_endBit (env : MinimapScanEnv) :
     env.schemeEndBit ≤ env.endBit :=
   le_max_left _ _
 
-/-- The writable region ends at or before `endBit`. -/
-theorem MinimapScanEnv.writeEndBit_le_endBit (env : MinimapScanEnv) :
+private theorem MinimapScanEnv.writeEndBit_le_endBit (env : MinimapScanEnv) :
     env.writeEndBit ≤ env.endBit :=
   le_max_right _ _
 
-/-- Key-ID bit width `idBits` is positive under `MinimapScanEnv.Valid`. -/
-theorem MinimapScanEnv.Valid.idBits_pos {env : MinimapScanEnv} {X fr : ℕ}
-    (hv : env.Valid X fr) : 1 ≤ env.elem.idBits := by
-  by_contra h0
-  have hid : env.elem.idBits = 0 := by omega
-  have hle := hv.uLeaf_le_pow_idBits
-  rw [hid, pow_zero] at hle
-  have := hv.nLeaf_pos
-  have := hv.two_mul_nLeaf_le_uLeaf
-  omega
-
-/-- Key-ID universe `uLeaf` fits strictly in a `w`-bit machine word. -/
-theorem MinimapScanEnv.Valid.uLeaf_lt_pow {env : MinimapScanEnv} {X fr : ℕ}
-    (hv : env.Valid X fr) : env.elem.base.ctx.env.uLeaf < 2 ^ env.elem.base.ctx.env.w := by
-  have h1 := Nat.pow_le_pow_right two_pos hv.idBits_succ_le_w
-  have h2 : 2 ^ (env.elem.idBits + 1) = 2 * 2 ^ env.elem.idBits := by
-    rw [Nat.pow_succ, Nat.mul_comm]
-  have := hv.uLeaf_eq
-  have := hv.nLeaf_pos
-  have := hv.two_mul_nLeaf_le_uLeaf
-  omega
-
-/-- Leaf slot capacity `nLeaf` fits strictly in a `w`-bit machine word. -/
-theorem MinimapScanEnv.Valid.nLeaf_lt_pow {env : MinimapScanEnv} {X fr : ℕ}
-    (hv : env.Valid X fr) : env.elem.base.ctx.env.nLeaf < 2 ^ env.elem.base.ctx.env.w := by
-  have := hv.uLeaf_lt_pow
-  have := hv.two_mul_nLeaf_le_uLeaf
-  omega
-
-/-- `subTab` entry bit width `subEntryBits` is positive under `MinimapScanEnv.Valid`. -/
-theorem MinimapScanEnv.Valid.subEntryBits_pos {env : MinimapScanEnv} {X fr : ℕ}
+private theorem MinimapScanEnv.Valid.subEntryBits_pos {env : MinimapScanEnv} {X fr : ℕ}
     (hv : env.Valid X fr) : 1 ≤ env.elem.base.ctx.env.subEntryBits := by
   by_contra h0
   have heq : env.elem.base.ctx.env.subEntryBits = 0 := by omega
@@ -219,39 +183,13 @@ theorem MinimapScanEnv.Valid.subEntryBits_pos {env : MinimapScanEnv} {X fr : ℕ
   have := hv.nLeaf_pos
   nlinarith
 
-/-- Allocated bitstream words for `writeEndBit` lie strictly below `frontier`. -/
-theorem MinimapScanEnv.Valid.frontier_writeEnd {env : MinimapScanEnv} {X fr : ℕ}
+private theorem MinimapScanEnv.Valid.frontier_writeEnd {env : MinimapScanEnv} {X fr : ℕ}
     (hv : env.Valid X fr) :
     env.elem.base.ctx.env.streamBase + packedWords env.writeEndBit 1 env.elem.base.ctx.env.w ≤
       fr := by
   have hpw := BitPackedArray.packedWords_mono (w := env.elem.base.ctx.env.w)
     env.writeEndBit_le_endBit (le_refl 1)
   exact (Nat.add_le_add_left hpw _).trans hv.scanFrontier_le
-
-/-- Row `subIdx < chooseUn` of `subTab` ends within `env.writeEndBit`. -/
-theorem MinimapScanEnv.Valid.subTab_writeEnd {env : MinimapScanEnv} {X fr subIdx : ℕ}
-    (hv : env.Valid X fr) (hsub : subIdx < env.elem.base.chooseUn) :
-    env.elem.base.ctx.env.subTabOff +
-      (subIdx + 1) * env.elem.base.ctx.env.uLeaf * env.elem.base.ctx.env.subEntryBits ≤
-      env.writeEndBit := by
-  have h1 := Nat.mul_le_mul_right
-    (env.elem.base.ctx.env.uLeaf * env.elem.base.ctx.env.subEntryBits) hsub
-  simp only [Nat.succ_eq_add_one, Nat.add_mul, Nat.one_mul] at h1
-  have h2 : mmSubTabOff env.elem.base.ctx.env +
-      env.elem.base.chooseUn * env.elem.base.ctx.env.uLeaf * env.elem.base.ctx.env.subEntryBits ≤
-      mmTablesEndOff env.elem.base.ctx.env env.elem.base.ctx.layout := by
-    dsimp only [mmTablesEndOff, mmRelocOff, mmTransMetaOff, mmLookupEndOff]
-    rw [hv.chooseUn_eq]
-    omega
-  have := hv.subTabOff_eq
-  have htbl := le_max_left (mmTablesEndOff env.elem.base.ctx.env env.elem.base.ctx.layout)
-    env.elem.base.chooseEndBit
-  have hwe := le_max_left env.elem.base.writeEndBit env.elem.elemEndBit
-  have hw2 := le_max_left env.elem.writeEndBit env.actEndBit
-  dsimp only [MinimapScanEnv.writeEndBit, MinimapElemEnv.writeEndBit,
-    MinimapInitEnv.writeEndBit] at *
-  simp only [Nat.add_mul, Nat.one_mul, Nat.mul_assoc] at *
-  omega
 
 /-- Row `subIdx < chooseUn` of `subTab` lies within `[mmTabBitOff, mmTablesEndOff)`. -/
 theorem MinimapScanEnv.Valid.subTab_hi_le_tables {env : MinimapScanEnv} {X fr subIdx : ℕ}
@@ -276,8 +214,21 @@ theorem MinimapScanEnv.Valid.subTab_hi_le_tables {env : MinimapScanEnv} {X fr su
   simp only [Nat.add_mul, Nat.one_mul, Nat.mul_assoc] at *
   exact ⟨by omega, by omega⟩
 
-/-- Read-only `Memory.FramedTriple` for `readBitsAtGenProg` within `[0, env.endBit)`. -/
-theorem readBitsAt_scan_ft {env : MinimapScanEnv} {X : ℕ} {s : Memory.State}
+private theorem MinimapScanEnv.Valid.subTab_writeEnd {env : MinimapScanEnv} {X fr subIdx : ℕ}
+    (hv : env.Valid X fr) (hsub : subIdx < env.elem.base.chooseUn) :
+    env.elem.base.ctx.env.subTabOff +
+      (subIdx + 1) * env.elem.base.ctx.env.uLeaf * env.elem.base.ctx.env.subEntryBits ≤
+      env.writeEndBit := by
+  have hhi := (hv.subTab_hi_le_tables hsub).2
+  have htbl := le_max_left (mmTablesEndOff env.elem.base.ctx.env env.elem.base.ctx.layout)
+    env.elem.base.chooseEndBit
+  have hwe := le_max_left env.elem.base.writeEndBit env.elem.elemEndBit
+  have hw2 := le_max_left env.elem.writeEndBit env.actEndBit
+  dsimp only [MinimapScanEnv.writeEndBit, MinimapElemEnv.writeEndBit,
+    MinimapInitEnv.writeEndBit] at *
+  omega
+
+private theorem readBitsAt_scan_ft {env : MinimapScanEnv} {X : ℕ} {s : Memory.State}
     (hv : env.Valid X s.frontier) {bitPos width : ℕ} (hpos : bitPos < env.endBit) :
     Memory.FramedTriple env.elem.base.ctx.env.w s
       (readBitsAtGenProg
@@ -287,9 +238,7 @@ theorem readBitsAt_scan_ft {env : MinimapScanEnv} {X : ℕ} {s : Memory.State}
       t = s :=
   readBitsAtGenProg_framedTriple rfl hv.w_pos hpos hv.scanFrontier_le
 
-/-- Pure memory step facts for writing `[bitPos, bitPos + width) ⊆ [lo, hi)` cleanly, preserving
-`Memory.WellFormed` and outside intervals. -/
-theorem writeBitsAt_region_step (env : MinimapScanEnv) {s : Memory.State}
+private theorem writeBitsAt_region_step (env : MinimapScanEnv) {s : Memory.State}
     (hw : 0 < env.elem.base.ctx.env.w) (hwf : Memory.WellFormed env.elem.base.ctx.env.w s)
     {lo hi bitPos width val : ℕ} (hkw : width ≤ env.elem.base.ctx.env.w)
     (hlo : lo ≤ bitPos) (hhi : bitPos + width ≤ hi) :
@@ -308,8 +257,7 @@ theorem writeBitsAt_region_step (env : MinimapScanEnv) {s : Memory.State}
     fun _ _ h => readBitsAt_writeBitsAt_of_disjoint hw (by omega) s.mem val,
     fun _ _ h => readBitsAt_writeBitsAt_of_disjoint hw (by omega) s.mem val⟩
 
-/-- `Memory.FramedTriple` for `writeBitsAtGenProg` writing within `env.writeRegion`. -/
-theorem writeBitsAt_scan_ft {env : MinimapScanEnv} {X : ℕ} {s : Memory.State}
+private theorem writeBitsAt_scan_ft {env : MinimapScanEnv} {X : ℕ} {s : Memory.State}
     (hv : env.Valid X s.frontier) (hwf : Memory.WellFormed env.elem.base.ctx.env.w s)
     {bitPos width val : ℕ} (hkw : width ≤ env.elem.base.ctx.env.w)
     (hpos : bitPos < env.writeEndBit) :
@@ -322,15 +270,6 @@ theorem writeBitsAt_scan_ft {env : MinimapScanEnv} {X : ℕ} {s : Memory.State}
             env.elem.base.ctx.env.w s.mem val
           frontier := s.frontier } :=
   writeBitsAtGenProg_framedTriple_unit hkw hpos hwf hv.frontier_writeEnd
-
-/-- Frontier preservation through bounded `iterate` whenever each step preserves `t.frontier`. -/
-theorem frontier_clientState_iterate {δ σ : Type} (body : δ × σ → Memory.Prog σ)
-    (d : δ) (hfr : ∀ a t, ((Memory.spec 0).clientState t (body (d, a))).frontier = t.frontier) :
-    ∀ n a₀ t, ((Memory.spec 0).clientState t (iterate body d n a₀)).frontier = t.frontier
-  | 0, _, _ => rfl
-  | n + 1, a₀, t => by
-    rw [iterate, StateTransitionSpec.clientState_bind]
-    exact (frontier_clientState_iterate body d hfr n _ _).trans (hfr a₀ t)
 
 /-! ### 2. Pure and Word-RAM circular successor scan (`scanCircleNextProg`) -/
 
@@ -350,46 +289,34 @@ structure ScanCircleState where
   maz : ℕ
   deriving DecidableEq
 
-/-- Faithful 6-word encoding of `ScanCircleState`. -/
-word_enc_structure encScanCircleState : ScanCircleState where
+private word_enc_structure encScanCircleState : ScanCircleState where
   z : wordWords, fg : wordWords, mgp : wordWords,
   mgz : wordWords, map_ : wordWords, maz : wordWords
 
-instance : WordEncoding ScanCircleState := ⟨6, encScanCircleState⟩
+private instance : WordEncoding ScanCircleState := ⟨6, encScanCircleState⟩
 
 /-- Extracts the next clockwise item index `mgz` (when `fg = 1`) or `maz` from
 `ScanCircleState`. -/
 abbrev scanCircleNextIdx (out : ScanCircleState) : ℕ :=
   if out.fg = 1 then out.mgz else out.maz
 
-/-- Flat 7-word projection of `MinimapScanEnv` used by `scanCircleStepProg` and
-`scanCircleLoopProg`. -/
-structure ScanCircleEnv where
-  /-- Machine word width `w`. -/
+private structure ScanCircleEnv where
   w : ℕ
-  /-- Base word address of the unified bitstream. -/
   streamBase : ℕ
-  /-- Leaf ID universe size `U'`. -/
   uLeaf : ℕ
-  /-- Leaf slot capacity `n'`. -/
   nLeaf : ℕ
-  /-- Element identifier bit width `idBits`. -/
   idBits : ℕ
-  /-- Bit offset of `uLeaf` pre-sampled `RoundPerm uLeaf nLeaf` tables. -/
   schemeOff : ℕ
-  /-- Bit offset of scratch `uLeaf + nLeaf` active-item bitmask. -/
   actOff : ℕ
   deriving DecidableEq
 
-/-- Faithful 7-word encoding of `ScanCircleEnv`. -/
-word_enc_structure encScanCircleEnv : ScanCircleEnv where
+private word_enc_structure encScanCircleEnv : ScanCircleEnv where
   w : wordWords, streamBase : wordWords, uLeaf : wordWords, nLeaf : wordWords,
   idBits : wordWords, schemeOff : wordWords, actOff : wordWords
 
-instance : WordEncoding ScanCircleEnv := ⟨7, encScanCircleEnv⟩
+private instance : WordEncoding ScanCircleEnv := ⟨7, encScanCircleEnv⟩
 
-/-- Flat 7-word circle-scan projection of `MinimapScanEnv`. -/
-abbrev MinimapScanEnv.toScanCircleEnv (env : MinimapScanEnv) : ScanCircleEnv :=
+private abbrev MinimapScanEnv.toScanCircleEnv (env : MinimapScanEnv) : ScanCircleEnv :=
   ⟨env.elem.base.ctx.env.w, env.elem.base.ctx.env.streamBase, env.elem.base.ctx.env.uLeaf,
     env.elem.base.ctx.env.nLeaf, env.elem.idBits, env.schemeOff, env.actOff⟩
 
@@ -703,9 +630,7 @@ theorem round_act_mem_iff {U' n' : ℕ} (A : Finset (Fin U')) (B : Finset (Fin n
     split_ifs
     all_goals simp_all
 
-/-- Single-element circle-scan step reading `act[z]` and (when active) `perm[z]` to update
-the running successor and minimum accumulators. -/
-@[expose] def scanCircleStepProg :
+private def scanCircleStepProg :
     (ScanCircleEnv × (ℕ × ℕ)) × ScanCircleState → Memory.Prog ScanCircleState
   | ((se, roundIdx, pa), ⟨z, fg, mgp, mgz, map_, maz⟩) => do
     let actZ ← readBitsAtGenProg ⟨se.streamBase, se.actOff + z, 1, se.w⟩
@@ -785,8 +710,7 @@ private theorem realizes_scanCircleStep :
       | exact ⟨env.endBit, rfl, hv.w_pos, hv.idBits_succ_le_w, hp_bd, hv.scanFrontier_le⟩
       | omega
 
-/-- Bounded loop running `fuel` steps of `scanCircleStepProg` from accumulator `st₀`. -/
-@[expose] def scanCircleLoopProg :
+private def scanCircleLoopProg :
     ((ScanCircleEnv × (ℕ × ℕ)) × ScanCircleState) × ℕ → Memory.Prog ScanCircleState
   | ((er, st₀), fuel) => iterate scanCircleStepProg er fuel st₀
 
@@ -843,13 +767,6 @@ private theorem scanCircleLoopProg_ft {X roundIdx pa : ℕ} {env : MinimapScanEn
       out = (scanCircleStepPure act perm pa)^[N] ⟨0, 0, N, 0, N, 0⟩ ∧ s' = s ∧
       out.mgz ≤ N ∧ out.maz ≤ N := by
   intro act perm N
-  have h2n : N < 2 ^ (env.elem.idBits + 1) := by
-    have h2 : 2 ^ (env.elem.idBits + 1) = 2 * 2 ^ env.elem.idBits := by
-      rw [Nat.pow_succ, Nat.mul_comm]
-    have := hv.uLeaf_eq
-    have := hv.two_mul_nLeaf_le_uLeaf
-    have := hv.nLeaf_pos
-    omega
   dsimp only [scanCircleLoopProg]
   exact Memory.FramedTriple.iterate (w := env.elem.base.ctx.env.w) (s := s)
     (body := scanCircleStepProg) (safe := ScanCircleStepPre)
@@ -905,17 +822,12 @@ private theorem clientState_scanCircleStep {d a s} :
   · rfl
 
 private theorem clientState_scanCircleLoop {d a₀ n s} :
-    (Memory.spec 0).clientState s (scanCircleLoopProg ((d, a₀), n)) = s := by
-  dsimp only [scanCircleLoopProg]
-  induction n generalizing a₀ s with
-  | zero => rfl
-  | succ n ih =>
-    rw [iterate, StateTransitionSpec.clientState_bind, clientState_scanCircleStep]
-    exact ih
+    (Memory.spec 0).clientState s (scanCircleLoopProg ((d, a₀), n)) = s :=
+  clientState_iterate_eq_of scanCircleStepProg d (fun _ _ => clientState_scanCircleStep) n a₀ s
 
 /-- Word-RAM program returning the circular successor `nextZ` after `pa` on the active elements of
 `act[0..U'+n')` in round `roundIdx`. -/
-@[expose] def scanCircleNextProg : MinimapScanEnv × (ℕ × ℕ) → Memory.Prog ℕ
+def scanCircleNextProg : MinimapScanEnv × (ℕ × ℕ) → Memory.Prog ℕ
   | (env, roundIdx, pa) => do
     let n := env.elem.base.ctx.env.uLeaf + env.elem.base.ctx.env.nLeaf
     let out ← scanCircleLoopProg
@@ -984,10 +896,9 @@ theorem scanCircleNextProg_ft {X roundIdx pa : ℕ} {env : MinimapScanEnv}
     split_ifs
     all_goals exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
 
-/-! ### 3. Clearing `subTab[subIdx]` and active balls (`clearSubActLoopProg`) -/
+/-! ### 3. Clearing `subTab[subIdx]` and active balls (`clearSubActProg`) -/
 
-/-- Single-element step clearing `subTab[subIdx * uLeaf + u]` and `act[u]`. -/
-@[expose] def clearSubActStepProg : (MinimapScanEnv × ℕ) × ℕ → Memory.Prog ℕ
+private def clearSubActStepProg : (MinimapScanEnv × ℕ) × ℕ → Memory.Prog ℕ
   | ((env, subIdx), u) => do
     writeBitsAtGenProg
       (⟨env.elem.base.ctx.env.streamBase,
@@ -998,8 +909,7 @@ theorem scanCircleNextProg_ft {X roundIdx pa : ℕ} {env : MinimapScanEnv}
       (⟨env.elem.base.ctx.env.streamBase, env.actOff + u, 1, env.elem.base.ctx.env.w⟩, 0)
     pure (u + 1)
 
-/-- Safety precondition for `clearSubActStepProg` at machine word width `w`. -/
-@[expose] def ClearSubActStepPre (w : ℕ) : (MinimapScanEnv × ℕ) × ℕ → Memory.State → Prop
+private def ClearSubActStepPre (w : ℕ) : (MinimapScanEnv × ℕ) × ℕ → Memory.State → Prop
   | ((env, subIdx), u), s =>
     ∃ X, env.elem.base.ctx.env.w = w ∧ env.Valid X s.frontier ∧
       subIdx < env.elem.base.chooseUn ∧ u < env.elem.base.ctx.env.uLeaf
@@ -1014,7 +924,7 @@ private theorem realizes_clearSubActStep :
     dsimp only at *
     obtain ⟨X, hew, hv, hsub, hu⟩ := h
     subst hew
-    have := hv.uLeaf_lt_pow
+    have := hv.uLeaf_add_nLeaf_lt_pow
     have := hv.chooseUn_lt_pow_w
     have := hv.subEntryBits_pos
     have := hv.scanEndBit_fits
@@ -1046,12 +956,10 @@ private theorem realizes_clearSubActStep :
       | exact ⟨env.endBit, rfl, hv.w_pos, h6, ha_bd, hv.scanFrontier_le⟩
       | omega
 
-/-- Loop clearing `fuel` entries of `subTab[subIdx]` and `act[u₀..u₀+fuel)` starting from `u₀`. -/
-@[expose] def clearSubActLoopProg : ((MinimapScanEnv × ℕ) × ℕ) × ℕ → Memory.Prog ℕ
+private def clearSubActLoopProg : ((MinimapScanEnv × ℕ) × ℕ) × ℕ → Memory.Prog ℕ
   | ((es, u₀), fuel) => iterate clearSubActStepProg es fuel u₀
 
-/-- Uniform `Realizes .exact` certificate for `clearSubActLoopProg`. -/
-theorem realizes_clearSubActLoop :
+private theorem realizes_clearSubActLoop :
     Realizes .exact clearSubActLoopProg WordEncoding.encode WordEncoding.encode
       (fun w ((es, u₀), fuel) s =>
         iterationSafe clearSubActStepProg ClearSubActStepPre w es fuel u₀ s)
@@ -1060,6 +968,23 @@ theorem realizes_clearSubActLoop :
     dsimp only [clearSubActStepProg]
     rw [memoryCost_bind', memoryCost_writeBitsAtGenProg, memoryCost_bind',
       memoryCost_writeBitsAtGenProg, memoryCost_pure]
+    omega
+
+private theorem clearSubAct_row_act_disjoint {X fr subIdx : ℕ} {env : MinimapScanEnv}
+    (hv : env.Valid X fr) (hsub : subIdx < env.elem.base.chooseUn) :
+    env.elem.base.ctx.env.subTabOff +
+        (subIdx + 1) * env.elem.base.ctx.env.uLeaf * env.elem.base.ctx.env.subEntryBits ≤
+        env.actOff ∨
+      env.actOff + env.elem.base.ctx.env.uLeaf ≤
+        env.elem.base.ctx.env.subTabOff +
+          subIdx * env.elem.base.ctx.env.uLeaf * env.elem.base.ctx.env.subEntryBits := by
+  have hda := hv.tables_act_disjoint
+  obtain ⟨htab_lo, htab_hi⟩ := hv.subTab_hi_le_tables hsub
+  dsimp only [DisjointIntervals, MinimapScanEnv.actEndBit] at hda
+  rcases hda with hle | hle
+  · left
+    omega
+  · right
     omega
 
 private theorem clearSubActStepProg_ft {X subIdx u : ℕ} {env : MinimapScanEnv} {s : Memory.State}
@@ -1133,7 +1058,7 @@ private theorem clearSubActStepProg_ft {X subIdx u : ℕ} {env : MinimapScanEnv}
     (s := s1) (bitPos := env.actOff + u) (width := 1) (val := 0)
   have hw2 := writeBitsAt_scan_ft (s := s1) hv hr1.1 h1w (by omega)
     (bitPos := env.actOff + u) (width := 1) (val := 0)
-  have hd_tables_act := hv.tables_act_disjoint
+  have hrow := clearSubAct_row_act_disjoint hv hsub
   unfold clearSubActStepProg
   framed_triple [hw1, hw2]
   refine ⟨rfl, hr2.1, rfl, ?_, hr2.2.2.1 (Nat.pow_pos two_pos), fun bp len d1 d2 =>
@@ -1142,31 +1067,12 @@ private theorem clearSubActStepProg_ft {X subIdx u : ℕ} {env : MinimapScanEnv}
       exact d1)),
     fun off wid d1 d2 => (hr2.2.2.2.2 off wid d2).trans (hr1.2.2.2.2 off wid d1)⟩
   rw [hr2.2.2.2.1 _ _ (by
-    obtain ⟨htab_lo, htab_hi⟩ := hv.subTab_hi_le_tables hsub
-    dsimp only [DisjointIntervals, MinimapScanEnv.actEndBit] at hd_tables_act
-    rcases hd_tables_act with hle | hle
+    rcases hrow with hle | hle
     · left
       omega
     · right
       omega)]
   exact hr1.2.2.1 (Nat.pow_pos two_pos)
-
-private theorem clearSubAct_row_act_disjoint {X fr subIdx : ℕ} {env : MinimapScanEnv}
-    (hv : env.Valid X fr) (hsub : subIdx < env.elem.base.chooseUn) :
-    env.elem.base.ctx.env.subTabOff +
-        (subIdx + 1) * env.elem.base.ctx.env.uLeaf * env.elem.base.ctx.env.subEntryBits ≤
-        env.actOff ∨
-      env.actOff + env.elem.base.ctx.env.uLeaf ≤
-        env.elem.base.ctx.env.subTabOff +
-          subIdx * env.elem.base.ctx.env.uLeaf * env.elem.base.ctx.env.subEntryBits := by
-  have hda := hv.tables_act_disjoint
-  obtain ⟨htab_lo, htab_hi⟩ := hv.subTab_hi_le_tables hsub
-  dsimp only [DisjointIntervals, MinimapScanEnv.actEndBit] at hda
-  rcases hda with hle | hle
-  · left
-    omega
-  · right
-    omega
 
 private theorem clearSubAct_sub_prev_ok {X fr subIdx k v : ℕ} {env : MinimapScanEnv}
     (hv : env.Valid X fr) (hsub : subIdx < env.elem.base.chooseUn)
@@ -1221,9 +1127,7 @@ private theorem clearSubAct_act_prev_ok {X fr subIdx k v : ℕ} {env : MinimapSc
   · left
     omega
 
-/-- `Memory.FramedTriple` and `iterationSafe` certificate for `clearSubActLoopProg`, zeroing
-`subTab[subIdx]` and `act[0..uLeaf)` within `8 * uLeaf` cost and `env.writeRegion`. -/
-theorem clearSubActLoopProg_ft {X subIdx : ℕ} {env : MinimapScanEnv} {s : Memory.State}
+private theorem clearSubActLoopProg_ft {X subIdx : ℕ} {env : MinimapScanEnv} {s : Memory.State}
     (hv : env.Valid X s.frontier) (hwf : Memory.WellFormed env.elem.base.ctx.env.w s)
     (hsub : subIdx < env.elem.base.chooseUn) :
     iterationSafe clearSubActStepProg ClearSubActStepPre env.elem.base.ctx.env.w (env, subIdx)
@@ -1293,27 +1197,70 @@ theorem clearSubActLoopProg_ft {X subIdx : ℕ} {env : MinimapScanEnv} {s : Memo
           exact hact_t v hvlt)
     (fun _ t ⟨_, hwft, hfrt, hsub_t, hact_t, hdisjt⟩ _ => ⟨hwft, hfrt, hsub_t, hact_t, hdisjt⟩)
 
-/-- `clearSubActStepProg` preserves the memory frontier. -/
-theorem frontier_clearSubActStep {d a t} :
-    ((Memory.spec 0).clientState t (clearSubActStepProg (d, a))).frontier = t.frontier := by
+/-- Parameter-free Word-RAM program clearing `subTab[subIdx]` and `act[0..uLeaf)`. -/
+def clearSubActProg : MinimapScanEnv × ℕ → Memory.Prog Unit
+  | (env, subIdx) => do
+    let _ ← clearSubActLoopProg (((env, subIdx), 0), env.elem.base.ctx.env.uLeaf)
+    pure ()
+
+/-- Safety precondition for `clearSubActProg` at machine word width `w`. -/
+@[expose] def ClearSubActPre (w : ℕ) : MinimapScanEnv × ℕ → Memory.State → Prop
+  | (env, subIdx), s =>
+    ∃ X, env.elem.base.ctx.env.w = w ∧ env.Valid X s.frontier ∧ Memory.WellFormed w s ∧
+      subIdx < env.elem.base.chooseUn
+
+/-- Uniform parameter-free `Realizes .exact` certificate for `clearSubActProg`. -/
+theorem realizes_clearSubAct :
+    Realizes .exact clearSubActProg WordEncoding.encode WordEncoding.encode
+      ClearSubActPre (fun _ _ => 0) := by
+  realize [realizes_clearSubActLoop]
+  clear hwords
   rcases d with ⟨env, subIdx⟩
-  dsimp only [clearSubActStepProg]
-  rw [StateTransitionSpec.clientState_bind, clientState_writeBitsAtGenProg,
-    StateTransitionSpec.clientState_bind, clientState_writeBitsAtGenProg]
-  rfl
+  dsimp only at *
+  obtain ⟨X, hew, hv, hwf, hsub⟩ := h
+  subst hew
+  exact (clearSubActLoopProg_ft hv hwf hsub).1
 
-/-! ### 4. Marking active bins (`setActBinsLoopProg`) and active balls (`setActBallsLoopProg`) -/
+/-- `Memory.FramedTriple` specification for `clearSubActProg`, zeroing `subTab[subIdx]` and
+`act[0..uLeaf)` within `8 * uLeaf` cost and `env.writeRegion`. -/
+theorem clearSubActProg_ft {X subIdx : ℕ} {env : MinimapScanEnv} {s : Memory.State}
+    (hv : env.Valid X s.frontier) (hwf : Memory.WellFormed env.elem.base.ctx.env.w s)
+    (hsub : subIdx < env.elem.base.chooseUn) :
+    Memory.FramedTriple env.elem.base.ctx.env.w s (clearSubActProg (env, subIdx))
+      (8 * env.elem.base.ctx.env.uLeaf) env.writeRegion fun _ s' =>
+      Memory.WellFormed env.elem.base.ctx.env.w s' ∧ s'.frontier = s.frontier ∧
+      (∀ u < env.elem.base.ctx.env.uLeaf,
+        readBitsAt env.elem.base.ctx.env.streamBase
+          (env.elem.base.ctx.env.subTabOff +
+            (subIdx * env.elem.base.ctx.env.uLeaf + u) * env.elem.base.ctx.env.subEntryBits)
+          env.elem.base.ctx.env.subEntryBits env.elem.base.ctx.env.w s'.mem = 0) ∧
+      (∀ u < env.elem.base.ctx.env.uLeaf,
+        readBitsAt env.elem.base.ctx.env.streamBase (env.actOff + u) 1
+          env.elem.base.ctx.env.w s'.mem = 0) ∧
+      (∀ off width,
+        (off + width ≤ env.elem.base.ctx.env.subTabOff +
+            subIdx * env.elem.base.ctx.env.uLeaf * env.elem.base.ctx.env.subEntryBits ∨
+          env.elem.base.ctx.env.subTabOff +
+            (subIdx + 1) * env.elem.base.ctx.env.uLeaf *
+              env.elem.base.ctx.env.subEntryBits ≤ off) →
+        (off + width ≤ env.actOff ∨ env.actOff + env.elem.base.ctx.env.uLeaf ≤ off) →
+        readBitsAt env.elem.base.ctx.env.streamBase off width env.elem.base.ctx.env.w s'.mem =
+          readBitsAt env.elem.base.ctx.env.streamBase off width env.elem.base.ctx.env.w s.mem) := by
+  have hlp := (clearSubActLoopProg_ft hv hwf hsub).2
+  unfold clearSubActProg
+  exact Memory.FramedTriple.call (c₂ := 0) hlp Set.Subset.rfl
+    fun _ _ h _ => Memory.FramedTriple.pure h
 
-/-- Single-bin step setting `act[uLeaf + b] := 1`. -/
-@[expose] def setActBinsStepProg : MinimapScanEnv × ℕ → Memory.Prog ℕ
+/-! ### 4. Marking active bins (`setActBinsProg`) and active balls (`setActBallsProg`) -/
+
+private def setActBinsStepProg : MinimapScanEnv × ℕ → Memory.Prog ℕ
   | (env, b) => do
     writeBitsAtGenProg
       (⟨env.elem.base.ctx.env.streamBase, env.actOff + env.elem.base.ctx.env.uLeaf + b, 1,
         env.elem.base.ctx.env.w⟩, 1)
     pure (b + 1)
 
-/-- Safety precondition for `setActBinsStepProg` at machine word width `w`. -/
-@[expose] def SetActBinsStepPre (w : ℕ) : MinimapScanEnv × ℕ → Memory.State → Prop
+private def SetActBinsStepPre (w : ℕ) : MinimapScanEnv × ℕ → Memory.State → Prop
   | (env, b), s => ∃ X, env.elem.base.ctx.env.w = w ∧ env.Valid X s.frontier ∧
       b < env.elem.base.ctx.env.nLeaf
 
@@ -1342,12 +1289,10 @@ private theorem realizes_setActBinsStep :
       | exact ⟨env.endBit, rfl, hv.w_pos, h6, ha_bd, hv.scanFrontier_le⟩
       | omega
 
-/-- Loop setting `fuel` active-bin bits `act[uLeaf + b₀ .. uLeaf + b₀ + fuel)` to `1`. -/
-@[expose] def setActBinsLoopProg : (MinimapScanEnv × ℕ) × ℕ → Memory.Prog ℕ
+private def setActBinsLoopProg : (MinimapScanEnv × ℕ) × ℕ → Memory.Prog ℕ
   | ((env, b₀), fuel) => iterate setActBinsStepProg env fuel b₀
 
-/-- Uniform `Realizes .exact` certificate for `setActBinsLoopProg`. -/
-theorem realizes_setActBinsLoop :
+private theorem realizes_setActBinsLoop :
     Realizes .exact setActBinsLoopProg WordEncoding.encode WordEncoding.encode
       (fun w ((env, b₀), fuel) s =>
         iterationSafe setActBinsStepProg SetActBinsStepPre w env fuel b₀ s)
@@ -1357,9 +1302,7 @@ theorem realizes_setActBinsLoop :
     rw [memoryCost_bind', memoryCost_writeBitsAtGenProg, memoryCost_pure]
     omega
 
-/-- `Memory.FramedTriple` and `iterationSafe` certificate for `setActBinsLoopProg`, setting
-`act[uLeaf .. uLeaf + nLeaf)` to `1` within `4 * nLeaf` cost and `env.writeRegion`. -/
-theorem setActBinsLoopProg_ft {X : ℕ} {env : MinimapScanEnv} {s : Memory.State}
+private theorem setActBinsLoopProg_ft {X : ℕ} {env : MinimapScanEnv} {s : Memory.State}
     (hv : env.Valid X s.frontier) (hwf : Memory.WellFormed env.elem.base.ctx.env.w s) :
     iterationSafe setActBinsStepProg SetActBinsStepPre env.elem.base.ctx.env.w env
       env.elem.base.ctx.env.nLeaf 0 s ∧
@@ -1417,16 +1360,46 @@ theorem setActBinsLoopProg_ft {X : ℕ} {env : MinimapScanEnv} {s : Memory.State
           omega)).trans (hbt j hjlt))
     (fun _ t ⟨_, hwft, hfrt, hbt, hdisjt⟩ _ => ⟨hwft, hfrt, hbt, hdisjt⟩)
 
-/-- `setActBinsStepProg` preserves the memory frontier. -/
-theorem frontier_setActBinsStep {env a t} :
-    ((Memory.spec 0).clientState t (setActBinsStepProg (env, a))).frontier = t.frontier := by
-  dsimp only [setActBinsStepProg]
-  rw [StateTransitionSpec.clientState_bind, clientState_writeBitsAtGenProg]
-  rfl
+/-- Parameter-free Word-RAM program setting all active-bin bits `act[uLeaf..uLeaf+nLeaf)` to `1`. -/
+def setActBinsProg (env : MinimapScanEnv) : Memory.Prog Unit := do
+  let _ ← setActBinsLoopProg ((env, 0), env.elem.base.ctx.env.nLeaf)
+  pure ()
 
-/-- Single-ball step reading element `r` of subset `subIdx` from `elemTab` and setting
-`act[a] := 1`. -/
-@[expose] def setActBallsStepProg : (MinimapScanEnv × ℕ) × ℕ → Memory.Prog ℕ
+/-- Safety precondition for `setActBinsProg` at machine word width `w`. -/
+@[expose] def SetActBinsPre (w : ℕ) (env : MinimapScanEnv) (s : Memory.State) : Prop :=
+  ∃ X, env.elem.base.ctx.env.w = w ∧ env.Valid X s.frontier ∧ Memory.WellFormed w s
+
+/-- Uniform parameter-free `Realizes .exact` certificate for `setActBinsProg`. -/
+theorem realizes_setActBins :
+    Realizes .exact setActBinsProg WordEncoding.encode WordEncoding.encode
+      SetActBinsPre (fun _ _ => 0) := by
+  realize [realizes_setActBinsLoop]
+  clear hwords
+  dsimp only at *
+  obtain ⟨X, hew, hv, hwf⟩ := h
+  subst hew
+  exact (setActBinsLoopProg_ft hv hwf).1
+
+/-- `Memory.FramedTriple` specification for `setActBinsProg`, setting `act[uLeaf..uLeaf+nLeaf)`
+to `1` within `4 * nLeaf` cost and `env.writeRegion`. -/
+theorem setActBinsProg_ft {X : ℕ} {env : MinimapScanEnv} {s : Memory.State}
+    (hv : env.Valid X s.frontier) (hwf : Memory.WellFormed env.elem.base.ctx.env.w s) :
+    Memory.FramedTriple env.elem.base.ctx.env.w s (setActBinsProg env)
+      (4 * env.elem.base.ctx.env.nLeaf) env.writeRegion fun _ s' =>
+      Memory.WellFormed env.elem.base.ctx.env.w s' ∧ s'.frontier = s.frontier ∧
+      (∀ b < env.elem.base.ctx.env.nLeaf,
+        readBitsAt env.elem.base.ctx.env.streamBase (env.actOff + env.elem.base.ctx.env.uLeaf + b)
+          1 env.elem.base.ctx.env.w s'.mem = 1) ∧
+      (∀ off width,
+        (off + width ≤ env.actOff + env.elem.base.ctx.env.uLeaf ∨ env.actEndBit ≤ off) →
+        readBitsAt env.elem.base.ctx.env.streamBase off width env.elem.base.ctx.env.w s'.mem =
+          readBitsAt env.elem.base.ctx.env.streamBase off width env.elem.base.ctx.env.w s.mem) := by
+  have hlp := (setActBinsLoopProg_ft hv hwf).2
+  unfold setActBinsProg
+  exact Memory.FramedTriple.call (c₂ := 0) hlp Set.Subset.rfl
+    fun _ _ h _ => Memory.FramedTriple.pure h
+
+private def setActBallsStepProg : (MinimapScanEnv × ℕ) × ℕ → Memory.Prog ℕ
   | ((env, subIdx), r) => do
     let a ← readBitsAtGenProg
       ⟨env.elem.base.ctx.env.streamBase,
@@ -1436,8 +1409,7 @@ theorem frontier_setActBinsStep {env a t} :
       (⟨env.elem.base.ctx.env.streamBase, env.actOff + a, 1, env.elem.base.ctx.env.w⟩, 1)
     pure (r + 1)
 
-/-- Safety precondition for `setActBallsStepProg` at machine word width `w`. -/
-@[expose] def SetActBallsStepPre (w : ℕ) : (MinimapScanEnv × ℕ) × ℕ → Memory.State → Prop
+private def SetActBallsStepPre (w : ℕ) : (MinimapScanEnv × ℕ) × ℕ → Memory.State → Prop
   | ((env, subIdx), r), s =>
     ∃ X, env.elem.base.ctx.env.w = w ∧ env.Valid X s.frontier ∧
       subIdx < env.elem.base.chooseUn ∧ r < env.elem.base.ctx.env.nLeaf
@@ -1468,8 +1440,6 @@ private theorem realizes_setActBallsStep :
     dsimp only at *
     obtain ⟨X, hew, hv, hsub, hr⟩ := h
     subst hew
-    have := hv.uLeaf_lt_pow
-    have := hv.nLeaf_lt_pow
     have := hv.chooseUn_lt_pow_w
     have := hv.two_mul_nLeaf_le_uLeaf
     have := hv.nLeaf_pos
@@ -1507,12 +1477,10 @@ private theorem realizes_setActBallsStep :
       | exact ⟨env.endBit, rfl, hv.w_pos, h6, ha_bd, hv.scanFrontier_le⟩
       | omega
 
-/-- Loop marking `fuel` active balls of subset `subIdx` from `elemTab` into `act[0..uLeaf)`. -/
-@[expose] def setActBallsLoopProg : ((MinimapScanEnv × ℕ) × ℕ) × ℕ → Memory.Prog ℕ
+private def setActBallsLoopProg : ((MinimapScanEnv × ℕ) × ℕ) × ℕ → Memory.Prog ℕ
   | ((es, r₀), fuel) => iterate setActBallsStepProg es fuel r₀
 
-/-- Uniform `Realizes .exact` certificate for `setActBallsLoopProg`. -/
-theorem realizes_setActBallsLoop :
+private theorem realizes_setActBallsLoop :
     Realizes .exact setActBallsLoopProg WordEncoding.encode WordEncoding.encode
       (fun w ((es, r₀), fuel) s =>
         iterationSafe setActBallsStepProg SetActBallsStepPre w es fuel r₀ s)
@@ -1592,10 +1560,7 @@ private theorem elemTabRep_of_act_disjoint {X : ℕ} {env : MinimapScanEnv}
       omega)]
   exact helem si' r'
 
-/-- `Memory.FramedTriple` and `iterationSafe` certificate for `setActBallsLoopProg`, marking
-exactly the elements of subset `subIdx` in `act[0..uLeaf)` within `6 * nLeaf` cost and
-`env.writeRegion`. -/
-theorem setActBallsLoopProg_ft {X subIdx : ℕ} {env : MinimapScanEnv} {s : Memory.State}
+private theorem setActBallsLoopProg_ft {X subIdx : ℕ} {env : MinimapScanEnv} {s : Memory.State}
     (hv : env.Valid X s.frontier) (hwf : Memory.WellFormed env.elem.base.ctx.env.w s)
     (hsub : subIdx < env.elem.base.chooseUn) (helem : ElemTabRep env.elem s.mem)
     (hzero : ∀ u < env.elem.base.ctx.env.uLeaf,
@@ -1677,14 +1642,59 @@ theorem setActBallsLoopProg_ft {X subIdx : ℕ} {env : MinimapScanEnv} {s : Memo
         simp [j]
       simp only [hiff], hdisjt⟩)
 
-/-- `setActBallsStepProg` preserves the memory frontier. -/
-theorem frontier_setActBallsStep {d a t} :
-    ((Memory.spec 0).clientState t (setActBallsStepProg (d, a))).frontier = t.frontier := by
+/-- Parameter-free Word-RAM program marking all active balls of subset `subIdx` from `elemTab`
+into `act[0..uLeaf)`. -/
+def setActBallsProg : MinimapScanEnv × ℕ → Memory.Prog Unit
+  | (env, subIdx) => do
+    let _ ← setActBallsLoopProg (((env, subIdx), 0), env.elem.base.ctx.env.nLeaf)
+    pure ()
+
+/-- Safety precondition for `setActBallsProg` at machine word width `w`. -/
+@[expose] def SetActBallsPre (w : ℕ) : MinimapScanEnv × ℕ → Memory.State → Prop
+  | (env, subIdx), s =>
+    ∃ X, env.elem.base.ctx.env.w = w ∧ env.Valid X s.frontier ∧ Memory.WellFormed w s ∧
+      subIdx < env.elem.base.chooseUn ∧ ElemTabRep env.elem s.mem ∧
+      ∀ u < env.elem.base.ctx.env.uLeaf,
+        readBitsAt env.elem.base.ctx.env.streamBase (env.actOff + u) 1 w s.mem = 0
+
+/-- Uniform parameter-free `Realizes .exact` certificate for `setActBallsProg`. -/
+theorem realizes_setActBalls :
+    Realizes .exact setActBallsProg WordEncoding.encode WordEncoding.encode
+      SetActBallsPre (fun _ _ => 0) := by
+  realize [realizes_setActBallsLoop]
+  clear hwords
   rcases d with ⟨env, subIdx⟩
-  dsimp only [setActBallsStepProg]
-  rw [StateTransitionSpec.clientState_bind, clientState_readBitsAtGenProg,
-    StateTransitionSpec.clientState_bind, clientState_writeBitsAtGenProg]
-  rfl
+  dsimp only at *
+  obtain ⟨X, hew, hv, hwf, hsub, helem, hzero⟩ := h
+  subst hew
+  exact (setActBallsLoopProg_ft hv hwf hsub helem hzero).1
+
+/-- `Memory.FramedTriple` specification for `setActBallsProg`, marking exactly the elements of
+subset `subIdx` in `act[0..uLeaf)` within `6 * nLeaf` cost and `env.writeRegion`. -/
+theorem setActBallsProg_ft {X subIdx : ℕ} {env : MinimapScanEnv} {s : Memory.State}
+    (hv : env.Valid X s.frontier) (hwf : Memory.WellFormed env.elem.base.ctx.env.w s)
+    (hsub : subIdx < env.elem.base.chooseUn) (helem : ElemTabRep env.elem s.mem)
+    (hzero : ∀ u < env.elem.base.ctx.env.uLeaf,
+      readBitsAt env.elem.base.ctx.env.streamBase (env.actOff + u) 1
+        env.elem.base.ctx.env.w s.mem = 0) :
+    let si : Fin (env.elem.base.ctx.env.uLeaf.choose env.elem.base.ctx.env.nLeaf) :=
+      ⟨subIdx, hv.chooseUn_eq ▸ hsub⟩
+    let S := (Cslib.BitString.subsetEquiv env.elem.base.ctx.env.uLeaf
+      env.elem.base.ctx.env.nLeaf).symm si
+    Memory.FramedTriple env.elem.base.ctx.env.w s (setActBallsProg (env, subIdx))
+      (6 * env.elem.base.ctx.env.nLeaf) env.writeRegion fun _ s' =>
+      Memory.WellFormed env.elem.base.ctx.env.w s' ∧ s'.frontier = s.frontier ∧
+      (∀ u : Fin env.elem.base.ctx.env.uLeaf,
+        readBitsAt env.elem.base.ctx.env.streamBase (env.actOff + u.val) 1
+          env.elem.base.ctx.env.w s'.mem =
+          if u ∈ S.val then 1 else 0) ∧
+      (∀ off width, (off + width ≤ env.actOff ∨ env.actOff + env.elem.base.ctx.env.uLeaf ≤ off) →
+        readBitsAt env.elem.base.ctx.env.streamBase off width env.elem.base.ctx.env.w s'.mem =
+          readBitsAt env.elem.base.ctx.env.streamBase off width env.elem.base.ctx.env.w s.mem) := by
+  have hlp := (setActBallsLoopProg_ft hv hwf hsub helem hzero).2
+  unfold setActBallsProg
+  exact Memory.FramedTriple.call (c₂ := 0) hlp Set.Subset.rfl
+    fun _ _ h _ => Memory.FramedTriple.pure h
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy
 

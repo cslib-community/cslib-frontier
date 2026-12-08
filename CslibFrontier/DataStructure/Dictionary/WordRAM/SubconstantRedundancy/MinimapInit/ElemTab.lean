@@ -124,7 +124,8 @@ structure MinimapElemEnv.Valid (env : MinimapElemEnv) (X : ℕ) (frontier : ℕ)
       (env.elemOff + (subIdx.val * env.base.ctx.env.nLeaf + r.val) * env.idBits)
       env.idBits env.base.ctx.env.w mem = (S.val.orderEmbOfFin S.property r).val
 
-private theorem MinimapElemEnv.Valid.idBits_pos {env : MinimapElemEnv} {X fr : ℕ}
+/-- Element identifier bit width `idBits` is at least `1`. -/
+theorem MinimapElemEnv.Valid.idBits_pos {env : MinimapElemEnv} {X fr : ℕ}
     (hv : env.Valid X fr) : 1 ≤ env.idBits := by
   by_contra h0
   have hid : env.idBits = 0 := by omega
