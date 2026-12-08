@@ -9,11 +9,12 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.VisitorPop
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalStackFrame
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Actual skipped transitions in the fused Chan–He visitor
 
-Zero-fuel and empty-column entries execute the original seven pops and actual branch paths.
+Zero-fuel and empty-column entries execute the seven-word pop and actual branch paths.
 They perform no solver call, leave the consumed prefix unchanged and preserve every live
 pending source, the bitmap and the original frontend prefix.
 
@@ -33,7 +34,7 @@ open ChanHe.Traversal
 /-- A skipped native descriptor leaves the Boolean fold unchanged and reduces traversal credit. -/
 theorem skip_transition {r w κ n : ℕ} {a : Arena} {target : List Node}
     (solver : Code .standard (r + 7)) (e : Entry) (es : List Entry) (ns : List Node)
-    (x : Data (registerCount r)) (ha : a.Separated) (h2 : Fits (w + 2) 2)
+    (x : Data (registerCount r)) (ha : a.Separated)
     (hcap : Fits (w + 2) (a.stack + a.capacity))
     (h : (Cursor.mk (e :: es) ns).Invariant a w κ n target x)
     (hskip : e.fuel = 0 ∨ (e.data 0).length = 0 ∨
@@ -44,7 +45,7 @@ theorem skip_transition {r w κ n : ℕ} {a : Arena} {target : List Node}
       (Cursor.mk es ns).work + 1 ≤ (Cursor.mk (e :: es) ns).work ∧
       (∀ T, 109 + (Cursor.mk es ns).credit a T ≤ (Cursor.mk (e :: es) ns).credit a T) ∧
       y.regs (preprocessingRegisters r heap) = x.regs (preprocessingRegisters r heap) := by
-  obtain ⟨y, hy, hstack, hloaded, hframe, hp, hm⟩ := pop_entry x e es h2 hcap h.stack
+  obtain ⟨y, hy, hstack, hloaded, hframe, hp, hm⟩ := pop_entry x e es hcap h.stack
   obtain ⟨(hheap : y.regs (preprocessingRegisters r ChanHe.Traversal.heap) =
       x.regs (preprocessingRegisters r ChanHe.Traversal.heap)), -, hcontrols, hmem, -, hstored,
       hends, hbitmap, hfloor⟩ :=
@@ -63,9 +64,7 @@ theorem skip_transition {r w κ n : ℕ} {a : Arena} {target : List Node}
   have hcredit (T : ℕ) :
       109 + (Cursor.mk es ns).credit a T ≤ (Cursor.mk (e :: es) ns).credit a T := by
     simp only [Cursor.credit, hremaining]
-    have hd := Nat.mul_le_mul_right (visitTime a.n a.m a.N + 316) hdec
-    rw [Nat.add_mul, Nat.one_mul] at hd
-    omega
+    stride_omega
   refine ⟨y, hbody, ?_, hremaining, hdec, hcredit, hheap⟩
   refine {
     bounded := hbody.bounded h.bounded
@@ -87,9 +86,6 @@ theorem skip_transition {r w κ n : ℕ} {a : Arena} {target : List Node}
     exactOutput := by rw [hremaining]; exact h.exactOutput
     protectedMemory := fun p hp => (hmem p (Or.inl hp)).trans (h.protectedMemory p hp) }
   rw [hheap]
-  have hb := h.heapBudget
-  have hd := Nat.mul_le_mul_right (ChanHe.Traversal.allocationSize a.n a.m a.N)
-    (show (Cursor.mk es ns).work ≤ (Cursor.mk (e :: es) ns).work by omega)
-  omega
+  stride_omega [h.heapBudget]
 
 end Cslib.Algorithms.WordRAM.ThreeSum.Decision.Visitor

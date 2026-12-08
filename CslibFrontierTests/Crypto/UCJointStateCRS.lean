@@ -107,7 +107,7 @@ private theorem runWith_commit_step_d23 {m : ℕ} {C : Finset (Fin 2)} (h0 : (0 
             { committer := .committed c { bit := b, rand := r' }
               receiver := .waiting })).map Prod.fst := by
   intro crs₀ f
-  have hclamp : clampCRS (elemLenBound schnorrGroups d23) crs₀ = crs₀ :=
+  have hclamp : clampCRS (schnorrGroups.elemLenBound d23) crs₀ = crs₀ :=
     clampCRS_crsOfExponents schnorrGroups d23 x s t
   have hstep :
       f (.inl (0, ⟨j, .commit b⟩)) st =
@@ -330,7 +330,7 @@ private theorem nonDDH_twoSession_extract_binding_replay_and_trace (κ : ℕ) :
     have h10 : (1 : Fin 2) ≠ 0 := by decide
     have hob0 : (os 0).bit = false := rfl
     have hob1 : (os 1).bit = true := rfl
-    have hclamp : clampCRS (elemLenBound schnorrGroups d23) bindingCRS23 = bindingCRS23 :=
+    have hclamp : clampCRS (schnorrGroups.elemLenBound d23) bindingCRS23 = bindingCRS23 :=
       clampCRS_crsOfExponents schnorrGroups d23 3 5 7
     have hvBad : dualModeVerify schnorrGroups d23 bindingCRS23 (cs 0)
         { bit := false, rand := 11 } = false := by
@@ -453,7 +453,7 @@ private theorem eval_exec_threeSessionMixed_d23 (κ : ℕ) (z : List Bool) :
 /-! ### 6. Simulator sanitization and non-vacuous corrupt-both execution witness on `d23` -/
 
 private theorem sanitizeJucCRSSimState_d23_witness :
-    let B := elemLenBound schnorrGroups d23
+    let B := schnorrGroups.elemLenBound d23
     let cValid := dualModeCommit schnorrGroups d23 bindingCRS23 false 2
     let cOver : CRSCommitMsg := { c₁ := List.replicate (B + 1) true, c₂ := [] }
     let stRaw : JucCRSSimState 2 :=
@@ -522,16 +522,16 @@ private noncomputable def lazyMsg23 : CRSCommitMsg :=
   simCommitPair schnorrGroups d23 3 (2 : ZMod (schnorrGroups.order d23))
 
 private theorem lazyMsg23_len :
-    lazyMsg23.c₁.length ≤ elemLenBound schnorrGroups d23 ∧
-      lazyMsg23.c₂.length ≤ elemLenBound schnorrGroups d23 := by
+    lazyMsg23.c₁.length ≤ schnorrGroups.elemLenBound d23 ∧
+      lazyMsg23.c₂.length ≤ schnorrGroups.elemLenBound d23 := by
   dsimp only [lazyMsg23, simCommitPair]
   simp only [schnorrGroups.smul_encode]
-  exact ⟨length_encode_le_elemLenBound schnorrGroups d23 _,
-    length_encode_le_elemLenBound schnorrGroups d23 _⟩
+  exact ⟨schnorrGroups.length_encode_le_elemLenBound d23 _,
+    schnorrGroups.length_encode_le_elemLenBound d23 _⟩
 
 private theorem sanitize_slot_lazy23 (rS : CRSSimRec)
     (hr : rS = .waiting ∨ rS = .committed none ∨ rS = .opened) :
-    sanitizeJucCRSSimSlot (elemLenBound schnorrGroups d23) 11
+    sanitizeJucCRSSimSlot (schnorrGroups.elemLenBound d23) 11
         { simCommit := some { msg := lazyMsg23, rand := 2 }, recState := rS,
           extracted := none } =
       { simCommit := some { msg := lazyMsg23, rand := 2 }, recState := rS, extracted := none } := by
@@ -541,17 +541,17 @@ private theorem sanitize_slot_lazy23 (rS : CRSSimRec)
 
 private theorem sanitize_update_slot_d23 (j : Fin 2) (stS : JucCRSSimState 2)
     (sl' : JucCRSSimSlot)
-    (hsan : sanitizeJucCRSSimState (elemLenBound schnorrGroups d23) 11 stS = stS)
-    (hsl' : sanitizeJucCRSSimSlot (elemLenBound schnorrGroups d23) 11 sl' = sl') :
-    sanitizeJucCRSSimState (elemLenBound schnorrGroups d23) 11
+    (hsan : sanitizeJucCRSSimState (schnorrGroups.elemLenBound d23) 11 stS = stS)
+    (hsl' : sanitizeJucCRSSimSlot (schnorrGroups.elemLenBound d23) 11 sl' = sl') :
+    sanitizeJucCRSSimState (schnorrGroups.elemLenBound d23) 11
         { stS with slots := Function.update stS.slots j sl' } =
       { stS with slots := Function.update stS.slots j sl' } := by
-  have hid : sanitizeJucCRSSimState (elemLenBound schnorrGroups d23) 11
+  have hid : sanitizeJucCRSSimState (schnorrGroups.elemLenBound d23) 11
       { stS with slots := Function.update stS.slots j sl' } =
-    { sanitizeJucCRSSimState (elemLenBound schnorrGroups d23) 11 stS with
+    { sanitizeJucCRSSimState (schnorrGroups.elemLenBound d23) 11 stS with
       slots := Function.update
-        (fun k => sanitizeJucCRSSimSlot (elemLenBound schnorrGroups d23) 11 (stS.slots k))
-        j (sanitizeJucCRSSimSlot (elemLenBound schnorrGroups d23) 11 sl') } := by
+        (fun k => sanitizeJucCRSSimSlot (schnorrGroups.elemLenBound d23) 11 (stS.slots k))
+        j (sanitizeJucCRSSimSlot (schnorrGroups.elemLenBound d23) 11 sl') } := by
     dsimp only [sanitizeJucCRSSimState]; congr 1; funext k; by_cases hk : k = j
     · subst hk; simp only [Function.update_self]
     · simp only [Function.update_of_ne hk]
@@ -580,9 +580,9 @@ private theorem runWith_party_pure_d23 {i : Fin 2} (hi : i ∉ (∅ : Finset (Fi
 private theorem runWith_slot_pure_d23 {j : Fin 2} {nq : CRSCommitNetQ}
     {stS : JucCRSSimState 2} {fSt : MultiSessionState 2 (Fin 2) CommitmentState}
     {reply : CRSCommitNetR} {sl? : Option JucCRSSimSlot} {cs' : CommitmentState}
-    (hsan : sanitizeJucCRSSimState (elemLenBound schnorrGroups d23) 11 stS = stS)
+    (hsan : sanitizeJucCRSSimState (schnorrGroups.elemLenBound d23) 11 stS = stS)
     (hsl? : ∀ sl, sl? = some sl →
-      sanitizeJucCRSSimSlot (elemLenBound schnorrGroups d23) 11 sl = sl)
+      sanitizeJucCRSSimSlot (schnorrGroups.elemLenBound d23) 11 sl = sl)
     (hnet : JointStateCRSInternal.jucIdealSlotNet schnorrGroups d23 ∅
         (PMF.pure (2 : ZMod (schnorrGroups.order d23))) stS.x stS.s nq (stS.slots j)
         ((fSt.sessions j).getD .idle) =
@@ -596,7 +596,7 @@ private theorem runWith_slot_pure_d23 {j : Fin 2} {nq : CRSCommitNetQ}
         (Option.elim sl? stS fun sl' => { stS with slots := Function.update stS.slots j sl' },
           { fSt with sessions := Function.update fSt.sessions j (some cs') })).map Prod.fst := by
   intro f
-  have hsan' : sanitizeJucCRSSimState (elemLenBound schnorrGroups d23)
+  have hsan' : sanitizeJucCRSSimState (schnorrGroups.elemLenBound d23)
       (schnorrGroups.order d23) stS = stS := hsan
   have hf : f (.inr (.inr (.inl ⟨j, nq⟩))) (stS, fSt) =
       PMF.pure (.inr (.inl reply),
@@ -613,8 +613,8 @@ private theorem runWith_slot_pure_d23 {j : Fin 2} {nq : CRSCommitNetQ}
 private theorem runWith_slot_upd_d23 {j : Fin 2} {nq : CRSCommitNetQ}
     {stS : JucCRSSimState 2} {fSt : MultiSessionState 2 (Fin 2) CommitmentState}
     {reply : CRSCommitNetR} {sl' : JucCRSSimSlot} {cs' : CommitmentState}
-    (hsan : sanitizeJucCRSSimState (elemLenBound schnorrGroups d23) 11 stS = stS)
-    (hsl' : sanitizeJucCRSSimSlot (elemLenBound schnorrGroups d23) 11 sl' = sl')
+    (hsan : sanitizeJucCRSSimState (schnorrGroups.elemLenBound d23) 11 stS = stS)
+    (hsl' : sanitizeJucCRSSimSlot (schnorrGroups.elemLenBound d23) 11 sl' = sl')
     (hnet : JointStateCRSInternal.jucIdealSlotNet schnorrGroups d23 ∅
         (PMF.pure (2 : ZMod (schnorrGroups.order d23))) stS.x stS.s nq (stS.slots j)
         ((fSt.sessions j).getD .idle) =
@@ -632,7 +632,7 @@ private theorem runWith_slot_upd_d23 {j : Fin 2} {nq : CRSCommitNetQ}
 private theorem runWith_slot_keep_d23 {j : Fin 2} {nq : CRSCommitNetQ}
     {stS : JucCRSSimState 2} {fSt : MultiSessionState 2 (Fin 2) CommitmentState}
     {reply : CRSCommitNetR} {cs' : CommitmentState}
-    (hsan : sanitizeJucCRSSimState (elemLenBound schnorrGroups d23) 11 stS = stS)
+    (hsan : sanitizeJucCRSSimState (schnorrGroups.elemLenBound d23) 11 stS = stS)
     (hnet : JointStateCRSInternal.jucIdealSlotNet schnorrGroups d23 ∅
         (PMF.pure (2 : ZMod (schnorrGroups.order d23))) stS.x stS.s nq (stS.slots j)
         ((fSt.sessions j).getD .idle) =
@@ -712,11 +712,11 @@ private theorem lazyEquiv_commitPhase_d23 (κ : ℕ)
   have h2 : (2 : ZMod (schnorrGroups.order d23)).val = 2 := by decide
   have hx0 : st0.x = 3 := show (3 : ZMod (schnorrGroups.order d23)).val = 3 from by decide
   have hslots0 : ∀ j : Fin 2, st0.slots j = {} := fun _ => rfl
-  have hcEnc : ∀ g, clampWord (elemLenBound schnorrGroups d23) (schnorrGroups.encode d23 g) =
+  have hcEnc : ∀ g, clampWord (schnorrGroups.elemLenBound d23) (schnorrGroups.encode d23 g) =
       schnorrGroups.encode d23 g :=
-    fun g => clampWord_of_le (length_encode_le_elemLenBound schnorrGroups d23 g)
-  have hsan0 : sanitizeJucCRSSimState (elemLenBound schnorrGroups d23) 11 st0 = st0 := by
-    have hs : (fun _ : Fin 2 => sanitizeJucCRSSimSlot (elemLenBound schnorrGroups d23) 11 {}) =
+    fun g => clampWord_of_le (schnorrGroups.length_encode_le_elemLenBound d23 g)
+  have hsan0 : sanitizeJucCRSSimState (schnorrGroups.elemLenBound d23) 11 st0 = st0 := by
+    have hs : (fun _ : Fin 2 => sanitizeJucCRSSimSlot (schnorrGroups.elemLenBound d23) 11 {}) =
         fun _ => ({} : JucCRSSimSlot) := funext fun _ => rfl
     simp only [sanitizeJucCRSSimState, st0, JointStateCRSInternal.jucSimInitHonest, crsOfExponents,
       hcEnc, hs, order_d23]
@@ -763,11 +763,11 @@ private theorem jucIdealSimStep_lazyEquiv_d23 (κ : ℕ) :
   have h10 : (1 : Fin 2) ≠ 0 := by decide
   have hs0 : st0.s = 5 := show (5 : ZMod (schnorrGroups.order d23)).val = 5 from by decide
   have h8 : (2 + schnorrGroups.order d23 - 5) % schnorrGroups.order d23 = 8 := by decide
-  have hcEnc : ∀ g, clampWord (elemLenBound schnorrGroups d23) (schnorrGroups.encode d23 g) =
+  have hcEnc : ∀ g, clampWord (schnorrGroups.elemLenBound d23) (schnorrGroups.encode d23 g) =
       schnorrGroups.encode d23 g :=
-    fun g => clampWord_of_le (length_encode_le_elemLenBound schnorrGroups d23 g)
-  have hsan0 : sanitizeJucCRSSimState (elemLenBound schnorrGroups d23) 11 st0 = st0 := by
-    have hs : (fun _ : Fin 2 => sanitizeJucCRSSimSlot (elemLenBound schnorrGroups d23) 11 {}) =
+    fun g => clampWord_of_le (schnorrGroups.length_encode_le_elemLenBound d23 g)
+  have hsan0 : sanitizeJucCRSSimState (schnorrGroups.elemLenBound d23) 11 st0 = st0 := by
+    have hs : (fun _ : Fin 2 => sanitizeJucCRSSimSlot (schnorrGroups.elemLenBound d23) 11 {}) =
         fun _ => ({} : JucCRSSimSlot) := funext fun _ => rfl
     simp only [sanitizeJucCRSSimState, st0, JointStateCRSInternal.jucSimInitHonest, crsOfExponents,
       hcEnc, hs, order_d23]

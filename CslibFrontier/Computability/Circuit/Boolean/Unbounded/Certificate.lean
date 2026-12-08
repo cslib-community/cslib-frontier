@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.List.GetD
 
 /-!
@@ -737,9 +738,7 @@ private theorem computableInPolyTime_smallDepths (d : ℕ)
     (ComputableInPolyTime.replicate hn (ComputableInPolyTime.const 0)) hstep
     (growth := 2 * (d + 1) + 5) fun sd g => by
       have := smallDepthOp_le d g.1 (g.2.map (sd.getD · (d + 1)))
-      simp only [encList_append, List.length_append, encList_cons, encList_nil, List.append_nil,
-        length_delimit, encUnary_apply, List.length_replicate]
-      omega
+      enc_len [encList_append, List.append_nil]
 
 /-- **The certificate check is polynomial-time**, for a fixed depth bound `d` and inputs, gates,
 output and claims computed in polynomial time. -/

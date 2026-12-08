@@ -38,8 +38,10 @@ open Cslib.Algorithms.MatrixMultiplication.Schonhage
 
 /-- Full prefix charge: actual header/power/pointer work, root deduplication, every recursive
 controller instruction, loop exit and reporting in the original supplied order. -/
-def timeBound {L : ℕ} (qs : List (Fin (10 ^ L))) : ℕ :=
+@[local wram_arith] def timeBound {L : ℕ} (qs : List (Fin (10 ^ L))) : ℕ :=
   4 * L + 29 * qs.length + traceWeight (requested qs) + 51
+
+attribute [local wram_arith] scratchBase outputBase memoryEnd stampsBase valuesBase listsBase
 
 /-- Pruning gives a bound in terms of the actual contributing leaf set, retaining the setup
 and duplicate-query costs. This includes one additional final halt instruction. -/
@@ -130,19 +132,16 @@ theorem exec_input {w L A B : ℕ} (hw : 0 < w) (a b : Fin (10 ^ L) → ℤ)
     (by intro i; rw [humem, queryIndex_queryAt]; exact hqueries i)
     (by intro v; rw [humem]; exact hleft _)
     (by intro v; rw [humem]; exact hright _)
-    (by unfold scratchBase outputBase; omega) (by unfold scratchBase outputBase; omega)
-    (by unfold outputBase; omega) (by unfold scratchBase; omega)
-    (fun q _ => by rw [humem, hzero _ (by rw [length_input]; unfold scratchBase outputBase; omega)])
+    (by wram_omega) (by wram_omega) (by wram_omega) (by wram_omega)
+    (fun q _ => by rw [humem, hzero _ (by rw [length_input]; wram_omega)])
     (fun v => ha _) (fun v => hb _) hw hmag
     (haddr.of_le (evaluationBudget_input_le L qs.length))
   have he : ExecWithin (w + 2) program x y (timeBound qs) := by
     have h := hinitialize _ y _ hevaluate
     simp only [hset] at h
-    exact h.mono (by unfold timeBound; omega)
+    exact h.mono (by wram_omega)
   refine ⟨hi, y, he, he.bounded (Data.Bounded.init hi),
     fun i => by simpa only [hset, queryList] using hvalues i, fun c hc => ?_, hreturn⟩
-  rw [hframe c (by unfold memoryEnd stampsBase valuesBase listsBase scratchBase at hc; omega)
-    (by simp only [memoryEnd, stampsBase, valuesBase, listsBase, scratchBase, two_mul,
-      Nat.add_mul, Nat.add_assoc] at hc ⊢; omega), humem]
+  rw [hframe c (by wram_omega) (by wram_omega [Nat.mul_assoc 2 (L + 1) (10 ^ L)]), humem]
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.PrunedQuery

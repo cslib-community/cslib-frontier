@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
+import CslibFrontier.Tactic.UpdateSimp
 public import CslibFrontier.Algorithms.WordRAM.LRAT.Steps
 import Mathlib.Data.List.MinMax
 
@@ -53,6 +54,8 @@ namespace Cslib.Algorithms.WordRAM.LRAT
 open Cslib.WordRAM Cslib.WordRAM.Block Cslib.Logic.PL Cslib.Algorithms.WordRAM.ClauseCode Reg
 open Std.Tactic.BVDecide (LRAT.IntAction)
 
+attribute [local wram_arith] tcell
+
 /-! ### The database of the formula -/
 
 /-- The numbered clauses of `ψ`, numbered from `j`. -/
@@ -90,11 +93,10 @@ theorem TableAt.snoc {mem : ℕ → ℕ} {T : ℕ} {db : List (ℕ × Clause ℕ
     (haT : a + c.length + 1 ≤ T) (hc : HoldsList a (encodeClause c) mem) :
     TableAt (Function.update mem (tcell T i) a) T (db ++ [(i, c)]) := by
   have hfr {x : ℕ} {cl : Clause ℕ} (hlt : x + cl.length + 1 ≤ T)
-      (hl : HoldsList x (encodeClause cl) mem) :
-      HoldsList x (encodeClause cl) (Function.update mem (tcell T i) a) :=
-    hl.frame fun b _ hb => Function.update_of_ne (by
-      simp only [tcell, encodeClause, encodeClauseBy, List.length_cons, List.length_map] at hb ⊢
-      omega) _ _
+      (hl : HoldsList x (encodeClause cl) mem) :=
+    hl.frame (mem' := Function.update mem (tcell T i) a) fun b _ hb => by
+      simp only [encodeClause, encodeClauseBy, List.length_cons, List.length_map] at hb
+      update_simp
   intro j
   rcases eq_or_ne i j with rfl | hj
   · refine ⟨fun hn => by simp [List.find?_append, hi] at hn, fun e he => ?_⟩
@@ -102,7 +104,8 @@ theorem TableAt.snoc {mem : ℕ → ℕ} {T : ℕ} {db : List (ℕ × Clause ℕ
     simpa only [Function.update_self] using ⟨ha, haT, hfr haT hc⟩
   · have hfind : (db ++ [(i, c)]).find? (·.1 == j) = db.find? (·.1 == j) := by
       simp [List.find?_append, hj]
-    rw [hfind, Function.update_of_ne (by simp only [tcell]; omega)]
+    rw [hfind]
+    update_simp
     exact ⟨(h j).1, fun e he => ((h j).2 e he).imp_right fun ⟨hlt, hl⟩ => ⟨hlt, hfr hlt hl⟩⟩
 
 /-! ### Loading the formula -/
@@ -144,7 +147,7 @@ theorem loadLoop_spec (done ψ : CNF ℕ) (x : Data 28) (M T : ℕ)
     have htab' := htab.snoc (done.length + 1) c hnone (x.regs ptr) (by omega) (by omega) hcl
     have hdone : (done ++ [c]).length = done.length + 1 := by simp
     refine WP.exists_execWithin (WP.loop_iter hc ?_)
-    wram_exec [loadBody, hid, hT, hone, hlen, hcnt]
+    wram_exec * [loadBody, hid, hT, hone, hlen, hcnt]
     wram_call (ih (done ++ [c]) _) [hone, hT, hn, hdone, hfr.of_tcell _ _, hw]
       with z ⟨hzp, hztab, hzfr, hzm⟩
     · wram_simp at hzp hzm
@@ -152,8 +155,7 @@ theorem loadLoop_spec (done ψ : CNF ℕ) (x : Data 28) (M T : ℕ)
         by rw [hzp]; simp [encodeClause, encodeClauseBy]; omega,
         by simpa using hztab, hzfr, by mem_frame⟩
     · wram_simp
-      simpa [Nat.add_assoc, Nat.add_comm] using
-        (hrest.frame fun a _ _ => Function.update_of_ne (by omega) _ _)
+      simpa [Nat.add_assoc, Nat.add_comm] using (hrest.frame fun a _ _ => by update_simp)
     · wram_simp
       rw [numbered_append, numbered_singleton]
       simpa [Nat.add_comm] using htab'
@@ -195,7 +197,7 @@ theorem checker_spec (φ : CNF ℕ) (cert : Array LRAT.IntAction)
   set T := L + 1
   set M := input.foldr max 0 + 1
   have hM : ∀ v ∈ input, v + 1 ≤ M := fun v hv => by have := List.le_max_of_le' 0 hv le_rfl; omega
-  have hw' : Fits w (T + 2 * M + 2) := hw.of_le (by simp only [wordBound, T, M, L, hinput]; omega)
+  have hw' : Fits w (T + 2 * M + 2) := by simp only [wordBound, ← hinput] at hw; fits
   set F := φ.flatMap encodeClause
   set C := cert.toList.flatMap encodeAction
   have hinputeq : input = φ.length :: (F ++ C) := rfl
@@ -216,16 +218,14 @@ theorem checker_spec (φ : CNF ℕ) (cert : Array LRAT.IntAction)
   have hLl : input.length = L := rfl
   have hSW : (stepWords cert.toList).length = C.length := rfl
   refine WP.exists_execWithin ?_
-  wram_exec [checker, setup, Data.init_regs, Data.init_mem_zero, hm1]
+  wram_exec * [checker, setup, Data.init_regs, Data.init_mem_zero, hm1]
   wram_call (loadLoop_spec (w := w) [] φ _ M T)
     [List.length_nil, hFl, hLl, hF, hφM, hw']
     with y ⟨hyp, hytab, hyfr, hym⟩
-  · wram_simp at hyp hym
-    simp only [List.nil_append] at hytab
-    rw [hFl] at hyp
+  · wram_simp [hFl] at hyp hym
     have hinv : StepInv w M T 1 (numbered φ 1) y :=
       ⟨by regs_frame, by regs_frame, by regs_frame, by regs_frame,
-        by regs_frame, by regs_frame, by regs_frame, hytab, hyfr,
+        by regs_frame, by regs_frame, by regs_frame, by simpa using hytab, hyfr,
         fun e he l hl => hM _ (hinputeq ▸ List.mem_cons_of_mem _ (List.mem_append_left _
           (List.mem_flatMap.mpr ⟨e.2, snd_mem_of_mem_numbered he,
             List.mem_cons_of_mem _ (List.mem_map_of_mem hl)⟩))),

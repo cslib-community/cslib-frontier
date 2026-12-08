@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.DoubleCounting.SourceRound
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.DoubleCounting.SourceRoundLoop
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Space
 
 /-!
 # Source controller resources with the supplied single-round machine
@@ -33,17 +33,14 @@ variable {κ τ μ : Type}
 @[expose] def roundContext (size source : κ → ℕ) (r : Registers κ) : SourceRound.Context :=
   ⟨size r.context, source r.context, r.radius, r.tally⟩
 
+open scoped SourceRound in
 /-- Read the round arguments in workspace linear in the suspended loop registers. -/
 theorem roundContext_inSpace (size source : κ → ℕ) (encContext : κ ↪ List Bool)
     (hsize : ComputableInSpace size encContext encNat (fun c => (encContext c).length))
     (hsource : ComputableInSpace source encContext encNat (fun c => (encContext c).length)) :
     ComputableInSpace (roundContext size source) (encRegisters encContext)
       SourceRound.encContext (fun r => (encRegisters encContext r).length) := by
-  have hr := budget_id (enc := encRegisters encContext) (.refl _)
-  have hc := encRegisters_context_budget encContext hr
-  exact SourceRound.encContext_mk_budget (budget_comp_linear hsize hc)
-    (budget_comp_linear hsource hc) (encRegisters_radius_budget encContext hr)
-    (encRegisters_tally_budget encContext hr)
+  space [roundContext]
 
 /-- Prepare the source-round entry in workspace linear in the suspended loop registers. -/
 theorem roundEntry_inSpace (size source : κ → ℕ) (encContext : κ ↪ List Bool)
@@ -61,10 +58,8 @@ theorem start_budget {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
     (encContext : κ ↪ List Bool) {context : α → κ} {fuel : α → ℕ}
     (hcontext : ComputableInSpace context enc encContext S)
     (hfuel : ComputableInSpace fuel enc encNat S) :
-    ComputableInSpace (fun a => start (context a) (fuel a)) enc (encRegisters encContext) S :=
-  encRegisters_mk_budget encContext hcontext hfuel
-    (ComputableInSpace.budget_const 0)
-    (ComputableInSpace.budget_const (⟨1, 0⟩ : Tally))
+    ComputableInSpace (fun a => start (context a) (fuel a)) enc (encRegisters encContext) S := by
+  space [start]
 
 /-- Reachable scalar loop boundaries have the original context and polynomial count and sum. -/
 @[expose] def Admissible (context : κ) (size limit : ℕ) (r : Registers κ) : Prop :=
@@ -108,9 +103,8 @@ theorem length_encRegisters_le (encContext : κ ↪ List Bool) {context : κ} {s
   have hk' := length_encNat_mono hk
   have hc' := length_encNat_mono hc
   have hs' := length_encNat_mono hs
-  simp only [encRegisters_apply, encRegistersFields, encTally_apply, encTallyFields,
-    length_encProd, registerStateBound, hr.1]
-  omega
+  enc_len [encRegisters_apply, encRegistersFields, encTally_apply, encTallyFields,
+    registerStateBound, hr.1]
 
 /-- A scalar round's returned update fits the loop's tally, radius and fuel invariant. -/
 theorem admissible_advance_of_round_answer (size source : κ → ℕ)
@@ -217,10 +211,8 @@ theorem roundStateBound_le (r : Registers κ)
       (Nat.add_le_add hs (Nat.mul_le_mul_left _ (Nat.add_le_add_right hk _)))
   have hl := Nat.log_mono_right (b := 2) (Nat.mul_le_mul hv hv)
   simp only [n, ← Nat.log2_eq_log_two] at hl
-  simp only [SourceRound.roundStateBound, SourceRound.callerStateBound, roundContext, hr.1,
-    SourceRound.encContext_apply, SourceRound.encContextFields, encTally_apply, encTallyFields,
-    length_encProd]
-  omega
+  enc_len [SourceRound.roundStateBound, SourceRound.callerStateBound, roundContext, hr.1,
+    SourceRound.encContext_apply, SourceRound.encContextFields, encTally_apply, encTallyFields]
 
 /-- Compose the single-round state envelope with the retained loop and membership states.
 The round callback workspace bound is needed only for in-range requests. -/

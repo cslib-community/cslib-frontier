@@ -71,6 +71,131 @@ private theorem mem_domRestrict_eval_iff (v : N) (x : ι → Bool) :
   refine ⟨fun ⟨y, hy, hxy⟩ => ?_, fun hx => ⟨x, hx, rfl⟩⟩
   rwa [C.eval_congr v fun i hi => (congrFun hxy ⟨i, hi⟩).symm]
 
+private abbrev toDAGGate [DecidableEq N] (C : NNF ι N) (v : N) : DecomposableDAG.Gate N :=
+  match C.gate v with
+  | .lit _ _ => .leaf
+  | .const _ => .leaf
+  | .and l r => .product l r
+  | .or l r => .union {l, r}
+
+private theorem toDecomposableDAG_values_subsingleton [DecidableEq N]
+    (v : N) (hg : toDAGGate C v = .leaf) :
+    ((C.vars v : Set ι).domRestrict '' {x : ι → Bool | C.eval x v = true}).Subsingleton := by
+  rintro _ ⟨x, hx, rfl⟩ _ ⟨y, hy, rfl⟩
+  cases hgv : C.gate v with
+  | lit i b =>
+    funext ⟨j, hj⟩
+    have hji : j = i := by
+      simp only [Finset.mem_coe, C.vars_lit hgv, Finset.mem_singleton] at hj
+      exact hj
+    subst hji
+    simp only [mem_ofPred_eq, C.eval_lit hgv, beq_iff_eq] at hx hy
+    exact hx.trans hy.symm
+  | const b =>
+    funext ⟨j, hj⟩
+    simp [C.vars_const hgv] at hj
+  | and l r => simp [toDAGGate, hgv] at hg
+  | or l r => simp [toDAGGate, hgv] at hg
+
+private theorem toDecomposableDAG_scope_union [DecidableEq N]
+    (v : N) (c : Finset N) (hg : toDAGGate C v = .union c) (u : N) (hu : u ∈ c) :
+    (C.vars u : Set ι) ⊆ (C.vars v : Set ι) := by
+  cases hgv : C.gate v with
+  | lit _ _ | const _ | and _ _ => simp [toDAGGate, hgv] at hg
+  | or l r =>
+    simp only [toDAGGate, hgv, DecomposableDAG.Gate.union.injEq] at hg
+    subst hg
+    simp only [Finset.mem_insert, Finset.mem_singleton] at hu
+    rw [C.vars_or hgv]
+    rcases hu with rfl | rfl
+    · exact Finset.coe_subset.mpr Finset.subset_union_left
+    · exact Finset.coe_subset.mpr Finset.subset_union_right
+
+omit [DecidableEq ι] in
+private theorem toDecomposableDAG_rank_union [DecidableEq N]
+    (v : N) (c : Finset N) (hg : toDAGGate C v = .union c) (u : N) (hu : u ∈ c) :
+    C.rank u < C.rank v := by
+  cases hgv : C.gate v with
+  | lit _ _ | const _ | and _ _ => simp [toDAGGate, hgv] at hg
+  | or l r =>
+    simp only [toDAGGate, hgv, DecomposableDAG.Gate.union.injEq] at hg
+    subst hg
+    simp only [Finset.mem_insert, Finset.mem_singleton] at hu
+    rcases hu with rfl | rfl
+    · exact (C.or_lt v _ _ hgv).1
+    · exact (C.or_lt v _ _ hgv).2
+
+private theorem toDecomposableDAG_values_union [DecidableEq N]
+    (v : N) (c : Finset N) (hg : toDAGGate C v = .union c) (x : ι → Bool) :
+    (C.vars v : Set ι).domRestrict x ∈
+        (C.vars v : Set ι).domRestrict '' {y : ι → Bool | C.eval y v = true} ↔
+      ∃ u ∈ c, (C.vars u : Set ι).domRestrict x ∈
+        (C.vars u : Set ι).domRestrict '' {y : ι → Bool | C.eval y u = true} := by
+  rw [mem_domRestrict_eval_iff]
+  cases hgv : C.gate v with
+  | lit _ _ | const _ | and _ _ => simp [toDAGGate, hgv] at hg
+  | or l r =>
+    simp only [toDAGGate, hgv, DecomposableDAG.Gate.union.injEq] at hg
+    subst hg
+    rw [C.eval_or hgv, Bool.or_eq_true]
+    constructor
+    · rintro (hl | hr)
+      · exact ⟨l, Finset.mem_insert_self l {r}, (mem_domRestrict_eval_iff l x).mpr hl⟩
+      · exact ⟨r, Finset.mem_insert_of_mem (Finset.mem_singleton_self r),
+          (mem_domRestrict_eval_iff r x).mpr hr⟩
+    · rintro ⟨u, hu, hxu⟩
+      simp only [Finset.mem_insert, Finset.mem_singleton] at hu
+      rcases hu with rfl | rfl
+      · exact .inl ((mem_domRestrict_eval_iff u x).mp hxu)
+      · exact .inr ((mem_domRestrict_eval_iff u x).mp hxu)
+
+private theorem toDecomposableDAG_scope_product [DecidableEq N]
+    (v l r : N) (hg : toDAGGate C v = .product l r) :
+    (C.vars v : Set ι) = (C.vars l : Set ι) ∪ (C.vars r : Set ι) := by
+  cases hgv : C.gate v with
+  | lit _ _ | const _ | or _ _ => simp [toDAGGate, hgv] at hg
+  | and l' r' =>
+    simp only [toDAGGate, hgv, DecomposableDAG.Gate.product.injEq] at hg
+    obtain ⟨rfl, rfl⟩ := hg
+    rw [C.vars_and hgv, Finset.coe_union]
+
+private theorem toDecomposableDAG_disjoint_product [DecidableEq N] (hC : C.IsDecomposable)
+    (v l r : N) (hg : toDAGGate C v = .product l r) :
+    Disjoint (C.vars l : Set ι) (C.vars r : Set ι) := by
+  cases hgv : C.gate v with
+  | lit _ _ | const _ | or _ _ => simp [toDAGGate, hgv] at hg
+  | and l' r' =>
+    simp only [toDAGGate, hgv, DecomposableDAG.Gate.product.injEq] at hg
+    obtain ⟨rfl, rfl⟩ := hg
+    exact Finset.disjoint_coe.mpr (hC v _ _ hgv)
+
+omit [DecidableEq ι] in
+private theorem toDecomposableDAG_rank_product [DecidableEq N]
+    (v l r : N) (hg : toDAGGate C v = .product l r) :
+    C.rank l < C.rank v ∧ C.rank r < C.rank v := by
+  cases hgv : C.gate v with
+  | lit _ _ | const _ | or _ _ => simp [toDAGGate, hgv] at hg
+  | and l' r' =>
+    simp only [toDAGGate, hgv, DecomposableDAG.Gate.product.injEq] at hg
+    obtain ⟨rfl, rfl⟩ := hg
+    exact C.and_lt v _ _ hgv
+
+private theorem toDecomposableDAG_values_product [DecidableEq N]
+    (v l r : N) (hg : toDAGGate C v = .product l r) (x : ι → Bool) :
+    (C.vars v : Set ι).domRestrict x ∈
+        (C.vars v : Set ι).domRestrict '' {y : ι → Bool | C.eval y v = true} ↔
+      (C.vars l : Set ι).domRestrict x ∈
+          (C.vars l : Set ι).domRestrict '' {y : ι → Bool | C.eval y l = true} ∧
+        (C.vars r : Set ι).domRestrict x ∈
+          (C.vars r : Set ι).domRestrict '' {y : ι → Bool | C.eval y r = true} := by
+  rw [mem_domRestrict_eval_iff, mem_domRestrict_eval_iff, mem_domRestrict_eval_iff]
+  cases hgv : C.gate v with
+  | lit _ _ | const _ | or _ _ => simp [toDAGGate, hgv] at hg
+  | and l' r' =>
+    simp only [toDAGGate, hgv, DecomposableDAG.Gate.product.injEq] at hg
+    obtain ⟨rfl, rfl⟩ := hg
+    rw [C.eval_and hgv, Bool.and_eq_true]
+
 /-- View a decomposable NNF (DNNF) as an unsmoothed `DecomposableDAG` on the same node type `N`
 over `Bool`: literals and constants become leaves, `∧` gates become products, and `∨` gates become
 binary unions. -/
@@ -85,90 +210,14 @@ def IsDecomposable.toDecomposableDAG [DecidableEq N] (hC : C.IsDecomposable) :
     | .or l r => .union {l, r}
   rank := C.rank
   values v := (C.vars v : Set ι).domRestrict '' {x : ι → Bool | C.eval x v = true}
-  values_subsingleton v hg := by
-    rintro _ ⟨x, hx, rfl⟩ _ ⟨y, hy, rfl⟩
-    cases hgv : C.gate v with
-    | lit i b =>
-      funext ⟨j, hj⟩
-      have hji : j = i := by
-        simp only [Finset.mem_coe, C.vars_lit hgv, Finset.mem_singleton] at hj
-        exact hj
-      subst hji
-      simp only [mem_ofPred_eq, C.eval_lit hgv, beq_iff_eq] at hx hy
-      exact hx.trans hy.symm
-    | const b =>
-      funext ⟨j, hj⟩
-      simp [C.vars_const hgv] at hj
-    | and l r => simp [hgv] at hg
-    | or l r => simp [hgv] at hg
-  scope_union v c hg u hu := by
-    cases hgv : C.gate v with
-    | lit _ _ | const _ | and _ _ => simp [hgv] at hg
-    | or l r =>
-      simp only [hgv, DecomposableDAG.Gate.union.injEq] at hg
-      subst hg
-      simp only [Finset.mem_insert, Finset.mem_singleton] at hu
-      rw [C.vars_or hgv]
-      rcases hu with rfl | rfl
-      · exact Finset.coe_subset.mpr Finset.subset_union_left
-      · exact Finset.coe_subset.mpr Finset.subset_union_right
-  rank_union v c hg u hu := by
-    cases hgv : C.gate v with
-    | lit _ _ | const _ | and _ _ => simp [hgv] at hg
-    | or l r =>
-      simp only [hgv, DecomposableDAG.Gate.union.injEq] at hg
-      subst hg
-      simp only [Finset.mem_insert, Finset.mem_singleton] at hu
-      rcases hu with rfl | rfl
-      · exact (C.or_lt v _ _ hgv).1
-      · exact (C.or_lt v _ _ hgv).2
-  values_union v c hg x := by
-    rw [mem_domRestrict_eval_iff]
-    cases hgv : C.gate v with
-    | lit _ _ | const _ | and _ _ => simp [hgv] at hg
-    | or l r =>
-      simp only [hgv, DecomposableDAG.Gate.union.injEq] at hg
-      subst hg
-      rw [C.eval_or hgv, Bool.or_eq_true]
-      constructor
-      · rintro (hl | hr)
-        · exact ⟨l, Finset.mem_insert_self l {r}, (mem_domRestrict_eval_iff l x).mpr hl⟩
-        · exact ⟨r, Finset.mem_insert_of_mem (Finset.mem_singleton_self r),
-            (mem_domRestrict_eval_iff r x).mpr hr⟩
-      · rintro ⟨u, hu, hxu⟩
-        simp only [Finset.mem_insert, Finset.mem_singleton] at hu
-        rcases hu with rfl | rfl
-        · exact .inl ((mem_domRestrict_eval_iff u x).mp hxu)
-        · exact .inr ((mem_domRestrict_eval_iff u x).mp hxu)
-  scope_product v l r hg := by
-    cases hgv : C.gate v with
-    | lit _ _ | const _ | or _ _ => simp [hgv] at hg
-    | and l' r' =>
-      simp only [hgv, DecomposableDAG.Gate.product.injEq] at hg
-      obtain ⟨rfl, rfl⟩ := hg
-      rw [C.vars_and hgv, Finset.coe_union]
-  disjoint_product v l r hg := by
-    cases hgv : C.gate v with
-    | lit _ _ | const _ | or _ _ => simp [hgv] at hg
-    | and l' r' =>
-      simp only [hgv, DecomposableDAG.Gate.product.injEq] at hg
-      obtain ⟨rfl, rfl⟩ := hg
-      exact Finset.disjoint_coe.mpr (hC v _ _ hgv)
-  rank_product v l r hg := by
-    cases hgv : C.gate v with
-    | lit _ _ | const _ | or _ _ => simp [hgv] at hg
-    | and l' r' =>
-      simp only [hgv, DecomposableDAG.Gate.product.injEq] at hg
-      obtain ⟨rfl, rfl⟩ := hg
-      exact C.and_lt v _ _ hgv
-  values_product v l r hg x := by
-    rw [mem_domRestrict_eval_iff, mem_domRestrict_eval_iff, mem_domRestrict_eval_iff]
-    cases hgv : C.gate v with
-    | lit _ _ | const _ | or _ _ => simp [hgv] at hg
-    | and l' r' =>
-      simp only [hgv, DecomposableDAG.Gate.product.injEq] at hg
-      obtain ⟨rfl, rfl⟩ := hg
-      rw [C.eval_and hgv, Bool.and_eq_true]
+  values_subsingleton v hg := by exact toDecomposableDAG_values_subsingleton v hg
+  scope_union v c hg u hu := by exact toDecomposableDAG_scope_union v c hg u hu
+  rank_union v c hg u hu := by exact toDecomposableDAG_rank_union v c hg u hu
+  values_union v c hg x := by exact toDecomposableDAG_values_union v c hg x
+  scope_product v l r hg := by exact toDecomposableDAG_scope_product v l r hg
+  disjoint_product v l r hg := by exact toDecomposableDAG_disjoint_product hC v l r hg
+  rank_product v l r hg := by exact toDecomposableDAG_rank_product v l r hg
+  values_product v l r hg x := by exact toDecomposableDAG_values_product v l r hg x
 
 /-- Each node of `hC.toDecomposableDAG` accepts the inputs on which it evaluates to `true`. -/
 theorem IsDecomposable.accepts_toDecomposableDAG [DecidableEq N] (hC : C.IsDecomposable) (v : N) :

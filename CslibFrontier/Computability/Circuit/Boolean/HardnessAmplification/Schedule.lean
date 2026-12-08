@@ -14,7 +14,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Substitution
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 public import Mathlib.Analysis.SpecificLimits.Normed
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 
@@ -290,18 +290,16 @@ private theorem errors_le {M b σ : ℕ} (hM : 1 ≤ M) (hb : 1 ≤ b)
         _ = q := by rw [hq, ← pow_add]; congr 1; omega
     have h3 : 1 ≤ 18 * M * 2 ^ (4 * b - b / 4) := Nat.one_le_iff_ne_zero.2 (by positivity)
     linarith
-  have hq1 : (1 : ℝ) < q := by exact_mod_cast Nat.one_lt_two_pow (by omega : 4 * b ≠ 0)
   have hdpos : (0 : ℝ) < 18 * ((d : ℝ) + 1) := by positivity
   have e1 : 1 / (q : ℝ) ^ M ≤ 1 / (18 * ((d : ℝ) + 1)) :=
     one_div_le_one_div_of_le hdpos (by exact_mod_cast hT1)
   have e2 : (2 : ℝ) ^ (K + 4) / ((q : ℝ) * (1 / ((2 ^ σ : ℕ) : ℝ))) ≤
       1 / (18 * ((d : ℝ) + 1)) := by
-    rw [mul_one_div, div_div_eq_mul_div, div_le_div_iff₀ (by linarith) hdpos, one_mul]
-    have hT2' : 2 ^ (K + 4) * 2 ^ σ * (18 * (d + 1)) = 18 * (d + 1) * 2 ^ (K + 4) * 2 ^ σ := by ring
-    exact_mod_cast hT2'.trans_le hT2
+    rw [mul_one_div, div_div_eq_mul_div, div_le_div_iff₀ (by cast_linarith) hdpos, one_mul]
+    cast_linarith
   have e3 : (D : ℝ) / ((q : ℝ) - 1) ≤ 1 / (18 * ((d : ℝ) + 1)) := by
-    rw [div_le_div_iff₀ (by linarith) hdpos, one_mul, le_sub_iff_add_le]
-    exact_mod_cast (congrArg (· + 1) (mul_comm D (18 * (d + 1)))).trans_le hT3
+    rw [div_le_div_iff₀ (by cast_linarith) hdpos, one_mul, le_sub_iff_add_le]
+    cast_linarith
   have hne : (d : ℝ) + 1 ≠ 0 := by positivity
   calc _ ≤ 6 * ((d : ℝ) + 1) * (3 * (1 / (18 * ((d : ℝ) + 1)))) := by gcongr; linarith
     _ = 1 := by field_simp; ring
@@ -421,10 +419,8 @@ theorem eventually_isAverageCaseHard_encodedSlice {L : Language Bool} {γ : ℝ}
   set M := blockFactor γ with hM_def
   have hM : 1 ≤ M := Nat.le_add_left 1 _
   have hγM : 40 ≤ γ * M := by
-    have h : 40 / γ ≤ M := by
-      simpa only [hM_def, blockFactor, Nat.cast_add, Nat.cast_one] using
-        (Nat.le_ceil (40 / γ)).trans (le_add_of_nonneg_right zero_le_one)
-    rwa [div_le_iff₀ hγ, mul_comm] at h
+    rw [← div_le_iff₀' hγ, hM_def, blockFactor]
+    cast_linarith [Nat.le_ceil (40 / γ)]
   -- the block length tends to infinity
   have hblock : Tendsto (blockLength M) atTop atTop :=
     Nat.tendsto_div_const_atTop (by positivity)
@@ -435,7 +431,7 @@ theorem eventually_isAverageCaseHard_encodedSlice {L : Language Bool} {γ : ℝ}
       2 ^ (40 * b) ≤ complexity interpretation (single (L.slice (M * b))) := by
     filter_upwards [hMb.eventually hard] with b hb
     exact_mod_cast (Real.rpow_natCast 2 (40 * b)).symm.le.trans
-      ((Real.rpow_le_rpow_of_exponent_le one_le_two (by push_cast; nlinarith)).trans hb)
+      ((Real.rpow_le_rpow_of_exponent_le one_le_two (by cast_nlinarith)).trans hb)
   have hev := Nat.eventually_mul_pow_le_pow_div (2 ^ 27 * M ^ 3 + 4608 * M + 128) 6 4
     one_lt_two (by positivity)
   filter_upwards [hblock.eventually (hhard.and (hev.and (eventually_ge_atTop 1)))] with N hN

@@ -239,6 +239,44 @@ theorem giveGood_bundle_of_ne (A : BundleAllocation n m) {i j : Fin n} (g : Fin 
   rw [isComplete_iff_allocatedGoods_eq_univ, isComplete_iff_allocatedGoods_eq_univ,
     allocatedGoods_relabel]
 
+private theorem transferGood_pairwiseDisjoint (A : BundleAllocation n m) (j i : Fin n) (g : Fin m)
+    (hg : g ∈ A.bundle j) (x y : Fin n) (hxy : x ≠ y) :
+    Disjoint
+      (if x = i then insert g (A.bundle i)
+        else if x = j then A.bundle j \ {g} else A.bundle x)
+      (if y = i then insert g (A.bundle i)
+        else if y = j then A.bundle j \ {g} else A.bundle y) := by
+  have htarget : ∀ {z : Fin n}, i ≠ z →
+      Disjoint (insert g (A.bundle i))
+        (if z = j then A.bundle j \ {g} else A.bundle z) := by
+    intro z hiz
+    by_cases hzj : z = j
+    · subst hzj
+      rw [ite_eq_left rfl]
+      refine Finset.disjoint_insert_left.2 ⟨by simp, ?_⟩
+      exact (A.pairwiseDisjoint hiz).mono_right Finset.sdiff_subset
+    · rw [ite_eq_right hzj]
+      refine Finset.disjoint_insert_left.2 ⟨fun hgz => hzj (A.eq_of_mem_bundle hgz hg), ?_⟩
+      exact A.pairwiseDisjoint hiz
+  by_cases hxi : x = i
+  · subst hxi
+    rw [ite_eq_left rfl, ite_eq_right (Ne.symm hxy)]
+    exact htarget hxy
+  · rw [ite_eq_right hxi]
+    by_cases hyi : y = i
+    · subst hyi
+      rw [ite_eq_left rfl]
+      exact (htarget (Ne.symm hxy)).symm
+    · rw [ite_eq_right hyi]
+      by_cases hxj : x = j <;> by_cases hyj : y = j
+      · exact absurd (hxj.trans hyj.symm) hxy
+      · rw [ite_eq_left hxj, ite_eq_right hyj]
+        exact (hxj ▸ A.pairwiseDisjoint hxy).mono_left Finset.sdiff_subset
+      · rw [ite_eq_right hxj, ite_eq_left hyj]
+        exact (hyj ▸ A.pairwiseDisjoint hxy).mono_right Finset.sdiff_subset
+      · rw [ite_eq_right hxj, ite_eq_right hyj]
+        exact A.pairwiseDisjoint hxy
+
 /-- Transfers a single good `g ∈ A.bundle j` from agent `j` to agent `i`. -/
 @[expose] def transferGood (A : BundleAllocation n m) (j i : Fin n) (g : Fin m)
     (hg : g ∈ A.bundle j) : BundleAllocation n m where
@@ -246,41 +284,7 @@ theorem giveGood_bundle_of_ne (A : BundleAllocation n m) {i j : Fin n} (g : Fin 
     if k = i then insert g (A.bundle i)
     else if k = j then A.bundle j \ {g}
     else A.bundle k
-  pairwiseDisjoint x y hxy := by
-    dsimp only
-    by_cases hxi : x = i
-    · subst hxi
-      have hyi : y ≠ x := Ne.symm hxy
-      rw [ite_eq_left rfl, ite_eq_right hyi]
-      by_cases hyj : y = j
-      · subst hyj
-        rw [ite_eq_left rfl]
-        refine Finset.disjoint_insert_left.2 ⟨by simp, ?_⟩
-        exact (A.pairwiseDisjoint hxy).mono_right Finset.sdiff_subset
-      · rw [ite_eq_right hyj]
-        refine Finset.disjoint_insert_left.2 ⟨fun hgy => hyj (A.eq_of_mem_bundle hgy hg), ?_⟩
-        exact A.pairwiseDisjoint hxy
-    · rw [ite_eq_right hxi]
-      by_cases hyi : y = i
-      · subst hyi
-        rw [ite_eq_left rfl]
-        by_cases hxj : x = j
-        · subst hxj
-          rw [ite_eq_left rfl]
-          refine Finset.disjoint_insert_right.2 ⟨by simp, ?_⟩
-          exact (A.pairwiseDisjoint hxy).mono_left Finset.sdiff_subset
-        · rw [ite_eq_right hxj]
-          refine Finset.disjoint_insert_right.2 ⟨fun hgx => hxj (A.eq_of_mem_bundle hgx hg), ?_⟩
-          exact A.pairwiseDisjoint hxy
-      · rw [ite_eq_right hyi]
-        by_cases hxj : x = j <;> by_cases hyj : y = j
-        · exact absurd (hxj.trans hyj.symm) hxy
-        · rw [ite_eq_left hxj, ite_eq_right hyj]
-          exact (hxj ▸ A.pairwiseDisjoint hxy).mono_left Finset.sdiff_subset
-        · rw [ite_eq_right hxj, ite_eq_left hyj]
-          exact (hyj ▸ A.pairwiseDisjoint hxy).mono_right Finset.sdiff_subset
-        · rw [ite_eq_right hxj, ite_eq_right hyj]
-          exact A.pairwiseDisjoint hxy
+  pairwiseDisjoint x y hxy := by exact A.transferGood_pairwiseDisjoint j i g hg x y hxy
 
 @[simp] theorem transferGood_bundle_target (A : BundleAllocation n m) (j i : Fin n) (g : Fin m)
     (hg : g ∈ A.bundle j) :

@@ -11,9 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.InputTime
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.LabelCircuit
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.Projection
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Synthesis
-import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
 
 /-!
 # Long input times at additive cost
@@ -200,10 +199,7 @@ theorem variable_time_additive_optimized (c : Circuit signature n n) (m : ℕ) :
   obtain ⟨L, hL, hLN, hopt⟩ := exists_powerBudget_le_optimizedBudget n c.size (2 ^ n) le_rfl
   obtain ⟨out, ho, hs⟩ := variable_time_additive c m L hL hLN
   refine ⟨out, ho, ?_⟩
-  have hs' : (out.size : ℝ) ≤
-      200000 * (n + 1) * (powerBudget n c.size (2 ^ n) L : ℝ) + 80 * m * (n + 1) := by
-    exact_mod_cast hs
   have h := mul_le_mul_of_nonneg_left hopt (show 0 ≤ 200000 * (n + 1 : ℝ) by positivity)
-  nlinarith
+  cast_nlinarith
 
 end Cslib.Circuits.Boolean.Iteration

@@ -22,6 +22,7 @@ import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.Holder
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.LinearProgramming
 import CslibFrontier.Probability.Concentration
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Expect
@@ -343,8 +344,7 @@ theorem extLpNorm_add_le {p : ℝ≥0∞} (hp : 1 ≤ p) (u v : X → ℝ) :
     calc |u x + v x| ≤ |u x| + |v x| := abs_add_le _ _
       _ ≤ extLpNorm ⊤ u + extLpNorm ⊤ v :=
           add_le_add (abs_apply_le_extLpNorm_top u x) (abs_apply_le_extLpNorm_top v x)
-  · have hp1 : 1 ≤ p.toReal := by
-      simpa only [ENNReal.toReal_one] using ENNReal.toReal_mono htop hp
+  · have hp1 : 1 ≤ p.toReal := by ennreal_to_real using hp
     have hpos : 0 < p.toReal := lt_of_lt_of_le zero_lt_one hp1
     have hN : (0 : ℝ) < Fintype.card X := Nat.cast_pos.2 Fintype.card_pos
     have hmink := Real.Lp_add_le (Finset.univ : Finset X) u v hp1
@@ -886,18 +886,13 @@ private theorem exists_hoeffding_sample {ι : Type*} [Fintype ι]
     congr 3
     ring
   have hunion : P.toOuterMeasure (⋃ x : X, bad x) < 1 := by
-    calc P.toOuterMeasure (⋃ x : X, bad x)
-        ≤ ∑' x : X, P.toOuterMeasure (bad x) := MeasureTheory.measure_iUnion_le bad
-      _ = ∑ x : X, P.toOuterMeasure (bad x) := tsum_fintype _
-      _ ≤ ∑ _x : X, ENNReal.ofReal (2 * Real.exp (-(T : ℝ) * η ^ 2 / 2)) :=
-          Finset.sum_le_sum fun x _ => hbad x
-      _ = ENNReal.ofReal (2 * (Fintype.card X : ℝ) * Real.exp (-(T : ℝ) * η ^ 2 / 2)) := by
-          rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
-            ← ENNReal.ofReal_natCast, ← ENNReal.ofReal_mul (Nat.cast_nonneg _)]
-          congr 1
-          ring
-      _ < ENNReal.ofReal 1 := (ENNReal.ofReal_lt_ofReal_iff zero_lt_one).2 hprob
-      _ = 1 := ENNReal.ofReal_one
+    have hle : P.toOuterMeasure (⋃ x : X, bad x) ≤
+        ∑ _x : X, ENNReal.ofReal (2 * Real.exp (-(T : ℝ) * η ^ 2 / 2)) :=
+      (MeasureTheory.measure_iUnion_le bad).trans <|
+        (tsum_fintype _).le.trans (Finset.sum_le_sum fun x _ => hbad x)
+    ennreal_to_real at hle ⊢
+    simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul] at hle
+    linarith
   have hne : (⋃ x : X, bad x) ≠ Set.univ := by
     intro huniv
     have huniv_eq : P.toOuterMeasure Set.univ = 1 := by

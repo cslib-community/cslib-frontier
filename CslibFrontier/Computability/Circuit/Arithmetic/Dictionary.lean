@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.SyntacticMultilinear
 import CslibFrontier.Computability.Circuit.Program
+import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # A dictionary of small factors for a syntactically multilinear circuit
@@ -173,13 +174,11 @@ variable {p V t}
 private theorem card_sdiff_lt {w : Wire n g} {j : Fin g} (ht : 0 < t) (h : Eligible p V t w j) :
     (p.scope V w \ p.scope V (.gate j)).card < t := by
   obtain ⟨hsub, hlev, -⟩ := h
-  rw [Finset.card_sdiff_of_subset hsub]
   have h1 := Nat.div_add_mod (p.scope V w).card t
   have h2 := Nat.div_add_mod (p.scope V (.gate j)).card t
   have h3 := Nat.mod_lt (p.scope V w).card ht
-  have h4 := Finset.card_le_card hsub
   rw [hlev] at h2
-  omega
+  finset_card
 
 /-- A large wire has positive level. -/
 private theorem one_le_level {w : Wire n g} (ht : 0 < t) (h : t < (p.scope V w).card) :

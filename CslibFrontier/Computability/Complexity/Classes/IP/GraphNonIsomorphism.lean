@@ -12,10 +12,6 @@ public import CslibFrontier.Computability.Complexity.Classes.IP.Repetition
 public import CslibFrontier.Computability.Complexity.Problems.GraphIsomorphism
 public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Sampling
@@ -23,6 +19,7 @@ import CslibFrontier.Foundations.Analysis.ENNRealNatDiv
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Fintype.CardEmbedding
 
 /-!
@@ -488,27 +485,24 @@ theorem isInteractiveProof_verifier :
 private theorem isPPTOn_relabelMessage {γ : Type} {input : γ ↪ List Bool} {G : γ → Graph}
     (hG : ComputableInPolyTime G input encGraph) :
     IsPPTOn input encBits (fun x => relabelMessage (G x)) := by
-  have hn : ComputableInPolyTime (fun x => (G x).distinctVertices.length) input encUnary :=
-    (length_list encNat).comp (Graph.computableInPolyTime_distinctVertices.comp hG)
-  have hsize : ComputableInPolyTime (fun x => 16 * (G x).distinctVertices.length *
-      (G x).distinctVertices.length) input encUnary := by fun_prop
   have hw : ComputableInPolyTime (fun x => keyWidth (G x).distinctVertices.length) input
-      encUnary :=
-    (ComputableInPolyTime.unary_clog_const 2).comp hsize
+      encUnary := by polytime [keyWidth]
   have hpow : ComputableInPolyTime (fun x => 2 ^ keyWidth (G x).distinctVertices.length)
-      input encUnary := ComputableInPolyTime.unary_pow_clog_const hsize 2 2
-  have hcount : ComputableInPolyTime (fun x => (G x).distinctVertices.length *
-      keyWidth (G x).distinctVertices.length) input encUnary := by fun_prop
+      input encUnary :=
+    ComputableInPolyTime.unary_pow_clog_const
+      (by polytime : ComputableInPolyTime
+        (fun x => 16 * (G x).distinctVertices.length * (G x).distinctVertices.length)
+        input encUnary) 2 2
   have hkeys : ComputableInPolyTime (fun p : γ × List Bool =>
       keysOf (G p.1).distinctVertices.length (keyWidth (G p.1).distinctVertices.length) p.2)
       (encProd input encBits) (encList encUnary) :=
-    mapWithInput (bitsRowsWithInput (hn.comp (fst input encBits)) (hw.comp (fst input encBits))
-      (snd input encBits))
-      (bitsBoundedBinaryValueWithInput (hpow.comp ((fst input encBits).comp
-        (fst (encProd input encBits) encBits))) (snd (encProd input encBits) encBits))
+    mapWithInput (bitsRowsWithInput (by polytime) (by polytime) (by polytime))
+      (bitsBoundedBinaryValueWithInput (by polytime) (by polytime))
   exact IsPPTOn.map_with (f := fun x bits => relabel (G x) (keysOf (G x).distinctVertices.length
-    (keyWidth (G x).distinctVertices.length) bits)) hcount.sampleList
-    (computableInPolyTime_relabel (hG.comp (fst input encBits)) hkeys)
+    (keyWidth (G x).distinctVertices.length) bits))
+    (by polytime : ComputableInPolyTime (fun x => (G x).distinctVertices.length *
+      keyWidth (G x).distinctVertices.length) input encUnary).sampleList
+    (computableInPolyTime_relabel (by polytime) hkeys)
 
 /-- The verifier is strict oracle PPT. -/
 theorem isOraclePPTOn_verifier :

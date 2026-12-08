@@ -10,10 +10,8 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.SAT
 public import CslibFrontier.Logics.Propositional.CNF.ModelCount.Declared
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial-time declared-input check
@@ -44,15 +42,7 @@ theorem computableInPolyTime_validDeclaredInput (k : ℕ)
     (hNOf : ComputableInPolyTime NOf encP encUnary) :
     ComputableInPolyTime (fun x : P × CNF ℕ => validDeclaredInput k (NOf x.1) x.2)
       (encProd encP encCNF) encBool := by
-  have hN_nat := unary_to_binary.comp' (hNOf.comp' (fst encP encCNF))
-  have h1 := allWithEncoding
-    (unary_le' (SAT.computableInPolyTime_clause_length
-      (snd (encProd encP encCNF) (encList (encProd encNat encBool)))) (.const k))
-    id' (snd encP (encList (encList (encProd encNat encBool))))
-  have h2 := allWithEncoding
-    (binary_lt' (snd (encProd encP encCNF) encNat)
-      (hN_nat.comp' (fst (encProd encP encCNF) encNat)))
-    id' (SAT.computableInPolyTime_vars.comp' (snd encP encCNF))
-  exact h1.bool_and' h2
+  have hN_nat : ComputableInPolyTime NOf encP encNat := unary_to_binary.comp hNOf
+  polytime [validDeclaredInput]
 
 end Cslib.Logic.PL.CNF

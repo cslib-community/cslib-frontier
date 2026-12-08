@@ -115,12 +115,14 @@ class ScanTests(unittest.TestCase):
             29: [comment("Owner: `w-29`", 1),
                  notice(ago(80), "claims"),
                  comment("> <!-- stale-notice:claims -->\n\n`w-29` still active.", ago(24))],
+            33: [comment("Owner: `w-33`", 1),
+                 comment("RELEASED by=w-33 reason=session stopped", 2)],
         }
         pulls = ([{**pr(n, draft=True), "user": {"login": AUTHOR}} for n in drafts]
                  + [{**pr(n), "user": {"login": AUTHOR},
                      "body": "Uses `<!-- stale-notice:KIND -->` markers."} for n in changes])
         issues = ([issue(20, "Plan.\n\nOwner: `worker-a` (session x)", comments=0)]
-                  + [issue(n) for n in (21, 22, 23, 26, 27, 29)]
+                  + [issue(n) for n in (21, 22, 23, 26, 27, 29, 33)]
                   + [issue(24, "Owner: none", comments=0), issue(25, "No claim.", comments=0),
                      issue(28, "Template:\n```\nOwner: `example`\n```", comments=0),
                      {**issue(30), "pull_request": {}}])
@@ -248,6 +250,61 @@ class CommandLineTests(unittest.TestCase):
         report = json.loads(out.getvalue())
         self.assertEqual([e["number"] for e in report["items"]], [10])
         self.assertEqual(gh._run.writes(), [])
+
+
+class ClaimReleaseTests(unittest.TestCase):
+    def posts(self, *bodies: str):
+        events = [comment(body, float(idx + 1)) for idx, body in enumerate(bodies)]
+        return sn.gr.posts(issue(100, "", comments=len(events)), events)
+
+    def test_canonical_uppercase_and_mixed_case_release_lines_clear_claim(self):
+        release_bodies = (
+            "RELEASED by=worker-1 reason=session stopped",
+            "**RELEASED** by=worker-1 reason=handing back",
+            "- RELEASED by=worker-1 reason=blocked",
+            "  RELEASED by=worker-1 reason=done",
+            "Released: handing this back.",
+            "Releasing this issue.",
+            "RELEASING this issue.",
+            "released this claim.",
+            "UNCLAIMED",
+            "Unclaim",
+            "Claim Released.",
+            "CLAIM RELEASED by=worker-1",
+        )
+        for body in release_bodies:
+            with self.subTest(body=body):
+                items = self.posts("Owner: `worker-1`", body)
+                self.assertIsNone(sn.latest_claim(items))
+
+    def test_reclaim_after_canonical_release_is_active(self):
+        items = self.posts(
+            "Owner: `worker-1`",
+            "RELEASED by=worker-1 reason=session stopped",
+            "Claimed by `worker-2`.",
+        )
+        claim = sn.latest_claim(items)
+        self.assertIsNotNone(claim)
+        self.assertEqual(claim[2], ["worker-2"])
+
+    def test_non_matching_prose_lines_do_not_release_claim(self):
+        prose_bodies = (
+            "Still working; not released yet.",
+            "Will post RELEASED by=worker-1 reason=stopped if I pause.",
+            "`RELEASED by=worker-1 reason=example`",
+            "> RELEASED by=worker-1 reason=quoted",
+            "```\nRELEASED by=worker-1 reason=fenced\n```",
+            "Released-v2 tracks the follow-up milestone.",
+            "Unclaimed_items remain in the queue.",
+            "CLAIM-RELEASED head=abc1234 by=rev reason=done",
+            "HOLD-RELEASED by=coord reason=cleared",
+        )
+        for body in prose_bodies:
+            with self.subTest(body=body):
+                items = self.posts("Owner: `worker-1`", body)
+                claim = sn.latest_claim(items)
+                self.assertIsNotNone(claim)
+                self.assertEqual(claim[2], ["worker-1"])
 
 
 if __name__ == "__main__":

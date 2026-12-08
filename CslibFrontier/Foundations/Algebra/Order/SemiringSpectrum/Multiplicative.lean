@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.Convex.Basic
 public import Mathlib.Topology.Algebra.Ring.Real
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.Archimedean.Basic
 import Mathlib.Analysis.Convex.Combination
 import Mathlib.Topology.Order.Compact
@@ -299,7 +300,7 @@ private theorem exists_mul_at (K : Set (S → ℝ)) (z : S) (B : S → ℝ) {δ 
       (fun n => inter_subset_inter_right _ fun f hf x => (hf x).trans ?_)
       (fun n => ?_) ?_ fun n => ?_
     · exact mul_le_mul_of_nonneg_right
-        (one_div_le_one_div_of_le (by positivity) (by push_cast; linarith)) (hB x)
+        (one_div_le_one_div_of_le (by positivity) (by cast_linarith)) (hB x)
     · obtain ⟨f, hf, h⟩ := happrox (1 / (n + 1)) (by positivity)
       exact ⟨f, hf, h⟩
     · exact hcompact.inter_right (hAc 0)

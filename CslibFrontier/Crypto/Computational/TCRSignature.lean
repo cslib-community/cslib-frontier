@@ -21,6 +21,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.OptionMatch
 import CslibFrontier.Tactic.PMFSwap
@@ -1020,12 +1021,8 @@ theorem succProbability_indexedEufCmaGame_le_of_machine {k : ℕ} {Control : Typ
         simp [out, isCollision, hdEq.symm, hmNe]
       · left
         simp [MStar, parsedSig, out, length_otsMsg, hMEq, hverifyS]
-  unfold Game.succProbability
-  rw [hidxEq, hotsEq, htcrEq]
-  have hne_top : (μ.map winOts) true + (μ.map winTcr) true ≠ ⊤ :=
-    ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, PMF.apply_ne_top _ _⟩
-  simpa only [ENNReal.toNNReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)] using
-    ENNReal.toNNReal_mono hne_top (μ.map_true_le_add hpointwise)
+  ennreal_to_nnreal [Game.succProbability, hidxEq, hotsEq, htcrEq] using
+    μ.map_true_le_add hpointwise
 
 /-- Polynomial-time upper bounds on one-time verification keys and signatures sampled at
 `otsParam H n`. -/

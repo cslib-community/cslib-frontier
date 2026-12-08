@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Primitives.Garbling.Asymptotic
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -78,20 +79,13 @@ theorem PseudorandomFunction.negligible_prvSimAdvantage_simWord
     exact (n_add_q_le_length_encValidCircuit query.fn).trans (hlen k query state hmem)
   have hW := isOraclePPT_prvSimReduction h.polyTime hB hPpoly
   have hneg := h.indistinguishable_label _ hW
-  have hcap : PolynomiallyBounded fun k => dyadicSize (P k) := by
-    refine polynomiallyBounded_iff_le.mpr ⟨2 * c * 4 ^ d + 2, d, fun k => ?_⟩
-    have h₁ := dyadicSize_le (P k)
-    have h₂ : 1 ≤ (k + 1) ^ d := Nat.one_le_pow _ _ (Nat.succ_pos k)
-    simp only [P, mul_pow] at h₁ ⊢
-    nlinarith
-  have hsmall : PolynomiallyBounded fun k => 8 * P k :=
-    polynomiallyBounded_iff_le.mpr ⟨8 * c * 4 ^ d, d, fun k =>
-      le_of_eq (by simp only [P, mul_pow]; ring)⟩
+  have hsmall : PolynomiallyBounded fun k => 8 * P k := by
+    have := hPpoly.polynomiallyBounded
+    fun_prop
   have hev : ∀ᶠ k in atTop, 8 * P k ≤ 2 ^ k :=
     hsmall.eventually_lt_two_pow.mono fun _ hk => hk.le
-  refine negligible_of_eventually_le (hneg.polynomiallyBounded_mul hcap) ?_
-  filter_upwards [hev] with k hk
-  rw [prvSimAdvantage_simWord_eq family B P k (hP k) hk]
+  negligible eventually hev.mono fun k hk =>
+    (prvSimAdvantage_simWord_eq family B P k (hP k) hk).le
 
 /-- **Point-and-permute garbling is `prv.sim` secure with topology side information**, for every
 pseudorandom function `family`: for every uniform strict PPT adversary there is a PPT simulator,

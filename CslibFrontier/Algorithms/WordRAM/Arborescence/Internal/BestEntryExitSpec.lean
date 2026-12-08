@@ -12,6 +12,8 @@ public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.ReducedCost
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.BasicSpec
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.List.RowMajor
+import CslibFrontier.Tactic.Fits
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Specifications for `bestEntryProg` and `bestExitProg` (internal)
@@ -100,7 +102,7 @@ public theorem bestEntryProg_spec {w n ws k : ℕ} (hpos : 0 < n)
         s'.mem addr = s₀.mem addr) ∧
       (∀ u : Fin n, s'.mem (frameBEntryBase ws n k + u.val) = optFinIdx bEntry[u.val]) := by
   let la : LevelArgs := ⟨n, ws, k⟩
-  have h2 : Fits w 2 := hws.of_le (by dsimp only [wsSize]; omega)
+  have h2 : Fits w 2 := hws.of_le (by wram_omega)
   have hf_pos : 0 < s₀.frontier := by dsimp only [wsSize] at hf; nlinarith
   have h := iterate_spec bestEntryOuterStep BestEntryOuterStepSafe w la (7 * n + 2) n
     (fun m idx s =>
@@ -128,14 +130,9 @@ public theorem bestEntryProg_spec {w n ws k : ℕ} (hpos : 0 < n)
         by_contra fun hne => hout (hchanged addr hne)
       have harg := argMinArrayProg_spec (candPredBase ws n) (candCostBase ws n)
         (fun y => inCycle[y.val] && a[m][y.val]) (fun y => c[m][y.val]) s1
-        h2
-        (hws.of_le (by dsimp only [wsSize, candPredBase]; omega))
-        (hws.of_le (by dsimp only [wsSize, candCostBase]; omega))
-        (hws.of_le (by dsimp only [wsSize]; omega))
-        (by dsimp only [wsSize, candPredBase] at hf hfr ⊢; rw [hrow_fr]; omega)
-        (by dsimp only [wsSize, candCostBase] at hf hfr ⊢; rw [hrow_fr]; omega)
-        (fun y => (hvalues y).1)
-        (fun y => (hvalues y).2)
+        h2 (hws.of_le (by wram_omega)) (hws.of_le (by wram_omega)) (hws.of_le (by wram_omega))
+        (by wram_omega [hrow_fr]) (by wram_omega [hrow_fr])
+        (fun y => (hvalues y).1) (fun y => (hvalues y).2)
       have harg_s := harg.2.2.2.1
       have harg_r := harg.2.2.2.2
       dsimp only [s1, rowArgs, uFin] at harg_s harg_r
@@ -159,43 +156,25 @@ public theorem bestEntryProg_spec {w n ws k : ℕ} (hpos : 0 < n)
       have hfr_le := frame_le_frames hk
       refine ⟨by dsimp only [BestEntryOuterStepSafe, la]; exact ⟨hm, hk, hws, hrow_safe, harg.1⟩,
         ?_, ?_, hfr_step, hout, by simp [bestEntryOuterStep, client_simps], hfr_step.trans hfr,
-        fun u col => (hout _ (by
-          have := List.mul_add_lt_sq u.isLt col.isLt
-          dsimp only [curAdjBase, candPredBase, candCostBase, frameBEntryBase, frameBase]
-          omega)).trans (ha_s u col),
-        fun u col => (hout _ (by
-          have := List.mul_add_lt_sq u.isLt col.isLt
-          dsimp only [curCostBase, candPredBase, candCostBase, frameBEntryBase, frameBase]
-          omega)).trans (hc_s u col),
-        fun y => (hout _ (by
-          have := y.isLt
-          dsimp only [frameMaskBase, candPredBase, candCostBase, frameBEntryBase, frameBase]
-          omega)).trans (hm_s y),
+        fun u col => (hout _ (by wram_omega [List.mul_add_lt_sq u.isLt col.isLt])).trans
+          (ha_s u col),
+        fun u col => (hout _ (by wram_omega [List.mul_add_lt_sq u.isLt col.isLt])).trans
+          (hc_s u col),
+        fun y => (hout _ (by wram_omega [y.isLt])).trans (hm_s y),
         fun j hj => ?_⟩
       · unfold bestEntryOuterStep
         dsimp only [la]
-        refine validHistory_read_bind (by omega) ?_
-        refine validHistory_bind_step hrow_vh ?_
-        refine validHistory_bind_step harg.2.1 ?_
-        rw [harg.2.2.2.1]
-        refine validHistory_write_bind
-          (by dsimp only [wsSize, frameBEntryBase, frameBase] at hf hfr ⊢;
-              rw [hrow_fr]; omega)
-          ?_ (validHistory_pure w _ _)
-        rw [harg.2.2.2.2]
-        cases argMinFin n (fun y => inCycle[y.val] && a[m][y.val]) (fun y => c[m][y.val]) with
-        | none => exact hws.of_le (by dsimp only [optFinIdx, wsSize]; omega)
-        | some j => exact hws.of_le (by have := j.isLt; dsimp only [optFinIdx, wsSize]; omega)
-      · unfold bestEntryOuterStep
-        dsimp only [la]
-        rw [memoryCost_bind', memoryCost_read, clientState_read,
-          memoryCost_bind', memoryCost_bind', harg.2.2.2.1, memoryCost_bind', memoryCost_write]
-        have hc_r : memoryCost (fillBestEntryRowProg rowArgs) s ≤ 5 * n := hrow_mc
+        valid_prog [hrow_vh, harg.2.1] with [harg.2.2.2.1, harg.2.2.2.2]
+        · omega
+        · wram_omega [hrow_fr]
+        · cases argMinFin n (fun y => inCycle[y.val] && a[m][y.val]) (fun y => c[m][y.val]) with
+          | none => exact hws.of_le (show n ≤ _ by wram_omega)
+          | some j => exact hws.of_le (show j.val ≤ _ by wram_omega [j.isLt])
+      · have hc_r : memoryCost (fillBestEntryRowProg rowArgs) s ≤ 5 * n := hrow_mc
         have hc_a : memoryCost (argMinArrayProg ⟨n, candPredBase ws n, candCostBase ws n⟩) s1 ≤
             2 * n := harg.2.2.1
-        dsimp only [rowArgs, s1] at hc_r hc_a ⊢
-        simp only [memoryCost_pure]
-        omega
+        dsimp only [rowArgs, s1] at hc_r hc_a
+        prog_cost [bestEntryOuterStep, la, harg.2.2.2.1]
       · unfold bestEntryOuterStep
         dsimp only [la]
         simp only [client_simps, harg_s, harg_r]
@@ -250,11 +229,10 @@ private theorem fillBestExitRowProg_spec {w n ws k B_k : ℕ} (colFin : Fin n)
   refine ⟨?_, ?_⟩
   · dsimp only [BestExitRowStepSafe, rowArgs]
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, fun _ => ?_⟩
-    all_goals try (apply hws.of_le; dsimp only [wsSize, frameMaskBase, frameParentBase, frameBase,
-      curCostBase, curAdjBase, candPredBase, candCostBase]; omega)
+    all_goals try (apply hws.of_le; wram_omega)
     rw [hp, hc, hcp, Signed.encode_div_two, Signed.encode_div_two]
-    have := Signed.encode_le_two_mul_add_one hb'
-    exact ⟨hws.of_le (by region_omega), hfit_diff.of_le (by omega), hfit_diff.of_le (by omega)⟩
+    exact ⟨hws.of_le (by region_omega), by fits [Signed.encode_le_two_mul_add_one hb'],
+      by fits [Signed.encode_le_two_mul_add_one hb']⟩
   · unfold bestExitRowStep
     dsimp only [rowArgs]
     repeat' refine Memory.FramedTriple.read_bind (by region_omega) ?_
@@ -271,13 +249,11 @@ private theorem fillBestExitRowProg_spec {w n ws k B_k : ℕ} (colFin : Fin n)
         (memoryCost_signedSubProg _ t).le
       have habs := (Int.natAbs_sub_le c[x.val][colFin.val] c[x.val][f[x.val].val]).trans
         (Nat.add_le_add hb hb')
-      have hfit : Fits w (Signed.encode (c[x.val][colFin.val] - c[x.val][f[x.val].val])) :=
-        hfit_diff.of_le (by have := Signed.encode_le_two_mul_add_one habs; omega)
       apply Memory.FramedTriple.read_bind (by region_omega)
       rw [hcp]
       apply hsub.call_eq (c₂ := 2) (Set.empty_subset _)
-      simpa only [exitVal, ite_eq_left h] using
-        writeCandidate_spec x (hfr ▸ hf) (hws.of_le (by region_omega)) hfit
+      simpa only [exitVal, ite_eq_left h] using writeCandidate_spec x (hfr ▸ hf)
+        (hws.of_le (by region_omega)) (by fits [Signed.encode_le_two_mul_add_one habs])
     · simpa only [exitVal, ite_eq_right h, show Signed.encode 0 = 0 from rfl] using
         (writeCandidate_spec x (hfr ▸ hf) (fits_zero w) (fits_zero w)).mono
           (by decide : 2 ≤ 3) fun _ _ => id
@@ -305,7 +281,7 @@ public theorem bestExitProg_spec {w n ws k B_k : ℕ} (hpos : 0 < n)
         s'.mem addr = s₀.mem addr) ∧
       (∀ col : Fin n, s'.mem (frameBExitBase ws n k + col.val) = optFinIdx bExit[col.val]) := by
   let la : LevelArgs := ⟨n, ws, k⟩
-  have h2 : Fits w 2 := hws.of_le (by dsimp only [wsSize]; omega)
+  have h2 : Fits w 2 := hws.of_le (by wram_omega)
   have hf_pos : 0 < s₀.frontier := by dsimp only [wsSize] at hf; nlinarith
   have h := iterate_spec bestExitOuterStep BestExitOuterStepSafe w la (9 * n + 2) n
     (fun m idx s =>
@@ -337,14 +313,9 @@ public theorem bestExitProg_spec {w n ws k B_k : ℕ} (hpos : 0 < n)
         by_contra fun hne => hout (hchanged addr hne)
       have harg := argMinArrayProg_spec (candPredBase ws n) (candCostBase ws n)
         (fun x => inCycle[x.val] && a[x.val][m]) exitVal s1
-        h2
-        (hws.of_le (by dsimp only [wsSize, candPredBase]; omega))
-        (hws.of_le (by dsimp only [wsSize, candCostBase]; omega))
-        (hws.of_le (by dsimp only [wsSize]; omega))
-        (by dsimp only [wsSize, candPredBase] at hf hfr ⊢; rw [hrow_fr]; omega)
-        (by dsimp only [wsSize, candCostBase] at hf hfr ⊢; rw [hrow_fr]; omega)
-        (fun x => (hvalues x).1)
-        (fun x => (hvalues x).2)
+        h2 (hws.of_le (by wram_omega)) (hws.of_le (by wram_omega)) (hws.of_le (by wram_omega))
+        (by wram_omega [hrow_fr]) (by wram_omega [hrow_fr])
+        (fun x => (hvalues x).1) (fun x => (hvalues x).2)
       have hargmin_eq : argMinFin n (fun x => inCycle[x.val] && a[x.val][m]) exitVal =
           (reducedBestExitTable a c f inCycle)[m] := by
         simp only [reducedBestExitTable, Vector.getElem_ofFn]
@@ -374,47 +345,26 @@ public theorem bestExitProg_spec {w n ws k B_k : ℕ} (hpos : 0 < n)
       have hfr_le := frame_le_frames hk
       refine ⟨by dsimp only [BestExitOuterStepSafe, la]; exact ⟨hm, hk, hws, hrow_safe, harg.1⟩,
         ?_, ?_, hfr_step, hout, by simp [bestExitOuterStep, client_simps], hfr_step.trans hfr,
-        fun u col => (hout _ (by
-          have := List.mul_add_lt_sq u.isLt col.isLt
-          dsimp only [curAdjBase, candPredBase, candCostBase, frameBExitBase, frameBase]
-          omega)).trans (ha_s u col),
-        fun u col => (hout _ (by
-          have := List.mul_add_lt_sq u.isLt col.isLt
-          dsimp only [curCostBase, candPredBase, candCostBase, frameBExitBase, frameBase]
-          omega)).trans (hc_s u col),
-        fun y => (hout _ (by
-          have := y.isLt
-          dsimp only [frameMaskBase, candPredBase, candCostBase, frameBExitBase, frameBase]
-          omega)).trans (hm_s y),
-        fun x => (hout _ (by
-          have := x.isLt
-          dsimp only [frameParentBase, candPredBase, candCostBase, frameBExitBase, frameBase]
-          omega)).trans (hfp_s x),
+        fun u col => (hout _ (by wram_omega [List.mul_add_lt_sq u.isLt col.isLt])).trans
+          (ha_s u col),
+        fun u col => (hout _ (by wram_omega [List.mul_add_lt_sq u.isLt col.isLt])).trans
+          (hc_s u col),
+        fun y => (hout _ (by wram_omega [y.isLt])).trans (hm_s y),
+        fun x => (hout _ (by wram_omega [x.isLt])).trans (hfp_s x),
         fun j hj => ?_⟩
       · unfold bestExitOuterStep
         dsimp only [la]
-        refine validHistory_read_bind (by omega) ?_
-        refine validHistory_bind_step hrow_vh ?_
-        refine validHistory_bind_step harg.2.1 ?_
-        rw [harg.2.2.2.1]
-        refine validHistory_write_bind
-          (by dsimp only [wsSize, frameBExitBase, frameBase] at hf hfr ⊢;
-              rw [hrow_fr]; omega)
-          ?_ (validHistory_pure w _ _)
-        rw [harg.2.2.2.2]
-        cases argMinFin n (fun x => inCycle[x.val] && a[x.val][m]) exitVal with
-        | none => exact hws.of_le (by dsimp only [optFinIdx, wsSize]; omega)
-        | some j => exact hws.of_le (by have := j.isLt; dsimp only [optFinIdx, wsSize]; omega)
-      · unfold bestExitOuterStep
-        dsimp only [la]
-        rw [memoryCost_bind', memoryCost_read, clientState_read,
-          memoryCost_bind', memoryCost_bind', harg.2.2.2.1, memoryCost_bind', memoryCost_write]
-        have hc_r : memoryCost (fillBestExitRowProg rowArgs) s ≤ 7 * n := hrow_mc
+        valid_prog [hrow_vh, harg.2.1] with [harg.2.2.2.1, harg.2.2.2.2]
+        · omega
+        · wram_omega [hrow_fr]
+        · cases argMinFin n (fun x => inCycle[x.val] && a[x.val][m]) exitVal with
+          | none => exact hws.of_le (show n ≤ _ by wram_omega)
+          | some j => exact hws.of_le (show j.val ≤ _ by wram_omega [j.isLt])
+      · have hc_r : memoryCost (fillBestExitRowProg rowArgs) s ≤ 7 * n := hrow_mc
         have hc_a : memoryCost (argMinArrayProg ⟨n, candPredBase ws n, candCostBase ws n⟩) s1 ≤
             2 * n := harg.2.2.1
-        dsimp only [rowArgs, s1] at hc_r hc_a ⊢
-        simp only [memoryCost_pure]
-        omega
+        dsimp only [rowArgs, s1] at hc_r hc_a
+        prog_cost [bestExitOuterStep, la, harg.2.2.2.1]
       · unfold bestExitOuterStep
         dsimp only [la]
         simp only [client_simps, harg_s, harg_r, hargmin_eq]

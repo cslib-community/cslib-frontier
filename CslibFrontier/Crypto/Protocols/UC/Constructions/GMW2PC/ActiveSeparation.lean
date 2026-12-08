@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Active-OT-Corruption Integrity Break for `gmwFotProtocol`
@@ -207,10 +208,7 @@ private theorem execMachine_fsfe_preserves_input1
   rcases s with ⟨sS, sfe⟩
   dsimp only [execMachine] at hy
   rw [Machine.closeEval_comp_handle] at hy
-  erw [PMF.mem_support_map_iff] at hy
-  obtain ⟨⟨⟨r, sS'⟩, sfe'⟩, hmem, heq⟩ := hy
-  have hsfe : y.2.2 = sfe' := by cases heq; rfl
-  rw [hsfe]
+  supp_cases hy with ⟨⟨⟨r, sS'⟩, sfe'⟩, hmem, rfl⟩
   exact (SFEState.monotone_of_mem_support_runFrom _ κ {0} _ sfe hmem).inputs_lock 1 _ hs
 
 /-- In the ideal execution of `fsfe (MPC.circuitFunctionality 2 1 1 andCircuit)` with `C = {0}`,
@@ -228,12 +226,9 @@ private theorem eval_exec_fsfe_maliciousAndEnv
   refine (Probability.PMF.bind_congr_on_support _ _ _ fun s₀ hs₀ => ?_).trans (PMF.bind_const _ _)
   rcases s₀ with ⟨sS₀, sF₀⟩
   have hsfe0 : sF₀ = {} := by
-    dsimp only [M, execMachine, Machine.comp] at hs₀
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure] at hs₀
-    obtain ⟨sF, hsF, hs1⟩ := (PMF.mem_support_bind_iff _ _ _).mp hs₀
-    have hF : sF = {} := (PMF.mem_support_pure_iff _ _).mp hsF
-    obtain ⟨sS, -, hs2⟩ := (PMF.mem_support_bind_iff _ _ _).mp hs1
-    exact (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hs2)).2.trans hF
+    supp_cases hs₀ [M, execMachine, Machine.comp, corruptRouter, IdealFunctionality.toProtocol,
+      fsfe]
+    rfl
   dsimp only [maliciousAndEnv]
   have hstep1 : Machine.closeEval ((M.handle (.inl (1, .input fun _ => false))).run (sS₀, sF₀)) =
       PMF.pure (none, (sS₀, { sF₀ with

@@ -155,12 +155,11 @@ assignment satisfies**, which is at most `(1 - unsatVal φ) * m` for `m` clauses
 theorem indepNum_toIndependentSet_le (φ : CNF ℕ) :
     ((toIndependentSet φ).graph.indepNum : ℝ) ≤ (1 - φ.unsatVal) * φ.length := by
   obtain ⟨σ, hσ⟩ := (le_indepNum_toIndependentSet_iff φ _).1 le_rfl
-  have hcast : ((toIndependentSet φ).graph.indepNum : ℝ) + φ.countUnsat σ ≤ φ.length := mod_cast hσ
   have hle : φ.unsatVal * φ.length ≤ φ.countUnsat σ := by
     rcases Nat.eq_zero_or_pos φ.length with h0 | h0
     · simp [h0]
     · exact (le_div_iff₀ (mod_cast h0)).mp (φ.unsatVal_le σ)
-  linarith
+  cast_linarith
 
 /-- A cover of Karp's graph of a formula whose clauses have three literals is the complement of an
 independent set among the `3 m` vertices. -/
@@ -280,7 +279,7 @@ theorem polyTimeReducible_GapIndependentSet_of_mem_PCPWith {α : Type} {enc : α
       simpa only [PCPVerifier.acceptProb, div_le_iff₀ hpos, Nat.cast_pow, Nat.cast_ofNat] using
         hpcp.sound a ha π
     refine (PromiseProblem.mem_no_gapMax_of_lt
-      (show s * (2 ^ V.coins a : ℕ) < (2 ^ V.coins a : ℕ) by push_cast; nlinarith)).2 ?_
+      (show s * (2 ^ V.coins a : ℕ) < (2 ^ V.coins a : ℕ) by cast_nlinarith)).2 ?_
     dsimp only [PCPVerifier.fglssToIndependentSet]
     rwa [PCPVerifier.indepNum_fglssEdgeList, ← hπ]
 
@@ -329,18 +328,16 @@ theorem polyTimeReducible_GapExactThreeSAT_GapVertexCover (hs : s < 1) :
     IndependentSet.computableInPolyTime_toVertexCover.comp
       SAT.computableInPolyTime_toIndependentSet, fun φ hφ => ?_, fun φ hφ => ?_⟩
   · obtain ⟨h3, hsat⟩ := yes_GapExactThreeSAT ▸ hφ
-    have hα : (φ.length : ℝ) ≤ (SAT.toIndependentSet φ).graph.indepNum :=
-      mod_cast Graph.le_indepNum_iff.2 ((SAT.toIndependentSet_mem_iff φ).2 hsat)
     simp only [GapVertexCover, PromiseProblem.mem_yes_gapMin, hred φ h3,
       SAT.vertexCoverNum_toIndependentSet h3]
-    cast_linarith
+    cast_linarith [show φ.length ≤ (SAT.toIndependentSet φ).graph.indepNum from
+      Graph.le_indepNum_iff.2 ((SAT.toIndependentSet_mem_iff φ).2 hsat)]
   · obtain ⟨h3, hval⟩ := (mem_no_GapExactThreeSAT hs).1 hφ
-    have hm : (0 : ℝ) < φ.length := mod_cast CNF.length_pos_of_unsatVal_pos (by linarith)
     have hα := SAT.indepNum_toIndependentSet_le φ
     simp only [GapVertexCover, PromiseProblem.mem_no_gapMin, hred φ h3,
       SAT.vertexCoverNum_toIndependentSet h3]
-    push_cast
-    constructor <;> nlinarith
+    constructor <;>
+      cast_nlinarith [CNF.length_pos_of_unsatVal_pos (by linarith : 0 < φ.unsatVal)]
 
 /-- **MAX-E3SAT reduces to vertex cover with thresholds proportional to the number of vertices**:
 Karp's graph of a formula with `m` clauses of three, not necessarily distinct, literals has
@@ -355,17 +352,15 @@ theorem polyTimeReducible_GapExactThreeSAT_GapVertexCoverFraction (hs : s < 1) {
     by have h := SAT.computableInPolyTime_toIndependentSet; fun_prop,
     fun φ hφ => ?_, fun φ hφ => ?_⟩
   · obtain ⟨h3, hsat⟩ := yes_GapExactThreeSAT ▸ hφ
-    have hα : (φ.length : ℝ) ≤ (SAT.toIndependentSet φ).graph.indepNum :=
-      mod_cast Graph.le_indepNum_iff.2 ((SAT.toIndependentSet_mem_iff φ).2 hsat)
     simp only [GapVertexCoverFraction, Set.mem_ofPred_eq, SAT.vertexCoverNum_toIndependentSet h3,
       SAT.card_toFinset_vertices_toIndependentSet h3]
-    cast_linarith
+    cast_linarith [show φ.length ≤ (SAT.toIndependentSet φ).graph.indepNum from
+      Graph.le_indepNum_iff.2 ((SAT.toIndependentSet_mem_iff φ).2 hsat)]
   · obtain ⟨h3, hval⟩ := (mem_no_GapExactThreeSAT hs).1 hφ
-    have hm : (0 : ℝ) < φ.length := mod_cast CNF.length_pos_of_unsatVal_pos (by linarith)
     have hα := SAT.indepNum_toIndependentSet_le φ
     simp only [GapVertexCoverFraction, Set.mem_ofPred_eq, SAT.vertexCoverNum_toIndependentSet h3,
       SAT.card_toFinset_vertices_toIndependentSet h3]
-    exact ⟨hL, by cast_nlinarith⟩
+    exact ⟨hL, by cast_nlinarith [CNF.length_pos_of_unsatVal_pos (by linarith : 0 < φ.unsatVal)]⟩
 
 /-! ### Inapproximability -/
 

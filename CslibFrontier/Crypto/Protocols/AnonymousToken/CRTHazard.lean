@@ -14,6 +14,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.LeftKernel
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Algebra.CharP.Two
 
 /-!
@@ -702,9 +703,7 @@ theorem crtIssueSpendAdversary_advantage_ge {IV : Type} [Fintype IV] [DecidableE
   have htrue_succR : (Game.succProbability (g true) : ℝ) ≤
       (2 : ℝ)⁻¹ ^ (nMask * rSub) + (2 : ℝ)⁻¹ ^ lam := by
     rw [Game.coe_succProbability]
-    have hfin : (2 : ℝ≥0∞)⁻¹ ≠ ⊤ := ENNReal.inv_ne_top.mpr two_ne_zero
-    simpa [ENNReal.toReal_add, ENNReal.toReal_pow] using ENNReal.toReal_mono
-      (ENNReal.add_ne_top.mpr ⟨ENNReal.pow_ne_top hfin, ENNReal.pow_ne_top hfin⟩) htrue_le
+    ennreal_to_real using htrue_le
   rw [Game.coe_advantage, hfalse_succ, NNReal.coe_one]
   exact le_trans (by linarith) (le_abs_self _)
 
@@ -945,11 +944,8 @@ theorem crtSpendBalancePrefix_advantage_ge {IV : Type} [Fintype IV] [DecidableEq
   have htrue_succR : (Game.succProbability (g true) : ℝ) ≤
       (2 : ℝ) ^ wRand * ((2 : ℝ)⁻¹ ^ (nMask * rSub) + (2 : ℝ)⁻¹ ^ (wBal + wRand)) := by
     rw [Game.coe_succProbability]
-    have hfin : (2 : ℝ≥0∞)⁻¹ ≠ ⊤ := ENNReal.inv_ne_top.mpr two_ne_zero
-    simpa [ENNReal.toReal_mul, ENNReal.toReal_add, ENNReal.toReal_pow] using ENNReal.toReal_mono
-      (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _)
-        (ENNReal.add_ne_top.mpr ⟨ENNReal.pow_ne_top hfin, ENNReal.pow_ne_top hfin⟩))
-      htrue_le
+    ennreal_to_real at htrue_le
+    simpa only [Nat.cast_pow, Nat.cast_ofNat] using htrue_le
   rw [Game.coe_advantage, hfalse_succ, NNReal.coe_one]
   exact le_trans (by linarith) (le_abs_self _)
 
@@ -996,26 +992,14 @@ theorem rFirstCRTMaskView_eq_decoupled {IV Meta : Type} {nMult lam nMask : ℕ}
         rFirstDecoupledView iv (fun e => if active e then L0 e + u else L0 e) := by
   dsimp only [rFirstCRTMaskView, rFirstDecoupledView, bind, pure]
   rw [PMF.bind_comm]
-  refine congrArg (PMF.bind (uniformOfFintype (Fin lam → ZMod 2))) (funext fun u => ?_)
-  let eD : (Fin lam → ZMod 2) ≃ (Fin lam → ZMod 2) :=
-    { toFun := fun r => r + u
-      invFun := fun d => d + u
-      left_inv := fun r => zmod2_vec_add_cancel_right r u
-      right_inv := fun d => zmod2_vec_add_cancel_right d u }
-  refine (uniformOfFintype_bind_equiv eD (fun d =>
-    (uniformOfFintype (Fin nMask → Fin nMult → ZMod 2)).bind fun hXor =>
-      PMF.pure (CRTMaskTable.mk iv (fun e => if active e then L0 e + u else L0 e) d
-        fun mask e => hXor mask e + (F *ᵥ maskInput metaData mask) e))).trans ?_
-  refine congrArg (PMF.bind (uniformOfFintype (Fin lam → ZMod 2))) (funext fun d => ?_)
-  let eC : (Fin nMask → Fin nMult → ZMod 2) ≃ (Fin nMask → Fin nMult → ZMod 2) :=
-    { toFun := fun hXor mask e => hXor mask e + (F *ᵥ maskInput metaData mask) e
-      invFun := fun cmult mask e => cmult mask e + (F *ᵥ maskInput metaData mask) e
-      left_inv := fun hXor => funext fun mask =>
-        zmod2_vec_add_cancel_right (hXor mask) (F *ᵥ maskInput metaData mask)
-      right_inv := fun cmult => funext fun mask =>
-        zmod2_vec_add_cancel_right (cmult mask) (F *ᵥ maskInput metaData mask) }
-  exact uniformOfFintype_bind_equiv eC fun c =>
-    PMF.pure (CRTMaskTable.mk iv (fun e => if active e then L0 e + u else L0 e) d c)
+  conv_rhs =>
+    enter [2, u]
+    rw [← uniformOfFintype_bind_equiv (Equiv.addRight u)]
+    enter [2, r]
+    rw [← uniformOfFintype_bind_equiv (Equiv.addRight fun mask e =>
+      (F *ᵥ maskInput metaData mask) e)]
+    simp only [Equiv.coe_addRight, Pi.add_apply]
+  rfl
 
 /-- Corollary: `rFirstCRTMaskView` is identically distributed across arbitrary semantic metadata
 `meta₀` and `meta₁` once `r` is placed first and `H5` answers are unqueried. -/
@@ -1145,8 +1129,7 @@ theorem rFirst_breaks_witnessKnowingZK {IV : Type} [Fintype IV] [DecidableEq IV]
     exact le_rfl
   have hsim_succR : (Game.succProbability gSim : ℝ) ≤ (2 : ℝ)⁻¹ ^ (nMask * rSub) := by
     rw [Game.coe_succProbability]
-    simpa [ENNReal.toReal_pow] using
-      ENNReal.toReal_mono (ENNReal.pow_ne_top (by norm_num)) hsim_val
+    ennreal_to_real using hsim_val
   rw [Game.coe_advantage, hreal_succ, NNReal.coe_one]
   exact le_trans (by linarith) (le_abs_self _)
 

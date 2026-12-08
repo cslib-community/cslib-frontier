@@ -15,6 +15,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete Game-Based Bounds for Pseudoentropy Extraction and Prediction
@@ -173,10 +174,7 @@ private theorem constLabelDistinguisher_ideal_succProbability {Observation Label
     simp only [bind_pure_decide_eq_apply_true', uniformOfFintype_apply, BitString,
       Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat,
       ENNReal.inv_pow, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-  rw [Game.succProbability, htrue]
-  have hcast : ((2 : ℝ≥0∞)⁻¹ ^ outputBits n) = ((((2 : ℝ≥0)⁻¹ ^ outputBits n : ℝ≥0) : ℝ≥0∞)) := by
-    rw [ENNReal.coe_pow, ENNReal.coe_inv two_ne_zero, ENNReal.coe_ofNat]
-  rw [hcast, ENNReal.toNNReal_coe]
+  ennreal_to_nnreal [Game.succProbability] using htrue
 
 /-- Zero-entropy lower-bound attack on repeated extraction: when the source outputs a deterministic
 label `labelFn n`, `constLabelDistinguisher` achieves distinguishing advantage

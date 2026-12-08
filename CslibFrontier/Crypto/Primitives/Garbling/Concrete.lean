@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Primitives.Garbling.FreeXOR.Reduction
 public import CslibFrontier.Crypto.Primitives.Garbling.HalfGates.Reduction
 public import CslibFrontier.Crypto.Primitives.Garbling.OutputSimulatable
 public import CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Reduction
+import CslibFrontier.Tactic.Negligible
 
 /-!
 # Conditional concrete garbling transfers and query-count certificates
@@ -126,12 +127,8 @@ theorem prvIndSecure_of_prvSimWithinControl [DecidableEq Λ]
   have hnegSim : Negligible fun k => prvSimAdvantage G Φ k (S k) (prvIndToSim G Φ (A k)) :=
     twoStage_indistinguishable_of_controlWithin
       (hsim (encIndToSimState Fn τ encFn encτ)) hneg _ (isPPT_prvIndToSim heff hphi hA)
-  rw [show (fun k => prvIndAdvantage G Φ k (A k)) =
-      fun k => ((2 : ℕ) : ℝ≥0) * prvSimAdvantage G Φ k (S k) (prvIndToSim G Φ (A k)) from
-    funext fun k => by
-      rw [Nat.cast_ofNat]
-      exact prvIndAdvantage_eq_two_mul_prvSimAdvantage_prvIndToSim G Φ hCompat k (S k) (A k)]
-  exact hnegSim.polynomiallyBounded_mul (.const 2)
+  negligible using fun k =>
+    (prvIndAdvantage_eq_two_mul_prvSimAdvantage_prvIndToSim G Φ hCompat k (S k) (A k)).le
 
 /-- Conditional concrete transfer step after [BellareHoangRogaway2012] Proposition 2(2)
 (`prv.ind → prv.sim`, not the cited security theorem; tracking issues #4088, #5285, #11047):

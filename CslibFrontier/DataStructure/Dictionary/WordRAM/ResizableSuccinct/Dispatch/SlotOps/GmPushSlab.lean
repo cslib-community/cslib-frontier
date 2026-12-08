@@ -11,6 +11,8 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.I
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.SlotOps.Env
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.SlotOps.Internal
 import CslibFrontier.DataStructure.StateTransition.ClientMap
+import CslibFrontier.Tactic.ValidProg
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Compacted `GlobalMeta` Slab Push (`compGmPushSlabGenProg`)
@@ -53,6 +55,8 @@ attribute [local simp] prog_runClient_state_pure StateTransitionSpec.clientResul
 attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_runClient_state_read
 attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClient_state_write
 attribute [local simp] prog_memoryCost_write
+attribute [local irreducible] ValidProg
+attribute [local valid_prog] validProg_pure validProg_bind validProg_ite
 
 private def compGmPushReadProg :
     (CompParams × ℕ) × ℕ → Memory.Prog ((ℕ × ℕ) × ℕ)
@@ -72,8 +76,7 @@ private theorem gmPush_q_indices {N b : ℕ} (hb_pos : 0 < bucketBits N) (hb : b
     gmQIdx b < globalMetaLen N ∧ 4 + (b + b + b) = gmQIdx b ∧
     gmSlabTopIdx b < globalMetaLen N ∧ gmQIdx b + 2 = gmSlabTopIdx b ∧
     0 < globalMetaLen N :=
-  ⟨gmQIdx_lt hb_pos hb, by simp only [gmQIdx]; omega, gmSlabTopIdx_lt hb_pos hb, rfl,
-    by simp only [globalMetaLen]; omega⟩
+  ⟨gmQIdx_lt hb_pos hb, by wram_omega, gmSlabTopIdx_lt hb_pos hb, rfl, by wram_omega⟩
 
 private theorem clientResult_compGmPushReadProg {U V w N metaBase b : ℕ}
     (hb_pos : 0 < bucketBits N) (hb : b < numBuckets N) (s : Memory.State) :
@@ -139,11 +142,9 @@ theorem memoryCost_compGmPushSlabGenProg_le
     (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
     memoryCost (compGmPushSlabGenProg d) s ≤ 38 := by
   rcases d with ⟨⟨cp, metaBase⟩, b⟩
-  dsimp only [compGmPushSlabGenProg, compGmPushReadProg, compGmPushApplyProg,
-    compGmPushWriteOwnerProg, compGmPushWriteLinksProg, compGmPushFinishProg]
-  simp only [Realization.memoryCost_bind', memoryCost_readCompGMGenProg,
-    memoryCost_writeCompGMGenProg, memoryCost_pure]
-  split_ifs <;> simp
+  prog_cost [compGmPushSlabGenProg, compGmPushReadProg, compGmPushApplyProg,
+    compGmPushWriteOwnerProg, compGmPushWriteLinksProg, compGmPushFinishProg,
+    memoryCost_readCompGMGenProg, memoryCost_writeCompGMGenProg]
 
 /-- Precondition for pushing a slab in global metadata. -/
 @[expose] def CompGmPushSlabPre (w : ℕ) : (CompParams × ℕ) × ℕ → Memory.State → Prop
@@ -184,18 +185,18 @@ theorem compGmPushSlabGenProg_effect {metaBase itemBase U V w N m_items b : ℕ}
   have hmax_le : maxFullSlabs N ≤ N := maxFullSlabs_le N
   have hq_le_p : gm (gmQIdx b) ≤ gm 0 := q_le_nslabs_of_slabBijection hslab hb
   have hb_val : b < 2 ^ globalPtrBits N :=
-    lt_two_pow_globalPtrBits_of_le_globalMetaLen hb_pos (by unfold gmQIdx at hq_idx_lt; omega)
+    lt_two_pow_globalPtrBits_of_le_globalMetaLen hb_pos (by wram_omega)
   have hp_val : gm 0 < 2 ^ globalPtrBits N := compGmAt_lt ..
   have hq1_val : gm (gmQIdx b) + 1 < 2 ^ globalPtrBits N :=
-    lt_two_pow_globalPtrBits_of_le_n_max (by dsimp only [gm] at *; omega)
+    lt_two_pow_globalPtrBits_of_le_n_max (by wram_omega)
   have hp1_val : gm 0 + 1 < 2 ^ globalPtrBits N :=
-    lt_two_pow_globalPtrBits_of_le_n_max (by dsimp only [gm] at *; omega)
+    lt_two_pow_globalPtrBits_of_le_n_max (by wram_omega)
   have hp4 : gmSlabMetaBase N + (gm 0 + gm 0 + (gm 0 + gm 0)) =
-      gmSlabOwnerBIdx N (gm 0) := by unfold gmSlabOwnerBIdx; omega
+      gmSlabOwnerBIdx N (gm 0) := by wram_omega
   have ht4 : gmSlabMetaBase N +
       (gm (gmSlabTopIdx b) + gm (gmSlabTopIdx b) +
         (gm (gmSlabTopIdx b) + gm (gmSlabTopIdx b))) + 3 =
-      gmSlabAboveIdx N (gm (gmSlabTopIdx b)) := by unfold gmSlabAboveIdx; omega
+      gmSlabAboveIdx N (gm (gmSlabTopIdx b)) := by wram_omega
   dsimp only [gm, s', compGmPushSlabGenProg] at *
   rw [StateTransitionSpec.clientState_bind, clientState_compGmPushReadProg,
     clientResult_compGmPushReadProg hb_pos hb]
@@ -251,15 +252,13 @@ private theorem realizesBounded_compGmPushWriteOwner :
     have : gmSlabOwnerBIdx N p_new + 1 < globalMetaLen N := gmSlabOwnerSIdx_lt hb_pos hp_lt
     have : gmSlabOwnerBIdx N p_new + 2 < globalMetaLen N := gmSlabBelowIdx_lt hb_pos hp_lt
     have hp4 : gmSlabMetaBase N + (p_new + p_new + (p_new + p_new)) =
-        gmSlabOwnerBIdx N p_new := by unfold gmSlabOwnerBIdx; omega
+        gmSlabOwnerBIdx N p_new := by wram_omega
     simp only [cpGmSlabMetaBase_mk, hp4,
       StateTransitionSpec.clientState, runClient_state_writeCompGMGenProg] at *)
   all_goals try (
     refine ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, ?_⟩
     simp only [cpN_mk]; omega)
-  all_goals (
-    refine fits_of_le_globalMetaLen_comp hb_pos hw hnU hU ?_
-    unfold gmSlabOwnerBIdx gmSlabMetaBase at *; omega)
+  all_goals exact fits_of_le_globalMetaLen_comp hb_pos hw hnU hU (by wram_omega)
 
 private theorem realizesBounded_compGmPushWriteLinks :
     RealizesBounded .exact compGmPushWriteLinksProg
@@ -277,18 +276,16 @@ private theorem realizesBounded_compGmPushWriteLinks :
     have habv_lt := gmSlabAboveIdx_lt hb_pos (htop_lt hc_pos)
     first
     | (refine ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, ?_⟩
-       simp only [cpN_mk]; unfold gmSlabAboveIdx at habv_lt; omega)
-    | (refine fits_of_le_globalMetaLen_comp hb_pos hw hnU hU ?_
-       unfold gmSlabAboveIdx gmSlabMetaBase at *; omega))
+       simp only [cpN_mk]; wram_omega)
+    | exact fits_of_le_globalMetaLen_comp hb_pos hw hnU hU (by wram_omega))
   all_goals (
     have hc_dir : q_b < dirSlabsPerBucket N := by assumption
     have hdir_lt := gmSlabDirIdx_lt hb_pos hb hc_dir
     first
     | (refine ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, ?_⟩, ?_⟩
        · split_ifs <;> simp [runClient_state_writeCompGMGenProg, hfr]
-       · simp only [cpN_mk]; unfold gmSlabDirIdx at hdir_lt; omega)
-    | (refine fits_of_le_globalMetaLen_comp hb_pos hw hnU hU ?_
-       unfold gmSlabDirIdx gmSlabDirBase at *; omega))
+       · simp only [cpN_mk]; wram_omega)
+    | exact fits_of_le_globalMetaLen_comp hb_pos hw hnU hU (by wram_omega))
 
 private def CompGmPushFinishPre (w : ℕ) :
     ((CompParams × ℕ) × (ℕ × ℕ)) × ℕ → Memory.State → Prop
@@ -314,16 +311,14 @@ private theorem realizesBounded_compGmPushFinish :
     obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hb_pos, hb, hq_le_p, hp_lt⟩ := h
     have hq_idx_lt : gmQIdx b < globalMetaLen N := gmQIdx_lt hb_pos hb
     have htop_idx_lt : gmSlabTopIdx b < globalMetaLen N := gmSlabTopIdx_lt hb_pos hb
-    have h0_lt : 0 < globalMetaLen N := by unfold globalMetaLen; omega
+    have h0_lt : 0 < globalMetaLen N := by wram_omega
     have hmax_le : maxFullSlabs N ≤ N := maxFullSlabs_le N
     simp only [StateTransitionSpec.clientState, runClient_state_writeCompGMGenProg] at *)
   all_goals try exact lt_of_le_of_lt (by omega) hU
   all_goals try (
     refine ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, ?_⟩
-    simp only [cpN_mk]; unfold gmSlabTopIdx gmQIdx at *; omega)
-  all_goals (
-    refine fits_of_le_globalMetaLen_comp hb_pos hw hnU hU ?_
-    unfold gmSlabTopIdx gmQIdx at *; omega)
+    simp only [cpN_mk]; wram_omega)
+  all_goals exact fits_of_le_globalMetaLen_comp hb_pos hw hnU hU (by wram_omega)
 
 private def CompGmPushApplyPre (w : ℕ) :
     ((CompParams × ℕ) × ℕ) × ((ℕ × ℕ) × ℕ) → Memory.State → Prop
@@ -364,9 +359,7 @@ private theorem realizesBounded_compGmPushRead :
     simp only [hq_eq, htop_eq, StateTransitionSpec.clientState,
       runClient_state_readCompGMGenProg] at *)
   all_goals try exact ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, by simp only [cpN_mk]; omega⟩
-  all_goals (
-    refine fits_of_le_globalMetaLen_comp hb_pos hw hnU hU ?_
-    unfold gmSlabTopIdx gmQIdx at *; omega)
+  all_goals exact fits_of_le_globalMetaLen_comp hb_pos hw hnU hU (by wram_omega)
 
 theorem realizesBounded_compGmPushSlabGen :
     RealizesBounded .exact compGmPushSlabGenProg
@@ -393,21 +386,19 @@ theorem validProg_compGmPushSlabGen {w : ℕ} {d : (CompParams × ℕ) × ℕ} {
   obtain ⟨hq_lt, hq_eq, htop_lt, htop_eq, h0_lt⟩ := gmPush_q_indices hb_pos hb
   dsimp only [compGmPushSlabGenProg]
   refine validProg_bind (by
+    have rd {i : ℕ} (hi : i < globalMetaLen N) :=
+      validProg_readCompGMGen (d := ((mkCompParams U V w N, metaBase), i)) ⟨mkEnv s rfl, hi⟩
     dsimp only [compGmPushReadProg]
     rw [hq_eq, htop_eq]
-    refine validProg_bind (validProg_readCompGMGen ⟨mkEnv s rfl, hq_lt⟩) ?_
-    rw [clientState_readCompGMGenProg]
-    refine validProg_bind (validProg_readCompGMGen ⟨mkEnv s rfl, h0_lt⟩) ?_
-    rw [clientState_readCompGMGenProg]
-    exact validProg_bind (validProg_readCompGMGen ⟨mkEnv s rfl, htop_lt⟩) (validProg_pure _)) ?_
+    valid_prog [rd hq_lt, rd h0_lt, rd htop_lt] with [clientState_readCompGMGenProg]) ?_
   rw [clientState_compGmPushReadProg, clientResult_compGmPushReadProg hb_pos hb s]
   set q_b := compGmAt metaBase U w N s.mem (gmQIdx b)
   set p_new := compGmAt metaBase U w N s.mem 0
   set top_old := compGmAt metaBase U w N s.mem (gmSlabTopIdx b)
   have hp4 : gmSlabMetaBase N + (p_new + p_new + (p_new + p_new)) = gmSlabOwnerBIdx N p_new := by
-    unfold gmSlabOwnerBIdx; omega
+    wram_omega
   have ht4 : gmSlabMetaBase N + (top_old + top_old + (top_old + top_old)) + 3 =
-      gmSlabAboveIdx N top_old := by unfold gmSlabAboveIdx; omega
+      gmSlabAboveIdx N top_old := by wram_omega
   dsimp only [compGmPushApplyProg, compGmPushWriteOwnerProg, compGmPushWriteLinksProg,
     compGmPushFinishProg, succinct_param_simps]
   simp only [bind_assoc, hp4, ht4, hq_eq, htop_eq]

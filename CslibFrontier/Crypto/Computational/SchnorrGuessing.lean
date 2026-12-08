@@ -11,7 +11,8 @@ public import CslibFrontier.Crypto.Computational.SchnorrEavesdrop
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Guessing attacks on Schnorr identification
@@ -111,9 +112,7 @@ private theorem inv_two_pow_le_succProbability_bind_guessing (dGen : PMF F.Desc)
     refine le_trans ?_
       (le_tsum _ fun i : Fin (k n) => if h : i.val < m n then r₀ ⟨i, h⟩ else false)
     simp [PMF.uniformOfFintype_apply, hpad]
-  rw [Game.succProbability, ← ENNReal.toNNReal_coe ((1 : ℝ≥0) / 2 ^ k n)]
-  refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_
-  rwa [ENNReal.coe_div (by positivity), ENNReal.coe_one, ENNReal.coe_pow, ENNReal.coe_ofNat]
+  ennreal_to_nnreal [Game.succProbability] using key
 
 /-- **The guessing impersonator succeeds with probability at least `1 / 2 ^ k n`**
 ([BonehShoup2023], Section 19.1.1) whenever the prepared-challenge length satisfies `m n ≤ k n`
@@ -152,13 +151,12 @@ theorem inv_two_pow_le_succProbability_schnorrDirectProbGame (setup : ℕ → PM
 polynomial time (`ComputableInPolyTime m encUnary encUnary`). -/
 theorem isPPT_schnorrGuessingImpersonator {m : ℕ → ℕ}
     (hm : ComputableInPolyTime m encUnary encUnary) : (F.schnorrGuessingImpersonator m).IsPPT := by
-  refine ⟨?_, ?_⟩
-  · have h := F.isPPTOn_schnorrSimulatedTranscript
-      (encIn := encProd encUnary (encProd F.encDesc encBits))
-      (n := fun p => p.1) (d := fun p => p.2.1) (u := fun p => p.2.2) (m := fun p => m p.1)
-      (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
-    exact h.bind_with (ComputableInPolyTime.isPPTOn (by fun_prop))
-  · exact ComputableInPolyTime.isPPTOn (by fun_prop)
+  have _ := F.isPPTOn_schnorrSimulatedTranscript
+    (encIn := encProd encUnary (encProd F.encDesc encBits))
+    (n := fun p => p.1) (d := fun p => p.2.1) (u := fun p => p.2.2) (m := fun p => m p.1)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+  exact ⟨by realize_ppt [schnorrGuessingImpersonator],
+    by realize_ppt [schnorrGuessingImpersonator]⟩
 
 variable (F) in
 /-- Eavesdropping guessing adversary that discards overheard conversations and runs
@@ -174,12 +172,8 @@ polynomial time in unary. -/
 theorem isPPT_schnorrGuessingEavesdropper {m : ℕ → ℕ}
     (hm : ComputableInPolyTime m encUnary encUnary) :
     (F.schnorrGuessingEavesdropper m).IsPPT := by
-  have hBase := F.isPPT_schnorrGuessingImpersonator hm
-  refine ⟨?_, hBase.2⟩
-  exact hBase.1.preprocess
-    (prepare := fun p : ℕ × F.Desc × List Bool × List (List Bool × List Bool × List Bool) =>
-      (p.1, (p.2.1, p.2.2.1)))
-    (by fun_prop)
+  have ⟨h1, h2⟩ := F.isPPT_schnorrGuessingImpersonator hm
+  exact ⟨by realize_ppt [schnorrGuessingEavesdropper], h2⟩
 
 /-- Guessing lower bound in the native eavesdropping game `schnorrEavesdropProbGame`: ignoring the
 `Q n` overheard transcripts, `schnorrGuessingEavesdropper m` succeeds with probability at least

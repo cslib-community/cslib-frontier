@@ -15,7 +15,7 @@ public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalStep
 /-!
 # Complete live transitions of the native Chan–He worklist
 
-One transition executes the seven pops, both complete modulus searches, all three actual
+One transition executes the seven-word pop, both complete modulus searches, all three actual
 histogram/packing calls, output delivery and the three reversed child pushes. Its invariant
 preserves exact existing-node output, live arrays, the actual prime bitmap, and the space
 reservations paid for by the strictly decreasing work measure.
@@ -37,14 +37,14 @@ open Cslib.Algorithms.ThreeSum.ChanHe (Node)
 /-- Execute and verify the whole live native worklist transition. -/
 theorem live_transition {a : Arena} {w : ℕ} {target : List Node}
     (e : Entry) (es : List Entry) (ns : List (ℕ × Node)) (x : Data 128)
-    (ha : a.Separated) (hw : a.Ready w) (h2 : Fits (w + 2) 2)
+    (ha : a.Separated) (hw : a.Ready w)
     (hcap : Fits (w + 2) (a.stack + a.capacity))
     (h : (Cursor.mk (e :: es) ns).Invariant a w target x)
     (hf : e.fuel ≠ 0) (hn : ∀ j, (e.data j).length ≠ 0) :
     ∃ (s : Cursor) (y : Data 128),
       ExecWithin (w + 2) body x y (visitTime a.n a.m a.N + 314) ∧
       s.Invariant a w target y ∧ s.work < (Cursor.mk (e :: es) ns).work := by
-  obtain ⟨p, hp, hstack, hl, hframe, hpr⟩ := pop_entry x e es h2 hcap h.stack
+  obtain ⟨p, hp, hstack, hl, hframe, hpr⟩ := pop_entry x e es hcap h.stack
   obtain ⟨ph, pc, hc, frame, -, oldStored, oldEnds, oldBitmap, hfloor⟩ :=
     Arena.preserved_of_stack_frame x p ha h.controls h.bitmap h.stored h.around h.ends h.floor
       hframe (fun i hi hi' => hpr i (Or.inl hi') (Or.inr hi))
@@ -71,7 +71,7 @@ theorem live_transition {a : Arena} {w : ℕ} {target : List Node}
   have vstack := em.stack ha hc (hv.bounded (hp.bounded h.bounded))
     (es.flatMap Entry.words) hstack (by have := ha.2.1; have := ha.2.2.1; omega)
   obtain ⟨y, hy, hystack, hyframe, hyr⟩ := pushChildren_exec v (es.flatMap Entry.words)
-    (hv.bounded (hp.bounded h.bounded)) vcontrols.2.2.2.2.2.2.2.2.2.2 h2 hcap vstack capacity
+    (hv.bounded (hp.bounded h.bounded)) vcontrols.2.2.2.2.2.2.2.2.2.2 hcap vstack capacity
   have yreg (i : Fin 128) (hi : 71 ≤ i.val) (hi' : i.val < 96) :
       y.regs i = v.regs i := hyr i (Or.inl ⟨hi, hi'⟩)
   have ylow (q' : ℕ) (hq' : q' < a.stack) : y.mem q' = p.mem q' :=

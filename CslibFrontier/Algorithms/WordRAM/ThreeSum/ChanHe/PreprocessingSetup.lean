@@ -11,7 +11,7 @@ public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingProg
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingLayout
 import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingReserve
 import CslibFrontier.Computability.WordRAM.SymbolicExec.CanonicalCall
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 
 /-!
 # Initialization stage contracts for native preprocessing
@@ -65,8 +65,7 @@ structure Saved (κ n : ℕ) (x : Data 128) : Prop where
 theorem Saved.congr {κ n : ℕ} {x y : Data 128} (h : Saved κ n x)
     (hr : ∀ i : Fin 128, 109 ≤ i.val → (i.val ≤ 120 ∨ i.val = 126) →
       y.regs i = x.regs i) : Saved κ n y := by
-  cases h
-  constructor <;> rw [hr _ (by decide) (by decide)] <;> assumption
+  struct_frame h
 
 /-- Saving computed scalars and initializing the outer constants changes no memory. -/
 theorem snapshot_exec {κ n w : ℕ} (x : Data 128)
@@ -75,11 +74,8 @@ theorem snapshot_exec {κ n w : ℕ} (x : Data 128)
     (hc : x.regs Frontend.descriptorCount = (Frontend.layout κ n).count)
     (he : x.regs Frontend.heapEnd = (Frontend.layout κ n).endpoint)
     (h6 : Fits w 6) : ∃ y, Exec w snapshot x y 13 ∧ Saved κ n y ∧ y.mem = x.mem := by
-  obtain ⟨hf, hU, hm, hΛ, hN⟩ : _ ∧ _ ∧ _ ∧ _ ∧ _ :=
-    ⟨hp.fuel, hp.magnitude, hp.primeBound, hp.digits, hp.packedLen⟩
-  simp only [Data.comap_regs] at hf hU hm hΛ hN
   refine WP.Exact.exists_exec ?_
-  wram_exec [snapshot, hb, hc, he, hf, hU, hm, hΛ, hN]
+  wram_exec * [snapshot, hp.fuel, hp.magnitude, hp.primeBound, hp.digits, hp.packedLen]
   exact ⟨by constructor <;> wram_simp [Frontend.layout], by wram_simp⟩
 
 /-- Compute the actual shared bitmap from the already computed frontend and numeric parameters. -/
@@ -106,12 +102,9 @@ theorem primes_exec {κ n w : ℕ} (x : Data 128) (hs : Saved κ n x)
       y.mem = PrimeTable.memory x.mem base (m + 1) ∧
       y.regs (primeRegisters PrimeTable.count) = (Nat.primesLE m).card := by
     refine WP.exists_execWithin ?_
-    wram_exec [preparePrimes, hs.limit, hs.endpoint]
+    wram_exec * [preparePrimes, hs.limit, hs.endpoint]
     wram_call (PrimeTable.exec _
-      (by wram_simp [primeRegisters]; exact hfit.of_le (by change m + 3 ≤ base + m + 4; omega))
-      (by
-        wram_simp [primeRegisters]
-        exact hfit.of_le (by change base + (m + 1) ≤ base + m + 4; omega)))
+      (by wram_simp [primeRegisters]; fits) (by wram_simp [primeRegisters]; fits))
       canonical hpi with z ⟨hmem, hcount, _, _⟩
     exact ⟨by wram_simp [primeRegisters]; dsimp only [m]; omega,
       by wram_simp [primeRegisters, hmem, m, base],
@@ -149,11 +142,10 @@ theorem setupTraversal_exec {κ n w : ℕ} (x : Data 128) (hs : Saved κ n x)
   have hc' := hc
   dsimp only [primeRegisters, PrimeTable.count] at hc'
   refine WP.Exact.exists_exec ?_
-  wram_exec [setupTraversal, hs.limit, hs.digits, hs.magnitude, hs.length, hs.endpoint, hs.fuel,
+  wram_exec * [setupTraversal, hs.limit, hs.digits, hs.magnitude, hs.length, hs.endpoint, hs.fuel,
     hs.one, hs.four, hc', hdiv]
-  refine ⟨?_, ?_, by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp⟩
-  · constructor <;> wram_simp [hs.base, hs.count, hs.fuel, hs.magnitude, hs.limit,
-      hs.digits, hs.length, hs.endpoint, hs.index, hs.stride, hs.one, hs.zero, hs.four]
+  refine ⟨by struct_frame hs, ?_, by wram_simp, by wram_simp, by wram_simp, by wram_simp,
+    by wram_simp⟩
   · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     all_goals wram_simp [arena]
     all_goals omega
@@ -172,39 +164,17 @@ theorem finish_exec {κ n w : ℕ} (x : Data 128) (hs : Saved κ n x)
       y.regs Traversal.outputCount = 0 ∧ y.regs Traversal.heap = (arena κ n x.mem).floor ∧
       y.regs outputCapacity = (arena κ n x.mem).outputCapacity ∧
       y.regs heapFloor = (arena κ n x.mem).floor ∧ y.mem = x.mem := by
-  let a := arena κ n x.mem
-  obtain ⟨p, he, hpower, _, hmem, hregs⟩ := reserve_exec x hp hr hs.zero hs.one hscalar hpow
-  have ps : Saved κ n p := hs.congr (fun i hi hj => hregs i
-    (by intro hh; subst i; norm_num [power] at hj)
-    (by intro hh; subst i; norm_num [remaining] at hj))
-  have pc : a.Controls p := hc.congr (by
-    intro i hi
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hi
-    exact hregs i (by intro hh; subst i; norm_num [power] at hi)
-      (by intro hh; subst i; norm_num [remaining] at hi))
-  have pcount : p.regs Traversal.outputCount = 0 := by regs_frame
   have hcap : Fits w ((Frontend.layout κ n).count *
       3 ^ (Cslib.Algorithms.ThreeSum.ChanHe.fuel n + 1)) :=
     hfloor.of_le (by dsimp only [arena]; omega)
-  have hout : p.regs Traversal.outputs = a.table := pc.2.2.2.2.2.2.1
-  have hfl_eq : a.table + (Frontend.layout κ n).count *
+  have hfl_eq : (arena κ n x.mem).table + (Frontend.layout κ n).count *
       3 ^ (Cslib.Algorithms.ThreeSum.ChanHe.fuel n + 1) = (arena κ n x.mem).floor := rfl
-  obtain ⟨y, hz, hycount, hyheap, hycap, hyfl, hym⟩ : ∃ y,
-      Exec w finishLayout p y 3 ∧
-      y.regs Traversal.outputCount = 0 ∧ y.regs Traversal.heap = (arena κ n x.mem).floor ∧
-      y.regs outputCapacity = (arena κ n x.mem).outputCapacity ∧
-      y.regs heapFloor = (arena κ n x.mem).floor ∧ y.mem = p.mem := by
-    refine WP.Exact.exists_exec ?_
-    wram_exec [finishLayout, ps.count, hpower, hout, hfl_eq]
-    exact ⟨by wram_simp [pcount], by wram_simp, by wram_simp [arena], by wram_simp, by wram_simp⟩
-  have ys : Saved κ n y := ps.congr fun i hi hj =>
-    hz.within.regs_eq ((by decide : ∀ i : Fin 128, 109 ≤ i.val →
-      (i.val ≤ 120 ∨ i.val = 126) → finishLayout.Preserves i) i hi hj)
-  have yc : (arena κ n x.mem).Controls y := pc.congr fun i hi =>
-    hz.within.regs_eq ((by decide : ∀ i : Fin 128,
-      i.val ∈ [71, 72, 73, 74, 75, 76, 78, 80, 81, 82, 83] →
-      finishLayout.Preserves i) i hi)
-  exact ⟨y, (he.seq hz.within).mono (by omega), ys, yc, hycount, hyheap, hycap, hyfl,
-    hym.trans hmem⟩
+  refine WP.exists_execWithin ?_
+  wram_call (reserve_exec x hp hr hs.zero hs.one hscalar hpow) with p ⟨hpower, _, hmem, hregs⟩
+  have hout : p.regs Traversal.outputs = (arena κ n x.mem).table := by
+    have := hc.2.2.2.2.2.2.1; regs_frame
+  wram_exec * [finishLayout, hs.count, hpower, hout, hfl_eq]
+  exact ⟨by struct_frame hs, by struct_frame hc, by regs_frame, by wram_simp,
+    by wram_simp [arena], by wram_simp, by wram_simp [hmem]⟩
 
 end Cslib.Algorithms.WordRAM.ThreeSum.ChanHe.Preprocessing

@@ -12,14 +12,8 @@ public import CslibFrontier.Crypto.Computational.OneWay.NP
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Computability.Complexity.Classes.BPP.Reduction
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
 import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Probability.PMF.Bool
 
@@ -70,7 +64,7 @@ as well (`Cslib.Crypto.OneWay.SAT_notMem_BPP`).
 
 namespace Cslib.Crypto
 
-open Complexity Probability Turing.MultiTapeTM ComputableInPolyTime
+open Complexity Probability Turing.MultiTapeTM
 
 variable {f : List Bool → List Bool}
 
@@ -94,12 +88,10 @@ theorem isPPT_randomizedPreimageSearch {p : Polynomial ℕ}
     {V : (ℕ × List Bool × List Bool) × List Bool → Bool}
     (hV : ComputableInPolyTime V (encProd encPreimagePrefix encBits) encBool) :
     IsPPT encBits (randomizedPreimageSearch p V) := by
-  refine IsPPTOn.isPPT (IsPPTOn.map_with
-    (((unary_eval p).comp ((encoding_length encPreimagePrefix).comp
-      ((fst _ _).prod ((snd _ _).prod ((bitsReplicate false).comp (fst _ _)))))).sampleList)
-    (computableInPolyTime_preimageSearch_of_input ?_ (fst _ _)))
-  exact hV.comp ((snd _ _).prod (bitsTakeWithInput (fst _ _).snd'
-    ((unary_eval p).comp ((encoding_length encPreimagePrefix).comp (snd _ _)))))
+  have _ := ComputableInPolyTime.unary_eval p
+  have _ := ComputableInPolyTime.encoding_length encPreimagePrefix
+  refine IsPPTOn.isPPT (IsPPTOn.map_with (by realize_ppt [searchCoinLength])
+    (computableInPolyTime_preimageSearch_of_input (by realize_ppt) (by realize_ppt)))
 
 /-- A decider with error at most `2 ^ (-q(L))` errs on a uniformly random prefix of a coin
 string with probability at most `2 ^ (-q(L))`. -/

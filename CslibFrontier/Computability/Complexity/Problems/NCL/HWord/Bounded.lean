@@ -61,7 +61,7 @@ private theorem getD_rowArray (v : (diagram (n := n) H hq).Vtx Prim.interp) :
 /-- The actual emitted graph has the fixed bandwidth under its computed row order. -/
 def layoutCertificate :
     ConstraintGraph.BandwidthCertificate ((diagram (n := n) H hq).graph Prim.interp)
-      (layoutBound q) := by
+      (layoutBound q) :=
   let base := (vertexEquiv Prim.interp (diagram (n := n) H hq)).trans
     (finCongr (show ((diagram (n := n) H hq).vertexList Prim.interp).length =
       (rowArray (n := n) H hq).length from List.length_ofFn.symm))
@@ -69,22 +69,21 @@ def layoutCertificate :
       (rowArray (n := n) H hq).getD (base v).val 0 =
         Planar.Embedding.planeVertexRow (vertices H hq) (vertices_wellFormed H hq)
           (vertexRow H hq) (ownerRow H hq) v := getD_rowArray H hq v
-  refine ConstraintGraph.BandwidthCertificate.ofRowArray (d := 2) _
-    (rowArray (n := n) H hq) base ?_ ?_
-  · intro r
-    simp only [hrow]
-    exact Planar.Embedding.planeVertexRow_card_le (vertices H hq) (vertices_wellFormed H hq)
-      (vertexRow H hq) (portRow H hq) (ownerRow H hq)
-      (vertexLabels_pairwise H hq) (pairLabels_pairwise H hq)
-      (fun p _ => portRow_bounds H hq p) _ _ _
-      (fun r => by simpa only [Nat.card_eq_fintype_card] using vertexRow_card_le H hq r)
-      (fun r => by simpa only [Nat.card_eq_fintype_card] using ownerRow_card_le H hq r)
-      (incidenceRow_length_le H hq) r
-  · intro u v p hp r hr he
-    simp only [hrow]
-    exact Planar.Embedding.planeVertexRow_edge_bounds (vertices H hq)
-      (vertices_wellFormed H hq) (vertexRow H hq) (portRow H hq) (ownerRow H hq)
-      (vertexLabels_pairwise H hq) (pairLabels_pairwise H hq)
-      (fun p _ => portRow_bounds H hq p) (vertexRow_port_bounds H hq) u v p hp r hr he
+  ConstraintGraph.BandwidthCertificate.ofRowArray (d := 2) _ (rowArray (n := n) H hq) base
+    (fun r => by
+      simp only [hrow]
+      exact Planar.Embedding.planeVertexRow_card_le (vertices H hq) (vertices_wellFormed H hq)
+        (vertexRow H hq) (portRow H hq) (ownerRow H hq)
+        (vertexLabels_pairwise H hq) (pairLabels_pairwise H hq)
+        (fun p _ => portRow_bounds H hq p) _ _ _
+        (fun r => by simpa only [Nat.card_eq_fintype_card] using vertexRow_card_le H hq r)
+        (fun r => by simpa only [Nat.card_eq_fintype_card] using ownerRow_card_le H hq r)
+        (incidenceRow_length_le H hq) r)
+    (fun u v p hp r hr he => by
+      simp only [hrow]
+      exact Planar.Embedding.planeVertexRow_edge_bounds (vertices H hq)
+        (vertices_wellFormed H hq) (vertexRow H hq) (portRow H hq) (ownerRow H hq)
+        (vertexLabels_pairwise H hq) (pairLabels_pairwise H hq)
+        (fun p _ => portRow_bounds H hq p) (vertexRow_port_bounds H hq) u v p hp r hr he)
 
 end Cslib.Complexity.NCL.HWord.Planarized

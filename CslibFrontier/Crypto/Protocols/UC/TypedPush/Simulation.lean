@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Link
 import CslibFrontier.Languages.Probabilistic.Vector.Perm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Option.Compare
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Stuttering Simulation and Node Reindexing for `UC.TypedPush`
@@ -425,8 +426,7 @@ private theorem reindexNode_step_aux {Node₁ Node₂ : Type} (e : Node₁ ≃ N
       (ts.stepNode S.wiring (e.symm j) out, st.updateNode (e.symm j) s'))
   refine ⟨((S.comp (e.symm j)).handle inp' (st.node (e.symm j))).eval.map f,
     fun y hy => ?_, ?_, ?_⟩
-  · simp only [PMF.mem_support_map_iff] at hy
-    rcases hy with ⟨⟨out, s'⟩, _, rfl⟩
+  · supp_cases hy with ⟨⟨out, s'⟩, -, rfl⟩
     dsimp only [f]
     refine ⟨?_, fun k => by
         cases out with
@@ -483,8 +483,7 @@ private theorem reindex_step_eq {Node₁ Node₂ : Type} (e : Node₁ ≃ Node�
         { reindexSysState e st with env := e' }),
         (ts.stepEnv S.wiring out, { st with env := e' }))
     refine ⟨(S.env.handle d st.env).eval.map f, fun y hy => ?_, ?_, ?_⟩
-    · simp only [PMF.mem_support_map_iff] at hy
-      rcases hy with ⟨⟨out, e'⟩, _, rfl⟩
+    · supp_cases hy with ⟨⟨out, e'⟩, -, rfl⟩
       dsimp only [f]
       refine ⟨?_, fun k => by cases out <;> simp only [SchedulerState.stepEnv_emit,
           SchedulerState.stepEnv_decide, hh k],
@@ -507,8 +506,8 @@ private theorem reindex_step_eq {Node₁ Node₂ : Type} (e : Node₁ ≃ Node�
         ht'.trans (reindexNodeTokAux_eq e (e i) i (e.symm_apply_apply i).symm inp)
       refine ⟨PMF.pure (({ ts' with token := .env .resume }, reindexSysState e st),
           ({ ts with token := .env .resume }, st)), fun y hy => ?_, ?_, ?_⟩
-      · simp only [PMF.mem_support_pure_iff] at hy
-        rcases hy with ⟨rfl, rfl⟩; exact ⟨rfl, hh, ho'.trans hOut.symm, rfl⟩
+      · supp_cases hy
+        exact ⟨rfl, hh, ho'.trans hOut.symm, rfl⟩
       · rw [PMF.pure_map, step_node_of_mem_halted _ ho' ht'' ((hh i).mp hi), ProbComp.eval_pure]
       · rw [PMF.pure_map, step_node_of_mem_halted S hOut hTok hi, ProbComp.eval_pure]
     · exact reindexNode_step_eq e S ts st ts' hh i inp hOut ho' hTok ht' hi
@@ -535,10 +534,7 @@ theorem eval_run_reindexSystem {Node₁ Node₂ : Type} [DecidableEq Node₁] [F
         ⟨e₀, fun i => cast (congrArg (fun x => (S.comp x).State)
           (e.symm_apply_apply i)) (n (e i))⟩))
   refine eval_run_burst_eq_of_one bs aux fuel ⟨μ₀, fun st hst => ?_, ?_, ?_⟩
-  · rw [PMF.mem_support_bind_iff] at hst
-    rcases hst with ⟨e₀, _, hst'⟩
-    rw [PMF.mem_support_map_iff] at hst'
-    rcases hst' with ⟨n, _, rfl⟩
+  · supp_cases hst [μ₀] with ⟨e₀, -, n, -, rfl⟩
     refine ⟨rfl, fun _ => by simp only [SchedulerState.initial, Finset.notMem_empty], rfl,
       congrArg (SystemState.mk (S := reindexSystem e S) e₀) (funext fun j => ?_)⟩
     exact (cast_pi_eq (δ := fun x : Node₁ => (S.comp x).State) (f := e.symm)

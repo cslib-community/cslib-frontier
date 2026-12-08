@@ -10,11 +10,11 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.SchnorrRelatedNonce
 public import CslibFrontier.Crypto.Computational.SchnorrSignature.NativeROM
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Key recovery from leaked Schnorr signing randomness
@@ -120,27 +120,8 @@ theorem isOraclePPTOn_schnorrLeakedNonceWordAdversary (F : PrimeOrderGroupFamily
     IsOraclePPTOn
       (encProd F.encDesc (encProd encUnary (encProd encBits (encProd encBits encBits))))
       encBits F.schnorrLeakedNonceWordAdversary := by
-  have hdef : F.schnorrLeakedNonceWordAdversary = fun input =>
-      (fun roOut => F.schnorrRelatedNonceExtractWord (input.1, [], input.2.2.2.2, [], [], roOut,
-        ((Decoder.bits.pair Decoder.bits).decode input.2.2.2.1).2)) <$>
-        (List.take input.2.1 <$> ProbOracleComp.query ((), encProd encBits encBits
-          (input.2.2.1, ((Decoder.bits.pair Decoder.bits).decode input.2.2.2.1).1))) := by
-    funext ⟨d, m, msg, sig, rBits⟩
-    rfl
-  rw [hdef]
-  let E := encProd F.encDesc (encProd encUnary (encProd encBits (encProd encBits encBits)))
-  have hreq : ComputableInPolyTime
-      (fun x : F.Desc × ℕ × List Bool × List Bool × List Bool =>
-        encProd encBits encBits
-          (x.2.2.1, ((Decoder.bits.pair Decoder.bits).decode x.2.2.2.1).1))
-      E encBits :=
-    ((by fun_prop : ComputableInPolyTime _ E (encProd encBits encBits))).encoding_comp
-  refine (IsOraclePPTOn.query_take () hreq (by fun_prop)).map_with ?_
-  exact F.computableInPolyTime_schnorrRelatedNonceExtractWord.comp
-    (g := fun p : (F.Desc × ℕ × List Bool × List Bool × List Bool) × List Bool =>
-      (p.1.1, [], p.1.2.2.2.2, [], [], p.2,
-        ((Decoder.bits.pair Decoder.bits).decode p.1.2.2.2.1).2))
-    (by fun_prop)
+  have _ := F.computableInPolyTime_schnorrRelatedNonceExtractWord
+  realize_ppt [schnorrLeakedNonceWordAdversary]
 
 /-- Native `WordOracleComp` leaked-randomness key-recovery game: `schnorrSigKeyGen` draws
 `(pk, sk)`, `sampleExp` draws signing randomness `r`, signing executes the exact steps of

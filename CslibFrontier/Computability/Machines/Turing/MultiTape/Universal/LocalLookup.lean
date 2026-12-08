@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Opt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OnWords
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.AppendOutput
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendCursor
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -323,9 +324,7 @@ private theorem request_length {r : Request} (hq : r.state ≤ descLen r.desc)
   have hli := length_eSym_le hi
   have hll := length_eSym_le hl
   have hlr := length_eSym_le hr
-  simp only [eRequest_apply, length_encProd, encDelimited_apply, length_delimit,
-    encUnary_apply, List.length_replicate, descLen] at *
-  omega
+  enc_len [eRequest_apply, encDelimited_apply, descLen] at *
 
 /-- A single native controller looks up a fitting key for two simulated work tapes. The selected
 tapes comprise blank scratch followed by nine registers: description, active unary state, capped

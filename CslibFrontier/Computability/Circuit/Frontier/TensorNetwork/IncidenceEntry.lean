@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceNetwork
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TruncatedRing
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.VertexDesc
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.PolyTime.ParityFactorEval
 public import CslibFrontier.Foundations.Data.BitString.Combination
 public import CslibFrontier.Foundations.Data.BitString.Enumeration
@@ -131,18 +132,23 @@ all of whose variables `v` have `(t, v)` chosen. -/
 @[expose] def chosenBy (sel : List (ℕ × ℕ)) (w : List Bool) : List (ℕ × ℕ) :=
   ((sel.zip w).filter (·.2)).map (·.1)
 
-/-- The descriptor of a row: the precision `P`, the truncation order `ℓ`, the tests of its group
-and its blocks. -/
-abbrev RowDesc : Type := ℕ × ℕ × List (List (List ℕ)) × List Block
-
 /-- The context of the sum of a row: `P`, `ℓ`, the tests and the selected incidences. -/
-abbrev RowCtx : Type := ℕ × ℕ × List (List (List ℕ)) × List (ℕ × ℕ)
+structure RowCtx where
+  /-- Precision parameter `P` for working modulo `2 ^ P`. -/
+  P : ℕ
+  /-- Truncation order `ℓ` for polynomial coefficients modulo `V ^ ℓ`. -/
+  ℓ : ℕ
+  /-- Sparse equations (tests) belonging to this test group. -/
+  tests : List (List (List ℕ))
+  /-- Selected incidences `(t, v)` for the current block indices. -/
+  sel : List (ℕ × ℕ)
+  deriving DecidableEq, Inhabited
 
 /-- **One term of the sum of a row**, at a word `w` on the selected incidences: add
 `(-1) ^ (|sel| - |w|) ∏_t B(m_t; V)` to the accumulator, keeping the context. -/
 @[expose] def rowBody : (ℕ × List Bool) × RowCtx × List ℕ → RowCtx × List ℕ
-  | ((_, w), (P, ℓ, tests, sel), acc) =>
-    ((P, ℓ, tests, sel),
+  | ((_, w), ⟨P, ℓ, tests, sel⟩, acc) =>
+    (⟨P, ℓ, tests, sel⟩,
       if (sel.length - w.count true) % 2 = 0 then
         add P (truncFl ℓ) acc (rowTerm P ℓ tests (chosenBy sel w))
       else
@@ -150,27 +156,24 @@ abbrev RowCtx : Type := ℕ × ℕ × List (List (List ℕ)) × List (ℕ × ℕ
 
 /-- **The sum of a row** over all words on its selected incidences, in enumeration order. -/
 @[expose] def rowSum : RowCtx → List ℕ
-  | (P, ℓ, tests, sel) =>
+  | ⟨P, ℓ, tests, sel⟩ =>
     ((enumList sel.length).foldl (fun st w => rowBody ((sel.length, w), st))
-      ((P, ℓ, tests, sel), zero (truncFl ℓ))).2
+      (⟨P, ℓ, tests, sel⟩, zero (truncFl ℓ))).2
 
 /-- The context of a row at the bits on its ports: its `P`, `ℓ` and tests, and the incidences
 selected by the indices. -/
 @[expose] def rowContext : RowDesc → List Bool → RowCtx
-  | (P, ℓ, tests, blocks), bs => (P, ℓ, tests, selected blocks (blockIndices blocks bs))
+  | ⟨P, ℓ, tests, blocks⟩, bs => ⟨P, ℓ, tests, selected blocks (blockIndices blocks bs)⟩
 
 /-- **The entry of a row**: zero (the empty list) at an invalid index, and the sum of the row
 otherwise. -/
 @[expose] def rowEntry : RowDesc → List Bool → List ℕ
-  | (P, ℓ, tests, blocks), bs =>
+  | ⟨P, ℓ, tests, blocks⟩, bs =>
     if validIndices blocks (blockIndices blocks bs) then
-      rowSum (rowContext (P, ℓ, tests, blocks) bs)
+      rowSum (rowContext ⟨P, ℓ, tests, blocks⟩ bs)
     else []
 
 /-! ### Columns -/
-
-/-- The descriptor of a column: the precision `P`, the variables of its group and its blocks. -/
-abbrev ColDesc : Type := ℕ × List ℕ × List Block
 
 /-- The number of variables selected by no incidence. -/
 @[expose] def unselectedCount (vars : List ℕ) (sel : List (ℕ × ℕ)) : ℕ :=
@@ -179,7 +182,7 @@ abbrev ColDesc : Type := ℕ × List ℕ × List Block
 /-- **The entry of a column**: the constant `2 ^ u` modulo `2 ^ P`, for `u` the number of its
 variables selected by no incidence. -/
 @[expose] def colEntry : ColDesc → List Bool → List ℕ
-  | (P, vars, blocks), bs =>
+  | ⟨P, vars, blocks⟩, bs =>
     [2 ^ unselectedCount vars (selected blocks (blockIndices blocks bs)) % 2 ^ P]
 
 /-! ### The entry procedure -/
@@ -208,14 +211,17 @@ abbrev encIncidences : List (ℕ × ℕ) ↪ List Bool := encList (encProd encNa
 /-- The encoding of a block: its incidences (`encIncidences`) and its selected number in unary. -/
 abbrev encBlock : Block ↪ List Bool := encProd encIncidences encUnary
 
-/-- The encoding of a row descriptor: `P` and `ℓ` in unary, then the tests and the blocks. -/
-abbrev encRowDesc : RowDesc ↪ List Bool :=
-  encProd encUnary (encProd encUnary (encProd (encList (encList (encList encNat)))
-    (encList encBlock)))
+/-- Unary precision `P`, unary truncation order `ℓ`, sparse tests and incidence blocks, in that
+order; the first three fields are framed. -/
+enc_structure encRowDesc : RowDesc where
+  P : encUnary, ℓ : encUnary,
+  tests : (encList (encList (encList encNat))),
+  blocks : (encList encBlock)
 
-/-- The encoding of a column descriptor: `P` in unary, then the variables and the blocks. -/
-abbrev encColDesc : ColDesc ↪ List Bool :=
-  encProd encUnary (encProd (encList encNat) (encList encBlock))
+/-- Unary precision `P`, variable indices and incidence blocks, in that order; the first two fields
+are framed. -/
+enc_structure encColDesc : ColDesc where
+  P : encUnary, vars : (encList encNat), blocks : (encList encBlock)
 
 /-- **The encoding of the descriptors**: a tag, then a row, a column or a table. -/
 abbrev encDesc : Desc ↪ List Bool := encSum encRowDesc (encSum encColDesc (encList encNat))
@@ -225,7 +231,7 @@ abbrev encDesc : Desc ↪ List Bool := encSum encRowDesc (encSum encColDesc (enc
 /-- The rows of an invalid index have entry zero. -/
 theorem rowEntry_of_not_valid {P ℓ : ℕ} {tests : List (List (List ℕ))} {blocks : List Block}
     {bs : List Bool} (h : validIndices blocks (blockIndices blocks bs) = false) :
-    rowEntry (P, ℓ, tests, blocks) bs = [] := by
+    rowEntry ⟨P, ℓ, tests, blocks⟩ bs = [] := by
   simp [rowEntry, h]
 
 @[simp] theorem length_factorCoeffs (P ℓ x : ℕ) : (factorCoeffs P ℓ x).length = ℓ := by

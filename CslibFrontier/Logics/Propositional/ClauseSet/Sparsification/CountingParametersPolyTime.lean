@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingParameters
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.Ring.GeomSum
 
 /-!
@@ -41,7 +41,7 @@ This is an implementation of the parameter-search bit-cost claim for `σ = 1/B`;
 certify tree construction, a counting algorithm, general rational encodings or runtime width.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Logic.PL.ClauseSet.Sparsification
 
@@ -61,35 +61,32 @@ private theorem depthCoeff_polyTime (k : ℕ) :
     induction n with
     | zero => simpa only [range_zero, sum_empty] using (const (encIn := encNat) 0)
     | succ n ih =>
-      simpa only [geom_sum_succ, Function.comp_def] using
-        binary_add.comp ((binary_mul' (binary_mul' (const 3) id') ih).prod (const 1))
-  exact binary_mul' (const 4) (hsum (k - 1))
+      simp only [geom_sum_succ]
+      polytime
+  polytime [countingDepthCoeff]
 
 private theorem accepts_polyTime (k : ℕ) :
     ComputableInPolyTime (fun p : ℕ × ℕ => decide (CountingExponentAccepts k p.1 p.2))
       (encProd encNat encUnary) encBool := by
-  have hB := fst encNat encUnary
-  have hM := binary_two_pow.comp (snd encNat encUnary)
-  have hC := (depthCoeff_polyTime k).comp hM
-  have hh := unary_to_binary.comp
-    (binary_clog_two.comp (binary_mul' (binary_mul' (const 4) hC) hM))
-  have hbudget := binary_le' (binary_mul' (binary_mul' hB (const (countingBChoiceCoeff k))) hh) hM
-  have hlarge := binary_le' (const (countingBChoiceCoeff k)) hM
-  simpa only [CountingExponentAccepts, Bool.decide_and, Function.comp_def] using
-    bool_and.comp (hlarge.prod hbudget)
+  have hM : ComputableInPolyTime (fun p : ℕ × ℕ => 2 ^ p.2) (encProd encNat encUnary) encNat :=
+    binary_two_pow.comp (snd encNat encUnary)
+  have _ := (depthCoeff_polyTime k).comp hM
+  have hh : ComputableInPolyTime
+      (fun p : ℕ × ℕ => Nat.clog 2 (4 * countingDepthCoeff k (2 ^ p.2) * 2 ^ p.2))
+      (encProd encNat encUnary) encNat :=
+    unary_to_binary.comp (binary_clog_two.comp (by polytime))
+  simpa only [CountingExponentAccepts, Bool.decide_and] using
+    bool_and' (binary_le' (const _) hM) (binary_le' (binary_mul' (by polytime) hh) hM)
 
 private theorem firstExponent_polyTime (k D : ℕ) :
     ComputableInPolyTime (firstExponent k D) encNat encUnary := by
-  have hcount : ComputableInPolyTime (fun B : ℕ => D + 2 * Nat.clog 2 B + 1)
-      encNat encUnary :=
-    unary_add' (unary_add' (const D) (unary_mul' (const 2) binary_clog_two)) (const 1)
-  exact (headD (encA := encUnary) 0).comp
-    (filterWithInput (range.comp hcount) (accepts_polyTime k))
+  have _ := accepts_polyTime k
+  polytime [firstExponent]
 
 private theorem boundedBase_polyTime (k D : ℕ) :
-    ComputableInPolyTime (boundedBase k D) encNat encNat :=
-  ((id' (encIn := encNat)).decide_eq' (const 0)).ite_decide (const 2)
-    (binary_two_pow.comp (firstExponent_polyTime k D))
+    ComputableInPolyTime (boundedBase k D) encNat encNat := by
+  have _ := firstExponent_polyTime k D
+  polytime [boundedBase]
 
 private theorem boundedBase_eq {k D : ℕ} (hk : 2 ≤ k)
     (hD : ∀ B, 1 ≤ B → Nat.clog 2 (countingThresholdBase k B) ≤ D + 2 * Nat.clog 2 B)

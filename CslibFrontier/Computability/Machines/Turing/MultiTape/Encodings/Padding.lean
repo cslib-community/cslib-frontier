@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Words
 public import CslibFrontier.Foundations.Data.BitString.List
+import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 
 /-!
 # Self-delimiting padding of bounded words
@@ -73,8 +74,6 @@ theorem word_eq_of_paddedBits_eq {bound : ℕ} {left right : List Bool}
     (hleft : left.length ≤ bound) (hright : right.length ≤ bound)
     (h : ofList (2 * bound + 1) (padWord bound left) =
       ofList (2 * bound + 1) (padWord bound right)) : left = right := by
-  apply word_eq_of_padWord_eq
-  simpa only [ofFn_ofList (length_padWord hleft), ofFn_ofList (length_padWord hright)] using
-    congrArg List.ofFn h
+  exact word_eq_of_padWord_eq (ofList_injOn _ (length_padWord hleft) (length_padWord hright) h)
 
 end Cslib.BitString

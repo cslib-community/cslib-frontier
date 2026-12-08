@@ -9,11 +9,12 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Oracle.LocalPure
 public import CslibFrontier.Computability.Complexity.Problems.WordProblem
-import CslibFrontier.Computability.Circuit.CompositionDepth
 import CslibFrontier.Computability.Circuit.Replication
 import CslibFrontier.Computability.Circuit.ReplicationDepth
+import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Circuit.Simulation
 import Mathlib.Algebra.BigOperators.Ring.List
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.GroupWithZero.WithZero
 
 /-!
@@ -162,7 +163,7 @@ private theorem exists_copiesCircuit (B : Circuit oracleSignature b w)
     rw [BitString.block_apply, Circuit.eval_comp, Circuit.eval_replicate_apply, hs]
     refine congrFun (congrArg _ (funext fun t => ?_)) j
     simp [BitString.block, substitute]
-  · exact (Circuit.depth_comp_le _ _).trans (Nat.add_le_add (Circuit.depth_replicate_le B k) hsd)
+  · circuit_bound
   · rw [Circuit.cost_program_comp, hsc f hf, Circuit.cost_program_replicate, Nat.zero_add]
 
 /-- **A tree of block circuits.** If `B` computes the product of `b ≥ 2` letters under the oracle,
@@ -213,8 +214,7 @@ private theorem exists_blockTree (val : BitString w → M) {code : M → BitStri
           val (substitute (paddedSource (code 1) L (i * b + j)) x)).prod,
         prod_range_mul fun m => val (substitute (paddedSource (code 1) L m) x),
         prod_range_padded val (hcode 1) x hLk]
-    · exact (Circuit.depth_comp_le _ _).trans
-        ((Nat.add_le_add hcd hsd).trans_eq (Nat.succ_mul _ _).symm)
+    · circuit_bound
     · have h2k : 2 * k ≤ b * k := Nat.mul_le_mul_right k hb
       have e : (2 * (t + 1) + 1) * b = (2 * t + 1) * b + 2 * b := by ring
       rw [Nat.mul_add]
@@ -301,8 +301,7 @@ private theorem exists_pureReduction_of_readOff (val : BitString w → M) (code 
   have hA1 : 1 ≤ ⌊((A + E.depth + 1 : ℕ) : ℝ) / ε⌋₊ := by
     refine Nat.le_floor ?_
     rw [Nat.cast_one, le_div_iff₀ hε]
-    push_cast
-    linarith [(A.cast_nonneg : (0 : ℝ) ≤ A), (E.depth.cast_nonneg : (0 : ℝ) ≤ E.depth)]
+    cast_linarith
   have hC0 : 0 ≤ max C 0 + (E.program.cost OracleOp.arity : ℝ) := by positivity
   refine ⟨max C 0 + E.program.cost OracleOp.arity, fun n => ?_⟩
   rcases Nat.eq_zero_or_pos n with rfl | hn
@@ -326,16 +325,12 @@ private theorem exists_pureReduction_of_readOff (val : BitString w → M) (code 
   have hkn : ((k * w : ℕ) : ℝ) ≤ ((p + k * w : ℕ) : ℝ) := Nat.cast_le.2 (Nat.le_add_left _ _)
   refine ⟨d, ?_, ?_, ?_, ?_, fun x => ?_⟩
   · have hd' : d.depth ≤ E.depth + ⌊(A : ℝ) / ε⌋₊ := by
-      rw [hdef]
-      refine (Circuit.depth_comp_le _ _).trans (Nat.add_le_add_left
-        ((Circuit.depth_append_le _ _).trans (max_le (by simp [Circuit.depth_wiring])
-          ((Circuit.depth_comp_le _ _).trans (by simpa [Circuit.depth_wiring] using hd)))) _)
+      circuit_bound [hdef]
     refine hd'.trans (Nat.le_floor ?_)
     have h₁ := (le_div_iff₀ hε).1 (Nat.floor_le (show 0 ≤ (A : ℝ) / ε by positivity))
     have h₂ := mul_le_of_le_one_right (E.depth.cast_nonneg : (0 : ℝ) ≤ E.depth) hε1.le
     rw [le_div_iff₀ hε]
-    push_cast
-    linarith
+    cast_linarith
   · rw [hcost, Nat.cast_add, add_mul]
     exact add_le_add (hw.trans (mul_le_mul (le_max_left _ _) hkn (Nat.cast_nonneg _)
       (le_max_right _ _))) (le_mul_of_one_le_right (Nat.cast_nonneg _) (Nat.one_le_cast.2 hn))

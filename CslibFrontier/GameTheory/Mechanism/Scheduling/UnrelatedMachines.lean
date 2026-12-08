@@ -13,11 +13,11 @@ public import CslibFrontier.GameTheory.Mechanism.VCG
 public import CslibFrontier.GameTheory.Mechanism.Vickrey
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Combinatorics.Pigeonhole
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.Fintype.EquivFin
 import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -801,40 +801,31 @@ theorem exists_groves_eq_minWorkMechanism :
   classical
   obtain ⟨f₀, hf₀⟩ :=
     GameTheory.Mechanism.exists_isWelfareMaximizing (ι := Machine) (Ω := Job → Machine)
-  let f : (Machine → (Job → Machine) → ℝ) → (Job → Machine) := fun B =>
-    if h : ∃ t, schedulingProfile t = B then minWorkAlloc h.choose else f₀ B
-  have hf_sched : ∀ t, f (schedulingProfile t) = minWorkAlloc t := by
-    intro t
-    have hex : ∃ t', schedulingProfile t' = schedulingProfile t := ⟨t, rfl⟩
-    dsimp only [f]
-    rw [dite_eq_left_of_eq_true (eq_true hex)]
-    set t' := hex.choose
-    have ht' : schedulingProfile t' = schedulingProfile t := hex.choose_spec
-    have hentry : ∀ k j, t' k j = t k j := by
-      intro k j
-      obtain ⟨k', hk'⟩ := exists_ne k
-      let σ₁ : Job → Machine := fun l => if l = j then k else k'
-      have h1 := congrFun (congrFun ht' k) σ₁
-      simp only [schedulingProfile, schedulingVal, rowLoad, neg_inj] at h1
-      have hsingle : ∀ m : Machine → Job → ℝ,
-          (∑ l with σ₁ l = k, m k l) = m k j := by
-        intro m
-        have hflt : (Finset.univ.filter fun l => σ₁ l = k) = {j} := by
-          ext l
-          by_cases hlj : l = j <;> simp [σ₁, hlj, hk']
-        rw [hflt, Finset.sum_singleton]
-      rw [hsingle t', hsingle t] at h1
-      exact h1
-    have heq_t : t' = t := funext fun k => funext fun j => hentry k j
-    exact congrArg minWorkAlloc heq_t
+  let f : (Machine → (Job → Machine) → ℝ) → (Job → Machine) :=
+    Function.extend schedulingProfile minWorkAlloc f₀
+  have hsched_inj : Function.Injective (schedulingProfile (Machine := Machine) (Job := Job)) :=
+    fun t' t ht' => by
+    funext k j
+    obtain ⟨k', hk'⟩ := exists_ne k
+    let σ₁ : Job → Machine := fun l => if l = j then k else k'
+    have h1 := congrFun (congrFun ht' k) σ₁
+    simp only [schedulingProfile, schedulingVal, rowLoad, neg_inj] at h1
+    have hsingle : ∀ m : Machine → Job → ℝ,
+        (∑ l with σ₁ l = k, m k l) = m k j := fun m => by
+      have hflt : (Finset.univ.filter fun l => σ₁ l = k) = {j} := by
+        ext l
+        by_cases hlj : l = j <;> simp [σ₁, hlj, hk']
+      rw [hflt, Finset.sum_singleton]
+    rwa [hsingle t', hsingle t] at h1
+  have hf_sched : ∀ t, f (schedulingProfile t) = minWorkAlloc t :=
+    fun t => hsched_inj.extend_apply minWorkAlloc f₀ t
   have hf_max : GameTheory.Mechanism.IsWelfareMaximizing f := by
     intro B σ
     by_cases hex : ∃ t, schedulingProfile t = B
     · obtain ⟨t, rfl⟩ := hex
       rw [hf_sched t, welfare_schedulingProfile, welfare_schedulingProfile, neg_le_neg_iff]
       exact totalWork_minWorkAlloc_le t σ
-    · dsimp only [f]
-      rw [dite_eq_right_of_eq_false (eq_false hex)]
+    · rw [show f B = f₀ B from Function.extend_apply' _ _ _ hex]
       exact hf₀ B σ
   refine ⟨f, excludingPivot, hf_max, excludingPivot_update, ?_⟩
   unfold ofGeneralMechanism minWorkMechanism
@@ -882,10 +873,9 @@ theorem card_le_of_minWorkMechanism_hasApproxRatioOn [LinearOrder Machine] [Fint
   classical
   by_contra hc_not
   set n := Fintype.card Machine
-  have hn : (1 : ℝ) ≤ n := by exact_mod_cast Fintype.card_pos (α := Machine)
   set c' := max c 0
   have hc'0 : 0 ≤ c' := le_max_right c 0
-  have hc'n : c' < n := max_lt (not_le.mp hc_not) (by linarith)
+  have hc'n : c' < n := max_lt (not_le.1 hc_not) (by cast_linarith [@Fintype.card_pos Machine _ _])
   set k : ℝ := (Fintype.card Job : ℝ)
   set ε : ℝ := (n - c') / (2 * (c' + 1) * (k + 1))
   have hε : 0 < ε := div_pos (by linarith) (by positivity)

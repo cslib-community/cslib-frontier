@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Probability.SmallBias
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.FieldTheory.Finite.Subfield
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.Polynomial.Roots
 
 /-!
@@ -117,9 +118,7 @@ theorem card_filter_sum_pow_eq_zero_le [DecidableEq F] {S : Finset (Fin n)}
       Polynomial.coeff_zero] at hcoeff
     rw [sum_ite_eq, ite_eq_left hi₀] at hcoeff
     exact one_ne_zero hcoeff
-  have hdeg : P.natDegree ≤ n - 1 :=
-    Polynomial.natDegree_sum_le_of_forall_le _ _ fun i _ =>
-      (Polynomial.natDegree_X_pow_le _).trans (by omega)
+  have hdeg : P.natDegree ≤ n - 1 := by nat_degree
   refine le_trans (Polynomial.card_le_degree_of_subset_roots fun x hx => ?_) hdeg
   rw [Polynomial.mem_roots hP, Polynomial.IsRoot.def]
   simpa [P, Polynomial.eval_finsetSum] using hx

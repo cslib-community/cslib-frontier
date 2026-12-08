@@ -13,10 +13,10 @@ public import CslibFrontier.Probability.Product
 import CslibFrontier.Computability.Interactive.Security.Repeat
 import CslibFrontier.Computability.Probabilistic.Repeat
 public import CslibFrontier.Languages.Probabilistic.Repeat
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Approximate native sampling of structured module matrices
@@ -48,29 +48,12 @@ open scoped ENNReal
 private abbrev Params := ((ℕ × ℕ) × ℕ) × ℕ × ℕ
 private abbrev Coefficients := List (List (List ℕ))
 
-private def inputEncoding : Params ↪ List Bool :=
-  encProd (encProd (encProd encUnary encUnary) encUnary) (encProd encUnary encNat)
-
 private noncomputable def sampledWord
     (expand : ((((ℕ × ℕ) × ℕ) × ℕ) × Coefficients) → List Bool)
     (a : Params) : ProbComp (List Bool) :=
   (fun coefficients => expand ((a.1, a.2.2), coefficients)) <$>
     OracleComp.replicate a.1.1.1 (OracleComp.replicate a.1.1.2
       (OracleComp.replicate a.1.2 (sampleModNat a.2.1 a.2.2)))
-
-private theorem sampledWord_ppt
-    (expand : ((((ℕ × ℕ) × ℕ) × ℕ) × Coefficients) → List Bool)
-    (hexpand : ComputableInPolyTime expand
-      (encProd (encProd (encProd (encProd encUnary encUnary) encUnary) encNat)
-        (encList (encList (encList encNat)))) encBits) :
-    IsPPTOn inputEncoding encBits (sampledWord expand) := by
-  unfold inputEncoding sampledWord
-  refine ((((isPPTOn_sampleModNat
-    (by fun_prop)
-    (by fun_prop)).replicate
-    (by fun_prop)).replicate
-    (by fun_prop)).replicate
-    (by fun_prop)).map_with (hexpand.comp (by fun_prop))
 
 /-- Drawing every coefficient of a `d × k` module matrix with the bounded modular sampler gives
 the canonical residues of a matrix whose coefficients are independent sampler outputs read in
@@ -136,7 +119,11 @@ theorem exists_isPPTOn_approximateEncodedModuleMatrix :
           (eval (sample (((d, k), n), width, q)))
           ((d : ℝ≥0∞) * k * n * q / 2 ^ width) := by
   obtain ⟨expand, hnative, hexpand⟩ := exists_computableInPolyTime_encodeModuleMatrix
-  refine ⟨sampledWord expand, sampledWord_ppt expand hnative, ?_⟩
+  have _ : IsPPTOn
+      (encProd (encProd (encProd encUnary encUnary) encUnary) (encProd encUnary encNat)) encNat
+      (fun a => sampleModNat a.2.1 a.2.2) :=
+    isPPTOn_sampleModNat (by fun_prop) (by fun_prop)
+  refine ⟨sampledWord expand, by realize_ppt [sampledWord], ?_⟩
   intro d k n width q hq
   let : NeZero q := ⟨hq.ne'⟩
   have hlaw : eval (sampledWord expand (((d, k), n), width, q)) =
@@ -170,7 +157,7 @@ theorem exists_isPPTOn_sampleEncodedModuleMatrixWithPrecision :
           (eval (sample (((d, k), n), precision, q)))
           ((d : ℝ≥0∞) * k * n / 2 ^ precision) := by
   obtain ⟨sample, hppt, hlaw⟩ := exists_isPPTOn_approximateEncodedModuleMatrix
-  refine ⟨fun a => sample (a.1, a.2.2.size + a.2.1, a.2.2), hppt.preprocess (by fun_prop),
+  refine ⟨fun a => sample (a.1, a.2.2.size + a.2.1, a.2.2), by realize_ppt,
     fun d k n precision q hq => ?_⟩
   let : NeZero q := ⟨hq.ne'⟩
   obtain ⟨heq, -⟩ := hlaw d k n (q.size + precision) q hq

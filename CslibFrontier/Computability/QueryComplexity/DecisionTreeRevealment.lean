@@ -17,7 +17,7 @@ import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
 import CslibFrontier.Foundations.BooleanAnalysis.Variance
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.Variance
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Ring
 
 /-!
@@ -616,9 +616,8 @@ private theorem half_variance_le_revealment_add_err (f : (ι → Bool) → Bool)
           Finset.piecewise_eq_of_notMem _ _ _ (Finset.disjoint_right.mp hd hi)
         exact hxy (h1.symm.trans ((eval_queryHybrid_self t₁ x y).symm.trans
           (h3.trans (h4.symm.trans (ht₂.trans h2)))))
-      · have h1 : (1 : ℝ) ≤ #(t₁.queries x ∩ t₂.queries y) := by
-          exact_mod_cast Finset.one_le_card.mpr (Finset.not_disjoint_iff_nonempty_inter.mp hd)
-        linarith [herr_nn t₁ x, herr_nn t₂ y, herr_nn t₁ z, herr_nn t₂ z]
+      · cast_linarith [Finset.one_le_card.mpr (Finset.not_disjoint_iff_nonempty_inter.mp hd),
+          herr_nn t₁ x, herr_nn t₂ y, herr_nn t₁ z, herr_nn t₂ z]
   have hinter : (𝔼 x : ι → Bool, 𝔼 y : ι → Bool, (#(t₁.queries x ∩ t₂.queries y) : ℝ)) =
       ∑ i : ι, t₁.revealment i * t₂.revealment i := by
     have hcard (x y : ι → Bool) : (#(t₁.queries x ∩ t₂.queries y) : ℝ) =

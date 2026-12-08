@@ -13,8 +13,8 @@ public import CslibFrontier.Algorithms.WordRAM.VariableElimination.FinalProd
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.InitFactors
 import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.ValidProg
 import Mathlib.Algebra.Order.BigOperators.Group.List
-import Mathlib.Tactic.Ring
 
 /-!
 # Top-Level `runProg` Compilation and Realization
@@ -216,18 +216,10 @@ theorem runProg_spec {w : ℕ} (inst : ElimInstance)
     clientResult_bind_read, hm4, StateTransitionSpec.clientResult_bind,
     StateTransitionSpec.clientResult_bind, hres]
   refine ⟨?_, rfl, ?_⟩
-  · refine validHistory_read_bind (by omega) (validHistory_read_bind (by omega)
-      (validHistory_read_bind (by omega) (validHistory_read_bind (by omega) ?_)))
-    rw [hm1, hm2, hm3, hm4]
-    exact validHistory_bind_step hv₁ (validHistory_bind_step hv₂ hv₃)
-  · rw [memoryCost_bind', memoryCost_read, clientState_read, clientResult_read, hm1,
-      memoryCost_bind', memoryCost_read, clientState_read, clientResult_read, hm2,
-      memoryCost_bind', memoryCost_read, clientState_read, clientResult_read, hm3,
-      memoryCost_bind', memoryCost_read, clientState_read, clientResult_read, hm4,
-      memoryCost_bind', memoryCost_bind']
-    unfold ElimInstance.stepBound
-    dsimp only [stepFixedCost, stepBucketUnitCost] at hcost₂ ⊢
-    omega
+  · valid_prog [hv₁, hv₂, hv₃] with [hm1, hm2, hm3, hm4] <;> omega
+  · dsimp only [stepFixedCost, stepBucketUnitCost, StateTransitionSpec.clientState] at hcost₂ hcost₃
+    prog_cost [StateTransitionSpec.clientState, runClient_read, clientResult_read, hm1, hm2, hm3,
+      hm4, ElimInstance.stepBound, stepFixedCost, stepBucketUnitCost]
 
 theorem runProg_realizes :
     Realizes .exact runProg WordEncoding.encode WordEncoding.encode

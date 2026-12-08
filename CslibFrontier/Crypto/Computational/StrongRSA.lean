@@ -11,11 +11,11 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Crypto.Computational.Factoring
 public import CslibFrontier.Crypto.Computational.RSATrapdoor
 public import CslibFrontier.Crypto.Game.Experiment
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.FieldTheory.Finite.Basic
 
 /-!
@@ -307,24 +307,11 @@ theorem isPPT_factoringToStrongRSA {F : ℕ → ℕ → ProbComp (ℕ × ℕ)}
     (hF : IsPPTOn (encProd encUnary encNat) (encProd encNat encNat)
       (fun input => F input.1 input.2)) :
     (factoringToStrongRSA F).IsPPT := by
-  unfold factoringToStrongRSA
-  refine IsPPTOn.bind_with
-    (IsPPTOn.preprocess hF
-      (prepare := fun input : ℕ × GUOParams => (input.1, input.2.modulus)) (by fun_prop)) ?_
-  have hu : ComputableInPolyTime
-      (fun inp : (ℕ × GUOParams) × (ℕ × ℕ) => (inp.2.1 - 1) * (inp.2.2 - 1))
-      (encProd (encProd encUnary encGUOParams) (encProd encNat encNat)) encNat := by fun_prop
-  have hv : ComputableInPolyTime
-      (fun inp : (ℕ × GUOParams) × (ℕ × ℕ) => (inp.2.1 - 1) * (inp.2.2 - 1) + 1)
-      (encProd (encProd encUnary encGUOParams) (encProd encNat encNat)) encNat := by fun_prop
-  have hroot : ComputableInPolyTime
-      (fun inp : (ℕ × GUOParams) × (ℕ × ℕ) => knownOrderRoot inp.1.2.modulus
-        ((inp.2.1 - 1) * (inp.2.2 - 1)) ((inp.2.1 - 1) * (inp.2.2 - 1) + 1) inp.1.2.base)
-      (encProd (encProd encUnary encGUOParams) (encProd encNat encNat)) encNat := by
-    unfold knownOrderRoot
-    exact computableInPolyTime_powMod (by fun_prop) (by fun_prop)
-      (ComputableInPolyTime.binary_modInv' hv hu)
-  exact (hroot.prod hv).isPPTOn
+  have _ : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => powMod p.1.1 p.1.2 p.2)
+      (encProd (encProd encNat encNat) encNat) encNat :=
+    computableInPolyTime_powMod (by realize_ppt) (by realize_ppt) (by realize_ppt)
+  have _ := ComputableInPolyTime.binary_modInv
+  realize_ppt [StrongRSAAdversary.IsPPT, factoringToStrongRSA, knownOrderRoot]
 
 /-- The factoring success probability of `F` against RSA moduli `(gen n).map RSADesc.modulus` is
 at most the Strong-RSA success probability of `factoringToStrongRSA F` against `rsaGUOSetup gen`.

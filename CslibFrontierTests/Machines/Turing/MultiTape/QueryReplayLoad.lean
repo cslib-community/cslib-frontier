@@ -41,17 +41,24 @@ example : load (3, 2, (0, 1), raw) =
     loadView 3 2 (fun _ => -1) (raw.toView 2) :=
   load_eq_loadView 3 2 0 1 raw (by simp [CanonicalWindows, raw]) (fun _ => -1) rfl
 
-example : Label.load NativeBlockCodec.code (3, 1, (0, 0), NativeBlockCodec.good) =
+-- `Label.encArgs` preserves the exact encoded words of the former tuple encoding.
+example (a : Label.Args) :
+    Label.encArgs a =
+      encProd encNat (encProd encNat (encProd (encProd encNat encNat) encBits))
+        (a.inputLength, a.blockWidth, a.origins, a.word) :=
+  rfl
+
+example : Label.load NativeBlockCodec.code ⟨3, 1, (0, 0), NativeBlockCodec.good⟩ =
     some (load (3, 1, (0, 0), NativeBlockCodec.raw)) := by
   have hp : Encoding.NativeChecked.parse (k := 1) NativeBlockCodec.code
       (1, NativeBlockCodec.good) = some NativeBlockCodec.raw := by decide
   simp only [Label.load, hp, Option.map_some]
 example : Label.load (k := 1) NativeBlockCodec.code
-    (3, 1, (0, 0), NativeBlockCodec.fail) = none := by decide
+    ⟨3, 1, (0, 0), NativeBlockCodec.fail⟩ = none := by decide
 example : Label.load (k := 1) NativeBlockCodec.code
-    (3, 1, (0, 0), NativeBlockCodec.noncanonicalBlank) = none := by decide
+    ⟨3, 1, (0, 0), NativeBlockCodec.noncanonicalBlank⟩ = none := by decide
 example : Label.load (k := 1) NativeBlockCodec.code
-    (3, 1000000000, (0, 0), NativeBlockCodec.good) = none := by decide
+    ⟨3, 1000000000, (0, 0), NativeBlockCodec.good⟩ = none := by decide
 
 /-- Actual checked input and supplied metadata pay for the entire initialized replay state. -/
 example : ComputableInSpace (Label.load (k := 1) NativeBlockCodec.code)

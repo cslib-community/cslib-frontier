@@ -188,8 +188,7 @@ theorem initAssign_law {φ : CNF (Fin n)} {C A w : ℕ} {M : ℕ → ℕ}
       (Probability.PMF.uniformOfFintype (Fin n → Bool)) := by
   have h := sampleBits_law (r := 24) (w := w) (base := A) (n := n)
     (zero := zero) (one := one) (baseReg := aBase) (nReg := nReg)
-    (cnt := cnt) (val := val) (addr := addr) (by decide)
-    (hw.of_le (by omega)) (hw.of_le (by omega))
+    (cnt := cnt) (val := val) (addr := addr) (by decide) (by fits) (by fits)
     hx.zero_eq hx.one_eq hx.aBase_eq hx.nReg_eq
   exact h.mono (fun y ⟨hyb, hym, hyr⟩ =>
     ⟨hx.congr (hyr zero (by decide) (by decide) (by decide))
@@ -241,13 +240,13 @@ theorem flip_law {φ : CNF (Fin n)} {C A w : ℕ} {M : ℕ → ℕ} (hw : Fits w
   · -- a nonempty clause: a uniform literal occurrence
     have hc : (Cond.lt zero len).Holds (x.set len c.length) := by
       simp +decide [Cond.holds_lt, hℓ, hx.zero_eq]
-    have hf0 : Fits w ℓ := hw.of_le (by omega)
+    have hf0 : Fits w ℓ := by fits
     let F : ℕ → (Fin n → Bool) := fun k =>
       if hk : k < c.length then flipOn {(c.get ⟨k, hk⟩).1} σ else σ
     let x₂ := (x.set len c.length).set len ℓ
     have hx₂len : x₂.regs len = ℓ := by wram_simp [x₂]
     have hsub : ExecWithin w (ram[ len ← len - one ]) (x.set len c.length) x₂ 1 :=
-      WP.execWithin (by wram_exec [hx.one_eq, hℓ, Nat.add_sub_cancel]; rfl)
+      WP.execWithin (by wram_exec * [hx.one_eq, hℓ, Nat.add_sub_cancel]; rfl)
     -- the deterministic rest after drawing `k`
     have hrest : ∀ k : Fin (x₂.regs len + 1), ∃ y, ExecWithin w flipRest (x₂.set var k.val) y 8 ∧
         (Frame φ C A M y ∧ ∀ i < n, y.mem (A + i) ≤ 1) ∧ assignmentAt y.mem A n = F k.val := by
@@ -260,13 +259,8 @@ theorem flip_law {φ : CNF (Fin n)} {C A w : ℕ} {M : ℕ → ℕ} (hw : Fits w
         simp only [encodeClause_eq, List.getElem_cons_succ, List.getElem_map] at h
         rw [show x.regs cPtr + 1 + k.val = x.regs cPtr + (k.val + 1) by omega, h, hl,
           List.get_eq_getElem]
-      have : Fits w (x.regs cPtr + 1) := hw.of_le (by omega)
-      have : Fits w (x.regs cPtr + 1 + k.val) := hw.of_le (by omega)
-      have : Fits w l.1.val := hw.of_le (by omega)
-      have : Fits w (A + l.1.val) := hw.of_le (by omega)
-      have : Fits w (1 - (σ l.1).toNat) := hw.of_le (by omega)
       refine WP.exists_execWithin ?_
-      wram_exec [flipRest, x₂, hx.one_eq, hx.aBase_eq, hlit, litCode_shiftRight, hσ l.1]
+      wram_exec * [flipRest, x₂, hx.one_eq, hx.aBase_eq, hlit, litCode_shiftRight, hσ l.1]
       refine ⟨⟨by dsimp only [x₂]; struct_frame hx, fun i hi => ?_⟩, ?_⟩
       · simp only [x₂, Data.set_mem, Data.write_mem, Function.update_apply]
         split_ifs
@@ -339,7 +333,7 @@ theorem stepBody_law {φ : CNF (Fin n)} {C A w : ℕ} {M : ℕ → ℕ}
   have hσ : AssignAt x.mem A σ := assignAt_assignmentAt hbits
   obtain ⟨y₁, hy₁, hm₁, hr₁⟩ := scan_spec (w := w) σ φ x hx.zero_eq hx.one_eq
     (by rw [hx.cBeg_eq]; exact hx.clauses) (by rw [hx.cBeg_eq, hx.aBase_eq]; exact hx.span)
-    (by rw [hx.aBase_eq]; exact hσ) (by rw [hx.aBase_eq]; exact hw.of_le (by omega))
+    (by rw [hx.aBase_eq]; exact hσ) (by rw [hx.aBase_eq]; fits)
     (by rw [hx.aBase_eq]; omega)
   have hpf : PreservesFrame scan := by decide
   have hx₁ : Frame φ C A M y₁ := hx.of_execWithin hpf hy₁ fun a _ => by rw [hm₁]
@@ -348,7 +342,7 @@ theorem stepBody_law {φ : CNF (Fin n)} {C A w : ℕ} {M : ℕ → ℕ}
   rw [hx.aBase_eq] at hr₁
   have hinc (z : Data 24) (hz1 : z.regs one = 1) (hzc : z.regs cnt = x.regs cnt) :
       ExecWithin w (ram[ cnt ← cnt + one ]) z (z.set cnt (x.regs cnt + 1)) 1 :=
-    WP.execWithin (by wram_exec [hz1, hzc]; rfl)
+    WP.execWithin (by wram_exec *; rfl)
   unfold ScanResult at hr₁
   rcases hfu : firstUnsat φ σ with _ | c
   · -- no falsified clause: nothing to flip
@@ -402,7 +396,7 @@ theorem walkLoop_law {φ : CNF (Fin n)} {C A w : ℕ} {M : ℕ → ℕ}
     exact (ExecRandLaw.loop_exit hc ⟨hx, hbits⟩).mono (fun _ h => h) (by omega) le_rfl
   | t + 1, x, hx, hbits, ht, hfs => by
     have hc : (Cond.lt cnt steps).Holds x := by simp [Cond.holds_lt, ← ht]
-    have hb := stepBody_law (φ := φ) hw hA hx hbits (hfs.of_le (by omega))
+    have hb := stepBody_law (φ := φ) hw hA hx hbits (by fits)
     have h := ExecRandLaw.loop_iter (κ := walk φ t) hc hb fun y ⟨⟨hy, hyb⟩, hyc, hys⟩ =>
       walkLoop_law hw hA t y hy hyb (by omega) (by rw [hys]; exact hfs)
     rw [walk_succ_eq_bind]
@@ -436,14 +430,12 @@ theorem trialCore_law {φ : CNF (Fin n)} {C A w : ℕ} {M : ℕ → ℕ}
   have h := ExecRandLaw.seq (κ := walk φ (3 * n)) (R₂ := 3 * n)
     (T₂ := 3 + (3 * n * (12 * (encodeClauses φ).length + 20) + 2 +
       (12 * (encodeClauses φ).length + 5))) hinit fun y ⟨hy, hyb⟩ => by
-    have hf2 : Fits w (n + n) := hw.of_le (by omega)
-    have hf3 : Fits w (n + n + n) := hw.of_le (by omega)
     let y₃ := ((y.set steps (n + n)).set steps (n + n + n)).set cnt 0
     have hpre : ExecWithin w (ram[ steps ← nReg + nReg; steps ← steps + nReg; cnt ← zero ]) y y₃
-        3 := WP.execWithin (by wram_exec [hy.nReg_eq, hy.zero_eq]; rfl)
+        3 := WP.execWithin (by wram_exec * [hy.nReg_eq, hy.zero_eq]; rfl)
     have hy₃ : Frame φ C A M y₃ := ((hy.set (by decide) _).set (by decide) _).set (by decide) _
     have hwalk := walkLoop_law (φ := φ) hw hA (3 * n) y₃ hy₃ (by simpa [y₃] using hyb)
-      (by wram_simp [y₃]; omega) (by wram_simp [y₃]; exact hf3)
+      (by wram_simp [y₃]; omega) (by wram_simp [y₃]; fits)
     have hpost : ∀ z, (Frame φ C A M z ∧ ∀ i < n, z.mem (A + i) ≤ 1) →
         ∃ z', ExecWithin w (ram[ ⟪scan⟫; out ← one - found ]) z z'
           (12 * (encodeClauses φ).length + 5) ∧
@@ -455,11 +447,10 @@ theorem trialCore_law {φ : CNF (Fin n)} {C A w : ℕ} {M : ℕ → ℕ}
         hz.one_eq (by rw [hz.cBeg_eq]; exact hz.clauses)
         (by rw [hz.cBeg_eq, hz.aBase_eq]; exact hz.span)
         (by rw [hz.aBase_eq]; exact assignAt_assignmentAt hzb)
-        (by rw [hz.aBase_eq]; exact hw.of_le (by omega)) (by rw [hz.aBase_eq]; omega)
+        (by rw [hz.aBase_eq]; fits) (by rw [hz.aBase_eq]; omega)
       have hzf₁ : Frame φ C A M z₁ := hz.of_execWithin (by decide) hz₁ fun a _ => by rw [hm₁]
-      have : Fits w (1 - z₁.regs found) := hw.of_le (by omega)
       refine WP.exists_execWithin (WP.seq (WP.of_execWithin hz₁ ?_))
-      wram_exec [hzf₁.one_eq, hr₁.found_eq]
+      wram_exec * [hzf₁.one_eq, hr₁.found_eq]
       refine ⟨⟨⟨hzf₁.set (by decide) _, by simpa [hm₁] using hzb⟩, ?_⟩, by simp [hm₁]⟩
       wram_simp [hm₁]
       split_ifs <;> rfl
@@ -499,14 +490,12 @@ def setupData (φ : CNF (Fin n)) : Data 24 :=
 theorem trialSetup_exec (φ : CNF (Fin n)) {w : ℕ} (hw : Fits w ((encode φ).length + 3 * n + 1)) :
     ExecWithin w trialSetup (Data.init (encode φ)) (setupData φ) 5 ∧
       Frame φ 2 ((encode φ).length + 1) (setupData φ).mem (setupData φ) := by
-  have : Fits w 1 := hw.of_le (by omega)
-  have : Fits w ((encode φ).length + 1) := hw.of_le (by omega)
-  have : Fits w 2 := hw.of_le (by simp [encode]; omega)
+  have := length_encode φ
   have hm0 : (Data.init (encode φ) : Data 24).mem 0 = (encode φ).length := rfl
   have hm1 : (Data.init (encode φ) : Data 24).mem 1 = n := rfl
   refine ⟨WP.execWithin (by
       unfold trialSetup setupData
-      wram_exec [Data.init_regs, hm0, hm1]
+      wram_exec * [Data.init_regs, hm0, hm1]
       rfl), ?_⟩
   refine ⟨by wram_simp [setupData, Data.init_regs], by wram_simp [setupData],
     by wram_simp [setupData], by wram_simp [setupData], by wram_simp [setupData],
@@ -532,7 +521,7 @@ theorem trialProgram_spec (φ : CNF (Fin n)) {w : ℕ}
   set A := (encode φ).length + 1
   obtain ⟨hy, hfr⟩ := trialSetup_exec φ hw
   have hA : 1 ≤ A := by omega
-  have hw' : Fits w (A + 3 * n) := hw.of_le (by omega)
+  have hw' : Fits w (A + 3 * n) := by fits
   have hcore := ExecRandLaw.seq_det hy (trialCore_law (φ := φ) hw' hA hfr)
   obtain ⟨hhalt, hcalls, hpost, hlaw⟩ := hcore.program out (T' := trialTime n (encode φ).length)
     (by simp only [trialCoreTime, trialTime, length_encode]; nlinarith)

@@ -11,10 +11,10 @@ public import CslibFrontier.Crypto.Computational.GoldreichLevin.WordDecoder
 public import CslibFrontier.Crypto.Computational.Basic
 public import CslibFrontier.Crypto.Computational.OneWay
 public import CslibFrontier.Foundations.Data.BitString.List.Dot
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Notation
 import CslibFrontier.Computability.Probabilistic.CoinTape
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.EncLen
 
@@ -150,10 +150,8 @@ theorem eval_parityPredictionGame (f : List Bool → List Bool) (adversary : Dis
   simp only [pmf_norm, parityPredictionGame, BitString.eval_sampleList, uniformList, listDot_ofFn,
     parityPredictionExperiment]
   congr 1 with x : 1
-  simp_rw [← fixedPredictor_distribution adversary evaluate c d hrealize,
-    PMF.bind_map, Function.comp_def]
-  rw [PMF.bind_comm]
-  rfl
+  simp_rw [← fixedPredictor_distribution adversary evaluate c d hrealize]
+  pmf_swap
 
 /-- The standard any-preimage game agrees with the finite inversion experiment. -/
 theorem eval_wordInversionGame (f : List Bool → List Bool)

@@ -9,12 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Prefix.Basic
 public import CslibFrontier.Computability.Circuit.Prefix.OptimalDepth.Trees
--- `import all`: reads private DAG decomposition helpers (`programWord`, `ancMul`, `leftSpine`)
--- from `Prefix.Basic`.
-import all CslibFrontier.Computability.Circuit.Prefix.Basic
-import CslibFrontier.Computability.Circuit.Basic
-import CslibFrontier.Computability.Circuit.FanIn
-import CslibFrontier.Computability.Circuit.Program
 
 /-!
 # Spine decomposition and segment tree construction on prefix DAGs
@@ -56,67 +50,83 @@ theorem range'_eq_range'_iff {a₁ len₁ a₂ len₂ : ℕ} (h1 : 1 ≤ len₁)
   obtain ⟨rfl, h⟩ := List.range'_inj.mp heq
   exact ⟨h.resolve_left (by omega), rfl⟩
 
-private theorem gateWord_range_split {N g : ℕ} (p : Program prefixSignature N g)
+/-- Splitting a `mul` gate whose `programWord` is `List.range' a (b - a)` yields a strict midpoint
+`m` partitioning `[a, b)` into `[a, m)` and `[m, b)` on its two inputs. -/
+theorem gateWord_range_split {N g : ℕ} (p : Program prefixSignature N g)
     (k : Fin g) (wires : Fin 2 → Wire N g) (hline : p.lines k = ⟨.mul, wires⟩) {a b : ℕ}
     (hw : programWord p (.gate k) = List.range' a (b - a)) :
     ∃ m, a < m ∧ m < b ∧ programWord p (wires 0) = List.range' a (m - a) ∧
       programWord p (wires 1) = List.range' m (b - m) := by
   rw [programWord_gate_mul p k wires hline] at hw
-  obtain ⟨hleft, hright, hw0, hw1⟩ := range_split_of_append
-    (programWord_ne_nil p (wires 0)) (programWord_ne_nil p (wires 1)) hw
-  refine ⟨a + (programWord p (wires 0)).length, by lia, by lia, ?_, ?_⟩
+  obtain ⟨len0, hle, hw0, hw1⟩ := List.range'_eq_append_iff.mp hw.symm
+  rw [Nat.mul_one] at hw1
+  have h0 : len0 ≠ 0 := fun h => programWord_ne_nil p (wires 0) (by rw [hw0, h]; rfl)
+  have h1 : b - a - len0 ≠ 0 := fun h => programWord_ne_nil p (wires 1) (by rw [hw1, h]; rfl)
+  refine ⟨a + len0, by omega, by omega, ?_, ?_⟩
   · simpa only [Nat.add_sub_cancel_left] using hw0
   · simpa only [Nat.sub_add_eq] using hw1
 
-private theorem exists_wireIntervalTree {N g : ℕ} (p : Program prefixSignature N g)
+/-- Extracts an `IntervalTree a b` from any wire `w` computing `List.range' a (b - a)`, of depth
+at most `p.wireDepths w` and containing the intervals of all `mul` ancestors of `w`. -/
+theorem exists_wireIntervalTree {N g : ℕ} (p : Program prefixSignature N g)
     (w : Wire N g) :
-    ∀ a b : ℕ, a < b → programWord p w = List.range' a (b - a) →
+    ∀ a b : ℕ, programWord p w = List.range' a (b - a) →
       ∃ I : IntervalTree a b,
         I.depth ≤ p.wireDepths w ∧
-        ∀ j ∈ ancMul p w, ∀ p₀ q₀, p₀ < q₀ →
+        ∀ j ∈ ancMul p w, ∀ p₀ q₀,
           programWord p (.gate j) = List.range' p₀ (q₀ - p₀) → (p₀, q₀) ∈ I.intervals := by
   refine prefix_wire_induction p
-    (fun i a b hab hw => ?_)
-    (fun k wires hline ih0 a b hab hw => ?_)
-    (fun k wires hline ih0 ih1 a b hab hw => ?_) w
+    (fun i a b hw => ?_)
+    (fun k wires hline ih0 a b hw => ?_)
+    (fun k wires hline ih0 ih1 a b hw => ?_) w
   · have :=
       (List.range'_inj (s := i.val) (n := 1)).mp ((programWord_input p i).symm.trans hw)
     obtain rfl : b = a + 1 := by omega
     exact ⟨.leaf a, Nat.zero_le _, fun j hj => by
       simp only [ancMul_input, Finset.notMem_empty] at hj⟩
   · rw [programWord_gate_id p k wires hline] at hw
-    obtain ⟨I, hd, hanc⟩ := ih0 a b hab hw
+    obtain ⟨I, hd, hanc⟩ := ih0 a b hw
     rw [wireDepths_gate_id p k wires hline, ancMul_gate_id p k wires hline]
     exact ⟨I, by omega, hanc⟩
   · obtain ⟨m, ham, hmb, hw0, hw1⟩ := gateWord_range_split p k wires hline hw
-    obtain ⟨IL, hdL, hancL⟩ := ih0 a m ham hw0
-    obtain ⟨IR, hdR, hancR⟩ := ih1 m b hmb hw1
+    obtain ⟨IL, hdL, hancL⟩ := ih0 a m hw0
+    obtain ⟨IR, hdR, hancR⟩ := ih1 m b hw1
     refine ⟨.node IL IR, ?_, ?_⟩
     · rw [wireDepths_gate_mul p k wires hline]
       simp only [IntervalTree.depth]
       omega
-    · intro j hj p₀ q₀ hpq hjw
+    · intro j hj p₀ q₀ hjw
       rw [ancMul_gate_mul p k wires hline, Finset.mem_insert, Finset.mem_union] at hj
       simp only [IntervalTree.intervals, Finset.mem_insert, Finset.mem_union]
       rcases hj with rfl | hj0 | hj1
-      · obtain ⟨rfl, hlen⟩ := range'_eq_range'_iff (by omega) (hjw.symm.trans hw)
+      · obtain ⟨rfl, hlen⟩ := range'_eq_range'_iff (by omega) (hw.symm.trans hjw)
         exact Or.inl (Prod.ext rfl (by omega))
-      · exact Or.inr (Or.inl (hancL j hj0 p₀ q₀ hpq hjw))
-      · exact Or.inr (Or.inr (hancR j hj1 p₀ q₀ hpq hjw))
+      · exact Or.inr (Or.inl (hancL j hj0 p₀ q₀ hjw))
+      · exact Or.inr (Or.inr (hancR j hj1 p₀ q₀ hjw))
 
 /-- A multiplication on the principal chain extends the left prefix by the right interval. -/
-private structure SpineStep {N g : ℕ} (p : Program prefixSignature N g) (d a b : ℕ)
+structure SpineStep {N g : ℕ} (p : Program prefixSignature N g) (d a b : ℕ)
     (left right next : Wire N g) : Prop where
+  /-- The segment `[a, b)` is nonempty. -/
   lt : a < b
+  /-- `next` is a `mul` gate multiplying `left` by `right`. -/
   gate : ∃ sg : Fin g, next = .gate sg ∧ p.lines sg = ⟨.mul, ![left, right]⟩
+  /-- `left` lies at depth `d`. -/
   leftDepth : p.wireDepths left = d
+  /-- `right` has depth at most `d`. -/
   rightDepth : p.wireDepths right ≤ d
+  /-- `left` computes the prefix `[0, a)`. -/
   leftWord : programWord p left = List.range' 0 a
+  /-- `right` computes the contiguous segment `[a, b)`. -/
   rightWord : programWord p right = List.range' a (b - a)
+  /-- `next` computes the extended prefix `[0, b)`. -/
   nextWord : programWord p next = List.range' 0 b
 
-private theorem spine_decomposition {N g : ℕ} (p : Program prefixSignature N g) (hN : 1 ≤ N) :
-    ∀ (w : Wire N g) (M : ℕ), 1 ≤ M →
+/-- Decomposes a prefix wire `w` whose left spine attains its full depth into a principal chain of
+`SpineStep`s from input `0` to `w`, partitioning all non-spine `mul` ancestors of `w` into the
+right-hand inputs along the spine. -/
+theorem spine_decomposition {N g : ℕ} (p : Program prefixSignature N g) (hN : 1 ≤ N) :
+    ∀ (w : Wire N g) (M : ℕ),
       programWord p w = List.range' 0 M →
       (leftSpine p w).length = p.wireDepths w →
       ∃ (v : ℕ → Wire N g) (u : ℕ → Wire N g) (T : ℕ → ℕ),
@@ -129,9 +139,9 @@ private theorem spine_decomposition {N g : ℕ} (p : Program prefixSignature N g
           j ∈ leftSpine p w ∨ ∃ d < p.wireDepths w, j ∈ ancMul p (u d)) := by
   intro w
   refine prefix_wire_induction p
-    (fun i M _ hw _ => ?_)
-    (fun k wires hline _ M _ _ hlen => ?_)
-    (fun k wires hline ih0 _ M _ hw hlen => ?_) w
+    (fun i M hw _ => ?_)
+    (fun k wires hline _ M _ hlen => ?_)
+    (fun k wires hline ih0 _ M hw hlen => ?_) w
   · obtain ⟨rfl, h⟩ :=
       (List.range'_inj (s := i.val) (n := 1)).mp ((programWord_input p i).symm.trans hw)
     obtain rfl : i = ⟨0, hN⟩ := Fin.ext (h.resolve_left (by omega))
@@ -153,7 +163,7 @@ private theorem spine_decomposition {N g : ℕ} (p : Program prefixSignature N g
       (by simpa only [Nat.sub_zero] using hw)
     rw [Nat.sub_zero] at hw0
     set D₀ := p.wireDepths (wires 0)
-    obtain ⟨v₀, u₀, T₀, hv0, hT0, hvD0, hTD0, hseg0, hanc0⟩ := ih0 M₀ hM₀ hw0 hlen0
+    obtain ⟨v₀, u₀, T₀, hv0, hT0, hvD0, hTD0, hseg0, hanc0⟩ := ih0 M₀ hw0 hlen0
     let v : ℕ → Wire N g := fun d => if d = D₀ + 1 then .gate k else v₀ d
     let u : ℕ → Wire N g := fun d => if d = D₀ then wires 1 else u₀ d
     let T : ℕ → ℕ := fun d => if d = D₀ + 1 then M else T₀ d
@@ -188,10 +198,11 @@ private theorem spine_decomposition {N g : ℕ} (p : Program prefixSignature N g
   | ⟨.id, wires⟩ => wires 0
   | ⟨.mul, wires⟩ => wires 0
 
-private theorem rank_firstInput_lt {N g : ℕ} (p : Program prefixSignature N g) (k : Fin g) :
+/-- Every gate has rank strictly greater than its `firstInput` wire. -/
+theorem rank_firstInput_lt {N g : ℕ} (p : Program prefixSignature N g) (k : Fin g) :
     (firstInput (p.lines k)).rank < (Wire.gate k : Wire N g).rank := by
   cases h : p.lines k with
-  | mk op wires => cases op <;> exact rank_lt_of_lines_eq p k h 0
+  | mk op wires => cases op <;> exact p.rank_lt_of_lines_eq k h 0
 
 /-- Every gate has depth strictly greater than its `firstInput` wire. -/
 theorem wireDepths_firstInput_lt {N g : ℕ} (p : Program prefixSignature N g) (k : Fin g) :
@@ -292,13 +303,12 @@ theorem segChildren_rank_lt {N : ℕ} (c : PrefixCircuit N) (a b : ℕ)
   rw [hfi] at hlt
   exact hlt
 
-private def wireState {N g : ℕ} (p : Program prefixSignature N g) (w : Wire N g) : ℕ :=
-  (programWord p w).length
-
-private def buildSegTree {N : ℕ} (c : PrefixCircuit N) (a b : ℕ)
+/-- Unfolded `GenPrefixTree` rooted at wire `w` along active `firstInput` edges for segment
+`[a, b)`. -/
+def buildSegTree {N : ℕ} (c : PrefixCircuit N) (a b : ℕ)
     (root w : Wire N c.size) : GenPrefixTree :=
   GenPrefixTree.node
-    (wireState c.program w)
+    (programWord c.program w).length
     (segHasOut c a b w)
     (segChildren c a b root w).length
     (fun i => (c.program.lines (segChildren c a b root w)[i]).op == .mul)
@@ -308,6 +318,18 @@ decreasing_by
   have hlt := segChildren_rank_lt c a b root w i
   have hle := Wire.rank_le (Wire.gate (segChildren c a b root w)[i] : Wire N c.size)
   omega
+
+/-- One-step unfolding equation for `buildSegTree`. -/
+theorem buildSegTree_eq {N : ℕ} (c : PrefixCircuit N) (a b : ℕ)
+    (root w : Wire N c.size) :
+    buildSegTree c a b root w =
+      GenPrefixTree.node
+        (programWord c.program w).length
+        (segHasOut c a b w)
+        (segChildren c a b root w).length
+        (fun i => (c.program.lines (segChildren c a b root w)[i]).op == .mul)
+        (fun i => buildSegTree c a b root (.gate (segChildren c a b root w)[i])) := by
+  rw [buildSegTree]
 
 /-- Reachability along `segChildren` edges inside a principal-chain segment. -/
 inductive ReachesInSeg {N : ℕ} (c : PrefixCircuit N) (a b : ℕ)
@@ -461,23 +483,27 @@ private theorem sum_countWireInSeg {N : ℕ} {ι : Type*} [Fintype ι] (c : Pref
   rw [countWireInSeg.eq_def c a b root (e x) w]
   by_cases hP : P x <;> simp [hP]
 
-private theorem buildSegTree_counts {N : ℕ} (c : PrefixCircuit N) (a b : ℕ)
+/-- Relates `outCount`, `outAt`, and `mulCount` of `buildSegTree` to weighted sums of
+`countWireInSeg` over circuit wires and gates. -/
+theorem buildSegTree_counts {N : ℕ} (c : PrefixCircuit N) (a b : ℕ)
     (root w : Wire N c.size) :
     (buildSegTree c a b root w).outCount =
       (∑ u : Wire N c.size, if segHasOut c a b u then countWireInSeg c a b root u w else 0) ∧
     (∀ s, (buildSegTree c a b root w).outAt s =
       ∑ u : Wire N c.size,
-        if segHasOut c a b u ∧ wireState c.program u = s then
+        if segHasOut c a b u ∧ (programWord c.program u).length = s then
           countWireInSeg c a b root u w
         else 0) ∧
     (∀ m, (buildSegTree c a b root w).mulCount m =
       ∑ g : Fin c.size,
-        if (c.program.lines g).op = .mul ∧ wireState c.program (.gate g) = m ∧ w ≠ .gate g then
+        if (c.program.lines g).op = .mul ∧ (programWord c.program (.gate g)).length = m ∧
+            w ≠ .gate g then
           countWireInSeg c a b root (.gate g) w
         else 0) := by
   have ih (i : Fin (segChildren c a b root w).length) :=
     buildSegTree_counts c a b root (.gate (segChildren c a b root w)[i])
-  have hst (v : Wire N c.size) : (buildSegTree c a b root v).state = wireState c.program v := by
+  have hst (v : Wire N c.size) :
+      (buildSegTree c a b root v).state = (programWord c.program v).length := by
     rw [buildSegTree]; rfl
   rw [buildSegTree]
   refine ⟨?_, fun s => ?_, fun m => ?_⟩
@@ -487,11 +513,11 @@ private theorem buildSegTree_counts {N : ℕ} (c : PrefixCircuit N) (a b : ℕ)
     simp only [ite_and, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte, fun i => (ih i).2.1 s]
   -- Splitting off the visit of `v` itself relates the `mul`-gate sum to the one excluding `v`.
   have hsplit (v : Wire N c.size) :
-      (∑ g, if (c.program.lines g).op = .mul ∧ wireState c.program (.gate g) = m then
+      (∑ g, if (c.program.lines g).op = .mul ∧ (programWord c.program (.gate g)).length = m then
           countWireInSeg c a b root (.gate g) v else 0) =
         (∑ g, if v = .gate g ∧ ((c.program.lines g).op = .mul ∧
-          wireState c.program (.gate g) = m) then 1 else 0) +
-        ∑ g, if (c.program.lines g).op = .mul ∧ wireState c.program (.gate g) = m ∧
+          (programWord c.program (.gate g)).length = m) then 1 else 0) +
+        ∑ g, if (c.program.lines g).op = .mul ∧ (programWord c.program (.gate g)).length = m ∧
           v ≠ .gate g then countWireInSeg c a b root (.gate g) v else 0 := by
     rw [← Finset.sum_add_distrib]
     refine Finset.sum_congr rfl fun g _ => ?_

@@ -14,7 +14,6 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Codec
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Matrix.Binary
 import CslibFrontier.Computability.Probabilistic.Oracle.RunState
-import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFn
@@ -441,11 +440,7 @@ theorem isPPT_commonMatrixSimulator (hm : ComputableInPolyTime m encUnary encUna
   have hsim : IsPPTOn encCall encBits (fun call : Call => simHandler (m call.1.secParam)
       (k call.1.secParam + l call.1.secParam) (w call.1.secParam) (t call.1.secParam)
       (helperWord call.1.helper) call.2.1) := by
-    unfold simHandler
-    exact IsPPTOn.ite (by realize_ppt)
-      (((ComputableInPolyTime.sampleBinaryNat (by realize_ppt)).replicate
-        (by realize_ppt)).bind_with (by realize_ppt))
-      (by realize_ppt)
+    realize_ppt [simHandler]
   have hhandler : IsPPTOn encCall (encProd encBits (encFinEnum Unit))
       (fun ⟨x, request, state⟩ => (StateT.lift (simHandler (m x.secParam)
         (k x.secParam + l x.secParam) (w x.secParam) (t x.secParam) (helperWord x.helper)

@@ -141,11 +141,7 @@ private theorem realizes_csortCountStep :
   realize
   all_goals
     obtain ⟨h1, h2, h3, h4⟩ := h
-    have hfront := hmem.frontier_fits
-    first
-    | exact h3
-    | exact h4
-    | exact hfront.of_le (by omega)
+    fits [hmem.frontier_fits]
 
 private def csortScatterStep (p : (ℕ × ℕ × ℕ × ℕ × ℕ) × ℕ) : Memory.Prog ℕ := do
   let inBase := p.1.1
@@ -183,12 +179,7 @@ private theorem realizes_csortScatterStep :
   realize [realizes_copy]
   all_goals
     obtain ⟨h1, h2, h3, h4, h5, h6⟩ := h
-    have hfront := hmem.frontier_fits
-    first
-    | exact h4
-    | exact h6
-    | exact hfront.of_le (by omega)
-    | omega
+    first | fits [hmem.frontier_fits] | omega
 
 /-- Sort `a.count` contiguous fixed-stride records at `a.inBase` (each of width `a.stride`, with
 sort key `< a.numKeys` at word offset `a.keyOff`) stably into a freshly allocated block using
@@ -440,11 +431,10 @@ private theorem countingSort_pipeline {w numKeys stride keyOff inBase : ℕ}
         Memory.WellFormed w s' ∧
         HoldsRecords stride out.base (countingSortPure numKeys keyOf rows) s'.mem := by
   intro keyOf cntBase outBase fEnd s₀ s₁ s₂
-  have hfit_cnt : Fits w rows.length :=
-    hfit.of_le ((Nat.le_mul_of_pos_left _ (by omega : 0 < stride)).trans (by omega))
-  have hfit₁ : Fits w (s.frontier + numKeys) := hfit.of_le (by omega)
+  have hfit_cnt : Fits w rows.length := by fits
   have hwf₀ : Memory.WellFormed w s₀ :=
-    (hwf.step (o := .alloc numKeys) hfit₁).step (o := .allocDirty (stride * rows.length)) hfit
+    (hwf.step (o := .alloc numKeys) (show Fits w _ by fits)).step
+      (o := .allocDirty (stride * rows.length)) hfit
   have hxs₀ : HoldsRecords stride inBase rows s₀.mem :=
     hxs.congr fun x _ hhi =>
       clear_of_not_owns (fun howns => by simp only [Block.Owns, cntBase] at howns; omega)
@@ -456,7 +446,7 @@ private theorem countingSort_pipeline {w numKeys stride keyOff inBase : ℕ}
   have hfit_sum : Fits w (∑ v ∈ Finset.range numKeys, s₁.mem (cntBase + v)) := by
     rwa [Finset.sum_congr rfl fun v hv => hcnt₁ v (Finset.mem_range.mp hv),
       sum_filter_eq_length keyOf numKeys rows hbound]
-  have hft₂ := prefixSumProg_spec hwf₁ (hfit.of_le (by omega)) (by region_omega) hfit_sum
+  have hft₂ := prefixSumProg_spec hwf₁ (by fits) (by region_omega) hfit_sum
   obtain ⟨-, -, hmod₂, -, hs₂_fr, hwf₂, hcnt₂⟩ := framedTriple_iff_realization.mp hft₂
   have hxs₂ : HoldsRecords stride inBase rows s₂.mem :=
     hxs₀.congr fun x _ hhi => (hmod₂.mem_eq_of_not_mem (by region_omega) (by region_omega)).trans

@@ -117,7 +117,6 @@ private theorem realizes_ftRecordSel : Realizes .exact
   realize
   all_goals
     rcases h with ⟨h16, haux, hedge, hy, haux_fr, hedge_fr, hsel_fr, he_lt⟩
-    have hfront := hmem.frontier_fits
     fits
 
 private def ftExtractAndAdvance (d : FTExtractArgs) : Memory.Prog FTGrowState := do
@@ -148,7 +147,6 @@ private theorem realizes_ftExtractAndAdvance : Realizes .exact
   realize [realizes_extractRawProg, realizes_ftRecordSel]
   all_goals
     rcases h with ⟨h16, haux, hsel, hn, ht, hex, hrec⟩
-    have hfront := hmem.frontier_fits
     first
     | exact hex
     | fits
@@ -223,7 +221,6 @@ private theorem realizes_ftFinishTree : Realizes .exact
   realize
   all_goals
     rcases h with ⟨h16, haux, hnc, hs, haux_fr⟩
-    have hfront := hmem.frontier_fits
     fits
 
 /-! ## Public Bounded-Heap Tree Runner (`ftRunTree`) -/
@@ -275,11 +272,8 @@ private theorem realizes_ftRunTree_work : Realizes .exact
   realize [realizes_ftGrowStep, realizes_resetProg, realizes_ftFinishTree]
   all_goals
     rcases h with ⟨h16, haux, hn, hs, haux_fr, hbw, hres, hfin⟩
-    have hfront := hmem.frontier_fits
     first
-    | (intro _; exact whileSafe_imp _ _ (safe := ftGrowStepSafe)
-        (safe' := fun w x s => ftGrowStepSafe w (⟨d.ctx, d.root⟩, x.2) s)
-        (fun _ => Iff.rfl) (fun _ => rfl) (fun _ _ _ hs' => hs') hbw)
+    | (intro _; exact hbw)
     | exact hres
     | exact hfin
     | exact h16.of_le (by decide)

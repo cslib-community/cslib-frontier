@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListBinaryLookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # An exponential-time set system for the Nisan–Wigderson generator
@@ -213,14 +214,12 @@ theorem exists_computableInExpTime_design {γ : ℝ} (hγ : 0 < γ) :
     -- `⌊k / B⌋ ≥ k / (2 B)` once `k ≥ 2 B`
     have hhalf : 1 / (2 * B) * (k : ℝ) ≤ (k / B : ℕ) := by
       rw [one_div, mul_inv_rev, mul_assoc, inv_mul_le_iff₀ hB]
-      have : (k : ℝ) < (k / B : ℕ) * B + B := mod_cast Nat.lt_div_mul_add (by omega : 0 < B)
-      have : (2 * B : ℝ) ≤ k := mod_cast hk
-      linarith
+      cast_linarith [Nat.lt_div_mul_add (a := k) (by omega : 0 < B)]
     refine ⟨hhalf.trans ?_, ?_⟩
     · push_cast
       exact le_mul_of_one_le_left (Nat.cast_nonneg _) (by exact_mod_cast (by omega : 1 ≤ q))
     · push_cast
       rw [← Real.rpow_natCast]
-      exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (by push_cast; linarith)
+      exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (by cast_linarith)
 
 end Cslib.Crypto.PRG.NisanWigderson

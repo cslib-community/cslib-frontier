@@ -17,6 +17,7 @@ import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.Product
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Positivity
@@ -227,9 +228,8 @@ theorem eval_trial_true_toReal (φ : DNF V) :
   have hterm (i : ℕ) (hi : i < φ.length) :
       (ProbComp.eval (accepts φ i <$> BitString.sampleList (padding φ i + CNF.numVars φ))
         true).toReal = (firstCount φ i : ℝ) / 2 ^ (CNF.numVars φ - minWidth φ) := by
-    rw [ProbComp.eval_map, BitString.eval_sampleList, BitString.uniformList_map_apply,
-      ENNReal.toReal_div]
-    simp only [ENNReal.toReal_natCast, ENNReal.toReal_pow, ENNReal.toReal_ofNat]
+    rw [ProbComp.eval_map, BitString.eval_sampleList, BitString.uniformList_map_apply]
+    ennreal_to_real
     erw [(card_filter_not_any_take_and_drop (padding φ i) (CNF.numVars φ) (firstHit φ i)).trans
       (card_filter_firstHit φ hi)]
     by_cases hF : firstCount φ i = 0
@@ -244,10 +244,9 @@ theorem eval_trial_true_toReal (φ : DNF V) :
         (φ.getD i []).width + (CNF.numVars φ - minWidth φ) := by dsimp only [padding]; omega
     rw [hpad, pow_add]
     push_cast; field_simp
-  simp only [trial, ProbComp.eval_bind, ProbComp.eval_sampleDyadicIndex, PMF.bind_map]
-  rw [PMF.bind_apply_toReal]
-  simp only [Function.comp_apply, PMF.uniformOfFintype_apply, Fintype.card_fin, ENNReal.toReal_inv,
-    ENNReal.toReal_natCast]
+  simp only [trial, ProbComp.eval_bind, ProbComp.eval_sampleDyadicIndex, PMF.bind_map,
+    PMF.bind_apply_toReal, Function.comp_apply, PMF.uniformOfFintype_apply, Fintype.card_fin]
+  ennreal_to_real
   let g (i : ℕ) := (ProbComp.eval (if i < φ.length then
     accepts φ i <$> BitString.sampleList (padding φ i + CNF.numVars φ) else pure false)
       true).toReal

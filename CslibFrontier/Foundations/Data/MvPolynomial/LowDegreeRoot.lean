@@ -15,6 +15,7 @@ public import CslibFrontier.Foundations.Data.MvPolynomial.TruncateTotalDegree
 public import CslibFrontier.Foundations.Data.Polynomial.InterpolationCoeff
 public import Mathlib.Algebra.Polynomial.Taylor
 public import Mathlib.RingTheory.MvPolynomial.Ideal
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.MvPolynomial.Funext
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
 import Mathlib.Algebra.Polynomial.FieldDivision
@@ -246,9 +247,7 @@ theorem sum_homogeneousComponent_eq_sum_lagrange_scale [CharZero F] {n r : ℕ}
           aeval (fun i : Fin n => C (j : F) * X i) p := by
   let Q : Polynomial (MvPolynomial (Fin n) F) :=
     ∑ k ∈ range (r + 1), Polynomial.C (homogeneousComponent k p) * Polynomial.X ^ k
-  have hQdeg : Q.natDegree < #(range (r + 1)) :=
-    (card_range (r + 1)).symm ▸ Nat.lt_succ_of_le (Polynomial.natDegree_sum_le_of_forall_le _ _
-      fun _ hk => (Polynomial.natDegree_C_mul_X_pow_le _ _).trans (mem_range_succ_iff.1 hk))
+  have hQdeg : Q.natDegree < #(range (r + 1)) := by nat_degree
   have hQcoeff (k : ℕ) : Q.coeff k = homogeneousComponent k p := by
     simp only [Q, Polynomial.finsetSum_coeff, Polynomial.coeff_C_mul, Polynomial.coeff_X_pow,
       mul_ite, mul_one, mul_zero, sum_ite_eq, mem_range]

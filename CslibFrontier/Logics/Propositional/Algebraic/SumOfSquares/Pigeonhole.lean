@@ -11,6 +11,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.CNF
 public import CslibFrontier.Logics.Propositional.Pigeonhole
 import CslibFrontier.Logics.Propositional.Algebraic.SumEqOne
 import CslibFrontier.Logics.Propositional.CuttingPlanes.Pigeonhole
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Algebra.Order.Field.Basic
 import Mathlib.Tactic.Linarith
@@ -144,10 +145,7 @@ theorem refutableInDegree_two_pigeonhole (h : n < m) :
     (fun p => X (p.2, p.1) ^ 2 - X (p.2, p.1)) (phpSummand m n)
     (fun p => X_sq_sub_X_mem_booleanAxioms _) (fun p => ?_) (fun k => ?_) (fun k => ?_)
     (fun k => ?_) ?_
-  · refine (totalDegree_mul _ _).trans ?_
-    rw [totalDegree_C, zero_add]
-    exact (totalDegree_sub _ _).trans
-      (max_le (totalDegree_X_pow _ _).le ((totalDegree_X _).le.trans (by norm_num)))
+  · total_degree
   · rcases k with i | j | ⟨j, i, i'⟩ | -
     · simpa [phpSummand, sumEqOnePoly, neg_sub] using pigeonPoly_mem_cnfIneqs i
     · simp [phpSummand]

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Cases
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Case analysis within linear work space
@@ -37,9 +38,7 @@ theorem sumElimSnd {f : π × α → ε} {g : π × β → ε}
   obtain ⟨_, hf⟩ := hf.exists_inO
   obtain ⟨_, hg⟩ := hg.exists_inO
   refine (of_inO (ComputableInO.sumElimSnd hf hg)).weaken ⟨2, ?_⟩
-  rintro ⟨p, a | b⟩ <;>
-    simp only [length_encProd, encSum_inl, encSum_inr, List.length_cons,
-      Sum.elim_inl, Sum.elim_inr] <;> omega
+  rintro ⟨p, a | b⟩ <;> enc_len [Sum.elim_inl, Sum.elim_inr]
 
 /-- Inspecting an option and running its selected linear-space branch uses linear space. -/
 theorem optionElimSnd {f : π → ε} {g : π × α → ε}
@@ -53,9 +52,7 @@ theorem optionElimSnd {f : π → ε} {g : π × α → ε}
   obtain ⟨_, hf⟩ := hf.exists_inO
   obtain ⟨_, hg⟩ := hg.exists_inO
   refine (of_inO (ComputableInO.optionElimSnd hf hg)).weaken ⟨2, ?_⟩
-  rintro ⟨p, _ | a⟩ <;>
-    simp only [length_encProd, encSilentOption_none, encSilentOption_some, List.length_nil,
-      List.length_cons, Option.elim_none, Option.elim_some] <;> omega
+  rintro ⟨p, _ | a⟩ <;> enc_len [Option.elim_none, Option.elim_some]
 
 /-- Linear-space case analysis on an option without an auxiliary parameter. -/
 theorem optionElim (fallback : ε) {g : α → ε}

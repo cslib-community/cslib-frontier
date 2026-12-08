@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.Params
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.RpowAbsSum
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 
 /-!
@@ -82,8 +83,7 @@ theorem Good.lam_mul (hp : p.Good) (e : ℝ) : p.lam * e = e / 2 - p.s * e / (2 
 theorem Good.sqrt_le_of_le (hp : p.Good) {e : ℕ} (he : p.n ≤ 4 * p.s * e) :
     √(p.n : ℝ) ≤ 4 * e := by
   refine le_of_mul_le_mul_left ?_ (Real.sqrt_pos.2 hp.cast_n_pos)
-  have h : (p.n : ℝ) ≤ 4 * p.s * e := by exact_mod_cast he
-  nlinarith [Real.mul_self_sqrt hp.cast_n_pos.le, hp.s_le, e.cast_nonneg (α := ℝ)]
+  cast_nlinarith [Real.mul_self_sqrt hp.cast_n_pos.le, hp.s_le]
 
 /-- If `x ≥ √n / 40`, then `q ^ x ≤ n ^ (-√n / 100)`. -/
 theorem Good.q_rpow_le (hp : p.Good) {x : ℝ} (hx : √(p.n : ℝ) / 40 ≤ x) :
@@ -119,7 +119,7 @@ theorem Good.H_le_of_mid (hp : p.Good) {e i₀ : ℕ} (h₀ : i₀ + 3 / 8 ≤ p
 theorem Good.H_one_le (hp : p.Good) : p.H 1 ≤ p.q ^ (1 / 8 : ℝ) := by
   have h := hp.lam_mul 1
   have hs : (0 : ℝ) ≤ p.s * 1 / (2 * p.n) := by positivity
-  refine hp.H_le_of_mid (i₀ := 0) ?_ ?_ <;> push_cast <;> linarith [hp.lam_ge]
+  refine hp.H_le_of_mid (i₀ := 0) ?_ ?_ <;> cast_linarith [hp.lam_ge]
 
 /-- For `0 ≤ ε ≤ 1 / 8`, the two terms nearest to an integer at distance `ε` are at most
 `(1 + 64 q) q ^ (ε / 2)`. -/
@@ -149,7 +149,7 @@ theorem Good.H_le_of_low (hp : p.Good) {e : ℕ} (he : 4 * p.s * e < p.n) :
   have hε0 : (0 : ℝ) ≤ p.s * e / (2 * p.n) := by positivity
   have hε1 : (p.s * e / (2 * p.n) : ℝ) < 1 / 8 := by
     rw [div_lt_iff₀ (by positivity)]
-    linarith [show (4 * p.s * e : ℝ) < p.n by exact_mod_cast he]
+    cast_linarith
   have hexp : (p.s * e / (4 * p.n) : ℝ) = p.s * e / (2 * p.n) / 2 := by ring
   have hlam := hp.lam_mul e
   obtain ⟨c, rfl | rfl⟩ := e.even_or_odd'
@@ -178,8 +178,7 @@ theorem Good.H_le_of_low (hp : p.Good) {e : ℕ} (he : 4 * p.s * e < p.n) :
           linarith
   · push_cast at hlam hε0 hε1 hexp ⊢
     calc p.H (2 * c + 1) ≤ p.q ^ (1 / 8 : ℝ) :=
-          hp.H_le_of_mid (e := 2 * c + 1) (i₀ := c) (by push_cast; linarith)
-            (by push_cast; linarith)
+          hp.H_le_of_mid (e := 2 * c + 1) (i₀ := c) (by cast_linarith) (by cast_linarith)
       _ ≤ p.q ^ (p.s * (2 * c + 1) / (4 * p.n) : ℝ) :=
           Real.rpow_le_rpow_of_exponent_ge hq hp.q_le_one (by linarith)
       _ ≤ _ := le_mul_of_one_le_right (Real.rpow_nonneg hq.le _)

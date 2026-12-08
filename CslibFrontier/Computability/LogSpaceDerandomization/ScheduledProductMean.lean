@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.EstimatorSchedule
 public import CslibFrontier.Computability.LogSpaceDerandomization.ConditionalProductMean
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -61,12 +61,11 @@ theorem coarse_cost_pow_four {a b u u' : ℝ} (ha : 0 < a) (hb : 0 < b)
     (hscale : Real.logb 2 (b / a) = (h : ℝ)) :
     (binNormCost 4 (h : ℝ) * (2 : ℝ) ^ (Real.logb 2 (u' / u) / 4)) ^ 4 =
       (b / a) * (u' / u) := by
-  have hhR : (0 : ℝ) ≤ h := by exact_mod_cast hh
-  rw [binNormCost, ite_eq_left hhR, ← Real.rpow_add zero_lt_two, ← Real.rpow_natCast,
-    ← Real.rpow_mul zero_le_two, show ((h : ℝ) / 4 + Real.logb 2 (u' / u) / 4) * (4 : ℕ) =
-      Real.logb 2 (b / a) + Real.logb 2 (u' / u) by push_cast; linarith,
-    Real.rpow_add zero_lt_two,
-    Real.rpow_logb zero_lt_two (by norm_num) (div_pos hb ha),
+  rw [binNormCost, ite_eq_left (Int.cast_nonneg hh), ← Real.rpow_add zero_lt_two,
+    ← Real.rpow_natCast, ← Real.rpow_mul zero_le_two,
+    show ((h : ℝ) / 4 + Real.logb 2 (u' / u) / 4) * (4 : ℕ) =
+      Real.logb 2 (b / a) + Real.logb 2 (u' / u) by cast_linarith,
+    Real.rpow_add zero_lt_two, Real.rpow_logb zero_lt_two (by norm_num) (div_pos hb ha),
     Real.rpow_logb zero_lt_two (by norm_num) (div_pos hu' hu)]
 
 /-- A child root-moment induction hypothesis at the scheduled budget pays the coarse scale
@@ -94,7 +93,7 @@ theorem special_correction_available {A a f u : ℝ} (M c i L : ℕ) (h : ℤ)
     (hu : 0 < u) (hu1 : u ≤ 1) (haf : a ≤ (2 : ℝ) ^ L * f)
     (hscale : Real.logb 2 (f / a) = (h : ℝ))
     (hactive : 0 < precision (16 * c) A M i a u) : scaleCutoff c h < M := by
-  have hA1 : 1 ≤ A := by linarith [show (0 : ℝ) ≤ L from Nat.cast_nonneg L]
+  have hA1 : 1 ≤ A := by cast_linarith
   rcases le_or_gt 0 h with hh | hh
   · exact coarse_scale_available M c i h hc hA1 hi hh ha ha1 hf hf1 hu hu1 hscale hactive
   have hlog := Real.logb_le_logb_of_le (by norm_num : (1 : ℝ) < 2) ha haf
@@ -106,15 +105,12 @@ theorem special_correction_available {A a f u : ℝ} (M c i L : ℕ) (h : ℤ)
     linarith
   have hla := Real.logb_nonpos (by norm_num : (1 : ℝ) < 2) ha.le ha1
   have hlu := Real.logb_nonpos (by norm_num : (1 : ℝ) < 2) hu.le hu1
-  have hiR : (1 : ℝ) ≤ i := by exact_mod_cast hi
-  have hAi : 1 + (L : ℝ) ≤ A * i := hA.trans (le_mul_of_one_le_right (zero_le_one.trans hA1) hiR)
+  have hAi : 1 + (L : ℝ) ≤ A * i := by cast_nlinarith
   have hM : (16 * c : ℝ) * (1 + (L : ℝ)) < M := by
     simpa only [mul_comm] using (lt_div_iff₀ (show (0 : ℝ) < 16 * c by positivity)).mp
       (show 1 + (L : ℝ) < (M : ℝ) / (16 * c) by grind [precision])
   exact_mod_cast (show ((scaleCutoff c h : ℕ) : ℝ) < M by
-    simp only [scaleCutoff, Nat.cast_mul, Nat.cast_add, Nat.cast_one]
-    have : (c : ℝ) * (1 + (h.natAbs : ℝ)) ≤ c * (1 + (L : ℝ)) := by gcongr
-    nlinarith [Nat.cast_nonneg (α := ℝ) c])
+    simp only [scaleCutoff]; cast_nlinarith)
 
 end Cslib.LogSpaceEstimation
 

@@ -239,6 +239,50 @@ private theorem realize_powerLtFormula {M : Type} [L.Structure M] {n : ℕ} (e :
   simp only [Function.comp_apply, e.injective.eq_iff]
 
 include hk in
+private theorem powerEquiv_map_rel (M : Type) [L.Structure M] {n : ℕ} (e : M ≃ Fin n) :
+    letI := ESO.varLanguage.structure (arity := fun _ : Unit => 2) (ESO.orderRelOfEquiv e)
+    letI := v.powerStructure (v.encode M e) (n ^ k)
+    ∀ {m : ℕ} (r : v.powerLanguage.Relations m) (x : Fin m → (v.powerInterpretation k har).Model M),
+      RelMap r (fun i => finFunctionFinEquiv (e ∘ (x i).val)) ↔ RelMap r x := by
+  let _ := ESO.varLanguage.structure (arity := fun _ : Unit => 2) (ESO.orderRelOfEquiv e)
+  let _ := v.powerStructure (v.encode M e) (n ^ k)
+  intro m r x
+  match m, r with
+  | 1, .inl () =>
+    change (v.powerStructure (v.encode M e) (n ^ k)).RelMap v.powerIsElem _ ↔
+      (highZeroFormula (L := L) k 1).Realize (fun p : Fin 1 × Fin k => (x p.1).val p.2)
+    rw [realize_highZeroFormula k e 1 hk, relMap_powerIsElem]
+    simp [Vocabulary.encode, tupleIndex]
+  | 1, .inr (.inl idx) =>
+    change (v.powerStructure (v.encode M e) (n ^ k)).RelMap (v.powerInTable idx) _ ↔
+      (highZeroFormula (L := L) k (v.arity idx)).Realize
+        (fun p : Fin 1 × Fin k => (x p.1).val p.2)
+    rw [realize_highZeroFormula k e (v.arity idx) (har idx), relMap_powerInTable]
+    simp [Vocabulary.encode, tupleIndex]
+  | 1, .inr (.inr idx) =>
+    change (v.powerStructure (v.encode M e) (n ^ k)).RelMap (v.powerTableBit idx) _ ↔
+      (v.powerTableBitFormula k har idx).Realize (fun p : Fin 1 × Fin k => (x p.1).val p.2)
+    rw [powerTableBitFormula, Formula.realize_inf,
+      realize_highZeroFormula k e (v.arity idx) (har idx), relMap_powerTableBit]
+    change (tupleIndex (e ∘ (x 0).val) < n ^ v.arity idx ∧
+        (v.table (v.encode M e) (v.symbol idx)).getD
+          (tupleIndex (e ∘ (x 0).val)) false = true) ↔
+      tupleIndex (e ∘ (x 0).val) < n ^ v.arity idx ∧
+        RelMap (v.symbol idx).2 (fun j => (x 0).val (Fin.castLE (har idx) j))
+    refine and_congr_right fun hlt => ?_
+    have hhigh := (tupleIndex_lt_pow_iff (har idx) (e ∘ (x 0).val)).1 hlt
+    have heq := tupleIndex_eq_of_high_zero (har idx) hhigh
+    rw [v.table_encode M e (v.symbol idx), heq]
+    have hget := getD_relTable_eq_true_iff M e (v.symbol idx).2
+      (fun j => e ((x 0).val (Fin.castLE (har idx) j)))
+    simpa [Vocabulary.arity, Function.comp_def] using hget
+  | 2, () =>
+    change (v.powerStructure (v.encode M e) (n ^ k)).RelMap v.powerLt _ ↔
+      (powerLtFormula (L := L) k).Realize (fun p : Fin 2 × Fin k => (x p.1).val p.2)
+    rw [realize_powerLtFormula k e, relMap_powerLt]
+    rfl
+
+include hk in
 /-- **The power isomorphism**: when `M` is expanded by the strict linear order of `e : M ≃ Fin n`,
  the structure interpreted by `v.powerInterpretation k har` is isomorphic to `Fin (n ^ k)` with
 `v.powerStructure (v.encode M e) (n ^ k)`. -/
@@ -255,43 +299,11 @@ def powerEquiv (M : Type) [L.Structure M] {n : ℕ} (e : M ≃ Fin n) :
     right_inv := fun m => by
       change finFunctionFinEquiv (e ∘ e.symm ∘ finFunctionFinEquiv.symm m) = m
       have h : (e ∘ e.symm ∘ finFunctionFinEquiv.symm m) = finFunctionFinEquiv.symm m := by
-        funext i; simp
+        funext i
+        simp
       rw [h, finFunctionFinEquiv.apply_symm_apply]
     map_fun' := fun f => isEmptyElim f
-    map_rel' := fun {m} r x => match m, r with
-      | 1, .inl () => by
-        change (v.powerStructure (v.encode M e) (n ^ k)).RelMap v.powerIsElem _ ↔
-          (highZeroFormula (L := L) k 1).Realize (fun p : Fin 1 × Fin k => (x p.1).val p.2)
-        rw [realize_highZeroFormula k e 1 hk, relMap_powerIsElem]
-        simp [Vocabulary.encode, tupleIndex]
-      | 1, .inr (.inl idx) => by
-        change (v.powerStructure (v.encode M e) (n ^ k)).RelMap (v.powerInTable idx) _ ↔
-          (highZeroFormula (L := L) k (v.arity idx)).Realize
-            (fun p : Fin 1 × Fin k => (x p.1).val p.2)
-        rw [realize_highZeroFormula k e (v.arity idx) (har idx), relMap_powerInTable]
-        simp [Vocabulary.encode, tupleIndex]
-      | 1, .inr (.inr idx) => by
-        change (v.powerStructure (v.encode M e) (n ^ k)).RelMap (v.powerTableBit idx) _ ↔
-          (v.powerTableBitFormula k har idx).Realize (fun p : Fin 1 × Fin k => (x p.1).val p.2)
-        rw [powerTableBitFormula, Formula.realize_inf,
-          realize_highZeroFormula k e (v.arity idx) (har idx), relMap_powerTableBit]
-        change (tupleIndex (e ∘ (x 0).val) < n ^ v.arity idx ∧
-            (v.table (v.encode M e) (v.symbol idx)).getD
-              (tupleIndex (e ∘ (x 0).val)) false = true) ↔
-          tupleIndex (e ∘ (x 0).val) < n ^ v.arity idx ∧
-            RelMap (v.symbol idx).2 (fun j => (x 0).val (Fin.castLE (har idx) j))
-        refine and_congr_right fun hlt => ?_
-        have hhigh := (tupleIndex_lt_pow_iff (har idx) (e ∘ (x 0).val)).1 hlt
-        have heq := tupleIndex_eq_of_high_zero (har idx) hhigh
-        rw [v.table_encode M e (v.symbol idx), heq]
-        have hget := getD_relTable_eq_true_iff M e (v.symbol idx).2
-          (fun j => e ((x 0).val (Fin.castLE (har idx) j)))
-        simpa [Vocabulary.arity, Function.comp_def] using hget
-      | 2, () => by
-        change (v.powerStructure (v.encode M e) (n ^ k)).RelMap v.powerLt _ ↔
-          (powerLtFormula (L := L) k).Realize (fun p : Fin 2 × Fin k => (x p.1).val p.2)
-        rw [realize_powerLtFormula k e, relMap_powerLt]
-        rfl }
+    map_rel' := fun r x => by exact v.powerEquiv_map_rel k hk har M e r x }
 
 include hk in
 /-- Pulling back an existential second-order sentence `Ψ` over `v.powerLanguage` along

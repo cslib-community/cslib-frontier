@@ -216,13 +216,9 @@ theorem dirs_inSpace :
   have hstep : ComputableInSpace (fun q : List Bool × Frame => q.2.dir :: q.1)
       (encProd (encList encBool) encFrame) (encList encBool)
       fun q => 2 * ((encProd (encList encBool) encFrame q).length + 1) := by
-    have hl₀ : (fun q => (encProd (encList encBool) encFrame q).length) ≼
-        fun q => 2 * ((encProd (encList encBool) encFrame q).length + 1) :=
-      .of_le fun _ => by omega
-    have hd := budget_comp (frameFinite_inSpace (encB := encBool)
-      fun y : Fin 4 × Bool × Fin 3 => y.1.val % 2 == 1)
-      ((snd (encList encBool) encFrame).weaken hl₀) (.of_le fun x => by enc_len)
-    exact (budget_cons hd ((fst (encList encBool) encFrame).weaken hl₀)).of_enc_eq fun _ => rfl
+    have : ComputableInSpace Frame.dir encFrame encBool fun fr => (encFrame fr).length :=
+      frameFinite_inSpace fun y => y.1.val % 2 == 1
+    space
   have hlen (st : List Frame) (i : ℕ) :
       (encList encBool ((st.take i).foldl (fun acc fr => fr.dir :: acc) [])).length ≤
         (encList encFrame st).length := by

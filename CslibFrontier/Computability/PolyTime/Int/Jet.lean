@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimePrimitives
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFn
 import Mathlib.Algebra.Polynomial.Div
@@ -329,9 +330,7 @@ theorem computableInPolyTime_foldl_mulZJet {γ α : Type} {encIn : γ ↪ List B
     (par := fun x => (J x, δ x)) (list := xs) (init := fun x => Cslib.truncZJet (J x) [1])
     (step := fun par acc a => Cslib.mulZJet par.1 acc (factor par.1 par.2 a))
     (hJ.prod hδ) hxs (Cslib.computableInPolyTime_truncZJet hJ (.const [1])) hstep
-    (B := fun x => J x * (2 * (1 + (encList encA (xs x)).length * K x) + 3))
-    (hJ.polyBounded.mul (((PolyBounded.const 2).mul
-      ((PolyBounded.const 1).add (hxs.polyBounded_length.mul hK))).add (.const 3)))
+    (B := fun x => J x * (2 * (1 + (encList encA (xs x)).length * K x) + 3)) (by growth_poly)
     fun x i _ => ?_
   dsimp only
   have hnorm := (coeffNorm1_foldl_mulZJet_le (J x) ((xs x).take i) (factor (J x) (δ x))

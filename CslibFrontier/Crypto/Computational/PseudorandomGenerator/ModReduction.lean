@@ -14,6 +14,7 @@ public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -135,12 +136,11 @@ theorem advantage_distinguishingGame_map_modWord_le (m : ℕ → ℕ) [∀ n, Ne
       Game.advantage (distinguishingGame D (modDistinguisher m adversary n))
         (distinguishingGame (BitString.uniformList L) (modDistinguisher m adversary n)) +
         (m n : ℝ≥0) / 2 ^ L := by
-  refine (Game.advantage_triangle _
-    (distinguishingGame ((BitString.uniformList L).map (modWord (m n))) (adversary n)) _).trans
-    (add_le_add ?_ ?_)
-  · rw [distinguishingGame_map_modWord, distinguishingGame_map_modWord]
-  · exact Game.advantage_bind_le_of_closeTo (closeTo_uniformList_map_modWord L (m n))
-      fun word => ProbComp.eval (adversary n word)
+  game_trans [distinguishingGame ((BitString.uniformList L).map (modWord (m n))) (adversary n)]
+    using [by rw [distinguishingGame_map_modWord, distinguishingGame_map_modWord],
+      by unfold distinguishingGame
+         exact Game.advantage_bind_le_of_closeTo (closeTo_uniformList_map_modWord L (m n))
+           fun word => ProbComp.eval (adversary n word)]
 
 /-- **Example 3.3** ([BonehShoup2023], pp. 86–87): if an ensemble of words is computationally
 indistinguishable from uniform words of `length n` bits, the modulus is efficiently computable

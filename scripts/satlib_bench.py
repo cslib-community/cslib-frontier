@@ -32,8 +32,10 @@ import argparse
 import concurrent.futures
 import csv
 import io
+import math
 import os
 import re
+import shutil
 import statistics
 import subprocess
 import sys
@@ -50,21 +52,46 @@ FAMILIES = [
     "uf125-538", "uuf125-538", "uf150-645", "uuf150-645", "uf175-753", "uuf175-753",
     "uf200-860", "uuf200-860", "uf225-960", "uuf225-960", "uf250-1065", "uuf250-1065",
 ]
+FAMILY_RE = re.compile(r"\A[A-Za-z0-9](?:[A-Za-z0-9_-]|\.(?=[A-Za-z0-9_-]))*\Z")
+
+
+def validate_family(family: str) -> str:
+    """Reject empty, option-like, or path-traversal SATLIB family names."""
+    if not isinstance(family, str) or not FAMILY_RE.fullmatch(family):
+        raise ValueError(f"invalid SATLIB family name: {family!r}")
+    return family
 
 
 def fetch(cache: Path, family: str) -> list[Path]:
     """The instances of a family, downloaded and unpacked into `cache` if needed."""
+    validate_family(family)
     target = cache / family
     if not target.exists():
         url = f"{SATLIB}/{family}.tar.gz"
         print(f"downloading {url}", file=sys.stderr)
-        data = urllib.request.urlopen(url, timeout=120).read()
-        target.mkdir(parents=True)
-        with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
-            for member in tar.getmembers():
-                if member.isfile() and member.name.endswith(".cnf"):
-                    member.name = Path(member.name).name
-                    tar.extract(member, target, filter="data")
+        with urllib.request.urlopen(url, timeout=120) as resp:
+            data = resp.read()
+        cache.mkdir(parents=True, exist_ok=True)
+        stage = Path(tempfile.mkdtemp(prefix=f".{family}.", dir=cache))
+        try:
+            with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
+                for member in tar.getmembers():
+                    if member.isfile() and member.name.endswith(".cnf"):
+                        basename = Path(member.name).name
+                        if not basename or basename in (".", "..") or "/" in basename or "\\" in basename:
+                            continue
+                        member.name = basename
+                        tar.extract(member, stage, filter="data")
+            try:
+                os.replace(stage, target)
+            except OSError:
+                if target.is_dir():
+                    shutil.rmtree(stage, ignore_errors=True)
+                else:
+                    raise
+        except BaseException:
+            shutil.rmtree(stage, ignore_errors=True)
+            raise
     return sorted(target.rglob("*.cnf"))
 
 
@@ -73,13 +100,20 @@ def clean(src: Path, dst: Path) -> tuple[int, list[list[int]]]:
     header) and its clauses."""
     lines, clauses, cur, nvars = [], [], [], None
     for line in src.read_text().splitlines():
-        if line.strip().startswith("%"):
+        stripped = line.strip()
+        if stripped.startswith("%"):
             break
         lines.append(line)
-        if line.strip().startswith("p"):
-            nvars = int(line.split()[2])
+        if stripped.startswith("p"):
+            parts = stripped.split()
+            if len(parts) != 4 or parts[0] != "p" or parts[1] != "cnf":
+                raise ValueError(f"{src}: malformed DIMACS header: {line!r}")
+            nvars = int(parts[2])
+            nclauses = int(parts[3])
+            if nvars < 0 or nclauses < 0:
+                raise ValueError(f"{src}: negative DIMACS header count: {line!r}")
             continue
-        if line.strip().startswith("c") or not line.strip():
+        if stripped.startswith("c") or not stripped:
             continue
         for tok in line.split():
             lit = int(tok)
@@ -126,8 +160,19 @@ def run_cdcl(cdcl: str, cnf: Path, proof: Path | None, timeout: float) -> Run:
         r.conflicts = int(m.group(1))
     if m := re.search(r"c solve time (\d+) ms", out):
         r.solve_ms = int(m.group(1))
-    r.model = [int(t) for line in out.splitlines() if line.startswith("v ")
-               for t in line.split()[1:]]
+    model: list[int] = []
+    malformed = False
+    for line in out.splitlines():
+        if line.startswith("v "):
+            for tok in line.split()[1:]:
+                try:
+                    model.append(int(tok))
+                except ValueError:
+                    malformed = True
+                    break
+        if malformed:
+            break
+    r.model = [] if malformed else model
     return r
 
 
@@ -159,26 +204,26 @@ def lrat_ok(lrat_check: str, cnf: Path, proof: Path, timeout: float) -> bool:
                            timeout=timeout)
     except subprocess.TimeoutExpired:
         return False
-    return re.search(r"^c VERIFIED", p.stdout + p.stderr, re.M) is not None
+    return p.returncode == 0 and re.search(r"^c VERIFIED\b", p.stdout + p.stderr, re.M) is not None
 
 
 def bench_one(args, family: str, src: Path, work: Path) -> dict:
-    cnf = work / f"{family}-{src.name}"
-    nvars, clauses = clean(src, cnf)
+    validate_family(family)
     expected = "UNSAT" if family.startswith("uuf") else "SAT"
-    proof = work / f"{cnf.name}.lrat" if args.lrat_check else None
-    c = run_cdcl(args.cdcl, cnf, proof, args.timeout)
-    m = run_minisat(args.minisat, cnf, args.timeout)
-    checked = ""
-    cert_bytes = proof.stat().st_size if c.answer == "UNSAT" and proof and proof.exists() else None
-    if c.answer == "SAT":
-        checked = "model ok" if satisfies(c.model, nvars, clauses) else "MODEL WRONG"
-    elif c.answer == "UNSAT" and proof is not None:
-        checked = "lrat ok" if lrat_ok(args.lrat_check, cnf, proof, 10 * args.timeout) \
-            else "LRAT REJECTED"
-    for f in (cnf, proof):
-        if f is not None and f.exists():
-            f.unlink()
+    with tempfile.TemporaryDirectory(prefix=f"{family}-", dir=work) as run_dir:
+        run_path = Path(run_dir)
+        cnf = run_path / src.name
+        nvars, clauses = clean(src, cnf)
+        proof = run_path / f"{cnf.name}.lrat" if args.lrat_check else None
+        c = run_cdcl(args.cdcl, cnf, proof, args.timeout)
+        m = run_minisat(args.minisat, cnf, args.timeout)
+        checked = ""
+        cert_bytes = proof.stat().st_size if c.answer == "UNSAT" and proof and proof.exists() else None
+        if c.answer == "SAT":
+            checked = "model ok" if satisfies(c.model, nvars, clauses) else "MODEL WRONG"
+        elif c.answer == "UNSAT" and proof is not None:
+            checked = "lrat ok" if lrat_ok(args.lrat_check, cnf, proof, 10 * args.timeout) \
+                else "LRAT REJECTED"
     return {"family": family, "instance": src.name, "expected": expected,
             "cdcl": c.answer, "cdcl_ms": round(c.ms), "cdcl_solve_ms": c.solve_ms,
             "cdcl_conflicts": c.conflicts,
@@ -210,7 +255,7 @@ def summary(rows: list[dict], timeout: float) -> str:
     return "\n".join(out)
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--cdcl", default=".lake/build/bin/cdcl")
     ap.add_argument("--minisat", required=True, help="MiniSat binary, e.g. minisat_core")
@@ -221,7 +266,20 @@ def main() -> int:
     ap.add_argument("--timeout", type=float, default=60.0)
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) // 4))
     ap.add_argument("--csv", help="also write the rows here")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
+    if args.per_family < 1:
+        ap.error("--per-family must be at least 1")
+    if args.jobs < 1:
+        ap.error("--jobs must be at least 1")
+    if not math.isfinite(args.timeout) or args.timeout <= 0:
+        ap.error("--timeout must be a finite positive number")
+    if not args.families:
+        ap.error("--families must list at least one family")
+    for fam in args.families:
+        try:
+            validate_family(fam)
+        except ValueError as error:
+            ap.error(str(error))
     cache = Path(args.cache)
     rows: list[dict] = []
     empty: list[str] = []

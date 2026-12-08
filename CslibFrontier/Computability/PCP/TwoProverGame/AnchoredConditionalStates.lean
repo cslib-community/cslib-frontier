@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredTranscript
 public import CslibFrontier.Computability.PCP.TwoProverGame.AveragedAnswerStates
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Map
 
 /-!
@@ -128,7 +129,7 @@ theorem questionsGivenRest_eq_bind (j : Free) (t : Saved j) (q : PairQ)
   have he : (fun (x, y) i => (appendX x i, appendY y i)) ∘ split = full.combine :=
     funext fun u => (hcombine u).symm
   rw [he] at h
-  simpa only [PMF.map_bind, PMF.map_comp, PMF.bind_map, Function.comp_def] using h
+  simpa only [pmf_norm] using h
 
 /-- The branch vector selected by the checked answers, with the retained information and
 the selected question pair held fixed. -/
@@ -193,9 +194,8 @@ theorem observedCheckedAnswersBy_eq_bind {O : Type*} (S : RepeatedStrategy) (j :
         (answersGivenRest G α C S j t trial.2).map ((observe trial, t), ·) := by
     have h' := congrArg (PMF.map fun z : Saved j × (C → A × B) => ((observe trial, z.1), z.2))
       (map_restKernel_eq_bind G α C S j trial.2)
-    simpa only [PMF.map_comp, PMF.map_bind, Function.comp_def] using h'
-  simpa only [PMF.map_comp, PMF.map_bind, Function.comp_def, read, observedCheckedAnswersBy, hk]
-    using h
+    simpa only [pmf_norm] using h'
+  simpa only [pmf_norm, read, observedCheckedAnswersBy, hk] using h
 
 /-- Keep the selected question pair as the observation of the selected trial. -/
 noncomputable def observedCheckedAnswers (S : RepeatedStrategy) (j : Free) :
@@ -216,7 +216,7 @@ theorem norm_checkedVectorGivenRest_sq_observed (S : RepeatedStrategy) (j : Free
   have hLaw : observedCheckedAnswers G α C S j =
       prior.bind fun z => (H z).map (z, ·) := by
     rw [observedCheckedAnswers, observedCheckedAnswersBy_eq_bind]
-    simp only [prior, P, Q, H, PMF.bind_bind, PMF.bind_map, Function.comp_def]
+    simp only [prior, P, Q, H, pmf_norm]
   have hsupport : (q, t) ∈ prior.support :=
     (PMF.mem_support_bind_iff _ _ _).mpr ⟨q, hq, (PMF.mem_support_map_iff _ _ _).mpr ⟨t, ht, rfl⟩⟩
   rw [hLaw, conditionalSnd_bind_pair _ _ _ hsupport]

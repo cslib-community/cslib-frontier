@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.TreeEval.Ary.Packed.AssignmentLabelsSp
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayProviderLabels
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Pi
+import CslibFrontier.Tactic.Space
 
 /-!
 # Native replay labels from packed assignments
@@ -78,13 +79,8 @@ then by the three neighboring blocks. -/
 constant depends only on the fixed number of simulated work tapes. -/
 theorem labels_inSpace (k : ℕ) :
     ComputableInSpace (labels k) encArgs encWords (fun a => (encArgs a).length) := by
-  have hlimit := of_inO encArgs_limit_inO
-  have hcounter := of_inO encArgs_counter_inO
-  have hstride := of_inO encArgs_stride_inO
-  have hwidth := of_inO encArgs_width_inO
   have hlabel (child : ℕ) := budget_comp_linear AssignmentLabels.label_bits_inSpace
-    (budget_prod hlimit (budget_prod hcounter (budget_prod hstride
-      (budget_prod hwidth (budget_const (encB := encNat) child)))))
+    (f := fun a : Args => (a.limit, a.counter, a.stride, a.width, child)) (by space)
   have hproviders := pi_linear fun h : Fin k => pi_linear fun δ : Fin 3 =>
     hlabel (1 + 3 * h.val + δ.val)
   exact encWords_mk_budget (hlabel 0) hproviders

@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.PolyTime
 import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
 import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Compilation
 import CslibFrontier.Computability.Circuit.Boolean.Encoding.PolyTime
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Compact decryption for the leveled construction
@@ -177,12 +178,8 @@ theorem exists_uniform_decrypt_circuits
   let decryptConcat (p : ℕ × List Bool) : Bool :=
     decrypt D p.1 (p.2.take (K p.1)) (p.2.drop (K p.1))
   have hdecryptConcat : ComputableInPolyTime decryptConcat (encProd encUnary encBits) encBool := by
-    have hklen := hK.comp (ComputableInPolyTime.fst encUnary encBits)
-    have hw := ComputableInPolyTime.snd encUnary encBits
-    exact computableInPolyTime_decrypt D hD
-      (ComputableInPolyTime.fst encUnary encBits)
-      (ComputableInPolyTime.bitsTakeWithInput hw hklen)
-      (ComputableInPolyTime.bitsDropWithInput hw hklen)
+    unfold decryptConcat
+    exact computableInPolyTime_decrypt D hD (by polytime) (by polytime) (by polytime)
   let F (p : ℕ × List Bool) : List Bool := [decryptConcat p]
   have hF : ComputableInPolyTime F (encProd encUnary encBits) encBits :=
     hdecryptConcat.of_enc_eq fun _ => rfl

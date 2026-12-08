@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.Data.Finset.Sampling
 import CslibFrontier.Languages.Probabilistic.Repeat
 import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Concrete rewinding, extraction amplification, and soundness witness for Kilian's protocol
@@ -128,9 +129,7 @@ theorem succProbability_kilianRawAcceptGame_le_calibrated {α : Type}
   have hM' : ∀ k : List Bool, k.length = n →
       ∀ cm ∈ (ProbComp.eval (P.toKilianProver.commit n k)).support, V.coins cm.stmt ≤ mBits := by
     intro k hk cm hcm
-    simp only [KilianRawProver.toKilianProver, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hcm
-    obtain ⟨cm₀, hcm₀, rfl⟩ := hcm
+    supp_cases hcm [KilianRawProver.toKilianProver] with ⟨cm₀, hcm₀, rfl⟩
     exact hM k hk cm₀ hcm₀
   have hraw : (ProbComp.eval (kilianRawAcceptGame H V P n) true).toReal ≤
       (ProbComp.eval (kilianAcceptGame H V P.toKilianProver n) true).toReal := by

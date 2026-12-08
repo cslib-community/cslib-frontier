@@ -9,8 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Computational.Hybrid.Sequence
 public import CslibFrontier.Crypto.Computational.Prediction
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.CoinTape
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.EncLen
 
@@ -70,19 +71,16 @@ structure Description where
   coins : List Bool
   deriving DecidableEq
 
-namespace Description
+/-- Encode a description using the shared pair representation (`active`, `trial`, `front`, `back`,
+`coins` framed in order, with `coins` unframed). -/
+enc_structure Description.encoding : Description where
+  active : encBool,
+  trial : encBool,
+  front : encBits,
+  back : encBits,
+  coins : encBits
 
-/-- Encode a description using the shared pair representation. -/
-def encoding : Description ↪ List Bool :=
-  ⟨fun desc => encProd encBool
-    (encProd encBool (encProd encBits (encProd encBits encBits)))
-      (desc.active, desc.trial, desc.front, desc.back, desc.coins), by
-    intro left right h
-    have hfields := (encProd encBool
-      (encProd encBool (encProd encBits (encProd encBits encBits)))).injective h
-    cases left
-    cases right
-    simpa using hfields⟩
+namespace Description
 
 /-- Decode any word. Missing or malformed fields use the total pair projections. -/
 def decode (code : List Bool) : Description where
@@ -92,17 +90,18 @@ def decode (code : List Bool) : Description where
   back := undelimit (dropDelimited (dropDelimited (dropDelimited code)))
   coins := dropDelimited (dropDelimited (dropDelimited (dropDelimited code)))
 
-@[simp] theorem decode_encoding (desc : Description) : decode (encoding desc) = desc := by
+/-- Decoding an encoded description recovers it exactly. -/
+theorem decode_encoding (desc : Description) : decode (encoding desc) = desc := by
   cases desc
-  simp only [decode, encoding, Function.Embedding.coeFn_mk, encProd_apply,
+  simp only [decode, encoding_apply, encodingFields, encProd_apply,
     undelimit_delimit_append, dropDelimited_delimit_append, encBool_apply, List.headD_cons,
     encBits, Function.Embedding.refl_apply]
 
-@[simp] theorem length_encoding (desc : Description) :
+/-- The encoded length of a description in terms of its fragment and coin lengths. -/
+theorem length_encoding (desc : Description) :
     (encoding desc).length =
       2 * (desc.front.length + desc.back.length) + desc.coins.length + 8 := by
-  enc_len [encoding, Function.Embedding.coeFn_mk, List.length_singleton, encBits,
-    Function.Embedding.refl_apply]
+  enc_len [encoding_apply, List.length_singleton, encBits, Function.Embedding.refl_apply]
 
 /-- Insert a labeled example directly into the saved encoded input. -/
 def input (desc : Description) (observation : List Bool) : List Bool :=
@@ -150,22 +149,8 @@ theorem isPPTOn_save {Param : Type} {input : Param ↪ List Bool}
     (hwidth : ComputableInPolyTime width input encUnary)
     (htrial : ComputableInPolyTime trial input encBool) :
     IsPPTOn input encBits (fun a => save c d (width a) (trial a) (front a) (back a)) := by
-  have hbudget : ComputableInPolyTime
-      (fun a => coinBudget c d (width a) (front a) (back a)) input encUnary := by
-    unfold coinBudget
-    fun_prop
-  have hresult : ComputableInPolyTime
-      (fun p : Param × List Bool =>
-        Description.encoding ⟨true, trial p.1, front p.1, back p.1, p.2⟩)
-      (encProd input encBits) encBits := by
-    have ht := htrial.comp (ComputableInPolyTime.fst input encBits)
-    have hf := hfront.comp (ComputableInPolyTime.fst input encBits)
-    have hb := hback.comp (ComputableInPolyTime.fst input encBits)
-    unfold Description.encoding
-    exact ((ComputableInPolyTime.const (encOut := encBool) true).prod
-      (ht.prod (hf.prod (hb.prod (ComputableInPolyTime.snd input encBits))))).encoding_comp
-  simpa only [save, bind_pure_comp] using
-    (ComputableInPolyTime.sampleList hbudget).map_with hresult
+  have := ComputableInPolyTime.unary_pow d
+  realize_ppt [save, coinBudget]
 
 attribute [program_certificate] isPPTOn_save
 
@@ -242,8 +227,8 @@ theorem eval_splice (encoding : α ↪ List Bool) (base : List Bool)
   have hbudget := coinBudget_ge desc (encoding observation) c d width hwidth
   rw [input_splice] at hbudget
   rw [ProbComp.eval_map, hrealize _ _ hbudget]
-  simp [evaluate, Function.comp_def, desc, Description.input, encList_append, encList_cons,
-    List.append_assoc, PMF.map]
+  simp [evaluate, Description.decode_encoding, -Description.encoding_apply, Function.comp_def, desc,
+    Description.input, encList_append, encList_cons, List.append_assoc, PMF.map]
 
 /-- Sampling all predictor randomness once preserves every bounded observation's prediction
 law, including rejected padding coordinates. -/
@@ -267,7 +252,7 @@ theorem eval_sample (encoding : α ↪ List Bool) (base : List Bool)
   · simpa only [hsplit, ite_true, trialPredictor] using
       eval_splice encoding base replacement original split (count - split - 1) c d width trial
         test raw hrealize observation hwidth
-  · simp [hsplit, evaluate]
+  · simp [hsplit, evaluate, Description.decode_encoding, -Description.encoding_apply]
 
 /-- Encoded surrounding examples and the public test parameter occupy this many bits. -/
 def contextBound (baseSize count width : ℕ) : ℕ :=
@@ -289,8 +274,8 @@ theorem isPolyTime_codeBound {Param : Type} {input : Param ↪ List Bool}
     (hwidth : ComputableInPolyTime width input encUnary) :
     ComputableInPolyTime (fun a => codeBound (baseSize a) (count a) c d (width a))
       input encUnary := by
-  unfold codeBound contextBound
-  polytime
+  have := ComputableInPolyTime.unary_pow d
+  realize_ppt [codeBound, contextBound]
 
 private theorem length_save {c d width : ℕ} {trial : Bool} {front back code : List Bool}
     (hcode : code ∈ (ProbComp.eval (save c d width trial front back)).support) :
@@ -402,13 +387,8 @@ theorem isPPTOn_splice {Param : Type} {input : Param ↪ List Bool} {output : α
     IsPPTOn input encBits (fun a =>
       splice output (base a) (replacement a) (original a) (before a) (after a) c d (width a)
         (trial a)) := by
-  unfold splice
-  apply (hreplacement.replicate (hbefore)).bind_with
-  apply ((horiginal.preprocess
-    (ComputableInPolyTime.fst input (encList (encProd output encBool)))).replicate
-      ((hafter.comp (ComputableInPolyTime.fst input
-        (encList (encProd output encBool)))))).bind_with
-  apply isPPTOn_save c d <;> exact (by fun_prop)
+  have := ComputableInPolyTime.unary_pow d
+  realize_ppt [splice, save, coinBudget]
 
 attribute [program_certificate] isPPTOn_splice
 
@@ -423,8 +403,8 @@ theorem isPPTOn_sample {Param : Type} {input : Param ↪ List Bool} {output : α
     (hwidth : ComputableInPolyTime width input encUnary) :
     IsPPTOn input encBits (fun a =>
       sample output (base a) (replacement a) (original a) (count a) c d (width a)) := by
-  unfold sample Description.encoding
-  ppt
+  have := ComputableInPolyTime.unary_pow d
+  realize_ppt [sample, Description.encoding, splice, save, coinBudget]
 
 attribute [program_certificate hreplacement] isPPTOn_sample
 

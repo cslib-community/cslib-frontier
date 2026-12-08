@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Subexponential model counting for bounded-width CNF formulas
@@ -111,14 +112,12 @@ public theorem exists_counter_of_polyTime_toDeclared {α : Type} {encA : α ↪ 
         ((p : ℝ) + 1) ^ e₀ * (((encA x).length : ℝ) + 1) ^ (dv + dg + 1 + q * e₀) := by
       exact_mod_cast (hpow x e₀).trans
         (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hY1 (Nat.le_add_left _ _)))
-    have hPR : (P x : ℝ) ≤ 3 * (((encA x).length : ℝ) + 1) ^ (dv + dg + 1 + q * e₀) := by
-      exact_mod_cast hP_le x _ (Nat.le_add_right _ _)
-    have hQ : (1 : ℝ) ≤ ((p : ℝ) + 1) ^ e₀ := one_le_pow₀ (by linarith [p.cast_nonneg (α := ℝ)])
+    have hQ : (1 : ℝ) ≤ ((p : ℝ) + 1) ^ e₀ := one_le_pow₀ (by linarith)
     have hZ : (0 : ℝ) ≤ (((encA x).length : ℝ) + 1) ^ (dv + dg + 1 + q * e₀) := by positivity
-    have hc₀ : (0 : ℝ) ≤ c₀ := Nat.cast_nonneg c₀
-    push_cast [T]
-    nlinarith [hT₀ (g' x), mul_le_mul_of_nonneg_left hW (mul_nonneg hc₀ (zero_le_one.trans hX1)),
-      mul_le_mul_of_nonneg_right hX1 hZ, mul_le_mul_of_nonneg_left hQ hc₀]
+    dsimp only [T]
+    cast_nlinarith [hP_le x (dv + dg + 1 + q * e₀) (Nat.le_add_right _ _), hT₀ (g' x),
+      mul_le_mul_of_nonneg_left hW (mul_nonneg (Nat.cast_nonneg c₀) (zero_le_one.trans hX1)),
+      mul_le_mul_of_nonneg_right hX1 hZ]
   · have hY1 : 1 ≤ (encA x).length + 1 := Nat.le_add_left 1 _
     have hS₀x := (hS₀ (g' x)).trans (Nat.mul_le_mul_left a₀ ((hpow x b₀).trans
       (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hY1 (Nat.le_add_left _ (dv + dg + 1))))))

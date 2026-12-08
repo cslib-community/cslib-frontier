@@ -23,17 +23,24 @@ public section
 
 namespace CslibFrontierTests.ImplicitBlockPath
 
-open Turing MultiTapePTM.BlockComputation
+open Turing MultiTapeTM MultiTapePTM.BlockComputation
 open NativeBlockCodec
+
+-- `ImplicitPath.encChildArgs` preserves the exact encoded words of the former tuple encoding.
+example (a : ImplicitPath.Args) :
+    ImplicitPath.encChildArgs a =
+      encProd encNat (encProd encNat (encProd encNat encNat))
+        (a.schedule, a.horizon, a.index, a.child) :=
+  rfl
 
 -- The nonstationary two-head schedule has rows (2,0), (0,2), (1,1).
 def schedule : ℕ := 380
 
-example : ImplicitPath.child 1 (schedule, 3, 3, 0) = 2 := by decide
-example : ImplicitPath.child 1 (schedule, 3, 3, 3) = 1 := by decide
-example : ImplicitPath.child 1 (0, 3, 3, 1) = 0 := by decide
-example : ImplicitPath.child 1 (schedule, 3, 4, 0) = 0 := by decide
-example : ImplicitPath.child 1 (schedule, 3, 3, 4) = 0 := by decide
+example : ImplicitPath.child 1 ⟨schedule, 3, 3, 0⟩ = 2 := by decide
+example : ImplicitPath.child 1 ⟨schedule, 3, 3, 3⟩ = 1 := by decide
+example : ImplicitPath.child 1 ⟨0, 3, 3, 1⟩ = 0 := by decide
+example : ImplicitPath.child 1 ⟨schedule, 3, 4, 0⟩ = 0 := by decide
+example : ImplicitPath.child 1 ⟨schedule, 3, 3, 4⟩ = 0 := by decide
 example : ImplicitPath.walk 1 (schedule, 3, [3, 0]) = 0 := by decide
 example : ImplicitPath.walk 1 (schedule, 3, [0, 3]) = 1 := by decide
 example : ImplicitPath.walk 0 (0, 4, [0, 0, 0, 0]) = 0 := by decide

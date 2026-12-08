@@ -1112,9 +1112,8 @@ theorem advantage_feistel3HashIdealGame_idealPermGame_le
       (idealPermGame program) : ℝ) ≤
       (Q.choose 2 : ℝ) * ε.toReal + (Q.choose 2 : ℝ) * (Fintype.card G : ℝ)⁻¹ +
         (Q.choose 2 : ℝ) * ((Fintype.card G : ℝ)⁻¹) ^ 2 := by
-  game_trans [randomFunctionGame program] using
-    [advantage_feistel3HashIdealGame_randomFunctionGame_le hh₁ hε hQ,
-      advantage_idealPermGame_randomFunctionGame_le hQ]
+  game_trans using [advantage_feistel3HashIdealGame_randomFunctionGame_le hh₁ hε hQ,
+    advantage_idealPermGame_randomFunctionGame_le hQ]
 
 /-- **Classical 3-round Luby–Rackoff PRP bound**: three Feistel rounds with independent uniform
 random round functions on `G` are indistinguishable from a uniform random permutation on `G × G`
@@ -1126,9 +1125,8 @@ theorem advantage_feistel3RandomRoundsGame_idealPermGame_le
       (idealPermGame program) : ℝ) ≤
       2 * (Q.choose 2 : ℝ) * (Fintype.card G : ℝ)⁻¹ +
         (Q.choose 2 : ℝ) * ((Fintype.card G : ℝ)⁻¹) ^ 2 := by
-  game_trans [randomFunctionGame program] using
-    [advantage_feistel3RandomRoundsGame_randomFunctionGame_le hQ,
-      advantage_idealPermGame_randomFunctionGame_le hQ]
+  game_trans using [advantage_feistel3RandomRoundsGame_randomFunctionGame_le hQ,
+    advantage_idealPermGame_randomFunctionGame_le hQ]
 
 /-- Concrete instantiation of the information-theoretic 3-round Feistel bound on `BitString n`
 (block size `2n`): the information-theoretic collision error is at most `2 * Q.choose 2 / 2 ^ n`. -/
@@ -2080,11 +2078,10 @@ theorem strongAdvantage_feistel4Cipher_le (F : K → G → G) {A : PRP.StrongAdv
       ∑ j ∈ Finset.range 4, (PRF.advantage F (feistel4StrongReduction F j A) : ℝ) +
         (2 * (Q.choose 2 : ℝ) * (Fintype.card G : ℝ)⁻¹ +
           2 * (Q.choose 2 : ℝ) * ((Fintype.card G : ℝ)⁻¹) ^ 2) := by
-  refine Game.coe_advantage_triangle_add _ _ _ ?_
-    (advantage_feistel4StrongRandomRounds_strongIdealExperiment_le hQ)
-  rw [← multiKeyRealExperiment_feistel4StrongMultiKeyAdversary, ← NNReal.coe_sum,
-    NNReal.coe_le_coe]
-  exact PRF.multiKeyAdvantage_le_sum F (feistel4StrongMultiKeyAdversary A)
+  have h1 := PRF.multiKeyAdvantage_le_sum F (feistel4StrongMultiKeyAdversary A)
+  simp only [PRF.multiKeyAdvantage, multiKeyRealExperiment_feistel4StrongMultiKeyAdversary] at h1
+  rw [PRP.strongAdvantage, ← NNReal.coe_sum]
+  game_trans using [h1, advantage_feistel4StrongRandomRounds_strongIdealExperiment_le hQ]
 
 end Keyed4
 

@@ -904,6 +904,140 @@ private theorem value_eq_none_of_agrees {cur : Assign} {Cur A : Trail} (h : cur.
 def ATrail.level (T : ATrail) (p : ℕ) : Trail :=
   XTrail.trail (T.seg (p + 1) (T.size - (p + 1))) ++ [⟨T.lit p, true⟩]
 
+private theorem analyzeGo_base_seen {T : ATrail} {p : ℕ} {m : Marks} {V : List ℕ}
+    (hm : m.Inv (XTrail.trail (T.seg (p + 1) 0) ++ [⟨T.lit p, true⟩]) (XTrail.trail (T.seg 0 p)) V)
+    (hpath : 1 ≤ m.path) : m.seen.assigned (T.lit p).1 = true := by
+  have := hm.path_eq
+  by_contra h
+  simp only [ATrail.seg_zero, XTrail.trail_nil, List.nil_append, List.countP_singleton] at this
+  simp only [Bool.not_eq_true] at h
+  rw [h] at this
+  simp at this
+  omega
+
+private theorem analyzeGo_base_path {T : ATrail} {p : ℕ} {m : Marks} {V : List ℕ}
+    (hm : m.Inv (XTrail.trail (T.seg (p + 1) 0) ++ [⟨T.lit p, true⟩]) (XTrail.trail (T.seg 0 p)) V)
+    (hd : m.seen.assigned (T.lit p).1 = true) : m.path = 1 := by
+  have := hm.path_eq
+  simp only [ATrail.seg_zero, XTrail.trail_nil, List.nil_append, List.countP_singleton, hd] at this
+  simpa using this
+
+private theorem analyzeGo_base_not_mem {T : ATrail} {p : ℕ}
+    (hnd : (Trail.vars (XTrail.trail (T.seg (p + 1) 0 ++
+      XEntry.decision (T.lit p) :: T.seg 0 p))).Nodup) :
+    (T.lit p).1 ∉ Trail.vars (XTrail.trail (T.seg 0 p)) := by
+  intro h
+  simp only [ATrail.seg_zero, List.nil_append, XTrail.trail_cons, XEntry.entry_decision,
+    Trail.vars, List.map_cons, List.nodup_cons] at hnd
+  exact hnd.1 h
+
+private theorem analyzeGo_step_not_zero {T : ATrail} {p k : ℕ}
+    (hr : T.rsns.getD (p + 1 + k) 0 = 0)
+    (hdec : ∀ x ∈ T.seg (p + 1) (k + 1), x.entry.decision = false) : False :=
+  absurd (hdec (T.entry (p + 1 + k)) (by rw [ATrail.seg_succ]; exact List.mem_cons_self))
+    (by rw [ATrail.entry_of_rsn_zero hr]; simp)
+
+private theorem analyzeGo_step_nodup_fresh {T : ATrail} {p k r : ℕ}
+    (hnd : (Trail.vars (XTrail.trail (.implied (T.lit (p + 1 + k)) r :: T.seg (p + 1) k ++
+      XEntry.decision (T.lit p) :: T.seg 0 p))).Nodup) :
+    (Trail.vars (XTrail.trail (T.seg (p + 1) k ++
+      XEntry.decision (T.lit p) :: T.seg 0 p))).Nodup ∧
+    (T.lit (p + 1 + k)).1 ∉ Trail.vars (XTrail.trail (T.seg (p + 1) k) ++ [⟨T.lit p, true⟩]) ∧
+    (T.lit (p + 1 + k)).1 ∉ Trail.vars (XTrail.trail (T.seg 0 p)) := by
+  simp only [List.cons_append, XTrail.trail_cons, Trail.vars, List.map_cons,
+    List.nodup_cons] at hnd
+  refine ⟨hnd.2, fun h => hnd.1 ?_, fun h => hnd.1 ?_⟩
+  · rw [trail_level, List.map_append]
+    exact List.mem_append_left _ h
+  · rw [trail_level, List.map_append]
+    exact List.mem_append_right _ h
+
+private theorem analyzeGo_step_agrees_clear {T : ATrail} {p k r : ℕ} {cur : Assign}
+    (hcurA : cur.Agrees (XTrail.trail (.implied (T.lit (p + 1 + k)) r :: T.seg (p + 1) k) ++
+      [⟨T.lit p, true⟩]))
+    (hl : (T.lit (p + 1 + k)).1 ∉
+      Trail.vars (XTrail.trail (T.seg (p + 1) k) ++ [⟨T.lit p, true⟩])) :
+    (cur.clear (T.lit (p + 1 + k)).1).Agrees
+      (XTrail.trail (T.seg (p + 1) k) ++ [⟨T.lit p, true⟩]) :=
+  (Assign.Agrees.drop (N := [⟨T.lit (p + 1 + k), false⟩]) hcurA fun v hv => by
+    rw [show v = (T.lit (p + 1 + k)).1 by simpa [Trail.vars] using hv]
+    exact hl :
+    (cur.unassign [(T.lit (p + 1 + k)).1]).Agrees
+      (XTrail.trail (T.seg (p + 1) k) ++ [⟨T.lit p, true⟩]))
+
+private theorem analyzeGo_mem_lits_split {T : ATrail} {p k : ℕ} {y : Literal ℕ}
+    (hy : y.negate ∈ Trail.lits (XTrail.trail (T.seg (p + 1) k ++
+      XEntry.decision (T.lit p) :: T.seg 0 p))) :
+    y.negate ∈ Trail.lits (XTrail.trail (T.seg (p + 1) k) ++ [⟨T.lit p, true⟩]) ∨
+      y.negate ∈ Trail.lits (XTrail.trail (T.seg 0 p)) := by
+  rw [trail_level, lits_append, List.mem_append] at hy
+  exact hy
+
+private theorem analyzeGo_resolve_path_pos {T : ATrail} {p k : ℕ} {cur : Assign} {m : Marks}
+    {R : Clause ℕ} {V : List ℕ} (hpath : 1 ≤ m.path) (hp : m.path ≠ 1)
+    (hm₀ : Marks.Inv ⟨m.seen, m.out, m.path - 1, m.vars⟩
+      (XTrail.trail (T.seg (p + 1) k) ++ [⟨T.lit p, true⟩]) (XTrail.trail (T.seg 0 p)) V)
+    (hspec1 : (Marks.absorb (cur.clear (T.lit (p + 1 + k)).1)
+      ⟨m.seen, m.out, m.path - 1, m.vars⟩ R).Inv
+      (XTrail.trail (T.seg (p + 1) k) ++ [⟨T.lit p, true⟩]) (XTrail.trail (T.seg 0 p)) V)
+    (hspec_mono : ∀ v, m.seen.assigned v = true →
+      (Marks.absorb (cur.clear (T.lit (p + 1 + k)).1)
+        ⟨m.seen, m.out, m.path - 1, m.vars⟩ R).seen.assigned v = true) :
+    1 ≤ (Marks.absorbGo (cur.clear (T.lits.getD (p + 1 + k) 0 / 2))
+      m.seen m.out (m.path - 1) m.vars R).path := by
+  change 1 ≤ (Marks.absorb (cur.clear (T.lit (p + 1 + k)).1)
+    ⟨m.seen, m.out, m.path - 1, m.vars⟩ R).path
+  rw [hspec1.path_eq]
+  calc 1 ≤ m.path - 1 := by omega
+    _ = _ := hm₀.path_eq
+    _ ≤ _ := List.countP_mono_left fun e _ he => hspec_mono _ he
+
+private theorem analyzeGo_resolve_hints {log : LRATLog φ} {T : ATrail} {p k r : ℕ}
+    {cur : Assign} {m : Marks} {hints : List ℕ} {R : Clause ℕ}
+    (hh : RupHints log.db (m.clause (XTrail.trail (.implied (T.lit (p + 1 + k)) r ::
+      T.seg (p + 1) k) ++ [⟨T.lit p, true⟩])) hints)
+    (hR : log.clause? r = some R)
+    (hRfalse : ∀ y ∈ R, y ≠ T.lit (p + 1 + k) →
+      y.negate ∈ Trail.lits (XTrail.trail (T.seg (p + 1) k ++
+        XEntry.decision (T.lit p) :: T.seg 0 p)))
+    (hspec1 : (Marks.absorb (cur.clear (T.lit (p + 1 + k)).1)
+      ⟨m.seen, m.out, m.path - 1, m.vars⟩ R).Inv
+      (XTrail.trail (T.seg (p + 1) k) ++ [⟨T.lit p, true⟩]) (XTrail.trail (T.seg 0 p)) φ.vars)
+    (hspec2 : (∀ y ∈ R, (Marks.absorb (cur.clear (T.lit (p + 1 + k)).1)
+      ⟨m.seen, m.out, m.path - 1, m.vars⟩ R).seen.assigned y.1 = true) ∧
+      (∀ v, m.seen.assigned v = true →
+        (Marks.absorb (cur.clear (T.lit (p + 1 + k)).1)
+          ⟨m.seen, m.out, m.path - 1, m.vars⟩ R).seen.assigned v = true) ∧
+      ∀ y ∈ m.out, y ∈ (Marks.absorb (cur.clear (T.lit (p + 1 + k)).1)
+        ⟨m.seen, m.out, m.path - 1, m.vars⟩ R).out) :
+    RupHints log.db ((Marks.absorbGo (cur.clear (T.lits.getD (p + 1 + k) 0 / 2))
+      m.seen m.out (m.path - 1) m.vars R).clause
+      (XTrail.trail (T.seg (p + 1) k) ++ [⟨T.lit p, true⟩])) (r :: hints) :=
+  hh.resolve (LRATLog.find?_of_clause? hR)
+    (fun y hy hne =>
+      hspec1.clause_of_seen (hspec2.1 y hy) (analyzeGo_mem_lits_split (hRfalse y hy hne)))
+    fun y hy => by
+      rcases hy with hy | ⟨hys, hy⟩
+      · exact .inr (.inl (hspec2.2.2 y hy))
+      rcases mem_lits_cons.1 hy with hy | hy
+      · exact .inl (negate_eq_iff.1 hy)
+      · exact .inr (.inr ⟨hspec2.2.1 _ hys, hy⟩)
+
+private theorem analyzeGo_pass_hints {log : LRATLog φ} {T : ATrail} {p k r : ℕ}
+    {m : Marks} {hints : List ℕ}
+    (hh : RupHints log.db (m.clause (XTrail.trail (.implied (T.lit (p + 1 + k)) r ::
+      T.seg (p + 1) k) ++ [⟨T.lit p, true⟩])) hints)
+    (hs : ¬ m.seen.assigned (T.lit (p + 1 + k)).1 = true) :
+    RupHints log.db (m.clause (XTrail.trail (T.seg (p + 1) k) ++ [⟨T.lit p, true⟩])) hints :=
+  hh.mono fun y hy => by
+    rcases hy with hy | ⟨hys, hy⟩
+    · exact .inl hy
+    rcases mem_lits_cons.1 hy with hy | hy
+    · refine absurd ?_ hs
+      obtain rfl := negate_eq_iff.1 hy
+      simpa [Std.Sat.Literal.negate] using hys
+    · exact .inr ⟨hys, hy⟩
+
 /-- **First-UIP conflict analysis**, as MiniSat's, on the trail `T` with its newest decision at
 position `p`: with the `k` implied literals over it still to pass, at positions `p + 1` to `p + k`,
 and the trail below it, the state `m` marks the analysed clause, which the hints refute. At an entry
@@ -927,31 +1061,14 @@ def analyzeGo (log : LRATLog φ) (T : ATrail) (p : ℕ) :
     Learned log (T.level p) (XTrail.trail (T.seg 0 p))
   | 0, hA, cur, hcurA, m, hm, hpath, hints, hh, _, _, hnd =>
     -- at the decision, the path has only its variable
-    have hd : m.seen.assigned (T.lit p).1 = true := by
-      have := hm.path_eq
-      by_contra h
-      simp only [ATrail.seg_zero, XTrail.trail_nil, List.nil_append, List.countP_singleton]
-        at this
-      simp only [Bool.not_eq_true] at h
-      rw [h] at this
-      simp at this
-      omega
-    have hp : m.path = 1 := by
-      have := hm.path_eq
-      simp only [ATrail.seg_zero, XTrail.trail_nil, List.nil_append, List.countP_singleton, hd]
-        at this
-      simpa using this
+    have hd : m.seen.assigned (T.lit p).1 = true := by exact analyzeGo_base_seen hm hpath
+    have hp : m.path = 1 := by exact analyzeGo_base_path hm hd
     m.learned log (T.lit p) true hm hd hp hints hh (hA (by simp [Trail.lits]))
-      (fun h => by
-        simp only [ATrail.seg_zero, List.nil_append, XTrail.trail_cons, XEntry.entry_decision,
-          Trail.vars, List.map_cons, List.nodup_cons] at hnd
-        exact hnd.1 h)
+      (by exact analyzeGo_base_not_mem hnd)
       cur (by exact value_eq_none_of_agrees hcurA hA)
   | k + 1, hA, cur, hcurA, m, hm, hpath, hints, hh, hreasons, hdec, hnd =>
     match hr : T.rsns.getD (p + 1 + k) 0 with
-    | 0 =>
-      absurd (hdec (T.entry (p + 1 + k)) (by rw [ATrail.seg_succ]; exact List.mem_cons_self))
-        (by rw [ATrail.entry_of_rsn_zero hr]; simp)
+    | 0 => False.elim (by exact analyzeGo_step_not_zero hr hdec)
     | r + 1 =>
     -- the variable of the entry, read from its code: the literal is built only at the first unique
     -- implication point
@@ -959,47 +1076,34 @@ def analyzeGo (log : LRATLog φ) (T : ATrail) (p : ℕ) :
     have hN : T.seg (p + 1) (k + 1) = .implied (T.lit (p + 1 + k)) r :: T.seg (p + 1) k := by
       rw [ATrail.seg_succ, ATrail.entry_of_rsn_succ hr]
     have hA : Trail.lits (XTrail.trail (.implied (T.lit (p + 1 + k)) r :: T.seg (p + 1) k) ++
-        [⟨T.lit p, true⟩]) ⊆ Trail.lits (T.level p) := by rw [← hN]; exact hA
+        [⟨T.lit p, true⟩]) ⊆ Trail.lits (T.level p) := hN ▸ hA
     have hcurA : cur.Agrees (XTrail.trail (.implied (T.lit (p + 1 + k)) r :: T.seg (p + 1) k) ++
-        [⟨T.lit p, true⟩]) := by rw [← hN]; exact hcurA
+        [⟨T.lit p, true⟩]) := hN ▸ hcurA
     have hm : m.Inv (XTrail.trail (.implied (T.lit (p + 1 + k)) r :: T.seg (p + 1) k) ++
-        [⟨T.lit p, true⟩]) (XTrail.trail (T.seg 0 p)) φ.vars := by rw [← hN]; exact hm
+        [⟨T.lit p, true⟩]) (XTrail.trail (T.seg 0 p)) φ.vars := hN ▸ hm
     have hh : RupHints log.db (m.clause (XTrail.trail (.implied (T.lit (p + 1 + k)) r ::
-        T.seg (p + 1) k) ++ [⟨T.lit p, true⟩])) hints := by rw [← hN]; exact hh
+        T.seg (p + 1) k) ++ [⟨T.lit p, true⟩])) hints := hN ▸ hh
     have hreasons : Reasons log (.implied (T.lit (p + 1 + k)) r :: T.seg (p + 1) k ++
-        XEntry.decision (T.lit p) :: T.seg 0 p) := by rw [← hN]; exact hreasons
+        XEntry.decision (T.lit p) :: T.seg 0 p) := hN ▸ hreasons
     have hnd : (Trail.vars (XTrail.trail (.implied (T.lit (p + 1 + k)) r :: T.seg (p + 1) k ++
-        XEntry.decision (T.lit p) :: T.seg 0 p))).Nodup := by rw [← hN]; exact hnd
+        XEntry.decision (T.lit p) :: T.seg 0 p))).Nodup := hN ▸ hnd
     have hA' : Trail.lits (XTrail.trail (T.seg (p + 1) k) ++ [⟨T.lit p, true⟩]) ⊆
         Trail.lits (T.level p) :=
       fun x hx => hA (mem_lits_cons.2 (.inr hx))
     have hdec' : ∀ x ∈ T.seg (p + 1) k, x.entry.decision = false :=
-      fun x hx => hdec x (by rw [hN]; exact List.mem_cons_of_mem _ hx)
+      fun x hx => hdec x (hN.symm ▸ List.mem_cons_of_mem _ hx)
     have hnd' : (Trail.vars (XTrail.trail (T.seg (p + 1) k ++
         XEntry.decision (T.lit p) :: T.seg 0 p))).Nodup := by
-      have := hnd
-      simp only [List.cons_append, XTrail.trail_cons, Trail.vars, List.map_cons,
-        List.nodup_cons] at this
-      exact this.2
-    -- passing `l` unassigns its variable, which is not further down the trail
-    have hl₀ : (T.lit (p + 1 + k)).1 ∉
-        Trail.vars (XTrail.trail (T.seg (p + 1) k ++ XEntry.decision (T.lit p) :: T.seg 0 p)) := by
-      have := hnd
-      simp only [List.cons_append, XTrail.trail_cons, Trail.vars, List.map_cons,
-        List.nodup_cons] at this
-      exact this.1
+      exact (analyzeGo_step_nodup_fresh hnd).1
     have hl : (T.lit (p + 1 + k)).1 ∉
-        Trail.vars (XTrail.trail (T.seg (p + 1) k) ++ [⟨T.lit p, true⟩]) := fun h =>
-      hl₀ (by rw [trail_level, vars_append]; exact List.mem_append_left _ h)
-    have hlM : (T.lit (p + 1 + k)).1 ∉ Trail.vars (XTrail.trail (T.seg 0 p)) := fun h =>
-      hl₀ (by rw [trail_level, vars_append]; exact List.mem_append_right _ h)
+        Trail.vars (XTrail.trail (T.seg (p + 1) k) ++ [⟨T.lit p, true⟩]) := by
+      exact (analyzeGo_step_nodup_fresh hnd).2.1
+    have hlM : (T.lit (p + 1 + k)).1 ∉ Trail.vars (XTrail.trail (T.seg 0 p)) := by
+      exact (analyzeGo_step_nodup_fresh hnd).2.2
     -- `cur.clear l.1` is `cur.unassign [l.1]`, with no list built
     have hcurA' : (cur.clear (T.lit (p + 1 + k)).1).Agrees
-        (XTrail.trail (T.seg (p + 1) k) ++ [⟨T.lit p, true⟩]) :=
-      (Assign.Agrees.drop (N := [⟨T.lit (p + 1 + k), false⟩]) hcurA fun v hv => by
-        rw [show v = (T.lit (p + 1 + k)).1 by simpa [Trail.vars] using hv]; exact hl :
-        (cur.unassign [(T.lit (p + 1 + k)).1]).Agrees
-          (XTrail.trail (T.seg (p + 1) k) ++ [⟨T.lit p, true⟩]))
+        (XTrail.trail (T.seg (p + 1) k) ++ [⟨T.lit p, true⟩]) := by
+      exact analyzeGo_step_agrees_clear hcurA hl
     if hs₀ : m.seen.assigned v = true then
       have hs : m.seen.assigned (T.lit (p + 1 + k)).1 = true := hs₀
       if hp : m.path = 1 then
@@ -1011,51 +1115,23 @@ def analyzeGo (log : LRATLog φ) (T : ATrail) (p : ℕ) :
         | some R =>
           have hRfalse := (hreasons.reason hR).2
           have hm₀ := hm.resolve (e := ⟨T.lit (p + 1 + k), false⟩) hs
-          have hspec := Marks.absorb_spec hcurA' (by rw [← trail_level]; exact hnd')
+          have hspec := Marks.absorb_spec hcurA' (trail_level .. ▸ hnd')
             ⟨m.seen, m.out, m.path - 1, m.vars⟩ R hm₀ (LRATLog.vars_mem_of_clause? hR)
             fun y hy hys => by
-              have hne : y ≠ T.lit (p + 1 + k) := fun h => by simp_all
-              have : y.negate ∈ Trail.lits (XTrail.trail (T.seg (p + 1) k ++
-                  XEntry.decision (T.lit p) :: T.seg 0 p)) := hRfalse y hy hne
-              rw [trail_level, lits_append, List.mem_append] at this
-              exact this
+              exact analyzeGo_mem_lits_split (hRfalse y hy fun h => by simp_all)
           analyzeGo log T p k hA' (cur.clear v) hcurA'
             -- `Marks.absorb` of the state with one off the path, without building that state
             (Marks.absorbGo (cur.clear v) m.seen m.out (m.path - 1) m.vars R)
             hspec.1
-            (by
-              change 1 ≤ (Marks.absorb (cur.clear (T.lit (p + 1 + k)).1)
-                ⟨m.seen, m.out, m.path - 1, m.vars⟩ R).path
-              rw [hspec.1.path_eq]
-              calc 1 ≤ m.path - 1 := by omega
-                _ = _ := hm₀.path_eq
-                _ ≤ _ := List.countP_mono_left fun e _ he => hspec.2.2.1 _ he)
+            (by exact analyzeGo_resolve_path_pos hpath hp hm₀ hspec.1 hspec.2.2.1)
             (r :: hints)
-            (hh.resolve (LRATLog.find?_of_clause? hR)
-              (fun y hy hne => hspec.1.clause_of_seen (hspec.2.1 y hy) (by
-                have : y.negate ∈ Trail.lits (XTrail.trail (T.seg (p + 1) k ++
-                    XEntry.decision (T.lit p) :: T.seg 0 p)) := hRfalse y hy hne
-                rw [trail_level, lits_append, List.mem_append] at this
-                exact this))
-              fun y hy => by
-                rcases hy with hy | ⟨hys, hy⟩
-                · exact .inr (.inl (hspec.2.2.2 y hy))
-                rcases mem_lits_cons.1 hy with hy | hy
-                · exact .inl (negate_eq_iff.1 hy)
-                · exact .inr (.inr ⟨hspec.2.2.1 _ hys, hy⟩))
+            (by exact analyzeGo_resolve_hints hh hR hRfalse hspec.1 hspec.2)
             hreasons.tail hdec' hnd'
     else
       have hs : ¬ m.seen.assigned (T.lit (p + 1 + k)).1 = true := hs₀
       analyzeGo log T p k hA' (cur.clear v) hcurA' m
-        (hm.pass (e := ⟨T.lit (p + 1 + k), false⟩) (by simpa using hs)) hpath hints
-        (hh.mono fun y hy => by
-          rcases hy with hy | ⟨hys, hy⟩
-          · exact .inl hy
-          rcases mem_lits_cons.1 hy with hy | hy
-          · refine absurd ?_ hs
-            obtain rfl := negate_eq_iff.1 hy
-            simpa [Std.Sat.Literal.negate] using hys
-          · exact .inr ⟨hys, hy⟩)
+        (hm.pass (e := ⟨T.lit (p + 1 + k), false⟩) (Bool.eq_false_iff.mpr hs)) hpath hints
+        (by exact analyzeGo_pass_hints hh hs)
         hreasons.tail hdec' hnd'
 
 /-- **First-UIP conflict analysis** on the trail `T`, whose newest decision is at position `p`:

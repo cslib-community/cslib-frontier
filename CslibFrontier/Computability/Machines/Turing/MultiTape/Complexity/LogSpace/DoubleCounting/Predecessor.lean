@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Foundations.Data.Fin.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
 
 /-!
@@ -234,9 +235,7 @@ theorem length_encState_le {q : State} (hq : Bounded q) :
       4 * (Nat.log2 q.context.size + 1) + 7 := by
   have hc := length_encNat_le_log2 (hq.1.trans hq.2)
   have hi := length_encNat_le_log2 hq.2
-  simp only [encState_apply, encStateFields, length_encProd, encBool_apply,
-    List.length_singleton]
-  omega
+  enc_len [encState_apply, encStateFields]
 
 /-- Uniform binary initialization copies only the explicit context and adds zero registers. -/
 theorem initial_inSpace : ComputableInSpace initial encContext encState

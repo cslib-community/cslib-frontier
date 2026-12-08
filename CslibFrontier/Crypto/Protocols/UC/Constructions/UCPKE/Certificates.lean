@@ -13,8 +13,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Crypto.Protocols.UC.PortCodec
-import CslibFrontier.Languages.Probabilistic.Oracle.Support
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Strict-PPT and Reply-Bounded Certificates for the UC PKE Simulator
@@ -86,22 +87,9 @@ private theorem polyBounded_keyGenCap {α : Type*} {size : α → ℕ} (param : 
     PolyBounded size (fun x => c * ((param x).secParam + 1) ^ d + 1) := by
   refine polyBounded_of_le (g := fun n => c * (n + 1) ^ d + 1) (by fun_prop) fun x => ?_
   have hsec : (param x).secParam ≤ (encPPTParam 2 (param x)).length := by
-    simp only [encPPTParam_apply, encPPTParamFields, length_encProd, encUnary_apply,
-      List.length_replicate]
-    omega
+    enc_len [encPPTParam_apply, encPPTParamFields]
   have := hsec.trans (hsize x)
   gcongr
-
-private theorem mem_support_lowerWith_queryNet (p : PPTParam 2)
-    (q : RoutedNetQ 2 PKEInput PKEBackQ) (r : RoutedNetR PKEOutput PKEBackR)
-    (hr : r ∈ OracleComp.support (ProbOracleComp.lowerWith (WordInterface.net pkeIdealNetPort)
-      p.replyBound (queryNet q))) :
-    ∃ w : List Bool, pkeIdealNetPort.replyDecoder.decode (List.take p.replyBound w) = r := by
-  simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_query, WordInterface.lowerQuery,
-    WordInterface.net, OracleComp.mem_supportWith_map_iff, ProbOracleComp.supportWith_query,
-    Set.mem_univ, true_and] at hr
-  rcases hr with ⟨_, ⟨w, rfl⟩, rfl⟩
-  exact ⟨w, rfl⟩
 
 private theorem pkeSim_lowerWith_mem (E : WordPKEScheme) (p : PPTParam 2)
     (q : RoutedNetQ 2 PKEInput PKENetQ) (s : Option (List Bool × List Bool))
@@ -112,54 +100,37 @@ private theorem pkeSim_lowerWith_mem (E : WordPKEScheme) (p : PPTParam 2)
         y.1 = .inl o?) ∨ y.1 = .inl none ∨ y.1 = .inr ()) ∧
     (y.2 = s ∨ ∃ keys ∈ (E.keyGen p.secParam).eval.support, y.2 = some keys) := by
   rcases q with ⟨i, x⟩ | (_ | _)
-  · simp only [pkeSim, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind] at hy
-    obtain ⟨r, hr, hrest⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
-    obtain ⟨w, rfl⟩ := mem_support_lowerWith_queryNet p (.inl (i, x)) r hr
+  · supp_cases hy [pkeSim, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+      ProbOracleComp.simulate_query, WordInterface.lowerQuery, WordInterface.net]
+      with ⟨r, ⟨_, ⟨w, -, rfl⟩, rfl⟩, hrest⟩
     cases hdec : pkeIdealNetPort.replyDecoder.decode (List.take p.replyBound w) with
     | inl o? =>
-      simp only [hdec, ProbOracleComp.simulate_pure, OracleComp.supportWith_pure,
-        Set.mem_singleton_iff] at hrest
-      subst hrest
+      supp_cases hrest [hdec, ProbOracleComp.simulate_pure]
       exact ⟨Or.inl ⟨w, o?, hdec, rfl⟩, Or.inl rfl⟩
     | inr _ =>
-      simp only [hdec, ProbOracleComp.simulate_pure, OracleComp.supportWith_pure,
-        Set.mem_singleton_iff] at hrest
-      subst hrest
+      supp_cases hrest [hdec, ProbOracleComp.simulate_pure]
       exact ⟨Or.inr (Or.inl rfl), Or.inl rfl⟩
-  · simp only [pkeSim, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind] at hy
-    obtain ⟨r, _, hrest⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
+  · supp_cases hy [pkeSim, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind]
+      with ⟨r, -, hrest⟩
     rcases r with _ | ((_ | (_ | c | _)) | _ | _) <;>
-      try (simp only [ProbOracleComp.simulate_pure, OracleComp.supportWith_pure,
-        Set.mem_singleton_iff] at hrest; subst hrest; exact ⟨Or.inr (Or.inr rfl), Or.inl rfl⟩)
-    · simp only [queryNet, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample,
-        ProbOracleComp.simulate_pure] at hrest
-      obtain ⟨keys, hkeys, hrest⟩ := OracleComp.mem_supportWith_bind_iff.mp hrest
-      rw [← OracleComp.support, ProbOracleComp.support_sample] at hkeys
-      obtain ⟨_, _, hEq⟩ := OracleComp.mem_supportWith_bind_iff.mp hrest
-      rw [OracleComp.supportWith_pure, Set.mem_singleton_iff] at hEq
-      subst hEq
+      try
+        supp_cases hrest [ProbOracleComp.simulate_pure]
+        exact ⟨Or.inr (Or.inr rfl), Or.inl rfl⟩
+    · supp_cases hrest [queryNet, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample,
+        ProbOracleComp.simulate_pure, ProbOracleComp.support_sample] with ⟨keys, hkeys, -, -, rfl⟩
       exact ⟨Or.inr (Or.inr rfl), Or.inr ⟨keys, hkeys, rfl⟩⟩
-    · simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_pure] at hrest
-      obtain ⟨_, _, hEq⟩ := OracleComp.mem_supportWith_bind_iff.mp hrest
-      rw [OracleComp.supportWith_pure, Set.mem_singleton_iff] at hEq
-      subst hEq
+    · supp_cases hrest [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_pure]
       exact ⟨Or.inr (Or.inr rfl), Or.inl rfl⟩
-    · simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_pure] at hrest
-      obtain ⟨_, _, hEq⟩ := OracleComp.mem_supportWith_bind_iff.mp hrest
-      rw [OracleComp.supportWith_pure, Set.mem_singleton_iff] at hEq
-      subst hEq
+    · supp_cases hrest [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_pure]
       exact ⟨Or.inr (Or.inr rfl), Or.inl rfl⟩
-  · simp only [pkeSim, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind] at hy
-    obtain ⟨r, _, hrest⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
+  · supp_cases hy [pkeSim, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind]
+      with ⟨r, -, hrest⟩
     rcases r with _ | (_ | (_ | ⟨pk', m'⟩) | _) <;>
-      try (simp only [ProbOracleComp.simulate_pure, OracleComp.supportWith_pure,
-        Set.mem_singleton_iff] at hrest; subst hrest; exact ⟨Or.inr (Or.inr rfl), Or.inl rfl⟩)
-    simp only [queryNet, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample,
-      ProbOracleComp.simulate_pure] at hrest
-    obtain ⟨_, _, hrest⟩ := OracleComp.mem_supportWith_bind_iff.mp hrest
-    obtain ⟨_, _, hEq⟩ := OracleComp.mem_supportWith_bind_iff.mp hrest
-    rw [OracleComp.supportWith_pure, Set.mem_singleton_iff] at hEq
-    subst hEq
+      try
+        supp_cases hrest [ProbOracleComp.simulate_pure]
+        exact ⟨Or.inr (Or.inr rfl), Or.inl rfl⟩
+    supp_cases hrest [queryNet, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample,
+      ProbOracleComp.simulate_pure]
     exact ⟨Or.inr (Or.inr rfl), Or.inl rfl⟩
 
 private theorem pkeSim_boundedState {E : WordPKEScheme} {cK dK : ℕ}
@@ -178,8 +149,7 @@ private theorem pkeSim_boundedState {E : WordPKEScheme} {cK dK : ℕ}
   · rw [hEq]
     have hklen : (encProd encBits encBits keys).length ≤ cK * (p.secParam + 1) ^ dK := by
       simpa [encUnary_apply, List.length_replicate] using hK p.secParam keys hkeys
-    exact le_trans (by simp only [encSilentOption_some, List.length_cons]; omega)
-      (le_max_left _ _)
+    exact le_trans (by enc_len at hklen ⊢) (le_max_left _ _)
 
 /-! ### Reply-boundedness of `pkeSim` -/
 
@@ -193,9 +163,7 @@ theorem pkeSim_isReplyBounded (E : WordPKEScheme) :
   let bound (p : PPTParam 2) : ℕ := cR * (p.replyBound + 1) ^ dR + 4
   have hbound : PolyBounded (fun p => (encPPTParam 2 p).length) bound := by
     have hrb : ∀ p : PPTParam 2, p.replyBound ≤ (encPPTParam 2 p).length := fun p => by
-      simp only [encPPTParam_apply, encPPTParamFields, length_encProd, encUnary_apply,
-        List.length_replicate]
-      omega
+      enc_len [encPPTParam_apply, encPPTParamFields]
     refine polyBounded_of_le (g := fun n => cR * (n + 1) ^ dR + 4) (by fun_prop) fun p => ?_
     have := hrb p
     dsimp only [bound]
@@ -208,34 +176,22 @@ theorem pkeSim_isReplyBounded (E : WordPKEScheme) :
       | nil =>
         simp only [hw, pkeIdealNetPort, WordPort.sum, Decoder.sum] at hdec
         cases hdec
-        have h0 := hR []
-        simp only [encBits_apply, List.length_nil] at h0
-        exact h0.trans (Nat.mul_le_mul_left cR (Nat.pow_le_pow_left (by omega) dR))
+        exact (hR []).trans (Nat.mul_le_mul_left cR (Nat.pow_le_pow_left (by enc_len) dR))
       | cons b rest =>
         simp only [hw, pkeIdealNetPort, WordPort.sum, Decoder.sum] at hdec
         cases b with
         | true => cases hdec
         | false =>
           cases hdec
-          have hrest_le : rest.length ≤ p.replyBound := by
-            have : (false :: rest).length ≤ p.replyBound := hw ▸ htake
-            simp only [List.length_cons] at this
-            omega
-          have h1 := hR rest
-          simp only [encBits_apply] at h1
-          exact h1.trans (Nat.mul_le_mul_left cR (Nat.pow_le_pow_left (by omega) dR))
+          have : (false :: rest).length ≤ p.replyBound := hw ▸ htake
+          exact (hR rest).trans
+            (Nat.mul_le_mul_left cR (Nat.pow_le_pow_left (by enc_len at this ⊢) dR))
     rw [hEq]
-    simp only [WordInterface.net, pkeRealNetPort, WordPort.sum, encSum_inl, List.length_cons,
-      bound]
-    omega
+    enc_len [WordInterface.net, pkeRealNetPort, WordPort.sum, bound]
   · rw [hEq]
-    simp only [WordInterface.net, pkeRealNetPort, WordPort.sum, pkePartyPort, WordPort.party,
-      encSum_inl, encSilentOption_none, List.length_cons, List.length_nil, bound]
-    omega
+    enc_len [WordInterface.net, pkeRealNetPort, WordPort.sum, pkePartyPort, WordPort.party, bound]
   · rw [hEq]
-    simp only [WordInterface.net, pkeRealNetPort, WordPort.sum, pkeNetPort, encSum_inr,
-      encUnit_apply, List.length_cons, List.length_nil, bound]
-    omega
+    enc_len [WordInterface.net, pkeRealNetPort, WordPort.sum, pkeNetPort, encUnit_apply, bound]
 
 /-! ### Strict-PPT activation certificate for `pkeSim` -/
 
@@ -408,13 +364,10 @@ noncomputable def pkeSimCertificate {E : WordPKEScheme} (hE : E.IsPPT) :
     |>.encoding_comp.comp (ComputableInPolyTime.snd (encPPTParam 2) encBits)
   growth p _ := hE.keyGen.length_le.choose *
     (p.secParam + 1) ^ hE.keyGen.length_le.choose_spec.choose + 1
-  growth_poly := polyBounded_keyGenCap Prod.fst (fun ⟨p, w⟩ => by
-    simp only [length_encProd]
-    omega) _ _
+  growth_poly := polyBounded_keyGenCap Prod.fst (fun ⟨p, w⟩ => by enc_len) _ _
   preserve := by
     intro p req s r hr
-    simp only [wordHandle] at hr
-    obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
+    supp_cases hr [wordHandle] with ⟨y, hy, rfl⟩
     have hdec : (Decoder.option (Decoder.pair Decoder.bits Decoder.bits)).decode
         (encSilentOption (encProd encBits encBits) s) = s :=
       (Decoder.option (Decoder.pair Decoder.bits Decoder.bits)).decode_enc s

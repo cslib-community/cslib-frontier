@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.NetworkProg
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -50,6 +51,10 @@ open StateTransitionSpec (clientResult_bind clientState_bind clientResult_pure c
 
 attribute [local client_simps] runClient_read runClient_write StateTransitionSpec.clientState_map
 
+attribute [local wram_arith] octWorkspace octScratch splitCount sepBase colBase wBase wListBase
+  digitBase guessBase keepBase flipBase flowBase distBase parBase sepOutBase
+  GraphStepArgs.n GraphStepArgs.m LoopAccArgs.idx LoopAccArgs.acc
+
 private theorem iterationSafe_idx {δ σ : Type} (idx : σ → ℕ)
     (body : δ × σ → Memory.Prog σ) (safe : ℕ → δ × σ → Memory.State → Prop)
     (w : ℕ) (d : δ) {n : ℕ} {a₀ : σ} {s : Memory.State} (ha₀ : idx a₀ = 0)
@@ -85,9 +90,7 @@ private theorem buildWListStep_realizes :
   realize
   all_goals
     obtain ⟨hw, hv, hL⟩ := h
-    dsimp -failIfUnchanged only [octWorkspace, wBase, wListBase,
-      LoopAccArgs.idx, LoopAccArgs.acc] at *
-    first | omega | (apply hw.of_le; omega)
+    first | omega | wram_omega
 
 theorem clientResult_buildWListStep (d : ℕ × (ℕ × ℕ)) (s : Memory.State) :
     let res := (Memory.spec 0).clientResult s (buildWListStep d)
@@ -113,9 +116,7 @@ private theorem buildWProg_realizes :
   realize [copyRange_realizes, buildWListStep_realizes]
   all_goals
     obtain ⟨hw, hm⟩ := h
-    dsimp -failIfUnchanged only [octWorkspace, sepBase, wBase] at *
-    try omega
-    try (apply hw.of_le; omega)
+    try first | omega | wram_omega
   refine iterationSafe_of_stepInv _ _ w _
     (fun rem (vL : ℕ × ℕ) _ => vL.1 + rem = d.1 ∧ vL.2 ≤ vL.1) ?_ ⟨Nat.zero_add _, le_rfl⟩
   intro rem vL t ⟨hsum, hL⟩
@@ -144,8 +145,7 @@ private theorem unpackStep_realizes :
   realize
   all_goals
     obtain ⟨hw, hj⟩ := h
-    dsimp -failIfUnchanged only [octWorkspace, wListBase, digitBase, guessBase] at *
-    first | omega | (apply hw.of_le; omega)
+    first | omega | wram_omega
 
 theorem clientResult_unpackStep (d : ℕ × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s (unpackStep d) = d.2 + 1 := by
@@ -169,9 +169,7 @@ private theorem unpackGuessProg_realizes :
   realize [realizes_fillConstProg_of_fits, unpackStep_realizes]
   all_goals
     obtain ⟨hw, hL⟩ := h
-    dsimp -failIfUnchanged only [octWorkspace, guessBase] at *
-    try omega
-    try (apply hw.of_le; omega)
+    try first | omega | wram_omega
   exact iterationSafe_idx (fun j => j) _ _ w _ rfl (fun _ _ hj => ⟨hw, hj.trans_le hL⟩)
     fun j => clientResult_unpackStep (d.1, j)
 
@@ -182,7 +180,7 @@ theorem preservesAt_unpackGuessProg {a : ℕ} {d : ℕ × ℕ} (ha : a < guessBa
   exact preservesAt_bind (preservesAt_read _ _) fun _ =>
     preservesAt_bind (preservesAt_read _ _) fun _ =>
     preservesAt_ite _ (preservesAt_bind
-      (preservesAt_write _ (by dsimp only [guessBase] at ha ⊢; omega))
+      (preservesAt_write _ (by wram_omega))
       fun _ => preservesAt_pure _ _) (preservesAt_pure _ _)
 
 /-- Number of vertices in `properInnerStep` arguments `(((n, m), u), du), (j, ok)`. -/
@@ -331,7 +329,7 @@ theorem preservesAt_checkProperProg (a : ℕ) (d : (ℕ × ℕ) × ℕ) :
       preservesAt_ite _ (preservesAt_pure _ _) (preservesAt_pure _ _)) (preservesAt_pure _ _)
 
 /-- Number of vertices in `termInnerStep` arguments `((n, m), (v, cv)), j`. -/
-abbrev TermInnerArgs.n (d : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) : ℕ := d.1.1.1
+@[local wram_arith] abbrev TermInnerArgs.n (d : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) : ℕ := d.1.1.1
 
 /-- Active vertex prefix bound in `termInnerStep` arguments. -/
 abbrev TermInnerArgs.m (d : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) : ℕ := d.1.1.2
@@ -387,7 +385,7 @@ theorem clientResult_termInnerStep (d : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) (
     split_ifs <;> simp only [clientResult_bind_write, clientResult_pure]
 
 /-- Number of vertices in `termOuterStep` arguments `((n, m), L), v`. -/
-abbrev TermOuterArgs.n (d : ((ℕ × ℕ) × ℕ) × ℕ) : ℕ := d.1.1.1
+@[local wram_arith] abbrev TermOuterArgs.n (d : ((ℕ × ℕ) × ℕ) × ℕ) : ℕ := d.1.1.1
 
 /-- Active vertex prefix bound in `termOuterStep` arguments. -/
 abbrev TermOuterArgs.m (d : ((ℕ × ℕ) × ℕ) × ℕ) : ℕ := d.1.1.2
@@ -448,17 +446,14 @@ private theorem buildTerminalsProg_realizes :
   realize [realizes_fillConstProg_of_fits, termOuterStep_realizes]
   all_goals
     obtain ⟨hw, hL⟩ := h
-    dsimp -failIfUnchanged only [octWorkspace, keepBase, flipBase, GraphStepArgs.n] at *
-    try omega
-    try (apply hw.of_le; omega)
+    try first | omega | wram_omega
   exact iterationSafe_idx (fun v => v) _ _ w _ rfl (fun _ _ hv => ⟨hw, hL, hv⟩)
     fun v => clientResult_termOuterStep (d, v)
 
 theorem preservesAt_buildTerminalsProg {a : ℕ} {d : (ℕ × ℕ) × ℕ}
     (ha : a < keepBase (GraphStepArgs.n d)) :
     PreservesAt a (buildTerminalsProg d) := by
-  have ha_flip : a < flipBase (GraphStepArgs.n d) := by
-    dsimp only [keepBase, flipBase, GraphStepArgs.n] at ha ⊢; omega
+  have ha_flip : a < flipBase (GraphStepArgs.n d) := by wram_omega
   refine preservesAt_bind (preservesAt_fillConstProg (Or.inl ha)) fun _ =>
     preservesAt_bind (preservesAt_fillConstProg (Or.inl ha_flip)) fun _ =>
     preservesAt_bind (preservesAt_iterate (fun _ => ?_) _ _) fun _ => preservesAt_pure _ _
@@ -471,9 +466,7 @@ theorem preservesAt_buildTerminalsProg {a : ℕ} {d : (ℕ × ℕ) × ℕ}
     preservesAt_ite _ (preservesAt_bind (preservesAt_read _ _) fun _ =>
       preservesAt_ite _ (preservesAt_ite _ ?_ ?_) (preservesAt_pure _ _)) (preservesAt_pure _ _)
   all_goals
-    refine preservesAt_bind (preservesAt_write _ ?_) fun _ => preservesAt_pure _ _
-    dsimp only [keepBase, flipBase, TermInnerArgs.n, TermOuterArgs.n, GraphStepArgs.n] at ha ⊢
-    omega
+    exact preservesAt_bind (preservesAt_write _ (by wram_omega)) fun _ => preservesAt_pure _ _
 
 /-- Increment the deleted-vertex counter when `digitBase n + j = 0`. -/
 @[expose] def countDelStep (d : ℕ × (ℕ × ℕ)) : Memory.Prog (ℕ × ℕ) := do
@@ -492,9 +485,7 @@ private theorem countDelStep_realizes :
   realize
   all_goals
     obtain ⟨hw, hj, hc⟩ := h
-    dsimp -failIfUnchanged only [octWorkspace, digitBase,
-      LoopAccArgs.idx, LoopAccArgs.acc] at *
-    first | omega | (apply hw.of_le; omega)
+    first | omega | wram_omega
 
 theorem clientResult_countDelStep (d : ℕ × (ℕ × ℕ)) (s : Memory.State) :
     let res := (Memory.spec 0).clientResult s (countDelStep d)
@@ -561,10 +552,8 @@ private theorem commitStep_realizes :
   realize
   all_goals
     obtain ⟨hw, hv⟩ := h
-    dsimp -failIfUnchanged only [octWorkspace, wBase, guessBase, sepOutBase, parBase, distBase,
-      flowBase, colBase, sepBase, splitCount] at *
     have hsq := splitCount_sq d.1
-    first | omega | (apply hw.of_le; omega)
+    first | omega | wram_omega
 
 theorem clientResult_commitStep (d : ℕ × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s (commitStep d) = d.2 + 1 := by
@@ -595,8 +584,8 @@ theorem preservesAt_commitLeafProg {a n : ℕ}
   refine preservesAt_bind (preservesAt_read _ _) fun _ =>
     preservesAt_bind (preservesAt_iterate_nat fun v hv =>
       ⟨fun s => ?_, clientResult_commitStep (n, v)⟩) fun _ => preservesAt_pure _ _
-  have hsep : a ≠ sepBase n + v := by dsimp only [sepBase, wBase] at ha ⊢; omega
-  have hcol : a ≠ colBase n + v := by dsimp only [sepBase, colBase, wBase] at ha ⊢; omega
+  have hsep : a ≠ sepBase n + v := by wram_omega
+  have hcol : a ≠ colBase n + v := by wram_omega
   unfold commitStep
   rw [clientState_bind_read, clientState_bind_read, clientState_bind_read,
     clientState_bind_read, clientState_bind_read]
@@ -606,13 +595,13 @@ theorem preservesAt_commitLeafProg {a n : ℕ}
      exact (Function.update_of_ne hcol _ _).trans (Function.update_of_ne hsep _ _))
 
 /-- Number of vertices in compression leaf configuration `(((n, k), m), L)`. -/
-abbrev CompressCfg.n (d : ((ℕ × ℕ) × ℕ) × ℕ) : ℕ := d.1.1.1
+@[local wram_arith] abbrev CompressCfg.n (d : ((ℕ × ℕ) × ℕ) × ℕ) : ℕ := d.1.1.1
 
 /-- Deletion budget `k` in compression leaf configuration. -/
-abbrev CompressCfg.k (d : ((ℕ × ℕ) × ℕ) × ℕ) : ℕ := d.1.1.2
+@[local wram_arith] abbrev CompressCfg.k (d : ((ℕ × ℕ) × ℕ) × ℕ) : ℕ := d.1.1.2
 
 /-- Active vertex prefix bound `m` in compression leaf configuration. -/
-abbrev CompressCfg.m (d : ((ℕ × ℕ) × ℕ) × ℕ) : ℕ := d.1.2
+@[local wram_arith] abbrev CompressCfg.m (d : ((ℕ × ℕ) × ℕ) × ℕ) : ℕ := d.1.2
 
 /-- Evaluate one base-3 guess `D, σ` on `W` via `minSepProg`, committing on success. -/
 @[expose] def leafProg (d : ((ℕ × ℕ) × ℕ) × ℕ) : Memory.Prog ℕ := do
@@ -644,17 +633,14 @@ private theorem leafProg_realizes :
     minSepProg_realizes, countDelProg_realizes, commitLeafProg_realizes]
   all_goals
     obtain ⟨hw, hL⟩ := h
-    dsimp -failIfUnchanged only [octWorkspace, CompressCfg.n, CompressCfg.k, CompressCfg.m] at *
-    first | exact hw | omega | (apply hw.of_le; omega)
+    first | exact hw | omega | wram_omega
 
 theorem preservesAt_leafProg {a : ℕ} {d : ((ℕ × ℕ) × ℕ) × ℕ}
     (ha : a < sepBase (CompressCfg.n d) ∨
       (wBase (CompressCfg.n d) ≤ a ∧ a < guessBase (CompressCfg.n d))) :
     PreservesAt a (leafProg d) := by
   have hb : a < guessBase (CompressCfg.n d) ∧ a < keepBase (CompressCfg.n d) ∧
-      a < flowBase (CompressCfg.n d) := by
-    dsimp only [sepBase, wBase, guessBase, keepBase, flowBase, CompressCfg.n] at ha ⊢
-    omega
+      a < flowBase (CompressCfg.n d) := by wram_omega
   refine preservesAt_bind (preservesAt_unpackGuessProg hb.1) fun _ =>
     preservesAt_bind (preservesAt_checkProperProg a _) fun _ =>
     preservesAt_ite _ ?_ (preservesAt_pure _ _)
@@ -689,9 +675,7 @@ private theorem incOdomStep_realizes :
   realize
   all_goals
     obtain ⟨hw, hj⟩ := h
-    dsimp -failIfUnchanged only [octWorkspace, digitBase,
-      LoopAccArgs.idx, LoopAccArgs.acc] at *
-    first | omega | (apply hw.of_le; omega)
+    first | omega | wram_omega
 
 theorem clientResult_incOdomStep_fst (d : ℕ × (ℕ × ℕ)) (s : Memory.State) :
     ((Memory.spec 0).clientResult s (incOdomStep d)).1 = LoopAccArgs.idx d + 1 := by
@@ -713,9 +697,7 @@ private theorem incOdomProg_realizes :
   realize [incOdomStep_realizes]
   all_goals
     obtain ⟨hw, hL⟩ := h
-    dsimp -failIfUnchanged only [octWorkspace] at *
-    try omega
-    try (apply hw.of_le; omega)
+    try first | omega | wram_omega
   exact iterationSafe_idx (fun x => x.1) _ _ w _ rfl (fun _ _ hj => ⟨hw, hj.trans_le hL⟩)
     fun jc => clientResult_incOdomStep_fst (d.1, jc)
 
@@ -858,8 +840,7 @@ private theorem compressProg_realizes :
         base3At t₁.mem (digitBase d.1.1.1) d.2 = base3At t.mem (digitBase d.1.1.1) d.2 := by
       dsimp only [t₁]
       split_ifs
-      · exact base3At_congr fun i hi => preservesAt_leafProg
-          (Or.inr (by dsimp only [wBase, digitBase, guessBase, CompressCfg.n]; omega)) t
+      · exact base3At_congr fun i hi => preservesAt_leafProg (Or.inr (by wram_omega)) t
       · rfl
     simp only [hstep.1, hstep.2, hg, ↓reduceIte]
     obtain ⟨hdone_le, hodom_eq⟩ := incOdomProg_base3At d.1.1.1 d.2 t₁
@@ -871,16 +852,16 @@ private theorem compressProg_realizes :
     exact Nat.sub_le _ _
 
 /-- Number of vertices in `octStep` arguments `(n, k), (m, alive)`. -/
-abbrev OctStepArgs.n (d : (ℕ × ℕ) × (ℕ × ℕ)) : ℕ := d.1.1
+@[local wram_arith] abbrev OctStepArgs.n (d : (ℕ × ℕ) × (ℕ × ℕ)) : ℕ := d.1.1
 
 /-- Deletion budget `k` in `octStep` arguments. -/
-abbrev OctStepArgs.k (d : (ℕ × ℕ) × (ℕ × ℕ)) : ℕ := d.1.2
+@[local wram_arith] abbrev OctStepArgs.k (d : (ℕ × ℕ) × (ℕ × ℕ)) : ℕ := d.1.2
 
 /-- Active vertex index `m` in `octStep` arguments. -/
-abbrev OctStepArgs.m (d : (ℕ × ℕ) × (ℕ × ℕ)) : ℕ := d.2.1
+@[local wram_arith] abbrev OctStepArgs.m (d : (ℕ × ℕ) × (ℕ × ℕ)) : ℕ := d.2.1
 
 /-- Liveness flag `alive` in `octStep` arguments. -/
-abbrev OctStepArgs.alive (d : (ℕ × ℕ) × (ℕ × ℕ)) : ℕ := d.2.2
+@[local wram_arith] abbrev OctStepArgs.alive (d : (ℕ × ℕ) × (ℕ × ℕ)) : ℕ := d.2.2
 
 /-- One iterative-compression step incorporating vertex `m` into the candidate set. -/
 @[expose] def octStep (d : (ℕ × ℕ) × (ℕ × ℕ)) : Memory.Prog (ℕ × ℕ) := do
@@ -911,9 +892,7 @@ private theorem octStep_realizes :
   realize [buildWProg_realizes, compressProg_realizes]
   all_goals
     obtain ⟨hw, hm⟩ := h
-    dsimp -failIfUnchanged only [octWorkspace, sepBase,
-      OctStepArgs.n, OctStepArgs.k, OctStepArgs.m, OctStepArgs.alive] at *
-    first | exact hw | omega | (apply hw.of_le; omega)
+    first | exact hw | omega | wram_omega
 
 theorem clientResult_octStep_fst (d : (ℕ × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
     ((Memory.spec 0).clientResult s (octStep d)).1 = OctStepArgs.m d + 1 := by
@@ -943,10 +922,8 @@ theorem octProg_realizes :
   realize [realizes_fillConstProg_of_fits, octStep_realizes]
   all_goals
     obtain ⟨hfr, hw⟩ := h
-    dsimp -failIfUnchanged only [octWorkspace, octScratch, sepBase, colBase, splitCount] at *
     have hsq := splitCount_sq (s.mem 1)
-    try omega
-    try (apply hw.of_le; omega)
+    try first | omega | wram_omega
   exact iterationSafe_idx (fun x => x.1) _ _ w _ rfl (fun _ _ hm => ⟨hw, hm⟩)
     fun ma => clientResult_octStep_fst (_, ma)
 

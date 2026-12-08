@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Execution
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.RandomOracle
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Ideal UC Oblivious Pseudorandom Function Functionality
@@ -423,14 +424,10 @@ private theorem evalTable_mem_support_entries {Param : Type} (outBits : ℕ → 
   simp only [evalTable, evalRandomOracle, StateT.run, bind_assoc, pure_bind] at h
   cases hlk : s.table.lookup key with
   | some v =>
-    rw [memoize_of_some _ _ _ _ hlk] at h
-    simp only [pure_bind, ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at h
-    exact Or.inl h.2
+    supp_cases h [memoize_of_some _ _ _ _ hlk, pure_bind]
+    exact Or.inl rfl
   | none =>
-    rw [memoize_of_none _ _ _ hlk, bind_assoc] at h
-    simp only [pure_bind, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff, Prod.mk.injEq] at h
-    rcases h with ⟨v, -, rfl, rfl⟩
+    supp_cases h [memoize_of_none _ _ _ hlk, bind_assoc, pure_bind]
     exact Or.inr rfl
 
 /-- Every outcome in `(evalTable outBits key s).eval.support` changes only `s.table`. -/
@@ -453,26 +450,21 @@ theorem foprfOnInput_inv {Param : Type} (outBits : ℕ → ℕ) (P : OPRFState P
     {out : Option (OPRFOutput Param)} {s' : OPRFState Param}
     (h : (out, s') ∈ (foprfOnInput outBits i x s).eval.support) : P s' := by
   by_cases hi : i = 0 <;> simp only [foprfOnInput, hi, ↓reduceIte] at h
-  · cases x <;> simp only [ProbComp.eval_pure, ProbComp.eval_bind, PMF.mem_support_pure_iff,
-      PMF.mem_support_bind_iff, Prod.mk.injEq] at h
-    all_goals try (rcases h with ⟨-, rfl⟩; exact hs)
-    · rcases h with ⟨⟨_, s₁⟩, hmem, -, rfl⟩
-      exact htab s (none, _) _ s' hs (fun _ => rfl) hmem
-    · rcases h with ⟨-, rfl⟩; exact hallow s hs
-  · cases x
-    all_goals
-      try (simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at h
-           rcases h with ⟨-, rfl⟩; exact hs)
-    dsimp only at h; split_ifs at h with hc hok
-    · simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-        PMF.mem_support_pure_iff, Prod.mk.injEq] at h
-      rcases h with ⟨⟨_, s₁⟩, hmem, -, rfl⟩
-      exact htab _ (none, _) _ s' (huse s hs hok.2) (fun _ => rfl) hmem
-    · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at h
-      rcases h with ⟨-, rfl⟩; exact hs
-    · cases hp : s.pending <;>
-        simp only [hp, ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at h <;>
-        (rcases h with ⟨-, rfl⟩; first | exact hslot s _ none hs | exact hs)
+  · cases x <;>
+      · supp_cases h
+        first | exact hs | exact hallow s hs | exact htab s (none, _) _ _ hs (fun _ => rfl) ‹_›
+  · cases x with
+    | eval x =>
+      supp_cases h [apply_ite ProbComp.eval]
+        with ⟨-, ⟨⟨-, hlt⟩, ⟨_, _⟩, hmem, -, rfl⟩ | ⟨-, -, rfl⟩⟩ | ⟨-, hp'⟩
+      · exact htab _ (none, _) _ _ (huse s hs hlt) (fun _ => rfl) hmem
+      · exact hs
+      · cases hp : s.pending <;>
+          · supp_cases hp' [hp]
+            first | exact hslot s _ none hs | exact hs
+    | _ =>
+      supp_cases h
+      exact hs
 
 /-- Any predicate `P` on `OPRFState Param` closed under ticket consumption, slot updates, and
 `evalTable` evaluation is preserved by `foprfOnBackdoor`. -/
@@ -486,38 +478,34 @@ theorem foprfOnBackdoor_inv {Param : Type} (outBits : ℕ → ℕ) (P : OPRFStat
     (h : (out, s') ∈ (foprfOnBackdoor outBits q s).eval.support) : P s' := by
   cases q with
   | status =>
-    simp only [foprfOnBackdoor, ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at h
-    rcases h with ⟨-, rfl⟩; exact hs
+    supp_cases h [foprfOnBackdoor]
+    exact hs
   | deliver tag =>
     dsimp only [foprfOnBackdoor] at h
     cases hp : s.pending with
     | none =>
-      simp only [hp, ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at h
-      rcases h with ⟨-, rfl⟩; exact hs
+      supp_cases h [hp]
+      exact hs
     | some inp =>
-      simp only [hp] at h; split_ifs at h with hsc hlt
-      · simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-          PMF.mem_support_pure_iff, Prod.mk.injEq] at h
-        rcases h with ⟨⟨y, s₁⟩, hmem, -, rfl⟩
+      simp only [hp] at h
+      split_ifs at h with hsc hlt
+      · supp_cases h with ⟨⟨y, s₁⟩, hmem, -, rfl⟩
         have hs₁ := htab { s with pending := none } (some (tag.getD []), inp) y s₁
           (hslot s none s.ready hs) (fun hsf => by simp [hsc] at hsf) hmem
         exact hslot s₁ s₁.pending (some y) hs₁
-      · simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-          PMF.mem_support_pure_iff, Prod.mk.injEq] at h
-        rcases h with ⟨⟨y, s₁⟩, hmem, -, rfl⟩
+      · supp_cases h with ⟨⟨y, s₁⟩, hmem, -, rfl⟩
         have hs₁ := htab { s with pending := none, used := s.used + 1 } (none, inp) y s₁
           (hslot { s with used := s.used + 1 } none s.ready (huse s hs hlt)) (fun _ => rfl) hmem
         exact hslot s₁ s₁.pending (some y) hs₁
-      · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at h
-        rcases h with ⟨-, rfl⟩; exact hs
+      · supp_cases h
+        exact hs
   | offlineEval tag inp =>
-    dsimp only [foprfOnBackdoor] at h; split_ifs at h with hsc
-    · simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-        PMF.mem_support_pure_iff, Prod.mk.injEq] at h
-      rcases h with ⟨⟨y, s₁⟩, hmem, -, rfl⟩
+    dsimp only [foprfOnBackdoor] at h
+    split_ifs at h with hsc
+    · supp_cases h with ⟨⟨y, s₁⟩, hmem, -, rfl⟩
       exact htab s (some tag, inp) y s' hs (fun hsf => by simp [hsc] at hsf) hmem
-    · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at h
-      rcases h with ⟨-, rfl⟩; exact hs
+    · supp_cases h
+      exact hs
 
 private theorem foprf_runFrom_inv {Param : Type} (gen : ℕ → ProbComp Param) (outBits : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (P : OPRFState Param → Prop)

@@ -110,7 +110,12 @@ _TOP_CMD_RE = re.compile(
     r"|postfix|initialize|mutual|export|alias|register_simp_attr|declare_aesop_rule_sets"
     r"|add_decl_doc|deriving)\b)"
 )
-_IMPORT_RE = re.compile(r"^(?:public\s+)?(?:meta\s+)?import\s+(?:all\s+)?([A-Za-z0-9_.']+)", re.M)
+_IMPORT_RE = re.compile(
+    r"^(?:(?:public|private)\s+)?(?:meta\s+)?import\s+(?:all\s+)?([A-Za-z0-9_.']+)",
+    re.M,
+)
+_IMPORT_MOD_RE = re.compile(r"[A-Za-z0-9_.']+")
+_BIB_FIELD_HEAD_RE = re.compile(r"([A-Za-z][A-Za-z0-9_-]*)[ \t\r\n]*=[ \t\r\n]*")
 _IDENT_RE = re.compile(r"[A-Za-z_À-ɏͰ-Ͽ][A-Za-z0-9_'!?₀-ₜᵢ-ᵪ]*(?:\.[A-Za-z_À-ɏͰ-Ͽ][A-Za-z0-9_'!?₀-ₜᵢ-ᵪ]*)*")
 _DOI_RE = re.compile(r"10\.\d{4,9}/[^\s,;)}\]>\"']+", re.I)
 _ARXIV_RE = re.compile(r"(?:arxiv[:/\s]+(?:abs/|pdf/)?)(\d{4}\.\d{4,5}(?:v\d+)?|[a-z-]+/\d{7}(?:v\d+)?)", re.I)
@@ -207,13 +212,13 @@ def _parse_bib_fields(body: str) -> dict[str, str]:
             i += 1
         if i >= n or body[i] == "}":
             break
-        m = re.match(r"([A-Za-z][A-Za-z0-9_-]*)\s*=\s*", body[i:])
+        m = _BIB_FIELD_HEAD_RE.match(body, i)
         if not m:
             nl = body.find("\n", i)
             i = n if nl == -1 else nl + 1
             continue
         name = m.group(1).lower()
-        i += m.end()
+        i = m.end()
         if i >= n:
             break
         if body[i] == "{":
@@ -226,14 +231,23 @@ def _parse_bib_fields(body: str) -> dict[str, str]:
                 elif body[i] == "}":
                     depth -= 1
                 i += 1
-            val = body[start : i - 1]
+            val = body[start : i - 1 if depth == 0 else i]
         elif body[i] == '"':
             i += 1
             start = i
-            while i < n and not (body[i] == '"' and body[i - 1] != "\\"):
+            escaped = False
+            while i < n:
+                ch = body[i]
+                if escaped:
+                    escaped = False
+                elif ch == "\\":
+                    escaped = True
+                elif ch == '"':
+                    break
                 i += 1
             val = body[start:i]
-            i += 1
+            if i < n:
+                i += 1
         else:
             start = i
             while i < n and body[i] not in ",}\r\n":
@@ -1620,7 +1634,7 @@ class AssuranceContext:
                     "-I",
                     "--no-color",
                     "-E",
-                    r"^(public[[:space:]]+)?(meta[[:space:]]+)?import[[:space:]]+(all[[:space:]]+)?CslibFrontier\.",
+                    r"^((public|private)[[:space:]]+)?(meta[[:space:]]+)?import[[:space:]]+(all[[:space:]]+)?CslibFrontier\.",
                     "--",
                     top_dir,
                 ],
@@ -2003,7 +2017,7 @@ def _extract_module_imports(text: str) -> tuple[str, ...]:
             break
         if tok in {"module", "prelude"}:
             continue
-        if tok == "public":
+        if tok in {"public", "private"}:
             tok = next_token()
         if tok == "meta":
             tok = next_token()
@@ -2011,7 +2025,7 @@ def _extract_module_imports(text: str) -> tuple[str, ...]:
             mod = next_token()
             if mod == "all":
                 mod = next_token()
-            if mod is not None and re.fullmatch(r"[A-Za-z0-9_.']+", mod):
+            if mod is not None and _IMPORT_MOD_RE.fullmatch(mod):
                 out.append(mod)
                 continue
         break
@@ -3783,12 +3797,11 @@ def save_meaning_hashes(path: Path, entries_map: Mapping[str, Mapping], depth: i
 def _parse_registry_entry_from_text(text: str, rel: str, slug: str) -> dict | None:
     """Parse one `register_result` block by `slug` from historical registry source text."""
     masked_file = rr.mask_comments_and_strings(text)
-    imports = [
-        m.group(1)
-        for m in re.finditer(
-            r"^(?:public\s+)?import\s+(CslibFrontier\.[A-Za-z0-9_.]+)", masked_file, re.M
+    imports = list(
+        dict.fromkeys(
+            imp for imp in _IMPORT_RE.findall(masked_file) if imp.startswith("CslibFrontier.")
         )
-    ]
+    )
     matches = list(re.finditer(r'^register_result\s+"[^"]*"\s+where\b', masked_file, re.M))
     for idx, match in enumerate(matches):
         start = match.start()

@@ -23,6 +23,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Clocked
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.Fintype.Sum
@@ -847,7 +848,7 @@ private theorem simRel_stepRightCheck {k : ℕ} {State : Type} {w τ : List Bool
     rw [List.length_append, length_delimit]
   have hin_base : scfg.inputSymbol = (delimit w)[2 * i]? := by
     rw [inputSymbolInner (2 * i) (by omega) (by omega), ← List.getElem?_eq_getElem (by omega),
-      List.getElem?_append_left (by rw [length_delimit]; omega)]
+      List.getElem?_append_left (by enc_len)]
   rw [step_of_state hsst]
   dsimp only [preloadSimTM]; rw [tr_ofTr, hin_base]
   by_cases hlt : i < w.length
@@ -898,8 +899,7 @@ private theorem preload_skipFrame {k : ℕ} {State : Type}
     (tm : MultiTapeTM (k + 1) Bool State) (w τ : List Bool) :
     ∀ (i : ℕ) (hi : i ≤ w.length),
       (preloadSimTM tm).step^[2 * i] ((preloadSimTM tm).initCfg (delimit w ++ τ)) =
-        preloadCfg w τ .skipFrameEven (2 * i + 1)
-          (by rw [List.length_append, length_delimit]; omega) (fun _ => none) 0
+        preloadCfg w τ .skipFrameEven (2 * i + 1) (by enc_len) (fun _ => none) 0
   | 0, _ =>
     Cfg.ext rfl rfl (funext fun _ => by simp [MultiTapeNTM.initCfg, Cfg.init, preloadCfg])
       (funext fun _ => by simp [MultiTapeNTM.initCfg, Cfg.init, preloadCfg]) rfl
@@ -915,7 +915,7 @@ private theorem preload_skipFrame {k : ℕ} {State : Type}
           (by omega) (fun _ => none) 0).inputSymbol = some true := by
         rw [inputSymbolInner (2 * i) (by simp [preloadCfg]; omega) (by omega),
           ← List.getElem?_eq_getElem (by omega),
-          List.getElem?_append_left (by rw [length_delimit]; omega),
+          List.getElem?_append_left (by enc_len),
           getElem?_delimit_two_mul (by omega)]
       dsimp only [preloadSimTM]; rw [tr_ofTr, hin]
       exact apply_stayAction_preloadCfg (moveInputPos_one_val (by dsimp only; omega))
@@ -928,10 +928,8 @@ private theorem preload_copyCat {k : ℕ} {State : Type}
     (tm : MultiTapeTM (k + 1) Bool State) (w τ : List Bool) :
     ∀ (j : ℕ) (hj : j ≤ τ.length),
       (preloadSimTM tm).step^[j]
-        (preloadCfg w τ .copyCat (2 * w.length + 2)
-          (by rw [List.length_append, length_delimit]; omega) (fun _ => none) 0) =
-        preloadCfg w τ .copyCat (2 * w.length + 2 + j)
-          (by rw [List.length_append, length_delimit]; omega) (catalyticTape (τ.take j)) j
+        (preloadCfg w τ .copyCat (2 * w.length + 2) (by enc_len) (fun _ => none) 0) =
+        preloadCfg w τ .copyCat (2 * w.length + 2 + j) (by enc_len) (catalyticTape (τ.take j)) j
   | 0, _ => by
     simp only [Function.iterate_zero_apply, add_zero, List.take_zero, catalyticTape_nil,
       Nat.cast_zero]
@@ -944,7 +942,7 @@ private theorem preload_copyCat {k : ℕ} {State : Type}
         (by omega) (catalyticTape (τ.take j)) j).inputSymbol = some τ[j] := by
       rw [inputSymbolInner (2 * w.length + 1 + j) (by simp [preloadCfg]; omega) (by omega),
         ← List.getElem?_eq_getElem (by omega),
-        List.getElem?_append_right (by rw [length_delimit]; omega), length_delimit,
+        List.getElem?_append_right (by enc_len), length_delimit,
         Nat.add_sub_cancel_left, List.getElem?_eq_getElem (by omega)]
     dsimp only [preloadSimTM]; rw [tr_ofTr, hin]
     exact apply_catAction_preloadCfg (moveInputPos_one_val (by dsimp only; omega))
@@ -1007,7 +1005,7 @@ private theorem preload_reaches_init {k : ℕ} {State : Type}
         (by omega) (fun _ => none) 0).inputSymbol = some false := by
       rw [inputSymbolInner (2 * w.length) (by simp [preloadCfg]; omega) (by omega),
         ← List.getElem?_eq_getElem (by omega),
-        List.getElem?_append_left (by rw [length_delimit]; omega), getElem?_delimit_two_mul_length]
+        List.getElem?_append_left (by enc_len), getElem?_delimit_two_mul_length]
     dsimp only [preloadSimTM]; rw [tr_ofTr, hin]
     exact apply_stayAction_preloadCfg (moveInputPos_one_val (by dsimp only; omega))
   have h2b : (preloadSimTM tm).step^[2 * w.length + τ.length + 2]
@@ -1128,7 +1126,7 @@ private theorem simRel_step {k : ℕ} {State : Type} {w τ : List Bool}
               inputSymbolInner (cfg := scfg) (2 * (cfg.inputPos.val - 1) + 1)
                 (by omega) (by omega),
               ← List.getElem?_eq_getElem (by omega),
-              List.getElem?_append_left (by rw [length_delimit]; omega),
+              List.getElem?_append_left (by enc_len),
               getElem?_delimit_two_mul_add_one hlt_w, List.getElem?_eq_getElem hlt_w]
           rw [step_of_state (by simpa [simStateAt, hp0, hpmid] using hsst), hin, hws]
           dsimp only [preloadSimTM]; rw [tr_ofTr]; dsimp only
@@ -1338,9 +1336,7 @@ theorem CL_subset_ZPP {α : Type} {enc : α ↪ List Bool} : CL enc ⊆ ZPP enc 
     have hsim_out : (sim.step^[tEnd] (sim.initCfg (delimit (enc a) ++ τ))).output =
         [decide (a ∈ A)] := by
       have := hrel.output; rw [hTout] at this; simpa only [hτ] using this
-    have hn_le : n ≤ (encProd enc encBits (a, τ)).length := by
-      change n ≤ (delimit (enc a) ++ τ).length
-      rw [List.length_append, length_delimit]; omega
+    have hn_le : n ≤ (encProd enc encBits (a, τ)).length := by enc_len
     have hbudget : tEnd ≤ Q.eval (encProd enc encBits (a, τ)).length := by
       have hTlt' : T < 2 * cleanCard k (Fintype.card State) n s c := hTlt
       have h1 : tEnd ≤ 4 * n + 3 * c + 6 + 3 * (2 * cleanCard k (Fintype.card State) n s c) := by

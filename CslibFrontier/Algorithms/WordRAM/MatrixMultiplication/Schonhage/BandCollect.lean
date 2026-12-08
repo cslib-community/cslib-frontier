@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandCopy
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandParameters
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Charged copies into the shared band catalogue
@@ -29,6 +30,9 @@ namespace Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandPreparatio
 open Cslib.WordRAM
 open Cslib.Algorithms.MatrixMultiplication.Schonhage
 
+attribute [local wram_arith] catalogueAddress Encoding.scratchBase Encoding.outputBase
+  catalogueBase tableBase inverseBase
+
 /-- Every complete band block lies in the catalogue allocation. -/
 theorem catalogue_block_le {L m N β : ℕ} (side : Bool) (hβ : β < numBands L m N) :
     catalogueAddress L m N side β 0 + 10 ^ L ≤ memoryEnd L m N := by
@@ -47,9 +51,7 @@ theorem tile_blocks_le {L m N β γ : ℕ} (hβ : β < numBands L m N) (hγ : γ
 
 /-- No band output is placed in the protected snapshot, tables or native workspace. -/
 theorem catalogue_le_address (L m N β : ℕ) (side : Bool) :
-    catalogueBase L m N ≤ catalogueAddress L m N side β 0 := by
-  unfold catalogueAddress
-  omega
+    catalogueBase L m N ≤ catalogueAddress L m N side β 0 := by wram_omega
 
 /-- Address arithmetic and the full copy are charged. The copy's source and destination are
 disjoint by the concrete allocation; arbitrary words outside its destination are retained. -/
@@ -70,16 +72,10 @@ theorem exec_collectBand {w L m N : ℕ} (side : Bool) (β : ℕ) (x : Data 96)
     unfold Encoding.addressBound
     nlinarith only [h7, Nat.zero_le L, Nat.zero_le (10 ^ L)])
   have hws : 7 ^ L + 2 + 10 ^ L ≤ snapshotBase L m N := by
-    have h := workspace_le_snapshot L m N
-    unfold Encoding.scratchBase Encoding.outputBase at h
-    omega
+    wram_omega [workspace_le_snapshot L m N]
   have hsrc : Fits w (7 ^ L + 2 + 10 ^ L) :=
     ((memory_fits hfit).of_le (snapshot_le_memoryEnd L m N)).of_le hws
-  have hsep : 7 ^ L + 2 + 10 ^ L ≤ dest := by
-    have hcat := catalogue_le_address L m N β side
-    have : 0 ≤ 2 ^ L := Nat.zero_le _
-    unfold catalogueBase tableBase inverseBase at hcat
-    omega
+  have hsep : 7 ^ L + 2 + 10 ^ L ≤ dest := by wram_omega [catalogue_le_address L m N β side]
   dsimp only [dest, catalogueAddress, b] at hdest hbmul hsep ⊢
   unfold collectBand collectHead
   cases side <;> (

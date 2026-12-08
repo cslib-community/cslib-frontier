@@ -167,15 +167,10 @@ theorem echiSquare_eq_ofReal [Finite α] {p q : PMF α} (h : p.support ⊆ q.sup
 
 theorem chiSquare_eq_sum [Fintype α] {p q : PMF α} (h : p.support ⊆ q.support) :
     chiSquare p q = ∑ a, ((p a).toReal - (q a).toReal) ^ 2 / (q a).toReal := by
-  rw [chiSquare, echiSquare, tsum_fintype, ENNReal.toReal_sum]
-  · refine Finset.sum_congr rfl fun a _ => ?_
-    by_cases ha : q a = 0
-    · simp [ha, apply_eq_zero_of_support h ha]
-    · rw [ENNReal.toReal_div, ENNReal.toReal_ofReal (sq_nonneg _)]
-  · intro a _
-    by_cases ha : q a = 0
-    · simp [ha, apply_eq_zero_of_support h ha]
-    · exact ENNReal.div_ne_top ENNReal.ofReal_ne_top ha
+  have hne := echiSquare_ne_top_iff.mpr h
+  rw [echiSquare, tsum_fintype] at hne
+  rw [chiSquare, echiSquare, tsum_fintype, ENNReal.toReal_sum (ENNReal.sum_ne_top.mp hne)]
+  ennreal_to_real
 
 theorem chiSquare_eq_sum_div_sub_one [Fintype α] {p q : PMF α} (h : p.support ⊆ q.support) :
     chiSquare p q = (∑ a, (p a).toReal ^ 2 / (q a).toReal) - 1 := by
@@ -287,16 +282,9 @@ theorem one_add_chiSquare_pi [Fintype ι] {α : ι → Type*} [∀ i, Finite (α
     simp only [mem_support_pi_iff]
     exact fun hu i => h i (hu i)
   have hE := one_add_echiSquare_pi p q
-  have hR : ∏ i, (1 + echiSquare (p i) (q i)) =
-      ENNReal.ofReal (∏ i, (1 + chiSquare (p i) (q i))) := by
-    rw [ENNReal.ofReal_prod_of_nonneg fun _ _ => add_nonneg zero_le_one (chiSquare_nonneg _ _)]
-    exact Finset.prod_congr rfl fun i _ => by
-      rw [echiSquare_eq_ofReal (h i), ← ENNReal.ofReal_one,
-        ← ENNReal.ofReal_add zero_le_one (chiSquare_nonneg _ _)]
-  rw [hR, echiSquare_eq_ofReal hpi, ← ENNReal.ofReal_one,
-    ← ENNReal.ofReal_add zero_le_one (chiSquare_nonneg _ _)] at hE
-  exact (ENNReal.ofReal_eq_ofReal_iff (add_nonneg zero_le_one (chiSquare_nonneg _ _))
-    (Finset.prod_nonneg fun _ _ => add_nonneg zero_le_one (chiSquare_nonneg _ _))).mp hE
+  have : echiSquare (pi p) (pi q) ≠ ∞ := echiSquare_ne_top_iff.mpr hpi
+  have : ∀ i, echiSquare (p i) (q i) ≠ ∞ := fun i => echiSquare_ne_top_iff.mpr (h i)
+  ennreal_to_real using hE
 
 /-- Multiplicative tensorization of `1 + echiSquare` for `n` i.i.d. draws, valid even when `n = 0`
 or supports are not contained. -/

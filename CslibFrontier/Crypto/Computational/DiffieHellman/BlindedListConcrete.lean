@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman.ListCDHFamily
 import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -103,14 +104,10 @@ private theorem succProbability_uniform_row_avg (q L : ℕ) [NeZero q] (f : ZMod
       fun _ hx => ite_eq_right_iff.mpr fun h0 => ((Finset.mem_erase.mp hx).left h0).elim
     rw [Finset.sum_congr rfl hrest, Finset.sum_const,
       Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ, ZMod.card, nsmul_eq_mul]
-  have hterm : ((q - 1 : ℕ) : ℝ≥0∞) * ((L : ℝ≥0∞) / q) ≠ ⊤ :=
-    ENNReal.mul_ne_top (ENNReal.natCast_ne_top _)
-      (ENNReal.div_ne_top (ENNReal.natCast_ne_top L) hq0)
   apply NNReal.eq
-  rw [Game.coe_succProbability, hsum, ENNReal.toReal_mul,
-    ENNReal.toReal_add ENNReal.one_ne_top hterm, ENNReal.toReal_mul, ENNReal.toReal_div,
-    ENNReal.toReal_one, ENNReal.toReal_inv, ENNReal.toReal_natCast, ENNReal.toReal_natCast,
-    ENNReal.toReal_natCast, Nat.cast_sub hq1, Nat.cast_one]
+  rw [Game.coe_succProbability, hsum]
+  ennreal_to_real
+  rw [Nat.cast_sub hq1, Nat.cast_one]
   push_cast [NNReal.coe_sub (show (1 : ℝ≥0) ≤ q by exact_mod_cast hq1)]
   have hqr : (q : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne q)
   field_simp

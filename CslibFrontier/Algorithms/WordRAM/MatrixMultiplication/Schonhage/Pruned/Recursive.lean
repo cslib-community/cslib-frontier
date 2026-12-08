@@ -20,9 +20,8 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pr
 * `PrunedQuery.exec_ready`: the fixed controller computes the existing pruned recursion, with
   actual stored child lists, signed values, frames and a bound charged to its mathematical trace.
 
-The induction composes only `Code.ExecWithin` for the existing standard unsigned machine. Its
-continuation form stops the inductive node at the parent return cursor; at the root the proved
-zero active flag supplies the ordinary native loop-exit execution.
+Each node executes a bounded prefix of the native controller and returns to its parent's cursor.
+At the root, the zero active flag supplies the loop exit.
 The stage execution lemmas and node invariants here are internal implementation APIs,
 exported for proof composition across modules. Callers use `Pruned.Kernel` or `Pruned.Flat`.
 -/
@@ -47,20 +46,17 @@ theorem exec_ready {w L f a0 b0 A B : ℕ} (n : ℕ) {d p E : ℕ}
     (hw : 0 < w) (hmag : magnitudeBound L A B < 2 ^ (w - 1))
     (hfit : Fits (w + 2) (nodeBudget L f a0 b0 E n)) :
     ∃ y, NodeResult L f a0 b0 n d E S a b x y ∧
-      ∀ z U, ExecWithin (w + 2) controller y z U →
-        ExecWithin (w + 2) controller x z (traceWeight S + U) := by
+      LoopPrefix (w + 2) (.lt nil active) step x y (traceWeight S) := by
   induction n generalizing d p E x with
   | zero => exact exec_ready_zero S a b x hx hleft hright ha hb hw hmag hfit
   | succ n ih =>
     obtain ⟨y, henter, hy⟩ := exec_ready_enter S a b x hx hfit
     have hterms : ∀ k ≤ 10, ∃ u, NodeProgress L f a0 b0 n d p E S a b x k u ∧
-        ∀ z U, ExecWithin (w + 2) controller u z U →
-          ExecWithin (w + 2) controller y z
-            (k * (51 * S.card + 75) + childWeightPrefix S k + U) := by
+        LoopPrefix (w + 2) (.lt nil active) step y u
+          (k * (51 * S.card + 75) + childWeightPrefix S k) := by
       intro k
       induction k with
-      | zero => exact fun _ => ⟨y, hy, fun z U hz => by
-          simpa only [Nat.zero_mul, childWeightPrefix_zero, Nat.zero_add] using hz⟩
+      | zero => exact fun _ => ⟨y, hy, .refl y⟩
       | succ k ihk =>
         intro hk
         obtain ⟨u, hu, hprevious⟩ := ihk (by omega)
@@ -75,36 +71,30 @@ theorem exec_ready {w L f a0 b0 A B : ℕ} (n : ℕ) {d p E : ℕ}
             (fun v => hb (Fin.cons (Encoding.termDigits t) v)) hvfit
           obtain ⟨v', hreturn, hv'⟩ := exec_progress_return S a b x u v z hx t hu hne
             hpushFrame hz ha hb hw hmag hfit
-          refine ⟨v', hv', fun endState U hend => ?_⟩
           have hza : z.regs active = 1 := by
             simpa only [ite_eq_right (by omega : d + 1 ≠ 0)] using hz.active_eq
-          have hreturnLoop := ExecWithin.loop_iter
-            (by simp only [Cond.holds_lt, hz.regs.nil_eq, hza]; decide) hreturn hend
-          have hchildLoop := hchild endState _ hreturnLoop
-          have hpushLoop := ExecWithin.loop_iter
-            (by simp only [Cond.holds_lt, hu.regs.nil_eq, hu.active_eq]; decide) hpush hchildLoop
-          refine (hprevious endState _ hpushLoop).mono ?_
+          have entered := LoopPrefix.single (cond := .lt nil active)
+            (by simp [Cond.holds_lt, hu.regs.nil_eq, hu.active_eq]) hpush
+          have returned := LoopPrefix.single (cond := .lt nil active)
+            (by simp [Cond.holds_lt, hz.regs.nil_eq, hza]) hreturn
+          refine ⟨v', hv', (hprevious.trans (entered.trans (hchild.trans returned))).mono ?_⟩
           have hweight : childWeightPrefix S (k + 1) =
               childWeightPrefix S k + traceWeight (childSet S (Encoding.termDigits t)) := by
             simpa only [hne, ↓reduceIte, t] using childWeightPrefix_succ S t
           simp only [Nat.add_mul, Nat.one_mul]; omega
         · have hempty := Finset.not_nonempty_iff_eq_empty.mp hne
           obtain ⟨v, hskip, hv⟩ := exec_progress_empty S a b x u hx t hu hempty hfit
-          refine ⟨v, hv, fun endState U hend => ?_⟩
-          have hskipLoop := ExecWithin.loop_iter
-            (by simp only [Cond.holds_lt, hu.regs.nil_eq, hu.active_eq]; decide) hskip hend
-          refine (hprevious endState _ hskipLoop).mono ?_
+          refine ⟨v, hv, (hprevious.trans (.single ?_ hskip)).mono ?_⟩
+          · simp [Cond.holds_lt, hu.regs.nil_eq, hu.active_eq]
           have hweight : childWeightPrefix S (k + 1) = childWeightPrefix S k := by
             simpa only [hne, ↓reduceIte, Nat.add_zero, t] using childWeightPrefix_succ S t
           simp only [Nat.add_mul, Nat.one_mul]; omega
     obtain ⟨u, hu, hchildren⟩ := hterms 10 (by omega)
     obtain ⟨z, hfinish, hz⟩ := exec_progress_finish S a b x u hx hu hfit
-    refine ⟨z, hz, fun endState U hend => ?_⟩
-    have hfinishLoop := ExecWithin.loop_iter
-      (by simp only [Cond.holds_lt, hu.regs.nil_eq, hu.active_eq]; decide) hfinish hend
-    refine (ExecWithin.loop_iter
-      (by simp only [Cond.holds_lt, hx.regs.nil_eq, hx.active_eq]; decide) henter
-      (hchildren endState _ hfinishLoop)).mono ?_
+    have entered := LoopPrefix.single (cond := .lt nil active)
+      (by simp [Cond.holds_lt, hx.regs.nil_eq, hx.active_eq]) henter
+    refine ⟨z, hz, (entered.trans (hchildren.trans (.single ?_ hfinish))).mono ?_⟩
+    · simp [Cond.holds_lt, hu.regs.nil_eq, hu.active_eq]
     rw [traceWeight_succ_prefix]
     have := node_local_cost_le S.card
     omega
