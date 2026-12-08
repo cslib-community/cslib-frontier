@@ -78,6 +78,8 @@ above rank seven remains open in #10719.
 * `exists_reedSolomon_close_of_encoded_rejection`: quantitative soundness.
 * `exists_reedSolomon_close_of_shifted_rejection`: distance bound for the multiplied input word
   tested on a uniform tape.
+* `exists_reedSolomon_close_of_paired_rejection`: smaller-cutoff distance from the original and
+  multiplied checks.
 * `ReedSolomonModulusInput.exists_canonicalVerifier_bounds`: one uniform implementation
   with the field-symbol, encoded resource and correctness guarantees.
 -/
@@ -890,6 +892,66 @@ theorem exists_reedSolomon_close_of_shifted_rejection {Op : Type} {w k : ℕ} (h
   simpa only [rejection, run_reedSolomonEncodedOracleCheckOnTapeShifted htable
     (BinaryField.fieldOfBits_one (by omega : w ≠ 0)), shifted, Bool.false_eq_true, ite_false,
     encode, BinaryField.fieldOfBits_fieldBits, word] using h
+
+/-- The original and monomial-shifted verifiers give proximity to a smaller Reed–Solomon
+cutoff when the two rejection probabilities fit their relative error budgets. The same data
+channel supplies both checks, and each check uses its designated proof channel. The two
+absolute error budgets must leave enough coordinates to identify the approximating polynomials. -/
+theorem exists_reedSolomon_close_of_paired_rejection {Op : Type} {w k : ℕ} (hw : 2 ≤ w)
+    {table : List (List (List Bool))}
+    (htable : BinaryField.IsMulTable (BinaryField.basis (by omega : w ≠ 0)) table)
+    {L : Submodule (ZMod 2) (BinaryField w)} (basis : Basis (Fin k) (ZMod 2) L)
+    (inputChannel proofChannel shiftedProofChannel : Op) (exponent : ℕ)
+    (reply : Op × List Bool → List Bool) {errors shiftedErrors : ℕ}
+    (hbudget : errors + shiftedErrors + (Nat.card L / 8 + exponent) ≤ Nat.card L) :
+    let B := BinaryField.basis (by omega : w ≠ 0)
+    let encode := BinaryField.fieldBits B
+    let parent := List.ofFn (encode ∘ Subtype.val ∘ basis)
+    let word := fun z : L => BinaryField.fieldOfBits B (reply (inputChannel, encode z.val))
+    let coins := BitString.uniformList (k + 4 * Nat.clog 2 (k - 5))
+    let rejection := fun check : List Bool → WordOracleComp Op Bool =>
+      (coins.bind fun tape => ProbComp.eval ((check tape).run (fun q => pure (reply q)))) false
+    let factor := (880 : ℝ≥0∞) ^ Nat.clog 2 (k - 5)
+    factor * rejection (reedSolomonEncodedOracleCheckOnTapeWithChannels inputChannel proofChannel
+      w table parent) ≤ (errors : ℝ≥0∞) / Nat.card L →
+    factor * rejection (fun tape => reedSolomonEncodedOracleCheckOnTapeShifted inputChannel
+      shiftedProofChannel w table parent tape exponent) ≤ (shiftedErrors : ℝ≥0∞) / Nat.card L →
+    ∃ codeword ∈ Code.reedSolomon Subtype.val (Nat.card L / 8 - exponent),
+      Nat.card {z : L | word z ≠ codeword z} ≤ errors := by
+  intro B encode parent word coins rejection factor horig hshift
+  classical
+  let answer (q : Bool × List Bool) := reply (if q.1 then proofChannel else inputChannel, q.2)
+  obtain ⟨u, hu, hdist⟩ := exists_reedSolomon_close_of_encoded_rejection hw htable basis answer
+  change (Nat.card {z : L | word z ≠ u z} : ℝ≥0∞) / Nat.card L ≤
+    factor * ProbComp.eval ((reedSolomonEncodedOracleCheck w table parent).run
+      (fun q => pure (answer q))) false at hdist
+  have hlength : parent.length = k := List.length_ofFn
+  rw [eval_run_reedSolomonEncodedOracleCheck_eq_onTape, hlength] at hdist
+  have huError : (Nat.card {z : L | word z ≠ u z} : ℝ≥0∞) / Nat.card L ≤ errors / Nat.card L := by
+    refine hdist.trans ?_
+    simpa only [rejection, coins, run_reedSolomonEncodedOracleCheckOnTapeWithChannels, answer]
+      using horig
+  obtain ⟨v, hv, hshiftDist⟩ := exists_reedSolomon_close_of_shifted_rejection hw htable basis
+    inputChannel shiftedProofChannel exponent reply
+  let shiftedWord := fun z : L => z.val ^ exponent * word z
+  have hvError : (Nat.card {z : L | shiftedWord z ≠ v z} : ℝ≥0∞) / Nat.card L ≤
+      shiftedErrors / Nat.card L := hshiftDist.trans hshift
+  have le_of_relative {n e : ℕ} (h : (n : ℝ≥0∞) / Nat.card L ≤ e / Nat.card L) : n ≤ e := by
+    have hne : (Nat.card L : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Nat.card_pos.ne'
+    have hfinite := ENNReal.natCast_ne_top (Nat.card L)
+    rw [ENNReal.div_le_iff hne hfinite, ENNReal.div_mul_cancel hne hfinite] at h
+    exact_mod_cast h
+  refine ⟨u, ?_, le_of_relative huError⟩
+  have hamming (x y : L → BinaryField w) :
+      Nat.card {z : L | x z ≠ y z} = hammingDist x y := by
+    simp only [Nat.card_eq_fintype_card, Fintype.card_subtype, Set.mem_ofPred_eq, hammingDist]
+  have he := add_le_add (le_of_relative huError) (le_of_relative hvError)
+  rw [hamming, hamming] at he
+  rw [← Polynomial.natDegree_X_pow (R := BinaryField w) (n := exponent)]
+  apply Code.mem_reedSolomon_of_close_mul_eval Subtype.val_injective
+    (w := word) hu hv
+  simpa only [Polynomial.natDegree_X_pow, Polynomial.eval_pow, Polynomial.eval_X,
+    ← Nat.card_eq_fintype_card, shiftedWord] using (Nat.add_le_add_right he _).trans hbudget
 
 namespace ReedSolomonModulusInput
 
