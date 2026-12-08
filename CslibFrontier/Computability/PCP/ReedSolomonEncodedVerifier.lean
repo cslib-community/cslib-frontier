@@ -1327,7 +1327,7 @@ theorem exists_polynomial_close_of_canonicalPairedRejection {Op : Type} {tail : 
         shiftedProofChannel w (BinaryField.powerMulTable (tail ++ [true])) parent tape
         (n / 8 - cutoff)).run (fun q => pure (reply q)))) false
     rejection < 1 / ((denominator : ℝ≥0∞) * (880 : ℝ≥0∞) ^ Nat.clog 2 (w - 5)) →
-    ∃ p : F[X], p.degree < cutoff ∧ denominator * Nat.card
+    ∃ p : F[X], p.degree < (min cutoff (n / 8) : ℕ) ∧ denominator * Nat.card
       {x : F | BinaryField.fieldOfBits B
         (reply (dataChannel, BinaryField.fieldBits B x)) ≠ p.eval x} < n := by
   intro w F B parent n rejection hreject
@@ -1361,7 +1361,8 @@ theorem exists_polynomial_close_of_canonicalPairedRejection {Op : Type} {tail : 
     hw hmod dataChannel proofChannel shiftedProofChannel (n / 8 - cutoff) reply hbudget
     (hscaled.trans_le hrelative)
   refine ⟨p, ?_, (Nat.mul_le_mul_left denominator hdist).trans_lt (herrors.trans_lt ?_)⟩
-  · exact hp.trans_le (by exact_mod_cast (show n / 8 - (n / 8 - cutoff) ≤ cutoff by omega))
+  · exact hp.trans_le (by exact_mod_cast
+      (show n / 8 - (n / 8 - cutoff) ≤ min cutoff (n / 8) by omega))
   · omega
 
 namespace ReedSolomonModulusInput

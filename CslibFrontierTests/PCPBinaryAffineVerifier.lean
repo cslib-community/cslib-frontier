@@ -31,6 +31,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.PCPBinaryAffineVerifier
 
 open Cslib PCP Probability
+open scoped ENNReal
 
 private def input : BinaryAffineVerifierInput where
   modulusTail := [true, true]
@@ -142,6 +143,8 @@ local instance : Fact (Irreducible gf8Modulus) := ⟨by
 private noncomputable def gf8Constraint (includeLabel : Bool) : MvPolynomial (Fin 2) GF8 :=
   if includeLabel then MvPolynomial.X 0 + 1 else 1
 
+private def gf8Degree (includeLabel : Bool) : ℕ := if includeLabel then 1 else 0
+
 private theorem gf8OneResidue : AdjoinRoot.mk gf8Modulus (polyOfBits [true]) = 1 := by
   simpa only [polyOfBits_cons, BitString.bitEquiv_symm_true, Polynomial.C_1, polyOfBits_nil,
     mul_zero, add_zero] using map_one (AdjoinRoot.mk gf8Modulus)
@@ -159,20 +162,20 @@ private theorem gf8Roots (includeLabel : Bool) :
     ((gf8Input includeLabel).roots.map (AdjoinRoot.mk gf8Modulus ∘ polyOfBits)).toFinset = {0} := by
   simp [polyOfBits_nil]
 
+private theorem gf8Card : Nat.card GF8 = 8 := by
+  rw [Nat.card_congr (BinaryField.modulusBasis reedSolomonInput.modulusTail).equivFun.toEquiv,
+    Nat.card_fun, Nat.card_fin, Nat.card_eq_fintype_card, ZMod.card]
+  rfl
+
 -- A nonzero constant labeling solves the constraint X₀ + 1 at the root 0. The public
 -- completeness theorem supplies one accepting oracle for the canonical paired verifier.
 example :
     ∃ reply : AffineProximityWordOp Bool Bool × List Bool → List Bool,
-      ProbComp.eval ((binaryAffineCanonicalPairedReedSolomonRandomCheck
-        (fun _ : Unit => gf8Input true) (fun _ => 1) ()).run
+      ProbComp.eval ((binaryAffineCanonicalPairedReedSolomonRandomCheck gf8Input gf8Degree true).run
         (fun q => pure (reply q))) = PMF.pure true := by
   classical
-  have hcard : Nat.card GF8 = 8 := by
-    rw [Nat.card_congr (BinaryField.modulusBasis reedSolomonInput.modulusTail).equivFun.toEquiv,
-      Nat.card_fun, Nat.card_fin, Nat.card_eq_fintype_card, ZMod.card]
-    rfl
-  apply binaryAffineCanonicalPairedReedSolomonRandomCheck_complete (gf8Input true)
-    gf8Canonical (gf8Constraint true) (gf8Terms true) (by simp [gf8Input]) (d := 1) 1
+  apply binaryAffineCanonicalPairedReedSolomonRandomCheck_complete gf8Input gf8Degree true
+    gf8Canonical (gf8Constraint true) (gf8Terms true) (by simp [gf8Input]) 1
   · rw [gf8Roots]
     exact Finset.singleton_nonempty _
   · rw [gf8Roots, Finset.card_singleton, Polynomial.natDegree_one]
@@ -186,7 +189,7 @@ example :
     subst i
     change MvPolynomial.degreeOf (0 : Fin 2) (MvPolynomial.X 0 + 1 : MvPolynomial (Fin 2) GF8) ≤ 1
     exact (MvPolynomial.degreeOf_add_le _ _ _).trans (by simp)
-  · rw [gf8Roots, Finset.card_singleton, hcard]
+  · rw [gf8Roots, Finset.card_singleton, gf8Card]
   · rw [gf8Roots, Finset.card_singleton]
     exact Nat.zero_le _
   · intro x _
@@ -199,19 +202,16 @@ example :
       (MvPolynomial.X (0 : Fin 2) + 1) = 0
     rw [map_add, MvPolynomial.eval_X, map_one, hindex, Fin.snoc_castSucc, hone]
 
-noncomputable local instance : Fintype GF8 :=
-  let B := BinaryField.modulusBasis reedSolomonInput.modulusTail
-  Fintype.ofEquiv (Fin 3 → Bool) (BinaryField.basisEquivBits B).symm.toEquiv
-
 -- The constant constraint one fails at the same root. The rejection theorem gives a
 -- strictly positive probability bound for every fixed oracle on the prepared verifier.
 example (reply : AffineProximityWordOp Bool Bool × List Bool → List Bool) :
-    let verdict := ProbComp.eval ((binaryAffineCanonicalPairedReedSolomonRandomCheck
-      (fun _ : Unit => gf8Input false) (fun _ => 0) ()).run (fun q => pure (reply q)))
-    (1 : ℝ) / 210 ≤ (verdict false).toReal := by
+    let verdict := ProbComp.eval
+      ((binaryAffineCanonicalPairedReedSolomonRandomCheck gf8Input gf8Degree false).run
+        (fun q => pure (reply q)))
+    (1 : ℝ≥0∞) / 210 ≤ verdict false := by
   classical
-  have h := binaryAffinePairedReedSolomonRandomCheck_rejection_ge_canonical (gf8Input false)
-    (by decide) gf8Canonical (gf8Constraint false) (gf8Terms false) (by simp) reply (d := 0)
+  have h := binaryAffineCanonicalPairedReedSolomonRandomCheck_rejection_ge gf8Input gf8Degree
+    false (by decide) gf8Canonical (gf8Constraint false) (gf8Terms false) (by simp) reply
     (fun i => by
       change Fin 1 at i
       have hi : i = 0 := Subsingleton.elim _ _
@@ -223,14 +223,15 @@ example (reply : AffineProximityWordOp Bool Bool × List Bool → List Bool) :
       exact Nat.zero_le _)
     (fun i => (MvPolynomial.degreeOf_one i.castSucc).le)
     (by
-      rw [gf8Roots, Finset.card_singleton]
-      exact Fintype.card_pos)
+      rw [gf8Roots, Finset.card_singleton, gf8Card]
+      decide)
     (fun _ _ => ⟨0, by
       rw [gf8Roots]
       exact Finset.mem_singleton_self _,
       by simp only [affineConstraintEval, gf8Constraint, Bool.false_eq_true,
       ite_false, map_one, ne_eq, one_ne_zero, not_false_eq_true]⟩)
-  norm_num [ENNReal.toReal_div, ENNReal.toReal_ofNat] at h
-  exact h
+  have hdepth : Nat.clog 2 ((gf8Input false).modulusTail.length - 5) = 0 := by decide
+  have hdenominator : 200 + 10 * (gf8Input false).slots.length = 210 := rfl
+  simpa only [hdepth, hdenominator, pow_zero, mul_one, Nat.cast_ofNat] using h
 
 end CslibFrontierTests.PCPBinaryAffineVerifier
