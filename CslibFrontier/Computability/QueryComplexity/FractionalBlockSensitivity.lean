@@ -11,6 +11,7 @@ public import Cslib.Computability.QueryComplexity.Measures
 public import Mathlib.Probability.ProbabilityMassFunction.Constructions
 public import Mathlib.Algebra.Order.Archimedean.Real.Basic
 import CslibFrontier.Computability.QueryComplexity.Relations
+import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # Fractional block sensitivity and marginal stability
@@ -321,23 +322,20 @@ theorem isMarginallyStableAt_iff_fractionalBlockSensitivityAt_le {ρ : ℝ≥0} 
         ∑ B ∈ Finset.univ.filter (fun B : Block n => i ∈ B), v B ≤ ε.toReal := by
       calc ∑ B ∈ Finset.univ.filter (fun B : Block n => i ∈ B), v B
           ≤ ∑ B ∈ Finset.univ.filter (fun B : Block n => i ∈ B), (p (flipBlock B z)).toReal :=
-            Finset.sum_le_sum fun B _ =>
-              ENNReal.toReal_mono (p.apply_ne_top _) (Set.indicator_le_self S p _)
+            Finset.sum_le_sum fun B _ => by
+              ennreal_to_real using Set.indicator_le_self S p (flipBlock B z)
         _ = (p.toOuterMeasure {z' | z' i ≠ z i}).toReal := by
             rw [toOuterMeasure_ne_eq_sum p z i, ENNReal.toReal_sum fun B _ => p.apply_ne_top _]
-        _ ≤ ε.toReal := ENNReal.toReal_mono hε (hp i)
+        _ ≤ ε.toReal := by ennreal_to_real using hp i
     have hv := sum_le_mul_of_forall (f := f) (x := z) (v := v) ENNReal.toReal_nonneg
       (fun B => ENNReal.toReal_nonneg)
       (fun B hB => by simp [v, Set.indicator_of_notMem (show flipBlock B z ∉ S from hB)]) hvi
     have hle : ∑ B, v B ≤ ρ * ε.toReal :=
       hv.trans (mul_le_mul_of_nonneg_right h ENNReal.toReal_nonneg)
-    have hfin : ∑ B : Block n, S.indicator p (flipBlock B z) ≠ ⊤ :=
-      ENNReal.sum_ne_top.2 fun B _ =>
-        ne_top_of_le_ne_top (p.apply_ne_top _) (Set.indicator_le_self _ p _)
-    rw [toOuterMeasure_eq_sum p z, ← ENNReal.ofReal_toReal hfin, ENNReal.toReal_sum
-      (fun B _ => ne_top_of_le_ne_top (p.apply_ne_top _) (Set.indicator_le_self _ p _))]
-    calc ENNReal.ofReal (∑ B, v B) ≤ ENNReal.ofReal (ρ * ε.toReal) := ENNReal.ofReal_le_ofReal hle
-      _ = ρ * ε := by
-        rw [ENNReal.ofReal_mul ρ.coe_nonneg, ENNReal.ofReal_coe_nnreal, ENNReal.ofReal_toReal hε]
+    have hfin (B : Block n) : S.indicator p (flipBlock B z) ≠ ⊤ :=
+      ne_top_of_le_ne_top (p.apply_ne_top _) (Set.indicator_le_self _ p _)
+    rw [toOuterMeasure_eq_sum p z]
+    ennreal_to_real
+    exact hle
 
 end Cslib.QueryComplexity

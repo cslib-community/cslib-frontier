@@ -17,6 +17,7 @@ import CslibFrontier.Probability.HashFamily.Matrix
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindCompare
 import CslibFrontier.Probability.PMF.Union
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -690,17 +691,9 @@ theorem not_stronglyReusable_commonMatrix_zero_leftover
   have hN2 : 2 ≤ N := (Nat.pow_le_pow_right (by decide : 0 < 2) hwκ).trans
     (Nat.le_self_pow (Nat.ne_of_gt hkκ) _)
   have hN0 : (N : ℝ) ≠ 0 := by positivity
-  have htop1 : (N : ℝ≥0∞)⁻¹ ≠ ⊤ := ENNReal.inv_ne_top.mpr (by positivity)
-  have htop2 : (((N - 1 : ℕ) : ℝ≥0∞) * (N : ℝ≥0∞)⁻¹ * ((2 : ℝ≥0∞) ^ m κ)⁻¹) ≠ ⊤ :=
-    ENNReal.mul_ne_top (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) htop1)
-      (ENNReal.inv_ne_top.mpr (pow_ne_zero _ two_ne_zero))
   have hcoe := strongReuseIdealGame_commonMatrixWordStrongAttack_coe_le
     (m := m) (k := k) (l := fun _ => 0) (w := w) t κ (W κ) decode
-  have hreal := ENNReal.toReal_mono (ENNReal.add_ne_top.mpr ⟨htop1, htop2⟩)
-    (by simpa only [N, A, pow_zero, one_mul, Nat.cast_pow, Nat.cast_ofNat] using hcoe)
-  rw [ENNReal.toReal_add htop1 htop2, ENNReal.toReal_mul, ENNReal.toReal_mul, ENNReal.toReal_inv,
-    ENNReal.toReal_inv, ENNReal.toReal_natCast, ENNReal.toReal_natCast, ENNReal.toReal_pow,
-    ENNReal.toReal_ofNat] at hreal
+  ennreal_to_real at hcoe
   have h1p : ((N - 1 : ℕ) : ℝ) * (N : ℝ)⁻¹ = 1 - (N : ℝ)⁻¹ := by
     rw [Nat.cast_sub (by omega : 1 ≤ N), Nat.cast_one]
     field_simp
@@ -711,7 +704,8 @@ theorem not_stronglyReusable_commonMatrix_zero_leftover
         (Encoding.encProd (LWEFamily.encVector (m κ) (w κ)) (LWEFamily.encVector (k κ) (w κ)))
         (LWEFamily.encVector (k κ) (w κ)) κ)) true).toReal ≤
       (N : ℝ)⁻¹ + (1 - (N : ℝ)⁻¹) * ((2 : ℝ) ^ m κ)⁻¹ := by
-    simpa [h1p] using hreal
+    rw [← h1p]
+    simpa [N, A] using hcoe
   have hN2R : (2 : ℝ) ≤ (N : ℝ) := by exact_mod_cast hN2
   have hp : (N : ℝ)⁻¹ ≤ 1 / 2 := (inv_anti₀ (by positivity) hN2R).trans_eq (by norm_num)
   have hm2 : (2 : ℝ) ≤ (2 : ℝ) ^ m κ := by

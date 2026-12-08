@@ -24,6 +24,7 @@ import CslibFrontier.Foundations.Data.Nat.Choose.Central
 import CslibFrontier.Foundations.Probability.Gaussian.ExpSq
 import CslibFrontier.Probability.BitString.Rademacher
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.InnerProductSpace.GramSchmidtOrtho
 import Mathlib.Analysis.InnerProductSpace.Projection.FiniteDimensional
@@ -2142,13 +2143,11 @@ private theorem gapOrth_to_gapHamming_small_err {n N s : ℕ} (hfit : 2048 * n +
              {p | ¬GapHammingRel N (Real.sqrt N) (pA (fun i => !x i)) (pB y)
                (p.run (pA (fun i => !x i)) (pB y))}) := μ1.toOuterMeasure.mono hsub
       _ ≤ _ := measure_union_le _ _
-  have hunion := ENNReal.toReal_mono
-    (ENNReal.add_ne_top.mpr ⟨PMF.toOuterMeasure_ne_top _ _, PMF.toOuterMeasure_ne_top _ _⟩) hmu_le
-  rw [ENNReal.toReal_add (PMF.toOuterMeasure_ne_top _ _) (PMF.toOuterMeasure_ne_top _ _)] at hunion
+  ennreal_to_real at hmu_le
   have he1 := hμ1 (pA x) trivial (pB y) trivial
   have he2 := hμ1 (pA (fun i => !x i)) trivial (pB y) trivial
   unfold PublicCoin.errorProb PMF.errorProb at he1 he2
-  exact hunion.trans ((add_le_add he1 he2).trans (by norm_num))
+  exact hmu_le.trans ((add_le_add he1 he2).trans (by norm_num))
 
 /-- Shared one-branch step for `gapOrth_to_gapHamming_big_err` whenever a padded call `u` has
 `√n / 4 < ⟨u, y⟩` and accepting `p.run (pA u) (pB y) = true` forces `comb p` to output `false`. -/

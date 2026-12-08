@@ -24,6 +24,7 @@ import CslibFrontier.Logics.Propositional.Resolution.OrderingPrincipleWidth
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Product.Event
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Card
 import Mathlib.Data.Fintype.Sum
@@ -1266,11 +1267,9 @@ private lemma blockProb_exists_le {V ι : Type*} [Fintype V] [DecidableEq V] [Fi
     (P : ι → (V → BlockSample k) → Prop) :
     blockProb (fun ω => ∃ a, P a ω) ≤ ∑ a : ι, blockProb (P a) := by
   simp only [blockProb]
-  rw [← ENNReal.toReal_sum fun a _ => Probability.PMF.toOuterMeasure_ne_top _ _,
-    show {ω | ∃ a, P a ω} = ⋃ a, {ω | P a ω} from Set.ofPred_exists P]
-  exact ENNReal.toReal_mono (ENNReal.sum_ne_top.mpr fun a _ =>
-      Probability.PMF.toOuterMeasure_ne_top _ _)
-    (MeasureTheory.measure_iUnion_fintype_le _ _)
+  rw [show {ω | ∃ a, P a ω} = ⋃ a, {ω | P a ω} from Set.ofPred_exists P]
+  ennreal_to_real using MeasureTheory.measure_iUnion_fintype_le
+    (μ := (Probability.PMF.uniformOfFintype _).toOuterMeasure) fun a => {ω | P a ω}
 
 private lemma card_blockSample (k : ℕ) :
     Fintype.card (BlockSample k) = (k + 1) * 2 ^ (k + 1) := by

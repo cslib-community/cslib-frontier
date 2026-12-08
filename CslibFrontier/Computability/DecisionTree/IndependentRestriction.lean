@@ -16,6 +16,7 @@ import CslibFrontier.Computability.DecisionTree.Restrict
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Union
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -117,9 +118,8 @@ private theorem sum_toReal_apply_eq (μ : PMF (PartialAssignment ι)) (i : ι) :
   have hu : (⋃ o ∈ (univ : Finset (Option Bool)), {ρ : PartialAssignment ι | ρ i = o}) =
       Set.univ := Set.eq_univ_of_forall fun ρ => Set.mem_iUnion₂.2 ⟨ρ i, mem_univ _, rfl⟩
   rw [hu, (μ.toOuterMeasure_apply_eq_one_iff _).2 (Set.subset_univ _)] at h
-  have := congrArg ENNReal.toReal h.symm
-  rw [ENNReal.toReal_sum fun o _ => PMF.toOuterMeasure_ne_top _ _, ENNReal.toReal_one] at this
-  simpa [Fintype.sum_option] using this
+  ennreal_to_real at h
+  simpa [Fintype.sum_option] using h.symm
 
 /-- A restriction on which a run of `node i t₀ t₁` meets `r + 1` free coordinates outside `A`
 either fixes `i`, and the run of the corresponding subtree meets `r + 1`, or leaves `i` free, and
@@ -183,8 +183,7 @@ private theorem toReal_cylinder_inter_meets_node_le {p : ℝ}
   let F : Set (PartialAssignment ι) := if r = 0 then C none else E none false r ∪ E none true r
   have hC (o : Option Bool) : (μ.toOuterMeasure (C o)).toReal =
       (μ.toOuterMeasure {ρ | ρ i = o}).toReal * (μ.toOuterMeasure (cylinder A v)).toReal := by
-    rw [← ENNReal.toReal_mul]
-    exact congrArg _ (hμ.toOuterMeasure_insert hi hA v o)
+    ennreal_to_real using hμ.toOuterMeasure_insert hi hA v o
   have hcover : ∀ ρ ∈ cylinder A v ∩ meets (node i t₀ t₁) A a (r + 1),
       ρ ∈ (E (some false) false (r + 1) ∪ E (some true) true (r + 1)) ∨ ρ ∈ F := by
     intro ρ hρ

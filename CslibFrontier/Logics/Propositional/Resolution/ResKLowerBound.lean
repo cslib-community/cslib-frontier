@@ -24,6 +24,7 @@ import CslibFrontier.Logics.Propositional.Resolution.Restrict
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Product.Event
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -252,11 +253,9 @@ private lemma restrictProb_exists_le {V α : Type*} [Fintype V] [DecidableEq V] 
   classical
   unfold restrictProb
   split_ifs
-  · rw [← ENNReal.toReal_sum fun a _ => Probability.PMF.toOuterMeasure_ne_top _ _,
-      show {ω | ∃ a, P a ω} = ⋃ a, {ω | P a ω} from Set.ofPred_exists P]
-    exact ENNReal.toReal_mono (ENNReal.sum_ne_top.mpr fun a _ =>
-        Probability.PMF.toOuterMeasure_ne_top _ _)
-      (MeasureTheory.measure_iUnion_fintype_le _ _)
+  · rw [show {ω | ∃ a, P a ω} = ⋃ a, {ω | P a ω} from Set.ofPred_exists P]
+    ennreal_to_real using MeasureTheory.measure_iUnion_fintype_le
+      (μ := (Probability.PMF.uniformOfFintype _).toOuterMeasure) fun a => {ω | P a ω}
   · simp
 
 private lemma restrictProb_not {V : Type*} [Fintype V] [DecidableEq V] {M : ℕ} (hM : 1 ≤ M)
