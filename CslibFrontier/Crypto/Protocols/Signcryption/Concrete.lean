@@ -25,7 +25,7 @@ over `Cslib.Crypto.Protocols.Signcryption` (`SDSS1` and `SDSS2`):
    Over independent uniform sender secret key `xA` and ephemeral `k` in `ZMod q` (`[Fact q.Prime]`),
    `SDSS1` unsigncryption fails with probability at most `2 * q⁻¹`
    (`succProbability_sdss1CompleteFailExperiment_le`), and `SDSS2` unsigncryption fails with
-   probability at most `2 * q⁻¹` whenever `H (k • (xB • g)) m ≠ 0`
+   probability at most `2 * q⁻¹` whenever `H (k • (xB • g)) m ≠ 0` for nonzero `k`
    (`succProbability_sdss2CompleteFailExperiment_le`).
 2. **Pointwise Discrete-Log -> two-fork extraction inequalities:**
    Using `ForkTranscript` and `extractSK1` / `extractSK2` (`sdss1ExtractDLAdversary`,
