@@ -7,65 +7,53 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Computational.Encryption.StageControl
 public import CslibFrontier.Crypto.Computational.Paillier.Security
-public import CslibFrontier.Crypto.Computational.Encryption.StageTime
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Tactic.PolyTime
 
 /-!
-# Concrete security for Paillier encryption
+# Finite-control concrete security for Paillier encryption
 
-This module gives finite conditional `(t, ε)` IND-CPA transfers for Paillier encryption
+This module gives finite-control concrete `(k, s, t, ε)` IND-CPA transfers for Paillier encryption
 (`Paillier.keyGen`, `Paillier.encrypt`) in the framework of `Game.IndistinguishableWithin`, from a
-concrete decisional composite residuosity (DCR) bound against step-profile distinguishers (after
-[KatzLindell2020], Definition 15.10 and Theorem 15.13, locators not verified).
+concrete decisional composite residuosity (DCR) bound against `WithinDCRControl` distinguishers
+(after [KatzLindell2020], Definition 15.10 and Theorem 15.13, locators not verified).
 
-The adversary is measured by a two-stage step profile `T : Encryption.StageTime`
-(`Encryption.WithinStageTime`) and a DCR distinguisher by a step profile in its encoded input
-length (`WithinStepProfile`). The reduction `Paillier.dcrDistinguisher` runs message selection on
-`encNat N`, checks the challenge pair, and runs guessing on `(1 + N) ^ m * y mod N ^ 2`; it runs
-within `twoStageWrapperTime c d T` steps for glue constants `(c, d)` that do not depend on the
-adversary (`exists_withinStepProfile_dcrDistinguisher`). Using `Paillier.advantage_gameOn_le_dcr`
-from `CslibFrontier.Crypto.Computational.Paillier.Security`, the bound is
-
-  `Adv_IND-CPA(A) ≤ 2 * ε n (twoStageWrapperTime c d T) + 10 / 2 ^ n`,
-
-where `10 / 2 ^ n` is the statistical distance of the dyadic `sampleModNat` + `unitOrOne`
-encryption randomness from a uniform unit modulo `N` for primes of at least `n` bits (`hsize`),
-counted once per challenge bit, and `gen` is an arbitrary balanced-modulus generator drawing primes
-of at least `n` bits.
-
-Because `WithinDCRTime`, `WithinStepProfileUpTo`, `WithinStageTime`, and `WithinStageTimeUpTo`
-constrain halting transitions without bounding finite-control state count or description size
-(`#5285`, `#11120`), these theorems are **finite conditional transfers**: they transfer a concrete
-DCR bound at a given parameter `n` and step budget to a concrete IND-CPA bound on `adversary`,
-without recovering the asymptotic `DCR` assumption across parameters. Uniform strict-PPT
-asymptotic security remains `Paillier.DCR.indcpaOn_paillier`.
+Because `WithinDCRControl` and `Encryption.WithinStageControl` track finite-control bounds
+`(tapes, states)` independent of `n` and the adversary together with halting step profiles (`#5285`,
+`#11120`), these concrete transfers prevent exponential prefix-trie hardwiring and recover uniform
+strict-PPT asymptotic security (`dcr_of_controlWithin`, `indcpaOn_paillier_of_controlWithin`).
 
 ## Main definitions
 
-* `Cslib.Crypto.Paillier.WithinDCRTime`: concrete step-profile predicate on DCR distinguishers.
+* `Cslib.Crypto.Paillier.WithinDCRControl`: concrete finite-control predicate on DCR
+  distinguishers.
 
 ## Main results
 
-* `Cslib.Crypto.Paillier.exists_withinStepProfile_dcrDistinguisher`: explicit step-count bound of
-  the reduction in terms of the adversary's `StageTime` profile.
-* `Cslib.Crypto.Paillier.indcpaWithin_paillier`: finite conditional `(t, ε)` IND-CPA transfer from
-  concrete DCR, for `StageTime` profiles.
-* `Cslib.Crypto.Paillier.indcpaWithin_upTo_paillier`: finite conditional `(t, ε)` IND-CPA transfer
-  for scalar budgets up to explicit input-length thresholds.
+* `Cslib.Crypto.Paillier.exists_withinControlProfile_dcrDistinguisher`: explicit finite-control
+  and step-count bound of the reduction in terms of the adversary's `StageControlProfile`.
+* `Cslib.Crypto.Paillier.indcpaControlWithin_paillier`,
+  `Cslib.Crypto.Paillier.indcpaControlWithin_upTo_paillier`: finite-control concrete IND-CPA
+  transfers from concrete DCR for `StageControlProfile` and scalar `StageControlBudgets`.
+* `Cslib.Crypto.Paillier.dcr_of_controlWithin`,
+  `Cslib.Crypto.Paillier.indcpaOn_paillier_of_controlWithin`: asymptotic recovery of `DCR` and
+  `Encryption.INDCPAOn` when the concrete DCR error surface is negligible on polynomial step
+  profiles.
 
 ## References
 
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020], Chapter 15,
-  Definition 15.10 and Theorem 15.13 (formal adaptations with dyadic `sampleModNat` + `unitOrOne`
-  randomness, primes of at least `n` bits, and arbitrary modulus generators `gen`).
+  Definition 15.10 and Theorem 15.13.
 -/
 
 @[expose] public section
@@ -73,30 +61,33 @@ asymptotic security remains `Paillier.DCR.indcpaOn_paillier`.
 namespace Cslib.Crypto.Paillier
 
 open Probability Turing.MultiTapeTM BalancedModulus Encryption
-open scoped NNReal
+open scoped ENNReal NNReal
 
-/-- A DCR distinguisher runs within the step profile `T` of its encoded input
-`encModulusChallengeInput (n, N, y)`. Because `WithinStepProfile` bounds halting transitions without
-bounding finite-control size (`#5285`, `#11120`), this predicate supports finite conditional
-transfers rather than asymptotic recovery. -/
-abbrev WithinDCRTime (n : ℕ) (T : ℕ → ℕ) (distinguisher : ℕ → ℕ × ℕ → ProbComp Bool) : Prop :=
-  WithinStepProfile encModulusChallengeInput encBool n T (fun x => distinguisher x.1 x.2)
+/-- A DCR distinguisher runs within the finite-control profile `B` (`B.tapes`, `B.states`,
+`B.profile`) on encoded inputs `encModulusChallengeInput (n, N, y)`. -/
+abbrev WithinDCRControl (n : ℕ) (B : Probability.ControlTime.ControlProfile)
+    (distinguisher : ℕ → ℕ × ℕ → ProbComp Bool) : Prop :=
+  Probability.ControlTime.WithinControlProfile encModulusChallengeInput encBool n B fun x =>
+    distinguisher x.1 x.2
 
 /-! ### Running time of the reduction -/
 
 section Timing
 
-private def dcrPrepChoose (x : ℕ × ℕ × ℕ) : ℕ × List Bool :=
-  (x.1, encNat x.2.1)
+private def dcrPrepChoose : ℕ × ℕ × ℕ → ℕ × List Bool :=
+  fun ⟨n, N, _⟩ => (n, encNat N)
 
-private def dcrPrepGuess (bit : Bool) (z : ((ℕ × ℕ × ℕ) × ChoiceOut ℕ) × Unit) :
-    ℕ × List Bool × List Bool :=
-  (z.1.1.1, ChoiceOut.state z.1.2, encNat (powMod (z.1.1.2.1 ^ 2) (1 + z.1.1.2.1)
-    (if bit then ChoiceOut.msg₁ z.1.2 else ChoiceOut.msg₀ z.1.2) * z.1.1.2.2 % z.1.1.2.1 ^ 2))
+private def dcrPrepGuess (bit : Bool) :
+    ((ℕ × ℕ × ℕ) × ChoiceOut ℕ) × Unit → ℕ × List Bool × List Bool :=
+  fun ⟨⟨⟨n, N, y⟩, choice⟩, _⟩ =>
+    (n, ChoiceOut.state choice,
+      encNat (powMod (N ^ 2) (1 + N)
+        (if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice) * y % N ^ 2))
 
-private def dcrPost (w : (((ℕ × ℕ × ℕ) × ChoiceOut ℕ) × Unit) × Bool) : Bool :=
-  validMessages w.1.1.1.1 (encNat w.1.1.1.2.1) (ChoiceOut.msg₀ w.1.1.2) (ChoiceOut.msg₁ w.1.1.2) &&
-    w.2
+private def dcrPost :
+    (((ℕ × ℕ × ℕ) × ChoiceOut ℕ) × Unit) × Bool → Bool :=
+  fun ⟨⟨⟨⟨n, N, _⟩, choice⟩, _⟩, b⟩ =>
+    validMessages n (encNat N) (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice) && b
 
 private theorem computableInPolyTime_dcrPrepChoose :
     ComputableInPolyTime dcrPrepChoose encModulusChallengeInput (encProd encUnary encBits) := by
@@ -107,82 +98,109 @@ private theorem computableInPolyTime_dcrPrepGuess (bit : Bool) :
     ComputableInPolyTime (dcrPrepGuess bit)
       (encProd (encProd encModulusChallengeInput (encChoiceOut encNat)) (encFinEnum Unit))
       encGuessInput := by
-  let E := encProd (encProd encModulusChallengeInput (encChoiceOut encNat)) (encFinEnum Unit)
-  have hN : ComputableInPolyTime
-      (fun z : ((ℕ × ℕ × ℕ) × ChoiceOut ℕ) × Unit => z.1.1.2.1) E encNat := by polytime
-  have hy : ComputableInPolyTime
-      (fun z : ((ℕ × ℕ × ℕ) × ChoiceOut ℕ) × Unit => z.1.1.2.2) E encNat := by polytime
-  have hm : ComputableInPolyTime
-      (fun z : ((ℕ × ℕ × ℕ) × ChoiceOut ℕ) × Unit =>
-        if bit then ChoiceOut.msg₁ z.1.2 else ChoiceOut.msg₀ z.1.2) E encNat := by
-    cases bit <;> polytime
+  let EIn := encProd encModulusChallengeInput (encChoiceOut encNat)
+  let EDom := encProd EIn (encFinEnum Unit)
+  have h1 : ComputableInPolyTime (fun z : ((ℕ × ℕ × ℕ) × ChoiceOut ℕ) × Unit => z.1)
+      EDom EIn := ComputableInPolyTime.fst EIn (encFinEnum Unit)
+  have hx : ComputableInPolyTime (fun z : ((ℕ × ℕ × ℕ) × ChoiceOut ℕ) × Unit => z.1.1)
+      EDom encModulusChallengeInput := (ComputableInPolyTime.fst _ _).comp h1
+  have hn : ComputableInPolyTime (fun z : ((ℕ × ℕ × ℕ) × ChoiceOut ℕ) × Unit => z.1.1.1)
+      EDom encUnary := (ComputableInPolyTime.fst _ _).comp hx
+  have hstate : ComputableInPolyTime
+      (fun z : ((ℕ × ℕ × ℕ) × ChoiceOut ℕ) × Unit => ChoiceOut.state z.1.2) EDom encBits :=
+    (ComputableInPolyTime.snd _ _).comp ((ComputableInPolyTime.snd _ _).comp h1)
+  have hN := (ComputableInPolyTime.fst _ _).comp ((ComputableInPolyTime.snd _ _).comp hx)
+  have hy := (ComputableInPolyTime.snd _ _).comp ((ComputableInPolyTime.snd _ _).comp hx)
+  have hm₀ : ComputableInPolyTime (fun z : ((ℕ × ℕ × ℕ) × ChoiceOut ℕ) × Unit =>
+      ChoiceOut.msg₀ z.1.2) EDom encNat := by polytime
+  have hm₁ : ComputableInPolyTime (fun z : ((ℕ × ℕ × ℕ) × ChoiceOut ℕ) × Unit =>
+      ChoiceOut.msg₁ z.1.2) EDom encNat := by polytime
+  have hm : ComputableInPolyTime (fun z : ((ℕ × ℕ × ℕ) × ChoiceOut ℕ) × Unit =>
+      if bit then ChoiceOut.msg₁ z.1.2 else ChoiceOut.msg₀ z.1.2) EDom encNat := by
+    cases bit <;> assumption
   have hN2 := computableInPolyTime_sq hN
   have hct := ComputableInPolyTime.binary_mod'
     (ComputableInPolyTime.binary_mul'
       (computableInPolyTime_powMod hN2
         (ComputableInPolyTime.binary_add' (ComputableInPolyTime.const 1) hN) hm) hy) hN2
-  have hn : ComputableInPolyTime
-      (fun z : ((ℕ × ℕ × ℕ) × ChoiceOut ℕ) × Unit => z.1.1.1) E encUnary := by polytime
-  have hst : ComputableInPolyTime
-      (fun z : ((ℕ × ℕ × ℕ) × ChoiceOut ℕ) × Unit => ChoiceOut.state z.1.2) E encBits := by
-    polytime
-  exact hn.prod (hst.prod hct.encoding_comp)
+  exact hn.prod (hstate.prod hct.encoding_comp)
 
 private theorem computableInPolyTime_dcrPost :
     ComputableInPolyTime dcrPost
       (encProd (encProd (encProd encModulusChallengeInput (encChoiceOut encNat))
         (encFinEnum Unit)) encBool) encBool := by
-  let E := encProd (encProd (encProd encModulusChallengeInput (encChoiceOut encNat))
-    (encFinEnum Unit)) encBool
+  let EIn := encProd encModulusChallengeInput (encChoiceOut encNat)
+  let EZ := encProd EIn (encFinEnum Unit)
+  let EDom := encProd EZ encBool
+  have h1 : ComputableInPolyTime
+      (fun v : (((ℕ × ℕ × ℕ) × ChoiceOut ℕ) × Unit) × Bool => v.1.1) EDom EIn :=
+    (ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _)
   have hN : ComputableInPolyTime
-      (fun w : (((ℕ × ℕ × ℕ) × ChoiceOut ℕ) × Unit) × Bool => w.1.1.1.2.1) E encNat := by polytime
-  have hm0 : ComputableInPolyTime
-      (fun w : (((ℕ × ℕ × ℕ) × ChoiceOut ℕ) × Unit) × Bool => ChoiceOut.msg₀ w.1.1.2)
-      E encNat := by polytime
-  have hm1 : ComputableInPolyTime
-      (fun w : (((ℕ × ℕ × ℕ) × ChoiceOut ℕ) × Unit) × Bool => ChoiceOut.msg₁ w.1.1.2)
-      E encNat := by polytime
-  have hb : ComputableInPolyTime
-      (fun w : (((ℕ × ℕ × ℕ) × ChoiceOut ℕ) × Unit) × Bool => w.2) E encBool := by polytime
-  have hvalid : ComputableInPolyTime
-      (fun w : (((ℕ × ℕ × ℕ) × ChoiceOut ℕ) × Unit) × Bool =>
-        validMessages w.1.1.1.1 (encNat w.1.1.1.2.1) (ChoiceOut.msg₀ w.1.1.2)
-          (ChoiceOut.msg₁ w.1.1.2)) E encBool := by
+      (fun v : (((ℕ × ℕ × ℕ) × ChoiceOut ℕ) × Unit) × Bool => v.1.1.1.2.1) EDom encNat :=
+    (ComputableInPolyTime.fst _ _).comp
+      ((ComputableInPolyTime.snd _ _).comp ((ComputableInPolyTime.fst _ _).comp h1))
+  have hm₀ : ComputableInPolyTime
+      (fun v : (((ℕ × ℕ × ℕ) × ChoiceOut ℕ) × Unit) × Bool => ChoiceOut.msg₀ v.1.1.2)
+      EDom encNat := by polytime
+  have hm₁ : ComputableInPolyTime
+      (fun v : (((ℕ × ℕ × ℕ) × ChoiceOut ℕ) × Unit) × Bool => ChoiceOut.msg₁ v.1.1.2)
+      EDom encNat := by polytime
+  have hv : ComputableInPolyTime
+      (fun v : (((ℕ × ℕ × ℕ) × ChoiceOut ℕ) × Unit) × Bool =>
+        validMessages v.1.1.1.1 (encNat v.1.1.1.2.1)
+          (ChoiceOut.msg₀ v.1.1.2) (ChoiceOut.msg₁ v.1.1.2))
+      EDom encBool := by
     simpa only [validMessages, ofBits_encNat, Function.comp_def] using
       ComputableInPolyTime.decide_and
-        (ComputableInPolyTime.binary_lt' hm0 hN)
-        (ComputableInPolyTime.binary_lt' hm1 hN)
-  exact ComputableInPolyTime.bool_and.comp (hvalid.prod hb)
+        (ComputableInPolyTime.binary_lt' hm₀ hN)
+        (ComputableInPolyTime.binary_lt' hm₁ hN)
+  exact (ComputableInPolyTime.of_finite (fun p : Bool × Bool => p.1 && p.2)).comp
+    (hv.prod (ComputableInPolyTime.snd _ _))
 
 end Timing
 
-/-- **Explicit running time of the Paillier-to-DCR reduction.** There are glue constants `(c, d)`
-such that for every adversary with `StageTime` profile `T` and both challenge bits, the DCR
-distinguisher `dcrDistinguisher adversary bit` runs within `twoStageWrapperTime c d T` steps of its
-encoded input length. -/
-theorem exists_withinStepProfile_dcrDistinguisher :
-    ∃ c d : ℕ, ∀ (n : ℕ) (adversary : AdversaryOf ℕ) (T : StageTime) (bit : Bool),
-      WithinStageTime encNat n T adversary →
-      WithinDCRTime n (twoStageWrapperTime c d T) (dcrDistinguisher adversary bit) := by
-  have hwrap (bit : Bool) := exists_twoStageWrapper_time (encΓ := encFinEnum Unit)
+/-- Explicit finite-control bound for `dcrDistinguisher adversary bit`: fixed reduction overheads
+`(kGlue, sGlue, c, d)` independent of `adversary`, `n`, and `bit` lift any `WithinStageControl`
+adversary to `WithinDCRControl`. -/
+theorem exists_withinControlProfile_dcrDistinguisher :
+    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+      ∀ (n : ℕ) (adversary : AdversaryOf ℕ) (B : StageControlProfile) (bit : Bool),
+        WithinStageControl encNat n B adversary →
+        WithinDCRControl n (twoStageWrapperControlProfile kGlue sGlue c d B)
+          (dcrDistinguisher adversary bit) := by
+  have hwrap (bit : Bool) := exists_twoStageWrapper_controlTime (encΓ := encFinEnum Unit)
     (glue := fun _ => (pure () : ProbComp Unit)) computableInPolyTime_dcrPrepChoose
     (ComputableInPolyTime.const ()).isPPTOn (computableInPolyTime_dcrPrepGuess bit)
     computableInPolyTime_dcrPost
-  obtain ⟨c₀, d₀, h₀⟩ := hwrap false
-  obtain ⟨c₁, d₁, h₁⟩ := hwrap true
-  refine ⟨c₀ + c₁, d₀ + d₁, fun n adversary T bit hA => ?_⟩
-  have hbit : ∃ c d, c ≤ c₀ + c₁ ∧ d ≤ d₀ + d₁ ∧ ComputesInTimeOn encModulusChallengeInput encBool
-      (fun x => twoStageWrapperTime c d T (encModulusChallengeInput x).length) (fun x => do
-        let choice ← adversary.choose (dcrPrepChoose x).1 (dcrPrepChoose x).2
-        let g ← (pure () : ProbComp Unit)
-        let b ← adversary.guess (dcrPrepGuess bit ((x, choice), g)).1
-          (dcrPrepGuess bit ((x, choice), g)).2.1 (dcrPrepGuess bit ((x, choice), g)).2.2
-        return dcrPost (((x, choice), g), b)) := by
+  obtain ⟨k₀, s₀, c₀, d₀, hc₀, hd₀, h₀⟩ := hwrap false
+  obtain ⟨k₁, s₁, c₁, d₁, hc₁, hd₁, h₁⟩ := hwrap true
+  refine ⟨k₀ + k₁, s₀ + s₁, c₀ + c₁, d₀ + d₁, by omega, by omega,
+    fun n adversary B bit hA => ?_⟩
+  have hbit : ∃ k s c d, k ≤ k₀ + k₁ ∧ s ≤ s₀ + s₁ ∧ c ≤ c₀ + c₁ ∧ d ≤ d₀ + d₁ ∧
+      Probability.ControlTime.WithinControlProfile encModulusChallengeInput encBool n
+        (twoStageWrapperControlProfile k s c d B) fun x => do
+          let choice ← adversary.choose (dcrPrepChoose x).1 (dcrPrepChoose x).2
+          let g ← (pure () : ProbComp Unit)
+          let b ← adversary.guess (dcrPrepGuess bit ((x, choice), g)).1
+            (dcrPrepGuess bit ((x, choice), g)).2.1 (dcrPrepGuess bit ((x, choice), g)).2.2
+          return dcrPost (((x, choice), g), b) := by
     cases bit
-    · exact ⟨c₀, d₀, by omega, by omega, h₀ n adversary T hA⟩
-    · exact ⟨c₁, d₁, by omega, by omega, h₁ n adversary T hA⟩
-  obtain ⟨c, d, hc, hd, htime⟩ := hbit
-  refine (htime.congr fun x => ?_).mono fun x => twoStageWrapperTime_le hc hd T _
+    · exact ⟨k₀, s₀, c₀, d₀, by omega, by omega, by omega, by omega, h₀ n adversary B hA⟩
+    · exact ⟨k₁, s₁, c₁, d₁, by omega, by omega, by omega, by omega, h₁ n adversary B hA⟩
+  obtain ⟨k, s, c, d, hk, hs, hc, hd, hctrl⟩ := hbit
+  have hmono : WithinDCRControl n
+      (twoStageWrapperControlProfile (k₀ + k₁) (s₀ + s₁) (c₀ + c₁) (d₀ + d₁) B)
+      (fun m inp => do
+        let choice ← adversary.choose (dcrPrepChoose (m, inp)).1 (dcrPrepChoose (m, inp)).2
+        let g ← (pure () : ProbComp Unit)
+        let b ← adversary.guess (dcrPrepGuess bit (((m, inp), choice), g)).1
+          (dcrPrepGuess bit (((m, inp), choice), g)).2.1
+          (dcrPrepGuess bit (((m, inp), choice), g)).2.2
+        return dcrPost ((((m, inp), choice), g), b)) :=
+    hctrl.mono (by dsimp only [twoStageWrapperControlProfile]; omega)
+      (by dsimp only [twoStageWrapperControlProfile]; omega) fun _ =>
+      twoStageWrapperSteps_le hc hd (fun _ => le_rfl) (fun _ => le_rfl) _
+  refine hmono.congr fun x => ?_
   simp only [dcrDistinguisher, dcrPrepChoose, dcrPrepGuess, dcrPost, ProbComp.eval_bind,
     ProbComp.eval_pure]
   refine congrArg _ (funext fun choice => ?_)
@@ -191,69 +209,119 @@ theorem exists_withinStepProfile_dcrDistinguisher :
   · simp only [hv, Bool.false_and, Bool.false_eq_true, ↓reduceIte, PMF.bind_const,
       ProbComp.eval_pure]
 
-/-! ### Finite conditional concrete IND-CPA transfers -/
+/-! ### Finite conditional concrete IND-CPA transfers and asymptotic recovery -/
 
-/-- **Finite conditional `(t, ε)` IND-CPA transfer for Paillier encryption** (formal adaptation of
-[KatzLindell2020], Definition 15.10 and Theorem 15.13, locators not verified, with dyadic
-`sampleModNat` + `unitOrOne` encryption randomness, primes of at least `n` bits, and arbitrary
-generator `gen`). If every DCR distinguisher with step profile `T'` has advantage at most `ε n T'`
-relative to `gen`, and `gen n` draws primes of at least `n` bits, then every adversary with
-`StageTime` profile `T` has IND-CPA advantage at most
-`2 * ε n (twoStageWrapperTime c d T) + 10 / 2 ^ n`, for glue constants `(c, d)` independent of the
-adversary. This finite transfer does not recover the asymptotic `DCR` assumption (`#5285`,
-`#11120`). -/
-theorem indcpaWithin_paillier {gen : ℕ → ProbComp Desc} {ε : ℕ → (ℕ → ℕ) → ℝ≥0}
+private theorem advantage_gameOn_le_dcr {gen : ℕ → ProbComp Desc} {n : ℕ}
+    (hsize : ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
+    (adversary : AdversaryOf ℕ) :
+    Encryption.advantage (gameOn validMessages (keyGen gen) encrypt adversary) n ≤
+      Game.advantage
+        (dcrRealGame (fun k => ProbComp.eval (gen k)) (dcrDistinguisher adversary false) n)
+        (dcrRandomGame (fun k => ProbComp.eval (gen k)) (dcrDistinguisher adversary false) n) +
+      Game.advantage
+        (dcrRealGame (fun k => ProbComp.eval (gen k)) (dcrDistinguisher adversary true) n)
+        (dcrRandomGame (fun k => ProbComp.eval (gen k)) (dcrDistinguisher adversary true) n) +
+      10 / 2 ^ n := by
+  have hpk : (ProbComp.eval (keyGen gen n)).map Prod.fst =
+      (ProbComp.eval (gen n)).map fun d => encNat d.modulus := by
+    simp only [keyGen, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
+    exact PMF.bind_pure_comp _ _
+  have hclose : CloseTo ((ProbComp.eval (keyGen gen n)).map Prod.fst)
+      ((ProbComp.eval (gen n)).map fun d => encNat d.modulus) ((0 : ℝ≥0) : ℝ≥0∞) := by
+    rw [hpk]
+    exact CloseTo.refl _
+  refine (advantage_gameOn_le_dcr_of_closeTo (keyGen := keyGen gen)
+    (setup := fun k => ProbComp.eval (gen k)) (n := n) (ε := 0) hclose hsize
+    adversary).trans_eq ?_
+  simp only [mul_zero, zero_add]
+
+/-- **Finite-control concrete `(k, s, t, ε)` IND-CPA transfer for Paillier encryption**
+(formal adaptation of [KatzLindell2020], Definition 15.10 and Theorem 15.13, locators not
+verified). Because `WithinDCRControl` and `WithinStageControl` track fixed `(tapes, states)`
+independent of `n` (`#5285`, `#11120`), this concrete transfer recovers asymptotic `DCR` and
+`Encryption.INDCPAOn` (`dcr_of_controlWithin`, `indcpaOn_paillier_of_controlWithin`). -/
+theorem indcpaControlWithin_paillier {gen : ℕ → ProbComp Desc}
+    {ε : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
     (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
     (hDCR : Game.IndistinguishableWithin (dcrRealGame fun n => ProbComp.eval (gen n))
-      (dcrRandomGame fun n => ProbComp.eval (gen n)) WithinDCRTime ε) :
-    ∃ c d : ℕ, Game.IndistinguishableWithin
+      (dcrRandomGame fun n => ProbComp.eval (gen n)) WithinDCRControl ε) :
+    ∃ kGlue sGlue c d : ℕ, Game.IndistinguishableWithin
       (fun adversary n =>
         ProbComp.eval (gameOn validMessages (keyGen gen) encrypt adversary false n))
       (fun adversary n =>
         ProbComp.eval (gameOn validMessages (keyGen gen) encrypt adversary true n))
-      (WithinStageTime encNat) fun n T => 2 * ε n (twoStageWrapperTime c d T) + 10 / 2 ^ n := by
-  obtain ⟨c, d, htime⟩ := exists_withinStepProfile_dcrDistinguisher
-  refine ⟨c, d, fun n T adversary hA => (advantage_gameOn_le_dcr (hsize n) adversary).trans ?_⟩
+      (WithinStageControl encNat)
+      fun n B => 2 * ε n (twoStageWrapperControlProfile kGlue sGlue c d B) + 10 / 2 ^ n := by
+  obtain ⟨kGlue, sGlue, c, d, -, -, htime⟩ := exists_withinControlProfile_dcrDistinguisher
+  refine ⟨kGlue, sGlue, c, d, fun n B adversary hA =>
+    (advantage_gameOn_le_dcr (hsize n) adversary).trans ?_⟩
   dsimp only
   rw [two_mul]
-  exact add_le_add (add_le_add (hDCR n _ _ (htime n adversary T false hA))
-    (hDCR n _ _ (htime n adversary T true hA))) le_rfl
+  exact add_le_add (add_le_add (hDCR n _ _ (htime n adversary B false hA))
+    (hDCR n _ _ (htime n adversary B true hA))) le_rfl
 
-/-- **Finite conditional scalar `(t, ε)` IND-CPA transfer for Paillier encryption** (formal
-adaptation of [KatzLindell2020], Definition 15.10 and Theorem 15.13, locators not verified). `hDCR`
-assumes that every DCR distinguisher respecting the scalar budget `t'` on encoded inputs
-`encModulusChallengeInput (n, N, y)` of length at most `maxLen n` has advantage at most `ε n t'`
-relative to `gen` (inputs longer than `maxLen n` are unconstrained in `hDCR`, so meaningful callers
-choose `maxLen n` to cover supported `(n, N, y)` encodings). When `gen n` draws primes of at least
-`n` bits, every adversary respecting separate scalar stage budgets `t = (t₁, t₂)` up to the explicit
-input-length thresholds `stageChooseLen c d (maxLen n)` and `stageGuessLen c d t.1 (maxLen n)` has
-IND-CPA advantage at most
-`2 * ε n (twoStageWrapperTime c d ⟨fun _ => t.1, fun _ => t.2⟩ (maxLen n)) + 10 / 2 ^ n`. -/
-theorem indcpaWithin_upTo_paillier {gen : ℕ → ProbComp Desc} {maxLen : ℕ → ℕ}
-    {ε : ℕ → ℕ → ℝ≥0}
+/-- **Finite-control scalar `(k, s, t, ε)` IND-CPA transfer for Paillier encryption**
+(formal adaptation of [KatzLindell2020], Definition 15.10 and Theorem 15.13, locators not
+verified), with separate `(choose, guess)` finite-control `StageControlBudget`s. -/
+theorem indcpaControlWithin_upTo_paillier {gen : ℕ → ProbComp Desc} {maxLen : ℕ → ℕ}
+    {ε : ℕ → StageControlBudget → ℝ≥0}
     (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
     (hDCR : Game.IndistinguishableWithin (dcrRealGame fun n => ProbComp.eval (gen n))
       (dcrRandomGame fun n => ProbComp.eval (gen n))
-      (fun n t D => WithinStepProfileUpTo encModulusChallengeInput encBool maxLen n t
-        (fun x => D x.1 x.2)) ε) :
-    ∃ c d : ℕ, Game.IndistinguishableWithin
+      (fun n b D => Probability.ControlTime.WithinControlProfileUpTo
+        encModulusChallengeInput encBool maxLen n b fun x => D x.1 x.2) ε) :
+    ∃ kGlue sGlue c d : ℕ, Game.IndistinguishableWithin
       (fun adversary n =>
         ProbComp.eval (gameOn validMessages (keyGen gen) encrypt adversary false n))
       (fun adversary n =>
         ProbComp.eval (gameOn validMessages (keyGen gen) encrypt adversary true n))
-      (WithinStageTimeUpTo encNat (fun n => stageChooseLen c d (maxLen n))
-        (fun n tChoose => stageGuessLen c d tChoose (maxLen n)))
-      fun n (t : ℕ × ℕ) =>
-        2 * ε n (twoStageWrapperTime c d ⟨fun _ => t.1, fun _ => t.2⟩ (maxLen n)) +
-          10 / 2 ^ n := by
-  obtain ⟨c, d, htime⟩ := exists_withinStepProfile_dcrDistinguisher
-  refine ⟨c, d, fun n t adversary hA => (advantage_gameOn_le_dcr (hsize n) adversary).trans ?_⟩
+      (WithinStageControlUpTo encNat
+        (fun n => Probability.ControlTime.gluePoly c d (maxLen n))
+        (fun n tChoose => stageGuessControlLen c d tChoose (maxLen n)))
+      fun n B => 2 * ε n (twoStageWrapperControlBudget kGlue sGlue c d B (maxLen n)) +
+        10 / 2 ^ n := by
+  obtain ⟨kGlue, sGlue, c, d, -, -, htime⟩ := exists_withinControlProfile_dcrDistinguisher
+  refine ⟨kGlue, sGlue, c, d, fun n B adversary hA =>
+    (advantage_gameOn_le_dcr (hsize n) adversary).trans ?_⟩
   dsimp only
   rw [two_mul]
   exact add_le_add (add_le_add
-    (hDCR n _ _ (withinStepProfileUpTo_of_twoStageWrapperTime
-      (fun T hT => htime n adversary T false hT) hA))
-    (hDCR n _ _ (withinStepProfileUpTo_of_twoStageWrapperTime
-      (fun T hT => htime n adversary T true hT) hA))) le_rfl
+    (hDCR n _ _ (withinControlProfileUpTo_of_twoStageWrapperControl
+      (fun B' hB' => htime n adversary B' false hB') hA))
+    (hDCR n _ _ (withinControlProfileUpTo_of_twoStageWrapperControl
+      (fun B' hB' => htime n adversary B' true hB') hA))) le_rfl
+
+/-- Recover uniform strict-PPT `DCR` from finite-control concrete `WithinDCRControl` bounds
+that are negligible for every polynomially bounded step profile (`#11120`). -/
+theorem dcr_of_controlWithin {setup : ℕ → PMF Desc}
+    {ε : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
+    (hDCR : Game.IndistinguishableWithin (dcrRealGame setup) (dcrRandomGame setup)
+      WithinDCRControl ε)
+    (hneg : ∀ b : Probability.ControlTime.ControlProfile,
+      PolynomiallyBounded b.profile → Negligible fun n => ε n b) :
+    DCR setup := by
+  intro D hD
+  obtain ⟨b, hb, hw⟩ := Probability.ControlTime.exists_withinControlProfile_of_isPPTOn hD
+  exact negligible_of_le (hneg b hb) fun n => hDCR n b D (hw n)
+
+/-- Recover asymptotic `Encryption.INDCPAOn` for Paillier encryption directly from finite-control
+concrete DCR security `hDCR` (`indcpaControlWithin_paillier`) and negligibility along
+polynomially bounded `ControlProfile`s. -/
+theorem indcpaOn_paillier_of_controlWithin {gen : ℕ → ProbComp Desc}
+    {ε : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
+    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
+    (hDCR : Game.IndistinguishableWithin (dcrRealGame fun n => ProbComp.eval (gen n))
+      (dcrRandomGame fun n => ProbComp.eval (gen n)) WithinDCRControl ε)
+    (hneg : ∀ b : Probability.ControlTime.ControlProfile,
+      PolynomiallyBounded b.profile → Negligible fun n => ε n b) :
+    INDCPAOn validMessages encNat (keyGen gen) encrypt := by
+  obtain ⟨kGlue, sGlue, c, d, hconc⟩ := indcpaControlWithin_paillier hsize hDCR
+  intro adversary hA
+  obtain ⟨B, hB₁, hB₂, hwB⟩ := hA.exists_withinStageControl
+  have hwrap : PolynomiallyBounded
+      (twoStageWrapperControlProfile kGlue sGlue c d B).profile :=
+    polynomiallyBounded_twoStageWrapperSteps hB₁ hB₂
+  have herr := ((hneg _ hwrap).const_mul 2).add (negligible_const_div_two_pow 10)
+  exact negligible_of_le herr fun n => hconc n B adversary (hwB n)
 
 end Cslib.Crypto.Paillier
