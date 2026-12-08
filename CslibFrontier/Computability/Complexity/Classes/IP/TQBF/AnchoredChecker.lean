@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.OutputLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Prefix
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
@@ -140,20 +141,33 @@ private theorem three_mul_le_of_div_le {a b : ℕ} (hb : b ≠ 0) (h : (a : ENNR
   omega
 
 /-- The arguments of the checker: the word of an instance, the code of a circuit and the coins. -/
-private abbrev ChkArgs := List Bool × List Bool × List Bool
+private structure ChkArgs where
+  /-- The word of the arguments of the checker. -/
+  word : List Bool
+  /-- The circuit code of the arguments of the checker. -/
+  code : List Bool
+  /-- The coins of the arguments of the checker. -/
+  coins : List Bool
 
-/-- The encoding of the arguments of the checker: the word, the circuit code and the coins, each
-as bits. -/
-private abbrev encChkArgs : ChkArgs ↪ List Bool := encProd encBits (encProd encBits encBits)
+/-- The encoding of the arguments of the checker: `(word, code, coins)` in field order as
+`encProd encBits (encProd encBits encBits)`. -/
+private enc_structure encChkArgs : ChkArgs where
+  word : encBits,
+  code : encBits,
+  coins : encBits
 
-/-- The word of the arguments of the checker. -/
-private abbrev ChkArgs.word (x : ChkArgs) : List Bool := x.1
+/-- The input of the verdict: the checker arguments and the decoded anchored instance. -/
+private structure ChkIn where
+  /-- The word, circuit code, and coins. -/
+  args : ChkArgs
+  /-- The decoded anchored instance. -/
+  inst : AnchoredInstance
 
-/-- The circuit code of the arguments of the checker. -/
-private abbrev ChkArgs.code (x : ChkArgs) : List Bool := x.2.1
-
-/-- The coins of the arguments of the checker. -/
-private abbrev ChkArgs.coins (x : ChkArgs) : List Bool := x.2.2
+/-- The encoding of the input of the verdict: `(args, inst)` in field order as
+`encProd encChkArgs encAnchoredUnary`. -/
+private enc_structure encChkIn : ChkIn where
+  args : encChkArgs,
+  inst : encAnchoredUnary
 
 section Checker
 
@@ -190,8 +204,8 @@ the one after the leading `true`s, and the bit of the value read from the circui
 private noncomputable def chkGuard (x : ChkArgs) (I : AnchoredInstance) : Bool :=
   validB I && decide (encAnchored I = (stripWord x.word).tail) && (readValue x I).testBit I.bit
 
-/-- The verdict of the checker on the instance `I` of the word `x.1`, with the circuit code `x.2.1`
-and the coins `x.2.2`. -/
+/-- The verdict of the checker on the instance `I` of the word `x.word`, with the circuit code
+`x.code` and the coins `x.coins`. -/
 private noncomputable def chkOnInstance (x : ChkArgs) (I : AnchoredInstance) : Bool :=
   chkGuard x I &&
     runAccepts M (encProd encBits encBits (x.word, x.code))
@@ -374,76 +388,77 @@ private theorem computableInPolyTime_oracleG :
 /-- The run against the oracle prover is computable in polynomial time. -/
 private theorem computableInPolyTime_runAccepts :
     ComputableInPolyTime (fun p : List Bool × List Bool × List Bool =>
-      runAccepts M p.2.2 p.1 p.2.1) encChkArgs encBool := by
+      runAccepts M p.2.2 p.1 p.2.1) (encProd encBits (encProd encBits encBits)) encBool := by
   have _ := Interaction.computableInPolyTime_directRunState M computableInPolyTime_oracleG replyCap
   polytime [runAccepts]
 
-/-- The input of the verdict: the word, the circuit code and the coins, and the instance. -/
-private abbrev ChkIn := ChkArgs × AnchoredInstance
-
-/-- The encoding of the input of the verdict. -/
-private abbrev encChkIn : ChkIn ↪ List Bool := encProd encChkArgs encAnchoredUnary
-
 /-- The value read from the circuit is computable in polynomial time. -/
 private theorem computableInPolyTime_readValue :
-    ComputableInPolyTime (fun p : ChkIn => readValue p.1 p.2) encChkIn encUnary :=
+    ComputableInPolyTime (fun p : ChkIn => readValue p.args p.inst) encChkIn encUnary :=
   computableInPolyTime_queryValue computableInPolyTime_evalCircuitWord (by polytime)
     (by polytime) (by polytime) (by polytime) (by polytime) (by polytime)
 
 /-- The word of the claim of the machine is computable in polynomial time. -/
 private theorem computableInPolyTime_claimWord :
     ComputableInPolyTime (fun p : ChkIn =>
-      encClaimInput (claimOf p.2.formula p.2.start p.2.len p.2.point (readValue p.1 p.2)))
+      encClaimInput (claimOf p.inst.formula p.inst.start p.inst.len p.inst.point
+        (readValue p.args p.inst)))
       encChkIn encBits :=
   ComputableInPolyTime.encoding_comp (computableInPolyTime_claimOf (by polytime) (by polytime)
     (by polytime) (by polytime) computableInPolyTime_readValue)
 
 /-- The number of coins is computable in polynomial time. -/
 private theorem computableInPolyTime_coinCount :
-    ComputableInPolyTime (fun p : ChkIn => coinCount cc d p.1 p.2) encChkIn encUnary := by
+    ComputableInPolyTime (fun p : ChkIn => coinCount cc d p.args p.inst) encChkIn encUnary := by
   have _ := computableInPolyTime_claimWord
   polytime [coinCount]
 
 /-- The run of the machine in the verdict is computable in polynomial time. -/
 private theorem computableInPolyTime_chkRun :
     ComputableInPolyTime (fun p : ChkIn =>
-      runAccepts M (encProd encBits encBits (p.1.1, p.1.2.1))
-        (encClaimInput (claimOf p.2.formula p.2.start p.2.len p.2.point (readValue p.1 p.2)))
-        (p.1.2.2.take (coinCount cc d p.1 p.2))) encChkIn encBool := by
+      runAccepts M (encProd encBits encBits (p.args.word, p.args.code))
+        (encClaimInput (claimOf p.inst.formula p.inst.start p.inst.len p.inst.point
+          (readValue p.args p.inst)))
+        (p.args.coins.take (coinCount cc d p.args p.inst))) encChkIn encBool := by
   have _ := computableInPolyTime_claimWord
   have _ := computableInPolyTime_coinCount cc d
-  have _ : ComputableInPolyTime (fun p : ChkIn => encProd encBits encBits (p.1.1, p.1.2.1))
-      encChkIn encBits :=
-    ComputableInPolyTime.encoding_comp (f := fun p : ChkIn => (p.1.1, p.1.2.1)) (by polytime)
+  have _ : ComputableInPolyTime
+      (fun p : ChkIn => encProd encBits encBits (p.args.word, p.args.code)) encChkIn encBits :=
+    ComputableInPolyTime.encoding_comp (f := fun p : ChkIn => (p.args.word, p.args.code))
+      (by polytime)
   exact ComputableInPolyTime.comp (f := fun p : List Bool × List Bool × List Bool =>
       runAccepts M p.2.2 p.1 p.2.1)
-    (g := fun p : ChkIn => (encClaimInput (claimOf p.2.formula p.2.start p.2.len p.2.point
-        (readValue p.1 p.2)), p.1.2.2.take (coinCount cc d p.1 p.2),
-      encProd encBits encBits (p.1.1, p.1.2.1)))
+    (g := fun p : ChkIn => (encClaimInput (claimOf p.inst.formula p.inst.start p.inst.len
+        p.inst.point (readValue p.args p.inst)),
+      p.args.coins.take (coinCount cc d p.args p.inst),
+      encProd encBits encBits (p.args.word, p.args.code)))
     (computableInPolyTime_runAccepts M) (by polytime)
 
 /-- The verdict of the checker on the instance is computable in polynomial time. -/
 private theorem computableInPolyTime_chkOnInstance :
-    ComputableInPolyTime (fun p : ChkIn => chkOnInstance M cc d p.1 p.2) encChkIn encBool := by
-  have _ := computableInPolyTime_stripWord (encIn := encChkIn) (y := fun p : ChkIn => p.1.1)
+    ComputableInPolyTime (fun p : ChkIn => chkOnInstance M cc d p.args p.inst)
+      encChkIn encBool := by
+  have _ := computableInPolyTime_stripWord (encIn := encChkIn) (y := fun p : ChkIn => p.args.word)
     (by polytime)
   have _ := ComputableInPolyTime.unary_testBit' computableInPolyTime_readValue
-    (by polytime : ComputableInPolyTime (fun p : ChkIn => p.2.bit) encChkIn encUnary)
+    (by polytime : ComputableInPolyTime (fun p : ChkIn => p.inst.bit) encChkIn encUnary)
   have _ := computableInPolyTime_encAnchored (by polytime : ComputableInPolyTime
-    (fun p : ChkIn => p.2) encChkIn encAnchoredUnary)
+    (fun p : ChkIn => p.inst) encChkIn encAnchoredUnary)
   have _ := computableInPolyTime_validB (by polytime : ComputableInPolyTime
-    (fun p : ChkIn => p.2) encChkIn encAnchoredUnary)
+    (fun p : ChkIn => p.inst) encChkIn encAnchoredUnary)
   have _ := computableInPolyTime_chkRun M cc d
   polytime [chkOnInstance, chkGuard]
 
 /-- **The checker is computable in polynomial time.** -/
 private theorem computableInPolyTime_chk :
     ComputableInPolyTime (chk M cc d) encChkArgs encBool := by
-  have hstrip := computableInPolyTime_stripWord (encIn := encChkArgs) (y := fun x : ChkArgs => x.1)
-    (by polytime)
+  have hstrip := computableInPolyTime_stripWord (encIn := encChkArgs)
+    (y := fun x : ChkArgs => x.word) (by polytime)
   have _ := computableInPolyTime_withInstance (f := fun x I => chkOnInstance M cc d x I)
     (ComputableInPolyTime.bitsTail.comp hstrip) (.const false)
-    (computableInPolyTime_chkOnInstance M cc d)
+    (((computableInPolyTime_chkOnInstance M cc d).comp
+      (encChkIn_mk_polyTime (.fst encChkArgs encAnchoredUnary)
+        (.snd encChkArgs encAnchoredUnary))).of_enc_eq fun _ => rfl)
   polytime [chk]
 
 end Checker
@@ -844,14 +859,14 @@ private theorem withInstance_encAnchored {δ : Type} (I : AnchoredInstance) (d :
 /-- The checker accepts the words of `true`s. -/
 private theorem chk_of_strip_nil {k : ℕ} {Control : Type}
     (M : Turing.MultiTapePTM k Bool Control Unit)
-    (cc d : ℕ) {y w ρ : List Bool} (h : stripWord y = []) : chk M cc d (y, w, ρ) = true := by
+    (cc d : ℕ) {y w ρ : List Bool} (h : stripWord y = []) : chk M cc d ⟨y, w, ρ⟩ = true := by
   simp [chk, h]
 
 /-- The checker on a word `false :: u` after the leading `true`s. -/
 private theorem chk_of_strip_cons {k : ℕ} {Control : Type}
     (M : Turing.MultiTapePTM k Bool Control Unit)
     (cc d : ℕ) {y w ρ u : List Bool} (h : stripWord y = false :: u) :
-    chk M cc d (y, w, ρ) = withInstance u false (chkOnInstance M cc d (y, w, ρ)) := by
+    chk M cc d ⟨y, w, ρ⟩ = withInstance u false (chkOnInstance M cc d ⟨y, w, ρ⟩) := by
   simp [chk, h]
 
 /-- The checks that do not involve the coins decide the verdict when they fail. -/
@@ -1009,7 +1024,7 @@ variable {k : ℕ} {Control : Type} [Finite Control] (M : Turing.MultiTapePTM k 
 number of coins of the run on the claim of the valid instance that `y` encodes. -/
 private def IsCoinCount (y w : List Bool) (t : ℕ) : Prop :=
   t = 0 ∨ ∃ I : AnchoredInstance, I.Valid ∧ encAnchored I = (stripWord y).tail ∧
-    t = coinCount cc d (y, w, []) I
+    t = coinCount cc d ⟨y, w, []⟩ I
 
 omit [Finite Control] in
 /-- **Soundness of the checker.** On a word outside the anchored language and any code `w`, there
@@ -1019,11 +1034,11 @@ strings of length `t`. -/
 private theorem chk_sound (hM : Realizes M cc d) {y : List Bool} (hy : y ∉ anchoredLanguage)
     (w : List Bool) :
     ∃ (t : ℕ) (P : List Bool → Bool), IsCoinCount cc d y w t ∧
-      (∀ ρ : List Bool, t ≤ ρ.length → chk M cc d (y, w, ρ) = P (ρ.take t)) ∧
+      (∀ ρ : List Bool, t ≤ ρ.length → chk M cc d ⟨y, w, ρ⟩ = P (ρ.take t)) ∧
       3 * (Finset.univ.filter fun r : Fin t → Bool => P (List.ofFn r) = true).card ≤ 2 ^ t := by
-  have hrej : (∀ ρ, chk M cc d (y, w, ρ) = false) → ∃ (t : ℕ) (P : List Bool → Bool),
+  have hrej : (∀ ρ, chk M cc d ⟨y, w, ρ⟩ = false) → ∃ (t : ℕ) (P : List Bool → Bool),
       IsCoinCount cc d y w t ∧
-      (∀ ρ : List Bool, t ≤ ρ.length → chk M cc d (y, w, ρ) = P (ρ.take t)) ∧
+      (∀ ρ : List Bool, t ≤ ρ.length → chk M cc d ⟨y, w, ρ⟩ = P (ρ.take t)) ∧
       3 * (Finset.univ.filter fun r : Fin t → Bool => P (List.ofFn r) = true).card ≤ 2 ^ t :=
     fun h => ⟨0, fun _ => false, Or.inl rfl, fun ρ _ => h ρ, by simp⟩
   rcases stripWord_eq_nil_or y with hs | ⟨u, hs⟩
@@ -1036,12 +1051,12 @@ private theorem chk_sound (hM : Realizes M cc d) {y : List Bool} (hy : y ∉ anc
       rw [chk_of_strip_cons M cc d hs]
       simp [withInstance, hdec]
     | some r =>
-      have hchk : ∀ ρ, chk M cc d (y, w, ρ) = chkOnInstance M cc d (y, w, ρ) r.toInstance :=
+      have hchk : ∀ ρ, chk M cc d ⟨y, w, ρ⟩ = chkOnInstance M cc d ⟨y, w, ρ⟩ r.toInstance :=
         fun ρ => by
           rw [chk_of_strip_cons M cc d hs]
           simp [withInstance, hdec]
       generalize r.toInstance = I at hchk
-      by_cases hfirst : chkGuard (y, w, []) I = true
+      by_cases hfirst : chkGuard ⟨y, w, []⟩ I = true
       · have hfirst' := hfirst
         unfold chkGuard at hfirst'
         simp only [Bool.and_eq_true, decide_eq_true_eq] at hfirst'
@@ -1051,33 +1066,33 @@ private theorem chk_sound (hM : Realizes M cc d) {y : List Bool} (hy : y ∉ anc
         have hnb : ¬ I.BitSet := fun h =>
           hu (henc' ▸ (encAnchored_mem_anchoredBase hI).2 h)
         obtain ⟨e, hsub, hf⟩ := hI.exists_isFor
-        have hne : readValue (y, w, []) I ≠
+        have hne : readValue ⟨y, w, []⟩ I ≠
             (I.toValue.value e).val := by
           intro hv
           apply hnb
           refine (AnchoredInstance.BitSet_iff hf).2 ?_
           rw [← hv]
           exact hbit
-        have hlt : readValue (y, w, []) I <
+        have hlt : readValue ⟨y, w, []⟩ I <
             modulus I.formula := queryValue_lt _ _ _ _ _ _ _
         have hle := accept_le hI hf hsub hlt hne
           (oracleProver (encProd encBits encBits (y, w)) (encClaimInput (claimOf I.formula
-            I.start I.len I.point (readValue (y, w, []) I))))
+            I.start I.len I.point (readValue ⟨y, w, []⟩ I))))
         have hcount := acceptProb_oracleProver M cc d hM (claimOf I.formula I.start I.len I.point
-          (readValue (y, w, []) I))
+          (readValue ⟨y, w, []⟩ I))
           (encProd encBits encBits (y, w))
         rw [hcount] at hle
-        refine ⟨coinCount cc d (y, w, []) I,
+        refine ⟨coinCount cc d ⟨y, w, []⟩ I,
           fun r => runAccepts M (encProd encBits encBits (y, w)) (encClaimInput (claimOf I.formula
-            I.start I.len I.point (readValue (y, w, []) I))) r,
+            I.start I.len I.point (readValue ⟨y, w, []⟩ I))) r,
           Or.inr ⟨I, hI, by rw [hs]; exact henc', rfl⟩, ?_, ?_⟩
         · intro ρ _
-          rw [hchk, chkOnInstance_of_guard_true M cc d (x := (y, w, ρ)) hfirst]
+          rw [hchk, chkOnInstance_of_guard_true M cc d (x := ⟨y, w, ρ⟩) hfirst]
           rfl
         · exact three_mul_le_of_div_le (by positivity) hle
       · refine hrej fun ρ => ?_
         rw [hchk]
-        exact chkOnInstance_of_guard_false M cc d (x := (y, w, ρ)) (Bool.eq_false_iff.2 hfirst)
+        exact chkOnInstance_of_guard_false M cc d (x := ⟨y, w, ρ⟩) (Bool.eq_false_iff.2 hfirst)
 
 omit [Finite Control] in
 /-- **Perfect completeness of the checker.** On a word of the anchored language and the code of
@@ -1087,7 +1102,7 @@ private theorem chk_complete (hM : Realizes M cc d) {y : List Bool} (hy : y ∈ 
     {C : Circuit signature y.length 1}
     (hC : C.Computes interpretation (single (anchoredLanguage.slice y.length))) :
     ∃ t, IsCoinCount cc d y (evalPrefix C) t ∧
-      ∀ ρ : List Bool, t ≤ ρ.length → chk M cc d (y, evalPrefix C, ρ) = true := by
+      ∀ ρ : List Bool, t ≤ ρ.length → chk M cc d ⟨y, evalPrefix C, ρ⟩ = true := by
   rcases (hy : stripWord y = [] ∨ ∃ u ∈ anchoredBase, stripWord y = false :: u) with
     hs | ⟨u, hu, hs⟩
   · exact ⟨0, Or.inl rfl, fun ρ _ => chk_of_strip_nil M cc d hs⟩
@@ -1104,34 +1119,34 @@ private theorem chk_complete (hM : Realizes M cc d) {y : List Bool} (hy : y ∈ 
         (evalCircuitWord (evalPrefix C ++ w) = true ↔ w ∈ anchoredLanguage) :=
       fun w hw => eval_evalPrefix_iff C hC hw
     have hS : Setting (evalPrefix C) y.length I e := ⟨hI, hf, hD, hsmall⟩
-    have hv : ∀ ρ : List Bool, readValue (y, evalPrefix C, ρ) I = (I.toValue.value e).val := by
+    have hv : ∀ ρ : List Bool, readValue ⟨y, evalPrefix C, ρ⟩ I = (I.toValue.value e).val := by
       intro ρ
       have hk : anchoredLength I.formula I.len < y.length := by
         rw [← length_encAnchored hI]
         exact hsmall
       exact queryValue_eq_value hD hf hI.closed hI.point_length hI.point_lt hk
-    have hfirst : ∀ ρ : List Bool, chkGuard (y, evalPrefix C, ρ) I = true := by
+    have hfirst : ∀ ρ : List Bool, chkGuard ⟨y, evalPrefix C, ρ⟩ I = true := by
       intro ρ
       unfold chkGuard
       simp only [Bool.and_eq_true, decide_eq_true_eq]
       refine ⟨⟨validB_iff.2 hI, ?_⟩, ?_⟩
-      · change encAnchored I = (stripWord y).tail
-        rw [hs]
+      · rw [hs]
         exact hIu
       · rw [hv]
         exact (AnchoredInstance.BitSet_iff hf).1 hbit
     have hone := acceptProb_oracleProver_eq_one hS hsub hstrip
-    refine ⟨coinCount cc d (y, evalPrefix C, []) I,
+    refine ⟨coinCount cc d ⟨y, evalPrefix C, []⟩ I,
       Or.inr ⟨I, hI, by rw [hs]; exact hIu, rfl⟩, fun ρ hρ => ?_⟩
     rw [chk_of_strip_cons M cc d hs, ← hIu, withInstance_encAnchored,
       chkOnInstance_of_guard_true M cc d (hfirst ρ)]
     change runAccepts M (encProd encBits encBits (y, evalPrefix C))
-      (encClaimInput (claimOf I.formula I.start I.len I.point (readValue (y, evalPrefix C, ρ) I)))
-      (ρ.take (coinCount cc d (y, evalPrefix C, ρ) I)) = true
+      (encClaimInput (claimOf I.formula I.start I.len I.point
+        (readValue ⟨y, evalPrefix C, ρ⟩ I)))
+      (ρ.take (coinCount cc d ⟨y, evalPrefix C, ρ⟩ I)) = true
     rw [hv]
     refine runAccepts_of_acceptProb_eq_one M cc d hM hone ?_
     rw [List.length_take, Nat.min_eq_left
-      (show coinCount cc d (y, evalPrefix C, ρ) I ≤ ρ.length from hρ)]
+      (show coinCount cc d ⟨y, evalPrefix C, ρ⟩ I ≤ ρ.length from hρ)]
     unfold coinCount
     rw [hv]
 
@@ -1189,7 +1204,7 @@ private theorem exists_coin_bound :
         1) ^ d ≤ P.eval y.length := h0
     refine le_trans ?_ h0'
     unfold coinCount readValue
-    dsimp only [ChkArgs.word, ChkArgs.code]
+    dsimp only
     have hv := queryValue_lt evalCircuitWord w y.length I.formula I.start I.len I.point
     have hl := length_claimOf_le I.formula I.start I.len I.point hv
     exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _)
@@ -1221,12 +1236,13 @@ theorem exists_checker_anchoredLanguage :
   obtain ⟨_, k, Control, hfin, M, cc, d, hreal⟩ := isOraclePPTOn_claimVerifier
   have hM : Realizes M cc d := fun J S oracle s => hreal J S oracle s
   obtain ⟨q, hq⟩ := exists_coin_bound cc d
-  refine ⟨q, chk M cc d, computableInPolyTime_chk M cc d, fun y C hC hy ρ => ?_, fun y hy w => ?_⟩
+  refine ⟨q, fun p => chk M cc d ⟨p.1, p.2.1, p.2.2⟩,
+    (computableInPolyTime_chk M cc d).comp (by polytime), fun y C hC hy ρ => ?_, fun y hy w => ?_⟩
   · obtain ⟨t, hok, hall⟩ := chk_complete M cc d hM hy hC
     exact hall _ (by rw [List.length_ofFn]; exact hq y _ t hok)
   · obtain ⟨t, P, hok, hchk, hcard⟩ := chk_sound M cc d hM hy w
     have htN : t ≤ q.eval y.length := hq y w t hok
-    have hfilter : #{ρ : BitString (q.eval y.length) | chk M cc d (y, w, List.ofFn ρ) = true} =
+    have hfilter : #{ρ : BitString (q.eval y.length) | chk M cc d ⟨y, w, List.ofFn ρ⟩ = true} =
         #{ρ : BitString (q.eval y.length) | P ((List.ofFn ρ).take t) = true} := by
       refine congrArg Finset.card (Finset.filter_congr fun ρ _ => ?_)
       rw [hchk _ (by rw [List.length_ofFn]; exact htN)]
