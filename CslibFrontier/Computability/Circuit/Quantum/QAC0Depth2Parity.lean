@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Quantum.Basic
+public import CslibFrontier.Computability.Circuit.Quantum.SingleQubitLayer
 public import CslibFrontier.Foundations.Data.BitString.Parity
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -51,8 +52,7 @@ not formalize depth `d ≥ 3` Pauli-spectrum truncation or approximate `QAC⁰` 
 
 ## Main definitions
 
-* `Cslib.Quantum.multiCZ`, `Cslib.Quantum.czOn`, `Cslib.Quantum.singleLayer`: multi-qubit `CZ`
-  gates and parallel single-qubit layers.
+* `Cslib.Quantum.multiCZ`, `Cslib.Quantum.czOn`: multi-qubit `CZ` gates.
 * `Cslib.Quantum.QACLayer`, `Cslib.Quantum.Depth2QAC`: disjoint multi-qubit `CZ` layers and
   depth-2 `QAC⁰` circuits.
 * `Cslib.Quantum.parityInput`, `Cslib.Quantum.CleanlyComputesParity`,
@@ -86,11 +86,6 @@ namespace Cslib.Quantum
 open Matrix Finset
 
 /-! ### 1. Multi-qubit `CZ` gates, single-qubit layers, and depth-2 `QAC⁰` circuits -/
-
-private def wire1 {N : ℕ} (q : Fin N) : Fin 1 ↪ Fin N :=
-  ⟨fun _ => q, fun a b _ => Subsingleton.elim a b⟩
-
-@[simp] private lemma wire1_apply {N : ℕ} (q : Fin N) (i : Fin 1) : wire1 q i = q := rfl
 
 private lemma star_mul_self_eq_norm_sq (z : ℂ) : star z * z = ((‖z‖ : ℂ) ^ 2) := by
   rw [RCLike.star_def, mul_comm, Complex.mul_conj, Complex.normSq_eq_norm_sq, Complex.ofReal_pow]
@@ -280,90 +275,9 @@ theorem place_multiCZ_eq_czOn {N k : ℕ} (e : Fin k ↪ Fin N) :
       · exact hoff j hj
     · rw [ite_eq_right hoff]
 
-/-- Parallel layer of single-qubit unitaries `W : Fin N → Gate 1`, defined as a
-`Cslib.Quantum.Circuit N`. -/
-noncomputable def singleLayer {N : ℕ} (W : Fin N → Gate 1) : unitaryGroup (Fin N → Bool) ℂ :=
-  Circuit.matrix ((List.finRange N).map fun q => ⟨1, W q, wire1 q⟩)
-
-private lemma singleLayer_list_apply {N : ℕ} (W : Fin N → Gate 1) :
-    ∀ (l : List (Fin N)) (_hl : l.Nodup) (y x : Fin N → Bool),
-      (Circuit.matrix (l.map fun q => (⟨1, W q, wire1 q⟩ : PlacedGate N)) : Matrix _ _ ℂ) y x =
-        if ∀ q, q ∉ l → y q = x q then
-          ∏ q ∈ l.toFinset, gate1Entry (W q) (y q) (x q)
-        else 0
-  | [], _, y, x => by
-    simp only [List.map_nil, Circuit.matrix_nil, OneMemClass.coe_one, Matrix.one_apply,
-      List.not_mem_nil, not_false_eq_true, forall_const, List.toFinset_nil, Finset.prod_empty]
-    exact if_congr funext_iff rfl rfl
-  | a :: l, hl, y, x => by
-    rw [List.nodup_cons] at hl
-    rw [List.map_cons, Circuit.matrix_cons, Submonoid.coe_mul, Matrix.mul_apply]
-    simp_rw [singleLayer_list_apply W l hl.2, PlacedGate.matrix_apply]
-    let z0 : Fin N → Bool := Function.update x a (y a)
-    rw [Finset.sum_eq_single z0]
-    · have hz0_off : ∀ j, (¬∃ i : Fin 1, wire1 a i = j) → z0 j = x j := fun j hj => by
-        have hja : j ≠ a := fun h => hj ⟨0, h.symm⟩
-        exact Function.update_of_ne hja (y a) x
-      rw [ite_eq_left hz0_off]
-      have hiff : (∀ q, q ∉ l → y q = z0 q) ↔ ∀ q, q ∉ a :: l → y q = x q := by
-        refine ⟨fun h q hq => ?_, fun h q hq => ?_⟩
-        · rw [List.mem_cons, not_or] at hq
-          simpa [z0, Function.update_of_ne hq.1] using h q hq.2
-        · by_cases hqa : q = a
-          · subst hqa; simp [z0]
-          · simpa [z0, Function.update_of_ne hqa] using h q (by simp [hqa, hq])
-      rw [if_congr hiff rfl rfl]
-      split_ifs with hall
-      · rw [List.toFinset_cons, Finset.prod_insert (by simpa using hl.1), mul_comm]
-        refine congrArg₂ (· * ·) ?_ (Finset.prod_congr rfl fun q hq => ?_)
-        · unfold gate1Entry
-          have h1 : z0 ∘ wire1 a = fun _ => y a := funext fun _ => by simp [z0]
-          rw [h1]; rfl
-        · have hqa : q ≠ a := fun h => hl.1 (h ▸ List.mem_toFinset.mp hq)
-          simp [z0, Function.update_of_ne hqa]
-      · simp
-    · intro z _ hz
-      split_ifs with h1 h2
-      · exfalso; apply hz; funext q
-        by_cases hqa : q = a
-        · subst hqa; simpa [z0] using (h1 q hl.1).symm
-        · simpa [z0, Function.update_of_ne hqa] using h2 q (by rintro ⟨i, hi⟩; exact hqa hi.symm)
-      all_goals ring
-    · intro h; exact absurd (mem_univ _) h
-
-private theorem singleLayer_apply {N : ℕ} (W : Fin N → Gate 1) (y x : Fin N → Bool) :
-    (singleLayer W : Matrix _ _ ℂ) y x = ∏ q : Fin N, gate1Entry (W q) (y q) (x q) := by
-  have h := singleLayer_list_apply W (List.finRange N) (List.nodup_finRange N) y x
-  rw [singleLayer, h, ite_eq_left (fun q hq => absurd (List.mem_finRange q) hq),
-    List.toFinset_finRange]
-
-/-- Composing two parallel single-qubit layers multiplies their gates wirewise. -/
-theorem singleLayer_mul {N : ℕ} (W V : Fin N → Gate 1) :
-    singleLayer W * singleLayer V = singleLayer (fun q => W q * V q) := by
-  apply Subtype.ext; ext y x
-  rw [Submonoid.coe_mul, Matrix.mul_apply, singleLayer_apply]
-  simp_rw [singleLayer_apply, ← Finset.prod_mul_distrib]
-  rw [← Fintype.prod_sum (fun q b => gate1Entry (W q) (y q) b * gate1Entry (V q) b (x q))]
-  exact Finset.prod_congr rfl fun q _ => by rw [Fintype.sum_bool, add_comm, gate1Entry_mul]
-
-private lemma singleLayer_star {N : ℕ} (W : Fin N → Gate 1) :
-    star (singleLayer W) = singleLayer (fun q => star (W q)) := by
-  apply Subtype.ext; ext y x
-  change star ((singleLayer W : Matrix _ _ ℂ) x y) =
-    (singleLayer (fun q => star (W q)) : Matrix _ _ ℂ) y x
-  rw [singleLayer_apply, singleLayer_apply, star_prod]
-  exact Finset.prod_congr rfl fun _ _ => rfl
-
-/-- The all-identity single-qubit layer equals the identity unitary. -/
-theorem singleLayer_one {N : ℕ} :
-    singleLayer (fun _ : Fin N => (1 : Gate 1)) = 1 := by
-  apply Subtype.ext; ext y x
-  rw [singleLayer_apply, OneMemClass.coe_one, Matrix.one_apply]
-  by_cases hyx : y = x
-  · subst hyx; simp [gate1Entry_one]
-  · rw [ite_eq_right hyx]
-    obtain ⟨q, hq⟩ : ∃ q, y q ≠ x q := by by_contra h; push Not at h; exact hyx (funext h)
-    exact Finset.prod_eq_zero (Finset.mem_univ q) (by rw [gate1Entry_one, ite_eq_right hq])
+private lemma singleLayer_apply_gate1Entry {N : ℕ} (W : Fin N → Gate 1) (y x : Fin N → Bool) :
+    (singleLayer W : Matrix _ _ ℂ) y x = ∏ q : Fin N, gate1Entry (W q) (y q) (x q) :=
+  singleLayer_apply W y x
 
 /-- A single layer of pairwise-disjoint unbounded-fanin multi-qubit `CZ` gates on `N` qubits. -/
 structure QACLayer (N : ℕ) where
@@ -540,7 +454,7 @@ private lemma singleLayer_activeHadamards_ket (n a : ℕ) (y : Fin n → Bool) (
           (if c && b then (-1 : ℂ) else 1) *
           (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) ^ (n + 1)) • ket (parityInput n a x c) := by
   ext z
-  rw [unitaryEquiv_ket_apply, singleLayer_apply]
+  rw [unitaryEquiv_ket_apply, singleLayer_apply_gate1Entry]
   simp only [WithLp.ofLp_sum, Finset.sum_apply, PiLp.smul_apply, smul_eq_mul, ket_apply]
   by_cases hanc : ∀ k : Fin (n + 1 + a), n < k.val → z k = false
   · let xz : Fin n → Bool := fun i => z (inWire i)
@@ -729,7 +643,7 @@ private lemma singleLayer_parityTwoHt_apply (u v : Fin 3 → Bool) :
       if u 0 = v 0 ∧ u 1 = v 1 then
         (if u 2 && v 2 then (-1 : ℂ) else 1) * (((Real.sqrt 2)⁻¹ : ℝ) : ℂ)
       else 0 := by
-  rw [singleLayer_apply, Fin.prod_univ_three]
+  rw [singleLayer_apply_gate1Entry, Fin.prod_univ_three]
   simp only [parityTwoHt, show (0 : Fin 3) ≠ 2 by decide, show (1 : Fin 3) ≠ 2 by decide,
     ↓reduceIte, gate1Entry_one, gate1Entry_hadamard]
   split_ifs <;> simp_all
@@ -1295,7 +1209,7 @@ private lemma rhs_middle_apply {n a : ℕ} (C : Depth2QAC (n + 1 + a))
     ↓reduceIte]
   rw [unitaryEquiv_apply, mulVec, dotProduct]
   simp only [ket_apply, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq', Finset.mem_univ,
-    ↓reduceIte, singleLayer_apply, rhsAlpha]
+    ↓reduceIte, singleLayer_apply_gate1Entry, rhsAlpha]
 
 private noncomputable def phiIn {n a : ℕ} (C : Depth2QAC (n + 1 + a))
     (y : Fin n → Bool) (b : Bool) (z : Fin (n + 1 + a) → Bool) : ℂ :=
@@ -1394,9 +1308,9 @@ private lemma lhs_middle_eq_phiIn_mul_phiOut {n a : ℕ} (C : Depth2QAC (n + 1 +
         ∏ q : Fin N, gate1Entry (C.w1 q) (w q) (parityInput n a y b q) := fun w => by
     rw [unitaryEquiv_apply, mulVec, dotProduct]
     simp only [QACLayer.unitary_apply, ite_mul, zero_mul, Finset.sum_ite_eq, mem_univ, ↓reduceIte,
-      unitaryEquiv_ket_apply, singleLayer_apply]
+      unitaryEquiv_ket_apply, singleLayer_apply_gate1Entry]
     rfl
-  simp_rw [hmid, singleLayer_apply]
+  simp_rw [hmid, singleLayer_apply_gate1Entry]
   rw [← (splitSubEquiv S₁).symm.sum_comp, Fintype.sum_prod_type]
   unfold phiIn phiOut
   rw [Finset.sum_mul]

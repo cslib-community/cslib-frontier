@@ -24,6 +24,7 @@ import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 import CslibFrontier.Foundations.BooleanAnalysis.Mobius
 import CslibFrontier.Foundations.Data.Code.Linear
 import CslibFrontier.Foundations.Data.Fintype.AgreeOn
+import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Tactic.FieldSimp
@@ -156,11 +157,6 @@ private theorem zmod2_add_self (a : ZMod 2) : a + a = 0 := by
 private theorem zmod2_vec_add_self {n : ℕ} (v : Fin n → ZMod 2) : v + v = 0 :=
   funext fun i => zmod2_add_self (v i)
 
-private theorem zmod2_eq_zero_or_one (a : ZMod 2) : a = 0 ∨ a = 1 := by
-  fin_cases a
-  · left; rfl
-  · right; rfl
-
 private theorem zmod2_eq_of_add_eq_zero {a b : ZMod 2} (h : a + b = 0) : a = b := by
   have hadd := congrArg (a + ·) h
   rw [← add_assoc, zmod2_add_self, zero_add, add_zero] at hadd
@@ -176,7 +172,7 @@ private theorem exists_coord_eq_one {n : ℕ} {a : Fin n → ZMod 2} (ha : a ≠
   push Not at h
   apply ha
   ext i
-  rcases zmod2_eq_zero_or_one (a i) with h0 | h1
+  rcases ZMod.eq_zero_or_one (a i) with h0 | h1
   · exact h0
   · exact absurd h1 (h i)
 
@@ -376,7 +372,7 @@ private theorem hammingNorm_cons_split {n : ℕ} (f : (Fin (n + 1) → ZMod 2) �
     simp only [mem_filter, mem_univ, true_and, mem_union, mem_map]
     constructor
     · intro hx
-      rcases zmod2_eq_zero_or_one (x 0) with h0 | h0
+      rcases ZMod.eq_zero_or_one (x 0) with h0 | h0
       · left; exact ⟨Fin.tail x, by simpa [← h0, Fin.cons_self_tail] using hx, by
           change Fin.cons (0 : ZMod 2) (Fin.tail x) = x; rw [← h0, Fin.cons_self_tail]⟩
       · right; exact ⟨Fin.tail x, by simpa [← h0, Fin.cons_self_tail] using hx, by
@@ -410,7 +406,7 @@ private theorem pow_sub_le_hammingNorm_reedMuller {n d : ℕ}
         (zmod2_eq_of_add_eq_zero (congrFun hh0 y)).symm
       have hg0 : g ≠ 0 := fun hg0 => hf0 <| funext fun x => by
         rw [← Fin.cons_self_tail x]
-        rcases zmod2_eq_zero_or_one (x 0) with h0 | h0
+        rcases ZMod.eq_zero_or_one (x 0) with h0 | h0
         · rw [h0]
           exact congrFun hg0 (Fin.tail x)
         · rw [h0, hsame]
@@ -448,7 +444,7 @@ private theorem pow_sub_le_hammingNorm_reedMuller {n d : ℕ}
 private theorem indicator_filter_eq_one {n : ℕ} (x : Fin n → ZMod 2) :
     (fun i : Fin n => if i ∈ univ.filter (fun k => x k = 1) then (1 : ZMod 2) else 0) = x := by
   ext i; simp only [mem_filter, mem_univ, true_and]
-  rcases zmod2_eq_zero_or_one (x i) with h0 | h0
+  rcases ZMod.eq_zero_or_one (x i) with h0 | h0
   · rw [h0]; exact ite_eq_right zero_ne_one
   · rw [h0]; exact ite_eq_left rfl
 
@@ -458,8 +454,8 @@ private theorem support_zmod2_injective {n : ℕ} :
   ext i
   have hi := Finset.ext_iff.1 hEq i
   simp only [mem_filter, mem_univ, true_and] at hi
-  rcases zmod2_eq_zero_or_one (c₁ i) with h1 | h1 <;>
-    rcases zmod2_eq_zero_or_one (c₂ i) with h2 | h2
+  rcases ZMod.eq_zero_or_one (c₁ i) with h1 | h1 <;>
+    rcases ZMod.eq_zero_or_one (c₂ i) with h2 | h2
   · rw [h1, h2]
   · rw [h1, h2] at hi; exact absurd (hi.2 rfl) zero_ne_one
   · rw [h1, h2] at hi; exact absurd (hi.1 rfl) zero_ne_one
@@ -493,7 +489,7 @@ private theorem hammingNorm_prod_X {n d : ℕ} (hdn : d ≤ n) :
       simp only [mem_filter, mem_univ, true_and, P, map_prod, MvPolynomial.eval_X, prod_ne_zero_iff]
       constructor
       · intro hx j
-        rcases zmod2_eq_zero_or_one (x (Fin.castLE hdn j)) with h0 | h1
+        rcases ZMod.eq_zero_or_one (x (Fin.castLE hdn j)) with h0 | h1
         · exact absurd h0 (hx j trivial)
         · exact h1
       · intro hx j _; rw [hx j]; exact one_ne_zero
@@ -519,7 +515,7 @@ private theorem sum_mul_indicator_eq_sum_powerset {n : ℕ} (h : (Fin n → ZMod
     by_cases hx : ∀ i, x i = 1 → i ∈ S
     · rw [ite_eq_left hx]
       refine prod_eq_one fun i hi => ?_
-      rcases zmod2_eq_zero_or_one (x i) with h0 | h0
+      rcases ZMod.eq_zero_or_one (x i) with h0 | h0
       · simp [h0]
       · exact absurd (hx i h0) (mem_compl.1 hi)
     · rw [ite_eq_right hx]; push Not at hx
@@ -698,7 +694,7 @@ private theorem sum_powerset_eq_flatSum {n k : ℕ} (f : (Fin n → ZMod 2) → 
       mem_powerset.2 fun _ hi => by
         rcases mem_image.1 hi with ⟨j, _, rfl⟩; exact (e j).property, ?_⟩
     ext j
-    rcases zmod2_eq_zero_or_one (c j) with h1 | h1
+    rcases ZMod.eq_zero_or_one (c j) with h1 | h1
     · rw [h1, ite_eq_right_iff]
       intro hmem; rcases mem_image.1 hmem with ⟨l, hl, hlj⟩
       obtain rfl : l = j := e.injective (Subtype.ext hlj)
@@ -801,7 +797,7 @@ private theorem isFlatFrame_snoc {n m : ℕ} {a : Fin m → Fin n → ZMod 2}
   rw [Fin.sum_univ_castSucc] at hc
   simp only [Fin.snoc_castSucc, Fin.snoc_last] at hc
   have hclast : c (Fin.last m) = 0 := by
-    rcases zmod2_eq_zero_or_one (c (Fin.last m)) with h0 | h1
+    rcases ZMod.eq_zero_or_one (c (Fin.last m)) with h0 | h1
     · exact h0
     · rw [h1, one_smul] at hc
       exact absurd (zmod2_vec_eq_of_add_eq_zero hc) (hu _)
@@ -931,8 +927,8 @@ private theorem isFlatFrame_pair_of_ne {n : ℕ} {a₁ a₂ : Fin n → ZMod 2}
   rw [Fin.sum_univ_two] at hc
   simp only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one] at hc
   have h0 : c 0 = 0 ∧ c 1 = 0 := by
-    rcases zmod2_eq_zero_or_one (c 0) with h0 | h0 <;>
-      rcases zmod2_eq_zero_or_one (c 1) with h1 | h1
+    rcases ZMod.eq_zero_or_one (c 0) with h0 | h0 <;>
+      rcases ZMod.eq_zero_or_one (c 1) with h1 | h1
     · exact ⟨h0, h1⟩
     · rw [h0, h1, zero_smul, one_smul, zero_add] at hc; exact absurd hc ha₂
     · rw [h0, h1, one_smul, zero_smul, add_zero] at hc; exact absurd hc ha₁
@@ -965,7 +961,7 @@ private theorem eq_on_hyperplane_of_card_lt {n d : ℕ} (hn : 1 ≤ n)
   have ha1 : IsFlatFrame (fun _ : Fin 1 => a) := fun c hc => by
     rw [Fin.sum_univ_one] at hc
     ext j; fin_cases j
-    rcases zmod2_eq_zero_or_one (c 0) with h0 | h0
+    rcases ZMod.eq_zero_or_one (c 0) with h0 | h0
     · exact h0
     · rw [h0, one_smul] at hc; exact absurd hc ha
   obtain ⟨E, hE⟩ := exists_linearEquiv_dot_eq hn ha1
@@ -1297,7 +1293,7 @@ private theorem chi_dot_eq {n : ℕ} (a : Fin n → ZMod 2) (x : Fin n → Bool)
       · simp [vecOfBool, boolToZMod2, BitString.bitVal, hxi]
       · have hvi : vecOfBool x i = 1 := by simp [vecOfBool, boolToZMod2, BitString.bitVal, hxi]
         rw [hvi, Bool.toNat_true, pow_one]
-        rcases zmod2_eq_zero_or_one (∑ j ∈ S, vecOfBool x j) with hs | hs
+        rcases ZMod.eq_zero_or_one (∑ j ∈ S, vecOfBool x j) with hs | hs
         · rw [hs, add_zero]; norm_num
         · rw [hs, zmod2_add_self]; norm_num
   rw [hpar]
@@ -1305,7 +1301,7 @@ private theorem chi_dot_eq {n : ℕ} (a : Fin n → ZMod 2) (x : Fin n → Bool)
       ∑ i : Fin n, a i * vecOfBool x i := by
     rw [sum_filter]
     refine sum_congr rfl fun i _ => ?_
-    rcases zmod2_eq_zero_or_one (a i) with h0 | h1
+    rcases ZMod.eq_zero_or_one (a i) with h0 | h1
     · rw [h0, zero_mul, ite_eq_right zero_ne_one]
     · rw [h1, one_mul, ite_eq_left rfl]
   rw [hsum]
@@ -1374,8 +1370,8 @@ private theorem badHyperplanes_sew_on_frame {n d : ℕ} (hdn : d + 6 ≤ n) (b :
       y (Fin.castLE hdn j) = 1 ↔ (∑ i, a j i * e.symm y i) = b := by
     rw [← hE j (e.symm y)]
     simp only [e, shiftedCoord, Equiv.coe_fn_symm_mk, LinearEquiv.apply_symm_apply, Pi.add_apply]
-    rcases zmod2_eq_zero_or_one b with rfl | rfl <;>
-      rcases zmod2_eq_zero_or_one (y (Fin.castLE hdn j)) with hy | hy <;>
+    rcases ZMod.eq_zero_or_one b with rfl | rfl <;>
+      rcases ZMod.eq_zero_or_one (y (Fin.castLE hdn j)) with hy | hy <;>
       simp [hy, zmod2_add_self]
   let P' : Fin (d + 6) → (Fin n → ZMod 2) → ZMod 2 := fun j y => Pof (a j) (haG j) (e.symm y)
   have hP'mem (j : Fin (d + 6)) : P' j ∈ Code.reedMuller (ZMod 2) n d := by
@@ -1427,14 +1423,14 @@ private theorem badHyperplanes_sew_global {n d : ℕ} (hdn : d + 6 ≤ n) (b : Z
           ∀ j : Fin (d + 6), e x (Fin.castLE hdn j) = 0 := fun x hx => by
       simp only [mem_filter, mem_univ, true_and] at hx ⊢
       intro j
-      rcases zmod2_eq_zero_or_one (e x (Fin.castLE hdn j)) with h0 | h1
+      rcases ZMod.eq_zero_or_one (e x (Fin.castLE hdn j)) with h0 | h1
       · exact h0
       · have hxj : (∑ i, a j i * x i) = b := by
           have h0 := hE j x
           simp only [e, shiftedCoord, Equiv.coe_fn_mk, Pi.add_apply] at h1
           rw [← h0]
-          rcases zmod2_eq_zero_or_one b with rfl | rfl <;>
-            rcases zmod2_eq_zero_or_one (E x (Fin.castLE hdn j)) with he | he <;>
+          rcases ZMod.eq_zero_or_one b with rfl | rfl <;>
+            rcases ZMod.eq_zero_or_one (E x (Fin.castLE hdn j)) with he | he <;>
             simp [he, zmod2_add_self] at h1 ⊢
         exact absurd ((hQ_aj j x hxj).trans (hpair (a j) v (haG j) hv (hvmem j) x hxj hx.1)) hx.2
     have hcard_zero : #{x : Fin n → ZMod 2 |
@@ -1475,12 +1471,12 @@ private theorem fourierCoeff_indErr_eq {n : ℕ} (hn : 1 ≤ n) (f Q : (Fin n �
       s * (2 * (if (∑ i, v i * vecOfBool x i) = b ∧ f (vecOfBool x) ≠ Q (vecOfBool x)
         then (1 : ℝ) else 0) - indErr x) := by
     rw [chi_dot_eq]; simp only [indErr, s]
-    rcases zmod2_eq_zero_or_one b with rfl | rfl <;>
-      rcases zmod2_eq_zero_or_one (∑ i, v i * vecOfBool x i) with h | h <;>
+    rcases ZMod.eq_zero_or_one b with rfl | rfl <;>
+      rcases ZMod.eq_zero_or_one (∑ i, v i * vecOfBool x i) with h | h <;>
       by_cases herr : f (vecOfBool x) ≠ Q (vecOfBool x) <;> simp [h, herr] <;> norm_num
   simp only [hterm, ← mul_sum, sum_sub_distrib, sum_boole, hcard_b, hind_sum]
   rw [mul_div_assoc, sub_div, hpow_split, mul_div_mul_left _ _ (by norm_num), ← hpow_split]
-  rcases zmod2_eq_zero_or_one b with rfl | rfl <;> simp [s, δ]
+  rcases ZMod.eq_zero_or_one b with rfl | rfl <;> simp [s, δ]
 
 private theorem badHyperplanes_parseval_contra {n d : ℕ} (hdn : d + 6 ≤ n) (b : ZMod 2)
     {f Q : (Fin n → ZMod 2) → ZMod 2} {G : Finset (Fin n → ZMod 2)}
@@ -1626,9 +1622,9 @@ private theorem exists_linearEquiv_swap_nonzero {n : ℕ} {u₁ u₂ : Fin n →
       · push Not at hboth
         obtain ⟨i₁, hi₁⟩ := exists_coord_eq_one hu₁
         obtain ⟨i₂, hi₂⟩ := exists_coord_eq_one hu₂
-        have hu₂i₁ : u₂ i₁ = 0 := (zmod2_eq_zero_or_one (u₂ i₁)).resolve_right (hboth i₁ hi₁)
+        have hu₂i₁ : u₂ i₁ = 0 := (ZMod.eq_zero_or_one (u₂ i₁)).resolve_right (hboth i₁ hi₁)
         have hu₁i₂ : u₁ i₂ = 0 :=
-          (zmod2_eq_zero_or_one (u₁ i₂)).resolve_right fun h => hboth i₂ h hi₂
+          (ZMod.eq_zero_or_one (u₁ i₂)).resolve_right fun h => hboth i₂ h hi₂
         refine ⟨LinearMap.proj (R := ZMod 2) (φ := fun _ : Fin n => ZMod 2) i₁ +
             LinearMap.proj (R := ZMod 2) (φ := fun _ : Fin n => ZMod 2) i₂, ?_, ?_⟩
         · simp only [LinearMap.add_apply, LinearMap.proj_apply, hi₁, hu₁i₂, add_zero]
@@ -1709,8 +1705,8 @@ private theorem flatSum_ne_zero_of_card_err_eq_one {n d : ℕ}
   have hterm (c : Fin (d + 1) → ZMod 2) :
       f (p.1 + ∑ j, c j • p.2.val j) + P (p.1 + ∑ j, c j • p.2.val j) =
         if f (p.1 + ∑ j, c j • p.2.val j) ≠ P (p.1 + ∑ j, c j • p.2.val j) then 1 else 0 := by
-    rcases zmod2_eq_zero_or_one (f (p.1 + ∑ j, c j • p.2.val j)) with h1 | h1 <;>
-      rcases zmod2_eq_zero_or_one (P (p.1 + ∑ j, c j • p.2.val j)) with h2 | h2 <;>
+    rcases ZMod.eq_zero_or_one (f (p.1 + ∑ j, c j • p.2.val j)) with h1 | h1 <;>
+      rcases ZMod.eq_zero_or_one (P (p.1 + ∑ j, c j • p.2.val j)) with h2 | h2 <;>
       simp [h1, h2, zmod2_add_self]
   simp only [hterm]
   obtain ⟨c₀, hc₀⟩ := card_eq_one.1 hN1
@@ -2240,7 +2236,7 @@ private theorem translate_add_mem_reedMuller {n d : ℕ}
   let uBool : Fin n → Bool := vecToBool u
   have hadd (b : Fin n → Bool) : vecOfBool b + u = vecOfBool (b + uBool) := funext fun i => by
     simp only [Pi.add_apply, vecOfBool, boolToZMod2, uBool, vecToBool, zmod2ToBool, Bool.add_eq_xor]
-    cases b i <;> rcases zmod2_eq_zero_or_one (u i) with hu | hu <;>
+    cases b i <;> rcases ZMod.eq_zero_or_one (u i) with hu | hu <;>
       simp [hu, BitString.bitVal, zmod2_add_self]
   have hgoal : (fun b : Fin n → Bool => f (vecOfBool b + u) + f (vecOfBool b)) =
       fun b => (fun y => f (vecOfBool y)) (b + uBool) + (fun y => f (vecOfBool y)) b :=
@@ -2423,7 +2419,7 @@ private theorem bad_hyperplanes_ge_of_deg_succ {m d : ℕ} (hdm : d + 1 ≤ m)
     simp only [T, B, mem_product, mem_filter, mem_univ, true_and, and_true] at hab ⊢
     have hnot0 : f ∘ hyperplaneEmb a.val a.property 0 ∉ Code.reedMuller (ZMod 2) m d :=
       fun h0 => hab (mem_filter.2 ⟨mem_univ _, ⟨a.property, h0⟩⟩)
-    rcases zmod2_eq_zero_or_one b with rfl | rfl
+    rcases ZMod.eq_zero_or_one b with rfl | rfl
     · exact hnot0
     · exact fun h1 => hnot0 ((hboth_iff a.val a.property).2 h1)
   have hS_le : #{a : {a : Fin (m + 1) → ZMod 2 // a ≠ 0} | a.val ∈ S} ≤ #S :=
@@ -2472,7 +2468,7 @@ private theorem bad_hyperplanes_ge_of_not_deg_succ {m d : ℕ}
         funext fun x => by simp [L, map_sum, map_mul]⟩
     have hf_eq : f = P₀ + L * (P₀ + P₁) := funext fun x => by
       simp only [Pi.add_apply, Pi.mul_apply, P₀, P₁, L, Function.comp_apply]
-      rcases zmod2_eq_zero_or_one (∑ i, a.val i * x i) with hx0 | hx1
+      rcases ZMod.eq_zero_or_one (∑ i, a.val i * x i) with hx0 | hx1
       · rw [hx0, zero_mul, add_zero, hyperplaneEmb_eq_self a.val a.property 0 hx0]
       · rw [hx1, one_mul, ← add_assoc, zmod2_add_self, zero_add,
           hyperplaneEmb_eq_self a.val a.property 1 hx1]
