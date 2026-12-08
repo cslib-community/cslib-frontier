@@ -73,12 +73,21 @@ private theorem bitPacked_realizes_write :
     simpa [bitPackedOps, Nat.add_zero] using hfr
   exact hfr'.trans_lt hmem.frontier_fits
 
+end Cslib.DataStructure.WordRAM.FourRussians
+
+namespace Cslib.WordRAM.FourRussians
+
+open Cslib.WordRAM Cslib.WordRAM.Realization
+open Cslib.DataStructure Cslib.DataStructure.Memory
+open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
+open Cslib.DataStructure.WordRAM.FourRussians
+
 public section
 
 /-- Bit-packed storage backend storing `L.numEntries` entries of `L.entryBits` bits in
 `packedWords L.numEntries L.entryBits L.wordWidth` machine words, with `2`-query lookup and
 `4`-query write costs. -/
-def _root_.Cslib.WordRAM.FourRussians.StorageBackend.bitPacked : StorageBackend where
+def StorageBackend.bitPacked : StorageBackend where
   toStorageOps := bitPackedOps
   one_le_writeMem x s := by
     rcases x with ⟨⟨L, i⟩, v⟩
@@ -97,56 +106,49 @@ def _root_.Cslib.WordRAM.FourRussians.StorageBackend.bitPacked : StorageBackend 
 
 /-- `StorageBackend.bitPacked` allocates `packedWords numEntries entryBits wordWidth` machine
 words. -/
-@[simp] theorem _root_.Cslib.WordRAM.FourRussians.StorageBackend.bitPacked_words
-    (numEntries entryBits wordWidth : ℕ) :
+@[simp] theorem StorageBackend.bitPacked_words (numEntries entryBits wordWidth : ℕ) :
     StorageBackend.bitPacked.words numEntries entryBits wordWidth =
       packedWords numEntries entryBits wordWidth := by rfl
 
 /-- `StorageBackend.bitPacked` reads entry `i` via `readPacked`. -/
-@[simp] theorem _root_.Cslib.WordRAM.FourRussians.StorageBackend.bitPacked_read
-    (L : TableLayout) (mem : ℕ → ℕ) (i : ℕ) :
+@[simp] theorem StorageBackend.bitPacked_read (L : TableLayout) (mem : ℕ → ℕ) (i : ℕ) :
     StorageBackend.bitPacked.read L mem i =
       readPacked L.base L.entryBits L.wordWidth mem i := by rfl
 
 /-- `StorageBackend.bitPacked` writes `v` at entry `i` via `writePacked`. -/
-@[simp] theorem _root_.Cslib.WordRAM.FourRussians.StorageBackend.bitPacked_write
-    (L : TableLayout) (mem : ℕ → ℕ) (i v : ℕ) :
+@[simp] theorem StorageBackend.bitPacked_write (L : TableLayout) (mem : ℕ → ℕ) (i v : ℕ) :
     StorageBackend.bitPacked.write L mem i v =
       writePacked L.base L.entryBits L.wordWidth mem i v := by rfl
 
 /-- `StorageBackend.bitPacked` performs lookups in `2` memory queries. -/
-@[simp] theorem _root_.Cslib.WordRAM.FourRussians.StorageBackend.bitPacked_lookupCost :
+@[simp] theorem StorageBackend.bitPacked_lookupCost :
     StorageBackend.bitPacked.lookupCost = 2 := by rfl
 
 /-- `StorageBackend.bitPacked` performs writes in `4` memory queries. -/
-@[simp] theorem _root_.Cslib.WordRAM.FourRussians.StorageBackend.bitPacked_writeCost :
+@[simp] theorem StorageBackend.bitPacked_writeCost :
     StorageBackend.bitPacked.writeCost = 4 := by rfl
 
 /-- `StorageBackend.bitPacked` executes `lookupProg` via `readPackedGenProg`. -/
-@[simp] theorem _root_.Cslib.WordRAM.FourRussians.StorageBackend.bitPacked_lookupProg
-    (L : TableLayout) (i : ℕ) :
+@[simp] theorem StorageBackend.bitPacked_lookupProg (L : TableLayout) (i : ℕ) :
     StorageBackend.bitPacked.lookupProg (L, i) =
       readPackedGenProg (((L.base, 0), (L.entryBits, L.wordWidth)), i) := by rfl
 
 /-- `StorageBackend.bitPacked` executes `writeProg` via `writePackedGenProg`. -/
-@[simp] theorem _root_.Cslib.WordRAM.FourRussians.StorageBackend.bitPacked_writeProg
-    (L : TableLayout) (i v : ℕ) :
+@[simp] theorem StorageBackend.bitPacked_writeProg (L : TableLayout) (i v : ℕ) :
     StorageBackend.bitPacked.writeProg ((L, i), v) =
       writePackedGenProg ((((L.base, 0), (L.entryBits, L.wordWidth)), i), v) := by rfl
 
 /-- `StorageBackend.bitPacked` owns `[L.base, L.base + packedWords ...)` in memory. -/
-@[simp] theorem _root_.Cslib.WordRAM.FourRussians.StorageBackend.bitPacked_region
-    (L : TableLayout) :
+@[simp] theorem StorageBackend.bitPacked_region (L : TableLayout) :
     StorageBackend.bitPacked.region L =
       Set.Ico L.base (L.base + packedWords L.numEntries L.entryBits L.wordWidth) := by rfl
 
 /-- `TableLayout.Ok` specialized to `StorageBackend.bitPacked`. -/
-@[simp] theorem _root_.Cslib.WordRAM.FourRussians.StorageBackend.bitPacked_ok
-    (L : TableLayout) (fr : ℕ) :
+@[simp] theorem StorageBackend.bitPacked_ok (L : TableLayout) (fr : ℕ) :
     L.Ok StorageBackend.bitPacked.toStorageOps fr ↔
       0 < L.wordWidth ∧ L.entryBits ≤ L.wordWidth ∧
         L.base + packedWords L.numEntries L.entryBits L.wordWidth ≤ fr := by rfl
 
 end
 
-end Cslib.DataStructure.WordRAM.FourRussians
+end Cslib.WordRAM.FourRussians

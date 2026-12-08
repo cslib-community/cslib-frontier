@@ -137,8 +137,9 @@ private theorem dpPrefixTable_lookup_spec (S : StorageBackend)
     (((dpPrefixTable S).triple_init concreteMem_wf ⟨hok, rfl, rfl⟩).mono le_rfl ?_)
   intro _ t ⟨hfr, _, hrep⟩
   have hok' : concreteLayout.Ok S.toStorageOps t.frontier := hfr ▸ hok
-  exact ((framedTriple_tableLookup hok' (by decide) hrep).frame_mono (Set.empty_subset _)).mono
-    le_rfl fun r u ⟨hr, hu⟩ => ⟨hr.trans (by decide : dpPrefixSum 3 = 6), hu ▸ hfr⟩
+  exact ((S.triple_lookup hok' (by decide)).frame_mono (Set.empty_subset _)).mono
+    le_rfl fun r u ⟨hr, hu⟩ =>
+      ⟨hr.trans ((hrep 3 (by decide)).trans (by decide : dpPrefixSum 3 = 6)), hu ▸ hfr⟩
 
 example : Memory.FramedTriple 16 concreteMem
     (do

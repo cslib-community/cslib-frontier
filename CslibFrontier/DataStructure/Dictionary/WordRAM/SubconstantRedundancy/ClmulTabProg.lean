@@ -8,18 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.WordRAM.Realization.Basic
-public import CslibFrontier.Computability.WordRAM.Realization.Loop
-public import CslibFrontier.Computability.WordRAM.Realization.Structure
+public import CslibFrontier.Computability.WordRAM.FourRussians.Table
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArray
 public import CslibFrontier.DataStructure.Memory.TripleFrame
+public import CslibFrontier.DataStructure.WordRAM.FourRussians.PackedTable
 public import CslibFrontier.Foundations.FieldTheory.Finite.Trinomial
-import CslibFrontier.Computability.WordRAM.FourRussians.Table
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
-import CslibFrontier.Computability.WordRAM.Realization.LoopCongr
-import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
-import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
-import CslibFrontier.DataStructure.WordRAM.FourRussians.PackedTable
 
 /-!
 # Bit-Packed Four-Russians Carryless Multiplication Table Initializer on the Word RAM
@@ -27,9 +21,30 @@ import CslibFrontier.DataStructure.WordRAM.FourRussians.PackedTable
 Intermediate Word-RAM realization step toward `#5349` ([LiLiangYuZhou2024], Section 5.1,
 `arXiv:2310.20536v1`). Instantiates `Cslib.WordRAM.FourRussians.Tabulatable.ofStep` on
 `StorageBackend.bitPacked` (`PackedTable`) for the dynamic-programming carryless multiplication
-table (`2 ^ (2 * b_tri)` entries of width `2 * b_tri` bits, including `b_tri = 0`), while also
-providing the frontier-unbounded (`Realizes .exact`, arbitrary `(idx₀, fuel)`) `initClmulTabGenProg`
-certificate over the 3-word `ClmulInitEnv`.
+table (`2 ^ (2 * b_tri)` entries of width `2 * b_tri` bits, including `b_tri = 0`; `2 * b_tri < w`
+follows from the table's `Fits w` bound).
+
+### Relation to existing Four-Russians `clmul` table initializers
+
+The library already contains Four-Russians carryless multiplication tables in
+`CslibFrontier/DataStructure/HashFamily/WordRAM/KWise.lean` (`TableRep`, `clmulTabLoop`),
+`CslibFrontier/DataStructure/HashFamily/WordRAM/ReducedKWise.lean` (`TableRep`), and
+`CslibFrontier/DataStructure/HashFamily/WordRAM/RuntimeReducedKWise/ParamsInit.lean`
+(`initTableGenProg`). This module cannot reuse those initializers because:
+- `KWise.TableRep` and `KWise.clmulTabLoop` store one full `w`-bit word per entry at
+  `base + 8 + k + idx` (`2 ^ (2 * b) * w` bits) alongside an 8-word `KWise` header in a
+  fixed-register `Code .exact 18` loop;
+- `ReducedKWise.TableRep` and `RuntimeReducedKWise.initTableGenProg` pack a power-of-two `2 ^ p`
+  entries per `w`-bit word without straddling word boundaries (`getLimb (2 * c)` indexed by
+  `idx >>> p` and `idx &&& (2 ^ p - 1)`, leaving unused top bits per word whenever `2 * c` does
+  not divide `w`) and are specialized to the fixed `reducedChunkBits` / `reducedPackShift` /
+  `HashParams` universe-reduction layout.
+
+For the planned integration with `#5349`, this module uses `StorageBackend.bitPacked`
+(`BitPackedArray`), allowing entries to straddle word boundaries over a slice of
+`packedWords (2 ^ (2 * b_tri)) (2 * b_tri) w` words, including the guard words, for an arbitrary
+runtime chunk width `b_tri` (including `b_tri = 0`) via `Tabulatable.ofStep`. `BitBudget.lean`
+accounts for the shared tables in bits, independently of this layout.
 
 ## Main definitions
 
@@ -38,8 +53,8 @@ certificate over the 3-word `ClmulInitEnv`.
 * `ClmulTabRep`: representation invariant asserting every entry `idx < 2 ^ (2 * b_tri)` holds
   `clmul (idx >>> b_tri) (idx &&& (2 ^ b_tri - 1))`.
 * `ClmulInitEnv`, `encClmulInitEnv`: minimal 3-word register environment `(clmulBase, bTri, w)`.
-* `initClmulStepGenProg`, `InitClmulStepPre`, `initClmulTabGenProg`: single DP step,
-  frontier-independent safety domain, and bounded loop populating the full table.
+* `initClmulTabGenProg`: compiled `Tabulatable.ofStep` table initializer on
+  `StorageBackend.bitPacked`.
 
 ## Main results
 
@@ -48,12 +63,12 @@ certificate over the 3-word `ClmulInitEnv`.
   `two_mul_effHalfLimbs_mul_effChunkBits`: basic positivity and factorization identities for the
   power-of-3 chunk schedule.
 * `ClmulTabRep.congr`: heap-frame congruence via `TableRep.congr` on `StorageBackend.bitPacked`.
-* `realizes_initClmulTabGen`: uniform parameter-free `Realizes .exact` certificate with zero
-  residual local work.
-* `initClmulTabGenProg_framedTriple`: `iterationSafe` and `Memory.FramedTriple` specification with
-  memory cost `≤ 6 * 2 ^ (2 * b_tri)`, exact `ClmulTabRep` postcondition, `Memory.WellFormed w`
-  preservation, and frame confinement to `[clmulBase, clmulBase + packedWords ...)`, derived from
-  `Tabulatable.ofStep` on `StorageBackend.bitPacked`.
+* `realizes_initClmulTabGen`: uniform parameter-free `RealizesBounded .exact` certificate with
+  zero residual local work, delegated to `Tabulatable.ofStep`.
+* `initClmulTabGenProg_framedTriple`: `Memory.FramedTriple` specification with memory-query cost
+  `≤ 6 * 2 ^ (2 * b_tri)`, exact `ClmulTabRep` postcondition, `Memory.WellFormed w`
+  preservation, and frame confinement to `[clmulBase, clmulBase + packedWords ...)`, delegated
+  to `Tabulatable.ofStep`.
 
 ## References
 
@@ -173,21 +188,6 @@ private def clmulDpStep : (ClmulInitEnv × TableLayout) × ℕ → Memory.Prog �
     else
       pure 0
 
-/-- Single DP step filling entry `idx` of the Four-Russians `clmul` table and returning `idx + 1`.
--/
-def initClmulStepGenProg : ClmulInitEnv × ℕ → Memory.Prog ℕ
-  | (env, idx) => do
-    let L := clmulLayout env.clmulBase env.bTri env.w
-    let val ← clmulDpStep ((env, L), idx)
-    StorageBackend.bitPacked.writeProg ((L, idx), val)
-    pure (idx + 1)
-
-/-- Frontier-independent safety domain for `initClmulStepGenProg`. -/
-@[expose] def InitClmulStepPre (w : ℕ) : ClmulInitEnv × ℕ → Memory.State → Prop
-  | (env, idx), _ =>
-    env.w = w ∧ idx < 2 ^ (2 * env.bTri) ∧
-    Fits w (env.clmulBase + packedWords (2 ^ (2 * env.bTri)) (2 * env.bTri) w)
-
 private theorem two_mul_lt_of_fits_packedWords {w clmulBase b_tri : ℕ}
     (hfit : Fits w (clmulBase + packedWords (2 ^ (2 * b_tri)) (2 * b_tri) w)) :
     2 * b_tri < w := by
@@ -225,67 +225,6 @@ private theorem clmul_step_arith {b_tri w idx prev : ℕ} (hw_pos : 0 < w)
       rw [← pow_succ, Nat.sub_add_cancel hw_pos]
     omega
   exact ⟨hmul_lt, hsh_lt⟩
-
-private theorem realizes_initClmulStepGen :
-    Realizes .exact initClmulStepGenProg
-      (WordEncoding.encode (α := ClmulInitEnv × ℕ))
-      (WordEncoding.encode (α := ℕ))
-      InitClmulStepPre (fun _ _ => 0) := by
-  unfold initClmulStepGenProg clmulDpStep
-  dsimp only [clmulLayout]
-  simp only [StorageBackend.bitPacked_lookupProg, StorageBackend.bitPacked_writeProg]
-  realize [realizes_readPackedGen, realizes_writePackedGen]
-  all_goals (
-    rcases d with ⟨env, idx⟩
-    obtain ⟨hw_eq, hidx_lt, hfit_end⟩ := h
-    subst hw_eq
-    have h2b_lt : 2 * env.bTri < env.w := two_mul_lt_of_fits_packedWords hfit_end
-    have hw_pos : 0 < env.w := by omega
-    have hpow2b : Fits env.w (2 ^ (2 * env.bTri)) := Nat.pow_lt_pow_right Nat.one_lt_two h2b_lt
-    obtain ⟨hu_lt, _, _, _, hp_lt_fn, _, _, _⟩ := clmulTab_index_props hidx_lt
-    have hsh1_b : 1 <<< env.bTri = 2 ^ env.bTri := by rw [Nat.shiftLeft_eq, one_mul]
-    dsimp only [Fits] at *
-    simp only [hsh1_b, readPackedGenProg, clientResult_readPackedProg, Nat.add_zero] at *)
-  all_goals first
-    | omega
-    | exact Nat.pow_lt_pow_right Nat.one_lt_two (by omega)
-    | exact (Nat.lt_two_pow_self (n := env.w)).trans_le' (by omega)
-    | exact ⟨2 ^ (2 * env.bTri), by trivial, hw_pos, h2b_lt.le,
-        (hp_lt_fn (by omega)).trans hidx_lt, by simpa only [Nat.add_zero] using hfit_end⟩
-    | exact ⟨2 ^ (2 * env.bTri), by trivial, hw_pos, h2b_lt.le, hidx_lt,
-        by simpa only [Nat.add_zero] using hfit_end⟩
-    | (have hlt := readPacked_lt env.clmulBase (2 * env.bTri) env.w s.mem
-         ((idx >>> env.bTri <<< env.bTri) + ((idx &&& (2 ^ env.bTri - 1)) >>> 1))
-       have ⟨hmul_lt, hsh_lt⟩ := clmul_step_arith hw_pos h2b_lt hu_lt hlt
-       first
-         | exact hmul_lt
-         | exact hsh_lt
-         | exact Nat.xor_lt_two_pow hmul_lt hsh_lt)
-
-/-- Bounded loop executing `fuel` DP steps of `initClmulStepGenProg` starting at index `idx₀`. -/
-def initClmulTabGenProg : (ClmulInitEnv × ℕ) × ℕ → Memory.Prog ℕ
-  | ((env, idx₀), fuel) => iterate initClmulStepGenProg env fuel idx₀
-
-/-- Uniform parameter-free `Realizes .exact` certificate for `initClmulTabGenProg`. -/
-theorem realizes_initClmulTabGen :
-    Realizes .exact initClmulTabGenProg
-      (WordEncoding.encode (α := (ClmulInitEnv × ℕ) × ℕ))
-      (WordEncoding.encode (α := ℕ))
-      (fun w ((env, idx₀), fuel) s =>
-        iterationSafe initClmulStepGenProg InitClmulStepPre w env fuel idx₀ s)
-      (fun _ _ => 0) :=
-  Realizes.iterate₀ (WordEncoding.encode (α := ClmulInitEnv))
-    (WordEncoding.encode (α := ℕ)) realizes_initClmulStepGen fun ⟨env, idx⟩ s => by
-      dsimp only [initClmulStepGenProg, clmulDpStep, clmulLayout]
-      simp only [StorageBackend.bitPacked_lookupProg, StorageBackend.bitPacked_writeProg,
-        pure_bind]
-      split_ifs
-      · simp only [readPackedGenProg, writePackedGenProg, memoryCost_bind',
-          memoryCost_readPackedProg, memoryCost_writePackedProg, memoryCost_pure]
-        omega
-      · simp only [writePackedGenProg, memoryCost_bind', memoryCost_writePackedProg,
-          memoryCost_pure]
-        omega
 
 private abbrev clmulValid (env : ClmulInitEnv) (L : TableLayout) (fr : ℕ) : Prop :=
   L = clmulLayout env.clmulBase env.bTri env.w ∧
@@ -364,23 +303,12 @@ private theorem clmulDpStep_triple {env : ClmulInitEnv} {L : TableLayout} {idx :
   simp only [pure_bind, hsh1_b]
   split_ifs with hv0
   · have hp_lt : (u <<< env.bTri) + (v >>> 1) < idx := hp_lt_fn hv0.ne'
-    let L_pref : TableLayout := ⟨env.clmulBase, idx, 2 * env.bTri, env.w⟩
-    have hok_pref : L_pref.Ok StorageBackend.bitPacked.toStorageOps s.frontier := by
-      simp only [StorageBackend.bitPacked_ok, L_pref] at hok ⊢
-      exact ⟨hok.1, hok.2.1, le_trans (Nat.add_le_add_left
-        (packedWords_mono hidx.le le_rfl) _) hok.2.2⟩
-    have hrep_pref : TableRep StorageBackend.bitPacked L_pref (clmulSpec env.bTri) s.mem :=
-      fun j hj => by simpa only [StorageBackend.bitPacked_read, L_pref] using hpref j hj
-    have hR := framedTriple_tableLookup hok_pref hp_lt hrep_pref
-    rw [show StorageBackend.bitPacked.lookupProg (L_pref, (u <<< env.bTri) + (v >>> 1)) =
-        StorageBackend.bitPacked.lookupProg (clmulLayout env.clmulBase env.bTri env.w,
-          (u <<< env.bTri) + (v >>> 1)) from by
-      simp only [StorageBackend.bitPacked_lookupProg, clmulLayout, L_pref]] at hR
+    have hR := StorageBackend.bitPacked.triple_lookup hok (hp_lt.trans hidx)
     refine (Memory.FramedTriple.bind_same (c₂ := 0)
       ((hR.frame_mono (Set.empty_subset _)).mono le_rfl fun r t ⟨hr, ht⟩ =>
         Memory.FramedTriple.pure ⟨ht ▸ rfl, ht ▸ hwf, ?_, fun j hj => ht ▸ hpref j hj⟩)).mono
       (StorageBackend.bitPacked_lookupCost ▸ (Nat.add_zero 2).le) fun _ _ h => h
-    rw [hr]
+    rw [hr, hpref _ hp_lt]
     dsimp only [clmulSpec]
     rw [hp_u, hp_v, ← clmul_eq_bit_mul_xor u v]
   · exact (Memory.FramedTriple.pure
@@ -398,67 +326,51 @@ private def clmulTable :
     (fun env => clmulSpec env.bTri) clmulValid
     clmulValid_ok clmulSpec_lt clmulDpStep clmulDpStep_realizes clmulDpStep_triple
 
-/-- Exact `iterationSafe` and `Memory.FramedTriple` specification for `initClmulTabGenProg`:
-populates `ClmulTabRep clmulBase b_tri w t.mem` in at most `6 * 2 ^ (2 * b_tri)` memory operations,
-confined to `[clmulBase, clmulBase + packedWords (2 ^ (2 * b_tri)) (2 * b_tri) w)`, preserving
+/-- DP initializer populating the bit-packed Four-Russians `clmul` table via `Tabulatable.ofStep`.
+-/
+def initClmulTabGenProg : ClmulInitEnv × TableLayout → Memory.Prog Unit :=
+  clmulTable.initProg
+
+/-- Uniform parameter-free `RealizesBounded .exact` certificate for `initClmulTabGenProg`,
+delegated to `Tabulatable.ofStep`. -/
+theorem realizes_initClmulTabGen :
+    RealizesBounded .exact initClmulTabGenProg
+      (appendWords (WordEncoding.encode (α := ClmulInitEnv)) tableLayoutWords)
+      (WordEncoding.encode (α := Unit))
+      (fun w (env, L) s => L.wordWidth = w ∧
+        L = ⟨env.clmulBase, 2 ^ (2 * env.bTri), 2 * env.bTri, env.w⟩ ∧
+        L.Ok StorageBackend.bitPacked.toStorageOps s.frontier)
+      (fun _ _ => 0) := by
+  unfold initClmulTabGenProg
+  exact clmulTable.realizes_init
+
+/-- Exact `Memory.FramedTriple` specification for `initClmulTabGenProg`: populates
+`ClmulTabRep clmulBase b_tri w t.mem` in at most `6 * 2 ^ (2 * b_tri)` memory operations, confined
+to `[clmulBase, clmulBase + packedWords (2 ^ (2 * b_tri)) (2 * b_tri) w)`, preserving
 `s₀.frontier` and `Memory.WellFormed w`. -/
 theorem initClmulTabGenProg_framedTriple {w clmulBase b_tri : ℕ} {s₀ : Memory.State}
     (hwf₀ : Memory.WellFormed w s₀)
     (hfr : clmulBase + packedWords (2 ^ (2 * b_tri)) (2 * b_tri) w ≤ s₀.frontier) :
     let env : ClmulInitEnv := ⟨clmulBase, b_tri, w⟩
     let N := 2 ^ (2 * b_tri)
-    iterationSafe initClmulStepGenProg InitClmulStepPre w env N 0 s₀ ∧
-    Memory.FramedTriple w s₀ (initClmulTabGenProg ((env, 0), N)) (6 * N)
-      (Set.Ico clmulBase (clmulBase + packedWords N (2 * b_tri) w)) fun r t =>
-        r = N ∧ t.frontier = s₀.frontier ∧ Memory.WellFormed w t ∧
+    let L : TableLayout := ⟨clmulBase, N, 2 * b_tri, w⟩
+    Memory.FramedTriple w s₀ (initClmulTabGenProg (env, L)) (6 * N)
+      (Set.Ico clmulBase (clmulBase + packedWords N (2 * b_tri) w)) fun _ t =>
+        t.frontier = s₀.frontier ∧ Memory.WellFormed w t ∧
         ClmulTabRep clmulBase b_tri w t.mem := by
-  intro env N
-  have hfit_end := hwf₀.frontier_fits.of_le hfr
-  have h2b_lt : 2 * b_tri < w := two_mul_lt_of_fits_packedWords hfit_end
-  have hv : clmulValid env (clmulLayout clmulBase b_tri w) s₀.frontier := by
-    simp only [clmulValid, StorageBackend.bitPacked_ok, clmulLayout]
+  intro env N L
+  have h2b_lt := two_mul_lt_of_fits_packedWords (hwf₀.frontier_fits.of_le hfr)
+  have hv : clmulValid env L s₀.frontier := by
+    simp only [clmulValid, StorageBackend.bitPacked_ok, L]
     exact ⟨rfl, Nat.lt_of_le_of_lt (Nat.zero_le _) h2b_lt, h2b_lt.le, hfr⟩
-  have hsafe := Tabulatable.ofStep_iterationSafe @clmulValid_ok @clmulSpec_lt clmulDpStep
-    @clmulDpStep_triple hwf₀ hv
-  refine ⟨iterationSafe_imp hsafe (fun _ => rfl) fun _ _ ⟨_, _, _, hi, _⟩ =>
-    ⟨rfl, hi, hfit_end⟩, ?_⟩
   have htri := clmulTable.triple_init hwf₀ hv
-  rw [clmulTable, Tabulatable.ofStep_initProg] at htri
-  have hiter : iterate (fun x =>
-      Prod.casesOn x.1 fun _ L => do
-        let v ← clmulDpStep x
-        StorageBackend.bitPacked.writeProg ((L, x.2), v)
-        pure (x.2 + 1)) (env, clmulLayout clmulBase b_tri w) N 0 =
-      initClmulTabGenProg ((env, 0), N) := by
-    dsimp only [initClmulTabGenProg]
-    apply iterate_congr
-    intro _
-    rfl
-  rw [hiter] at htri
-  dsimp only [clmulLayout] at htri
-  obtain ⟨hvld, hcost, hmod, hfr', hwf', hrep⟩ := framedTriple_iff.mp htri
-  rw [validHistory_bind'] at hvld
-  have hhist : (Memory.spec w).clientHistory s₀
-      (initClmulTabGenProg ((env, 0), N) >>= fun _ => pure ()) =
-      (Memory.spec w).clientHistory s₀ (initClmulTabGenProg ((env, 0), N)) :=
-    (congrArg (·.2.2) ((Memory.spec w).runClient_bind
-      (initClmulTabGenProg ((env, 0), N)) (fun _ => pure ()) s₀)).trans
-      (List.append_nil _)
-  rw [hhist, StorageBackend.bitPacked_writeCost] at hcost
-  rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_pure]
-    at hmod hfr' hwf' hrep
-  have hres : (Memory.spec w).clientResult s₀ (initClmulTabGenProg ((env, 0), N)) = N := by
-    rw [clientResult_width]
-    exact (iterate_nat_inv initClmulStepGenProg env N (fun _ _ => True)
-      (fun i _ _ _ => ⟨by
-        dsimp only [initClmulStepGenProg]
-        rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_bind]
-        rfl, trivial⟩)
-      s₀ trivial).1
-  refine framedTriple_iff.mpr ⟨hvld.1, hcost.trans (by simp [N, env, Nat.mul_comm]), ?_, ?_⟩
-  · simpa only [StorageBackend.bitPacked_region, clmulLayout] using hmod
-  · rw [hres]
-    exact ⟨rfl, hfr', hwf', clmulTabRep_iff_tableRep.mpr hrep⟩
+  dsimp only [L] at htri
+  rw [initClmulTabGenProg]
+  rw [StorageBackend.bitPacked_region] at htri
+  refine htri.mono ?_ fun _ t ⟨hfr', hwf', hrep⟩ =>
+    ⟨hfr', hwf', clmulTabRep_iff_tableRep.mpr hrep⟩
+  rw [StorageBackend.bitPacked_writeCost]
+  exact (Nat.mul_comm _ 6).le
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ClmulTabProg
 
