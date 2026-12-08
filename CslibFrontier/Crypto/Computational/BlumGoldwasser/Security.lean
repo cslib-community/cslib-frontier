@@ -353,8 +353,7 @@ private theorem rabinParityGame_bgStepPredictor_eq (k i : ℕ)
       (ChoiceOut.msg₁ choice) = true
   · simp only [hval, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList,
       PMF.map_bind, PMF.pure_map]
-    congr 1 with prefixBits : 1
-    congr 1 with guess : 1
+    peel_binds prefixBits guess
     change PMF.pure ((if guess = true then if (!eq) = true then !p else p else
         !(if (!eq) = true then !p else p)) == p) = PMF.pure (guess == eq)
     congr 1

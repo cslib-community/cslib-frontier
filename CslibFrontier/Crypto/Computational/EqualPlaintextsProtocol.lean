@@ -1229,19 +1229,14 @@ private theorem reencryptSim_sampleExp_le (A : WordEqualPlaintextsReencryptAdver
     (ProbComp.eval (F.sampleExp n d)).bind fun v₁ =>
       (ProbComp.eval (F.sampleExp n d)).bind fun e₁ =>
         reencryptGuessTail F A n d pkW ct₀ state (v₁ : ZMod (F.order d)) (e₁ : ZMod (F.order d))
-  let mid : Game :=
-    (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α : ZMod (F.order d) =>
-      let pkW := F.encode d (α • F.generator d)
-      (ProbComp.eval (A.choose n (d, pkW))).bind fun (ct₀, state) =>
-        if F.isElem (d, ct₀.v) && F.isElem (d, ct₀.e) then branchProb pkW ct₀ state
-        else PMF.pure false
-  have hα := F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_le n d fun α =>
+  let midCont (α : ZMod (F.order d)) : Game :=
     let pkW := F.encode d (α • F.generator d)
     (ProbComp.eval (A.choose n (d, pkW))).bind fun (ct₀, state) =>
       if F.isElem (d, ct₀.v) && F.isElem (d, ct₀.e) then branchProb pkW ct₀ state
       else PMF.pure false
-  game_trans [mid] using [_, hα]
-  · peel_binds α p
+  have hα := F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_le n d midCont
+  game_trans [(PMF.uniformOfFintype (ZMod (F.order d))).bind midCont] using [_, hα]
+  · dsimp only [midCont]; peel_binds α p
     rcases p with ⟨ct₀, state⟩
     by_cases hv : (F.isElem (d, ct₀.v) && F.isElem (d, ct₀.e)) = true
     · simp only [hv, ↓reduceIte]
