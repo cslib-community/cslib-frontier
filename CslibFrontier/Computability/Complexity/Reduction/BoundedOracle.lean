@@ -1189,6 +1189,66 @@ private theorem decide_mem_image_eq_of_decoder {β : Type} {encB : β ↪ List B
     simpa only [hcan] using encB.injective.mem_set_image (s := B) (a := D.decode w)
   · simp [hcan, show w ∉ encB '' B from fun ⟨b, _, h⟩ => hcan (h ▸ congrArg encB (D.decode_enc b))]
 
+private theorem toDecodedWordProgram_isOraclePPTOn {B : Set β} {C : Set γ}
+    (D : Decoder encB) (R₂ : BoundedOracleReduction encB encC B C) :
+    IsOraclePPTOn encBits encBits
+      (fun w => OracleComp.interpret ProbOracleComp.query
+        (if decide (encB (D.decode w) = w) then
+          (fun b => [b]) <$> R₂.program (D.decode w) else pure [false])) := by
+  let isCan (w : List Bool) : Bool := decide (encB (D.decode w) = w)
+  let yesProg (w : List Bool) : WordQueryComp Unit (List Bool) :=
+    (fun b => [b]) <$> R₂.program (D.decode w)
+  have hsingleton : ComputableInPolyTime (fun b : Bool => [b]) encBool encBits :=
+    ComputableInPolyTime.id'.of_enc_eq fun b => (encBool_apply b).symm
+  have hyes_ppt : IsOraclePPTOn encBits encBits
+      (fun w => OracleComp.interpret ProbOracleComp.query (yesProg w)) := by
+    simpa only [yesProg, OracleComp.interpret_map] using
+      (R₂.isOraclePPTOn.preprocess D.computableInPolyTime).map hsingleton
+  have hno_ppt : IsOraclePPTOn encBits encBits
+      (fun _ : List Bool =>
+        OracleComp.interpret (spec := fun _ : Unit × List Bool => List Bool)
+          ProbOracleComp.query (pure [false])) := by
+    simpa only [OracleComp.interpret_pure] using
+      (ComputableInPolyTime.const (encIn := encBits) (encOut := encBits) [false]).isOraclePPTOn
+  exact (IsOraclePPTOn.cond (computableInPolyTime_isCan D) hyes_ppt hno_ppt).congr
+    fun w _ _ _ => by by_cases hc : isCan w = true <;> simp [isCan, yesProg, hc]
+
+private theorem toDecodedWordProgram_eval_eq {B : Set β} {C : Set γ}
+    (D : Decoder encB) (R₂ : BoundedOracleReduction encB encC B C) (w : List Bool) :
+    OracleComp.interpret (m := Id) (fun q => encodedDecisionOracle encC C q.2)
+        (if decide (encB (D.decode w) = w) then
+          (fun b => [b]) <$> R₂.program (D.decode w) else pure [false]) =
+      encodedDecisionOracle encB B w := by
+  classical
+  have hdec := decide_mem_image_eq_of_decoder D (B := B)
+    (g := fun b => OracleComp.interpret (m := Id) (languageOracle (encC '' C)) (R₂.program b))
+    R₂.decides w
+  change OracleComp.interpret (m := Id) (languageOracle (encC '' C))
+      (if decide (encB (D.decode w) = w) then
+        (fun b => [b]) <$> R₂.program (D.decode w) else pure [false]) =
+    [decide (w ∈ encB '' B)]
+  rw [hdec]
+  split_ifs
+  · simp only [OracleComp.interpret_map]
+    rfl
+  · rfl
+
+private theorem toDecodedWordProgram_respects_bound {B : Set β} {C : Set γ}
+    (D : Decoder encB) (R₂ : BoundedOracleReduction encB encC B C) (w : List Bool) :
+    (if decide (encB (D.decode w) = w) then
+      { R₂.bound (D.decode w) with alen := 1 } else OracleCallBound.zero).Respects
+      (encodedDecisionOracle encC C)
+      (if decide (encB (D.decode w) = w) then
+        (fun b => [b]) <$> R₂.program (D.decode w) else pure [false]) := by
+  by_cases hc : decide (encB (D.decode w) = w) = true
+  · simp only [hc, ↓reduceIte]
+    have ⟨hqc, hql, htql, _⟩ := (OracleCallBound.respects_map (encodedDecisionOracle encC C)
+      (fun b => [b]) (R₂.program (D.decode w)) (R₂.bound (D.decode w))).mpr
+      (R₂.respects_bound (D.decode w))
+    exact ⟨hqc, hql, htql, fun _ _ => by simp only [length_encodedDecisionOracle, le_refl]⟩
+  · simp only [Bool.eq_false_iff.mpr hc, Bool.false_eq_true, ↓reduceIte]
+    exact OracleCallBound.respects_pure _ _ _
+
 /-- Lift a typed `BoundedOracleReduction encB encC B C` to a word-level `BoundedOracleProgram`
 answering `encodedDecisionOracle encB B` via a total polynomial-time `D : Decoder encB`:
 non-canonical words (`encB (D.decode w) ≠ w`) are rejected in `0` queries, while canonical
@@ -1203,47 +1263,10 @@ noncomputable def toDecodedWordProgram {B : Set β} {C : Set γ}
   bound w := if decide (encB (D.decode w) = w) then
     { R₂.bound (D.decode w) with alen := 1 } else OracleCallBound.zero
   alenCap _ := 1
-  isOraclePPTOn := by
-    let isCan (w : List Bool) : Bool := decide (encB (D.decode w) = w)
-    let yesProg (w : List Bool) : WordQueryComp Unit (List Bool) :=
-      (fun b => [b]) <$> R₂.program (D.decode w)
-    have hsingleton : ComputableInPolyTime (fun b : Bool => [b]) encBool encBits :=
-      ComputableInPolyTime.id'.of_enc_eq fun b => (encBool_apply b).symm
-    have hyes_ppt : IsOraclePPTOn encBits encBits
-        (fun w => OracleComp.interpret ProbOracleComp.query (yesProg w)) := by
-      simpa only [yesProg, OracleComp.interpret_map] using
-        (R₂.isOraclePPTOn.preprocess D.computableInPolyTime).map hsingleton
-    have hno_ppt : IsOraclePPTOn encBits encBits
-        (fun _ : List Bool =>
-          OracleComp.interpret (spec := fun _ : Unit × List Bool => List Bool)
-            ProbOracleComp.query (pure [false])) := by
-      simpa only [OracleComp.interpret_pure] using
-        (ComputableInPolyTime.const (encIn := encBits) (encOut := encBits) [false]).isOraclePPTOn
-    exact (IsOraclePPTOn.cond (computableInPolyTime_isCan D) hyes_ppt hno_ppt).congr
-      fun w _ _ _ => by by_cases hc : isCan w = true <;> simp [isCan, yesProg, hc]
+  isOraclePPTOn := by exact toDecodedWordProgram_isOraclePPTOn D R₂
   computableInPolyTime_alenCap := .const 1
-  eval_eq w := by
-    classical
-    have hdec := decide_mem_image_eq_of_decoder D (B := B)
-      (g := fun b => OracleComp.interpret (m := Id) (languageOracle (encC '' C)) (R₂.program b))
-      R₂.decides w
-    change OracleComp.interpret (m := Id) (languageOracle (encC '' C))
-        (if decide (encB (D.decode w) = w) then
-          (fun b => [b]) <$> R₂.program (D.decode w) else pure [false]) =
-      [decide (w ∈ encB '' B)]
-    rw [hdec]
-    split_ifs
-    · simp only [OracleComp.interpret_map]; rfl
-    · rfl
-  respects_bound w := by
-    by_cases hc : decide (encB (D.decode w) = w) = true
-    · simp only [hc, ↓reduceIte]
-      have ⟨hqc, hql, htql, _⟩ := (OracleCallBound.respects_map (encodedDecisionOracle encC C)
-        (fun b => [b]) (R₂.program (D.decode w)) (R₂.bound (D.decode w))).mpr
-        (R₂.respects_bound (D.decode w))
-      exact ⟨hqc, hql, htql, fun _ _ => by simp only [length_encodedDecisionOracle, le_refl]⟩
-    · simp only [Bool.eq_false_iff.mpr hc, Bool.false_eq_true, ↓reduceIte]
-      exact OracleCallBound.respects_pure _ _ _
+  eval_eq w := by exact toDecodedWordProgram_eval_eq D R₂ w
+  respects_bound w := by exact toDecodedWordProgram_respects_bound D R₂ w
   alen_le_alenCap w := by split_ifs <;> simp [OracleCallBound.zero]
 
 /-- **Transitivity (`transDecoded`) across any typed intermediate language `(B, encB)` equipped
