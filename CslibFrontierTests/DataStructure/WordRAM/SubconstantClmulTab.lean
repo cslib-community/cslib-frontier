@@ -53,12 +53,6 @@ private theorem mkTestData_src {r k : ℕ} {f : Fin r} (hk : k ≤ r) (vals : Fi
     dsimp only [Function.comp_apply, mkTestData]
     rw [dite_eq_left i.isLt]
 
-private theorem mkTestData_reg_zero {r k : ℕ} {f reg : Fin r} (hge : k ≤ reg.val) (hne : reg ≠ f)
-    (vals : Fin k → ℕ) (s : Memory.State) :
-    (mkTestData f s.frontier vals s.mem).regs reg = 0 := by
-  dsimp only [mkTestData]
-  rw [dite_eq_right (by omega), ite_eq_right hne]
-
 private theorem mkTestData_bounded {r k : ℕ} {f : Fin r} {vals : Fin k → ℕ} {s : Memory.State}
     (hfit : ∀ i, Fits 16 (vals i)) (hwf : Memory.WellFormed 16 s) :
     (mkTestData f s.frontier vals s.mem).Bounded 16 :=
