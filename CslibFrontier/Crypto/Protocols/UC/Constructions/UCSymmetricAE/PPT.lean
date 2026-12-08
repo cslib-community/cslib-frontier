@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Crypto.Protocols.UC.PortCodec
 import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -339,8 +340,7 @@ private theorem aeSimOf_deliverSend_mOpt_reply_le (E : SymmetricCipher) (keyBoun
     ((WordInterface.net aeRealNetPort).reply (.inr .deliverSend) x.1).length ≤ B := by
   have hnone : ((WordInterface.net aeRealNetPort).reply (.inr .deliverSend) (.inr none)).length ≤
       B := by
-    simp only [WordInterface.net, aeRealNetPort, WordPort.sum, aeNetPort, encSum_inr,
-      encSilentOption_none, List.length_cons, List.length_nil]; omega
+    enc_len [WordInterface.net, aeRealNetPort, WordPort.sum, aeNetPort]
   cases mOpt with
   | none =>
     supp_cases hx [ProbOracleComp.simulate_pure]
@@ -351,14 +351,11 @@ private theorem aeSimOf_deliverSend_mOpt_reply_le (E : SymmetricCipher) (keyBoun
     · supp_cases hx [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample,
         ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure, ProbOracleComp.support_sample]
         with ⟨c, hc, -, -, rfl⟩
-      have hclen := hce (p.secParam, k, m) c hc
-      simp only [encBits_apply, length_encProd, encUnary_apply, List.length_replicate,
-        hmlen] at hclen
       have hle : c.length ≤
           ce * (2 * p.secParam + 2 * keyBound p.secParam + p.secParam + 4) ^ de :=
-        hclen.trans (Nat.mul_le_mul_left ce (Nat.pow_le_pow_left (by omega) de))
-      simp only [WordInterface.net, aeRealNetPort, WordPort.sum, aeNetPort, encSum_inr,
-        encSilentOption_some, encBits_apply, List.length_cons]; omega
+        (hce (p.secParam, k, m) c hc).trans
+          (Nat.mul_le_mul_left ce (Nat.pow_le_pow_left (by enc_len [hmlen]) de))
+      enc_len [WordInterface.net, aeRealNetPort, WordPort.sum, aeNetPort]
     · supp_cases hx [ProbOracleComp.simulate_pure]
       exact hnone
 
@@ -375,8 +372,7 @@ private theorem aeSimOf_deliverSend_reply_le (E : SymmetricCipher) (keyBound : �
     ((WordInterface.net aeRealNetPort).reply (.inr .deliverSend) x.1).length ≤ B := by
   have hnone : ((WordInterface.net aeRealNetPort).reply (.inr .deliverSend) (.inr none)).length ≤
       B := by
-    simp only [WordInterface.net, aeRealNetPort, WordPort.sum, aeNetPort, encSum_inr,
-      encSilentOption_none, List.length_cons, List.length_nil]; omega
+    enc_len [WordInterface.net, aeRealNetPort, WordPort.sum, aeNetPort]
   supp_cases hx [aeSimOf, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
     ProbOracleComp.simulate_query] with ⟨r, -, hx'⟩
   cases r with
@@ -431,29 +427,24 @@ private theorem aeSimOf_reply_le (E : SymmetricCipher) (keyBound : ℕ → ℕ)
       supp_cases hx' [hr', ProbOracleComp.simulate_pure]
       have h1 := hbTake p (.inl pi) w
       dsimp only [WordInterface.net] at h1; rw [hr'] at h1
-      simp only [WordInterface.net, aeIdealNetPort, aeRealNetPort, WordPort.sum,
-        encSum_inl, List.length_cons] at h1 ⊢; omega
+      enc_len [WordInterface.net, aeIdealNetPort, aeRealNetPort, WordPort.sum] at h1 ⊢
     | inr _ =>
       supp_cases hx' [hr', ProbOracleComp.simulate_pure]
-      simp only [WordInterface.net, aeRealNetPort, WordPort.sum, aePartyPort, WordPort.party,
-        encSum_inl, encSilentOption_none, List.length_cons, List.length_nil]; omega
+      enc_len [WordInterface.net, aeRealNetPort, WordPort.sum, aePartyPort, WordPort.party]
   | inr nq => cases nq with
     | deliverSend =>
       exact aeSimOf_deliverSend_reply_le E keyBound ce de hce p k _ (by omega) x hx
     | deliverRecv _ =>
       supp_cases hx [aeSimOf, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
         ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure]
-      simp only [WordInterface.net, aeRealNetPort, WordPort.sum, aeNetPort, encSum_inr,
-        encSilentOption_none, List.length_cons, List.length_nil]; omega
+      enc_len [WordInterface.net, aeRealNetPort, WordPort.sum, aeNetPort]
     | getKey =>
       supp_cases hx [aeSimOf, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
-      simp only [WordInterface.net, aeRealNetPort, WordPort.sum, aeNetPort, encSum_inr,
-        List.length_cons]
       split_ifs with h
       · have hk : k.length ≤ keyBound p.secParam := by
           simp only [Bool.and_eq_true, decide_eq_true_eq] at h; exact h.2
-        simp only [encSilentOption_some, encBits_apply, List.length_cons]; omega
-      · simp only [encSilentOption_none, List.length_nil]; omega
+        enc_len [WordInterface.net, aeRealNetPort, WordPort.sum, aeNetPort]
+      · enc_len [WordInterface.net, aeRealNetPort, WordPort.sum, aeNetPort]
 
 private theorem aeSimOf_isReplyBounded (E : SymmetricCipher) (keyBound : ℕ → ℕ)
     (hkb : ComputableInPolyTime keyBound encUnary encUnary) :

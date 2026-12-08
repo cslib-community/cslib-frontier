@@ -282,12 +282,11 @@ theorem div_sub_one_pow_le_three {k : ℕ} (hk : 3 ≤ k) :
 /-- **The size of the trial count**: at most `(9 n + 4) (2 (k - 1) / k) ^ n c`. -/
 theorem schoeningTrials_le {k : ℕ} (hk : 3 ≤ k) (n c : ℕ) :
     (schoeningTrials k n c : ℝ) ≤ (9 * n + 4) * (2 * ((k : ℝ) - 1) / k) ^ n * c := by
-  have hk3 : (3 : ℝ) ≤ k := by exact_mod_cast hk
-  have hr : 1 ≤ 2 * ((k : ℝ) - 1) / k := (le_div_iff₀ (by linarith)).mpr (by linarith)
+  have hr : 1 ≤ 2 * ((k : ℝ) - 1) / k := (le_div_iff₀ (by cast_linarith)).mpr (by cast_linarith)
   have hrn : 1 ≤ (2 * ((k : ℝ) - 1) / k) ^ n := one_le_pow₀ hr
   have hq := div_sub_one_pow_le_three hk
   have hq0 : 0 ≤ ((k : ℝ) / ((k : ℝ) - 1)) ^ (k - 3) :=
-    pow_nonneg (div_nonneg (by positivity) (by linarith)) _
+    pow_nonneg (div_nonneg (by positivity) (by cast_linarith)) _
   set A := (3 * n + 1 : ℝ) * (2 * ((k : ℝ) - 1) / k) ^ n * ((k : ℝ) / ((k : ℝ) - 1)) ^ (k - 3)
   have hA : A ≤ 3 * (3 * n + 1) * (2 * ((k : ℝ) - 1) / k) ^ n := by
     linarith [mul_le_mul_of_nonneg_left hq

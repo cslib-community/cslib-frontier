@@ -12,7 +12,6 @@ public import Mathlib.Algebra.Polynomial.Basic
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Polynomial.BigOperators
-import Mathlib.Algebra.Polynomial.Degree.Lemmas
 import Mathlib.Algebra.Polynomial.Eval.Coeff
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.ComputeDegree
@@ -163,21 +162,20 @@ theorem exists_natDegree_lt_approx_X_pow_doutSet_gram {n k : ℕ} (hn : 1 ≤ n)
   have hn1_0 : (n + 1 : ℝ) ≠ 0 := by positivity
   let s : ℝ := (n + 1 : ℝ) / (n : ℝ)
   let p0 : ℝ[X] := C (s ^ k) * X ^ k
-  have hp0_deg : p0.natDegree ≤ k := (natDegree_C_mul_le _ _).trans (natDegree_X_pow_le k)
+  have hp0_deg : p0.natDegree ≤ k := (by compute_degree! : (C (s ^ k) * X ^ k).natDegree ≤ k)
   have hexp := eq_sum_gramCoeff hn1 hk1 hp0_deg
   let q : ℝ[X] := ∑ d ∈ range k, C (gramCoeff (n + 1) d p0) * gramPoly (n + 1) d
   have hq_deg : q.natDegree < k := by
     rcases k with _ | m
     · omega
-    · have hle : q.natDegree ≤ m := by
-        refine natDegree_sum_le_of_forall_le _ _ fun d hd ↦ ?_
-        have hdm : d ≤ m := Nat.lt_succ_iff.1 (Finset.mem_range.1 hd)
-        exact (natDegree_C_mul_le _ _).trans
-          ((gramPoly_natDegree_and_leadingCoeff hn1 (by omega)).1.le.trans hdm)
+    · refine (natDegree_sum_le_of_forall_le _ _ fun d hd ↦ ?_).trans_lt (Nat.lt_succ_self m)
+      have := Finset.mem_range.1 hd
+      have := (gramPoly_natDegree_and_leadingCoeff hn1 (d := d) (by omega)).1
+      compute_degree!
       omega
   let p : ℝ[X] := q.comp (C s⁻¹ * X)
   have hp_deg : p.natDegree < k := by
-    have hlin : (C s⁻¹ * X).natDegree ≤ 1 := (natDegree_C_mul_le _ _).trans natDegree_X_le
+    have hlin : (C s⁻¹ * X).natDegree ≤ 1 := by compute_degree!
     exact (natDegree_comp_le.trans (Nat.mul_le_mul_left _ hlin)).trans_lt (by simpa using hq_deg)
   refine ⟨p, hp_deg, fun x hx ↦ ?_⟩
   rw [doutSet_eq_stretch hn, Finset.mem_image] at hx
@@ -487,7 +485,7 @@ theorem exists_mem_doutSet_le_sub_poly {n k : ℕ} (hn : 1 ≤ n) (hkn : k < n) 
   let s : ℝ := (n + 1 : ℝ) / (n : ℝ)
   let P_in : ℝ[X] := P.comp (C s * X)
   let q_in : ℝ[X] := q.comp (C s * X)
-  have hlin : (C s * X).natDegree ≤ 1 := (natDegree_C_mul_le _ _).trans natDegree_X_le
+  have hlin : (C s * X).natDegree ≤ 1 := by compute_degree!
   have hP_in_deg : P_in.natDegree ≤ k :=
     (natDegree_comp_le.trans (Nat.mul_le_mul_left _ hlin)).trans (by simpa using hP)
   have hq_in_deg : q_in.natDegree < k :=

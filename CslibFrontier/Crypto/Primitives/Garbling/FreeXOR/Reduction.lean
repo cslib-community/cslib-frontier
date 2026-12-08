@@ -17,6 +17,7 @@ import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -1187,9 +1188,8 @@ private theorem eval_realExperiment_prvSimReduction {σ : Type}
         else ProbComp.eval ((B k).guess state none) := by
   simp only [PRF.realExperiment, ProbComp.eval_bind, ProbComp.eval_uniform,
     eval_run_prvSimReduction]
-  rw [PMF.bind_comm]
-  refine congrArg _ (funext fun ⟨query, state⟩ => ?_)
-  dsimp only
+  pmf_swap with qs
+  rcases qs with ⟨query, state⟩
   split_ifs
   · have h := FreeXOR.realGame_reduction (toCircuit query.fn) fullInterpretation
       (fun key t => CCR.atLevel hash k (key, false) t)
@@ -1219,9 +1219,8 @@ private theorem eval_idealExperiment_prvSimReduction {σ : Type}
         else ProbComp.eval ((B k).guess state none) := by
   simp only [PRF.idealExperiment, ProbComp.eval_bind, ProbComp.eval_uniform,
     eval_run_prvSimReduction]
-  rw [PMF.bind_comm]
-  refine congrArg _ (funext fun ⟨query, state⟩ => ?_)
-  dsimp only
+  pmf_swap with qs
+  rcases qs with ⟨query, state⟩
   split_ifs with hguard
   · rw [← FreeXOR.idealGame_reduction (toCircuit query.fn) fullInterpretation
         (fun key t => CCR.atLevel hash k (key, false) t)

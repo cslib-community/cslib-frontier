@@ -293,8 +293,7 @@ theorem eq_sum_hermiteBasis_mul_hermiteQuotient
   · set q := hermiteQuotient s t J α i (p.comp (C (t i) + C (α : R) * X))
     rcases eq_or_ne q 0 with hq | hq
     · simp [hq]
-    have hlin : (C (↑α⁻¹ : R) * (X - C (t i))).natDegree ≤ 1 :=
-      (natDegree_C_mul_le _ _).trans (natDegree_X_sub_C_le _)
+    have hlin : (C (↑α⁻¹ : R) * (X - C (t i))).natDegree ≤ 1 := by compute_degree!
     have hdeg := (natDegree_lt_iff_degree_lt hq).mpr (degree_hermiteQuotient_lt _ _ _ _ _ _)
     exact degree_le_natDegree.trans_lt (Nat.cast_lt.mpr
       ((natDegree_comp_le.trans (Nat.mul_le_mul_left _ hlin)).trans_lt (by omega)))

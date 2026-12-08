@@ -392,9 +392,8 @@ theorem computableInPolyTime_certify :
       (hmsg : msg.length ≤ Bk x) :
       (signAt S T coins x.key.secret path sk u msg).length ≤ Bs x := by
     have h := hsignLen ((x.key.secret, path, sk), u, msg)
-    simp only [length_encProd, encBits_apply, encUnary_apply, List.length_replicate] at h
     have hx := length_le_encChainInput x
-    exact h.trans (Nat.mul_le_mul_left cs (Nat.pow_le_pow_left (by omega) ds))
+    exact h.trans (Nat.mul_le_mul_left cs (Nat.pow_le_pow_left (by enc_len) ds))
   have hmain : ComputableInPolyTime
       (fun x : ChainInput => certify S T coins x.key.parameter x.key.secret x.bits)
       encChainInput encCertState := by
@@ -434,12 +433,12 @@ theorem computableInPolyTime_certify :
       have hlist : (encList (encProd encBits encBits) certs).length ≤
           certs.length * (2 * (2 * Bk x + 1 + Bs x) + 1) :=
         length_encList_le _ _ fun e he => by
-          have := hcerts e he; simp only [length_encProd, encBits_apply]; omega
-      simp only [encCertState_apply, encCertStateFields, length_encProd, encBits_apply, hpath, hkey]
+          have := hcerts e he
+          enc_len
       rw [hlen] at hlist
       have := Nat.mul_le_mul hconsumed
         (show 2 * (2 * Bk x + 1 + Bs x) + 1 ≤ 4 * Bk x + 2 * Bs x + 3 by omega)
-      omega
+      enc_len [encCertState_apply, encCertStateFields, hpath, hkey]
   have hbridge : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List Bool => (⟨⟨p.1.1, p.1.2⟩, p.2⟩ : ChainInput))
       (encProd (encProd encUnary encBits) encBits) encChainInput := by fun_prop
@@ -542,9 +541,7 @@ private theorem computableInPolyTime_chainCheck :
   have hle : (encList (encProd encBits encBits) certs).length ≤
       (encChainCheckInput ⟨root, leaf, certs⟩).length := by
     enc_len [encChainCheckInput_apply]
-  simp only [verifyStep, length_encProd, encBits_apply, encBool_apply, List.length_singleton]
-    at hmem ⊢
-  omega
+  enc_len [verifyStep] at hmem ⊢
 
 omit hcoins in
 include hdepth in

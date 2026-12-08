@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -168,8 +169,7 @@ theorem isPPTOn_estimate
         Nat.pow_le_pow_right (sampleCount_pos _ _ _) hi
       have h1 := length_encNat_mono (hnum.trans hmono)
       have h2 := length_encNat_mono (hden.trans hmono)
-      have hx : (enc a.1).length ≤ (encInput enc a).length := by rw [length_encProd]; omega
-      rw [length_encProd, length_encProd]; omega)
+      enc_len [encInput])
   refine hloop.1.map ?_
   have _ := R.nil_mem_polytime
   rw [show (fun s : State α => (if [] ∈ W s.1 then s.2.1 else 0, s.2.2)) =

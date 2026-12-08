@@ -15,6 +15,7 @@ import CslibFrontier.Crypto.Protocols.UC.HybridFunctionality
 import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Concrete DDH reduction lemma for all-honest UC Diffie–Hellman key exchange
@@ -390,11 +391,11 @@ private theorem realEmpty_keep (F : DecodablePrimeOrderGroupFamily) (gen : ℕ �
     cases x with
     | params =>
       erw [dhRealMachine_handle_params _ _ _ _ hi, Machine.closeEval_pure] at hy
-      obtain rfl := (PMF.mem_support_pure_iff _ _).mp hy
+      supp_cases hy
       exact hinv
     | key =>
       erw [dhRealMachine_handle_key _ _ _ _ hi, Machine.closeEval_pure] at hy
-      obtain rfl := (PMF.mem_support_pure_iff _ _).mp hy
+      supp_cases hy
       have hmsg0 := hinv.slotMsg 0
       have hmsg1 := hinv.slotMsg 1
       have hrel0 := hinv.relImp 0
@@ -404,13 +405,13 @@ private theorem realEmpty_keep (F : DecodablePrimeOrderGroupFamily) (gen : ℕ �
         simp_all [dhRealKeyStep, DhState.started, DhState.setStarted, DhExps.get,
           DuplexState.get, DuplexState.set, AuthSlot.submit]
   · erw [dhRealMachine_handle_inr_inl, Machine.closeEval_pure] at hy
-    obtain rfl := (PMF.mem_support_pure_iff _ _).mp hy
+    supp_cases hy
     exact hinv
   · erw [dhRealMachine_handle_net_params, Machine.closeEval_pure] at hy
-    obtain rfl := (PMF.mem_support_pure_iff _ _).mp hy
+    supp_cases hy
     exact hinv
   · erw [dhRealMachine_handle_net_duplex, Machine.closeEval_pure] at hy
-    obtain rfl := (PMF.mem_support_pure_iff _ _).mp hy
+    supp_cases hy
     have hrel0 : ∀ i : Fin 2, (d.get i).released = true → (d.get i).msg.isSome = true :=
       fun i h => by rw [hinv.slotMsg i, hinv.relImp i h]; rfl
     obtain ⟨hrel', hmsg', -, -, -⟩ := duplexRouted_props ∅ a d hrel0
@@ -447,12 +448,7 @@ private theorem eval_exec_dhReal_empty (F : DecodablePrimeOrderGroupFamily)
   · intro (s : DhState F × DuplexState) hs
     change s ∈ ((fauthDuplex fun _ _ => true).init κ ∅ >>= fun d =>
       (dhProtocol F gen κ ∅).init >>= fun p => pure (p, d)).eval.support at hs
-    simp only [fauthDuplex, dhProtocol, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.bind_bind, PMF.pure_bind] at hs
-    rcases (PMF.mem_support_bind_iff _ _ _).mp hs with ⟨d, -, hs⟩
-    rcases (PMF.mem_support_bind_iff _ _ _).mp hs with ⟨x0, -, hs⟩
-    rcases (PMF.mem_support_bind_iff _ _ _).mp hs with ⟨x1, -, hs⟩
-    obtain rfl := (PMF.mem_support_pure_iff _ _).mp hs
+    supp_cases hs [fauthDuplex, dhProtocol]
     exact ⟨fun i => by fin_cases i <;> rfl,
       fun i h => by fin_cases i <;> simp [DuplexState.get] at h⟩
 
@@ -769,11 +765,7 @@ private theorem eval_exec_dhIdeal_empty (F : DecodablePrimeOrderGroupFamily)
   · intro (s : DhSimState × KeGroupState F) hs
     change s ∈ ((fkeGroup F gen).init κ ∅ >>= fun ke =>
       (dhSim F κ ∅).init >>= fun sim => pure (sim, ke)).eval.support at hs
-    simp only [fkeGroup, dhSim, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.bind_bind, PMF.pure_bind] at hs
-    rcases (PMF.mem_support_bind_iff _ _ _).mp hs with ⟨d, -, hs⟩
-    rcases (PMF.mem_support_bind_iff _ _ _).mp hs with ⟨k, -, hs⟩
-    obtain rfl := (PMF.mem_support_pure_iff _ _).mp hs
+    supp_cases hs [fkeGroup, dhSim]
     exact {
       keySome := rfl
       emptyOfNone := fun _ => ⟨rfl, rfl, rfl, rfl⟩

@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Execution
 public import CslibFrontier.Crypto.Protocols.UC.Linking
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Relating two machines through a state kernel
@@ -68,9 +69,7 @@ private theorem handler_kernel (M₁ M₂ : Machine OracleSpec.empty E) (Inv : M
   · refine ⟨?_, fun y hy => ?_⟩
     · simp only [closeEval_handler_coin M₁, closeEval_handler_coin M₂, pmf_norm]
       pmf_swap
-    · rw [closeEval_handler_coin] at hy
-      obtain ⟨a, -, ha⟩ := (PMF.mem_support_bind_iff _ _ _).mp hy
-      rw [(PMF.mem_support_pure_iff _ _).mp ha]
+    · supp_cases hy [closeEval_handler_coin M₂]
       exact hs
   · exact ⟨step e s hs, keep e s hs⟩
 

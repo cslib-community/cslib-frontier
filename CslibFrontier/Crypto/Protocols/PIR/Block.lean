@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.PIR.Collusion
 public import CslibFrontier.Crypto.Protocols.PIR.Cube
 public import CslibFrontier.Crypto.Protocols.PIR.SingleServer
 public import CslibFrontier.Languages.Probabilistic.Vector
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Private block retrieval
@@ -319,10 +320,7 @@ theorem IsCorrect.sumChunks [Fintype S] (m : ℕ) {P : Scheme (Option ι) S R Q 
     (P.sumChunks m).IsCorrect := by
   rw [Scheme.isCorrect_iff]
   intro x ⟨j₀, i₀⟩ _ q hrq
-  simp only [Scheme.sumChunks, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq,
-    ProbComp.mem_support_pi_iff] at hrq
-  obtain ⟨rqs, hrqs, -, rfl⟩ := hrq
+  supp_cases hrq [Scheme.sumChunks, ProbComp.mem_support_pi_iff] with ⟨rqs, hrqs, -, rfl⟩
   change (∑ s : S, ∑ j : Fin m,
     P.answer s (fun o => Option.elim o false (fun i => x (j, i))) ((rqs j).2 s)) = x (j₀, i₀)
   rw [Finset.sum_comm]

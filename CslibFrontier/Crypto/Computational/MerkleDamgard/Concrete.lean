@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Probabilistic.Time
 public import CslibFrontier.Crypto.Computational.MerkleDamgard.LengthStrengthened
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -64,8 +65,7 @@ section Overhead
 
 private theorem length_encUnary_bits_le (n m : ℕ) {k : List Bool} (hk : k.length = m) :
     (encProd encUnary encBits (n, k)).length ≤ 2 * n + 2 + m := by
-  simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply, hk]
-  omega
+  enc_len [hk]
 
 private theorem exists_computesInTime_post
     (post : ℕ × List Bool → List Bool × List Bool → List Bool × List Bool)

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.Hungarian.MemLayout
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Foundations.Data.List.RowMajor
 
 /-!
@@ -57,8 +58,7 @@ theorem exec_argminCode {w n bC M W : ℕ} {c : Fin n × Fin n → ℤ} {r : Fin
       | none => y.regs rj1 = n
       | some j₀ => y.regs rj1 = j₀.val ∧ y.regs rdelta = (vget s.minv j₀).toNat
   have hbody (y : Data 28) (hy : P (y.regs idx) y) (hlt : y.regs idx < n) :
-      ∃ z, ExecWithin w argminBody y z 11 ∧ P (y.regs idx + 1) z ∧
-        z.regs idx = y.regs idx + 1 := by
+      WP w argminBody y fun z t => t ≤ 11 ∧ z.regs idx = y.regs idx + 1 ∧ P (y.regs idx + 1) z := by
     obtain ⟨hr, hmem, hbAt⟩ := hy
     let j : Fin n := ⟨y.regs idx, hlt⟩
     have hby : BaseRegs n bC M y := hb.of_eq fun i hi => hr i (by omega)
@@ -73,24 +73,21 @@ theorem exec_argminCode {w n bC M W : ℕ} {c : Fin n × Fin n → ℤ} {r : Fin
       simp only [bAt, List.take_succ_finRange hlt, List.foldl_append, List.foldl_cons,
         List.foldl_nil]
       rfl
-    refine WP.exists_execWithin ?_
     unfold argminBody
     by_cases hu : vget s.used j = true
-    · wram_exec [hby.hbaseUsed, hby.hzero, hby.hone, hused_j, hu]
-      refine ⟨⟨fun i hi => by wram_simp [hr i hi], hmem, ?_⟩, by wram_simp⟩
+    · wram_exec * [hby.hbaseUsed, hby.hzero, hby.hone, hused_j, hu]
+      refine ⟨by wram_simp, fun i hi => by wram_simp [hr i hi], hmem, ?_⟩
       rw [hb_step, hgArgminStep.eq_def, ite_eq_left hu]
       cases hbk : bAt (y.regs idx) <;> rw [hbk] at hbAt
       · wram_simp [hbAt]
-      · constructor
-        · wram_simp [hbAt.1]
-        · wram_simp [hbAt.2]
+      · exact ⟨by wram_simp [hbAt.1], by wram_simp [hbAt.2]⟩
     · have huf : vget s.used j = false := Bool.eq_false_iff.mpr hu
       cases hbk : bAt (y.regs idx) with
       | none =>
         rw [hbk] at hbAt
-        wram_exec [hby.hbaseUsed, hby.hbaseMinv, hby.hzero, hby.hone, hby.hrn,
+        wram_exec * [hby.hbaseUsed, hby.hbaseMinv, hby.hzero, hby.hone, hby.hrn,
           hused_j, huf, hminv_j, hbAt]
-        refine ⟨⟨fun i hi => by wram_simp [hr i hi], hmem, ?_⟩, by wram_simp⟩
+        refine ⟨by wram_simp, fun i hi => by wram_simp [hr i hi], hmem, ?_⟩
         rw [hb_step, hgArgminStep.eq_def, ite_eq_right hu, hbk]
         exact ⟨by wram_simp; rfl, by wram_simp⟩
       | some j₀ =>
@@ -99,31 +96,16 @@ theorem exec_argminCode {w n bC M W : ℕ} {c : Fin n × Fin n → ℤ} {r : Fin
         have hj₀_ne : j₀.val ≠ n := ne_of_lt j₀.isLt
         have hm_j := (hSI.minv_bounds j).1
         have hm_j₀ := (hSI.minv_bounds j₀).1
-        wram_exec [hby.hbaseUsed, hby.hbaseMinv, hby.hzero, hby.hone, hby.hrn,
+        wram_exec * [hby.hbaseUsed, hby.hbaseMinv, hby.hzero, hby.hone, hby.hrn,
           hused_j, huf, hminv_j, hrj1, hrdelta, hj₀_ne]
         all_goals
-          refine ⟨⟨fun i hi => by wram_simp [hr i hi], hmem, ?_⟩, by wram_simp⟩
+          refine ⟨by wram_simp, fun i hi => by wram_simp [hr i hi], hmem, ?_⟩
           rw [hb_step, hgArgminStep.eq_def, ite_eq_right hu, hbk]
           dsimp only
         · rw [ite_eq_left (show vget s.minv j < vget s.minv j₀ by omega)]
           exact ⟨by wram_simp; rfl, by wram_simp⟩
         · rw [ite_eq_right (show ¬vget s.minv j < vget s.minv j₀ by omega)]
           exact ⟨by wram_simp [hrj1], by wram_simp [hrdelta]⟩
-  have hsetup : ∃ y₀,
-      ExecWithin w (ram[ rj1 ← rn; rdelta ← #0; idx ← #0 ] : Code .standard 28) x y₀ 3 ∧
-      P 0 y₀ ∧ y₀.regs idx = 0 := by
-    refine WP.exists_execWithin ?_
-    wram_exec [hb.hrn]
-    exact ⟨⟨fun i hi => by wram_simp, rfl, by
-      dsimp only [bAt, List.take, List.foldl]
-      wram_simp [hb.hrn]⟩, by wram_simp⟩
-  obtain ⟨y₀, hs₀, hP₀, hidx₀⟩ := hsetup
-  obtain ⟨y, hl, hPn, _⟩ := ExecWithin.loop_count P
-    (fun y hy => (hy.1 rn (by decide)).trans hb.hrn) hbody (by omega) (hidx₀ ▸ hP₀)
-  obtain ⟨hr, hmem, hb_n⟩ := hPn
-  have hbn_eq : bAt n = hgArgmin s := by
-    simp [bAt, hgArgmin, List.take_of_length_le (show (List.finRange n).length ≤ n by simp)]
-  rw [hbn_eq] at hb_n
   cases ha : hgArgmin s with
   | none =>
     have h1 := usedCount_all (hgArgmin_none ha)
@@ -131,8 +113,25 @@ theorem exec_argminCode {w n bC M W : ℕ} {c : Fin n × Fin n → ℤ} {r : Fin
     have h3 := card_lt_of_root_free hSI.matching hSI.root_free
     omega
   | some j₁ =>
-    rw [ha] at hb_n
-    exact ⟨y, j₁, (hs₀.seq hl).mono (by rw [hidx₀]; omega), hr, hmem, rfl, hb_n.1, hb_n.2⟩
+    have hbn_eq : bAt n = some j₁ := by
+      simpa [bAt, hgArgmin, List.take_of_length_le (show (List.finRange n).length ≤ n by simp)]
+        using ha
+    obtain ⟨y, hy, hr, hmem, hrj1, hrdelta⟩ : ∃ y, ExecWithin w argminCode x y (13 * n + 5) ∧
+        (∀ i : Fin 28, i.val < 18 → y.regs i = x.regs i) ∧ y.mem = x.mem ∧
+        y.regs rj1 = j₁.val ∧ y.regs rdelta = (vget s.minv j₁).toNat := by
+      refine WP.exists_execWithin ?_
+      wram_exec * [argminCode, hb.hrn]
+      refine WP.loop_count (N := n) (T := 11) P (by decide) (by wram_simp [hb.hrn])
+        (by wram_simp [Nat.zero_le])
+        (by
+          wram_simp [P, bAt, hb.hrn, List.take_zero, List.foldl_nil]
+          intro i hi
+          wram_simp)
+        (fun k hk v m hidx hy => hidx ▸ hbody _ (hidx.symm ▸ hy) (hidx ▸ hk))
+        fun v m _ ⟨hr, hmem, hb_n⟩ => ?_
+      rw [hbn_eq] at hb_n
+      exact ⟨by wram_simp; omega, hr, hmem, hb_n.1, hb_n.2⟩
+    exact ⟨y, j₁, hy, hr, hmem, rfl, hrj1, hrdelta⟩
 
 
 end Cslib.Algorithms.WordRAM.Hungarian

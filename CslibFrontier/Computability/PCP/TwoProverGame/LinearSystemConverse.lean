@@ -277,6 +277,77 @@ theorem commute_observable_marginalObservable (e : E) (u w : V) :
 
 variable [Finite E] (L : LinearSystem V E) {μ : PMF (E × V)}
 
+private theorem stateSolution_commute
+    (S : CommutingStrategy E V (V → Bool) Bool 𝒜)
+    (hμ : ∀ e, ∀ v ∈ L.support e, μ (e, v) ≠ 0)
+    (hA : ∀ e, (S.alice e).IsProjective)
+    (h : (L.game μ).commutingWinProb S = 1)
+    (e : E) (u : V) (hu : u ∈ L.support e) (w : V) (hw : w ∈ L.support e) :
+    (S.bob u).observable * (S.bob w).observable ≈[S.state; 0]
+      (S.bob w).observable * (S.bob u).observable := by
+  have ag : ∀ v ∈ L.support e, (S.bob v).observable ≈[S.state; 0] S.marginalObservable e v :=
+    fun v hv => (S.marginalObservable_approx L hμ h hv).symm
+  have hc : ∀ x y, Commute (S.bob x).observable (S.marginalObservable e y) :=
+    fun x y => S.commute_observable_marginalObservable e x y
+  have mem : ∀ v ∈ [u, w], (S.bob v).observable ≈[S.state; 0] S.marginalObservable e v := by
+    intro v hv
+    rcases List.mem_pair.mp hv with rfl | rfl
+    exacts [ag _ hu, ag _ hw]
+  have mem' : ∀ v ∈ [w, u], (S.bob v).observable ≈[S.state; 0] S.marginalObservable e v :=
+    fun v hv => mem v (by simp only [List.mem_cons, List.not_mem_nil] at hv ⊢; tauto)
+  have t₁ := list_prod_approx (fun v => (S.bob v).observable) (S.marginalObservable e) [u, w]
+    mem (fun x _ y _ => hc x y)
+  have t₂ := list_prod_approx (fun v => (S.bob v).observable) (S.marginalObservable e) [w, u]
+    mem' (fun x _ y _ => hc x y)
+  simp only [List.map_cons, List.map_nil, List.prod_cons, List.prod_nil, mul_one,
+    List.reverse_cons, List.reverse_nil, List.nil_append, List.cons_append] at t₁ t₂
+  have hcommA : S.marginalObservable e w * S.marginalObservable e u =
+      S.marginalObservable e u * S.marginalObservable e w := by
+    simp only [marginalObservable, (hA e).sum_smul_mul_sum_smul, mul_comm]
+  rw [hcommA] at t₁
+  exact (t₁.trans t₂.symm).mono (by norm_num)
+
+private theorem stateSolution_prod_eq
+    (S : CommutingStrategy E V (V → Bool) Bool 𝒜) (hne : ∀ e, ∃ v, μ (e, v) ≠ 0)
+    (hμ : ∀ e, ∀ v ∈ L.support e, μ (e, v) ≠ 0)
+    (hA : ∀ e, (S.alice e).IsProjective)
+    (h : (L.game μ).commutingWinProb S = 1)
+    (e : E) (l : List V) (hl : l.Perm (L.support e).toList) :
+    (l.map fun v => (S.bob v).observable).prod ≈[S.state; 0]
+      (signVal (L.parity e) : ℂ) • (1 : 𝒜) := by
+  have ag : ∀ v ∈ l, (S.bob v).observable ≈[S.state; 0] S.marginalObservable e v :=
+    fun v hv => (S.marginalObservable_approx L hμ h
+      (Finset.mem_toList.mp (hl.mem_iff.mp hv))).symm
+  have t := list_prod_approx (fun v => (S.bob v).observable) (S.marginalObservable e) l ag
+    (fun x _ y _ => S.commute_observable_marginalObservable e x y)
+  have hsign : ∀ a : V → Bool, (l.reverse.map fun v => (signVal (a v) : ℂ)).prod =
+      (signVal (parityOn (L.support e) a) : ℂ) := fun a => by
+    rw [List.map_reverse, List.prod_reverse, (hl.map _).prod_eq, Finset.prod_map_toList,
+      parityOn_eq_sum, BitString.signVal_sum]
+    push_cast
+    rfl
+  have hprod : (l.reverse.map (S.marginalObservable e)).prod =
+      ∑ a, (signVal (parityOn (L.support e) a) : ℂ) • (S.alice e).effect a := by
+    rw [list_prod_marginalObservable e (hA e)]
+    simp only [hsign]
+  have hsol : ∑ a, (signVal (parityOn (L.support e) a) : ℂ) • (S.alice e).effect a
+      ≈[S.state; 0] (signVal (L.parity e) : ℂ) • (1 : 𝒜) := by
+    have hsum := sum_approx_zero (φ := S.state) univ (fun a =>
+        ((signVal (parityOn (L.support e) a) : ℂ) - signVal (L.parity e)) • (S.alice e).effect a)
+      fun a _ => by
+        by_cases hs : L.Satisfies e a
+        · rw [LinearSystem.Satisfies] at hs
+          rw [hs, sub_self, zero_smul]
+          exact AlgState.approx_self _ _
+        · simpa using (S.effect_approx_zero_of_not_satisfies L hne h hs).smul
+            ((signVal (parityOn (L.support e) a) : ℂ) - signVal (L.parity e))
+    rw [AlgState.approx_iff] at hsum ⊢
+    convert hsum using 2
+    rw [sub_zero, ← (S.alice e).sum_effect, smul_sum, ← sum_sub_distrib]
+    simp only [sub_smul]
+  rw [hprod] at t
+  exact (t.trans hsol).mono (by norm_num)
+
 /-- **Perfect strategies give operator solutions in the state**
 [Cleve, Liu and Slofstra, §3, Proposition 7][CleveLiuSlofstra2017]: if a projective
 commuting-operator strategy wins the game of a linear constraint system with certainty, for a
@@ -290,61 +361,8 @@ noncomputable def stateSolution
   op v := (S.bob v).observable
   isSelfAdjoint v := (S.bob v).isSelfAdjoint_observable
   mul_self v := Measurement.observable_mul_self (hB v)
-  commute e u hu w hw := by
-    have ag : ∀ v ∈ L.support e, (S.bob v).observable ≈[S.state; 0] S.marginalObservable e v :=
-      fun v hv => (S.marginalObservable_approx L hμ h hv).symm
-    have hc : ∀ x y, Commute (S.bob x).observable (S.marginalObservable e y) :=
-      fun x y => S.commute_observable_marginalObservable e x y
-    have mem : ∀ v ∈ [u, w], (S.bob v).observable ≈[S.state; 0] S.marginalObservable e v := by
-      intro v hv
-      rcases List.mem_pair.mp hv with rfl | rfl
-      exacts [ag _ hu, ag _ hw]
-    have mem' : ∀ v ∈ [w, u], (S.bob v).observable ≈[S.state; 0] S.marginalObservable e v :=
-      fun v hv => mem v (by simp only [List.mem_cons, List.not_mem_nil] at hv ⊢; tauto)
-    have t₁ := list_prod_approx (fun v => (S.bob v).observable) (S.marginalObservable e) [u, w]
-      mem (fun x _ y _ => hc x y)
-    have t₂ := list_prod_approx (fun v => (S.bob v).observable) (S.marginalObservable e) [w, u]
-      mem' (fun x _ y _ => hc x y)
-    simp only [List.map_cons, List.map_nil, List.prod_cons, List.prod_nil, mul_one,
-      List.reverse_cons, List.reverse_nil, List.nil_append, List.cons_append] at t₁ t₂
-    have hcommA : S.marginalObservable e w * S.marginalObservable e u =
-        S.marginalObservable e u * S.marginalObservable e w := by
-      simp only [marginalObservable, (hA e).sum_smul_mul_sum_smul, mul_comm]
-    rw [hcommA] at t₁
-    exact (t₁.trans t₂.symm).mono (by norm_num)
-  prod_eq e l hl := by
-    have ag : ∀ v ∈ l, (S.bob v).observable ≈[S.state; 0] S.marginalObservable e v :=
-      fun v hv => (S.marginalObservable_approx L hμ h
-        (Finset.mem_toList.mp (hl.mem_iff.mp hv))).symm
-    have t := list_prod_approx (fun v => (S.bob v).observable) (S.marginalObservable e) l ag
-      (fun x _ y _ => S.commute_observable_marginalObservable e x y)
-    have hsign : ∀ a : V → Bool, (l.reverse.map fun v => (signVal (a v) : ℂ)).prod =
-        (signVal (parityOn (L.support e) a) : ℂ) := fun a => by
-      rw [List.map_reverse, List.prod_reverse, (hl.map _).prod_eq, Finset.prod_map_toList,
-        parityOn_eq_sum, BitString.signVal_sum]
-      push_cast
-      rfl
-    have hprod : (l.reverse.map (S.marginalObservable e)).prod =
-        ∑ a, (signVal (parityOn (L.support e) a) : ℂ) • (S.alice e).effect a := by
-      rw [list_prod_marginalObservable e (hA e)]
-      simp only [hsign]
-    have hsol : ∑ a, (signVal (parityOn (L.support e) a) : ℂ) • (S.alice e).effect a
-        ≈[S.state; 0] (signVal (L.parity e) : ℂ) • (1 : 𝒜) := by
-      have hsum := sum_approx_zero (φ := S.state) univ (fun a =>
-          ((signVal (parityOn (L.support e) a) : ℂ) - signVal (L.parity e)) • (S.alice e).effect a)
-        fun a _ => by
-          by_cases hs : L.Satisfies e a
-          · rw [LinearSystem.Satisfies] at hs
-            rw [hs, sub_self, zero_smul]
-            exact AlgState.approx_self _ _
-          · simpa using (S.effect_approx_zero_of_not_satisfies L hne h hs).smul
-              ((signVal (parityOn (L.support e) a) : ℂ) - signVal (L.parity e))
-      rw [AlgState.approx_iff] at hsum ⊢
-      convert hsum using 2
-      rw [sub_zero, ← (S.alice e).sum_effect, smul_sum, ← sum_sub_distrib]
-      simp only [sub_smul]
-    rw [hprod] at t
-    exact (t.trans hsol).mono (by norm_num)
+  commute e u hu w hw := by exact S.stateSolution_commute L hμ hA h e u hu w hw
+  prod_eq e l hl := by exact S.stateSolution_prod_eq L hne hμ hA h e l hl
 
 end CommutingStrategy
 

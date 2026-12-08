@@ -16,7 +16,6 @@ public import CslibFrontier.Logics.Propositional.CuttingPlanes.ChvatalRank
 public import CslibFrontier.Logics.Propositional.LineProof
 public import CslibFrontier.Logics.Propositional.Pigeonhole
 public import CslibFrontier.Logics.Propositional.Resolution.Proof
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Logics.Propositional.Algebraic.Boolean
@@ -500,9 +499,7 @@ private noncomputable def litPoly {V R : Type*} [CommRing R] (l : Literal V) :
 omit [DecidableEq V] [LinearOrder R] in
 private theorem litPoly_totalDegree_le (l : Literal V) :
     (litPoly (R := R) l).totalDegree ≤ 1 := by
-  rcases l with ⟨v, _ | _⟩
-  · exact totalDegree_one_sub_X_le v
-  · exact totalDegree_X_le v
+  rcases l with ⟨v, _ | _⟩ <;> simp only [litPoly, Bool.cond_false, Bool.cond_true] <;> total_degree
 
 omit [DecidableEq V] in
 private theorem litPoly_grows {k : Variant} {Γ : Set (MvPolynomial V R)}
@@ -1057,7 +1054,7 @@ theorem IsProof.totalDegree_le {I E : Set (MvPolynomial σ R)} {d : ℕ}
   refine LineProof.holds h (fun _ hf => hf.2) fun r hr hp => ?_
   cases hr with
   | eqMul _ _ hd => exact hd
-  | const _ => rw [totalDegree_C]; omega
+  | const _ => simp
   | sq s hd => exact (totalDegree_pow _ _).trans (by omega)
   | add a b => exact totalDegree_add_le (hp a (by simp)) (hp b (by simp))
   | smul _ a => exact (totalDegree_C_mul_le _ _).trans (hp a (by simp))

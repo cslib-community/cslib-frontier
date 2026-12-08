@@ -207,8 +207,8 @@ private noncomputable def sigmaZKSimCertificate (cfg : SigmaZKParams W X T E Z)
           (computable_verify h.verify) h.sampleChallenge (isPPTOn_simComp h.sim)).preprocess
           (input := encHandlerCall (encPPTParam 2) (encFinite Unit) encBits)
           (prepare := fun x : PPTParam 2 × (Unit × List Bool) × List Bool =>
-            (x.1, realP.queryDecoder.decode x.2.1.2, wc.decode x.2.2))
-          (by polytime [wc, encHandlerCall])).map
+            ⟨x.1, realP.queryDecoder.decode x.2.1.2, wc.decode x.2.2⟩)
+          (by open scoped SigmaZKInternal in polytime [wc, encHandlerCall])).map
         (f := fun y : SigmaZKRealR X T E Z × SigmaZKSimState X T E Z =>
           (realP.reply y.1, wc.enc y.2))
         ((ComputableInPolyTime.fst _ _).encoding_comp.prod

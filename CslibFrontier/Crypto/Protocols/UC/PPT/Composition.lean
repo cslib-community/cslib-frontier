@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Link
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 
@@ -385,8 +386,7 @@ def PPTCertificate.compOfBoundedState :
       change (encProd (a.codec p.secParam p.corrupted).enc (d.codec p.secParam p.corrupted).enc
         (v.1.2, v.2)).length ≤ (encProd (a.codec p.secParam p.corrupted).enc
         (d.codec p.secParam p.corrupted).enc (st.1, st.2)).length + growth p req.2
-      simp only [length_encProd, growth]
-      omega)
+      enc_len [growth])
 
 /-- The composed certificate uses the paired encodings of the supplied certificates. -/
 @[simp] theorem PPTCertificate.compOfBoundedState_codec :
@@ -637,9 +637,8 @@ theorem PPTCertificate.isPPT_comp_of_steady_budget (a : PPTCertificate A iJ iE)
     change (encProd (a.codec p.secParam p.corrupted).enc (d.codec p.secParam p.corrupted).enc
       (v.1.2, v.2)).length ≤ (encProd (a.codec p.secParam p.corrupted).enc
       (d.codec p.secParam p.corrupted).enc (st.1, st.2)).length + growth p req.2
-    simp only [length_encProd, growth]
     generalize K p req.2 * budget p req.2 = kb at callee ⊢
-    omega
+    enc_len [growth]
 
 /-- A strict polynomial-time certificate for a composite whose callee has no bound on its state.
 The callee `D`, with certificate `d`, answers a request with a reply that exceeds its encoded
@@ -870,6 +869,6 @@ theorem PPTCertificate.isPPT_comp_of_stepRel (a : PPTCertificate A iJ iE)
     change (encProd (a.codec p.secParam p.corrupted).enc (d.codec p.secParam p.corrupted).enc
       (v.1.2, v.2)).length ≤ (encProd (a.codec p.secParam p.corrupted).enc
       (d.codec p.secParam p.corrupted).enc (st.1, st.2)).length + _
-    simp only [length_encProd]; omega
+    enc_len
 
 end Cslib.Crypto.Protocols.UC

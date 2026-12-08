@@ -88,11 +88,12 @@ open Finset MvPolynomial Filter Asymptotics
 
 variable {m n : ℕ} {R : Type*} [CommRing R]
 
+open Classical in
 /-- The monomials of the lines `ls` with variables in at least `b` distinct holes of which no
 product of distinct variables is an input of `F`. -/
 private noncomputable def liveLarge (F ls : List (MvPolynomial (Fin m × Fin n) R)) (b : ℕ) :
-    Finset (Fin m × Fin n →₀ ℕ) := by
-  classical exact {s ∈ ls.toFinset.biUnion support |
+    Finset (Fin m × Fin n →₀ ℕ) :=
+  {s ∈ ls.toFinset.biUnion support |
     b ≤ #(s.support.image Prod.snd) ∧ ∀ t ⊆ s.support, ∏ v ∈ t, X v ∉ F}
 
 private theorem mem_liveLarge {F ls : List (MvPolynomial (Fin m × Fin n) R)} {b : ℕ}

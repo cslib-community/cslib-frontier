@@ -146,16 +146,13 @@ private theorem selMemBagProg_realizes :
   unfold selMemBagProg
   realize
   obtain ⟨h2, hfit⟩ := h
-  have h1 : Fits w 1 := h2.of_le (by decide)
-  have h2_ne : 2 ≠ 0 := by decide
   refine iterationSafe_of_stepInv _ _ w _
     (fun (j : ℕ) (st : SelMemState) (_ : Memory.State) =>
       st.cur + j = d.ptr + d.len ∧ st.found ≤ 1)
     (fun j st m ⟨hcur, hfd⟩ => ?_)
     ⟨rfl, Nat.zero_le _⟩
   dsimp only [selMemStep]
-  have hcur_fit : Fits w (st.cur + 1) := hfit.of_le (by omega)
-  refine ⟨by repeat (first | split | assumption | refine And.intro ?_ ?_),
+  refine ⟨by repeat (first | split | fits),
     Nat.add_right_comm st.cur 1 j ▸ hcur, ?_⟩
   change (if st.curM % 2 = 1 then
       if d.target = m.mem st.cur then 1 else st.found
@@ -315,10 +312,9 @@ theorem keyMaskProg_realizes :
   realize [selMemBagProg_realizes]
   · exact h.1.of_le (by decide)
   · obtain ⟨h2, hfitB, hfitP, hpow⟩ := h
-    have h1 : Fits w 1 := h2.of_le (by decide)
     refine iterationSafe_maskLoop _ _ KeyMaskState.curP KeyMaskState.pow2 KeyMaskState.acc
       rfl rfl rfl hfitP hpow fun st m hcur_fit hp2_fit hacc1_fit hacc0_fit => ⟨?_, ?_⟩
-    · repeat (first | split | assumption | refine And.intro ?_ ?_)
+    · repeat (first | split | assumption | fits | refine And.intro ?_ ?_)
     · unfold keyMaskStep; dsimp only
       rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_bind,
         selMemBagProg_state]
@@ -425,11 +421,10 @@ theorem restrictMaskProg_realizes :
   realize [bagMemProg_realizes]
   · exact h.1.of_le (by decide)
   · obtain ⟨h2, hfitB, hfitP, hpow⟩ := h
-    have h1 : Fits w 1 := h2.of_le (by decide)
     have h2_ne : 2 ≠ 0 := by decide
     refine iterationSafe_maskLoop _ _ RestrictState.curP RestrictState.pow2 RestrictState.acc
       rfl rfl rfl hfitP hpow fun st m hcur_fit hp2_fit hacc1_fit hacc0_fit => ⟨?_, ?_⟩
-    · repeat (first | split | assumption | refine And.intro ?_ ?_)
+    · repeat (first | split | assumption | fits | refine And.intro ?_ ?_)
     · unfold restrictStep; dsimp only
       rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_bind,
         bagMemProg_state]

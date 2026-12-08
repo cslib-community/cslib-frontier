@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
@@ -177,31 +178,71 @@ strict PPT two-stage adversary has negligible advantage. -/
 
 /-! ### Word-level reduction -/
 
+/-- Security parameter and adversary-chosen index word for one adaptive doubling run. -/
+private structure StepParams where
+  /-- Unary security parameter. -/
+  secParam : ℕ
+  /-- Adversary-chosen index word. -/
+  indexBits : List Bool
+
+/-- Frame the unary security parameter before the index word. -/
+private enc_structure encStepParams : StepParams where
+  secParam : encUnary,
+  indexBits : encBits
+
+/-- Fixed parameters and sampled row-matrix bits passed to each doubling step. -/
+private structure StepInput where
+  /-- Security parameter and chosen index word. -/
+  params : StepParams
+  /-- Sampled initial label-matrix bits. -/
+  matrixBits : List Bool
+
+/-- Frame the step parameters before the sampled matrix word. -/
+private enc_structure encStepInput : StepInput where
+  params : encStepParams,
+  matrixBits : encBits
+
+/-- Current step counter and active hot-wire index in the doubling loop. -/
+private structure StepPosition where
+  /-- Completed doubling-step count. -/
+  step : ℕ
+  /-- Binary index of the active hot wire at the current level. -/
+  hot : ℕ
+
+/-- Frame the unary step counter before the unary hot-wire index. -/
+private enc_structure encStepPosition : StepPosition where
+  step : encUnary,
+  hot : encUnary
+
+/-- Loop state of the word-level doubling reduction. -/
+private structure StepState where
+  /-- Current step counter and active hot-wire index. -/
+  pos : StepPosition
+  /-- Current level's evaluation labels. -/
+  evalLabels : List (List Bool)
+  /-- Accumulated ciphertexts from completed doubling steps. -/
+  ciphertexts : List (List Bool)
+
+/-- Frame the loop position before the right-nested evaluation-label and ciphertext lists. -/
+private enc_structure encStepState : StepState where
+  pos : encStepPosition,
+  evalLabels : (encList encBits),
+  ciphertexts : (encList encBits)
+
 section Reduction
 
-private abbrev StepInput : Type := (ℕ × List Bool) × List Bool
-private abbrev StepState : Type := (ℕ × ℕ) × (List (List Bool) × List (List Bool))
-
-private def encStepInput : StepInput ↪ List Bool :=
-  encProd (encProd encUnary encBits) encBits
-
-private def encStepState : StepState ↪ List Bool :=
-  encProd (encProd encUnary encUnary) (encProd (encList encBits) (encList encBits))
-
-private def stepCts (st : StepState) : List (List Bool) := st.2.2
-
 private def wordInit (p : StepInput) : StepState :=
-  let a0 := BitString.listRow (p.1.1 + 2) 0 p.2
-  ((0, if p.1.2.getD 0 false then 1 else 0), ([a0, a0], []))
+  let a0 := BitString.listRow (p.params.secParam + 2) 0 p.matrixBits
+  ⟨⟨0, if p.params.indexBits.getD 0 false then 1 else 0⟩, [a0, a0], []⟩
 
 private def stepReq (p : StepInput) (st : StepState) : List Bool :=
-  let k := p.1.1
-  let t := st.1.1
-  let hot := st.1.2
-  let evalLabels := st.2.1
+  let k := p.params.secParam
+  let t := st.pos.step
+  let hot := st.pos.hot
+  let evalLabels := st.evalLabels
   let zero := List.replicate (k + 2) false
   let hotLabel := (evalLabels.getD hot [] ++ zero).take (k + 2)
-  hotLabel ++ (BitString.lowBits k t ++ [p.1.2.getD (t + 1) false])
+  hotLabel ++ (BitString.lowBits k t ++ [p.params.indexBits.getD (t + 1) false])
 
 private def stepYsMasked (hash : List Bool → List Bool → List Bool)
     (k t hot : ℕ) (evalLabels : List (List Bool)) : List (List Bool) :=
@@ -221,21 +262,21 @@ private def stepNextEval (k : ℕ) (evalLabels ys : List (List Bool)) : List (Li
 
 private def stepCont (hash : List Bool → List Bool → List Bool)
     (p : StepInput) (st : StepState) (rShort : List Bool) : StepState :=
-  let k := p.1.1
+  let k := p.params.secParam
   let zero := List.replicate (k + 2) false
-  let aNew := BitString.listRow (k + 2) (st.1.1 + 1) p.2
+  let aNew := BitString.listRow (k + 2) (st.pos.step + 1) p.matrixBits
   let r := (rShort ++ zero).take (k + 2)
-  let ysMasked := stepYsMasked hash k st.1.1 st.1.2 st.2.1
+  let ysMasked := stepYsMasked hash k st.pos.step st.pos.hot st.evalLabels
   let otherSum := BitString.listXor (k + 2) ysMasked
   let ct := BitString.listXor (k + 2) [aNew, r, otherSum]
-  let ys := stepYs r st.1.2 st.2.1 ysMasked
-  let nextEval := stepNextEval k st.2.1 ys
-  let nextHot := 2 * st.1.2 + if p.1.2.getD (st.1.1 + 1) false then 1 else 0
-  ((st.1.1 + 1, nextHot), (nextEval, st.2.2 ++ [ct]))
+  let ys := stepYs r st.pos.hot st.evalLabels ysMasked
+  let nextEval := stepNextEval k st.evalLabels ys
+  let nextHot := 2 * st.pos.hot + if p.params.indexBits.getD (st.pos.step + 1) false then 1 else 0
+  ⟨⟨st.pos.step + 1, nextHot⟩, nextEval, st.ciphertexts ++ [ct]⟩
 
 private def wordStep (hash : List Bool → List Bool → List Bool)
     (p : StepInput) (st : StepState) : WordOracleComp Unit StepState := do
-  let rShort ← List.take (p.1.1 + 2) <$>
+  let rShort ← List.take (p.params.secParam + 2) <$>
     ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), stepReq p st)
   pure (stepCont hash p st rShort)
 
@@ -249,9 +290,9 @@ noncomputable def oneHotReduction {σ : Type} (hash : List Bool → List Bool �
     let (x, st) ← ProbOracleComp.sample ((B k).choose ())
     if x.length = width k + 1 ∧ width k ≤ 2 ^ k then do
       let A ← ProbOracleComp.sample (BitString.sampleList ((width k + 1) * (k + 2)))
-      let finalState ← OracleComp.iterate (width k) (wordStep hash ((k, x), A))
-        (wordInit ((k, x), A))
-      ProbOracleComp.sample ((B k).guess st (some (A ++ (stepCts finalState).flatten)))
+      let finalState ← OracleComp.iterate (width k) (wordStep hash ⟨⟨k, x⟩, A⟩)
+        (wordInit ⟨⟨k, x⟩, A⟩)
+      ProbOracleComp.sample ((B k).guess st (some (A ++ finalState.ciphertexts.flatten)))
     else ProbOracleComp.sample ((B k).guess st none)
 
 end Reduction
@@ -261,11 +302,12 @@ end Reduction
 section Legality
 
 private theorem length_stepReq_drop_take (k : ℕ) (x A : List Bool) (st : StepState) :
-    (stepReq ((k, x), A) st).length = 2 * k + 3 ∧
-      ((stepReq ((k, x), A) st).drop (k + 2)).take k = BitString.lowBits k st.1.1 := by
+    (stepReq ⟨⟨k, x⟩, A⟩ st).length = 2 * k + 3 ∧
+      ((stepReq ⟨⟨k, x⟩, A⟩ st).drop (k + 2)).take k = BitString.lowBits k st.pos.step := by
   simp only [stepReq, List.length_append, List.length_cons, List.length_nil, List.length_take,
     List.length_replicate, BitString.length_lowBits]
-  have hprefix : ((st.2.1.getD st.1.2 [] ++ List.replicate (k + 2) false).take (k + 2)).length =
+  have hprefix :
+      ((st.evalLabels.getD st.pos.hot [] ++ List.replicate (k + 2) false).take (k + 2)).length =
       k + 2 := by
     simp [List.length_take]
   refine ⟨by omega, ?_⟩
@@ -275,21 +317,21 @@ private theorem length_stepReq_drop_take (k : ℕ) (x A : List Bool) (st : StepS
 private theorem isCostBounded_wordStep (hash : List Bool → List Bool → List Bool)
     (k : ℕ) (x A : List Bool) (τ : BitString k) (st : StepState) :
     OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (CCR.tweakCost k τ))
-      (wordStep hash ((k, x), A) st)
-      (if BitString.lowBits k st.1.1 = List.ofFn τ then 1 else 0) := by
+      (wordStep hash ⟨⟨k, x⟩, A⟩ st)
+      (if BitString.lowBits k st.pos.step = List.ofFn τ then 1 else 0) := by
   have ⟨hlen, hdrop⟩ := length_stepReq_drop_take k x A st
   refine (((OracleComp.isCostBounded_map_iff _ _ _).mpr
-      (ProbOracleComp.isCostBounded_query (CCR.tweakCost k τ) ((), stepReq ((k, x), A) st))).bind
+      (ProbOracleComp.isCostBounded_query (CCR.tweakCost k τ) ((), stepReq ⟨⟨k, x⟩, A⟩ st))).bind
     fun _ => OracleComp.IsCostBounded.pure _ 0).mono ?_
   simp only [CCR.tweakCost, hlen, hdrop, true_and, Nat.add_zero, le_refl]
 
 private theorem isCostBounded_iterate_wordStep (hash : List Bool → List Bool → List Bool)
     (k : ℕ) (x A : List Bool) (τ : BitString k) (c : ℕ) (hc : c ≤ 2 ^ k) :
     OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (CCR.tweakCost k τ))
-      (OracleComp.iterate c (wordStep hash ((k, x), A)) (wordInit ((k, x), A)))
+      (OracleComp.iterate c (wordStep hash ⟨⟨k, x⟩, A⟩) (wordInit ⟨⟨k, x⟩, A⟩))
       (if ∃ j < c, BitString.lowBits k j = List.ofFn τ then 1 else 0) ∧
-    ∀ st ∈ (OracleComp.iterate c (wordStep hash ((k, x), A)) (wordInit ((k, x), A))).support,
-      st.1.1 = c := by
+    ∀ st ∈ (OracleComp.iterate c (wordStep hash ⟨⟨k, x⟩, A⟩) (wordInit ⟨⟨k, x⟩, A⟩)).support,
+      st.pos.step = c := by
   induction c with
   | zero =>
     refine ⟨OracleComp.IsCostBounded.pure _ _, fun st hst => ?_⟩
@@ -353,9 +395,9 @@ variable {hash : List Bool → List Bool → List Bool} {width : ℕ → ℕ}
   (hpow : PolynomiallyBounded (fun k => 2 ^ width k))
 
 private def StepInv (p : StepInput) (i : ℕ) (st : StepState) : Prop :=
-  st.1.1 = i ∧ st.1.2 < 2 ^ (i + 1) ∧ st.2.1.length = 2 ^ (i + 1) ∧
-    (∀ w ∈ st.2.1, w.length = p.1.1 + 2) ∧ st.2.2.length = i ∧
-    (∀ w ∈ st.2.2, w.length = p.1.1 + 2)
+  st.pos.step = i ∧ st.pos.hot < 2 ^ (i + 1) ∧ st.evalLabels.length = 2 ^ (i + 1) ∧
+    (∀ w ∈ st.evalLabels, w.length = p.params.secParam + 2) ∧ st.ciphertexts.length = i ∧
+    (∀ w ∈ st.ciphertexts, w.length = p.params.secParam + 2)
 
 private theorem stepInv_init (p : StepInput) : StepInv p 0 (wordInit p) := by
   refine ⟨rfl, ?_, by simp [wordInit], ?_, rfl, by simp [wordInit]⟩
@@ -372,10 +414,11 @@ private theorem stepInv_step (hash : List Bool → List Bool → List Bool)
   supp_cases hnext [wordStep] with ⟨rRaw, -, hnext⟩
   rcases hnext with rfl
   rcases hst with ⟨ht, hhot, hlen, hmem, hcts, hctsMem⟩
-  have hysMem : ∀ (r : List Bool) (idx : ℕ), idx < st.2.1.length →
-      ((stepYs ((r ++ List.replicate (p.1.1 + 2) false).take (p.1.1 + 2))
-        st.1.2 st.2.1 (stepYsMasked hash p.1.1 st.1.1 st.1.2 st.2.1)).getD idx []).length =
-        p.1.1 + 2 := by
+  have hysMem : ∀ (r : List Bool) (idx : ℕ), idx < st.evalLabels.length →
+      ((stepYs ((r ++ List.replicate (p.params.secParam + 2) false).take (p.params.secParam + 2))
+        st.pos.hot st.evalLabels
+        (stepYsMasked hash p.params.secParam st.pos.step st.pos.hot st.evalLabels)).getD
+          idx []).length = p.params.secParam + 2 := by
     intro r idx hidx
     rw [stepYs, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simp [hidx]),
       Option.getD_some, List.getElem_map, List.getElem_range]
@@ -386,7 +429,7 @@ private theorem stepInv_step (hash : List Bool → List Bool → List Bool)
       simp [h0, List.length_take]
   refine ⟨by simp [stepCont, ht], ?_, ?_, ?_, ?_, ?_⟩
   · simp only [stepCont, pow_succ']
-    cases p.1.2.getD (st.1.1 + 1) false <;> simp <;> omega
+    cases p.params.indexBits.getD (st.pos.step + 1) false <;> simp <;> omega
   · simp only [stepCont, stepNextEval, List.length_flatMap, List.length_cons, List.length_nil,
       List.map_const', List.sum_replicate, List.length_range, smul_eq_mul, hlen, pow_succ',
       Nat.mul_comm]
@@ -404,36 +447,39 @@ private theorem stepInv_step (hash : List Bool → List Bool → List Bool)
     · simp [BitString.length_listXor]
 
 private theorem length_encStepState_le (width : ℕ → ℕ) (p : StepInput) (i : ℕ)
-    (hi : i ≤ width p.1.1) (st : StepState) (hst : StepInv p i st) :
+    (hi : i ≤ width p.params.secParam) (st : StepState) (hst : StepInv p i st) :
     (encStepState st).length ≤
-      4 * width p.1.1 + 4 * 2 ^ width p.1.1 +
-        6 * (2 * 2 ^ width p.1.1 * (2 * (p.1.1 + 2) + 1)) + 9 := by
+      4 * width p.params.secParam + 4 * 2 ^ width p.params.secParam +
+        6 * (2 * 2 ^ width p.params.secParam * (2 * (p.params.secParam + 2) + 1)) + 9 := by
   rcases hst with ⟨ht, hhot, hlen, hmem, hcts, hctsMem⟩
-  have h1 : st.1.1 ≤ width p.1.1 := by omega
-  have hpow2 : 2 ^ (i + 1) ≤ 2 * 2 ^ width p.1.1 := by
-    simpa [pow_succ'] using Nat.pow_le_pow_right two_pos (by omega : i + 1 ≤ width p.1.1 + 1)
-  have h2 : st.1.2 ≤ 2 * 2 ^ width p.1.1 := by omega
-  have h3 : (encList encBits st.2.1).length ≤ 2 * 2 ^ width p.1.1 * (2 * (p.1.1 + 2) + 1) :=
+  have h1 : st.pos.step ≤ width p.params.secParam := by omega
+  have hpow2 : 2 ^ (i + 1) ≤ 2 * 2 ^ width p.params.secParam := by
+    simpa [pow_succ'] using
+      Nat.pow_le_pow_right two_pos (by omega : i + 1 ≤ width p.params.secParam + 1)
+  have h2 : st.pos.hot ≤ 2 * 2 ^ width p.params.secParam := by omega
+  have h3 : (encList encBits st.evalLabels).length ≤
+      2 * 2 ^ width p.params.secParam * (2 * (p.params.secParam + 2) + 1) :=
     length_encList_le_mul encBits (by omega) fun w hw => by rw [encBits_apply, hmem w hw]
-  have h4 : (encList encBits st.2.2).length ≤ 2 * 2 ^ width p.1.1 * (2 * (p.1.1 + 2) + 1) := by
+  have h4 : (encList encBits st.ciphertexts).length ≤
+      2 * 2 ^ width p.params.secParam * (2 * (p.params.secParam + 2) + 1) := by
     refine length_encList_le_mul encBits ?_ fun w hw => by rw [encBits_apply, hctsMem w hw]
-    have hpow1 : width p.1.1 < 2 ^ width p.1.1 := Nat.lt_two_pow_self
+    have hpow1 : width p.params.secParam < 2 ^ width p.params.secParam := Nat.lt_two_pow_self
     omega
-  enc_len [encStepState]
+  enc_len [encStepState_apply, encStepStateFields, encStepPosition_apply, encStepPositionFields]
 
 private theorem stepReq_polyTime :
     ComputableInPolyTime (fun pair : StepInput × StepState => stepReq pair.1 pair.2)
       (encProd encStepInput encStepState) encBits := by
   unfold stepReq
-  have hk : ComputableInPolyTime (fun pair : StepInput × StepState => pair.1.1.1)
-      (encProd encStepInput encStepState) encUnary := by polytime [encStepInput]
-  have ht : ComputableInPolyTime (fun pair : StepInput × StepState => pair.2.1.1)
-      (encProd encStepInput encStepState) encUnary := by polytime [encStepState]
+  have hk : ComputableInPolyTime (fun pair : StepInput × StepState => pair.1.params.secParam)
+      (encProd encStepInput encStepState) encUnary := by polytime
+  have ht : ComputableInPolyTime (fun pair : StepInput × StepState => pair.2.pos.step)
+      (encProd encStepInput encStepState) encUnary := by polytime
   have htw : ComputableInPolyTime
-      (fun pair : StepInput × StepState => BitString.lowBits pair.1.1.1 pair.2.1.1)
+      (fun pair : StepInput × StepState => BitString.lowBits pair.1.params.secParam pair.2.pos.step)
       (encProd encStepInput encStepState) encBits :=
     ComputableInPolyTime.bitsLow hk (ComputableInPolyTime.unary_to_binary.comp ht)
-  polytime [encStepInput, encStepState]
+  polytime
 
 include hh in
 @[local fun_prop]
@@ -488,33 +534,35 @@ private theorem stepCont_polyTime :
       stepCont hash q.1.1 q.1.2 q.2)
       (encProd (encProd encStepInput encStepState) encBits) encStepState := by
   unfold stepCont
-  polytime [encStepInput, encStepState, BitString.listRow]
+  polytime [BitString.listRow]
 
 include hh hw hpow in
 private theorem isOraclePPTOn_iterateWordStep :
     IsOraclePPTOn encStepInput encStepState
-      (fun p => OracleComp.iterate (width p.1.1) (wordStep hash p) (wordInit p)) := by
-  have hcount : ComputableInPolyTime (fun p : StepInput => width p.1.1) encStepInput encUnary :=
-    hw.comp (by polytime [encStepInput])
+      (fun p => OracleComp.iterate (width p.params.secParam) (wordStep hash p) (wordInit p)) := by
+  have hcount : ComputableInPolyTime (fun p : StepInput => width p.params.secParam)
+      encStepInput encUnary := hw.comp (by polytime)
   have hinit : ComputableInPolyTime wordInit encStepInput encStepState := by
     unfold wordInit
-    polytime [encStepInput, encStepState, BitString.listRow]
+    polytime [BitString.listRow]
   have hstep : IsOraclePPTOn (encProd encStepInput encStepState) encStepState
       (fun pair => wordStep hash pair.1 pair.2) := by
     unfold wordStep
     exact IsOraclePPTOn.bind_with
-      (IsOraclePPTOn.query_take () stepReq_polyTime (by polytime [encStepInput]))
+      (IsOraclePPTOn.query_take () stepReq_polyTime (by polytime))
       (stepCont_polyTime hh).isOraclePPTOn
-  have hk_poly : PolyBounded (fun p : StepInput => (encStepInput p).length) (fun p => p.1.1) :=
-    PolyBounded.self.mono fun p => by enc_len [encStepInput]
+  have hk_poly : PolyBounded (fun p : StepInput => (encStepInput p).length)
+      (fun p => p.params.secParam) :=
+    PolyBounded.self.mono fun p => by
+      enc_len [encStepInput_apply, encStepInputFields, encStepParams_apply, encStepParamsFields]
   have h2w : PolyBounded (fun p : StepInput => (encStepInput p).length)
-      (fun p => 2 ^ width p.1.1) :=
+      (fun p => 2 ^ width p.params.secParam) :=
     PolyBounded.of_polynomiallyBounded_comp (p := fun k => 2 ^ width k) hpow hk_poly
   have hw_poly : PolyBounded (fun p : StepInput => (encStepInput p).length)
-      (fun p => width p.1.1) := h2w.mono fun p => Nat.lt_two_pow_self.le
+      (fun p => width p.params.secParam) := h2w.mono fun p => Nat.lt_two_pow_self.le
   have hsize : PolyBounded (fun p : StepInput => (encStepInput p).length) (fun p =>
-      4 * width p.1.1 + 4 * 2 ^ width p.1.1 +
-        6 * (2 * 2 ^ width p.1.1 * (2 * (p.1.1 + 2) + 1)) + 9) := by
+      4 * width p.params.secParam + 4 * 2 ^ width p.params.secParam +
+        6 * (2 * 2 ^ width p.params.secParam * (2 * (p.params.secParam + 2) + 1)) + 9) := by
     growth_poly [h2w, hw_poly, hk_poly]
   exact (IsOraclePPTOn.iterateWith_spec hcount hinit hstep StepInv
     stepInv_init (fun p i st _ hst next hnext => stepInv_step hash p i st hst next hnext)
@@ -556,19 +604,19 @@ theorem isOraclePPT_oneHotReduction {σ : Type} {encσ : σ ↪ List Bool}
       (encProd (encProd encUnary encBits) (encProd encBits encσ)) encUnary)).isOraclePPTOn
   have hloop : IsOraclePPTOn (Operation := Unit)
       (encProd (encProd (encProd encUnary encBits) (encProd encBits encσ)) encBits) encStepState
-      (fun q => OracleComp.iterate (width q.1.1.1) (wordStep hash ((q.1.1.1, q.1.2.1), q.2))
-        (wordInit ((q.1.1.1, q.1.2.1), q.2))) :=
-    (isOraclePPTOn_iterateWordStep hh hw hpow).preprocess (by polytime [encStepInput] :
+      (fun q => OracleComp.iterate (width q.1.1.1) (wordStep hash ⟨⟨q.1.1.1, q.1.2.1⟩, q.2⟩)
+        (wordInit ⟨⟨q.1.1.1, q.1.2.1⟩, q.2⟩)) :=
+    (isOraclePPTOn_iterateWordStep hh hw hpow).preprocess (by polytime :
       ComputableInPolyTime (fun q : ((ℕ × List Bool) × (List Bool × σ)) × List Bool =>
-        ((q.1.1.1, q.1.2.1), q.2)) _ encStepInput)
+        ⟨⟨q.1.1.1, q.1.2.1⟩, q.2⟩) _ encStepInput)
   have hguessSome : IsOraclePPTOn (Operation := Unit)
       (encProd (encProd (encProd (encProd encUnary encBits) (encProd encBits encσ)) encBits)
         encStepState) encBool
       (fun r => ProbOracleComp.sample
-        ((B r.1.1.1.1).guess r.1.1.2.2 (some (r.1.2 ++ (stepCts r.2).flatten)))) :=
-    (hB.guess.preprocess (by polytime [encStepState, stepCts] : ComputableInPolyTime
+        ((B r.1.1.1.1).guess r.1.1.2.2 (some (r.1.2 ++ r.2.ciphertexts.flatten)))) :=
+    (hB.guess.preprocess (by polytime : ComputableInPolyTime
       (fun r : (((ℕ × List Bool) × (List Bool × σ)) × List Bool) × StepState =>
-        (r.1.1.1.1, (r.1.1.2.2, some (r.1.2 ++ (stepCts r.2).flatten))))
+        (r.1.1.1.1, (r.1.1.2.2, some (r.1.2 ++ r.2.ciphertexts.flatten))))
       _ (encProd encUnary (encProd encσ (encSilentOption encBits))))).isOraclePPTOn
   have hguessNone : IsOraclePPTOn (Operation := Unit)
       (encProd (encProd encUnary encBits) (encProd encBits encσ))
@@ -798,11 +846,11 @@ private theorem run_wordStep_step (hash : List Bool → List Bool → List Bool)
     (st : StepState)
     (prev : (Fin t → BitString (k + 1) × Bool) ×
       ((Fin (t + 1) → Bool) → BitString (k + 1) × Bool))
-    (hst1 : st.1.1 = t)
-    (hstHot : st.1.2 = finIdx (BitString.ofList (t + 1) x))
-    (hstLen : st.2.1.length = 2 ^ (t + 1))
-    (hstMap : ∀ j : Fin (t + 1) → Bool, st.2.1.getD (finIdx j) [] = labelBits (prev.2 j))
-    (hstCts : st.2.2 = List.ofFn fun i : Fin t => labelBits (prev.1 i)) :
+    (hst1 : st.pos.step = t)
+    (hstHot : st.pos.hot = finIdx (BitString.ofList (t + 1) x))
+    (hstLen : st.evalLabels.length = 2 ^ (t + 1))
+    (hstMap : ∀ j : Fin (t + 1) → Bool, st.evalLabels.getD (finIdx j) [] = labelBits (prev.2 j))
+    (hstCts : st.ciphertexts = List.ofFn fun i : Fin t => labelBits (prev.1 i)) :
     let x_t : Fin (t + 1) → Bool := BitString.ofList (t + 1) x
     let aNew := labelOfWord k (BitString.listRow (k + 2) (t + 1) A)
     let xNew := x.getD (t + 1) false
@@ -811,12 +859,12 @@ private theorem run_wordStep_step (hash : List Bool → List Bool → List Bool)
     let ct := aNew + O q + ∑ j ∈ Finset.univ.erase x_t,
       CCR.atLevel hash k (prev.2 j) (stepTweak k t j)
     let nextE := evalStep (hashAt (CCR.atLevel hash k) (stepTweak k) t) x_t aNew ct prev.2
-    let nextLabels := (stepCont hash ((k, x), A) st (labelBits (O q))).2.1
-    ProbOracleComp.run (wordStep hash ((k, x), A) st)
+    let nextLabels := (stepCont hash ⟨⟨k, x⟩, A⟩ st (labelBits (O q))).evalLabels
+    ProbOracleComp.run (wordStep hash ⟨⟨k, x⟩, A⟩ st)
         ((CCR.codec k).wordOracle fun q => pure (O q)) =
-      pure ((t + 1, finIdx (BitString.ofList (t + 2) x)),
-        (nextLabels, List.ofFn fun i : Fin (t + 1) =>
-          labelBits ((Fin.snoc (α := fun _ => _) prev.1 ct) i))) ∧
+      pure ⟨⟨t + 1, finIdx (BitString.ofList (t + 2) x)⟩,
+        nextLabels, List.ofFn fun i : Fin (t + 1) =>
+          labelBits ((Fin.snoc (α := fun _ => _) prev.1 ct) i)⟩ ∧
     nextLabels.length = 2 ^ (t + 2) ∧
     (∀ j' : Fin (t + 2) → Bool, nextLabels.getD (finIdx j') [] = labelBits (nextE j')) := by
   dsimp only
@@ -827,40 +875,41 @@ private theorem run_wordStep_step (hash : List Bool → List Bool → List Bool)
     ⟨prev.2 x_t, stepTweak k t x_t, xNew⟩
   set ct := aNew + O q + ∑ j ∈ Finset.univ.erase x_t,
     CCR.atLevel hash k (prev.2 j) (stepTweak k t j)
-  have hreq : ((), stepReq ((k, x), A) st) = (CCR.codec k).encodeQuery q := by
+  have hreq : ((), stepReq ⟨⟨k, x⟩, A⟩ st) = (CCR.codec k).encodeQuery q := by
     refine Prod.ext rfl ?_
     simp only [stepReq, hst1, hstHot, hstMap x_t, CCR.codec]
     congr 1
     · rw [List.take_append_of_le_length (by simp), List.take_of_length_le (by simp)]
     · rw [show List.ofFn q.tweak = BitString.lowBits k t from by
         simp [q, stepTweak, BitString.ofFn_ofList (BitString.length_lowBits k t)]]
-  have hrun : ProbOracleComp.run (wordStep hash ((k, x), A) st)
+  have hrun : ProbOracleComp.run (wordStep hash ⟨⟨k, x⟩, A⟩ st)
       ((CCR.codec k).wordOracle fun q => pure (O q)) =
-      pure (stepCont hash ((k, x), A) st (labelBits (O q))) := by
+      pure (stepCont hash ⟨⟨k, x⟩, A⟩ st (labelBits (O q))) := by
     simp only [wordStep, ProbOracleComp.run_bind, ProbOracleComp.run_map, ProbOracleComp.run_query,
       ProbOracleComp.run_pure]
     rw [hreq, CCR.wordOracle_codec_encodeQuery, map_pure, pure_bind,
       List.take_of_length_le (length_labelBits _).le]
-  obtain ⟨hysM, hotherSum⟩ := stepYsMasked_otherSum hash k t x_t prev.2 st.2.1 hstLen hstMap
+  obtain ⟨hysM, hotherSum⟩ := stepYsMasked_otherSum hash k t x_t prev.2 st.evalLabels hstLen hstMap
   have hr : ((labelBits (O q) ++ List.replicate (k + 2) false).take (k + 2)) = labelBits (O q) := by
     rw [List.take_append_of_le_length (by simp), List.take_of_length_le (by simp)]
   have hctWord : BitString.listXor (k + 2)
       [BitString.listRow (k + 2) (t + 1) A, labelBits (O q),
-        BitString.listXor (k + 2) (stepYsMasked hash k t (finIdx x_t) st.2.1)] = labelBits ct := by
+        BitString.listXor (k + 2) (stepYsMasked hash k t (finIdx x_t) st.evalLabels)] =
+        labelBits ct := by
     rw [← labelBits_labelOfWord (BitString.length_listRow (k + 2) (t + 1) A), hotherSum]
     change BitString.listXor (k + 2) (List.ofFn fun i : Fin 3 =>
       labelBits (![aNew, O q, _] i)) = _
     rw [← labelBits_sum, Fin.sum_univ_three]
     rfl
-  have hhot : 2 * st.1.2 + (if xNew then 1 else 0) = finIdx (BitString.ofList (t + 2) x) := by
+  have hhot : 2 * st.pos.hot + (if xNew then 1 else 0) = finIdx (BitString.ofList (t + 2) x) := by
     rw [hstHot, finIdx_snoc]
-    have hinit : Fin.init (BitString.ofList (t + 2) x) = x_t := by
-      ext i; simp [x_t, Fin.init, BitString.ofList]
+    have hinit : Fin.init (BitString.ofList (t + 2) x) = x_t :=
+      funext fun i => by simp [x_t, Fin.init, BitString.ofList]
     have hlast : (BitString.ofList (t + 2) x) (Fin.last (t + 1)) = xNew := by
       simp [xNew, BitString.ofList]
     rw [hinit, hlast]
     cases xNew <;> simp
-  have hcts' : st.2.2 ++ [labelBits ct] =
+  have hcts' : st.ciphertexts ++ [labelBits ct] =
       List.ofFn fun i : Fin (t + 1) =>
         labelBits ((Fin.snoc (α := fun _ => _) prev.1 ct) i) := by
     rw [hstCts, ← List.concat_eq_append, List.ofFn_succ' (fun i : Fin (t + 1) =>
@@ -868,14 +917,13 @@ private theorem run_wordStep_step (hash : List Bool → List Bool → List Bool)
     simp [Fin.snoc_last]
   refine ⟨?_, ?_, ?_⟩
   · rw [hrun]
-    refine congrArg pure (Prod.ext (Prod.ext (by simp [stepCont, hst1]) ?_) (Prod.ext rfl ?_))
-    · simpa only [stepCont, hst1] using hhot
-    · dsimp only [stepCont]
-      rw [hst1, hstHot, hr, hctWord, hcts']
+    dsimp only [stepCont]
+    rw [hst1, show x.getD (t + 1) false = xNew from rfl, hhot]
+    simp only [hstHot, hr, hctWord, hcts']
   · simp [stepCont, stepNextEval, hstLen, pow_succ', Nat.mul_comm]
   · simpa only [stepCont, hst1, hstHot, hr] using
-      labelBits_evalStep hash k t x_t aNew (O q) prev.2 st.2.1
-        (stepYsMasked hash k t (finIdx x_t) st.2.1) _ hstLen hstMap hysM rfl
+      labelBits_evalStep hash k t x_t aNew (O q) prev.2 st.evalLabels
+        (stepYsMasked hash k t (finIdx x_t) st.evalLabels) _ hstLen hstMap hysM rfl
 
 private def typedSteps (hash : List Bool → List Bool → List Bool) (k : ℕ)
     (O : CCR.Query (BitString (k + 1) × Bool) (BitString k) → BitString (k + 1) × Bool) :
@@ -913,10 +961,11 @@ private theorem run_iterate_wordStep (hash : List Bool → List Bool → List Bo
     let typed := typedSteps hash k O c (BitString.ofList (c + 1) x)
       (fun i => labelOfWord k (BitString.listRow (k + 2) i A))
     ∃ evalLabels : List (List Bool),
-      ProbOracleComp.run (OracleComp.iterate c (wordStep hash ((k, x), A)) (wordInit ((k, x), A)))
+      ProbOracleComp.run
+          (OracleComp.iterate c (wordStep hash ⟨⟨k, x⟩, A⟩) (wordInit ⟨⟨k, x⟩, A⟩))
           ((CCR.codec k).wordOracle fun q => pure (O q)) =
-        pure ((c, finIdx (BitString.ofList (c + 1) x)),
-          (evalLabels, List.ofFn fun i : Fin c => labelBits (typed.1 i))) ∧
+        pure ⟨⟨c, finIdx (BitString.ofList (c + 1) x)⟩,
+          evalLabels, List.ofFn fun i : Fin c => labelBits (typed.1 i)⟩ ∧
       evalLabels.length = 2 ^ (c + 1) ∧
       (∀ j : Fin (c + 1) → Bool, evalLabels.getD (finIdx j) [] = labelBits (typed.2 j)) := by
   induction c with
@@ -924,7 +973,7 @@ private theorem run_iterate_wordStep (hash : List Bool → List Bool → List Bo
     let a0 := BitString.listRow (k + 2) 0 A
     refine ⟨[a0, a0], ?_, by simp, ?_⟩
     · simp only [OracleComp.iterate_zero, ProbOracleComp.run_pure, wordInit, List.ofFn_zero]
-      congr 2
+      congr 3
       simp only [finIdx, BitString.binaryValue, BitString.ofList, List.ofFn_succ, List.ofFn_zero,
         List.foldl_cons, List.foldl_nil, Nat.mul_zero, Nat.zero_add, Fin.val_cast, Fin.val_zero,
         List.getD_eq_getElem?_getD]
@@ -940,8 +989,8 @@ private theorem run_iterate_wordStep (hash : List Bool → List Bool → List Bo
     let prev := typedSteps hash k O c (BitString.ofList (c + 1) x)
       (fun i => labelOfWord k (BitString.listRow (k + 2) i A))
     obtain ⟨hstep, hlen', hmap'⟩ := run_wordStep_step hash k c x A O
-      ((c, finIdx (BitString.ofList (c + 1) x)),
-        (evalLabels, List.ofFn fun i : Fin c => labelBits (prev.1 i)))
+      ⟨⟨c, finIdx (BitString.ofList (c + 1) x)⟩,
+        evalLabels, List.ofFn fun i : Fin c => labelBits (prev.1 i)⟩
       prev rfl rfl hlen hmap rfl
     have heq : typedSteps hash k O (c + 1) (BitString.ofList (c + 2) x)
         (fun i => labelOfWord k (BitString.listRow (k + 2) i A)) =
@@ -996,7 +1045,7 @@ private theorem eval_run_oneHotReduction {σ : Type} (hash : List Bool → List 
     obtain ⟨evalLabels, hrun, -, -⟩ := run_iterate_wordStep hash k x A O (width k)
     rw [hrun, ProbComp.eval_pure, PMF.pure_bind]
     congr 3
-    simp only [stepCts, oneHotViewWord, flatten_ofFn_labelBits_listRow k (width k + 1) hAlen]
+    simp only [oneHotViewWord, flatten_ofFn_labelBits_listRow k (width k + 1) hAlen]
   · simp only [ProbOracleComp.run_sample]
 
 end Correspondence

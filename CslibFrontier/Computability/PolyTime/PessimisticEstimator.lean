@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Polynomial-time transfer for greedy pessimistic-estimator and multi-choice derandomization
@@ -392,15 +393,13 @@ theorem computableInPolyTime_run
       have ha_len : (encA a).length ≤ (encLA (G.choices p.1.1 p.2)).length :=
         hSA.length_elem_le (G.choices p.1.1 p.2) a ha
       have hpa_len : (encChoiceInput encI encS encR encA (p, a)).length ≤
-          2 * (encRound p).length + 1 + (encLA (G.choices p.1.1 p.2)).length :=
-        (length_encProd (enc₁ := encRound) (enc₂ := encA) (p, a)).le.trans
-          (Nat.add_le_add_left ha_len _)
+          2 * (encRound p).length + 1 + (encLA (G.choices p.1.1 p.2)).length := by
+        enc_len [encChoiceInput, encRound]
       have hv_len : (encM (G.estimate p.1.1 (G.branch p.1.1 p.2 a p.1.2))).length ≤
           cV * (2 * (encRound p).length + 1 + (encLA (G.choices p.1.1 p.2)).length + 1) ^ dV :=
         (hV (p, a)).trans
           (Nat.mul_le_mul_left cV (Nat.pow_le_pow_left (Nat.add_le_add_right hpa_len 1) dV))
-      simp only [encOpt, encAM, encSilentOption_some, List.length_cons, length_encProd, B_opt]
-      omega
+      enc_len [encOpt, encAM, B_opt]
   have hstep_round : ComputableInPolyTime
       (fun p : (I × S) × R => G.stepRound p.1.1 p.1.2 p.2) encRound encS :=
     optionElimWithInput hscan_fold (by fun_prop)

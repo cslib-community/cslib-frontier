@@ -21,8 +21,7 @@ import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
-import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
@@ -592,12 +591,9 @@ theorem ShrinkingCollisionGrid.targetCollisionResistant_rompelCompression
   refine TargetCollisionResistantOn.of_negligible fun adversary hadversary => ?_
   obtain ⟨goodIdx, hgood_lt, hneg_rand⟩ := G.exists_good_candidate _
     (isPPT_rompelCompressionInverter G hadversary)
-  have hloss_pb :=
-    (dyadicSize_polynomiallyBounded.comp G.polyTime_gridCount.polynomiallyBounded).mul
-      (dyadicSize_polynomiallyBounded.comp
-        (computableInPolyTime_rompelCascadeSteps G).polynomiallyBounded)
-  refine negligible_of_le (hneg_rand.polynomiallyBounded_mul hloss_pb) fun n => ?_
-  simpa only [randomCollisionGame, Nat.cast_mul] using
+  have _ := G.polyTime_gridCount
+  have _ := computableInPolyTime_rompelCascadeSteps G
+  negligible using fun n =>
     succProbability_targetCollisionGame_rompelCompression_le G adversary (hgood_lt n)
 
 /-! ### Unrestricted `KeyedHashFamily` and `OneWay` UOWHF endpoints -/

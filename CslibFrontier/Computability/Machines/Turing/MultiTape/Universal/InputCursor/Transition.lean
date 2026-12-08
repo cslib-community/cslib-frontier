@@ -48,11 +48,17 @@ abbrev Observation := Option ℕ ⊕ Option ℕ
 abbrev eObservation := encSum eSym eSym
 
 /-- The transition request consists of the cached frame followed by the observation. -/
-abbrev Request := Cache × Observation
+structure Request where
+  /-- Cached machine description, local configuration, and pending movement. -/
+  cache : Cache
+  /-- Live physical input observation. -/
+  observation : Observation
 
-/-- The assembled input of one transition: the delimited cache, one left-end bit, then the
-optional unary token. -/
-abbrev eRequest := encProd eCache eObservation
+/-- The assembled input of one transition: `(cache, observation)` in field order as
+`encProd eCache eObservation` (delimited cache, one left-end bit, then the optional unary token). -/
+enc_structure eRequest : Request where
+  cache : eCache,
+  observation : eObservation
 
 /-- Replace the local head field by zero. -/
 def resetHead (c : SCfg) : SCfg := {c with inputPos := 0}
@@ -62,7 +68,8 @@ def initCache (d : Desc) : Cache := ⟨d, resetHead (init d), 0⟩
 
 /-- Restore the marker from the physical probe and replace its dummy left-end token by blank. -/
 def requestCtx (r : Request) : WCtx :=
-  ((r.1.desc, {r.1.cfg with inputPos := if r.2.isLeft then 1 else 0}), r.2.getLeft?.getD none)
+  ((r.cache.desc, {r.cache.cfg with inputPos := if r.observation.isLeft then 1 else 0}),
+    r.observation.getLeft?.getD none)
 
 /-- Execute a local transition, retain its next state and work tapes, and record the movement
 requested by the change of the local marker field. -/

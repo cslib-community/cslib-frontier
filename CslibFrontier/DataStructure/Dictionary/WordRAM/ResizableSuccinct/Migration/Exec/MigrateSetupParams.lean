@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.Witness
+import CslibFrontier.Tactic.Fits
 
 /-!
 # Active-Epoch Migration Parameter-Staging Subprogram (`migrateSetupParamsCode`)
@@ -114,9 +115,8 @@ private theorem migrateLoadOldCode_exec {U V w N_old n n_init base L_peak : ℕ}
     unfold compactedEpochWords; rw [ite_eq_right (by omega)]
   have h225_old : 225 ≤ offCompItems U w N_old := le_offCompItems_225 U w N_old
   have hfit_fr : Fits w x.frontier := hx.frontier_fits
-  have hfit6 : Fits w 6 := hfit_fr.of_le (by rw [hfr, hce_old]; omega)
-  obtain ⟨hex_ldn, hx₁b⟩ := loadAtOffCode_exec (rAddr := mBase) (rDst := mCnt) (rTmp := mCur)
-    hx hL (mReg_ne (by decide)) hbase hfit6 (by rw [hfr, hce_old]; omega)
+  obtain ⟨hex_ldn, hx₁b⟩ := loadAtOffCode_exec (off := 6) (rAddr := mBase) (rDst := mCnt)
+    (rTmp := mCur) hx hL (mReg_ne (by decide)) hbase (by fits) (by rw [hfr, hce_old]; omega)
   set x₁ := (x.set mCur (base + 6)).set mCnt (x.mem (base + 6))
   have hf₁ : MigFrame _ x x₁ := MigFrame.of_set.set_right
   have hx₁_cnt : x₁.regs mCnt = n :=
@@ -288,25 +288,24 @@ theorem migrateSetupParamsCode_exec {U V w N_old n n_init base : ℕ}
   have hiwn_le_aw : iwNew ≤ arenaW := (le_max_right _ _).trans (Nat.le_add_right _ 6)
   have hfr_le_peak : x.frontier ≤ peakF := by
     simp only [hfr, hce_old, hpeak_eq, arenaB, newMeta]; omega
-  have hfit63 : Fits w 63 := hfit_ar.of_le (by dsimp only [arenaB]; omega)
   have hfit_n : Fits w n := hsplit.root_hdr.fits_U.of_le hnU
   obtain ⟨s₁, hex₁, hs₁b, hs₁m, hs₁f, habi₁, hs₁_cnt, hs₁_iwo, hs₁_nm, hs₁_fr, hs₁_nn,
       hs₁_ohp, hs₁_ocp⟩ :=
     migrateLoadOldCode_exec hx hn hev hfr hfr_le_peak hsplit hbase
   have hs₁_base : s₁.regs mBase = base := habi₁.1.trans hbase
-  obtain ⟨hex₂, hs₂b⟩ := RDemonicExec.const_bdd mCur 63 hs₁b (hs₁f.le.trans hfr_le_peak) hfit63
+  obtain ⟨hex₂, hs₂b⟩ := RDemonicExec.const_bdd mCur 63 hs₁b (hs₁f.le.trans hfr_le_peak)
+    (by dsimp only [arenaB] at hfit_ar; fits)
   set s₂ := s₁.set mCur 63
   obtain ⟨hex₃, hs₃b⟩ := RDemonicExec.add_bdd mTmpA mBase mCur (base + 63) hs₂b
     (hs₁f.le.trans hfr_le_peak) (by simp [s₂, RData.set, hs₁_base])
-    (hfit_ar.of_le (by dsimp only [arenaB, newMeta]; omega))
+    (by dsimp only [arenaB, newMeta] at hfit_ar; fits)
   set s₃ := s₂.set mTmpA (base + 63)
   have hf_1_3 : MigFrame _ s₁ s₃ := MigFrame.of_set.set_right
   obtain ⟨s₄, hex_wp1, hs₄b, hs₄f, hs₄_fr, hs₄_off, -, hpar_wp1, hframe_wp1, hf₄⟩ :=
     exec_wWriteParams (base + 63) hs₃b hfr_le_peak hs₁f ((hf_1_3 _ rfl).trans hs₁_fr)
       hw hN_new_pos hNU_new hV hfit_n (hs₁m.symm ▸ hsplit.root_hdr)
       (by rw [hfr, hce_old]; omega) (by rw [hfr, hce_old]; omega)
-      (hfit_ar.of_le (by
-        change base + 63 + offNew ≤ arenaB + arenaW; dsimp only [arenaB, newMeta]; omega))
+      (by dsimp only [arenaB, newMeta, offNew, N_new] at hfit_ar ⊢; fits)
       ((hf_1_3 _ rfl).trans hs₁_base) (by simp [s₃, RData.set])
       ((hf_1_3 _ rfl).trans hs₁_nn) ((hf_1_3 _ rfl).trans hs₁_cnt)
   have hs₄_out : ∀ a, (a < base + offScratch ∨ base + epochHdrWords ≤ a) → s₄.mem a = x.mem a :=
@@ -324,8 +323,8 @@ theorem migrateSetupParamsCode_exec {U V w N_old n n_init base : ℕ}
   have hs₆_fr : s₆.regs mFr = x.frontier := (hf₆ _ rfl).trans hs₄_fr
   obtain ⟨s₇, hex_niw, hs₇b, hs₇m, hs₇f, hs₇_fr, hs₇_iwn, hf₇⟩ :=
     exec_wNewItemWords hs₆b ((hs₆f.trans hs₄f).le.trans hfr_le_peak) (by rw [hs₆_fr, hs₆f, hs₄f])
-      hw hNU_new hU hV (hfit_ar.of_le (by
-        change 4 + iwNew ≤ arenaB + arenaW; rw [haw_def]; dsimp only [arenaB]; omega))
+      hw hNU_new hU hV
+        (by dsimp only [arenaB, newMeta, iwNew, N_new] at hfit_ar hiwn_le_aw ⊢; fits)
       hs₆_ncp ((hf_1_6 _ rfl).trans hs₁_cnt)
   have hf_1_7 := hf_1_6.trans hf₇
   have hs₇_nm : s₇.regs mNewMeta = newMeta := (hf_1_7 _ rfl).trans hs₁_nm

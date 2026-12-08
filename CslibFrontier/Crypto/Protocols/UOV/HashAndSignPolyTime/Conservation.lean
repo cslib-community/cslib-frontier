@@ -43,6 +43,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindCompare
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PPT
 
@@ -1417,8 +1418,7 @@ private theorem negligible_wordNoteComBinding_of_isPPT
       dsimp only [wordNoteComScheme] at hcol''
       rw [isCollision_noteCollisionToPair H n ck col hcol]
       simp [hcol'']
-  simpa only [Game.succProbability] using
-    ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) hle
+  ennreal_to_nnreal [Game.succProbability] using hle
 
 private theorem exists_wordPreimageOptBound (sys : WordTrapdoorPreimageSystem) :
     ∃ optBound : ℕ → ℕ,
@@ -1622,12 +1622,8 @@ theorem romExtractedConservationWordGame_succProbability_le
       (AnonymousToken.Conservation.wordNoteCom H n ck) (wordNoteComScheme H n ck)
       (fun _ _ _ _ _ _ => rfl) (pairROMScheme (scheme n) AnonymousToken.Conservation.wordTag)
       (A.toTyped (digestEncoding n) n ck)
-    simpa only [Game.succProbability, ← ENNReal.coe_le_coe, ENNReal.coe_add,
-      ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)] using hcons
-  simpa only [Game.succProbability, Pi.add_apply,
-    ENNReal.toNNReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)] using
-    ENNReal.toNNReal_mono
-      (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, PMF.apply_ne_top _ _⟩) hbound
+    ennreal_to_nnreal [Game.succProbability] using hcons
+  ennreal_to_nnreal [Game.succProbability, Pi.add_apply] using hbound
 
 /-- Generic word-level credit conservation step in the extracted + ROM model: for any
 `ROMSignature.EUFCMA` scheme whose verification oracle query and check are efficient, any

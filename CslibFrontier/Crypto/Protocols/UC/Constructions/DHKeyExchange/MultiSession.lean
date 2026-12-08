@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Probabilistic.QueryBounds
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Tight Multi-Session UC Realization of Diffie–Hellman Key Exchange from DDH
@@ -219,9 +220,7 @@ private def DhTripleValid (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
 private theorem mem_support_dhRealTriple_valid (F : DecodablePrimeOrderGroupFamily)
     (κ : ℕ) (d : F.Desc) {t : DhTriple} (ht : t ∈ (dhRealTriple F κ d).eval.support) :
     DhTripleValid F d t := by
-  simp only [dhRealTriple, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at ht
-  obtain ⟨x0, _, x1, _, rfl⟩ := ht
+  supp_cases ht [dhRealTriple] with ⟨x0, -, x1, -, rfl⟩
   exact ⟨⟨(x0 : ZMod (F.order d)) • F.generator d, by
       simpa [shareWord, ZMod.natCast_zmod_val] using F.smul_encode d x0 (F.generator d)⟩,
     ⟨(x1 : ZMod (F.order d)) • F.generator d, by
@@ -231,12 +230,7 @@ private theorem mem_support_dhRealTriple_valid (F : DecodablePrimeOrderGroupFami
 private theorem mem_support_dhRandomTriple_valid (F : DecodablePrimeOrderGroupFamily)
     (κ : ℕ) (d : F.Desc) {t : DhTriple} (ht : t ∈ (dhRandomTriple F κ d).eval.support) :
     DhTripleValid F d t := by
-  simp only [dhRandomTriple, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at ht
-  obtain ⟨x0, _, x1, _, k, hk, rfl⟩ := ht
-  simp only [uniformKey, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hk
-  obtain ⟨c, _, rfl⟩ := hk
+  supp_cases ht [dhRandomTriple, uniformKey] with ⟨x0, -, x1, -, _, ⟨c, -, rfl⟩, rfl⟩
   exact ⟨⟨(x0 : ZMod (F.order d)) • F.generator d, by
       simpa [shareWord, ZMod.natCast_zmod_val] using F.smul_encode d x0 (F.generator d)⟩,
     ⟨(x1 : ZMod (F.order d)) • F.generator d, by
@@ -540,10 +534,8 @@ private theorem dhMultiTupleMachine_inv_and_reply (F : DecodablePrimeOrderGroupF
       (∀ sid t, s'.2 sid = some t → DhTripleValid F d t) ∧ (iE.reply q r).length ≤ L κ) := by
   dsimp only
   refine ⟨fun s0 hs0 sid t hst => ?_, fun q s hs r s' hmem => ?_⟩
-  · simp only [Machine.comp, dhMultiTupleOracle, dhMultiMappedOracle, SSP.parFinLazy,
-      ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind] at hs0
-    obtain ⟨_, hs0_2⟩ := Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hs0)
-    simp [hs0_2] at hst
+  · supp_cases hs0 [Machine.comp, dhMultiTupleOracle, dhMultiMappedOracle, SSP.parFinLazy]
+    simp at hst
   · obtain ⟨hP0, hPd, hPk, hN0, _, hNd, hN2, hN3, hNk⟩ := hbound
     rcases q with ⟨i, ⟨sid, inp⟩⟩ | ⟨i, req⟩ | ⟨⟨⟩ | a⟩
     · cases inp with
@@ -713,8 +705,7 @@ private theorem adaptLowerHandler_length_le {n : ℕ} {In Out NetQ NetR : Type}
   refine ⟨res, by dsimp only [res]; fun_prop, fun e ⟨ch, w⟩ reply hr => ?_⟩
   dsimp only [adaptLowerHandler] at hr
   split_ifs at hr with hnorm
-  · obtain ⟨raw, hr1, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
-    obtain ⟨raw0, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr1
+  · supp_cases hr with ⟨_, ⟨raw0, -, rfl⟩, rfl⟩
     have hl : (execI.replyNormalize ch (List.take e.replyBound raw0)).length ≤
         c * ((encProd (encFinite execI.Channel) encBits
           (ch, List.take e.replyBound raw0)).length + 1) ^ d :=

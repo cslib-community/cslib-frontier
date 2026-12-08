@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.ParamsCompute.Primitives
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -104,15 +105,13 @@ theorem writeRootHdrSubProg_spec
     memoryCost prog s ≤ 13 := by
   intro d prog s'
   have hU := hhdr.fits_U
-  have hw_fit : Fits w w := Nat.lt_two_pow_self
-  have hm0 : Fits w (s.mem srcHdrBase) := by rw [hhdr.hdr_U]; exact hU.of_le (Nat.sub_le U 1)
-  have hm1 : Fits w (s.mem (srcHdrBase + 1)) := by
-    rw [hhdr.hdr_V]; have := hhdr.pos_V; change V - 1 < 2 ^ w; omega
-  have hm2 : Fits w (s.mem (srcHdrBase + 2)) := by rw [hhdr.hdr_w]; exact hw_fit
+  have hm0 : Fits w (s.mem srcHdrBase) := by rw [hhdr.hdr_U]; fits
+  have hm1 : Fits w (s.mem (srcHdrBase + 1)) := by rw [hhdr.hdr_V]; fits [hhdr.pos_V]
+  have hm2 : Fits w (s.mem (srcHdrBase + 2)) := by rw [hhdr.hdr_w]; fits
   have hm3 : Fits w (s.mem (srcHdrBase + 3)) := by
-    rw [hhdr.hdr_keyBits]; exact hw_fit.of_le (Nat.clog_le_of_le_pow hU.le)
+    rw [hhdr.hdr_keyBits]; unfold keyBits; fits [Nat.clog_le_of_le_pow hU.le]
   have hm4 : Fits w (s.mem (srcHdrBase + 4)) := by
-    rw [hhdr.hdr_valBits]; exact hw_fit.of_le (Nat.clog_le_of_le_pow hV)
+    rw [hhdr.hdr_valBits]; unfold valBits; fits [Nat.clog_le_of_le_pow hV]
   obtain ⟨hv, hc, hfr, hS, hres, hhdr'⟩ := FramedTriple.realization_of_frontier_eq (w := w)
     (s := s) (c := 13) (p := prog) (S := Set.Ico dstMetaBase (dstMetaBase + 8))
     (Q := fun r t => r = (w, (keyBits U, valBits V)) ∧
@@ -191,8 +190,7 @@ theorem computeLogScales_arith {w U N : ℕ}
     have hlog_lt : Nat.log 2 (Nat.clog 2 (max N 4) - 1) < w :=
       (Nat.log_le_self 2 _).trans_lt (by omega)
     omega
-  have h3llf_fit : Fits w (3 * Dynamic.logLogFactor N) :=
-    (fits_three_mul_w_add_five h225).of_le (by omega)
+  have h3llf_fit : Fits w (3 * Dynamic.logLogFactor N) := by fits [fits_three_mul_w_add_five h225]
   exact ⟨hlogN_lt, hmaxN4_fit, hclog1_ge2, hclog1_le_w, hclog1_eq, hllf_eq, h3llf_fit⟩
 
 /-- Compute `(logN, (qBitsVal, llf))` from `(dstMetaBase, (N, kBits))` via `log2CapProg`. -/
@@ -227,26 +225,22 @@ theorem computeLogScalesProg_exec {w U dstMetaBase N : ℕ} {s : Memory.State}
       (Nat.log 2 N, (quotientBits U N, Dynamic.logLogFactor N)) ∧
     memoryCost (computeLogScalesProg d) s ≤ 3 * N + 6 := by
   intro d
-  have hw_fit : Fits w w := Nat.lt_two_pow_self
-  have hN_fit : Fits w N := hU.of_le hNU
   obtain ⟨hlogN_lt, hmaxN4_fit, _, hclog1_le_w, hclog1_eq, hllf_eq, _⟩ :=
     computeLogScales_arith hN hNU hU h225
   rw [← hclog1_eq, Nat.add_sub_cancel] at hllf_eq
   have := Nat.log_le_self 2 (max N 4 - 1)
   obtain ⟨_, hv1, hc1, hst1, hres1⟩ :=
-    log2CapProg_spec (K := N) (x₀ := N) hdst_lt hN_fit
-      (hw_fit.of_le (by have := Nat.min_le_right N (Nat.log 2 N); omega))
+    log2CapProg_spec (w := w) (K := N) (x₀ := N) hdst_lt (by fits)
+      (by fits [Nat.min_le_right N (Nat.log 2 N)])
   rw [Nat.min_eq_right (Nat.log_le_self 2 N)] at hres1
   obtain ⟨_, hv2, hc2, hst2, hres2⟩ :=
-    log2CapProg_spec (K := max N 4 - 1) (x₀ := max N 4 - 1) hdst_lt
-      (hmaxN4_fit.of_le (Nat.sub_le _ _))
-      (hw_fit.of_le (by have := Nat.min_le_right (max N 4 - 1) (Nat.log 2 (max N 4 - 1)); omega))
+    log2CapProg_spec (w := w) (K := max N 4 - 1) (x₀ := max N 4 - 1) hdst_lt (by fits)
+      (by fits [Nat.min_le_right (max N 4 - 1) (Nat.log 2 (max N 4 - 1))])
   rw [Nat.min_eq_right (Nat.log_le_self 2 _)] at hres2
   obtain ⟨_, hv3, hc3, hst3, hres3⟩ :=
-    log2CapProg_spec (K := Nat.log 2 (max N 4 - 1)) (x₀ := Nat.log 2 (max N 4 - 1)) hdst_lt
-      (hw_fit.of_le (by omega)) (hw_fit.of_le (by
-        have := Nat.min_le_right (Nat.log 2 (max N 4 - 1)) (Nat.log 2 (Nat.log 2 (max N 4 - 1)))
-        omega))
+    log2CapProg_spec (w := w) (K := Nat.log 2 (max N 4 - 1)) (x₀ := Nat.log 2 (max N 4 - 1)) hdst_lt
+      (by fits) (by fits [(Nat.min_le_right (Nat.log 2 (max N 4 - 1))
+        (Nat.log 2 (Nat.log 2 (max N 4 - 1))))])
   rw [Nat.min_eq_right (Nat.log_le_self 2 _)] at hres3
   have h1 := FramedTriple.of_readOnly hv1 hst1 hres1 hc1
   have h2 := FramedTriple.of_readOnly hv2 hst2 hres2 hc2
@@ -280,13 +274,11 @@ theorem realizesBounded_computeLogScales :
     rcases d with ⟨dstMetaBase, ⟨N, kBits⟩⟩
     obtain ⟨U, hw, hN, hNU, hU, rfl, hdst_lt, h225⟩ := h
     try dsimp only at *
-    have hw_fit : Fits w w := Nat.lt_two_pow_self
-    have hN_fit : Fits w N := hU.of_le hNU
     obtain ⟨hlogN_lt, hmaxN4_fit, _, hclog1_le_w, hclog1_eq, hllf_eq, h3llf⟩ :=
       computeLogScales_arith hN hNU hU h225
     have hp1 : Log2CapPre w (dstMetaBase, (N, N)) s :=
-      ⟨hdst_lt, hN_fit, hw_fit.of_le (by have := Nat.min_le_right N (Nat.log 2 N); omega)⟩)
-  all_goals try exact h225.of_le (by decide)
+      ⟨hdst_lt, by fits, by fits [Nat.min_le_right N (Nat.log 2 N)]⟩)
+  all_goals try fits
   all_goals try exact hp1
   all_goals (
     obtain ⟨_, _, _, hst1, hres1⟩ := log2CapProg_spec hp1.1 hp1.2.1 hp1.2.2
@@ -297,8 +289,7 @@ theorem realizesBounded_computeLogScales :
     repeat rw [clientState_subSatProg]
     repeat rw [clientResult_subSatProg]
     have hp2 : Log2CapPre w (dstMetaBase, (max N 4 - 1, max N 4 - 1)) s :=
-      ⟨hdst_lt, hmaxN4_fit.of_le (Nat.sub_le _ _),
-        hw_fit.of_le (by have := Nat.min_le_right (max N 4 - 1) (Nat.log 2 (max N 4 - 1)); omega)⟩)
+      ⟨hdst_lt, by fits, by fits [Nat.min_le_right (max N 4 - 1) (Nat.log 2 (max N 4 - 1))]⟩)
   all_goals try exact hp2
   all_goals (
     obtain ⟨_, _, _, hst2, hres2⟩ := log2CapProg_spec hp2.1 hp2.2.1 hp2.2.2
@@ -307,19 +298,15 @@ theorem realizesBounded_computeLogScales :
     repeat rw [hres2]
     repeat rw [hclog1_eq]
     have hp3 : Log2CapPre w (dstMetaBase, (Nat.clog 2 (max N 4) - 1, Nat.clog 2 (max N 4) - 1)) s :=
-      ⟨hdst_lt, hw_fit.of_le (by omega),
-        hw_fit.of_le (by
-          have := Nat.min_le_right (Nat.clog 2 (max N 4) - 1)
-            (Nat.log 2 (Nat.clog 2 (max N 4) - 1)); omega)⟩)
+      ⟨hdst_lt, by fits, by
+        fits [Nat.min_le_right (Nat.clog 2 (max N 4) - 1) (Nat.log 2 (Nat.clog 2 (max N 4) - 1))]⟩)
   all_goals try exact hp3
   all_goals (
     obtain ⟨_, _, _, _, hres3⟩ := log2CapProg_spec hp3.1 hp3.2.1 hp3.2.2
     rw [Nat.min_eq_right (Nat.log_le_self 2 _)] at hres3
     repeat rw [hres3]
     repeat rw [hllf_eq]
-    first
-    | exact hw_fit.of_le (by omega)
-    | exact h3llf.of_le (by omega))
+    fits)
 
 /-! ## Bucket/Slab Scales and `GlobalMeta` Bases (`computeCompScalesProg`, `computeGmBasesProg`) -/
 
@@ -413,10 +400,7 @@ private theorem realizesBounded_dirSlabs :
     rcases d with ⟨bBits, llf⟩
     obtain ⟨h2, hfit⟩ := h
     dsimp only at *)
-  all_goals try exact h2.of_le (by decide)
-  have h4 := hfit hc
-  simp only [Nat.shiftLeft_eq, one_mul]
-  exact h4.of_le (by omega)
+  all_goals fits [hfit hc]
 
 /-- Read-only helper computing scales for `mkCompParams`. -/
 def computeCompScalesProg :
@@ -461,27 +445,14 @@ theorem computeCompScales_arith {w U N : ℕ}
     (clog2_succ_eq_log2_add_one hminCap_pos).symm
   have hlmBits_le : effBucketPosBits N ≤ w := effBucketPosBits_le_of_lt_pow hNU hU
   have hds : bucketBits N ≠ 0 → Fits w (2 ^ Dynamic.logLogFactor N * 4) := fun hb0 => by
-    have hllf_lt : Dynamic.logLogFactor N + 2 ≤ Nat.log 2 N := by
-      have := Dynamic.one_le_logLogFactor N; unfold bucketBits at hb0; omega
-    have hpow_llf4 : 2 ^ Dynamic.logLogFactor N * 4 ≤ N := by
-      calc 2 ^ Dynamic.logLogFactor N * 4
-          = 2 ^ (Dynamic.logLogFactor N + 2) := by rw [pow_add]; ring
-        _ ≤ 2 ^ Nat.log 2 N := Nat.pow_le_pow_right two_pos hllf_lt
-        _ ≤ N := Nat.pow_log_le_self 2 (by omega)
-    exact hN_fit.of_le hpow_llf4
+    have := Dynamic.one_le_logLogFactor N; unfold bucketBits at hb0
+    fits [Nat.pow_log_le_self 2 (by omega : N ≠ 0)]
   have h2s : Fits w (2 * slabSize N) := by
     by_cases hb0 : bucketBits N = 0
-    · simp only [slabSize, slabBits, hb0, ↓reduceIte, pow_zero]
-      exact h225.of_le (by decide)
-    · have h2llf_lt : 2 * Dynamic.logLogFactor N + 1 ≤ Nat.log 2 N := by
-        have := Dynamic.one_le_logLogFactor N; unfold bucketBits at hb0; omega
-      have h2s_le : 2 * slabSize N ≤ N := by
-        simp only [slabSize, slabBits, hb0, ↓reduceIte]
-        calc 2 * 2 ^ (2 * Dynamic.logLogFactor N)
-            = 2 ^ (2 * Dynamic.logLogFactor N + 1) := by rw [pow_succ']
-          _ ≤ 2 ^ Nat.log 2 N := Nat.pow_le_pow_right two_pos h2llf_lt
-          _ ≤ N := Nat.pow_log_le_self 2 (by omega)
-      exact hN_fit.of_le h2s_le
+    · simp only [slabSize, slabBits, hb0, ↓reduceIte, pow_zero]; fits
+    · simp only [slabSize, slabBits, hb0, ↓reduceIte]
+      have := Dynamic.one_le_logLogFactor N; unfold bucketBits at hb0
+      fits [Nat.pow_log_le_self 2 (by omega : N ≠ 0)]
   exact ⟨hminCap_pos, hlmBits_eq, hlmBits_le, hds, h2s⟩
 
 /-- Functional specification and `≤ N` cost bound for `computeCompScalesProg`. -/
@@ -497,13 +468,12 @@ theorem computeCompScalesProg_exec {w U dstMetaBase N : ℕ} {s : Memory.State}
           (slabSize N, (dirSlabsPerBucket N, tailCapPerBucket N)))) ∧
     memoryCost (computeCompScalesProg d) s ≤ N := by
   intro d
-  have hw_fit : Fits w w := Nat.lt_two_pow_self
-  have hN_fit : Fits w N := hU.of_le hNU
   obtain ⟨_, hlmBits_eq, hlmBits_le, _, _⟩ := computeCompScales_arith hw hN hNU hU h225
   set minCap := min N (effBucketCap N)
   obtain ⟨_, hv_mc, hc_mc, hst_mc, hres_mc⟩ :=
-    log2CapProg_spec (K := minCap) (x₀ := minCap) hdst_lt (hN_fit.of_le (min_le_left _ _))
-      (hw_fit.of_le (by have := Nat.min_le_right minCap (Nat.log 2 minCap); omega))
+    log2CapProg_spec (w := w) (K := minCap) (x₀ := minCap) hdst_lt
+      (by fits [min_le_left N (effBucketCap N)])
+      (by fits [Nat.min_le_right minCap (Nat.log 2 minCap)])
   rw [Nat.min_eq_right (Nat.log_le_self 2 minCap)] at hres_mc
   have h3llf_eq : Dynamic.logLogFactor N * 3 = 3 * Dynamic.logLogFactor N := by ring
   have hnumMicro_eq : (1 <<< microBits N) = numMicroPerBucket N := by
@@ -557,8 +527,6 @@ theorem realizesBounded_computeCompScales :
     rcases d with ⟨⟨dstMetaBase, N⟩, ⟨logN, llf⟩⟩
     obtain ⟨U, hw, hN, hNU, hU, rfl, rfl, hdst_lt, h225⟩ := h
     try dsimp only at *
-    have hw_fit : Fits w w := Nat.lt_two_pow_self
-    have hN_fit : Fits w N := hU.of_le hNU
     have hmax_fit : Fits w (max N 1) := max_n_one_lt_two_pow_w hw hNU hU
     obtain ⟨hlogN_lt, _, _, _, _, _, h3llf⟩ := computeLogScales_arith hN hNU hU h225
     obtain ⟨_, hlmBits_eq, hlmBits_le, hds_fit, h2s_fit⟩ :=
@@ -579,12 +547,11 @@ theorem realizesBounded_computeCompScales :
     repeat rw [clientState_minEffCapProg]
     repeat rw [clientResult_minEffCapProg]
     have hmc_pre : Log2CapPre w (dstMetaBase, (min N (effBucketCap N), min N (effBucketCap N))) s :=
-      ⟨hdst_lt, hN_fit.of_le (min_le_left _ _),
-        hw_fit.of_le (by
-          have := Nat.min_le_right (min N (effBucketCap N)) (Nat.log 2 (min N (effBucketCap N)))
-          omega)⟩)
-  all_goals try exact ⟨h225.of_le (by decide), hN_fit⟩
-  all_goals try exact h225.of_le (by decide)
+      ⟨hdst_lt, by fits [min_le_left N (effBucketCap N)],
+        by fits [Nat.min_le_right (min N (effBucketCap N)) (Nat.log 2 (min N (effBucketCap N)))]⟩)
+  all_goals try exact ⟨by fits, hds_fit⟩
+  all_goals try exact ⟨by fits, by fits⟩
+  all_goals try fits
   all_goals try exact hmc_pre
   all_goals (
     obtain ⟨_, _, _, hst_mc, hres_mc⟩ := log2CapProg_spec hmc_pre.1 hmc_pre.2.1 hmc_pre.2.2
@@ -596,20 +563,16 @@ theorem realizesBounded_computeCompScales :
       dsimp only [slabBits]; rw [two_mul]
     have hsSize_eq : (1 <<< slabBits N) = slabSize N := by rw [Nat.shiftLeft_eq, one_mul]; rfl
     repeat rw [hlmBits_eq]
-    repeat rw [clientState_ifEqZeroProg]
     repeat rw [clientResult_ifEqZeroProg]
     repeat rw [hsBits_eq]
     repeat rw [hsSize_eq])
-  all_goals try exact ⟨h225.of_le (by decide), hds_fit⟩
   all_goals (
     have hmBits_le : microBits N ≤ Nat.log 2 N := Nat.min_le_left _ _
     first
-    | exact hw_fit.of_le (by omega)
-    | exact h3llf.of_le (by omega)
+    | fits
     | (unfold numMicroPerBucket
        exact hmax_fit.of_le ((Nat.pow_le_pow_right two_pos hmBits_le).trans
-         (by rw [← totalMicroBits_eq_log]; exact totalMicroBuckets_le N)))
-    | exact h2s_fit.of_le (by omega))
+         (by rw [← totalMicroBits_eq_log]; exact totalMicroBuckets_le N))))
 
 /-- Pure helper computing `(maxTail, ((gmDirBase, gmTailPtr), (gmTailOwn, gmSlabMeta)))`. -/
 def computeGmBasesProg : ℕ × (ℕ × ℕ) → Memory.Prog (ℕ × ((ℕ × ℕ) × (ℕ × ℕ)))
@@ -671,23 +634,18 @@ theorem realizesBounded_computeGmBases :
     obtain ⟨U, dstMetaBase, N, hw, hN, hNU, hU, rfl, rfl, rfl, hfit_dst⟩ := h
     try dsimp only at *
     have h225 : Fits w 225 := fits_const_of_offCompItems hfit_dst le_rfl
-    have hw_fit : Fits w w := Nat.lt_two_pow_self
-    have hmax_fit : Fits w (max N 1) := max_n_one_lt_two_pow_w hw hNU hU
     obtain ⟨hgmLen_fit, _, _, _, _⟩ := computeGmBasesProg_spec (s := s) hw hN hNU hU hfit_dst
     have hlogN_lt : Nat.log 2 N < w := (computeLogScales_arith hN hNU hU h225).1
     have hbBits_le : bucketBits N ≤ Nat.log 2 N := Nat.sub_le _ _
     try rw [Nat.shiftLeft_eq, one_mul]
     first
-    | exact h225.of_le (by decide)
-    | exact hmax_fit.of_le ((Nat.pow_le_pow_right two_pos (bucketBits_le_totalMicroBits N)).trans
-        (totalMicroBuckets_le N))
+    | fits
     | (by_cases hb0 : bucketBits N = 0
-       · simp only [tailCapPerBucket, dirSlabsPerBucket, hb0, ↓reduceIte, pow_zero]
-         exact h225.of_le (by omega)
+       · simp only [tailCapPerBucket, dirSlabsPerBucket, hb0, ↓reduceIte, pow_zero]; fits
        · have hgm_pos : gmSlabMetaBase N + maxFullSlabs N * 4 = globalMetaLen N := by
            have := globalMetaLen_cond_eq N; simp only [hb0, ↓reduceIte] at this; exact this
          unfold gmSlabMetaBase gmTailOwnerBase gmTailPtrBase gmSlabDirBase maxTailItems
            numBuckets at hgm_pos
-         exact hgmLen_fit.of_le (by omega)))
+         fits))
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.ParamsComputeAux

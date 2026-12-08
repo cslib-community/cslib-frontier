@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Primitives.PRF.PMAC0.OuterReduction
 public import CslibFrontier.Crypto.Primitives.PRF.PMAC0.TaggedDomain
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Primitives.PRF.PMAC0.InnerSwitch
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # The PMAC0 outer challenger games
@@ -116,13 +117,11 @@ theorem eval_prfIdealGame_pmac0OuterReduction (p ℓ width digestWidth outWidth 
       by_cases h : query.length = digestWidth n <;>
         simp [prfOracle, reply, randomFunctionOracle, h]
     simpa only [hreply, PMF.bind_const] using hreal
-  simp only [prfIdealGame, ProbComp.eval_bind, ProbComp.eval_uniform]
-  rw [PMF.bind_comm]
-  congr 1 with table
+  simp only [prfIdealGame, ProbComp.eval_uniform, pmf_norm]
+  pmf_swap with table
   rw [hlaw table, prfIdealGame]
-  simp only [ProbComp.eval_bind, ProbComp.eval_uniform,
-    run_pmac0DigestReduction_randomFunctionOracle, reply, take_randomFunctionOracle_ofFn,
-    PMF.bind_const]
+  simp only [ProbComp.eval_uniform, run_pmac0DigestReduction_randomFunctionOracle, reply,
+    take_randomFunctionOracle_ofFn, PMF.bind_const, pmf_norm]
 
 /-- Replacing the ideal outer experiment by a uniform function on the valid messages
 costs at most one digest-collision probability per unordered pair of queries. The bound

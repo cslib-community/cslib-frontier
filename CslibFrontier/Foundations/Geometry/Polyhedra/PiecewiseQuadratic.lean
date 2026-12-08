@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Geometry.Polyhedra.PiecewiseLinear
 public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.LinearAlgebra.QuadraticForm.Basic
+import CslibFrontier.Tactic.TotalDegree
 
 /-!
 # Piecewise-quadratic functions on compact polyhedra
@@ -220,9 +221,7 @@ private lemma affineMap_eq_mvPolynomial_basis {ι : Type*} [Finite ι]
   let p : MvPolynomial ι ℝ :=
     (∑ i : ι, MvPolynomial.C (a.linear (e i)) * MvPolynomial.X i) + MvPolynomial.C (a 0)
   refine ⟨p, ?_, fun x => ?_⟩
-  · refine (MvPolynomial.totalDegree_add _ _).trans (max_le ?_ (by simp))
-    exact MvPolynomial.totalDegree_finsetSum_le fun i _ =>
-      (MvPolynomial.totalDegree_mul _ _).trans (by simp)
+  · total_degree
   · simp only [p, map_add, map_sum, map_mul, MvPolynomial.eval_C, MvPolynomial.eval_X,
       Module.Basis.equivFun_apply]
     conv_rhs => rw [congrFun (AffineMap.decomp a) x, ← e.sum_repr x]
@@ -242,8 +241,7 @@ theorem isQuadraticOn_iff_mvPolynomial_basis {ι : Type*} [Finite ι]
     choose pa hpa hpa_eq using fun i => affineMap_eq_mvPolynomial_basis e (a i)
     choose pb hpb hpb_eq using fun i => affineMap_eq_mvPolynomial_basis e (b i)
     refine ⟨∑ i : Fin n, pa i * pb i, ?_, fun x hx => ?_⟩
-    · exact MvPolynomial.totalDegree_finsetSum_le fun i _ =>
-        (MvPolynomial.totalDegree_mul _ _).trans (Nat.add_le_add (hpa i) (hpb i))
+    · total_degree
     · simp only [hf hx, map_sum, map_mul, hpa_eq, hpb_eq]
   · rintro ⟨p, hp, hpf⟩
     refine IsQuadraticOn.congr (IsQuadraticOn.sum p.support

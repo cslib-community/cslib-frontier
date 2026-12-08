@@ -20,6 +20,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Languages.Probabilistic.RandomOracle
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -463,10 +464,8 @@ private theorem exists_polyBounded_equiv_of_isPPT {Z : ROEnv}
       have := List.length_take_le (D κ) z
       have := hL κ
       have := hD κ
-      simp only [encEnvParam_apply, encEnvParamFields, ep, base, length_encProd, encUnary_apply,
-        List.length_replicate, encBits_apply, eval_add, eval_mul, eval_pow, eval_C, eval_X,
-        eval_ofNat, eval_one]
-      omega
+      enc_len [encEnvParam_apply, encEnvParamFields, ep, base, eval_add, eval_mul, eval_pow,
+        eval_C, eval_X, eval_ofNat, eval_one]
     have hfb : 2 * fuel κ z ≤ pZ.eval κ := by
       simp only [fuel, pZ, eval_mul, eval_pow, eval_C]
       rw [← mul_assoc]

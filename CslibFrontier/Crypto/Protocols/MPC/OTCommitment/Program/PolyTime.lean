@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Probabilistic.PPT.Capture
 public import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Uniform runtime of the receiver simulator
@@ -111,9 +112,7 @@ theorem receiverViewProgram_isPPT (stateEncoding : State ↪ List Bool)
       (accEncoding next).length ≤ (accEncoding acc).length +
         (2 * chooseGrowth + 2 * receiveGrowth + 17) := by
     rintro ⟨count, st, receipts⟩ _ next hnext
-    simp only [receiverLoopStep, ProbComp.eval_bind, ProbComp.eval_uniform,
-      ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hnext
-    obtain ⟨⟨j, middle⟩, hj, answer, _, final, hfinal, rfl⟩ := hnext
+    supp_cases hnext [receiverLoopStep] with ⟨⟨j, middle⟩, hj, answer, final, hfinal, rfl⟩
     have hmiddle := hchooseGrowth (count - 1) st j middle hj
     have hfinal := hreceiveGrowth middle answer final hfinal
     have hindex := length_encFinEnum_lt j

@@ -11,15 +11,10 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.Crypto.Primitives.PRF.PrefixFreeEncoding
 public import CslibFrontier.Foundations.Data.BitString.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.CompleteRows
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.BitString.List.Rows
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Common block extensions for flat queries
@@ -93,26 +88,16 @@ theorem separatingWordBlock_prefix_incomparable {width : ℕ} (hwidth : 0 < widt
   exact ⟨fun hp => hsep.1 (BitString.prefix_of_flatten_prefix hwidth hus hvs hp),
     fun hp => hsep.2 (BitString.prefix_of_flatten_prefix hwidth hvs hus hp)⟩
 
-open ComputableInPolyTime in
 /-- The input is a framed unary width, the framed first raw word, and the second raw word.
 The common block is returned as a raw word in deterministic polynomial time. -/
 theorem computableInPolyTime_separatingWordBlock :
     ComputableInPolyTime (fun p => separatingWordBlock p.1 p.2.1 p.2.2)
       (encProd encUnary (encProd encBits encBits)) encBits := by
-  have hw := fst encUnary (encProd encBits encBits)
-  have hu := (snd encUnary (encProd encBits encBits)).fst'
-  have hv := (snd encUnary (encProd encBits encBits)).snd'
-  have hnu := unary_div' hu.length_bits_comp hw
-  have hnv := unary_div' hv.length_bits_comp hw
-  have hru := bitsRowsWithInput hnu hw hu
-  have hrv := bitsRowsWithInput hnv hw hv
-  have hzero := (bitsReplicate false).comp hw
-  have hone := (bitsReplicate true).comp hw
-  have hnext := ite_decide (unary_le' hnu hnv)
-    (optionGetDWithInput (getElem? hrv hnu) hzero)
-    (optionGetDWithInput (getElem? hru hnv) hzero)
-  simpa only [separatingWordBlock, separatingBlock, BitString.length_listRows,
-    List.getD_eq_getElem?_getD, Function.comp_def] using ite' (beq hnext hzero) hone hzero
+  simp only [separatingWordBlock, separatingBlock, BitString.length_listRows,
+    List.getD_eq_getElem?_getD]
+  exact ComputableInPolyTime.ite'
+    (ComputableInPolyTime.beq (encB := encBits) (by realize_ppt) (by realize_ppt))
+    (by realize_ppt) (by realize_ppt)
 
 private def completeRows (width : ℕ) (word : List Bool) : List (List Bool) :=
   BitString.listRows (word.length / width) width word
@@ -218,30 +203,27 @@ theorem freshBatchWordBlock_isSome_of_sum_div_lt {width : ℕ} {messages : List 
       BitString.length_listRows] using hsize
   simp [freshBatchWordBlock_eq_map_freshBatchBlock, hblock]
 
-open ComputableInPolyTime in
 /-- The flat-word search runs in deterministic polynomial time. The input is a framed unary
 width followed by a framed list of raw words, and the output is an option containing a raw word. -/
 theorem computableInPolyTime_freshBatchWordBlock :
     ComputableInPolyTime (fun p => freshBatchWordBlock p.1 p.2)
       (encProd encUnary (encList encBits)) (encSilentOption encBits) := by
-  let input := encProd encUnary (encList encBits)
-  have hw := fst encUnary (encList encBits)
-  have hmessages := snd encUnary (encList encBits)
-  have hrows : ComputableInPolyTime (fun p : ℕ × List Bool => completeRows p.1 p.2)
-      (encProd encUnary encBits) (encList encBits) :=
-    bitsCompleteRowsWithInput (fst _ _) (snd _ _)
-  have hused := flatMapWith hrows hw hmessages
-  have hcount : ComputableInPolyTime (fun p : ℕ × List (List Bool) =>
-      min (2 ^ p.1) ((p.2.flatMap (completeRows p.1)).length + 1)) input encUnary := by
-    simpa only [min_comm (2 ^ _), Function.comp_def] using binary_min_unary'
-      (unary_add' ((length_list encBits).comp hused) (const 1)) (binary_two_pow.comp hw)
-  have hcandidates := mapWithInput (f := fun (p : ℕ × List (List Bool)) i =>
-    BitString.lowBits p.1 i) (range.comp hcount)
-    (bitsLow (hw.comp (fst input encUnary)) (unary_to_binary.comp (snd input encUnary)))
-  have hsearch := findWithInput (test := fun (p : ℕ × List (List Bool)) block =>
-    !(p.2.flatMap (completeRows p.1)).contains block) hcandidates
-    (bool_not.comp (contains (hused.comp (fst input encBits)) (snd input encBits)))
-  simpa only [freshBatchWordBlock, findFreshBlock, ← List.map_coe_finRange_eq_range,
-    List.map_map, Function.comp_def, Fin.val_castLE] using hsearch
+  have _ : ComputableInPolyTime
+      (fun p : ℕ × List (List Bool) => p.2.flatMap (completeRows p.1))
+      (encProd encUnary (encList encBits)) (encList encBits) :=
+    ComputableInPolyTime.flatMapWith
+      (by realize_ppt [completeRows] : ComputableInPolyTime (fun p : ℕ × List Bool =>
+        completeRows p.1 p.2) (encProd encUnary encBits) (encList encBits))
+      (by realize_ppt) (by realize_ppt)
+  have _ : ComputableInPolyTime
+      (fun p : ℕ × List (List Bool) => min (2 ^ p.1) ((p.2.flatMap (completeRows p.1)).length + 1))
+      (encProd encUnary (encList encBits)) encUnary := by
+    simpa only [min_comm (2 ^ _)] using
+      ComputableInPolyTime.binary_min_unary' (by realize_ppt) (by realize_ppt)
+  have hfin (n : ℕ) (f : ℕ → List Bool) :
+      (List.finRange n).map (fun i => f i.val) = (List.range n).map f :=
+    List.map_map.symm.trans (congrArg (List.map f) List.map_coe_finRange_eq_range)
+  simp only [freshBatchWordBlock, findFreshBlock, Fin.val_castLE, hfin]
+  realize_ppt
 
 end Cslib.Crypto.PRF

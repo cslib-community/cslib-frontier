@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Tactic.DeriveFintype
 public import Mathlib.Data.Fintype.Sum
+import Mathlib.Tactic.DeriveFintype
 
 /-!
 # The output tape up to two symbols

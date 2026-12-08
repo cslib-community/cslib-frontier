@@ -8,6 +8,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 from scripts.ci import run_python_tests as runner
 
@@ -41,6 +42,23 @@ class DiscoverModulesTests(unittest.TestCase):
 
     def test_missing_start_dir_returns_empty(self) -> None:
         self.assertEqual(runner.discover_modules(self.root / "missing"), [])
+
+    def test_symlink_cycles_and_broken_symlinks_do_not_loop_or_crash(self) -> None:
+        self.write("scripts/__init__.py", "")
+        self.write("scripts/pkg/__init__.py", "")
+        self.write("scripts/pkg/test_ok.py", "x = 1\n")
+        self.write("scripts/other/__init__.py", "")
+        self.write("scripts/other/test_other.py", "x = 1\n")
+        # Self-cycle, parent-cycle, mutual cycle, and broken symlink.
+        (self.scripts / "pkg" / "self_loop").symlink_to(self.scripts / "pkg")
+        (self.scripts / "pkg" / "parent_loop").symlink_to(self.scripts)
+        (self.scripts / "pkg" / "to_other").symlink_to(self.scripts / "other")
+        (self.scripts / "other" / "to_pkg").symlink_to(self.scripts / "pkg")
+        (self.scripts / "pkg" / "broken_link").symlink_to(self.scripts / "does_not_exist")
+
+        modules = [name for name, _ in runner.discover_modules(self.scripts)]
+        # Each physical directory is visited at most once (deterministic sorted order).
+        self.assertEqual(modules, ["other.test_other", "pkg.test_ok"])
 
 
 class RunSuiteTests(unittest.TestCase):
@@ -127,6 +145,25 @@ class RunSuiteTests(unittest.TestCase):
         code = runner.run_suite(self.root / "missing", root=self.root, out=out, err=err)
         self.assertEqual(code, 1)
         self.assertIn("does not exist", err.getvalue())
+
+    def test_missing_root_dir_returns_clean_error_instead_of_file_not_found(self) -> None:
+        self.write(
+            "scripts/test_ok.py",
+            "import unittest\n"
+            "class T(unittest.TestCase):\n"
+            "    def test_ok(self): pass\n",
+        )
+        missing_root = self.root / "no-such-root"
+        out, err = io.StringIO(), io.StringIO()
+        code = runner.run_suite(self.scripts, root=missing_root, out=out, err=err)
+        self.assertEqual(code, 1)
+        self.assertIn("root directory does not exist", err.getvalue())
+
+        cli_err = io.StringIO()
+        with contextlib.redirect_stderr(cli_err):
+            cli_code = runner.main(["--root", str(missing_root), "--start-dir", str(self.scripts)])
+        self.assertEqual(cli_code, 1)
+        self.assertIn("root directory does not exist", cli_err.getvalue())
 
     def test_invalid_workers_rejected_by_cli(self) -> None:
         stderr = io.StringIO()
@@ -219,6 +256,41 @@ class RunSuiteTests(unittest.TestCase):
         self.assertIn("test_empty (exit 5)", out)
         self.assertIn("=== FAIL: test_empty (exit 5,", err)
         self.assertIn("Ran 0 tests", err)
+
+    def test_zero_test_module_fails_even_when_subprocess_exits_zero(self) -> None:
+        fake_completed = runner.subprocess.CompletedProcess(
+            args=["python3"],
+            returncode=0,
+            stdout="",
+            stderr="\n----------------------------------------------------------------------\n"
+            "Ran 0 tests in 0.000s\n\nOK\n",
+        )
+        with mock.patch.object(runner.subprocess, "run", return_value=fake_completed):
+            result = runner.run_module("test_empty", self.scripts, self.root)
+        self.assertEqual(result.tests, 0)
+        self.assertEqual(result.returncode, 5)
+
+    def test_per_module_timeout_reports_exit_124_and_rejects_invalid_cli_timeout(self) -> None:
+        self.write(
+            "scripts/test_slow.py",
+            "import time, unittest\n"
+            "class T(unittest.TestCase):\n"
+            "    def test_hang(self):\n"
+            "        time.sleep(5)\n",
+        )
+        code, out, err = self.run_suite(workers=1, timeout=0.2)
+        self.assertEqual(code, 1)
+        self.assertIn("FAIL", out)
+        self.assertIn("test_slow (exit 124)", out)
+        self.assertIn("timed out after 0.2s", err)
+
+        for bad in ("-1", "nan", "inf"):
+            with self.subTest(timeout=bad):
+                stderr = io.StringIO()
+                with contextlib.redirect_stderr(stderr), self.assertRaises(SystemExit) as ctx:
+                    runner.main(["--timeout", bad])
+                self.assertEqual(ctx.exception.code, 2)
+                self.assertIn("--timeout", stderr.getvalue())
 
 
 if __name__ == "__main__":

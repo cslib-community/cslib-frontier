@@ -103,8 +103,7 @@ theorem word_inSpace : ComputableInSpace (fun q : ℕ × ℕ => word q.1 q.2)
     (fun q => (encProd encNat encNat q).length) := by
   have h := budget_prod (budget_comp_linear natSize (fst encNat encNat)) (snd encNat encNat)
   have hwidth (q : ℕ × ℕ) : q.1.size ≤ (encProd encNat encNat q).length := by
-    rw [← length_encNat_eq_size, length_encProd]
-    omega
+    enc_len [← length_encNat_eq_size]
   refine (budget_comp ComputableInSpace.lowBits_inSpace h
     ((BigOLe.of_le hwidth).add h.length_le)).of_enc_eq fun q => ?_
   rw [Cslib.BitString.lowBits_eq_ofFn]

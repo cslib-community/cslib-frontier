@@ -12,10 +12,10 @@ public import CslibFrontier.Computability.Circuit.Boolean.Tableau.Basic
 import CslibFrontier.Computability.Circuit.Boolean.Tableau.LocalValueGame
 import CslibFrontier.Computability.Circuit.Boolean.Tableau.Space
 import CslibFrontier.Computability.Complexity.Classes.Time
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.InputLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.AlternatingQueryMachine.Compiler
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
+import CslibFrontier.Tactic.Space
 import Mathlib.Data.Nat.Size
 
 /-!
@@ -73,10 +73,8 @@ private theorem start_inSpace {k : ℕ} {State : Type} [Fintype State] {T S : α
       enc encLocalState S := by
   have hn : ComputableInSpace (fun a => (enc a).length) enc encNat S :=
     (inputLength_inSpace enc).mono_le hlog
-  exact budget_prod
-    (encLocalClaim_mk_budget hn hT (outWire_inSpace (k := k) (State := State) hT hn)
-      (budget_const true))
-    (budget_const (encB := encSilentOption encBool) none)
+  have := outWire_inSpace (k := k) (State := State) hT hn
+  space
 
 /-- **A run is decided in alternating space `O(S)`** when its step count `T` is computable within
 space `S ≥ log₂ n + 1` and has `O(S)` bits: if the instance `a` is in `A` exactly when `tm`, run for

@@ -23,27 +23,27 @@ This module establishes the parameter-free runtime envelopes (`WhpLargeEnv`, `Wh
 `WhpSmallEnv`, `WhpSmallEnvGen`), `Succinct.ValidProg` primitive admissibility lemmas, packed-array
 safety projections, SWAR word-lane `Memory.Prog` subroutines (`laneGetGenProg`,
 `wordTakeLowGenProg`, `wordDropLowGenProg`, `wordInsertAtGenProg`, `wordDeleteAtGenProg`,
-`wordUpdateAtGenProg`, `swarRankGenProg`, `splitFullNodeGenProg`), and packed B+-tree slice/node
-accessors (`readSliceHeaderGenProg`, `writeSliceAllocGenProg`, `resetBTreeSliceGenProg`,
-`readBTreeNodeGenProg`, `writeBTreeNodeGenProg`), all certified over `Basis.exact` with zero local
-work via `realize`.
+`wordUpdateAtGenProg`, `swarRankScalarProg`, `splitFullNodeScalarProg`, `swarRankGenProg`), and
+packed B+-tree slice/node accessors (`resetBTreeSliceGenProg`, `readBTreeNodeGenProg`,
+`writeBTreeNodeGenProg`), all certified over `Basis.exact` with zero local work via `realize`.
 
 ## Main definitions
 
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.WhpLargeEnv`,
   `WhpLargeEnvGen`, `WhpSmallEnv`, `WhpSmallEnvGen`: runtime parameter envelopes.
-* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.swarRankGenProg`,
-  `splitFullNodeGenProg`, `wordInsertAtGenProg`, `wordDeleteAtGenProg`, `wordUpdateAtGenProg`:
-  certified `O(1)` SWAR `Memory.Prog` helpers.
-* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.readSliceHeaderGenProg`,
-  `writeSliceAllocGenProg`, `resetBTreeSliceGenProg`, `readBTreeNodeGenProg`,
-  `writeBTreeNodeGenProg`: packed B+-tree slice header and node `Memory.Prog` accessors.
+* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.swarRankScalarProg`,
+  `splitFullNodeScalarProg`, `swarRankGenProg`, `wordInsertAtGenProg`, `wordDeleteAtGenProg`,
+  `wordUpdateAtGenProg`: certified `O(1)` SWAR `Memory.Prog` helpers.
+* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.resetBTreeSliceGenProg`,
+  `readBTreeNodeGenProg`, `writeBTreeNodeGenProg`: packed B+-tree slice header and node
+  `Memory.Prog` accessors.
 
 ## Main results
 
-* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizes_swarRankGen`,
-  `realizes_splitFullNodeGen`, `realizes_readBTreeNodeGen`, `realizes_writeBTreeNodeGen`,
-  `realizes_resetBTreeSliceGen`: parameter-free `Realizes .exact` certificates.
+* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizesBounded_swarRankScalar`,
+  `realizesBounded_splitFullNodeScalar`, `realizes_swarRankGen`, `realizes_readBTreeNodeGen`,
+  `realizes_writeBTreeNodeGen`, `realizes_resetBTreeSliceGen`: parameter-free
+  `RealizesBounded .exact` / `Realizes .exact` certificates.
 -/
 
 public section
@@ -128,18 +128,10 @@ theorem clientState_readPackedGen {w' : ℕ} (d : ((ℕ × ℕ) × (ℕ × ℕ))
   rcases d with ⟨⟨⟨base, offset⟩, ⟨k, w⟩⟩, idx⟩
   rw [clientState_width]; rfl
 
-theorem memoryCost_readPackedGen (d : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) (s : Memory.State) :
-    memoryCost (readPackedGenProg d) s = 2 := by
-  rcases d with ⟨⟨⟨base, offset⟩, ⟨k, w⟩⟩, idx⟩; rfl
-
 theorem clientState_writePackedGen {w' : ℕ} (base offset k w idx val : ℕ) (s : Memory.State) :
     (Memory.spec w').clientState s (writePackedGenProg ((((base, offset), (k, w)), idx), val)) =
       { mem := writePacked (base + offset) k w s.mem idx val, frontier := s.frontier } := by
   rw [clientState_width]; rfl
-
-theorem memoryCost_writePackedGen (d : (((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) × ℕ) (s : Memory.State) :
-    memoryCost (writePackedGenProg d) s = 4 := by
-  rcases d with ⟨⟨⟨⟨base, offset⟩, ⟨k, w⟩⟩, idx⟩, val⟩; rfl
 
 theorem val_lt_two_pow_valBits {V v : ℕ} (hv : v < V) : v < 2 ^ valBits V :=
   hv.trans_le (Nat.le_pow_clog Nat.one_lt_two V)
@@ -580,13 +572,6 @@ theorem realizesBounded_laneGetGen :
       (fun _ _ => 0) := by
   realize <;> first | exact Nat.one_shiftLeft _ ▸ Nat.two_pow_pos _ | fits [h.1, h.2]
 
-theorem realizes_laneGetGen :
-    Realizes .exact laneGetGenProg
-      (WordEncoding.encode (α := (ℕ × ℕ) × ℕ)) (WordEncoding.encode (α := ℕ))
-      (fun w ((W, _), j) _ => W < w ∧ Fits w (j * W))
-      (fun _ _ => 0) :=
-  realizesBounded_laneGetGen.toRealizes
-
 /-- Parameter-free `wordTakeLow` (`d = ((W, j), word)`). -/
 @[expose] def wordTakeLowGenProg : (ℕ × ℕ) × ℕ → Memory.Prog ℕ
   | ((W, j), word) => do
@@ -685,14 +670,6 @@ theorem realizesBounded_wordInsertAtGen :
   · exact Nat.pow_lt_pow_right (by decide) hsh
   · exact (wordInsertAt_lt hj hv hword).trans (Nat.pow_lt_pow_right (by decide) hmW)
 
-theorem realizes_wordInsertAtGen :
-    Realizes .exact wordInsertAtGenProg
-      (WordEncoding.encode (α := ((ℕ × ℕ) × ℕ) × ℕ)) (WordEncoding.encode (α := ℕ))
-      (fun w (((W, j), v), word) _ => ∃ m, j ≤ m ∧ (m + 1) * W < w ∧
-        v < 2 ^ W ∧ word < 2 ^ (m * W))
-      (fun _ _ => 0) :=
-  realizesBounded_wordInsertAtGen.toRealizes
-
 /-- Parameter-free `wordDeleteAt` (`d = ((W, j), word)`). -/
 @[expose] def wordDeleteAtGenProg : (ℕ × ℕ) × ℕ → Memory.Prog ℕ
   | ((W, j), word) => do
@@ -740,14 +717,6 @@ theorem realizesBounded_wordDeleteAtGen :
     | (simp only [Nat.one_shiftLeft]
        exact (wordDeleteAt_lt hj hword).trans (Nat.pow_lt_pow_right (by decide)
          ((Nat.mul_le_mul_right _ (Nat.le_succ m)).trans_lt hmW)))
-
-theorem realizes_wordDeleteAtGen :
-    Realizes .exact wordDeleteAtGenProg
-      (WordEncoding.encode (α := (ℕ × ℕ) × ℕ)) (WordEncoding.encode (α := ℕ))
-      (fun w ((W, j), word) _ => ∃ m, 0 < W ∧ j ≤ m ∧ (m + 1) * W < w ∧
-        word < 2 ^ ((m + 1) * W))
-      (fun _ _ => 0) :=
-  realizesBounded_wordDeleteAtGen.toRealizes
 
 /-- Parameter-free `wordUpdateAt` (`d = (((W, j), v), word)`). -/
 @[expose] def wordUpdateAtGenProg : ((ℕ × ℕ) × ℕ) × ℕ → Memory.Prog ℕ
@@ -1103,118 +1072,7 @@ theorem realizesBounded_splitFullNodeScalar :
     | exact (by omega : 2 < w).trans Nat.lt_two_pow_self
     | exact (show _ < w by omega).trans Nat.lt_two_pow_self
 
-/-- Parameter-free `splitFullNode` (`d = (cp, (metaW, (keysW, valsW)))`), returning
-`((leftMeta, (leftKeys, leftVals)), (sep, (rightMeta, (rightKeys, rightVals))))`. -/
-@[expose] def splitFullNodeGenProg :
-    WhpCoreParams × (ℕ × (ℕ × ℕ)) →
-      Memory.Prog ((ℕ × (ℕ × ℕ)) × (ℕ × (ℕ × (ℕ × ℕ))))
-  | (cp, (metaW, (keysW, valsW))) => do
-    let (l, (sep, r)) ← splitFullNodeScalarProg
-      (((wpWKey cp, wpWVal cp), wpTMin cp), ⟨metaW, keysW, valsW⟩)
-    pure ((l.metaWord, (l.keysWord, l.valsWord)),
-      (sep, (r.metaWord, (r.keysWord, r.valsWord))))
-
-theorem clientResult_splitFullNodeGenProg {c U V w n_max : ℕ} (hth : whpThreshold c ≤ n_max)
-    (nd : BTreeNode) (s : Memory.State) :
-    let out := splitFullNode (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max) nd
-    (Memory.spec 0).clientResult s
-      (splitFullNodeGenProg
-        (mkWhpCoreParams c U V w n_max, (nd.metaWord, (nd.keysWord, nd.valsWord)))) =
-      ((out.left.metaWord, (out.left.keysWord, out.left.valsWord)),
-       (out.sep, (out.right.metaWord, (out.right.keysWord, out.right.valsWord)))) := by
-  unfold splitFullNodeGenProg
-  dsimp only
-  rw [clientResult_bind, clientState_splitFullNodeScalarProg]
-  simp only [wp_large_wKey hth, wp_large_wVal hth, wp_large_tMin hth]
-  rw [show keyLaneBitsWhp n_max = fpBitsWhp n_max + 2 from rfl,
-    clientResult_splitFullNodeScalarProg]
-  rfl
-
-theorem clientState_splitFullNodeGenProg (d : WhpCoreParams × (ℕ × (ℕ × ℕ))) (s : Memory.State) :
-    (Memory.spec 0).clientState s (splitFullNodeGenProg d) = s := by
-  rcases d with ⟨cp, ⟨mW, ⟨kW, vW⟩⟩⟩
-  unfold splitFullNodeGenProg
-  dsimp only
-  rw [clientState_bind, clientState_splitFullNodeScalarProg]
-  rfl
-
-theorem memoryCost_splitFullNodeGenProg (d : WhpCoreParams × (ℕ × (ℕ × ℕ))) (s : Memory.State) :
-    memoryCost (splitFullNodeGenProg d) s = 0 := by
-  rcases d with ⟨cp, ⟨mW, ⟨kW, vW⟩⟩⟩
-  unfold splitFullNodeGenProg
-  dsimp only
-  rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_splitFullNodeScalarProg,
-    clientState_splitFullNodeScalarProg, memoryCost_pure]
-
-private theorem realizesBounded_splitFullNodeGen :
-    RealizesBounded .exact splitFullNodeGenProg
-      (WordEncoding.encode (α := WhpCoreParams × (ℕ × (ℕ × ℕ))))
-      (WordEncoding.encode (α := (ℕ × (ℕ × ℕ)) × (ℕ × (ℕ × (ℕ × ℕ)))))
-      (fun w d _ => ∃ base, WhpLargeEnvGen w d.1 base)
-      (fun _ _ => 0) := by
-  realize [realizesBounded_splitFullNodeScalar]
-  all_goals
-    rcases d with ⟨cp, ⟨mW, ⟨kW, vW⟩⟩⟩
-    obtain ⟨base, c, U, V, w₀, n_max, henv, rfl⟩ := h
-    have hth := henv.2.2.2.1
-  · have ht8 := eight_le_tMinWhp hth
-    rw [wp_large_tMin hth]
-    omega
-  · rw [wp_large_wKey hth]
-    unfold keyLaneBitsWhp fpBitsWhp
-    omega
-  · rw [wp_large_tMin hth, wp_large_wKey hth]
-    exact henv.keysWordBits_lt_w
-  · rw [wp_large_tMin hth, wp_large_wVal hth]
-    exact henv.valsWordBits_lt_w
-
-theorem realizes_splitFullNodeGen :
-    Realizes .exact splitFullNodeGenProg
-      (WordEncoding.encode (α := WhpCoreParams × (ℕ × (ℕ × ℕ))))
-      (WordEncoding.encode (α := (ℕ × (ℕ × ℕ)) × (ℕ × (ℕ × (ℕ × ℕ)))))
-      (fun w d _ => ∃ base, WhpLargeEnvGen w d.1 base)
-      (fun _ _ => 0) :=
-  realizesBounded_splitFullNodeGen.toRealizes
-
 /-! ## Section 3: Packed B+-Tree Slice Header and Node `Memory.Prog` Primitives -/
-
-/-- Read `(alloc, root)` of slice `sIdx = d.2` at `base = d.1.2`. -/
-@[expose] def readSliceHeaderGenProg : (WhpCoreParams × ℕ) × ℕ → Memory.Prog (ℕ × ℕ)
-  | ((cp, base), sIdx) => do
-    let b ← pure (sIdx / 3)
-    let role ← pure (sIdx % 3)
-    let idxAlloc ← pure (16 * b + 10 + 2 * role)
-    let idxRoot ← pure (16 * b + 11 + 2 * role)
-    let alloc ← readPackedGenProg (((base, wpOffBktMeta cp),
-      (wpGlobalPtrBits cp, wpW cp)), idxAlloc)
-    let root ← readPackedGenProg (((base, wpOffBktMeta cp),
-      (wpGlobalPtrBits cp, wpW cp)), idxRoot)
-    pure (alloc, root)
-
-theorem readSliceHeaderGenProg_spec {c U V w n_max base sIdx : ℕ} {sl : BTreeSlice}
-    {s : Memory.State} (hth : whpThreshold c ≤ n_max) (hw : 0 < w)
-    (hsIdx : sIdx < 3 * numBucketsWhp n_max)
-    (hrep : BTreeSliceMemRep base c U V w n_max sIdx sl s.mem) :
-    let prog := readSliceHeaderGenProg ((mkWhpCoreParams c U V w n_max, base), sIdx)
-    (Memory.spec 0).clientState s prog = s ∧
-    (Memory.spec 0).clientResult s prog = (sl.alloc, sl.root) ∧
-    memoryCost prog s = 4 ∧
-    ValidProg w (base + largeSpaceWhp c U V w n_max) s prog := by
-  have hseg := (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.1
-  have hidxA : 16 * (sIdx / 3) + 10 + 2 * (sIdx % 3) < 16 * numBucketsWhp n_max := by omega
-  have hidxR : 16 * (sIdx / 3) + 11 + 2 * (sIdx % 3) < 16 * numBucketsWhp n_max := by omega
-  have hba_le : base + offBktMeta c U V w n_max +
-      packedWords (16 * numBucketsWhp n_max) (globalPtrBits n_max) w ≤
-      base + largeSpaceWhp c U V w n_max := by rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg _
-  unfold readSliceHeaderGenProg
-  simp only [wp_large_offBktMeta hth, wp_large_globalPtrBits hth, wp_large_w hth, pure_bind]
-  refine ⟨rfl, ?_, rfl, validProg_bind (validProg_readPacked hw hidxA hba_le)
-    (validProg_bind (validProg_readPacked hw hidxR hba_le) (validProg_pure _))⟩
-  dsimp only [readPackedGenProg]
-  rw [clientResult_bind, clientState_readPackedProg,
-    clientResult_bind, clientState_readPackedProg,
-    clientResult_readPackedProg, clientResult_readPackedProg,
-    StateTransitionSpec.clientResult_pure, hrep.2.1, hrep.2.2.1]
 
 /-- Arithmetic fit and packed-array safety bounds for bucket-metadata accesses under
 `WhpLargeEnvGen`. -/
@@ -1229,56 +1087,6 @@ private theorem bktMeta_realize_bounds {w base : ℕ} {cp : WhpCoreParams}
   simp only [wp_large_M hth, wp_large_offBktMeta hth, wp_large_globalPtrBits hth, wp_large_w hth]
   exact ⟨fun _ hx => he.fits_of_le_n_max (hx.trans (sixteen_mul_numBuckets_le_n_max hth)),
     fun _ hidx => he.bktMeta_safe hidx⟩
-
-private theorem realizesBounded_readSliceHeaderGen :
-    RealizesBounded .exact readSliceHeaderGenProg
-      (WordEncoding.encode (α := (WhpCoreParams × ℕ) × ℕ))
-      (WordEncoding.encode (α := ℕ × ℕ))
-      (fun w ((cp, base), sIdx) _ => WhpLargeEnvGen w cp base ∧ sIdx < 3 * wpM cp)
-      (fun _ _ => 0) := by
-  realize [realizesBounded_readPackedGen]
-  all_goals
-    obtain ⟨hfits, hsafe⟩ := bktMeta_realize_bounds h.1
-    have hsIdx := h.2
-    first | decide | exact hfits _ (by omega) | exact hsafe _ (by omega)
-
-theorem realizes_readSliceHeaderGen :
-    Realizes .exact readSliceHeaderGenProg
-      (WordEncoding.encode (α := (WhpCoreParams × ℕ) × ℕ))
-      (WordEncoding.encode (α := ℕ × ℕ))
-      (fun w ((cp, base), sIdx) _ => WhpLargeEnvGen w cp base ∧ sIdx < 3 * wpM cp)
-      (fun _ _ => 0) :=
-  realizesBounded_readSliceHeaderGen.toRealizes
-
-/-- Write `alloc := d.2` (`≤ wpNSlice`) for slice `sIdx = d.1.2`. -/
-@[expose] def writeSliceAllocGenProg : ((WhpCoreParams × ℕ) × ℕ) × ℕ → Memory.Prog Unit
-  | (((cp, base), sIdx), newAlloc) => do
-    let b ← pure (sIdx / 3)
-    let role ← pure (sIdx % 3)
-    let idxAlloc ← pure (16 * b + 10 + 2 * role)
-    writePackedGenProg ((((base, wpOffBktMeta cp),
-      (wpGlobalPtrBits cp, wpW cp)), idxAlloc), newAlloc)
-
-theorem writeSliceAllocGenProg_spec {c U V w n_max base sIdx newAlloc : ℕ}
-    {s : Memory.State} (hth : whpThreshold c ≤ n_max) (hw : 0 < w)
-    (hnU : n_max ≤ U) (hU : Fits w U)
-    (hsIdx : sIdx < 3 * numBucketsWhp n_max) :
-    let prog := writeSliceAllocGenProg (((mkWhpCoreParams c U V w n_max, base), sIdx), newAlloc)
-    let idxA := 16 * (sIdx / 3) + 10 + 2 * (sIdx % 3)
-    (Memory.spec 0).clientState s prog =
-      { mem := writePacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w
-          s.mem idxA newAlloc,
-        frontier := s.frontier } ∧
-    memoryCost prog s = 4 ∧
-    ValidProg w (base + largeSpaceWhp c U V w n_max) s prog := by
-  have hseg := (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.1
-  have hba_le : base + offBktMeta c U V w n_max +
-      packedWords (16 * numBucketsWhp n_max) (globalPtrBits n_max) w ≤
-      base + largeSpaceWhp c U V w n_max := by rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg _
-  have hidxA : 16 * (sIdx / 3) + 10 + 2 * (sIdx % 3) < 16 * numBucketsWhp n_max := by omega
-  unfold writeSliceAllocGenProg
-  simp only [wp_large_offBktMeta hth, wp_large_globalPtrBits hth, wp_large_w hth, pure_bind]
-  exact ⟨rfl, rfl, validProg_writePacked hw (globalPtrBits_le_w hnU hU) hidxA hba_le⟩
 
 /-- Reset slice `sIdx = d.2` to `zeroBTreeSlice` (`alloc := 0`, `root := 0`). -/
 @[expose] def resetBTreeSliceGenProg : (WhpCoreParams × ℕ) × ℕ → Memory.Prog Unit

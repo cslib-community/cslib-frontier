@@ -22,6 +22,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.UniformNat
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Admissible-Tester UC Emulation of Public-Key Encryption from IND-CCA2
@@ -427,12 +428,8 @@ theorem cramerShoupWordPKEScheme_correct (F : DecodablePrimeOrderGroupFamily)
   intro n keys hkeys m hm c hc
   dsimp only [cramerShoupWordPKEScheme] at hkeys hm hc ⊢
   obtain ⟨mVal, rfl⟩ := (F.isElem_eq_true_iff (d n) m).mp hm
-  simp only [PrimeOrderGroupFamily.cramerShoupKeyGenProb, ProbComp.eval_bind,
-    ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hkeys
-  obtain ⟨hk, _, a, _, sk, _, rfl⟩ := hkeys
-  simp only [PrimeOrderGroupFamily.cramerShoupEncryptProb, ProbComp.eval_bind,
-    ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hc
-  obtain ⟨b, _, rfl⟩ := hc
+  supp_cases hkeys [PrimeOrderGroupFamily.cramerShoupKeyGenProb] with ⟨hk, -, a, -, sk, -, rfl⟩
+  supp_cases hc [PrimeOrderGroupFamily.cramerShoupEncryptProb] with ⟨b, -, rfl⟩
   simp only [DecodablePrimeOrderGroupFamily.cramerShoupDecryptOpt,
     PrimeOrderGroupFamily.cramerShoupDecryptOpt, PrimeOrderGroupFamily.cramerShoupADDecryptOpt,
     encProd_apply, encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append,

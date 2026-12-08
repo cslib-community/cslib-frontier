@@ -21,9 +21,9 @@ import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Game.RepeatedInversion.SlotBound
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PolyTime
 
@@ -671,12 +671,9 @@ private theorem sum_range_branch_le_dyadic {f : List Bool → List Bool} (d : �
         else
           (BitString.uniformList n).bind fun x => PMF.pure (f [] == f x) := by
     simp only [inversionGame, inversionExperiment, hashChainInverter, hashChainBranch,
-      ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, BitString.eval_sampleList]
-    rw [PMF.bind_comm]
-    congr 1 with g
-    split_ifs with hg
-    · simp [ProbComp.eval_bind, PMF.bind_bind]
-    · simp [ProbComp.eval_pure, PMF.pure_bind]
+      BitString.eval_sampleList, pmf_norm]
+    pmf_swap with g
+    split_ifs with hg <;> simp [pmf_norm]
   rw [hcomm, ProbComp.eval_sampleDyadicIndex, PMF.bind_map, PMF.bind_apply]
   simp only [tsum_fintype, PMF.uniformOfFintype_apply, Fintype.card_fin, Function.comp_apply,
     ← Finset.mul_sum]
@@ -789,12 +786,9 @@ theorem OneWayPermutation.hashChainAuth_secure {f : List Bool → List Bool}
     (adversary : HashChainForger) (hadversary : IsOraclePPT encHashChainOut adversary) :
     Negligible fun n =>
       Game.succProbability (ProbComp.eval (hashChainAuthGame f d adversary n)) := by
-  have hneg := hf.oneWay.inversion_negligible _
+  have _ := hf.oneWay.inversion_negligible _
     (isPPT_hashChainInverter hf.oneWay.polyTime hf.length_eq hd hadversary)
-  have hpoly : PolynomiallyBounded (fun n => dyadicSize (d n)) :=
-    (ComputableInPolyTime.unary_dyadicSize.comp hd).polynomiallyBounded
-  exact negligible_of_le (hneg.polynomiallyBounded_mul hpoly)
-    (succProbability_hashChainAuthGame_le hf.bijective hf.length_eq d adversary)
+  negligible using succProbability_hashChainAuthGame_le hf.bijective hf.length_eq d adversary
 
 /-! ### Fixed-state skip unforgeability (bridging `probComp_verifySkip_le_inversionExperiment`) -/
 

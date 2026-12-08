@@ -13,6 +13,7 @@ import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.MachineLearning.StatisticalQuery.LowerBound
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.List.MinMax
 import Mathlib.Tactic.TFAE
 
@@ -337,8 +338,7 @@ private theorem forall₂_askCorr {possible : Query X → Set ℝ} {gs : List (X
   induction h with
   | nil => exact ⟨fun _ hp => absurd hp List.not_mem_nil, fun _ hg => absurd hg List.not_mem_nil⟩
   | @cons g p gs answers hp _ ih =>
-    rw [askCorr, OracleComp.mem_supportWith_map_iff, OracleComp.supportWith_query] at hp
-    obtain ⟨a, ha, rfl⟩ := hp
+    supp_cases hp [askCorr] with ⟨a, ha, rfl⟩
     exact ⟨List.forall_mem_cons.2 ⟨ha, ih.1⟩, List.forall_mem_cons.2
       ⟨⟨a, List.mem_cons_self⟩, fun g' hg' => (ih.2 g' hg').imp fun _ => List.mem_cons_of_mem _⟩⟩
 
@@ -350,9 +350,7 @@ theorem learns_corrLearner {D : PMF X} {C : PACLearning.ConceptClass X Bool}
     Learns (corrLearner gs) D C τ ((1 - γ) / 2 + τ) := by
   intro c hc h hh
   obtain ⟨g₀, hg₀, hγ⟩ := hcover c hc
-  rw [corrLearner, OracleComp.mem_supportWith_bind_iff] at hh
-  obtain ⟨answers, hanswers, hh⟩ := hh
-  rw [OracleComp.eq_of_mem_supportWith_pure hh]
+  supp_cases hh [corrLearner] with ⟨answers, hanswers, rfl⟩
   rw [OracleComp.mem_supportWith_mapM_iff] at hanswers
   -- Each answer is `(g, a)` with `a` within `τ` of the correlation with `g`, and every concept of
   -- the list is answered.

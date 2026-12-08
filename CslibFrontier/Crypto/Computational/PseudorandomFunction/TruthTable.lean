@@ -248,9 +248,7 @@ theorem uniformOfFintype_map_restrictTable {n m : ℕ} (hn : 0 < n) (hm : m ≤ 
     enc_len [List.length_ofFn]
   have hemb : Function.Injective emb := fun z z' h => List.ofFn_injective <|
     List.append_cancel_left (BitString.ofList_injOn _ (hlen z) (hlen z') h)
-  refine ⟨fun x _ => if h : ∃ z, emb z = x then φ h.choose else false, funext fun z => ?_⟩
-  have hz : ∃ z', emb z' = emb z := ⟨z, rfl⟩
-  change (if h : ∃ z', emb z' = emb z then φ h.choose else false) = φ z
-  simp only [hz, dite_true, hemb hz.choose_spec]
+  exact ⟨fun x _ => Function.extend emb φ (fun _ => false) x,
+    funext fun z => hemb.extend_apply φ (fun _ => false) z⟩
 
 end Cslib.Crypto.KabanetsCai

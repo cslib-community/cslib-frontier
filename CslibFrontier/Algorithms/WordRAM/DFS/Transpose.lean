@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.DFS.CSR
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Word-RAM CSR graph transposition (`O(N + M)`)
@@ -31,6 +32,8 @@ namespace Cslib.Algorithms.WordRAM.DFS
 open Cslib.WordRAM
 open Cslib.Algorithms.Lean.DFS
 open Reg
+
+attribute [local wram_arith] kOffAddr kEdgeAddr kRevOffAddr kRevEdgeAddr kCurAddr kTopAddr
 
 /-! ### Pass 2: CSR transpose construction (`O(N + M)`) -/
 
@@ -149,8 +152,7 @@ private theorem forEachArcInner_spec {N w : ℕ} (adj : Fin N → List (Fin N))
     have hmem_e : x.mem (kEdgeAddr wb N + (csrOffset adj u.val + k)) = v.val := by
       rw [← Nat.add_assoc, hcsr.2 u k hk_lt, hv_eq]
     have hj_lt_M := csrOffset_add_lt adj u hk_lt
-    have htop_le : kEdgeAddr wb N + Mc ≤ kTopAddr wb N Mc + Mc + 4 := by
-      simp only [kEdgeAddr, kTopAddr]; omega
+    have htop_le : kEdgeAddr wb N + Mc ≤ kTopAddr wb N Mc + Mc + 4 := by wram_omega
     have hroom_v : (rev v).length + 1 ≤ bound v := by
       simpa using (length_foldl_rev_le u es (Function.update rev v (u :: rev v)) v).trans
         (hroom_all v)
@@ -237,8 +239,7 @@ private theorem forEachArc_spec {N w : ℕ} (adj : Fin N → List (Fin N))
     have hoff_u1 : x.mem (kOffAddr wb + idx + 1) = csrOffset adj u.val + (adj u).length := by
       simpa [← hu_val, Nat.add_assoc, csrOffset_succ adj u.isLt] using
         hcsr.1 (u.val + 1) (by omega)
-    have htop_le : kOffAddr wb + N + 1 ≤ kTopAddr wb N Mc + Mc + 4 := by
-      simp only [kOffAddr, kTopAddr]; omega
+    have htop_le : kOffAddr wb + N + 1 ≤ kTopAddr wb N Mc + Mc + 4 := by wram_omega
     have hroom_u : ∀ z : Fin N,
         ((adj u).foldl (fun r v => Function.update r v (u :: r v)) rev z).length ≤ bound z :=
       fun z => (length_foldl_vs_rev_le adj us _ z).trans
@@ -291,10 +292,7 @@ theorem transposeCSRCode_spec {N w : ℕ} (adj : Fin N → List (Fin N))
       (∀ r : Fin 28, r.val < 18 → r ≠ offB → r ≠ edgeB → y.regs r = x.regs r) := by
   set revAdj := transposeAdj adj (List.finRange N)
   have hmc_rev : csrOffset revAdj N ≤ Mc := csrOffset_transposeAdj_eq adj ▸ hmc
-  have hfit_ps : Fits w (kCurAddr wb N Mc + N + Mc + 2) := by
-    have : kCurAddr wb N Mc + N + Mc + 2 ≤ kTopAddr wb N Mc + Mc + 4 := by
-      simp only [kCurAddr, kTopAddr]; omega
-    fits
+  have hfit_ps : Fits w (kCurAddr wb N Mc + N + Mc + 2) := hfit.of_le (by wram_omega)
   have hroom_rev : ∀ z : Fin N, (revAdj z).length ≤ Mc := fun z =>
     (Nat.le_add_left _ _).trans
       ((csrOffset_succ revAdj z.isLt ▸ csrOffset_mono revAdj z.isLt).trans hmc_rev)
@@ -304,15 +302,15 @@ theorem transposeCSRCode_spec {N w : ℕ} (adj : Fin N → List (Fin N))
     with x₁ ⟨hx₁_zero, hx₁_out, hx₁_fr⟩
   have hx₁_csr : CSRAt adj (kOffAddr wb) (kEdgeAddr wb N) x₁.mem :=
     hcsr.of_eqOn
-      (fun _ _ => hx₁_out _ (by dsimp only [kOffAddr, kCurAddr]; omega))
-      (fun _ _ => hx₁_out _ (by dsimp only [kEdgeAddr, kCurAddr]; omega))
+      (fun _ _ => hx₁_out _ (by wram_omega))
+      (fun _ _ => hx₁_out _ (by wram_omega))
   wram_exec * [hx₁_fr cZero (by decide), hc0]
   wram_call (forEachArc_spec adj wb Mc hmc hfit edgeB iReg incCurCode 4 (fun _ => Mc)
       (fun rev mem => ∀ z : Fin N, mem (kCurAddr wb N Mc + z.val) = (rev z).length)
       (fun a => kCurAddr wb N Mc ≤ a ∧ a < kCurAddr wb N Mc + N)
       (fun d => d.regs curB = kCurAddr wb N Mc)
       (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-      (fun a ha => by dsimp only [kOffAddr, kEdgeAddr, kCurAddr] at ha ⊢; omega)
+      (fun a ha => by wram_omega)
       (fun d₁ d₂ hd h => by rw [← hd curB (by decide)]; exact h)
       (fun u v rev s hroom hinv hc1' _ hv hcur' => by
         obtain ⟨y, hy_ex, hy_deg, hy_out, hy_fr⟩ :=
@@ -330,7 +328,7 @@ theorem transposeCSRCode_spec {N w : ℕ} (adj : Fin N → List (Fin N))
     (hx₃_fr r hr).trans (by wram_simp [hx₁_fr r hr])
   wram_exec * [hx₃_fr0, hoff, hroff]
   wram_call (prefixSumCode_spec revAdj (kCurAddr wb N Mc) (kRevOffAddr wb N Mc) Mc
-      (by simp only [kRevOffAddr, kCurAddr]; omega) hmc_rev hfit_ps ..)
+      (by wram_omega) hmc_rev hfit_ps ..)
     [hx₃_fr0, hc0, hc1, hcur, hNv, hx₃_deg]
     with x₅ ⟨hx₅_roff, hx₅_cur, hx₅_out, hx₅_fr⟩
   have hx₅_comp : x₅.regs compIdxReg = kOffAddr wb := by
@@ -340,10 +338,8 @@ theorem transposeCSRCode_spec {N w : ℕ} (adj : Fin N → List (Fin N))
   wram_exec * [hx₅_fr0, hedge, hredge, hc0]
   have hx₅_csr : CSRAt adj (kOffAddr wb) (kEdgeAddr wb N) x₅.mem :=
     hx₁_csr.of_eqOn
-      (fun _ _ => (hx₅_out _ (by dsimp only [kOffAddr, kRevOffAddr, kCurAddr]; omega)).trans
-        (hx₃_out _ (by dsimp only [kOffAddr, kCurAddr]; omega)))
-      (fun _ _ => (hx₅_out _ (by dsimp only [kEdgeAddr, kRevOffAddr, kCurAddr]; omega)).trans
-        (hx₃_out _ (by dsimp only [kEdgeAddr, kCurAddr]; omega)))
+      (fun _ _ => (hx₅_out _ (by wram_omega)).trans (hx₃_out _ (by wram_omega)))
+      (fun _ _ => (hx₅_out _ (by wram_omega)).trans (hx₃_out _ (by wram_omega)))
   wram_call (forEachArc_spec adj wb Mc hmc hfit finCnt uReg backfillStepCode 6
       (fun z => (revAdj z).length)
       (fun rev mem => PartialCSRAt revAdj rev (kCurAddr wb N Mc) (kRevEdgeAddr wb N Mc) mem)
@@ -351,13 +347,11 @@ theorem transposeCSRCode_spec {N w : ℕ} (adj : Fin N → List (Fin N))
         (kRevEdgeAddr wb N Mc ≤ a ∧ a < kRevEdgeAddr wb N Mc + csrOffset revAdj N))
       (fun d => d.regs curB = kCurAddr wb N Mc ∧ d.regs edgeB = kRevEdgeAddr wb N Mc)
       (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-      (fun a ha => by
-        dsimp only [kOffAddr, kEdgeAddr, kCurAddr, kRevEdgeAddr] at ha ⊢
-        omega)
+      (fun a ha => by wram_omega)
       (fun d₁ d₂ hd h => ⟨(hd curB (by decide)).symm ▸ h.1, (hd edgeB (by decide)).symm ▸ h.2⟩)
       (fun u v rev s hroom hinv hc1' hu hv ⟨hcur', hedge'⟩ =>
         backfillStepCode_spec (w := w) revAdj rev (kCurAddr wb N Mc) (kRevEdgeAddr wb N Mc) Mc
-          (by simp only [kRevEdgeAddr, kCurAddr]; omega) hmc_rev (by fits) v u hroom
+          (by wram_omega) hmc_rev (by fits) v u hroom
           hc1' hcur' hedge' hv hu hinv)
       (List.finRange N) 0 (fun _ => []) _ (by simp) (fun q _ => by simp) (fun _ => le_rfl)
       (partialCSRAt_init revAdj (kCurAddr wb N Mc) (kRevEdgeAddr wb N Mc) x₅.mem hx₅_cur)
@@ -368,7 +362,7 @@ theorem transposeCSRCode_spec {N w : ℕ} (adj : Fin N → List (Fin N))
   have hx₇_rcsr : CSRAt revAdj (kRevOffAddr wb N Mc) (kRevEdgeAddr wb N Mc) x₇.mem :=
     csrAt_of_partialCSRAt revAdj (kRevOffAddr wb N Mc) (kCurAddr wb N Mc) (kRevEdgeAddr wb N Mc)
       x₇.mem (fun u hu => by
-        rw [hx₇_out _ (by simp only [kRevOffAddr, kCurAddr, kRevEdgeAddr]; omega)]
+        rw [hx₇_out _ (by wram_omega)]
         exact hx₅_roff u hu) hx₇_pcsr
   wram_exec * [hx₇_fr revOffB (by decide), hx₅_fr0, hroff]
   have hlen_fr : (List.finRange N).length = N := List.length_finRange

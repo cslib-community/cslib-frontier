@@ -13,6 +13,7 @@ import CslibFrontier.Crypto.Game.CloseTo.UntilBad
 import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Commitment
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Programming every bounded signing attempt
@@ -156,9 +157,7 @@ theorem closeTo_lyubashevskySign_program {Ω M : Type} [DecidableEq M]
       return (h, ((coin.1, (lyubashevsky n m k q γ β).respond (S h) (A, T A h) coin.2 c),
         ((msg h, coin.1), c) :: cache h))
     have hlength (A) (v) (hv : v ∈ (history A).support) : v.2.2.length ≤ Q + 1 := by
-      simp only [history, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-        PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hv
-      obtain ⟨h, hh, _, _, _, _, rfl⟩ := hv
+      supp_cases hv [history] with ⟨h, hh, _, _, _, _, rfl⟩
       exact Nat.succ_le_succ (hcache A h hh)
     let combine := fun (A : Matrix (Fin n) (Fin m) (ZMod q)) (v : History)
         (later : Option ((Fin n → ZMod q) × (Fin m → ℤ)) ×

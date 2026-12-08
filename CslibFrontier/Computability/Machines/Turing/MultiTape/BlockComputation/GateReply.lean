@@ -88,7 +88,7 @@ attribute [local fun_prop] QueryGate.encParams_context_budget QueryGate.encParam
   QueryGate.encGridParams_modulus_budget Interpolation.encContext_inputLength_budget
   Interpolation.encContext_blockWidth_budget Interpolation.encContext_chunkWidth_budget
   Interpolation.encContext_stride_budget Interpolation.encContext_mk_budget
-  GateVector.encCaller_values_budget
+  GateVector.encCaller_values_budget NormalizePoint.encArgs_mk_budget
 
 /-- Preparing the actual point and resolved interval uses native linear local space. -/
 theorem prepare_inSpace : ComputableInSpace (prepare k) encArgs GateVector.encParams
@@ -97,7 +97,7 @@ theorem prepare_inSpace : ComputableInSpace (prepare k) encArgs GateVector.encPa
   have : ComputableInSpace (fun a : Args =>
       NormalizePoint.normalize a.2.1.grid.modulus a.2.1.point)
       encArgs (encList encNat) (fun a => (encArgs a).length) :=
-    budget_comp_linear (f := fun a : Args => (a.2.1.grid.modulus, a.2.1.point))
+    budget_comp_linear (f := fun a : Args => ⟨a.2.1.grid.modulus, a.2.1.point⟩)
       NormalizePoint.normalize_inSpace (by unfold encArgs GateVector.encParams; space)
   refine (?_ : ComputableInSpace (fun a : Args =>
       (({ context := { a.2.1.context with

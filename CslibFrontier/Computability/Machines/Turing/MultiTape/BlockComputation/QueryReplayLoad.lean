@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayAccess
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Pi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Pi
 import CslibFrontier.Tactic.Space
 
 /-!
@@ -63,16 +62,9 @@ theorem load_inSpace : ComputableInSpace (load (k := k) (Q := Q)) encArgs encCon
     (fun a => (encArgs a).length) := by
   classical
   let E := encArgs (k := k) (Q := Q)
-  have hresidues : ComputableInSpace (fun a : Args k Q => a.2.2.2.2.1) E (encPi encNat)
-      (fun a => (E a).length) := by
-    unfold E encArgs encRawResult
-    space
-  have := budget_comp_linear (of_inO (ComputableInO.pi_apply encNat (none : Option (Fin k))))
-    hresidues
   have hheads : ComputableInSpace
       (fun a : Args k Q => fun h : Fin k => a.2.1 + a.2.2.2.2.1 (some h) % a.2.1)
-      E (encPi encNat) (fun a => (E a).length) := pi_linear fun h => by
-    have := budget_comp_linear (of_inO (ComputableInO.pi_apply encNat (some h))) hresidues
+      E (encPi encNat) (fun a => (E a).length) := pi_linear fun _ => by
     unfold E encArgs encRawResult
     space
   let encOut := encProd encNat (encProd encNat (encProd encNat (encProd encNat

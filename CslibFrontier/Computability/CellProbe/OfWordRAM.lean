@@ -20,6 +20,7 @@ import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.Finset.Sort
 
 /-!
@@ -1661,8 +1662,7 @@ theorem execProgramDist_of_execCodeDist {B : Basis} {r w : ℕ} {c : Code B r} {
     exact (Probability.PMF.map_apply_of_injective μ (f := fun y : Data r => (y.regs out, y))
       (fun _ _ h => (Prod.mk.inj h).2) y).trans_le (hdom y)
   · refine ((PMF.apply_eq_zero_iff _ _).mpr fun hmem => ?_).trans_le zero_le
-    obtain ⟨a, -, ha⟩ := (PMF.mem_support_map_iff _ _ _).mp hmem
-    cases ha
+    supp_cases hmem with ⟨a, -, rfl, rfl⟩
     exact hv rfl
 
 /-- Pure-Lean fallback halting outcome for `p` from `⟨0, x⟩`: selects a reachable `(v, y)` with
@@ -1791,10 +1791,9 @@ theorem simProgRand_worstCase_probes {B : Basis} {r S regCells w wCell : ℕ}
     ∀ z ∈ ((simProgRand (w := w) L p argRegs decode defaultAns K).run m).support,
       z.2 ≤ K + 2 * S + regCells + L.overhead := by
   intro z hz
-  rw [simProgRand_eq_bind] at hz
-  simp only [RandProbeTree.run_bind, RandProbeTree.run_ofProbeTree, L.run_reload,
-    L.probes_reload, PMF.pure_bind, PMF.mem_support_map_iff, PMF.mem_support_bind_iff] at hz
-  obtain ⟨z_mid, ⟨z_loop, hz_loop, z_fin, hz_fin, rfl⟩, rfl⟩ := hz
+  supp_cases hz [simProgRand_eq_bind, RandProbeTree.run_bind, RandProbeTree.run_ofProbeTree,
+    L.run_reload, L.probes_reload, PMF.pure_bind] with
+      ⟨z_mid, ⟨z_loop, hz_loop, z_fin, hz_fin, rfl⟩, rfl⟩
   obtain ⟨hm_loop, hpr_loop⟩ := simLoopRand_worstCase_probes base p K _ m z_loop hz_loop
   rw [hm_loop] at hz_fin
   have hov : L.overhead = L.reloadProbes + L.spillProbes := rfl
@@ -1802,16 +1801,13 @@ theorem simProgRand_worstCase_probes {B : Basis} {r S regCells w wCell : ℕ}
   | halted v regs' wb' ext' =>
     have hdirty_le : dirtyCount wb' ≤ S := by
       simpa [dirtyCount] using Finset.card_filter_le (Finset.univ : Finset (Fin S)) _
-    simp only [hout, finishSimProgRand, RandProbeTree.run_bind, RandProbeTree.run_ofProbeTree,
-      PMF.pure_bind, RandProbeTree.run_pure, PMF.pure_map, add_zero, PMF.support_pure,
-      Set.mem_singleton_iff, commitHalted, ProbeTree.probes_bind, probes_flushWriteBuf,
-      L.probes_spill] at hz_fin
-    subst hz_fin
+    supp_cases hz_fin [hout, finishSimProgRand, RandProbeTree.run_bind,
+      RandProbeTree.run_ofProbeTree, PMF.pure_bind, RandProbeTree.run_pure, PMF.pure_map, add_zero,
+      commitHalted, ProbeTree.probes_bind, probes_flushWriteBuf, L.probes_spill]
     omega
   | _ =>
-    rw [hout, finishSimProgRand_fallback_run L p argRegs decode defaultAns m _ (by simp),
-      PMF.support_pure, Set.mem_singleton_iff] at hz_fin
-    subst hz_fin
+    rw [hout, finishSimProgRand_fallback_run L p argRegs decode defaultAns m _ (by simp)] at hz_fin
+    supp_cases hz_fin
     omega
 
 theorem simProgRand_expectedProbes_le_worstCase {B : Basis} {r S regCells w wCell : ℕ}
@@ -1944,9 +1940,7 @@ theorem simProgRand_lasVegas_spec {B : Basis} {r S regCells w wCell : ℕ}
   refine ⟨fun z hz => ?_, ?_, fun g B_rem hg_le => ?_⟩
   · -- Part 1: zero-error support soundness.
     have hz' := (PMF.mem_support_map_iff Prod.fst _ z.1).mpr ⟨z, hz, rfl⟩
-    rw [hlaw, PMF.mem_support_map_iff] at hz'
-    obtain ⟨vy, hvy, hvy_eq⟩ := hz'
-    obtain ⟨cfg, hcfg, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hvy
+    supp_cases hz' [hlaw] with ⟨vy, ⟨cfg, hcfg, rfl⟩, hvy_eq⟩
     refine ⟨_, ?_, hvy_eq.symm⟩
     cases cfg with
     | halted v y =>

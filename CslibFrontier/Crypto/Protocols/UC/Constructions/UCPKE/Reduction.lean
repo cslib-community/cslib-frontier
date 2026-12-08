@@ -17,6 +17,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindCompare
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # UC Public-Key Encryption: Saved-Coin 1CCA Hybrid-Hop and Averaging Identities
@@ -135,42 +136,35 @@ private theorem coreHybridOracle_preserves {E : WordPKEScheme} {C : Finset (Fin 
     (hs : P s)
     (hm : (r, s') ∈ (pkeExecWire.encodeOracle (coreHybridOracle E split κ C keys) q s).support) :
     P s' := by
-  rcases q with ⟨ch, w⟩; rw [WordInterface.encodeOracle_apply] at hm
-  obtain ⟨⟨_, u⟩, hu, hE⟩ := (PMF.mem_support_map_iff _ _ _).mp hm
-  obtain ⟨_, rfl⟩ := Prod.mk.inj hE
+  rcases q with ⟨ch, w⟩
+  supp_cases hm [WordInterface.encodeOracle_apply] with ⟨⟨_, u⟩, hu, -, rfl⟩
+  dsimp only
   rcases pkeChan_eq ch with rfl | rfl
   · change _ ∈ (coreHybridOracle E split κ C keys
       (Sum.inl (pkePartyPort.queryDecoder.decode w)) s).support at hu
-    rcases hq : pkePartyPort.queryDecoder.decode w with ⟨i, x⟩; rw [hq] at hu
-    dsimp only [coreHybridOracle, coreProtocolStep] at hu; split_ifs at hu
-    · exact (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hu)).2 ▸ hs
-    · exact (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hu)).2 ▸ hparty s hs i x
+    rcases hq : pkePartyPort.queryDecoder.decode w with ⟨i, x⟩
+    supp_cases hu [hq, coreHybridOracle, coreProtocolStep, Prod.ext_iff]
+    · exact hs
+    · exact hparty s hs i x
   · change _ ∈ (coreHybridOracle E split κ C keys
       (Sum.inr (pkeRealNetPort.queryDecoder.decode w)) s).support at hu
     rcases hq : pkeRealNetPort.queryDecoder.decode w with ⟨i, x⟩ | (_ | _) <;> rw [hq] at hu
-    · dsimp only [coreHybridOracle, coreProtocolStep] at hu; split_ifs at hu
-      · simp only [PMF.pure_map] at hu
-        exact (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hu)).2 ▸ hparty s hs i x
-      · exact (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hu)).2 ▸ hs
-    · dsimp only [coreHybridOracle, coreProtocolStep] at hu
-      rcases hp0 : s.pending0 with _ | (_ | _) <;> rw [hp0] at hu
-      · simp only [PMF.pure_map] at hu
-        exact (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hu)).2 ▸ hs
-      · simp only [PMF.pure_map] at hu
-        exact (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hu)).2 ▸ hdel0 s hs _ true
-      · simp only [PMF.pure_map] at hu
-        exact (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hu)).2 ▸ hdel0 s hs _ s.keyInstalled
-    · dsimp only [coreHybridOracle, coreProtocolStep] at hu
-      rcases hp1 : s.pending1 with _ | ⟨pk', m⟩ <;> rw [hp1] at hu
-      · simp only [PMF.pure_map] at hu
-        exact (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hu)).2 ▸ hs
-      · by_cases hhon : (s.keyInstalled && (keys.1 == pk')) = true
-        · simp only [hhon, ↓reduceIte, PMF.map_comp] at hu
-          obtain ⟨c, _, hE'⟩ := (PMF.mem_support_map_iff _ _ _).mp hu
-          exact (Prod.mk.inj hE').2 ▸ hdel1H s hs pk' m c hp1
-        · simp only [hhon, Bool.false_eq_true, ↓reduceIte, PMF.map_comp] at hu
-          obtain ⟨c, _, hE'⟩ := (PMF.mem_support_map_iff _ _ _).mp hu
-          exact (Prod.mk.inj hE').2 ▸ hdel1O s hs pk' m c hp1
+    · supp_cases hu [coreHybridOracle, coreProtocolStep]
+      · exact hparty s hs i x
+      · exact hs
+    · rcases hp0 : s.pending0 with _ | (_ | _)
+      · supp_cases hu [coreHybridOracle, coreProtocolStep, hp0]
+        exact hs
+      · supp_cases hu [coreHybridOracle, coreProtocolStep, hp0]
+        exact hdel0 s hs _ true
+      · supp_cases hu [coreHybridOracle, coreProtocolStep, hp0]
+        exact hdel0 s hs _ s.keyInstalled
+    · rcases hp1 : s.pending1 with _ | ⟨pk', m⟩
+      · supp_cases hu [coreHybridOracle, coreProtocolStep, hp1]
+        exact hs
+      · supp_cases hu [coreHybridOracle, coreProtocolStep, hp1, PMF.map_comp]
+        · exact hdel1H s hs pk' m _ hp1
+        · exact hdel1O s hs pk' m _ hp1
 
 private theorem coreP1_challenge_valid {E : WordPKEScheme} (C : Finset (Fin 2)) (split κ : ℕ)
     (keys : List Bool × List Bool)
@@ -183,25 +177,25 @@ private theorem coreP1_challenge_valid {E : WordPKEScheme} (C : Finset (Fin 2)) 
       (coreTrigger keys.1 split)) t).run ⟨ch, rev, s⟩).support) :
     ∀ m, res.2.challenge = some m → E.validMsg κ m = true := by
   induction t using OracleComp.induction generalizing s rev ch with
-  | pure _ => obtain rfl := (PMF.mem_support_pure_iff _ _).mp hmem; exact hch
+  | pure _ =>
+    supp_cases hmem [OracleComp.interpret_pure, StateT.run_pure]
+    exact hch
   | query_bind q cont ih =>
     change res ∈ ((splitP1Oracle _ _ q ⟨ch, rev, s⟩).bind fun p =>
       (OracleComp.interpret (m := StateT PKEP1State PMF) _ (cont p.1)).run p.2).support at hmem
-    obtain ⟨⟨r, st'⟩, hst', hcont⟩ := (PMF.mem_support_bind_iff _ _ _).mp hmem
-    dsimp only [splitP1Oracle] at hst'
+    supp_cases hmem with ⟨⟨r, st'⟩, hst', hcont⟩
     cases ch with
     | some m0 =>
-      obtain ⟨_, rfl⟩ := Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hst')
-      exact ih r s rev (some m0) hinv hch hcont
+      supp_cases hst' [splitP1Oracle]
+      exact ih _ s rev (some m0) hinv hch hcont
     | none => cases htr : coreTrigger keys.1 split q s with
       | some m0 =>
-        rw [htr] at hst'; obtain ⟨_, rfl⟩ := Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hst')
+        supp_cases hst' [splitP1Oracle, htr]
         dsimp only [coreTrigger] at htr; split_ifs at htr
         have hm0 := hinv _ _ (pending1_of_coreTriggerNoSplit_eq_some htr).1
-        exact ih r s rev (some m0) hinv (fun _ h => by cases h; exact hm0) hcont
+        exact ih _ s rev (some m0) hinv (fun _ h => Option.some.inj h ▸ hm0) hcont
       | none =>
-        rw [htr] at hst'; obtain ⟨⟨r0, s'⟩, hs', hEq⟩ := (PMF.mem_support_map_iff _ _ _).mp hst'
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj hEq
+        supp_cases hst' [splitP1Oracle, htr] with ⟨⟨r0, s'⟩, hs', rfl, rfl⟩
         have hinv' := coreHybridOracle_preserves
           (P := fun u => ∀ pk' m, u.pending1 = some (pk', m) → E.validMsg κ m = true)
           (fun u hu i x pk' m hp => by

@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.VOLE.AdaptiveMulCheck
 import CslibFrontier.Crypto.Protocols.VOLE.BatchMulCheck
 public import CslibFrontier.Crypto.Protocols.VOLE.HigherDegreeSoundness
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete-Security Bounds for Field VOLE Multiplication Checks and Adaptive Simulation
@@ -127,7 +128,6 @@ structure VOLEMulAdv (F S : Type) where
 theorem succProbability_voleMulCheckGame_le {F S : Type} [Field F] [Fintype F] [DecidableEq F]
     (c : VOLEMulAdv F S) :
     Game.succProbability (voleMulCheckGame c) ≤ 2 / (Fintype.card F : ℝ≥0) := by
-  have h := toOuterMeasure_voleMulCheck_bind_le c.sender c.x c.y c.z c.vX c.vY c.vZ c.a c.b
   have hmap : voleMulCheckGame c =
       (do let s ← c.sender; let delta ← PMF.uniformOfFintype F; return (s, delta)).map
         fun r : S × F => decide (c.x r.1 * c.y r.1 ≠ c.z r.1 ∧
@@ -135,11 +135,11 @@ theorem succProbability_voleMulCheckGame_le {F S : Type} [Field F] [Fintype F] [
             (c.z r.1 * r.2 + c.vZ r.1) * r.2 = c.a r.1 * r.2 + c.b r.1) := by
     simp only [voleMulCheckGame, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map,
       PMF.bind_bind, PMF.pure_bind, Function.comp_def]
-  rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal, ← PMF.toOuterMeasure_apply_singleton,
-    hmap, PMF.toOuterMeasure_map_apply,
-    ENNReal.coe_div (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), ENNReal.coe_ofNat,
-    ENNReal.coe_natCast]
-  exact (MeasureTheory.measure_mono fun sd hsd => of_decide_eq_true hsd).trans h
+  have hle : (voleMulCheckGame c) true ≤ 2 / (Fintype.card F : ℝ≥0∞) := by
+    rw [← PMF.toOuterMeasure_apply_singleton, hmap, PMF.toOuterMeasure_map_apply]
+    exact (MeasureTheory.measure_mono fun sd hsd => of_decide_eq_true hsd).trans
+      (toOuterMeasure_voleMulCheck_bind_le c.sender c.x c.y c.z c.vX c.vY c.vZ c.a c.b)
+  ennreal_to_nnreal [Game.succProbability] using hle
 
 /-- **Concrete `2 / |F|` `Game.SuccWithin` soundness of `voleMulCheckGame`:** for arbitrary field
 family `F : ℕ → Type`, state type family `S : ℕ → Type`, adversary strategy schedule, and
@@ -198,12 +198,8 @@ theorem succProbability_voleBatchMulCheckGame_le_mixture {F ι S : Type}
         (1 - (Fintype.card F : ℝ≥0)⁻¹) * (2 / (Fintype.card F : ℝ≥0)) := by
   have h := toOuterMeasure_voleMulCheck_batch_bind_le
     c.sender c.x c.y c.z c.vX c.vY c.vZ c.reply
-  rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal,
-    ← PMF.toOuterMeasure_apply_singleton, ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_sub,
-    ENNReal.coe_one, ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero),
-    ENNReal.coe_div (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), ENNReal.coe_ofNat,
-    ENNReal.coe_natCast]
-  simpa only [voleBatchMulCheckGame] using h
+  ennreal_to_nnreal [Game.succProbability, ← PMF.toOuterMeasure_apply_singleton,
+    voleBatchMulCheckGame, ENNReal.toNNReal_sub] using h
 
 /-- Simpler `3 / |F|` soundness bound for `voleBatchMulCheckGame`. -/
 theorem succProbability_voleBatchMulCheckGame_le {F ι S : Type}
@@ -212,11 +208,8 @@ theorem succProbability_voleBatchMulCheckGame_le {F ι S : Type}
     Game.succProbability (voleBatchMulCheckGame c) ≤ 3 / (Fintype.card F : ℝ≥0) := by
   have h := toOuterMeasure_voleMulCheck_batch_bind_le_three_div
     c.sender c.x c.y c.z c.vX c.vY c.vZ c.reply
-  rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal,
-    ← PMF.toOuterMeasure_apply_singleton,
-    ENNReal.coe_div (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), ENNReal.coe_ofNat,
-    ENNReal.coe_natCast]
-  simpa only [voleBatchMulCheckGame] using h
+  ennreal_to_nnreal [Game.succProbability, ← PMF.toOuterMeasure_apply_singleton,
+    voleBatchMulCheckGame] using h
 
 /-- **Concrete mixture `Game.SuccWithin` bound for batched multiplication checks.** -/
 theorem voleBatchMulCheck_succWithin_mixture {Adversary Resource : Type*}
@@ -328,11 +321,9 @@ theorem qsScalarBatchCheck_succWithin {Adversary Resource : Type*} {Stmt Wit : T
     (idxOfC κ) (beta κ) (hinj κ) (betaW κ) (wirePos κ) (constraints κ) (hdeg κ) (hEncode κ)
     (strategy A κ).stmt (strategy A κ).rows (strategy A κ).dCorr (strategy A κ).preMsg
     (hfalse κ r A hw)
-  rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal,
-    ← PMF.toOuterMeasure_apply_singleton]
-  unfold qsScalarBatchCheckGame
-  rw [PMF.toOuterMeasure_map_apply]
-  simpa only [Set.preimage, Set.mem_singleton_iff] using hsound
+  ennreal_to_nnreal [Game.succProbability, ← PMF.toOuterMeasure_apply_singleton,
+    qsScalarBatchCheckGame, PMF.toOuterMeasure_map_apply, Set.preimage,
+    Set.mem_singleton_iff] using hsound
 
 /-! ### Non-vacuity: `2 / |F|` tightness and strict lower-bound refutation -/
 
@@ -381,10 +372,7 @@ theorem succProbability_voleMulCheckGame_twoRoot_eq (F : Type) [Field F] [Fintyp
       ext delta; simp
     rw [hset, Finset.card_pair zero_ne_one, Nat.cast_ofNat, div_eq_mul_inv]
   rw [PMF.toOuterMeasure_apply_singleton] at houter
-  have hnn : Game.succProbability (voleMulCheckGame (voleTwoRootAdv F)) =
-      ((2 : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞)).toNNReal := by
-    simpa [Game.succProbability] using congrArg ENNReal.toNNReal houter
-  rw [hnn, ENNReal.toNNReal_div, ENNReal.toNNReal_ofNat, ENNReal.toNNReal_natCast]
+  ennreal_to_nnreal [Game.succProbability] using houter
 
 /-- **Non-vacuity refutation:** over any field family `F`, arbitrary `{Adversary Resource}`, and
 any predicate `Within` admitting `A₀` at `(κ₀, r₀)` with `strategy A₀ κ₀ = voleTwoRootAdv (F κ₀)`,

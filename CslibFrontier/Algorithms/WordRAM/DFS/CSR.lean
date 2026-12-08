@@ -11,7 +11,7 @@ public import CslibFrontier.Algorithms.Lean.DFS.SCC
 public import CslibFrontier.Computability.WordRAM.Allocation
 public import CslibFrontier.Computability.WordRAM.Notation
 public import CslibFrontier.Computability.WordRAM.SymbolicExec
-import CslibFrontier.Computability.WordRAM.CountingLoop
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Algebra.BigOperators.Fin
 
@@ -256,7 +256,7 @@ theorem zeroBlockCode_spec {w : ℕ} (baseReg : Fin 28) (hbr : baseReg.val < 18)
   let x₁ := (x.set addr B).set jEndReg (B + N)
   have hprep : ExecWithin (B := .standard) w
       (ram[ addr ← baseReg; jEndReg ← baseReg + nVerts ]) x x₁ 2 := by
-    wram_exec [hB, hN, hfit]
+    wram_exec * [hB, hN]
   have hx₁_addr : x₁.regs addr = B := by wram_simp [x₁]
   have hx₁_stop : x₁.regs jEndReg = B + N := by wram_simp [x₁]
   have hzf := zeroFill_exec (w := w) (cur := addr) (stop := jEndReg) (zero := cZero) (one := cOne)
@@ -266,9 +266,10 @@ theorem zeroBlockCode_spec {w : ℕ} (baseReg : Fin 28) (hbr : baseReg.val < 18)
   refine ⟨_, (hprep.seq hzf.within).mono (by omega),
     fun i hi => clear_of_owns ⟨Nat.le_add_right B i, Nat.add_lt_add_left hi B⟩,
     fun a ha => clear_of_not_owns ha, fun r hr => ?_⟩
-  have hne : r ≠ addr := fun h => absurd (h ▸ hr) (by decide)
-  simp only [Function.update_of_ne hne]
-  wram_simp [x₁]
+  have hne : r ≠ addr := by reg_ne
+  have hne₂ : r ≠ jEndReg := by reg_ne
+  simp only [x₁, Data.set_regs]
+  update_simp
 
 /-- `zeroBlockCode baseReg` does not read the word width. -/
 theorem not_readsWidth_zeroBlockCode (baseReg : Fin 28) :
@@ -302,7 +303,7 @@ theorem incCurCode_spec {N w : ℕ} (curBase maxDeg : ℕ)
       (∀ r : Fin 28, r ≠ addr → r ≠ jEndReg → y.regs r = x.regs r) := by
   have hlt := src.isLt
   have hm_src := hmem src
-  wram_exec [incCurCode, hc1, hcur, hsrc, hm_src]
+  wram_exec * [incCurCode, hc1, hcur, hsrc, hm_src]
   refine ⟨fun u => ?_, fun a ha => by update_simp, fun r h1 h2 => by wram_simp [h1, h2]⟩
   by_cases hu : u = src
   · subst hu
@@ -349,61 +350,50 @@ theorem prefixSumCode_spec {N w : ℕ} (targetAdj : Fin N → List (Fin N))
       (∀ a, ¬ ((offBase ≤ a ∧ a < offBase + N + 1) ∨ (degBase ≤ a ∧ a < degBase + N)) →
         y.mem a = x.mem a) ∧
       (∀ r : Fin 28, r.val < 18 → y.regs r = x.regs r) := by
-  obtain ⟨x₀, hx₀_ex, hx₀_mem, hx₀_p, hx₀_i, hx₀_fr⟩ : ∃ x₀, ExecWithin (B := .standard) w
-      (ram[ *offB ← cZero; pReg ← cZero; iReg ← cZero ]) x x₀ 3 ∧
-      x₀.mem = Function.update x.mem offBase 0 ∧
-      x₀.regs pReg = 0 ∧ x₀.regs iReg = 0 ∧
-      (∀ r : Fin 28, r.val < 18 → x₀.regs r = x.regs r) := by
-    wram_exec [hc0, hoffB]
-    exact ⟨by wram_simp, by wram_simp, by wram_simp, fun r hr => by wram_simp⟩
-  let P (k : ℕ) (y : Data 28) : Prop :=
-    (∀ r : Fin 28, r.val < 18 → y.regs r = x.regs r) ∧
-      y.regs pReg = csrOffset targetAdj k ∧
+  refine WP.exists_execWithin ?_
+  wram_exec * [prefixSumCode, hc0, hoffB]
+  refine WP.loop_count (N := N) (T := 7)
+    (fun k y => y.regs pReg = csrOffset targetAdj k ∧
       (∀ u ≤ k, y.mem (offBase + u) = csrOffset targetAdj u) ∧
       (∀ u : Fin N, y.mem (degBase + u.val) =
         if u.val < k then csrOffset targetAdj (u.val + 1) else (targetAdj u).length) ∧
       (∀ a, ¬ ((offBase ≤ a ∧ a ≤ offBase + k) ∨ (degBase ≤ a ∧ a < degBase + k)) →
-        y.mem a = x.mem a)
-  have hbody : ∀ y, P (y.regs iReg) y → y.regs iReg < N →
-      ∃ z, ExecWithin w prefixSumBody y z 7 ∧
-        P (y.regs iReg + 1) z ∧ z.regs iReg = y.regs iReg + 1 := by
-    intro y ⟨hy_fr, hy_p, hy_off, hy_deg, hy_out⟩ hlt
-    have hdeg_k : y.mem (degBase + y.regs iReg) = (targetAdj ⟨y.regs iReg, hlt⟩).length := by
-      simpa using hy_deg ⟨y.regs iReg, hlt⟩
+        y.mem a = x.mem a))
+    (by decide) (by wram_simp [hL]) (by wram_simp [Nat.zero_le]) ?_ ?_ ?_
+  · refine ⟨by wram_simp [csrOffset_zero], fun u hu => ?_, fun u => ?_, fun a ha => ?_⟩
+    · wram_simp at hu ⊢
+      simp [Nat.le_zero.mp hu]
+    · wram_simp
+      exact hdeg u
+    · wram_simp
+  · rintro k hlt v m hk ⟨hy_p, hy_off, hy_deg, hy_out⟩
+    wram_simp at hk hy_p hy_off hy_deg hy_out
+    have hdeg_k : m (degBase + k) = (targetAdj ⟨k, hlt⟩).length := by
+      simpa using hy_deg ⟨k, hlt⟩
     have hoff_succ := csrOffset_succ targetAdj hlt
-    have hoff_le : csrOffset targetAdj (y.regs iReg + 1) ≤ Mc :=
-      (csrOffset_mono targetAdj hlt).trans hmc
-    wram_exec [prefixSumBody, hy_fr, hc1, hdegB, hoffB, hy_p, hdeg_k]
-    dsimp only [P]
-    refine ⟨⟨fun r hr => ?_, ?_, fun u hu => ?_, fun u => ?_, fun a ha => ?_⟩, by wram_simp⟩
-    · wram_simp [hy_fr r hr]
-    · wram_simp; exact hoff_succ.symm
-    · by_cases huk : u = y.regs iReg + 1
+    have hoff_le : csrOffset targetAdj (k + 1) ≤ Mc := (csrOffset_mono targetAdj hlt).trans hmc
+    wram_exec * [prefixSumBody, hc1, hdegB, hoffB, hk, hy_p, hdeg_k]
+    refine ⟨by wram_simp, by wram_simp [hoff_succ], fun u hu => ?_, fun u => ?_, fun a ha => ?_⟩
+    · by_cases huk : u = k + 1
       · subst huk
         update_simp
         exact hoff_succ.symm
       · update_simp
-        exact hy_off u (by omega)
-    · by_cases huk : u.val = y.regs iReg
+        wram_simp [hy_off u (by omega)]
+    · by_cases huk : u.val = k
       · update_simp
         simp [hoff_succ, huk]
       · update_simp
-        rw [hy_deg u]
+        wram_simp [hy_deg u]
         simp only [Nat.lt_succ_iff, le_iff_lt_or_eq, huk, or_false]
     · update_simp
-      exact hy_out a (by omega)
-  have hx₀_P : P (x₀.regs iReg) x₀ := by
-    rw [hx₀_i]
-    refine ⟨hx₀_fr, hx₀_p, fun u hu => by simp [Nat.le_zero.mp hu, hx₀_mem],
-      fun u => ?_, fun a ha => hx₀_mem ▸ Function.update_of_ne (by omega) 0 x.mem⟩
-    simp only [Nat.not_lt_zero, ↓reduceIte, hx₀_mem]
-    rw [Function.update_of_ne (by omega), hdeg u]
-  obtain ⟨y, hy_loop, hy_P, -⟩ := ExecWithin.loop_count P
-    (fun y hy => (hy.1 nVerts (by decide)).trans hL) hbody
-    (x := x₀) (by omega) hx₀_P
-  exact ⟨y, (hx₀_ex.seq hy_loop).mono (by omega), hy_P.2.2.1,
-    fun u => by simpa [u.isLt] using hy_P.2.2.2.1 u,
-    fun a ha => hy_P.2.2.2.2 a (by omega), hy_P.1⟩
+      wram_simp [hy_out a (by omega)]
+  · rintro v m _ ⟨-, hy_off, hy_deg, hy_out⟩
+    wram_simp at hy_off hy_deg hy_out ⊢
+    refine ⟨by omega, hy_off, fun u => by simpa [u.isLt] using hy_deg u,
+      fun a ha => hy_out a (by omega), fun r hr => ?_⟩
+    have hpb : prefixSumBody.Preserves r := by revert r hr; decide +kernel
+    wram_simp [Data.havoc_regs_of_preserves hpb]
 
 /-- Decrement `curB[vReg]` and write `uReg` into `edgeB[curB[vReg]]` in `6` instructions. -/
 def backfillStepCode : Code .standard 28 := ram[
@@ -499,11 +489,9 @@ theorem backfillStepCode_spec {N w : ℕ}
   have hc_lt_N := hc_high.trans_le (csrOffset_mono targetAdj hsrc_lt)
   have hstep := partialCSRAt_step targetAdj part curBase edgeBase Mc hdisj hmc src dst hroom
     x.mem hp
-  wram_exec [backfillStepCode, hc1, hcurB, hedgeB, hsrc, hdst]
-  refine ⟨?_, fun a ha => ?_, fun r h1 h2 => ?_⟩
-  · mem_upd; exact hstep.1
-  · mem_upd; exact hstep.2 a ha
-  · wram_simp [h1, h2]
+  wram_exec * [backfillStepCode, hc1, hcurB, hedgeB, hsrc, hdst]
+  exact ⟨by mem_upd; exact hstep.1, fun a ha => by mem_upd; exact hstep.2 a ha,
+    fun r h1 h2 => by wram_simp [h1, h2]⟩
 
 /-- Transposing an adjacency list preserves its total arc count `csrOffset _ N`. -/
 theorem csrOffset_transposeAdj_eq {N : ℕ} (adj : Fin N → List (Fin N)) :

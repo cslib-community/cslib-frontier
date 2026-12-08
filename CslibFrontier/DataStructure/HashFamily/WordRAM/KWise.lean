@@ -1016,13 +1016,11 @@ theorem innerClmulLoop_exec {w tabBase b q x_rem sh_x : ℕ}
       clmul_shiftLeft_lt ((Nat.mul_le_mul_right _ Nat.and_le_left).trans_lt hx_bound)
         ((Nat.mul_le_mul_right _ Nat.and_le_left).trans_lt hy_bound)
     have hacc'_lt := Nat.xor_lt_two_pow hacc_lt hval_sh_lt
-    have hfit_val_sh : Fits w (clmul xc yc <<< (sh_x + sh_y)) := Fits.mono hval_sh_lt hw
-    have hfit_acc' : Fits w (acc ^^^ (clmul xc yc <<< (sh_x + sh_y))) := Fits.mono hacc'_lt hw
     obtain ⟨hy_shr_lt, hy_shr_bound, hfit_y_shr, hfit_rem⟩ :=
       shiftRight_step_bounds hb hw hy_lt hy_bound (by omega) hfit_sh
     have hfit_sh_next : Fits w (sh_x + sh_y + b) := hfit_sh.of_le (by rw [Nat.succ_mul]; omega)
     refine WP.Exact.exists_exec (WP.Exact.loop_iter (by simp [Cond.Holds, h9, h14]) ?_)
-    wram_exec (disch := first | fits | exact hfit_tabEnd.of_le (by omega) | omega)
+    wram_exec (disch := first | fits | omega)
       [innerClmulBody, h2, h4, h5, h7, h8, h13, h14, h15, h16, ← hxc, ← hyc, ← hidx,
         show s.mem (tabBase + idx) = clmul xc yc by rw [htab idx hidx_lt, hidx_u, hidx_v]]
     wram_call (ih (y_rem >>> b) (sh_y + b) (acc ^^^ (clmul xc yc <<< (sh_x + sh_y))) _ hy_shr_lt
@@ -1093,22 +1091,21 @@ theorem outerClmulLoop_exec {w tabBase b q L u : ℕ}
     set xc := x_rem &&& (2 ^ b - 1) with hxc
     obtain ⟨hx_shr_lt, hx_shr_bound, hfit_x_shr, hfit_rem_i⟩ :=
       shiftRight_step_bounds hb hw hx_lt hx_bound (by omega) hfit_sh
-    have hfit_sh_next : Fits w (sh_x + b) := hfit_sh.of_le (by rw [Nat.succ_mul]; omega)
+    have hsh_succ : sh_x + b + rem_i * b + L * b = sh_x + (rem_i + 1) * b + L * b := by ring
     have hacc'_lt : acc ^^^ (clmul xc u <<< sh_x) < 2 ^ (2 * q) :=
       Nat.xor_lt_two_pow hacc_lt (clmul_shiftLeft_lt (sh_y := 0)
         ((Nat.mul_le_mul_right _ Nat.and_le_left).trans_lt hx_bound) (by simpa using hu_bound))
     refine WP.Exact.exists_exec (WP.Exact.loop_iter (by simp [Cond.Holds, h9, h10]) ?_)
-    wram_exec (disch := first | fits | exact hfit_tabEnd.of_le (by omega) | omega)
+    wram_exec (disch := first | fits | omega)
       [outerClmulBody, h1, h4, h5, h6, h11, h12, ← hxc]
     wram_call (innerClmulLoop_exec hb hw hfit_tabEnd hx_bound L u 0 acc _ hu_limbs
-      (by simpa using hu_bound) hacc_lt (hfit_sh.of_le (by omega)) (by regs_frame) (by regs_frame)
+      (by simpa using hu_bound) hacc_lt (by fits) (by regs_frame) (by regs_frame)
       (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by wram_simp [hxc])
       (by wram_simp) (by wram_simp) (by wram_simp) htab)
       with s6 ⟨hs6_2, hs6_regs, hs6_mem⟩
-    wram_exec [hs6_regs, h4, h8, h10, h11, h12]
+    wram_exec (disch := first | fits [hsh_succ] | omega) [hs6_regs, h4, h8, h10, h11, h12]
     wram_call (ih (x_rem >>> b) (sh_x + b) (acc ^^^ (clmul xc u <<< sh_x)) _ hx_shr_lt hx_shr_bound
-      hacc'_lt (by rwa [show sh_x + b + rem_i * b + L * b =
-        sh_x + (rem_i + 1) * b + L * b by ring])
+      hacc'_lt (hsh_succ ▸ hfit_sh)
       (by regs_frame) (by wram_simp [hs6_2, hxc]) (by regs_frame) (by regs_frame) (by regs_frame)
       (by regs_frame) (by regs_frame) (by regs_frame) (by wram_simp) (by wram_simp) (by wram_simp)
       (fun i hi => by wram_simp [hs6_mem, htab i hi])) with y ⟨hy2, hy_regs, hy_mem⟩
@@ -1154,22 +1151,18 @@ theorem reduceStepCode_exec {w base b U M k c : ℕ} {s : Data 18}
   set r := 3 ^ trinomialStep U M
   set q := trinomialDeg U M
   obtain ⟨hm0, hm1, hm2, hm3, -⟩ := htab
-  have hfit_3r : Fits w (q + r) :=
-    Fits.mono ((show q + r ≤ 2 * q by wram_omega).trans_lt Nat.lt_two_pow_self) hw
-  have hfit_c2r : Fits w (c >>> q) := (Fits.mono hc hw).of_le (Nat.shiftRight_le _ _)
   have hcLow_lt : c &&& (2 ^ q - 1) < 2 ^ q := (and_mask_bounds c q).1
   have hc3_lt : c >>> (q + r) < 2 ^ q := by
     rw [Nat.shiftRight_eq_div_pow]
     exact (Nat.div_lt_of_lt_mul (by rwa [← pow_add, show q + r + r = 2 * q by wram_omega])).trans_le
       (Nat.pow_le_pow_right two_pos (by wram_omega))
   obtain ⟨-, hc2_sh_lt, hc2_lt⟩ := (rfl : q = 2 * r) ▸ and_mask_bounds (c >>> q) r
-  wram_exec [reduceStepCode, h0, h2, h8, hm0, hm1, hm2, hm3, Nat.add_assoc]
-  · refine ⟨?_, fun _ ⟨_, _⟩ => by wram_simp, rfl⟩
-    wram_simp [reduceTrinomialCode, q, trinomialDeg, r,
-      show 2 * 3 ^ trinomialStep U M + 3 ^ trinomialStep U M = 3 * 3 ^ trinomialStep U M by ring]
-  all_goals
-    exact Fits.mono (w := q)
-      (by (repeat' apply Nat.xor_lt_two_pow); all_goals assumption) (by omega)
+  wram_exec (disch := first | assumption | ((try dsimp only [q, trinomialDeg, r] at *); fits) |
+      omega)
+    [reduceStepCode, h0, h2, h8, hm0, hm1, hm2, hm3, Nat.add_assoc]
+  refine ⟨?_, fun _ ⟨_, _⟩ => by wram_simp, rfl⟩
+  wram_simp [reduceTrinomialCode, q, trinomialDeg, r,
+    show 2 * 3 ^ trinomialStep U M + 3 ^ trinomialStep U M = 3 * 3 ^ trinomialStep U M by ring]
 
 /-- Body of `hornerLoop` on `Data 18`: decrements `j` (`reg 3`), multiplies `acc` (`reg 2`) by
 `u` (`reg 1`) in `TrinomialField (trinomialStep U M)` via `outerClmulLoop` and `reduceStepCode`,

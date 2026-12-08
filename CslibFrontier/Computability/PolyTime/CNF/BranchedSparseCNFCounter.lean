@@ -18,6 +18,7 @@ public import CslibFrontier.Computability.PolyTime.CNF.SparseCNFLeafCounter
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingParametersPolyTime
 import CslibFrontier.Computability.Complexity.FineGrained.CountingScaleBounds
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.PolyTime.CNF.DeclaredInput
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Tactic.LinarithCast
@@ -342,11 +343,10 @@ theorem polyBounded_branchedPolyCertificate_space (k N₀_top N₀_branch : ℕ)
     (hs_br : PolyBounded (fun x => (encBranchEvalInput x).length) cBranch.space) :
     PolyBounded (fun y => (encProd encUnary encSparseSystem y).length)
       (branchedPolyCertificate k N₀_top N₀_branch cBranch hbound).space := by
-  have hmk := computableInPolyTime_mkPaperInputConst k
   unfold branchedPolyCertificate
-  exact (NativeCertificate.ofPolyTime_isPolynomial hmk).2.add
-    ((polyBounded_sparsePolyCounterCertificate_space N₀_top N₀_branch cBranch hbound hs_br).comp
-      hmk.polyBounded_length)
+  growth_poly [NativeCertificate.ofPolyTime_isPolynomial (computableInPolyTime_mkPaperInputConst k),
+    computableInPolyTime_mkPaperInputConst k,
+    polyBounded_sparsePolyCounterCertificate_space N₀_top N₀_branch cBranch hbound hs_br]
 
 private def denseFallbackGuard (k : ℕ) (x : (Unit × ℕ) × CNF ℕ) : Bool :=
   validDeclaredInput k x.1.2 x.2 && decide (leafDensityRatio k x.1.2 * x.1.2 < x.2.length)
@@ -410,11 +410,10 @@ theorem polyBounded_branchedSparseCNFDeclaredCertificate_space (k N₀_leaf N₀
     PolyBounded (fun x : (Unit × ℕ) × CNF ℕ => (encLeafInput x).length)
       (branchedSparseCNFDeclaredCertificate k N₀_leaf N₀_top N₀_branch cBranch hbound).space := by
   unfold branchedSparseCNFDeclaredCertificate
-  have hpr := NativeCertificate.ofPolyTime_isPolynomial computableInPolyTime_leafExhProj
   exact polyBounded_branch_space _ _ _
     (NativeCertificate.ofPolyTime_isPolynomial (computableInPolyTime_denseFallbackGuard k)).2
-    (hpr.2.add (polyBounded_countCNFExhaustive_space.comp
-      computableInPolyTime_leafExhProj.polyBounded_length))
+    (by growth_poly [NativeCertificate.ofPolyTime_isPolynomial computableInPolyTime_leafExhProj,
+      computableInPolyTime_leafExhProj, polyBounded_countCNFExhaustive_space])
     (polyBounded_sparseCNFDeclaredCertificate_space k (max 1 N₀_leaf)
       (ComputableInPolyTime.snd encUnit encUnary) (computableInPolyTime_leafDensityRatio k)
       (branchedPolyCertificate k N₀_top N₀_branch cBranch hbound)
@@ -921,10 +920,10 @@ theorem exists_threshold_branchedSparseCNF_time_bound (k N₀_top N₀_branch : 
   obtain ⟨cLeaf, hcLeaf⟩ :
       ∃ c, c = branchedSparseCNFLeafCertificate k N₀_leaf N₀_top N₀_branch cBranch hbound :=
     ⟨_, rfl⟩
+  let cExh := NativeCertificate.ofPolyTime computableInPolyTime_leafExhProj
   have hcDecl_time : ∀ x, cDecl.time x =
       (NativeCertificate.ofPolyTime (computableInPolyTime_denseFallbackGuard k)).time x +
-        if denseFallbackGuard k x then (countCNFExhaustiveCertificate.comp
-          (NativeCertificate.ofPolyTime computableInPolyTime_leafExhProj)).time x
+        if denseFallbackGuard k x then (countCNFExhaustiveCertificate.comp cExh).time x
         else cInner.time x := fun x => by
     rw [hcDecl]; unfold branchedSparseCNFDeclaredCertificate guardedTargetOfPolyTime
     rw [guardedTargetCertificate_time _ _ _ _ _ x, ← hcPoly, ← hcInner]
@@ -935,10 +934,10 @@ theorem exists_threshold_branchedSparseCNF_time_bound (k N₀_top N₀_branch : 
   obtain ⟨C_dg, d_dg, hDg⟩ := (NativeCertificate.ofPolyTime_isPolynomial
     (computableInPolyTime_denseFallbackGuard k)).1.exists_le
   obtain ⟨P_ex, Q_ex, hP_ex, hQ_ex, hExhT⟩ := exists_countCNFExhaustive_time_le
-  obtain ⟨C_ex0, d_ex0, hEx0⟩ :=
-    ((NativeCertificate.ofPolyTime_isPolynomial computableInPolyTime_leafExhProj).1.add
-      ((((PolyBounded.const 2).mul hP_ex).add hQ_ex).comp
-        computableInPolyTime_leafExhProj.polyBounded_length)).exists_le
+  obtain ⟨C_ex0, d_ex0, hEx0⟩ := (by
+    growth_poly [NativeCertificate.ofPolyTime_isPolynomial computableInPolyTime_leafExhProj,
+      computableInPolyTime_leafExhProj] : PolyBounded (fun x => (encLeafInput x).length) fun x =>
+    cExh.time x + (2 * P_ex (x.1.2, x.2) + Q_ex (x.1.2, x.2))).exists_le
   set C_i := C_qi * (C_B + CNF.initialRowWeightCoeff (C_B + 1) β_B) ^ d_qi
   set d_i := (2 * β_B + 3) * d_qi
   obtain ⟨N_init, hNinit⟩ := Filter.eventually_atTop.mp
@@ -1002,9 +1001,8 @@ theorem exists_threshold_branchedSparseCNF_time_bound (k N₀_top N₀_branch : 
         simp only [denseFallbackGuard, Bool.and_eq_true, decide_eq_true_eq] at hd; exact hd.2
       have hN0 : x.1.2 = 0 := Nat.eq_zero_of_not_pos fun hpos =>
         (leafOccBound_mul_succ_le_leafDensityRatio_mul hpos).not_gt (hgt_dense.trans_le hlen_x)
-      have hex_nat : (countCNFExhaustiveCertificate.comp
-          (NativeCertificate.ofPolyTime computableInPolyTime_leafExhProj)).time x ≤
-            C_ex0 * (L + 1) ^ d_ex0 := by
+      have hex_nat : (countCNFExhaustiveCertificate.comp cExh).time x ≤
+          C_ex0 * (L + 1) ^ d_ex0 := by
         rw [NativeCertificate.comp_time]; have hex := hExhT (x.1.2, x.2)
         have hpow0 : 2 ^ x.1.2 + 1 = 2 := by rw [hN0]; rfl
         dsimp only [computableInPolyTime_leafExhProj] at *; rw [hpow0] at hex

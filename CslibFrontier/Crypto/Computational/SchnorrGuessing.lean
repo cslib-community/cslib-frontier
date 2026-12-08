@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.SchnorrEavesdrop
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -111,9 +112,7 @@ private theorem inv_two_pow_le_succProbability_bind_guessing (dGen : PMF F.Desc)
     refine le_trans ?_
       (le_tsum _ fun i : Fin (k n) => if h : i.val < m n then r₀ ⟨i, h⟩ else false)
     simp [PMF.uniformOfFintype_apply, hpad]
-  rw [Game.succProbability, ← ENNReal.toNNReal_coe ((1 : ℝ≥0) / 2 ^ k n)]
-  refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_
-  rwa [ENNReal.coe_div (by positivity), ENNReal.coe_one, ENNReal.coe_pow, ENNReal.coe_ofNat]
+  ennreal_to_nnreal [Game.succProbability] using key
 
 /-- **The guessing impersonator succeeds with probability at least `1 / 2 ^ k n`**
 ([BonehShoup2023], Section 19.1.1) whenever the prepared-challenge length satisfies `m n ≤ k n`

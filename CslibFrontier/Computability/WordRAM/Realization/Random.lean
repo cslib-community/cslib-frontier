@@ -412,8 +412,7 @@ theorem exists_init_program (h : RealizesRand .exact p input output safe time ca
   rw [hm] at h₁
   have hT : 2 * k + 5 + C * (time d (Memory.State.init xs) + 1) + 1 ≤
       (C + (2 * k + 5)) * (time d (Memory.State.init xs) + 1) + 1 := by
-    have := Nat.mul_le_mul_left (2 * k + 5) (Nat.le_add_left 1 (time d (Memory.State.init xs)))
-    rw [Nat.add_mul]; omega
+    rw [Nat.add_mul, Nat.mul_add (2 * k + 5), Nat.mul_one]; omega
   obtain ⟨hhalt, hcalls, -, hlaw⟩ :=
     (ExecRandLaw.seq_det ex (h₁.map fun (v, s) => (v i, s))).program
       (tmp (Fin.castAdd (n + 1) i)) hT F fun y _ => hF _ y

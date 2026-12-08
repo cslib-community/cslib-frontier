@@ -12,7 +12,7 @@ public import CslibFrontier.Algorithms.Lean.ZFunction.FromPrefix
 public import CslibFrontier.Algorithms.WordRAM.ZFunction
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.InputArray
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import Mathlib.Data.List.GetD
 
 /-!
@@ -85,8 +85,8 @@ private structure ScanState (pi : Array ℕ) (i : ℕ) (s : Data 16) : Prop wher
 
 private theorem scanBody_exec {w : ℕ} (pi : Array ℕ) (hw : Fits w (2 * pi.size + 1))
     (s : Data 16) (hs : ScanState pi (s.regs indexR) s) (hlt : s.regs indexR < pi.size) :
-    ∃ z, ExecWithin w scanBody s z 9 ∧ ScanState pi (s.regs indexR + 1) z ∧
-      z.regs indexR = s.regs indexR + 1 := by
+    WP w scanBody s fun z t => t ≤ 9 ∧ z.regs indexR = s.regs indexR + 1 ∧
+      ScanState pi (s.regs indexR + 1) z := by
   let i := s.regs indexR
   let k := pi[i]
   have hread : s.mem (s.regs indexR + 1) = k := by
@@ -107,58 +107,48 @@ private theorem scanBody_exec {w : ℕ} (pi : Array ℕ) (hw : Fits w (2 * pi.si
     · have hprev : s.mem k = (prefixWord pi).toList.getD (k - 1) 0 := by
         simpa only [show 1 + (k - 1) = k by omega] using hs.prefix_eq (k - 1) (by omega)
       rw [ite_eq_left hcopy] at hv
-      wram_exec [scanBody, hs.one_eq, hs.zero_eq, hread, hprev,
+      wram_exec * [scanBody, hs.one_eq, hs.zero_eq, hread, hprev,
         show k ≠ 0 by omega, show ¬i < k by omega]
       exact ⟨by wram_simp [i], by wram_simp [i, hv, hread, hprev]⟩
     · rw [ite_eq_right hcopy] at hv
       have hlarge : k ≠ 0 → i < k := by omega
       by_cases hz : k = 0 <;>
-        wram_exec [scanBody, hs.one_eq, hs.zero_eq, hread, hz, hlarge] <;>
+        wram_exec * [scanBody, hs.one_eq, hs.zero_eq, hread, hz, hlarge] <;>
         exact ⟨by wram_simp [i], by wram_simp [i, hv]⟩
   obtain ⟨z, hexec, hindex, hmem⟩ := hstep
   rw [Nat.add_comm i 1] at hmem
   obtain ⟨hprefix, hframe⟩ := prefix_write_step hs.prefix_eq hs.frame hmem
-  exact ⟨z, hexec, ⟨(hexec.regs_eq (by decide)).trans hs.zero_eq,
+  exact WP.of_execWithin hexec ⟨le_rfl, hindex, (hexec.regs_eq (by decide)).trans hs.zero_eq,
     (hexec.regs_eq (by decide)).trans hs.one_eq,
-    (hexec.regs_eq (by decide)).trans hs.length_eq, hprefix, hframe⟩, hindex⟩
+    (hexec.regs_eq (by decide)).trans hs.length_eq, hprefix, hframe⟩
 
 private theorem scanCode_exec {w : ℕ} (pi : Array ℕ) (hw : Fits w (2 * pi.size + 1)) :
     ExecWithin w scanCode (Data.init pi.toList) (Data.init (prefixWord pi).toList)
       (11 * pi.size + 9) := by
-  have hsetup : ∃ x, ExecWithin w scanSetup (Data.init pi.toList) x 2 ∧
-      x.regs indexR = 0 ∧ ScanState pi 0 x := by
-    wram_exec [scanSetup, Data.init_regs, Data.init_mem_zero]
-    exact ⟨by wram_simp [Data.init_regs], ⟨by wram_simp [Data.init_regs], by wram_simp,
-      by wram_simp [Array.length_toList], fun _ h => (Nat.not_lt_zero _ h).elim, fun _ _ => rfl⟩⟩
-  obtain ⟨x, hsetup, hi, hs⟩ := hsetup
-  obtain ⟨y, hloop, hy, _⟩ := ExecWithin.loop_count (ScanState pi) (fun _ h => h.length_eq)
-    (scanBody_exec pi hw) (by rw [hi]; omega) (hi ▸ hs)
-  rw [hi] at hloop
-  have hscan := hsetup.seq hloop
-  have hm : y.mem = (Data.init (prefixWord pi).toList : Data 16).mem := by
+  refine WP.execWithin ?_
+  wram_exec * [scanCode, scanSetup, Data.init_regs, Data.init_mem_zero]
+  refine WP.loop_count (N := pi.size) (T := 9) (ScanState pi) (by decide)
+    (by wram_simp [Array.length_toList]) (by wram_simp [Data.init_regs, Nat.zero_le])
+    ⟨by wram_simp [Data.init_regs], by wram_simp, by wram_simp [Array.length_toList],
+      fun _ h => (Nat.not_lt_zero _ h).elim, fun _ _ => rfl⟩
+    (fun k hk v m hidx hy => hidx ▸ scanBody_exec pi hw _ (hidx.symm ▸ hy) (hidx ▸ hk))
+    fun v m _ hy => ?_
+  wram_exec * [clearScan, hy.zero_eq]
+  refine Data.ext ?_ ?_
+  · funext r
+    fin_cases r <;> wram_simp [Data.init_regs]
+  · have hfr := hy.frame
+    have hpr := hy.prefix_eq
+    wram_simp [Data.havoc_mem] at hfr hpr ⊢
     funext a
     cases a with
-    | zero => rw [hy.frame 0 (by omega), Data.init_mem_zero, Data.init_mem_zero]; simp
+    | zero => rw [hfr 0 (by omega), Data.init_mem_zero, Data.init_mem_zero]; simp
     | succ j =>
       by_cases hj : j < pi.size
-      · rw [Data.init_mem_succ, Nat.add_comm j 1, hy.prefix_eq j hj]
-      · rw [hy.frame _ (by omega),
+      · rw [Data.init_mem_succ, Nat.add_comm j 1, hpr j hj]
+      · rw [hfr _ (by omega),
           Data.init_mem_of_length_lt (by simp only [Array.length_toList]; omega),
           Data.init_mem_of_length_lt (by simp only [Array.length_toList, size_prefixWord]; omega)]
-  have hrest (r : Fin 16) (hr : 5 < r.val) : y.regs r = 0 := by
-    have hpres : ∀ q : Fin 16, 5 < q.val →
-        (Code.seq scanSetup (.loop (.lt indexR lengthR) scanBody)).Preserves q := by decide
-    exact (hscan.regs_eq (hpres r hr)).trans (Data.init_regs _ _)
-  have hclear : ∃ z, ExecWithin w clearScan y z 5 ∧ z = Data.init (prefixWord pi).toList := by
-    refine WP.exists_execWithin ?_
-    wram_exec [clearScan, hy.zero_eq]
-    apply Data.ext
-    · funext r
-      fin_cases r <;> wram_simp [Data.init_regs, hrest]
-      exact hy.zero_eq
-    · exact hm
-  obtain ⟨_, hclear, rfl⟩ := hclear
-  exact (hscan.seq hclear).mono (by omega)
 
 /-- On an array of `n` prefix lengths, the program writes the length-prefixed Z-table at
 address `n + 1`, leaving the representative word in the input block. The bound charges both

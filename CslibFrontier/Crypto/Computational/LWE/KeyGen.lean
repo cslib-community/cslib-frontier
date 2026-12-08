@@ -16,17 +16,12 @@ public import CslibFrontier.Languages.Probabilistic.UniformNat
 public import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Matrix.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
-import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
-import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Group.List.Basic
-import Mathlib.LinearAlgebra.Matrix.Notation
 
 /-!
 # Generic LWE key generation, sampling, and serialization
@@ -503,8 +498,6 @@ theorem eval_keyGenSerialized_publicWord (n m w η : ℕ → ℕ) (security : �
 
 section PolyTime
 
-open Turing.MultiTapeTM.ComputableInPolyTime
-
 variable {α : Type} {input : α ↪ List Bool} {n m w η i : α → ℕ}
 
 /-- Uniform strict PPT generation of every serialized key input. -/
@@ -528,28 +521,10 @@ theorem computableInPolyTime_publicRowHead {inputs : α → SerializedKeyInputs}
     (hi : ComputableInPolyTime i input encUnary) :
     ComputableInPolyTime (fun a => publicRowHead (n a) (w a) (inputs a) (i a))
       input encNat := by
+  have _ := ComputableInPolyTime.intBin_natCast
   unfold publicRowHead
-  have hrow := (listGetD (encA := encList encNat) []).comp
-    ((encSerializedKeyInputs_publicPart_polyTime hinputs).prod hi)
-  have hproduct : ComputableInPolyTime
-      (fun p : α × ℕ => ((inputs p.1).publicPart.getD (i p.1) []).getD p.2 0 *
-        (inputs p.1).secret.getD p.2 0) (encProd input encUnary) encNat :=
-    binary_mul'
-      ((listGetD (encA := encNat) 0).comp
-        ((hrow.comp (fst input encUnary)).prod (snd input encUnary)))
-      ((listGetD (encA := encNat) 0).comp
-        (((encSerializedKeyInputs_secret_polyTime hinputs).comp (fst input encUnary)).prod
-          (snd input encUnary)))
-  have hsum := (by fun_prop : ComputableInPolyTime List.sum (encList encNat) encNat).comp
-    (mapWithInput (f := fun a j => ((inputs a).publicPart.getD (i a) []).getD j 0 *
-      (inputs a).secret.getD j 0) (range.comp hn) hproduct)
-  have hadd := (by fun_prop : ComputableInPolyTime (fun p : ℤ × ℤ => p.1 + p.2)
-    (encProd encIntBin encIntBin) encIntBin).comp
-      ((intBin_natCast.comp hsum).prod
-        ((listGetD (encA := encIntBin) 0).comp
-          ((encSerializedKeyInputs_error_polyTime hinputs).prod hi)))
-  simpa only [Function.comp_apply, Nat.cast_pow, Nat.cast_ofNat] using
-    intBin_emodNat' hadd (binary_pow' (const 2) hw)
+  simp only [show ∀ k : ℕ, (2 : ℤ) ^ k = ((2 ^ k : ℕ) : ℤ) from fun k => by norm_cast]
+  realize_ppt
 
 /-- Construct the entire public word, charging the runtime number and width of every entry. -/
 @[fun_prop]
@@ -560,19 +535,7 @@ theorem computableInPolyTime_publicMatrixSerialized {inputs : α → SerializedK
     (hinputs : ComputableInPolyTime inputs input encSerializedKeyInputs) :
     ComputableInPolyTime
       (fun a => publicMatrixSerialized (n a) (m a) (w a) (inputs a)) input encBits := by
-  unfold publicMatrixSerialized
-  apply flatMapToBitsWithInput (range.comp hm)
-  apply bitsAppend
-  · fun_prop
-  · apply flatMapToBitsWithInput (range.comp (hn.comp (fst input encUnary)))
-    apply bitsLow (by fun_prop)
-    have hrow := (listGetD (encA := encList encNat) []).comp
-      (((encSerializedKeyInputs_publicPart_polyTime hinputs).comp
-        (fst input encUnary)).prod (snd input encUnary))
-    have hentry := (listGetD (encA := encNat) 0).comp
-      ((hrow.comp (fst (encProd input encUnary) encUnary)).prod
-        (snd (encProd input encUnary) encUnary))
-    exact binary_mod.comp (hentry.prod (binary_pow' (const 2) (by fun_prop)))
+  realize_ppt [publicMatrixSerialized]
 
 /-- Normalize and write the declared number of binary secret coordinates. -/
 @[fun_prop]
@@ -582,12 +545,7 @@ theorem computableInPolyTime_secretSerialized {secret : α → List ℕ}
     (hsecret : ComputableInPolyTime secret input (encList encNat)) :
     ComputableInPolyTime (fun a => secretSerialized (n a) (w a) (secret a))
       input encBits := by
-  unfold secretSerialized
-  apply flatMapToBitsWithInput (range.comp hn)
-  apply bitsLow (hw.comp (fst input encUnary))
-  have hentry := (listGetD (encA := encNat) 0).comp
-    ((hsecret.comp (fst input encUnary)).prod (snd input encUnary))
-  exact binary_mod.comp (hentry.prod (binary_pow' (const 2) (hw.comp (fst input encUnary))))
+  realize_ppt [secretSerialized]
 
 /-- Compute the modular row inner product `secretProductResidue` in polynomial time. -/
 @[fun_prop]
@@ -600,25 +558,9 @@ theorem computableInPolyTime_secretProductResidue {secretWord ciphertextWord : �
     ComputableInPolyTime
       (fun a => secretProductResidue (n a) (w a) (i a) (secretWord a) (ciphertextWord a))
       input encNat := by
-  have hterm : ComputableInPolyTime
-      (fun p : α × ℕ => Cslib.Matrix.binaryEntry (n p.1 + 1) (w p.1) (ciphertextWord p.1)
-        (i p.1) (p.2 + 1) * Cslib.Matrix.binaryEntry (n p.1) (w p.1) (secretWord p.1) 0 p.2)
-      (encProd input encUnary) encNat :=
-    binary_mul'
-      (matrixBinaryEntry (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop))
-      (matrixBinaryEntry (by fun_prop) (by fun_prop) (by fun_prop) (const 0) (snd input encUnary))
-  have hsum := (show ComputableInPolyTime List.sum (encList encNat) encNat by fun_prop).comp
-    (mapWithInput
-      (f := fun a j => Cslib.Matrix.binaryEntry (n a + 1) (w a) (ciphertextWord a) (i a) (j + 1) *
-        Cslib.Matrix.binaryEntry (n a) (w a) (secretWord a) 0 j)
-      (range.comp hn) hterm)
-  have hfirst := matrixBinaryEntry (by fun_prop) hw hciphertext hi (const 0)
-    (cols := fun a => n a + 1) (row := i)
   unfold secretProductResidue
-  simpa only [Function.comp_apply, Nat.cast_pow, Nat.cast_ofNat] using
-    intBin_emodNat'
-      (intBin_sub.comp ((intBin_natCast.comp hfirst).prod (intBin_natCast.comp hsum)))
-      (binary_pow' (const 2) hw)
+  simp only [show ∀ k : ℕ, (2 : ℤ) ^ k = ((2 ^ k : ℕ) : ℤ) from fun k => by norm_cast]
+  realize_ppt
 
 /-- The complete key generator is strict PPT for arbitrary efficient runtime dimensions. -/
 @[fun_prop]

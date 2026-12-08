@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FrameRecursion
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Recursion with linear scratch space
@@ -72,9 +73,7 @@ private theorem runs {A : ℕ} {T : (((φ × Option β) × List φ) × σ) × α
       rcases o with _ | v
       · simp
       · simpa using hb v
-    rw [hT]
-    simp only [length_encProd]
-    omega
+    enc_len [hT]
   induction h with
   | @ret l c s s' v n hbody hf hs => exact .ret hbody (hfit (o := c.2) hf hs hN)
   | @call l c s s' saved child n n₁ n₂ r₁ r₂ hbody hf hs _ _ hn₁ hn₂ ih₁ ih₂ =>

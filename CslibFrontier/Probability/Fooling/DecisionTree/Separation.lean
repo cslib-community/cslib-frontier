@@ -357,13 +357,13 @@ private theorem restrict_force_eq_swapWord (M : PointerMatching m) (S : Finset (
   · by_cases h : j = M.lowerKey i <;>
       simp [Finset.restrict, forcePointer, swapWord, hpoint, htarget, hs, h]
 
+open Classical in
 /-- Perform the exchange precisely on edges whose direction is hidden by the projection. -/
 private noncomputable def compareWord (M : PointerMatching m) (S : Finset (Fin m ⊕ M.Keys))
-    (z : Fin m ⊕ M.Keys → Bool) : Fin m ⊕ M.Keys → Bool := by
-  classical
-  exact if h : ∃ i, ∃ s, address z = M.endpoint i s ∧ Sum.inl i ∉ S then
+    (z : Fin m ⊕ M.Keys → Bool) : Fin m ⊕ M.Keys → Bool :=
+  if h : ∃ i, ∃ s, address z = M.endpoint i s ∧ Sum.inl i ∉ S then
     M.swapWord h.choose z
-    else z
+  else z
 
 private theorem compareWord_of_hidden (M : PointerMatching m) {S : Finset (Fin m ⊕ M.Keys)}
     {z : Fin m ⊕ M.Keys → Bool} {i : Fin m} {s : Bool} (hz : address z = M.endpoint i s)
@@ -420,63 +420,58 @@ private def one : PointerMatching 1 where
     exact (Function.update_self i true (fun _ => false)).symm
   separated := fun i j h => Bool.false_ne_true (congrFun h i)
 
+private theorem finRotate_val_eq (k : ℕ) (i : Fin (k + 3)) :
+    (finRotate (k + 3) i).val = if i.val = k + 2 then 0 else i.val + 1 := by
+  simpa only [Fin.ext_iff, Fin.val_last] using (coe_finRotate (n := k + 2) i)
+
+private theorem finRotate_ne_self (k : ℕ) (i : Fin (k + 3)) : finRotate (k + 3) i ≠ i := by
+  intro hi
+  have h := congrArg Fin.val hi
+  rw [finRotate_val_eq] at h
+  split at h <;> omega
+
+private theorem finRotate_finRotate_ne_self (k : ℕ) (i : Fin (k + 3)) :
+    finRotate (k + 3) (finRotate (k + 3) i) ≠ i := by
+  intro hi
+  have h := congrArg Fin.val hi
+  have hh := finRotate_val_eq k i
+  rw [finRotate_val_eq] at h
+  split at hh <;> split at h <;> omega
+
 /-- The cyclic edges have lower endpoint at the successor unit vector. They add their own
 coordinate at the upper endpoint. Two distinct edges could share an upper endpoint only if
 cyclic successor had a two-cycle. -/
-private def cyclic (k : ℕ) : PointerMatching (k + 3) := by
-  let σ := finRotate (k + 3)
-  have hσ (i : Fin (k + 3)) : (σ i).val = if i.val = k + 2 then 0 else i.val + 1 := by
-    simpa only [Fin.ext_iff, Fin.val_last] using (coe_finRotate (n := k + 2) i)
-  have hsingle (i : Fin (k + 3)) : σ i ≠ i := by
-    intro hi
-    have h := congrArg Fin.val hi
-    rw [hσ] at h
-    split at h <;> omega
-  have hdouble (i : Fin (k + 3)) : σ (σ i) ≠ i := by
-    intro hi
-    have h := congrArg Fin.val hi
-    have hh := hσ i
-    rw [hσ] at h
-    split at hh <;> split at h <;> omega
-  let lo (i j : Fin (k + 3)) := decide (j = σ i)
-  let hi (i j : Fin (k + 3)) := decide (j = i ∨ j = σ i)
-  refine ⟨⟨lo, ?_⟩, ⟨hi, ?_⟩, ?_, ?_, ?_⟩
-  · intro i j h
-    apply σ.injective
+private def cyclic (k : ℕ) : PointerMatching (k + 3) where
+  lower := ⟨fun i j => decide (j = finRotate (k + 3) i), fun i j h => by
+    apply (finRotate (k + 3)).injective
     apply of_decide_eq_true
-    change lo j (σ i) = true
-    rw [← congrFun h (σ i)]
-    exact decide_eq_true rfl
-  · intro i j h
-    have hh (x) (hx : x = i ∨ x = σ i) : x = j ∨ x = σ j := by
+    have h' := congrFun h (finRotate (k + 3) i)
+    dsimp only at h'
+    rw [← h']
+    exact decide_eq_true rfl⟩
+  upper := ⟨fun i j => decide (j = i ∨ j = finRotate (k + 3) i), fun i j h => by
+    have hh (x) (hx : x = i ∨ x = finRotate (k + 3) i) : x = j ∨ x = finRotate (k + 3) j := by
       apply of_decide_eq_true
-      change hi j x = true
-      rw [← congrFun h x]
+      have h' := congrFun h x
+      dsimp only at h'
+      rw [← h']
       exact decide_eq_true hx
-    have h₁ := hh i (Or.inl rfl)
-    have h₂ := hh (σ i) (Or.inr rfl)
-    rcases h₁ with rfl | h₁
+    rcases hh i (Or.inl rfl) with rfl | h₁
     · rfl
-    rcases h₂ with h₂ | h₂
-    · exact (hdouble j (h₁ ▸ h₂)).elim
-    · exact σ.injective h₂
-  · intro i
-    change lo i i = false
-    exact decide_eq_false (Ne.symm (hsingle i))
-  · intro i
-    change hi i = Function.update (lo i) i true
+    rcases hh (finRotate (k + 3) i) (Or.inr rfl) with h₂ | h₂
+    · exact (finRotate_finRotate_ne_self k j (h₁ ▸ h₂)).elim
+    · exact (finRotate (k + 3)).injective h₂⟩
+  lower_bit i := decide_eq_false (Ne.symm (finRotate_ne_self k i))
+  upper_eq i := by
     funext j
     by_cases hij : j = i
-    · simp [hij, hi]
-    · simp [hi, lo, hij]
-  · intro i j h
-    change lo i = hi j at h
-    have hh (x) (hx : x = j ∨ x = σ j) : x = σ i := by
-      apply of_decide_eq_true
-      change lo i x = true
-      rw [congrFun h x]
-      exact decide_eq_true hx
-    exact hsingle j ((hh (σ j) (Or.inr rfl)).trans (hh j (Or.inl rfl)).symm)
+    · simp [hij]
+    · simp [hij]
+  separated i j h := by
+    have hh (x) (hx : x = j ∨ x = finRotate (k + 3) j) : x = finRotate (k + 3) i :=
+      of_decide_eq_true ((congrFun h x).trans (decide_eq_true hx))
+    exact finRotate_ne_self k j
+      ((hh (finRotate (k + 3) j) (Or.inr rfl)).trans (hh j (Or.inl rfl)).symm)
 
 private theorem card_positions (M : PointerMatching m) :
     Fintype.card (Fin m ⊕ M.Keys) = 2 ^ m := by

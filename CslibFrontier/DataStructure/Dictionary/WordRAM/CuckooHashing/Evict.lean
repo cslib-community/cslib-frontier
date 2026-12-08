@@ -112,10 +112,7 @@ def space (c_exp n_max : ℕ) : ℕ :=
 
 theorem le_space (c_exp n_max : ℕ) :
     77 ≤ space c_exp n_max := by
-  have h1 := le_hashPairSpace c_exp n_max
-  have h2 := four_le_tableSize n_max
-  dsimp only [space]
-  omega
+  wram_omega [le_hashPairSpace c_exp n_max, four_le_tableSize n_max]
 
 /-- Constant factor `20 + hashPairSpaceFactor c_exp + 514` bounding `space c_exp n_max` by
 `O_{c_exp}(n_max + 1)` across all `n_max : ℕ`. -/
@@ -267,7 +264,7 @@ private theorem extractSeed_congr_of_block_footprint {base c_exp n_max U : ℕ} 
     extractSeed (hashBase base) c_exp n_max U (tableBits n_max) mem' =
       extractSeed (hashBase base) c_exp n_max U (tableBits n_max) mem :=
   extractSeed_congr_of_footprint fun a ha1 ha2 =>
-    hmem a (by simp only [Block.mem_footprint, Block.Owns, hashBase, space] at *; omega)
+    hmem a (by simp only [Block.mem_footprint]; wram_omega)
 
 theorem RepWithKeys.supported {w base c_exp n_max U V : ℕ} {ks : List (Fin U)}
     {s : Dictionary.State U} {x x' : Data 19}
@@ -1548,31 +1545,28 @@ private theorem evalHashSteps_tableBits_le {c_exp n_max U : ℕ}
     evalHashSteps c_exp n_max U (tableBits n_max) ≤ evalHashBound c_exp :=
   evalHashSteps_le hU (tableBits_le_clog c_exp n_max)
 
+attribute [local wram_arith] probeKeySteps probeTableSlotSteps evalHashAtBaseSteps querySteps
+  evictIterSteps evictRoundSteps putTableSlotSteps
+
 theorem probeKeySteps_le {c_exp n_max U : ℕ}
     (hU : U ≤ max n_max 4 ^ c_exp) :
     probeKeySteps c_exp n_max U ≤ 2 * (evalHashBound c_exp + 35) + 12 := by
-  have hev := evalHashSteps_tableBits_le hU
-  dsimp only [probeKeySteps, probeTableSlotSteps, evalHashAtBaseSteps]
-  omega
+  wram_omega [evalHashSteps_tableBits_le hU]
 
 /-- `O(c_exp⁴) = O_{c_exp}(1)` worst-case step bound for `queryCode c_exp n_max`, independent of
 `n_max` and `U` whenever `U ≤ max n_max 4 ^ c_exp`. -/
-@[expose]
+@[expose, local wram_arith]
 def queryStepsBound (c_exp : ℕ) : ℕ :=
   2 * (evalHashBound c_exp + 36) + 31
 
 theorem querySteps_le {c_exp n_max U : ℕ}
     (hU : U ≤ max n_max 4 ^ c_exp) :
     querySteps c_exp n_max U ≤ queryStepsBound c_exp := by
-  have hp := probeKeySteps_le hU
-  dsimp only [querySteps, queryStepsBound]
-  omega
+  wram_omega [probeKeySteps_le hU]
 
 theorem evictIterSteps_le_add {c_exp n_max U : ℕ}
     (hU : U ≤ max n_max 4 ^ c_exp) :
     evictIterSteps c_exp n_max U ≤ 2 * (evalHashBound c_exp + 54) + 59 := by
-  have hev := evalHashSteps_tableBits_le hU
-  dsimp only [evictIterSteps, evictRoundSteps, putTableSlotSteps, evalHashAtBaseSteps]
-  omega
+  wram_omega [evalHashSteps_tableBits_le hU]
 
 end Cslib.DataStructure.Dictionary.WordRAM.CuckooHashing

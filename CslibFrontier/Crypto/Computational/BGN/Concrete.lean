@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.BGN
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.GameHop
 
 /-!
 # Concrete Security for Boneh–Goh–Nissim 2-DNF Evaluation and Re-Randomization
@@ -219,9 +220,7 @@ theorem bgnEncAdvantage_le_subgroupAdvantage (k : ℕ → ℕ) (G GT : ℕ → T
     dsimp only [Function.comp_def, bgnShiftDistinguisher]
     rw [hbind (m₀ n), hbind (m₁ n)]
   rw [henc_eq m₀, henc_eq m₁]
-  refine (Game.advantage_triangle _
-    (bgnSubgroupIdealGame k G GT P (bgnShiftDistinguisher k G GT P m₀ (D A)) n) _).trans_eq ?_
-  rw [← hid_eq, Game.advantage_comm (bgnSubgroupIdealGame k G GT P _ n)]
+  game_trans using [le_rfl, hid_eq, le_rfl]
 
 end SubgroupTransfer
 

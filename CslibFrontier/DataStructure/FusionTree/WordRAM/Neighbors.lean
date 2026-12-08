@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.WordRAM.Notation
 public import CslibFrontier.DataStructure.FusionTree.XorCorrection
 public import CslibFrontier.Tactic.WramOmega.Init
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -209,10 +210,8 @@ theorem exec {w q n t a d : ℕ} (x : Data 17) (hn : 0 < n) (ht : t ≤ n)
     ExecWithin w code x (result x q n t a d) 18 ∧
       (result x q n t a d).mem = x.mem := by
   have hi := indices_lt hn ht
-  have hla : Fits w (a + left t * d) := ha.of_le (by
-    have := Nat.mul_le_mul_right d (show left t ≤ n - 1 by omega); omega)
-  have hra : Fits w (a + right n t * d) := ha.of_le (by
-    have := Nat.mul_le_mul_right d (show right n t ≤ n - 1 by omega); omega)
+  have hla : Fits w (a + left t * d) := ha.of_le (by stride_omega)
+  have hra : Fits w (a + right n t * d) := ha.of_le (by stride_omega)
   have hlx : Fits w (x.mem (a + left t * d) ^^^ q) := Nat.xor_lt_two_pow (hkeys _ hi.1) hq
   have hrx : Fits w (x.mem (a + right n t * d) ^^^ q) := Nat.xor_lt_two_pow (hkeys _ hi.2) hq
   simp only [left, right] at hla hra hlx hrx

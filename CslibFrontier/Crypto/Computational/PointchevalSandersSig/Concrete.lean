@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.Signature.Scheme
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Concrete security for Pointcheval–Sanders randomizable signatures
@@ -109,9 +110,7 @@ private theorem mem_support_psScheme_keyGen {P : Params q G₁ G₂ GT} {g₁ : 
     {keys : PublicKey G₂ r × SecretKey q r}
     (hkeys : keys ∈ (ProbComp.eval (psScheme (r := r) P g₁).keyGen).support) :
     ∃ x : ZMod q, ∃ y : Fin r → ZMod q, keys = (P.publicKey ⟨x, y⟩, ⟨x, y⟩) := by
-  simp only [psScheme, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hkeys
-  rcases hkeys with ⟨x, -, y, -, rfl⟩
+  supp_cases hkeys [psScheme] with ⟨x, y, rfl⟩
   exact ⟨x, y, rfl⟩
 
 /-- `psScheme` is correct whenever `g₁ ≠ 0`. -/
@@ -119,8 +118,7 @@ theorem psScheme_correct (P : Params q G₁ G₂ GT) {g₁ : G₁} (hg₁ : g₁
     (psScheme (r := r) P g₁).Correct := by
   intro keys hkeys m σ hσ
   obtain ⟨x, y, rfl⟩ := mem_support_psScheme_keyGen hkeys
-  simp only [psScheme, ProbComp.eval_map, ProbComp.eval_uniform, PMF.mem_support_map_iff] at hσ
-  rcases hσ with ⟨u, -, rfl⟩
+  supp_cases hσ [psScheme] with ⟨u, rfl⟩
   simp only [psScheme, decide_eq_true_eq]
   exact P.verify_sign ⟨x, y⟩ m (smul_ne_zero u.ne_zero hg₁)
 
@@ -174,9 +172,7 @@ theorem psSufCmaGame_eq_psEufCmaGame_of_q_eq_two
     obtain ⟨u, rfl⟩ := ((P n).verify_iff_exists_sign hnd hg₁ hgen ⟨x, y⟩ m σ).mp hv
     simp only [Signer.ofSign, Option.some.injEq] at hprog
     subst hprog
-    simp only [psScheme, ProbComp.eval_map, ProbComp.eval_uniform, PMF.mem_support_map_iff]
-      at hσ'
-    rcases hσ' with ⟨u', -, rfl⟩
+    supp_cases hσ' [psScheme] with ⟨u', rfl⟩
     have hu2 : ∀ w : (ZMod (q n))ˣ, w = 1 := fun w => Units.ext <| by
       have : NeZero (q n) := ⟨Nat.Prime.ne_zero Fact.out⟩
       have hlt : (w : ZMod (q n)).val < 2 := hq2 ▸ ZMod.val_lt (w : ZMod (q n))
@@ -316,11 +312,8 @@ theorem psEufCmaGame_psRerandSufForger_eq_pure_false
   refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun ⟨pk, sk⟩ _ => ?_
   have hrun := runLogWith_psRerandSufForger P g₁ n pk sk
   refine Probability.PMF.map_eq_pure_iff.mpr fun ⟨⟨m, σ⟩, log⟩ hlog => ?_
-  rw [hrun, PMF.mem_support_map_iff] at hlog
-  rcases hlog with ⟨u, -, hu⟩
-  have hm : m = 0 := congrArg (Prod.fst ∘ Prod.fst) hu.symm
-  have hlogEq : log = [(0, sign sk 0 ((u : ZMod (q n)) • g₁ n))] := congrArg Prod.snd hu.symm
-  simp [freshMessage, hm, hlogEq]
+  supp_cases hlog [hrun]
+  simp [freshMessage]
 
 /-- When `2 < q n` and `g₁ n ≠ 0`, `psRerandSufForger` wins `psSufCmaGame` with probability `1`
 (`= PMF.pure true`), separating `psSufCmaGame` from `psEufCmaGame` in `1` query. -/
@@ -336,10 +329,7 @@ theorem psSufCmaGame_psRerandSufForger_eq_pure_true
   rw [hxy]
   have hrun := runLogWith_psRerandSufForger P g₁ n ((P n).publicKey ⟨x, y⟩) ⟨x, y⟩
   refine Probability.PMF.map_eq_pure_iff.mpr fun ⟨⟨m, σ⟩, log⟩ hlog => ?_
-  rw [hrun, PMF.mem_support_map_iff] at hlog
-  rcases hlog with ⟨u, -, hu⟩
-  rcases Prod.mk.inj hu with ⟨hpair, rfl⟩
-  rcases Prod.mk.inj hpair with ⟨rfl, rfl⟩
+  supp_cases hlog [hrun] with ⟨u, ⟨rfl, rfl⟩, rfl⟩
   have : NeZero (q n) := ⟨Nat.Prime.ne_zero Fact.out⟩
   have h2ne {b : ℕ} (hb : b < 2) : (2 : ZMod (q n)) ≠ (b : ZMod (q n)) := fun h => by
     have hval : ((2 : ℕ) : ZMod (q n)).val = (b : ZMod (q n)).val := congrArg ZMod.val h

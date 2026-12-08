@@ -14,6 +14,7 @@ public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Logic.Equiv.Basic
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -1364,7 +1365,7 @@ theorem CoreValid.unresRemoveAt_unres {bp bp' : BlockPoolState} (hv : bp.CoreVal
       rw [Function.update_self, hm1 P_last hd.1 hd.2]
       refine ⟨hd.1, hd.2, ?_⟩
       dsimp only [unresRemoveAt]
-      rw [ite_eq_left hi, Function.update_self]
+      update_simp
     · rw [Function.update_of_ne hie]
       obtain ⟨hPi_lt, hPi_t0, hPi_m1⟩ := hv.unres_fwd i (by omega)
       have hne_idx : bp.unresStack i ≠ bp.unresStack idx := fun h =>
@@ -1376,10 +1377,8 @@ theorem CoreValid.unresRemoveAt_unres {bp bp' : BlockPoolState} (hv : bp.CoreVal
       rw [hm1 _ hd.1 hd.2]
       refine ⟨hd.1, hd.2, ?_⟩
       dsimp only [unresRemoveAt]
-      split_ifs
-      · rw [Function.update_of_ne hne_last]
-        exact hPi_m1
-      · exact hPi_m1
+      update_simp
+      exact hPi_m1
   · obtain ⟨hP_lt, hP_t0, hP_ne⟩ := (hdom P).mp ⟨hP, ht0⟩
     obtain ⟨hm_lt, hm_eq⟩ := hv.unres_bwd P hP_lt hP_t0
     have hm_ne_idx : bp.blkMeta1 P ≠ idx := fun h => hP_ne (h ▸ hm_eq.symm)
@@ -1390,16 +1389,13 @@ theorem CoreValid.unresRemoveAt_unres {bp bp' : BlockPoolState} (hv : bp.CoreVal
       have hlt_i : idx < lastIdx := by
         rw [hPl_m1] at hm_ne_idx
         omega
-      rw [ite_eq_left hlt_i, Function.update_self, Function.update_self]
+      update_simp [lastIdx]
       exact ⟨hlt_i, rfl⟩
     · have hm_lt' : bp.blkMeta1 P < lastIdx := by
         have : bp.blkMeta1 P ≠ lastIdx := fun h => hPl (hm_eq.symm.trans (by rw [h]))
         omega
-      split_ifs
-      · rw [Function.update_of_ne hPl, Function.update_of_ne hm_ne_idx]
-        exact ⟨hm_lt', hm_eq⟩
-      · rw [Function.update_of_ne hm_ne_idx]
-        exact ⟨hm_lt', hm_eq⟩
+      update_simp
+      exact ⟨hm_lt', hm_eq⟩
 
 /-- `unresRemoveAt` leaves `blkMeta1 Q` unchanged for every non-unreserved block `Q`. -/
 theorem CoreValid.unresRemoveAt_blkMeta1_ne0 {bp : BlockPoolState} (hv : bp.CoreValid)
@@ -1446,9 +1442,9 @@ theorem CoreValid.unresPush_unres {bp bp' : BlockPoolState} (hv : bp.CoreValid)
     rcases (hdom P).mp ⟨hP, ht0⟩ with ⟨hP_lt, hP_t0⟩ | rfl
     · have hne : P ≠ P_add := fun h => hnot (h ▸ ⟨hP_lt, hP_t0⟩)
       obtain ⟨hm_lt, hm_eq⟩ := hv.unres_bwd P hP_lt hP_t0
-      rw [Function.update_of_ne hne, Function.update_of_ne (by omega)]
+      update_simp
       exact ⟨by omega, hm_eq⟩
-    · rw [Function.update_self, Function.update_self]; exact ⟨by omega, rfl⟩
+    · update_simp; exact ⟨by omega, rfl⟩
 
 /-- Shared tail-block ID allocator invariant preservation across `freeTb` when `P_out` leaves
 `{P ≤ bFull | blkTag P ∈ {0, 2}}`. -/
@@ -1562,10 +1558,9 @@ theorem CoreValid.allocTbFor_inv {bp bp' : BlockPoolState} (hv : bp.CoreValid)
     rw [hm2_eq P hP ht, htp_eq]
     rcases (hdom P).mp ⟨hP, ht⟩ with ⟨hP0, ht0⟩ | rfl
     · obtain ⟨hm_lt, hm_eq⟩ := hv.tbAlloc.tb_fwd P hP0 ht0
-      rw [Function.update_of_ne (fun (h : P = P_in) => hP_not (h ▸ ⟨hP0, ht0⟩)),
-        Function.update_of_ne (htb_ne P hP0 ht0)]
+      update_simp [show P ≠ P_in from fun h => hP_not (h ▸ ⟨hP0, ht0⟩), htb_ne P hP0 ht0]
       exact ⟨hm_lt.trans_le hthw_ge, hm_eq⟩
-    · rw [Function.update_self, Function.update_self]
+    · update_simp
       exact ⟨htb_lt, rfl⟩
   unfold allocTbFor at hthw hft hfs htp hm2
   by_cases hpos : 0 < bp.freeTbTop

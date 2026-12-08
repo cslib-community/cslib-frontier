@@ -16,6 +16,7 @@ public import Mathlib.Order.Interval.Set.Basic
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.Ring
 
 /-!
@@ -365,9 +366,8 @@ theorem readBitSlice_writeBitSlice_self (base wOff bOff k w : ℕ) (mem : ℕ �
     (hval : val < 2 ^ k) :
     readBitSlice base wOff bOff k w (writeBitSlice base wOff bOff k w mem val) = val := by
   dsimp only [readBitSlice, writeBitSlice]
-  rw [Function.update_of_ne (by omega : base + wOff ≠ base + wOff + 1),
-    Function.update_self, Function.update_self,
-    extract_xor_shiftLeft_self _ _ _ (Nat.and_two_pow_sub_one_lt _ _),
+  update_simp
+  rw [extract_xor_shiftLeft_self _ _ _ (Nat.and_two_pow_sub_one_lt _ _),
     extract_xor_shiftLeft_self _ _ _ (Nat.and_two_pow_sub_one_lt _ _)]
   exact low_xor_high_shiftLeft (by rwa [Nat.add_sub_of_le (Nat.min_le_left _ _)])
 
@@ -464,8 +464,7 @@ and `base + wOff + 1` unchanged. -/
 theorem writeBitSlice_outside {base wOff bOff k w : ℕ} {mem : ℕ → ℕ} {val addr : ℕ}
     (h0 : addr ≠ base + wOff) (h1 : addr ≠ base + wOff + 1) :
     writeBitSlice base wOff bOff k w mem val addr = mem addr := by
-  dsimp only [writeBitSlice]
-  rw [Function.update_of_ne h1, Function.update_of_ne h0]
+  update_simp [writeBitSlice]
 
 /-- Read the `k`-bit entry at index `idx` from bit-packed array at `base` on a `w`-bit machine. -/
 @[expose]

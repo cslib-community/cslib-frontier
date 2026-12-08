@@ -14,10 +14,9 @@ public import CslibFrontier.Computability.Complexity.Classes.P
 import CslibFrontier.Computability.Circuit.Boolean.UniformNC.MatrixSquaring
 import CslibFrontier.Computability.Complexity.Problems.CircuitValue
 import CslibFrontier.Computability.Complexity.Problems.STCON.Reduction
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Routines
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
+import CslibFrontier.Tactic.Space
 import Mathlib.Data.Nat.Size
 
 /-!
@@ -223,7 +222,7 @@ private theorem configBaseGate_inSpace {α : Type} {encIn : α ↪ List Bool} {B
     ComputableInSpace (fun x => configBaseGate ntm c (n x) (u x) (v x))
       encIn encGate Bs := by
   have hB := radix_budget (radixExponent State c) hn
-  have hVB := vertexBound_budget (k := k) hB
+  have := vertexBound_budget (k := k) hB
   have hq := queryIndex_budget (k := k) hB hu
   have he0 := edgeWithSymbol_budget ntm hB hn hu hv
     (budget_const (encB := encOption encBool) (some false))
@@ -231,16 +230,9 @@ private theorem configBaseGate_inSpace {α : Type} {encIn : α ↪ List Bool} {B
     (budget_const (encB := encOption encBool) (some true))
   have heNone := edgeWithSymbol_budget ntm hB hn hu hv
     (budget_const (encB := encOption encBool) none)
-  have hbad := bad_budget (k := k) (State := State) hB hn hu
-  have hconst_bad : ComputableInSpace
-      (fun x => (Op.const (bad (k := k) (State := State)
-        (radix (radixExponent State c) (n x)) (n x) (u x)), ([] : List ℕ)))
-      encIn encGate Bs :=
-    budget_prod (budget_finite (encC := encOp) Op.const hbad)
-      (budget_const (encB := encList encNat) [])
-  have hv_lt := inputQueryGate_inSpace hn hq he0 he1 heNone
-  simpa only [configBaseGate, decide_eq_true_eq] using
-    budget_ite (budget_natLt hv hVB) hv_lt hconst_bad
+  have := bad_budget (k := k) (State := State) hB hn hu
+  have := inputQueryGate_inSpace hn hq he0 he1 heNone
+  space [configBaseGate]
 
 private theorem computableInLogSpace_configCircuit :
     Circuit.IsLogspaceUniform encOp (configCircuit ntm c) := by

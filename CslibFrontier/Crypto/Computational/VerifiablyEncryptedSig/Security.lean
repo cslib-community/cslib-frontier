@@ -28,6 +28,7 @@ import CslibFrontier.Languages.Probabilistic.Sum.Lift
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Word-level BGLS VES: EUF-CMA unforgeability and no-adjudication opacity step
@@ -588,8 +589,7 @@ theorem succProbability_vesUnforgeGame_le_bls (P : DecodablePairingGroupFamily)
   simp only [vesUnforgeGame, wordEufCmaGame, worldGame,
     eval_world_worldRealize, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
   refine PMF.bind_apply_mono_on_support _ true fun keys hkeys => ?_
-  rw [PrimeOrderGroupFamily.eval_schnorrSigKeyGen, PMF.mem_support_map_iff] at hkeys
-  obtain ⟨α, -, rfl⟩ := hkeys
+  supp_cases hkeys [PrimeOrderGroupFamily.eval_schnorrSigKeyGen] with ⟨α, -, rfl⟩
   change ZMod (P.G₀.order d) at α
   dsimp only
   have hrl := runWith_runLogged_routeWord_eq P n d (P.G₁.toFamily.encScalar d α)
@@ -598,8 +598,7 @@ theorem succProbability_vesUnforgeGame_le_bls (P : DecodablePairingGroupFamily)
   dsimp only [vesToBlsForger, PrimeOrderGroupFamily.Companion.toFamily]
   simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, runWith_norm, pmf_norm]
   refine PMF.bind_apply_mono_on_support _ true fun adjKeys hadj => ?_
-  rw [eval_vesAdjKeyGenWord, PMF.mem_support_map_iff] at hadj
-  obtain ⟨skA, -, rfl⟩ := hadj
+  supp_cases hadj [eval_vesAdjKeyGenWord] with ⟨skA, -, rfl⟩
   have hsim := ProbOracleComp.runWith_map_state
     (oracle := fun q => ProbOracleComp.runWith
       (blsLoggedWordHandler P n d (P.G₁.toFamily.encScalar d α))
@@ -911,22 +910,17 @@ private theorem isPPTOn_vesOpacityRun (P : PairingGroupFamily)
     (growth := fun c w => 4 * (encBits w).length + 2 * (cS * ((EC c).length + 1) ^ dS) + 3)
     hgrowth fun caller req cache _ result hres => by
       refine ⟨trivial, ?_⟩
-      dsimp only [vesOpacitySimOracle] at hres
-      rw [ProbComp.eval_bind, PMF.mem_support_bind_iff] at hres
-      obtain ⟨⟨ρ, cache'⟩, hmemo, hres⟩ := hres
+      supp_cases hres [vesOpacitySimOracle] with ⟨⟨ρ, cache'⟩, hmemo, hres⟩
       rw [ProbComp.eval_memoize] at hmemo
       have hgro := memoize_cache_growth_le encBits encNat
         (fun _ => ProbComp.eval (P.G₀.sampleExp caller.secParam caller.groupParameters))
         req.2 cache (cS * ((EC caller).length + 1) ^ dS)
         (fun r hr => hlenS caller r hr) (ρ, cache') hmemo
       cases hreq : req.1
-      · simp only [hreq, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
-          PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hres
-        obtain ⟨r', _, rfl⟩ := hres
+      · supp_cases hres [hreq, Bool.false_eq_true]
         dsimp only at hgro ⊢
         omega
-      · simp only [hreq, ↓reduceIte, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hres
-        subst hres
+      · supp_cases hres [hreq]
         dsimp only at hgro ⊢
         omega
 

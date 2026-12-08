@@ -21,6 +21,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Run
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Strict-PPT closure of UC linking
@@ -118,9 +119,8 @@ theorem Machine.IsReplyBounded.routeCorrupt {n : ℕ} {ιI : Type} {I : ιI → 
       iI (WordInterface.protocol party (WordPort.sum party netPort)) := by
   obtain ⟨bound, hpoly, hle⟩ := h
   refine ⟨fun p => bound p + (party.reply none).length + 1, by growth_poly, fun p q => ?_⟩
-  rcases q with ⟨i, inp⟩ | ⟨i, inp⟩ | nq <;>
-    simp only [UC.routeCorrupt, UC.routeNet, WordInterface.protocol, WordInterface.sum,
-      WordInterface.net, WordPort.sum] <;> intro s x hx
+  rcases q with ⟨i, inp⟩ | ⟨i, inp⟩ | nq <;> simp only [UC.routeCorrupt, UC.routeNet,
+    WordInterface.protocol, WordInterface.sum, WordInterface.net, WordPort.sum] <;> intro s x hx
   · split_ifs at hx with hi
     · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx
       exact (Nat.le_add_left _ _).trans (Nat.le_add_right _ _)
@@ -131,7 +131,7 @@ theorem Machine.IsReplyBounded.routeCorrupt {n : ℕ} {ιI : Type} {I : ιI → 
       rw [encSum_inl, List.length_cons]
       exact Nat.succ_le_succ ((hle p (.inl (i, inp)) s y hy).trans (Nat.le_add_right _ _))
     · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx
-      rw [encSum_inl, List.length_cons]; omega
+      enc_len
   · simp only [StateT.run_map, ProbOracleComp.lowerWith, ProbOracleComp.simulate_map] at hx
     obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hx
     rw [encSum_inr, List.length_cons]
@@ -150,9 +150,8 @@ theorem WordInterface.exists_polyBounded_reply_take {n : ℕ} {ι : Type} {E : �
     fun p q w => ?_⟩
   rw [I.reply_decodeReply]
   have hch := length_encFinite_lt (I.channel q)
-  refine (hnorm (I.channel q, List.take p.replyBound w)).trans
-    (Nat.mul_le_mul_left c (Nat.pow_le_pow_left ?_ d))
-  simp only [length_encProd, encBits_apply, List.length_take]; omega
+  exact (hnorm (I.channel q, List.take p.replyBound w)).trans
+    (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by enc_len [List.length_take]) d))
 
 /-- Every supported output of forwarding a single lowered query and keeping state `s` decodes a
 reply word truncated at `limit`. -/
@@ -230,18 +229,14 @@ theorem Machine.IsReplyBounded.hybridWrap
     rw [← OracleComp.support, ← ProbOracleComp.lowerWith,
       support_lowerWith_liftParty subParty nq] at hy
     have h1 := hle p (.inr qm) s y hy
-    simp only [WordInterface.protocol, WordInterface.sum, WordInterface.net, WordPort.sum,
-      encSum_inl, List.length_cons] at h1 ⊢
-    omega
+    enc_len [WordInterface.protocol, WordInterface.sum, WordInterface.net, WordPort.sum] at h1 ⊢
   · simp only [StateT.run_lift, bind_map_left, ProbOracleComp.lowerWith,
       ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure,
       WordInterface.lowerQuery] at hx
     obtain ⟨w, _, hx'⟩ := OracleComp.mem_supportWith_bind_iff.mp hx
     obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx'
     have h1 : (nq.reply _).length ≤ bN p := hleN p qs w
-    simp only [WordInterface.protocol, WordInterface.sum, WordInterface.net, WordPort.sum,
-      encSum_inr, List.length_cons] at h1 ⊢
-    omega
+    enc_len [WordInterface.protocol, WordInterface.sum, WordInterface.net, WordPort.sum] at h1 ⊢
 
 private theorem hybridSim_pass_reply_le
     {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Type}

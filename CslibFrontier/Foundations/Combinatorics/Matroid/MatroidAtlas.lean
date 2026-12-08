@@ -122,6 +122,55 @@ private theorem FinMatroid.indepCount_zero {E : Type*} [Fintype E] [DecidableEq 
     exact ⟨fun ⟨_, h⟩ => h, fun h => ⟨h ▸ M.indep_empty, h⟩⟩
   rw [FinMatroid.indepCount, hset, Set.ncard_singleton]
 
+private theorem FinMatroid.contract_indep_aug {E : Type*} [Fintype E] [DecidableEq E]
+    (M : FinMatroid E) (u : E) (I J : Finset { e : E // e ≠ u })
+    (hI : insert u (I.map ⟨Subtype.val, Subtype.val_injective⟩) ∈ M.Indep)
+    (hJ : insert u (J.map ⟨Subtype.val, Subtype.val_injective⟩) ∈ M.Indep)
+    (hlt : I.card < J.card) :
+    ∃ e ∈ J \ I,
+      insert u ((insert e I).map ⟨Subtype.val, Subtype.val_injective⟩) ∈ M.Indep := by
+  have hu_not_mem (S : Finset { e : E // e ≠ u }) :
+      u ∉ S.map ⟨Subtype.val, Subtype.val_injective⟩ := by
+    simp only [Finset.mem_map, Function.Embedding.coeFn_mk]
+    rintro ⟨x, _, hx⟩
+    exact x.property hx
+  have hcard : (insert u (I.map ⟨Subtype.val, Subtype.val_injective⟩)).card <
+      (insert u (J.map ⟨Subtype.val, Subtype.val_injective⟩)).card := by
+    rw [Finset.card_insert_of_notMem (hu_not_mem I), Finset.card_insert_of_notMem (hu_not_mem J),
+      Finset.card_map, Finset.card_map]
+    exact Nat.add_lt_add_right hlt 1
+  obtain ⟨e, he, hIe⟩ := M.indep_aug hI hJ hcard
+  have heJ := (Finset.mem_sdiff.mp he).1
+  have heI := (Finset.mem_sdiff.mp he).2
+  have heu : e ≠ u := fun h => by
+    subst h
+    exact heI (Finset.mem_insert_self e _)
+  have heJ' : ⟨e, heu⟩ ∈ J := by
+    rcases Finset.mem_insert.mp heJ with h | h
+    · exact absurd h heu
+    · obtain ⟨x, hxJ, rfl⟩ := Finset.mem_map.mp h
+      exact hxJ
+  have heI' : ⟨e, heu⟩ ∉ I := fun h =>
+    heI (Finset.mem_insert_of_mem (Finset.mem_map.mpr ⟨⟨e, heu⟩, h, rfl⟩))
+  refine ⟨⟨e, heu⟩, Finset.mem_sdiff.mpr ⟨heJ', heI'⟩, ?_⟩
+  have hmap : insert u ((insert ⟨e, heu⟩ I).map ⟨Subtype.val, Subtype.val_injective⟩) =
+      insert e (insert u (I.map ⟨Subtype.val, Subtype.val_injective⟩)) := by
+    ext x
+    simp only [Finset.mem_insert, Finset.mem_map, Function.Embedding.coeFn_mk]
+    constructor
+    · rintro (rfl | ⟨y, rfl | hy, rfl⟩)
+      · exact Or.inr (Or.inl rfl)
+      · exact Or.inl rfl
+      · exact Or.inr (Or.inr ⟨y, hy, rfl⟩)
+    · rintro (hx | hx | ⟨y, hy, rfl⟩)
+      · rw [hx]
+        exact Or.inr ⟨⟨e, heu⟩, Or.inl rfl, rfl⟩
+      · rw [hx]
+        exact Or.inl rfl
+      · exact Or.inr ⟨y, Or.inr hy, rfl⟩
+  rw [hmap]
+  exact hIe
+
 /-- Contraction `M / u` of a private `FinMatroid` by a non-loop element `u`. -/
 private def FinMatroid.contract {E : Type*} [Fintype E] [DecidableEq E] (M : FinMatroid E)
     (u : E) (hu : {u} ∈ M.Indep) : FinMatroid { e : E // e ≠ u } where
@@ -129,44 +178,7 @@ private def FinMatroid.contract {E : Type*} [Fintype E] [DecidableEq E] (M : Fin
   indep_empty := by simpa using hu
   indep_subset _ _ hsub hJ :=
     M.indep_subset (Finset.insert_subset_insert u (Finset.map_subset_map.mpr hsub)) hJ
-  indep_aug I J hI hJ hlt := by
-    have huI : u ∉ I.map ⟨Subtype.val, Subtype.val_injective⟩ := by
-      simp only [Finset.mem_map, Function.Embedding.coeFn_mk]
-      rintro ⟨x, _, hx⟩; exact x.property hx
-    have huJ : u ∉ J.map ⟨Subtype.val, Subtype.val_injective⟩ := by
-      simp only [Finset.mem_map, Function.Embedding.coeFn_mk]
-      rintro ⟨x, _, hx⟩; exact x.property hx
-    have hcard : (insert u (I.map ⟨Subtype.val, Subtype.val_injective⟩)).card <
-        (insert u (J.map ⟨Subtype.val, Subtype.val_injective⟩)).card := by
-      rw [Finset.card_insert_of_notMem huI, Finset.card_insert_of_notMem huJ,
-        Finset.card_map, Finset.card_map]
-      exact Nat.add_lt_add_right hlt 1
-    obtain ⟨e, he, hIe⟩ := M.indep_aug hI hJ hcard
-    have heJ := (Finset.mem_sdiff.mp he).1
-    have heI := (Finset.mem_sdiff.mp he).2
-    have heu : e ≠ u := fun h => by subst h; exact heI (Finset.mem_insert_self e _)
-    have heJ' : ⟨e, heu⟩ ∈ J := by
-      rcases Finset.mem_insert.mp heJ with h | h
-      · exact absurd h heu
-      · obtain ⟨x, hxJ, rfl⟩ := Finset.mem_map.mp h
-        exact hxJ
-    have heI' : ⟨e, heu⟩ ∉ I := fun h =>
-      heI (Finset.mem_insert_of_mem (Finset.mem_map.mpr ⟨⟨e, heu⟩, h, rfl⟩))
-    refine ⟨⟨e, heu⟩, Finset.mem_sdiff.mpr ⟨heJ', heI'⟩, ?_⟩
-    have hmap : insert u ((insert ⟨e, heu⟩ I).map ⟨Subtype.val, Subtype.val_injective⟩) =
-        insert e (insert u (I.map ⟨Subtype.val, Subtype.val_injective⟩)) := by
-      ext x; simp only [Finset.mem_insert, Finset.mem_map, Function.Embedding.coeFn_mk]
-      constructor
-      · rintro (rfl | ⟨y, rfl | hy, rfl⟩)
-        · exact Or.inr (Or.inl rfl)
-        · exact Or.inl rfl
-        · exact Or.inr (Or.inr ⟨y, hy, rfl⟩)
-      · rintro (hx | hx | ⟨y, hy, rfl⟩)
-        · rw [hx]; exact Or.inr ⟨⟨e, heu⟩, Or.inl rfl, rfl⟩
-        · rw [hx]; exact Or.inl rfl
-        · exact Or.inr ⟨y, Or.inr hy, rfl⟩
-    change insert u ((insert ⟨e, heu⟩ I).map ⟨Subtype.val, Subtype.val_injective⟩) ∈ M.Indep
-    rw [hmap]; exact hIe
+  indep_aug I J hI hJ hlt := M.contract_indep_aug u I J hI hJ hlt
 
 /-- Restrict a finite sum to the subtype `{x // P x}` when all terms outside `P` vanish. -/
 private lemma sum_subtype_of_zero {α β : Type*} [Fintype α] [AddCommMonoid β]

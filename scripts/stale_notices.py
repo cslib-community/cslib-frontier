@@ -12,8 +12,8 @@ It finds:
 * **drafts**: open draft PRs with no author activity for `--draft-days` (default 7) days (excluding
   PRs currently released to coordinators via an author-posted `RELEASED` line);
 * **claims**: open issues with an `Owner:` or `Claimed by`/`Claiming` line (in the body or a
-  comment, not answered by a later `Released`/`Unclaimed` line) whose claimant has shown no activity
-  for `--claim-days` (default 3) days and that no open PR cross-references;
+  comment, not answered by a later `RELEASED`/`Released`/`Unclaimed` line) whose claimant has shown
+  no activity for `--claim-days` (default 3) days and that no open PR cross-references;
 * **changes**: open non-draft PRs whose latest verdict requests changes, with no push and no author
   response for `--changes-hours` (default 48) hours (excluding PRs currently released to
   coordinators, which are taken over rather than converted to draft under policy/workflow.md).
@@ -66,8 +66,9 @@ CLAIM_LINE = re.compile(
     r"^[ \t]*(?:[-*][ \t]+)?(?:\*\*)?(?:(Owner|Claim)(?:\*\*)?:(?:\*\*)?|(Claimed|Claiming)\b"
     r"(?:\*\*)?)[ \t]*(.*)$", re.MULTILINE)
 RELEASE_LINE = re.compile(
-    r"^[ \t]*(?:[-*][ \t]+)?(?:\*\*)?(?:Released|Releasing|Unclaim(?:ed|ing)?|Claim released)\b",
-    re.MULTILINE)
+    r"^[ \t]*(?:[-*][ \t]+)?(?:\*\*)?(?:Released|Releasing|Unclaim(?:ed|ing)?|Claim released)"
+    r"(?![\w-])",
+    re.MULTILINE | re.IGNORECASE)
 CODE = re.compile(r"`([^`\s]+)`")
 # A claim line whose value starts with one of these says that nobody holds the issue.
 UNOWNED = re.compile(r"(?:none|nobody|unclaimed|unassigned|available|released|open|n/a|tbd|-|—)"

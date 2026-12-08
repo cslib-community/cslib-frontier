@@ -16,8 +16,8 @@ import CslibFrontier.Tactic.Realize
 # Internal SWAR B+-Tree Slice Parameter Bounds and Frame Helpers
 
 Internal bit-width bounds (`validSubtree_root_bounds_gen`, `validSubtree_root_bounds`,
-`descendToLeaf_leaf`), leaf-hit helper (`checkLeafHitGenProg`), and tail-node preservation
-(`btreeInsert_nodes_eq_of_ge_alloc`).
+`descendToLeaf_leaf`), split-child preservation (`splitFullChild_next_valid`), leaf-hit helper
+(`checkLeafHitGenProg`), and tail-node preservation (`btreeInsert_nodes_eq_of_ge_alloc`).
 -/
 
 public section
@@ -25,22 +25,10 @@ public section
 namespace Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 
 open Finset
-open scoped BigOperators
 open Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.WordRAM.Realization.WordEncoding (encode)
 open Cslib.DataStructure Cslib.DataStructure.Memory
-open Cslib.DataStructure.StateTransitionSpec (clientState_bind clientResult_bind)
-open Cslib.DataStructure.Dictionary.FeistelQuotient
-open Cslib.DataStructure.Dictionary.SuccinctBucket
 open Cslib.DataStructure.Dictionary.SuccinctWhp
-open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
-open Cslib.DataStructure.Dictionary.WordRAM.Succinct
-
-theorem validWhpProg_splitFullNodeGenProg {w F : ℕ} {s : Memory.State}
-    (d : WhpCoreParams × (ℕ × (ℕ × ℕ))) : ValidProg w F s (splitFullNodeGenProg d) := by
-  unfold splitFullNodeGenProg splitFullNodeScalarProg
-  simp only [pure_bind, laneGetGenProg_eq_pure]
-  split_ifs <;> exact validProg_pure _
 
 theorem descendToLeaf_leaf {isRoot : Bool}
     {fpBits W_val tMin alloc lo hi q fuel : ℕ}
@@ -203,7 +191,7 @@ theorem realizesBounded_checkLeafHitGen :
   unfold checkLeafHitGenProg
   exact realizesBounded_checkLeafHitBody
 
-private theorem splitFullChild_next_valid {isRoot : Bool}
+theorem splitFullChild_next_valid {isRoot : Bool}
     {fp wV t idx c0 lo hi : ℕ} {sl : BTreeSlice} {mf : ℕ → Option ℕ}
     {cs : Fin (c0 + 1) → BTreeTree} {r_fin : Fin (c0 + 1)}
     (ht2 : 2 ≤ t)

@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Bounds
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.Nat.Size
 
 /-!
@@ -64,10 +65,8 @@ theorem natPair_inO {β : Type} {encOut : β ↪ List Bool} {f : ℕ × ℕ → 
     have hright : (encNat p.2).length ≤ (encNat (p.1 + p.2)).length := by
       simpa only [encNat_apply, Nat.size_eq_bits_len] using
         Nat.size_le_size (Nat.le_add_left p.2 p.1)
-    have hlen : (encProd encNat encNat p).length + 1 ≤
-        3 * ((encNat (p.1 + p.2)).length + 1) := by
-      rw [length_encProd]
-      omega
+    have hlen : (encProd encNat encNat p).length + 1 ≤ 3 * ((encNat (p.1 + p.2)).length + 1) := by
+      enc_len
     calc ((encProd encNat encNat p).length + 1) ^ d
         ≤ (3 * ((encNat (p.1 + p.2)).length + 1)) ^ d := Nat.pow_le_pow_left hlen d
       _ = 3 ^ d * ((encNat (p.1 + p.2)).length + 1) ^ d := mul_pow _ _ _

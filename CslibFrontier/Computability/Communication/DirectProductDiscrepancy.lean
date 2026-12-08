@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Communication.InnerProductRank
 import CslibFrontier.Computability.Communication.Operations
 import CslibFrontier.Computability.Communication.QuadFormSignRank
 import CslibFrontier.Foundations.BooleanAnalysis.Fourier
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Analysis.InnerProductSpace.Dual
 import Mathlib.Analysis.LocallyConvex.Separation
 import Mathlib.Analysis.Matrix.Order
@@ -1783,6 +1784,15 @@ theorem PublicCoin.ecomplexityFun_tuplePow_lower_bound {X Y : Type*} [Finite X] 
 
 /-! ### Section 6: Explicit Strong Direct Product Lower Bounds (`IP_n^k`, Hadamard, `quadForm`) -/
 
+private theorem weightedSign_uniformOfFintype {X Y : Type*} [Fintype X] [Nonempty X]
+    [Fintype Y] [Nonempty Y] (f : X → Y → Bool) :
+    weightedSign (PMF.uniformOfFintype (X × Y)) f =
+      ((Fintype.card X : ℝ) * (Fintype.card Y : ℝ))⁻¹ • signMatrix ℝ f := by
+  ext x y
+  simp only [weightedSign, Matrix.of_apply, Matrix.smul_apply, smul_eq_mul,
+    PMF.uniformOfFintype_apply, Fintype.card_prod, Nat.cast_mul]
+  ennreal_to_real
+
 /-- Exact uniform-distribution `γ₂*` bound for any Boolean function with a Hadamard sign matrix:
 `gamma2Dual (weightedSign uniform f) ≤ 1 / √|X|`. -/
 theorem gamma2Dual_weightedSign_uniform_of_isHadamard_le {X : Type*} [Fintype X] [DecidableEq X]
@@ -1790,13 +1800,7 @@ theorem gamma2Dual_weightedSign_uniform_of_isHadamard_le {X : Type*} [Fintype X]
     gamma2Dual (weightedSign (PMF.uniformOfFintype (X × X)) f) ≤
       1 / Real.sqrt (Fintype.card X : ℝ) := by
   have hX_pos : (0 : ℝ) < (Fintype.card X : ℝ) := Nat.cast_pos.mpr Fintype.card_pos
-  have hmat : weightedSign (PMF.uniformOfFintype (X × X)) f =
-      ((Fintype.card X : ℝ) * (Fintype.card X : ℝ))⁻¹ • signMatrix ℝ f := by
-    ext x y
-    simp only [weightedSign, Matrix.of_apply, Matrix.smul_apply, smul_eq_mul,
-      PMF.uniformOfFintype_apply, Fintype.card_prod, ENNReal.toReal_inv, Nat.cast_mul,
-      ENNReal.toReal_mul, ENNReal.toReal_natCast]
-  rw [hmat, gamma2Dual_smul, abs_inv, abs_of_pos (mul_pos hX_pos hX_pos)]
+  rw [weightedSign_uniformOfFintype, gamma2Dual_smul, abs_inv, abs_of_pos (mul_pos hX_pos hX_pos)]
   have h1 : gamma2Dual (signMatrix ℝ f) ≤
       (Fintype.card X : ℝ) * Real.sqrt (Fintype.card X : ℝ) := by
     refine gamma2Dual_le fun F hF => ?_
@@ -1934,12 +1938,7 @@ theorem PublicCoin.Solves.successProb_tuplePow_quadForm_le {ι : Type*} [Fintype
     exact_mod_cast h1
   have hdual_le : gamma2Dual (weightedSign ν fQ) ≤
       1 / Real.sqrt ((2 : ℝ) ^ (Q + Qᵀ).cutRank X) := by
-    have hmat : weightedSign ν fQ = ((2 : ℝ) ^ Fintype.card ι)⁻¹ • signMatrix ℝ fQ := by
-      ext a b
-      simp only [weightedSign, ν, Matrix.of_apply, Matrix.smul_apply, smul_eq_mul,
-        PMF.uniformOfFintype_apply, Fintype.card_prod, ENNReal.toReal_inv, Nat.cast_mul,
-        ENNReal.toReal_mul, ENNReal.toReal_natCast, hcard]
-    rw [hmat, gamma2Dual_smul, abs_inv, abs_of_pos (by positivity)]
+    rw [weightedSign_uniformOfFintype, hcard, gamma2Dual_smul, abs_inv, abs_of_pos (by positivity)]
     have h1 : gamma2Dual (signMatrix ℝ fQ) ≤
         (2 : ℝ) ^ Fintype.card ι / Real.sqrt ((2 : ℝ) ^ (Q + Qᵀ).cutRank X) := by
       refine gamma2Dual_le fun F hF => ?_

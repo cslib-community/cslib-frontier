@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.Ports
 public import CslibFrontier.Crypto.Protocols.UC.Computational
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Polynomial-time certificate of the signature simulator
@@ -204,8 +205,7 @@ private theorem sigSim_lowerWith_snd_eq (S : WordSignatureScheme) (κ : ℕ)
     (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith (WordInterface.net sigIdealNetPort)
       limit (((sigSim S κ C).handle q).run s))) :
     y.2 = s := by
-  have hmem := (congrArg (fun prog => y ∈ OracleComp.support prog)
-    (lowerWith_sigSim_handle S κ C limit q s)).mp hy
+  have hmem := lowerWith_sigSim_handle S κ C limit q s ▸ hy
   obtain ⟨r, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hmem
   rfl
 
@@ -228,7 +228,7 @@ def sigSimCertificate (S : WordSignatureScheme) :
   growth _ _ := 0
   growth_poly := PolyBounded.const 0
   preserve := fun p request s result hresult => by
-    obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
+    supp_cases hresult [wordHandle] with ⟨y, hy, rfl⟩
     have hy2 := sigSim_lowerWith_snd_eq S p.secParam p.corrupted p.replyBound _ _ hy
     exact le_of_eq (congrArg (fun k : List Bool × List Bool => (sigKeyCodec.enc k).length)
       (hy2.trans (sigKeyCodec.decode_enc s)))
@@ -243,19 +243,15 @@ theorem sigSim_isReplyBounded (S : WordSignatureScheme) :
   obtain ⟨bound, hbound, hfit⟩ :=
     WordInterface.exists_polyBounded_reply_take (n := 2) (WordInterface.net sigIdealNetPort)
   refine ⟨fun p => bound p + 1, hbound.add (PolyBounded.const 1), fun p q s x hx => ?_⟩
-  have hmem := (congrArg (fun prog => x ∈ OracleComp.support prog)
-    (lowerWith_sigSim_handle S p.secParam p.corrupted p.replyBound q s)).mp hx
+  have hmem := lowerWith_sigSim_handle S p.secParam p.corrupted p.replyBound q s ▸ hx
   obtain ⟨r, hr, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hmem
   rcases q with i | t
-  · simp only [simWord, simCall, queryNet, ProbOracleComp.lowerWith,
-      ProbOracleComp.simulate_query] at hr
-    obtain ⟨a, ha, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
-    obtain ⟨_, hw, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp ha
-    obtain ⟨w, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hw
+  · supp_cases hr [simWord, simCall, queryNet, ProbOracleComp.lowerWith,
+      ProbOracleComp.simulate_query, WordInterface.lowerQuery, WordInterface.net] with
+      ⟨_, ⟨_, ⟨w, -, rfl⟩, rfl⟩, rfl⟩
     refine le_trans ?_ (Nat.add_le_add_right (hfit p (Sum.inl i) w) 1)
-    generalize (WordInterface.net sigIdealNetPort).decodeReply (Sum.inl i)
-      (List.take p.replyBound w) = a
-    rcases a with o | b
+    dsimp only [WordInterface.net]
+    rcases sigIdealNetPort.replyDecoder.decode (List.take p.replyBound w) with o | b
     · exact Nat.le_succ _
     · exact Nat.le_add_left 1 _
   · obtain ⟨_, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr

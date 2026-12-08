@@ -10,12 +10,12 @@ module
 public import CslibFrontier.Probability.MarkovChain.Coupling
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Data.Fintype.Pi
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # The lazy random walk on the hypercube
@@ -154,10 +154,9 @@ theorem lazyRandomWalkCoupling_pow_toOuterMeasure_ne_le (i : ι) (t : ℕ)
     (((lazyRandomWalkCoupling ι ^ t) z).toOuterMeasure {w | w.1 i ≠ w.2 i}).toReal ≤
       (1 - (Fintype.card ι : ℝ)⁻¹) ^ t := by
   have hn : (1 : ℝ) ≤ Fintype.card ι := by exact_mod_cast Fintype.card_pos
-  have hstep : (((Fintype.card ι - 1 : ℕ) : ℝ≥0∞) / Fintype.card ι).toReal =
+  have hstep : ((Fintype.card ι - 1 : ℕ) : ℝ) / Fintype.card ι =
       1 - (Fintype.card ι : ℝ)⁻¹ := by
-    rw [ENNReal.toReal_div, ENNReal.toReal_natCast, ENNReal.toReal_natCast,
-      Nat.cast_sub Fintype.card_pos, Nat.cast_one]
+    rw [Nat.cast_sub Fintype.card_pos, Nat.cast_one]
     field_simp
   induction t generalizing z with
   | zero => simpa only [pow_zero] using toOuterMeasure_toReal_le_one _ _
@@ -170,10 +169,10 @@ theorem lazyRandomWalkCoupling_pow_toOuterMeasure_ne_le (i : ι) (t : ℕ)
         rw [lazyRandomWalkCoupling_toOuterMeasure_ne, ite_eq_left (show a.1 i ≠ a.2 i from ha)])
       (fun a _ ha => by
         rw [lazyRandomWalkCoupling_toOuterMeasure_ne, ite_eq_right (show ¬a.1 i ≠ a.2 i from ha)])
-    refine (ENNReal.toReal_mono (ENNReal.mul_ne_top (toOuterMeasure_ne_top _ _)
-      (ENNReal.div_ne_top (ENNReal.natCast_ne_top _) (by simp))) hle).trans ?_
-    rw [ENNReal.toReal_mul, hstep, pow_succ]
-    exact mul_le_mul_of_nonneg_right (ih z) (by linarith [inv_le_one_of_one_le₀ hn])
+    ennreal_to_real at hle
+    rw [hstep] at hle
+    rw [pow_succ]
+    exact hle.trans (mul_le_mul_of_nonneg_right (ih z) (by linarith [inv_le_one_of_one_le₀ hn]))
 
 /-- After `t` steps of the coordinate-refresh coupling, the copies differ with probability at most
 `n (1 - 1/n)^t` (union bound over coordinates, [LevinPeres2017], Proposition 2.4). -/

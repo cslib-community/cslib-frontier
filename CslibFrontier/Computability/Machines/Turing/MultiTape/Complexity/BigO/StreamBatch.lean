@@ -27,6 +27,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIt
 import CslibFrontier.Foundations.Data.List.KeyedFlatMap
 import CslibFrontier.Foundations.Data.Nat.Doubling
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -544,6 +545,34 @@ private theorem gatherImpl_eq {β : Type*} (dflt : β) (table : List β) (querie
     (fun idx _ => by have := Nat.min_le_right idx table.length; omega) (Nat.lt_size_self _).le]
   exact List.map_congr_left fun idx _ => getD_min_length table idx dflt
 
+private theorem streamState_length_le {σ ι : Type} (encS : σ ↪ List Bool) (encI : ι ↪ List Bool)
+    {next : σ × ι → σ}
+    (hstep : ∀ s a, (encS (next (s, a))).length ≤ max (encS s).length (encI a).length)
+    (st : σ) (L : List ι) (j : ℕ) :
+    (encS (streamState st next L j)).length ≤
+      (encS st).length + listMax (fun p => (encI p).length) L := by
+  have hrec : ∀ (l : List ι) (s : σ),
+      (encS (l.foldl (fun a b => next (a, b)) s)).length ≤
+        max (encS s).length (listMax (fun p => (encI p).length) l) := by
+    intro l s
+    induction l generalizing s with
+    | nil => simp
+    | cons a t ih =>
+      rw [List.foldl_cons]
+      have h1 := ih (next (s, a))
+      have h2 := hstep s a
+      have hmax_a := le_listMax (f := fun p => (encI p).length)
+        (List.mem_cons_self (a := a) (l := t))
+      have hmax_t : listMax (fun p => (encI p).length) t ≤
+          listMax (fun p => (encI p).length) (a :: t) :=
+        listMax_le fun p hp => le_listMax (f := fun p => (encI p).length)
+          (List.mem_cons_of_mem _ hp)
+      omega
+  have hmt : listMax (fun p => (encI p).length) (L.take j) ≤
+      listMax (fun p => (encI p).length) L :=
+    listMax_le fun p hp => le_listMax (f := fun p => (encI p).length) (List.mem_of_mem_take hp)
+  exact (hrec (L.take j) st).trans (by omega)
+
 private theorem computableInO_gatherScan {β : Type} (encB : β ↪ List Bool) :
     ∃ dg, ComputableInO (fun p : β × List (List Bool × (β ⊕ ℕ)) => gatherScan p.1 p.2)
       (encProd encB (encList (encProd encBits (encSum encB encNat))))
@@ -563,39 +592,16 @@ private theorem computableInO_gatherScan {β : Type} (encB : β ↪ List Bool) :
   let gNext : β × (List Bool × (β ⊕ ℕ)) → β := fun p => p.2.2.elim id fun _ => p.1
   let gEmit : β × (List Bool × (β ⊕ ℕ)) → List (List Bool × β) :=
     fun p => p.2.2.elim (fun _ => []) fun q => [(Nat.bits q, p.1)]
-  have hgNext : ComputableInPolyTime gNext (encProd encB encItem) encB :=
-    sumElimWithInput ((snd _ _).comp (snd _ _)) (snd _ _) ((fst _ _).comp (fst _ _))
-  have hgEmit : ComputableInPolyTime gEmit (encProd encB encItem) (encList encPairOut) :=
-    sumElimWithInput ((snd _ _).comp (snd _ _)) (const [])
-      (((natBits.comp (snd _ _)).prod ((fst _ _).comp (fst _ _))).cons' (const []))
-  have hgState_le : ∀ (cur : β) (L : List (List Bool × (β ⊕ ℕ))) (j : ℕ),
-      (encB (streamState cur gNext L j)).length ≤
-        (encB cur).length + listMax (fun p => (encItem p).length) L := by
-    intro cur L j
-    have hrec : ∀ (l : List (List Bool × (β ⊕ ℕ))) (st : β),
-        (encB (l.foldl (fun a b => gNext (a, b)) st)).length ≤
-          max (encB st).length (listMax (fun p => (encItem p).length) l) := by
-      intro l st
-      induction l generalizing st with
-      | nil => simp
-      | cons a t ih =>
-        rw [List.foldl_cons]
-        have h1 := ih (gNext (st, a))
-        have hmax_a : (encItem a).length ≤ listMax (fun p => (encItem p).length) (a :: t) :=
-          le_listMax (f := fun p => (encItem p).length) (List.mem_cons_self ..)
-        have hmax_t : listMax (fun p => (encItem p).length) t ≤
-            listMax (fun p => (encItem p).length) (a :: t) :=
-          listMax_le fun p hp => le_listMax (f := fun p => (encItem p).length)
-            (List.mem_cons_of_mem _ hp)
-        rcases a with ⟨k, v | q⟩
-        · have hv : (encB v).length ≤ (encItem (k, Sum.inl v)).length := by
-            enc_len [encItem, encVal]
-          simp only [gNext, Sum.elim_inl, id_eq] at h1 ⊢; omega
-        · simp only [gNext, Sum.elim_inr] at h1 ⊢; omega
-    have hmt : listMax (fun p => (encItem p).length) (L.take j) ≤
-        listMax (fun p => (encItem p).length) L :=
-      listMax_le fun p hp => le_listMax (f := fun p => (encItem p).length) (List.mem_of_mem_take hp)
-    exact (hrec (L.take j) cur).trans (by omega)
+  have hgNext : ComputableInPolyTime gNext (encProd encB encItem) encB := by
+    polytime [gNext]
+  have hgEmit : ComputableInPolyTime gEmit (encProd encB encItem) (encList encPairOut) := by
+    polytime [gEmit]
+  have hgState_le := streamState_length_le encB encItem (next := gNext) fun s a => by
+    rcases a with ⟨k, v | q⟩
+    · simp only [gNext, Sum.elim_inl, id_eq]
+      enc_len [encItem, encVal]
+    · simp only [gNext, Sum.elim_inr]
+      omega
   let lMaxG : β × List (List Bool × (β ⊕ ℕ)) → ℕ :=
     fun p => (encB p.1).length + listMax (fun r => (encItem r).length) p.2
   exact ComputableInO.streamFold (encA := encItem) (encS := encB)
@@ -604,13 +610,9 @@ private theorem computableInO_gatherScan {β : Type} (encB : β ↪ List Bool) :
     (fun p => gatherScan_streamEmit encB p.1 p.2)
     (lMax := lMaxG)
     (B := fun p => (p.2.length + 1) * (lMaxG p + 1)) 1
-    (fun p j _ => by
-      have := hgState_le p.1 p.2 j
-      dsimp only [lMaxG]; omega)
-    (fun p j hj => by
-      have := le_listMax (f := fun r => (encItem r).length) (List.getElem_mem hj)
-      dsimp only [lMaxG]
-      omega)
+    (fun p j _ => (hgState_le p.1 p.2 j).trans (by dsimp only [lMaxG]; omega))
+    (fun p j hj => (le_listMax (f := fun r => (encItem r).length) (List.getElem_mem hj)).trans
+      (by dsimp only [lMaxG]; omega))
     ⟨7, fun p => by
       obtain ⟨hl, hm⟩ := gatherScan_bounds p.1 p.2
       have hmem : ∀ r ∈ gatherScan p.1 p.2, (encPairOut r).length ≤ 3 * lMaxG p + 1 :=
@@ -621,7 +623,7 @@ private theorem computableInO_gatherScan {β : Type} (encB : β ↪ List Bool) :
           enc_len [encItem, encVal, encNat_apply] at h1 ⊢
         have hv_le : (encB r.2).length ≤ lMaxG p := by
           rcases hv with heq | ⟨k', hmem'⟩
-          · rw [heq]; exact Nat.le_add_right _ _
+          · exact heq ▸ Nat.le_add_right _ _
           · have h1 := le_listMax (f := fun r => (encItem r).length) hmem'
             enc_len [encItem, encVal, lMaxG] at h1 ⊢
         enc_len [encPairOut, hk, lMaxG] at hv_le ⊢
@@ -1048,6 +1050,29 @@ private def zipWithImpl {α β γ : Type*} (f : α × β → γ) (xs : List α) 
   let sorted := radixSortLSB (Nat.size (2 * (xs.length + ys.length) + 1)) (aItems ++ bItems)
   zipScan f none sorted
 
+private theorem zipIdx_tagged_evalBits {τ σ : Type*} (bKey r : ℕ) (hr : r < 2)
+    (g : τ → σ) (L : List τ) (hL : 2 * L.length ≤ 2 ^ bKey) :
+    (∀ p ∈ L.zipIdx.map (fun p => (Nat.bits (2 * p.2 + r), g p.1)),
+      evalBits bKey p.1 = 2 * (evalBits bKey p.1 / 2) + r) ∧
+    (∀ i : ℕ, (L.zipIdx.map (fun p => (Nat.bits (2 * p.2 + r), g p.1))).filter
+        (fun p => evalBits bKey p.1 / 2 == i) =
+      if hi : i < L.length then [(Nat.bits (2 * i + r), g L[i])] else []) := by
+  refine ⟨fun p hp => ?_, fun i => ?_⟩
+  · obtain ⟨⟨_, j⟩, hj, rfl⟩ := List.mem_map.mp hp
+    have hj_lt : j < L.length := by simpa using List.snd_lt_of_mem_zipIdx hj
+    rw [evalBits_bits bKey (2 * j + r) (by omega)]
+    omega
+  · rw [List.filter_map]
+    have hcongr : L.zipIdx.filter ((fun p : List Bool × σ =>
+        evalBits bKey p.1 / 2 == i) ∘ fun p => (Nat.bits (2 * p.2 + r), g p.1)) =
+        L.zipIdx.filter (fun p => p.2 == i) :=
+      List.filter_congr fun p hp => by
+        have hlt : p.2 < L.length := by simpa using List.snd_lt_of_mem_zipIdx hp
+        simp only [Function.comp_apply, evalBits_bits bKey (2 * p.2 + r) (by omega),
+          show (2 * p.2 + r) / 2 = p.2 by omega]
+    rw [hcongr, List.zipIdx_filter_snd_beq]
+    split_ifs <;> rfl
+
 private theorem zipWithImpl_eq {α β γ : Type*} (f : α × β → γ) (xs : List α) (ys : List β) :
     zipWithImpl f xs ys = List.zipWith (Function.curry f) xs ys := by
   let bKey := Nat.size (2 * (xs.length + ys.length) + 1)
@@ -1056,78 +1081,42 @@ private theorem zipWithImpl_eq {α β γ : Type*} (f : α × β → γ) (xs : Li
   have h2b : 2 ^ bKey = 2 * 2 ^ (bKey - 1) := by
     conv_lhs => rw [← Nat.sub_add_cancel hb_pos, pow_succ, Nat.mul_comm]
   let aItems : List (List Bool × (α ⊕ β)) :=
-    xs.zipIdx.map fun p => (Nat.bits (2 * p.2), Sum.inl p.1)
+    xs.zipIdx.map fun p => (Nat.bits (2 * p.2 + 0), Sum.inl p.1)
   let bItems : List (List Bool × (α ⊕ β)) :=
     ys.zipIdx.map fun p => (Nat.bits (2 * p.2 + 1), Sum.inr p.1)
   let pairBucket (i : ℕ) : List (List Bool × (α ⊕ β)) :=
     (if hi : i < xs.length then [(Nat.bits (2 * i), Sum.inl xs[i])] else []) ++
     (if hi : i < ys.length then [(Nat.bits (2 * i + 1), Sum.inr ys[i])] else [])
+  obtain ⟨ha_mod, ha_filt⟩ :=
+    zipIdx_tagged_evalBits bKey 0 (by omega) (Sum.inl : α → α ⊕ β) xs (by omega)
+  obtain ⟨hb_mod, hb_filt⟩ :=
+    zipIdx_tagged_evalBits bKey 1 (by omega) (Sum.inr : β → α ⊕ β) ys (by omega)
   have hsorted : radixSortLSB bKey (aItems ++ bItems) =
       (List.range (2 ^ (bKey - 1))).flatMap pairBucket := by
     rw [radixSortLSB_interleaved_even_odd bKey aItems bItems
-      (fun p => evalBits bKey p.1 / 2) (fun p => evalBits bKey p.1 / 2)]
-    · refine List.flatMap_congr fun i _ => congrArg₂ (· ++ ·) ?_ ?_
-      · dsimp only [aItems]
-        rw [List.filter_map]
-        have hcongr : xs.zipIdx.filter
-            ((fun p : List Bool × (α ⊕ β) => evalBits bKey p.1 / 2 == i) ∘
-              fun p => (Nat.bits (2 * p.2), Sum.inl p.1)) =
-            xs.zipIdx.filter (fun p => p.2 == i) :=
-          List.filter_congr fun p hp => by
-            have hlt : p.2 < xs.length := by simpa using List.snd_lt_of_mem_zipIdx hp
-            simp [evalBits_bits bKey (2 * p.2) (by omega)]
-        rw [hcongr, List.zipIdx_filter_snd_beq]
-        split_ifs <;> rfl
-      · dsimp only [bItems]
-        rw [List.filter_map]
-        have hcongr : ys.zipIdx.filter
-            ((fun p : List Bool × (α ⊕ β) => evalBits bKey p.1 / 2 == i) ∘
-              fun p => (Nat.bits (2 * p.2 + 1), Sum.inr p.1)) =
-            ys.zipIdx.filter (fun p => p.2 == i) :=
-          List.filter_congr fun p hp => by
-            have hlt : p.2 < ys.length := by simpa using List.snd_lt_of_mem_zipIdx hp
-            simp only [Function.comp_apply, evalBits_bits bKey (2 * p.2 + 1) (by omega)]
-            have hdiv : (2 * p.2 + 1) / 2 = p.2 := by omega
-            rw [hdiv]
-        rw [hcongr, List.zipIdx_filter_snd_beq]
-        split_ifs <;> rfl
-    · intro p hp
-      obtain ⟨⟨a, j⟩, hj, rfl⟩ := List.mem_map.mp hp
-      have hj_lt : j < xs.length := by simpa using List.snd_lt_of_mem_zipIdx hj
-      rw [evalBits_bits bKey (2 * j) (by omega)]
-      omega
-    · intro p hp
-      obtain ⟨⟨b, j⟩, hj, rfl⟩ := List.mem_map.mp hp
-      have hj_lt : j < ys.length := by simpa using List.snd_lt_of_mem_zipIdx hj
-      rw [evalBits_bits bKey (2 * j + 1) (by omega)]
-      omega
+      (fun p => evalBits bKey p.1 / 2) (fun p => evalBits bKey p.1 / 2) ha_mod hb_mod]
+    exact List.flatMap_congr fun i _ => congrArg₂ (· ++ ·) (ha_filt i) (hb_filt i)
   let m := min xs.length ys.length
-  have hm_le : m ≤ 2 ^ (bKey - 1) := by omega
+  let tail := ((List.range (2 ^ (bKey - 1) - m)).map (m + ·)).flatMap pairBucket
   have hsplit : List.range (2 ^ (bKey - 1)) =
       List.range m ++ (List.range (2 ^ (bKey - 1) - m)).map (m + ·) := by
     conv_lhs => rw [show 2 ^ (bKey - 1) = m + (2 ^ (bKey - 1) - m) by omega, List.range_add]
-  have htail_nil : zipScan f none
-      (((List.range (2 ^ (bKey - 1) - m)).map (m + ·)).flatMap pairBucket) = [] := by
+  have htail_nil : zipScan f none tail = [] := by
+    have hmem {p} (hp : p ∈ tail) : ∃ u, p ∈ pairBucket (m + u) := by
+      obtain ⟨_, hi, hp'⟩ := List.mem_flatMap.mp hp
+      obtain ⟨u, _, rfl⟩ := List.mem_map.mp hi
+      exact ⟨u, hp'⟩
     rcases le_total xs.length ys.length with hxy | hyx
     · refine zipScan_no_inl f _ fun p hp => ?_
-      obtain ⟨i, hi, hp'⟩ := List.mem_flatMap.mp hp
-      obtain ⟨u, _, rfl⟩ := List.mem_map.mp hi
-      simp only [pairBucket, dite_eq_right (by dsimp only [m]; omega : ¬ m + u < xs.length),
-        List.nil_append] at hp'
-      split_ifs at hp'
-      · rw [List.mem_singleton.mp hp']; rfl
-      · simp at hp'
+      obtain ⟨u, hp'⟩ := hmem hp
+      simp only [pairBucket, dite_eq_right (by omega : ¬ m + u < xs.length), List.nil_append] at hp'
+      split_ifs at hp' <;> simp_all
     · refine zipScan_no_inr f none _ fun p hp => ?_
-      obtain ⟨i, hi, hp'⟩ := List.mem_flatMap.mp hp
-      obtain ⟨u, _, rfl⟩ := List.mem_map.mp hi
-      simp only [pairBucket, dite_eq_right (by dsimp only [m]; omega : ¬ m + u < ys.length),
-        List.append_nil] at hp'
-      split_ifs at hp'
-      · rw [List.mem_singleton.mp hp']; rfl
-      · simp at hp'
+      obtain ⟨u, hp'⟩ := hmem hp
+      simp only [pairBucket, dite_eq_right (by omega : ¬ m + u < ys.length), List.append_nil] at hp'
+      split_ifs at hp' <;> simp_all
   have hprefix : ∀ (l : List ℕ) (hl : ∀ i ∈ l, i < m),
-      zipScan f none (l.flatMap pairBucket ++
-        ((List.range (2 ^ (bKey - 1) - m)).map (m + ·)).flatMap pairBucket) =
+      zipScan f none (l.flatMap pairBucket ++ tail) =
       l.pmap (fun i hi => f (xs[i]'(Nat.lt_of_lt_of_le hi (Nat.min_le_left _ _)),
         ys[i]'(Nat.lt_of_lt_of_le hi (Nat.min_le_right _ _)))) hl := by
     intro l hl
@@ -1135,19 +1124,14 @@ private theorem zipWithImpl_eq {α β γ : Type*} (f : α × β → γ) (xs : Li
     | nil => simpa only [List.flatMap_nil, List.nil_append, List.pmap_nil] using htail_nil
     | cons i rest ih =>
       have hi : i < m := hl i (List.mem_cons_self ..)
-      have hxs : i < xs.length := Nat.lt_of_lt_of_le hi (Nat.min_le_left _ _)
-      have hys : i < ys.length := Nat.lt_of_lt_of_le hi (Nat.min_le_right _ _)
-      have hpb : pairBucket i =
-          [(Nat.bits (2 * i), Sum.inl xs[i]), (Nat.bits (2 * i + 1), Sum.inr ys[i])] := by
-        simp only [pairBucket, dite_eq_left hxs, dite_eq_left hys, List.singleton_append]
-      rw [List.flatMap_cons, List.append_assoc, hpb, List.cons_append, List.cons_append,
-        List.nil_append, zipScan, zipScan, List.pmap_cons,
+      simp only [List.flatMap_cons, pairBucket,
+        dite_eq_left (Nat.lt_of_lt_of_le hi (Nat.min_le_left _ _)),
+        dite_eq_left (Nat.lt_of_lt_of_le hi (Nat.min_le_right _ _)),
+        List.cons_append, List.nil_append, zipScan, List.pmap_cons,
         ih fun u hu => hl u (List.mem_cons_of_mem _ hu)]
-  unfold zipWithImpl
   change zipScan f none (radixSortLSB bKey (aItems ++ bItems)) = _
   rw [hsorted, hsplit, List.flatMap_append, hprefix (List.range m) fun _ hi => List.mem_range.mp hi]
-  refine List.ext_getElem (by simp [m]) fun j hj1 hj2 => ?_
-  simp [Function.curry]
+  exact List.ext_getElem (by simp [m]) fun _ _ _ => by simp [Function.curry]
 
 private theorem computableInO_zipScan {α β γ : Type}
     {encA : α ↪ List Bool} {encB : β ↪ List Bool} {encC : γ ↪ List Bool}
@@ -1171,47 +1155,16 @@ private theorem computableInO_zipScan {α β γ : Type}
     fun p => p.2.2.elim some fun _ => none
   let zEmit : Option α × (List Bool × (α ⊕ β)) → List γ :=
     fun p => p.2.2.elim (fun _ => []) fun b => p.1.elim [] fun a => [f (a, b)]
-  have hzNext : ComputableInPolyTime zNext (encProd (encOption encA) encItem) (encOption encA) :=
-    sumElimWithInput ((snd _ _).comp (snd _ _)) ((optionSome encA).comp (snd _ _)) (const none)
+  have hzNext : ComputableInPolyTime zNext (encProd (encOption encA) encItem) (encOption encA) := by
+    polytime [zNext]
   have hzEmit : ComputableInPolyTime zEmit (encProd (encOption encA) encItem) (encList encC) := by
-    have hopt : ComputableInPolyTime
-        (fun p : (Option α × (List Bool × (α ⊕ β))) × β => p.1.1)
-        (encProd (encProd (encOption encA) encItem) encB) (encOption encA) :=
-      (fst _ _).comp (fst _ _)
-    have hbody : ComputableInPolyTime
-        (fun p : ((Option α × (List Bool × (α ⊕ β))) × β) × α => [f (p.2, p.1.2)])
-        (encProd (encProd (encProd (encOption encA) encItem) encB) encA) (encList encC) :=
-      (hf.comp ((snd _ _).prod ((snd _ _).comp (fst _ _)))).cons' (const [])
-    exact sumElimWithInput ((snd _ _).comp (snd _ _)) (const [])
-      (hopt.optionElimWithInput (const []) hbody)
-  have hzState_le : ∀ (st : Option α) (L : List (List Bool × (α ⊕ β))) (j : ℕ),
-      (encOption encA (streamState st zNext L j)).length ≤
-        (encOption encA st).length + listMax (fun p => (encItem p).length) L := by
-    intro st L j
-    have hrec : ∀ (l : List (List Bool × (α ⊕ β))) (s : Option α),
-        (encOption encA (l.foldl (fun a b => zNext (a, b)) s)).length ≤
-          max (encOption encA s).length (listMax (fun p => (encItem p).length) l) := by
-      intro l s
-      induction l generalizing s with
-      | nil => simp
-      | cons p t ih =>
-        rw [List.foldl_cons]
-        have h1 := ih (zNext (s, p))
-        have hmax_p := le_listMax (f := fun r => (encItem r).length)
-          (List.mem_cons_self (a := p) (l := t))
-        have hmax_t : listMax (fun r => (encItem r).length) t ≤
-            listMax (fun r => (encItem r).length) (p :: t) :=
-          listMax_le fun r hr => le_listMax (f := fun r => (encItem r).length)
-            (List.mem_cons_of_mem _ hr)
-        rcases p with ⟨k, a | b⟩
-        · have ha : (encOption encA (some a)).length ≤ (encItem (k, Sum.inl a)).length := by
-            enc_len [encItem, encVal, encOption_some]
-          simp only [zNext, Sum.elim_inl] at h1 ⊢; omega
-        · simp only [zNext, Sum.elim_inr, encOption_none, List.length_nil] at h1 ⊢; omega
-    have hmt : listMax (fun r => (encItem r).length) (L.take j) ≤
-        listMax (fun r => (encItem r).length) L :=
-      listMax_le fun r hr => le_listMax (f := fun r => (encItem r).length) (List.mem_of_mem_take hr)
-    exact (hrec (L.take j) st).trans (by omega)
+    polytime [zEmit]
+  have hzState_le := streamState_length_le (encOption encA) encItem (next := zNext) fun _ p => by
+    rcases p with ⟨k, a | b⟩
+    · simp only [zNext, Sum.elim_inl]
+      enc_len [encItem, encVal, encOption_some]
+    · simp only [zNext, Sum.elim_inr, encOption_none, List.length_nil]
+      omega
   obtain ⟨df_out, _, hdeg_f⟩ := hf.exists_degree
   obtain ⟨cf_out, hcf_out⟩ := hdeg_f.inO.length_le
   let lMaxZ : Option α × List (List Bool × (α ⊕ β)) → ℕ :=
@@ -1222,12 +1175,9 @@ private theorem computableInO_zipScan {α β γ : Type}
     (fun p => zipScan_streamEmit encC f p.1 p.2)
     (lMax := lMaxZ)
     (B := fun p => (p.2.length + 1) * (lMaxZ p + 1) ^ df_out) 1
-    (fun p j _ => by
-      have := hzState_le p.1 p.2 j
-      dsimp only [lMaxZ]; omega)
-    (fun p j hj => by
-      have := le_listMax (f := fun r => (encItem r).length) (List.getElem_mem hj)
-      dsimp only [lMaxZ]; omega)
+    (fun p j _ => (hzState_le p.1 p.2 j).trans (by dsimp only [lMaxZ]; omega))
+    (fun p j hj => (le_listMax (f := fun r => (encItem r).length) (List.getElem_mem hj)).trans
+      (by dsimp only [lMaxZ]; omega))
     ⟨4 * cf_out * 3 ^ df_out + 2, fun p => by
       obtain ⟨hl, hm⟩ := zipScan_bounds f p.1 p.2
       have hitem_le : ∀ r ∈ p.2,
@@ -1244,10 +1194,9 @@ private theorem computableInO_zipScan {α β γ : Type}
           · enc_len [lMaxZ, heq, encOption_some]
           · exact hitem_le (k, Sum.inl a) ha_mem
         have hb_le : (encB b).length ≤ lMaxZ p := hitem_le (k', Sum.inr b) hb
-        have hpair : (encProd encA encB (a, b)).length + 1 ≤ 3 * (lMaxZ p + 1) := by enc_len
         have hp : ((encProd encA encB (a, b)).length + 1) ^ df_out ≤
             3 ^ df_out * (lMaxZ p + 1) ^ df_out :=
-          (Nat.pow_le_pow_left hpair df_out).trans_eq (Nat.mul_pow _ _ _)
+          (Nat.pow_le_pow_left (by enc_len) df_out).trans_eq (Nat.mul_pow _ _ _)
         have h1 := (hcf_out (a, b)).trans (Nat.mul_le_mul_left _ (Nat.add_le_add_right hp 1))
         have hpos : 1 ≤ 3 ^ df_out * (lMaxZ p + 1) ^ df_out :=
           Nat.mul_pos (Nat.one_le_pow _ _ (by decide)) (Nat.one_le_pow _ _ (Nat.succ_pos _))
@@ -1257,11 +1206,8 @@ private theorem computableInO_zipScan {α β γ : Type}
       have hpos : 1 ≤ (lMaxZ p + 1) ^ df_out := Nat.one_le_pow _ _ (Nat.succ_pos _)
       have hcoef : 2 * (2 * cf_out * 3 ^ df_out * (lMaxZ p + 1) ^ df_out) + 1 ≤
           (4 * cf_out * 3 ^ df_out + 2) * (lMaxZ p + 1) ^ df_out := by nlinarith
-      calc _ ≤ p.2.length * ((4 * cf_out * 3 ^ df_out + 2) * (lMaxZ p + 1) ^ df_out) :=
-            hlen.trans (Nat.mul_le_mul_left _ hcoef)
-        _ = (4 * cf_out * 3 ^ df_out + 2) * (p.2.length * (lMaxZ p + 1) ^ df_out) := by ring
-        _ ≤ _ := Nat.mul_le_mul_left _ ((Nat.mul_le_mul_right _ (Nat.le_succ _)).trans
-            (Nat.le_succ _))⟩
+      exact ((hlen.trans (Nat.mul_le_mul_left _ hcoef)).trans_eq (by ring)).trans
+        (Nat.mul_le_mul_left _ ((Nat.mul_le_mul_right _ (Nat.le_succ _)).trans (Nat.le_succ _)))⟩
   exact ⟨dz, df_out, hzsf⟩
 
 private abbrev zipBox {α β : Type} (encA : α ↪ List Bool) (encB : β ↪ List Bool) (d : ℕ)

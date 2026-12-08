@@ -363,7 +363,7 @@ theorem extractSlots_eq_some_iff {base c_exp U n_max : ℕ} {mem : ℕ → ℕ}
       mem (base + slotOffset c_exp n_max + 2 * numBuckets n_max + j.val) = v := by
   rcases hwf j with ⟨h0 | h1, hkey⟩ <;> simp [extractSlots, Fin.ext_iff, *]
 
-attribute [local wram_arith] slotOffset space
+attribute [local wram_arith] slotOffset space singleTabSpace tupleLen DoubleTabulation.provableD
 
 /-- Every slot-array cell (`k ∈ {0, 1, 2}` for `used`, `key`, `val`) lies in the allocated
 footprint `[base, base + space c_exp n_max)`. -/
@@ -546,9 +546,7 @@ private theorem fits_of_space {w base c_exp n_max : ℕ} (hS : Fits w (base + sp
     Fits w (2 ^ (bucketBits n_max - 1)) ∧
     Fits w (2 ^ (bucketBits n_max - 1) - 1) ∧
     Fits w 1 := by
-  have hd : 1 ≤ tupleLen c_exp := by
-    have := DoubleTabulation.one_le_provableC c_exp
-    dsimp only [tupleLen, DoubleTabulation.provableD]; omega
+  have hd : 1 ≤ tupleLen c_exp := by wram_omega [DoubleTabulation.one_le_provableC c_exp]
   have hpowB_le : 2 ^ charBits n_max ≤ singleTabSpace c_exp n_max :=
     (one_mul _).symm.trans_le <| Nat.mul_le_mul_right _ <|
       Nat.mul_pos (Nat.succ_pos _) hd
@@ -1130,10 +1128,8 @@ private theorem finishInsertCode_execWithin {w base c_exp U V n_max : ℕ} {θ :
   rw [hmem_eq]
   refine ⟨by wram_simp [hbase],
     by wram_simp,
-    hrep.primary_rep.congr_mem fun a _ h =>
-      hbelow a (by dsimp only [slotOffset, singleTabSpace] at h ⊢; omega),
-    hrep.stride_rep.congr_mem fun a _ h =>
-      hbelow a (by dsimp only [slotOffset, singleTabSpace] at h ⊢; omega),
+    hrep.primary_rep.congr_mem fun a _ h => hbelow a (by wram_omega),
+    hrep.stride_rep.congr_mem fun a _ h => hbelow a (by wram_omega),
     slotArrayWF_insertSlotMem hrep.slot_wf slot u v, ?_,
     Dictionary.card_dom_step_le_of_valid (V := V) hrep.dom_le (o := .insert u v) hvalid,
     Dictionary.valuesBounded_step_of_valid (n_max := n_max) hrep.vals_bounded

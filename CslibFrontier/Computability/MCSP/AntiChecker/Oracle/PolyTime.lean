@@ -12,11 +12,9 @@ public import CslibFrontier.Computability.Complexity.Classes.NP
 public import CslibFrontier.Computability.MCSP.AntiChecker.Oracle
 import CslibFrontier.Computability.Circuit.Boolean.PPoly.Closure
 import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Probabilistic.AffineHash
 import CslibFrontier.Foundations.Data.BitString.List
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # The anti-checker oracle has polynomial-size circuits on its queries if NP does
@@ -141,72 +139,34 @@ end Certificate
 private theorem computableInPolyTime_coverTest :
     ComputableInPolyTime coverTest
       (encProd (encProd (encProd encQuery encBits) encBits) encBits) encBool := by
-  let e1 := encProd encQuery encBits
-  let e2 := encProd e1 encBits
-  let e3 := encProd e2 encBits
-  have hq : ComputableInPolyTime (fun r : ((Query × List Bool) × List Bool) × List Bool =>
-      r.1.1.1) e3 encQuery :=
-    (fst encQuery encBits).comp ((fst e1 encBits).comp (fst e2 encBits))
-  have hσ : ComputableInPolyTime (fun r : ((Query × List Bool) × List Bool) × List Bool =>
-      r.1.1.2) e3 encBits :=
-    (snd encQuery encBits).comp ((fst e1 encBits).comp (fst e2 encBits))
-  have hz : ComputableInPolyTime (fun r : ((Query × List Bool) × List Bool) × List Bool =>
-      r.1.2) e3 encBits :=
-    (snd e1 encBits).comp (fst e2 encBits)
-  have hx : ComputableInPolyTime (fun r : ((Query × List Bool) × List Bool) × List Bool =>
-      r.2) e3 encBits :=
-    snd e2 encBits
-  have hn := encQuery_arity_deg.computableInPolyTime.comp hq
-  have hs := encQuery_size_deg.computableInPolyTime.comp hq
-  have hℓ := encQuery_power_deg.computableInPolyTime.comp hq
-  have hu := encQuery_threshold_deg.computableInPolyTime.comp hq
-  have hP := encQuery_samples_deg.computableInPolyTime.comp hq
-  have hL : ComputableInPolyTime (fun r : ((Query × List Bool) × List Bool) × List Bool =>
-      certLength r.1.1.1.arity r.1.1.1.size) e3 encUnary := by
-    unfold certLength
-    fun_prop
-  have hN : ComputableInPolyTime (fun r : ((Query × List Bool) × List Bool) × List Bool =>
-      r.1.1.1.power * certLength r.1.1.1.arity r.1.1.1.size) e3 encUnary := by
-    fun_prop
+  let e3 := encProd (encProd (encProd encQuery encBits) encBits) encBits
+  have := encQuery_arity_deg.computableInPolyTime
+  have := encQuery_size_deg.computableInPolyTime
+  have := encQuery_power_deg.computableInPolyTime
+  have := encQuery_threshold_deg.computableInPolyTime
+  have := encQuery_samples_deg.computableInPolyTime
+  have hcheck : ComputableInPolyTime
+      (fun p : (((Query × List Bool) × List Bool) × List Bool) × List Bool =>
+        checkCertificateOn p.1.1.1.1.samples (·.1) (fun q out => out == q.2)
+          p.1.1.1.1.arity p.1.1.1.1.size p.2) (encProd e3 encBits) encBool :=
+    computableInPolyTime_checkCertificateOn (by polytime) (by polytime) (by polytime) (by polytime)
+      (by polytime) (by polytime)
   have hrows : ComputableInPolyTime (fun r : ((Query × List Bool) × List Bool) × List Bool =>
-      rowsConsistent r.1.1.1.arity r.1.1.1.size r.1.1.1.power r.1.1.1.samples r.2)
-      e3 encBool := by
-    have hcheck : ComputableInPolyTime
-        (fun p : (((Query × List Bool) × List Bool) × List Bool) × List Bool =>
-          checkCertificateOn p.1.1.1.1.samples (·.1) (fun q out => out == q.2)
-            p.1.1.1.1.arity p.1.1.1.1.size p.2) (encProd e3 encBits) encBool := by
-      have h1 := fst e3 encBits
-      exact computableInPolyTime_checkCertificateOn (hn.comp h1) (hs.comp h1) (snd e3 encBits)
-        (hP.comp h1) (fst encBits encBool)
-        ((snd (encProd (encProd e3 encBits) (encProd encBits encBool)) encBool).beq
-          ((snd encBits encBool).comp ((snd (encProd e3 encBits) (encProd encBits encBool)).comp
-            (fst (encProd (encProd e3 encBits) (encProd encBits encBool)) encBool))))
-    unfold rowsConsistent
-    simp only [List.all_eq_not_any_not]
-    exact bool_not.comp (anyWithInput (bitsRowsWithInput hℓ hL hx) (bool_not.comp hcheck))
+      rowsConsistent r.1.1.1.arity r.1.1.1.size r.1.1.1.power r.1.1.1.samples r.2) e3 encBool := by
+    polytime [rowsConsistent, certLength]
   have hhash : ComputableInPolyTime (fun r : ((Query × List Bool) × List Bool) × List Bool =>
       hashesTo r.1.1.1.threshold (r.1.1.1.power * certLength r.1.1.1.arity r.1.1.1.size)
         r.1.1.2 r.1.2 r.2) e3 encBool := by
-    have h1 := fst e3 encUnary
-    have hrow : ComputableInPolyTime
-        (fun p : (((Query × List Bool) × List Bool) × List Bool) × ℕ =>
-          BitString.listRow (p.1.1.1.1.threshold * (p.1.1.1.1.power *
-            certLength p.1.1.1.1.arity p.1.1.1.1.size) + p.1.1.1.1.threshold) p.2 p.1.1.1.2)
-        (encProd e3 encUnary) encBits :=
-      bitsRowWithInput (unary_add' (unary_mul' (hu.comp h1) (hN.comp h1)) (hu.comp h1))
-        (snd e3 encUnary) (hσ.comp h1)
     have htest : ComputableInPolyTime
         (fun p : (((Query × List Bool) × List Bool) × List Bool) × ℕ =>
           decide (BitString.LinearHash.wordAffineHash p.1.1.1.1.threshold
             (BitString.listRow (p.1.1.1.1.threshold * (p.1.1.1.1.power *
               certLength p.1.1.1.1.arity p.1.1.1.1.size) + p.1.1.1.1.threshold) p.2 p.1.1.1.2)
             p.1.2 = p.1.1.2)) (encProd e3 encUnary) encBool :=
-      decide_eq' (BitString.LinearHash.computableInPolyTime_wordAffineHash (hu.comp h1) hrow
-        (hx.comp h1)) (hz.comp h1)
-    unfold hashesTo
-    exact anyWithInput (by fun_prop) htest
-  unfold coverTest
-  exact bool_and' hrows hhash
+      decide_eq' (BitString.LinearHash.computableInPolyTime_wordAffineHash
+        (by polytime) (by polytime [certLength]) (by polytime)) (by polytime)
+    polytime [hashesTo]
+  polytime [coverTest]
 
 /-! ### Quantifier elimination -/
 

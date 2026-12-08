@@ -700,6 +700,83 @@ theorem opCode_spec {w b n : ℕ} (hw : 0 < w) (hfit_addr : Fits w (b + n))
     change some (y.regs rAns) = some (s.take len).sum
     rw [hy_ans, zero_add, htake_eq]
 
+private theorem impl_arguments_fit {w : ℕ} (hw : 0 < w) {s : List ℕ} (o : PrefixSums.Op ℕ)
+    (hv : (spec w).valid s o) (i : Fin 12) :
+    Fits w (encodeOp o i) := by
+  cases o with
+  | add pos δ =>
+    obtain ⟨hpos, hδ, _⟩ := hv
+    simp only [encodeOp]
+    split_ifs
+    · exact fits_zero w
+    · exact hpos
+    · exact hδ
+    · exact fits_zero w
+  | sum len =>
+    simp only [encodeOp]
+    split_ifs
+    · exact fits_one (Nat.ne_of_gt hw)
+    · exact hv
+    · exact fits_zero w
+
+private theorem impl_rep_supported {w b n : ℕ} {s : List ℕ} {x x' : Data 12}
+    (hreg : ∀ i, subroutineCode.input i = false → x'.regs i = x.regs i)
+    (hmem : ∀ a ∈ (Block.mk b n).footprint, x'.mem a = x.mem a)
+    (hbdd : x'.Bounded w) (hr : Rep b n w s x) : Rep b n w s x' := by
+  refine ⟨hbdd, ?_, ?_, hr.sum_fits, ?_⟩
+  · exact (hreg rBase rfl).trans hr.base_eq
+  · exact (hreg rLen rfl).trans hr.size_eq
+  · rw [treeOfMem_congr hmem]
+    exact hr.valid_tree
+
+private theorem impl_incCur_eval {w : ℕ} {x : Data 12} (h1 : x.regs subroutineCode.oneReg = 1)
+    (hfit : Fits w (x.regs subroutineCode.curReg + 1)) :
+    subroutineCode.incCur.eval w x =
+      some (x.set subroutineCode.curReg (x.regs subroutineCode.curReg + 1)) := by
+  change x.regs rOne = 1 at h1
+  change Data.put w x rAns (x.regs rAns + x.regs rOne) = some (x.set rAns (x.regs rAns + 1))
+  rw [h1]
+  exact Data.put_of_fits hfit
+
+private theorem impl_span_exec {w b n : ℕ} (hfit_addr : Fits w (b + n)) {x : Data 12}
+    (hfr : x.regs subroutineCode.frontierReg = b)
+    (hpar : ∀ j : Fin 1, x.regs (subroutineCode.initParams j) = (![n] : Fin 1 → ℕ) j) :
+    ∃ x₁, ExecWithin w subroutineCode.allocSpan x x₁ 2 ∧
+      x₁.mem = x.mem ∧
+      x₁.regs subroutineCode.baseReg = b ∧
+      x₁.regs subroutineCode.frontierReg = b + n ∧
+      ∀ j : Fin 1, x₁.regs (subroutineCode.initParams j) = (![n] : Fin 1 → ℕ) j := by
+  change x.regs rFrontier = b at hfr
+  have hn_reg : x.regs rLen = n := hpar 0
+  refine ⟨(x.set rBase b).set rFrontier (b + n), ?_, rfl,
+    by simp +decide [subroutineCode], by simp +decide [subroutineCode], ?_⟩
+  · ram_exact_eval [subroutineCode, allocSpanCode, hfr, hn_reg, hfit_addr]
+  · intro j
+    fin_cases j
+    simpa +decide [subroutineCode] using hn_reg
+
+private theorem impl_setup_exec {w b n : ℕ} {x₁ : Data 12} (hbdd₁ : x₁.Bounded w)
+    (hb₁ : x₁.regs subroutineCode.baseReg = b)
+    (hfr₁ : x₁.regs subroutineCode.frontierReg = b + n)
+    (hpar₁ : ∀ j : Fin 1, x₁.regs (subroutineCode.initParams j) = (![n] : Fin 1 → ℕ) j)
+    (hzero : ∀ a ∈ (Block.mk b n).footprint, x₁.mem a = 0) :
+    ∃ y, ExecWithin w subroutineCode.initSetup x₁ y 1 ∧
+      y.regs subroutineCode.frontierReg = b + n ∧
+      Rep b n w (List.replicate n 0) y ∧
+      0 ≤ 0 ∧ Modifies (Block.mk b n).footprint x₁.mem y.mem := by
+  have hn₁ : x₁.regs rLen = n := hpar₁ 0
+  refine ⟨x₁.set rZero 0, ?_, by simpa +decide [subroutineCode] using hfr₁, ?_,
+    Nat.le_refl 0, Modifies.refl _ _⟩
+  · ram_exact_eval [subroutineCode, initSetupCode]
+  · refine ⟨hbdd₁.set (fits_zero w),
+      by simpa +decide [subroutineCode] using hb₁,
+      by simpa +decide [subroutineCode] using hn₁,
+      by simp only [List.sum_replicate, smul_zero, fits_zero],
+      ?_⟩
+    change Valid (treeOfMem b n x₁.mem) (List.replicate n 0)
+    rw [treeOfMem_zeros hzero]
+    exact valid_zeros n
+
 /-- Unified `WordRAM.StateTransitionImpl` certificate over `Basis.exact` for Fenwick-tree dynamic
 prefix sums of length `n` starting from `List.replicate n 0`. -/
 def impl {w b n : ℕ} (hw : 0 < w) (hfit_addr : Fits w (b + n)) :
@@ -714,63 +791,16 @@ def impl {w b n : ℕ} (hw : 0 < w) (hfit_addr : Fits w (b + n)) :
     (argMatch := argMatch)
     (decode := decodeOp)
     (bounded := Rep.bounded)
-    (arguments_fit := by
-      intro s o hv i _
-      cases o with
-      | add pos δ =>
-        obtain ⟨hpos, hδ, _⟩ := hv
-        simp only [encodeOp]
-        split_ifs
-        · exact fits_zero w
-        · exact hpos
-        · exact hδ
-        · exact fits_zero w
-      | sum len =>
-        simp only [encodeOp]
-        split_ifs
-        · exact fits_one (Nat.ne_of_gt hw)
-        · exact hv
-        · exact fits_zero w)
-    (encode_matches := by
-      intro o regs
-      cases o <;> simp +decide [argMatch, encodeOp])
-    (rep_supported := by
-      intro s x x' hreg hmem hbdd hr
-      refine ⟨hbdd, ?_, ?_, hr.sum_fits, ?_⟩
-      · exact (hreg rBase rfl).trans hr.base_eq
-      · exact (hreg rLen rfl).trans hr.size_eq
-      · rw [treeOfMem_congr hmem]
-        exact hr.valid_tree)
+    (arguments_fit := fun o hv i _ => by exact impl_arguments_fit hw o hv i)
+    (encode_matches := fun o regs => by cases o <;> simp +decide [argMatch, encodeOp])
+    (rep_supported := fun hreg hmem hbdd hr => by exact impl_rep_supported hreg hmem hbdd hr)
     (potential_supported := fun _ _ _ => rfl)
     (clear_nodup := by decide)
     (params_not_clear := fun j => by fin_cases j; decide)
-    (incCur_eval := fun {x} h1 hfit => by
-      change x.regs rOne = 1 at h1
-      change Data.put w x rAns (x.regs rAns + x.regs rOne) = some (x.set rAns (x.regs rAns + 1))
-      rw [h1]
-      exact Data.put_of_fits hfit)
-    (span_exec := fun {x} _ hfr hpar => by
-      change x.regs rFrontier = b at hfr
-      have hn_reg : x.regs rLen = n := hpar 0
-      refine ⟨(x.set rBase b).set rFrontier (b + n), ?_, rfl,
-        by simp +decide [subroutineCode], by simp +decide [subroutineCode], ?_⟩
-      · ram_exact_eval [subroutineCode, allocSpanCode, hfr, hn_reg, hfit_addr]
-      · intro j
-        fin_cases j
-        simpa +decide [subroutineCode] using hn_reg)
-    (setup_exec := fun {x₁} hbdd₁ hb₁ hfr₁ hpar₁ hzero => by
-      have hn₁ : x₁.regs rLen = n := hpar₁ 0
-      refine ⟨x₁.set rZero 0, ?_, by simpa +decide [subroutineCode] using hfr₁, ?_,
-        Nat.le_refl 0, Modifies.refl _ _⟩
-      · ram_exact_eval [subroutineCode, initSetupCode]
-      · refine ⟨hbdd₁.set (fits_zero w),
-          by simpa +decide [subroutineCode] using hb₁,
-          by simpa +decide [subroutineCode] using hn₁,
-          by simp only [List.sum_replicate, smul_zero, fits_zero],
-          ?_⟩
-        change Valid (treeOfMem b n x₁.mem) (List.replicate n 0)
-        rw [treeOfMem_zeros hzero]
-        exact valid_zeros n)
+    (incCur_eval := fun h1 hfit => by exact impl_incCur_eval h1 hfit)
+    (span_exec := fun _ hfr hpar => by exact impl_span_exec hfit_addr hfr hpar)
+    (setup_exec := fun hbdd₁ hb₁ hfr₁ hpar₁ hzero => by
+      exact impl_setup_exec hbdd₁ hb₁ hfr₁ hpar₁ hzero)
     (step_exec := fun o hr hv harg => by
       obtain ⟨y, t, he, hdec, hrep, hmod, _, ht⟩ := opCode_spec hw hfit_addr o hr hv harg
       exact ⟨y, t, he, hdec, hrep, hmod, by omega⟩)

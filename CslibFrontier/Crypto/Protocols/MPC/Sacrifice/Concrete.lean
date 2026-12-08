@@ -119,12 +119,9 @@ theorem succProbability_sacrificeCheckAdvGame_const (q : ℕ → ℕ) [∀ n, Fa
     (a b c : ∀ n, ZMod (q n)) {n : ℕ} (habc : a n * b n ≠ c n) :
     Game.succProbability (sacrificeCheckAdvGame q a b c (sacrificeConstCheatAdv q) n) =
       (q n : ℝ≥0)⁻¹ := by
-  have heval : (sacrificeCheckAdvGame q a b c (sacrificeConstCheatAdv q) n) true =
-      (q n : ℝ≥0∞)⁻¹ := by
-    simp only [sacrificeCheckAdvGame, sacrificeConstCheatAdv, ProbComp.eval_bind,
-      ProbComp.eval_pure, PMF.pure_bind]
-    exact eval_sacrificeCheckGame_true_eq_inv_of_invalid habc 0 0 0
-  rw [Game.succProbability, heval, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
+  ennreal_to_nnreal [Game.succProbability, sacrificeCheckAdvGame, sacrificeConstCheatAdv,
+    ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind] using
+    eval_sacrificeCheckGame_true_eq_inv_of_invalid habc 0 0 0
 
 /-- Concrete `k`-fold parallel sacrifice soundness game. -/
 noncomputable def sacrificeBatchCheckAdvGame (q k : ℕ → ℕ) [∀ n, NeZero (q n)]
@@ -355,22 +352,19 @@ theorem succProbability_authSacrificeTamperGame_const (q m : ℕ → ℕ) [∀ n
     Game.succProbability
         (authSacrificeTamperGame q m t ρ σ sc sf sg sh (authSacrificeConstTamperAdv q) n) =
       (q n : ℝ≥0)⁻¹ := by
-  have heval : (authSacrificeTamperGame q m t ρ σ sc sf sg sh
-      (authSacrificeConstTamperAdv q) n) true = (q n : ℝ≥0∞)⁻¹ := by
-    have heq : ∀ alpha : ZMod (q n),
-        decide ((1 : ZMod (q n)) ≠ 0 ∧ ((authSacrificeTau (t n) (ρ n) (σ n) (sc n alpha)
-          (sf n alpha) (sg n alpha) (sh n alpha)).tamperParty
-          ⟨0, Nat.pos_of_ne_zero (NeZero.ne (m n))⟩ 1 0).Valid alpha) =
-          decide (alpha * 1 = 0) := by
-      intro alpha
-      obtain ⟨hc, hf, hg, hh⟩ := hvalid alpha
-      have htau := valid_authSacrificeTau (t n) (ρ n) (σ n) hc hf hg hh
-      exact decide_eq_decide.mpr
-        ((and_iff_right one_ne_zero).trans (AuthShare.valid_tamperParty_iff htau _ 1 0))
-    simp only [authSacrificeTamperGame, authSacrificeConstTamperAdv, ProbComp.eval_bind,
-      ProbComp.eval_uniform, ProbComp.eval_pure, PMF.pure_bind]
-    simp_rw [heq]
-    exact eval_macKey_guess_eq (p := q n) one_ne_zero 0
-  rw [Game.succProbability, heval, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
+  have heq : ∀ alpha : ZMod (q n),
+      decide ((1 : ZMod (q n)) ≠ 0 ∧ ((authSacrificeTau (t n) (ρ n) (σ n) (sc n alpha)
+        (sf n alpha) (sg n alpha) (sh n alpha)).tamperParty
+        ⟨0, Nat.pos_of_ne_zero (NeZero.ne (m n))⟩ 1 0).Valid alpha) =
+        decide (alpha * 1 = 0) := by
+    intro alpha
+    obtain ⟨hc, hf, hg, hh⟩ := hvalid alpha
+    have htau := valid_authSacrificeTau (t n) (ρ n) (σ n) hc hf hg hh
+    exact decide_eq_decide.mpr
+      ((and_iff_right one_ne_zero).trans (AuthShare.valid_tamperParty_iff htau _ 1 0))
+  simp only [Game.succProbability, authSacrificeTamperGame, authSacrificeConstTamperAdv,
+    ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.pure_bind]
+  simp_rw [heq]
+  ennreal_to_nnreal using eval_macKey_guess_eq (p := q n) one_ne_zero 0
 
 end Cslib.Crypto.Protocols.MPC.Sacrifice

@@ -350,14 +350,11 @@ theorem exists_poly_of_deepQuotientWord_agree {F ι : Type*} [Field F] {α : ι 
   obtain ⟨q, hq_deg, rfl⟩ := mem_reedSolomon.mp hv
   let p : F[X] := (Polynomial.X - Polynomial.C z) * q + Polynomial.C y
   have hp_deg : p.degree < (k + 1 : ℕ) := by
-    refine (degree_add_le _ _).trans_lt (max_lt ?_ ?_)
-    · rcases eq_or_ne q 0 with rfl | hq0
-      · simp only [mul_zero, degree_zero]
-        exact WithBot.bot_lt_coe _
-      · rw [degree_mul, degree_X_sub_C, degree_eq_natDegree hq0]
-        have hlt : q.natDegree < k := (natDegree_lt_iff_degree_lt hq0).mpr hq_deg
-        exact_mod_cast (by omega : 1 + q.natDegree < k + 1)
-    · exact degree_C_le.trans_lt (WithBot.coe_lt_coe.mpr (Nat.zero_lt_succ k))
+    dsimp only [p]
+    compute_degree!
+    exact ⟨by simpa only [Nat.cast_add, Nat.cast_one, add_comm] using
+        WithBot.add_lt_add_left (x := (1 : WithBot ℕ)) WithBot.coe_ne_bot hq_deg,
+      Nat.zero_lt_succ k⟩
   have hp_eval_z : p.eval z = y := by
     simp only [p, eval_add, eval_mul, eval_sub, eval_X, eval_C, sub_self, zero_mul, zero_add]
   refine ⟨p, hp_deg, hp_eval_z, fun s hs => ?_⟩
@@ -903,7 +900,7 @@ private lemma degree_honestCombinedQuot_lt {F : Type} [Field F] {w M c_num q_ext
   refine (degree_sum_le _ _).trans_lt ?_
   rw [Finset.sup_lt_iff (WithBot.bot_lt_coe _)]
   intro m _
-  refine (degree_mul_le _ _).trans_lt (lt_of_le_of_lt (add_le_of_nonpos_left degree_C_le) ?_)
+  compute_degree
   let Q_m := sys.evalMaskPoly m P /ₘ sys.zerofier m
   rcases eq_or_ne Q_m 0 with h0 | h0
   · simp only [Q_m] at h0

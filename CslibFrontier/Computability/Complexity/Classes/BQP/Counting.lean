@@ -14,9 +14,6 @@ public import CslibFrontier.Computability.Complexity.Classes.Space
 import CslibFrontier.Computability.Complexity.Classes.Counting.Space
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Aggregation
 import CslibFrontier.Computability.Complexity.Classes.SharpP.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -89,38 +86,8 @@ theorem computableInPolyTime_pathStep :
     ComputableInPolyTime (fun p : (List Bool × List Bool × Bool) × GateCode => pathStep p.1 p.2)
       (encProd (encProd encBits (encProd encBits encBool)) encGateCode)
       (encProd encBits (encProd encBits encBool)) := by
-  let encSt := encProd encBits (encProd encBits encBool)
-  have hs := (ComputableInPolyTime.fst encSt encGateCode).fst'
-  have hp := (ComputableInPolyTime.fst encSt encGateCode).snd'.fst'
-  have hsign := (ComputableInPolyTime.fst encSt encGateCode).snd'.snd'
-  have hg := ComputableInPolyTime.snd encSt encGateCode
-  have ht := hg.snd'.fst'
-  have hbit := ComputableInPolyTime.bitsGetDWithInput hs ht false
-  have hhead := (ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp hp
-  have hall : ComputableInPolyTime
-      (fun p : (List Bool × List Bool × Bool) × GateCode =>
-        p.2.2.2.all fun c => p.1.1.getD c false)
-      (encProd encSt encGateCode) encBool :=
-    ComputableInPolyTime.allWithInput hg.snd'.snd'
-      (ComputableInPolyTime.bitsGetDWithInput
-        (hs.comp (ComputableInPolyTime.fst _ _)) (ComputableInPolyTime.snd _ _) false)
-  have htake := ComputableInPolyTime.bitsTake.comp (hs.prod ht)
-  have hdrop := ComputableInPolyTime.bitsDropWithInput hs
-    (ComputableInPolyTime.unary_add.comp (ht.prod (ComputableInPolyTime.const 1)))
-  have hin := ComputableInPolyTime.unary_lt.comp
-    (ht.prod (ComputableInPolyTime.length_bits.comp hs))
-  have htail : ComputableInPolyTime
-      (fun p : (List Bool × List Bool × Bool) × GateCode => p.1.2.1.tail)
-      (encProd encSt encGateCode) encBits := by fun_prop
   simp only [pathStep_eq]
-  refine hg.fst'.ite' ?_ ?_
-  · simpa only [Function.comp_def, decide_eq_true_eq] using
-      (hin.ite' (ComputableInPolyTime.bitsAppend htake (ComputableInPolyTime.bitsCons hhead hdrop))
-        hs).prod (htail.prod (ComputableInPolyTime.bool_xor.comp
-          (hsign.prod (ComputableInPolyTime.bool_and' hbit hhead))))
-  · simpa only [Function.comp_def, decide_eq_true_eq] using
-      (hin.ite' (ComputableInPolyTime.bitsAppend htake (ComputableInPolyTime.bitsCons
-        (ComputableInPolyTime.bool_xor.comp (hbit.prod hall)) hdrop)) hs).prod (hp.prod hsign)
+  polytime
 
 /-- A simulation step never lengthens the encoded state. -/
 private theorem length_encProd_pathStep (st : List Bool × List Bool × Bool) (g : GateCode) :
@@ -174,9 +141,7 @@ theorem onesPairGap_mem_GapP (S : List ℕ) {gs : α → List GateCode} {X X' : 
   have hall : ComputableInPolyTime
       (fun p : (α × List Bool) × List Bool => S.all fun i => (run₁ p).1.getD i false)
       (encProd (encProd enc encBits) encBits) encBool :=
-    ComputableInPolyTime.allWithInput (encA := encUnary) (.const S)
-      (ComputableInPolyTime.bitsGetDWithInput
-        (hrun₁.fst'.comp (.fst _ _)) (.snd _ _) false)
+    ComputableInPolyTime.allWithInput (encA := encUnary) (.const S) (by polytime)
   have hT : T ∈ GapP (encProd (encProd enc encBits) encBits) :=
     mem_GapP_of_polyTime (by dsimp only [T]; fun_prop)
   convert GapP.sum_bits_mem (GapP.sum_bits_mem hT (r := fun p : α × List Bool => h p.1)

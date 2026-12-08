@@ -25,6 +25,7 @@ import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -673,23 +674,21 @@ private theorem rompelBase_escape_seed_toReal_le (c : ℕ) (g : List Bool → Li
     split_ifs with hp
     · simpa only [hp, true_and, beq_iff_eq] using hbind fun raw => g (raw.take n) == List.ofFn y
     · simp [hp]
-  have hne_top (y : BitString m) (_ : y ∈ (rompelLightImages c gFin (gFin x) r)ᶜ) :
-      (if hitPref y then
-        (pA >>= fun raw => PMF.pure (g (raw.take n) == List.ofFn y)) true else 0) ≠ ⊤ := by
-    split_ifs
-    exacts [PMF.apply_ne_top _ _, ENNReal.zero_ne_top]
-  refine (ENNReal.toReal_mono (ENNReal.sum_ne_top.mpr hne_top) ?_).trans_eq ?_
-  · rw [hbind, sum_congr rfl fun y _ => hterm y,
-      ← Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable]
-    refine Summable.tsum_le_tsum (fun raw => ?_) CompleteLattice.summable CompleteLattice.summable
-    split_ifs with hesc
-    · obtain ⟨hy_mem, hpref, hg_eq⟩ := hkey raw (of_decide_eq_true hesc)
-      simpa [hpref, hg_eq] using single_le_sum
-        (f := fun y => if hitPref y ∧ g (raw.take n) = List.ofFn y then pA raw else 0)
-        (fun _ _ => zero_le) hy_mem
-    · exact zero_le
-  · rw [ENNReal.toReal_sum hne_top]
-    exact sum_congr rfl fun y _ => by split_ifs <;> rfl
+  rw [← sum_filter]
+  suffices (pA >>= fun raw =>
+      PMF.pure (decide (rompelEscPred c g outLen n ⟨x, s.1, s.2, rBits⟩ raw))) true ≤
+      ∑ y ∈ (rompelLightImages c gFin (gFin x) r)ᶜ.filter hitPref,
+        (pA >>= fun raw => PMF.pure (g (raw.take n) == List.ofFn y)) true by
+    ennreal_to_real using this
+  rw [sum_filter, hbind, sum_congr rfl fun y _ => hterm y,
+    ← Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable]
+  refine Summable.tsum_le_tsum (fun raw => ?_) CompleteLattice.summable CompleteLattice.summable
+  split_ifs with hesc
+  · obtain ⟨hy_mem, hpref, hg_eq⟩ := hkey raw (of_decide_eq_true hesc)
+    simpa [hpref, hg_eq] using single_le_sum
+      (f := fun y => if hitPref y ∧ g (raw.take n) = List.ofFn y then pA raw else 0)
+      (fun _ _ => zero_le) hy_mem
+  · exact zero_le
 
 private theorem rompelBase_heavy_image_mass_ge {n m r : ℕ} (c : ℕ) (hr_le : r ≤ n)
     (gFin : BitString n → BitString m) {y₀ y : BitString m}
@@ -1157,8 +1156,8 @@ private theorem rompelBase_goodLightPairs_frac_ge {n m : ℕ} (c : ℕ)
   have hcoll_eq : PMF.collisionProbability ((PMF.uniformOfFintype (BitString n)).map gFin) =
       (#eqPairs : ℝ) / ((2 ^ n : ℝ) * (2 ^ n : ℝ)) := by
     rw [PMF.collisionProbability_map]
-    simp only [PMF.uniformOfFintype_apply, Cslib.BitString.card, ENNReal.toReal_inv,
-      ENNReal.toReal_pow, ENNReal.toReal_ofNat, Nat.cast_pow, Nat.cast_ofNat]
+    simp only [PMF.uniformOfFintype_apply, Cslib.BitString.card, Nat.cast_pow, Nat.cast_ofNat]
+    ennreal_to_real
     rw [← Fintype.sum_prod_type fun p : BitString n × BitString n =>
         if gFin p.1 = gFin p.2 then ((2 : ℝ) ^ n)⁻¹ * ((2 : ℝ) ^ n)⁻¹ else 0,
       ← sum_filter, sum_const, nsmul_eq_mul]

@@ -1312,7 +1312,6 @@ private lemma exists_mul_subsetSumPoly_eq_descPochhammer_sub [Fintype ι] (r : F
       ring
     · have := totalDegree_subsetSumPoly_le (fun _ : ι => (1 : F)) r
       rw [add_mul, mul_right_comm, ← C_eq_natCast]
-      dsimp only [S]
       total_degree
 
 /-- By the Combinatorial Nullstellensatz on `{0, 1} ^ ι`, for any `1 ≤ p`,
@@ -1365,7 +1364,6 @@ private lemma exists_boolAxiom_linComb_descPochhammer_sub [Fintype ι] {p : ℕ}
   have hgdeg : g.totalDegree ≤ p * m := by
     have : ((descPochhammer (MvPolynomial ι F) m).eval (∑ i : ι, X i)).totalDegree ≤ p * m :=
       (totalDegree_descPochhammer_sum_X_le m).trans hmp
-    dsimp only [g]
     total_degree
     rw [(mem_powersetCard.1 ‹_›).2]
   exact ⟨b, fun i => mul_comm (boolAxiom i) (b i) ▸ (hb i).trans hgdeg,

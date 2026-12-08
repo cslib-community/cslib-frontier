@@ -219,67 +219,79 @@ theorem validDeclaredInput_toColoringCNF (q : ℕ) (G : Graph) :
   rw [CNF.validDeclaredInput_eq_true_iff, vars_toColoringCNF]
   exact ⟨fun _ hc => length_clause_toColoringCNF_le hc, Finset.Subset.rfl⟩
 
+private theorem coloringDomain_pos_and_div_lt {q : ℕ} {G : Graph}
+    (k : ↥(Finset.range (q * G.distinctVertices.length))) :
+    0 < q ∧ k.val / q < G.distinctVertices.length := by
+  have hk := Finset.mem_range.mp k.property
+  have hq : 0 < q := by
+    by_contra h0
+    have : q = 0 := by omega
+    subst this
+    simp at hk
+  exact ⟨hq, (Nat.div_lt_iff_lt_mul hq).mpr (by simpa only [Nat.mul_comm] using hk)⟩
+
+private theorem coloringDomainEquiv_toFun_mem {q : ℕ} {G : Graph}
+    (p : ↥(G.vertices.toFinset ×ˢ Finset.range q)) :
+    coloringVar q G p.val ∈ Finset.range (q * G.distinctVertices.length) := by
+  have hp := Finset.mem_product.mp p.property
+  have hvG : p.val.1 ∈ G.vertices := List.mem_toFinset.mp hp.1
+  have hc : p.val.2 < q := Finset.mem_range.mp hp.2
+  have hidx : G.distinctVertices.idxOf p.val.1 < G.distinctVertices.length :=
+    List.idxOf_lt_length_iff.mpr (Graph.mem_distinctVertices.mpr hvG)
+  have h1 : q * G.distinctVertices.idxOf p.val.1 + p.val.2 <
+      q * (G.distinctVertices.idxOf p.val.1 + 1) := by
+    rw [Nat.mul_add, Nat.mul_one]
+    omega
+  exact Finset.mem_range.mpr (h1.trans_le (Nat.mul_le_mul_left q (Nat.succ_le_of_lt hidx)))
+
+private theorem coloringDomainEquiv_invFun_mem {q : ℕ} {G : Graph}
+    (k : ↥(Finset.range (q * G.distinctVertices.length))) :
+    (G.distinctVertices[k.val / q]'(coloringDomain_pos_and_div_lt k).2, k.val % q) ∈
+      G.vertices.toFinset ×ˢ Finset.range q := by
+  obtain ⟨hq, hdiv⟩ := coloringDomain_pos_and_div_lt k
+  exact Finset.mem_product.mpr
+    ⟨List.mem_toFinset.mpr (Graph.mem_distinctVertices.mp (List.getElem_mem hdiv)),
+      Finset.mem_range.mpr (Nat.mod_lt k.val hq)⟩
+
+private theorem coloringDomainEquiv_left_inv {q : ℕ} {G : Graph}
+    (p : ↥(G.vertices.toFinset ×ˢ Finset.range q)) :
+    (⟨(G.distinctVertices[coloringVar q G p.val / q]'(coloringDomain_pos_and_div_lt
+        ⟨coloringVar q G p.val, coloringDomainEquiv_toFun_mem p⟩).2,
+        coloringVar q G p.val % q),
+      coloringDomainEquiv_invFun_mem ⟨coloringVar q G p.val, coloringDomainEquiv_toFun_mem p⟩⟩ :
+      ↥(G.vertices.toFinset ×ˢ Finset.range q)) = p := by
+  have hp := Finset.mem_product.mp p.property
+  have hvG : p.val.1 ∈ G.vertices := List.mem_toFinset.mp hp.1
+  have hc : p.val.2 < q := Finset.mem_range.mp hp.2
+  have hq : 0 < q := Nat.zero_lt_of_lt hc
+  have hdiv : (q * G.distinctVertices.idxOf p.val.1 + p.val.2) / q =
+      G.distinctVertices.idxOf p.val.1 := by
+    rw [Nat.add_comm, Nat.add_mul_div_left _ _ hq, Nat.div_eq_of_lt hc, Nat.zero_add]
+  have hmod : (q * G.distinctVertices.idxOf p.val.1 + p.val.2) % q = p.val.2 := by
+    rw [Nat.add_comm, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hc]
+  refine Subtype.ext (Prod.ext ?_ hmod)
+  simp only [coloringVar, hdiv]
+  exact List.getElem_idxOf (List.idxOf_lt_length_iff.mpr (Graph.mem_distinctVertices.mpr hvG))
+
+private theorem coloringDomainEquiv_right_inv {q : ℕ} {G : Graph}
+    (k : ↥(Finset.range (q * G.distinctVertices.length))) :
+    coloringVar q G
+        (G.distinctVertices[k.val / q]'(coloringDomain_pos_and_div_lt k).2, k.val % q) = k.val := by
+  have hdiv := (coloringDomain_pos_and_div_lt k).2
+  dsimp only [coloringVar]
+  rw [(Graph.nodup_distinctVertices G).idxOf_getElem (k.val / q) hdiv]
+  have := Nat.div_add_mod k.val q
+  omega
+
 /-- Variable-domain bijection `G.1.toFinset ×ˢ Finset.range q ≃ Finset.range (q * |V|)`. -/
 private def coloringDomainEquiv (q : ℕ) (G : Graph) :
     ↥(G.vertices.toFinset ×ˢ Finset.range q) ≃ ↥(Finset.range (q * G.distinctVertices.length)) where
-  toFun p := ⟨coloringVar q G p.val, by
-    have hp := Finset.mem_product.mp p.property
-    have hvG : p.val.1 ∈ G.vertices := List.mem_toFinset.mp hp.1
-    have hc : p.val.2 < q := Finset.mem_range.mp hp.2
-    have hidx : G.distinctVertices.idxOf p.val.1 < G.distinctVertices.length :=
-      List.idxOf_lt_length_iff.mpr (Graph.mem_distinctVertices.mpr hvG)
-    have h1 : q * G.distinctVertices.idxOf p.val.1 + p.val.2 <
-        q * (G.distinctVertices.idxOf p.val.1 + 1) := by
-      rw [Nat.mul_add, Nat.mul_one]
-      omega
-    exact Finset.mem_range.mpr (h1.trans_le (Nat.mul_le_mul_left q (Nat.succ_le_of_lt hidx)))⟩
-  invFun k := ⟨(G.distinctVertices[k.val / q]'(by
-      have hq : 0 < q := by
-        by_contra h0
-        have : q = 0 := by omega
-        have hk := Finset.mem_range.mp k.property
-        subst this
-        simp at hk
-      exact (Nat.div_lt_iff_lt_mul hq).mpr
-        (by simpa only [Nat.mul_comm] using Finset.mem_range.mp k.property)), k.val % q), by
-    have hk := Finset.mem_range.mp k.property
-    have hq : 0 < q := by
-      by_contra h0
-      have : q = 0 := by omega
-      subst this
-      simp at hk
-    have hdiv : k.val / q < G.distinctVertices.length :=
-      (Nat.div_lt_iff_lt_mul hq).mpr (by simpa only [Nat.mul_comm] using hk)
-    exact Finset.mem_product.mpr
-      ⟨List.mem_toFinset.mpr (Graph.mem_distinctVertices.mp (List.getElem_mem hdiv)),
-        Finset.mem_range.mpr (Nat.mod_lt k.val hq)⟩⟩
-  left_inv p := by
-    have hp := Finset.mem_product.mp p.property
-    have hvG : p.val.1 ∈ G.vertices := List.mem_toFinset.mp hp.1
-    have hc : p.val.2 < q := Finset.mem_range.mp hp.2
-    have hq : 0 < q := Nat.zero_lt_of_lt hc
-    have hdiv : (q * G.distinctVertices.idxOf p.val.1 + p.val.2) / q =
-        G.distinctVertices.idxOf p.val.1 := by
-      rw [Nat.add_comm, Nat.add_mul_div_left _ _ hq, Nat.div_eq_of_lt hc, Nat.zero_add]
-    have hmod : (q * G.distinctVertices.idxOf p.val.1 + p.val.2) % q = p.val.2 := by
-      rw [Nat.add_comm, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hc]
-    refine Subtype.ext (Prod.ext ?_ hmod)
-    simp only [coloringVar, hdiv]
-    exact List.getElem_idxOf (List.idxOf_lt_length_iff.mpr (Graph.mem_distinctVertices.mpr hvG))
-  right_inv k := by
-    have hk := Finset.mem_range.mp k.property
-    have hq : 0 < q := by
-      by_contra h0
-      have : q = 0 := by omega
-      subst this
-      simp at hk
-    have hdiv : k.val / q < G.distinctVertices.length :=
-      (Nat.div_lt_iff_lt_mul hq).mpr (by simpa only [Nat.mul_comm] using hk)
-    refine Subtype.ext ?_
-    dsimp only [coloringVar]
-    rw [(Graph.nodup_distinctVertices G).idxOf_getElem (k.val / q) hdiv]
-    have := Nat.div_add_mod k.val q
-    omega
+  toFun p := ⟨coloringVar q G p.val, coloringDomainEquiv_toFun_mem p⟩
+  invFun k :=
+    ⟨(G.distinctVertices[k.val / q]'(coloringDomain_pos_and_div_lt k).2, k.val % q),
+      coloringDomainEquiv_invFun_mem k⟩
+  left_inv := coloringDomainEquiv_left_inv
+  right_inv k := Subtype.ext (coloringDomainEquiv_right_inv k)
 
 /-- Explicit bijection between satisfying assignments of `G.toColoringCNF q` on
 `Finset.range (q * |V|)` and proper `q`-colourings of `G.induced`. -/

@@ -609,6 +609,29 @@ class CompiledFixtureTests(unittest.TestCase):
                                     "b": "oldBounded", "bm": "ParallelFixture", "bl": 5,
                                     "bp": False}])
 
+    def test_duplicate_env_and_lines_deduplicates_module(self) -> None:
+        first = FIXTURE.splitlines().index("-- new") + 1
+        last = len(FIXTURE.splitlines())
+        for stdin in (
+            f"env ParallelFixture\nlines ParallelFixture {first}-{last}\n",
+            f"lines ParallelFixture {first}-{last}\nenv ParallelFixture\n",
+            f"env ParallelFixture\nenv ParallelFixture\nlines ParallelFixture {first}-{last}\n",
+        ):
+            with self.subTest(stdin=stdin):
+                rows = p.run_reader(self.build, stdin, 20, 4)
+                self.assertEqual(rows, self.rows)
+
+    def test_incomplete_split_outputs_fail_closed(self) -> None:
+        for drop in ((".private",), (".server",), (".server", ".private")):
+            with self.subTest(drop=drop), tempfile.TemporaryDirectory() as inc_dir:
+                inc = pathlib.Path(inc_dir)
+                for src in self.build.glob("ParallelFixture.*"):
+                    if not any(src.name.endswith(suffix) for suffix in drop):
+                        shutil.copy2(src, inc / src.name)
+                with self.assertRaises(RuntimeError) as raised:
+                    p.run_reader(inc, "lines ParallelFixture *\n", 20, 4)
+                self.assertIn("incomplete split module outputs", str(raised.exception))
+
 
 def _find_colliding_const_names() -> tuple[str, str]:
     """Find two distinct unqualified Lean constant names with identical `Expr.hash` (32-bit)."""
@@ -909,6 +932,57 @@ class CompiledStatementFixtureTests(unittest.TestCase):
                          [[("hyp_ab", True), ("hyp_ba", False)]])
         self.assertEqual(rows[-1]["examined"], 1)
         self.assertEqual(rows[-1]["external"], 0)
+
+    def test_env_and_lines_for_same_module_no_self_duplicate(self) -> None:
+        bump_line = self.line("bump_eq")
+        hyp_line = self.line("hyp_ab")
+        # Sending `env M` alongside `lines M ...` must not load `M` twice or flag `[T, T]`.
+        for stdin in (
+            f"theorems\nenv StatementFixture\nlines StatementFixture {bump_line}-{bump_line}\n",
+            f"theorems\nlines StatementFixture {bump_line}-{bump_line}\nenv StatementFixture\n",
+        ):
+            with self.subTest(stdin=stdin):
+                rows = p.run_reader(self.build, stdin, 0, 0)
+                self.assertEqual([r for r in rows if "thms" in r], [])
+                self.assertEqual(rows[-1]["examined"], 1)
+                self.assertEqual(rows[-1]["theorems"], 14)
+                self.assertEqual(rows[-1]["modules"], 1)
+        # Multiple `lines` directives for the same module merge ranges without duplicating `M`.
+        rows = p.run_reader(
+            self.build,
+            f"theorems\nenv StatementFixture\nlines StatementFixture {bump_line}-{bump_line}\n"
+            f"lines StatementFixture {hyp_line}-{hyp_line}\n",
+            0, 0,
+        )
+        self.assertEqual([[(t["n"], t["x"]) for t in r["thms"]] for r in rows if "thms" in r],
+                         [[("hyp_ab", True), ("hyp_ba", False)]])
+        self.assertEqual(rows[-1]["examined"], 2)
+        self.assertEqual(rows[-1]["theorems"], 14)
+        self.assertEqual(rows[-1]["modules"], 1)
+
+    def test_theorems_mode_rejects_incomplete_split_outputs_and_accepts_classic(self) -> None:
+        for drop in ((".private",), (".server",), (".server", ".private")):
+            with self.subTest(drop=drop), tempfile.TemporaryDirectory() as inc_dir:
+                inc = pathlib.Path(inc_dir)
+                for src in self.build.glob("StatementFixture.*"):
+                    if not any(src.name.endswith(suffix) for suffix in drop):
+                        shutil.copy2(src, inc / src.name)
+                with self.assertRaises(RuntimeError) as raised:
+                    p.run_reader(inc, "theorems\nlines StatementFixture *\n", 0, 0)
+                self.assertIn("incomplete split module outputs", str(raised.exception))
+        # Control: a classic non-`module` `.olean` (no `.server`/`.private`) still succeeds.
+        with tempfile.TemporaryDirectory() as classic_dir:
+            root = pathlib.Path(classic_dir)
+            build = root / "build"
+            build.mkdir()
+            (root / "ClassicThm.lean").write_text("theorem classic_ok : 1 = 1 := rfl\n")
+            subprocess.run(["lake", "env", "lean", f"--root={root}", "-o",
+                            str(build / "ClassicThm.olean"), str(root / "ClassicThm.lean")],
+                           cwd=p.ROOT, check=True, capture_output=True)
+            rows = p.run_reader(build, "theorems\nlines ClassicThm *\n", 0, 0)
+            self.assertEqual(rows[-1]["modules"], 1)
+            self.assertEqual(rows[-1]["theorems"], 1)
+            self.assertEqual(rows[-1]["examined"], 1)
 
 
 # The statements from #4466, including the Fin-index notation and generated additive theorem.

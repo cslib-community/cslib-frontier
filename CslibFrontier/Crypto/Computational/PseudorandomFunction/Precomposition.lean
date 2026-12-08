@@ -361,12 +361,10 @@ theorem _root_.Cslib.Crypto.PseudorandomFunctionOn.toBitwise {blockWidth maxBloc
     (hblocks : ComputableInPolyTime maxBlocks encUnary encUnary) :
     PseudorandomFunctionOn (boundedBitWordValid blockWidth maxBlocks) outLen
       (fun key word => F key (BitString.pad10star (blockWidth key.length) word)) := by
-  have heval := hF.polyTime.comp ((ComputableInPolyTime.bitsReplicate false).prod
-    (ComputableInPolyTime.const ([] : List Bool)))
   have hout : ComputableInPolyTime outLen encUnary encUnary := by
-    refine (ComputableInPolyTime.length_bits.comp heval).of_enc_eq fun n => ?_
-    have hwidth := hF.length_eq (List.replicate n false) [] (by simp [boundedBlockWordValid_spec])
-    simpa only [List.length_replicate, Function.comp_def] using congrArg encUnary hwidth.symm
+    refine prfOutLen_polyTime_of_query hF.polyTime (.const []) fun n => ?_
+    simpa only [List.length_replicate] using
+      hF.length_eq (List.replicate n false) [] (by simp [boundedBlockWordValid_spec])
   refine hF.precompose_injective ?_ ?_ hout
     (fun _ _ hword => boundedBlockWordValid_pad10star hword)
     (fun n => (BitString.pad10star_injective (blockWidth n)).injOn)

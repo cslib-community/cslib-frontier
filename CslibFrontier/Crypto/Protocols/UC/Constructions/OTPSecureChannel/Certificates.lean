@@ -23,6 +23,7 @@ import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel.PPT
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Strict-PPT simulator and exact computational emulation for the one-time-pad channel
@@ -159,10 +160,8 @@ private theorem length_encPadSimState (s : PadSimState) :
     (encPadSimState s).length = 4 * s.auth.secParam + 4 * optWordLen s.auth.slot.msg +
       2 * s.ke.secParam + 2 * optWordLen s.ke.key + 22 := by
   rcases s with ⟨⟨_, ⟨_, _⟩⟩, ⟨_, _, _, _, _, _, _⟩⟩
-  simp only [encPadSimState_apply, encPadSimStateFields, encAuthState_apply, encAuthStateFields,
-    encAuthSlot_apply, encAuthSlotFields, encKeState_apply, encKeStateFields, length_encProd,
-    encUnary_apply, List.length_replicate, encBool_apply, List.length_cons, List.length_nil,
-    length_encOption_bits]; omega
+  enc_len [encPadSimState_apply, encPadSimStateFields, encAuthState_apply, encAuthStateFields,
+    encAuthSlot_apply, encAuthSlotFields, encKeState_apply, encKeStateFields, length_encOption_bits]
 private theorem poly_fin {α β : Type} [Finite β] {ea : α ↪ List Bool} {eb : β ↪ List Bool}
     (p : β → Bool) {f : α → β} (hf : PTime f ea eb) : PTime (fun x => p (f x)) ea encBool :=
   (of_finite (encIn := eb) (encOut := encBool) p).comp hf
@@ -715,16 +714,13 @@ private theorem clean_reply_length_le {P : PadScheme} {ℓ : Polynomial ℕ}
   · rcases a with ⟨i, _⟩ | b
     · have := optWordLen_le (o := (KeState.input i s.ke).1) fun w hw => by
         dsimp only [KeState.input, KeState.setReq] at hw; split_ifs at hw <;> exact hk w hw
-      by_cases hi : i ∈ C <;> simp only [PadSimState.stepSubP, keRouted, routedPure_inl, hi,
+      by_cases hi : i ∈ C <;> enc_len [PadSimState.stepSubP, keRouted, routedPure_inl, hi,
         ↓reduceIte, padRealPort, padHetNetPort, WordPort.ofEquiv, PadHetNetR.equivSum,
         Equiv.coe_fn_mk, Function.Embedding.trans_apply, Equiv.coe_toEmbedding, WordPort.sum,
-        keNet, keParty, WordPort.party, keIn, encSum_inr, encSum_inl, encSilentOption_none,
-        List.length_cons, List.length_nil, length_encOption_bits] <;> omega
-    · cases b <;> simp only [PadSimState.stepSubP, keRouted, routedPure_inr, KeState.backdoor,
+        keNet, keParty, WordPort.party, keIn, length_encOption_bits]
+    · cases b <;> enc_len [PadSimState.stepSubP, keRouted, routedPure_inr, KeState.backdoor,
         padRealPort, padHetNetPort, WordPort.ofEquiv, PadHetNetR.equivSum, Equiv.coe_fn_mk,
-        Function.Embedding.trans_apply, Equiv.coe_toEmbedding, WordPort.sum, keNet, keBack,
-        encSum_inr, encSum_inl, length_encProd, encBool_apply, List.length_cons,
-        List.length_nil] <;> omega
+        Function.Embedding.trans_apply, Equiv.coe_toEmbedding, WordPort.sum, keNet, keBack]
   · rcases a with ⟨i, x⟩ | b
     · cases x <;> by_cases hi : i ∈ C <;> simp only [PadSimState.stepSubP, authRouted,
         routedPure_inl, hi, ↓reduceIte, AuthState.input, AuthSlot.read, padRealPort, padHetNetPort,
@@ -733,11 +729,10 @@ private theorem clean_reply_length_le {P : PadScheme} {ℓ : Polynomial ℕ}
         encSum_inl, encSilentOption_none, List.length_cons, List.length_nil,
         length_encOption_bits] <;>
         first | omega | (by_cases hi1 : i = 1 <;> simp only [hi1, ↓reduceIte] <;> omega)
-    · cases b <;> simp only [PadSimState.stepSubP, authRouted, routedPure_inr, AuthState.backdoor,
+    · cases b <;> enc_len [PadSimState.stepSubP, authRouted, routedPure_inr, AuthState.backdoor,
         padRealPort, padHetNetPort, WordPort.ofEquiv, PadHetNetR.equivSum, Equiv.coe_fn_mk,
         Function.Embedding.trans_apply, Equiv.coe_toEmbedding, authIdealNetPort, WordPort.sum,
-        authBack, encSum_inr, encSilentOption_none, List.length_cons, List.length_nil,
-        length_encOption_bits] <;> omega
+        authBack, length_encOption_bits]
 end Helpers
 
 /-! ### Strict-PPT certificate and global bounds -/
@@ -768,10 +763,9 @@ theorem not_isReplyBounded_padSimWith (P : PadScheme) (gen : ℕ → ProbComp (L
       routedPure_inr, AuthState.backdoor, show (s.observe ∅ st).flush P 0 ∅ = [] from rfl,
       queryNetAll, List.foldlM_nil, ProbOracleComp.simulate_pure, pure_bind]; rfl
   have hlen := hle p (.inr (.sub 1 (.inr .leak))) s _ hmem
-  simp only [WordInterface.net, padRealPort, padHetNetPort, WordPort.ofEquiv, PadHetNetR.equivSum,
+  enc_len [WordInterface.net, padRealPort, padHetNetPort, WordPort.ofEquiv, PadHetNetR.equivSum,
     Equiv.coe_fn_mk, Function.Embedding.trans_apply, Equiv.coe_toEmbedding, authIdealNetPort,
-    WordPort.sum, authBack, encSum_inr, List.length_cons, length_encOption_bits, optWordLen, w,
-    List.length_replicate] at hlen; omega
+    WordPort.sum, authBack, length_encOption_bits, optWordLen, w] at hlen
 /-- Uniform strict-PPT certificate for the sanitized simulator `padSimCleanWith P gen`. -/
 noncomputable def padSimCleanCertificate (P : PadScheme) {gen : ℕ → ProbComp (List Bool)}
     (h : P.Efficient gen) : PPTCertificate (padSimCleanWith P gen) (WordInterface.net smtNet)
@@ -795,8 +789,7 @@ theorem padSimCleanWith_isReplyBounded (P : PadScheme) {gen : ℕ → ProbComp (
   refine ⟨fun p => ℓ.eval p.secParam + 9,
     by growth_poly [polyBounded_polyEval_secParam ℓ], fun p q s y hy => ?_⟩
   rcases support_padSimWith_handle hy with rfl | rfl | ⟨j, a, st, got, c, rfl⟩
-  · simp only [WordInterface.net, padRealPort, WordPort.sum, smtParty, WordPort.party,
-      encSum_inl, encSilentOption_none, List.length_cons, List.length_nil]; omega
+  · enc_len [WordInterface.net, padRealPort, WordPort.sum, smtParty, WordPort.party]
   · change 2 ≤ ℓ.eval p.secParam + 9; omega
   · exact clean_reply_length_le hℓ (clean_materialise (clean_idem P p.secParam p.corrupted s) st
       got c) j a

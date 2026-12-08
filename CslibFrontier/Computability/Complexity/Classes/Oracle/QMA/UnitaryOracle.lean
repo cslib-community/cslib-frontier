@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Countable
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Unitary-oracle quantum circuits and relativized `QMA`, `QCMA`, and `BQP`
@@ -735,9 +736,7 @@ private theorem width_add_witness_add_length_le_encoding_length
     D.width + D.witnessLength + D.instructions.length ≤
       (encUnitaryOracleCircuitDescription D).length := by
   have h := length_le_length_encList encUnitaryOracleGateCode D.instructions
-  simp only [encUnitaryOracleCircuitDescription_apply, encUnitaryOracleCircuitDescriptionFields,
-    length_encProd, encUnary_apply, List.length_replicate]
-  omega
+  enc_len [encUnitaryOracleCircuitDescription_apply, encUnitaryOracleCircuitDescriptionFields]
 
 end UnitaryOracleCircuitDescription
 

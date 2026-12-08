@@ -176,12 +176,9 @@ No word list or exponential history contributes to this prefix bound. -/
 theorem length_prefix_le (body : (ℕ × List Bool) × β → β) (n j B : ℕ) (initial : β)
     (hj : j ≤ 2 ^ n) (hB : (encB (accumulator (runPrefix body n j initial))).length ≤ B) :
     (encStreamState encB (runPrefix body n j initial)).length ≤ 4 * n + 4 + B := by
-  simp only [length_encProd, prefix_width, encUnary_apply, List.length_replicate]
-  dsimp only [accumulator] at hB
   have hi : (runPrefix body n j initial).1 = j := IndexFold.run_index _ _ _
-  rw [hi]
   have hn := length_encNat_le_of_le_two_pow hj
-  omega
+  enc_len [prefix_width, accumulator, hi] at hB ⊢
 
 /-- The decoded word itself always has the declared runtime dimension, even on arbitrary
 indices. This bounds temporary callback input as well as the persistent state. -/
@@ -303,11 +300,9 @@ theorem certificate_bounds {α : Type} {encIn : α ↪ List Bool}
   · refine (((((((PolyBounded.const 2).mul hcn.2).add hdim).add .self).add hci.2).add
       (NativeCertificate.polyBounded_pow_of_polyBounded hS cs ds)).add
         (hS.add (hdim.add (.const 1)))).mono fun a => ?_
-    rw [hspace a]
-    simp only [encUnary_apply, List.length_replicate, length_encNat_two_pow]
     have := hmaxRS a
     have := hmaxS a
-    omega
+    enc_len [hspace a, length_encNat_two_pow]
   · exact ((((((PolyBounded.const 2).mul hcn.1).add hdim).add .self).add hci.1).add
       (((NativeCertificate.polyBounded_pow_of_polyBounded hS ct dt).add hS).add
         (((hdim.add (.const 1)).add (.const 1)).pow 2)))
@@ -321,7 +316,6 @@ theorem certificate_bounds {α : Type} {encIn : α ↪ List Bool}
       exact Nat.add_le_add (Nat.add_le_add (hmaxRT a) (hmaxS a)) le_rfl
     refine le_trans (le_of_eq ?_) (add_mul_le_mul_add (N := 2 ^ dimension a)
       (X := 2 * cn.time a + dimension a + (encIn a).length + ci.time a) hY)
-    rw [htime a, encUnary_apply, List.length_replicate]
-    omega
+    enc_len [htime a]
 
 end Cslib.GenericRAM.BooleanFold

@@ -34,6 +34,7 @@ import Mathlib.LinearAlgebra.Dimension.Finrank
 import Mathlib.LinearAlgebra.FreeModule.Finite.Basic
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 import Mathlib.RingTheory.PrincipalIdealDomain
+import Mathlib.Tactic.ComputeDegree
 import Mathlib.Tactic.Ring
 
 /-!
@@ -757,10 +758,9 @@ private theorem bmDisc_sub_shift {s : ℕ → K} {P Q : K[X]} {c : K} {sh L degQ
 
 private theorem natDegree_sub_shift_le {P Q : K[X]} {c : K} {sh L degQ : ℕ}
     (hP : P.natDegree ≤ L) (hQ : Q.natDegree ≤ degQ) (hsh : sh + degQ ≤ L) :
-    (P - C c * X ^ sh * Q).natDegree ≤ L :=
-  (Polynomial.natDegree_sub_le P _).trans <| max_le hP <|
-    Polynomial.natDegree_mul_le.trans <| (Nat.add_le_add_right Polynomial.natDegree_mul_le _).trans
-      (by simp only [Polynomial.natDegree_C, Polynomial.natDegree_X_pow]; omega)
+    (P - C c * X ^ sh * Q).natDegree ≤ L := by
+  compute_degree!
+  omega
 
 private theorem bmInv_init (s : ℕ → K) : BMInv s 0 (bmInit K) :=
   ⟨⟨by simp [bmInit], by simp [bmInit], fun _ _ hlt => absurd hlt (Nat.not_lt_zero _)⟩,
@@ -2255,11 +2255,8 @@ private theorem natDegree_add_C_X_pow_mul_le {p M degB shift : ℕ} [Fact p.Prim
     {C B : Polynomial (ZMod p)} {c : ZMod p}
     (hC : C.natDegree ≤ M) (hB : B.natDegree ≤ degB) (hsh : shift + degB ≤ M) :
     (C + Polynomial.C c * X ^ shift * B).natDegree ≤ M := by
-  have hq : (Polynomial.C c * X ^ shift * B).natDegree ≤ M :=
-    Polynomial.natDegree_mul_le.trans <|
-      (Nat.add_le_add_right Polynomial.natDegree_mul_le _).trans <| by
-        simp only [Polynomial.natDegree_C, Polynomial.natDegree_X_pow]; omega
-  exact (Polynomial.natDegree_add_le C _).trans (max_le hC hq)
+  compute_degree!
+  omega
 
 private theorem bmDiscLoop_exec {w M p N seqBase cBase : ℕ} [Fact p.Prime]
     {s : ℕ → ZMod p} {C : Polynomial (ZMod p)} {L : ℕ}

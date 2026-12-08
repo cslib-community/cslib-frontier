@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import platform
 import re
+import stat
 import subprocess
 import tarfile
 import tempfile
@@ -25,13 +26,18 @@ ROOT = Path(__file__).resolve().parents[2]
 SCOPE = "cslib-community/complexitylib"
 
 
+def _is_version_one(value):
+    """True only for integer `1`, rejecting `True` (`bool` is a subclass of `int`) and floats."""
+    return isinstance(value, int) and not isinstance(value, bool) and value == 1
+
+
 def valid_password_token(password):
     """Check the canonical encoding of a generated 256-bit publisher token.
 
     A format check cannot establish entropy: operators must generate these tokens
     with a CSPRNG, never choose a password and pad it to the required length.
     """
-    if not re.fullmatch(r"[A-Za-z0-9_-]{43}", password):
+    if not isinstance(password, str) or not re.fullmatch(r"[A-Za-z0-9_-]{43}", password):
         return False
     decoded = base64.urlsafe_b64decode(password + "=")
     return len(decoded) == 32 and base64.urlsafe_b64encode(decoded).decode().rstrip("=") == password
@@ -155,19 +161,31 @@ def validate(directory):
     if directory.is_symlink() or not directory.is_dir():
         raise ValueError("Publication must be a real directory")
     metadata = directory / "publication.json"
-    if metadata.is_symlink() or metadata.stat().st_size > 16 * 1024 * 1024:
+    try:
+        meta_stat = metadata.lstat()
+    except OSError as error:
+        raise ValueError("Invalid publication metadata") from error
+    if not stat.S_ISREG(meta_stat.st_mode) or meta_stat.st_size > 16 * 1024 * 1024:
         raise ValueError("Invalid publication metadata")
-    data = json.loads(metadata.read_text())
-    if not isinstance(data, dict) or data.get("version") != 1 or not re.fullmatch(r"[0-9a-f]{40}", data.get("revision", "")):
+    data = json.loads(metadata.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
         raise ValueError("Invalid publication revision/version")
-    if not re.fullmatch(r"[A-Za-z0-9_.+-]+", data.get("toolchain", "")):
+    revision = data.get("revision")
+    toolchain = data.get("toolchain")
+    if (not _is_version_one(data.get("version"))
+            or not isinstance(revision, str)
+            or not re.fullmatch(r"[0-9a-f]{40}", revision)):
+        raise ValueError("Invalid publication revision/version")
+    if not isinstance(toolchain, str) or not re.fullmatch(r"[A-Za-z0-9_.+-]+", toolchain):
         raise ValueError("Invalid publication toolchain")
-    mapping = f"r0/{SCOPE}/tc/{data['toolchain']}/{data['revision']}.jsonl"
+    mapping = f"r0/{SCOPE}/tc/{toolchain}/{revision}.jsonl"
     files = data.get("files")
     if not isinstance(files, dict) or mapping not in files or not 1 < len(files) <= 100000:
         raise ValueError("Missing mapping or invalid artifact inventory")
     for name, expected in files.items():
-        if name != mapping and not re.fullmatch(r"a0/" + re.escape(SCOPE) + r"/[0-9a-f]{16}\.art", name):
+        if not isinstance(name, str) or (
+            name != mapping and not re.fullmatch(r"a0/" + re.escape(SCOPE) + r"/[0-9a-f]{16}\.art", name)
+        ):
             raise ValueError(f"Invalid publication path: {name}")
         if not isinstance(expected, str) or not re.fullmatch(r"[0-9a-f]{64}", expected):
             raise ValueError("Invalid publication digest")
@@ -186,7 +204,7 @@ def validate(directory):
 
 
 def gcs(bucket, directory):
-    if not re.fullmatch(r"[a-z0-9][a-z0-9._-]{1,221}[a-z0-9]", bucket):
+    if not isinstance(bucket, str) or not re.fullmatch(r"[a-z0-9][a-z0-9._-]{1,221}[a-z0-9]", bucket):
         raise ValueError("Invalid GCS bucket name")
     data, mapping = validate(directory)
     artifacts = sorted(str(directory / name) for name in data["files"] if name.startswith("a0/"))
@@ -214,9 +232,17 @@ def http_package(package, directory, names):
 
 def missing_archives(response, data, mapping):
     """Treat the probe as untrusted input, never as publication acknowledgement."""
-    result = json.loads(response.read_text())
+    try:
+        resp_stat = response.lstat()
+    except OSError as error:
+        raise ValueError("Invalid cache origin probe response") from error
+    if not stat.S_ISREG(resp_stat.st_mode):
+        raise ValueError("Invalid cache origin probe response")
+    result = json.loads(response.read_text(encoding="utf-8"))
     if (not isinstance(result, dict) or set(result) != {"version", "revision", "missing"}
-            or result["version"] != 1 or result["revision"] != data["revision"]
+            or not _is_version_one(result["version"])
+            or not isinstance(result["revision"], str)
+            or result["revision"] != data["revision"]
             or not isinstance(result["missing"], list)):
         raise ValueError("Invalid cache origin probe response")
     missing = result["missing"]

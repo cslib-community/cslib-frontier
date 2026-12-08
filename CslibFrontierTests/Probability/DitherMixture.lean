@@ -23,8 +23,8 @@ whatever the noise variance, while the Gaussian-floor bound is `√(N s² / (4 �
 Numeric instance (`L = 16`, `s = 1`, `σ² = 1`, `N = 2`): the dither bound is `1/2`, below the
 floor's `√(1/2) ≈ 0.707` and the diagonal coupling's `√(1 - exp (-1/2)) ≈ 0.627`.
 
-The last example runs the checkable rational form with `L = 4`: the coupling marginals and the
-per-trace sum are discharged by `decide`.
+The last example runs the rational form with `L = 4`: the coupling check and the per-trace sum
+are discharged by `decide +kernel`.
 -/
 
 set_option linter.privateModule false
@@ -65,8 +65,8 @@ theorem uniformDither_abs_measureReal_sub_le (n N : ℕ) {s σsq : ℝ} {v : ℝ
       √(2 * N * (1 / (n + 1))) := by
   refine abs_measureReal_pi_ditherMixture_sub_le_sqrt _
     (fun (t : Fin (n + 1)) _ => ((t : ℕ) : ℝ) * s)
-    (m₀ := fun _ _ => s) (m₁ := fun _ _ => 0) hσ hv (fun t t' => ?_) (cyclicCoupling_row n)
-    (cyclicCoupling_col n) (fun j => ?_) hA
+    (m₀ := fun _ _ => s) (m₁ := fun _ _ => 0) (π := fun _ => cyclicCoupling n) hσ hv
+    (fun _ => ⟨fun t t' => ?_, cyclicCoupling_row n, cyclicCoupling_col n⟩) (fun j => ?_) hA
   · unfold cyclicCoupling
     split_ifs <;> positivity
   · have hterm (t : Fin (n + 1)) : (1 / (n + 1) : ℝ) * min 1
@@ -111,32 +111,36 @@ example {v : ℝ≥0} (hv : 1 ≤ (v : ℝ)) {A : Set (Fin 2 → Fin 1 → ℝ)}
     (fun _ _ => by simp) hA).trans_eq (by norm_num), ?_⟩
   exact (Real.lt_sqrt (by norm_num)).2 (by norm_num)
 
-/-- **The diagonal coupling, never weaker than the floor.** For the same traces the diagonal
-coupling gives `√(1 - exp (-1/2))`, which is at most the floor's `√(1/2)`. -/
+/-- **The diagonal coupling.** For the same traces the diagonal coupling gives
+`√(1 - exp (-1/2))`, which is at most the floor's `√(1/2)` and above the dither bound `1/2`. -/
 example {v : ℝ≥0} (hv : 1 ≤ (v : ℝ)) {A : Set (Fin 2 → Fin 1 → ℝ)} (hA : MeasurableSet A) :
     |(Measure.pi fun _ : Fin 2 => gaussianMixture (uniformOn (Set.univ : Set (Fin 16)))
           (fun t _ => 1 + (t : ℕ) * 1) v).real A -
         (Measure.pi fun _ : Fin 2 => gaussianMixture (uniformOn (Set.univ : Set (Fin 16)))
-          (fun t _ => 0 + (t : ℕ) * 1) v).real A| ≤ √(1 / 2) := by
-  refine (abs_measureReal_pi_ditherMixture_sub_le_of_diag _
+          (fun t _ => 0 + (t : ℕ) * 1) v).real A| ≤ √(1 - Real.exp (-(1 / 2))) ∧
+      √(1 - Real.exp (-(1 / 2))) ≤ √(1 / 2) ∧ (1 / 2 : ℝ) < √(1 - Real.exp (-(1 / 2))) := by
+  refine ⟨(abs_measureReal_pi_ditherMixture_sub_le_of_diag _
     (fun (t : Fin 16) _ => ((t : ℕ) : ℝ) * 1)
-    (m₀ := fun _ _ => 1) (m₁ := fun _ _ => 0) (a := 1) one_pos hv (fun _ => by simp) hA).trans ?_
-  convert sqrt_one_sub_exp_neg_le_sqrt (1 / 2) using 3
-  norm_num
+    (m₀ := fun _ _ => 1) (m₁ := fun _ _ => 0) (a := 1) one_pos hv (fun _ => by simp) hA).trans_eq
+    (by norm_num), Real.sqrt_le_sqrt (by linarith [Real.add_one_le_exp (-(1 / 2 : ℝ))]),
+    (Real.lt_sqrt (by norm_num)).2 ?_⟩
+  -- `exp (-1/2) < 3/4`, since `exp (1/2) ≥ 3/2`
+  have hmul : Real.exp (-(1 / 2)) * Real.exp (1 / 2) = 1 := by
+    rw [← Real.exp_add]; norm_num
+  nlinarith [Real.add_one_le_exp (1 / 2 : ℝ), Real.exp_pos (-(1 / 2) : ℝ)]
 
-/-- **The checkable rational form**, for four levels and one trace: the coupling check and the
-per-trace sum are decided over `ℚ`, giving advantage at most `√(2 · 1/4)`. -/
+/-- **The rational form**, for four levels and one trace: the coupling check and the per-trace
+sum are decided over `ℚ`, giving advantage at most `√(2 · 1/4)`. -/
 example {v : ℝ≥0} (hv : 1 ≤ (v : ℝ)) {A : Set (Fin 1 → Fin 1 → ℝ)} (hA : MeasurableSet A) :
     |(Measure.pi fun _ : Fin 1 => gaussianMixture (uniformOn (Set.univ : Set (Fin 4)))
-          (fun t _ => ((1 : ℚ) : ℝ) + (((t : ℕ) : ℚ) : ℝ)) v).real A -
+          (fun t _ => (((1 + (t : ℕ) : ℕ) : ℚ) : ℝ)) v).real A -
         (Measure.pi fun _ : Fin 1 => gaussianMixture (uniformOn (Set.univ : Set (Fin 4)))
-          (fun t _ => ((0 : ℚ) : ℝ) + (((t : ℕ) : ℚ) : ℝ)) v).real A| ≤
+          (fun t _ => (((t : ℕ) : ℚ) : ℝ)) v).real A| ≤
       √(2 * (1 : ℕ) * ((1 / 4 : ℚ) : ℝ)) :=
-  abs_measureReal_pi_ditherMixture_sub_le_of_rat (T := Fin 4) _ (w := fun _ => 1 / 4)
+  abs_measureReal_pi_gaussianMixture_sub_le_sqrt_of_rat (T := Fin 4) _ (w := fun _ => 1 / 4)
     (fun t => by rw [uniformOn_real_singleton 3]; norm_num)
-    (π := fun t t' => if t' = t + 1 then 1 / 4 else 0) (by decide +kernel)
-    (fun t _ => ((t : ℕ) : ℚ))
-    (m₀ := fun _ _ => 1) (m₁ := fun _ _ => 0) (σsq := 1) (by norm_num) (by exact_mod_cast hv)
-    (by decide +kernel) hA
+    (π := fun _ t t' => if t' = t + 1 then 1 / 4 else 0) (by decide +kernel)
+    (M₀ := fun _ t _ => ((1 + (t : ℕ) : ℕ) : ℚ)) (M₁ := fun _ t _ => ((t : ℕ) : ℚ))
+    (σsq := 1) (by norm_num) (by exact_mod_cast hv) (by decide +kernel) hA
 
 end Cslib.Probability.DitherMixtureTests

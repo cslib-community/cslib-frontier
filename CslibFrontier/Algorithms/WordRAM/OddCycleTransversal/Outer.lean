@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.CompressSpec
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -125,18 +126,16 @@ private theorem octStep_framedTriple {w n k m alive : ℕ} {G : SimpleGraph (Fin
           rw [Function.update_of_ne (by omega), htW_low _ (by wram_omega)]
           simp [hne]
       refine ⟨fun v => ⟨?_, ?_⟩, ?_⟩
-      · dsimp only
-        by_cases hvm : v.val = m
-        · rw [hvm, Function.update_self]
-        · rw [Function.update_of_ne (by omega), htW_low _ (by wram_omega)]
-          exact (h01_st v).1
-      · dsimp only
-        rw [Function.update_of_ne (by wram_omega), htW_low _ (by wram_omega)]
-        exact (h01_st v).2
+      · by_cases hvm : v.val = m
+        · simp only [hvm, Function.update_self, le_refl]
+        · update_simp
+          exact (htW_low _ (by wram_omega)).trans_le (h01_st v).1
+      · update_simp [v.isLt]
+        exact (htW_low _ (by wram_omega)).trans_le (h01_st v).2
       · dsimp only
         rw [hS_new, ← hW.card_eq]
         exact ⟨hLk, fun u v hadj huW hvW => by
-          rw [Function.update_of_ne (by wram_omega), Function.update_of_ne (by wram_omega)]
+          update_simp [u.isLt, v.isLt]
           exact hcW_prop u v hadj huW hvW⟩
     · rw [ite_eq_right hLk, ite_eq_left hL_le_n]
       have hcol01_tW : ∀ v : Fin n, tW.mem (colBase n + v.val) ≤ 1 :=

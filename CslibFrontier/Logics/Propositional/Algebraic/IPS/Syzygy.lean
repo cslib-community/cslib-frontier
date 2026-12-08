@@ -1351,15 +1351,9 @@ theorem CNF.greedyCertificateFamily_mem_VNP {v : ℕ → ℕ} (φ : ∀ n, CNF (
     · refine ((PolynomiallyBounded.const 1).add
           ((hm.mul ((PolynomiallyBounded.const 2).mul hv)).add
             ((PolynomiallyBounded.const 2).mul hv))).mono_of_le fun n => ?_
-      have hd : (g n).totalDegree ≤ 1 + (φ n).length * (2 * v n) + 2 * v n := by
-        have h1 := totalDegree_rename_le
-          (summandVarEquiv (v n) ((φ n).toBoolPolys R).length)
-          (IPS.greedySummandPoly (R := R) (φ n))
-        have h2 := IPS.totalDegree_greedySummandPoly_le (R := R) (hw n)
-        rw [Fintype.card_fin] at h2
-        exact h1.trans h2
+      have := IPS.totalDegree_greedySummandPoly_le (R := R) (hw n)
       dsimp only
-      omega
+      total_degree
     · exact fun n =>
         (φ n).length * (6 * (2 * v n) + (φ n).length * (6 * (2 * v n) + 6) + 16 * v n + 8) + 1
     · fun_prop

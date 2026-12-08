@@ -14,7 +14,6 @@ import CslibFrontier.Computability.Complexity.Problems.STCON.SeedScheduler.Repla
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.JustesenBit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.RadixRounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Routines
@@ -495,16 +494,12 @@ private theorem modeLayeredCallback_parts_inSpace {k : ℕ} {State : Type} [Fint
     (budget_const (encIn := STCON.encLayeredQuery) (encB := encBool) false)
     (budget_const (encIn := encBool) true)
   have := modeLayeredEdgeQuery_inSpace ntm
-  have hleft : ComputableInSpace (fun p : STCON.LayeredQuery × Option Bool =>
+  refine ⟨hquery, sumElimFst (f := fun p : STCON.LayeredQuery × Option Bool =>
       (Sum.inr (modeLayeredEdgeQuery ntm ⟨p.1.radix, p.1.inputLength, mode, p.1.fromLayer,
         p.1.fromLabel, p.1.toLayer, p.1.toLabel, p.2⟩) : STCON.LayeredQuery ⊕ Bool))
-      (encProd STCON.encLayeredQuery (encOption encBool)) STCON.encLayeredCallback
-      (fun p => (encProd STCON.encLayeredQuery (encOption encBool) p).length) := by space
-  have hright : ComputableInSpace (fun p : Bool × Option Bool =>
-      (Sum.inr p.1 : STCON.LayeredQuery ⊕ Bool))
-      (encProd encBool (encOption encBool)) STCON.encLayeredCallback
-      (fun p => (encProd encBool (encOption encBool) p).length) := by space
-  exact ⟨hquery, sumElimFst hleft hright, hhalt⟩
+      (g := fun p : Bool × Option Bool => (Sum.inr p.1 : STCON.LayeredQuery ⊕ Bool)) ?_ ?_, hhalt⟩
+  · space
+  · space
 
 private theorem modeWeightedSubdivisionCallback_parts_inSpace {k : ℕ} {State : Type}
     [Fintype State] (ntm : MultiTapeNTM k Bool State) (mode : TargetMode) :

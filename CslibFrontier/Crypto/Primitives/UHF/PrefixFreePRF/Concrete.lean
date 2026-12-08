@@ -429,11 +429,9 @@ private theorem advantage_pureTrue_prfIdealGameOn_twoQuery_eq
       ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, hstep₀, hstep₁, PMF.bind_map,
       PMF.map_bind, PMF.pure_map, Function.comp_def]
     rfl
-  have hprob := uniformList_pair_eq_apply_true (outLen n)
-  rw [hreal, hideal, ← NNReal.coe_inj, Game.coe_advantage_pure_true_left,
-    hprob, ENNReal.toReal_inv, ENNReal.toReal_pow, ENNReal.toReal_ofNat,
-    NNReal.coe_sub (inv_le_one_of_one_le₀ (one_le_pow₀ (by norm_num))), NNReal.coe_one,
-    NNReal.coe_inv, NNReal.coe_pow, NNReal.coe_ofNat]
+  rw [hreal, hideal, Game.advantage_pure_true_left, Game.failProbability_eq, Game.succProbability,
+    uniformList_pair_eq_apply_true]
+  simp [ENNReal.toNNReal_ofNat]
 
 /-- **Two-query hash-then-PRF break on arbitrary colliding pairs**: if `H n key m₀ = H n key m₁`
 for every `keyLen n`-bit hash key, then `hashThenPRFWordRealGame` answers both `m₀` and `m₁`

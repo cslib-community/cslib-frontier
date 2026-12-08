@@ -45,9 +45,13 @@ Detected rules:
    suggesting `open Classical in` when `classical` is the first tactic.
 8. `added-import-all`: newly added `(public )?(meta )?import all <Mod>` in `CslibFrontier/`
    without a reason comment beside the import or in the module docstring (`CONTRIBUTING.md`).
-9. `foundations-mono-type`: public declaration header in `CslibFrontier/Foundations/` with a
-   top-level bare `(X : Type)` or `{X : Type}` binder instead of `Type*`, excluding declarations
-   that also bind a `Type → Type _` functor/monad and declarations annotated with
+9. `foundations-mono-type`: public declaration header or public-section `variable` command in
+   `CslibFrontier/Foundations/` with a top-level bare `(X : Type)` or `{X : Type}` binder instead
+   of `Type*`, excluding binders pinned to `Type` by a `Type → Type _` functor/monad binder, a
+   dependent `... → Type` family referencing the bound variable, or a `Type`-pinned type
+   constructor/predicate (`PartyTensor` family, `PPExpr`/`DimCalculus`, `HadamardClass`,
+   `Covering`/`CoveredBy`, `ClockedComp`/`OracleComp.interpret`, while still flagging unpinned
+   scalar/module rings such as `[Field K]`), and excluding binders annotated with
    `-- mono-type: <reason>`.
 10. `long-inline-def-by`: non-`meta` `def`/`instance` command (excluding top-level
     `def ... := by` covered by rule 7 and recursive definitions containing `termination_by` or
@@ -77,10 +81,12 @@ Detected rules:
     `encSilentOption_{none,some}`, or `{encUnary,encBits,encBool}_apply` paired with
     `List.length_{replicate,nil,cons,append}`) immediately before `omega` in a theorem/lemma body
     outside the `EncLen` closure and `CslibFrontier/Tactic/`.
-15. `supp-cases-bypass`: `simp only [...] at <h>` or `rw [...] at <h>` (single hypothesis) with
-    >= 2 `supp_norm` support lemmas, or >= 2 forward `.mp`/`.1` inversions of
-    `mem_support_*_iff`/`mem_supportWith_*_iff` within 10 lines in the same proof branch, inside a
-    theorem/lemma body outside the `SuppCases` closure and `CslibFrontier/Tactic/`.
+15. `supp-cases-bypass`: `simp only [...] at <h₁ ...>` or `rw [...] at <h₁ ...>` (one or more named
+    hypotheses, without `*` or `⊢`) with >= 2 `supp_norm` support lemmas, or >= 2 forward
+    `.mp`/`.1` inversions of `mem_support_*_iff`/`mem_supportWith_*_iff` within 10 lines in the
+    same proof branch (without crossing `have`, `by`-subproof, or `intro`/`refine`/`apply`/`exact`
+    boundaries), inside a theorem/lemma body outside the `SuppCases` closure and
+    `CslibFrontier/Tactic/`.
 16. `wram-omega-bypass`: manual `unfold`/`dsimp only` (or `simp only` for `Fits` / locally
     `@[wram_arith]` definitions) immediately before `omega` in a theorem/lemma body outside the
     `WramOmega` closure and `CslibFrontier/Tactic/` (unfolding `Fits` in a WordRAM file, unfolding
@@ -93,11 +99,12 @@ Detected rules:
     `RealizePPT` closure and `CslibFrontier/Tactic/` when that declaration does not invoke
     `realize_ppt` in tactic position (invoking `realize_ppt` in another declaration of the file or
     merely importing `Tactic.RealizePPT` does not exempt).
-18. `negligible-bypass`: manual `negligible_of_(eventually_)(coe_)le` paired nearby with a
-    `Negligible` closure combinator / `Real.toNNReal`, or >= 2 explicit `Negligible`-specific
-    closure combinators in one theorem/lemma body (excluding `not_negligible_` contradiction
-    proofs) outside the `Negligible` closure, `CslibFrontier/Crypto/Negligible*`, and
-    `CslibFrontier/Tactic/` when the file never invokes `negligible` in tactic position.
+18. `negligible-bypass`: manual `negligible_of_(eventually_)(coe_)le` paired in the same
+    statement and proof branch with a `Negligible` closure combinator / `Real.toNNReal`, or >= 2
+    explicit `Negligible`-specific closure combinators in one theorem/lemma body (excluding
+    `not_negligible_` contradiction proofs) outside the `Negligible` closure,
+    `CslibFrontier/Crypto/Negligible*`, and `CslibFrontier/Tactic/` when that declaration does not
+    invoke `negligible` in tactic position.
 19. `ennreal-to-real-bypass`: `simp only [...]` or `rw [...]` with >= 3 distinct `ennreal_toReal`
     push-through lemmas (or >= 2 including a side-condition-bearing push-through such as
     `toReal_add`, `toReal_sum`, `toReal_sub_of_le`, `tsum_toReal_eq`, `toReal_ofReal`,
@@ -126,23 +133,27 @@ Detected rules:
     and `CslibFrontier/Tactic/`).
 23. `stride-omega-bypass`: in `WordRAM` theorem/lemma bodies not invoking `stride_omega` (outside
     the `StrideOmega` closure and `CslibFrontier/Tactic/`, excluding `nlinarith`/`ring`/`Nat.clog`/
-    `Nat.log`/`Nat.pow_{add,clog,log,le_pow*,lt_pow*}`/`Real`/`ℝ`), manual single-sided strided
-    product arithmetic (`Nat.mul_{le,lt}_mul_{left,right,of_pos_left,of_pos_right}` paired on the
-    same goal—without crossing goal-selection/splitting tactics or tuple separators—and linked to
+    `Nat.log`/`Nat.iterLog`/`Nat.iterClog*`/`Nat.pow_{add,clog,log,le_pow*,lt_pow*}`/`Real`/`ℝ`),
+    manual single-sided strided product arithmetic
+    (`Nat.mul_{le,lt}_mul_{left,right,of_pos_left,of_pos_right}` paired on the same goal—without
+    crossing goal-selection/splitting tactics or tuple separators—and linked to
     `Nat.{succ_mul,mul_succ,add_one_mul,mul_add_one}`, or a `have` without `^` followed on the same
     goal by a closing tactic-level `omega`) or variable-divisor `div`/`mod` reconstruction
-    (`Nat.{div_add_mod,mul_add_div,add_mul_div_*,mul_add_mod,div_lt_of_lt_mul,lt_div_iff_mul_lt,
-    le_div_iff_mul_le}`) paired on the same goal with `div`/`mod` support or a forward closing
-    tactic-level `omega`.
+    (`Nat.{div_add_mod'?,mul_add_div,add_mul_div_*,mul_add_mod,div_lt_of_lt_mul,lt_div_iff_mul_lt,
+    le_div_iff_mul_le}`) paired on the same goal with non-trivial `div`/`mod` rewrite support
+    (excluding 1-line term-mode `have`/`let` pairs and non-arithmetic `simp`/`simpa`) or a forward
+    closing tactic-level `omega`.
 24. `growth-poly-bypass`: >= 2 `PolyBounded.*` combinator calls (or 1 paired in-branch with a
     lowercase/expression dot-notation `.{add,mul,pow,mono,max,comp}` call) in a theorem/lemma body
     outside the `growth_poly` closure, `.../ResourceBounds/Polynomial/`, and
     `CslibFrontier/Tactic/` when the file never invokes `growth_poly` in tactic position.
 25. `compute-degree-bypass`: in a univariate `Polynomial` file, a theorem/lemma body (not invoking
     `compute_degree` and excluding `MvPolynomial`/`MonomialOrder`/`totalDegree`/`degreeOf`/
-    `MLPoly`) with a combining univariate `(nat)degree_*_le` lemma supported by `compute_degree`
-    (excluding `Finset.sum`/`Finset.prod`) paired within 8 lines in the same proof scope with
-    another supported univariate `(nat)degree_*` lemma.
+    `MLPoly`) with a combining univariate `(nat)degree_*_le` / `_le_of_(degree_)le` /
+    `C_mul_X_pow_le` lemma supported by `compute_degree` paired within 8 lines in the same proof
+    branch (without crossing `have` or `calc` boundaries) with another distinct supported univariate
+    `(nat)degree_*` lemma, excluding `Finset.sum`/`Finset.prod`, strict `<`, and unsupported
+    `comp_le`.
 26. `valid-prog-bypass`: in a theorem/lemma body outside the `ValidProg` closure and
     `CslibFrontier/Tactic/` when the file never invokes `valid_prog` or `prog_cost`, a goal-side
     (no `at` clause) `simp only`/`rw` bracket with >= 2 non-pure `memoryCost_*` lemmas (or >= 2
@@ -150,10 +161,10 @@ Detected rules:
     `prog_cost`, or >= 3 `ValidProg.*`/`validProg_*` combinator calls suggesting `valid_prog`.
 27. `circuit-bound-bypass`: in a theorem/lemma with a `≤` signature not invoking `circuit_bound`
     (outside the `CircuitBound` + `Circuit/Simps` closures and `CslibFrontier/Tactic/`), a
-    qualified `{Circuit,Formula,Unbounded}.{depth,size}_*_le` call paired in the same proof scope
-    with another circuit bound lemma within 8 lines or
-    `max_le`/`Nat.add_le_add`/`Circuit.{depth,size}_wiring`/`Formula.{depth,size}_toCircuit_le`
-    within 6 lines.
+    qualified `@[circuit_bound]` `{Circuit,Formula,Unbounded}.{depth,depthWith,size}_*_le` call
+    paired at a distinct span in the same proof branch with another circuit bound lemma within 8
+    lines or `max_le`/`Nat.add_le_add`/`Circuit.{depth,depthWith,size}_{wiring,oneGate}` within 6
+    lines.
 28. `fin-index-bypass`: `simp only [...]` or `rw [...]` with >= 2 `fin_index_simps` lemmas
     (including a core `Fin` cast/comparison lemma, excluding set/list/logic/modular lemmas)
     immediately before `omega` in a theorem/lemma body outside the `FinIndex` closure and
@@ -424,6 +435,26 @@ _MONO_TYPE_CTOR_BINDER_RE = re.compile(
     r"^[({⦃][^)}⦄]*:\s*Type(?![A-Za-z0-9_'.*])\s*(?:→|->)\s*Type"
 )
 _MONO_TYPE_REASON_RE = re.compile(r"--\s*mono-type:\s*\S")
+_VAR_CMD_RE = re.compile(r"^[ \t]*variable(?![A-Za-z0-9_'])")
+_MONO_TYPE_PINNED_ANY_RE = re.compile(
+    r"\b(?:ClockedComp|HadamardClass|PPExpr|DimCalculus|Covering|CoveredBy)\b"
+)
+_MONO_TYPE_PINNED_PARTY_RE = re.compile(
+    r"\b(?:PartyTensor|UpperFunctional|SpectralPoint|AdditiveSpectralPoint|"
+    r"PricedSpace|SpectralSpace|IsPrice|prices|priceCone|twoSite)\b"
+)
+_MONO_TYPE_PARTY_OPS_RE = re.compile(r"\b(?:push|unit|prod|wire|toPricedSpace|CoveredBy)\b")
+_MONO_TYPE_UNARY_SCALAR_TCS = frozenset({
+    "CommSemiring",
+    "Field",
+    "Semiring",
+    "Ring",
+    "CommRing",
+    "AddCommGroup",
+})
+_MONO_TYPE_DEP_ARROW_RE = re.compile(r"(?:→|->)\s*Type(?![A-Za-z0-9_'.*])")
+_MONO_TYPE_FILE_CTOR_RE = re.compile(r":\s*Type(?![A-Za-z0-9_'.*])\s*(?:→|->)\s*Type")
+_MONO_TYPE_VAR_SEC_PIN_RE = re.compile(r"\b(?:ClockedComp|OracleComp\.interpret)\b")
 _IDENT_RE = re.compile(r"[A-Za-z_α-ωΑ-Ω][\w'α-ωΑ-Ω]*")
 
 _OPEN_BRACKETS = "([{⟨⦃"
@@ -492,6 +523,30 @@ _NONZERO_LIT_DENOM_RE = re.compile(
     r")"
 )
 
+# Strictly pure-proof `Mathlib.Tactic.*` modules whose public import is never needed by ordinary
+# library interfaces (verified free of public attributes/types required in declaration signatures).
+_MATHLIB_PURE_PROOF_TACTICS: tuple[str, ...] = (
+    "Abel",
+    "ByContra",
+    "Contrapose",
+    "DeriveFintype",
+    "FieldSimp",
+    "FinCases",
+    "Group",
+    "IntervalCases",
+    "Linarith",
+    "LinearCombination",
+    "Module",
+    "NormNum",
+    "Omega",
+    "Peel",
+    "Positivity",
+    "Push",
+    "Ring",
+    "SplitIfs",
+    "Tauto",
+    "WLOG",
+)
 # Strictly pure-proof `CslibFrontier.Tactic.*` modules whose public import is never needed by
 # ordinary (non-tactic-defining) library interfaces. Excludes all `.Init` attribute/simp-set
 # modules, attribute-defining `PositivityLemma`, and internal meta helper libraries (`BindChain`,
@@ -502,6 +557,7 @@ _CSLIB_PURE_PROOF_TACTICS: tuple[str, ...] = (
     "DecideParse",
     "DecideStepBand",
     "Degree",
+    "ENNRealToNNReal",
     "ENNRealToReal",
     "EncLen",
     "FOOperator",
@@ -521,11 +577,13 @@ _CSLIB_PURE_PROOF_TACTICS: tuple[str, ...] = (
     "PolyTime",
     "Realize",
     "RealizePPT",
+    "RealizeRand",
     "Space",
     "StrideOmega",
     "SumMatch",
     "SuppCases",
     "Synthesis",
+    "TotalDegree",
     "UniformRelabel",
     "UpdateSimp",
     "ValidProg",
@@ -549,13 +607,15 @@ _CSLIB_TACTIC_INIT_COMPANION: dict[str, str] = {
     "CslibFrontier.Tactic.ValidProg": "CslibFrontier.Tactic.ValidProg.Init",
     "CslibFrontier.Tactic.WramOmega": "CslibFrontier.Tactic.WramOmega.Init",
 }
+_MATHLIB_PURE_TACTIC_ALTS = "|".join(
+    re.escape(name) for name in sorted(_MATHLIB_PURE_PROOF_TACTICS, key=len, reverse=True)
+)
 _CSLIB_PURE_TACTIC_ALTS = "|".join(
     re.escape(name) for name in sorted(_CSLIB_PURE_PROOF_TACTICS, key=len, reverse=True)
 )
 _PUBLIC_TACTIC_IMPORT_RE = re.compile(
     r"^[ \t]*public\s+import\s+"
-    r"(Mathlib\.Tactic\.(?:DeriveFintype|Linarith|Ring|Omega|NormNum|Positivity|"
-    r"FieldSimp|IntervalCases|FinCases|SplitIfs)"
+    rf"(Mathlib\.Tactic\.(?:{_MATHLIB_PURE_TACTIC_ALTS})"
     rf"|CslibFrontier\.Tactic\.(?:{_CSLIB_PURE_TACTIC_ALTS}))"
     r"(?![A-Za-z0-9_.])",
     re.M,
@@ -711,8 +771,13 @@ _SUPP_IFF_NAME = (
 _SUPP_MP_DIRECT_RE = re.compile(rf"\b{_SUPP_IFF_NAME}\.(?:mp|1)(?![A-Za-z0-9_'])")
 _SUPP_MP_PAREN_OPEN_RE = re.compile(rf"\(\s*{_SUPP_IFF_NAME}(?=\s|\))")
 _SUPP_MP_DOT_SUFFIX_RE = re.compile(r"\.(?:mp|1)(?![A-Za-z0-9_'])")
-_AT_SINGLE_HYP_RE = re.compile(
-    r"^\s+at\s+([A-Za-z_α-ωΑ-Ω][\w'α-ωΑ-Ω]*)(?:\s*$|\s*(?:;|<;>|\)|,|\]|⟩))"
+_AT_HYPS_RE = re.compile(
+    r"[ \t]+at[ \t]+([A-Za-z_α-ωΑ-Ω][\w'α-ωΑ-Ω]*(?:[ \t]+[A-Za-z_α-ωΑ-Ω][\w'α-ωΑ-Ω]*)*)"
+    r"(?:[ \t]*$|[ \t]*(?:;|<;>|\)|,|\]|⟩))"
+)
+_SUPP_MP_BOUNDARY_RE = re.compile(
+    r"^\s*(?:·\s*)?(?:intro|rintro|refine'?|apply|exact)(?![A-Za-z0-9_'])"
+    r"|(?<![A-Za-z0-9_'])by\s*$"
 )
 
 # Rule 16: wram-omega-bypass
@@ -794,21 +859,26 @@ _NEG_BOUND_RE = re.compile(
     r"|Negligible\.of_(?:eventually_)?le)(?![A-Za-z0-9_'])"
 )
 _NEG_COMB_RE = re.compile(
-    r"(?:\bNegligible\.(?:add|mul|const_mul|mul_const|div_const|div_const_right|sqrt|pow|shift|"
-    r"shift_left|polynomiallyBounded(?:NNReal)?_(?:mul|div)|mul_polynomiallyBounded(?:NNReal)?|"
-    r"mul_param_(?:left|right)|sum_range_(?:const|of_le)|inv_mul_(?:left|right)|const_div|"
-    r"div_of_inv|comp_polynomiallyLowerBounded)"
-    r"|\bnegligible_(?:inv_two_pow|one_div_two_pow|const_div_two_pow|div_two_pow|mul_inv_two_pow|"
+    r"(?:\bNegligible\.(?:add|add_fun|mul|const_mul|mul_const|div_const|div_const_right|sqrt|pow|"
+    r"shift|shift_left|polynomiallyBounded(?:NNReal)?_(?:mul|div)|"
+    r"mul_polynomiallyBounded(?:NNReal)?|mul_param_(?:left|right)|sum_range_(?:const|of_le)|"
+    r"inv_mul_(?:left|right)|const_div|div_of_inv|comp_polynomiallyLowerBounded)"
+    r"|\bnegligible_(?:inv_two_pow(?:_of_polynomiallyLowerBounded)?|one_div_two_pow|"
+    r"const_div_two_pow|seven_div_two_pow|div_two_pow|mul_inv_two_pow|"
     r"choose_two_(?:mul_inv|div)_two_pow|sqrt_pow_two_div_pow_two|mul_sqrt_pow_two_div_pow_two)"
-    r"|\.(?:const_mul|mul_const|div_const|div_const_right|polynomiallyBounded(?:NNReal)?_(?:mul|div)|"
-    r"mul_polynomiallyBounded(?:NNReal)?|mul_param_(?:left|right)|shift_left))(?![A-Za-z0-9_'])"
+    r"|\.(?:add_fun|const_mul|mul_const|div_const|div_const_right|"
+    r"polynomiallyBounded(?:NNReal)?_(?:mul|div)|mul_polynomiallyBounded(?:NNReal)?|"
+    r"mul_param_(?:left|right)|shift_left))(?![A-Za-z0-9_'])"
 )
 _NEG_NEAR_COMB_RE = re.compile(
-    r"(?:\.(?:add|add_fun|mul|sqrt|pow|shift)(?![A-Za-z0-9_'])"
+    r"(?:\.(?:add|mul|sqrt|pow|shift)(?![A-Za-z0-9_'])"
     r"|\bReal\.toNNReal(?![A-Za-z0-9_'])"
     r"|\bnegligible_geometric(?![A-Za-z0-9_']))"
 )
 _NEG_POLY_LINE_RE = re.compile(r"\bPolynomiallyBounded\b")
+_NEG_HAVE_NAME_RE = re.compile(
+    r"^\s*(?:·\s*)?(?:haveI?|letI?)\s+([A-Za-z_α-ωΑ-Ω][\w'α-ωΑ-Ω]*)"
+)
 _NEG_NOT_RE = re.compile(r"\bnot_negligible_")
 
 # Rule 19: ennreal-to-real-bypass
@@ -906,7 +976,7 @@ _FITS_TOP_LINEAR_HEAD_RE = re.compile(
 # Rule 23: stride-omega-bypass
 _STRIDE_OMEGA_CALL_RE = _tactic_call_re(r"stride_omega")
 _STRIDE_EXCL_RE = re.compile(
-    r"\b(?:nlinarith|ring|Nat\.clog|Nat\.log|"
+    r"\b(?:nlinarith|ring|Nat\.clog|Nat\.log|Nat\.iter(?:C)?[Ll]og\w*|"
     r"Nat\.pow_(?:add|clog|log|le_pow\w*|lt_pow\w*)|Real\.)|ℝ"
 )
 _STRIDE_MUL_RE = re.compile(
@@ -916,12 +986,20 @@ _STRIDE_SUCC_MUL_RE = re.compile(
     r"\bNat\.(?:succ_mul|mul_succ|add_one_mul|mul_add_one)(?![A-Za-z0-9_'])"
 )
 _STRIDE_DIVMOD_RE = re.compile(
-    r"\bNat\.(?:div_add_mod|mul_add_div|add_mul_div_left|add_mul_div_right|mul_add_mod|"
+    r"\bNat\.(?:div_add_mod'?|mul_add_div|add_mul_div_left|add_mul_div_right|mul_add_mod|"
     r"div_lt_of_lt_mul|lt_div_iff_mul_lt|le_div_iff_mul_le)(?![A-Za-z0-9_'])"
 )
 _STRIDE_DIVMOD_SUP_RE = re.compile(
     r"\b(?:Nat\.div_eq_of_lt|Nat\.mod_lt|Nat\.mul_comm|mul_comm)(?![A-Za-z0-9_'])"
 )
+_STRIDE_SIMP_HEAD_RE = re.compile(r"^\s*(?:·\s*)?simpa?(?:\s+only)?(?![A-Za-z0-9_'])")
+_STRIDE_TERM_HAVE_LET_RE = re.compile(r"^\s*(?:·\s*)?(?:haveI?|letI?)\b[^\n]*:=(?!\s*by\b)")
+_STRIDE_RW_AT_RE = re.compile(r"^\s*(?:·\s*)?e?rw\s*\[[^\n]*\]\s*at(?![A-Za-z0-9_'])")
+_STRIDE_DIV_EQ_LT_RE = re.compile(r"\bNat\.div_eq_of_lt(?![A-Za-z0-9_'])")
+_STRIDE_MUL_ADD_DIV_RE = re.compile(
+    r"\bNat\.(?:mul_add_div|add_mul_div_left|add_mul_div_right)(?![A-Za-z0-9_'])"
+)
+_STRIDE_SEMI_ARITH_RE = re.compile(r"(?:;|<;>)\s*(?:omega|linarith)(?![A-Za-z0-9_'])")
 _STRIDE_CLOSING_SEMI_OMEGA_RE = re.compile(r"(?:;|<;>)[ \t]*omega(?![A-Za-z0-9_'])[ \t]*$")
 _STRIDE_SAME_LINE_OMEGA_RE = re.compile(r"(?:;|<;>)[ \t]*(?:·[ \t]*)?omega(?![A-Za-z0-9_'])")
 _STRIDE_HAVE_RE = re.compile(r"(?<![A-Za-z0-9_'])have(?![A-Za-z0-9_'])")
@@ -984,12 +1062,20 @@ _COMPUTE_DEG_CALL_RE = _tactic_call_re(r"compute_degree!?")
 _POLY_DEG_ALL_RE = re.compile(
     r"\b(?:Polynomial\.)?(?:natDegree|degree)_(?:add|sub|mul|pow|C_mul|C|X|X_pow|smul|neg|"
     r"monomial|X_sub_C|X_add_C|C_mul_X|one|natCast|ofNat|"
-    r"mul_X_pow|C_mul_X_pow|sub_C|add_C)(?:_le|_eq|_of|_C)?(?![A-Za-z0-9_'])"
+    r"mul_X_pow|C_mul_X_pow|sub_C|add_C)(?:_le_of_(?:degree_)?le|_le|_eq|_of|_C)?(?![A-Za-z0-9_'])"
 )
 _POLY_DEG_COMB_RE = re.compile(
-    r"\b(?:Polynomial\.)?(?:natDegree|degree)_(?:add|sub|mul|pow|C_mul|C_mul_X|X_pow|smul|"
-    r"monomial|X_sub_C|X_add_C)_le(?![A-Za-z0-9_'])"
+    r"\b(?:Polynomial\.)?(?:natDegree|degree)_(?:"
+    r"(?:add|sub|mul|pow|C_mul|C_mul_X|C_mul_X_pow|X_pow|smul|monomial|X_sub_C|X_add_C)_le"
+    r"|(?:add|sub|mul|pow|smul)_le_of_(?:degree_)?le"
+    r")(?![A-Za-z0-9_'])"
 )
+_POLY_DEG_SUM_PROD_RE = re.compile(
+    r"\b(?:Polynomial\.)?(?:natDegree|degree)_(?:sum|prod)_le\w*|\bFinset\.(?:sum|prod)\b|[∑∏]"
+)
+_POLY_DEG_STRICT_LT_RE = re.compile(r"\.trans_lt\b|\b(?:lt_of_le_of_lt|max_lt)\b")
+_POLY_DEG_COMP_LE_RE = re.compile(r"\b(?:Polynomial\.)?(?:natDegree|degree)_comp_le\b")
+_POLY_DEG_LT_TARGET_RE = re.compile(r"\.(?:natDegree|degree)\s*<")
 _MV_POLY_RE = re.compile(r"\b(?:MvPolynomial|MonomialOrder|totalDegree|degreeOf|MLPoly)\b")
 
 # Rule 26: valid-prog-bypass
@@ -1013,18 +1099,21 @@ _VP_LEMMA_RE = re.compile(
 
 # Rule 27: circuit-bound-bypass
 _CB_TACTIC_CALL_RE = _tactic_call_re(r"circuit_bound")
-_CB_CORE_RE = re.compile(
-    r"\b(?:(?:Unbounded\.|Circuit\.|Formula\.)"
-    r"(?:depth|size)_[A-Za-z0-9_]+_le"
-    r"|(?:depth|size)_[A-Za-z0-9_]+Circuit_le)(?![A-Za-z0-9_'])"
+_CB_QUAL_LEMMAS = (
+    r"Circuit\.(?:depth|depthWith)_(?:comp|append|pi|iterate)_le"
+    r"|Circuit\.size_balanced_le"
+    r"|Circuit\.depth_balanced_le_max"
+    r"|Formula\.(?:depth|depthWith)_toCircuit_le"
+    r"|Formula\.(?:depth|size)_bind_le"
+    r"|Unbounded\.depth_(?:constCircuit|notCircuit)_le"
 )
-_CB_CIRCUIT_QUAL_RE = re.compile(
-    r"\b(?:Circuit|Formula|Unbounded)\."
-    r"(?:depth|size)_[A-Za-z0-9_]+_le(?![A-Za-z0-9_'])"
+_CB_CIRCUIT_QUAL_RE = re.compile(rf"\b(?:{_CB_QUAL_LEMMAS})(?![A-Za-z0-9_'])")
+_CB_CORE_RE = re.compile(
+    rf"\b(?:{_CB_QUAL_LEMMAS}|(?:depth|depthWith|size)_[A-Za-z0-9_]+Circuit_le)(?![A-Za-z0-9_'])"
 )
 _CB_SUPPORT_RE = re.compile(
-    r"\b(?:max_le|Nat\.add_le_add|Circuit\.(?:depth|size)_wiring"
-    r"|Formula\.(?:depth|size)_toCircuit_le)(?![A-Za-z0-9_'])"
+    r"\b(?:max_le|Nat\.add_le_add|Circuit\.(?:depth|depthWith|size)_(?:wiring|oneGate))"
+    r"(?![A-Za-z0-9_'])"
 )
 
 # Rule 28: fin-index-bypass
@@ -1218,33 +1307,54 @@ def _has_same_line_closing_omega(line: str, match_col_end: int) -> bool:
                 return False
             init_stack.pop()
     tail = line[match_col_end:]
+    stack = list(init_stack)
+    depths: list[int] = []
+    prev = 0
     for m in _STRIDE_SAME_LINE_OMEGA_RE.finditer(tail):
-        prefix = tail[:m.start()]
-        stack = list(init_stack)
-        depths: list[int] = []
-        ok = True
-        for ch in prefix:
-            depths.append(len(stack))
+        end = m.start()
+        for idx in range(prev, end):
+            ch = tail[idx]
+            d = len(stack)
+            depths.append(d)
             if ch in "([⟨{":
                 stack.append(ch)
             elif ch in ")]⟩}":
                 if not stack:
-                    ok = False
-                    break
+                    return False
                 stack.pop()
-            elif ch == "," and len(stack) == 0:
-                ok = False
-                break
-        if not ok or len(stack) != 0:
-            continue
-        if any(depths[bm.start()] == 0 for bm in _BY_TOKEN_RE.finditer(prefix)):
-            continue
-        if any(depths[hm.start()] == 0 for hm in _STRIDE_HAVE_RE.finditer(prefix)):
-            continue
-        if any(depths[gm.start()] == 0 for gm in _STRIDE_INLINE_GOAL_BOUNDARY_RE.finditer(prefix)):
-            continue
-        return True
+            elif ch == "," and d == 0:
+                return False
+        if any(depths[bm.start()] == 0 for bm in _BY_TOKEN_RE.finditer(tail, prev, end)):
+            return False
+        if any(depths[hm.start()] == 0 for hm in _STRIDE_HAVE_RE.finditer(tail, prev, end)):
+            return False
+        if any(
+            depths[gm.start()] == 0
+            for gm in _STRIDE_INLINE_GOAL_BOUNDARY_RE.finditer(tail, prev, end)
+        ):
+            return False
+        prev = end
+        if len(stack) == 0:
+            return True
     return False
+
+
+def _stride_bracket_state(tb_body: str) -> tuple[list[int], list[bool]]:
+    """Precompute `(depth_at, top_is_sq)` before each character offset of `tb_body` in O(n)."""
+    depths: list[int] = []
+    top_sq: list[bool] = []
+    stack: list[str] = []
+    for ch in tb_body:
+        depths.append(len(stack))
+        top_sq.append(bool(stack) and stack[-1] == "[")
+        if ch in "([⟨{":
+            stack.append(ch)
+        elif ch in ")]⟩}":
+            if stack:
+                stack.pop()
+    depths.append(len(stack))
+    top_sq.append(bool(stack) and stack[-1] == "[")
+    return (depths, top_sq)
 
 
 def _stride_same_goal_within(
@@ -1257,6 +1367,7 @@ def _stride_same_goal_within(
     max_dist: int,
     *,
     scope_index: _LineScopeIndex | None = None,
+    bracket_state: tuple[list[int], list[bool]] | None = None,
 ) -> bool:
     """Whether two `stride-omega-bypass` matches lie on the same goal within `max_dist` lines.
 
@@ -1272,32 +1383,54 @@ def _stride_same_goal_within(
         lo, p_lo, hi, p_hi = ln_a, pos_a, ln_b, pos_b
     else:
         lo, p_lo, hi, p_hi = ln_b, pos_b, ln_a, pos_a
-    # Track exact bracket nesting from start of theorem body up to `p_lo`, then scan `p_lo..p_hi`.
-    stack: list[str] = []
-    for ch in tb_body[:p_lo]:
-        if ch in "([⟨{":
-            stack.append(ch)
-        elif ch in ")]⟩}":
-            if stack:
-                stack.pop()
-    base_depth = len(stack)
-    span = tb_body[p_lo:p_hi]
-    at_outer_level: list[bool] = []
-    for ch in span:
-        outer = len(stack) <= base_depth
-        at_outer_level.append(outer)
-        if ch in "([⟨{":
-            stack.append(ch)
-        elif ch in ")]⟩}":
-            if stack:
-                stack.pop()
-            if len(stack) < base_depth:
-                base_depth = len(stack)
-        elif ch == "," and outer and (not stack or stack[-1] != "["):
-            return False
-    for gm in _STRIDE_INLINE_GOAL_BOUNDARY_RE.finditer(span):
-        if at_outer_level[gm.start()]:
-            return False
+    has_comma = tb_body.find(",", p_lo, p_hi) >= 0
+    inline_goals = list(_STRIDE_INLINE_GOAL_BOUNDARY_RE.finditer(tb_body, p_lo, p_hi))
+    if has_comma or inline_goals:
+        need_outer = bool(inline_goals)
+        at_outer_level: list[bool] = []
+        if bracket_state is not None:
+            depths_arr, top_sq_arr = bracket_state
+            base_depth = depths_arr[p_lo]
+            for idx in range(p_lo, p_hi):
+                d = depths_arr[idx]
+                outer = d <= base_depth
+                if need_outer:
+                    at_outer_level.append(outer)
+                ch = tb_body[idx]
+                if ch in ")]⟩}":
+                    new_d = max(0, d - 1)
+                    if new_d < base_depth:
+                        base_depth = new_d
+                elif ch == "," and outer and not top_sq_arr[idx]:
+                    return False
+        else:
+            # Track exact bracket nesting from start of theorem body up to `p_lo`, then scan
+            # `p_lo..p_hi`.
+            stack: list[str] = []
+            for ch in tb_body[:p_lo]:
+                if ch in "([⟨{":
+                    stack.append(ch)
+                elif ch in ")]⟩}":
+                    if stack:
+                        stack.pop()
+            base_depth = len(stack)
+            for idx in range(p_lo, p_hi):
+                ch = tb_body[idx]
+                outer = len(stack) <= base_depth
+                if need_outer:
+                    at_outer_level.append(outer)
+                if ch in "([⟨{":
+                    stack.append(ch)
+                elif ch in ")]⟩}":
+                    if stack:
+                        stack.pop()
+                    if len(stack) < base_depth:
+                        base_depth = len(stack)
+                elif ch == "," and outer and (not stack or stack[-1] != "["):
+                    return False
+        for gm in inline_goals:
+            if at_outer_level[gm.start() - p_lo]:
+                return False
     if lo < hi:
         # If `lo` (or the statement head of which `lo` is a continuation) is a goal-closing or
         # goal-splitting tactic and `hi` is not indented as a continuation of that statement, they
@@ -1316,6 +1449,131 @@ def _stride_same_goal_within(
             if _STRIDE_GOAL_BOUNDARY_RE.match(syntax_lines[mid - 1]):
                 return False
     return True
+
+
+def _stride_is_simp_stmt(
+    syntax_lines: list[str],
+    scope: _LineScopeIndex,
+    ln: int,
+) -> bool:
+    """Whether 1-based line `ln` lies inside a `simp`/`simpa` tactic statement."""
+    cur_ind = _indent_of(syntax_lines[ln - 1])
+    head_floor = max(1, scope.stmt_head[ln], ln - 8)
+    for k in range(ln, head_floor - 1, -1):
+        txt = syntax_lines[k - 1]
+        if not txt.strip():
+            continue
+        k_ind = _indent_of(txt)
+        if k == ln or k_ind < cur_ind:
+            if _STRIDE_SIMP_HEAD_RE.match(txt):
+                return True
+            cur_ind = k_ind
+    return False
+
+
+def _stride_divmod_sup_valid(
+    syntax_lines: list[str],
+    scope: _LineScopeIndex,
+    dln: int,
+    dname: str,
+    sln: int,
+    sname: str,
+) -> bool:
+    """Whether a `div`/`mod` support match at `sln` genuinely pairs with `dname` at `dln`."""
+    if _stride_is_simp_stmt(syntax_lines, scope, dln) or _stride_is_simp_stmt(
+        syntax_lines, scope, sln
+    ):
+        return False
+    d_head = syntax_lines[scope.stmt_head[dln] - 1]
+    s_head = syntax_lines[scope.stmt_head[sln] - 1]
+    d_line = syntax_lines[dln - 1]
+    s_line = syntax_lines[sln - 1]
+    if sname == "Nat.div_eq_of_lt" and _STRIDE_MUL_ADD_DIV_RE.search(d_line):
+        return True
+    if dname == "Nat.div_lt_of_lt_mul":
+        return False
+    if _STRIDE_TERM_HAVE_LET_RE.match(d_head) and not _BY_TOKEN_RE.search(d_line):
+        if (
+            sname == "Nat.mod_lt"
+            and _STRIDE_TERM_HAVE_LET_RE.match(s_head)
+            and not _BY_TOKEN_RE.search(s_line)
+        ):
+            return False
+        return bool(
+            _STRIDE_RW_AT_RE.match(s_head)
+            or _STRIDE_SEMI_ARITH_RE.search(s_line)
+            or sname == "Nat.div_eq_of_lt"
+        )
+    if sname in ("Nat.mul_comm", "mul_comm"):
+        if (
+            _STRIDE_RW_AT_RE.match(s_head)
+            or _STRIDE_SEMI_ARITH_RE.search(s_line)
+            or _STRIDE_SEMI_ARITH_RE.search(d_line)
+        ):
+            return True
+        return bool(
+            _STRIDE_MUL_ADD_DIV_RE.search(d_line) and _STRIDE_DIV_EQ_LT_RE.search(d_line)
+        )
+    return bool(_STRIDE_SEMI_ARITH_RE.search(d_line))
+
+
+def _dedup_line_hits(
+    hits: list,
+    *,
+    max_per_line: int = 2,
+) -> list:
+    """Keep at most `max_per_line` entries per 1-based line (first tuple element) in order."""
+    out: list = []
+    cur_ln = -1
+    count = 0
+    for item in hits:
+        ln = item[0]
+        if ln != cur_ln:
+            cur_ln = ln
+            count = 1
+            out.append(item)
+        elif count < max_per_line:
+            count += 1
+            out.append(item)
+    return out
+
+
+def _poly_deg_excl_context(
+    sig_syn: str,
+    body_lines: list[str],
+    body_first_line: int,
+) -> tuple[set[int], dict[int, bool]]:
+    """Precompute `compute-degree-bypass` exclusion lines and per-line target-exclusion flags."""
+    sig_excl = bool(_POLY_DEG_SUM_PROD_RE.search(sig_syn) or _POLY_DEG_LT_TARGET_RE.search(sig_syn))
+    excl_lines: set[int] = set()
+    target_excl: dict[int, bool] = {}
+    # Stack of `[have_indent, header_has_excl, saw_assign]` for enclosing `have` blocks.
+    have_stack: list[list[int | bool]] = []
+    for b_idx, txt in enumerate(body_lines):
+        ln = body_first_line + b_idx
+        if (
+            _POLY_DEG_SUM_PROD_RE.search(txt)
+            or _POLY_DEG_STRICT_LT_RE.search(txt)
+            or _POLY_DEG_COMP_LE_RE.search(txt)
+            or _POLY_DEG_LT_TARGET_RE.search(txt)
+        ):
+            excl_lines.add(ln)
+        if not txt.strip():
+            target_excl[ln] = bool(have_stack[-1][1]) if have_stack else sig_excl
+            continue
+        raw_ind = _indent_of(txt)
+        while have_stack and raw_ind <= int(have_stack[-1][0]):
+            have_stack.pop()
+        if _HAVE_LINE_RE.match(txt):
+            h_excl = bool(_POLY_DEG_SUM_PROD_RE.search(txt) or _POLY_DEG_LT_TARGET_RE.search(txt))
+            have_stack.append([_proof_indent_of(txt), h_excl, ":=" in txt])
+        elif have_stack and not bool(have_stack[-1][2]):
+            if _POLY_DEG_SUM_PROD_RE.search(txt) or _POLY_DEG_LT_TARGET_RE.search(txt):
+                have_stack[-1][1] = True
+            if ":=" in txt:
+                have_stack[-1][2] = True
+        target_excl[ln] = bool(have_stack[-1][1]) if have_stack else sig_excl
+    return (excl_lines, target_excl)
 
 
 def _stride_extract_operands(stmt: str) -> set[str]:
@@ -2033,23 +2291,19 @@ def _immediately_followed_by_omega(
 def _count_supp_mp_inversions(line: str) -> int:
     """Count forward `.mp`/`.1` support-membership inversions on `line` with balanced parens."""
     count = len(_SUPP_MP_DIRECT_RE.findall(line))
-    n = len(line)
-    for m in _SUPP_MP_PAREN_OPEN_RE.finditer(line):
-        depth = 0
-        i = m.start()
-        while i < n:
-            ch = line[i]
-            if ch == "(":
-                depth += 1
-            elif ch == ")":
-                depth -= 1
-                if depth == 0:
-                    i += 1
-                    break
-            i += 1
-        else:
-            continue
-        if _SUPP_MP_DOT_SUFFIX_RE.match(line, i):
+    paren_starts = [m.start() for m in _SUPP_MP_PAREN_OPEN_RE.finditer(line)]
+    if not paren_starts:
+        return count
+    paren_close: dict[int, int] = {}
+    stack: list[int] = []
+    for idx, ch in enumerate(line):
+        if ch == "(":
+            stack.append(idx)
+        elif ch == ")" and stack:
+            paren_close[stack.pop()] = idx
+    for start in paren_starts:
+        close_idx = paren_close.get(start)
+        if close_idx is not None and _SUPP_MP_DOT_SUFFIX_RE.match(line, close_idx + 1):
             count += 1
     return count
 
@@ -3348,6 +3602,95 @@ def _has_mono_type_reason(raw_lines: list[str], cmd_first_line: int, binder_line
     return False
 
 
+def _mono_type_dep_pinned_vars(text: str) -> set[str]:
+    """Return binder variable names referenced in dependent `... → Type` clauses of `text`."""
+    pinned: set[str] = set()
+    for m in _MONO_TYPE_DEP_ARROW_RE.finditer(text):
+        start = max(0, m.start() - 80)
+        pre = text[start:m.start()]
+        colon = pre.rfind(":")
+        seg = pre[colon + 1:] if colon >= 0 else pre
+        pinned.update(_IDENT_RE.findall(seg))
+    return pinned
+
+
+def _mono_type_scalar_vars(binders: list[tuple[int, str]]) -> set[str]:
+    """Return type variables carrying algebraic scalar/module typeclasses in `binders`."""
+    out: set[str] = set()
+    for _, bt in binders:
+        s = bt.strip()
+        if not (len(s) >= 2 and s[0] == "[" and s[-1] == "]"):
+            continue
+        parts = s[1:-1].split()
+        if len(parts) == 2 and parts[0] in _MONO_TYPE_UNARY_SCALAR_TCS:
+            if _IDENT_RE.fullmatch(parts[1]):
+                out.add(parts[1])
+        elif len(parts) >= 3 and parts[0] == "Module":
+            if _IDENT_RE.fullmatch(parts[-1]):
+                out.add(parts[-1])
+    return out
+
+
+def _scope_end_for_positions(syntax: str, positions: list[int]) -> list[int]:
+    """Return closing `end` offset (or `len(syntax)`) of the innermost scope at each sorted pos."""
+    if not positions:
+        return []
+    events: list[tuple[int, str, str | None]] = [
+        (m.start(), m[2], m[3]) for m in _SCOPE_PUBLIC_RE.finditer(syntax)
+    ]
+    if "mutual" in syntax:
+        for m in re.finditer(r"(?<![A-Za-z0-9_'])in[ \t]+mutual(?![A-Za-z0-9_'])", syntax):
+            events.append((m.start(), "mutual", None))
+        events.sort(key=lambda e: e[0])
+    n_ev = len(events)
+    close_off: list[int] = [len(syntax)] * n_ev
+    stack: list[int] = []
+    mutual_depth = 0
+    for idx, (pos, kind, name) in enumerate(events):
+        if kind == "mutual":
+            mutual_depth += 1
+            continue
+        if kind == "end":
+            if name is None and mutual_depth > 0:
+                mutual_depth -= 1
+                continue
+            comps = len(name.split(".")) if name else 1
+            for _ in range(min(comps, len(stack))):
+                close_off[stack.pop()] = pos
+        else:
+            comps = len(name.split(".")) if name else 1
+            stack.extend([idx] * comps)
+    out: list[int] = []
+    ev_i = 0
+    active: list[int] = []
+    mutual_depth = 0
+    for p in positions:
+        while ev_i < n_ev and events[ev_i][0] <= p:
+            _, kind, name = events[ev_i]
+            if kind == "mutual":
+                mutual_depth += 1
+            elif kind == "end":
+                if name is None and mutual_depth > 0:
+                    mutual_depth -= 1
+                else:
+                    comps = len(name.split(".")) if name else 1
+                    del active[max(0, len(active) - comps):]
+            else:
+                comps = len(name.split(".")) if name else 1
+                active.extend([close_off[ev_i]] * comps)
+            ev_i += 1
+        out.append(active[-1] if active else len(syntax))
+    return out
+
+
+def _has_offset_in_range(sorted_offs: list[int], lo: int, hi: int) -> bool:
+    """Whether any offset in sorted `sorted_offs` lies in `[lo, hi)`."""
+    if not sorted_offs:
+        return False
+    idx = bisect.bisect_left(sorted_offs, lo)
+    return idx < len(sorted_offs) and sorted_offs[idx] < hi
+
+
 # --- Import-closure computation -----------------------------------------------------------------
 
 def _module_to_path(mod: str) -> str:
@@ -3778,9 +4121,9 @@ def scan_file(
         and rel_path not in ex.negligible
         and not rel_path.startswith("CslibFrontier/Crypto/Negligible")
         and ("Negligible" in syntax or "negligible_" in syntax)
-        and not _has_tactic_call(syntax, cmd_spans, ("negligible",), _NEG_TACTIC_CALL_RE)
     )
     has_neg_import = bool(_NEG_IMPORT_RE.search(syntax)) if check_negligible else False
+    has_file_neg_tactic: bool | None = None
     check_ennreal_to_real = (
         not is_tactic_file
         and rel_path not in ex.ennreal_to_real
@@ -3830,7 +4173,7 @@ def scan_file(
     check_circuit_bound = (
         not is_tactic_file
         and rel_path not in ex.circuit_bound
-        and ("depth_" in syntax or "size_" in syntax)
+        and ("depth_" in syntax or "depthWith_" in syntax or "size_" in syntax)
     )
     check_fin_index = (
         not is_tactic_file
@@ -3843,6 +4186,16 @@ def scan_file(
         bool(_FIN_INDEX_IMPORT_RE.search(syntax)) if check_fin_index else False
     )
     check_mono_type = rel_path.startswith("CslibFrontier/Foundations/")
+    if check_mono_type:
+        file_has_mono_ctor = bool(_MONO_TYPE_FILE_CTOR_RE.search(syntax))
+        mono_party_offs = [m.start() for m in _MONO_TYPE_PINNED_PARTY_RE.finditer(syntax)]
+        mono_sec_pin_offs = [m.start() for m in _MONO_TYPE_VAR_SEC_PIN_RE.finditer(syntax)]
+        var_sec_ends: dict[int, int] | None = None
+    else:
+        file_has_mono_ctor = False
+        mono_party_offs = []
+        mono_sec_pin_offs = []
+        var_sec_ends = None
     check_junk_boundary = (
         "log_zero" in syntax or "logb_zero" in syntax or "div_zero" in syntax
     )
@@ -4265,42 +4618,132 @@ def scan_file(
                         message=tmd_msg,
                     ))
 
-        # 9. foundations-mono-type (top-level binders only)
+        decl_off = _cmd_decl_offset(cmd_syntax)
+        decl_syntax = cmd_syntax[decl_off:]
+
+        # 9. foundations-mono-type (top-level binders on public decls and public-section `variable`)
         if check_mono_type:
-            pub_m = _PUB_DECL_RE.match(cmd_syntax)
-            if pub_m:
+            is_bare_var = decl_off == 0 and bool(_VAR_CMD_RE.match(cmd_syntax))
+            pub_m = None if is_bare_var else _PUB_DECL_RE.match(decl_syntax)
+            if is_bare_var and (not has_module or _in_section(cmd_start, pub_sections)):
+                vm = _VAR_CMD_RE.match(cmd_syntax)
+                assert vm is not None
+                binders = _top_level_binders(cmd_syntax, vm.end())
+                has_mono_type_ctor = any(
+                    _MONO_TYPE_CTOR_BINDER_RE.match(btext) for _, btext in binders
+                )
+                if not has_mono_type_ctor and not _MONO_TYPE_PINNED_ANY_RE.search(cmd_syntax):
+                    if var_sec_ends is None:
+                        var_starts = [
+                            cs for cs, ce in cmd_spans
+                            if _VAR_CMD_RE.match(syntax[cs:ce])
+                            and _cmd_decl_offset(syntax[cs:ce]) == 0
+                        ]
+                        var_sec_ends = dict(
+                            zip(var_starts, _scope_end_for_positions(syntax, var_starts))
+                        )
+                    sec_end = var_sec_ends.get(cmd_start, len(syntax))
+                    if not file_has_mono_ctor and not _has_offset_in_range(
+                        mono_sec_pin_offs, cmd_start, sec_end
+                    ):
+                        dep_pinned = _mono_type_dep_pinned_vars(cmd_syntax)
+                        scalar_vars = _mono_type_scalar_vars(binders)
+                        sec_has_party = _has_offset_in_range(mono_party_offs, cmd_start, sec_end)
+                        if not _has_mono_type_reason(raw_lines, cmd_first_line, cmd_first_line):
+                            reason_checked_ln = cmd_first_line
+                            has_reason = False
+                            for boff, btext in binders:
+                                if not _TOP_MONO_TYPE_BINDER_RE.match(btext):
+                                    continue
+                                bvars = set(_IDENT_RE.findall(btext.split(":", 1)[0]))
+                                if bvars & dep_pinned:
+                                    continue
+                                if sec_has_party and not (bvars and bvars <= scalar_vars):
+                                    continue
+                                b_line = _line_of(starts, cmd_start + boff)
+                                while reason_checked_ln < b_line:
+                                    reason_checked_ln += 1
+                                    if _MONO_TYPE_REASON_RE.search(raw_lines[reason_checked_ln - 1]):
+                                        has_reason = True
+                                        break
+                                if has_reason:
+                                    break
+                                if not _line_in_ranges(b_line, changed_ranges):
+                                    continue
+                                findings.append(Finding(
+                                    rule="foundations-mono-type",
+                                    path=rel_path,
+                                    line=b_line,
+                                    message=(
+                                        f"Public-section `variable` in `Foundations/` binds "
+                                        f"`{btext.strip()}` at universe `Type`; prefer "
+                                        "`Type*` (or an explicit universe parameter) unless "
+                                        "fixed to `Type` by an existing definition (or "
+                                        "annotate with `-- mono-type: <reason>`)."
+                                    ),
+                                ))
+            elif pub_m is not None:
                 mods, kind, decl_name = pub_m[1], pub_m[2], pub_m[3]
-                if _is_public_decl(mods, cmd_start, has_module, pub_sections):
-                    binders = _top_level_binders(cmd_syntax, pub_m.end())
+                if _is_public_decl(mods, cmd_start + decl_off, has_module, pub_sections):
+                    binders = _top_level_binders(decl_syntax, pub_m.end())
                     # A `Type → Type _` functor/monad binder (e.g. Lean core `List.filterM`/
                     # `findM?` wrappers) fixes type parameters passed through it to `Type`.
                     has_mono_type_ctor = any(
                         _MONO_TYPE_CTOR_BINDER_RE.match(btext) for _, btext in binders
                     )
                     if not has_mono_type_ctor:
-                        for boff, btext in binders:
-                            if not _TOP_MONO_TYPE_BINDER_RE.match(btext):
-                                continue
-                            b_line = _line_of(starts, cmd_start + boff)
-                            if not _line_in_ranges(b_line, changed_ranges):
-                                continue
-                            if _has_mono_type_reason(raw_lines, cmd_first_line, b_line):
-                                continue
-                            findings.append(Finding(
-                                rule="foundations-mono-type",
-                                path=rel_path,
-                                line=b_line,
-                                message=(
-                                    f"Public `{kind} {decl_name}` in `Foundations/` binds "
-                                    f"`{btext.strip()}` at universe `Type`; prefer "
-                                    "`Type*` (or an explicit universe parameter) unless "
-                                    "fixed to `Type` by an existing definition (or "
-                                    "annotate with `-- mono-type: <reason>`)."
-                                ),
-                            ))
-
-        decl_off = _cmd_decl_offset(cmd_syntax)
-        decl_syntax = cmd_syntax[decl_off:]
+                        if kind in ("structure", "class", "inductive"):
+                            check_ctx = decl_syntax
+                        else:
+                            try:
+                                mono_sig_end, _ = signature_end(decl_syntax)
+                            except ValueError:
+                                mono_sig_end = len(decl_syntax)
+                            check_ctx = decl_syntax[:mono_sig_end]
+                        if not _MONO_TYPE_PINNED_ANY_RE.search(check_ctx):
+                            dep_pinned = _mono_type_dep_pinned_vars(check_ctx)
+                            scalar_vars = _mono_type_scalar_vars(binders)
+                            has_party_pin = bool(_MONO_TYPE_PINNED_PARTY_RE.search(check_ctx)) or (
+                                "HadamardClass" in syntax and ".Mem" in check_ctx
+                            ) or (
+                                bool(mono_party_offs)
+                                and bool(_MONO_TYPE_PARTY_OPS_RE.search(check_ctx))
+                            )
+                            if not _has_mono_type_reason(raw_lines, cmd_first_line, cmd_first_line):
+                                reason_checked_ln = cmd_first_line
+                                has_reason = False
+                                for boff, btext in binders:
+                                    if not _TOP_MONO_TYPE_BINDER_RE.match(btext):
+                                        continue
+                                    bvars = set(_IDENT_RE.findall(btext.split(":", 1)[0]))
+                                    if bvars & dep_pinned:
+                                        continue
+                                    if has_party_pin and not (bvars and bvars <= scalar_vars):
+                                        continue
+                                    b_line = _line_of(starts, cmd_start + decl_off + boff)
+                                    while reason_checked_ln < b_line:
+                                        reason_checked_ln += 1
+                                        if _MONO_TYPE_REASON_RE.search(
+                                            raw_lines[reason_checked_ln - 1]
+                                        ):
+                                            has_reason = True
+                                            break
+                                    if has_reason:
+                                        break
+                                    if not _line_in_ranges(b_line, changed_ranges):
+                                        continue
+                                    findings.append(Finding(
+                                        rule="foundations-mono-type",
+                                        path=rel_path,
+                                        line=b_line,
+                                        message=(
+                                            f"Public `{kind} {decl_name}` in `Foundations/` binds "
+                                            f"`{btext.strip()}` at universe `Type`; prefer "
+                                            "`Type*` (or an explicit universe parameter) unless "
+                                            "fixed to `Type` by an existing definition (or "
+                                            "annotate with `-- mono-type: <reason>`)."
+                                        ),
+                                    ))
 
         # 10. long-inline-def-by
         measured = _measure_long_inline_def_by(
@@ -4635,81 +5078,109 @@ def scan_file(
                         "mem_support_" in tb_body or "mem_supportWith_" in tb_body
                     ):
                         seen_supp: set[int] = set()
-                        for sm in _SIMP_ONLY_OR_RW_RE.finditer(tb_body):
-                            close_idx = _matching_bracket(tb_body, sm.end() - 1)
-                            if close_idx is None:
-                                continue
-                            inside = tb_body[sm.end():close_idx]
-                            if len(_SUPP_LEMMA_RE.findall(inside)) < 2:
-                                continue
-                            after = tb_body[close_idx + 1:]
-                            nl_pos = after.find("\n")
-                            after_line = after if nl_pos < 0 else after[:nl_pos]
-                            at_m = _AT_SINGLE_HYP_RE.match(after_line)
-                            if at_m is None:
-                                continue
-                            s_ln = _line_of(starts, body_abs + sm.start())
-                            e_ln = _line_of(starts, body_abs + close_idx)
-                            if s_ln not in seen_supp and _span_in_ranges(
-                                s_ln, e_ln, changed_ranges
-                            ):
-                                hyp = at_m.group(1)
-                                findings.append(Finding(
-                                    rule="supp-cases-bypass",
-                                    path=rel_path,
-                                    line=s_ln,
-                                    message=(
-                                        f"Manual support-membership expansion at `{hyp}`; "
-                                        f"consider `supp_cases {hyp}` from "
-                                        "`CslibFrontier.Tactic.SuppCases`."
-                                    ),
-                                ))
-                                seen_supp.add(s_ln)
-                        branch_mps: list[int] = []
-                        branch_mp_indent: int | None = None
+                        supp_lem_offs = [m.start() for m in _SUPP_LEMMA_RE.finditer(tb_body)]
+                        if len(supp_lem_offs) >= 2:
+                            supp_brackets: dict[int, int] | None = None
+                            tb_len = len(tb_body)
+                            n_starts = len(starts)
+                            for sm in _SIMP_ONLY_OR_RW_RE.finditer(tb_body):
+                                if supp_brackets is None:
+                                    supp_brackets = _square_bracket_matches(tb_body)
+                                close_idx = supp_brackets.get(sm.end() - 1)
+                                if close_idx is None:
+                                    continue
+                                lo_i = bisect.bisect_left(supp_lem_offs, sm.end())
+                                if (
+                                    lo_i + 1 >= len(supp_lem_offs)
+                                    or supp_lem_offs[lo_i + 1] >= close_idx
+                                ):
+                                    continue
+                                e_ln = _line_of(starts, body_abs + close_idx)
+                                line_end = (
+                                    min(tb_len, starts[e_ln] - 1 - body_abs)
+                                    if e_ln < n_starts
+                                    else tb_len
+                                )
+                                at_m = _AT_HYPS_RE.match(tb_body, close_idx + 1, line_end)
+                                if at_m is None:
+                                    continue
+                                s_ln = _line_of(starts, body_abs + sm.start())
+                                if s_ln not in seen_supp and _span_in_ranges(
+                                    s_ln, e_ln, changed_ranges
+                                ):
+                                    hyps = at_m.group(1).split()
+                                    if len(hyps) == 1:
+                                        supp_msg = (
+                                            f"Manual support-membership expansion at `{hyps[0]}`; "
+                                            f"consider `supp_cases {hyps[0]}` from "
+                                            "`CslibFrontier.Tactic.SuppCases`."
+                                        )
+                                    else:
+                                        hyp_list = ", ".join(f"`{h}`" for h in hyps)
+                                        supp_msg = (
+                                            f"Manual support-membership expansion at {hyp_list}; "
+                                            "consider `supp_cases` from "
+                                            "`CslibFrontier.Tactic.SuppCases`."
+                                        )
+                                    findings.append(Finding(
+                                        rule="supp-cases-bypass",
+                                        path=rel_path,
+                                        line=s_ln,
+                                        message=supp_msg,
+                                    ))
+                                    seen_supp.add(s_ln)
+                        supp_scope: _LineScopeIndex | None = None
+                        prev_mp_ln: int | None = None
                         for b_idx, ln_txt in enumerate(body_lines):
                             if not ln_txt.strip():
                                 continue
-                            ln_no = body_first_line + b_idx
-                            cur_ind = _indent_of(ln_txt)
-                            if _BRANCH_BOUNDARY_RE.match(ln_txt) or (
-                                branch_mp_indent is not None and cur_ind < branch_mp_indent
-                            ):
-                                branch_mps = []
-                                branch_mp_indent = None
                             mp_count = _count_supp_mp_inversions(ln_txt)
                             if not mp_count:
                                 continue
-                            cur_pi = _proof_indent_of(ln_txt)
-                            if branch_mp_indent is not None and cur_pi != branch_mp_indent:
-                                branch_mps = []
-                                branch_mp_indent = None
-                            for _ in range(mp_count):
-                                if branch_mp_indent is None:
-                                    branch_mp_indent = cur_pi
-                                branch_mps = [ln for ln in branch_mps if ln_no - ln <= 10]
-                                branch_mps.append(ln_no)
-                                if (
-                                    len(branch_mps) >= 2
-                                    and branch_mps[0] not in seen_supp
-                                    and any(
-                                        _line_in_ranges(ln, changed_ranges) for ln in branch_mps
-                                    )
+                            ln_no = body_first_line + b_idx
+                            if supp_scope is None:
+                                supp_scope = _get_scope_index()
+                            paired_start: int | None = None
+                            if (
+                                prev_mp_ln is not None
+                                and _same_branch_within(
+                                    syntax_lines,
+                                    prev_mp_ln,
+                                    ln_no,
+                                    10,
+                                    stop_on_have=True,
+                                    scope_index=supp_scope,
+                                )
+                                and not any(
+                                    _SUPP_MP_BOUNDARY_RE.search(syntax_lines[mid - 1])
+                                    for mid in range(prev_mp_ln + 1, ln_no)
+                                )
+                            ):
+                                paired_start = prev_mp_ln
+                            elif mp_count >= 2:
+                                paired_start = ln_no
+                            if paired_start is not None:
+                                if paired_start not in seen_supp and (
+                                    _line_in_ranges(paired_start, changed_ranges)
+                                    or _line_in_ranges(ln_no, changed_ranges)
                                 ):
                                     findings.append(Finding(
                                         rule="supp-cases-bypass",
                                         path=rel_path,
-                                        line=branch_mps[0],
+                                        line=paired_start,
                                         message=(
                                             "Chained manual `.mp`/`.1` support-membership "
-                                            f"inversions (lines {branch_mps[0]}-{branch_mps[-1]}); "
+                                            f"inversions (lines {paired_start}-{ln_no}); "
                                             "consider `supp_cases` from "
                                             "`CslibFrontier.Tactic.SuppCases`."
                                         ),
                                     ))
-                                    seen_supp.add(branch_mps[0])
-                                    branch_mps = []
-                                    branch_mp_indent = None
+                                    seen_supp.add(paired_start)
+                                    prev_mp_ln = None
+                                else:
+                                    prev_mp_ln = ln_no
+                            else:
+                                prev_mp_ln = ln_no
 
                     # 16. wram-omega-bypass
                     if (
@@ -4824,55 +5295,115 @@ def scan_file(
                     # 18. negligible-bypass
                     if (
                         check_negligible
+                        and not _cmd_has_tactic_call(
+                            decl_syntax, ("negligible",), _NEG_TACTIC_CALL_RE
+                        )
                         and not _NEG_NOT_RE.search(tb_body)
                         and (
                             "negligible_" in tb_body
                             or "Negligible." in tb_body
-                            or "Negligible" in decl_syntax[:tb_body_off]
+                            or "Negligible" in sig_syn
                         )
                     ):
-                        bms = list(_NEG_BOUND_RE.finditer(tb_body))
-                        cms = list(_NEG_COMB_RE.finditer(tb_body))
+                        b_lines = sorted({
+                            _line_of(starts, body_abs + m.start())
+                            for m in _NEG_BOUND_RE.finditer(tb_body)
+                        })
+                        cm_lines = [
+                            _line_of(starts, body_abs + m.start())
+                            for m in _NEG_COMB_RE.finditer(tb_body)
+                        ]
                         neg_hit_ln: int | None = None
                         neg_kind = ""
-                        for bm in bms:
-                            pre_start = max(0, bm.start() - 180)
-                            pre_win = tb_body[pre_start:bm.start()]
-                            post_win = tb_body[bm.end():min(len(tb_body), bm.end() + 240)]
-                            # Ignore `PolynomiallyBounded` lines in both windows when scanning for
-                            # generic `.add`/`.mul` combinators, while keeping explicit `Negligible`
-                            # combinators (e.g. `h.mul_polynomiallyBounded PolynomiallyBounded.id`).
-                            cand_ln = _line_of(starts, body_abs + bm.start())
-                            comb_lines: list[int] = []
-                            for win_off, win_txt in ((pre_start, pre_win), (bm.end(), post_win)):
-                                for m in _NEG_COMB_RE.finditer(win_txt):
-                                    comb_lines.append(_line_of(starts, body_abs + win_off + m.start()))
-                                for m in _NEG_NEAR_COMB_RE.finditer(win_txt):
-                                    mln = _line_of(starts, body_abs + win_off + m.start())
-                                    if 1 <= mln <= len(syntax_lines) and not _NEG_POLY_LINE_RE.search(
-                                        syntax_lines[mln - 1]
-                                    ):
-                                        comb_lines.append(mln)
-                            if comb_lines and any(
-                                _line_in_ranges(ln, changed_ranges)
-                                for ln in (cand_ln, *comb_lines)
-                            ):
-                                neg_hit_ln = cand_ln
-                                neg_kind = "upper-bound + closure combinator"
-                                break
-                        if neg_hit_ln is None and len(cms) >= 2:
-                            cm_lines = [
-                                _line_of(starts, body_abs + cm.start()) for cm in cms
-                            ]
+                        if b_lines:
+                            neg_scope = _get_scope_index()
+                            cm_line_set = set(cm_lines)
+                            all_comb_set = set(cm_line_set)
+                            for m in _NEG_NEAR_COMB_RE.finditer(tb_body):
+                                mln = _line_of(starts, body_abs + m.start())
+                                if 1 <= mln <= len(syntax_lines) and not _NEG_POLY_LINE_RE.search(
+                                    syntax_lines[mln - 1]
+                                ):
+                                    all_comb_set.add(mln)
+                            comb_by_head: dict[int, list[int]] = {}
+                            for cln in sorted(all_comb_set):
+                                comb_by_head.setdefault(neg_scope.stmt_head[cln], []).append(cln)
+                            have_comb_entries: list[tuple[int, str]] = []
+                            for cln in sorted(all_comb_set):
+                                if 1 <= cln <= len(syntax_lines):
+                                    ct = syntax_lines[cln - 1]
+                                    if _STRIDE_TERM_HAVE_LET_RE.match(ct):
+                                        hm = _NEG_HAVE_NAME_RE.match(ct)
+                                        if hm is not None:
+                                            have_comb_entries.append((cln, hm.group(1)))
+                            have_comb_lines = [cln for cln, _ in have_comb_entries]
+                            for bln in b_lines:
+                                comb_lines: list[int] = []
+                                cands = comb_by_head.get(neg_scope.stmt_head[bln])
+                                if cands:
+                                    lo_i = bisect.bisect_left(cands, bln - 10)
+                                    hi_i = bisect.bisect_right(cands, bln + 10)
+                                    comb_lines.extend(
+                                        cln for cln in cands[lo_i:hi_i]
+                                        if _same_branch_within(
+                                            syntax_lines,
+                                            bln,
+                                            cln,
+                                            10,
+                                            stop_on_have=True,
+                                            scope_index=neg_scope,
+                                        )
+                                    )
+                                if not comb_lines and have_comb_entries:
+                                    h_lo = bisect.bisect_left(have_comb_lines, bln - 3)
+                                    h_hi = bisect.bisect_left(have_comb_lines, bln)
+                                    if h_lo < h_hi:
+                                        b_idents = set(_IDENT_RE.findall(syntax_lines[bln - 1]))
+                                        comb_lines.extend(
+                                            cln for cln, hname in have_comb_entries[h_lo:h_hi]
+                                            if hname in b_idents
+                                            and _same_branch_within(
+                                                syntax_lines,
+                                                cln,
+                                                bln,
+                                                3,
+                                                stop_on_have=False,
+                                                scope_index=neg_scope,
+                                            )
+                                            and not any(
+                                                _SUPP_MP_BOUNDARY_RE.search(
+                                                    syntax_lines[mid - 1]
+                                                )
+                                                for mid in range(cln + 1, bln)
+                                            )
+                                        )
+                                if comb_lines and any(
+                                    _line_in_ranges(ln, changed_ranges)
+                                    for ln in (bln, *comb_lines)
+                                ):
+                                    neg_hit_ln = bln
+                                    neg_kind = "upper-bound + closure combinator"
+                                    break
+                        if neg_hit_ln is None and len(cm_lines) >= 2:
                             if any(_line_in_ranges(ln, changed_ranges) for ln in cm_lines):
                                 neg_hit_ln = cm_lines[0]
-                                neg_kind = f"{len(cms)} closure combinators"
+                                neg_kind = f"{len(cm_lines)} closure combinators"
                         if neg_hit_ln is not None:
-                            if has_neg_import:
+                            if has_file_neg_tactic is None:
+                                has_file_neg_tactic = _has_tactic_call(
+                                    syntax, cmd_spans, ("negligible",), _NEG_TACTIC_CALL_RE
+                                )
+                            if has_neg_import and not has_file_neg_tactic:
                                 neg_msg = (
                                     f"Manual `Negligible` proof ({neg_kind}; "
                                     "`CslibFrontier.Tactic.Negligible` is imported, but "
                                     "`negligible` is never invoked); consider `negligible` / "
+                                    "`negligible using`."
+                                )
+                            elif has_file_neg_tactic:
+                                neg_msg = (
+                                    f"Manual `Negligible` proof ({neg_kind}) without invoking "
+                                    "`negligible` in this declaration; consider `negligible` / "
                                     "`negligible using`."
                                 )
                             else:
@@ -5086,22 +5617,43 @@ def scan_file(
                         and not _STRIDE_OMEGA_CALL_RE.search(tb_body)
                         and not _STRIDE_EXCL_RE.search(decl_syntax)
                     ):
-                        mul_hits = [
-                            (_line_of(starts, body_abs + m.start()), m.start(), m.end())
-                            for m in _STRIDE_MUL_RE.finditer(tb_body)
-                        ]
-                        succ_hits = [
-                            (_line_of(starts, body_abs + m.start()), m.start())
-                            for m in _STRIDE_SUCC_MUL_RE.finditer(tb_body)
-                        ]
-                        dm_hits = [
-                            (_line_of(starts, body_abs + m.start()), m.start(), m.end())
-                            for m in _STRIDE_DIVMOD_RE.finditer(tb_body)
-                        ]
-                        dm_sup_hits = [
-                            (_line_of(starts, body_abs + m.start()), m.start())
-                            for m in _STRIDE_DIVMOD_SUP_RE.finditer(tb_body)
-                        ]
+                        mul_hits = _dedup_line_hits(
+                            [
+                                (_line_of(starts, body_abs + m.start()), m.start(), m.end())
+                                for m in _STRIDE_MUL_RE.finditer(tb_body)
+                            ],
+                            max_per_line=2,
+                        )
+                        succ_hits = _dedup_line_hits(
+                            [
+                                (_line_of(starts, body_abs + m.start()), m.start())
+                                for m in _STRIDE_SUCC_MUL_RE.finditer(tb_body)
+                            ],
+                            max_per_line=2,
+                        )
+                        dm_hits = _dedup_line_hits(
+                            [
+                                (
+                                    _line_of(starts, body_abs + m.start()),
+                                    m.start(),
+                                    m.end(),
+                                    m.group(0),
+                                )
+                                for m in _STRIDE_DIVMOD_RE.finditer(tb_body)
+                            ],
+                            max_per_line=2,
+                        )
+                        dm_sup_hits = _dedup_line_hits(
+                            [
+                                (
+                                    _line_of(starts, body_abs + m.start()),
+                                    m.start(),
+                                    m.group(0),
+                                )
+                                for m in _STRIDE_DIVMOD_SUP_RE.finditer(tb_body)
+                            ],
+                            max_per_line=2,
+                        )
                         closing_om_hits = [
                             (
                                 body_first_line + b_idx,
@@ -5113,7 +5665,18 @@ def scan_file(
                         ]
                         st_hit_ln: int | None = None
                         st_kind = ""
-                        stride_scope = _get_scope_index() if (mul_hits or dm_hits) else None
+                        if mul_hits or dm_hits:
+                            stride_scope = _get_scope_index()
+                            stride_brackets = _stride_bracket_state(tb_body)
+                            succ_lines = [ln for ln, _ in succ_hits]
+                            dm_sup_lines = [ln for ln, _, _ in dm_sup_hits]
+                            om_lines = [ln for ln, _ in closing_om_hits]
+                        else:
+                            stride_scope = None
+                            stride_brackets = None
+                            succ_lines = []
+                            dm_sup_lines = []
+                            om_lines = []
                         for mln, mstart, mend in mul_hits:
                             m_line = syntax_lines[mln - 1]
                             if _FITS_TACTIC_CALL_RE.search(m_line):
@@ -5132,8 +5695,10 @@ def scan_file(
                                     scope_index=stride_scope,
                                 )
                             )
+                            s_lo = bisect.bisect_left(succ_lines, mln - 4)
+                            s_hi = bisect.bisect_right(succ_lines, mln + 4)
                             near_succ = [
-                                sln for sln, sstart in succ_hits
+                                sln for sln, sstart in succ_hits[s_lo:s_hi]
                                 if _stride_same_goal_within(
                                     tb_body,
                                     syntax_lines,
@@ -5143,6 +5708,7 @@ def scan_file(
                                     sstart,
                                     4,
                                     scope_index=stride_scope,
+                                    bracket_state=stride_brackets,
                                 )
                                 and _stride_a1_linked(
                                     syntax_lines, mln, sln, has_have_same, has_have_prev
@@ -5158,10 +5724,11 @@ def scan_file(
                                 has_have_prev and "^" in syntax_lines[mln - 2]
                             )
                             if (has_have_same or has_have_prev) and not has_pow_on_have:
+                                o_lo = bisect.bisect_right(om_lines, mln)
+                                o_hi = bisect.bisect_right(om_lines, mln + 3)
                                 near_om = [
-                                    oln for oln, opos in closing_om_hits
-                                    if oln > mln
-                                    and _stride_same_goal_within(
+                                    oln for oln, opos in closing_om_hits[o_lo:o_hi]
+                                    if _stride_same_goal_within(
                                         tb_body,
                                         syntax_lines,
                                         mln,
@@ -5170,6 +5737,7 @@ def scan_file(
                                         opos,
                                         3,
                                         scope_index=stride_scope,
+                                        bracket_state=stride_brackets,
                                     )
                                 ]
                                 m_col_end = body_abs + mend - starts[mln - 1]
@@ -5187,13 +5755,19 @@ def scan_file(
                                     st_kind = "strided product `have` + `omega`"
                                     break
                         if st_hit_ln is None and dm_hits:
-                            for dln, dstart, dend in dm_hits:
+                            assert stride_scope is not None
+                            for dln, dstart, dend, dname in dm_hits:
                                 d_line = syntax_lines[dln - 1]
                                 if "^" in d_line or _FITS_TACTIC_CALL_RE.search(d_line):
                                     continue
+                                ds_lo = bisect.bisect_left(dm_sup_lines, dln - 5)
+                                ds_hi = bisect.bisect_right(dm_sup_lines, dln + 5)
                                 near_dm_sup = [
-                                    sln for sln, sstart in dm_sup_hits
-                                    if _stride_same_goal_within(
+                                    sln for sln, sstart, sname in dm_sup_hits[ds_lo:ds_hi]
+                                    if _stride_divmod_sup_valid(
+                                        syntax_lines, stride_scope, dln, dname, sln, sname
+                                    )
+                                    and _stride_same_goal_within(
                                         tb_body,
                                         syntax_lines,
                                         dln,
@@ -5202,22 +5776,28 @@ def scan_file(
                                         sstart,
                                         5,
                                         scope_index=stride_scope,
+                                        bracket_state=stride_brackets,
                                     )
                                 ]
-                                near_dm_om = [
-                                    oln for oln, opos in closing_om_hits
-                                    if oln > dln
-                                    and _stride_same_goal_within(
-                                        tb_body,
-                                        syntax_lines,
-                                        dln,
-                                        dstart,
-                                        oln,
-                                        opos,
-                                        5,
-                                        scope_index=stride_scope,
-                                    )
-                                ]
+                                if d_line.lstrip().startswith("(by"):
+                                    near_dm_om = []
+                                else:
+                                    do_lo = bisect.bisect_right(om_lines, dln)
+                                    do_hi = bisect.bisect_right(om_lines, dln + 5)
+                                    near_dm_om = [
+                                        oln for oln, opos in closing_om_hits[do_lo:do_hi]
+                                        if _stride_same_goal_within(
+                                            tb_body,
+                                            syntax_lines,
+                                            dln,
+                                            dstart,
+                                            oln,
+                                            opos,
+                                            5,
+                                            scope_index=stride_scope,
+                                            bracket_state=stride_brackets,
+                                        )
+                                    ]
                                 d_col_end = body_abs + dend - starts[dln - 1]
                                 has_same_dm_om = _has_same_line_closing_omega(d_line, d_col_end)
                                 dm_partners = (*near_dm_sup, *near_dm_om)
@@ -5309,29 +5889,60 @@ def scan_file(
                         and not _COMPUTE_DEG_CALL_RE.search(tb_body)
                         and not _MV_POLY_RE.search(decl_syntax)
                     ):
-                        comb_lines = [
+                        comb_lines = sorted({
                             _line_of(starts, body_abs + m.start())
                             for m in _POLY_DEG_COMB_RE.finditer(tb_body)
-                        ]
-                        all_deg_hits = [
-                            (_line_of(starts, body_abs + m.start()), m.start())
-                            for m in _POLY_DEG_ALL_RE.finditer(tb_body)
-                        ]
+                        })
+                        all_deg_hits = _dedup_line_hits(
+                            [
+                                (_line_of(starts, body_abs + m.start()), m.start())
+                                for m in _POLY_DEG_ALL_RE.finditer(tb_body)
+                            ],
+                            max_per_line=2,
+                        )
                         if comb_lines and len(all_deg_hits) >= 2:
                             deg_scope = _get_scope_index()
+                            deg_excl_lines, deg_target_excl = _poly_deg_excl_context(
+                                sig_syn, body_lines, body_first_line
+                            )
+                            all_deg_lines = [ln for ln, _ in all_deg_hits]
+                            body_last_line = body_first_line + len(body_lines) - 1
                             for cln in comb_lines:
+                                if deg_target_excl.get(cln, False):
+                                    continue
+                                d_lo = bisect.bisect_left(all_deg_lines, cln - 8)
+                                d_hi = bisect.bisect_right(all_deg_lines, cln + 8)
                                 near_deg = [
-                                    aln for aln, _ in all_deg_hits
+                                    aln for aln, _ in all_deg_hits[d_lo:d_hi]
                                     if _same_branch_within(
                                         syntax_lines,
                                         cln,
                                         aln,
                                         8,
                                         stop_on_calc=True,
+                                        stop_on_have=True,
                                         scope_index=deg_scope,
                                     )
                                 ]
-                                if len(near_deg) >= 2 and any(
+                                if len(near_deg) < 2:
+                                    continue
+                                win_lo = max(body_first_line, min(near_deg) - 2)
+                                win_hi = min(body_last_line, max(near_deg) + 2)
+                                if any(
+                                    eln in deg_excl_lines
+                                    and _same_branch_within(
+                                        syntax_lines,
+                                        cln,
+                                        eln,
+                                        10,
+                                        stop_on_calc=True,
+                                        stop_on_have=True,
+                                        scope_index=deg_scope,
+                                    )
+                                    for eln in range(win_lo, win_hi + 1)
+                                ):
+                                    continue
+                                if any(
                                     _line_in_ranges(ln, changed_ranges) for ln in near_deg
                                 ):
                                     findings.append(Finding(
@@ -5445,74 +6056,97 @@ def scan_file(
                     # 27. circuit-bound-bypass
                     if (
                         check_circuit_bound
-                        and ("depth_" in tb_body or "size_" in tb_body)
+                        and ("depth_" in tb_body or "depthWith_" in tb_body or "size_" in tb_body)
                         and not _CB_TACTIC_CALL_RE.search(tb_body)
                         and "≤" in sig_syn
                     ):
-                        core_hits = [
-                            (_line_of(starts, body_abs + m.start()), m.start())
-                            for m in _CB_CORE_RE.finditer(tb_body)
-                        ]
-                        qual_lines = [
-                            _line_of(starts, body_abs + m.start())
-                            for m in _CB_CIRCUIT_QUAL_RE.finditer(tb_body)
-                        ]
-                        sup_lines = [
-                            _line_of(starts, body_abs + m.start())
-                            for m in _CB_SUPPORT_RE.finditer(tb_body)
-                        ]
-                        cb_scope = _get_scope_index() if qual_lines else None
-                        for qln in qual_lines:
-                            near_core = [
-                                aln for aln, _ in core_hits
-                                if _same_branch_within(
-                                    syntax_lines,
-                                    qln,
-                                    aln,
-                                    8,
-                                    stop_on_calc=True,
-                                    scope_index=cb_scope,
-                                )
-                            ]
-                            near_sup = [
-                                sln for sln in sup_lines
-                                if _same_branch_within(
-                                    syntax_lines,
-                                    qln,
-                                    sln,
-                                    6,
-                                    stop_on_calc=True,
-                                    scope_index=cb_scope,
-                                )
-                            ]
-                            if len(near_core) >= 2 and any(
-                                _line_in_ranges(ln, changed_ranges) for ln in near_core
-                            ):
-                                findings.append(Finding(
-                                    rule="circuit-bound-bypass",
-                                    path=rel_path,
-                                    line=qln,
-                                    message=(
-                                        f"Chained manual circuit/formula depth/size bounds "
-                                        f"({len(near_core)} lemmas); consider `circuit_bound` from "
-                                        "`CslibFrontier.Tactic.CircuitBound`."
-                                    ),
-                                ))
-                                break
-                            if near_sup and any(
-                                _line_in_ranges(ln, changed_ranges) for ln in (qln, *near_sup)
-                            ):
-                                findings.append(Finding(
-                                    rule="circuit-bound-bypass",
-                                    path=rel_path,
-                                    line=qln,
-                                    message=(
-                                        "Manual circuit/formula depth/size bound paired with "
-                                        "`max_le`/`add_le_add`/wiring plumbing; consider "
-                                        "`circuit_bound` from `CslibFrontier.Tactic.CircuitBound`."
-                                    ),
-                                ))
-                                break
+                        qual_hits = _dedup_line_hits(
+                            [
+                                (_line_of(starts, body_abs + m.start()), m.start())
+                                for m in _CB_CIRCUIT_QUAL_RE.finditer(tb_body)
+                            ],
+                            max_per_line=1,
+                        )
+                        if qual_hits:
+                            core_hits = _dedup_line_hits(
+                                [
+                                    (_line_of(starts, body_abs + m.start()), m.start())
+                                    for m in _CB_CORE_RE.finditer(tb_body)
+                                ],
+                                max_per_line=2,
+                            )
+                            sup_hits = _dedup_line_hits(
+                                [
+                                    (_line_of(starts, body_abs + m.start()), m.start())
+                                    for m in _CB_SUPPORT_RE.finditer(tb_body)
+                                ],
+                                max_per_line=2,
+                            )
+                            core_lines = [ln for ln, _ in core_hits]
+                            sup_lines = [ln for ln, _ in sup_hits]
+                            cb_scope = _get_scope_index()
+                            for qln, qoff in qual_hits:
+                                c_lo = bisect.bisect_left(core_lines, qln - 8)
+                                c_hi = bisect.bisect_right(core_lines, qln + 8)
+                                near_core = [
+                                    (aln, aoff) for aln, aoff in core_hits[c_lo:c_hi]
+                                    if _same_branch_within(
+                                        syntax_lines,
+                                        qln,
+                                        aln,
+                                        8,
+                                        stop_on_calc=True,
+                                        scope_index=cb_scope,
+                                    )
+                                ]
+                                s_lo = bisect.bisect_left(sup_lines, qln - 6)
+                                s_hi = bisect.bisect_right(sup_lines, qln + 6)
+                                near_sup = [
+                                    sln for sln, soff in sup_hits[s_lo:s_hi]
+                                    if soff != qoff
+                                    and _same_branch_within(
+                                        syntax_lines,
+                                        qln,
+                                        sln,
+                                        6,
+                                        stop_on_calc=True,
+                                        scope_index=cb_scope,
+                                    )
+                                ]
+                                if (
+                                    len(near_core) >= 2
+                                    and any(aoff != qoff for _, aoff in near_core)
+                                    and any(
+                                        _line_in_ranges(aln, changed_ranges)
+                                        for aln, _ in near_core
+                                    )
+                                ):
+                                    findings.append(Finding(
+                                        rule="circuit-bound-bypass",
+                                        path=rel_path,
+                                        line=qln,
+                                        message=(
+                                            f"Chained manual circuit/formula depth/size bounds "
+                                            f"({len(near_core)} lemmas); consider `circuit_bound` "
+                                            "from `CslibFrontier.Tactic.CircuitBound`."
+                                        ),
+                                    ))
+                                    break
+                                if near_sup and any(
+                                    _line_in_ranges(ln, changed_ranges) for ln in (qln, *near_sup)
+                                ):
+                                    findings.append(Finding(
+                                        rule="circuit-bound-bypass",
+                                        path=rel_path,
+                                        line=qln,
+                                        message=(
+                                            "Manual circuit/formula depth/size bound paired with "
+                                            "`max_le`/`add_le_add`/wiring plumbing; consider "
+                                            "`circuit_bound` from "
+                                            "`CslibFrontier.Tactic.CircuitBound`."
+                                        ),
+                                    ))
+                                    break
 
                     # 28. fin-index-bypass
                     if check_fin_index and "Fin." in tb_body and "omega" in tb_body:

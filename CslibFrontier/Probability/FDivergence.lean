@@ -351,9 +351,8 @@ theorem efDiv_eq_zero_iff {f : ℝ → ℝ} {recTop : ℝ≥0∞} (hf_nn : ∀ t
     have hf_le : f ((p x).toReal / (q x).toReal) ≤ 0 := ENNReal.ofReal_eq_zero.mp hof
     have hdiv1 : (p x).toReal / (q x).toReal = 1 :=
       hf0 _ ht_nn (le_antisymm hf_le (hf_nn _ ht_nn))
-    have hq_pos : 0 < (q x).toReal := ENNReal.toReal_pos hqx (q.apply_ne_top x)
-    have heq_real : (p x).toReal = (q x).toReal := (div_eq_one_iff_eq hq_pos.ne').mp hdiv1
-    exact (ENNReal.toReal_eq_toReal_iff' (p.apply_ne_top x) (q.apply_ne_top x)).mp heq_real
+    ennreal_to_real
+    exact (div_eq_one_iff_eq (ENNReal.toReal_pos hqx (q.apply_ne_top x)).ne').mp hdiv1
   have hle : ∀ x, q x ≤ p x := fun x => by
     rcases eq_or_ne (q x) 0 with hq0 | hq0
     · simp [hq0]

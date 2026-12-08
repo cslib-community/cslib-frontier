@@ -20,6 +20,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.Rewinding
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Schnorr's protocol is a proof of knowledge of discrete logarithms
@@ -438,10 +439,10 @@ theorem advantage_chvzkGame_andProof_schnorrProbFamily_le {σ : Type} (setup : �
     (fun j => andProof_specialHVZK (F.efficientSpecialHVZK_schnorr_ideal.specialHVZK j)
       (F.efficientSpecialHVZK_schnorr_ideal.specialHVZK j))
     (fun i hi x y _ c => by
-      obtain ⟨d, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hi
+      supp_cases hi with ⟨d, -, rfl⟩
       exact F.closeTo_transcript_andProof_schnorrProbFamily (n, d) x y c)
     (fun i hi => by
-      obtain ⟨d, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hi
+      supp_cases hi
       rw [← ENNReal.add_div, one_add_one_eq_two]
       exact le_of_eq (by simp)) A).trans_eq (by ext; push_cast; ring)
 
@@ -464,9 +465,7 @@ theorem computationalSpecialHVZK_andProof_schnorr (setup : ℕ → PMF F.Desc) :
       (fun _ => 0) where
   ppt := isPPT_andSimulator rfl (fun _ => rfl) F.isPPT_schnorrSimulator F.isPPT_schnorrSimulator
   accepts i y c := one_sub_zero_le_toOuterMeasure fun tz htz => by
-    simp only [andSimulator, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at htz
-    obtain ⟨a, ha, b, hb, rfl⟩ := htz
+    supp_cases htz [andSimulator] with ⟨a, ha, b, hb, rfl⟩
     exact andProof_accepts_iff.mpr
       ⟨F.mem_support_schnorrSimulator_accepts i y.1 c ha,
        F.mem_support_schnorrSimulator_accepts i y.2 c hb⟩
@@ -613,10 +612,10 @@ theorem advantage_chvzkGame_schnorrOrProbFamily_le {σ : Type} (setup : ℕ → 
     (fun j => orProof_specialHVZK (F.efficientSpecialHVZK_schnorr_ideal.specialHVZK j)
       (F.efficientSpecialHVZK_schnorr_ideal.specialHVZK j))
     (fun i hi _ _ hxy c => by
-      obtain ⟨d, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hi
+      supp_cases hi with ⟨d, -, rfl⟩
       exact F.closeTo_transcript_schnorrOrProbFamily (n, d) hxy c)
     (fun i hi => by
-      obtain ⟨d, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hi
+      supp_cases hi
       rw [show (((3 / 2 ^ n : ℝ≥0)) : ℝ≥0∞) = 3 / 2 ^ n by simp,
         ← ENNReal.add_div, ← ENNReal.add_div]
       norm_num) A).trans_eq (by ext; push_cast; ring)
@@ -642,9 +641,7 @@ theorem computationalSpecialHVZK_orProof_schnorr (setup : ℕ → PMF F.Desc) :
     F.computableInPolyTime_schnorrSubChallengeWord F.schnorrSubChallengeWord_eq
     F.isPPT_schnorrSimulator F.isPPT_schnorrSimulator
   accepts i y c := one_sub_zero_le_toOuterMeasure fun tz htz => by
-    simp only [orSimulator, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at htz
-    obtain ⟨c₀, -, a, ha, b, hb, rfl⟩ := htz
+    supp_cases htz [orSimulator] with ⟨c₀, -, a, ha, b, hb, rfl⟩
     exact orProofWith_accepts_iff.mpr
       ⟨F.mem_support_schnorrSimulator_accepts i y.1 c₀ ha,
        F.mem_support_schnorrSimulator_accepts i y.2 (c - c₀) hb⟩
@@ -739,12 +736,12 @@ theorem advantage_chvzkGame_parallelRepetition_schnorrProbFamily_le {σ : Type}
     (fun j => parallelRepetition_specialHVZK (k := k j)
       (F.efficientSpecialHVZK_schnorr_ideal.specialHVZK j))
     (fun i hi α u _ c => by
-      obtain ⟨d, hd, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hi
+      supp_cases hi with ⟨d, hd, rfl⟩
       refine (F.closeTo_transcript_parallelRepetition_schnorrProbFamily k (n, d) α u c).mono ?_
       rw [ENNReal.coe_le_coe]
       exact div_le_div_of_nonneg_right (Nat.cast_le.mpr (hk d hd)) zero_le)
     (fun i hi => by
-      obtain ⟨d, hd, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hi
+      supp_cases hi with ⟨d, hd, rfl⟩
       rw [mul_one_div, show (((K : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) = (K : ℝ≥0∞) / 2 ^ n by simp]
       exact ENNReal.div_le_div_right (Nat.cast_le.mpr (hk d hd)) _) A).trans_eq
     (by ext; push_cast; ring)
@@ -773,9 +770,8 @@ theorem computationalSpecialHVZK_parallelRepetition_schnorr
       (fun _ => 0) where
   ppt := isPPT_parallelSimulator k F.isPPT_schnorrSimulator
   accepts i y c := one_sub_zero_le_toOuterMeasure fun tz htz => by
-    simp only [parallelSimulator, ProbComp.eval_map, ProbComp.eval_pi_eq_piFin,
-      PMF.mem_support_map_iff, PMF.mem_support_piFin_iff] at htz
-    obtain ⟨v, hv, rfl⟩ := htz
+    supp_cases htz [parallelSimulator, ProbComp.eval_pi_eq_piFin, PMF.mem_support_piFin_iff] with
+      ⟨v, hv, rfl⟩
     exact parallelRepetition_accepts_iff.mpr fun j =>
       F.mem_support_schnorrSimulator_accepts i y (c j) (hv j)
   indistinguishable _ A _ := by

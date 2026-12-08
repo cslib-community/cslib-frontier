@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Space
 import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Polynomial
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -272,15 +273,13 @@ theorem exists_adviceEval_of_PSPACE_subset_PPoly
         length_evalPrefix_le_of_le hm.le (Cb m) hrb
       have hl : (evalPrefix (Cl m)).length ≤ bb N :=
         length_evalPrefix_le_of_le hm.le (Cl m) hrl
-      simp only [encProd_apply, encBits_apply, List.length_append, length_delimit]
-      omega
+      enc_len
   · -- the advice computes `f x`
     have hg : (f x).length ≤ q.eval N := by
       have h1 := hb₀le x
       have h2 := (hq x.length).2
       have h3 : q.eval x.length ≤ q.eval N := _root_.Polynomial.eval_mono q hx
-      simp only [encBits_apply] at h1
-      omega
+      enc_len at h1
     have hM : 2 * (f x).length + x.length ≤ A.length := by
       rw [hAlen]
       simp only [M]
