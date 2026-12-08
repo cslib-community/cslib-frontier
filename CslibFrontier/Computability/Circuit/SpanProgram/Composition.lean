@@ -25,8 +25,9 @@ rather than claiming a finished cited endpoint.
 
 * Pure `MonotoneSpanProgram` combinators (`singleton`, `or`, `and`) over a field `F`: additive
   row-dimension identities (`P₁.rowDim i + P₂.rowDim i`), explicit column-vector `mulVec` block
-  identities (`or_mulVec_inl`, `or_mulVec_inr`, `and_mulVec_inl`, `and_mulVec_inr`), and exact
-  acceptance equivalences (`singleton_accepts_iff`, `or_accepts_iff`, `and_accepts_iff`).
+  identities (`or_mulVec_inl`, `or_mulVec_inr`, `and_mulVec_inl`, `and_mulVec_inr`), exact
+  acceptance equivalences (`singleton_accepts_iff`, `or_accepts_iff`, `and_accepts_iff`), and
+  constructive recombination weight combinators (`recombWeights*`).
 * Cryptographic `AccessStructure` / `linearShare` composition bridges live separately in
   `CslibFrontier/Crypto/Protocols/SecretSharing/Massey.lean` and
   `CslibFrontier/Crypto/Protocols/SecretSharing/AccessStructure/Linear.lean`.
@@ -40,6 +41,11 @@ rather than claiming a finished cited endpoint.
   disjoint auxiliary columns.
 * `Cslib.Circuits.MonotoneSpanProgram.and`: AND-composition `P₁.and P₂` splitting coordinate `0`
   via column `1` over disjoint auxiliary columns.
+* `Cslib.Circuits.MonotoneSpanProgram.recombWeightsSingleton`,
+  `Cslib.Circuits.MonotoneSpanProgram.recombWeightsOrLeft`,
+  `Cslib.Circuits.MonotoneSpanProgram.recombWeightsOrRight`,
+  `Cslib.Circuits.MonotoneSpanProgram.recombWeightsAnd`: constructive row-weight combinators
+  lifting recombination witnesses across `singleton`, `or`, and `and`.
 
 ## Main results
 
@@ -61,6 +67,15 @@ rather than claiming a finished cited endpoint.
   `Cslib.Circuits.MonotoneSpanProgram.and_mulVec_inr`: block structure of `P₁.and P₂`.
 * `Cslib.Circuits.MonotoneSpanProgram.and_accepts_iff`: AND-composition acceptance equivalence
   (after Karchmer and Wigderson, 1993).
+* `Cslib.Circuits.MonotoneSpanProgram.sum_vecMul_recombWeightsSingleton`,
+  `Cslib.Circuits.MonotoneSpanProgram.sum_vecMul_recombWeightsOrLeft`,
+  `Cslib.Circuits.MonotoneSpanProgram.sum_vecMul_recombWeightsOrRight`,
+  `Cslib.Circuits.MonotoneSpanProgram.sum_vecMul_recombWeightsAnd`: target-vector correctness
+  for the constructive recombination combinators.
+* `Cslib.Circuits.MonotoneSpanProgram.sum_dotProduct_recombWeightsOrLeft`,
+  `Cslib.Circuits.MonotoneSpanProgram.sum_dotProduct_recombWeightsOrRight`,
+  `Cslib.Circuits.MonotoneSpanProgram.sum_dotProduct_recombWeightsAnd_eq_add`: block
+  recombination dot-product decompositions.
 
 ## References
 
@@ -417,6 +432,230 @@ theorem and_accepts_iff (P₁ P₂ : MonotoneSpanProgram F Party) (s : Finset Pa
         exact congrFun (hv2_null i hi) r₂
 
 end BinaryOps
+
+section RecombinationCombinators
+
+variable {F Party : Type*} [Field F]
+
+/-- Explicit unit row-weight family for `singleton F p`. -/
+@[expose] def recombWeightsSingleton (F : Type*) [One F] {Party : Type*} [DecidableEq Party]
+    (p : Party) (s : Finset Party) (i : s) : Fin ((singleton F p).rowDim i.val) → F :=
+  fun _ => 1
+
+/-- Correctness of `recombWeightsSingleton` whenever `p ∈ s`. -/
+theorem sum_vecMul_recombWeightsSingleton [DecidableEq Party] (p : Party) {s : Finset Party}
+    (hp : p ∈ s) :
+    ∑ i : s, Matrix.vecMul (recombWeightsSingleton F p s i) ((singleton F p).matrix i.val) =
+      (singleton F p).target := by
+  ext j
+  have hj : j = 0 := Fin.ext (Nat.eq_zero_of_le_zero (Nat.le_of_lt_succ j.isLt))
+  subst hj
+  simp only [Finset.sum_apply, Matrix.vecMul, dotProduct, target, Pi.single_eq_same]
+  rw [Finset.sum_eq_single ⟨p, hp⟩]
+  · change (∑ _ : Fin ((singleton F p).rowDim p),
+      recombWeightsSingleton F p s ⟨p, hp⟩ _ * 1) = 1
+    simp [recombWeightsSingleton, singleton_rowDim_self]
+  · intro i _ hne
+    have hp' : i.val ≠ p := fun h => hne (Subtype.ext h)
+    change (∑ _ : Fin ((singleton F p).rowDim i.val),
+      recombWeightsSingleton F p s i _ * 1) = 0
+    simp [singleton_rowDim_of_ne hp']
+  · exact fun hnot => absurd (Finset.mem_univ _) hnot
+
+/-- Pad a `P₁` row-weight family by `0` on the `P₂` block for `P₁.or P₂`. -/
+@[expose] def recombWeightsOrLeft (P₁ P₂ : MonotoneSpanProgram F Party) {s : Finset Party}
+    (w₁ : (i : s) → Fin (P₁.rowDim i.val) → F) (i : s) :
+    Fin ((P₁.or P₂).rowDim i.val) → F :=
+  Fin.addCases (w₁ i) 0
+
+/-- Pad a `P₂` row-weight family by `0` on the `P₁` block for `P₁.or P₂`. -/
+@[expose] def recombWeightsOrRight (P₁ P₂ : MonotoneSpanProgram F Party) {s : Finset Party}
+    (w₂ : (i : s) → Fin (P₂.rowDim i.val) → F) (i : s) :
+    Fin ((P₁.or P₂).rowDim i.val) → F :=
+  Fin.addCases 0 (w₂ i)
+
+/-- Combine `P₁` and `P₂` row-weight families into a row-weight family for `P₁.and P₂`. -/
+@[expose] def recombWeightsAnd (P₁ P₂ : MonotoneSpanProgram F Party) {s : Finset Party}
+    (w₁ : (i : s) → Fin (P₁.rowDim i.val) → F)
+    (w₂ : (i : s) → Fin (P₂.rowDim i.val) → F) (i : s) :
+    Fin ((P₁.and P₂).rowDim i.val) → F :=
+  Fin.addCases (w₁ i) (w₂ i)
+
+private theorem cons_append_zero_eq_single (m₁ m₂ : ℕ) :
+    Fin.cons (α := fun _ => F) (1 : F) (Fin.append (0 : Fin m₁ → F) (0 : Fin m₂ → F)) =
+      Pi.single (0 : Fin ((m₁ + m₂) + 1)) (1 : F) := by
+  ext j
+  induction j using Fin.cases with
+  | zero => simp
+  | succ j => refine Fin.addCases (fun _ => by simp) (fun _ => by simp) j
+
+private theorem fin_tail_target (P : MonotoneSpanProgram F Party) : Fin.tail P.target = 0 := by
+  ext j
+  simp [target, Fin.tail]
+
+private theorem fin_tail_zero (m : ℕ) : Fin.tail (0 : Fin (m + 1) → F) = 0 := rfl
+
+private theorem sum_vecMul_or_combine (P₁ P₂ : MonotoneSpanProgram F Party) {s : Finset Party}
+    (w : (i : s) → Fin ((P₁.or P₂).rowDim i.val) → F)
+    (w₁ : (i : s) → Fin (P₁.rowDim i.val) → F)
+    (w₂ : (i : s) → Fin (P₂.rowDim i.val) → F)
+    (hwl : ∀ i r₁, w i (Fin.castAdd (P₂.rowDim i.val) r₁) = w₁ i r₁)
+    (hwr : ∀ i r₂, w i (Fin.natAdd (P₁.rowDim i.val) r₂) = w₂ i r₂) :
+    ∑ i : s, Matrix.vecMul (w i) ((P₁.or P₂).matrix i.val) =
+      Fin.cons (α := fun _ => F)
+        ((∑ i : s, Matrix.vecMul (w₁ i) (P₁.matrix i.val)) 0 +
+          (∑ i : s, Matrix.vecMul (w₂ i) (P₂.matrix i.val)) 0)
+        (Fin.append (Fin.tail (∑ i : s, Matrix.vecMul (w₁ i) (P₁.matrix i.val)))
+          (Fin.tail (∑ i : s, Matrix.vecMul (w₂ i) (P₂.matrix i.val)))) := by
+  ext j
+  simp only [Finset.sum_apply, Matrix.vecMul, dotProduct]
+  have hterm : ∀ i : s,
+      ∑ r : Fin ((P₁.or P₂).rowDim i.val), w i r * (P₁.or P₂).matrix i.val r j =
+        (∑ r₁ : Fin (P₁.rowDim i.val),
+            w₁ i r₁ * (P₁.or P₂).matrix i.val (finSumFinEquiv (Sum.inl r₁)) j) +
+          (∑ r₂ : Fin (P₂.rowDim i.val),
+            w₂ i r₂ * (P₁.or P₂).matrix i.val (finSumFinEquiv (Sum.inr r₂)) j) := fun i => by
+    change ∑ r : Fin (P₁.rowDim i.val + P₂.rowDim i.val), _ = _
+    rw [Fin.sum_univ_add]
+    simp only [hwl, hwr, finSumFinEquiv_apply_left, finSumFinEquiv_apply_right]
+  simp_rw [hterm, Finset.sum_add_distrib, or_matrix_inl, or_matrix_inr]
+  revert j
+  dsimp only [or]
+  intro j
+  induction j using Fin.cases with
+  | zero => simp
+  | succ j =>
+    refine Fin.addCases (fun j₁ => ?_) (fun j₂ => ?_) j
+    · simp [Fin.tail, Matrix.vecMul, dotProduct]
+    · simp [Fin.tail, Matrix.vecMul, dotProduct]
+
+/-- Correctness of `recombWeightsOrLeft`: any valid `P₁` witness lifts to `P₁.or P₂`. -/
+theorem sum_vecMul_recombWeightsOrLeft (P₁ P₂ : MonotoneSpanProgram F Party) {s : Finset Party}
+    (w₁ : (i : s) → Fin (P₁.rowDim i.val) → F)
+    (hw₁ : ∑ i : s, Matrix.vecMul (w₁ i) (P₁.matrix i.val) = P₁.target) :
+    ∑ i : s, Matrix.vecMul (recombWeightsOrLeft P₁ P₂ w₁ i) ((P₁.or P₂).matrix i.val) =
+      (P₁.or P₂).target := by
+  have h := sum_vecMul_or_combine P₁ P₂ (recombWeightsOrLeft P₁ P₂ w₁) w₁ (fun _ => 0)
+    (fun _ _ => by simp [recombWeightsOrLeft]) (fun _ _ => by simp [recombWeightsOrLeft])
+  rw [hw₁, show ∑ i : s, Matrix.vecMul (0 : Fin (P₂.rowDim i.val) → F) (P₂.matrix i.val) = 0
+      from by simp, fin_tail_target, fin_tail_zero] at h
+  refine h.trans ?_
+  simp only [target, Pi.single_eq_same, Pi.zero_apply, add_zero]
+  exact cons_append_zero_eq_single (F := F) P₁.tailDim P₂.tailDim
+
+/-- Correctness of `recombWeightsOrRight`: any valid `P₂` witness lifts to `P₁.or P₂`. -/
+theorem sum_vecMul_recombWeightsOrRight (P₁ P₂ : MonotoneSpanProgram F Party) {s : Finset Party}
+    (w₂ : (i : s) → Fin (P₂.rowDim i.val) → F)
+    (hw₂ : ∑ i : s, Matrix.vecMul (w₂ i) (P₂.matrix i.val) = P₂.target) :
+    ∑ i : s, Matrix.vecMul (recombWeightsOrRight P₁ P₂ w₂ i) ((P₁.or P₂).matrix i.val) =
+      (P₁.or P₂).target := by
+  have h := sum_vecMul_or_combine P₁ P₂ (recombWeightsOrRight P₁ P₂ w₂) (fun _ => 0) w₂
+    (fun _ _ => by simp [recombWeightsOrRight]) (fun _ _ => by simp [recombWeightsOrRight])
+  rw [show ∑ i : s, Matrix.vecMul (0 : Fin (P₁.rowDim i.val) → F) (P₁.matrix i.val) = 0
+      from by simp, hw₂, fin_tail_target, fin_tail_zero] at h
+  refine h.trans ?_
+  simp only [target, Pi.single_eq_same, Pi.zero_apply, zero_add]
+  exact cons_append_zero_eq_single (F := F) P₁.tailDim P₂.tailDim
+
+/-- Correctness of `recombWeightsAnd`: valid `P₁` and `P₂` witnesses combine into a valid witness
+for `P₁.and P₂`. -/
+theorem sum_vecMul_recombWeightsAnd (P₁ P₂ : MonotoneSpanProgram F Party) {s : Finset Party}
+    (w₁ : (i : s) → Fin (P₁.rowDim i.val) → F)
+    (w₂ : (i : s) → Fin (P₂.rowDim i.val) → F)
+    (hw₁ : ∑ i : s, Matrix.vecMul (w₁ i) (P₁.matrix i.val) = P₁.target)
+    (hw₂ : ∑ i : s, Matrix.vecMul (w₂ i) (P₂.matrix i.val) = P₂.target) :
+    ∑ i : s, Matrix.vecMul (recombWeightsAnd P₁ P₂ w₁ w₂ i) ((P₁.and P₂).matrix i.val) =
+      (P₁.and P₂).target := by
+  ext j
+  simp only [Finset.sum_apply, Matrix.vecMul, dotProduct]
+  have hterm : ∀ i : s,
+      ∑ r : Fin ((P₁.and P₂).rowDim i.val),
+          recombWeightsAnd P₁ P₂ w₁ w₂ i r * (P₁.and P₂).matrix i.val r j =
+        (∑ r₁ : Fin (P₁.rowDim i.val),
+            w₁ i r₁ * (P₁.and P₂).matrix i.val (finSumFinEquiv (Sum.inl r₁)) j) +
+          (∑ r₂ : Fin (P₂.rowDim i.val),
+            w₂ i r₂ * (P₁.and P₂).matrix i.val (finSumFinEquiv (Sum.inr r₂)) j) := fun i => by
+    change ∑ r : Fin (P₁.rowDim i.val + P₂.rowDim i.val), _ = _
+    rw [Fin.sum_univ_add]
+    simp [recombWeightsAnd, finSumFinEquiv_apply_left, finSumFinEquiv_apply_right]
+  simp_rw [hterm, Finset.sum_add_distrib, and_matrix_inl, and_matrix_inr]
+  clear hterm
+  change (∑ i : s, ∑ r₁ : Fin (P₁.rowDim i.val),
+        w₁ i r₁ * Fin.cons (α := fun _ => F) (P₁.matrix i.val r₁ 0)
+          (Fin.cons (α := fun _ => F) (-P₁.matrix i.val r₁ 0)
+            (Fin.append (Fin.tail (P₁.matrix i.val r₁)) 0)) j) +
+      (∑ i : s, ∑ r₂ : Fin (P₂.rowDim i.val),
+        w₂ i r₂ * Fin.cons (α := fun _ => F) 0
+          (Fin.cons (α := fun _ => F) (P₂.matrix i.val r₂ 0)
+            (Fin.append 0 (Fin.tail (P₂.matrix i.val r₂)))) j) =
+    Pi.single (M := fun _ => F) (0 : Fin (((P₁.tailDim + P₂.tailDim) + 1) + 1)) 1 j
+  revert j
+  intro (j : Fin (((P₁.tailDim + P₂.tailDim) + 1) + 1))
+  induction j using Fin.cases with
+  | zero =>
+    have h0 := congrFun hw₁ 0
+    simpa only [Fin.cons_zero, mul_zero, Finset.sum_const_zero, add_zero, Finset.sum_apply,
+      Matrix.vecMul, dotProduct, target, Pi.single_eq_same] using h0
+  | succ j =>
+    induction j using Fin.cases with
+    | zero =>
+      have h1 := congrFun hw₁ 0
+      have h2 := congrFun hw₂ 0
+      simp only [Finset.sum_apply, Matrix.vecMul, dotProduct, target, Pi.single_eq_same] at h1 h2
+      simp only [Fin.cons_succ, Fin.cons_zero, mul_neg, Finset.sum_neg_distrib, h1, h2,
+        neg_add_cancel, Pi.single_eq_of_ne (Fin.succ_ne_zero _)]
+    | succ j =>
+      refine Fin.addCases (fun j₁ => ?_) (fun j₂ => ?_) j
+      · have hj₁ := congrFun hw₁ j₁.succ
+        simpa only [Fin.cons_succ, Fin.append_left, Fin.tail, mul_zero, Finset.sum_const_zero,
+          add_zero, Finset.sum_apply, Matrix.vecMul, dotProduct, target,
+          Pi.single_eq_of_ne (Fin.succ_ne_zero _), Pi.zero_apply] using hj₁
+      · have hj₂ := congrFun hw₂ j₂.succ
+        simpa only [Fin.cons_succ, Fin.append_right, Fin.tail, mul_zero, Finset.sum_const_zero,
+          zero_add, Finset.sum_apply, Matrix.vecMul, dotProduct, target,
+          Pi.single_eq_of_ne (Fin.succ_ne_zero _), Pi.zero_apply] using hj₂
+
+/-- The linear recombination induced by `recombWeightsOrLeft` matches the `P₁` block. -/
+theorem sum_dotProduct_recombWeightsOrLeft (P₁ P₂ : MonotoneSpanProgram F Party)
+    {s : Finset Party} (w₁ : (i : s) → Fin (P₁.rowDim i.val) → F)
+    (v : (i : s) → Fin ((P₁.or P₂).rowDim i.val) → F) :
+    ∑ i : s, dotProduct (recombWeightsOrLeft P₁ P₂ w₁ i) (v i) =
+      ∑ i : s, dotProduct (w₁ i) fun r₁ => v i (Fin.castAdd (P₂.rowDim i.val) r₁) := by
+  refine Finset.sum_congr rfl fun i _ => ?_
+  change ∑ r : Fin (P₁.rowDim i.val + P₂.rowDim i.val), _ = _
+  rw [Fin.sum_univ_add]
+  simp [recombWeightsOrLeft, dotProduct]
+
+/-- The linear recombination induced by `recombWeightsOrRight` matches the `P₂` block. -/
+theorem sum_dotProduct_recombWeightsOrRight (P₁ P₂ : MonotoneSpanProgram F Party)
+    {s : Finset Party} (w₂ : (i : s) → Fin (P₂.rowDim i.val) → F)
+    (v : (i : s) → Fin ((P₁.or P₂).rowDim i.val) → F) :
+    ∑ i : s, dotProduct (recombWeightsOrRight P₁ P₂ w₂ i) (v i) =
+      ∑ i : s, dotProduct (w₂ i) fun r₂ => v i (Fin.natAdd (P₁.rowDim i.val) r₂) := by
+  refine Finset.sum_congr rfl fun i _ => ?_
+  change ∑ r : Fin (P₁.rowDim i.val + P₂.rowDim i.val), _ = _
+  rw [Fin.sum_univ_add]
+  simp [recombWeightsOrRight, dotProduct]
+
+/-- The linear recombination induced by `recombWeightsAnd` sums the `P₁`-block and `P₂`-block
+recombinations. -/
+theorem sum_dotProduct_recombWeightsAnd_eq_add (P₁ P₂ : MonotoneSpanProgram F Party)
+    {s : Finset Party} (w₁ : (i : s) → Fin (P₁.rowDim i.val) → F)
+    (w₂ : (i : s) → Fin (P₂.rowDim i.val) → F)
+    (v : (i : s) → Fin ((P₁.and P₂).rowDim i.val) → F) :
+    ∑ i : s, dotProduct (recombWeightsAnd P₁ P₂ w₁ w₂ i) (v i) =
+      (∑ i : s, dotProduct (w₁ i) fun r₁ => v i (Fin.castAdd (P₂.rowDim i.val) r₁)) +
+        (∑ i : s, dotProduct (w₂ i) fun r₂ => v i (Fin.natAdd (P₁.rowDim i.val) r₂)) := by
+  have hterm : ∀ i : s,
+      dotProduct (recombWeightsAnd P₁ P₂ w₁ w₂ i) (v i) =
+        dotProduct (w₁ i) (fun r₁ => v i (Fin.castAdd (P₂.rowDim i.val) r₁)) +
+          dotProduct (w₂ i) (fun r₂ => v i (Fin.natAdd (P₁.rowDim i.val) r₂)) := fun i => by
+    change ∑ r : Fin (P₁.rowDim i.val + P₂.rowDim i.val), _ = _
+    rw [Fin.sum_univ_add]
+    simp [recombWeightsAnd, dotProduct]
+  simp_rw [hterm, Finset.sum_add_distrib]
+
+end RecombinationCombinators
 
 end Composition
 

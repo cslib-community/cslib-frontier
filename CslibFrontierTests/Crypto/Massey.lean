@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Privacy
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Massey
 public import Mathlib.Algebra.Field.ZMod
+import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Data.Fin.VecNotation
 
 /-!
@@ -32,6 +34,11 @@ Concrete checked instances and negative witnesses for
     access-structure characterization `(0 ∈ s ∧ 1 ∈ s) ∨ (2 ∈ s ∧ 3 ∈ s)`, and negative `{0, 2}`.
   - Over `ZMod 2` (`formulaBin` via `posFormulaMSP`): `tailDim = 2`, one row per party, the
     access structure of the formula, and `mutualInfo = 0` on `{0, 2}`.
+* Distributional `masseyCodewordDist` boundary and rank-deficient witnesses:
+  - Authorized `{0, 2}` distinguishes secrets `0` and `1` under `masseyCodewordDist mds42`.
+  - Rank-deficient generator matrix `!![1, 1, 2; 0, 0, 0]` over `ZMod 5` has linearly dependent
+    rows yet still satisfies `masseyCodewordDist_eq_uniform` and `joint_masseyShareDist_eq_uniform`
+    (with exact joint probability `1 / 5` per codeword).
 -/
 
 public section
@@ -284,5 +291,130 @@ theorem formulaBin_msp_distributional (secretDist : PMF (ZMod 2)) :
     rw [linearUniformAccessScheme_access, posFormulaMSP_accessStructure,
       PosFormula.authorized_accessStructure_iff]
     decide
+
+/-! ### Private `masseyCodewordDist` boundary and rank-deficient witnesses -/
+
+section RankDeficientAndBoundary
+
+open scoped ENNReal
+open Cslib.Probability.PMF
+
+private theorem mds42_masseyCodewordDist_02_ne :
+    (masseyCodewordDist mds42 mds42_target_ne_zero 0).map (fun sh => (sh 0, sh 2)) ≠
+      (masseyCodewordDist mds42 mds42_target_ne_zero 1).map (fun sh => (sh 0, sh 2)) := by
+  intro h
+  let comb : ZMod 5 × ZMod 5 → ZMod 5 := fun p => 4 * p.1 + 2 * p.2
+  have hmap := congrArg (PMF.map comb) h
+  have heval (m : ZMod 5) :
+      ((masseyCodewordDist mds42 mds42_target_ne_zero m).map (fun sh => (sh 0, sh 2))).map comb =
+        PMF.pure m := by
+    let _ := (masseySecretVectorFinset_nonempty mds42 mds42_target_ne_zero m).coe_sort
+    rw [masseyCodewordDist, ← uniformOfFintype_finset_map_val, PMF.map_comp, PMF.map_comp,
+      PMF.map_comp]
+    have hconst : (((comb ∘ (fun sh : Fin 3 → ZMod 5 => (sh 0, sh 2))) ∘
+        (fun (u : Fin 2 → ZMod 5) (i : Fin 3) => (u ᵥ* mds42) i.succ)) ∘ Subtype.val :
+          masseySecretVectorFinset mds42 m → ZMod 5) = Function.const _ m := by
+      funext ⟨u, hu⟩
+      have hu0 : (u ᵥ* mds42) 0 = m := (mem_masseySecretVectorFinset mds42 u m).mp hu
+      dsimp only [Function.comp_def, comb]
+      have hrec := mds42_codeword_reconstruct_02 u
+      rw [hu0] at hrec
+      exact hrec
+    rw [hconst, PMF.map_const]
+  rw [heval 0, heval 1] at hmap
+  have h01 := congrArg (fun p : PMF (ZMod 5) => p 0) hmap
+  simp [PMF.pure_apply] at h01
+
+private def rankDefG : Matrix (Fin 2) (Fin 3) (ZMod 5) :=
+  !![1, 1, 2; 0, 0, 0]
+
+private theorem rankDefG_target_ne_zero : masseyTargetCol rankDefG ≠ 0 := by
+  intro h
+  have h0 := congrFun h 0
+  revert h0
+  decide
+
+private theorem rankDefG_not_linearIndependent : ¬ LinearIndependent (ZMod 5) rankDefG := by
+  intro hlin
+  have hsum : ∑ r : Fin 2, (![0, 1] : Fin 2 → ZMod 5) r • rankDefG r = 0 := by
+    ext j
+    fin_cases j <;> decide
+  have hzero := linearIndependent_iff'.mp hlin Finset.univ ![0, 1] hsum 1 (Finset.mem_univ 1)
+  revert hzero
+  decide
+
+private theorem rankDefG_codeword_eq (u : Fin 2 → ZMod 5) (hu0 : (u ᵥ* rankDefG) 0 = 2) :
+    u ᵥ* rankDefG = ![2, 2, 4] := by
+  have hu : u 0 = 2 := by simpa [rankDefG, Matrix.vecMul, dotProduct] using hu0
+  have h0 : (u ᵥ* rankDefG) 0 = 2 := hu0
+  have h1 : (u ᵥ* rankDefG) 1 = 2 := by
+    simpa [rankDefG, Matrix.vecMul, dotProduct] using hu0
+  have h2 : (u ᵥ* rankDefG) 2 = 4 := by
+    have hmul : (u ᵥ* rankDefG) 2 = u 0 * 2 := by
+      simp [rankDefG, Matrix.vecMul, dotProduct]
+    rw [hmul, hu]
+    decide
+  ext j
+  fin_cases j
+  · exact h0
+  · exact h1
+  · exact h2
+
+private theorem rankDefG_codeword_dist_and_joint :
+    ¬ LinearIndependent (ZMod 5) rankDefG ∧
+    (let inst : Nonempty (MasseyCodewordFiber rankDefG 2) :=
+      nonempty_masseyCodewordFiber rankDefG rankDefG_target_ne_zero 2
+    (masseyCodewordDist rankDefG rankDefG_target_ne_zero 2).map (Fin.cons 2) =
+      (@uniformOfFintype (MasseyCodewordFiber rankDefG 2) _ inst).map Subtype.val) ∧
+    (masseyCodewordDist rankDefG rankDefG_target_ne_zero 2).map (Fin.cons 2) ![2, 2, 4] = 1 ∧
+    ((uniformOfFintype (ZMod 5)).bind fun secret =>
+        (masseyCodewordDist rankDefG rankDefG_target_ne_zero secret).map fun sh => (secret, sh))
+      (2, ![2, 4]) = (1 : ℝ≥0∞) / 5 := by
+  let _ : Nonempty (MasseyCodewordFiber rankDefG 2) :=
+    nonempty_masseyCodewordFiber rankDefG rankDefG_target_ne_zero 2
+  have hunif := masseyCodewordDist_eq_uniform rankDefG rankDefG_target_ne_zero 2
+  have hsub : Subsingleton (MasseyCodewordFiber rankDefG 2) := ⟨fun a b => by
+    obtain ⟨ua, hua⟩ := a.property.1
+    obtain ⟨ub, hub⟩ := b.property.1
+    apply Subtype.ext
+    rw [← hua, ← hub,
+      rankDefG_codeword_eq ua (hua.symm ▸ a.property.2),
+      rankDefG_codeword_eq ub (hub.symm ▸ b.property.2)]⟩
+  let cw : MasseyCodewordFiber rankDefG 2 := ⟨![2, 2, 4], ⟨![2, 0], by decide⟩, by decide⟩
+  let _ : Unique (MasseyCodewordFiber rankDefG 2) := uniqueOfSubsingleton cw
+  have hcw : ((masseyCodewordDist rankDefG rankDefG_target_ne_zero 2).map (Fin.cons 2))
+      ![2, 2, 4] = 1 := by
+    rw [hunif]
+    change ((uniformOfFintype (MasseyCodewordFiber rankDefG 2)).map Subtype.val) cw.val = 1
+    rw [map_apply_of_injective _ Subtype.val_injective, uniformOfFintype_apply,
+      Fintype.card_unique]
+    simp
+  have hsh : masseyCodewordDist rankDefG rankDefG_target_ne_zero 2 ![2, 4] = 1 := by
+    have hinj : Function.Injective
+        (Fin.cons (n := 2) (α := fun _ => ZMod 5) (2 : ZMod 5)) := by
+      intro x y h
+      ext i
+      exact congrFun h i.succ
+    have hcons : Fin.cons (2 : ZMod 5) ![2, 4] = ![2, 2, 4] := by
+      ext j
+      fin_cases j <;> rfl
+    rw [← map_apply_of_injective (masseyCodewordDist rankDefG rankDefG_target_ne_zero 2) hinj
+      ![2, 4], hcons]
+    exact hcw
+  have hjoint : ((uniformOfFintype (ZMod 5)).bind fun secret =>
+        (masseyCodewordDist rankDefG rankDefG_target_ne_zero secret).map fun sh => (secret, sh))
+      (2, ![2, 4]) = (1 : ℝ≥0∞) / 5 := by
+    rw [bind_map_prodMk_apply, uniformOfFintype_apply, ZMod.card, hsh, mul_one, one_div]
+    simp
+  exact ⟨rankDefG_not_linearIndependent, hunif, hcw, hjoint⟩
+
+private theorem rankDefG_joint_matches_uniform :
+    ((uniformOfFintype (ZMod 5)).bind fun secret =>
+        (masseyCodewordDist rankDefG rankDefG_target_ne_zero secret).map fun sh => (secret, sh)) =
+      (uniformOfFintype (Fin 2 → ZMod 5)).map fun u =>
+        ((u ᵥ* rankDefG) 0, fun i : Fin 2 => (u ᵥ* rankDefG) i.succ) :=
+  joint_masseyShareDist_eq_uniform rankDefG rankDefG_target_ne_zero
+
+end RankDeficientAndBoundary
 
 end CslibFrontierTests.Crypto.Massey

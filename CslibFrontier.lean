@@ -9496,6 +9496,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.D
 public import CslibFrontier.Foundations.Combinatorics.CentralBinomial
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.MarkedVerifier
 public import CslibFrontier.Probability.CorrelatedSampling.Embedding
+public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.LinearComposition
 public import CslibFrontier.Computability.Distributed.OrientedCycle.ColeVishkin
 public import CslibFrontier.Computability.Complexity.Problems.SetSplitting
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
