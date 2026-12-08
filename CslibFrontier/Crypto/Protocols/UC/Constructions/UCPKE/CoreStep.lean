@@ -10,16 +10,8 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Replay
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # UC Public-Key Encryption: Core Single-Step Handler and PPT Certificate
@@ -260,7 +252,7 @@ private theorem computable_pkeReady0Of :
 theorem computable_pkeCiphertext :
     ComputableInPolyTime PKEOutput.ciphertext encBits pkeInputPort.reply := by
   change ComputableInPolyTime (fun c => pkeOutOfSum (.inr (.inl c))) encBits pkeInputPort.reply
-  polytime
+  realize_ppt
 
 /-- First-write-wins table insertion preserves polynomial-time computability. -/
 @[local fun_prop]
@@ -268,10 +260,9 @@ theorem computable_insertTable {γ : Type} {enc : γ ↪ List Bool}
     {tbl : γ → List (List Bool × List Bool)} {k v : γ → List Bool}
     (ht : ComputableInPolyTime tbl enc encPKETable)
     (hk : ComputableInPolyTime k enc encBits) (hv : ComputableInPolyTime v enc encBits) :
-    ComputableInPolyTime (fun a => insertTableIfAbsent (tbl a) (k a) (v a)) enc encPKETable :=
-  have hlu : ComputableInPolyTime (fun a => (tbl a).lookup (k a)) enc (encSilentOption encBits) :=
-    (ComputableInPolyTime.listLookup encBits encBits).comp (hk.prod ht)
-  by unfold insertTableIfAbsent; polytime
+    ComputableInPolyTime (fun a => insertTableIfAbsent (tbl a) (k a) (v a)) enc encPKETable := by
+  have := ComputableInPolyTime.listLookup encBits encBits
+  realize_ppt [insertTableIfAbsent]
 
 private theorem computable_pkeInputCases {γ β : Type} {enc : γ ↪ List Bool}
     {encOut : β ↪ List Bool} {inp : γ → PKEInput}
@@ -287,22 +278,11 @@ private theorem computable_pkeInputCases {γ β : Type} {enc : γ ↪ List Bool}
     ComputableInPolyTime (fun a => match inp a with
       | .keyGen => fKG a | .encrypt pk m => fEnc a (pk, m)
       | .decrypt c => fDec a c | .poll => fPoll a) enc encOut := by
-  let eB := encSum (encProd encBits encBits) (encSum encBits encUnit)
-  let eC := encSum encBits encUnit
-  have hsubC := ComputableInPolyTime.sumElimWithInput
-    (left := fun (p : (γ × _) × (List Bool ⊕ Unit)) c => fDec p.1.1 c)
-    (right := fun (p : (γ × _) × (List Bool ⊕ Unit)) (_ : Unit) => fPoll p.1.1)
-    (.snd (encProd enc eB) eC) (by polytime) (by polytime)
-  have hsubB := ComputableInPolyTime.sumElimWithInput
-    (left := fun (p : γ × ((List Bool × List Bool) ⊕ (List Bool ⊕ Unit))) pm => fEnc p.1 pm)
-    (right := fun p c => Sum.elim (fDec p.1) (fun _ => fPoll p.1) c)
-    (.snd enc eB) (by polytime) hsubC
-  have hsub := ComputableInPolyTime.sumElimWithInput
-    (left := fun (a : γ) (_ : Unit) => fKG a)
-    (right := fun a b => Sum.elim (fEnc a) (Sum.elim (fDec a) (fun _ => fPoll a)) b)
-    (by polytime : ComputableInPolyTime (fun a => pkeInToSum (inp a)) enc encPKEInSum)
-    (by polytime) hsubB
-  exact hsub.of_enc_eq fun a => by cases inp a <;> simp [pkeInToSum]
+  have hsub : ComputableInPolyTime (fun a => match pkeInToSum (inp a) with
+      | .inl () => fKG a | .inr (.inl pm) => fEnc a pm
+      | .inr (.inr (.inl c)) => fDec a c | .inr (.inr (.inr ())) => fPoll a) enc encOut := by
+    realize_ppt
+  exact hsub.of_enc_eq fun a => by cases inp a <;> rfl
 
 /-- Exhaustive two-branch case split for `pkeExecWire.Channel`. -/
 theorem pkeChan_eq (ch : pkeExecWire.Channel) : ch = Sum.inl () ∨ ch = Sum.inr () := by
@@ -313,71 +293,26 @@ theorem pkeChan_eq (ch : pkeExecWire.Channel) : ch = Sum.inl () ∨ ch = Sum.inr
 @[local fun_prop]
 private theorem computable_isDeliverReq (b : Bool) :
     ComputableInPolyTime (isDeliverReq b) encPKEReq encBool := by
-  have hnet : ComputableInPolyTime (pkeNetQEquiv : PKENetQ → Bool) pkeNetPort.query encBool :=
+  have : ComputableInPolyTime (pkeNetQEquiv : PKENetQ → Bool) pkeNetPort.query encBool :=
     .of_eq fun _ => rfl
-  have htest : ComputableInPolyTime (fun q : RoutedNetQ 2 PKEInput PKENetQ =>
-      Sum.elim (fun _ => false) (fun nq => pkeNetQEquiv nq == b) q)
-      pkeRealNetPort.query encBool :=
-    ComputableInPolyTime.sumElim (.const false) (by polytime)
-  have hdec := pkeRealNetPort.queryDecoder.computableInPolyTime
-  refine (ComputableInPolyTime.finite_cases (tagEncoding := encPKEChan)
-    (tag := fun req : pkeExecWire.Channel × List Bool => req.1)
-    (branch := fun ch (req : pkeExecWire.Channel × List Bool) => isDeliverReq b (ch, req.2))
-    (by polytime) fun ch => ?_).of_enc_eq fun ⟨_, _⟩ => rfl
-  rcases ch with ⟨⟩ | ⟨⟩
-  · exact .const false
-  · exact (by polytime : ComputableInPolyTime
-      (fun req : pkeExecWire.Channel × List Bool =>
-        Sum.elim (fun _ => false) (fun nq => pkeNetQEquiv nq == b)
-          (pkeRealNetPort.queryDecoder.decode req.2)) encPKEReq encBool).of_enc_eq fun ⟨_, w⟩ => by
-      dsimp only [isDeliverReq]; cases pkeRealNetPort.queryDecoder.decode w <;> rfl
+  realize_ppt [isDeliverReq, encPKEReq, encPKEChan, pkeRealNetPort, WordPort.sum]
 
 /-- `coreTriggerNoSplit` is computable in polynomial time under `encCoreTrigIn`. -/
 theorem computable_coreTriggerNoSplit :
     ComputableInPolyTime (fun p => coreTriggerNoSplit p.1 p.2.1 p.2.2)
       encCoreTrigIn (encSilentOption encBits) := by
-  have hbranch : ComputableInPolyTime
-      (fun p : List Bool × (pkeExecWire.Channel × List Bool) × CorePKEState =>
-        p.2.2.pending1.elim none fun pm =>
-          if p.2.2.keyInstalled && (p.1 == pm.1) then some pm.2 else none)
-      encCoreTrigIn (encSilentOption encBits) :=
-    ComputableInPolyTime.optionElimWithInput
-      (by polytime : ComputableInPolyTime
-        (fun p : List Bool × (pkeExecWire.Channel × List Bool) × CorePKEState => p.2.2.pending1)
-        encCoreTrigIn (encSilentOption (encProd encBits encBits)))
-      (.const none) (by polytime)
-  exact (ComputableInPolyTime.ite' (by polytime : ComputableInPolyTime
-      (fun p : List Bool × (pkeExecWire.Channel × List Bool) × CorePKEState =>
-        isDeliverReq true p.2.1) encCoreTrigIn encBool)
-    hbranch (.const none)).of_enc_eq fun ⟨pk, req, s⟩ => by
-      unfold coreTriggerNoSplit
-      cases isDeliverReq true req with
-      | false => simp
-      | true => rcases s.pending1 with _ | pm <;> simp
+  realize_ppt [coreTriggerNoSplit, encCoreTrigIn]
 
 private def corePoll0 (s : CorePKEState) : Option PKEOutput :=
   s.ready0.elim none fun r => Sum.elim (fun pk => some (pkeOutOfSum (.inl pk)))
     (Sum.elim (fun c => some (pkeOutOfSum (.inr (.inr (s.table.lookup c)))))
       (fun m? => some (pkeOutOfSum (.inr (.inr m?))))) (pkeReady0Equiv r)
 
+@[local fun_prop]
 private theorem computable_corePoll0 :
     ComputableInPolyTime corePoll0 encCorePKEState pkePartyPort.reply := by
-  have hlu := ComputableInPolyTime.listLookup encBits encBits
-  have hR := ComputableInPolyTime.sumElimWithInput
-    (left := fun (x : (CorePKEState × PKEReady0) × (List Bool ⊕ Option (List Bool))) c =>
-      some (pkeOutOfSum (.inr (.inr (x.1.1.table.lookup c)))))
-    (right := fun _ m? => some (pkeOutOfSum (.inr (.inr m?))))
-    (.snd (encProd encCorePKEState encPKEReady0) (encSum encBits (encSilentOption encBits)))
-    (by polytime) (by polytime)
-  have hbody := ComputableInPolyTime.sumElimWithInput
-    (left := fun (_ : CorePKEState × PKEReady0) pk => some (pkeOutOfSum (.inl pk)))
-    (right := fun sr u => Sum.elim
-      (fun c => some (pkeOutOfSum (.inr (.inr (sr.1.table.lookup c)))))
-      (fun m? => some (pkeOutOfSum (.inr (.inr m?)))) u)
-    (by polytime : ComputableInPolyTime
-      (fun sr : CorePKEState × PKEReady0 => pkeReady0Equiv sr.2) _ encPKEOutSum)
-    (by polytime) hR
-  exact ComputableInPolyTime.optionElimWithInput (by polytime) (.const none) hbody
+  have := ComputableInPolyTime.listLookup encBits encBits
+  realize_ppt [corePoll0, pkePartyPort, WordPort.party]
 
 private theorem computable_corePartyStep {E : WordPKEScheme} (hLeak : E.LeakagePPT) :
     ComputableInPolyTime
@@ -387,7 +322,6 @@ private theorem computable_corePartyStep {E : WordPKEScheme} (hLeak : E.LeakageP
       (encProd pkePartyPort.reply encCorePKEState) := by
   let encA := encProd (encProd encUnary pkePartyPort.query) encCorePKEState
   let eOut := encProd pkePartyPort.reply encCorePKEState
-  have hPoll0 := computable_corePoll0
   have hParty0 : ComputableInPolyTime (fun p : (ℕ × Fin 2 × PKEInput) × CorePKEState =>
       corePartyStep (E.validMsg p.1.1) 0 p.1.2.2 p.2) encA eOut := by
     refine (computable_pkeInputCases (enc := encA) (encOut := eOut) (inp := fun p => p.1.2.2)
@@ -399,7 +333,8 @@ private theorem computable_corePartyStep {E : WordPKEScheme} (hLeak : E.LeakageP
         pending0 := if p.2.keyInstalled && !p.2.pending0.isSome
           then some (pkePending0Equiv.symm (.inr c)) else p.2.pending0 }))
       (fPoll := fun p => (corePoll0 p.2, p.2))
-      (by polytime) (by polytime) (by polytime) (by polytime) (by polytime)).of_enc_eq
+      (by realize_ppt [encA, pkePartyPort, WordPort.party]) (by realize_ppt) (by realize_ppt)
+      (by realize_ppt) (by realize_ppt)).of_enc_eq
       fun ⟨⟨_, _, x⟩, s⟩ => by
         cases x with
         | keyGen | decrypt _ => rcases s with ⟨ki, p0, _, _, _, _, _⟩; cases ki <;> cases p0 <;> rfl
@@ -408,7 +343,7 @@ private theorem computable_corePartyStep {E : WordPKEScheme} (hLeak : E.LeakageP
             simp [corePartyStep, corePoll0, hr, pkeReady0Equiv, pkeOutOfSum]
   have hParty1 : ComputableInPolyTime (fun p : (ℕ × Fin 2 × PKEInput) × CorePKEState =>
       corePartyStep (E.validMsg p.1.1) 1 p.1.2.2 p.2) encA eOut := by
-    have hval := hLeak.validMsg
+    have := hLeak.validMsg
     refine (computable_pkeInputCases (enc := encA) (encOut := eOut) (inp := fun p => p.1.2.2)
       (fKG := fun p => (none, p.2))
       (fEnc := fun p pm => (none, { p.2 with
@@ -416,7 +351,8 @@ private theorem computable_corePartyStep {E : WordPKEScheme} (hLeak : E.LeakageP
           then some pm else p.2.pending1 }))
       (fDec := fun p _ => (none, p.2))
       (fPoll := fun p => (p.2.ready1, p.2))
-      (by polytime) (by polytime) (by polytime) (by polytime) (by polytime)).of_enc_eq
+      (by realize_ppt [encA, pkePartyPort, WordPort.party]) (by realize_ppt) (by realize_ppt)
+      (by realize_ppt) (by realize_ppt)).of_enc_eq
       fun ⟨⟨κ, _, x⟩, s⟩ => by
         cases x with
         | encrypt _ m =>
@@ -425,7 +361,8 @@ private theorem computable_corePartyStep {E : WordPKEScheme} (hLeak : E.LeakageP
         | keyGen | decrypt _ | poll => simp only [corePartyStep, one_ne_zero, ↓reduceIte]
   exact ComputableInPolyTime.finite_cases (tagEncoding := encFinEnum (Fin 2))
     (branch := fun j (p : (ℕ × Fin 2 × PKEInput) × CorePKEState) =>
-      corePartyStep (E.validMsg p.1.1) j p.1.2.2 p.2) (by polytime) fun j => by
+      corePartyStep (E.validMsg p.1.1) j p.1.2.2 p.2)
+    (by realize_ppt [pkePartyPort, WordPort.party]) fun j => by
     fin_cases j
     · exact hParty0
     · exact hParty1
@@ -437,118 +374,55 @@ private theorem computable_corePartyWordStep {E : WordPKEScheme} (hLeak : E.Leak
         corePartyWordStep E C p.1 p.2.1 p.2.2)
       (encProd encUnary (encProd encPKEReq encCorePKEState))
       (encProd encBits encCorePKEState) := by
-  let P := ℕ × (pkeExecWire.Channel × List Bool) × CorePKEState
-  let encA := encProd encUnary (encProd encPKEReq encCorePKEState)
-  have hstep := computable_corePartyStep hLeak
-  have : ComputableInPolyTime (fun i : Fin 2 => decide (i ∈ C)) (encFinEnum (Fin 2)) encBool :=
-    .of_finite _
-  have := pkePartyPort.queryDecoder.computableInPolyTime
-  have := pkeRealNetPort.queryDecoder.computableInPolyTime
-  have : ComputableInPolyTime pkePartyPort.reply pkePartyPort.reply encBits := .of_eq fun _ => rfl
-  have : ComputableInPolyTime pkeRealNetPort.reply pkeRealNetPort.reply encBits :=
-    .of_eq fun _ => rfl
-  refine (ComputableInPolyTime.finite_cases (tagEncoding := encPKEChan) (tag := fun p : P =>
-    p.2.1.1) (branch := fun ch (p : P) => corePartyWordStep E C p.1 (ch, p.2.1.2) p.2.2)
-    (by polytime) fun ch => ?_).of_enc_eq fun ⟨_, ⟨_, _⟩, _⟩ => rfl
-  rcases pkeChan_eq ch with rfl | rfl
-  · refine (show ComputableInPolyTime (fun p : P =>
-      let q := pkePartyPort.queryDecoder.decode p.2.1.2
-      if decide (q.1 ∈ C) then (pkeEmptyPartyWord, p.2.2)
-      else let r := corePartyStep (E.validMsg p.1) q.1 q.2 p.2.2; (pkePartyPort.reply r.1, r.2))
-      encA (encProd encBits encCorePKEState) from .ite' (by polytime) (by polytime)
-        (by polytime)).of_enc_eq fun _ => by simp only [corePartyWordStep, decide_eq_true_eq]
-  · have : ComputableInPolyTime (fun a : P × (Fin 2 × PKEInput) => corePartyStep (E.validMsg a.1.1)
-        a.2.1 a.2.2 a.1.2.2) (encProd encA pkePartyPort.query) _ := hstep.comp (by polytime :
-      ComputableInPolyTime (fun a : P × (Fin 2 × PKEInput) => ((a.1.1, a.2), a.1.2.2)) _ _)
-    refine (show ComputableInPolyTime (fun p : P => Sum.elim (fun q : Fin 2 × PKEInput =>
-      if decide (q.1 ∈ C) then let r := corePartyStep (E.validMsg p.1) q.1 q.2 p.2.2
-        (pkeRealNetPort.reply (.inl r.1), r.2) else (pkeEmptyNetPartyWord, p.2.2))
-      (fun _ : PKENetQ => (pkeAckWord, p.2.2)) (pkeRealNetPort.queryDecoder.decode p.2.1.2)) encA
-      (encProd encBits encCorePKEState) from .sumElimWithInput (by polytime)
-        (.ite' (by polytime) (by polytime) (by polytime)) (by polytime)).of_enc_eq
-      fun ⟨_, ⟨_, w⟩, _⟩ => by
-        dsimp only [corePartyWordStep]; cases pkeRealNetPort.queryDecoder.decode w <;>
-          simp only [Sum.elim_inl, Sum.elim_inr, decide_eq_true_eq]
+  have := computable_corePartyStep hLeak
+  refine (ComputableInPolyTime.finite_cases (tagEncoding := encPKEChan)
+    (tag := fun p : ℕ × (pkeExecWire.Channel × List Bool) × CorePKEState => p.2.1.1)
+    (branch := fun ch p => corePartyWordStep E C p.1 (ch, p.2.1.2) p.2.2)
+    (by realize_ppt [encPKEReq]) fun ch => ?_).of_enc_eq fun _ => rfl
+  rcases pkeChan_eq ch with rfl | rfl <;>
+    realize_ppt [corePartyWordStep, encPKEReq, pkeRealNetPort, WordPort.sum]
 
 private theorem isOraclePPTOn_coreDeliver0 {decBound : ℕ → List Bool → ℕ}
     (hdecB : ComputableInPolyTime (fun p : ℕ × List Bool => decBound p.1 p.2)
       (encProd encUnary encBits) encUnary) :
     IsOraclePPTOn encCoreStepCall (encProd encBits encCorePKEState)
       (fun c => coreDeliver0 decBound c.κ c.pk c.state) := by
-  let eOut := encProd encBits encCorePKEState
-  have := ComputableInPolyTime.listLookup encBits encBits
-  have := (Decoder.option Decoder.bits).computableInPolyTime
-  have hAck : ComputableInPolyTime (fun c : CoreStepCall => (pkeAckWord, c.state))
-      encCoreStepCall eOut := by polytime
-  let isKG (c : CoreStepCall) := c.state.pending0.elim false fun b =>
-    Sum.elim (fun _ => true) (fun _ => false) (pkePending0Equiv b)
-  let getC (c : CoreStepCall) := c.state.pending0.elim [] fun b =>
-    Sum.elim (fun _ => []) id (pkePending0Equiv b)
-  have hP0 : ComputableInPolyTime (fun c : CoreStepCall => c.state.pending0) encCoreStepCall
-      (encSilentOption encPKEPending0) := by polytime
-  have hIsKG : ComputableInPolyTime isKG encCoreStepCall encBool :=
-    .optionElimWithInput hP0 (.const false) ((ComputableInPolyTime.sumElim (.const true)
-      (.const false) : ComputableInPolyTime _ (encSum encUnit encBits) encBool).comp (by polytime))
-  have hGetC : ComputableInPolyTime getC encCoreStepCall encBits :=
-    .optionElimWithInput hP0 (.const []) ((ComputableInPolyTime.sumElim (.const []) .id' :
-      ComputableInPolyTime _ (encSum encUnit encBits) encBits).comp (by polytime))
-  have hDecQ : IsOraclePPTOn encCoreStepCall eOut (fun c =>
-      (List.take (decBound c.κ (getC c)) <$> ProbOracleComp.query
-        (spec := fun _ : Unit × List Bool => List Bool) ((), getC c)).map fun w => (pkeAckWord,
-          { c.state with pending0 := none, ready0 := some (pkeReady0Equiv.symm
-            (.inr (.inr ((Decoder.option Decoder.bits).decode w)))) })) :=
-    (IsOraclePPTOn.query_take () hGetC (by polytime)).map_with (output := eOut) (by polytime)
-  have hK : ComputableInPolyTime (fun c : CoreStepCall => (pkeAckWord, { c.state with
-      keyInstalled := true, pending0 := none, ready0 := some (pkeReady0Equiv.symm (.inl c.pk)) }))
-      encCoreStepCall eOut := by polytime
-  have hHit : ComputableInPolyTime (fun c : CoreStepCall => (pkeAckWord, { c.state with
-      pending0 := none, ready0 := some (pkeReady0Equiv.symm (.inr (.inl (getC c)))) }))
-      encCoreStepCall eOut := by polytime
-  exact (IsOraclePPTOn.cond hIsKG hK.isOraclePPTOn (IsOraclePPTOn.cond (by polytime :
-      ComputableInPolyTime (fun c : CoreStepCall => c.state.pending0.isSome && !isKG c) _ encBool)
-    (IsOraclePPTOn.cond (by polytime : ComputableInPolyTime
-        (fun c : CoreStepCall => (c.state.table.lookup (getC c)).isSome) _ encBool)
-      hHit.isOraclePPTOn (IsOraclePPTOn.cond (by polytime : ComputableInPolyTime
-        (fun c : CoreStepCall => c.state.keyInstalled) _ encBool) hDecQ (by polytime :
-        ComputableInPolyTime (fun c : CoreStepCall => (pkeAckWord, { c.state with
-          pending0 := none, ready0 := some (PKEReady0.plaintext none) })) _ eOut).isOraclePPTOn))
-    hAck.isOraclePPTOn)).congr fun ⟨_, _, _, _, s⟩ _ _ _ => by
-      rcases hp : s.pending0 with _ | (_ | _)
-      · simp [coreDeliver0, hp, isKG]
-      · simp [coreDeliver0, hp, isKG, pkePending0Equiv, pkeReady0Equiv]
-      · simp only [coreDeliver0, hp, isKG, getC, Option.isSome_some, Option.elim_some,
-          pkePending0Equiv, Equiv.coe_fn_mk, Sum.elim_inr, Bool.not_false, Bool.and_self,
-          Bool.false_eq_true, ↓reduceIte, id_eq, pkeReady0Equiv, Equiv.coe_fn_symm_mk]
-        split_ifs <;> simp [ProbOracleComp.runWith_map]
+  have h : IsOraclePPTOn encCoreStepCall (encProd encBits encCorePKEState)
+      (fun c => match c.state.pending0 with
+        | none => pure (pkeAckWord, c.state)
+        | some p0 => match pkePending0Equiv p0 with
+          | .inl () => pure (pkeAckWord,
+              { c.state with
+                keyInstalled := true, pending0 := none
+                ready0 := some (pkeReady0Equiv.symm (.inl c.pk)) })
+          | .inr c' =>
+            if (c.state.table.lookup c').isSome then
+              pure (pkeAckWord,
+                { c.state with
+                  pending0 := none
+                  ready0 := some (pkeReady0Equiv.symm (.inr (.inl c'))) })
+            else if c.state.keyInstalled then
+              (fun w => (pkeAckWord,
+                { c.state with
+                  pending0 := none
+                  ready0 := some (pkeReady0Equiv.symm
+                    (.inr (.inr ((Decoder.option Decoder.bits).decode w)))) })) <$>
+                (List.take (decBound c.κ c') <$>
+                  ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), c'))
+            else pure (pkeAckWord,
+              { c.state with pending0 := none, ready0 := some (.plaintext none) })) := by
+    have := ComputableInPolyTime.listLookup encBits encBits
+    realize_ppt
+  exact h.congr fun ⟨_, _, _, _, ⟨_, p0, _, _, _, _, _⟩⟩ _ _ _ => by
+    rcases p0 with _ | (_ | _) <;> rfl
 
 private theorem isOraclePPTOn_coreDeliver1 {E : WordPKEScheme} (hPPT : E.IsPPT)
     (hLeak : E.LeakagePPT) :
     IsOraclePPTOn encCoreStepCall (encProd encBits encCorePKEState)
       (fun c => coreDeliver1 E c.κ c.pk c.useDummy c.state) := by
-  let eOut := encProd encBits encCorePKEState
-  have hAck : ComputableInPolyTime (fun c : CoreStepCall => (pkeAckWord, c.state))
-      encCoreStepCall eOut := by polytime
-  have := hLeak.dummy; have hE := IsPPTOn.isOraclePPTOn (Operation := Unit) hPPT.encrypt
-  let getP (c : CoreStepCall) := c.state.pending1.getD ([], [])
-  have : ComputableInPolyTime getP encCoreStepCall (encProd encBits encBits) :=
-    .optionGetDWithInput (by polytime) (.const ([], []))
-  have hEncH := (hE.preprocess (by polytime : ComputableInPolyTime (fun c : CoreStepCall =>
-      (c.κ, (getP c).1, if c.useDummy then E.dummy c.κ (getP c).2 else (getP c).2))
-      encCoreStepCall (encKeyedInput encBits))).map_with (output := eOut)
-    (f := fun c ct => (pkeAckWord, { c.state with
-      pending1 := none, ready1 := some (.ciphertext ct)
-      table := insertTableIfAbsent c.state.table ct (getP c).2
-      encCount := c.state.encCount + 1 })) (by polytime)
-  have hEncO := (hE.preprocess (by polytime : ComputableInPolyTime (fun c : CoreStepCall =>
-      (c.κ, (getP c).1, (getP c).2)) encCoreStepCall (encKeyedInput encBits))).map_with
-    (output := eOut) (f := fun c ct => (pkeAckWord, { c.state with
-      pending1 := none, ready1 := some (.ciphertext ct) })) (by polytime)
-  exact (IsOraclePPTOn.cond (by polytime : ComputableInPolyTime
-      (fun c : CoreStepCall => c.state.pending1.isSome) _ encBool)
-    (IsOraclePPTOn.cond (by polytime : ComputableInPolyTime
-      (fun c : CoreStepCall => c.state.keyInstalled && (c.pk == (getP c).1)) _ encBool)
-      hEncH hEncO) hAck.isOraclePPTOn).congr fun ⟨_, _, _, _, s⟩ _ _ _ => by
-    rcases hp : s.pending1 with _ | ⟨_, _⟩ <;> simp [coreDeliver1, getP, hp]
+  have := hPPT.encrypt
+  have := hLeak.dummy
+  realize_ppt [coreDeliver1]
 
 /-- Uniform strict oracle-PPT certificate for `coreExecStep`. -/
 theorem isOraclePPTOn_coreExecStep {E : WordPKEScheme} (hPPT : E.IsPPT)
@@ -556,10 +430,10 @@ theorem isOraclePPTOn_coreExecStep {E : WordPKEScheme} (hPPT : E.IsPPT)
     (hdecB : ComputableInPolyTime (fun p : ℕ × List Bool => decBound p.1 p.2)
       (encProd encUnary encBits) encUnary) :
     IsOraclePPTOn encCoreStepCall (encProd encBits encCorePKEState)
-      (fun c => coreExecStep E C decBound c.κ c.pk c.useDummy c.req c.state) :=
-  IsOraclePPTOn.cond (by polytime) (isOraclePPTOn_coreDeliver0 hdecB)
-    (IsOraclePPTOn.cond (by polytime) (isOraclePPTOn_coreDeliver1 hPPT hLeak)
-      ((computable_corePartyWordStep hLeak C).comp (by polytime : ComputableInPolyTime
-        (fun c : CoreStepCall => (c.κ, c.req, c.state)) encCoreStepCall _)).isOraclePPTOn)
+      (fun c => coreExecStep E C decBound c.κ c.pk c.useDummy c.req c.state) := by
+  have := isOraclePPTOn_coreDeliver0 hdecB
+  have := isOraclePPTOn_coreDeliver1 hPPT hLeak
+  have := computable_corePartyWordStep hLeak C
+  realize_ppt [coreExecStep]
 
 end Cslib.Crypto.Protocols.UC.UCPKEInternal
