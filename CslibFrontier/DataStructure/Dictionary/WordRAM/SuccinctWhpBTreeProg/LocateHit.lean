@@ -386,6 +386,7 @@ theorem realizesBounded_btreeLocateHitLayout :
     obtain ⟨B, sl, mf, hval, hrep, hvalid, hq⟩ := h
     rcases hval.hwEq with rfl
     have hw := hval.w_pos
+    have hfp2_lt : r.fpBits + 2 < r.w := by nlinarith [hval.h4key, hval.htMin]
     have hst_h := clientState_readSliceHeaderLayout r s
     have hres_h := clientResult_readSliceHeaderLayout hrep
     simp only [hst_h, hres_h] at *
@@ -395,8 +396,7 @@ theorem realizesBounded_btreeLocateHitLayout :
       | exact Nat.one_lt_two_pow hw.ne'
       | exact ⟨B, hval⟩
       | exact hval.fits_hMaxBTree
-      | exact (by nlinarith [hval.h4key, hval.htMin] : r.fpBits + 2 < r.w).trans
-          Nat.lt_two_pow_self
+      | exact hfp2_lt.trans Nat.lt_two_pow_self
   all_goals
     rcases hvalid with ⟨ha0, _⟩ | ⟨_, T, hrt, hht_lt, hT⟩
     · simp_all
@@ -423,7 +423,7 @@ theorem realizesBounded_btreeLocateHitLayout :
     | intro hc
       rw [swarRankScalarProg_eq_pure,
         StateTransitionSpec.clientResult_pure (D := Memory.spec 0)] at hc ⊢
-      exact ⟨by nlinarith [hval.h4key, hval.htMin], locateHit_swarRank_mul_lt hval rfl hcnt_le hc⟩
+      exact ⟨hfp2_lt, locateHit_swarRank_mul_lt hval rfl hcnt_le hc⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 

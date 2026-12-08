@@ -1029,14 +1029,12 @@ theorem ltMask_mul_swarOnes_lt_two_pow {fpBits capLanes m q keysWord : ℕ} (hm 
     ltMask fpBits m q keysWord * swarOnes (fpBits + 2) capLanes <
       2 ^ ((2 * capLanes - 1) * (fpBits + 2)) := by
   set W := fpBits + 2
-  have hlt_m : ltMask fpBits m q keysWord ≤ swarOnes W m := Nat.and_le_right
-  have hm_lt : swarOnes W m < 2 ^ ((capLanes - 1) * W) :=
-    (swarOnes_lt W m).trans_le (Nat.pow_le_pow_right (by decide)
-      (Nat.mul_le_mul_right W (by omega)))
+  have hm_lt : ltMask fpBits m q keysWord < 2 ^ ((capLanes - 1) * W) :=
+    (ltMask_lt fpBits m q keysWord).trans_le
+      (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_right W (by omega)))
   have hc_lt : swarOnes W capLanes < 2 ^ (capLanes * W) := swarOnes_lt W capLanes
   calc ltMask fpBits m q keysWord * swarOnes W capLanes
-      < 2 ^ ((capLanes - 1) * W) * 2 ^ (capLanes * W) :=
-        Nat.mul_lt_mul'' (hlt_m.trans_lt hm_lt) hc_lt
+      < 2 ^ ((capLanes - 1) * W) * 2 ^ (capLanes * W) := Nat.mul_lt_mul'' hm_lt hc_lt
     _ = 2 ^ ((2 * capLanes - 1) * W) := by
         rw [← Nat.pow_add, ← Nat.add_mul]
         congr 2

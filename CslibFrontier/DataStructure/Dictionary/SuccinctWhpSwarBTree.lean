@@ -281,18 +281,39 @@ theorem swarOnes_eq_sum {W : ℕ} (hW : 1 ≤ W) (n : ℕ) :
 theorem swarOnes_lt (W n : ℕ) : swarOnes W n < 2 ^ (n * W) :=
   (Nat.div_le_self _ _).trans_lt (Nat.sub_lt (Nat.two_pow_pos _) Nat.one_pos)
 
+/-- `ltMask fpBits m q keysWord` fits in `m * (fpBits + 2)` bits. -/
+theorem ltMask_lt (fpBits m q keysWord : ℕ) :
+    ltMask fpBits m q keysWord < 2 ^ (m * (fpBits + 2)) :=
+  Nat.and_le_right.trans_lt (swarOnes_lt (fpBits + 2) m)
+
 private theorem testBit_swarOnes {W : ℕ} (m k b : ℕ) (hb : b < W) :
     (swarOnes W m).testBit (k * W + b) = decide (k < m ∧ b = 0) := by
   have hW : 1 ≤ W := by omega
   have h2W : 1 < 2 ^ W := Nat.one_lt_two_pow (by omega)
-  have h1_tb_succ (n : ℕ) : (1 : ℕ).testBit (n + 1) = false := by simp [Nat.testBit_succ]
   have hl := testBit_laneGet W (swarOnes W m) k b
   have hf1 : ∑ j ∈ range m, 2 ^ (j * W) = ∑ j ∈ range m, 1 * 2 ^ (j * W) :=
     sum_congr rfl fun _ _ => (one_mul _).symm
   rw [swarOnes_eq_sum hW m, hf1, laneGet_sum_mul_pow (fun _ _ => h2W)] at hl
   simp only [hb, decide_true, Bool.true_and] at hl
   rw [swarOnes_eq_sum hW m, hf1, ← hl]
-  split_ifs with hkm <;> rcases b with _ | b' <;> simp [hkm, h1_tb_succ]
+  split_ifs with hkm <;> rcases b with _ | b' <;> simp [hkm, Nat.testBit_succ]
+
+private theorem laneGet_ltMask_le_one (fpBits m q keysWord j : ℕ) :
+    laneGet (fpBits + 2) (ltMask fpBits m q keysWord) j ≤ 1 := by
+  set W := fpBits + 2
+  have hdiv0 : laneGet W (ltMask fpBits m q keysWord) j >>> 1 = 0 := by
+    apply Nat.eq_of_testBit_eq
+    intro b
+    rw [Nat.testBit_shiftRight, Nat.zero_testBit, testBit_laneGet]
+    by_cases hb : 1 + b < W
+    · simp only [hb, decide_true, Bool.true_and]
+      rw [ltMask]
+      dsimp only
+      rw [Nat.testBit_and, testBit_swarOnes m j (1 + b) hb]
+      simp
+    · simp [hb]
+  rw [Nat.shiftRight_eq_div_pow, pow_one] at hdiv0
+  omega
 
 private theorem ltMask_eq_sum (fpBits m q keysWord : ℕ)
     (hq : q < 2 ^ fpBits) (hkw : keysWord < 2 ^ (m * (fpBits + 2)))
@@ -340,7 +361,6 @@ private theorem ltMask_eq_sum (fpBits m q keysWord : ℕ)
   rw [testBit_laneGet]
   by_cases hb : b < W
   · simp only [hb, decide_true, Bool.true_and, Nat.testBit_and, Nat.testBit_shiftRight]
-    have h1_tb_succ (n : ℕ) : (1 : ℕ).testBit (n + 1) = false := by simp [Nat.testBit_succ]
     rw [testBit_swarOnes m k b hb]
     by_cases hkm : k < m
     · rcases b with _ | b'
@@ -360,7 +380,7 @@ private theorem ltMask_eq_sum (fpBits m q keysWord : ℕ)
         · simp only [hlt_q, ↓reduceIte, Nat.zero_testBit]
           exact Nat.testBit_lt_two_pow (by dsimp only [d]; omega)
       · simp only [hkm, ↓reduceIte, Nat.succ_ne_zero, and_false, decide_false, Bool.and_false]
-        split_ifs <;> simp [h1_tb_succ]
+        split_ifs <;> simp [Nat.testBit_succ]
     · simp [hkm]
   · simp only [hb, decide_false, Bool.false_and]
     split_ifs
@@ -419,25 +439,10 @@ theorem swarRank_le_cnt (fpBits capLanes cnt q keysWord : ℕ) :
     simp [swarRank, swarOnes]
   by_cases hcntW : cnt < 2 ^ W
   · have hcap_pos : 1 ≤ capLanes := Nat.pos_of_ne_zero hcap
-    have hlt_lt : ltMask fpBits cnt q keysWord < 2 ^ (cnt * W) :=
-      Nat.and_le_right.trans_lt (swarOnes_lt W cnt)
-    have hlane_le : ∀ j < cnt, laneGet W (ltMask fpBits cnt q keysWord) j ≤ 1 := fun j _ => by
-      have hdiv0 : laneGet W (ltMask fpBits cnt q keysWord) j >>> 1 = 0 := by
-        apply Nat.eq_of_testBit_eq
-        intro b
-        rw [Nat.testBit_shiftRight, Nat.zero_testBit, testBit_laneGet]
-        by_cases hb : 1 + b < W
-        · simp only [hb, decide_true, Bool.true_and]
-          rw [ltMask]
-          dsimp only
-          rw [Nat.testBit_and, testBit_swarOnes cnt j (1 + b) hb]
-          simp
-        · simp [hb]
-      rw [Nat.shiftRight_eq_div_pow, pow_one] at hdiv0
-      omega
     change laneGet W (ltMask fpBits cnt q keysWord * swarOnes W capLanes) (capLanes - 1) ≤ cnt
-    rw [laneGet_mul_swarOnes hW hcap_pos hlt_lt hcntW hlane_le]
-    exact sum_filter_add_eq_le hlane_le
+    rw [laneGet_mul_swarOnes hW hcap_pos (ltMask_lt fpBits cnt q keysWord) hcntW
+      (fun j _ => laneGet_ltMask_le_one fpBits cnt q keysWord j)]
+    exact sum_filter_add_eq_le fun j _ => laneGet_ltMask_le_one fpBits cnt q keysWord j
   · have hmod : swarRank fpBits capLanes cnt q keysWord < 2 ^ W := by
       unfold swarRank
       rw [Nat.and_two_pow_sub_one_eq_mod]
@@ -464,14 +469,9 @@ theorem swarRank_eq_count_lt {fpBits capLanes m q keysWord : ℕ}
     have : 1 < 2 ^ W := Nat.one_lt_two_pow (by omega)
     dsimp only [b]
     split_ifs <;> omega
-  have hlt_lt : ltMask fpBits m q keysWord < 2 ^ (m * W) :=
-    Nat.and_le_right.trans_lt (swarOnes_lt W m)
-  have hlane_le : ∀ j < m, laneGet W (ltMask fpBits m q keysWord) j ≤ 1 := fun j hj => by
-    rw [hlt_eq, laneGet_sum_mul_pow hb_lt]
-    simp only [hj, ↓reduceIte, b]
-    split_ifs <;> omega
   change laneGet W (ltMask fpBits m q keysWord * swarOnes W capLanes) (capLanes - 1) = _
-  rw [laneGet_mul_swarOnes hW hcap_pos hlt_lt (hm.trans hcap) hlane_le]
+  rw [laneGet_mul_swarOnes hW hcap_pos (ltMask_lt fpBits m q keysWord) (hm.trans hcap)
+    (fun j _ => laneGet_ltMask_le_one fpBits m q keysWord j)]
   have hcongr :
       ∑ p ∈ (range m ×ˢ range capLanes).filter (fun p => p.1 + p.2 = capLanes - 1),
         laneGet W (ltMask fpBits m q keysWord) p.1 =
