@@ -463,14 +463,16 @@ private theorem cbcBlockValid_eq_isSome_cbcInputCodec {ℓ : ℕ → ℕ} {n : �
       (BitString.toBlocks n query).length - 1 < ℓ n ∧
       0 < (BitString.toBlocks n query).length ∧
       query.length = (BitString.toBlocks n query).length * n := by
-    simp only [nonemptyBlockWordValid_spec, id_eq, BitString.length_toBlocks]
+    simp only [BitString.length_toBlocks]
     constructor
-    · rintro ⟨hpos, halign, hle⟩
-      have hdivPos := Nat.div_pos (Nat.le_of_dvd hpos halign) hn
-      have hdivLe : query.length / n ≤ ℓ n := Nat.div_le_of_le_mul (by rwa [Nat.mul_comm])
+    · intro hvalid
+      obtain ⟨hpos, halign, _⟩ := nonemptyBlockWordValid_spec.mp hvalid
+      have hdivPos : 0 < query.length / n := Nat.div_pos (Nat.le_of_dvd hpos halign) hn
+      have hdivLe : query.length / n ≤ ℓ n :=
+        boundedBlockWordValid_blockCount_le (Bool.and_eq_true_iff.mp hvalid).2
       exact ⟨by omega, hdivPos, (Nat.div_mul_cancel halign).symm⟩
     · rintro ⟨hlt, hpos, hmul⟩
-      rw [hmul]
+      rw [nonemptyBlockWordValid_spec, id_eq, hmul]
       exact ⟨Nat.mul_pos hpos hn, Nat.dvd_of_mod_eq_zero (Nat.mul_mod_left _ _),
         Nat.mul_le_mul_right n (by omega)⟩
   rw [Bool.eq_iff_iff, hiff]
@@ -559,13 +561,14 @@ private theorem lpBlockValid_eq_isSome_lengthPrependedCodec {L : ℕ → ℕ} {n
   have hiff : boundedBlockWordValid id L n query = true ↔
       (BitString.toBlocks n query).length < L n + 1 ∧
       query.length = (BitString.toBlocks n query).length * n := by
-    simp only [boundedBlockWordValid_spec, id_eq, BitString.length_toBlocks]
+    simp only [BitString.length_toBlocks]
     constructor
-    · rintro ⟨halign, hle⟩
-      exact ⟨Nat.lt_succ_of_le (Nat.div_le_of_le_mul (by rwa [Nat.mul_comm])),
+    · intro hvalid
+      have halign := (boundedBlockWordValid_spec.mp hvalid).1
+      exact ⟨Nat.lt_succ_of_le (boundedBlockWordValid_blockCount_le hvalid),
         (Nat.div_mul_cancel halign).symm⟩
     · rintro ⟨hlt, hmul⟩
-      rw [hmul]
+      rw [boundedBlockWordValid_spec, id_eq, hmul]
       exact ⟨Nat.dvd_of_mod_eq_zero (Nat.mul_mod_left _ _),
         Nat.mul_le_mul_right n (Nat.lt_succ_iff.mp hlt)⟩
   rw [Bool.eq_iff_iff, hiff]

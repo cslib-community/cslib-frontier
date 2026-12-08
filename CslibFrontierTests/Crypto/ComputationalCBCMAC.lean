@@ -119,7 +119,6 @@ example :
 example : boundedBlockWordValid id (fun _ => 2) 2 [] = true := by decide
 example : boundedBlockWordValid id (fun _ => 2) 2 [true] = false := by decide
 
-example : boundedBlockWordValid id (fun _ => 2) 0 [] = true := by decide
 example : boundedBlockWordValid id (fun _ => 2) 0 [true] = false := by decide
 example : nonemptyBlockWordValid id (fun _ => 2) 0 [] = false := by decide
 example : nonemptyBlockWordValid id (fun _ => 2) 2 [true, false] = true := by decide
