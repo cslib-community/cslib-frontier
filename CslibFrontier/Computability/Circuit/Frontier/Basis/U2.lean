@@ -12,12 +12,10 @@ public import CslibFrontier.Computability.Circuit.Frontier.Basis.U2.Compression
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.CostLambda
 public import CslibFrontier.Computability.Circuit.Frontier.Nondeterministic
 import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
-import CslibFrontier.Foundations.Data.Nat.Card
 import CslibFrontier.Foundations.Data.Nat.IntermediateValue
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -262,8 +260,7 @@ private lemma u2_vertex_bounds {n m : ℕ} {σ : Signature.{v}} {I : Interpretat
   have hV_le : (Nat.card (Vertex c) : ℝ) ≤ 4 * M * n + 3 := by
     have h1 : Nat.card (Vertex c) ≤ 2 * 2 * c.innerSize + 3 * 1 :=
       card_vertex_le (hU2.fanInAtMost_two c)
-    have h2 : (Nat.card (Vertex c) : ℝ) ≤ 4 * c.innerSize + 3 := by exact_mod_cast h1
-    linarith
+    cast_linarith
   have hxiV : ξ * Nat.card (Vertex c) ≤ (μ₀ / 8) * n + 3 * ξ := by
     have h1 := mul_le_mul_of_nonneg_left hV_le hξ.le
     have h2 : ξ * (4 * M) ≤ μ₀ / 8 := by
@@ -301,7 +298,7 @@ private lemma u2_exp_le {n k : ℕ} {σ : Signature.{v}} {I : Interpretation σ 
     rw [← Nat.cast_add, ncard_add_ncard_compl, Nat.card_eq_fintype_card, Fintype.card_fin]
   have hunread_log : (Rᶜ.ncard : ℝ) ≤ Real.logb 2 K := by
     rw [Real.le_logb_iff_rpow_le (by norm_num) (by exact_mod_cast hK_pos), Real.rpow_natCast]
-    exact_mod_cast hu
+    cast_linarith
   have hR_lo : (n : ℝ) - Real.logb 2 K ≤ R.ncard := by linarith
   have hlogK0 : 0 ≤ Real.logb 2 K := Real.logb_nonneg (by norm_num) (by exact_mod_cast hK_pos)
   have hmax_le : max 0 B_sup ≤
@@ -461,7 +458,7 @@ theorem eventually_agreement_le_u2 {p B_pair : ℝ} (hp : 0 < p) (hBp : 0 < B_pa
   have hb : 0 ≤ b n := hS.nonneg (by
     rw [Nat.card_eq_fintype_card (α := Fin n), Fintype.card_fin,
       Nat.card_eq_fintype_card (α := Bool), Fintype.card_bool]
-    exact le_pow_half_of_logb one_lt_two (by omega) (by push_cast; linarith))
+    exact le_pow_half_of_logb one_lt_two (by omega) (by cast_linarith))
   by_cases hu : K' n ≤ Nat.card Bool ^ (network c I fun _ => Acc).readᶜ.ncard
   · have hunr := agreement_le_of_unread I Acc c hS hb (by omega) hu
     rw [Nat.card_eq_fintype_card (α := Bool), Fintype.card_bool, Nat.cast_ofNat] at hunr
@@ -603,9 +600,7 @@ theorem eventually_abs_correlation_quadForm_le_u2 {p B_pair c γ : ℝ} (hp : 0 
       Fintype.card_fin]
   have hhalf_le : ((n / 2 : ℕ) : ℝ) ≤ (n : ℝ) / 2 := Nat.cast_div_le
   have hhalf_ge : (n : ℝ) / 2 - 1 / 2 ≤ ((n / 2 : ℕ) : ℝ) := by
-    have : (n : ℝ) ≤ 2 * ((n / 2 : ℕ) : ℝ) + 1 := by
-      exact_mod_cast (show n ≤ 2 * (n / 2) + 1 by omega)
-    linarith
+    cast_linarith [show n ≤ 2 * (n / 2) + 1 by omega]
   by_cases hd : θ * n ≤ N₁.readᶜ.ncard
   · refine (sq_correlation_quadForm_le_of_unread I Acc C (Q n) hQn
       (k := min N₁.readᶜ.ncard (n / 2)) (min_le_right _ _) (min_le_left _ _)).trans
@@ -648,8 +643,7 @@ theorem eventually_abs_correlation_quadForm_le_u2 {p B_pair c γ : ℝ} (hp : 0 
       dsimp only [B_sup]
       linarith only [h1, h2, hbal_n, hC0]
     have hΔ_eq : Δ * n = θ * n - 2 * γ * n := by dsimp only [Δ]; ring
-    have hn0 : ((n + 0 : ℕ) : ℝ) = n := by push_cast; ring
-    linarith only [hB_le, hxiV, hnatlog, herr, he_le, hΔn, hΔ_eq, hn0]
+    cast_linarith [hB_le, hxiV, hnatlog, herr, he_le, hΔn, hΔ_eq]
 
 
 /-! ### Unconditional `4.6362 n` `U₂` circuit lower bounds -/

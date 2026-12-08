@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.GeneralK
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Calculus.Deriv.Pow
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
@@ -122,9 +123,8 @@ private theorem sum_one_sub_pow_le (m : ℕ) (hm : 1 ≤ m) {a : ℝ} (ha0 : 0 �
 private theorem one_sub_Q_le (hk : 3 ≤ k) {r : ℝ}
     (hr0 : ((k : ℝ) - 2) / ((k : ℝ) - 1) ≤ r) (hr1 : r ≤ 1) (d : ℕ) :
     1 - Q k d r ≤ (((k : ℝ) - 1) * (1 - r)) ^ d := by
-  have hk3 : (3 : ℝ) ≤ k := by exact_mod_cast hk
   have hr_mem : r ∈ Icc (0 : ℝ) 1 :=
-    ⟨le_trans (div_nonneg (by linarith) (by linarith)) hr0, hr1⟩
+    ⟨le_trans (div_nonneg (by cast_linarith) (by cast_linarith)) hr0, hr1⟩
   induction d with
   | zero => rw [Q_zero, sub_zero, pow_zero]
   | succ d ih =>
@@ -138,7 +138,7 @@ private theorem one_sub_Q_le (hk : 3 ≤ k) {r : ℝ}
     calc 1 - (r + (1 - r) * q) ^ (k - 1)
         ≤ ((k : ℝ) - 1) * (1 - r) * (1 - q) := by linarith
       _ ≤ ((k : ℝ) - 1) * (1 - r) * (((k : ℝ) - 1) * (1 - r)) ^ d :=
-          mul_le_mul_of_nonneg_left ih (by nlinarith)
+          mul_le_mul_of_nonneg_left ih (by cast_nlinarith)
       _ = (((k : ℝ) - 1) * (1 - r)) ^ (d + 1) := (pow_succ' ..).symm
 
 /-- Pointwise convergence bound on `[0, r_c)`:
@@ -150,7 +150,7 @@ private theorem R_sub_Q_le_exp (hk : 3 ≤ k) {r : ℝ}
   set m : ℕ := k - 1
   have hm1 : 1 ≤ m := by omega
   have hmcast : (m : ℝ) = (k : ℝ) - 1 := by rw [Nat.cast_sub (by omega), Nat.cast_one]
-  have hm_pos : (0 : ℝ) < m := by exact_mod_cast hm1
+  have hm_pos : (0 : ℝ) < m := Nat.cast_pos.mpr hm1
   have hr_mem : r ∈ Icc (0 : ℝ) 1 :=
     ⟨hr0, hr.le.trans ((div_le_one (by linarith)).mpr (by linarith))⟩
   have hR_lt : R k r < 1 := R_lt_one hk hr0 hr
@@ -252,11 +252,10 @@ strengthening [Paturi, Pudlák, Saks, and Zane, Lemma 8 (p. 351)][PaturiPudlakSa
 for all `k ≥ 3` and `d ≥ 1`, `mu k / (k - 1) - qbar k d ≤ 3 / (d (k - 1))`. -/
 private theorem mu_div_sub_qbar_le_three_div_mul (hk : 3 ≤ k) (hd : 1 ≤ d) :
     mu k / ((k : ℝ) - 1) - qbar k d ≤ 3 / (d * ((k : ℝ) - 1)) := by
-  have hk3 : (3 : ℝ) ≤ k := by exact_mod_cast hk
-  have hd_pos : (0 : ℝ) < d := by exact_mod_cast hd
-  have hm_pos : (0 : ℝ) < (k : ℝ) - 1 := by linarith
+  have hd_pos : (0 : ℝ) < d := Nat.cast_pos.mpr hd
+  have hm_pos : (0 : ℝ) < (k : ℝ) - 1 := by cast_linarith
   set rc : ℝ := ((k : ℝ) - 2) / ((k : ℝ) - 1)
-  have hrc0 : 0 ≤ rc := div_nonneg (by linarith) hm_pos.le
+  have hrc0 : 0 ≤ rc := div_nonneg (by cast_linarith) hm_pos.le
   have hrc1 : rc ≤ 1 := (div_le_one hm_pos).mpr (by linarith)
   have hint_R : IntervalIntegrable (R k) volume 0 1 :=
     (continuousOn_R hk).intervalIntegrable_of_Icc zero_le_one
@@ -309,7 +308,7 @@ private theorem mu_div_sub_qbar_le_three_div_mul (hk : 3 ≤ k) (hd : 1 ≤ d) :
           rw [R_eq_one hk hr.1 hr.2]; exact one_sub_Q_le hk hr.1 hr.2 d
     rw [integral_mul_one_sub_pow hm_pos d,
       show ((k : ℝ) - 1) * (1 - rc) = 1 by simp only [rc]; field_simp; ring, one_pow] at hle
-    exact hle.trans (one_div_le_one_div_of_le (by positivity) (by nlinarith))
+    exact hle.trans (one_div_le_one_div_of_le (by positivity) (by cast_nlinarith))
   linarith [show 2 / ((d : ℝ) * ((k : ℝ) - 1)) + 1 / (d * ((k : ℝ) - 1)) =
     3 / (d * ((k : ℝ) - 1)) by ring]
 
@@ -319,12 +318,10 @@ private theorem mu_div_sub_qbar_le_three_div_mul (hk : 3 ≤ k) (hd : 1 ≤ d) :
 `mu k / (k - 1) - qbar k d ≤ ε_k^(d)` where `ε_k^(d) = 3 / ((d - 1) (k - 2) + 2)`. -/
 theorem mu_div_sub_qbar_le_eps (hk : 3 ≤ k) (hd : 1 ≤ d) :
     mu k / ((k : ℝ) - 1) - qbar k d ≤ 3 / (((d : ℝ) - 1) * ((k : ℝ) - 2) + 2) := by
-  have hk3 : (3 : ℝ) ≤ k := by exact_mod_cast hk
-  have hd1 : (1 : ℝ) ≤ d := by exact_mod_cast hd
   refine (mu_div_sub_qbar_le_three_div_mul hk hd).trans ?_
   gcongr
-  · nlinarith
-  · linarith
+  · cast_nlinarith
+  · cast_linarith
 
 /-- At `k = 2`, the PPSZ depth recursion has closed form `Q 2 d r = 1 - (1 - r) ^ d`. -/
 private theorem Q_two (d : ℕ) (r : ℝ) : Q 2 d r = 1 - (1 - r) ^ d := by
