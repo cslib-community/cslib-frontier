@@ -19,8 +19,8 @@ zero-knowledge protocol `sigmaZKProtocol cfg`
 (`CslibFrontier/Crypto/Protocols/UC/Constructions/SigmaZK.lean` and
 `CslibFrontier/Crypto/Protocols/UC/Constructions/SigmaZK/Core.lean`) over
 `Cslib.Crypto.Game.IndistinguishableWithin`, reusing `UCTest`, `ucWithinCalls`, `ucGame`,
-`ucDummyGame`, `ucAbsorbBound`, and `compose_dummy_indistinguishableWithin` from
-`CslibFrontier.Crypto.Protocols.UC.ConcreteCalls`.
+`ucDummyGame`, `ucAbsorbBound`, `compSim_indistinguishableWithin_of_dummy`, and
+`compose_dummy_indistinguishableWithin` from `CslibFrontier.Crypto.Protocols.UC.ConcreteCalls`.
 
 ## Model and scope
 
@@ -32,16 +32,12 @@ zero-knowledge protocol `sigmaZKProtocol cfg`
   `sigmaZK_indistinguishableWithin`, `sigmaZK_const_indistinguishableWithin`, and
   `sigmaZK_parallelRepetition_indistinguishableWithin`) hold unconditionally over arbitrary
   `{Resource}` and `{Within}` (even query-unbounded environments and adversaries), without
-  `Polynomial` or `Negligible` assumptions.
+  `Polynomial` or `Negligible` assumptions (and without `[Inhabited W]`).
 * Vertical `fcomVal` composition (`sigmaZK_compose_indistinguishableWithin_dummy` and
   `sigmaZK_compose_indistinguishableWithin`) works under `ucWithinCalls` (`Resource := ℕ`, counting
-  both external oracle queries and private random samples) and takes polynomial commitment and
-  challenge sampler bounds `pCom, pCh : Polynomial ℕ` inherited from `sigmaZKHybrid_polyBounded`.
-
-## Main definitions
-
-* `Cslib.Crypto.Protocols.UC.sigmaZKHybridBudget`: per-activation call budget expression
-  `(pCom + pCh + 2).eval κ` of `sigmaZKHybrid`.
+  both external oracle queries and private random samples) for arbitrary commitment and challenge
+  sampler schedules `qCom, qCh : ℕ → ℕ` (per-activation budget `qCom κ + qCh κ + 2`, via
+  `sigmaZKHybrid_isBounded_at`).
 
 ## Main results
 
@@ -72,10 +68,6 @@ open Cslib.Crypto.Protocols (SigmaProtocol)
 open scoped NNReal
 
 variable {W X T E Z NQ NR : Type} (cfg : SigmaZKParams W X T E Z)
-
-/-- Per-activation call budget of `sigmaZKHybrid`: `(pCom + pCh + 2).eval κ`. -/
-@[expose] noncomputable def sigmaZKHybridBudget (pCom pCh : Polynomial ℕ) : ℕ → ℕ :=
-  fun κ => (pCom + pCh + 2).eval κ
 
 /-! ### Unconditional concrete `Game.IndistinguishableWithin` bounds for `sigmaZKProtocol` -/
 
@@ -139,10 +131,34 @@ theorem sigmaZK_const_indistinguishableWithin [Fintype E] [Nonempty E]
   (sigmaZK_indistinguishableWithin (constParams R P sampleCommit)
     (sigmaZKSecurity_const P sampleCommit simComp hcom hsound hhvzk hsim) A).mono fun _ _ => by simp
 
+private def parallelExtractNonempty [DecidableEq E] {k' : ℕ}
+    (extract : X → T → E → Z → E → Z → W) (x : X) (t : Fin (k' + 1) → T)
+    (c : Fin (k' + 1) → E) (z : Fin (k' + 1) → Z) (c' : Fin (k' + 1) → E)
+    (z' : Fin (k' + 1) → Z) : W :=
+  match (List.finRange (k' + 1)).find? (fun j => c j != c' j) with
+  | some j => extract x (t j) (c j) (z j) (c' j) (z' j)
+  | none => extract x (t 0) (c 0) (z 0) (c' 0) (z' 0)
+
+private theorem parallelRepetition_specialSoundness_succ [DecidableEq E] {k' : ℕ}
+    {R : W → X → Prop} {P : SigmaProtocol W X T E Z} {extract : X → T → E → Z → E → Z → W}
+    (hsound : P.SpecialSoundness R extract) :
+    (P.parallelRepetition (k' + 1)).SpecialSoundness R (parallelExtractNonempty extract) := by
+  intro x t c z c' z' hc hz hz'
+  rw [SigmaProtocol.parallelRepetition_accepts_iff] at hz hz'
+  unfold parallelExtractNonempty
+  cases hfind : (List.finRange (k' + 1)).find? (fun j => c j != c' j) with
+  | none =>
+    exact absurd
+      (funext fun j => by simpa using List.find?_eq_none.mp hfind j (List.mem_finRange j)) hc
+  | some j =>
+    exact hsound x (t j) (c j) (z j) (c' j) (z' j)
+      (by simpa using List.find?_some hfind) (hz j) (hz' j)
+
 /-- Concrete `Game.IndistinguishableWithin` specialization for `k`-fold parallel repetition
 `P.parallelRepetition k`, achieving error `(Fintype.card E : ℝ≥0)⁻¹ ^ k` (strictly below `1` when
-`2 ≤ Fintype.card E` and `1 ≤ k`) without `Polynomial` or `Negligible` assumptions. -/
-theorem sigmaZK_parallelRepetition_indistinguishableWithin [Inhabited W] [Fintype E] [Nonempty E]
+`2 ≤ Fintype.card E` and `1 ≤ k`) without `Polynomial`, `Negligible`, or `[Inhabited W]`
+assumptions. -/
+theorem sigmaZK_parallelRepetition_indistinguishableWithin [Fintype E] [Nonempty E]
     [DecidableEq X] [DecidableEq T] [DecidableEq Z] (k : ℕ)
     {R : W → X → Prop} [DecidableRel R] (P : SigmaProtocol W X T E Z)
     (sampleCommit : W → X → ProbComp ((Fin k → T) × (P.parallelRepetition k).State))
@@ -164,24 +180,29 @@ theorem sigmaZK_parallelRepetition_indistinguishableWithin [Inhabited W] [Fintyp
           (sigmaZKSim (constParams R (P.parallelRepetition k) sampleCommit) fun _ => simComp) A))
       Within (fun _ _ => (Fintype.card E : ℝ≥0)⁻¹ ^ k) := by
   classical
-  have hrep := sigmaZK_const_indistinguishableWithin (P.parallelRepetition k) sampleCommit simComp
-    hcom (SigmaProtocol.parallelRepetition_specialSoundness hsound)
-    (SigmaProtocol.parallelRepetition_specialHVZK hhvzk) hsim A (Within := Within)
-  refine hrep.mono fun _ _ => ?_
-  rw [Fintype.card_fun, Fintype.card_fin, Nat.cast_pow, inv_pow]
+  cases k with
+  | zero =>
+    exact fun κ _ test _ => by rw [pow_zero]; exact Game.advantage_le_one _ _
+  | succ k' =>
+    have hrep := sigmaZK_const_indistinguishableWithin (P.parallelRepetition (k' + 1)) sampleCommit
+      simComp hcom (parallelRepetition_specialSoundness_succ hsound)
+      (SigmaProtocol.parallelRepetition_specialHVZK hhvzk) hsim A (Within := Within)
+    refine hrep.mono fun _ _ => ?_
+    rw [Fintype.card_fun, Fintype.card_fin, Nat.cast_pow, inv_pow]
 
 /-! ### Concrete vertical `fcomVal` composition -/
 
 /-- Concrete dummy vertical composition for `SigmaZK` under `ucWithinCalls` (`Resource := ℕ`):
-replacing `fcomVal 1 E` inside `compose (sigmaZKHybrid cfg) π_com` by any protocol `π_com` with
-concrete `ucWithinCalls` realization error `ε_com` yields error
-`ε_com κ (ucAbsorbBound qZ (sigmaZKHybridBudget pCom pCh κ)) + max (δ κ) (α κ)`. -/
+for arbitrary commitment and challenge sampler bounds `qCom, qCh : ℕ → ℕ`, replacing `fcomVal 1 E`
+inside `compose (sigmaZKHybrid cfg) π_com` by any protocol `π_com` with concrete `ucWithinCalls`
+realization error `ε_com` yields error
+`ε_com κ (ucAbsorbBound qZ (qCom κ + qCh κ + 2)) + max (δ κ) (α κ)`. -/
 theorem sigmaZK_compose_indistinguishableWithin_dummy [DecidableRel cfg.rel] [DecidableEq X]
     [DecidableEq T] [DecidableEq Z] {simComp : ℕ → X → E → ProbComp (T × Z)}
-    {pCom pCh : Polynomial ℕ} {δ α : ℕ → ℝ≥0} {ε_com : ℕ → ℕ → ℝ≥0}
+    {qCom qCh : ℕ → ℕ} {δ α : ℕ → ℝ≥0} {ε_com : ℕ → ℕ → ℝ≥0}
     (hsec : SigmaZKSecurity cfg simComp δ α)
-    (hCom : ∀ κ w x, (cfg.sampleCommit κ w x).IsQueryBounded (pCom.eval κ))
-    (hCh : ∀ κ, (cfg.sampleChallenge κ).IsQueryBounded (pCh.eval κ))
+    (hCom : ∀ κ w x, (cfg.sampleCommit κ w x).IsQueryBounded (qCom κ))
+    (hCh : ∀ κ, (cfg.sampleChallenge κ).IsQueryBounded (qCh κ))
     {π_com : Protocol 2 (ValComInput E) (ValComOutput E) NQ NR}
     (S_com : Adversary 2 (RoutedNetQ 2 (ValComInput E) NQ) (RoutedNetR (ValComOutput E) NR)
       (RoutedNetQ 2 (ValComInput E) CommitmentBackdoor)
@@ -193,22 +214,21 @@ theorem sigmaZK_compose_indistinguishableWithin_dummy [DecidableRel cfg.rel] [De
       (ucGame (fzkMembership cfg.rel).toProtocol
         (compSim (sigmaZKSim cfg simComp) (hybridSim S_com)))
       ucWithinCalls
-      (fun κ qZ => ε_com κ (ucAbsorbBound qZ (sigmaZKHybridBudget pCom pCh κ)) +
-        max (δ κ) (α κ)) :=
+      (fun κ qZ => ε_com κ (ucAbsorbBound qZ (qCom κ + qCh κ + 2)) + max (δ κ) (α κ)) :=
   (compose_dummy_indistinguishableWithin (ρ := sigmaZKHybrid cfg)
-    (sigmaZKHybrid_polyBounded cfg hCom hCh) hcom).trans
+    (fun κ => sigmaZKHybrid_isBounded_at cfg (hCom κ) (hCh κ)) hcom).trans
     (sigmaZK_indistinguishableWithin cfg hsec (hybridSim S_com))
 
 /-- Concrete general-adversary vertical composition for `SigmaZK` under `ucWithinCalls`
-(`Resource := ℕ`): for any adversary `A` with per-activation call budget `qA κ`, composing `S_com`
-with `sigmaZKSim` and `A` realizes `fzkMembership cfg.rel` with shifted commitment error plus
-`max (δ κ) (α κ)`. -/
+(`Resource := ℕ`): for any adversary `A` with per-activation call budget `qA κ` and arbitrary
+sampler bounds `qCom, qCh : ℕ → ℕ`, composing `S_com` with `sigmaZKSim` and `A` realizes
+`fzkMembership cfg.rel` with shifted commitment error plus `max (δ κ) (α κ)`. -/
 theorem sigmaZK_compose_indistinguishableWithin [DecidableRel cfg.rel] [DecidableEq X]
     [DecidableEq T] [DecidableEq Z] {simComp : ℕ → X → E → ProbComp (T × Z)}
-    {pCom pCh : Polynomial ℕ} {qA : ℕ → ℕ} {δ α : ℕ → ℝ≥0} {ε_com : ℕ → ℕ → ℝ≥0}
+    {qCom qCh qA : ℕ → ℕ} {δ α : ℕ → ℝ≥0} {ε_com : ℕ → ℕ → ℝ≥0}
     (hsec : SigmaZKSecurity cfg simComp δ α)
-    (hCom : ∀ κ w x, (cfg.sampleCommit κ w x).IsQueryBounded (pCom.eval κ))
-    (hCh : ∀ κ, (cfg.sampleChallenge κ).IsQueryBounded (pCh.eval κ))
+    (hCom : ∀ κ w x, (cfg.sampleCommit κ w x).IsQueryBounded (qCom κ))
+    (hCh : ∀ κ, (cfg.sampleChallenge κ).IsQueryBounded (qCh κ))
     {π_com : Protocol 2 (ValComInput E) (ValComOutput E) NQ NR}
     (S_com : Adversary 2 (RoutedNetQ 2 (ValComInput E) NQ) (RoutedNetR (ValComOutput E) NR)
       (RoutedNetQ 2 (ValComInput E) CommitmentBackdoor)
@@ -226,18 +246,10 @@ theorem sigmaZK_compose_indistinguishableWithin [DecidableRel cfg.rel] [Decidabl
         (compSim (compSim (sigmaZKSim cfg simComp) (hybridSim S_com)) A))
       ucWithinCalls
       (fun κ qZ =>
-        ε_com κ (ucAbsorbBound (ucAbsorbBound qZ (qA κ)) (sigmaZKHybridBudget pCom pCh κ)) +
-          max (δ κ) (α κ)) := by
-  intro κ qZ test hZ
-  change advantage (compose (sigmaZKHybrid cfg) π_com) (fzkMembership cfg.rel).toProtocol A
-      (compSim (compSim (sigmaZKSim cfg simComp) (hybridSim S_com)) A)
-      test.corrupted test.env κ test.aux ≤ _
-  rw [advantage_compSim]
-  exact sigmaZK_compose_indistinguishableWithin_dummy cfg hsec hCom hCh S_com hcom κ
-    (ucAbsorbBound qZ (qA κ))
-    ⟨test.corrupted, absorbAdversary test.corrupted A test.env, test.aux⟩
-    (Machine.isQueryBounded_link (Machine.isBounded_liftRight (partySpec 2 _ _)
-      (hA κ test.corrupted)) hZ)
+        ε_com κ (ucAbsorbBound (ucAbsorbBound qZ (qA κ)) (qCom κ + qCh κ + 2)) +
+          max (δ κ) (α κ)) :=
+  compSim_indistinguishableWithin_of_dummy
+    (sigmaZK_compose_indistinguishableWithin_dummy cfg hsec hCom hCh S_com hcom) A hA
 
 end Cslib.Crypto.Protocols.UC
 

@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Crypto.Protocols.UC.DynamicMultiSession
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 
 /-!
 # Concrete `Game.IndistinguishableWithin` dynamic multi-session UC composition
@@ -17,18 +16,16 @@ import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 Original library infrastructure equipping dynamic first-touch multi-session UC composition
 (`UC.composeDyn`) over arbitrary `[DecidableEq SID]`
 (`CslibFrontier/Crypto/Protocols/UC/DynamicMultiSession.lean`) with `Game.IndistinguishableWithin`
-bounds, reusing `UCTest`, `ucWithinCalls`, `ucGame`, `ucDummyGame`, and `ucAbsorbBound` from
-`CslibFrontier.Crypto.Protocols.UC.ConcreteCalls`.
+bounds, reusing `UCTest`, `ucWithinCalls`, `ucGame`, `ucDummyGame`, `ucAbsorbBound`, and
+`compSim_indistinguishableWithin_of_dummy` from `CslibFrontier.Crypto.Protocols.UC.ConcreteCalls`.
 
 The router-bounded dummy composition theorem
 `indistinguishableWithin_composeDyn_dummy_of_routerBound` is indexed by the exact concrete query
 count `b : ℕ` issued by `absorbDynHybrid` to the dynamic session router, yielding error
 `((b + 1 : ℕ) : ℝ≥0) * ε κ (dynSessionHopBound b (qπ κ) (qφ κ) (qD κ))` for arbitrary `ℕ → ℕ`
-protocol/simulator schedules and error surface `ε : ℕ → ℕ → ℝ≥0`. Both
-`indistinguishableWithin_composeDyn_dummy` and `indistinguishableWithin_composeDyn` specialize it
-under `ucWithinCalls` (`Resource := ℕ`, no `Polynomial` bounds needed); the compatibility bridges
-back to `EmulatesDummyWithin`, `Emulates`, and `Realizes` take `Polynomial ℕ` schedules where those
-notions require them.
+protocol/simulator schedules and error surface `ε : ℕ → ℕ → ℝ≥0` (no `Polynomial` bounds needed).
+Both `indistinguishableWithin_composeDyn_dummy` and `indistinguishableWithin_composeDyn` specialize
+it under `ucWithinCalls` (`Resource := ℕ`).
 
 ## Model and scope
 
@@ -56,10 +53,6 @@ oracle query and private random sample** on every execution path (unlike
 * `Cslib.Crypto.Protocols.UC.indistinguishableWithin_composeDyn_dummy`,
   `Cslib.Crypto.Protocols.UC.indistinguishableWithin_composeDyn`: dummy and general-adversary
   concrete dynamic multi-session composition under `ucWithinCalls` for arbitrary `ℕ → ℕ` schedules.
-* `Cslib.Crypto.Protocols.UC.emulatesDummyWithin_composeDyn_of_concrete`,
-  `Cslib.Crypto.Protocols.UC.emulates_composeDyn_of_concrete`,
-  `Cslib.Crypto.Protocols.UC.realizes_composeDyn_of_concrete`: bridges back to
-  `DynamicMultiSession.lean` polynomial and asymptotic composition.
 
 ## References
 
@@ -236,85 +229,9 @@ theorem indistinguishableWithin_composeDyn
       ucWithinCalls
       (fun κ qZ =>
         let b := ucAbsorbBound (ucAbsorbBound qZ (qA κ)) (qρ κ)
-        ((b + 1 : ℕ) : ℝ≥0) * ε κ (dynSessionHopBound b (qπ κ) (qφ κ) (qD κ))) := by
-  intro κ qZ test hZ
-  change advantage (composeDyn ρ π) (composeDyn ρ φ) A (compSim (dynHybridSim S) A)
-    test.corrupted test.env κ test.aux ≤ _
-  rw [advantage_compSim]
-  exact indistinguishableWithin_composeDyn_dummy (ρ := ρ) hρ hπ hφ hS h κ
-    (ucAbsorbBound qZ (qA κ))
-    ⟨test.corrupted, absorbAdversary test.corrupted A test.env, test.aux⟩
-    (Machine.isQueryBounded_link (Machine.isBounded_liftRight (partySpec n In Out)
-      (hA κ test.corrupted)) hZ)
-
-/-! ### Compatibility bridges back to `DynamicMultiSession.lean` -/
-
-/-- Bridge from concrete `ucWithinCalls` single-session indistinguishability to
-`EmulatesDummyWithin (composeDyn ρ π) (composeDyn ρ φ)`. -/
-theorem emulatesDummyWithin_composeDyn_of_concrete
-    {SID : Type} [DecidableEq SID]
-    {ρ : DynHybridProtocol SID n In Out NetQ NetR SubIn SubOut}
-    {π : Protocol n SubIn SubOut NQ₁ NR₁}
-    {φ : Protocol n SubIn SubOut NQ₂ NR₂}
-    {pρ pπ pφ pD : Polynomial ℕ} {ε : ℕ → ℕ → ℝ≥0}
-    (hρ : ρ.PolyBounded pρ) (hπ : π.PolyBounded pπ) (hφ : φ.PolyBounded pφ)
-    (h : ∃ S_D : Adversary n (RoutedNetQ n SubIn NQ₁) (RoutedNetR SubOut NR₁)
-        (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂),
-      S_D.PolyBounded pD ∧
-        Game.IndistinguishableWithin (ucDummyGame π) (ucGame φ S_D) ucWithinCalls ε) :
-    EmulatesDummyWithin (composeDyn ρ π) (composeDyn ρ φ) (2 * pD + 1)
-      (fun pZ κ => ((absorbPoly pZ pρ).eval κ + 1) •
-        ε κ ((dynSessionHopPoly pZ pρ pπ pφ pD).eval κ)) :=
-  let ⟨S_D, hSD, hadv⟩ := h
-  EmulatesDummyWithin.composeDyn hρ hπ hφ
-    ⟨S_D, hSD, fun C Z pZ hZ κ z => hadv κ (pZ.eval κ) ⟨C, Z, z⟩ (hZ κ z)⟩
-
-/-- Bridge from concrete `ucWithinCalls` single-session indistinguishability with polynomially
-bounded simulator and negligible error along polynomial call schedules to asymptotic
-`Emulates (composeDyn ρ π) (composeDyn ρ φ)`. -/
-theorem emulates_composeDyn_of_concrete
-    {SID : Type} [DecidableEq SID]
-    {ρ : DynHybridProtocol SID n In Out NetQ NetR SubIn SubOut}
-    {π : Protocol n SubIn SubOut NQ₁ NR₁}
-    {φ : Protocol n SubIn SubOut NQ₂ NR₂}
-    {pρ pπ pφ : Polynomial ℕ} {qD : ℕ → ℕ} {ε : ℕ → ℕ → ℝ≥0}
-    (hρ : ρ.PolyBounded pρ) (hπ : π.PolyBounded pπ) (hφ : φ.PolyBounded pφ)
-    (hpoly : PolynomiallyBounded qD)
-    (hneg : ∀ pZ : Polynomial ℕ, Negligible fun κ => ε κ (pZ.eval κ))
-    (h : ∃ S_D : Adversary n (RoutedNetQ n SubIn NQ₁) (RoutedNetR SubOut NR₁)
-        (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂),
-      (∀ κ C, (S_D κ C).IsBounded (qD κ)) ∧
-        Game.IndistinguishableWithin (ucDummyGame π) (ucGame φ S_D) ucWithinCalls ε) :
-    Emulates (composeDyn ρ π) (composeDyn ρ φ) := by
-  obtain ⟨S_D, hSD, hadv⟩ := h
-  obtain ⟨c, d, hle⟩ := polynomiallyBounded_iff_le.mp hpoly
-  let pD : Polynomial ℕ := Polynomial.C c * (Polynomial.X + 1) ^ d
-  have hpD : S_D.PolyBounded pD := fun κ C => (hSD κ C).mono (by
-    simpa [pD, Polynomial.eval_mul, Polynomial.eval_pow, Polynomial.eval_add, Polynomial.eval_X,
-      Polynomial.eval_one, Polynomial.eval_C] using hle κ)
-  refine Emulates.composeDyn hρ hπ hφ ((emulates_iff_emulatesDummy π φ).mpr ?_)
-  exact ⟨S_D, pD, hpD, fun pZ =>
-    ⟨fun κ => ε κ (pZ.eval κ), hneg pZ, fun C Z hZ κ z => hadv κ (pZ.eval κ) ⟨C, Z, z⟩ (hZ κ z)⟩⟩
-
-/-- Bridge from concrete `ucWithinCalls` realization of `F` to asymptotic
-`Realizes (composeDyn ρ π) G`. -/
-theorem realizes_composeDyn_of_concrete
-    {SID : Type} [DecidableEq SID]
-    {ρ : DynHybridProtocol SID n In Out NetQ NetR SubIn SubOut}
-    {π : Protocol n SubIn SubOut NQ₁ NR₁}
-    {F : IdealFunctionality n SubIn SubOut BackQ BackR}
-    {G : IdealFunctionality n In Out NQ₂ NR₂}
-    {pρ pπ pF : Polynomial ℕ} {qD : ℕ → ℕ} {ε : ℕ → ℕ → ℝ≥0}
-    (hρ : ρ.PolyBounded pρ) (hπ : π.PolyBounded pπ) (hF : F.toProtocol.PolyBounded pF)
-    (hpoly : PolynomiallyBounded qD)
-    (hneg : ∀ pZ : Polynomial ℕ, Negligible fun κ => ε κ (pZ.eval κ))
-    (h : ∃ S_D : Adversary n (RoutedNetQ n SubIn NQ₁) (RoutedNetR SubOut NR₁)
-        (RoutedNetQ n SubIn BackQ) (RoutedNetR SubOut BackR),
-      (∀ κ C, (S_D κ C).IsBounded (qD κ)) ∧
-        Game.IndistinguishableWithin (ucDummyGame π) (ucGame F.toProtocol S_D) ucWithinCalls ε)
-    (hρG : Realizes (composeDyn ρ F.toProtocol) G) :
-    Realizes (composeDyn ρ π) G :=
-  (emulates_composeDyn_of_concrete hρ hπ hF hpoly hneg h).trans hρG
+        ((b + 1 : ℕ) : ℝ≥0) * ε κ (dynSessionHopBound b (qπ κ) (qφ κ) (qD κ))) :=
+  compSim_indistinguishableWithin_of_dummy
+    (indistinguishableWithin_composeDyn_dummy hρ hπ hφ hS h) A hA
 
 end Cslib.Crypto.Protocols.UC
 

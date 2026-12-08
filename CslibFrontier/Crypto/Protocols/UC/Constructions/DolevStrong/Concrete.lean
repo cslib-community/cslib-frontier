@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DolevStrong.Realize
-public import CslibFrontier.Crypto.Protocols.UC.DynamicMultiSessionConcrete
+public import CslibFrontier.Crypto.Protocols.UC.DynamicMultiSession
+import CslibFrontier.Crypto.Protocols.UC.DynamicMultiSessionConcrete
 
 /-!
 # Concrete `Game.IndistinguishableWithin` security for UC Dolev–Strong broadcast
