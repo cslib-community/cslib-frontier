@@ -884,6 +884,7 @@ public import CslibFrontier.Algorithms.WordRAM.TwoSAT.ClauseCheck
 public import CslibFrontier.Computability.Complexity.ProofSystem.Automatability
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Activation
+public import CslibFrontier.Probability.Divergence.Information
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.MultilinearPCR
 public import CslibFrontier.Crypto.Computational.Encryption.StronglyUnpredictable
@@ -10264,6 +10265,7 @@ public import CslibFrontier.Computability.Probabilistic.Realization.OracleSimula
 public import CslibFrontier.Probability.MarkovChain.CoverTime
 public import CslibFrontier.Computability.Circuit.Arithmetic.PIT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelTakeDropUnary
+public import CslibFrontier.Probability.Distinguishing.Information
 public import CslibFrontier.Foundations.Analysis.Convex.MaxEntropy
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BoxTradeoffExponent
 public import CslibFrontier.Foundations.BooleanAnalysis.FiberWeight

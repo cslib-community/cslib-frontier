@@ -50,6 +50,9 @@ fixed in advance: the tests here are non-adaptive, deterministic tests on the wh
 
 * `Cslib.Probability.abs_measureReal_pi_sub_le_of_klDiv_le`: the advantage bound for independent
   observations with bounded per-observation divergence.
+* `Cslib.Probability.klDiv_pi_gaussianReal_le`, `Cslib.Probability.klDiv_pi_pi_gaussianReal_le`:
+  the divergence of one trace is at most `a² / (2 σ²)`, and of `N` traces at most
+  `N a² / (2 σ²)`.
 * `Cslib.Probability.abs_measureReal_pi_gaussianReal_sub_le`: the advantage bound.
 * `Cslib.Probability.four_mul_sq_mul_le_of_le_abs_measureReal_pi_gaussianReal_sub`: the
   trace-count lower bound.
@@ -85,6 +88,41 @@ theorem abs_measureReal_pi_sub_le_of_klDiv_le {Ω : Type*} [MeasurableSpace Ω]
       rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
         ENNReal.ofReal_mul (Nat.cast_nonneg N), ENNReal.ofReal_natCast]
 
+/-- **Divergence of one trace.** For a trace of `d` samples, the signal plus Gaussian noise of
+variance `v ≥ σsq > 0` independent across samples, if the two signals differ by at most `a` in
+Euclidean norm, then the divergence between the two trace laws is at most `a² / (2 σsq)` nats. -/
+theorem klDiv_pi_gaussianReal_le {m₀ m₁ : Fin d → ℝ} (hσ : 0 < σsq) (hv : σsq ≤ v)
+    (hm : ∑ k, (m₀ k - m₁ k) ^ 2 ≤ a ^ 2) :
+    klDiv (Measure.pi fun k => gaussianReal (m₀ k) v) (Measure.pi fun k => gaussianReal (m₁ k) v) ≤
+      ENNReal.ofReal (a ^ 2 / (2 * σsq)) := by
+  have hv0 : v ≠ 0 := by
+    rintro rfl
+    simp only [NNReal.coe_zero] at hv
+    linarith
+  rw [klDiv_pi_gaussianReal _ _ hv0, ← Finset.sum_div]
+  refine ENNReal.ofReal_le_ofReal ?_
+  calc (∑ k, (m₀ k - m₁ k) ^ 2) / (2 * v) ≤ a ^ 2 / (2 * v) :=
+        div_le_div_of_nonneg_right hm (by positivity)
+    _ ≤ a ^ 2 / (2 * σsq) :=
+        div_le_div_of_nonneg_left (sq_nonneg a) (by linarith) (by linarith)
+
+/-- **Divergence of a trace record.** For `N` independent traces as in
+`klDiv_pi_gaussianReal_le`, if the two signals differ by at most `a` per trace in Euclidean norm,
+then the divergence between the two record laws is at most `N a² / (2 σsq)` nats. -/
+theorem klDiv_pi_pi_gaussianReal_le (hσ : 0 < σsq) (hv : σsq ≤ v)
+    (hs : ∀ j, ∑ k, (s₀ j k - s₁ j k) ^ 2 ≤ a ^ 2) :
+    klDiv (Measure.pi fun j => Measure.pi fun k => gaussianReal (s₀ j k) v)
+        (Measure.pi fun j => Measure.pi fun k => gaussianReal (s₁ j k) v) ≤
+      ENNReal.ofReal (N * a ^ 2 / (2 * σsq)) := by
+  rw [klDiv_pi]
+  calc ∑ j, klDiv (Measure.pi fun k => gaussianReal (s₀ j k) v)
+        (Measure.pi fun k => gaussianReal (s₁ j k) v)
+      ≤ ∑ _j : Fin N, ENNReal.ofReal (a ^ 2 / (2 * σsq)) :=
+        Finset.sum_le_sum fun j _ => klDiv_pi_gaussianReal_le hσ hv (hs j)
+    _ = ENNReal.ofReal (N * a ^ 2 / (2 * σsq)) := by
+      rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, mul_div_assoc,
+        ENNReal.ofReal_mul (Nat.cast_nonneg N), ENNReal.ofReal_natCast]
+
 /-- **Advantage bound for signals in additive Gaussian noise.** Let `N` independent traces of `d`
 samples each be the signal `s_b j k` plus Gaussian noise of variance `v ≥ σsq > 0`, independent
 across samples and traces. If the two signals differ by at most `a` per trace in Euclidean norm,
@@ -95,19 +133,8 @@ theorem abs_measureReal_pi_gaussianReal_sub_le (hσ : 0 < σsq) (hv : σsq ≤ v
     |(Measure.pi fun j => Measure.pi fun k => gaussianReal (s₀ j k) v).real A -
         (Measure.pi fun j => Measure.pi fun k => gaussianReal (s₁ j k) v).real A| ≤
       √(N * a ^ 2 / (4 * σsq)) := by
-  have hv0 : v ≠ 0 := by
-    rintro rfl
-    simp only [NNReal.coe_zero] at hv
-    linarith
-  have hK (j : Fin N) : klDiv (Measure.pi fun k => gaussianReal (s₀ j k) v)
-      (Measure.pi fun k => gaussianReal (s₁ j k) v) ≤ ENNReal.ofReal (a ^ 2 / (2 * σsq)) := by
-    rw [klDiv_pi_gaussianReal _ _ hv0, ← Finset.sum_div]
-    refine ENNReal.ofReal_le_ofReal ?_
-    calc (∑ k, (s₀ j k - s₁ j k) ^ 2) / (2 * v) ≤ a ^ 2 / (2 * v) :=
-          div_le_div_of_nonneg_right (hs j) (by positivity)
-      _ ≤ a ^ 2 / (2 * σsq) :=
-          div_le_div_of_nonneg_left (sq_nonneg a) (by linarith) (by linarith)
-  convert abs_measureReal_pi_sub_le_of_klDiv_le hK hA using 2
+  convert abs_measureReal_pi_sub_le_of_klDiv_le (fun j => klDiv_pi_gaussianReal_le hσ hv (hs j))
+    hA using 2
   ring
 
 /-- **Trace-count lower bound for signals in additive Gaussian noise.** In the setting of
