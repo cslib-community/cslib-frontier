@@ -17,6 +17,7 @@ public import Mathlib.Data.Matrix.Mul
 public import Mathlib.Data.Nat.Choose.Basic
 public import Mathlib.Data.Nat.Factorial.Basic
 public import Mathlib.Data.Rat.Init
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Pi
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -27,7 +28,6 @@ import Mathlib.Data.Nat.Factorial.BigOperators
 import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 import Mathlib.RingTheory.Polynomial.Pochhammer
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -279,18 +279,13 @@ noncomputable def fI (A₀ R : ℕ) : ℚ[X] :=
 theorem natDegree_fallingTermPoly_le (A₀ j : ℕ) :
     (fallingTermPoly A₀ j).natDegree ≤ j := by
   unfold fallingTermPoly
-  refine (natDegree_C_mul_le _ _).trans ((natDegree_prod_le _ _).trans ?_)
-  exact (sum_le_sum fun a _ => (by compute_degree : _ ≤ 1)).trans (by simp)
+  nat_degree
 
 /-- The parity interpolation polynomial `fI A₀ R` has degree at most `R - 1` (eq. 4.7, p. 28). -/
 theorem natDegree_fI_le (A₀ R : ℕ) : (fI A₀ R).natDegree ≤ R - 1 := by
   unfold fI
-  refine (Polynomial.natDegree_sum_le _ _).trans ?_
-  rw [Finset.fold_max_le]
-  refine ⟨Nat.zero_le _, fun j hj => ?_⟩
-  refine Polynomial.natDegree_mul_le.trans ?_
-  simp only [natDegree_C, zero_add]
-  exact (natDegree_fallingTermPoly_le A₀ j).trans (Nat.le_sub_one_of_lt (mem_range.1 hj))
+  have _ := natDegree_fallingTermPoly_le A₀
+  nat_degree
 
 /-- Product of the `j` integer matrix factors `∏_{a < j} (2 W_0 - 2 (A₀ + a) I)`. -/
 def fallingProdMatrixInt (Q r A₀ j : ℕ) : Matrix (AuxLabel Q r) (AuxLabel Q r) ℤ :=
@@ -956,8 +951,7 @@ theorem eval_mismatchAnnihilator_nodePoint_of_ne {Q r : ℕ} {u y : AuxLabel Q r
 theorem natDegree_mismatchAnnihilator_le {Q r : ℕ} (u y : AuxLabel Q r) :
     (mismatchAnnihilator u y).natDegree ≤ #(mismatchSet u y) := by
   unfold mismatchAnnihilator
-  refine (Polynomial.natDegree_prod_le _ _).trans ?_
-  exact (sum_le_sum fun s _ => (by compute_degree : _ ≤ 1)).trans (by simp)
+  nat_degree
 
 /-- The auxiliary replacement polynomial row `P⃗_u(T) ∈ (AuxLabel Q r → ℚ[X])` (eq. 4.10):
 `P⃗_u(T)_y = (I - M_0)[u, y] + M_0[u, y] φ_{u,y}(T)`. -/
@@ -1016,12 +1010,11 @@ at most `R - 1`. -/
 theorem natDegree_auxReplacementRow_le (Q r A₀ R : ℕ) (u y : AuxLabel Q r) :
     (auxReplacementRow Q r A₀ R u y).natDegree ≤ R - 1 := by
   unfold auxReplacementRow
-  refine (Polynomial.natDegree_add_le _ _).trans (max_le (by simp) ?_)
   by_cases hne : M0 Q r A₀ R u y = 0
-  · simp [hne]
-  · refine Polynomial.natDegree_mul_le.trans ?_
-    simp only [natDegree_C, zero_add]
-    exact (natDegree_mismatchAnnihilator_le u y).trans (card_mismatchSet_le_of_M0_ne_zero hne)
+  · simp only [hne, map_zero, zero_mul, add_zero]
+    nat_degree
+  · have := (natDegree_mismatchAnnihilator_le u y).trans (card_mismatchSet_le_of_M0_ne_zero hne)
+    nat_degree
 
 /-- **Lemma 4.3 (Value at zero, p. 29)**: `P⃗_u(0) = δ_u`. -/
 @[simp]

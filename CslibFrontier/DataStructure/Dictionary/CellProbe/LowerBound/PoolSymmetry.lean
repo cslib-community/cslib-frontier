@@ -12,6 +12,7 @@ public import Mathlib.Algebra.Group.Fin.Basic
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Symmetry
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Logic.Equiv.Fintype
 
 /-!
@@ -253,14 +254,8 @@ private theorem card_sdiff_deleted_union_eq {U V n t₀ m : ℕ} (s : HardKeyVal
     (hdisj : Disjoint B (s.activeKeys t₀ (Nat.le_of_add_right_le ht₀))) :
     ((s.activeKeys t₀ (Nat.le_of_add_right_le ht₀) \
       Finset.univ.image (segDeletedKeys s.keys s.delPerm t₀ m ht₀)) ∪ B).card = n := by
-  let ht₀_n : t₀ ≤ n := Nat.le_of_add_right_le ht₀
-  have hdisj' : Disjoint (s.activeKeys t₀ ht₀_n \
-      Finset.univ.image (segDeletedKeys s.keys s.delPerm t₀ m ht₀)) B :=
-    Finset.disjoint_of_subset_left Finset.sdiff_subset hdisj.symm
-  rw [Finset.card_union_of_disjoint hdisj', Finset.card_sdiff,
-    Finset.inter_eq_left.mpr (segDeletedKeys_subset_activeKeys s ht₀),
-    card_activeKeys s ht₀_n, card_deletedSet s ht₀, hB]
-  omega
+  finset_card [segDeletedKeys_subset_activeKeys s ht₀,
+    card_activeKeys s (Nat.le_of_add_right_le ht₀), card_deletedSet s ht₀]
 
 open Classical in
 theorem val_pairBOf_eq {U V n t₀ m : ℕ} (s : HardKeyValSeed U V n)

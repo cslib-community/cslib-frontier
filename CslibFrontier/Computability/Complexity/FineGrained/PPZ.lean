@@ -13,6 +13,7 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Data.BitString.Isolation
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.UniformOrder
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Analysis.MeanInequalities
 
 /-!
@@ -427,13 +428,11 @@ theorem roundWith_apply_eq {O : (Fin n → Option Bool) → Fin n → Option Boo
     ((roundWith O) fun x => some (σ x)).toReal =
       ∑ π : Equiv.Perm (Fin n),
         ((n.factorial : ℝ))⁻¹ * (1 / 2 : ℝ) ^ unforcedCountWith O σ π n := by
-  rw [roundWith, Probability.PMF.monad_bind_eq_bind, PMF.bind_apply, tsum_fintype,
-    ENNReal.toReal_sum (fun π _ => ENNReal.mul_ne_top
-    (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _))]
+  rw [roundWith, Probability.PMF.monad_bind_eq_bind, Probability.PMF.bind_apply_toReal]
   refine sum_congr rfl fun π _ => ?_
-  rw [← restrict_prefixSet_self σ π, runWith_apply_restrict hO π, ENNReal.toReal_mul,
-    Cslib.Probability.PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
-    Fintype.card_perm, Fintype.card_fin, ENNReal.toReal_pow, ENNReal.toReal_inv]
+  rw [← restrict_prefixSet_self σ π, runWith_apply_restrict hO π,
+    Cslib.Probability.PMF.uniformOfFintype_apply, Fintype.card_perm, Fintype.card_fin]
+  ennreal_to_real
   norm_num
 
 /-- The variables without an oracle value along a whole run are those whose predecessors in the

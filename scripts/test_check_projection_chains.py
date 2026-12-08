@@ -89,11 +89,163 @@ class RuleTests(unittest.TestCase):
         # A qualified name that only ends in an efficiency predicate's prefix is no exception.
         self.assertEqual(chains("theorem t : Foo.ComputableBar (fun c => c.1.2) := sorry\n"),
                          [".1.2"])
-        # Named accessors are the remedy.
+        # Named accessors are the remedy: their body is exempt, but chains in their signature count.
         self.assertEqual(chains("abbrev Ctx.desc (c : Ctx) : D := c.1.1\n"
                                 "def Ctx.cfg : Ctx → C := fun c => c.1.2\n"), [])
         self.assertEqual(chains("def Ctx.both (c : Ctx) : D × C := (c.1.1, c.1.2)\n"),
                          [".1.1", ".1.2"])
+        self.assertEqual(
+            chains("def bad (c : (ℕ × ℕ) × ℕ) (h : c.1.2 = 0) : ℕ := c.1.2\n"
+                   "abbrev bad2 (p : (ℕ × ℕ) × ℕ) : { n // n = p.2.1 } := p.1.2\n"),
+            [".1.2", ".2.1"])
+        # Nested-bracket attributes (`@[simp [foo], program_certificate]`) stay exempt, while
+        # certificate names nested inside another attribute's arguments do not exempt.
+        self.assertEqual(
+            chains("@[simp [foo], program_certificate] theorem t :\n"
+                   "    Foo (fun c => c.1.2) := sorry\n"
+                   "@[aesop safe (rule_sets := [PolyTime]), fun_prop] theorem u :\n"
+                   "    Foo (fun c => c.1.2) := sorry\n"), [])
+        self.assertEqual(
+            chains("@[simp (x := [a, program_certificate])] theorem t :\n"
+                   "    Foo (fun c => c.1.2) := sorry\n"), [".1.2"])
+        # Multi-line `omit` / `universe` / `attribute` `… in` prefixes recover declarations.
+        self.assertEqual(
+            chains("omit [DecidableEq α]\n  [Fintype α] in\n"
+                   "theorem t (c : (ℕ × ℕ) × ℕ) : c.1.2 = 0 := sorry\n"
+                   "universe u in\n"
+                   "theorem u (c : (ℕ × ℕ) × ℕ) : c.2.1 = 0 := sorry\n"),
+            [".1.2", ".2.1"])
+
+    def test_deeply_nested_prod_peeling_is_iterative(self) -> None:
+        depth = 1500
+        expr = "Prod.fst (" * depth + "p" + ")" * depth
+        hits = c.chains(f"def f := {expr}")
+        self.assertEqual(len(hits), 1)
+        self.assertTrue(hits[0][1].startswith("Prod.fst (Prod.fst ("))
+
+    def test_efficiency_ignores_decl_name_prefixes_and_member_lookups(self) -> None:
+        # Efficiency-like names in declaration headers, `attribute ... in` prefixes, dotted lemma
+        # calls (`IsPPTOn.map`), or structure field names do NOT exempt projection chains.
+        self.assertEqual(
+            chains("theorem IsPPT.dropAdvice (h : c.1.2 = 0) : True := sorry\n"), [".1.2"])
+        self.assertEqual(
+            chains("def Distinguisher.IsPPT (c : (ℕ × ℕ) × ℕ) : Prop := c.1.2 = 0\n"), [".1.2"])
+        self.assertEqual(
+            chains("attribute [local irreducible] ComputableInO in\n"
+                   "theorem foo (h : c.1.2 = 0) : True := sorry\n"), [".1.2"])
+        self.assertEqual(
+            chains("def d (x : (ℕ × ℕ) × ℕ) : Prop := IsPPTOn.map (fun p => p.1.2) x\n"),
+            [".1.2"])
+        self.assertEqual(
+            chains("structure S where\n  IsPPT : (c : (ℕ × ℕ) × ℕ) → c.1.2 = 0\n"), [".1.2"])
+        # Direct `c.chains()` calls also skip declaration headers/prefixes before `EFFICIENCY`.
+        self.assertEqual(
+            [ch for _, ch in c.chains("theorem IsPPT.dropAdvice (h : c.1.2 = 0) : True := sorry")],
+            [".1.2"])
+        self.assertEqual(
+            [ch for _, ch in c.chains("def Distinguisher.IsPPT (c : (ℕ × ℕ) × ℕ) := c.1.2")],
+            [".1.2"])
+        self.assertEqual(
+            [ch for _, ch in c.chains(
+                "attribute [local irreducible] ComputableInO in\n"
+                "theorem foo (h : c.1.2 = 0) : True := sorry")],
+            [".1.2"])
+        # Negative control: a real `IsPPTOn` conclusion inside a declaration named `IsPPT.*`
+        # still exempts chains inside that `IsPPTOn` application.
+        self.assertEqual(
+            chains("theorem IsPPT.dropAdvice (h : IsPPT out adv) :\n"
+                   "    IsPPTOn encIn out (fun x => adv x.1.1 x.2) := sorry\n"), [])
+
+    def test_efficiency_depth_zero_span_is_bounded(self) -> None:
+        # Conjunction (`∧`), disjunction (`∨`), biconditional (`↔`), and implication (`→`) end a
+        # depth-0 efficiency span.
+        self.assertEqual(
+            chains("theorem t : IsPPTOn e1 e2 (fun p => f p.1.2) ∧ g q.2.1 = 0 := sorry\n"),
+            [".2.1"])
+        self.assertEqual(
+            chains("theorem t : IsPPTOn e1 e2 (fun p => f p.1.2) ∨ g q.2.1 = 0 := sorry\n"),
+            [".2.1"])
+        self.assertEqual(
+            chains("theorem t : IsPPTOn e1 e2 (fun p => f p.1.2) ↔ g q.2.1 = 0 := sorry\n"),
+            [".2.1"])
+        self.assertEqual(
+            chains("theorem t : IsPPTOn e1 e2 (fun p => f p.1.2) → g q.2.1 = 0 := sorry\n"),
+            [".2.1"])
+        self.assertEqual(
+            chains("theorem t : IsPPTOn e1 e2 (fun p => f p.1.2) -> g q.2.1 = 0 := sorry\n"),
+            [".2.1"])
+        # Subsequent structure fields (including lambda field types and multi-line signatures),
+        # `def ... where` fields (including chains in binders and after ASCII `<-`), and
+        # `inductive` constructor arms are NOT exempted by an earlier depth-0 efficiency predicate.
+        self.assertEqual(
+            chains("structure S where\n"
+                   "  a : IsPPTOn e1 e2 (fun p => f p.1.2)\n"
+                   "  b (x : (ℕ × ℕ) × ℕ) : x.2.1 = 0\n"), [".2.1"])
+        self.assertEqual(
+            chains("structure S where\n"
+                   "  a : IsPPTOn e1 e2 (fun p => f p.1.2)\n"
+                   "  b : (fun x : (ℕ × ℕ) × ℕ => x.2.1) = g\n"), [".2.1"])
+        self.assertEqual(
+            chains("structure S where\n"
+                   "  a : IsPPTOn e1 e2 (fun p => f p.1.2)\n"
+                   "  b (x : (ℕ × ℕ) × ℕ)\n"
+                   "      : x.2.1 = 0\n"), [".2.1"])
+        self.assertEqual(
+            chains("def d : S where\n"
+                   "  init := IsPPTOn e1 e2 (fun p => f p.1.2)\n"
+                   "  handle := g x.2.1\n"), [".2.1"])
+        self.assertEqual(
+            chains("def d : S where\n"
+                   "  init := IsPPTOn e1 e2 (fun p => f p.1.2)\n"
+                   "  handle (h : c.2.1 = 0) := True\n"), [".2.1"])
+        self.assertEqual(
+            chains("def d : S where\n"
+                   "  init := IsPPTOn e1 e2 fun p => do let x <- act p.1.2; pure x\n"
+                   "  handle := g x.2.1\n"), [".2.1"])
+        self.assertEqual(
+            chains("inductive I\n"
+                   "  | a : IsPPTOn e1 e2 (fun p => f p.1.2) → I\n"
+                   "  | b : g x.2.1 = 0 → I\n"), [".2.1"])
+        self.assertEqual(
+            chains("inductive I\n"
+                   "  | a : IsPPTOn e1 e2 f → g x.2.1 = 0 → I\n"), [".2.1"])
+        # Direct `chains()` also stops a depth-0 efficiency span at `:=`.
+        self.assertEqual(
+            [ch for _, ch in c.chains("def f : IsPPTOn e1 e2 (fun p => g p.1.2) := h x.2.1")],
+            [".2.1"])
+        # Negative controls: unparenthesized `fun` with `let`/`have`, `match ... with | ...`,
+        # stacked `|` alternatives, multi-line typed `fun` binders, and connectives inside
+        # unparenthesized binder types stay exempt.
+        self.assertEqual(
+            chains("theorem t : IsPPTOn e1 e2 fun p => let r := p.2; r.1 := sorry\n"), [])
+        self.assertEqual(
+            chains("theorem foo : IsPPTOn e1 e2 fun x =>\n"
+                   "    match x with\n"
+                   "    | a => a.1.2 := sorry\n"), [])
+        self.assertEqual(
+            chains("theorem foo : IsPPTOn e1 e2 fun x =>\n"
+                   "    match x with\n"
+                   "    | .inl a\n"
+                   "    | .inr a => a.1.2 := sorry\n"), [])
+        self.assertEqual(
+            chains("theorem foo : IsPPTOn e1 e2 fun\n"
+                   "    | a => a.1.2 := sorry\n"), [])
+        self.assertEqual(
+            chains("theorem bar : IsPPTOn e1 e2 fun\n"
+                   "    | .zero\n"
+                   "    | .succ _ => g x.1.2 := sorry\n"), [])
+        self.assertEqual(
+            chains("theorem foo :\n"
+                   "    IsPPTOn encIn encOut fun\n"
+                   "      x : (ℕ × ℕ) × ℕ\n"
+                   "      => f x.1.2 := sorry\n"), [])
+        self.assertEqual(
+            chains("theorem foo : IsPPTOn e1 e2 fun x : ℕ → ℕ => f x.1.2 := sorry\n"), [])
+        self.assertEqual(
+            chains("theorem foo : IsPPTOn e1 e2 fun p => have h : A ∧ B := hab; p.1.2 := sorry\n"),
+            [])
+        self.assertEqual(
+            chains("theorem bar : IsPPTOn e1 e2 fun h : A ∧ B => f h.1.2 := sorry\n"), [])
 
     def test_nested_and_mixed_prod_projections_count(self) -> None:
         self.assertEqual(
@@ -308,6 +460,57 @@ class RuleTests(unittest.TestCase):
             chains("theorem t : ComputableInPolyTime (fun p => let r := p.2; r.1) e e := sorry\n"
                    "theorem u : True := by\n  let r := p.2\n  exact r.1\n"), [])
 
+    def test_pipe_comma_detection_and_linear_worst_cases(self) -> None:
+        # `<|` chains ending at `,`/`;`/`)` must be detected, without false positives on single steps.
+        self.assertEqual(
+            chains("def f (p q : (ℕ × ℕ) × ℕ) := (Prod.fst <| Prod.snd <| p + q, 0)\n"),
+            ["Prod.fst (Prod.snd …)"],
+        )
+        self.assertEqual(
+            chains("def f (p q : (ℕ × ℕ) × ℕ) := let a := Prod.fst <| Prod.snd <| p + q; a\n"),
+            ["Prod.fst (Prod.snd …)"],
+        )
+        self.assertEqual(
+            chains("def f (p q : (ℕ × ℕ) × ℕ) := (Prod.fst <| Prod.snd <| p + q).1\n"),
+            ["(Prod.fst (Prod.snd …)).1"],
+        )
+        self.assertEqual(
+            chains("def a (p q : (ℕ × ℕ) × ℕ) := (Prod.fst <| p + q, 0)\n"
+                   "def b (p q : (ℕ × ℕ) × ℕ) := (Prod.fst <| p + q, 0).1\n"
+                   "def c (p q : (ℕ × ℕ) × ℕ) := Prod.fst <| Prod.snd p |> Prod.swap\n"
+                   "def d (p q : (ℕ × ℕ) × ℕ) := Prod.fst <| (Prod.snd <| p + q) |> Prod.swap\n"),
+            [],
+        )
+        # Nested `let ... := let ...; ... in ...`: inner dedented binding (`anchor=4`) expires
+        # at indent 3 even after an outer `let` (`anchor=2`) activates on the same line, while
+        # the outer `a` (`anchor=2`) stays live.
+        self.assertEqual(
+            chains("def f (p : (ℕ × ℕ) × ℕ) :=\n"
+                   "  let a := p.1\n"
+                   "  let c :=\n"
+                   "    let b := p.2; b in 0\n"
+                   "   b.1 + a.2\n"),
+            ["a.2 (via let a := ….1)"],
+        )
+        # Worst-case inputs for `_peel_prod_app`, `_let_alias_chains`, and `_is_accessor_body`
+        # complete quickly with exact results.
+        pipe_hits = c.chains("Prod.fst <| " * 1000 + "p + q , x")
+        self.assertEqual(len(pipe_hits), 1)
+        self.assertEqual(pipe_hits[0][0], 0)
+        self.assertEqual(c.chains("Prod.fst (" * 1000 + "p" + " + q)" * 1000), [])
+        let_src = (
+            "def f (p : ℕ × ℕ) :=\n"
+            + "".join(f"  let x{i} := p.1\n" for i in range(1000))
+            + "  x0.2\n"
+        )
+        self.assertEqual(chains(let_src), ["x0.2 (via let x0 := ….1)"])
+        self.assertFalse(c._is_accessor_body(":= " + ".1" * 2000 + "x"))
+        self.assertFalse(c._is_accessor_body(":= c" + ".1" * 2000 + "x"))
+        self.assertFalse(c._is_accessor_body(":= " + " " * 2000 + "!"))
+        self.assertFalse(c._is_accessor_body(":= .1.2.3"))
+        self.assertTrue(c._is_accessor_body(":= c" + ".1" * 2000))
+        self.assertTrue(c._is_accessor_body(":= fun c => (c.1.2)"))
+
 
 class RatchetTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -475,6 +678,23 @@ class RatchetTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertTrue(out.startswith("2 counted projection chain(s) in 1 module(s)."))
         self.assertIn("CslibFrontier/A.lean:8: t0: `.1.2`", out)
+
+    def test_list_separates_same_name_declarations_across_namespaces(self) -> None:
+        self.write(
+            "CslibFrontier/ZipFold.lean",
+            HEADER
+            + "namespace ComputableInO\n"
+            + "theorem zipFold (q : ℕ × ℕ × ℕ) : q.2.1 = q.2.2 := sorry\n"
+            + "end ComputableInO\n"
+            + "namespace ComputableInSpace\n"
+            + "theorem zipFold (q : ℕ × ℕ × ℕ) : q.2.1 = q.2.2 := sorry\n"
+            + "end ComputableInSpace\n",
+        )
+        code, out, _ = self.run_main("--list", "CslibFrontier/ZipFold.lean")
+        self.assertEqual(code, 0)
+        self.assertIn("CslibFrontier/ZipFold.lean:9: zipFold: `.2.1` `.2.2`", out)
+        self.assertIn("CslibFrontier/ZipFold.lean:12: zipFold: `.2.1` `.2.2`", out)
+        self.assertNotIn("`.2.1` `.2.2` `.2.1` `.2.2`", out)
 
 
 class RepositoryTests(unittest.TestCase):

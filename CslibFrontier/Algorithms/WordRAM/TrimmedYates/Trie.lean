@@ -11,9 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Basic
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Regs
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.TrieRep
-import CslibFrontier.Computability.WordRAM.CountingLoop
-import CslibFrontier.Computability.WordRAM.Sequence
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.Record
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
 # Depth-`d` binary trie operations in flat word memory
@@ -59,11 +58,10 @@ theorem exec_trieInit {w d free : ℕ} (x : Data numRegs)
       TrieRep y.mem d free {free, free + 1} (fun _ => 0) ∧
       (∀ a, a ≠ free ∧ a ≠ free + 1 → y.mem a = x.mem a) ∧
       ∀ i : Fin numRegs, i ≠ rTrieRoot ∧ i ≠ Reg.free → y.regs i = x.regs i := by
-  wram_exec [trieInit, hz, ho, hf]
-  refine ⟨?_, ?_, TrieRep.fresh_node d hpos ?_ ?_,
+  wram_exec * [trieInit]
+  refine ⟨by wram_simp, by wram_simp, TrieRep.fresh_node d hpos (by wram_simp) (by wram_simp),
     fun a ⟨ha0, ha1⟩ => by wram_simp [ha0, ha1],
     fun i ⟨hi1, hi2⟩ => by wram_simp [hi1, hi2]⟩
-  all_goals wram_simp
 
 /-- The empty trie at address `0` represents only the zero function. -/
 private theorem TrieRep.fn_eq_zero {mem : ℕ → ℕ} {k : ℕ} {S : Set ℕ} {fn : ℕ → ℕ}
@@ -119,62 +117,46 @@ theorem exec_trieGet {w bound d root key : ℕ} {fn : ℕ → ℕ} (x : Data num
     ∃ y, ExecWithin w trieGet x y (9 * d + 8) ∧
       y.regs rTrieVal = fn key ∧ y.mem = x.mem ∧
       ∀ i : Fin numRegs, i.val < 18 ∨ 23 ≤ i.val → y.regs i = x.regs i := by
-  let P (b : ℕ) (s : Data numRegs) : Prop :=
-    s.regs rZero = 0 ∧ s.regs rOne = 1 ∧ s.regs Reg.dim = d ∧ s.mem = x.mem ∧
-    Fits w (s.regs rTrieRem) ∧
-    ∃ S ⊆ Set.Ico 1 bound, ∃ subFn,
-      TrieRep x.mem (d - b) (s.regs rTrieCur) S subFn ∧ fn key = subFn (s.regs rTrieRem)
-  have hbody (s : Data numRegs) (hs : P (s.regs rTrieBit) s) (hlt : s.regs rTrieBit < d) :
-      ∃ z, ExecWithin w trieGetStep s z 7 ∧ P (s.regs rTrieBit + 1) z ∧
-        z.regs rTrieBit = s.regs rTrieBit + 1 := by
-    obtain ⟨hsz, hso, hsd, hsm, hfrem, S, hS, subFn, hrep, hval⟩ := hs
-    have hrem_and : Fits w (s.regs rTrieRem &&& 1) :=
-      hfit_d.of_le (by rw [Nat.and_one_is_mod]; omega)
-    have hrem_shr : Fits w (s.regs rTrieRem >>> 1) :=
-      hfrem.of_le (Nat.shiftRight_eq_div_pow .. ▸ Nat.div_le_self _ _)
-    have hbit_next : Fits w (s.regs rTrieBit + 1) := hfit_d.of_le (by omega)
-    have hsub : d - s.regs rTrieBit = d - (s.regs rTrieBit + 1) + 1 := by omega
+  refine WP.exists_execWithin_preserves trieGet_preserves ?_
+  wram_exec * [trieGet]
+  refine WP.loop_count (N := d) (T := 7)
+    (fun b s => s.mem = x.mem ∧ Fits w (s.regs rTrieRem) ∧
+      ∃ S ⊆ Set.Ico 1 bound, ∃ subFn,
+        TrieRep x.mem (d - b) (s.regs rTrieCur) S subFn ∧ fn key = subFn (s.regs rTrieRem))
+    (by decide) (by wram_simp [hd]) (by wram_simp [Nat.zero_le]) ?_ ?_ ?_
+  · obtain ⟨S_init, hS_init, hrep_init⟩ := HoldsTrie.iff_exists_trieRep.mp htrie
+    exact ⟨rfl, by wram_simp [hfit_key], S_init, hS_init, fn,
+      by wram_simp [hrep_init], by wram_simp⟩
+  · intro b hlt v m hb ⟨hsm, hfrem, S, hS, subFn, hrep, hval⟩
+    wram_simp at hb hsm hfrem hrep hval
+    have hsub : d - b = d - (b + 1) + 1 := by omega
     rw [hsub] at hrep
     unfold trieGetStep
-    by_cases hcur0 : s.regs rTrieCur = 0
+    by_cases hcur0 : v rTrieCur = 0
     · rw [hcur0] at hrep
-      wram_exec [hsz, hso, hcur0]
-      exact ⟨⟨hsz, hso, hsd, hsm, hfrem, ∅, Set.empty_subset _, fun _ => 0,
-        by simpa [hcur0] using TrieRep.zero_root x.mem _, hval.trans (hrep.fn_eq_zero _)⟩, rfl⟩
+      wram_exec * [hb, hcur0]
+      wram_simp [hsm, hcur0]
+      exact ⟨hfrem, ∅, Set.empty_subset _, fun _ => 0, TrieRep.zero_root x.mem _,
+        hval.trans (hrep.fn_eq_zero _)⟩
     · obtain ⟨Sc, So, fnc, fno, -, -, rfl, htc, -, hfn⟩ :=
-        (trieRep_succ_iff (Nat.pos_of_ne_zero hcur0) (Nat.mod_lt _ two_pos)).1 hrep
-      have hcur1 := (hS (by simp : s.regs rTrieCur + 1 ∈ _)).2
-      have haddr_fit : Fits w (s.regs rTrieCur + (s.regs rTrieRem &&& 1)) :=
-        hfit_bound.of_le (by rw [Nat.and_one_is_mod]; omega)
-      wram_exec [hsz, hso, hcur0]
-      refine ⟨⟨by wram_simp [hsz], by wram_simp [hso], by wram_simp [hsd], hsm,
-        by wram_simp [hrem_shr], Sc, fun a ha => hS (by simp [ha]), fnc, ?_, ?_⟩, by wram_simp⟩
-      · wram_simp [hsm, Nat.and_one_is_mod]; exact htc
-      · wram_simp [hval, hfn, Nat.shiftRight_one]
-  let x₀ := ((x.set rTrieCur root).set rTrieRem key).set rTrieBit 0
-  have hinit : ExecWithin (B := .standard) w
-      (ram[ rTrieCur ← rTrieRoot; rTrieRem ← rTrieKey; rTrieBit ← #0 ]) x x₀ 3 := by
-    wram_exec [hr, hk]
-  obtain ⟨S_init, hS_init, hrep_init⟩ := HoldsTrie.iff_exists_trieRep.mp htrie
-  have hx₀ : P (x₀.regs rTrieBit) x₀ :=
-    ⟨by simp [x₀, hz], by simp [x₀, ho], by simp [x₀, hd], rfl,
-      by simpa [x₀] using hfit_key, S_init, hS_init, fn,
-      by simpa [x₀] using hrep_init, by simp [x₀]⟩
-  obtain ⟨u, hloop, huP, _⟩ := ExecWithin.loop_count P (fun s hs => hs.2.2.1) hbody
-    (by simp [x₀]) hx₀
-  obtain ⟨huz, _, _, hum, _, _, _, subFn, hrep_end, hval_end⟩ := huP
-  simp only [Nat.sub_self, TrieRep] at hrep_end
-  obtain ⟨y, hfy, hyval, hymem⟩ : ∃ y, ExecWithin (B := .standard) w
-      (ram[ if rTrieCur = rZero then [ rTrieVal ← #0 ] else [ rTrieVal ← *rTrieCur ] ]) u y 3 ∧
-      y.regs rTrieVal = fn key ∧ y.mem = u.mem := by
+        (trieRep_succ_iff (Nat.pos_of_ne_zero hcur0) (Nat.mod_lt (v rTrieRem) two_pos)).1 hrep
+      have hcur1 := (hS (by simp : v rTrieCur + 1 ∈ _)).2
+      have hrem_and : v rTrieRem &&& 1 ≤ 1 := by
+        rw [Nat.and_one_is_mod]
+        omega
+      have hrem_shr : v rTrieRem >>> 1 ≤ v rTrieRem :=
+        Nat.shiftRight_eq_div_pow .. ▸ Nat.div_le_self _ _
+      wram_exec * [hb, hcur0]
+      wram_simp [hsm, Nat.and_one_is_mod, Nat.shiftRight_one]
+      exact ⟨by fits, Sc, fun a ha => hS (by simp [ha]), fnc, htc, by simp [hval, hfn]⟩
+  · intro v m _ ⟨hum, _, _, _, subFn, hrep_end, hval_end⟩
+    wram_simp at hum hrep_end hval_end
+    simp only [TrieRep] at hrep_end
     rcases hrep_end with ⟨hc0, _, hf0⟩ | ⟨hpos, _, hmem_eq⟩
-    · wram_exec [huz, hc0]
-      wram_simp [hval_end, hf0]
-    · wram_exec [huz, Nat.pos_iff_ne_zero.mp hpos]
-      wram_simp [hval_end, hmem_eq, hum]
-  have htot : ExecWithin w trieGet x y (9 * d + 8) :=
-    (hinit.seq (hloop.seq hfy)).mono (by simp [x₀]; omega)
-  exact ⟨y, htot, hyval, hymem.trans hum, fun i hi => htot.regs_eq (trieGet_preserves i hi)⟩
+    · wram_exec * [hc0]
+      exact fun hf => ⟨by wram_simp [hval_end, hf0], by wram_simp [hum], hf⟩
+    · wram_exec * [Nat.pos_iff_ne_zero.mp hpos]
+      exact fun hf => ⟨by wram_simp [hval_end, hmem_eq, hum], by wram_simp [hum], hf⟩
 
 /-- One bit-step of `trieSet`, allocating a 2-word zeroed child at `Reg.free` if absent. -/
 private def trieSetStep : Code .standard numRegs := ram[
@@ -219,13 +201,14 @@ private theorem exec_trieSetLoop :
       1 ≤ lo → lo ≤ free → 0 < cur → S ⊆ Set.Ico lo free →
       TrieRep s.mem k cur S fn →
       Fits w (free + 2 * k) → Fits w d → Fits w rem →
-      ∃ y S' free',
-        ExecWithin w (.seq (.loop (.lt rTrieBit Reg.dim) trieSetStep) (ram[ *rTrieCur ← rTrieVal ]))
-          s y (14 * k + 3) ∧
-        y.regs Reg.free = free' ∧ free ≤ free' ∧ free' ≤ free + 2 * k ∧
-        S' ⊆ S ∪ Set.Ico free free' ∧
-        (∀ a, a ∉ S ∪ Set.Ico free free' → y.mem a = s.mem a) ∧
-        TrieRep y.mem k cur S' (fun m => if m % 2 ^ k = rem % 2 ^ k then val else fn m) := by
+      WP w (.loop (.lt rTrieBit Reg.dim) trieSetStep) s fun z t₁ =>
+        WP (B := .standard) w (ram[ *rTrieCur ← rTrieVal ]) z fun y t₂ =>
+          t₂ + t₁ ≤ 14 * k + 3 ∧
+          ∃ S' free',
+            y.regs Reg.free = free' ∧ free ≤ free' ∧ free' ≤ free + 2 * k ∧
+            S' ⊆ S ∪ Set.Ico free free' ∧
+            (∀ a, a ∉ S ∪ Set.Ico free free' → y.mem a = s.mem a) ∧
+            TrieRep y.mem k cur S' (fun m => if m % 2 ^ k = rem % 2 ^ k then val else fn m) := by
   intro k
   induction k with
   | zero =>
@@ -235,17 +218,15 @@ private theorem exec_trieSetLoop :
     dsimp only [TrieRep] at hrep
     rcases hrep with ⟨hc0, _⟩ | ⟨_, rfl, _⟩
     · omega
-    have hexit : Exec w (.loop (.lt rTrieBit Reg.dim) trieSetStep) s s 2 :=
-      Exec.loop_exit (by simp [Cond.holds_lt, hb, hd])
-    obtain ⟨y, hy, hyfree, hymem⟩ : ∃ y, ExecWithin (B := .standard) w
-        (ram[ *rTrieCur ← rTrieVal ]) s y 1 ∧
-        y.regs Reg.free = free ∧ y.mem = Function.update s.mem cur val := by
-      wram_exec [hcur, hval]
-      wram_simp [hfree]
-    refine ⟨y, {cur, cur + 1}, free, (hexit.within.seq hy).mono (by omega), hyfree,
-      le_rfl, by omega, Set.subset_union_left, fun a ha => ?_,
-      Or.inr ⟨hcur_pos, rfl, fun m => by simp [hymem, Nat.mod_one]⟩⟩
-    rw [hymem, Function.update_of_ne (by rintro rfl; simp at ha)]
+    refine WP.loop_exit (by simp [Cond.holds_lt, hb, hd]) ?_
+    wram_exec *
+    refine ⟨{cur, cur + 1}, free, by wram_simp [hfree], le_rfl, by omega,
+      Set.subset_union_left, fun a ha => ?_,
+      Or.inr ⟨hcur_pos, rfl, fun m => by simp [Nat.mod_one, Data.write_mem_self]⟩⟩
+    have hne : a ≠ cur := by
+      rintro rfl
+      simp at ha
+    wram_simp [hne]
   | succ k ih =>
     intro w lo d b cur rem val free S fn s hk hle hz ho hd hb hcur hrem hval hfree
       hlo hfree_lo hcur_pos hS hrep hfit_free hfit_d hfit_rem
@@ -261,49 +242,45 @@ private theorem exec_trieSetLoop :
     have hother : cur + (1 - rem % 2) ∈ ({cur, cur + 1} : Set ℕ) := by
       rcases Nat.mod_two_eq_zero_or_one rem with h | h <;> simp [h]
     have hcur1 : cur + 1 < free := hlt _ (by simp)
-    have hrem_and_fit : Fits w (rem &&& 1) := hfit_d.of_le (by rw [Nat.and_one_is_mod]; omega)
-    have hrem_shr_fit : Fits w (rem >>> 1) := by
-      rw [Nat.shiftRight_eq_div_pow]
-      exact hfit_rem.of_le (Nat.div_le_self _ _)
-    have haddr_fit : Fits w (cur + (rem &&& 1)) :=
-      hfit_free.of_le (by rw [Nat.and_one_is_mod]; omega)
-    have hb1_fit : Fits w (b + 1) := hfit_d.of_le (by omega)
-    have hfree2_fit : Fits w (free + 2) := hfit_free.of_le (by omega)
+    have hrem_and : rem &&& 1 ≤ 1 := by
+      rw [Nat.and_one_is_mod]
+      omega
+    have hrem_shr : rem >>> 1 ≤ rem := Nat.shiftRight_eq_div_pow .. ▸ Nat.div_le_self _ _
+    refine WP.loop_iter (by simp [Cond.holds_lt, hb, hd]; omega) ?_
     -- One step descends to the child at the slot, allocating a fresh zeroed node if it is absent.
-    obtain ⟨u, hstep, huz, huo, hud, hub, hurem, huval, hfree₁, hfree₁', hupos, huslot, huframe,
-        S_c, hSc_sub, htu⟩ : ∃ u, ExecWithin w trieSetStep s u 12 ∧
-        u.regs rZero = 0 ∧ u.regs rOne = 1 ∧ u.regs Reg.dim = d ∧ u.regs rTrieBit = b + 1 ∧
-        u.regs rTrieRem = rem / 2 ∧ u.regs rTrieVal = val ∧
+    have hstep : ∃ u, ExecWithin w trieSetStep s u 12 ∧
+        u.regs rTrieBit = b + 1 ∧ u.regs rTrieRem = rem / 2 ∧
         free ≤ u.regs Reg.free ∧ u.regs Reg.free ≤ free + 2 ∧ 0 < u.regs rTrieCur ∧
         u.mem (cur + rem % 2) = u.regs rTrieCur ∧
         (∀ a, a ≠ cur + rem % 2 → a ∉ Set.Ico free (u.regs Reg.free) → u.mem a = s.mem a) ∧
-        ∃ S_c ⊆ Sc ∪ Set.Ico free (u.regs Reg.free), TrieRep u.mem k (u.regs rTrieCur) S_c fnc := by
-      wram_exec [trieSetStep, hz, ho, hcur, hrem, hfree]
+        ∃ S_c ⊆ Sc ∪ Set.Ico free (u.regs Reg.free),
+          TrieRep u.mem k (u.regs rTrieCur) S_c fnc := by
+      wram_exec * [trieSetStep]
       · rw [Nat.and_one_is_mod] at hc
         rw [hc] at htc
         obtain rfl : fnc = fun _ => 0 := funext htc.fn_eq_zero
-        wram_simp [hz, ho, hd, hb, hval, Nat.and_one_is_mod, Nat.shiftRight_one]
+        wram_simp [Nat.and_one_is_mod, Nat.shiftRight_one]
         refine ⟨by omega, le_rfl, by omega, fun a h1 h2 => ?_, {free, free + 1}, fun a ha => ?_,
           TrieRep.fresh_node k (by omega) (by simp) (by simp)⟩
         · simp only [Set.mem_Ico, not_and_or, not_le, not_lt] at h2
           wram_simp
         · simp only [Set.mem_insert_iff, Set.mem_singleton_iff] at ha
           exact Or.inr ⟨by omega, by omega⟩
-      · wram_simp [hz, ho, hd, hb, hval, Nat.and_one_is_mod, Nat.shiftRight_one]
+      · wram_simp [Nat.and_one_is_mod, Nat.shiftRight_one]
         exact ⟨by omega, by omega, Nat.pos_of_ne_zero (by rwa [Nat.and_one_is_mod] at hc),
           fun _ _ _ => trivial, Sc, Set.subset_union_left, htc⟩
-    have hSc_lo : S_c ⊆ Set.Ico lo (u.regs Reg.free) := fun a ha => by
+    wram_call hstep framed with v m
+      ⟨hub, hurem, hfree₁, hfree₁', hupos, huslot, huframe, S_c, hSc_sub, htu⟩
+    have hSc_lo : S_c ⊆ Set.Ico lo (v Reg.free) := fun a ha => by
       rcases hSc_sub ha with ha | ha
       · exact ⟨(hS (by simp [ha])).1, (hlt a (by simp [ha])).trans_le hfree₁⟩
       · exact ⟨hfree_lo.trans ha.1, ha.2⟩
-    obtain ⟨y, S_c', free₂, hrec, hyfree, hfree₂, hfree₂', hSc'_sub, hyframe, htc'⟩ :=
-      ih u (by omega) (by omega) huz huo hud hub rfl hurem huval rfl hlo (by omega) hupos hSc_lo
-        htu (hfit_free.of_le (by omega)) hfit_d (hfit_rem.of_le (Nat.div_le_self _ _))
-    have hbd : b < d := by omega
-    have hcond : (Cond.lt rTrieBit Reg.dim).Holds s := by
-      simp [Cond.holds_lt, hb, hd, hbd]
-    obtain ⟨_, _, _, hloop, hstore, hcost⟩ := ExecWithin.seq_iff.mp hrec
-    -- The rebuilt child's cells are old child cells or fresh; below `free`, `y` agrees with `u`
+    wram_call (ih (lo := lo) (d := d) (b := b + 1) (cur := v rTrieCur) (rem := rem / 2)
+      (val := val) (free := v Reg.free) (S := S_c) (fn := fnc)) with z t₂ hz
+    refine hz.mono fun y t₃
+      ⟨ht, S_c', free₂, hyfree, hfree₂, hfree₂', hSc'_sub, hyframe, htc'⟩ => ?_
+    wram_simp at hfree₂ hfree₂' hSc'_sub hyframe htc'
+    -- The rebuilt child's cells are old child cells or fresh; below `free`, `y` agrees with `m`
     -- off the old child cells, and with `s` off the slot too.
     have hSc' : ∀ a ∈ S_c', a ∈ Sc ∨ a ∈ Set.Ico free free₂ := fun a ha => by
       rcases hSc'_sub ha with ha | ha
@@ -311,16 +288,15 @@ private theorem exec_trieSetLoop :
         · exact Or.inl ha
         · exact Or.inr ⟨ha.1, ha.2.trans_le hfree₂⟩
       · exact Or.inr ⟨hfree₁.trans ha.1, ha.2⟩
-    have hyu : ∀ a, a < free → a ∉ Sc → y.mem a = u.mem a := fun a ha haS => hyframe a <| by
+    have hyu : ∀ a, a < free → a ∉ Sc → y.mem a = m a := fun a ha haS => hyframe a <| by
       rintro (h | h)
       · rcases hSc_sub h with h | h
         exacts [haS h, absurd h.1 (by omega)]
       · exact absurd h.1 (by omega)
     have hys : ∀ a, a < free → a ∉ Sc → a ≠ cur + rem % 2 → y.mem a = s.mem a :=
       fun a ha haS hne => (hyu a ha haS).trans (huframe a hne fun h => absurd h.1 (by omega))
-    refine ⟨y, {cur, cur + 1} ∪ S_c' ∪ So, free₂,
-      ((ExecWithin.loop_iter hcond hstep hloop).seq hstore).mono (by omega), hyfree,
-      by omega, by omega, ?_, fun a ha => ?_, ?_⟩
+    refine ⟨by omega, {cur, cur + 1} ∪ S_c' ∪ So, free₂, hyfree, by omega, by omega, ?_,
+      fun a ha => ?_, ?_⟩
     · rintro a ((ha | ha) | ha)
       · exact Or.inl (Or.inl (Or.inl ha))
       · exact (hSc' a ha).imp (fun h => Or.inl (Or.inr h)) id
@@ -332,7 +308,8 @@ private theorem exec_trieSetLoop :
         · rcases hSc_sub h with h | h
           exacts [haS h, haF ⟨h.1, h.2.trans_le hfree₂⟩]
         · exact haF ⟨hfree₁.trans h.1, h.2⟩
-      · rintro rfl; exact ha (Or.inl (Or.inl (Or.inl hslot)))
+      · rintro rfl
+        exact ha (Or.inl (Or.inl (Or.inl hslot)))
     · refine (trieRep_succ_iff hcur_pos (Nat.mod_lt rem two_pos)).2 ⟨S_c', So,
         fun m => if m % 2 ^ k = rem / 2 % 2 ^ k then val else fnc m, fno, ?_, ?_, rfl, ?_, ?_,
         fun m => ?_⟩
@@ -367,21 +344,24 @@ theorem exec_trieSet {w lo d root key val free : ℕ} {S : Set ℕ} {fn : ℕ �
   let x₀ := ((x.set rTrieCur root).set rTrieRem key).set rTrieBit 0
   have hinit : ExecWithin (B := .standard) w
       (ram[ rTrieCur ← rTrieRoot; rTrieRem ← rTrieKey; rTrieBit ← #0 ]) x x₀ 3 := by
-    wram_exec [hr, hk]
-  obtain ⟨y, S', free', hbody, hyfree, hle1, hle2, hS', hyframe, hyrep⟩ :=
-    exec_trieSetLoop d (val := val) (free := free) x₀ (by omega) (Nat.zero_le d)
+    wram_exec *
+  obtain ⟨z, t₁, hloop, y, t₂, hstore, ht, S', free', hyfree, hle1, hle2, hS', hyframe, hyrep⟩ :=
+    exec_trieSetLoop d (b := 0) (cur := root) (rem := key) (val := val) (free := free)
+      (S := S) (fn := fn) x₀ (by omega) (Nat.zero_le d)
       (by simp [x₀, hz]) (by simp [x₀, ho]) (by simp [x₀, hd])
       (by simp [x₀]) (by simp [x₀]) (by simp [x₀])
       (by simpa [x₀] using hv) (by simpa [x₀] using hfree)
       hlo hfree_lo hroot hS (by simpa [x₀] using hrep) hfit_free hfit_d hfit_key
-  have htot : ExecWithin w trieSet x y (14 * d + 6) := (hinit.seq hbody).mono (by omega)
+  have htot : ExecWithin w trieSet x y (14 * d + 6) :=
+    (hinit.seq (hloop.seq hstore)).mono (by omega)
   refine ⟨y, S', free', htot, hyfree, hle1, hle2,
     fun a ha => (hS' ha).elim (fun h => ⟨(hS h).1, (hS h).2.trans_le hle1⟩)
       fun h => ⟨hfree_lo.trans h.1, h.2⟩,
     fun a ha => hyframe a ?_, Nat.mod_eq_of_lt hkey_lt ▸ hyrep,
     fun i hi => htot.regs_eq (trieSet_preserves i hi)⟩
   rintro (h | ⟨h1, h2⟩)
-  · obtain ⟨h1, h2⟩ := hS h; omega
+  · obtain ⟨h1, h2⟩ := hS h
+    omega
   · omega
 
 end Cslib.Algorithms.WordRAM.TrimmedYates

@@ -12,7 +12,7 @@ public import CslibFrontier.Foundations.Data.Polynomial.BivariateCoeffNorm1
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.MultiplicationMatrix
 public import Mathlib.Data.Nat.Size
 import CslibFrontier.Foundations.Data.MvPolynomial.CoeffSumBounds
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
+import CslibFrontier.Tactic.TotalDegree
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Charpoly.CoeffNorm
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.DeterminantWeight
 import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.ResidueCoeffNorm
@@ -63,8 +63,7 @@ private theorem jacobian_weight_sum_le {S : Type*} [CommRing S] {w : S → ℕ}
     rw [sum_monomial_eq hzero]
     exact hone
   have hentry (i j : Fin n) : norm (pderiv j (X i ^ (d + 1) - r i)) ≤ (d + 1) * (1 + R) := by
-    have hdeg : (X i ^ (d + 1) - r i).totalDegree ≤ d + 1 :=
-      totalDegree_sub_le (totalDegree_X_pow_le i _) ((hr i).trans (Nat.le_succ d))
+    have hdeg : (X i ^ (d + 1) - r i).totalDegree ≤ d + 1 := by total_degree
     have hx : norm (X i ^ (d + 1)) ≤ 1 := by
       simpa only [one_pow] using
         (sum_pow_le_of_submultiplicative hzero hone hadd hmul

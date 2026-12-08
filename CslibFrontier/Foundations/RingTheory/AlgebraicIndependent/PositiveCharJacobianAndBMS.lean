@@ -16,11 +16,12 @@ public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 public import Mathlib.RingTheory.AlgebraicIndependent.Basic
 
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.PDerivConst
+import CslibFrontier.Foundations.Data.MvPolynomial.PDerivDegree
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Foundations.RingTheory.AlgebraicIndependent.Faithful
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.CharP.Lemmas
 import Mathlib.Algebra.Field.Subfield.Defs
 import Mathlib.Algebra.MvPolynomial.Eval
@@ -515,13 +516,12 @@ private theorem exists_bounded_none_relation {F : Type*} [Field F] {n : ℕ} (hn
       _ = D * ((D + 1) * #W) := by ring
   let evalIdx (p : Idx) : MvPolynomial (Fin n) F :=
     Y ^ p.1.val * ∏ u : Fin n, (g u) ^ (p.2.val u)
-  have hevalIdx_deg : ∀ p : Idx, (evalIdx p).totalDegree ≤ L + D := fun p =>
-    (totalDegree_mul _ _).trans <| add_comm D L ▸ Nat.add_le_add
-      ((totalDegree_pow _ _).trans ((Nat.mul_le_mul_left _ hY).trans (by have := p.1.isLt; omega)))
-      ((totalDegree_finsetProd _ _).trans <| (Finset.sum_le_sum fun u _ =>
-        (totalDegree_pow _ _).trans
-          ((Nat.mul_le_mul_left _ (hdeg u)).trans_eq (mul_comm _ _))).trans
-        (hW_deg p.2.val p.2.property))
+  have hevalIdx_deg : ∀ p : Idx, (evalIdx p).totalDegree ≤ L + D := fun p => by
+    total_degree
+    have := p.1.isLt
+    have := hW_deg p.2.val p.2.property
+    simp_rw [Nat.mul_comm]
+    omega
   let φ_lin : (Idx → F) →ₗ[F] (Target → F) :=
     { toFun := fun c t => ∑ p : Idx, c p * (evalIdx p).coeff (Finsupp.equivFunOnFinite.symm t.val)
       map_add' := fun _ _ => by ext; simp [add_mul, Finset.sum_add_distrib]
@@ -689,24 +689,11 @@ private theorem exists_eval_jacobian_minor_ne_zero_of_subset
     have hsum_B : (∑ l : Fin r, ((fB l).totalDegree - 1)) =
         ∑ i ∈ B, ((f i).totalDegree - 1) := by
       rw [← Finset.sum_coe_sort B, ← eB.sum_comp]
+    have hM_entry (i j : Fin r) : (M_minor i j).totalDegree ≤ (fB i).totalDegree - 1 :=
+      totalDegree_pderiv_le (fB i) (ι j)
     rw [← hsum_B, Matrix.det_apply]
-    refine totalDegree_finsetSum_le fun σ _ => (totalDegree_smul_le _ _).trans ?_
-    by_cases hprod0 : (∏ l : Fin r, M_minor (σ l) l) = 0
-    · rw [hprod0, totalDegree_zero]; exact Nat.zero_le _
-    · have hfac_ne : ∀ l : Fin r, M_minor (σ l) l ≠ 0 := fun l hl0 =>
-        hprod0 (Finset.prod_eq_zero (Finset.mem_univ l) hl0)
-      calc (∏ l : Fin r, M_minor (σ l) l).totalDegree
-          ≤ ∑ l : Fin r, (M_minor (σ l) l).totalDegree := totalDegree_finsetProd _ _
-        _ = ∑ l : Fin r, (M_minor l (σ.symm l)).totalDegree := by
-            rw [← σ.symm.sum_comp]
-            exact Finset.sum_congr rfl fun l _ => by rw [Equiv.apply_symm_apply]
-        _ ≤ ∑ l : Fin r, ((fB l).totalDegree - 1) := by
-            refine Finset.sum_le_sum fun l _ => ?_
-            have hne_l : pderiv (ι (σ.symm l)) (fB l) ≠ 0 := by
-              simpa [M_minor, jacobianMatrix] using hfac_ne (σ.symm l)
-            have hlt := totalDegree_pderiv_lt hne_l
-            change (pderiv (ι (σ.symm l)) (fB l)).totalDegree ≤ _
-            omega
+    total_degree
+    exact (Equiv.sum_comp _ fun i => (fB i).totalDegree - 1).le
   obtain ⟨c, hc_mem, hc_eval_ne⟩ :=
     exists_eval_ne_zero_of_totalDegree_lt_card hdet_ne (hM_deg.trans_lt hS)
   exact ⟨eB, ι, c, hc_mem, hc_eval_ne⟩
@@ -902,14 +889,12 @@ theorem exists_bmsVandermondeHom_aeval_eq_zero_iff
   have hPv_deg : P_v.totalDegree ≤ r * (r + 1) / 2 := by
     dsimp only [P_v]
     rw [← sum_fin_succ_eq_choose r, Matrix.det_apply]
-    refine totalDegree_finsetSum_le fun σ _ => (totalDegree_smul_le _ _).trans <|
-      (totalDegree_finsetProd _ _).trans (Finset.sum_le_sum fun l _ => ?_)
+    total_degree
+    refine Finset.sum_le_sum fun l _ => ?_
     dsimp only [M_prod, V_poly]
     rw [Matrix.mul_apply]
-    refine totalDegree_finsetSum_le fun j _ => (totalDegree_mul _ _).trans ?_
-    rw [Matrix.map_apply, totalDegree_C, zero_add, Matrix.of_apply]
-    exact (totalDegree_pow _ _).trans
-      ((Nat.mul_le_mul_left _ (totalDegree_X_le j)).trans_eq (Nat.mul_one _))
+    simp only [Matrix.map_apply, Matrix.of_apply]
+    total_degree
   have hPv_ne : P_v ≠ 0 := by
     let φ_sub : MvPolynomial (Fin n) F →ₐ[F] MvPolynomial (Fin r) F :=
       aeval (Function.extend ι X (0 : Fin n → MvPolynomial (Fin r) F))
@@ -953,9 +938,7 @@ theorem exists_bmsVandermondeHom_aeval_eq_zero_iff
     exists_eval_ne_zero_of_totalDegree_lt_card hPv_ne (hPv_deg.trans_lt hSv)
   let Φ_bms := bmsVandermondeHom (r := r) c v
   have hΦ_deg : ∀ i : Fin m, (Φ_bms (f i)).totalDegree ≤ (f i).totalDegree := fun i =>
-    totalDegree_aeval_le (fun _ => (totalDegree_add _ _).trans <| max_le (by simp) <|
-      totalDegree_finsetSum_le fun l _ => (totalDegree_mul _ _).trans <|
-        by rw [totalDegree_C, zero_add]; exact totalDegree_X_le l) (f i)
+    totalDegree_aeval_le (fun _ => by total_degree) (f i)
   have hJ_det_ne : (jacobianMatrix fun l : Fin r => Φ_bms (fB l)).det ≠ 0 := by
     have heval0_comp : (eval (0 : Fin r → F)).comp Φ_bms.toRingHom = eval c :=
       MvPolynomial.ringHom_ext (fun _ => by simp [Φ_bms, bmsVandermondeHom])
@@ -1247,8 +1230,8 @@ theorem max_totalDegree_lt_sum_prime_totalDegree_of_three_term
       have hB0 : B.totalDegree = 0 := Nat.eq_zero_of_le_zero hboth0.2
       have hC_eq : C_poly = -(A + B) := by linear_combination hABC
       have hC0 : C_poly.totalDegree ≤ 0 := by
-        rw [hC_eq, totalDegree_neg]
-        exact (totalDegree_add A B).trans (by omega)
+        rw [hC_eq]
+        total_degree
       have : max A.totalDegree (max B.totalDegree C_poly.totalDegree) ≤ 0 :=
         max_le (by omega) (max_le (by omega) hC0)
       omega

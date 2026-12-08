@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.Horner
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Bucket Product Evaluation (`evalBucketProd`)
@@ -137,12 +138,11 @@ theorem evalBucketProd_cost {args : BucketProdArgs} {bucket : List (FactorTable 
         5 + maxScope * (args.outLen + 1) := by
       have hev := evalScopeIdx_cost ⟨args.dom, args.x, args.a, args.outPtr, args.outLen, args.idx,
         s.mem cur, s.mem (cur + 1)⟩ s
+      dsimp only at hev
       have hsc_le : s.mem (cur + 1) * (args.outLen + 1) ≤ maxScope * (args.outLen + 1) :=
         hf.2.1 ▸ Nat.mul_le_mul_right _ (hmax_fs f (List.mem_cons_self ..))
-      dsimp only [bucketProdStep, env] at hev ⊢
-      repeat rw [memoryCost_bind', memoryCost_read, clientState_read, clientResult_read]
-      rw [memoryCost_bind', evalScopeIdx_state, memoryCost_bind']
-      split_ifs <;> simp only [memoryCost_read, memoryCost_pure] <;> omega
+      prog_cost [bucketProdStep, env, StateTransitionSpec.clientState, runClient_read,
+        clientResult_read, evalScopeIdx_state]
     rw [List.length_cons, iterate, memoryCost_bind', bucketProdStep_state, bucketProdStep_result]
     refine (Nat.add_le_add hstep_cost
       (ih (cur + 4) _ hrest fun g hg => hmax_fs g (List.mem_cons_of_mem f hg))).trans ?_
@@ -170,15 +170,11 @@ theorem evalBucketProd_valid {w : ℕ} {args : BucketProdArgs}
     rw [List.length_cons, iterate, validHistory_bind', bucketProdStep_state, bucketProdStep_result]
     refine ⟨?_, ih (cur + 4) _ hrest⟩
     dsimp only [bucketProdStep, env]
-    refine validHistory_read_bind (by omega) (validHistory_read_bind (by omega)
-      (validHistory_read_bind (by omega) (validHistory_read_bind (by omega) ?_)))
-    refine validHistory_bind_step (evalScopeIdx_valid _ hout (hsl ▸ hsc.1)) ?_
-    rw [evalScopeIdx_state]
-    refine validHistory_bind_step ?_ (validHistory_pure w _ _)
-    split_ifs with hlt
-    · have hent_le : s.mem (cur + 2) + s.mem (cur + 3) ≤ s.frontier := hel ▸ hent.1
-      exact validHistory_read (by omega)
-    · exact validHistory_pure w s _
+    have hev := evalScopeIdx_valid (w := w)
+      ⟨args.dom, args.x, args.a, args.outPtr, args.outLen, args.idx, s.mem cur, s.mem (cur + 1)⟩
+      hout (hsl ▸ hsc.1)
+    have hent_le : s.mem (cur + 2) + s.mem (cur + 3) ≤ s.frontier := hel ▸ hent.1
+    valid_prog [hev] with [evalScopeIdx_state] <;> omega
 
 theorem evalBucketProd_result {args : BucketProdArgs} {outScope : List ℕ}
     {bucket : List (FactorTable ℕ ℕ)} {s : Memory.State}
@@ -233,7 +229,7 @@ theorem evalBucketProd_realizes :
   realize [evalScopeIdx_realizes]
   · exact h.2.2.1
   · obtain ⟨hdom, ha, h1, hout, bucket, B, maxScope, hblen, hbf, hmax, hdomPow, hcapB, hB⟩ := h
-    refine iterationSafe_of_stepInv _ _ w d
+    refine iterationSafe_of_stepInv _ _ w _
       (fun j st t => t = s ∧ ∃ rem, rem.length = j ∧ HoldsFactorList st.curDesc rem s ∧
         (∀ f ∈ rem, f.scope.length ≤ maxScope) ∧ st.prod * (rem.map capFactor).prod ≤ B)
       (fun j st t ⟨ht, rem, hrem_len, hrem_holds, hrem_max, hprod_le⟩ => ?_)
@@ -254,9 +250,8 @@ theorem evalBucketProd_realizes :
       obtain ⟨hd, hsl, hel, hsc, hent⟩ := hf
       have hpow_f : Fits w (d.dom ^ s.mem (st.curDesc + 1)) :=
         hsl ▸ hdomPow.of_le (Nat.pow_le_pow_right hdom (hrem_max f (List.mem_cons_self ..)))
-      refine ⟨⟨hmem.frontier_fits.of_le (by omega), hmem.frontier_fits.of_le (by omega),
-        hmem.frontier_fits.of_le (by omega), ⟨hdom, ha, h1, hmem.frontier_fits.of_le hout,
-          hmem.frontier_fits.of_le (hsl ▸ hsc.1), hpow_f⟩, ?_⟩, ?_⟩
+      refine ⟨⟨by fits, by fits, by fits,
+        ⟨hdom, ha, h1, by fits, by fits [hsc.1], hpow_f⟩, ?_⟩, ?_⟩
       · rw [evalScopeIdx_state]
         generalize (Memory.spec 0).clientResult s (evalScopeIdx _) = fIdx
         have he := hent_le fIdx
@@ -264,9 +259,8 @@ theorem evalBucketProd_realizes :
         · rw [ite_eq_left hlt] at he
           have hent_sz : s.mem (st.curDesc + 2) + s.mem (st.curDesc + 3) ≤ s.frontier :=
             hel ▸ hent.1
-          exact ⟨hmem.frontier_fits.of_le (by omega), hmem.frontier_fits.of_le hd,
-            hB.of_le ((Nat.mul_le_mul_left st.prod he).trans hprod_f)⟩
-        · exact ⟨trivial, hmem.frontier_fits.of_le hd, Nat.mul_zero st.prod ▸ fits_zero w⟩
+          exact ⟨by fits, by fits, hB.of_le ((Nat.mul_le_mul_left st.prod he).trans hprod_f)⟩
+        · exact ⟨trivial, by fits, Nat.mul_zero st.prod ▸ fits_zero w⟩
       · rw [bucketProdStep_state, bucketProdStep_result]
         exact ⟨rfl, rem', hrem_len, hrem'_holds,
           fun g hg => hrem_max g (List.mem_cons_of_mem f hg),

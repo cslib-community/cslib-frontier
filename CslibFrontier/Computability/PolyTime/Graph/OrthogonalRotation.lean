@@ -11,11 +11,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDr
 public import CslibFrontier.Computability.PolyTime.Graph.RotationSystem
 public import CslibFrontier.Computability.PolyTime.Graph.OrthogonalRoutes
 import CslibFrontier.Computability.Geometry.Orthogonal.PointPolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Native clockwise rotation computation from integer routes
@@ -47,53 +43,52 @@ abbrev encDrawingDart := encProd encDrawingInput encUnary
 private theorem dartCount_polyTime :
     ComputableInPolyTime (fun p : Graph × OrthogonalDrawing => 2 * p.1.edges.length)
       encDrawingInput encUnary := by
-  unfold encDrawingInput
-  fun_prop
+  polytime [encDrawingInput]
 
-private theorem endpoint_polyTime :
-    ComputableInPolyTime (fun p : Graph × ℕ => endpoint p.1 p.2)
-      (encProd encGraph encUnary) encNat := by
-  unfold endpoint
-  fun_prop
+@[local fun_prop]
+private theorem endpoint_polyTime {α : Type} {enc : α ↪ List Bool}
+    {G : α → Graph} {d : α → ℕ}
+    (hG : ComputableInPolyTime G enc encGraph) (hd : ComputableInPolyTime d enc encUnary) :
+    ComputableInPolyTime (fun x => endpoint (G x) (d x)) enc encNat := by
+  polytime [endpoint]
 
 private theorem dartOrigin_polyTime :
     ComputableInPolyTime (fun p : (Graph × OrthogonalDrawing) × ℕ =>
       drawingPosition p.1.1 p.1.2 (endpoint p.1.1 p.2)) encDrawingDart encPoint := by
-  have hinput := ComputableInPolyTime.fst encDrawingInput encUnary
-  exact computableInPolyTime_drawingPosition.comp
-    (hinput.prod (endpoint_polyTime.comp (hinput.fst'.prod (ComputableInPolyTime.snd _ _))))
+  refine computableInPolyTime_drawingPosition.comp'
+    (g := fun p : (Graph × OrthogonalDrawing) × ℕ => (p.1, endpoint p.1.1 p.2)) ?_
+  polytime [encDrawingDart, encDrawingInput]
 
 private theorem route_polyTime :
     ComputableInPolyTime (fun p : (Graph × OrthogonalDrawing) × ℕ =>
       (sourceRoute p.1.1 p.1.2 (p.2 / 2)).reverse) encDrawingDart encRoute := by
-  apply ComputableInPolyTime.listReverseWithInput
-  refine computableInPolyTime_sourceRoute.comp
-    (g := fun p : (Graph × OrthogonalDrawing) × ℕ => (p.1, p.2 / 2)) ?_
-  unfold encDrawingDart encDrawingInput encSourceIndex
-  fun_prop
+  have _ := computableInPolyTime_sourceRoute.comp'
+    (by polytime [encDrawingDart, encDrawingInput, encSourceIndex] :
+      ComputableInPolyTime (fun p : (Graph × OrthogonalDrawing) × ℕ => (p.1, p.2 / 2))
+        encDrawingDart encSourceIndex)
+  polytime
 
 private theorem exitNeighbor_polyTime :
     ComputableInPolyTime (fun p : (Graph × OrthogonalDrawing) × ℕ =>
       exitNeighbor p.1.1 p.1.2 p.2) encDrawingDart encPoint := by
-  have hr := route_polyTime
-  unfold exitNeighbor
-  apply ComputableInPolyTime.ite_decide
-  · unfold encDrawingDart
-    fun_prop
-  · exact ComputableInPolyTime.listGetDWithInput hr (.const 1) (0, 0)
-  · exact ComputableInPolyTime.listGetDWithInput hr (by fun_prop) (0, 0)
+  have _ := route_polyTime
+  exact ComputableInPolyTime.ite_decide (by polytime [encDrawingDart]) (by polytime) (by polytime)
 
 private theorem clockwiseRank_polyTime :
     ComputableInPolyTime (fun p : Point × Point => clockwiseRank p.1 p.2)
       (encProd encPoint encPoint) encUnary := by
-  have := computableInPolyTime_direction
-  unfold clockwiseRank
-  fun_prop
+  have _ := computableInPolyTime_direction
+  polytime [clockwiseRank]
 
-private theorem dartRank_polyTime :
-    ComputableInPolyTime (fun p : (Graph × OrthogonalDrawing) × ℕ =>
-      dartRank p.1.1 p.1.2 p.2) encDrawingDart encUnary :=
-  clockwiseRank_polyTime.comp (dartOrigin_polyTime.prod exitNeighbor_polyTime)
+@[local fun_prop]
+private theorem dartRank_polyTime {α : Type} {enc : α ↪ List Bool}
+    {G : α → Graph} {D : α → OrthogonalDrawing} {d : α → ℕ}
+    (hG : ComputableInPolyTime G enc encGraph)
+    (hD : ComputableInPolyTime D enc encOrthogonalDrawing)
+    (hd : ComputableInPolyTime d enc encUnary) :
+    ComputableInPolyTime (fun x => dartRank (G x) (D x) (d x)) enc encUnary :=
+  (clockwiseRank_polyTime.comp (dartOrigin_polyTime.prod exitNeighbor_polyTime)).comp'
+    ((hG.prod hD).prod hd)
 
 /-- Four scans of the actual dart list compute the candidate word on every raw input.
 Coordinate magnitudes and vertex names do not determine any iteration count. -/
@@ -101,30 +96,16 @@ theorem computableInPolyTime_clockwiseCandidates :
     ComputableInPolyTime (fun p : (Graph × OrthogonalDrawing) × ℕ =>
       clockwiseCandidates p.1.1 p.1.2 p.2) encDrawingDart (encList encUnary) := by
   unfold clockwiseCandidates
-  apply ComputableInPolyTime.flatMapWithInput (encA := encUnary)
-    (ComputableInPolyTime.const (List.range 4))
+  apply ComputableInPolyTime.flatMapWithInput (encA := encUnary) (by polytime)
   apply ComputableInPolyTime.filterWithInput (encA := encUnary)
-    (ComputableInPolyTime.range.comp
-      (dartCount_polyTime.comp (ComputableInPolyTime.fst encDrawingDart encUnary).fst'))
-  let encStep := encProd encDrawingDart encUnary
-  have hstepInput := ComputableInPolyTime.fst encStep encUnary
-  have hdart := hstepInput.fst'
-  have hinput := hdart.fst'
-  have hi := hdart.snd'
-  have hj := ComputableInPolyTime.snd encStep encUnary
-  have hstep := hstepInput.snd'
-  have hgraph := hinput.fst'
-  have hei := endpoint_polyTime.comp (hgraph.prod hi)
-  have hej := endpoint_polyTime.comp (hgraph.prod hj)
-  have hri := dartRank_polyTime.comp (hinput.prod hi)
-  have hrj := dartRank_polyTime.comp (hinput.prod hj)
-  have hturn := ComputableInPolyTime.unary_mod'
-    (ComputableInPolyTime.unary_add' (ComputableInPolyTime.unary_add' hri hstep)
-      (ComputableInPolyTime.const 1)) (ComputableInPolyTime.const 4)
-  have hvertex := hej.decide_eq' hei
-  have hrank := hrj.decide_eq' hturn
-  simpa only [Function.comp_def, Bool.decide_and] using
-    ComputableInPolyTime.bool_and.comp (hvertex.prod hrank)
+    (ComputableInPolyTime.range.comp (dartCount_polyTime.comp (by polytime [encDrawingDart])))
+  simpa only [Bool.decide_and] using
+    (by polytime [encDrawingDart, encDrawingInput] : ComputableInPolyTime
+      (fun p : (((Graph × OrthogonalDrawing) × ℕ) × ℕ) × ℕ =>
+        decide (endpoint p.1.1.1.1 p.2 = endpoint p.1.1.1.1 p.1.1.2) &&
+          decide (dartRank p.1.1.1.1 p.1.1.1.2 p.2 =
+            (dartRank p.1.1.1.1 p.1.1.1.2 p.1.1.2 + p.1.2 + 1) % 4))
+      (encProd (encProd encDrawingDart encUnary) encUnary) encBool)
 
 /-- The literal clockwise successor table is native polynomial time under the existing
 binary certificate encoding, with no valid-input or drawing-provider hypothesis. -/
@@ -133,18 +114,14 @@ theorem computableInPolyTime_rotationCertificate :
       encDrawingInput encRotationCertificate := by
   have hs : ComputableInPolyTime (fun p : (Graph × OrthogonalDrawing) × ℕ =>
       clockwiseSuccessor p.1.1 p.1.2 p.2) encDrawingDart encUnary := by
-    unfold clockwiseSuccessor
-    simp only [List.headD_eq_head?_getD]
-    refine ComputableInPolyTime.optionGetDWithInput
-      ((ComputableInPolyTime.head? encUnary).comp computableInPolyTime_clockwiseCandidates) ?_
-    unfold encDrawingDart
-    fun_prop
+    have _ := computableInPolyTime_clockwiseCandidates
+    simp only [clockwiseSuccessor, List.headD_eq_head?_getD]
+    polytime [encDrawingDart]
+  have _ := dartCount_polyTime
   refine encRotationCertificate_mk_polyTime ?_
   simpa only [Function.comp_def, List.map_id'] using
     ComputableInPolyTime.mapWithInput (f := fun _ n => n) (encB := encNat)
-      (ComputableInPolyTime.mapWithInput (encA := encUnary)
-        (ComputableInPolyTime.range.comp dartCount_polyTime) hs)
-      (ComputableInPolyTime.unary_to_binary.comp
-        (ComputableInPolyTime.snd encDrawingInput encUnary))
+      (ComputableInPolyTime.mapWithInput (encA := encUnary) (by polytime) hs)
+      (ComputableInPolyTime.unary_to_binary.comp (by polytime))
 
 end Cslib.Complexity.Graph.OrthogonalDrawing

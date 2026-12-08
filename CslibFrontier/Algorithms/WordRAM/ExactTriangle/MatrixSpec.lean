@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.WriteMatrices
 public import CslibFrontier.Algorithms.ExactTriangle.Splitting
 import CslibFrontier.Foundations.Data.Nat.Div
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Modular meaning of the native instance matrices
@@ -68,10 +69,7 @@ theorem left_entry (A : Args) (R : ℕ → ℕ) (a : Fin A.n) (v : Fin A.length)
     (hR : R (a.val * A.n + A.first + v.val) = w.natMod A.p) :
     entry false A R (a.val * A.D + (v.val * A.p + label.val)) =
       if (label.val : ℤ) ≡ w + (A.rho : ℤ) [ZMOD (A.p : ℤ)] then 1 else 0 := by
-  have hm : v.val * A.p + label.val < A.D := by
-    have hv : (v.val + 1) * A.p ≤ A.length * A.p := Nat.mul_le_mul_right A.p v.isLt
-    rw [Nat.add_mul, Nat.one_mul] at hv
-    omega
+  have hm : v.val * A.p + label.val < A.D := by stride_omega [v.isLt, label.isLt]
   simp only [entry, Bool.false_eq_true, ↓reduceIte, Nat.mul_add_div_of_lt _ hm,
     Nat.mul_add_mod_of_lt hm, Nat.mul_add_mod_of_lt label.isLt, Nat.mul_add_div_of_lt _ label.isLt,
     v.isLt, hR, left_label label.isLt]

@@ -11,6 +11,7 @@ public import CslibFrontier.MachineLearning.PACLearning.GrowthFunction
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Foundations.Data.Code.HammingBound
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-! # Packing numbers of a binary class on a sample
@@ -83,11 +84,10 @@ theorem exists_injOn_comp_of_two_mul_log_card_lt {β : Type*} [DecidableEq β] {
   -- A pair at Hamming distance at least `ε m` agrees on at most `exp (-ε) m` points.
   have hagree : ∀ p ∈ P.offDiag, ((agree p).card : ℝ) ≤ Real.exp (-ε) * m := fun p hp => by
     obtain ⟨hp1, hp2, hne⟩ := mem_offDiag.1 hp
-    have hsum : ((agree p).card : ℝ) + hammingDist p.1 p.2 = m := by
-      exact_mod_cast (by simpa [agree, hammingDist] using
-        card_filter_add_card_filter_not (s := (univ : Finset (Fin m))) (fun i => p.1 i = p.2 i) :
-          (agree p).card + hammingDist p.1 p.2 = m)
-    nlinarith [hP _ hp1 _ hp2 hne, Real.add_one_le_exp (-ε), Nat.cast_nonneg (α := ℝ) m]
+    have hsum : (agree p).card + hammingDist p.1 p.2 = m := by
+      simpa [agree, hammingDist] using
+        card_filter_add_card_filter_not (s := (univ : Finset (Fin m))) (fun i => p.1 i = p.2 i)
+    cast_nlinarith [hP _ hp1 _ hp2 hne, Real.add_one_le_exp (-ε)]
   -- Fewer than `m ^ k` tuples are bad.
   have hbad : bad.card < Fintype.card (Fin k → Fin m) := by
     rcases P.eq_empty_or_nonempty with rfl | hPne
@@ -96,8 +96,7 @@ theorem exists_injOn_comp_of_two_mul_log_card_lt {β : Type*} [DecidableEq β] {
     have hlt : (P.card : ℝ) ^ 2 * Real.exp (-ε) ^ k < 1 := by
       rw [← Real.exp_log hN, ← Real.exp_natCast_mul, ← Real.exp_natCast_mul, ← Real.exp_add,
         Real.exp_lt_one_iff]
-      push_cast
-      linarith
+      cast_linarith
     have hcard : (bad.card : ℝ) < (m : ℝ) ^ k := calc
       (bad.card : ℝ) ≤ ∑ p ∈ P.offDiag, ((agree p).card : ℝ) ^ k := by
         exact_mod_cast (card_biUnion_le.trans_eq <| by simp [Fintype.card_piFinset])

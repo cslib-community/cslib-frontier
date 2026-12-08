@@ -14,13 +14,12 @@ import CslibFrontier.Computability.MCSP.NP
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Streaming.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # MCSP in nondeterministic quasi-linear time
@@ -214,21 +213,13 @@ variable {s₁ : ℕ → ℕ}
 private theorem polyTime_init (hs₁ : ComputableInPolyTime s₁ encUnary encUnary) :
     ComputableInPolyTime (fun q : ℕ × List Bool => init s₁ q.1 q.2) (encProd encNat encBits)
       encState := by
-  unfold init
-  fun_prop
+  polytime [init]
 
 /-- The certificate length from the length of the table (in binary). -/
 private theorem polyTime_certLength (hs₁ : ComputableInPolyTime s₁ encUnary encUnary) :
     ComputableInPolyTime (fun n : ℕ => certLength (Nat.log 2 n) (s₁ (Nat.log 2 n))) encNat
       encUnary := by
-  have hlog := ComputableInPolyTime.binary_log_two
-  have hs := hs₁.comp hlog
-  unfold certLength
-  exact ComputableInPolyTime.unary_add' (ComputableInPolyTime.unary_add' hs
-    (ComputableInPolyTime.unary_add' hlog hs)) (ComputableInPolyTime.unary_mul' hs
-      (ComputableInPolyTime.unary_add' (ComputableInPolyTime.const 3)
-        (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const 2)
-          (ComputableInPolyTime.unary_add' hlog hs))))
+  polytime [certLength]
 
 /-- The bound on the states of the stream of the verifier. -/
 private def stateBound (q : State × List Bool) : ℕ :=
@@ -241,12 +232,9 @@ private theorem run_inO : ∃ d, ComputableInO run (encProd encState encBits) en
   obtain ⟨d, h⟩ := ComputableInO.foldl_bits_pair_of_polyTime polyTime_step stateBound
     (fun q i hi => by
       rw [foldl_step]
-      simp only [stateBound, encState_apply, length_encProd, encNat_apply, Nat.size_eq_bits_len,
-        encBool_apply, List.length_singleton, encUnary_apply, List.length_replicate,
-        encBits_apply]
       have := Nat.size_le_size (show q.1.next + (q.2.take i).length ≤ q.1.next + q.2.length by
         simp only [List.length_take]; omega)
-      omega)
+      enc_len [stateBound, encState_apply, encNat_apply, Nat.size_eq_bits_len])
   exact ⟨d, h⟩
 
 /-! ### The polylogarithmic bound -/
@@ -316,10 +304,8 @@ theorem exists_yesSet_mem_NTIME_polylog {s₁ : ℕ → ℕ}
     simp only [Function.comp_apply, length_encProd, encBits_apply]
     have hrun : (encState (run (init s₁ a.length w, a))).length =
         stateBound (init s₁ a.length w, a) := by
-      simp only [run, foldl_step, stateBound, init, encState_apply, length_encProd,
-        encUnary_apply, List.length_replicate, encNat_apply, Nat.size_eq_bits_len, encBool_apply,
-        List.length_singleton, encBits_apply]
-      omega
+      enc_len [run, foldl_step, stateBound, init, encState_apply, encNat_apply,
+        Nat.size_eq_bits_len]
     rw [hrun]
     simp only [stateBound, init, Nat.zero_add, encNat_apply, Nat.size_eq_bits_len, hw, certLen]
     set N := a.length

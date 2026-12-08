@@ -14,14 +14,12 @@ public import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
 public import CslibFrontier.Computability.Circuit.Boolean.PPoly
 public import CslibFrontier.Computability.Complexity.Classes.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
-import CslibFrontier.Computability.Circuit.Boolean.EncodingSize
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.Nat.Bits
-import Mathlib.Data.Nat.Log
 import Mathlib.Data.Nat.Size
 
 /-!
@@ -142,8 +140,7 @@ theorem length_evalPrefix_le {n : ℕ} (C : Circuit signature n 1) :
   have hpair : (gatesOutputWord C).length ≤ 2 * (C.size * (23 + 8 * L)) + 1 + L :=
     length_gatesOutputWord_le C
   have hframe : (evalPrefix C).length ≤ 4 * (C.size * (23 + 8 * L)) + 3 + 2 * L := by
-    rw [evalPrefix, length_delimit]
-    omega
+    enc_len [evalPrefix]
   have h23 : 23 + 8 * L ≤ 31 * L := by omega
   have hC1 : C.size * (23 + 8 * L) ≤ C.size * (31 * L) := Nat.mul_le_mul_left _ h23
   have h4 : 4 * (C.size * (23 + 8 * L)) ≤ 124 * C.size * L := by
@@ -199,12 +196,9 @@ theorem size_hardwirePrefix {σ : Signature} (φ : Unbounded.signature.Hom σ) {
 theorem depth_hardwirePrefix_le {σ : Signature} (φ : Unbounded.signature.Hom σ) {n : ℕ}
     (p : List Bool) (U : Circuit σ (p.length + n) 1) :
     (hardwirePrefix φ p U).depth ≤ U.depth + 1 := by
-  have h := Circuit.depth_comp_le U
-    (Unbounded.substituteCircuit φ (prependInputs (n := n) fun i : Fin p.length => p[i]))
-  have h' := Unbounded.depth_substituteCircuit_le (φ := φ)
+  have := Unbounded.depth_substituteCircuit_le (φ := φ)
     (prependInputs (n := n) fun i : Fin p.length => p[i])
-  rw [hardwirePrefix]
-  omega
+  circuit_bound [hardwirePrefix]
 
 /-- Hardwiring the prefix `evalPrefix C` into a circuit for `circuitEvalLanguage` gives a circuit
 computing `C`. -/

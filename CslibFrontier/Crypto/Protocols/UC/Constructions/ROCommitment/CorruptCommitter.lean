@@ -12,6 +12,7 @@ import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Probability.PMF.Union
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Random-Oracle UC Commitment: Corrupted-Committer Straight-Line Extraction
@@ -159,11 +160,9 @@ private theorem c0Step_support {isReal : Bool} {outBits : ℕ → ℕ} {κ : ℕ
         s' = { s with cache := cache', recState := .opened q₀.1 } ∧
           s.recState = .committed v ∧ (isReal = true ∨ s.extracted = some q₀.1)) := by
   rcases c0Step_cases isReal outBits κ q s with ⟨a', s'', he, hs⟩ | ⟨q₀, f, he, hf⟩
-  · rw [he, PMF.mem_support_pure_iff] at h
-    cases h
+  · supp_cases h [he]
     exact hs.elim (fun hs => .inl ⟨hs, rfl⟩) fun hs => .inr (.inl hs)
-  · rw [he, PMF.mem_support_map_iff] at h
-    obtain ⟨⟨v, cache', b'⟩, ht, hft⟩ := h
+  · supp_cases h [he] with ⟨⟨v, cache', b'⟩, ht, hft⟩
     obtain ⟨hb, hst⟩ := hf (v, cache', b')
     rw [hft] at hb hst
     dsimp only at hb hst
@@ -179,14 +178,10 @@ private theorem C0Inv.eval {outBits : ℕ → ℕ} {κ : ℕ} {q₀ : ROCommitQu
   unfold c0Eval at hv
   cases hlook : s.cache.lookup q₀ with
   | some v₀ =>
-    rw [hlook, PMF.mem_support_pure_iff] at hv
-    cases hv
+    supp_cases hv [hlook]
     exact ⟨hnd, hnone, hsome⟩
   | none =>
-    rw [hlook, PMF.mem_support_map_iff] at hv
-    obtain ⟨v', _, heq⟩ := hv
-    simp only [Prod.mk.injEq] at heq
-    obtain ⟨rfl, rfl, hbd⟩ := heq
+    supp_cases hv [hlook] with ⟨v', -, rfl, rfl, hbd⟩
     have hnotmem : v' ∉ c0Forbidden s := by
       simpa [c0IsBadDigest, decide_eq_false_iff_not] using hbd
     refine ⟨List.nodup_cons.mpr ⟨fun hm => hnotmem (List.mem_append_right _ hm), hnd⟩, ?_, ?_⟩
@@ -207,8 +202,7 @@ private theorem C0Inv.extracted_eq {outBits : ℕ → ℕ} {κ : ℕ} {o : ROCom
   unfold c0Eval at hv
   cases hlook : s.cache.lookup o with
   | some v =>
-    rw [hlook, PMF.mem_support_pure_iff] at hv
-    obtain rfl : h = v := congrArg Prod.fst hv
+    supp_cases hv [hlook]
     have hmem : (o, h) ∈ s.cache := List.mem_of_lookup_eq_some hlook
     cases he : s.extracted with
     | none => exact absurd (List.mem_map.mpr ⟨(o, h), hmem, rfl⟩) (hnone h hr he)
@@ -216,10 +210,7 @@ private theorem C0Inv.extracted_eq {outBits : ℕ → ℕ} {κ : ℕ} {o : ROCom
       obtain ⟨e, hemem, he2, he1⟩ := hsome h b₀ hr he
       rw [← he1, ← List.inj_on_of_nodup_map hnd hmem hemem he2.symm]
   | none =>
-    rw [hlook, PMF.mem_support_map_iff] at hv
-    obtain ⟨v', -, heq⟩ := hv
-    simp only [Prod.mk.injEq] at heq
-    obtain ⟨rfl, -, hbd⟩ := heq
+    supp_cases hv [hlook] with ⟨v', -, rfl, -, hbd⟩
     have hnotmem : v' ∉ c0Forbidden s := by simpa [c0IsBadDigest] using hbd
     exfalso
     cases he : s.extracted with
@@ -353,8 +344,7 @@ private theorem c0_ideal_proj (saltBits outBits : ℕ → ℕ) (κ : ℕ)
   have hpres : ∀ q s, inv s → ∀ a s',
       (a, s') ∈ ((c0Step false outBits κ q s).map (Prod.map id Prod.fst)).support → inv s' := by
     intro q s hs a s' hm
-    obtain ⟨⟨a, s', b⟩, hm', heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hm
-    cases heq
+    supp_cases hm with ⟨⟨a, s', b⟩, hm', rfl, rfl⟩
     rcases c0Step_support hm' with
       ⟨rfl, -⟩ | ⟨-, c, rfl⟩ | ⟨q₀, v, cache', -, rfl | ⟨rfl, -, h | h⟩⟩
     · exact hs
@@ -538,14 +528,9 @@ theorem advantage_roCommit_corruptCommitter (saltBits outBits : ℕ → ℕ)
       cases findPreimageBit s.cache c <;> simp [hr]
     all_goals
       have hl : cache'.length ≤ s.cache.length + 1 := by
-        unfold c0Eval at hv
-        cases hlook : s.cache.lookup q₀ <;> simp only [hlook, PMF.mem_support_pure_iff,
-          PMF.mem_support_map_iff] at hv
-        · obtain ⟨_, -, h⟩ := hv
-          simp only [Prod.mk.injEq] at h
-          obtain ⟨-, rfl, -⟩ := h
-          simp
-        · cases hv; omega
+        cases hlook : s.cache.lookup q₀ <;> supp_cases hv [c0Eval, hlook]
+        · simp
+        · omega
       dsimp only [size, c0Forbidden]
       cases s.recState <;> cases s.extracted <;> simp <;> omega
   have hbad := ProbOracleComp.toOuterMeasure_bad_choose_two_le size (((2 : ℝ≥0∞) ^ outBits κ)⁻¹)

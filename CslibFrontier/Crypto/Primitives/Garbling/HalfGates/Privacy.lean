@@ -14,6 +14,7 @@ public import CslibFrontier.Crypto.Primitives.PRF.Finite
 public import CslibFrontier.Languages.Probabilistic.Oracle.Tabulate
 import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Per-instance reduction step for half-gates garbling
@@ -502,8 +503,8 @@ theorem eval_run_reduction (D : View C K → ProbComp Bool)
 theorem realGame_reduction (hK : ∀ k : K, k + k = 0) (D : View C K → ProbComp Bool) :
     ProbComp.eval (PRF.realExperiment (CCR.keyed H CCR.offset CCR.offset) (reduction C H tw x D)) =
       realGame C H tw x D := by
-  simp only [PRF.realExperiment, realGame, garble, ProbComp.eval_bind, ProbComp.eval_uniform,
-    eval_run_reduction, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+  simp only [PRF.realExperiment, realGame, garble, ProbComp.eval_uniform,
+    eval_run_reduction, pmf_norm]
   congr 1 with R : 1
   conv_lhs =>
     rw [← Probability.PMF.uniformOfFintype_map_equiv
@@ -530,11 +531,10 @@ theorem map_oracleTable (htw : Function.Injective tw) (X : Fin n → K × Bool) 
 /-- The simulated experiment is the CCR game with the reduction and a random function. -/
 theorem simGame_reduction (htw : Function.Injective tw) (D : View C K → ProbComp Bool) :
     ProbComp.eval (PRF.idealExperiment (reduction C H tw x D)) = simGame C H tw x D := by
-  simp only [PRF.idealExperiment, simGame, simulate, ProbComp.eval_bind, ProbComp.eval_uniform,
-    eval_run_reduction, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
-  rw [PMF.bind_comm]
-  exact congrArg (PMF.bind _ ·)
-    (funext fun X => by simp [← map_oracleTable C H tw x htw X, PMF.bind_map, Function.comp_def])
+  simp only [PRF.idealExperiment, simGame, simulate, ProbComp.eval_uniform,
+    eval_run_reduction, pmf_norm]
+  pmf_swap with X
+  simp only [← map_oracleTable C H tw x htw X, pmf_norm]
 
 /-- **Per-instance concrete reduction identity for half-gates garbling**: a step, not the
 `prv.sim` theorem of [ZahurRosulekEvans2015], since the circuit `C`, input `x`, hash `H` and

@@ -19,6 +19,7 @@ import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Probability.StatisticalDistance.Event
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # The Chattopadhyay–Zuckerman reduction from resilient functions to two-source extractors
@@ -208,8 +209,7 @@ theorem exists_badSet_isSource_of_isStrongExtractor {Y Seed₂ : Type*} {D : ℕ
   have hstrong := hcond q hq
   have hpairL : (q.bind fun y => (PMF.uniformOfFintype (Fin D)).map fun i => (i, cond y i)) =
       (PMF.uniformOfFintype (Fin D)).bind fun i => (q.map fun y => cond y i).map (i, ·) := by
-    simp only [PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind]
-    exact PMF.bind_comm _ _ _
+    pmf_swap
   rw [hpairL, ← uniformOfFintype_prod, dist_bind_pair] at hstrong
   simp only [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
     Fintype.card_fin, ← mul_sum] at hstrong
@@ -265,18 +265,11 @@ theorem isKWiseSmallBias_map_restrict_of_condenser
   let joint : PMF (Seed₂ × Y) := q.map fun y => (cond y a₀, y)
   let R : PMF Seed₂ := q.map fun y => cond y a₀
   have hjoint_fst : joint.map Prod.fst = R := map_fst_map_prodMk q _
-  have hjoint_snd : joint.map Prod.snd = q := by
-    dsimp only [joint]
-    rw [PMF.map_comp]
-    exact PMF.map_id q
+  have hjoint_snd : joint.map Prod.snd = q := by pmf_swap
   let τ : Seed₂ → PMF Y := conditionalSnd joint
   have hbind_τ : R.bind τ = q := by
-    have hrecon := bind_conditionalSnd joint
-    have hsnd := congrArg (PMF.map Prod.snd) hrecon
-    rw [hjoint_fst, hjoint_snd, PMF.map_bind] at hsnd
-    have hid : (fun a => ((τ a).map (a, ·)).map Prod.snd) = τ :=
-      funext fun a => (PMF.map_comp _ _ _).trans (PMF.map_id _)
-    rwa [hid] at hsnd
+    rw [← hjoint_snd, ← bind_conditionalSnd joint, hjoint_fst]
+    pmf_swap
   have hτ_cond {r : Seed₂} {y : Y} (hr : r ∈ R.support) (hy : y ∈ (τ r).support) :
       cond y a₀ = r := eq_of_mem_support_conditionalSnd_map q (fun y => cond y a₀) hr hy
   let evalCond (r : Seed₂) : ℝ :=

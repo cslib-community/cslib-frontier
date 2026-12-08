@@ -17,7 +17,9 @@ public import Mathlib.Basic.Sign.Basic
 public import Mathlib.Data.Nat.Sqrt
 public import Mathlib.Order.Interval.Finset.Nat
 
+import CslibFrontier.Foundations.Analysis.CoppersmithRivlin
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.Algebra.Polynomial.Degree.Operations
 import Mathlib.Algebra.Polynomial.Roots
@@ -101,27 +103,6 @@ private theorem eval_comp_neg_X {R : Type*} [CommRing R] (p : R[X]) (x : R) :
 private theorem coeff_comp_neg_X {R : Type*} [CommRing R] (p : R[X]) (j : ℕ) :
     (p.comp (-X)).coeff j = (-1 : R) ^ j * p.coeff j := by
   rw [← neg_one_mul, ← C_1, ← C_neg, comp_C_mul_X_coeff, mul_comm]
-
-private theorem natDegree_comp_neg_X_le {R : Type*} [CommRing R] (p : R[X]) :
-    (p.comp (-X)).natDegree ≤ p.natDegree := by
-  calc (p.comp (-X)).natDegree ≤ p.natDegree * (-X : R[X]).natDegree := Polynomial.natDegree_comp_le
-    _ ≤ p.natDegree * 1 :=
-        Nat.mul_le_mul_left _ (by rw [Polynomial.natDegree_neg]; exact Polynomial.natDegree_X_le)
-    _ = p.natDegree := mul_one _
-
-private theorem natDegree_linear_prod_le {R : Type*} [CommRing R] {ι : Type*}
-    (s : Finset ι) (a b : ι → R) :
-    (∏ k ∈ s, (C (a k) * X + C (b k))).natDegree ≤ s.card := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp
-  | insert k s hk ih =>
-    rw [Finset.prod_insert hk, Finset.card_insert_of_notMem hk]
-    have hlin : (C (a k) * X + C (b k)).natDegree ≤ 1 := by
-      refine (Polynomial.natDegree_add_le _ _).trans (max_le ?_ (by simp))
-      exact (Polynomial.natDegree_mul_le).trans
-        (by rw [Polynomial.natDegree_C, zero_add]; exact Polynomial.natDegree_X_le)
-    exact (Polynomial.natDegree_mul_le).trans (by omega)
 
 private theorem coeff_nonneg_linear_prod {R : Type*} [CommRing R] [LinearOrder R]
     [IsStrictOrderedRing R] {ι : Type*} (s : Finset ι) (a b : ι → R)
@@ -451,23 +432,18 @@ theorem newmanAbs_props (n : ℕ) {ξ : ℝ} (hξ : 0 < ξ) :
   have hp_eq : newmanNodePoly n ξ = ∏ k ∈ Ico 1 n, (C (1 : ℝ) * X + C (ξ ^ k)) := by
     simp [newmanNodePoly]
   have hp_deg : (newmanNodePoly n ξ).natDegree ≤ (Ico 1 n).card := by
-    rw [hp_eq]; exact natDegree_linear_prod_le _ _ _
+    rw [newmanNodePoly]
+    nat_degree
   have hcard : (Ico 1 n).card = n - 1 := by simp
   have hdeg_den : (newmanAbsDen n ξ).natDegree ≤ n := by
-    refine (Polynomial.natDegree_add_le _ _).trans (max_le ?_ ?_)
-    · exact hp_deg.trans (by omega)
-    · exact (natDegree_comp_neg_X_le _).trans (hp_deg.trans (by omega))
+    rw [newmanAbsDen]
+    nat_degree
   have hdeg_num : (newmanAbsNum n ξ).natDegree ≤ n := by
     cases n with
-    | zero =>
-      simp [newmanAbsNum, newmanNodePoly]
+    | zero => simp [newmanAbsNum, newmanNodePoly]
     | succ m =>
-      have hsub :
-          (newmanNodePoly (m + 1) ξ - (newmanNodePoly (m + 1) ξ).comp (-X)).natDegree ≤ m := by
-        refine (Polynomial.natDegree_sub_le _ _).trans (max_le ?_ ?_)
-        · exact hp_deg.trans (by simp)
-        · exact (natDegree_comp_neg_X_le _).trans (hp_deg.trans (by simp))
-      exact (Polynomial.natDegree_mul_le).trans (by simp; omega)
+      rw [newmanAbsNum]
+      nat_degree
   have hp_coeff : ∀ j, 0 ≤ (newmanNodePoly n ξ).coeff j := by
     rw [hp_eq]
     exact coeff_nonneg_linear_prod (Ico 1 n) (fun _ => 1) (fun k => ξ ^ k)
@@ -717,19 +693,17 @@ private theorem newmanIntAbs_deg_coeff {n : ℕ} (hn : 4 ≤ n) :
   set r := Nat.sqrt n + 1
   set p := newmanIntNodePoly n r
   have hp_deg : p.natDegree ≤ n - 1 := by
-    have h := natDegree_linear_prod_le (Ico 1 n)
-      (fun k => (r : ℤ) ^ k) (fun k => ((r - 1 : ℕ) : ℤ) ^ k)
-    simpa [p, newmanIntNodePoly] using h
-  have hdeg_den : (newmanIntAbsDen n).natDegree ≤ n :=
-    (Polynomial.natDegree_add_le _ _).trans
-      (max_le (hp_deg.trans (by omega))
-        ((natDegree_comp_neg_X_le _).trans (hp_deg.trans (by omega))))
+    have h : p.natDegree ≤ (Ico 1 n).card := by
+      dsimp only [p]
+      rw [newmanIntNodePoly]
+      nat_degree
+    simpa using h
+  have hdeg_den : (newmanIntAbsDen n).natDegree ≤ n := by
+    change (p + p.comp (-X)).natDegree ≤ n
+    nat_degree
   have hdeg_num : (newmanIntAbsNum n).natDegree ≤ n := by
-    have hsub : (p - p.comp (-X)).natDegree ≤ n - 1 :=
-      (Polynomial.natDegree_sub_le _ _).trans
-        (max_le hp_deg ((natDegree_comp_neg_X_le _).trans hp_deg))
-    exact (Polynomial.natDegree_mul_le).trans
-      ((Nat.add_le_add Polynomial.natDegree_X_le hsub).trans (by omega))
+    change (X * (p - p.comp (-X))).natDegree ≤ n
+    nat_degree
   have hp_coeff_nonneg : ∀ j, 0 ≤ p.coeff j :=
     coeff_nonneg_linear_prod (Ico 1 n) (fun k => (r : ℤ) ^ k) (fun k => ((r - 1 : ℕ) : ℤ) ^ k)
       (fun k _ => pow_nonneg (Nat.cast_nonneg r) k)
@@ -1022,17 +996,15 @@ private theorem newmanIntSign_deg_coeff {m d : ℕ} (hm : 1 ≤ m) (h2m : 2 * m 
   have hP_def : newmanIntSignNum m d = p - p.comp (-X) := by simp [newmanIntSignNum, hdm, p]
   have hQ_def : newmanIntSignDen m d = p + p.comp (-X) := by simp [newmanIntSignDen, hdm, p]
   have hp_deg : p.natDegree ≤ d := by
-    have h := natDegree_linear_prod_le (range d)
-      (fun k => (r : ℤ) ^ k) (fun k => ((r - 1 : ℕ) : ℤ) ^ k)
-    simpa [p, newmanIntSignNodePoly, r] using h
+    dsimp only [p]
+    rw [newmanIntSignNodePoly]
+    nat_degree
   have hdeg_num : (newmanIntSignNum m d).natDegree ≤ d := by
     rw [hP_def]
-    exact (Polynomial.natDegree_sub_le _ _).trans
-      (max_le hp_deg ((natDegree_comp_neg_X_le _).trans hp_deg))
+    nat_degree
   have hdeg_den : (newmanIntSignDen m d).natDegree ≤ d := by
     rw [hQ_def]
-    exact (Polynomial.natDegree_add_le _ _).trans
-      (max_le hp_deg ((natDegree_comp_neg_X_le _).trans hp_deg))
+    nat_degree
   have hp_coeff_nonneg : ∀ j, 0 ≤ p.coeff j :=
     coeff_nonneg_linear_prod (range d) (fun k => (r : ℤ) ^ k) (fun k => ((r - 1 : ℕ) : ℤ) ^ k)
       (fun k _ => pow_nonneg (Nat.cast_nonneg r) k)
@@ -2208,23 +2180,7 @@ private theorem newman_symm_poly_props {n : ℕ} {p q : ℝ[X]} {ε : ℝ}
   set A : ℝ[X] := p * q.comp (-X) + p.comp (-X) * q
   set B : ℝ[X] := C (2 : ℝ) * (q * q.comp (-X))
   have hH_eq : H = A + X * B := rfl
-  have hH_deg : H.natDegree ≤ 2 * n + 1 := by
-    have hA_deg : A.natDegree ≤ 2 * n := by
-      refine (Polynomial.natDegree_add_le _ _).trans (max_le ?_ ?_)
-      · exact (Polynomial.natDegree_mul_le).trans
-          ((Nat.add_le_add hp ((natDegree_comp_neg_X_le q).trans hq)).trans (by omega))
-      · exact (Polynomial.natDegree_mul_le).trans
-          ((Nat.add_le_add ((natDegree_comp_neg_X_le p).trans hp) hq).trans (by omega))
-    have hB_deg : B.natDegree ≤ 2 * n := by
-      refine (Polynomial.natDegree_mul_le).trans ?_
-      rw [Polynomial.natDegree_C, zero_add]
-      exact (Polynomial.natDegree_mul_le).trans
-        ((Nat.add_le_add hq ((natDegree_comp_neg_X_le q).trans hq)).trans (by omega))
-    have hXB_deg : (X * B).natDegree ≤ 2 * n + 1 :=
-      (Polynomial.natDegree_mul_le).trans
-        ((Nat.add_le_add Polynomial.natDegree_X_le hB_deg).trans (by omega))
-    rw [hH_eq]
-    exact (Polynomial.natDegree_add_le _ _).trans (max_le (by omega) hXB_deg)
+  have hH_deg : H.natDegree ≤ 2 * n + 1 := by nat_degree
   have hH_props : ∀ x ∈ Set.Icc (2 * ε) 1,
       0 < H.eval x ∧ |H.eval (-x)| ≤ (2 * ε / x) * |H.eval x| := fun x hx => by
     have hx_pos : 0 < x := by linarith [hx.left]
@@ -2446,11 +2402,7 @@ private theorem zolotarev_poly_props {d : ℕ} {δ ε : ℝ} {p q : ℝ[X]}
     H ≠ 0 ∧ H.natDegree ≤ 2 * d ∧
       ∀ x ∈ Set.Icc δ 1, H.eval x ≠ 0 ∧ |H.eval (-x)| ≤ ε ^ 2 * |H.eval x| := by
   intro H
-  have hH_deg : H.natDegree ≤ 2 * d := by
-    have h1 : (q + p).natDegree ≤ d := (Polynomial.natDegree_add_le _ _).trans (max_le hq hp)
-    have h2 : ((q - p).comp (-X)).natDegree ≤ d :=
-      (natDegree_comp_neg_X_le _).trans ((Polynomial.natDegree_sub_le _ _).trans (max_le hq hp))
-    exact (Polynomial.natDegree_mul_le).trans (by omega)
+  have hH_deg : H.natDegree ≤ 2 * d := by nat_degree
   have hH_props : ∀ x ∈ Set.Icc δ 1, H.eval x ≠ 0 ∧ |H.eval (-x)| ≤ ε ^ 2 * |H.eval x| :=
     fun x hx => by
       have hx_pos : 0 < x := lt_of_lt_of_le hδ0 hx.left
@@ -2607,125 +2559,15 @@ theorem exp_neg_eleven_le_sup_sign_sub_rat {m : ℕ} (hm : 1 ≤ m) (d : ℕ) (p
 
 /-! ### 5. Bernstein–de la Vallée Poussin polynomial lower bound on `|x|` -/
 
-private noncomputable def fejerKernel (K : ℕ) (φ : ℝ) : ℝ :=
-  1 + 2 * ∑ m ∈ Ico 1 K, (1 - (m : ℝ) / (K : ℝ)) * Real.cos ((m : ℝ) * φ)
-
-private theorem sum_cos_sub_eq_fejer (K : ℕ) (φ : ℝ) :
-    ∑ a ∈ range K, ∑ b ∈ range K, Real.cos (((a : ℝ) - (b : ℝ)) * φ) =
-      (K : ℝ) + 2 * ∑ m ∈ Ico 1 K, ((K - m : ℕ) : ℝ) * Real.cos ((m : ℝ) * φ) := by
-  have hdiag : ∀ a ∈ range K,
-      ∑ b ∈ range K, Real.cos (((a : ℝ) - (b : ℝ)) * φ) =
-        1 + (∑ b ∈ (range K).filter (· < a), Real.cos (((a : ℝ) - (b : ℝ)) * φ)) +
-          ∑ b ∈ (range K).filter (a < ·), Real.cos (((a : ℝ) - (b : ℝ)) * φ) := by
-    intro a ha
-    have hpart : range K = insert a ((range K).filter (· < a) ∪ (range K).filter (a < ·)) := by
-      ext b
-      simp only [mem_range, mem_insert, mem_union, mem_filter]
-      have haK : a < K := mem_range.mp ha
-      omega
-    have hnot : a ∉ (range K).filter (· < a) ∪ (range K).filter (a < ·) := by simp
-    have hdisj : Disjoint ((range K).filter (· < a)) ((range K).filter (a < ·)) := by
-      rw [Finset.disjoint_left]
-      intro b h1 h2
-      simp only [mem_filter] at h1 h2
-      omega
-    conv_lhs => rw [hpart]
-    rw [Finset.sum_insert hnot, Finset.sum_union hdisj, sub_self, zero_mul, Real.cos_zero,
-      add_assoc]
-  rw [Finset.sum_congr rfl hdiag, Finset.sum_add_distrib, Finset.sum_add_distrib,
-    Finset.sum_const, Finset.card_range, nsmul_eq_mul, mul_one]
-  have hsym : ∑ a ∈ range K, ∑ b ∈ (range K).filter (a < ·),
-        Real.cos (((a : ℝ) - (b : ℝ)) * φ) =
-      ∑ a ∈ range K, ∑ b ∈ (range K).filter (· < a),
-        Real.cos (((a : ℝ) - (b : ℝ)) * φ) := by
-    rw [Finset.sum_sigma', Finset.sum_sigma']
-    refine Finset.sum_bij (fun p _ => ⟨p.snd, p.fst⟩) ?_ ?_ ?_ ?_
-    · intro p hp
-      simp only [mem_sigma, mem_range, mem_filter] at hp ⊢
-      exact ⟨hp.right.left, hp.left, hp.right.right⟩
-    · intro p₁ _ p₂ _ heq
-      cases p₁
-      cases p₂
-      simp only [Sigma.mk.injEq, heq_eq_eq] at heq
-      ext <;> simp [heq.left, heq.right]
-    · intro q hq
-      simp only [mem_sigma, mem_range, mem_filter] at hq
-      refine ⟨⟨q.snd, q.fst⟩, ?_, rfl⟩
-      simp only [mem_sigma, mem_range, mem_filter]
-      exact ⟨hq.right.left, hq.left, hq.right.right⟩
-    · intro p _
-      dsimp only
-      rw [← Real.cos_neg]
-      congr 1
-      ring
-  have hlower : ∑ a ∈ range K, ∑ b ∈ (range K).filter (· < a),
-        Real.cos (((a : ℝ) - (b : ℝ)) * φ) =
-      ∑ m ∈ Ico 1 K, ((K - m : ℕ) : ℝ) * Real.cos ((m : ℝ) * φ) := by
-    have h1 : ∑ m ∈ Ico 1 K, ((K - m : ℕ) : ℝ) * Real.cos ((m : ℝ) * φ) =
-        ∑ m ∈ Ico 1 K, ∑ _b ∈ range (K - m), Real.cos ((m : ℝ) * φ) := by
-      refine Finset.sum_congr rfl fun m _ => ?_
-      rw [Finset.sum_const, Finset.card_range, nsmul_eq_mul]
-    rw [h1, Finset.sum_sigma', Finset.sum_sigma']
-    refine Finset.sum_bij (fun p _ => ⟨p.fst - p.snd, p.snd⟩) ?_ ?_ ?_ ?_
-    · intro p hp
-      simp only [mem_sigma, mem_range, mem_filter, mem_Ico] at hp ⊢
-      omega
-    · intro p₁ hp₁ p₂ hp₂ heq
-      rcases p₁ with ⟨a₁, b₁⟩
-      rcases p₂ with ⟨a₂, b₂⟩
-      simp only [mem_sigma, mem_range, mem_filter] at hp₁ hp₂
-      simp only [Sigma.mk.injEq, heq_eq_eq] at heq
-      have hb : b₁ = b₂ := heq.right
-      have ha : a₁ = a₂ := by omega
-      subst ha
-      subst hb
-      rfl
-    · intro q hq
-      rcases q with ⟨m, b⟩
-      simp only [mem_sigma, mem_Ico, mem_range] at hq
-      refine ⟨⟨m + b, b⟩, ?_, ?_⟩
-      · simp only [mem_sigma, mem_range, mem_filter]
-        omega
-      · simp only [Sigma.mk.injEq, heq_eq_eq]
-        exact ⟨by omega, trivial⟩
-    · intro p hp
-      simp only [mem_sigma, mem_range, mem_filter] at hp
-      dsimp only
-      rw [Nat.cast_sub hp.right.right.le]
-  rw [hsym, hlower]
-  ring
-
-private theorem fejerKernel_nonneg {K : ℕ} (hK : 1 ≤ K) (φ : ℝ) :
-    0 ≤ fejerKernel K φ := by
-  have hK_pos : (0 : ℝ) < K := by exact_mod_cast (show 0 < K by omega)
-  suffices hmul : (K : ℝ) * fejerKernel K φ =
-      (∑ j ∈ range K, Real.cos ((j : ℝ) * φ)) ^ 2 +
-        (∑ j ∈ range K, Real.sin ((j : ℝ) * φ)) ^ 2 by
-    have hsq : 0 ≤ (K : ℝ) * fejerKernel K φ := by
-      rw [hmul]
-      positivity
-    exact nonneg_of_mul_nonneg_right hsq hK_pos
-  have hexp :
-      (∑ j ∈ range K, Real.cos ((j : ℝ) * φ)) ^ 2 +
-        (∑ j ∈ range K, Real.sin ((j : ℝ) * φ)) ^ 2 =
-      ∑ a ∈ range K, ∑ b ∈ range K, Real.cos (((a : ℝ) - (b : ℝ)) * φ) := by
-    rw [sq, sq, Finset.sum_mul_sum, Finset.sum_mul_sum, ← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun a _ => ?_
-    rw [← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun b _ => ?_
-    rw [sub_mul, Real.cos_sub]
-  rw [hexp, sum_cos_sub_eq_fejer]
-  dsimp only [fejerKernel]
-  rw [mul_add, mul_one, ← mul_assoc, mul_comm (K : ℝ) 2, mul_assoc, Finset.mul_sum]
-  congr 1
-  congr 1
-  refine Finset.sum_congr rfl fun m hm => ?_
-  have hmK : m ≤ K := (mem_Ico.mp hm).right.le
-  rw [Nat.cast_sub hmK]
-  field_simp [hK_pos.ne']
+private theorem mul_fejerKernel_eq {K : ℕ} (hK : 1 ≤ K) (φ : ℝ) :
+    (K : ℝ) * Polynomial.fejerKernel K φ =
+      1 + 2 * ∑ m ∈ Ico 1 K, (1 - (m : ℝ) / (K : ℝ)) * Real.cos ((m : ℝ) * φ) := by
+  have hK_ne : (K : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
+  rw [Polynomial.fejerKernel_eq, one_div, ← mul_assoc, mul_inv_cancel₀ hK_ne, one_mul]
 
 private noncomputable def vpKernel (M : ℕ) (θ : ℝ) : ℝ :=
-  2 * fejerKernel (2 * M) (2 * θ - Real.pi) - fejerKernel M (2 * θ - Real.pi)
+  2 * (((2 * M : ℕ) : ℝ) * Polynomial.fejerKernel (2 * M) (2 * θ - Real.pi)) -
+    (M : ℝ) * Polynomial.fejerKernel M (2 * θ - Real.pi)
 
 private theorem vpKernel_expand {M : ℕ} (hM : 1 ≤ M) (θ : ℝ) :
     vpKernel M θ = 1 +
@@ -2738,7 +2580,8 @@ private theorem vpKernel_expand {M : ℕ} (hM : 1 ≤ M) (θ : ℝ) :
     intro m
     rw [mul_sub, Real.cos_sub, Real.cos_nat_mul_pi, Real.sin_nat_mul_pi, mul_zero, add_zero]
     ring_nf
-  dsimp only [vpKernel, fejerKernel]
+  dsimp only [vpKernel]
+  rw [mul_fejerKernel_eq (by omega : 1 ≤ 2 * M), mul_fejerKernel_eq hM]
   rw [← Finset.Ico_union_Ico_eq_Ico hM (by omega : M ≤ 2 * M),
     Finset.sum_union (Finset.Ico_disjoint_Ico_consecutive 1 M (2 * M))]
   have hsimp1 : ∀ m ∈ Ico 1 M,
@@ -2845,14 +2688,15 @@ private theorem sum_midpoint_cos_even_zero {L r : ℕ} (hr1 : 1 ≤ r) (hrL : r 
   rw [hsin0, zero_div]
 
 private theorem sum_midpoint_fejer_eq {L K : ℕ} (hK : 1 ≤ K) (hKL : K ≤ 2 * L) :
-    (1 / (2 * (L : ℝ))) * ∑ j ∈ range (2 * L), fejerKernel K (2 * midAngle L j - Real.pi) = 1 := by
+    (1 / (2 * (L : ℝ))) * ∑ j ∈ range (2 * L),
+        (K : ℝ) * Polynomial.fejerKernel K (2 * midAngle L j - Real.pi) = 1 := by
   have hL_pos : (0 : ℝ) < L := by exact_mod_cast (show 0 < L by omega)
   have hcos_shift : ∀ m : ℕ, ∀ j : ℕ,
       Real.cos ((m : ℝ) * (2 * midAngle L j - Real.pi)) =
         (-1 : ℝ) ^ m * Real.cos (2 * (m : ℝ) * midAngle L j) := fun m j => by
     rw [mul_sub, Real.cos_sub, Real.cos_nat_mul_pi, Real.sin_nat_mul_pi, mul_zero, add_zero]
     ring_nf
-  simp only [fejerKernel]
+  simp_rw [mul_fejerKernel_eq hK]
   rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_range, nsmul_eq_mul, mul_one,
     ← Finset.mul_sum, Finset.sum_comm]
   have hzero : ∑ m ∈ Ico 1 K, ∑ j ∈ range (2 * L),
@@ -3345,11 +3189,14 @@ private theorem vp_midpoint_l1_le_three {L M : ℕ} (hM : 1 ≤ M) (hL : 2 * M �
   have hL_pos : (0 : ℝ) < L := by exact_mod_cast (show 0 < L by omega)
   have hpt : ∀ j ∈ range (2 * L),
       |vpKernel M (midAngle L j)| ≤
-        2 * fejerKernel (2 * M) (2 * midAngle L j - Real.pi) +
-          fejerKernel M (2 * midAngle L j - Real.pi) := fun j _ => by
+        2 * (((2 * M : ℕ) : ℝ) * Polynomial.fejerKernel (2 * M) (2 * midAngle L j - Real.pi)) +
+          (M : ℝ) * Polynomial.fejerKernel M (2 * midAngle L j - Real.pi) := fun j _ => by
     dsimp only [vpKernel]
-    have h1 := fejerKernel_nonneg (by omega : 1 ≤ 2 * M) (2 * midAngle L j - Real.pi)
-    have h2 := fejerKernel_nonneg hM (2 * midAngle L j - Real.pi)
+    have h1 : 0 ≤ ((2 * M : ℕ) : ℝ) *
+        Polynomial.fejerKernel (2 * M) (2 * midAngle L j - Real.pi) :=
+      mul_nonneg (Nat.cast_nonneg _) (Polynomial.fejerKernel_nonneg (by omega) _)
+    have h2 : 0 ≤ (M : ℝ) * Polynomial.fejerKernel M (2 * midAngle L j - Real.pi) :=
+      mul_nonneg (Nat.cast_nonneg _) (Polynomial.fejerKernel_nonneg hM _)
     exact (abs_sub _ _).trans (by rw [abs_of_nonneg (by linarith), abs_of_nonneg h2])
   have hsum_le := Finset.sum_le_sum hpt
   rw [Finset.sum_add_distrib, ← Finset.mul_sum] at hsum_le
@@ -3497,11 +3344,7 @@ theorem inv_linear_le_sup_abs_sub_poly (n : ℕ) (p : ℝ[X]) (hp : p.natDegree 
     rw [Polynomial.mul_comp, Polynomial.C_comp, Polynomial.add_comp, Polynomial.comp_assoc]
     have hneg : ((-X : ℝ[X]).comp (-X)) = X := by simp
     rw [hneg, Polynomial.comp_X, add_comm]
-  have hq_deg : q.natDegree ≤ n := by
-    dsimp only [q]
-    refine (Polynomial.natDegree_mul_le).trans ?_
-    rw [Polynomial.natDegree_C, zero_add]
-    exact (Polynomial.natDegree_add_le _ _).trans (max_le hp ((natDegree_comp_neg_X_le p).trans hp))
+  have hq_deg : q.natDegree ≤ n := by nat_degree
   have hq_err : ∀ x ∈ Set.Icc (-1 : ℝ) 1, |(|x|) - q.eval x| < ε := fun x hx => by
     have hnx : -x ∈ Set.Icc (-1 : ℝ) 1 := ⟨by linarith [hx.right], by linarith [hx.left]⟩
     have h1 := hall x hx

@@ -12,7 +12,7 @@ public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.Algebra.MvPolynomial.CommRing
 public import Mathlib.Data.Finsupp.Weight
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Tactic.Ring
 
 /-!
@@ -40,8 +40,7 @@ theorem totalDegree_det_le {R σ ι : Type*} [CommRing R] [Fintype ι] [Decidabl
     (A : Matrix ι ι (MvPolynomial σ R)) (d : ℕ) (hA : ∀ i j, (A i j).totalDegree ≤ d) :
     A.det.totalDegree ≤ card ι * d := by
   rw [Matrix.det_apply]
-  exact totalDegree_finsetSum_le fun _ _ => (totalDegree_smul_le ..).trans <|
-    (totalDegree_finsetProd_le_card_mul fun _ _ => hA _ _).trans_eq (by rw [card_univ])
+  total_degree
 
 variable {A σ κ : Type*} [CommRing A]
 

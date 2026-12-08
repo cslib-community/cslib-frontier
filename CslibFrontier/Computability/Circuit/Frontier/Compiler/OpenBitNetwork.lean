@@ -88,6 +88,42 @@ private theorem graphSite_injective : Function.Injective (graphSite c) := by
 variable (I : Interpretation σ Bool) (R : Type*) [CommSemiring R]
 
 open scoped Classical in
+private noncomputable abbrev openGraphNetworkTensor (v : Vertex c ⊕ Fin n) (α : Edge c → Bool)
+    (z : Fin n ⊕ Fin m → Bool) : R :=
+  match v with
+  | .inl v =>
+    ((network c I fun o => {z (.inr o)}).toTensorNetwork R (fun i => z (.inl i))).tensor v α
+  | .inr _ => 1
+
+open scoped Classical in
+private theorem openGraphNetwork_exterior_congr (v : Vertex c ⊕ Fin n) (α : Edge c → Bool)
+    (x y : Fin n ⊕ Fin m → Bool) (h : ∀ i, graphSite c i = v → x i = y i) :
+    openGraphNetworkTensor c I R v α x = openGraphNetworkTensor c I R v α y := by
+  cases v with
+  | inr i => rfl
+  | inl v =>
+    let N := network c I fun o => {x (.inr o)}
+    let M := network c I fun o => {y (.inr o)}
+    have hxy : ∀ i, N.site i = some v → x (.inl i) = y (.inl i) :=
+      fun i hi => h (.inl i) ((inputSite_inl c).mpr hi)
+    have h₁ : N.Constraint v (fun i => x (.inl i)) α ↔
+        N.Constraint v (fun i => y (.inl i)) α :=
+      ⟨N.constraint_congr v _ _ α α hxy (fun _ _ => rfl),
+        N.constraint_congr v _ _ α α (fun i hi => (hxy i hi).symm) (fun _ _ => rfl)⟩
+    have h₂ : N.Constraint v (fun i => y (.inl i)) α ↔
+        M.Constraint v (fun i => y (.inl i)) α := by
+      cases v with
+      | signal w => rfl
+      | junction j => rfl
+      | output o =>
+        change α (outEdge c o) ∈ ({x (.inr o)} : Set Bool) ↔
+          α (outEdge c o) ∈ ({y (.inr o)} : Set Bool)
+        rw [h (.inr o) rfl]
+    change (if N.Constraint v (fun i => x (.inl i)) α then (1 : R) else 0) =
+      (if M.Constraint v (fun i => y (.inl i)) α then 1 else 0)
+    exact if_congr (h₁.trans h₂) rfl rfl
+
+open scoped Classical in
 /-- The graph tensor of a Boolean circuit, with each input and output exposed as a separate bit.
 The existing constraint compiler supplies the fan-out chains, gate tables and unique trace.
 At an output, the accepting set is the singleton containing its exterior bit. -/
@@ -96,11 +132,7 @@ public noncomputable def openGraphNetwork :
   src e := .inl (src e)
   tgt e := .inl (tgt e)
   site := graphSite c
-  tensor v α z := match v with
-    | .inl v =>
-      ((network c I fun o => {z (.inr o)}).toTensorNetwork R
-        (fun i => z (.inl i))).tensor v α
-    | .inr _ => 1
+  tensor := openGraphNetworkTensor c I R
   tensor_congr v α β h := by
     funext z
     cases v with
@@ -108,31 +140,7 @@ public noncomputable def openGraphNetwork :
       exact TensorNetwork.tensor_congr _ _ _ _ fun e he =>
         h e (he.imp (congrArg _) (congrArg _))
     | inr i => rfl
-  exterior_congr v α x y h := by
-    cases v with
-    | inr i => rfl
-    | inl v =>
-      let N := network c I fun o => {x (.inr o)}
-      let M := network c I fun o => {y (.inr o)}
-      have hxy : ∀ i, N.site i = some v → x (.inl i) = y (.inl i) :=
-        fun i hi => h (.inl i) ((inputSite_inl c).mpr hi)
-      have h₁ : N.Constraint v (fun i => x (.inl i)) α ↔
-          N.Constraint v (fun i => y (.inl i)) α :=
-        ⟨N.constraint_congr v _ _ α α hxy (fun _ _ => rfl),
-          N.constraint_congr v _ _ α α (fun i hi => (hxy i hi).symm)
-            (fun _ _ => rfl)⟩
-      have h₂ : N.Constraint v (fun i => y (.inl i)) α ↔
-          M.Constraint v (fun i => y (.inl i)) α := by
-        cases v with
-        | signal w => rfl
-        | junction j => rfl
-        | output o =>
-          change α (outEdge c o) ∈ ({x (.inr o)} : Set Bool) ↔
-            α (outEdge c o) ∈ ({y (.inr o)} : Set Bool)
-          rw [h (.inr o) rfl]
-      change (if N.Constraint v (fun i => x (.inl i)) α then (1 : R) else 0) =
-        (if M.Constraint v (fun i => y (.inl i)) α then 1 else 0)
-      exact if_congr (h₁.trans h₂) rfl rfl
+  exterior_congr := openGraphNetwork_exterior_congr c I R
 
 private theorem incidenceSet_openGraphNetwork_inl (v : Vertex c) :
     (openGraphNetwork c I R).incidenceSet (.inl v) = (graph c).incidenceSet v := by
@@ -201,8 +209,8 @@ public theorem openGraphNetwork_weight [Fintype (Vertex c)] (z : (Fin n ⊕ Fin 
       then 1 else 0 := by
   classical
   rw [Fintype.prod_sum_type]
-  simp only [openGraphNetwork, Finset.prod_const_one, mul_one, Network.toTensorNetwork,
-    Fintype.prod_boole]
+  simp only [openGraphNetwork, openGraphNetworkTensor, Finset.prod_const_one, mul_one,
+    Network.toTensorNetwork, Fintype.prod_boole]
   refine if_congr ?_ rfl rfl
   simpa only [Network.Satisfies, Set.mem_singleton_iff] using
     (satisfies_iff (c := c) (I := I) (Acc := fun o => {z (.inr o)})

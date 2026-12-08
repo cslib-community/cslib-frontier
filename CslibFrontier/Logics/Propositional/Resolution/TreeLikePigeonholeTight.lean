@@ -13,8 +13,8 @@ public import CslibFrontier.Logics.Propositional.Resolution.TreeLikePigeonhole
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Data.Nat.Factorial.Basic
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.List.Count
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -929,9 +929,7 @@ private theorem eventually_logb_upper_aux {ε : ℝ} (hε : 0 < ε) :
   rw [hexpand]
   have h1 : (n : ℝ) * Real.logb 2 ((n + 1 : ℕ) : ℝ) ≤ (n : ℝ) + (n : ℝ) * Real.logb 2 (n : ℝ) := by
     nlinarith
-  have h2 : (3 : ℝ) + (n : ℝ) ≤ 4 * (n : ℝ) := by
-    have : (2 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn
-    linarith
+  have h2 : (3 : ℝ) + (n : ℝ) ≤ 4 * (n : ℝ) := by cast_linarith
   have h3 : 4 * (n : ℝ) ≤ ε * ((n : ℝ) * Real.logb 2 (n : ℝ)) := by
     calc 4 * (n : ℝ) ≤ (ε * Real.logb 2 (n : ℝ)) * (n : ℝ) :=
           mul_le_mul_of_nonneg_right h4_le hn_pos.le

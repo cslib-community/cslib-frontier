@@ -16,7 +16,7 @@ public import Mathlib.Probability.ProbabilityMassFunction.Constructions
 import CslibFrontier.Foundations.Combinatorics.BinomialTail
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Probability.PMF.Event
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -170,8 +170,7 @@ theorem bscNoise_toOuterMeasure_lt_weight_toReal_le (p : I) {r : ℕ}
       (sub_nonneg.mpr hr))
   obtain ⟨hk, hrk⟩ := mem_filter.mp hk
   refine mem_filter.mpr ⟨hk, ?_⟩
-  have : (r + 1 : ℝ) ≤ k := by exact_mod_cast hrk
-  linarith
+  cast_linarith only [hrk, hr]
 
 /-! ### Codes, decoders and their errors -/
 

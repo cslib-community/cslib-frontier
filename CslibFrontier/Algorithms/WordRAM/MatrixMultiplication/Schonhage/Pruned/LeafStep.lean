@@ -7,6 +7,7 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.WordRAM.LoopPrefix
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Frame
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Leaf
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
@@ -94,13 +95,10 @@ theorem exec_controller_leaf {w p : ℕ} {a b : ℤ} (ha : GenericRAM.Signed.Fit
       y.regs mode = (if x.regs level = 0 then 0 else 2) ∧
       y.regs active = (if x.regs level = 0 then 0 else 1) ∧
       (∀ i, ¬LeafStepLocal i → y.regs i = x.regs i) ∧
-      ∀ z U, ExecWithin (w + 2) controller y z U →
-        ExecWithin (w + 2) controller x z (45 + U) := by
+      LoopPrefix (w + 2) (.lt nil active) step x y 45 := by
   obtain ⟨y, hy, hmem, hyl, hym, hya, hreg⟩ :=
     exec_leafStep ha hb hab x h0 h1 h4 hm hd hpref hleft hright hw
   refine ⟨y, hmem, hyl, hym, by simpa only [hactive] using hya, hreg, ?_⟩
-  intro z U hz
-  have he := ExecWithin.loop_iter (by simp only [Cond.holds_lt, h0, hactive]; decide) hy hz
-  exact he.mono (by omega)
+  exact .single (by simp only [Cond.holds_lt, h0, hactive]; decide) hy
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.PrunedQuery

@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Circuit.Arithmetic.Homogenization
 import CslibFrontier.Foundations.Analysis.Asymptotics.PowerAbsorption
 import CslibFrontier.Foundations.BooleanAnalysis.IndicatorComponent
 import CslibFrontier.Foundations.Data.Matrix.HamiltonianCycleSplit
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 
 /-!
@@ -266,15 +267,13 @@ private theorem eventually_overhead_lt {c δ γ : ℝ} (hc : 0 < c) (hγ : 0 < �
       ((isLittleO_log_rpow_atTop hδ).bound (show 0 < K * log 2 / 9 by positivity)),
     eventually_ge_atTop 20] with m hm hlog hm20
   set x : ℝ := (m : ℝ)
-  have hx20 : (20 : ℝ) ≤ x := by dsimp only [x]; exact_mod_cast hm20
-  have hx0 : 0 < x := by linarith
+  have hx0 : 0 < x := by cast_linarith
   have h1 : x ^ (2 * γ) ≤ K / 3 * x ^ δ := by
     rw [div_mul_eq_mul_div, div_le_iff₀ hK0] at hm; linarith
   have hlog5 : log (5 * (x + 1) ^ 2) ≤ 3 * log x := by
     rw [show 3 * log x = log (x ^ 3) by rw [log_pow]; norm_num]
-    exact log_le_log (by positivity)
-      (by nlinarith [mul_le_mul_of_nonneg_right hx20 (sq_nonneg x)])
-  rw [Real.norm_of_nonneg (log_nonneg (by linarith)),
+    exact log_le_log (by positivity) (by cast_nlinarith [sq_nonneg x])
+  rw [Real.norm_of_nonneg (log_nonneg (by cast_linarith)),
     Real.norm_of_nonneg (rpow_nonneg hx0.le _)] at hlog
   rw [show 5 * (x + 1) ^ 2 = (2 : ℝ) ^ (logb 2 (5 * (x + 1) ^ 2)) from
     (rpow_logb (by norm_num) (by norm_num) (by positivity)).symm, ← rpow_add (by norm_num)]
@@ -421,9 +420,7 @@ theorem rpow_le_size_cycleFn_of_verifierProjection_of_smlBound {F : Type*} [Fiel
   have hx0 : (0 : ℝ) ≤ m := Nat.cast_nonneg m
   have hcx : 1 / (3 * (A₀ : ℝ)) * m ≤ ((n + n.choose 2 : ℕ) : ℝ) := by
     rw [div_mul_eq_mul_div, one_mul, div_le_iff₀ (by positivity)]
-    have : (m : ℝ) ≤ ((3 * A₀ * (n + n.choose 2) : ℕ) : ℝ) := by exact_mod_cast hN3.le
-    push_cast at this ⊢
-    linarith
+    cast_linarith [hN3.le]
   have hmm : ((m * m : ℕ) : ℝ) ^ γ = (m : ℝ) ^ (2 * γ) := by
     rw [Nat.cast_mul, Real.mul_rpow hx0 hx0, ← Real.rpow_add' hx0 (by linarith), two_mul]
   rw [hmm]

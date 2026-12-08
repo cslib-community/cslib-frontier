@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Protocols.PartiallyBlindSig
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete Security Bounds and Sharpness Attacks for Abe–Okamoto Partially Blind Signatures
@@ -487,10 +488,7 @@ theorem succProbability_forkGame_le
       · simp [hp, hω, hpk]
       · simp [hp, hδ, hz]
     · simp [hp]
-  have hmono := ENNReal.toNNReal_mono
-    (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, PMF.apply_ne_top _ _⟩) hcoe
-  simpa only [Game.succProbability,
-    ENNReal.toNNReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)] using hmono
+  ennreal_to_nnreal [Game.succProbability] using hcoe
 
 /-- Concrete reprogrammed-oracle fork bound into `extractedPkDlogGame` and
 `extractedZDlogGame`. -/

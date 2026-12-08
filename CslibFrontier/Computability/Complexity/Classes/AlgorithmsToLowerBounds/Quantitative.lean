@@ -22,8 +22,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.SqrtLog.Budget
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Foundations.Data.Nat.SqrtLog.LowerBound
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
 
 /-!
 # Infinitely often, a language in `E ^ NP` needs more than `c n √log n` gates
@@ -208,10 +208,8 @@ theorem exists_mem_ENP_frequently_lt_circuitComplexity :
     have h2 := Real.log_le_sub_one_of_pos (show (0 : ℝ) < 2 by norm_num)
     exact mul_le_of_le_one_right (Real.log_nonneg (by exact_mod_cast hn1)) (by linarith)
   have hle := mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt hlog) (by positivity : 0 ≤ a * n)
-  have hc' : (complexity interpretation (single f) : ℝ) ≤
-      (complexity (fullInterpretation (k := 2)) (single f) : ℝ) * 25 := by exact_mod_cast hdm
   change a * ((n : ℝ) * _) < (complexity interpretation (single f) : ℝ) at hn
   change a / 25 * n * _ < (complexity (fullInterpretation (k := 2)) (single f) : ℝ)
-  linarith [mul_assoc a (n : ℝ) (Real.sqrt (Real.logb 2 n))]
+  cast_linarith [mul_assoc a (n : ℝ) (Real.sqrt (Real.logb 2 n))]
 
 end Cslib.Complexity

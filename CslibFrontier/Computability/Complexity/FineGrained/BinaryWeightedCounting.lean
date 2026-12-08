@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryW
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.CSPBinaryWeights
 public import CslibFrontier.Computability.Complexity.FineGrained.ContractionPartitionFunction
 import CslibFrontier.Logics.Propositional.CSP.Vars
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Fintype.BigOperators
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 
@@ -102,12 +103,9 @@ include hwt
 /-- The scope and bit-budget checks are polynomial-time for the fixed parameters. -/
 theorem guard_polyTime :
     ComputableInPolyTime (guard k D d wt) (encCSP encRel encNat) encBool := by
-  have hG := (computableInPolyTime_cspNetwork encRel k wt hwt).snd'
-  have hbudget := unary_mul' (const D)
-    ((unary_pow d).comp (unary_add' (DescribedNetwork.numEdges_polyTime.comp hG) (const 1)))
-  exact bool_and.comp ((ContractionPartitionFunction.computableInPolyTime_guard encRel k).prod
-    (binary_le' (unary_to_binary.comp (ExplicitTensorNetwork.binaryTableBound_polyTime.comp hG))
-      (unary_to_binary.comp hbudget)))
+  have _ := computableInPolyTime_cspNetwork encRel k wt hwt
+  have _ := ContractionPartitionFunction.computableInPolyTime_guard encRel k
+  polytime [guard]
 
 /-- Native construction of the constraint network followed by exact binary-weight contraction. -/
 noncomputable def coreCertificate :

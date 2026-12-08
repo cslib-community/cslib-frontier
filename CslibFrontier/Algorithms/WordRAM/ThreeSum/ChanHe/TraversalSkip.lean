@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalStackFrame
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalStep
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Complete skipped transitions of the native worklist
@@ -36,7 +37,7 @@ open Cslib.Algorithms.ThreeSum.ChanHe (Node)
 worklist invariant, including exact output, all live memory and concrete space reservations. -/
 theorem skip_transition {a : Arena} {w : ℕ} {target : List Node}
     (e : Entry) (es : List Entry) (ns : List (ℕ × Node)) (x : Data 128)
-    (ha : a.Separated) (h2 : Fits (w + 2) 2)
+    (ha : a.Separated)
     (hcap : Fits (w + 2) (a.stack + a.capacity))
     (h : (Cursor.mk (e :: es) ns).Invariant a w target x)
     (hskip : e.fuel = 0 ∨ (e.data 0).length = 0 ∨
@@ -44,7 +45,7 @@ theorem skip_transition {a : Arena} {w : ℕ} {target : List Node}
     ∃ y, ExecWithin (w + 2) body x y 107 ∧
       (Cursor.mk es ns).Invariant a w target y ∧
       (Cursor.mk es ns).work < (Cursor.mk (e :: es) ns).work := by
-  obtain ⟨y, hy, hstack, hloaded, hframe, hp⟩ := pop_entry x e es h2 hcap h.stack
+  obtain ⟨y, hy, hstack, hloaded, hframe, hp⟩ := pop_entry x e es hcap h.stack
   obtain ⟨hheap, hcount, hcontrols, hmem, -, hstored, hends, hbitmap, hfloor⟩ :=
     Arena.preserved_of_stack_frame x y ha h.controls h.bitmap h.stored h.around h.ends h.floor
       hframe (fun i hi hi' => hp i (Or.inl hi') (Or.inr hi))
@@ -62,10 +63,7 @@ theorem skip_transition {a : Arena} {w : ℕ} {target : List Node}
     fun i => hheap ▸ h.outputBounds i, ?_,
     fun p hp => (hmem p (Or.inl hp)).trans (h.protectedMemory p hp)⟩, by omega⟩
   · rw [hheap]
-    have := h.heapBudget
-    have := Nat.mul_le_mul_right (allocationSize a.n a.m a.N) (by omega :
-      (Cursor.mk es ns).work ≤ (Cursor.mk (e :: es) ns).work)
-    omega
+    stride_omega [h.heapBudget]
   · have hb : ns.length + (Cursor.mk (e :: es) ns).work ≤ a.outputCapacity := h.tableBudget
     change ns.length + (Cursor.mk es ns).work ≤ a.outputCapacity
     omega

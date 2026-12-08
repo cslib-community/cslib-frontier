@@ -13,6 +13,7 @@ public import CslibFrontier.Probability.MarkovChain.SparseObstruction
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.Markov
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Random translations that spread every placement carry entropy
@@ -201,7 +202,6 @@ theorem card_lt_of_translation [AddCommGroup G] (hno : ¬HasPorts X)
         exact_mod_cast hmain
     _ ≤ (16 * (2 ^ t + 1)) ^ (2 * ⌈7000 * (1 + 4 * K)⌉₊) := by
         gcongr
-        push_cast
-        nlinarith
+        cast_nlinarith
 
 end Cslib.RotationMap

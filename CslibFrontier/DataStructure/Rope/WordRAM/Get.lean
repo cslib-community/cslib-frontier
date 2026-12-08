@@ -120,12 +120,7 @@ private theorem getStep_spec {w L a i n h : ℕ} {l r : Rope ℕ} {x : Data 10} 
   obtain ⟨hle, h0, h1, h2, hl, hr⟩ := he
   have hll := hl.length
   have hl2 := hl.le
-  have f3 : Fits w 3 := hL.of_le (by omega)
-  have f4 : Fits w 4 := hL.of_le (by omega)
-  have fa3 : Fits w (a + 3) := hL.of_le (by omega)
-  have fa4 : Fits w (a + 4) := hL.of_le (by omega)
-  have fl1 : Fits w (x.mem (a + 3) + 1) := hL.of_le (by omega)
-  wram_exec [getStep, hcur, hidx, hone, hll]
+  wram_exec * [getStep, hcur, hidx, hone, hll]
   · wram_simp
     exact ⟨hone, l, .inl rfl, hl, by simp [get?, hc, hidx]⟩
   · wram_simp
@@ -171,14 +166,12 @@ private theorem getLeaf_spec {w L a i : ℕ} {t : Rope ℕ} {x : Data 10} (hL : 
   | .node n h l r, he => have : x.mem a = 2 := he.2.1; omega
   | .empty, he =>
     have h0 : x.mem a = 0 := he.2.1
-    wram_exec [getLeaf, htag, hone, h0]
+    wram_exec * [getLeaf, htag, hone, h0]
     wram_simp
     simp
   | .leaf xs, he =>
     obtain ⟨hle, h0, h1, hxs⟩ := he
-    have fa1 : Fits w (a + 1) := hL.of_le (by omega)
-    have fa2 : Fits w (a + 1 + 1) := hL.of_le (by omega)
-    wram_exec [getLeaf, htag, hone, h0, hcur, hidx, h1]
+    wram_exec * [getLeaf, htag, hone, h0, hcur, hidx, h1]
     · wram_simp
       simp [hc, show a + 1 + 1 + i = a + 2 + i by omega, hxs i hc]
     · wram_simp
@@ -191,16 +184,13 @@ theorem getCode_spec {w L a i : ℕ} {t : Rope ℕ} {x : Data 10} (hL : Fits w L
     (hidx : x.regs rIdx = i) :
     ∃ y, ExecWithin w getCode x y (14 * t.structuralHeight + 14) ∧ y.mem = x.mem ∧
       y.regs rFound = (if (t.get? i).isSome then 1 else 0) ∧ y.regs rVal = (t.get? i).getD 0 := by
-  have f1 : Fits w 1 := hL.of_le (by have := he.le; omega)
-  have f0 : Fits w 0 := hL.of_le (Nat.zero_le _)
-  wram_exec [getCode, hcur, hidx]
-  wram_call (getLoop_spec hL t (x := _) (by wram_bounded) (by wram_simp; exact he)
+  have := he.le
+  wram_exec * [getCode, hcur, hidx]
+  wram_call (getLoop_spec hL t (x := _) (by wram_bounded <;> fits) (by wram_simp; exact he)
     (by wram_simp; exact hcur) (by wram_simp; exact hidx) (by wram_simp) (by wram_simp))
     with y ⟨hby, hmem, hone, hf, hv, htag, hle, t', he', hget⟩
   wram_call (getLeaf_spec hL (x := y) he' rfl rfl hone htag hle) with z ⟨hmz, hfz, hvz⟩
-  have hv0 : y.regs rVal = 0 := by
-    rw [hv]; simp only [Data.set, Function.update_of_ne (show rVal ≠ rTag by decide),
-      Function.update_self]
+  have hv0 : y.regs rVal = 0 := by wram_simp [hv]
   refine ⟨by omega, hmz.trans hmem, by rw [hfz, hget], ?_⟩
   rw [hvz, hv0, ← hget]
   cases t.get? i <;> rfl

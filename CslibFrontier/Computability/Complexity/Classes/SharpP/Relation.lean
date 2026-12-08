@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.NP.Relation
 public import CslibFrontier.Computability.Complexity.Classes.TFNP
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Completeness
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Counting solutions of search relations
@@ -59,8 +59,7 @@ theorem searchCount_eq_acceptCount {R : α → List Bool → Prop} {V : α × Li
 theorem NPRelation.isWitness_mem_FNP (R : NPRelation enc) : R.IsWitness ∈ FNP enc :=
   ⟨⟨R.certLength, fun _ _ hw => hw.1.le⟩,
     fun q => decide (q.2.length = R.certLength.eval (enc q.1).length) && R.verifier q,
-    bool_and' (decide_eq' (length_bits.comp (snd _ _))
-      ((unary_eval R.certLength).comp ((encoding_length enc).comp (fst _ _))))
+    bool_and' (decide_eq' (length_bits.comp (snd _ _)) (by polytime))
       R.computableInPolyTime_verifier,
     fun _ _ => by simp [NPRelation.IsWitness]⟩
 
@@ -87,26 +86,15 @@ theorem searchCount_mem_SharpP {R : α → List Bool → Prop} (hR : R ∈ FNP e
   let V' : α × List Bool → Bool := fun x =>
     decide (paddedSolution (q.eval (enc x.1).length) (undelimit x.2) = x.2) &&
       V (x.1, undelimit x.2)
-  have hf := delimit.comp (undelimit.comp (snd enc encBits))
-  have hpad : ComputableInPolyTime
-      (fun x : α × List Bool => paddedSolution (q.eval (enc x.1).length) (undelimit x.2))
-      (encProd enc encBits) encBits :=
-    bitsAppend hf ((bitsReplicate false).comp
-      (unary_sub' ((unary_eval q).comp ((encoding_length enc).comp (fst enc encBits)))
-        (length_bits.comp hf)))
-  refine ⟨q, V', bool_and' (decide_eq' hpad (snd _ _))
-    (hV.comp ((fst _ _).prod (undelimit.comp (snd _ _)))), fun a => ?_⟩
+  refine ⟨q, V', by polytime [V', paddedSolution], fun a => ?_⟩
   let S : List Bool → Prop := fun w => w.length = q.eval (enc a).length ∧ V' (a, w) = true
   rw [← searchCount_eq_acceptCount (R := fun _ w => S w) (a := a) (fun _ => Iff.rfl)]
   unfold searchCount
   refine Nat.card_eq_of_bijective
     (fun w : {w // R a w} => (⟨paddedSolution (q.eval (enc a).length) w.val, by
       have hlen := hp a w.val w.property
-      have hframe : (Cslib.Encoding.delimit w.val).length ≤ q.eval (enc a).length := by
-        simp only [length_delimit, q, Polynomial.eval_add, Polynomial.eval_mul,
-          Polynomial.eval_ofNat, Polynomial.eval_one]
-        omega
-      refine ⟨by simp only [paddedSolution, List.length_append, List.length_replicate]; omega, ?_⟩
+      refine ⟨by enc_len [paddedSolution, q, Polynomial.eval_add, Polynomial.eval_mul,
+        Polynomial.eval_ofNat, Polynomial.eval_one], ?_⟩
       simp only [V', undelimit_paddedSolution, decide_true, Bool.true_and]
       exact (hRV a w.val).1 w.property⟩ : {w // S w})) ⟨fun u v h => Subtype.ext (by
         simpa only [undelimit_paddedSolution] using congrArg (fun w => undelimit w.val) h), ?_⟩

@@ -346,7 +346,6 @@ private theorem realizes_dtSearchSkelStep : Realizes .exact
   realize [realizes_dtTestSkelProg, realizes_dtWriteFoundEntry]
   all_goals
     obtain ⟨h2, hsc, htb, htest, hwr⟩ := h
-    have hfront := hmem.frontier_fits
     first | exact htest | exact hwr hc | omega | fits
 
 private theorem dtSearchSkel_spec {w baseFront mask e d permAns : ℕ}
@@ -505,7 +504,6 @@ private theorem realizes_dtDecodePermStep : Realizes .exact
   realize
   all_goals
     obtain ⟨h2, he, hidx, hnz, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [dtDecodePermStep, StateTransitionSpec.clientHistory] at hv
     simp only [StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
       StateTransitionSpec.stepFn, Memory.read, Memory.write, Memory.step_read, Memory.step_write,
@@ -650,7 +648,6 @@ private theorem realizes_dtPermAnsStep : Realizes .exact
   realize [realizes_fillConstProg, realizes_dtDecodePermStep, realizes_dtKruskalMaskProg]
   all_goals
     obtain ⟨h2, hidx, hpa, hpe, hsa, hps2, hdec, hbr⟩ := h
-    have hfront := hmem.frontier_fits
     first
     | exact hsa | exact iterationSafe_imp hdec (fun _ => rfl) (fun _ _ hs => hs)
     | exact (hbr hc).1 | exact (hbr hc).2.1 | fits
@@ -855,14 +852,13 @@ private theorem realizes_dtTryDepthStep : Realizes .exact
     dtTryDepthStep (appendWords dtDepthEnvWords dtDepthStateWords)
     dtDepthStateWords dtTryDepthStepSafe (fun _ _ => 0) := by
   unfold dtTryDepthStep
+  set_option realize.stageLoopEnv true in
   realize [realizes_dtFillPowProg, realizes_dtSearchSkelStep]
   all_goals
     obtain ⟨h2, hp2, h1p, hd1, hps, hpow, hlt, hw⟩ := h
-    have hfront := hmem.frontier_fits
     first
     | exact h1p | exact hpow
-    | exact fun _ => whileSafe_imp _ _ (fun _ => Iff.rfl) (fun _ => rfl)
-        (fun _ _ _ hs => ⟨hp2, hs⟩) hw
+    | exact fun _ => hw
     | fits [hps, h2]
 
 private theorem dtTryDepthStep_cost_pos (x : DTDepthEnv × DTDepthState) (s : Memory.State) :
@@ -1016,7 +1012,7 @@ private theorem dtTryDepth_spec {w baseFront mask e permAns : ℕ}
       let C_sk := (e.choose 2) ^ (2 ^ st.d - 1) *
         (5 + 2 * e + 9 * 2 ^ st.d + e ^ e * (4 + 5 * st.d))
       refine (hfp_tri.seq hfp_sub (Memory.FramedTriple.read_bind (c := C_sk + 0)
-        (by rw [hs1_fr]; omega) ?_)).mono (by dsimp only [C_depth, C_sk, pArgs]; omega)
+        (by rw [hs1_fr]; omega) ?_)).mono (by wram_omega)
         fun _ _ h => h
       rw [show s1.mem (env.bufC.powSkelArr + (2 ^ st.d - 1)) = (e.choose 2) ^ (2 ^ st.d - 1)
         from hsk_num]
@@ -1094,7 +1090,6 @@ private theorem realizes_dtBuildAndSearchProg : Realizes .exact
     repeat rw [Memory.clientState_allocBlockDirty] at *
     try simp only [Memory.clientResult_allocBlockDirty] at *
     obtain ⟨h2, hpe, hs1, he1, hmul, hit, hap, hw⟩ := h
-    have hfront := hmem.frontier_fits
     first
     | exact whileSafe_imp (fun (_ : DTDepthEnv) (st : DTDepthState) => st.found = 0)
         (fun d' st => st.found = d'.2)
@@ -1208,7 +1203,7 @@ private theorem dtBuildAndSearchProg_spec {w baseFront mask e : ℕ}
     let C_try := (env.maxD + 1) * (2 * 2 ^ env.maxD + 1 + (e.choose 2) ^ (2 ^ env.maxD - 1) *
       (5 + 2 * e + 9 * 2 ^ env.maxD + e ^ e * (4 + 5 * env.maxD)))
     refine (Memory.FramedTriple.read_bind (c := (C_pa + (e * (1 + 2 * e) + (C_try + 0))) + 1)
-      (by omega) ?_).mono (by dsimp only [C_pa, C_try]; omega) fun _ _ h => h
+      (by omega) ?_).mono (by wram_omega) fun _ _ h => h
     rw [hpe_eq]
     refine Memory.FramedTriple.allocBlockDirty_bind hfit_pa ?_
     rw [show e * (e - 1) / 2 = e.choose 2 from (Nat.choose_two_right e).symm]
@@ -1245,7 +1240,7 @@ private theorem realizes_dtProcessMaskStep : Realizes .exact
   unfold dtProcessMaskStep; realize [realizes_dtDecodeMaskProg, realizes_dtWriteTrivialEntry,
     realizes_dtFillPowProg, realizes_dtBuildAndSearchProg]
   all_goals
-    obtain ⟨h2, hidx, htb, hdec, htriv, hbig⟩ := h; have hfront := hmem.frontier_fits
+    obtain ⟨h2, hidx, htb, hdec, htriv, hbig⟩ := h
     first
     | exact hdec | exact htriv (by omega)
     | exact (hbig (by omega)).1 | exact (hbig (by omega)).2 | fits
@@ -1279,11 +1274,9 @@ private theorem dtProcessMaskStep_spec {w baseFront mask : ℕ}
     rw [dtDecodeMaskProgSafe_iff]; dsimp only [dArgs]
     exact ⟨h2, hfit_mE1, by omega, by omega, by omega, by omega, by omega⟩
   have hdec_tri := dtDecodeMaskProg_spec hwf hdec_safe hmaxE hpairs_r0
-    (.inl (hmaxE ▸ by dsimp only [dArgs]; omega)) (.inl (hmaxE ▸ by dsimp only [dArgs]; omega))
-    (.inl (hmaxE ▸ by dsimp only [dArgs]; omega)) (.inr (hmaxE ▸ by dsimp only [dArgs]; omega))
-    (.inr (hmaxE ▸ by dsimp only [dArgs]; omega)) (.inr (hmaxE ▸ by dsimp only [dArgs]; omega))
-    (.inr (hmaxE ▸ by dsimp only [dArgs]; omega)) (.inr (hmaxE ▸ by dsimp only [dArgs]; omega))
-    (.inr (hmaxE ▸ by dsimp only [dArgs]; omega))
+    (.inl (hmaxE ▸ by wram_omega)) (.inl (hmaxE ▸ by wram_omega)) (.inl (hmaxE ▸ by wram_omega))
+    (.inr (hmaxE ▸ by wram_omega)) (.inr (hmaxE ▸ by wram_omega)) (.inr (hmaxE ▸ by wram_omega))
+    (.inr (hmaxE ▸ by wram_omega)) (.inr (hmaxE ▸ by wram_omega)) (.inr (hmaxE ▸ by wram_omega))
   let e := (Memory.spec 0).clientResult s (dtDecodeMaskProg dArgs)
   let s1 := (Memory.spec 0).clientState s (dtDecodeMaskProg dArgs)
   obtain ⟨_, _, hdec_mod, hda, hdec_fr, hdec_wf, hdec_arr⟩ :=
@@ -1374,7 +1367,7 @@ private theorem dtProcessMaskStep_spec {w baseFront mask : ℕ}
           fun _ _ ⟨hs3_fr, hs3_wf, hs3_val, hs3_ptr, hs3_ge⟩ _ =>
             Memory.FramedTriple.pure ⟨rfl, hs2_fr ▸ hs3_ge, by rw [hs2_fr] at hs3_fr; omega,
               hs3_wf, hs3_val, hs2_fr ▸ hs3_ptr⟩)))).mono
-        (by dsimp only [dArgs, C_bs]; omega) fun _ _ h => h
+        (by wram_omega) fun _ _ h => h
 
 private def dtPrecompTrivial (_ : Unit) : Memory.Prog ℕ := do
   let tblBlk ← Memory.allocBlockDirty 1; let epBlk ← Memory.allocBlockDirty 3
@@ -1392,7 +1385,7 @@ private theorem realizes_dtPrecompTrivial : Realizes .exact
   all_goals
     repeat rw [Memory.clientState_allocBlockDirty] at *
     try simp only [Memory.clientResult_allocBlockDirty] at *
-    obtain ⟨h2, hfit⟩ := h; have hfront := hmem.frontier_fits; fits
+    obtain ⟨h2, hfit⟩ := h; fits
 
 private theorem dtPrecompTrivial_spec {w r0 : ℕ} {s : Memory.State}
     (hwf : Memory.WellFormed w s) (hr1 : r0 ≤ 1)
@@ -1479,7 +1472,6 @@ private theorem realizes_dtPrecompMain : Realizes .exact
     repeat rw [Memory.clientState_allocBlockDirty] at *
     try simp only [Memory.clientResult_allocBlockDirty] at *
     obtain ⟨h2, hr2, hmul1, hnm, hmul2, hml, halloc, hap, hit⟩ := h
-    have hfront := hmem.frontier_fits
     first
     | exact hit | exact hap | exact halloc.of_le (Nat.le_add_left _ _)
     | exact h2 | exact hmul1 | exact hnm | exact hmul2 | exact hml | omega
@@ -1582,7 +1574,7 @@ private theorem dtPrecompMain_spec {w r0 : ℕ} {s : Memory.State}
   let env : DTPrecompEnv := ⟨r0, maxE, numMasks, maxD, bufA, bufB, bufC⟩
   have hlay : DTEnvLayout env (s.frontier + numMasks + wsSz) := by
     refine ⟨hr2, rfl, rfl, rfl, ?_, rfl, ?_, ?_, ?_, ?_, rfl, ?_, rfl, ?_, ?_, ?_, ?_, rfl,
-      ?_, ?_⟩ <;> (dsimp only [env, bufA, bufB, bufC, wsSz, maxLeaves]; omega)
+      ?_, ?_⟩ <;> wram_omega
   have hfr_add : s.frontier + numMasks + wsSz + numMasks * 2 ^ (2 ^ (2 * r0 ^ 4 + 5)) ≤
       s.frontier + dtPrecompCost r0 := by wram_omega
   have hfit_nm : Fits w numMasks := by wram_omega
@@ -1591,8 +1583,7 @@ private theorem dtPrecompMain_spec {w r0 : ℕ} {s : Memory.State}
   let s2 : Memory.State := ⟨s.mem, s.frontier + numMasks + wsSz⟩
   have hap_safe : dtFillAllPairsProgSafe w ⟨bufA.r0PairA, bufA.r0PairB, r0⟩ s2 :=
     (dtFillAllPairsProgSafe_iff _ _ _).mpr ⟨h2, by wram_omega, by wram_omega,
-      fun _ => by dsimp only [bufA, s2]; omega, by dsimp only [bufA, s2]; omega,
-      by dsimp only [bufA, s2]; omega, .inl (by dsimp only [bufA]; omega)⟩
+      fun _ => by wram_omega, by wram_omega, by wram_omega, .inl (by wram_omega)⟩
   have hap_tri := dtFillAllPairsProg_spec (s := s2) ⟨hfit_alloc, hwf.mem_fits⟩ hap_safe
   let s3 := (Memory.spec 0).clientState s2 (dtFillAllPairsProg ⟨bufA.r0PairA, bufA.r0PairB, r0⟩)
   obtain ⟨_, _, _, _, hfp_fr, hfp_wf, hfp_arr⟩ := framedTriple_iff_realization.mp hap_tri

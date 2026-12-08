@@ -16,12 +16,14 @@ import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # CCA Security of Half-Block Encryption from a Strong PRP
@@ -167,9 +169,9 @@ theorem eval_strongPRPRealGame_ccaToStrongPRPAdversary (F : BlockCipher)
     ProbOracleComp.eval_run, runWith_norm, pmf_norm]
   change ((BitString.sampleList (F.keyLen n)).eval.bind _) =
     ((BitString.sampleList (F.keyLen n)).eval.bind _)
-  refine PMF.bind_congr_on_support _ _ _ fun k hk => ?_
+  peel_binds k
   have hkLen : k.length = F.keyLen n :=
-    BitString.length_of_mem_support_uniformList (by simpa [BitString.eval_sampleList] using hk)
+    BitString.length_of_mem_support_uniformList (by simpa [BitString.eval_sampleList] using k_mem)
   rw [interpret_eq_map_fst_runWith, ProbOracleComp.runWith_bind,
     ProbOracleComp.runWith_run_interpret]
   have hsim := ProbOracleComp.runWith_map_state
@@ -203,8 +205,8 @@ theorem eval_strongPRPRealGame_ccaToStrongPRPAdversary (F : BlockCipher)
           rw [ProbOracleComp.runWith_sample_bind]
           simp only [BlockCipher.halfBlockCipher, ProbComp.eval_bind, ProbComp.eval_pure,
             BitString.eval_sampleList, PMF.map_bind, PMF.bind_bind, PMF.pure_bind]
-          refine PMF.bind_congr_on_support _ _ _ fun r hr => ?_
-          have hrLen := BitString.length_of_mem_support_uniformList hr
+          peel_binds r
+          have hrLen := BitString.length_of_mem_support_uniformList r_mem
           have hlen : (r ++ if bit then dropDelimited request.2 else undelimit request.2).length =
               F.blockLen n := by
             rw [List.length_append, hrLen, hmbLen, hblock, Nat.two_mul]
@@ -300,28 +302,22 @@ theorem isOraclePPT_ccaToStrongPRPAdversary {adversary : CCAAdversary}
     cases hreq : request.1
     · by_cases hlenEq : ((undelimit request.2).length == caller.1 &&
           (dropDelimited request.2).length == caller.1) = true
-      · simp only [hreq, Bool.false_eq_true, hlenEq, ↓reduceIte] at hresult
-        obtain ⟨r, _, hresult⟩ := OracleComp.mem_supportWith_bind_iff.mp hresult
-        obtain ⟨ct, hct, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
-        obtain ⟨raw, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hct
+      · supp_cases hresult [hreq, Bool.false_eq_true, hlenEq] with
+          ⟨r, -, ct, ⟨raw, -, rfl⟩, rfl⟩
         have := List.length_take_le (2 * caller.1) raw
         refine ⟨trivial, by lia, ?_⟩
-        simp only [encList_cons, List.length_append, length_delimit, encBits_apply]
-        lia
-      · simp only [hreq, Bool.false_eq_true, hlenEq, ↓reduceIte] at hresult
-        rw [OracleComp.eq_of_mem_supportWith_pure hresult]
+        enc_len
+      · supp_cases hresult [hreq, Bool.false_eq_true, hlenEq]
         exact ⟨trivial, by simp, by lia⟩
     · simp only [hreq, ↓reduceIte] at hresult
       split_ifs at hresult
-      · rw [OracleComp.eq_of_mem_supportWith_pure hresult]
+      · supp_cases hresult
         exact ⟨trivial, by simp, by lia⟩
-      · obtain ⟨block, hblock, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
-        obtain ⟨raw, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hblock
+      · supp_cases hresult with ⟨block, ⟨raw, -, rfl⟩, rfl⟩
         have := List.length_take_le (2 * caller.1) raw
         refine ⟨trivial, ?_, by lia⟩
-        simp only [encSilentOption_some, encBits_apply, List.length_cons, List.length_drop]
-        lia
-      · rw [OracleComp.eq_of_mem_supportWith_pure hresult]
+        enc_len [List.length_drop]
+      · supp_cases hresult
         exact ⟨trivial, by simp, by lia⟩
   unfold ccaToStrongPRPAdversary
   simpa only [bind_pure_comp] using (hrun.map (ComputableInPolyTime.fst _ _)).isOraclePPT
@@ -411,8 +407,7 @@ private theorem coupledStep_flag_imp (n : ℕ) (bit : Bool) (request : Bool × L
 private theorem isFlagMonotone_coupledHandler (n : ℕ) (bit : Bool) :
     OracleComp.IsFlagMonotone (coupledHandler n bit) := by
   intro request s x hx
-  obtain ⟨r, -, hx⟩ := (PMF.mem_support_bind_iff _ _ _).mp hx
-  obtain ⟨z, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hx
+  supp_cases hx [coupledHandler] with ⟨r, -, z, -, rfl⟩
   rfl
 
 /-- From an unflagged state, the two coupled handlers give every unflagged outcome the same
@@ -463,8 +458,7 @@ private theorem length_le_of_mem_support_coupledHandler (n : ℕ) (bit : Bool)
     (request : Bool × List Bool) (s : CoupledState n × Bool)
     {x : List Bool × CoupledState n × Bool} (hx : x ∈ (coupledHandler n bit request s).support) :
     x.2.1.2.length ≤ s.1.2.length + 1 := by
-  obtain ⟨r, -, hx⟩ := (PMF.mem_support_bind_iff _ _ _).mp hx
-  obtain ⟨z, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hx
+  supp_cases hx [coupledHandler] with ⟨r, -, z, -, rfl⟩
   exact coupledStep_length_le n bit request s.1 r z
 
 /-- A program making at most `Q` calls raises the flag of the coupled run with probability at
@@ -537,8 +531,7 @@ private theorem coupledInv_of_mem_support_coupledHandler {n : ℕ} (bit : Bool)
     (request : Bool × List Bool) {s : CoupledState n × Bool} (hs : CoupledInv n s.1)
     {x : List Bool × CoupledState n × Bool} (hx : x ∈ (coupledHandler n bit request s).support) :
     CoupledInv n x.2.1 := by
-  obtain ⟨r, hr, hx⟩ := (PMF.mem_support_bind_iff _ _ _).mp hx
-  obtain ⟨z, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hx
+  supp_cases hx [coupledHandler] with ⟨r, hr, z, -, rfl⟩
   exact coupledInv_coupledStep bit request z (BitString.length_of_mem_support_uniformList hr) hs
 
 /-- On an image that is not a returned ciphertext, the two tables have the same preimage. -/
@@ -642,8 +635,8 @@ private theorem coupledHandler_map_coupledCache (n : ℕ) (bit : Bool) (request 
       simp only [ccaToStrongPRPHandler, h1, h2, Bool.false_eq_true, ↓reduceIte]
       rw [ProbOracleComp.runWith_sample_bind]
       simp only [BitString.eval_sampleList, PMF.map_bind]
-      refine PMF.bind_congr_on_support _ _ _ fun r hr => ?_
-      have hrLen := BitString.length_of_mem_support_uniformList hr
+      peel_binds r
+      have hrLen := BitString.length_of_mem_support_uniformList r_mem
       have hmbLen : (if bit = true then dropDelimited request.2 else undelimit request.2).length =
         n := by
         cases bit <;> simp [hlen]
@@ -764,14 +757,7 @@ theorem advantage_strongPRPIdealGame_ccaToStrongPRPAdversary_le (adversary : CCA
   have hmid := advantage_forgetful_ccaToStrongPRPAdversary_le adversary n Q hQ
   have hpow : ((2 : ℝ) ^ (2 * n))⁻¹ = (((2 : ℝ) ^ n)⁻¹) ^ 2 := by rw [pow_mul', inv_pow]
   rw [hpow] at h0 h1
-  let f (b : Bool) :=
-    (ProbOracleComp.runWith ((strongBitStringCodec (2 * n)).wordOracle forgetfulAnswer)
-      (ccaToStrongPRPAdversary b adversary n []) []).map Prod.fst
-  refine (NNReal.coe_le_coe.mpr ((Game.advantage_triangle _ (f false) _).trans
-    (add_le_add le_rfl (Game.advantage_triangle _ (f true) _)))).trans ?_
-  rw [Game.advantage_comm (f true), NNReal.coe_add, NNReal.coe_add]
-  dsimp only [f]
-  linarith
+  game_trans using [h0, hmid, h1]
 
 /-! ### Exercise 9.12(a) and the missing integrity -/
 
@@ -804,13 +790,7 @@ theorem BlockCipher.advantage_ccaGame_halfBlockCipher_le (F : BlockCipher)
   have hideal := advantage_strongPRPIdealGame_ccaToStrongPRPAdversary_le adversary n Q hQ
   rw [hbl, eval_strongPRPRealGame_ccaToStrongPRPAdversary F hblock,
     eval_strongPRPRealGame_ccaToStrongPRPAdversary F hblock]
-  let g (b : Bool) := ProbComp.eval (strongPRPIdealGame (fun n => 2 * n)
-    (ccaToStrongPRPAdversary b adversary) n)
-  refine (NNReal.coe_le_coe.mpr ((Game.advantage_triangle _ (g false) _).trans
-    (add_le_add le_rfl (Game.advantage_triangle _ (g true) _)))).trans ?_
-  rw [Game.advantage_comm (g true), NNReal.coe_add, NNReal.coe_add]
-  dsimp only [g]
-  linarith
+  game_trans using [le_rfl, hideal, le_rfl]
 
 /-- **Boneh–Shoup, Exercise 9.12(a)**, for the half-block scheme: if `F` is a strong pseudorandom
 permutation on `2 * n`-bit blocks, then encrypting an `n`-bit message `m` as `F_k(r ‖ m)` for a
@@ -848,10 +828,7 @@ theorem BlockCipher.StrongPRP.indcca_halfBlockCipher {F : BlockCipher} (hF : F.S
     have hsmall : (((2 : ℝ) ^ n)⁻¹) ^ 2 ≤ ((2 : ℝ) ^ n)⁻¹ :=
       (sq _).trans_le (mul_le_of_le_one_right (by positivity)
         (inv_le_one_of_one_le₀ (one_le_pow₀ one_le_two)))
-    have hchoose : (0 : ℝ) ≤ Q.choose 2 := Nat.cast_nonneg _
-    refine hbound.trans ?_
-    push_cast
-    nlinarith
+    refine hbound.trans (by cast_nlinarith)
   exact (hreal false).trans (hideal.trans (hreal true).symm)
 
 /-- The all-ones forger makes no queries and its output decrypts, so it wins `encForgeGame`

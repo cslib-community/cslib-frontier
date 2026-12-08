@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Codec
 import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Growth
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Strict polynomial-time certificate of the joint-state signature simulator
@@ -437,9 +438,8 @@ private theorem length_reply_idealCall_le (m : ℕ) [NeZero m] (p : PPTParam 2) 
     {r : RoutedNetR SigOutput SigBackR}
     (hr : r ∈ OracleComp.support (idealCall m p.replyBound q)) :
     (sigIdealNetPort.reply r).length ≤ replyCap m p := by
-  simp only [idealCall, queryNet, ProbOracleComp.lowerWith, ProbOracleComp.simulate_query] at hr
-  obtain ⟨_, hw, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
-  obtain ⟨w, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hw
+  supp_cases hr [idealCall, queryNet, ProbOracleComp.lowerWith, ProbOracleComp.simulate_query,
+    WordInterface.lowerQuery, WordInterface.net] with ⟨_, ⟨w, -, rfl⟩, rfl⟩
   exact (Classical.choose_spec (exists_replyCap m)).2 p w
 
 /-- The two bounds of `simWord_bounds` for the reply to a scheduling query, which has two bits,
@@ -460,8 +460,7 @@ private theorem simWord_bounds (m : ℕ) [NeZero m] (p : PPTParam 2) (q : JucRou
       (jucSigSimCodec.enc y.2).length ≤ (jucSigSimCodec.enc s).length +
         12 * ((jucRealNetPort m).query q).length + 8 * replyCap m p + 8 * m + 12 := by
   rcases q with pq | ((j | ⟨i, j⟩) | nq)
-  · simp only [simWord] at hy
-    obtain ⟨r, hr, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hy
+  · supp_cases hy [simWord] with ⟨r, hr, rfl⟩
     have h := length_reply_idealCall_le m p _ hr
     have h2 := length_reply_jucParty_le m r
     refine ⟨?_, ?_⟩
@@ -470,25 +469,15 @@ private theorem simWord_bounds (m : ℕ) [NeZero m] (p : PPTParam 2) (q : JucRou
     · change (jucSigSimCodec.enc s).length ≤ _
       omega
   · have hks := length_enc_sigRoutedCall_keyGen_le p.corrupted s
-    simp only [simWord] at hy
-    obtain ⟨r, -, hy⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
-    split_ifs at hy with hrep
-    · cases hk : keyOf p.corrupted s with
-      | none =>
-        rw [hk, Option.elim_none] at hy
-        obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy
-        exact tick_bounds m (sigRoutedCall p.corrupted 0 SigInput.keyGen s).2 (by omega)
-      | some pk =>
-        rw [hk, Option.elim_some] at hy
-        obtain ⟨_, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hy
-        exact tick_bounds m (sigRoutedCall p.corrupted 0 SigInput.keyGen s).2 (by omega)
-    · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy
-      exact tick_bounds m s (by omega)
+    supp_cases hy [simWord] with ⟨r, -, ⟨hrep, hy⟩ | ⟨-, rfl⟩⟩
+    · cases hk : keyOf p.corrupted s <;> supp_cases hy [hk, Option.elim_none, Option.elim_some]
+      all_goals exact tick_bounds m (sigRoutedCall p.corrupted 0 SigInput.keyGen s).2 (by omega)
+    · exact tick_bounds m s (by omega)
   · simp only [simWord] at hy
     split_ifs at hy with hu
-    · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy
+    · supp_cases hy
       exact tick_bounds m s (by omega)
-    · obtain ⟨r, hr, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hy
+    · supp_cases hy with ⟨r, hr, rfl⟩
       have h := length_reply_idealCall_le m p _ hr
       have h2 : (jucSigSimCodec.enc (submitState p.corrupted i j s r)).length ≤
           (jucSigSimCodec.enc s).length + 8 * (sigIdealNetPort.reply r).length + 8 * m + 12 := by
@@ -500,24 +489,62 @@ private theorem simWord_bounds (m : ℕ) [NeZero m] (p : PPTParam 2) (q : JucRou
         | some x => exact length_enc_sigRoutedCall_tagInput_le p.corrupted i j s r x hx
       exact tick_bounds m (submitState p.corrupted i j s r) (by omega)
   · obtain ⟨h1, h2⟩ := length_sigRoutedNet_le m p.corrupted nq s
-    have hy' : y = (Sum.inr (Sum.inr (sigRoutedNet p.corrupted nq s).1),
-        (sigRoutedNet p.corrupted nq s).2) := by
-      simp only [simWord] at hy
-      cases hf : jucForward (m := m) p.corrupted s nq with
-      | none =>
-        rw [hf, Option.elim_none] at hy
-        exact OracleComp.eq_of_mem_supportWith_pure hy
-      | some _ =>
-        rw [hf, Option.elim_some] at hy
-        obtain ⟨_, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hy
-        rfl
-    subst hy'
-    refine ⟨?_, ?_⟩
-    · change ((jucRealNetPort m).reply
-        (Sum.inr (Sum.inr (sigRoutedNet p.corrupted nq s).1))).length ≤ _
-      omega
-    · change (jucSigSimCodec.enc (sigRoutedNet p.corrupted nq s).2).length ≤ _
-      omega
+    cases hf : jucForward (m := m) p.corrupted s nq <;>
+      supp_cases hy [simWord, hf, Option.elim_none, Option.elim_some]
+    all_goals
+      refine ⟨?_, ?_⟩
+      · change ((jucRealNetPort m).reply
+          (Sum.inr (Sum.inr (sigRoutedNet p.corrupted nq s).1))).length ≤ _
+        omega
+      · change (jucSigSimCodec.enc (sigRoutedNet p.corrupted nq s).2).length ≤ _
+        omega
+
+private noncomputable abbrev jucSigSimGrowth (m : ℕ) [NeZero m] (p : PPTParam 2)
+    (w : List Bool) : ℕ :=
+  12 * ((jucRealNetPort m).query ((jucRealNetPort m).queryDecoder.decode w)).length +
+    8 * replyCap m p + 8 * m + 12
+
+private theorem jucSigSimCertificate_growth_poly (m : ℕ) [NeZero m] :
+    PolyBounded
+      (fun pair : PPTParam 2 × List Bool => (encProd (encPPTParam 2) encBits pair).length)
+      (fun pair => jucSigSimGrowth m pair.1 pair.2) := by
+  have h : ComputableInPolyTime
+      (fun pair : PPTParam 2 × List Bool => jucSigSimGrowth m pair.1 pair.2)
+      (encProd (encPPTParam 2) encBits) encUnary := by
+    unfold jucSigSimGrowth
+    realize_ppt
+  simpa only [encUnary_apply, List.length_replicate] using h.polyBounded_length
+
+private theorem jucSigSimCertificate_preserve (m : ℕ) [NeZero m]
+    (p : PPTParam 2) (request : (WordInterface.net (jucRealNetPort m)).Channel × List Bool)
+    (s : (jucSigSim m p.secParam p.corrupted).State) (result : List Bool × List Bool)
+    (hresult : result ∈ OracleComp.support
+      (wordHandle (jucSigSim m) (WordInterface.net (jucIdealNetPort m))
+        (WordInterface.net (jucRealNetPort m)) (fun _ _ => jucSigSimCodec) p request
+        (jucSigSimCodec.enc s))) :
+    result.2.length ≤ (jucSigSimCodec.enc s).length + jucSigSimGrowth m p request.2 := by
+  supp_cases hresult [wordHandle] with ⟨y, hy, rfl⟩
+  have h1 : y ∈ OracleComp.support (ProbOracleComp.lowerWith
+      (WordInterface.net (jucIdealNetPort m)) p.replyBound
+      (((jucSigSim m p.secParam p.corrupted).handle
+        ((jucRealNetPort m).queryDecoder.decode request.2)).run s)) :=
+    (congrArg (fun st => y ∈ OracleComp.support (ProbOracleComp.lowerWith
+      (WordInterface.net (jucIdealNetPort m)) p.replyBound
+      (((jucSigSim m p.secParam p.corrupted).handle
+        ((jucRealNetPort m).queryDecoder.decode request.2)).run st)))
+      (jucSigSimCodec.decode_enc s)).mp hy
+  have h2 : (jucSigSimCodec.enc y.2).length ≤ (jucSigSimCodec.enc s).length +
+      12 * ((jucRealNetPort m).query
+        ((jucRealNetPort m).queryDecoder.decode request.2)).length +
+      8 * replyCap m p + 8 * m + 12 :=
+    (simWord_bounds m p ((jucRealNetPort m).queryDecoder.decode request.2) s
+      ((congrArg (fun prog => y ∈ OracleComp.support prog)
+        (lowerWith_jucSigSim_handle m p.secParam p.corrupted p.replyBound
+          ((jucRealNetPort m).queryDecoder.decode request.2) s)).mp h1)).2
+  change (jucSigSimCodec.enc y.2).length ≤ (jucSigSimCodec.enc s).length +
+    jucSigSimGrowth m p request.2
+  dsimp only [jucSigSimGrowth]
+  omega
 
 /-- Library construction (no cited definition): the strict polynomial-time certificate of the
 simulator `jucSigSim m`, importing the network port of the multi-session signature functionality
@@ -536,42 +563,9 @@ noncomputable def jucSigSimCertificate (m : ℕ) [NeZero m] :
     realize_ppt
   handle := (isOraclePPTOn_simWord m).of_eq fun x => (wordHandle_jucSigSim m x.1 x.2.1 x.2.2).symm
   normalize := by realize_ppt
-  growth p w :=
-    12 * ((jucRealNetPort m).query ((jucRealNetPort m).queryDecoder.decode w)).length +
-      8 * replyCap m p + 8 * m + 12
-  growth_poly := by
-    have h : ComputableInPolyTime
-        (fun pair : PPTParam 2 × List Bool =>
-          12 * ((jucRealNetPort m).query
-            ((jucRealNetPort m).queryDecoder.decode pair.2)).length +
-            8 * replyCap m pair.1 + 8 * m + 12)
-        (encProd (encPPTParam 2) encBits) encUnary := by
-      realize_ppt
-    simpa only [encUnary_apply, List.length_replicate] using h.polyBounded_length
-  preserve := fun p request s result hresult => by
-    obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
-    have h1 : y ∈ OracleComp.support (ProbOracleComp.lowerWith
-        (WordInterface.net (jucIdealNetPort m)) p.replyBound
-        (((jucSigSim m p.secParam p.corrupted).handle
-          ((jucRealNetPort m).queryDecoder.decode request.2)).run s)) :=
-      (congrArg (fun st => y ∈ OracleComp.support (ProbOracleComp.lowerWith
-        (WordInterface.net (jucIdealNetPort m)) p.replyBound
-        (((jucSigSim m p.secParam p.corrupted).handle
-          ((jucRealNetPort m).queryDecoder.decode request.2)).run st)))
-        (jucSigSimCodec.decode_enc s)).mp hy
-    have h2 : (jucSigSimCodec.enc y.2).length ≤ (jucSigSimCodec.enc s).length +
-        12 * ((jucRealNetPort m).query
-          ((jucRealNetPort m).queryDecoder.decode request.2)).length +
-        8 * replyCap m p + 8 * m + 12 :=
-      (simWord_bounds m p ((jucRealNetPort m).queryDecoder.decode request.2) s
-        ((congrArg (fun prog => y ∈ OracleComp.support prog)
-          (lowerWith_jucSigSim_handle m p.secParam p.corrupted p.replyBound
-            ((jucRealNetPort m).queryDecoder.decode request.2) s)).mp h1)).2
-    change (jucSigSimCodec.enc y.2).length ≤ (jucSigSimCodec.enc s).length +
-      (12 * ((jucRealNetPort m).query
-        ((jucRealNetPort m).queryDecoder.decode request.2)).length +
-        8 * replyCap m p + 8 * m + 12)
-    omega
+  growth := jucSigSimGrowth m
+  growth_poly := jucSigSimCertificate_growth_poly m
+  preserve := jucSigSimCertificate_preserve m
 
 /-- Library infrastructure (no cited result): the simulator `jucSigSim m` of the joint-state
 signature protocol is strict polynomial time in the word model of this library, for every number

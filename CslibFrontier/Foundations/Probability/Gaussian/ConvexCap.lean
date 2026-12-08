@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
 import CslibFrontier.Foundations.Probability.Gaussian.Polar
 import CslibFrontier.Foundations.Probability.Gaussian.Real
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Analysis.InnerProductSpace.Orthonormal
 import Mathlib.Analysis.SpecialFunctions.Gaussian.GaussianIntegral
 import Mathlib.MeasureTheory.Constructions.Pi
@@ -597,9 +598,7 @@ private theorem exists_orthonormal_fin3_span {F : Type*} [NormedAddCommGroup F]
   let S : Submodule ℝ F := Submodule.span ℝ ({v₀, v₁, v₂} : Set F)
   have hk_le : Module.finrank ℝ S ≤ 3 := by
     have hcard : ({v₀, v₁, v₂} : Set F).toFinset.card ≤ 3 := by
-      simp only [Set.toFinset_insert, Set.toFinset_singleton]
-      exact (Finset.card_insert_le _ _).trans
-        (Nat.succ_le_succ ((Finset.card_insert_le _ _).trans (by simp)))
+      finset_card [Set.toFinset_insert, Set.toFinset_singleton]
     exact (finrank_span_le_card ({v₀, v₁, v₂} : Set F)).trans hcard
   have horth_dim : 3 - Module.finrank ℝ S ≤ Module.finrank ℝ Sᗮ := by
     have := S.finrank_add_finrank_orthogonal; omega

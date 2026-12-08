@@ -14,8 +14,8 @@ public import CslibFrontier.Foundations.Data.Nat.CeilDiv
 public import CslibFrontier.Probability.SmallBias.Random
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Preprocess
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Foundations.Data.BitString.InitialTests
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -211,16 +211,12 @@ private theorem smallBiasCeil_polyTime {α : Type} {encIn : α ↪ List Bool} {r
     (hp : ComputableInPolyTime p encIn encUnary)
     (hq : ComputableInPolyTime q encIn encUnary) :
     ComputableInPolyTime (fun a => smallBiasCeil (r a) (p a) (q a)) encIn encUnary := by
-  have hnum := unary_mul' (unary_mul' (.const 4) (unary_add' hr (.const 1))) (unary_mul' hq hq)
-  have hden := unary_mul' hp hp
-  have hdiv := unary_div' (unary_sub' (unary_add' hnum hden) (.const 1)) hden
-  have heq : (fun a => (4 * (r a + 1) * (q a * q a) + p a * p a - 1) / (p a * p a)) =
-      (fun a => smallBiasCeil (r a) (p a) (q a)) := by
-    funext a
-    by_cases h0 : p a = 0
-    · simp [smallBiasCeil, h0]
-    · simp only [smallBiasCeil, Nat.ceilDiv_eq_add_pred_div, sq]
-  rwa [heq] at hdiv
+  refine (by polytime : ComputableInPolyTime
+      (fun a => (4 * (r a + 1) * (q a * q a) + p a * p a - 1) / (p a * p a))
+      encIn encUnary).of_enc_eq fun a => congrArg encUnary ?_
+  by_cases h0 : p a = 0
+  · simp [smallBiasCeil, h0]
+  · simp only [smallBiasCeil, Nat.ceilDiv_eq_add_pred_div, sq]
 
 /-- Input parameters for `findSmallBiasShiftsCeil`: cube dimension `r` and bias numerator `p` and
 denominator `q` (`ε = p / q`). -/

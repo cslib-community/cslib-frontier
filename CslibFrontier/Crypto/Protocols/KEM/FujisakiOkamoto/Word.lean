@@ -14,10 +14,7 @@ public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Languages.Probabilistic.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
-import CslibFrontier.Tactic.OptionMatch
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Word-level Fujisaki–Okamoto family with native honest algorithms
@@ -296,36 +293,17 @@ namespace IsEfficient
 
 variable {P : WordPKE} {keyLen : ℕ → ℕ}
 
-@[local fun_prop]
-private theorem isOraclePPTOn_queryG
-    (hcoinLen : ComputableInPolyTime P.coinLen encUnary encUnary)
-    {α : Type} {input : α ↪ List Bool} {n : α → ℕ} {m : α → List Bool}
-    (hn : ComputableInPolyTime n input encUnary)
-    (hm : ComputableInPolyTime m input encBits) :
-    IsOraclePPTOn input encBits (fun a => P.queryG (n a) (m a)) :=
-  IsOraclePPTOn.query_take RO.G hm (hcoinLen.comp hn)
-
-@[local fun_prop]
-private theorem isOraclePPTOn_queryH
-    (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
-    {α : Type} {input : α ↪ List Bool} {n : α → ℕ} {mc : α → List Bool × List Bool}
-    (hn : ComputableInPolyTime n input encUnary)
-    (hmc : ComputableInPolyTime mc input (encProd encBits encBits)) :
-    IsOraclePPTOn input encBits (fun a => queryH keyLen (n a) (mc a)) :=
-  IsOraclePPTOn.query_take RO.H (by polytime) (hkeyLen.comp hn)
-
 /-- Randomized encryption is uniform strict PPT on `(1ⁿ, pk, m)`. -/
 theorem isPPTOn_encrypt (hP : P.IsEfficient) :
     IsPPTOn (encKeyedInput encBits) encBits (fun (n, pk, m) => P.encrypt n pk m) := by
-  change IsPPTOn (encKeyedInput encBits) encBits (fun x => P.encrypt x.1 x.2.1 x.2.2)
-  have ⟨_, hcoinLen, _, _, hencDet, _⟩ := hP
-  ppt [encrypt]
+  have ⟨_, _, _, _, _, _⟩ := hP
+  realize_ppt [encrypt]
 
 /-- Native `FO-notbot` key generation is uniform strict PPT. -/
 theorem isPPTOn_keyGenNotBot (hP : P.IsEfficient) :
     IsPPTOn encUnary (encProd encBits encImplicitSK) (P.keyGenNotBot keyLen) := by
-  have ⟨hmsgLen, _, _, hkeyGen, _, _⟩ := hP
-  ppt [keyGenNotBot, Scheme.keyGenNotBot, scheme, toExplicitCoin]
+  have ⟨_, _, _, _, _, _⟩ := hP
+  realize_ppt [keyGenNotBot, Scheme.keyGenNotBot, scheme, toExplicitCoin]
 
 /-- Native encapsulation is uniform strict oracle PPT on `(1ⁿ, pk)`, for every pair of external
 oracles `G` and `H`. -/
@@ -333,69 +311,21 @@ theorem isOraclePPTOn_encaps (hP : P.IsEfficient)
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary) :
     IsOraclePPTOn (encProd encUnary encBits) (encProd encBits encBits)
       (fun (n, pk) => P.encaps keyLen n pk) := by
-  change IsOraclePPTOn (encProd encUnary encBits) _ (fun x => P.encaps keyLen x.1 x.2)
-  have ⟨hmsgLen, hcoinLen, _, _, hencDet, _⟩ := hP
-  ppt [encaps]
+  have ⟨_, _, _, _, _, _⟩ := hP
+  realize_ppt [encaps, queryG, queryH]
 
-/-- Decryption of the bundle, `dec` filtered to messages of length `msgLen n`, as an optional
-elimination. -/
-private noncomputable def toExplicitCoinDec (P : WordPKE) (n : ℕ) (sk c : List Bool) :
-    Option (List Bool) :=
-  (P.toExplicitCoin n).dec sk c
-
-private theorem toExplicitCoinDec_eq (n : ℕ) (sk c : List Bool) :
-    toExplicitCoinDec P n sk c =
-      (P.dec n sk c).elim none fun m => if m.length = P.msgLen n then some m else none := by
-  simp only [toExplicitCoinDec, toExplicitCoin]
-  cases P.dec n sk c with
-  | none => rfl
-  | some m => simp [Option.filter]
-
-/-- Decryption of the bundle is polynomial-time on `(1ⁿ, sk, c)`. -/
-@[local fun_prop]
-private theorem computableInPolyTime_toExplicitCoinDec (hP : P.IsEfficient)
-    {α : Type} {input : α ↪ List Bool} {n : α → ℕ} {sk c : α → List Bool}
-    (hn : ComputableInPolyTime n input encUnary)
-    (hsk : ComputableInPolyTime sk input encBits)
-    (hc : ComputableInPolyTime c input encBits) :
-    ComputableInPolyTime (fun a => toExplicitCoinDec P (n a) (sk a) (c a))
-      input (encSilentOption encBits) := by
-  have hbase : ComputableInPolyTime (fun (n, sk, c) => toExplicitCoinDec P n sk c)
+/-- Derandomized decryption with re-encryption check is uniform strict oracle PPT on
+`(1ⁿ, pk, sk, c)`. -/
+private theorem isOraclePPTOn_decTM (hP : P.IsEfficient) :
+    IsOraclePPTOn encDecapsBotInput (encSilentOption encBits)
+      (fun (n, pk, sk, c) => decTM (P.toExplicitCoin n) (P.queryG n) pk sk c) := by
+  have ⟨_, _, _, _, _, _⟩ := hP
+  have _ : ComputableInPolyTime (fun (n, sk, c) => (P.toExplicitCoin n).dec sk c)
       (encKeyedInput encBits) (encSilentOption encBits) := by
-    simp only [toExplicitCoinDec_eq]
-    have ⟨hmsgLen, _, _, _, _, hdec⟩ := hP
-    exact ComputableInPolyTime.optionElimWithInput hdec (.const none) (by polytime)
-  exact hbase.comp (hn.prod (hsk.prod hc))
-
-/-- Shared word-level `T[PKE, G]` derandomized decryption with re-encryption check. -/
-private noncomputable def wordDecTM (P : WordPKE) (n : ℕ) (pk sk c : List Bool) :
-    WordOracleComp RO (Option (List Bool)) :=
-  decTM (P.toExplicitCoin n) (P.queryG n) pk sk c
-
-private theorem decTM_toExplicitCoin (n : ℕ) (pk sk c : List Bool) :
-    decTM (P.toExplicitCoin n) (P.queryG n) pk sk c = wordDecTM P n pk sk c :=
-  rfl
-
-private theorem wordDecTM_eq (n : ℕ) (pk sk c : List Bool) :
-    wordDecTM P n pk sk c =
-      (toExplicitCoinDec P n sk c).elim (return none) fun m' => do
-        let r' ← P.queryG n m'
-        return if P.encDet n pk m' r' = c then some m' else none := by
-  simp only [wordDecTM, decTM, toExplicitCoinDec]
-  cases (P.toExplicitCoin n).dec sk c <;> rfl
-
-@[local fun_prop]
-private theorem isOraclePPTOn_wordDecTM (hP : P.IsEfficient)
-    {α : Type} {input : α ↪ List Bool} {n : α → ℕ} {pk sk c : α → List Bool}
-    (hn : ComputableInPolyTime n input encUnary)
-    (hpk : ComputableInPolyTime pk input encBits)
-    (hsk : ComputableInPolyTime sk input encBits)
-    (hc : ComputableInPolyTime c input encBits) :
-    IsOraclePPTOn input (encSilentOption encBits)
-      (fun a => wordDecTM P (n a) (pk a) (sk a) (c a)) := by
-  simp only [wordDecTM_eq]
-  have ⟨_, hcoinLen, _, _, hencDet, _⟩ := hP
-  ppt
+    realize_ppt [toExplicitCoin, Option.filter]
+  have _ : ComputableInPolyTime (fun (n, pk, m, r) => (P.toExplicitCoin n).encDet pk m r)
+      encEncDetInput encBits := hP.encDet
+  realize_ppt [decTM, queryG]
 
 /-- Native `FO-notbot` decapsulation is uniform strict oracle PPT on `(1ⁿ, dk, c)`, for every pair
 of external oracles `G` and `H`. -/
@@ -403,12 +333,9 @@ theorem isOraclePPTOn_decapsNotBot (hP : P.IsEfficient)
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary) :
     IsOraclePPTOn encDecapsNotBotInput (encSilentOption encBits)
       (fun (n, dk, c) => P.decapsNotBot keyLen n dk c) := by
-  change IsOraclePPTOn encDecapsNotBotInput _ (fun x => P.decapsNotBot keyLen x.1 x.2.1 x.2.2)
-  dsimp only [decapsNotBot, Scheme.decapsNotBotM, scheme]
-  simp only [decTM_toExplicitCoin]
-  option_match_to_elim
-  have ⟨_, _, hctLen, _, _, _⟩ := hP
-  ppt
+  have ⟨_, _, _, _, _, _⟩ := hP
+  have _ := isOraclePPTOn_decTM hP
+  realize_ppt [decapsNotBot, Scheme.decapsNotBotM, scheme, queryH]
 
 /-- Native `FO^⊥` decapsulation is uniform strict oracle PPT on `(1ⁿ, pk, sk, c)`, for every pair
 of external oracles `G` and `H`. -/
@@ -416,12 +343,9 @@ theorem isOraclePPTOn_decapsBot (hP : P.IsEfficient)
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary) :
     IsOraclePPTOn encDecapsBotInput (encSilentOption encBits)
       (fun (n, pk, sk, c) => P.decapsBot keyLen n pk sk c) := by
-  change IsOraclePPTOn encDecapsBotInput _ (fun x => P.decapsBot keyLen x.1 x.2.1 x.2.2.1 x.2.2.2)
-  dsimp only [decapsBot, Scheme.decapsBotM, scheme]
-  simp only [decTM_toExplicitCoin]
-  option_match_to_elim
-  have ⟨_, _, hctLen, _, _, _⟩ := hP
-  ppt
+  have ⟨_, _, _, _, _, _⟩ := hP
+  have _ := isOraclePPTOn_decTM hP
+  realize_ppt [decapsBot, Scheme.decapsBotM, scheme, queryH]
 
 end IsEfficient
 

@@ -11,6 +11,8 @@ public import CslibFrontier.Crypto.Negligible.Dyadic
 public import CslibFrontier.Crypto.Primitives.HQC.SupportDensity
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.Negligible
 import Mathlib.Algebra.Order.Ring.Pow
 
 /-!
@@ -96,11 +98,8 @@ theorem one_sub_supportLowerDensity_le {width n count : ℕ} (h : count ≤ n) :
       (by linarith : -1 ≤ 1 - (n : ℝ) / 2 ^ width) count
     rw [mul_div_assoc]
     nlinarith
-  · have hbig : (2 : ℝ) ^ width ≤ (count : ℝ) * n := by
-      exact_mod_cast (one_mul (2 ^ width)).symm.trans_le
-        (Nat.mul_le_mul (Nat.one_le_iff_ne_zero.mpr hc) (Nat.le_of_not_ge hn))
-    have h1 : (1 : ℝ) ≤ (count : ℝ) * n / 2 ^ width :=
-      (le_div_iff₀ hM).mpr (by linarith)
+  · have h1 : (1 : ℝ) ≤ (count : ℝ) * n / 2 ^ width :=
+      (le_div_iff₀ hM).mpr (by cast_nlinarith [Nat.one_le_iff_ne_zero.mpr hc, Nat.le_of_not_ge hn])
     linarith [ENNReal.toReal_nonneg (a := supportLowerDensity width n 0 count)]
 
 /-- Polynomially bounded support parameters and at least one word bit per security-parameter
@@ -110,12 +109,8 @@ theorem negligible_one_sub_supportLowerDensity {width n count : ℕ → ℕ}
     (hwidth : ∀ s, s ≤ width s) :
     Negligible (fun s => Real.toNNReal (1 - (supportLowerDensity (width s) (n s) 0
       (count s)).toReal)) := by
-  apply negligible_of_le
-    ((negligible_inv_two_pow_comp_of_le hwidth).polynomiallyBounded_mul (hc.mul hn))
-  intro s
-  apply (Real.toNNReal_le_iff_le_coe).mpr
-  simpa only [NNReal.coe_mul, NNReal.coe_natCast, NNReal.coe_inv, NNReal.coe_pow,
-    NNReal.coe_ofNat, Nat.cast_mul, div_eq_mul_inv] using
-    one_sub_supportLowerDensity_le (width := width s) (h s)
+  have _ := negligible_inv_two_pow_comp_of_le hwidth
+  negligible using fun s =>
+    max_le (one_sub_supportLowerDensity_le (width := width s) (h s)) (by positivity)
 
 end Cslib.Crypto.HQC

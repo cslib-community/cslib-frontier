@@ -241,16 +241,11 @@ open GapLin
 theorem GapLin.computableInPolyTime_reduce :
     ComputableInPolyTime reduce encCNF XORSAT.encoding := by
   have := XORSAT.computableInPolyTime_sum
-  have hempty : ComputableInPolyTime (fun φ : CNF ℕ => φ.isEmpty) encCNF encBool := by
-    unfold encCNF
-    exact ComputableInPolyTime.listIsEmpty' _
-  have hne : ComputableInPolyTime nonempty encCNF encCNF :=
-    ComputableInPolyTime.ite hempty (.const _) (by polytime)
   have hclause : ComputableInPolyTime clauseEquations (encList (encProd encNat encBool))
       XORSAT.encoding := by
     unfold clauseEquations oddEquation XORSAT.encoding
     fun_prop
-  polytime [reduce, XORSAT.encoding]
+  polytime [reduce, nonempty, XORSAT.encoding]
 
 /-- **MAX-E3SAT reduces to `gapLin`** [Goldreich2007DraftR5], Exercise 10.5: for soundness
 `s₀ < 1` of MAX-E3SAT and every `4 / 7 · s₀ < s ≤ 4 / 7`, `GapLin.reduce` maps satisfiable

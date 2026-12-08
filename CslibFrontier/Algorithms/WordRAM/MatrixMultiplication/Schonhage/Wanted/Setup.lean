@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.Memory
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BandBounds
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Actual initialization of wanted-query parameters
@@ -28,20 +29,17 @@ namespace Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted
 open Cslib.WordRAM
 open Cslib.Algorithms.MatrixMultiplication.Schonhage
 
+attribute [local wram_arith] memoryLimit originalAddress codeAddress cursorAddressBase
+  offsetAddress countAddress tableAddress inputLimit wordBudget routeBudget
+
 /-- Expanded allocated size, useful without hiding any arithmetic behind a layout record. -/
 theorem memoryLimit_eq (L m N Q : ℕ) :
-    memoryLimit L m N Q = 6 + 4 * Q + 2 * 2 ^ L + 3 * numBands L m N ^ 2 := by
-  simp only [memoryLimit, originalAddress, codeAddress, cursorAddressBase,
-    offsetAddress, countAddress, tableAddress, inputLimit]
-  omega
+    memoryLimit L m N Q = 6 + 4 * Q + 2 * 2 ^ L + 3 * numBands L m N ^ 2 := by wram_omega
 
 /-- The original numerical word budget covers every scalar used by the grouping loops. -/
 theorem local_fits {w L m N Q : ℕ} (hfit : Fits w (wordBudget L m N Q)) :
     Fits w (16 * (L + N + Q + memoryLimit L m N Q + 10 ^ L + 2 ^ L +
-      numBands L m N ^ 2 + 16)) := by
-  apply hfit.of_le
-  unfold wordBudget routeBudget
-  omega
+      numBands L m N ^ 2 + 16)) := by wram_omega
 
 /-- Relocate the actual computed-table parameters after the input and allocate all
 count/prefix/cursor/code/permutation arrays using charged native arithmetic. -/
@@ -66,9 +64,7 @@ theorem exec_setup {w L m N Q : ℕ} (x : Data 96)
       Fits w (offsetAddress L m N Q) ∧ Fits w (offsetAddress L m N Q + numBands L m N ^ 2) ∧
       Fits w (cursorAddressBase L m N Q) ∧ Fits w (codeAddress L m N Q) ∧
       Fits w (originalAddress L m N Q) ∧ Fits w (memoryLimit L m N Q) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> refine hf _ ?_ <;>
-      simp only [memoryLimit, originalAddress, codeAddress, cursorAddressBase, offsetAddress,
-        countAddress, tableAddress, inputLimit] <;> omega
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> refine hf _ (by wram_omega)
   simp only [memoryLimit, originalAddress, codeAddress, cursorAddressBase, offsetAddress,
     countAddress, tableAddress, inputLimit, pow_two] at hi ht hc ho hcur0 hcur hco horig hefit
   refine WP.exists_execWithin ?_
@@ -102,23 +98,18 @@ theorem exec_tables {w L m N Q : ℕ} (hm : m ≤ L) (x : Data 96)
       (∀ a, a < inputLimit Q ∨ tableAddress L Q + 2 ^ L ≤ a → y.mem a = x.mem a) := by
   have h10 := Nat.zero_le (10 ^ L)
   have h2 := Nat.zero_le (2 ^ L)
-  have hpfit : Fits w (BandPreparation.wordBudget L m N) :=
-    hfit.of_le (by unfold wordBudget; omega)
+  have hpfit : Fits w (BandPreparation.wordBudget L m N) := by wram_omega
   obtain ⟨h, hh, hparams, hmem⟩ := BandPreparation.exec_header hm x hL hmemory hN hpfit
   obtain ⟨c, hc, cp, cm⟩ := BandPreparation.exec_countCode h hparams hpfit
   obtain ⟨s, hs, sp, sm⟩ := exec_setup c cp (by rw [cm, hmem]; exact hQ) hfit
   have htfit : Fits w (inputLimit Q + tableAddress L Q + 2 ^ L + L + 4) := by
-    apply (local_fits hfit).of_le
-    have := memoryLimit_eq L m N Q
-    unfold tableAddress inputLimit
-    omega
+    wram_omega [local_fits hfit, memoryLimit_eq L m N Q]
   obtain ⟨y, hy, _, _, hforward, hf⟩ := BandPreparation.exec_tables L m
     (inputLimit Q) (tableAddress L Q) s sp.tables (by rfl) htfit
   refine ⟨y, ?_, by regs_frame, hforward, ?_⟩
   · exact (hh.seq (hc.seq (hs.seq hy))).mono
       (by nlinarith only [Nat.zero_le ((6 * L + 16) * 2 ^ L)])
   · intro a ha
-    unfold tableAddress at *
-    rw [hf a (by omega) (by omega), sm, cm, hmem]
+    rw [hf a (by wram_omega) (by wram_omega), sm, cm, hmem]
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted

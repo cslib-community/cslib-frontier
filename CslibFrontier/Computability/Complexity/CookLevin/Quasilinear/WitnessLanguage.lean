@@ -13,10 +13,7 @@ public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Succi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 public import Mathlib.Computability.Language
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # The witness language of a succinct reduction with a polynomial-time clause function
@@ -79,20 +76,7 @@ private theorem computableInPolyTime_paddedQuery :
       ((List.range p.2).map fun i => R.clause (undelimit p.1, i),
         Cslib.BitString.binaryValue (dropDelimited p.1)))
       (encProd encBits encUnary) (encProd encCNF encNat) := by
-  set E := encProd encBits encUnary
-  have hx : ComputableInPolyTime (fun p : List Bool × ℕ => undelimit p.1) E encBits :=
-    ComputableInPolyTime.undelimit.comp (fst _ _)
-  have hlist : ComputableInPolyTime (fun p : List Bool × ℕ => List.range p.2) E
-      (encList encUnary) := ComputableInPolyTime.range.comp (snd encBits encUnary)
-  have hclause : ComputableInPolyTime (fun q : (List Bool × ℕ) × ℕ =>
-      R.clause (undelimit q.1.1, q.2)) (encProd E encUnary) (encList (encProd encNat encBool)) :=
-    R.clause_polyTime.comp ((hx.comp (fst E encUnary)).prod
-      (ComputableInPolyTime.unary_to_binary.comp (snd E encUnary)))
-  have hmap := mapWithInput (f := fun (p : List Bool × ℕ) (i : ℕ) =>
-    R.clause (undelimit p.1, i)) hlist hclause
-  have hvar := ComputableInPolyTime.bitsBinaryValue.comp
-    (ComputableInPolyTime.dropDelimited.comp (fst encBits encUnary))
-  exact (hmap.prod hvar).of_enc_eq fun _ => rfl
+  polytime
 
 /-- **The witness language is in `E ^ NP`**: on a word `delimit x ++ y`, write out the formula of
 `x` in time `2 ^ O(|x|)` by padding the polynomial-time clause function with `2 ^ R.addressBits x`,

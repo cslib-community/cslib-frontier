@@ -27,8 +27,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Input
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
 import CslibFrontier.Foundations.Data.Nat.LogRpow
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Nat.Size
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -257,8 +257,7 @@ theorem NTIME_succ_pow_subset_SigmaTwoTIME_of_NTIME_id_subset_TISP
       (ComputableInO.snd encBits encBits))
     exact setOf_exists_mem_NTIME (t := id) (C := 10) ComputableInO.lengthUnary hV' fun x w hw => by
       have := length_undelimit_le x
-      simp only [id_eq, length_encProd, encBits_apply] at hw ⊢
-      omega
+      enc_len [id_eq] at hw ⊢
   obtain ⟨cM, ⟨numTapes, State, hfin, M, hM⟩, -⟩ := mem_TISP_iff_computableInO.mp (hN hBA_NTIME)
   let padLen (y : List Bool) : ℕ := c * (y.length + 1) ^ k + c
   let ι (y : List Bool) : List Bool := delimit y ++ List.replicate (padLen y) false
@@ -266,8 +265,7 @@ theorem NTIME_succ_pow_subset_SigmaTwoTIME_of_NTIME_id_subset_TISP
     simp only [ι, List.length_append, List.length_replicate]
   have hmem_iff (y : List Bool) : ι y ∈ BA ↔ y ∈ A := by
     simp only [BA, Set.mem_ofPred_eq, ι, undelimit_delimit_append]
-    exact (hc y _ (by
-      simp only [encBits_apply, List.length_append, List.length_replicate, padLen]; omega)).symm
+    exact (hc y _ (by enc_len [padLen])).symm
   have hind (y : List Bool) : indicator BA (ι y) = indicator A y := by
     by_cases hy : y ∈ A <;> simp [indicator, hy, hmem_iff y]
   rw [show A = {y | indicator A y = true} from Set.ext (indicator_eq_iff.mp rfl)]
@@ -605,14 +603,10 @@ theorem exists_rat_of_mul_add_lt_two {α β : ℝ} (hα : 0 < α) (hβ : 0 ≤ �
   let r : ℕ := ⌊β * q⌋₊ + 1
   have hp_ge : α * q ≤ p := mod_cast (Nat.lt_floor_add_one (α * q)).le
   have hr_ge : β * q ≤ r := mod_cast (Nat.lt_floor_add_one (β * q)).le
-  have hp_div : (p : ℝ) / q ≤ α + δ := by
-    rw [div_le_iff₀ hqR_pos]
-    have hfl : (⌊α * q⌋₊ : ℝ) ≤ α * q := Nat.floor_le (by positivity)
-    dsimp only [p]; push_cast; linarith
-  have hr_div : (r : ℝ) / q ≤ β + δ := by
-    rw [div_le_iff₀ hqR_pos]
-    have hfl : (⌊β * q⌋₊ : ℝ) ≤ β * q := Nat.floor_le (by positivity)
-    dsimp only [r]; push_cast; linarith
+  have hp_div : (p : ℝ) / q ≤ α + δ := (div_le_iff₀ hqR_pos).2 (by
+    dsimp only [p]; cast_linarith [Nat.floor_le (by positivity : 0 ≤ α * q)])
+  have hr_div : (r : ℝ) / q ≤ β + δ := (div_le_iff₀ hqR_pos).2 (by
+    dsimp only [r]; cast_linarith [Nat.floor_le (by positivity : 0 ≤ β * q)])
   have hδ1 : δ ≤ g1 / 4 := (min_le_left _ _).trans (min_le_left _ _)
   have hδ_one : δ ≤ 1 := (min_le_left _ _).trans (min_le_right _ _)
   have hδ2 : δ * (4 * α + 2 * β + 4) ≤ g2 := (le_div_iff₀ hden).mp (min_le_right _ _)

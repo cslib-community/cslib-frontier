@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct.Charges
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BoxTradeoffExponent
+import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BoxTradeoffEncoding
 import Mathlib.Tactic.Linarith
 
 /-!

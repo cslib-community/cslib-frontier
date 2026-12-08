@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.Lean.Query.ShortestPaths.MinPlusViaNegTriangle
 public import CslibFrontier.Algorithms.Lean.Query.ShortestPaths.NegTriangleFinding
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # `FreeM Q` subroutine call-count pattern for (min,+) product from negative triangle detection
@@ -265,8 +266,7 @@ theorem findNegTriCost_rpow_le {c e : ℝ} (hc : 0 ≤ c) (he : 1 ≤ e) (L : �
   | succ L ih =>
     rw [findNegTriCost_succ, nsmul_eq_mul, hpow, hpow] at *
     rw [pow_succ]
-    push_cast
-    nlinarith [mul_nonneg hc (pow_nonneg (Real.rpow_nonneg zero_le_two e) L)]
+    cast_nlinarith [mul_nonneg hc (pow_nonneg (Real.rpow_nonneg zero_le_two e) L)]
 
 /-- Intermediate `FreeM Q` call-cost exponent step after Vassilevska Williams–Williams Theorem 4.2
 with `T(n) = n ^ (3 - δ)` (not the subcubic Word-RAM running-time theorem; pure reduction overhead

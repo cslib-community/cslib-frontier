@@ -13,9 +13,9 @@ public import Mathlib.Algebra.BigOperators.Expect
 public import Mathlib.Data.Finset.Max
 public import Mathlib.Data.Fintype.Powerset
 public import Mathlib.Order.Interval.Finset.Nat
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -952,10 +952,8 @@ private theorem optimalProfitOn_two_bid {i₀ i₁ : ι} (hne : i₀ ≠ i₁) (
           have hbi := (mem_filter.1 hi).2
           dsimp only [b] at hbi
           split_ifs at hbi with h0 h1 <;> first | exact mem_singleton.2 h1 | linarith
-        have hcard : ((s.filter fun i => (2 : ℝ) ≤ b i).card : ℝ) ≤ 1 := by
-          exact_mod_cast (card_le_card hsub).trans (by rw [card_singleton])
         simp only [hj1 ▸ hj, ↓reduceIte]
-        linarith
+        cast_linarith [(card_le_card hsub).trans (by rw [card_singleton])]
       · simp only [b, hj0, hj1, ↓reduceIte, zero_mul]
         split_ifs <;> norm_num
   · have hsingle {x : ι} (hx : x ∈ s) : b x ≤ optimalProfitOn s b := by

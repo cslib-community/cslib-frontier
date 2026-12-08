@@ -14,6 +14,7 @@ public import Mathlib.Algebra.Polynomial.AlgebraMap
 public import Mathlib.Algebra.Polynomial.BigOperators
 public import Mathlib.Algebra.Polynomial.Div
 public import Mathlib.Data.Int.ModEq
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.BigOperators.ModEq
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -343,9 +344,8 @@ theorem iterDivByH_eq_zero_of_natDegree_lt {P : ℤ[X]} {j : ℕ}
 
 private theorem natDegree_paritySeriesAux_le (m K : ℕ) :
     (paritySeriesAux m K).natDegree ≤ K - 1 := by
-  refine natDegree_sum_le_of_forall_le (range K) _ fun j hj => natDegree_mul_le.trans ?_
-  rw [natDegree_natCast, zero_add, natDegree_X_pow]
-  exact Nat.le_sub_one_of_lt (mem_range.1 hj)
+  unfold paritySeriesAux
+  nat_degree
 
 /-- `parityKernel ℓ` has degree at most `ℓ - 1`. -/
 theorem natDegree_parityKernel_le (ℓ : ℕ) :
@@ -355,12 +355,9 @@ theorem natDegree_parityKernel_le (ℓ : ℕ) :
 /-- `parityAmplifier ℓ` has degree at most `2 * ℓ - 1`. -/
 theorem natDegree_parityAmplifier_le (ℓ : ℕ) :
     (parityAmplifier ℓ).natDegree ≤ 2 * ℓ - 1 := by
-  refine (natDegree_mul_le (p := (1 - X) ^ ℓ) (q := parityKernel ℓ)).trans ?_
-  have h1 : ((1 - X : ℤ[X]) ^ ℓ).natDegree ≤ ℓ :=
-    natDegree_pow_le.trans ((Nat.mul_le_mul_left ℓ
-      (by simpa using natDegree_sub_le (1 : ℤ[X]) X)).trans_eq (mul_one ℓ))
-  have h2 := natDegree_parityKernel_le ℓ
-  omega
+  have _ := natDegree_parityKernel_le ℓ
+  unfold parityAmplifier
+  nat_degree
 
 /-- After `ℓ` divisions by `hPoly`, the quotient of `parityAmplifier ℓ` is `0`. -/
 theorem iterDivByH_parityAmplifier_self (ℓ : ℕ) :

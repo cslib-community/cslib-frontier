@@ -116,7 +116,7 @@ private theorem dist_le_sqrt_card_mul {X G : Type*} [MetricSpace X] [Fintype G]
 /-- The coordinate exchange (`Cslib.CAT0.expect_dist_sq_le_sum_expect_update`) for the arrays of
 `J` digits, with resampling written as shifts: resampling digit `r` of `g` is shifting it by a
 uniform site. -/
-private theorem sum_mul_le_sum_shift {X : Type} [MetricSpace X] [CompleteCAT0Space X] {J d : ℕ}
+private theorem sum_mul_le_sum_shift {X : Type*} [MetricSpace X] [CompleteCAT0Space X] {J d : ℕ}
     [NeZero d] (w : (Fin J → Fin d) → X) :
     (∑ g, ∑ g', dist (w g) (w g') ^ 2) * d ≤ (Fintype.card (Fin J → Fin d) : ℝ) *
       ∑ r, ∑ i : Fin d, ∑ g, dist (w g) (w (g + Pi.single r i)) ^ 2 := by
@@ -143,7 +143,7 @@ private theorem sum_mul_le_sum_shift {X : Type} [MetricSpace X] [CompleteCAT0Spa
 /-- **The spread near a spread point.** If the coordinates of `u` have `ℓ²` spread at least
 `|G| (κ + 2 √c)` and `|wu| ≤ √(|G| c)`, the shifts of the digits by the sites move `w` by
 `∑_{r,i} |w T_{r,i}(w)|² ≥ κ² |G| d`, by the coordinate exchange. -/
-private theorem le_sum_dist_shift_sq {X : Type} [MetricSpace X] [CompleteCAT0Space X] {J d : ℕ}
+private theorem le_sum_dist_shift_sq {X : Type*} [MetricSpace X] [CompleteCAT0Space X] {J d : ℕ}
     [NeZero d] {κ c : ℝ} (hκ : 0 ≤ κ)
     {u w : PiLp 2 fun _ : Fin J → Fin d => X}
     (hu : Fintype.card (Fin J → Fin d) * (κ + 2 * √c) ≤ √(∑ g, ∑ g', dist (u g) (u g') ^ 2))
@@ -171,7 +171,7 @@ private theorem le_sum_dist_shift_sq {X : Type} [MetricSpace X] [CompleteCAT0Spa
 
 /-! ### Common suppliers -/
 
-variable {X : Type} [MetricSpace X] [CompleteCAT0Space X] {J d : ℕ} {D : Type}
+variable {X : Type*} [MetricSpace X] [CompleteCAT0Space X] {J d : ℕ} {D : Type*}
 
 /-- **Common suppliers.** From a placement `z` of the arrays with the labels `D` and the reference
 label `none`, in which changing the label moves a point by at most `√c_rep` and shifting a digit by

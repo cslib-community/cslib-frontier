@@ -13,7 +13,7 @@ import CslibFrontier.DataStructure.Dictionary.SuccinctWhpProb
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.KWiseIndependent.FallingMoment
 import CslibFrontier.Probability.PMF.Uniform
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -196,15 +196,6 @@ private theorem expect_seed_bad_top_le {c U n_max : ℕ} (hth : kickThreshold c 
           rw [mul_one_div, div_le_one hden_pos]
           exact hG_bound
         linarith
-
-private theorem slabScale_pow12_le_nMax {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
-    (slabScale n_max) ^ 12 ≤ n_max := by
-  have h12 := numFac_mul_scale_pow12_le hth
-  have hF : 1 ≤ SuccinctWhp.numBucketsWhp n_max := Nat.two_pow_pos _
-  have hpow : 1 * (slabScale n_max) ^ 12 ≤
-      SuccinctWhp.numBucketsWhp n_max * (slabScale n_max) ^ 12 :=
-    Nat.mul_le_mul_right _ hF
-  exact (one_mul ((slabScale n_max) ^ 12)).symm.trans_le (hpow.trans h12)
 
 private theorem sMaxKick_succ_le_bound {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     ((sMaxKick c n_max + 1 : ℕ) : ℝ) ≤ 256 * (n_max : ℝ) ^ (SuccinctWhp.cEff c + 4) := by
@@ -473,8 +464,7 @@ private theorem expect_salt_factor_out {c U n_max : ℕ} (hth : kickThreshold c 
       exact_mod_cast hle
     have hsup := expect_sup_minValidSalt_succ_le hth j θ₀ (BOf θ₀) hB_cap
     have hmul : (#(BOf θ₀) : ℝ) ^ 3 * ((#(BOf θ₀) : ℝ) + 3) ≤ 3 * (#(BOf θ₀) : ℝ) ^ 4 := by
-      have hm2 : (2 : ℝ) ≤ #(BOf θ₀) := by exact_mod_cast hB2
-      nlinarith [pow_nonneg (by linarith : (0 : ℝ) ≤ #(BOf θ₀)) 3]
+      cast_nlinarith [pow_nonneg (Nat.cast_nonneg (α := ℝ) #(BOf θ₀)) 3]
     calc 𝔼 sd, (if Cond (Function.update θ₀ j sd) then
             (bktSubWork c U n_max j (Function.update θ₀ j sd) (BOf θ₀) : ℝ) else 0)
         ≤ 𝔼 sd, (#(BOf θ₀) : ℝ) ^ 3 *

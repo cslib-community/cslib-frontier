@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TidyNor
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Separation of `NP` from `NEXP`
@@ -92,13 +93,11 @@ theorem not_NEXP_subset_NP : ¬ (NEXP encBits ⊆ NP encBits) := by
     fun n => Nat.le_add_right n 4
   have hL_eq : L = g₂ ⁻¹' (h₁ ⁻¹' B) := Set.ext fun x => by
     change x ∈ L ↔ h₁ (g₂ x) ∈ B
-    have hM : 2 ^ (x.length + 4) ≤ (g₂ x).length := by
-      simp only [g₂, List.length_append, length_delimit, List.length_replicate]; omega
+    have hM : 2 ^ (x.length + 4) ≤ (g₂ x).length := by enc_len [g₂]
     have hpow : 2 ^ (2 ^ (x.length + 4)) ≤ 2 ^ (g₂ x).length := by gcongr
     simp only [h₁, g₂, List.append_assoc] at hpow ⊢
-    refine (hLB x _ ?_).symm
-    simp only [encBits_apply, List.length_append, List.length_replicate] at hpow ⊢
-    exact hpow.trans (Nat.le_add_left _ _)
+    have h0 := Nat.zero_le (2 ^ (x.length + 4))
+    exact (hLB x _ (by enc_len at hpow ⊢)).symm
   obtain ⟨d, hd⟩ := mem_EXP_iff.mp (hL_eq ▸ NP_subset_EXP (hSub hB₂))
   refine setOf_timeDiagonal_notMem_DTIME (f := fun n => 2 ^ n ^ d) (J := J) (fun C => ?_) hd
   filter_upwards [(by fun_prop : PolynomiallyBounded fun n => n ^ d + n + 1).eventually_lt_two_pow,

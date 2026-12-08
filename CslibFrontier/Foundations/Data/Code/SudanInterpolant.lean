@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.KernelVector
 public import Mathlib.Algebra.Polynomial.Bivariate
 public import Mathlib.Algebra.Polynomial.Roots
 import CslibFrontier.Foundations.Algebra.BigOperators.Fin
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
@@ -216,12 +217,8 @@ theorem WeightedDegreeLE.natDegree_eval_le {d E : ℕ} {S : F[X][Y]} {P : F[X]}
   rcases eq_or_ne (S.coeff b) 0 with h0 | h0
   · simp [h0]
   have := hS _ b (leadingCoeff_ne_zero.2 h0)
-  calc (S.coeff b * P ^ b).natDegree ≤ (S.coeff b).natDegree + b * P.natDegree :=
-        Polynomial.natDegree_mul_le.trans (Nat.add_le_add_left natDegree_pow_le _)
-    _ ≤ (S.coeff b).natDegree + d * b := by
-        rw [mul_comm d]
-        exact Nat.add_le_add_left (Nat.mul_le_mul_left b hP) _
-    _ ≤ E := this
+  nat_degree
+  nlinarith
 
 /-! ### Bivariate polynomials from coefficients -/
 
@@ -611,9 +608,8 @@ theorem IsInterpolant.eval_eq_zero (hα : Function.Injective α) (hQ : IsInterpo
   let agree : Finset ι := {i | P.eval (α i) = w i}
   refine eq_zero_of_degree_lt_of_eval_finset_eq_zero (agree.image α) ?_ fun x hx => ?_
   · rw [card_image_of_injective _ hα]
-    exact (degree_le_natDegree.trans
-      (Nat.cast_le.2 (hQ.weightedDegree_le.natDegree_eval_le hP))).trans_lt
-      (by exact_mod_cast hagree)
+    have _ := hQ.weightedDegree_le.natDegree_eval_le hP
+    nat_degree
   · obtain ⟨i, hi, rfl⟩ := mem_image.1 hx
     rw [eval_eval_eq_evalEval, (mem_filter.1 hi).2, hQ.evalEval_eq_zero]
 

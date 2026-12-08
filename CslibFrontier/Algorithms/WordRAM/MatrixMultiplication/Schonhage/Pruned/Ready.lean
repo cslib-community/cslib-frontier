@@ -132,7 +132,7 @@ theorem NodeReady.source_before {L f a0 b0 n d p E base : ℕ} {S : Finset (OutS
   omega
 
 /-- The terminal node proof obtains its signed fits from the common original magnitude
-envelope. The same returned memory satisfies the result and the charged native continuation. -/
+envelope. The same returned memory satisfies the result and the charged native execution prefix. -/
 theorem exec_ready_zero {w L f a0 b0 d p E A B : ℕ} (S : Finset (OutStr 0))
     (a b : Leaf 0 → ℤ) (x : Data registers) (hx : NodeReady L f a0 b0 0 d p E S x)
     (hleft : ∀ v, x.mem (a0 + p + 10 ^ d * (Encoding.leafIndex v).val) = encode (a v))
@@ -141,8 +141,7 @@ theorem exec_ready_zero {w L f a0 b0 d p E A B : ℕ} (S : Finset (OutStr 0))
     (hw : 0 < w) (hmag : magnitudeBound L A B < 2 ^ (w - 1))
     (hfit : Fits (w + 2) (nodeBudget L f a0 b0 E 0)) :
     ∃ y, NodeResult L f a0 b0 0 d E S a b x y ∧
-      ∀ z U, ExecWithin (w + 2) controller y z U →
-        ExecWithin (w + 2) controller x z (traceWeight S + U) := by
+      LoopPrefix (w + 2) (.lt nil active) step x y (traceWeight S) := by
   obtain rfl : d = L := (Nat.add_zero d).symm.trans hx.depth_add
   have henv := magnitudeBound_fits hw hmag
   have hi : (Encoding.leafIndex (Fin.elim0 : Leaf 0)).val = 0 := by decide

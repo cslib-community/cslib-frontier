@@ -19,6 +19,7 @@ import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.UniformPowerset
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.SuppCases
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -690,14 +691,12 @@ private theorem propagateLevels_spec {k : ℕ} {seen prevMarks : Finset α}
       (res.2 = e_in ↔ e_in ∈ lastMarksFrom prevMarks lvs) := by
   induction lvs generalizing seen prevMarks e_in res with
   | nil =>
-    simp only [propagateLevels, PMF.support_pure, Set.mem_singleton_iff] at hres
-    subst hres
+    supp_cases hres [propagateLevels]
     exact ⟨trivial, rfl, by simpa [lastMarksFrom] using he_in, rfl,
       by simp [lastMarksFrom, he_in]⟩
   | cons lv rest ih =>
     obtain ⟨hd, hqpos, hqlt, hqeq, hmsub, hmcard, hrest⟩ := hlvs
-    simp only [propagateLevels, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hres
-    obtain ⟨e, he_supp, res₁, hres₁, rfl⟩ := hres
+    supp_cases hres [propagateLevels] with ⟨e, he_supp, res₁, hres₁, rfl⟩
     have hMne : lv.marks.Nonempty := Finset.card_pos.mp (hmcard ▸ hqpos)
     obtain ⟨heM, he_iff⟩ := mem_support_hitOrPick hMne he_supp
     have hlv_seen : lv.marks ⊆ lv.pages ∪ seen :=
@@ -748,11 +747,9 @@ private theorem promoteLevels_spec {k : ℕ} {seen prevMarks : Finset α}
   | nil => simp [levelsPages] at hp_lvs
   | cons lv rest ih =>
     obtain ⟨hd, hqpos, hqlt, hqeq, hmsub, hmcard, hrest⟩ := hlvs
-    simp only [promoteLevels] at hres
-    by_cases hp_lv : p ∈ lv.pages
-    · simp only [hp_lv, ↓reduceIte, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hres
-      obtain ⟨e, he_supp, res₁, hres₁, rfl⟩ := hres
-      have hMne : lv.marks.Nonempty := Finset.card_pos.mp (hmcard ▸ hqpos)
+    supp_cases hres [promoteLevels] with
+      ⟨hp_lv, e, he_supp, res₁, hres₁, rfl⟩ | ⟨hp_lv, res₁, hres₁, rfl⟩
+    · have hMne : lv.marks.Nonempty := Finset.card_pos.mp (hmcard ▸ hqpos)
       obtain ⟨heM, he_iff⟩ := mem_support_hitOrPick hMne he_supp
       have hlv_seen : lv.marks ⊆ lv.pages ∪ seen :=
         hmsub.trans (Finset.union_subset_union_right hprev)
@@ -791,9 +788,7 @@ private theorem promoteLevels_spec {k : ℕ} {seen prevMarks : Finset α}
             · exact hpM h2
           have hne_out : res₁.2 ≠ p := fun h => hnot_last (h ▸ hout_mem)
           simp [lastMarksFrom, hnot_last, hne_out]
-    · simp only [hp_lv, ↓reduceIte, PMF.mem_support_map_iff] at hres
-      obtain ⟨res₁, hres₁, rfl⟩ := hres
-      have hp_rest : p ∈ levelsPages rest :=
+    · have hp_rest : p ∈ levelsPages rest :=
         (Finset.mem_union.mp hp_lvs).resolve_left hp_lv
       have hp_seen' : p ∉ lv.pages ∪ seen := by simp [hp_lv, hp_seen]
       have hlv_seen : lv.marks ⊆ lv.pages ∪ seen :=
@@ -822,107 +817,96 @@ private theorem validPartMem_step {k : ℕ} (hk : 0 < k) {m : PartMem α} (p : �
   have hlast_sub : lastMarks m.levels ⊆ levelsPages m.levels := by
     simpa [lastMarks] using validLevelsFrom_lastMarks_subset hm.1
   have hdisj_top_last : Disjoint m.top (lastMarks m.levels) := hm.2.1.mono_right hlast_sub
-  by_cases hp_top : p ∈ m.top
-  · simp only [hp_top, ↓reduceIte, PMF.support_pure, Set.mem_singleton_iff] at hm'
-    subst hm'
-    exact ⟨hm, validStep_hit hle_k (Finset.mem_union_left _ hp_top)⟩
-  · simp only [hp_top, ↓reduceIte] at hm'
-    by_cases hp_lvs : p ∈ levelsPages m.levels
-    · simp only [hp_lvs, ↓reduceIte, PMF.mem_support_map_iff] at hm'
-      obtain ⟨res, hres, rfl⟩ := hm'
-      obtain ⟨hraw, hpages, hout_mem, hlast, hout_iff⟩ :=
-        promoteLevels_spec hm.1 (Finset.empty_subset _) (Finset.notMem_empty p) hp_lvs hres
-      set lvs' := dropZeroQuota PartLevel.quota res.1
-      have hdrop_valid := validLevelsRaw_dropZeroQuota hraw
-      have hdrop_last : lastMarks lvs' = (lastMarks m.levels).erase res.2 := by
-        rw [lastMarks_dropZeroQuota res.1 (validLevelsRaw_marks_card hraw)]
-        exact hlast
-      have hdisj_new : Disjoint (insert p m.top) (levelsPages lvs') := by
-        refine (Finset.disjoint_insert_left.mpr ⟨Finset.notMem_erase p _,
-          hm.2.1.mono_right (Finset.erase_subset p _)⟩).mono_right ?_
-        rw [← hpages]
-        exact levelsPages_dropZeroQuota_subset res.1
-      have hm_ne : m.levels ≠ [] := by
-        intro hempty
-        simp [hempty, levelsPages] at hp_lvs
-      have hsum_k : m.top.card + (lastMarks m.levels).card = k := hm.2.2.2 hm_ne
-      have hout_last : res.2 ∈ lastMarks m.levels := hout_mem
-      have hsum_new : (insert p m.top).card + (lastMarks lvs').card = k := by
-        rw [hdrop_last]
-        finset_card
-      refine ⟨⟨hdrop_valid, hdisj_new, hsum_new.le, fun _ => hsum_new⟩, ?_⟩
-      by_cases hp_cache : p ∈ m.cache
-      · have hp_last : p ∈ lastMarks m.levels :=
-          (Finset.mem_union.mp hp_cache).resolve_left hp_top
-        have heq_p : res.2 = p := hout_iff.mpr hp_last
-        have hcache_eq : (⟨lvs', insert p m.top⟩ : PartMem α).cache = m.cache := by
-          ext x
-          by_cases hxp : x = p <;> simp [PartMem.cache, hdrop_last, heq_p, hxp, hp_last]
-        rw [hcache_eq]
-        exact validStep_hit hle_k hp_cache
-      · have hout_not_top : res.2 ∉ m.top :=
-          Finset.disjoint_right.mp hdisj_top_last hout_mem
-        have hcache_eq : (⟨lvs', insert p m.top⟩ : PartMem α).cache =
-            insert p (m.cache.erase res.2) := by
-          simp only [PartMem.cache, hdrop_last, Finset.insert_union, Finset.erase_union_distrib,
-            Finset.erase_eq_of_notMem hout_not_top]
-        rw [hcache_eq]
-        exact validStep_replace hle_k hp_cache (Finset.mem_union_right _ hout_mem)
-    · simp only [hp_lvs, ↓reduceIte] at hm'
-      have hp_cache : p ∉ m.cache := fun h => by
-        rcases Finset.mem_union.mp h with ht | hl
-        · exact hp_top ht
-        · exact hp_lvs (hlast_sub hl)
-      by_cases hlt : m.cache.card < k
-      · simp only [hlt, ↓reduceIte, PMF.support_pure, Set.mem_singleton_iff] at hm'
-        subst hm'
-        have hnil : m.levels = [] := by
-          by_contra hne
-          have := hm.2.2.2 hne
+  supp_cases hm' with ⟨hp_top, rfl⟩ | ⟨hp_top, ⟨hp_lvs, res, hres, rfl⟩ | ⟨hp_lvs, hm'⟩⟩
+  · exact ⟨hm, validStep_hit hle_k (Finset.mem_union_left _ hp_top)⟩
+  · obtain ⟨hraw, hpages, hout_mem, hlast, hout_iff⟩ :=
+      promoteLevels_spec hm.1 (Finset.empty_subset _) (Finset.notMem_empty p) hp_lvs hres
+    set lvs' := dropZeroQuota PartLevel.quota res.1
+    have hdrop_valid := validLevelsRaw_dropZeroQuota hraw
+    have hdrop_last : lastMarks lvs' = (lastMarks m.levels).erase res.2 := by
+      rw [lastMarks_dropZeroQuota res.1 (validLevelsRaw_marks_card hraw)]
+      exact hlast
+    have hdisj_new : Disjoint (insert p m.top) (levelsPages lvs') := by
+      refine (Finset.disjoint_insert_left.mpr ⟨Finset.notMem_erase p _,
+        hm.2.1.mono_right (Finset.erase_subset p _)⟩).mono_right ?_
+      rw [← hpages]
+      exact levelsPages_dropZeroQuota_subset res.1
+    have hm_ne : m.levels ≠ [] := by
+      intro hempty
+      simp [hempty, levelsPages] at hp_lvs
+    have hsum_k : m.top.card + (lastMarks m.levels).card = k := hm.2.2.2 hm_ne
+    have hout_last : res.2 ∈ lastMarks m.levels := hout_mem
+    have hsum_new : (insert p m.top).card + (lastMarks lvs').card = k := by
+      rw [hdrop_last]
+      finset_card
+    refine ⟨⟨hdrop_valid, hdisj_new, hsum_new.le, fun _ => hsum_new⟩, ?_⟩
+    by_cases hp_cache : p ∈ m.cache
+    · have hp_last : p ∈ lastMarks m.levels :=
+        (Finset.mem_union.mp hp_cache).resolve_left hp_top
+      have heq_p : res.2 = p := hout_iff.mpr hp_last
+      have hcache_eq : (⟨lvs', insert p m.top⟩ : PartMem α).cache = m.cache := by
+        ext x
+        by_cases hxp : x = p <;> simp [PartMem.cache, hdrop_last, heq_p, hxp, hp_last]
+      rw [hcache_eq]
+      exact validStep_hit hle_k hp_cache
+    · have hout_not_top : res.2 ∉ m.top :=
+        Finset.disjoint_right.mp hdisj_top_last hout_mem
+      have hcache_eq : (⟨lvs', insert p m.top⟩ : PartMem α).cache =
+          insert p (m.cache.erase res.2) := by
+        simp only [PartMem.cache, hdrop_last, Finset.insert_union, Finset.erase_union_distrib,
+          Finset.erase_eq_of_notMem hout_not_top]
+      rw [hcache_eq]
+      exact validStep_replace hle_k hp_cache (Finset.mem_union_right _ hout_mem)
+  · have hp_cache : p ∉ m.cache := fun h => by
+      rcases Finset.mem_union.mp h with ht | hl
+      · exact hp_top ht
+      · exact hp_lvs (hlast_sub hl)
+    rcases hm' with ⟨hlt, rfl⟩ | ⟨hlt, ⟨_, e, he_cache, rfl⟩ | ⟨hne, _⟩⟩
+    · have hnil : m.levels = [] := by
+        by_contra hne
+        have := hm.2.2.2 hne
+        omega
+      have hcache_eq : (⟨m.levels, insert p m.top⟩ : PartMem α).cache = insert p m.cache := by
+        simp [PartMem.cache, Finset.insert_union]
+      refine ⟨⟨hm.1, ?_, ?_, fun h => absurd hnil h⟩, ?_⟩
+      · simp [hnil, levelsPages]
+      · simp only [hnil, lastMarks, lastMarksFrom, Finset.card_empty, add_zero] at hcard_cache ⊢
+        rw [Finset.card_insert_of_notMem hp_top]
+        omega
+      · rw [hcache_eq]
+        exact validStep_insert hlt hp_cache
+    · have hCcard : m.cache.card = k := le_antisymm hle_k (Nat.not_lt.mp hlt)
+      rw [mem_support_uniformOfFinset_iff] at he_cache
+      set rawLvs := m.levels ++ [⟨m.top, k - 1, m.cache.erase e⟩]
+      set lvs' := dropZeroQuota PartLevel.quota rawLvs
+      have hraw : ValidLevelsRaw k ∅ ∅ rawLvs := by
+        refine validLevelsRaw_append_singleton (validLevelsFrom_toRaw hm.1) ?_ (by dsimp; omega)
+          ?_ ?_ ?_
+        · simpa only [Finset.union_empty] using hm.2.1
+        · dsimp only
+          change k - 1 + 1 = m.top.card + (lastMarks m.levels).card
+          rw [← hcard_cache, hCcard]
           omega
-        have hcache_eq : (⟨m.levels, insert p m.top⟩ : PartMem α).cache = insert p m.cache := by
-          simp [PartMem.cache, Finset.insert_union]
-        refine ⟨⟨hm.1, ?_, ?_, fun h => absurd hnil h⟩, ?_⟩
-        · simp [hnil, levelsPages]
-        · simp only [hnil, lastMarks, lastMarksFrom, Finset.card_empty, add_zero] at hcard_cache ⊢
-          rw [Finset.card_insert_of_notMem hp_top]
-          omega
-        · rw [hcache_eq]
-          exact validStep_insert hlt hp_cache
-      · have hCcard : m.cache.card = k := le_antisymm hle_k (Nat.not_lt.mp hlt)
-        have hCne : m.cache.Nonempty := Finset.card_pos.mp (hCcard ▸ hk)
-        simp only [hlt, ↓reduceIte, dite_eq_left hCne, PMF.mem_support_map_iff,
-          mem_support_uniformOfFinset_iff] at hm'
-        obtain ⟨e, he_cache, rfl⟩ := hm'
-        set rawLvs := m.levels ++ [⟨m.top, k - 1, m.cache.erase e⟩]
-        set lvs' := dropZeroQuota PartLevel.quota rawLvs
-        have hraw : ValidLevelsRaw k ∅ ∅ rawLvs := by
-          refine validLevelsRaw_append_singleton (validLevelsFrom_toRaw hm.1) ?_ (by dsimp; omega)
-            ?_ ?_ ?_
-          · simpa only [Finset.union_empty] using hm.2.1
-          · dsimp only
-            change k - 1 + 1 = m.top.card + (lastMarks m.levels).card
-            rw [← hcard_cache, hCcard]
-            omega
-          · exact Finset.erase_subset e m.cache
-          · dsimp only
-            rw [Finset.card_erase_of_mem he_cache, hCcard]
-        have hdrop_last : lastMarks lvs' = m.cache.erase e := by
-          rw [lastMarks_dropZeroQuota _ (validLevelsRaw_marks_card hraw)]
-          simp [rawLvs, lastMarks, lastMarksFrom_append, lastMarksFrom]
-        have hdisj_new : Disjoint ({p} : Finset α) (levelsPages lvs') := by
-          refine (Finset.disjoint_singleton_left.mpr ?_).mono_right
-            (levelsPages_dropZeroQuota_subset _)
-          rw [levelsPages_append]
-          simp [levelsPages, hp_lvs, hp_top]
-        have hsum_new : ({p} : Finset α).card + (lastMarks lvs').card = k := by
-          rw [hdrop_last, Finset.card_singleton, Finset.card_erase_of_mem he_cache, hCcard]
-          omega
-        refine ⟨⟨validLevelsRaw_dropZeroQuota hraw, hdisj_new, hsum_new.le, fun _ => hsum_new⟩, ?_⟩
-        have hcache_eq : (⟨lvs', {p}⟩ : PartMem α).cache = insert p (m.cache.erase e) := by
-          rw [PartMem.cache, hdrop_last, Finset.singleton_union]
-        rw [hcache_eq]
-        exact validStep_replace hle_k hp_cache he_cache
+        · exact Finset.erase_subset e m.cache
+        · dsimp only
+          rw [Finset.card_erase_of_mem he_cache, hCcard]
+      have hdrop_last : lastMarks lvs' = m.cache.erase e := by
+        rw [lastMarks_dropZeroQuota _ (validLevelsRaw_marks_card hraw)]
+        simp [rawLvs, lastMarks, lastMarksFrom_append, lastMarksFrom]
+      have hdisj_new : Disjoint ({p} : Finset α) (levelsPages lvs') := by
+        refine (Finset.disjoint_singleton_left.mpr ?_).mono_right
+          (levelsPages_dropZeroQuota_subset _)
+        rw [levelsPages_append]
+        simp [levelsPages, hp_lvs, hp_top]
+      have hsum_new : ({p} : Finset α).card + (lastMarks lvs').card = k := by
+        rw [hdrop_last, Finset.card_singleton, Finset.card_erase_of_mem he_cache, hCcard]
+        omega
+      refine ⟨⟨validLevelsRaw_dropZeroQuota hraw, hdisj_new, hsum_new.le, fun _ => hsum_new⟩, ?_⟩
+      have hcache_eq : (⟨lvs', {p}⟩ : PartMem α).cache = insert p (m.cache.erase e) := by
+        rw [PartMem.cache, hdrop_last, Finset.singleton_union]
+      rw [hcache_eq]
+      exact validStep_replace hle_k hp_cache he_cache
+    · exact absurd (Finset.card_pos.mp (le_antisymm hle_k (Nat.not_lt.mp hlt) ▸ hk)) hne
 
 /-- **The McGeoch–Sleator Partition online strategy** ([McGeochSleator1991]) for
 `Paging.problem α k` (`0 < k`), packaged as a `BehavioralStrategy`. -/
@@ -1263,14 +1247,12 @@ private theorem levelsLaw_support_props {k : ℕ} {seen prev : Finset α}
       lastMarksFrom prev lvs ⊆ blocksPages bs ∪ prev := by
   induction bs generalizing seen prev lvs with
   | nil =>
-    simp only [levelsLaw, PMF.support_pure, Set.mem_singleton_iff] at hlvs
-    subst hlvs
+    supp_cases hlvs [levelsLaw]
     exact ⟨rfl, rfl, rfl, by simp [lastMarksFrom, blocksPages]⟩
   | cons b bs ih =>
     obtain ⟨hd, _, hqeq, hrest⟩ := hbs
     obtain ⟨_, hne⟩ := elig_card_and_nonempty hd hprev hqeq
-    simp only [levelsLaw_cons hne, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hlvs
-    obtain ⟨M, hM, rest, hrest_supp, rfl⟩ := hlvs
+    supp_cases hlvs [levelsLaw_cons hne] with ⟨M, hM, rest, hrest_supp, rfl⟩
     obtain ⟨hMsub, hMseen, hMcard⟩ := mem_support_uniformPowerset_elig hprev hM
     obtain ⟨hmap, hpages, hlast_card, hlast_sub⟩ := ih (hMcard.symm ▸ hrest) hMseen hrest_supp
     refine ⟨by simp [hmap], by simp [levelsPages, blocksPages, hpages], by

@@ -83,14 +83,11 @@ theorem computableInPolyTime_bcsExtractTable (d : ℕ)
       (fun a => bcsExtractTable decSym defaultSym (tr_MT a) d (rt a))
       encIn (encOracleTable d encSym) := by
   refine ComputableInPolyTime.finFn fun idx => ?_
-  have hleaf := computableInPolyTime_extractLeafFromTrace d htr hrt
-    (ComputableInPolyTime.const idx.val)
-  convert hleaf.optionElimWithInput (body := fun _ bits => decSym bits)
-    (ComputableInPolyTime.const defaultSym)
-    (hdec.comp (ComputableInPolyTime.snd encIn encBits)) using 1
-  funext a
-  simp only [bcsExtractTable]
-  cases extractLeafFromTrace (tr_MT a) d (rt a) idx.val <;> rfl
+  refine (by polytime : ComputableInPolyTime
+      (fun a => (extractLeafFromTrace (tr_MT a) d (rt a) idx.val).elim defaultSym decSym)
+      encIn encSym).of_enc_eq fun a => by
+    simp only [bcsExtractTable]
+    cases extractLeafFromTrace (tr_MT a) d (rt a) idx.val <;> rfl
 
 /-- Straight-line extraction of all `r` committed round oracle tables from a Merkle trace
 (`bcsExtractOracles`) runs in polynomial time. -/
@@ -190,19 +187,18 @@ theorem computableInPolyTime_bcsExtractTraceCollision
       encIn (encProd encBits encBits) := by
   let encElem : ((Fin r × Fin (2 ^ d)) × MerkleOpening Sym) ↪ List Bool :=
     encProd (encIOPQuery r d) (encMerkleOpeningOf Sym encSym)
-  have hfind := computableInPolyTime_bcsFindTraceConflict hqueries hhFS htr hx hprf
+  have _ := computableInPolyTime_bcsFindTraceConflict hqueries hhFS htr hx hprf
   have hfst := ComputableInPolyTime.fst encIn encElem
-  have hcol : ComputableInPolyTime
+  have _ : ComputableInPolyTime
       (fun p : γ × ((Fin r × Fin (2 ^ d)) × MerkleOpening Sym) =>
         extractTraceCollision H (k p.1) (tr_MT p.1) p.2.1.2.val (encSym p.2.2.leaf) p.2.2.path)
       (encProd encIn encElem) (encProd encBits encBits) :=
     computableInPolyTime_extractTraceCollision hH hlen
       (hk.comp hfst) (htr.comp hfst) (by fun_prop) (by fun_prop) (by fun_prop)
-  convert hfind.optionElimWithInput
-    (body := fun a (e : (Fin r × Fin (2 ^ d)) × MerkleOpening Sym) =>
-      extractTraceCollision H (k a) (tr_MT a) e.1.2.val (encSym e.2.leaf) e.2.path)
-    (ComputableInPolyTime.const ([], [])) hcol using 1
-  funext a
+  refine (by polytime : ComputableInPolyTime
+      (fun a => (bcsFindTraceConflict iop encSym hFS (tr_MT a) (x a) (prf a)).elim ([], [])
+        fun e => extractTraceCollision H (k a) (tr_MT a) e.1.2.val (encSym e.2.leaf) e.2.path)
+      encIn (encProd encBits encBits)).of_enc_eq fun a => ?_
   unfold bcsExtractTraceCollision
   cases bcsFindTraceConflict iop encSym hFS (tr_MT a) (x a) (prf a) <;> rfl
 

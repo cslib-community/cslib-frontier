@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # The assignment graph of a 3CNF formula
@@ -456,17 +457,14 @@ theorem indepNum_assignmentGraph {φ : CNF ℕ} (h3 : ∀ c ∈ φ, c.length ≤
     push_cast
     ring
   rw [card_toFinset_vertices_assignmentGraph hφ, h7]
-  have hm : 0 < φ.length := List.length_pos_iff.2 (by rintro rfl; simp at hφ)
-  have hm' : (0 : ℝ) < φ.length := by exact_mod_cast hm
+  have hm' : (0 : ℝ) < φ.length := by
+    exact_mod_cast List.length_pos_iff.2 (by rintro rfl; simp at hφ)
   apply le_antisymm
   · obtain ⟨S, hSV, hS⟩ := mem_IndependentSet_iff.1
       (Graph.indepNum_mem_IndependentSet (assignmentGraph φ))
     obtain ⟨σ, hσ⟩ := exists_card_add_countUnsat_le_of_assignmentGraph h3 hφ hSV hS.isIndepSet
-    have hc : S.card = (assignmentGraph φ).indepNum := hS.card_eq
     have hle := (le_div_iff₀ hm').1 (φ.unsatVal_le σ)
-    have hcast : (S.card : ℝ) + φ.countUnsat σ ≤ φ.length := by exact_mod_cast hσ
-    rw [← hc]
-    nlinarith
+    cast_nlinarith [hS.card_eq]
   · obtain ⟨σ, hσ⟩ := φ.exists_countUnsat_div_eq_unsatVal
     have h := length_sub_countUnsat_le_indepNum_assignmentGraph h3 hφ σ
     rw [← hσ, sub_mul, div_mul_cancel₀ _ hm'.ne', one_mul,

@@ -39,7 +39,7 @@ def params : GateVector.Params :=
 
 /-- Observe completed prefixes while distinguishing an active interpolation call. -/
 def observe : GateVector.State 0 (Fin 1) → Option (ℕ × List ℕ) :=
-  Sum.elim (fun (_, cursor, values) => some (cursor, values)) (fun _ => none)
+  Sum.elim (fun st => some (st.chunk, st.values)) (fun _ => none)
 
 example : (GateVector.machine haltedControl code).halted
     (GateVector.initial (params.1, 0)) = true := by decide
@@ -57,9 +57,16 @@ example : (GateVector.machine haltedControl code).halted
     ((GateVector.machine haltedControl code).runFrom [true]
       (GateVector.initial params) 6) = true := by decide
 
-example : GateVector.resume (params, 1, [4])
+-- `GateVector.encCaller` preserves the exact encoded words of the former tuple encoding.
+example (s : GateVector.CallerState) :
+    GateVector.encCaller s =
+      encProd GateVector.encParams (encProd encNat (encList encNat))
+        (s.params, s.chunk, s.values) :=
+  rfl
+
+example : GateVector.resume ⟨params, 1, [4]⟩
     (.inl ⟨params.1, 0, 35⟩ : Interpolation.State 0 (Fin 1)) =
-      (params, 2, [4, 1]) := rfl
+      ⟨params, 2, [4, 1]⟩ := rfl
 
 example : NormalizePoint.normalize 17 [17, 18, 33] = [0, 1, 16] := by decide
 

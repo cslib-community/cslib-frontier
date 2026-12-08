@@ -58,11 +58,11 @@ variable (evalK : ℕ → List Bool → List Bool × List Bool)
   let tag := selectorTag (selectorInput x)
   if tag.1 then
     if tag.2 then [] else
-      let (p, pk, seed) := zeroInput x
-      let j := p.zeroChoiceJob pk seed
+      let z := zeroInput x
+      let j := z.parameters.zeroChoiceJob z.targetKey z.tape
       j.zeroKeySeeds.map (fun t => .key (j.primitive.n, t)) ++
         (j.zeroEncryptionCalls (j.zeroKeys evalK)).map .encrypt ++
-        [.choose (p.zeroChoiceArg evalK evalE pk seed)]
+        [.choose (z.parameters.zeroChoiceArg evalK evalE z.targetKey z.tape)]
   else
     let j := linkJob x
     j.linkSeeds.map fun t => .key (j.primitive.n, t)
@@ -70,12 +70,11 @@ variable (evalK : ℕ → List Bool → List Bool × List Bool)
 /-- Participating calls after decoding the original saved tags, including the selected external
 guess and any native encryptions used to assemble its spliced public artifact. -/
 @[expose] def ModLeveledGuessInput.guessCalls (x : ModLeveledGuessInput) : List GameCall :=
-  let (_, state, _, _) := x
-  if state.headD true then
-    if state.tail.headD true then [] else [.guess (directArg x)]
+  if x.state.headD true then
+    if x.state.tail.headD true then [] else [.guess (directArg x)]
   else if (spliceLayout (core x)).1 then
     (job x).encryptionCalls.map .encrypt ++
-      withTestArgs evalCh evalE (state.tail.headD true) (testArg evalE x)
+      withTestArgs evalCh evalE (x.state.tail.headD true) (testArg evalE x)
         fun c e g => [.choose c, .encrypt e, .guess g]
   else []
 
@@ -175,8 +174,8 @@ private theorem choiceCost_congr (P Q R : ℕ → ℕ) (time : Bool) (x : Choice
   · by_cases h₂ : tag.2 = true
     · simp [choiceCost, choiceBranchCost, ← htag, h₁, h₂]
     · let z := zeroInput x
-      let j := z.1.zeroChoiceJob z.targetKey z.tape
-      let arg := z.1.zeroChoiceArg evalK evalE z.targetKey z.tape
+      let j := z.parameters.zeroChoiceJob z.targetKey z.tape
+      let arg := z.parameters.zeroChoiceArg evalK evalE z.targetKey z.tape
       change ∀ a ∈ choiceCalls evalK evalE x, _ at h
       simp only [choiceCalls, ← htag, h₁, h₂,
         ite_true, Bool.false_eq_true, ite_false, List.forall_mem_append, List.forall_mem_map,
@@ -188,8 +187,7 @@ private theorem choiceCost_congr (P Q R : ℕ → ℕ) (time : Bool) (x : Choice
       change r (.choose arg) = s (.choose arg) at hc
       simp only [choiceCost, choiceBranchCost, ← htag,
         h₁, h₂, ite_true, Bool.false_eq_true, ite_false, Function.comp_apply]
-      dsimp only [j, arg, z, ChoiceInput.targetKey, ChoiceInput.tape,
-        Function.comp_apply] at hk' he' hc
+      dsimp only [j, arg, z] at hk' he' hc
       rw [hk', he', hc]
   · simp only [choiceCalls, ← htag, h₁, Bool.false_eq_true, ite_false, List.forall_mem_map] at h
     have hkey := listMax_congr_mem h
@@ -206,7 +204,7 @@ private theorem guessCost_congr (P D : ℕ → ℕ) (time : Bool) (x : ModLevele
     ModLeveledGuessInput.componentCost P D time evalCh evalE
       (s ∘ .choose) (s ∘ .encrypt) (s ∘ .guess) x := by
   obtain ⟨p, state, ct, tape⟩ := x
-  let x : ModLeveledGuessInput := (p, state, ct, tape)
+  let x : ModLeveledGuessInput := ⟨p, state, ct, tape⟩
   by_cases h₁ : state.headD true = true
   · by_cases h₂ : state.tail.headD true = true
     · simp only [componentCost, cost, h₁, h₂, ite_true]
@@ -217,7 +215,7 @@ private theorem guessCost_congr (P D : ℕ → ℕ) (time : Bool) (x : ModLevele
         congrArg ((encModLeveledGuessReplay x).length + ·) h
   · by_cases enabled : (spliceLayout (core x)).1 = true
     · change ∀ a ∈ guessCalls evalE evalCh x, _ at h
-      simp only [guessCalls, show x.2.1 = state from rfl, h₁, enabled,
+      simp only [guessCalls, show x.state = state from rfl, h₁, enabled,
         Bool.false_eq_true, ite_false, ite_true,
         List.forall_mem_append, List.forall_mem_map] at h
       obtain ⟨he, ht⟩ := h
@@ -231,11 +229,11 @@ private theorem guessCost_congr (P D : ℕ → ℕ) (time : Bool) (x : ModLevele
         simp only [testCost, withTestArgs, Function.comp_apply, ht.1, ht.2.1, ht.2.2]
       change componentCost P D time evalCh evalE _ _ _ x =
         componentCost P D time evalCh evalE _ _ _ x
-      simp only [componentCost, cost, show x.2.1 = state from rfl, h₁, enabled,
+      simp only [componentCost, cost, show x.state = state from rfl, h₁, enabled,
         Bool.false_eq_true, ite_false, ite_true, artifactCost, hs, htest]
     · change componentCost P D time evalCh evalE _ _ _ x =
         componentCost P D time evalCh evalE _ _ _ x
-      simp only [componentCost, cost, show x.2.1 = state from rfl, h₁, enabled,
+      simp only [componentCost, cost, show x.state = state from rfl, h₁, enabled,
         Bool.false_eq_true, ite_false]
 
 /-- The whole native resource expression depends on the supplied callback clocks only through

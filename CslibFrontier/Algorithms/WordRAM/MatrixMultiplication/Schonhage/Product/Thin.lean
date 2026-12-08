@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.Width
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Quantitative saving for actual native queried products
@@ -45,23 +46,15 @@ public theorem thin_timeBound (m N : ℕ) (qs : List (Fin N × Fin N))
   have hc : (tiles (19 * m) m N).card = numBands (19 * m) m N ^ 2 := by
     simp only [tiles, Finset.card_product, Finset.card_range, pow_two]
   rw [hc] at htiles
-  have hprepR : ((1 + N * D m + 2 ^ (19 * m) +
-      2 * numBands (19 * m) m N * 10 ^ (19 * m) : ℕ) : ℝ) ≤
-      5 * ((numBands (19 * m) m N * 10 ^ (19 * m) : ℕ) : ℝ) := by
-    exact_mod_cast preparation_shape_le hm hNpos
-  have hHR : ((10 ^ (19 * m) : ℕ) : ℝ) ≤
-      ((numBands (19 * m) m N * 10 ^ (19 * m) : ℕ) : ℝ) := by
-    exact_mod_cast Nat.le_mul_of_pos_left _ (numBands_pos hm hNpos)
   have hshape : ((1 + N * D m + qs.length + 2 ^ (19 * m) +
       (numBands (19 * m) m N + 1) * 10 ^ (19 * m) + numBands (19 * m) m N ^ 2 +
         ∑ T ∈ tiles (19 * m) m N,
           (leaves (wantedStrings (MaskTable.layout hm) qs.toFinset T.1 T.2)).card : ℕ) : ℝ) ≤
       65 * ((D m : ℝ) ^ (-(1 / 18 : ℝ)) * (N : ℝ) ^ 2) + qs.length := by
     have hnonneg : 0 ≤ (D m : ℝ) ^ (-(1 / 18 : ℝ)) * (N : ℝ) ^ 2 := by positivity
-    push_cast at hprepR hHR henc htiles hleaves ⊢
-    nlinarith only [hprepR, hHR, henc, htiles, hleaves, hnonneg,
-      Nat.cast_nonneg (α := ℝ) (K (19 * m) m), Nat.cast_nonneg (α := ℝ) qs.toFinset.card,
-      Nat.cast_nonneg (α := ℝ) (N * D m), Nat.cast_nonneg (α := ℝ) (2 ^ (19 * m))]
+    cast_nlinarith only [preparation_shape_le hm hNpos,
+      Nat.le_mul_of_pos_left (10 ^ (19 * m)) (numBands_pos hm hNpos),
+      henc, htiles, hleaves, hnonneg]
   refine (Nat.cast_le.mpr (timeBound_le hm qs)).trans ?_
   rw [Nat.cast_mul, Nat.cast_mul, Nat.cast_ofNat]
   exact mul_le_mul_of_nonneg_left hshape (by positivity)

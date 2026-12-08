@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -182,7 +182,6 @@ theorem child_cost_mul_accuracy_le {s K A a a' u u' : ℝ} (hs : 2 < s) (hA : 0 
         (2 : ℝ) ^ (-precision K A m i' a' u') ≤
       (2 : ℝ) ^ (-precision K A M i a u - A + ((M : ℝ) - m) / K) *
         (2 : ℝ) ^ (-scaleMargin s * |Real.logb 2 (a' / a)|) := by
-  have hi' : (i' : ℝ) + 1 ≤ i := by exact_mod_cast hi
   have hlog : 0 ≤ Real.logb 2 (u' / u) :=
     Real.logb_nonneg (by norm_num) ((le_div_iff₀ hu).2 (by simpa using huu'))
   rw [child_cost_mul_accuracy (by linarith) M m i i' ha ha' hu (hu.trans_le huu')]
@@ -192,7 +191,7 @@ theorem child_cost_mul_accuracy_le {s K A a a' u u' : ℝ} (hs : 2 < s) (hA : 0 
         (Real.rpow_le_one_of_one_le_of_nonpos (by norm_num)
           (mul_nonpos_of_nonpos_of_nonneg (neg_nonpos.mpr (scaleMargin_pos hs).le) hlog))
     _ ≤ _ := mul_le_mul_of_nonneg_right
-        (Real.rpow_le_rpow_of_exponent_le (by norm_num) (by nlinarith)) (by positivity)
+        (Real.rpow_le_rpow_of_exponent_le (by norm_num) (by cast_nlinarith)) (by positivity)
 
 /-- A child rate only needs to dominate a fixed multiple of the bin rate. The resulting constant
 is exactly `2 ^ (-log₂ c / 2)`; the geometric decay is still measured at the actual bin offset.

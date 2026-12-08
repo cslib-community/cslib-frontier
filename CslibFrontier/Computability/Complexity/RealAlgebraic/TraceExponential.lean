@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.RealAlgebraic.CoefficientEv
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.Factorial
 public import CslibFrontier.Foundations.Data.Polynomial.FiniteExponential
 import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.PolynomialEvaluation
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Modular coefficients of a finite exponential
@@ -91,21 +92,21 @@ theorem truncatedExponentialResidue_mem (E : Decoder enc) {p D z : α → ℕ}
     (hc : c ∈ CountingFunction a (encProd enc encNat) encNat) :
     (fun w => truncatedExponentialResidue (p w) (D w) (z w) (fun k => c (w, k))) ∈
       CountingFunction (max (a + 1) 3 + 1) enc encNat := by
-  have hp' := hp.comp (ComputableInPolyTime.fst enc encNat)
-  have hs := polynomialResidue_mem E hp hD hz hc
-  have hs' := CountingFunction.preprocess (input := encProd enc encNat) hs
-    (g := fun q : α × ℕ => q.1) (ComputableInPolyTime.fst enc encNat)
+  have hp' : ComputableInPolyTime (fun q : α × ℕ => p q.1) (encProd enc encNat) encNat := by
+    polytime
+  have hs' := CountingFunction.preprocess (input := encProd enc encNat)
+    (polynomialResidue_mem E hp hD hz hc) (g := fun q : α × ℕ => q.1) (by polytime)
   have hfac := CountingFunction.preprocess (input := encProd enc encNat) factorialResidue_mem
-    (g := fun q : α × ℕ => (p q.1, q.2)) (hp'.prod (ComputableInPolyTime.snd _ _))
+    (g := fun q : α × ℕ => (p q.1, q.2)) (by polytime)
   have hinv := CountingFunction.powMod (a := max (a + 1) 3)
     (CountingFunction.of_polyTime hp') (CountingFunction.mono (Nat.le_max_right _ _) hfac)
-    (CountingFunction.of_polyTime (ComputableInPolyTime.binary_sub' hp' (.const 2)))
+    (CountingFunction.of_polyTime (f := fun q : α × ℕ => p q.1 - 2) (by polytime))
   have hpower := CountingFunction.powMod (a := max (a + 1) 3)
     (CountingFunction.of_polyTime hp') (CountingFunction.mono (Nat.le_max_left _ _) hs')
-    (CountingFunction.of_polyTime (ComputableInPolyTime.snd enc encNat))
+    (CountingFunction.of_polyTime (f := fun q : α × ℕ => q.2) (by polytime))
   exact CountingFunction.nat_mod
     (CountingFunction.sum_range E (CountingFunction.nat_mul hinv hpower)
-      (ComputableInPolyTime.binary_add' hD (.const 1)))
+      (r := fun w => D w + 1) (by polytime))
     (CountingFunction.of_polyTime hp)
 
 /-- Indexed truncated-exponential coefficients are available at fixed depth.
@@ -119,15 +120,13 @@ theorem truncatedExponentialCoefficient_mem (E : Decoder enc) {p D k : α → �
       CountingFunction (max (a + 1) 3 + 2) enc encNat := by
   have hc' := CountingFunction.preprocess
     (input := encProd (encProd enc encNat) encNat) hc
-    (g := fun q : (α × ℕ) × ℕ => (q.1.1, q.2)) (by fun_prop)
+    (g := fun q : (α × ℕ) × ℕ => (q.1.1, q.2)) (by polytime)
   -- Specify evaluator arguments so inference does not unfold their aggregation sums.
   have heval :=
     truncatedExponentialResidue_mem (a := a) (enc := encProd enc encNat)
       (p := fun q => p q.1) (D := fun q => D q.1) (z := fun q => q.2)
       (c := fun q => c (q.1.1, q.2)) (Decoder.pair E Decoder.nat)
-      (hp.comp (ComputableInPolyTime.fst enc encNat))
-      (hD.comp (ComputableInPolyTime.fst enc encNat))
-      (ComputableInPolyTime.snd enc encNat) hc'
+      (by polytime) (by polytime) (by polytime) hc'
   exact coefficientResidue_mem (a := max (a + 1) 3 + 1) (p := p) (k := k)
     (value := fun q => truncatedExponentialResidue (p q.1) (D q.1) q.2
       (fun i => c (q.1, i))) E hp hk heval

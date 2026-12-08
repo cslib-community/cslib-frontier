@@ -460,7 +460,7 @@ private theorem realizes_dtScanEdgeStep : Realizes .exact
     (WordEncoding.encode (α := DTScanState)) dtScanEdgeStepSafe (fun _ _ => 0) := by
   unfold dtScanEdgeStep; realize
   all_goals
-    obtain ⟨h16, hidx, hhi, hmul, hor, hv⟩ := h; have hfront := hmem.frontier_fits
+    obtain ⟨h16, hidx, hhi, hmul, hor, hv⟩ := h
     dsimp only [dtScanEdgeStep, StateTransitionSpec.clientHistory] at hv
     simp only [StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
       StateTransitionSpec.stepFn, Memory.read, Memory.step_read, Memory.valid] at hv
@@ -487,7 +487,7 @@ private theorem realizes_dtFillOrigStep : Realizes .exact
     (WordEncoding.encode (α := ℕ)) dtFillOrigStepSafe (fun _ _ => 0) := by
   unfold dtFillOrigStep; realize
   all_goals
-    obtain ⟨h16, hidx, hv⟩ := h; have hfront := hmem.frontier_fits
+    obtain ⟨h16, hidx, hv⟩ := h
     dsimp only [dtFillOrigStep, StateTransitionSpec.clientHistory] at hv
     simp only [StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
       StateTransitionSpec.stepFn, Memory.read, Memory.write, Memory.step_read, Memory.valid] at hv
@@ -512,7 +512,6 @@ private theorem realizes_dtWalkBranch : Realizes .exact
   realize
   all_goals
     obtain ⟨h16, hnode, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [dtWalkBranch, StateTransitionSpec.clientHistory] at hv
     simp only [StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
       StateTransitionSpec.stepFn, Memory.read, Memory.step_read, Memory.valid] at hv
@@ -537,7 +536,7 @@ private theorem realizes_dtWalkStep : Realizes .exact
     (WordEncoding.encode (α := ℕ)) dtWalkStepSafe (fun _ _ => 0) := by
   unfold dtWalkStep; realize [realizes_dtWalkBranch]
   all_goals
-    obtain ⟨h16, h1, hnode, hv⟩ := h; have hfront := hmem.frontier_fits
+    obtain ⟨h16, h1, hnode, hv⟩ := h
     dsimp only [dtWalkStep, StateTransitionSpec.clientHistory] at hv
     simp only [StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
       StateTransitionSpec.stepFn, Memory.read, Memory.step_read, Memory.valid] at hv
@@ -568,7 +567,7 @@ private theorem realizes_dtEmitStep : Realizes .exact
     (WordEncoding.encode (α := DTScanState)) dtEmitStepSafe (fun _ _ => 0) := by
   unfold dtEmitStep; realize [realizes_copy4] with hv
   all_goals
-    obtain ⟨h16, hidx, hmask, hlt, hcopy⟩ := h; have hfront := hmem.frontier_fits
+    obtain ⟨h16, hidx, hmask, hlt, hcopy⟩ := h
     dsimp only [dtEmitStep, StateTransitionSpec.clientHistory] at hv
     simp only [StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
       StateTransitionSpec.stepFn, Memory.read, Memory.step_read, Memory.valid] at hv
@@ -600,7 +599,6 @@ private theorem realizes_evalDTSetupWithSlotMap : Realizes .exact
   realize [realizes_dtScanEdgeStep]
   all_goals
     obtain ⟨h16, hnv, hmul, htb, hs1, hlt1, hlt2, hit⟩ := h
-    have hfront := hmem.frontier_fits
     have hw_sm : Fits w d.slotMap := hwords 4
     first
     | fits
@@ -642,10 +640,10 @@ private theorem realizes_evalDTRunTree : Realizes .exact
     evalDTRunTree (WordEncoding.encode (α := DTRunArgs)) (WordEncoding.encode (α := ℕ))
     evalDTRunTreeSafe (fun _ _ => 0) := by
   unfold evalDTRunTree
+  set_option realize.stageLoopEnv true in
   realize [realizes_dtFillOrigStep, realizes_dtWalkStep, realizes_dtEmitStep]
   all_goals
     obtain ⟨h16, hp, hle, hlt, hint, ham, hla, hd1, hl, hf, hw, he⟩ := h
-    have hfront := hmem.frontier_fits
     have hw_ep : Fits w d.setup.entryPtr := hwords 0
     have hw_ec : Fits w d.setup.edgeCount := hwords 1
     have hw_os : Fits w d.setup.origSlot := hwords 2
@@ -654,11 +652,12 @@ private theorem realizes_evalDTRunTree : Realizes .exact
     have hw_ob : Fits w d.outBase := hwords 5
     first
     | exact hle
+    | exact hf
+    | exact hw
+    | exact he
     | (rw [Nat.shiftLeft_eq, one_mul]; exact Nat.one_le_two_pow)
     | fits
-    | exact iterationSafe_imp hf (fun _ => rfl) (fun _ _ hs => ⟨by dsimp only; fits, hs⟩)
-    | exact iterationSafe_imp hw (fun _ => rfl) (fun _ _ hs => ⟨hint, hs⟩)
-    | exact iterationSafe_imp he (fun _ => rfl) (fun _ _ hs => hs)
+
 
 /-- Evaluates the precomputed optimal decision tree on a vertex-compacted simple graph `C_i`
 using a caller-supplied `slotMap` buffer of size `d.numVerts.choose 2`, emitting `F_i` at
@@ -744,7 +743,6 @@ theorem realizes_evalDecisionTreeProg : Realizes .exact
   realize [realizes_copy4, realizes_evalDTSetupWithSlotMap, realizes_evalDTRunTree]
   all_goals
     obtain ⟨h16, h1, h2⟩ := h
-    have hfront := hmem.frontier_fits
     have hw_tb : Fits w d.tableBase := hwords 0
     have hw_nv : Fits w d.numVerts := hwords 1
     have hw_ne : Fits w d.numEdges := hwords 2

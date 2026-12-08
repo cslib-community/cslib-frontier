@@ -33,7 +33,11 @@ register_result "sat-time-space-lower-bound" where
     readings differ: the lower bound for the ever-nonblank reading, whose class is larger, is \
     not proved here, and the audit row for Theorem 5.13 stays Partial for this reason. Not \
     proved here either: the source's Remark 5.14, that the theorem also holds for machines with \
-    random access to their tapes; the golden-ratio and 2 cos(π/7) exponents; co-nondeterministic \
-    or nondeterministic variants."
+    random access to their tapes; its golden-ratio statement in full (for multitape machines a \
+    step towards it is exists_SAT_notMem_TISP_rpow_of_lt_goldenRatio, which on a sequential \
+    input tape is not a frontier bound either: Williams (2006, Section 1.5, footnote 1) reports \
+    T·S = Ω(n²/polylog n) for SAT on multitape machines, by Santhanam's reduction, not proved \
+    here); the \
+    2 cos(π/7) exponent; co-nondeterministic or nondeterministic variants."
   reviewNote := "Not yet checked against the source by a non-author. The authoring agents read \
     the listed pages of the web draft, not the printed book."

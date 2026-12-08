@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.AcceptCount
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ReplayVerdict
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.StateFlags
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Alternating time within deterministic space
@@ -196,7 +197,6 @@ theorem computableInSpace_gameValue {m : α → ℕ}
     fun a u hu => ?_).weaken (.of_le_linear 7 3 fun a => by
       have := Nat.log2_le_self (enc a).length
       omega)
-  simp only [encProd_apply, List.length_append, length_delimit, encBits_apply]
-  omega
+  enc_len
 
 end Turing.MultiTapeATM

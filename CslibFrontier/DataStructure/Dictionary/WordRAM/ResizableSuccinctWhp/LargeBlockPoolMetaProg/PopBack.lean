@@ -17,7 +17,7 @@ import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.StrideOmega
 import Mathlib.Tactic.Ring
 
 /-!
@@ -30,7 +30,6 @@ specifications (preserving `BktMetaOtherFrame`) and parameter-free `RealizesBoun
 
 ## Main definitions & results
 
-- `encOptSwap`: encodes `Option PhysSwap` as `ℕ × (ℕ × ℕ)`.
 - `swapTailCoordsProg`, `swapTailCoordsProg_framedTriple`, `realizesBounded_swapTailCoords`:
   swap two live tail coordinates in `tailRingReg` / `tailOwnerReg` (`cost ≤ 44`).
 - `freeTbProg`, `freeTbProg_framedTriple`, `realizesBounded_freeTb`: push a tail-block ID
@@ -55,11 +54,6 @@ open Cslib.DataStructure.WordRAM.Resizable
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.WordRAM
 open Cslib.WordRAM.Realization
-
-/-- Encodes `Option PhysSwap` into `ℕ × (ℕ × ℕ)` (`0` for `none`, `(1, (p₁, p₂))` for `some`). -/
-@[expose] def encOptSwap : Option PhysSwap → ℕ × (ℕ × ℕ)
-  | none => (0, (0, 0))
-  | some sw => (1, (sw.p₁, sw.p₂))
 
 private def swapTailReadProg :
     BlockPoolLayout × (ℕ × ℕ) → Memory.Prog (ℕ × (ℕ × (ℕ × (ℕ × (ℕ × ℕ)))))
@@ -596,7 +590,8 @@ theorem realizesBounded_swapTailCoords :
        unfold Fits at *
        omega)
 
-private def unresRemoveAtProg : BlockPoolLayout × ℕ → Memory.Prog Unit
+/-- Remove index `idx` from `unresStack` via swap-with-last (`cost ≤ 14`). -/
+def unresRemoveAtProg : BlockPoolLayout × ℕ → Memory.Prog Unit
   | (L, idx) => do
     let ulen ← Memory.read (L.hdrBase + 1)
     let lastIdx := ulen - 1
@@ -681,7 +676,8 @@ private theorem unresRemoveAt_tail_ft {w idx : ℕ} {L : BlockPoolLayout}
       up.h2, fun i hi _ => (up.h2_ne _ (by omega)).trans (hb2_rd (by omega)), fun Q hQ => by
         rw [ite_eq_right (fun h => hnl h.1), up.h2_ne _ (by omega), hb2_rd (by omega)]⟩
 
-private theorem unresRemoveAtProg_framedTriple {w idx : ℕ} {L : BlockPoolLayout}
+/-- `FramedTriple` specification for `unresRemoveAtProg` (`cost ≤ 14`). -/
+theorem unresRemoveAtProg_framedTriple {w idx : ℕ} {L : BlockPoolLayout}
     {s₀ : Memory.State} (hval : L.Valid w) (hwf : Memory.WellFormed w s₀)
     (hfr : L.inFrontier s₀.frontier) (hu_pos : 0 < s₀.mem (L.hdrBase + 1))
     (hu_le : s₀.mem (L.hdrBase + 1) ≤ L.maxBlks) (hidx : idx < s₀.mem (L.hdrBase + 1))
@@ -719,7 +715,8 @@ private theorem unresRemoveAtProg_framedTriple {w idx : ℕ} {L : BlockPoolLayou
     fun _ s2 ⟨_, f2, hw2, h2, h2_ne⟩ hm2 => ?_
   exact unresRemoveAt_tail_ft hval hw2 hfr hu_le hidx hPl ⟨hm1, f1, h1, h1_ne, hm2, f2, h2, h2_ne⟩
 
-private theorem realizesBounded_unresRemoveAt :
+/-- Parameter-free `RealizesBounded .exact` certificate for `unresRemoveAtProg`. -/
+theorem realizesBounded_unresRemoveAt :
     RealizesBounded .exact unresRemoveAtProg
       (WordEncoding.encode (α := BlockPoolLayout × ℕ)) (WordEncoding.encode (α := Unit))
       (fun w (L, idx) s => L.Valid w ∧ L.inFrontier s.frontier ∧ 0 < s.mem (L.hdrBase + 1) ∧
@@ -741,8 +738,7 @@ private theorem realizesBounded_unresRemoveAt :
     dsimp only [BlockPoolLayout.rdUnresStack] at *
   all_goals
     have h16 : 16 * L.M * L.K = 2 * (8 * L.M * L.K) := by ring
-    unfold Fits at *
-    omega
+    first | fits | omega
 
 /-- Push tail-block ID `tb` back onto `freeTbStack` (`cost ≤ 6`). -/
 def freeTbProg : BlockPoolLayout × ℕ → Memory.Prog Unit
@@ -768,10 +764,7 @@ theorem freeTbProg_framedTriple {w tb : ℕ} {L : BlockPoolLayout} {s₀ : Memor
   have hpb := ptr_bounds hval
   have hb_hdr := (BlockPoolLayout.inFrontier_bounds hfr).1
   have hft_fit : Fits w (s₀.mem (L.hdrBase + 3) + 1) := by
-    have hK8 : 8 * L.M ≤ 8 * L.M * L.K := Nat.le_mul_of_pos_right _ hval.K_pos
-    have h816 : 8 * L.M * L.K ≤ 16 * L.M * L.K := Nat.mul_le_mul_right L.K (by omega)
-    have h16 : 8 * L.M * L.K < 2 ^ w := h816.trans_lt hval.fit_tailOwner
-    exact (by omega : s₀.mem (L.hdrBase + 3) + 1 ≤ 8 * L.M).trans_lt (hK8.trans_lt h16)
+    stride_omega [hval.K_pos, hval.fit_tailOwner, Nat.le_mul_of_pos_right (8 * L.M) hval.K_pos]
   unfold freeTbProg
   dsimp only
   refine (show Memory.FramedTriple w s₀ _ ((4 + 1) + 1) (L.hdrReg ∪ L.tailRingReg) _ from
@@ -794,8 +787,7 @@ theorem freeTbProg_framedTriple {w tb : ℕ} {L : BlockPoolLayout} {s₀ : Memor
           hd.1.2.2.1 (BlockPoolLayout.tb_idx_lt hi).1 hm2).trans (h1_ne _ (by omega)),
       fun b hb rk hrk => by
         have hlt : b * (6 * L.K) + rk < 6 * L.M * L.K := by
-          have : (b + 1) * (6 * L.K) ≤ L.M * (6 * L.K) := Nat.mul_le_mul_right _ hb
-          nlinarith
+          stride_omega [show 6 * L.M * L.K = L.M * (6 * L.K) by ring]
         exact (rdPacked_eq_of_modifies_disj hval hfr1 L.reg_sub_fp.2.2.2.1
           hd.1.2.2.1 (BlockPoolLayout.tailRing_idx_lt hb hrk) hm2).trans
           (h1_ne _ (by omega)),
@@ -821,12 +813,9 @@ theorem realizesBounded_freeTb :
     have htr_lt := (BlockPoolLayout.tb_idx_lt hft).1
     dsimp only at *
   all_goals
-    have hK8 : 8 * L.M ≤ 8 * L.M * L.K := Nat.le_mul_of_pos_right _ hval.K_pos
-    have h816 : 8 * L.M * L.K ≤ 16 * L.M * L.K := Nat.mul_le_mul_right L.K (by omega)
-    have := Nat.le_add_right (6 * L.M * L.K) (2 * s.mem (L.hdrBase + 3))
+    have h8M : 8 * L.M < 2 ^ w := by stride_omega [Nat.le_mul_of_pos_right (8 * L.M) hval.K_pos]
     have htr_fit := htr_lt.trans hval.fits_tailRingCap
-    unfold Fits at *
-    omega
+    first | fits | omega
 
 private def prepPopT2Prog : BlockPoolLayout × ℕ → Memory.Prog ℕ
   | (L, nSide) =>
@@ -1285,14 +1274,11 @@ private theorem commitPop_pre_facts {b : ℕ} {L : BlockPoolLayout} {bp : BlockP
   have hbf_lt : bp.bFull < L.maxBlks := hcv.bFull_lt_maxBlks (hK ▸ hrep.nSide_lt)
   refine ⟨hr_pos, hn_pos, ?_, ?_⟩
   · intro hr
-    unfold BlockPoolState.commitPopBktBack BlockPoolState.bFull
+    unfold BlockPoolState.commitPopBktBack
     rw [ite_eq_left hr]
-    dsimp only
-    have := bp.nSide_eq
-    have hrm : bp.rem < bp.K := Nat.mod_lt _ hcv.K_pos
-    have h1 : bp.nSide - 1 = bp.bFull * bp.K + (bp.rem - 1) := by omega
-    rw [h1, Nat.add_comm, Nat.add_mul_div_right _ _ hcv.K_pos, Nat.div_eq_of_lt (by omega)]
-    exact Nat.zero_add _
+    change (bp.nSide - 1) / bp.K = bp.bFull
+    stride_omega [bp.nSide_eq, hcv.K_pos, Nat.mul_comm bp.K ((bp.nSide - 1) / bp.K),
+      show bp.rem < bp.K from Nat.mod_lt bp.nSide hcv.K_pos]
   · intro hr0
     obtain ⟨hBf, ht0⟩ := hpt.2.2 hr0
     have hpos := (hcv.unres_bwd (bp.bFull - 1) (by omega) ht0).1
@@ -1306,17 +1292,11 @@ private theorem commitPop_pre_facts {b : ℕ} {L : BlockPoolLayout} {bp : BlockP
     have hft_lt : bp.freeTbTop < 8 * L.M :=
       hrep.M_eq ▸ hcv.freeTb_push_lt le_rfl (Or.inl hcv.blkTag_top)
     have hbf' : (bp.commitPopBktBack b).bFull = bp.bFull - 1 := by
-      have hKp := hcv.K_pos
-      have hns := bp.nSide_eq
-      have hsub := Nat.sub_add_cancel hBf
-      have h1 : bp.nSide - 1 = (bp.bFull - 1) * bp.K + (bp.K - 1) := by
-        rw [← hsub, Nat.add_mul, one_mul, hr0, add_zero] at hns
-        omega
-      unfold BlockPoolState.commitPopBktBack BlockPoolState.bFull at h1 ⊢
+      unfold BlockPoolState.commitPopBktBack
       rw [ite_eq_right (by omega : ¬ 0 < bp.rem)]
-      dsimp only [BlockPoolState.freeTb, BlockPoolState.unresRemoveAt]
-      rw [h1, Nat.add_comm, Nat.add_mul_div_right _ _ hcv.K_pos,
-        Nat.div_eq_of_lt (Nat.sub_lt hcv.K_pos Nat.one_pos), zero_add]
+      change (bp.nSide - 1) / bp.K = bp.bFull - 1
+      stride_omega [bp.nSide_eq, hcv.K_pos, Nat.sub_mul bp.bFull 1 bp.K, Nat.one_mul bp.K,
+        Nat.mul_comm bp.K ((bp.nSide - 1) / bp.K)]
     exact ⟨hBf, ht0, hpos, Nat.lt_of_le_of_lt (Nat.zero_le _) hpos, hu_le, hPl, htb_lt,
       hft_lt, hbf'⟩
 

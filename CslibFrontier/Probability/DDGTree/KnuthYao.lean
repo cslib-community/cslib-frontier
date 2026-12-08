@@ -12,6 +12,7 @@ public import CslibFrontier.Probability.Entropy
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecificLimits.Basic
 
 /-!
@@ -164,10 +165,9 @@ private theorem knuthYaoCost_le (hx : 0 < x) {m : ℕ} (hm : 1 ≤ (2 : ℝ) ^ m
           Finset.sum_le_sum (fun n _ => truncErr_le n)
       _ = m * x := by simp
   have hmid : truncErr x m ≤ x - 2⁻¹ ^ m := by
-    have h1 : (1 : ℝ) ≤ ⌊(2 : ℝ) ^ m * x⌋₊ := by
-      exact_mod_cast (Nat.one_le_floor_iff _).mpr hm
     rw [truncErr, inv_pow, div_eq_mul_inv]
-    linarith [le_mul_of_one_le_left (by positivity : (0 : ℝ) ≤ ((2 : ℝ) ^ m)⁻¹) h1]
+    cast_nlinarith only [(Nat.one_le_floor_iff _).mpr hm,
+      (by positivity : (0 : ℝ) ≤ ((2 : ℝ) ^ m)⁻¹)]
   have htail : ∑' k, truncErr x (k + (m + 1)) ≤ 2⁻¹ ^ m := by
     have hgeom : Summable fun k : ℕ => (2⁻¹ : ℝ) ^ (k + (m + 1)) :=
       (summable_nat_add_iff (m + 1)).mpr

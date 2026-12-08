@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.Frame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.WindowHelpers
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Compacted Last-Tail-Item Removal (`compRemoveLastTailItemGenProg`)
@@ -31,6 +32,8 @@ open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 open Cslib.DataStructure.HashFamily.WordRAM
 
 attribute [local simp] Realization.memoryCost_bind'
+attribute [local irreducible] ValidProg
+attribute [local valid_prog] validProg_pure validProg_bind validProg_ite
 
 private def compRemoveTailReadGM1Prog : (CompParams × ℕ) × ℕ → Memory.Prog (ℕ × ℕ)
   | ((cp, metaBase), b) => do
@@ -561,13 +564,9 @@ private theorem validProg_compRemoveTailApply {w : ℕ}
   obtain ⟨hf1, hwsr_pre, hrm_pre⟩ := compRemoveTailApply_step_pres
     henv hb_pos hb htail hr_pos d_del d_last hbn_N hn'_max hdt_lt htd_lt
   dsimp only [compRemoveTailApplyProg]
-  refine validProg_bind
-    (validProg_copyCompItemGen ⟨m_cap, henv.compItemEnv, by omega, by omega⟩) ?_
-  refine validProg_bind
-    (validProg_copyCompItemGen
-      ⟨m_cap, (henv.of_mem_eq (by rw [hf1])).compItemEnv, by omega, by omega⟩) ?_
-  exact validProg_bind (validProg_winShrinkRightGen hwsr_pre)
-    (validProg_compRemoveTailGMOnlyGen hrm_pre)
+  valid_prog [validProg_winShrinkRightGen hwsr_pre, validProg_compRemoveTailGMOnlyGen hrm_pre]
+  · exact validProg_copyCompItemGen ⟨m_cap, henv.compItemEnv, by omega, by omega⟩
+  · exact validProg_copyCompItemGen ⟨m_cap, (henv.of_mem_eq hf1.ge).compItemEnv, hbn_cap, by omega⟩
 
 private theorem compRemoveTailApplyPre_of_lastTailPre
     {metaBase itemBase U V w N m_cap b : ℕ} {s_fix s : Memory.State}
@@ -628,9 +627,8 @@ theorem validProg_compRemoveLastTailItemGen {w : ℕ} {d : (CompParams × (ℕ �
   obtain ⟨U, V, N, m_cap, s_fix, rfl, henv, hb_pos, hcpl, hslot, hb, hr_pos, hm_cap⟩ := h
   obtain ⟨hloc_s, hloc_r, hloc_v⟩ := compRemoveTailLocate_spec henv hb_pos hcpl hslot hb hr_pos
   dsimp only [compRemoveLastTailItemGenProg]
-  refine validProg_bind hloc_v ?_
-  rw [hloc_s, hloc_r]
-  exact validProg_compRemoveTailApply
-    (compRemoveTailApplyPre_of_lastTailPre henv hb_pos hcpl hslot hb hr_pos hm_cap)
+  valid_prog [hloc_v, validProg_compRemoveTailApply
+      (compRemoveTailApplyPre_of_lastTailPre henv hb_pos hcpl hslot hb hr_pos hm_cap)]
+    with [hloc_s, hloc_r]
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct

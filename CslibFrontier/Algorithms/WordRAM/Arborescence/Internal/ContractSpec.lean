@@ -12,6 +12,8 @@ public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.ReducedCost
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.BasicSpec
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.List.RowMajor
+import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Specification for `contractTablesProg` (internal)
@@ -84,7 +86,7 @@ private theorem fits_contractReducedCost {w n B_k : ℕ} (a : AdjTable n) (c : C
       (contractReducedCostTable a c f inCycle bEntry bExit x0)[u.val][col.val]) := by
   have habs := contractReducedCostTable_natAbs_le a c f inCycle bEntry bExit x0 hB u col
   unfold Signed.encode
-  exact hfit_diff.of_le (by split_ifs <;> linarith only [habs])
+  split_ifs <;> fits
 
 private theorem contractCostCellProg_eval {w n ws k B_k : ℕ} (r x0 u col : Fin n)
     (a : AdjTable n) (c : CostTable ℤ n) (f : ParentTable n) (inCycle : Vector Bool n)
@@ -112,9 +114,9 @@ private theorem contractCostCellProg_eval {w n ws k B_k : ℕ} (r x0 u col : Fin
         Signed.encode_div_two, Signed.encode_div_two]
       have h1b := hB xs col
       have h2b := hB xs f[xs.val]
-      refine ⟨(f[xs.val]).isLt, ?_, hfit_diff.of_le (by linarith only [h1b, h2b])⟩
+      refine ⟨(f[xs.val]).isLt, ?_, by fits⟩
       unfold Signed.encode
-      exact hfit_diff.of_le (by split_ifs <;> linarith only [h2b])
+      split_ifs <;> fits
   · unfold contractCostCellProg
     dsimp only
     have hfit_c' := fits_contractReducedCost a c f inCycle bEntry bExit x0 hfit_diff hB u col
@@ -242,8 +244,7 @@ private theorem fillContractRowProg_spec {w n ws k B_k : ℕ} (r x0 uFin : Fin n
                 (contractReducedCostTable a c f inCycle bEntry bExit x0)[uFin.val][col.val] := by
   let a' := contractAdjTable a inCycle bEntry bExit x0 r
   let c' := contractReducedCostTable a c f inCycle bEntry bExit x0
-  have hrow_le : uFin.val * n + n ≤ n * n := by
-    simpa [Nat.succ_mul] using Nat.mul_le_mul_right n uFin.isLt
+  have hrow_le : uFin.val * n + n ≤ n * n := by stride_omega [uFin.isLt]
   refine Memory.FramedTriple.iterate
     (fun col idx t => idx = col ∧ t.frontier = s.frontier ∧
       ∀ c0 : Fin n, c0.val < col →
@@ -269,11 +270,10 @@ private theorem fillContractRowProg_spec {w n ws k B_k : ℕ} (r x0 uFin : Fin n
       dsimp only [colFin]
       by_cases heq : c0.val = col
       · obtain rfl : c0 = colFin := Fin.ext heq
-        simp only [Function.update_self, colFin]
-        rw [Function.update_of_ne (by region_omega), Function.update_self]
+        dsimp only [colFin]
+        update_simp [nextAdjBase, nextCostBase]
         exact ⟨rfl, rfl⟩
-      · rw [Function.update_of_ne (by omega), Function.update_of_ne (by region_omega),
-          Function.update_of_ne (by region_omega), Function.update_of_ne (by omega)]
+      · update_simp [nextAdjBase, nextCostBase]
         exact hcur c0 (by omega))
     fun _ _ ⟨_, hfr, hdone⟩ _ => ⟨hfr, fun col => hdone col col.isLt⟩
 
@@ -325,8 +325,7 @@ public theorem contractTablesProg_spec {w n ws k B_k : ℕ} (r x0 : Fin n)
     ⟨rfl, rfl, fun _ _ h => absurd h (Nat.not_lt_zero _)⟩
     (fun m hm_lt idx t ⟨hidx, hfr, hdone⟩ hmod => by
       subst idx
-      have hm_mul : m * n + n ≤ n * n := by
-        simpa [Nat.succ_mul] using Nat.mul_le_mul_right n hm_lt
+      have hm_mul : m * n + n ≤ n * n := by stride_omega
       obtain ⟨hrow_safe, hrow_ft⟩ := fillContractRowProg_spec r x0 ⟨m, hm_lt⟩ a c f inCycle
         bEntry bExit t hk hws (hfr ▸ hf) hfit_diff (hin₀.of_modifies hk hf hmod subset_rfl) hB
       refine ⟨⟨by wram_omega, hrow_safe⟩, ?_⟩
@@ -336,10 +335,7 @@ public theorem contractTablesProg_spec {w n ws k B_k : ℕ} (r x0 : Fin n)
         (by dsimp only; region_omega) fun _ t1 ⟨ht1_fr, ht1_row⟩ hrow_mod => ?_
       refine Memory.FramedTriple.pure ⟨rfl, ht1_fr.trans hfr, fun u0 c0 hu0 => ?_⟩
       rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hu0) with hlt | heq
-      · have hlt_mul : u0.val * n + c0.val < m * n := by
-          have := c0.isLt
-          have : (u0.val + 1) * n ≤ m * n := Nat.mul_le_mul_right n hlt
-          linarith [Nat.succ_mul u0.val n]
+      · have hlt_mul : u0.val * n + c0.val < m * n := by stride_omega [c0.isLt]
         rw [hrow_mod.mem_eq_of_not_mem (by region_omega) (by region_omega),
           hrow_mod.mem_eq_of_not_mem (by region_omega) (by region_omega)]
         exact hdone u0 c0 hlt

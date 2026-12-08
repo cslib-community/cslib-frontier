@@ -11,11 +11,12 @@ public import Cslib.Foundations.Data.BitString
 public import CslibFrontier.Crypto.Primitives.PRF.Finite
 public import CslibFrontier.Foundations.Data.BitString.ShortWords
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
-import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.UniformExtend
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Pseudorandom functions in the random-oracle model
@@ -419,17 +420,10 @@ theorem roAdvantage_prependKey_le {encode : Key → X → M} (hencode : Function
       G (prependKey encode O key) O) =
       (uniformOfFintype (M → T)).bind fun O => (uniformOfFintype (X → T)).bind fun f =>
         (uniformOfFintype Key).bind fun key => G f (Function.extend (encode key) f O) := by
-    calc _ = (uniformOfFintype Key).bind fun key => (uniformOfFintype (M → T)).bind fun O =>
-          G (O ∘ encode key) O := PMF.bind_comm _ _ _
-      _ = (uniformOfFintype Key).bind fun key => (uniformOfFintype (M → T)).bind fun O =>
-          (uniformOfFintype (X → T)).bind fun f => G f (Function.extend (encode key) f O) :=
-        congrArg _ (funext fun key => (Probability.PMF.uniformOfFintype_bind_bind_extend
-          (encode key) fun O => G (O ∘ encode key) O).symm.trans (by
-            simp only [Function.extend_comp (hencode.right key)]))
-      _ = (uniformOfFintype (M → T)).bind fun O => (uniformOfFintype Key).bind fun key =>
-          (uniformOfFintype (X → T)).bind fun f => G f (Function.extend (encode key) f O) :=
-        PMF.bind_comm _ _ _
-      _ = _ := congrArg _ (funext fun _ => PMF.bind_comm _ _ _)
+    pmf_hoist (uniformOfFintype Key)
+    congr 1 with key : 1
+    exact (Probability.PMF.uniformOfFintype_bind_bind_extend (encode key) fun O =>
+      G (O ∘ encode key) O).symm.trans (by simp only [Function.extend_comp (hencode.right key)])
   rw [hreal]
   exact Game.advantage_bind_le _ _ _ fun O => Game.advantage_bind_le _ _ _ fun f =>
     advantage_bind_extend_le hencode f O hQ
@@ -449,10 +443,7 @@ theorem negligible_roAdvantage_prependKey {Key X M T : ℕ → Type}
     {A : ∀ n, ROAdversary (X n) (T n) (M n) (T n)} {Q : ℕ → ℕ} (hQ : PolynomiallyBounded Q)
     (hA : ∀ n, (A n).IsOracleQueryBounded (Q n)) :
     Negligible fun n => roAdvantage (prependKey (encode n)) (A n) := by
-  refine negligible_of_le (hKey.polynomiallyBounded_mul hQ) fun n => ?_
-  rw [← NNReal.coe_le_coe]
-  have h := roAdvantage_prependKey_le (hencode n) (hA n)
-  simpa [div_eq_mul_inv] using h
+  negligible using fun n => roAdvantage_prependKey_le (hencode n) (hA n)
 
 /-! ### The book's bit strings -/
 

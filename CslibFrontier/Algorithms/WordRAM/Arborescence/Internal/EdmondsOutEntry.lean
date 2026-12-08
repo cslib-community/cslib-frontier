@@ -11,6 +11,9 @@ public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.EdmondsEntr
 import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.FinEnumBridges
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.UpdateSimp
+import CslibFrontier.Tactic.ValidProg
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Out-arborescence transpose loader and `edmondsOutProg` entry (internal)
@@ -31,6 +34,7 @@ attribute [local client_simps] StateTransitionSpec.clientState
   StateTransitionSpec.runClient_pure'
   runClient_read runClient_write runClient_allocDirty runClient_ite
   prog_clientState_ite
+attribute [local wram_arith] wsSize curAdjBase curCostBase
 
 private structure TransposeRowArgs where
   n : ℕ
@@ -130,7 +134,7 @@ private theorem fillTransposeRowProg_spec {w n ws : ℕ} (uFin : Fin n)
         sr'.mem (curAdjBase ws n + uFin.val * n + col.val) = (if adj col uFin then 1 else 0) ∧
         sr'.mem (curCostBase ws n + uFin.val * n + col.val) = Signed.encode (cost col uFin)) := by
   let ra : TransposeRowArgs := ⟨n, uFin.val, ws⟩
-  have h1 : Fits w 1 := hws.of_le (by dsimp only [wsSize]; omega)
+  have h1 : Fits w 1 := hws.of_le (by wram_omega)
   have hu_lt := uFin.isLt
   have hrow := iterate_spec transposeRowStep TransposeRowStepSafe w ra 4 n
     (fun col idxR sr =>
@@ -156,52 +160,38 @@ private theorem fillTransposeRowProg_spec {w n ws : ℕ} (uFin : Fin n)
         ?_, ?_, ?_, ?_, ?_⟩
       · unfold transposeRowStep
         dsimp only [ra]
-        exact validHistory_read_bind (by dsimp only [wsSize] at hf hfr_r ⊢; omega)
-          (validHistory_read_bind (by dsimp only [wsSize] at hf hfr_r ⊢; omega)
-            (validHistory_write_bind
-              (by dsimp only [wsSize, curAdjBase] at hf hfr_r ⊢; omega)
-              (by rw [ha_cu]; split_ifs <;> first | exact h1 | exact fits_zero w)
-              (validHistory_write_bind
-                (by dsimp only [wsSize, curCostBase] at hf hfr_r ⊢; omega)
-                (hc_cu ▸ hfit_c colFin uFin) (validHistory_pure w _ _))))
-      · unfold transposeRowStep
-        dsimp only [ra]
-        rw [memoryCost_bind', memoryCost_read, clientResult_read, clientState_read,
-          memoryCost_bind', memoryCost_read, clientResult_read, clientState_read,
-          memoryCost_bind', memoryCost_write, memoryCost_bind', memoryCost_write]
-        simp [client_simps]
+        valid_prog
+        · omega
+        · omega
+        · wram_omega
+        · rw [ha_cu]
+          split_ifs <;> first | exact h1 | exact fits_zero w
+        · wram_omega
+        · exact hc_cu ▸ hfit_c colFin uFin
+      · prog_cost [transposeRowStep, ra]
       · simp [transposeRowStep, ra, client_simps, hfr_r]
       · intro addr haddr
         simp only [transposeRowStep, ra, client_simps]
-        rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
+        update_simp
       · unfold transposeRowStep
         dsimp only [ra]
         simp only [client_simps]
         refine ⟨trivial, hfr_r, ?_, ?_, ?_⟩
         · intro x y
           have := List.mul_add_lt_sq x.isLt y.isLt
-          rw [Function.update_of_ne (by dsimp only [curCostBase]; omega),
-            Function.update_of_ne (by dsimp only [curAdjBase]; omega)]
+          update_simp [curAdjBase, curCostBase]
           exact ha_r x y
         · intro x y
           have := List.mul_add_lt_sq x.isLt y.isLt
-          rw [Function.update_of_ne (by dsimp only [curCostBase]; omega),
-            Function.update_of_ne (by dsimp only [curAdjBase]; omega)]
+          update_simp [curAdjBase, curCostBase]
           exact hc_r x y
         · intro c0 hc0
           by_cases heq : c0.val = col
-          · have hc0_eq : c0 = colFin := Fin.ext heq
-            subst hc0_eq
-            simp only [Function.update_self, colFin]
-            rw [Function.update_of_ne (by dsimp only [curAdjBase, curCostBase]; omega),
-              Function.update_self]
-            simp only [ha_cu, hc_cu]
-            exact ⟨rfl, rfl⟩
+          · obtain rfl : c0 = colFin := Fin.ext heq
+            update_simp [curAdjBase, curCostBase]
+            exact ⟨ha_cu, hc_cu⟩
           · have := List.mul_add_lt_sq uFin.isLt c0.isLt
-            rw [Function.update_of_ne (by dsimp only [curAdjBase, curCostBase]; omega),
-              Function.update_of_ne (by omega),
-              Function.update_of_ne (by omega),
-              Function.update_of_ne (by dsimp only [curAdjBase, curCostBase]; omega)]
+            update_simp [curAdjBase, curCostBase]
             exact hdone_r c0 (by omega))
     0 s ⟨rfl, rfl, hadj_in, hcost_in, fun _ h => absurd h (Nat.not_lt_zero _)⟩
   obtain ⟨hsafe, hvh, hmc, hfr_end, hmod_end, _, _, _, _, hdone_end⟩ := hrow
@@ -244,21 +234,15 @@ private theorem transposeProg_spec {w n ws : ℕ} (hpos : 0 < n)
           curCostBase ws n + m * n + n ≤ addr →
           ((Memory.spec 0).clientState s (fillTransposeRowProg ⟨n, m, ws⟩)).mem addr =
             s.mem addr :=
-        fun addr h => hrow.2.2.2.2.1 addr
-          (by dsimp only [uFin, curAdjBase, curCostBase] at h ⊢; omega)
+        fun addr h => hrow.2.2.2.2.1 addr (by wram_omega)
       refine ⟨by dsimp only [TransposeOuterStepSafe]; exact ⟨hws.of_le
           (by dsimp only [wsSize]; nlinarith), hrow.1⟩,
         ?_, ?_, ?_, ?_, ?_⟩
       · unfold transposeOuterStep
-        dsimp only
-        exact validHistory_read_bind (by omega)
-          (validHistory_bind_step hrow.2.1 (validHistory_pure w _ _))
-      · unfold transposeOuterStep
-        dsimp only
-        rw [memoryCost_bind', memoryCost_read, clientState_read, memoryCost_bind']
-        have hc_r : memoryCost (fillTransposeRowProg ⟨n, m, ws⟩) s ≤ 4 * n := hrow.2.2.1
-        simp only [client_simps]
+        valid_prog [hrow.2.1]
         omega
+      · have hc_r : memoryCost (fillTransposeRowProg ⟨n, m, ws⟩) s ≤ 4 * n := hrow.2.2.1
+        prog_cost [transposeOuterStep]
       · unfold transposeOuterStep
         dsimp only
         have hrow_fr := hrow.2.2.2.1
@@ -270,9 +254,8 @@ private theorem transposeProg_spec {w n ws : ℕ} (hpos : 0 < n)
         simp only [client_simps]
         exact hrow.2.2.2.2.1 addr
           (by have := Nat.mul_le_mul_right n (Nat.succ_le_of_lt hm)
-              dsimp only [uFin, curAdjBase, curCostBase] at haddr ⊢
               rw [Nat.succ_mul] at this
-              omega)
+              wram_omega)
       · unfold transposeOuterStep
         dsimp only
         have hrow_fr := hrow.2.2.2.1
@@ -281,11 +264,11 @@ private theorem transposeProg_spec {w n ws : ℕ} (hpos : 0 < n)
         refine ⟨trivial, hrow_fr.trans hfr, ?_, ?_, ?_⟩
         · intro x y
           have := List.mul_add_lt_sq x.isLt y.isLt
-          rw [hdisj _ (Or.inl (by dsimp only [curAdjBase]; omega))]
+          rw [hdisj _ (Or.inl (by wram_omega))]
           exact ha_s x y
         · intro x y
           have := List.mul_add_lt_sq x.isLt y.isLt
-          rw [hdisj _ (Or.inl (by dsimp only [curAdjBase]; omega))]
+          rw [hdisj _ (Or.inl (by wram_omega))]
           exact hc_s x y
         · intro u0 c0 hu0
           rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hu0) with hlt | heq
@@ -295,8 +278,7 @@ private theorem transposeProg_spec {w n ws : ℕ} (hpos : 0 < n)
               linarith [Nat.succ_mul u0.val n]
             have hm_mul : m * n + n ≤ n * n := by
               simpa [Nat.succ_mul] using Nat.mul_le_mul_right n hm
-            rw [hdisj _ (Or.inl (by dsimp only [curAdjBase]; omega)),
-              hdisj _ (Or.inr (Or.inl (by dsimp only [curAdjBase, curCostBase]; omega)))]
+            rw [hdisj _ (Or.inl (by wram_omega)), hdisj _ (Or.inr (Or.inl (by wram_omega)))]
             exact hdone_o u0 c0 hlt
           · have hu_eq : u0 = uFin := Fin.ext heq
             subst hu_eq

@@ -24,7 +24,9 @@ import CslibFrontier.Languages.Probabilistic.Vector.Perm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.DensityBounds
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # The multi-key MAC verification game
@@ -207,23 +209,16 @@ private theorem eval_multiKeyVqFirstWinExperiment_continuing {K M Tag : Type} [I
   · intro q st h
     simp [recordFirstWinningSlot, h]
   · intro q st r h reply t ht
-    cases q <;>
-      simp only [recordFirstWinningSlot, h, Option.isSome_some, ite_true, ProbComp.eval_pure,
-        PMF.mem_support_pure_iff] at ht <;>
-      exact (congrArg (fun x => x.2.winningSlots.head?) ht).trans h
+    cases q <;> supp_cases ht [recordFirstWinningSlot, h, Option.isSome_some, ite_true] <;> exact h
   · intro q st r h reply t ht
     cases q with
     | inl pair =>
       rcases pair with ⟨i, m⟩
-      simp only [recordWinningSlots, vqOracle, vqOracleWithFreshness, pmf_norm,
-        PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at ht
-      obtain ⟨tag, -, heq⟩ := ht
-      exact (congrArg (fun x => x.2.winningSlots.head?) heq).trans h
+      supp_cases ht [recordWinningSlots, vqOracle, vqOracleWithFreshness]
+      exact h
     | inr pair =>
       rcases pair with ⟨⟨i, m⟩, tag⟩
-      simp only [recordWinningSlots, vqOracle, vqOracleWithFreshness, pmf_norm, Bool.false_or,
-        PMF.mem_support_pure_iff] at ht
-      rw [congrArg (fun x => x.2.winningSlots.head?) ht]
+      supp_cases ht [recordWinningSlots, vqOracle, vqOracleWithFreshness, Bool.false_or]
       split <;> simp [h]
 
 /-- Existence of the recorded winning slot has the same law as the multi-key game's win flag. -/
@@ -504,9 +499,7 @@ theorem multiKeyVqForgeExperiment_eq_mul_single {K M Tag : Type} [Inhabited Tag]
     Pr[multiKeyVqForgeExperiment keyGen sign verify A] = ((count + 1 : ℕ) : ℝ) *
       Pr[vqForgeExperiment (((), ·) <$> keyGen) (Signer.ofSign sign) (fun () => verify)
         (fun () => multiKeyVqToSingleForger keyGen sign verify A)] := by
-  simpa only [ENNReal.toReal_mul, ENNReal.toReal_natCast] using
-    congrArg ENNReal.toReal
-      (multiKeyVqForgeExperiment_mass_eq_mul_single keyGen sign verify A)
+  ennreal_to_real using multiKeyVqForgeExperiment_mass_eq_mul_single keyGen sign verify A
 
 /-- Use fair bits to guess one of the `count + 1` slots, padding the range to
 `Probability.dyadicSize count`. A padding index returns before drawing keys or making queries.
@@ -650,8 +643,6 @@ theorem multiKeyVqForgeExperimentWithSetup_le_mul_single {K M Tag : Type} [Inhab
     refine Probability.PMF.bind_apply_le_mul_bind_apply_on_support _ fun choice hchoice => ?_
     exact (multiKeyVqForgeExperiment_mass_eq_mul_single keyGen sign verify choice.forger).le.trans
       (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (hKeys choice hchoice)) zero_le)
-  have hfinite := ENNReal.mul_ne_top (ENNReal.natCast_ne_top maxKeys)
-    (PMF.apply_ne_top reduced.eval true)
-  simpa only [ENNReal.toReal_mul, ENNReal.toReal_natCast] using ENNReal.toReal_mono hfinite hmass
+  ennreal_to_real using hmass
 
 end Cslib.Crypto

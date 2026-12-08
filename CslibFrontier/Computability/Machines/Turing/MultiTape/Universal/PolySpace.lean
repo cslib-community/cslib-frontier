@@ -22,6 +22,7 @@ import Mathlib.Data.List.GetD
 import Mathlib.Data.List.MinMax
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.Extract
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Polynomial-space simulation and configuration-count clocks
@@ -679,8 +680,7 @@ private lemma length_boundsAt_le {j s : ℕ} (hsp : j = 0 ∨ simSpace d x j ≤
   have hlen := length_encList_le (encProd encUnary encUnary) (boundsAt d x j) (b := 3 * s + 1)
     fun p hp => by
       obtain ⟨h₁, h₂⟩ := le_of_mem_boundsAt d x hsp hp
-      simp only [length_encProd, encUnary_apply, List.length_replicate]
-      omega
+      enc_len
   rw [length_boundsAt] at hlen
   exact hlen.trans (Nat.mul_le_mul (tapes_le d) (by omega))
 
@@ -691,12 +691,9 @@ private lemma length_eSpaceLoopState_iterate_le (i : Desc × List ℕ × ℕ × 
   obtain ⟨j, -, ok, hsp, heq⟩ := exists_spaceLoopStep_iterate d x t s k
   rw [heq]
   set N := (eInS (d, x, t, s)).length
-  have hd : descLen d ≤ N := by
-    simp only [N, descLen, length_encProd]; omega
-  have hx : (encList encUnary x).length ≤ N := by
-    simp only [N, length_encProd]; omega
-  have hs : s ≤ N := by
-    simp only [N, length_encProd, encUnary_apply, List.length_replicate]; omega
+  have hd : descLen d ≤ N := by enc_len [N, descLen]
+  have hx : (encList encUnary x).length ≤ N := by enc_len [N]
+  have hs : s ≤ N := by enc_len [N]
   have hxlen : x.length ≤ N := (length_le_length_encList encUnary x).trans hx
   have hnat : (encNat (x.length + 1)).length ≤ N + 1 :=
     (length_encNat_le_self (x.length + 1)).trans (by omega)

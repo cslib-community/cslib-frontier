@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Communication.Functions
 public import CslibFrontier.Computability.Communication.Rank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Data.Matrix.Mul
@@ -300,10 +301,8 @@ theorem signRank_equality_le_three [Finite Y] [DecidableEq Y] :
     have hne : (Fintype.equivFin Y x : ℕ) ≠ Fintype.equivFin Y y := fun h =>
       hxy ((Fintype.equivFin Y).injective (Fin.ext h))
     rcases Nat.lt_or_gt_of_ne hne with h | h
-    · have : e x + 1 ≤ e y := by simp only [e]; exact_mod_cast h
-      nlinarith
-    · have : e y + 1 ≤ e x := by simp only [e]; exact_mod_cast h
-      nlinarith
+    · dsimp only [e]; cast_nlinarith
+    · dsimp only [e]; cast_nlinarith
   let U : Matrix Y (Fin 3) ℝ := Matrix.of fun x i => ![e x ^ 2 - 1 / 4, e x, 1] i
   let V : Matrix (Fin 3) Y ℝ := Matrix.of fun i y => ![1, -2 * e y, e y ^ 2] i
   have hUV : ∀ x y, (U * V) x y = (e x - e y) ^ 2 - 1 / 4 := by

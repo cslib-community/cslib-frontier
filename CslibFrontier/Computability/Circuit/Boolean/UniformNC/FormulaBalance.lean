@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.FormulaValue
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.List.GetD
 import Mathlib.Data.Nat.Bitwise
 import Mathlib.Data.Nat.Size
@@ -1670,7 +1671,7 @@ private def inputPatBit (i k : ℕ) : Bool :=
   else false
 
 private theorem frame_getElem_even (l : List Bool) {b : ℕ} (hb : b < l.length) :
-    (delimit l)[2 * b]'(by rw [length_delimit]; omega) = true := by
+    (delimit l)[2 * b]'(by enc_len) = true := by
   induction l generalizing b with
   | nil => simp at hb
   | cons x xs ih =>
@@ -1682,7 +1683,7 @@ private theorem frame_getElem_even (l : List Bool) {b : ℕ} (hb : b < l.length)
         using ih (by omega)
 
 private theorem frame_getElem_odd (l : List Bool) {b : ℕ} (hb : b < l.length) :
-    (delimit l)[2 * b + 1]'(by rw [length_delimit]; omega) = l[b]'hb := by
+    (delimit l)[2 * b + 1]'(by enc_len) = l[b]'hb := by
   induction l generalizing b with
   | nil => simp at hb
   | cons x xs ih =>
@@ -1694,7 +1695,7 @@ private theorem frame_getElem_odd (l : List Bool) {b : ℕ} (hb : b < l.length) 
         List.getElem_cons_succ] using ih (by omega)
 
 private theorem frame_getElem_last (l : List Bool) :
-    (delimit l)[2 * l.length]'(by rw [length_delimit]; omega) = false := by
+    (delimit l)[2 * l.length]'(by enc_len) = false := by
   induction l with
   | nil => rfl
   | cons x xs ih =>
@@ -1708,9 +1709,7 @@ private theorem ofFn_inputPatBit (i : ℕ) :
   have hlen_bits : i.bits.length = Nat.size i := by
     rw [Nat.size_eq_bits_len]
   have hlen : (delimit (encFormulaToken (.input i))).length = inputPatLen i := by
-    simp only [encFormulaToken, Function.Embedding.coeFn_mk, encNat_apply,
-      length_delimit, List.length_cons, hlen_bits, inputPatLen]
-    omega
+    enc_len [encFormulaToken, Function.Embedding.coeFn_mk, encNat_apply, hlen_bits, inputPatLen]
   refine List.ext_getElem (by rw [List.length_ofFn, hlen]) fun k hk _ => ?_
   rw [List.getElem_ofFn]
   have hk_lt : k < 5 + 2 * Nat.size i := by rw [List.length_ofFn] at hk; exact hk
@@ -1885,7 +1884,7 @@ private theorem foldl_dfaStep_frame (c : List Bool) :
     have h1 : (delimit (b :: bs)).foldl dfaStep false = false := by
       rw [delimit_cons, show true :: b :: delimit bs = [true, b] ++ delimit bs by rfl,
         List.foldl_append, hstep, ih.1]
-    have hlen : 1 ≤ (delimit bs).length := by rw [length_delimit]; omega
+    have hlen : 1 ≤ (delimit bs).length := by enc_len
     have h2 :
         ((delimit (b :: bs)).take ((delimit (b :: bs)).length - 1)).foldl dfaStep false =
           false := by
@@ -1957,8 +1956,7 @@ private theorem exists_chunks_of_dfaEnd :
     let c : List Bool := List.ofFn fun q : Fin p => T.getD (2 * q.val + 1) false
     have hpre_eq : T.take (2 * p + 1) = delimit c := by
       refine List.ext_getElem ?_ fun i hi _ => ?_
-      · rw [List.length_take, length_delimit, List.length_ofFn]
-        omega
+      · enc_len [List.length_take, c, List.length_ofFn]
       rw [List.getElem_take]
       have hilt : i < 2 * p + 1 := by
         rw [List.length_take] at hi
@@ -1989,7 +1987,7 @@ private theorem exists_chunks_of_dfaEnd :
         have htk : T.take (k - 1) = delimit c ++ T'.take (T'.length - 1) := by
           conv_lhs => rw [hsplit, List.take_append]
           rw [length_delimit, List.length_ofFn,
-            List.take_of_length_le (by rw [length_delimit, List.length_ofFn]; omega),
+            List.take_of_length_le (by enc_len [c, List.length_ofFn]),
             show k - 1 - (2 * p + 1) = T'.length - 1 by omega]
         rw [htk, List.foldl_append, (foldl_dfaStep_frame c).1] at hprev
         exact hprev
@@ -2348,9 +2346,9 @@ private theorem validOuter_of_eq {n : ℕ} (w : BitString n) (T v : List Bool)
   have hTlen : isTlen w T.length = true := by
     rw [isTlen_eq_true_iff]
     refine ⟨by omega, fun j hj => ⟨by omega, ?_⟩, ?_⟩
-    · rw [hget_frame (by rw [length_delimit]; omega)]
+    · rw [hget_frame (by enc_len)]
       exact frame_getElem_even T hj
-    · rw [hget_frame (by rw [length_delimit]; omega)]
+    · rw [hget_frame (by enc_len)]
       exact frame_getElem_last T
   have hTlen_lt : T.length < innerLen n := by
     dsimp only [innerLen]
@@ -2367,17 +2365,17 @@ private theorem validOuter_of_eq {n : ℕ} (w : BitString n) (T v : List Bool)
     · rintro ⟨_, hall⟩
       by_contra hge
       have := (hall T.length (by omega)).2
-      rw [hget_frame (by rw [length_delimit]; omega), frame_getElem_last] at this
+      rw [hget_frame (by enc_len), frame_getElem_last] at this
       cases this
     · intro hj
       refine ⟨by omega, fun k hk => ⟨by omega, ?_⟩⟩
-      rw [hget_frame (by rw [length_delimit]; omega)]
+      rw [hget_frame (by enc_len)]
       exact frame_getElem_even T (by omega)
   have htBit : ∀ j, tBit w j = T.getD j false := by
     intro j
     by_cases hj : j < T.length
     · simp only [tBit, (hinT j).mpr hj, Bool.true_and]
-      rw [hget_frame (by rw [length_delimit]; omega), frame_getElem_odd T hj,
+      rw [hget_frame (by enc_len), frame_getElem_odd T hj,
         List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj, Option.getD_some]
     · have hnot : inT w j = false := Bool.eq_false_iff.mpr fun h => hj ((hinT j).mp h)
       simp only [tBit, hnot, Bool.false_and]
@@ -2394,11 +2392,11 @@ private theorem validOuter_of_eq {n : ℕ} (w : BitString n) (T v : List Bool)
           hisT]
         constructor
         · rintro ⟨_, _, ⟨rfl, _⟩, hwb⟩
-          rwa [wBit, hw, List.getD_append_right _ _ _ _ (by rw [length_delimit]; omega),
+          rwa [wBit, hw, List.getD_append_right _ _ _ _ (by enc_len),
             length_delimit, Nat.add_sub_cancel_left] at hwb
         · intro hv
           refine ⟨T.length, hTlen_lt, ⟨rfl, by omega⟩, ?_⟩
-          rwa [wBit, hw, List.getD_append_right _ _ _ _ (by rw [length_delimit]; omega),
+          rwa [wBit, hw, List.getD_append_right _ _ _ _ (by enc_len),
             length_delimit, Nat.add_sub_cancel_left]
       cases h1 : vBit w i <;> cases h2 : v.getD i false <;> simp_all
     · have hf : vBit w i = false := by
@@ -2419,8 +2417,7 @@ private theorem exists_delimit_of_validOuter {n : ℕ} (w : BitString n) (hvo : 
   let v : List Bool := (List.ofFn w).drop (2 * t + 1)
   refine ⟨T, v, ?_⟩
   have hpre_len : ((List.ofFn w).take (2 * t + 1)).length = (delimit T).length := by
-    rw [List.length_take, List.length_ofFn, length_delimit, List.length_ofFn]
-    omega
+    enc_len [List.length_take, T, List.length_ofFn]
   have hpre : (List.ofFn w).take (2 * t + 1) = delimit T := by
     refine List.ext_getElem hpre_len fun k hk _ => ?_
     have hklt : k < 2 * t + 1 := by
@@ -2487,7 +2484,7 @@ private theorem chunkOff_strictMono (chunks : List (List Bool)) {u1 u2 : ℕ}
   | zero => omega
   | succ u2 ih =>
     have hstep := chunkOff_succ chunks (by omega : u2 < chunks.length)
-    have hpos : 1 ≤ (delimit chunks[u2]).length := by rw [length_delimit]; omega
+    have hpos : 1 ≤ (delimit chunks[u2]).length := by enc_len
     rcases lt_or_eq_of_le (Nat.le_of_lt_succ h12) with hlt | rfl
     · have := ih hlt (by omega); omega
     · omega
@@ -2618,7 +2615,7 @@ private theorem isTokEnd_chunk_iff {n : ℕ} (w : BitString n) (chunks : List (L
       simp
     have ht_j : tBit w j = false := by
       have hlast : (delimit chunks[u])[j - chunkOff chunks u]'hoff_lt =
-          (delimit chunks[u])[2 * chunks[u].length]'(by rw [length_delimit]; omega) := by
+          (delimit chunks[u])[2 * chunks[u].length]'(by enc_len) := by
         congr 1
       rw [htBit, hTj, hlast, frame_getElem_last]
     simp [isTokEnd, (hinT j).mpr hjlt, hdfa_j, ht_j]
@@ -2651,8 +2648,7 @@ private theorem isTokStart_chunk_iff {n : ℕ} (w : BitString n) (chunks : List 
     have hjlt : chunkOff chunks u < T.length := by
       have h1 := chunkOff_succ chunks hu
       have h2 : chunkOff chunks (u + 1) ≤ T.length := chunkOff_le chunks (u + 1)
-      have h3 : 1 ≤ (delimit chunks[u]).length := by rw [length_delimit]; omega
-      omega
+      enc_len at h1 ⊢
     refine ⟨hjlt, ?_⟩
     cases u with
     | zero => exact Or.inl rfl
@@ -2672,7 +2668,7 @@ private theorem tokIdx_chunkOff {n : ℕ} (w : BitString n) (chunks : List (List
   | zero => simp [tokIdx, chunkOff_zero]
   | succ u ih =>
     have hstep := chunkOff_succ chunks (by omega : u < chunks.length)
-    have hpos : 1 ≤ (delimit chunks[u]).length := by rw [length_delimit]; omega
+    have hpos : 1 ≤ (delimit chunks[u]).length := by enc_len
     -- Split `[0..chunkOff (u+1))` into `[0..chunkOff u)`, `chunkOff u`, and interior offsets.
     have hrange : List.range (chunkOff chunks (u + 1)) =
         List.range (chunkOff chunks u) ++
@@ -2711,8 +2707,7 @@ private theorem totalToks_chunks {n : ℕ} (w : BitString n) (chunks : List (Lis
   have hstart := isTokStart_chunk_iff w chunks v hw
   have hTlen : (encList encBits chunks).length < innerLen n := by
     have := congrArg List.length hw
-    rw [List.length_ofFn, List.length_append, length_delimit] at this
-    dsimp only [innerLen]; omega
+    enc_len [List.length_ofFn, innerLen] at this ⊢
   have hsplit : List.range (innerLen n) =
       List.range (chunkOff chunks chunks.length) ++
         (List.range (innerLen n - chunkOff chunks chunks.length)).map
@@ -2744,18 +2739,14 @@ private theorem matchFrame_chunk_iff {n : ℕ} (w : BitString n) (chunks : List 
   have hstep_u := chunkOff_succ chunks hu
   have hTlen : T.length < innerLen n := by
     have := congrArg List.length hw
-    rw [List.length_ofFn, List.length_append, length_delimit] at this
-    dsimp only [innerLen]
-    omega
+    enc_len [List.length_ofFn, innerLen] at this ⊢
   have hsplit := encList_chunks_split chunks hu
   have hdrop : T.drop j = delimit chunks[u] ++ encList encBits (chunks.drop (u + 1)) := by
     rw [show T = encList encBits chunks from rfl, hsplit,
       List.drop_append_of_le_length (by simp [j, chunkOff])]
     have hj_len : j = (encList encBits (chunks.take u)).length := rfl
     rw [hj_len, List.drop_length, List.nil_append]
-  have hflen : 1 ≤ (delimit s).length := by
-    rw [length_delimit]
-    omega
+  have hflen : 1 ≤ (delimit s).length := by enc_len
   simp only [matchPatAt, hstart_j, Bool.true_and, Bool.and_eq_true, decide_eq_true_eq, hinT,
     List.all_eq_true, List.mem_range, beq_iff_eq, htBit]
   constructor
@@ -3216,9 +3207,7 @@ private theorem exists_of_validSyntax {n : ℕ} (w : BitString n) (hvs : validSy
     exists_chunks_of_dfaEnd T.length T rfl htpos hprev_dfa hlast_f
   have hTlen : (encList encBits chunks).length < innerLen n := by
     have := congrArg List.length hw
-    rw [List.length_ofFn, List.length_append, length_delimit] at this
-    dsimp only [innerLen]
-    omega
+    enc_len [List.length_ofFn, innerLen] at this ⊢
   have hstart := isTokStart_chunk_iff w chunks v hw
   have hdec : ∀ u (hu : u < chunks.length),
       ∃ tok : FormulaToken, chunks[u]'hu = encFormulaToken tok ∧

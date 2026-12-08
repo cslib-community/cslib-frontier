@@ -12,12 +12,13 @@ public import CslibFrontier.Crypto.Computational.FlipHeadBit
 public import CslibFrontier.Crypto.Computational.OneWay
 public import CslibFrontier.Crypto.Computational.SecondPreimageResistant
 import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Crypto.Negligible
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.Guessing.UniformList
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
 import Mathlib.Tactic.IntervalCases
@@ -161,11 +162,7 @@ theorem succProbability_inversionGameOn_le_secondPreimageGameOn_add
     (PMF.tsum_uniformList_mul_apply_le f hlen (fun y => ProbComp.eval (adversary n y))).trans_eq
       (by rw [ENNReal.coe_div (pow_ne_zero n two_ne_zero), ENNReal.coe_pow, ENNReal.coe_pow,
             ENNReal.coe_ofNat, one_div, div_eq_mul_inv])
-  unfold Game.succProbability
-  refine (ENNReal.toNNReal_mono
-    (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, ENNReal.coe_ne_top⟩)
-    (hsplit.trans (add_le_add le_rfl hguess))).trans_eq ?_
-  rw [ENNReal.toNNReal_add (PMF.apply_ne_top _ _) ENNReal.coe_ne_top, ENNReal.toNNReal_coe]
+  ennreal_to_nnreal [Game.succProbability] using hsplit.trans (add_le_add le_rfl hguess)
 
 /-- **Equation (8.17), second implication, and Exercise 8.23(b)** ([BonehShoup2023], pp. 337, 353):
 a function that is second-preimage resistant on `valid` (Definition 8.6, p. 336), whose `n`-bit
@@ -469,7 +466,7 @@ theorem le_succProbability_inversionOn_plantEasyBranch (k : ℕ) (H : List Bool 
           BitString.length_of_mem_support_uniformList hsuf, Nat.add_sub_of_le hn]
       simp [plantEasyBranch, hvalid _ hlen],
       PMF.pure_apply_self]
-  exact (ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) henn).trans_eq' (ENNReal.toNNReal_coe _)
+  ennreal_to_nnreal [Game.succProbability] using henn
 
 /-- **Exercise 8.23(c) on bit strings, negative half** ([BonehShoup2023], p. 353): for every `k`
 and `H`, `plantEasyBranch k H` is not one-way (Definition 8.6, p. 336) on any domain `valid` that
@@ -480,11 +477,8 @@ theorem not_oneWayOn_plantEasyBranch (k : ℕ) (H : List Bool → List Bool)
     ¬ OneWayOn (plantEasyBranch k H) valid := by
   intro hf
   have hneg := hf.negligible (plantEasyBranchInverter k) (isPPT_plantEasyBranchInverter k)
-  have hle : ∀ᶠ n in Filter.atTop, ((1 / 2 : ℝ≥0) ^ k : ℝ≥0) ≤
-      Game.succProbability (ProbComp.eval
-        (inversionGameOn (plantEasyBranch k H) valid (plantEasyBranchInverter k) n)) :=
-    Filter.eventually_ge_atTop k |>.mono fun n hn =>
-      le_succProbability_inversionOn_plantEasyBranch k H hn (hvalid n)
-  exact not_negligible_const (pow_ne_zero k (by norm_num)) (negligible_of_eventually_le hneg hle)
+  exact not_negligible_const (c := (1 / 2 : ℝ≥0) ^ k) (pow_ne_zero k (by norm_num)) <| by
+    negligible eventually ((Filter.eventually_ge_atTop k).mono fun n hn =>
+      le_succProbability_inversionOn_plantEasyBranch k H hn (hvalid n))
 
 end Cslib.Crypto

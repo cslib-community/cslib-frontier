@@ -68,9 +68,9 @@ private def TypedReturn (r : Registers κ) (bits : List Bool) (out : RoundUpdate
 /-- The typed scan's update and the unused selectors after its false return selector.
 The complete scan prefix determines the reply uniquely. -/
 noncomputable def typedRoundReply (r : Registers κ) (bits : List Bool) :
-    Option (RoundUpdate × List Bool) := by
-  classical
-  exact if h : ∃ out, TypedReturn size source callee calleeStart calleeReply input r bits out
+    Option (RoundUpdate × List Bool) :=
+  open scoped Classical in
+  if h : ∃ out, TypedReturn size source callee calleeStart calleeReply input r bits out
     then some h.choose else none
 
 private theorem typedRoundReply_eq (initial r : Registers κ) (bits : List Bool) :

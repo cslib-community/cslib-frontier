@@ -12,15 +12,13 @@ public import Mathlib.Data.Nat.Log
 public import Mathlib.Data.Rat.Defs
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Rat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Foundations.Data.Rat.Approximation
 import CslibFrontier.Foundations.Data.Rat.Reconstruction
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Rat.Floor
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import Mathlib.NumberTheory.DiophantineApproximation.Basic
@@ -295,15 +293,12 @@ private def convergentStep (p : ℕ × ℕ) (state : ℕ × ℚ) : ℕ × ℚ :=
 private theorem convergentStep_polyTime :
     ComputableInPolyTime (fun x : (ℕ × ℕ) × (ℕ × ℚ) => convergentStep x.1 x.2)
       (encProd encEuclidPair (encProd encUnary encRat)) (encProd encUnary encRat) := by
-  have hj : ComputableInPolyTime (fun x : (ℕ × ℕ) × (ℕ × ℚ) => x.2.1 - 1)
-      (encProd encEuclidPair (encProd encUnary encRat)) encUnary := by
-    unfold encEuclidPair
-    fun_prop
+  have := binary_gcdIterate
   have hr : ComputableInPolyTime
       (fun x : (ℕ × ℕ) × (ℕ × ℚ) => gcdStep^[x.2.1 - 1] x.1)
-      (encProd encEuclidPair (encProd encUnary encRat)) (encProd encNat encNat) :=
-    binary_gcdIterate.comp ((fst encEuclidPair (encProd encUnary encRat)).prod hj)
-  exact hj.prod (by dsimp only [convergentStep, encEuclidPair] at hr ⊢; fun_prop)
+      (encProd encEuclidPair (encProd encUnary encRat)) (encProd encNat encNat) := by
+    polytime [encEuclidPair]
+  polytime [convergentStep, encEuclidPair]
 
 private theorem convergentStep_iterate (p : ℕ × ℕ) (i j : ℕ) (hj : j ≤ i) :
     (convergentStep p)^[j] (i, euclidConvergent 0 (gcdStep^[i] p)) =
@@ -322,8 +317,8 @@ private theorem euclidConvergent_polyTime :
   let input := encProd encEuclidPair encUnary
   let init (x : (ℕ × ℕ) × ℕ) := (x.2, euclidConvergent 0 (gcdStep^[x.2] x.1))
   have hinit : ComputableInPolyTime init input (encProd encUnary encRat) := by
-    have hquot := binary_div' binary_gcdIterate.fst' binary_gcdIterate.snd'
-    exact (snd _ _).prod (rat_natCast.comp hquot)
+    have := binary_gcdIterate
+    polytime [init, input, encEuclidPair, euclidConvergent]
   have hbound : PolyBounded (fun x => (input x).length)
       (fun x => 2 * (input x).length +
         3 * ((input x).length + 1) * ((input x).length + 3) + 4) := by growth_poly
@@ -360,37 +355,21 @@ private theorem midpointConvergents_polyTime :
     ComputableInPolyTime
       (fun p : ℕ × ℕ => (List.range (gcdCount p + 1)).map (fun i => euclidConvergent i p))
       encEuclidPair (encList encRat) := by
-  have hcount : ComputableInPolyTime gcdCount encEuclidPair encUnary := by
-    unfold gcdCount encEuclidPair
-    fun_prop
-  have hrange := range.comp (unary_add' hcount (const 1))
-  exact mapWithInput (f := fun p i => euclidConvergent i p) hrange euclidConvergent_polyTime
+  have := euclidConvergent_polyTime
+  polytime [gcdCount, encEuclidPair]
 
 private theorem cellCandidates_polyTime :
     ComputableInPolyTime (fun p : ℕ × ℕ => cellCandidates p.1 p.2)
-      encEuclidPair (encList encRat) :=
-  cons' (by unfold encEuclidPair; fun_prop)
-    (midpointConvergents_polyTime.comp (g := fun p : ℕ × ℕ => (2 * p.2 + 1, 2 * p.1))
-      (by unfold encEuclidPair; fun_prop))
-
-private theorem inDyadicCell_polyTime {scale : ℕ → ℕ}
-    (hscale : ComputableInPolyTime scale encNat encNat) :
-    ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × ℚ =>
-        let input := p.1
-        inCell input.1 (scale input.1) input.2 p.2)
-      (encProd encEuclidPair encRat) encBool := by
-  fun_prop [inCell, encEuclidPair]
+      encEuclidPair (encList encRat) := by
+  have := midpointConvergents_polyTime
+  polytime [cellCandidates, encEuclidPair]
 
 private theorem recoverInCell_polyTime {scale : ℕ → ℕ}
     (hscale : ComputableInPolyTime scale encNat encNat) :
     ComputableInPolyTime (fun p : ℕ × ℕ => recoverInCell p.1 (scale p.1) p.2)
-      encEuclidPair (encSilentOption encRat) :=
-  findWithInput
-    (test := fun (p : ℕ × ℕ) => inCell p.1 (scale p.1) p.2)
-    (cellCandidates_polyTime.comp (g := fun p : ℕ × ℕ => (scale p.1, p.2))
-      (by unfold encEuclidPair; fun_prop))
-    (inDyadicCell_polyTime hscale)
+      encEuclidPair (encSilentOption encRat) := by
+  have := cellCandidates_polyTime
+  polytime [recoverInCell, inCell, encEuclidPair]
 
 /-- Recover a reduced rational in polynomial time from the binary denominator bound and cell
 index. The machine tests the included endpoint and the same midpoint convergents as

@@ -12,6 +12,7 @@ public import Mathlib.Algebra.Polynomial.Degree.Defs
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.LinearAlgebra.Matrix.Permanent
 import Mathlib.Algebra.Polynomial.BigOperators
+import Mathlib.Tactic.ComputeDegree
 
 /-!
 # Permanent of a matrix along an affine line
@@ -63,15 +64,10 @@ theorem eval_zero_permanentLinePoly (A B : Matrix ι ι R) :
 /-- The polynomial `x ↦ (A + x • B).permanent` has degree at most `Fintype.card ι`. -/
 theorem natDegree_permanentLinePoly_le (A B : Matrix ι ι R) :
     (permanentLinePoly A B).natDegree ≤ Fintype.card ι := by
-  unfold permanentLinePoly Matrix.permanent
+  simp only [permanentLinePoly, Matrix.permanent, Matrix.of_apply]
   refine (Polynomial.natDegree_sum_le _ _).trans (Finset.sup_le fun σ _ => ?_)
-  refine (Polynomial.natDegree_prod_le _ _).trans ?_
-  calc ∑ i : ι, (C (A (σ i) i) + X * C (B (σ i) i)).natDegree
-      ≤ ∑ _i : ι, 1 := by
-        refine Finset.sum_le_sum fun i _ => ?_
-        refine (Polynomial.natDegree_add_le _ _).trans (max_le (by simp) ?_)
-        exact (Polynomial.natDegree_mul_le).trans (by simp [Polynomial.natDegree_X_le])
-    _ = Fintype.card ι := by simp
+  exact (Polynomial.natDegree_prod_le _ _).trans
+    ((Finset.sum_le_sum fun _ _ => (by compute_degree! : _ ≤ 1)).trans (by simp))
 
 /-- The permanent along the line `x ↦ A + x • B` agrees with a polynomial of degree at most
 `Fintype.card ι`. -/

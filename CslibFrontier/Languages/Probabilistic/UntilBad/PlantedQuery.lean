@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Probabilistic.Oracle.Lens
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
@@ -207,9 +208,8 @@ theorem toOuterMeasure_bad_le_sum_planted_of_cost
     cases q with
     | inl m =>
       simp only [Sum.elim_inl, Nat.add_zero, OracleComp.run_interpret_bind,
-        OracleComp.run_interpret_query, OracleComp.sumHandler, StateT.lift,
-        PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-        PMF.bind_bind, PMF.pure_bind, PMF.toOuterMeasure_bind_apply, PMF.bind_apply]
+        OracleComp.run_interpret_query, OracleComp.sumHandler, StateT.lift, pmf_norm,
+        PMF.toOuterMeasure_bind_apply, PMF.bind_apply]
       exact (tsum_mul_le_sum_tsum_mul _ _ fun a => ih a s).trans_eq
         (Finset.sum_congr rfl fun j _ => by simp only [PMF.bind_apply])
     | inr q =>
@@ -220,9 +220,8 @@ theorem toOuterMeasure_bad_le_sum_planted_of_cost
         have hgd : (isTarget q && isBad q s) = false := by simp [ht]
         simp only [Bool.false_eq_true, ↓reduceIte, Nat.add_zero, hgood q s hgd,
           plantedHandler, PlantedOracleState.init, PlantedState.init, ht, StateLens.zoom,
-          PlantedOracleState.oracleStateLens, PMF.monad_map_eq_map, PMF.monad_bind_eq_bind,
-          PMF.bind_map, PMF.bind_bind, PMF.toOuterMeasure_bind_apply, PMF.bind_apply,
-          Function.comp_def]
+          PlantedOracleState.oracleStateLens, pmf_norm, PMF.toOuterMeasure_bind_apply,
+          PMF.bind_apply]
         exact tsum_mul_le_sum_tsum_mul _ _ fun x : spec q × State => ih x.1 x.2
       · -- Target (`isTarget q = true`) query: budget is `Q + 1`; index `0` captures `q`.
         simp only [↓reduceIte]
@@ -232,17 +231,16 @@ theorem toOuterMeasure_bad_le_sum_planted_of_cost
           have hgd : (isTarget q && isBad q s) = false := by simp [ht, hb]
           simp only [hgood q s hgd, plantedHandler, PlantedOracleState.init,
             PlantedState.init, Bool.false_eq_true, ↓reduceIte, ht,
-            beq_eq_false_iff_ne.mpr (Nat.add_one_ne_zero _), Nat.add_sub_cancel,
-            PMF.monad_bind_eq_bind, PMF.bind_map, PMF.bind_bind,
-            PMF.toOuterMeasure_bind_apply, PMF.bind_apply, Function.comp_def]
+            beq_eq_false_iff_ne.mpr (Nat.add_one_ne_zero _), Nat.add_sub_cancel, pmf_norm,
+            PMF.toOuterMeasure_bind_apply, PMF.bind_apply]
           exact (tsum_mul_le_sum_tsum_mul _ _ fun x : spec q × State => ih x.1 x.2).trans
             le_self_add
         · -- Bad target query: the `j = 0` term captures `extract q` and wins with probability `1`.
           refine (PMF.toOuterMeasure_le_one _ _).trans
             (le_trans (le_of_eq (Eq.symm ?_)) le_add_self)
           simp only [plantedHandler, PlantedOracleState.init, PlantedState.init,
-            Bool.false_eq_true, ↓reduceIte, ht, beq_self_eq_true, PMF.monad_bind_eq_bind,
-            PMF.pure_bind, ← runWith_eq_run_interpret]
+            Bool.false_eq_true, ↓reduceIte, ht, beq_self_eq_true, pmf_norm,
+            ← runWith_eq_run_interpret]
           exact runWith_plantedHandler_captured_bind_eq_one sim isTarget extract defaultCand
             dummyReply
             (fun st => st.planted.hasCaptured && win st.planted.candidate st.oracleState)

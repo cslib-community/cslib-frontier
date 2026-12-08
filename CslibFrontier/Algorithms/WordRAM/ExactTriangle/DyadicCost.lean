@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Algorithms.ExactTriangle.ParameterChoice.CostGeometry
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.FixedPrime.TimeBound
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection.TimeBound
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -45,8 +45,7 @@ theorem controller_le {n : ℕ} (hn : 0 < n) :
   have hr := root_work_le hn
   have hq := query_work_le hn
   have hg := group_work_le hn
-  push_cast
-  linarith only [hr, hq, hg]
+  cast_linarith only [hr, hq, hg]
 
 /-- The actual finite box-product coefficient retains its degree-three depth factor. -/
 theorem product_le {n : ℕ} (hn : 0 < n) :
@@ -72,14 +71,13 @@ theorem scans_le {n p : ℕ} {κ : ℝ} (hf : 0 < blocks n) (hκ : 1 ≤ κ)
   have hg1 := one_le_groups n
   have hg : (groups n : ℝ) ≤ Real.sqrt (window n) :=
     (le_self_pow₀ (by exact_mod_cast hg1) (by decide : 2 ≠ 0)).trans (groups_sq_le_sqrt n)
-  have hpiece : (1 : ℝ) ≤ pieceSize (window n) (groups n) := by
-    exact_mod_cast pieceSize_pos hD hg1
   have hb := falsePositiveCount_add_one_mul_pieceSize_le wAB wBC wAC hD (window_le hn)
     hg1 hg hκ hv hp
   push_cast
   calc
     _ ≤ (70 * (pieceSize (window n) (groups n) : ℝ)) *
-        ((falsePositiveCount wAB wBC wAC p : ℝ) + 1) := by gcongr; linarith
+        ((falsePositiveCount wAB wBC wAC p : ℝ) + 1) := by
+      gcongr; cast_linarith only [pieceSize_pos hD hg1]
     _ = 70 * (((falsePositiveCount wAB wBC wAC p : ℝ) + 1) *
         pieceSize (window n) (groups n)) := by ring
     _ ≤ 70 * ((2 * falsePositiveConst + 2) *
@@ -118,14 +116,13 @@ theorem fixedPrime_timeBound_le {n p : ℕ} {κ : ℝ} (hf : 0 < blocks n) (hκ 
   dsimp only at h
   rw [show D (level n) = window n from rfl] at h
   have hproduct := product_le hn
-  push_cast at h hs hc hproduct ⊢
-  linarith only [h, hs, hc, hprep, hseven, hproduct]
+  cast_linarith only [h, hs, hc, hprep, hseven, hproduct]
 
 private theorem padded_dimension_le {n : ℕ} (hn : 0 < n) :
     (n + 1 : ℝ) ^ (281 / 100 : ℝ) ≤ 8 * (n : ℝ) ^ (281 / 100 : ℝ) := by
-  have hn1 : (1 : ℝ) ≤ n := by exact_mod_cast hn
   calc
-    (n + 1 : ℝ) ^ (281 / 100 : ℝ) ≤ (2 * (n : ℝ)) ^ (281 / 100 : ℝ) := by gcongr; linarith
+    (n + 1 : ℝ) ^ (281 / 100 : ℝ) ≤ (2 * (n : ℝ)) ^ (281 / 100 : ℝ) := by
+      gcongr; cast_linarith only [hn]
     _ = (2 : ℝ) ^ (281 / 100 : ℝ) * (n : ℝ) ^ (281 / 100 : ℝ) :=
       Real.mul_rpow (by norm_num) (by positivity)
     _ ≤ (2 : ℝ) ^ (3 : ℝ) * (n : ℝ) ^ (281 / 100 : ℝ) := by gcongr <;> norm_num
@@ -204,7 +201,6 @@ theorem components_timeBound_le {n p : ℕ} {κ : ℝ} (hf : 0 < blocks n) (hκ 
   have hselect := selection_timeBound_le hn
   have hparam := le_mul_of_one_le_right
     (show (0 : ℝ) ≤ (16 * Nat.log 2 n + 36 : ℕ) by positivity) (one_le_scale hn)
-  push_cast at hparam hfixed hselect ⊢
-  linarith only [hfixed, hselect, hparam]
+  cast_linarith only [hfixed, hselect, hparam]
 
 end Cslib.Algorithms.WordRAM.ExactTriangle.DyadicCost

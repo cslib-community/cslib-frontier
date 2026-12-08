@@ -13,6 +13,7 @@ public import Mathlib.Data.Nat.Dist
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Ring
 
 /-!
@@ -76,6 +77,8 @@ open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 open Cslib.DataStructure.HashFamily.WordRAM
 open Cslib.Probability
 open scoped BigOperators ENNReal
+
+attribute [local wram_arith] migratePeakWords migrateArenaWords inEpochCharge
 
 /-! ## Section 1: ABI Register Wrappers and `RCode.rename epochEmb` Bridge -/
 
@@ -512,7 +515,7 @@ private theorem quotientBits_le_succ_add_one (U : ℕ) {n : ℕ} (hn : 1 ≤ n) 
     (Nat.log_mono_right (by omega : n + 1 ≤ n * 2)).trans_eq
       (Nat.log_mul_base Nat.one_lt_two (by omega))
   have hll := Dynamic.logLogFactor_mono (Nat.le_add_right n 1)
-  unfold quotientBits bucketBits; omega
+  wram_omega
 
 private theorem migratePeakWords_le_succinctWords_succ {U V w N_old n : ℕ}
     (hw : 0 < w) (hU : Fits w U) (hn : 1 ≤ n) (hn_eq : n = N_old) (hN_lt : N_old < U) :
@@ -557,9 +560,8 @@ private theorem migratePeakWords_le_succinctWords_succ {U V w N_old n : ℕ}
     dsimp only [M, I]
     ring
   rw [htot] at hc2
-  unfold migratePeakWords Dynamic.succinctWords
   dsimp only [N_new] at hm_new har
-  omega
+  wram_omega
 
 /-- **In-Epoch Tight `1 · OPT` Peak Word-Space Bound
 (`stepExactPeakWords_inEpoch_le_succinctWords`):**
@@ -694,7 +696,7 @@ theorem reachedEpochsFit_cons {U : ℕ} (V w base : ℕ) (st : EpochState U)
 /-- Combined potential function for the resizable succinct dictionary:
 `inEpochPotential` (slab/tail hysteresis) plus `(2 * migLinearFactor) * Nat.dist n n_init`
 (epoch-migration potential, zero at epoch creation `n = n_init` and when empty `n = n_init = 0`). -/
-@[expose]
+@[expose, local wram_arith]
 noncomputable def resizablePotential (U w N n n_init base : ℕ) {r : ℕ} (x : RData r) : ℕ :=
   inEpochPotential U w N base x + (2 * migLinearFactor) * Nat.dist n n_init
 
@@ -705,7 +707,7 @@ theorem resizablePotential_zero (U w base : ℕ) {r : ℕ} (x : RData r) :
   simp
 
 /-- Parameter-free base charge before adding `(12 * inEpochFactor) * probeExcess`. -/
-noncomputable def resizableBaseCharge : ℕ :=
+@[local wram_arith] noncomputable def resizableBaseCharge : ℕ :=
   max initFirstCharge (max deleteLastOneCharge (inEpochCharge + 2 * migLinearFactor)) + 50
 
 /-- Parameter-free $O(1)$ expected amortized instruction charge per operation across all
@@ -1162,7 +1164,7 @@ private theorem exec_migrate_then_inEpoch {U V w base overhead : ℕ}
         dsimp only [d]; rw [hst'_init, Nat.dist_comm]; exact card_dom_step_dist_le_one V st.dict o
       have hmul : (2 * migLinearFactor) * d ≤ 2 * migLinearFactor := by
         simpa only [Nat.mul_one] using Nat.mul_le_mul_left (2 * migLinearFactor) hd
-      exact_mod_cast (by unfold resizableBaseCharge; omega :
+      exact_mod_cast (by wram_omega :
         overhead + inEpochCharge + (2 * migLinearFactor) * d ≤ resizableBaseCharge)
     set E_mid := ∑' θ_new, μ_u θ_new * (inEpochPotential U w N_new base (zMid θ_new) : ℝ≥0∞)
     set E_op := ∑' θ_new, μ_u θ_new * ((stepsOp θ_new : ℕ) : ℝ≥0∞)
@@ -1212,12 +1214,9 @@ private theorem StepCert.inEpoch {U V w base overhead : ℕ}
       (2 * migLinearFactor) * Nat.dist (Dictionary.dom st.dict).card st.initCount +
         2 * migLinearFactor :=
     (Nat.mul_le_mul_left _ hd_step).trans_eq (by ring)
-  unfold resizablePotential
   have hpot_x : inEpochPotential U w st.cap base x = inEpochPotential U w st.cap base x₀ := by
     unfold inEpochPotential; rw [hmem]
-  rw [← hpot_x]
-  unfold resizableBaseCharge inEpochCharge
-  omega
+  wram_omega
 
 /-- **Pointwise Distributional Step Certificate (`resizableOpCode_step_pointwise`):**
 From any state `(ls, x)` satisfying `EpochRep U V w base st ls x` and `resizableArgMatch o x.regs`,
@@ -1276,9 +1275,8 @@ theorem resizableOpCode_step_pointwise {U V w base : ℕ}
         compactedEpochWords U V w st.cap n ≤ migratePeakWords U V w st.cap n := by
       have := le_max_left (compactedItemWords U V w st.cap n)
         (compactedItemWords U V w (targetCap U n) n)
-      unfold compactedEpochWords migratePeakWords migrateArenaWords
-      rw [ite_eq_right hn0]
-      omega
+      simp only [compactedEpochWords, ite_eq_right hn0]
+      wram_omega
     rw [hfr]
     refine Nat.add_le_add_left ?_ base
     cases o <;> dsimp only [stepExactPeakWords]
@@ -1317,7 +1315,7 @@ theorem resizableOpCode_step_pointwise {U V w base : ℕ}
           (ha₃.set (fits_zero w)).base_eq (by change none = st.dict u; rw [hs_emp]; rfl)
           (by simp only [resizableDecode, decode, Function.comp_apply, RData.set_regs,
                 Function.update_apply, epochEmb_rOutTag, mReg_inj, Fin.reduceEq, ↓reduceIte])
-          (fun _ _ => rfl) (by unfold resizableBaseCharge; omega)
+          (fun _ _ => rfl) (by wram_omega)
     · rintro u v rfl
       have hle_ins : base + compactedEpochWords U V w (targetCap U 1) 1 ≤ L_peak := by
         simp only [L_peak, stepExactPeakWords, ← hn_def, hn0, ↓reduceIte, le_rfl]
@@ -1344,8 +1342,7 @@ theorem resizableOpCode_step_pointwise {U V w base : ℕ}
         hinit0, resizablePotential_zero, Nat.cast_zero, zero_add (resizableBaseCharge : ℝ≥0∞)]
       have hk : ((0 + 3 + 1 + 1 + 1 + 3 : ℕ) : ℝ≥0∞) ≤ 10 := by norm_num
       exact le_of_eq_of_le (by ring) ((add_le_add hcost_init hk).trans
-        (by exact_mod_cast (by unfold resizableBaseCharge; omega :
-          initFirstCharge + 10 ≤ resizableBaseCharge)))
+        (by exact_mod_cast (by wram_omega : initFirstCharge + 10 ≤ resizableBaseCharge)))
     · rintro u rfl
       exact .of_empty ⟨ls, _, ()⟩ (RDemonicExec.copy (d := mZero) (s := mZero) hL_x)
         (by dsimp only [EpochState.step, Dynamic.spec, StateTransitionSpec.stepFn, Dynamic.step]
@@ -1355,7 +1352,7 @@ theorem resizableOpCode_step_pointwise {U V w base : ℕ}
         (hrep.cap_eq.trans hN0)
         (compactedRep_empty (ha₂.bounded.set (ha₂.bounded.regs_fits mZero)) hfr8 hhdr0)
         (ha₂.set (ha₂.bounded.regs_fits mZero)).base_eq
-        rfl rfl (fun _ _ => rfl) (by unfold resizableBaseCharge; omega)
+        rfl rfl (fun _ _ => rfl) (by wram_omega)
   · have hn_pos : 1 ≤ n := Nat.pos_of_ne_zero hn0
     refine .branch_neg
         (mt Cond.holds_eq.mp (by rw [RData.toData_regs, hx₂_cnt, hx₂_z]; exact hn0)) <|
@@ -1399,7 +1396,7 @@ theorem resizableOpCode_step_pointwise {U V w base : ℕ}
         have hle_b_nat : 12 + steps_d1 ≤ resizableBaseCharge := by
           have : steps_d1 ≤ deleteLastOneCharge := by
             split_ifs at hd1_cases <;> [exact hd1_cases.2.2; exact hd1_cases.2.2.2.2]
-          unfold resizableBaseCharge; omega
+          wram_omega
         by_cases hsome : (st.dict u).isSome
         · rw [ite_eq_left hsome] at hd1_cases
           have hst0 : (st.step V (.delete u)).cap = 0 ∧ (st.step V (.delete u)).initCount = 0 := by
@@ -1420,9 +1417,9 @@ theorem resizableOpCode_step_pointwise {U V w base : ℕ}
               h1 ▸ compactedRep_of_split hzb hzf_same (hn1 ▸ hanc.1) hsplit_z,
               hz_base, fun _ => h1 ▸ hsplit_z⟩) rfl rfl hbel_z
             (fun _ => ⟨congrArg EpochState.cap hst'_eq, hn_pos, rfl⟩) ?_
-          rw [hst'_eq]; unfold resizablePotential; dsimp only
+          rw [hst'_eq]
           change inEpochPotential U w st.cap base z = inEpochPotential U w st.cap base x at hpot_eq
-          omega
+          wram_omega
       · refine .branch_neg
             (mt Cond.holds_eq.mp (by rw [RData.toData_regs, hx₂_cnt, hx₂_o]; exact hn1)) ?_
         obtain ⟨-, hn_le_cap, -, hcap_le_U⟩ := hanc.1.resolve_left fun h => hn0 h.1

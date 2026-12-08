@@ -11,11 +11,11 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.Length
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Basic
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.Crossing
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.Ring.Star
 import Mathlib.Algebra.Order.Star.Int
 import Mathlib.Algebra.Order.Star.Real
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -199,8 +199,7 @@ private theorem lem_means_convex (hN : CrossingLength N) (hh : IsHomogeneous N) 
   have hmono : Monotone fun t : ℕ => N ((t + 1) • c + s) - N (t • c + s) := by
     refine monotone_nat_of_le_succ fun t => ?_
     have hadd : (t + 1 + 1) • c + s + (t • c + s) = 2 • ((t + 1) • c + s) := by module
-    have h1 := hh 2 ((t + 1) • c + s) ▸ hadd ▸ hN.add ((t + 1 + 1) • c + s) (t • c + s)
-    push_cast at h1; linarith
+    cast_linarith [hh 2 ((t + 1) • c + s) ▸ hadd ▸ hN.add ((t + 1 + 1) • c + s) (t • c + s)]
   obtain ⟨M, rfl⟩ : ∃ M', M = M' + 1 := ⟨M - 1, by omega⟩
   have h1 := Finset.sum_range_sub (fun t : ℕ => N (t • c + s)) (M + 1)
   have h2 : ∑ t ∈ range (M + 1), (N ((t + 1) • c + s) - N (t • c + s)) ≤
@@ -229,8 +228,8 @@ private theorem lem_means_telescope (hN : CrossingLength N) (hh : IsHomogeneous 
     have h3 := lem_means_convex hN hh (i • (a - b)) (a + b) M hM
     rw [hh] at h3
     have h4 : 2 * ((i : ℝ) * N (a - b)) / M ≤ 2 * R * N (a - b) / M :=
-      div_le_div_of_nonneg_right (by
-        nlinarith [hN.nonneg (a - b), (Nat.cast_le (α := ℝ)).mpr (Finset.mem_range.1 hi).le]) hM'.le
+      div_le_div_of_nonneg_right
+        (by cast_nlinarith [hN.nonneg (a - b), Finset.mem_range.1 hi]) hM'.le
     simp only [meansPt]
     linarith
   have h5 := Finset.sum_le_sum h2
@@ -245,16 +244,15 @@ private theorem lem_means_near (hN : CrossingLength N) (hh : IsHomogeneous N)
     {a c e : ℤ × ℤ} {κ : ℝ} (ha : N a ≤ κ) (he : N e ≤ κ)
     (M : ℕ) {R i : ℕ} (hi : i < R) :
     |N (M • c + i • e) - M * N c| ≤ 2 * R * κ ∧ |N (M • c + i • e - a) - M * N c| ≤ 2 * R * κ := by
-  have hi' : (i : ℝ) + 1 ≤ R := by exact_mod_cast hi
   have hi0 : (0 : ℝ) ≤ i := Nat.cast_nonneg i
   have he0 : 0 ≤ N e := hN.nonneg e
   rw [← hh]
   refine ⟨?_, ?_⟩
   · have h1 := add_sub_cancel_left (M • c) (i • e) ▸ hN.abs_sub_le (M • c + i • e) (M • c)
-    rw [hh i e] at h1; nlinarith
+    rw [hh i e] at h1; cast_nlinarith
   · have hsub : M • c + i • e - a - M • c = i • e - a := by module
     have h1 := hsub ▸ hN.abs_sub_le (M • c + i • e - a) (M • c)
-    nlinarith [hh i e ▸ hN.sub_le (i • e) a]
+    cast_nlinarith [hh i e ▸ hN.sub_le (i • e) a]
 
 /-- `∂` is bounded by `N(a) + N(b)`, so `N(p) ∂p = M f ∂p + O(R)`, and the same for `∂'` at `q` with
 `f'`. With `τ = 1/(2M)` the display becomes
@@ -378,8 +376,7 @@ theorem _root_.Cslib.Circuits.Arithmetic.Separation.CrossingLength.parallelogram
   have hab₁ : a + b + (a - b) = (2 : ℕ) • a := by module
   have hab₂ : a + b - (a - b) = (2 : ℕ) • b := by module
   rw [hab₁, hab₂, hh, hh] at h
-  push_cast at h
-  linarith
+  cast_linarith
 
 /-- **Paper: Lemma C.2.** For prices `W n` on two sheets of `ℤ²` with
 `W n (P, P + g) ≤ Λ |g|` for points of one sheet, and `N(g) = inf ν(S g)/S`, which is also the limit

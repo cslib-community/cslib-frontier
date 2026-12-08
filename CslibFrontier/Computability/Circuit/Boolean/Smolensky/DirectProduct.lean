@@ -12,9 +12,10 @@ public import Mathlib.Analysis.SpecialFunctions.Exp
 import CslibFrontier.Foundations.Combinatorics.CentralBinomial
 import CslibFrontier.Foundations.LinearAlgebra.Interpolation
 import CslibFrontier.Probability.Concentration
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Uniform
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -187,18 +188,14 @@ theorem card_blockExcess_le_exp {t n D : ℕ} (hn : 100 * (10 * D + 1) ^ 2 ≤ n
     rw [hcompl, card_univ, Fintype.card_finset, Fintype.card_fin] at htot
     have hnat : 4 * 2 ^ n ≤ 10 * #(Finset.univ.filter fun A : Finset (Fin n) =>
       n / 2 + s ≤ A.card) := by omega
-    have hreal : (4 : ℝ) * 2 ^ n ≤ 10 * #(Finset.univ.filter fun A : Finset (Fin n) =>
-      n / 2 + s ≤ A.card) := by exact_mod_cast hnat
-    linarith
+    cast_linarith [hnat]
   have hmean_ge : ∀ i : Fin t, (4 / 10 : ℝ) ≤ ∑ A : Finset (Fin n), (U_n A).toReal * score i A := by
     intro i
-    have hsum : ∑ A : Finset (Fin n), (U_n A).toReal * score i A =
-        (#(Finset.univ.filter fun A : Finset (Fin n) => n / 2 + s ≤ A.card) : ℝ) / (2 : ℝ) ^ n := by
-      simp only [U_n, PMF.uniformOfFintype_apply, ENNReal.toReal_inv, Fintype.card_finset,
-        Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat, ENNReal.toReal_pow, ENNReal.toReal_ofNat,
-        score, mul_ite, mul_one, mul_zero, sum_ite, sum_const_zero, add_zero, sum_const,
-        nsmul_eq_mul, div_eq_mul_inv]
-    rw [hsum, le_div_iff₀ (by positivity)]
+    simp only [U_n, score, mul_ite, mul_one, mul_zero, sum_ite, sum_const_zero, add_zero, sum_const,
+      nsmul_eq_mul, PMF.uniformOfFintype_apply, Fintype.card_finset, Fintype.card_fin,
+      Nat.cast_pow, Nat.cast_ofNat]
+    ennreal_to_real
+    rw [← div_eq_mul_inv, le_div_iff₀ (by positivity)]
     exact hlarge_ge
   have hsub : {f : Fin t → Finset (Fin n) | blockExcess (eBlock f) ≤ t * D} ⊆
       {f : Fin t → Finset (Fin n) |
@@ -214,10 +211,8 @@ theorem card_blockExcess_le_exp {t n D : ℕ} (hn : 100 * (10 * D + 1) ^ 2 ≤ n
         (sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _).trans hf
     have hscore_le : ∑ i : Fin t, score i (f i) ≤ (1 / 10 : ℝ) * (t : ℝ) := by
       simp only [score, Finset.sum_boole]
-      have hcntR : (#(Finset.univ.filter fun i : Fin t => n / 2 + s ≤ (f i).card) : ℝ) * s ≤
-          (t : ℝ) * (D : ℝ) := by exact_mod_cast hcnt_le
       have h10D : 10 * (D : ℝ) + 1 = (s : ℝ) := by dsimp only [s]; push_cast; ring
-      nlinarith
+      cast_nlinarith [hcnt_le]
     have hmean_sum_ge := sum_le_sum fun i (_ : i ∈ univ) => hmean_ge i
     simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul] at hmean_sum_ge ⊢
     linarith
@@ -233,8 +228,7 @@ theorem card_blockExcess_le_exp {t n D : ℕ} (hn : 100 * (10 * D + 1) ^ 2 ≤ n
       card_equiv (t := univ.filter fun U => blockExcess U ≤ t * D) eBlock (by simp)]
     simp [Fintype.card_finset, pow_mul']
   rw [← hprob_eq]
-  refine (ENNReal.toReal_mono (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _)
-    (MeasureTheory.measure_mono hsub)).trans ?_
+  refine (Cslib.Probability.PMF.toOuterMeasure_toReal_mono _ hsub).trans ?_
   convert hhoeff using 2
   simp only [Fintype.card_fin]
   ring

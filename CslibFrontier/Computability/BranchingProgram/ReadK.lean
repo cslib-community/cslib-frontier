@@ -18,6 +18,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.CutRank
 public import Mathlib.Algebra.Polynomial.Degree.Defs
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Foundations.Combinatorics.Expander.Mixing
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Lindsey
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.RankSupport
@@ -34,7 +35,6 @@ import Mathlib.Data.List.Nodup
 import Mathlib.LinearAlgebra.Dimension.Constructions
 import Mathlib.LinearAlgebra.Dimension.StrongRankCondition
 import Mathlib.LinearAlgebra.Matrix.Rank
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum.Prime
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -2231,10 +2231,8 @@ theorem blockRank_toSimpleGraph_pow_ge {m t s : ℕ} {D : Type*} [Fintype D] [No
       exact mul_le_mul (by exact_mod_cast hA) (by exact_mod_cast hB) (by positivity) (by positivity)
     exact hB₁_bound.trans (hspec.trans (div_le_div_of_nonneg_right hAB_ge zero_le_two))
   have hB_le_two_B₀ : (#B : ℝ) ≤ 2 * #B₀ := by
-    have hsplitR : (#A : ℝ) * #B₁ + (#A : ℝ) * #B₀ = (#A : ℝ) * #B := by
-      rw [← mul_add]
-      exact_mod_cast congrArg (#A * ·) hB_split
-    have hmul : (#A : ℝ) * #B ≤ (#A : ℝ) * (2 * #B₀) := by linarith
+    have hmul : (#A : ℝ) * #B ≤ (#A : ℝ) * (2 * #B₀) := by
+      cast_linarith [congrArg (#A * ·) hB_split]
     exact le_of_mul_le_mul_left hmul (Nat.cast_pos.mpr hA_pos)
   have hB_le_nat : s ≤ 2 * (Fintype.card D) ^ t * M.rank := by
     have h1 : #B ≤ 2 * #B₀ := by exact_mod_cast hB_le_two_B₀

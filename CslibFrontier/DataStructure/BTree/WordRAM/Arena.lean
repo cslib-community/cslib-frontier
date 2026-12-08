@@ -11,6 +11,8 @@ public import CslibFrontier.Computability.WordRAM.Copy
 public import CslibFrontier.DataStructure.BTree.Height
 public import CslibFrontier.DataStructure.BTree.Lookup
 public import Mathlib.Order.Interval.Finset.Nat
+import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Flat Word-RAM Arena Representation and Split/Insert Operations for Classic B-Trees
@@ -91,10 +93,8 @@ open Cslib.DataStructure Cslib.WordRAM
 
 theorem nodeAddr_lt_arena {base t u o capNodes : ℕ} (hu : u < capNodes) (ho : o < nodeStride t) :
     nodeAddr base t u + o < base + arenaWords t capNodes := by
-  have hmul : (u + 1) * nodeStride t ≤ capNodes * nodeStride t :=
-    Nat.mul_le_mul_right _ (by omega)
-  simp only [nodeAddr, arenaWords, Nat.add_mul, Nat.one_mul] at hmul ⊢
-  omega
+  unfold nodeAddr arenaWords
+  stride_omega
 
 theorem base_lt_nodeAddr (base t u o : ℕ) : base + 1 < nodeAddr base t u + o := by
   simp only [nodeAddr]; omega
@@ -105,9 +105,8 @@ theorem nodeAddr_sep (base t : ℕ) {u v : ℕ} (huv : u ≠ v) :
   wlog hlt : u < v generalizing u v
   · exact (this huv.symm (by omega)).symm
   left
-  have hmul : (u + 1) * nodeStride t ≤ v * nodeStride t := Nat.mul_le_mul_right _ hlt
-  simp only [nodeAddr, Nat.add_mul, Nat.one_mul] at hmul ⊢
-  omega
+  unfold nodeAddr
+  stride_omega
 
 theorem nodeAddr_disjoint {base t u v o₁ o₂ : ℕ} (huv : u ≠ v)
     (ho₁ : o₁ < nodeStride t) (ho₂ : o₂ < nodeStride t) :
@@ -712,8 +711,7 @@ theorem shiftArrRight_outside (arrBase upper count : ℕ) (mem : ℕ → ℕ) (h
   induction count with
   | zero => rfl
   | succ j ih =>
-    simp only [shiftArrRight]
-    rw [Function.update_of_ne (by omega)]
+    update_simp [shiftArrRight]
     exact ih (by omega) (by omega)
 
 theorem shiftArrRight_shifted (arrBase upper count : ℕ) (mem : ℕ → ℕ) (hcount : count ≤ upper)
@@ -722,12 +720,12 @@ theorem shiftArrRight_shifted (arrBase upper count : ℕ) (mem : ℕ → ℕ) (h
   induction count with
   | zero => omega
   | succ j ih =>
-    simp only [shiftArrRight]
     have hge : upper - j ≤ i := by omega
     rcases eq_or_lt_of_le hge with rfl | hgt
-    · rw [Function.update_self, Nat.sub_right_comm upper j 1]
+    · update_simp [shiftArrRight]
+      rw [Nat.sub_right_comm upper j 1]
       exact shiftArrRight_outside arrBase upper j mem (by omega) _ (by omega)
-    · rw [Function.update_of_ne (by omega)]
+    · update_simp [shiftArrRight]
       exact ih (by omega) hgt
 
 /-- Index `o` of a family with position `p` removed, read in the family with `p` present: `o`
@@ -911,10 +909,9 @@ theorem memInsertLeaf_outside {base t u m slot k v : ℕ} (ht : 2 ≤ t) (hm_le 
     (ha : a < nodeAddr base t u ∨ nodeAddr base t u + nodeStride t ≤ a) :
     memInsertLeaf base t u m slot k v mem a = mem a := by
   have hst : nodeStride t = 6 * t := rfl
-  dsimp only [memInsertLeaf]
-  rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-    Function.update_of_ne (by omega),
-    shiftArrRight_outside _ _ _ _ (by omega) _ (by omega),
+  update_simp [memInsertLeaf]
+  dsimp only
+  rw [shiftArrRight_outside _ _ _ _ (by omega) _ (by omega),
     shiftArrRight_outside _ _ _ _ (by omega) _ (by omega)]
 
 theorem memInsertLeaf_spec {base t u slot k v : ℕ} {mem : ℕ → ℕ}
@@ -1307,11 +1304,9 @@ theorem memSplitChild_outside {base t u m slot c cnt : ℕ} (ht : 2 ≤ t)
     (haz : a < nodeAddr base t cnt ∨ nodeAddr base t cnt + nodeStride t ≤ a) :
     memSplitChild base t u m slot c cnt mem a = mem a := by
   have hst : nodeStride t = 6 * t := rfl
-  dsimp only [memSplitChild]
-  rw [Function.update_of_ne hne_b1, Function.update_of_ne (by omega),
-    Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-    Function.update_of_ne (by omega),
-    shiftArrRight_outside _ _ _ _ (by omega) _ (by omega),
+  update_simp [memSplitChild]
+  dsimp only
+  rw [shiftArrRight_outside _ _ _ _ (by omega) _ (by omega),
     shiftArrRight_outside _ _ _ _ (by omega) _ (by omega),
     shiftArrRight_outside _ _ _ _ (by omega) _ (by omega)]
   exact memCopyUpper_outside ht mem a hac haz

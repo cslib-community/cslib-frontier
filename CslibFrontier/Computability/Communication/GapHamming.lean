@@ -24,6 +24,8 @@ import CslibFrontier.Foundations.Data.Nat.Choose.Central
 import CslibFrontier.Foundations.Probability.Gaussian.ExpSq
 import CslibFrontier.Probability.BitString.Rademacher
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.InnerProductSpace.GramSchmidtOrtho
 import Mathlib.Analysis.InnerProductSpace.Projection.FiniteDimensional
@@ -2127,28 +2129,10 @@ private theorem gapOrth_to_gapHamming_small_err {n N s : ℕ} (hfit : 2048 * n +
     push Not at hboth
     have hrun : (comb p).run x y = true := by simp [comb, hboth.1.2 h1_bad, hboth.2.2 h2_bad]
     exact hp (hrun ▸ ⟨fun _ => rfl, fun hgt => by linarith [Real.sqrt_nonneg n]⟩)
-  have hmu_le :
-      μ1.toOuterMeasure
-        (comb ⁻¹' {p | ¬GapOrthRel n (Real.sqrt n / 8) (Real.sqrt n / 4) x y (p.run x y)}) ≤
-      μ1.toOuterMeasure
-        {p | ¬GapHammingRel N (Real.sqrt N) (pA x) (pB y) (p.run (pA x) (pB y))} +
-      μ1.toOuterMeasure
-        {p | ¬GapHammingRel N (Real.sqrt N) (pA (fun i => !x i)) (pB y)
-          (p.run (pA (fun i => !x i)) (pB y))} :=
-    calc μ1.toOuterMeasure
-          (comb ⁻¹' {p | ¬GapOrthRel n (Real.sqrt n / 8) (Real.sqrt n / 4) x y (p.run x y)})
-        ≤ μ1.toOuterMeasure
-            ({p | ¬GapHammingRel N (Real.sqrt N) (pA x) (pB y) (p.run (pA x) (pB y))} ∪
-             {p | ¬GapHammingRel N (Real.sqrt N) (pA (fun i => !x i)) (pB y)
-               (p.run (pA (fun i => !x i)) (pB y))}) := μ1.toOuterMeasure.mono hsub
-      _ ≤ _ := measure_union_le _ _
-  have hunion := ENNReal.toReal_mono
-    (ENNReal.add_ne_top.mpr ⟨PMF.toOuterMeasure_ne_top _ _, PMF.toOuterMeasure_ne_top _ _⟩) hmu_le
-  rw [ENNReal.toReal_add (PMF.toOuterMeasure_ne_top _ _) (PMF.toOuterMeasure_ne_top _ _)] at hunion
   have he1 := hμ1 (pA x) trivial (pB y) trivial
   have he2 := hμ1 (pA (fun i => !x i)) trivial (pB y) trivial
   unfold PublicCoin.errorProb PMF.errorProb at he1 he2
-  exact hunion.trans ((add_le_add he1 he2).trans (by norm_num))
+  exact (PMF.toOuterMeasure_toReal_le_add μ1 hsub).trans ((add_le_add he1 he2).trans (by norm_num))
 
 /-- Shared one-branch step for `gapOrth_to_gapHamming_big_err` whenever a padded call `u` has
 `√n / 4 < ⟨u, y⟩` and accepting `p.run (pA u) (pB y) = true` forces `comb p` to output `false`. -/
@@ -2177,8 +2161,7 @@ private theorem gapOrth_to_gapHamming_big_branch {n N s : ℕ} (hfit : 2048 * n 
     exact hp (hfire p (hok.1 hgood) ▸ ⟨fun hle => by linarith [Real.sqrt_nonneg n], fun _ => rfl⟩)
   have he := hμ1 (pA u) trivial (pB y) trivial
   unfold PublicCoin.errorProb PMF.errorProb at he
-  exact (ENNReal.toReal_mono (PMF.toOuterMeasure_ne_top _ _)
-    (μ1.toOuterMeasure.mono hsub)).trans (he.trans (by norm_num))
+  exact (PMF.toOuterMeasure_toReal_mono μ1 hsub).trans (he.trans (by norm_num))
 
 /-- Error bound for the `GapOrthRel → GapHammingRel` two-call reduction on NO inputs
 (`√n / 4 < |⟨x, y⟩|`). -/
@@ -2385,8 +2368,7 @@ private theorem gapHamming_blockRepeat_solves {N m k : ℕ} {g : ℝ}
       have h2 : (signInner x' y' : ℝ) ≤ -(2 * (k : ℝ) * Real.sqrt m) + 1 := by
         cast_nlinarith [h1, hrep.2]
       cast_linarith [hid_N, h2, h2km]
-  exact (ENNReal.toReal_mono (PMF.toOuterMeasure_ne_top _ _)
-    (OuterMeasure.mono _ hsub)).trans (hsol x' trivial y' trivial)
+  exact (PMF.toOuterMeasure_toReal_mono _ hsub).trans (hsol x' trivial y' trivial)
 
 /-- Block-repetition parameter bounds for `4 ≤ N` and `√N ≤ g` with `k = ⌈4 g² / N⌉₊`. -/
 private theorem blockRepeat_params {N : ℕ} {g : ℝ} (hN4 : 4 ≤ N) (hg_sq : Real.sqrt N ≤ g) :

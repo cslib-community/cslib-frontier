@@ -11,6 +11,7 @@ public import CslibFrontier.GameTheory.Strategic.Basic
 public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import Mathlib.Analysis.Convex.Function
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Comp
@@ -19,7 +20,6 @@ import Mathlib.Analysis.Calculus.LocalExtr.Basic
 import Mathlib.Analysis.Convex.Deriv
 import Mathlib.Order.Filter.AtTopBot.Archimedean
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -280,8 +280,7 @@ theorem exists_cournot_monopoly_ratio_gt (M : ℝ) :
     have hden : (0 : ℝ) < ((k + 1 : ℕ) + 1 : ℝ) ^ 2 := by positivity
     refine ⟨div_pos hn hden, ?_⟩
     rw [mul_div_assoc', div_lt_iff₀ hden]
-    push_cast at hk ⊢
-    nlinarith
+    cast_nlinarith
 
 end LinearDemand
 

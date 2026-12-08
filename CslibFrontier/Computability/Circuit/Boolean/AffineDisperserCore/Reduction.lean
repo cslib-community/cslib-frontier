@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperserCore.Operations
+import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # Reductions and potential accounting for gate elimination
@@ -170,10 +171,7 @@ theorem mono (h : Reduction f S S' F D T) {T' : List (ℕ ⊕ ℕ)} (hT : ∀ N 
 
 /-- A reduction restricting `F` decreases the number of parameters `m` by `|F|`. -/
 theorem m_add (h : Reduction f S S' F D T) : S'.m + F.card = S.m := by
-  unfold m
-  rw [h.params, Finset.card_sdiff_of_subset h.subset]
-  have := Finset.card_le_card h.subset
-  omega
+  finset_card [m, h.params, h.subset]
 
 /-- A reduction deleting `D` decreases the size `s` by `|D|`. -/
 theorem s_add (h : Reduction f S S' F D T) : S'.s + D.length = S.s :=

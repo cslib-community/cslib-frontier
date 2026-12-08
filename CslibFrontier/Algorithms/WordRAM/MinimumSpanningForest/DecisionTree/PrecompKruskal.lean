@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.ArrayOps
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Data.Nat.Bitwise
 import Mathlib.Data.Nat.Choose.Basic
 
@@ -302,7 +303,6 @@ private theorem realizes_dtFillPairsInnerStep : Realizes .exact
   realize
   all_goals
     obtain ⟨h1, h2, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [dtFillPairsInnerStep, StateTransitionSpec.clientHistory] at hv
     simp only [StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
       StateTransitionSpec.stepFn, Memory.write, Memory.step_write, Memory.valid] at hv
@@ -327,7 +327,6 @@ private theorem realizes_dtFillPairsOuterStep : Realizes .exact
   realize [realizes_dtFillPairsInnerStep]
   all_goals
     obtain ⟨hlt, hidx, hit⟩ := h
-    have hfront := hmem.frontier_fits
     first
     | exact iterationSafe_imp hit (fun _ => rfl) (fun _ _ hs => hs)
     | fits
@@ -348,7 +347,6 @@ private theorem realizes_dtFillPowStep : Realizes .exact
   realize
   all_goals
     obtain ⟨hidx, hmul, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [dtFillPowStep, StateTransitionSpec.clientHistory] at hv
     simp only [StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
       StateTransitionSpec.stepFn, Memory.read, Memory.write, Memory.step_read, Memory.valid] at hv
@@ -378,7 +376,6 @@ private theorem realizes_dtDecodeMaskStep : Realizes .exact
   realize
   all_goals
     obtain ⟨h2, h1, hacc, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [dtDecodeMaskStep, StateTransitionSpec.clientHistory] at hv
     simp only [StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
       StateTransitionSpec.stepFn, Memory.read, Memory.write, Memory.step_read, Memory.valid] at hv
@@ -403,7 +400,6 @@ private theorem realizes_dtInitIdStep : Realizes .exact
   realize
   all_goals
     obtain ⟨hidx, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [dtInitIdStep, StateTransitionSpec.clientHistory] at hv
     simp only [StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
       StateTransitionSpec.stepFn, Memory.write, Memory.step_write, Memory.valid] at hv
@@ -428,7 +424,6 @@ private theorem realizes_dtMergeCompStep : Realizes .exact
   realize
   all_goals
     obtain ⟨hidx, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [dtMergeCompStep, StateTransitionSpec.clientHistory] at hv
     simp only [StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
       StateTransitionSpec.stepFn, Memory.read, Memory.write, Memory.step_read, Memory.valid] at hv
@@ -456,7 +451,6 @@ private theorem realizes_dtKruskalMerge : Realizes .exact
   realize [realizes_dtMergeCompStep]
   all_goals
     obtain ⟨h2, hrk, hm⟩ := h
-    have hfront := hmem.frontier_fits
     first
     | exact iterationSafe_imp (hm hc).2 (fun _ => rfl) (fun _ _ hs => hs)
     | exact (hm hc).1
@@ -488,7 +482,6 @@ private theorem realizes_dtKruskalEdgeStep : Realizes .exact
   realize [realizes_dtKruskalMerge]
   all_goals
     obtain ⟨h0, h1, h2, h3, h4, hm⟩ := h
-    have hfront := hmem.frontier_fits
     first
     | exact hm
     | fits
@@ -578,39 +571,23 @@ private theorem dtFillAllPairsProg_core {w arrA arrB numV : ℕ} {s : Memory.Sta
         refine Memory.FramedTriple.write_bind_of_mem (by dsimp only; omega) (by fits)
           (Set.mem_union_right _ ⟨by omega, by omega⟩) ?_
         refine Memory.FramedTriple.pure ⟨rfl, hitfr, fun k hk1 hk2 => ?_⟩
-        dsimp only
         by_cases hki : k < b.choose 2 + i
-        · have hne1 : arrA + k ≠ arrB + iacc := by rcases hdisj with h | h <;> omega
-          have hne2 : arrA + k ≠ arrA + iacc := by omega
-          have hne3 : arrB + k ≠ arrB + iacc := by omega
-          have hne4 : arrB + k ≠ arrA + iacc := by rcases hdisj with h | h <;> omega
-          rw [Function.update_of_ne hne1, Function.update_of_ne hne2,
-            Function.update_of_ne hne3, Function.update_of_ne hne4]
+        · update_simp
           exact hiprev k hki hk2
         · have hkeq : k = b.choose 2 + i := by omega
           have hget := getElem_allPairs_pairIdx (r := numV)
             (a := ⟨i, by omega⟩) (b := ⟨b, hb⟩) hi
           have hpidx : pairIdx i b = b.choose 2 + i := by
             rw [pairIdx, Nat.choose_two_right, Nat.mul_comm]
-          have hne_ab : arrA + k ≠ arrB + iacc := by rcases hdisj with h | h <;> omega
-          have heqA : (Function.update (Function.update it.mem (arrA + iacc) i)
-              (arrB + iacc) b) (arrA + k) = i := by
-            rw [hkeq, ← hiacc, Function.update_of_ne (by rcases hdisj with h | h <;> omega),
-              Function.update_self]
-          have heqB : (Function.update (Function.update it.mem (arrA + iacc) i)
-              (arrB + iacc) b) (arrB + k) = b := by
-            rw [hkeq, ← hiacc]; exact Function.update_self _ _ _
-          rw [heqA, heqB]
+          update_simp
           have hc1 := congrArg (fun p : Fin numV × Fin numV => p.1.val) hget
           have hc2 := congrArg (fun p : Fin numV × Fin numV => p.2.val) hget
           dsimp only at hc1 hc2
           have hk_eq : k = pairIdx i b := hkeq.trans hpidx.symm
           exact ⟨by simp only [← hk_eq] at hc1; exact hc1.symm,
             by simp only [← hk_eq] at hc2; exact hc2.symm⟩
-      have hi1_fit : Fits w (i + 1) := hnumV.of_le (by omega)
-      have hacc1_fit : Fits w (iacc + 1) := hmax.of_le (by omega)
       refine Memory.FramedTriple.safe_and ((htri_raw.wellFormed hiwt).mono le_rfl ?_)
-        fun hv => ⟨hi1_fit, hacc1_fit, hv⟩
+        fun hv => ⟨show Fits w (i + 1) by fits, show Fits w (iacc + 1) by fits, hv⟩
       rintro _ _ ⟨⟨rfl, hfr, hk⟩, hwf'⟩
       exact ⟨rfl, by dsimp only; omega, hfr, hwf', hk⟩
     have hinit : innInv 0 ⟨0, b.choose 2⟩ t := by
@@ -638,7 +615,7 @@ private theorem dtFillAllPairsProg_core {w arrA arrB numV : ℕ} {s : Memory.Sta
             h.2.2.1.trans htfr, h.2.2.2.1, fun k hk _ => h.2.2.2.2 k (by omega) (by omega)⟩
         exact hloop'.bind_same.mono (by omega) fun _ _ h => h
       exact hread.mono (by omega) fun _ _ h => h
-    exact ⟨⟨ha_t, hnumV.of_le (by dsimp only; omega), by rw [hacc]; exact hisafe⟩, houter⟩
+    exact ⟨⟨ha_t, show Fits w (b + 1) by fits, by rw [hacc]; exact hisafe⟩, houter⟩
   obtain ⟨hsafe, hloop⟩ := Memory.FramedTriple.iterate (a₀ := ⟨0, 0⟩) (Q := inv numV) inv
     ⟨rfl, rfl, rfl, hwf, fun k hk _ => by simp at hk⟩ hstep fun _ _ h _ => h
   refine ⟨hsafe, (hloop.call (c₂ := 0) subset_rfl fun _ _ h _ => Memory.FramedTriple.pure
@@ -784,7 +761,6 @@ private theorem realizes_dtFillPowProg_raw : Realizes .exact
   realize [realizes_dtFillPowStep]
   all_goals
     obtain ⟨h2, hlt, hit⟩ := h
-    have hfront := hmem.frontier_fits
     first
     | exact iterationSafe_imp hit (fun _ => rfl) (fun _ _ hs => hs)
     | fits
@@ -943,43 +919,18 @@ private theorem dtDecodeMaskProg_core {w r0 r0PairA r0PairB edgeU edgeV edgePair
           (hmax.of_le (by omega)) (Set.mem_union_right _ ⟨by omega, by omega⟩) ?_
         refine Memory.FramedTriple.pure ⟨rfl, ?_, htfr, fun j hj => ?_⟩
         · rw [hpref_step]; simp [htb, hacc]
-        · dsimp only
-          simp only [hpref_step, htb, ↓reduceIte] at hj ⊢
+        · simp only [hpref_step, htb, ↓reduceIte] at hj ⊢
           by_cases hjk : j < (maskPrefixPairs r0 mask k).length
           · rw [List.getElem_append_left hjk]
-            have hne1 : edgeU + j ≠ edgePair + sacc := by rcases hdup with h | h <;> omega
-            have hne2 : edgeU + j ≠ edgeV + sacc := by rcases hduv with h | h <;> omega
-            have hne3 : edgeU + j ≠ edgeU + sacc := by omega
-            have hne4 : edgeV + j ≠ edgePair + sacc := by rcases hdvp with h | h <;> omega
-            have hne5 : edgeV + j ≠ edgeV + sacc := by omega
-            have hne6 : edgeV + j ≠ edgeU + sacc := by rcases hduv with h | h <;> omega
-            have hne7 : edgePair + j ≠ edgePair + sacc := by omega
-            have hne8 : edgePair + j ≠ edgeV + sacc := by rcases hdvp with h | h <;> omega
-            have hne9 : edgePair + j ≠ edgeU + sacc := by rcases hdup with h | h <;> omega
-            rw [Function.update_of_ne hne1, Function.update_of_ne hne2,
-              Function.update_of_ne hne3, Function.update_of_ne hne4,
-              Function.update_of_ne hne5, Function.update_of_ne hne6,
-              Function.update_of_ne hne7, Function.update_of_ne hne8,
-              Function.update_of_ne hne9]
+            update_simp
             exact hprev j hjk
           · have hje : j = (maskPrefixPairs r0 mask k).length := by
               rw [List.length_append, List.length_singleton] at hj; omega
             subst hje
             rw [List.getElem_append_right le_rfl]
             simp only [Nat.sub_self, List.getElem_singleton, ← hacc]
-            have hu_eq : (Function.update (Function.update (Function.update t.mem
-                (edgeU + sacc) (t.mem (r0PairA + k))) (edgeV + sacc) (t.mem (r0PairB + k)))
-                (edgePair + sacc) k) (edgeU + sacc) = t.mem (r0PairA + k) := by
-              rw [Function.update_of_ne (by rcases hdup with h | h <;> omega),
-                Function.update_of_ne (by rcases hduv with h | h <;> omega),
-                Function.update_self]
-            have hv_eq : (Function.update (Function.update (Function.update t.mem
-                (edgeU + sacc) (t.mem (r0PairA + k))) (edgeV + sacc) (t.mem (r0PairB + k)))
-                (edgePair + sacc) k) (edgeV + sacc) = t.mem (r0PairB + k) := by
-              rw [Function.update_of_ne (by rcases hdvp with h | h <;> omega),
-                Function.update_self]
-            rw [hu_eq, hv_eq, Function.update_self, hpa, hpb,
-              pairIdx_getElem_allPairs (by rw [length_allPairs]; exact hk)]
+            update_simp
+            rw [hpa, hpb, pairIdx_getElem_allPairs (by rw [length_allPairs]; exact hk)]
             exact ⟨rfl, rfl, rfl⟩
       · intro hbit
         have htb : mask.testBit k = false :=

@@ -20,7 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.GameHop
 
 /-!
 # Yao's protocol over a garbling scheme in the ideal OT hybrid model
@@ -452,9 +452,9 @@ private theorem eval_pi_sampleCoins (n : ℕ) (c : Params G) :
     ProbComp.eval_pure, h1]
   erw [PMF.pure_bind]
   simp only [PMF.pure_map]
-  rw [← PMF.bind_pure_comp]
-  exact congrArg₂ PMF.bind (BitString.eval_sampleList _)
-    (funext fun _ => congrArg PMF.pure (funext fun i => by fin_cases i <;> rfl))
+  erw [BitString.eval_sampleList]
+  peel_binds _
+  exact congrArg PMF.pure (funext fun i => by fin_cases i <;> rfl)
 
 /-- The views and outputs of a run of `oneSidedProtocol`, from the garbler's coins. -/
 private theorem evalWith_oneSidedProtocol (n : ℕ) (c : Params G) (x : (i : Fin 2) → Input c i) :
@@ -462,8 +462,8 @@ private theorem evalWith_oneSidedProtocol (n : ℕ) (c : Params G) (x : (i : Fin
       (BitString.uniformList (G.coins n c.fn)).map fun coins =>
         (fun i => ⟨x i, coinTuple coins i, oneSidedReceived G n c x coins i⟩,
           oneSidedOutputs (runOutput G n c x coins)) := by
-  rw [Protocol.evalWith_eq, eval_pi_sampleCoins, PMF.bind_map, ← PMF.bind_pure_comp]
-  refine congrArg _ (funext fun coins => ?_)
+  rw [Protocol.evalWith_eq, eval_pi_sampleCoins, PMF.bind_map]
+  peel_binds coins
   simp only [Function.comp_apply, evalWith_oneSidedSteps, PMF.pure_map]
   exact congrArg PMF.pure (Prod.ext rfl (funext fun i => by fin_cases i <;> rfl))
 
@@ -474,9 +474,8 @@ private theorem evalWith_protocol (n : ℕ) (c : Params G) (x : (i : Fin 2) → 
         (fun i => ⟨x i, coinTuple coins i, received G n c x coins i⟩,
           fun _ => runOutput G n c x coins) := by
   rw [Protocol.evalWith_eq, show (protocol G n c).sampleCoins =
-    (oneSidedProtocol G n c).sampleCoins from rfl, eval_pi_sampleCoins, PMF.bind_map,
-    ← PMF.bind_pure_comp]
-  refine congrArg _ (funext fun coins => ?_)
+    (oneSidedProtocol G n c).sampleCoins from rfl, eval_pi_sampleCoins, PMF.bind_map]
+  peel_binds coins
   simp only [Function.comp_apply, evalWith_steps, PMF.pure_map]
   exact congrArg PMF.pure (Prod.ext rfl (funext fun i => by fin_cases i <;> rfl))
 
@@ -924,10 +923,9 @@ theorem idealJoint_oneSidedGarblerSim (hproj : G.encode = projectiveEncode) (hco
   rw [realJoint_oneSided_garbler]
   simp only [pmf_norm, idealJoint, oneSidedFunctionality, Functionality.ofDeterministic,
     oneSidedGarblerSim, BitString.eval_sampleList]
-  rw [← PMF.bind_pure_comp]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun coins hcoins => ?_
-  simp only [Function.comp_apply,
-    runOutput_eq hproj hcorrect hn c x (BitString.mem_support_uniformList_iff.mp hcoins)]
+  peel_binds coins
+  simp only [runOutput_eq hproj hcorrect hn c x
+    (BitString.mem_support_uniformList_iff.mp coins_mem)]
   rfl
 
 /-- **The garbler's simulator is exact** at every parameter `n ≥ 1`, when `G` is correct and its
@@ -939,10 +937,9 @@ theorem idealJoint_garblerSim (hproj : G.encode = projectiveEncode) (hcorrect : 
   rw [realJoint_garbler]
   simp only [pmf_norm, idealJoint, functionality, Functionality.ofDeterministic, garblerSim,
     BitString.eval_sampleList]
-  rw [← PMF.bind_pure_comp]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun coins hcoins => ?_
-  simp only [Function.comp_apply,
-    runOutput_eq hproj hcorrect hn c x (BitString.mem_support_uniformList_iff.mp hcoins)]
+  peel_binds coins
+  simp only [runOutput_eq hproj hcorrect hn c x
+    (BitString.mem_support_uniformList_iff.mp coins_mem)]
   rfl
 
 /-- Shared PPT witness builder for a simulator family that draws `G.coins x.secParam (fnOf x.desc)`

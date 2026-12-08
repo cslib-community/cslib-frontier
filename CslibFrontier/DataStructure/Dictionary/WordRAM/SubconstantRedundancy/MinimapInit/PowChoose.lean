@@ -66,6 +66,9 @@ open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafMinimap
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafMinimapReplace
 open Cslib.Tactic
 
+attribute [local wram_arith] mmLookupEndOff mmSubTabOff mmTablesEndOff mmRelocOff mmTransMetaOff
+  MinimapInitEnv.chooseEndBit MinimapInitEnv.writeEndBit
+
 /-- Worst-case deterministic memory cost upper bound for `initPowKProg`. -/
 @[expose] def initPowKCost (nLeaf : ℕ) : ℕ :=
   4 * (nLeaf + 1)
@@ -73,18 +76,6 @@ open Cslib.Tactic
 /-- Worst-case deterministic memory cost upper bound for `initChooseProg`. -/
 @[expose] def initChooseCost (uLeaf nLeaf : ℕ) : ℕ :=
   8 * ((uLeaf + 1) * (nLeaf + 1))
-
-private theorem writeBitsAt_init_ft {env : MinimapInitEnv} {X : ℕ} {s : Memory.State}
-    (hv : env.Valid X s.frontier) (hwf : Memory.WellFormed env.ctx.env.w s)
-    {bitPos width val : ℕ} (hkw : width ≤ env.ctx.env.w) (hpos : bitPos < env.writeEndBit) :
-    Memory.FramedTriple env.ctx.env.w s
-      (writeBitsAtGenProg (⟨env.ctx.env.streamBase, bitPos, width, env.ctx.env.w⟩, val))
-      4 env.writeRegion fun r t =>
-      r = () ∧ t =
-        { mem := writeBitsAt env.ctx.env.streamBase bitPos width env.ctx.env.w s.mem val
-          frontier := s.frontier } :=
-  (writeBitsAtGenProg_framedTriple rfl hkw hpos hwf hv.frontier_le).mono le_rfl
-    fun _ _ h => ⟨rfl, h⟩
 
 private def initPowKStepProg : MinimapInitEnv × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)
   | (env, (r, curPow)) => do
@@ -112,11 +103,9 @@ private theorem realizes_initPowKStep :
         mmLookupEndOff env.ctx.env := by
       have h1 := StrideOmega.mul_add_le_of_lt (s := env.ctx.env.hdrBits)
         (by omega : r < env.ctx.env.nLeaf + 1)
-      dsimp only [mmLookupEndOff, mmSubTabOff]
-      omega
+      wram_omega
     have hbd2 : mmLookupEndOff env.ctx.env ≤ mmTablesEndOff env.ctx.env env.ctx.layout := by
-      dsimp only [mmTablesEndOff, mmRelocOff, mmTransMetaOff]
-      omega
+      wram_omega
     have htbl := le_max_left (mmTablesEndOff env.ctx.env env.ctx.layout) env.chooseEndBit
     have hpos := Nat.lt_of_lt_of_le (Nat.lt_add_of_pos_right hv.hdrBits_pos)
       (hbd1.trans (hbd2.trans htbl))
@@ -203,9 +192,7 @@ private theorem initPowKLoopProg_framedTriple {X : ℕ} {env : MinimapInitEnv} {
       (∀ off width, (off + width ≤ env.ctx.env.mmTabBitOff ∨ mmSubTabOff env.ctx.env ≤ off) →
         readBitsAt env.ctx.env.streamBase off width env.ctx.env.w s'.mem =
           readBitsAt env.ctx.env.streamBase off width env.ctx.env.w s.mem) := by
-  have hbd2 : mmSubTabOff env.ctx.env ≤ mmTablesEndOff env.ctx.env env.ctx.layout := by
-    dsimp only [mmTablesEndOff, mmRelocOff, mmTransMetaOff, mmLookupEndOff]
-    omega
+  have hbd2 : mmSubTabOff env.ctx.env ≤ mmTablesEndOff env.ctx.env env.ctx.layout := by wram_omega
   dsimp only [initPowKLoopProg]
   exact Memory.FramedTriple.iterate (w := env.ctx.env.w) (s := s) (body := initPowKStepProg)
     (safe := InitPowKStepPre) (d := env) (n := env.ctx.env.nLeaf + 1) (a₀ := (0, 1))
@@ -232,7 +219,7 @@ private theorem initPowKLoopProg_framedTriple {X : ℕ} {env : MinimapInitEnv} {
           have := StrideOmega.mul_add_le_of_lt (s := env.ctx.env.hdrBits) hk
           omega
         exact hlt_sub.trans_le (hbd2.trans (le_max_left _ _))
-      have hw := writeBitsAt_init_ft hv_t hwft hv.hdrBits_le_w hpos
+      have hw := writeBitsAtGenProg_framedTriple_unit hv.hdrBits_le_w hpos hwft hv_t.frontier_le
         (bitPos := env.ctx.env.mmTabBitOff + k * env.ctx.env.hdrBits)
         (width := env.ctx.env.hdrBits) (val := env.ctx.env.spillRadix ^ min k env.ctx.env.nLeaf)
       have hmem := initPowK_step_mem hv_t hwft hfrt hk hpowt hdisjt
@@ -270,8 +257,7 @@ theorem realizes_initPowK :
     have := hv.six_le_w
     have h64 : 64 ≤ 2 ^ d.ctx.env.w :=
       (by decide : 64 = 2 ^ 6).trans_le (Nat.pow_le_pow_right two_pos hv.six_le_w)
-    try dsimp only [Fits]
-    first | exact (initPowKLoopProg_framedTriple hv hwf).1 | omega
+    first | exact (initPowKLoopProg_framedTriple hv hwf).1 | wram_omega
 
 /-- `Memory.FramedTriple` specification of `initPowKProg`, writing `spillRadix ^ r` to `powK[r]`
 for `r ≤ env.ctx.env.nLeaf` within `env.writeRegion` and leaving disjoint intervals outside
@@ -327,8 +313,7 @@ private theorem choosePos_lt_chooseEndBit {env : MinimapInitEnv} {X fr m j : ℕ
   have := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := env.ctx.layout.subBits)
     (mul_add_lt_mul_bound (by omega : m < env.ctx.env.uLeaf + 1)
       (by omega : j < env.ctx.env.nLeaf + 1))
-  dsimp only [MinimapInitEnv.chooseEndBit]
-  omega
+  wram_omega
 
 private theorem realizes_chooseVal :
     Realizes .exact chooseValProg WordEncoding.encode WordEncoding.encode
@@ -606,13 +591,11 @@ private theorem initChooseStepProg_ft {X D : ℕ} {env : MinimapInitEnv} {s₀ t
   have hbd1 := StrideOmega.mul_add_le_of_lt (s := env.ctx.layout.subBits) hk
   have hpos_le :
       env.chooseOff + k * env.ctx.layout.subBits + env.ctx.layout.subBits ≤ env.chooseEndBit := by
-    dsimp only [MinimapInitEnv.chooseEndBit]
-    omega
+    wram_omega
   have hpos : env.chooseOff + k * env.ctx.layout.subBits < env.writeEndBit := by
     have := le_max_right (mmTablesEndOff env.ctx.env env.ctx.layout) env.chooseEndBit
-    dsimp only [MinimapInitEnv.writeEndBit] at *
-    omega
-  have hw := writeBitsAt_init_ft hv_t hwft hv.subBits_le_w hpos
+    wram_omega
+  have hw := writeBitsAtGenProg_framedTriple_unit hv.subBits_le_w hpos hwft hv_t.frontier_le
     (width := env.ctx.layout.subBits) (bitPos := env.chooseOff + k * env.ctx.layout.subBits)
     (val := (k / (env.ctx.env.nLeaf + 1)).choose (k % (env.ctx.env.nLeaf + 1)))
   have hval_lt : (k / (env.ctx.env.nLeaf + 1)).choose (k % (env.ctx.env.nLeaf + 1)) <
@@ -687,15 +670,13 @@ theorem realizes_initChoose :
         Nat.le_mul_of_pos_right ((d.ctx.env.uLeaf + 1) * (d.ctx.env.nLeaf + 1)) hv.subBits_pos
       have := le_max_right (mmTablesEndOff d.ctx.env d.ctx.layout) d.chooseEndBit
       have := hv.writeEndBit_fits
-      dsimp only [MinimapInitEnv.writeEndBit, MinimapInitEnv.chooseEndBit, Fits] at *
-      omega
+      wram_omega
     have h1u : d.ctx.env.uLeaf + 1 ≤ (d.ctx.env.uLeaf + 1) * (d.ctx.env.nLeaf + 1) := by
       stride_omega
     have h1n : d.ctx.env.nLeaf + 1 ≤ (d.ctx.env.uLeaf + 1) * (d.ctx.env.nLeaf + 1) := by
       stride_omega
     have := hv.uLeaf_add_nLeaf_lt_pow
-    try dsimp only [Fits]
-    first | exact (initChooseLoopProg_framedTriple hv hwf).1 | omega
+    first | exact (initChooseLoopProg_framedTriple hv hwf).1 | wram_omega
 
 /-- `Memory.FramedTriple` specification of `initChooseProg`, establishing `ChooseTabRep` within
 `env.writeRegion` and leaving disjoint intervals outside `[chooseOff, chooseEndBit)` unchanged. -/

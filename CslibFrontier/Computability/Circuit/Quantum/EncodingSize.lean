@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Quantum.Uniform
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Length of encoded quantum circuits
@@ -37,9 +38,7 @@ open Turing.MultiTapeTM
 theorem length_encGateCode (hadamard : Bool) (target : ℕ) (controls : List ℕ) :
     (encGateCode (hadamard, target, controls)).length =
       4 + 2 * target + (encList encUnary controls).length := by
-  simp only [encGateCode, length_encProd, encUnary_apply, encBool_apply,
-    List.length_singleton, List.length_replicate]
-  omega
+  enc_len [encGateCode]
 
 /-- A valid gate has at most two controls, and every wire index is below the register width. -/
 theorem GateCode.WellFormed.length_encoding_le {m : ℕ} {g : GateCode}

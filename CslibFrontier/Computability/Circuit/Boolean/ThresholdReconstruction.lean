@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.CarrySave
 public import CslibFrontier.Foundations.Data.BitString.Threshold
+import CslibFrontier.Computability.Circuit.Simps
 import Mathlib.Data.Nat.ModEq
 import Mathlib.Tactic.FinCases
 
@@ -116,12 +117,9 @@ All three component circuits run on the same `n` input bits. -/
 /-- Reconstruction adds at most three levels to the largest component depth. -/
 theorem depth_circuit_le (lower upper residue : Circuit signature n 1) :
     (circuit lower upper residue).depth ≤ max (max lower.depth upper.depth) residue.depth + 3 := by
-  have hmajority : (maj3Formula (0 : Fin 3) 1 2).toCircuit.depth ≤ 3 :=
-    (Formula.depth_toCircuit_le _).trans (depth_maj3Formula_le _ _ _)
-  have hparallel : (Circuit.pi ![lower, upper, residue]).depth ≤
-      max (max lower.depth upper.depth) residue.depth :=
-    Circuit.depth_pi_le _ fun i => by fin_cases i <;> dsimp <;> omega
-  exact (Circuit.depth_comp_le _ _).trans (by omega)
+  have : ∀ i : Fin 3, (![lower, upper, residue] i).depth ≤
+      max (max lower.depth upper.depth) residue.depth := fun i => by fin_cases i <;> dsimp <;> omega
+  circuit_bound [circuit]
 
 /-- Correctness of the native reconstruction step. The supplied circuits may behave arbitrarily
 inside their uncertainty intervals; the resulting circuit computes the total exact threshold.
