@@ -155,10 +155,10 @@ theorem computableInPolyTime_majority {γ : Type} {encIn : γ ↪ List Bool}
     (hw : ComputableInPolyTime w encIn encBits) :
     ComputableInPolyTime (fun x => majority (evalShape G (len x)) (k x) (W x) (w x))
       encIn encBool := by
-  have hg := (computableInPolyTime_evalShape G).comp hlen
   have hcopy := computableInPolyTime_copyTranscript (encIn := encProd encIn encUnary)
     (m := fun p => 2 * k p.1) (i := Prod.snd) (g := fun p => evalShape G (len p.1))
-    (w := fun p => w p.1) (by polytime) (by polytime) (hg.comp (by polytime)) (by polytime)
+    (w := fun p => w p.1) (by polytime) (by polytime)
+    ((computableInPolyTime_evalShape G).comp (by polytime)) (by polytime)
   polytime [majority]
 
 /-- The majority of `2 k` parallel runs of a game verifier. -/

@@ -14,9 +14,7 @@ public import CslibFrontier.GameTheory.Bimatrix.FNP
 public import CslibFrontier.GameTheory.Bimatrix.Symmetric
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Logics.Propositional.CNF.Compact
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
@@ -1430,20 +1428,7 @@ private theorem computableInPolyTime_gzEntry {α : Type} {encIn : α ↪ List Bo
     (hj : ComputableInPolyTime j encIn encUnary) :
     ComputableInPolyTime (fun x => gzEntry (N x) (ψ x) (i x) (j x)) encIn encRat := by
   have : ComputableInPolyTime N encIn encNat := unary_to_binary.comp hN
-  have : ComputableInPolyTime i encIn encNat := unary_to_binary.comp hi
   have : ComputableInPolyTime j encIn encNat := unary_to_binary.comp hj
-  have : ComputableInPolyTime (fun x => (N x : ℚ)) encIn encRat :=
-    rat_natCast.comp (unary_to_binary.comp hN)
-  have : ComputableInPolyTime (fun x => ((N x - 1 : ℕ) : ℚ)) encIn encRat :=
-    rat_natCast.comp (unary_to_binary.comp (by polytime))
-  have : ComputableInPolyTime (fun x => (j x - 1) % 2) encIn encNat :=
-    binary_mod' (by polytime) (by polytime)
-  have hjInLit : ComputableInPolyTime (fun x => decide (1 ≤ j x ∧ j x < 1 + 2 * N x))
-      encIn encBool :=
-    ComputableInPolyTime.decide_and (by polytime) (by polytime)
-  have hOpp : ComputableInPolyTime
-      (fun x => decide ((i x - 1) / 2 = (j x - 1) / 2 ∧ i x ≠ j x)) encIn encBool :=
-    ComputableInPolyTime.decide_and (by polytime) (ComputableInPolyTime.decide_not (by polytime))
   have hCl : ComputableInPolyTime
       (fun x => decide (((j x - 1) / 2, decide ((j x - 1) % 2 = 0)) ∈
         (ψ x).getD (i x - (1 + 3 * N x)) [])) encIn encBool :=
@@ -1455,6 +1440,7 @@ section PolyTimeCode
 
 attribute [local irreducible] encRat encNat encUnary encCNF encBimatrix
 
+@[local fun_prop]
 private theorem computableInPolyTime_gzMatA {α : Type} {encIn : α ↪ List Bool}
     {N d : α → ℕ} {ψ : α → CNF ℕ}
     (hN : ComputableInPolyTime N encIn encUnary)
@@ -1464,6 +1450,7 @@ private theorem computableInPolyTime_gzMatA {α : Type} {encIn : α ↪ List Boo
       encIn (encList (encList encRat)) := by
   polytime [gzMatA]
 
+@[local fun_prop]
 private theorem computableInPolyTime_gzMatB {α : Type} {encIn : α ↪ List Bool}
     {N d : α → ℕ} {ψ : α → CNF ℕ}
     (hN : ComputableInPolyTime N encIn encUnary)
@@ -1475,17 +1462,7 @@ private theorem computableInPolyTime_gzMatB {α : Type} {encIn : α ↪ List Boo
 
 private theorem computableInPolyTime_gilboaZemelCode :
     ComputableInPolyTime gilboaZemelCode encCNF encBimatrix := by
-  have hM : ComputableInPolyTime (fun φ : CNF ℕ => (paddedCNF φ).length) encCNF encUnary :=
-    SAT.computableInPolyTime_length computableInPolyTime_paddedCNF
-  have hd : ComputableInPolyTime (fun φ : CNF ℕ => 1 + 3 * paddedNumVars φ + (paddedCNF φ).length)
-      encCNF encUnary := by
-    polytime
-  unfold gilboaZemelCode
-  exact encBimatrix_mk_polyTime
-    (computableInPolyTime_gzMatA computableInPolyTime_paddedNumVars
-      computableInPolyTime_paddedCNF hd)
-    (computableInPolyTime_gzMatB computableInPolyTime_paddedNumVars
-      computableInPolyTime_paddedCNF hd)
+  polytime [gilboaZemelCode]
 
 end PolyTimeCode
 

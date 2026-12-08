@@ -137,9 +137,7 @@ theorem criticalCoordinateCoefficientValue_mem {α : Type} {enc : α ↪ List Bo
       (encInstancePoint enc) encNat := by
     simpa only [List.getD_eq_getElem?_getD] using
       listGetD_binary 0 (l := Prod.snd) (i := fun q => i q.1) (by polytime) (by polytime)
-  have hB : ComputableInPolyTime (fun w => (d w + 1) ^ n w + n w * d w) enc encNat := by
-    have : ComputableInPolyTime n enc encNat := unary_to_binary.comp hn
-    polytime
+  have hB : ComputableInPolyTime (fun w => (d w + 1) ^ n w + n w * d w) enc encNat := by polytime
   simpa only [criticalCoordinateCoefficientValue, Function.comp_apply] using
     zeroCenteredCharacteristicValue_mem E hp hn hd hu hB hk
       (CountingFunction.of_polyTime (a := a + 1)
@@ -187,7 +185,6 @@ theorem zeroObjectiveCoefficientValue_mem {α : Type} {enc : α ↪ List Bool} {
     (CountingFunction.preprocess hv (input := encProd (encInstancePoint enc) (encList encNat))
       (g := fun q => (q.1.1, q.2)) (by polytime))
   have hB : ComputableInPolyTime (fun w => (d w + 1) ^ n w * (d w + 2) + n w * d w) enc encNat := by
-    have : ComputableInPolyTime n enc encNat := unary_to_binary.comp hn
     polytime
   simpa only [zeroObjectiveCoefficientValue, Function.comp_apply] using
     zeroCenteredCharacteristicValue_mem E hp hn hd hu hB hk

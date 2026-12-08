@@ -16,7 +16,6 @@ public import CslibFrontier.Logics.Propositional.CNF.ModelCount.Declared
 import CslibFrontier.Computability.Circuit.Boolean.Encoding
 import CslibFrontier.Computability.Complexity.Problems.Graph.VertexColors
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Foundations.Data.List.EraseDupsBy
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.Range
@@ -355,9 +354,6 @@ private theorem polyTime_coloringVar {α : Type} {encIn : α ↪ List Bool}
     {g : α → Graph} {v : α → ℕ} (q c : ℕ)
     (hg : ComputableInPolyTime g encIn encGraph) (hv : ComputableInPolyTime v encIn encNat) :
     ComputableInPolyTime (fun x => coloringVar q (g x) (v x, c)) encIn encNat := by
-  have hidx : ComputableInPolyTime (fun x => (g x).distinctVertices.idxOf (v x)) encIn encUnary :=
-    by polytime
-  have := unary_to_binary.comp hidx
   polytime [coloringVar]
 
 private theorem polyTime_coloringVertexClauses (q : ℕ) :
@@ -826,16 +822,9 @@ private theorem polyTime_seqStepClosed {α : Type} {encIn : α ↪ List Bool}
     (hws : ComputableInPolyTime ws encIn (encList encUnary)) :
     ComputableInPolyTime (fun x => seqStepClosed (nw x) (s1 x) (s2 x) (ws x))
       encIn (encList encGate) := by
-  have : ComputableInPolyTime nw encIn encNat := unary_to_binary.comp hnw
   have : ComputableInPolyTime s1 encIn encNat := unary_to_binary.comp hs1
   have : ComputableInPolyTime s2 encIn encNat := unary_to_binary.comp hs2
   refine flatMapWithInput (encA := encProd encUnary encUnary) (by polytime) ?_
-  have : ComputableInPolyTime (fun q : α × (ℕ × ℕ) => q.2.1)
-      (encProd encIn (encProd encUnary encUnary)) encNat :=
-    unary_to_binary.comp (by polytime)
-  have : ComputableInPolyTime (fun q : α × (ℕ × ℕ) => q.2.2)
-      (encProd encIn (encProd encUnary encUnary)) encNat :=
-    unary_to_binary.comp (by polytime)
   polytime
 
 @[local fun_prop]
@@ -846,10 +835,6 @@ private theorem polyTime_seqExactlyOneClause {α : Type} {encIn : α ↪ List Bo
     (hws : ComputableInPolyTime ws encIn (encList encUnary)) :
     ComputableInPolyTime (fun x => (seqExactlyOneClause (n x) (b x) (ws x)).gates)
       encIn (encList encGate) := by
-  have : ComputableInPolyTime n encIn encNat := unary_to_binary.comp hn
-  have : ComputableInPolyTime b encIn encNat := unary_to_binary.comp hb
-  have : ComputableInPolyTime (fun x => (ws x).length) encIn encNat :=
-    unary_to_binary.comp (by polytime)
   refine ComputableInPolyTime.of_enc_eq (encMid := encList encGate) (f := fun x =>
     let nb := n x + b x
     let nw := nb + 1 + 3 * (ws x).length
@@ -876,15 +861,6 @@ private theorem polyTime_perfectMatchingBlock :
   have hE := computableInPolyTime_edgeList
   have hfl : ComputableInPolyTime (fun q : Graph × (List ℕ × ℕ) =>
       (q.1.perfectMatchingWires.take q.2.2).flatten.length) E encUnary := by fun_prop
-  have hacc : ComputableInPolyTime (fun q : Graph × (List ℕ × ℕ) =>
-      if q.2.2 = 0 then q.1.edgeList.length else q.1.edgeList.length +
-        (1 + (3 * (q.1.perfectMatchingWires.take q.2.2).flatten.length +
-          4 * (q.1.perfectMatchingWires.take q.2.2).length)) - 1) E encNat :=
-    unary_to_binary.comp (by polytime)
-  have hout : ComputableInPolyTime (fun q : Graph × (List ℕ × ℕ) =>
-      q.1.edgeList.length + (1 + (3 * (q.1.perfectMatchingWires.take q.2.2).flatten.length +
-        4 * (q.1.perfectMatchingWires.take q.2.2).length)) + 3 * q.2.1.length + 2) E encNat :=
-    unary_to_binary.comp (by polytime)
   refine ComputableInPolyTime.of_enc_eq (encMid := encList encGate)
     (f := fun q : Graph × (List ℕ × ℕ) =>
       let curBase := 1 + (3 * (q.1.perfectMatchingWires.take q.2.2).flatten.length +
@@ -919,7 +895,6 @@ private theorem polyTime_perfectMatchingGates :
   refine List.flatMap_congr fun p _ => ?_
   rw [sum_clauseGateCost_take]
 
-@[local fun_prop]
 private theorem polyTime_perfectMatchingOutWire :
     ComputableInPolyTime (fun G : Graph => G.perfectMatchingCircuit.outWire)
       encGraph encUnary := by

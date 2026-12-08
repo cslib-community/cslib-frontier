@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.ResidueAccess
 public import CslibFrontier.Foundations.NumberTheory.PrimeWindowSign
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -33,9 +32,8 @@ variable {α : Type} {enc : α ↪ List Bool} {m L : α → ℕ}
 theorem cutoff_polyTime (hm : ComputableInPolyTime m enc encNat)
     (hL : ComputableInPolyTime L enc encNat) :
     ComputableInPolyTime (fun w => cutoff (m w) (L w)) enc encNat := by
-  have hZ : ComputableInPolyTime (fun w => max 16 (max (m w) (L w))) enc encNat :=
-    ComputableInPolyTime.binary_max' (.const 16) (ComputableInPolyTime.binary_max' hm hL)
-  polytime [cutoff]
+  simp only [cutoff, max_def]
+  polytime
 
 /-- The dyadic precision counts polynomially many bits, so it is computable in unary. -/
 theorem precision_polyTime (hm : ComputableInPolyTime m enc encNat)
@@ -50,7 +48,6 @@ theorem doublingLimit_polyTime (hm : ComputableInPolyTime m enc encNat)
     ComputableInPolyTime (fun w =>
       cutoff (m w) (L w) * (cutoff (m w) (L w)).size + 1) enc encNat := by
   have hY := cutoff_polyTime hm hL
-  have := ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.binary_size.comp hY)
   polytime
 
 end Cslib.PrimeWindowSign

@@ -186,12 +186,7 @@ theorem computableInPolyTime_fptas :
       (encProd encUnary encInstance)
       (encList (encProd (encProd encNat encNat) encUnary)) := by
     refine mapWithInput hF (ComputableInPolyTime.prod (by polytime)
-      (binary_min_unary' (by polytime [fits]) (by
-        have : ComputableInPolyTime
-            (fun q : (ℕ × (List (ℕ × ℕ) × ℕ)) × (ℕ × ℕ) => (fits q.1.2.2 q.1.2.1).length * q.1.1)
-            (encProd (encProd encUnary encInstance) (encProd encNat encNat)) encNat :=
-          unary_to_binary.comp (by polytime [fits])
-        polytime [fits])))
+      (binary_min_unary' (by polytime [fits]) (by polytime [fits])))
   have hDP := computableInPolyTime_profitDP (encI := encProd (encProd encNat encNat) encUnary)
     (w := fun ((w, _), _) => w) (p := Prod.snd) (by polytime) (by polytime) fun _ => by enc_len
   polytime [fptas]

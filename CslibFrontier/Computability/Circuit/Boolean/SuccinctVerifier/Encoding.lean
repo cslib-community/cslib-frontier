@@ -235,8 +235,6 @@ theorem computableInPolyTime_certificateCircuitCode {α : Type} {enc : α ↪ Li
     ComputableInPolyTime
       (fun a => certificateCircuitCode (q a) (r a) (s a) (decoder a) (w a)) enc encCode := by
   have hread := computableInPolyTime_readCertificate hr hs hw
-  have : ComputableInPolyTime r enc encNat := unary_to_binary.comp hr
-  have hc := computableInPolyTime_codeCheck hr hread.fst'
   have hbad := computableInPolyTime_badClauseCode hq hr hdecoder
     (witness := fun a =>
       ((readCertificate (r a) (s a) (w a)).1, [(readCertificate (r a) (s a) (w a)).2]))
