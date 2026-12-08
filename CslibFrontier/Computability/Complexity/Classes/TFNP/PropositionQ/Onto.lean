@@ -228,7 +228,7 @@ theorem propositionQ'_iff_onto :
       simp only [hV', Bool.false_eq_true, ↓reduceIte, ← hzg, firstBitOk, beq_iff_eq] at hok ⊢
       rcases hw : dropDelimited z' with _ | ⟨b, w⟩
       · exact absurd (hw ▸ (hRV _ _).2 hVz) hnil
-      · simp [hw] at hok
+      · simp only [hw, List.headD_cons] at hok
         simp [hok]
 
 end Cslib.Complexity
