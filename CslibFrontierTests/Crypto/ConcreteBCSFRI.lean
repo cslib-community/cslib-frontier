@@ -13,21 +13,22 @@ import CslibFrontierTests.Crypto.FRIJohnson
 import Mathlib.FieldTheory.Finite.GaloisField
 
 /-!
-# Checked Concrete `(t, q, ε)` Security Tests for BCS, FRI, and Batched FRI
+# Checked Concrete `Game.SuccWithin` and Asymptotic Recovery Tests for FRI and BCS-FRI
 
-Exercises every concrete security definition, budget structure, soundness wrapper, and asymptotic
-family recovery theorem in:
+Exercises every concrete security definition, soundness wrapper, and asymptotic family recovery
+theorem in:
 
-* `CslibFrontier.Crypto.Protocols.BCS.Concrete` (`BCSBudget`, `BCSProverVerifierBudget`,
-  `BCSWithinCost`, `BCSWithinProverVerifierCost`, `bcsROMErrorNN`, instantiated directly on
-  concrete query-making Goldilocks provers under both combined `BCSBudget` and split
-  prover/verifier `BCSProverVerifierBudget`).
+* `CslibFrontier.Crypto.Protocols.BCS.ROM.Concrete` (`BCSProverBudget`, `WithinBCSProverQueries`,
+  `bcsROMError`, `bcsROMError_mono`, `bcsROMSoundness_within`, and
+  `bcsROMSoundness_indistinguishable`, instantiated directly on concrete query-making Goldilocks
+  provers).
 * `CslibFrontier.Crypto.Protocols.FRI.Concrete` (unique-decoding and beyond-unique Johnson FRI
   over Goldilocks `2 ^ 64 - 2 ^ 32 + 1` at `d = 6, m = 3, kFinal = 2, q = 14` with `e = 24` /
-  `e = 26, mJ = 10` for `iopInteractiveGame`, single-word `bcsSoundnessGame` `< 1 / 100` &
-  `< 1 / 10`, batched `friBatchIOP` BCS-ROM soundness `< 1 / 100`, an `n`-indexed Goldilocks
-  family `q n = n + 14` via `friIOP_family_interactiveGame_succWithin_of_johnson`, and `n`-indexed
-  asymptotic `Game.Indistinguishable` recovery over `GaloisField 17 (n + 1)` via
+  `e = 26, mJ = 10` for `iopInteractiveGame`, single-word `bcsSoundnessGame` `< 1 / 100`, batched
+  `friBatchIOP` BCS-ROM soundness `< 1 / 100`, an `n`-indexed Goldilocks family `q n = n + 14` via
+  `friIOP_family_interactiveGame_succWithin_of_johnson`, Goldilocks BCS family check via
+  `friBCS_family_romSoundness_succWithin_of_johnson`, and `n`-indexed asymptotic
+  `Game.Indistinguishable` recovery over `GaloisField 17 (n + 1)` via
   `friIOP_family_indistinguishable_of_johnson` and `friBCS_family_indistinguishable_of_johnson`).
 -/
 
@@ -113,28 +114,17 @@ private theorem friGoldilocks_interactive_succWithin_lt :
     norm_num [paramsGoldilocks]
   exact (add_lt_add_of_le_of_lt h1 h2).trans (by norm_num)
 
-private theorem goldilocksCheater_withinCost (σ : ℕ) :
-    BCSWithinCost (friIOP paramsGoldilocks) (encZMod (p := goldilocksP))
-      (paramsGoldilocks.proximityLang 26) σ ⟨2, 1100⟩
-      (mkAcceptingCheater paramsGoldilocks farWordGoldilocks) :=
-  ⟨isCostBounded_FS_mkAcceptingCheater paramsGoldilocks farWordGoldilocks,
-    isCostBounded_soundnessProg_mkAcceptingCheater paramsGoldilocks (encZMod (p := goldilocksP)) 26
-      farWordGoldilocks (by decide)⟩
-
-private theorem goldilocksCheater_withinCost_unique (σ : ℕ) :
-    BCSWithinCost (friIOP paramsGoldilocks) (encZMod (p := goldilocksP))
-      (paramsGoldilocks.proximityLang 24) σ ⟨2, 1100⟩
-      (mkAcceptingCheater paramsGoldilocks farWordGoldilocks) :=
-  ⟨isCostBounded_FS_mkAcceptingCheater paramsGoldilocks farWordGoldilocks,
-    isCostBounded_soundnessProg_mkAcceptingCheater paramsGoldilocks (encZMod (p := goldilocksP)) 24
-      farWordGoldilocks (by decide)⟩
-
-private theorem goldilocksCheater_pvCost (σ : ℕ) :
-    BCSWithinProverVerifierCost σ ⟨2, 2, paramsGoldilocks.d⟩
-      (mkAcceptingCheater paramsGoldilocks farWordGoldilocks) :=
+private theorem goldilocksCheater_withinQueries (σ : ℕ) :
+    WithinBCSProverQueries (fun _ => friIOP paramsGoldilocks)
+      (fun _ => encZMod (p := goldilocksP)) σ
+      ⟨2, 2, paramsGoldilocks.proofOracleQueries * (paramsGoldilocks.d + 1)⟩
+      (fun _ => mkAcceptingCheater paramsGoldilocks farWordGoldilocks) :=
   ⟨isCostBounded_FS_mkAcceptingCheater paramsGoldilocks farWordGoldilocks,
     isCostBounded_MT_mkAcceptingCheater paramsGoldilocks farWordGoldilocks,
-    mkAcceptingCheater_openings_le paramsGoldilocks farWordGoldilocks⟩
+    fun x prf hmem => isCostBounded_bcsMTCost_bcsVerifyROM_of_queries_le
+      (friIOP paramsGoldilocks) (encZMod (p := goldilocksP)) x prf
+      (fun chals => (length_friIOP_queries paramsGoldilocks x chals).le)
+      (mkAcceptingCheater_openings_le paramsGoldilocks farWordGoldilocks x prf hmem)⟩
 
 private theorem friGoldilocks_rbrError_le :
     (friRBRError paramsGoldilocks 26 (friJohnsonCommitBound paramsGoldilocks 10)).toNNReal ≤
@@ -163,42 +153,32 @@ private theorem friGoldilocks_rbrError_le :
       (by norm_num : ((2 ^ 6 - 26 - 1 : ℕ) : ℝ≥0∞) = 37),
       (by norm_num : (2 : ℝ≥0∞) ^ 6 = 64)] using ENNReal.coe_le_coe.mpr hnn
 
-private theorem inv_card_friChalGoldilocks_le :
-    (1 : ℝ≥0) / Fintype.card (FRIChal (ZMod goldilocksP) paramsGoldilocks.d paramsGoldilocks.q) ≤
-      (1 : ℝ≥0) / 10 ^ 10 := by
-  have hcard : 10 ^ 10 ≤ Fintype.card
-      (FRIChal (ZMod goldilocksP) paramsGoldilocks.d paramsGoldilocks.q) := by
-    rw [card_friChal, ZMod.card]
-    norm_num [paramsGoldilocks, goldilocksP]
-  exact div_le_div_of_nonneg_left zero_le_one (by positivity)
-    (by exact_mod_cast hcard : ((10 : ℝ≥0) ^ 10 : ℝ≥0) ≤ _)
+private theorem card_friChalGoldilocks_ge :
+    10 ^ 10 ≤ Fintype.card (FRIChal (ZMod goldilocksP) paramsGoldilocks.d paramsGoldilocks.q) := by
+  rw [card_friChal, ZMod.card]
+  norm_num [paramsGoldilocks, goldilocksP]
 
-private theorem bcsROMErrorNN_mono {r cardChal : ℕ} {err₁ err₂ inv₂ : ℝ≥0}
-    (herr : err₁ ≤ err₂) (hinv : (1 : ℝ≥0) / cardChal ≤ inv₂) (t_FS Q_MT σ : ℕ) :
-    bcsROMErrorNN r err₁ cardChal t_FS Q_MT σ ≤
-      ((t_FS + r : ℕ) : ℝ≥0) * (err₂ + ((t_FS + r : ℕ) : ℝ≥0) * inv₂) +
-        (Q_MT : ℝ≥0) * (((3 * Q_MT + r * (t_FS + r) : ℕ) : ℝ≥0) * ((1 : ℝ≥0) / 2 ^ σ)) := by
-  unfold bcsROMErrorNN
-  gcongr
-
-/-- Concrete `BCSWithinCost` and `friBCS_romSoundness_succWithin_of_johnson` bound `< 1 / 100`
-for `mkAcceptingCheater paramsGoldilocks farWordGoldilocks` at `tFS = 2, qMT = 1100, σ = 32`. -/
-private theorem friGoldilocks_bcsWithinCost_lt :
+/-- Concrete `WithinBCSProverQueries` and `friBCS_romSoundness_succWithin_of_johnson` bound
+`< 1 / 100` for `mkAcceptingCheater paramsGoldilocks farWordGoldilocks` at `tFS = 2, tMT = 2,
+verQueries = proofOracleQueries * 7, σ = 32`. -/
+private theorem friGoldilocks_bcsWithinQueries_lt :
     bcsSoundnessGame (friIOP paramsGoldilocks) (encZMod (p := goldilocksP))
       (paramsGoldilocks.proximityLang 26) (mkAcceptingCheater paramsGoldilocks farWordGoldilocks) 32
       true < 1 / 100 := by
   have hs := friBCS_romSoundness_succWithin_of_johnson paramsGoldilocks (e := 26) (mJ := 10)
     (by decide) goldilocks_e26_johnson (leftInverse_decZMod_encZMod goldilocksP)
-    32 ⟨2, 1100⟩ (mkAcceptingCheater paramsGoldilocks farWordGoldilocks)
-    (goldilocksCheater_withinCost 32)
-  have hlt : bcsROMErrorNN (paramsGoldilocks.m + 1)
-      ((friRBRError paramsGoldilocks 26 (friJohnsonCommitBound paramsGoldilocks 10)).toNNReal)
+    32 ⟨2, 2, paramsGoldilocks.proofOracleQueries * (paramsGoldilocks.d + 1)⟩
+    (fun _ => mkAcceptingCheater paramsGoldilocks farWordGoldilocks)
+    (goldilocksCheater_withinQueries 32)
+  have hlt : bcsROMError (paramsGoldilocks.m + 1) 32
       (Fintype.card (FRIChal (ZMod goldilocksP) paramsGoldilocks.d paramsGoldilocks.q))
-      2 1100 32 < 1 / 100 := by
-    refine (bcsROMErrorNN_mono friGoldilocks_rbrError_le inv_card_friChalGoldilocks_le 2 1100
-      32).trans_lt ?_
-    rw [← NNReal.coe_lt_coe]
-    norm_num [paramsGoldilocks]
+      2 (2 + paramsGoldilocks.proofOracleQueries * (paramsGoldilocks.d + 1))
+      ((friRBRError paramsGoldilocks 26 (friJohnsonCommitBound paramsGoldilocks 10)).toNNReal) <
+      1 / 100 := by
+    refine (bcsROMError_mono le_rfl le_rfl (by positivity : 0 < 10 ^ 10) card_friChalGoldilocks_ge
+      le_rfl le_rfl friGoldilocks_rbrError_le).trans_lt ?_
+    rw [← NNReal.coe_lt_coe, bcsROMError]
+    norm_num [paramsGoldilocks, FRIParams.proofOracleQueries]
   have hprob := hs.trans_lt hlt
   have hcoe : (Game.succProbability (bcsSoundnessGame (friIOP paramsGoldilocks)
       (encZMod (p := goldilocksP)) (paramsGoldilocks.proximityLang 26)
@@ -208,16 +188,18 @@ private theorem friGoldilocks_bcsWithinCost_lt :
     ENNReal.coe_toNNReal (PMF.apply_ne_top _ _), ENNReal.coe_div (by norm_num : (100 : ℝ≥0) ≠ 0),
     ENNReal.coe_one, ENNReal.coe_ofNat] using hcoe
 
-/-- Concrete `BCSWithinCost` and `friBCS_romSoundness_succWithin_of_unique` bound `< 1 / 100`
-for `mkAcceptingCheater paramsGoldilocks farWordGoldilocks` at `e = 24, tFS = 2, qMT = 1100,
-σ = 32`. -/
-private theorem friGoldilocks_unique_bcsWithinCost_lt :
+/-- Concrete `WithinBCSProverQueries` and `friBCS_romSoundness_succWithin_of_unique` bound
+`< 1 / 100` for `mkAcceptingCheater paramsGoldilocks farWordGoldilocks` at `e = 24, tFS = 2,
+tMT = 2, verQueries = proofOracleQueries * 7, σ = 32`. -/
+private theorem friGoldilocks_unique_bcsWithinQueries_lt :
     bcsSoundnessGame (friIOP paramsGoldilocks) (encZMod (p := goldilocksP))
       (paramsGoldilocks.proximityLang 24) (mkAcceptingCheater paramsGoldilocks farWordGoldilocks) 32
       true < 1 / 100 := by
   have hs := friBCS_romSoundness_succWithin_of_unique paramsGoldilocks (e := 24) (by decide)
-    (leftInverse_decZMod_encZMod goldilocksP) 32 ⟨2, 1100⟩
-    (mkAcceptingCheater paramsGoldilocks farWordGoldilocks) (goldilocksCheater_withinCost_unique 32)
+    (leftInverse_decZMod_encZMod goldilocksP) 32
+    ⟨2, 2, paramsGoldilocks.proofOracleQueries * (paramsGoldilocks.d + 1)⟩
+    (fun _ => mkAcceptingCheater paramsGoldilocks farWordGoldilocks)
+    (goldilocksCheater_withinQueries 32)
   have hrbr : (friRBRError paramsGoldilocks 24 (2 ^ (paramsGoldilocks.d - 1))).toNNReal ≤
       (1 : ℝ≥0) / 900 := by
     refine (ENNReal.toNNReal_mono ENNReal.coe_ne_top ?_).trans_eq
@@ -243,13 +225,14 @@ private theorem friGoldilocks_unique_bcsWithinCost_lt :
         ENNReal.coe_one, ENNReal.coe_ofNat,
         (by norm_num : ((2 ^ 6 - 24 - 1 : ℕ) : ℝ≥0∞) = 39),
         (by norm_num : (2 : ℝ≥0∞) ^ 6 = 64)] using ENNReal.coe_le_coe.mpr hnn
-  have hlt : bcsROMErrorNN (paramsGoldilocks.m + 1)
-      ((friRBRError paramsGoldilocks 24 (2 ^ (paramsGoldilocks.d - 1))).toNNReal)
+  have hlt : bcsROMError (paramsGoldilocks.m + 1) 32
       (Fintype.card (FRIChal (ZMod goldilocksP) paramsGoldilocks.d paramsGoldilocks.q))
-      2 1100 32 < 1 / 100 := by
-    refine (bcsROMErrorNN_mono hrbr inv_card_friChalGoldilocks_le 2 1100 32).trans_lt ?_
-    rw [← NNReal.coe_lt_coe]
-    norm_num [paramsGoldilocks]
+      2 (2 + paramsGoldilocks.proofOracleQueries * (paramsGoldilocks.d + 1))
+      ((friRBRError paramsGoldilocks 24 (2 ^ (paramsGoldilocks.d - 1))).toNNReal) < 1 / 100 := by
+    refine (bcsROMError_mono le_rfl le_rfl (by positivity : 0 < 10 ^ 10) card_friChalGoldilocks_ge
+      le_rfl le_rfl hrbr).trans_lt ?_
+    rw [← NNReal.coe_lt_coe, bcsROMError]
+    norm_num [paramsGoldilocks, FRIParams.proofOracleQueries]
   have hprob := hs.trans_lt hlt
   have hcoe : (Game.succProbability (bcsSoundnessGame (friIOP paramsGoldilocks)
       (encZMod (p := goldilocksP)) (paramsGoldilocks.proximityLang 24)
@@ -257,35 +240,6 @@ private theorem friGoldilocks_unique_bcsWithinCost_lt :
       ((1 : ℝ≥0) / 100 : ℝ≥0) := ENNReal.coe_lt_coe.mpr hprob
   simpa only [Game.succProbability, PMF.toOuterMeasure_apply_singleton,
     ENNReal.coe_toNNReal (PMF.apply_ne_top _ _), ENNReal.coe_div (by norm_num : (100 : ℝ≥0) ≠ 0),
-    ENNReal.coe_one, ENNReal.coe_ofNat] using hcoe
-
-/-- Concrete `BCSWithinProverVerifierCost` and
-`friBCS_romSoundness_prover_verifier_succWithin_of_johnson` bound `< 1 / 10` for
-`mkAcceptingCheater paramsGoldilocks farWordGoldilocks` at `tFS = 2, tMT = 2, pathLen = 6,
-σ = 26`. -/
-private theorem friGoldilocks_bcsProverVerifier_lt :
-    bcsSoundnessGame (friIOP paramsGoldilocks) (encZMod (p := goldilocksP))
-      (paramsGoldilocks.proximityLang 26) (mkAcceptingCheater paramsGoldilocks farWordGoldilocks) 26
-      true < 1 / 10 := by
-  have hs := friBCS_romSoundness_prover_verifier_succWithin_of_johnson paramsGoldilocks
-    (e := 26) (mJ := 10) (by decide) goldilocks_e26_johnson
-    (leftInverse_decZMod_encZMod goldilocksP) 26 ⟨2, 2, paramsGoldilocks.d⟩
-    (mkAcceptingCheater paramsGoldilocks farWordGoldilocks) (goldilocksCheater_pvCost 26)
-  have hlt : bcsROMErrorNN (paramsGoldilocks.m + 1)
-      ((friRBRError paramsGoldilocks 26 (friJohnsonCommitBound paramsGoldilocks 10)).toNNReal)
-      (Fintype.card (FRIChal (ZMod goldilocksP) paramsGoldilocks.d paramsGoldilocks.q))
-      2 (2 + paramsGoldilocks.proofOracleQueries * (paramsGoldilocks.d + 1)) 26 < 1 / 10 := by
-    refine (bcsROMErrorNN_mono friGoldilocks_rbrError_le inv_card_friChalGoldilocks_le
-      2 (2 + paramsGoldilocks.proofOracleQueries * (paramsGoldilocks.d + 1)) 26).trans_lt ?_
-    rw [← NNReal.coe_lt_coe]
-    norm_num [paramsGoldilocks, FRIParams.proofOracleQueries]
-  have hprob := hs.trans_lt hlt
-  have hcoe : (Game.succProbability (bcsSoundnessGame (friIOP paramsGoldilocks)
-      (encZMod (p := goldilocksP)) (paramsGoldilocks.proximityLang 26)
-      (mkAcceptingCheater paramsGoldilocks farWordGoldilocks) 26) : ℝ≥0∞) <
-      ((1 : ℝ≥0) / 10 : ℝ≥0) := ENNReal.coe_lt_coe.mpr hprob
-  simpa only [Game.succProbability, PMF.toOuterMeasure_apply_singleton,
-    ENNReal.coe_toNNReal (PMF.apply_ne_top _ _), ENNReal.coe_div (by norm_num : (10 : ℝ≥0) ≠ 0),
     ENNReal.coe_one, ENNReal.coe_ofNat] using hcoe
 
 /-- Concrete query-making adaptive cheating prover (`t = 1`) for batched Goldilocks FRI. -/
@@ -314,8 +268,11 @@ private def goldilocksBatchCheater :
       openings := List.replicate paramsGoldilocks.proofOracleQueries
         ⟨0, List.replicate paramsGoldilocks.d sib⟩ })
 
-private theorem goldilocksBatchCheater_pvCost (σ : ℕ) :
-    BCSWithinProverVerifierCost σ ⟨1, 2, paramsGoldilocks.d⟩ goldilocksBatchCheater := by
+private theorem goldilocksBatchCheater_withinQueries (σ : ℕ) :
+    WithinBCSProverQueries (fun _ => friBatchIOP paramsGoldilocks 1)
+      (fun _ => encZMod (p := goldilocksP)) σ
+      ⟨1, 2, paramsGoldilocks.proofOracleQueries * (paramsGoldilocks.d + 1)⟩
+      (fun _ => goldilocksBatchCheater) := by
   refine ⟨?_, ?_, ?_⟩
   · refine IsCostBounded.liftBind (cost := bcsFSCost) (Sum.inl [false]) _ 1 fun d₀ =>
       IsCostBounded.liftBind (cost := bcsFSCost)
@@ -333,23 +290,15 @@ private theorem goldilocksBatchCheater_pvCost (σ : ℕ) :
         IsCostBounded.liftBind (cost := bcsMTCost)
             (Sum.inl [decide (c₀.foldScalar = 0)]) _ 0 fun _ =>
           IsCostBounded.pure (cost := bcsMTCost) _ 0
-  · intro x prf hmem op hop
+  · intro x prf hmem
+    refine isCostBounded_bcsMTCost_bcsVerifyROM_of_queries_le
+      (friBatchIOP paramsGoldilocks 1) (encZMod (p := goldilocksP)) x prf
+      (fun chals => (length_friBatchIOP_queries paramsGoldilocks 1 x chals).le) fun op hop => ?_
     simp only [goldilocksBatchCheater, mem_supportWith_bind_iff, supportWith_query, Set.mem_univ,
       true_and, supportWith_pure, Set.mem_singleton_iff] at hmem
     obtain ⟨d₀, c₀, sib, h⟩ := hmem
     cases h
     rw [(List.mem_replicate.mp hop).2, List.length_replicate]
-
-private theorem goldilocksBatchCheater_withinCost (σ : ℕ) :
-    BCSWithinCost (friBatchIOP paramsGoldilocks 1) (encZMod (p := goldilocksP))
-      (paramsGoldilocks.batchProximityLang 1 26) σ ⟨1, 1200⟩ goldilocksBatchCheater := by
-  have pv := goldilocksBatchCheater_pvCost σ
-  refine ⟨pv.1, (isCostBounded_bcsMTCost_bcsSoundnessProg (friBatchIOP paramsGoldilocks 1)
-    (encZMod (p := goldilocksP)) (paramsGoldilocks.batchProximityLang 1 26) pv.2.1
-    fun x prf hmem => isCostBounded_bcsMTCost_bcsVerifyROM_of_queries_le
-      (friBatchIOP paramsGoldilocks 1) (encZMod (p := goldilocksP)) x prf
-      (fun chals => (length_friBatchIOP_queries paramsGoldilocks 1 x chals).le)
-      (pv.2.2 x prf hmem)).mono (by decide)⟩
 
 private theorem friBatchGoldilocks_rbrError_le :
     (friBatchRBRError paramsGoldilocks
@@ -374,50 +323,28 @@ private theorem friBatchGoldilocks_rbrError_le :
     rw [← ENNReal.coe_toNNReal hne]
     exact ENNReal.coe_le_coe.mpr friGoldilocks_rbrError_le
 
-private theorem inv_card_friBatchChalGoldilocks_le :
-    (1 : ℝ≥0) / Fintype.card (FRIBatchChal (ZMod goldilocksP)
-        paramsGoldilocks.d paramsGoldilocks.q 1) ≤ (1 : ℝ≥0) / 10 ^ 10 := by
-  have hcard : 10 ^ 10 ≤ Fintype.card (FRIBatchChal (ZMod goldilocksP)
-      paramsGoldilocks.d paramsGoldilocks.q 1) := by
-    rw [card_friBatchChal, ZMod.card]
-    norm_num [paramsGoldilocks, goldilocksP]
-  exact div_le_div_of_nonneg_left zero_le_one (by positivity)
-    (by exact_mod_cast hcard : ((10 : ℝ≥0) ^ 10 : ℝ≥0) ≤ _)
+private theorem card_friBatchChalGoldilocks_ge :
+    10 ^ 10 ≤
+      Fintype.card (FRIBatchChal (ZMod goldilocksP) paramsGoldilocks.d paramsGoldilocks.q 1) := by
+  rw [card_friBatchChal, ZMod.card]
+  norm_num [paramsGoldilocks, goldilocksP]
 
-private theorem friBatchGoldilocks_bcsProverVerifier_lt :
-    bcsSoundnessGame (friBatchIOP paramsGoldilocks 1) (encZMod (p := goldilocksP))
-      (paramsGoldilocks.batchProximityLang 1 26) goldilocksBatchCheater 32 true < 1 / 100 := by
-  have hs := friBatchBCS_romSoundness_prover_verifier_succWithin_of_johnson paramsGoldilocks 1
-    (e := 26) (mJ := 10) (by decide) goldilocks_e26_johnson
-    (leftInverse_decZMod_encZMod goldilocksP) 32 ⟨1, 2, paramsGoldilocks.d⟩
-    goldilocksBatchCheater (goldilocksBatchCheater_pvCost 32)
-  have hcoe : (Game.succProbability (bcsSoundnessGame (friBatchIOP paramsGoldilocks 1)
-      (encZMod (p := goldilocksP)) (paramsGoldilocks.batchProximityLang 1 26)
-      goldilocksBatchCheater 32) : ℝ≥0∞) < ((1 : ℝ≥0) / 100 : ℝ≥0) := by
-    refine ENNReal.coe_lt_coe.mpr (hs.trans_lt ?_)
-    refine (bcsROMErrorNN_mono friBatchGoldilocks_rbrError_le inv_card_friBatchChalGoldilocks_le 1
-      (2 + paramsGoldilocks.proofOracleQueries * (paramsGoldilocks.d + 1)) 32).trans_lt ?_
-    rw [← NNReal.coe_lt_coe]
-    norm_num [paramsGoldilocks, FRIParams.proofOracleQueries]
-  simpa only [Game.succProbability, PMF.toOuterMeasure_apply_singleton,
-    ENNReal.coe_toNNReal (PMF.apply_ne_top _ _), ENNReal.coe_div (by norm_num : (100 : ℝ≥0) ≠ 0),
-    ENNReal.coe_one, ENNReal.coe_ofNat] using hcoe
-
-private theorem friBatchGoldilocks_bcsWithinCost_lt :
+private theorem friBatchGoldilocks_bcsWithinQueries_lt :
     bcsSoundnessGame (friBatchIOP paramsGoldilocks 1) (encZMod (p := goldilocksP))
       (paramsGoldilocks.batchProximityLang 1 26) goldilocksBatchCheater 32 true < 1 / 100 := by
   have hs := friBatchBCS_romSoundness_succWithin_of_johnson paramsGoldilocks 1
     (e := 26) (mJ := 10) (by decide) goldilocks_e26_johnson
-    (leftInverse_decZMod_encZMod goldilocksP) 32 ⟨1, 1200⟩
-    goldilocksBatchCheater (goldilocksBatchCheater_withinCost 32)
+    (leftInverse_decZMod_encZMod goldilocksP) 32
+    ⟨1, 2, paramsGoldilocks.proofOracleQueries * (paramsGoldilocks.d + 1)⟩
+    (fun _ => goldilocksBatchCheater) (goldilocksBatchCheater_withinQueries 32)
   have hcoe : (Game.succProbability (bcsSoundnessGame (friBatchIOP paramsGoldilocks 1)
       (encZMod (p := goldilocksP)) (paramsGoldilocks.batchProximityLang 1 26)
       goldilocksBatchCheater 32) : ℝ≥0∞) < ((1 : ℝ≥0) / 100 : ℝ≥0) := by
     refine ENNReal.coe_lt_coe.mpr (hs.trans_lt ?_)
-    refine (bcsROMErrorNN_mono friBatchGoldilocks_rbrError_le inv_card_friBatchChalGoldilocks_le
-      1 1200 32).trans_lt ?_
-    rw [← NNReal.coe_lt_coe]
-    norm_num [paramsGoldilocks]
+    refine (bcsROMError_mono le_rfl le_rfl (by positivity : 0 < 10 ^ 10)
+      card_friBatchChalGoldilocks_ge le_rfl le_rfl friBatchGoldilocks_rbrError_le).trans_lt ?_
+    rw [← NNReal.coe_lt_coe, bcsROMError]
+    norm_num [paramsGoldilocks, FRIParams.proofOracleQueries]
   simpa only [Game.succProbability, PMF.toOuterMeasure_apply_singleton,
     ENNReal.coe_toNNReal (PMF.apply_ne_top _ _), ENNReal.coe_div (by norm_num : (100 : ℝ≥0) ≠ 0),
     ENNReal.coe_one, ENNReal.coe_ofNat] using hcoe
@@ -609,8 +536,8 @@ private theorem fri17_rbrError_negligible :
 
 private theorem fri17_invCard_negligible :
     Negligible fun n =>
-      (1 : ℝ≥0) / Fintype.card (FRIChal (F17 n) (params17 n).d (params17 n).q) := by
-  refine negligible_of_le negligible_one_div_two_pow fun n => ?_
+      ((Fintype.card (FRIChal (F17 n) (params17 n).d (params17 n).q) : ℝ≥0)⁻¹) := by
+  refine negligible_of_le (by simpa only [one_div] using negligible_one_div_two_pow) fun n => ?_
   have hcard : 2 ^ n ≤ Fintype.card (FRIChal (F17 n) (params17 n).d (params17 n).q) := by
     rw [card_friChal, card_f17]
     have h1 : 1 ≤ 17 ^ (n + 1) := Nat.one_le_pow _ _ (by decide)
@@ -619,8 +546,32 @@ private theorem fri17_invCard_negligible :
           exact this.trans (Nat.pow_le_pow_right (by decide) (by omega))
       _ = 1 * (2 ^ (params17 n).d) ^ (params17 n).q := by dsimp [params17]; ring
       _ ≤ _ := Nat.mul_le_mul_right _ h1
-  rw [one_div, one_div]
   exact inv_anti₀ (by positivity) (by exact_mod_cast hcard)
+
+/-- Concrete `n`-indexed family check via `friBCS_family_romSoundness_succWithin_of_johnson` at
+`q n = n + 14` and `σ n = 32 + n`. -/
+private theorem friGoldilocks_family_bcs_succWithin_check :
+    Game.SuccWithin
+      (fun (P : ∀ n, OracleComp (BCSROMSpec (OracleTable 6 (ZMod goldilocksP))
+            (FRIChal (ZMod goldilocksP) 6 (n + 14)))
+          (OracleTable 6 (ZMod goldilocksP) × BCSProof (3 + 1) (ZMod goldilocksP))) n =>
+        bcsSoundnessGame (friIOP { paramsGoldilocks with q := n + 14 })
+          (encZMod (p := goldilocksP))
+          (({ paramsGoldilocks with q := n + 14 } : FRIParams (ZMod goldilocksP)).proximityLang 26)
+          (P n) (32 + n))
+      (WithinBCSProverQueries
+        (fun n => friIOP { paramsGoldilocks with q := n + 14 })
+        (fun _ => encZMod (p := goldilocksP)))
+      (fun n b => bcsROMError (3 + 1) (32 + n)
+        (Fintype.card (FRIChal (ZMod goldilocksP) 6 (n + 14))) b.fsQueries
+        (b.mtQueries + b.verQueries)
+        ((friRBRError { paramsGoldilocks with q := n + 14 } 26
+          (friJohnsonCommitBound { paramsGoldilocks with q := n + 14 } 10)).toNNReal)) :=
+  friBCS_family_romSoundness_succWithin_of_johnson
+    (fun n => { paramsGoldilocks with q := n + 14 }) (fun _ => 26) (fun _ => 10)
+    (fun n => 32 + n) (fun _ => by decide) (fun _ => goldilocks_e26_johnson)
+    (fun _ => encZMod (p := goldilocksP)) (fun _ => decZMod (p := goldilocksP))
+    (fun _ => leftInverse_decZMod_encZMod goldilocksP)
 
 /-- Asymptotic `Game.Indistinguishable` recovery for compiled BCS-FRI ROM provers over
 `GaloisField 17 (n + 1)` (`friBCS_family_indistinguishable_of_johnson`). -/
@@ -631,24 +582,15 @@ private theorem fri17_bcs_indistinguishable :
         bcsSoundnessGame (friIOP (params17 n)) (enc17 n) ((params17 n).proximityLang 7)
           (P n) (n + 1))
       (fun _ _ => PMF.pure false)
-      (fun P => ∃ r : ℕ → BCSBudget,
-        (PolynomiallyBounded (fun n => (r n).tFS) ∧ PolynomiallyBounded (fun n => (r n).qMT)) ∧
-        ∀ n, BCSWithinCost (friIOP (params17 n)) (enc17 n) ((params17 n).proximityLang 7)
-          (n + 1) (r n) (P n)) := by
-  refine friBCS_family_indistinguishable_of_johnson params17 (fun _ => 7) (fun _ => 10)
-    (fun n => n + 1) (fun _ => by decide) johnson_f17 enc17 dec17 dec17_enc17 _
-    (fun _ h => h) ?_
-  intro tFS qMT ht hq
-  have hsig : Negligible fun n => (1 : ℝ≥0) / 2 ^ (n + 1) :=
-    negligible_inv_two_pow_of_le fun _ => Nat.le_succ _
-  have h1 :=
-    (fri17_rbrError_negligible.add_fun
-      (fri17_invCard_negligible.polynomiallyBounded_mul
-        (ht.add (.const 3)))).polynomiallyBounded_mul (ht.add (.const 3))
-  have h2 := (hsig.polynomiallyBounded_mul
-    (((PolynomiallyBounded.const 3).mul hq).add
-      ((PolynomiallyBounded.const 3).mul (ht.add (.const 3))))).polynomiallyBounded_mul hq
-  simpa only [bcsROMErrorNN, params17, show (2 + 1 : ℕ) = 3 from rfl] using h1.add_fun h2
+      (fun P => ∃ t_FS t_MT q_V : ℕ → ℕ,
+        PolynomiallyBounded t_FS ∧ PolynomiallyBounded t_MT ∧ PolynomiallyBounded q_V ∧
+        ∀ n, WithinBCSProverQueries (fun k => friIOP (params17 k)) enc17 n
+          ⟨t_FS n, t_MT n, q_V n⟩ P) :=
+  friBCS_family_indistinguishable_of_johnson params17 (fun _ => 7) (fun _ => 10)
+    (fun n => n + 1) (fun _ => by decide) johnson_f17 enc17 dec17 dec17_enc17
+    (PolynomiallyBounded.const 3) fri17_rbrError_negligible fri17_invCard_negligible
+    (by simpa only [one_div, Nat.cast_pow, Nat.cast_ofNat] using
+      negligible_inv_two_pow_of_le fun _ => Nat.le_succ _)
 
 end FRIAsymptoticTests
 

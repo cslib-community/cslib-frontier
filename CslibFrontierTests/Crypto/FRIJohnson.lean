@@ -303,7 +303,7 @@ public theorem mkAcceptingCheater_openings_le {F : Type} [Field F] [DecidableEq 
   intro op hop
   rw [(List.mem_replicate.mp hop).2, List.length_replicate]
 
-public theorem isCostBounded_soundnessProg_mkAcceptingCheater {F : Type} [Field F] [DecidableEq F]
+theorem isCostBounded_soundnessProg_mkAcceptingCheater {F : Type} [Field F] [DecidableEq F]
     (params : FRIParams F) (encSym : F → List Bool) (e : ℕ)
     (farWord : OracleTable params.d F) {Q_MT : ℕ}
     (hQ : 2 + params.proofOracleQueries * (params.d + 1) ≤ Q_MT) :
