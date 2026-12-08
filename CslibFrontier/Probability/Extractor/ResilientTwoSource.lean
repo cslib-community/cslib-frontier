@@ -20,6 +20,7 @@ import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Probability.StatisticalDistance.Event
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # The Chattopadhyay–Zuckerman reduction from resilient functions to two-source extractors
@@ -190,9 +191,7 @@ private theorem sum_abs_signVal_mul_prod_le {X Seed Adv : Type*} [Fintype X] [Fi
     Nat.abs_cast] at h
   rw [inv_mul_le_iff₀ (by positivity)] at h
   convert (le_abs_self _).trans h using 1
-  · simp_rw [hs, inner, mul_sum]
-    rw [sum_comm]
-    exact sum_congr rfl fun x _ => sum_congr rfl fun r _ => by ring
+  · sum_ring [hs, inner]
   · ring
 
 /-- **Markov lemma for strong extractors**: if `cond : Y → Fin D → Seed₂` is a strong
@@ -284,8 +283,7 @@ theorem isKWiseSmallBias_map_restrict_of_condenser
     rw [sum_comm]
     refine sum_congr rfl fun r _ => ?_
     by_cases hr : r ∈ R.support
-    · simp only [evalCond, hr, ↓reduceIte, mul_sum]
-      exact sum_congr rfl fun x _ => sum_congr rfl fun y _ => by ring
+    · sum_ring [evalCond, hr, ↓reduceIte]
     · simp [(R.apply_eq_zero_iff r).mpr hr]
   have heval_abs (r : Seed₂) : |evalCond r| ≤ 1 := by
     unfold evalCond
@@ -313,9 +311,7 @@ theorem isKWiseSmallBias_map_restrict_of_condenser
     rw [sum_comm]
     refine sum_congr rfl fun r _ => ?_
     by_cases hr : r ∈ R.support
-    · simp only [evalCond, hr, ↓reduceIte, hμ_exp, mul_sum]
-      rw [sum_comm]
-      exact sum_congr rfl fun g _ => sum_congr rfl fun x _ => by ring
+    · sum_ring [evalCond, hr, ↓reduceIte, hμ_exp]
     · simp only [evalCond, hr, ↓reduceIte, mul_zero, sum_const_zero]
   have hg_le (g : Seed₂ → Y) (hg : g ∈ μ.support) :
       |∑ r : Seed₂, (R' r).toReal *

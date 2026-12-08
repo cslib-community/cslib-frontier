@@ -7244,6 +7244,7 @@ public import CslibFrontier.Foundations.Data.Code.EliasBassalygo
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Sample
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Declarations
 public import CslibFrontier.Algorithms.WordRAM.BinarySearch
+public import CslibFrontier.Tactic.SumRing
 public import CslibFrontier.Algorithms.Lean.Query.FreeM.MOfFn
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 public import CslibFrontier.DataStructure.NearNeighbor.PStable

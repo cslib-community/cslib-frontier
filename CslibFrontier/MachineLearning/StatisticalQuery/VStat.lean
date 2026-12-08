@@ -15,6 +15,7 @@ public import Mathlib.Data.Fintype.Card
 public import Mathlib.Probability.ProbabilityMassFunction.Basic
 
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -162,9 +163,7 @@ theorem varPMF_le_mul_one_sub (D : PMF X) (f : VStatQuery X) :
         ∑ x, (D x).toReal * (f x - μ) ^ 2 =
           ∑ x, (D x).toReal * (f x) ^ 2 - 2 * μ * ∑ x, (D x).toReal * f x +
             μ ^ 2 * ∑ x, (D x).toReal := by
-      simp only [mul_sum, ← sum_sub_distrib, ← sum_add_distrib]
-      refine sum_congr rfl fun x _ => ?_
-      ring
+      sum_ring
     rw [varPMF, hexp, Cslib.Probability.PMF.sum_toReal]
     change pmfExpect D (fun x => (f x) ^ 2) - 2 * μ * μ + μ ^ 2 * 1 = _
     ring
@@ -187,9 +186,7 @@ theorem pmfExpect_sub_sq (D : PMF X) (f : X → ℝ) (c : ℝ) :
         = ∑ x, (D x).toReal * (f x - μ) ^ 2 +
             2 * (μ - c) * ∑ x, (D x).toReal * (f x - μ) +
             (μ - c) ^ 2 * ∑ x, (D x).toReal := by
-          simp only [pmfExpect, mul_sum, ← sum_add_distrib]
-          refine sum_congr rfl fun x _ => ?_
-          ring
+          sum_ring [pmfExpect]
     _ = varPMF D f + (μ - c) ^ 2 := by
           rw [hcross, Cslib.Probability.PMF.sum_toReal, varPMF]
           ring
@@ -496,27 +493,11 @@ def DistinguishesVStatBernoulli {ι : Type*} (A : VStatAlgorithm X) (D₀ : PMF 
 /-- Signed average correlation formula equals the `L²(D₀)` squared norm of the average relative
 density. -/
 private theorem signedAvgCorr_real_eq_expect_sq {ι : Type*} (D₀ : PMF X) (F : ι → PMF X)
-    {A : Finset ι} (hA : A.Nonempty) :
+    {A : Finset ι} (_hA : A.Nonempty) :
     (∑ i ∈ A, ∑ j ∈ A, innerD0 D₀ (relDensity D₀ (F i)) (relDensity D₀ (F j))) /
         (A.card : ℝ) ^ 2 =
       ∑ x, (D₀ x).toReal * ((∑ i ∈ A, relDensity D₀ (F i) x) / (A.card : ℝ)) ^ 2 := by
-  have hcard : (A.card : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hA.card_pos.ne'
-  simp only [innerD0, div_pow, ← mul_div_assoc, ← sum_div]
-  congr 1
-  calc
-    ∑ i ∈ A, ∑ j ∈ A, ∑ x, (D₀ x).toReal * (relDensity D₀ (F i) x * relDensity D₀ (F j) x)
-        = ∑ i ∈ A, ∑ x, ∑ j ∈ A,
-            (D₀ x).toReal * (relDensity D₀ (F i) x * relDensity D₀ (F j) x) := by
-          refine sum_congr rfl fun i _ => ?_
-          rw [sum_comm]
-    _ = ∑ x, ∑ i ∈ A, ∑ j ∈ A,
-            (D₀ x).toReal * (relDensity D₀ (F i) x * relDensity D₀ (F j) x) := by
-          rw [sum_comm]
-    _ = ∑ x, (D₀ x).toReal * (∑ i ∈ A, relDensity D₀ (F i) x) ^ 2 := by
-          refine sum_congr rfl fun x _ => ?_
-          rw [sq, sum_mul, mul_sum]
-          refine sum_congr rfl fun i _ => ?_
-          rw [mul_sum, mul_sum]
+  sum_ring [innerD0, div_pow]
 
 /-- Extracting both support inclusion and the real correlation bound from
 `signedAvgCorr D₀ F A ≤ ENNReal.ofReal γ`. -/
@@ -585,10 +566,7 @@ private theorem avg_pmfExpect_sub_sq_le {ι : Type*} {D₀ : PMF X} {F : ι → 
         ∑ i ∈ A, innerD0 D₀ g (relDensity D₀ (F i)) :=
       sum_congr rfl fun i hi => pmfExpect_sub_eq_innerD0 (hsupp i hi) g
     rw [hsum_eq]
-    simp_rw [innerD0, h]
-    rw [sum_comm, sum_div]
-    refine sum_congr rfl fun x _ => ?_
-    rw [← mul_sum, ← mul_sum, mul_div_assoc, mul_div_assoc]
+    sum_ring [innerD0, h]
   have hhh : innerD0 D₀ h h =
       (∑ i ∈ A, ∑ j ∈ A, innerD0 D₀ (relDensity D₀ (F i)) (relDensity D₀ (F j))) /
         (A.card : ℝ) ^ 2 := by
