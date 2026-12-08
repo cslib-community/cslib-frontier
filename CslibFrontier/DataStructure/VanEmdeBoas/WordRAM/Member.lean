@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.VanEmdeBoas.WordRAM.Model
 public import CslibFrontier.DataStructure.VanEmdeBoas.WordRAM.Program
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 
 /-!
 # Native van Emde Boas membership descent
@@ -91,7 +91,6 @@ theorem memberLoop_spec {d w base query : ℕ} {tree : Tree d} {s : Data 32}
       z.regs out = (if tree.member query then 1 else 0) ∧
       z.regs found = (if tree.member query then 1 else 0) ∧
       z.mem = s.mem := by
-  have ⟨hz, ho, htwo, hthree, hfour, hfive, hp, hx, hout0, hfound0, hrun⟩ := hs
   have := five_le_span d
   have hheader := hr.header
   rcases hb : tree.bounds with _ | ⟨m, M⟩ <;> rw [hb] at hheader
@@ -100,10 +99,10 @@ theorem memberLoop_spec {d w base query : ℕ} {tree : Tree d} {s : Data 32}
       cases tree <;> simp_all [Tree.bounds, Tree.member]
     apply memberLoop_finish hs
     apply WP.exists_execWithin
-    wram_exec * [memberBody, hp, hz, he]
-    exact ⟨by wram_simp [hz], by wram_simp,
-      by wram_simp [hout0, hmem_f, Bool.false_eq_true, ↓reduceIte],
-      by wram_simp [hfound0, hmem_f, Bool.false_eq_true, ↓reduceIte], by wram_simp⟩
+    wram_exec * [memberBody]
+    exact ⟨by wram_simp [hs.zero_eq], by wram_simp,
+      by wram_simp [hs.out_eq, hmem_f, Bool.false_eq_true, ↓reduceIte],
+      by wram_simp [hs.found_eq, hmem_f, Bool.false_eq_true, ↓reduceIte], by wram_simp⟩
   obtain ⟨he_raw, ⟨hm, hM⟩, hq, hspan⟩ := hheader
   have he : s.mem base = 1 := he_raw
   by_cases heq : query = m
@@ -111,16 +110,16 @@ theorem memberLoop_spec {d w base query : ℕ} {tree : Tree d} {s : Data 32}
       cases tree <;> simp_all [Tree.bounds, Tree.member]
     apply memberLoop_finish hs
     apply WP.exists_execWithin
-    wram_exec * [memberBody, readAt, hp, hx, hz, ho, he, hm, heq]
-    exact ⟨by wram_simp [hz], by wram_simp, by wram_simp [hmem_t, ↓reduceIte],
+    wram_exec * [memberBody, readAt, heq]
+    exact ⟨by wram_simp [hs.zero_eq], by wram_simp, by wram_simp [hmem_t, ↓reduceIte],
       by wram_simp [hmem_t, ↓reduceIte], by wram_simp⟩
   by_cases heq' : query = M
   · have hneM : M ≠ m := by simpa only [heq'] using heq
     have hmem_t : tree.member query = true := heq' ▸ member_maximum ht hb
     apply memberLoop_finish hs
     apply WP.exists_execWithin
-    wram_exec * [memberBody, readAt, hp, hx, hz, ho, htwo, he, hm, hM, heq, heq', hneM]
-    exact ⟨by wram_simp [hz], by wram_simp, by wram_simp [hmem_t, ↓reduceIte],
+    wram_exec * [memberBody, readAt, heq, heq', hneM]
+    exact ⟨by wram_simp [hs.zero_eq], by wram_simp, by wram_simp [hmem_t, ↓reduceIte],
       by wram_simp [hmem_t, ↓reduceIte], by wram_simp⟩
   by_cases hlt : query < M
   · cases tree with
@@ -130,11 +129,10 @@ theorem memberLoop_spec {d w base query : ℕ} {tree : Tree d} {s : Data 32}
         simp [Tree.member, heq, heq']
       apply memberLoop_finish hs
       apply WP.exists_execWithin
-      wram_exec * [memberBody, readAt,
-        hp, hx, hz, ho, htwo, hthree, he, hm, hM, hq, splitSize, heq, heq', hlt]
-      exact ⟨by wram_simp [hz], by wram_simp,
-        by wram_simp [hout0, hmem_f, Bool.false_eq_true, ↓reduceIte],
-        by wram_simp [hfound0, hmem_f, Bool.false_eq_true, ↓reduceIte], by wram_simp⟩
+      wram_exec * [memberBody, readAt, splitSize, heq, heq', hlt]
+      exact ⟨by wram_simp [hs.zero_eq], by wram_simp,
+        by wram_simp [hs.out_eq, hmem_f, Bool.false_eq_true, ↓reduceIte],
+        by wram_simp [hs.found_eq, hmem_f, Bool.false_eq_true, ↓reduceIte], by wram_simp⟩
     | @node d b summary cluster =>
       obtain rfl : b = some (m, M) := hb
       have hsafe := member_descent_safe ht hr (by simpa only [hM] using hlt)
@@ -148,13 +146,10 @@ theorem memberLoop_spec {d w base query : ℕ} {tree : Tree d} {s : Data 32}
           MemberEntry (base + clusterOffset d i.val) (query % universeSize d) s₁ ∧
           s₁.mem = s.mem := by
         apply WP.exists_execWithin
-        wram_exec * [memberBody, readAt, coordinates,
-          hp, hx, hz, ho, htwo, hthree, hfour, hfive, he, hm, hM, hq, hspan,
-          splitSize, childSpan, heq, heq', hlt, hqne]
-        exact ⟨⟨by wram_simp [hz], by wram_simp [ho], by wram_simp [htwo],
-          by wram_simp [hthree], by wram_simp [hfour], by wram_simp [hfive],
-          by wram_simp [clusterOffset, i, Nat.add_assoc], by wram_simp,
-          by wram_simp [hout0], by wram_simp [hfound0], by wram_simp [hrun]⟩, by wram_simp⟩
+        wram_exec * [memberBody, readAt, coordinates, splitSize, childSpan, heq, heq', hlt, hqne]
+        refine ⟨?_, by wram_simp⟩
+        struct_frame hs
+        wram_simp [clusterOffset, i, Nat.add_assoc]
       have hrep : Rep (cluster i) (base + clusterOffset d i.val) s₁.mem :=
         hs₁_mem ▸ hr.2.2 i
       have hce := cluster_end_le_span d hi
@@ -162,16 +157,16 @@ theorem memberLoop_spec {d w base query : ℕ} {tree : Tree d} {s : Data 32}
         memberLoop_spec (w := w) hentry (ht.2.2.1 i) hrep (by dsimp only [i]; fits [hce])
       refine ⟨z, (he_step.loop_iter (cond := .lt zero runFlag) ?_ hz_loop).mono (by omega),
         ?_, ?_, hmem_z.trans hs₁_mem⟩
-      · simp only [Cond.holds_lt, hz, hrun]
+      · simp only [Cond.holds_lt, hs.zero_eq, hs.runFlag_eq]
         decide
       · simpa only [Tree.member, heq, hi, ↓reduceDIte, ↓reduceIte] using ho_z
       · simpa only [Tree.member, heq, hi, ↓reduceDIte, ↓reduceIte] using hf_z
   · have hmem_f := member_eq_false_of_max_lt (query := query) ht hb (by omega)
     apply memberLoop_finish hs
     apply WP.exists_execWithin
-    wram_exec * [memberBody, readAt, hp, hx, hz, ho, htwo, he, hm, hM, heq, heq', hlt]
-    exact ⟨by wram_simp [hz], by wram_simp,
-      by wram_simp [hout0, hmem_f, Bool.false_eq_true, ↓reduceIte],
-      by wram_simp [hfound0, hmem_f, Bool.false_eq_true, ↓reduceIte], by wram_simp⟩
+    wram_exec * [memberBody, readAt, heq, heq', hlt]
+    exact ⟨by wram_simp [hs.zero_eq], by wram_simp,
+      by wram_simp [hs.out_eq, hmem_f, Bool.false_eq_true, ↓reduceIte],
+      by wram_simp [hs.found_eq, hmem_f, Bool.false_eq_true, ↓reduceIte], by wram_simp⟩
 
 end Cslib.DataStructure.VanEmdeBoas.WordRAM

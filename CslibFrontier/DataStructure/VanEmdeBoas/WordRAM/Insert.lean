@@ -106,27 +106,23 @@ private theorem exists_execWithin_insertBody_occupied {w base key m M : ℕ} {s 
       WP w insertTail y fun z T' => T' ≤ 21 ∧ P z) :
     ∃ z, ExecWithin w insertBody s z 37 ∧ P z := by
   apply WP.exists_execWithin
-  have hp := hs.p_eq; have hx := hs.x_eq; have hz := hs.zero_eq
-  have ho := hs.one_eq; have htwo := hs.two_eq; have hrun := hs.runFlag_eq
-  wram_exec * -split [insertBody, readAt, writeAt, hp, hx, hz, ho, htwo, hpres, hm, heq]
+  wram_exec * -split [insertBody, readAt, writeAt, heq]
   let m₁ := if key < m then Function.update s.mem (base + 1) key else s.mem
   refine WP.cut (fun y₁ T₁ => T₁ ≤ 4 ∧ InsertEntry base (max m key) y₁ ∧ y₁.mem = m₁) ?_ ?_
-  · wram_exec * [writeAt, hp, hx, ho]
+  · wram_exec * [writeAt]
     · refine ⟨by struct_frame hs; wram_simp [max_eq_left hc.le], ?_⟩
       dsimp only [m₁]; rw [ite_eq_left hc]; wram_simp
-    · refine ⟨by struct_frame hs; wram_simp [hx, max_eq_right (not_lt.mp hc)], ?_⟩
+    · refine ⟨by struct_frame hs; wram_simp [hs.x_eq, max_eq_right (not_lt.mp hc)], ?_⟩
       dsimp only [m₁]; rw [ite_eq_right hc]; wram_simp
   · rintro y₁ T₁ ⟨hT₁, hy₁, hm₁⟩
     have hy₁_M : y₁.mem (base + 2) = M := by
       rw [hm₁]; update_simp; exact hM
-    have hy₁_p := hy₁.p_eq; have hy₁_x := hy₁.x_eq
-    have hy₁_2 := hy₁.two_eq; have hy₁_run := hy₁.runFlag_eq
-    wram_exec * -split [readAt, hy₁_p, hy₁_x, hy₁_2, hy₁_M]
+    wram_exec * -split [readAt]
     have hdisp : (if key < m then m else key) = max m key := by
       split_ifs with h <;> [exact (max_eq_left h.le).symm; exact (max_eq_right (not_lt.mp h)).symm]
     refine WP.cut (fun y₂ T₂ => T₂ ≤ 3 ∧ InsertEntry base (max m key) y₂ ∧
       y₂.mem = writeBounds s.mem base (some (min m key, max M key))) ?_ ?_
-    · wram_exec * [writeAt, hy₁_p, hy₁_2, hy₁_x]
+    · wram_exec * [writeAt]
       · refine ⟨by struct_frame hy₁, ?_⟩
         rw [← writeBounds_update_min_max hpres hm hM hle]
         dsimp only []
@@ -165,8 +161,6 @@ theorem insertLoop_spec {d w base key : ℕ} {tree : Tree d} {s : Data 32}
     ∃ z, ExecWithin w insertLoop s z (39 * (d + 1) + 2) ∧
       Rep (tree.insert key) base z.mem ∧
       (∀ a, a < base ∨ base + span d ≤ a → z.mem a = s.mem a) := by
-  have hp := hs.p_eq; have hx := hs.x_eq; have hz := hs.zero_eq
-  have ho := hs.one_eq; have htwo := hs.two_eq; have hrun := hs.runFlag_eq
   have h5_le := five_le_span d
   have hbase4 : Fits w (base + 4) := by fits
   have hheader := hr.header
@@ -176,8 +170,8 @@ theorem insertLoop_spec {d w base key : ℕ} {tree : Tree d} {s : Data 32}
       cases tree <;> simp_all [Tree.bounds, Tree.insert, Tree.withBounds]
     apply insertLoop_finish hs
     apply WP.exists_execWithin
-    wram_exec * [insertBody, writeAt, hp, hx, hz, ho, htwo, hempty]
-    refine ⟨by wram_simp [hz], by wram_simp, ?_, ?_⟩
+    wram_exec * [insertBody, writeAt]
+    refine ⟨by wram_simp [hs.zero_eq], by wram_simp, ?_, ?_⟩
     · rw [hins]
       simpa only [writeBounds, Data.write_mem, Data.set_mem] using
         rep_writeBounds hr (some (key, key))
@@ -192,20 +186,20 @@ theorem insertLoop_spec {d w base key : ℕ} {tree : Tree d} {s : Data 32}
       cases tree <;> simp_all [Tree.bounds, Tree.insert, min_self]
     apply insertLoop_finish hs
     apply WP.exists_execWithin
-    wram_exec * [insertBody, readAt, hp, hx, hz, ho, hpres, hm, heq]
-    exact ⟨by wram_simp [hz], by wram_simp, by wram_simp [hins, hr], fun _ _ => by wram_simp⟩
+    wram_exec * [insertBody, readAt, heq]
+    exact ⟨by wram_simp [hs.zero_eq], by wram_simp, by wram_simp [hins, hr],
+      fun _ _ => by wram_simp⟩
   cases tree with
   | leaf b =>
     obtain rfl : b = some (m, M) := hb
     apply insertLoop_finish hs
     refine exists_execWithin_insertBody_occupied hs hpres hm hM hle heq hbase4
       fun y hy hy_mem => ?_
-    have hy_p := hy.p_eq; have hy_0 := hy.zero_eq; have hy_3 := hy.three_eq
     have hy_q : y.mem (base + 3) = 0 := by
       rw [hy_mem, writeBounds_away _ (Or.inr (by omega))]
       exact hq
-    wram_exec * [insertTail, readAt, hy_p, hy_0, hy_3, hy_q]
-    refine ⟨by wram_simp [hy_0], by wram_simp, ?_, ?_⟩
+    wram_exec * [insertTail, readAt]
+    refine ⟨by wram_simp [hy.zero_eq], by wram_simp, ?_, ?_⟩
     · simpa only [Data.set_mem, hy_mem, Tree.insert, Tree.withBounds] using
         rep_writeBounds hr (some (min m key, max M key))
     · intro a ha'
@@ -250,11 +244,7 @@ theorem insertLoop_spec {d w base key : ℕ} {tree : Tree d} {s : Data 32}
         obtain ⟨hy_q, hy_t, hy_ch⟩ := hch_away y hy_mem
         have hy_ch0 : y.mem (base + 5 + (max m key / universeSize d + 1) * span d) = 0 :=
           hy_ch.trans hch0
-        have hy_0 := hy.zero_eq; have hy_1 := hy.one_eq; have hy_2 := hy.two_eq
-        have hy_3 := hy.three_eq; have hy_4 := hy.four_eq; have hy_5 := hy.five_eq
-        have hy_p := hy.p_eq; have hy_x := hy.x_eq; have hy_run := hy.runFlag_eq
-        wram_exec * [insertTail, readAt, writeAt, coordinates,
-          hy_0, hy_1, hy_2, hy_3, hy_4, hy_5, hy_p, hy_x, hy_q, hy_t, hqne, hy_ch0]
+        wram_exec * [insertTail, readAt, writeAt, coordinates, hqne]
         refine ⟨by struct_frame hy, ?_⟩
         simp only [Data.set_mem, Data.write_mem, hy_mem, m₁, writeBounds, ch, clusterOffset, i, lo,
           Nat.add_assoc]
@@ -267,7 +257,7 @@ theorem insertLoop_spec {d w base key : ℕ} {tree : Tree d} {s : Data 32}
       obtain ⟨z, hz_loop, hrs_z, hframe_z⟩ :=
         insertLoop_spec (w := w) hentry ht.2.1 hr₂.2.1 i.isLt (by fits [summary_end_le_span d])
       refine ⟨z, (he_step.loop_iter (cond := .lt zero runFlag) ?_ hz_loop).mono (by omega), ?_, ?_⟩
-      · simp only [Cond.holds_lt, hz, hrun]
+      · simp only [Cond.holds_lt, hs.zero_eq, hs.runFlag_eq]
         decide
       · have hr_final := rep_replace_summary hr₂ hrs_z hframe_z
         dsimp only [i] at hcb
@@ -287,11 +277,7 @@ theorem insertLoop_spec {d w base key : ℕ} {tree : Tree d} {s : Data 32}
         obtain ⟨hy_q, hy_t, hy_ch⟩ := hch_away y hy_mem
         have hy_ch_ne0 : y.mem (base + 5 + (max m key / universeSize d + 1) * span d) ≠ 0 := by
           rw [hy_ch, hch1]; decide
-        have hy_0 := hy.zero_eq; have hy_1 := hy.one_eq; have hy_2 := hy.two_eq
-        have hy_3 := hy.three_eq; have hy_4 := hy.four_eq; have hy_5 := hy.five_eq
-        have hy_p := hy.p_eq; have hy_x := hy.x_eq; have hy_run := hy.runFlag_eq
-        wram_exec * [insertTail, readAt, coordinates,
-          hy_0, hy_1, hy_2, hy_3, hy_4, hy_5, hy_p, hy_x, hy_q, hy_t, hqne, hy_ch_ne0]
+        wram_exec * [insertTail, readAt, coordinates, hqne, hy_ch_ne0]
         exact ⟨by struct_frame hy; wram_simp [ch, clusterOffset, i, Nat.add_assoc],
           by wram_simp [hy_mem]; rfl⟩
       obtain ⟨next, he_step, hentry, hnext_mem⟩ := hstep
@@ -300,7 +286,7 @@ theorem insertLoop_spec {d w base key : ℕ} {tree : Tree d} {s : Data 32}
         insertLoop_spec (w := w) hentry (ht.2.2.1 i) hrc_next hlo_lt
           (by dsimp only [ch, clusterOffset, i]; fits [hend'])
       refine ⟨z, (he_step.loop_iter (cond := .lt zero runFlag) ?_ hz_loop).mono (by omega), ?_, ?_⟩
-      · simp only [Cond.holds_lt, hz, hrun]
+      · simp only [Cond.holds_lt, hs.zero_eq, hs.runFlag_eq]
         decide
       · have hr_final : Rep (.node (some (min m key, max M key)) summary
             (Function.update cluster i ((cluster i).insert lo))) base z.mem :=

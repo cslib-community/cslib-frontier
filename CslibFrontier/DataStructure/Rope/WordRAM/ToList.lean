@@ -220,9 +220,8 @@ private theorem pushChildren_spec {w L S O H n a m h₀ : ℕ} {l r : Rope ℕ} 
     (by wram_simp [hone]) (by intro i; fin_cases i; wram_simp; simp) hs (by simp; omega)
     (by fits)) with y₁ ⟨htop₁, hs₁, hm₁, hr₁⟩
   have m₁ : y₁.mem (a + 3) = x₀.mem (a + 3) := by rw [hm₁ _ (.inl (by omega))]; exact m3
-  have t₁ : y₁.regs rTmp = a + 4 := by regs_frame
   have o₁ : y₁.regs rOne = 1 := by regs_frame
-  wram_exec * [t₁, o₁, show a + 4 - 1 = a + 3 by omega, m₁]
+  wram_exec * [show a + 4 - 1 = a + 3 by omega]
   wram_call (WordStack.push_within (w := w) (cap := H + 1) wordSpec rStack rTop rCursor rOne rOne
     ![rVal] (x₀.mem (a + 4) :: st.map Stored.addr) (x₀.mem (a + 3)) _ (by decide) (by decide)
     (by decide) (by decide) (by wram_simp *) (by wram_simp [htop₁, List.length_cons])
@@ -260,8 +259,7 @@ private theorem dispatch_node {w L S O H n a m h₀ : ℕ} {l r : Rope ℕ} {x�
   have he := hI.enc _ (.head _)
   dsimp only at he
   have h0 : x.mem a = 2 := (hI.frame a (.inl (by have := he.le; omega))).trans he.2.1
-  have hone := hI.one
-  wram_exec * [dispatch, hcur, hone, h0]
+  wram_exec * [dispatch]
   wram_call (pushChildren_spec hLS hSO hfit (x := x.set rTag 2)
     (hI.congr rfl (by regs_frame)) (by wram_simp [htop]) hs (by wram_simp [hcur]))
     with y ⟨htop', hs', hI'⟩
@@ -310,8 +308,7 @@ private theorem dispatch_empty {w L S O H n a : ℕ} {x₀ x : Data 14}
   have he := hI.enc _ (.head _)
   dsimp only at he
   have h0 : x.mem a = 0 := (hI.frame a (.inl (by have := he.le; omega))).trans he.2.1
-  have hone := hI.one
-  wram_exec * [dispatch, hcur, hone, h0]
+  wram_exec * [dispatch]
   refine ⟨rfl, by regs_frame, ⟨by regs_frame, by regs_frame, by regs_frame, by regs_frame,
     fun p hp => hI.enc p (.tail _ hp), hI.written, hI.depth.2, hI.frame, ?_⟩⟩
   have := hI.total

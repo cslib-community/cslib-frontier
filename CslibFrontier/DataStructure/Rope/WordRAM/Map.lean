@@ -212,20 +212,17 @@ private theorem nodeCode_spec {w T cap a F : ℕ} {rest : List (CopyTask)} {x : 
     (fun i => by fin_cases i <;> wram_simp [taskSpec] <;> rfl)
     (hs.frame fun b hb _ => by wram_simp [show b ≠ F + 2 by omega]) (by omega) hfit)
     with y₁ ⟨htop₁, hs₁, hm₁, hr₁⟩
-  have t₁ : y₁.regs rTmp = a + 4 := by regs_frame
-  have l₁ : y₁.regs rSlot = F + 4 := by regs_frame
   have o₁ : y₁.regs rOne = 1 := by regs_frame
   have m₁ : y₁.mem (a + 3) = x.mem (a + 3) := by
     rw [hm₁ _ (.inl (by omega))]; wram_simp [show a + 3 ≠ F + 2 by omega]
-  wram_exec * [t₁, l₁, o₁, m₁, show a + 4 - 1 = a + 3 by omega, show F + 4 - 1 = F + 3 by omega]
+  wram_exec * [show a + 4 - 1 = a + 3 by omega, show F + 4 - 1 = F + 3 by omega]
   wram_call (WordStack.push_within (w := w) (cap := cap) taskSpec rStack rTop rCursor rTwo rOne
     ![rVal, rSlot] (⟨x.mem (a + 4), F + 4⟩ :: rest) ⟨x.mem (a + 3), F + 3⟩ _ (by decide)
     (by decide) (by decide) (by decide) (by wram_simp *) (by wram_simp [htop₁]; rfl)
     (by wram_simp *) (by wram_simp [o₁]) (fun i => by fin_cases i <;> wram_simp [taskSpec] <;> rfl)
     hs₁ (by simp; omega) hfit)
     with y₂ ⟨htop₂, hs₂, hm₂, hr₂⟩
-  have hF₂ : y₂.regs rFree = F := by regs_frame
-  wram_exec * [hF₂]
+  wram_exec * []
   have hm : ∀ b, b < T ∨ T + cap * 2 ≤ b → y₂.mem b = (x.write (F + 2) (x.mem (a + 2))).mem b :=
     fun b hb => by rw [hm₂ b hb]; wram_simp; rw [hm₁ b hb]; rfl
   refine ⟨by wram_simp [htop₂]; rfl, hs₂, by wram_simp, ?_, fun m h₁ h₂ => ?_,
