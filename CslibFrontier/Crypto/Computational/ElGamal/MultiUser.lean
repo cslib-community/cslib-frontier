@@ -10,7 +10,8 @@ module
 public import CslibFrontier.Crypto.Computational.DiffieHellman.MultiDDH.Concrete
 public import CslibFrontier.Crypto.Computational.ElGamal.Decodable
 public import CslibFrontier.Crypto.Computational.ElGamal.ProbComp
-public import CslibFrontier.Computability.Probabilistic.Oracle.RunState
+public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
+public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -18,56 +19,67 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.OutputPrefix
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Closed
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ExtendTapes
+import CslibFrontier.Computability.Probabilistic.Oracle.RunState
+import CslibFrontier.Computability.Probabilistic.PPT.Capture
+import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
+import CslibFrontier.Crypto.Game.HiddenBit
+import CslibFrontier.Crypto.Game.Repeat
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.IID
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Tight Multi-User, Multi-Challenge ElGamal IND-CPA Security
 
-Formalizes multi-user, multi-challenge IND-CPA security for multiplicative ElGamal over any
-`DecodablePrimeOrderGroupFamily` ([BonehShoup2023], Section 10.11, Exercise 10.11, p. 426 and
-Section 11.5, Exercise 11.5(a), p. 459), following the tight random-self-reducibility paradigm of
-Mihir Bellare, Alexandra Boldyreva, and Silvio Micali ("Public-Key Encryption in a Multi-User
-Setting: Security Proofs and Improvements", EUROCRYPT 2000, Section 4, Theorem 4.1).
+Original Lean formalization of multi-user, multi-challenge IND-CPA security for multiplicative
+group-element ElGamal over any `DecodablePrimeOrderGroupFamily`, building on the Multi-DDH (I)
+random self-reduction of [BonehShoup2023] (Section 10.11, Exercises 10.8, 10.9, and 10.11,
+pp. 425–426) and the single-user group-element ElGamal formulation of `ElGamal.Decodable`
+([BonehShoup2023], Section 11.5, Exercise 11.5(a), p. 459), motivated by the tight multi-user
+DDH paradigm of [BellareBoldyrevaMicali2000] (no numbered theorem locator is claimed from
+[BellareBoldyrevaMicali2000], whose proceedings PDF was not inspected locally).
 
-We provide two complementary formulations, both proved with **factor-`1`** tight reductions to
-`MultiDDH` and single-instance `DDH` (zero `users n * challenges n` hybrid-argument loss):
+Both formulations achieve **factor-`1`** tight reductions to `MultiDDH` and single-instance `DDH`
+(factor `2` on left-vs-right two-world `Game.advantage`, factor `1` on random-bit
+`Game.guessingAdvantage`, with zero `users n * challenges n` hybrid-argument loss):
 
 1. **Batch multi-user, multi-challenge IND-CPA (`MultiUserBatchAdversary`):** a two-stage closed
    adversary `(choose, guess)` receives `users n` independent public keys, outputs up to
    `challenges n` challenge triples `(userIdx, m₀, m₁)` validated on the fly via `F.isElem`, and
-   distinguishes all resulting left/right ciphertexts. In `Game.IndistinguishableWithin`, we prove
-   both scalar (`WithinBatchTimeUpTo`, `WithinDDHTimeUpTo`) and schedule (`WithinBatchTime`,
-   `WithinDDHTime`) concrete reductions to DDH with factor `2` on left-or-right `advantage` and
-   factor `1` on random-bit `guessingAdvantage`, extend them via `sampleExp` to the concrete
-   `ProbComp` protocol game using `elGamalEncryptProb`, and recover asymptotic `IsPPT` IND-CPA.
+   distinguishes all resulting left/right ciphertexts. We prove unconditional advantage bounds to
+   `MultiDDH` and `DDH` (`advantage_multiUserBatchGame_le_multiDDH`,
+   `advantage_multiUserBatchGame_le_ddh`, `guessingAdvantage_multiUserBatchGuessGame_le_ddh`),
+   bridge via `F.sampleExp` and `F.elGamalEncryptProb` with additive loss
+   `(users n + challenges n) / 2 ^ n` per world (`advantage_multiUserBatchProbGame_le_ddh`), and
+   obtain uniform strict-PPT asymptotic security (`DDH.multiUserBatchProb_indcpa`).
 2. **Adaptive LR-oracle multi-user, multi-challenge IND-CPA (`WordOracleComp Unit Bool`):** an
    oracle adversary receives `(d, pks)` and adaptively queries a left-or-right encryption oracle on
-   up to `challenges n` encoded `MultiUserChallengeQuery` requests. We prove an exact lazy-vs-eager
-   equivalence with `multiDDHRealGame` and `0` left/right advantage under `multiDDHRandomGame`,
-   yielding tight concrete query-bounded reductions to `MultiDDH` and `DDH` as well as asymptotic
-   `IsOraclePPT` multi-user IND-CPA via `IsOraclePPT.isPPTOn_runState`.
+   encoded `MultiUserChallengeQuery` requests (either capped at `challenges n` queries or uncapped
+   with the query cap derived from `IsOraclePPT`). We prove an exact lazy-vs-eager equivalence with
+   `multiDDHRealGame` and zero left/right advantage under `multiDDHRandomGame`, bridge to the
+   executable `ProbComp` oracle using `F.sampleExp` and `F.elGamalEncryptProb` with additive loss
+   `(users n + challenges n) / 2 ^ n` per world, and obtain uniform `IsOraclePPT` asymptotic
+   security (`DDH.multiUserAdaptiveProb_indcpa` and `DDH.multiUserAdaptiveUncappedProb_indcpa`).
 
 ## Scope and modeling differences
 
 * Messages are encoded group elements (`F.Carrier d`), validated by `F.isElem` (matching
   `ElGamal.Decodable`), rather than arbitrary bit-strings via Hashed ElGamal.
-* Exponents are drawn modulo `F.order d` exactly in `multiUserBatchGame` / `multiUserAdaptiveGame`
-  and via `sampleExp` in `multiUserBatchProbGame` (incurring an explicit `(u + q) / 2 ^ n` error).
-* Concrete runtime bounds `Φ` use the multi-tape fair-coin TM model (`WithinTimeOnUpTo` /
-  `WithinTimeOnSchedule`) for batch adversaries, while adaptive oracle adversaries combine concrete
-  `IsQueryBounded` call counts with `IsOraclePPT` efficiency for `IsOraclePPT.isPPTOn_runState`.
+* Executable `ProbComp` endpoints (`multiUserBatchProbGame`, `multiUserAdaptiveProbGame`,
+  `multiUserAdaptiveUncappedProbGame`) sample user keys with `F.sampleExp` and encrypt with
+  `F.elGamalEncryptProb` for a deterministic group-description schedule `d : ℕ → F.Desc`,
+  incurring explicit `(users n + challenges n) / 2 ^ n` sampling error per world.
+* The ideal-sampling theorems (`*_ideal`) draw exponents exactly uniformly from
+  `PMF.uniformOfFintype (ZMod (F.order d))` for an arbitrary setup distribution `setup`.
+* The `*_indistinguishableWithin_of_reduction*` lemmas are conditional step helpers carrying caller
+  hypotheses mapping adversary resource predicates across the explicit reductions (`#5293`); any
+  computational instantiation of those `Within` predicates must bound encoded machine description
+  size (`#5285`).
 
 ## Main definitions
 
@@ -77,36 +89,63 @@ We provide two complementary formulations, both proved with **factor-`1`** tight
   `Cslib.Crypto.DecodablePrimeOrderGroupFamily.MultiUserGuessInput`: typed adversary interface
   records with named `enc_structure` encodings.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.MultiUserBatchAdversary`,
-  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.WithinBatchTimeUpTo`,
-  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.WithinBatchTime`: batch adversary interface and
-  concrete TM runtime predicates.
+  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.multiUserBatchProbGame`,
+  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.batchToMultiDDH`: batch adversary interface,
+  executable `ProbComp` batch IND-CPA game, and `MultiDDH` reduction.
+* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.multiUserAdaptiveProbGame`,
+  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.multiUserAdaptiveUncappedProbGame`,
+  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.adaptiveToMultiDDH`: executable `ProbComp` capped
+  and uncapped adaptive LR-oracle IND-CPA games and `MultiDDH` reduction.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.multiUserBatchGame`,
   `Cslib.Crypto.DecodablePrimeOrderGroupFamily.multiUserBatchGuessGame`,
-  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.multiUserBatchProbGame`: ideal, bit-guessing, and
-  concrete `ProbComp` batch multi-user IND-CPA games.
-* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.multiUserAdaptiveGame`,
-  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.multiUserAdaptiveGuessGame`: adaptive LR-oracle
-  multi-user ElGamal IND-CPA games.
+  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.multiUserAdaptiveGame`,
+  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.multiUserAdaptiveGuessGame`,
+  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.multiUserAdaptiveUncappedGame`: ideal-sampling
+  intermediate games using `PMF.uniformOfFintype`.
 
 ## Main results
 
-* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.multiUserBatch_within`,
-  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.multiUserBatch_within_schedule`,
-  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.multiUserBatchGuess_within`,
-  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.multiUserBatchProb_within`: factor-`1` tight
-  concrete multi-user ElGamal IND-CPA reductions to single-instance `DDH`.
-* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.multiUserBatch_indcpa`,
-  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.multiUserBatchProb_indcpa`: asymptotic strict
-  `IsPPT` multi-user ElGamal IND-CPA under `DDH`.
-* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.advantage_multiUserAdaptiveGame_le_ddh`,
-  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.multiUserAdaptive_indcpa`: tight concrete
-  query-bounded reduction and asymptotic `IsOraclePPT` adaptive multi-user ElGamal IND-CPA.
+* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.multiUserBatchProb_indcpa`: uniform strict-PPT
+  IND-CPA security of executable `multiUserBatchProbGame` under `DDH`.
+* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.multiUserAdaptiveProb_indcpa`,
+  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.multiUserAdaptiveUncappedProb_indcpa`: uniform
+  `IsOraclePPT` IND-CPA security of executable capped and uncapped adaptive multi-user ElGamal
+  under `DDH`.
+* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.advantage_multiUserBatchProbGame_le_ddh`,
+  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.advantage_multiUserAdaptiveProbGame_le_ddh`:
+  unconditional tight concrete advantage bounds from the executable `ProbComp` batch and adaptive
+  games to single-instance `DDH`.
+
+## Ideal-sampling and conditional reduction steps
+
+The following lemmas either operate on exact-uniform `PMF.uniformOfFintype` intermediate games
+(`*_ideal`, intermediate steps toward the `ProbComp` theorems above, not executable-scheme
+endpoints) or transfer arbitrary `Game.IndistinguishableWithin` predicates across caller-supplied
+reduction-mapping hypotheses (`*_of_reduction*`, `#5293`, `#5285`):
+
+* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.multiUserBatch_indcpa_ideal`,
+  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.multiUserAdaptive_indcpa_ideal`,
+  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.multiUserAdaptiveUncapped_indcpa_ideal`:
+  ideal-sampling asymptotic steps for arbitrary `setup : ℕ → PMF F.Desc`.
+* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.advantage_multiUserBatchGame_le_ddh`,
+  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.guessingAdvantage_multiUserBatchGuessGame_le_ddh`,
+  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.advantage_multiUserAdaptiveGame_le_ddh`,
+  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.guessingAdvantage_multiUserAdaptiveGuessGame_le_ddh`:
+  unconditional tight concrete reduction inequalities for the ideal-sampling games.
+* `DecodablePrimeOrderGroupFamily.DDH.multiUserBatch_indistinguishableWithin_of_reduction_ideal`,
+  `DecodablePrimeOrderGroupFamily.DDH.multiUserBatchProb_indistinguishableWithin_of_reduction`,
+  `DecodablePrimeOrderGroupFamily.DDH.multiUserAdaptive_indistinguishableWithin_of_reduction_ideal`,
+  `DecodablePrimeOrderGroupFamily.DDH.multiUserAdaptiveProb_indistinguishableWithin_of_reduction`:
+  conditional `Game.IndistinguishableWithin` reduction transfer steps.
 
 ## References
 
-* [BonehShoup2023], Section 10.11, Exercise 10.11, p. 426; Section 11.5, Exercise 11.5(a), p. 459.
-* M. Bellare, A. Boldyreva, S. Micali, *Public-Key Encryption in a Multi-User Setting: Security
-  Proofs and Improvements*, EUROCRYPT 2000, Section 4, Theorem 4.1.
+* [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
+  Version 0.6][BonehShoup2023], Section 10.11, Exercises 10.8, 10.9, and 10.11 (pp. 425–426);
+  Section 11.5, Exercise 11.5(a) (p. 459).
+* [M. Bellare, A. Boldyreva, S. Micali, *Public-Key Encryption in a Multi-User Setting: Security
+  Proofs and Improvements*, EUROCRYPT 2000][BellareBoldyrevaMicali2000], background motivation for
+  tight multi-user ElGamal IND-CPA security under DDH.
 -/
 
 public section
@@ -192,13 +231,6 @@ theorem decodeQueryWord_encode (q : MultiUserChallengeQuery) :
     decodeQueryWord (encMultiUserChallengeQuery q) = some q := by
   simp [decodeQueryWord, encMultiUserChallengeQuery_apply]
 
-theorem encode_of_decodeQueryWord_eq_some {w : List Bool} {q : MultiUserChallengeQuery}
-    (h : decodeQueryWord w = some q) : encMultiUserChallengeQuery q = w := by
-  simp only [decodeQueryWord, beq_iff_eq] at h
-  split_ifs at h with heq
-  cases h
-  exact heq
-
 @[fun_prop] theorem computableInPolyTime_decodeQueryWord :
     ComputableInPolyTime decodeQueryWord encBits (encSilentOption encMultiUserChallengeQuery) := by
   unfold decodeQueryWord
@@ -255,31 +287,11 @@ private theorem guessingAdvantage_uniform_bool_eq (g : Bool → Game) :
     Game.guessingAdvantage
       (do let b ← PMF.uniformOfFintype Bool; let r ← g b; PMF.pure (b == r)) =
       (1 / 2 : ℝ≥0) * Game.advantage (g false) (g true) := by
-  apply NNReal.coe_injective
-  rw [Game.coe_guessingAdvantage, NNReal.coe_mul, Game.coe_advantage]
-  have heq :
-      (do let b ← PMF.uniformOfFintype Bool; let r ← g b; PMF.pure (b == r)) =
-      ((PMF.uniformOfFintype Bool).bind fun bit =>
-        ((g bit).map Bool.not).map (fun r => r ^^ bit)) := by
-    simp only [PMF.monad_bind_eq_bind]
-    congr 1; funext bit
-    rw [PMF.map_comp, ← PMF.bind_pure_comp]
-    congr 1; funext r
-    cases bit <;> cases r <;> rfl
-  rw [heq, Game.succProbability_uniform_bool_xor]
-  have hs_not (b : Bool) :
-      (Game.succProbability ((g b).map Bool.not) : ℝ) = 1 - Game.succProbability (g b) := by
-    have h := congrArg (fun x : ℝ≥0 => (x : ℝ)) (Game.succProbability_add_failProbability (g b))
-    have hm : ((g b).map Bool.not) true = g b false := by simp [PMF.map_apply]
-    simp only [NNReal.coe_add, NNReal.coe_one, Game.succProbability, Game.failProbability,
-      hm, ENNReal.coe_toNNReal_eq_toReal] at h ⊢
-    linarith
-  rw [hs_not false, hs_not true]
-  have hdiv : ((1 + (1 - (Game.succProbability (g false) : ℝ)) -
-      (1 - (Game.succProbability (g true) : ℝ))) / 2 - 1 / 2) =
-      -((Game.succProbability (g false) : ℝ) - Game.succProbability (g true)) / 2 := by ring
-  rw [hdiv, abs_div, abs_neg, Nat.abs_ofNat]
-  push_cast
+  have h := Game.advantage_eq_two_mul_guessingAdvantage_uniform_bool_beq g
+  have heq : (do let b ← PMF.uniformOfFintype Bool; let r ← g b; PMF.pure (b == r)) =
+      ((PMF.uniformOfFintype Bool).bind fun bit => (g bit).map (fun guess => guess == bit)) := by
+    simp only [PMF.monad_bind_eq_bind, PMF.map, Bool.beq_comm, Function.comp_def]
+  rw [heq, h]
   ring
 
 private theorem piFin_prod_uniformOfFintype (G : Type*) [Fintype G] [Nonempty G] (u q : ℕ) :
@@ -293,211 +305,6 @@ private theorem piFin_prod_uniformOfFintype (G : Type*) [Fintype G] [Nonempty G]
   exact PMF.uniformOfFintype_map_equiv (Equiv.curry (Fin u) (Fin q) G).symm
 
 end SharedHelpers
-
-section KeepInputTime
-
-open Turing MultiTapeMachine MultiTapePTM
-
-private theorem prefix_keep_ready {kK kP : ℕ} {StateK StateP : Type}
-    (tmK : MultiTapeTM kK Bool StateK) (mP : MultiTapePTM kP Bool StateP)
-    {x pre : List Bool} {tk sk : ℕ} (ht : tmK.ComputesTidilyInTimeAndSpace x pre tk sk) :
-    let kMax := max kK kP
-    let mK : MultiTapePTM kMax Bool StateK :=
-      (ofDeterministic tmK).extendTapes (Fin.castLEEmb (le_max_left kK kP))
-    let mS : MultiTapePTM kMax Bool StateP :=
-      mP.extendTapes (Fin.castLEEmb (le_max_right kK kP))
-    ∃ ready : Config kMax Bool StateK Empty x,
-      ProbComp.eval (mK.runClosedConfigFrom tk (MultiTapeMachine.initialConfig mK x)) =
-        PMF.pure ready ∧
-      ready.tapes.state = none ∧
-      Sequential.start mS ready = (MultiTapeMachine.initialConfig mS x).prependOutput pre := by
-  intro kMax mK mS
-  have hrunK : tmK.runFrom (Turing.wordsCfg x (some tmK.q₀) (fun _ => []) []) tk =
-      Turing.wordsCfg x none (fun _ => []) pre := by
-    obtain ⟨_, _, hrun, ⟨rfl, rfl⟩, _⟩ :=
-      Turing.MultiTapeTM.transformsTapes_iff_runFrom.mp ht x (fun _ => []) [] ⟨rfl, rfl⟩
-    exact hrun
-  refine ⟨{ MultiTapeMachine.initialConfig mK x with
-      tapes := Turing.wordsCfg x none (fun _ => []) pre }, ?_, rfl, ?_⟩
-  · have hinitK : MultiTapeMachine.initialConfig mK x =
-        (MultiTapeMachine.initialConfig (ofDeterministic tmK) x).embed
-          (Fin.castLEEmb (le_max_left kK kP)) (fun _ _ => none) (fun _ => 0) :=
-      MultiTapeMachine.initialConfig_extendTapes _ _ _
-    rw [hinitK, runClosedConfigFrom, MultiTapePTM.runConfigFrom_embed, ProbComp.eval_map,
-      ← runClosedConfigFrom, eval_runClosedConfigFrom_ofDeterministic, PMF.pure_map]
-    congr 1
-    apply Config.ext _ (funext fun e : Empty => e.elim)
-    rw [show (MultiTapeMachine.initialConfig (ofDeterministic tmK) x).tapes =
-      Turing.wordsCfg x (some tmK.q₀) (fun _ => []) [] from Cfg.init_eq_wordsCfg _ _, hrunK]
-    dsimp only [Config.embed, Turing.wordsCfg]
-    simp only [embed, Cfg.mk.injEq, true_and, and_true]
-    exact ⟨funext fun j => by split <;> exact funext fun i => by cases i <;> rfl,
-      funext fun j => by split <;> rfl⟩
-  · apply Config.ext _ (funext fun e => e.elim)
-    simp [Sequential.start, Config.prependOutput, MultiTapeMachine.initialConfig,
-      Turing.wordsCfg, Cfg.prependOutput, Cfg.withState]
-
-private theorem exists_delimitInputOverhead {α : Type} (input : α ↪ List Bool) :
-    ∃ (c d kk : ℕ) (StateK : Type), ∃ _ : Finite StateK,
-      ∃ tmK : MultiTapeTM kk Bool StateK,
-        ∀ a : α, tmK.ComputesTidilyInTimeAndSpace (input a) (encBits ((delimit ∘ ⇑input) a))
-          (c * ((input a).length + 1) ^ d) (c * ((input a).length + 1) ^ d) := by
-  obtain ⟨ck, dk, kk, StateK, hfinK, tmK, htmK⟩ :=
-    Turing.MultiTapeTM.Internal.NormalForm.polyTime
-      (ComputableInPolyTime.delimit.comp (ComputableInPolyTime.of_eq fun _ => rfl) :
-        ComputableInPolyTime (fun a => delimit (input a)) input encBits)
-  exact ⟨ck, dk, kk, StateK, hfinK, tmK, htmK⟩
-
-private noncomputable def keepInputTime {α : Type} (input : α ↪ List Bool) (L : ℕ) : ℕ :=
-  let c := Classical.choose (exists_delimitInputOverhead input)
-  let d := Classical.choose (Classical.choose_spec (exists_delimitInputOverhead input))
-  c * (L + 1) ^ d
-
-private theorem keepInputTime_monotone {α : Type} (input : α ↪ List Bool) :
-    Monotone (keepInputTime input) := by
-  intro a b hab
-  dsimp only [keepInputTime]
-  exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.add_le_add_right hab 1) _)
-
-private theorem keepInputTime_polyBounded {α : Type} (input : α ↪ List Bool) :
-    PolynomiallyBounded (keepInputTime input) := by
-  change PolynomiallyBounded (fun L => _ * (L + 1) ^ _)
-  exact (PolynomiallyBounded.const _).mul ((PolynomiallyBounded.id.add (.const 1)).pow _)
-
-private theorem eval_seq_keep {α : Type} {input : α ↪ List Bool}
-    {tk tp : ℕ}
-    {kk kp : ℕ} {StateK StateP : Type}
-    (tmK : MultiTapeTM kk Bool StateK) (mP : MultiTapePTM kp Bool StateP)
-    {a : α}
-    (htmK : tmK.ComputesTidilyInTimeAndSpace (input a) (encBits ((delimit ∘ ⇑input) a)) tk tk)
-    (hmP_halt : ∀ final ∈ (ProbComp.eval (mP.runClosedConfigFrom tp
-        (MultiTapeMachine.initialConfig mP (input a)))).support,
-      final.tapes.state = none) :
-    let kMax := max kk kp
-    let mK : MultiTapePTM kMax Bool StateK :=
-      (ofDeterministic tmK).extendTapes (Fin.castLEEmb (le_max_left kk kp))
-    let mS : MultiTapePTM kMax Bool StateP :=
-      mP.extendTapes (Fin.castLEEmb (le_max_right kk kp))
-    ProbComp.eval ((mK.seq mS).runClosedConfigFrom (tk + tp)
-      (MultiTapeMachine.initialConfig (mK.seq mS) (input a))) =
-    PMF.map (Sequential.right ∘ fun f => f.prependOutput (delimit (input a)))
-      (ProbComp.eval (mS.runClosedConfigFrom tp
-        (MultiTapeMachine.initialConfig mS (input a)))) := by
-  intro kMax mK mS
-  let pre := delimit (input a)
-  obtain ⟨ready, hcfgK, hreadyState, hstart⟩ := prefix_keep_ready tmK mP htmK
-  have hcfgK' : ProbComp.eval
-      (mK.runClosedConfigFrom tk (MultiTapeMachine.initialConfig mK (input a))) =
-      PMF.pure ready := hcfgK
-  have hhaltK : ∀ r ∈ (ProbComp.eval
-      (mK.runClosedConfigFrom tk (MultiTapeMachine.initialConfig mK (input a)))).support,
-      r.tapes.state = none := by
-    intro r hr; rw [hcfgK', PMF.mem_support_pure_iff] at hr; rw [hr]; exact hreadyState
-  have hS_pre :
-      mS.runClosedConfigFrom tp (Sequential.start mS ready) =
-        (fun f => f.prependOutput pre) <$>
-          mS.runClosedConfigFrom tp (MultiTapeMachine.initialConfig mS (input a)) := by
-    rw [hstart]
-    exact runConfigFrom_prependOutput mS _ _ tp (MultiTapeMachine.initialConfig mS (input a)) pre
-  have hhaltS : ∀ r ∈ (ProbComp.eval
-      (mK.runClosedConfigFrom tk (MultiTapeMachine.initialConfig mK (input a)))).support,
-      ∀ final ∈ (ProbComp.eval (mS.runClosedConfigFrom tp (Sequential.start mS r))).support,
-        final.tapes.state = none := by
-    intro r hr final hfinal
-    rw [hcfgK', PMF.mem_support_pure_iff] at hr; subst hr
-    rw [hS_pre, ProbComp.eval_map, PMF.mem_support_map_iff] at hfinal
-    obtain ⟨f, hf, rfl⟩ := hfinal
-    rw [MultiTapeMachine.initialConfig_extendTapes, runClosedConfigFrom,
-      MultiTapePTM.runConfigFrom_embed, ProbComp.eval_map, PMF.mem_support_map_iff] at hf
-    obtain ⟨f₀, hf₀, rfl⟩ := hf
-    simp only [Config.prependOutput, Config.embed, Cfg.prependOutput, embed]
-    exact hmP_halt f₀ hf₀
-  have hseq := eval_runClosedConfigFrom_seq mK mS (MultiTapeMachine.initialConfig mK (input a))
-    tk tp hhaltK hhaltS
-  rw [show Sequential.left mS (MultiTapeMachine.initialConfig mK (input a)) =
-    MultiTapeMachine.initialConfig (mK.seq mS) (input a) from rfl, hcfgK',
-    PMF.monad_bind_eq_bind, PMF.pure_bind,
-    hS_pre, ProbComp.eval_map, PMF.map_comp] at hseq
-  exact hseq
-
-private theorem computesInTimeOn_keep {α β : Type} {input : α ↪ List Bool}
-    {output : β ↪ List Bool} {t : α → ℕ} {prog : α → ProbComp β}
-    (hprog : ComputesInTimeOn input output t prog) :
-    ComputesInTimeOn input (encProd input output)
-      (fun a => keepInputTime input (input a).length + t a)
-      (fun a => (fun b => (a, b)) <$> prog a) := by
-  obtain ⟨kk, StateK, hfinK, tmK, htmK⟩ :=
-    Classical.choose_spec (Classical.choose_spec (exists_delimitInputOverhead input))
-  obtain ⟨kp, StateP, hfinP, mP, hmP⟩ := hprog
-  let kMax := max kk kp
-  let eP : Fin kp ↪ Fin kMax := Fin.castLEEmb (le_max_right kk kp)
-  let mK : MultiTapePTM kMax Bool StateK :=
-    (ofDeterministic tmK).extendTapes (Fin.castLEEmb (le_max_left kk kp))
-  let mS : MultiTapePTM kMax Bool StateP := mP.extendTapes eP
-  refine ⟨kMax, StateK ⊕ StateP, inferInstance, mK.seq mS, fun a => ?_⟩
-  let tk := keepInputTime input (input a).length
-  let pre := delimit (input a)
-  have hseq : ProbComp.eval ((mK.seq mS).runClosedConfigFrom (tk + t a)
-      (MultiTapeMachine.initialConfig (mK.seq mS) (input a))) =
-      PMF.map (Sequential.right ∘ fun f => f.prependOutput pre)
-        (ProbComp.eval (mS.runClosedConfigFrom (t a)
-          (MultiTapeMachine.initialConfig mS (input a)))) :=
-    eval_seq_keep tmK mP (htmK a) (hmP a).2
-  refine ⟨?_, ?_⟩
-  · dsimp only
-    rw [show keepInputTime input (input a).length = tk from rfl, runClosed_eq_map]
-    simp only [ProbComp.eval_map]
-    rw [hseq, PMF.map_comp, PMF.map_comp]
-    have hrunS : (ProbComp.eval (mS.runClosedConfigFrom (t a)
-        (MultiTapeMachine.initialConfig mS (input a)))).map (fun f => f.tapes.output) =
-        (ProbComp.eval (prog a)).map output := by
-      have hmS := runClosed_extendTapes mP eP (t a) (input a)
-      rw [← ProbComp.eval_map, ← runClosed_eq_map, hmS, (hmP a).1]
-    have hrhs : PMF.map (fun out => pre ++ out)
-        (PMF.map (fun f : Config kMax Bool StateP Empty (input a) => f.tapes.output)
-          (mS.runClosedConfigFrom (t a) (MultiTapeMachine.initialConfig mS (input a))).eval) =
-        PMF.map ((fun out => pre ++ out) ∘
-            fun f : Config kMax Bool StateP Empty (input a) => f.tapes.output)
-          (mS.runClosedConfigFrom (t a) (MultiTapeMachine.initialConfig mS (input a))).eval :=
-      PMF.map_comp _ _ _
-    have hfn : ((fun final : Config kMax Bool (StateK ⊕ StateP) Empty (input a) =>
-        final.tapes.output) ∘ Sequential.right ∘ fun f => f.prependOutput pre) =
-        (fun out => pre ++ out) ∘
-          fun f : Config kMax Bool StateP Empty (input a) => f.tapes.output :=
-      funext fun _ => rfl
-    rw [hfn, ← hrhs, hrunS, PMF.map_comp]
-    congr 1
-  · intro final hfinal
-    have hfinal' : final ∈
-        ((mK.seq mS).runClosedConfigFrom (tk + t a)
-          (MultiTapeMachine.initialConfig (mK.seq mS) (input a))).eval.support := hfinal
-    rw [hseq, PMF.mem_support_map_iff] at hfinal'
-    obtain ⟨f, hf, rfl⟩ := hfinal'
-    rw [MultiTapeMachine.initialConfig_extendTapes, runClosedConfigFrom,
-      MultiTapePTM.runConfigFrom_embed, ProbComp.eval_map, PMF.mem_support_map_iff] at hf
-    obtain ⟨f₀, hf₀, rfl⟩ := hf
-    simp only [Config.prependOutput, Config.embed, Cfg.prependOutput, embed]
-    rw [(hmP a).2 f₀ hf₀]
-    rfl
-
-private theorem withinTimeOnUpTo_keep {α β : Type} {input : α ↪ List Bool}
-    {output : β ↪ List Bool} {secParam : α → ℕ} {lenBound : ℕ → ℕ}
-    {n t : ℕ} {prog : α → ProbComp β}
-    (hprog : WithinTimeOnUpTo input output secParam lenBound n t prog) :
-    WithinTimeOnUpTo input (encProd input output) secParam lenBound n
-      (keepInputTime input (lenBound n) + t) (fun a => (fun b => (a, b)) <$> prog a) := by
-  obtain ⟨T, hT, hcomp⟩ := hprog
-  refine ⟨fun k L => keepInputTime input L + T k L, fun L hL => ?_, computesInTimeOn_keep hcomp⟩
-  exact Nat.add_le_add (keepInputTime_monotone input hL) (hT L hL)
-
-private theorem withinTimeOnSchedule_keep {α β : Type} {input : α ↪ List Bool}
-    {output : β ↪ List Bool} {n : ℕ} {T : ℕ → ℕ} {prog : α → ProbComp β}
-    (hprog : WithinTimeOnSchedule input output n T prog) :
-    WithinTimeOnSchedule input (encProd input output) n
-      (fun L => keepInputTime input L + T L) (fun a => (fun b => (a, b)) <$> prog a) :=
-  computesInTimeOn_keep hprog
-
-end KeepInputTime
 
 section BatchDefinitions
 
@@ -518,25 +325,6 @@ structure MultiUserBatchAdversary (F : PrimeOrderGroupFamily) where
   IsPPTOn (encMultiUserPKInput F) encMultiUserChoiceOut
       (fun x => A.choose x.secParam x.groupParameters x.publicKeys) ∧
     IsPPTOn encMultiUserGuessInput encBool
-      (fun x => A.guess x.secParam x.advState x.ciphertexts)
-
-/-- Scalar concrete runtime predicate on a `MultiUserBatchAdversary` at security parameter `n`:
-`choose` runs in at most `t.1` steps on inputs of length `≤ chooseLen n` and `guess` runs in at
-most `t.2` steps on inputs of length `≤ guessLen n`. -/
-@[expose] def WithinBatchTimeUpTo {F : PrimeOrderGroupFamily}
-    (chooseLen : ℕ → ℕ) (guessLen : ℕ → ℕ → ℕ) (n : ℕ) (t : ℕ × ℕ)
-    (A : MultiUserBatchAdversary F) : Prop :=
-  WithinTimeOnUpTo (encMultiUserPKInput F) encMultiUserChoiceOut (fun x => x.secParam)
-      chooseLen n t.1 (fun x => A.choose x.secParam x.groupParameters x.publicKeys) ∧
-    WithinTimeOnUpTo encMultiUserGuessInput encBool (fun x => x.secParam)
-      (fun k => guessLen k t.1) n t.2 (fun x => A.guess x.secParam x.advState x.ciphertexts)
-
-/-- Length-schedule concrete runtime predicate on a `MultiUserBatchAdversary`. -/
-@[expose] def WithinBatchTime {F : PrimeOrderGroupFamily} (n : ℕ) (T : (ℕ → ℕ) × (ℕ → ℕ))
-    (A : MultiUserBatchAdversary F) : Prop :=
-  WithinTimeOnSchedule (encMultiUserPKInput F) encMultiUserChoiceOut n T.1
-      (fun x => A.choose x.secParam x.groupParameters x.publicKeys) ∧
-    WithinTimeOnSchedule encMultiUserGuessInput encBool n T.2
       (fun x => A.guess x.secParam x.advState x.ciphertexts)
 
 /-- On-the-fly admissibility check for batch multi-user queries: at most `q` queries, each
@@ -638,7 +426,8 @@ keys and `F.elGamalEncryptProb` for every challenge query. -/
   else
     return false
 
-/-- Multi-DDH distinguisher realizing the Bellare–Boldyreva–Micali batch reduction. -/
+/-- Multi-DDH distinguisher realizing the tight factor-`1` batch multi-user reduction
+(after [BonehShoup2023], Exercise 10.11, and [BellareBoldyrevaMicali2000]). -/
 @[expose] noncomputable def batchToMultiDDH (users challenges : ℕ → ℕ)
     (A : MultiUserBatchAdversary F.toPrimeOrderGroupFamily) (bit : Bool) :
     F.toPrimeOrderGroupFamily.MultiDDHDistinguisher :=
@@ -663,134 +452,9 @@ section BatchReductions
 
 variable {F : DecodablePrimeOrderGroupFamily}
 
-private theorem withinTimeOnUpTo_bind {α β γ : Type}
-    {input : α ↪ List Bool} {middle : β ↪ List Bool} {output : γ ↪ List Bool}
-    {secIn : α → ℕ} {secMid : β → ℕ} {inLen midLen : ℕ → ℕ}
-    {gen : α → ProbComp β} {cont : β → ProbComp γ} {n t1 t2 : ℕ}
-    (hgen : WithinTimeOnUpTo input middle secIn inLen n t1 gen)
-    (hsec : ∀ a b, b ∈ (ProbComp.eval (gen a)).support → secMid b = secIn a)
-    (hcont : WithinTimeOnUpTo middle output secMid midLen n t2 cont)
-    (hlen : t1 ≤ midLen n) :
-    WithinTimeOnUpTo input output secIn inLen n (2 * t1 + t2 + 4) (fun a => gen a >>= cont) := by
-  obtain ⟨T1, hT1, hcomp1⟩ := hgen
-  obtain ⟨T2, hT2, hcomp2⟩ := hcont
-  let supT : ℕ → ℕ → ℕ := fun k L => (Finset.range (T1 k L + 1)).sup (fun m => T2 k m)
-  refine ⟨fun k L => 2 * T1 k L + supT k L + 4, fun L hL => ?_, ?_⟩
-  · have hsup : supT n L ≤ t2 := Finset.sup_le fun m hm =>
-      hT2 m ((Nat.lt_succ_iff.mp (Finset.mem_range.mp hm)).trans ((hT1 L hL).trans hlen))
-    exact Nat.add_le_add_right (Nat.add_le_add (Nat.mul_le_mul_left 2 (hT1 L hL)) hsup) 4
-  · refine hcomp1.bind hcomp2 fun a b hb => ?_
-    rw [hsec a b hb]
-    exact Finset.le_sup (Finset.mem_range.mpr (Nat.lt_succ_of_le (hcomp1.length_le a hb)))
-
-private theorem withinTimeOnUpTo_preprocess_le {α β γ : Type}
-    {input : α ↪ List Bool} {middle : β ↪ List Bool} {output : γ ↪ List Bool}
-    {secIn : α → ℕ} {secMid : β → ℕ} {inLen midLen : ℕ → ℕ}
-    {tf sf : ℕ → ℕ} {prepare : α → β} {prog : β → ProbComp γ} {n t : ℕ}
-    (hprog : WithinTimeOnUpTo middle output secMid midLen n t prog)
-    (hprep : ComputableInTimeAndSpace prepare input middle (fun a => tf (input a).length)
-      (fun a => sf (input a).length))
-    (hm : Monotone tf) (hsec : ∀ a, secMid (prepare a) = secIn a)
-    (hlen : ∀ a, (middle (prepare a)).length ≤ (input a).length)
-    (hle : inLen n ≤ midLen n) :
-    WithinTimeOnUpTo input output secIn inLen n (2 * tf (inLen n) + t + 4)
-      (fun a => prog (prepare a)) := by
-  obtain ⟨T, hT, hcomp⟩ := hprog
-  refine ⟨fun k L => 2 * tf L + (Finset.range (L + 1)).sup (fun m => T k m) + 4,
-    fun L hL => ?_, ?_⟩
-  · have hsup : (Finset.range (L + 1)).sup (fun m => T n m) ≤ t := Finset.sup_le fun m hm =>
-      hT m ((Nat.lt_succ_iff.mp (Finset.mem_range.mp hm)).trans (hL.trans hle))
-    exact Nat.add_le_add_right (Nat.add_le_add (Nat.mul_le_mul_left 2 (hm hL)) hsup) 4
-  · refine (hcomp.preprocess hprep).mono fun a => ?_
-    have hsup : T (secMid (prepare a)) (middle (prepare a)).length ≤
-        (Finset.range ((input a).length + 1)).sup (fun m => T (secIn a) m) := by
-      rw [hsec a]
-      exact Finset.le_sup (Finset.mem_range.mpr (Nat.lt_succ_of_le (hlen a)))
-    exact Nat.add_le_add_right (Nat.add_le_add_left hsup _) 4
-
-private theorem withinTimeOnSchedule_preprocess_le {α β γ : Type}
-    {input : α ↪ List Bool} {middle : β ↪ List Bool} {output : γ ↪ List Bool}
-    {tf sf : ℕ → ℕ} {prepare : α → β} {prog : β → ProbComp γ} {n : ℕ} {T : ℕ → ℕ}
-    (hprog : WithinTimeOnSchedule middle output n T prog)
-    (hprep : ComputableInTimeAndSpace prepare input middle (fun a => tf (input a).length)
-      (fun a => sf (input a).length))
-    (hlen : ∀ a, (middle (prepare a)).length ≤ (input a).length) :
-    WithinTimeOnSchedule input output n
-      (fun L => 2 * tf L + (Finset.range (L + 1)).sup T + 4)
-      (fun a => prog (prepare a)) := by
-  refine (hprog.preprocess hprep).mono fun a => ?_
-  have hsup : T (middle (prepare a)).length ≤ (Finset.range ((input a).length + 1)).sup T :=
-    Finset.le_sup (Finset.mem_range.mpr (Nat.lt_succ_of_le (hlen a)))
-  exact Nat.add_le_add_right (Nat.add_le_add_left hsup _) 4
-
 private def batchPKInput (F : DecodablePrimeOrderGroupFamily) (x : F.MultiDDHInput) :
     MultiUserPKInput F.toPrimeOrderGroupFamily :=
   ⟨x.secParam, x.groupParameters, x.blocks.map Prod.fst⟩
-
-private theorem exists_polyTimeAndSpace {α β : Type} {encIn : α ↪ List Bool}
-    {encOut : β ↪ List Bool} {f : α → β} (hf : ComputableInPolyTime f encIn encOut) :
-    ∃ c d : ℕ, ComputableInTimeAndSpace f encIn encOut
-      (fun a => c * ((encIn a).length + 1) ^ d)
-      (fun a => c * ((encIn a).length + 1) ^ d) := by
-  obtain ⟨t, s, ht, hs, k, S, hfin, tm, htm⟩ := hf
-  obtain ⟨c, d, hle⟩ := polynomiallyBounded_iff_le.mp (ht.add hs)
-  exact ⟨c, d, k, S, hfin, tm, htm.mono
-    (fun _ => (Nat.le_add_right _ _).trans (hle _))
-    (fun _ => (Nat.le_add_left _ _).trans (hle _))⟩
-
-private noncomputable def polyTimeBound {α β : Type} {encIn : α ↪ List Bool}
-    {encOut : β ↪ List Bool} {f : α → β} (hf : ComputableInPolyTime f encIn encOut)
-    (L : ℕ) : ℕ :=
-  let c := Classical.choose (exists_polyTimeAndSpace hf)
-  let d := Classical.choose (Classical.choose_spec (exists_polyTimeAndSpace hf))
-  c * (L + 1) ^ d
-
-private theorem polyTimeBound_monotone {α β : Type} {encIn : α ↪ List Bool}
-    {encOut : β ↪ List Bool} {f : α → β} (hf : ComputableInPolyTime f encIn encOut) :
-    Monotone (polyTimeBound hf) := by
-  intro a b hab
-  dsimp only [polyTimeBound]
-  exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.add_le_add_right hab 1) _)
-
-private theorem polyTimeBound_polyBounded {α β : Type} {encIn : α ↪ List Bool}
-    {encOut : β ↪ List Bool} {f : α → β} (hf : ComputableInPolyTime f encIn encOut) :
-    PolynomiallyBounded (polyTimeBound hf) := by
-  change PolynomiallyBounded (fun L => _ * (L + 1) ^ _)
-  exact (PolynomiallyBounded.const _).mul ((PolynomiallyBounded.id.add (.const 1)).pow _)
-
-private theorem computableInTimeAndSpace_polyTimeBound {α β : Type} {encIn : α ↪ List Bool}
-    {encOut : β ↪ List Bool} {f : α → β} (hf : ComputableInPolyTime f encIn encOut) :
-    ComputableInTimeAndSpace f encIn encOut
-      (fun a => polyTimeBound hf (encIn a).length)
-      (fun a => polyTimeBound hf (encIn a).length) :=
-  Classical.choose_spec (Classical.choose_spec (exists_polyTimeAndSpace hf))
-
-private theorem length_encMultiUserPKInput_le_encMultiDDHInput
-    (F : DecodablePrimeOrderGroupFamily) (x : F.MultiDDHInput) :
-    (encMultiUserPKInput F.toPrimeOrderGroupFamily (batchPKInput F x)).length ≤
-      (F.encMultiDDHInput x).length := by
-  simp only [batchPKInput, encMultiUserPKInput_apply, F.encMultiDDHInput_apply,
-    encProd_apply, List.length_append, encCarrierList_eq_map, F.encList_encMultiDDHBlock,
-    encBits_apply, length_delimit, List.map_map, Function.comp_def]
-  have hlist :
-      ((encList encBits) (x.blocks.map fun x_1 => F.encode x.groupParameters x_1.1)).length ≤
-      ((encList (encProd encBits (encList (encProd encBits encBits))))
-        (x.blocks.map fun b => (F.encode x.groupParameters b.1,
-          b.2.map fun p => (F.encode x.groupParameters p.1,
-            F.encode x.groupParameters p.2)))).length := by
-    induction x.blocks with
-    | nil => simp [encList_nil]
-    | cons b bs ih =>
-      simp only [List.map_cons, encList_cons, List.length_append, length_delimit]
-      have h1 : (encBits (F.encode x.groupParameters b.1)).length ≤
-          (encProd encBits (encList (encProd encBits encBits))
-            (F.encode x.groupParameters b.1,
-              b.2.map fun p => (F.encode x.groupParameters p.1,
-                F.encode x.groupParameters p.2))).length := by
-        simp only [encProd_apply, List.length_append, encBits_apply, length_delimit]
-        omega
-      omega
-  omega
 
 private theorem computableInPolyTime_batchPKInput (F : DecodablePrimeOrderGroupFamily) :
     ComputableInPolyTime (batchPKInput F) F.encMultiDDHInput
@@ -814,9 +478,6 @@ private theorem computableInPolyTime_batchPKInput (F : DecodablePrimeOrderGroupF
   exact (hproj.comp hraw).of_enc_eq fun x => by
     simp [batchPKInput, encMultiUserPKInput_apply, encProd_apply,
       encCarrierList_eq_map, proj, toRaw]
-
-private noncomputable def batchPKTime (F : DecodablePrimeOrderGroupFamily) (L : ℕ) : ℕ :=
-  polyTimeBound (computableInPolyTime_batchPKInput F) L
 
 private def batchPostChooseDet (F : DecodablePrimeOrderGroupFamily)
     (users challenges : ℕ → ℕ) (bit : Bool)
@@ -1064,261 +725,11 @@ private theorem computableInPolyTime_batchPostChooseDet (F : DecodablePrimeOrder
     fun p => congrArg (encProd encBool encMultiUserGuessInput)
       (batchPostChooseDet_eq_raw F users challenges bit p)
 
-private noncomputable def batchPostTime (F : DecodablePrimeOrderGroupFamily)
-    (users challenges : ℕ → ℕ) (husers : ComputableInPolyTime users encUnary encUnary)
-    (hchallenges : ComputableInPolyTime challenges encUnary encUnary) (L : ℕ) : ℕ :=
-  max
-    (polyTimeBound (computableInPolyTime_batchPostChooseDet F husers hchallenges false) L)
-    (polyTimeBound (computableInPolyTime_batchPostChooseDet F husers hchallenges true) L)
-
-private theorem batchPostTime_monotone (F : DecodablePrimeOrderGroupFamily)
-    {users challenges : ℕ → ℕ} (husers : ComputableInPolyTime users encUnary encUnary)
-    (hchallenges : ComputableInPolyTime challenges encUnary encUnary) :
-    Monotone (batchPostTime F users challenges husers hchallenges) :=
-  (polyTimeBound_monotone _).sup (polyTimeBound_monotone _)
-
-private theorem batchPostTime_polyBounded (F : DecodablePrimeOrderGroupFamily)
-    {users challenges : ℕ → ℕ} (husers : ComputableInPolyTime users encUnary encUnary)
-    (hchallenges : ComputableInPolyTime challenges encUnary encUnary) :
-    PolynomiallyBounded (batchPostTime F users challenges husers hchallenges) := by
-  change PolynomiallyBounded (fun L => max _ _)
-  exact ((polyTimeBound_polyBounded _).add (polyTimeBound_polyBounded _)).mono_of_le
-    fun L => max_le (Nat.le_add_right _ _) (Nat.le_add_left _ _)
-
-private theorem computableInTimeAndSpace_batchPostChooseDet
-    (F : DecodablePrimeOrderGroupFamily) {users challenges : ℕ → ℕ}
-    (husers : ComputableInPolyTime users encUnary encUnary)
-    (hchallenges : ComputableInPolyTime challenges encUnary encUnary) (bit : Bool) :
-    ComputableInTimeAndSpace (batchPostChooseDet F users challenges bit)
-      (encProd F.encMultiDDHInput encMultiUserChoiceOut)
-      (encProd encBool encMultiUserGuessInput)
-      (fun p => batchPostTime F users challenges husers hchallenges
-        (encProd F.encMultiDDHInput encMultiUserChoiceOut p).length)
-      (fun p => batchPostTime F users challenges husers hchallenges
-        (encProd F.encMultiDDHInput encMultiUserChoiceOut p).length) := by
-  cases bit
-  · exact (computableInTimeAndSpace_polyTimeBound
-      (computableInPolyTime_batchPostChooseDet F husers hchallenges false)).mono
-      (fun _ => le_max_left _ _) (fun _ => le_max_left _ _)
-  · exact (computableInTimeAndSpace_polyTimeBound
-      (computableInPolyTime_batchPostChooseDet F husers hchallenges true)).mono
-      (fun _ => le_max_right _ _) (fun _ => le_max_right _ _)
-
-private noncomputable def guessSndTime (L : ℕ) : ℕ :=
-  polyTimeBound (ComputableInPolyTime.snd encBool encMultiUserGuessInput) L
-
-private theorem length_encMultiUserGuessInput_snd_le (p : Bool × MultiUserGuessInput) :
-    (encMultiUserGuessInput p.2).length ≤ (encProd encBool encMultiUserGuessInput p).length := by
-  simp only [encProd_apply, List.length_append]
-  omega
-
 private theorem computableInPolyTime_guessAnd :
     ComputableInPolyTime
       (fun q : (Bool × MultiUserGuessInput) × Bool => q.1.1 && q.2)
       (encProd (encProd encBool encMultiUserGuessInput) encBool) encBool := by
   fun_prop
-
-private noncomputable def guessAndTime (L : ℕ) : ℕ :=
-  polyTimeBound computableInPolyTime_guessAnd L
-
-/-- Explicit scalar step budget for stage 1 (`choose` + input preservation) of
-`batchToMultiDDH`. -/
-noncomputable def batchChooseStageTime (F : DecodablePrimeOrderGroupFamily)
-    (chooseLen : ℕ → ℕ) (n t1 : ℕ) : ℕ :=
-  keepInputTime F.encMultiDDHInput (chooseLen n) + (2 * batchPKTime F (chooseLen n) + t1 + 4)
-
-/-- Concrete guess-stage input length cap required of a `MultiUserBatchAdversary` in
-`WithinBatchTimeUpTo` given `chooseLen` and choice runtime `t1`. -/
-noncomputable def batchGuessLen (F : DecodablePrimeOrderGroupFamily)
-    (users challenges : ℕ → ℕ) (husers : ComputableInPolyTime users encUnary encUnary)
-    (hchallenges : ComputableInPolyTime challenges encUnary encUnary)
-    (chooseLen : ℕ → ℕ) (n t1 : ℕ) : ℕ :=
-  batchPostTime F users challenges husers hchallenges (batchChooseStageTime F chooseLen n t1)
-
-/-- Concrete scalar step budget transformer for `batchToMultiDDH`. -/
-noncomputable def batchToMultiDDHTimeMap (F : DecodablePrimeOrderGroupFamily)
-    (users challenges : ℕ → ℕ) (husers : ComputableInPolyTime users encUnary encUnary)
-    (hchallenges : ComputableInPolyTime challenges encUnary encUnary)
-    (chooseLen : ℕ → ℕ) (n : ℕ) (t : ℕ × ℕ) : ℕ :=
-  let t1 := batchChooseStageTime F chooseLen n t.1
-  let t2 := batchGuessLen F users challenges husers hchallenges chooseLen n t.1
-  let tk3 := keepInputTime (encProd encBool encMultiUserGuessInput) t2 +
-    (2 * guessSndTime t2 + t.2 + 4)
-  let t3 := 2 * tk3 + guessAndTime tk3 + 4
-  let t23 := 2 * t2 + t3 + 4
-  2 * t1 + t23 + 4
-
-/-- Concrete length-schedule transformer for `batchToMultiDDH` under `WithinBatchTime`. -/
-noncomputable def batchToMultiDDHSchedule (F : DecodablePrimeOrderGroupFamily)
-    (users challenges : ℕ → ℕ) (husers : ComputableInPolyTime users encUnary encUnary)
-    (hchallenges : ComputableInPolyTime challenges encUnary encUnary)
-    (T : (ℕ → ℕ) × (ℕ → ℕ)) (L : ℕ) : ℕ :=
-  let T1 : ℕ → ℕ := fun m =>
-    keepInputTime F.encMultiDDHInput m +
-      (2 * batchPKTime F m + (Finset.range (m + 1)).sup T.1 + 4)
-  let Tpost := batchPostTime F users challenges husers hchallenges
-  let Tk3 : ℕ → ℕ := fun m =>
-    keepInputTime (encProd encBool encMultiUserGuessInput) m +
-      (2 * guessSndTime m + (Finset.range (m + 1)).sup T.2 + 4)
-  let T3 : ℕ → ℕ := fun m => 2 * Tk3 m + guessAndTime (Tk3 m) + 4
-  let T23 : ℕ → ℕ := fun m => 2 * Tpost m + (Finset.range (Tpost m + 1)).sup T3 + 4
-  2 * T1 L + (Finset.range (T1 L + 1)).sup T23 + 4
-
-private theorem withinTimeOnUpTo_guessStage
-    {midLen : ℕ → ℕ} {n t2 : ℕ}
-    {guess : ℕ → List Bool → List (List Bool) → ProbComp Bool}
-    (hguess : WithinTimeOnUpTo encMultiUserGuessInput encBool (fun y => y.secParam)
-      midLen n t2 (fun y => guess y.secParam y.advState y.ciphertexts)) :
-    let tk3 := keepInputTime (encProd encBool encMultiUserGuessInput) (midLen n) +
-      (2 * guessSndTime (midLen n) + t2 + 4)
-    WithinTimeOnUpTo (encProd encBool encMultiUserGuessInput) encBool
-      (fun p => p.2.secParam) midLen n (2 * tk3 + guessAndTime tk3 + 4)
-      (fun p => (fun ans => p.1 && ans) <$>
-        guess p.2.secParam p.2.advState p.2.ciphertexts) := by
-  have hpre := withinTimeOnUpTo_preprocess_le hguess
-    (tf := polyTimeBound (ComputableInPolyTime.snd encBool encMultiUserGuessInput))
-    (computableInTimeAndSpace_polyTimeBound _)
-    (polyTimeBound_monotone _) (fun _ => rfl) length_encMultiUserGuessInput_snd_le le_rfl
-  have hkeep := withinTimeOnUpTo_keep hpre
-  obtain ⟨Tk, hTk, hcomp_k⟩ := hkeep
-  let tk3 := keepInputTime (encProd encBool encMultiUserGuessInput) (midLen n) +
-    (2 * guessSndTime (midLen n) + t2 + 4)
-  refine ⟨fun k L => 2 * Tk k L + guessAndTime (Tk k L) + 4, fun L hL => ?_, ?_⟩
-  · exact Nat.add_le_add_right
-      (Nat.add_le_add (Nat.mul_le_mul_left 2 (hTk L hL))
-        (polyTimeBound_monotone _ (hTk L hL))) 4
-  · refine (hcomp_k.map (computableInTimeAndSpace_polyTimeBound computableInPolyTime_guessAnd)
-        fun a _ hb => ?_).congr fun p => ?_
-    · exact polyTimeBound_monotone _ (hcomp_k.length_le a hb)
-    · simp [ProbComp.eval_map]
-
-theorem withinMultiDDHTimeUpTo_batchToMultiDDH
-    {users challenges : ℕ → ℕ}
-    (husers : ComputableInPolyTime users encUnary encUnary)
-    (hchallenges : ComputableInPolyTime challenges encUnary encUnary)
-    {chooseLen : ℕ → ℕ} {n : ℕ} {t : ℕ × ℕ}
-    {A : MultiUserBatchAdversary F.toPrimeOrderGroupFamily} (bit : Bool)
-    (hA : WithinBatchTimeUpTo chooseLen
-      (batchGuessLen F users challenges husers hchallenges chooseLen) n t A) :
-    F.WithinMultiDDHTimeUpTo chooseLen n
-      (batchToMultiDDHTimeMap F users challenges husers hchallenges chooseLen n t)
-      (F.batchToMultiDDH users challenges A bit) := by
-  have hchoose := withinTimeOnUpTo_keep (withinTimeOnUpTo_preprocess_le hA.1
-    (secIn := fun x : F.MultiDDHInput => x.secParam)
-    (tf := polyTimeBound (computableInPolyTime_batchPKInput F))
-    (computableInTimeAndSpace_polyTimeBound _) (polyTimeBound_monotone _)
-    (fun _ => rfl) (length_encMultiUserPKInput_le_encMultiDDHInput F) le_rfl)
-  have hpost : WithinTimeOnUpTo (encProd F.encMultiDDHInput encMultiUserChoiceOut)
-      (encProd encBool encMultiUserGuessInput) (fun p => p.1.secParam)
-      (fun k => batchChooseStageTime F chooseLen k t.1) n
-      (batchGuessLen F users challenges husers hchallenges chooseLen n t.1)
-      (fun p => return batchPostChooseDet F users challenges bit p) :=
-    ⟨fun _ L => batchPostTime F users challenges husers hchallenges L,
-      fun L hL => by dsimp only; exact batchPostTime_monotone F husers hchallenges hL,
-      (computableInTimeAndSpace_batchPostChooseDet F husers hchallenges bit).computesInTimeOn⟩
-  have h23 := withinTimeOnUpTo_bind hpost
-    (fun p q hq => by
-      simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hq
-      subst hq; rfl)
-    (withinTimeOnUpTo_guessStage hA.2) le_rfl
-  have h123 := withinTimeOnUpTo_bind hchoose
-    (fun _ _ hb => by
-      simp only [ProbComp.eval_map, PMF.mem_support_map_iff] at hb
-      obtain ⟨_, -, rfl⟩ := hb
-      rfl)
-    h23 (by dsimp only [batchChooseStageTime]; exact le_rfl)
-  refine withinTimeOnUpTo_congr h123 fun x => ?_
-  simp only [batchToMultiDDH, batchPostChooseDet, batchPKInput, ProbComp.eval_bind,
-    ProbComp.eval_map, ProbComp.eval_pure, ← PMF.bind_pure_comp, PMF.bind_bind, PMF.pure_bind,
-    Function.comp_def]
-
-theorem withinMultiDDHTime_batchToMultiDDH
-    {users challenges : ℕ → ℕ}
-    (husers : ComputableInPolyTime users encUnary encUnary)
-    (hchallenges : ComputableInPolyTime challenges encUnary encUnary)
-    {n : ℕ} {T : (ℕ → ℕ) × (ℕ → ℕ)}
-    {A : MultiUserBatchAdversary F.toPrimeOrderGroupFamily} (bit : Bool)
-    (hA : WithinBatchTime n T A) :
-    F.WithinMultiDDHTime n
-      (batchToMultiDDHSchedule F users challenges husers hchallenges T)
-      (F.batchToMultiDDH users challenges A bit) := by
-  have hchoose := withinTimeOnSchedule_keep (withinTimeOnSchedule_preprocess_le hA.1
-    (tf := polyTimeBound (computableInPolyTime_batchPKInput F))
-    (computableInTimeAndSpace_polyTimeBound _)
-    (length_encMultiUserPKInput_le_encMultiDDHInput F))
-  have hpost : WithinTimeOnSchedule (encProd F.encMultiDDHInput encMultiUserChoiceOut)
-      (encProd encBool encMultiUserGuessInput) n
-      (batchPostTime F users challenges husers hchallenges)
-      (fun p => return batchPostChooseDet F users challenges bit p) :=
-    (computableInTimeAndSpace_batchPostChooseDet F husers hchallenges bit).computesInTimeOn
-  have hguess_pre := withinTimeOnSchedule_keep (withinTimeOnSchedule_preprocess_le hA.2
-    (tf := polyTimeBound (ComputableInPolyTime.snd encBool encMultiUserGuessInput))
-    (computableInTimeAndSpace_polyTimeBound _) length_encMultiUserGuessInput_snd_le)
-  have h3 : WithinTimeOnSchedule (encProd encBool encMultiUserGuessInput) encBool n
-      (fun L =>
-        let tk := keepInputTime (encProd encBool encMultiUserGuessInput) L +
-          (2 * guessSndTime L + (Finset.range (L + 1)).sup T.2 + 4)
-        2 * tk + guessAndTime tk + 4)
-      (fun p => (fun ans => p.1 && ans) <$>
-        A.guess p.2.secParam p.2.advState p.2.ciphertexts) := by
-    refine (hguess_pre.map
-        (computableInTimeAndSpace_polyTimeBound computableInPolyTime_guessAnd)
-        fun a _ hb => ?_).congr fun p => ?_
-    · exact polyTimeBound_monotone _ (hguess_pre.length_le a hb)
-    · simp [ProbComp.eval_map]
-  have h23 := withinTimeOnSchedule_bind_stage hpost h3
-  have h123 := withinTimeOnSchedule_bind_stage
-    (genTime := fun L => keepInputTime F.encMultiDDHInput L +
-      (2 * batchPKTime F L + (Finset.range (L + 1)).sup T.1 + 4))
-    hchoose h23
-  refine withinTimeOnSchedule_congr (h123.mono fun x => ?_) fun x => ?_
-  · dsimp only [batchToMultiDDHSchedule]; exact le_rfl
-  · simp only [batchToMultiDDH, batchPostChooseDet, batchPKInput, ProbComp.eval_bind,
-      ProbComp.eval_map, ProbComp.eval_pure, ← PMF.bind_pure_comp, PMF.bind_bind, PMF.pure_bind,
-      Function.comp_def]
-
-private theorem polynomiallyBounded_sup_id_range {T : ℕ → ℕ} (hT : PolynomiallyBounded T) :
-    PolynomiallyBounded (fun L => (Finset.range (L + 1)).sup T) :=
-  polynomiallyBounded_sup_range PolynomiallyBounded.id hT
-
-theorem polynomiallyBounded_batchToMultiDDHSchedule
-    (F : DecodablePrimeOrderGroupFamily) {users challenges : ℕ → ℕ}
-    (husers : ComputableInPolyTime users encUnary encUnary)
-    (hchallenges : ComputableInPolyTime challenges encUnary encUnary)
-    {T : (ℕ → ℕ) × (ℕ → ℕ)} (hT1 : PolynomiallyBounded T.1)
-    (hT2 : PolynomiallyBounded T.2) :
-    PolynomiallyBounded (batchToMultiDDHSchedule F users challenges husers hchallenges T) := by
-  have h1 : PolynomiallyBounded (fun m => keepInputTime F.encMultiDDHInput m +
-      (2 * batchPKTime F m + (Finset.range (m + 1)).sup T.1 + 4)) :=
-    (keepInputTime_polyBounded _).add
-      ((((PolynomiallyBounded.const 2).mul (polyTimeBound_polyBounded _)).add
-        (polynomiallyBounded_sup_id_range hT1)).add (.const 4))
-  have hpost := batchPostTime_polyBounded F husers hchallenges
-  have hk3 : PolynomiallyBounded (fun m =>
-      keepInputTime (encProd encBool encMultiUserGuessInput) m +
-        (2 * guessSndTime m + (Finset.range (m + 1)).sup T.2 + 4)) :=
-    (keepInputTime_polyBounded _).add
-      ((((PolynomiallyBounded.const 2).mul (polyTimeBound_polyBounded _)).add
-        (polynomiallyBounded_sup_id_range hT2)).add (.const 4))
-  have h3 : PolynomiallyBounded (fun m =>
-      let tk := keepInputTime (encProd encBool encMultiUserGuessInput) m +
-        (2 * guessSndTime m + (Finset.range (m + 1)).sup T.2 + 4)
-      2 * tk + guessAndTime tk + 4) :=
-    (((PolynomiallyBounded.const 2).mul hk3).add
-      ((polyTimeBound_polyBounded _).comp hk3)).add (.const 4)
-  have h23 : PolynomiallyBounded
-      (fun m => 2 * batchPostTime F users challenges husers hchallenges m +
-        (Finset.range (batchPostTime F users challenges husers hchallenges m + 1)).sup
-          (fun k =>
-            let tk := keepInputTime (encProd encBool encMultiUserGuessInput) k +
-              (2 * guessSndTime k + (Finset.range (k + 1)).sup T.2 + 4)
-            2 * tk + guessAndTime tk + 4) + 4) :=
-    (((PolynomiallyBounded.const 2).mul hpost).add
-      (polynomiallyBounded_sup_range hpost h3)).add (.const 4)
-  unfold batchToMultiDDHSchedule
-  dsimp only
-  exact (((PolynomiallyBounded.const 2).mul h1).add
-    (polynomiallyBounded_sup_range h1 h23)).add (.const 4)
 
 theorem MultiUserBatchAdversary.isPPT_batchToMultiDDH
     {users challenges : ℕ → ℕ}
@@ -1327,12 +738,24 @@ theorem MultiUserBatchAdversary.isPPT_batchToMultiDDH
     {A : MultiUserBatchAdversary F.toPrimeOrderGroupFamily} (hA : A.IsPPT) (bit : Bool) :
     (F.batchToMultiDDH users challenges A bit).IsPPT := by
   rw [MultiDDHDistinguisher.isPPT_iff]
-  obtain ⟨T1, _, hpoly1, hcomp1⟩ := exists_monotone_polyBounded_computesInTimeOn hA.1
-  obtain ⟨T2, _, hpoly2, hcomp2⟩ := exists_monotone_polyBounded_computesInTimeOn hA.2
-  have hA_sched : @WithinBatchTime F.toPrimeOrderGroupFamily 0 (T1, T2) A := ⟨hcomp1, hcomp2⟩
-  have hsched := withinMultiDDHTime_batchToMultiDDH husers hchallenges bit hA_sched
-  exact hsched.isPPTOn (PolyBounded.of_polynomiallyBounded _
-    (polynomiallyBounded_batchToMultiDDHSchedule F husers hchallenges hpoly1 hpoly2))
+  have hchoose : IsPPTOn F.encMultiDDHInput encMultiUserChoiceOut
+      (fun x => A.choose x.secParam x.groupParameters (x.blocks.map Prod.fst)) :=
+    hA.1.preprocess (computableInPolyTime_batchPKInput F)
+  have hguess : IsPPTOn (encProd encBool encMultiUserGuessInput) encBool
+      (fun q => (fun ans => q.1 && ans) <$>
+        A.guess q.2.secParam q.2.advState q.2.ciphertexts) :=
+    (hA.2.preprocess (ComputableInPolyTime.snd encBool encMultiUserGuessInput)).map_with
+      computableInPolyTime_guessAnd
+  have hpost : IsPPTOn (encProd F.encMultiDDHInput encMultiUserChoiceOut) encBool
+      (fun p =>
+        let q := batchPostChooseDet F users challenges bit p
+        (fun ans => q.1 && ans) <$> A.guess q.2.secParam q.2.advState q.2.ciphertexts) :=
+    hguess.preprocess (computableInPolyTime_batchPostChooseDet F husers hchallenges bit)
+  have hbind := hchoose.bind_with (second := fun x out =>
+    let q := batchPostChooseDet F users challenges bit (x, out)
+    (fun ans => q.1 && ans) <$> A.guess q.2.secParam q.2.advState q.2.ciphertexts) hpost
+  exact hbind.congr fun x => by
+    simp [batchToMultiDDH, batchPostChooseDet, bind_pure_comp]
 
 private theorem iid_multiDDHRealBlockLaw_eq (d : F.Desc) (u q : ℕ) :
     PMF.iid (F.multiDDHRealBlockLaw d q) u =
@@ -1468,7 +891,7 @@ theorem multiDDHRealGame_batchToMultiDDH (setup : ℕ → PMF F.Desc)
   simp only [PMF.monad_bind_eq_bind]
   congr 1; funext d
   rw [iid_multiDDHRealBlockLaw_eq]
-  simp only [PMF.bind_map, PMF.bind_bind]
+  simp only [pmf_norm]
   congr 1; funext α
   simp only [batchToMultiDDH, ProbComp.eval_bind, ProbComp.eval_pure, List.map_ofFn,
     Function.comp_def]
@@ -1587,7 +1010,7 @@ theorem multiDDHRandomGame_batchToMultiDDH_false_eq_true (setup : ℕ → PMF F.
   simp only [PMF.monad_bind_eq_bind]
   congr 1; funext d
   rw [iid_multiDDHRandomBlockLaw_eq]
-  simp only [PMF.bind_map, PMF.bind_bind]
+  simp only [pmf_norm]
   congr 1; funext α
   congr 1; funext β
   simp only [batchToMultiDDH, ProbComp.eval_bind, ProbComp.eval_pure, List.map_ofFn,
@@ -1669,18 +1092,11 @@ private theorem advantage_single_elGamalEncryptProb_le (d : ℕ → F.Desc) (n :
   have henc := F.eval_elGamalEncryptProb_encode d n u (mx • F.generator (d n))
   rw [hmx, henc]
   simp only [elGamalExplicitCoinPKEWith, Protocols.ExplicitCoinPKE.encrypt,
-    ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_map, PMF.bind_bind,
-    Function.comp_def, PMF.pure_bind, ← F.add_encode]
+    pmf_norm, Function.comp_def, ← F.add_encode]
   let k' : ZMod (F.order (d n)) → Game := fun b =>
     k (encProd encBits encBits (F.encode (d n) (b • F.generator (d n)),
       F.add (d n, F.encode (d n) (b • u), F.encode (d n) (mx • F.generator (d n)))))
   exact F.advantage_bind_sampleExp_le n (d n) k'
-
-private theorem list_zipIdx_succ {α : Type} (l : List α) (k : ℕ) :
-    l.zipIdx (k + 1) = (l.zipIdx k).map (Prod.map id (· + 1)) := by
-  induction l generalizing k with
-  | nil => rfl
-  | cons a l ih => simp [ih (k + 1)]
 
 private theorem advantage_mapM_elGamalEncryptProb_le (d : ℕ → F.Desc) (n : ℕ)
     (pks : List (F.Carrier (d n))) (bit : Bool) (queries : List MultiUserChallengeQuery)
@@ -1748,7 +1164,7 @@ private theorem advantage_mapM_elGamalEncryptProb_le (d : ℕ → F.Desc) (n : �
           Game.advantage_triangle _ _ _
       _ ≤ (1 : ℝ≥0) / 2 ^ n + (rest.length : ℝ≥0) / 2 ^ n := by
           refine add_le_add hstep ?_
-          simpa [PMF.iid_eq_pi, List.zipIdx_cons', list_zipIdx_succ, List.ofFn_succ,
+          simpa [PMF.iid_eq_pi, List.zipIdx_cons', List.zipIdx_succ, List.ofFn_succ,
             List.map_map, Function.comp_def, List.getD_cons_zero, List.getD_cons_succ] using htail
       _ = ((rest.length + 1 : ℕ) : ℝ≥0) / 2 ^ n := by push_cast; ring
 
@@ -1770,7 +1186,7 @@ private theorem advantage_multiUserBatchProbGame_rep_le (d : ℕ → F.Desc)
         k_α (List.ofFn α)) ≤
       (users n : ℝ≥0) * (1 / 2 ^ n) := by
   intro k_α
-  have hmap := PrimeOrderGroupFamily.advantage_replicate_iid_le (users n)
+  have hmap := Game.advantage_replicate_iid_le (users n)
     ((Nat.cast : ℕ → ZMod (F.order (d n))) <$> F.sampleExp n (d n))
     (PMF.uniformOfFintype (ZMod (F.order (d n))))
     (fun k => by
@@ -1852,89 +1268,30 @@ theorem advantage_multiUserBatchProbGame_multiUserBatchGame_le (d : ℕ → F.De
 
 section ConcreteAndAsymptotic
 
-/-- **Concrete scalar BBM multi-user ElGamal IND-CPA reduction** ([BonehShoup2023] Exercise 10.11
-and Bellare–Boldyreva–Micali EUROCRYPT 2000 Theorem 4.1): tight factor-`2` reduction on
-left-vs-right `advantage` from concrete scalar `WithinDDHTimeUpTo` security of `F` with zero
+/-- Ideal-sampling step (not an executable-scheme endpoint): unconditional tight factor-`1`
+random-bit guessing reduction from `multiUserBatchGuessGame` to single-instance `DDH` with zero
 `users n * challenges n` hybrid loss. -/
-theorem DDH.multiUserBatch_within {setup : ℕ → PMF F.Desc} {users challenges : ℕ → ℕ}
-    (husers : ComputableInPolyTime users encUnary encUnary)
-    (hchallenges : ComputableInPolyTime challenges encUnary encUnary)
-    {ddhLen : ℕ → ℕ} {ε_ddh : ℕ → ℕ → ℝ≥0}
-    (hDDH : IndistinguishableWithin (F.ddhRealGame setup) (F.ddhRandomGame setup)
-      (F.WithinDDHTimeUpTo ddhLen) ε_ddh) :
-    let chooseLen := fun n => F.multiDDHOverheadLen users challenges husers hchallenges (ddhLen n)
-    IndistinguishableWithin
-      (F.multiUserBatchGame setup users challenges · false)
-      (F.multiUserBatchGame setup users challenges · true)
-      (WithinBatchTimeUpTo chooseLen
-        (batchGuessLen F users challenges husers hchallenges chooseLen))
-      (fun n t =>
-        2 * (ε_ddh n (F.multiDDHTimeMap users challenges husers hchallenges ddhLen n
-          (batchToMultiDDHTimeMap F users challenges husers hchallenges chooseLen n t)) +
-          (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal +
-          (2 * users n * (1 + 2 * challenges n) : ℝ≥0) / 2 ^ n)) := by
-  intro chooseLen n t A hA
-  have hmddh := DDH.multiDDH_within husers hchallenges hDDH
-  have h0 := hmddh n _ (F.batchToMultiDDH users challenges A false)
-    (withinMultiDDHTimeUpTo_batchToMultiDDH husers hchallenges false hA)
-  have h1 := hmddh n _ (F.batchToMultiDDH users challenges A true)
-    (withinMultiDDHTimeUpTo_batchToMultiDDH husers hchallenges true hA)
-  refine (F.advantage_multiUserBatchGame_le_multiDDH setup users challenges A n).trans ?_
-  calc _ ≤ _ := add_le_add h0 h1
-    _ = _ := by ring
-
-/-- **Concrete length-schedule BBM multi-user ElGamal IND-CPA reduction** without a description
-length bound on `setup`. -/
-theorem DDH.multiUserBatch_within_schedule {setup : ℕ → PMF F.Desc}
-    {users challenges : ℕ → ℕ}
-    (husers : ComputableInPolyTime users encUnary encUnary)
-    (hchallenges : ComputableInPolyTime challenges encUnary encUnary)
-    {ε_ddh : ℕ → (ℕ → ℕ) → ℝ≥0}
-    (hDDH : IndistinguishableWithin (F.ddhRealGame setup) (F.ddhRandomGame setup)
-      F.WithinDDHTime ε_ddh) :
-    IndistinguishableWithin
-      (F.multiUserBatchGame setup users challenges · false)
-      (F.multiUserBatchGame setup users challenges · true)
-      (WithinBatchTime (F := F.toPrimeOrderGroupFamily))
-      (fun n T =>
-        2 * (ε_ddh n (fun L =>
-          2 * F.multiDDHOverheadLen users challenges husers hchallenges L +
-            (Finset.range
-              (F.multiDDHOverheadLen users challenges husers hchallenges L + 1)).sup
-              (batchToMultiDDHSchedule F users challenges husers hchallenges T) + 4) +
-          (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal +
-          (2 * users n * (1 + 2 * challenges n) : ℝ≥0) / 2 ^ n)) := by
-  intro n T A hA
-  have hmddh := DDH.multiDDH_within_schedule husers hchallenges hDDH
-  have h0 := hmddh n _ (F.batchToMultiDDH users challenges A false)
-    (withinMultiDDHTime_batchToMultiDDH husers hchallenges false hA)
-  have h1 := hmddh n _ (F.batchToMultiDDH users challenges A true)
-    (withinMultiDDHTime_batchToMultiDDH husers hchallenges true hA)
-  refine (F.advantage_multiUserBatchGame_le_multiDDH setup users challenges A n).trans ?_
-  calc _ ≤ _ := add_le_add h0 h1
-    _ = _ := by ring
-
-/-- **Concrete factor-`1` random-bit BBM multi-user ElGamal guessing advantage bound.** -/
-theorem DDH.multiUserBatchGuess_within {setup : ℕ → PMF F.Desc}
-    {users challenges : ℕ → ℕ}
-    (husers : ComputableInPolyTime users encUnary encUnary)
-    (hchallenges : ComputableInPolyTime challenges encUnary encUnary)
-    {ddhLen : ℕ → ℕ} {ε_ddh : ℕ → ℕ → ℝ≥0}
-    (hDDH : IndistinguishableWithin (F.ddhRealGame setup) (F.ddhRandomGame setup)
-      (F.WithinDDHTimeUpTo ddhLen) ε_ddh) :
-    let chooseLen := fun n => F.multiDDHOverheadLen users challenges husers hchallenges (ddhLen n)
-    ∀ n t A, WithinBatchTimeUpTo chooseLen
-      (batchGuessLen F users challenges husers hchallenges chooseLen) n t A →
-      Game.guessingAdvantage (F.multiUserBatchGuessGame setup users challenges A n) ≤
-        ε_ddh n (F.multiDDHTimeMap users challenges husers hchallenges ddhLen n
-          (batchToMultiDDHTimeMap F users challenges husers hchallenges chooseLen n t)) +
-          (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal +
-          (2 * users n * (1 + 2 * challenges n) : ℝ≥0) / 2 ^ n := by
-  intro chooseLen n t A hA
-  rw [multiUserBatchGuessGame, guessingAdvantage_uniform_bool_eq]
-  have h := DDH.multiUserBatch_within husers hchallenges hDDH n t A hA
-  calc _ ≤ (1 / 2 : ℝ≥0) * (2 * (ε_ddh n _ + _ + _)) := mul_le_mul_of_nonneg_left h zero_le
-    _ = _ := by ring
+theorem guessingAdvantage_multiUserBatchGuessGame_le_ddh (setup : ℕ → PMF F.Desc)
+    (users challenges : ℕ → ℕ)
+    (A : MultiUserBatchAdversary F.toPrimeOrderGroupFamily) (n : ℕ) :
+    Game.guessingAdvantage (F.multiUserBatchGuessGame setup users challenges A n) ≤
+      (1 / 2 : ℝ≥0) * (Game.advantage
+        (F.ddhRealGame setup (F.multiDDHToDDHDistinguisher users challenges
+          (F.batchToMultiDDH users challenges A false)) n)
+        (F.ddhRandomGame setup (F.multiDDHToDDHDistinguisher users challenges
+          (F.batchToMultiDDH users challenges A false)) n) +
+      Game.advantage
+        (F.ddhRealGame setup (F.multiDDHToDDHDistinguisher users challenges
+          (F.batchToMultiDDH users challenges A true)) n)
+        (F.ddhRandomGame setup (F.multiDDHToDDHDistinguisher users challenges
+          (F.batchToMultiDDH users challenges A true)) n)) +
+      (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal +
+      (2 * users n * (1 + 2 * challenges n) : ℝ≥0) / 2 ^ n := by
+  unfold multiUserBatchGuessGame
+  rw [guessingAdvantage_uniform_bool_eq]
+  refine (mul_le_mul_of_nonneg_left
+    (F.advantage_multiUserBatchGame_le_ddh setup users challenges A n) zero_le).trans_eq ?_
+  ring
 
 private theorem advantage_multiUserBatchProbGame_le_ideal (F : DecodablePrimeOrderGroupFamily)
     (d : ℕ → F.Desc) (users challenges : ℕ → ℕ)
@@ -1949,61 +1306,110 @@ private theorem advantage_multiUserBatchProbGame_le_ideal (F : DecodablePrimeOrd
   have hp0 :=
     F.advantage_multiUserBatchProbGame_multiUserBatchGame_le d users challenges A false n
   have hp1 := F.advantage_multiUserBatchProbGame_multiUserBatchGame_le d users challenges A true n
-  calc Game.advantage
-        (ProbComp.eval (F.multiUserBatchProbGame d users challenges A false n))
-        (ProbComp.eval (F.multiUserBatchProbGame d users challenges A true n))
-      ≤ Game.advantage
-          (ProbComp.eval (F.multiUserBatchProbGame d users challenges A false n))
-          (F.multiUserBatchGame (PMF.pure ∘ d) users challenges A false n) +
-        Game.advantage
-          (F.multiUserBatchGame (PMF.pure ∘ d) users challenges A false n)
-          (ProbComp.eval (F.multiUserBatchProbGame d users challenges A true n)) :=
-        Game.advantage_triangle _ _ _
-    _ ≤ (users n + challenges n : ℝ≥0) / 2 ^ n +
-        (Game.advantage
-          (F.multiUserBatchGame (PMF.pure ∘ d) users challenges A false n)
-          (F.multiUserBatchGame (PMF.pure ∘ d) users challenges A true n) +
-        Game.advantage
-          (F.multiUserBatchGame (PMF.pure ∘ d) users challenges A true n)
-          (ProbComp.eval (F.multiUserBatchProbGame d users challenges A true n))) :=
-        add_le_add hp0 (Game.advantage_triangle _ _ _)
-    _ ≤ Game.advantage
-          (F.multiUserBatchGame (PMF.pure ∘ d) users challenges A false n)
-          (F.multiUserBatchGame (PMF.pure ∘ d) users challenges A true n) +
-        2 * ((users n + challenges n : ℝ≥0) / 2 ^ n) := by
-        rw [Game.advantage_comm (F.multiUserBatchGame (PMF.pure ∘ d) users challenges A true n)]
-        exact (add_le_add le_rfl (add_le_add le_rfl hp1)).trans_eq (by ring)
+  refine (Game.advantage_triangle _
+    (F.multiUserBatchGame (PMF.pure ∘ d) users challenges A false n) _).trans ?_
+  refine (add_le_add hp0 (Game.advantage_triangle _
+    (F.multiUserBatchGame (PMF.pure ∘ d) users challenges A true n) _)).trans ?_
+  rw [Game.advantage_comm (F.multiUserBatchGame (PMF.pure ∘ d) users challenges A true n)]
+  exact (add_le_add le_rfl (add_le_add le_rfl hp1)).trans_eq (by ring)
 
-/-- **Concrete scalar `ProbComp` batch multi-user ElGamal IND-CPA bound** using `sampleExp`
-keys and `elGamalEncryptProb` ciphertexts. -/
-theorem DDH.multiUserBatchProb_within {d : ℕ → F.Desc} {users challenges : ℕ → ℕ}
-    (husers : ComputableInPolyTime users encUnary encUnary)
-    (hchallenges : ComputableInPolyTime challenges encUnary encUnary)
-    {ddhLen : ℕ → ℕ} {ε_ddh : ℕ → ℕ → ℝ≥0}
-    (hDDH : IndistinguishableWithin (F.ddhRealGame (PMF.pure ∘ d))
-      (F.ddhRandomGame (PMF.pure ∘ d)) (F.WithinDDHTimeUpTo ddhLen) ε_ddh) :
-    let chooseLen := fun n => F.multiDDHOverheadLen users challenges husers hchallenges (ddhLen n)
-    IndistinguishableWithin
-      (fun A n => ProbComp.eval (F.multiUserBatchProbGame d users challenges A false n))
-      (fun A n => ProbComp.eval (F.multiUserBatchProbGame d users challenges A true n))
-      (WithinBatchTimeUpTo chooseLen
-        (batchGuessLen F users challenges husers hchallenges chooseLen))
-      (fun n t =>
-        2 * (ε_ddh n (F.multiDDHTimeMap users challenges husers hchallenges ddhLen n
-          (batchToMultiDDHTimeMap F users challenges husers hchallenges chooseLen n t)) +
-          (F.order (d n) : ℝ≥0)⁻¹ +
-          (2 * users n * (1 + 2 * challenges n) : ℝ≥0) / 2 ^ n) +
-          2 * ((users n + challenges n : ℝ≥0) / 2 ^ n)) := by
-  intro chooseLen n t A hA
-  have hid := DDH.multiUserBatch_within husers hchallenges hDDH n t A hA
-  dsimp only [chooseLen] at hid ⊢
+/-- Unconditional tight concrete reduction from executable `ProbComp` batch multi-user ElGamal
+(`multiUserBatchProbGame`, using `F.sampleExp` and `F.elGamalEncryptProb`) to single-instance
+`DDH`, with factor `2` on left-vs-right `advantage`, inverse-order loss, and explicit fair-coin
+sampling error (zero `users n * challenges n` hybrid loss). -/
+theorem advantage_multiUserBatchProbGame_le_ddh (d : ℕ → F.Desc) (users challenges : ℕ → ℕ)
+    (A : MultiUserBatchAdversary F.toPrimeOrderGroupFamily) (n : ℕ) :
+    Game.advantage
+        (ProbComp.eval (F.multiUserBatchProbGame d users challenges A false n))
+        (ProbComp.eval (F.multiUserBatchProbGame d users challenges A true n)) ≤
+      Game.advantage
+        (F.ddhRealGame (PMF.pure ∘ d) (F.multiDDHToDDHDistinguisher users challenges
+          (F.batchToMultiDDH users challenges A false)) n)
+        (F.ddhRandomGame (PMF.pure ∘ d) (F.multiDDHToDDHDistinguisher users challenges
+          (F.batchToMultiDDH users challenges A false)) n) +
+      Game.advantage
+        (F.ddhRealGame (PMF.pure ∘ d) (F.multiDDHToDDHDistinguisher users challenges
+          (F.batchToMultiDDH users challenges A true)) n)
+        (F.ddhRandomGame (PMF.pure ∘ d) (F.multiDDHToDDHDistinguisher users challenges
+          (F.batchToMultiDDH users challenges A true)) n) +
+      2 * ((F.order (d n) : ℝ≥0)⁻¹ +
+        (2 * users n * (1 + 2 * challenges n) : ℝ≥0) / 2 ^ n) +
+      2 * ((users n + challenges n : ℝ≥0) / 2 ^ n) := by
+  have hid := F.advantage_multiUserBatchGame_le_ddh (PMF.pure ∘ d) users challenges A n
   simp only [Function.comp_apply, PMF.pure_apply, ite_mul, one_mul, zero_mul,
     tsum_ite_eq, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast] at hid
   exact (F.advantage_multiUserBatchProbGame_le_ideal d users challenges A n).trans
     (add_le_add hid le_rfl)
 
-/-- **Asymptotic BBM batch multi-user ElGamal IND-CPA security under DDH.** -/
-theorem DDH.multiUserBatch_indcpa {setup : ℕ → PMF F.Desc} {users challenges : ℕ → ℕ}
+/-- Conditional reduction step helper for ideal-sampling `multiUserBatchGame`, **not** a standalone
+concrete computational security endpoint (`#5293`) and **not** using executable `sampleExp` /
+`elGamalEncryptProb`: transfers a caller-supplied `(WithinDDH, ε_ddh)` bound across
+`multiDDHToDDHDistinguisher ∘ batchToMultiDDH`, assuming `hMap`. Any computational instantiation
+of `WithinBatch` and `WithinDDH` must bound encoded machine description size (`#5285`). -/
+theorem DDH.multiUserBatch_indistinguishableWithin_of_reduction_ideal
+    {BatchRes DDHRes : Type*} {setup : ℕ → PMF F.Desc} {users challenges : ℕ → ℕ}
+    {WithinBatch : ℕ → BatchRes → MultiUserBatchAdversary F.toPrimeOrderGroupFamily → Prop}
+    {WithinDDH : ℕ → DDHRes → F.DDHDistinguisher → Prop}
+    {mapRes : ℕ → BatchRes → DDHRes} {ε_ddh : ℕ → DDHRes → ℝ≥0}
+    (hDDH : IndistinguishableWithin (F.ddhRealGame setup) (F.ddhRandomGame setup)
+      WithinDDH ε_ddh)
+    (hMap : ∀ n r A bit, WithinBatch n r A →
+      WithinDDH n (mapRes n r)
+        (F.multiDDHToDDHDistinguisher users challenges
+          (F.batchToMultiDDH users challenges A bit))) :
+    IndistinguishableWithin
+      (F.multiUserBatchGame setup users challenges · false)
+      (F.multiUserBatchGame setup users challenges · true)
+      WithinBatch
+      (fun n r =>
+        2 * (ε_ddh n (mapRes n r) +
+          (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal +
+          (2 * users n * (1 + 2 * challenges n) : ℝ≥0) / 2 ^ n)) := by
+  intro n r A hA
+  have h0 := hDDH n (mapRes n r) _ (hMap n r A false hA)
+  have h1 := hDDH n (mapRes n r) _ (hMap n r A true hA)
+  refine (F.advantage_multiUserBatchGame_le_ddh setup users challenges A n).trans ?_
+  calc _ ≤ ε_ddh n (mapRes n r) + ε_ddh n (mapRes n r) + _ :=
+        add_le_add (add_le_add h0 h1) le_rfl
+    _ = _ := by ring
+
+/-- Conditional reduction step helper for executable `ProbComp` `multiUserBatchProbGame`, **not**
+a standalone concrete computational security endpoint (`#5293`): transfers a caller-supplied
+`(WithinDDH, ε_ddh)` bound across `multiDDHToDDHDistinguisher ∘ batchToMultiDDH`, assuming `hMap`.
+Any computational instantiation of `WithinBatch` and `WithinDDH` must bound encoded machine
+description size (`#5285`). -/
+theorem DDH.multiUserBatchProb_indistinguishableWithin_of_reduction
+    {BatchRes DDHRes : Type*} {d : ℕ → F.Desc} {users challenges : ℕ → ℕ}
+    {WithinBatch : ℕ → BatchRes → MultiUserBatchAdversary F.toPrimeOrderGroupFamily → Prop}
+    {WithinDDH : ℕ → DDHRes → F.DDHDistinguisher → Prop}
+    {mapRes : ℕ → BatchRes → DDHRes} {ε_ddh : ℕ → DDHRes → ℝ≥0}
+    (hDDH : IndistinguishableWithin (F.ddhRealGame (PMF.pure ∘ d))
+      (F.ddhRandomGame (PMF.pure ∘ d)) WithinDDH ε_ddh)
+    (hMap : ∀ n r A bit, WithinBatch n r A →
+      WithinDDH n (mapRes n r)
+        (F.multiDDHToDDHDistinguisher users challenges
+          (F.batchToMultiDDH users challenges A bit))) :
+    IndistinguishableWithin
+      (fun A n => ProbComp.eval (F.multiUserBatchProbGame d users challenges A false n))
+      (fun A n => ProbComp.eval (F.multiUserBatchProbGame d users challenges A true n))
+      WithinBatch
+      (fun n r =>
+        2 * (ε_ddh n (mapRes n r) +
+          (F.order (d n) : ℝ≥0)⁻¹ +
+          (2 * users n * (1 + 2 * challenges n) : ℝ≥0) / 2 ^ n) +
+          2 * ((users n + challenges n : ℝ≥0) / 2 ^ n)) := by
+  intro n r A hA
+  have h0 := hDDH n (mapRes n r) _ (hMap n r A false hA)
+  have h1 := hDDH n (mapRes n r) _ (hMap n r A true hA)
+  refine (F.advantage_multiUserBatchProbGame_le_ddh d users challenges A n).trans ?_
+  calc _ ≤ ε_ddh n (mapRes n r) + ε_ddh n (mapRes n r) + _ + _ :=
+        add_le_add (add_le_add (add_le_add h0 h1) le_rfl) le_rfl
+    _ = _ := by ring
+
+/-- Ideal-sampling step toward `DDH.multiUserBatchProb_indcpa`, **not** an executable-scheme
+endpoint: `multiUserBatchGame` draws user keys and encryption exponents exactly uniformly from
+`PMF.uniformOfFintype (ZMod (F.order d))` for an arbitrary `setup : ℕ → PMF F.Desc`. -/
+theorem DDH.multiUserBatch_indcpa_ideal {setup : ℕ → PMF F.Desc} {users challenges : ℕ → ℕ}
     (hDDH : F.DDH setup)
     (husers : ComputableInPolyTime users encUnary encUnary)
     (hchallenges : ComputableInPolyTime challenges encUnary encUnary) :
@@ -2012,12 +1418,18 @@ theorem DDH.multiUserBatch_indcpa {setup : ℕ → PMF F.Desc} {users challenges
         (F.multiUserBatchGame setup users challenges A false n)
         (F.multiUserBatchGame setup users challenges A true n)) := by
   intro A hA
-  have hmddh := DDH.multiDDH hDDH husers hchallenges
-  have h0 := hmddh _ (MultiUserBatchAdversary.isPPT_batchToMultiDDH husers hchallenges hA false)
-  have h1 := hmddh _ (MultiUserBatchAdversary.isPPT_batchToMultiDDH husers hchallenges hA true)
-  negligible using F.advantage_multiUserBatchGame_le_multiDDH setup users challenges A
+  have h0 := hDDH _ (F.isPPT_multiDDHToDDHDistinguisher husers hchallenges
+    (MultiUserBatchAdversary.isPPT_batchToMultiDDH husers hchallenges hA false))
+  have h1 := hDDH _ (F.isPPT_multiDDHToDDHDistinguisher husers hchallenges
+    (MultiUserBatchAdversary.isPPT_batchToMultiDDH husers hchallenges hA true))
+  have hord := hDDH.negligible_expected_inv_order
+  have husers_poly : PolynomiallyBounded users := husers.polynomiallyBounded
+  have hchall_poly : PolynomiallyBounded challenges := hchallenges.polynomiallyBounded
+  negligible using F.advantage_multiUserBatchGame_le_ddh setup users challenges A
 
-/-- **Asymptotic `ProbComp` batch multi-user ElGamal IND-CPA security under DDH.** -/
+/-- Uniform strict-PPT IND-CPA security for executable `ProbComp` batch multi-user,
+multi-challenge group-element ElGamal (`multiUserBatchProbGame`, sampling keys with `F.sampleExp`
+and encrypting with `F.elGamalEncryptProb`) under `F.DDH (PMF.pure ∘ d)`. -/
 theorem DDH.multiUserBatchProb_indcpa {d : ℕ → F.Desc} {users challenges : ℕ → ℕ}
     (hDDH : F.DDH (PMF.pure ∘ d))
     (husers : ComputableInPolyTime users encUnary encUnary)
@@ -2027,7 +1439,7 @@ theorem DDH.multiUserBatchProb_indcpa {d : ℕ → F.Desc} {users challenges : �
         (ProbComp.eval (F.multiUserBatchProbGame d users challenges A false n))
         (ProbComp.eval (F.multiUserBatchProbGame d users challenges A true n))) := by
   intro A hA
-  have hideal := DDH.multiUserBatch_indcpa hDDH husers hchallenges A hA
+  have hideal := DDH.multiUserBatch_indcpa_ideal hDDH husers hchallenges A hA
   have husers_poly : PolynomiallyBounded users := husers.polynomiallyBounded
   have hchall_poly : PolynomiallyBounded challenges := hchallenges.polynomiallyBounded
   negligible using F.advantage_multiUserBatchProbGame_le_ideal d users challenges A
@@ -2128,7 +1540,8 @@ user `i` using the `cnt`-th challenge pair `(x.blocks.getD i (0, [])).2.getD cnt
     else
       pure ([], cnt)
 
-/-- Multi-DDH distinguisher realizing the Bellare–Boldyreva–Micali adaptive LR-oracle reduction. -/
+/-- Multi-DDH distinguisher realizing the tight factor-`1` adaptive LR-oracle reduction
+(after [BonehShoup2023], Exercise 10.11, and [BellareBoldyrevaMicali2000]). -/
 @[expose] noncomputable def adaptiveToMultiDDH (users challenges : ℕ → ℕ)
     (A : ℕ → List Bool → WordOracleComp Unit Bool) (bit : Bool) :
     F.toPrimeOrderGroupFamily.MultiDDHDistinguisher :=
@@ -2139,6 +1552,63 @@ user `i` using the `cnt`-th challenge pair `(x.blocks.getD i (0, [])).2.getD cnt
     let res ← ((A n (encMultiUserPKInput F.toPrimeOrderGroupFamily inp)).runState
       (F.adaptiveMultiDDHOracle users challenges bit x)).run 0
     return res.1
+
+/-- Executable `ProbComp` adaptive LR-encryption oracle reply for `u` users using
+`F.elGamalEncryptProb`, returning `[]` on malformed or out-of-range queries. -/
+@[expose] noncomputable def adaptiveElGamalProbReply (u : ℕ) (d : ℕ → F.Desc) (n : ℕ)
+    (pks : List (F.Carrier (d n))) (bit : Bool) (w : List Bool) : ProbComp (List Bool) :=
+  match decodeQueryWord w with
+  | some qry =>
+    if qry.userIdx < u && F.isElem (d n, qry.leftMsg) && F.isElem (d n, qry.rightMsg) then
+      let pk := encProd F.encDesc encBits (d n, F.encode (d n) (pks.getD qry.userIdx 0))
+      let msg := if bit then qry.rightMsg else qry.leftMsg
+      F.elGamalEncryptProb (fun _ m => m) d n pk msg
+    else
+      pure []
+  | none => pure []
+
+/-- Query-capped executable `ProbComp` adaptive LR-encryption oracle (`cnt < q`), charging every
+call against `q` and answering with `([], cnt)` once exhausted. -/
+@[expose] noncomputable def adaptiveElGamalProbOracle (u q : ℕ) (d : ℕ → F.Desc) (n : ℕ)
+    (pks : List (F.Carrier (d n))) (bit : Bool) (req : Unit × List Bool) :
+    StateT ℕ ProbComp (List Bool) :=
+  fun cnt =>
+    if cnt < q then do
+      let reply ← F.adaptiveElGamalProbReply u d n pks bit req.2
+      pure (reply, cnt + 1)
+    else
+      pure ([], cnt)
+
+/-- Uncapped memoryless executable `ProbComp` adaptive LR-encryption oracle. -/
+@[expose] noncomputable def adaptiveElGamalUncappedProbOracle (u : ℕ) (d : ℕ → F.Desc) (n : ℕ)
+    (pks : List (F.Carrier (d n))) (bit : Bool) (req : Unit × List Bool) :
+    StateT Unit ProbComp (List Bool) :=
+  fun _ => do
+    let reply ← F.adaptiveElGamalProbReply u d n pks bit req.2
+    pure (reply, ())
+
+/-- Executable `ProbComp` query-capped adaptive LR-oracle multi-user, multi-challenge ElGamal
+IND-CPA game sampling user keys with `F.sampleExp` and encrypting via `F.elGamalEncryptProb`. -/
+@[expose] noncomputable def multiUserAdaptiveProbGame (d : ℕ → F.Desc)
+    (users challenges : ℕ → ℕ) (A : ℕ → List Bool → WordOracleComp Unit Bool)
+    (bit : Bool) (n : ℕ) : ProbComp Bool := do
+  let α ← OracleComp.replicate (users n) (F.sampleExp n (d n))
+  let pks := α.map fun a => (a : ZMod (F.order (d n))) • F.generator (d n)
+  let inp : MultiUserPKInput F.toPrimeOrderGroupFamily := ⟨n, d n, pks⟩
+  let res ← ((A n (encMultiUserPKInput F.toPrimeOrderGroupFamily inp)).runState
+    (F.adaptiveElGamalProbOracle (users n) (challenges n) d n pks bit)).run 0
+  return res.1
+
+/-- Executable `ProbComp` uncapped adaptive LR-oracle multi-user, multi-challenge ElGamal IND-CPA
+game sampling user keys with `F.sampleExp` and encrypting via `F.elGamalEncryptProb`. -/
+@[expose] noncomputable def multiUserAdaptiveUncappedProbGame (d : ℕ → F.Desc) (users : ℕ → ℕ)
+    (A : ℕ → List Bool → WordOracleComp Unit Bool) (bit : Bool) (n : ℕ) : ProbComp Bool := do
+  let α ← OracleComp.replicate (users n) (F.sampleExp n (d n))
+  let pks := α.map fun a => (a : ZMod (F.order (d n))) • F.generator (d n)
+  let inp : MultiUserPKInput F.toPrimeOrderGroupFamily := ⟨n, d n, pks⟩
+  let res ← ((A n (encMultiUserPKInput F.toPrimeOrderGroupFamily inp)).runState
+    (F.adaptiveElGamalUncappedProbOracle (users n) d n pks bit)).run ()
+  return res.1
 
 end AdaptiveDefinitions
 
@@ -2606,6 +2076,34 @@ private theorem ofFn_blocks_agree_update_lt (F : PrimeOrderGroupFamily) (u q : �
       simp [List.getD_eq_getElem?_getD, Nat.le_of_not_lt hs']
   · simp [List.getD_eq_getElem?_getD, Nat.le_of_not_lt hi]
 
+private theorem adaptiveMultiDDHOracle_real_valid_eval (users challenges : ℕ → ℕ)
+    (bit : Bool) (n : ℕ) (d : F.Desc) (α : Fin (users n) → ZMod (F.order d))
+    (q : Unit × List Bool) (qry : MultiUserChallengeQuery) (cnt : ℕ)
+    (hu : qry.userIdx < users n) (hcnt : cnt < challenges n)
+    (hdec : decodeQueryWord q.2 = some qry)
+    (hguard : (qry.userIdx < users n && F.isElem (d, qry.leftMsg) &&
+      F.isElem (d, qry.rightMsg)) = true)
+    (β : Fin (users n) × Fin (challenges n) → ZMod (F.order d)) :
+    let pk := (List.ofFn fun i => α i • F.generator d).getD qry.userIdx 0
+    let msg := if bit then qry.rightMsg else qry.leftMsg
+    let b := β (⟨qry.userIdx, hu⟩, ⟨cnt, hcnt⟩)
+    ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit
+      ⟨n, d, realDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β⟩ q cnt) =
+      PMF.pure (encProd encBits encBits
+        (F.encode d (b • F.generator d), F.add (d, F.encode d (b • pk), msg)), cnt + 1) := by
+  dsimp only
+  simp only [adaptiveMultiDDHOracle, hcnt, ite_true, hdec, hguard, ProbComp.eval_pure]
+  have hget : ((realDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β).getD
+      qry.userIdx (0, [])).2.getD cnt (0, 0) =
+      (β (⟨qry.userIdx, hu⟩, ⟨cnt, hcnt⟩) • F.generator d,
+        (α ⟨qry.userIdx, hu⟩ * β (⟨qry.userIdx, hu⟩, ⟨cnt, hcnt⟩)) • F.generator d) := by
+    unfold realDDHBlocks
+    rw [ofFn_getD_lt _ _ hu]
+    exact ofFn_getD_lt _ _ hcnt
+  simp only [hget, ofFn_getD_lt _ _ hu]
+  congr 3
+  rw [mul_comm, mul_smul]
+
 private theorem runWith_adaptiveMultiDDH_real_valid_step (users challenges : ℕ → ℕ)
     (bit : Bool) (n : ℕ) (d : F.Desc) (α : Fin (users n) → ZMod (F.order d))
     (q : Unit × List Bool) (qry : MultiUserChallengeQuery)
@@ -2631,36 +2129,17 @@ private theorem runWith_adaptiveMultiDDH_real_valid_step (users challenges : ℕ
     (ProbOracleComp.runWith (F.adaptiveElGamalOracle (users n) (challenges n) d
       (List.ofFn fun i => α i • F.generator d) bit)
       (ProbOracleComp.query q >>= cont) cnt).map Prod.fst := by
-  have hu : qry.userIdx < users n := by
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at hguard; exact hguard.1.1
+  have hu : qry.userIdx < users n := (Bool.and_eq_true _ _ ▸ (Bool.and_eq_true _ _ ▸ hguard).1).1 |>
+    of_decide_eq_true
   let idx₀ : Fin (users n) × Fin (challenges n) := (⟨qry.userIdx, hu⟩, ⟨cnt, hcnt⟩)
+  let pk := (List.ofFn fun i => α i • F.generator d).getD qry.userIdx 0
+  let msg := if bit then qry.rightMsg else qry.leftMsg
   let reply : ZMod (F.order d) → List Bool := fun b =>
-    let pk := (List.ofFn fun i => α i • F.generator d).getD qry.userIdx 0
-    let msg := if bit then qry.rightMsg else qry.leftMsg
-    encProd encBits encBits
-      (F.encode d (b • F.generator d), F.add (d, F.encode d (b • pk), msg))
-  have hstep : ∀ β : Fin (users n) × Fin (challenges n) → ZMod (F.order d),
-      ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit
-        ⟨n, d, realDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β⟩
-        q cnt) = PMF.pure (reply (β idx₀), cnt + 1) := fun β => by
-    simp only [adaptiveMultiDDHOracle, hcnt, ite_true, hdec, hguard, ProbComp.eval_pure]
-    have hget : ((realDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β).getD
-        qry.userIdx (0, [])).2.getD cnt (0, 0) =
-        (β idx₀ • F.generator d, (α idx₀.1 * β idx₀) • F.generator d) := by
-      unfold realDDHBlocks; rw [ofFn_getD_lt _ _ hu]; exact ofFn_getD_lt _ _ hcnt
-    simp only [hget, reply, ofFn_getD_lt _ _ hu]
-    congr 3; rw [mul_comm, mul_smul]
-  simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hstep, PMF.map_bind,
-    PMF.pure_bind]
-  have hrhs_step :
-      F.adaptiveElGamalOracle (users n) (challenges n) d
-        (List.ofFn fun i => α i • F.generator d) bit q cnt =
-      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b => PMF.pure (reply b, cnt + 1) := by
-    simp only [adaptiveElGamalOracle, adaptiveElGamalReply, hcnt, ite_true, hdec, hguard,
-      PMF.map_bind, PMF.pure_map]
-    rfl
-  rw [hrhs_step, PMF.bind_bind]
-  simp only [PMF.pure_bind]
+    encProd encBits encBits (F.encode d (b • F.generator d), F.add (d, F.encode d (b • pk), msg))
+  have hstep := fun β => adaptiveMultiDDHOracle_real_valid_eval users challenges bit n d α q qry
+    cnt hu hcnt hdec hguard β
+  simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hstep,
+    adaptiveElGamalOracle, adaptiveElGamalReply, hcnt, ite_true, hdec, hguard, pmf_norm]
   have heq_rhs :
       ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun b =>
         (ProbOracleComp.runWith (F.adaptiveElGamalOracle (users n) (challenges n) d
@@ -2672,22 +2151,24 @@ private theorem runWith_adaptiveMultiDDH_real_valid_step (users challenges : ℕ
             (ProbOracleComp.runWith (fun req st =>
               ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit
                 ⟨n, d, realDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β⟩
-                req st)) (cont (reply b)) (cnt + 1)).map Prod.fst := by
-    congr 1; funext b; exact (ih (reply b) (cnt + 1)).symm
+                req st)) (cont (reply b)) (cnt + 1)).map Prod.fst :=
+    congrArg _ (funext fun b => (ih (reply b) (cnt + 1)).symm)
+  change _ = (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b =>
+    (ProbOracleComp.runWith (F.adaptiveElGamalOracle (users n) (challenges n) d
+      (List.ofFn fun i => α i • F.generator d) bit) (cont (reply b)) (cnt + 1)).map Prod.fst
   rw [heq_rhs, PMF.bind_comm, ← PMF.uniformOfFintype_bind_bind_adaptiveUpdate
     (fun _ => idx₀) (fun _ _ => rfl)]
-  congr 1; funext β; congr 1; funext b
-  simp only [Function.update_self]
-  congr 1
+  refine congrArg _ (funext fun β => congrArg _ (funext fun b => ?_))
+  simp only [Function.update_self, reply, pk, msg, idx₀]
+  refine congrArg (PMF.map Prod.fst) ?_
   unfold realDDHBlocks
   exact runWith_adaptiveMultiDDH_blocks_congr users challenges bit n d _ _ (cnt + 1)
     (ofFn_blocks_agree_update_lt F.toPrimeOrderGroupFamily (users n) (challenges n) d α
       (Function.update β idx₀ b) β
-      (fun a j v => (v • F.generator d, (α a * v) • F.generator d))
-      (fun a j v => (v • F.generator d, (α a * v) • F.generator d))
+      (fun a _ v => (v • F.generator d, (α a * v) • F.generator d))
+      (fun a _ v => (v • F.generator d, (α a * v) • F.generator d))
       idx₀ fun i j hj => by
-        have hne : (i, j) ≠ idx₀ := fun h => hj (congrArg Prod.snd h)
-        rw [Function.update_of_ne hne])
+        rw [Function.update_of_ne (fun h => hj (congrArg Prod.snd h))])
     (cont (reply b)) (cnt + 1) le_rfl
 
 private theorem runWith_adaptiveMultiDDH_real_invalid_step (users challenges : ℕ → ℕ)
@@ -2774,7 +2255,7 @@ theorem multiDDHRealGame_adaptiveToMultiDDH (setup : ℕ → PMF F.Desc)
   simp only [PMF.monad_bind_eq_bind]
   congr 1; funext d
   rw [iid_multiDDHRealBlockLaw_eq]
-  simp only [PMF.bind_map, PMF.bind_bind]
+  simp only [pmf_norm]
   congr 1; funext α
   have hpks : ∀ β : Fin (users n) × Fin (challenges n) → ZMod (F.order d),
       List.map Prod.fst
@@ -2785,7 +2266,7 @@ theorem multiDDHRealGame_adaptiveToMultiDDH (setup : ℕ → PMF F.Desc)
       (α i • F.generator d, List.ofFn fun j : Fin (challenges n) =>
         (β (i, j) • F.generator d, (α i * β (i, j)) • F.generator d))) =
       realDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β from fun _ => rfl,
-    hpks, ProbComp.eval_bind, ProbComp.eval_pure, ← PMF.bind_pure_comp,
+    hpks, ← PMF.bind_pure_comp,
     ProbOracleComp.eval_runState, Function.comp_def]
   exact runWith_adaptiveMultiDDH_real_eq users challenges bit n d α _ 0
 
@@ -3142,7 +2623,7 @@ theorem multiDDHRandomGame_adaptiveToMultiDDH_false_eq_true (setup : ℕ → PMF
     simp only [PMF.monad_bind_eq_bind]
     congr 1; funext d
     rw [iid_multiDDHRandomBlockLaw_eq]
-    simp only [PMF.bind_map, PMF.bind_bind]
+    simp only [pmf_norm]
     congr 1; funext α
     have hpks : ∀ β γ : Fin (users n) × Fin (challenges n) → ZMod (F.order d),
         List.map Prod.fst
@@ -3154,41 +2635,44 @@ theorem multiDDHRandomGame_adaptiveToMultiDDH_false_eq_true (setup : ℕ → PMF
           (β (i, j) • F.generator d, γ (i, j) • F.generator d))) =
         randDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β γ from
           fun _ _ => rfl,
-      hpks, ProbComp.eval_bind, ProbComp.eval_pure, ← PMF.bind_pure_comp,
+      hpks, ← PMF.bind_pure_comp,
       ProbOracleComp.eval_runState, Function.comp_def]
     exact runWith_adaptiveMultiDDH_random_eq users challenges bit n d α _ 0
   exact (hbit false).trans (hbit true).symm
 
-private theorem runWith_adaptiveUncapped_eq_capped_of_isQueryBounded
-    (u q : ℕ) (d : F.Desc) (pks : List (F.Carrier d)) (bit : Bool)
+private theorem runWith_capped_eq_uncapped_of_isQueryBounded
+    (q : ℕ) (reply : List Bool → PMF (List Bool))
     {p : WordOracleComp Unit Bool} {k : ℕ} (hk : p.IsQueryBounded k) :
     ∀ cnt, cnt + k ≤ q →
-      (ProbOracleComp.runWith (F.adaptiveElGamalOracle u q d pks bit) p cnt).map Prod.fst =
       (ProbOracleComp.runWith
-        (fun req (_ : Unit) => (F.adaptiveElGamalUncappedOracle u d pks bit req).map (·, ()))
+        (fun (req : Unit × List Bool) cnt =>
+          if cnt < q then (reply req.2).map (·, cnt + 1) else PMF.pure ([], cnt))
+        p cnt).map Prod.fst =
+      (ProbOracleComp.runWith
+        (fun (req : Unit × List Bool) (_ : Unit) => (reply req.2).map (·, ()))
         p ()).map Prod.fst := by
   induction hk with
   | pure a _ =>
-    intro cnt _; simp [ProbOracleComp.runWith_pure]
+    intro cnt _
+    simp [ProbOracleComp.runWith_pure]
   | liftBind op cont m hcont ih =>
     intro cnt hle
     cases op with
     | inl n =>
       rw [← ProbOracleComp.sample_unifFin, ProbOracleComp.runWith_sample_bind,
         ProbOracleComp.runWith_sample_bind, PMF.map_bind, PMF.map_bind]
-      congr 1; funext a
-      exact ih a cnt (by simpa using hle)
+      exact congrArg _ (funext fun a => ih a cnt (by simpa using hle))
     | inr req =>
-      have hcnt : cnt < q := by simp only [Sum.elim_inr] at hle; omega
-      change (ProbOracleComp.runWith (F.adaptiveElGamalOracle u q d pks bit)
-        (ProbOracleComp.query req >>= cont) cnt).map Prod.fst = _
+      have hcnt : cnt < q := by
+        simp only [Sum.elim_inr] at hle
+        omega
       rw [show OracleComp.query (Sum.inr req) >>= cont =
         ProbOracleComp.query req >>= cont from rfl]
-      simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-        adaptiveElGamalOracle, hcnt, ite_true, adaptiveElGamalUncappedOracle,
-        PMF.map_bind, PMF.bind_map]
-      congr 1; funext ans
-      exact ih ans (cnt + 1) (by simp only [Sum.elim_inr] at hle; omega)
+      simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hcnt, ite_true,
+        pmf_norm]
+      refine congrArg _ (funext fun ans => ih ans (cnt + 1) ?_)
+      simp only [Sum.elim_inr] at hle
+      omega
 
 /-- On any adversary making at most `challenges n` oracle queries, the uncapped adaptive LR
 game agrees identically with `multiUserAdaptiveGame`. -/
@@ -3210,11 +2694,12 @@ theorem multiUserAdaptiveUncappedGame_eq_multiUserAdaptiveGame_of_isQueryBounded
     congr 2; funext α
     congr 1
     exact congrArg (fun f : PMF Bool => f b)
-      ((runWith_adaptiveUncapped_eq_capped_of_isQueryBounded (users n) (challenges n) d
-        (List.ofFn fun i => α i • F.generator d) bit
+      ((runWith_capped_eq_uncapped_of_isQueryBounded (challenges n)
+        (F.adaptiveElGamalReply (users n) d (List.ofFn fun i => α i • F.generator d) bit)
         (hq d hsupp (List.ofFn fun i => α i • F.generator d) (by simp)) 0 (by omega)).symm)
 
-/-- **Concrete adaptive multi-user ElGamal reduction to `MultiDDH`**: tight factor-`2` bound on
+/-- Ideal-sampling step (not an executable-scheme endpoint): tight concrete adaptive
+multi-user ElGamal reduction to `MultiDDH`, tight factor-`2` bound on
 left-vs-right `advantage` with zero `users n * challenges n` hybrid loss. -/
 theorem advantage_multiUserAdaptiveGame_le_multiDDH (setup : ℕ → PMF F.Desc)
     (users challenges : ℕ → ℕ) (A : ℕ → List Bool → WordOracleComp Unit Bool) (n : ℕ) :
@@ -3254,7 +2739,8 @@ theorem advantage_multiUserAdaptiveGame_le_multiDDH (setup : ℕ → PMF F.Desc)
             (F.toPrimeOrderGroupFamily.multiDDHRandomGame setup users challenges
               (F.adaptiveToMultiDDH users challenges A true) n)]
 
-/-- **Concrete adaptive multi-user ElGamal reduction to single-instance `DDH`**: tight factor-`2`
+/-- Ideal-sampling step (not an executable-scheme endpoint): tight concrete adaptive
+multi-user ElGamal reduction to single-instance `DDH`, tight factor-`2`
 bound on left-vs-right `advantage` with zero `users n * challenges n` hybrid loss. -/
 theorem advantage_multiUserAdaptiveGame_le_ddh (setup : ℕ → PMF F.Desc)
     (users challenges : ℕ → ℕ) (A : ℕ → List Bool → WordOracleComp Unit Bool) (n : ℕ) :
@@ -3283,7 +2769,8 @@ theorem advantage_multiUserAdaptiveGame_le_ddh (setup : ℕ → PMF F.Desc)
   refine (F.advantage_multiUserAdaptiveGame_le_multiDDH setup users challenges A n).trans ?_
   exact (add_le_add h0 h1).trans_eq (by ring)
 
-/-- **Concrete factor-`1` adaptive random-bit guessing reduction to single-instance `DDH`.** -/
+/-- Ideal-sampling step (not an executable-scheme endpoint): unconditional tight factor-`1`
+adaptive random-bit guessing reduction to single-instance `DDH`. -/
 theorem guessingAdvantage_multiUserAdaptiveGuessGame_le_ddh (setup : ℕ → PMF F.Desc)
     (users challenges : ℕ → ℕ) (A : ℕ → List Bool → WordOracleComp Unit Bool) (n : ℕ) :
     Game.guessingAdvantage (F.multiUserAdaptiveGuessGame setup users challenges A n) ≤
@@ -3309,8 +2796,10 @@ theorem guessingAdvantage_multiUserAdaptiveGuessGame_le_ddh (setup : ℕ → PMF
     (F.advantage_multiUserAdaptiveGame_le_ddh setup users challenges A n) zero_le).trans_eq ?_
   ring
 
-/-- **Asymptotic adaptive LR-oracle multi-user ElGamal IND-CPA security under DDH.** -/
-theorem DDH.multiUserAdaptive_indcpa {setup : ℕ → PMF F.Desc} {users challenges : ℕ → ℕ}
+/-- Ideal-sampling step toward `DDH.multiUserAdaptiveProb_indcpa`, **not** an executable-scheme
+endpoint: `multiUserAdaptiveGame` draws user keys and encryption exponents exactly uniformly
+from `PMF.uniformOfFintype (ZMod (F.order d))` for an arbitrary `setup : ℕ → PMF F.Desc`. -/
+theorem DDH.multiUserAdaptive_indcpa_ideal {setup : ℕ → PMF F.Desc} {users challenges : ℕ → ℕ}
     (hDDH : F.DDH setup)
     (husers : ComputableInPolyTime users encUnary encUnary)
     (hchallenges : ComputableInPolyTime challenges encUnary encUnary) :
@@ -3319,10 +2808,14 @@ theorem DDH.multiUserAdaptive_indcpa {setup : ℕ → PMF F.Desc} {users challen
         (F.multiUserAdaptiveGame setup users challenges A false n)
         (F.multiUserAdaptiveGame setup users challenges A true n)) := by
   intro A hA
-  have hmddh := DDH.multiDDH hDDH husers hchallenges
-  have h0 := hmddh _ (F.isPPT_adaptiveToMultiDDH husers hchallenges hA false)
-  have h1 := hmddh _ (F.isPPT_adaptiveToMultiDDH husers hchallenges hA true)
-  negligible using F.advantage_multiUserAdaptiveGame_le_multiDDH setup users challenges A
+  have h0 := hDDH _ (F.isPPT_multiDDHToDDHDistinguisher husers hchallenges
+    (F.isPPT_adaptiveToMultiDDH husers hchallenges hA false))
+  have h1 := hDDH _ (F.isPPT_multiDDHToDDHDistinguisher husers hchallenges
+    (F.isPPT_adaptiveToMultiDDH husers hchallenges hA true))
+  have hord := hDDH.negligible_expected_inv_order
+  have husers_poly : PolynomiallyBounded users := husers.polynomiallyBounded
+  have hchall_poly : PolynomiallyBounded challenges := hchallenges.polynomiallyBounded
+  negligible using F.advantage_multiUserAdaptiveGame_le_ddh setup users challenges A
 
 private theorem isQueryBounded_uncapped_pk {F : DecodablePrimeOrderGroupFamily}
     (d : ℕ → F.Desc) (users challenges Q₀ : ℕ → ℕ)
@@ -3378,9 +2871,10 @@ private theorem isQueryBounded_uncapped_pk {F : DecodablePrimeOrderGroupFamily}
     exact (hqle _).trans (Nat.mul_le_mul_left cq (Nat.pow_le_pow_left (by omega) dq))
   exact hqb.mono hq_le
 
-/-- **Asymptotic uncapped adaptive LR-oracle multi-user ElGamal IND-CPA security under DDH** for
-any polynomial-time group description schedule `d : ℕ → F.Desc`. -/
-theorem DDH.multiUserAdaptiveUncapped_indcpa {d : ℕ → F.Desc} {users : ℕ → ℕ}
+/-- Ideal-sampling step toward `DDH.multiUserAdaptiveUncappedProb_indcpa`, **not** an
+executable-scheme endpoint: `multiUserAdaptiveUncappedGame` draws user keys and encryption
+exponents exactly uniformly from `PMF.uniformOfFintype (ZMod (F.order (d n)))`. -/
+theorem DDH.multiUserAdaptiveUncapped_indcpa_ideal {d : ℕ → F.Desc} {users : ℕ → ℕ}
     (hd : ComputableInPolyTime d encUnary F.encDesc)
     (hDDH : F.DDH (PMF.pure ∘ d))
     (husers : ComputableInPolyTime users encUnary encUnary) :
@@ -3409,12 +2903,369 @@ theorem DDH.multiUserAdaptiveUncapped_indcpa {d : ℕ → F.Desc} {users : ℕ �
     exact unary_mul' (const cq) ((unary_pow dq).comp
       (unary_add' (unary_add' id' hpkBound) (const 1)))
   have hcap := isQueryBounded_uncapped_pk d users challenges Q₀ A hele hqle hbounds (fun _ => rfl)
-  have hneg := DDH.multiUserAdaptive_indcpa hDDH husers hch A hA
+  have hneg := DDH.multiUserAdaptive_indcpa_ideal hDDH husers hch A hA
   refine negligible_of_le hneg fun n => le_of_eq ?_
   rw [F.multiUserAdaptiveUncappedGame_eq_multiUserAdaptiveGame_of_isQueryBounded
       (PMF.pure ∘ d) users challenges A false n (hcap n),
     F.multiUserAdaptiveUncappedGame_eq_multiUserAdaptiveGame_of_isQueryBounded
       (PMF.pure ∘ d) users challenges A true n (hcap n)]
+
+private theorem advantage_adaptiveElGamalProbReply_le (u : ℕ) (d : ℕ → F.Desc) (n : ℕ)
+    (pks : List (F.Carrier (d n))) (bit : Bool) (w : List Bool) (k : List Bool → Game) :
+    Game.advantage ((ProbComp.eval (F.adaptiveElGamalProbReply u d n pks bit w)).bind k)
+      ((F.adaptiveElGamalReply u (d n) pks bit w).bind k) ≤ (1 : ℝ≥0) / 2 ^ n := by
+  unfold adaptiveElGamalProbReply adaptiveElGamalReply
+  cases decodeQueryWord w with
+  | none => simp [ProbComp.eval_pure]
+  | some qry =>
+    by_cases hg : (qry.userIdx < u && F.isElem (d n, qry.leftMsg) &&
+        F.isElem (d n, qry.rightMsg)) = true
+    · have hmsg : F.isElem (d n, if bit then qry.rightMsg else qry.leftMsg) = true := by
+        simp only [Bool.and_eq_true] at hg
+        cases bit
+        · exact hg.1.2
+        · exact hg.2
+      simp only [hg, ite_true]
+      simpa only [PMF.bind_bind, PMF.pure_bind] using
+        F.advantage_single_elGamalEncryptProb_le d n (pks.getD qry.userIdx 0)
+          (if bit then qry.rightMsg else qry.leftMsg) hmsg k
+    · simp [hg, ProbComp.eval_pure]
+
+private theorem advantage_runWith_adaptiveProb_le (u q : ℕ) (d : ℕ → F.Desc) (n : ℕ)
+    (pks : List (F.Carrier (d n))) (bit : Bool) (p : WordOracleComp Unit Bool) :
+    ∀ cnt ≤ q,
+      Game.advantage
+        ((ProbOracleComp.runWith
+          (fun req st => ProbComp.eval (F.adaptiveElGamalProbOracle u q d n pks bit req st))
+          p cnt).map Prod.fst)
+        ((ProbOracleComp.runWith (F.adaptiveElGamalOracle u q (d n) pks bit) p cnt).map Prod.fst) ≤
+        ((q - cnt : ℕ) : ℝ≥0) * ((1 : ℝ≥0) / 2 ^ n) := by
+  induction p with
+  | pure a =>
+    intro cnt _
+    simp [ProbOracleComp.runWith_pure]
+  | liftBind op cont ih =>
+    intro cnt hle
+    cases op with
+    | inl m =>
+      rw [show PFunctor.FreeM.liftBind (Sum.inl m) cont =
+        OracleComp.query (Sum.inl m) >>= cont from rfl,
+        ← ProbOracleComp.sample_unifFin, ProbOracleComp.runWith_sample_bind,
+        ProbOracleComp.runWith_sample_bind, PMF.map_bind, PMF.map_bind]
+      exact Game.advantage_bind_le_nnreal _ _ _ fun a => ih a cnt hle
+    | inr req =>
+      rw [show PFunctor.FreeM.liftBind (Sum.inr req) cont =
+        ProbOracleComp.query req >>= cont from rfl]
+      by_cases hlt : cnt < q
+      · simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+          adaptiveElGamalProbOracle, adaptiveElGamalOracle, hlt, ite_true, pmf_norm]
+        have hhead := F.advantage_adaptiveElGamalProbReply_le u d n pks bit req.2 fun ans =>
+          (ProbOracleComp.runWith
+            (fun r s => ProbComp.eval (F.adaptiveElGamalProbOracle u q d n pks bit r s))
+            (cont ans) (cnt + 1)).map Prod.fst
+        have htail := Game.advantage_bind_le_nnreal
+          (F.adaptiveElGamalReply u (d n) pks bit req.2) _ _ fun ans => ih ans (cnt + 1) hlt
+        refine (Game.advantage_triangle _ _ _).trans ((add_le_add hhead htail).trans_eq ?_)
+        have hsub : q - cnt = (q - (cnt + 1)) + 1 := by omega
+        rw [hsub]
+        push_cast
+        ring
+      · simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+          adaptiveElGamalProbOracle, adaptiveElGamalOracle, hlt, ite_false, pmf_norm]
+        exact ih [] cnt hle
+
+/-- Explicit sampling-error distance between executable `ProbComp` `multiUserAdaptiveProbGame`
+(using `F.sampleExp` and `F.elGamalEncryptProb`) and ideal `multiUserAdaptiveGame`. -/
+theorem advantage_multiUserAdaptiveProbGame_multiUserAdaptiveGame_le (d : ℕ → F.Desc)
+    (users challenges : ℕ → ℕ) (A : ℕ → List Bool → WordOracleComp Unit Bool)
+    (bit : Bool) (n : ℕ) :
+    Game.advantage (ProbComp.eval (F.multiUserAdaptiveProbGame d users challenges A bit n))
+      (F.multiUserAdaptiveGame (PMF.pure ∘ d) users challenges A bit n) ≤
+      (users n + challenges n : ℝ≥0) / 2 ^ n := by
+  let k_α : List (ZMod (F.order (d n))) → Game := fun α =>
+    let pks := α.map fun a => a • F.generator (d n)
+    (ProbOracleComp.runWith
+      (fun req st =>
+        ProbComp.eval (F.adaptiveElGamalProbOracle (users n) (challenges n) d n pks bit req st))
+      (A n (encMultiUserPKInput F.toPrimeOrderGroupFamily ⟨n, d n, pks⟩)) 0).map Prod.fst
+  have hrep_map :
+      ProbComp.eval (OracleComp.replicate (users n)
+        ((Nat.cast : ℕ → ZMod (F.order (d n))) <$> F.sampleExp n (d n))) =
+      (ProbComp.eval (OracleComp.replicate (users n) (F.sampleExp n (d n)))).map
+        (List.map Nat.cast) := by
+    simp [OracleComp.replicate_map, ProbComp.eval_map]
+  have hkeys : Game.advantage
+      (ProbComp.eval (F.multiUserAdaptiveProbGame d users challenges A bit n))
+      ((PMF.iid (PMF.uniformOfFintype (ZMod (F.order (d n)))) (users n)).bind
+        fun α => k_α (List.ofFn α)) ≤ (users n : ℝ≥0) * (1 / 2 ^ n) := by
+    have hmap := Game.advantage_replicate_iid_le (users n)
+      ((Nat.cast : ℕ → ZMod (F.order (d n))) <$> F.sampleExp n (d n))
+      (PMF.uniformOfFintype (ZMod (F.order (d n))))
+      (fun k => by
+        rw [ProbComp.eval_map, PMF.bind_map]
+        exact F.advantage_bind_sampleExp_le n (d n) k) k_α
+    rw [hrep_map, PMF.bind_map] at hmap
+    have hlhs : ProbComp.eval (F.multiUserAdaptiveProbGame d users challenges A bit n) =
+        (ProbComp.eval (OracleComp.replicate (users n) (F.sampleExp n (d n)))).bind
+          (k_α ∘ List.map Nat.cast) := by
+      unfold multiUserAdaptiveProbGame
+      simp only [ProbComp.eval_bind, ProbComp.eval_pure, ProbOracleComp.eval_runState,
+        ← PMF.bind_pure_comp, k_α, Function.comp_def, List.map_map]
+      refine congrArg _ (funext fun xs => ?_)
+      have hm : (do let a ← xs; pure (a : ZMod (F.order (d n)))) = xs.map Nat.cast := by
+        simp [List.map_eq_flatMap]
+      rw [hm, List.map_map]
+      rfl
+    rw [hlhs]
+    exact hmap
+  have hq : Game.advantage
+      ((PMF.iid (PMF.uniformOfFintype (ZMod (F.order (d n)))) (users n)).bind
+        fun α => k_α (List.ofFn α))
+      (F.multiUserAdaptiveGame (PMF.pure ∘ d) users challenges A bit n) ≤
+      (challenges n : ℝ≥0) * (1 / 2 ^ n) := by
+    simp only [multiUserAdaptiveGame, Function.comp_apply, PMF.monad_bind_eq_bind, PMF.pure_bind]
+    refine Game.advantage_bind_le_nnreal _ _ _ fun α => ?_
+    simpa only [k_α, List.map_ofFn, Function.comp_def, Nat.sub_zero] using
+      F.advantage_runWith_adaptiveProb_le (users n) (challenges n) d n
+        (List.ofFn fun i => α i • F.generator (d n)) bit
+        (A n (encMultiUserPKInput F.toPrimeOrderGroupFamily
+          ⟨n, d n, List.ofFn fun i => α i • F.generator (d n)⟩)) 0 (Nat.zero_le _)
+  exact (Game.advantage_triangle _ _ _).trans ((add_le_add hkeys hq).trans_eq (by ring))
+
+private theorem advantage_multiUserAdaptiveProbGame_le_ideal (F : DecodablePrimeOrderGroupFamily)
+    (d : ℕ → F.Desc) (users challenges : ℕ → ℕ)
+    (A : ℕ → List Bool → WordOracleComp Unit Bool) (n : ℕ) :
+    Game.advantage
+        (ProbComp.eval (F.multiUserAdaptiveProbGame d users challenges A false n))
+        (ProbComp.eval (F.multiUserAdaptiveProbGame d users challenges A true n)) ≤
+      Game.advantage
+        (F.multiUserAdaptiveGame (PMF.pure ∘ d) users challenges A false n)
+        (F.multiUserAdaptiveGame (PMF.pure ∘ d) users challenges A true n) +
+      2 * ((users n + challenges n : ℝ≥0) / 2 ^ n) := by
+  have hp0 :=
+    F.advantage_multiUserAdaptiveProbGame_multiUserAdaptiveGame_le d users challenges A false n
+  have hp1 :=
+    F.advantage_multiUserAdaptiveProbGame_multiUserAdaptiveGame_le d users challenges A true n
+  refine (Game.advantage_triangle _
+    (F.multiUserAdaptiveGame (PMF.pure ∘ d) users challenges A false n) _).trans ?_
+  refine (add_le_add hp0 (Game.advantage_triangle _
+    (F.multiUserAdaptiveGame (PMF.pure ∘ d) users challenges A true n) _)).trans ?_
+  rw [Game.advantage_comm (F.multiUserAdaptiveGame (PMF.pure ∘ d) users challenges A true n)]
+  exact (add_le_add le_rfl (add_le_add le_rfl hp1)).trans_eq (by ring)
+
+/-- Unconditional tight concrete reduction from executable `ProbComp` adaptive LR-oracle
+multi-user ElGamal (`multiUserAdaptiveProbGame`, using `F.sampleExp` and `F.elGamalEncryptProb`)
+to single-instance `DDH`, with factor `2` on left-vs-right `advantage` and zero
+`users n * challenges n` hybrid loss. -/
+theorem advantage_multiUserAdaptiveProbGame_le_ddh (d : ℕ → F.Desc) (users challenges : ℕ → ℕ)
+    (A : ℕ → List Bool → WordOracleComp Unit Bool) (n : ℕ) :
+    Game.advantage
+        (ProbComp.eval (F.multiUserAdaptiveProbGame d users challenges A false n))
+        (ProbComp.eval (F.multiUserAdaptiveProbGame d users challenges A true n)) ≤
+      Game.advantage
+        (F.ddhRealGame (PMF.pure ∘ d) (F.multiDDHToDDHDistinguisher users challenges
+          (F.adaptiveToMultiDDH users challenges A false)) n)
+        (F.ddhRandomGame (PMF.pure ∘ d) (F.multiDDHToDDHDistinguisher users challenges
+          (F.adaptiveToMultiDDH users challenges A false)) n) +
+      Game.advantage
+        (F.ddhRealGame (PMF.pure ∘ d) (F.multiDDHToDDHDistinguisher users challenges
+          (F.adaptiveToMultiDDH users challenges A true)) n)
+        (F.ddhRandomGame (PMF.pure ∘ d) (F.multiDDHToDDHDistinguisher users challenges
+          (F.adaptiveToMultiDDH users challenges A true)) n) +
+      2 * ((F.order (d n) : ℝ≥0)⁻¹ +
+        (2 * users n * (1 + 2 * challenges n) : ℝ≥0) / 2 ^ n) +
+      2 * ((users n + challenges n : ℝ≥0) / 2 ^ n) := by
+  have hid := F.advantage_multiUserAdaptiveGame_le_ddh (PMF.pure ∘ d) users challenges A n
+  simp only [Function.comp_apply, PMF.pure_apply, ite_mul, one_mul, zero_mul,
+    tsum_ite_eq, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast] at hid
+  exact (F.advantage_multiUserAdaptiveProbGame_le_ideal d users challenges A n).trans
+    (add_le_add hid le_rfl)
+
+/-- Conditional reduction step helper for ideal-sampling `multiUserAdaptiveGame`, **not** a
+standalone concrete computational security endpoint (`#5293`) and **not** using executable
+`sampleExp` / `elGamalEncryptProb`: transfers a caller-supplied `(WithinDDH, ε_ddh)` bound across
+`multiDDHToDDHDistinguisher ∘ adaptiveToMultiDDH`, assuming `hMap`. Any computational instantiation
+of `WithinAdapt` and `WithinDDH` must bound encoded machine description size (`#5285`). -/
+theorem DDH.multiUserAdaptive_indistinguishableWithin_of_reduction_ideal
+    {AdaptRes DDHRes : Type*} {setup : ℕ → PMF F.Desc} {users challenges : ℕ → ℕ}
+    {WithinAdapt : ℕ → AdaptRes → (ℕ → List Bool → WordOracleComp Unit Bool) → Prop}
+    {WithinDDH : ℕ → DDHRes → F.DDHDistinguisher → Prop}
+    {mapRes : ℕ → AdaptRes → DDHRes} {ε_ddh : ℕ → DDHRes → ℝ≥0}
+    (hDDH : IndistinguishableWithin (F.ddhRealGame setup) (F.ddhRandomGame setup)
+      WithinDDH ε_ddh)
+    (hMap : ∀ n r A bit, WithinAdapt n r A →
+      WithinDDH n (mapRes n r)
+        (F.multiDDHToDDHDistinguisher users challenges
+          (F.adaptiveToMultiDDH users challenges A bit))) :
+    IndistinguishableWithin
+      (F.multiUserAdaptiveGame setup users challenges · false)
+      (F.multiUserAdaptiveGame setup users challenges · true)
+      WithinAdapt
+      (fun n r =>
+        2 * (ε_ddh n (mapRes n r) +
+          (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal +
+          (2 * users n * (1 + 2 * challenges n) : ℝ≥0) / 2 ^ n)) := by
+  intro n r A hA
+  have h0 := hDDH n (mapRes n r) _ (hMap n r A false hA)
+  have h1 := hDDH n (mapRes n r) _ (hMap n r A true hA)
+  refine (F.advantage_multiUserAdaptiveGame_le_ddh setup users challenges A n).trans ?_
+  calc _ ≤ ε_ddh n (mapRes n r) + ε_ddh n (mapRes n r) + _ :=
+        add_le_add (add_le_add h0 h1) le_rfl
+    _ = _ := by ring
+
+/-- Conditional reduction step helper for executable `ProbComp` `multiUserAdaptiveProbGame`,
+**not** a standalone concrete computational security endpoint (`#5293`): transfers a caller-supplied
+`(WithinDDH, ε_ddh)` bound across `multiDDHToDDHDistinguisher ∘ adaptiveToMultiDDH`, assuming
+`hMap`. Any computational instantiation of `WithinAdapt` and `WithinDDH` must bound encoded machine
+description size (`#5285`). -/
+theorem DDH.multiUserAdaptiveProb_indistinguishableWithin_of_reduction
+    {AdaptRes DDHRes : Type*} {d : ℕ → F.Desc} {users challenges : ℕ → ℕ}
+    {WithinAdapt : ℕ → AdaptRes → (ℕ → List Bool → WordOracleComp Unit Bool) → Prop}
+    {WithinDDH : ℕ → DDHRes → F.DDHDistinguisher → Prop}
+    {mapRes : ℕ → AdaptRes → DDHRes} {ε_ddh : ℕ → DDHRes → ℝ≥0}
+    (hDDH : IndistinguishableWithin (F.ddhRealGame (PMF.pure ∘ d))
+      (F.ddhRandomGame (PMF.pure ∘ d)) WithinDDH ε_ddh)
+    (hMap : ∀ n r A bit, WithinAdapt n r A →
+      WithinDDH n (mapRes n r)
+        (F.multiDDHToDDHDistinguisher users challenges
+          (F.adaptiveToMultiDDH users challenges A bit))) :
+    IndistinguishableWithin
+      (fun A n => ProbComp.eval (F.multiUserAdaptiveProbGame d users challenges A false n))
+      (fun A n => ProbComp.eval (F.multiUserAdaptiveProbGame d users challenges A true n))
+      WithinAdapt
+      (fun n r =>
+        2 * (ε_ddh n (mapRes n r) +
+          (F.order (d n) : ℝ≥0)⁻¹ +
+          (2 * users n * (1 + 2 * challenges n) : ℝ≥0) / 2 ^ n) +
+          2 * ((users n + challenges n : ℝ≥0) / 2 ^ n)) := by
+  intro n r A hA
+  have h0 := hDDH n (mapRes n r) _ (hMap n r A false hA)
+  have h1 := hDDH n (mapRes n r) _ (hMap n r A true hA)
+  refine (F.advantage_multiUserAdaptiveProbGame_le_ddh d users challenges A n).trans ?_
+  calc _ ≤ ε_ddh n (mapRes n r) + ε_ddh n (mapRes n r) + _ + _ :=
+        add_le_add (add_le_add (add_le_add h0 h1) le_rfl) le_rfl
+    _ = _ := by ring
+
+private theorem length_of_eval_replicate_ne_zero {α : Type} (prog : ProbComp α) :
+    ∀ (m : ℕ) (xs : List α), (ProbComp.eval (OracleComp.replicate m prog)) xs ≠ 0 →
+      xs.length = m
+  | 0, xs, h => by
+    simp only [OracleComp.replicate_zero, ProbComp.eval_pure, PMF.pure_apply, ne_eq,
+      ite_eq_right_iff, one_ne_zero, imp_false, Classical.not_not] at h
+    simp [h]
+  | m + 1, xs, h => by
+    have hmem : xs ∈ (ProbComp.eval (OracleComp.replicate (m + 1) prog)).support := h
+    simp only [OracleComp.replicate_succ, pmf_norm, PMF.mem_support_bind_iff,
+      PMF.mem_support_map_iff] at hmem
+    obtain ⟨_, _, _, ht, rfl⟩ := hmem
+    simp [length_of_eval_replicate_ne_zero prog m _ ht]
+
+/-- On any adversary making at most `challenges n` oracle queries, the uncapped executable
+`ProbComp` adaptive LR game agrees identically with `multiUserAdaptiveProbGame`. -/
+theorem multiUserAdaptiveUncappedProbGame_eq_multiUserAdaptiveProbGame_of_isQueryBounded
+    (d : ℕ → F.Desc) (users challenges : ℕ → ℕ)
+    (A : ℕ → List Bool → WordOracleComp Unit Bool) (bit : Bool) (n : ℕ)
+    (hq : ∀ pks : List (F.Carrier (d n)), pks.length = users n →
+      (A n (encMultiUserPKInput F.toPrimeOrderGroupFamily ⟨n, d n, pks⟩)).IsQueryBounded
+        (challenges n)) :
+    ProbComp.eval (F.multiUserAdaptiveUncappedProbGame d users A bit n) =
+      ProbComp.eval (F.multiUserAdaptiveProbGame d users challenges A bit n) := by
+  unfold multiUserAdaptiveUncappedProbGame multiUserAdaptiveProbGame
+  simp only [ProbComp.eval_bind, ProbComp.eval_pure, ProbOracleComp.eval_runState]
+  ext b
+  simp only [PMF.bind_apply]
+  refine tsum_congr fun α => ?_
+  by_cases hα : (ProbComp.eval (OracleComp.replicate (users n) (F.sampleExp n (d n)))) α = 0
+  · simp [hα]
+  · congr 1
+    let pks := α.map fun a => (a : ZMod (F.order (d n))) • F.generator (d n)
+    let reply : List Bool → PMF (List Bool) :=
+      fun w => ProbComp.eval (F.adaptiveElGamalProbReply (users n) d n pks bit w)
+    have hpks_len : pks.length = users n := by
+      simp [pks, length_of_eval_replicate_ne_zero _ (users n) α hα]
+    have hor : (fun req st =>
+        ProbComp.eval (F.adaptiveElGamalProbOracle (users n) (challenges n) d n pks bit req st)) =
+        fun req cnt => if cnt < challenges n then (reply req.2).map (·, cnt + 1)
+          else PMF.pure ([], cnt) := by
+      funext req cnt
+      dsimp only [adaptiveElGamalProbOracle, reply]
+      split_ifs <;> simp [ProbComp.eval_pure, ← PMF.bind_pure_comp]
+    have hunc : (fun req st =>
+        ProbComp.eval (F.adaptiveElGamalUncappedProbOracle (users n) d n pks bit req st)) =
+        fun req _ => (reply req.2).map (·, ()) := by
+      funext req _
+      simp [adaptiveElGamalUncappedProbOracle, reply, ← PMF.bind_pure_comp]
+    have heq := runWith_capped_eq_uncapped_of_isQueryBounded (challenges n) reply
+      (hq pks hpks_len) 0 (by omega)
+    rw [← hor, ← hunc] at heq
+    have hres :
+        (ProbOracleComp.runWith (fun req st => ProbComp.eval
+          (F.adaptiveElGamalUncappedProbOracle (users n) d n pks bit req st))
+          (A n (encMultiUserPKInput F.toPrimeOrderGroupFamily ⟨n, d n, pks⟩)) ()).bind
+          (fun x => PMF.pure x.1) =
+        (ProbOracleComp.runWith (fun req st => ProbComp.eval
+          (F.adaptiveElGamalProbOracle (users n) (challenges n) d n pks bit req st))
+          (A n (encMultiUserPKInput F.toPrimeOrderGroupFamily ⟨n, d n, pks⟩)) 0).bind
+          (fun x => PMF.pure x.1) := by
+      simpa only [← PMF.bind_pure_comp, Function.comp_def] using heq.symm
+    exact congrArg (fun m : PMF Bool => m b) hres
+
+/-- Uniform `IsOraclePPT` IND-CPA security for executable `ProbComp` query-capped adaptive
+LR-oracle multi-user, multi-challenge group-element ElGamal (`multiUserAdaptiveProbGame`, using
+`F.sampleExp` and `F.elGamalEncryptProb`) under `F.DDH (PMF.pure ∘ d)`. -/
+theorem DDH.multiUserAdaptiveProb_indcpa {d : ℕ → F.Desc} {users challenges : ℕ → ℕ}
+    (hDDH : F.DDH (PMF.pure ∘ d))
+    (husers : ComputableInPolyTime users encUnary encUnary)
+    (hchallenges : ComputableInPolyTime challenges encUnary encUnary) :
+    ∀ A : ℕ → List Bool → WordOracleComp Unit Bool, IsOraclePPT encBool A →
+      Negligible (fun n => Game.advantage
+        (ProbComp.eval (F.multiUserAdaptiveProbGame d users challenges A false n))
+        (ProbComp.eval (F.multiUserAdaptiveProbGame d users challenges A true n))) := by
+  intro A hA
+  have hideal := DDH.multiUserAdaptive_indcpa_ideal hDDH husers hchallenges A hA
+  have husers_poly : PolynomiallyBounded users := husers.polynomiallyBounded
+  have hchall_poly : PolynomiallyBounded challenges := hchallenges.polynomiallyBounded
+  negligible using F.advantage_multiUserAdaptiveProbGame_le_ideal d users challenges A
+
+/-- Uniform `IsOraclePPT` IND-CPA security for executable `ProbComp` uncapped adaptive LR-oracle
+multi-user, multi-challenge group-element ElGamal (`multiUserAdaptiveUncappedProbGame`, using
+`F.sampleExp` and `F.elGamalEncryptProb`) for any polynomial-time group description schedule `d`
+under `F.DDH (PMF.pure ∘ d)`. -/
+theorem DDH.multiUserAdaptiveUncappedProb_indcpa {d : ℕ → F.Desc} {users : ℕ → ℕ}
+    (hd : ComputableInPolyTime d encUnary F.encDesc)
+    (hDDH : F.DDH (PMF.pure ∘ d))
+    (husers : ComputableInPolyTime users encUnary encUnary) :
+    ∀ A : ℕ → List Bool → WordOracleComp Unit Bool, IsOraclePPT encBool A →
+      Negligible (fun n => Game.advantage
+        (ProbComp.eval (F.multiUserAdaptiveUncappedProbGame d users A false n))
+        (ProbComp.eval (F.multiUserAdaptiveUncappedProbGame d users A true n))) := by
+  intro A hA
+  obtain ⟨Q₀, _, hQ₀, hbounds⟩ := hA.exists_computable_queryBound
+  obtain ⟨cq, dq, hqle⟩ := polynomiallyBounded_iff_le.mp hQ₀
+  obtain ⟨ce, ke, hele⟩ := F.exists_length_encode_le
+  let dLen : ℕ → ℕ := fun n => (F.encDesc (d n)).length
+  let pkBound : ℕ → ℕ :=
+    fun n => 2 * n + 2 * dLen n + users n * (2 * (ce * (dLen n + 1) ^ ke) + 2) + 2
+  let challenges : ℕ → ℕ := fun n => cq * (n + pkBound n + 1) ^ dq
+  have hdLen : ComputableInPolyTime dLen encUnary encUnary :=
+    (ComputableInPolyTime.encoding_length F.encDesc).comp hd
+  have hpkBound : ComputableInPolyTime pkBound encUnary encUnary := by
+    unfold pkBound
+    polytime
+  have hch : ComputableInPolyTime challenges encUnary encUnary := by
+    unfold challenges
+    polytime
+  have hcap := isQueryBounded_uncapped_pk d users challenges Q₀ A hele hqle hbounds (fun _ => rfl)
+  have hneg := DDH.multiUserAdaptiveProb_indcpa hDDH husers hch A hA
+  refine negligible_of_le hneg fun n => le_of_eq ?_
+  have hcap_n : ∀ pks : List (F.Carrier (d n)), pks.length = users n →
+      (A n (encMultiUserPKInput F.toPrimeOrderGroupFamily ⟨n, d n, pks⟩)).IsQueryBounded
+        (challenges n) :=
+    fun pks hpks => hcap n (d n) (by simp) pks hpks
+  rw [F.multiUserAdaptiveUncappedProbGame_eq_multiUserAdaptiveProbGame_of_isQueryBounded
+      d users challenges A false n hcap_n,
+    F.multiUserAdaptiveUncappedProbGame_eq_multiUserAdaptiveProbGame_of_isQueryBounded
+      d users challenges A true n hcap_n]
 
 end AdaptiveReductions
 

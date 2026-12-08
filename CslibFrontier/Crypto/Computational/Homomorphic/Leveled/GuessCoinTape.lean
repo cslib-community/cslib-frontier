@@ -47,13 +47,15 @@ The original saved state and the `false` ciphertext tag are passed to the guessi
     (evaluateGuess : (ℕ × List Bool × List Bool) → List Bool → Bool)
     (bit : Bool) (chooseCoins encCoins : ℕ)
     (input : ℕ × List (List Bool) × List (List (List Bool))) (tape : List Bool) : Bool :=
-  let artifact := input.2
-  let choice := evaluateChoose (input.1, encPublicKey artifact) (tape.take chooseCoins)
+  let (n, artifact) := input
+  let (pks, _) := artifact
+  let choice := evaluateChoose (n, encPublicKey artifact) (tape.take chooseCoins)
   let remaining := tape.drop chooseCoins
-  let ciphertext := evaluateEncrypt (input.1, artifact.1.getD 0 [],
+  let ciphertext := evaluateEncrypt (n, pks.getD 0 [],
     if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice)
     (remaining.take encCoins)
-  evaluateGuess (input.1, choice.2, false :: ciphertext) (remaining.drop encCoins)
+  evaluateGuess (n, Encryption.ChoiceOut.state choice, false :: ciphertext)
+    (remaining.drop encCoins)
 
 /-- Component laws realize the original adaptive game exactly. No correctness or security
 assumption is needed, and the saved state may depend on the sampled messages. The guessing

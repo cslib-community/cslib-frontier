@@ -15,7 +15,6 @@ public import CslibFrontier.Languages.Probabilistic.Sharing
 public import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Vector
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Tactic.UniformRelabel
@@ -306,65 +305,11 @@ round in `ZMod 2`. -/
 3. Reconstruct `c = bitEquiv (∑ j, c_j)` and output `b2aLocalShare c i b_i^A : ZMod q`. -/
 def b2aProtocol (q m : ℕ) :
     Protocol m (daBitSpec q m) (b2aSchedule q m)
-      (fun _ => ZMod 2) (fun _ => Unit) (fun _ => ZMod q) where
-  sampleCoins _ := pure ()
-  steps :=
-    Steps.oracle (m := m) (spec := daBitSpec q m)
-      (State := fun _ => ZMod 2 × Unit)
-      (Out := fun _ => ZMod q)
-      (op := ()) (parties := Function.Embedding.refl (Fin m))
-      (sc := allToAllSchedule m (spec := daBitSpec q m) (ZMod 2))
-      (fun _ _ => ())
-      (broadcastSteps m (spec := daBitSpec q m)
-        (Msg := ZMod 2)
-        (State := fun i => (ZMod 2 × Unit) ×
-          (Round.oracle (spec := daBitSpec q m) ()
-            (Function.Embedding.refl (Fin m))).Received i)
-        (Out := fun _ => ZMod q)
-        (fun i ((x_i, _), recv) => x_i + (recv i rfl).snd)
-        (fun i (_, recv) msgs =>
-          b2aLocalShare (bitEquiv (∑ j : Fin m, msgs j)) i (recv i rfl).fst))
-
-private def receivedDaBit {q m : ℕ} (i : Fin m) (pair : ZMod q × ZMod 2) :
-    (Round.oracle (spec := daBitSpec q m) ()
-      (Function.Embedding.refl (Fin m))).Received i :=
-  fun _ _ => pair
-
-private theorem deliverOracle_daBit_eq {q m : ℕ}
-    (sh : Fin m → ZMod q × ZMod 2) (i : Fin m) :
-    Round.deliverOracle (spec := daBitSpec q m) (op := ())
-      (Function.Embedding.refl (Fin m)) sh i = receivedDaBit i (sh i) :=
-  Round.received_oracle_ext fun _ hs => congrArg sh hs
-
-private def b2aViewOf {q m : ℕ} (i : Fin m) (x_i : ZMod 2) (pair_i : ZMod q × ZMod 2)
-    (msgs : Fin m → ZMod 2) :
-    PartyView (fun _ => ZMod 2) (fun _ => Unit) (b2aSchedule q m) i where
-  input := x_i
-  coins := ()
-  received := (receivedDaBit i pair_i,
-    receivedScheduleOfInbox (spec := daBitSpec q m) i msgs (allPairs m))
-
-private theorem evalWith_b2aProtocol {q m : ℕ} [NeZero q] (x : Fin m → ZMod 2) :
-    (b2aProtocol q m).evalWith (daBitWorld q m) x =
-      (ProbComp.eval (sampleDaBit q m)).map fun d =>
-        let msgs : Fin m → ZMod 2 := fun j => x j + d.boolShares j
-        let c : Bool := bitEquiv (∑ j : Fin m, msgs j)
-        (fun i => b2aViewOf i (x i) (d.arithShares i, d.boolShares i) msgs,
-         fun i => b2aLocalShare c i (d.arithShares i)) := by
-  rw [Protocol.evalWith_eq]
-  change (ProbComp.eval (OracleComp.pi (fun _ : Fin m => (pure () : ProbComp Unit)))).bind _ = _
-  rw [ProbComp.eval_pi_pure, PMF.pure_bind]
-  simp only [b2aProtocol, daBitWorld, Steps.evalWith_oracle, evalWith_broadcastSteps,
-    ProbComp.eval_map, PMF.bind_map, Function.comp_def, PMF.map_bind, PMF.pure_map]
-  refine congrArg (PMF.map · (ProbComp.eval (sampleDaBit q m))) (funext fun d => ?_)
-  have hm : Round.deliverOracle (spec := daBitSpec q m) (op := ())
-      (Function.Embedding.refl (Fin m)) (fun j => (d.arithShares j, d.boolShares j)) =
-      fun i => receivedDaBit i (d.arithShares i, d.boolShares i) :=
-    funext (deliverOracle_daBit_eq fun j => (d.arithShares j, d.boolShares j))
-  rw [hm]
-  refine Prod.ext rfl (funext fun i => ?_)
-  simp only [Protocol.outputOfView, Steps.outputAt, outputAt_broadcastSteps]
-  rfl
+      (fun _ => ZMod 2) (fun _ => Unit) (fun _ => ZMod q) :=
+  oracleBroadcastProtocol (spec := daBitSpec q m) ()
+    (fun _ _ => ())
+    (fun _ x_i pair => x_i + pair.snd)
+    (fun i msgs pair => b2aLocalShare (bitEquiv (∑ j : Fin m, msgs j)) i pair.fst)
 
 /-- Output correctness of `b2aProtocol`: every supported execution outputs additive `ZMod q`
 shares summing to `((bitEquiv (∑ i, x i)).toNat : ZMod q)`. -/
@@ -373,7 +318,8 @@ theorem sum_output_b2aProtocol {q m : ℕ} [NeZero m] [NeZero q] (x : Fin m → 
       ((i : Fin m) → ZMod q)}
     (hres : res ∈ ((b2aProtocol q m).evalWith (daBitWorld q m) x).support) :
     (∑ i : Fin m, res.snd i) = ((bitEquiv (∑ i : Fin m, x i)).toNat : ZMod q) := by
-  rw [evalWith_b2aProtocol, PMF.mem_support_map_iff] at hres
+  rw [b2aProtocol, evalWith_oracleBroadcastProtocol, daBitWorld, ProbComp.eval_map,
+    PMF.map_comp, PMF.mem_support_map_iff] at hres
   obtain ⟨d, hd, rfl⟩ := hres
   obtain ⟨b, ha, hb⟩ := (mem_support_sampleDaBit_iff d).mp hd
   have hc : bitEquiv (∑ j : Fin m, (x j + d.boolShares j)) =
@@ -381,7 +327,7 @@ theorem sum_output_b2aProtocol {q m : ℕ} [NeZero m] [NeZero q] (x : Fin m → 
     rw [Finset.sum_add_distrib, map_add, show ∑ j : Fin m, d.boolShares j = d.boolSecret from rfl,
       hb, RingEquiv.apply_symm_apply]
     rfl
-  dsimp only
+  dsimp only [Function.comp_def]
   rw [hc]
   exact sum_b2aLocalShare_eq (bitEquiv (∑ j : Fin m, x j)) b d.arithShares ha
 
@@ -405,10 +351,12 @@ noncomputable def b2aSim (q m : ℕ) (I : Finset (Fin m)) :
       let cE ← ProbComp.uniform ((k : (Finset.univ.erase j₀ : Finset (Fin m))) → ZMod 2)
       let msgs : Fin m → ZMod 2 := ProbComp.completeSharesErase j₀ (bitEquiv.symm c) cE
       return fun i =>
-        b2aViewOf i.val (xI i) (b2aLocalShare c i.val (outI i), msgs i.val + xI i) msgs
+        oracleBroadcastView (spec := daBitSpec q m) () i.val (xI i)
+          (b2aLocalShare c i.val (outI i), msgs i.val + xI i) msgs
     else
       return fun i =>
-        b2aViewOf i.val (xI i) (b2aLocalShare c i.val (outI i), xI i) (fun _ => 0)
+        oracleBroadcastView (spec := daBitSpec q m) () i.val (xI i)
+          (b2aLocalShare c i.val (outI i), xI i) (fun _ => 0)
 
 private def b2aCoinsEquiv {q m : ℕ} (jSim : Fin m) (x : Fin m → ZMod 2) :
     (Bool × (Finset.univ.erase jSim → ZMod q) × (Finset.univ.erase jSim → ZMod 2)) ≃
@@ -484,9 +432,9 @@ theorem perfectSemiHonestPrivateProper_b2aProtocol (q m : ℕ) [NeZero m] [NeZer
   have hIc : (Iᶜ : Finset (Fin m)).Nonempty := ⟨j₀, Finset.mem_compl.mpr hj₀⟩
   let jSim : Fin m := hIc.choose
   symm
-  simp only [Protocol.realJoint, evalWith_b2aProtocol, sampleDaBit, idealJoint, b2aFunctionality,
-    b2aSim, hIc, ↓reduceDIte, Finset.restrict, pmf_norm, ProbComp.eval_uniform,
-    ProbComp.eval_sampleAdditiveShares_eq_map_completeSharesErase jSim]
+  simp only [Protocol.realJoint, b2aProtocol, evalWith_oracleBroadcastProtocol, daBitWorld,
+    sampleDaBit, idealJoint, b2aFunctionality, b2aSim, hIc, ↓reduceDIte, Finset.restrict, pmf_norm,
+    ProbComp.eval_uniform, ProbComp.eval_sampleAdditiveShares_eq_map_completeSharesErase jSim]
   relabel_uniform b2aCoinsEquiv jSim x with p
   rcases p with ⟨b, aE, uE⟩
   have hcEq :
@@ -499,7 +447,7 @@ theorem perfectSemiHonestPrivateProper_b2aProtocol (q m : ℕ) [NeZero m] [NeZer
   rw [hcEq, completeSharesErase_add_zmod2, completeSharesErase_b2aLocalShare]
   refine congrArg PMF.pure (Prod.ext ?_ rfl)
   funext i
-  simp only [jSim, Prod.map_apply, Finset.restrict, b2aViewOf, b2aLocalShare_involutive,
+  simp only [jSim, Prod.map_apply, Finset.restrict, oracleBroadcastView, b2aLocalShare_involutive,
     add_right_comm, CharTwo.add_self_eq_zero, zero_add]
 
 /-! ### 4. Extended daBits (`EdaBit`) and Plaintext `A2B` Masked Decomposition -/

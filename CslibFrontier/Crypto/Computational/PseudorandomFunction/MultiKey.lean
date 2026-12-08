@@ -173,7 +173,11 @@ private theorem computableInPolyTime_take_ite {α : Type} {input : α ↪ List B
   ((hquery.length_bits_comp.unary_decide_eq hn).ite_decide hvalue (.const [])).bitsTakeWithInput hn
 
 /-- One handler call is oracle PPT in the caller `((n, aux), key)`, the request and the cache. -/
-private theorem isOraclePPTOn_prfMultiHandler (hfamily : PseudorandomFunction family) (t j : ℕ) :
+private theorem isOraclePPTOn_prfMultiHandler
+    {family : List Bool → List Bool → List Bool}
+    (hfamily : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (t j : ℕ) :
     IsOraclePPTOn (handlerInputEncoding t) (encProd encBits (cacheEncoding t))
       (fun x : HandlerInput t => prfMultiHandler family t j x.1.1.1 x.1.2 x.2.1 x.2.2) := by
   let h1 := ComputableInPolyTime.fst (encProd (encProd encUnary encBits) encBits)
@@ -207,12 +211,15 @@ private theorem isOraclePPTOn_prfMultiHandler (hfamily : PseudorandomFunction fa
     let hblock := (h1.snd'.bitsDropWithInput
       (ComputableInPolyTime.unary_mul' (.const i.val) hn)).bitsTakeWithInput hn
     have hreply := computableInPolyTime_take_ite hn hquery
-      (hfamily.polyTime.comp (hblock.prod hquery))
+      (hfamily.comp (hblock.prod hquery))
     exact (ComputableInPolyTime.isPPTOn (hreply.prod hcache)).isOraclePPTOn
 
 /-- The hybrid reduction is oracle PPT whenever the multi-key adversary is. -/
-theorem isOraclePPT_prfMultiReduction (hfamily : PseudorandomFunction family) (t j : ℕ)
-    {adversary : MultiKeyDistinguisher t} (hadversary : IsOraclePPT encBool adversary) :
+theorem isOraclePPT_prfMultiReduction
+    {family : List Bool → List Bool → List Bool}
+    (hfamily : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (t j : ℕ) {adversary : MultiKeyDistinguisher t} (hadversary : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (prfMultiReduction family t j adversary) := by
   let hcaller := ComputableInPolyTime.fst (encProd (encProd encUnary encBits) encBits) encBits
   let hq := ComputableInPolyTime.snd (encProd (encProd encUnary encBits) encBits) encBits
@@ -626,7 +633,7 @@ theorem PseudorandomFunction.multiKey_constantCount (hfamily : PseudorandomFunct
       (IsOraclePPT encBool) := by
   intro adversary hadversary
   refine negligible_of_le (Negligible.sum (Finset.range t) fun j _ =>
-    hfamily.secure _ (isOraclePPT_prfMultiReduction hfamily t j hadversary)) fun n => ?_
+    hfamily.secure _ (isOraclePPT_prfMultiReduction hfamily.polyTime t j hadversary)) fun n => ?_
   simpa only [Finset.sum_apply] using
     advantage_prfMultiRealGame_prfMultiIdealGame_le hfamily.length_eq adversary n
 

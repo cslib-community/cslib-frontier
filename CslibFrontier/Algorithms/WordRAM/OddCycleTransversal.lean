@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.Layout
 public import CslibFrontier.Computability.WordRAM.Time
 import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.Outer
-import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.Validity
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -43,9 +42,10 @@ k`) at `sepAddr n 0 .. sepAddr n (n - 1)` together with a proper Boolean colouri
 
 The implementation is factored under `CslibFrontier.Algorithms.WordRAM.OddCycleTransversal`
 into `Layout` (pure input encoding and workspace offsets; publicly re-exported here), `Range`,
-`NetworkProg`, `CompressProg`, parallel verification modules `MinSep`, `Validity`, `Cost`, and
-`LeafSubroutines`, `CompressSpec`, and `Outer` (all imported privately here so downstream callers
-load only the slim public API).
+`NetworkProg`, parallel branches `Cost` -> `MinSep` (split-network cost and framed min-cut spec)
+and `CompressProg` -> `LeafSubroutines` (compression-leaf/odometer programs and framed subroutine
+specs), `CompressSpec`, and `Outer` (all imported privately here so downstream callers load only
+the slim public API).
 
 ## Main definitions
 
@@ -129,7 +129,7 @@ theorem exists_oct_program :
       Fits w (octWorkspace ((Memory.State.init words).mem 1)) := by
     rw [hs₀_1]
     exact ⟨by simp [Memory.State.init, words, length_encodeInput]; omega, hw⟩
-  have hv := validHistory_octProg (G := G) hw hk
+  have hv := (octProg_framedTriple G hw hk).validHistory
   obtain ⟨y, steps, hruns, hhalt, hmem, _, hbound⟩ :=
     hprog w () words (fun j => Fin.elim0 j) (Nat.zero_le _) hlen_fit hin_fit hsafe hv
   rw [clientResult_width w (octProg ())] at hhalt

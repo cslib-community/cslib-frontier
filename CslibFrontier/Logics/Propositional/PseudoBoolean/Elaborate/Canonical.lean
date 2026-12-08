@@ -256,10 +256,6 @@ private def kt (t : ℕ × Literal ℕ) : KTerm := ⟨termVar t, termPos t, t.1�
 
 @[simp] private theorem fst_tk (t : KTerm) : (tk t).1 = t.coeff := rfl
 
-private theorem ofKey_terms (k : Key) : (ofKey k).terms = k.1.toList.map tk := rfl
-
-private theorem ofKey_degree (k : Key) : (ofKey k).degree = k.2 := rfl
-
 /-- A well-formed canonical form: its terms sorted strictly by variable, with positive
 coefficients. -/
 private def Key.WF (k : Key) : Prop :=

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.DecisionTree.Basic
 public import CslibFrontier.Probability.Fooling.DecisionTree.Separation
 public import CslibFrontier.Probability.KWiseIndependent
-public import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Probability.Fooling
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect

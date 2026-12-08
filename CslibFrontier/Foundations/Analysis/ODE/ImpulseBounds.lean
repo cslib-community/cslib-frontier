@@ -423,12 +423,6 @@ private theorem sum_sq_eq_sum_mulVec_single [DecidableEq m] {k : Type*} [Fintype
   exact Finset.sum_comm
 
 omit [DecidableEq n] [Fintype p] in
-/-- `vᵀ (Bᵀ W B) v = (B v)ᵀ W (B v)`. -/
-private theorem dotProduct_transpose_mul_mul_mulVec (B : Matrix n m ℝ) (W : Matrix n n ℝ)
-    (v : m → ℝ) : v ⬝ᵥ (Bᵀ * W * B) *ᵥ v = B *ᵥ v ⬝ᵥ W *ᵥ (B *ᵥ v) := by
-  rw [← mulVec_mulVec, ← mulVec_mulVec, dotProduct_mulVec, vecMul_transpose]
-
-omit [DecidableEq n] [Fintype p] in
 /-- `tr (Bᵀ W B) = ∑ⱼ (B eⱼ)ᵀ W (B eⱼ)`. -/
 private theorem trace_eq_sum [DecidableEq m] (B : Matrix n m ℝ) (W : Matrix n n ℝ) :
     trace (Bᵀ * W * B) = ∑ j, B *ᵥ Pi.single j 1 ⬝ᵥ W *ᵥ (B *ᵥ Pi.single j 1) := by
