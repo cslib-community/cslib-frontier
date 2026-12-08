@@ -331,8 +331,7 @@ consecutive uniform draws along nested products when needed, applies
 `uniformOfFintype_bind_bijective` / `uniformOfFintype_map_bijective`, and auto-discharges standard
 bijectivities. With `←`, relabels the left-hand draw directly while keeping the original
 `LHS = RHS` orientation on any open continuation subgoal. -/
-syntax (name := relabelUniform)
-  "relabel_uniform " ("← ")? term (" with " ident)? : tactic
+syntax (name := relabelUniform) "relabel_uniform " ("← ")? term (" with " ident)? : tactic
 
 @[inherit_doc relabelUniform]
 elab_rules : tactic
