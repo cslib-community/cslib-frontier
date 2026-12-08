@@ -954,7 +954,8 @@ private lemma computableInO_slowdown_blkDiv (k : ℕ) (t : ℕ → ℕ) :
       (encProd encBits encBits) encUnary
       (fun p => p.1.length + t p.1.length + p.2.length)
       (fun p => p.1.length + t p.1.length + p.2.length) :=
-  ((ComputableInO.bitsLengthDivConst (k := k + 1) (by omega)).comp (ComputableInO.snd encBits encBits)).mono 4
+  ((ComputableInO.bitsLengthDivConst (k := k + 1) (by omega)).comp
+    (ComputableInO.snd encBits encBits)).mono 4
     (fun _ => by enc_len) fun _ => by enc_len
 
 private lemma computableInO_slowdownMkZ (k c : ℕ) {t : ℕ → ℕ} {L₀ : List Bool → ℕ}
