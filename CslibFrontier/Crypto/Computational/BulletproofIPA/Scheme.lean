@@ -7,12 +7,8 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
-public import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-public import CslibFrontier.Crypto.Computational.DiscreteLog.Extract
 public import CslibFrontier.Crypto.Protocols.BulletproofIPA
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
@@ -20,22 +16,21 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Repeat
+import CslibFrontier.Crypto.Computational.DiscreteLog.WordArithmetic
 import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Foundations.FieldTheory.Finite.Basic
 import CslibFrontier.Languages.Probabilistic.Repeat
 import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Word-Level Bulletproofs Inner-Product Argument (IPA) and Polynomial-Time Certificates
@@ -50,10 +45,10 @@ Word-level realization of the Bulletproofs inner-product argument (IPA) from
 2. **Generator setup sampling (`ipaSampleGensWord`, `ipaIdealGensLaw`):** fair-coin strict PPT
    word generator sampling (`isPPTOn_ipaSampleGensWord`) within statistical distance
    `(2 * len + 1) / 2 ^ n` of exact independent uniform generators (`closeTo_ipaSampleGensWord`).
-3. **Word-level arithmetic and single-step operations (`invModNat`, `dotProductNat`,
-   `groupMsmWord`, `ipaCommitWord`, `ipaCrossTermsWord`, `ipaFoldGeneratorsWord`,
-   `ipaFoldWitnessWord`, `ipaFoldTargetWord`):** uniform `ComputableInPolyTime` certificates on
-   valid group-element encodings and exact algebraic bridges to `Protocols.BulletproofIPA`.
+3. **Word-level IPA single-step operations (`ipaCommitWord`, `ipaCrossTermsWord`,
+   `ipaFoldWitnessWord`):** uniform `ComputableInPolyTime` certificates on valid group-element
+   encodings and exact algebraic bridges to `Protocols.BulletproofIPA` (built on generic word
+   arithmetic in `DiscreteLog.WordArithmetic`).
 4. **Word-level `k`-round verifier and prover (`ipaVerifyWord`, `ipaProveWord`):** uniform
    `ComputableInPolyTime` multi-round verification and scalar-matrix prover with exact completeness
    (`ipaVerifyWord_ipaProveWord_eq_true`) and faithfulness to `ipaVerify` and `ipaProve`.
@@ -190,6 +185,11 @@ theorem toWord_injective (F : PrimeOrderGroupFamily) (d : F.Desc) (n : ℕ) :
   · exact funext fun i => F.encode_injective d (congrFun hg i)
   · exact funext fun i => F.encode_injective d (congrFun hh i)
 
+/-- Decode a word witness `w` into `IPAWitness (ZMod q) m` by reading its entries modulo `q`. -/
+@[expose] def wordToWitness (q m : ℕ) (w : IPAWitnessWord) : IPAWitness (ZMod q) m where
+  a i := (w.a.getD i.val 0 : ZMod q)
+  b i := (w.b.getD i.val 0 : ZMod q)
+
 end WordTypes
 
 section GeneratorSampling
@@ -197,7 +197,7 @@ section GeneratorSampling
 variable (F : PrimeOrderGroupFamily)
 
 /-- Build `IPAGensWord` of length `len` from `2 * len + 1` natural-number exponents. -/
-@[expose] def ipaGensFromExps (d : F.Desc) (len : ℕ) (exps : List ℕ) : IPAGensWord :=
+private def ipaGensFromExps (d : F.Desc) (len : ℕ) (exps : List ℕ) : IPAGensWord :=
   let gWord := F.encode d (F.generator d)
   let gExps := exps.take len
   let hExps := (exps.drop len).take len
@@ -213,7 +213,7 @@ variable (F : PrimeOrderGroupFamily)
   h i := (exps ⟨len + i.val, by omega⟩) • F.generator d
   u := (exps ⟨2 * len, by omega⟩) • F.generator d
 
-theorem ipaGensFromExps_ofFn (d : F.Desc) (len : ℕ) (exps : Fin (2 * len + 1) → ℕ) :
+private theorem ipaGensFromExps_ofFn (d : F.Desc) (len : ℕ) (exps : Fin (2 * len + 1) → ℕ) :
     F.ipaGensFromExps d len (List.ofFn exps) =
       (F.ipaGensOfExps d len (fun i => (exps i : ZMod (F.order d)))).toWord F d := by
   apply IPAGensWord.ext
@@ -235,17 +235,17 @@ theorem ipaGensFromExps_ofFn (d : F.Desc) (len : ℕ) (exps : Fin (2 * len + 1) 
       List.getElem?_ofFn, dite_eq_left (by omega : 2 * len < 2 * len + 1), Option.getD_some,
       F.smul_encode]
 
-theorem computableInPolyTime_ipaGensFromExps :
+private theorem computableInPolyTime_ipaGensFromExps :
     ComputableInPolyTime
       (fun p : (F.Desc × ℕ) × List ℕ => F.ipaGensFromExps p.1.1 p.1.2 p.2)
       (encProd (encProd F.encDesc encUnary) (encList encNat)) encIPAGensWord := by
   let E := encProd (encProd F.encDesc encUnary) (encList encNat)
   have hd : ComputableInPolyTime (fun p : (F.Desc × ℕ) × List ℕ => p.1.1) E F.encDesc := by
-    fun_prop
+    polytime
   have hlen : ComputableInPolyTime (fun p : (F.Desc × ℕ) × List ℕ => p.1.2) E encUnary := by
-    fun_prop
+    polytime
   have hexps : ComputableInPolyTime (fun p : (F.Desc × ℕ) × List ℕ => p.2) E (encList encNat) := by
-    fun_prop
+    polytime
   have hf : ComputableInPolyTime
       (fun q : ((F.Desc × ℕ) × List ℕ) × ℕ =>
         F.smul (q.1.1.1, q.2, F.encode q.1.1.1 (F.generator q.1.1.1)))
@@ -256,14 +256,14 @@ theorem computableInPolyTime_ipaGensFromExps :
   have hh := ComputableInPolyTime.mapWith hf .id'
     (ComputableInPolyTime.listTakeWithInput
       (ComputableInPolyTime.listDropWithInput hexps hlen) hlen)
-  have hidx : ComputableInPolyTime (fun p : (F.Desc × ℕ) × List ℕ => 2 * p.1.2) E encUnary :=
-    (ComputableInPolyTime.unary_add.comp (hlen.prod hlen)).of_enc_eq fun _ => by simp [Nat.two_mul]
+  have hidx : ComputableInPolyTime (fun p : (F.Desc × ℕ) × List ℕ => 2 * p.1.2) E encUnary := by
+    polytime
   have hget := ComputableInPolyTime.listGetDWithInput (fallback := 0) hexps hidx
   have hu := computableInPolyTime_smul_comp hd hget (computableInPolyTime_encode_generator hd)
   exact (encIPAGensWord_mk_polyTime hg hh hu).of_enc_eq fun _ => rfl
 
 /-- Sample `2 * len + 1` exponents with `F.sampleExp n d` and build encoded IPA generators. -/
-@[expose] noncomputable def ipaSampleGensWord (n : ℕ) (d : F.Desc) (len : ℕ) :
+noncomputable def ipaSampleGensWord (n : ℕ) (d : F.Desc) (len : ℕ) :
     ProbComp IPAGensWord := do
   let exps ← OracleComp.replicate (2 * len + 1) (F.sampleExp n d)
   return F.ipaGensFromExps d len exps
@@ -273,17 +273,14 @@ theorem isPPTOn_ipaSampleGensWord :
     IsPPTOn (encProd encUnary (encProd F.encDesc encUnary)) encIPAGensWord
       (fun input => F.ipaSampleGensWord input.1 input.2.1 input.2.2) := by
   let E := encProd encUnary (encProd F.encDesc encUnary)
-  have hn : ComputableInPolyTime (fun x : ℕ × F.Desc × ℕ => x.1) E encUnary := by fun_prop
-  have hd : ComputableInPolyTime (fun x : ℕ × F.Desc × ℕ => x.2.1) E F.encDesc := by fun_prop
-  have hlen : ComputableInPolyTime (fun x : ℕ × F.Desc × ℕ => x.2.2) E encUnary := by fun_prop
-  have h2 : ComputableInPolyTime (fun x : ℕ × F.Desc × ℕ => 2 * x.2.2) E encUnary :=
-    (ComputableInPolyTime.unary_add.comp (hlen.prod hlen)).of_enc_eq fun _ => by simp [Nat.two_mul]
-  have hcnt : ComputableInPolyTime (fun x : ℕ × F.Desc × ℕ => 2 * x.2.2 + 1) E encUnary :=
-    ComputableInPolyTime.unary_add.comp (h2.prod (.const 1))
+  have hn : ComputableInPolyTime (fun x : ℕ × F.Desc × ℕ => x.1) E encUnary := by polytime
+  have hd : ComputableInPolyTime (fun x : ℕ × F.Desc × ℕ => x.2.1) E F.encDesc := by polytime
+  have hcnt : ComputableInPolyTime (fun x : ℕ × F.Desc × ℕ => 2 * x.2.2 + 1) E encUnary := by
+    polytime
   have hs := (F.isPPTOn_sampleExp hn hd).replicate hcnt
   have hfst : ComputableInPolyTime (fun p : (ℕ × F.Desc × ℕ) × List ℕ => ((p.1.2.1, p.1.2.2), p.2))
       (encProd E (encList encNat)) (encProd (encProd F.encDesc encUnary) (encList encNat)) := by
-    fun_prop
+    polytime
   have hf : ComputableInPolyTime (fun p : (ℕ × F.Desc × ℕ) × List ℕ =>
       F.ipaGensFromExps p.1.2.1 p.1.2.2 p.2) (encProd E (encList encNat)) encIPAGensWord :=
     (F.computableInPolyTime_ipaGensFromExps.comp hfst).of_enc_eq fun _ => rfl
@@ -297,9 +294,8 @@ of length `len`. -/
 theorem mem_support_ipaSampleGensWord (n : ℕ) (d : F.Desc) (len : ℕ) {gw : IPAGensWord}
     (hgw : gw ∈ (ProbComp.eval (F.ipaSampleGensWord n d len)).support) :
     ∃ gens : IPAGens (ZMod (F.order d)) (F.Carrier d) len, gw = gens.toWord F d := by
-  simp only [ipaSampleGensWord, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hgw
-  obtain ⟨exps, hexps, rfl⟩ := hgw
+  dsimp only [ipaSampleGensWord] at hgw
+  supp_cases hgw with ⟨exps, hexps, rfl⟩
   obtain ⟨hlen, _⟩ := (ProbComp.mem_support_replicate_iff _ _ _).mp hexps
   let v : Fin (2 * len + 1) → ℕ := fun i => exps.getD i.val 0
   have hv : List.ofFn v = exps := by
@@ -348,150 +344,8 @@ section WordArithmetic
 
 variable (F : PrimeOrderGroupFamily)
 
-/-- Multiplicative inverse modulo prime `q`, computed via Fermat's little theorem. -/
-@[expose] def invModNat (q x : ℕ) : ℕ :=
-  (x % q) ^ (q - 2) % q
-
-/-- Modulo a prime `q`, `invModNat q x` equals `(x : ZMod q)⁻¹` whenever `(x : ZMod q) ≠ 0`. -/
-theorem invModNat_cast {q : ℕ} [Fact q.Prime] {x : ℕ} (hx : (x : ZMod q) ≠ 0) :
-    (invModNat q x : ZMod q) = (x : ZMod q)⁻¹ := by
-  simp only [invModNat, ZMod.natCast_mod, Nat.cast_pow]
-  exact ZMod.pow_card_sub_two_eq_inv hx
-
-private lemma invModNat_unit_val {q : ℕ} (hq : q.Prime) (x : (ZMod q)ˣ) :
-    invModNat q x.val.val = (x⁻¹ : _).val.val := by
-  suffices h : ∀ [Fact q.Prime], invModNat q x.val.val = (x⁻¹ : _).val.val from @h ⟨hq⟩
-  intro _
-  have hx0 : ((x.val.val : ℕ) : ZMod q) = x.val := ZMod.natCast_zmod_val x.val
-  have hlt : invModNat q x.val.val < q := by simp only [invModNat]; exact Nat.mod_lt _ hq.pos
-  have hc := invModNat_cast (q := q) (x := x.val.val) (by rw [hx0]; exact x.ne_zero)
-  rw [hx0, ← Units.val_inv_eq_inv_val] at hc
-  have hv := congrArg ZMod.val hc
-  rwa [ZMod.val_natCast_of_lt hlt] at hv
-
-/-- Modular dot product `∑ a_i * b_i % q` on natural-number lists. -/
-@[expose] def dotProductNat (q : ℕ) (a b : List ℕ) : ℕ :=
-  (a.zip b).foldl (fun acc p => (acc + p.1 * p.2) % q) 0
-
-@[fun_prop]
-theorem computableInPolyTime_invModNat {α : Type} {enc : α ↪ List Bool}
-    {d : α → F.Desc} {x : α → ℕ}
-    (hd : ComputableInPolyTime d enc F.encDesc)
-    (hx : ComputableInPolyTime x enc encNat) :
-    ComputableInPolyTime (fun a => invModNat (F.order (d a)) (x a)) enc encNat := by
-  have hq : ComputableInPolyTime (fun a => F.order (d a)) enc encNat :=
-    F.computableInPolyTime_order.comp hd
-  exact .binary_powMod (.binary_mod' hx hq) (.binary_sub' hq (.const 2)) hq
-    fun a => (F.prime_order (d a)).pos
-
-@[fun_prop]
-theorem computableInPolyTime_dotProductNat {α : Type} {enc : α ↪ List Bool}
-    {d : α → F.Desc} {u v : α → List ℕ}
-    (hd : ComputableInPolyTime d enc F.encDesc)
-    (hu : ComputableInPolyTime u enc (encList encNat))
-    (hv : ComputableInPolyTime v enc (encList encNat)) :
-    ComputableInPolyTime (fun a => dotProductNat (F.order (d a)) (u a) (v a)) enc encNat := by
-  have hq : ComputableInPolyTime (fun a => F.order (d a)) enc encNat :=
-    F.computableInPolyTime_order.comp hd
-  refine ComputableInPolyTime.foldlWith_of_bounded_growth
-    (encA := encProd encNat encNat) (encL := encList (encProd encNat encNat))
-    (encB := encNat) (encP := encNat)
-    (par := fun a => F.order (d a)) (list := fun a => (u a).zip (v a)) (init := fun _ => 0)
-    (step := fun q acc p => (acc + p.1 * p.2) % q) hq (by fun_prop) (.const 0)
-    (ComputableInPolyTime.binary_mod'
-      (ComputableInPolyTime.binary_add' (by fun_prop)
-        (ComputableInPolyTime.binary_mul' (by fun_prop) (by fun_prop))) (by fun_prop))
-    (growth := fun a => (encNat (F.order (d a))).length) hq.polyBounded_length ?_
-  intro a state value _
-  have hlt := Nat.mod_lt (state + value.1 * value.2) (F.prime_order (d a)).pos
-  simp only [encNat_apply, Nat.size_eq_bits_len] at *
-  exact (Nat.size_le_size hlt.le).trans (Nat.le_add_left _ _)
-
-private theorem foldl_dotProductNat_cast (q : ℕ) (l : List (ℕ × ℕ)) (init : ℕ) :
-    ((l.foldl (fun acc p => (acc + p.1 * p.2) % q) init : ℕ) : ZMod q) =
-      (init : ZMod q) + (l.map fun p => (p.1 : ZMod q) * p.2).sum := by
-  induction l generalizing init with
-  | nil => simp
-  | cons p l ih =>
-    rw [List.foldl_cons, ih, List.map_cons, List.sum_cons, ZMod.natCast_mod, Nat.cast_add,
-      Nat.cast_mul, add_assoc]
-
-theorem dotProductNat_ofFn (q n : ℕ) [NeZero q] (a b : Fin n → ZMod q) :
-    (dotProductNat q (List.ofFn fun i => (a i).val) (List.ofFn fun i => (b i).val) : ZMod q) =
-      dotProduct a b := by
-  rw [dotProductNat, foldl_dotProductNat_cast]
-  simp only [Nat.cast_zero, zero_add, dotProduct]
-  have hzip : (List.ofFn fun i => (a i).val).zip (List.ofFn fun i => (b i).val) =
-      List.ofFn fun i => ((a i).val, (b i).val) := by
-    apply List.ext_getElem (by simp)
-    intro i hi _
-    simp only [List.length_zip, List.length_ofFn, min_self] at hi
-    simp only [List.getElem_zip, List.getElem_ofFn]
-  rw [hzip, List.map_ofFn, List.sum_ofFn]
-  exact Finset.sum_congr rfl fun i _ => by
-    simp only [Function.comp_apply, ZMod.natCast_zmod_val]
-
-/-- Multi-scalar group multiplication on encoded element words and natural-number scalars. -/
-@[expose] def groupMsmWord (d : F.Desc) (scalars : List ℕ) (elems : List (List Bool)) : List Bool :=
-  (scalars.zip elems).foldl (fun acc p => F.add (d, acc, F.smul (d, p.1, p.2))) (F.encode d 0)
-
-private theorem foldl_groupMsmWord_encode (d : F.Desc) (pairs : List (ℕ × F.Carrier d))
-    (init : F.Carrier d) :
-    (pairs.map fun p => (p.1, F.encode d p.2)).foldl
-        (fun acc p => F.add (d, acc, F.smul (d, p.1, p.2))) (F.encode d init) =
-      F.encode d (init + (pairs.map fun p => (p.1 : ZMod (F.order d)) • p.2).sum) := by
-  induction pairs generalizing init with
-  | nil => simp
-  | cons p pairs ih =>
-    rw [List.map_cons, List.foldl_cons, F.smul_encode, F.add_encode, ih, List.map_cons,
-      List.sum_cons, add_assoc]
-
-theorem groupMsmWord_ofFn (d : F.Desc) {n : ℕ} (s : Fin n → ZMod (F.order d))
-    (g : Fin n → F.Carrier d) :
-    F.groupMsmWord d (List.ofFn fun i => (s i).val) (List.ofFn fun i => F.encode d (g i)) =
-      F.encode d (∑ i : Fin n, s i • g i) := by
-  rw [groupMsmWord]
-  have hzip : (List.ofFn fun i => (s i).val).zip (List.ofFn fun i => F.encode d (g i)) =
-      (List.ofFn fun i => ((s i).val, g i)).map fun p => (p.1, F.encode d p.2) := by
-    apply List.ext_getElem (by simp)
-    intro i hi _
-    simp only [List.length_zip, List.length_ofFn, min_self] at hi
-    simp only [List.getElem_zip, List.getElem_map, List.getElem_ofFn]
-  rw [hzip, foldl_groupMsmWord_encode, zero_add, List.map_ofFn, List.sum_ofFn]
-  congr 1
-  exact Finset.sum_congr rfl fun i _ => by simp
-
-theorem computableInPolyTime_groupMsmWord_on {α : Type} {enc : α ↪ List Bool}
-    {d : α → F.Desc} {scalars : α → List ℕ} {elems : α → List (List Bool)}
-    (hd : ComputableInPolyTime d enc F.encDesc)
-    (hscalars : ComputableInPolyTime scalars enc (encList encNat))
-    (helems : ComputableInPolyTime elems enc (encList encBits))
-    (hvalid : ∀ a, ∀ e ∈ elems a, e ∈ Set.range (F.encode (d a))) :
-    ComputableInPolyTime (fun a => F.groupMsmWord (d a) (scalars a) (elems a)) enc encBits := by
-  obtain ⟨c, k, hlen⟩ := F.exists_length_encode_le
-  have hfold := (ComputableInPolyTime.foldlWith_spec
-    (encA := encProd encNat encBits) (encL := encList (encProd encNat encBits))
-    (encB := encBits) (encP := F.encDesc)
-    (par := d) (list := fun a => (scalars a).zip (elems a))
-    (init := fun a => F.encode (d a) 0)
-    (step := fun d' acc p => F.add (d', acc, F.smul (d', p.1, p.2)))
-    hd (by fun_prop) (computableInPolyTime_encode_zero hd) (by fun_prop)
-    (fun a _ state => state ∈ Set.range (F.encode (d a)))
-    (fun a => ⟨0, rfl⟩)
-    (by
-      rintro a consumed _ ⟨s, e⟩ hprefix ⟨g, rfl⟩
-      have hmem : (s, e) ∈ (scalars a).zip (elems a) :=
-        hprefix.subset (List.mem_append_right _ (List.mem_singleton_self _))
-      have he : e ∈ elems a := (List.of_mem_zip hmem).2
-      obtain ⟨x, rfl⟩ := hvalid a e he
-      exact ⟨g + (s : ZMod (F.order (d a))) • x, by simp [F.smul_encode, F.add_encode]⟩)
-    (size := fun a => c * ((F.encDesc (d a)).length + 1) ^ k)
-    ((PolyBounded.const c).mul ((hd.polyBounded_length.add (.const 1)).pow k))
-    (by rintro a _ _ _ ⟨g, rfl⟩; simpa using hlen (d a) g)).1
-  exact hfold.of_enc_eq fun _ => rfl
-
 /-- Word-level Pedersen vector commitment `ipaCommit gens w`. -/
-@[expose] def ipaCommitWord (d : F.Desc) (gens : IPAGensWord) (w : IPAWitnessWord) : List Bool :=
+def ipaCommitWord (d : F.Desc) (gens : IPAGensWord) (w : IPAWitnessWord) : List Bool :=
   let gSum := F.groupMsmWord d w.a gens.g
   let hSum := F.groupMsmWord d w.b gens.h
   let z := dotProductNat (F.order d) w.a w.b
@@ -532,10 +386,10 @@ section SingleStepWordOps
 variable (F : PrimeOrderGroupFamily)
 
 /-- Half of `n` computed directly in unary as a count over `List.range n`. -/
-@[expose] def unaryHalf (n : ℕ) : ℕ :=
+private def unaryHalf (n : ℕ) : ℕ :=
   (List.range n).countP fun i => decide (2 * i + 1 < n)
 
-theorem unaryHalf_eq (n : ℕ) : unaryHalf n = n / 2 := by
+private theorem unaryHalf_eq (n : ℕ) : unaryHalf n = n / 2 := by
   unfold unaryHalf
   have hn : n = n / 2 + (n - n / 2) := by omega
   rw [show List.range n = List.range (n / 2 + (n - n / 2)) from congrArg List.range hn]
@@ -550,13 +404,13 @@ theorem unaryHalf_eq (n : ℕ) : unaryHalf n = n / 2 := by
   rw [hzero, Nat.add_zero, List.length_range]
 
 @[fun_prop]
-theorem computableInPolyTime_unaryHalf :
+private theorem computableInPolyTime_unaryHalf :
     ComputableInPolyTime unaryHalf encUnary encUnary := by
   unfold unaryHalf
   fun_prop
 
 /-- Word-level single-round cross-term commitments `(L, R)`. -/
-@[expose] def ipaCrossTermsWord (d : F.Desc) (gens : IPAGensWord)
+def ipaCrossTermsWord (d : F.Desc) (gens : IPAGensWord)
     (w : IPAWitnessWord) : IPARoundWord :=
   let m := unaryHalf gens.g.length
   let q := F.order d
@@ -680,89 +534,8 @@ theorem computableInPolyTime_ipaCrossTermsWord_on {α : Type} {enc : α ↪ List
     fun_prop
   exact (encIPARoundWord_mk_polyTime hcL hcR).of_enc_eq fun _ => rfl
 
-/-- Word-level single-round generator folding on nonzero challenge `x : ℕ`. -/
-@[expose] def ipaFoldGeneratorsWord (d : F.Desc) (gens : IPAGensWord) (x : ℕ) : IPAGensWord :=
-  let m := unaryHalf gens.g.length
-  let q := F.order d
-  let xm := x % q
-  let xi := invModNat q x
-  let g' := ((gens.g.take m).zip (gens.g.drop m)).map fun p =>
-    F.add (d, F.smul (d, xi, p.1), F.smul (d, xm, p.2))
-  let h' := ((gens.h.take m).zip (gens.h.drop m)).map fun p =>
-    F.add (d, F.smul (d, xm, p.1), F.smul (d, xi, p.2))
-  ⟨g', h', gens.u⟩
-
-theorem ipaFoldGeneratorsWord_toWord (d : F.Desc) {k : ℕ}
-    (gens : IPAGens (ZMod (F.order d)) (F.Carrier d) (2 ^ (k + 1)))
-    (x : (ZMod (F.order d))ˣ) :
-    F.ipaFoldGeneratorsWord d (gens.toWord F d) x.val.val =
-      (ipaFoldGenerators gens x).toWord F d := by
-  have hm : unaryHalf (2 ^ (k + 1)) = 2 ^ k := by
-    rw [unaryHalf_eq, Nat.pow_succ, Nat.mul_div_cancel _ (by norm_num)]
-  have hx0 : ((x.val.val : ℕ) : ZMod (F.order d)) = x.val := ZMod.natCast_zmod_val x.val
-  have hxne : ((x.val.val : ℕ) : ZMod (F.order d)) ≠ 0 := by rw [hx0]; exact x.ne_zero
-  have hxi : (invModNat (F.order d) x.val.val : ZMod (F.order d)) = (x⁻¹ : _).val := by
-    rw [invModNat_cast hxne, hx0, Units.val_inv_eq_inv_val]
-  apply IPAGensWord.ext
-  · simp only [ipaFoldGeneratorsWord, IPAGens.toWord, List.length_ofFn, hm,
-      take_ofFn_half, drop_ofFn_half]
-    apply List.ext_getElem
-    · simp
-    · intro i _ hi₂
-      simp only [List.getElem_map, List.getElem_zip, List.getElem_ofFn, F.smul_encode,
-        F.add_encode, ipaFoldGenerators, leftHalf, rightHalf]
-      rw [ZMod.natCast_mod, hx0, hxi]
-  · simp only [ipaFoldGeneratorsWord, IPAGens.toWord, List.length_ofFn, hm,
-      take_ofFn_half, drop_ofFn_half]
-    apply List.ext_getElem
-    · simp
-    · intro i _ hi₂
-      simp only [List.getElem_map, List.getElem_zip, List.getElem_ofFn, F.smul_encode,
-        F.add_encode, ipaFoldGenerators, leftHalf, rightHalf]
-      rw [ZMod.natCast_mod, hx0, hxi]
-  · simp only [ipaFoldGeneratorsWord, IPAGens.toWord, ipaFoldGenerators]
-
-theorem computableInPolyTime_ipaFoldGeneratorsWord_on {α : Type} {enc : α ↪ List Bool}
-    {d : α → F.Desc} {gens : α → IPAGensWord} {x : α → ℕ}
-    (hd : ComputableInPolyTime d enc F.encDesc)
-    (hgens : ComputableInPolyTime gens enc encIPAGensWord)
-    (hx : ComputableInPolyTime x enc encNat) :
-    ComputableInPolyTime (fun a => F.ipaFoldGeneratorsWord (d a) (gens a) (x a))
-      enc encIPAGensWord := by
-  let P := encProd (encProd F.encDesc encNat) encNat
-  have hg := encIPAGensWord_g_polyTime hgens
-  have hh := encIPAGensWord_h_polyTime hgens
-  have hu := encIPAGensWord_u_polyTime hgens
-  have hstep : ComputableInPolyTime
-      (fun q : ((F.Desc × ℕ) × ℕ) × (List Bool × List Bool) =>
-        F.add (q.1.1.1, F.smul (q.1.1.1, q.1.2, q.2.1), F.smul (q.1.1.1, q.1.1.2, q.2.2)))
-      (encProd P (encProd encBits encBits)) encBits := by
-    fun_prop
-  have hstep' : ComputableInPolyTime
-      (fun q : ((F.Desc × ℕ) × ℕ) × (List Bool × List Bool) =>
-        F.add (q.1.1.1, F.smul (q.1.1.1, q.1.1.2, q.2.1), F.smul (q.1.1.1, q.1.2, q.2.2)))
-      (encProd P (encProd encBits encBits)) encBits := by
-    fun_prop
-  have hpar : ComputableInPolyTime
-      (fun a => ((d a, x a % F.order (d a)), invModNat (F.order (d a)) (x a))) enc P := by
-    have hq : ComputableInPolyTime (fun a => F.order (d a)) enc encNat :=
-      F.computableInPolyTime_order.comp hd
-    exact (hd.prod (ComputableInPolyTime.binary_mod' hx hq)).prod
-      (F.computableInPolyTime_invModNat hd hx)
-  have hm : ComputableInPolyTime (fun a => unaryHalf (gens a).g.length) enc encUnary := by
-    fun_prop
-  have hg' := ComputableInPolyTime.mapWith hstep hpar
-    ((ComputableInPolyTime.zip encBits encBits).comp
-      ((ComputableInPolyTime.listTakeWithInput hg hm).prod
-        (ComputableInPolyTime.listDropWithInput hg hm)))
-  have hh' := ComputableInPolyTime.mapWith hstep' hpar
-    ((ComputableInPolyTime.zip encBits encBits).comp
-      ((ComputableInPolyTime.listTakeWithInput hh hm).prod
-        (ComputableInPolyTime.listDropWithInput hh hm)))
-  exact (encIPAGensWord_mk_polyTime hg' hh' hu).of_enc_eq fun _ => rfl
-
 /-- Word-level single-round witness folding on nonzero challenge `x : ℕ`. -/
-@[expose] def ipaFoldWitnessWord (q : ℕ) (w : IPAWitnessWord) (x : ℕ) : IPAWitnessWord :=
+def ipaFoldWitnessWord (q : ℕ) (w : IPAWitnessWord) (x : ℕ) : IPAWitnessWord :=
   let m := unaryHalf w.a.length
   let xm := x % q
   let xi := invModNat q x
@@ -859,46 +632,6 @@ theorem computableInPolyTime_ipaFoldWitnessWord {α : Type} {enc : α ↪ List B
         (ComputableInPolyTime.listDropWithInput hb hm)))
   exact (encIPAWitnessWord_mk_polyTime ha' hb').of_enc_eq fun _ => rfl
 
-/-- Word-level single-round target commitment folding `x ^ 2 • L + P + x⁻¹ ^ 2 • R`. -/
-@[expose] def ipaFoldTargetWord (d : F.Desc) (P : List Bool) (rnd : IPARoundWord)
-    (x : ℕ) : List Bool :=
-  let q := F.order d
-  let xm := x % q
-  let xi := invModNat q x
-  let xSq := (xm * xm) % q
-  let xiSq := (xi * xi) % q
-  F.add (d, F.add (d, F.smul (d, xSq, rnd.leftCommit), P), F.smul (d, xiSq, rnd.rightCommit))
-
-theorem ipaFoldTargetWord_toWord (d : F.Desc) (P : F.Carrier d) (rnd : IPARound (F.Carrier d))
-    (x : (ZMod (F.order d))ˣ) :
-    F.ipaFoldTargetWord d (F.encode d P) (IPARound.toWord F d rnd) x.val.val =
-      F.encode d (ipaFoldTarget P rnd x) := by
-  have hx0 : ((x.val.val : ℕ) : ZMod (F.order d)) = x.val := ZMod.natCast_zmod_val x.val
-  have hxne : ((x.val.val : ℕ) : ZMod (F.order d)) ≠ 0 := by rw [hx0]; exact x.ne_zero
-  have hxi : (invModNat (F.order d) x.val.val : ZMod (F.order d)) = (x⁻¹ : _).val := by
-    rw [invModNat_cast hxne, hx0, Units.val_inv_eq_inv_val]
-  simp only [ipaFoldTargetWord, IPARound.toWord, F.smul_encode, F.add_encode, ipaFoldTarget,
-    ZMod.natCast_mod, Nat.cast_mul, hx0, hxi, sq]
-
-@[fun_prop]
-theorem computableInPolyTime_ipaFoldTargetWord {α : Type} {enc : α ↪ List Bool}
-    {d : α → F.Desc} {P : α → List Bool} {rnd : α → IPARoundWord} {x : α → ℕ}
-    (hd : ComputableInPolyTime d enc F.encDesc)
-    (hP : ComputableInPolyTime P enc encBits)
-    (hrnd : ComputableInPolyTime rnd enc encIPARoundWord)
-    (hx : ComputableInPolyTime x enc encNat) :
-    ComputableInPolyTime (fun a => F.ipaFoldTargetWord (d a) (P a) (rnd a) (x a))
-      enc encBits := by
-  have hl := encIPARoundWord_leftCommit_polyTime hrnd
-  have hr := encIPARoundWord_rightCommit_polyTime hrnd
-  have hq := F.computableInPolyTime_order.comp hd
-  have hxm := ComputableInPolyTime.binary_mod' hx hq
-  have hxi := F.computableInPolyTime_invModNat hd hx
-  have hxSq := ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_mul' hxm hxm) hq
-  have hxiSq := ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_mul' hxi hxi) hq
-  dsimp only [ipaFoldTargetWord]
-  fun_prop
-
 end SingleStepWordOps
 
 section RecursiveProtocolWordOps
@@ -906,7 +639,7 @@ section RecursiveProtocolWordOps
 variable (F : PrimeOrderGroupFamily)
 
 /-- Capped power `min (2 ^ xs.length) (target + 1)` computed without exponential unary blowup. -/
-@[expose] def pow2Capped {α : Type*} (target : ℕ) (xs : List α) : ℕ :=
+private def pow2Capped {α : Type*} (target : ℕ) (xs : List α) : ℕ :=
   xs.foldl (fun acc _ => if acc ≤ target then 2 * acc else target + 1) 1
 
 private theorem foldl_pow2Capped_step (target : ℕ) {α : Type*} (l : List α) :
@@ -918,7 +651,8 @@ private theorem foldl_pow2Capped_step (target : ℕ) {α : Type*} (l : List α) 
     have hnot : ¬ (target + 1 ≤ target) := by omega
     simp only [List.foldl_cons, ite_eq_right_iff.mpr fun h => absurd h hnot, ih]
 
-theorem pow2Capped_eq_pow {α : Type*} (target : ℕ) (xs : List α) (h : 2 ^ xs.length ≤ target) :
+private theorem pow2Capped_eq_pow {α : Type*} (target : ℕ) (xs : List α)
+    (h : 2 ^ xs.length ≤ target) :
     pow2Capped target xs = 2 ^ xs.length := by
   have aux (a : ℕ) (l : List α) (hl : a * 2 ^ l.length ≤ target) :
       l.foldl (fun acc _ => if acc ≤ target then 2 * acc else target + 1) a = a * 2 ^ l.length := by
@@ -935,7 +669,7 @@ theorem pow2Capped_eq_pow {α : Type*} (target : ℕ) (xs : List α) (h : 2 ^ xs
   unfold pow2Capped
   simpa using aux 1 xs (by simpa using h)
 
-theorem pow_eq_of_pow2Capped_eq {α : Type*} {target : ℕ} {xs : List α} (_ht : 0 < target)
+private theorem pow_eq_of_pow2Capped_eq {α : Type*} {target : ℕ} {xs : List α}
     (h : pow2Capped target xs = target) :
     target = 2 ^ xs.length := by
   have aux (a : ℕ) (l : List α)
@@ -961,7 +695,8 @@ theorem pow_eq_of_pow2Capped_eq {α : Type*} {target : ℕ} {xs : List α} (_ht 
   exact h1
 
 @[fun_prop]
-theorem computableInPolyTime_pow2Capped {α β : Type} {enc : α ↪ List Bool} {encB : β ↪ List Bool}
+private theorem computableInPolyTime_pow2Capped {α β : Type} {enc : α ↪ List Bool}
+    {encB : β ↪ List Bool}
     {target : α → ℕ} {xs : α → List β}
     (ht : ComputableInPolyTime target enc encUnary)
     (hxs : ComputableInPolyTime xs enc (encList encB)) :
@@ -994,7 +729,7 @@ theorem computableInPolyTime_pow2Capped {α β : Type} {enc : α ↪ List Bool} 
       fun _ => by simp [pow2Capped, step]
 
 /-- Update scalar generator weights `(gWeights, hWeights)` for one IPA challenge `x : ℕ`. -/
-@[expose] def ipaStepWeights (q : ℕ) (st : List ℕ × List ℕ) (x : ℕ) : List ℕ × List ℕ :=
+private def ipaStepWeights (q : ℕ) (st : List ℕ × List ℕ) (x : ℕ) : List ℕ × List ℕ :=
   let xm := x % q
   let xi := invModNat q x
   (st.1.flatMap fun c => [(c * xi) % q, (c * xm) % q],
@@ -1046,30 +781,8 @@ private theorem ipaStepWeights_lt {q : ℕ} (hq : 0 < q) (xs l r : List ℕ)
       simp only [List.mem_flatMap, List.mem_cons, List.not_mem_nil, or_false] at hv
       rcases hv with ⟨c, _, rfl | rfl⟩ <;> exact Nat.mod_lt _ hq
 
-private theorem zip_map_encode (F : PrimeOrderGroupFamily) (d : F.Desc)
-    (s : List ℕ) (e : List (F.Carrier d)) :
-    s.zip (e.map (F.encode d)) = (s.zip e).map fun p => (p.1, F.encode d p.2) := by
-  induction s generalizing e with
-  | nil => simp
-  | cons a s ih =>
-    cases e with
-    | nil => simp
-    | cons b e => simp [ih]
-
-private theorem groupMsmWord_append (d : F.Desc) (s₁ s₂ : List ℕ) (e₁ e₂ : List (F.Carrier d))
-    (hlen : s₁.length = e₁.length) :
-    F.groupMsmWord d (s₁ ++ s₂) ((e₁ ++ e₂).map (F.encode d)) =
-      F.add (d, F.groupMsmWord d s₁ (e₁.map (F.encode d)),
-        F.groupMsmWord d s₂ (e₂.map (F.encode d))) := by
-  have hz := fun l init => foldl_groupMsmWord_encode F d l init
-  have hA : (s₁ ++ s₂).zip ((e₁ ++ e₂).map (F.encode d)) =
-      (s₁.zip e₁ ++ s₂.zip e₂).map fun p => (p.1, F.encode d p.2) := by
-    rw [zip_map_encode, List.zip_append hlen, List.map_append]
-  rw [groupMsmWord, groupMsmWord, groupMsmWord, hA, zip_map_encode, zip_map_encode,
-    hz, hz, hz, zero_add, zero_add, zero_add, List.map_append, List.sum_append, F.add_encode]
-
 /-- Word-level `k`-round IPA verifier matching `ipaVerify` for arbitrary depth `k`. -/
-@[expose] def ipaVerifyWord (d : F.Desc) (gens : IPAGensWord) (P : List Bool) (xs : List ℕ)
+def ipaVerifyWord (d : F.Desc) (gens : IPAGensWord) (P : List Bool) (xs : List ℕ)
     (pf : IPAProofWord) : Bool :=
   let q := F.order d
   let okLen := decide (0 < gens.g.length) && decide (gens.g.length = gens.h.length) &&
@@ -1420,24 +1133,20 @@ private theorem computableInPolyTime_ipaStepWeights_step :
       E (encList encNat) := by fun_prop
   have hr : ComputableInPolyTime (fun p : (F.Desc × (List ℕ × List ℕ)) × ℕ => p.1.2.2)
       E (encList encNat) := by fun_prop
-  have hf1 : ComputableInPolyTime
-      (fun z : (ℕ × ℕ × ℕ) × ℕ => [(z.2 * z.1.2.2) % z.1.1, (z.2 * z.1.2.1) % z.1.1])
-      (encProd P encNat) (encList encNat) :=
+  have hpair (f₁ f₂ : (ℕ × ℕ × ℕ) × ℕ → ℕ)
+      (hf₁ : ComputableInPolyTime f₁ (encProd P encNat) encNat)
+      (hf₂ : ComputableInPolyTime f₂ (encProd P encNat) encNat) :
+      ComputableInPolyTime
+        (fun z : (ℕ × ℕ × ℕ) × ℕ => [(z.2 * f₁ z) % z.1.1, (z.2 * f₂ z) % z.1.1])
+        (encProd P encNat) (encList encNat) :=
     (ComputableInPolyTime.cons encNat).comp
-      ((ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_mul' (by fun_prop)
-        (by fun_prop)) (by fun_prop)).prod
+      ((ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_mul' (by fun_prop) hf₁)
+        (by fun_prop)).prod
       ((ComputableInPolyTime.cons encNat).comp
-        ((ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_mul' (by fun_prop)
-          (by fun_prop)) (by fun_prop)).prod (.const []))))
-  have hf2 : ComputableInPolyTime
-      (fun z : (ℕ × ℕ × ℕ) × ℕ => [(z.2 * z.1.2.1) % z.1.1, (z.2 * z.1.2.2) % z.1.1])
-      (encProd P encNat) (encList encNat) :=
-    (ComputableInPolyTime.cons encNat).comp
-      ((ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_mul' (by fun_prop)
-        (by fun_prop)) (by fun_prop)).prod
-      ((ComputableInPolyTime.cons encNat).comp
-        ((ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_mul' (by fun_prop)
-          (by fun_prop)) (by fun_prop)).prod (.const []))))
+        ((ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_mul' (by fun_prop) hf₂)
+          (by fun_prop)).prod (.const []))))
+  have hf1 := hpair (fun z => z.1.2.2) (fun z => z.1.2.1) (by fun_prop) (by fun_prop)
+  have hf2 := hpair (fun z => z.1.2.1) (fun z => z.1.2.2) (by fun_prop) (by fun_prop)
   exact ((ComputableInPolyTime.flatMapWith hf1 hpar hl).prod
     (ComputableInPolyTime.flatMapWith hf2 hpar hr)).of_enc_eq fun _ => rfl
 
@@ -1460,7 +1169,7 @@ private lemma ipaVerifyWord_weights_lenBound (d : F.Desc) (gens : IPAGensWord)
     simp only [List.length_singleton, one_mul] at hl hr
     simp only [hokT, ↓reduceIte] at hi ⊢
     simp only [okLen, Bool.and_eq_true, decide_eq_true_eq] at hokT
-    have hgpow := pow_eq_of_pow2Capped_eq hokT.1.1.1 hokT.2
+    have hgpow := pow_eq_of_pow2Capped_eq hokT.2
     have hpow : 2 ^ (xs.take i).length ≤ gens.g.length := by
       rw [List.length_take, Nat.min_eq_left hi, hgpow]
       exact Nat.pow_le_pow_right (by norm_num) hi
@@ -1599,28 +1308,32 @@ private theorem computableInPolyTime_ipaVerifyWord_rhs {α : Type} {enc : α ↪
   have hrnds := encIPAProofWord_rounds_polyTime hpf
   have hls : ComputableInPolyTime
       (fun a => (xs a).map fun x => let xm := x % F.order (d a); (xm * xm) % F.order (d a))
-      enc (encList encNat) :=
-    ComputableInPolyTime.mapWith (encA := encNat)
-      (f := fun p : ℕ × ℕ => let xm := p.2 % p.1; (xm * xm) % p.1)
-      (ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_mul'
-        (ComputableInPolyTime.binary_mod' (ComputableInPolyTime.snd encNat encNat)
-          (ComputableInPolyTime.fst encNat encNat))
-        (ComputableInPolyTime.binary_mod' (ComputableInPolyTime.snd encNat encNat)
-          (ComputableInPolyTime.fst encNat encNat)))
-        (ComputableInPolyTime.fst encNat encNat)) hq hxs
+      enc (encList encNat) := by
+    have hxm : ComputableInPolyTime (fun p : ℕ × ℕ => p.2 % p.1)
+        (encProd encNat encNat) encNat :=
+      .binary_mod' (by polytime) (by polytime)
+    have hf : ComputableInPolyTime
+        (fun p : ℕ × ℕ => (p.2 % p.1) * (p.2 % p.1) % p.1)
+        (encProd encNat encNat) encNat :=
+      .binary_mod' (by polytime) (by polytime)
+    exact ComputableInPolyTime.mapWith (encA := encNat) hf hq hxs
   have hrs : ComputableInPolyTime
       (fun a => (xs a).map fun x =>
         let xi := invModNat (F.order (d a)) x; (xi * xi) % F.order (d a))
-      enc (encList encNat) :=
-    ComputableInPolyTime.mapWith (encA := encNat)
-      (f := fun p : F.Desc × ℕ =>
-        let xi := invModNat (F.order p.1) p.2; (xi * xi) % F.order p.1)
-      (ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_mul'
-        (F.computableInPolyTime_invModNat (ComputableInPolyTime.fst F.encDesc encNat)
-          (ComputableInPolyTime.snd F.encDesc encNat))
-        (F.computableInPolyTime_invModNat (ComputableInPolyTime.fst F.encDesc encNat)
-          (ComputableInPolyTime.snd F.encDesc encNat)))
-        (F.computableInPolyTime_order.comp (ComputableInPolyTime.fst F.encDesc encNat))) hd hxs
+      enc (encList encNat) := by
+    have hxi : ComputableInPolyTime (fun p : F.Desc × ℕ => invModNat (F.order p.1) p.2)
+        (encProd F.encDesc encNat) encNat :=
+      F.computableInPolyTime_invModNat (ComputableInPolyTime.fst F.encDesc encNat)
+        (ComputableInPolyTime.snd F.encDesc encNat)
+    have hq' : ComputableInPolyTime (fun p : F.Desc × ℕ => F.order p.1)
+        (encProd F.encDesc encNat) encNat :=
+      F.computableInPolyTime_order.comp (ComputableInPolyTime.fst F.encDesc encNat)
+    have hf : ComputableInPolyTime
+        (fun p : F.Desc × ℕ =>
+          (invModNat (F.order p.1) p.2 * invModNat (F.order p.1) p.2) % F.order p.1)
+        (encProd F.encDesc encNat) encNat :=
+      ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_mul' hxi hxi) hq'
+    exact ComputableInPolyTime.mapWith (encA := encNat) hf hd hxs
   have hlElems : ComputableInPolyTime
       (fun a => (pf a).rounds.map IPARoundWord.leftCommit) enc (encList encBits) :=
     ComputableInPolyTime.mapWith
@@ -1634,9 +1347,13 @@ private theorem computableInPolyTime_ipaVerifyWord_rhs {α : Type} {enc : α ↪
       (encIPARoundWord_rightCommit_polyTime (ComputableInPolyTime.snd encUnit encIPARoundWord))
       (.const ()) hrnds
   have hlSum := F.computableInPolyTime_groupMsmWord_on hd hls hlElems fun a e he => by
-    simp only [List.mem_map] at he; obtain ⟨r, hr, rfl⟩ := he; exact (hrnds_valid a r hr).1
+    simp only [List.mem_map] at he
+    obtain ⟨r, hr, rfl⟩ := he
+    exact (hrnds_valid a r hr).1
   have hrSum := F.computableInPolyTime_groupMsmWord_on hd hrs hrElems fun a e he => by
-    simp only [List.mem_map] at he; obtain ⟨r, hr, rfl⟩ := he; exact (hrnds_valid a r hr).2
+    simp only [List.mem_map] at he
+    obtain ⟨r, hr, rfl⟩ := he
+    exact (hrnds_valid a r hr).2
   exact F.computableInPolyTime_add_comp hd (F.computableInPolyTime_add_comp hd hlSum hP) hrSum
 
 theorem computableInPolyTime_ipaVerifyWord_on {α : Type} {enc : α ↪ List Bool}
@@ -1677,7 +1394,7 @@ theorem computableInPolyTime_ipaVerifyWord_on {α : Type} {enc : α ↪ List Boo
 
 /-- Scalar round instructions expressing each round's cross-terms directly in terms of the initial
 generators `(gens.g, gens.h, gens.u)`. -/
-@[ext] structure IPAScalarRound where
+@[ext] private structure IPAScalarRound where
   /-- Generator-`g` scalars for `L`. -/
   gL : List ℕ
   /-- Generator-`h` scalars for `L`. -/
@@ -1693,7 +1410,7 @@ generators `(gens.g, gens.h, gens.u)`. -/
   deriving DecidableEq
 
 /-- Bit-string encoding of `IPAScalarRound`. -/
-enc_structure encIPAScalarRound : IPAScalarRound where
+private enc_structure encIPAScalarRound : IPAScalarRound where
   gL : (encList encNat),
   hL : (encList encNat),
   zL : encNat,
@@ -1702,7 +1419,7 @@ enc_structure encIPAScalarRound : IPAScalarRound where
   zR : encNat
 
 /-- Pure-scalar intermediate prover state inside the challenge fold. -/
-@[ext] structure IPAProveState where
+@[ext] private structure IPAProveState where
   /-- Current linear combinations for folded `g` generators over initial `gens.g`. -/
   gRows : List (List ℕ)
   /-- Current linear combinations for folded `h` generators over initial `gens.h`. -/
@@ -1714,32 +1431,32 @@ enc_structure encIPAScalarRound : IPAScalarRound where
   deriving DecidableEq
 
 /-- Bit-string encoding of `IPAProveState`. -/
-enc_structure encIPAProveState : IPAProveState where
+private enc_structure encIPAProveState : IPAProveState where
   gRows : (encList (encList encNat)),
   hRows : (encList (encList encNat)),
   w : encIPAWitnessWord,
   rounds : (encList encIPAScalarRound)
 
 /-- Scalar `n × n` identity matrix modulo `q` used to track generator weights in `ipaProveWord`. -/
-@[expose] def eyeMod (q n : ℕ) : List (List ℕ) :=
+private def eyeMod (q n : ℕ) : List (List ℕ) :=
   (List.range n).map fun i => (List.range n).map fun j => if decide (i = j) then 1 % q else 0
 
 /-- Single accumulator step for `combineRows` modulo `q`. -/
-@[expose] def combineRowsStep (q : ℕ) (acc : List ℕ) (p : ℕ × List ℕ) : List ℕ :=
+private def combineRowsStep (q : ℕ) (acc : List ℕ) (p : ℕ × List ℕ) : List ℕ :=
   (acc.zip p.2).map fun u => (u.1 + p.1 * u.2) % q
 
 /-- Scalar linear combination `∑ cs[i] • rows[i] mod q` of length-`n` coefficient rows. -/
-@[expose] def combineRows (q n : ℕ) (cs : List ℕ) (rows : List (List ℕ)) : List ℕ :=
+private def combineRows (q n : ℕ) (cs : List ℕ) (rows : List (List ℕ)) : List ℕ :=
   (cs.zip rows).foldl (combineRowsStep q) (List.replicate n 0)
 
 /-- Fold rows in halves with coefficients `(aCoeff, bCoeff)` modulo `q`. -/
-@[expose] def foldRows (q aCoeff bCoeff : ℕ) (rows : List (List ℕ)) : List (List ℕ) :=
+private def foldRows (q aCoeff bCoeff : ℕ) (rows : List (List ℕ)) : List (List ℕ) :=
   let m := unaryHalf rows.length
   ((rows.take m).zip (rows.drop m)).map fun p =>
     (p.1.zip p.2).map fun u => (u.1 * aCoeff + u.2 * bCoeff) % q
 
 /-- Single scalar-multiplier halving step of `ipaProveWord` on challenge `x`. -/
-@[expose] def ipaProveWordStep (q n : ℕ) (st : IPAProveState) (x : ℕ) : IPAProveState :=
+private def ipaProveWordStep (q n : ℕ) (st : IPAProveState) (x : ℕ) : IPAProveState :=
   let m := unaryHalf st.w.a.length
   let aL := st.w.a.take m
   let aR := st.w.a.drop m
@@ -1764,13 +1481,13 @@ enc_structure encIPAProveState : IPAProveState where
     rounds := sr :: st.rounds }
 
 /-- Well-formedness check on input vector lengths and challenge count for `ipaProveWord`. -/
-@[expose] def ipaProveOkLen (gens : IPAGensWord) (w : IPAWitnessWord) (xs : List ℕ) : Bool :=
+private def ipaProveOkLen (gens : IPAGensWord) (w : IPAWitnessWord) (xs : List ℕ) : Bool :=
   decide (0 < gens.g.length) && decide (gens.g.length = gens.h.length) &&
   decide (w.a.length = gens.g.length) && decide (w.b.length = gens.g.length) &&
   decide (pow2Capped gens.g.length xs = gens.g.length)
 
 /-- Initial matrix-multiplier accumulator state for `ipaProveWord`. -/
-@[expose] def ipaProveInitState (d : F.Desc) (gens : IPAGensWord) (w : IPAWitnessWord) :
+private def ipaProveInitState (d : F.Desc) (gens : IPAGensWord) (w : IPAWitnessWord) :
     IPAProveState :=
   { gRows := eyeMod (F.order d) gens.g.length
     hRows := eyeMod (F.order d) gens.g.length
@@ -1778,7 +1495,7 @@ enc_structure encIPAProveState : IPAProveState where
     rounds := [] }
 
 /-- Word-level `k`-round IPA prover matching `ipaProve` on canonical word encodings. -/
-@[expose] def ipaProveWord (d : F.Desc) (gens : IPAGensWord) (w : IPAWitnessWord)
+def ipaProveWord (d : F.Desc) (gens : IPAGensWord) (w : IPAWitnessWord)
     (xs : List ℕ) : IPAProofWord :=
   let q := F.order d
   let n := gens.g.length
@@ -2070,15 +1787,7 @@ private theorem ipaProveWordStep_bounded {q n nw : ℕ} (hq : 0 < q) (st : IPAPr
     (st.gRows.take (unaryHalf st.w.a.length))
   have c4 := combineRows_spec (n := n) hq (st.w.b.take (unaryHalf st.w.a.length))
     (st.hRows.drop (unaryHalf st.w.a.length))
-  have hdot {l₁ l₂ : List ℕ} : dotProductNat q l₁ l₂ < q := by
-    unfold dotProductNat
-    have aux : ∀ (p : List (ℕ × ℕ)) (acc : ℕ), acc < q →
-        (p.foldl (fun acc u => (acc + u.1 * u.2) % q) acc) < q := by
-      intro p
-      induction p with
-      | nil => intro acc hacc; exact hacc
-      | cons _ p ih => intro acc _; exact ih _ (Nat.mod_lt _ hq)
-    exact aux _ 0 hq
+  have hdot {l₁ l₂ : List ℕ} : dotProductNat q l₁ l₂ < q := dotProductNat_lt hq l₁ l₂
   refine ⟨hg'.1, hg'.2, hh'.1, hh'.2, hw'.1, hw'.2.1, hw'.2.2.1, hw'.2.2.2, ?_⟩
   intro sr hsr
   simp only [ipaProveWordStep, List.mem_cons] at hsr
@@ -2472,28 +2181,22 @@ private theorem ipaProveWordStep_round (d : F.Desc) {k n0 : ℕ}
     simpa [IPAWitness.toWord] using take_ofFn_half (fun i => (w.b i).val)
   have hbR : w.toWord.b.drop (2 ^ k) = List.ofFn fun i : Fin (2 ^ k) => (w.b (rightIdx i)).val := by
     simpa [IPAWitness.toWord] using drop_ofFn_half (fun i => (w.b i).val)
-  have hgL : (List.ofFn fun i : Fin (2 ^ (k + 1)) =>
-        List.ofFn fun j => (Mg i j).val).take (2 ^ k) =
-      List.ofFn fun i : Fin (2 ^ k) => List.ofFn fun j => (Mg (leftIdx i) j).val :=
-    take_ofFn_half (fun i => List.ofFn fun j => (Mg i j).val)
-  have hgR : (List.ofFn fun i : Fin (2 ^ (k + 1)) =>
-        List.ofFn fun j => (Mg i j).val).drop (2 ^ k) =
-      List.ofFn fun i : Fin (2 ^ k) => List.ofFn fun j => (Mg (rightIdx i) j).val :=
-    drop_ofFn_half (fun i => List.ofFn fun j => (Mg i j).val)
-  have hhL : (List.ofFn fun i : Fin (2 ^ (k + 1)) =>
-        List.ofFn fun j => (Mh i j).val).take (2 ^ k) =
-      List.ofFn fun i : Fin (2 ^ k) => List.ofFn fun j => (Mh (leftIdx i) j).val :=
-    take_ofFn_half (fun i => List.ofFn fun j => (Mh i j).val)
-  have hhR : (List.ofFn fun i : Fin (2 ^ (k + 1)) =>
-        List.ofFn fun j => (Mh i j).val).drop (2 ^ k) =
-      List.ofFn fun i : Fin (2 ^ k) => List.ofFn fun j => (Mh (rightIdx i) j).val :=
-    drop_ofFn_half (fun i => List.ofFn fun j => (Mh i j).val)
+  have hMtake (M : Fin (2 ^ (k + 1)) → Fin n0 → ZMod (F.order d)) :
+      (List.ofFn fun i : Fin (2 ^ (k + 1)) =>
+          List.ofFn fun j => (M i j).val).take (2 ^ k) =
+        List.ofFn fun i : Fin (2 ^ k) => List.ofFn fun j => (M (leftIdx i) j).val :=
+    take_ofFn_half (fun i => List.ofFn fun j => (M i j).val)
+  have hMdrop (M : Fin (2 ^ (k + 1)) → Fin n0 → ZMod (F.order d)) :
+      (List.ofFn fun i : Fin (2 ^ (k + 1)) =>
+          List.ofFn fun j => (M i j).val).drop (2 ^ k) =
+        List.ofFn fun i : Fin (2 ^ k) => List.ofFn fun j => (M (rightIdx i) j).val :=
+    drop_ofFn_half (fun i => List.ofFn fun j => (M i j).val)
   dsimp only
   rw [hm]
   have hg0 : (gens0.toWord F d).g = List.ofFn fun j => F.encode d (gens0.g j) := rfl
   have hh0 : (gens0.toWord F d).h = List.ofFn fun j => F.encode d (gens0.h j) := rfl
   have hu0 : (gens0.toWord F d).u = F.encode d gens0.u := rfl
-  rw [hg0, hh0, hu0, ← hU, haL, haR, hbL, hbR, hgL, hgR, hhL, hhR,
+  rw [hg0, hh0, hu0, ← hU, haL, haR, hbL, hbR, hMtake Mg, hMdrop Mg, hMtake Mh, hMdrop Mh,
     groupMsmWord_combineRows F d _ _ gens0.g _ (fun i => hMg (rightIdx i)),
     groupMsmWord_combineRows F d _ _ gens0.h _ (fun i => hMh (leftIdx i)),
     groupMsmWord_combineRows F d _ _ gens0.g _ (fun i => hMg (leftIdx i)),
@@ -2729,33 +2432,29 @@ def encIPAExtractResultWord : IPAExtractResultWord ↪ List Bool where
   (ComputableInPolyTime.sumGetRight? hsum).of_enc_eq fun a => by cases r a <;> rfl
 
 /-- Modular subtraction on natural numbers reduced modulo `q`. -/
-@[expose] def subModNat (q a b : ℕ) : ℕ :=
+private def subModNat (q a b : ℕ) : ℕ :=
   (a % q + q - b % q) % q
 
-/-- Modular negation on natural numbers reduced modulo `q`. -/
-@[expose] def negModNat (q a : ℕ) : ℕ :=
-  (q - a % q) % q
-
 /-- Componentwise sum modulo `q` of two generator-basis decompositions. -/
-@[expose] def basisAddWord (q : ℕ) (d₁ d₂ : IPABasisDecompWord) : IPABasisDecompWord where
+private def basisAddWord (q : ℕ) (d₁ d₂ : IPABasisDecompWord) : IPABasisDecompWord where
   a := (d₁.a.zip d₂.a).map fun p => (p.1 + p.2) % q
   b := (d₁.b.zip d₂.b).map fun p => (p.1 + p.2) % q
   z := (d₁.z + d₂.z) % q
 
 /-- Componentwise difference modulo `q` of two generator-basis decompositions. -/
-@[expose] def basisSubWord (q : ℕ) (d₁ d₂ : IPABasisDecompWord) : IPABasisDecompWord where
+private def basisSubWord (q : ℕ) (d₁ d₂ : IPABasisDecompWord) : IPABasisDecompWord where
   a := (d₁.a.zip d₂.a).map fun p => subModNat q p.1 p.2
   b := (d₁.b.zip d₂.b).map fun p => subModNat q p.1 p.2
   z := subModNat q d₁.z d₂.z
 
 /-- Componentwise scalar multiplication modulo `q` of a generator-basis decomposition. -/
-@[expose] def basisSMulWord (q c : ℕ) (d : IPABasisDecompWord) : IPABasisDecompWord where
+private def basisSMulWord (q c : ℕ) (d : IPABasisDecompWord) : IPABasisDecompWord where
   a := d.a.map fun v => (c * v) % q
   b := d.b.map fun v => (c * v) % q
   z := (c * d.z) % q
 
 /-- Expand a folded witness `w'` at challenge `x` into its un-folded generator-basis coordinates. -/
-@[expose] def foldDecompWord (d : F.Desc) (x : ℕ) (w' : IPAWitnessWord) : IPABasisDecompWord :=
+private def foldDecompWord (d : F.Desc) (x : ℕ) (w' : IPAWitnessWord) : IPABasisDecompWord :=
   let q := F.order d
   let xm := x % q
   let xi := invModNat q x
@@ -2764,17 +2463,17 @@ def encIPAExtractResultWord : IPAExtractResultWord ↪ List Bool where
     z := dotProductNat q w'.a w'.b }
 
 /-- Lagrange denominator `(a - b) * (a - c) mod q`. -/
-@[expose] def lagrangeDenomWord (q a b c : ℕ) : ℕ :=
+private def lagrangeDenomWord (q a b c : ℕ) : ℕ :=
   (subModNat q a b * subModNat q a c) % q
 
 /-- Three-term weighted linear combination of `IPABasisDecompWord`s modulo `q`. -/
-@[expose] def weightedDecomp3Word (q c0 c1 c2 : ℕ)
+private def weightedDecomp3Word (q c0 c1 c2 : ℕ)
     (d0 d1 d2 : IPABasisDecompWord) : IPABasisDecompWord :=
   basisAddWord q (basisSMulWord q c0 d0)
     (basisAddWord q (basisSMulWord q c1 d1) (basisSMulWord q c2 d2))
 
 /-- Word-level 3-of-4 Lagrange Vandermonde reconstruction of `(L, P, R)` decompositions. -/
-@[expose] def ipaExtract3Word (d : F.Desc) (x0 x1 x2 : ℕ)
+private def ipaExtract3Word (d : F.Desc) (x0 x1 x2 : ℕ)
     (w0 w1 w2 : IPAWitnessWord) : IPABasisDecompWord × IPABasisDecompWord × IPABasisDecompWord :=
   let q := F.order d
   let x0m := x0 % q
@@ -2802,7 +2501,7 @@ def encIPAExtractResultWord : IPAExtractResultWord ↪ List Bool where
   (decL, decP, decR)
 
 /-- Discrepancy decomposition `x^2 • decL + decP + x^{-2} • decR - foldDecomp x w'` modulo `q`. -/
-@[expose] def stepDiscrepancyWord (d : F.Desc) (decL decP decR : IPABasisDecompWord)
+private def stepDiscrepancyWord (d : F.Desc) (decL decP decR : IPABasisDecompWord)
     (x : ℕ) (w' : IPAWitnessWord) : IPABasisDecompWord :=
   let q := F.order d
   let xm := x % q
@@ -2814,13 +2513,13 @@ def encIPAExtractResultWord : IPAExtractResultWord ↪ List Bool where
   basisSubWord q lhs (F.foldDecompWord d x w')
 
 /-- Boolean check whether `dec` has at least one nonzero entry modulo `q`. -/
-@[expose] def decompIsNonzeroWord (q : ℕ) (dec : IPABasisDecompWord) : Bool :=
+private def decompIsNonzeroWord (q : ℕ) (dec : IPABasisDecompWord) : Bool :=
   decide ((dec.a.all fun v => decide (v % q = 0)) = false) ||
   decide ((dec.b.all fun v => decide (v % q = 0)) = false) ||
   decide (dec.z % q ≠ 0)
 
 /-- Word-level pure-scalar 4-transcript single-step IPA extractor matching `ipaExtractStep`. -/
-@[expose] def ipaExtractStepWord (d : F.Desc) (x0 x1 x2 x3 : ℕ)
+def ipaExtractStepWord (d : F.Desc) (x0 x1 x2 x3 : ℕ)
     (w0 w1 w2 w3 : IPAWitnessWord) : IPAExtractResultWord :=
   let q := F.order d
   let (decL, decP, decR) := F.ipaExtract3Word d x0 x1 x2 w0 w1 w2
@@ -2843,13 +2542,6 @@ private theorem computableInPolyTime_subModNat {α : Type} {enc : α ↪ List Bo
       (ComputableInPolyTime.binary_add' (ComputableInPolyTime.binary_mod' ha hq) hq)
       (ComputableInPolyTime.binary_mod' hb hq))
     hq
-
-private theorem computableInPolyTime_negModNat {α : Type} {enc : α ↪ List Bool}
-    {q a : α → ℕ} (hq : ComputableInPolyTime q enc encNat)
-    (ha : ComputableInPolyTime a enc encNat) :
-    ComputableInPolyTime (fun x => negModNat (q x) (a x)) enc encNat :=
-  ComputableInPolyTime.binary_mod'
-    (ComputableInPolyTime.binary_sub' hq (ComputableInPolyTime.binary_mod' ha hq)) hq
 
 private theorem computableInPolyTime_basisAddWord {α : Type} {enc : α ↪ List Bool}
     {q : α → ℕ} {d₁ d₂ : α → IPABasisDecompWord}
@@ -3128,192 +2820,71 @@ private theorem subModNat_cast {q : ℕ} [NeZero q] (a b : ZMod q) :
   have hv := congrArg ZMod.val hcast
   rwa [ZMod.val_natCast_of_lt (show subModNat q a.val b.val < q from Nat.mod_lt _ hq)] at hv
 
-private theorem negModNat_cast {q : ℕ} [NeZero q] (a : ZMod q) :
-    negModNat q a.val = (-a).val := by
-  have hq : 0 < q := NeZero.pos q
-  have hle : a.val % q ≤ q := (Nat.mod_lt _ hq).le
-  have hcast : ((negModNat q a.val : ℕ) : ZMod q) = -a := by
-    simp only [negModNat, ZMod.natCast_mod, Nat.cast_sub hle, ZMod.natCast_self,
-      ZMod.natCast_zmod_val, zero_sub]
-  have hv := congrArg ZMod.val hcast
-  rwa [ZMod.val_natCast_of_lt (show negModNat q a.val < q from Nat.mod_lt _ hq)] at hv
-
-private theorem leftIdx_val {k : ℕ} (i : Fin (2 ^ k)) : (leftIdx i).val = i.val := by
-  have h := congrArg (fun l => l[i.val]?)
-    (take_ofFn_half (fun j : Fin (2 ^ (k + 1)) => j.val))
-  have hi : i.val < 2 ^ k := i.isLt
-  have hi2 : i.val < 2 ^ (k + 1) := lt_of_lt_of_le hi (by rw [Nat.pow_succ]; omega)
-  simpa [hi, hi2] using h.symm
-
-private theorem rightIdx_val {k : ℕ} (i : Fin (2 ^ k)) : (rightIdx i).val = 2 ^ k + i.val := by
-  have h := congrArg (fun l => l[i.val]?)
-    (drop_ofFn_half (fun j : Fin (2 ^ (k + 1)) => j.val))
-  have hi : i.val < 2 ^ k := i.isLt
-  have hi2 : 2 ^ k + i.val < 2 ^ (k + 1) := by rw [Nat.pow_succ]; omega
-  simpa [hi, hi2] using h.symm
-
-private def zHalvesCat {G : Type*} {k : ℕ} (u v : Fin (2 ^ k) → G) : Fin (2 ^ (k + 1)) → G :=
-  fun j => if h : j.val < 2 ^ k then u ⟨j.val, h⟩
-    else v ⟨j.val - 2 ^ k, by
-      have hj : j.val < 2 ^ k * 2 := by simpa [Nat.pow_succ] using j.isLt
-      omega⟩
-
-private theorem zHalvesCat_leftIdx {G : Type*} {k : ℕ} (u v : Fin (2 ^ k) → G)
-    (i : Fin (2 ^ k)) : zHalvesCat u v (leftIdx i) = u i := by
-  simp [zHalvesCat, leftIdx_val, i.isLt]
-
-private theorem zHalvesCat_rightIdx {G : Type*} {k : ℕ} (u v : Fin (2 ^ k) → G)
-    (i : Fin (2 ^ k)) : zHalvesCat u v (rightIdx i) = v i := by
-  simp [zHalvesCat, rightIdx_val]
-
-private theorem pow2_succ_cases {k : ℕ} (P : Fin (2 ^ (k + 1)) → Prop)
-    (hl : ∀ i : Fin (2 ^ k), P (leftIdx i)) (hr : ∀ i : Fin (2 ^ k), P (rightIdx i))
-    (j : Fin (2 ^ (k + 1))) : P j := by
-  by_cases hlt : j.val < 2 ^ k
-  · convert hl ⟨j.val, hlt⟩ using 1; exact Fin.ext (by simp [leftIdx_val])
-  · have hj : j.val < 2 ^ k * 2 := by simpa [Nat.pow_succ] using j.isLt
-    convert hr ⟨j.val - 2 ^ k, by omega⟩ using 1; exact Fin.ext (by simp [rightIdx_val]; omega)
-
-private theorem sum_pow2_succ_eq {M : Type*} [AddCommMonoid M] {k : ℕ}
-    (f : Fin (2 ^ (k + 1)) → M) :
-    (∑ j : Fin (2 ^ (k + 1)), f j) =
-      (∑ i : Fin (2 ^ k), f (leftIdx i)) + (∑ i : Fin (2 ^ k), f (rightIdx i)) := by
-  have hsplit := Fin.sum_univ_add (a := 2 ^ k) (b := 2 ^ k)
-    (fun i : Fin (2 ^ k + 2 ^ k) => f (i.cast (by rw [Nat.pow_succ, Nat.mul_two])))
-  have hl : (∑ i : Fin (2 ^ k), f ((Fin.castAdd (2 ^ k) i).cast
-      (by rw [Nat.pow_succ, Nat.mul_two]))) = ∑ i : Fin (2 ^ k), f (leftIdx i) :=
-    Finset.sum_congr rfl fun i _ => congrArg f (Fin.ext (by simp [leftIdx_val]))
-  have hr : (∑ i : Fin (2 ^ k), f ((Fin.natAdd (2 ^ k) i).cast
-      (by rw [Nat.pow_succ, Nat.mul_two]))) = ∑ i : Fin (2 ^ k), f (rightIdx i) :=
-    Finset.sum_congr rfl fun i _ => congrArg f (Fin.ext (by simp [rightIdx_val, Nat.add_comm]))
-  have htot : (∑ j : Fin (2 ^ (k + 1)), f j) =
-      ∑ i : Fin (2 ^ k + 2 ^ k), f (i.cast (by rw [Nat.pow_succ, Nat.mul_two])) :=
-    (Finset.sum_equiv (Fin.castOrderIso (by rw [Nat.pow_succ, Nat.mul_two])).symm.toEquiv
-      (by simp) (by intro x _; simp)).symm
-  rw [htot, hsplit, hl, hr]
-
-private def zAdd {F : Type*} [Add F] {n : ℕ} (d₁ d₂ : IPABasisDecomp F n) :
-    IPABasisDecomp F n where
-  a i := d₁.a i + d₂.a i
-  b i := d₁.b i + d₂.b i
-  z := d₁.z + d₂.z
-
-private def zSub {F : Type*} [Sub F] {n : ℕ} (d₁ d₂ : IPABasisDecomp F n) :
-    IPABasisDecomp F n where
-  a i := d₁.a i - d₂.a i
-  b i := d₁.b i - d₂.b i
-  z := d₁.z - d₂.z
-
-private def zSMul {F : Type*} [Mul F] {n : ℕ} (c : F) (d : IPABasisDecomp F n) :
-    IPABasisDecomp F n where
-  a i := c * d.a i
-  b i := c * d.b i
-  z := c * d.z
-
-private def zFoldDecomp {F : Type*} [Field F] {k : ℕ}
-    (x : Fˣ) (w' : IPAWitness F (2 ^ k)) : IPABasisDecomp F (2 ^ (k + 1)) where
-  a := zHalvesCat (fun i => (x⁻¹ : Fˣ).val * w'.a i) (fun i => x.val * w'.a i)
-  b := zHalvesCat (fun i => x.val * w'.b i) (fun i => (x⁻¹ : Fˣ).val * w'.b i)
-  z := dotProduct w'.a w'.b
-
-private def zLagDenom {F : Type*} [Field F] (y : Fin 3 → F) : Fin 3 → F
-  | 0 => (y 0 - y 1) * (y 0 - y 2)
-  | 1 => (y 1 - y 0) * (y 1 - y 2)
-  | 2 => (y 2 - y 0) * (y 2 - y 1)
-
-private def zLagR {F : Type*} [Field F] (y : Fin 3 → F) : Fin 3 → F
-  | 0 => (y 1 * y 2) / zLagDenom y 0
-  | 1 => (y 0 * y 2) / zLagDenom y 1
-  | 2 => (y 0 * y 1) / zLagDenom y 2
-
-private def zLagP {F : Type*} [Field F] (y : Fin 3 → F) : Fin 3 → F
-  | 0 => -(y 1 + y 2) / zLagDenom y 0
-  | 1 => -(y 0 + y 2) / zLagDenom y 1
-  | 2 => -(y 0 + y 1) / zLagDenom y 2
-
-private def zLagL {F : Type*} [Field F] (y : Fin 3 → F) : Fin 3 → F
-  | 0 => 1 / zLagDenom y 0
-  | 1 => 1 / zLagDenom y 1
-  | 2 => 1 / zLagDenom y 2
-
-private def zWeighted3 {F : Type*} [Field F] {n : ℕ} (c : Fin 3 → F)
-    (ds : Fin 3 → IPABasisDecomp F n) : IPABasisDecomp F n :=
-  zAdd (zSMul (c 0) (ds 0)) (zAdd (zSMul (c 1) (ds 1)) (zSMul (c 2) (ds 2)))
-
-private def zExtract3 {F : Type*} [Field F] {k : ℕ}
-    (x : Fin 3 → Fˣ) (w' : Fin 3 → IPAWitness F (2 ^ k)) : IPATripleDecomp F (2 ^ (k + 1)) :=
-  let y : Fin 3 → F := fun j => (x j).val ^ 2
-  let ds : Fin 3 → IPABasisDecomp F (2 ^ (k + 1)) := fun j => zFoldDecomp (x j) (w' j)
-  { L := zWeighted3 (fun j => zLagL y j * y j) ds
-    P := zWeighted3 (fun j => zLagP y j * y j) ds
-    R := zWeighted3 (fun j => zLagR y j * y j) ds }
-
-private def zStepDisc {F : Type*} [Field F] {k : ℕ}
-    (dec : IPATripleDecomp F (2 ^ (k + 1))) (x : Fˣ) (w' : IPAWitness F (2 ^ k)) :
-    IPABasisDecomp F (2 ^ (k + 1)) :=
-  zSub (zAdd (zSMul (x.val ^ 2) dec.L) (zAdd dec.P (zSMul ((x⁻¹ : Fˣ).val ^ 2) dec.R)))
-    (zFoldDecomp x w')
-
 private theorem basisAddWord_toWord {q n : ℕ} [NeZero q] (d₁ d₂ : IPABasisDecomp (ZMod q) n) :
-    basisAddWord q d₁.toWord d₂.toWord = (zAdd d₁ d₂).toWord := by
+    basisAddWord q d₁.toWord d₂.toWord =
+      (IPABasisDecomp.mk (fun i => d₁.a i + d₂.a i) (fun i => d₁.b i + d₂.b i)
+        (d₁.z + d₂.z)).toWord := by
   apply IPABasisDecompWord.ext
-  · simp only [basisAddWord, IPABasisDecomp.toWord, zAdd]
+  · simp only [basisAddWord, IPABasisDecomp.toWord]
     apply List.ext_getElem (by simp)
     intro i _ hi₂
     simp only [List.length_ofFn] at hi₂
     simp [ZMod.val_add]
-  · simp only [basisAddWord, IPABasisDecomp.toWord, zAdd]
+  · simp only [basisAddWord, IPABasisDecomp.toWord]
     apply List.ext_getElem (by simp)
     intro i _ hi₂
     simp only [List.length_ofFn] at hi₂
     simp [ZMod.val_add]
-  · simp [basisAddWord, IPABasisDecomp.toWord, zAdd, ZMod.val_add]
+  · simp [basisAddWord, IPABasisDecomp.toWord, ZMod.val_add]
 
 private theorem basisSubWord_toWord {q n : ℕ} [NeZero q] (d₁ d₂ : IPABasisDecomp (ZMod q) n) :
-    basisSubWord q d₁.toWord d₂.toWord = (zSub d₁ d₂).toWord := by
+    basisSubWord q d₁.toWord d₂.toWord =
+      (IPABasisDecomp.mk (fun i => d₁.a i - d₂.a i) (fun i => d₁.b i - d₂.b i)
+        (d₁.z - d₂.z)).toWord := by
   apply IPABasisDecompWord.ext
-  · simp only [basisSubWord, IPABasisDecomp.toWord, zSub]
+  · simp only [basisSubWord, IPABasisDecomp.toWord]
     apply List.ext_getElem (by simp)
     intro i _ hi₂
     simp only [List.length_ofFn] at hi₂
     simp [subModNat_cast]
-  · simp only [basisSubWord, IPABasisDecomp.toWord, zSub]
+  · simp only [basisSubWord, IPABasisDecomp.toWord]
     apply List.ext_getElem (by simp)
     intro i _ hi₂
     simp only [List.length_ofFn] at hi₂
     simp [subModNat_cast]
-  · simp [basisSubWord, IPABasisDecomp.toWord, zSub, subModNat_cast]
+  · simp [basisSubWord, IPABasisDecomp.toWord, subModNat_cast]
 
 private theorem basisSMulWord_toWord {q n : ℕ} (c : ZMod q)
     (d : IPABasisDecomp (ZMod q) n) :
-    basisSMulWord q c.val d.toWord = (zSMul c d).toWord := by
+    basisSMulWord q c.val d.toWord =
+      (IPABasisDecomp.mk (fun i => c * d.a i) (fun i => c * d.b i) (c * d.z)).toWord := by
   apply IPABasisDecompWord.ext
-  · simp only [basisSMulWord, IPABasisDecomp.toWord, zSMul]
+  · simp only [basisSMulWord, IPABasisDecomp.toWord]
     apply List.ext_getElem (by simp)
     intro i _ hi₂
     simp only [List.length_ofFn] at hi₂
     simp [ZMod.val_mul]
-  · simp only [basisSMulWord, IPABasisDecomp.toWord, zSMul]
+  · simp only [basisSMulWord, IPABasisDecomp.toWord]
     apply List.ext_getElem (by simp)
     intro i _ hi₂
     simp only [List.length_ofFn] at hi₂
     simp [ZMod.val_mul]
-  · simp [basisSMulWord, IPABasisDecomp.toWord, zSMul, ZMod.val_mul]
+  · simp [basisSMulWord, IPABasisDecomp.toWord, ZMod.val_mul]
 
 private theorem foldDecompWord_toWord (d : F.Desc) {k : ℕ} (x : (ZMod (F.order d))ˣ)
     (w' : IPAWitness (ZMod (F.order d)) (2 ^ k)) :
-    F.foldDecompWord d x.val.val w'.toWord = (zFoldDecomp x w').toWord := by
+    F.foldDecompWord d x.val.val w'.toWord = (ipaFoldDecomp x w').toWord := by
   have hxi := invModNat_unit_val (F.prime_order d) x
   have hcat (u v : Fin (2 ^ k) → ZMod (F.order d)) :
       (List.ofFn fun i => (u i).val) ++ (List.ofFn fun i => (v i).val) =
-        List.ofFn fun j : Fin (2 ^ (k + 1)) => (zHalvesCat u v j).val := by
+        List.ofFn fun j : Fin (2 ^ (k + 1)) => (combineHalves u v j).val := by
     apply List.ext_getElem (by simp [Nat.pow_succ, Nat.mul_two])
     intro i _ hi₂
     simp only [List.length_ofFn] at hi₂
     by_cases hlt : i < 2 ^ k
-    · simp [hlt, zHalvesCat]
+    · simp [hlt, combineHalves]
     · have hge : (List.ofFn fun i => (u i).val).length ≤ i := by simp; omega
-      simp [List.getElem_append_right hge, hlt, zHalvesCat]
+      simp [List.getElem_append_right hge, hlt, combineHalves]
   have hmap (c : ZMod (F.order d)) (f : Fin (2 ^ k) → ZMod (F.order d)) :
       (List.ofFn fun i => (f i).val).map (fun v => (c.val * v) % F.order d) =
         List.ofFn fun i => (c * f i).val := by
@@ -3322,25 +2893,17 @@ private theorem foldDecompWord_toWord (d : F.Desc) {k : ℕ} (x : (ZMod (F.order
     simp only [List.length_ofFn] at hi₂
     simp [ZMod.val_mul]
   apply IPABasisDecompWord.ext
-  · simp only [foldDecompWord, IPABasisDecomp.toWord, IPAWitness.toWord, zFoldDecomp, hxi,
+  · simp only [foldDecompWord, IPABasisDecomp.toWord, IPAWitness.toWord, ipaFoldDecomp, hxi,
       hmap, Nat.mod_eq_of_lt (ZMod.val_lt _)]
     exact hcat _ _
-  · simp only [foldDecompWord, IPABasisDecomp.toWord, IPAWitness.toWord, zFoldDecomp, hxi,
+  · simp only [foldDecompWord, IPABasisDecomp.toWord, IPAWitness.toWord, ipaFoldDecomp, hxi,
       hmap, Nat.mod_eq_of_lt (ZMod.val_lt _)]
     exact hcat _ _
-  · simp only [foldDecompWord, IPABasisDecomp.toWord, IPAWitness.toWord, zFoldDecomp]
+  · simp only [foldDecompWord, IPABasisDecomp.toWord, IPAWitness.toWord, ipaFoldDecomp]
     have hd := congrArg ZMod.val
       (@dotProductNat_ofFn (F.order d) (2 ^ k) ⟨(F.prime_order d).ne_zero⟩ w'.a w'.b)
-    have hlt : dotProductNat (F.order d) (List.ofFn fun i => (w'.a i).val)
-        (List.ofFn fun i => (w'.b i).val) < F.order d := by
-      unfold dotProductNat
-      have aux : ∀ (p : List (ℕ × ℕ)) (acc : ℕ), acc < F.order d →
-          p.foldl (fun acc u => (acc + u.1 * u.2) % F.order d) acc < F.order d := by
-        intro p
-        induction p with
-        | nil => intro acc hacc; exact hacc
-        | cons _ p ih => intro acc _; exact ih _ (Nat.mod_lt _ (F.prime_order d).pos)
-      exact aux _ 0 (F.prime_order d).pos
+    have hlt := dotProductNat_lt (F.prime_order d).pos
+      (List.ofFn fun i => (w'.a i).val) (List.ofFn fun i => (w'.b i).val)
     rwa [ZMod.val_natCast_of_lt hlt] at hd
 
 private lemma lagrangeDenom_invModNat {q : ℕ} (hq : q.Prime) (a b c : ZMod q)
@@ -3365,7 +2928,7 @@ private theorem ipaExtract3Word_toWord (d : F.Desc) {k : ℕ}
     (x : Fin 3 → (ZMod (F.order d))ˣ)
     (hx : Pairwise (fun i j => (x i).val ^ 2 ≠ (x j).val ^ 2))
     (w' : Fin 3 → IPAWitness (ZMod (F.order d)) (2 ^ k)) :
-    let ext := zExtract3 x w'
+    let ext := ipaExtract3 x w'
     F.ipaExtract3Word d (x 0).val.val (x 1).val.val (x 2).val.val
         (w' 0).toWord (w' 1).toWord (w' 2).toWord =
       (ext.L.toWord, ext.P.toWord, ext.R.toWord) := by
@@ -3379,14 +2942,19 @@ private theorem ipaExtract3Word_toWord (d : F.Desc) {k : ℕ}
   have hyv (j : Fin 3) : ((x j).val.val % F.order d * ((x j).val.val % F.order d)) %
       F.order d = (y j).val := by
     simp [y, sq, ZMod.val_mul]
+  let f (j : Fin 3) := ipaFoldDecomp (x j) (w' j)
   have hm (c0 c1 c2 : ZMod (F.order d)) :
       weightedDecomp3Word (F.order d) c0.val c1.val c2.val
         (F.foldDecompWord d (x 0).val.val (w' 0).toWord)
         (F.foldDecompWord d (x 1).val.val (w' 1).toWord)
         (F.foldDecompWord d (x 2).val.val (w' 2).toWord) =
-        (zWeighted3 ![c0, c1, c2] (fun j => zFoldDecomp (x j) (w' j))).toWord := by
+        (IPABasisDecomp.mk
+          (fun i => c0 * (f 0).a i + (c1 * (f 1).a i + c2 * (f 2).a i))
+          (fun i => c0 * (f 0).b i + (c1 * (f 1).b i + c2 * (f 2).b i))
+          (c0 * (f 0).z + (c1 * (f 1).z + c2 * (f 2).z))).toWord := by
     rw [foldDecompWord_toWord, foldDecompWord_toWord, foldDecompWord_toWord]
-    simp [weightedDecomp3Word, zWeighted3, basisSMulWord_toWord, basisAddWord_toWord]
+    simp only [weightedDecomp3Word, basisSMulWord_toWord, basisAddWord_toWord]
+    rfl
   have hcL (a b c d0 : ZMod (F.order d)) :
       ((a - b) * (a - c))⁻¹.val * d0.val % F.order d = (1 / ((a - b) * (a - c)) * d0).val := by
     simp only [one_div, ZMod.val_mul]
@@ -3399,31 +2967,20 @@ private theorem ipaExtract3Word_toWord (d : F.Desc) {k : ℕ}
       u.val * v.val % F.order d * ((a - b) * (a - c))⁻¹.val % F.order d * d0.val % F.order d =
         ((u * v) / ((a - b) * (a - c)) * d0).val := by
     simp only [div_eq_mul_inv, ZMod.val_mul]
-  have hfn (f : Fin 3 → ZMod (F.order d)) : ![f 0, f 1, f 2] = f := by ext j; fin_cases j <;> rfl
-  dsimp only [ipaExtract3Word, zExtract3]
+  obtain ⟨hL, hP, hR⟩ := ipaExtract3_coords x w'
+  dsimp only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val] at hL hP hR
+  dsimp only [ipaExtract3Word]
   simp only [hyv, hi0, hi1, hi2, hcL, hcP, hcR]
   refine Prod.ext ?_ (Prod.ext ?_ ?_)
-  · dsimp only
-    rw [show (1 / ((y 0 - y 1) * (y 0 - y 2)) * y 0) = zLagL y 0 * y 0 from rfl,
-      show (1 / ((y 1 - y 0) * (y 1 - y 2)) * y 1) = zLagL y 1 * y 1 from rfl,
-      show (1 / ((y 2 - y 0) * (y 2 - y 1)) * y 2) = zLagL y 2 * y 2 from rfl, hm,
-      hfn (fun j => zLagL y j * y j)]
-  · dsimp only
-    rw [show (-(y 1 + y 2) / ((y 0 - y 1) * (y 0 - y 2)) * y 0) = zLagP y 0 * y 0 from rfl,
-      show (-(y 0 + y 2) / ((y 1 - y 0) * (y 1 - y 2)) * y 1) = zLagP y 1 * y 1 from rfl,
-      show (-(y 0 + y 1) / ((y 2 - y 0) * (y 2 - y 1)) * y 2) = zLagP y 2 * y 2 from rfl, hm,
-      hfn (fun j => zLagP y j * y j)]
-  · dsimp only
-    rw [show (y 1 * y 2 / ((y 0 - y 1) * (y 0 - y 2)) * y 0) = zLagR y 0 * y 0 from rfl,
-      show (y 0 * y 2 / ((y 1 - y 0) * (y 1 - y 2)) * y 1) = zLagR y 1 * y 1 from rfl,
-      show (y 0 * y 1 / ((y 2 - y 0) * (y 2 - y 1)) * y 2) = zLagR y 2 * y 2 from rfl, hm,
-      hfn (fun j => zLagR y j * y j)]
+  · dsimp only; rw [hm, ← hL]
+  · dsimp only; rw [hm, ← hP]
+  · dsimp only; rw [hm, ← hR]
 
 private theorem stepDiscrepancyWord_toWord (d : F.Desc) {k : ℕ}
     (dec : IPATripleDecomp (ZMod (F.order d)) (2 ^ (k + 1)))
     (x : (ZMod (F.order d))ˣ) (w' : IPAWitness (ZMod (F.order d)) (2 ^ k)) :
     F.stepDiscrepancyWord d dec.L.toWord dec.P.toWord dec.R.toWord x.val.val w'.toWord =
-      (zStepDisc dec x w').toWord := by
+      (ipaStepDiscrepancy dec x w').toWord := by
   have hxi := invModNat_unit_val (F.prime_order d) x
   have hx2 : (x.val.val % F.order d * (x.val.val % F.order d)) % F.order d =
       (x.val ^ 2).val := by
@@ -3431,9 +2988,9 @@ private theorem stepDiscrepancyWord_toWord (d : F.Desc) {k : ℕ}
   have hxi2 : (invModNat (F.order d) x.val.val * invModNat (F.order d) x.val.val) % F.order d =
       ((x⁻¹ : _).val ^ 2).val := by
     rw [hxi, sq, ZMod.val_mul]
-  dsimp only [stepDiscrepancyWord, zStepDisc]
+  dsimp only [stepDiscrepancyWord]
   rw [hx2, hxi2, foldDecompWord_toWord, basisSMulWord_toWord, basisSMulWord_toWord,
-    basisAddWord_toWord, basisAddWord_toWord, basisSubWord_toWord]
+    basisAddWord_toWord, basisAddWord_toWord, basisSubWord_toWord, ipaStepDiscrepancy_eq]
 
 private theorem decompIsNonzeroWord_toWord {q n : ℕ} [NeZero q] (dec : IPABasisDecomp (ZMod q) n) :
     decompIsNonzeroWord q dec.toWord = decide (dec.a ≠ 0 ∨ dec.b ≠ 0 ∨ dec.z ≠ 0) := by
@@ -3455,236 +3012,14 @@ private theorem decompIsNonzeroWord_toWord {q n : ℕ} [NeZero q] (dec : IPABasi
   simp only [decompIsNonzeroWord, IPABasisDecomp.toWord, Bool.or_eq_true, decide_eq_true_eq,
     hall, hz, or_assoc]
 
-private theorem ipaBasisCommit_zAdd {F G : Type*} [CommSemiring F] [AddCommGroup G] [Module F G]
-    {n : ℕ} (gens : IPAGens F G n) (d₁ d₂ : IPABasisDecomp F n) :
-    ipaBasisCommit gens (zAdd d₁ d₂) = ipaBasisCommit gens d₁ + ipaBasisCommit gens d₂ := by
-  simp only [ipaBasisCommit, zAdd, add_smul, Finset.sum_add_distrib]; abel
-
-private theorem ipaBasisCommit_zSub {F G : Type*} [Field F] [AddCommGroup G] [Module F G]
-    {n : ℕ} (gens : IPAGens F G n) (d₁ d₂ : IPABasisDecomp F n) :
-    ipaBasisCommit gens (zSub d₁ d₂) = ipaBasisCommit gens d₁ - ipaBasisCommit gens d₂ := by
-  simp only [ipaBasisCommit, zSub, sub_smul, Finset.sum_sub_distrib]; abel
-
-private theorem ipaBasisCommit_zSMul {F G : Type*} [CommSemiring F] [AddCommGroup G] [Module F G]
-    {n : ℕ} (gens : IPAGens F G n) (c : F) (d : IPABasisDecomp F n) :
-    ipaBasisCommit gens (zSMul c d) = c • ipaBasisCommit gens d := by
-  simp only [ipaBasisCommit, zSMul, smul_add, Finset.smul_sum, smul_smul]
-
-private theorem ipaBasisCommit_zFoldDecomp {F G : Type*} [Field F] [AddCommGroup G] [Module F G]
-    {k : ℕ} (gens : IPAGens F G (2 ^ (k + 1))) (x : Fˣ) (w' : IPAWitness F (2 ^ k)) :
-    ipaBasisCommit gens (zFoldDecomp x w') = ipaCommit (ipaFoldGenerators gens x) w' := by
-  simp only [ipaBasisCommit, zFoldDecomp, ipaCommit, ipaFoldGenerators, smul_add, smul_smul,
-    Finset.sum_add_distrib]
-  rw [sum_pow2_succ_eq (fun j => zHalvesCat _ _ j • gens.g j),
-    sum_pow2_succ_eq (fun j => zHalvesCat _ _ j • gens.h j)]
-  simp_rw [zHalvesCat_leftIdx, zHalvesCat_rightIdx, mul_comm (w'.a _) _, mul_comm (w'.b _) _]
-  rfl
-
-private def zVandermonde3Inv {F : Type*} [Field F] (y : Fin 3 → F) (k j : Fin 3) : F :=
-  match k with
-  | 0 => zLagR y j
-  | 1 => zLagP y j
-  | 2 => zLagL y j
-
-private theorem zVandermonde3Inv_mul {F : Type*} [Field F] {y : Fin 3 → F}
-    (hy : Pairwise (fun i j => y i ≠ y j)) (k m : Fin 3) :
-    (∑ j : Fin 3, zVandermonde3Inv y k j * ![1, y j, y j ^ 2] m) = if k = m then 1 else 0 := by
-  have h01 : y 0 - y 1 ≠ 0 := sub_ne_zero.mpr (hy (by decide))
-  have h02 : y 0 - y 2 ≠ 0 := sub_ne_zero.mpr (hy (by decide))
-  have h10 : y 1 - y 0 ≠ 0 := sub_ne_zero.mpr (hy (by decide))
-  have h12 : y 1 - y 2 ≠ 0 := sub_ne_zero.mpr (hy (by decide))
-  have h20 : y 2 - y 0 ≠ 0 := sub_ne_zero.mpr (hy (by decide))
-  have h21 : y 2 - y 1 ≠ 0 := sub_ne_zero.mpr (hy (by decide))
-  fin_cases k <;> fin_cases m <;>
-    simp [Fin.sum_univ_three, zVandermonde3Inv, zLagR, zLagP, zLagL, zLagDenom] <;>
-    field_simp [h01, h02, h10, h12, h20, h21] <;> ring
-
-private theorem zExtract3_spec {F G : Type*} [Field F] [AddCommGroup G] [Module F G]
-    {k : ℕ} (gens : IPAGens F G (2 ^ (k + 1))) (P : G) (round : IPARound G)
-    (x : Fin 3 → Fˣ) (hx : Pairwise (fun i j => (x i).val ^ 2 ≠ (x j).val ^ 2))
-    (w' : Fin 3 → IPAWitness F (2 ^ k))
-    (hw : ∀ j : Fin 3, ipaCommit (ipaFoldGenerators gens (x j)) (w' j) =
-      ipaFoldTarget P round (x j)) :
-    let ext := zExtract3 x w'
-    ipaBasisCommit gens ext.L = round.L ∧
-      ipaBasisCommit gens ext.P = P ∧
-      ipaBasisCommit gens ext.R = round.R := by
-  let y : Fin 3 → F := fun j => (x j).val ^ 2
-  have hterm (c : Fin 3 → F) (j : Fin 3) :
-      ipaBasisCommit gens (zSMul (c j * y j) (zFoldDecomp (x j) (w' j))) =
-        (c j * 1) • round.R + (c j * y j) • P + (c j * y j ^ 2) • round.L := by
-    simp only [ipaBasisCommit_zSMul, ipaBasisCommit_zFoldDecomp, hw j, ipaFoldTarget, smul_add,
-      smul_smul, Units.val_inv_eq_inv_val]
-    have hxinv : (c j * y j) * ((x j).val⁻¹) ^ 2 = c j * 1 := by
-      dsimp only [y]; field_simp [(x j).ne_zero]
-    rw [hxinv, show (c j * y j) * (x j).val ^ 2 = c j * y j ^ 2 by dsimp only [y]; ring]
-    abel
-  have hcom (c : Fin 3 → F) :
-      ipaBasisCommit gens (zWeighted3 (fun j => c j * y j) (fun j => zFoldDecomp (x j) (w' j))) =
-        (∑ j : Fin 3, c j * 1) • round.R + (∑ j : Fin 3, c j * y j) • P +
-          (∑ j : Fin 3, c j * y j ^ 2) • round.L := by
-    simp only [zWeighted3, ipaBasisCommit_zAdd, hterm, Fin.sum_univ_three, add_smul]
-    abel
-  have hrow (k m : Fin 3) :
-      (∑ j : Fin 3, zVandermonde3Inv y k j * ![1, y j, y j ^ 2] m) = if k = m then 1 else 0 := by
-    simpa only [Fin.sum_univ_three] using zVandermonde3Inv_mul hx k m
-  have hy_eq : (fun j : Fin 3 => (x j).val ^ 2) = y := rfl
-  refine ⟨?_, ?_, ?_⟩ <;> dsimp only [zExtract3] <;> rw [hcom, hy_eq]
-  · rw [show (∑ j : Fin 3, zLagL y j * 1) = 0 from by simpa [zVandermonde3Inv] using hrow 2 0,
-      show (∑ j : Fin 3, zLagL y j * y j) = 0 from by simpa [zVandermonde3Inv] using hrow 2 1,
-      show (∑ j : Fin 3, zLagL y j * y j ^ 2) = 1 from by simpa [zVandermonde3Inv] using hrow 2 2]
-    simp
-  · rw [show (∑ j : Fin 3, zLagP y j * 1) = 0 from by simpa [zVandermonde3Inv] using hrow 1 0,
-      show (∑ j : Fin 3, zLagP y j * y j) = 1 from by simpa [zVandermonde3Inv] using hrow 1 1,
-      show (∑ j : Fin 3, zLagP y j * y j ^ 2) = 0 from by simpa [zVandermonde3Inv] using hrow 1 2]
-    simp
-  · rw [show (∑ j : Fin 3, zLagR y j * 1) = 1 from by simpa [zVandermonde3Inv] using hrow 0 0,
-      show (∑ j : Fin 3, zLagR y j * y j) = 0 from by simpa [zVandermonde3Inv] using hrow 0 1,
-      show (∑ j : Fin 3, zLagR y j * y j ^ 2) = 0 from by simpa [zVandermonde3Inv] using hrow 0 2]
-    simp
-
-private theorem zPoly_coeff_eq_zero {F : Type*} [Field F] {n : ℕ}
-    (c : Fin (n + 1) → F) {y : Fin (n + 1) → F} (hy : Pairwise (fun i j => y i ≠ y j))
-    (hroots : ∀ j : Fin (n + 1), (∑ k : Fin (n + 1), c k * y j ^ k.val) = 0)
-    (k : Fin (n + 1)) : c k = 0 := by
-  let p : Polynomial F := ∑ m : Fin (n + 1), Polynomial.C (c m) * Polynomial.X ^ m.val
-  have hdeg : p.natDegree < Fintype.card (Fin (n + 1)) := by
-    rw [Fintype.card_fin, Nat.lt_succ_iff]
-    exact Polynomial.natDegree_sum_le_of_forall_le _ _ fun m _ =>
-      (Polynomial.natDegree_C_mul_X_pow_le _ _).trans (Nat.le_of_lt_succ m.isLt)
-  have hev (j : Fin (n + 1)) : p.eval (y j) = 0 := by
-    simp only [p, Polynomial.eval_finsetSum, Polynomial.eval_mul, Polynomial.eval_C,
-      Polynomial.eval_pow, Polynomial.eval_X, hroots j]
-  have hp : p = 0 := Polynomial.eq_zero_of_natDegree_lt_card_of_eval_eq_zero p
-    (fun _ _ h => Classical.byContradiction fun hne => hy hne h) hev hdeg
-  have hc := congrArg (fun q : Polynomial F => q.coeff k.val) hp
-  simp only [p, Polynomial.finsetSum_coeff, Polynomial.coeff_C_mul, Polynomial.coeff_X_pow,
-    Polynomial.coeff_zero, mul_ite, mul_one, mul_zero] at hc
-  rw [Finset.sum_eq_single k] at hc
-  · simpa only [↓reduceIte] using hc
-  · intro m _ hm; rw [ite_eq_right fun h => hm (Fin.ext h.symm)]
-  · exact fun hk => absurd (Finset.mem_univ _) hk
-
-private theorem zScalar_fold_consistency {F : Type*} [Field F]
-    (x : Fin 4 → Fˣ) (hx : Pairwise (fun i j => (x i).val ^ 2 ≠ (x j).val ^ 2))
-    (L₁ P₁ R₁ L₂ P₂ R₂ : F) (v : Fin 4 → F)
-    (h₁ : ∀ m : Fin 4,
-      (x m).val ^ 2 * L₁ + P₁ + ((x m)⁻¹ : Fˣ).val ^ 2 * R₁ = ((x m)⁻¹ : Fˣ).val * v m)
-    (h₂ : ∀ m : Fin 4,
-      (x m).val ^ 2 * L₂ + P₂ + ((x m)⁻¹ : Fˣ).val ^ 2 * R₂ = (x m).val * v m)
-    (j : Fin 4) :
-    v j = (x j).val * P₁ + ((x j)⁻¹ : Fˣ).val * P₂ := by
-  have hroots (m : Fin 4) :
-      ∑ k : Fin 4, ![-R₂, R₁ - P₂, P₁ - L₂, L₁] k * ((x m).val ^ 2) ^ k.val = 0 := by
-    have hm1 := h₁ m
-    have hm2 := h₂ m
-    have h3 : ((3 : Fin 4) : ℕ) = 3 := rfl
-    simp only [Units.val_inv_eq_inv_val] at hm1 hm2
-    simp only [Fin.sum_univ_four, Fin.isValue, Fin.val_zero, Fin.val_one, Fin.val_two, h3,
-      Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
-    field_simp [(x m).ne_zero] at hm1 hm2 ⊢
-    linear_combination (x m).val ^ 2 * hm1 - hm2
-  have hL1 : L₁ = 0 := by simpa using zPoly_coeff_eq_zero _ hx hroots 3
-  have hR1 : R₁ = P₂ := sub_eq_zero.mp (by simpa using zPoly_coeff_eq_zero _ hx hroots 1)
-  have hj1 := h₁ j
-  rw [hL1, hR1] at hj1
-  simp only [Units.val_inv_eq_inv_val] at hj1 ⊢
-  field_simp [(x j).ne_zero] at hj1 ⊢
-  linear_combination -hj1
-
-private theorem zFoldWitness_of_all_disc_zero {F : Type*} [Field F] {k : ℕ}
-    (dec : IPATripleDecomp F (2 ^ (k + 1))) (x : Fin 4 → Fˣ)
-    (hx : Pairwise (fun i j => (x i).val ^ 2 ≠ (x j).val ^ 2))
-    (w' : Fin 4 → IPAWitness F (2 ^ k))
-    (hzero : ∀ j : Fin 4, zStepDisc dec (x j) (w' j) = ⟨0, 0, 0⟩) (j : Fin 4) :
-    w' j = ipaFoldWitness ⟨dec.P.a, dec.P.b⟩ (x j) := by
-  ext i
-  · refine zScalar_fold_consistency x hx (leftHalf dec.L.a i) (leftHalf dec.P.a i)
-      (leftHalf dec.R.a i) (rightHalf dec.L.a i) (rightHalf dec.P.a i)
-      (rightHalf dec.R.a i) (fun m => (w' m).a i) (fun m => ?_) (fun m => ?_) j
-    · have h := congrArg (fun d => d.a (leftIdx i)) (hzero m)
-      simpa [zStepDisc, zSub, zAdd, zSMul, zFoldDecomp, zHalvesCat_leftIdx, leftHalf,
-        sub_eq_zero, add_assoc] using h
-    · have h := congrArg (fun d => d.a (rightIdx i)) (hzero m)
-      simpa [zStepDisc, zSub, zAdd, zSMul, zFoldDecomp, zHalvesCat_rightIdx, rightHalf,
-        sub_eq_zero, add_assoc] using h
-  · simp only [ipaFoldWitness]
-    rw [add_comm (((x j)⁻¹ : Fˣ).val * leftHalf dec.P.b i)]
-    refine zScalar_fold_consistency x hx (rightHalf dec.L.b i) (rightHalf dec.P.b i)
-      (rightHalf dec.R.b i) (leftHalf dec.L.b i) (leftHalf dec.P.b i)
-      (leftHalf dec.R.b i) (fun m => (w' m).b i) (fun m => ?_) (fun m => ?_) j
-    · have h := congrArg (fun d => d.b (rightIdx i)) (hzero m)
-      simpa [zStepDisc, zSub, zAdd, zSMul, zFoldDecomp, zHalvesCat_rightIdx, rightHalf,
-        sub_eq_zero, add_assoc] using h
-    · have h := congrArg (fun d => d.b (leftIdx i)) (hzero m)
-      simpa [zStepDisc, zSub, zAdd, zSMul, zFoldDecomp, zHalvesCat_leftIdx, leftHalf,
-        sub_eq_zero, add_assoc] using h
-
-private theorem zExtract_witness_of_all_disc_zero {F G : Type*} [Field F] [AddCommGroup G]
-    [Module F G] {k : ℕ} (gens : IPAGens F G (2 ^ (k + 1))) (P : G)
-    (dec : IPATripleDecomp F (2 ^ (k + 1))) (hP : ipaBasisCommit gens dec.P = P)
-    (x : Fin 4 → Fˣ) (hx : Pairwise (fun i j => (x i).val ^ 2 ≠ (x j).val ^ 2))
-    (w' : Fin 4 → IPAWitness F (2 ^ k))
-    (hzero : ∀ j : Fin 4, zStepDisc dec (x j) (w' j) = ⟨0, 0, 0⟩) :
-    ipaCommit gens ⟨dec.P.a, dec.P.b⟩ = P := by
-  have hz_eq (j : Fin 3) :
-      ∑ m : Fin 3, ![dec.R.z - dotProduct (rightHalf dec.P.a) (leftHalf dec.P.b),
-          dec.P.z - dotProduct dec.P.a dec.P.b,
-          dec.L.z - dotProduct (leftHalf dec.P.a) (rightHalf dec.P.b)] m *
-        ((x j.castSucc).val ^ 2) ^ m.val = 0 := by
-    have hz := congrArg IPABasisDecomp.z (hzero j.castSucc)
-    simp only [zStepDisc, zSub, zAdd, zSMul, zFoldDecomp] at hz
-    rw [zFoldWitness_of_all_disc_zero dec x hx w' hzero j.castSucc] at hz
-    have hdp : dotProduct (ipaFoldWitness ⟨dec.P.a, dec.P.b⟩ (x j.castSucc)).a
-        (ipaFoldWitness ⟨dec.P.a, dec.P.b⟩ (x j.castSucc)).b =
-        (x j.castSucc).val ^ 2 * dotProduct (leftHalf dec.P.a) (rightHalf dec.P.b) +
-        (dotProduct (leftHalf dec.P.a) (leftHalf dec.P.b) +
-          dotProduct (rightHalf dec.P.a) (rightHalf dec.P.b)) +
-        ((x j.castSucc)⁻¹ : Fˣ).val ^ 2 * dotProduct (rightHalf dec.P.a) (leftHalf dec.P.b) := by
-      simp only [dotProduct, ipaFoldWitness, add_mul, mul_add, Finset.sum_add_distrib]
-      have hl : ∀ (c d : F) (u v : Fin (2 ^ k) → F),
-          (∑ i, (c * u i) * (d * v i)) = c * d * ∑ i, u i * v i := by
-        intro c d u v
-        simp_rw [Finset.mul_sum]; refine Finset.sum_congr rfl fun i _ => by ring
-      simp_rw [hl, Units.val_inv_eq_inv_val]
-      field_simp [(x j.castSucc).ne_zero]; ring
-    have hsplit : dotProduct dec.P.a dec.P.b =
-        dotProduct (leftHalf dec.P.a) (leftHalf dec.P.b) +
-        dotProduct (rightHalf dec.P.a) (rightHalf dec.P.b) :=
-      sum_pow2_succ_eq fun i => dec.P.a i * dec.P.b i
-    rw [hdp, ← hsplit] at hz
-    simp only [Fin.sum_univ_three, Fin.isValue, Fin.val_zero, Fin.val_one, Fin.val_two,
-      Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val,
-      Units.val_inv_eq_inv_val] at hz ⊢
-    field_simp [(x j.castSucc).ne_zero] at hz ⊢
-    linear_combination hz
-  have hy3 : Pairwise (fun i j : Fin 3 => (x i.castSucc).val ^ 2 ≠ (x j.castSucc).val ^ 2) :=
-    fun i j hij => hx (Fin.castSucc_injective 3 |>.ne hij)
-  have hPz : dec.P.z = dotProduct dec.P.a dec.P.b :=
-    sub_eq_zero.mp (by simpa using zPoly_coeff_eq_zero _ hy3 hz_eq 1)
-  simpa [ipaCommit, ipaBasisCommit, hPz] using hP
-
-private def zExtractStep {F : Type*} [Field F] [DecidableEq F] {k : ℕ}
-    (x : Fin 4 → Fˣ) (w' : Fin 4 → IPAWitness F (2 ^ k)) :
-    IPAWitness F (2 ^ (k + 1)) ⊕ IPABasisDecomp F (2 ^ (k + 1)) :=
-  let dec := zExtract3 (fun j : Fin 3 => x j.castSucc) (fun j => w' j.castSucc)
-  let δ0 := zStepDisc dec (x 0) (w' 0)
-  let δ1 := zStepDisc dec (x 1) (w' 1)
-  let δ2 := zStepDisc dec (x 2) (w' 2)
-  let δ3 := zStepDisc dec (x 3) (w' 3)
-  if δ0.a ≠ 0 ∨ δ0.b ≠ 0 ∨ δ0.z ≠ 0 then .inr δ0
-  else if δ1.a ≠ 0 ∨ δ1.b ≠ 0 ∨ δ1.z ≠ 0 then .inr δ1
-  else if δ2.a ≠ 0 ∨ δ2.b ≠ 0 ∨ δ2.z ≠ 0 then .inr δ2
-  else if δ3.a ≠ 0 ∨ δ3.b ≠ 0 ∨ δ3.z ≠ 0 then .inr δ3
-  else .inl ⟨dec.P.a, dec.P.b⟩
-
-private theorem ipaExtractStepWord_eq_zExtractStep (d : F.Desc) {k : ℕ}
+private theorem ipaExtractStepWord_eq_scalar (d : F.Desc) {k : ℕ}
     (x : Fin 4 → (ZMod (F.order d))ˣ)
     (hx : Pairwise (fun i j => (x i).val ^ 2 ≠ (x j).val ^ 2))
     (w' : Fin 4 → IPAWitness (ZMod (F.order d)) (2 ^ k)) :
     F.ipaExtractStepWord d (x 0).val.val (x 1).val.val (x 2).val.val (x 3).val.val
         (w' 0).toWord (w' 1).toWord (w' 2).toWord (w' 3).toWord =
-      (zExtractStep x w').elim (fun w => .witness w.toWord) (fun r => .relation r.toWord) := by
+      (ipaExtractStepScalar x w').elim (fun w => .witness w.toWord)
+        (fun r => .relation r.toWord) := by
   have hx3 : Pairwise (fun i j : Fin 3 =>
       (x i.castSucc).val ^ 2 ≠ (x j.castSucc).val ^ 2) :=
     fun i j hij => hx (Fin.castSucc_injective 3 |>.ne hij)
@@ -3692,7 +3027,8 @@ private theorem ipaExtractStepWord_eq_zExtractStep (d : F.Desc) {k : ℕ}
     (fun j => w' j.castSucc)
   change F.ipaExtract3Word d (x 0).val.val (x 1).val.val (x 2).val.val
       (w' 0).toWord (w' 1).toWord (w' 2).toWord = _ at h3
-  dsimp only [ipaExtractStepWord, zExtractStep]
+  rw [ipaExtractStepScalar_eq_ite]
+  dsimp only [ipaExtractStepWord]
   rw [h3]
   dsimp only
   simp only [stepDiscrepancyWord_toWord, decompIsNonzeroWord_toWord, decide_eq_true_eq]
@@ -3712,26 +3048,14 @@ theorem ipaExtractStepWord_witness_spec (d : F.Desc) {k : ℕ}
         (w' 0).toWord (w' 1).toWord (w' 2).toWord (w' 3).toWord = .witness wWord) :
     ∃ w : IPAWitness (ZMod (F.order d)) (2 ^ (k + 1)),
       w.toWord = wWord ∧ ipaCommit gens w = P ∧ ∀ j : Fin 4, w' j = ipaFoldWitness w (x j) := by
-  rw [F.ipaExtractStepWord_eq_zExtractStep d x hx w'] at hext
-  let x3 : Fin 3 → (ZMod (F.order d))ˣ := fun j => x j.castSucc
-  have hx3 : Pairwise (fun i j : Fin 3 => (x3 i).val ^ 2 ≠ (x3 j).val ^ 2) :=
-    fun i j hij => hx (Fin.castSucc_injective 3 |>.ne hij)
-  obtain ⟨_, hP, _⟩ := zExtract3_spec gens P round x3 hx3 (fun j => w' j.castSucc)
-    (fun j => hw j.castSucc)
-  dsimp only [zExtractStep] at hext
-  split_ifs at hext with h0 h1 h2 h3
-  · simp at hext
-  · simp at hext
-  · simp at hext
-  · simp at hext
-  · cases hext
-    have hzero : ∀ j : Fin 4,
-        zStepDisc (zExtract3 x3 fun j => w' j.castSucc) (x j) (w' j) = ⟨0, 0, 0⟩ := by
-      intro j; fin_cases j <;> exact IPABasisDecomp.ext (by tauto) (by tauto) (by tauto)
-    exact ⟨⟨(zExtract3 x3 fun j => w' j.castSucc).P.a,
-        (zExtract3 x3 fun j => w' j.castSucc).P.b⟩,
-      rfl, zExtract_witness_of_all_disc_zero gens P _ hP x hx w' hzero,
-      zFoldWitness_of_all_disc_zero _ x hx w' hzero⟩
+  rw [F.ipaExtractStepWord_eq_scalar d x hx w'] at hext
+  cases hsc : ipaExtractStepScalar x w' with
+  | inr δ => rw [hsc] at hext; cases hext
+  | inl w =>
+    rw [hsc] at hext
+    cases hext
+    have hspec := ipaExtractStepScalar_witness_spec gens P round x hx w' hw hsc
+    exact ⟨w, rfl, hspec.1, hspec.2⟩
 
 /-- When `ipaExtractStepWord` returns `.relation relWord`, `relWord` encodes a non-trivial
 discrete-log relation among `gens`. -/
@@ -3746,143 +3070,14 @@ theorem ipaExtractStepWord_relation_spec (d : F.Desc) {k : ℕ}
     (hext : F.ipaExtractStepWord d (x 0).val.val (x 1).val.val (x 2).val.val (x 3).val.val
         (w' 0).toWord (w' 1).toWord (w' 2).toWord (w' 3).toWord = .relation relWord) :
     ∃ rel : DLRelation gens, rel.coeffs.toWord = relWord := by
-  rw [F.ipaExtractStepWord_eq_zExtractStep d x hx w'] at hext
-  let x3 : Fin 3 → (ZMod (F.order d))ˣ := fun j => x j.castSucc
-  have hx3 : Pairwise (fun i j : Fin 3 => (x3 i).val ^ 2 ≠ (x3 j).val ^ 2) :=
-    fun i j hij => hx (Fin.castSucc_injective 3 |>.ne hij)
-  obtain ⟨hL, hP, hR⟩ := zExtract3_spec gens P round x3 hx3 (fun j => w' j.castSucc)
-    (fun j => hw j.castSucc)
-  have hzero (j : Fin 4) :
-      ipaBasisCommit gens (zStepDisc (zExtract3 x3 fun j => w' j.castSucc) (x j) (w' j)) = 0 := by
-    simp only [zStepDisc, ipaBasisCommit_zSub, ipaBasisCommit_zAdd, ipaBasisCommit_zSMul,
-      ipaBasisCommit_zFoldDecomp, hL, hP, hR, hw j, ipaFoldTarget]
-    abel
-  have hnt {δ : IPABasisDecomp (ZMod (F.order d)) (2 ^ (k + 1))}
-      (h : δ.a ≠ 0 ∨ δ.b ≠ 0 ∨ δ.z ≠ 0) :
-      (∃ i, δ.a i ≠ 0) ∨ (∃ i, δ.b i ≠ 0) ∨ δ.z ≠ 0 := by
-    rcases h with ha | hb | hz
-    · exact Or.inl (Function.ne_iff.mp ha)
-    · exact Or.inr (Or.inl (Function.ne_iff.mp hb))
-    · exact Or.inr (Or.inr hz)
-  dsimp only [zExtractStep] at hext
-  split_ifs at hext with h0 h1 h2 h3
-  · cases hext; exact ⟨⟨_, hnt h0, hzero 0⟩, rfl⟩
-  · cases hext; exact ⟨⟨_, hnt h1, hzero 1⟩, rfl⟩
-  · cases hext; exact ⟨⟨_, hnt h2, hzero 2⟩, rfl⟩
-  · cases hext; exact ⟨⟨_, hnt h3, hzero 3⟩, rfl⟩
-  · simp at hext
-
-private theorem zFoldDecomp_ipaFoldWitness {F : Type*} [Field F] {k : ℕ}
-    (w : IPAWitness F (2 ^ (k + 1))) (u : Fˣ) :
-    let L0 : IPABasisDecomp F (2 ^ (k + 1)) :=
-      ⟨zHalvesCat 0 (leftHalf w.a), zHalvesCat (rightHalf w.b) 0,
-        dotProduct (leftHalf w.a) (rightHalf w.b)⟩
-    let P0 : IPABasisDecomp F (2 ^ (k + 1)) := ⟨w.a, w.b, dotProduct w.a w.b⟩
-    let R0 : IPABasisDecomp F (2 ^ (k + 1)) :=
-      ⟨zHalvesCat (rightHalf w.a) 0, zHalvesCat 0 (leftHalf w.b),
-        dotProduct (rightHalf w.a) (leftHalf w.b)⟩
-    zFoldDecomp u (ipaFoldWitness w u) =
-      zAdd (zSMul (u.val ^ 2) L0) (zAdd P0 (zSMul ((u⁻¹ : Fˣ).val ^ 2) R0)) := by
-  intro L0 P0 R0
-  apply IPABasisDecomp.ext
-  · funext j
-    refine pow2_succ_cases (fun j => (zFoldDecomp u (ipaFoldWitness w u)).a j =
-        (zAdd (zSMul (u.val ^ 2) L0) (zAdd P0 (zSMul ((u⁻¹ : Fˣ).val ^ 2) R0))).a j)
-      (fun i => ?_) (fun i => ?_) j
-    · simp [zFoldDecomp, zAdd, zSMul, zHalvesCat_leftIdx, ipaFoldWitness, leftHalf, rightHalf,
-        L0, P0, R0, Units.val_inv_eq_inv_val]
-      field_simp [u.ne_zero]
-    · simp [zFoldDecomp, zAdd, zSMul, zHalvesCat_rightIdx, ipaFoldWitness, leftHalf, rightHalf,
-        L0, P0, R0, Units.val_inv_eq_inv_val]
-      field_simp [u.ne_zero]
-  · funext j
-    refine pow2_succ_cases (fun j => (zFoldDecomp u (ipaFoldWitness w u)).b j =
-        (zAdd (zSMul (u.val ^ 2) L0) (zAdd P0 (zSMul ((u⁻¹ : Fˣ).val ^ 2) R0))).b j)
-      (fun i => ?_) (fun i => ?_) j
-    · simp [zFoldDecomp, zAdd, zSMul, zHalvesCat_leftIdx, ipaFoldWitness, leftHalf, rightHalf,
-        L0, P0, R0, Units.val_inv_eq_inv_val]
-      field_simp [u.ne_zero]; ring
-    · simp [zFoldDecomp, zAdd, zSMul, zHalvesCat_rightIdx, ipaFoldWitness, leftHalf, rightHalf,
-        L0, P0, R0, Units.val_inv_eq_inv_val]
-      field_simp [u.ne_zero]; ring
-  · simp only [zFoldDecomp, zAdd, zSMul, dotProduct, ipaFoldWitness, L0, P0, R0, add_mul,
-      mul_add, Finset.sum_add_distrib]
-    have hl : ∀ (c d : F) (v₁ v₂ : Fin (2 ^ k) → F),
-        (∑ i, (c * v₁ i) * (d * v₂ i)) = c * d * ∑ i, v₁ i * v₂ i := by
-      intro c d v₁ v₂
-      simp_rw [Finset.mul_sum]; refine Finset.sum_congr rfl fun i _ => by ring
-    simp_rw [hl, Units.val_inv_eq_inv_val]
-    have hsplit : (∑ j : Fin (2 ^ (k + 1)), w.a j * w.b j) =
-        (∑ i : Fin (2 ^ k), leftHalf w.a i * leftHalf w.b i) +
-          ∑ i : Fin (2 ^ k), rightHalf w.a i * rightHalf w.b i :=
-      sum_pow2_succ_eq fun i => w.a i * w.b i
-    rw [hsplit]
-    field_simp [u.ne_zero]; ring
-
-private lemma zExtract3_foldWitness_eq {K : Type*} [Field K] {k : ℕ}
-    (x : Fin 3 → Kˣ) (hx : Pairwise (fun i j => (x i).val ^ 2 ≠ (x j).val ^ 2))
-    (w : IPAWitness K (2 ^ (k + 1))) (w' : Fin 3 → IPAWitness K (2 ^ k))
-    (hw' : ∀ j : Fin 3, w' j = ipaFoldWitness w (x j)) :
-    zExtract3 x w' =
-      { L := ⟨zHalvesCat 0 (leftHalf w.a), zHalvesCat (rightHalf w.b) 0,
-          dotProduct (leftHalf w.a) (rightHalf w.b)⟩
-        P := ⟨w.a, w.b, dotProduct w.a w.b⟩
-        R := ⟨zHalvesCat (rightHalf w.a) 0, zHalvesCat 0 (leftHalf w.b),
-          dotProduct (rightHalf w.a) (leftHalf w.b)⟩ } := by
-  let L0 : IPABasisDecomp K (2 ^ (k + 1)) :=
-    ⟨zHalvesCat 0 (leftHalf w.a), zHalvesCat (rightHalf w.b) 0,
-      dotProduct (leftHalf w.a) (rightHalf w.b)⟩
-  let P0 : IPABasisDecomp K (2 ^ (k + 1)) := ⟨w.a, w.b, dotProduct w.a w.b⟩
-  let R0 : IPABasisDecomp K (2 ^ (k + 1)) :=
-    ⟨zHalvesCat (rightHalf w.a) 0, zHalvesCat 0 (leftHalf w.b),
-      dotProduct (rightHalf w.a) (leftHalf w.b)⟩
-  have hdec (c : Fin 3 → K) :
-      zWeighted3 (fun j => c j * (x j).val ^ 2) (fun j => zFoldDecomp (x j) (w' j)) =
-        zAdd (zSMul (∑ j : Fin 3, c j * ((x j).val ^ 2) ^ 2) L0)
-          (zAdd (zSMul (∑ j : Fin 3, c j * (x j).val ^ 2) P0)
-            (zSMul (∑ j : Fin 3, c j * 1) R0)) := by
-    have ht (j : Fin 3) :
-        zSMul (c j * (x j).val ^ 2) (zFoldDecomp (x j) (w' j)) =
-          zAdd (zSMul (c j * ((x j).val ^ 2) ^ 2) L0)
-            (zAdd (zSMul (c j * (x j).val ^ 2) P0) (zSMul (c j * 1) R0)) := by
-      rw [hw' j, zFoldDecomp_ipaFoldWitness]
-      ext i <;> simp only [zSMul, zAdd, Units.val_inv_eq_inv_val] <;>
-        field_simp [(x j).ne_zero] <;> ring
-    simp only [zWeighted3, ht, Fin.sum_univ_three]
-    ext i <;> simp only [zAdd, zSMul] <;> ring
-  have hrow (r m : Fin 3) :
-      zVandermonde3Inv (fun i => (x i).val ^ 2) r 0 * ![1, (x 0).val ^ 2, ((x 0).val ^ 2) ^ 2] m +
-      zVandermonde3Inv (fun i => (x i).val ^ 2) r 1 * ![1, (x 1).val ^ 2, ((x 1).val ^ 2) ^ 2] m +
-      zVandermonde3Inv (fun i => (x i).val ^ 2) r 2 * ![1, (x 2).val ^ 2, ((x 2).val ^ 2) ^ 2] m =
-      if r = m then 1 else 0 := by
-    simpa only [Fin.sum_univ_three] using zVandermonde3Inv_mul hx r m
-  have hcoord (r : Fin 3) (c : Fin 3 → K)
-      (hc : ∀ j : Fin 3, c j = zVandermonde3Inv (fun i => (x i).val ^ 2) r j) :
-      zWeighted3 (fun j => c j * (x j).val ^ 2) (fun j => zFoldDecomp (x j) (w' j)) =
-        zAdd (zSMul (if r = 2 then 1 else 0) L0)
-          (zAdd (zSMul (if r = 1 then 1 else 0) P0) (zSMul (if r = 0 then 1 else 0) R0)) := by
-    rw [hdec]
-    have h0 : ∑ j : Fin 3, c j * 1 = if r = 0 then 1 else 0 := by
-      simpa only [Fin.sum_univ_three, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val,
-        ← hc] using hrow r 0
-    have h1 : ∑ j : Fin 3, c j * (x j).val ^ 2 = if r = 1 then 1 else 0 := by
-      simpa only [Fin.sum_univ_three, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val,
-        ← hc] using hrow r 1
-    have h2 : ∑ j : Fin 3, c j * ((x j).val ^ 2) ^ 2 = if r = 2 then 1 else 0 := by
-      simpa only [Fin.sum_univ_three, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val,
-        ← hc] using hrow r 2
-    rw [h0, h1, h2]
-  have hL : (zExtract3 x w').L = L0 := by
-    dsimp only [zExtract3]
-    rw [hcoord 2 (zLagL fun j => (x j).val ^ 2) (fun _ => rfl)]; ext <;> simp [zAdd, zSMul]
-  have hP : (zExtract3 x w').P = P0 := by
-    dsimp only [zExtract3]
-    rw [hcoord 1 (zLagP fun j => (x j).val ^ 2) (fun _ => rfl)]; ext <;> simp [zAdd, zSMul]
-  have hR : (zExtract3 x w').R = R0 := by
-    dsimp only [zExtract3]
-    rw [hcoord 0 (zLagR fun j => (x j).val ^ 2) (fun _ => rfl)]; ext <;> simp [zAdd, zSMul]
-  rw [show zExtract3 x w' = ⟨(zExtract3 x w').L, (zExtract3 x w').P, (zExtract3 x w').R⟩ from rfl,
-    hL, hP, hR]
+  rw [F.ipaExtractStepWord_eq_scalar d x hx w'] at hext
+  cases hsc : ipaExtractStepScalar x w' with
+  | inl w => rw [hsc] at hext; cases hext
+  | inr δ =>
+    rw [hsc] at hext
+    cases hext
+    have hspec := ipaExtractStepScalar_relation_spec gens P round x hx w' hw hsc
+    exact ⟨⟨δ, hspec.1, hspec.2⟩, rfl⟩
 
 /-- When every `w' j` is honestly formed as `ipaFoldWitness w (x j)`, `ipaExtractStepWord` returns
 `.witness w.toWord`. -/
@@ -3894,30 +3089,80 @@ theorem ipaExtractStepWord_of_foldWitness (d : F.Desc) {k : ℕ}
     (hw' : ∀ j : Fin 4, w' j = ipaFoldWitness w (x j)) :
     F.ipaExtractStepWord d (x 0).val.val (x 1).val.val (x 2).val.val (x 3).val.val
         (w' 0).toWord (w' 1).toWord (w' 2).toWord (w' 3).toWord = .witness w.toWord := by
-  rw [F.ipaExtractStepWord_eq_zExtractStep d x hx w']
-  let x3 : Fin 3 → (ZMod (F.order d))ˣ := fun j => x j.castSucc
-  have hx3 : Pairwise (fun i j : Fin 3 => (x3 i).val ^ 2 ≠ (x3 j).val ^ 2) :=
-    fun i j hij => hx (Fin.castSucc_injective 3 |>.ne hij)
-  have hext := zExtract3_foldWitness_eq x3 hx3 w
-    (fun j => w' j.castSucc) (fun j => hw' j.castSucc)
-  let dec0 : IPATripleDecomp (ZMod (F.order d)) (2 ^ (k + 1)) :=
-    { L := ⟨zHalvesCat 0 (leftHalf w.a), zHalvesCat (rightHalf w.b) 0,
-        dotProduct (leftHalf w.a) (rightHalf w.b)⟩
-      P := ⟨w.a, w.b, dotProduct w.a w.b⟩
-      R := ⟨zHalvesCat (rightHalf w.a) 0, zHalvesCat 0 (leftHalf w.b),
-        dotProduct (rightHalf w.a) (leftHalf w.b)⟩ }
-  have hext0 : zExtract3 (fun j => x j.castSucc) (fun j => w' j.castSucc) = dec0 := hext
-  have hdisc (j : Fin 4) : zStepDisc dec0 (x j) (w' j) = ⟨0, 0, 0⟩ := by
-    rw [zStepDisc, hw' j, zFoldDecomp_ipaFoldWitness]
-    apply IPABasisDecomp.ext <;> (try funext _) <;> simp only [dec0, zSub, sub_self, Pi.zero_apply]
-  have hf (j : Fin 4) : ¬ ((zStepDisc dec0 (x j) (w' j)).a ≠ 0 ∨
-      (zStepDisc dec0 (x j) (w' j)).b ≠ 0 ∨ (zStepDisc dec0 (x j) (w' j)).z ≠ 0) := by
-    simp [hdisc j]
-  change (zExtractStep x w').elim _ _ = _
-  dsimp only [zExtractStep]
-  rw [hext0]
-  simp only [hf 0, hf 1, hf 2, hf 3, ↓reduceIte, Sum.elim_inl]
+  rw [F.ipaExtractStepWord_eq_scalar d x hx w', ipaExtractStepScalar_of_foldWitness x hx w w' hw']
   rfl
+
+private theorem foldDecompWord_wordToWitness (d : F.Desc) {k : ℕ}
+    (x : (ZMod (F.order d))ˣ) (xv : ℕ) (hx : (xv : ZMod (F.order d)) = x.val)
+    (w : IPAWitnessWord) (ha : w.a.length = 2 ^ k) (hb : w.b.length = 2 ^ k) :
+    F.foldDecompWord d xv w =
+      F.foldDecompWord d x.val.val (wordToWitness (F.order d) (2 ^ k) w).toWord := by
+  have hxm : xv % F.order d = x.val.val := by
+    have := congrArg ZMod.val hx
+    simpa [ZMod.val_natCast] using this
+  have hxi : invModNat (F.order d) xv = invModNat (F.order d) x.val.val := by
+    simp only [invModNat, hxm, Nat.mod_eq_of_lt (ZMod.val_lt x.val)]
+  have hmap (s : ℕ) (l : List ℕ) (hl : l.length = 2 ^ k) :
+      (l.map fun v => (s * v) % F.order d) =
+        ((List.ofFn fun i : Fin (2 ^ k) => ((l.getD i.val 0 : ZMod (F.order d)).val)).map
+          fun v => (s * v) % F.order d) := by
+    apply List.ext_getElem
+    · simp [hl]
+    · intro i hi _; simp [hl] at hi
+      simp only [List.getElem_map, List.getElem_ofFn, ZMod.val_natCast,
+        List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (hl.symm ▸ hi), Option.getD_some,
+        Nat.mul_mod_mod]
+  have hdot : dotProductNat (F.order d) w.a w.b =
+      dotProductNat (F.order d) (wordToWitness (F.order d) (2 ^ k) w).toWord.a
+        (wordToWitness (F.order d) (2 ^ k) w).toWord.b := by
+    have hlt1 := dotProductNat_lt (F.prime_order d).pos w.a w.b
+    have hlt2 := dotProductNat_lt (F.prime_order d).pos
+      (wordToWitness (F.order d) (2 ^ k) w).toWord.a
+      (wordToWitness (F.order d) (2 ^ k) w).toWord.b
+    have hc : (dotProductNat (F.order d) w.a w.b : ZMod (F.order d)) =
+        (dotProductNat (F.order d) (wordToWitness (F.order d) (2 ^ k) w).toWord.a
+          (wordToWitness (F.order d) (2 ^ k) w).toWord.b : ZMod (F.order d)) := by
+      dsimp only [IPAWitness.toWord]
+      rw [dotProductNat_cast, dotProductNat_ofFn]
+      have hzip : w.a.zip w.b =
+          List.ofFn fun i : Fin (2 ^ k) => (w.a.getD i.val 0, w.b.getD i.val 0) := by
+        apply List.ext_getElem
+        · simp [ha, hb]
+        · intro i hi _; simp [ha, hb] at hi
+          simp only [List.getElem_zip, List.getElem_ofFn, List.getD_eq_getElem?_getD,
+            List.getElem?_eq_getElem (ha.symm ▸ hi), List.getElem?_eq_getElem (hb.symm ▸ hi),
+            Option.getD_some]
+      rw [hzip, List.map_ofFn, List.sum_ofFn]
+      rfl
+    have hv := congrArg ZMod.val hc
+    rwa [ZMod.val_natCast_of_lt hlt1, ZMod.val_natCast_of_lt hlt2] at hv
+  simp only [foldDecompWord, hxm, hxi, IPAWitness.toWord, wordToWitness, hmap _ w.a ha,
+    hmap _ w.b hb, hdot, Nat.mod_eq_of_lt (ZMod.val_lt x.val)]
+
+/-- Word-to-witness invariant for `ipaExtractStepWord`. -/
+theorem ipaExtractStepWord_wordToWitness (d : F.Desc) {k : ℕ}
+    (x : Fin 4 → (ZMod (F.order d))ˣ) (xs : Fin 4 → ℕ)
+    (hx : ∀ j : Fin 4, (xs j : ZMod (F.order d)) = (x j).val)
+    (ws : Fin 4 → IPAWitnessWord)
+    (hws : ∀ j : Fin 4, (ws j).a.length = 2 ^ k ∧ (ws j).b.length = 2 ^ k) :
+    F.ipaExtractStepWord d (xs 0) (xs 1) (xs 2) (xs 3) (ws 0) (ws 1) (ws 2) (ws 3) =
+      F.ipaExtractStepWord d (x 0).val.val (x 1).val.val (x 2).val.val (x 3).val.val
+        (wordToWitness (F.order d) (2 ^ k) (ws 0)).toWord
+        (wordToWitness (F.order d) (2 ^ k) (ws 1)).toWord
+        (wordToWitness (F.order d) (2 ^ k) (ws 2)).toWord
+        (wordToWitness (F.order d) (2 ^ k) (ws 3)).toWord := by
+  have hxm (j : Fin 4) : xs j % F.order d = (x j).val.val := by
+    have := congrArg ZMod.val (hx j)
+    simpa [ZMod.val_natCast] using this
+  have hxi (j : Fin 4) : invModNat (F.order d) (xs j) = invModNat (F.order d) (x j).val.val := by
+    simp only [invModNat, hxm j, Nat.mod_eq_of_lt (ZMod.val_lt _)]
+  have hf (j : Fin 4) := F.foldDecompWord_wordToWitness d (x j) (xs j) (hx j) (ws j)
+    (hws j).1 (hws j).2
+  unfold ipaExtractStepWord ipaExtract3Word stepDiscrepancyWord
+  simp only [hxm 0, hxm 1, hxm 2, hxm 3, hxi 0, hxi 1, hxi 2, hxi 3, hf 0, hf 1, hf 2, hf 3]
+  have hxmv (j : Fin 4) : (x j).val.val % F.order d = (x j).val.val :=
+    Nat.mod_eq_of_lt (ZMod.val_lt _)
+  simp only [hxmv 0, hxmv 1, hxmv 2, hxmv 3]
 
 end ScalarStepExtraction
 

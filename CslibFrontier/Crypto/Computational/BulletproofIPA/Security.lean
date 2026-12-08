@@ -13,21 +13,26 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Repeat
+import CslibFrontier.Crypto.Computational.DiffieHellman.SampleNonzeroExp
+import CslibFrontier.Crypto.Computational.DiscreteLog.WordArithmetic
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Foundations.Data.ZMod.NatCast
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Computational Soundness and 1-Round Tree-Forking Extraction for Bulletproofs IPA
@@ -36,7 +41,7 @@ This module reduces computational soundness of a single Bulletproofs inner-produ
 halving step (`2 ^ (k + 1) → 2 ^ k`) and 4-fork extraction of the 1-round (`2 → 1`) interactive
 protocol to the discrete-logarithm assumption `Cslib.Crypto.PrimeOrderGroupFamily.DiscreteLog`:
 
-1. **Generator embedding (`ipaEmbedExps`, `ipaEmbedGensFromExps`, `ipaDLFromRelWord`):**
+1. **Generator embedding:**
    A single discrete-log challenge `h = α • g` is embedded into `2 * len + 1` Pedersen vector
    generators as `c_j • h + β_j • g` for independent uniform `c, β : Fin (2 * len + 1) → ZMod q`.
    Any non-trivial `DLRelation` extracted among the embedded generators gives `(c ⋅ δ) * α +
@@ -50,12 +55,13 @@ protocol to the discrete-logarithm assumption `Cslib.Crypto.PrimeOrderGroupFamil
    under `DiscreteLog`.
 3. **1-round (`2 → 1`) interactive prover and tree-forking extractor (`IPARound1Prover`,
    `ipaRound1AcceptGame`, `ipaTreeExtract`, `ipaTreeExtractFailGame`, `proverToStepAdversary`):**
-   Forking a two-stage prover on four fair-coin challenges recovers a valid witness whenever all
-   four branches accept with nonzero distinct-square challenges, up to `ipaTreeExtractFailGame`,
-   which reduces directly to `ipaStepSoundGame` (`DiscreteLog.negligible_ipaTreeExtractFailGame`).
+   Forking a two-stage prover on four fair-coin nonzero challenges (`sampleNonzeroExp`) recovers a
+   valid witness whenever all four branches accept with distinct-square challenges, up to
+   `ipaTreeExtractFailGame`, which reduces directly to `ipaStepSoundGame`
+   (`DiscreteLog.negligible_ipaTreeExtractFailGame`).
    By repeated Jensen (`(E[g])^4 ≤ E[g^4]`), the single-run acceptance probability `ε` satisfies
    `ε^4 ≤ succProbability(ipaTreeExtractSuccGame) + succProbability(ipaTreeExtractFailGame) +
-   12 / (m - 1) + 4 / m + 4 / 2 ^ n`, while `honestRound1Prover_completeness` verifies acceptance
+   12 / (m - 1) + 4 / 2 ^ n`, while `honestRound1Prover_completeness` verifies acceptance
    `1`, zero extractor failure, and this extraction lower bound on an honest length-`2` prover.
 
 ## Scope
@@ -67,8 +73,6 @@ extraction across multiple interactive challenge rounds is outside this module.
 
 ## Main definitions
 
-* `Cslib.Crypto.PrimeOrderGroupFamily.ipaEmbedExps`, `ipaEmbedGensFromExps`, `ipaDLFromRelWord`:
-  generator-basis discrete-log embedding and linear-relation solver.
 * `Cslib.Crypto.PrimeOrderGroupFamily.IPAStepTranscriptWord`, `IPAStepAdversary`,
   `ipaStepSoundGame`, `ipaStepToDLAdversary`: 4-transcript single-step soundness game and reduction.
 * `Cslib.Crypto.PrimeOrderGroupFamily.IPARound1Prover`, `ipaRound1AcceptGame`, `ipaRun4Forks`,
@@ -102,7 +106,7 @@ variable (F : PrimeOrderGroupFamily)
 
 /-- Embed a discrete-log element `h` into `2 * len + 1` IPA generators using scalar pairs
 `(c, β)`: slot `j` receives `c j • h + β j • g`. -/
-@[expose] def ipaEmbedExps (d : F.Desc) (h : F.Carrier d) (len : ℕ)
+private def ipaEmbedExps (d : F.Desc) (h : F.Carrier d) (len : ℕ)
     (c β : Fin (2 * len + 1) → ZMod (F.order d)) :
     IPAGens (ZMod (F.order d)) (F.Carrier d) len where
   g i := c ⟨i.val, by omega⟩ • h + β ⟨i.val, by omega⟩ • F.generator d
@@ -118,7 +122,7 @@ private theorem ipaEmbedExps_smul_generator (d : F.Desc) (α : ZMod (F.order d))
 
 /-- Word-level generator embedding `c_j • hWord + β_j • gWord` from exponent lists of length
 `2 * len + 1`. -/
-@[expose] def ipaEmbedGensFromExps (d : F.Desc) (len : ℕ) (hWord : List Bool)
+private def ipaEmbedGensFromExps (d : F.Desc) (len : ℕ) (hWord : List Bool)
     (cExps βExps : List ℕ) : IPAGensWord :=
   let gWord := F.encode d (F.generator d)
   let mk (cs bs : List ℕ) :=
@@ -182,8 +186,7 @@ private theorem computableInPolyTime_ipaEmbedGensFromExps {α : Type} {enc : α 
         hlen))
   have hg := ComputableInPolyTime.mapWith hf .id' hz1
   have hh' := ComputableInPolyTime.mapWith hf .id' hz2
-  have h2l : ComputableInPolyTime (fun a => 2 * len a) enc encUnary :=
-    (ComputableInPolyTime.unary_add.comp (hlen.prod hlen)).of_enc_eq fun _ => by simp [Nat.two_mul]
+  have h2l : ComputableInPolyTime (fun a => 2 * len a) enc encUnary := by polytime
   have hcLast := ComputableInPolyTime.listGetDWithInput (fallback := 0) hc h2l
   have hβLast := ComputableInPolyTime.listGetDWithInput (fallback := 0) hβ h2l
   have hu : ComputableInPolyTime
@@ -275,24 +278,11 @@ private theorem ipaBasisCommit_ipaEmbedExps (d : F.Desc) (α : ZMod (F.order d))
 
 /-- Modular dot product between natural-number vector `exps` and a flattened
 `IPABasisDecompWord`. -/
-@[expose] def ipaRelDotWord (q len : ℕ) (exps : List ℕ) (rel : IPABasisDecompWord) : ℕ :=
+private def ipaRelDotWord (q len : ℕ) (exps : List ℕ) (rel : IPABasisDecompWord) : ℕ :=
   let d1 := dotProductNat q (exps.take len) rel.a
   let d2 := dotProductNat q ((exps.drop len).take len) rel.b
   let d3 := (exps.getD (2 * len) 0 % q) * (rel.z % q) % q
   (d1 + d2 + d3) % q
-
-private theorem dotProductNat_mod_cast {q : ℕ} (u v : List ℕ) :
-    (dotProductNat q u v : ZMod q) =
-      ((u.zip v).map fun p => (p.1 : ZMod q) * p.2).sum := by
-  have aux (l : List (ℕ × ℕ)) (init : ℕ) :
-      ((l.foldl (fun acc p => (acc + p.1 * p.2) % q) init : ℕ) : ZMod q) =
-        (init : ZMod q) + (l.map fun p => (p.1 : ZMod q) * p.2).sum := by
-    induction l generalizing init with
-    | nil => simp
-    | cons p l ih =>
-      rw [List.foldl_cons, ih, List.map_cons, List.sum_cons, ZMod.natCast_mod, Nat.cast_add,
-        Nat.cast_mul, add_assoc]
-  simpa only [dotProductNat, Nat.cast_zero, zero_add] using aux (u.zip v) 0
 
 private theorem ipaRelDotWord_ofFn_cast {q len : ℕ} [NeZero q] (exps : Fin (2 * len + 1) → ℕ)
     (δ : IPABasisDecomp (ZMod q) len) :
@@ -300,7 +290,7 @@ private theorem ipaRelDotWord_ofFn_cast {q len : ℕ} [NeZero q] (exps : Fin (2 
       ∑ j : Fin (2 * len + 1), (exps j : ZMod q) * ipaDecompFlat len δ j := by
   have h1 : (dotProductNat q ((List.ofFn exps).take len) δ.toWord.a : ZMod q) =
       ∑ i : Fin len, (exps ⟨i.val, by omega⟩ : ZMod q) * δ.a i := by
-    rw [dotProductNat_mod_cast]
+    rw [dotProductNat_cast]
     have hzip : ((List.ofFn exps).take len).zip δ.toWord.a =
         List.ofFn fun i : Fin len => (exps ⟨i.val, by omega⟩, (δ.a i).val) := by
       apply List.ext_getElem
@@ -311,7 +301,7 @@ private theorem ipaRelDotWord_ofFn_cast {q len : ℕ} [NeZero q] (exps : Fin (2 
       dsimp only [Function.comp_def]; simp only [ZMod.natCast_zmod_val]
   have h2 : (dotProductNat q (((List.ofFn exps).drop len).take len) δ.toWord.b : ZMod q) =
       ∑ i : Fin len, (exps ⟨len + i.val, by omega⟩ : ZMod q) * δ.b i := by
-    rw [dotProductNat_mod_cast]
+    rw [dotProductNat_cast]
     have hzip : (((List.ofFn exps).drop len).take len).zip δ.toWord.b =
         List.ofFn fun i : Fin len => (exps ⟨len + i.val, by omega⟩, (δ.b i).val) := by
       apply List.ext_getElem
@@ -344,8 +334,7 @@ private theorem computableInPolyTime_ipaRelDotWord {α : Type} {enc : α ↪ Lis
     (ComputableInPolyTime.listTakeWithInput
       (ComputableInPolyTime.listDropWithInput hexps hlen) hlen)
     (encIPABasisDecompWord_b_polyTime hrel)
-  have h2l : ComputableInPolyTime (fun a => 2 * len a) enc encUnary :=
-    (ComputableInPolyTime.unary_add.comp (hlen.prod hlen)).of_enc_eq fun _ => by simp [Nat.two_mul]
+  have h2l : ComputableInPolyTime (fun a => 2 * len a) enc encUnary := by polytime
   have hget := ComputableInPolyTime.listGetDWithInput (fallback := 0) hexps h2l
   have hz := encIPABasisDecompWord_z_polyTime hrel
   have hd3 := ComputableInPolyTime.binary_mod'
@@ -357,7 +346,7 @@ private theorem computableInPolyTime_ipaRelDotWord {α : Type} {enc : α ↪ Lis
 
 /-- Recover the embedded discrete logarithm `α` from a generator-basis relation `rel` under
 `(cExps, βExps)`: computes `-(β ⋅ rel) / (c ⋅ rel) mod q` as a binary word. -/
-@[expose] def ipaDLFromRelWord (d : F.Desc) (len : ℕ) (cExps βExps : List ℕ)
+private def ipaDLFromRelWord (d : F.Desc) (len : ℕ) (cExps βExps : List ℕ)
     (rel : IPABasisDecompWord) : List Bool :=
   let q := F.order d
   let denom := ipaRelDotWord q len cExps rel
@@ -519,95 +508,6 @@ abbrev IPAStepAdversary : Type :=
   IsPPTOn (encProd encUnary (encProd F.encDesc encIPAGensWord)) encIPAStepTranscriptWord
     (fun input => A input.1 input.2)
 
-/-- Decode a word witness `w` into `IPAWitness (ZMod q) m` by reading its entries modulo `q`. -/
-@[expose] def wordToWitness (q m : ℕ) (w : IPAWitnessWord) : IPAWitness (ZMod q) m where
-  a i := (w.a.getD i.val 0 : ZMod q)
-  b i := (w.b.getD i.val 0 : ZMod q)
-
-private theorem foldDecompWord_wordToWitness (d : F.Desc) {k : ℕ}
-    (x : (ZMod (F.order d))ˣ) (xv : ℕ) (hx : (xv : ZMod (F.order d)) = x.val)
-    (w : IPAWitnessWord) (ha : w.a.length = 2 ^ k) (hb : w.b.length = 2 ^ k) :
-    F.foldDecompWord d xv w =
-      F.foldDecompWord d x.val.val (wordToWitness (F.order d) (2 ^ k) w).toWord := by
-  have hxm : xv % F.order d = x.val.val := by
-    have := congrArg ZMod.val hx
-    simpa [ZMod.val_natCast] using this
-  have hxi : invModNat (F.order d) xv = invModNat (F.order d) x.val.val := by
-    simp only [invModNat, hxm, Nat.mod_eq_of_lt (ZMod.val_lt x.val)]
-  have hmap (s : ℕ) (l : List ℕ) (hl : l.length = 2 ^ k) :
-      (l.map fun v => (s * v) % F.order d) =
-        ((List.ofFn fun i : Fin (2 ^ k) => ((l.getD i.val 0 : ZMod (F.order d)).val)).map
-          fun v => (s * v) % F.order d) := by
-    apply List.ext_getElem
-    · simp [hl]
-    · intro i hi _; simp [hl] at hi
-      simp only [List.getElem_map, List.getElem_ofFn, ZMod.val_natCast,
-        List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (hl.symm ▸ hi), Option.getD_some,
-        Nat.mul_mod_mod]
-  have hdot : dotProductNat (F.order d) w.a w.b =
-      dotProductNat (F.order d) (wordToWitness (F.order d) (2 ^ k) w).toWord.a
-        (wordToWitness (F.order d) (2 ^ k) w).toWord.b := by
-    have hlt1 : dotProductNat (F.order d) w.a w.b < F.order d := by
-      unfold dotProductNat
-      have aux : ∀ p : List (ℕ × ℕ), ∀ acc, acc < F.order d →
-          p.foldl (fun acc u => (acc + u.1 * u.2) % F.order d) acc < F.order d := by
-        intro p; induction p with
-        | nil => intro acc hacc; exact hacc
-        | cons _ p ih => intro acc _; exact ih _ (Nat.mod_lt _ (F.prime_order d).pos)
-      exact aux _ 0 (F.prime_order d).pos
-    have hlt2 : dotProductNat (F.order d) (wordToWitness (F.order d) (2 ^ k) w).toWord.a
-        (wordToWitness (F.order d) (2 ^ k) w).toWord.b < F.order d := by
-      unfold dotProductNat
-      have aux : ∀ p : List (ℕ × ℕ), ∀ acc, acc < F.order d →
-          p.foldl (fun acc u => (acc + u.1 * u.2) % F.order d) acc < F.order d := by
-        intro p; induction p with
-        | nil => intro acc hacc; exact hacc
-        | cons _ p ih => intro acc _; exact ih _ (Nat.mod_lt _ (F.prime_order d).pos)
-      exact aux _ 0 (F.prime_order d).pos
-    have hc : (dotProductNat (F.order d) w.a w.b : ZMod (F.order d)) =
-        (dotProductNat (F.order d) (wordToWitness (F.order d) (2 ^ k) w).toWord.a
-          (wordToWitness (F.order d) (2 ^ k) w).toWord.b : ZMod (F.order d)) := by
-      dsimp only [IPAWitness.toWord]
-      rw [dotProductNat_mod_cast, dotProductNat_ofFn]
-      have hzip : w.a.zip w.b =
-          List.ofFn fun i : Fin (2 ^ k) => (w.a.getD i.val 0, w.b.getD i.val 0) := by
-        apply List.ext_getElem
-        · simp [ha, hb]
-        · intro i hi _; simp [ha, hb] at hi
-          simp only [List.getElem_zip, List.getElem_ofFn, List.getD_eq_getElem?_getD,
-            List.getElem?_eq_getElem (ha.symm ▸ hi), List.getElem?_eq_getElem (hb.symm ▸ hi),
-            Option.getD_some]
-      rw [hzip, List.map_ofFn, List.sum_ofFn]
-      rfl
-    have hv := congrArg ZMod.val hc
-    rwa [ZMod.val_natCast_of_lt hlt1, ZMod.val_natCast_of_lt hlt2] at hv
-  simp only [foldDecompWord, hxm, hxi, IPAWitness.toWord, wordToWitness, hmap _ w.a ha,
-    hmap _ w.b hb, hdot, Nat.mod_eq_of_lt (ZMod.val_lt x.val)]
-
-private theorem ipaExtractStepWord_wordToWitness (d : F.Desc) {k : ℕ}
-    (x : Fin 4 → (ZMod (F.order d))ˣ) (xs : Fin 4 → ℕ)
-    (hx : ∀ j : Fin 4, (xs j : ZMod (F.order d)) = (x j).val)
-    (ws : Fin 4 → IPAWitnessWord)
-    (hws : ∀ j : Fin 4, (ws j).a.length = 2 ^ k ∧ (ws j).b.length = 2 ^ k) :
-    F.ipaExtractStepWord d (xs 0) (xs 1) (xs 2) (xs 3) (ws 0) (ws 1) (ws 2) (ws 3) =
-      F.ipaExtractStepWord d (x 0).val.val (x 1).val.val (x 2).val.val (x 3).val.val
-        (wordToWitness (F.order d) (2 ^ k) (ws 0)).toWord
-        (wordToWitness (F.order d) (2 ^ k) (ws 1)).toWord
-        (wordToWitness (F.order d) (2 ^ k) (ws 2)).toWord
-        (wordToWitness (F.order d) (2 ^ k) (ws 3)).toWord := by
-  have hxm (j : Fin 4) : xs j % F.order d = (x j).val.val := by
-    have := congrArg ZMod.val (hx j)
-    simpa [ZMod.val_natCast] using this
-  have hxi (j : Fin 4) : invModNat (F.order d) (xs j) = invModNat (F.order d) (x j).val.val := by
-    simp only [invModNat, hxm j, Nat.mod_eq_of_lt (ZMod.val_lt _)]
-  have hf (j : Fin 4) := F.foldDecompWord_wordToWitness d (x j) (xs j) (hx j) (ws j)
-    (hws j).1 (hws j).2
-  unfold ipaExtractStepWord ipaExtract3Word stepDiscrepancyWord
-  simp only [hxm 0, hxm 1, hxm 2, hxm 3, hxi 0, hxi 1, hxi 2, hxi 3, hf 0, hf 1, hf 2, hf 3]
-  have hxmv (j : Fin 4) : (x j).val.val % F.order d = (x j).val.val :=
-    Nat.mod_eq_of_lt (ZMod.val_lt _)
-  simp only [hxmv 0, hxmv 1, hxmv 2, hxmv 3]
-
 /-- Verification predicate for a 4-transcript IPA halving step `tr` from dimension `2 ^ (k + 1)` to
 `2 ^ k` relative to generator vector `gens`. -/
 @[expose] noncomputable def ipaStepTranscriptsProp (d : F.Desc) (k : ℕ)
@@ -632,7 +532,7 @@ private theorem ipaExtractStepWord_wordToWitness (d : F.Desc) {k : ℕ}
 `2 ^ (k n + 1)`: sample generators with `ipaSampleGensWord n d (2 ^ (k n + 1))`, run `A`, and
 accept when `A` outputs four verified distinct-square folded transcripts whose `ipaExtractStepWord`
 result is `.relation` (equivalently, no consistent preimage witness exists). -/
-@[expose] noncomputable def ipaStepSoundGame (setup : ℕ → PMF F.Desc) (k : ℕ → ℕ)
+noncomputable def ipaStepSoundGame (setup : ℕ → PMF F.Desc) (k : ℕ → ℕ)
     (A : F.IPAStepAdversary) (n : ℕ) : Game := do
   let d ← setup n
   let gensWord ← ProbComp.eval (F.ipaSampleGensWord n d (2 ^ (k n + 1)))
@@ -710,7 +610,7 @@ theorem ipaStepSound_relation_iff_not_exists_witness (d : F.Desc) {k : ℕ}
       simp [IPAExtractResultWord.relation?]
 
 /-- Extract the optional linear-relation decomposition word from `tr`. -/
-@[expose] def ipaStepRelWord? (d : F.Desc) (tr : IPAStepTranscriptWord) :
+private def ipaStepRelWord? (d : F.Desc) (tr : IPAStepTranscriptWord) :
     Option IPABasisDecompWord :=
   (F.ipaExtractStepWord d
     (tr.challenges.getD 0 0) (tr.challenges.getD 1 0)
@@ -719,7 +619,7 @@ theorem ipaStepSound_relation_iff_not_exists_witness (d : F.Desc) {k : ℕ}
     (tr.witnesses.getD 2 ⟨[], []⟩) (tr.witnesses.getD 3 ⟨[], []⟩)).relation?
 
 /-- Compute a discrete-logarithm candidate word from `tr` when `ipaStepRelWord?` yields `.some`. -/
-@[expose] def ipaStepGuessWord (d : F.Desc) (len : ℕ) (cExps βExps : List ℕ)
+private def ipaStepGuessWord (d : F.Desc) (len : ℕ) (cExps βExps : List ℕ)
     (tr : IPAStepTranscriptWord) : List Bool :=
   (F.ipaStepRelWord? d tr).elim [] fun relWord => F.ipaDLFromRelWord d len cExps βExps relWord
 
@@ -766,7 +666,7 @@ private theorem computableInPolyTime_ipaStepGuessWord {α : Type} {enc : α ↪ 
 /-- Discrete-logarithm adversary constructed from a single-step IPA adversary `A`: embeds `h` via
 `(c, β)` into `2 * 2 ^ (k n + 1) + 1` IPA generators and, when `A` causes `ipaExtractStepWord` to
 output `.relation relWord`, solves the linear equation `(c ⋅ relWord) * α + (β ⋅ relWord) = 0`. -/
-@[expose] noncomputable def ipaStepToDLAdversary (k : ℕ → ℕ) (A : F.IPAStepAdversary)
+noncomputable def ipaStepToDLAdversary (k : ℕ → ℕ) (A : F.IPAStepAdversary)
     (n : ℕ) (input : F.Desc × List Bool) : ProbComp (List Bool) := do
   let len := 2 ^ (k n + 1)
   let q := F.order input.1
@@ -805,46 +705,35 @@ theorem isPPTOn_ipaStepToDLAdversary {k : ℕ → ℕ}
         simp [Nat.two_mul]) |>.prod (.const 1))
   have hc : IsPPTOn E0 (encList encNat)
       (fun p => OracleComp.replicate (2 * 2 ^ (k p.1 + 1) + 1) (F.sampleExp p.1 p.2.1)) :=
-    (F.isPPTOn_sampleExp (ComputableInPolyTime.fst encUnary _)
-      ((ComputableInPolyTime.fst F.encDesc encBits).comp
-        (ComputableInPolyTime.snd encUnary _))).replicate
-      (hcnt (ComputableInPolyTime.fst encUnary _))
+    (F.isPPTOn_sampleExp (by fun_prop) (by fun_prop)).replicate (hcnt (by fun_prop))
   have hβ : IsPPTOn E1 (encList encNat)
       (fun p => OracleComp.replicate (2 * 2 ^ (k p.1.1 + 1) + 1) (F.sampleExp p.1.1 p.1.2.1)) :=
-    have hE1_0 := ComputableInPolyTime.fst E0 (encList encNat)
-    have hE1_n := (ComputableInPolyTime.fst encUnary _).comp hE1_0
-    have hE1_d := (ComputableInPolyTime.fst F.encDesc encBits).comp
-      ((ComputableInPolyTime.snd encUnary _).comp hE1_0)
-    (F.isPPTOn_sampleExp hE1_n hE1_d).replicate (hcnt hE1_n)
-  have h2_1 := ComputableInPolyTime.fst E1 (encList encNat)
-  have h2_0 := (ComputableInPolyTime.fst E0 (encList encNat)).comp h2_1
-  have h2_n := (ComputableInPolyTime.fst encUnary _).comp h2_0
-  have h2_d := (ComputableInPolyTime.fst F.encDesc encBits).comp
-    ((ComputableInPolyTime.snd encUnary _).comp h2_0)
-  have h2_h := (ComputableInPolyTime.snd F.encDesc encBits).comp
-    ((ComputableInPolyTime.snd encUnary _).comp h2_0)
+    (F.isPPTOn_sampleExp (by fun_prop) (by fun_prop)).replicate (hcnt (by fun_prop))
+  have h2_d : ComputableInPolyTime (fun p => p.1.1.2.1) E2 F.encDesc := by fun_prop
+  have h2_n : ComputableInPolyTime (fun p => p.1.1.1) E2 encUnary := by fun_prop
   have h2_q : ComputableInPolyTime (fun p => F.order p.1.1.2.1) E2 encNat :=
     F.computableInPolyTime_order.comp h2_d
-  have hcRaw2 : ComputableInPolyTime (fun p => p.1.2) E2 (encList encNat) :=
-    (ComputableInPolyTime.snd E0 (encList encNat)).comp h2_1
-  have hβRaw2 : ComputableInPolyTime (fun p => p.2) E2 (encList encNat) :=
-    ComputableInPolyTime.snd E1 (encList encNat)
-  have hmodMap2 : ComputableInPolyTime (fun q : ℕ × ℕ => q.2 % q.1)
+  have hmod : ComputableInPolyTime (fun q : ℕ × ℕ => q.2 % q.1)
       (encProd encNat encNat) encNat :=
-    ComputableInPolyTime.binary_mod' (ComputableInPolyTime.snd encNat encNat)
-      (ComputableInPolyTime.fst encNat encNat)
-  have hc2 := ComputableInPolyTime.mapWith hmodMap2 h2_q hcRaw2
-  have hβ2 := ComputableInPolyTime.mapWith hmodMap2 h2_q hβRaw2
+    ComputableInPolyTime.binary_mod' (by fun_prop) (by fun_prop)
+  have hc2 : ComputableInPolyTime (fun p => p.1.2.map (· % F.order p.1.1.2.1))
+      E2 (encList encNat) :=
+    ComputableInPolyTime.mapWith hmod h2_q (by fun_prop)
+  have hβ2 : ComputableInPolyTime (fun p => p.2.map (· % F.order p.1.1.2.1))
+      E2 (encList encNat) :=
+    ComputableInPolyTime.mapWith hmod h2_q (by fun_prop)
+  have h2_h : ComputableInPolyTime (fun p => p.1.1.2.2) E2 encBits := by fun_prop
   have hgens := F.computableInPolyTime_ipaEmbedGensFromExps h2_d (hk1.comp h2_n) h2_h hc2 hβ2
   have hAdv : IsPPTOn E2 encIPAStepTranscriptWord
       (fun p => A p.1.1.1 (p.1.1.2.1, F.ipaEmbedGensFromExps p.1.1.2.1 (2 ^ (k p.1.1.1 + 1))
         p.1.1.2.2 (p.1.2.map (· % F.order p.1.1.2.1))
-        (p.2.map (· % F.order p.1.1.2.1)))) :=
-    hA.preprocess (h2_n.prod (h2_d.prod hgens))
+        (p.2.map (· % F.order p.1.1.2.1)))) := by
+    have hA' : IsPPTOn (encProd encUnary (encProd F.encDesc encIPAGensWord))
+        encIPAStepTranscriptWord (fun p => A p.1 p.2) := hA
+    realize_ppt
   have h3_2 := ComputableInPolyTime.fst E2 encIPAStepTranscriptWord
-  have hfin := F.computableInPolyTime_ipaStepGuessWord (h2_d.comp h3_2)
-    (hk1.comp (h2_n.comp h3_2)) (hc2.comp h3_2) (hβ2.comp h3_2)
-    (ComputableInPolyTime.snd E2 encIPAStepTranscriptWord)
+  have hfin := F.computableInPolyTime_ipaStepGuessWord (h2_d.comp h3_2) (hk1.comp (h2_n.comp h3_2))
+    (hc2.comp h3_2) (hβ2.comp h3_2) (ComputableInPolyTime.snd E2 encIPAStepTranscriptWord)
   have hprog := (hc.keep_input.bind (hβ.keep_input.bind hAdv.keep_input)).map hfin
   refine hprog.congr fun input => ?_
   dsimp only [ipaStepToDLAdversary]
@@ -872,27 +761,6 @@ private noncomputable def ipaStepToDLIdealGame (setup : ℕ → PMF F.Desc) (k :
   let guess := F.ipaStepGuessWord d len (List.ofFn fun j => (c j).val)
     (List.ofFn fun j => (β j).val) tr
   return decide ((ofBits guess : ZMod (F.order d)) = α)
-
-private lemma pmf_bind_mono_add_const_on_support {α : Type*} (μ : PMF α) {f g : α → Game}
-    {c : ℝ≥0∞} (hle : ∀ a ∈ μ.support, f a true ≤ g a true + c) :
-    (μ.bind f) true ≤ (μ.bind g) true + c := by
-  have hc : c = (μ.bind fun _ => PMF.pure true) true * c := by
-    rw [PMF.bind_apply]
-    simp only [PMF.pure_apply_self, mul_one]
-    rw [PMF.tsum_coe, one_mul]
-  rw [hc, PMF.bind_apply, PMF.bind_apply, PMF.bind_apply]
-  simp only [PMF.pure_apply_self, mul_one]
-  rw [← ENNReal.tsum_mul_right, ← tsum_add]
-  simp_rw [← mul_add]
-  refine tsum_le_tsum fun a => ?_
-  by_cases ha : a ∈ μ.support
-  · exact mul_le_mul_of_nonneg_left (hle a ha) zero_le
-  · simp only [(PMF.apply_eq_zero_iff μ a).mpr ha, zero_mul, zero_le]
-
-private lemma pmf_bind_mono_add_const {α : Type*} (μ : PMF α) {f g : α → Game} {c : ℝ≥0∞}
-    (hle : ∀ a, f a true ≤ g a true + c) :
-    (μ.bind f) true ≤ (μ.bind g) true + c :=
-  pmf_bind_mono_add_const_on_support μ fun a _ => hle a
 
 private theorem advantage_ipaStepSoundGame_ideal_le (setup : ℕ → PMF F.Desc) (k : ℕ → ℕ)
     (A : F.IPAStepAdversary) (n : ℕ) :
@@ -984,9 +852,8 @@ private theorem dlStepCont_prob_eq (d : F.Desc) (k : ℕ → ℕ) (A : F.IPAStep
         (PMF.iid (ProbComp.eval (F.sampleExp n d)) (2 * 2 ^ (k n + 1) + 1)).bind fun β =>
           F.dlStepCont d (k n) n A α (fun j => (c j : ZMod (F.order d)))
             (fun j => (β j : ZMod (F.order d))) := by
-  simp only [ipaStepToDLAdversary, dlStepCont, ProbComp.eval_bind, ProbComp.eval_pure,
-    ProbComp.eval_replicate_iid, PMF.bind_map, PMF.bind_bind, PMF.pure_bind,
-    PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, List.map_ofFn, Function.comp_def]
+  simp only [ipaStepToDLAdversary, dlStepCont, pmf_norm, ProbComp.eval_replicate_iid,
+    List.map_ofFn]
   simp_rw [← ZMod.val_natCast]
 
 private theorem advantage_dl_ipaStep_ideal_le (setup : ℕ → PMF F.Desc) (k : ℕ → ℕ)
@@ -997,8 +864,7 @@ private theorem advantage_dl_ipaStep_ideal_le (setup : ℕ → PMF F.Desc) (k : 
   classical
   dsimp only [ipaStepToDLIdealGame, discreteLogGame]
   simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-  refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d =>
-    Game.advantage_bind_le_nnreal _ _ _ fun α => ?_
+  peel_binds d α
   set len := 2 * 2 ^ (k n + 1) + 1
   let hmid := (PMF.iid (ProbComp.eval (F.sampleExp n d)) len).bind fun c =>
     (PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) len).bind fun β =>
@@ -1176,8 +1042,9 @@ private theorem ipaStepSoundIdeal_le_dlIdeal_d (d : F.Desc) (k : ℕ) (A : F.IPA
               (List.ofFn fun j => (r j - c j * α).val) tr) : ZMod (F.order d)) = α))) true +
       (F.order d : ℝ≥0∞)⁻¹ := by
     simp only [ipaIdealGensLaw, PMF.bind_map]
-    exact pmf_bind_mono_add_const U fun r =>
-      pmf_bind_mono_add_const _ fun tr => F.ipaStepIdeal_point_le d k α r tr
+    exact Probability.PMF.bind_apply_le_add_const_on_support U true fun r _ =>
+      Probability.PMF.bind_apply_le_add_const_on_support _ true fun tr _ =>
+        F.ipaStepIdeal_point_le d k α r tr
   let p := ((F.ipaIdealGensLaw d len).bind fun gens =>
     (ProbComp.eval (A n (d, gens.toWord F d))).bind fun tr =>
       PMF.pure (decide (F.ipaStepTranscriptsProp d k gens tr ∧
@@ -1235,12 +1102,8 @@ theorem succProbability_ipaStepSoundGame_le (setup : ℕ → PMF F.Desc) (k : �
     · simp [(PMF.apply_eq_zero_iff (setup n) d).mpr hd]
   have h2 : (Game.succProbability (F.ipaStepSoundIdealGame setup k A n) : ℝ) ≤
       Game.succProbability (F.ipaStepToDLIdealGame setup k A n) + 1 / m := by
-    have hnn := ENNReal.toReal_mono
-      (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ true, ENNReal.inv_ne_top.mpr (by positivity)⟩)
-      h2_enn
-    rw [ENNReal.toReal_add (PMF.apply_ne_top _ true) (ENNReal.inv_ne_top.mpr (by positivity)),
-      ENNReal.toReal_inv, ENNReal.toReal_natCast, ← one_div] at hnn
-    simpa [Game.coe_succProbability] using hnn
+    ennreal_to_real at h2_enn
+    simpa only [Game.coe_succProbability, one_div] using h2_enn
   have hcalc : (Game.succProbability (F.ipaStepSoundGame setup k A n) : ℝ) ≤
       (Game.succProbability (F.discreteLogGame setup (F.ipaStepToDLAdversary k A) n) +
         (2 * (2 * 2 ^ (k n + 1) + 1 : ℝ≥0) / 2 ^ n : ℝ≥0)) + 1 / m +
@@ -1347,7 +1210,7 @@ theorem ipaRound1AcceptProp_iff_ipaVerify (d : F.Desc)
 /-- 1-round (`2 → 1`) interactive acceptance game: sample generators via `ipaSampleGensWord n d 2`,
 run `P.commit`, draw a uniform nonzero challenge `x`, run `P.respond`, and accept under
 `ipaRound1AcceptProp`. -/
-@[expose] noncomputable def ipaRound1AcceptGame (setup : ℕ → PMF F.Desc)
+noncomputable def ipaRound1AcceptGame (setup : ℕ → PMF F.Desc)
     (P : F.IPARound1Prover) (n : ℕ) : Game := do
   let d ← setup n
   let gensWord ← ProbComp.eval (F.ipaSampleGensWord n d 2)
@@ -1359,12 +1222,12 @@ run `P.commit`, draw a uniform nonzero challenge `x`, run `P.respond`, and accep
       gens.toWord F d = gensWord ∧
       F.ipaRound1AcceptProp d gens targetWord roundWord x wWord)
 
-/-- Run `P.commit` once and fork `P.respond` across four canonicalized fair-coin challenges
-sampled with `F.sampleExp`. -/
-@[expose] noncomputable def ipaRun4Forks (P : F.IPARound1Prover) (n : ℕ)
+/-- Run `P.commit` once and fork `P.respond` across four canonicalized fair-coin nonzero
+challenges sampled with `F.sampleNonzeroExp`. -/
+noncomputable def ipaRun4Forks (P : F.IPARound1Prover) (n : ℕ)
     (input : F.Desc × IPAGensWord) : ProbComp IPAStepTranscriptWord := do
   let (targetWord, roundWord, st) ← P.commit n input
-  let xs ← OracleComp.replicate 4 (F.sampleExp n input.1)
+  let xs ← OracleComp.replicate 4 (F.sampleNonzeroExp n input.1)
   let q := F.order input.1
   let x0 := xs.getD 0 0 % q
   let x1 := xs.getD 1 0 % q
@@ -1377,7 +1240,7 @@ sampled with `F.sampleExp`. -/
   return ⟨targetWord, roundWord, [x0, x1, x2, x3], [w0, w1, w2, w3]⟩
 
 /-- Single-step adversary obtained by running `ipaRun4Forks P`. -/
-@[expose] noncomputable def proverToStepAdversary (P : F.IPARound1Prover) : F.IPAStepAdversary :=
+noncomputable def proverToStepAdversary (P : F.IPARound1Prover) : F.IPAStepAdversary :=
   F.ipaRun4Forks P
 
 private theorem computableInPolyTime_ipaRun4Forks_fin :
@@ -1459,8 +1322,8 @@ private theorem isPPTOn_ipaRun4Forks {P : F.IPARound1Prover} (hP : P.IsPPT) :
   have h1_d := (ComputableInPolyTime.fst F.encDesc encIPAGensWord).comp
     ((ComputableInPolyTime.snd encUnary (encProd F.encDesc encIPAGensWord)).comp h1_0)
   have hrep : IsPPTOn E1 (encList encNat)
-      (fun p => OracleComp.replicate 4 (F.sampleExp p.1.1 p.1.2.1)) :=
-    (F.isPPTOn_sampleExp h1_n h1_d).replicate (.const 4)
+      (fun p => OracleComp.replicate 4 (F.sampleNonzeroExp p.1.1 p.1.2.1)) :=
+    (F.isPPTOn_sampleNonzeroExp h1_n h1_d).replicate (.const 4)
   have h2_1 := ComputableInPolyTime.fst E1 (encList encNat)
   have h2_0 := h1_0.comp h2_1
   have h2_t := (ComputableInPolyTime.snd E0 encT0).comp h2_1
@@ -1497,7 +1360,7 @@ theorem isPPTOn_proverToStepAdversary {P : F.IPARound1Prover} (hP : P.IsPPT) :
 
 /-- Decidable check that `xs` consists of four challenges nonzero modulo `q` whose squares modulo
 `q` are pairwise distinct. -/
-@[expose] def ipaValid4ChallengesWord (q : ℕ) (xs : List ℕ) : Bool :=
+private def ipaValid4ChallengesWord (q : ℕ) (xs : List ℕ) : Bool :=
   let m := xs.map fun x => x % q
   let sq := m.map fun x => (x * x) % q
   decide (xs.length = 4) &&
@@ -1619,7 +1482,7 @@ private theorem ipaValid4ChallengesWord_ofFn (q : ℕ) [NeZero q] (x : Fin 4 →
 /-- 4-transcript tree-forking witness extractor for a 1-round (`2 → 1`) IPA prover: forks `P`
 across four fair-coin challenges, checks `ipaValid4ChallengesWord`, and returns
 `some (targetWord, wWord)` when `ipaExtractStepWord` outputs `.witness wWord`. -/
-@[expose] noncomputable def ipaTreeExtract (P : F.IPARound1Prover) (n : ℕ)
+noncomputable def ipaTreeExtract (P : F.IPARound1Prover) (n : ℕ)
     (input : F.Desc × IPAGensWord) : ProbComp (Option (List Bool × IPAWitnessWord)) := do
   let tr ← F.ipaRun4Forks P n input
   return if ipaValid4ChallengesWord (F.order input.1) tr.challenges then
@@ -1668,7 +1531,7 @@ theorem isPPTOn_ipaTreeExtract {P : F.IPARound1Prover} (hP : P.IsPPT) :
 /-- Extraction success game for `ipaTreeExtract`: runs `ipaTreeExtract P` on fresh length-`2`
 generators and accepts when it returns `some (targetWord, wWord)` encoding a valid opening `w` for
 `target`. -/
-@[expose] noncomputable def ipaTreeExtractSuccGame (setup : ℕ → PMF F.Desc)
+noncomputable def ipaTreeExtractSuccGame (setup : ℕ → PMF F.Desc)
     (P : F.IPARound1Prover) (n : ℕ) : Game := do
   let d ← setup n
   let gensWord ← ProbComp.eval (F.ipaSampleGensWord n d 2)
@@ -1684,7 +1547,7 @@ generators and accepts when it returns `some (targetWord, wWord)` encoding a val
 /-- Tree-extraction failure game for `ipaTreeExtract`: runs `ipaRun4Forks P` on fresh length-`2`
 generators and accepts when all four forked transcripts pass verification with valid distinct-square
 challenges yet `ipaExtractStepWord` returns `.relation` instead of a valid witness. -/
-@[expose] noncomputable def ipaTreeExtractFailGame (setup : ℕ → PMF F.Desc)
+noncomputable def ipaTreeExtractFailGame (setup : ℕ → PMF F.Desc)
     (P : F.IPARound1Prover) (n : ℕ) : Game := do
   let d ← setup n
   let gensWord ← ProbComp.eval (F.ipaSampleGensWord n d 2)
@@ -1704,7 +1567,9 @@ challenges yet `ipaExtractStepWord` returns `.relation` instead of a valid witne
 theorem ipaTreeExtractFailGame_eq_ipaStepSoundGame (setup : ℕ → PMF F.Desc)
     (P : F.IPARound1Prover) (n : ℕ) :
     F.ipaTreeExtractFailGame setup P n =
-      F.ipaStepSoundGame setup (fun _ => 0) (F.proverToStepAdversary P) n := rfl
+      F.ipaStepSoundGame setup (fun _ => 0) (F.proverToStepAdversary P) n := by
+  dsimp only [ipaTreeExtractFailGame, ipaStepSoundGame, proverToStepAdversary]
+  rfl
 
 /-- **1-round tree-extraction failure negligibility under `DiscreteLog`**: when every group in
 `(setup n).support` has order at least `m n > 0` with `1 / m n` negligible, any uniform strict
@@ -1791,12 +1656,6 @@ private lemma tsum_pmf_pull {α : Type*} (μ : PMF α) (a b : ℝ≥0∞) (f : �
     _ = (a * b) * ∑' x, μ x * f x := ENNReal.tsum_mul_left
     _ = a * (∑' x, μ x * f x) * b := by ring
 
-private lemma pmf_bind_mono_add2 {α : Type*} (μ : PMF α) {f g h : α → Game}
-    (hle : ∀ a, f a true ≤ g a true + h a true) :
-    (μ.bind f) true ≤ (μ.bind g) true + (μ.bind h) true := by
-  simp only [PMF.bind_apply, ← tsum_add, ← mul_add]
-  exact tsum_le_tsum fun a => mul_le_mul_of_nonneg_left (hle a) zero_le
-
 private lemma pmf_bind_le_add6 {α : Type*} (μ : PMF α) {f g1 g2 g3 g4 g5 g6 : α → Game}
     (hle : ∀ a, f a true ≤
       g1 a true + g2 a true + g3 a true + g4 a true + g5 a true + g6 a true) :
@@ -1804,15 +1663,6 @@ private lemma pmf_bind_le_add6 {α : Type*} (μ : PMF α) {f g1 g2 g3 g4 g5 g6 :
       (μ.bind g4) true + (μ.bind g5) true + (μ.bind g6) true := by
   simp only [PMF.bind_apply, ← tsum_add, ← mul_add]
   exact tsum_le_tsum fun a => mul_le_mul_of_nonneg_left (hle a) zero_le
-
-private lemma pmf_bind_dite_false {α β : Type*} (μ : PMF α) (ν : PMF β)
-    (P : α → Prop) [DecidablePred P] (k : (a : α) → ¬ P a → β → Game) :
-    (μ.bind fun a => if h : P a then PMF.pure false else ν.bind (k a h)) =
-      μ.bind fun a => ν.bind fun b => if h : P a then PMF.pure false else k a h b := by
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun a _ => ?_
-  by_cases ha : P a
-  · simp [ha, PMF.bind_const]
-  · simp [ha]
 
 private lemma forkAllAccept_point_split
     (s : F.Desc × IPAGensWord × List Bool × IPARoundWord × List Bool)
@@ -2017,13 +1867,6 @@ private theorem badPair_uniformUnits_le (q : ℕ) [Fact q.Prime] (a : (ZMod q)ˣ
           mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hcard) zero_le
   rwa [div_eq_mul_inv]
 
-private theorem bind_pure_le_const {α : Type*} (μ : PMF α) {p : α → Game} {c : ℝ≥0∞}
-    (h : ∀ a, p a true ≤ c) : (μ.bind p) true ≤ c := by
-  rw [PMF.bind_apply]
-  calc ∑' a, μ a * p a true ≤ ∑' a, μ a * c :=
-        tsum_le_tsum fun a => mul_le_mul_of_nonneg_left (h a) zero_le
-    _ = c := by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-
 open Classical in
 private lemma badFourPairs_pointwise {q : ℕ} (x0 x1 x2 x3 : (ZMod q)ˣ) :
     PMF.pure (decide (¬ Pairwise fun i j : Fin 4 =>
@@ -2090,29 +1933,31 @@ private lemma badFourPairs_pair_sums (q m : ℕ) [Fact q.Prime] (hm : m ≤ q) :
   have h2 (a : (ZMod q)ˣ) : (U.bind fun b => PMF.pure (decide (a.val ^ 2 = b.val ^ 2))) true ≤
       (2 : ℝ≥0∞) / ((m - 1 : ℕ) : ℝ≥0∞) :=
     (badPair_uniformUnits_le q a).trans hq_ge
+  have hdrop1 (k : (ZMod q)ˣ → (ZMod q)ˣ → Game)
+      (hk : ∀ a, (U.bind (k a)) true ≤ (2 : ℝ≥0∞) / ((m - 1 : ℕ) : ℝ≥0∞)) :
+      (U.bind fun x0 => U.bind (k x0)) true ≤ (2 : ℝ≥0∞) / ((m - 1 : ℕ) : ℝ≥0∞) :=
+    Probability.PMF.bind_apply_le_on_support U fun x0 _ => hk x0
   have hp01 : (U.bind fun x0 => U.bind fun x1 => U.bind fun _ => U.bind fun _ =>
       PMF.pure (decide (x0.val ^ 2 = x1.val ^ 2))) true ≤ (2 : ℝ≥0∞) / ((m - 1 : ℕ) : ℝ≥0∞) :=
-    bind_pure_le_const U fun x0 => by simpa [PMF.bind_const] using h2 x0
+    hdrop1 _ fun x0 => by simpa [PMF.bind_const] using h2 x0
   have hp02 : (U.bind fun x0 => U.bind fun _ => U.bind fun x2 => U.bind fun _ =>
       PMF.pure (decide (x0.val ^ 2 = x2.val ^ 2))) true ≤ (2 : ℝ≥0∞) / ((m - 1 : ℕ) : ℝ≥0∞) :=
-    bind_pure_le_const U fun x0 => bind_pure_le_const U fun _ => by
+    hdrop1 _ fun x0 => Probability.PMF.bind_apply_le_on_support U fun _ _ => by
       simpa [PMF.bind_const] using h2 x0
   have hp03 : (U.bind fun x0 => U.bind fun _ => U.bind fun _ => U.bind fun x3 =>
       PMF.pure (decide (x0.val ^ 2 = x3.val ^ 2))) true ≤ (2 : ℝ≥0∞) / ((m - 1 : ℕ) : ℝ≥0∞) :=
-    bind_pure_le_const U fun x0 => bind_pure_le_const U fun _ =>
-      bind_pure_le_const U fun _ => h2 x0
+    hdrop1 _ fun x0 => Probability.PMF.bind_apply_le_on_support U fun _ _ =>
+      Probability.PMF.bind_apply_le_on_support U fun _ _ => h2 x0
   have hp12 : (U.bind fun _ => U.bind fun x1 => U.bind fun x2 => U.bind fun _ =>
       PMF.pure (decide (x1.val ^ 2 = x2.val ^ 2))) true ≤ (2 : ℝ≥0∞) / ((m - 1 : ℕ) : ℝ≥0∞) :=
-    bind_pure_le_const U fun _ => bind_pure_le_const U fun x1 => by
-      simpa [PMF.bind_const] using h2 x1
+    hdrop1 _ fun _ => hdrop1 _ fun x1 => by simpa [PMF.bind_const] using h2 x1
   have hp13 : (U.bind fun _ => U.bind fun x1 => U.bind fun _ => U.bind fun x3 =>
       PMF.pure (decide (x1.val ^ 2 = x3.val ^ 2))) true ≤ (2 : ℝ≥0∞) / ((m - 1 : ℕ) : ℝ≥0∞) :=
-    bind_pure_le_const U fun _ => bind_pure_le_const U fun x1 =>
-      bind_pure_le_const U fun _ => h2 x1
+    hdrop1 _ fun _ => hdrop1 _ fun x1 =>
+      Probability.PMF.bind_apply_le_on_support U fun _ _ => h2 x1
   have hp23 : (U.bind fun _ => U.bind fun _ => U.bind fun x2 => U.bind fun x3 =>
       PMF.pure (decide (x2.val ^ 2 = x3.val ^ 2))) true ≤ (2 : ℝ≥0∞) / ((m - 1 : ℕ) : ℝ≥0∞) :=
-    bind_pure_le_const U fun _ => bind_pure_le_const U fun _ =>
-      bind_pure_le_const U fun x2 => h2 x2
+    hdrop1 _ fun _ => hdrop1 _ fun _ => hdrop1 _ fun x2 => h2 x2
   calc _ ≤ 6 * ((2 : ℝ≥0∞) / ((m - 1 : ℕ) : ℝ≥0∞)) := by
         have := add_le_add (add_le_add (add_le_add (add_le_add (add_le_add hp01 hp02) hp03) hp12)
           hp13) hp23
@@ -2167,10 +2012,10 @@ private theorem forkAll_le_forkIdeal_inner (P : F.IPARound1Prover) (n m : ℕ)
   classical
   have hbad := badFourPairs_units_le (F.order d) m hm
   refine le_trans ?_ (add_le_add le_rfl hbad)
-  refine pmf_bind_mono_add2 _ fun x0 => ?_
-  refine pmf_bind_mono_add2 _ fun x1 => ?_
-  refine pmf_bind_mono_add2 _ fun x2 => ?_
-  refine pmf_bind_mono_add2 _ fun x3 => ?_
+  refine Probability.PMF.bind_apply_le_add_on_support _ true fun x0 _ => ?_
+  refine Probability.PMF.bind_apply_le_add_on_support _ true fun x1 _ => ?_
+  refine Probability.PMF.bind_apply_le_add_on_support _ true fun x2 _ => ?_
+  refine Probability.PMF.bind_apply_le_add_on_support _ true fun x3 _ => ?_
   have hconst1 : PMF.pure (decide (¬ Pairwise fun i j : Fin 4 =>
       ((![x0, x1, x2, x3] i).val ^ 2 ≠ (![x0, x1, x2, x3] j).val ^ 2))) true =
       ((ProbComp.eval (P.respond n (d, gw) st x0.val.val)).bind fun _ =>
@@ -2181,10 +2026,10 @@ private theorem forkAll_le_forkIdeal_inner (P : F.IPARound1Prover) (n m : ℕ)
           ((![x0, x1, x2, x3] i).val ^ 2 ≠ (![x0, x1, x2, x3] j).val ^ 2)))) true := by
     simp [PMF.bind_const]
   rw [hconst1]
-  refine pmf_bind_mono_add2 _ fun w0 => ?_
-  refine pmf_bind_mono_add2 _ fun w1 => ?_
-  refine pmf_bind_mono_add2 _ fun w2 => ?_
-  refine pmf_bind_mono_add2 _ fun w3 => ?_
+  refine Probability.PMF.bind_apply_le_add_on_support _ true fun w0 _ => ?_
+  refine Probability.PMF.bind_apply_le_add_on_support _ true fun w1 _ => ?_
+  refine Probability.PMF.bind_apply_le_add_on_support _ true fun w2 _ => ?_
+  refine Probability.PMF.bind_apply_le_add_on_support _ true fun w3 _ => ?_
   by_cases hp : Pairwise fun i j : Fin 4 =>
       (![x0, x1, x2, x3] i).val ^ 2 ≠ (![x0, x1, x2, x3] j).val ^ 2
   · simp only [hp, true_and, not_true_eq_false, decide_false, PMF.pure_apply,
@@ -2202,201 +2047,48 @@ private theorem forkAll_le_forkIdeal_add (setup : ℕ → PMF F.Desc) (P : F.IPA
       F.forkIdealGame setup P n true + (12 : ℝ≥0∞) / ((m - 1 : ℕ) : ℝ≥0∞) := by
     dsimp only [forkAllAcceptGame, forkIdealGame]
     simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-    refine pmf_bind_mono_add_const_on_support (setup n) fun d hd =>
-      pmf_bind_mono_add_const _ fun gw => pmf_bind_mono_add_const _ fun p => ?_
+    refine Probability.PMF.bind_apply_le_add_const_on_support (setup n) true fun d hd =>
+      Probability.PMF.bind_apply_le_add_const_on_support _ true fun gw _ =>
+      Probability.PMF.bind_apply_le_add_const_on_support _ true fun p _ => ?_
     rcases p with ⟨tw, rw, st⟩
     exact F.forkAll_le_forkIdeal_inner P n m d (hm d hd) gw tw rw st
-  have hne : ((12 : ℝ≥0∞) / ((m - 1 : ℕ) : ℝ≥0∞)) ≠ ⊤ :=
-    ENNReal.div_ne_top ENNReal.ofNat_ne_top (Nat.cast_ne_zero.mpr (by omega))
-  have htr := ENNReal.toReal_mono (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ true, hne⟩) henn
-  rw [ENNReal.toReal_add (PMF.apply_ne_top _ true) hne, ENNReal.toReal_div,
-    ENNReal.toReal_ofNat, ENNReal.toReal_natCast, Nat.cast_sub hm1.le, Nat.cast_one] at htr
-  simpa [Game.coe_succProbability] using htr
+  have hm0 : (m - 1 : ℕ) ≠ 0 := by omega
+  ennreal_to_real at henn
+  simpa only [Game.coe_succProbability, Nat.cast_sub hm1.le, Nat.cast_one] using henn
 
-private lemma ennreal_inv_sub_one_mul_le (q : ℕ) (hq2 : 2 ≤ q) (S : ℝ≥0∞)
-    (hSle : S ≤ ((q - 1 : ℕ) : ℝ≥0∞)) :
-    ((q - 1 : ℕ) : ℝ≥0∞)⁻¹ * S ≤ (q : ℝ≥0∞)⁻¹ * S + (q : ℝ≥0∞)⁻¹ := by
-  have hq0 : (q : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
-  have hq1_0 : ((q - 1 : ℕ) : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
-  have hmul_ne0 : (q : ℝ≥0∞) * ((q - 1 : ℕ) : ℝ≥0∞) ≠ 0 := mul_ne_zero hq0 hq1_0
-  have hmul_netop : (q : ℝ≥0∞) * ((q - 1 : ℕ) : ℝ≥0∞) ≠ ⊤ :=
-    ENNReal.mul_ne_top (ENNReal.natCast_ne_top q) (ENNReal.natCast_ne_top _)
-  have hqsum : (q : ℝ≥0∞) = ((q - 1 : ℕ) : ℝ≥0∞) + 1 := by
-    rw [show (1 : ℝ≥0∞) = ((1 : ℕ) : ℝ≥0∞) from Nat.cast_one.symm, ← Nat.cast_add,
-      Nat.sub_add_cancel (by omega)]
-  have hL : (q : ℝ≥0∞) * ((q - 1 : ℕ) : ℝ≥0∞) * (((q - 1 : ℕ) : ℝ≥0∞)⁻¹ * S) =
-      ((q - 1 : ℕ) : ℝ≥0∞) * S + S := by
-    calc _ = (q : ℝ≥0∞) * (((q - 1 : ℕ) : ℝ≥0∞) * ((q - 1 : ℕ) : ℝ≥0∞)⁻¹ * S) := by ring
-      _ = (q : ℝ≥0∞) * S := by
-          rw [ENNReal.mul_inv_cancel hq1_0 (ENNReal.natCast_ne_top _), one_mul]
-      _ = (((q - 1 : ℕ) : ℝ≥0∞) + 1) * S := by rw [hqsum]
-      _ = ((q - 1 : ℕ) : ℝ≥0∞) * S + S := by ring
-  have hR : (q : ℝ≥0∞) * ((q - 1 : ℕ) : ℝ≥0∞) * ((q : ℝ≥0∞)⁻¹ * S + (q : ℝ≥0∞)⁻¹) =
-      ((q - 1 : ℕ) : ℝ≥0∞) * S + ((q - 1 : ℕ) : ℝ≥0∞) := by
-    calc _ = ((q - 1 : ℕ) : ℝ≥0∞) * ((q : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ * S) +
-          ((q - 1 : ℕ) : ℝ≥0∞) * ((q : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹) := by ring
-      _ = ((q - 1 : ℕ) : ℝ≥0∞) * S + ((q - 1 : ℕ) : ℝ≥0∞) := by
-          rw [ENNReal.mul_inv_cancel hq0 (ENNReal.natCast_ne_top q), one_mul, mul_one]
-  have hmul : (q : ℝ≥0∞) * ((q - 1 : ℕ) : ℝ≥0∞) * (((q - 1 : ℕ) : ℝ≥0∞)⁻¹ * S) ≤
-      (q : ℝ≥0∞) * ((q - 1 : ℕ) : ℝ≥0∞) * ((q : ℝ≥0∞)⁻¹ * S + (q : ℝ≥0∞)⁻¹) :=
-    (hL.trans_le (add_le_add le_rfl hSle)).trans_eq hR.symm
-  have hinv := mul_le_mul_of_nonneg_left hmul
-    (zero_le : (0 : ℝ≥0∞) ≤ ((q : ℝ≥0∞) * ((q - 1 : ℕ) : ℝ≥0∞))⁻¹)
-  have hcancel : ∀ x : ℝ≥0∞, ((q : ℝ≥0∞) * ((q - 1 : ℕ) : ℝ≥0∞))⁻¹ *
-      ((q : ℝ≥0∞) * ((q - 1 : ℕ) : ℝ≥0∞) * x) = x := fun x => by
-    rw [← mul_assoc, ENNReal.inv_mul_cancel hmul_ne0 hmul_netop, one_mul]
-  exact ((hcancel _).symm.trans_le hinv).trans_eq (hcancel _)
-
-private theorem units_le_zmod_add_inv (q : ℕ) [Fact q.Prime] (k : (ZMod q)ˣ → Game) :
-    (PMF.uniformOfFintype (ZMod q)ˣ).bind k true ≤
-      (PMF.uniformOfFintype (ZMod q)).bind (fun x =>
-        if hx : x = 0 then PMF.pure false else k (Units.mk0 x hx)) true +
-      (q : ℝ≥0∞)⁻¹ := by
-  classical
-  set S : ℝ≥0∞ := ∑ u : (ZMod q)ˣ, k u true
-  have hlhs : (PMF.uniformOfFintype (ZMod q)ˣ).bind k true = ((q - 1 : ℕ) : ℝ≥0∞)⁻¹ * S := by
-    simp only [PMF.bind_apply, Probability.PMF.uniformOfFintype_apply,
-      ZMod.card_units_eq_totient, Nat.totient_prime Fact.out, tsum_fintype, ← Finset.mul_sum, S]
-  have hsum_zmod : (∑ x : ZMod q,
-      (if hx : x = 0 then PMF.pure false else k (Units.mk0 x hx)) true) = S := by
-    rw [← Finset.sum_erase_add (Finset.univ : Finset (ZMod q)) _ (Finset.mem_univ 0)]
-    have hz0 : (if hx : (0 : ZMod q) = 0 then PMF.pure false else k (Units.mk0 0 hx)) true = 0 :=
-      by simp
-    rw [hz0, add_zero]
-    refine Finset.sum_bij (fun x hx => Units.mk0 x (Finset.ne_of_mem_erase hx))
-      (fun _ _ => Finset.mem_univ _) (fun _ _ _ _ h => congrArg Units.val h)
-      (fun u _ => ⟨u.val, Finset.mem_erase.mpr ⟨u.ne_zero, Finset.mem_univ _⟩, Units.ext rfl⟩)
-      fun x hx => by simp [Finset.ne_of_mem_erase hx]
-  have hrhs : (PMF.uniformOfFintype (ZMod q)).bind (fun x =>
-      if hx : x = 0 then PMF.pure false else k (Units.mk0 x hx)) true = (q : ℝ≥0∞)⁻¹ * S := by
-    simp only [PMF.bind_apply, Probability.PMF.uniformOfFintype_apply, ZMod.card, tsum_fintype,
-      ← Finset.mul_sum, hsum_zmod]
-  have hSle : S ≤ ((q - 1 : ℕ) : ℝ≥0∞) := by
-    calc S ≤ ∑ _ : (ZMod q)ˣ, (1 : ℝ≥0∞) := Finset.sum_le_sum fun u _ => PMF.coe_le_one _ _
-      _ = ((q - 1 : ℕ) : ℝ≥0∞) := by simp [ZMod.card_units_eq_totient, Nat.totient_prime Fact.out]
-  rw [hlhs, hrhs]
-  exact ennreal_inv_sub_one_mul_le q (Fact.out : q.Prime).two_le S hSle
-
-private theorem units_four_le_zmod_four (q : ℕ) [Fact q.Prime]
-    (k : (ZMod q)ˣ → (ZMod q)ˣ → (ZMod q)ˣ → (ZMod q)ˣ → Game) :
-    ((PMF.uniformOfFintype (ZMod q)ˣ).bind fun x0 =>
-      (PMF.uniformOfFintype (ZMod q)ˣ).bind fun x1 =>
-      (PMF.uniformOfFintype (ZMod q)ˣ).bind fun x2 =>
-      (PMF.uniformOfFintype (ZMod q)ˣ).bind fun x3 => k x0 x1 x2 x3) true ≤
-    ((PMF.uniformOfFintype (ZMod q)).bind fun y0 =>
-      (PMF.uniformOfFintype (ZMod q)).bind fun y1 =>
-      (PMF.uniformOfFintype (ZMod q)).bind fun y2 =>
-      (PMF.uniformOfFintype (ZMod q)).bind fun y3 =>
-      if h0 : y0 = 0 then PMF.pure false
-      else if h1 : y1 = 0 then PMF.pure false
-      else if h2 : y2 = 0 then PMF.pure false
-      else if h3 : y3 = 0 then PMF.pure false
-      else k (Units.mk0 y0 h0) (Units.mk0 y1 h1) (Units.mk0 y2 h2) (Units.mk0 y3 h3)) true +
-    4 * (q : ℝ≥0∞)⁻¹ := by
-  have step1 (u0 u1 u2 : (ZMod q)ˣ) := units_le_zmod_add_inv q (fun u3 => k u0 u1 u2 u3)
-  have step2 (u0 u1 : (ZMod q)ˣ) :
-      ((PMF.uniformOfFintype (ZMod q)ˣ).bind fun x2 =>
-        (PMF.uniformOfFintype (ZMod q)ˣ).bind fun x3 => k u0 u1 x2 x3) true ≤
-      ((PMF.uniformOfFintype (ZMod q)).bind fun y2 =>
-        (PMF.uniformOfFintype (ZMod q)).bind fun y3 =>
-        if h2 : y2 = 0 then PMF.pure false else if h3 : y3 = 0 then PMF.pure false
-        else k u0 u1 (Units.mk0 y2 h2) (Units.mk0 y3 h3)) true + 2 * (q : ℝ≥0∞)⁻¹ := by
-    have s := units_le_zmod_add_inv q (fun u2 =>
-      (PMF.uniformOfFintype (ZMod q)).bind fun y3 =>
-        if h3 : y3 = 0 then PMF.pure false else k u0 u1 u2 (Units.mk0 y3 h3))
-    have s0 := pmf_bind_mono_add_const (PMF.uniformOfFintype (ZMod q)ˣ) fun x2 => step1 u0 u1 x2
-    refine s0.trans ((add_le_add s le_rfl).trans_eq ?_)
-    rw [pmf_bind_dite_false]; ring
-  have step3 (u0 : (ZMod q)ˣ) :
-      ((PMF.uniformOfFintype (ZMod q)ˣ).bind fun x1 =>
-        (PMF.uniformOfFintype (ZMod q)ˣ).bind fun x2 =>
-        (PMF.uniformOfFintype (ZMod q)ˣ).bind fun x3 => k u0 x1 x2 x3) true ≤
-      ((PMF.uniformOfFintype (ZMod q)).bind fun y1 =>
-        (PMF.uniformOfFintype (ZMod q)).bind fun y2 =>
-        (PMF.uniformOfFintype (ZMod q)).bind fun y3 =>
-        if h1 : y1 = 0 then PMF.pure false else if h2 : y2 = 0 then PMF.pure false
-        else if h3 : y3 = 0 then PMF.pure false
-        else k u0 (Units.mk0 y1 h1) (Units.mk0 y2 h2) (Units.mk0 y3 h3)) true +
-        3 * (q : ℝ≥0∞)⁻¹ := by
-    have s := units_le_zmod_add_inv q (fun u1 =>
-      (PMF.uniformOfFintype (ZMod q)).bind fun y2 =>
-        (PMF.uniformOfFintype (ZMod q)).bind fun y3 =>
-          if h2 : y2 = 0 then PMF.pure false else if h3 : y3 = 0 then PMF.pure false
-          else k u0 u1 (Units.mk0 y2 h2) (Units.mk0 y3 h3))
-    have s0 := pmf_bind_mono_add_const (PMF.uniformOfFintype (ZMod q)ˣ) fun x1 => step2 u0 x1
-    refine s0.trans ((add_le_add s le_rfl).trans_eq ?_)
-    simp_rw [pmf_bind_dite_false]; ring
-  have s := units_le_zmod_add_inv q (fun u0 =>
-    (PMF.uniformOfFintype (ZMod q)).bind fun y1 =>
-      (PMF.uniformOfFintype (ZMod q)).bind fun y2 =>
-        (PMF.uniformOfFintype (ZMod q)).bind fun y3 =>
-          if h1 : y1 = 0 then PMF.pure false else if h2 : y2 = 0 then PMF.pure false
-          else if h3 : y3 = 0 then PMF.pure false
-          else k u0 (Units.mk0 y1 h1) (Units.mk0 y2 h2) (Units.mk0 y3 h3))
-  have s0 := pmf_bind_mono_add_const (PMF.uniformOfFintype (ZMod q)ˣ) fun x0 => step3 x0
-  refine s0.trans ((add_le_add s le_rfl).trans_eq ?_)
-  simp_rw [pmf_bind_dite_false]; ring
-
-private theorem zmod_four_le_sampleExp_four (n : ℕ) (d : F.Desc)
-    (k : ZMod (F.order d) → ZMod (F.order d) → ZMod (F.order d) → ZMod (F.order d) → Game) :
-    ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun y0 =>
-      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun y1 =>
-      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun y2 =>
-      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun y3 => k y0 y1 y2 y3) true ≤
-    ((ProbComp.eval (F.sampleExp n d)).bind fun r0 =>
-      (ProbComp.eval (F.sampleExp n d)).bind fun r1 =>
-      (ProbComp.eval (F.sampleExp n d)).bind fun r2 =>
-      (ProbComp.eval (F.sampleExp n d)).bind fun r3 =>
-      k (r0 : ZMod (F.order d)) (r1 : ZMod (F.order d)) (r2 : ZMod (F.order d))
-        (r3 : ZMod (F.order d))) true + (((4 : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
-  let U := PMF.uniformOfFintype (ZMod (F.order d))
-  let S := ProbComp.eval (F.sampleExp n d)
-  let G0 : Game := U.bind fun y0 => U.bind fun y1 => U.bind fun y2 => U.bind fun y3 =>
-    k y0 y1 y2 y3
-  let G1 : Game := S.bind fun r0 => U.bind fun y1 => U.bind fun y2 => U.bind fun y3 =>
-    k (r0 : ZMod (F.order d)) y1 y2 y3
-  let G2 : Game := S.bind fun r0 => S.bind fun r1 => U.bind fun y2 => U.bind fun y3 =>
-    k (r0 : ZMod (F.order d)) (r1 : ZMod (F.order d)) y2 y3
-  let G3 : Game := S.bind fun r0 => S.bind fun r1 => S.bind fun r2 => U.bind fun y3 =>
-    k (r0 : ZMod (F.order d)) (r1 : ZMod (F.order d)) (r2 : ZMod (F.order d)) y3
-  let G4 : Game := S.bind fun r0 => S.bind fun r1 => S.bind fun r2 => S.bind fun r3 =>
-    k (r0 : ZMod (F.order d)) (r1 : ZMod (F.order d)) (r2 : ZMod (F.order d))
-      (r3 : ZMod (F.order d))
-  have h01 : Game.advantage G0 G1 ≤ (1 : ℝ≥0) / 2 ^ n := by
-    rw [Game.advantage_comm]
-    exact F.advantage_bind_sampleExp_le n d fun y0 =>
-      U.bind fun y1 => U.bind fun y2 => U.bind fun y3 => k y0 y1 y2 y3
-  have h12 : Game.advantage G1 G2 ≤ (1 : ℝ≥0) / 2 ^ n :=
-    Game.advantage_bind_le_nnreal S _ _ fun r0 => by
-      rw [Game.advantage_comm]
-      exact F.advantage_bind_sampleExp_le n d fun y1 =>
-        U.bind fun y2 => U.bind fun y3 => k (r0 : ZMod (F.order d)) y1 y2 y3
-  have h23 : Game.advantage G2 G3 ≤ (1 : ℝ≥0) / 2 ^ n :=
-    Game.advantage_bind_le_nnreal S _ _ fun r0 =>
-      Game.advantage_bind_le_nnreal S _ _ fun r1 => by
-        rw [Game.advantage_comm]
-        exact F.advantage_bind_sampleExp_le n d fun y2 =>
-          U.bind fun y3 => k (r0 : ZMod (F.order d)) (r1 : ZMod (F.order d)) y2 y3
-  have h34 : Game.advantage G3 G4 ≤ (1 : ℝ≥0) / 2 ^ n :=
-    Game.advantage_bind_le_nnreal S _ _ fun r0 =>
-      Game.advantage_bind_le_nnreal S _ _ fun r1 =>
-        Game.advantage_bind_le_nnreal S _ _ fun r2 => by
-          rw [Game.advantage_comm]
-          exact F.advantage_bind_sampleExp_le n d fun y3 =>
-            k (r0 : ZMod (F.order d)) (r1 : ZMod (F.order d)) (r2 : ZMod (F.order d)) y3
-  have hadv : Game.advantage G0 G4 ≤ (4 : ℝ≥0) / 2 ^ n := by
-    calc Game.advantage G0 G4
-        ≤ Game.advantage G0 G1 + Game.advantage G1 G4 := Game.advantage_triangle G0 G1 G4
-      _ ≤ Game.advantage G0 G1 + (Game.advantage G1 G2 + Game.advantage G2 G4) :=
-          add_le_add le_rfl (Game.advantage_triangle G1 G2 G4)
-      _ ≤ Game.advantage G0 G1 + (Game.advantage G1 G2 +
-            (Game.advantage G2 G3 + Game.advantage G3 G4)) :=
-          add_le_add le_rfl (add_le_add le_rfl (Game.advantage_triangle G2 G3 G4))
-      _ ≤ (1 : ℝ≥0) / 2 ^ n + ((1 : ℝ≥0) / 2 ^ n +
-            ((1 : ℝ≥0) / 2 ^ n + (1 : ℝ≥0) / 2 ^ n)) :=
-          add_le_add h01 (add_le_add h12 (add_le_add h23 h34))
-      _ = (4 : ℝ≥0) / 2 ^ n := by ring
-  exact (Game.apply_true_le_of_advantage_le hadv).1
+private lemma units_le_sampleNonzeroExp_on_support (n : ℕ) (d : F.Desc)
+    (k : (ZMod (F.order d))ˣ → Game) (g : ℕ → Game) {c : ℝ≥0∞}
+    (hk : ∀ r (hr : r ∈ (ProbComp.eval (F.sampleNonzeroExp n d)).support),
+      k (Units.mk0 (r : ZMod (F.order d)) (F.natCast_ne_zero_of_mem_sampleNonzeroExp n d hr))
+        true ≤ g r true + c) :
+    (PMF.uniformOfFintype (ZMod (F.order d))ˣ).bind k true ≤
+      (ProbComp.eval (F.sampleNonzeroExp n d)).bind g true +
+        (c + (((1 : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞)) := by
+  let f : ZMod (F.order d) → Game := fun z =>
+    if hz : z = 0 then PMF.pure false else k (Units.mk0 z hz)
+  have hU : ((PMF.uniformOfFintype (ZMod (F.order d))ˣ).map Units.val).bind f =
+      (PMF.uniformOfFintype (ZMod (F.order d))ˣ).bind k := by
+    rw [PMF.bind_map]
+    refine Probability.PMF.bind_congr_on_support _ _ _ fun u _ => ?_
+    simp [f, u.ne_zero]
+  have hS : ((ProbComp.eval (F.sampleNonzeroExp n d)).map
+      (Nat.cast : ℕ → ZMod (F.order d))).bind f =
+      (ProbComp.eval (F.sampleNonzeroExp n d)).bind
+        (fun r => f (r : ZMod (F.order d))) := by
+    rw [PMF.bind_map]
+    rfl
+  have hadv := Game.advantage_bind_le_of_closeTo (F.closeTo_sampleNonzeroExp_units n d) f
+  rw [Game.advantage_comm, hU, hS] at hadv
+  have h1 := (Game.apply_true_le_of_advantage_le hadv).1
+  have h2 : (ProbComp.eval (F.sampleNonzeroExp n d)).bind
+      (fun r => f (r : ZMod (F.order d))) true ≤
+      (ProbComp.eval (F.sampleNonzeroExp n d)).bind g true + c := by
+    refine Probability.PMF.bind_apply_le_add_const_on_support _ true fun r hr => ?_
+    dsimp only [f]
+    split_ifs with h
+    · exact absurd h (F.natCast_ne_zero_of_mem_sampleNonzeroExp n d hr)
+    · exact hk r hr
+  exact (h1.trans (add_le_add h2 le_rfl)).trans_eq (add_assoc _ _ _)
 
 private theorem forkIdeal_le_forkProb_inner (P : F.IPARound1Prover) (n : ℕ)
     (d : F.Desc) (gw : IPAGensWord) (tw : List Bool) (rw : IPARoundWord) (st : List Bool)
@@ -2486,10 +2178,10 @@ private theorem forkIdeal_le_forkProb_inner (P : F.IPARound1Prover) (n : ℕ)
 
 private lemma forkProb_replicate_eq (P : F.IPARound1Prover) (n : ℕ) (d : F.Desc)
     (gw : IPAGensWord) (tw : List Bool) (rw : IPARoundWord) (st : List Bool) :
-    ((ProbComp.eval (F.sampleExp n d)).bind fun y0 =>
-      (ProbComp.eval (F.sampleExp n d)).bind fun y1 =>
-      (ProbComp.eval (F.sampleExp n d)).bind fun y2 =>
-      (ProbComp.eval (F.sampleExp n d)).bind fun y3 =>
+    ((ProbComp.eval (F.sampleNonzeroExp n d)).bind fun y0 =>
+      (ProbComp.eval (F.sampleNonzeroExp n d)).bind fun y1 =>
+      (ProbComp.eval (F.sampleNonzeroExp n d)).bind fun y2 =>
+      (ProbComp.eval (F.sampleNonzeroExp n d)).bind fun y3 =>
       (ProbComp.eval (P.respond n (d, gw) st (y0 % F.order d))).bind fun w0 =>
       (ProbComp.eval (P.respond n (d, gw) st (y1 % F.order d))).bind fun w1 =>
       (ProbComp.eval (P.respond n (d, gw) st (y2 % F.order d))).bind fun w2 =>
@@ -2498,7 +2190,7 @@ private lemma forkProb_replicate_eq (P : F.IPARound1Prover) (n : ℕ) (d : F.Des
         gens.toWord F d = gw ∧ F.ipaStepTranscriptsProp d 0 gens
           ⟨tw, rw, [y0 % F.order d, y1 % F.order d, y2 % F.order d, y3 % F.order d],
             [w0, w1, w2, w3]⟩))) =
-    ((ProbComp.eval (OracleComp.replicate 4 (F.sampleExp n d))).bind fun xs =>
+    ((ProbComp.eval (OracleComp.replicate 4 (F.sampleNonzeroExp n d))).bind fun xs =>
       (ProbComp.eval (P.respond n (d, gw) st (xs.getD 0 0 % F.order d))).bind fun w0 =>
       (ProbComp.eval (P.respond n (d, gw) st (xs.getD 1 0 % F.order d))).bind fun w1 =>
       (ProbComp.eval (P.respond n (d, gw) st (xs.getD 2 0 % F.order d))).bind fun w2 =>
@@ -2509,60 +2201,11 @@ private lemma forkProb_replicate_eq (P : F.IPARound1Prover) (n : ℕ) (d : F.Des
             xs.getD 2 0 % F.order d, xs.getD 3 0 % F.order d], [w0, w1, w2, w3]⟩))) := by
   rw [OracleComp.replicate_succ 3, OracleComp.replicate_succ 2, OracleComp.replicate_succ 1,
     OracleComp.replicate_succ 0, OracleComp.replicate_zero]
-  simp only [ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, PMF.bind_bind,
-    PMF.bind_map, PMF.pure_bind]
+  simp only [pmf_norm]
   rfl
 
-private lemma forkIdeal_le_forkProb_sample_step (P : F.IPARound1Prover) (n : ℕ) (d : F.Desc)
+private lemma forkIdeal_le_forkProb_step (P : F.IPARound1Prover) (n : ℕ) (d : F.Desc)
     (gw : IPAGensWord) (tw : List Bool) (rw : IPARoundWord) (st : List Bool) :
-    ((ProbComp.eval (F.sampleExp n d)).bind fun r0 =>
-      (ProbComp.eval (F.sampleExp n d)).bind fun r1 =>
-      (ProbComp.eval (F.sampleExp n d)).bind fun r2 =>
-      (ProbComp.eval (F.sampleExp n d)).bind fun r3 =>
-      if h0 : (r0 : ZMod (F.order d)) = 0 then PMF.pure false
-      else if h1' : (r1 : ZMod (F.order d)) = 0 then PMF.pure false
-      else if h2' : (r2 : ZMod (F.order d)) = 0 then PMF.pure false
-      else if h3 : (r3 : ZMod (F.order d)) = 0 then PMF.pure false
-      else
-        (ProbComp.eval (P.respond n (d, gw) st
-          (Units.mk0 (r0 : ZMod (F.order d)) h0).val.val)).bind fun w0 =>
-        (ProbComp.eval (P.respond n (d, gw) st
-          (Units.mk0 (r1 : ZMod (F.order d)) h1').val.val)).bind fun w1 =>
-        (ProbComp.eval (P.respond n (d, gw) st
-          (Units.mk0 (r2 : ZMod (F.order d)) h2').val.val)).bind fun w2 =>
-        (ProbComp.eval (P.respond n (d, gw) st
-          (Units.mk0 (r3 : ZMod (F.order d)) h3).val.val)).bind fun w3 =>
-        PMF.pure (open Classical in decide (∃ gens : IPAGens (ZMod (F.order d)) (F.Carrier d) 2,
-          gens.toWord F d = gw ∧
-          Pairwise (fun i j => (![Units.mk0 _ h0, Units.mk0 _ h1', Units.mk0 _ h2',
-            Units.mk0 _ h3] i).val ^ 2 ≠ (![Units.mk0 _ h0, Units.mk0 _ h1',
-              Units.mk0 _ h2', Units.mk0 _ h3] j).val ^ 2) ∧
-          ∀ j : Fin 4, F.ipaRound1AcceptProp d gens tw rw (![Units.mk0 _ h0, Units.mk0 _ h1',
-            Units.mk0 _ h2', Units.mk0 _ h3] j) (![w0, w1, w2, w3] j)))) true ≤
-      ((ProbComp.eval (OracleComp.replicate 4 (F.sampleExp n d))).bind fun xs =>
-        (ProbComp.eval (P.respond n (d, gw) st (xs.getD 0 0 % F.order d))).bind fun w0 =>
-        (ProbComp.eval (P.respond n (d, gw) st (xs.getD 1 0 % F.order d))).bind fun w1 =>
-        (ProbComp.eval (P.respond n (d, gw) st (xs.getD 2 0 % F.order d))).bind fun w2 =>
-        (ProbComp.eval (P.respond n (d, gw) st (xs.getD 3 0 % F.order d))).bind fun w3 =>
-        PMF.pure (open Classical in decide (∃ gens : IPAGens (ZMod (F.order d)) (F.Carrier d) 2,
-          gens.toWord F d = gw ∧ F.ipaStepTranscriptsProp d 0 gens
-            ⟨tw, rw, [xs.getD 0 0 % F.order d, xs.getD 1 0 % F.order d,
-              xs.getD 2 0 % F.order d, xs.getD 3 0 % F.order d], [w0, w1, w2, w3]⟩))) true := by
-  classical
-  rw [← F.forkProb_replicate_eq P n d gw tw rw st]
-  refine Probability.PMF.bind_apply_mono_on_support _ _ fun r0 _ =>
-    Probability.PMF.bind_apply_mono_on_support _ _ fun r1 _ =>
-    Probability.PMF.bind_apply_mono_on_support _ _ fun r2 _ =>
-    Probability.PMF.bind_apply_mono_on_support _ _ fun r3 _ => ?_
-  split_ifs with h0 h1' h2' h3'
-  · simp
-  · simp
-  · simp
-  · simp
-  · exact F.forkIdeal_le_forkProb_inner P n d gw tw rw st r0 r1 r2 r3 h0 h1' h2' h3'
-
-private lemma forkIdeal_le_forkProb_step (P : F.IPARound1Prover) (n m : ℕ) (d : F.Desc)
-    (hm : m ≤ F.order d) (gw : IPAGensWord) (tw : List Bool) (rw : IPARoundWord) (st : List Bool) :
     ((PMF.uniformOfFintype (ZMod (F.order d))ˣ).bind fun x0 =>
       (PMF.uniformOfFintype (ZMod (F.order d))ˣ).bind fun x1 =>
       (PMF.uniformOfFintype (ZMod (F.order d))ˣ).bind fun x2 =>
@@ -2576,7 +2219,7 @@ private lemma forkIdeal_le_forkProb_step (P : F.IPARound1Prover) (n m : ℕ) (d 
         Pairwise (fun i j => (![x0, x1, x2, x3] i).val ^ 2 ≠ (![x0, x1, x2, x3] j).val ^ 2) ∧
         ∀ j : Fin 4, F.ipaRound1AcceptProp d gens tw rw (![x0, x1, x2, x3] j)
           (![w0, w1, w2, w3] j)))) true ≤
-      ((ProbComp.eval (OracleComp.replicate 4 (F.sampleExp n d))).bind fun xs =>
+      ((ProbComp.eval (OracleComp.replicate 4 (F.sampleNonzeroExp n d))).bind fun xs =>
         (ProbComp.eval (P.respond n (d, gw) st (xs.getD 0 0 % F.order d))).bind fun w0 =>
         (ProbComp.eval (P.respond n (d, gw) st (xs.getD 1 0 % F.order d))).bind fun w1 =>
         (ProbComp.eval (P.respond n (d, gw) st (xs.getD 2 0 % F.order d))).bind fun w2 =>
@@ -2585,52 +2228,74 @@ private lemma forkIdeal_le_forkProb_step (P : F.IPARound1Prover) (n m : ℕ) (d 
           gens.toWord F d = gw ∧ F.ipaStepTranscriptsProp d 0 gens
             ⟨tw, rw, [xs.getD 0 0 % F.order d, xs.getD 1 0 % F.order d,
               xs.getD 2 0 % F.order d, xs.getD 3 0 % F.order d], [w0, w1, w2, w3]⟩))) true +
-      (4 * (m : ℝ≥0∞)⁻¹ + (((4 : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞)) := by
+      (((4 : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
   classical
-  have h1 := units_four_le_zmod_four (F.order d) fun u0 u1 u2 u3 =>
-    (ProbComp.eval (P.respond n (d, gw) st u0.val.val)).bind fun w0 =>
-    (ProbComp.eval (P.respond n (d, gw) st u1.val.val)).bind fun w1 =>
-    (ProbComp.eval (P.respond n (d, gw) st u2.val.val)).bind fun w2 =>
-    (ProbComp.eval (P.respond n (d, gw) st u3.val.val)).bind fun w3 =>
+  rw [← F.forkProb_replicate_eq P n d gw tw rw st]
+  let U := PMF.uniformOfFintype (ZMod (F.order d))ˣ
+  let S := ProbComp.eval (F.sampleNonzeroExp n d)
+  let k (x0 x1 x2 x3 : (ZMod (F.order d))ˣ) : Game :=
+    (ProbComp.eval (P.respond n (d, gw) st x0.val.val)).bind fun w0 =>
+    (ProbComp.eval (P.respond n (d, gw) st x1.val.val)).bind fun w1 =>
+    (ProbComp.eval (P.respond n (d, gw) st x2.val.val)).bind fun w2 =>
+    (ProbComp.eval (P.respond n (d, gw) st x3.val.val)).bind fun w3 =>
     PMF.pure (decide (∃ gens : IPAGens (ZMod (F.order d)) (F.Carrier d) 2,
       gens.toWord F d = gw ∧
-      Pairwise (fun i j => (![u0, u1, u2, u3] i).val ^ 2 ≠ (![u0, u1, u2, u3] j).val ^ 2) ∧
-      ∀ j : Fin 4, F.ipaRound1AcceptProp d gens tw rw (![u0, u1, u2, u3] j)
+      Pairwise (fun i j => (![x0, x1, x2, x3] i).val ^ 2 ≠ (![x0, x1, x2, x3] j).val ^ 2) ∧
+      ∀ j : Fin 4, F.ipaRound1AcceptProp d gens tw rw (![x0, x1, x2, x3] j)
         (![w0, w1, w2, w3] j)))
-  have h2 := F.zmod_four_le_sampleExp_four n d fun z0 z1 z2 z3 =>
-    if h0 : z0 = 0 then PMF.pure false else if h1' : z1 = 0 then PMF.pure false
-    else if h2' : z2 = 0 then PMF.pure false else if h3 : z3 = 0 then PMF.pure false
-    else (ProbComp.eval (P.respond n (d, gw) st (Units.mk0 z0 h0).val.val)).bind fun w0 =>
-      (ProbComp.eval (P.respond n (d, gw) st (Units.mk0 z1 h1').val.val)).bind fun w1 =>
-      (ProbComp.eval (P.respond n (d, gw) st (Units.mk0 z2 h2').val.val)).bind fun w2 =>
-      (ProbComp.eval (P.respond n (d, gw) st (Units.mk0 z3 h3).val.val)).bind fun w3 =>
-      PMF.pure (decide (∃ gens : IPAGens (ZMod (F.order d)) (F.Carrier d) 2,
-        gens.toWord F d = gw ∧
-        Pairwise (fun i j => (![Units.mk0 z0 h0, Units.mk0 z1 h1', Units.mk0 z2 h2',
-          Units.mk0 z3 h3] i).val ^ 2 ≠ (![Units.mk0 z0 h0, Units.mk0 z1 h1',
-          Units.mk0 z2 h2', Units.mk0 z3 h3] j).val ^ 2) ∧
-        ∀ j : Fin 4, F.ipaRound1AcceptProp d gens tw rw (![Units.mk0 z0 h0, Units.mk0 z1 h1',
-          Units.mk0 z2 h2', Units.mk0 z3 h3] j) (![w0, w1, w2, w3] j)))
-  have hqm : 4 * (F.order d : ℝ≥0∞)⁻¹ ≤ 4 * (m : ℝ≥0∞)⁻¹ := by gcongr
-  calc _ ≤ _ + 4 * (F.order d : ℝ≥0∞)⁻¹ := h1
-    _ ≤ _ + (((4 : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) + 4 * (F.order d : ℝ≥0∞)⁻¹ :=
-        add_le_add h2 le_rfl
-    _ ≤ _ + (((4 : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) + 4 * (m : ℝ≥0∞)⁻¹ :=
-        add_le_add (add_le_add (F.forkIdeal_le_forkProb_sample_step P n d gw tw rw st) le_rfl) hqm
-    _ = _ + (4 * (m : ℝ≥0∞)⁻¹ + (((4 : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞)) := by ac_rfl
+  let g (y0 y1 y2 y3 : ℕ) : Game :=
+    (ProbComp.eval (P.respond n (d, gw) st (y0 % F.order d))).bind fun w0 =>
+    (ProbComp.eval (P.respond n (d, gw) st (y1 % F.order d))).bind fun w1 =>
+    (ProbComp.eval (P.respond n (d, gw) st (y2 % F.order d))).bind fun w2 =>
+    (ProbComp.eval (P.respond n (d, gw) st (y3 % F.order d))).bind fun w3 =>
+    PMF.pure (decide (∃ gens : IPAGens (ZMod (F.order d)) (F.Carrier d) 2,
+      gens.toWord F d = gw ∧ F.ipaStepTranscriptsProp d 0 gens
+        ⟨tw, rw, [y0 % F.order d, y1 % F.order d, y2 % F.order d, y3 % F.order d],
+          [w0, w1, w2, w3]⟩))
+  let eps1 : ℝ≥0∞ := (((1 : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞)
+  let nz {r : ℕ} (hr : r ∈ S.support) := F.natCast_ne_zero_of_mem_sampleNonzeroExp n d hr
+  have hstep3 (r0 : ℕ) (hr0 : r0 ∈ S.support) (r1 : ℕ) (hr1 : r1 ∈ S.support)
+      (r2 : ℕ) (hr2 : r2 ∈ S.support) :
+      (U.bind fun x3 => k (Units.mk0 _ (nz hr0)) (Units.mk0 _ (nz hr1))
+        (Units.mk0 _ (nz hr2)) x3) true ≤
+        (S.bind fun r3 => g r0 r1 r2 r3) true + (0 + eps1) :=
+    F.units_le_sampleNonzeroExp_on_support n d _ (fun r3 => g r0 r1 r2 r3) fun r3 hr3 =>
+      (F.forkIdeal_le_forkProb_inner P n d gw tw rw st r0 r1 r2 r3
+        (nz hr0) (nz hr1) (nz hr2) (nz hr3)).trans_eq (add_zero _).symm
+  have hstep2 (r0 : ℕ) (hr0 : r0 ∈ S.support) (r1 : ℕ) (hr1 : r1 ∈ S.support) :
+      (U.bind fun x2 => U.bind fun x3 =>
+        k (Units.mk0 _ (nz hr0)) (Units.mk0 _ (nz hr1)) x2 x3) true ≤
+        (S.bind fun r2 => S.bind fun r3 => g r0 r1 r2 r3) true + ((0 + eps1) + eps1) :=
+    F.units_le_sampleNonzeroExp_on_support n d _
+      (fun r2 => S.bind fun r3 => g r0 r1 r2 r3) fun r2 hr2 => hstep3 r0 hr0 r1 hr1 r2 hr2
+  have hstep1 (r0 : ℕ) (hr0 : r0 ∈ S.support) :
+      (U.bind fun x1 => U.bind fun x2 => U.bind fun x3 =>
+        k (Units.mk0 _ (nz hr0)) x1 x2 x3) true ≤
+        (S.bind fun r1 => S.bind fun r2 => S.bind fun r3 => g r0 r1 r2 r3) true +
+          (((0 + eps1) + eps1) + eps1) :=
+    F.units_le_sampleNonzeroExp_on_support n d _
+      (fun r1 => S.bind fun r2 => S.bind fun r3 => g r0 r1 r2 r3) fun r1 hr1 =>
+        hstep2 r0 hr0 r1 hr1
+  refine (F.units_le_sampleNonzeroExp_on_support n d _
+      (fun r0 => S.bind fun r1 => S.bind fun r2 => S.bind fun r3 => g r0 r1 r2 r3)
+      fun r0 hr0 => hstep1 r0 hr0).trans_eq ?_
+  have h4 : (((4 : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) =
+      (((0 + eps1) + eps1) + eps1) + eps1 := by
+    simp only [zero_add, eps1, ← ENNReal.coe_add]
+    congr 1; ring
+  rw [h4]
 
 private theorem forkIdeal_le_forkProb_add (setup : ℕ → PMF F.Desc) (P : F.IPARound1Prover)
-    (n m : ℕ) (hm0 : 0 < m) (hm : ∀ d ∈ (setup n).support, m ≤ F.order d) :
+    (n : ℕ) :
     (Game.succProbability (F.forkIdealGame setup P n) : ℝ) ≤
-      Game.succProbability (F.forkProbGame setup P n) + 4 / m + 4 / 2 ^ n := by
+      Game.succProbability (F.forkProbGame setup P n) + 4 / 2 ^ n := by
   classical
   have henn : F.forkIdealGame setup P n true ≤
-      F.forkProbGame setup P n true +
-        (4 * (m : ℝ≥0∞)⁻¹ + (((4 : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞)) := by
+      F.forkProbGame setup P n true + (((4 : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
     have hfp : F.forkProbGame setup P n =
         (setup n).bind fun d => (ProbComp.eval (F.ipaSampleGensWord n d 2)).bind fun gw =>
           (ProbComp.eval (P.commit n (d, gw))).bind fun (tw, rw, st) =>
-          (ProbComp.eval (OracleComp.replicate 4 (F.sampleExp n d))).bind fun xs =>
+          (ProbComp.eval (OracleComp.replicate 4 (F.sampleNonzeroExp n d))).bind fun xs =>
           (ProbComp.eval (P.respond n (d, gw) st (xs.getD 0 0 % F.order d))).bind fun w0 =>
           (ProbComp.eval (P.respond n (d, gw) st (xs.getD 1 0 % F.order d))).bind fun w1 =>
           (ProbComp.eval (P.respond n (d, gw) st (xs.getD 2 0 % F.order d))).bind fun w2 =>
@@ -2639,25 +2304,18 @@ private theorem forkIdeal_le_forkProb_add (setup : ℕ → PMF F.Desc) (P : F.IP
             gens.toWord F d = gw ∧ F.ipaStepTranscriptsProp d 0 gens
               ⟨tw, rw, [xs.getD 0 0 % F.order d, xs.getD 1 0 % F.order d,
                 xs.getD 2 0 % F.order d, xs.getD 3 0 % F.order d], [w0, w1, w2, w3]⟩)) := by
-      simp only [forkProbGame, ipaRun4Forks, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind,
-        PMF.pure_bind, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
+      simp only [forkProbGame, ipaRun4Forks, pmf_norm]
     rw [hfp]
     dsimp only [forkIdealGame]
     simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-    refine pmf_bind_mono_add_const_on_support (setup n) fun d hd =>
-      pmf_bind_mono_add_const _ fun gw => pmf_bind_mono_add_const _ fun p => ?_
+    refine Probability.PMF.bind_apply_le_add_const_on_support (setup n) true fun d _ =>
+      Probability.PMF.bind_apply_le_add_const_on_support _ true fun gw _ =>
+      Probability.PMF.bind_apply_le_add_const_on_support _ true fun p _ => ?_
     rcases p with ⟨tw, rw, st⟩
-    exact F.forkIdeal_le_forkProb_step P n m d (hm d hd) gw tw rw st
-  have hne1 : 4 * (m : ℝ≥0∞)⁻¹ ≠ ⊤ :=
-    ENNReal.mul_ne_top ENNReal.ofNat_ne_top (ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr hm0.ne'))
-  have hne2 : (((4 : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) ≠ ⊤ := ENNReal.coe_ne_top
-  have htr := ENNReal.toReal_mono
-    (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ true, ENNReal.add_ne_top.mpr ⟨hne1, hne2⟩⟩) henn
-  rw [ENNReal.toReal_add (PMF.apply_ne_top _ true) (ENNReal.add_ne_top.mpr ⟨hne1, hne2⟩),
-    ENNReal.toReal_add hne1 hne2, ENNReal.toReal_mul, ENNReal.toReal_ofNat,
-    ENNReal.toReal_inv, ENNReal.toReal_natCast, ENNReal.coe_toReal, NNReal.coe_div,
-    NNReal.coe_ofNat, NNReal.coe_pow, NNReal.coe_ofNat, ← div_eq_mul_inv] at htr
-  simpa [Game.coe_succProbability, add_assoc] using htr
+    exact F.forkIdeal_le_forkProb_step P n d gw tw rw st
+  ennreal_to_real at henn
+  simpa only [Game.coe_succProbability, NNReal.coe_div, NNReal.coe_ofNat, NNReal.coe_pow] using
+    henn
 
 private lemma forkProb_point_cases (d : F.Desc) (gw : IPAGensWord) (tr : IPAStepTranscriptWord)
     (htr : ∃ gens : IPAGens (ZMod (F.order d)) (F.Carrier d) 2,
@@ -2750,21 +2408,21 @@ private theorem forkProb_le_succ_add_fail (setup : ℕ → PMF F.Desc)
 /-- **1-round (`2 → 1`) tree-forking knowledge-soundness inequality**: for any 1-round prover `P`
 and any lower bound `1 < m ≤ F.order d` across `(setup n).support`, single-run acceptance `ε` and
 4-fork extraction satisfy `ε^4 ≤ succProb(ipaTreeExtractSuccGame) + succProb(ipaTreeExtractFailGame)
-+ 12 / (m - 1) + 4 / m + 4 / 2 ^ n`. -/
++ 12 / (m - 1) + 4 / 2 ^ n`. -/
 theorem pow_four_succProbability_ipaRound1AcceptGame_le (setup : ℕ → PMF F.Desc)
     (P : F.IPARound1Prover) (n m : ℕ) (hm1 : 1 < m)
     (hm : ∀ d ∈ (setup n).support, m ≤ F.order d) :
     (Game.succProbability (F.ipaRound1AcceptGame setup P n) : ℝ) ^ 4 ≤
       Game.succProbability (F.ipaTreeExtractSuccGame setup P n) +
         Game.succProbability (F.ipaTreeExtractFailGame setup P n) +
-        12 / ((m : ℝ) - 1) + 4 / m + 4 / 2 ^ n := by
+        12 / ((m : ℝ) - 1) + 4 / 2 ^ n := by
   have h1 := F.pow_four_ipaRound1AcceptGame_le_forkAll setup P n
   have h2 := F.forkAll_le_forkIdeal_add setup P n m hm1 hm
-  have h3 := F.forkIdeal_le_forkProb_add setup P n m (by omega) hm
+  have h3 := F.forkIdeal_le_forkProb_add setup P n
   have h4 : (Game.succProbability (F.forkProbGame setup P n) : ℝ) ≤
       Game.succProbability (F.ipaTreeExtractSuccGame setup P n) +
         Game.succProbability (F.ipaTreeExtractFailGame setup P n) := by
-    exact_mod_cast F.forkProb_le_succ_add_fail setup P n
+    simpa only [NNReal.coe_add] using NNReal.coe_le_coe.mpr (F.forkProb_le_succ_add_fail setup P n)
   linarith
 
 /-- **Asymptotic 1-round (`2 → 1`) knowledge extraction under `DiscreteLog`**: when every group in
@@ -2782,21 +2440,18 @@ theorem DiscreteLog.succProbability_ipaRound1AcceptGame_pow_four_le {F : PrimeOr
   have hfail := hDL.negligible_ipaTreeExtractFailGame
     (fun n => Nat.zero_lt_of_lt (hm1 n)) hm hinv hP
   let err (n : ℕ) : ℝ≥0 :=
-    12 * (1 / ((m n - 1 : ℕ) : ℝ≥0)) + 4 * (1 / (m n : ℝ≥0)) + (4 : ℝ≥0) / 2 ^ n
+    12 * (1 / ((m n - 1 : ℕ) : ℝ≥0)) + (4 : ℝ≥0) / 2 ^ n
   have herr : Negligible err := by
     have hinv' : Negligible fun n => (1 / ((m n - 1 : ℕ) : ℝ≥0)) := by
       negligible eventually Filter.eventually_atTop.mpr ⟨0, fun n _ => by
         have hm1n : 1 < m n := hm1 n
         have h1 : ((m n - 1 : ℕ) : ℝ) = (m n : ℝ) - 1 := by
           rw [Nat.cast_sub hm1n.le, Nat.cast_one]
-        have hpos1 : (0 : ℝ) < (m n : ℝ) - 1 := by
-          have : (1 : ℝ) < m n := by exact_mod_cast hm1n
-          linarith
+        have hpos1 : (0 : ℝ) < (m n : ℝ) - 1 := by cast_linarith [hm1n]
         have hpos2 : (0 : ℝ) < m n := by exact_mod_cast (by omega : 0 < m n)
         have hle : (1 : ℝ) / ((m n : ℝ) - 1) ≤ 2 * (1 / (m n : ℝ)) := by
           rw [mul_one_div, div_le_div_iff₀ hpos1 hpos2]
-          have : (2 : ℝ) ≤ m n := by exact_mod_cast hm1n
-          nlinarith
+          cast_nlinarith [hm1n]
         simpa only [NNReal.coe_div, NNReal.coe_one, NNReal.coe_natCast, NNReal.coe_mul,
           NNReal.coe_ofNat, h1] using hle⟩
     dsimp only [err]
@@ -2806,14 +2461,14 @@ theorem DiscreteLog.succProbability_ipaRound1AcceptGame_pow_four_le {F : PrimeOr
   have h := F.pow_four_succProbability_ipaRound1AcceptGame_le setup P n (m n) (hm1 n) (hm n)
   have h1 : ((m n - 1 : ℕ) : ℝ) = (m n : ℝ) - 1 := by
     rw [Nat.cast_sub (by have := hm1 n; omega), Nat.cast_one]
-  have herr_coe : (err n : ℝ) = 12 / ((m n : ℝ) - 1) + 4 / m n + 4 / 2 ^ n := by
+  have herr_coe : (err n : ℝ) = 12 / ((m n : ℝ) - 1) + 4 / 2 ^ n := by
     simp only [err, NNReal.coe_add, NNReal.coe_ofNat, NNReal.coe_div, NNReal.coe_natCast,
       NNReal.coe_pow, mul_one_div, h1]
   simpa only [NNReal.coe_add, herr_coe, add_assoc] using h
 
 /-- Specialized word-level commitment for length-`2` generator and witness vectors `gens` and
 `w`. -/
-@[expose] def honestCommit2Word (d : F.Desc) (gens : IPAGensWord) (w : IPAWitnessWord) :
+private def honestCommit2Word (d : F.Desc) (gens : IPAGensWord) (w : IPAWitnessWord) :
     List Bool :=
   let g0 := F.encode d 0
   let a0 := w.a.getD 0 0; let a1 := w.a.getD 1 0
@@ -2826,7 +2481,7 @@ theorem DiscreteLog.succProbability_ipaRound1AcceptGame_pow_four_le {F : PrimeOr
   F.add (d, F.add (d, gSum, hSum), F.smul (d, z, gens.u))
 
 /-- Specialized word-level 1-round cross-terms `(L, R)` for length-`2` vectors `gens` and `w`. -/
-@[expose] def honestCrossTerms2Word (d : F.Desc) (gens : IPAGensWord) (w : IPAWitnessWord) :
+private def honestCrossTerms2Word (d : F.Desc) (gens : IPAGensWord) (w : IPAWitnessWord) :
     IPARoundWord :=
   let g0 := F.encode d 0
   let q := F.order d
@@ -2843,19 +2498,18 @@ theorem DiscreteLog.succProbability_ipaRound1AcceptGame_pow_four_le {F : PrimeOr
 private theorem honestCommit2Word_toWord (d : F.Desc)
     (gens : IPAGens (ZMod (F.order d)) (F.Carrier d) 2)
     (w : IPAWitness (ZMod (F.order d)) 2) :
-    F.honestCommit2Word d (gens.toWord F d) w.toWord =
-      F.ipaCommitWord d (gens.toWord F d) w.toWord := by
-  simp [honestCommit2Word, ipaCommitWord, groupMsmWord, dotProductNat, IPAGens.toWord,
-    IPAWitness.toWord, List.ofFn_succ, F.smul_encode, F.add_encode]
+    F.honestCommit2Word d (gens.toWord F d) w.toWord = F.encode d (ipaCommit gens w) := by
+  simp [honestCommit2Word, IPAGens.toWord, IPAWitness.toWord, List.ofFn_succ,
+    F.smul_encode, F.add_encode, ipaCommit, dotProduct, Fin.sum_univ_two]
 
 private theorem honestCrossTerms2Word_toWord (d : F.Desc)
     (gens : IPAGens (ZMod (F.order d)) (F.Carrier d) 2)
     (w : IPAWitness (ZMod (F.order d)) 2) :
     F.honestCrossTerms2Word d (gens.toWord F d) w.toWord =
-      F.ipaCrossTermsWord d (gens.toWord F d) w.toWord := by
-  have hm : unaryHalf 2 = 1 := by rw [unaryHalf_eq]
-  simp [honestCrossTerms2Word, ipaCrossTermsWord, hm, groupMsmWord, dotProductNat,
-    IPAGens.toWord, IPAWitness.toWord, List.ofFn_succ]
+      IPARound.toWord F d (ipaCrossTerms (k := 0) gens w) := by
+  simp [honestCrossTerms2Word, IPARound.toWord, IPAGens.toWord, IPAWitness.toWord,
+    List.ofFn_succ, F.smul_encode, F.add_encode, ipaCrossTerms, dotProduct,
+    leftHalf, rightHalf, leftIdx, rightIdx]
 
 private lemma computableInPolyTime_listGetD_encode {α : Type} {enc : α ↪ List Bool}
     {d : α → F.Desc} {l : α → List (List Bool)}
@@ -2868,33 +2522,59 @@ private lemma computableInPolyTime_listGetD_encode {α : Type} {enc : α ↪ Lis
     rw [List.getD_eq_getElem?_getD, List.headD_eq_head?_getD, List.head?_eq_getElem?,
       List.getElem?_drop, Nat.add_zero]
 
+private lemma computableInPolyTime_zeroAddSmul {α : Type} {enc : α ↪ List Bool}
+    {d : α → F.Desc} {s : α → ℕ} {e : α → List Bool}
+    (hd : ComputableInPolyTime d enc F.encDesc)
+    (hs : ComputableInPolyTime s enc encNat)
+    (he : ComputableInPolyTime e enc encBits) :
+    ComputableInPolyTime (fun a => F.add (d a, F.encode (d a) 0, F.smul (d a, s a, e a)))
+      enc encBits :=
+  F.computableInPolyTime_add_comp hd (computableInPolyTime_encode_zero hd)
+    (F.computableInPolyTime_smul_comp hd hs he)
+
+private lemma computableInPolyTime_ipa2Atoms {α : Type} {enc : α ↪ List Bool}
+    {d : α → F.Desc} {gens : α → IPAGensWord} {w : α → IPAWitnessWord}
+    (hd : ComputableInPolyTime d enc F.encDesc)
+    (hgens : ComputableInPolyTime gens enc encIPAGensWord)
+    (hw : ComputableInPolyTime w enc encIPAWitnessWord) :
+    ComputableInPolyTime (fun a => F.order (d a)) enc encNat ∧
+      ComputableInPolyTime (fun a => (w a).a.getD 0 0) enc encNat ∧
+      ComputableInPolyTime (fun a => (w a).a.getD 1 0) enc encNat ∧
+      ComputableInPolyTime (fun a => (w a).b.getD 0 0) enc encNat ∧
+      ComputableInPolyTime (fun a => (w a).b.getD 1 0) enc encNat ∧
+      ComputableInPolyTime (fun a => (gens a).g.getD 0 (F.encode (d a) 0)) enc encBits ∧
+      ComputableInPolyTime (fun a => (gens a).g.getD 1 (F.encode (d a) 0)) enc encBits ∧
+      ComputableInPolyTime (fun a => (gens a).h.getD 0 (F.encode (d a) 0)) enc encBits ∧
+      ComputableInPolyTime (fun a => (gens a).h.getD 1 (F.encode (d a) 0)) enc encBits :=
+  ⟨F.computableInPolyTime_order.comp hd,
+    ComputableInPolyTime.listGetDWithInput (fallback := 0) (encIPAWitnessWord_a_polyTime hw)
+      (.const 0),
+    ComputableInPolyTime.listGetDWithInput (fallback := 0) (encIPAWitnessWord_a_polyTime hw)
+      (.const 1),
+    ComputableInPolyTime.listGetDWithInput (fallback := 0) (encIPAWitnessWord_b_polyTime hw)
+      (.const 0),
+    ComputableInPolyTime.listGetDWithInput (fallback := 0) (encIPAWitnessWord_b_polyTime hw)
+      (.const 1),
+    F.computableInPolyTime_listGetD_encode hd (encIPAGensWord_g_polyTime hgens) 0,
+    F.computableInPolyTime_listGetD_encode hd (encIPAGensWord_g_polyTime hgens) 1,
+    F.computableInPolyTime_listGetD_encode hd (encIPAGensWord_h_polyTime hgens) 0,
+    F.computableInPolyTime_listGetD_encode hd (encIPAGensWord_h_polyTime hgens) 1⟩
+
 private theorem computableInPolyTime_honestCommit2Word {α : Type} {enc : α ↪ List Bool}
     {d : α → F.Desc} {gens : α → IPAGensWord} {w : α → IPAWitnessWord}
     (hd : ComputableInPolyTime d enc F.encDesc)
     (hgens : ComputableInPolyTime gens enc encIPAGensWord)
     (hw : ComputableInPolyTime w enc encIPAWitnessWord) :
     ComputableInPolyTime (fun a => F.honestCommit2Word (d a) (gens a) (w a)) enc encBits := by
-  have hg0 := computableInPolyTime_encode_zero hd
-  have hq := F.computableInPolyTime_order.comp hd
-  have ha := encIPAWitnessWord_a_polyTime hw
-  have hb := encIPAWitnessWord_b_polyTime hw
-  have ha0 := ComputableInPolyTime.listGetDWithInput (fallback := 0) ha (.const 0)
-  have ha1 := ComputableInPolyTime.listGetDWithInput (fallback := 0) ha (.const 1)
-  have hb0 := ComputableInPolyTime.listGetDWithInput (fallback := 0) hb (.const 0)
-  have hb1 := ComputableInPolyTime.listGetDWithInput (fallback := 0) hb (.const 1)
-  have hgg0 := F.computableInPolyTime_listGetD_encode hd (encIPAGensWord_g_polyTime hgens) 0
-  have hgg1 := F.computableInPolyTime_listGetD_encode hd (encIPAGensWord_g_polyTime hgens) 1
-  have hgh0 := F.computableInPolyTime_listGetD_encode hd (encIPAGensWord_h_polyTime hgens) 0
-  have hgh1 := F.computableInPolyTime_listGetD_encode hd (encIPAGensWord_h_polyTime hgens) 1
+  obtain ⟨hq, ha0, ha1, hb0, hb1, hgg0, hgg1, hgh0, hgh1⟩ :=
+    F.computableInPolyTime_ipa2Atoms hd hgens hw
   have hz := ComputableInPolyTime.binary_mod'
     (ComputableInPolyTime.binary_add' (ComputableInPolyTime.binary_mul' ha0 hb0)
       (ComputableInPolyTime.binary_mul' ha1 hb1)) hq
   have hgSum := F.computableInPolyTime_add_comp hd
-    (F.computableInPolyTime_add_comp hd hg0 (F.computableInPolyTime_smul_comp hd ha0 hgg0))
-    (F.computableInPolyTime_smul_comp hd ha1 hgg1)
+    (F.computableInPolyTime_zeroAddSmul hd ha0 hgg0) (F.computableInPolyTime_smul_comp hd ha1 hgg1)
   have hhSum := F.computableInPolyTime_add_comp hd
-    (F.computableInPolyTime_add_comp hd hg0 (F.computableInPolyTime_smul_comp hd hb0 hgh0))
-    (F.computableInPolyTime_smul_comp hd hb1 hgh1)
+    (F.computableInPolyTime_zeroAddSmul hd hb0 hgh0) (F.computableInPolyTime_smul_comp hd hb1 hgh1)
   exact F.computableInPolyTime_add_comp hd (F.computableInPolyTime_add_comp hd hgSum hhSum)
     (F.computableInPolyTime_smul_comp hd hz (encIPAGensWord_u_polyTime hgens))
 
@@ -2905,36 +2585,28 @@ private theorem computableInPolyTime_honestCrossTerms2Word {α : Type} {enc : α
     (hw : ComputableInPolyTime w enc encIPAWitnessWord) :
     ComputableInPolyTime (fun a => F.honestCrossTerms2Word (d a) (gens a) (w a))
       enc encIPARoundWord := by
-  have hg0 := computableInPolyTime_encode_zero hd
-  have hq := F.computableInPolyTime_order.comp hd
-  have ha := encIPAWitnessWord_a_polyTime hw
-  have hb := encIPAWitnessWord_b_polyTime hw
-  have ha0 := ComputableInPolyTime.listGetDWithInput (fallback := 0) ha (.const 0)
-  have ha1 := ComputableInPolyTime.listGetDWithInput (fallback := 0) ha (.const 1)
-  have hb0 := ComputableInPolyTime.listGetDWithInput (fallback := 0) hb (.const 0)
-  have hb1 := ComputableInPolyTime.listGetDWithInput (fallback := 0) hb (.const 1)
-  have hgg0 := F.computableInPolyTime_listGetD_encode hd (encIPAGensWord_g_polyTime hgens) 0
-  have hgg1 := F.computableInPolyTime_listGetD_encode hd (encIPAGensWord_g_polyTime hgens) 1
-  have hgh0 := F.computableInPolyTime_listGetD_encode hd (encIPAGensWord_h_polyTime hgens) 0
-  have hgh1 := F.computableInPolyTime_listGetD_encode hd (encIPAGensWord_h_polyTime hgens) 1
-  have hgu := encIPAGensWord_u_polyTime hgens
-  have hcL := F.computableInPolyTime_add_comp hd
-    (F.computableInPolyTime_add_comp hd
-      (F.computableInPolyTime_add_comp hd hg0 (F.computableInPolyTime_smul_comp hd ha0 hgg1))
-      (F.computableInPolyTime_add_comp hd hg0 (F.computableInPolyTime_smul_comp hd hb1 hgh0)))
-    (F.computableInPolyTime_smul_comp hd
-      (ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_mul' ha0 hb1) hq) hgu)
-  have hcR := F.computableInPolyTime_add_comp hd
-    (F.computableInPolyTime_add_comp hd
-      (F.computableInPolyTime_add_comp hd hg0 (F.computableInPolyTime_smul_comp hd ha1 hgg0))
-      (F.computableInPolyTime_add_comp hd hg0 (F.computableInPolyTime_smul_comp hd hb0 hgh1)))
-    (F.computableInPolyTime_smul_comp hd
-      (ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_mul' ha1 hb0) hq) hgu)
-  exact (encIPARoundWord_mk_polyTime hcL hcR).of_enc_eq fun _ => rfl
+  obtain ⟨hq, ha0, ha1, hb0, hb1, hgg0, hgg1, hgh0, hgh1⟩ :=
+    F.computableInPolyTime_ipa2Atoms hd hgens hw
+  have hterm {sa sb : α → ℕ} {eg eh : α → List Bool}
+      (hsa : ComputableInPolyTime sa enc encNat) (hsb : ComputableInPolyTime sb enc encNat)
+      (heg : ComputableInPolyTime eg enc encBits) (heh : ComputableInPolyTime eh enc encBits) :
+      ComputableInPolyTime (fun a =>
+        F.add (d a, F.add (d a, F.add (d a, F.encode (d a) 0, F.smul (d a, sa a, eg a)),
+          F.add (d a, F.encode (d a) 0, F.smul (d a, sb a, eh a))),
+          F.smul (d a, (sa a * sb a) % F.order (d a), (gens a).u))) enc encBits :=
+    F.computableInPolyTime_add_comp hd
+      (F.computableInPolyTime_add_comp hd
+        (F.computableInPolyTime_zeroAddSmul hd hsa heg)
+        (F.computableInPolyTime_zeroAddSmul hd hsb heh))
+      (F.computableInPolyTime_smul_comp hd
+        (ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_mul' hsa hsb) hq)
+        (encIPAGensWord_u_polyTime hgens))
+  exact (encIPARoundWord_mk_polyTime (hterm ha0 hb1 hgg1 hgh0)
+    (hterm ha1 hb0 hgg0 hgh1)).of_enc_eq fun _ => rfl
 
 /-- Honest 1-round (`2 → 1`) prover executing `honestCommit2Word`, `honestCrossTerms2Word`, and
 `ipaFoldWitnessWord` on a witness oracle `witness : ℕ → F.Desc × IPAGensWord → IPAWitnessWord`. -/
-@[expose] noncomputable def honestRound1Prover
+noncomputable def honestRound1Prover
     (witness : ℕ → F.Desc × IPAGensWord → IPAWitnessWord) : F.IPARound1Prover where
   commit n input :=
     let w := witness n input
@@ -2989,10 +2661,10 @@ private lemma honestRound1Prover_round1Accept_succ (setup : ℕ → PMF F.Desc)
       obtain ⟨w, hwW⟩ := hw n d hd _ hgw
       have hcom : F.honestCommit2Word d (gens.toWord F d) (witness n (d, gens.toWord F d)) =
           F.encode d (ipaCommit gens w) := by
-        rw [hwW, F.honestCommit2Word_toWord, F.ipaCommitWord_toWord]
+        rw [hwW, F.honestCommit2Word_toWord]
       have hrnd : F.honestCrossTerms2Word d (gens.toWord F d) (witness n (d, gens.toWord F d)) =
           (ipaCrossTerms (k := 0) gens w).toWord F d := by
-        rw [hwW, F.honestCrossTerms2Word_toWord, F.ipaCrossTermsWord_toWord (k := 0)]
+        rw [hwW, F.honestCrossTerms2Word_toWord]
       have hfw : ipaFoldWitnessWord (F.order d) (witness n (d, gens.toWord F d)) x.val.val =
           (ipaFoldWitness (k := 0) w x).toWord := by
         rw [hwW, ipaFoldWitnessWord_toWord (k := 0) w x]
@@ -3067,7 +2739,7 @@ private lemma honestRound1Prover_treeExtractFail_zero (setup : ℕ → PMF F.Des
 
 /-- On an honest length-`2` witness oracle, `ipaRound1AcceptGame` succeeds with probability `1`
 and `ipaTreeExtractFailGame` fails with probability `0`, so `ipaTreeExtractSuccGame` succeeds with
-probability at least `1 - 12 / (m - 1) - 4 / m - 4 / 2 ^ n`. -/
+probability at least `1 - 12 / (m - 1) - 4 / 2 ^ n`. -/
 theorem honestRound1Prover_completeness (setup : ℕ → PMF F.Desc)
     (witness : ℕ → F.Desc × IPAGensWord → IPAWitnessWord)
     (hw : ∀ n, ∀ d ∈ (setup n).support, ∀ gw ∈ (ProbComp.eval (F.ipaSampleGensWord n d 2)).support,
@@ -3075,7 +2747,7 @@ theorem honestRound1Prover_completeness (setup : ℕ → PMF F.Desc)
     (n m : ℕ) (hm1 : 1 < m) (hm : ∀ d ∈ (setup n).support, m ≤ F.order d) :
     Game.succProbability (F.ipaRound1AcceptGame setup (F.honestRound1Prover witness) n) = 1 ∧
       Game.succProbability (F.ipaTreeExtractFailGame setup (F.honestRound1Prover witness) n) = 0 ∧
-      1 - (12 / ((m : ℝ) - 1) + 4 / m + 4 / 2 ^ n) ≤
+      1 - (12 / ((m : ℝ) - 1) + 4 / 2 ^ n) ≤
         Game.succProbability (F.ipaTreeExtractSuccGame setup (F.honestRound1Prover witness) n) := by
   have hacc := F.honestRound1Prover_round1Accept_succ setup witness hw n
   have hfail := F.honestRound1Prover_treeExtractFail_zero setup witness hw n
