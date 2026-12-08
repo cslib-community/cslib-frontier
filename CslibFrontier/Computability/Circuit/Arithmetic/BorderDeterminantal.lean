@@ -18,6 +18,7 @@ import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.Determinant
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Foundations.GroupTheory.Perm.Fixing
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Data.ENat.Lattice
 import Mathlib.Data.Fin.VecNotation
@@ -883,13 +884,8 @@ private theorem totalDegree_lmrBoundaryMatrix_le (i j : Fin 3) :
     fin_cases i <;> fin_cases j <;> simp [lmrSkewMatrix, totalDegree_neg, totalDegree_X_le]
   have hsym : (lmrSymMatrix K i j).totalDegree ≤ 1 := by
     fin_cases i <;> fin_cases j <;> simp [lmrSymMatrix, totalDegree_X_le]
-  refine (totalDegree_mul _ _).trans ?_
-  rw [hdiag, zero_add]
   simp only [Matrix.add_apply, Matrix.smul_apply, Matrix.map_apply, smul_eq_mul]
-  refine (totalDegree_add _ _).trans (max_le ((totalDegree_map_le _ _).trans hskew) ?_)
-  exact (totalDegree_mul _ _).trans (by
-    rw [totalDegree_C, zero_add]
-    exact (totalDegree_map_le _ _).trans hsym)
+  total_degree
 
 /-- `lmrBoundaryPoly K` has a border determinantal representation of size `3`. -/
 theorem hasBorderDeterminantalRepresentation_lmrBoundaryPoly :
