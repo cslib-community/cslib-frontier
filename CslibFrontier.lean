@@ -5387,6 +5387,7 @@ public import CslibFrontier.Computability.PCP.Approximation.Hastad
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RewardBound
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Finite
 public import CslibFrontier.Foundations.Data.PFun
+public import CslibFrontier.Crypto.Protocols.ElGamalMixnet.Concrete
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.GateVectorBounds
 public import CslibFrontier.Computability.Complexity.Problems.XORSAT.Dense
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Schedule
