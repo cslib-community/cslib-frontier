@@ -102,9 +102,24 @@ STATUSES = ("standard", "novel", "vocabulary")
 SECTIONS = ("docstrings", "locators", "headlines")
 NOVEL = "novel to this library"
 UNVERIFIED = "locator not verified"
+UNVERIFIED_RE = re.compile(
+    r"\b(?:locators?\s+not\s+verified|unverified|not\s+(?:yet\s+)?verified)\b",
+    re.I,
+)
 UPDATE = "python3 scripts/check_hardness_assumptions.py --update-baseline"
 CODE = re.compile(r"`([^`]+)`")
-BRACKET = re.compile(r"\[([^\[\]]*)\]")
+FENCE_RE = re.compile(
+    r"^[ \t]*(?P<fence>`{3,}|~{3,})[^\n]*\n.*?(?:\n[ \t]*(?P=fence)[ \t]*(?=\n|$)|\Z)",
+    re.M | re.S,
+)
+ESCAPE_OR_LINK_RE = re.compile(
+    r"(?P<escape>\\.)"
+    r"|(?P<link>(?P<bang>!?)(?P<label>\[(?:`+[^`\n]*`+|\\.|[^\[\]`\\])*\])\(\s*"
+    r"(?:<(?P<angle_target>[^>\s]+)>|(?P<target>[^\s\"'()]+(?:\([^\s\"'()]*\)[^\s\"'()]*)*))"
+    r"(?:\s+(?:\"[^\"]*\"|'[^']*'|\([^)\n]*\)))?\s*\))"
+)
+SOURCES_TARGET_RE = re.compile(r"^(?![a-zA-Z][a-zA-Z0-9+.-]*:)(?:[^?#]*/)?sources\.md(?:#.*)?$")
+BRACKET = re.compile(r"(?<![\\!])\[([^\[\]]*)\](?!\()")
 STEP = re.compile(r"\b(?:step|helper)\b", re.I)
 THEOREM = re.compile(r"\btheorem\b", re.I)
 SENTENCE_END = re.compile(r"[.!?][*_)\"']*(?:\s|$)")
@@ -179,8 +194,13 @@ def bibliography_keys(text: str) -> set[str]:
     return set(BIB_KEY.findall(text))
 
 
+def unverified_locator_match(source: str) -> re.Match[str] | None:
+    """Return the unverified-locator marker match in `source`, if any."""
+    return UNVERIFIED_RE.search(source)
+
+
 def exported_result_theorems(manifest: dict) -> set[str]:
-    """The fully resolved theorem names exported by `scripts/ExportResults.lean`."""
+    """The fully resolved theorem and corollary names exported by `scripts/ExportResults.lean`."""
     results = manifest.get("results")
     if not isinstance(results, list):
         raise ValueError("Registry results must be a list")
@@ -188,10 +208,15 @@ def exported_result_theorems(manifest: dict) -> set[str]:
     for entry in results:
         if not isinstance(entry, dict) or not isinstance(entry.get("theorems"), list):
             raise ValueError(f"Invalid registry entry: {entry!r}")
-        for theorem in entry["theorems"]:
-            if not isinstance(theorem, str) or not theorem:
-                raise ValueError(f"Invalid theorem name in registry: {theorem!r}")
-            names.add(theorem)
+        corollaries = entry.get("corollaries")
+        if corollaries is not None and not isinstance(corollaries, list):
+            raise ValueError(f"Invalid corollaries list in registry entry: {entry!r}")
+        for field_name, items in (("theorem", entry["theorems"]),
+                                  ("corollary", corollaries or ())):
+            for theorem in items:
+                if not isinstance(theorem, str) or not theorem:
+                    raise ValueError(f"Invalid {field_name} name in registry: {theorem!r}")
+                names.add(theorem)
     return names
 
 
@@ -211,11 +236,40 @@ def registered_result_theorems(root: Path = ROOT, check_build: bool = True) -> s
     return exported_result_theorems(manifest)
 
 
+def _mask_span(chars: list[str], start: int, end: int) -> None:
+    for idx in range(start, end):
+        if chars[idx] != "\n":
+            chars[idx] = " "
+
+
 def cited_keys(text: str, keys: set[str]) -> list[str]:
     """The bibliography keys that `text` cites, in the forms that `scripts/check_hygiene.py`
-    accepts: `[Key]`, `[Key, Theorem 2]`, `[Key; Other]` and the reference of `[text][Key]`."""
+    accepts: `[Key]`, `[Key, Theorem 2]`, `[Key; Other]`, the reference of `[text][Key]`, and
+    linked `sources.md` citations (`[Key](../sources.md#...)`) used in `assumptions.md`.
+
+    Fenced code blocks, escaped brackets, non-`sources.md` Markdown links `[Key](url)`, and all
+    Markdown link targets `(...)` are masked before extraction. Inline code spans are currently
+    left unmasked until existing backticked docstring citations (e.g. `WordPreimageResistant`) are
+    cleaned up in a follow-up.
+    """
+    chars = list(text)
+    for m in FENCE_RE.finditer(text):
+        _mask_span(chars, m.start(), m.end())
+    masked = "".join(chars)
+    for m in ESCAPE_OR_LINK_RE.finditer(masked):
+        if m.group("escape") is not None:
+            _mask_span(chars, m.start(), m.end())
+            continue
+        target = m.group("angle_target") or m.group("target") or ""
+        if not m.group("bang") and SOURCES_TARGET_RE.search(target):
+            # Keep `[Key]` citation labels linking to `sources.md`, but mask `(target)` so
+            # brackets inside URL fragments never match.
+            _mask_span(chars, m.end("label"), m.end())
+        else:
+            _mask_span(chars, m.start(), m.end())
+    masked = "".join(chars)
     found: list[str] = []
-    for segment in BRACKET.findall(text):
+    for segment in BRACKET.findall(masked):
         for part in segment.split(";"):
             key = part.split(",")[0].strip()
             if key in keys and key not in found:
@@ -288,16 +342,20 @@ def short(name: str) -> str:
 
 def nonvacuity_errors(row: Row, base: Path) -> list[str]:
     """A nonvacuity cell links test files (`[…](path)`, relative to the inventory's directory
-    `base`) and may name tests in backticks; each file must exist and contain each named test."""
+    `base`, with optional `#L…` anchors) and may name tests in backticks; each file must exist
+    and contain each named test."""
     texts, errors = [], []
     for p in LINK.findall(row.nonvacuity):
-        path = (base / p).resolve()
-        if not path.is_file():
+        file_part = p.split("#", 1)[0]
+        path = (base / file_part).resolve()
+        if not file_part or not path.is_file():
             errors.append(f"{short(row.name)}: nonvacuity file {p} does not exist")
         else:
             texts.append(path.read_text(encoding="utf-8"))
     for test in CODE.findall(row.nonvacuity):
-        if not any(re.search(rf"\b{re.escape(test.split('.')[-1])}\b", t) for t in texts):
+        short_test = test.split(".")[-1]
+        pattern = rf"(?<![\w'!?]){re.escape(short_test)}(?![\w'!?])"
+        if not any(re.search(pattern, t) for t in texts):
             errors.append(f"{short(row.name)}: nonvacuity test `{test}` is not in the linked files")
     return errors
 
@@ -353,7 +411,7 @@ def check(rows: list[Row], format_errors: list[str], reading: Reading, keys: set
         if name not in reading.assumptions:
             continue
         doc = reading.assumptions[name][2]
-        if UNVERIFIED in row.source.lower():
+        if unverified_locator_match(row.source):
             gaps["locators"][name] = "locator not verified"
         if row.status == "standard":
             row_keys = cited_keys(row.source, keys)
@@ -372,8 +430,9 @@ def check(rows: list[Row], format_errors: list[str], reading: Reading, keys: set
                     problems.append("docstring presents a cited result but does not open as a "
                                     "step or helper")
                 if problems:
-                    gaps["headlines"][theorem] = (f"rests on novel `{short(name)}`: "
-                                                  + "; ".join(problems))
+                    msg = f"rests on novel `{short(name)}`: " + "; ".join(problems)
+                    prev = gaps["headlines"].get(theorem)
+                    gaps["headlines"][theorem] = f"{prev}; {msg}" if prev else msg
                 if theorem in results_names:
                     errors.append(f"results inventory lists `{short(theorem)}`, which rests on "
                                   f"the novel assumption `{short(name)}`")
@@ -468,15 +527,16 @@ def check_locator_ratchet(
         errors.append(f"{rel_inventory}: {fmt_err}")
     base_inv_text = _git_show_optional(resolved_root, cmp_base, rel_inventory)
     base_rows, _ = parse_inventory(base_inv_text) if base_inv_text is not None else ([], [])
-    base_unverified = {row.name for row in base_rows if UNVERIFIED in row.source.lower()}
+    base_unverified = {row.name for row in base_rows if unverified_locator_match(row.source)}
     seen_new: set[str] = set()
     for row in cur_rows:
-        if UNVERIFIED in row.source.lower() and row.name not in base_unverified:
+        match = unverified_locator_match(row.source)
+        if match and row.name not in base_unverified:
             if row.name not in seen_new:
                 seen_new.add(row.name)
                 errors.append(
                     f"{rel_inventory}:{row.line}: net-new unverified locator for "
-                    f'`{short(row.name)}` ("{UNVERIFIED}"); verify the locator at the primary '
+                    f'`{short(row.name)}` ("{match.group(0)}"); verify the locator at the primary '
                     "source and remove that marker instead of adding baseline debt"
                 )
     return errors
@@ -582,7 +642,7 @@ def json_report(mode: str, rows: list[Row], reading: Reading, keys: set[str],
             "cited_keys": cited_keys(row.source, keys),
             "relation": row.relation,
             "nonvacuity": row.nonvacuity,
-            "locator_verified": UNVERIFIED not in row.source.lower(),
+            "locator_verified": not unverified_locator_match(row.source),
             "baseline_sections": row_gaps,
             "theorem_count": len(theorems),
             "theorems": theorems,
