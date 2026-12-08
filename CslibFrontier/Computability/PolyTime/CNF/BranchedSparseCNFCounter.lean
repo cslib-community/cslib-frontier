@@ -208,12 +208,10 @@ theorem computableInPolyTime_leafDensityRatio (k : ℕ) :
     ComputableInPolyTime (fun p : Unit × ℕ => leafDensityRatio k p.2)
       (encProd encUnit encUnary) encUnary := by
   obtain ⟨C_u, d_u, hCu⟩ := exists_leafDensityRatio_le_poly k
-  have _ := ComputableInPolyTime.unary_pow d_u
-  have hval := (computableInPolyTime_leafDensityRatio_binary k).comp'
-    (ComputableInPolyTime.unary_to_binary.comp' (.snd encUnit encUnary))
+  have _ := computableInPolyTime_leafDensityRatio_binary k
   exact (ComputableInPolyTime.binary_min_unary'
     (by polytime : ComputableInPolyTime (fun p : Unit × ℕ => C_u * (p.2 + 1) ^ d_u) _ encUnary)
-    hval).of_enc_eq fun p => congrArg encUnary (Nat.min_eq_right (hCu p.2)).symm
+    (by polytime)).of_enc_eq fun p => congrArg encUnary (Nat.min_eq_right (hCu p.2)).symm
 
 /-! ### 3. Unconditional Output Caps & Semantic Exactness Across All Width-`≤ k` CNFs -/
 

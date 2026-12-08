@@ -21,8 +21,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamPasses
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
 import CslibFrontier.Foundations.Data.List.KeyedFlatMap
 import CslibFrontier.Foundations.Data.Nat.Doubling
@@ -1161,10 +1159,8 @@ private theorem computableInO_zipScan {α β γ : Type}
     polytime [zEmit]
   have hzState_le := streamState_length_le (encOption encA) encItem (next := zNext) fun _ p => by
     rcases p with ⟨k, a | b⟩
-    · simp only [zNext, Sum.elim_inl]
-      enc_len [encItem, encVal, encOption_some]
-    · simp only [zNext, Sum.elim_inr, encOption_none, List.length_nil]
-      omega
+    · enc_len [zNext, Sum.elim_inl, encItem, encVal]
+    · enc_len [zNext, Sum.elim_inr]
   obtain ⟨df_out, _, hdeg_f⟩ := hf.exists_degree
   obtain ⟨cf_out, hcf_out⟩ := hdeg_f.inO.length_le
   let lMaxZ : Option α × List (List Bool × (α ⊕ β)) → ℕ :=
@@ -1191,7 +1187,7 @@ private theorem computableInO_zipScan {α β γ : Type}
         obtain ⟨a, b, ha, ⟨k', hb⟩, rfl⟩ := hm c hc
         have ha_le : (encA a).length ≤ lMaxZ p := by
           rcases ha with heq | ⟨k, ha_mem⟩
-          · enc_len [lMaxZ, heq, encOption_some]
+          · enc_len [lMaxZ, heq]
           · exact hitem_le (k, Sum.inl a) ha_mem
         have hb_le : (encB b).length ≤ lMaxZ p := hitem_le (k', Sum.inr b) hb
         have hp : ((encProd encA encB (a, b)).length + 1) ^ df_out ≤
@@ -1363,13 +1359,12 @@ theorem computableInO_listZipWith {α β γ : Type}
       listMax (fun r => (encItem r).length) (sorted q) + 1) ≼
       fun q => Nat.log2 (q.1.length + q.2.length + 1) +
         listMax (fun a => (encA a).length) q.1 + listMax (fun b => (encB b).length) q.2 :=
-    ⟨7, fun q => by
-      dsimp only; rw [encOption_none, List.length_nil]; have := listMax_le (hsm q); omega⟩
+    ⟨7, fun q => by have := listMax_le (hsm q); enc_len⟩
   have henc_s : (fun q => (encList encItem (sorted q)).length) ≼ zipBox encA encB D :=
     BigOLe.encList_linearPolyBox encItem hsl ⟨6, hsm⟩ hD1
   have hpair_l : (fun q => (encProd (encOption encA) (encList encItem) (none, sorted q)).length) ≼
       zipBox encA encB D :=
-    (BigOLe.of_le fun q => by enc_len [encOption_none]).trans
+    (BigOLe.of_le fun q => by enc_len).trans
       (henc_s.add (BigOLe.const 1 _))
   have hb : zipBox encA encB d_s ≼ zipBox encA encB D :=
     BigOLe.of_le fun _ => linearPolyBox_mono le_rfl le_rfl le_rfl (le_max_left _ _)

@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.ZFunction.ToPrefix
 public import CslibFrontier.Computability.WordRAM.ListOutput
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 
 /-!
 # Converting Z-values to the KMP prefix table on the Word-RAM
@@ -80,12 +80,11 @@ private structure Scan (z : Array ℕ) (t j : ℕ) (acc : Array ℕ) (x : Data 8
 
 private theorem setup_spec {w : ℕ} (z : Array ℕ) (hw : Fits w (2 * z.size + 1)) :
     ∃ x, ExecWithin w setup (.init z.toList) x 6 ∧ Scan z 1 1 #[] x := by
-  wram_exec [setup, Data.init_regs, Data.init_mem_zero, Array.length_toList]
+  have hlen : z.toList.length = z.size := Array.length_toList
+  wram_exec * [setup, Data.init_regs, Data.init_mem_zero, Array.length_toList]
   refine ⟨by wram_simp, by wram_simp, by wram_simp, by wram_simp, ?_,
     by wram_simp, Block.holdsList_nil _ _⟩
-  exact (Block.holdsList_init (r := 8) z.toList).frame fun a _ ha => by
-    simp only [Data.set_mem, Data.write_mem, Function.update_of_ne (show a ≠ z.size + 1 by
-      simp only [Array.length_toList] at ha; omega)]
+  ram_keep (Block.holdsList_init (r := 8) z.toList)
 
 private theorem step_spec {w : ℕ} {z : Array ℕ} {t j : ℕ} {acc : Array ℕ} {x : Data 8}
     (hw : Fits w (2 * z.size + 1)) (ht : t ≤ z.size) (hj : j ≤ t) (hsize : acc.size + 1 = t)
@@ -102,22 +101,18 @@ private theorem step_spec {w : ℕ} {z : Array ℕ} {t j : ℕ} {acc : Array ℕ
   by_cases hskip : z.getD j 0 < t - j
   · simp only [ite_eq_left hskip]
     have htest := hcmp.mpr hskip
-    wram_exec [stepCode, h.one_eq, h.start_eq, h.target_eq, htest]
-    exact ⟨by wram_simp [h.one_eq], by wram_simp [h.out_eq], by wram_simp [h.target_eq],
-      by wram_simp, h.input, h.header, h.written⟩
+    wram_exec * [stepCode, htest]
+    struct_frame h
   · simp only [ite_eq_right hskip]
     have htest : ¬x.mem (1 + j) < t - j := fun hh => hskip (hcmp.mp hh)
-    wram_exec [stepCode, h.one_eq, h.out_eq, h.start_eq, h.target_eq, htest]
+    have hlen : z.toList.length = z.size := Array.length_toList
+    wram_exec * [stepCode, htest]
     refine ⟨by wram_simp [h.one_eq], by wram_simp [h.out_eq], by wram_simp,
-      by wram_simp [h.start_eq], ?_, ?_, ?_⟩
-    · exact h.input.frame fun a _ ha => by
-        simp only [Data.set_mem, Data.write_mem, Function.update_of_ne (show a ≠ z.size + 1 + t by
-          simp only [Array.length_toList] at ha; omega)]
-    · wram_simp [Function.update_of_ne (show z.size + 1 ≠ z.size + 1 + t by omega), h.header]
-    · simpa only [Array.toList_push, Array.length_toList, Data.set_mem, Data.write_mem,
-        show z.size + 2 + acc.size = z.size + 1 + t by omega] using h.written.append_one (t - j)
+      by wram_simp [h.start_eq], by ram_keep h.input, by wram_simp [h.header], ?_⟩
+    simpa only [Array.toList_push, Array.length_toList, Data.set_mem, Data.write_mem,
+      show z.size + 2 + acc.size = z.size + 1 + t by omega] using h.written.append_one (t - j)
 
-private def remaining (n t j : ℕ) : ℕ := 10 * ((n + 1 - t) + (n + 1 - j)) + 2
+@[local wram_arith] private def remaining (n t j : ℕ) : ℕ := 10 * ((n + 1 - t) + (n + 1 - j)) + 2
 
 private theorem loop_spec {w : ℕ} (z : Array ℕ) (t j : ℕ) (acc : Array ℕ) (x : Data 8)
     (hw : Fits w (2 * z.size + 1)) (ht : t ≤ z.size + 1) (hj : j ≤ t)
@@ -133,14 +128,14 @@ private theorem loop_spec {w : ℕ} (z : Array ℕ) (t j : ℕ) (acc : Array ℕ
     split_ifs at hy ⊢ with hskip
     · have hj' : j + 1 ≤ t := by omega
       obtain ⟨f, hf, hout, hfit⟩ := loop_spec z t (j + 1) acc y hw ht hj' hsize hy
-      exact ⟨f, (ExecWithin.loop_iter hc he hf).mono (by unfold remaining; omega), hout, hfit⟩
+      exact ⟨f, (ExecWithin.loop_iter hc he hf).mono (by wram_omega), hout, hfit⟩
     · obtain ⟨f, hf, hout, hfit⟩ := loop_spec z (t + 1) j (acc.push (t - j)) y
         hw (by omega) (by omega) (by rw [Array.size_push, hsize]) hy
-      exact ⟨f, (ExecWithin.loop_iter hc he hf).mono (by unfold remaining; omega), hout, hfit⟩
+      exact ⟨f, (ExecWithin.loop_iter hc he hf).mono (by wram_omega), hout, hfit⟩
   · rw [zToPrefixLoop, ite_eq_right hactive]
     have hc : ¬(Cond.lt target output).Holds x := by
       simp only [Cond.holds_lt, h.target_eq, h.out_eq]; omega
-    refine ⟨x, (ExecWithin.loop_exit hc).mono (by unfold remaining; omega), ?_, ?_⟩
+    refine ⟨x, (ExecWithin.loop_exit hc).mono (by wram_omega), ?_, ?_⟩
     · rw [h.out_eq, outputList_eq_iff]
       exact ⟨by rw [h.header, Array.length_toList]; omega, h.written⟩
     · exact h.out_eq ▸ by fits
@@ -158,7 +153,7 @@ theorem toPrefixProgram_computesListInTime :
   intro z w hw _
   obtain ⟨x, hsetup, hx⟩ := setup_spec z hw
   obtain ⟨y, hloop, hout, hfit⟩ := loop_spec z 1 1 #[] x hw (by omega) (by omega) rfl hx
-  refine ⟨y, (hsetup.seq hloop).mono (by unfold remaining; omega), hout, ?_⟩
+  refine ⟨y, (hsetup.seq hloop).mono (by wram_omega), hout, ?_⟩
   simpa only [Array.length_toList, zToPrefix] using hfit
 
 /-- On the Z-table of any word, the program outputs that word's KMP table. Fitting the last

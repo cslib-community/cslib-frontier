@@ -865,10 +865,9 @@ theorem semiHonestAdvantage_tightOuter_eq (L : ℕ) :
         (fun _ => tightSub) (fun _ => tightSubSim) {0} (fun _ => ()) tightDist,
       composeRoundEnv_tightOuter_eq L 0 (Nat.zero_le _)]
     simp only [Nat.le_zero]
-  rw [semiHonestAdvantage, hideal, hreal, Game.advantage_pure_false_left, Game.succProbability,
-    Cslib.Probability.PMF.bind_pure_decide_eq_apply_true',
+  ennreal_to_nnreal [semiHonestAdvantage, hideal, hreal, Game.advantage_pure_false_left,
+    Game.succProbability, Cslib.Probability.PMF.bind_pure_decide_eq_apply_true',
     eval_sampleBinaryNat_point L 0 (Nat.two_pow_pos L)]
-  simp only [ENNReal.toNNReal_inv, ENNReal.toNNReal_pow, ENNReal.toNNReal_ofNat]
 
 /-- Exact round-hybrid advantage at hop `j < 2 ^ L - 1` for `tightOuter L`: equals
 `(2 ^ L : ℝ≥0)⁻¹`. -/

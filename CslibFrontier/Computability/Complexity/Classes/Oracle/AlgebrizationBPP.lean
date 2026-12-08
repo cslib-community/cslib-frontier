@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Communication.AlgebraicQuery
 import CslibFrontier.Computability.Communication.Disjointness
 import CslibFrontier.Computability.Communication.Operations
 import CslibFrontier.Computability.Complexity.Classes.Oracle.BakerGillSolovay
+import CslibFrontier.Computability.Complexity.Classes.Oracle.ClockedMachine
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Diagonal
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Probability.PMF.Uniform
@@ -74,7 +75,7 @@ open MvPolynomial
 
 namespace Cslib.Complexity
 
-open BitString BakerGillSolovay Communication Probability Turing.MultiTapeTM
+open BitString Communication Probability Turing.MultiTapeTM
 
 /-- The words `1ⁿ` such that for some word `u` of length `n` both `0u` and `1u` are in `A`. -/
 @[expose] def unaryIntersectionLanguage (A : Set (List Bool)) : Set (List Bool) :=
@@ -230,10 +231,10 @@ private theorem exists_protocol_language {β : Type} [Nonempty β] (ν : FieldNa
     exact (Function.update_of_ne (fun hp => h ⟨e, he, hp, hlength q hq⟩) _ _).symm
 
 /-- The verifier that a candidate gives relative to the oracle language `B`. -/
-private noncomputable def verifier (candidate : Candidate) (B : Set (List Bool))
+private noncomputable def verifier (candidate : ClockedOracleMachine) (B : Set (List Bool))
     (xr : List Bool × List Bool) : Bool :=
   OracleComp.interpret (m := Id) (languageOracle B)
-    (candidate.acceptOn (encProd encBits encBits xr))
+    (candidate.accept (encProd encBits encBits xr))
 
 /-- Protocols of depth at most `D`, one for each of the `2 ^ m` random strings, that on every pair
 of Boolean functions on `{0, 1} ^ n` tell for at least two thirds of the strings whether the two are
@@ -282,8 +283,8 @@ private theorem ecomplexityFun_disjointness_le_of_protocols {n m D : ℕ}
 /-- **No candidate decides every pair of halves.** For every candidate and polynomial and every
 large `n`, if the candidate with `p n` random bits decides with bounded error, for every pair of
 halves, whether they intersect, then disjointness of `2 ^ n` bits has too cheap a protocol. -/
-private theorem eventually_exists_not_boundedErrorAt (candidate : Candidate) (p : Polynomial ℕ)
-    (ν : FieldNaming) :
+private theorem eventually_exists_not_boundedErrorAt (candidate : ClockedOracleMachine)
+    (p : Polynomial ℕ) (ν : FieldNaming) :
     ∀ᶠ n in Filter.atTop, ∀ b : ∀ n, (Fin n → Bool) → Bool,
       ∃ x w : (Fin n → Bool) → Bool,
         ¬BoundedErrorAt encBits p (verifier candidate
@@ -294,7 +295,6 @@ private theorem eventually_exists_not_boundedErrorAt (candidate : Candidate) (p 
       2 ^ 16 * (candidate.clock (2 * n + 1 + p.eval n) *
         (2 * (candidate.clock (2 * n + 1 + p.eval n) *
           candidate.clock (2 * n + 1 + p.eval n)))) + 2 ^ 12 := by
-    unfold Candidate.clock
     fun_prop
   classical
   refine hbound.eventually_lt_two_pow.mono fun n hn b => ?_
@@ -308,15 +308,17 @@ private theorem eventually_exists_not_boundedErrorAt (candidate : Candidate) (p 
     simp [encBits]
   choose P hdepth hrun using fun r : Fin (p.eval n) → Bool =>
     exists_protocol_language ν b n L L
-      (candidate.acceptOn (encProd encBits encBits (List.replicate n true, List.ofFn r)))
+      (candidate.accept (encProd encBits encBits (List.replicate n true, List.ofFn r)))
   have hP (r : Fin (p.eval n) → Bool) (x w : (Fin n → Bool) → Bool) : (P r).run x w =
       verifier candidate ((ExtensionOracle.multilinear (oracleOf (withHalves b n x w))).language ν)
         (List.replicate n true, List.ofFn r) := by
     refine hrun r x w ?_ fun q hq => ?_
     · rw [hL, ← hword r]
-      exact candidate.length_queriesWith_acceptOn_le _ _
+      rw [ClockedOracleMachine.queriesWith_accept]
+      exact candidate.length_queriesWith_run_le _ _
     · rw [hL, ← hword r]
-      exact candidate.length_le_of_mem_queriesWith_acceptOn _ _ q hq
+      exact candidate.length_le_of_mem_queriesWith_run _ _ q
+        (by simpa only [ClockedOracleMachine.queriesWith_accept] using hq)
   have hcost := ecomplexityFun_disjointness_le_of_protocols P hdepth fun x w => by
     have hgood := hall x w
     rw [BoundedErrorAt, hlength] at hgood
@@ -357,7 +359,7 @@ theorem exists_unaryIntersectionLanguage_notMem_BPPWithOracle_multilinear :
   obtain ⟨ν₀⟩ : Nonempty FieldNaming := inferInstance
   obtain ⟨b, hb⟩ := exists_forall_of_blocks (Block := fun n => (Fin n → Bool) → Bool)
     (fun _ _ => false)
-    (fun (i : Candidate × Polynomial ℕ) c => ∃ n, ¬BoundedErrorAt encBits i.2
+    (fun (i : ClockedOracleMachine × Polynomial ℕ) c => ∃ n, ¬BoundedErrorAt encBits i.2
       (verifier i.1 ((ExtensionOracle.multilinear (oracleOf c)).language ν₀))
       (List.replicate n true)
       (decide (List.replicate n true ∈ unaryIntersectionLanguage (oracleOf c))))
@@ -377,10 +379,11 @@ theorem exists_unaryIntersectionLanguage_notMem_BPPWithOracle_multilinear :
       rw [hmember] at h
       refine h.congr fun r => ?_
       refine (interpret_languageOracle_congr
-        (i.1.acceptOn (encProd encBits encBits (List.replicate n true, List.ofFn r)))
+        (i.1.accept (encProd encBits encBits (List.replicate n true, List.ofFn r)))
         fun q hq => ?_).1
       have hq' : q.2.length ≤ L := by
-        refine (i.1.length_le_of_mem_queriesWith_acceptOn _ _ q hq).trans_eq ?_
+        refine (i.1.length_le_of_mem_queriesWith_run _ _ q
+          (by simpa only [ClockedOracleMachine.queriesWith_accept] using hq)).trans_eq ?_
         rw [hL]
         congr 1
         simp [encBits]
@@ -389,7 +392,7 @@ theorem exists_unaryIntersectionLanguage_notMem_BPPWithOracle_multilinear :
   refine ⟨oracleOf b, fun ν hmem => ?_⟩
   rw [ExtensionOracle.language_multilinear_eq _ ν ν₀] at hmem
   obtain ⟨p, V, hV, hdecides⟩ := hmem
-  obtain ⟨candidate, hcandidate⟩ := Candidate.exists_interpret_acceptOn_eq hV
+  obtain ⟨candidate, hcandidate⟩ := ClockedOracleMachine.exists_interpret_accept_eq hV
   have hverifier : verifier candidate
       ((ExtensionOracle.multilinear (oracleOf b)).language ν₀) = V :=
     funext hcandidate

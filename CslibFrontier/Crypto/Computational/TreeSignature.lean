@@ -13,14 +13,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.De
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Languages.Probabilistic.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Stateless tree signatures from an indexed signature scheme
@@ -323,17 +318,7 @@ theorem computableInPolyTime_certifyStep :
       (encProd (encProd (encProd encUnary encBits) encCertState) encBool) encCertState := by
   have _ := computableInPolyTime_nodeKey (T := T) hcoins
   have _ := computableInPolyTime_signAt (T := T) hcoins
-  let E := encProd (encProd (encProd encUnary encBits) encCertState) encBool
-  have hchild : ComputableInPolyTime
-      (fun p : ((ℕ × List Bool) × CertState) × Bool =>
-        nodeKey S T coins p.1.1.1 p.1.1.2 (p.1.2.node ++ [p.2]))
-      E (encProd encBits encBits) := by polytime
-  have hsig : ComputableInPolyTime
-      (fun p : ((ℕ × List Bool) × CertState) × Bool =>
-        signAt S T coins p.1.1.2 p.1.2.node p.1.2.keyPair.2 p.2.toNat
-          (nodeKey S T coins p.1.1.1 p.1.1.2 (p.1.2.node ++ [p.2])).1)
-      E encBits := by polytime
-  exact encCertState_mk_polyTime (by polytime) hchild (by polytime)
+  realize_ppt [certifyStep]
 
 /-- Parameter and secret key bundled as the left input of `certify`. -/
 private structure KeyParam where
@@ -473,21 +458,15 @@ include hcoins hkeyLen in
 theorem isPPTOn_keyGen :
     IsPPTOn encUnary (encProd encBits encBits) (keyGen S T coins keyLen) := by
   have _ := computableInPolyTime_nodeKey (T := T) hcoins
-  unfold keyGen
-  exact IsPPTOn.bind_with (left := encBits) (ComputableInPolyTime.sampleList hkeyLen)
-    (ComputableInPolyTime.isPPTOn (by polytime))
+  realize_ppt [keyGen]
 
 include hcoins hdepth in
 /-- Signing is uniformly strict PPT. -/
 theorem isPPTOn_sign :
     IsPPTOn (encProd encBits encBits) encBits
       (fun p => sign S T coins depth p.1 p.2) := by
-  have _ := keyDecoder.computableInPolyTime
   have _ := computableInPolyTime_signWithLeaf (T := T) hcoins
-  unfold sign
-  refine IsPPTOn.ite (by polytime) ?_ (ComputableInPolyTime.const []).isPPTOn
-  exact IsPPTOn.bind_with (left := encBits) (ComputableInPolyTime.sampleList (by polytime))
-    (ComputableInPolyTime.isPPTOn (by polytime))
+  realize_ppt [sign]
 
 /-- Input bundle for `chainCheck`. -/
 private structure ChainCheckInput where

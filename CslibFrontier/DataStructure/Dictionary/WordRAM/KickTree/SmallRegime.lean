@@ -516,11 +516,7 @@ private theorem realizes_smallScanStepGen :
   unfold smallScanStepGenProg
   realize [realizes_querySlotGen]
   all_goals obtain ⟨henv, hidx, hn_fit⟩ := h
-  all_goals first
-    | exact henv
-    | exact hidx
-    | exact fits_one_of_env henv
-    | exact hn_fit.of_le (by omega)
+  all_goals first | exact henv | exact hidx | exact fits_one_of_env henv | fits
 
 private def smallScanIterGenProg : (SmallScanEnv × SmallScanState) × ℕ → Memory.Prog SmallScanState
   | ((env, st), len) => iterate smallScanStepGenProg env len st
@@ -846,7 +842,6 @@ private theorem smallInsertBranch_spec {U V w k nMax base : ℕ} {dict : Diction
       (base := base) (offset := offOcc p) (N := occLen p) (k := 1) (idx := len) (val := 1)
       hw hw hlt_occ hwf2 hO (ico_subset_totalSpace (occ_end_le_totalSpace p))
     let s3 : Memory.State := ⟨writeOccMem base p s2.mem len 1, s.frontier⟩
-    have hfit_len1 : Fits w (len + 1) := hn_fit.of_le (by omega)
     framed_triple
     dsimp only
     have hu_bits : u.val < 2 ^ quotBits p := u.isLt.trans_le (Nat.le_pow_clog Nat.one_lt_two U)
@@ -923,7 +918,6 @@ private theorem smallDeleteBranch_spec {U V w k nMax base : ℕ} {dict : Diction
     have hbase_lt : base < sPop.frontier := by
       rw [hfr_pop]
       omega
-    have hfit_last : Fits w (len - 1) := hn_fit.of_le (by omega)
     framed_triple
     dsimp only
     obtain ⟨hqf, hvf, hof⟩ := arrays_update_base (U := U) (V := V) (k := k) (nMax := nMax)

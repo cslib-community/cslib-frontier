@@ -9,11 +9,10 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.PolyTime
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Configuration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Oracle substitution for polynomial-time oracle classes
@@ -72,6 +71,10 @@ private theorem interpret_oracleAnswerStep {k : ℕ} {Control : Type}
   unfold oracleAnswerStep
   split <;> simp [OracleComp.interpret_map]
 
+attribute [local fun_prop] Turing.MultiTapePTM.pendingQuery_pt
+  Turing.MultiTapePTM.pendingRequest_pt Turing.MultiTapePTM.receiveBit_pt
+  Turing.MultiTapePTM.localStep_pt
+
 private theorem isOraclePPTOn_oracleAnswerStep {k : ℕ} {Control : Type} [Finite Control]
     (machine : Turing.MultiTapePTM k Bool Control Unit)
     {prog : List Bool → WordQueryComp Unit Bool}
@@ -81,11 +84,7 @@ private theorem isOraclePPTOn_oracleAnswerStep {k : ℕ} {Control : Type} [Finit
       (fun cfg =>
         OracleComp.interpret ProbOracleComp.query (oracleAnswerStep machine prog cfg)) := by
   simp only [interpret_oracleAnswerStep]
-  exact Probability.IsOraclePPTOn.cond
-    ((ComputableInPolyTime.of_finite Option.isSome).comp machine.pendingQuery_pt)
-    ((hprog.preprocess machine.pendingRequest_pt).map_with
-      (f := fun cfg b => machine.receiveBit (cfg, b)) machine.receiveBit_pt)
-    machine.localStep_pt.isOraclePPTOn
+  realize_ppt
 
 private theorem spaceBound_of_mem_support_oracleAnswerStep {k : ℕ} {Control : Type}
     (machine : Turing.MultiTapePTM k Bool Control Unit)
@@ -133,9 +132,8 @@ private theorem computableInPolyTimeWithOracle_run {O : Set (List Bool)}
   obtain ⟨prog, hprog, hg⟩ := hg
   obtain ⟨cf, hcf⟩ := length_encFiniteConfig_le (k := k) (State := Fin m) (Oracle := Unit)
   have hcount : ComputableInPolyTime (fun a => c * ((encA a).length + 1) ^ d) encA
-      encUnary :=
-    ((ComputableInPolyTime.unary_eval (Polynomial.C c * (Polynomial.X + 1) ^ d)).comp
-      (ComputableInPolyTime.encoding_length encA)).of_enc_eq fun a => by simp
+      encUnary := by
+    realize_ppt
   have hinit : ComputableInPolyTime
       (fun a => Turing.MultiTapeMachine.FiniteConfig.init (k := k) (Oracle := Unit)
         machine.initial (encA a))

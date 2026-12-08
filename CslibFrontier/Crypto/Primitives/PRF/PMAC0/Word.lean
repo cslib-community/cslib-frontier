@@ -12,8 +12,7 @@ public import CslibFrontier.Crypto.Primitives.PRF.PMAC0
 public import CslibFrontier.Crypto.Primitives.UHF.XorHash.Word
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.BinaryWord
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Word evaluation of the PMAC0 affine mask
@@ -79,10 +78,8 @@ theorem computableInPolyTime_pmac0MaskedBlockWord {α : Type} {enc : α ↪ List
     (hb : ComputableInPolyTime block enc encNat)
     (hi : ComputableInPolyTime position enc encNat) :
     ComputableInPolyTime (fun x => pmac0MaskedBlockWord
-      (modulus x) (width x) (mask x) (block x) (position x)) enc encBits := by
-  unfold pmac0MaskedBlockWord
-  exact Complexity.binaryWord_polyTime hw
-    (.binary_mod' (.binary_add' hb (.binary_mul' (.binary_add' hi (.const 1)) hk)) hp)
+      (modulus x) (width x) (mask x) (block x) (position x)) enc encBits :=
+  Complexity.binaryWord_polyTime hw (by realize_ppt)
 
 /-- The binary affine mask represents the typed masked residue. -/
 theorem pmac0MaskedBlockWord_eq {p ℓ : ℕ} [NeZero p] (width mask : ℕ)
@@ -104,17 +101,9 @@ same result. The caller is responsible for validating requests. -/
 /-- PMAC0 masking is uniform polynomial time for the framed input encoding. -/
 @[fun_prop]
 theorem computableInPolyTime_pmac0MaskedWord :
-    ComputableInPolyTime pmac0MaskedWord encPMAC0MaskInput encBits := by
-  unfold pmac0MaskedWord
-  have hpos : ComputableInPolyTime
-      (fun input : PMAC0MaskInput => (input.request.take input.cap).count true)
-      encPMAC0MaskInput encUnary := .bitsCountWithInput (by polytime) (.const true)
-  have hblock := ComputableInPolyTime.bitsBinaryValue.comp
-    (show ComputableInPolyTime (fun input : PMAC0MaskInput => input.request.drop input.cap)
-      encPMAC0MaskInput encBits by polytime)
-  exact computableInPolyTime_pmac0MaskedBlockWord (encPMAC0MaskInput_modulus_polyTime .id')
-    (encPMAC0MaskInput_width_polyTime .id') (encPMAC0MaskInput_mask_polyTime .id')
-    hblock (ComputableInPolyTime.unary_to_binary.comp hpos)
+    ComputableInPolyTime pmac0MaskedWord encPMAC0MaskInput encBits :=
+  computableInPolyTime_pmac0MaskedBlockWord (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    (by realize_ppt) (by realize_ppt)
 
 /-- With a positive modulus that fits the declared bit width, the output occupies exactly
 that width, for every query word and mask key. -/

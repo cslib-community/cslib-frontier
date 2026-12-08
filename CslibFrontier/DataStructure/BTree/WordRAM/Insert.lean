@@ -14,8 +14,8 @@ import CslibFrontier.DataStructure.BTree.WordRAM.LeafInsert
 import CslibFrontier.DataStructure.BTree.WordRAM.Loops
 import CslibFrontier.DataStructure.BTree.WordRAM.SplitRoot
 import CslibFrontier.Computability.WordRAM.Notation
-import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 
 /-!
 # Word-RAM B-Tree Proactive Top-Down Insertion (`O(t log_t n)`)
@@ -140,13 +140,11 @@ theorem insertCode_spec {w base capNodes t k v : ℕ} {tr : BTree ℕ ℕ} {x : 
   apply WP.exists_execWithin
   have ht := hr.two_le
   have hfit := hr.fits_arena
-  have hbase := hr.base_eq
-  have hdeg := hr.deg_eq
   have hbdd := hr.bounded
   rcases hr.tree_spec with ⟨hcnt0, rfl⟩ | ⟨hcnt_pos, l, rfl, hv, hs, hrange⟩
   · -- Empty tree: write a single-key leaf root at node `0`.
     have : base + 2 ≤ base + arenaWords t capNodes := by simp only [arenaWords]; omega
-    wram_exec [insertCode, hbase, hcnt0]
+    wram_exec * [insertCode, hcnt0]
     wram_call (initSingleCode_spec (capNodes := capNodes) ht)
       with y ⟨hby, hym, hmod, hb, hd⟩
     case hbdd => wram_bounded <;> fits
@@ -174,12 +172,12 @@ theorem insertCode_spec {w base capNodes t k v : ℕ} {tr : BTree ℕ ℕ} {x : 
     have hnk : x.mem (nodeAddr base t oldRoot + 1) = numKeys base t x.mem oldRoot := rfl
     have h6t : t + t + (t + t + (t + t)) = 6 * t := by omega
     have h2t : t + t - 1 = 2 * t - 1 := by omega
-    wram_exec -split [insertCode, hbase, hdeg, hcnt_def, holdRoot_def, hnk, h6t, hna, h2t]
+    wram_exec * -split [insertCode, h6t, hna, h2t]
     -- The data reached before the root test is word-sized; prove it once for both branches.
     refine WP.name fun y hy => ?_
     have hby : y.Bounded w := by subst hy; wram_bounded <;> fits
     subst hy
-    wram_exec
+    wram_exec * []
     · -- Full root: split it into fresh nodes `cnt`, `cnt + 1`; the new root `cnt + 1` has one key.
       wram_call (splitRootCode_spec (capNodes := capNodes) ht hr_lt_cnt)
         with x₂ ⟨hbx₂, hmem₂, hmod₂, hz₂, ho₂, hb₂, hd₂, hst₂, hk₂, hv₂, hcur₂, hcnt₂⟩
@@ -187,7 +185,7 @@ theorem insertCode_spec {w base capNodes t k v : ℕ} {tr : BTree ℕ ℕ} {x : 
       obtain ⟨hmr_b0, hmr_b1, hv_r1, hs_r1, hnk_r1, hrange_r1, htr_r1⟩ :=
         memSplitRoot_spec ht hv hs hc hrange
       rw [← hmem₂] at hmr_b0 hmr_b1 hv_r1 hs_r1 hnk_r1 hrange_r1 htr_r1
-      wram_exec
+      wram_exec * []
       wram_call (insertLoop_root_spec ht hfit hmr_b0 hv_r1 hs_r1 _ hrange_r1 _ hmr_b1)
         with y ⟨hrep, htr, hcnt', hmod⟩
       case hbdd => wram_bounded; fits

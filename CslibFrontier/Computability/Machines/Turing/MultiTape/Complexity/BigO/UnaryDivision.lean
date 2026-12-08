@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Un
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Transducer
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Bounds
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Linear-time unary division by a constant
@@ -70,11 +71,9 @@ theorem computableInO_unary_div_const {k : ℕ} (hk : 1 ≤ k) :
   .of_bounds ((divConstUnaryT k hk).computableInTimeAndSpace fun m => by
       have h := (divConstUnaryT_run k hk m 0 hk).symm
       simpa only [add_zero, encUnary_apply, divConstUnaryT] using h) 8
-    (fun m => by simp only [encUnary_apply, List.length_replicate]; omega)
+    (fun m => by enc_len)
     (fun _ => Nat.zero_le _)
-    (fun m => by
-      have := Nat.div_le_self m k
-      simp only [encUnary_apply, List.length_replicate]
-      omega)
+    (fun m => (by enc_len : (encUnary (m / k)).length ≤ m / k).trans
+      ((Nat.div_le_self m k).trans (by omega)))
 
 end Turing.MultiTapeTM
