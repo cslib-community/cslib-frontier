@@ -70,8 +70,9 @@ metadata updates without bulk array shifts. `stepAppend` and `stepPopBack` prese
   `PagePairState.ActiveSideBound`, `PagePairState.DriftInv`, `PagePairState.WellBalanced`:
   bijection, active-job, potential, hysteresis, and bounded-slack deamortization invariants
   (`WellBalanced st := DriftInv st 0`).
-* `Cslib.DataStructure.WordRAM.Resizable.PagePairState.swapPhysPages`: exposed
-  physical-page-directory transposition helper.
+* `Cslib.DataStructure.WordRAM.Resizable.PagePairState.swapPhysPages`,
+  `PagePairState.startSideJob`: exposed physical-page-directory transposition and per-side job
+  selection helpers.
 * `Cslib.DataStructure.WordRAM.Resizable.PagePairState.swapTailSlots`,
   `PagePairState.maybeStartJob`, `PagePairState.tick`, `PagePairState.rawAppend`,
   `PagePairState.stepAppend`, `PagePairState.rawPopBack`, `PagePairState.stepPopBack`:
@@ -1048,7 +1049,9 @@ theorem swapTailSlots_of_ne (st : PagePairState) {p₁ p₂ : ℕ} (hne : p₁ �
   rw [Function.uncurry_update_update]
   simp only [Function.update_apply, Prod.ext_iff, Function.uncurry_apply_pair]
 
-private def startSideJob (st : PagePairState) (s : Bool) : Option PageJob :=
+/-- Select the background job (`.promote`, `.demoteBuild`, or `.demoteSwap`) for side `s` when
+its tail occupancy crosses a hysteresis threshold, or `none` otherwise. -/
+@[expose] def startSideJob (st : PagePairState) (s : Bool) : Option PageJob :=
   if 11 * st.pageSize ≤ 4 * st.tailCount s then
     some (.promote s 0)
   else if 0 < st.fullPages s ∧ 4 * st.tailCount s ≤ 5 * st.pageSize then
@@ -1082,24 +1085,18 @@ theorem maybeStartJob_of_ne_idle {st : PagePairState} (h : st.job ≠ .idle) :
   · rfl
   · rfl
 
-/-- When `st.job = .idle`, `PagePairState.maybeStartJob` inspects side `false`, then side `true`,
-selecting `.promote` (`11 * B ≤ 4 * r`), `.demoteBuild` (`0 < q ∧ 4 * r ≤ 5 * B` and top page is
-`totalPages - 1`), or `.demoteSwap` otherwise. -/
+/-- When `st.job = .idle`, `PagePairState.maybeStartJob` inspects side `false`, then side `true`
+via `PagePairState.startSideJob`, updating `st.job` to the first selected job or leaving `st`
+unchanged when neither side qualifies. -/
 theorem maybeStartJob_of_idle {st : PagePairState} (h : st.job = .idle) :
     st.maybeStartJob =
-      let sideJob (s : Bool) : Option PageJob :=
-        if 11 * st.pageSize ≤ 4 * st.tailCount s then some (.promote s 0)
-        else if 0 < st.fullPages s ∧ 4 * st.tailCount s ≤ 5 * st.pageSize then
-          if st.pageOf s (st.fullPages s - 1) = st.totalPages - 1 then some (.demoteBuild s 0)
-          else some (.demoteSwap s 0)
-        else none
-      match sideJob false with
+      match st.startSideJob false with
       | some j => { st with job := j }
       | none =>
-        match sideJob true with
+        match st.startSideJob true with
         | some j => { st with job := j }
         | none => st := by
-  unfold maybeStartJob startSideJob
+  unfold maybeStartJob
   rw [h]
   rfl
 

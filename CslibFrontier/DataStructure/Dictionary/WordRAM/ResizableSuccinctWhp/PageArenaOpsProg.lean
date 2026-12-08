@@ -73,17 +73,6 @@ open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 
 /-! ## Section 1: Packed Write & Header Job Writer Helpers -/
 
-private theorem dir_tail_disjoint {L : PageArenaLayout} (hvL : L.Valid L.w) :
-    Disjoint
-      (Set.Ico (L.metaBase + L.offDir)
-        (L.metaBase + L.offDir + packedWords (4 * L.maxPages) L.ptrB L.w))
-      (Set.Ico (L.metaBase + L.offTail)
-        (L.metaBase + L.offTail + packedWords (16 * L.pgB) L.ptrB L.w)) :=
-  Set.disjoint_left.mpr fun _ h1 h2 => by
-    simp only [Set.mem_Ico] at h1 h2
-    have := hvL.hdirTail
-    omega
-
 private theorem extractPageUnperm_of_parts {L : PageArenaLayout} {m₁ m₂ : ℕ → ℕ}
     (hh : ∀ k < 14, m₁ (L.hdrBase + k) = m₂ (L.hdrBase + k))
     {po : Bool → ℕ → ℕ} {os : ℕ → Bool} {ov : ℕ → ℕ}
@@ -130,7 +119,9 @@ private theorem extractPageUnperm_writePageOf {L : PageArenaLayout} (hvL : L.Val
       Set.disjoint_right.mp hvL.hdisjHdrDir hmem ⟨Nat.le_add_right _ _, by omega⟩)
     (extractPagePair_writePageOf hvL mem side hvp hval)
     (extractPagePair_tail_eq_of fun _ ht =>
-      readPacked_writePacked_ico_disjoint hw ht hidx (dir_tail_disjoint hvL).symm)
+      readPacked_writePacked_disjoint hw ht hidx (Or.inr (by
+        have := hvL.hdirTail
+        omega)))
 
 private theorem extractPageUnperm_writeOwner {L : PageArenaLayout} (hvL : L.Valid L.w)
     (mem : ℕ → ℕ) {P sb vp : ℕ} (hP : P < L.maxPages) (hsb : sb < 2 ^ L.ptrB)
@@ -153,8 +144,12 @@ private theorem extractPageUnperm_writeOwner {L : PageArenaLayout} (hvL : L.Vali
           Set.disjoint_right.mp hvL.hdisjHdrDir hm ⟨Nat.le_add_right _ _, by omega⟩])
     (extractPagePair_writeOwner hvL mem hP hsb hvp)
     (extractPagePair_tail_eq_of fun _ ht =>
-      (readPacked_writePacked_ico_disjoint hw ht hi3 (dir_tail_disjoint hvL).symm).trans
-        (readPacked_writePacked_ico_disjoint hw ht hi2 (dir_tail_disjoint hvL).symm))
+      (readPacked_writePacked_disjoint hw ht hi3 (Or.inr (by
+          have := hvL.hdirTail
+          omega))).trans
+        (readPacked_writePacked_disjoint hw ht hi2 (Or.inr (by
+          have := hvL.hdirTail
+          omega))))
 
 private theorem extractPageUnperm_writeTailRes {L : PageArenaLayout} (hvL : L.Valid L.w)
     (mem : ℕ → ℕ) (side : Bool) {k val : ℕ} (hk : k < 4 * L.pgB) (hval : val < 2 ^ L.ptrB) :
@@ -172,7 +167,9 @@ private theorem extractPageUnperm_writeTailRes {L : PageArenaLayout} (hvL : L.Va
     (fun j hj => writePacked_outside hw mem hidx val fun hm =>
       Set.disjoint_right.mp hvL.hdisjHdrTail hm ⟨Nat.le_add_right _ _, by omega⟩)
     (extractPagePair_dir_eq_of fun _ hd =>
-      readPacked_writePacked_ico_disjoint hw hd hidx (dir_tail_disjoint hvL))
+      readPacked_writePacked_disjoint hw hd hidx (Or.inl (by
+        have := hvL.hdirTail
+        omega)))
     (extractPagePair_writeTailRes hvL mem side hk hval)
 
 private theorem extractPageUnperm_writeTailOwner {L : PageArenaLayout} (hvL : L.Valid L.w)
@@ -193,7 +190,9 @@ private theorem extractPageUnperm_writeTailOwner {L : PageArenaLayout} (hvL : L.
     (fun j hj => writePacked_outside hw mem hidx _ fun hm =>
       Set.disjoint_right.mp hvL.hdisjHdrTail hm ⟨Nat.le_add_right _ _, by omega⟩)
     (extractPagePair_dir_eq_of fun _ hd =>
-      readPacked_writePacked_ico_disjoint hw hd hidx (dir_tail_disjoint hvL))
+      readPacked_writePacked_disjoint hw hd hidx (Or.inl (by
+        have := hvL.hdirTail
+        omega)))
     (extractPagePair_writeTailOwner hvL mem side hres hk)
 
 private theorem extractPageUnperm_writeJob {L : PageArenaLayout} (hvL : L.Valid L.w) (mem : ℕ → ℕ)
@@ -335,26 +334,37 @@ private theorem extractPagePair_of_unperm {L : PageArenaLayout} {m₁ m₂ : ℕ
     extractPagePair L m₁ = s₂ :=
   congrArg PageUnpermState.st h
 
+/-- Four-step packed-memory state chain shared between swap framing and extraction proofs. -/
+private structure SwapMemChain where
+  m₁ : ℕ → ℕ
+  m₂ : ℕ → ℕ
+  m₃ : ℕ → ℕ
+  m₄ : ℕ → ℕ
+
+private noncomputable abbrev swapPhysMemChain (L : PageArenaLayout) (mem : ℕ → ℕ)
+    (p₁ p₂ : ℕ) : SwapMemChain :=
+  let st := extractPagePair L mem
+  let sb₁ := if st.ownerSide p₁ then 1 else 0
+  let sb₂ := if st.ownerSide p₂ then 1 else 0
+  let m₁ := writePacked (L.metaBase + L.offDir) L.ptrB L.w mem
+    (4 * st.ownerVp p₁ + if sb₁ = 0 then 0 else 1) p₂
+  let m₂ := writePacked (L.metaBase + L.offDir) L.ptrB L.w m₁
+    (4 * st.ownerVp p₂ + if sb₂ = 0 then 0 else 1) p₁
+  let m₃ := writePacked (L.metaBase + L.offDir) L.ptrB L.w
+    (writePacked (L.metaBase + L.offDir) L.ptrB L.w m₂ (4 * p₁ + 2) sb₂) (4 * p₁ + 3)
+    (st.ownerVp p₂)
+  let m₄ := writePacked (L.metaBase + L.offDir) L.ptrB L.w
+    (writePacked (L.metaBase + L.offDir) L.ptrB L.w m₃ (4 * p₂ + 2) sb₁) (4 * p₂ + 3)
+    (st.ownerVp p₁)
+  ⟨m₁, m₂, m₃, m₄⟩
+
 private theorem swapPhysPages_extract_eq {L : PageArenaLayout} (hvL : L.Valid L.w)
     (mem : ℕ → ℕ) {p₁ p₂ : ℕ} (hp₁ : p₁ < L.maxPages) (hp₂ : p₂ < L.maxPages)
     (hv₁ : (extractPagePair L mem).ownerVp p₁ < L.maxPages)
     (hv₂ : (extractPagePair L mem).ownerVp p₂ < L.maxPages) :
-    let st := extractPagePair L mem
-    let ho1_sb := if st.ownerSide p₁ then 1 else 0
-    let ho2_sb := if st.ownerSide p₂ then 1 else 0
-    let m1 := writePacked (L.metaBase + L.offDir) L.ptrB L.w mem
-      (4 * st.ownerVp p₁ + if ho1_sb = 0 then 0 else 1) p₂
-    let m2 := writePacked (L.metaBase + L.offDir) L.ptrB L.w m1
-      (4 * st.ownerVp p₂ + if ho2_sb = 0 then 0 else 1) p₁
-    let m3 := writePacked (L.metaBase + L.offDir) L.ptrB L.w
-      (writePacked (L.metaBase + L.offDir) L.ptrB L.w m2 (4 * p₁ + 2) ho2_sb)
-      (4 * p₁ + 3) (st.ownerVp p₂)
-    let m4 := writePacked (L.metaBase + L.offDir) L.ptrB L.w
-      (writePacked (L.metaBase + L.offDir) L.ptrB L.w m3 (4 * p₂ + 2) ho1_sb)
-      (4 * p₂ + 3) (st.ownerVp p₁)
-    extractPageUnperm L m4 =
-      { extractPageUnperm L mem with st := st.swapPhysPages p₁ p₂ } := by
-  dsimp only
+    extractPageUnperm L (swapPhysMemChain L mem p₁ p₂).m₄ =
+      { extractPageUnperm L mem with st := (extractPagePair L mem).swapPhysPages p₁ p₂ } := by
+  dsimp only [swapPhysMemChain]
   set st := extractPagePair L mem
   have ⟨_, _, _, h32⟩ := hvL.tailBounds
   have h1p : (1 : ℕ) < 2 ^ L.ptrB := by
@@ -407,16 +417,10 @@ theorem pageSwapPhysPagesDirProg_framedTriple {L : PageArenaLayout} {s : Memory.
         ⟨writePacked (L.metaBase + L.offDir) L.ptrB L.w m idx val, s.frontier⟩ :=
     fun h => wellFormed_writePacked (hvL.hwEq ▸ hvL.hptrB) h
   set st := extractPagePair L s.mem
-  let m₁ := writePacked (L.metaBase + L.offDir) L.ptrB L.w s.mem
-    (4 * st.ownerVp p₁ + if (if st.ownerSide p₁ then 1 else 0) = 0 then 0 else 1) p₂
-  let m₂ := writePacked (L.metaBase + L.offDir) L.ptrB L.w m₁
-    (4 * st.ownerVp p₂ + if (if st.ownerSide p₂ then 1 else 0) = 0 then 0 else 1) p₁
-  let m₃ := writePacked (L.metaBase + L.offDir) L.ptrB L.w
-    (writePacked (L.metaBase + L.offDir) L.ptrB L.w m₂ (4 * p₁ + 2)
-      (if st.ownerSide p₂ then 1 else 0)) (4 * p₁ + 3) (st.ownerVp p₂)
-  have hwf₁ : Memory.WellFormed L.w ⟨m₁, s.frontier⟩ := hwf_wp hwf
-  have hwf₂ : Memory.WellFormed L.w ⟨m₂, s.frontier⟩ := hwf_wp hwf₁
-  have hwf₃ : Memory.WellFormed L.w ⟨m₃, s.frontier⟩ := hwf_wp (hwf_wp hwf₂)
+  let mc := swapPhysMemChain L s.mem p₁ p₂
+  have hwf₁ : Memory.WellFormed L.w ⟨mc.m₁, s.frontier⟩ := hwf_wp hwf
+  have hwf₂ : Memory.WellFormed L.w ⟨mc.m₂, s.frontier⟩ := hwf_wp hwf₁
+  have hwf₃ : Memory.WellFormed L.w ⟨mc.m₃, s.frontier⟩ := hwf_wp (hwf_wp hwf₂)
   have hro₁ := pageReadOwnerProg_framedTriple hvL hfr hp₁
   have hro₂ := pageReadOwnerProg_framedTriple hvL hfr hp₂
   have hwp₁ := pageWritePageOfProg_framedTriple hwf hvL hfr
@@ -429,6 +433,7 @@ theorem pageSwapPhysPagesDirProg_framedTriple {L : PageArenaLayout} {s : Memory.
   have hwo₂ := pageWriteOwnerProg_framedTriple (P := p₂)
     (sb := if st.ownerSide p₁ then 1 else 0) (vp := st.ownerVp p₁)
     hwf₃ hvL hfr hp₂ Set.Subset.rfl
+  dsimp only [mc, swapPhysMemChain] at hwp₂ hwo₁ hwo₂
   unfold pageSwapPhysPagesDirProg
   dsimp only
   rw [ite_eq_left ⟨hp₁, hp₂⟩]
@@ -540,27 +545,30 @@ theorem realizesBounded_pageSwapTailSlots :
     have := tailOwner_prog_bounds hv s h2
     omega)
 
-private noncomputable abbrev swapTailSlotsMem4 (L : PageArenaLayout) (mem : ℕ → ℕ)
-    (p₁ p₂ : ℕ) : ℕ → ℕ :=
+private noncomputable abbrev swapTailMemChain (L : PageArenaLayout) (mem : ℕ → ℕ)
+    (p₁ p₂ : ℕ) : SwapMemChain :=
   let st := extractPagePair L mem
   let r₁ := p₁ % (8 * L.pgB)
   let r₂ := p₂ % (8 * L.pgB)
-  let m1 := writePacked (L.metaBase + L.offTail) L.ptrB L.w mem
+  let m₁ := writePacked (L.metaBase + L.offTail) L.ptrB L.w mem
     (4 * L.pgB * (if st.tailOwnerSide r₁ then 1 else 0) + st.tailOwnerRing r₁) r₂
-  let m2 := writePacked (L.metaBase + L.offTail) L.ptrB L.w m1
+  let m₂ := writePacked (L.metaBase + L.offTail) L.ptrB L.w m₁
     (4 * L.pgB * (if st.tailOwnerSide r₂ then 1 else 0) + st.tailOwnerRing r₂) r₁
-  let m3 := writePacked (L.metaBase + L.offTail) L.ptrB L.w m2 (8 * L.pgB + r₁)
+  let m₃ := writePacked (L.metaBase + L.offTail) L.ptrB L.w m₂ (8 * L.pgB + r₁)
     (2 * st.tailOwnerRing r₂ + if st.tailOwnerSide r₂ then 1 else 0)
-  writePacked (L.metaBase + L.offTail) L.ptrB L.w m3 (8 * L.pgB + r₂)
+  let m₄ := writePacked (L.metaBase + L.offTail) L.ptrB L.w m₃ (8 * L.pgB + r₂)
     (2 * st.tailOwnerRing r₁ + if st.tailOwnerSide r₁ then 1 else 0)
+  ⟨m₁, m₂, m₃, m₄⟩
 
+/-- Post-state frontier, extracted `PageUnpermState`, and per-slot `arenaPairAt` equality after
+the four `offTail` writes of `swapTailMemChain` followed by `pageSwapPhysProg`. -/
 private theorem swapTailSlots_extract_eq {L : PageArenaLayout} {s t : Memory.State}
     (hvL : L.Valid L.w) (hfr : L.inFrontier s.frontier)
     (hps : (extractPagePair L s.mem).pageSize = L.pgB)
     {p₁ p₂ : ℕ} (hne : p₁ ≠ p₂) (hp1 : p₁ < L.nCap) (hp2 : p₂ < L.nCap)
     (hto1 : (extractPagePair L s.mem).tailOwnerRing (p₁ % (8 * L.pgB)) < 4 * L.pgB)
     (hto2 : (extractPagePair L s.mem).tailOwnerRing (p₂ % (8 * L.pgB)) < 4 * L.pgB)
-    (ht : t = (Memory.spec 0).clientState ⟨swapTailSlotsMem4 L s.mem p₁ p₂, s.frontier⟩
+    (ht : t = (Memory.spec 0).clientState ⟨(swapTailMemChain L s.mem p₁ p₂).m₄, s.frontier⟩
       (pageSwapPhysProg (L, (p₁, p₂)))) :
     let u := extractPageUnperm L s.mem
     let res := u.st.swapTailSlots p₁ p₂
@@ -576,12 +584,12 @@ private theorem swapTailSlots_extract_eq {L : PageArenaLayout} {s t : Memory.Sta
   have hm1 : r₁ < 8 * L.pgB := Nat.mod_lt _ (by omega)
   have hm2 : r₂ < 8 * L.pgB := Nat.mod_lt _ (by omega)
   have hsb_bool : ∀ b : Bool, Bool.rec 0 1 b = if b then 1 else 0 := by rintro (_ | _) <;> rfl
-  let s4 : Memory.State := ⟨swapTailSlotsMem4 L s.mem p₁ p₂, s.frontier⟩
+  let s4 : Memory.State := ⟨(swapTailMemChain L s.mem p₁ p₂).m₄, s.frontier⟩
   have hrw := rwConfined_pageSwapPhysProg (L := L) (p₁ := p₁) (p₂ := p₂) (s := s4)
     hw Set.Subset.rfl Set.Subset.rfl
   have hex : extractPageUnperm L s4.mem =
       { extractPageUnperm L s.mem with st := (st.swapTailSlots p₁ p₂).1 } := by
-    dsimp only [s4, swapTailSlotsMem4]
+    dsimp only [s4, swapTailMemChain]
     rw [extractPageUnperm_writeTailOwner hvL _ (st.tailOwnerSide r₁) hm2 (hto1.trans (by omega)),
       extractPagePair_of_unperm (extractPageUnperm_writeTailOwner hvL _ (st.tailOwnerSide r₂)
         hm1 (hto2.trans (by omega))),
@@ -595,27 +603,30 @@ private theorem swapTailSlots_extract_eq {L : PageArenaLayout} {s t : Memory.Sta
       extractPageUnperm_writeTailRes hvL s.mem (st.tailOwnerSide r₁) hto1 (hm2.trans_le (by omega)),
       congrArg Prod.fst (PagePairState.swapTailSlots_of_ne st hne),
       show st.pageSize = L.pgB from hps]
-  have har : ∀ {d}, d < L.nCap → arenaPairAt L s4.mem d = arenaPairAt L s.mem d := fun {d} hd =>
-    arenaPairAt_congr hw (fun a ha => by
-      have hout : a ∉ L.tailSet := fun ht' =>
-        Set.disjoint_left.mp hvL.disjoint_item_meta ha (Or.inr ht')
-      have hlim (s : Bool) {k} (hk : k < 4 * L.pgB) :
-          4 * L.pgB * (if s then 1 else 0) + k < 16 * L.pgB := by
-        cases s <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> omega
-      dsimp only [s4, swapTailSlotsMem4]
-      rw [writePacked_outside hw _ (by omega : 8 * L.pgB + r₂ < 16 * L.pgB) _ hout,
-        writePacked_outside hw _ (by omega : 8 * L.pgB + r₁ < 16 * L.pgB) _ hout,
-        writePacked_outside hw _ (hlim (st.tailOwnerSide r₂) hto2) _ hout,
-        writePacked_outside hw _ (hlim (st.tailOwnerSide r₁) hto1) _ hout]) hd
+  have har : ∀ {d}, d < L.nCap →
+      arenaPairAt L (swapTailMemChain L s.mem p₁ p₂).m₄ d = arenaPairAt L s.mem d :=
+    fun {d} hd =>
+      arenaPairAt_congr hw (fun a ha => by
+        have hout : a ∉ L.tailSet := fun ht' =>
+          Set.disjoint_left.mp hvL.disjoint_item_meta ha (Or.inr ht')
+        have hlim (s : Bool) {k} (hk : k < 4 * L.pgB) :
+            4 * L.pgB * (if s then 1 else 0) + k < 16 * L.pgB := by
+          cases s <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> omega
+        dsimp only [swapTailMemChain]
+        rw [writePacked_outside hw _ (by omega : 8 * L.pgB + r₂ < 16 * L.pgB) _ hout,
+          writePacked_outside hw _ (by omega : 8 * L.pgB + r₁ < 16 * L.pgB) _ hout,
+          writePacked_outside hw _ (hlim (st.tailOwnerSide r₂) hto2) _ hout,
+          writePacked_outside hw _ (hlim (st.tailOwnerSide r₁) hto1) _ hout]) hd
   refine ⟨ht ▸ hrw.frontier_eq, ?_, fun d hd => ?_⟩
   · rw [ht, extractPageUnperm_of_modifies_disjoint (s := s4) hw hfr
       hvL.disjoint_item_meta hrw.modifies, hex]
     rfl
-  · rw [ht, arenaPairAt_pageSwapPhysProg hw _ hp1 hp2,
+  · rw [ht]
+    dsimp only
+    rw [arenaPairAt_pageSwapPhysProg hw _ hp1 hp2,
       congrArg Prod.snd (PagePairState.swapTailSlots_of_ne _ hne), applySwaps_cons, applySwaps_nil]
     unfold PhysSwap.apply
-    simp only [ite_eq_right hne, Function.update_apply]
-    split_ifs <;> first | exact har hp2 | exact har hp1 | exact har hd
+    simp only [ite_eq_right hne, Function.update_apply, har hp1, har hp2, har hd]
 
 /-- Framed refinement of `PagePairState.swapTailSlots` on `L.tailSet ∪ L.itemSet` (bounded by
 `≤ 44` memory operations). -/
@@ -650,15 +661,10 @@ theorem pageSwapTailSlotsProg_framedTriple {L : PageArenaLayout} {s : Memory.Sta
     have hto1 := (hps ▸ hv.tail_owner p₁ (hps ▸ hp₁_lo) hp₁_hi).1
     have hto2 := (hps ▸ hv.tail_owner p₂ (hps ▸ hp₂_lo) hp₂_hi).1
     have hwb := hvL.hwEq ▸ hvL.hptrB
-    let m1 := writePacked (L.metaBase + L.offTail) L.ptrB L.w s.mem
-      (4 * L.pgB * (if st.tailOwnerSide r₁ then 1 else 0) + st.tailOwnerRing r₁) r₂
-    let m2 := writePacked (L.metaBase + L.offTail) L.ptrB L.w m1
-      (4 * L.pgB * (if st.tailOwnerSide r₂ then 1 else 0) + st.tailOwnerRing r₂) r₁
-    let m3 := writePacked (L.metaBase + L.offTail) L.ptrB L.w m2 (8 * L.pgB + r₁)
-      (2 * st.tailOwnerRing r₂ + if st.tailOwnerSide r₂ then 1 else 0)
-    have hwf1 : Memory.WellFormed L.w ⟨m1, s.frontier⟩ := wellFormed_writePacked hwb hwf
-    have hwf2 : Memory.WellFormed L.w ⟨m2, s.frontier⟩ := wellFormed_writePacked hwb hwf1
-    have hwf3 : Memory.WellFormed L.w ⟨m3, s.frontier⟩ := wellFormed_writePacked hwb hwf2
+    let mc := swapTailMemChain L s.mem p₁ p₂
+    have hwf1 : Memory.WellFormed L.w ⟨mc.m₁, s.frontier⟩ := wellFormed_writePacked hwb hwf
+    have hwf2 : Memory.WellFormed L.w ⟨mc.m₂, s.frontier⟩ := wellFormed_writePacked hwb hwf1
+    have hwf3 : Memory.WellFormed L.w ⟨mc.m₃, s.frontier⟩ := wellFormed_writePacked hwb hwf2
     have hro1 := pageReadTailOwnerProg_framedTriple hvL hfr hm1
     have hro2 := pageReadTailOwnerProg_framedTriple hvL hfr hm2
     have hwtr1 := pageWriteTailResProg_framedTriple (sb := if st.tailOwnerSide r₁ then 1 else 0)
@@ -670,14 +676,14 @@ theorem pageSwapTailSlotsProg_framedTriple {L : PageArenaLayout} {s : Memory.Sta
     have hwto2 := pageWriteTailOwnerProg_framedTriple (sb := if st.tailOwnerSide r₁ then 1 else 0)
       (k := st.tailOwnerRing r₁) hwf3 hvL hfr hm2 (Set.subset_union_left (t := L.itemSet))
     obtain ⟨r_swap, _, _, ht_eq, hsw, _, hr_swap, hwft, _⟩ :=
-      (pageSwapPhysProg_framedTriple (s := ⟨swapTailSlotsMem4 L s.mem p₁ p₂, s.frontier⟩)
+      (pageSwapPhysProg_framedTriple (s := ⟨mc.m₄, s.frontier⟩)
         (S := L.tailSet ∪ L.itemSet) (wellFormed_writePacked hwb hwf3) hvL hfr
         hp1 hp2 Set.subset_union_right).exists_eq
     have hsb_fix : ∀ b : Bool, (if (if b then 1 else 0) = 0 then 0 else 1) = if b then 1 else 0 :=
       by rintro (_ | _) <;> rfl
     rw [hsb_fix (st.tailOwnerSide r₁)] at hwtr1 hwto2
     rw [hsb_fix (st.tailOwnerSide r₂)] at hwtr2 hwto1
-    dsimp only [swapTailSlotsMem4] at hsw ht_eq
+    dsimp only [mc, swapTailMemChain] at hwtr2 hwto1 hwto2 hsw ht_eq
     unfold pageSwapTailSlotsProg
     dsimp only
     rw [pure_bind, pure_bind, ite_eq_right heq, ite_eq_left ⟨hp1, hp2⟩]
@@ -699,13 +705,6 @@ private instance : WordEncoding PageJobWord := ⟨3, encPageJobWord⟩
 private abbrev encodePageJobWord : Option PageJob → PageJobWord
   | none => ⟨0, 0, 0⟩
   | some j => ⟨encodePageJobKind j, encodePageJobSide j, encodePageJobCur j⟩
-
-private abbrev pagePairSideJob (st : PagePairState) (s : Bool) : Option PageJob :=
-  if 11 * st.pageSize ≤ 4 * st.tailCount s then some (.promote s 0)
-  else if 0 < st.fullPages s ∧ 4 * st.tailCount s ≤ 5 * st.pageSize then
-    if st.pageOf s (st.fullPages s - 1) = st.totalPages - 1 then some (.demoteBuild s 0)
-    else some (.demoteSwap s 0)
-  else none
 
 private def pageStartDemoteCheckProg :
     PageArenaLayout × ((ℕ × ℕ) × ℕ) → Memory.Prog PageJobWord
@@ -898,7 +897,7 @@ private theorem pageStartSideProg_framed {L : PageArenaLayout} {s : Memory.State
     (hps : (extractPagePair L s.mem).pageSize = L.pgB)
     (hmp : (extractPagePair L s.mem).totalPages < L.maxPages) :
     Memory.FramedTriple L.w s (pageStartSideProg (L, if side then 1 else 0)) 5 ∅
-      fun r t => r = encodePageJobWord (pagePairSideJob (extractPagePair L s.mem) side) ∧
+      fun r t => r = encodePageJobWord ((extractPagePair L s.mem).startSideJob side) ∧
         t = s := by
   set st := extractPagePair L s.mem
   have hsum : st.totalPages = st.fullPages false + st.fullPages true := rfl
@@ -908,7 +907,8 @@ private theorem pageStartSideProg_framed {L : PageArenaLayout} {s : Memory.State
   have hhdr : L.hdrBase + 14 ≤ s.frontier := hfr.1
   have hrp := pageReadScalarPairProg_framedTriple (w := L.w) (a₁ := L.hdrBase + 3)
     (a₂ := L.hdrBase + 4) (s := s) (by omega) (by omega)
-  unfold pageStartSideProg pageStartSideCheckProg pageStartDemoteCheckProg pagePairSideJob
+  unfold pageStartSideProg pageStartSideCheckProg pageStartDemoteCheckProg
+    PagePairState.startSideJob
   refine (hrp.call_eq (Set.empty_subset _)
     (?_ : Memory.FramedTriple L.w s _ 3 ∅ _)).mono (by decide) fun _ _ h => h
   refine (Memory.FramedTriple.read_bind (by cases side <;> simp <;> omega)
@@ -944,9 +944,9 @@ private theorem pageStartSideProg_framed {L : PageArenaLayout} {s : Memory.State
     · rw [ite_eq_right hdm, ite_eq_right hdm]
       exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
 
-private theorem pagePairSideJob_spec {L : PageArenaLayout} (hvL : L.Valid L.w)
+private theorem startSideJob_spec {L : PageArenaLayout} (hvL : L.Valid L.w)
     {st : PagePairState} {side : Bool} {j : PageJob}
-    (hj : pagePairSideJob st side = some j) :
+    (hj : st.startSideJob side = some j) :
     encodePageJobKind j ≠ 0 ∧
     Fits L.w (encodePageJobKind j) ∧
     Fits L.w (encodePageJobSide j) ∧
@@ -954,7 +954,7 @@ private theorem pagePairSideJob_spec {L : PageArenaLayout} (hvL : L.Valid L.w)
   have ⟨_, _, _, h32⟩ := hvL.tailBounds
   have := hvL.hpgTail
   have := hvL.pow_ptrB_le
-  unfold pagePairSideJob at hj
+  unfold PagePairState.startSideJob at hj
   split_ifs at hj <;> cases hj <;> cases side <;>
     refine ⟨by decide, ?_, ?_, Nat.two_pow_pos _⟩
   all_goals first
@@ -966,7 +966,7 @@ private theorem pagePairSideJob_spec {L : PageArenaLayout} (hvL : L.Valid L.w)
 private theorem pageWriteJobProg_framed_of_startSide {L : PageArenaLayout} {s : Memory.State}
     (hwf : Memory.WellFormed L.w s) (hvL : L.Valid L.w) (hfr : L.inFrontier s.frontier)
     {side : Bool} {j : PageJob}
-    (hj : pagePairSideJob (extractPagePair L s.mem) side = some j) {k : ℕ} (hk : 3 ≤ k)
+    (hj : (extractPagePair L s.mem).startSideJob side = some j) {k : ℕ} (hk : 3 ≤ k)
     (elseBranch : Memory.Prog Unit) :
     let u := extractPageUnperm L s.mem
     let jw := encodePageJobWord (some j)
@@ -976,7 +976,7 @@ private theorem pageWriteJobProg_framed_of_startSide {L : PageArenaLayout} {s : 
       fun r t => r = () ∧ Memory.WellFormed L.w t ∧ t.frontier = s.frontier ∧
         extractPageUnperm L t.mem =
           ⟨{ u.st with job := j }, u.cleanPhase, u.cleanVp, u.cleanOff⟩ := by
-  obtain ⟨hne, hjk, hjs, hjc⟩ := pagePairSideJob_spec hvL hj
+  obtain ⟨hne, hjk, hjs, hjc⟩ := startSideJob_spec hvL hj
   dsimp only [encodePageJobWord]
   rw [ite_eq_left hne]
   refine ((pageWriteJobProg_framedTriple hvL hfr hjk hjs hjc
@@ -1018,34 +1018,26 @@ theorem pageMaybeStartJobProg_framedTriple {L : PageArenaLayout} {s : Memory.Sta
     (?_ : Memory.FramedTriple L.w s _ 13 L.hdrSet _)).mono (by decide) fun _ _ h => h
   by_cases hidle : u.st.job = .idle
   · rw [PagePairState.maybeStartJob_of_idle hidle, ite_eq_left (job_idle_iff_hdr9.mp hidle)]
-    change Memory.FramedTriple L.w s _ 13 L.hdrSet fun r t => r = () ∧ Memory.WellFormed L.w t ∧
-      t.frontier = s.frontier ∧ extractPageUnperm L t.mem =
-        ⟨match pagePairSideJob u.st false with
-          | some j => { u.st with job := j }
-          | none =>
-            match pagePairSideJob u.st true with
-            | some j => { u.st with job := j }
-            | none => u.st, u.cleanPhase, u.cleanVp, u.cleanOff⟩
     refine (hs0.call_eq (Set.empty_subset _)
       (?_ : Memory.FramedTriple L.w s _ 8 L.hdrSet _)).mono (by decide) fun _ _ h => h
-    cases hst0 : pagePairSideJob u.st false with
+    cases hst0 : u.st.startSideJob false with
     | some j =>
-      rw [show pagePairSideJob (extractPagePair L s.mem) false = some j from hst0]
+      rw [show (extractPagePair L s.mem).startSideJob false = some j from hst0]
       exact pageWriteJobProg_framed_of_startSide hwf hvL hfr hst0 (k := 8) (by decide) _
     | none =>
-      rw [show pagePairSideJob (extractPagePair L s.mem) false = none from hst0]
+      rw [show (extractPagePair L s.mem).startSideJob false = none from hst0]
       dsimp only [encodePageJobWord]
       rw [ite_eq_right (by decide)]
       refine (hs1.call_eq (Set.empty_subset _)
         (?_ : Memory.FramedTriple L.w s _ 3 L.hdrSet _)).mono (by decide) fun _ _ h => h
-      cases hst1 : pagePairSideJob u.st true with
+      cases hst1 : u.st.startSideJob true with
       | none =>
-        rw [show pagePairSideJob (extractPagePair L s.mem) true = none from hst1]
+        rw [show (extractPagePair L s.mem).startSideJob true = none from hst1]
         dsimp only [encodePageJobWord]
         rw [ite_eq_right (by decide)]
         exact Memory.FramedTriple.pure ⟨rfl, hwf, rfl, rfl⟩
       | some j =>
-        rw [show pagePairSideJob (extractPagePair L s.mem) true = some j from hst1]
+        rw [show (extractPagePair L s.mem).startSideJob true = some j from hst1]
         exact pageWriteJobProg_framed_of_startSide hwf hvL hfr hst1 le_rfl _
   · rw [PagePairState.maybeStartJob_of_ne_idle hidle,
       ite_eq_right (fun h => hidle (job_idle_iff_hdr9.mpr h))]

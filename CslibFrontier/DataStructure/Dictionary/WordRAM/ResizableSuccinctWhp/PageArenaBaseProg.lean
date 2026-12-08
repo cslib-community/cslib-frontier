@@ -396,6 +396,11 @@ theorem extractPagePair_writePageOf {L : PageArenaLayout} (hvL : L.Valid L.w)
     (extractPagePair L m').ownerVp = (extractPagePair L mem).ownerVp := by
   dsimp only
   have hw := hvL.hwEq ▸ hvL.hw_pos
+  have hidx : 4 * vp + Bool.rec 0 1 side < 4 * L.maxPages := by
+    cases side <;> dsimp only <;> omega
+  have hbound := congrFun (readPacked_writePacked_bounded
+    (base := L.metaBase + L.offDir) (N := 4 * L.maxPages) (k := L.ptrB) (w := L.w)
+    hw hidx hval mem)
   have hread (c : ℕ) (hc : c = 2 ∨ c = 3) (P : ℕ) :
       readPacked (L.metaBase + L.offDir) L.ptrB L.w
           (writePacked (L.metaBase + L.offDir) L.ptrB L.w mem (4 * vp + Bool.rec 0 1 side) val)
@@ -408,16 +413,16 @@ theorem extractPagePair_writePageOf {L : PageArenaLayout} (hvL : L.Valid L.w)
     unfold extractPagePair
     dsimp only
     by_cases hlt : vp' < L.maxPages
-    · simp only [hlt, ↓reduceIte]
-      by_cases heq : s' = side ∧ vp' = vp
-      · obtain ⟨rfl, rfl⟩ := heq
-        simp only [and_self, ↓reduceIte]
-        exact readPacked_writePacked_self _ _ _ mem _ hval
-      · simp only [heq, ↓reduceIte]
-        have hne : 4 * vp' + Bool.rec 0 1 s' ≠ 4 * vp + Bool.rec 0 1 side := fun h =>
-          heq (by cases s' <;> cases side <;> dsimp only [Bool.rec] at h <;>
-            first | exact ⟨rfl, by omega⟩ | exact absurd h (by omega))
-        exact readPacked_writePacked_of_ne hw mem hne val
+    · have hj : 4 * vp' + Bool.rec 0 1 s' < 4 * L.maxPages := by
+        cases s' <;> dsimp only <;> omega
+      have hb := hbound (4 * vp' + Bool.rec 0 1 s')
+      simp only [hj, ↓reduceIte, Function.update_apply] at hb
+      have heq_iff : (4 * vp' + Bool.rec 0 1 s' = 4 * vp + Bool.rec 0 1 side) ↔
+          (s' = side ∧ vp' = vp) := by
+        cases s' <;> cases side <;>
+          simp only [Bool.false_eq_true, Bool.true_eq_false, false_and, true_and,
+            iff_false] <;> omega
+      simp only [hlt, ↓reduceIte, hb, heq_iff]
     · simp only [hlt, ↓reduceIte]
       rw [ite_eq_right fun ⟨_, h⟩ => hlt (h ▸ hvp)]
   · ext P
@@ -476,6 +481,11 @@ theorem extractPagePair_writeTailRes {L : PageArenaLayout} (hvL : L.Valid L.w)
     (extractPagePair L m').tailOwnerRing = (extractPagePair L mem).tailOwnerRing := by
   dsimp only
   have hw := hvL.hwEq ▸ hvL.hw_pos
+  have hidx : 4 * L.pgB * Bool.rec 0 1 side + k < 16 * L.pgB := by
+    cases side <;> dsimp only <;> omega
+  have hbound := congrFun (readPacked_writePacked_bounded
+    (base := L.metaBase + L.offTail) (N := 16 * L.pgB) (k := L.ptrB) (w := L.w)
+    hw hidx hval mem)
   have hread (res : ℕ) :
       readPacked (L.metaBase + L.offTail) L.ptrB L.w
           (writePacked (L.metaBase + L.offTail) L.ptrB L.w mem
@@ -488,16 +498,17 @@ theorem extractPagePair_writeTailRes {L : PageArenaLayout} (hvL : L.Valid L.w)
     unfold extractPagePair
     dsimp only
     by_cases hlt : k' < 4 * L.pgB
-    · simp only [hlt, ↓reduceIte]
-      by_cases heq : s' = side ∧ k' = k
-      · obtain ⟨rfl, rfl⟩ := heq
-        simp only [and_self, ↓reduceIte]
-        exact readPacked_writePacked_self _ _ _ mem _ hval
-      · simp only [heq, ↓reduceIte]
-        have hne : 4 * L.pgB * Bool.rec 0 1 s' + k' ≠ 4 * L.pgB * Bool.rec 0 1 side + k :=
-          fun h => heq (by cases s' <;> cases side <;> dsimp only [Bool.rec] at h <;>
-            first | exact ⟨rfl, by omega⟩ | exact absurd h (by omega))
-        exact readPacked_writePacked_of_ne hw mem hne val
+    · have hj : 4 * L.pgB * Bool.rec 0 1 s' + k' < 16 * L.pgB := by
+        cases s' <;> dsimp only <;> omega
+      have hb := hbound (4 * L.pgB * Bool.rec 0 1 s' + k')
+      simp only [hj, ↓reduceIte, Function.update_apply] at hb
+      have heq_iff :
+          (4 * L.pgB * Bool.rec 0 1 s' + k' = 4 * L.pgB * Bool.rec 0 1 side + k) ↔
+            (s' = side ∧ k' = k) := by
+        cases s' <;> cases side <;>
+          simp only [Bool.false_eq_true, Bool.true_eq_false, false_and, true_and,
+            iff_false] <;> omega
+      simp only [hlt, ↓reduceIte, hb, heq_iff]
     · simp only [hlt, ↓reduceIte]
       rw [ite_eq_right fun ⟨_, h⟩ => hlt (h ▸ hk)]
   · ext res
@@ -522,18 +533,20 @@ theorem extractPagePair_writeTailOwner {L : PageArenaLayout} (hvL : L.Valid L.w)
   have henc : 2 * k + Bool.rec 0 1 side < 2 ^ L.ptrB := by
     have := hvL.hpgTail
     cases side <;> dsimp only <;> omega
-  have hread_r' (r' : ℕ) :
+  have hbound := congrFun (readPacked_writePacked_bounded
+    (base := L.metaBase + L.offTail) (N := 16 * L.pgB) (k := L.ptrB) (w := L.w)
+    hw (by omega : 8 * L.pgB + res < 16 * L.pgB) henc mem)
+  have hread_r' {r'} (hr' : r' < 8 * L.pgB) :
       readPacked (L.metaBase + L.offTail) L.ptrB L.w
           (writePacked (L.metaBase + L.offTail) L.ptrB L.w mem (8 * L.pgB + res)
             (2 * k + Bool.rec 0 1 side)) (8 * L.pgB + r') =
         if r' = res then 2 * k + Bool.rec 0 1 side
         else readPacked (L.metaBase + L.offTail) L.ptrB L.w mem (8 * L.pgB + r') := by
-    by_cases heq : r' = res
-    · subst heq
-      rw [ite_eq_left rfl]
-      exact readPacked_writePacked_self _ _ _ mem _ henc
-    · rw [ite_eq_right heq]
-      exact readPacked_writePacked_of_ne hw mem (by omega) _
+    have hb := hbound (8 * L.pgB + r')
+    simp only [show 8 * L.pgB + r' < 16 * L.pgB by omega, ↓reduceIte,
+      Function.update_apply] at hb
+    rw [hb]
+    by_cases heq : r' = res <;> simp [heq]
   refine ⟨?_, ?_, ?_⟩
   · ext s' k'
     dsimp only [extractPagePair]
@@ -543,9 +556,8 @@ theorem extractPagePair_writeTailOwner {L : PageArenaLayout} (hvL : L.Valid L.w)
     · simp only [hk', ↓reduceIte]
   · ext r'
     dsimp only [extractPagePair]
-    by_cases heq : r' = res
-    · subst heq
-      have hmod : decide ((2 * k + Bool.rec 0 1 side) % 2 = 1) = side := by
+    by_cases hr' : r' < 8 * L.pgB
+    · have hmod : decide ((2 * k + Bool.rec 0 1 side) % 2 = 1) = side := by
         cases side
         · refine decide_eq_false ?_
           dsimp only [Bool.rec]
@@ -553,16 +565,21 @@ theorem extractPagePair_writeTailOwner {L : PageArenaLayout} (hvL : L.Valid L.w)
         · refine decide_eq_true ?_
           dsimp only [Bool.rec]
           omega
-      simp only [hres, ↓reduceIte, Function.update_self, hread_r', hmod]
-    · simp only [Function.update_of_ne heq, hread_r', heq, ↓reduceIte]
+      by_cases heq : r' = res
+      · subst heq
+        simp only [hr', ↓reduceIte, Function.update_self, hread_r' hr', hmod]
+      · simp only [Function.update_of_ne heq, hr', ↓reduceIte, hread_r' hr', heq]
+    · simp only [hr', ↓reduceIte, Function.update_of_ne (by omega : r' ≠ res)]
   · ext r'
     dsimp only [extractPagePair]
-    by_cases heq : r' = res
-    · subst heq
-      have hdiv : (2 * k + Bool.rec 0 1 side) / 2 = k := by
+    by_cases hr' : r' < 8 * L.pgB
+    · have hdiv : (2 * k + Bool.rec 0 1 side) / 2 = k := by
         cases side <;> dsimp only <;> omega
-      simp only [hres, ↓reduceIte, Function.update_self, hread_r', hdiv]
-    · simp only [Function.update_of_ne heq, hread_r', heq, ↓reduceIte]
+      by_cases heq : r' = res
+      · subst heq
+        simp only [hr', ↓reduceIte, Function.update_self, hread_r' hr', hdiv]
+      · simp only [Function.update_of_ne heq, hr', ↓reduceIte, hread_r' hr', heq]
+    · simp only [hr', ↓reduceIte, Function.update_of_ne (by omega : r' ≠ res)]
 
 private theorem extractPagePair_congr {L : PageArenaLayout} {m₁ m₂ : ℕ → ℕ} (hw : 0 < L.w)
     (heq : ∀ a ∈ L.metaSet, m₁ a = m₂ a) :

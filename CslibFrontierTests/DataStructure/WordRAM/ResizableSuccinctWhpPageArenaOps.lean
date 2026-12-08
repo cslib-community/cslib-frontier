@@ -22,7 +22,8 @@ from `ResizableSuccinctWhpPageArenaBase` via plain `public import` to verify:
    `pageSwapPhysPagesDirProg` swapping physical pages `0` and `2` on an initialized directory.
 2. `pageMaybeStartJobProg` launching `.demoteBuild false 0` (checking both header writes and
    decoded `PageJob`).
-3. `pageSwapTailSlotsProg` swapping distinct `(q, v)` payloads and tail metadata.
+3. `pageSwapTailSlotsProg` swapping distinct `(q, v)` payloads, `tailRes`, `tailOwnerSide`,
+   and `tailOwnerRing` across opposite-side tail owners.
 -/
 
 public section
@@ -214,7 +215,7 @@ theorem maybeStartJob_demoteBuild_launch :
         { extractPagePair testPgL demoteMem with job := .demoteBuild false 0 } := by
       have hidle : (extractPagePair testPgL demoteMem).job = .idle := by rw [hst]
       rw [PagePairState.maybeStartJob_of_idle hidle, hst]
-      simp [PagePairState.totalPages]
+      simp [PagePairState.startSideJob, PagePairState.totalPages]
     have hst1 : extractPagePair testPgL s₁.mem =
         (extractPagePair testPgL demoteMem).maybeStartJob :=
       congrArg PageUnpermState.st hex
@@ -227,12 +228,14 @@ theorem maybeStartJob_demoteBuild_launch :
   exact ⟨by rw [hst], hex, hjob, h3, hdec.1, hdec.2⟩
 
 private def twoTailHeaderMem : ℕ → ℕ :=
-  Function.update (Function.update (fun _ => 0) 2 32) 5 2
+  Function.update
+    (Function.update
+      (Function.update (Function.update (fun _ => 0) 2 32) 5 1) 6 1) 8 1
 
 private def twoTailMetaMem : ℕ → ℕ :=
   let m1 := writePacked (testPgL.metaBase + testPgL.offTail) testPgL.ptrB testPgL.w
-    twoTailHeaderMem 1 1
-  writePacked (testPgL.metaBase + testPgL.offTail) testPgL.ptrB testPgL.w m1 (8 * 32 + 1) 2
+    twoTailHeaderMem (4 * 32 * 1 + 1) 1
+  writePacked (testPgL.metaBase + testPgL.offTail) testPgL.ptrB testPgL.w m1 (8 * 32 + 1) 3
 
 private def twoTailMem : ℕ → ℕ :=
   writePair testPgL.itemBase testPgL.qBits testPgL.vBits testPgL.w
@@ -241,12 +244,11 @@ private def twoTailMem : ℕ → ℕ :=
 private theorem wellFormed_twoTailMem : Memory.WellFormed 12 ⟨twoTailMem, 600⟩ := by
   have hwf0 : Memory.WellFormed 12 ⟨twoTailHeaderMem, 600⟩ := ⟨by decide, fun a => by
     unfold twoTailHeaderMem
-    by_cases h5 : a = 5
-    · simp [Fits, Function.update, h5]
-    · by_cases h2 : a = 2 <;> simp [Fits, Function.update, h5, h2]⟩
+    simp only [Fits, Function.update_apply]
+    split_ifs <;> omega⟩
   have hwf1 : Memory.WellFormed 12
       ⟨writePacked (testPgL.metaBase + testPgL.offTail) testPgL.ptrB testPgL.w
-        twoTailHeaderMem 1 1, 600⟩ := wellFormed_writePacked (by decide) hwf0
+        twoTailHeaderMem (4 * 32 * 1 + 1) 1, 600⟩ := wellFormed_writePacked (by decide) hwf0
   have hwf2 : Memory.WellFormed 12 ⟨twoTailMetaMem, 600⟩ :=
     wellFormed_writePacked (by decide) hwf1
   let cfg : PairStreamCfg := ⟨testPgL.itemBase, testPgL.qBits, testPgL.vBits, testPgL.w⟩
@@ -255,12 +257,14 @@ private theorem wellFormed_twoTailMem : Memory.WellFormed 12 ⟨twoTailMem, 600�
   exact wellFormed_writePair (cfg := cfg) (d := 1) (q := 19) (v := 13) hwf3
     (by decide) (by decide)
 
-private theorem readPacked_twoTailHeaderMem {base idx : ℕ} (hb : 5 < base) :
+private theorem readPacked_twoTailHeaderMem {base idx : ℕ} (hb : 8 < base) :
     readPacked base 10 12 twoTailHeaderMem idx = 0 := by
   unfold readPacked
   refine readBitSlice_zero ?_ ?_
-  · rw [twoTailHeaderMem, Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
-  · rw [twoTailHeaderMem, Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
+  · rw [twoTailHeaderMem, Function.update_of_ne (by omega), Function.update_of_ne (by omega),
+      Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
+  · rw [twoTailHeaderMem, Function.update_of_ne (by omega), Function.update_of_ne (by omega),
+      Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
 
 private theorem twoTailMem_eq_meta {a : ℕ} (ha : a ∈ testPgL.metaSet) :
     twoTailMem a = twoTailMetaMem a := by
@@ -287,17 +291,17 @@ private theorem extractPagePair_twoTailMem :
     extractPagePair testPgL twoTailMem =
       { pageSize := 32
         fullPages := fun _ => 0
-        tailCount := fun s => if s then 0 else 2
-        tailHead := fun _ => 0
+        tailCount := fun _ => 1
+        tailHead := fun s => if s then 1 else 0
         pageOf := fun _ _ => 0
         ownerSide := fun _ => false
         ownerVp := fun _ => 0
-        tailRes := fun s k => if s = false ∧ k = 1 then 1 else 0
-        tailOwnerSide := fun _ => false
+        tailRes := fun s k => if s = true ∧ k = 1 then 1 else 0
+        tailOwnerSide := Function.update (fun _ => false) 1 true
         tailOwnerRing := Function.update (fun _ => 0) 1 1
         job := .idle } := by
   let m1 := writePacked (testPgL.metaBase + testPgL.offTail) testPgL.ptrB testPgL.w
-    twoTailHeaderMem 1 1
+    twoTailHeaderMem (4 * 32 * 1 + 1) 1
   have hhdr : ∀ k < 14, twoTailMetaMem (testPgL.hdrBase + k) =
       twoTailHeaderMem (testPgL.hdrBase + k) := fun k hk =>
     twoTailMetaMem_eq_header (Or.inl ⟨Nat.le_add_right _ _, by omega⟩)
@@ -308,27 +312,25 @@ private theorem extractPagePair_twoTailMem :
     (fun _ => readPacked_twoTailHeaderMem (by decide))
     (fun _ => readPacked_twoTailHeaderMem (by decide))
   obtain ⟨ht1_tr, ht1_tos, ht1_tor⟩ := extractPagePair_writeTailRes valid_testPgL
-    twoTailHeaderMem false (k := 1) (val := 1) (by decide) (by decide)
+    twoTailHeaderMem true (k := 1) (val := 1) (by decide) (by decide)
   obtain ⟨ht2_tr, ht2_tos, ht2_tor⟩ := extractPagePair_writeTailOwner valid_testPgL
-    m1 false (res := 1) (k := 1) (by decide) (by decide)
+    m1 true (res := 1) (k := 1) (by decide) (by decide)
   have h1_def : writePacked (testPgL.metaBase + testPgL.offTail) testPgL.ptrB testPgL.w
-      twoTailHeaderMem (4 * testPgL.pgB * Bool.rec 0 1 false + 1) 1 = m1 := rfl
+      twoTailHeaderMem (4 * testPgL.pgB * Bool.rec 0 1 true + 1) 1 = m1 := rfl
   have h2_def : writePacked (testPgL.metaBase + testPgL.offTail) testPgL.ptrB testPgL.w
-      m1 (8 * testPgL.pgB + 1) (2 * 1 + Bool.rec 0 1 false) = twoTailMetaMem := rfl
+      m1 (8 * testPgL.pgB + 1) (2 * 1 + Bool.rec 0 1 true) = twoTailMetaMem := rfl
   rw [h1_def] at ht1_tr ht1_tos ht1_tor
   rw [h2_def] at ht2_tr ht2_tos ht2_tor
   obtain ⟨hpo, hos, hov⟩ := extractPagePair_dir_eq_of (L := testPgL) (m₁ := twoTailMetaMem)
     (m₂ := twoTailHeaderMem) fun d hd => readPacked_congr (by decide)
       (fun a ha => twoTailMetaMem_eq_header (Or.inr ha)) hd
   have htr' := ht2_tr.trans ht1_tr
-  have htos' : (extractPagePair testPgL twoTailMetaMem).tailOwnerSide = fun _ => false := by
-    rw [ht2_tos, ht1_tos, h0]
-    ext
-    simp [Function.update]
+  have htos' := ht2_tos
   have htor' := ht2_tor
+  rw [ht1_tos, h0] at htos'
   rw [ht1_tor, h0] at htor'
   rw [h0] at hpo hos hov htr'
-  dsimp only at htr' htor'
+  dsimp only at htr' htos' htor'
   rw [hm_eq]
   unfold extractPagePair at hpo hos hov htr' htos' htor' ⊢
   rw [PagePairState.mk.injEq]
@@ -362,35 +364,32 @@ private theorem pagePairValid_twoTailMem : (extractPagePair testPgL twoTailMem).
         dsimp only [PagePairState.ringSlot, circOffset]
         split_ifs <;> decide
       tail_lt := fun s t ht => by
-        cases s
-        · simp only [Bool.false_eq_true, ↓reduceIte] at ht
-          have ht01 : t = 0 ∨ t = 1 := by omega
-          rcases ht01 with rfl | rfl <;> (
-            simp only [PagePairState.tailPhys, PagePairState.totalPages, PagePairState.totalItems,
-              PagePairState.virtLen, denseOfCirc, PagePairState.ringSlot]
-            decide)
-        · exact absurd ht (Nat.not_lt_zero _)
+        dsimp only at ht
+        have ht0 : t = 0 := by omega
+        subst ht0
+        cases s <;> (
+          simp only [PagePairState.tailPhys, PagePairState.totalPages, PagePairState.totalItems,
+            PagePairState.virtLen, denseOfCirc, PagePairState.ringSlot]
+          decide)
       owner_tail := fun s t ht => by
-        cases s
-        · simp only [Bool.false_eq_true, ↓reduceIte] at ht
-          have ht01 : t = 0 ∨ t = 1 := by omega
-          rcases ht01 with rfl | rfl <;> (
-            simp only [PagePairState.ringSlot, Function.update]
-            decide)
-        · exact absurd ht (Nat.not_lt_zero _)
+        dsimp only at ht
+        have ht0 : t = 0 := by omega
+        subst ht0
+        cases s <;> (
+          simp only [PagePairState.ringSlot, Function.update]
+          decide)
       tail_owner := fun p hlo hhi => by
         dsimp only [PagePairState.totalItems, PagePairState.virtLen,
           PagePairState.totalPages] at hlo hhi
-        simp only [Bool.false_eq_true, ↓reduceIte] at hlo hhi
         have hp01 : p = 0 ∨ p = 1 := by omega
         rcases hp01 with rfl | rfl
         · exact ⟨by decide, by decide, by
             simp only [PagePairState.tailPhys, PagePairState.totalPages, PagePairState.ringSlot,
-              denseOfCirc, circOffset]
+              denseOfCirc, circOffset, Function.update]
             decide⟩
         · exact ⟨by decide, by decide, by
             simp only [PagePairState.tailPhys, PagePairState.totalPages, PagePairState.ringSlot,
-              denseOfCirc, circOffset]
+              denseOfCirc, circOffset, Function.update]
             decide⟩ }
 
 private theorem twoTailMem_pairs :
@@ -404,8 +403,8 @@ private theorem twoTailMem_pairs :
   · rw [pairQuotAt_writePair_self (by decide) _ (by decide),
       pairValAt_writePair_self _ (by decide)]
 
-/-- Behavioral test verifying `pageSwapTailSlotsProg` transposes distinct `(q, v)` payloads and
-their `tailRes` / `tailOwnerRing` metadata. -/
+/-- Behavioral test verifying `pageSwapTailSlotsProg` transposes distinct `(q, v)` payloads,
+`tailRes`, `tailOwnerSide`, and `tailOwnerRing` across opposite-side tail owners. -/
 theorem swapTailSlots_distinct_payloads :
     ∃ m : ℕ → ℕ, Memory.WellFormed 12 ⟨m, 600⟩ ∧
       arenaPairAt testPgL m 0 = (42, 7) ∧
@@ -414,7 +413,9 @@ theorem swapTailSlots_distinct_payloads :
       arenaPairAt testPgL s₁.mem 0 = (19, 13) ∧
       arenaPairAt testPgL s₁.mem 1 = (42, 7) ∧
       (extractPagePair testPgL s₁.mem).tailRes false 0 = 1 ∧
-      (extractPagePair testPgL s₁.mem).tailRes false 1 = 0 ∧
+      (extractPagePair testPgL s₁.mem).tailRes true 1 = 0 ∧
+      (extractPagePair testPgL s₁.mem).tailOwnerSide 0 = true ∧
+      (extractPagePair testPgL s₁.mem).tailOwnerSide 1 = false ∧
       (extractPagePair testPgL s₁.mem).tailOwnerRing 0 = 1 ∧
       (extractPagePair testPgL s₁.mem).tailOwnerRing 1 = 0 := by
   refine ⟨twoTailMem, wellFormed_twoTailMem, twoTailMem_pairs.1, twoTailMem_pairs.2, ?_⟩
@@ -457,7 +458,8 @@ theorem swapTailSlots_distinct_payloads :
       ((extractPagePair testPgL twoTailMem).swapTailSlots 0 1).1 :=
     congrArg PageUnpermState.st hu1
   rw [hex, congrArg Prod.fst (PagePairState.swapTailSlots_of_ne _ (by decide : (0 : ℕ) ≠ 1)), hst]
-  exact ⟨hs0, hs1, by decide, by decide, by simp [Function.update], by simp [Function.update]⟩
+  exact ⟨hs0, hs1, by decide, by decide, by simp [Function.update], by simp [Function.update],
+    by simp [Function.update], by simp [Function.update]⟩
 
 end CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpPageArenaOps
 
