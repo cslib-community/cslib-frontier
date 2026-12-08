@@ -732,7 +732,8 @@ private def dominanceFacts (baseHyps : Array Hypothesis) (target : Expr) :
             catch _ => pure ()
   return (← pool.get).facts
 
-/-- Extract `(a, k)` from `a ^ k` on `ℕ` when `k` is a closed literal in `{2, 3, 4}` and `a ≠ 2`. -/
+/-- Extract `(a, k)` from `a ^ k` on `ℕ` when `k` is a closed literal in `{2, 3, 4}` and `a` is
+non-literal. -/
 private def natPowLitArgs? (t : Expr) : Option (Expr × ℕ) :=
   let pair? := match_expr t with
     | HPow.hPow α β _ _ a k => if α.isConstOf ``Nat && β.isConstOf ``Nat then some (a, k) else none
@@ -740,7 +741,7 @@ private def natPowLitArgs? (t : Expr) : Option (Expr × ℕ) :=
     | _ => none
   match pair? with
   | some (a, k) =>
-    if natLit? a == some 2 then none
+    if (natLit? a).isSome then none
     else match natLit? k with
       | some n => if 2 ≤ n && n ≤ 4 then some (a, n) else none
       | none => none
@@ -856,7 +857,7 @@ private def mulDominanceFacts? (baseHyps domHyps : Array Hypothesis) (target : E
         if hypRoots.any (fun r => (r.find? (· == d.toExpr)).isSome) then
           hypRoots := hypRoots.push v
     if ← isProp ty then
-      if isSimpleArithProp ty && exprSmall ty 160 then
+      if isSimpleArithProp ty && exprSmall ty 160 && !baseHyps.any (·.value == d.toExpr) then
         hypRoots := hypRoots.push ty
         linProofs := linProofs.push d.toExpr
   unless targetRoots.any hasNonlinearArith || hypRoots.any hasNonlinearArith do
@@ -1098,11 +1099,13 @@ elab_rules : tactic
     catch ex =>
       -- Stage 3: nonlinear `ℕ` product dominance + `omega` / cleaned `grind only` fallback.
       let s3 ← saveState
-      if let some mulFacts ← g2.withContext <|
+      if let some mulFacts ← g.withContext <|
           mulDominanceFacts? baseFacts domFacts targetUnfolded then
-        let (mulFVars, g3) ← g2.assertHypotheses mulFacts
+        let (mulFVars, g3) ←
+          if mulFacts.isEmpty then pure (#[], g2) else g2.assertHypotheses mulFacts
         replaceMainGoal [g3]
-        if (← try evalTactic (← `(tactic| omega)); pure true catch _ => pure false) then return
+        if !mulFacts.isEmpty then
+          if (← try evalTactic (← `(tactic| omega)); pure true catch _ => pure false) then return
         if ← tryCleanGrindOnly g3 (allFVars ++ mulFVars) then return
         s3.restore
       let foundMsg := if found == 0 then m!"There is no hypothesis `Fits w v` in context."
