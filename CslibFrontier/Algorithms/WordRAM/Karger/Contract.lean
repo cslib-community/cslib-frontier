@@ -226,12 +226,9 @@ the input length `1 + n * n` and the leading word `a`, and the matrix total fits
 theorem inputFits_cons_flattenMatrix {w a n B : ℕ} {W : Fin n → Fin n → ℕ} (hB : Fits w B)
     (hlen : 1 + n * n ≤ B) (ha : a ≤ B) (htot : Fits w (totalDoubledWeight W)) :
     InputFits w (a :: flattenMatrix W) :=
-  ⟨by
-      simp only [List.length_cons, length_flattenMatrix]
-      fits,
-    List.forall_mem_cons.mpr ⟨by fits, fun _ hmem => by
-      have := mem_flattenMatrix_le_totalDoubledWeight W hmem
-      fits⟩⟩
+  ⟨by simpa only [List.length_cons, length_flattenMatrix] using hB.of_le (by omega),
+    List.forall_mem_cons.mpr ⟨hB.of_le ha, fun _ hmem =>
+      htot.of_le (mem_flattenMatrix_le_totalDoubledWeight W hmem)⟩⟩
 
 /-- Memory `mem` stores `W : Fin k → Fin k → ℕ` at `(wb, str)` and its row degrees `rowDeg W` at
 `db`. -/
@@ -1414,14 +1411,10 @@ private theorem contractStep_law_zero {w wb db str t m : ℕ}
   have htot_zero : totalDoubledWeight (contractMatrix W 0 (Fin.last m)) = 0 := by
     simp [totalDoubledWeight, hdeg_zero]
   have hmul : str * m ≤ str * (m + 1) := Nat.mul_le_mul_left str (Nat.le_succ m)
-  have hle_str := hst.le_stride
-  have hdisj := hst.disjoint_blocks
-  have hfw := hst.fits_wEnd
-  have hfd := hst.fits_dEnd
   let x_next := x.set activeK m
   have hop : (Op.bin .sub activeK activeK one).eval w x = some x_next := by
     simp only [Op.eval_bin, BinOp.eval, hst.regs_activeK, h1, Nat.add_sub_cancel]
-    exact Data.put_of_fits (by fits)
+    exact Data.put_of_fits (hst.fits_dEnd.of_le (by omega))
   have hws_next : HoldsWorkspace x_next.mem wb db str (contractMatrix W 0 (Fin.last m)) :=
     ⟨fun i j => (hst.workspace.1 i.castSucc j.castSucc).trans (by rw [hW_zero, hcm_zero]),
      fun i => (hst.workspace.2 i.castSucc).trans (by simp [rowDeg, hW_zero, hcm_zero])⟩
@@ -1430,11 +1423,9 @@ private theorem contractStep_law_zero {w wb db str t m : ℕ}
       by wram_simp [x_next, hst.regs_stride], by wram_simp [x_next],
       by wram_simp [x_next, hst.regs_targetT],
       by wram_simp [x_next, hst.regs_totS, hS0, htot_zero],
-      by omega, by omega, by fits, by fits,
-      by
-        rw [htot_zero]
-        exact fits_zero w,
-      hws_next⟩
+      by have := hst.le_stride; omega, by have := hst.disjoint_blocks; omega,
+      hst.fits_wEnd.of_le (by omega), hst.fits_dEnd.of_le (by omega),
+      by rw [htot_zero]; exact fits_zero w, hws_next⟩
   rw [← hst_next.heldGraph_eq]
   exact ExecRandLaw.branch_pos (by simp [hst.regs_totS, hS0, h0])
     (ExecRandLaw.of_execWithin (ExecWithin.op hop)
@@ -1489,9 +1480,7 @@ private theorem contractLoop_law {w wb db str t s : ℕ} {W : Fin (t + s) → Fi
       rw [PMF.pure_bind]
       exact (congrArg (PMF.map Prod.snd) (Lean.Karger.run_contractStep_bind_of_eq_zero (m := t + s)
         (Lean.Karger.contractTimes s) W hS0)).symm
-    · have hSm1_fit : Fits w (totalDoubledWeight W - 1) := by
-        have := hst.fits_totS
-        fits
+    · have hSm1_fit : Fits w (totalDoubledWeight W - 1) := hst.fits_totS.of_le (by omega)
       let x_sub := x.set val1 (totalDoubledWeight W - 1)
       have hop_sub : (Op.bin .sub val1 totS one).eval w x = some x_sub := by
         simp only [Op.eval_bin, BinOp.eval, hst.regs_totS, h1]; exact Data.put_of_fits hSm1_fit
@@ -1542,9 +1531,7 @@ theorem contractDownTo_law {w wb db str k t : ℕ} {W : Fin k → Fin k → ℕ}
         ⟨k, W⟩).map Prod.snd) := by
   obtain ⟨s, rfl⟩ : ∃ s, k = t + s := ⟨k - t, by omega⟩
   rw [Nat.add_sub_cancel_left]
-  have h1_fit : Fits w 1 := by
-    have := hst.fits_dEnd
-    fits
+  have h1_fit : Fits w 1 := hst.fits_dEnd.of_le (by omega)
   let x₁ := (x.set zero 0).set one 1
   have hst₁ : ContractState w wb db str (t + s) t W x₁ := by struct_frame hst
   have hloop := contractLoop_law ht hW (by wram_simp [x₁]) (by wram_simp [x₁]) hst₁

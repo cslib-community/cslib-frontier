@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 import CslibFrontier.Computability.WordRAM.PreservesMask
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
@@ -1879,16 +1880,11 @@ private theorem fastCutAmpPost_exec {w i R : ℕ} {x : Data 24}
       y.regs trialIdx = i + 1 ∧
       y.regs bestVal =
         (if i = 0 then x.regs retVal else min (x.regs retVal) (x.regs bestVal)) := by
-  wram_exec * [fastCutAmpPost, hti]
-  · exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp [hc]⟩
-  · refine ⟨rfl, by wram_simp, by wram_simp, by wram_simp, by wram_simp, ?_⟩
-    wram_simp [hc]
-    split_ifs
-    omega
-  · refine ⟨rfl, by wram_simp, by wram_simp, by wram_simp, by wram_simp, ?_⟩
-    wram_simp [hc]
-    split_ifs
-    omega
+  wram_exec * -split [fastCutAmpPost]
+  wram_call (minUpdate_exec (by decide) (by wram_simp)) framed with v₂ m₂ ⟨hm2, hbv2, _⟩
+  wram_exec * [hti]
+  exact ⟨by wram_simp [hm2], by wram_simp, by wram_simp, by wram_simp, by wram_simp,
+    by wram_simp [hbv2, hti]⟩
 
 private theorem ksAmpTrial_step_bound {n t_tree n_p : ℕ} (hn : 2 ≤ n)
     (htree : t_tree ≤ fastCutNodeTime n + 7 * (n * n) + 21) (hp : n_p ≤ 8) :

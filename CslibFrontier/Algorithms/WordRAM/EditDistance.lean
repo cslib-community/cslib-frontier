@@ -786,9 +786,7 @@ theorem inputAdmissible : InputAdmissible (fun _ => encode) FitsWidth := by
   let B := max (I.encode.length + I.tgt.length + 4) I.valueBound
   obtain ⟨w, hw0, _⟩ := InputFits.exists_width I.encode B
   have hwB : Fits w B := (fits_self B).mono hw0
-  have hB1 : I.encode.length + I.tgt.length + 4 ≤ B := le_max_left _ _
-  have hB2 : I.valueBound ≤ B := le_max_right _ _
-  have hw : I.FitsWidth w := ⟨by fits, by fits⟩
+  have hw : I.FitsWidth w := ⟨hwB.of_le (le_max_left _ _), hwB.of_le (le_max_right _ _)⟩
   exact ⟨w, hw, hw.inputFits⟩
 
 end WeightedInstance

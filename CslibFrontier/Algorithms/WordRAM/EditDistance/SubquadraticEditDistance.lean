@@ -1161,17 +1161,20 @@ private theorem colBlocks_le {t n : ℕ} (ht : 1 ≤ t) : colBlocks t n ≤ n :=
     have hmul : n ≤ t * n := Nat.le_mul_of_pos_left n ht
     omega
 
-@[wram_arith] private abbrev baseBufHAddr (m n : ℕ) : ℕ := 4 + m + n
-@[wram_arith] private abbrev baseTHAddr (σ m n : ℕ) : ℕ := baseBufHAddr m n + blockSize σ m n
-@[wram_arith] private abbrev baseTVAddr (σ m n : ℕ) : ℕ := baseTHAddr σ m n + tableSize σ m n
-@[wram_arith] private abbrev baseUAddr (σ m n : ℕ) : ℕ := baseTVAddr σ m n + tableSize σ m n
-@[wram_arith] private abbrev baseVAddr (σ m n : ℕ) : ℕ := baseUAddr σ m n + m / blockSize σ m n
-@[wram_arith] private abbrev baseHAddr (σ m n : ℕ) : ℕ :=
+private abbrev baseBufHAddr (m n : ℕ) : ℕ := 4 + m + n
+private abbrev baseTHAddr (σ m n : ℕ) : ℕ := baseBufHAddr m n + blockSize σ m n
+private abbrev baseTVAddr (σ m n : ℕ) : ℕ := baseTHAddr σ m n + tableSize σ m n
+private abbrev baseUAddr (σ m n : ℕ) : ℕ := baseTVAddr σ m n + tableSize σ m n
+private abbrev baseVAddr (σ m n : ℕ) : ℕ := baseUAddr σ m n + m / blockSize σ m n
+private abbrev baseHAddr (σ m n : ℕ) : ℕ :=
   baseVAddr σ m n + colBlocks (blockSize σ m n) n
-@[wram_arith] private abbrev baseHRowAddr (σ m n : ℕ) : ℕ :=
+private abbrev baseHRowAddr (σ m n : ℕ) : ℕ :=
   baseHAddr σ m n + colBlocks (blockSize σ m n) n
 private abbrev memEndAddr (σ m n : ℕ) : ℕ :=
   baseHRowAddr σ m n + colBlocks (blockSize σ m n) n * blockSize σ m n
+
+attribute [local wram_arith] baseBufHAddr baseTHAddr baseTVAddr baseUAddr baseVAddr baseHAddr
+  baseHRowAddr
 
 private theorem memEndAddr_add_one_le {σ : ℕ} (hσ : 1 ≤ σ) (m n : ℕ) :
     memEndAddr σ m n + 1 ≤ workspaceBound σ m n := by
@@ -1689,46 +1692,35 @@ theorem isRandFree_fourRussiansEditDistProgram :
 /-! ### Phase specifications -/
 
 private theorem fits_tableSize {σ m n w : ℕ} (hσ : 1 ≤ σ) (hw : Fits w (workspaceBound σ m n)) :
-    Fits w (tableSize σ m n) := by
-  have := tableSize_le hσ m n
-  dsimp only [workspaceBound] at hw
-  fits
+    Fits w (tableSize σ m n) :=
+  hw.of_le (by have := tableSize_le hσ m n; unfold workspaceBound; omega)
 
 private theorem fits_pow_three {σ m n w : ℕ} (hσ : 1 ≤ σ) (hw : Fits w (workspaceBound σ m n)) :
-    Fits w (3 ^ blockSize σ m n) := by
-  have := fits_tableSize hσ hw
-  have := pow_three_le_tableSize hσ m n
-  fits
+    Fits w (3 ^ blockSize σ m n) :=
+  (fits_tableSize hσ hw).of_le (pow_three_le_tableSize hσ m n)
 
 private theorem fits_pow_sigma {σ m n w : ℕ} (hσ : 1 ≤ σ) (hw : Fits w (workspaceBound σ m n)) :
-    Fits w (σ ^ blockSize σ m n) := by
-  have := fits_tableSize hσ hw
-  have := pow_sigma_le_tableSize hσ m n
-  fits
+    Fits w (σ ^ blockSize σ m n) :=
+  (fits_tableSize hσ hw).of_le (pow_sigma_le_tableSize hσ m n)
 
 private theorem fits_blockSize {σ m n w : ℕ} (hw : Fits w (workspaceBound σ m n)) :
-    Fits w (blockSize σ m n) := by
-  have := blockSize_le_add σ m n
-  dsimp only [workspaceBound] at hw
-  fits
+    Fits w (blockSize σ m n) :=
+  hw.of_le ((blockSize_le_add σ m n).trans (by unfold workspaceBound; omega))
 
 private theorem fits_colBlocks_mul {σ m n w : ℕ} (hw : Fits w (workspaceBound σ m n)) :
-    Fits w (colBlocks (blockSize σ m n) n * blockSize σ m n) := by
-  have := colBlocks_mul_le (t := blockSize σ m n) (n := n)
-  have := blockSize_le_add σ m n
-  dsimp only [workspaceBound] at hw
-  fits
+    Fits w (colBlocks (blockSize σ m n) n * blockSize σ m n) :=
+  hw.of_le (colBlocks_mul_le.trans
+    (by have := blockSize_le_add σ m n; unfold workspaceBound; omega))
 
 private theorem fits_packRadix_step {w b t k : ℕ} (hb : 1 ≤ b) (hfit : Fits w (b ^ t))
     (f : ℕ → ℕ) (hf : ∀ i < t, f i < b) (hk : k < t) :
     Fits w (f k * b ^ k) ∧ Fits w (packRadix b k f + f k * b ^ k) ∧ Fits w (b ^ k * b) := by
   have hpow : b ^ (k + 1) ≤ b ^ t := Nat.pow_le_pow_right hb (by omega)
   have hlt : packRadix b (k + 1) f < b ^ (k + 1) := packRadix_lt f fun i hi => hf i (by omega)
-  have hmul : f k * b ^ k ≤ b ^ (k + 1) :=
-    (Nat.mul_le_mul_right (b ^ k) (hf k hk).le).trans (by rw [mul_comm, ← pow_succ])
-  have hsucc : b ^ k * b = b ^ (k + 1) := (pow_succ b k).symm
-  have hstep := packRadix_step b k f
-  exact ⟨by fits, by fits, by fits⟩
+  refine ⟨hfit.of_le (((Nat.mul_le_mul_right (b ^ k) (hf k hk).le).trans
+      (by rw [mul_comm, ← pow_succ])).trans hpow),
+    by rw [packRadix_step]; exact hfit.of_le (hlt.le.trans hpow),
+    hfit.of_le (by rwa [← pow_succ])⟩
 
 private theorem colBlocks_loop_steps_le {σ m n a b : ℕ} :
     1 + (colBlocks (blockSize σ m n) n * (a * blockSize σ m n + b) + 2) ≤
@@ -3122,12 +3114,8 @@ private theorem exec_remOuterBody {w i : ℕ} (I : FinAlphabetInstance) (hw : I.
   let Q := colBlocks t n
   have hn_le_Qt : n ≤ Q * t := le_colBlocks_mul (blockSize_pos I.sigma m n)
   have := baseHRowAddr_add_Qt_le I.sigma_pos m n
-  have hbuf_le_HR : baseBufHAddr m n ≤ baseHRowAddr I.sigma m n :=
-    (baseBufHAddr_le_baseTHAddr I.sigma m n).trans ((baseTHAddr_le_baseTVAddr I.sigma m n).trans
-      ((baseTVAddr_le_baseUAddr I.sigma m n).trans ((baseUAddr_le_baseVAddr I.sigma m n).trans
-        ((baseVAddr_le_baseHAddr I.sigma m n).trans (baseHAddr_le_baseHRowAddr I.sigma m n)))))
   have hreadX : st.mem (4 + i) = (I.src[i]'hi).val := by
-    rw [hslow _ (by wram_omega)]
+    rw [hslow _ (by wram_omega [Nat.zero_le (m / t)])]
     exact hxmem i hi
   let Pin (j : ℕ) (st' : Data 38) : Prop :=
     st'.regs rVCur = vertDiff I.src I.tgt i j ∧
@@ -3143,7 +3131,7 @@ private theorem exec_remOuterBody {w i : ℕ} (I : FinAlphabetInstance) (hw : I.
   · intro j hj _ mem hj_eq ⟨hqV, hqlow, hqrow⟩
     wram_simp at hj_eq hqV hqlow hqrow
     have hreadY : mem (4 + m + j) = (I.tgt[j]'hj).val := by
-      rw [hqlow _ (by wram_omega)]
+      rw [hqlow _ (by wram_omega [Nat.zero_le (m / t)])]
       exact hymem j hj
     have hreadH : mem (baseHRowAddr I.sigma m n + j) = horizDiff I.src I.tgt i j := by
       simpa only [Nat.lt_irrefl, ↓reduceIte] using hqrow j hj
