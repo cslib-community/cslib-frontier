@@ -12,7 +12,6 @@ public import CslibFrontier.Languages.Probabilistic.QueryCount.Expected
 public import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Languages.Probabilistic.Retry
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
 # Expected-Cost Decoupling for Independent `OracleComp.pi` Chains

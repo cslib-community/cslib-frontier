@@ -26,8 +26,8 @@ semantic laws; computational efficiency is provided separately in `Computability
 * `Cslib.ProbComp.mem_support_mapM_iff`: pointwise support characterizes list traversal.
 * `Cslib.ProbComp.eval_mapM_splice`: sample a designated coordinate before its surrounding
   traversal without changing the joint distribution.
-* `Cslib.ProbComp.eval_mapM_entries`, `Cslib.ProbComp.eval_mapM_range`: traversing a list equals
-  drawing independently at each position and pushing the tuple through `List.ofFn`.
+* `Cslib.ProbComp.eval_mapM_range`: traversing `List.range k` equals pushing `PMF.piFin` through
+  `List.ofFn`.
 * `Cslib.ProbComp.eval_mapM_range_map`: traversing `List.range k` when each step pushes forward
   an independent finite-type draw `μ i` equals mapping `List.ofFn` over `PMF.pi μ`.
 -/
@@ -74,23 +74,13 @@ theorem eval_foldlM {α β : Type} (xs : List α) (step : β → α → ProbComp
     eval (xs.foldlM step init) = xs.foldlM (fun acc a => eval (step acc a)) init := by
   exact isMonadHom_eval.map_listFoldlM step init xs
 
-/-- Traversing a list has the product law indexed by its positions. -/
-theorem eval_mapM_entries {α β : Type} (xs : List α) (program : α → ProbComp β) :
-    eval (xs.mapM program) =
-      (Probability.PMF.piFin
-        fun i : Fin xs.length => eval (program xs[i.val])).map List.ofFn := by
-  conv_lhs => rw [← List.ofFn_getElem (xs := xs), List.ofFn_eq_map, List.mapM_map]
-  rw [← eval_pi_eq_piFin, eval_pi_map_ofFn]
-  rfl
-
 /-- Traversing `List.range k` draws independent coordinates and returns them in order. -/
 theorem eval_mapM_range {β : Type} (k : ℕ) (f : ℕ → ProbComp β) :
     eval ((List.range k).mapM f) =
       (Cslib.Probability.PMF.piFin fun i : Fin k => eval (f i.val)).map List.ofFn := by
-  have h := eval_mapM_entries (List.range k) f
-  simp only [List.getElem_range] at h
-  rw [List.length_range] at h
-  exact h
+  rw [← List.map_coe_finRange_eq_range, List.mapM_map, ← eval_pi_eq_piFin,
+    eval_pi_map_ofFn]
+  rfl
 
 /-- Traversing `List.range k` where each step `h i` has law `(μ i).map (mapf i)` equals drawing
 from `PMF.pi μ` and collecting `List.ofFn fun i => mapf i (X i)`. -/

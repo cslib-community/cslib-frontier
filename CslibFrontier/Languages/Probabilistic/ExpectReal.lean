@@ -19,6 +19,7 @@ import CslibFrontier.Tactic.ENNRealToReal
 Finite branching ensures finite support even for programs with infinite output types.
 Signed scores therefore admit linear expectation, the tower law and factorization on
 independent coordinates without summability hypotheses on the score.
+`expectReal_pi_coord` evaluates a score of a single coordinate using its marginal law.
 -/
 
 public section
