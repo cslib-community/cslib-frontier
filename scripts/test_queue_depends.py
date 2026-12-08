@@ -60,6 +60,24 @@ class ParseTests(unittest.TestCase):
                 "Depends-on: #6\n````\nDepends-on: #7\n")
         self.assertEqual(qd.parse(body), qd.Declared((7,), ()))
 
+    def test_inline_triple_backticks_and_list_item_fences_preserve_depends_on_semantics(self) -> None:
+        # Line-leading inline triple-backtick code span and top-level 4-space fence do not hide
+        # a live `Depends-on:` line.
+        for prefix in ("```foo``` breaks parser", "    ```"):
+            with self.subTest(prefix=prefix):
+                self.assertEqual(qd.parse(f"{prefix}\n\nDepends-on: #9999\n"),
+                                 qd.Declared((9999,), ()))
+        # Quoted `Depends-on:` inside a 5-space nested list-item fence is ignored.
+        list_fenced = (
+            "1. Notes:\n"
+            "   - Example:\n"
+            "     ```text\n"
+            "     Depends-on: #8888\n"
+            "     ```\n"
+            "Depends-on: #7777\n"
+        )
+        self.assertEqual(qd.parse(list_fenced), qd.Declared((7777,), ()))
+
     def test_references_need_a_separator_and_a_pull_request_number(self) -> None:
         lines = ["Depends-on: #4#5", "Depends-on: #4and#5", "Depends-on: #4; #5",
                  "Depends-on: #0", "Depends-on: #04", f"Depends-on: #{2**31}",

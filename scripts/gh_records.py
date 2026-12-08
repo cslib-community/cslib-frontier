@@ -245,22 +245,89 @@ def excerpt(line: str, limit: int = 160) -> str:
     return line if len(line) <= limit else line[:limit - 3] + "..."
 
 
-FENCE = re.compile(r"^(`{3,}|~{3,})")
+_LIST_MARKER = re.compile(r"([-*+]|[0-9]{1,9}[.)])([ \t]+|$)")
+_THEMATIC_BREAK = re.compile(r"([-*_])(?:[ \t]*\1){2,}[ \t]*")
+
+
+def _visual_indent(line: str, start_col: int = 0) -> tuple[int, str]:
+    """`(visual_columns, rest)` after leading ASCII spaces and 4-column tabs."""
+    col = start_col
+    for index, ch in enumerate(line):
+        if ch == " ":
+            col += 1
+        elif ch == "\t":
+            col += 4 - (col % 4)
+        else:
+            return col, line[index:]
+    return col, ""
+
+
+def _parse_fence(rest: str) -> tuple[str, int, str] | None:
+    """`(char, length, after)` when `rest` begins with at least three backticks or tildes."""
+    if not rest or rest[0] not in ("`", "~"):
+        return None
+    ch = rest[0]
+    run = len(rest) - len(rest.lstrip(ch))
+    if run < 3:
+        return None
+    return ch, run, rest[run:]
 
 
 def unfenced_lines(body: str) -> list[tuple[int, str]]:
-    """`(line_number, line)` pairs of `body` outside fenced code blocks."""
+    """`(line_number, line)` pairs of `body` outside CommonMark fenced code blocks (including
+    fenced blocks nested inside list items)."""
     out: list[tuple[int, str]] = []
-    fence: str | None = None
+    fence: tuple[str, int, int] | None = None
+    list_indents: list[int] = []
     for index, raw in enumerate(body.splitlines()):
-        stripped = raw.strip()
+        indent, rest = _visual_indent(raw)
         if fence is not None:
-            if stripped.startswith(fence) and not stripped.lstrip(fence[0]).strip():
-                fence = None
-        elif match := FENCE.match(stripped):
-            fence = match.group(1)
-        else:
+            fence_ch, fence_len, base_col = fence
+            if not rest:
+                continue
+            if indent >= base_col:
+                parsed = _parse_fence(rest) if indent - base_col <= 3 else None
+                if (parsed is not None and parsed[0] == fence_ch
+                        and parsed[1] >= fence_len and not parsed[2].strip(" \t")):
+                    fence = None
+                continue
+            # Dedented past the enclosing list item's content column: the list item (and its
+            # fenced block) ended, so reprocess this line outside the fence.
+            fence = None
+
+        if not rest:
             out.append((index, raw))
+            continue
+
+        while list_indents and list_indents[-1] > indent:
+            list_indents.pop()
+
+        cur_col, cur_rest = indent, rest
+        while True:
+            base_col = list_indents[-1] if list_indents else 0
+            if cur_col - base_col > 3:
+                break
+            match = _LIST_MARKER.match(cur_rest)
+            if not match or _THEMATIC_BREAK.fullmatch(cur_rest):
+                break
+            marker = match.group(1)
+            marker_end = cur_col + len(marker)
+            ws_col, body_rest = _visual_indent(cur_rest[len(marker):], marker_end)
+            spaces = ws_col - marker_end
+            if not body_rest or spaces >= 5:
+                list_indents.append(marker_end + 1)
+                cur_col, cur_rest = ws_col, body_rest
+                break
+            list_indents.append(ws_col)
+            cur_col, cur_rest = ws_col, body_rest
+
+        base_col = list_indents[-1] if list_indents else 0
+        if cur_col - base_col <= 3:
+            parsed = _parse_fence(cur_rest)
+            if parsed is not None and (parsed[0] == "~" or "`" not in parsed[2]):
+                fence = (parsed[0], parsed[1], base_col)
+                continue
+        out.append((index, raw))
     return out
 
 

@@ -753,6 +753,74 @@ class ReviewRecordTests(unittest.TestCase):
         long_tilde = "~" * 100_000 + "\nquoted\n" + "~" * 100_000 + "\n" + hold + "\n"
         self.assertEqual(queue_pr._unfenced_lines(long_tilde), [hold])
 
+    def test_list_item_fenced_blocks_at_four_plus_spaces_stay_fenced(self) -> None:
+        live_hold = post("HOLD owner=rev-b until=2026-11-25T08:00Z reason=real blocker",
+                         "2026-11-25T03:30:00Z", "hold")
+        # 5-space fenced HOLD-RELEASED inside a nested list item must NOT release a live hold.
+        quoted_release = post(
+            "1. Note:\n"
+            "   - To release later, post:\n"
+            "     ```text\n"
+            "     HOLD-RELEASED by=rev-b reason=example\n"
+            "     ```\n",
+            "2026-11-25T04:30:00Z",
+            "example-release",
+        )
+        self.assertRefused(self.check(live_hold, approve(), quoted_release),
+                           "HOLD owner=rev-b", "real blocker")
+
+        # 5-space fenced Supersedes inside a nested list item must NOT clear REQUEST_CHANGES.
+        changes = post(f"**REQUEST_CHANGES** at {SHA} by rev-b\n\nNeeds fix.",
+                       "2026-11-25T04:10:00Z", "rc")
+        quoted_supersedes = post(
+            f"**APPROVE** at {SHA} by rev-a\n\n"
+            "1. Note:\n"
+            "   - Format example:\n"
+            "     ```\n"
+            "     Supersedes: rev-b — example\n"
+            "     ```\n",
+            "2026-11-25T04:20:00Z",
+            "app-quoted",
+        )
+        self.assertRefused(self.check(changes, quoted_supersedes), "(rc)", "rev-b")
+
+        # 4- and 5-space fenced HOLD inside list items (including same-line `- ``` `) must NOT
+        # trigger a false blocking hold, while a live HOLD after dedenting an unclosed list-item
+        # fence MUST still fire.
+        for quoted_hold in (
+                "10. Example:\n    ```text\n    HOLD owner=rev-c until=2026-11-25T08:00Z reason=q\n    ```\n",
+                "1. Note:\n   - Example:\n\n     ```text\n     HOLD owner=rev-c until=2026-11-25T08:00Z reason=q\n     ```\n",
+                "- ```text\n  HOLD owner=rev-c until=2026-11-25T08:00Z reason=q\n  ```\n"):
+            with self.subTest(quoted_hold=quoted_hold.splitlines()[0]):
+                self.assertEqual(self.check(approve(), post(quoted_hold, "2026-11-25T04:50:00Z"))[0], [])
+
+        unclosed_list_fence = (
+            "1. Note:\n"
+            "   - Example:\n"
+            "     ```text\n"
+            "     HOLD owner=rev-c until=2026-11-25T08:00Z reason=quoted\n"
+            "HOLD owner=rev-d until=2026-11-25T08:00Z reason=real\n"
+        )
+        refusals = self.check(approve(), post(unclosed_list_fence, "2026-11-25T04:50:00Z"))[0]
+        self.assertEqual(len(refusals), 1, refusals)
+        self.assertIn("HOLD owner=rev-d", refusals[0])
+
+        # Quoted review-record lines inside a 5-space list-item fenced block are not parsed.
+        quoted_record = (
+            f"**APPROVE** at {SHA} by rev-a\n\n"
+            "1. Template:\n"
+            "   - Format:\n"
+            "     ```text\n"
+            "     Scope: whole\n"
+            "     Callers: fake\n"
+            "     Nearest results: fake\n"
+            "     Strength: fake\n"
+            "     Proofs: fake\n"
+            "     Removals: fake\n"
+            "     ```\n"
+        )
+        self.assertEqual(queue_pr._record_fields(quoted_record), {})
+
     def test_unexpired_claim_of_another_reviewer_without_a_verdict_refuses(self) -> None:
         claim = post(f"CLAIM review head={SHA} by=rev-b until=2026-11-25T05:30Z",
                      "2026-11-25T04:50:00Z", "claim")

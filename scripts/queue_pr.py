@@ -103,6 +103,11 @@ from urllib.parse import quote
 if __name__ == "__main__":
     sys.modules.setdefault("queue_pr", sys.modules[__name__])
 
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+import gh_records  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 REPO = "cslib-community/cslib-frontier"
 # The checks the `main` ruleset requires (Settings → Rules → main), each with the GitHub App that
@@ -645,23 +650,8 @@ def _record_line(line: str) -> str:
 
 def _unfenced_lines(body: str) -> list[str]:
     """The lines of `body` outside CommonMark fenced code blocks, where examples of records are
-    quoted."""
-    lines: list[str] = []
-    fence: tuple[str, int] | None = None
-    for raw in body.splitlines():
-        indent = len(raw) - len(raw.lstrip(" "))
-        rest = raw[indent:]
-        ch = rest[0] if indent <= 3 and rest and rest[0] in ("`", "~") else ""
-        run = len(rest) - len(rest.lstrip(ch)) if ch else 0
-        after = rest[run:] if run >= 3 else ""
-        if fence is not None:
-            if ch == fence[0] and run >= fence[1] and not after.strip(" \t"):
-                fence = None
-        elif run >= 3 and (ch == "~" or "`" not in after):
-            fence = (ch, run)
-        else:
-            lines.append(raw)
-    return lines
+    quoted (`gh_records.unfenced_lines`)."""
+    return [line for _, line in gh_records.unfenced_lines(body)]
 
 
 def _record(raw: str) -> tuple[str, re.Match[str]] | None:
