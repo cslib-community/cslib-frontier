@@ -5420,6 +5420,7 @@ public import CslibFrontier.Foundations.MeasureTheory.Integral.MonotoneBounds
 public import CslibFrontier.Algorithms.Lean.SuffixArray.Search
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.GateVector
 public import CslibFrontier.DataStructure.FenwickTree.Noncommutative
+public import CslibFrontier.Computability.WordRAM.FourRussians.Defs
 public import CslibFrontier.Algorithms.PlantedClique.IntegerPower
 public import CslibFrontier.Algorithms.Lean.CDCL.Watch
 public import CslibFrontier.Foundations.Analysis.Lattice.Fourier
@@ -10443,6 +10444,7 @@ public import CslibFrontier.Probability.BitString.UniformSplit
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.LabelLength
 public import CslibFrontier.Foundations.Combinatorics.Expander.Family
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BoxTradeoffEncoding
+public import CslibFrontier.Computability.WordRAM.FourRussians.Witnesses
 public import CslibFrontier.Computability.Circuit.Monotone.Encoding
 public import CslibFrontier.Logics.FirstOrder.QuantifierFree
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.PolyTime
