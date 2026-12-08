@@ -2497,8 +2497,7 @@ private theorem colorPred_hardDist_error_ge {a b kA kB : ℕ} (hkA : 0 < kA) (hk
         refine distError_comap_of_support encodeBlocks predAliceEmbedY P _ _ _ ?_
         rintro ⟨x, ⟨i, prev, S⟩⟩ hq
         obtain ⟨rfl, hS_bob⟩ := mem_support_aliceElimDist hkA νBob hq
-        rcases (PMF.mem_support_map_iff _ _ _).mp hS_bob with ⟨xy, hxy_bob, rfl⟩
-        rcases (PMF.mem_support_map_iff _ _ _).mp hxy_bob with ⟨⟨⟨j, x'⟩, Svec⟩, hqb, rfl⟩
+        supp_cases hS_bob [νBob] with ⟨_, ⟨⟨⟨j, x'⟩, Svec⟩, hqb, rfl⟩, rfl⟩
         have hsent_all : ∀ j' : Fin kB, HasZeroSentinel (Svec j') := fun j' => by
           rcases (PMF.mem_support_map_iff _ _ _).mp (mem_support_bobElimDist hkB νr hqb j') with
             ⟨xyr, hxyr, hxyr_eq⟩
