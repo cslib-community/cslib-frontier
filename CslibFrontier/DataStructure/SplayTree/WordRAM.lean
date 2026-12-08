@@ -294,7 +294,7 @@ theorem splayAccessSeq_amortized_balance {w : ℕ} (xs : List ℕ)
   exact ⟨t, result, z, totalSteps, hseq, by linarith, hres, hzr⟩
 
 /-- Every key stored in a represented tree fits in a `w`-bit word whenever `Fits S.encode w s`. -/
-private theorem fits_of_mem_elements {w : ℕ} {s : State model (layout extra regs)}
+theorem fits_of_mem_elements {w : ℕ} {s : State model (layout extra regs)}
     {tree : BinaryTree (Label model extra)} {parent : Pointer}
     (rep : Represents s.heap parent tree) (fit : Fits (scalars (layout extra regs)).encode w s)
     {x : ℕ} (hx : x ∈ SearchTree.elements (keys tree)) :

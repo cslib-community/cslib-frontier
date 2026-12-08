@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Callable.Flat
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Original-parameter width, space and charge for callable products
@@ -91,25 +92,18 @@ theorem thin_timeBound {m N : ℕ} (qs : List (Fin N × Fin N)) (hN : D m ^ 18 �
       262144 * ((19 * m + 1 : ℕ) : ℝ) *
         (65 * ((D m : ℝ) ^ (-(1 / 18 : ℝ)) * (N : ℝ) ^ 2) + qs.length) := by
   have hNpos : 0 < N := (Nat.pow_pos (Nat.pow_pos (by decide : 0 < (4 : ℕ)))).trans_le hN
-  have hp := preparation_shape_le (show m ≤ 19 * m by omega) hNpos
-  have hpR : ((1 + N * D m : ℕ) : ℝ) ≤
-      ((5 * (numBands (19 * m) m N * 10 ^ (19 * m)) : ℕ) : ℝ) := by
-    exact_mod_cast ((Nat.le_add_right (1 + N * D m) (2 ^ (19 * m))).trans
-      (Nat.le_add_right _ (2 * numBands (19 * m) m N * 10 ^ (19 * m)))).trans hp
+  have hp := ((Nat.le_add_right (1 + N * D m) (2 ^ (19 * m))).trans
+    (Nat.le_add_right _ (2 * numBands (19 * m) m N * 10 ^ (19 * m)))).trans
+    (preparation_shape_le (show m ≤ 19 * m by omega) hNpos)
   have he := encodings_total_le m N hN
   have hlinear : ((N * D m + qs.length + 1 : ℕ) : ℝ) ≤
       10 * ((D m : ℝ) ^ (-(1 / 18 : ℝ)) * (N : ℝ) ^ 2) + qs.length := by
-    push_cast at hpR he ⊢
-    nlinarith only [hpR, he]
+    cast_linarith only [hp, he]
   have hbase := QueriedProduct.thin_timeBound m N qs hN hQ
-  have htime : ((timeBound (m := m) qs + 3 : ℕ) : ℝ) ≤
-      3 * ((QueriedProduct.timeBound (show m ≤ 19 * m by omega) qs + 1 : ℕ) : ℝ) +
-        2048 * ((N * D m + qs.length + 1 : ℕ) : ℝ) := by exact_mod_cast timeBound_le qs
   have hL : (1 : ℝ) ≤ ((19 * m + 1 : ℕ) : ℝ) := by norm_cast; omega
   have hG : 0 ≤ (D m : ℝ) ^ (-(1 / 18 : ℝ)) * (N : ℝ) ^ 2 := by positivity
-  have hQ0 : 0 ≤ (qs.length : ℝ) := Nat.cast_nonneg _
-  nlinarith only [htime, hbase, hlinear, mul_nonneg (sub_nonneg.mpr hL) hG,
-    mul_nonneg (sub_nonneg.mpr hL) hQ0, hG, hQ0]
+  cast_nlinarith only [timeBound_le (m := m) qs, hbase, hlinear, mul_nonneg (sub_nonneg.mpr hL) hG,
+    mul_nonneg (sub_nonneg.mpr hL) (Nat.cast_nonneg (α := ℝ) qs.length), hG]
 
 /-- Occurrence sparsity absorbs the duplicate charge and yields the complete charged saving. -/
 theorem thin_timeBound_sparse {m N : ℕ} (qs : List (Fin N × Fin N)) (hN : D m ^ 18 ≤ N)

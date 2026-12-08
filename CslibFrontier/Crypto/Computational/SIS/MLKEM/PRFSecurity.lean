@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.SIS.MLKEM.PRFExpansion
 public import CslibFrontier.Crypto.Computational.SIS.MLKEM.Asymptotic
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction
+import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.BitString.List
@@ -186,9 +187,7 @@ private theorem uniformOfFintype_map_counterWords (P : Params) {w count : ℕ}
   have hinj : Function.Injective fun i : Fin count =>
       BitString.ofList (nonceLen P) (nonceWord P i) := fun i j h => by
     refine Fin.ext (nonceWord_injOn P (Set.mem_Iic.mpr (by omega)) (Set.mem_Iic.mpr (by omega)) ?_)
-    rw [← BitString.ofFn_ofList (length_nonceWord P i),
-      ← BitString.ofFn_ofList (length_nonceWord P j)]
-    exact congrArg List.ofFn h
+    exact BitString.ofList_injOn (nonceLen P) (length_nonceWord P i) (length_nonceWord P j) h
   have h := BitString.uniformOfFintype_map_readPrefixes ⟨_, hinj⟩ (fun i => width i)
     fun i => hwidth i i.isLt
   rw [Fin.sum_univ_eq_sum_range (fun N => width N) count] at h

@@ -8,11 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.OneWay.Weak
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Probabilistic.CoinTape
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Sampling
@@ -23,6 +19,7 @@ import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Probability.BitString.List.All
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Yao's Weak-to-Strong One-Way Function Hardness Amplification
@@ -337,15 +334,7 @@ private theorem computable_plantedImage {α : Type} {input : α ↪ List Bool}
     ComputableInPolyTime
       (fun a => plantedImage k w f (n a) (j a) (y a) (Z a)) input encBits := by
   unfold plantedImage
-  apply ComputableInPolyTime.flatMapToBitsWithInput
-    (ComputableInPolyTime.range.comp (hk.comp hn))
-  have hfst := ComputableInPolyTime.fst input encUnary
-  have hsnd := ComputableInPolyTime.snd input encUnary
-  have hrow := ComputableInPolyTime.bitsRowWithInput
-    ((hw.comp hn).comp hfst) hsnd (hZ.comp hfst)
-  exact ComputableInPolyTime.ite_decide
-    (ComputableInPolyTime.unary_beq hsnd (hj.comp hfst))
-    (hy.comp hfst) (hf.comp hrow)
+  exact ComputableInPolyTime.flatMapToBitsWithInput (by polytime) (by polytime)
 
 private theorem computable_slotCand {α : Type} {input : α ↪ List Bool}
     {k w : ℕ → ℕ} {f : List Bool → List Bool}
@@ -363,17 +352,9 @@ private theorem computable_slotCand {α : Type} {input : α ↪ List Bool}
     ComputableInPolyTime
       (fun a => slotCand k w f evalA (n a) (y a) (seed a) (j a)) input encBits := by
   unfold slotCand
-  have hkw : ComputableInPolyTime (fun a => k (n a) * w (n a)) input encUnary :=
-    ComputableInPolyTime.unary_mul.comp ((hk.comp hn).prod (hw.comp hn))
-  have hZ : ComputableInPolyTime (fun a => (seed a).take (k (n a) * w (n a)))
-      input encBits :=
-    ComputableInPolyTime.bitsTakeWithInput hseed hkw
-  have hcoins : ComputableInPolyTime (fun a => (seed a).drop (k (n a) * w (n a)))
-      input encBits :=
-    ComputableInPolyTime.bitsDropWithInput hseed hkw
-  have hplant := computable_plantedImage hk hw hf hn hj hy hZ
-  have hout := hevalA.comp ((hn.prod hplant).prod hcoins)
-  exact ComputableInPolyTime.bitsRowWithInput (hw.comp hn) hj hout
+  have hplant := computable_plantedImage hk hw hf hn hj hy
+    (by polytime : ComputableInPolyTime (fun a => (seed a).take (k (n a) * w (n a))) input encBits)
+  polytime
 
 private theorem computable_megaTrial {α : Type} {input : α ↪ List Bool}
     {k w : ℕ → ℕ} {f : List Bool → List Bool}
@@ -391,12 +372,8 @@ private theorem computable_megaTrial {α : Type} {input : α ↪ List Bool}
       (fun a => megaTrial k w f evalA (n a) (y a) (seed a)) input encBits := by
   unfold megaTrial
   apply computable_pickPreimage hf hy
-  apply ComputableInPolyTime.mapWithInput (encA := encUnary)
-    (ComputableInPolyTime.range.comp (hk.comp hn))
-  have hfst := ComputableInPolyTime.fst input encUnary
-  have hsnd := ComputableInPolyTime.snd input encUnary
-  exact computable_slotCand hk hw hf hevalA
-    (hn.comp hfst) hsnd (hy.comp hfst) (hseed.comp hfst)
+  refine ComputableInPolyTime.mapWithInput (encA := encUnary) (by polytime) ?_
+  exact computable_slotCand hk hw hf hevalA (by polytime) (by polytime) (by polytime) (by polytime)
 
 private theorem computable_runTrials {α : Type} {input : α ↪ List Bool}
     {k w t seedLen : ℕ → ℕ} {f : List Bool → List Bool}
@@ -416,13 +393,8 @@ private theorem computable_runTrials {α : Type} {input : α ↪ List Bool}
       (fun a => runTrials k w t seedLen f evalA (n a) (y a) (allSeeds a)) input encBits := by
   unfold runTrials
   apply computable_pickPreimage hf hy
-  apply ComputableInPolyTime.mapWithInput (encA := encUnary)
-    (ComputableInPolyTime.range.comp (ht.comp hn))
-  have hfst := ComputableInPolyTime.fst input encUnary
-  have hsnd := ComputableInPolyTime.snd input encUnary
-  have hrow := ComputableInPolyTime.bitsRowWithInput
-    ((hseedLen.comp hn).comp hfst) hsnd (hallSeeds.comp hfst)
-  exact computable_megaTrial hk hw hf hevalA (hn.comp hfst) (hy.comp hfst) hrow
+  refine ComputableInPolyTime.mapWithInput (encA := encUnary) (by polytime) ?_
+  exact computable_megaTrial hk hw hf hevalA (by polytime) (by polytime) (by polytime)
 
 /-! ### Quantitative probability bounds at a fixed security parameter -/
 
@@ -630,24 +602,17 @@ theorem familyInversionGame_parallelCore_negligible {f : List Bool → List Bool
     runTrials k w t seedLen f evalA (N - 1) y <$>
       BitString.sampleList (t (N - 1) * seedLen (N - 1))
   have hB_ppt : IsPPT encBits B_inv := by
-    open ComputableInPolyTime in
-    have hw : ComputableInPolyTime w encUnary encUnary := unary_add' id' (const 1)
-    have hq : ComputableInPolyTime (fun N => q.eval N) encUnary encUnary := unary_eval q
-    have hk : ComputableInPolyTime k encUnary encUnary :=
-      unary_mul' (unary_mul' (const 2) (hq.comp hw)) hw
-    have ht : ComputableInPolyTime t encUnary encUnary := unary_mul'
-      (unary_mul' (const 4) (hq.comp hw)) (unary_mul' hk ((unary_pow (deg + 1)).comp hw))
-    have hseedLen : ComputableInPolyTime seedLen encUnary encUnary :=
-      unary_add' (unary_mul' hk hw) (unary_mul' (const cA) ((unary_pow dA).comp
-        (unary_add' (unary_add' (unary_mul' (const 2) id') (unary_mul' hk (houtLen.comp hw)))
-          (const 2))))
-    have hn : ComputableInPolyTime (fun pair : ℕ × List Bool => pair.1 - 1)
-        (encProd encUnary encBits) encUnary :=
-      unary_sub.comp ((fst encUnary encBits).prod (const 1))
-    have hfst2 := fst (encProd encUnary encBits) encBits
-    exact IsPPTOn.isPPT (IsPPTOn.map_with ((unary_mul' ht hseedLen).comp hn).sampleList
-      (computable_runTrials hk hw ht hseedLen hweak.polyTime hevalA (hn.comp hfst2)
-        ((snd encUnary encBits).comp hfst2) (snd _ encBits)))
+    have hq : ComputableInPolyTime (fun N => q.eval N) encUnary encUnary :=
+      ComputableInPolyTime.unary_eval q
+    have hw : ComputableInPolyTime w encUnary encUnary := by polytime [w]
+    have hk : ComputableInPolyTime k encUnary encUnary := by polytime [k]
+    have ht : ComputableInPolyTime t encUnary encUnary := by polytime [t, p]
+    have hseedLen : ComputableInPolyTime seedLen encUnary encUnary := by polytime [seedLen, B]
+    exact IsPPTOn.isPPT (IsPPTOn.map_with
+      (ComputableInPolyTime.sampleList
+        (count := fun pair : ℕ × List Bool => t (pair.1 - 1) * seedLen (pair.1 - 1)) (by polytime))
+      (computable_runTrials hk hw ht hseedLen hweak.polyTime hevalA
+        (by polytime) (by polytime) (by polytime)))
   have hweak_w : ∀ᶠ n in atTop,
       (Game.succProbability (ProbComp.eval (inversionGame f B_inv (w n))) : ℝ) <
         1 - 1 / ((q.eval (w n) : ℕ) : ℝ) :=
@@ -710,23 +675,16 @@ theorem WeakOneWay.exists_oneWay {f : List Bool → List Bool} (hf : WeakOneWay 
   have hm_ge : ∀ n, n + 1 ≤ m n := fun n =>
     Nat.le_mul_of_pos_left (w n)
       (Nat.mul_pos (Nat.mul_pos (by decide) (hq_pos (w n))) (Nat.succ_pos n))
-  have hw_comp : ComputableInPolyTime w encUnary encUnary :=
-    ComputableInPolyTime.unary_add' .id' (.const 1)
-  have hk_comp : ComputableInPolyTime k encUnary encUnary := .unary_mul'
-    (.unary_mul' (.const 2) ((ComputableInPolyTime.unary_eval q).comp hw_comp)) hw_comp
+  have hw_comp : ComputableInPolyTime w encUnary encUnary := by polytime [w]
+  have hk_comp : ComputableInPolyTime k encUnary encUnary := by
+    have := ComputableInPolyTime.unary_eval q
+    polytime [k]
   have hcore_comp : ComputableInPolyTime
       (fun p : ℕ × List Bool => OneWayAmplification.parallelCore k w g p.1 p.2)
       (encProd encUnary encBits) encBits := by
     unfold OneWayAmplification.parallelCore
-    have hfst := ComputableInPolyTime.fst encUnary encBits
-    have hsnd := ComputableInPolyTime.snd encUnary encBits
-    apply ComputableInPolyTime.flatMapToBitsWithInput
-      (ComputableInPolyTime.range.comp (hk_comp.comp hfst))
-    have hfst2 := ComputableInPolyTime.fst (encProd encUnary encBits) encUnary
-    have hsnd2 := ComputableInPolyTime.snd (encProd encUnary encBits) encUnary
-    have hrow := ComputableInPolyTime.bitsRowWithInput
-      ((hw_comp.comp hfst).comp hfst2) hsnd2 (hsnd.comp hfst2)
-    exact hg_at.polyTime.comp hrow
+    have := hg_at.polyTime
+    exact ComputableInPolyTime.flatMapToBitsWithInput (by polytime) (by polytime)
   refine ⟨OneWayReindex.reindex m (OneWayAmplification.parallelCore k w g), ?_⟩
   exact OneWayReindex.oneWay (hk_comp.unary_mul' hw_comp) hm_ge hcore_comp fun A hA =>
     OneWayAmplification.familyInversionGame_parallelCore_negligible

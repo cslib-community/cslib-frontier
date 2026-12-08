@@ -49,6 +49,9 @@ encryption channel encrypts the all-zero message, and ideal decryption always re
   ciphertext-integrity winning probability equals a real/ideal advantage.
 * `Cslib.Crypto.SymmetricCipher.advantage_aeRealGame_aeIdealGame_le`: the real/ideal advantage is
   at most a CCA advantage plus a polynomial multiple of a ciphertext-integrity winning probability.
+* `Cslib.Crypto.SymmetricCipher.isEncryptionQueryBounded_cpaToAEAdversary` and its
+  encryption/decryption analogues for `ciToAEAdversary` and `aeToCCAAdversary`: query counts of
+  the three reductions.
 * `Cslib.Crypto.SymmetricCipher.realIdealAE_iff_indcca_and_encForge`: real/ideal security is
   equivalent to `INDCCA` together with unforgeability for a fresh plaintext (`EncForge`).
 * `Cslib.Crypto.SymmetricCipher.realIdealAE_iff_indcca_and_ciphertextIntegrity` and
@@ -258,6 +261,44 @@ theorem isOraclePPT_cpaToAEAdversary {ctBound : ℕ → ℕ}
   unfold cpaToAEAdversary
   simpa only [bind_pure_comp] using (hrun.map (ComputableInPolyTime.fst _ _)).isOraclePPT
 
+/-- `cpaToAEAdversary` answers each CPA request with at most one encryption request, so a cost
+`c` per channel is bounded by `c false` per CPA query. -/
+private theorem isCostBounded_cpaToAEAdversary (c : Bool → ℕ) (ctBound : ℕ → ℕ) (bit : Bool)
+    {adversary : OracleDistinguisher} {n Q : ℕ} (aux : List Bool)
+    (hq : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) fun _ : Unit × List Bool => c false)
+      (adversary n []) Q) :
+    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) fun req : Bool × List Bool => c req.1)
+      (cpaToAEAdversary ctBound bit adversary n aux) Q := by
+  dsimp only [cpaToAEAdversary]
+  refine (OracleComp.IsCostBounded.bind (n := Q) (m := 0) ?_ fun _ => .pure _ 0).mono (by omega)
+  refine ProbOracleComp.IsCostBounded.run_interpret (cost := fun _ => c false) (fun req _ => ?_)
+    hq ()
+  dsimp only [cpaToAEHandler, StateT.run]
+  by_cases hcond : ((undelimit req.2).length == n && (dropDelimited req.2).length == n) = true
+  · simp only [hcond, ↓reduceIte]
+    rw [OracleComp.isCostBounded_map_iff, OracleComp.isCostBounded_map_iff]
+    refine (OracleComp.IsCostBounded.liftBind_iff).mpr ⟨?_, fun _ => .pure _ _⟩
+    simp
+  · simp only [hcond, Bool.false_eq_true, ↓reduceIte]
+    exact .pure _ _
+
+/-- `cpaToAEAdversary` makes at most `Qe` encryption queries when `adversary` makes at most
+`Qe` CPA queries. -/
+theorem isEncryptionQueryBounded_cpaToAEAdversary (ctBound : ℕ → ℕ) (bit : Bool)
+    {adversary : OracleDistinguisher} {n Qe : ℕ} (aux : List Bool)
+    (hq : (adversary n []).IsQueryBounded Qe) :
+    IsEncryptionQueryBounded
+      (cpaToAEAdversary ctBound bit adversary n aux) Qe :=
+  isCostBounded_cpaToAEAdversary (fun b => if b then 0 else 1) ctBound bit aux hq
+
+/-- `cpaToAEAdversary` issues `0` decryption queries. -/
+theorem isDecryptionQueryBounded_cpaToAEAdversary (ctBound : ℕ → ℕ) (bit : Bool)
+    (adversary : OracleDistinguisher) (n : ℕ) (aux : List Bool) :
+    IsDecryptionQueryBounded
+      (cpaToAEAdversary ctBound bit adversary n aux) 0 :=
+  isCostBounded_cpaToAEAdversary (fun b => if b then 1 else 0) ctBound bit aux
+    (OracleComp.IsCostBounded.of_forall_cost_eq_zero (fun q => by cases q <;> rfl) _)
+
 /-- One step of `cpaToAEHandler` against the real oracle, after forgetting all state, is one step
 of the left-or-right CPA encryption oracle. -/
 private theorem map_runWith_cpaToAEHandler (E : SymmetricCipher) (ctBound : ℕ → ℕ) (bit : Bool)
@@ -415,6 +456,45 @@ theorem isOraclePPT_ciToAEAdversary {ctBound : ℕ → ℕ}
       (by fun_prop)
   unfold ciToAEAdversary
   simpa only [bind_pure_comp] using (hrun.bind_with hcont).isOraclePPT
+
+/-- `ciToAEAdversary` forwards each CI encryption request as one encryption request and then makes
+one decryption request, so a cost `c` per channel is at most `Q + c true` when the CI adversary
+costs at most `Q` at `c false` per query. -/
+private theorem isCostBounded_ciToAEAdversary (c : Bool → ℕ) (ctBound : ℕ → ℕ)
+    {adversary : CIAdversary} {n Q : ℕ} (aux : List Bool)
+    (hq : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) fun _ : Unit × List Bool => c false)
+      (adversary n []) Q) :
+    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) fun req : Bool × List Bool => c req.1)
+      (ciToAEAdversary ctBound adversary n aux) (Q + c true) := by
+  dsimp only [ciToAEAdversary]
+  refine OracleComp.IsCostBounded.bind (n := Q) (m := c true) ?_ fun out => ?_
+  · refine ProbOracleComp.IsCostBounded.run_interpret (cost := fun _ => c false)
+      (fun req _ => ?_) hq ()
+    dsimp only [ciToAEHandler, StateT.run]
+    rw [OracleComp.isCostBounded_map_iff, OracleComp.isCostBounded_map_iff]
+    refine (OracleComp.IsCostBounded.liftBind_iff).mpr ⟨?_, fun _ => .pure _ _⟩
+    simp
+  · refine (OracleComp.IsCostBounded.bind (n := c true) (m := 0) ?_ fun _ => .pure _ 0).mono
+      (by omega)
+    rw [OracleComp.isCostBounded_map_iff]
+    refine (OracleComp.IsCostBounded.liftBind_iff).mpr ⟨?_, fun _ => .pure _ _⟩
+    simp
+
+/-- `ciToAEAdversary` makes at most `Qe` encryption queries when `adversary` makes at most `Qe`
+CI encryption queries. -/
+theorem isEncryptionQueryBounded_ciToAEAdversary (ctBound : ℕ → ℕ)
+    {adversary : CIAdversary} {n Qe : ℕ} (aux : List Bool)
+    (hq : (adversary n []).IsQueryBounded Qe) :
+    IsEncryptionQueryBounded (ciToAEAdversary ctBound adversary n aux) Qe :=
+  (isCostBounded_ciToAEAdversary (fun b => if b then 0 else 1) ctBound aux hq).mono (by simp)
+
+/-- `ciToAEAdversary` issues at most `1` decryption query. -/
+theorem isDecryptionQueryBounded_ciToAEAdversary (ctBound : ℕ → ℕ)
+    (adversary : CIAdversary) (n : ℕ) (aux : List Bool) :
+    IsDecryptionQueryBounded (ciToAEAdversary ctBound adversary n aux) 1 :=
+  (isCostBounded_ciToAEAdversary (fun b => if b then 1 else 0) ctBound aux
+    (OracleComp.IsCostBounded.of_forall_cost_eq_zero (fun q => by cases q <;> rfl) _)).mono
+    (by simp)
 
 /-- One step of the CI encryption oracle, with its ciphertext log paired with the handler's unit
 state, is one step of `ciToAEHandler` against the real oracle. -/
@@ -608,6 +688,42 @@ theorem isOraclePPT_aeToCCAAdversary {ctBound : ℕ → ℕ} {decBound : ℕ →
     length_of_mem_support_aeToCCAHandler
   unfold aeToCCAAdversary
   simpa only [bind_pure_comp] using (hrun.map (ComputableInPolyTime.fst _ _)).isOraclePPT
+
+/-- `aeToCCAAdversary` forwards encryption and decryption requests channel by channel, so it
+preserves every cost that depends only on the channel. -/
+private theorem isCostBounded_aeToCCAAdversary (c : Bool → ℕ) (ctBound : ℕ → ℕ)
+    (decBound : ℕ → List Bool → ℕ) {adversary : CCAAdversary} {n Q : ℕ} (aux : List Bool)
+    (hq : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) fun req : Bool × List Bool => c req.1)
+      (adversary n []) Q) :
+    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) fun req : Bool × List Bool => c req.1)
+      (aeToCCAAdversary ctBound decBound adversary n aux) Q := by
+  dsimp only [aeToCCAAdversary]
+  refine (OracleComp.IsCostBounded.bind (n := Q) (m := 0) ?_ fun _ => .pure _ 0).mono (by omega)
+  refine ProbOracleComp.IsCostBounded.run_interpret
+    (cost' := fun req : Bool × List Bool => c req.1)
+    (cost := fun req : Bool × List Bool => c req.1) (fun req _ => ?_) hq ()
+  dsimp only [aeToCCAHandler, StateT.run]
+  split_ifs with hdec
+  all_goals
+    rw [OracleComp.isCostBounded_map_iff, OracleComp.isCostBounded_map_iff]
+    refine (OracleComp.IsCostBounded.liftBind_iff).mpr ⟨?_, fun _ => .pure _ _⟩
+    simp [hdec]
+
+/-- `aeToCCAAdversary` preserves encryption-query budgets. -/
+theorem isEncryptionQueryBounded_aeToCCAAdversary (ctBound : ℕ → ℕ)
+    (decBound : ℕ → List Bool → ℕ) {adversary : CCAAdversary} {n Qe : ℕ} (aux : List Bool)
+    (hq : IsEncryptionQueryBounded (adversary n []) Qe) :
+    IsEncryptionQueryBounded
+      (aeToCCAAdversary ctBound decBound adversary n aux) Qe :=
+  isCostBounded_aeToCCAAdversary (fun b => if b then 0 else 1) ctBound decBound aux hq
+
+/-- `aeToCCAAdversary` preserves decryption-query budgets. -/
+theorem isDecryptionQueryBounded_aeToCCAAdversary (ctBound : ℕ → ℕ)
+    (decBound : ℕ → List Bool → ℕ) {adversary : CCAAdversary} {n Qd : ℕ} (aux : List Bool)
+    (hq : IsDecryptionQueryBounded (adversary n []) Qd) :
+    IsDecryptionQueryBounded
+      (aeToCCAAdversary ctBound decBound adversary n aux) Qd :=
+  isCostBounded_aeToCCAAdversary (fun b => if b then 1 else 0) ctBound decBound aux hq
 
 /-- One step of the real oracle, with its record paired with the handler's unit state, is one step
 of `aeToCCAHandler` against the CCA oracle with challenge bit `false`. -/

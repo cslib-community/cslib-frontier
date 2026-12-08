@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctProg
+import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.UpdateSimp
@@ -512,10 +513,8 @@ theorem ntails_lt_maxTailItems_of_r_lt {n_max : ℕ} {gm : ℕ → ℕ} {b : ℕ
     refine Finset.mem_erase.mpr ⟨fun heq => (htail.owner_valid t ht).2.1.ne ?_,
       Finset.mem_range.mpr (htail.owner_lt_maxTailItems ht)⟩
     rw [heq, (mul_add_div_mod_of_lt hr_lt).1, (mul_add_div_mod_of_lt hr_lt).2]
-  have hcard := Finset.card_le_card hsub
-  rw [Finset.card_image_of_injOn hinj, Finset.card_range,
-    Finset.card_erase_of_mem (Finset.mem_range.mpr hd_new_lt), Finset.card_range] at hcard
-  omega
+  finset_card [Finset.card_image_of_injOn hinj, Finset.card_range (gm 1),
+    Finset.card_range (maxTailItems n_max), (Finset.mem_range.mpr hd_new_lt : d_new ∈ _)]
 
 /-- Parameter-free `Memory.Prog` operation appending one tail item to bucket `b = dictReadIdx d`
 at `base = dictReadBase d`. -/

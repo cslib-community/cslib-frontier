@@ -20,9 +20,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
-import CslibFrontier.Crypto.Game.FourHop
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Tactic.GameHop
 
 /-!
 # Security against guessing Internet roulette outcomes
@@ -408,15 +408,14 @@ theorem rouletteDEMAdvantage_le_demKeyGame_add (width keyLen : ℕ → ℕ)
         (demKeyGame keyLen encryptSym (rouletteToDEMAdversary width A) false n)
         (demKeyGame keyLen encryptSym (rouletteToDEMAdversary width A) true n) +
         (74 : ℝ≥0) / 2 ^ width n := by
-  let E : Cipher (List Bool) (Fin 37) (List Bool) := wordCipher encryptSym (fun _ _ _ => none) n
-  let sampleKey := BitString.sampleList (keyLen n)
-  have h0 := (Game.advantage_comm _ _).trans_le
-    (advantage_demKeyGame_rouletteMod_le width keyLen encryptSym A false n)
-  have h1 := (Game.advantage_comm _ _).trans_le
-    (advantage_demKeyGame_rouletteMod_le width keyLen encryptSym A true n)
-  change rouletteAdvantage E sampleKey (A n) ≤ _
+  let g b := ProbComp.eval (demKeyGame keyLen encryptSym (rouletteToDEMAdversary width A) b n)
+  change rouletteAdvantage (wordCipher encryptSym (fun _ _ _ => none) n)
+    (BitString.sampleList (keyLen n)) (A n) ≤ _
   rw [rouletteAdvantage_eq_advantage_ideal]
-  exact (Game.advantage_four_hop_le h0 h1).trans_eq (by ring)
+  unfold Experiment.advantage
+  game_trans [g false, g true] using [
+    by exact Game.advantage_comm _ _ ▸ advantage_demKeyGame_rouletteMod_le _ _ _ A false n, le_rfl,
+    by exact advantage_demKeyGame_rouletteMod_le _ _ _ A true n]
 
 /-- Asymptotic Theorem 2.9 ([BonehShoup2023], Section 2.2.4, p. 23): under
 `DEMOneTimeKeyINDCPAOf encIndex keyLen encryptSym`, every uniform strict PPT adversary

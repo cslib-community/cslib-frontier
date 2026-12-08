@@ -289,6 +289,28 @@ uniform challenges over `[Fintype E] [Nonempty E]`. -/
   sampleCommit := fun _ => sampleCommit
   sampleChallenge := fun _ => ProbComp.uniform E
 
+/-- Packages `SigmaZKSecurity` for the fixed uniform-challenge `constParams R P sampleCommit`
+with zero simulation error and single-challenge atom `(Fintype.card E : ℝ≥0)⁻¹`. -/
+theorem sigmaZKSecurity_const {W X T E Z : Type} [Fintype E] [Nonempty E]
+    {R : W → X → Prop} (P : SigmaProtocol W X T E Z)
+    (sampleCommit : W → X → ProbComp (T × P.State))
+    (simComp : X → E → ProbComp (T × Z))
+    (hcom : P.CommitRealizedBy sampleCommit)
+    {extract : X → T → E → Z → E → Z → W} (hsound : P.SpecialSoundness R extract)
+    {simulate : X → E → PMF (T × Z)} (hhvzk : P.SpecialHVZK R simulate)
+    (hsim : ∀ x e, (simComp x e).eval = simulate x e) :
+    SigmaZKSecurity (constParams R P sampleCommit) (fun _ => simComp)
+      (fun _ => 0) (fun _ => (Fintype.card E : ℝ≥0)⁻¹) where
+  commit_realized := fun _ => hcom
+  sound := fun _ => ⟨extract, hsound⟩
+  hvzk := fun _ w x hR e => by
+    rw [constParams, hsim x e, hhvzk.transcript_eq w x hR e]
+    exact CloseTo.refl _
+  challenge_atom := fun _ e => by
+    rw [constParams, ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_apply]
+    have hne : (Fintype.card E : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+    rw [ENNReal.coe_inv hne, ENNReal.coe_natCast]
+
 /-- Concrete UC realization of `fzkMembership R` for any fixed 2-special-sound,
 perfect-special-HVZK Sigma protocol `P` with uniform challenges over `E`: achieves `RealizesWithin`
 with distinguishing advantage at most the uniform challenge atom `(Fintype.card E : ℝ≥0)⁻¹`. -/
@@ -305,16 +327,7 @@ theorem realizesWithin_sigmaZK_const {W X T E Z : Type} [Fintype E] [Nonempty E]
     RealizesWithin (sigmaZKProtocol (constParams R P sampleCommit)) (fzkMembership R)
       (compSimPoly (1 + Polynomial.C bSim + 2))
       (fun _ _ _ => (Fintype.card E : ℝ≥0)⁻¹) := by
-  have hsec : SigmaZKSecurity (constParams R P sampleCommit) (fun _ => simComp)
-      (fun _ => 0) (fun _ => (Fintype.card E : ℝ≥0)⁻¹) := {
-    commit_realized := fun _ => hcom
-    sound := fun _ => ⟨extract, hsound⟩
-    hvzk := fun _ w x hR e => by
-      rw [constParams, hsim x e, hhvzk.transcript_eq w x hR e]; exact CloseTo.refl _
-    challenge_atom := fun _ e => by
-      rw [constParams, ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_apply]
-      have hne : (Fintype.card E : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-      rw [ENNReal.coe_inv hne, ENNReal.coe_natCast] }
+  have hsec := sigmaZKSecurity_const P sampleCommit simComp hcom hsound hhvzk hsim
   have h := realizesWithin_sigmaZK (constParams R P sampleCommit) hsec (pCh := 1)
     (pSim := Polynomial.C bSim)
     (fun _ => by simpa [constParams] using ProbComp.isQueryBounded_uniform E)

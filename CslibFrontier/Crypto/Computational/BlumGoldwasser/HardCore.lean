@@ -18,6 +18,7 @@ import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformSubset
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -208,10 +209,7 @@ theorem advantage_rabinSample_qr_le (d : BlumDesc) {n : ℕ}
   rw [Probability.PMF.uniformOfFintype_fin_bind (M := d.modulus) (f := f)] at h1
   have h2 := (Game.advantage_bind_units_le d.modulus fun x => f x.val).trans
     (sub_totient_div_lt d.hp d.hq d.hpq hsize.1 hsize.2).le
-  calc _ ≤ _ := Game.advantage_triangle _
-        ((PMF.uniformOfFintype (ZMod d.modulus)).bind fun x => f x.val) _
-    _ ≤ 1 / 2 ^ n + 4 / 2 ^ n := add_le_add h1 h2
-    _ = 5 / 2 ^ n := by ring
+  game_trans [(PMF.uniformOfFintype (ZMod d.modulus)).bind fun x => f x.val] using [h1, h2]
 
 /-! ### Parity-prediction game and Goldreich–Levin Rabin inverter -/
 
@@ -660,9 +658,8 @@ private theorem guessingAdvantage_rabinParityGame_le {gen : BlumGen}
   have hsplit := qrSigned_eq_flip_mix gen evaluate c d degree n
   have hadv : Game.advantage (rabinInversionGame gen inv n) qrSigned ≤ 5 / 2 ^ n := by
     unfold rabinInversionGame qrSigned
-    simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-    refine Game.advantage_bind_le_of_support _ _ _ fun desc hdesc => ?_
-    exact advantage_rabinSample_qr_le desc (hsize n desc hdesc) fun y =>
+    peel_binds desc
+    exact advantage_rabinSample_qr_le desc (hsize n desc desc_mem) fun y =>
       (ProbComp.eval (inv n (desc.modulus, y))).bind fun x' =>
         PMF.pure (decide (rabinEval desc.modulus x' = y))
   have hadv_r : |(rabinInversionGame gen inv n true).toReal - (qrSigned true).toReal| ≤

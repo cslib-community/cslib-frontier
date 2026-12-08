@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.GenericRAM.Native.BooleanFold
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 public import CslibFrontier.Computability.PolyTime.CNF.SparsePolyCompile
 public import CslibFrontier.Foundations.BooleanAnalysis.SparseEquations
-public import CslibFrontier.Foundations.Data.List.Range
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Fintype.Card
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
@@ -22,9 +21,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Tactic.EncLen
-import Mathlib.Data.Finset.Card
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Data.Fintype.BigOperators
 import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Foundations.Data.List.Range
 import Mathlib.Data.List.GetD
 import Mathlib.Data.Nat.Size
 import Mathlib.Order.Interval.Finset.Nat
@@ -227,10 +227,9 @@ theorem relabelFreeVar_strictMono {S : List ℕ} (hS : S.Nodup) {u v : ℕ}
     · exact Finset.mem_union_left _
         (List.mem_toFinset.mpr (List.mem_filter.mpr ⟨hsS, decide_eq_true hsu⟩))
     · exact Finset.mem_union_right _ (Finset.mem_Ioo.mpr ⟨hus, of_decide_eq_true hsv⟩)
-  have hcard_v : (S.filter (· < v)).length ≤ (S.filter (· < u)).length + (v - u - 1) := by
-    rw [← List.toFinset_card_of_nodup (hS.filter _), ← List.toFinset_card_of_nodup (hS.filter _)]
-    exact (Finset.card_le_card hsub).trans ((Finset.card_union_le _ _).trans (by rw [Nat.card_Ioo]))
-  simp only [relabelFreeVar]; omega
+  finset_card [relabelFreeVar, Nat.card_Ioo u v,
+    List.toFinset_card_of_nodup (hS.filter (· < v)),
+    List.toFinset_card_of_nodup (hS.filter (· < u))]
 
 /-- For `S.Nodup` in `< n`, every free variable `u < n` outside `S` maps below `n - S.length`. -/
 theorem relabelFreeVar_lt_sub {n : ℕ} {S : List ℕ} (hS : S.Nodup) (hSn : ∀ s ∈ S, s < n)

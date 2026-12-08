@@ -18,11 +18,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.De
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 public import Mathlib.Data.FinEnum
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Foundations.Control.Monad.StateT
 import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # The certified IND-CPA reductions of the word-level Fujisaki–Okamoto families
@@ -254,8 +252,8 @@ theorem IsEfficient.computableInPolyTime_isHQuery {P : WordPKE} (hP : P.IsEffici
       (fun x : ℕ × List Bool => encHQuery (false, (hQueryDecoder.decode x.2).2) == x.2)
       (encProd encUnary encBits) encBool :=
     ComputableInPolyTime.beq
-      ((ComputableInPolyTime.prod (.const false) (by polytime)).encoding_comp) (by polytime)
-  exact (hcanon.bool_and' (by polytime)).bool_and' (by polytime)
+      ((ComputableInPolyTime.prod (.const false) (by realize_ppt)).encoding_comp) (by realize_ppt)
+  realize_ppt
 
 /-! ### Certificates -/
 
@@ -280,10 +278,9 @@ private theorem isPPTOn_zoomMemoize {Key : Type} [DecidableEq Key]
     IsPPTOn input (encProd encBits encSimState) (fun a =>
       RandomOracle.zoomStateT get set (memoize (fun _ => BitString.sampleList (len a)) (key a))
         (st a)) := by
-  refine ((IsPPTOn.memoize (compute := fun a _ => BitString.sampleList (len a))
-    (query := key) (cache := fun a => get (st a)) hlen.sampleList hkey (hget.comp hst)).map_with
-      (f := fun a p => (p.1, set (st a) p.2)) (by polytime)).congr fun a => ?_
-  simp [RandomOracle.zoomStateT, bind_pure_comp]
+  have := IsPPTOn.memoize (compute := fun a _ => BitString.sampleList (len a))
+    (query := key) (cache := fun a => get (st a)) hlen.sampleList hkey (hget.comp hst)
+  realize_ppt [RandomOracle.zoomStateT]
 
 /-- The simulator state `SimState` over words. -/
 local notation "WState" => SimState (List Bool) (List Bool) (List Bool) (List Bool)
@@ -408,7 +405,7 @@ theorem IsEfficient.isPPTOn_simFilterWordHandler {P : WordPKE} (hP : P.IsEfficie
   have hisH := hP.computableInPolyTime_isHQuery
   have := hQueryDecoder.computableInPolyTime
   have hall : IsPPTOn encSimCall (encProd encBits encSimState) (simCallExplicit P keyLen d) := by
-    ppt [simCallExplicit]
+    realize_ppt [simCallExplicit]
   exact hall.congr fun x => by rw [simFilterWordHandler_eq_explicit]
 
 /-! ### Resource bounds of one simulator call -/
@@ -584,7 +581,7 @@ theorem IsEfficient.isPPT_romFilterCpaReductionWord {P : WordPKE} (hP : P.IsEffi
     (P.romFilterCpaReductionWord keyLen d A).IsPPT encBits where
   choose := by
     have ⟨hmsgLen, _, _, _, _, _⟩ := hP
-    ppt [romFilterCpaReductionWord]
+    realize_ppt [romFilterCpaReductionWord]
   guess := by
     change IsPPTOn Encryption.encGuessInput encBool (fun x =>
       (P.romFilterCpaReductionWord keyLen d A).guess x.1 x.2.1 x.2.2)
@@ -596,11 +593,8 @@ theorem IsEfficient.isPPT_romFilterCpaReductionWord {P : WordPKE} (hP : P.IsEffi
         (fun z : ((ℕ × List Bool × List Bool) × List Bool) × (CCAOp × List Bool) × WState =>
           P.simFilterWordHandler keyLen d z.1.1.1 (D.decode z.1.1.2.1).1
             z.1.1.2.2 z.2.1 z.2.2) := by
-      refine (hP.isPPTOn_simFilterWordHandler hkeyLen hd).preprocess
-        (prepare := fun z : ((ℕ × List Bool × List Bool) × List Bool) × (CCAOp × List Bool) ×
-            WState =>
-          ((z.1.1.1, (D.decode z.1.1.2.1).1, z.1.1.2.2), z.2.1, z.2.2)) ?_
-      polytime
+      have := hP.isPPTOn_simFilterWordHandler hkeyLen hd
+      realize_ppt [encHandlerCall, encGuessKey, Encryption.encGuessInput]
     have hrun := hA.run_interpret_preprocess (operationEncoding := encFinEnum CCAOp)
       (stateEncoding := encSimState)
       (handler := fun (c : (ℕ × List Bool × List Bool) × List Bool) request st =>
@@ -610,12 +604,12 @@ theorem IsEfficient.isPPT_romFilterCpaReductionWord {P : WordPKE} (hP : P.IsEffi
       (initial := fun _ => {})
       (resources := fun (c : (ℕ × List Bool × List Bool) × List Bool) w =>
         16 * w.length + 8 * (P.coinLen c.1.1 + keyLen c.1.1) + 13)
-      (by polytime)
+      (by realize_ppt [encGuessKey, Encryption.encGuessInput])
       hhandler (.const _)
       (fun (c : (ℕ × List Bool × List Bool) × List Bool) st =>
         CachesBounded (P.coinLen c.1.1 + keyLen c.1.1) st)
       (fun _ => ⟨by simp, by simp, by simp⟩)
-      (by polytime)
+      (by realize_ppt [encGuessKey, Encryption.encGuessInput])
       (fun c request st hst result hresult => by
         have hx := simFilterWordHandler_eq_explicit P keyLen d
           ((c.1.1, (D.decode c.1.2.1).1, c.1.2.2), request, st)
@@ -630,20 +624,9 @@ theorem IsEfficient.isPPT_romFilterCpaReductionWord {P : WordPKE} (hP : P.IsEffi
           (q.2.2.gCache.lookup (D.decode q.1.1.2.1).2).isSome)
         (encProd encGuessKey (encProd encBool encSimState)) encBool := by
       simp only [lookup_isSome_eq_any]
-      exact ComputableInPolyTime.anyWithInput (by polytime) (by polytime)
-    have hall := IsPPTOn.bind_with
-      (first := fun x : ℕ × List Bool × List Bool => BitString.sampleList (keyLen x.1))
-      (second := fun x kStar =>
-        (fun q : Bool × WState => (q.2.gCache.lookup (D.decode x.2.1).2).isSome) <$>
-          (OracleComp.interpret
-            (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifFin n)) fun request st =>
-              P.simFilterWordHandler keyLen d x.1 (D.decode x.2.1).1 x.2.2 request st)
-            (A x.1 (Encryption.encKEMChallenge ((D.decode x.2.1).1, kStar, x.2.2)))).run {})
-      (by ppt) (hrun.map_with (f := fun c q => (q.2.gCache.lookup (D.decode c.1.2.1).2).isSome)
-        hlookup)
-    refine hall.congr fun x => ?_
-    simp only [romFilterCpaReductionWord, simFilterWordHit, bind_pure_comp]
-    rfl
+      exact ComputableInPolyTime.anyWithInput (by realize_ppt [encGuessKey])
+        (by realize_ppt [encGuessKey])
+    realize_ppt [romFilterCpaReductionWord, simFilterWordHit, Encryption.encGuessInput]
 
 /-- The input `(n, pk, gCache, c)` of a decapsulation filter. -/
 local notation "FilterInput" => ℕ × List Bool × List (List Bool × List Bool) × List Bool
@@ -662,10 +645,10 @@ private theorem IsEfficient.computableInPolyTime_simBotCheck {P : WordPKE}
   have hfind : ComputableInPolyTime (fun p : FilterInput × Entry => p.1.2.2.1.find? fun e =>
       decide (p.2.1 = e.1)) (encProd encFilterInput (encProd encBits encBits))
       (encSilentOption (encProd encBits encBits)) :=
-    ComputableInPolyTime.findWithInput (by polytime) (by polytime)
+    ComputableInPolyTime.findWithInput (by realize_ppt) (by realize_ppt)
   have htest := ComputableInPolyTime.optionElimWithInput (body := fun (p : FilterInput × Entry)
       (e : Entry) => decide (P.encDet p.1.1 p.1.2.1 p.2.1 e.2 = p.1.2.2.2)) hfind
-    (.const false) (by polytime)
+    (.const false) (by realize_ppt)
   have heq : (fun x : FilterInput => Scheme.simBotCheck (P.toExplicitCoin x.1) x.2.1 x.2.2.1
       x.2.2.2) = fun x => x.2.2.1.any fun p => (x.2.2.1.find? fun e => decide (p.1 = e.1)).elim
         false fun e => decide (P.encDet x.1 x.2.1 p.1 e.2 = x.2.2.2) := by
@@ -676,7 +659,7 @@ private theorem IsEfficient.computableInPolyTime_simBotCheck {P : WordPKE}
   change ComputableInPolyTime (fun x : FilterInput => Scheme.simBotCheck (P.toExplicitCoin x.1)
     x.2.1 x.2.2.1 x.2.2.2) encFilterInput encBool
   rw [heq]
-  exact ComputableInPolyTime.anyWithInput (by polytime) htest
+  exact ComputableInPolyTime.anyWithInput (by realize_ppt) htest
 
 /-- **The `FO^⊥` reduction is uniform strict PPT.** For an efficient PKE family and a
 polynomial-time key length, the word-level IND-CPA reduction `romBotCpaReductionWord A` of every

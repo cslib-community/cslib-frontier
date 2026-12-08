@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.MLDSA.QuantumCommitmentRegister
 public import CslibFrontier.Crypto.Computational.MLDSA.SigningROM
 public import CslibFrontier.Languages.Probabilistic.Oracle.EvalPure
 public import CslibFrontier.Languages.Probabilistic.QueriesWith
+import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Languages.Probabilistic.Traverse.FindM
 import CslibFrontier.Probability.PMF.Union
 
@@ -395,9 +396,10 @@ theorem maskCommitmentAddress_mass_le (s : Level) (A : PublicMatrix s) (m : BitS
       PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_map_apply]
     apply mask.toOuterMeasure.mono
     intro z hz
-    have bits := congrArg List.ofFn (hz : addr z = addr y)
-    simp only [addr, maskCommitmentAddress, BitString.ofFn_ofList
-      (commitmentInput_length s _ List.length_ofFn)] at bits
+    have bits := BitString.ofList_injOn s.commitmentInputBits
+      (commitmentInput_length s (w z) (μ := List.ofFn m) List.length_ofFn)
+      (commitmentInput_length s (w y) (μ := List.ofFn m) List.length_ofFn)
+      (hz : addr z = addr y)
     have range (v : Fin s.params.ℓ → Poly) (j k) : 0 ≤ w v j k ∧
         w v j k < (((s.params.q - 1) / (2 * s.params.γ₂) : ℕ) : ℤ) :=
       ⟨highBits_nonneg (by cases s <;> decide) _,

@@ -105,8 +105,8 @@ theorem exists_first_decision {M : MultiTapeTM k Bool Q} {A : ℕ → ℕ → �
     OuterSearch.exists_first_decision hE P w τ hhalt
   let T := w.length + 2 + U
   have hfinal : (machine E k P).run w T = .inr
-      (.inl (w.length, guess,
-        some (decide ((M.runFrom (Cfg.init M.q₀ w) τ).output = [true])))) := by
+      (.inl ⟨w.length, guess,
+        some (decide ((M.runFrom (Cfg.init M.q₀ w) τ).output = [true]))⟩) := by
     rw [run_after_entry, hrun]
   have hbefore (t) (ht : t < T) : (machine E k P).halted ((machine E k P).run w t) = false := by
     by_cases hscan : t ≤ w.length + 1
@@ -142,8 +142,8 @@ theorem space_le_of_le (k : ℕ) (A : ℕ → ℕ → ℕ → ℕ) (P : OuterSea
     have hhs : (P.horizon guess).size ≤ P.horizon guess := by
       simpa only [length_encNat_eq_size] using length_encNat_le_self (P.horizon guess)
     have hmul : k * P.horizon guess ≤ k * X := Nat.mul_le_mul_left k (by omega)
-    simp only [ScheduleSearch.space, ScheduleSearch.callerSpace, ScheduleSearch.encArgs,
-      length_encProd, length_encNat_eq_size]
+    simp only [ScheduleSearch.space, ScheduleSearch.callerSpace, ScheduleSearch.encArgs_apply,
+      ScheduleSearch.encArgsFields, length_encProd, length_encNat_eq_size]
     nlinarith
   simp only [space, OuterSearch.space, OuterSearch.callerSpace, length_encNat_eq_size]
   nlinarith [Nat.log2_le_size N, Nat.zero_le (k * X)]

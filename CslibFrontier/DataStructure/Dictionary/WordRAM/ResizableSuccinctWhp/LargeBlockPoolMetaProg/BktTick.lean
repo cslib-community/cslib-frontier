@@ -10,13 +10,13 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Realization.Basic
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolMetaProg.Layout
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolMetaProg.PopBack
 public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolMetaProg.ActStep
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolMetaProg.Append
+import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolMetaProg.PopBack
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import Mathlib.Tactic.Ring
@@ -52,29 +52,6 @@ open Cslib.DataStructure.WordRAM.Resizable
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.WordRAM
 open Cslib.WordRAM.Realization
-
-private theorem BlockPoolState.StepInv.prom_q_lt {bp : BlockPoolState} {b0 t b : ℕ}
-    (hsi : bp.StepInv b0 t)
-    (hb : b < bp.M) (hcK : bp.actCode b = bp.K) : bp.q b < bp.maxSlabs := by
-  have hK := hsi.core.K_ge
-  have hh : bp.BktHyst b (if b = b0 then t else 0) := by
-    split_ifs with h
-    · subst h
-      exact hsi.hyst_tick hb
-    · exact hsi.hyst_other b hb h
-  have hcur : bp.actCur b = bp.K - 1 := by
-    rw [BlockPoolState.actCur_of_val hcK, ite_eq_right (by omega), ite_eq_left le_rfl]
-  unfold BlockPoolState.BktHyst at hh
-  rw [ite_eq_right (by omega), ite_eq_left hcK.le] at hh
-  have ht_le : (if b = b0 then t else 0) ≤ 16 := by
-    split_ifs
-    · exact hsi.t_le
-    · omega
-  have hbc := hsi.bktCount_le b hb
-  unfold BlockPoolState.bktCount at hbc
-  have hr : bp.K ≤ bp.r b - bp.actCur b := by omega
-  have hlt : bp.q b * bp.K < bp.maxSlabs * bp.K := by omega
-  exact Nat.lt_of_mul_lt_mul_right hlt
 
 private theorem findPromoteIdx_of_cases (bp : BlockPoolState) :
     let g := fun i => i < bp.unresLen ∧ bp.unresStack i + 3 ≤ bp.bFull ∧
@@ -2050,7 +2027,8 @@ private theorem bktTickOne_prom_q_lt {w b t : ℕ} {L : BlockPoolLayout} {bp : B
   unfold BlockPoolState.maybeStartBktJob at hcK ⊢
   by_cases hc0 : bp.actCode b ≠ 0
   · rw [ite_eq_left hc0] at hcK ⊢
-    exact hms ▸ hsi.prom_q_lt (hM ▸ hb) (hK ▸ hcK)
+    exact hms ▸ hsi.core.prom_q_lt_of_bktCount_le (hM ▸ hb) (hsi.bktCount_le _ (hM ▸ hb))
+      (Or.inr (hK ▸ hcK))
   · rw [ite_eq_right hc0] at hcK ⊢
     have hK64 := hval.hK
     split_ifs at hcK

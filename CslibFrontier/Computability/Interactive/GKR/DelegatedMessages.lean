@@ -151,10 +151,9 @@ open Classical in
 noncomputable def combinedRespond (C : I → LayeredCircuit)
     (answer : LineEquation I → List Bool → List Bool) (P : Complexity.Prover Unit) :
     Unit × List Bool → StateT P.State PMF (List Bool) := fun (op, word) s =>
-  if h : ∃ a : LineEquation I × Option (List Bool), requestWord encI a.1 a.2 = word then
-    let (q, msg) := h.choose
-    PMF.pure (msg.elim [decide (q.Correct C)] (answer q), s)
-  else P.respond (op, word) s
+  Function.extend (fun a : LineEquation I × Option (List Bool) => requestWord encI a.1 a.2)
+    (fun a => PMF.pure (a.2.elim [decide (a.1.Correct C)] (answer a.1), s))
+    (fun w => P.respond (op, w) s) word
 
 /-- Use the original prover for GKR exchanges. Answer each framed request using its own
 equation, leaving the outer prover state unchanged. -/
@@ -169,21 +168,19 @@ theorem combinedProver_request (C : I → LayeredCircuit)
     (q : LineEquation I) (msg : Option (List Bool)) (s : P.State) :
     combinedRespond encI C answer P ((), requestWord encI q msg) s =
       PMF.pure (msg.elim [decide (q.Correct C)] (answer q), s) := by
-  have h : ∃ a : LineEquation I × Option (List Bool), requestWord encI a.1 a.2 =
-      requestWord encI q msg := ⟨(q, msg), rfl⟩
-  have heq : h.choose = (q, msg) := requestWord_injective encI h.choose_spec
-  simp [combinedRespond, h, heq]
+  unfold combinedRespond
+  exact (requestWord_injective encI).extend_apply _ _ (q, msg)
 
 theorem combinedProver_ordinary (C : I → LayeredCircuit)
     (answer : LineEquation I → List Bool → List Bool) (P : Complexity.Prover Unit) (w : List Bool)
     (hw : (∃ n, encNat n = w) ∨ ∃ ns, encNatList ns = w) (s : P.State) :
     combinedRespond encI C answer P ((), w) s = P.respond ((), w) s := by
-  have h : ¬ ∃ a : LineEquation I × Option (List Bool), requestWord encI a.1 a.2 = w := by
-    rintro ⟨a, ha⟩
-    obtain ⟨n, rfl⟩ | ⟨ns, rfl⟩ := hw
-    · exact requestWord_ne_encNat encI _ _ _ ha
-    · exact requestWord_ne_encNatList encI _ _ _ ha
-  simp [combinedRespond, h]
+  unfold combinedRespond
+  refine Function.extend_apply' _ _ _ ?_
+  rintro ⟨a, ha⟩
+  obtain ⟨n, rfl⟩ | ⟨ns, rfl⟩ := hw
+  · exact requestWord_ne_encNat encI _ _ _ ha
+  · exact requestWord_ne_encNatList encI _ _ _ ha
 
 open Classical in
 /-- A line check run against the combined prover returns the truth value of the equation with

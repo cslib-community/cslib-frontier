@@ -11,9 +11,9 @@ public import Mathlib.FieldTheory.Finite.GaloisField
 public import Mathlib.LinearAlgebra.UnitaryGroup
 public import Mathlib.Analysis.Complex.Basic
 public import Mathlib.Analysis.Real.Sqrt
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Card
 import Mathlib.Data.Fintype.Prod
 import Mathlib.Data.Fintype.Sum
 import Mathlib.Data.ZMod.Basic
@@ -502,9 +502,7 @@ theorem OddFieldHalfSet.two_mul_card (Q : OddFieldHalfSet F) :
       rcases Q.mem_or_neg_mem x hx with h | h
       · exact Or.inl h
       · exact Or.inr ⟨-x, h, neg_neg x⟩
-  have hcard := Finset.card_union_of_disjoint hdisj
-  rw [hunion, Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ, hcard_neg] at hcard
-  omega
+  finset_card
 
 theorem OddFieldHalfSet.two_ne_zero (Q : OddFieldHalfSet F) (hnonempty : Q.set.Nonempty) :
     (2 : F) ≠ 0 := by
@@ -831,8 +829,7 @@ theorem card_allRowsSupport (Q : OddFieldHalfSet F) (hodd : Odd (Fintype.card F)
     have hcard2 : #S₂ = #Q.set := by
       rw [Finset.card_image_of_injective _ (fun x₁ x₂ h =>
         Subtype.ext (congrArg (fun p : PuncturedPlane F => p.val.1) h)), Finset.card_attach]
-    rw [hEq, Finset.card_insert_of_notMem hp0, Finset.card_union_of_disjoint hdisj, hcard1, hcard2]
-    omega
+    finset_card
   cases i with
   | type1 a b => exact htype1 a b
   | type2 a b => rw [allRowsSupport_type2, Finset.card_map, htype1]

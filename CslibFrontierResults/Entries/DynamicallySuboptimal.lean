@@ -8,16 +8,19 @@ Authors: Renfei Zhou
 import CslibFrontierResults.Registry
 import CslibFrontier.DataStructure.SplayTree.Geometry.PatternLinear
 import CslibFrontier.DataStructure.SplayTree.Geometry.Traversal
+import CslibFrontier.DataStructure.SplayTree.PatternLinear
+import CslibFrontier.DataStructure.SplayTree.WordRAMPatternLinear
 
 /-!
-# Collected results: linear visibility and Geometric Greedy BST bounds
+# Collected results: linear visibility, Geometric Greedy, and splay BST bounds
 
 Registers the headline theorems from [Zhou2026DynamicallySuboptimal]
 (`DynamicallySuboptimal/Abstract.lean` at commit `cec89367d5137bf8334b522171bdb377db2ac8cf`)
-covering pattern-avoiding weakly visible grids and Geometric Greedy binary search trees on
-pattern-avoiding sequences and BST preorder traversals.
+covering pattern-avoiding weakly visible grids, Geometric Greedy binary search trees, and
+bottom-up splay trees on pattern-avoiding sequences and BST preorder traversals.
 -/
 
+open Cslib.DataStructure.SplayTree
 open Cslib.DataStructure.SplayTree.Geometry
 
 register_result "weakly-visible-grid-linear" where
@@ -106,3 +109,63 @@ register_result "greedy-bst-preorder-traversal-linear" where
     the source by admitting arbitrary starting trees t under the same depth-frontier \
     construction, and subsumes the source's path-traversal corollary \
     (Abstract.greedy_path_linear)."
+
+register_result "splay-bst-pattern-avoiding-linear" where
+  title := "Linear cost of bottom-up splay trees on pattern-avoiding access sequences"
+  topic := "data structures"
+  sources := [
+    { paper := Zhou2026DynamicallySuboptimal,
+      theorem := "Abstract.splay_patternAvoiding_linear",
+      locator := "DynamicallySuboptimal/Abstract.lean, commit \
+        cec89367d5137bf8334b522171bdb377db2ac8cf, lines 368–373 \
+        (definitions lines 24–124)" }
+  ]
+  theorems := [
+    exists_splaySeqRotations_le_of_avoidsPattern,
+    exists_splayStrategy_linear_of_avoidsPattern
+  ]
+  corollaries := [WordRAM.splayAccessSeq_patternAvoiding_linear]
+  review := .agentReviewed
+  reviewNote := "Non-author automated review posted on PR #12383 \
+    (https://github.com/cslib-community/cslib-frontier/pull/12383#issuecomment-7507049716) \
+    checked Abstract.lean at cec89367d5137bf8334b522171bdb377db2ac8cf (definitions lines \
+    24–66 and 68–124, results lines 368–373) against the headline statements at 7014d0ec2a \
+    (preserved verbatim)."
+  scope := "For every s : ℕ, there exists C : ℕ (depending only on s, before π, α, t, xs) such \
+    that for every permutation π : Equiv.Perm (Fin s), [LinearOrder α], Ordered tree t : \
+    BinaryTree α, and access sequence xs : List α of length (elements t).card storing keys of t \
+    and satisfying AvoidsListPattern π xs, splaySeqRotations xs t + xs.length, \
+    splaySeqRotations xs t, and splaySeqCost xs t are at most C * xs.length, and \
+    BSTModel.splayStrategy touchedCost and stepCost are at most C * xs.length (with \
+    WordRAM.splayAccessSeq_patternAvoiding_linear giving the compiled 399 * C * xs.length bound \
+    on WordRAM.splayAccessProgram). Generalizes the source from Fin n permutations to \
+    arbitrary [LinearOrder α] and length-(elements t).card lists allowing repeated keys."
+
+register_result "splay-bst-preorder-traversal-linear" where
+  title := "Linear cost of bottom-up splay trees on binary search tree preorder traversals"
+  topic := "data structures"
+  sources := [
+    { paper := Zhou2026DynamicallySuboptimal,
+      theorem := "Abstract.splay_traversal_linear",
+      locator := "DynamicallySuboptimal/Abstract.lean, commit \
+        cec89367d5137bf8334b522171bdb377db2ac8cf, lines 392–397 \
+        (definitions lines 24–124)" }
+  ]
+  theorems := [
+    exists_splay_traversal_linear
+  ]
+  corollaries := [WordRAM.splayAccessSeq_traversal_linear]
+  review := .agentReviewed
+  reviewNote := "Non-author automated review posted on PR #12383 \
+    (https://github.com/cslib-community/cslib-frontier/pull/12383#issuecomment-7507049716) \
+    checked Abstract.lean at cec89367d5137bf8334b522171bdb377db2ac8cf (definitions lines \
+    24–66 and 68–124, results lines 392–397 and 399–404) against the headline statements at \
+    7014d0ec2a (preserved verbatim)."
+  scope := "There exists a uniform constant C : ℕ such that for every [LinearOrder α] and any \
+    two Ordered trees t u : BinaryTree α with elements t = elements u, serving \
+    SearchTree.preorder u from t satisfies splaySeqRotations + length, splaySeqRotations, \
+    splaySeqCost, and BSTModel.splayStrategy touchedCost and stepCost ≤ C * (elements t).card \
+    (with WordRAM.splayAccessSeq_traversal_linear giving the compiled \
+    399 * C * (SearchTree.elements (keys tree)).card bound on WordRAM.splayAccessProgram). \
+    Generalizes the source from Fin n to arbitrary [LinearOrder α] and subsumes the source's \
+    path-traversal corollary (Abstract.splay_path_linear)."

@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PPT
@@ -233,8 +234,7 @@ theorem eval_keyGenSerialized (n m w : ℕ) :
     hbits, ProbComp.eval_replicateFin, ProbComp.eval_uniform, PMF.pi_uniformOfFintype,
     publicKeySerialized_eq]
   dsimp only [_root_.Matrix]
-  congr 1 with A : 1
-  congr 1 with bits : 1
+  peel_binds A bits
   refine congrArg PMF.pure (Prod.ext (congrArg serializePublicKey ?_) ?_)
   · congr 1 <;> ext <;> simp [decodeKeyInputs]
   · simp only [secretSerialized, serializeSecret, List.map_range_eq_ofFn, List.getD_ofFn, id_eq]
@@ -348,9 +348,7 @@ theorem eval_encryptSerialized (n m w η : ℕ) (publicWord : List Bool) (messag
   simp only [pmf_norm, encryptSerialized, sampleEncCoinsSerialized,
     ProbComp.eval_replicate_sampleBinaryNat, hx, encrypt, LWE.eval_sampleVector,
     Function.comp_def, encryptWithCoinsSerialized_eq]
-  congr 1 with s : 1
-  congr 1 with x : 1
-  congr 1 with x₀ : 1
+  peel_binds s x x₀
   refine congrArg (PMF.pure ∘ serializeCiphertext) ?_
   congr 1 <;> ext k <;> simp [decodeEncSecret, decodeEncError]
 

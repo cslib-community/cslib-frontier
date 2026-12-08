@@ -370,10 +370,7 @@ theorem exists_isCrown_of_card_lt (hI : G.IsIndepSet I)
     refine Finset.mem_sdiff.2 ⟨(hmemN v).2 ⟨y, hyY, hyv⟩, fun hvT => hyZ ?_⟩
     exact Finset.mem_inter.2 ⟨Finset.mem_biUnion.2 ⟨v, hvT, (G.mem_neighborFinset _ _).2
       hyv.symm⟩, hyY⟩
-  have h₄ := Finset.card_le_card hZY
-  have := hYmax (Y \ Z) ((Finset.sdiff_subset).trans hYI)
-  rw [Finset.card_sdiff_of_subset hZY] at this
-  push_cast [h₄] at this
+  have := hYmax (Y \ Z) (Finset.sdiff_subset.trans hYI)
   have : ((Y \ Z).biUnion fun v => G.neighborFinset v).card + T.card ≤ N.card ∧
       (Y \ Z).card + Z.card = Y.card := by finset_card
   omega
