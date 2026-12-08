@@ -324,11 +324,9 @@ private def radiiPotential (n : ℕ) (y : Data 16) : ℕ :=
 
 private theorem manacherBody_spec {w : ℕ} (xs : List ℕ) (hw : Fits w (3 * xs.length + 2))
     (x : Data 16) (hr : RadiiRegs xs.length x) (hx : RadiiInv xs x)
-    (hc : (Cond.lt regc limit).Holds x) :
+    (hc_lt : x.regs regc < 2 * xs.length + 1) :
     WP w manacherBody x fun y T =>
       RadiiInv xs y ∧ T + 2 + radiiPotential xs.length y ≤ radiiPotential xs.length x := by
-  have hc_lt : x.regs regc < 2 * xs.length + 1 := by
-    simpa only [Cond.holds_lt, hr.limit_eq] using hc
   have hCc : x.regs regC < x.regs regc := hx.C_lt_c
   have hR_eq : x.regs regR = (x.regs regC + 1) / 2 + radius xs (x.regs regC) := hx.R_eq
   have hRn : x.regs regR ≤ xs.length := by
@@ -396,7 +394,7 @@ private theorem radiiCode_inv_exec {w : ℕ} (xs : List ℕ) (hw : Fits w (3 * x
     (outputList_eq_iff.mp (outputList_init xs)).2
   refine WP.exists_execWithin ?_
   wram_exec * [radiiCode, radiiSetup, Data.init_regs, Data.init_mem_zero]
-  refine WP.loop_potential (RadiiInv xs) (radiiPotential xs.length) ?_ ?_ ?_
+  wram_loop_potential (RadiiInv xs) potential (radiiPotential xs.length)
   · refine ⟨by wram_simp, by wram_simp, ?_, ?_, ?_, ?_⟩
     · have := radius_le_half xs 0
       wram_simp
@@ -411,20 +409,14 @@ private theorem radiiCode_inv_exec {w : ℕ} (xs : List ℕ) (hw : Fits w (3 * x
       update_simp
       omega
   · intro v m hinv hc
-    exact manacherBody_spec xs hw _ (by regs_frame) hinv hc
-  · intro v m hinv hstop
-    have hc_end : v regc = 2 * xs.length + 1 := by
-      have := hinv.c_le
-      wram_simp [Cond.holds_lt] at hstop this
-      omega
-    refine ⟨?_, by regs_frame, by regs_frame, hinv.input_holds, hinv.hdr_eq, ?_⟩
-    · unfold radiiPotential
-      wram_simp
-      omega
-    · intro j hj
-      apply hinv.rad_holds
-      wram_simp [hc_end]
-      exact hj
+    exact manacherBody_spec xs hw _ (by regs_frame) hinv (by wram_simp [hc])
+  · intro v m ⟨hc_le, _, _, hin, hhdr, hrad⟩ hstop
+    wram_simp at hc_le hin hhdr hrad
+    have hc_end : v regc = 2 * xs.length + 1 := by omega
+    refine ⟨?_, by regs_frame, hin, hhdr, hc_end ▸ hrad⟩
+    unfold radiiPotential
+    wram_simp
+    omega
 
 /-- **All-centers Manacher on the word RAM.** Starting from `Data.init xs` at any word width `w`
 with `Fits w (3 * xs.length + 2)`, `radiiCode` executes within `87 * xs.length + 15` instructions
@@ -489,7 +481,7 @@ private theorem extractLongestCode_spec {w : ℕ} (xs : List ℕ) (hw : Fits w (
     wram_exec * [argmaxBody, readAt, hidx, hmem, hrad j hj]
     all_goals
       rw [hext_eq] at hc
-      wram_simp [P, hmem]
+      wram_simp [hmem]
       simp [List.range_succ, List.argmax_concat, harg, hc, hext_eq, f]
   · intro v m _ ⟨hy₃_mem, hy₃_arg, _⟩
     have hbest_eq : v go = bestCenter xs := by rw [bestCenter, hy₃_arg, Option.getD_some]

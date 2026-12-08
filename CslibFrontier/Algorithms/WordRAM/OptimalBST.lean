@@ -732,15 +732,14 @@ private theorem exec_bstCode {w : ℕ} (I : OptimalBSTInstance) (hw : I.FitsWidt
   have hfix_diag v m : FixedRegs I (x₀.havoc (diagBody winCode) v m) := by
     have (r : Fin 22) (hr : r.val < 7) := Data.havoc_regs_of_preserves (hpres_diag r hr) x₀ v m
     regs_frame
-  have hpres_n := hpres_diag regN (by decide)
-  wram_loop_count (fun d st => DiagBoundaryMem I d st.mem) limit I.numKeys
-    cost (17 * diagWinSumBound + (Tw + 13) * I.numKeys + 6) [hfix₀.n, hd₀]
-  · simpa only [hmem₀] using diagBoundaryMem_init I
+  apply WP.seq
+  refine WP.loop_count (N := I.numKeys)
+    (T := 17 * diagWinSumBound + (Tw + 13) * I.numKeys + 6)
+    (fun d st => DiagBoundaryMem I d st.mem) (hpres_diag regN (by decide)) hfix₀.n
+    (by omega) (by simpa only [hd₀, hmem₀] using diagBoundaryMem_init I) ?_ ?_
   · intro d hd_lt v₁ m₁ hd_r hdb
     have hfix_st := hfix_diag v₁ m₁
-    have hdb_st : DiagBoundaryMem I d (x₀.havoc (diagBody winCode) v₁ m₁).mem := by
-      simpa only [Data.havoc_mem] using hdb
-    generalize x₀.havoc (diagBody winCode) v₁ m₁ = st at hd_r hdb_st hfix_st ⊢
+    generalize x₀.havoc (diagBody winCode) v₁ m₁ = st at hd_r hdb hfix_st ⊢
     let T₀ := memTable I st.mem
     let cellCost i := 17 * (W.hi T₀ i (i + d + 1) - W.lo T₀ i (i + d + 1) + 1) + (Tw + 13)
     wram_exec * [diagBody, diagPreCode]
@@ -754,35 +753,32 @@ private theorem exec_bstCode {w : ℕ} (I : OptimalBSTInstance) (hw : I.FitsWidt
       have (r : Fin 22) (hr : r.val < 10) := Data.havoc_regs_of_preserves (hpres_cell r hr) st1 v m
       regs_frame
     let Φ (q : Data 22) : ℕ := ∑ t ∈ Ico (q.regs regI) (I.numKeys - d), cellCost t
-    wram_loop_potential
-      (fun q => q.regs regI ≤ I.numKeys - d ∧ MidDiagMem I d (q.regs regI) q.mem) potential Φ
-    · exact ⟨by wram_simp [st1, Nat.zero_le],
-        by simpa only [st1, Data.set_mem, Data.set_regs_self] using midDiagMem_zero I hdb_st⟩
+    refine WP.loop_potential
+      (fun q => q.regs regI ≤ I.numKeys - d ∧ MidDiagMem I d (q.regs regI) q.mem) Φ
+      ⟨by wram_simp [st1, Nat.zero_le],
+        by simpa only [st1, Data.set_mem, Data.set_regs_self] using midDiagMem_zero I hdb⟩ ?_ ?_
     · intro v₂ m₂ ⟨hle, hq_mem⟩ hc
       obtain ⟨hfix_q, hd_q, hlen_q, hilim_q⟩ := hcell_st v₂ m₂
-      have hq_st : MidDiagMem I d ((st1.havoc (cellBody winCode) v₂ m₂).regs regI)
-          (st1.havoc (cellBody winCode) v₂ m₂).mem := by
-        simpa only [Data.havoc_mem] using hq_mem
       generalize st1.havoc (cellBody winCode) v₂ m₂ = q
-        at hle hq_st hc hfix_q hd_q hlen_q hilim_q ⊢
-      generalize hi_r : q.regs regI = i at hle hq_st hc
-      have hi_lt : i < I.numKeys - d := by simpa only [hilim_q] using hc
+        at hle hq_mem hc hfix_q hd_q hlen_q hilim_q ⊢
+      generalize hi_r : q.regs regI = i at hle hq_mem hc
+      have hi_lt : i < I.numKeys - d := by simpa only [Cond.holds_lt, hilim_q, hi_r] using hc
       wram_exec * [cellBody]
       wram_call (hwin d i hi_lt _ (by regs_frame) ..) framed with v₃ m₃ ⟨rfl, hloW, hhiW⟩
       have hfr_win (r : Fin 22) (hr : r.val < 12) :=
         Data.havoc_regs_of_preserves (hwin_pres r hr) (q.set regJ (i + (d + 1))) v₃ q.mem
-      obtain ⟨hlo_eq, hhi_eq⟩ := hW_congr d (memTable I q.mem) T₀ i hq_st.2.1 hdb_st.2 (by omega)
-      obtain ⟨h₁, h₂, h₃, h₄⟩ := hW d T₀ i hdb_st.2 (by omega)
+      obtain ⟨hlo_eq, hhi_eq⟩ := hW_congr d (memTable I q.mem) T₀ i hq_mem.2.1 hdb.2 (by omega)
+      obtain ⟨h₁, h₂, h₃, h₄⟩ := hW d T₀ i hdb.2 (by omega)
       wram_call (exec_scanInitCode I hwAddr hwVal hi_lt h₁ (h₂.trans h₃) h₄ _ (by regs_frame) ..)
-        framed [hfr_win, hi_r, hloW, hhiW, hlo_eq, hhi_eq, hq_st.2.1]
+        framed [hfr_win, hi_r, hloW, hhiW, hlo_eq, hhi_eq, hq_mem.2.1]
         with v₄ m₄ ⟨rfl, hk4, hklim4, hbest4⟩
       wram_call (exec_scanLoop I hwAddr hwVal hi_lt h₁ (h₂.trans h₃) h₄ _ (by regs_frame) ..)
-        framed [hfr_win, hi_r, hk4, hklim4, hbest4, hq_st.2.1] with v₅ m₅ ⟨rfl, hbest5⟩
-      have hcell_eq := cell_eq_opt hq_st.2.1 (by omega) (hlo_eq.symm ▸ h₁) (hlo_eq.symm ▸ h₂)
+        framed [hfr_win, hi_r, hk4, hklim4, hbest4, hq_mem.2.1] with v₅ m₅ ⟨rfl, hbest5⟩
+      have hcell_eq := cell_eq_opt hq_mem.2.1 (by omega) (hlo_eq.symm ▸ h₁) (hlo_eq.symm ▸ h₂)
         (hhi_eq.symm ▸ h₃) (hhi_eq.symm ▸ h₄)
       rw [cell, hlo_eq, hhi_eq, ← hbest5] at hcell_eq
       wram_call (exec_cellWriteCode I hwAddr hwVal hi_lt _ (by regs_frame) ..) framed
-        [hfr_win, hi_r, hq_st] with v₆ m₆ ⟨hi6, hm6⟩
+        [hfr_win, hi_r, hq_mem] with v₆ m₆ ⟨hi6, hm6⟩
       · refine ⟨⟨by omega, by simpa only [hi6] using hm6⟩, ?_⟩
         wram_simp [Φ, cellCost, hi_r, hi6]
         rw [Finset.sum_eq_sum_Ico_succ_bot hi_lt]
@@ -791,23 +787,25 @@ private theorem exec_bstCode {w : ℕ} (I : OptimalBSTInstance) (hw : I.FitsWidt
     · intro v₂ m₂ ⟨hle, hm2⟩ hstop
       obtain ⟨hfix_q, hd_q, _, hilim_q⟩ := hcell_st v₂ m₂
       have hi_end : (st1.havoc (cellBody winCode) v₂ m₂).regs regI = I.numKeys - d := by
-        rw [hilim_q] at hstop
+        simp only [Cond.holds_lt, hilim_q] at hstop
         omega
       wram_exec *
       refine ⟨?_, by wram_simp *,
-        by simpa only [Data.set_mem, Data.havoc_mem] using midDiagMem_finish I (hi_end ▸ hm2)⟩
+        by simpa only [Data.set_mem] using midDiagMem_finish I (hi_end ▸ hm2)⟩
       dsimp only [Φ, cellCost]
       rw [show st1.regs regI = 0 by wram_simp [st1], Nat.Ico_zero_eq_range,
         sum_add_distrib, ← mul_sum, sum_const, card_range, Nat.nsmul_eq_mul]
-      nlinarith [hsum d T₀ hd_lt hdb_st.2, Nat.sub_le I.numKeys d]
+      nlinarith [hsum d T₀ hd_lt hdb.2, Nat.sub_le I.numKeys d]
   · intro v₁ m₁ _ hdb₁
     have hfix_st := hfix_diag v₁ m₁
+    wram_simp [Data.havoc_mem] at hdb₁
     have hmem_out : m₁ (costBase I + I.numKeys) = optCost I.weightFn 0 I.numKeys := by
       simpa only [costAddr, Nat.zero_mul, Nat.add_zero] using
         congrArg Entry.cost ((memTable_in_bounds I m₁ (Nat.zero_le _) le_rfl).symm.trans
           (hdb₁.2 0 I.numKeys le_rfl (by omega)))
     wram_exec * [bstFinalRead, hmem_out]
     refine ⟨?_, by wram_simp * [hmem_out]⟩
+    rw [hd₀, Nat.sub_zero]
     nlinarith
 
 /-! ## Cubic algorithm (`plainBSTProgram`) and Knuth's quadratic algorithm (`knuthBSTProgram`) -/

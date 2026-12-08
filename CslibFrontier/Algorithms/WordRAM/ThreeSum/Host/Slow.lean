@@ -147,7 +147,7 @@ private theorem exec_accumulate {w v : ℕ} (j : Fin 3) (x : Data 24)
   have hne : (word j : Fin 24) ≠ magnitude :=
     (by decide : ∀ j : Fin 3, (word j : Fin 24) ≠ magnitude) j
   refine WP.exists_execWithin ?_
-  wram_exec * [accumulate, hmag, show Fits w (v % 2) by fits, hp, hn, hne]
+  wram_exec [accumulate, hv, h2, h0, hmag, show Fits w (v % 2) by fits, hp, hn, hne]
   all_goals exact ⟨by wram_simp [positivePart, hc], by wram_simp [negativePart, hc], rfl⟩
 
 private theorem exec_loadTriple {w t F abp bcp acp free v₀ v₁ v₂ : ℕ}
@@ -172,7 +172,7 @@ private theorem exec_loadTriple {w t F abp bcp acp free v₀ v₁ v₂ : ℕ}
   simp only [Fin.coe_divNat, Fin.coe_modNat, Nat.add_assoc] at hv₀ hv₁ hv₂ this
   have htfree : t ≤ free := (Nat.le_mul_self t).trans (by omega)
   refine WP.exists_execWithin ?_
-  wram_exec * [loadTriple]
+  wram_exec [loadTriple, hs, harea, hab, hbc', hac', hq, hv₀, hv₁, hv₂]
   · exact ⟨by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp, rfl⟩
   all_goals simp only [Fin.coe_divNat, Fin.coe_modNat] at *; fits
 
@@ -220,7 +220,7 @@ private theorem exec_body {w t F abp bcp acp free : ℕ}
   have hhit : v₄ positive = v₄ negative ↔ triangleAt A B C q := by
     simpa only [hdp, hcp, hbp, hap, hdn, hcn, hbn, han, Nat.zero_add, decode_encode,
       za, zb, zc, triangleAt] using (zero_iff (encode za) (encode zb) (encode zc)).symm
-  wram_exec * [finish]
+  wram_exec [finish, h1, hq]
   · refine ⟨by wram_simp, by wram_simp, by wram_simp [hhit.mp, hc]; tauto,
       by wram_simp [hdm, hcm, hbm, ham]⟩
   · refine ⟨by wram_simp, by wram_simp [hbool], by wram_simp [hhit.not.mp, hc]; tauto,

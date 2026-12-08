@@ -603,19 +603,19 @@ private theorem exec_maskStep {w : ℕ} (I : Instance) (hw : I.FitsWidth w)
     limit (I.n + 1) cost (22 * I.n + 11)
   · exact ⟨hydist, hytab⟩
   · intro tIdx ht_lt v m hidx ⟨hdist, htab, hcur⟩
-    wram_call (exec_targetStep I hw hm_pos hlt _ (by regs_frame) ..) framed
-      [hdist, htab, hym, hymb, hidx, ht_lt] with v' m' ⟨ht', val, hm', hleast⟩
-    · refine ⟨le_rfl, ht', hm' ▸ hdist.update_of_ge (by omega), fun k hk t' => ?_,
-        fun j hj hjlt => ?_⟩
-      · rw [hm', Function.update_of_ne (by nlinarith only [hk, t'.isLt])]
-        exact htab k hk t'
-      · rw [hm']
-        by_cases hjeq : j = tIdx
-        · subst hjeq
-          simpa [dp0] using hleast
-        · rw [Function.update_of_ne (by omega)]
-          exact hcur j (by omega) hjlt
-    · rfl
+    wram_call (exec_targetStep I hw hm_pos hlt _ (by regs_frame) (by wram_simp [hdist])
+      (by wram_simp [htab]) (by regs_frame) (by regs_frame) (by wram_simp [hidx]) ht_lt)
+      framed with v' m' ⟨ht', val, hm', hleast⟩
+    refine ⟨le_rfl, ht', hm' ▸ hdist.update_of_ge (by omega), fun k hk t' => ?_,
+      fun j hj hjlt => ?_⟩
+    · rw [hm', Function.update_of_ne (by nlinarith only [hk, t'.isLt])]
+      exact htab k hk t'
+    · rw [hm']
+      by_cases hjeq : j = tIdx
+      · subst hjeq
+        simpa [dp0] using hleast
+      · rw [Function.update_of_ne (by omega)]
+        exact hcur j (by omega) hjlt
   · intro v m _ ⟨hdist, htab, hcur⟩
     wram_exec * [maskInc, hmb_next]
     refine ⟨?_, by wram_simp [hdist], fun m' hm' t' => ?_, by wram_simp *, by wram_simp *⟩

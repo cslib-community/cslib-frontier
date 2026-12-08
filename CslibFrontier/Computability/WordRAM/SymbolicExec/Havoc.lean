@@ -294,7 +294,7 @@ private meta def runLoop (invTerm : Term) (refineTac : TSyntax `tactic)
     else pure userArgs
   else pure userArgs
   let stepSimp ← `(tactic| wram_simp [Cslib.WordRAM.Cond.holds_lt,
-    Cslib.WordRAM.Cond.holds_eq, Cslib.WordRAM.Data.havoc_mem, $withInv,*])
+    Cslib.WordRAM.Cond.holds_eq, $withInv,*])
   let initSimp ← `(tactic| wram_simp [false_implies, forall_true_iff,
     and_true, true_and, true_or, or_true, $withInv,*])
   let sideSimp ← `(tactic| wram_simp [$userArgs,*])
@@ -303,7 +303,6 @@ private meta def runLoop (invTerm : Term) (refineTac : TSyntax `tactic)
     | (constructor <;> first | decide | assumption))
   let limTac ← `(tactic| solve | assumption | regs_frame | ($sideSimp; try omega))
   let leTac ← `(tactic| solve | assumption | omega | ($sideSimp; try omega))
-  let initClose ← `(tactic| solve | assumption | ($initSimp; try first | assumption | omega))
   let tryClose (tac : TSyntax `tactic) (g : MVarId) : TacticM Bool := do
     let s ← saveState
     try discard <| evalTacticAt tac g; return true catch _ => s.restore; return false
@@ -314,8 +313,11 @@ private meta def runLoop (invTerm : Term) (refineTac : TSyntax `tactic)
     | `lim => unless ← tryClose limTac g do rem := rem.push g
     | `le => unless ← tryClose leTac g do rem := rem.push g
     | `init =>
-      unless ← tryClose initClose g do
-        rem := rem ++ (← evalTacticAt (← `(tactic| try $initSimp:tactic)) g).toArray
+      unless ← tryClose (← `(tactic| assumption)) g do
+        let gs ← evalTacticAt (← `(tactic| try $initSimp:tactic)) g
+        for g' in gs do
+          unless ← tryClose (← `(tactic| solve | assumption | omega)) g' do
+            rem := rem.push g'
     | `step | `post =>
       rem := rem ++ (← evalTacticAt (← `(tactic| try $stepSimp:tactic)) g).toArray
     | _ => rem := rem.push g

@@ -117,21 +117,22 @@ example {w : ℕ} (x : Data 6) (Q : Data 6 → ℕ → Prop) (h : WP w (.seq add
   fail_if_success wram_call (sumLoop_spec (w := w) [] x ..) framed with v m ⟨hm, -⟩
   exact h
 
+set_option linter.style.multiGoal false in
 /-- `wram_loop_count` auto-discharges `pres`/`lim`/`le`, peels `.seq`, and simplifies havoc reads
 and `Data.havoc_mem` in `step` and `post`, without touching trailing goals. -/
 example {w n : ℕ} (x : Data 6) (hone : x.regs one = 1) (hstop : x.regs stop = n)
     (hptr : x.regs ptr = 0) (hfit : Fits w n) :
     (∃ y, ExecWithin w (.seq (.loop (.lt ptr stop) ram[ ptr ← ptr + one ]) ram[ acc ← ptr ])
       x y (3 * n + 3) ∧ y.mem = x.mem ∧ y.regs acc = n) ∧ x.regs keep = x.regs keep := by
+  let I (_ : ℕ) (y : Data 6) : Prop := y.mem = x.mem
   refine ⟨?_, ?_⟩
-  · let I (_ : ℕ) (y : Data 6) : Prop := y.mem = x.mem
-    wram_loop_count I limit n cost 1 [hptr]
-    · intro k hk v m hidx hm
-      wram_exec * [hidx]
-      exact ⟨by wram_simp [hidx], by wram_simp [hm]⟩
-    · intro v m hidx hm
-      wram_exec * [hidx]
-      exact ⟨by wram_simp [hm], by wram_simp [hidx]⟩
+  wram_loop_count I limit n cost 1 [hptr]
+  · intro k hk v m hidx hm
+    wram_exec * [hidx]
+    exact ⟨by wram_simp [hidx], by wram_simp [hm]⟩
+  · intro v m hidx hm
+    wram_exec * [hidx]
+    exact ⟨by wram_simp [hm], by wram_simp [hidx]⟩
   · rfl
 
 /-- `wram_loop_invariant` and `wram_loop_potential` simplify `Cond.Holds` and havoc reads. -/
@@ -142,12 +143,13 @@ example {w n : ℕ} (x : Data 6) (hone : x.regs one = 1) (hstop : x.regs stop = 
     (∃ y, ExecWithin w (.loop (.lt ptr stop) ram[ ptr ← ptr + one ]) x y (3 * n + 2) ∧
       y.regs ptr = n) := by
   refine ⟨?_, ?_⟩
-  · wram_loop_invariant (fun y => y.regs ptr ≤ n ∧ y.mem = x.mem) measure (fun y => n - y.regs ptr)
+  · wram_loop_invariant (fun y => y.regs ptr ≤ n) measure (fun y => n - y.regs ptr)
       cost 1 [hptr, hstop]
-    · intro v m ⟨_, hm⟩ hc
+    · intro v m hle hc
       wram_exec *
-      exact ⟨⟨by wram_simp; omega, by wram_simp [hm]⟩, by wram_simp; omega⟩
-    · intro v m ⟨hle, _⟩ hstop'
+      wram_simp
+      omega
+    · intro v m hle hstop'
       exact ⟨by omega, by omega⟩
   · wram_loop_potential (fun y => y.regs ptr ≤ n) potential (fun y => 3 * (n - y.regs ptr))
       [hptr, hstop]

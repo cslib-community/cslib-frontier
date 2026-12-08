@@ -1810,7 +1810,7 @@ private theorem cutAndOutputCode_spec (inst : Instance) {w : ℕ} (hw : Fits w i
       · intro k hk v₃ m₃' hidx ⟨hslow, hsfl⟩
         have hread : m₃' (fBase inst.n + k) = m₂ (fBase inst.n + k) := hslow _ (by wram_omega)
         wram_exec * [copyFlowBody, hidx, hread]
-        wram_simp [PFlow, Data.set_mem, Data.write_mem]
+        wram_simp [Data.set_mem, Data.write_mem]
         refine ⟨fun a ha => by rw [Function.update_of_ne (by omega)]; exact hslow a ha,
           fun j hj => ?_⟩
         by_cases hjk : j = k

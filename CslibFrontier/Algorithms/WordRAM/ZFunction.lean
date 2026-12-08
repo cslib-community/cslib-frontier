@@ -376,11 +376,10 @@ private theorem zBody_spec {w : ℕ} (s : List ℕ) (sb zb : ℕ) (m₀ : ℕ �
     (hs_init : Block.HoldsList sb s m₀)
     (hdisj : sb + s.length ≤ zb)
     (x : Data 16) (hrx : ZBuildRegs sb zb s.length x)
-    (hx : ZInv s zb m₀ x) (hc : (Cond.lt regi sLen).Holds x) :
+    (hx : ZInv s zb m₀ x) (hi_lt : x.regs regi < s.length) :
     WP w zBody x fun z t =>
       ZInv s zb m₀ z ∧ t + 2 + zPotential s.length z ≤ zPotential s.length x := by
   obtain ⟨hi_ge, _, hl_lt, hr_le, hr0_l, hbox_lcp, hz_prev, hm_fr⟩ := hx
-  have hi_lt : x.regs regi < s.length := by simpa only [Cond.holds_lt, hrx.len_eq] using hc
   have hs_x : Block.HoldsList sb s x.mem := by ram_keep hs_init using hm_fr
   by_cases hir : x.regs regi < x.regs regr
   · have hl_pos : 0 < x.regs regl := hr0_l.resolve_left (by omega)
@@ -452,7 +451,7 @@ private theorem buildZNonempty_spec {w : ℕ} (s : List ℕ) (hs_pos : 0 < s.len
   let zb := x.regs zBase
   refine WP.exists_execWithin ?_
   wram_exec * [buildZNonempty]
-  refine WP.loop_potential (ZInv s zb x.mem) (zPotential s.length) ?_ ?_ ?_
+  wram_loop_potential (ZInv s zb x.mem) potential (zPotential s.length) [hrx.len_eq]
   · refine ⟨by wram_simp, ?_, by wram_simp, by wram_simp [Nat.zero_le],
       Or.inl (by wram_simp), by wram_simp [Nat.zero_le], ?_, ?_⟩
     · wram_simp
@@ -465,15 +464,14 @@ private theorem buildZNonempty_spec {w : ℕ} (s : List ℕ) (hs_pos : 0 < s.len
       wram_simp [Data.set_mem, Data.write_mem]
       rw [Function.update_of_ne (by omega)]
   · intro v m hinv hc
-    exact zBody_spec s sb zb x.mem hf_sb hf_zb hs_holds hdisj _ (by regs_frame) hinv hc
+    exact zBody_spec s sb zb x.mem hf_sb hf_zb hs_holds hdisj _ (by regs_frame) hinv
+      (by wram_simp [hc])
   · intro v m hy_inv hstop
-    wram_simp [Cond.holds_lt, hrx.len_eq] at hstop
     have hy_i_le := hy_inv.i_le
     have hy_z := hy_inv.z_holds
     have hy_mfr := hy_inv.mem_frame
     wram_simp at hy_i_le hy_z hy_mfr
     have hy_i : v regi = s.length := Nat.le_antisymm hy_i_le (Nat.not_lt.mp hstop)
-    wram_simp
     refine ⟨?_, ?_, hy_mfr⟩
     · unfold zPotential
       wram_simp
@@ -556,7 +554,7 @@ private theorem emptyMatchCode_spec {w : ℕ} (txt : List ℕ)
   · ram_keep htxt
   · intro j hj v m hidx ⟨shdr, svals, stxt⟩
     wram_exec * [emptyMatchBody, hidx]
-    wram_simp [P, Data.set_mem, Data.write_mem, outAddr]
+    wram_simp [Data.set_mem, Data.write_mem, outAddr]
     refine ⟨?_, ?_, by ram_keep stxt⟩
     · rw [Function.update_of_ne (by omega)]
       exact shdr

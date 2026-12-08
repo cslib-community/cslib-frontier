@@ -88,14 +88,14 @@ theorem exec {w : ℕ} (x : Data 6) (hm : 1 ≤ x.regs m) (h1 : Fits w 1)
     unfold body
     by_cases hover : N < v p
     · wram_exec * [hover]
-      wram_simp [I, b, e, N, le_rfl, hymem]
+      wram_simp [b, e, N, le_rfl, hymem]
       exact ⟨Or.inr ⟨hover,
         hyp.elim (fun h => hover.trans_le (h ▸ Nat.pow_le_pow_right hm hyi)) And.right⟩, by omega⟩
     · have hpow : v p = b ^ v i := hyp.resolve_right fun h => hover h.1
       have hmul : Fits w (v p * b) := by
         fits [Nat.mul_le_mul_right b (show v p ≤ N by omega)]
       wram_exec * [hover, hmul]
-      wram_simp [I, b, e, N, hpow, ← pow_succ, hymem]
+      wram_simp [b, e, N, hpow, ← pow_succ, hymem]
       exact ⟨⟨by omega, Or.inl trivial⟩, by omega⟩
   · rintro v mem ⟨hyi, hyp, hymem⟩ hc
     rw [show v i = e by omega] at hyp
