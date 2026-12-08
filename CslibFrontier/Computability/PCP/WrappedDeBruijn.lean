@@ -986,9 +986,7 @@ theorem wrappedDeBruijnEmbedding_evaluationDomain_enumList {p q : (ZMod 2)[X]}
     congr 1
     funext i
     change AdjoinRoot.mk q (polyOfBits (List.ofFn _)) = AdjoinRoot.mk q (polyOfCode i)
-    rw [← polyOfBits_lowBits i.isLt, BitString.lowBits_eq_ofFn]
-    exact congrArg (fun w => AdjoinRoot.mk q (polyOfBits (List.ofFn w)))
-      (funext (BitString.equivFin_symm_apply i))
+    rw [← BitString.lowBits_eq_ofFn_equivFin_symm (n + 1) i, polyOfBits_lowBits i.isLt]
   have hmonic := Cslib.monic_of_ne_zero (show q ≠ 0 by rintro rfl; simp at hdeg)
   have hremainder (i : Fin (2 ^ (n + 1))) :
       AdjoinRoot.modByMonicHom hmonic (AdjoinRoot.mk q (polyOfCode i)) = polyOfCode i := by
