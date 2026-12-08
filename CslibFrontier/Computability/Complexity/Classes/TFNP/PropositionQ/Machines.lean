@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.PropositionQ
+public import CslibFrontier.Computability.Complexity.Classes.NP.Relation
 import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Classes.Oracle.PolyTime
@@ -16,6 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.OutputLength
 
 /-!
 # Q and Q′ for pairs of NP machines
@@ -34,6 +36,9 @@ certificates `c` with `verifierSearch encBits p V x c`.
   (`Cslib.Complexity.propositionQ_iff_P`, Theorem 1, (1) ⇔ (8)).
 * Q′ holds exactly when the translation of the first item can be done for the first bit
   (`Cslib.Complexity.propositionQ'_iff_translate`, Theorem 3, (1) ⇔ (6)).
+* Q holds exactly when every Karp reduction between NP relations is a Levin reduction: a
+  polynomial-time map takes witnesses of `x` to witnesses of its image
+  (`Cslib.Complexity.propositionQ_iff_levin`, Corollary 2), for Q relative to an oracle in `P`.
 * If `P = NP`, then Q holds relative to every oracle in `P`, in particular without an oracle
   (`Cslib.Complexity.propositionQ_of_NP_subset_P`, Proposition 9 (iii)): search reduces to
   decision (`Cslib.Complexity.FNP_subset_FPSearch_of_NP_subset_P`).
@@ -46,7 +51,7 @@ apart.
 
 * `Cslib.Complexity.propositionQ_iff_translate`, `Cslib.Complexity.propositionQ_iff_P`,
   `Cslib.Complexity.propositionQ'_iff_translate`.
-* `Cslib.Complexity.propositionQ_of_NP_subset_P`.
+* `Cslib.Complexity.propositionQ_iff_levin`, `Cslib.Complexity.propositionQ_of_NP_subset_P`.
 
 ## References
 
@@ -229,5 +234,52 @@ theorem propositionQ_of_NP_subset_P (h : ∀ {α : Type} (enc : α ↪ List Bool
   have hR : R ∈ FNP encBits := ⟨hp, V, hV.computableInPolyTime hA, hRV⟩
   obtain ⟨-, f, hf, hsolve⟩ := FNP_subset_FPSearch_of_NP_subset_P (h _) hR
   exact ⟨⟨hp, V, hV, hRV⟩, f, hf.computableInPolyTimeWithOracle A, hsolve⟩
+
+/-- **Q holds exactly when Karp reductions are Levin reductions** ([FennerFortnowNaikRogers2003],
+Corollary 2), for Q relative to an oracle in `P`, in particular without an oracle: for NP relations
+`R` and `S` and a polynomial-time many-one reduction `f` of the language of `R` to that of `S`, some
+polynomial-time map takes every witness of `x` for `R` to a witness of `f x` for `S`. -/
+theorem propositionQ_iff_levin {O : Set (List Bool)} (hO : O ∈ P encBits) :
+    PropositionQ O ↔ ∀ (R S : NPRelation encBits) (f : List Bool → List Bool),
+      ComputableInPolyTime f encBits encBits → (∀ x, x ∈ R.language ↔ f x ∈ S.language) →
+        ∃ g : List Bool × List Bool → List Bool,
+          ComputableInPolyTime g (encProd encBits encBits) encBits ∧
+            ∀ x w, R.IsWitness x w → S.IsWitness (f x) (g (x, w)) := by
+  constructor
+  · intro hQ R S f hf hRS
+    -- `N` verifies `S` at `f x` with certificates padded to a polynomial of `|x|`.
+    obtain ⟨q, hq⟩ := hf.exists_polynomial_eval_length_le S.certLength
+    have hk : ComputableInPolyTime (fun x : List Bool => S.certLength.eval (f x).length)
+        encBits encUnary := by fun_prop
+    obtain ⟨h, hh, hhN⟩ := propositionQ_iff_translate.1 hQ R.certLength q R.verifier
+      (fun xd => S.verifier (f xd.1, xd.2.take (S.certLength.eval (f xd.1).length)))
+      (R.computableInPolyTime_verifier.computableInPolyTimeWithOracle O)
+      ((S.computableInPolyTime_verifier.comp' (by fun_prop)).computableInPolyTimeWithOracle O)
+      fun x c hc => by
+        obtain ⟨d, hd⟩ := (hRS x).1 ⟨c, hc⟩
+        have hdl : d.length = S.certLength.eval (f x).length := hd.1
+        have hqx : S.certLength.eval (f x).length ≤ q.eval x.length := hq x
+        refine ⟨d ++ List.replicate (q.eval x.length - d.length) false, ?_, ?_⟩
+        · change (d ++ _).length = q.eval x.length
+          simp only [List.length_append, List.length_replicate]
+          omega
+        · change S.verifier (f x, (d ++ _).take (S.certLength.eval (f x).length)) = true
+          rw [← hdl, List.take_left' rfl]
+          exact hd.2
+    refine ⟨fun xw => (h xw).take (S.certLength.eval (f xw.1).length),
+      by have hh' := hh.computableInPolyTime hO; fun_prop, fun x w hw => ⟨?_, (hhN x w hw).2⟩⟩
+    have hqx : S.certLength.eval (f x).length ≤ q.eval x.length := hq x
+    have hlen : (h (x, w)).length = q.eval x.length := (hhN x w hw).1
+    change ((h (x, w)).take (S.certLength.eval (f x).length)).length =
+      S.certLength.eval (f x).length
+    simp only [List.length_take, hlen]
+    omega
+  · intro h p V hV hVu
+    let T : NPRelation encBits := ⟨0, fun _ => true, ComputableInPolyTime.const true⟩
+    let S : NPRelation encBits := ⟨p, V, hV.computableInPolyTime hO⟩
+    obtain ⟨g, hg, hgS⟩ := h T S id ComputableInPolyTime.id' fun x =>
+      ⟨fun _ => (hVu x).1 trivial, fun _ => ⟨[], by simp [T, NPRelation.IsWitness]⟩⟩
+    refine ⟨fun x => g (x, []), (hg.comp' (by fun_prop)).computableInPolyTimeWithOracle O,
+      fun x => hgS x [] (by simp [T, NPRelation.IsWitness])⟩
 
 end Cslib.Complexity

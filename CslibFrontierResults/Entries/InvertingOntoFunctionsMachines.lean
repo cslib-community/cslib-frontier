@@ -41,3 +41,18 @@ register_result "ffnr-p-eq-np-implies-q" where
   scope := "Proposition 9 (iii) of the 6 Nov 1995 version of the paper. P = NP is NP ⊆ P for \
     every instance encoding, and Q is concluded relative to every oracle in P, which includes \
     the unrelativized statement."
+
+register_result "ffnr-q-karp-levin" where
+  title := "Proposition Q holds exactly when every Karp reduction between NP sets is a Levin reduction"
+  topic := "structural complexity"
+  sources := [
+    { paper := FennerFortnowNaikRogers2003, theorem := unverified, locator := unverified }
+  ]
+  theorems := [
+    Cslib.Complexity.propositionQ_iff_levin
+  ]
+  review := .recorded
+  scope := "Corollary 2 of the 6 Nov 1995 version of the paper, for Q relative to an oracle in P \
+    (which includes the unrelativized statement). NP sets are the languages of NP relations; a \
+    Karp reduction becomes a Levin reduction when a polynomial-time map takes every witness of x \
+    to a witness of f x."
