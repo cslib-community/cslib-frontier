@@ -8,14 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Domain
-public import CslibFrontier.Crypto.Primitives.PRF.PMAC0.InnerBound
-public import CslibFrontier.Crypto.Primitives.PRF.PMAC0.OuterGames
+public import CslibFrontier.Crypto.Primitives.PRF.PMAC0.OuterReduction
+public import CslibFrontier.Crypto.Primitives.PRF.PMAC0.RealGame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Probabilistic.Oracle.CachedSampler
 import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Crypto.Primitives.PRF.PMAC0.InnerBound
 import CslibFrontier.Crypto.Primitives.PRF.PMAC0.InnerSwitch
+import CslibFrontier.Crypto.Primitives.PRF.PMAC0.OuterGames
 import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 
@@ -65,10 +65,7 @@ private theorem advantage_prfGames_eq_on_pmac0Residues (p width digestWidth : �
     refine ProbOracleComp.QueriesSatisfy.eval_run_congr hB fun q ⟨hlen, hres⟩ => ?_
     simp [prfOracle, prfOracleOn, pmac0ResidueWordValid, hlen, hres]
   · rw [← eval_prfIdealGameOn_length_eq]
-    simp only [prfIdealGameOn, ProbComp.eval_map]
-    apply congrArg (fun run : StateT (List (List Bool × List Bool)) ProbComp Bool =>
-      (ProbComp.eval (run.run [])).map Prod.fst)
-    refine runState_cachedSamplerOracle_congr (BitString.sampleList (digestWidth n)) ?_
+    apply eval_prfIdealGameOn_congr
     exact hB.mono fun q ⟨hlen, hres⟩ => by simp [pmac0ResidueWordValid, hlen, hres]
 
 /-- A pointwise word-game bound toward (6.28) of [BonehShoup2023], v0.6, §6.11.
@@ -115,10 +112,17 @@ theorem advantage_pmac0RealWordGame_le {p ℓ width digestWidth outWidth : ℕ �
       (add_le_add le_rfl hOuter))).trans_eq ?_
   ac_rfl
 
-/-- Word-game security for PMAC0, [BonehShoup2023], v0.6, §6.11, Theorem 6.11, printed p. 243.
+/-- The deterministically scheduled strict oracle-PPT word-game specialization of
+[BonehShoup2023], v0.6, §6.11, Theorem 6.11, printed p. 243.
+
+From the unary security parameter, deterministic polynomial-time schedules compute the
+prime in binary and the block cap and encoding width in unary. The public system parameters
+of Definitions 2.9 and 4.4 also permit randomized setup. Tests here are strict oracle-PPT
+and start with empty auxiliary input. The book's efficient-adversary notion uses the
+probabilistic running-time bound of Definition 2.8.
+
 The inner PRF takes fixed-width encodings of `ZMod (p n)`. Its digest words give the full
-input domain of the outer PRF. Both use independent uniform `n`-bit keys. The polynomial-time
-modulus and block-width schedules make the residue encoding efficient, and the modulus and
+input domain of the outer PRF. Both use independent uniform `n`-bit keys. The modulus and
 digest range have negligible reciprocals. The game admits the empty message and returns the
 empty word on malformed requests. Its bounded fair-bit mask sampler reduces the sample modulo
 `p n`, with a negligible sampling error compared with the source's uniform residue. -/
@@ -141,15 +145,12 @@ theorem pmac0Word_indistinguishable
       (IsOraclePPT encBool) := by
   intro A hA
   obtain ⟨Q, _, hQpoly, hQ⟩ := hA.exists_computable_queryBound
-  let zeros := ComputableInPolyTime.bitsReplicate false
   have hdigest : ComputableInPolyTime digestWidth encUnary encUnary := by
-    refine (ComputableInPolyTime.length_bits.comp
-      (hInnerPRF.polyTime.comp (zeros.prod (zeros.comp hwidth)))).of_enc_eq fun n => ?_
-    have hwidthAtZero := hInnerPRF.length_eq (List.replicate n false)
-      (List.replicate (width n) false) (by
+    refine prfOutLen_polyTime_of_query hInnerPRF.polyTime
+      ((ComputableInPolyTime.bitsReplicate false).comp hwidth) fun n => ?_
+    simpa only [Function.comp_apply, List.length_replicate] using
+      hInnerPRF.length_eq (List.replicate n false) (List.replicate (width n) false) (by
         simp [pmac0ResidueWordValid, BitString.binaryValue_replicate_false, (hprime n).pos])
-    simpa only [zeros, List.length_replicate, Function.comp_def] using
-      congrArg encUnary hwidthAtZero.symm
   have hout := hOuterPRF.outLen_polyTime hdigest
   have hDigestTest :=
     isOraclePPT_pmac0DigestReduction hp hℓ hwidth hdigest hout hOuterPRF.polyTime hA
