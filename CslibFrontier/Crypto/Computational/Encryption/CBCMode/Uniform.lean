@@ -25,6 +25,7 @@ import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
 import Mathlib.Data.List.Flatten
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.CompleteRows
 
 /-!
 # Cipher block chaining with a random IV from a uniform block cipher
@@ -485,8 +486,7 @@ private theorem isOraclePPTOn_cbcBodyQueries :
   have hblocks : ComputableInPolyTime
       (fun a : ℕ × List Bool × List Bool => BitString.listRows (a.2.2.length / a.1) a.1 a.2.2)
       EIn (encList encBits) :=
-    ComputableInPolyTime.bitsRowsWithInput
-      (by dsimp only [EIn]; fun_prop) hn (by dsimp only [EIn]; fun_prop)
+    ComputableInPolyTime.bitsCompleteRowsWithInput hn (by dsimp only [EIn]; fun_prop)
   have hcount : ComputableInPolyTime
       (fun a : ℕ × List Bool × List Bool =>
         (BitString.listRows (a.2.2.length / a.1) a.1 a.2.2).length)

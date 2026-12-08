@@ -121,6 +121,17 @@ theorem computableInPolyTime_reedSolomonPathStep {γ : Type} {input : γ ↪ Lis
 @[expose] def reedSolomonMaskLength (parentSize : ℕ) (row : Bool) : ℕ :=
   if row then parentSize - parentSize / 2 else min (parentSize / 2 + 2) parentSize
 
+open ComputableInPolyTime in
+/-- Compute the number of mask bits from the unary basis size and branch bit. -/
+theorem computableInPolyTime_reedSolomonMaskLength {γ : Type} {input : γ ↪ List Bool}
+    {size : γ → ℕ} {row : γ → Bool}
+    (hsize : ComputableInPolyTime size input encUnary)
+    (hrow : ComputableInPolyTime row input encBool) :
+    ComputableInPolyTime (fun x => reedSolomonMaskLength (size x) (row x)) input encUnary := by
+  have hhalf := (unary_div_const 2).comp hsize
+  exact ite hrow (unary_sub' hsize hhalf)
+    (unary_min.comp ((unary_add.comp (hhalf.prod (const 2))).prod hsize))
+
 /-- Draw the branch and all its label coefficients using fair bits, then run one encoded
 descent step. The caller decides whether the current basis is already terminal. -/
 noncomputable def sampleReedSolomonPathStep (width : ℕ) (table : List (List (List Bool)))
@@ -164,11 +175,7 @@ theorem isPPTOn_sampleReedSolomonPathStep {γ : Type} {input : γ ↪ List Bool}
   apply (isPPTOn_uniform_bool input).bind_with
   let encBranch := encProd input encBool
   have hsize := ((length_list encBits).comp hparent).comp (fst input encBool)
-  have hhalf := (unary_div_const 2).comp hsize
-  have hcount : ComputableInPolyTime
-      (fun p : γ × Bool => reedSolomonMaskLength (parent p.1).length p.2) encBranch encUnary :=
-    ite (snd input encBool) (unary_sub' hsize hhalf)
-      (unary_min.comp ((unary_add.comp (hhalf.prod (const 2))).prod hsize))
+  have hcount := computableInPolyTime_reedSolomonMaskLength hsize (snd input encBool)
   have hargs := fst encBranch encBits
   have hroot := (fst input encBool).comp hargs
   exact IsPPTOn.of_seeded hcount

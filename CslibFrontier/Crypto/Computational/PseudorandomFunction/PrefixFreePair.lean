@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Un
 public import CslibFrontier.Crypto.Primitives.PRF.PrefixFreeEncoding
 public import CslibFrontier.Foundations.Data.BitString.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.CompleteRows
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
@@ -227,9 +228,8 @@ theorem computableInPolyTime_freshBatchWordBlock :
   have hw := fst encUnary (encList encBits)
   have hmessages := snd encUnary (encList encBits)
   have hrows : ComputableInPolyTime (fun p : ℕ × List Bool => completeRows p.1 p.2)
-      (encProd encUnary encBits) (encList encBits) := by
-    unfold completeRows
-    fun_prop
+      (encProd encUnary encBits) (encList encBits) :=
+    bitsCompleteRowsWithInput (fst _ _) (snd _ _)
   have hused := flatMapWith hrows hw hmessages
   have hcount : ComputableInPolyTime (fun p : ℕ × List (List Bool) =>
       min (2 ^ p.1) ((p.2.flatMap (completeRows p.1)).length + 1)) input encUnary := by

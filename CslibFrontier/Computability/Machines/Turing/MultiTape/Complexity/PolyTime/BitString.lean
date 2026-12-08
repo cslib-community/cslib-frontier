@@ -21,7 +21,6 @@ import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 
 /-!
 # Polynomial-time bit-list operations
@@ -385,16 +384,6 @@ theorem bitsRowsWithInput {count width : α → ℕ} {word : α → List Bool}
       input (encList encBits) := by
   unfold Cslib.BitString.listRows
   fun_prop
-
-/-- Split a word into complete rows at the given unary width, dropping any trailing bits. -/
-@[fun_prop]
-theorem bitsCompleteRowsWithInput {width : α → ℕ} {word : α → List Bool}
-    (hwidth : ComputableInPolyTime width input encUnary)
-    (hword : ComputableInPolyTime word input encBits) :
-    ComputableInPolyTime
-      (fun a => Cslib.BitString.listRows ((word a).length / width a) (width a) (word a))
-      input (encList encBits) :=
-  bitsRowsWithInput (unary_div' (length_bits.comp hword) hwidth) hwidth hword
 
 /-- Variable-width XOR uses runtime lookup and ordinary Boolean folds. -/
 @[fun_prop]
