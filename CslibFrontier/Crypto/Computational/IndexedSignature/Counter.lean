@@ -7,18 +7,14 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 public import CslibFrontier.Crypto.Computational.IndexedSignature
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Tactic.PolyTime.Init
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -153,31 +149,6 @@ theorem counterVerify_of_mem_support_counterSigningOracle (n : ℕ) (keys : List
 
 /-! ### Efficiency of the game -/
 
-private theorem computableInPolyTime_capacity_comp {γ : Type} {encIn : γ ↪ List Bool}
-    {n : γ → ℕ} (hn : ComputableInPolyTime n encIn encUnary) :
-    ComputableInPolyTime (fun a => S.capacity (n a)) encIn encUnary :=
-  S.capacity_polyTime.comp hn
-
-private theorem computableInPolyTime_verify_comp {γ : Type} {encIn : γ ↪ List Bool}
-    {pk : γ → List Bool} {u : γ → ℕ} {msg sig : γ → List Bool}
-    (hpk : ComputableInPolyTime pk encIn encBits)
-    (hu : ComputableInPolyTime u encIn encUnary)
-    (hmsg : ComputableInPolyTime msg encIn encBits)
-    (hsig : ComputableInPolyTime sig encIn encBits) :
-    ComputableInPolyTime (fun a => S.verify (pk a) (u a) (msg a) (sig a)) encIn encBool :=
-  S.verify_polyTime.comp (hpk.prod (hu.prod (hmsg.prod hsig)))
-
-private theorem computableInPolyTime_decode_requestDecoder {γ : Type} {encIn : γ ↪ List Bool}
-    {w : γ → List Bool} (hw : ComputableInPolyTime w encIn encBits) :
-    ComputableInPolyTime (fun a => requestDecoder.decode (w a))
-      encIn (encProd encUnary encBits) :=
-  requestDecoder.computableInPolyTime.comp hw
-
-attribute [local fun_prop]
-  computableInPolyTime_capacity_comp
-  computableInPolyTime_verify_comp
-  computableInPolyTime_decode_requestDecoder
-
 /-- Running an oracle-PPT forger against `counterSigningOracle` is uniformly strict PPT in the
 unary security parameter, the public key and the secret key. -/
 @[program_certificate]
@@ -191,28 +162,14 @@ theorem isPPTOn_run_counterSigningOracle {adversary : Forger}
             (S.counterSigningOracle caller.1 caller.2.2)) (adversary caller.1 caller.2.1)).run
           (0, [])) := by
   obtain ⟨c, d, hlen⟩ := S.sign_ppt.length_le
-  have hhandler : IsPPTOn
-      (encProd (encProd encUnary (encProd encBits encBits))
-        (encProd (encProd (encFinEnum Unit) encBits) (encProd encUnary (encList encBits))))
-      (encProd encBits (encProd encUnary (encList encBits)))
-      (fun pair : (ℕ × (List Bool × List Bool)) ×
-          ((Unit × List Bool) × (ℕ × List (List Bool))) =>
-        S.counterSigningOracle pair.1.1 pair.1.2.2 pair.2.1 pair.2.2) := by
-    unfold counterSigningOracle
-    refine IsPPTOn.ite (by fun_prop)
-      ((S.sign_ppt.preprocess (prepare := fun pair :
-          (ℕ × (List Bool × List Bool)) × ((Unit × List Bool) × (ℕ × List (List Bool))) =>
-          (pair.1.2.2, pair.2.2.1, pair.2.1.2)) (by fun_prop)).bind_with
-        (ComputableInPolyTime.isPPTOn (by fun_prop)))
-      (ComputableInPolyTime.isPPTOn (by fun_prop))
-  apply hadversary.run_interpret_preprocess
+  apply hadversary.run_interpret_preprocess (operationEncoding := encFinEnum Unit)
     (prepare := fun caller : ℕ × (List Bool × List Bool) => (caller.1, caller.2.1))
     (initial := fun _ => ((0, []) : ℕ × List (List Bool)))
     (resources := fun caller query =>
       c * (2 * caller.2.2.length + 2 * S.capacity caller.1 + query.length + 3) ^ d +
         2 * S.capacity caller.1 + 2 * query.length + 4)
-    (by fun_prop) hhandler (ComputableInPolyTime.const (0, []))
-    (fun _ _ => True) (fun _ => trivial) (by fun_prop)
+    (by realize_ppt) (by realize_ppt [counterSigningOracle]) (by realize_ppt)
+    (fun _ _ => True) (fun _ => trivial) (by realize_ppt)
   intro caller request ⟨j, signed⟩ _ result hresult
   unfold counterSigningOracle at hresult
   dsimp only at hresult
@@ -234,12 +191,9 @@ for every oracle-PPT forger. -/
 @[program_certificate]
 theorem isPPTOn_counterEufCmaGame {adversary : Forger}
     (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
-    IsPPTOn encUnary encBool (S.counterEufCmaGame adversary) :=
-  S.keyGen_ppt.bind_with ((S.isPPTOn_run_counterSigningOracle hadversary).bind_with
-    (ComputableInPolyTime.isPPTOn (by
-      unfold counterVerify
-      simp only [List.contains_eq_mem]
-      fun_prop)))
+    IsPPTOn encUnary encBool (S.counterEufCmaGame adversary) := by
+  have _ := S.isPPTOn_run_counterSigningOracle hadversary
+  realize_ppt [counterEufCmaGame, counterVerify]
 
 /-! ### The security predicate -/
 
@@ -436,16 +390,6 @@ theorem succProbability_counterEufCmaGame_le {bound : ℕ → ℕ → ℕ} {n : 
 
 /-! ### Efficiency of the reduction -/
 
-/-- Compose a two-argument unary polynomial-time bound with two unary selectors. -/
-private theorem computableInPolyTime_bound_comp {γ : Type} {encIn : γ ↪ List Bool}
-    {bound : ℕ → ℕ → ℕ} {u v : γ → ℕ}
-    (hbound : ComputableInPolyTime (fun p : ℕ × ℕ => bound p.1 p.2)
-      (encProd encUnary encUnary) encUnary)
-    (hu : ComputableInPolyTime u encIn encUnary)
-    (hv : ComputableInPolyTime v encIn encUnary) :
-    ComputableInPolyTime (fun x => bound (u x) (v x)) encIn encUnary :=
-  hbound.comp (hu.prod hv)
-
 /-- `counterHandler` is strict oracle PPT in the caller `(n, pk)`, the request and the counter,
 for every polynomial-time bound. -/
 private theorem isOraclePPTOn_counterHandler {bound : ℕ → ℕ → ℕ}
@@ -456,12 +400,7 @@ private theorem isOraclePPTOn_counterHandler {bound : ℕ → ℕ → ℕ}
       (encProd encBits encUnary)
       (fun pair : (ℕ × List Bool) × ((Unit × List Bool) × ℕ) =>
         S.counterHandler pair.1.1 bound pair.2.1 pair.2.2) := by
-  unfold counterHandler
-  exact IsOraclePPTOn.ite (by fun_prop)
-    ((IsOraclePPTOn.query_take () (by fun_prop)
-      (computableInPolyTime_bound_comp hboundPoly (by fun_prop) (by fun_prop))).map_with
-      (by fun_prop))
-    (ComputableInPolyTime.isOraclePPTOn (by fun_prop))
+  realize_ppt [counterHandler]
 
 /-- The counter handler's reply and counter growth are bounded by the truncation bound and the
 capacity, whatever the external oracle answers. -/
@@ -486,18 +425,13 @@ theorem isOraclePPT_counterForger {bound : ℕ → ℕ → ℕ}
       (encProd encUnary encUnary) encUnary)
     {adversary : Forger} (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     IsOraclePPT (encProd encUnary (encProd encBits encBits)) (S.counterForger bound adversary) := by
-  have hb := computableInPolyTime_bound_comp
-    (encIn := encProd (encProd encUnary encBits) encBits)
-    (u := fun pair => pair.1.1) (v := fun pair => pair.2.length)
-    hboundPoly (by fun_prop) (by fun_prop)
-  refine ((hadversary.run_interpret_preprocess_open (prepare := fun c => c)
-      (initial := fun _ => (0 : ℕ))
-      (resources := fun c w => bound c.1 w.length + 2 * S.capacity c.1 + 1)
-      ComputableInPolyTime.id' (isOraclePPTOn_counterHandler hboundPoly)
-      (ComputableInPolyTime.const 0) (fun _ _ => True) (fun _ => trivial) (by fun_prop)
-      (fun c request j _ result hresult =>
-        ⟨trivial, counterHandler_bound c request j hresult⟩)).bind
-    ((ComputableInPolyTime.isOraclePPTOn (Operation := Unit)) (by fun_prop))).isOraclePPT
+  have _ := hadversary.run_interpret_preprocess_open (prepare := fun c => c)
+    (initial := fun _ => (0 : ℕ))
+    (resources := fun c w => bound c.1 w.length + 2 * S.capacity c.1 + 1)
+    ComputableInPolyTime.id' (isOraclePPTOn_counterHandler hboundPoly)
+    (by realize_ppt) (fun _ _ => True) (fun _ => trivial) (by realize_ppt)
+    (fun c request j _ result hresult => ⟨trivial, counterHandler_bound c request j hresult⟩)
+  realize_ppt [counterForger]
 
 /-! ### Security -/
 

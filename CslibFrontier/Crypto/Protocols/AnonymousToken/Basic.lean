@@ -12,6 +12,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunLog
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -282,11 +283,9 @@ theorem extracted_succProbability_le [DecidableEq Message] [DecidableEq Target] 
     Experiment.succProbability (extractedExperiment S target A) ≤
       Experiment.succProbability (S.eufCmaExperiment (targetForger target A)) +
         Experiment.succProbability (bindingExperiment S target A) := by
-  rw [targetExperiment_eq]
-  simp only [extractedExperiment, bindingExperiment, bindingReduction,
+  ennreal_to_nnreal [targetExperiment_eq, extractedExperiment, bindingExperiment, bindingReduction,
     Experiment.succProbability, ProbComp.eval_map, PMF.map_comp, Function.comp_def,
-    Game.succProbability, ← ENNReal.toNNReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)]
-  exact ENNReal.toNNReal_mono (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, PMF.apply_ne_top _ _⟩)
-    (PMF.map_true_le_add _ fun run _ => extractedAccept_cases S target run)
+    Game.succProbability] using PMF.map_true_le_add (ProbComp.eval (runExtracted S target A))
+      fun run _ => extractedAccept_cases S target run
 
 end Cslib.Crypto.AnonymousToken

@@ -500,7 +500,7 @@ George E. Andrews.
 An outside agent source check (reviewer-codex-edemaine, https://github.com/cslib-community/cslib-frontier/pull/11355#pullrequestreview-6207498701) compared eq. (3.6) on p. 76 and the Conjecture on p. 80 with the Lean statements.
 §3, p. 76, eq. (3.6): the generating function `∑_{n ≥ 0} (−q; q)_n q^{n²} / (q; q)_n` of basis partitions, attributed there to Nolan, Savage and Wilf ([nolansavagewilf1998](#nolansavagewilf1998)); the paper credits basis partitions to Hansraj Gupta and does not state their definition.
 §6, p. 79: `B(n)` is the number of basis partitions of `n` and `p_k(n)` the number of partitions of `n` with no part divisible by `k`, and the paper asks whether `B(n)` and `p_3(n)` satisfy an inequality (OEIS A350636 cites this page).
-§6, p. 80: the Conjecture, `p_3(n) ≥ B(n)` with strict inequality for `n > 3`, stated without proof as `Nat.Partition.AndrewsConjecture` in [Andrews.lean](../CslibFrontier/Foundations/Combinatorics/Partition/Andrews.lean).
+§6, p. 80: the Conjecture, `p_3(n) ≥ B(n)` with strict inequality for `n > 3`, stated as `Nat.Partition.AndrewsConjecture` and proved as `Nat.Partition.andrewsConjecture` in [Andrews.lean](../CslibFrontier/Foundations/Combinatorics/Partition/Andrews.lean); the paper gives no proof, and the library's proof is original.
 [Basis.lean](../CslibFrontier/Foundations/Combinatorics/Partition/Basis.lean) proves eq. (3.6) from the definition of basis partitions in [nolansavagewilf1998](#nolansavagewilf1998) as `Nat.Partition.hasSum_basisPartitions`.
 
 <a id="angluin1980b"></a>

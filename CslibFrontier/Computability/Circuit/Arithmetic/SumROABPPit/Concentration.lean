@@ -13,6 +13,7 @@ public import Mathlib.Algebra.MvPolynomial.CommRing
 public import Mathlib.Data.Matrix.Basic
 public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.Data.MvPolynomial.SplitRank
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.MvPolynomial.Eval
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
 import Mathlib.Algebra.Polynomial.Eval.SMul
@@ -615,11 +616,9 @@ interval `[p, q] ⊆ [0, n + 1]` of `P` over a field extension `K` of `F`. -/
   rightVec := P.rightVec
   layer t := (P.layer t).map fun q => q.comp (Polynomial.X + Polynomial.C (a (P.order t)))
   layer_natDegree_le t i j := by
-    refine (Polynomial.natDegree_comp_le).trans ?_
-    have hd : (Polynomial.X + Polynomial.C (a (P.order t))).natDegree ≤ 1 :=
-      (Polynomial.natDegree_add_le _ _).trans (by
-        rw [Polynomial.natDegree_X, Polynomial.natDegree_C]; omega)
-    exact (Nat.mul_le_mul_left _ hd).trans (by rw [mul_one]; exact P.layer_natDegree_le t i j)
+    simp only [Matrix.map_apply]
+    have _ := P.layer_natDegree_le t i j
+    nat_degree
 
 theorem shiftedFrozenInterval_shiftROABP_zero {K : Type*} [Field K] {n d w : ℕ}
     (P : UnknownOrderROABP K n d w) (a : Fin n → K) (F₀ : Finset (Fin n)) (p q : ℕ) :

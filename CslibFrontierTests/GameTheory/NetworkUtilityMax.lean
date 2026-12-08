@@ -131,6 +131,11 @@ private theorem derivWithin_quadLog {a b x₀ x : ℝ} (hx₀ : 0 < x₀) (hx : 
     derivWithin (quadLog a b x₀) (Ici 0) x = quadLogDeriv a b x₀ x :=
   (hasDerivAt_quadLog hx₀).hasDerivWithinAt.derivWithin (uniqueDiffOn_Ici 0 x hx)
 
+private theorem derivWithin_quadLog_le {a b x₀ x : ℝ} (hx₀ : 0 < x₀) (hx0 : 0 ≤ x)
+    (hx : x ≤ x₀) :
+    derivWithin (quadLog a b x₀) (Ici 0) x = a - b * x := by
+  rw [derivWithin_quadLog hx₀ hx0, quadLogDeriv, ite_eq_left hx]
+
 private theorem quadLog_admissible_and_strictConcave {a b x₀ : ℝ}
     (hb : 0 < b) (hx₀ : 0 < x₀) (hpos : 0 < a - b * x₀) :
     IsAdmissibleUtility (quadLog a b x₀) ∧ StrictConcaveOn ℝ (Ici 0) (quadLog a b x₀) := by
@@ -240,17 +245,82 @@ private theorem not_differentiableAt_piecewise {p g₁ g₂ : ℝ → ℝ} {t₀
       (hdiff.hasDerivAt.hasDerivWithinAt.derivWithin (uniqueDiffOn_Ici t₀ t₀ le_rfl))
   exact hne (hu1.trans hu2.symm)
 
+private theorem projDrift_of_pos {a b : ℝ} (hb : 0 < b) : projDrift a b = a :=
+  ite_eq_right (not_le.mpr hb)
+
+private theorem projDrift_of_nonpos {a b : ℝ} (hb : b ≤ 0) : projDrift a b = max a 0 :=
+  ite_eq_left hb
+
+private theorem eqOn_ite_le_right {g₁ g₂ : ℝ → ℝ} {t₀ : ℝ} (hmatch : g₁ t₀ = g₂ t₀) :
+    EqOn (fun s => if s ≤ t₀ then g₁ s else g₂ s) g₂ (Ici t₀) := fun s hs => by
+  rcases eq_or_lt_of_le (mem_Ici.mp hs) with rfl | hgt
+  · simp [hmatch]
+  · simp [not_le.mpr hgt]
+
+private theorem eqOn_ite_lt_left {g₁ g₂ : ℝ → ℝ} {t₀ : ℝ} (hmatch : g₁ t₀ = g₂ t₀) :
+    EqOn (fun s => if s < t₀ then g₁ s else g₂ s) g₁ (Icc 0 t₀) := fun s hs => by
+  rcases eq_or_lt_of_le hs.2 with rfl | hlt
+  · simp [hmatch]
+  · simp [hlt]
+
+private theorem caratheodory_piecewise_le {p d g₁ g₁' g₂ g₂' : ℝ → ℝ} {t₀ : ℝ} (ht₀ : 0 ≤ t₀)
+    (hp_eq : ∀ s, p s = if s ≤ t₀ then g₁ s else g₂ s)
+    (hg₁ : ∀ s, HasDerivAt g₁ (g₁' s) s) (hg₁'_cont : Continuous g₁')
+    (hg₂ : ∀ s, HasDerivAt g₂ (g₂' s) s) (hg₂'_cont : Continuous g₂')
+    (hmatch : g₁ t₀ = g₂ t₀)
+    (hd₁ : ∀ s ∈ Ioo 0 t₀, d s = g₁' s) (hd₂ : ∀ s ∈ Ioi t₀, d s = g₂' s) :
+    ∀ t ∈ Ici (0 : ℝ), IntervalIntegrable d volume 0 t ∧ p t = p 0 + ∫ s in (0 : ℝ)..t, d s :=
+  caratheodory_piecewise ht₀ hg₁ hg₁'_cont hg₂ hg₂'_cont hmatch
+    (fun s hs => by rw [hp_eq, ite_eq_left hs.2])
+    (fun s hs => (hp_eq s).trans (eqOn_ite_le_right hmatch hs)) hd₁ hd₂
+
+private theorem caratheodory_piecewise_lt {p d g₁ g₁' g₂ g₂' : ℝ → ℝ} {t₀ : ℝ} (ht₀ : 0 ≤ t₀)
+    (hp_eq : ∀ s, p s = if s < t₀ then g₁ s else g₂ s)
+    (hg₁ : ∀ s, HasDerivAt g₁ (g₁' s) s) (hg₁'_cont : Continuous g₁')
+    (hg₂ : ∀ s, HasDerivAt g₂ (g₂' s) s) (hg₂'_cont : Continuous g₂')
+    (hmatch : g₁ t₀ = g₂ t₀)
+    (hd₁ : ∀ s ∈ Ioo 0 t₀, d s = g₁' s) (hd₂ : ∀ s ∈ Ioi t₀, d s = g₂' s) :
+    ∀ t ∈ Ici (0 : ℝ), IntervalIntegrable d volume 0 t ∧ p t = p 0 + ∫ s in (0 : ℝ)..t, d s :=
+  caratheodory_piecewise ht₀ hg₁ hg₁'_cont hg₂ hg₂'_cont hmatch
+    (fun s hs => (hp_eq s).trans (eqOn_ite_lt_left hmatch hs))
+    (fun s hs => by rw [hp_eq, ite_eq_right (not_lt.mpr (mem_Ici.mp hs))]) hd₁ hd₂
+
+private theorem not_differentiableAt_ite_le {p g₁ g₂ : ℝ → ℝ} {t₀ d₁ d₂ : ℝ} (ht₀ : 0 < t₀)
+    (hp_eq : ∀ s, p s = if s ≤ t₀ then g₁ s else g₂ s) (hmatch : g₁ t₀ = g₂ t₀)
+    (hg₁ : HasDerivAt g₁ d₁ t₀) (hg₂ : HasDerivAt g₂ d₂ t₀) (hne : d₁ ≠ d₂) :
+    ¬ DifferentiableAt ℝ p t₀ :=
+  not_differentiableAt_piecewise ht₀ hg₁ hg₂ hne
+    (fun s hs => by rw [hp_eq, ite_eq_left hs.2])
+    (fun s hs => (hp_eq s).trans (eqOn_ite_le_right hmatch hs))
+
+private theorem not_differentiableAt_ite_lt {p g₁ g₂ : ℝ → ℝ} {t₀ d₁ d₂ : ℝ} (ht₀ : 0 < t₀)
+    (hp_eq : ∀ s, p s = if s < t₀ then g₁ s else g₂ s) (hmatch : g₁ t₀ = g₂ t₀)
+    (hg₁ : HasDerivAt g₁ d₁ t₀) (hg₂ : HasDerivAt g₂ d₂ t₀) (hne : d₁ ≠ d₂) :
+    ¬ DifferentiableAt ℝ p t₀ :=
+  not_differentiableAt_piecewise ht₀ hg₁ hg₂ hne
+    (fun s hs => (hp_eq s).trans (eqOn_ite_lt_left hmatch hs))
+    (fun s hs => by rw [hp_eq, ite_eq_right (not_lt.mpr (mem_Ici.mp hs))])
+
 private theorem hasDerivAt_sub_mul (c a s : ℝ) :
     HasDerivAt (fun z : ℝ => c - a * z) (-a) s := by
   have h := (hasDerivAt_const s c).sub ((hasDerivAt_id' s).const_mul a)
   convert h using 1
   ring
 
+private theorem hasDerivAt_const_add_mul_exp_shift (c a m t₀ s : ℝ) :
+    HasDerivAt (fun z : ℝ => c + a * Real.exp (m * (z - t₀)))
+      (a * m * Real.exp (m * (s - t₀))) s := by
+  have hlin : HasDerivAt (fun z : ℝ => m * (z - t₀)) m s := by
+    simpa only [mul_one] using ((hasDerivAt_id' s).sub_const t₀).const_mul m
+  convert ((hlin.exp).const_mul a).const_add c using 1
+  ring
+
 private theorem hasDerivAt_const_add_mul_exp_neg (c a s : ℝ) :
     HasDerivAt (fun z : ℝ => c + a * Real.exp (-z)) (-(a * Real.exp (-s))) s := by
-  have h := (((hasDerivAt_neg s).exp).const_mul a).const_add c
+  have h := hasDerivAt_const_add_mul_exp_shift c a (-1) 0 s
   convert h using 1
-  ring
+  · ext z; simp
+  · simp
 
 /-! ### 1. Multi-link wireline network witness (Eqs. (22.1)–(22.15)) -/
 
@@ -307,6 +377,30 @@ private theorem wirelineNet_routePrice_one (p : Fin 2 → ℝ) :
     wirelineNet.routePrice p 1 = p 1 := by
   simp [NetworkUtilityModel.routePrice, wirelineNet]
 
+private theorem wirelineNet_deriv_star :
+    ∀ r : Fin 2, derivWithin (wirelineNet.utility r) (Ici 0) ((![2, 2] : Fin 2 → ℝ) r) =
+      wirelineNet.routePrice ![1, 1] r :=
+  Fin.forall_fin_two.2
+    ⟨by
+      rw [wirelineNet_routePrice_zero]
+      change derivWithin (quadLog 8 3 2) (Ici 0) 2 = 1 + 1
+      rw [derivWithin_quadLog_le (by norm_num) (by norm_num) le_rfl]
+      norm_num,
+     by
+      rw [wirelineNet_routePrice_one]
+      change derivWithin (quadLog 5 2 2) (Ici 0) 2 = 1
+      rw [derivWithin_quadLog_le (by norm_num) (by norm_num) le_rfl]
+      norm_num⟩
+
+private theorem wirelineNet_isKKT : wirelineNet.IsKKT ![2, 2] ![1, 1] := by
+  refine ⟨⟨Fin.forall_fin_two.2 ⟨by norm_num, by norm_num⟩,
+    Fin.forall_fin_two.2 ⟨by rw [wirelineNet_linkLoad_zero]; simp [wirelineNet],
+      by rw [wirelineNet_linkLoad_one]; simp [wirelineNet]; norm_num⟩⟩,
+    Fin.forall_fin_two.2 ⟨by norm_num, by norm_num⟩,
+    Fin.forall_fin_two.2 ⟨by rw [wirelineNet_linkLoad_zero]; simp [wirelineNet],
+      by rw [wirelineNet_linkLoad_one]; simp [wirelineNet]; norm_num⟩,
+    fun r => (wirelineNet_deriv_star r).le, fun r _ => wirelineNet_deriv_star r⟩
+
 /-- KKT optimality, price-taking decentralization (Eq. (22.7)), uniqueness of optimal rates and
 link prices, weighted proportional fairness alignment (`w = ![4, 2]`, Eqs. (22.8)–(22.12)),
 myopic bid optimality, and fixed-bid dual convergence on `wirelineNet`. -/
@@ -328,53 +422,34 @@ example :
       Tendsto x atTop (𝓝 xStar) ∧ Tendsto p atTop (𝓝 pStar)) := by
   intro xStar pStar w
   obtain ⟨hU, hstrict⟩ := wirelineNet_admissible_and_strict
-  have hderiv : ∀ r : Fin 2, derivWithin (wirelineNet.utility r) (Ici 0) (xStar r) =
-      wirelineNet.routePrice pStar r := by
-    intro r
-    rcases Fin.exists_fin_two.mp ⟨r, rfl⟩ with rfl | rfl
-    · rw [wirelineNet_routePrice_zero]
-      change derivWithin (quadLog 8 3 2) (Ici 0) 2 = 1 + 1
-      rw [derivWithin_quadLog (by norm_num) (by norm_num)]
-      simp [quadLogDeriv]; norm_num
-    · rw [wirelineNet_routePrice_one]
-      change derivWithin (quadLog 5 2 2) (Ici 0) 2 = 1
-      rw [derivWithin_quadLog (by norm_num) (by norm_num)]
-      simp [quadLogDeriv]; norm_num
-  have hkkt : wirelineNet.IsKKT xStar pStar := by
-    refine ⟨⟨fun r => by rcases Fin.exists_fin_two.mp ⟨r, rfl⟩ with rfl | rfl <;> simp [xStar],
-      fun l => ?_⟩,
-      fun l => by rcases Fin.exists_fin_two.mp ⟨l, rfl⟩ with rfl | rfl <;> simp [pStar],
-      fun l => ?_, fun r => (hderiv r).le, fun r _ => hderiv r⟩
-    · rcases Fin.exists_fin_two.mp ⟨l, rfl⟩ with rfl | rfl
-      · rw [wirelineNet_linkLoad_zero]; simp [xStar, wirelineNet]
-      · rw [wirelineNet_linkLoad_one]; simp [xStar, wirelineNet]; norm_num
-    · rcases Fin.exists_fin_two.mp ⟨l, rfl⟩ with rfl | rfl
-      · rw [wirelineNet_linkLoad_zero]; simp [xStar, wirelineNet]
-      · rw [wirelineNet_linkLoad_one]; simp [xStar, wirelineNet]; norm_num
+  have hkkt : wirelineNet.IsKKT xStar pStar := wirelineNet_isKKT
   have hopt : wirelineNet.IsSocialOptimum xStar :=
     hkkt.isSocialOptimum (fun r => (hU r).concaveOn) (fun r => (hU r).differentiableOn)
-  have hxpos : ∀ r : Fin 2, 0 < xStar r := fun r => by
-    rcases Fin.exists_fin_two.mp ⟨r, rfl⟩ with rfl | rfl <;> simp [xStar]
+  have hxpos : ∀ r : Fin 2, 0 < xStar r :=
+    Fin.forall_fin_two.2 ⟨by norm_num [xStar], by norm_num [xStar]⟩
   have hmyopic := hkkt.isWeightedPropFairKKT_of_myopicBids hxpos fun r =>
     (hU r).derivWithin_pos (hxpos r).le
   have hw_eq : (fun r => xStar r * derivWithin (wirelineNet.utility r) (Ici 0) (xStar r)) = w := by
     funext r
-    rw [hderiv r]
+    rw [wirelineNet_deriv_star r]
     rcases Fin.exists_fin_two.mp ⟨r, rfl⟩ with rfl | rfl
-    · rw [wirelineNet_routePrice_zero]; simp [xStar, pStar, w]; norm_num
-    · rw [wirelineNet_routePrice_one]; simp [xStar, pStar, w]
+    · rw [wirelineNet_routePrice_zero]
+      simp [xStar, w]
+      norm_num
+    · rw [wirelineNet_routePrice_one]
+      simp [xStar, w]
   rw [hw_eq] at hmyopic
   have hbid0 : ∀ t : ℝ, 0 ≤ t →
       wirelineNet.utility 0 (t / 2) - t ≤ wirelineNet.utility 0 (4 / 2) - 4 :=
     (myopicBid_isMax_iff_derivWithin_eq (hU 0).concaveOn (hU 0).differentiableOn
       (by norm_num) (by norm_num)).mpr (by
-        have h42 : (4 : ℝ) / 2 = xStar 0 := by simp [xStar]; norm_num
-        rw [h42, hderiv 0, wirelineNet_routePrice_zero]
-        simp [pStar]; norm_num)
-  have hroute : ∀ r : Fin 2, (wirelineNet.route r).Nonempty := fun r => by
-    rcases Fin.exists_fin_two.mp ⟨r, rfl⟩ with rfl | rfl <;> simp [wirelineNet]
-  have hcap : ∀ l : Fin 2, 0 < wirelineNet.capacity l := fun l => by
-    rcases Fin.exists_fin_two.mp ⟨l, rfl⟩ with rfl | rfl <;> simp [wirelineNet]
+        rw [show (4 : ℝ) / 2 = xStar 0 by norm_num [xStar], wirelineNet_deriv_star 0,
+          wirelineNet_routePrice_zero]
+        norm_num [pStar])
+  have hroute : ∀ r : Fin 2, (wirelineNet.route r).Nonempty :=
+    Fin.forall_fin_two.2 ⟨by simp [wirelineNet], by simp [wirelineNet]⟩
+  have hcap : ∀ l : Fin 2, 0 < wirelineNet.capacity l :=
+    Fin.forall_fin_two.2 ⟨by simp [wirelineNet], by simp [wirelineNet]⟩
   have hfixed : ∀ x p, wirelineNet.IsDualPriceTrajectory x p →
       (∀ t ∈ Ici (0 : ℝ), ∀ r, 0 < wirelineNet.routePrice (p t) r) →
       (∀ t ∈ Ici (0 : ℝ), ∀ r, x t r = w r / wirelineNet.routePrice (p t) r) →
@@ -407,82 +482,46 @@ example :
     Tendsto p atTop (𝓝 pStar) := by
   intro xStar pStar p x
   obtain ⟨hU, hstrict⟩ := wirelineNet_admissible_and_strict
-  have hcap : ∀ l : Fin 2, 0 ≤ wirelineNet.capacity l := fun l => by
-    rcases Fin.exists_fin_two.mp ⟨l, rfl⟩ with rfl | rfl <;> simp [wirelineNet]
-  have hderiv_star : ∀ r : Fin 2, derivWithin (wirelineNet.utility r) (Ici 0) (xStar r) =
-      wirelineNet.routePrice pStar r := fun r => by
-    rcases Fin.exists_fin_two.mp ⟨r, rfl⟩ with rfl | rfl
-    · rw [wirelineNet_routePrice_zero]
-      change derivWithin (quadLog 8 3 2) (Ici 0) 2 = 1 + 1
-      rw [derivWithin_quadLog (by norm_num) (by norm_num)]
-      simp [quadLogDeriv]; norm_num
-    · rw [wirelineNet_routePrice_one]
-      change derivWithin (quadLog 5 2 2) (Ici 0) 2 = 1
-      rw [derivWithin_quadLog (by norm_num) (by norm_num)]
-      simp [quadLogDeriv]; norm_num
-  have hkkt : wirelineNet.IsKKT xStar pStar := by
-    refine ⟨⟨fun r => by rcases Fin.exists_fin_two.mp ⟨r, rfl⟩ with rfl | rfl <;> simp [xStar],
-      fun l => ?_⟩,
-      fun l => by rcases Fin.exists_fin_two.mp ⟨l, rfl⟩ with rfl | rfl <;> simp [pStar],
-      fun l => ?_, fun r => (hderiv_star r).le, fun r _ => hderiv_star r⟩
-    · rcases Fin.exists_fin_two.mp ⟨l, rfl⟩ with rfl | rfl
-      · rw [wirelineNet_linkLoad_zero]; simp [xStar, wirelineNet]
-      · rw [wirelineNet_linkLoad_one]; simp [xStar, wirelineNet]; norm_num
-    · rcases Fin.exists_fin_two.mp ⟨l, rfl⟩ with rfl | rfl
-      · rw [wirelineNet_linkLoad_zero]; simp [xStar, wirelineNet]
-      · rw [wirelineNet_linkLoad_one]; simp [xStar, wirelineNet]; norm_num
+  have hcap : ∀ l : Fin 2, 0 ≤ wirelineNet.capacity l :=
+    Fin.forall_fin_two.2 ⟨by simp [wirelineNet], by simp [wirelineNet]⟩
+  have hkkt : wirelineNet.IsKKT xStar pStar := wirelineNet_isKKT
   have hexp_le : ∀ t ∈ Ici (0 : ℝ), Real.exp (-t) ≤ 1 := fun t ht =>
     Real.exp_le_one_iff.mpr (neg_nonpos.mpr (mem_Ici.mp ht))
-  have hx0 : ∀ t ∈ Ici (0 : ℝ), ∀ r : Fin 2, 0 ≤ x t r := fun t ht r => by
-    have h1 := hexp_le t ht
-    rcases Fin.exists_fin_two.mp ⟨r, rfl⟩ with rfl | rfl <;>
-      change 0 ≤ 2 - Real.exp (-t) <;> linarith
+  have hx0 : ∀ t ∈ Ici (0 : ℝ), ∀ r : Fin 2, 0 ≤ x t r := fun t ht =>
+    Fin.forall_fin_two.2
+      ⟨by change 0 ≤ 2 - Real.exp (-t); linarith [hexp_le t ht],
+       by change 0 ≤ 2 - Real.exp (-t); linarith [hexp_le t ht]⟩
   have hctrl : ∀ t ∈ Ici (0 : ℝ), ∀ r : Fin 2,
       derivWithin (wirelineNet.utility r) (Ici 0) (x t r) = wirelineNet.routePrice (p t) r := by
-    intro t ht r
+    intro t ht
     have hle : 2 - Real.exp (-t) ≤ 2 := by linarith [Real.exp_pos (-t)]
     have hnn : 0 ≤ 2 - Real.exp (-t) := by linarith [hexp_le t ht]
-    rcases Fin.exists_fin_two.mp ⟨r, rfl⟩ with rfl | rfl
+    refine Fin.forall_fin_two.2 ⟨?_, ?_⟩
     · rw [wirelineNet_routePrice_zero]
       change derivWithin (quadLog 8 3 2) (Ici 0) (2 - Real.exp (-t)) =
         (1 + Real.exp (-t)) + (1 + 2 * Real.exp (-t))
-      rw [derivWithin_quadLog (by norm_num) hnn]
-      simp only [quadLogDeriv, hle, ↓reduceIte]
-      ring
+      rw [derivWithin_quadLog_le (by norm_num) hnn hle]; ring
     · rw [wirelineNet_routePrice_one]
       change derivWithin (quadLog 5 2 2) (Ici 0) (2 - Real.exp (-t)) = 1 + 2 * Real.exp (-t)
-      rw [derivWithin_quadLog (by norm_num) hnn]
-      simp only [quadLogDeriv, hle, ↓reduceIte]
-      ring
+      rw [derivWithin_quadLog_le (by norm_num) hnn hle]; ring
   have htraj : wirelineNet.IsDualPriceTrajectory x p := by
-    refine ⟨fun t _ l => ?_, fun l => ?_⟩
-    · have he : 0 < Real.exp (-t) := Real.exp_pos (-t)
-      rcases Fin.exists_fin_two.mp ⟨l, rfl⟩ with rfl | rfl
-      · change 0 ≤ 1 + Real.exp (-t); linarith
-      · change 0 ≤ 1 + 2 * Real.exp (-t); linarith
-    · rcases Fin.exists_fin_two.mp ⟨l, rfl⟩ with rfl | rfl
-      · refine caratheodory_smooth (g' := fun s => -Real.exp (-s))
-          (fun s => by
-            have hfun : (fun z => p z 0) = fun z => 1 + Real.exp (-z) := by ext z; rfl
-            rw [hfun]
-            simpa only [mul_neg_one] using ((hasDerivAt_neg s).exp).const_add 1)
-          (by fun_prop) fun s _ => ?_
-        have hp_pos : ¬ (p s 0 ≤ 0) := by
-          change ¬ (1 + Real.exp (-s) ≤ 0); linarith [Real.exp_pos (-s)]
-        simp only [projDrift, hp_pos, ↓reduceIte, wirelineNet_linkLoad_zero]
-        change (2 - Real.exp (-s)) - 2 = -Real.exp (-s)
-        ring
-      · refine caratheodory_smooth (g' := fun s => -(2 * Real.exp (-s)))
-          (fun s => by
-            have hfun : (fun z => p z 1) = fun z => 1 + 2 * Real.exp (-z) := by ext z; rfl
-            rw [hfun]
-            exact hasDerivAt_const_add_mul_exp_neg 1 2 s)
-          (by fun_prop) fun s _ => ?_
-        have hp_pos : ¬ (p s 1 ≤ 0) := by
-          change ¬ (1 + 2 * Real.exp (-s) ≤ 0); linarith [Real.exp_pos (-s)]
-        simp only [projDrift, hp_pos, ↓reduceIte, wirelineNet_linkLoad_one]
-        change (2 - Real.exp (-s)) + (2 - Real.exp (-s)) - 4 = -(2 * Real.exp (-s))
-        ring
+    refine ⟨fun t _ => Fin.forall_fin_two.2
+      ⟨by change 0 ≤ 1 + Real.exp (-t); linarith [Real.exp_pos (-t)],
+       by change 0 ≤ 1 + 2 * Real.exp (-t); linarith [Real.exp_pos (-t)]⟩,
+      Fin.forall_fin_two.2 ⟨?_, ?_⟩⟩
+    · refine caratheodory_smooth (g' := fun s => -Real.exp (-s))
+        (fun s => by
+          simpa only [p, Matrix.cons_val_zero, one_mul] using
+            hasDerivAt_const_add_mul_exp_neg 1 1 s)
+        (by fun_prop) fun s _ => ?_
+      rw [projDrift_of_pos (by change 0 < 1 + Real.exp (-s); linarith [Real.exp_pos (-s)]),
+        wirelineNet_linkLoad_zero]
+      change (2 - Real.exp (-s)) - 2 = -Real.exp (-s); ring
+    · refine caratheodory_smooth (g' := fun s => -(2 * Real.exp (-s)))
+        (fun s => hasDerivAt_const_add_mul_exp_neg 1 2 s) (by fun_prop) fun s _ => ?_
+      rw [projDrift_of_pos (by change 0 < 1 + 2 * Real.exp (-s); linarith [Real.exp_pos (-s)]),
+        wirelineNet_linkLoad_one]
+      change (2 - Real.exp (-s)) + (2 - Real.exp (-s)) - 4 = -(2 * Real.exp (-s)); ring
   have hx_int : ∀ r : Fin 2, IntervalIntegrable (fun s => x s r) volume 0 1 := fun r => by
     rcases Fin.exists_fin_two.mp ⟨r, rfl⟩ with rfl | rfl <;>
       exact (show Continuous fun s : ℝ => 2 - Real.exp (-s) by fun_prop).intervalIntegrable 0 1
@@ -492,8 +531,8 @@ example :
     (fun t ht r => (hctrl t ht r).le) (fun t ht r _ => hctrl t ht r)
   obtain ⟨hxlim, hqlim, hplim⟩ := htraj.tendsto_of_myopic hcap hU hstrict hkkt hx0
     (fun t ht r => (hctrl t ht r).le) (fun t ht r _ => hctrl t ht r)
-  have hxStar_pos : ∀ r : Fin 2, 0 < xStar r := fun r => by
-    rcases Fin.exists_fin_two.mp ⟨r, rfl⟩ with rfl | rfl <;> simp [xStar]
+  have hxStar_pos : ∀ r : Fin 2, 0 < xStar r :=
+    Fin.forall_fin_two.2 ⟨by norm_num [xStar], by norm_num [xStar]⟩
   exact ⟨htraj, hdrift_int, hanti, hxlim,
     tendsto_pi_nhds.mpr fun r => hqlim r (hxStar_pos r),
     hplim hxStar_pos wirelineNet_injective_routePrice⟩
@@ -525,180 +564,134 @@ example :
   intro M xStar pStar p x
   have hU0 := quadLog_admissible_and_strictConcave (a := 4) (b := 2) (x₀ := 1)
     (by norm_num) (by norm_num) (by norm_num)
-  have hU : ∀ r : Fin 1, IsAdmissibleUtility (M.utility r) := fun _ => hU0.1
-  have hstrict : ∀ r : Fin 1, StrictConcaveOn ℝ (Ici 0) (M.utility r) := fun _ => hU0.2
-  have hcap : ∀ l : Fin 2, 0 ≤ M.capacity l := fun l => by
-    rcases Fin.exists_fin_two.mp ⟨l, rfl⟩ with rfl | rfl <;> simp [M]
+  have hcap : ∀ l : Fin 2, 0 ≤ M.capacity l :=
+    Fin.forall_fin_two.2 ⟨by simp [M], by simp [M]⟩
   have hload : ∀ (y : Fin 1 → ℝ) (l : Fin 2), M.linkLoad y l = y 0 := fun y l => by
     have hflt : Finset.univ.filter (fun r : Fin 1 => l ∈ M.route r) = {0} := by
-      ext r; rw [Subsingleton.elim r 0]
+      ext r
+      rw [Subsingleton.elim r 0]
       rcases Fin.exists_fin_two.mp ⟨l, rfl⟩ with rfl | rfl <;> simp [M]
     rw [NetworkUtilityModel.linkLoad, hflt, Finset.sum_singleton]
-  have hq : ∀ (q : Fin 2 → ℝ), M.routePrice q 0 = q 0 + q 1 := fun q => by
+  have hq : ∀ q : Fin 2 → ℝ, M.routePrice q 0 = q 0 + q 1 := fun q => by
     simp [NetworkUtilityModel.routePrice, M, Finset.sum_pair (by decide : (0 : Fin 2) ≠ 1)]
   have hderiv_star : derivWithin (M.utility 0) (Ici 0) (xStar 0) = M.routePrice pStar 0 := by
     rw [hq]
     change derivWithin (quadLog 4 2 1) (Ici 0) 1 = 2 + 0
-    rw [derivWithin_quadLog (by norm_num) (by norm_num)]
-    simp [quadLogDeriv]; norm_num
-  have hkkt : M.IsKKT xStar pStar := by
-    refine ⟨⟨fun r => by rw [Subsingleton.elim r 0]; simp [xStar], fun l => ?_⟩,
-      fun l => by rcases Fin.exists_fin_two.mp ⟨l, rfl⟩ with rfl | rfl <;> simp [pStar],
-      fun l => ?_,
-      fun r => by rw [Subsingleton.elim r 0]; exact hderiv_star.le,
-      fun r _ => by rw [Subsingleton.elim r 0]; exact hderiv_star⟩
-    · rw [hload]; rcases Fin.exists_fin_two.mp ⟨l, rfl⟩ with rfl | rfl <;> simp [M, xStar]
-    · rw [hload]; rcases Fin.exists_fin_two.mp ⟨l, rfl⟩ with rfl | rfl <;> simp [M, xStar, pStar]
+    rw [derivWithin_quadLog_le (by norm_num) (by norm_num) le_rfl]
+    norm_num
+  have hkkt : M.IsKKT xStar pStar :=
+    ⟨⟨fun r => by simp [Subsingleton.elim r 0, xStar],
+      Fin.forall_fin_two.2 ⟨by simp [hload, M, xStar], by simp [hload, M, xStar]⟩⟩,
+     Fin.forall_fin_two.2 ⟨by norm_num [pStar], by norm_num [pStar]⟩,
+     Fin.forall_fin_two.2 ⟨by simp [hload, M, xStar, pStar], by simp [hload, M, xStar, pStar]⟩,
+     fun r => Subsingleton.elim r 0 ▸ hderiv_star.le,
+     fun r _ => Subsingleton.elim r 0 ▸ hderiv_star⟩
   have hx0 : ∀ t ∈ Ici (0 : ℝ), ∀ r : Fin 1, 0 ≤ x t r := fun t _ r => by
     rw [Subsingleton.elim r 0]
     change 0 ≤ if t ≤ 1 then (0 : ℝ) else 1 - Real.exp (-(t - 1) / 2)
     split_ifs with hle
     · exact le_rfl
-    · have hexp : Real.exp (-(t - 1) / 2) ≤ 1 :=
-        Real.exp_le_one_iff.mpr (by linarith [not_le.mp hle])
-      linarith
+    · linarith [Real.exp_le_one_iff.mpr (show -(t - 1) / 2 ≤ 0 by linarith [not_le.mp hle])]
+  have hctrl_gt : ∀ t : ℝ, ¬ t ≤ 1 →
+      derivWithin (M.utility 0) (Ici 0) (x t 0) = M.routePrice (p t) 0 := fun t hle => by
+    have hexp_pos : 0 < Real.exp (-(t - 1) / 2) := Real.exp_pos _
+    have hexp_le : Real.exp (-(t - 1) / 2) ≤ 1 :=
+      Real.exp_le_one_iff.mpr (by linarith [not_le.mp hle])
+    rw [hq]
+    change derivWithin (quadLog 4 2 1) (Ici 0) (if t ≤ 1 then 0 else 1 - Real.exp (-(t - 1) / 2)) =
+      (if t ≤ 1 then 5 - t else 2 + 2 * Real.exp (-(t - 1) / 2)) +
+      (if t ≤ 1 then 3 - 3 * t else 0)
+    simp only [hle, ↓reduceIte]
+    rw [derivWithin_quadLog_le (by norm_num) (by linarith) (by linarith)]
+    ring
   have hctrl_le : ∀ t ∈ Ici (0 : ℝ), ∀ r : Fin 1,
-      derivWithin (M.utility r) (Ici 0) (x t r) ≤ M.routePrice (p t) r := by
-    intro t _ r
-    rw [Subsingleton.elim r 0, hq]
+      derivWithin (M.utility r) (Ici 0) (x t r) ≤ M.routePrice (p t) r := fun t _ r => by
+    rw [Subsingleton.elim r 0]
     by_cases hle : t ≤ 1
-    · change derivWithin (quadLog 4 2 1) (Ici 0) (if t ≤ 1 then 0 else _) ≤
+    · rw [hq]
+      change derivWithin (quadLog 4 2 1) (Ici 0) (if t ≤ 1 then 0 else _) ≤
         (if t ≤ 1 then 5 - t else _) + (if t ≤ 1 then 3 - 3 * t else _)
       simp only [hle, ↓reduceIte]
-      rw [derivWithin_quadLog (by norm_num) le_rfl]
-      simp only [quadLogDeriv, zero_le_one, ↓reduceIte]
+      rw [derivWithin_quadLog_le (by norm_num) le_rfl zero_le_one]
       linarith
-    · have hgt : 1 < t := not_le.mp hle
-      have hexp_pos : 0 < Real.exp (-(t - 1) / 2) := Real.exp_pos _
-      have hexp_le : Real.exp (-(t - 1) / 2) ≤ 1 := Real.exp_le_one_iff.mpr (by linarith)
-      change derivWithin (quadLog 4 2 1) (Ici 0)
-          (if t ≤ 1 then 0 else 1 - Real.exp (-(t - 1) / 2)) ≤
-        (if t ≤ 1 then 5 - t else 2 + 2 * Real.exp (-(t - 1) / 2)) +
-        (if t ≤ 1 then 3 - 3 * t else 0)
-      simp only [hle, ↓reduceIte]
-      rw [derivWithin_quadLog (by norm_num) (by linarith)]
-      simp only [quadLogDeriv, show 1 - Real.exp (-(t - 1) / 2) ≤ 1 by linarith, ↓reduceIte]
-      linarith
+    · exact (hctrl_gt t hle).le
   have hctrl_eq : ∀ t ∈ Ici (0 : ℝ), ∀ r : Fin 1, 0 < x t r →
-      derivWithin (M.utility r) (Ici 0) (x t r) = M.routePrice (p t) r := by
-    intro t _ r hxpos
-    rw [Subsingleton.elim r 0, hq]
-    rw [Subsingleton.elim r 0] at hxpos
-    by_cases hle : t ≤ 1
-    · change 0 < if t ≤ 1 then (0 : ℝ) else _ at hxpos
-      simp only [hle, ↓reduceIte, lt_self_iff_false] at hxpos
-    · have hgt : 1 < t := not_le.mp hle
-      have hexp_pos : 0 < Real.exp (-(t - 1) / 2) := Real.exp_pos _
-      have hexp_le : Real.exp (-(t - 1) / 2) ≤ 1 := Real.exp_le_one_iff.mpr (by linarith)
-      change derivWithin (quadLog 4 2 1) (Ici 0)
-          (if t ≤ 1 then 0 else 1 - Real.exp (-(t - 1) / 2)) =
-        (if t ≤ 1 then 5 - t else 2 + 2 * Real.exp (-(t - 1) / 2)) +
-        (if t ≤ 1 then 3 - 3 * t else 0)
-      simp only [hle, ↓reduceIte]
-      rw [derivWithin_quadLog (by norm_num) (by linarith)]
-      simp only [quadLogDeriv, show 1 - Real.exp (-(t - 1) / 2) ≤ 1 by linarith, ↓reduceIte]
-      ring
-  have hd_g2_0 : ∀ s : ℝ, HasDerivAt (fun z => 2 + 2 * Real.exp (-(z - 1) / 2))
-      (-Real.exp (-(s - 1) / 2)) s := fun s => by
-    have hlin : HasDerivAt (fun z : ℝ => -(z - 1) / 2) (-1 / 2) s := by
-      have hfun : (fun z : ℝ => -(z - 1) / 2) = fun z => (1 / 2 : ℝ) - (1 / 2) * z := by
-        ext z; ring
-      rw [hfun]
-      simpa only [neg_div] using hasDerivAt_sub_mul (1 / 2) (1 / 2) s
-    have h2 := ((hlin.exp).const_mul 2).const_add 2
-    convert h2 using 1
-    ring
+      derivWithin (M.utility r) (Ici 0) (x t r) = M.routePrice (p t) r := fun t _ r hxpos => by
+    rw [Subsingleton.elim r 0] at hxpos ⊢
+    refine hctrl_gt t fun hle => ?_
+    change 0 < if t ≤ 1 then (0 : ℝ) else _ at hxpos
+    simp only [hle, ↓reduceIte, lt_self_iff_false] at hxpos
   have htraj : M.IsDualPriceTrajectory x p := by
-    refine ⟨fun t ht l => ?_, fun l => ?_⟩
-    · rcases Fin.exists_fin_two.mp ⟨l, rfl⟩ with rfl | rfl
-      · change 0 ≤ if t ≤ 1 then 5 - t else 2 + 2 * Real.exp (-(t - 1) / 2)
-        split_ifs with hle
-        · linarith
-        · linarith [Real.exp_pos (-(t - 1) / 2)]
-      · change 0 ≤ if t ≤ 1 then 3 - 3 * t else 0
-        split_ifs with hle
-        · linarith
-        · exact le_rfl
-    · rcases Fin.exists_fin_two.mp ⟨l, rfl⟩ with rfl | rfl
-      · refine caratheodory_piecewise (t₀ := 1) zero_le_one
-          (g₁ := fun z => 5 - z) (g₁' := fun _ => -1)
-          (g₂ := fun z => 2 + 2 * Real.exp (-(z - 1) / 2))
-          (g₂' := fun z => -Real.exp (-(z - 1) / 2))
-          (fun s => by simpa only [one_mul] using hasDerivAt_sub_mul 5 1 s)
-          continuous_const hd_g2_0 (by fun_prop) (by norm_num)
-          (fun s hs => by change (if s ≤ 1 then 5 - s else _) = 5 - s; simp [hs.2])
-          (fun s hs => by
-            change (if s ≤ 1 then 5 - s else 2 + 2 * Real.exp (-(s - 1) / 2)) =
-              2 + 2 * Real.exp (-(s - 1) / 2)
-            rcases eq_or_lt_of_le (mem_Ici.mp hs) with rfl | hgt
-            · norm_num
-            · simp [not_le.mpr hgt])
-          (fun s hs => by
-            rw [hload]
-            have hp_pos : ¬ (p s 0 ≤ 0) := by
-              change ¬ ((if s ≤ 1 then 5 - s else _) ≤ 0)
-              simp only [hs.2.le, ↓reduceIte]; linarith [hs.2]
-            simp only [projDrift, hp_pos, ↓reduceIte]
-            change (if s ≤ 1 then (0 : ℝ) else _) - 1 = -1
-            simp [hs.2.le])
-          (fun s hs => by
-            rw [hload]
-            have hnot : ¬ (s ≤ 1) := not_le.mpr (mem_Ioi.mp hs)
-            have hp_pos : ¬ (p s 0 ≤ 0) := by
-              change ¬ ((if s ≤ 1 then 5 - s else 2 + 2 * Real.exp (-(s - 1) / 2)) ≤ 0)
-              simp only [hnot, ↓reduceIte]; linarith [Real.exp_pos (-(s - 1) / 2)]
-            simp only [projDrift, hp_pos, ↓reduceIte]
-            change (if s ≤ 1 then (0 : ℝ) else 1 - Real.exp (-(s - 1) / 2)) - 1 =
-              -Real.exp (-(s - 1) / 2)
-            simp only [hnot, ↓reduceIte]; ring)
-      · refine caratheodory_piecewise (t₀ := 1) zero_le_one
-          (g₁ := fun z => 3 - 3 * z) (g₁' := fun _ => -3)
-          (g₂ := fun _ => 0) (g₂' := fun _ => 0)
-          (fun s => hasDerivAt_sub_mul 3 3 s)
-          continuous_const (fun s => hasDerivAt_const s (0 : ℝ)) continuous_const (by norm_num)
-          (fun s hs => by change (if s ≤ 1 then 3 - 3 * s else 0) = 3 - 3 * s; simp [hs.2])
-          (fun s hs => by
-            change (if s ≤ 1 then 3 - 3 * s else 0) = 0
-            rcases eq_or_lt_of_le (mem_Ici.mp hs) with rfl | hgt
-            · norm_num
-            · simp [not_le.mpr hgt])
-          (fun s hs => by
-            rw [hload]
-            have hp_pos : ¬ (p s 1 ≤ 0) := by
-              change ¬ ((if s ≤ 1 then 3 - 3 * s else 0) ≤ 0)
-              simp only [hs.2.le, ↓reduceIte]; linarith [hs.2]
-            simp only [projDrift, hp_pos, ↓reduceIte]
-            change (if s ≤ 1 then (0 : ℝ) else _) - 3 = -3
-            simp [hs.2.le])
-          (fun s hs => by
-            rw [hload]
-            have hnot : ¬ (s ≤ 1) := not_le.mpr (mem_Ioi.mp hs)
-            have hp_zero : p s 1 ≤ 0 := by
-              change (if s ≤ 1 then 3 - 3 * s else 0) ≤ 0; simp [hnot]
-            simp only [projDrift, hp_zero, ↓reduceIte]
-            change max ((if s ≤ 1 then (0 : ℝ) else 1 - Real.exp (-(s - 1) / 2)) - 3) 0 = 0
+    refine ⟨fun t _ => Fin.forall_fin_two.2
+      ⟨by
+        change 0 ≤ if t ≤ 1 then 5 - t else 2 + 2 * Real.exp (-(t - 1) / 2)
+        split_ifs <;> linarith [Real.exp_pos (-(t - 1) / 2)],
+       by
+        change 0 ≤ if t ≤ 1 then 3 - 3 * t else 0
+        split_ifs <;> linarith⟩,
+      Fin.forall_fin_two.2 ⟨?_, ?_⟩⟩
+    · refine caratheodory_piecewise_le zero_le_one (fun _ => rfl)
+        (g₁ := fun z => 5 - z) (g₁' := fun _ => -1)
+        (g₂ := fun z => 2 + 2 * Real.exp (-(z - 1) / 2))
+        (g₂' := fun z => -Real.exp (-(z - 1) / 2))
+        (fun s => by simpa only [one_mul] using hasDerivAt_sub_mul 5 1 s) continuous_const
+        (fun s => by
+          have h := hasDerivAt_const_add_mul_exp_shift 2 2 (-1 / 2) 1 s
+          convert h using 1
+          · ext z
+            congr 3
+            ring
+          · rw [show (-1 / 2 : ℝ) * (s - 1) = -(s - 1) / 2 by ring]
+            ring)
+        (by fun_prop) (by norm_num)
+        (fun s hs => by
+          rw [hload, projDrift_of_pos (by
+            change 0 < if s ≤ 1 then 5 - s else _
+            simp only [hs.2.le, ↓reduceIte]
+            linarith [hs.2])]
+          change (if s ≤ 1 then (0 : ℝ) else _) - 1 = -1
+          simp [hs.2.le])
+        (fun s hs => by
+          have hnot : ¬ s ≤ 1 := not_le.mpr (mem_Ioi.mp hs)
+          rw [hload, projDrift_of_pos (by
+            change 0 < if s ≤ 1 then 5 - s else 2 + 2 * Real.exp (-(s - 1) / 2)
             simp only [hnot, ↓reduceIte]
-            exact max_eq_right (by linarith [Real.exp_pos (-(s - 1) / 2)]))
+            linarith [Real.exp_pos (-(s - 1) / 2)])]
+          change (if s ≤ 1 then (0 : ℝ) else 1 - Real.exp (-(s - 1) / 2)) - 1 =
+            -Real.exp (-(s - 1) / 2)
+          simp only [hnot, ↓reduceIte]
+          ring)
+    · refine caratheodory_piecewise_le zero_le_one (fun _ => rfl)
+        (g₁ := fun z => 3 - 3 * z) (g₁' := fun _ => -3) (g₂ := fun _ => 0) (g₂' := fun _ => 0)
+        (fun s => hasDerivAt_sub_mul 3 3 s) continuous_const
+        (fun s => hasDerivAt_const s (0 : ℝ)) continuous_const (by norm_num)
+        (fun s hs => by
+          rw [hload, projDrift_of_pos (by
+            change 0 < if s ≤ 1 then 3 - 3 * s else 0
+            simp only [hs.2.le, ↓reduceIte]
+            linarith [hs.2])]
+          change (if s ≤ 1 then (0 : ℝ) else _) - 3 = -3
+          simp [hs.2.le])
+        (fun s hs => by
+          have hnot : ¬ s ≤ 1 := not_le.mpr (mem_Ioi.mp hs)
+          rw [hload, projDrift_of_nonpos (by
+            change (if s ≤ 1 then 3 - 3 * s else 0) ≤ 0
+            simp [hnot])]
+          change max ((if s ≤ 1 then (0 : ℝ) else 1 - Real.exp (-(s - 1) / 2)) - 3) 0 = 0
+          simp only [hnot, ↓reduceIte]
+          exact max_eq_right (by linarith [Real.exp_pos (-(s - 1) / 2)]))
   have hcorner : ¬ DifferentiableAt ℝ (fun s => p s 1) 1 :=
-    not_differentiableAt_piecewise zero_lt_one
-      (g₁ := fun z => 3 - 3 * z) (g₂ := fun _ => 0) (d₁ := -3) (d₂ := 0)
-      (hasDerivAt_sub_mul 3 3 1)
-      (hasDerivAt_const (1 : ℝ) (0 : ℝ))
-      (by norm_num)
-      (fun s hs => by change (if s ≤ 1 then 3 - 3 * s else 0) = 3 - 3 * s; simp [hs.2])
-      (fun s hs => by
-        change (if s ≤ 1 then 3 - 3 * s else 0) = 0
-        rcases eq_or_lt_of_le (mem_Ici.mp hs) with rfl | hgt
-        · norm_num
-        · simp [not_le.mpr hgt])
+    not_differentiableAt_ite_le zero_lt_one (fun _ => rfl) (by norm_num)
+      (hasDerivAt_sub_mul 3 3 1) (hasDerivAt_const (1 : ℝ) (0 : ℝ)) (by norm_num)
   have hq0_gt : derivWithin (M.utility 0) (Ici 0) 0 < M.routePrice (p 0) 0 := by
     rw [hq]
     change derivWithin (quadLog 4 2 1) (Ici 0) 0 < (if (0 : ℝ) ≤ 1 then 5 - 0 else _) +
       (if (0 : ℝ) ≤ 1 then 3 - 3 * 0 else _)
-    rw [derivWithin_quadLog (by norm_num) le_rfl]
-    simp [quadLogDeriv]; norm_num
-  have hanti := htraj.antitoneOn_lyapunov_of_myopic hU hkkt hx0 hctrl_le hctrl_eq
-  obtain ⟨hxlim, hqlim, _⟩ := htraj.tendsto_of_myopic hcap hU hstrict hkkt hx0 hctrl_le hctrl_eq
+    rw [derivWithin_quadLog_le (by norm_num) le_rfl zero_le_one]
+    norm_num
+  have hanti := htraj.antitoneOn_lyapunov_of_myopic (fun _ => hU0.1) hkkt hx0 hctrl_le hctrl_eq
+  obtain ⟨hxlim, hqlim, _⟩ :=
+    htraj.tendsto_of_myopic hcap (fun _ => hU0.1) (fun _ => hU0.2) hkkt hx0 hctrl_le hctrl_eq
   exact ⟨hkkt, htraj, hcorner, hq0_gt, hanti, hxlim, hqlim 0 (by simp [xStar])⟩
 
 /-- Fixed-bid boundary-hitting (`p_1 = 0`) witness: on a 1-route, 2-link network with slack link 1
@@ -763,40 +756,25 @@ example :
         rw [hload0]
         have hp_pos : ¬ (p s 0 ≤ 0) := by change ¬ ((1 : ℝ) ≤ 0); norm_num
         simp [projDrift, hp_pos, x, M]
-      · refine caratheodory_piecewise (t₀ := 1) zero_le_one
-          (g₁ := fun z => 2 - 2 * z) (g₁' := fun _ => -2)
-          (g₂ := fun _ => 0) (g₂' := fun _ => 0)
-          (fun s => hasDerivAt_sub_mul 2 2 s)
-          continuous_const (fun s => hasDerivAt_const s (0 : ℝ)) continuous_const (by norm_num)
-          (fun s hs => by change (if s ≤ 1 then 2 - 2 * s else 0) = 2 - 2 * s; simp [hs.2])
+      · refine caratheodory_piecewise_le zero_le_one (fun _ => rfl)
+          (g₁ := fun z => 2 - 2 * z) (g₁' := fun _ => -2) (g₂ := fun _ => 0) (g₂' := fun _ => 0)
+          (fun s => hasDerivAt_sub_mul 2 2 s) continuous_const
+          (fun s => hasDerivAt_const s (0 : ℝ)) continuous_const (by norm_num)
           (fun s hs => by
-            change (if s ≤ 1 then 2 - 2 * s else 0) = 0
-            rcases eq_or_lt_of_le (mem_Ici.mp hs) with rfl | hgt
-            · norm_num
-            · simp [not_le.mpr hgt])
+            rw [hload1, projDrift_of_pos (by
+              change 0 < if s ≤ 1 then 2 - 2 * s else 0
+              simp only [hs.2.le, ↓reduceIte]
+              linarith [hs.2])]
+            simp [M])
           (fun s hs => by
-            rw [hload1]
-            have hp_pos : ¬ (p s 1 ≤ 0) := by
-              change ¬ ((if s ≤ 1 then 2 - 2 * s else 0) ≤ 0)
-              simp only [hs.2.le, ↓reduceIte]; linarith [hs.2]
-            simp [projDrift, hp_pos, M])
-          (fun s hs => by
-            rw [hload1]
-            have hnot : ¬ (s ≤ 1) := not_le.mpr (mem_Ioi.mp hs)
-            have hp_zero : p s 1 ≤ 0 := by
-              change (if s ≤ 1 then 2 - 2 * s else 0) ≤ 0; simp [hnot]
-            simp [projDrift, hp_zero, M])
+            have hnot : ¬ s ≤ 1 := not_le.mpr (mem_Ioi.mp hs)
+            rw [hload1, projDrift_of_nonpos (by
+              change (if s ≤ 1 then 2 - 2 * s else 0) ≤ 0
+              simp [hnot])]
+            simp [M])
   have hcorner : ¬ DifferentiableAt ℝ (fun s => p s 1) 1 :=
-    not_differentiableAt_piecewise zero_lt_one
-      (g₁ := fun z => 2 - 2 * z) (g₂ := fun _ => 0) (d₁ := -2) (d₂ := 0)
-      (hasDerivAt_sub_mul 2 2 1)
-      (hasDerivAt_const (1 : ℝ) (0 : ℝ)) (by norm_num)
-      (fun s hs => by change (if s ≤ 1 then 2 - 2 * s else 0) = 2 - 2 * s; simp [hs.2])
-      (fun s hs => by
-        change (if s ≤ 1 then 2 - 2 * s else 0) = 0
-        rcases eq_or_lt_of_le (mem_Ici.mp hs) with rfl | hgt
-        · norm_num
-        · simp [not_le.mpr hgt])
+    not_differentiableAt_ite_le zero_lt_one (fun _ => rfl) (by norm_num)
+      (hasDerivAt_sub_mul 2 2 1) (hasDerivAt_const (1 : ℝ) (0 : ℝ)) (by norm_num)
   have hqpos : ∀ t ∈ Ici (0 : ℝ), ∀ r : Fin 1, 0 < M.routePrice (p t) r := fun t _ r => by
     rw [Subsingleton.elim r 0, hq]; simp [p]
   have hctrl : ∀ t ∈ Ici (0 : ℝ), ∀ r : Fin 1, x t r = w r / M.routePrice (p t) r := fun t _ r => by
@@ -1026,6 +1004,81 @@ example :
       (fun l => by rcases Fin.exists_fin_two.mp ⟨l, rfl⟩ with rfl | rfl <;> simp [wirelessNet]) hf
   exact ⟨hsup, hdist, heq, hle⟩
 
+private theorem wirelessNet_cap_nonneg : ∀ l : Fin 2, 0 ≤ wirelessNet.capacity l :=
+  Fin.forall_fin_two.2 ⟨by simp [wirelessNet], by simp [wirelessNet]⟩
+
+private theorem wirelessNet_linkLoad (y : Fin 2 → ℝ) (l : Fin 2) :
+    wirelessNet.linkLoad y l = y l := by
+  have hflt : Finset.univ.filter (fun r : Fin 2 => l ∈ wirelessNet.route r) = {l} := by
+    ext r; simp [wirelessNet, eq_comm]
+  simp [NetworkUtilityModel.linkLoad, hflt]
+
+private theorem wirelessNet_scheduledCapacity (g : Fin 2 → ℝ) (l : Fin 2) :
+    wirelessNet.scheduledCapacity g l = g l * wirelessNet.capacity l := by
+  have hflt : Finset.univ.filter (fun s : Fin 2 => l ∈ wirelessNet.schedule s) = {l} := by
+    ext s; simp [wirelessNet, eq_comm]
+  simp [WirelessNetworkModel.scheduledCapacity, hflt]
+
+private theorem wirelessNet_routePrice (q : Fin 2 → ℝ) (r : Fin 2) :
+    wirelessNet.routePrice q r = q r := by
+  simp [NetworkUtilityModel.routePrice, wirelessNet]
+
+private theorem wirelessNet_injective_routePrice : Function.Injective wirelessNet.routePrice :=
+  fun _ _ h => funext fun l => by simpa only [wirelessNet_routePrice] using congrFun h l
+
+private theorem wirelessNet_isScheduleDist_half : IsScheduleDist (![1 / 2, 1 / 2] : Fin 2 → ℝ) :=
+  ⟨Fin.forall_fin_two.2 ⟨by norm_num, by norm_num⟩, by simp [Fin.sum_univ_two]; norm_num⟩
+
+private theorem wirelessNet_sched_max_tie {q : Fin 2 → ℝ} {W : ℝ} (hW : 0 ≤ W)
+    (htie : ∀ s : Fin 2, wirelessNet.scheduleWeight q s = W) :
+    ∀ f', IsScheduleDist f' →
+      ∑ l, q l * wirelessNet.scheduledCapacity f' l ≤
+        ∑ l, q l * wirelessNet.scheduledCapacity ![1 / 2, 1 / 2] l := by
+  intro f' hf'
+  rw [wirelessNet.sum_price_mul_scheduledCapacity_eq q f',
+    wirelessNet.sum_price_mul_scheduledCapacity_eq q ![1 / 2, 1 / 2]]
+  simp_rw [htie, ← Finset.sum_mul]
+  rw [show (∑ s : Fin 2, (![1 / 2, 1 / 2] : Fin 2 → ℝ) s) = 1 by
+    simp [Fin.sum_univ_two]; norm_num, one_mul]
+  linarith [mul_le_mul_of_nonneg_right hf'.2 hW]
+
+private theorem wirelessNet_isWirelessKKT :
+    wirelessNet.IsWirelessKKT ![1, 2] ![1 / 2, 1 / 2] ![3, 3 / 2] := by
+  have hderiv : ∀ r : Fin 2,
+      derivWithin (wirelessNet.utility r) (Ici 0) ((![1, 2] : Fin 2 → ℝ) r) =
+        wirelessNet.routePrice ![3, 3 / 2] r :=
+    Fin.forall_fin_two.2
+      ⟨by
+        rw [wirelessNet_routePrice]
+        change derivWithin (quadLog 4 1 1) (Ici 0) 1 = 3
+        rw [derivWithin_quadLog_le (by norm_num) (by norm_num) le_rfl]; norm_num,
+       by
+        rw [wirelessNet_routePrice]
+        change derivWithin (quadLog (7 / 2) 1 2) (Ici 0) 2 = 3 / 2
+        rw [derivWithin_quadLog_le (by norm_num) (by norm_num) le_rfl]; norm_num⟩
+  refine ⟨⟨Fin.forall_fin_two.2 ⟨by norm_num, by norm_num⟩, wirelessNet_isScheduleDist_half,
+    Fin.forall_fin_two.2
+      ⟨by
+         rw [wirelessNet_linkLoad, wirelessNet_scheduledCapacity]
+         simp [wirelessNet],
+       by
+         rw [wirelessNet_linkLoad, wirelessNet_scheduledCapacity]
+         simp [wirelessNet]
+         norm_num⟩⟩,
+    Fin.forall_fin_two.2 ⟨by norm_num, by norm_num⟩,
+    Fin.forall_fin_two.2
+      ⟨by
+         rw [wirelessNet_linkLoad, wirelessNet_scheduledCapacity]
+         simp [wirelessNet],
+       by
+         rw [wirelessNet_linkLoad, wirelessNet_scheduledCapacity]
+         simp [wirelessNet]
+         norm_num⟩,
+    fun r => (hderiv r).le, fun r _ => hderiv r,
+    wirelessNet_sched_max_tie (W := 6) (by norm_num) (Fin.forall_fin_two.2
+      ⟨by simp [WirelessNetworkModel.scheduleWeight, wirelessNet]; norm_num,
+       by simp [WirelessNetworkModel.scheduleWeight, wirelessNet]; norm_num⟩)⟩
+
 /-- Wireless KKT optimality (`IsWirelessKKT`, `IsWirelessOptimum`) at `x* = ![1, 2]`,
 `f* = ![1 / 2, 1 / 2]`, `p* = ![3, 3 / 2]`, and explicit non-stationary Max-Weight dual trajectory
 `p(t) = ![3 + e⁻ᵗ, 3 / 2 + (1 / 2) e⁻ᵗ]`, `x(t) = ![1 - e⁻ᵗ, 2 - (1 / 2) e⁻ᵗ]` witnessing
@@ -1049,145 +1102,70 @@ example :
     Tendsto p atTop (𝓝 pStar) := by
   intro xStar fStar pStar p x f
   obtain ⟨hU, hstrict⟩ := wirelessNet_admissible_and_strict
-  have hcap : ∀ l : Fin 2, 0 ≤ wirelessNet.capacity l := fun l => by
-    rcases Fin.exists_fin_two.mp ⟨l, rfl⟩ with rfl | rfl <;> simp [wirelessNet]
-  have hload : ∀ (y : Fin 2 → ℝ) (l : Fin 2), wirelessNet.linkLoad y l = y l := fun y l => by
-    have hflt : Finset.univ.filter (fun r : Fin 2 => l ∈ wirelessNet.route r) = {l} := by
-      ext r; simp [wirelessNet, eq_comm]
-    simp [NetworkUtilityModel.linkLoad, hflt]
-  have hsched : ∀ (g : Fin 2 → ℝ) (l : Fin 2),
-      wirelessNet.scheduledCapacity g l = g l * wirelessNet.capacity l := fun g l => by
-    have hflt : Finset.univ.filter (fun s : Fin 2 => l ∈ wirelessNet.schedule s) = {l} := by
-      ext s; simp [wirelessNet, eq_comm]
-    simp [WirelessNetworkModel.scheduledCapacity, hflt]
-  have hq : ∀ (q : Fin 2 → ℝ) (r : Fin 2), wirelessNet.routePrice q r = q r := fun q r => by
-    simp [NetworkUtilityModel.routePrice, wirelessNet]
-  have hfStar_dist : IsScheduleDist fStar :=
-    ⟨fun s => by rcases Fin.exists_fin_two.mp ⟨s, rfl⟩ with rfl | rfl <;> simp [fStar],
-      by simp [Fin.sum_univ_two, fStar]; norm_num⟩
-  have hsched_max_tie : ∀ (q : Fin 2 → ℝ) (W : ℝ), 0 ≤ W →
-      (∀ s : Fin 2, wirelessNet.scheduleWeight q s = W) →
-      ∀ f', IsScheduleDist f' →
-        ∑ l, q l * wirelessNet.scheduledCapacity f' l ≤
-          ∑ l, q l * wirelessNet.scheduledCapacity fStar l := by
-    intro q W hW htie f' hf'
-    rw [wirelessNet.sum_price_mul_scheduledCapacity_eq q f',
-      wirelessNet.sum_price_mul_scheduledCapacity_eq q fStar]
-    simp_rw [htie, ← Finset.sum_mul]
-    have hsumStar : ∑ s : Fin 2, fStar s = 1 := by simp [Fin.sum_univ_two, fStar]; norm_num
-    rw [hsumStar, one_mul]
-    exact mul_le_mul_of_nonneg_right hf'.2 hW |> fun h => by linarith
-  have hderiv_star : ∀ r : Fin 2,
-      derivWithin (wirelessNet.utility r) (Ici 0) (xStar r) = wirelessNet.routePrice pStar r := by
-    intro r
-    rw [hq]
-    rcases Fin.exists_fin_two.mp ⟨r, rfl⟩ with rfl | rfl
-    · change derivWithin (quadLog 4 1 1) (Ici 0) 1 = 3
-      rw [derivWithin_quadLog (by norm_num) (by norm_num)]
-      simp [quadLogDeriv]; norm_num
-    · change derivWithin (quadLog (7 / 2) 1 2) (Ici 0) 2 = 3 / 2
-      rw [derivWithin_quadLog (by norm_num) (by norm_num)]
-      simp [quadLogDeriv]; norm_num
-  have hkkt : wirelessNet.IsWirelessKKT xStar fStar pStar := by
-    refine ⟨⟨fun r => by rcases Fin.exists_fin_two.mp ⟨r, rfl⟩ with rfl | rfl <;> simp [xStar],
-      hfStar_dist, fun l => ?_⟩,
-      fun l => by
-        rcases Fin.exists_fin_two.mp ⟨l, rfl⟩ with rfl | rfl
-        · simp [pStar]
-        · simp [pStar]; norm_num,
-      fun l => ?_, fun r => (hderiv_star r).le, fun r _ => hderiv_star r,
-      hsched_max_tie pStar 6 (by norm_num) fun s => ?_⟩
-    · rw [hload, hsched]
-      rcases Fin.exists_fin_two.mp ⟨l, rfl⟩ with rfl | rfl
-      · simp [xStar, fStar, wirelessNet]
-      · simp [xStar, fStar, wirelessNet]; norm_num
-    · rw [hload, hsched]
-      rcases Fin.exists_fin_two.mp ⟨l, rfl⟩ with rfl | rfl
-      · simp [xStar, fStar, wirelessNet]
-      · simp [xStar, fStar, wirelessNet]; norm_num
-    · rcases Fin.exists_fin_two.mp ⟨s, rfl⟩ with rfl | rfl <;>
-        (simp [WirelessNetworkModel.scheduleWeight, wirelessNet, pStar]; norm_num)
+  have hkkt : wirelessNet.IsWirelessKKT xStar fStar pStar := wirelessNet_isWirelessKKT
   have hopt : wirelessNet.IsWirelessOptimum xStar fStar :=
     hkkt.isWirelessOptimum (fun r => (hU r).concaveOn) (fun r => (hU r).differentiableOn)
   have hexp_le : ∀ t ∈ Ici (0 : ℝ), Real.exp (-t) ≤ 1 := fun t ht =>
     Real.exp_le_one_iff.mpr (neg_nonpos.mpr (mem_Ici.mp ht))
-  have hx0 : ∀ t ∈ Ici (0 : ℝ), ∀ r : Fin 2, 0 ≤ x t r := fun t ht r => by
-    have h1 := hexp_le t ht
-    rcases Fin.exists_fin_two.mp ⟨r, rfl⟩ with rfl | rfl
-    · change 0 ≤ 1 - Real.exp (-t); linarith
-    · change 0 ≤ 2 - (1 / 2) * Real.exp (-t); linarith
+  have hx0 : ∀ t ∈ Ici (0 : ℝ), ∀ r : Fin 2, 0 ≤ x t r := fun t ht =>
+    Fin.forall_fin_two.2
+      ⟨by change 0 ≤ 1 - Real.exp (-t); linarith [hexp_le t ht],
+       by change 0 ≤ 2 - (1 / 2) * Real.exp (-t); linarith [hexp_le t ht]⟩
   have hctrl : ∀ t ∈ Ici (0 : ℝ), ∀ r : Fin 2,
       derivWithin (wirelessNet.utility r) (Ici 0) (x t r) = wirelessNet.routePrice (p t) r := by
-    intro t ht r
-    rw [hq]
+    intro t ht
     have h1 := hexp_le t ht
     have he := Real.exp_pos (-t)
-    rcases Fin.exists_fin_two.mp ⟨r, rfl⟩ with rfl | rfl
-    · change derivWithin (quadLog 4 1 1) (Ici 0) (1 - Real.exp (-t)) = 3 + Real.exp (-t)
-      rw [derivWithin_quadLog (by norm_num) (by linarith)]
-      simp only [quadLogDeriv, show 1 - Real.exp (-t) ≤ 1 by linarith, ↓reduceIte]
-      ring
-    · change derivWithin (quadLog (7 / 2) 1 2) (Ici 0) (2 - (1 / 2) * Real.exp (-t)) =
+    refine Fin.forall_fin_two.2 ⟨?_, ?_⟩
+    · rw [wirelessNet_routePrice]
+      change derivWithin (quadLog 4 1 1) (Ici 0) (1 - Real.exp (-t)) = 3 + Real.exp (-t)
+      rw [derivWithin_quadLog_le (by norm_num) (by linarith) (by linarith)]; ring
+    · rw [wirelessNet_routePrice]
+      change derivWithin (quadLog (7 / 2) 1 2) (Ici 0) (2 - (1 / 2) * Real.exp (-t)) =
         3 / 2 + (1 / 2) * Real.exp (-t)
-      rw [derivWithin_quadLog (by norm_num) (by linarith)]
-      simp only [quadLogDeriv, show 2 - (1 / 2) * Real.exp (-t) ≤ 2 by linarith, ↓reduceIte]
-      ring
+      rw [derivWithin_quadLog_le (by norm_num) (by linarith) (by linarith)]; ring
   have htraj : wirelessNet.IsWirelessDualTrajectory x f p := by
-    refine ⟨fun t _ l => ?_, fun l => ?_⟩
-    · have he := Real.exp_pos (-t)
-      rcases Fin.exists_fin_two.mp ⟨l, rfl⟩ with rfl | rfl
-      · change 0 ≤ 3 + Real.exp (-t); linarith
-      · change 0 ≤ 3 / 2 + (1 / 2) * Real.exp (-t); linarith
-    · rcases Fin.exists_fin_two.mp ⟨l, rfl⟩ with rfl | rfl
-      · refine caratheodory_smooth (g' := fun s => -Real.exp (-s))
-          (fun s => by
-            have hfun : (fun z => p z 0) = fun z => 3 + Real.exp (-z) := by ext z; rfl
-            rw [hfun]
-            simpa only [mul_neg_one] using ((hasDerivAt_neg s).exp).const_add 3)
-          (by fun_prop) fun s _ => ?_
-        rw [hload, hsched]
-        have hp_pos : ¬ (p s 0 ≤ 0) := by
-          change ¬ (3 + Real.exp (-s) ≤ 0); linarith [Real.exp_pos (-s)]
-        simp only [projDrift, hp_pos, ↓reduceIte]
-        change (1 - Real.exp (-s)) - (1 / 2) * 2 = -Real.exp (-s)
-        ring
-      · refine caratheodory_smooth (g' := fun s => -(1 / 2 * Real.exp (-s)))
-          (fun s => by
-            have hfun : (fun z => p z 1) = fun z => 3 / 2 + (1 / 2) * Real.exp (-z) := by
-              ext z; rfl
-            rw [hfun]
-            exact hasDerivAt_const_add_mul_exp_neg (3 / 2) (1 / 2) s)
-          (by fun_prop) fun s _ => ?_
-        rw [hload, hsched]
-        have hp_pos : ¬ (p s 1 ≤ 0) := by
-          change ¬ (3 / 2 + (1 / 2) * Real.exp (-s) ≤ 0); linarith [Real.exp_pos (-s)]
-        simp only [projDrift, hp_pos, ↓reduceIte]
-        change (2 - (1 / 2) * Real.exp (-s)) - (1 / 2) * 4 = -(1 / 2 * Real.exp (-s))
-        ring
+    refine ⟨fun t _ => Fin.forall_fin_two.2
+      ⟨by change 0 ≤ 3 + Real.exp (-t); linarith [Real.exp_pos (-t)],
+       by change 0 ≤ 3 / 2 + (1 / 2) * Real.exp (-t); linarith [Real.exp_pos (-t)]⟩,
+      Fin.forall_fin_two.2 ⟨?_, ?_⟩⟩
+    · refine caratheodory_smooth (g' := fun s => -Real.exp (-s))
+        (fun s => by
+          simpa only [p, Matrix.cons_val_zero, one_mul] using
+            hasDerivAt_const_add_mul_exp_neg 3 1 s)
+        (by fun_prop) fun s _ => ?_
+      rw [wirelessNet_linkLoad, wirelessNet_scheduledCapacity,
+        projDrift_of_pos (by change 0 < 3 + Real.exp (-s); linarith [Real.exp_pos (-s)])]
+      change (1 - Real.exp (-s)) - (1 / 2) * 2 = -Real.exp (-s); ring
+    · refine caratheodory_smooth (g' := fun s => -(1 / 2 * Real.exp (-s)))
+        (fun s => hasDerivAt_const_add_mul_exp_neg (3 / 2) (1 / 2) s) (by fun_prop) fun s _ => ?_
+      rw [wirelessNet_linkLoad, wirelessNet_scheduledCapacity, projDrift_of_pos (by
+        change 0 < 3 / 2 + (1 / 2) * Real.exp (-s)
+        linarith [Real.exp_pos (-s)])]
+      change (2 - (1 / 2) * Real.exp (-s)) - (1 / 2) * 4 = -(1 / 2 * Real.exp (-s)); ring
   have hf_max : ∀ t ∈ Ici (0 : ℝ), ∀ f', IsScheduleDist f' →
       ∑ l, p t l * wirelessNet.scheduledCapacity f' l ≤
         ∑ l, p t l * wirelessNet.scheduledCapacity (f t) l := fun t _ =>
-    hsched_max_tie (p t) (6 + 2 * Real.exp (-t)) (by linarith [Real.exp_pos (-t)]) fun s => by
-      rcases Fin.exists_fin_two.mp ⟨s, rfl⟩ with rfl | rfl <;>
-        simp [WirelessNetworkModel.scheduleWeight, wirelessNet, p] <;> ring
-  have hx_int : ∀ r : Fin 2, IntervalIntegrable (fun s => x s r) volume 0 1 := fun r => by
-    rcases Fin.exists_fin_two.mp ⟨r, rfl⟩ with rfl | rfl
-    · exact (show Continuous fun s : ℝ => 1 - Real.exp (-s) by fun_prop).intervalIntegrable 0 1
-    · exact (show Continuous fun s : ℝ => 2 - (1 / 2) * Real.exp (-s) by
-        fun_prop).intervalIntegrable 0 1
+    wirelessNet_sched_max_tie (W := 6 + 2 * Real.exp (-t)) (by linarith [Real.exp_pos (-t)])
+      (Fin.forall_fin_two.2
+        ⟨by simp [WirelessNetworkModel.scheduleWeight, wirelessNet, p]; ring,
+         by simp [WirelessNetworkModel.scheduleWeight, wirelessNet, p]; ring⟩)
+  have hx_int : ∀ r : Fin 2, IntervalIntegrable (fun s => x s r) volume 0 1 :=
+    Fin.forall_fin_two.2
+      ⟨(show Continuous fun s : ℝ => 1 - Real.exp (-s) by fun_prop).intervalIntegrable 0 1,
+       (show Continuous fun s : ℝ => 2 - (1 / 2) * Real.exp (-s) by
+         fun_prop).intervalIntegrable 0 1⟩
   have hdrift_int := htraj.lyapunov_sub_le_integral hkkt le_rfl zero_le_one
-    (fun _ _ => hfStar_dist) (fun s hs => hf_max s hs.1) hx_int
+    (fun _ _ => wirelessNet_isScheduleDist_half) (fun s hs => hf_max s hs.1) hx_int
   have hanti := htraj.antitoneOn_lyapunov_of_myopic hU hkkt
-    (fun _ _ => hfStar_dist) hf_max hx0
+    (fun _ _ => wirelessNet_isScheduleDist_half) hf_max hx0
     (fun t ht r => (hctrl t ht r).le) (fun t ht r _ => hctrl t ht r)
-  obtain ⟨hxlim, _, hplim⟩ := htraj.tendsto_of_myopic hcap hU hstrict hkkt
-    (fun _ _ => hfStar_dist) hf_max hx0
+  obtain ⟨hxlim, _, hplim⟩ := htraj.tendsto_of_myopic wirelessNet_cap_nonneg hU hstrict hkkt
+    (fun _ _ => wirelessNet_isScheduleDist_half) hf_max hx0
     (fun t ht r => (hctrl t ht r).le) (fun t ht r _ => hctrl t ht r)
-  have hxStar_pos : ∀ r : Fin 2, 0 < xStar r := fun r => by
-    rcases Fin.exists_fin_two.mp ⟨r, rfl⟩ with rfl | rfl <;> simp [xStar]
-  have hinj : Function.Injective wirelessNet.routePrice := fun q₁ q₂ h => funext fun l => by
-    simpa only [hq] using congrFun h l
-  exact ⟨hkkt, hopt, htraj, hdrift_int, hanti, hxlim, hplim hxStar_pos hinj⟩
+  exact ⟨hkkt, hopt, htraj, hdrift_int, hanti, hxlim,
+    hplim (Fin.forall_fin_two.2 ⟨by norm_num [xStar], by norm_num [xStar]⟩)
+      wirelessNet_injective_routePrice⟩
 
 /-- Wireless Max-Weight schedule-switching and sliding-mode entry witness on `wirelessNet`:
 starting strictly off the switching line `2 p₀ = 4 p₁` at `p(0) = ![4, 3 / 2]` (where
@@ -1221,284 +1199,167 @@ example :
     dsimp only [t₀]
     rw [Real.exp_neg, Real.exp_log (by norm_num)]
     norm_num
-  have hcap : ∀ l : Fin 2, 0 ≤ wirelessNet.capacity l := fun l => by
-    rcases Fin.exists_fin_two.mp ⟨l, rfl⟩ with rfl | rfl <;> simp [wirelessNet]
-  have hload : ∀ (y : Fin 2 → ℝ) (l : Fin 2), wirelessNet.linkLoad y l = y l := fun y l => by
-    have hflt : Finset.univ.filter (fun r : Fin 2 => l ∈ wirelessNet.route r) = {l} := by
-      ext r; simp [wirelessNet, eq_comm]
-    simp [NetworkUtilityModel.linkLoad, hflt]
-  have hsched : ∀ (g : Fin 2 → ℝ) (l : Fin 2),
-      wirelessNet.scheduledCapacity g l = g l * wirelessNet.capacity l := fun g l => by
-    have hflt : Finset.univ.filter (fun s : Fin 2 => l ∈ wirelessNet.schedule s) = {l} := by
-      ext s; simp [wirelessNet, eq_comm]
-    simp [WirelessNetworkModel.scheduledCapacity, hflt]
-  have hq : ∀ (q : Fin 2 → ℝ) (r : Fin 2), wirelessNet.routePrice q r = q r := fun q r => by
-    simp [NetworkUtilityModel.routePrice, wirelessNet]
-  have hfStar_dist : IsScheduleDist fStar :=
-    ⟨fun s => by rcases Fin.exists_fin_two.mp ⟨s, rfl⟩ with rfl | rfl <;> simp [fStar],
-      by simp [Fin.sum_univ_two, fStar]; norm_num⟩
-  have hf0_dist : IsScheduleDist (![1, 0] : Fin 2 → ℝ) :=
-    ⟨fun s => by rcases Fin.exists_fin_two.mp ⟨s, rfl⟩ with rfl | rfl <;> simp,
-      by simp [Fin.sum_univ_two]⟩
   have hf_dist : ∀ t ∈ Ici (0 : ℝ), IsScheduleDist (f t) := fun t _ => by
-    dsimp only [f]; split_ifs
-    · exact hf0_dist
-    · exact hfStar_dist
-  have hsched_max_tie : ∀ (q : Fin 2 → ℝ) (W : ℝ), 0 ≤ W →
-      (∀ s : Fin 2, wirelessNet.scheduleWeight q s = W) →
-      ∀ f', IsScheduleDist f' →
-        ∑ l, q l * wirelessNet.scheduledCapacity f' l ≤
-          ∑ l, q l * wirelessNet.scheduledCapacity fStar l := by
-    intro q W hW htie f' hf'
-    rw [wirelessNet.sum_price_mul_scheduledCapacity_eq q f',
-      wirelessNet.sum_price_mul_scheduledCapacity_eq q fStar]
-    simp_rw [htie, ← Finset.sum_mul]
-    have hsumStar : ∑ s : Fin 2, fStar s = 1 := by simp [Fin.sum_univ_two, fStar]; norm_num
-    rw [hsumStar, one_mul]
-    exact mul_le_mul_of_nonneg_right hf'.2 hW |> fun h => by linarith
-  have hderiv_star : ∀ r : Fin 2,
-      derivWithin (wirelessNet.utility r) (Ici 0) (xStar r) = wirelessNet.routePrice pStar r := by
-    intro r; rw [hq]
-    rcases Fin.exists_fin_two.mp ⟨r, rfl⟩ with rfl | rfl
-    · change derivWithin (quadLog 4 1 1) (Ici 0) 1 = 3
-      rw [derivWithin_quadLog (by norm_num) (by norm_num)]; simp [quadLogDeriv]; norm_num
-    · change derivWithin (quadLog (7 / 2) 1 2) (Ici 0) 2 = 3 / 2
-      rw [derivWithin_quadLog (by norm_num) (by norm_num)]; simp [quadLogDeriv]; norm_num
-  have hkkt : wirelessNet.IsWirelessKKT xStar fStar pStar := by
-    refine ⟨⟨fun r => by rcases Fin.exists_fin_two.mp ⟨r, rfl⟩ with rfl | rfl <;> simp [xStar],
-      hfStar_dist, fun l => ?_⟩,
-      fun l => by
-        rcases Fin.exists_fin_two.mp ⟨l, rfl⟩ with rfl | rfl
-        · simp [pStar]
-        · simp [pStar]; norm_num,
-      fun l => ?_, fun r => (hderiv_star r).le, fun r _ => hderiv_star r,
-      hsched_max_tie pStar 6 (by norm_num) fun s => ?_⟩
-    · rw [hload, hsched]
-      rcases Fin.exists_fin_two.mp ⟨l, rfl⟩ with rfl | rfl
-      · simp [xStar, fStar, wirelessNet]
-      · simp [xStar, fStar, wirelessNet]; norm_num
-    · rw [hload, hsched]
-      rcases Fin.exists_fin_two.mp ⟨l, rfl⟩ with rfl | rfl
-      · simp [xStar, fStar, wirelessNet]
-      · simp [xStar, fStar, wirelessNet]; norm_num
-    · rcases Fin.exists_fin_two.mp ⟨s, rfl⟩ with rfl | rfl <;>
-        (simp [WirelessNetworkModel.scheduleWeight, wirelessNet, pStar]; norm_num)
+    dsimp only [f]
+    split_ifs
+    · exact ⟨Fin.forall_fin_two.2 ⟨by norm_num, by norm_num⟩, by simp [Fin.sum_univ_two]⟩
+    · exact wirelessNet_isScheduleDist_half
   have hexp_lt : ∀ t : ℝ, t < t₀ → 5 / 6 < Real.exp (-t) := fun t hlt => by
-    rw [← hexp_t₀]; exact Real.exp_lt_exp.mpr (neg_lt_neg hlt)
+    rw [← hexp_t₀]
+    exact Real.exp_lt_exp.mpr (neg_lt_neg hlt)
   have hexp_le1 : ∀ t : ℝ, 0 ≤ t → Real.exp (-t) ≤ 1 := fun t ht =>
     Real.exp_le_one_iff.mpr (neg_nonpos.mpr ht)
   have hexp_shift_le1 : ∀ t : ℝ, t₀ ≤ t → Real.exp (-(t - t₀)) ≤ 1 := fun t hge =>
     Real.exp_le_one_iff.mpr (by linarith)
   have hoff_line : wirelessNet.scheduleWeight (p 0) 1 < wirelessNet.scheduleWeight (p 0) 0 := by
-    have h0lt : (0 : ℝ) < t₀ := ht₀_pos
-    simp [WirelessNetworkModel.scheduleWeight, wirelessNet, p, h0lt]
+    simp [WirelessNetworkModel.scheduleWeight, wirelessNet, p, ht₀_pos]
     norm_num
   have hx0 : ∀ t ∈ Ici (0 : ℝ), ∀ r : Fin 2, 0 ≤ x t r := by
-    intro t ht r
+    intro t ht
     by_cases hlt : t < t₀
     · have h1 := hexp_le1 t ht
       have h2 := Real.exp_pos (-t)
-      dsimp only [x]; simp only [hlt, ↓reduceIte]
-      rcases Fin.exists_fin_two.mp ⟨r, rfl⟩ with rfl | rfl
-      · change 0 ≤ 2 - 2 * Real.exp (-t); linarith
-      · change 0 ≤ 2 * Real.exp (-t); linarith
+      dsimp only [x]
+      simp only [hlt, ↓reduceIte]
+      exact Fin.forall_fin_two.2
+        ⟨by change 0 ≤ 2 - 2 * Real.exp (-t); linarith, by change 0 ≤ 2 * Real.exp (-t); linarith⟩
     · have h1 := hexp_shift_le1 t (not_lt.mp hlt)
-      dsimp only [x]; simp only [hlt, ↓reduceIte]
-      rcases Fin.exists_fin_two.mp ⟨r, rfl⟩ with rfl | rfl
-      · change 0 ≤ 1 - (2 / 3) * Real.exp (-(t - t₀)); linarith
-      · change 0 ≤ 2 - (1 / 3) * Real.exp (-(t - t₀)); linarith
+      dsimp only [x]
+      simp only [hlt, ↓reduceIte]
+      exact Fin.forall_fin_two.2
+        ⟨by change 0 ≤ 1 - (2 / 3) * Real.exp (-(t - t₀)); linarith,
+         by change 0 ≤ 2 - (1 / 3) * Real.exp (-(t - t₀)); linarith⟩
   have hctrl : ∀ t ∈ Ici (0 : ℝ), ∀ r : Fin 2,
       derivWithin (wirelessNet.utility r) (Ici 0) (x t r) = wirelessNet.routePrice (p t) r := by
-    intro t ht r
-    rw [hq]
+    intro t ht
     by_cases hlt : t < t₀
     · have h1 := hexp_le1 t ht
       have h2 := hexp_lt t hlt
-      dsimp only [x, p]; simp only [hlt, ↓reduceIte]
-      rcases Fin.exists_fin_two.mp ⟨r, rfl⟩ with rfl | rfl
-      · change derivWithin (quadLog 4 1 1) (Ici 0) (2 - 2 * Real.exp (-t)) = 2 + 2 * Real.exp (-t)
-        rw [derivWithin_quadLog (by norm_num) (by linarith)]
-        simp only [quadLogDeriv, show 2 - 2 * Real.exp (-t) ≤ 1 by linarith, ↓reduceIte]; ring
-      · change derivWithin (quadLog (7 / 2) 1 2) (Ici 0) (2 * Real.exp (-t)) =
+      dsimp only [x, p]
+      simp only [hlt, ↓reduceIte]
+      refine Fin.forall_fin_two.2 ⟨?_, ?_⟩
+      · rw [wirelessNet_routePrice]
+        change derivWithin (quadLog 4 1 1) (Ici 0) (2 - 2 * Real.exp (-t)) = 2 + 2 * Real.exp (-t)
+        rw [derivWithin_quadLog_le (by norm_num) (by linarith) (by linarith)]
+        ring
+      · rw [wirelessNet_routePrice]
+        change derivWithin (quadLog (7 / 2) 1 2) (Ici 0) (2 * Real.exp (-t)) =
           7 / 2 - 2 * Real.exp (-t)
-        rw [derivWithin_quadLog (by norm_num) (by linarith)]
-        simp only [quadLogDeriv, show 2 * Real.exp (-t) ≤ 2 by linarith, ↓reduceIte]; ring
+        rw [derivWithin_quadLog_le (by norm_num) (by linarith) (by linarith)]
+        ring
     · have h1 := hexp_shift_le1 t (not_lt.mp hlt)
       have h2 := Real.exp_pos (-(t - t₀))
-      dsimp only [x, p]; simp only [hlt, ↓reduceIte]
-      rcases Fin.exists_fin_two.mp ⟨r, rfl⟩ with rfl | rfl
-      · change derivWithin (quadLog 4 1 1) (Ici 0) (1 - (2 / 3) * Real.exp (-(t - t₀))) =
+      dsimp only [x, p]
+      simp only [hlt, ↓reduceIte]
+      refine Fin.forall_fin_two.2 ⟨?_, ?_⟩
+      · rw [wirelessNet_routePrice]
+        change derivWithin (quadLog 4 1 1) (Ici 0) (1 - (2 / 3) * Real.exp (-(t - t₀))) =
           3 + (2 / 3) * Real.exp (-(t - t₀))
-        rw [derivWithin_quadLog (by norm_num) (by linarith)]
-        simp only [quadLogDeriv, show 1 - (2 / 3) * Real.exp (-(t - t₀)) ≤ 1 by linarith,
-          ↓reduceIte]; ring
-      · change derivWithin (quadLog (7 / 2) 1 2) (Ici 0) (2 - (1 / 3) * Real.exp (-(t - t₀))) =
+        rw [derivWithin_quadLog_le (by norm_num) (by linarith) (by linarith)]
+        ring
+      · rw [wirelessNet_routePrice]
+        change derivWithin (quadLog (7 / 2) 1 2) (Ici 0) (2 - (1 / 3) * Real.exp (-(t - t₀))) =
           3 / 2 + (1 / 3) * Real.exp (-(t - t₀))
-        rw [derivWithin_quadLog (by norm_num) (by linarith)]
-        simp only [quadLogDeriv, show 2 - (1 / 3) * Real.exp (-(t - t₀)) ≤ 2 by linarith,
-          ↓reduceIte]; ring
+        rw [derivWithin_quadLog_le (by norm_num) (by linarith) (by linarith)]
+        ring
   have hf_max : ∀ t ∈ Ici (0 : ℝ), ∀ f', IsScheduleDist f' →
       ∑ l, p t l * wirelessNet.scheduledCapacity f' l ≤
         ∑ l, p t l * wirelessNet.scheduledCapacity (f t) l := by
-    intro t ht f' hf'
+    intro t _ f' hf'
     by_cases hlt : t < t₀
     · have h2 := hexp_lt t hlt
       have hw0 : wirelessNet.scheduleWeight (p t) 0 = 4 + 4 * Real.exp (-t) := by
-        simp [WirelessNetworkModel.scheduleWeight, wirelessNet, p, hlt]; ring
+        simp [WirelessNetworkModel.scheduleWeight, wirelessNet, p, hlt]
+        ring
       have hw1 : wirelessNet.scheduleWeight (p t) 1 = 14 - 8 * Real.exp (-t) := by
-        simp [WirelessNetworkModel.scheduleWeight, wirelessNet, p, hlt]; ring
+        simp [WirelessNetworkModel.scheduleWeight, wirelessNet, p, hlt]
+        ring
       rw [wirelessNet.sum_price_mul_scheduledCapacity_eq (p t) f',
         wirelessNet.sum_price_mul_scheduledCapacity_eq (p t) (f t),
         Fin.sum_univ_two, Fin.sum_univ_two, hw0, hw1]
-      have hf_eq : f t 0 = 1 ∧ f t 1 = 0 := by simp [f, hlt]
-      rw [hf_eq.1, hf_eq.2]
       have hsum' : f' 0 + f' 1 ≤ 1 := by simpa only [Fin.sum_univ_two] using hf'.2
-      have h0' : 0 ≤ f' 0 := hf'.1 0
-      have h1' : 0 ≤ f' 1 := hf'.1 1
+      have h0' := hf'.1 0
+      have h1' := hf'.1 1
+      simp only [f, hlt, ↓reduceIte, Matrix.cons_val_zero, Matrix.cons_val_one]
       nlinarith
-    · have hge : t₀ ≤ t := not_lt.mp hlt
-      have hft_eq : f t = fStar := by simp [f, hlt]
-      rw [hft_eq]
-      exact hsched_max_tie (p t) (6 + (4 / 3) * Real.exp (-(t - t₀)))
-        (by linarith [Real.exp_pos (-(t - t₀))]) (fun s => by
-          rcases Fin.exists_fin_two.mp ⟨s, rfl⟩ with rfl | rfl <;>
-            simp [WirelessNetworkModel.scheduleWeight, wirelessNet, p, hlt] <;> ring)
+    · rw [show f t = fStar by simp [f, hlt]]
+      exact wirelessNet_sched_max_tie (W := 6 + (4 / 3) * Real.exp (-(t - t₀)))
+        (by linarith [Real.exp_pos (-(t - t₀))])
+        (Fin.forall_fin_two.2
+          ⟨by simp [WirelessNetworkModel.scheduleWeight, wirelessNet, p, hlt]; ring,
+           by simp [WirelessNetworkModel.scheduleWeight, wirelessNet, p, hlt]; ring⟩)
         f' hf'
-  have hd_shift : ∀ s : ℝ, HasDerivAt (fun z => Real.exp (-(z - t₀)))
-      (-Real.exp (-(s - t₀))) s := fun s => by
-    have hlin : HasDerivAt (fun z : ℝ => -(z - t₀)) (-1) s := by
-      have hfun : (fun z : ℝ => -(z - t₀)) = fun z => t₀ - 1 * z := by ext z; ring
-      rw [hfun]
-      exact hasDerivAt_sub_mul t₀ 1 s
-    have h1 := hlin.exp
-    convert h1 using 1
-    ring
+  have hd_exp_shift : ∀ (c a s : ℝ),
+      HasDerivAt (fun z => c + a * Real.exp (-(z - t₀))) (-a * Real.exp (-(s - t₀))) s :=
+    fun c a s => by
+      simpa only [neg_one_mul, mul_neg, mul_one, neg_mul, one_mul] using
+        hasDerivAt_const_add_mul_exp_shift c a (-1) t₀ s
+  have hp0_eq : ∀ s, p s 0 = if s < t₀ then 2 + 2 * Real.exp (-s)
+      else 3 + (2 / 3) * Real.exp (-(s - t₀)) := fun s => by dsimp only [p]; split_ifs <;> rfl
+  have hp1_eq : ∀ s, p s 1 = if s < t₀ then 7 / 2 - 2 * Real.exp (-s)
+      else 3 / 2 + (1 / 3) * Real.exp (-(s - t₀)) := fun s => by dsimp only [p]; split_ifs <;> rfl
+  have hmatch0 : 2 + 2 * Real.exp (-t₀) = 3 + (2 / 3) * Real.exp (-(t₀ - t₀)) := by
+    simp only [hexp_t₀, sub_self, neg_zero, Real.exp_zero]
+    norm_num
+  have hmatch1 : 7 / 2 - 2 * Real.exp (-t₀) = 3 / 2 + (1 / 3) * Real.exp (-(t₀ - t₀)) := by
+    simp only [hexp_t₀, sub_self, neg_zero, Real.exp_zero]
+    norm_num
   have htraj : wirelessNet.IsWirelessDualTrajectory x f p := by
-    refine ⟨fun t ht l => ?_, fun l => ?_⟩
+    refine ⟨fun t ht => ?_, Fin.forall_fin_two.2 ⟨?_, ?_⟩⟩
     · by_cases hlt : t < t₀
       · have h1 := hexp_le1 t ht
         have h2 := Real.exp_pos (-t)
-        dsimp only [p]; simp only [hlt, ↓reduceIte]
-        rcases Fin.exists_fin_two.mp ⟨l, rfl⟩ with rfl | rfl
-        · change 0 ≤ 2 + 2 * Real.exp (-t); linarith
-        · change 0 ≤ 7 / 2 - 2 * Real.exp (-t); linarith
+        exact Fin.forall_fin_two.2
+          ⟨by rw [hp0_eq, ite_eq_left hlt]; linarith, by rw [hp1_eq, ite_eq_left hlt]; linarith⟩
       · have h2 := Real.exp_pos (-(t - t₀))
-        dsimp only [p]; simp only [hlt, ↓reduceIte]
-        rcases Fin.exists_fin_two.mp ⟨l, rfl⟩ with rfl | rfl
-        · change 0 ≤ 3 + (2 / 3) * Real.exp (-(t - t₀)); linarith
-        · change 0 ≤ 3 / 2 + (1 / 3) * Real.exp (-(t - t₀)); linarith
-    · rcases Fin.exists_fin_two.mp ⟨l, rfl⟩ with rfl | rfl
-      · refine caratheodory_piecewise ht₀_pos.le
-          (g₁ := fun z => 2 + 2 * Real.exp (-z)) (g₁' := fun z => -2 * Real.exp (-z))
-          (g₂ := fun z => 3 + (2 / 3) * Real.exp (-(z - t₀)))
-          (g₂' := fun z => -(2 / 3) * Real.exp (-(z - t₀)))
-          (fun s => by
-            have := (((hasDerivAt_neg s).exp).const_mul 2).const_add 2
-            convert this using 1; ring)
-          (by fun_prop)
-          (fun s => by
-            have := ((hd_shift s).const_mul (2 / 3 : ℝ)).const_add 3
-            convert this using 1; ring)
-          (by fun_prop)
-          (by simp only [hexp_t₀, sub_self, neg_zero, Real.exp_zero]; norm_num)
-          (fun s hs => by
-            dsimp only [p]
-            rcases eq_or_lt_of_le hs.2 with rfl | hlt
-            · simp only [lt_irrefl, ↓reduceIte, sub_self, neg_zero, Real.exp_zero, hexp_t₀]
-              change 3 + 2 / 3 * 1 = 2 + 2 * (5 / 6); norm_num
-            · simp [hlt])
-          (fun s hs => by
-            dsimp only [p]; simp [not_lt.mpr (mem_Ici.mp hs)])
-          (fun s hs => by
-            rw [hload, hsched]
-            have hlt : s < t₀ := hs.2
-            have hp_pos : ¬ (p s 0 ≤ 0) := by
-              dsimp only [p]; simp only [hlt, ↓reduceIte]
-              change ¬ (2 + 2 * Real.exp (-s) ≤ 0); linarith [Real.exp_pos (-s)]
-            simp only [projDrift, hp_pos, ↓reduceIte]
-            dsimp only [x, f]; simp only [hlt, ↓reduceIte]
-            change (2 - 2 * Real.exp (-s)) - 1 * 2 = -2 * Real.exp (-s); ring)
-          (fun s hs => by
-            rw [hload, hsched]
-            have hnot : ¬ (s < t₀) := not_lt.mpr (mem_Ioi.mp hs).le
-            have hp_pos : ¬ (p s 0 ≤ 0) := by
-              dsimp only [p]; simp only [hnot, ↓reduceIte]
-              change ¬ (3 + (2 / 3) * Real.exp (-(s - t₀)) ≤ 0)
-              linarith [Real.exp_pos (-(s - t₀))]
-            simp only [projDrift, hp_pos, ↓reduceIte]
-            dsimp only [x, f]; simp only [hnot, ↓reduceIte]
-            change (1 - (2 / 3) * Real.exp (-(s - t₀))) - (1 / 2) * 2 =
-              -(2 / 3) * Real.exp (-(s - t₀)); ring)
-      · refine caratheodory_piecewise ht₀_pos.le
-          (g₁ := fun z => 7 / 2 - 2 * Real.exp (-z)) (g₁' := fun z => 2 * Real.exp (-z))
-          (g₂ := fun z => 3 / 2 + (1 / 3) * Real.exp (-(z - t₀)))
-          (g₂' := fun z => -(1 / 3) * Real.exp (-(z - t₀)))
-          (fun s => by
-            have := (hasDerivAt_const s (7 / 2 : ℝ)).sub (((hasDerivAt_neg s).exp).const_mul 2)
-            convert this using 1; ring)
-          (by fun_prop)
-          (fun s => by
-            have := ((hd_shift s).const_mul (1 / 3 : ℝ)).const_add (3 / 2 : ℝ)
-            convert this using 1; ring)
-          (by fun_prop)
-          (by simp only [hexp_t₀, sub_self, neg_zero, Real.exp_zero]; norm_num)
-          (fun s hs => by
-            dsimp only [p]
-            rcases eq_or_lt_of_le hs.2 with rfl | hlt
-            · simp only [lt_irrefl, ↓reduceIte, sub_self, neg_zero, Real.exp_zero, hexp_t₀]
-              change 3 / 2 + 1 / 3 * 1 = 7 / 2 - 2 * (5 / 6); norm_num
-            · simp [hlt])
-          (fun s hs => by
-            dsimp only [p]; simp [not_lt.mpr (mem_Ici.mp hs)])
-          (fun s hs => by
-            rw [hload, hsched]
-            have hlt : s < t₀ := hs.2
-            have h1 := hexp_le1 s hs.1.le
-            have hp_pos : ¬ (p s 1 ≤ 0) := by
-              dsimp only [p]; simp only [hlt, ↓reduceIte]
-              change ¬ (7 / 2 - 2 * Real.exp (-s) ≤ 0); linarith
-            simp only [projDrift, hp_pos, ↓reduceIte]
-            dsimp only [x, f]; simp only [hlt, ↓reduceIte]
-            change 2 * Real.exp (-s) - 0 * 4 = 2 * Real.exp (-s); ring)
-          (fun s hs => by
-            rw [hload, hsched]
-            have hnot : ¬ (s < t₀) := not_lt.mpr (mem_Ioi.mp hs).le
-            have hp_pos : ¬ (p s 1 ≤ 0) := by
-              dsimp only [p]; simp only [hnot, ↓reduceIte]
-              change ¬ (3 / 2 + (1 / 3) * Real.exp (-(s - t₀)) ≤ 0)
-              linarith [Real.exp_pos (-(s - t₀))]
-            simp only [projDrift, hp_pos, ↓reduceIte]
-            dsimp only [x, f]; simp only [hnot, ↓reduceIte]
-            change (2 - (1 / 3) * Real.exp (-(s - t₀))) - (1 / 2) * 4 =
-              -(1 / 3) * Real.exp (-(s - t₀)); ring)
+        exact Fin.forall_fin_two.2
+          ⟨by rw [hp0_eq, ite_eq_right hlt]; linarith, by rw [hp1_eq, ite_eq_right hlt]; linarith⟩
+    · refine caratheodory_piecewise_lt ht₀_pos.le hp0_eq
+        (fun s => by simpa only [neg_mul] using hasDerivAt_const_add_mul_exp_neg 2 2 s)
+        (by fun_prop) (hd_exp_shift 3 (2 / 3)) (by fun_prop) hmatch0
+        (fun s hs => by
+          rw [wirelessNet_linkLoad, wirelessNet_scheduledCapacity,
+            projDrift_of_pos (by rw [hp0_eq, ite_eq_left hs.2]; linarith [Real.exp_pos (-s)])]
+          simp only [x, f, hs.2, ↓reduceIte, Matrix.cons_val_zero, wirelessNet]
+          ring)
+        (fun s hs => by
+          have hnot : ¬ s < t₀ := not_lt.mpr (mem_Ioi.mp hs).le
+          rw [wirelessNet_linkLoad, wirelessNet_scheduledCapacity, projDrift_of_pos (by
+            rw [hp0_eq, ite_eq_right hnot]
+            linarith [Real.exp_pos (-(s - t₀))])]
+          simp only [x, f, fStar, hnot, ↓reduceIte, Matrix.cons_val_zero, wirelessNet]
+          ring)
+    · refine caratheodory_piecewise_lt ht₀_pos.le hp1_eq
+        (fun s => by
+          simpa only [sub_eq_add_neg, neg_mul] using
+            hasDerivAt_const_add_mul_exp_neg (7 / 2) (-2) s)
+        (by fun_prop) (hd_exp_shift (3 / 2) (1 / 3)) (by fun_prop) hmatch1
+        (fun s hs => by
+          rw [wirelessNet_linkLoad, wirelessNet_scheduledCapacity,
+            projDrift_of_pos (by rw [hp1_eq, ite_eq_left hs.2]; linarith [hexp_le1 s hs.1.le])]
+          simp only [x, f, hs.2, ↓reduceIte, Matrix.cons_val_one, Matrix.cons_val_zero, wirelessNet]
+          ring)
+        (fun s hs => by
+          have hnot : ¬ s < t₀ := not_lt.mpr (mem_Ioi.mp hs).le
+          rw [wirelessNet_linkLoad, wirelessNet_scheduledCapacity, projDrift_of_pos (by
+            rw [hp1_eq, ite_eq_right hnot]
+            linarith [Real.exp_pos (-(s - t₀))])]
+          simp only [x, f, fStar, hnot, ↓reduceIte, Matrix.cons_val_one, Matrix.cons_val_zero,
+            wirelessNet]
+          ring)
   have hcorner : ¬ DifferentiableAt ℝ (fun s => p s 0) t₀ :=
-    not_differentiableAt_piecewise ht₀_pos
-      (g₁ := fun z => 2 + 2 * Real.exp (-z))
-      (g₂ := fun z => 3 + (2 / 3) * Real.exp (-(z - t₀)))
-      (d₁ := -5 / 3) (d₂ := -2 / 3)
-      (by
-        have h := (((hasDerivAt_neg t₀).exp).const_mul 2).const_add 2
-        convert h using 1; rw [hexp_t₀]; norm_num)
-      (by
-        have h := ((hd_shift t₀).const_mul (2 / 3 : ℝ)).const_add 3
-        convert h using 1; simp; norm_num)
-      (by norm_num)
-      (fun s hs => by
-        dsimp only [p]
-        rcases eq_or_lt_of_le hs.2 with rfl | hlt
-        · simp only [lt_irrefl, ↓reduceIte, sub_self, neg_zero, Real.exp_zero, hexp_t₀]
-          change 3 + 2 / 3 * 1 = 2 + 2 * (5 / 6); norm_num
-        · simp [hlt])
-      (fun s hs => by dsimp only [p]; simp [not_lt.mpr (mem_Ici.mp hs)])
-  have hanti := htraj.antitoneOn_lyapunov_of_myopic hU hkkt hf_dist hf_max hx0
+    not_differentiableAt_ite_lt ht₀_pos hp0_eq hmatch0
+      (hasDerivAt_const_add_mul_exp_neg 2 2 t₀)
+      (hd_exp_shift 3 (2 / 3) t₀)
+      (by simp only [hexp_t₀, sub_self, neg_zero, Real.exp_zero]; norm_num)
+  have hanti := htraj.antitoneOn_lyapunov_of_myopic hU wirelessNet_isWirelessKKT hf_dist hf_max hx0
     (fun t ht r => (hctrl t ht r).le) (fun t ht r _ => hctrl t ht r)
-  obtain ⟨hxlim, _, hplim⟩ := htraj.tendsto_of_myopic hcap hU hstrict hkkt hf_dist hf_max hx0
+  obtain ⟨hxlim, _, hplim⟩ := htraj.tendsto_of_myopic wirelessNet_cap_nonneg hU hstrict
+    wirelessNet_isWirelessKKT hf_dist hf_max hx0
     (fun t ht r => (hctrl t ht r).le) (fun t ht r _ => hctrl t ht r)
-  have hxStar_pos : ∀ r : Fin 2, 0 < xStar r := fun r => by
-    rcases Fin.exists_fin_two.mp ⟨r, rfl⟩ with rfl | rfl <;> simp [xStar]
-  have hinj : Function.Injective wirelessNet.routePrice := fun q₁ q₂ h => funext fun l => by
-    simpa only [hq] using congrFun h l
-  exact ⟨hoff_line, htraj, hcorner, hanti, hxlim, hplim hxStar_pos hinj⟩
+  exact ⟨hoff_line, htraj, hcorner, hanti, hxlim,
+    hplim (Fin.forall_fin_two.2 ⟨by norm_num [xStar], by norm_num [xStar]⟩)
+      wirelessNet_injective_routePrice⟩
 
 end WirelessNetwork
 

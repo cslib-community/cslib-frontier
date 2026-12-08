@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.ManinTwist
 public import CslibFrontier.Foundations.FieldTheory.Finite.ArtinSchreierCount
 public import Mathlib.AlgebraicGeometry.EllipticCurve.NormalForms
-import Mathlib.Tactic.ComputeDegree
+import CslibFrontier.Tactic.NatDegree
 
 /-!
 # Manin's proof of Hasse's bound in characteristic two: supersingular curves
@@ -197,15 +197,13 @@ private lemma numer_eq (b c : F) (ha : a ≠ 0) (hq : Fintype.card F = 2 ^ n) :
 
 omit [CharP F 2] in
 private lemma natDegree_trace_le (hq : Fintype.card F = 2 ^ n) (a b c : F) :
-    (frobeniusSum n (frobU a b c)).natDegree ≤ 2 * Fintype.card F :=
-  natDegree_sum_le_of_forall_le _ _ fun i hi ↦ by
-    have hf := (natDegree_cubicPoly 0 b c).le
-    have h2 : 2 ^ i * 2 ≤ 2 ^ n :=
-      pow_succ 2 i ▸ Nat.pow_le_pow_right two_pos (Finset.mem_range.1 hi)
-    rw [hq]
-    unfold frobU
-    compute_degree
-    exact (Nat.mul_le_mul_left _ hf).trans (by omega)
+    (frobeniusSum n (frobU a b c)).natDegree ≤ 2 * Fintype.card F := by
+  rw [hq, frobeniusSum, frobU]
+  nat_degree
+  rw [natDegree_cubicPoly]
+  have : 2 ^ ‹_› * 2 ≤ 2 ^ n :=
+    pow_succ 2 _ ▸ Nat.pow_le_pow_right two_pos (Finset.mem_range.1 ‹_›)
+  omega
 
 /-- `deg N = 2 q + 1`. -/
 private lemma natDegree_numer (b c : F) (ha : a ≠ 0) (hq : Fintype.card F = 2 ^ n) :
@@ -216,8 +214,7 @@ private lemma natDegree_numer (b c : F) (ha : a ≠ 0) (hq : Fintype.card F = 2 
   rw [numer_eq b c ha hq, natDegree_add_eq_left_of_natDegree_lt]
   · exact natDegree_X_pow _
   · rw [natDegree_X_pow]
-    compute_degree
-    omega
+    nat_degree
 
 /-! ### Values at the points of `F` -/
 

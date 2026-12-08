@@ -22,6 +22,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Stateful oracle substitution with bounded state growth
@@ -128,18 +129,7 @@ private theorem isOraclePPTOn_cappedHandler [DecidableEq External]
       (encProd encBits (encProd stateEncoding encUnary))
       (fun ⟨caller, request, sk⟩ => cappedHandler handler cap caller request sk) := by
   have : Finite External := hhandler.finite_operations
-  let EIn := encHandlerCall input operationEncoding (encProd stateEncoding encUnary)
-  let EOut := encProd encBits (encProd stateEncoding encUnary)
-  refine IsOraclePPTOn.ite
-    (by dsimp only [EIn, encHandlerCall]; fun_prop)
-    ((hhandler.preprocess (input := EIn)
-      (prepare := fun p : Caller × (Operation × List Bool) × (State × ℕ) =>
-        (p.1, p.2.1, p.2.2.1))
-      (by dsimp only [EIn, encHandlerCall]; fun_prop)).map_with
-      (f := fun p result => (result.1, (result.2, p.2.2.2 + 1)))
-      (by dsimp only [EIn, EOut, encHandlerCall]; fun_prop))
-    ((show ComputableInPolyTime (fun p : Caller × (Operation × List Bool) × (State × ℕ) =>
-        ([], p.2.2)) EIn EOut by dsimp only [EIn, EOut, encHandlerCall]; fun_prop).isOraclePPTOn)
+  realize_ppt [cappedHandler, encHandlerCall]
 
 /-- Along every run of a program whose external queries are bounded in count and length by `cap`,
 the capped handler with counter has the same joint law (with the counter forgotten) as the
@@ -435,12 +425,10 @@ theorem IsOraclePPTOn.isPPTOn_run {program : α → WordOracleComp Operation β}
     (horacle : IsPPTOn (encProd input (encProd operationEncoding encBits)) encBits
       fun ⟨caller, req⟩ => oracle caller req) :
     IsPPTOn input output (fun a => (program (prepare a)).run (oracle a)) := by
-  let EIn := encHandlerCall input operationEncoding (encFinEnum Unit)
-  have hlift : IsPPTOn EIn (encProd encBits (encFinEnum Unit))
-      (fun ⟨caller, req, state⟩ => (·, state) <$> oracle caller req) :=
-    (horacle.preprocess (input := EIn) (prepare := fun p => (p.1, p.2.1))
-      (by dsimp only [EIn, encHandlerCall]; fun_prop)).map_with
-      (f := fun p reply => (reply, p.2.2)) (by dsimp only [EIn, encHandlerCall]; fun_prop)
+  have hlift : IsPPTOn (encHandlerCall input operationEncoding (encFinEnum Unit))
+      (encProd encBits (encFinEnum Unit))
+      (fun ⟨caller, req, state⟩ => (·, state) <$> oracle caller req) := by
+    realize_ppt [encHandlerCall]
   refine ((hprogram.run_interpret_preprocess_of_state_le
     (handler := fun a req (state : Unit) => (·, state) <$> oracle a req)
     hprepare hlift (.const ()) (.const (encFinEnum Unit ()).length)

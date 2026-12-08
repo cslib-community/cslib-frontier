@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Complexity.Problems.ThreeSAT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Complexity.Classes.PH.Closure
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Width-three quantified normal-form completeness
@@ -90,17 +91,10 @@ private theorem freshVariables_mem (d : DNF ℕ) (v : ℕ × ℕ) :
   · intro h
     exact List.mem_flatMap.mpr ⟨Sum.inr v, h, by simp⟩
 
+@[local fun_prop]
 private theorem polytime_freshVariables : ComputableInPolyTime freshVariables (encCNFOver encNat)
     (encList (encProd encUnary encUnary)) := by
-  let e := encProd encUnary encUnary
-  let name := encSum encNat e
-  have hd : ComputableInPolyTime (DNF.negate (V := ℕ))
-      (encCNFOver encNat) (encCNFOver encNat) := DNF.computableInPolyTime_negate encNat
-  have vars := (CNF.computableInPolyTime_vars name).comp ((CNF.isPolyTime_to3CNF encNat).comp hd)
-  have hsingle : ComputableInPolyTime (fun v : ℕ × ℕ => [v]) e (encList e) :=
-    (cons e).comp (id'.prod (const []))
-  have hget := sumElim (const (encIn := encNat) (encOut := encList e) []) hsingle
-  exact flatMapWithInput vars (hget.comp (snd (encCNFOver encNat) name))
+  polytime [freshVariables]
 
 private def finiteWidthThree (d : DNF ℕ) : QBF (ℕ ⊕ (ℕ × ℕ)) :=
   QBF.alls ((freshVariables d).map Sum.inr) (QBF.ofCNF d.negate.to3CNF).not
@@ -157,17 +151,10 @@ private def numberedWidthThree (d : DNF ℕ) : List ℕ × DNF ℕ :=
   ((freshVariables d).map (splitVarToNat ∘ Sum.inr),
     CNF.negate (toThreeSAT (DNF.negate d)))
 
+@[local fun_prop]
 private theorem polytime_numberedWidthThree : ComputableInPolyTime numberedWidthThree
     (encCNFOver encNat) (encProd (encList encNat) (encCNFOver encNat)) := by
-  let e := encProd encUnary encUnary
-  have dneg : ComputableInPolyTime (DNF.negate (V := ℕ))
-      (encCNFOver encNat) (encCNFOver encNat) := DNF.computableInPolyTime_negate encNat
-  have named : ComputableInPolyTime (toThreeSAT ∘ DNF.negate)
-      (encCNFOver encNat) (encCNFOver encNat) :=
-    computableInPolyTime_toThreeSAT.comp dneg
-  have aux := (map (computableInPolyTime_splitVarToNat.comp (sumInr encNat e))).comp
-    polytime_freshVariables
-  exact aux.prod ((CNF.computableInPolyTime_negate encNat).comp named)
+  polytime [numberedWidthThree]
 
 private theorem updates_numbered {V : Type} [DecidableEq V] (f : V → ℕ)
     (injective : Function.Injective f) (names : List V) (w : List Bool) (σ : ℕ → Bool) :
@@ -279,12 +266,7 @@ private theorem numbered_width (d : DNF ℕ) (t : Term ℕ) (ht : t ∈ (numbere
   exact (List.length_map ..).trans_le (CNF.length_le_three_of_mem_to3CNF hcl)
 
 private theorem width_mem_P : {i : Instance | ∀ t ∈ i.matrix, t.length ≤ 3} ∈ P encoding := by
-  let literal := encProd encNat encBool
-  have test := unary_le' (length_list literal) (const 3)
-  have check := allWithInput (test := fun (_ : Instance) (c : Term ℕ) => decide (c.length ≤ 3))
-    (encoding_matrix_polyTime id')
-    (test.comp (snd encoding (encList literal)))
-  refine ⟨_, check, fun i => ?_⟩
+  refine ⟨fun i => i.matrix.all fun c => decide (c.length ≤ 3), by polytime, fun i => ?_⟩
   simp
 
 /-- Width restriction of the last-polarity normal form for existential-first formulas. -/
@@ -307,18 +289,9 @@ private def compileDNF (p : Instance) : Instance :=
 
 private theorem polytime_compileDNF :
     ComputableInPolyTime compileDNF encoding encoding := by
-  let e := encList encNat
-  have rename : ComputableInPolyTime (fun n : ℕ => 2 * n) encNat encNat :=
-    binary_mul.comp ((const 2).prod id')
-  have blocks := (map (map rename)).comp (encoding_blocks_polyTime id')
-  have conv := polytime_numberedWidthThree.comp (encoding_matrix_polyTime id')
-  have aux := conv.fst'
   unfold compileDNF
   simp only [QBF.appendLast_eq_reverse]
-  have hrev := (listReverse e).comp blocks
-  exact encoding_mk_polyTime ((listReverse e).comp ((cons e).comp
-    (((listAppend encNat).comp (((headD []).comp hrev).prod aux)).prod
-      ((tail (encA := e)).comp hrev)))) conv.snd'
+  exact encoding_mk_polyTime ((listReverse (encList encNat)).comp (by fun_prop)) (by polytime)
 
 private theorem compileDNF_wellFormed (p : Instance) {i : ℕ} (hi : 1 ≤ i)
     (hp : (prenexAt false p).WellFormed i) : (prenexAt false (compileDNF p)).WellFormed i := by

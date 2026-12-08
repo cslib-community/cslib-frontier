@@ -51,8 +51,6 @@ private abbrev P7 : PairingGroupFamily := primeDecodablePairing.toPairingGroupFa
 
 private def pkS7 : List Bool :=
   primeDecodablePairing.G₁.encode d7 ((3 : ZMod 7) • primeDecodablePairing.G₁.generator d7)
-private def pkA₁7 : List Bool :=
-  primeDecodablePairing.G₀.encode d7 ((4 : ZMod 7) • primeDecodablePairing.G₀.generator d7)
 private def pkA₂7 : List Bool :=
   primeDecodablePairing.G₁.encode d7 ((4 : ZMod 7) • primeDecodablePairing.G₁.generator d7)
 private def skA7 : List Bool := primeDecodablePairing.G₀.encScalar d7 (4 : ZMod 7)

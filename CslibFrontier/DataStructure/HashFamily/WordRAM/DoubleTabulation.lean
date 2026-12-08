@@ -1201,6 +1201,69 @@ theorem le_two_pow_provableC_mul_provableB {c_exp n_max U : ℕ}
 theorem injective_cast12To18 : Function.Injective cast12To18 :=
   Fin.castLE_injective _
 
+private theorem impl18_resample_exec {w base c d b M : ℕ}
+    (hfit_space : Fits w (base + space c d b))
+    (hfit_pow_b : Fits w (2 ^ b)) (hfit_pow_M : Fits w (2 ^ M))
+    {x : Data 18} (hbase : x.regs 0 = base) :
+    ∃ ν : PMF (LatentState (DoubleTabTopSeed c d b × DoubleTabBotSeed d b M) 18),
+      ExecCodeDist w ((resampleCode c d b M).rename cast12To18) x
+        (ν.map LatentState.data) (resampleSteps c d b : ℝ≥0∞) ∧
+      ν.map LatentState.latent =
+        PMF.uniformOfFintype (DoubleTabTopSeed c d b × DoubleTabBotSeed d b M) ∧
+      ∀ p ∈ ν.support,
+        p.data.regs 0 = base ∧ True ∧ SeedRep base c d b M p.latent p.data.mem ∧
+        Modifies (Block.mk base (space c d b)).footprint x.mem p.data.mem := by
+  have hfit_mask_M : Fits w (2 ^ M - 1) := by fits
+  have hfit_1 : Fits w 1 := by fits
+  have hbase12 : (x.comap cast12To18).regs 0 = base := hbase
+  have hex18 := (resampleCode_execRand hbase12 hfit_space (by fits) hfit_mask_M hfit_1).rename
+    injective_cast12To18
+  have hunif18 :
+      (((fun z : Data 12 × ℕ => (z.1.extend cast12To18 x, z.2)) <$>
+          resampleComp base c d b M (x.comap cast12To18)).eval).map
+        (fun z => extractSeed base c d b M z.1.mem) =
+      PMF.uniformOfFintype (DoubleTabTopSeed c d b × DoubleTabBotSeed d b M) := by
+    rw [ProbComp.eval_map, PMF.map_comp]
+    exact map_extractSeed_eval_resampleComp base c d b M (x.comap cast12To18)
+  refine Impl.resample_exec_of_execRand
+    (base := base) (space := space c d b) (baseReg := 0)
+    (tableRep := fun _ => True) (seedRep := SeedRep base c d b M)
+    (resampleSteps := resampleSteps c d b)
+    (extractSeed base c d b M) hex18 hunif18 ?_
+  intro z hz
+  supp_cases hz with ⟨z12, hz12, rfl⟩
+  obtain ⟨hz0, hseed, hframe, hsteps⟩ := mem_support_resampleComp hbase12 hz12
+  have hreg0 : (z12.1.extend cast12To18 x).regs 0 = base := by
+    change ((z12.1.extend cast12To18 x).comap cast12To18).regs 0 = base
+    rw [Data.comap_extend injective_cast12To18]
+    exact hz0
+  refine ⟨hreg0, trivial, hseed, ?_, le_of_eq hsteps⟩
+  intro a ha
+  rw [Block.mem_footprint, Block.Owns, not_and_or, not_le, not_lt] at ha
+  exact hframe a ha
+
+private theorem impl18_eval_exec {w base c d b U M : ℕ}
+    (hfit_space : Fits w (base + space c d b))
+    (hfit_pow_b : Fits w (2 ^ b)) (hfit_pow_M : Fits w (2 ^ M))
+    (hfit_keys : ∀ u : Fin U, Fits w u.val)
+    (θ : DoubleTabTopSeed c d b × DoubleTabBotSeed d b M) (u : Fin U) {x : Data 18}
+    (hbase : x.regs 0 = base) (hkey : x.regs 1 = u.val)
+    (hseed : SeedRep base c d b M θ x.mem) :
+    ∃ y : Data 18,
+      ExecWithin w ((evalCode c d b).rename cast12To18) x y (evalSteps c d) ∧
+      y.mem = x.mem ∧ y.regs 0 = base ∧ y.regs 2 = (doubleTabHash c d b U M θ.1 θ.2 u).val := by
+  obtain ⟨y12, he12, hymem, hy0, _, hy2, _⟩ :=
+    evalCode_execWithin u (x := x.comap cast12To18) hbase hkey hseed
+      hfit_space hfit_pow_b hfit_pow_M (hfit_keys u)
+  refine ⟨y12.extend cast12To18 x, he12.rename injective_cast12To18, hymem, ?_, ?_⟩
+  · change ((y12.extend cast12To18 x).comap cast12To18).regs 0 = base
+    rw [Data.comap_extend injective_cast12To18]
+    exact hy0
+  · change ((y12.extend cast12To18 x).comap cast12To18).regs 2 =
+      (doubleTabHash c d b U M θ.1 θ.2 u).val
+    rw [Data.comap_extend injective_cast12To18]
+    exact hy2
+
 /-- Lift `impl` from `Data 12` to `Data 18` with `3` initialization parameters `params` so it
 shares the exact register signature of `kWiseImpl`. -/
 @[expose] noncomputable def impl18 {w base c d b U M : ℕ}
@@ -1232,49 +1295,12 @@ shares the exact register signature of `kWiseImpl`. -/
   resampleSteps := resampleSteps c d b
   evalCode := (evalCode c d b).rename cast12To18
   evalSteps := evalSteps c d
-  initTable_exec {x} _ hbase _ _ := by
-    exact ⟨x, ExecWithin.copy_self, by simp [hbase], trivial, Modifies.refl _ _⟩
+  initTable_exec {x} _ hbase _ _ :=
+    ⟨x, ExecWithin.copy_self, by simp [hbase], trivial, Modifies.refl _ _⟩
   resample_exec {x} _ hbase _ := by
-    have hfit_mask_M : Fits w (2 ^ M - 1) := by fits
-    have hfit_1 : Fits w 1 := by fits
-    have hbase12 : (x.comap cast12To18).regs 0 = base := hbase
-    have hex18 := (resampleCode_execRand hbase12 hfit_space (by fits) hfit_mask_M hfit_1).rename
-      injective_cast12To18
-    have hunif18 :
-        (((fun z : Data 12 × ℕ => (z.1.extend cast12To18 x, z.2)) <$>
-            resampleComp base c d b M (x.comap cast12To18)).eval).map
-          (fun z => extractSeed base c d b M z.1.mem) =
-        PMF.uniformOfFintype (DoubleTabTopSeed c d b × DoubleTabBotSeed d b M) := by
-      rw [ProbComp.eval_map, PMF.map_comp]
-      exact map_extractSeed_eval_resampleComp base c d b M (x.comap cast12To18)
-    refine Impl.resample_exec_of_execRand
-      (base := base) (space := space c d b) (baseReg := 0)
-      (tableRep := fun _ => True) (seedRep := SeedRep base c d b M)
-      (resampleSteps := resampleSteps c d b)
-      (extractSeed base c d b M) hex18 hunif18 ?_
-    intro z hz
-    supp_cases hz with ⟨z12, hz12, rfl⟩
-    obtain ⟨hz0, hseed, hframe, hsteps⟩ := mem_support_resampleComp hbase12 hz12
-    have hreg0 : (z12.1.extend cast12To18 x).regs 0 = base := by
-      change ((z12.1.extend cast12To18 x).comap cast12To18).regs 0 = base
-      rw [Data.comap_extend injective_cast12To18]
-      exact hz0
-    refine ⟨hreg0, trivial, hseed, ?_, le_of_eq hsteps⟩
-    intro a ha
-    rw [Block.mem_footprint, Block.Owns, not_and_or, not_le, not_lt] at ha
-    exact hframe a ha
+    exact impl18_resample_exec hfit_space hfit_pow_b hfit_pow_M hbase
   eval_exec θ u {x} _ hbase hkey _ hseed := by
-    obtain ⟨y12, he12, hymem, hy0, _, hy2, _⟩ :=
-      evalCode_execWithin u (x := x.comap cast12To18) hbase hkey hseed
-        hfit_space hfit_pow_b hfit_pow_M (hfit_keys u)
-    refine ⟨y12.extend cast12To18 x, he12.rename injective_cast12To18, hymem, ?_, ?_⟩
-    · change ((y12.extend cast12To18 x).comap cast12To18).regs 0 = base
-      rw [Data.comap_extend injective_cast12To18]
-      exact hy0
-    · change ((y12.extend cast12To18 x).comap cast12To18).regs 2 =
-        (doubleTabHash c d b U M θ.1 θ.2 u).val
-      rw [Data.comap_extend injective_cast12To18]
-      exact hy2
+    exact impl18_eval_exec hfit_space hfit_pow_b hfit_pow_M hfit_keys θ u hbase hkey hseed
 
 /-- Footprint size of `provableImpl c_exp k n_max U M`:
 `KWise.space n_max k` when `n_max < doubleTabThreshold c_exp`, and

@@ -349,9 +349,8 @@ private theorem forgetFillProg_realizes :
       obtain ⟨hst_ev, hres_ev⟩ := forgetOuterStep_eval d m t
       refine ⟨?_, Nat.le_of_succ_le hj_le, by rw [hres_ev]; omega, ?_⟩
       · dsimp only [forgetOuterStep]
-        exact ⟨⟨hq_pos, h1, hfit_q, hfit_tbl.of_le (by omega), hfit_dLim, hfit_bag, hfit_cBag,
-          hfit_cPow, hfit_cTbl, cTbl, cCap, hcTbl_t, hcTbl_len, hcTbl_le, hfit_sumCap⟩,
-          hfit_tbl.of_le (by omega), hfit_tbl.of_le (by omega)⟩
+        exact ⟨⟨hq_pos, h1, hfit_q, by fits, hfit_dLim, hfit_bag, hfit_cBag, hfit_cPow, hfit_cTbl,
+          cTbl, cCap, hcTbl_t, hcTbl_len, hcTbl_le, hfit_sumCap⟩, by fits, by fits⟩
       · rw [hst_ev]
         exact holdsIn_write_outside hcTbl_t (.inr (by rw [hcTbl_len]; omega))
   · unfold forgetFillProg
@@ -454,9 +453,10 @@ theorem forgetNodeProg_spec {w F_lo : ℕ} (counting : Bool) (a : ForgetNodeArgs
         1 + 1 + 1) ?_ (by omega) fun _ _ => id
     iterate 3 refine Memory.FramedTriple.read_bind (by omega) ?_
     rw [hchild.bag_len]
+    change Fits w (s.frontier + max cBagLen (bagLen + tblLen)) at hfit_peak
     obtain ⟨hv_er, hr_er, hfr_er, hp_er, hLB_s₁, hc_er⟩ :=
       eraseBagProg_spec (w := w) ⟨a.v, cBagPtr, cBagLen⟩ hchild.bag_holds rfl hfit_bag_elems
-        (hfit_peak.of_le (by dsimp only [LB]; omega))
+        (show Fits w (s.frontier + bagLen) by fits)
     have hft_er : Memory.FramedTriple w s (eraseBagProg ⟨a.v, cBagPtr, cBagLen⟩)
         (3 * cBagLen + 1) ∅ fun p s₁ =>
           p = (s.frontier, bagLen) ∧ s₁.frontier = s.frontier + bagLen ∧
@@ -468,9 +468,8 @@ theorem forgetNodeProg_spec {w F_lo : ℕ} (counting : Bool) (a : ForgetNodeArgs
     subst hp_eq; dsimp only
     refine Memory.FramedTriple.call_eq
       (powProg_framed (w := w) ⟨a.q, bagLen⟩ (by omega)) (Set.empty_subset _) ?_
-    have hfit_fr₂ : Fits w (s₁.frontier + tblLen) :=
-      hs₁_fr ▸ hfit_peak.of_le (by dsimp only [LB, tblLen, bagLen]; omega)
-    refine Memory.FramedTriple.allocDirty_bind hfit_fr₂ ?_
+    refine Memory.FramedTriple.allocDirty_bind
+      (hs₁_fr ▸ (show Fits w (s.frontier + bagLen + tblLen) by fits)) ?_
     have hp_s_s₂ : PreservesBelow s.frontier s ⟨s₁.mem, s₁.frontier + tblLen⟩ :=
       ⟨le_rfl, by dsimp only; omega, fun x hx => hmod_er.2 x hx (Set.notMem_empty x)⟩
     refine Memory.FramedTriple.call_eq
@@ -502,7 +501,7 @@ theorem forgetNodeProg_spec {w F_lo : ℕ} (counting : Bool) (a : ForgetNodeArgs
         hLB_s₁.2.frame fun x _ hhi => hmod_fill.2 x (by dsimp only; omega) (by region_omega)⟩
     refine (writeDescProg_framed (w := w) ⟨a.dCur, s.frontier, bagLen, s₁.frontier, tblLen⟩
       (by dsimp only; omega) (by dsimp only; fits) (by dsimp only; fits)
-      (by dsimp only; fits) (by dsimp only; fits)).weaken
+      (hs₁_fr ▸ (show Fits w (s.frontier + bagLen) by fits)) (by dsimp only; fits)).weaken
       (by region_omega) fun _ sEnd ⟨hfr_wd, hm0, hm1, hm2, hm3⟩ hmod_wd => ?_
     dsimp only at hfr_wd hm0 hm1 hm2 hm3
     have hframe_wd : FrameOutsideRange a.dCur (a.dCur + 4) s₃ sEnd :=

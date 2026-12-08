@@ -197,14 +197,13 @@ private theorem migrateComputeArenaCode_exec {w L_peak newMeta offNew iwOld iwNe
       exact ⟨RDemonicExec.branch_neg (c := .lt mIwOld mIwNew)
         (fun h : x.regs mIwOld < x.regs mIwNew => hlt (h_iwo.symm.trans_lt (h.trans_eq h_iwn)))
         hcp, hb⟩
-  obtain ⟨hex₂, hx₂b⟩ := RDemonicExec.const_bdd mCur 6 hx₁b hL (hfit_peak.of_le (by omega))
+  obtain ⟨hex₂, hx₂b⟩ := RDemonicExec.const_bdd mCur 6 hx₁b hL (by fits)
   set x₂ := x₁.set mCur 6
   obtain ⟨hex₃, hx₃b⟩ := RDemonicExec.add_bdd mArenaWords mArenaWords mCur arenaW hx₂b hL
-    (by simp [x₂, x₁, RData.set, arenaW]) (hfit_peak.of_le (by dsimp only [arenaW]; omega))
+    (by simp [x₂, x₁, RData.set, arenaW]) (by fits)
   set x₃ := x₂.set mArenaWords arenaW
   obtain ⟨hex₄, hx₄b⟩ := RDemonicExec.add_bdd mArena mNewMeta mOffNew arenaB hx₃b hL
-    (by simp [x₃, x₂, x₁, RData.set, h_nm, h_on, arenaB])
-    (hfit_peak.of_le (by dsimp only [arenaB]; omega))
+    (by simp [x₃, x₂, x₁, RData.set, h_nm, h_on, arenaB]) (by fits)
   set x₄ := x₃.set mArena arenaB
   obtain ⟨hex₅, hx₅b⟩ := RDemonicExec.add_bdd mPeakFront mArena mArenaWords peakF hx₄b hL
     (by simp [x₄, x₃, RData.set, peakF]) hfit_peak

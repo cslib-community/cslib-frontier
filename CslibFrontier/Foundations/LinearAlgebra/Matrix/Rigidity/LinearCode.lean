@@ -15,6 +15,7 @@ public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.Code.Justesen
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.LinearAlgebra.Dimension.Finite
 import Mathlib.LinearAlgebra.Dimension.RankNullity
@@ -632,12 +633,7 @@ theorem justesenGenMatrix_dist {s : ℕ} (hs : 1 ≤ s) (x : Fin (justesenInDim 
       · exact fun h => absurd (mem_univ _) h
     rw [hp0, Polynomial.coeff_zero] at hcoeff
     exact hcf hcoeff.symm
-  have hp_deg : p.degree < Kdim := by
-    refine (Polynomial.degree_sum_le _ _).trans_lt
-      ((Finset.sup_lt_iff (WithBot.bot_lt_coe Kdim)).2 ?_)
-    intro k _
-    refine (Polynomial.degree_C_mul_X_pow_le _ _).trans_lt ?_
-    exact WithBot.coe_lt_coe.2 k.isLt
+  have hp_deg : p.degree < Kdim := by nat_degree
   have hmem_rs : (fun u : Fˣ => p.eval (u : F)) ∈ reedSolomon (fun u : Fˣ => (u : F)) Kdim :=
     eval_mem_reedSolomon _ hp_deg
   have heval_ne : (fun u : Fˣ => p.eval (u : F)) ≠ 0 := by

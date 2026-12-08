@@ -273,98 +273,59 @@ private theorem transversalMatrix_conj_eq_eval_zero {P : QuditOp n q}
   let V : ℝ → QuditOp n q := fun s => transversalMatrix (fun i => U i s)
   let G : ℝ → QuditOp n q := fun s => ∑ i : Fin n, oneLocalOp i (U' i s * (U i s)ᴴ)
   let V' : ℝ → QuditOp n q := fun s => G s * V s
-  have hVderiv : ∀ s x y, HasDerivAt (fun r => V r x y) (V' s x y) s :=
-    fun s x y =>
-      hasDerivAt_transversalMatrix U (fun i => U' i s) (fun i => hunit i s)
-        (fun i => hderiv i s) x y
-  have hPρ : P * ρ = ρ := by
-    calc P * ρ = P * (P * ρ * P) := by rw [hρ]
-      _ = (P * P) * ρ * P := by simp only [Matrix.mul_assoc]
-      _ = ρ := by rw [hP.idempotent, hρ]
-  have hρP : ρ * P = ρ := by
-    calc ρ * P = (P * ρ * P) * P := by rw [hρ]
-      _ = P * ρ * (P * P) := by simp only [Matrix.mul_assoc]
-      _ = ρ := by rw [hP.idempotent, hρ]
-  have hderiv_zero : ∀ s x y, HasDerivAt (fun r => (V r * ρ * (V r)ᴴ) x y) 0 s := by
-    intro s x y
+  have hVderiv (s : ℝ) (x y : QuditConfig n q) : HasDerivAt (fun r => V r x y) (V' s x y) s :=
+    hasDerivAt_transversalMatrix U (fun i => U' i s) (fun i => hunit i s) (fun i => hderiv i s) x y
+  have hd_mul_const (M : QuditOp n q) (s : ℝ) (a b : QuditConfig n q) :
+      HasDerivAt (fun r => (V r * M) a b) ((V' s * M) a b) s := by
+    simpa only [Matrix.mul_zero, add_zero] using hasDerivAt_matrix_mul (A := V) (A' := V' s)
+      (B := fun _ => M) (B' := 0) (hVderiv s) (fun k l => hasDerivAt_const s (M k l)) a b
+  have hPρ : P * ρ = ρ := by rw [← hρ, ← Matrix.mul_assoc, ← Matrix.mul_assoc, hP.idempotent]
+  have hρP : ρ * P = ρ := by rw [← hρ, Matrix.mul_assoc, hP.idempotent]
+  have hderiv_zero (s : ℝ) (x y : QuditConfig n q) :
+      HasDerivAt (fun r => (V r * ρ * (V r)ᴴ) x y) 0 s := by
     have hV'comm : V' s * P = P * V' s := by
       ext a b
-      have hdL : HasDerivAt (fun r => (V r * P) a b) ((V' s * P) a b) s := by
-        simpa only [Matrix.mul_zero, add_zero] using
-          hasDerivAt_matrix_mul (A := V) (A' := V' s)
-            (B := fun _ => P) (B' := 0)
-            (hVderiv s) (fun k l => hasDerivAt_const s (P k l)) a b
+      have hdL := hd_mul_const P s a b
       have hdR : HasDerivAt (fun r => (P * V r) a b) ((P * V' s) a b) s := by
-        simpa only [Matrix.zero_mul, zero_add] using
-          hasDerivAt_matrix_mul (A := fun _ => P) (A' := 0)
-            (B := V) (B' := V' s)
-            (fun k l => hasDerivAt_const s (P k l)) (hVderiv s) a b
-      have heq_fn : (fun r => (V r * P) a b) = (fun r => (P * V r) a b) := by
-        funext r; exact congrFun (congrFun (hpres r) a) b
-      rw [heq_fn] at hdL
-      exact hdL.unique hdR
+        simpa only [Matrix.zero_mul, zero_add] using hasDerivAt_matrix_mul (A := fun _ => P)
+          (A' := 0) (B := V) (B' := V' s) (fun k l => hasDerivAt_const s (P k l)) (hVderiv s) a b
+      have heq_fn : (fun r => (V r * P) a b) = fun r => (P * V r) a b :=
+        funext fun r => congrFun (congrFun (hpres r) a) b
+      exact (heq_fn ▸ hdL).unique hdR
     have hG_skew : G s + (G s)ᴴ = 0 := by
       simp only [G, conjTranspose_sum, oneLocalOp_conjTranspose, ← Finset.sum_add_distrib]
       refine Finset.sum_eq_zero fun i _ => ?_
-      rw [← oneLocalOp_add]
-      have hskew := skewHermitian_mul_conjTranspose_of_unitary (hunit i) (hderiv i s)
-      rw [hskew]
+      rw [← oneLocalOp_add, skewHermitian_mul_conjTranspose_of_unitary (hunit i) (hderiv i s)]
       ext a b
       simp [oneLocalOp]
-    have hc_ex : ∃ c : ℂ, P * G s * P = c • P ∧ c + star c = 0 := by
+    obtain ⟨c, hPGP, hc_im⟩ : ∃ c : ℂ, P * G s * P = c • P ∧ c + star c = 0 := by
       by_cases hP0 : P = 0
       · exact ⟨0, by simp [hP0], by simp⟩
       · obtain ⟨c, hc⟩ := proj_mul_sum_oneLocal_mul_proj hd hd2 (fun i => U' i s * (U i s)ᴴ)
         exact ⟨c, hc, add_star_eq_zero_of_skewHermitian hP.isHermitian hP0 hG_skew hc⟩
-    obtain ⟨c, hPGP, hc_im⟩ := hc_ex
     have hV'P : V' s * P = c • (V s * P) := by
-      calc V' s * P = V' s * (P * P) := by rw [hP.idempotent]
-        _ = (V' s * P) * P := by rw [← Matrix.mul_assoc]
-        _ = (P * V' s) * P := by rw [hV'comm]
-        _ = P * (G s * V s) * P := rfl
-        _ = P * G s * (V s * P) := by simp only [Matrix.mul_assoc]
-        _ = P * G s * (P * V s) := by rw [hpres s]
-        _ = (P * G s * P) * V s := by simp only [Matrix.mul_assoc]
-        _ = (c • P) * V s := by rw [hPGP]
-        _ = c • (P * V s) := Matrix.smul_mul c P (V s)
-        _ = c • (V s * P) := by rw [hpres s]
+      have hVcomm : V s * P = P * V s := hpres s
+      calc V' s * P = P * (G s * V s) * P := by
+            rw [← hP.idempotent, ← Matrix.mul_assoc, hV'comm, Matrix.mul_assoc, hP.idempotent]
+            exact (Matrix.mul_assoc P (G s * V s) P).symm
+        _ = (P * G s * P) * V s := by simp only [Matrix.mul_assoc, hVcomm]
+        _ = c • (V s * P) := by rw [hPGP, Matrix.smul_mul, hVcomm]
     have hPV'H : P * (V' s)ᴴ = star c • (P * (V s)ᴴ) := by
-      have h := congrArg conjTranspose hV'P
-      simp only [conjTranspose_mul, hP.conjTranspose_eq, conjTranspose_smul] at h
-      exact h
+      simpa only [conjTranspose_mul, hP.conjTranspose_eq, conjTranspose_smul] using
+        congrArg conjTranspose hV'P
     have hV'ρ : V' s * ρ = c • (V s * ρ) := by
-      calc V' s * ρ = V' s * (P * ρ) := by rw [hPρ]
-        _ = (V' s * P) * ρ := by rw [← Matrix.mul_assoc]
-        _ = (c • (V s * P)) * ρ := by rw [hV'P]
-        _ = c • (V s * (P * ρ)) := by rw [Matrix.smul_mul, Matrix.mul_assoc]
-        _ = c • (V s * ρ) := by rw [hPρ]
+      rw [← hPρ, ← Matrix.mul_assoc, hV'P, Matrix.smul_mul, Matrix.mul_assoc, hPρ]
     have hρV'H : ρ * (V' s)ᴴ = star c • (ρ * (V s)ᴴ) := by
-      calc ρ * (V' s)ᴴ = (ρ * P) * (V' s)ᴴ := by rw [hρP]
-        _ = ρ * (P * (V' s)ᴴ) := by rw [Matrix.mul_assoc]
-        _ = ρ * (star c • (P * (V s)ᴴ)) := by rw [hPV'H]
-        _ = star c • ((ρ * P) * (V s)ᴴ) := by rw [Matrix.mul_smul, Matrix.mul_assoc]
-        _ = star c • (ρ * (V s)ᴴ) := by rw [hρP]
-    have hd_left : ∀ a b, HasDerivAt (fun r => (V r * ρ) a b) ((V' s * ρ) a b) s := fun a b => by
-      simpa only [Matrix.mul_zero, add_zero] using
-        hasDerivAt_matrix_mul (A := V) (A' := V' s)
-          (B := fun _ => ρ) (B' := 0)
-          (hVderiv s) (fun k l => hasDerivAt_const s (ρ k l)) a b
-    have hd_all : HasDerivAt (fun r => ((V r * ρ) * (V r)ᴴ) x y)
-        (((V' s * ρ) * (V s)ᴴ + (V s * ρ) * (V' s)ᴴ) x y) s :=
-      hasDerivAt_matrix_mul (A := fun r => V r * ρ) (A' := V' s * ρ)
-        (B := fun r => (V r)ᴴ) (B' := (V' s)ᴴ)
-        hd_left (hasDerivAt_matrix_conjTranspose (hVderiv s)) x y
+      rw [← hρP, Matrix.mul_assoc, hPV'H, Matrix.mul_smul, ← Matrix.mul_assoc, hρP]
     have hzero_mat : (V' s * ρ) * (V s)ᴴ + (V s * ρ) * (V' s)ᴴ = 0 := by
-      rw [hV'ρ, Matrix.mul_assoc (V s) ρ (V' s)ᴴ, hρV'H,
-        Matrix.smul_mul, Matrix.mul_smul, ← Matrix.mul_assoc (V s) ρ (V s)ᴴ,
-        ← add_smul, hc_im, zero_smul]
-    rw [hzero_mat, Matrix.zero_apply] at hd_all
-    exact hd_all
+      rw [hV'ρ, Matrix.mul_assoc (V s) ρ (V' s)ᴴ, hρV'H, Matrix.smul_mul, Matrix.mul_smul,
+        ← Matrix.mul_assoc (V s) ρ (V s)ᴴ, ← add_smul, hc_im, zero_smul]
+    simpa only [hzero_mat, Matrix.zero_apply] using hasDerivAt_matrix_mul
+      (A := fun r => V r * ρ) (A' := V' s * ρ) (B := fun r => (V r)ᴴ) (B' := (V' s)ᴴ)
+      (hd_mul_const ρ s) (hasDerivAt_matrix_conjTranspose (hVderiv s)) x y
   ext x y
-  let f : ℝ → ℂ := fun s => (V s * ρ * (V s)ᴴ) x y
-  have hdiff : Differentiable ℝ f := fun s => (hderiv_zero s x y).differentiableAt
-  have hder0 : ∀ s, deriv f s = 0 := fun s => (hderiv_zero s x y).deriv
-  exact is_const_of_deriv_eq_zero hdiff hder0 t 0
+  exact is_const_of_deriv_eq_zero (fun s => (hderiv_zero s x y).differentiableAt)
+    (fun s => (hderiv_zero s x y).deriv) t 0
 
 end MatrixCalculus
 
@@ -606,38 +567,19 @@ theorem exists_logical_not_mem_connectedTransversalSubgroup {P : QuditOp n q}
   obtain ⟨v, hv_orth, hv_mem, _⟩ := hP.exists_orthonormalBasis
   let r0 : Fin (codeDim P) := ⟨0, by omega⟩
   let r1 : Fin (codeDim P) := ⟨1, by omega⟩
-  have hr01 : r0 ≠ r1 := by
-    intro h
-    have hval := congrArg Fin.val h
-    simp [r0, r1] at hval
-  let ψ0 : EuclideanSpace ℂ (QuditConfig n q) := v r0
-  let ψ1 : EuclideanSpace ℂ (QuditConfig n q) := v r1
-  have hψ0_norm : ‖ψ0‖ = 1 := hv_orth.1 r0
-  have hψ1_norm : ‖ψ1‖ = 1 := hv_orth.1 r1
-  have hψ0_mem : P *ᵥ ψ0.ofLp = ψ0.ofLp := hv_mem r0
-  have hψ1_mem : P *ᵥ ψ1.ofLp = ψ1.ofLp := hv_mem r1
-  have hψ0_dot : star ψ0.ofLp ⬝ᵥ ψ0.ofLp = 1 := star_dotProduct_self_eq_one hψ0_norm
-  have hψ01_dot : star ψ0.ofLp ⬝ᵥ ψ1.ofLp = 0 := by
+  have hr01 : r0 ≠ r1 := by simp [r0, r1, Fin.ext_iff]
+  have hψ0_dot : star (v r0).ofLp ⬝ᵥ (v r0).ofLp = 1 := star_dotProduct_self_eq_one (hv_orth.1 r0)
+  have hψ01_dot : star (v r0).ofLp ⬝ᵥ (v r1).ofLp = 0 := by
     simpa [hr01] using orthonormal_star_dotProduct hv_orth r0 r1
-  let Q : QuditOp n q := pureState ψ0
-  have hQ_herm : Qᴴ = Q := (posSemidef_pureState ψ0).isHermitian.eq
-  have hQ_idem : Q * Q = Q := pureState_mul_self_of_norm_eq_one ψ0 hψ0_norm
-  have hPQ : P * Q = Q := by
-    have hsupp : P * Q * P = Q := (isCodeState_pureState hP hψ0_norm hψ0_mem).supported
-    calc P * Q = P * (P * Q * P) := by rw [hsupp]
-      _ = (P * P) * Q * P := by simp only [Matrix.mul_assoc]
-      _ = Q := by rw [hP.idempotent, hsupp]
-  have hQP : Q * P = Q := by
-    have hsupp : P * Q * P = Q := (isCodeState_pureState hP hψ0_norm hψ0_mem).supported
-    calc Q * P = (P * Q * P) * P := by rw [hsupp]
-      _ = P * Q * (P * P) := by simp only [Matrix.mul_assoc]
-      _ = Q := by rw [hP.idempotent, hsupp]
+  let Q : QuditOp n q := pureState (v r0)
+  have hsupp : P * Q * P = Q := (isCodeState_pureState hP (hv_orth.1 r0) (hv_mem r0)).supported
+  have hPQ : P * Q = Q := by rw [← hsupp, ← Matrix.mul_assoc, ← Matrix.mul_assoc, hP.idempotent]
+  have hQP : Q * P = Q := by rw [← hsupp, Matrix.mul_assoc, hP.idempotent]
   let M : QuditOp n q := 1 - (2 : ℂ) • Q
   have hM_herm : Mᴴ = M := by
-    simp only [M, conjTranspose_sub, conjTranspose_one, conjTranspose_smul, hQ_herm]
-    have h2 : star (2 : ℂ) = 2 := by norm_num
-    rw [h2]
+    simp [M, Q, (posSemidef_pureState (v r0)).isHermitian.eq]
   have hM_unit : M ∈ unitaryGroup (QuditConfig n q) ℂ := by
+    have hQ_idem : Q * Q = Q := pureState_mul_self_of_norm_eq_one (v r0) (hv_orth.1 r0)
     rw [mem_unitaryGroup_iff', star_eq_conjTranspose, hM_herm]
     simp only [M, Matrix.sub_mul, Matrix.mul_sub, Matrix.one_mul, Matrix.mul_one,
       Matrix.smul_mul, Matrix.mul_smul, hQ_idem]
@@ -651,44 +593,29 @@ theorem exists_logical_not_mem_connectedTransversalSubgroup {P : QuditOp n q}
       Matrix.smul_mul, Matrix.mul_smul, hQP, hPQ]
   have hnot_triv : ¬ ActsTriviallyOnCode P L.val := by
     rintro ⟨z, _, hLP⟩
-    have hact0 : (M * P) *ᵥ ψ0.ofLp = (-1 : ℂ) • ψ0.ofLp := by
-      rw [← mulVec_mulVec, hψ0_mem]
+    have hz_eq (r : Fin (codeDim P)) (c : ℂ) (hact : (M * P) *ᵥ (v r).ofLp = c • (v r).ofLp) :
+        z = c := by
+      have hv_ne : (v r).ofLp ≠ 0 := fun h0 => by
+        have h1 := star_dotProduct_self_eq_one (hv_orth.1 r)
+        rw [h0, dotProduct_zero] at h1
+        exact zero_ne_one h1
+      have h : c • (v r).ofLp = z • (v r).ofLp := by
+        simpa only [L, hact, smul_mulVec, hv_mem r] using
+          congrArg (fun A : QuditOp n q => A *ᵥ (v r).ofLp) hLP
+      exact (smul_left_injective ℂ hv_ne h).symm
+    have hz0 : z = -1 := hz_eq r0 (-1) (by
+      rw [← mulVec_mulVec, hv_mem r0]
       simp only [M, sub_mulVec, one_mulVec, smul_mulVec, Q, pureState_mulVec, hψ0_dot, one_smul]
       ext x
       simp only [Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
-      ring
-    have hact1 : (M * P) *ᵥ ψ1.ofLp = (1 : ℂ) • ψ1.ofLp := by
-      rw [← mulVec_mulVec, hψ1_mem]
-      simp only [M, sub_mulVec, one_mulVec, smul_mulVec, Q, pureState_mulVec, hψ01_dot,
-        zero_smul, smul_zero, sub_zero, one_smul]
-    have hψ0_ne : ψ0.ofLp ≠ 0 := by
-      intro h0
-      have hψ0_zero : ψ0 = 0 := by ext x; exact congrFun h0 x
-      rw [hψ0_zero, norm_zero] at hψ0_norm
-      norm_num at hψ0_norm
-    have hψ1_ne : ψ1.ofLp ≠ 0 := by
-      intro h0
-      have hψ1_zero : ψ1 = 0 := by ext x; exact congrFun h0 x
-      rw [hψ1_zero, norm_zero] at hψ1_norm
-      norm_num at hψ1_norm
-    have hz0 : z = -1 := by
-      have h := congrArg (fun A : QuditOp n q => A *ᵥ ψ0.ofLp) hLP
-      change (M * P) *ᵥ ψ0.ofLp = (z • P) *ᵥ ψ0.ofLp at h
-      rw [hact0, smul_mulVec, hψ0_mem] at h
-      have hsub : (z - (-1 : ℂ)) • ψ0.ofLp = 0 := by rw [sub_smul, ← h, sub_self]
-      exact sub_eq_zero.mp ((smul_eq_zero.mp hsub).resolve_right hψ0_ne)
-    have hz1 : z = 1 := by
-      have h := congrArg (fun A : QuditOp n q => A *ᵥ ψ1.ofLp) hLP
-      change (M * P) *ᵥ ψ1.ofLp = (z • P) *ᵥ ψ1.ofLp at h
-      rw [hact1, smul_mulVec, hψ1_mem] at h
-      have hsub : (z - (1 : ℂ)) • ψ1.ofLp = 0 := by rw [sub_smul, ← h, sub_self]
-      exact sub_eq_zero.mp ((smul_eq_zero.mp hsub).resolve_right hψ1_ne)
+      ring)
+    have hz1 : z = 1 := hz_eq r1 1 (by
+      rw [← mulVec_mulVec, hv_mem r1]
+      simp [M, sub_mulVec, one_mulVec, smul_mulVec, Q, pureState_mulVec, hψ01_dot])
     rw [hz0] at hz1
     norm_num at hz1
-  have hnot_mem : L ∉ Subgroup.closure (connectedTransversalSet P) := by
-    intro hmem
-    exact hnot_triv (eastin_knill_connected_subgroup_trivial_projective hP hd hd2 hmem)
-  exact ⟨L, hcomm, hnot_triv, hnot_mem⟩
+  exact ⟨L, hcomm, hnot_triv,
+    fun hmem => hnot_triv (eastin_knill_connected_subgroup_trivial_projective hP hd hd2 hmem)⟩
 
 end EastinKnill
 

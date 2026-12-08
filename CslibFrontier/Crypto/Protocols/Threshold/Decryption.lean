@@ -17,8 +17,6 @@ public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 public import CslibFrontier.Languages.Probabilistic.Vector
 public import Mathlib.Data.FinEnum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
@@ -829,19 +827,14 @@ section Encodings
 
 theorem computableInPolyTime_decodeParty (Party : Type) [FinEnum Party] :
     ComputableInPolyTime (decodeParty Party) encBits (encOption (encFinEnum Party)) := by
-  have htest : ComputableInPolyTime
-      (fun p : List Bool × Party => encFinEnum Party p.snd == p.fst)
-      (encProd encBits (encFinEnum Party)) encBool := by
-    have hleft : ComputableInPolyTime (fun p : List Bool × Party => encFinEnum Party p.snd)
-        (encProd encBits (encFinEnum Party)) encBits :=
-      ComputableInPolyTime.encoding_comp (ComputableInPolyTime.snd encBits (encFinEnum Party))
-    have hright : ComputableInPolyTime (fun p : List Bool × Party => p.fst)
-        (encProd encBits (encFinEnum Party)) encBits :=
-      ComputableInPolyTime.fst encBits (encFinEnum Party)
-    exact (ComputableInPolyTime.decide_eq' hleft hright).of_enc_eq fun p => by
-      cases h : encFinEnum Party p.snd == p.fst <;> simp_all [beq_iff_eq]
-  exact ComputableInPolyTime.findWithInput
-    (ComputableInPolyTime.const (FinEnum.toList Party)) htest
+  have _ : ComputableInPolyTime (fun p : List Bool × Party => encFinEnum Party p.snd)
+      (encProd encBits (encFinEnum Party)) encBits :=
+    ComputableInPolyTime.encoding_comp (by realize_ppt)
+  refine ComputableInPolyTime.findWithInput (ComputableInPolyTime.const (FinEnum.toList Party))
+    ((by realize_ppt : ComputableInPolyTime
+      (fun p : List Bool × Party => decide (encFinEnum Party p.snd = p.fst))
+      (encProd encBits (encFinEnum Party)) encBool).of_enc_eq fun p => by
+        cases h : encFinEnum Party p.snd == p.fst <;> simp_all [beq_iff_eq])
 
 @[local fun_prop]
 theorem computableInPolyTime_mem_encFinset {Party : Type} [Fintype Party] [DecidableEq Party]
@@ -864,35 +857,22 @@ private theorem computableInPolyTime_canonicalSubset {Party : Type} [Fintype Par
     [DecidableEq Party] [FinEnum Party] :
     ComputableInPolyTime (fun p : ℕ × Finset Party => canonicalSubset p.fst p.snd)
       (encProd encUnary (encFinset Party)) (encFinset Party) := by
-  let takeList (p : ℕ × Finset Party) : List Party :=
-    ((FinEnum.toList Party).filter (fun i => decide (i ∈ p.snd))).take p.fst
   have hfilt : ComputableInPolyTime
       (fun p : ℕ × Finset Party => (FinEnum.toList Party).filter (fun i => decide (i ∈ p.snd)))
+      (encProd encUnary (encFinset Party)) (encList (encFinEnum Party)) := by realize_ppt
+  have htake : ComputableInPolyTime
+      (fun p : ℕ × Finset Party =>
+        ((FinEnum.toList Party).filter (fun i => decide (i ∈ p.snd))).take p.fst)
       (encProd encUnary (encFinset Party)) (encList (encFinEnum Party)) := by
-    refine ComputableInPolyTime.filterWithInput
-      (ComputableInPolyTime.const (FinEnum.toList Party)) ?_
-    exact computableInPolyTime_mem_encFinset
-      ((ComputableInPolyTime.fst (encProd encUnary (encFinset Party)) (encFinEnum Party)).snd')
-      (ComputableInPolyTime.snd (encProd encUnary (encFinset Party)) (encFinEnum Party))
-  have htake : ComputableInPolyTime takeList (encProd encUnary (encFinset Party))
-      (encList (encFinEnum Party)) := by
-    exact (ComputableInPolyTime.takeUnary (encFinEnum Party)).comp
-      (hfilt.prod (ComputableInPolyTime.fst encUnary (encFinset Party)))
-  have hpi : ComputableInPolyTime
+    exact (ComputableInPolyTime.takeUnary (encFinEnum Party)).comp (hfilt.prod (by realize_ppt))
+  refine (ComputableInPolyTime.pi fun i =>
+    (htake.anyWithInput (test := fun _ j => decide (j = i)) (by realize_ppt)).of_enc_eq
+      fun p => congrArg encBool (by
+        rw [Bool.eq_iff_iff]
+        simp [canonicalSubset]) :
+    ComputableInPolyTime
       (fun p : ℕ × Finset Party => fun i : Party => decide (i ∈ canonicalSubset p.fst p.snd))
-      (encProd encUnary (encFinset Party)) (encPi encBool) := by
-    refine ComputableInPolyTime.pi fun i => ?_
-    have hany : ComputableInPolyTime
-        (fun p : ℕ × Finset Party => (takeList p).any (fun j => decide (j = i)))
-        (encProd encUnary (encFinset Party)) encBool := by
-      refine ComputableInPolyTime.anyWithInput htake ?_
-      exact ComputableInPolyTime.decide_eq'
-        (ComputableInPolyTime.snd (encProd encUnary (encFinset Party)) (encFinEnum Party))
-        (ComputableInPolyTime.const i)
-    exact hany.of_enc_eq fun p => congrArg encBool (by
-      rw [Bool.eq_iff_iff]
-      simp [canonicalSubset, takeList])
-  exact hpi.of_enc_eq fun _ => rfl
+      (encProd encUnary (encFinset Party)) (encPi encBool)).of_enc_eq fun _ => rfl
 
 /-- Bit-string encoding of a party-indexed table of optional bit strings. -/
 noncomputable abbrev encPartyOptionWords (Party : Type) [Fintype Party] :

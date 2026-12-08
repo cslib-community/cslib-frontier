@@ -1530,13 +1530,11 @@ private noncomputable abbrev sepM1 : Fin 2 →₀ ℕ := Finsupp.single 1 1
 
 private theorem sepI_dynamicPsatz_two :
     RefutableInDegree (sepI R) ∅ 2 := by
-  have hdeg1 : (sepF₁ R).totalDegree ≤ 2 :=
-    totalDegree_add_le (totalDegree_X_pow_le 0 2) ((totalDegree_X_le 0).trans (by omega))
-  have hdeg2 : (sepF₂ R).totalDegree ≤ 2 := by
-    rw [sepF₂, totalDegree_neg]; exact totalDegree_X_pow_le 0 2
-  have hdeg3 : (sepF₃ R).totalDegree ≤ 1 := totalDegree_sub_le (totalDegree_X_le 1) (by simp)
-  have hdeg4 : (sepF₄ R).totalDegree ≤ 2 :=
-    totalDegree_sub_le ((totalDegree_neg _).trans_le (totalDegree_X_mul_X_le 0 1)) (by simp)
+  have ⟨hdeg1, hdeg2, hdeg3, hdeg4⟩ :
+      (sepF₁ R).totalDegree ≤ 2 ∧ (sepF₂ R).totalDegree ≤ 2 ∧
+      (sepF₃ R).totalDegree ≤ 1 ∧ (sepF₄ R).totalDegree ≤ 2 := by
+    dsimp only [sepF₁, sepF₂, sepF₃, sepF₄]
+    refine ⟨?_, ?_, ?_, ?_⟩ <;> total_degree
   have h1 : IsProof (sepI R) ∅ 2 [X 0, sepF₂ R, sepF₁ R] := by
     have := (((IsProof.nil (I := sepI R) (E := ∅) (d := 2)).hyp (Or.inl rfl) hdeg1).hyp
       (Or.inr (Or.inl rfl)) hdeg2).add (List.mem_cons_of_mem _ List.mem_cons_self)

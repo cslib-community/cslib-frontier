@@ -264,14 +264,10 @@ theorem isFree_extractFreeTreeAt (p : FreeTreeParams) (hB : 0 < p.B) (mem : ℕ 
         (idx % p.B ^ (h + 1))]
       simp only [hrem_lt, decide_true, Bool.true_and]
       congr 2
-      have hdiv := Nat.div_add_mod idx (p.B ^ (h + 1))
-      calc (nodeIdx * p.B + idx / p.B ^ (h + 1)) * p.B ^ (h + 1) + idx % p.B ^ (h + 1)
-          = nodeIdx * (p.B * p.B ^ (h + 1)) +
-              (p.B ^ (h + 1) * (idx / p.B ^ (h + 1)) + idx % p.B ^ (h + 1)) := by ring
-        _ = nodeIdx * p.B ^ (h + 2) + idx := by
-            rw [hdiv, show p.B * p.B ^ (h + 1) = p.B ^ (h + 2) by
-              rw [Nat.pow_succ]
-              ring]
+      have hpow : p.B * p.B ^ (h + 1) = p.B ^ (h + 1 + 1) := by ring
+      stride_omega [show (nodeIdx * p.B + idx / p.B ^ (h + 1)) * p.B ^ (h + 1) =
+        nodeIdx * p.B ^ (h + 1 + 1) + (idx / p.B ^ (h + 1)) * p.B ^ (h + 1) by
+          rw [Nat.add_mul, Nat.mul_assoc, hpow]]
     · have hnlt : ¬(idx < p.B ^ (h + 2)) := fun hlt => hc (hlt_iff.mpr hlt)
       simp [hc, hnlt]
 
@@ -607,7 +603,7 @@ private theorem firstZeroNodePure_step {p : FreeTreeParams} {lvl nodeIdx c : ℕ
       (List.mem_range.mp hj)
     have hdiv : ((nodeIdx * p.B + c * p.frp.b) / p.frp.w) * p.frp.w +
         (nodeIdx * p.B + c * p.frp.b) % p.frp.w + j = nodeIdx * p.B + (c * p.frp.b + j) := by
-      rw [Nat.mul_comm _ p.frp.w, Nat.div_add_mod]; omega
+      stride_omega
     change (!slice.testBit j) = pred (c * p.frp.b + j)
     dsimp only [slice, pred, memBit]; rw [htb, hdiv]
   rw [firstZeroNodePure, firstZeroSliceEntry_eq_find?]

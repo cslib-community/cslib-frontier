@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Probabilistic.UniformNat
 public import CslibFrontier.Crypto.Computational.InaccessibleEntropy.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.ReplaceRow
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.Bind
@@ -18,9 +17,8 @@ import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Product
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Tactic.ENNRealToReal
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Gap amplification for inaccessible entropy via parallel repetition
@@ -201,8 +199,7 @@ theorem computableInPolyTime_repEvalWord {α : Type} {encode : α ↪ List Bool}
     ComputableInPolyTime
       (fun a => repEvalWord (t a) (inLen₀ a) (evalWord₀ (n a)) (w a))
       encode encBits := by
-  unfold repEvalWord
-  exact ComputableInPolyTime.flatMapToBitsWithInput (by polytime) (by polytime)
+  realize_ppt [repEvalWord]
 
 theorem length_repEvalWord {t inLen₀ outLen₀ : ℕ} {evalWord₀ : List Bool → List Bool}
     (hlen : ∀ u, u.length = inLen₀ → (evalWord₀ u).length = outLen₀) (w : List Bool) :
@@ -356,12 +353,7 @@ theorem isPPT_repEscapeInverter {t inLen₀ : ℕ → ℕ}
     (hin₀ : ComputableInPolyTime inLen₀ encUnary encUnary)
     (hA : IsPPT encBits A) :
     IsPPT encBits (repEscapeInverter t inLen₀ A) := by
-  refine IsPPTOn.isPPT <| (isPPTOn_sampleDyadicIndex (by polytime)).bind_with <|
-    (ComputableInPolyTime.sampleList (by polytime)).bind_with ?_
-  simpa only [bind_pure_comp, Function.comp_def] using
-    (hA.preprocess (by polytime) (ComputableInPolyTime.bitsReplaceRowWithInput
-      (by polytime) (by polytime) (by polytime) (by polytime) (by polytime))).map_with
-      (by polytime)
+  realize_ppt [repEscapeInverter]
 
 /-- **`[HHRVW2020]`, Section 5.1.1, Lemma 5.3(ii) (pp. 26–27)**: for any adversary `A`, escaping
 `repBitAccessibleSet (t n)` in `accessibleEscapeGame` occurs with probability at most

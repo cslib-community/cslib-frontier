@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.ExternalMemory.WordRAM
 public import CslibFrontier.Computability.WordRAM.Notation
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.UpdateSimp
 
 /-!
@@ -171,12 +172,11 @@ theorem scanProgram_traceExec {w : ℕ} (x : Data 7)
       y.regs base = x.regs base ∧
       y.regs len = x.regs len ∧
       y.regs acc = ∑ j ∈ Finset.range (x.regs len), x.mem (x.regs base + j) := by
-  have h0 : Fits w 0 := fits_zero w
   set x₁ := x.set idx 0
   set x₂ := x₁.set acc 0
   set x₃ := x₂.set one 1
-  have hs1 : TraceExec w (.op (.const (B := .standard) idx 0)) x x₁ 1 [] := traceExec_const h0
-  have hs2 : TraceExec w (.op (.const (B := .standard) acc 0)) x₁ x₂ 1 [] := traceExec_const h0
+  have hs1 := traceExec_const (d := idx) (x := x) (by fits : Fits w 0)
+  have hs2 := traceExec_const (d := acc) (x := x₁) (by fits : Fits w 0)
   have hs3 : TraceExec w (.op (.const (B := .standard) one 1)) x₂ x₃ 1 [] := traceExec_const h1
   let I (j : ℕ) (y : Data 7) : Prop :=
     y.mem = x.mem ∧ y.regs base = x.regs base ∧ y.regs len = x.regs len ∧ y.regs one = 1 ∧
@@ -186,19 +186,12 @@ theorem scanProgram_traceExec {w : ℕ} (x : Data 7)
     (index := idx) (limit := len) (body := scanBody) I trAt (fun _ hy => hy.2.2.1)
     (fun y hy hlt => by
       obtain ⟨hym, hyb, hyl, hyo, hya⟩ := hy
-      have hfit_addr : Fits w (y.regs base + y.regs idx) :=
-        Fits.of_le haddr (by omega)
-      have hfit_inc : Fits w (y.regs idx + 1) :=
-        Fits.of_le haddr (by omega)
-      have hfit_sum : Fits w (y.regs acc + y.mem (y.regs base + y.regs idx)) := by
-        have hle : ∑ i ∈ Finset.range (y.regs idx + 1), x.mem (x.regs base + i) ≤
-            ∑ i ∈ Finset.range (x.regs len), x.mem (x.regs base + i) :=
-          Finset.sum_le_sum_of_subset (Finset.range_mono (by omega))
-        rw [Finset.sum_range_succ] at hle
-        rw [hya, hyb, hym]
-        exact Fits.of_le hsum hle
+      have hle : ∑ i ∈ Finset.range (y.regs idx + 1), x.mem (x.regs base + i) ≤
+          ∑ i ∈ Finset.range (x.regs len), x.mem (x.regs base + i) :=
+        Finset.sum_le_sum_of_subset (Finset.range_mono (by omega))
+      rw [Finset.sum_range_succ] at hle
       obtain ⟨z, hzb, hzm, hzb_r, hzl, hzo, hzi, hza⟩ :=
-        scanBody_traceExec hyo hfit_addr hfit_sum hfit_inc
+        scanBody_traceExec (w := w) hyo (by fits) (by rw [hya, hyb, hym]; fits) (by fits)
       refine ⟨z, ?_, ⟨hzm.trans hym, hzb_r.trans hyb, hzl.trans hyl, hzo, ?_⟩, hzi⟩
       · simpa only [trAt, hyb, hym] using hzb
       · rw [hza, hya, hyb, hym, Finset.sum_range_succ])

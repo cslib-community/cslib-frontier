@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Probability.OptimalStopping.Basic
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Tactic.UniformRelabel
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Algebra.BigOperators.Intervals
@@ -173,11 +174,10 @@ private theorem relRanks_insertPerm {n : ℕ} (v : Fin (n + 1)) (τ : Equiv.Perm
 private theorem uniform_map_rev_sub (n : ℕ) :
     (Cslib.Probability.PMF.uniformOfFintype (Fin (n + 1))).map (fun v => n - v.val) =
       rankLaw n := by
-  have h : (fun v : Fin (n + 1) => n - v.val) = Fin.val ∘ Fin.revPerm := by
-    funext v
-    simp only [Function.comp_apply, Fin.revPerm_apply, Fin.val_rev]
-    omega
-  rw [h, ← PMF.map_comp, Cslib.Probability.PMF.uniformOfFintype_map_equiv, rankLaw]
+  rw [rankLaw]
+  relabel_uniform Fin.revPerm with v
+  simp only [Fin.revPerm_apply, Fin.val_rev]
+  omega
 
 /-- The relative ranks of a uniformly random arrival order are independent, the rank of arrival
 `i` uniform on `{0, …, i}`. -/
@@ -193,24 +193,16 @@ theorem uniform_map_relRanks (n : ℕ) :
     simp only [List.range_zero, List.map_nil, jointLaw_nil]
     exact PMF.map_const _ _
   | succ n ih =>
-    have hbij := insertPerm_bijective n
-    let e := Equiv.ofBijective _ hbij
-    have hcomp : ∀ (v : Fin (n + 1)) (τ : Equiv.Perm (Fin n)),
-        relRanks (e (v, τ)) = relRanks τ ++ [n - v.val] := fun v τ => relRanks_insertPerm v τ
-    rw [← Cslib.Probability.PMF.uniformOfFintype_map_equiv e, PMF.map_comp,
-      ← Cslib.Probability.PMF.uniformOfFintype_prod, PMF.map_bind]
-    simp only [PMF.map_comp, Function.comp_def, hcomp]
     have hlast : jointLaw (List.map rankLaw [n]) =
         (Cslib.Probability.PMF.uniformOfFintype (Fin (n + 1))).map (fun a => [n - a.val]) := by
       rw [List.map_cons, List.map_nil, jointLaw_cons, jointLaw_nil, ← uniform_map_rev_sub,
         PMF.bind_map]
       simp only [PMF.pure_map, Function.comp_def]
       rfl
-    rw [List.range_succ, List.map_append, jointLaw_append, ← ih, PMF.bind_map, hlast]
-    simp only [Function.comp_def, PMF.map_comp]
-    simp only [← PMF.bind_pure_comp, Function.comp_def]
-    exact PMF.bind_comm _ _ (fun (a : Fin (n + 1)) (τ : Equiv.Perm (Fin n)) =>
-      PMF.pure (relRanks τ ++ [n - a.val]))
+    rw [List.range_succ, List.map_append, jointLaw_append, ← ih, hlast]
+    relabel_uniform ((Equiv.prodComm (Equiv.Perm (Fin n)) (Fin (n + 1))).trans
+      (Equiv.ofBijective _ (insertPerm_bijective n))) with p
+    exact (relRanks_insertPerm p.2 p.1).symm
 
 /-! ### Rank-based rules -/
 
