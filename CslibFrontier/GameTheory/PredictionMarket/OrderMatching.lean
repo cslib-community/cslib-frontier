@@ -690,16 +690,6 @@ theorem computableInPolyTime_intOrderPayoff :
         (fun q : ((List CompoundOrder × List Bool) × CompoundOrder) × ℕ => (q.1.1, q.2))
         (encProd (encProd (encProd encOrderList encBits) encCompoundOrder) encNat)
         (encProd (encProd encOrderList encBits) encNat))
-  have _ := CNF.computableInPolyTime_eval (encV := encNat)
-    (σ := fun p => orderAssignment p.1.1 p.1.2)
-    (by polytime : ComputableInPolyTime
-      (fun p : (List CompoundOrder × List Bool) × CompoundOrder => p.2.condition)
-      (encProd (encProd encOrderList encBits) encCompoundOrder) encCNF) hassign
-  have _ := CNF.computableInPolyTime_eval (encV := encNat)
-    (σ := fun p => orderAssignment p.1.1 p.1.2)
-    (by polytime : ComputableInPolyTime
-      (fun p : (List CompoundOrder × List Bool) × CompoundOrder => p.2.event)
-      (encProd (encProd encOrderList encBits) encCompoundOrder) encCNF) hassign
   polytime [intOrderPayoff]
 
 private theorem computableInPolyTime_farkasCertCheck :

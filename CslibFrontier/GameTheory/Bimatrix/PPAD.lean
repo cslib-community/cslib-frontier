@@ -611,7 +611,6 @@ private theorem isFeasibleBasisRows_polytime {α : Type} {encIn : α ↪ List Bo
     (hT : ComputableInPolyTime T encIn (encList encUnary)) :
     ComputableInPolyTime
       (fun x => isFeasibleBasisRows (k x) (d x) (allRows x) (rhsAll x) (T x)) encIn encBool := by
-  have _ := listDotProduct
   polytime [isFeasibleBasisRows]
 
 /-- Bundled integer inequality system `(M, b)` with its row-table and RHS-list representations. -/

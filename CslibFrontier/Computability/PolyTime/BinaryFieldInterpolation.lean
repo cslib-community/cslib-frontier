@@ -14,7 +14,6 @@ public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryFieldTable
 public import Mathlib.Algebra.Polynomial.CoeffList
 public import Mathlib.LinearAlgebra.Lagrange
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
 import CslibFrontier.Computability.PolyTime.BinaryField
 import CslibFrontier.Computability.PolyTime.GaloisRingInterpolation
 import CslibFrontier.Computability.PolyTime.GaloisRingUnits
@@ -124,15 +123,7 @@ private theorem galoisBinaryEquiv_pval (tail : List Bool) (words : List (List �
   rw [← hzero, List.getD_map]
   exact galoisBinaryEquiv_val tail (words.getD i [])
 
-open Turing.MultiTapeTM ComputableInPolyTime in
-@[local fun_prop]
-private theorem computableInPolyTime_coefficientsToWord :
-    ComputableInPolyTime (List.map (·.testBit 0)) (encList encNat) encBits :=
-  listToBits.comp (map (binary_testBit id' (const 0)))
-
 attribute [local fun_prop] computableInPolyTime_boolToNatVector
-  GaloisRingArith.computableInPolyTime_peval GaloisRingArith.computableInPolyTime_basisNum
-  GaloisRingArith.computableInPolyTime_interp
 
 /-- Evaluate a coefficient list in constant-term-first order, using Horner's rule in the
 binary quotient. The modulus tail has an implicit leading one. The evaluation point and

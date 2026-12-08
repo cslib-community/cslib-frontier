@@ -63,7 +63,6 @@ private theorem depthCoeff_polyTime (k : ℕ) :
     | succ n ih =>
       simp only [geom_sum_succ]
       polytime
-  have _ := hsum (k - 1)
   polytime [countingDepthCoeff]
 
 private theorem accepts_polyTime (k : ℕ) :

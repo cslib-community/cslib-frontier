@@ -9,7 +9,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.RealArithmetic.FormulaWordValidation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Logics.RealArithmetic.FormulaBooleanEvaluation
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Analysis.Real.Sqrt
@@ -523,8 +522,8 @@ private theorem gateCount_polyTime {α : Type} {input : α ↪ List Bool} {word 
 /-- Compute the compiler's total number of coordinates in unary. -/
 theorem formulaEquationArity_polyTime :
     ComputableInPolyTime formulaEquationArity encBits encUnary := by
-  have _ := gateCount_polyTime (input := encBits) id'
-  polytime [formulaEquationArity, gateCount]
+  have _ := formulaWordTokens_polyTime
+  polytime [formulaEquationArity]
 
 private theorem childTerm_polyTime {α : Type} {input : α ↪ List Bool}
     {word : α → List Bool} {index child : α → ℕ}
@@ -532,20 +531,19 @@ private theorem childTerm_polyTime {α : Type} {input : α ↪ List Bool}
     (hc : ComputableInPolyTime child input encNat) :
     EncodedTermPolyTime input (fun a => childTerm (word a) (index a) (child a)) := by
   have hcount := gateCount_polyTime hw
+  have _ : ComputableInPolyTime (fun a => gateCount (word a)) input encNat :=
+    unary_to_binary.comp hcount
   have _ := varWord_polyTime
-  have hcomp : ComputableInPolyTime
+  refine (by polytime : ComputableInPolyTime
       (fun a => if index a < child a ∧ child a < gateCount (word a) then
         varWord ((word a).length + min (gateCount (word a)) (child a))
-      else encTerm 0 (.const 0)) input encBits := by
-    have _ := unary_add' (length_bits_comp hw) (binary_min_unary' hcount hc)
-    polytime
-  refine hcomp.of_enc_eq fun a => ?_
+      else encTerm 0 (.const 0)) input encBits).of_enc_eq fun a => ?_
   change encTerm _ (childTerm (word a) (index a) (child a)) = _
   unfold childTerm
   by_cases h : index a < child a ∧ child a < gateCount (word a)
   · rw [ite_eq_left h, dite_eq_left h, encTerm_var_word, min_eq_right h.2.le]
     rfl
-  · rw [ite_eq_right h, dite_eq_right h, encTerm_const]
+  · simp only [ite_eq_right h, dite_eq_right h, encTerm_const, encBits_apply]
 
 private theorem booleanTerm_polyTime {α : Type} {input : α ↪ List Bool}
     {word : α → List Bool} {index : α → ℕ}
@@ -618,8 +616,8 @@ private theorem gateSquareWords_polyTime :
     (formulaWordGateTerm p.1 (i p)).rename (inputCoord p.1)
   have hw := fst encBits encUnary
   have _ := boundedGate_polyTime
-  have hi : ComputableInPolyTime (fun p : List Bool × ℕ => (i p).val) encGate encNat := by
-    polytime
+  have hi : ComputableInPolyTime (fun p : List Bool × ℕ => (i p).val) encGate encNat :=
+    unary_to_binary.comp boundedGate_polyTime
   have _ := gateCount_polyTime hw
   have hbit : EncodedTermPolyTime encGate bit := EncodedTermPolyTime.var (by polytime)
   have hfirst : EncodedTermPolyTime encGate first := EncodedTermPolyTime.var (by polytime)
@@ -637,11 +635,18 @@ private theorem gateSquareWords_polyTime :
     (squareWords_cons_polyTime (hoff.mul ((hatom.mul hfirst).sub hone)) hempty)
   have hlt := squareWords_cons_polyTime (hbit.mul ((hatom.mul (hfirst.mul hfirst)).add hone))
     (squareWords_cons_polyTime (hoff.mul (hatom.sub (hsecond.mul hsecond))) hempty)
-  have _ := formulaWordComparisonRequest_polyTime
-  have hbranch : ComputableInPolyTime
-      (fun p : List Bool × ℕ => squareWords (gateEquations p.1 (i p))) encGate encBits := by
-    polytime [gateEquations]
-  exact squareWords_cons_polyTime hconstraint hbranch
+  have hreq := formulaWordComparisonRequest_polyTime.comp (hw.prod hi)
+  have hstrict : ComputableInPolyTime
+      (fun p : List Bool × ℕ => (formulaWordComparisonRequest p.1 (i p)).elim false (·.isStrict))
+      encGate encBool :=
+    hreq.optionElimWithInput (.const false) (by polytime)
+  refine squareWords_cons_polyTime hconstraint
+    (((optionIsSome hreq).ite' (hstrict.ite' hlt heq) hnone).of_enc_eq fun p => ?_)
+  change squareWords (gateEquations p.1 (i p)) = _
+  cases h : formulaWordComparisonRequest p.1 (boundedGate p.1 p.2) with
+  | none => simp [gateEquations, i, h, bit]
+  | some request =>
+    cases hs : request.isStrict <;> simp [gateEquations, i, h, hs, bit, first, second, atom]
 
 /-- Construct the canonical term word for the formula equation in polynomial time. Each gate
 contributes the framed words of its local equations twice, with fixed arithmetic tags. The

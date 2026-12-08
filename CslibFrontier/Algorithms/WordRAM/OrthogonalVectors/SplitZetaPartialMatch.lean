@@ -16,11 +16,6 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Algorithms.WordRAM.Yates
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamBatch
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamFoldFinal
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
@@ -431,10 +426,8 @@ private theorem length_encList_encWildcardSym (u : List WildcardSym) :
 
 private theorem computableInPolyTime_pmEmbedPoint :
     ComputableInPolyTime (fun p : ℕ × List Bool => pmEmbedPoint p.1 p.2)
-      (encProd encUnary encBits) encBits := by
-  have _ : ComputableInPolyTime (fun b : Bool => [!b, b]) encBool encBits :=
-    ComputableInPolyTime.of_finite _
-  exact ComputableInPolyTime.flatMapToBitsWithInput (by polytime) (by polytime)
+      (encProd encUnary encBits) encBits :=
+  ComputableInPolyTime.flatMapToBitsWithInput (by polytime) (by polytime)
 
 private theorem computableInPolyTime_pmEmbedQuery :
     ComputableInPolyTime (fun p : ℕ × List WildcardSym => pmEmbedQuery p.1 p.2)

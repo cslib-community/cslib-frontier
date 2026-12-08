@@ -1066,8 +1066,6 @@ machine. -/
 theorem computableInPolyTime_indepSetToCongestionCE :
     ComputableInPolyTime indepSetToCongestionCE
       encIndependentSetInstance encCongestionCorrelatedCostInstance := by
-  have _ : ComputableInPolyTime (fun x : IndependentSetInstance => x.graph.distinctVertices.length)
-      encIndependentSetInstance encNat := unary_to_binary.comp (by polytime)
   have _ : ComputableInPolyTime (fun x : IndependentSetInstance => indepSetCode x.graph)
       encIndependentSetInstance encCongestion := by
     polytime [indepSetCode]
@@ -1623,8 +1621,6 @@ Turing machine. -/
 theorem computableInPolyTime_threeSATThreeToGraphicalCE :
     ComputableInPolyTime threeSATThreeToGraphicalCE
       encCNF encBinaryGraphicalCorrelatedWelfareInstance := by
-  have _ := ThreeSATThree.computableInPolyTime_syntaxCheck
-  have _ := SAT.computableInPolyTime_toSparseIndependentSet
   polytime [threeSATThreeToGraphicalCE]
 
 /-- Polynomial-time many-one reduction `ThreeSATThree ≤ₚ BinaryGraphicalHasCorrelatedWelfareGe`. -/
