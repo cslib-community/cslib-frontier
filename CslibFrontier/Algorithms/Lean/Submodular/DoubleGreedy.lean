@@ -18,7 +18,7 @@ import CslibFrontier.Foundations.Combinatorics.WeightedCut
 import CslibFrontier.Foundations.Combinatorics.WeightedCut.MinCutBetween
 import CslibFrontier.Foundations.Data.List.EraseDups
 import CslibFrontier.Probability.PMF.Expect
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Ring
 
 /-!
@@ -118,7 +118,7 @@ private structure LoopInv (X Y : Finset α) (es : List α) : Prop where
   nodup : es.Nodup
 
 private theorem LoopInv.init (xs : List α) : LoopInv ∅ xs.toFinset xs.eraseDups :=
-  ⟨Finset.empty_subset _, by simp [List.toFinset_eraseDups], List.nodup_eraseDups xs⟩
+  ⟨Finset.empty_subset _, by simp [List.toFinset_eraseDups], List.nodup_eraseDups⟩
 
 private theorem LoopInv.eq_of_nil {X Y : Finset α} (h : LoopInv X Y []) : Y = X :=
   Finset.Subset.antisymm (Finset.sdiff_eq_empty_iff_subset.mp (by simpa using h.sdiff)) h.sub
@@ -726,9 +726,9 @@ private def doubleGreedyTightReal (k : ℕ) : Finset (Fin 3) → ℝ :=
 
 private theorem doubleGreedyTightWeight_nonneg {k : ℕ} (hk : 1 ≤ k) (u v : Fin 3) :
     0 ≤ doubleGreedyTightWeight k u v := by
-  have hkR : (1 : ℝ) ≤ k := by exact_mod_cast hk
-  fin_cases u <;> fin_cases v <;> simp [doubleGreedyTightWeight]
-  linarith
+  fin_cases u <;> fin_cases v <;>
+    simp only [doubleGreedyTightWeight, le_refl, Nat.cast_nonneg]
+  cast_linarith
 
 private theorem doubleGreedyTightReal_eq (k : ℕ) (S : Finset (Fin 3)) :
     doubleGreedyTightReal k S =
@@ -756,19 +756,18 @@ private theorem doubleGreedyTightReal_spec {k : ℕ} (hk : 1 ≤ k) :
     cutWeight_union_add_cutWeight_inter_le_of_nonneg _ (doubleGreedyTightWeight_nonneg hk)
   have hnn : ∀ S, 0 ≤ doubleGreedyTightReal k S := fun S =>
     Finset.sum_nonneg fun u _ => Finset.sum_nonneg fun v _ => doubleGreedyTightWeight_nonneg hk u v
-  have hkR : (1 : ℝ) ≤ k := by exact_mod_cast hk
   have hnotmono : ¬ Monotone (doubleGreedyTightReal k) := fun hm => by
     have hle := hm (by decide : ({1} : Finset (Fin 3)) ⊆ {0, 1, 2})
     simp only [doubleGreedyTightReal_eq] at hle
     norm_num at hle
-    linarith
+    cast_linarith
   have hdet : doubleGreedyDet (doubleGreedyTightReal k) [0, 1, 2] = {0, 2} := by
     have hU : ([0, 1, 2] : List (Fin 3)).toFinset = {0, 1, 2} := by decide
     have hnd : ([0, 1, 2] : List (Fin 3)).eraseDups = [0, 1, 2] := by decide
     rw [doubleGreedyDet, hU, hnd]
     simp only [doubleGreedyDetRaw, doubleGreedyTightReal_eq]
     norm_num
-    have hnot : ¬ ((k : ℝ) ≤ (2 * (k : ℝ) - 1) - (k : ℝ)) := by linarith
+    have hnot : ¬ ((k : ℝ) ≤ (2 * (k : ℝ) - 1) - (k : ℝ)) := by cast_linarith
     simp only [hnot, ↓reduceIte]
     decide
   exact ⟨hsub, hnn, hnotmono, hdet⟩
@@ -788,8 +787,7 @@ theorem exists_tight_doubleGreedyDet {ε : ℝ} (hε : 0 < ε) :
     doubleGreedyTightReal_spec (k := m) (Nat.succ_le_succ (Nat.zero_le k))
   refine ⟨doubleGreedyTightReal m, {1}, hf_sub, hf_nn, by decide, ?_, ?_⟩
   · simp only [doubleGreedyTightReal_eq]; norm_num
-    have : (1 : ℝ) ≤ m := by exact_mod_cast Nat.succ_le_succ (Nat.zero_le k)
-    linarith
+    cast_linarith [show 1 ≤ m by omega]
   · rw [hdet]
     simp only [doubleGreedyTightReal_eq]; norm_num
     have hm_gt : 1 / (9 * ε) + 1 / 3 < (m : ℝ) :=

@@ -264,7 +264,8 @@ private theorem hybridSim_pass_reply_le
     {y : RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₁) × σ}
     (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith
       (WordInterface.net (WordPort.sum party (WordPort.sum raw (WordPort.sum sub subNet₂))))
-      p.replyBound ((fun r => (outerReply (NR₁ := NR₁) r, s)) <$> queryNet q₂))) :
+      p.replyBound ((fun r =>
+        (outerReply (OuterR₁ := RoutedNetR SubOut NR₁) r, s)) <$> queryNet q₂))) :
     ((WordPort.sum party (WordPort.sum raw (WordPort.sum sub subNet₁))).reply y.1).length ≤
       bOut p + ((party.reply none).length + 1) := by
   let net₁ := WordPort.sum party (WordPort.sum raw (WordPort.sum sub subNet₁))
@@ -278,14 +279,18 @@ private theorem hybridSim_pass_reply_le
   cases hdec : net₂.replyDecoder.decode (List.take p.replyBound w) with
   | inl o =>
     rw [hdec] at hle
-    exact (show (net₁.reply (outerReply (NR₁ := NR₁) (NR₂ := NR₂) (.inl o))).length =
+    exact (show (net₁.reply (outerReply
+        (OuterR₁ := RoutedNetR SubOut NR₁)
+        (OuterR₂ := RoutedNetR SubOut NR₂) (.inl o))).length =
       (net₂.reply (.inl (β := NetR ⊕ RoutedNetR SubOut NR₂) o)).length from rfl) ▸
       hle.trans (Nat.le_add_right _ _)
   | inr rm =>
     cases rm with
     | inl rm' =>
       rw [hdec] at hle
-      exact (show (net₁.reply (outerReply (NR₁ := NR₁) (NR₂ := NR₂) (.inr (.inl rm')))).length =
+      exact (show (net₁.reply (outerReply
+          (OuterR₁ := RoutedNetR SubOut NR₁)
+          (OuterR₂ := RoutedNetR SubOut NR₂) (.inr (.inl rm')))).length =
         (net₂.reply (.inr (.inl (β := RoutedNetR SubOut NR₂) rm'))).length from rfl) ▸
         hle.trans (Nat.le_add_right _ _)
     | inr rs =>
@@ -323,13 +328,14 @@ theorem Machine.IsReplyBounded.hybridSim
   rcases q with qp | qm | qs
   · rw [show ((UC.hybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
         S p.secParam p.corrupted).handle (.inl qp)).run s =
-        (fun r => (outerReply (NR₁ := NR₁) r, s)) <$> queryNet (.inl qp) from
+        (fun r => (outerReply (OuterR₁ := RoutedNetR SubOut NR₁) r, s)) <$> queryNet (.inl qp) from
       (StateT.run_lift _ _).trans ((bind_pure_comp _ _).trans (Functor.map_map _ _ _))] at hy
     exact (hybridSim_pass_reply_le party raw sub subNet₁ subNet₂ hleOut hy).trans
       (Nat.le_add_left _ _)
   · rw [show ((UC.hybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
         S p.secParam p.corrupted).handle (.inr (.inl qm))).run s =
-        (fun r => (outerReply (NR₁ := NR₁) r, s)) <$> queryNet (.inr (.inl qm)) from
+        (fun r => (outerReply (OuterR₁ := RoutedNetR SubOut NR₁) r, s)) <$>
+          queryNet (.inr (.inl qm)) from
       (StateT.run_lift _ _).trans ((bind_pure_comp _ _).trans (Functor.map_map _ _ _))] at hy
     exact (hybridSim_pass_reply_le party raw sub subNet₁ subNet₂ hleOut hy).trans
       (Nat.le_add_left _ _)

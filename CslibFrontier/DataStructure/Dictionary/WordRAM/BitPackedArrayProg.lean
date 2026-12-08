@@ -49,6 +49,7 @@ certificates (`realizesBounded_readPackedGen`, `realizesBounded_writePackedGen`,
   `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray.clientState_writePackedProg`,
   `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray.memoryCost_writePackedProg`,
   `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray.validHistory_writePackedProg`,
+  `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray.wellFormed_writePacked`,
   `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray.wellFormed_clientState_writePackedProg`:
   `Memory.spec` characterization, admissibility, and well-formedness preservation of
   `writePackedProg`.
@@ -156,6 +157,12 @@ theorem validHistory_writePackedProg {w base offset N k idx val : ℕ} {s : Memo
   valid_prog
   all_goals first | ((try dsimp only); omega) | fits
 
+/-- `writePacked` preserves `Memory.WellFormed w` whenever `k ≤ w`. -/
+theorem wellFormed_writePacked {w base k idx val : ℕ} {s : Memory.State}
+    (hkw : k ≤ w) (hwf : Memory.WellFormed w s) :
+    Memory.WellFormed w ⟨writePacked base k w s.mem idx val, s.frontier⟩ :=
+  ⟨hwf.frontier_fits, writePacked_lt_two_pow hkw hwf.mem_fits idx val⟩
+
 /-- `writePackedProg` preserves `Memory.WellFormed w` at every interpreter width `w'` whenever
 `k ≤ w`. -/
 theorem wellFormed_clientState_writePackedProg {w w' base offset k idx val : ℕ}
@@ -163,7 +170,7 @@ theorem wellFormed_clientState_writePackedProg {w w' base offset k idx val : ℕ
     Memory.WellFormed w
       ((Memory.spec w').clientState s (writePackedProg base offset k w idx val)) := by
   rw [clientState_width, clientState_writePackedProg]
-  exact ⟨hwf.frontier_fits, writePacked_lt_two_pow hkw hwf.mem_fits idx val⟩
+  exact wellFormed_writePacked hkw hwf
 
 /-- `readPackedCode` does not invoke `Op.width`. -/
 theorem readPackedCode_not_readsWidth :
@@ -215,6 +222,25 @@ theorem framedTriple_writePackedGen {w base offset N k idx val : ℕ} {S : Set �
     ⟨le_rfl, fun a _ haS =>
       writePacked_outside hw s.mem hidx val (by simpa [Set.mem_Ico] using haS)⟩,
     rfl, clientState_writePackedProg base offset k w idx val s⟩).frame_mono hsub
+
+/-- Zero-offset specialization of `framedTriple_readPackedGen` at `base`. -/
+theorem framedTriple_readPacked0 {w base N k idx : ℕ} {s : Memory.State}
+    (hw : 0 < w) (hidx : idx < N) (ha : base + packedWords N k w ≤ s.frontier) :
+    Memory.FramedTriple w s (readPackedGenProg (((base, 0), k, w), idx)) 2 ∅
+      fun r t => r = readPacked base k w s.mem idx ∧ t = s :=
+  (framedTriple_readPackedGen hw hidx (by simpa only [Nat.add_zero] using ha)).mono le_rfl
+    fun _ _ h => by simpa only [Nat.add_zero] using h
+
+/-- Zero-offset specialization of `framedTriple_writePackedGen` at `base`. -/
+theorem framedTriple_writePacked0 {w base N k idx val : ℕ} {S : Set ℕ} {s : Memory.State}
+    (hw : 0 < w) (hkw : k ≤ w) (hidx : idx < N) (hwf : Memory.WellFormed w s)
+    (ha : base + packedWords N k w ≤ s.frontier)
+    (hsub : Set.Ico base (base + packedWords N k w) ⊆ S) :
+    Memory.FramedTriple w s (writePackedGenProg ((((base, 0), k, w), idx), val)) 4 S
+      fun r t => r = () ∧ t = ⟨writePacked base k w s.mem idx val, s.frontier⟩ :=
+  (framedTriple_writePackedGen hw hkw hidx hwf (by simpa only [Nat.add_zero] using ha)
+    (by simpa only [Nat.add_zero] using hsub)).mono le_rfl
+    fun _ _ h => by simpa only [Nat.add_zero] using h
 
 /-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
 `readPackedGenProg`. -/

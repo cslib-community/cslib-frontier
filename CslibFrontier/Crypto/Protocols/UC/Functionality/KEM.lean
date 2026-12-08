@@ -135,13 +135,15 @@ conventions:
   `Cslib.Crypto.Protocols.UC.fkemUniform_polyBounded`: call budgets compatible with
   `UC.compose_polyBounded`.
 * `Cslib.Crypto.Protocols.UC.KEMState.inv_init`,
+  `Cslib.Crypto.Protocols.UC.KEMState.Inv.onInput`,
+  `Cslib.Crypto.Protocols.UC.KEMState.Inv.onBackdoor`,
   `Cslib.Crypto.Protocols.UC.fkem_inv_of_mem_support_runFrom`,
   `Cslib.Crypto.Protocols.UC.fkem_pk_preserved`,
   `Cslib.Crypto.Protocols.UC.fkem_table_preserved`,
   `Cslib.Crypto.Protocols.UC.KEMState.Inv.poll_decapTable_isSome`,
-  `Cslib.Crypto.Protocols.UC.fkemUniform_table_key_length`: reachable-state invariant preservation,
-  write-once public-key and table immutability, guaranteed deferred-slot resolution, and exact
-  uniform key lengths.
+  `Cslib.Crypto.Protocols.UC.fkemUniform_table_key_length`: initial and single-step/multi-step
+  invariant preservation, write-once public-key and table immutability, guaranteed deferred-slot
+  resolution, and exact uniform key lengths.
 * `Cslib.Crypto.Protocols.UC.fkem_deliverEncap_honest_eval`: exact marginal distribution of
   honest-receiver matching-key `deliverEncap` on a fresh handle.
 * `Cslib.Crypto.Protocols.UC.fkem_honest_encap_decap_agreement`: multi-step honest
@@ -614,6 +616,19 @@ private theorem kemStepRel_onBackdoor (sampleKey : ℕ → ProbComp (List Bool))
               dsimp only at hr0; split_ifs at hr0 with hcond
               · cases hr0; exact (Bool.and_eq_true _ _ |>.mp hcond).2
               · cases hr0 }⟩
+
+/-- Single-step preservation of `KEMState.Inv` across party-port transition `KEMState.onInput`. -/
+theorem KEMState.Inv.onInput {sampleKey : ℕ → ProbComp (List Bool)} {κ : ℕ} {C : Finset (Fin 2)}
+    {s : KEMState} (hinv : s.Inv sampleKey κ C) (i : Fin 2) (x : KEMInput) :
+    (s.onInput i x).2.Inv sampleKey κ C :=
+  (kemStepRel_onInput sampleKey i x s).inv_step κ C hinv
+
+/-- Single-step preservation of `KEMState.Inv` across backdoor transition `KEMState.onBackdoor`. -/
+theorem KEMState.Inv.onBackdoor {sampleKey : ℕ → ProbComp (List Bool)} {κ : ℕ}
+    {C : Finset (Fin 2)} {s : KEMState} (hinv : s.Inv sampleKey κ C) (q : KEMBackQ)
+    {r : KEMBackR × KEMState} (hr : r ∈ (s.onBackdoor sampleKey q).eval.support) :
+    r.2.Inv sampleKey κ C :=
+  (kemStepRel_onBackdoor sampleKey q s hr).inv_step κ C hinv
 
 private theorem kemStepRel_runFrom {α : Type} (sampleKey : ℕ → ProbComp (List Bool)) (κ : ℕ)
     (C : Finset (Fin 2)) (prog : KEMProg α) (s : KEMState) {x : α × KEMState}

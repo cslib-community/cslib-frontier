@@ -8,8 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps.CoordsDelta
--- Reads private `fcBucket` and unfolds `compFeistelCoordsProg` in `DeletePrep` obligations.
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps.CoordsDelta
 import CslibFrontier.DataStructure.StateTransition.ClientMap
 
 /-!
@@ -281,5 +279,47 @@ theorem validProg_compDeletePrepWithHashGen {w : ℕ}
   rw [clientState_compFeistelCoordsProg]
   exact validProg_compDeletePrepBodyGen hsb_pre
 
+/-- Execution specification of `compDeletePrepWithHashGenProg` coupled to `deletePrepProg` at the
+extracted Feistel coordinates `(b, q, m)`. -/
+theorem compDeletePrepWithHashGenProg_spec
+    {metaBase itemBase U V w N m_items u h_q : ℕ} {L : List ℕ} {s_fix s : Memory.State}
+    (henv : CompEpochEnv U V w N metaBase itemBase m_items s)
+    (hcpl : FixedCoupled metaBase itemBase U V w N s_fix s)
+    (hslot : SlotStoreInv N (compGmAt metaBase U w N s.mem))
+    (hm_items : epochTotalSlots N (compGmAt metaBase U w N s.mem) ≤ m_items)
+    (hb : feistelBucket (bucketBits N) (fun _ => h_q) u < numBuckets N)
+    (hm : h_q >>> bucketBits N < numMicroPerBucket N)
+    (hchain : IsDLChain N
+      (lmHead N (compLmAt metaBase U w N s.mem)
+        (feistelBucket (bucketBits N) (fun _ => h_q) u) (h_q >>> bucketBits N))
+      (lmPrev N (compLmAt metaBase U w N s.mem) (feistelBucket (bucketBits N) (fun _ => h_q) u))
+      (lmNext N (compLmAt metaBase U w N s.mem) (feistelBucket (bucketBits N) (fun _ => h_q) u)) L)
+    (hc_lt : ∀ j ∈ L,
+      j < bCount N (compGmAt metaBase U w N s.mem)
+        (feistelBucket (bucketBits N) (fun _ => h_q) u)) :
+    let b := feistelBucket (bucketBits N) (fun _ => h_q) u
+    let q := keyQuotient (bucketBits N) u
+    let m := h_q >>> bucketBits N
+    let gm := compGmAt metaBase U w N s.mem
+    let prog := compDeletePrepWithHashGenProg
+      ((mkCompParams U V w N, (metaBase, itemBase)), (u, h_q))
+    let prog_fix := deletePrepProg U V (ghostW w) N (epochHashSpace U (ghostW w) N)
+      (((0, b), q), m)
+    (Memory.spec 0).clientState s prog = s ∧
+    (Memory.spec 0).clientResult s prog = (Memory.spec 0).clientResult s_fix prog_fix ∧
+    memoryCost prog s ≤ 20 + 12 * L.length + 10 * (bCount N gm b - effBucketCap N) := by
+  intro b q m gm prog prog_fix
+  obtain ⟨hst_dp, hres_dp, hcost_dp⟩ := compDeletePrepBodyGenProg_spec (q_target := q)
+    henv hcpl hslot hm_items hb hm hchain hc_lt
+  have hc_res := clientResult_compFeistelCoordsProg U V w N u h_q s
+  dsimp only [prog, compDeletePrepWithHashGenProg]
+  refine ⟨?_, ?_, ?_⟩
+  · rw [StateTransitionSpec.clientState_bind, clientState_compFeistelCoordsProg, hc_res]
+    exact hst_dp
+  · rw [StateTransitionSpec.clientResult_bind, clientState_compFeistelCoordsProg, hc_res]
+    exact hres_dp
+  · rw [memoryCost_bind_of_clientState_eq (clientState_compFeistelCoordsProg _ s) _,
+      memoryCost_compFeistelCoordsProg, hc_res, zero_add]
+    exact hcost_dp
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct

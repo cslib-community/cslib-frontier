@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Core
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Protocols.SSP.Basic
+import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
@@ -140,29 +141,6 @@ theorem closeEval_execIdeal_inr (S : FcomAdversary
         fun ((reply, simState), idealState) => (reply, (simState, idealState)) :=
   Machine.closeEval_comp_handle (liftAdversary (S κ C))
     (corruptRouter C (fcom.toProtocol κ C)) (.inr q) stS fSt
-
-/-- Closed PMF step of an ideal `fcom` execution on a corrupted party's input. -/
-theorem closeEval_execIdeal_inl_of_mem (S : FcomAdversary
-    (RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ)
-    (RoutedNetR CommitmentOutput CRSCommitFullNetR))
-    (κ : ℕ) {C : Finset (Fin 2)} {i : Fin 2} (hi : i ∈ C) (x : CommitmentInput)
-    (stS : (S κ C).State) (fSt : CommitmentState) :
-    Machine.closeEval (((execMachine fcom.toProtocol S κ C).handle (.inl (i, x))).run (stS, fSt)) =
-      PMF.pure (none, (stS, fSt)) := by
-  rw [execMachine_handle_inl_of_mem fcom.toProtocol S κ C hi x]
-  exact Machine.closeEval_pure (none, (stS, fSt))
-
-/-- Closed PMF step of an ideal `fcom` execution on an honest party's input. -/
-theorem closeEval_execIdeal_inl_of_notMem (S : FcomAdversary
-    (RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ)
-    (RoutedNetR CommitmentOutput CRSCommitFullNetR))
-    (κ : ℕ) {C : Finset (Fin 2)} {i : Fin 2} (hi : i ∉ C) (x : CommitmentInput)
-    (stS : (S κ C).State) (fSt : CommitmentState) :
-    Machine.closeEval (((execMachine fcom.toProtocol S κ C).handle (.inl (i, x))).run (stS, fSt)) =
-      ((fcom.onInput i x fSt).eval).map fun p => (p.1, (stS, p.2)) := by
-  rw [execMachine_handle_inl_of_notMem fcom.toProtocol S κ C hi x (stS, fSt),
-    Machine.closeEval_map]
-  exact congrArg (PMF.map _) (Machine.closeEval_sample ((fcom.onInput i x).run fSt))
 
 /-- Every triple in the support of `crsSample F d κ` has the canonical exponent form
 `crsOfExponents F (d κ) x s t`. -/
@@ -764,7 +742,7 @@ theorem eval_exec_crsCommit_corruptBoth (F : PrimeOrderGroupFamily) (d : ℕ →
     (inv := fun st => st = (.idle, .waiting)) (r := r) (st := (.idle, .waiting)) hsan rfl rfl
   rcases q with ⟨i, inp⟩ | qNet
   · have hi : i ∈ C := by fin_cases i <;> assumption
-    erw [closeEval_execIdeal_inl_of_mem _ _ hi]
+    erw [closeEval_execMachine_ideal_inl_of_mem fcom (crsCommitSim F d) κ hi]
     simp only [fixedCRSMachine, fixedCRSMachineWith, hi, ↓reduceIte, StateT.run,
       Machine.closeEval_pure, PMF.pure_map]
     exact ⟨mem_support_pure_snd rfl, rfl⟩
@@ -860,12 +838,12 @@ private theorem eval_fixedCRS_eq_ideal_corruptCommitter_of_ne (F : PrimeOrderGro
     (inv := fun st => st.1 = .idle) (r := r) (st := (.idle, stR)) hsan_st rfl rfl
   rcases q with ⟨i, inp⟩ | qNet
   · by_cases hi0 : i = 0
-    · subst hi0; erw [closeEval_execIdeal_inl_of_mem _ _ h0]
+    · subst hi0; erw [closeEval_execMachine_ideal_inl_of_mem fcom (crsCommitSim F d) κ h0]
       simp only [fixedCRSMachine, fixedCRSMachineWith, h0, ↓reduceIte, StateT.run,
         Machine.closeEval_pure, PMF.pure_map]
       exact ⟨mem_support_pure_snd rfl, rfl⟩
     · have hi1 : i = 1 := by omega
-      subst hi1; erw [closeEval_execIdeal_inl_of_notMem _ _ h1]
+      subst hi1; erw [closeEval_execMachine_ideal_inl_of_notMem fcom (crsCommitSim F d) κ h1]
       have h10 : (1 : Fin 2) ≠ 0 := by decide
       cases inp <;> cases stR <;> (
         simp only [fixedCRSMachine, fixedCRSMachineWith, h1, h10, ↓reduceIte, StateT.run,

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Binding
 public import CslibFrontier.Languages.Probabilistic.Oracle.LazyDraw
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
+import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 
@@ -442,8 +443,8 @@ theorem closeEval_execIdeal_eq_idealSimStepWithPMF (F : PrimeOrderGroupFamily)
   let st := sanitizeSimState (elemLenBound F (d κ)) (F.order (d κ)) stRaw
   rcases q with ⟨i, x⟩ | qAdv
   · by_cases hi : i ∈ C <;> simp only [idealSimStepWithPMF, hi, ↓reduceIte]
-    · exact closeEval_execIdeal_inl_of_mem (crsCommitSim F d) κ hi x stRaw fSt
-    · exact closeEval_execIdeal_inl_of_notMem (crsCommitSim F d) κ hi x stRaw fSt
+    · exact closeEval_execMachine_ideal_inl_of_mem fcom (crsCommitSim F d) κ hi x (stRaw, fSt)
+    · exact closeEval_execMachine_ideal_inl_of_notMem fcom (crsCommitSim F d) κ hi x (stRaw, fSt)
   · erw [closeEval_execIdeal_inr]
     change (evalFcomSimProg C (((crsCommitSim F d κ C).handle qAdv).run stRaw) fSt).map
       (fun ((reply, simState), idealState) => (reply, (simState, idealState))) = _

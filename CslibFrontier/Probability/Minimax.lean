@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger, Matthew Doty. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Matthew Doty, Karn Seth. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger, Matthew Doty
+Authors: Samuel Schlesinger, Matthew Doty, Karn Seth
 -/
 
 module
@@ -57,7 +57,9 @@ functions (`PMF`), whose supports may be infinite. On a finite type the two corr
 ## Main results
 
 * `Convexity.StdSimplex.exists_mem_support_le_sum_mul`,
-  `Cslib.Probability.PMF.exists_mem_support_le_tsum_mul`: some outcome is at most the mean.
+  `Cslib.Probability.PMF.exists_mem_support_le_tsum_mul`,
+  `Cslib.Probability.PMF.exists_mem_support_two_bounds`: some outcome is at most the mean, and
+  simultaneous two-budget Markov coin fixing.
 * `Cslib.Probability.PMF.exists_mem_support_sum_mul_le`: some possible outcome is at least the
   mean of a real-valued function on a finite type.
 * `Cslib.Probability.PMF.exists_mem_support_tsum_mul_le_tsum_mul`,
@@ -324,6 +326,50 @@ theorem exists_mem_support_le_tsum_mul (μ : PMF α) (g : α → ℝ≥0∞) :
       (hlt a₀ ha₀))
   rw [ENNReal.tsum_mul_right, μ.tsum_coe, one_mul] at this
   exact lt_irrefl _ this
+
+/-- **Simultaneous two-budget coin fixing (Markov over `μ`):** any `ℝ≥0∞`-valued observables
+`f₁, f₂` with `E_μ[f₁] ≤ B₁` and `E_μ[f₂] ≤ B₂` (`B₁, B₂ < ⊤`) are jointly bounded at some single
+`a ∈ μ.support` by `f₁ a ≤ 2 * B₁` and `f₂ a ≤ 2 * B₂`. -/
+theorem exists_mem_support_two_bounds (μ : PMF α)
+    (f₁ f₂ : α → ℝ≥0∞) {B₁ B₂ : ℝ≥0∞} (hB₁ : B₁ ≠ ⊤) (hB₂ : B₂ ≠ ⊤)
+    (h₁ : ∑' a, μ a * f₁ a ≤ B₁) (h₂ : ∑' a, μ a * f₂ a ≤ B₂) :
+    ∃ a ∈ μ.support, f₁ a ≤ 2 * B₁ ∧ f₂ a ≤ 2 * B₂ := by
+  have hzero_case : ∀ {f g : α → ℝ≥0∞} {B : ℝ≥0∞},
+      ∑' a, μ a * f a ≤ 0 → ∑' a, μ a * g a ≤ B →
+      ∃ a ∈ μ.support, f a ≤ 2 * 0 ∧ g a ≤ 2 * B := by
+    intro f g B hf hg
+    have hzero : ∀ a, μ a * f a = 0 := tsum_eq_zero_iff.mp (nonpos_iff_eq_zero.mp hf)
+    obtain ⟨a, ha, hga⟩ := exists_mem_support_le_tsum_mul μ g
+    have hfa : f a = 0 :=
+      (mul_eq_zero.mp (hzero a)).resolve_left ((PMF.mem_support_iff μ a).mp ha)
+    refine ⟨a, ha, by rw [hfa, mul_zero], (hga.trans hg).trans ?_⟩
+    calc B = 1 * B := (one_mul B).symm
+      _ ≤ 2 * B := mul_le_mul_left one_le_two B
+  by_cases hz₁ : B₁ = 0
+  · subst hz₁; exact hzero_case h₁ h₂
+  by_cases hz₂ : B₂ = 0
+  · subst hz₂
+    obtain ⟨a, ha, h2, h1⟩ := hzero_case h₂ h₁
+    exact ⟨a, ha, h1, h2⟩
+  let g : α → ℝ≥0∞ := fun a => B₂ * f₁ a + B₁ * f₂ a
+  have hg : ∑' a, μ a * g a ≤ 2 * (B₁ * B₂) := by
+    calc ∑' a, μ a * (B₂ * f₁ a + B₁ * f₂ a)
+        = ∑' a, (B₂ * (μ a * f₁ a) + B₁ * (μ a * f₂ a)) := tsum_congr fun a => by ring
+      _ = B₂ * (∑' a, μ a * f₁ a) + B₁ * (∑' a, μ a * f₂ a) := by
+          rw [tsum_add, ENNReal.tsum_mul_left, ENNReal.tsum_mul_left]
+      _ ≤ B₂ * B₁ + B₁ * B₂ := add_le_add (mul_le_mul_right h₁ _) (mul_le_mul_right h₂ _)
+      _ = 2 * (B₁ * B₂) := by ring
+  obtain ⟨a, ha, hga⟩ := exists_mem_support_le_tsum_mul μ g
+  have hga' : B₂ * f₁ a + B₁ * f₂ a ≤ 2 * (B₁ * B₂) := hga.trans hg
+  refine ⟨a, ha, ?_, ?_⟩
+  · refine (ENNReal.mul_le_mul_iff_right hz₂ hB₂).mp ?_
+    calc B₂ * f₁ a ≤ B₂ * f₁ a + B₁ * f₂ a := le_self_add
+      _ ≤ 2 * (B₁ * B₂) := hga'
+      _ = B₂ * (2 * B₁) := by ring
+  · refine (ENNReal.mul_le_mul_iff_right hz₁ hB₁).mp ?_
+    calc B₁ * f₂ a ≤ B₂ * f₁ a + B₁ * f₂ a := le_add_self
+      _ ≤ 2 * (B₁ * B₂) := hga'
+      _ = B₁ * (2 * B₂) := by ring
 
 /-- **The averaging argument**, the easy direction of Yao's principle: for any strategy
 distribution `μ`, input distribution `ν`, and `[0, ∞]`-valued loss `loss`, some strategy in the

@@ -184,14 +184,14 @@ private theorem isSmallBias_biasedParityDist :
             ∏ j ∈ S.erase (Fin.last 3), (-1 : ℝ) ^ (evenParityGen 3 s j).toNat :=
           prod_congr rfl fun j hj => by
             obtain ⟨k, rfl⟩ := Fin.exists_castSucc_eq.2 (mem_erase.1 hj).1
-            simp only [evenParityGen, Generator.coe_mk, Fin.snoc_castSucc]
+            simp only [evenParityGen, Generator.coe_mk, parityComplete, Fin.snoc_castSucc]
         rw [hrest]
-        simp only [evenParityGen, Generator.coe_mk, Fin.snoc_last]
+        simp only [evenParityGen, Generator.coe_mk, parityComplete, Fin.snoc_last, Bool.false_xor]
         cases parity 3 s <;> norm_num
       · rw [ite_eq_right hl, one_mul, chi, chi]
         exact prod_congr rfl fun j hj => by
           obtain ⟨k, rfl⟩ := Fin.exists_castSucc_eq.2 (fun heq => hl (heq ▸ hj))
-          simp only [evenParityGen, Generator.coe_mk, Fin.snoc_castSucc]
+          simp only [evenParityGen, Generator.coe_mk, parityComplete, Fin.snoc_castSucc]
     rw [biasedParityDist, bias_uniformOfFintype_map, Fintype.expect_prod_type]
     have hrow0 (i : Fin 4) :
         𝔼 s : BitString 3, chi ℝ S (biasedParityGen (i, s)) = 0 := by

@@ -89,23 +89,33 @@ private def DhTuple.share {F : DecodablePrimeOrderGroupFamily} (t : DhTuple F) (
 private abbrev DhTuplePort (F : DecodablePrimeOrderGroupFamily) : Unit → Type :=
   fun _ => DhTuple F
 
-private structure DhFlags : Type where
+/-- Per-session activation and release flags mirroring `fkeGroup` and `fauthDuplex` in the
+all-honest world (`C = ∅`). -/
+structure DhFlags : Type where
+  /-- Party `0` has activated `KeGroupInput.key`. -/
   started0 : Bool := false
+  /-- Party `1` has activated `KeGroupInput.key`. -/
   started1 : Bool := false
+  /-- Adversary has released party `0`'s share on `fauthDuplex`. -/
   released0 : Bool := false
+  /-- Adversary has released party `1`'s share on `fauthDuplex`. -/
   released1 : Bool := false
   deriving DecidableEq, Repr
 
-private def DhFlags.started (s : DhFlags) (i : Fin 2) : Bool :=
+/-- Whether party `i` has activated `KeGroupInput.key` in session flags `s`. -/
+@[expose] def DhFlags.started (s : DhFlags) (i : Fin 2) : Bool :=
   if i = 0 then s.started0 else s.started1
 
-private def DhFlags.setStarted (s : DhFlags) (i : Fin 2) : DhFlags :=
+/-- Mark party `i` as started in session flags `s`. -/
+@[expose] def DhFlags.setStarted (s : DhFlags) (i : Fin 2) : DhFlags :=
   if i = 0 then { s with started0 := true } else { s with started1 := true }
 
-private def DhFlags.released (s : DhFlags) (i : Fin 2) : Bool :=
+/-- Whether party `i`'s share has been released in session flags `s`. -/
+@[expose] def DhFlags.released (s : DhFlags) (i : Fin 2) : Bool :=
   if i = 0 then s.released0 else s.released1
 
-private def DhFlags.setReleased (s : DhFlags) (i : Fin 2) : DhFlags :=
+/-- Mark party `i`'s share as released in session flags `s`. -/
+@[expose] def DhFlags.setReleased (s : DhFlags) (i : Fin 2) : DhFlags :=
   if i = 0 then { s with released0 := true } else { s with released1 := true }
 
 private def dhTupleChallenge (F : DecodablePrimeOrderGroupFamily) :
@@ -490,6 +500,36 @@ private theorem idealEmpty_syncSlot {F : DecodablePrimeOrderGroupFamily} {κ : �
       (fun h => let ⟨s0, s1, _⟩ := hinv.emptyOfNone h; ⟨s0, s1⟩)
       hinv.expsLt (fun j _ hm => hinv.slotMsg j hm) he i
 
+/-- Flushing all-honest (`C = ∅`) duplex backdoor queries leaves `external`, `secParam`, `key`,
+`req0`, and `req1` unchanged and ORs the released slot bits into `out0`/`out1` once `key` is set. -/
+theorem dhFlushBackdoor_empty_props {F : DecodablePrimeOrderGroupFamily} {d : F.Desc}
+    {ke : KeState} {e : DhExps} {auth₂ : DuplexState} (hks : ke.key.isSome = true) :
+    let ke' := (dhFlushBackdoor F ∅ d e auth₂).foldl
+      (fun kst b => (KeState.backdoor (fun _ w => F.isElem (d, w)) b kst).2) ke
+    ke'.external = ke.external ∧ ke'.secParam = ke.secParam ∧ ke'.key = ke.key ∧
+      ke'.req0 = ke.req0 ∧ ke'.req1 = ke.req1 ∧
+      ke'.out0 = (ke.out0 || auth₂.slot1.released) ∧
+      ke'.out1 = (ke.out1 || auth₂.slot0.released) := by
+  have h10 : (1 : Fin 2) - 0 = 1 := rfl
+  have h11 : (1 : Fin 2) - 1 = 0 := rfl
+  rcases Option.isSome_iff_exists.mp hks with ⟨k, hk⟩
+  dsimp only [dhFlushBackdoor]
+  simp only [h10, h11, Finset.notMem_empty, not_false_eq_true, true_and, ↓reduceIte,
+    DuplexState.get, Fin.reduceEq]
+  cases auth₂.slot1.released <;> cases auth₂.slot0.released <;>
+    simp [KeState.backdoor, KeState.setOut, hk]
+
+private theorem foldl_keGroupState_backdoor_eq {F : DecodablePrimeOrderGroupFamily}
+    (bs : List KeBackdoor) (ke : KeGroupState F) :
+    let st := bs.foldl (fun st b => (KeGroupState.backdoor F b st).2) ke
+    st.desc = ke.desc ∧
+      st.ke = bs.foldl
+        (fun kst b => (KeState.backdoor (fun _ w => F.isElem (ke.desc, w)) b kst).2) ke.ke := by
+  induction bs generalizing ke with
+  | nil => exact ⟨rfl, rfl⟩
+  | cons b bs ih =>
+    simpa [KeGroupState.backdoor] using ih (KeGroupState.backdoor F b ke).2
+
 private theorem idealEmpty_flush_props {F : DecodablePrimeOrderGroupFamily} {ke : KeGroupState F}
     {e : DhExps} {auth₂ : DuplexState} (hks : ke.ke.key.isSome = true) :
     let ke' := (dhFlushBackdoor F ∅ ke.desc e auth₂).foldl
@@ -498,14 +538,12 @@ private theorem idealEmpty_flush_props {F : DecodablePrimeOrderGroupFamily} {ke 
       ke'.ke.req0 = ke.ke.req0 ∧ ke'.ke.req1 = ke.ke.req1 ∧
       ke'.ke.out0 = (ke.ke.out0 || auth₂.slot1.released) ∧
       ke'.ke.out1 = (ke.ke.out1 || auth₂.slot0.released) := by
-  have h10 : (1 : Fin 2) - 0 = 1 := rfl
-  have h11 : (1 : Fin 2) - 1 = 0 := rfl
-  rcases Option.isSome_iff_exists.mp hks with ⟨k, hk⟩
-  dsimp only [dhFlushBackdoor]
-  simp only [h10, h11, Finset.notMem_empty, not_false_eq_true, true_and, ↓reduceIte,
-    DuplexState.get, Fin.reduceEq]
-  cases auth₂.slot1.released <;> cases auth₂.slot0.released <;>
-    simp [KeGroupState.backdoor, KeState.backdoor, KeState.setOut, hk]
+  obtain ⟨hdesc, hke⟩ :=
+    foldl_keGroupState_backdoor_eq (dhFlushBackdoor F ∅ ke.desc e auth₂) ke
+  obtain ⟨_, _, hk, hr0, hr1, ho0, ho1⟩ :=
+    dhFlushBackdoor_empty_props (F := F) (d := ke.desc) (e := e) (auth₂ := auth₂) hks
+  exact ⟨hdesc, by rw [hke]; exact hk, by rw [hke]; exact hr0, by rw [hke]; exact hr1,
+    by rw [hke]; exact ho0, by rw [hke]; exact ho1⟩
 
 private theorem idealEmpty_step (F : DecodablePrimeOrderGroupFamily) (gen : ℕ → ProbComp F.Desc)
     (κ : ℕ) (q : (Fin 2 × KeGroupInput) ⊕ DhRealQ) (sim : DhSimState) (ke : KeGroupState F)

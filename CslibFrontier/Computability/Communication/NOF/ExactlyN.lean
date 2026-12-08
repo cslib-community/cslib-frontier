@@ -60,7 +60,7 @@ argument; Mathlib does not have them.
 Three players and deterministic lower bounds here; the corner-free coloring converse, the Behrend
 `O(√log N)` deterministic upper bound, and the `O(1)` public-coin randomized protocol live in
 `CslibFrontier.Computability.Communication.NOF.ExactlyNUpperBound`. The general `k`-player
-version is not formalized.
+version lives in `CslibFrontier.Computability.Communication.NOF.ExactlyNMulti`.
 
 ## References
 

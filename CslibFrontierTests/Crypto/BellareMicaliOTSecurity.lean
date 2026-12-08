@@ -355,7 +355,7 @@ private theorem zeroCRSEnv_ideal_advantage_unif (F : DecodablePrimeOrderGroupFam
 
 private theorem zeroCRSEnv_advantage_lower (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (n : ℕ) :
-    nndist ((F.order d : ℝ≥0)⁻¹) (((F.order d : ℝ≥0)⁻¹) * ((F.order d : ℝ≥0)⁻¹)) ≤
+    nnDist ((F.order d : ℝ≥0)⁻¹) (((F.order d : ℝ≥0)⁻¹) * ((F.order d : ℝ≥0)⁻¹)) ≤
       Game.advantage (bmOTSemiHonestSenderRealGame F (fun _ => PMF.pure d) (zeroCRSEnv F) n)
         (bmOTSemiHonestSenderIdealGame F (fun _ => PMF.pure d) (zeroCRSEnv F) n) + 3 / 2 ^ n := by
   let Preal : Game := (PMF.uniformOfFintype (ZMod (F.order d))).bind fun c =>
@@ -410,7 +410,7 @@ theorem not_bmOTSemiHonestSender_const (F : DecodablePrimeOrderGroupFamily) (d :
           (bmOTSemiHonestSenderIdealGame F (fun _ => PMF.pure d) env n) := by
   refine ⟨zeroCRSEnv F, isPPT_zeroCRSEnv F, fun hneg => ?_⟩
   have hconst : Negligible fun _ : ℕ =>
-      nndist ((F.order d : ℝ≥0)⁻¹) (((F.order d : ℝ≥0)⁻¹) * ((F.order d : ℝ≥0)⁻¹)) := by
+      nnDist ((F.order d : ℝ≥0)⁻¹) (((F.order d : ℝ≥0)⁻¹) * ((F.order d : ℝ≥0)⁻¹)) := by
     negligible using zeroCRSEnv_advantage_lower F d
   have hne : ((F.order d : ℝ≥0)⁻¹) ≠ ((F.order d : ℝ≥0)⁻¹) * ((F.order d : ℝ≥0)⁻¹) := by
     have hgt : (1 : ℝ≥0) < (F.order d : ℝ≥0) := by
@@ -420,6 +420,6 @@ theorem not_bmOTSemiHonestSender_const (F : DecodablePrimeOrderGroupFamily) (d :
       calc (F.order d : ℝ≥0)⁻¹ * (F.order d : ℝ≥0)⁻¹
           < (F.order d : ℝ≥0)⁻¹ * 1 := mul_lt_mul_of_pos_left (inv_lt_one_of_one_lt₀ hgt) hpos
         _ = (F.order d : ℝ≥0)⁻¹ := mul_one _
-  exact not_negligible_const (mt nndist_eq_zero.mp hne) hconst
+  exact not_negligible_const (mt nnDist_eq_zero.mp hne) hconst
 
 end CslibFrontierTests.Crypto.BellareMicaliOTSecurity

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Computational
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Defs
 import CslibFrontier.Crypto.Protocols.SSP.Basic
+import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
@@ -758,61 +759,56 @@ private theorem hybrid_to_ideal_step (E : WordPKEScheme) (split κ : ℕ) (C : F
     (hybridOracle E split κ C q s).map (fun p => (p.1, hybridToIdeal κ p.2)) =
       Machine.closeEval (((execMachine (fpke E.validMsg E.dummy).toProtocol (pkeSim E) κ C).handle
         q).run (hybridToIdeal κ s)) := by
-  let F := (fpke E.validMsg E.dummy).toProtocol
-  let oF : RoutedNetQ 2 PKEInput PKEBackQ → StateT PKEState PMF (RoutedNetR PKEOutput PKEBackR) :=
-    fun nq t => Machine.closeEval (((corruptRouter C (F κ C)).handle (.inr nq)).run t)
-  have hback : ∀ bq t, oF (.inr bq) t =
-      ((fpke E.validMsg E.dummy).onBackdoor bq t).eval.map (fun p => (.inr p.1, p.2)) :=
-    fun bq t => (closeEval_corruptRouter_inr_inr C (F κ C) bq t).trans
-      (congrArg (PMF.map _) (Machine.closeEval_sample _))
   rcases q with ⟨i, x⟩ | nq
-  · by_cases hi : i ∈ C
-    · simp only [hybridOracle, corruptRouter_handle_inl_of_mem, execMachine_handle_inl_of_mem, hi]
-      exact PMF.pure_map _ _
-    · simp only [hybridOracle, corruptRouter_handle_inl_of_notMem C _ hi]
-      erw [execMachine_handle_inl_of_notMem F (pkeSim E) κ C hi x, Machine.closeEval_map,
-        Machine.closeEval_sample]
-      exact hybrid_party_to_ideal E split κ C i x s
-  erw [execMachine_handle_inr F (pkeSim E) κ C nq, Machine.closeEval_map, closeEval_runFrom_liftNet]
-  change _ = (ProbOracleComp.runWith oF (((pkeSim E κ C).handle nq).run s.keys)
-    (hybridToIdeal κ s).2).map fun x => (x.1.1, x.1.2, x.2)
-  rcases nq with ⟨i, x⟩ | nq
-  · dsimp only [pkeSim, queryNet, StateT.run, hybridOracle, oF]
-    rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
+  · refine Eq.trans ?_ (closeEval_execMachine_ideal_inl (fpke E.validMsg E.dummy) (pkeSim E)
+      κ C i x (hybridToIdeal κ s)).symm
     by_cases hi : i ∈ C
-    · erw [closeEval_corruptRouter_inr_inl_mem C _ hi x,
-        closeEval_corruptRouter_inr_inl_mem C _ hi x, PMF.map_comp, PMF.bind_map, PMF.map_bind,
-        Machine.closeEval_sample]
+    · simp only [hi, ↓reduceIte, hybridOracle, corruptRouter_handle_inl_of_mem C _ hi]
+      exact (congrArg (PMF.map _) (Machine.closeEval_pure (none, s))).trans (PMF.pure_map _ _)
+    · simp only [hi, ↓reduceIte, hybridOracle, corruptRouter_handle_inl_of_notMem C _ hi]
+      exact hybrid_party_to_ideal E split κ C i x s
+  refine Eq.trans ?_ (closeEval_execMachine_ideal_inr (fpke E.validMsg E.dummy) (pkeSim E) κ C nq
+    (hybridToIdeal κ s).1 (hybridToIdeal κ s).2).symm
+  rcases nq with ⟨i, x⟩ | nq
+  · by_cases hi : i ∈ C
+    · refine (congrArg (PMF.map (fun p : RoutedNetR PKEOutput Unit × HybridPKEState =>
+          (p.1, hybridToIdeal κ p.2)))
+          (closeEval_corruptRouter_inr_inl_mem C (hybridMachine E split κ C) hi x s)).trans ?_
+      simp only [pkeSim, queryNet, StateT.run, fpke, hybridMachine, ProbOracleComp.runWith_bind,
+        ProbOracleComp.runWith_query, idealNetOracle_inl, hi, ↓reduceIte, PMF.bind_map,
+        PMF.map_bind, PMF.map_comp, Function.comp_def]
       have hp := congrArg (PMF.map fun p : Option PKEOutput × _ => (Sum.inl (β := Unit) p.1, p.2))
         (hybrid_party_to_ideal E split κ C i x s)
-      erw [PMF.map_comp, PMF.map_comp] at hp
+      simp only [PMF.map_comp, Function.comp_def, fpke] at hp
       refine hp.trans (congrArg (PMF.bind _) (funext fun a => ?_))
-      simp only [Function.comp]
-      erw [ProbOracleComp.runWith_pure, PMF.pure_map]
+      simp only [ProbOracleComp.runWith_pure, PMF.pure_map]
       rfl
-    · erw [closeEval_corruptRouter_inr_inl_notMem C _ hi x,
-        closeEval_corruptRouter_inr_inl_notMem C _ hi x, PMF.pure_map, PMF.pure_bind,
+    · refine (congrArg (PMF.map (fun p : RoutedNetR PKEOutput Unit × HybridPKEState =>
+          (p.1, hybridToIdeal κ p.2)))
+          (closeEval_corruptRouter_inr_inl_notMem C (hybridMachine E split κ C) hi x s)).trans ?_
+      simp only [pkeSim, queryNet, StateT.run, fpke, hybridMachine, ProbOracleComp.runWith_bind,
+        ProbOracleComp.runWith_query, idealNetOracle_inl, hi, ↓reduceIte, PMF.pure_bind,
         ProbOracleComp.runWith_pure, PMF.pure_map]
-      rfl
   · rw [show hybridOracle E split κ C _ s = _ from closeEval_corruptRouter_inr_inr C _ nq _]
     rcases s with ⟨keys, p0, r0, p1, r1, tbl, cnt⟩
-    dsimp only [pkeSim, queryNet, StateT.run]
-    cases nq <;> rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hback]
+    cases nq <;> simp only [pkeSim, queryNet, StateT.run, fpke, ProbOracleComp.runWith_bind,
+      ProbOracleComp.runWith_query, idealNetOracle_inr]
     · rcases p0 with _ | (_ | c)
-      · simp [hybridMachine, fpke, hybridToIdeal]
+      · simp [hybridMachine, hybridToIdeal]
       · obtain rfl : keys = none := hinv rfl
-        simp [hybridMachine, fpke, hybridToIdeal, toPKEReady0, hback,
+        simp [hybridMachine, hybridToIdeal, toPKEReady0, idealNetOracle_inr, StateT.run,
           ProbOracleComp.runWith_sample, PMF.map, PMF.bind_bind, Function.comp_def]
       · cases hlu : (tbl.lookup c).isSome <;> cases keys <;>
-          simp [hybridMachine, fpke, hybridToIdeal, toPKEReady0, hlu, hback]
+          simp [hybridMachine, hybridToIdeal, toPKEReady0, hlu, idealNetOracle_inr, StateT.run]
     · rcases p1 with _ | ⟨pk', m⟩
-      · simp [hybridMachine, fpke, hybridToIdeal]
+      · simp [hybridMachine, hybridToIdeal]
       · cases hmatch : (keys.map Prod.fst == some pk')
-        · simp [hybridMachine, fpke, hybridToIdeal, hmatch,
-            show keys.map Prod.fst ≠ some pk' from fun h => by simp [h] at hmatch, hback,
-            ProbOracleComp.runWith_sample, PMF.map, PMF.bind_bind, Function.comp_def]
-        · simp [hybridMachine, fpke, hybridToIdeal, eq_of_beq hmatch, hlt, hback,
-            ProbOracleComp.runWith_sample, PMF.map, PMF.bind_bind, Function.comp_def]
+        · simp [hybridMachine, hybridToIdeal, hmatch,
+            show keys.map Prod.fst ≠ some pk' from fun h => by simp [h] at hmatch,
+            idealNetOracle_inr, StateT.run, ProbOracleComp.runWith_sample, PMF.map, PMF.bind_bind,
+            Function.comp_def]
+        · simp [hybridMachine, hybridToIdeal, eq_of_beq hmatch, hlt, idealNetOracle_inr,
+            StateT.run, ProbOracleComp.runWith_sample, PMF.map, PMF.bind_bind, Function.comp_def]
 
 private theorem runWith_hybrid_eq_ideal_of_queryBounded (E : WordPKEScheme) (split κ : ℕ)
     (C : Finset (Fin 2)) {α : Type} (wprog : WordOracleComp pkeExecWire.Channel α) :

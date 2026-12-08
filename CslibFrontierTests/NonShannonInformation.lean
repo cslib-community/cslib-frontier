@@ -74,4 +74,32 @@ example : vamosVec (n := 5) (by omega) {0, 4} = 2 ∧ vamosVec (n := 5) (by omeg
     decide
   exact ⟨by rw [vamosVec, h1]; simp [vamos4Vec], by rw [vamosVec, h2]; simp [vamos4Vec]⟩
 
+/-- Concrete evaluations of `matusSecondExpr` on `vamos4Vec`: `0` at `s = 0`, `-1` at `s = 1`,
+`-2` at `s = 2`, and `-3` at `s = 3`, plus agreement with `zhangYeungExpr` at `s = 1`. -/
+example :
+    matusSecondExpr 0 vamos4Vec {0} {1} {2} {3} = 0 ∧
+    matusSecondExpr 1 vamos4Vec {0} {1} {2} {3} = -1 ∧
+    matusSecondExpr 2 vamos4Vec {0} {1} {2} {3} = -2 ∧
+    matusSecondExpr 3 vamos4Vec {0} {1} {2} {3} = -3 := by
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> simp [matusSecondExpr_vamos4Vec]
+
+/-- The `s = 2` expanded form of `matusSecondExpr` matches Theorem 5 eq. (38) (p. 9) of
+[DoughertyFreilingZeger2011] after swapping `C` and `D` (under `(A, B, C, D)_DFZ = (C, D, A, B)`),
+and `matusFiveExpr` specializes to both `matusFirstExpr` and `matusSecondExpr`. -/
+example (h : Finset (Fin 4) → ℝ) :
+    matusSecondExpr 2 h {0} {1} {2} {3} =
+      3 * vecCondMutualInfo h {2} {3} {0} +
+        vecCondMutualInfo h {2} {0} {3} +
+        4 * vecCondMutualInfo h {2} {3} {1} +
+        2 * vecCondMutualInfo h {2} {1} {3} +
+        vecCondMutualInfo h {3} {1} {2} +
+        2 * vecMutualInfo h {0} {1} -
+        2 * vecMutualInfo h {2} {3} ∧
+    matusFiveExpr 3 h {2} {3} {0} {1} {0} = matusFirstExpr 3 h {0} {1} {2} {3} ∧
+    matusFiveExpr 3 h {2} {3} {0} {1} {1} = matusSecondExpr 3 h {0} {1} {2} {3} := by
+  refine ⟨?_, matusFiveExpr_eq_matusFirst 3 h {0} {1} {2} {3},
+    matusFiveExpr_eq_matusSecond 3 h {0} {1} {2} {3}⟩
+  rw [matusSecondExpr_eq_classic]
+  norm_num
+
 end NonShannonInformationTests

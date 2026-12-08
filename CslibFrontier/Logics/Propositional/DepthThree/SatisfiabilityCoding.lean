@@ -41,6 +41,10 @@ Theorem 6), see `CslibFrontier.Logics.Propositional.CNF.Coding` and
 
 ## Main results
 
+* `Cslib.Logic.PL.CNF.card_isIsolated_le_two_rpow`: raw `qbar` bound `2 ^ ((1 - qbar k d) n)` on
+  `d`-isolated solutions of a `k`-CNF formula for arbitrary `k, d : ℕ`.
+* `Cslib.Logic.PL.card_true_le_sigmaThreeSize_mul_two_rpow`: minimum-distance `Σ₃^k` transfer
+  `#{x | f x = true} ≤ sigmaThreeSize k f * 2 ^ ((1 - qbar k d) n)` for arbitrary `k ≥ 1`, `d : ℕ`.
 * `Cslib.Logic.PL.CNF.card_isIsolated_le`: width-`k` CNF bound on `d`-isolated solutions
   (`L = 0` case of PPSZ Theorem 4).
 * `Cslib.Logic.PL.IsSigmaThree.card_isIsolated_mul_two_rpow_neg_le`: `Σ₃^k` lower bound from
@@ -52,6 +56,8 @@ Theorem 6), see `CslibFrontier.Logics.Propositional.CNF.Coding` and
 
 * [R. Paturi, P. Pudlák, M. E. Saks, F. Zane, *An improved exponential-time algorithm for
   k-SAT*][PaturiPudlakSaksZane2005]
+* [R. Paturi, M. E. Saks, F. Zane, *Exponential Lower Bounds for Depth 3 Boolean
+  Circuits*][PaturiSaksZane2000]
 * [R. Paturi, P. Pudlák, F. Zane, *Satisfiability Coding Lemma*][PPZ1997]
 * [R. Paturi, P. Pudlák, F. Zane, *Satisfiability Coding Lemma*][PaturiPudlakZane1999]
 -/
@@ -64,10 +70,11 @@ open Finset Cslib.Complexity
 
 variable {n k d Δ : ℕ}
 
-/-- A width-`k` CNF formula on `n` variables has at most `2 ^ ((1 - PPSZ.qbar k d) n)` `d`-isolated
-satisfying assignments, by summing `PPSZ.round_success_of_isolated` against
-`Probability.PMF.toOuterMeasure_toReal_le_one`. -/
-private theorem card_isIsolated_le_two_rpow (φ : CNF (Fin n)) (hlen : ∀ c ∈ φ, c.length ≤ k)
+/-- **PPSZ `d`-isolated satisfiability coding bound** ([PaturiPudlakSaksZane2005, Section 5];
+`k = 2` recovers [PaturiSaksZane2000]): a width-`k` CNF formula on `n` variables has at most
+`2 ^ ((1 - PPSZ.qbar k d) n)` `d`-isolated satisfying assignments, by summing
+`PPSZ.round_success_of_isolated` against `Probability.PMF.toOuterMeasure_toReal_le_one`. -/
+theorem CNF.card_isIsolated_le_two_rpow (φ : CNF (Fin n)) (hlen : ∀ c ∈ φ, c.length ≤ k)
     (d : ℕ) [DecidablePred fun σ : BitString n => φ.eval σ = true ∧ PPSZ.IsIsolated φ σ d] :
     (#{σ : BitString n | φ.eval σ = true ∧ PPSZ.IsIsolated φ σ d} : ℝ) ≤
       (2 : ℝ) ^ ((1 - PPSZ.qbar k d) * n) := by
@@ -134,9 +141,29 @@ theorem CNF.card_isIsolated_le (hk : 3 ≤ k) (hd : 1 ≤ d) (φ : CNF (Fin n))
     (#{σ : BitString n | φ.eval σ = true ∧ PPSZ.IsIsolated φ σ d} : ℝ) ≤
       (2 : ℝ) ^
         ((1 - PPSZ.mu k / ((k : ℝ) - 1) + 3 / (((d : ℝ) - 1) * ((k : ℝ) - 2) + 2)) * n) := by
-  refine (card_isIsolated_le_two_rpow φ hlen d).trans
+  refine (CNF.card_isIsolated_le_two_rpow φ hlen d).trans
     (Real.rpow_le_rpow_of_exponent_le one_le_two ?_)
   exact mul_le_mul_of_nonneg_right (by linarith [PPSZ.mu_div_sub_qbar_le_eps hk hd]) n.cast_nonneg
+
+/-- **Minimum-distance `Σ₃^k` transfer via PPSZ `d`-isolated coding**: for any `k ≥ 1` and `d : ℕ`,
+if distinct true inputs of `f : BitString n → Bool` have Hamming distance strictly greater than `d`,
+then `#{x | f x = true} ≤ sigmaThreeSize k f * 2 ^ ((1 - PPSZ.qbar k d) * n)`. -/
+theorem card_true_le_sigmaThreeSize_mul_two_rpow (hk : 1 ≤ k) (f : BitString n → Bool)
+    (hdist : ∀ x y : BitString n, f x = true → f y = true → x ≠ y → d < hammingDist x y) :
+    (#{x : BitString n | f x = true} : ℝ) ≤
+      (sigmaThreeSize k f : ℝ) * (2 : ℝ) ^ ((1 - PPSZ.qbar k d) * n) := by
+  classical
+  obtain ⟨Fs, hFs, hlen⟩ := exists_isSigmaThree_length_eq_sigmaThreeSize hk f
+  rw [← hlen]
+  exact card_le_length_mul
+    (A := fun φ => univ.filter fun σ : BitString n => φ.eval σ = true ∧ PPSZ.IsIsolated φ σ d)
+    (by positivity)
+    (fun σ hσ => by
+      obtain ⟨φ, hφ, hφσ⟩ := List.any_eq_true.mp ((hFs.2 σ).symm.trans (mem_filter.mp hσ).2)
+      refine ⟨φ, hφ, mem_filter.mpr ⟨mem_univ _, hφσ, isIsolated_of_lt_hammingDist fun τ hφτ hne =>
+        hdist σ τ (mem_filter.mp hσ).2
+          ((hFs.2 τ).trans (List.any_eq_true.mpr ⟨φ, hφ, hφτ⟩)) hne.symm⟩⟩)
+    fun φ hφ => CNF.card_isIsolated_le_two_rpow φ (hFs.1 φ hφ) d
 
 /-- **`Σ₃^k` lower bound from `d`-isolated true inputs**
 [Paturi, Pudlák, Saks, and Zane, Section 5, Corollary 16 (pp. 362–363)][PaturiPudlakSaksZane2005]:
