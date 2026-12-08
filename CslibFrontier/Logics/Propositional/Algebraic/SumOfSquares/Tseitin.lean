@@ -13,7 +13,6 @@ public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Parity
 public import CslibFrontier.Logics.Propositional.ParitySystem.Tseitin
 public import CslibFrontier.Logics.Propositional.Tseitin
 import CslibFrontier.Foundations.Data.Finset.SymmDiff
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
@@ -900,16 +899,13 @@ private theorem eqIdealDeg_neg_two_prod_pmDual {F : List (MvPolynomial E R)}
               ∏ i ∈ B, pmDual a i := by rw [hmul]
       _ = _ := by ring
   rw [hid_par]
-  have h1 := eqIdealDeg_mul_left (C ((-1 : R) ^ (!b).toNat)) hPXD
   have hPD_deg := totalDegree_prod_pmDual_le (R := R) a B
   have hpar_deg : (ParitySystem.parityPoly R B b).totalDegree ≤ #B :=
     ParitySystem.totalDegree_parityPoly_le B b
-  have hPD_c : (C ((-1 : R) ^ (!b).toNat) * ∏ i ∈ B, pmDual a i).totalDegree ≤ #B :=
-    (totalDegree_C_mul_le _ _).trans hPD_deg
-  have h2 := eqIdealDeg_of_mem (C ((-1 : R) ^ (!b).toNat) * ∏ i ∈ B, pmDual a i)
-    (ParitySystem.parityPoly R B b) hb ((totalDegree_mul _ _).trans (add_le_add hPD_c hpar_deg))
-  exact eqIdealDeg_sub (eqIdealDeg_mono (by rw [totalDegree_C, zero_add]) h1)
-    (eqIdealDeg_mono (by omega) h2)
+  have h2 := eqIdealDeg_of_mem (d := 2 * #B) (C ((-1 : R) ^ (!b).toNat) * ∏ i ∈ B, pmDual a i)
+    (ParitySystem.parityPoly R B b) hb (by total_degree)
+  have h1 := eqIdealDeg_mul_left (C ((-1 : R) ^ (!b).toNat)) hPXD
+  exact eqIdealDeg_sub (eqIdealDeg_mono (by rw [totalDegree_C, zero_add]) h1) h2
 
 private theorem sosDecomp_pmMix_term [LinearOrder R] [IsStrictOrderedRing R]
     {F : List (MvPolynomial E R)} (hX : ∀ i, X i ^ 2 - 1 ∈ F) {B T : Finset E}
