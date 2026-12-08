@@ -102,11 +102,6 @@ theorem genFun_seq :
 
 /-! ### The Galois orbit and the period -/
 
-/-- The coefficient list of the monomial `X ^ k`. -/
-private theorem polyOfBits_replicate_append_true (k : ℕ) :
-    polyOfBits (List.replicate k false ++ [true]) = (X ^ k : (ZMod 2)[X]) := by
-  simp [polyOfBits_append, BitString.bitEquiv_symm_true]
-
 /-- `X ^ (k + 1) - 1` vanishes modulo `f` exactly when the remainder `modBits` of
 `1 + X ^ (k + 1)` does. -/
 theorem root_pow_eq_one_iff (k : ℕ) :

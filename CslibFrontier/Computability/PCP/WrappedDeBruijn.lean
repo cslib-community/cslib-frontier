@@ -539,8 +539,8 @@ private theorem polyOfBits_layerWord {l : List Bool}
     (i : Fin (orderOf g + 1)) :
     polyOfBits (modBits (l ++ [true])
       (List.replicate (i.val - 1) false ++ [decide (0 < i.val)])) = layerPolynomial g i := by
-  have hp := monic_of_ne_zero (Fact.out : Irreducible (polyOfBits (l ++ [true]))).ne_zero
-  rw [polyOfBits_modBits, ← AdjoinRoot.modByMonicHom_mk hp, layerPolynomial]
+  rw [polyOfBits_modBits, ← AdjoinRoot.modByMonicHom_mk (monic_polyOfBits_append_true l),
+    layerPolynomial]
   congr 1
   by_cases hi : i.val = 0
   · simp [hi, layerCode, BitString.bitEquiv_symm_false]
@@ -772,7 +772,7 @@ theorem wrappedDeBruijnCorrectionBits_eq {l : List Bool}
       List.ofFn fun j => BitString.bitEquiv (wrappedDeBruijnShiftIndex g w i b j) := by
   let p := polyOfBits (l ++ [true])
   let packed := wrappedDeBruijnVertexWord l i.val (List.ofFn fun j => BitString.bitEquiv (w j))
-  have hp := monic_of_ne_zero (Fact.out : Irreducible p).ne_zero
+  have hp : p.Monic := monic_polyOfBits_append_true l
   have hs := (Fact.out : Irreducible p).natDegree_pos
   have hdeg : p.natDegree = l.length := natDegree_polyOfBits_append_true l
   have hpoly : polyOfBits packed = wrappedDeBruijnPolynomial g (w, i) :=
