@@ -28,6 +28,7 @@ import Mathlib.Data.Fintype.Card
 import Mathlib.Data.List.GetD
 import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Data.Nat.Size
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Combinatorial subset-pair unranking and streaming folds
@@ -713,15 +714,13 @@ private theorem length_bucketState_le (rowN : List ℕ) (n j i L : ℕ)
     have hoff_le : (encNat off).length ≤ (encNat j).length := by
       simpa [Nat.size_eq_bits_len] using Nat.size_le_size (by omega : off ≤ j)
     have hoff_len := hoff_le.trans hj_le
-    rw [hres]
-    simp only [length_encProd, encSilentOption_some, List.length_cons, encUnary_apply,
-      List.length_replicate]; omega
+    enc_len [hres]
   · have hsub_le :
         (encNat (j - ∑ s ∈ Finset.range i, 2 ^ s * rowN.getD s 0)).length ≤ (encNat j).length := by
       simpa [Nat.size_eq_bits_len] using
         Nat.size_le_size (Nat.sub_le j (∑ s ∈ Finset.range i, 2 ^ s * rowN.getD s 0))
     have hsub_len := hsub_le.trans hj_le
-    rw [hspec]; simp only [length_encProd, encSilentOption_none, List.length_nil]; omega
+    enc_len [hspec]
 
 private theorem computableInPolyTime_bucketStep :
     ComputableInPolyTime
@@ -820,13 +819,12 @@ the table. -/
   simp only [encSt, Internal.unrankCombStep, Internal.UnrankCombState.k,
     Internal.UnrankCombState.r, Internal.UnrankCombState.kr,
     Internal.UnrankCombState.bits]; split_ifs
-  · simp only [length_encProd, encBits_apply, List.length_append, List.length_singleton]; omega
+  · enc_len
   · have : (encNat (state.1.2 - (p.2.getD m []).getD state.1.1 0)).length ≤
         (encNat state.1.2).length := by
       simpa [Nat.size_eq_bits_len] using
         Nat.size_le_size (Nat.sub_le state.1.2 ((p.2.getD m []).getD state.1.1 0))
-    simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply,
-      List.length_append, List.length_singleton]; omega
+    enc_len
 
 private theorem computableInPolyTime_scatterMask :
     ComputableInPolyTime (fun p : List Bool × ℕ => Internal.scatterMask p.1 p.2)
@@ -844,12 +842,10 @@ private theorem computableInPolyTime_scatterMask :
     (step := Internal.scatterStep) (fst encBits encNat) ((snd encBits encNat).prod (const []))
     hstep (growth := 1) fun state bitE => ?_).snd'
   simp only [encSt, Internal.scatterStep]; cases bitE
-  · simp only [Bool.false_eq_true, ↓reduceIte, length_encProd, encBits_apply,
-      List.length_append, List.length_singleton]; omega
+  · enc_len [Bool.false_eq_true, ↓reduceIte]
   · have : (encNat (state.1 / 2)).length ≤ (encNat state.1).length := by
       simpa [Nat.size_eq_bits_len] using Nat.size_le_size (Nat.div_le_self state.1 2)
-    simp only [↓reduceIte, length_encProd, encBits_apply, List.length_append,
-      List.length_singleton]; omega
+    enc_len [↓reduceIte]
 
 /-- `unrankSubsetPair` is computable in polynomial time from `(n, q)` in unary and `j` in binary. -/
 @[fun_prop, program_certificate] theorem unrankSubsetPair_polyTime :
@@ -1087,8 +1083,7 @@ private theorem exists_decodeOverhead :
       c₃ * (6 * m + 5) ^ d₃ + c₄ * (6 * m + 5) ^ d₄,
     by fun_prop, fun _ => by dsimp only; omega, fun n q => ?_, fun n q j hj => ?_⟩
   · dsimp only
-    have hlen : (encParams (n, q)).length + 1 ≤ 2 * (n + q) + 2 := by
-      simp only [encParams, length_encProd, encUnary_apply, List.length_replicate]; omega
+    have hlen : (encParams (n, q)).length + 1 ≤ 2 * (n + q) + 2 := by enc_len [encParams]
     have := (h₁ (n, q)).trans (Nat.mul_le_mul_left c₁ (Nat.pow_le_pow_left hlen d₁))
     have := (h₂ (n, q)).trans (Nat.mul_le_mul_left c₂ (Nat.pow_le_pow_left hlen d₂)); omega
   · dsimp only
@@ -1096,7 +1091,7 @@ private theorem exists_decodeOverhead :
       simpa [Nat.size_eq_bits_len] using Nat.size_le_size hj
     have := hj_len.trans (length_encNat_subsetPairCount_le n q)
     have hlen : (encProd encParams encNat ((n, q), j)).length + 1 ≤ 6 * (n + q) + 5 := by
-      simp only [encParams, length_encProd, encUnary_apply, List.length_replicate]; omega
+      enc_len [encParams]
     have := (h₃ ((n, q), j)).trans (Nat.mul_le_mul_left c₃ (Nat.pow_le_pow_left hlen d₃))
     have := (h₄ ((n, q), j)).trans (Nat.mul_le_mul_left c₄ (Nat.pow_le_pow_left hlen d₄)); omega
 
@@ -1145,8 +1140,7 @@ theorem computableInO {encIn : α ↪ List Bool} {dim deg : α → ℕ}
       (encLoopAcc encB (runPrefix body (dim a) (deg a) j (initial a)).2).length ≤ BLoop a := by
     intro a j hj
     have : (encB (runPrefix body (dim a) (deg a) j (initial a)).2.2).length ≤ B a := hB a j hj
-    simp only [encLoopAcc, encParams, length_encProd, hparams, encUnary_apply,
-      List.length_replicate, BLoop]; omega
+    enc_len [encLoopAcc, encParams, hparams, BLoop]
   have hlenP : ∀ a j, j ≤ subsetPairCount (dim a) (deg a) →
       (encProd encNat (encLoopAcc encB) (runPrefix body (dim a) (deg a) j (initial a))).length ≤
         8 * (dim a + deg a) + 6 + B a := by

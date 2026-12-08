@@ -36,6 +36,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -463,8 +464,7 @@ private theorem isOraclePPTOn_clawReductionRunWord {M' : Type} {encM' : M' ↪ L
     have hlen : (encWordClawClaim ⟨mWord, payload.opening,
           List.take (sigBound caller.1 y.length) raw⟩).length ≤
         2 * mWord.length + 2 * payload.opening.length + sigBound caller.1 y.length + 2 := by
-      simp only [encWordClawClaim_apply, length_encProd, encBits_apply]
-      omega
+      enc_len [encWordClawClaim_apply]
     omega
   · exact Nat.le_add_right _ _
 
@@ -1860,11 +1860,10 @@ theorem negligible_actMQConservationWordGame_of_wordStructuredClawUnforgeable
   have hsigBound_le : ∀ n (msg : List Bool), sigBound n msg.length ≤
       sc * (2 * n + msg.length + 3) ^ sd := by
     intro n msg
-    have h := hsc (n, msg.length)
-    dsimp only [encNatPair] at h
-    rw [length_encProd] at h
-    simp only [encUnary_apply, List.length_replicate] at h
-    exact h.trans (Nat.mul_le_mul_left sc (Nat.pow_le_pow_left (by omega) sd))
+    have h : (encNatPair (n, msg.length)).length + 1 ≤ 2 * n + msg.length + 3 := by
+      enc_len [encNatPair]
+    simpa only [encUnary_apply, List.length_replicate] using
+      (hsc (n, msg.length)).trans (Nat.mul_le_mul_left sc (Nat.pow_le_pow_left h sd))
   have hreplyOut : ∀ n pk sk, (pk, sk) ∈ (ProbComp.eval (S.keyGen n)).support →
       ∀ (d : Param) (req : Unit × List Bool) sig,
         let p := (Conservation.wordRequestDecoder.decode req.2).outputPayload
@@ -1880,13 +1879,8 @@ theorem negligible_actMQConservationWordGame_of_wordStructuredClawUnforgeable
           c₂ * (3 * ((encWordPair (pk, encParam d)).length + req.2.length) + 3) ^ d₂ := by
       change (ops.reqOutTargetWord (encParam d)
         (Conservation.wordRequestDecoder.decode req.2)).length ≤ _
-      have hm := hc₂ (encParam d, req.2)
-      have hpair : ((encProd encBits encBits) (encParam d, req.2)).length + 1 ≤
-          3 * ((encWordPair (pk, encParam d)).length + req.2.length) + 3 := by
-        simp only [encWordPair, encBits_apply, length_encProd]
-        omega
-      simpa only [encBits_apply] using
-        hm.trans (Nat.mul_le_mul_left c₂ (Nat.pow_le_pow_left hpair d₂))
+      simpa only [encBits_apply] using (hc₂ (encParam d, req.2)).trans
+        (Nat.mul_le_mul_left c₂ (Nat.pow_le_pow_left (by enc_len [encWordPair]) d₂))
     exact h1.trans (h2.trans (Nat.mul_le_mul_left sc
       (Nat.pow_le_pow_left (by omega) sd)))
   have htargetPoly : ComputableInPolyTime

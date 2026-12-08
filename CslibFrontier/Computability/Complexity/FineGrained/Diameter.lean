@@ -871,8 +871,7 @@ theorem computableInO_parseRun {β : Type} {enc : β ↪ List Bool} {f : ℕ →
     have e : (encProd encParseState encBool
         (streamState ⟨false, false, false, 0, 0⟩ parseStep x j, x[j])).length + 1 ≤
         2 * (43 + 3 * Nat.size x.length) + 3 := by
-      rw [length_encProd, encBool_apply, List.length_singleton]
-      omega
+      enc_len at hs ⊢
     exact Nat.add_le_add ((h₁ _).trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left e _)))
       ((h₂ _).trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left e _)))
   obtain ⟨c, h⟩ := ComputableInTimeAndSpace.streamFold reader (fun b => [b])
@@ -1150,9 +1149,7 @@ theorem not_decidableInTimeO_diameter_size_of_OVH (hOVH : OVH) {ε : ℝ} (hε :
   have hle : ((G.vertices.length + G.edges.length : ℕ) : ℝ) ≤ (encGraph G).length := by
     exact_mod_cast G.length_vertices_add_length_edges_le_encGraph
   have hL : (1 : ℝ) ≤ (encGraph G).length := by
-    have : 0 < (encGraph G).length := by
-      rw [encGraph_apply, length_encProd]
-      omega
+    have : 0 < (encGraph G).length := by enc_len [encGraph_apply]
     exact_mod_cast this
   have hpos : (0 : ℝ) ≤ ((encGraph G).length : ℝ) ^ (2 - min ε 1) :=
     Real.rpow_nonneg (Nat.cast_nonneg _) _

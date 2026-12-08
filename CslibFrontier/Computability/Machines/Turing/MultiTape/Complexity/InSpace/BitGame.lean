@@ -12,6 +12,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FrameRecursion
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Bool
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Evaluating a game of single-bit moves within linear space
@@ -171,10 +172,7 @@ theorem bitGame_value {L V P : α × List Bool → Bool} {SL SV SP : α × List 
       T (((c, u), ()), x) ≤ 8 * m x + 40 + Nat.log2 (encIn x).length + Q x + 2 * r +
         CallStack.cost encBool u := by
     have h := hspace x u hu
-    obtain ⟨b, _ | v⟩ := c <;>
-      simp only [T, length_encProd, length_encList_encBool, encSilentOption_none,
-        encSilentOption_some,
-        encBool_apply, encUnit_apply, List.length_nil, List.length_cons] <;> omega
+    obtain ⟨b, _ | v⟩ := c <;> enc_len [T, length_encList_encBool, encUnit_apply]
   -- a position with `r` moves left
   have hruns (x : α) (r : ℕ) : ∀ u : List Bool, u.length + r = m x →
       Runs (gameBody L V P) T encBool x u ((false, none), ())

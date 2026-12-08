@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Space.Closure
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Images of PSPACE languages
@@ -57,8 +58,7 @@ theorem bounded_image_mem_PSPACE {L : Set (List Bool)} {f : List Bool → List B
   refine ⟨delimit w ++ List.replicate (2 * bound (f w) - 2 * w.length) false, ?_,
     by simpa only [undelimit_delimit_append] using hw, by simp only [undelimit_delimit_append]⟩
   have := hbalance w hw
-  simp only [List.length_append, length_delimit, List.length_replicate]
-  omega
+  enc_len
 
 /-- **Images of problems in `PSPACE`.** The encodings of the members of a problem in `PSPACE` form
 a problem in `PSPACE` on words, when the encoding has a decoder: a word is checked to be the

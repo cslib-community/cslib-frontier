@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
 
 /-!
@@ -81,9 +82,7 @@ private theorem sweep_foldl_bounds (w : Sweep) (l : List ℕ) (s : SweepState) :
     refine ⟨h₁.trans (Nat.div_le_self _ _), h₂.trans ?_, h₃.trans ?_⟩
     · exact max_le ((hmod _).trans (le_max_right _ _)) (le_max_right _ _)
     · have hn := length_encNat_mono (hmod (r + w.mask * (s.rest % (w.digitTop + 1))))
-      simp only [Sweep.step, encList_append, List.length_append, encList_cons, encList_nil,
-        List.length_cons, length_delimit, List.length_nil, Nat.succ_mul]
-      omega
+      enc_len [Sweep.step, encList_append, Nat.succ_mul]
 
 private theorem budget_sweep {α : Type} {enc : α ↪ List Bool} {Bs : α → ℕ} {w : α → Sweep}
     {reg : α → List ℕ} {acc v : α → ℕ} (hw : ComputableInSpace w enc encSweep Bs)
@@ -119,8 +118,7 @@ private theorem budget_sweep {α : Type} {enc : α ↪ List Bool} {Bs : α → �
       have h₂ := length_le_encList_of_mem encNat (List.getElem_mem hi)
       have h₃ := length_encList_take_le encNat (reg x) (w x).len
       dsimp only at h₂ ⊢
-      simp only [length_encProd]
-      omega)
+      enc_len)
     (fun x i hi => hstate x i hi)
   have hB : B ≼ Bs := by
     obtain ⟨c₁, h₁⟩ := hb
