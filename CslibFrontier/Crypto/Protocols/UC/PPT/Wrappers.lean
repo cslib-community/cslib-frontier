@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.PPT
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 
 /-!
 # Strict-PPT closure for UC routing and lifting wrappers
@@ -373,10 +374,8 @@ private theorem polyBounded_add_tail {n : ℕ} {g : PPTParam n → List Bool →
         (encProd (encPPTParam n) encBits pair).length) (fun pair => g pair.1 pair.2)) :
     PolyBounded (fun pair : PPTParam n × List Bool =>
         (encProd (encPPTParam n) encBits pair).length)
-      (fun pair => g pair.1 pair.2 + g pair.1 pair.2.tail) :=
-  hg.add (hg.comp (g := fun pair : PPTParam n × List Bool => (pair.1, pair.2.tail))
-    (PolyBounded.self.mono fun pair => by
-      simp only [length_encProd, encBits_apply, List.length_tail]; omega))
+      (fun pair => g pair.1 pair.2 + g pair.1 pair.2.tail) := by
+  growth_poly [List.length_tail]
 
 section CertifiedStep
 
@@ -1064,13 +1063,7 @@ requests. -/
     let c₀ := ((WordPort.sum sub subNet₂).reply (.inl none)).length
     cert.growth ⟨p.secParam, p.replyBound + c₀, p.corrupted⟩ w.tail.tail
   growth_poly := by
-    let c₀ := ((WordPort.sum sub subNet₂).reply (.inl none)).length
-    have hshift : ComputableInPolyTime
-        (fun pair : PPTParam n × List Bool =>
-          ((⟨pair.1.secParam, pair.1.replyBound + c₀, pair.1.corrupted⟩ : PPTParam n),
-            pair.2.tail.tail))
-        (encProd (encPPTParam n) encBits) (encProd (encPPTParam n) encBits) := by fun_prop
-    exact cert.growth_poly.comp hshift.polyBounded_length
+    growth_poly [cert.growth_poly, List.length_tail]
   handle := by exact (certifiedStep_hybridSim party raw sub subNet₁ subNet₂ cert).ppt
   preserve p req := by
     exact (certifiedStep_hybridSim party raw sub subNet₁ subNet₂ cert).preserve p req.1 req.2

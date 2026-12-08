@@ -12,6 +12,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.PolyTime.Init
 import CslibFrontier.Tactic.EncLen
 
@@ -275,9 +276,7 @@ private theorem computableInPolyTime_chainTrace_comp
     (encA := encBits) (encL := encList encBits)
     (encP := encBits) (encB := encProd encBits (encList encBits))
     (step := chainTraceStep h)
-    hk hbs (hiv.prod (.const [])) hstep
-    (growth := fun a => 6 * (k a).length + 2)
-    (((PolyBounded.const 6).mul hk.polyBounded_length).add (.const 2))
+    hk hbs (hiv.prod (.const [])) hstep (growth := fun a => 6 * (k a).length + 2) (by growth_poly)
   intro a state b _
   have hxlen : (padOrTake (k a).length state.1 ++ padOrTake (k a).length b).length =
       2 * (k a).length := by
