@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Communication.Nondeterministic.CoverNumber
 public import Cslib.Foundations.Data.BitString
 public import Mathlib.Data.List.Infix
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Nondeterministic multi-pass streaming algorithms give covers
@@ -164,14 +165,10 @@ theorem mem_passes_iff_exists_chain {s t : List α} {k : ℕ} {q : σ} :
       obtain ⟨r, hr, hq⟩ := A.mem_pass_append.1 hq
       obtain ⟨st, mid, h0, hk, hchain⟩ := ih.1 hq₀
       refine ⟨Function.update st (k + 1) q, Function.update mid k r, ?_, by simp, fun j hj => ?_⟩
-      · rw [Function.update_of_ne (by omega)]
-        exact h0
+      · update_simp; exact h0
       · rcases (Nat.lt_succ_iff.1 hj).lt_or_eq with hj | rfl
-        · rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-            Function.update_of_ne (by omega)]
-          exact hchain j hj
-        · rw [Function.update_of_ne (by omega), Function.update_self, Function.update_self, hk]
-          exact ⟨hr, hq⟩
+        · update_simp; exact hchain j hj
+        · update_simp; rw [hk]; exact ⟨hr, hq⟩
     · rintro ⟨st, mid, h0, rfl, hchain⟩
       refine ⟨st k, ih.2 ⟨st, mid, h0, rfl, fun j hj => hchain j (by omega)⟩, ?_⟩
       obtain ⟨hmid, hst⟩ := hchain k (by omega)

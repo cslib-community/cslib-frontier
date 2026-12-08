@@ -15,6 +15,7 @@ import CslibFrontier.Computability.WordRAM.MemoryView
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Data.List.GetD
 
 /-!
@@ -589,13 +590,8 @@ private theorem mergeBody_exec {w wtb wb s : ℕ}
         hget (by omega : y.mem (wb + sws.length + k) < sws.length + s),
         hget (by omega : y.mem (wb + 2 * sws.length + k) < sws.length + s), hbr]
     · obtain rfl : k = s := by omega
-      have hlc : zM (wb + sws.length + k) = v₂ uA := by
-        dsimp only [zM]
-        rw [Function.update_of_ne (by omega), Function.update_self]
-      have hrc : zM (wb + 2 * sws.length + k) = v₂ uB := by
-        dsimp only [zM]
-        rw [show wb + 2 * sws.length + k = wb + sws.length + sws.length + k by omega]
-        exact Function.update_self _ _ _
+      have hlc : zM (wb + sws.length + k) = v₂ uA := by update_simp [zM]
+      have hrc : zM (wb + 2 * sws.length + k) = v₂ uB := by update_simp [zM]
       refine ⟨hlc.trans_lt hua_lt, hrc.trans_lt hub_lt, hlc ▸ hrc ▸ hub_ne_a.symm, ?_,
         by simp [hi1_s, hh2_s, hlc, hua_av], by simp [hi1_s, hh2_s, hrc, hub_av], fun v => ?_⟩
       · simp only [hlc, hrc, show sws.length + k = trees.length from hlen_t.symm,
@@ -607,9 +603,7 @@ private theorem mergeBody_exec {w wtb wb s : ℕ}
   · wram_simp [Data.write_mem, hm₂]
     rw [FifoQueue.toList_enqueue, hq2_2]
     exact (mkQ2_snoc hn_pos trees T_new y.mem _ wb (v₂ h2) s (v₂ wA + v₂ wB) hlen_t hh2_2
-      (fun k hk => by mem_frame)
-      (by rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-        Function.update_self])).symm
+      (fun k hk => by mem_frame) (by update_simp)).symm
   · intro e he
     wram_simp at he
     rcases List.mem_cons.mp (hpool_perm_next.subset he) with rfl | hrest
@@ -714,9 +708,7 @@ private theorem depthBody_exec {w wb j : ℕ}
   wram_simp [Data.write_mem]
   by_cases hul : u = u_l
   · subst u
-    exact hchild false u_l rfl (by
-      dsimp only [z_mem]
-      rw [Function.update_of_ne (by omega), Function.update_self])
+    exact hchild false u_l rfl (by update_simp [z_mem])
   · by_cases hur : u = u_r
     · subst u
       exact hchild true u_r rfl (Function.update_self _ _ _)
@@ -725,7 +717,7 @@ private theorem depthBody_exec {w wb j : ℕ}
         rw [hm_eq]
         exact (hav_step u).mpr (Or.inl ⟨hu, hul, hur⟩)
       obtain ⟨hu_lt, hud_le, hu_enc⟩ := hdepth_inv u hu_prev
-      rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
+      update_simp
       exact ⟨hu_lt, by omega, hu_enc⟩
 
 private theorem twoQueueLoop_singleton {α β : Type} [Add β] [LinearOrder β]

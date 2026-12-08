@@ -12,6 +12,7 @@ import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
 import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 import CslibFrontier.Foundations.Data.List.RowMajor
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Algebra.BigOperators.Fin
 
 /-!
@@ -95,18 +96,11 @@ private theorem distQueue_discover {inst : SparseInstance} {bOff start d : ℕ}
     (t := dist) (x := some d) hdu (by simp)
   have hlt_m : start + xs.length < inst.m := by omega
   have hu_lt := u.isLt
-  refine ⟨hdM.vset u (some d) (by
-        rw [Function.update_of_ne (by omega), Function.update_self]; rfl)
-      fun w₀ hne => by
-        have := w₀.isLt
-        have := Fin.val_ne_of_ne hne
-        rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)],
-    hqM.snoc u
-      (fun i hi => by
-        rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)])
-      (by simp only [Nat.add_assoc, Function.update_self]),
+  refine ⟨hdM.vset u (some d) (by update_simp)
+      fun w₀ hne => by update_simp [w₀.isLt, Fin.val_ne_of_ne hne],
+    hqM.snoc u (fun i hi => by update_simp) (by update_simp),
     by simp only [List.length_append, List.length_singleton]; omega,
-    fun a ha => by rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]⟩
+    fun a ha => by update_simp⟩
 
 private def markMLBody : Code .standard 34 := ram[
   addr ← bColMateReg + idx; val ← *addr;
@@ -411,7 +405,7 @@ private theorem BfsInv.of_discover {inst : SparseInstance} {bOff : ℕ}
             hmate := h.hmate.of_outside fun a ha => hout a (by omega)
             hdM := hdM', hq_next := hq_next', hle_eq := h.hle_eq, hqt_bound := hbound'
             hq_pre := fun i hi => by
-              rw [hmem, Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
+              update_simp [hmem]
               exact h.hq_pre i hi
             hrk := (hregs rk (by decide) (by decide)).trans h.hrk
             hrf := (hregs rfound (by decide) (by decide)).trans h.hrf

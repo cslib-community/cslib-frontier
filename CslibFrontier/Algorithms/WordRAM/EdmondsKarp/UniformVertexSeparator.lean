@@ -15,6 +15,7 @@ import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Spec
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.ValidProg
 import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Linarith
@@ -668,19 +669,14 @@ private theorem sepExtract_spec {n : ℕ} (st : Memory.State) :
         clientState_bind_read, clientState_bind_read, clientState_bind_read,
         clientState_bind_write, clientState_bind_write, clientState_pure]
       dsimp only
-      refine ⟨by omega, fun a ha => ?_, fun v hv => ?_, fun v hv => ?_⟩
-      · rw [Function.update_of_ne (by wram_omega),
-          Function.update_of_ne (by omega)]
-        exact hlo a ha
-      · rw [Function.update_of_ne (by wram_omega [v.isLt])]
-        by_cases hvk : v.val = k
-        · rw [hvk, Function.update_self, hz, hdin, hdout]
-        · rw [Function.update_of_ne (by omega)]; exact hout v (by omega)
+      rw [hz, hdin, hdout]
+      refine ⟨by omega, fun a ha => by update_simp; exact hlo a ha, fun v hv => ?_, fun v hv => ?_⟩
       · by_cases hvk : v.val = k
-        · rw [hvk, Function.update_self, hdout]
-        · rw [Function.update_of_ne (by omega),
-            Function.update_of_ne (by wram_omega)]
-          exact hside v (by omega))
+        · rw [hvk]; update_simp [v.isLt]
+        · update_simp [v.isLt]; exact hout v (by omega)
+      · by_cases hvk : v.val = k
+        · rw [hvk]; update_simp
+        · update_simp; exact hside v (by omega))
     (n := n) (a := 0) (s := st)
     ⟨Nat.zero_add _, fun _ _ => rfl, fun _ h => absurd h (Nat.not_lt_zero _),
       fun _ h => absurd h (Nat.not_lt_zero _)⟩
