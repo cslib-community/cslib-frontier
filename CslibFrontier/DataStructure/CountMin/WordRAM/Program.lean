@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.ExactNotation
 public import CslibFrontier.DataStructure.CountMin.WordRAM.Model
-import CslibFrontier.Computability.WordRAM.SymbolicExec
-import CslibFrontier.Tactic.Fits
+import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Deterministic Word-RAM Count-Min sketch programs and `O(d)` execution bounds
@@ -278,7 +278,7 @@ theorem allocSpanCode_exec {base d w₀ M w : ℕ} (hd_pos : 0 < d)
       x₁.regs rKey = d ∧ x₁.regs rVal = w₀ ∧ x₁.regs rAns = M := by
   have hsp : Fits w (base + (3 + d * (1 + 2 ^ M))) := hfit
   have hshift : 1 <<< M = 2 ^ M := by simp [Nat.shiftLeft_eq]
-  wram_exec [allocSpanCode, hfr, hd, hw0, hM_reg, hshift]
+  wram_exec * [allocSpanCode, hshift]
   exact ⟨rfl, by wram_simp, by wram_simp [sketchSpace, Nat.add_comm (2 ^ M) 1],
     by wram_simp [hd], by wram_simp [hw0], by wram_simp [hM_reg]⟩
 
@@ -294,7 +294,7 @@ theorem initSetupCode_exec {base d w₀ M w : ℕ} (hfit : Fits w (base + sketch
       (∀ a, base + 3 ≤ a → y.mem a = x.mem a) ∧
       Modifies (Block.mk base (sketchSpace d M)).footprint x.mem y.mem := by
   have hsp : Fits w (base + (3 + d * (1 + 2 ^ M))) := hfit
-  wram_exec [initSetupCode, hb, hd, hw0, hM_reg]
+  wram_exec * [initSetupCode]
   refine ⟨by wram_simp [hb], by wram_simp [hfr], by wram_simp [hd], by wram_simp [hw0],
     by wram_simp [hM_reg], by wram_simp, by wram_simp, by wram_simp,
     fun a ha => by wram_simp, fun a ha => ?_⟩
@@ -317,7 +317,7 @@ private theorem loadHeaderCode_exec {base d w₀ M w : ℕ}
   have hsM : 1 <<< M = 2 ^ M := by simp [Nat.shiftLeft_eq]
   have hsw0 : 1 <<< w₀ = 2 ^ w₀ := by simp [Nat.shiftLeft_eq]
   have hMm' : x.mem (base + 1 + 1) = M := by simpa only [Nat.add_assoc] using hMm
-  wram_exec [loadHeaderCode, hb, hd, hw0, hMm', hsM, hsw0]
+  wram_exec * [loadHeaderCode, hsM, hsw0]
   exact ⟨rfl, by wram_simp [hb], by wram_simp, by wram_simp, by wram_simp, by wram_simp,
     by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp,
     by wram_simp [counterBase], by wram_simp⟩
@@ -339,10 +339,10 @@ private theorem hashRowCode_exec {base d w₀ M w r : ℕ}
       (rowHash w₀ M hM b key).val := by
     rw [Nat.and_two_pow_sub_one_eq_mod, ← two_mul, Nat.shiftRight_eq_div_pow]
     rfl
-  have haddr : Fits w (counterBase base d + r * 2 ^ M + (rowHash w₀ M hM b key).val) :=
-    hfit.of_le (counterAddr_lt_base_add_space hr (rowHash w₀ M hM b key).isLt).le
+  have : counterBase base d + r * 2 ^ M + (rowHash w₀ M hM b key).val < base + sketchSpace d M :=
+    counterAddr_lt_base_add_space hr (rowHash w₀ M hM b key).isLt
   have hseed' : x.mem (base + 3 + r) = b.val := hseed
-  wram_exec [hashRowCode, hb, hcur, hone, hkey, hmask, hshift, hrow, hseed', hsh]
+  wram_exec * [hashRowCode, hsh]
   ext i : 2
   · fin_cases i <;> rfl
   · rfl
@@ -392,40 +392,37 @@ private theorem updateBodyCode_exec {base d w₀ M w k c : ℕ}
   apply WP.Exact.exists_exec
   rw [updateBodyCode]
   refine WP.Exact.seq (WP.Exact.of_exec hhash ?_)
-  wram_exec [hinv.val_eq, hinv.rowPtr_eq, hinv.width_eq, hinv.cur_eq, hinv.one_eq, hmem_old]
+  wram_exec * []
   have hcb_le := counterBase_le_counterAddr base d M k j₀.val
   have hne_lt : ∀ a < counterBase base d, a ≠ counterAddr base d M k j₀.val := fun _ _ => by omega
-  have hupd : ∀ a, a ≠ counterAddr base d M k j₀.val →
+  have hupd : ∀ a ≠ counterAddr base d M k j₀.val,
       Function.update x.mem (counterAddr base d M k j₀.val)
-        (x.mem (counterAddr base d M k j₀.val) + c) a = x.mem a :=
-    fun _ hne => Function.update_of_ne hne _ _
-  refine ⟨hk, by wram_simp [hinv.base_eq], by wram_simp [hinv.key_eq],
-    by wram_simp [hinv.val_eq], by wram_simp [hinv.one_eq], by wram_simp [hinv.d_eq],
-    by wram_simp [hinv.mask_eq], by wram_simp [hinv.shift_eq], by wram_simp [hinv.width_eq],
-    by wram_simp [Nat.add_mul, Nat.one_mul, Nat.add_assoc], by wram_simp,
-    (hupd _ (hne_lt base (by unfold counterBase; omega))).trans hinv.header_d,
-    (hupd _ (hne_lt (base + 1) (by unfold counterBase; omega))).trans hinv.header_w0,
-    (hupd _ (hne_lt (base + 2) (by unfold counterBase; omega))).trans hinv.header_M,
-    fun r => (hupd _ (hne_lt _ (seedAddr_lt_counterBase r.isLt))).trans (hinv.seeds_mem r),
-    fun r j => ?_,
-    fun a ha => (hupd a fun h => ha (h ▸ counterAddr_mem_footprint hk j₀.isLt)).trans
-      (hinv.modifies a ha)⟩
-  by_cases heq : counterAddr base d M r.val j.val = counterAddr base d M k j₀.val
-  · obtain ⟨hrk, hjj⟩ := counterAddr_inj j.isLt j₀.isLt heq
-    obtain rfl : r = ⟨k, hk⟩ := Fin.ext hrk
-    obtain rfl : j = j₀ := Fin.ext hjj
-    simpa [j₀, old] using congrArg (· + c) hmem_old
-  · rw [Data.set_mem, Data.set_mem, Data.write_mem, Data.set_mem, Data.set_mem, Data.set_mem,
-      hupd _ heq, hinv.counters_mem r j]
-    have hnot : ¬(r.val = k ∧ rowHash w₀ M hM (s.seeds r) u = j) := by
-      rintro ⟨hrk, rfl⟩
+        (x.mem (counterAddr base d M k j₀.val) + c) a = x.mem a := fun _ _ => by update_simp
+  struct_frame hinv
+  · exact hk
+  · wram_simp [Nat.add_mul, Nat.one_mul, Nat.add_assoc]
+  · exact (hupd _ (hne_lt base (by unfold counterBase; omega))).trans hinv.header_d
+  · exact (hupd _ (hne_lt (base + 1) (by unfold counterBase; omega))).trans hinv.header_w0
+  · exact (hupd _ (hne_lt (base + 2) (by unfold counterBase; omega))).trans hinv.header_M
+  · exact (hupd _ (hne_lt _ (seedAddr_lt_counterBase r.isLt))).trans (hinv.seeds_mem r)
+  · by_cases heq : counterAddr base d M r.val j.val = counterAddr base d M k j₀.val
+    · obtain ⟨hrk, hjj⟩ := counterAddr_inj j.isLt j₀.isLt heq
       obtain rfl : r = ⟨k, hk⟩ := Fin.ext hrk
-      exact heq rfl
-    have hiff : (r.val < k + 1 ∧ rowHash w₀ M hM (s.seeds r) u = j) ↔
-        (r.val < k ∧ rowHash w₀ M hM (s.seeds r) u = j) :=
-      ⟨fun ⟨h1, h2⟩ => ⟨Nat.lt_of_le_of_ne (Nat.lt_succ_iff.mp h1) fun h => hnot ⟨h, h2⟩, h2⟩,
-       fun ⟨h1, h2⟩ => ⟨Nat.lt_succ_of_lt h1, h2⟩⟩
-    simp only [hiff]
+      obtain rfl : j = j₀ := Fin.ext hjj
+      simpa [j₀, old] using congrArg (· + c) hmem_old
+    · rw [Data.set_mem, Data.set_mem, Data.write_mem, Data.set_mem, Data.set_mem, Data.set_mem,
+        hupd _ heq, hinv.counters_mem r j]
+      have hnot : ¬(r.val = k ∧ rowHash w₀ M hM (s.seeds r) u = j) := by
+        rintro ⟨hrk, rfl⟩
+        obtain rfl : r = ⟨k, hk⟩ := Fin.ext hrk
+        exact heq rfl
+      have hiff : (r.val < k + 1 ∧ rowHash w₀ M hM (s.seeds r) u = j) ↔
+          (r.val < k ∧ rowHash w₀ M hM (s.seeds r) u = j) :=
+        ⟨fun ⟨h1, h2⟩ => ⟨Nat.lt_of_le_of_ne (Nat.lt_succ_iff.mp h1) fun h => hnot ⟨h, h2⟩, h2⟩,
+         fun ⟨h1, h2⟩ => ⟨Nat.lt_succ_of_lt h1, h2⟩⟩
+      simp only [hiff]
+  · rename_i ha _
+    exact (hupd a fun h => ha (h ▸ counterAddr_mem_footprint hk j₀.isLt)).trans (hinv.modifies a ha)
 
 private theorem updateLoopCode_exec {base d w₀ M w k c : ℕ}
     (hw₀ : 0 < w₀) (hM : M ≤ w₀) (hw : 2 * w₀ ≤ w) (hfit : Fits w (base + sketchSpace d M))
@@ -495,28 +492,29 @@ private theorem queryBodyCode_exec {base d w₀ M w k : ℕ}
   rw [queryBodyCode]
   refine WP.seq (WP.of_execWithin hhash.within ?_)
   rcases Nat.eq_zero_or_pos k with rfl | hkpos
-  · wram_exec [hinv.cur_eq, hinv.zero_eq, hinv.one_eq, hinv.rowPtr_eq, hinv.width_eq, hmem_v]
-    exact ⟨hk, hinv.mem_eq, by wram_simp [hinv.base_eq], by wram_simp [hinv.key_eq],
-      by wram_simp [hinv.zero_eq], by wram_simp [hinv.one_eq], by wram_simp [hinv.d_eq],
-      by wram_simp [hinv.mask_eq], by wram_simp [hinv.shift_eq], by wram_simp [hinv.width_eq],
-      by wram_simp [Nat.zero_mul, Nat.one_mul], by wram_simp,
-      fun _ => by wram_simp; change v = minRows f 1; simp [minRows, hv_f]⟩
+  · wram_exec * []
+    struct_frame hinv
+    · exact hk
+    · wram_simp [Nat.zero_mul, Nat.one_mul]
+    · intro _
+      wram_simp
+      simp [f, minRows, hv_f]
   · have hans : x.regs rAns = minRows f k := hinv.ans_eq hkpos
-    wram_exec [hinv.cur_eq, hinv.zero_eq, hinv.one_eq, hinv.rowPtr_eq, hinv.width_eq, hans, hmem_v]
-    · exact ⟨hk, hinv.mem_eq, by wram_simp [hinv.base_eq], by wram_simp [hinv.key_eq],
-        by wram_simp [hinv.zero_eq], by wram_simp [hinv.one_eq], by wram_simp [hinv.d_eq],
-        by wram_simp [hinv.mask_eq], by wram_simp [hinv.shift_eq], by wram_simp [hinv.width_eq],
-        by wram_simp [Nat.add_mul, Nat.one_mul, Nat.add_assoc], by wram_simp, fun _ => by
-          wram_simp
-          change v = minRows f (k + 1)
-          rw [minRows_succ_of_pos _ hkpos, ← hv_f, min_eq_right (by omega)]⟩
-    · exact ⟨hk, hinv.mem_eq, by wram_simp [hinv.base_eq], by wram_simp [hinv.key_eq],
-        by wram_simp, by wram_simp [hinv.one_eq], by wram_simp [hinv.d_eq],
-        by wram_simp [hinv.mask_eq], by wram_simp [hinv.shift_eq], by wram_simp [hinv.width_eq],
-        by wram_simp [Nat.add_mul, Nat.one_mul, Nat.add_assoc], by wram_simp, fun _ => by
-          wram_simp [hans]
-          change minRows f k = minRows f (k + 1)
-          rw [minRows_succ_of_pos _ hkpos, ← hv_f, min_eq_left (by omega)]⟩
+    wram_exec * []
+    · struct_frame hinv
+      · exact hk
+      · wram_simp [Nat.add_mul, Nat.one_mul, Nat.add_assoc]
+      · intro _
+        wram_simp
+        rw [show minRows _ (k + 1) = minRows f (k + 1) from rfl,
+          minRows_succ_of_pos _ hkpos, ← hv_f, min_eq_right (by omega)]
+    · struct_frame hinv
+      · exact hk
+      · wram_simp [Nat.add_mul, Nat.one_mul, Nat.add_assoc]
+      · intro _
+        wram_simp [hans]
+        rw [show minRows _ (k + 1) = minRows f (k + 1) from rfl,
+          minRows_succ_of_pos _ hkpos, ← hv_f, min_eq_left (by omega)]
 
 private theorem queryLoopCode_exec {base d w₀ M w k : ℕ}
     (hw₀ : 0 < w₀) (hM : M ≤ w₀) (hw : 2 * w₀ ≤ w) (hfit : Fits w (base + sketchSpace d M))

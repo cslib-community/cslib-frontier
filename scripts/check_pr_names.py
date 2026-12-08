@@ -10,7 +10,8 @@ dropped while the PR evolved, costs a review round. This tool extracts the backt
 Markdown text (the body of PR N fetched with `gh pr view N --json body`, a file, `-` for standard
 input, or the `pull_request` event payload that GitHub Actions stores at `$GITHUB_EVENT_PATH`),
 keeps those that look like Lean names, and reports the ones not declared in the sources of the
-checked-out revision (or of `--root DIR`): `CslibFrontier/`, `CslibFrontierTests/`, `scripts/`, every
+checked-out revision (or of `--root DIR`): `CslibFrontier/`, `CslibFrontierTests/`,
+`CslibFrontierKiCadTests/`, `CslibFrontierResults/`, `scripts/`, every
 package under `.lake/packages` (cslib, Mathlib, Batteries, ...) and, when `lean` is on the path,
 the toolchain's `Init`, `Std` and `Lean` sources. Run it on the PR's head checkout.
 
@@ -30,8 +31,11 @@ The check reads source text, not the compiled environment, and errs towards acce
   and `irreducible_def` names, and the names Lean generates (`.mk`, `.rec`, `.ext_iff`, `.eq_1`,
   ...) count as declarations, as do Mathlib's `to_additive` names (explicit, or by the usual
   `prod`/`sum`, `mul`/`add` translation) and `simps` lemmas (`foo_apply`);
-* `enc_structure eS` declares `eS`, `eSFields` and `eS_apply`, including when the command has
-  explicit parameters; field-specific certificate names are outside this source approximation;
+* `enc_structure eS` declares `eS`, `eSFields` and `eS_apply`, `enc_inductive eT` declares `eT`,
+  `eTPayload`, `eT_apply`, `eT_toSum` and `eT_elim`, `dec_structure eS dS` also declares `dS`,
+  `dec_inductive eT dT eqT` also declares `dT`, `eqT` and `eT_toSum_symm`, and `port_equiv eq`
+  declares `eq` (including with explicit parameters or line breaks); field-specific certificate
+  names are outside this source approximation;
 * field notation on a theorem (`foo_le.trans`, `bar_iff.mp`) counts when the theorem is declared;
 * the module, function and class names of `scripts/*.py` count too, for tooling PRs.
 
@@ -69,12 +73,13 @@ from pathlib import Path
 from proof_lengths import masks
 
 ROOT = Path(__file__).resolve().parents[1]
-LOCAL_DIRS = ("CslibFrontier", "CslibFrontierTests", "CslibFrontierKiCadTests", "scripts")
+LOCAL_DIRS = (
+    "CslibFrontier", "CslibFrontierTests", "CslibFrontierKiCadTests",
+    "CslibFrontierResults", "scripts",
+)
 
 # --- Extracting candidate names from Markdown -----------------------------------------------------
 
-FENCE = re.compile(r"^[ \t]*(`{3,}|~{3,}).*?^[ \t]*\1[ \t]*$", re.M | re.S)
-HTML_COMMENT = re.compile(r"<!--.*?-->", re.S)
 # A backtick span: a run of backticks, content without that run, the same run (CommonMark).
 SPAN = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)", re.S)
 IDENT_CHARS = r"[^\W\d]|_"
@@ -101,12 +106,127 @@ TACTICS = {
     "lake", "mk_all", "lint_style", "checkInitImports", "runLinter", "pull_request",
     "merge_group", "workflow_dispatch", "to_additive", "to_dual", "simps", "irreducible_def",
     "fun_prop", "reducible_and_instances",
+    "enc_structure", "enc_inductive", "dec_structure", "dec_inductive", "port_equiv",
 }
 
 
+_BACKTICK_RUN = re.compile(r"`+")
+
+
+def _fence_marker(line: str) -> tuple[str, int, str] | None:
+    """Return `(char, width, tail)` if `line` starts with >=3 backticks or tildes."""
+    marker = line.lstrip(" \t")
+    if marker[:1] not in ("`", "~"):
+        return None
+    ch = marker[0]
+    tail = marker.lstrip(ch)
+    width = len(marker) - len(tail)
+    return (ch, width, tail) if width >= 3 else None
+
+
+def _is_fence_opener(line: str) -> bool:
+    info = _fence_marker(line)
+    return info is not None and (info[0] == "~" or "`" not in info[2])
+
+
+def _paragraph_end(text: str, start: int) -> int:
+    """End offset of the Markdown paragraph containing `start` (stopping at blank or fence line)."""
+    n = len(text)
+    pos = start
+    while pos < n:
+        nl = text.find("\n", pos)
+        end = n if nl == -1 else nl
+        line = text[pos:end]
+        if not line.strip(" \t") or _is_fence_opener(line):
+            return pos
+        pos = end + 1
+    return n
+
+
 def strip_markdown(text: str) -> str:
-    """The text with fenced code blocks and HTML comments removed."""
-    return FENCE.sub("", HTML_COMMENT.sub("", text))
+    """The text with fenced code blocks and closed HTML comments removed in linear time.
+
+    Balanced inline backtick code spans are skipped outside fences so literal `` `<!--` `` does
+    not start an HTML comment or desynchronize subsequent fenced code blocks."""
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    last_close = text.rfind("-->")
+    out: list[str] = []
+    fence: tuple[str, int] | None = None
+    pos = emit_from = 0
+    line_end = -1
+    n = len(text)
+    para_end = 0
+    runs_by_width: dict[int, list[int]] = {}
+    cursors: dict[int, int] = {}
+    bt = cm = -1
+    bt_line = cm_line = -1
+    while pos < n:
+        if pos > line_end:
+            line_end = text.find("\n", pos)
+            if line_end == -1:
+                line_end = n
+        in_fence = fence is not None
+        if pos == 0 or text[pos - 1] == "\n":
+            info = _fence_marker(text[pos:line_end])
+            if info is not None:
+                ch, width, tail = info
+                if fence is None:
+                    if ch == "~" or "`" not in tail:
+                        fence = (ch, width)
+                elif ch == fence[0] and width >= fence[1] and not tail.strip(" \t"):
+                    fence = None
+        if in_fence or fence is not None:
+            if pos > emit_from:
+                out.append(text[emit_from:pos])
+            out.append(text[line_end:line_end + 1])
+            pos = emit_from = line_end + 1
+            continue
+        if pos + 4 > last_close:
+            pos = line_end + 1
+            continue
+        if bt_line != line_end or (bt != -1 and bt < pos):
+            bt = text.find("`", pos, line_end)
+            bt_line = line_end
+        if cm_line != line_end or (cm != -1 and cm < pos):
+            cm = text.find("<!--", pos, line_end)
+            cm_line = line_end
+        if cm != -1 and (bt == -1 or cm < bt):
+            if cm + 4 <= last_close:
+                end = text.find("-->", cm + 4)
+                out.append(text[emit_from:cm])
+                out.append("\n" if text.find("\n", cm, end) != -1 else " ")
+                pos = emit_from = end + 3
+                continue
+            pos = line_end + 1
+            continue
+        if bt != -1:
+            bt_end = bt + 1
+            while bt_end < line_end and text[bt_end] == "`":
+                bt_end += 1
+            width = bt_end - bt
+            if bt >= para_end:
+                para_end = _paragraph_end(text, line_end + 1) if line_end < n else n
+                runs_by_width = defaultdict(list)
+                cursors = {}
+                for m in _BACKTICK_RUN.finditer(text, bt, para_end):
+                    runs_by_width[m.end() - m.start()].append(m.start())
+            runs = runs_by_width.get(width)
+            cur = cursors.get(width, 0)
+            if runs is not None:
+                while cur < len(runs) and runs[cur] < bt_end:
+                    cur += 1
+                cursors[width] = cur
+            if runs is not None and cur < len(runs):
+                close_end = runs[cur] + width
+                cursors[width] = cur + 1
+                pos = close_end
+                continue
+            pos = bt_end
+            continue
+        pos = line_end + 1
+    if emit_from < n:
+        out.append(text[emit_from:])
+    return "".join(out)
 
 
 def extract_tokens(text: str) -> list[str]:
@@ -146,26 +266,37 @@ def is_candidate(token: str) -> bool:
 
 # --- Reading declarations from Lean sources -------------------------------------------------------
 
-MODIFIERS = (r"(?:(?:private|protected|public|noncomputable|partial|unsafe|nonrec|scoped|local|"
-             r"meta)\s+)*")
-ATTRS = r"(?:@\[[^\]]*\]\s*)*"
+MODIFIERS = (r"(?:(?:private|protected|public|noncomputable|partial|unsafe|nonrec|"
+             r"scoped(?:[ \t]*\[[^\]]*\])?|local|meta)\s+)*")
 IDENT = r"[^\s:({\[⦃⟨,|@]+"
 DECL = re.compile(
-    rf"^\s*{ATTRS}{MODIFIERS}(theorem|lemma|def|abbrev|instance|axiom|opaque|irreducible_def|"
+    rf"^{MODIFIERS}(theorem|lemma|def|abbrev|instance|axiom|opaque|irreducible_def|"
     rf"class\s+inductive|structure|class|inductive|coinductive|alias)\s+(.*)$")
-ENC_STRUCTURE = re.compile(rf"^\s*{ATTRS}{MODIFIERS}enc_structure(?:\s+(.*))?$")
+CUSTOM_DECL_CMD = re.compile(
+    rf"^{MODIFIERS}(enc_structure|enc_inductive|dec_structure|dec_inductive|port_equiv)"
+    r"(?![\w'!?])(?:\s+(.*))?$")
+_CUSTOM_DECL_SPECS: dict[str, tuple[tuple[str, ...], ...]] = {
+    "enc_structure": (("", "Fields", "_apply"),),
+    "enc_inductive": (("", "Payload", "_apply", "_toSum", "_elim"),),
+    "dec_structure": (("", "Fields", "_apply"), ("",)),
+    "dec_inductive": (("", "Payload", "_apply", "_toSum", "_toSum_symm", "_elim"), ("",), ("",)),
+    "port_equiv": (("",),),
+}
 SCOPE_NAME = r"(?:[^ \t«\n]|«[^»\n]*»)+"
 PREFIX_CMD = re.compile(
     r"^(?:open(?:[ \t]+scoped)?|set_option|attribute|universe|variable|include|omit)(?![\w'!?])")
 IN_OR_BRACKET = re.compile(r"[([{⟨⦃)\]}⟩⦄]|(?<![\w'!?«.`])in(?![\w'!?»])")
 NAMESPACE = re.compile(rf"^\s*namespace(?![\w'!?])\s+({SCOPE_NAME})")
 SECTION = re.compile(
-    rf"^\s*{ATTRS}{MODIFIERS}(?:(section)(?![\w'!?])(?:[ \t]+({SCOPE_NAME}))?|mutual(?![\w'!?]))")
+    rf"^{MODIFIERS}(?:(section)(?![\w'!?])(?:[ \t]+({SCOPE_NAME}))?|mutual(?![\w'!?]))")
 END = re.compile(rf"^\s*end(?![\w'!?])(?:[ \t]+({SCOPE_NAME}))?")
 TO_ADDITIVE = re.compile(r"to_additive\b((?:\s*\([^)]*\))*)\s+(?:existing\s+)?([^\s\"\]\[,()]+)")
-SYNTAX_KEYWORD = re.compile(r"^\s*" + ATTRS + MODIFIERS +
+SYNTAX_KEYWORD = re.compile(rf"^{MODIFIERS}"
                             r"(?:syntax|macro|elab|elab_rules|macro_rules)\b.*?\"([\w!?']+)")
+FIELD_DECL = re.compile(rf"^{MODIFIERS}[({{\[⦃]?\s*((?:{IDENT}\s+)*?{IDENT})\s*"
+                        r"(?:::|:=|:|\(|\{|\[|⦃)")
 SIMPS_SUFFIX = re.compile(r"^(.+?)_(?:symm_apply|apply|coe|toFun|invFun|fst|snd|val|mk)$")
+GENERATED_ENC_SUFFIX = re.compile(r"^(.+?)(?:Fields|Payload|_toSum_symm|_toSum|_elim)$")
 GENERATED = {"mk", "rec", "recOn", "casesOn", "noConfusion", "noConfusionType", "ext", "ext_iff",
              "inj", "injEq", "inj_iff", "eq_def", "sizeOf_spec", "below", "brecOn", "induct",
              "ctorIdx", "match_1", "proof_1", "out", "elim", "mk_iff", "fun_cases", "eq_iff"}
@@ -191,6 +322,12 @@ class Declarations:
         for k in range(1, len(parts)):
             self.namespaces.add(".".join(parts[:k]))
 
+    def merge(self, other: Declarations) -> None:
+        for last, names in other.by_last.items():
+            self.by_last[last].update(names)
+        self.namespaces.update(other.namespaces)
+        self.keywords.update(other.keywords)
+
     def declared(self, token: str) -> bool:
         """Whether `token` names a declaration, as a full name or a dotted suffix of one."""
         last = token.rsplit(".", 1)[-1]
@@ -205,6 +342,58 @@ class Declarations:
 def first_ident(rest: str) -> str | None:
     match = re.match(IDENT, rest.strip())
     return match.group(0) if match else None
+
+
+def _attrs_end(line: str, start: int = 0) -> int:
+    """Offset after leading whitespace and balanced `@[...]` attribute blocks (linear time)."""
+    n = len(line)
+    pos = start
+    while pos < n and line[pos].isspace():
+        pos += 1
+    while pos + 1 < n and line[pos] == "@" and line[pos + 1] == "[":
+        depth = 1
+        j = pos + 2
+        while j < n and depth > 0:
+            ch = line[j]
+            if ch == "[":
+                depth += 1
+            elif ch == "]":
+                depth -= 1
+            j += 1
+        if depth != 0:
+            break
+        while j < n and line[j].isspace():
+            j += 1
+        pos = j
+    return pos
+
+
+def _strip_attrs(line: str) -> str:
+    """Strip leading whitespace and balanced `@[...]` attribute blocks."""
+    return line[_attrs_end(line):]
+
+
+def _leading_idents(rest: str, limit: int) -> tuple[list[str], bool]:
+    """Collect up to `limit` leading identifiers from `rest` before `:`, binders, or `where`."""
+    found: list[str] = []
+    pos = 0
+    n = len(rest)
+    while len(found) < limit:
+        while pos < n and rest[pos].isspace():
+            pos += 1
+        if pos >= n:
+            return found, False
+        if rest[pos] in ":({[⦃⟨,|@":
+            return found, True
+        m = re.match(IDENT, rest[pos:])
+        if not m:
+            return found, True
+        tok = m.group(0)
+        if tok == "where":
+            return found, True
+        found.append(tok)
+        pos += m.end()
+    return found, True
 
 
 def _split_scope_name(name: str) -> list[str]:
@@ -253,7 +442,7 @@ def parse_source(text: str, decls: Declarations) -> None:
     member_base_indent = 0
     member_indent: int | None = None
     awaiting_where = False
-    awaiting_encoder = False
+    pending_custom: tuple[str, list[str]] | None = None
 
     def prefix() -> str:
         return ".".join(s for s in stack if s)
@@ -263,9 +452,18 @@ def parse_source(text: str, decls: Declarations) -> None:
             return name
         return f"{prefix()}.{name}" if prefix() else name
 
+    def emit_custom(cmd: str, names: list[str]) -> None:
+        for name, suffixes in zip(names, _CUSTOM_DECL_SPECS[cmd]):
+            if NAME.match(name):
+                for suffix in suffixes:
+                    decls.add(full(name + suffix))
+
     # `code` masks comments only (needed for syntax keyword literals and `to_additive` docstrings);
     # `syntax` also masks string/char literals so embedded keywords like `end ...` cannot pop scopes.
-    code, syntax = masks(text)
+    try:
+        code, syntax = masks(text)
+    except ValueError:
+        return
     for raw, masked in zip(code.splitlines(), syntax.splitlines()):
         line = masked.rstrip()
         if not line.strip():
@@ -273,9 +471,14 @@ def parse_source(text: str, decls: Declarations) -> None:
         indent = len(line) - len(line.lstrip())
         raw_line = raw.rstrip()
         raw_indent = len(raw_line) - len(raw_line.lstrip())
-        keyword = SYNTAX_KEYWORD.match(raw_line)
-        if keyword and raw_indent < len(masked) and masked[raw_indent] != " ":
-            decls.keywords.add(keyword.group(1))
+        # Scan balanced `@[...]` on `masked` (strings/comments blanked) starting at `raw_indent`
+        # so leading string literals fail `masked[raw_indent] != " "` and `]` inside strings in
+        # attributes cannot split them.
+        if raw_indent < len(masked) and masked[raw_indent] != " ":
+            attr_off = _attrs_end(masked, raw_indent)
+            keyword = SYNTAX_KEYWORD.match(raw_line[attr_off:]) if attr_off < len(raw_line) else None
+            if keyword and attr_off < len(masked) and masked[attr_off] != " ":
+                decls.keywords.add(keyword.group(1))
         for attr in TO_ADDITIVE.finditer(raw_line):
             if attr.start() < len(masked) and masked[attr.start()] != " ":
                 name = attr.group(2)
@@ -298,25 +501,43 @@ def parse_source(text: str, decls: Declarations) -> None:
             if member_indent is None:
                 member_indent = indent
             if indent == member_indent:
-                fields = re.match(rf"^\s*(?:\|\s*)?{ATTRS}{MODIFIERS}[({{\[⦃]?\s*"
-                                  rf"((?:{IDENT}\s+)*?{IDENT})\s*"
-                                  r"(?:::|:=|:|\(|\{|\[|⦃)", line)
+                field_body = line.lstrip()
+                if field_body.startswith("|"):
+                    field_body = field_body[1:]
+                fields = FIELD_DECL.match(_strip_attrs(field_body))
                 if fields:
                     for name in fields.group(1).split():
                         decls.add(f"{member_of}.{name}")
             continue
         # Respect the member/body context above before recognizing a command. Generated names
         # need its header, including when only a companion name was searched.
-        cmd_line = _strip_in_prefixes(line)
-        encoding = ENC_STRUCTURE.match(cmd_line)
-        if awaiting_encoder or encoding:
-            rest = cmd_line if awaiting_encoder else encoding.group(1) or ""
-            name = first_ident(rest)
-            awaiting_encoder = name is None
+        cmd_line = _strip_attrs(_strip_in_prefixes(line))
+        if pending_custom is not None and (
+            DECL.match(cmd_line)
+            or NAMESPACE.match(cmd_line)
+            or SECTION.match(cmd_line)
+            or END.match(cmd_line)
+            or CUSTOM_DECL_CMD.match(cmd_line)
+        ):
+            emit_custom(*pending_custom)
+            pending_custom = None
+        custom = None if pending_custom is not None else CUSTOM_DECL_CMD.match(cmd_line)
+        if pending_custom is not None or custom is not None:
+            if pending_custom is not None:
+                cmd, acc = pending_custom
+                rest = cmd_line
+            else:
+                assert custom is not None
+                cmd, acc, rest = custom.group(1), [], custom.group(2) or ""
+            need = len(_CUSTOM_DECL_SPECS[cmd]) - len(acc)
+            more, done = _leading_idents(rest, need)
+            acc.extend(more)
             member_of, member_indent, awaiting_where = None, None, False
-            if name and NAME.match(name):
-                for suffix in ("", "Fields", "_apply"):
-                    decls.add(full(name + suffix))
+            if done or len(acc) >= len(_CUSTOM_DECL_SPECS[cmd]):
+                emit_custom(cmd, acc)
+                pending_custom = None
+            else:
+                pending_custom = (cmd, acc)
             continue
         if m := NAMESPACE.match(cmd_line):
             for part in _split_scope_name(m.group(1)):
@@ -370,6 +591,8 @@ def parse_source(text: str, decls: Declarations) -> None:
         else:
             member_kind = "where"
             awaiting_where = not re.search(r"(^|\s)where\s*$", rest)
+    if pending_custom is not None:
+        emit_custom(*pending_custom)
 
 
 # --- Finding the sources --------------------------------------------------------------------------
@@ -544,8 +767,8 @@ def search_words(token: str) -> set[str]:
     bare = token.lstrip(".").removeprefix("_root_.")
     last = bare.rsplit(".", 1)[-1]
     words = {last.rstrip("'!?")}
-    if last.endswith("Fields") and last != "Fields":
-        words.add(last.removesuffix("Fields"))
+    if m := GENERATED_ENC_SUFFIX.match(last):
+        words.add(m.group(1))
     if m := SIMPS_SUFFIX.match(last):
         words.add(m.group(1))
     if re.fullmatch(r"to[A-Z]\w*", last):  # `extends Inhabited` declares `toInhabited`
@@ -795,9 +1018,13 @@ def check(text: str, root: Path = ROOT, core: bool = True, base: str | None = No
                 texts[path] = path.read_text(encoding="utf-8", errors="replace")
             except OSError:
                 continue
-            parse_source(texts[path], decls)
             if str(path).startswith(local_roots):
-                parse_source(texts[path], local)
+                parsed = Declarations()
+                parse_source(texts[path], parsed)
+                decls.merge(parsed)
+                local.merge(parsed)
+            else:
+                parse_source(texts[path], decls)
 
     def resolve_against(candidates: list[str], search_roots: list[Path],
                         known_modules: set[str]) -> list[str]:

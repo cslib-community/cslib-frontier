@@ -169,8 +169,7 @@ theorem two_mul_reducedChunkBits_lt_of_fits_space {w base w₀ b b' k : ℕ}
     simp [reducedPackShift, ← heq, Nat.div_self hc_pos]
   have htw : tableWords w w₀ b b' = 2 ^ w := by
     simp [tableWords, reducedTableWords, hp0, heq]
-  dsimp only [space, Fits] at hfit
-  omega
+  wram_omega
 
 /-- Deterministic precomputed table invariant at `tabBase base w₀ b b' k`: every table word is
 `< 2 ^ (2 ^ p * (2 * c))` and every `2 * c`-bit slice `idx < 2 ^ (2 * c)` stores

@@ -252,19 +252,18 @@ theorem eval_exec_aeProtocol_of_nonempty {Q R : Type} (E : SymmetricCipher)
           else PMF.pure (RealAEState.partyStep E κ i inp s)).support :=
         Eq.mp (congrArg (fun μ => (y1, y2) ∈ μ.support)
           (closeEval_real_handle E C κ (.inl (i, inp)) s)) hy
-      by_cases hiC : i ∈ C <;> simp only [hiC, ↓reduceIte] at hy'
-      · cases (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hy')).2; exact hs
-      · cases (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hy')).2
+      supp_cases hy' with ⟨_, _, rfl⟩ | ⟨_, hy'⟩
+      · exact hs
+      · supp_cases hy' [Prod.ext_iff]
         exact corruptInv_partyStep E κ i inp s hs
     · have hy' : (y1, y2) ∈ (if i ∈ C then PMF.pure (.inl (RealAEState.partyStep E κ i inp s).1,
             (RealAEState.partyStep E κ i inp s).2)
           else PMF.pure (.inl none, s)).support :=
         Eq.mp (congrArg (fun μ => (y1, y2) ∈ μ.support)
           (closeEval_real_handle E C κ (.inr (.inl (i, inp))) s)) hy
-      by_cases hiC : i ∈ C <;> simp only [hiC, ↓reduceIte] at hy'
-      · cases (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hy')).2
-        exact corruptInv_partyStep E κ i inp s hs
-      · cases (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hy')).2; exact hs
+      supp_cases hy' with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩
+      · exact corruptInv_partyStep E κ i inp s hs
+      · exact hs
     · have hy' : (y1, y2) ∈
           ((RealAEState.netStep E κ C nq s).eval.map fun r => (.inr r.1, r.2)).support :=
         Eq.mp (congrArg (fun μ => (y1, y2) ∈ μ.support)
@@ -285,9 +284,7 @@ theorem eval_exec_aeProtocol_of_nonempty {Q R : Type} (E : SymmetricCipher)
       aeSimOf, aeProtocol, IdealFunctionality.toProtocol, faeFixedLen, fae, corruptRep,
       corruptAEState, hC, pmf_norm]; rfl
   · intro s hs
-    simp only [corruptRouter, aeProtocol, ProbComp.eval_bind, ProbComp.eval_pure] at hs
-    obtain ⟨k, hk, heq⟩ := (PMF.mem_support_bind_iff _ _ _).mp hs
-    obtain rfl := (PMF.mem_support_pure_iff _ _).mp heq
+    supp_cases hs [corruptRouter, aeProtocol] with ⟨k, hk, rfl⟩
     exact ⟨keyLenBound_ge E κ k hk, fun _ h => by simp at h⟩
 
 /-! ### Honest case (`C = ∅`): reply-fit helpers and lowered-oracle simulation -/

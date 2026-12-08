@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.PropagationTime.Layout
-import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Data.List.GetD
@@ -141,13 +140,8 @@ private theorem initSetup_spec {L w : ℕ} (g : Graph (Fin L → Fin L))
       y.regs rStride = L + 2 ∧ y.regs rN = g.vertices ∧ y.regs rE = g.edges.length ∧
       y.regs rEdgeBase = 4 ∧ y.regs rOuterIdx = 0 ∧
       y.mem = (Data.init (encode g) : Data 34).mem := by
-  have hfit_hb : Fits w (headBase g + L + 2) := fits_top hw (by wram_omega)
-  have : Fits w 4 := hfit_hb.of_le (by wram_omega)
-  have : Fits w 3 := hfit_hb.of_le (by wram_omega)
-  have : Fits w 2 := hfit_hb.of_le (by wram_omega)
-  have : Fits w 1 := hfit_hb.of_le (by wram_omega)
-  have : Fits w (L + 2) := hfit_hb.of_le (by wram_omega)
-  wram_exec [initSetupCode, Data.init_regs, hinp.mem1, hinp.mem2, hinp.mem3]
+  have htop := fits_top hw le_rfl
+  wram_exec * [initSetupCode, Data.init_regs]
   wram_simp
 
 private theorem layoutSetupA_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (x : Data 34)
@@ -160,15 +154,8 @@ private theorem layoutSetupA_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (x :
       y.regs rStride = L + 2 ∧ y.regs rN = slots g ∧ y.regs rE = g.edges.length ∧
       y.regs rEdgeBase = 4 ∧ y.regs rHeadBase = headBase g ∧ y.regs rNodeBase = nodeBase g ∧
       y.regs rVisBase = visBase g ∧ y.regs rTabBase = tabBase g ∧ y.mem = x.mem := by
-  have : Fits w 4 := fits_top hw (by wram_omega)
-  have : Fits w (3 + g.edges.length * (L + 2) + 1) := fits_top hw (by wram_omega)
-  have : Fits w (3 + g.edges.length * (L + 2) + 1 + slots g) := fits_top hw (by wram_omega)
-  have : Fits w (4 * g.edges.length) := fits_top hw (by wram_omega)
-  have : Fits w (3 + g.edges.length * (L + 2) + 1 + slots g + 4 * g.edges.length) :=
-    fits_top hw (by wram_omega)
-  have : Fits w (3 + g.edges.length * (L + 2) + 1 + slots g + 4 * g.edges.length + slots g) :=
-    fits_top hw (by wram_omega)
-  wram_exec [layoutSetupA, hz0, hz1, hzN, hzE, hm0]
+  have htop := fits_top hw le_rfl
+  wram_exec * [layoutSetupA]
   refine ⟨by wram_simp [hz0], by wram_simp [hz1], by wram_simp [hz2], by wram_simp [hzL],
     by wram_simp [hzSt], by wram_simp [hzN], by wram_simp [hzE], by wram_simp [hzEB],
     by wram_simp; wram_omega, by wram_simp; wram_omega,
@@ -183,13 +170,8 @@ private theorem layoutSetupB_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (x :
     (hw : Fits w (wordBound g)) :
     ∃ y, ExecWithin w layoutSetupB x y 8 ∧
       ConstRegs g y ∧ y.regs rNodeFree = nodeBase g ∧ y.regs rOuterIdx = 0 ∧ y.mem = x.mem := by
-  have : Fits w (slots g * L) := fits_top hw (by wram_omega)
-  have : Fits w (tabBase g + slots g * L) := fits_top hw (by wram_omega)
-  have : Fits w (tabBase g + slots g * L + L) := fits_top hw (by wram_omega)
-  have : Fits w (tabBase g + slots g * L + L + L) := fits_top hw (by wram_omega)
-  have : Fits w (tabBase g + slots g * L + L + L + slots g) := fits_top hw (by wram_omega)
-  have : Fits w (tabBase g + slots g * L + L + L + slots g + slots g) := fits_top hw (by wram_omega)
-  wram_exec [layoutSetupB, hz0, hzL, hzN, hzNB, hzTB]
+  have htop := fits_top hw le_rfl
+  wram_exec * [layoutSetupB]
   refine ⟨?_, by wram_simp, by wram_simp, by wram_simp⟩
   apply ConstRegs.mk <;>
     wram_simp [hz0, hz1, hz2, hzL, hzSt, hzN, hzE, hzEB, hzHB, hzNB, hzVB, hzTB]
@@ -201,44 +183,37 @@ theorem slotsSetup_spec {L w : ℕ} (g : Graph (Fin L → Fin L))
         (Data.init (encode g)) y (16 * g.edges.length + 30) ∧
       ConstRegs g y ∧ InputAt g y.mem ∧ y.regs rNodeFree = nodeBase g ∧
       y.regs rOuterIdx = 0 ∧ ∀ a, headBase g ≤ a → y.mem a = 0 := by
-  have hwb := outBaseAddr_lt_wordBound g
-  have hewb := edges_lt_wordBound g
+  have htop := fits_top hw le_rfl
   obtain ⟨hinp, hzero_above⟩ := inputAt_init g
   let Pslots (k : ℕ) (x : Data 34) : Prop :=
-    x.regs rZero = 0 ∧ x.regs rOne = 1 ∧ x.regs rTwo = 2 ∧ x.regs rL = L ∧
-    x.regs rStride = L + 2 ∧ x.regs rN = slotsPrefix g k ∧ x.regs rE = g.edges.length ∧
-    x.regs rEdgeBase = 4 ∧ x.mem = (Data.init (encode g) : Data 34).mem
+    x.regs rN = slotsPrefix g k ∧ x.mem = (Data.init (encode g) : Data 34).mem
   obtain ⟨x1, hx1, hz0, hz1, hz2, hzL, hzSt, hzN0, hzE, hzEB, hzIdx0, hx1m⟩ :=
     initSetup_spec (w := w) g hinp hw
-  obtain ⟨x2, hx2, ⟨hz0', hz1', hz2', hzL', hzSt', hzN', hzE', hzEB', hx2m⟩, _⟩ :=
-    ExecWithin.loop_count (w := w) (index := rOuterIdx) (limit := rE) (body := slotsBody)
-      (N := g.edges.length) (T := 14) Pslots
-      (fun y hy => hy.2.2.2.2.2.2.1)
-      (fun y hy hlt => by
-        obtain ⟨h0, h1, h2, hL, hSt, hN, hE, hEB, hmem⟩ := hy
-        set k := y.regs rOuterIdx with hk_reg
-        have hsrc_mem : y.mem (4 + k * (L + 2)) = g.edges[k].src := hmem ▸ hinp.edge_src k hlt
-        have hdst_mem : y.mem (4 + k * (L + 2) + 1) = g.edges[k].dst := hmem ▸ hinp.edge_dst k hlt
-        have hs_lt : g.edges[k].src < slots g := src_lt_slots (List.getElem_mem hlt)
-        have hd_lt : g.edges[k].dst < slots g := dst_lt_slots (List.getElem_mem hlt)
-        have hed := edge_end_le_wordBound hlt
-        have : Fits w (k * (L + 2)) := hw.of_le (by omega)
-        have : Fits w (4 + k * (L + 2)) := hw.of_le (by omega)
-        have : Fits w (4 + k * (L + 2) + 1) := hw.of_le (by omega)
-        have : Fits w (g.edges[k].src + 1) := hw.of_le (by omega)
-        have : Fits w (g.edges[k].dst + 1) := hw.of_le (by omega)
-        have : Fits w (k + 1) := hw.of_le (by omega)
-        wram_exec [slotsBody, h0, h1, h2, hL, hSt, hN, hE, hEB, hk_reg.symm, hsrc_mem, hdst_mem]
-        all_goals
-          refine ⟨⟨by wram_simp [h0], by wram_simp [h1], by wram_simp [h2], by wram_simp [hL],
-            by wram_simp [hSt], ?_, by wram_simp [hE], by wram_simp [hEB],
-            by wram_simp [hmem]⟩, by wram_simp⟩
-          wram_simp [hN]
-          rw [slotsPrefix_succ g hlt]
-          omega)
-      (by rw [hzIdx0]; exact Nat.zero_le _)
-      (by rw [hzIdx0]; exact ⟨hz0, hz1, hz2, hzL, hzSt, hzN0, hzE, hzEB, hx1m⟩)
-  rw [hzIdx0, Nat.sub_zero] at hx2
+  obtain ⟨x2, hx2, hz0', hz1', hz2', hzL', hzSt', hzN', hzE', hzEB', hx2m⟩ :
+      ∃ x2, ExecWithin w slotsLoop x1 x2 (g.edges.length * 16 + 2) ∧
+        x2.regs rZero = 0 ∧ x2.regs rOne = 1 ∧ x2.regs rTwo = 2 ∧ x2.regs rL = L ∧
+        x2.regs rStride = L + 2 ∧ x2.regs rN = slotsPrefix g g.edges.length ∧
+        x2.regs rE = g.edges.length ∧ x2.regs rEdgeBase = 4 ∧
+        x2.mem = (Data.init (encode g) : Data 34).mem := by
+    refine WP.exists_execWithin ?_
+    unfold slotsLoop
+    refine WP.loop_count (N := g.edges.length) (T := 14) Pslots (by decide) hzE
+      (by omega) ⟨by simpa [hzIdx0, slotsPrefix] using hzN0, hx1m⟩
+      (fun k hlt regs m hidx ⟨hN, hmem⟩ => ?_) (fun regs m _ ⟨hN, hmem⟩ => ?_)
+    · wram_simp at hidx hN hmem
+      have hsrc_mem : m (4 + k * (L + 2)) = g.edges[k].src := hmem ▸ hinp.edge_src k hlt
+      have hdst_mem : m (4 + k * (L + 2) + 1) = g.edges[k].dst := hmem ▸ hinp.edge_dst k hlt
+      have hs_lt : g.edges[k].src < slots g := src_lt_slots (List.getElem_mem hlt)
+      have hd_lt : g.edges[k].dst < slots g := dst_lt_slots (List.getElem_mem hlt)
+      have hed := edge_end_le_headBase hlt
+      wram_exec * [slotsBody, hidx, hsrc_mem, hdst_mem]
+      all_goals
+        refine ⟨by wram_simp, ?_, by wram_simp [hmem]⟩
+        wram_simp [hN]
+        rw [slotsPrefix_succ g hlt]
+        omega
+    · wram_simp [hz0, hz1, hz2, hzL, hzSt, hzE, hzEB] at hN hmem ⊢
+      exact ⟨by omega, hN, hmem⟩
   obtain ⟨x3, hx3, ha0, ha1, ha2, haL, haSt, haN, haE, haEB, haHB, haNB, haVB, haTB, hx3m⟩ :=
     layoutSetupA_spec (w := w) g x2 hz0' hz1' hz2' hzL' hzSt'
       (by simpa only [slotsPrefix, List.take_length, slots] using hzN') hzE' hzEB'
@@ -293,13 +268,11 @@ private theorem prependToSlot_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (sl
           ((bs.set u (g.edges[j] :: bs.getD u [])).getD v [])) ∧
       ∀ a, visBase g ≤ a → y.mem a = 0 := by
   have hprep := prepend_adjChain hlen hu hj hlo hbs
-  have : Fits w (headBase g + u) := fits_top hw (by wram_omega)
-  have : Fits w (x.regs rNodeFree + 1) := fits_top hw (by wram_omega)
-  have : Fits w (x.regs rNodeFree + 2) := fits_top hw (by wram_omega)
+  have htop := fits_top hw le_rfl
   have hnb : headBase g + slots g ≤ x.regs rNodeFree := hlo
   apply WP.exists_execWithin
   rcases hsr with rfl | rfl <;>
-  · wram_exec [prependToSlot, hC.one, hC.two, hC.headB, hslot, hj_reg]
+  · wram_exec * [prependToSlot]
     refine ⟨by wram_simp, hinp.frame fun a ha => ?_, by wram_simp; exact hprep, fun a ha => ?_⟩ <;>
       simp only [Data.write_mem, Data.set_mem, Function.update_apply]
     · split_ifs <;> omega
@@ -316,8 +289,7 @@ theorem bucketsLoop_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) {x : Data 34}
       ConstRegs g y ∧ InputAt g y.mem ∧ BucketsAt g y.mem ∧
       ∀ a, visBase g ≤ a → y.mem a = 0 := by
   have hC := hc
-  have hwb := outBaseAddr_lt_wordBound g
-  have hewb := edges_lt_wordBound g
+  have htop := fits_top hw le_rfl
   let bsAt (k : ℕ) := buckets (slots g) (g.edges.drop (g.edges.length - k))
   have hbs_len : ∀ k ≤ g.edges.length, (bsAt k).length = slots g := fun k _ =>
     (buckets_spec (slots g) _ fun e he => by
@@ -352,15 +324,11 @@ theorem bucketsLoop_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) {x : Data 34}
     have hd_lt : g.edges[j].dst < slots g := dst_lt_slots (List.getElem_mem hj)
     have hlen_k := hbs_len _ hk'.le
     have hfree : v rNodeFree + 4 ≤ visBase g := by simp only [visBase]; omega
-    have hed := edge_end_le_wordBound hj
-    obtain ⟨_, _, _, _⟩ : Fits w (j * (L + 2)) ∧ Fits w (4 + j * (L + 2)) ∧
-        Fits w (4 + j * (L + 2) + 1) ∧ Fits w (v rOuterIdx + 1) :=
-      ⟨hw.of_le (by omega), hw.of_le (by omega), hw.of_le (by omega), hw.of_le (by omega)⟩
-    wram_exec [bucketsBody, bucketsHead, hC.one, hC.stride, hC.regE, hC.edgeB, hj_def.symm,
-      hinp'.edge_src j hj, hinp'.edge_dst j hj]
+    have hed := edge_end_le_headBase hj
+    wram_exec * [bucketsBody, bucketsHead, hj_def.symm, hinp'.edge_src j hj, hinp'.edge_dst j hj]
     wram_call (prependToSlot_spec (w := w) g rSrc _ (bsAt (v rOuterIdx)) g.edges[j].src j
       (Or.inl rfl) ..) framed with v₁ m₁ ⟨hnf₁, hinp₁, hadj₁, hz₁⟩
-    wram_exec [hC.one]
+    wram_exec * []
     case pos =>
       wram_simp [hnf₁]
       exact ⟨by omega, hinp₁, by omega, by omega, fun u hu => by
@@ -368,7 +336,7 @@ theorem bucketsLoop_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) {x : Data 34}
     wram_call (prependToSlot_spec (w := w) g rDst _ ((bsAt (v rOuterIdx)).set g.edges[j].src
         (g.edges[j] :: (bsAt (v rOuterIdx)).getD g.edges[j].src [])) g.edges[j].dst j (Or.inr rfl)
       (hlen := by rw [List.length_set, hlen_k]) ..) framed with v₂ m₂ ⟨hnf₂, hinp₂, hadj₂, hz₂⟩
-    wram_exec [hC.one]
+    wram_exec * []
     wram_simp [hnf₁, hnf₂]
     refine ⟨by omega, hinp₂, by omega, by omega, fun u hu => ?_, hz₂⟩
     simp only [hbs_next, insertEdge, hc, ↓reduceIte]

@@ -52,52 +52,54 @@ private def toJetTableR1Hom (R : Type*) [CommRing R] (r : ℕ) :
     · exact hp j.val j.isLt
     · rfl
 
+private abbrev fromJetTableR1 (R : Type*) [CommRing R] (r : ℕ) (A : JetTable r 1 R) :
+    Truncated R r :=
+  mk r (∑ j : Fin r, C (A j 0) * X ^ (j : ℕ))
+
+private theorem toJetTableR1Hom_mk (R : Type*) [CommRing R] (r : ℕ) (p : R[X]) :
+    toJetTableR1Hom R r (mk r p) = JetTable.ofPolyZ r 1 p := by
+  rw [toJetTableR1Hom, mk_apply, Ideal.Quotient.lift_mk]
+
+private theorem coeff_sum_jetTableR1 {r : ℕ} (A : JetTable r 1 R) (j : Fin r) :
+    (∑ k : Fin r, C (A k 0) * X ^ (k : ℕ)).coeff (j : ℕ) = A j 0 := by
+  rw [← Polynomial.lcoeff_apply, map_sum]
+  simp only [Polynomial.lcoeff_apply, Polynomial.coeff_C_mul_X_pow]
+  rw [Finset.sum_eq_single j]
+  · simp
+  · intro k _ hkj
+    have hne : (j : ℕ) ≠ (k : ℕ) := fun h => hkj (Fin.ext h.symm)
+    simp only [hne, ↓reduceIte]
+  · intro hnot
+    exact False.elim (hnot (Finset.mem_univ _))
+
+private theorem equivJetTableR1_left_inv (R : Type*) [CommRing R] (r : ℕ) (x : Truncated R r) :
+    fromJetTableR1 R r (toJetTableR1Hom R r x) = x := by
+  induction x using induction_on with
+  | hp p =>
+    rw [fromJetTableR1, toJetTableR1Hom_mk, mk_eq_mk_iff]
+    intro i hi
+    simpa [JetTable.ofPolyZ_apply] using coeff_sum_jetTableR1 (JetTable.ofPolyZ r 1 p) ⟨i, hi⟩
+
+private theorem equivJetTableR1_right_inv (R : Type*) [CommRing R] (r : ℕ) (A : JetTable r 1 R) :
+    toJetTableR1Hom R r (fromJetTableR1 R r A) = A := by
+  ext j u
+  rw [fromJetTableR1, toJetTableR1Hom_mk, JetTable.ofPolyZ_apply, Fin.eq_zero u]
+  simp only [Fin.val_zero, ↓reduceIte, coeff_sum_jetTableR1]
+
 /-- Ring isomorphism between `Truncated R r` and `Cslib.JetTable r 1 R` (`R[z] / (z ^ r)`). -/
 def equivJetTableR1 (R : Type*) [CommRing R] (r : ℕ) :
     Truncated R r ≃+* JetTable r 1 R where
   toFun := toJetTableR1Hom R r
-  invFun := fun A => mk r (∑ j : Fin r, C (A j 0) * X ^ (j : ℕ))
-  left_inv := fun x => by
-    induction x using induction_on with
-    | hp p =>
-      rw [mk_eq_mk_iff]
-      intro i hi
-      have hto : toJetTableR1Hom R r (mk r p) = JetTable.ofPolyZ r 1 p := by
-        rw [toJetTableR1Hom, mk_apply, Ideal.Quotient.lift_mk]
-      rw [hto, ← Polynomial.lcoeff_apply, map_sum]
-      simp only [Polynomial.lcoeff_apply, Polynomial.coeff_C_mul_X_pow]
-      rw [Finset.sum_eq_single ⟨i, hi⟩]
-      · simp [JetTable.ofPolyZ_apply]
-      · intro b _ hbi
-        have hne : i ≠ (b : ℕ) := fun h => hbi (Fin.ext h.symm)
-        simp only [hne, ↓reduceIte]
-      · intro hnot
-        exact False.elim (hnot (Finset.mem_univ _))
-  right_inv := fun A => by
-    ext j u
-    have hu0 : (u : ℕ) = 0 := by omega
-    have hto : toJetTableR1Hom R r (mk r (∑ k : Fin r, C (A k 0) * X ^ (k : ℕ))) =
-        JetTable.ofPolyZ r 1 (∑ k : Fin r, C (A k 0) * X ^ (k : ℕ)) := by
-      rw [toJetTableR1Hom, mk_apply, Ideal.Quotient.lift_mk]
-    rw [hto, JetTable.ofPolyZ_apply]
-    simp only [hu0, ↓reduceIte]
-    rw [← Polynomial.lcoeff_apply, map_sum]
-    simp only [Polynomial.lcoeff_apply, Polynomial.coeff_C_mul_X_pow]
-    rw [Finset.sum_eq_single j]
-    · simp [Fin.eq_zero u]
-    · intro k _ hkj
-      have hne : (j : ℕ) ≠ (k : ℕ) := fun h => hkj (Fin.ext h.symm)
-      simp only [hne, ↓reduceIte]
-    · intro hnot
-      exact False.elim (hnot (Finset.mem_univ _))
+  invFun := fromJetTableR1 R r
+  left_inv := equivJetTableR1_left_inv R r
+  right_inv := equivJetTableR1_right_inv R r
   map_mul' := (toJetTableR1Hom R r).map_mul
   map_add' := (toJetTableR1Hom R r).map_add
 
 @[simp]
 theorem equivJetTableR1_mk (r : ℕ) (p : R[X]) :
-    equivJetTableR1 R r (mk r p) = JetTable.ofPolyZ r 1 p := by
-  change toJetTableR1Hom R r (mk r p) = _
-  rw [toJetTableR1Hom, mk_apply, Ideal.Quotient.lift_mk]
+    equivJetTableR1 R r (mk r p) = JetTable.ofPolyZ r 1 p :=
+  toJetTableR1Hom_mk R r p
 
 @[simp]
 theorem coeff_equivJetTableR1_symm {r : ℕ} (i : ℕ) (A : JetTable r 1 R) :

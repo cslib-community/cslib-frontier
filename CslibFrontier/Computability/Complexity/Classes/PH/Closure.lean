@@ -11,8 +11,7 @@ public import CslibFrontier.Computability.Complexity.Classes.PH
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Primitives
 public import CslibFrontier.Foundations.Order.BooleanSubalgebra
 import CslibFrontier.Computability.Complexity.Reduction.ManyOne
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Union and intersection closure at each level of the polynomial hierarchy
@@ -112,12 +111,8 @@ theorem computableInPolyTime_splitAlternatingBlocks {γ : Type}
   induction ps generalizing W with
   | nil => exact .const ([], [])
   | cons pq ps ih =>
-    have hp := (ComputableInPolyTime.unary_eval pq.1).comp hN
-    have hq := (ComputableInPolyTime.unary_eval pq.2).comp hN
-    have ht := ih (hW.bitsDropWithInput (ComputableInPolyTime.unary_add.comp
-      (hp.prod hq)))
-    exact ((hW.bitsTakeWithInput hp).bitsAppend ht.fst').prod
-      (((hW.bitsDropWithInput hp).bitsTakeWithInput hq).bitsAppend ht.snd')
+    have ht := ih (W := fun x => (W x).drop (pq.1.eval (N x) + pq.2.eval (N x))) (by polytime)
+    polytime [splitAlternatingBlocks]
 
 variable {α : Type} {enc : α ↪ List Bool}
 
@@ -151,14 +146,14 @@ private theorem exists_inter_verifier {q : Bool} {k : ℕ} {A B : Set α}
   obtain ⟨ps, V, hp, hV, hA⟩ := hA
   obtain ⟨qs, W, hq, hW, hB⟩ := hB
   have hlen : ps.length = qs.length := hp.trans hq.symm
-  have hs := computableInPolyTime_splitAlternatingBlocks (ps.zip qs)
-    (by fun_prop : ComputableInPolyTime (fun x : α × List Bool => (enc x.1).length) _ _)
-    (.snd enc encBits)
-  exact ⟨_, _, by simp [hp, hq], ComputableInPolyTime.bool_and.comp
-    ((hV.comp ((ComputableInPolyTime.fst enc encBits).prod hs.fst')).prod
-      (hW.comp ((ComputableInPolyTime.fst enc encBits).prod hs.snd'))),
-    (by simpa only [List.map_fst_zip hlen.le] using hA : IsAlternatingVerifier _ _ _ _ _).inter
+  have hs := computableInPolyTime_splitAlternatingBlocks (encIn := encProd enc encBits) (ps.zip qs)
+    (N := fun x : α × List Bool => (enc x.1).length) (by polytime) (W := Prod.snd) (by polytime)
+  refine ⟨_, _, ?_, ?_,
+    (by simpa only [List.map_fst_zip hlen.le] using hA :
+      IsAlternatingVerifier _ _ ((ps.zip qs).map Prod.fst) _ _).inter
       (by simpa only [List.map_snd_zip hlen.ge] using hB)⟩
+  · simp [hp, hq]
+  · polytime
 
 variable {k : ℕ} {A B : Set α}
 

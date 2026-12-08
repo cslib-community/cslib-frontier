@@ -154,17 +154,15 @@ theorem pageSliceWordOff_mul_add_bitOff (w pageBits pageIdx bitInPage : ℕ) :
 theorem pageSliceWordOff_eq_div {w : ℕ} (hw : 0 < w)
     (pageBits pageIdx bitInPage : ℕ) :
     pageSliceWordOff w pageBits pageIdx bitInPage = (pageIdx * pageBits + bitInPage) / w := by
-  have hmul := pageSliceWordOff_mul_add_bitOff w pageBits pageIdx bitInPage
-  have hlt : pageSliceBitOff w pageBits pageIdx bitInPage < w := Nat.mod_lt _ hw
-  rw [← hmul, Nat.mul_comm _ w, Nat.mul_add_div hw, Nat.div_eq_of_lt hlt, Nat.add_zero]
+  rw [← pageSliceWordOff_mul_add_bitOff w]
+  stride_omega [show pageSliceBitOff w pageBits pageIdx bitInPage < w from Nat.mod_lt _ hw]
 
 /-- `pageSliceBitOff` equals `(pageIdx * pageBits + bitInPage) % w`. -/
 theorem pageSliceBitOff_eq_mod {w : ℕ} (hw : 0 < w)
     (pageBits pageIdx bitInPage : ℕ) :
     pageSliceBitOff w pageBits pageIdx bitInPage = (pageIdx * pageBits + bitInPage) % w := by
-  have hmul := pageSliceWordOff_mul_add_bitOff w pageBits pageIdx bitInPage
-  have hlt : pageSliceBitOff w pageBits pageIdx bitInPage < w := Nat.mod_lt _ hw
-  rw [← hmul, Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt hlt]
+  rw [← pageSliceWordOff_mul_add_bitOff w]
+  stride_omega [show pageSliceBitOff w pageBits pageIdx bitInPage < w from Nat.mod_lt _ hw]
 
 /-- Overflow-free Word-RAM program computing `PageSliceAddr` from
 `((base, (pageBits, pageIdx)), (bitInPage, (width, w)))`. -/

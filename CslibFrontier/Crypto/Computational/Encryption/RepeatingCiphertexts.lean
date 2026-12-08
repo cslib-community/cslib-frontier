@@ -22,6 +22,7 @@ import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Repeating Ciphertexts under Chosen-Plaintext Attack
@@ -164,16 +165,13 @@ theorem isOraclePPT_repeatToCPAAdversary {α : Type} {encOut : α ↪ List Bool}
     intro caller request seen _ result hresult
     unfold repeatWrapperStep at hresult
     split_ifs at hresult with hlenEq
-    · obtain ⟨r, hr, hresult⟩ := OracleComp.mem_supportWith_bind_iff.mp hresult
+    · supp_cases hresult with ⟨r, hr, _, ⟨rawCt, -, rfl⟩, rfl⟩
       have hrLen : r.length = caller.1 := BitString.length_of_mem_support_uniformList <| by
         rwa [← BitString.eval_sampleList, ← ProbOracleComp.support_sample]
-      obtain ⟨c, hc, hresult⟩ := OracleComp.mem_supportWith_bind_iff.mp hresult
-      obtain ⟨rawCt, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hc
-      cases OracleComp.eq_of_mem_supportWith_pure hresult
       refine ⟨trivial, (List.length_take_le _ _).trans (by omega), ?_⟩
       have := List.length_take_le (ctBound caller.1) rawCt
       enc_len [EState, hrLen]
-    · cases OracleComp.eq_of_mem_supportWith_pure hresult
+    · supp_cases hresult
       exact ⟨trivial, by simp, Nat.le_add_right _ _⟩
   unfold repeatToCPAAdversary
   simpa only [bind_pure_comp] using (IsOraclePPTOn.map hrun
@@ -231,20 +229,15 @@ private theorem eval_cpaGame_repeatToCPAAdversary_true {α : Type} (E : Symmetri
         at hstep
       unfold repeatWrapperStep at hstep
       by_cases hq : (q.2.length == n) = true
-      · simp only [hq, ↓reduceIte, runWith_norm, BitString.eval_sampleList, symmetricCPAReplyOn,
-          undelimit_encProd_encBits, dropDelimited_encProd_encBits, pmf_norm,
-          PMF.mem_support_bind_iff] at hstep
-        obtain ⟨r, hr, hstep⟩ := hstep
+      · supp_cases hstep [hq, runWith_norm, BitString.eval_sampleList, symmetricCPAReplyOn,
+          undelimit_encProd_encBits, dropDelimited_encProd_encBits] with
+          ⟨r, hr, _, ⟨rawCt, hrawCt, rfl⟩, rfl, rfl⟩
         have hrLen : r.length = n := BitString.length_of_mem_support_uniformList hr
-        simp only [hrLen, beq_self_eq_true, Bool.and_self, ↓reduceIte, pmf_norm,
-          PMF.mem_support_pure_iff] at hstep
-        obtain ⟨rawCt, hrawCt, heq⟩ := hstep
-        rw [List.take_of_length_le (hctBound k hk r hrLen rawCt hrawCt)] at heq
-        obtain ⟨-, rfl⟩ := Prod.mk.inj heq.symm
+        simp only [hrLen, beq_self_eq_true, Bool.and_self, ↓reduceIte] at hrawCt
+        rw [List.take_of_length_le (hctBound k hk r hrLen rawCt hrawCt)]
         exact List.forall_mem_cons.mpr ⟨⟨hrLen, hrawCt⟩, hseen⟩
-      · simp only [hq, Bool.false_eq_true, ↓reduceIte, runWith_norm,
-          PMF.mem_support_pure_iff] at hstep
-        exact (Prod.mk.inj hstep).2 ▸ hseen)
+      · supp_cases hstep [hq, Bool.false_eq_true, runWith_norm]
+        exact hseen)
     (A n []) [] (by simp) out.1 out.2 hout
   refine Bool.eq_false_iff.mpr fun hcol => ?_
   simp only [hasDistinctCollision, List.any_eq_true, Bool.and_eq_true, beq_iff_eq,
@@ -271,9 +264,7 @@ private theorem map_fst_of_mem_support_pairWithUniform {n : ℕ} {cs : List (Lis
   induction cs generalizing seen with
   | nil => simp_all [pairWithUniform]
   | cons c rest ih =>
-    simp only [pairWithUniform, pmf_norm, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at h
-    obtain ⟨prev, hprev, r, -, rfl⟩ := h
+    supp_cases h [pairWithUniform] with ⟨prev, hprev, r, -, rfl⟩
     simp [ih hprev]
 
 private theorem hasDistinctCollision_cons_of_true (x : List Bool × List Bool)

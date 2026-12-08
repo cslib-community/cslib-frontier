@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevOddErrors
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.DepthTwoInputs
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!
@@ -213,7 +214,7 @@ theorem eval_andreevTruncatedCircuit (b m r R : ℕ) (w : BitString (2 ^ b + b *
   refine Iff.trans ?_ (by omega : 1 - andreevVoteThreshold b r ≤
     -andreevTruncatedScore b m r R w ↔ _)
   rw [← @Int.cast_le ℝ]
-  constructor <;> intro h <;> push_cast at h ⊢ <;> linarith only [h]
+  constructor <;> intro h <;> cast_linarith only [h]
 
 /-- `andreevTruncatedCircuit b m r R` has `4 (2 ^ r - 1) (R + 1)` bottom gates and one output
 gate. -/
@@ -312,10 +313,8 @@ private theorem balanced_radius_le {b m r : ℕ} (hbal : b * m = 2 ^ b)
 
 private theorem size_andreevTruncatedCircuit_real_le {b r : ℕ} (hr : r ≤ b) (m R : ℕ) :
     ((andreevTruncatedCircuit b m r R).size : ℝ) ≤ 4 * (2 : ℝ) ^ r * (R + 1) + 1 := by
-  have hsub : ((2 ^ r - 1 : ℕ) : ℝ) ≤ 2 ^ r := by exact_mod_cast Nat.sub_le _ _
   rw [size_andreevTruncatedCircuit hr]
-  push_cast
-  gcongr
+  cast_nlinarith [Nat.sub_le (2 ^ r) 1]
 
 /-- **Thm. 7, Part 1, at balance**: if `k m = N` and `0 < δ ≤ 1 / 2`, the truncated circuit with
 radius `andreevTruncationRadius b m b δ` has at most `64 n √(n log (1 / δ))` gates, so

@@ -14,6 +14,7 @@ public import Mathlib.RingTheory.Norm.Defs
 import CslibFrontier.Foundations.Data.MvPolynomial.PDerivConst
 import CslibFrontier.Foundations.Data.MvPolynomial.PDerivDegree
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.CharP.Lemmas
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Algebra.MvPolynomial.Equiv
@@ -536,7 +537,7 @@ private theorem valuation_X_mem_of_prodLinearPoly_mem {F : Type*} [Field F] {s :
 /-- Lifting an integral relation in `FractionRing R` over `Subring.closure Sgen` back to a
 subalgebra `A ≤ R` whenever `Subring.closure Sgen` lies in the image of `A`. -/
 private theorem isIntegral_of_isIntegral_fractionRing_closure {F R : Type*} [CommRing F]
-    [CommRing R] [IsDomain R] [Algebra F R] (A : Subalgebra F R) (Sgen : Set (FractionRing R))
+    [CommRing R] [Algebra F R] (A : Subalgebra F R) (Sgen : Set (FractionRing R))
     (hsub : Subring.closure Sgen ≤ ((algebraMap R (FractionRing R)).comp A.val.toRingHom).range)
     {x : R} (hx : IsIntegral (Subring.closure Sgen) (algebraMap R (FractionRing R) x)) :
     IsIntegral A x := by
@@ -547,16 +548,7 @@ private theorem isIntegral_of_isIntegral_fractionRing_closure {F R : Type*} [Com
   choose coeffA hcoeffA using hlift
   let qA : Polynomial A :=
     Polynomial.X ^ q.natDegree + ∑ n ∈ range q.natDegree, Polynomial.C (coeffA n) * Polynomial.X ^ n
-  have hqA_monic : qA.Monic := by
-    refine Polynomial.monic_X_pow_add ((Polynomial.degree_sum_le _ _).trans_lt ?_)
-    refine (Finset.sup_lt_iff (WithBot.bot_lt_coe q.natDegree)).mpr fun n hn => ?_
-    calc (Polynomial.C (coeffA n) * Polynomial.X ^ n).degree
-        ≤ (Polynomial.C (coeffA n)).degree + (Polynomial.X ^ n).degree :=
-          Polynomial.degree_mul_le _ _
-      _ ≤ 0 + (n : WithBot ℕ) :=
-          add_le_add Polynomial.degree_C_le (by rw [Polynomial.degree_X_pow])
-      _ = (n : WithBot ℕ) := zero_add _
-      _ < (q.natDegree : WithBot ℕ) := WithBot.coe_lt_coe.mpr (mem_range.mp hn)
+  have hqA_monic : qA.Monic := Polynomial.monic_X_pow_add (by nat_degree)
   refine ⟨qA, hqA_monic, ?_⟩
   apply IsFractionRing.injective R (FractionRing R)
   rw [map_zero]
@@ -1039,11 +1031,7 @@ private theorem natDegree_minpoly_le_of_pows_mem_span {K E : Type*} [Field K] [F
         exact absurd (mem_univ k₀) h
     rw [hq0, Polynomial.coeff_zero] at hcoeff
     exact hk₀ hcoeff.symm
-  have hq_deg : q.natDegree ≤ d := by
-    refine (Polynomial.natDegree_sum_le _ _).trans ?_
-    rw [Finset.fold_max_le]
-    exact ⟨Nat.zero_le d, fun k _ =>
-      (Polynomial.natDegree_C_mul_X_pow_le (c k) k.val).trans (Nat.le_of_lt_succ k.isLt)⟩
+  have hq_deg : q.natDegree ≤ d := by nat_degree
   have hq_eval : Polynomial.aeval x q = 0 := by
     have hval := congrArg Subtype.val hsum0
     simp only [Submodule.coe_sum, SetLike.val_smul, ZeroMemClass.coe_zero, pows] at hval

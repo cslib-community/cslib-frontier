@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Bo
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery.Magnitude
 public import CslibFrontier.Computability.WordRAM.InputArray
 public import CslibFrontier.Computability.GenericRAM.Signed.Fits
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Original input and workspace of a complete native box query
@@ -27,13 +28,15 @@ namespace Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery
 
 open Cslib.WordRAM Cslib.Algorithms.MatrixMultiplication.Schonhage
 
+attribute [local wram_arith] magnitudeBound
+
 /-- Four ordinary scalar words, followed by both actual signed leaf arrays. -/
 @[expose] def input (L m t : ℕ) (q : Fin (10 ^ L)) (a b : Fin (10 ^ L) → ℤ) : List ℕ :=
   [L, m, t, q.val] ++ List.ofFn (fun i => Signed.encode (a i)) ++
     List.ofFn (fun i => Signed.encode (b i))
 
 /-- First free word after the original headers and two arrays. -/
-@[expose] def directoryBase (L : ℕ) : ℕ := 5 + 2 * 10 ^ L
+@[expose, local wram_arith] def directoryBase (L : ℕ) : ℕ := 5 + 2 * 10 ^ L
 
 /-- The compact three-word descriptors follow the computed shared directory. -/
 @[expose] def recordBase (L m t : ℕ) : ℕ :=
@@ -46,7 +49,7 @@ open Cslib.WordRAM Cslib.Algorithms.MatrixMultiplication.Schonhage
 @[expose] def stackBase (L m t : ℕ) : ℕ := valueBase L m t + (boxes L m t).card
 
 /-- One original-input address envelope covers setup and the complete native query stack. -/
-@[expose] def originalAddressBound (L m t : ℕ) : ℕ :=
+@[expose, local wram_arith] def originalAddressBound (L m t : ℕ) : ℕ :=
   10000 * (L + m + t + (L + 1) * 10 ^ L + 64)
 
 /-- Preparation includes actual original-header adaptation, shared geometry and retained values. -/
@@ -90,20 +93,15 @@ theorem input_fits {w L m t A B : ℕ} (q : Fin (10 ^ L)) (a b : Fin (10 ^ L) �
   have hT : 10 ^ L ≤ (L + 1) * 10 ^ L := Nat.le_mul_of_pos_left _ (by omega)
   constructor
   · rw [length_input]
-    exact haddr.of_le (by unfold originalAddressBound; omega)
+    exact haddr.of_le (by wram_omega)
   · intro v hv
     simp only [input, List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hv
-    rcases hv with ((rfl | rfl | rfl | rfl) | hv) | hv
-    · exact haddr.of_le (by unfold originalAddressBound; omega)
-    · exact haddr.of_le (by unfold originalAddressBound; omega)
-    · exact haddr.of_le (by unfold originalAddressBound; omega)
-    · exact haddr.of_le (by unfold originalAddressBound; have := q.isLt; omega)
+    rcases hv with (hv | hv) | hv
+    · rcases hv with rfl | rfl | rfl | rfl <;> exact haddr.of_le (by wram_omega [q.isLt])
     · obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hv
-      exact (Signed.encode_fits (hmag.of_natAbs_le ((ha i).trans
-        (by unfold magnitudeBound; omega)))).mono (by omega)
+      exact (Signed.encode_fits (hmag.of_natAbs_le ((ha i).trans (by wram_omega)))).mono (by omega)
     · obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hv
-      exact (Signed.encode_fits (hmag.of_natAbs_le ((hb i).trans
-        (by unfold magnitudeBound; omega)))).mono (by omega)
+      exact (Signed.encode_fits (hmag.of_natAbs_le ((hb i).trans (by wram_omega)))).mono (by omega)
 
 /-- The larger query envelope also covers every unchanged box-table signed operation. -/
 theorem table_magnitudeBound_le (L A B : ℕ) :
@@ -118,7 +116,6 @@ theorem constructor_address_le (L m t : ℕ) (hm : m ≤ L) :
   have hS : (m - t + 1) * 10 ^ L ≤ (L + 1) * 10 ^ L :=
     Nat.mul_le_mul_right _ (by omega)
   have hT : 10 ^ L ≤ (L + 1) * 10 ^ L := Nat.le_mul_of_pos_left _ (by omega)
-  unfold directoryBase originalAddressBound
-  omega
+  wram_omega
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery

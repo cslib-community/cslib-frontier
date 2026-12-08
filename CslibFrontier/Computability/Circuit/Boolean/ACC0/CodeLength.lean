@@ -14,7 +14,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Encoding
 public import CslibFrontier.Computability.Circuit.MapLines
 import CslibFrontier.Computability.Circuit.Boolean.EncodingSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.Fintype.Fin
 import Mathlib.Tactic.GCongr
@@ -228,8 +228,7 @@ theorem length_encCode_le_of_arity_le (c : Circuit extSignature n m) {F : ℕ}
     have hop : (encExtOp line.op).length ≤ 3 * F + 3 := by
       have h := toNat_le_arity line.op
       have hFk : extSignature.Arity line.op ≤ F := hF k
-      simp only [encExtOp, Function.Embedding.coeFn_mk, encUnary_apply, List.length_replicate]
-      omega
+      enc_len [encExtOp, Function.Embedding.coeFn_mk]
     have hargs : (encList encNat line.code.2).length ≤ F * (2 * L + 1) := by
       have h := length_encList_encNat_wires_le line.wires fun j => hwire (line.wires j)
       exact h.trans (Nat.mul_le_mul_right _ (hF k))

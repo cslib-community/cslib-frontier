@@ -11,11 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.ReedSolomonEncodedBasis
 public import CslibFrontier.Computability.PCP.ReedSolomonWordOracle
 public import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Languages.Probabilistic.QueryCount.BitString
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.Finset.Sort
 
@@ -95,7 +93,6 @@ theorem reedSolomonPathStep_bounds (width : ℕ) (table : List (List (List Bool)
     exact (length_le_of_mem_reedSolomonColumnBasisWords table parent hparent hword).trans
       (max_le htable le_rfl)
 
-open ComputableInPolyTime in
 /-- The encoded transition is polynomial time in the supplied unary width, multiplication
 table, framed parent basis, branch bit and mask. -/
 theorem computableInPolyTime_reedSolomonPathStep {γ : Type} {input : γ ↪ List Bool}
@@ -109,29 +106,25 @@ theorem computableInPolyTime_reedSolomonPathStep {γ : Type} {input : γ ↪ Lis
     ComputableInPolyTime
       (fun x => reedSolomonPathStep (width x) (table x) (parent x) (row x) (mask x))
       input ReedSolomonPathStep.enc := by
-  have hhalf := unary_div' ((length_list encBits).comp hparent) (const 2)
-  have hcount := unary_add.comp (hhalf.prod (const 2))
-  have hvectors := ite hrow (listDropWithInput hparent hhalf) (listTakeWithInput hparent hcount)
-  have hlabel := bitsXorSelected.comp (hwidth.prod (hmask.prod hvectors))
+  have hlabel : ComputableInPolyTime (fun x => BitString.listXorSelected (width x) (mask x)
+      (if row x then (parent x).drop ((parent x).length / 2)
+        else (parent x).take ((parent x).length / 2 + 2))) input encBits := by polytime
   exact ReedSolomonPathStep.enc_mk_polyTime
     (ReedSolomonPathFrame.enc_mk_polyTime hparent hrow hlabel)
-    (ite hrow (computableInPolyTime_reedSolomonRowBasisWords hparent hlabel)
+    (ComputableInPolyTime.ite hrow (computableInPolyTime_reedSolomonRowBasisWords hparent hlabel)
       (computableInPolyTime_reedSolomonColumnBasisWords htable hparent))
 
 /-- Number of label bits drawn from the available suffix (row) or prefix (column). -/
 @[expose] def reedSolomonMaskLength (parentSize : ℕ) (row : Bool) : ℕ :=
   if row then parentSize - parentSize / 2 else min (parentSize / 2 + 2) parentSize
 
-open ComputableInPolyTime in
 /-- Compute the number of mask bits from the unary basis size and branch bit. -/
 theorem computableInPolyTime_reedSolomonMaskLength {γ : Type} {input : γ ↪ List Bool}
     {size : γ → ℕ} {row : γ → Bool}
     (hsize : ComputableInPolyTime size input encUnary)
     (hrow : ComputableInPolyTime row input encBool) :
     ComputableInPolyTime (fun x => reedSolomonMaskLength (size x) (row x)) input encUnary := by
-  have hhalf := (unary_div_const 2).comp hsize
-  exact ite hrow (unary_sub' hsize hhalf)
-    (unary_min.comp ((unary_add.comp (hhalf.prod (const 2))).prod hsize))
+  polytime [reedSolomonMaskLength]
 
 /-- Draw the branch and all its label coefficients using fair bits, then run one encoded
 descent step. The caller decides whether the current basis is already terminal. -/
@@ -160,7 +153,8 @@ theorem mem_support_sampleReedSolomonPathStep {width : ℕ} {table : List (List 
   supp_cases h [eval_sampleReedSolomonPathStep] with ⟨row, mask, -, hstep⟩
   exact ⟨row, mask, hstep.symm⟩
 
-open ComputableInPolyTime in
+attribute [local fun_prop] computableInPolyTime_reedSolomonMaskLength
+  computableInPolyTime_reedSolomonPathStep in
 /-- Sampling a transition is strict PPT in the supplied unary width, multiplication table
 and framed parent basis. -/
 theorem isPPTOn_sampleReedSolomonPathStep {γ : Type} {input : γ ↪ List Bool}
@@ -172,14 +166,11 @@ theorem isPPTOn_sampleReedSolomonPathStep {γ : Type} {input : γ ↪ List Bool}
       (fun x => sampleReedSolomonPathStep (width x) (table x) (parent x)) := by
   unfold sampleReedSolomonPathStep
   apply (isPPTOn_uniform_bool input).bind_with
-  let encBranch := encProd input encBool
-  have hsize := ((length_list encBits).comp hparent).comp (fst input encBool)
-  have hcount := computableInPolyTime_reedSolomonMaskLength hsize (snd input encBool)
-  have hargs := fst encBranch encBits
-  have hroot := (fst input encBool).comp hargs
-  exact IsPPTOn.of_seeded hcount
-    (computableInPolyTime_reedSolomonPathStep (hwidth.comp hroot) (htable.comp hroot)
-      (hparent.comp hroot) ((snd input encBool).comp hargs) (snd encBranch encBits))
+  exact IsPPTOn.of_seeded
+    (by polytime : ComputableInPolyTime
+      (fun p : γ × Bool => reedSolomonMaskLength (parent p.1).length p.2) _ _)
+    (by polytime : ComputableInPolyTime (fun p : (γ × Bool) × List Bool =>
+      reedSolomonPathStep (width p.1.1) (table p.1.1) (parent p.1.1) p.1.2 p.2) _ _)
 
 /-- Charge each branch its own mask length and continuation budget, plus one branch bit.
 Both branches must fit in the budget left after drawing the branch bit. -/

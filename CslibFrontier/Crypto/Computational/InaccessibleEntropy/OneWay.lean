@@ -11,22 +11,14 @@ public import CslibFrontier.Computability.Probabilistic.AffineHash
 public import CslibFrontier.Crypto.Computational.InaccessibleEntropy.Basic
 public import CslibFrontier.Crypto.Computational.OneWay
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Computational.OneWay.Collision
 import CslibFrontier.Crypto.Computational.OneWay.Normalize
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Data.Nat.Log
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.ENNRealToReal
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -400,7 +392,6 @@ theorem wordToFinMap_rompelBaseEvalWord (g : List Bool → List Bool) (outLen : 
   rw [wordToFinMap, ofFn_rompelBaseInputEquiv, rompelBaseEvalWord_packWord, rompelBaseOutputEquiv]
   rfl
 
-open ComputableInPolyTime in
 /-- Plain polynomial-time certificate for `rompelBaseEvalWord`. -/
 @[fun_prop]
 theorem computableInPolyTime_rompelBaseEvalWord {g : List Bool → List Bool} {outLen : ℕ → ℕ}
@@ -408,21 +399,7 @@ theorem computableInPolyTime_rompelBaseEvalWord {g : List Bool → List Bool} {o
     (houtLen : ComputableInPolyTime outLen encUnary encUnary) :
     ComputableInPolyTime (fun p : ℕ × List Bool => rompelBaseEvalWord g outLen p.1 p.2)
       (encProd encUnary encBits) encBits := by
-  have hn := fst encUnary encBits
-  have hz := snd encUnary encBits
-  have hm := houtLen.comp hn
-  have hs := unary_add' (unary_mul' hn hm) hn
-  have hrest := bitsDropWithInput hz hn
-  have hseed := bitsRowWithInput hs (.const 0) (bitsTakeWithInput hrest hs)
-  have hrBits := bitsRowWithInput (computableInPolyTime_rompelTruncWidth.comp hn) (.const 0)
-    (bitsDropWithInput hrest hs)
-  have hr := bitsBoundedBinaryValueWithInput hn hrBits
-  have hhash := computableInPolyTime_wordAffineHash hn hseed
-    (bitsRowWithInput hm (.const 0)
-      (hg.comp (bitsRowWithInput hn (.const 0) (bitsTakeWithInput hz hn))))
-  exact bitsAppend (bitsAppend hseed hrBits)
-    (bitsAppend (bitsTakeWithInput hhash hr)
-      ((bitsReplicate false).comp (unary_sub' hn hr)))
+  realize_ppt [rompelBaseEvalWord, rompelSeedWidth]
 
 /-! ### Accessible preimage sets $L_{0, c}$ and the OWF inverter reduction (Claim 4.6) -/
 
@@ -497,7 +474,6 @@ noncomputable def rompelBaseInverter (g : List Bool → List Bool) (outLen : ℕ
   let raw ← A n (x ++ seed ++ rBits)
   return raw.take n
 
-open ComputableInPolyTime in
 /-- Plain uniform strict-PPT certificate for `rompelBaseInverter`. -/
 theorem isPPT_rompelBaseInverter {g : List Bool → List Bool} {outLen : ℕ → ℕ}
     {A : ℕ → List Bool → ProbComp (List Bool)}
@@ -505,21 +481,7 @@ theorem isPPT_rompelBaseInverter {g : List Bool → List Bool} {outLen : ℕ →
     (houtLen : ComputableInPolyTime outLen encUnary encUnary)
     (hA : IsPPT encBits A) :
     IsPPT encBits (rompelBaseInverter g outLen A) := by
-  apply IsPPTOn.isPPT
-  refine (sampleList (by fun_prop)).bind_with ?_
-  refine (sampleList (by fun_prop)).bind_with ?_
-  refine (sampleList (by unfold rompelSeedWidth; fun_prop)).bind_with ?_
-  have hp := id'
-    (encIn := encProd (encProd (encProd (encProd encUnary encBits) encBits) encBits) encBits)
-  have hparameter := hp.fst'.fst'.fst'.fst'
-  have hx := hp.fst'.fst'.snd'
-  have hrBits := hp.fst'.snd'
-  have hadjust := computableInPolyTime_wordAdjustAffineSeed hparameter (houtLen.comp hparameter)
-    (bitsBoundedBinaryValueWithInput hparameter hrBits)
-    hp.fst'.fst'.fst'.snd' (hg.comp hx) hp.snd'
-  simpa only [bind_pure_comp, Function.comp_def] using
-    (hA.preprocess hparameter (bitsAppend (bitsAppend hx hadjust) hrBits)).map_with
-      (bitsTakeWithInput (snd _ encBits) (hparameter.comp (fst _ encBits)))
+  realize_ppt [rompelBaseInverter, rompelSeedWidth]
 
 private def rompelTupleEquiv (n m : ℕ) :
     (BitString n × ((Fin n → BitString m) × BitString n) × BitString (rompelTruncWidth n)) ≃

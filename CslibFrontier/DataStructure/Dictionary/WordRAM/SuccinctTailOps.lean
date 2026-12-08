@@ -101,16 +101,13 @@ def gmRemoveTail (n_max : ℕ) (gm : ℕ → ℕ) (b : ℕ) : ℕ → ℕ :=
 /-- Quotient and remainder of a flat two-dimensional index `b * c + r` when `r < c`. -/
 theorem mul_add_div_mod_of_lt {b c r : ℕ} (hr : r < c) :
     (b * c + r) / c = b ∧ (b * c + r) % c = r :=
-  ⟨by rw [Nat.mul_comm, Nat.mul_add_div (by omega), Nat.div_eq_of_lt hr, Nat.add_zero],
-    by rw [Nat.mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt hr]⟩
+  ⟨by stride_omega, by stride_omega⟩
 
 theorem flat_descriptor_inj {n_max b₁ r₁ b₂ r₂ : ℕ}
     (hr₁ : r₁ < tailCapPerBucket n_max) (hr₂ : r₂ < tailCapPerBucket n_max)
     (heq : b₁ * tailCapPerBucket n_max + r₁ = b₂ * tailCapPerBucket n_max + r₂) :
-    b₁ = b₂ ∧ r₁ = r₂ := by
-  have h1 := mul_add_div_mod_of_lt (b := b₁) hr₁
-  have h2 := mul_add_div_mod_of_lt (b := b₂) hr₂
-  exact ⟨by rw [← h1.1, heq, h2.1], by rw [← h1.2, heq, h2.2]⟩
+    b₁ = b₂ ∧ r₁ = r₂ :=
+  ⟨by stride_omega, by stride_omega⟩
 
 /-- The four-cell `GlobalMeta` write shared by `gmAppendTail` and `gmRemoveTail`: point descriptor
 `d` at physical tail `t`, record `d` as the owner of `t`, set bucket `b`'s tail count to `r` and the

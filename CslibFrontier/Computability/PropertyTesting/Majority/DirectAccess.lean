@@ -17,7 +17,7 @@ import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Direct-access strict-majority tester
@@ -110,33 +110,13 @@ theorem majorityDirectAccess_eq_majorityTester {n k : ℕ} [NeZero n] {δ : ℚ}
 private theorem isOraclePPTOn_majorityDirectAccess (k : ℕ) (δ : ℚ) :
     IsOraclePPTOn encNat encBool (majorityDirectAccess k δ) := by
   let wordsEncoding := encList encBits
-  have hwidth : ComputableInPolyTime (fun n : ℕ => Nat.log 2 n + 1) encNat encUnary := by polytime
-  have hsample : IsOraclePPTOn (Operation := Unit) encNat wordsEncoding (fun n =>
-      ProbOracleComp.sample (OracleComp.replicate k (sampleList (Nat.log 2 n + 1)))) :=
-    (hwidth.sampleList.replicate (by polytime)).isOraclePPTOn
   have hrequests : ComputableInPolyTime (fun p : ℕ × List (List Bool) => validRequests p.1 p.2)
       (encProd encNat wordsEncoding) wordsEncoding := by
-    have _ := ComputableInPolyTime.bitsToNat
-    polytime [validRequests, wordsEncoding]
+    realize_ppt [validRequests, wordsEncoding]
   have hreplies : IsOraclePPTOn (encProd encNat wordsEncoding) wordsEncoding
       (fun p : ℕ × List (List Bool) => (validRequests p.1 p.2).mapM readBit) :=
-    IsOraclePPTOn.mapM_query_take () hrequests (by polytime)
-  have hdecide : ComputableInPolyTime
-      (fun p : (ℕ × List (List Bool)) × List (List Bool) => decideReplies k δ p.1.1 p.2)
-      (encProd (encProd encNat wordsEncoding) wordsEncoding) encBool := by
-    have _ : ComputableInPolyTime
-        (fun p : (ℕ × List (List Bool)) × List (List Bool) =>
-          p.2.countP fun reply => reply.headD false)
-        (encProd (encProd encNat wordsEncoding) wordsEncoding) encNat :=
-      ComputableInPolyTime.unary_to_binary.comp
-        (ComputableInPolyTime.countPWithInput
-          (test := fun _ (reply : List Bool) => reply.headD false) (by polytime) (by polytime))
-    exact (computableInPolyTime_majoritySampleAccepts k δ).comp'
-      (g := fun p : (ℕ × List (List Bool)) × List (List Bool) =>
-        (p.1.1, p.2.countP fun reply => reply.headD false)) (by polytime)
-  exact IsOraclePPTOn.ite (by polytime)
-    ((ComputableInPolyTime.const false).isOraclePPTOn)
-    (hsample.bind_with (hreplies.map_with hdecide))
+    IsOraclePPTOn.mapM_query_take () hrequests (by realize_ppt)
+  realize_ppt [majorityDirectAccess, decideReplies]
 
 /-- The same fair-coin machine works for every binary length, with a worst-case polynomial
 clock and at most `k` external queries independently of that clock. -/

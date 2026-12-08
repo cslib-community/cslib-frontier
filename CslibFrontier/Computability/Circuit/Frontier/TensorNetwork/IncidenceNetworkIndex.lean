@@ -12,11 +12,9 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Inciden
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 public import CslibFrontier.Foundations.Data.Nat.Radix
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.UnaryArithmetic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListMap
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeRadix
 import CslibFrontier.Foundations.Data.Nat.Radix.Digit
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -56,19 +54,15 @@ binary index, with every output degree in unary as required by the block descrip
 theorem arrayOfIndex_polyTime :
     ComputableInPolyTime (fun q : (ℕ × ℕ) × ℕ => arrayOfIndex q.1.1 q.1.2 q.2)
       (encProd (encProd encUnary encUnary) encNat) (encList encUnary) := by
-  let e := encProd (encProd encUnary encUnary) encNat
-  have hJK := fst (encProd encUnary encUnary) encNat
-  have hJ := (fst encUnary encUnary).comp hJK
-  have hK := (snd encUnary encUnary).comp hJK
-  have hi := snd (encProd encUnary encUnary) encNat
-  have hq := fst e encUnary
-  have hb := snd e encUnary
-  have hbase := unary_to_binary.comp (unary_add' hK (const 1))
-  have hd := radix_digit.comp (((hbase.comp hq).prod (hi.comp hq)).prod hb)
-  have hu := binary_to_unary_bounded hd (hK.comp hq)
+  have hd : ComputableInPolyTime
+      (fun p : ((ℕ × ℕ) × ℕ) × ℕ => Cslib.Radix.digit (p.1.1.2 + 1) p.1.2 p.2)
+      (encProd (encProd (encProd encUnary encUnary) encNat) encUnary) encNat :=
+    radix_digit.comp (by polytime : ComputableInPolyTime
+      (fun p : ((ℕ × ℕ) × ℕ) × ℕ => ((p.1.1.2 + 1, p.1.2), p.2)) _ _)
+  have hu := binary_to_unary_bounded hd (by polytime)
     (fun _ => Nat.le_of_lt_succ (Cslib.Radix.digit_lt (Nat.zero_lt_succ _) _ _))
   exact mapWithInput (f := fun (q : (ℕ × ℕ) × ℕ) b => Cslib.Radix.digit (q.1.2 + 1) q.2 b)
-    (range.comp (unary_mul' hJ hJ)) hu
+    (by polytime) hu
 
 /-- The number of loop indices for the degree cap `K` on `n` variables. -/
 @[expose] def arrayCount (K n : ℕ) : ℕ :=
@@ -79,9 +73,8 @@ open ComputableInPolyTime in
 theorem arrayCount_polyTime :
     ComputableInPolyTime (fun p : ℕ × ℕ => arrayCount p.1 p.2) (encProd encUnary encUnary)
       encNat := by
-  have hJ := unary_ceilQuarter.comp (snd encUnary encUnary)
-  exact binary_pow' (unary_to_binary.comp (unary_add' (fst encUnary encUnary) (const 1)))
-    (unary_mul' hJ hJ)
+  have := unary_ceilQuarter
+  polytime [arrayCount]
 
 /-- The input to the truncated contraction in one iteration of the degree-array loop. -/
 @[expose] def indexedNetwork (K n : ℕ) (sys : List (List (List ℕ))) (i : ℕ) :

@@ -16,11 +16,6 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Algorithms.WordRAM.Yates
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamBatch
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamFoldFinal
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
@@ -429,21 +424,11 @@ private theorem length_encList_encWildcardSym (u : List WildcardSym) :
   | nil => rfl
   | cons s t ih => enc_len [length_encWildcardSym, ih]
 
-open ComputableInPolyTime in
 private theorem computableInPolyTime_pmEmbedPoint :
     ComputableInPolyTime (fun p : ℕ × List Bool => pmEmbedPoint p.1 p.2)
-      (encProd encUnary encBits) encBits := by
-  have hbit : ComputableInPolyTime (fun q : (ℕ × List Bool) × ℕ => q.1.2.getD q.2 false)
-      (encProd (encProd encUnary encBits) encUnary) encBool :=
-    bitsGetDWithInput (snd encUnary encBits |>.comp (fst _ _)) (snd _ _) false
-  have hpair : ComputableInPolyTime
-      (fun q : (ℕ × List Bool) × ℕ => [!q.1.2.getD q.2 false, q.1.2.getD q.2 false])
-      (encProd (encProd encUnary encBits) encUnary) encBits := by
-    have h1 : ComputableInPolyTime (fun b : Bool => [!b, b]) encBool encBits := of_finite _
-    exact h1.comp hbit
-  exact flatMapToBitsWithInput (range.comp (fst encUnary encBits)) hpair
+      (encProd encUnary encBits) encBits :=
+  ComputableInPolyTime.flatMapToBitsWithInput (by polytime) (by polytime)
 
-open ComputableInPolyTime in
 private theorem computableInPolyTime_pmEmbedQuery :
     ComputableInPolyTime (fun p : ℕ × List WildcardSym => pmEmbedQuery p.1 p.2)
       (encProd encUnary (encList encWildcardSym)) encBits := by
@@ -451,16 +436,8 @@ private theorem computableInPolyTime_pmEmbedQuery :
     | .zero => [false, true]
     | .one => [true, false]
     | .star => [false, false]
-  have hget : ComputableInPolyTime
-      (fun q : (ℕ × List WildcardSym) × ℕ => q.1.2.getD q.2 .star)
-      (encProd (encProd encUnary (encList encWildcardSym)) encUnary) encWildcardSym :=
-    (listGetD (encA := encWildcardSym) (encL := encList encWildcardSym) .star).comp
-      ((snd encUnary (encList encWildcardSym) |>.comp (fst _ _)).prod (snd _ _))
-  have hpair : ComputableInPolyTime
-      (fun q : (ℕ × List WildcardSym) × ℕ => symCode (q.1.2.getD q.2 .star))
-      (encProd (encProd encUnary (encList encWildcardSym)) encUnary) encBits :=
-    (of_finite symCode).comp hget
-  exact flatMapToBitsWithInput (range.comp (fst encUnary (encList encWildcardSym))) hpair
+  exact ComputableInPolyTime.flatMapToBitsWithInput (by polytime)
+    ((ComputableInPolyTime.of_finite symCode).comp (by polytime))
 
 /-- Streaming `MultiTapeTM` computation of `pmDataDim I` in unary. -/
 private theorem exists_computableInO_pmDataDim :

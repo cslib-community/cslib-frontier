@@ -13,11 +13,9 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -340,55 +338,31 @@ private theorem computableInPolyTime_circuitBlock :
     ComputableInPolyTime
       (fun q : ((ℕ × ℕ) × Bool) × Bool => circuitBlock q.1.1.1 q.1.1.2 q.1.2 q.2)
       (encProd (encProd (encProd encUnary encUnary) encBool) encBool) (encList encGate) := by
-  have hp (c : ℕ) : ComputableInPolyTime (fun q : ((ℕ × ℕ) × Bool) × Bool => q.1.1.1 + c)
+  have _ : ComputableInPolyTime (fun q : ((ℕ × ℕ) × Bool) × Bool => q.1.1.1)
       (encProd (encProd (encProd encUnary encUnary) encBool) encBool) encNat :=
-    unary_to_binary.comp (unary_add.comp ((fst _ _).fst'.fst'.prod (const c)))
-  have hi : ComputableInPolyTime (fun q : ((ℕ × ℕ) × Bool) × Bool => q.1.1.2)
-      (encProd (encProd (encProd encUnary encUnary) encBool) encBool) encNat :=
-    unary_to_binary.comp (fst _ _).fst'.snd'
-  have hgate (op : Op) {args : ((ℕ × ℕ) × Bool) × Bool → List ℕ}
-      (h : ComputableInPolyTime args
-        (encProd (encProd (encProd encUnary encUnary) encBool) encBool) (encList encNat)) :
-      ComputableInPolyTime (fun q => (op, args q))
-        (encProd (encProd (encProd encUnary encUnary) encBool) encBool) encGate :=
-    (const op).prod h
-  unfold circuitBlock
-  refine ite' (snd _ _) ?_ ?_
-  · exact cons' (hgate .and (cons' (hp 2) (cons' (hp 1) (const []))))
-      (cons' (hgate (.const false) (const []))
-        (cons' (hgate .or (cons' (hp 3) (cons' (hp 3) (const [])))) (const [])))
-  · exact cons' (ite' (fst _ _).snd' (hgate .or (cons' hi (cons' hi (const []))))
-        (hgate .not (cons' hi (const []))))
-      (cons' (hgate .or (cons' (hp 1) (cons' (hp 3) (const []))))
-        (cons' (hgate .and (cons' (hp 2) (cons' (hp 2) (const [])))) (const [])))
+    unary_to_binary.comp (by polytime)
+  polytime [circuitBlock]
 
 /-- Writing the gates of the circuit of a formula is polynomial-time. -/
 private theorem computableInPolyTime_circuitGates :
     ComputableInPolyTime circuitGates encCNF (encList encGate) := by
-  have hvars := SAT.computableInPolyTime_vars
-  have hzip : ComputableInPolyTime (fun φ => (circuitSteps φ).zipIdx) encCNF
-      (encList (encProd (encProd (encProd encNat encBool) encBool) encUnary)) := by
-    fun_prop
-  have hargs : ComputableInPolyTime (fun p : CNF ℕ × ((Literal ℕ × Bool) × ℕ) =>
+  have _ := computableInPolyTime_circuitBlock.comp (by polytime : ComputableInPolyTime
+    (fun p : CNF ℕ × ((Literal ℕ × Bool) × ℕ) =>
       (((p.1.vars.length + 3 * p.2.2, p.1.vars.idxOf p.2.1.1.1), p.2.1.1.2), p.2.1.2))
-      (encProd encCNF (encProd (encProd (encProd encNat encBool) encBool) encUnary))
-      (encProd (encProd (encProd encUnary encUnary) encBool) encBool) := by
-    fun_prop
-  unfold circuitGates
-  exact listAppend' (const _) (flatMapWithInput hzip
-    (computableInPolyTime_circuitBlock.comp hargs))
+    (encProd encCNF (encProd (encProd (encProd encNat encBool) encBool) encUnary))
+    (encProd (encProd (encProd encUnary encUnary) encBool) encBool))
+  polytime [circuitGates]
 
 /-- Building the circuit of a formula is polynomial-time, from the encoding `encCNF` of formulas
 to the binary encoding `encCircuit 1` of circuits. -/
 theorem computableInPolyTime_toCircuit :
     ComputableInPolyTime toCircuit encCNF (encCircuit 1) := by
-  have hvars := SAT.computableInPolyTime_vars
-  have hn : ComputableInPolyTime (fun φ => φ.vars.length) encCNF encUnary := by fun_prop
-  have hout : ComputableInPolyTime
-      (fun φ : CNF ℕ => φ.vars.length + 3 * (circuitSteps φ).length + 2) encCNF encNat :=
-    unary_to_binary.comp (by fun_prop)
-  exact (hn.prod (computableInPolyTime_circuitGates.prod (cons' hout (const [])))).of_enc_eq
+  have hout := unary_to_binary.comp (by polytime : ComputableInPolyTime
+    (fun φ : CNF ℕ => φ.vars.length + 3 * (circuitSteps φ).length + 2) encCNF encUnary)
+  refine ((?_ : ComputableInPolyTime (fun φ => φ.vars.length) encCNF encUnary).prod
+    (computableInPolyTime_circuitGates.prod (cons' hout (const [])))).of_enc_eq
     fun φ => by rw [encCircuit_apply, code_toCircuit]; rfl
+  polytime
 
 /-- **`SAT` reduces to `CircuitSAT`** in polynomial time. -/
 theorem polyTimeReducible_CircuitSAT : PolyTimeReducible encCNF (encCircuit 1) SAT CircuitSAT :=

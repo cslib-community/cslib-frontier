@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Communication.InnerProductRank
 import CslibFrontier.Computability.Communication.Operations
 import CslibFrontier.Computability.Communication.QuadFormSignRank
 import CslibFrontier.Foundations.BooleanAnalysis.Fourier
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerNorm
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Analysis.InnerProductSpace.Dual
 import Mathlib.Analysis.LocallyConvex.Separation
@@ -44,11 +45,11 @@ Strong Direct Product Theorem for public-coin randomized communication complexit
 `Cslib.Communication.HasFactorNorm`, `Cslib.Communication.gamma2Norm`,
 `Cslib.Communication.discrepancy`, and `Cslib.Communication.PublicCoin` interfaces.
 
-1. **Kronecker product submultiplicativity (`HasFactorNorm.kronecker`, `gamma2Norm_kronecker_le`,
-   `l2_opNorm_kronecker_le`):**
+1. **Kronecker product submultiplicativity (`HasFactorNorm.kronecker`,
+   `gamma2Norm_kronecker_le`):**
    Vector tensor products give `HasFactorNorm (B₁ * B₂) (A ⊗ₖ B)` and
-   `gamma2Norm (A ⊗ₖ B) ≤ gamma2Norm A * gamma2Norm B`; elementary row/column factoring gives
-   `‖A ⊗ₖ B‖ ≤ ‖A‖ * ‖B‖` in the `L2Operator` norm.
+   `gamma2Norm (A ⊗ₖ B) ≤ gamma2Norm A * gamma2Norm B`; Kronecker submultiplicativity in the
+   `L2Operator` norm is imported from `Matrix.l2_opNorm_kronecker_le`.
 2. **Dual factorization norm `γ₂*` (`gamma2Dual`) and Grothendieck–cut-norm equivalence:**
    - `gamma2Dual W := sSup {|⟨W, F⟩| | HasFactorNorm 1 F}` satisfies
      `W.cutNorm ≤ gamma2Dual W ≤ 4 * Matrix.krivineConstant * W.cutNorm` (via
@@ -113,8 +114,8 @@ this library's exact models.
 
 ## Main results
 
-* `Cslib.Communication.HasFactorNorm.kronecker`, `Cslib.Communication.gamma2Norm_kronecker_le`,
-  `Cslib.Communication.l2_opNorm_kronecker_le`: Kronecker product submultiplicativity.
+* `Cslib.Communication.HasFactorNorm.kronecker`, `Cslib.Communication.gamma2Norm_kronecker_le`:
+  Kronecker product submultiplicativity.
 * `Cslib.Communication.gamma2Dual_kronecker`, `Cslib.Communication.gamma2Norm_kronecker`,
   `Cslib.Communication.gamma2Norm_tensorPow`, `Cslib.Communication.gamma2Dual_tensorPow`: exact
   tensor-product multiplicativity of `γ₂` and `γ₂*` [LeeShraibmanSpalek2008].
@@ -265,56 +266,6 @@ theorem gamma2Norm_kronecker_le {X₁ Y₁ X₂ Y₂ : Type*} {A : Matrix X₁ Y
     ⟨B₂, hB₂, hB₂_lt⟩
   exact (gamma2Norm_le (hB₁.kronecker hB₂)).trans
     (mul_le_mul hB₁_lt.le hB₂_lt.le hB₂.nonneg (le_trans (gamma2Norm_nonneg A) ht₁.le))
-
-/-- Squared Euclidean-norm bound for matrix-vector multiplication `A *ᵥ v`. -/
-private theorem sum_mulVec_sq_le_l2_opNorm_sq {X Y : Type*} [Fintype X] [Fintype Y] [DecidableEq Y]
-    (A : Matrix X Y ℝ) (v : Y → ℝ) :
-    ∑ x : X, (A *ᵥ v) x ^ 2 ≤ ‖A‖ ^ 2 * ∑ y : Y, v y ^ 2 := by
-  let w : EuclideanSpace ℝ Y := WithLp.toLp 2 v
-  have hop := ContinuousLinearMap.le_opNorm
-    ((Matrix.toEuclideanLin (𝕜 := ℝ)).trans LinearMap.toContinuousLinearMap A) w
-  rw [← Matrix.l2_opNorm_def] at hop
-  have hsq := pow_le_pow_left₀ (norm_nonneg _) hop 2
-  rw [mul_pow, EuclideanSpace.real_norm_sq_eq, EuclideanSpace.real_norm_sq_eq] at hsq
-  exact hsq
-
-/-- Submultiplicativity of the `L2Operator` norm under the Kronecker product:
-`‖A ⊗ₖ B‖ ≤ ‖A‖ * ‖B‖`. -/
-theorem l2_opNorm_kronecker_le {X₁ Y₁ X₂ Y₂ : Type*}
-    [Fintype X₁] [Fintype Y₁] [Fintype X₂] [Fintype Y₂] [DecidableEq Y₁] [DecidableEq Y₂]
-    (A : Matrix X₁ Y₁ ℝ) (B : Matrix X₂ Y₂ ℝ) :
-    ‖A ⊗ₖ B‖ ≤ ‖A‖ * ‖B‖ := by
-  rw [Matrix.l2_opNorm_def]
-  refine ContinuousLinearMap.opNorm_le_bound _ (mul_nonneg (norm_nonneg A) (norm_nonneg B))
-    fun v => ?_
-  let w : Y₁ → X₂ → ℝ := fun y₁ x₂ => (B *ᵥ fun y₂ => v.ofLp (y₁, y₂)) x₂
-  have hstepB : ∑ y₁ : Y₁, ∑ x₂ : X₂, w y₁ x₂ ^ 2 ≤ ‖B‖ ^ 2 * ‖v‖ ^ 2 := by
-    rw [EuclideanSpace.real_norm_sq_eq, Fintype.sum_prod_type, mul_sum]
-    exact sum_le_sum fun y₁ _ => sum_mulVec_sq_le_l2_opNorm_sq B fun y₂ => v.ofLp (y₁, y₂)
-  have hstepA :
-      ‖((Matrix.toEuclideanLin (𝕜 := ℝ)).trans LinearMap.toContinuousLinearMap (A ⊗ₖ B)) v‖ ^ 2 ≤
-        ‖A‖ ^ 2 * ∑ x₂ : X₂, ∑ y₁ : Y₁, w y₁ x₂ ^ 2 := by
-    rw [EuclideanSpace.real_norm_sq_eq, Fintype.sum_prod_type, sum_comm, mul_sum]
-    refine sum_le_sum fun x₂ _ => ?_
-    have hcoord (x₁ : X₁) :
-        (((Matrix.toEuclideanLin (𝕜 := ℝ)).trans
-          LinearMap.toContinuousLinearMap (A ⊗ₖ B)) v).ofLp (x₁, x₂) =
-        (A *ᵥ fun y₁ => w y₁ x₂) x₁ := by
-      change ((A ⊗ₖ B) *ᵥ v.ofLp) (x₁, x₂) = (A *ᵥ fun y₁ => w y₁ x₂) x₁
-      simp only [Matrix.mulVec, dotProduct, Fintype.sum_prod_type, Matrix.kroneckerMap_apply,
-        w, mul_sum]
-      exact sum_congr rfl fun y₁ _ => sum_congr rfl fun y₂ _ => by ring
-    simpa only [hcoord] using sum_mulVec_sq_le_l2_opNorm_sq A fun y₁ => w y₁ x₂
-  have hcomb :
-      ‖((Matrix.toEuclideanLin (𝕜 := ℝ)).trans LinearMap.toContinuousLinearMap (A ⊗ₖ B)) v‖ ^ 2 ≤
-        (‖A‖ * ‖B‖ * ‖v‖) ^ 2 := by
-    calc _ ≤ ‖A‖ ^ 2 * ∑ x₂ : X₂, ∑ y₁ : Y₁, w y₁ x₂ ^ 2 := hstepA
-      _ = ‖A‖ ^ 2 * ∑ y₁ : Y₁, ∑ x₂ : X₂, w y₁ x₂ ^ 2 := by rw [sum_comm]
-      _ ≤ ‖A‖ ^ 2 * (‖B‖ ^ 2 * ‖v‖ ^ 2) := mul_le_mul_of_nonneg_left hstepB (sq_nonneg _)
-      _ = (‖A‖ * ‖B‖ * ‖v‖) ^ 2 := by ring
-  nlinarith [norm_nonneg (((Matrix.toEuclideanLin (𝕜 := ℝ)).trans
-    LinearMap.toContinuousLinearMap (A ⊗ₖ B)) v),
-    mul_nonneg (mul_nonneg (norm_nonneg A) (norm_nonneg B)) (norm_nonneg v)]
 
 /-! ### Section 2: Dual Factorization Norm `γ₂*` and Grothendieck–Cut-Norm Equivalence -/
 
@@ -1135,7 +1086,7 @@ private theorem gamma2Dual_kronecker_le_of_lt {X₁ Y₁ X₂ Y₂ : Type*}
       rw [h1, h2]
       ring
     have hC_norm : ‖C₁ ⊗ₖ C₂‖ ≤ 1 :=
-      (l2_opNorm_kronecker_le C₁ C₂).trans
+      (Matrix.l2_opNorm_kronecker_le C₁ C₂).trans
         ((mul_le_mul hC₁_le hC₂_le (norm_nonneg C₂) zero_le_one).trans_eq (one_mul 1))
     have hspec := gamma2Dual_weighted_le_l2_opNorm
       (fun x : X₁ × X₂ => a₁ x.1 * a₂ x.2) (fun y : Y₁ × Y₂ => b₁ y.1 * b₂ y.2) (C₁ ⊗ₖ C₂)

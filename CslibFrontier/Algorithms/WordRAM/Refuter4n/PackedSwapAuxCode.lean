@@ -393,8 +393,6 @@ theorem exec_swapAuxInCode {w G : ℕ} {L : Layout} {P : PackedState} (x : Data 
   have hfaux : Fits w P.aux := Fits.mono hP.aux_lt (by omega)
   have hN2 : Fits w (N + 2) := (fits_self w).of_le hw
   obtain ⟨-, hrl2, hrr2⟩ := hrl
-  have hbt₁ := Bool.toNat_le (P.aux.testBit (row.left - 2))
-  have hbt₂ := Bool.toNat_le (P.aux.testBit (row.right - 2))
   wram_exec * -split [saBits, show ¬ row.left < 2 by omega, show ¬ row.right < 2 by omega,
     hI.aux, Nat.shiftRight_and_one]
   by_cases ha₁ : P.aux.testBit (row.left - 2) = true

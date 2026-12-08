@@ -1193,6 +1193,47 @@ private theorem isClassical_shift {W o m : ℕ} {gs : List GateCode}
   obtain ⟨h1, h2⟩ := hgs g' hg'
   exact ⟨h1, h2.shift h⟩
 
+private theorem computableInPolyTime_maStoqGates (F : UniformCircuitFamily) (q p : Polynomial ℕ) :
+    ComputableInPolyTime (maStoqGates F q p) encUnary (encList encGateCode) := by
+  have hFg := F.computableInPolyTime_gates
+  have hshift (o : ℕ) :
+      GateCode.shift o = fun g => (g.fst, g.snd.fst + o, g.snd.snd.map (· + o)) := rfl
+  have hfc := NPVerifier.computableInPolyTime_frameCodes (enc := encUnary)
+    (n := fun n => n) (p := fun n => q.eval n + p.eval n)
+    (o := fun n => n + q.eval n + p.eval n + 2) (by fun_prop) (by fun_prop) (by fun_prop)
+  unfold maStoqGates maStoqEntangle maStoqSwapIfPos swapCodes swapWireCodes
+  simp only [hshift]
+  fun_prop
+
+private theorem isClassical_maStoqGates
+    (circuits : (m : ℕ) → Circuits.Circuit Circuits.Boolean.signature m 1)
+    (hcode : ComputableInPolyTime (fun m => (circuits m).code) encUnary Circuits.Boolean.encCode)
+    (q p : Polynomial ℕ) (n : ℕ) :
+    let F := UniformCircuitFamily.ofBooleanCircuits circuits hcode
+    GateCode.IsClassical (maStoqWidth F q p n) (maStoqGates F q p n) := by
+  intro F
+  unfold maStoqGates
+  let w := q.eval n
+  let r := p.eval n
+  let qp := n + w + r
+  let qz := qp + 1
+  let o := qp + 2
+  let m := 2 * n + 1 + (w + r)
+  let W := maStoqWidth F q p n
+  have hFw_eq : F.width m = m + (circuits m).code.fst.length + 1 := rfl
+  have hW_eq : W = o + F.width m := rfl
+  refine IsClassical.append.mpr
+    ⟨?_, IsClassical.append.mpr ⟨?_, IsClassical.append.mpr ⟨?_, ?_⟩⟩⟩
+  · exact NPVerifier.isClassical_frameCodes (M := W) (by omega) (by omega)
+  · exact isClassical_shift (Reversible.isClassical_circuitCodes m (circuits m).code) (by omega)
+  · exact isClassical_maStoqEntangle (by omega) (by omega) (by omega)
+      (by omega) (by omega) (by omega)
+  · unfold maStoqSwapIfPos
+    split_ifs with h0
+    · intro _ hg
+      simp at hg
+    · exact isClassical_swapCodes (Nat.pos_of_ne_zero h0) (by omega)
+
 private def ofMACircuits (circuits : (m : ℕ) → Circuits.Circuit Circuits.Boolean.signature m 1)
     (hcode : ComputableInPolyTime (fun m => (circuits m).code) encUnary Circuits.Boolean.encCode)
     (q p : Polynomial ℕ) : UniformStoqVerifierFamily :=
@@ -1207,17 +1248,7 @@ private def ofMACircuits (circuits : (m : ℕ) → Circuits.Circuit Circuits.Boo
       fun_prop
     computableInPolyTime_witnessLength := by fun_prop
     computableInPolyTime_plusAncillas := by fun_prop
-    computableInPolyTime_gates := by
-      have hFg := F.computableInPolyTime_gates
-      have hshift (o : ℕ) :
-          GateCode.shift o = fun g => (g.fst, g.snd.fst + o, g.snd.snd.map (· + o)) := rfl
-      have hfc := NPVerifier.computableInPolyTime_frameCodes (enc := encUnary)
-        (n := fun n => n) (p := fun n => q.eval n + p.eval n)
-        (o := fun n => n + q.eval n + p.eval n + 2) (by fun_prop) (by fun_prop) (by fun_prop)
-      change ComputableInPolyTime (maStoqGates F q p) encUnary (encList encGateCode)
-      unfold maStoqGates maStoqEntangle maStoqSwapIfPos swapCodes swapWireCodes
-      simp only [hshift]
-      fun_prop
+    computableInPolyTime_gates := computableInPolyTime_maStoqGates F q p
     width_pos := fun n => by
       have := F.width_pos (2 * n + 1 + (q.eval n + p.eval n))
       unfold maStoqWidth
@@ -1226,28 +1257,7 @@ private def ofMACircuits (circuits : (m : ℕ) → Circuits.Circuit Circuits.Boo
       have := F.width_pos (2 * n + 1 + (q.eval n + p.eval n))
       unfold maStoqWidth
       omega
-    isClassical := fun n => by
-      unfold maStoqGates
-      let w := q.eval n
-      let r := p.eval n
-      let qp := n + w + r
-      let qz := qp + 1
-      let o := qp + 2
-      let m := 2 * n + 1 + (w + r)
-      let W := maStoqWidth F q p n
-      have hFw_eq : F.width m = m + (circuits m).code.fst.length + 1 := rfl
-      have hW_eq : W = o + F.width m := rfl
-      refine IsClassical.append.mpr
-        ⟨?_, IsClassical.append.mpr ⟨?_, IsClassical.append.mpr ⟨?_, ?_⟩⟩⟩
-      · exact NPVerifier.isClassical_frameCodes (M := W) (by omega) (by omega)
-      · exact isClassical_shift (Reversible.isClassical_circuitCodes m (circuits m).code)
-          (by omega)
-      · exact isClassical_maStoqEntangle (by omega) (by omega) (by omega)
-          (by omega) (by omega) (by omega)
-      · unfold maStoqSwapIfPos
-        split_ifs with h0
-        · intro _ hg; simp at hg
-        · exact isClassical_swapCodes (Nat.pos_of_ne_zero h0) (by omega) }
+    isClassical := isClassical_maStoqGates circuits hcode q p }
 
 /-- Classical action of shifted gate codes on a block `o, …, o + m - 1`. -/
 private theorem classicalRun_map_shift {W o m : ℕ} {gs : List GateCode}
