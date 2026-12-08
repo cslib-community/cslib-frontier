@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.PseudorandomPermutation.BirthdayAttack
 public import CslibFrontier.Crypto.Computational.PseudorandomPermutation.StrongSwitching
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Choose
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.NormNum
 

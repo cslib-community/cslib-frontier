@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Basic
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.CorruptCommitter
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.HonestCommitter
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Choose
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 
 /-!

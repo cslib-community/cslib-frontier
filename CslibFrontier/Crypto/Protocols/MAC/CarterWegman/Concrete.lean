@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MAC.CarterWegman.RandomNonce
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Choose
 import CslibFrontier.Tactic.Negligible
 
 /-!
