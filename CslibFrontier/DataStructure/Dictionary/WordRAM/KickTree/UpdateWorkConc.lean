@@ -197,15 +197,6 @@ private theorem expect_seed_bad_top_le {c U n_max : ℕ} (hth : kickThreshold c 
           exact hG_bound
         linarith
 
-private theorem slabScale_pow12_le_nMax {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
-    (slabScale n_max) ^ 12 ≤ n_max := by
-  have h12 := numFac_mul_scale_pow12_le hth
-  have hF : 1 ≤ SuccinctWhp.numBucketsWhp n_max := Nat.two_pow_pos _
-  have hpow : 1 * (slabScale n_max) ^ 12 ≤
-      SuccinctWhp.numBucketsWhp n_max * (slabScale n_max) ^ 12 :=
-    Nat.mul_le_mul_right _ hF
-  exact (one_mul ((slabScale n_max) ^ 12)).symm.trans_le (hpow.trans h12)
-
 private theorem sMaxKick_succ_le_bound {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     ((sMaxKick c n_max + 1 : ℕ) : ℝ) ≤ 256 * (n_max : ℝ) ^ (SuccinctWhp.cEff c + 4) := by
   have hn_pos : 0 < n_max := (Nat.two_pow_pos _).trans_le hth

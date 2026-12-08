@@ -240,47 +240,9 @@ theorem z2StaticBits_le_nMax {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
 /-- `encodeKey` is independent of any seed coordinate `24 ≤ j.val`. -/
 theorem encodeKey_update_eq {c U n_max : ℕ} {j : Fin 32} (h24 : 24 ≤ j.val)
     (θ : KickSeedPrefix c U n_max 32) (s : SingleKickSeed c U n_max) (u : Fin U) :
-    encodeKey c U n_max (Function.update θ j s) u = encodeKey c U n_max θ u := by
-  have hsingle (i : Fin 32) (hi : i.val < 24) (salt xWord sOut : ℕ) :
-      evalSingleSeed c U n_max i (Function.update θ j s) salt xWord sOut =
-        evalSingleSeed c U n_max i θ salt xWord sOut := by
-    have hij : i ≠ j := fun h => by
-      have hv := congrArg Fin.val h
-      omega
-    unfold evalSingleSeed
-    rw [Function.update_of_ne hij]
-  have hfac (x : ℕ) :
-      evalFacSeed c U n_max (Function.update θ j s) x = evalFacSeed c U n_max θ x := by
-    have h0j : (0 : Fin 32) ≠ j := fun h => by
-      have hv := congrArg Fin.val h
-      omega
-    unfold evalFacSeed
-    rw [Function.update_of_ne h0j]
-  have hnr (pfx : ℕ) :
-      intraNREquiv c U n_max (Function.update θ j s) pfx = intraNREquiv c U n_max θ pfx := by
-    unfold intraNREquiv
-    refine congrArg (nrComposedEquiv (cubbyExp n_max) 7) (funext fun r => ?_)
-    have hr := r.isLt
-    have hmk : ∀ a b : NRBlockFuncs (cubbyExp n_max),
-        a.f₀ = b.f₀ → a.f₁ = b.f₁ → a.f₂ = b.f₂ → a = b := by
-      rintro ⟨_, _, _⟩ ⟨_, _, _⟩ h0 h1 h2
-      cases h0
-      cases h1
-      cases h2
-      rfl
-    refine hmk _ _
-      (funext fun lo => Fin.ext (hsingle ⟨3 + 3 * r.val, by omega⟩ (by
-        dsimp only
-        omega) 0 _ _))
-      (funext fun hi => Fin.ext (hsingle ⟨3 + 3 * r.val + 1, by omega⟩ (by
-        dsimp only
-        omega) 0 _ _))
-      (funext fun lo => Fin.ext (hsingle ⟨3 + 3 * r.val + 2, by omega⟩ (by
-        dsimp only
-        omega) 0 _ _))
-  unfold encodeKey
-  dsimp only
-  simp only [hfac, hsingle 1 (by decide), hsingle 2 (by decide), hnr]
+    encodeKey c U n_max (Function.update θ j s) u = encodeKey c U n_max θ u :=
+  encodeKey_congr_seeds24 (Function.update θ j s) θ
+    (fun idx hi => Function.update_of_ne (Fin.ne_of_val_ne (by omega)) s θ) u
 
 /-- `GoodTop` predicate at seed coordinate `idx : Fin 32` for `KickSeedPrefix c U n_max 32`. -/
 @[expose] def GoodSeedAt {c U n_max : ℕ} (idx : Fin 32)

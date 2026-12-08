@@ -190,39 +190,6 @@ theorem expect_eq_expect_fiber {𝕜 : Type*} [Semifield 𝕜] [CharZero 𝕜] {
   simp only [Equiv.sigmaFiberEquiv_apply, div_div]
   rw [mul_comm, ← Nat.cast_mul, hh.card_fiber_eq x a]
 
-private noncomputable def sigmaFiber {J : Type*} {W : J → Type*}
-    (T : Finset (Σ j : J, W j)) (j : J) : Finset (W j) :=
-  open scoped Classical in
-  T.biUnion fun p => if h : p.1 = j then {h ▸ p.2} else ∅
-
-private theorem mem_sigmaFiber_iff {J : Type*} {W : J → Type*}
-    {T : Finset (Σ j : J, W j)} {j : J} {w : W j} :
-    w ∈ sigmaFiber T j ↔ (⟨j, w⟩ : Σ j : J, W j) ∈ T := by
-  classical
-  simp only [sigmaFiber, mem_biUnion]
-  constructor
-  · rintro ⟨⟨j', w'⟩, hmem, hw⟩
-    split_ifs at hw with h
-    · subst h
-      rw [mem_singleton.mp hw]
-      exact hmem
-    · simp at hw
-  · intro hmem
-    exact ⟨⟨j, w⟩, hmem, by simp⟩
-
-private theorem sum_card_sigmaFiber {J : Type*} [Fintype J] {W : J → Type*}
-    (T : Finset (Σ j : J, W j)) : ∑ j : J, #(sigmaFiber T j) = #T := by
-  classical
-  rw [← card_sigma]
-  refine card_bij (fun p _ => (⟨p.1, p.2⟩ : Σ j : J, W j))
-    (fun p hp => mem_sigmaFiber_iff.mp (mem_sigma.mp hp).2)
-    (fun ⟨j₁, w₁⟩ _ ⟨j₂, w₂⟩ _ h => by
-      obtain ⟨rfl, hw⟩ := Sigma.mk.inj h
-      cases eq_of_heq hw
-      rfl)
-    fun ⟨j, w⟩ hw =>
-      ⟨⟨j, w⟩, mem_sigma.mpr ⟨mem_univ j, mem_sigmaFiber_iff.mpr hw⟩, rfl⟩
-
 omit [Nonempty Y] in
 /-- Dependent product of `k`-wise independent hash families on disjoint index fibers `W j`:
 evaluating `(θ, ⟨j, w⟩) ↦ H j (θ j) w` across `Σ j, W j` is `k`-wise independent. -/
@@ -233,19 +200,21 @@ theorem pi_sigma {J : Type*} [Fintype J] [DecidableEq J]
       (fun (θ : J → Bot) (p : Σ j : J, W j) => H p.1 (θ p.1) p.2) where
   dens_filter_restrict_eq {T} hT y := by
     classical
-    let yj (j : J) (w : sigmaFiber T j) : Y := y ⟨⟨j, w.val⟩, mem_sigmaFiber_iff.mp w.property⟩
-    have hcard_sum := sum_card_sigmaFiber T
+    let Tj (j : J) : Finset (W j) := T.preimage (Sigma.mk j) sigma_mk_injective.injOn
+    let yj (j : J) (w : Tj j) : Y := y ⟨⟨j, w.val⟩, Finset.mem_preimage.mp w.property⟩
+    have hcard_sum : ∑ j : J, #(Tj j) = #T := by
+      rw [← Finset.card_sigma, T.sigma_preimage_mk_of_subset (Finset.subset_univ _)]
     have hset : ({θ : J → Bot | T.restrict (fun p => H p.1 (θ p.1) p.2) = y} :
           Finset (J → Bot)) =
-        piFinset fun j => {b : Bot | (sigmaFiber T j).restrict (H j b) = yj j} := by
+        piFinset fun j => {b : Bot | (Tj j).restrict (H j b) = yj j} := by
       ext θ
       simp only [mem_filter, mem_univ, true_and, mem_piFinset, funext_iff, Finset.restrict]
-      exact ⟨fun hθ j ⟨w, hw⟩ => hθ ⟨⟨j, w⟩, mem_sigmaFiber_iff.mp hw⟩,
-        fun hθ ⟨⟨j, w⟩, hmem⟩ => hθ j ⟨w, mem_sigmaFiber_iff.mpr hmem⟩⟩
+      exact ⟨fun hθ j ⟨w, hw⟩ => hθ ⟨⟨j, w⟩, Finset.mem_preimage.mp hw⟩,
+        fun hθ ⟨⟨j, w⟩, hmem⟩ => hθ j ⟨w, Finset.mem_preimage.mpr hmem⟩⟩
     rw [hset, Fintype.dens_piFinset]
     have hprod :
-        ∏ j : J, (Finset.dens {b : Bot | (sigmaFiber T j).restrict (H j b) = yj j} : ℚ≥0) =
-          ∏ j : J, ((card Y : ℚ≥0) ^ #(sigmaFiber T j))⁻¹ :=
+        ∏ j : J, (Finset.dens {b : Bot | (Tj j).restrict (H j b) = yj j} : ℚ≥0) =
+          ∏ j : J, ((card Y : ℚ≥0) ^ #(Tj j))⁻¹ :=
       prod_congr rfl fun j _ =>
         (hh j).dens_filter_restrict_eq
           ((single_le_sum (fun _ _ => Nat.zero_le _) (mem_univ j)).trans (hcard_sum ▸ hT))

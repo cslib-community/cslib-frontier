@@ -29,13 +29,19 @@ import Mathlib.Tactic.Ring
 # Cross-Cubby Snapshot Probe-Complexity Concentration for `k`-Kick Trees
 
 Intermediate building block toward the STOC 2022 `k`-kick tree dynamic dictionary tracked in
-#5186 (not the full dictionary endpoint; history-level `slotBinExpSum` / `totalProbeComplexity`
-bounds and later epoch/dictionary guarantees remain in follow-ups under #5186). Building on the
-single-cubby 7-block Naor–Reingold probe expectation bound in `NRProbeBound`, this module
-establishes cross-cubby `2m`-th moment concentration across `Seed 2 .. Seed 24` conditioned on
-`(Seed 0, Seed 1)` over uniformly sampled 32-seed prefixes `KickSeedPrefix c U n_max 32`, for all
-key universes `U` (with no `n_max ≤ U` restriction), supporting Section 5.3 of
-[BenderFarachColtonKuszmaulKuszmaulLiu2022] (`arXiv:2111.00602v2`).
+#5186 (not the full dictionary endpoint). Building on the single-cubby 7-block Naor–Reingold
+probe expectation bound in `NRProbeBound`, `toOuterMeasure_snapshotProbeSum_gt_le` is an
+**original** explicit-seed intermediate concentration lemma across `Seed 2 .. Seed 24`
+conditioned on `(Seed 0, Seed 1)` over uniformly sampled 32-seed prefixes
+`KickSeedPrefix c U n_max 32`, for all key universes `U` (with no `n_max ≤ U` restriction).
+
+Unlike Section 3.1 and Theorem 21 of Section 5.3 of [BenderFarachColtonKuszmaulKuszmaulLiu2022]
+(`arXiv:2111.00602v2`), which establish negative-dependence / history-level probe-complexity
+and dynamic dictionary guarantees across full operation histories,
+`toOuterMeasure_snapshotProbeSum_gt_le` handles a single-snapshot `snapshotProbeBound` sum over
+caller-routed, `(Seed 0, Seed 1)`-determined active sets `AOf` and insertion-time snapshots
+`SOf`, leaving the history-level reduction (`slotBinExpSum`, `totalProbeComplexity`) and full
+epoch/dictionary guarantees to follow-ups under #5186.
 
 ## Main results
 
@@ -100,47 +106,20 @@ private def overSeeds01 (c U n_max : ℕ) (s0 s1 : SingleKickSeed c U n_max)
     show (2 + j.val : ℕ) < 25 by omega, ↓reduceIte, ↓reduceDIte]
   exact congrArg τ (Fin.ext (Nat.add_sub_cancel_left 2 j.val))
 
-private theorem evalSingleSeed_congr {c U n_max : ℕ}
-    (θ₁ θ₂ : KickSeedPrefix c U n_max 32)
-    (h25 : ∀ idx : Fin 32, idx.val < 25 → θ₁ idx = θ₂ idx)
-    (idx : Fin 32) (hlt : idx.val < 25) (salt x sOut : ℕ) :
-    evalSingleSeed c U n_max idx θ₁ salt x sOut =
-      evalSingleSeed c U n_max idx θ₂ salt x sOut := by
-  unfold evalSingleSeed
-  dsimp only
-  rw [h25 idx hlt]
-
-private theorem intraNREquiv_congr_seeds25 {c U n_max : ℕ}
-    (θ₁ θ₂ : KickSeedPrefix c U n_max 32)
-    (h25 : ∀ idx : Fin 32, idx.val < 25 → θ₁ idx = θ₂ idx) (pfx : ℕ) :
-    intraNREquiv c U n_max θ₁ pfx = intraNREquiv c U n_max θ₂ pfx := by
-  have hs := evalSingleSeed_congr θ₁ θ₂ h25
-  unfold intraNREquiv
-  refine congrArg (nrComposedEquiv (cubbyExp n_max) 7) (funext fun r => ?_)
-  have hr := r.isLt
-  unfold intraNRBlocks
-  dsimp only
-  simp only [hs ⟨3 + 3 * r.val, by omega⟩ (by dsimp only; omega),
-    hs ⟨3 + 3 * r.val + 1, by omega⟩ (by dsimp only; omega),
-    hs ⟨3 + 3 * r.val + 2, by omega⟩ (by dsimp only; omega)]
-
 private theorem cubbyKickHash_congr_seeds25 {c U k n_max : ℕ}
     (θ₁ θ₂ : KickSeedPrefix c U n_max 32)
     (h25 : ∀ idx : Fin 32, idx.val < 25 → θ₁ idx = θ₂ idx) :
     cubbyKickHash c U k n_max θ₁ = cubbyKickHash c U k n_max θ₂ := by
   funext u
-  have hs := evalSingleSeed_congr θ₁ θ₂ h25
-  have hfac : evalFacSeed c U n_max θ₁ (u.val >>> SuccinctWhp.bWhp n_max) =
-      evalFacSeed c U n_max θ₂ (u.val >>> SuccinctWhp.bWhp n_max) := by
-    unfold evalFacSeed
+  have hek := encodeKey_congr_seeds24 θ₁ θ₂ (fun idx hi => h25 idx (by omega)) u
+  have hs24 (salt xWord sOut : ℕ) :
+      evalSingleSeed c U n_max 24 θ₁ salt xWord sOut =
+        evalSingleSeed c U n_max 24 θ₂ salt xWord sOut := by
+    unfold evalSingleSeed
     dsimp only
-    rw [h25 0 (by decide)]
-  have hek : encodeKey c U n_max θ₁ u = encodeKey c U n_max θ₂ u := by
-    unfold encodeKey
-    dsimp only
-    simp only [hfac, hs 1 (by decide), hs 2 (by decide), intraNREquiv_congr_seeds25 θ₁ θ₂ h25]
+    rw [h25 24 (by decide)]
   unfold cubbyKickHash evalAuxKey
-  simp only [hek, hs 24 (by decide)]
+  simp only [hek, hs24]
 
 private abbrev ProbeTops (c U n_max : ℕ) : Type :=
   Fin 23 →
@@ -214,6 +193,13 @@ private theorem toOuterMeasure_not_goodGlob_le {c U n_max : ℕ}
 
 /-! ### Section 2: Shared salted bottom-table evaluation on `ProbeWGlob` -/
 
+/-- Packed Naor–Reingold evaluation word for cubby prefix `fc` and half-block value `v`. -/
+private def nrPackedWord {n_max : ℕ}
+    (fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max))
+    (v : ℕ) : ℕ :=
+  (fc.1.val ||| (fc.2.val <<< SuccinctWhp.bWhp n_max)) |||
+    (v <<< (SuccinctWhp.bWhp n_max + cubbyExp n_max + 1))
+
 private structure ProbeWGlob (c U n_max : ℕ) (s0 s1 : SingleKickSeed c U n_max)
     (U_fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max) → Finset (Fin U))
     where
@@ -227,14 +213,35 @@ private structure ProbeWGlob (c U n_max : ℕ) (s0 s1 : SingleKickSeed c U n_max
       Fin (2 ^ SuccinctWhp.w0Whp U)) ∈ W_glob 0
   hnr_arg_lt : ∀ (fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max))
     (v : ℕ), v < 2 ^ (3 * Dynamic.logLogFactor n_max) →
-    (fc.1.val ||| (fc.2.val <<< SuccinctWhp.bWhp n_max)) |||
-      (v <<< (SuccinctWhp.bWhp n_max + cubbyExp n_max + 1)) < 2 ^ SuccinctWhp.w0Whp U
+    nrPackedWord fc v < 2 ^ SuccinctWhp.w0Whp U
   hmem_wnr : ∀ fc (j : Fin 23), j.val ≠ 0 → j.val < 22 →
     ∀ (v : ℕ) (hv : v < 2 ^ (3 * Dynamic.logLogFactor n_max)),
-      (⟨(fc.1.val ||| (fc.2.val <<< SuccinctWhp.bWhp n_max)) |||
-          (v <<< (SuccinctWhp.bWhp n_max + cubbyExp n_max + 1)),
-        hnr_arg_lt fc v hv⟩ : Fin (2 ^ SuccinctWhp.w0Whp U)) ∈ W_glob j
+      (⟨nrPackedWord fc v, hnr_arg_lt fc v hv⟩ : Fin (2 ^ SuccinctWhp.w0Whp U)) ∈ W_glob j
   hmem_w22 : ∀ fc, ∀ u ∈ U_fc fc, toW0 u ∈ W_glob j22Fin
+
+private noncomputable def wgW0Arg {c U n_max : ℕ} {s0 s1 : SingleKickSeed c U n_max}
+    {U_fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max) → Finset (Fin U)}
+    (wg : ProbeWGlob c U n_max s0 s1 U_fc)
+    (fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max))
+    (u : U_fc fc) : wg.W_glob 0 :=
+  ⟨⟨inPre01Seed wg.hs5 s0 s1 u.val, inPre01Seed_lt wg.hth wg.hkey01 wg.hs5 s0 s1 u.val⟩,
+    wg.hmem_w0 fc u.val u.property⟩
+
+private def wgNrArg {c U n_max : ℕ} {s0 s1 : SingleKickSeed c U n_max}
+    {U_fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max) → Finset (Fin U)}
+    (wg : ProbeWGlob c U n_max s0 s1 U_fc)
+    (fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max))
+    (j : Fin 23) (hj0 : j.val ≠ 0) (hj22 : j.val < 22)
+    (v : Fin (2 ^ (3 * Dynamic.logLogFactor n_max))) : wg.W_glob j :=
+  ⟨⟨nrPackedWord fc v.val, wg.hnr_arg_lt fc v.val v.isLt⟩,
+    wg.hmem_wnr fc j hj0 hj22 v.val v.isLt⟩
+
+private noncomputable def wgW22Arg {c U n_max : ℕ} {s0 s1 : SingleKickSeed c U n_max}
+    {U_fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max) → Finset (Fin U)}
+    (wg : ProbeWGlob c U n_max s0 s1 U_fc)
+    (fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max))
+    (u : U_fc fc) : wg.W_glob j22Fin :=
+  ⟨toW0 u.val, wg.hmem_w22 fc u.val u.property⟩
 
 private noncomputable def saltedBotEval {c U n_max : ℕ}
     (W_glob : Fin 23 → Finset (Fin (2 ^ SuccinctWhp.w0Whp U))) (tops : ProbeTops c U n_max)
@@ -252,10 +259,8 @@ private theorem isKWise_saltedBotEval {c U n_max : ℕ} (hth : kickThreshold c �
         (redBitsKick c n_max) (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max)
         (kIndepKick n_max) (W_glob j) (tops j).1 (tops j).2) (j : Fin 23) :
     IsKWiseIndependentHash (kIndepKick n_max) (saltedBotEval W_glob tops j) :=
-  (BitPackedDoubleTabulation.isKWiseIndependentHash_evalSalted_of_goodTop
-    (M_out := SuccinctWhp.bCharWhp n_max) (s_max := 2 ^ SuccinctWhp.bCharWhp n_max) le_rfl
-    ((min_le_right _ _).trans (redBitsKick_le_cTab_mul_bChar hth))
-    (hg j)).comp (e := fun z : W_glob j => (⟨0, Nat.two_pow_pos _⟩, z))
+  (evalSalted_goodTop_kWise hth le_rfl (W_glob j) (hg j)).comp
+    (e := fun z : W_glob j => (⟨0, Nat.two_pow_pos _⟩, z))
     (fun _ _ h => (Prod.mk.inj h).2)
 
 private theorem hk3_indep (n_max : ℕ) : 3 ≤ kIndepKick n_max := by
@@ -263,26 +268,6 @@ private theorem hk3_indep (n_max : ℕ) : 3 ≤ kIndepKick n_max := by
   exact (by decide : 3 ≤ 2 ^ 2).trans
     ((Nat.pow_le_pow_right two_pos (by decide : 2 ≤ 28)).trans
       (Nat.pow_le_pow_left (two_le_slabScale n_max) 28))
-
-private theorem pfx_lt_two_pow_sh {n_max : ℕ}
-    (fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max)) :
-    (fc.1.val ||| (fc.2.val <<< SuccinctWhp.bWhp n_max)) <
-      2 ^ (SuccinctWhp.bWhp n_max + cubbyExp n_max + 1) := by
-  let sh := SuccinctWhp.bWhp n_max + cubbyExp n_max + 1
-  have hcl_lt : fc.2.val < 2 ^ (cubbyExp n_max + 1) :=
-    fc.2.isLt.trans (cubbiesPerFac_lt n_max)
-  have hsh_cl : fc.2.val <<< SuccinctWhp.bWhp n_max < 2 ^ sh := by
-    rw [Nat.shiftLeft_eq]
-    calc fc.2.val * 2 ^ SuccinctWhp.bWhp n_max
-        < 2 ^ (cubbyExp n_max + 1) * 2 ^ SuccinctWhp.bWhp n_max :=
-          Nat.mul_lt_mul_of_pos_right hcl_lt (Nat.two_pow_pos _)
-      _ = 2 ^ sh := by
-          rw [← Nat.pow_add]
-          congr 1
-          dsimp only [sh]
-          omega
-  exact Nat.or_lt_two_pow
-    (fc.1.isLt.trans_le (Nat.pow_le_pow_right two_pos (by omega))) hsh_cl
 
 private theorem inj_nrArg {c U n_max : ℕ}
     {s0 s1 : SingleKickSeed c U n_max}
@@ -292,11 +277,8 @@ private theorem inj_nrArg {c U n_max : ℕ}
     (j : Fin 23) (hj0 : j.val ≠ 0) (hj22 : j.val < 22)
     {m_in : ℕ} (hm_in : m_in = 3 * Dynamic.logLogFactor n_max) :
     Function.Injective (fun half : Fin (2 ^ m_in) =>
-      (⟨⟨(fc.1.val ||| (fc.2.val <<< SuccinctWhp.bWhp n_max)) |||
-          (half.val <<< (SuccinctWhp.bWhp n_max + cubbyExp n_max + 1)),
-        wg.hnr_arg_lt fc half.val (hm_in ▸ half.isLt)⟩,
-        wg.hmem_wnr fc j hj0 hj22 half.val (hm_in ▸ half.isLt)⟩ : wg.W_glob j)) := by
-  have hpfx := pfx_lt_two_pow_sh fc
+      wgNrArg wg fc j hj0 hj22 ⟨half.val, hm_in ▸ half.isLt⟩) := by
+  have hpfx := nrPrefix_lt_two_pow_sh fc.1 fc.2
   intro a b heq
   exact Fin.ext (or_shift_inj hpfx hpfx (Fin.mk.inj (Subtype.mk.inj heq))).2
 
@@ -313,12 +295,16 @@ private noncomputable def evalMaskNR {c U n_max : ℕ}
       Fin (2 ^ SuccinctWhp.bCharWhp n_max))
     (half : Fin (2 ^ m_in)) : Fin (2 ^ m_out) :=
   maskLowBits m_out
-    (ev ⟨⟨(fc.1.val ||| (fc.2.val <<< SuccinctWhp.bWhp n_max)) |||
-          (half.val <<< (SuccinctWhp.bWhp n_max + cubbyExp n_max + 1)),
-        wg.hnr_arg_lt fc half.val (hm_in ▸ half.isLt)⟩,
-       wg.hmem_wnr fc ⟨1 + 3 * r.val + d.val, by linarith [r.isLt, d.isLt]⟩
-         (by dsimp only; omega) (by have := r.isLt; have := d.isLt; dsimp only; omega)
-         half.val (hm_in ▸ half.isLt)⟩)
+    (ev (wgNrArg wg fc ⟨1 + 3 * r.val + d.val, by linarith [r.isLt, d.isLt]⟩
+      (by
+        change 1 + 3 * r.val + d.val ≠ 0
+        omega)
+      (by
+        have hr := r.isLt
+        have hd := d.isLt
+        change 1 + 3 * r.val + d.val < 22
+        omega)
+      ⟨half.val, hm_in ▸ half.isLt⟩))
 
 private noncomputable def nrBotMaskFn {c U n_max : ℕ}
     {s0 s1 : SingleKickSeed c U n_max}
@@ -351,7 +337,12 @@ private theorem isKWise_nrBotMaskFn {c U n_max : ℕ} (hth : kickThreshold c ≤
   have h1 := ((isKWise_saltedBotEval hth wg.W_glob tops hg
     ⟨1 + 3 * r.val + d.val, by omega⟩).mono (hk3_indep n_max)).comp
     (inj_nrArg wg fc ⟨1 + 3 * r.val + d.val, by omega⟩
-      (by dsimp only; omega) (by dsimp only; omega) hm_in)
+      (by
+        change 1 + 3 * r.val + d.val ≠ 0
+        omega)
+      (by
+        change 1 + 3 * r.val + d.val < 22
+        omega) hm_in)
   exact h1.maskLowBits hm_out
 
 private theorem overSeeds01_nrIdx {c U n_max : ℕ}
@@ -774,8 +765,7 @@ private theorem mConc_le_slabScale_sq_real {c n_max : ℕ} (hth : kickThreshold 
 private theorem nat_mul_slabScale_pow9_le_nMax_mul {c n_max M_n k : ℕ}
     (hth : kickThreshold c ≤ n_max) (hM_n_pos : 0 < M_n) (hk : k ≤ slabScale n_max) :
     (k : ℝ) * (slabScale n_max : ℝ) ^ 9 ≤ (n_max : ℝ) * (M_n : ℝ) := by
-  have hL12_le_n : (slabScale n_max) ^ 12 ≤ n_max :=
-    (Nat.le_mul_of_pos_left _ (Nat.two_pow_pos _)).trans (numFac_mul_scale_pow12_le hth)
+  have hL12_le_n : (slabScale n_max) ^ 12 ≤ n_max := slabScale_pow12_le_nMax hth
   have h3 : k ≤ (slabScale n_max) ^ 3 := by
     calc k ≤ slabScale n_max := hk
       _ ≤ slabScale n_max * (slabScale n_max) ^ 2 :=
@@ -846,26 +836,49 @@ private theorem conc_algebra_ratio {c n_max M_n : ℕ} (hth : kickThreshold c �
         mul_le_mul_of_nonneg_right h2 (by positivity)
     _ = 11552 * ((n_max : ℝ) * (M_n : ℝ)) ^ 2 := by ring
 
+private noncomputable def wgW0Sigma {c U n_max : ℕ} {s0 s1 : SingleKickSeed c U n_max}
+    {U_fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max) → Finset (Fin U)}
+    (wg : ProbeWGlob c U n_max s0 s1 U_fc)
+    (fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max))
+    (u : U_fc fc) : Σ j : Fin 23, wg.W_glob j :=
+  ⟨0, wgW0Arg wg fc u⟩
+
+private def wgNrSigma {c U n_max : ℕ} {s0 s1 : SingleKickSeed c U n_max}
+    {U_fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max) → Finset (Fin U)}
+    (wg : ProbeWGlob c U n_max s0 s1 U_fc)
+    (fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max))
+    (q : Fin 21 × Fin (2 ^ (3 * Dynamic.logLogFactor n_max))) : Σ j : Fin 23, wg.W_glob j :=
+  ⟨⟨1 + q.1.val, by
+      have hq := q.1.isLt
+      omega⟩,
+    wgNrArg wg fc ⟨1 + q.1.val, by
+        have hq := q.1.isLt
+        omega⟩
+      (by
+        change 1 + q.1.val ≠ 0
+        omega)
+      (by
+        have hq := q.1.isLt
+        change 1 + q.1.val < 22
+        omega) q.2⟩
+
+private noncomputable def wgW22Sigma {c U n_max : ℕ} {s0 s1 : SingleKickSeed c U n_max}
+    {U_fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max) → Finset (Fin U)}
+    (wg : ProbeWGlob c U n_max s0 s1 U_fc)
+    (fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max))
+    (u : U_fc fc) : Σ j : Fin 23, wg.W_glob j :=
+  ⟨j22Fin, wgW22Arg wg fc u⟩
+
 private noncomputable def probeDomainFc {c U n_max : ℕ}
     {s0 s1 : SingleKickSeed c U n_max}
     {U_fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max) → Finset (Fin U)}
     (wg : ProbeWGlob c U n_max s0 s1 U_fc)
     (fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max)) :
     Finset (Σ j : Fin 23, wg.W_glob j) :=
-  ((U_fc fc).attach.image fun u =>
-    (⟨0, ⟨⟨inPre01Seed wg.hs5 s0 s1 u.val, inPre01Seed_lt wg.hth wg.hkey01 wg.hs5 s0 s1 u.val⟩,
-      wg.hmem_w0 fc u.val u.property⟩⟩ : Σ j : Fin 23, wg.W_glob j)) ∪
-  (((Finset.univ : Finset (Fin 21 × Fin (2 ^ (3 * Dynamic.logLogFactor n_max))))).image fun q =>
-    (⟨⟨1 + q.1.val, by have := q.1.isLt; omega⟩,
-      ⟨⟨(fc.1.val ||| (fc.2.val <<< SuccinctWhp.bWhp n_max)) |||
-          (q.2.val <<< (SuccinctWhp.bWhp n_max + cubbyExp n_max + 1)),
-        wg.hnr_arg_lt fc q.2.val q.2.isLt⟩,
-        wg.hmem_wnr fc ⟨1 + q.1.val, by have := q.1.isLt; omega⟩ (by dsimp only; omega)
-          (by have := q.1.isLt; dsimp only; omega)
-          q.2.val q.2.isLt⟩⟩ : Σ j : Fin 23, wg.W_glob j)) ∪
-  ((U_fc fc).attach.image fun u =>
-    (⟨j22Fin, ⟨toW0 u.val, wg.hmem_w22 fc u.val u.property⟩⟩ :
-      Σ j : Fin 23, wg.W_glob j))
+  ((U_fc fc).attach.image (wgW0Sigma wg fc)) ∪
+    (((Finset.univ : Finset (Fin 21 × Fin (2 ^ (3 * Dynamic.logLogFactor n_max))))).image
+      (wgNrSigma wg fc)) ∪
+    ((U_fc fc).attach.image (wgW22Sigma wg fc))
 
 private theorem card_probeDomainFc_le {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
     {s0 s1 : SingleKickSeed c U n_max}
@@ -883,23 +896,12 @@ private theorem card_probeDomainFc_le {c U n_max : ℕ} (hth : kickThreshold c �
   have hL_ge := le_slabScale_of_kickThreshold hth
   have hU_L12 : #(U_fc fc) ≤ L ^ 12 :=
     (hU_card fc).trans_eq (by rw [hK_eq]; ring)
-  have hc1 : #((U_fc fc).attach.image fun u : U_fc fc =>
-      (⟨0, ⟨⟨inPre01Seed wg.hs5 s0 s1 u.val, inPre01Seed_lt wg.hth wg.hkey01 wg.hs5 s0 s1 u.val⟩,
-        wg.hmem_w0 fc u.val u.property⟩⟩ : Σ j : Fin 23, wg.W_glob j)) ≤ L ^ 12 :=
+  have hc1 : #((U_fc fc).attach.image (wgW0Sigma wg fc)) ≤ L ^ 12 :=
     Finset.card_image_le.trans (by rw [Finset.card_attach]; exact hU_L12)
-  have hc3 : #((U_fc fc).attach.image fun u : U_fc fc =>
-      (⟨j22Fin, ⟨toW0 u.val, wg.hmem_w22 fc u.val u.property⟩⟩ :
-        Σ j : Fin 23, wg.W_glob j)) ≤ L ^ 12 :=
+  have hc3 : #((U_fc fc).attach.image (wgW22Sigma wg fc)) ≤ L ^ 12 :=
     Finset.card_image_le.trans (by rw [Finset.card_attach]; exact hU_L12)
   have hc2 : #(((Finset.univ : Finset (Fin 21 × Fin (2 ^ (3 * Dynamic.logLogFactor n_max))))).image
-      fun q =>
-        (⟨⟨1 + q.1.val, by have := q.1.isLt; omega⟩,
-          ⟨⟨(fc.1.val ||| (fc.2.val <<< SuccinctWhp.bWhp n_max)) |||
-              (q.2.val <<< (SuccinctWhp.bWhp n_max + cubbyExp n_max + 1)),
-            wg.hnr_arg_lt fc q.2.val q.2.isLt⟩,
-            wg.hmem_wnr fc ⟨1 + q.1.val, by have := q.1.isLt; omega⟩ (by dsimp only; omega)
-              (by have := q.1.isLt; dsimp only; omega) q.2.val q.2.isLt⟩⟩ :
-          Σ j : Fin 23, wg.W_glob j)) ≤ L ^ 12 := by
+      (wgNrSigma wg fc)) ≤ L ^ 12 := by
     refine Finset.card_image_le.trans ?_
     rw [Finset.card_univ, Fintype.card_prod, Fintype.card_fin, Fintype.card_fin, hL3]
     have h9 : L ^ 3 ≤ L ^ 11 := Nat.pow_le_pow_right (by omega) (by decide)
@@ -915,9 +917,7 @@ private theorem mem_probeDomainFc_w0 {c U n_max : ℕ} {s0 s1 : SingleKickSeed c
     {wg : ProbeWGlob c U n_max s0 s1 U_fc}
     {fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max)}
     {p : Σ j : Fin 23, wg.W_glob j} (hp : p ∈ probeDomainFc wg fc) (hp0 : p.1.val = 0) :
-    ∃ u : U_fc fc,
-      (⟨0, ⟨⟨inPre01Seed wg.hs5 s0 s1 u.val, inPre01Seed_lt wg.hth wg.hkey01 wg.hs5 s0 s1 u.val⟩,
-        wg.hmem_w0 fc u.val u.property⟩⟩ : Σ j : Fin 23, wg.W_glob j) = p := by
+    ∃ u : U_fc fc, wgW0Sigma wg fc u = p := by
   classical
   unfold probeDomainFc at hp
   simp only [Finset.mem_union, Finset.mem_image] at hp
@@ -925,11 +925,13 @@ private theorem mem_probeDomainFc_w0 {c U n_max : ℕ} {s0 s1 : SingleKickSeed c
   · obtain ⟨u, _, hu⟩ := h1
     exact ⟨u, hu⟩
   · obtain ⟨q, _, hq⟩ := h2
-    exact absurd ((congrArg (fun x : Σ j : Fin 23, wg.W_glob j => x.1.val) hq).trans hp0)
-      (by dsimp only; omega)
+    have hneq : (wgNrSigma wg fc q).1.val ≠ 0 := by
+      change 1 + q.1.val ≠ 0
+      omega
+    exact absurd ((congrArg (fun x : Σ j : Fin 23, wg.W_glob j => x.1.val) hq).trans hp0) hneq
   · obtain ⟨_, _, h22⟩ := h3
     have hv := (congrArg (fun x : Σ j : Fin 23, wg.W_glob j => x.1.val) h22).trans hp0
-    dsimp only [j22Fin] at hv
+    dsimp only [wgW22Sigma, j22Fin] at hv
     exact absurd hv (by omega)
 
 private theorem mem_probeDomainFc_nr {c U n_max : ℕ} {s0 s1 : SingleKickSeed c U n_max}
@@ -938,27 +940,20 @@ private theorem mem_probeDomainFc_nr {c U n_max : ℕ} {s0 s1 : SingleKickSeed c
     {fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max)}
     {p : Σ j : Fin 23, wg.W_glob j} (hp : p ∈ probeDomainFc wg fc)
     (hp0 : p.1.val ≠ 0) (hp22 : p.1.val < 22) :
-    ∃ q : Fin 21 × Fin (2 ^ (3 * Dynamic.logLogFactor n_max)),
-      (⟨⟨1 + q.1.val, by have := q.1.isLt; omega⟩,
-        ⟨⟨(fc.1.val ||| (fc.2.val <<< SuccinctWhp.bWhp n_max)) |||
-            (q.2.val <<< (SuccinctWhp.bWhp n_max + cubbyExp n_max + 1)),
-          wg.hnr_arg_lt fc q.2.val q.2.isLt⟩,
-          wg.hmem_wnr fc ⟨1 + q.1.val, by have := q.1.isLt; omega⟩ (by dsimp only; omega)
-            (by have := q.1.isLt; dsimp only; omega) q.2.val q.2.isLt⟩⟩ :
-        Σ j : Fin 23, wg.W_glob j) = p := by
+    ∃ q : Fin 21 × Fin (2 ^ (3 * Dynamic.logLogFactor n_max)), wgNrSigma wg fc q = p := by
   classical
   unfold probeDomainFc at hp
   simp only [Finset.mem_union, Finset.mem_image] at hp
   rcases hp with (h1 | h2) | h3
   · obtain ⟨_, _, h0⟩ := h1
     have hv := congrArg (fun x : Σ j : Fin 23, wg.W_glob j => x.1.val) h0
-    simp only [Fin.val_zero] at hv
+    simp only [wgW0Sigma, Fin.val_zero] at hv
     exact absurd hv.symm hp0
   · obtain ⟨q, _, hq⟩ := h2
     exact ⟨q, hq⟩
   · obtain ⟨_, _, h22⟩ := h3
     have hv := congrArg (fun x : Σ j : Fin 23, wg.W_glob j => x.1.val) h22
-    dsimp only [j22Fin] at hv
+    dsimp only [wgW22Sigma, j22Fin] at hv
     exact absurd (hv ▸ hp22) (by omega)
 
 private theorem mem_probeDomainFc_w22 {c U n_max : ℕ} {s0 s1 : SingleKickSeed c U n_max}
@@ -967,20 +962,22 @@ private theorem mem_probeDomainFc_w22 {c U n_max : ℕ} {s0 s1 : SingleKickSeed 
     {fc : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max)}
     {p : Σ j : Fin 23, wg.W_glob j} (hp : p ∈ probeDomainFc wg fc)
     (hp0 : p.1.val ≠ 0) (hp22 : ¬ p.1.val < 22) :
-    ∃ u : U_fc fc,
-      (⟨j22Fin, ⟨toW0 u.val, wg.hmem_w22 fc u.val u.property⟩⟩ :
-        Σ j : Fin 23, wg.W_glob j) = p := by
+    ∃ u : U_fc fc, wgW22Sigma wg fc u = p := by
   classical
   unfold probeDomainFc at hp
   simp only [Finset.mem_union, Finset.mem_image] at hp
   rcases hp with (h1 | h2) | h3
   · obtain ⟨_, _, h0⟩ := h1
     have hv := congrArg (fun x : Σ j : Fin 23, wg.W_glob j => x.1.val) h0
-    simp only [Fin.val_zero] at hv
+    simp only [wgW0Sigma, Fin.val_zero] at hv
     exact absurd hv.symm hp0
   · obtain ⟨q, _, hq⟩ := h2
     have hv := congrArg (fun x : Σ j : Fin 23, wg.W_glob j => x.1.val) hq
-    exact absurd (hv ▸ hp22) (by have := q.1.isLt; dsimp only; omega)
+    have hlt22 : (wgNrSigma wg fc q).1.val < 22 := by
+      have := q.1.isLt
+      change 1 + q.1.val < 22
+      omega
+    exact absurd hlt22 (hv ▸ hp22)
   · obtain ⟨u, _, h22⟩ := h3
     exact ⟨u, h22⟩
 
@@ -1015,7 +1012,9 @@ private theorem pairwise_disjoint_probeDomainFc {c U n_max : ℕ} (hth : kickThr
       obtain ⟨_, hq₂⟩ := mem_probeDomainFc_nr hp₂ hp0 hp22
       have hval := congrArg (fun x : Σ j : Fin 23, wg.W_glob j => x.2.val.val)
         (hq₁.trans hq₂.symm)
-      have hpfx := (or_shift_inj (pfx_lt_two_pow_sh fc₁) (pfx_lt_two_pow_sh fc₂) hval).1
+      dsimp only [wgNrSigma, wgNrArg, nrPackedWord] at hval
+      have hpfx := (or_shift_inj (nrPrefix_lt_two_pow_sh fc₁.1 fc₁.2)
+        (nrPrefix_lt_two_pow_sh fc₂.1 fc₂.2) hval).1
       have hpair := or_shift_inj fc₁.1.isLt fc₂.1.isLt hpfx
       exact Prod.ext (Fin.ext hpair.1) (Fin.ext hpair.2)
     · obtain ⟨u₁, hu₁⟩ := mem_probeDomainFc_w22 hp₁ hp0 hp22
@@ -1047,10 +1046,7 @@ private noncomputable def hashFromRestr {c U k n_max : ℕ}
     (u : Fin U) : Fin (2 ^ (cubbyKickParams k n_max).hashBits) :=
   open scoped Classical in
   if hu : u ∈ U_fc fc then
-    cubbyHashFromEval wg fc
-      ⟨⟨inPre01Seed wg.hs5 s0 s1 u, inPre01Seed_lt wg.hth wg.hkey01 wg.hs5 s0 s1 u⟩,
-        wg.hmem_w0 fc u hu⟩
-      ⟨toW0 u, wg.hmem_w22 fc u hu⟩
+    cubbyHashFromEval wg fc (wgW0Arg wg fc ⟨u, hu⟩) (wgW22Arg wg fc ⟨u, hu⟩)
       (restrEval wg fc ρ) u
   else ⟨0, Nat.two_pow_pos _⟩
 
@@ -1081,10 +1077,8 @@ private theorem hashFromRestr_restrict_eq {c U k n_max : ℕ}
       cubbyKickHash c U k n_max (overSeeds01 c U n_max s0 s1
         ((probeEquiv23 c U n_max).symm (tops, bots))) u := by
   intro H_pi
-  let x0 : wg.W_glob 0 :=
-    ⟨⟨inPre01Seed wg.hs5 s0 s1 u, inPre01Seed_lt wg.hth wg.hkey01 wg.hs5 s0 s1 u⟩,
-      wg.hmem_w0 fc u hu⟩
-  let x22 : wg.W_glob j22Fin := ⟨toW0 u, wg.hmem_w22 fc u hu⟩
+  let x0 : wg.W_glob 0 := wgW0Arg wg fc ⟨u, hu⟩
+  let x22 : wg.W_glob j22Fin := wgW22Arg wg fc ⟨u, hu⟩
   have hagree {j : Fin 23} {z : wg.W_glob j}
       (hp : (⟨j, z⟩ : Σ j : Fin 23, wg.W_glob j) ∈ probeDomainFc wg fc) :
       restrEval wg fc ((probeDomainFc wg fc).restrict (H_pi bots)) j z =
@@ -1092,24 +1086,21 @@ private theorem hashFromRestr_restrict_eq {c U k n_max : ℕ}
     dsimp only [restrEval]
     split_ifs
     rfl
-  have hp0 : (⟨0, x0⟩ : Σ j : Fin 23, wg.W_glob j) ∈ probeDomainFc wg fc := by
+  have hp0 : wgW0Sigma wg fc ⟨u, hu⟩ ∈ probeDomainFc wg fc := by
     unfold probeDomainFc
     exact Finset.mem_union_left _ (Finset.mem_union_left _
       (Finset.mem_image.mpr ⟨⟨u, hu⟩, Finset.mem_attach _ _, rfl⟩))
   have hpnr (r : Fin 7) (d : Fin 3) (v : ℕ) (hv : v < 2 ^ (3 * Dynamic.logLogFactor n_max)) :
       (⟨⟨1 + 3 * r.val + d.val, by linarith [r.isLt, d.isLt]⟩,
-        ⟨⟨(fc.1.val ||| (fc.2.val <<< SuccinctWhp.bWhp n_max)) |||
-            (v <<< (SuccinctWhp.bWhp n_max + cubbyExp n_max + 1)),
-          wg.hnr_arg_lt fc v hv⟩,
-         wg.hmem_wnr fc ⟨1 + 3 * r.val + d.val, by linarith [r.isLt, d.isLt]⟩
-           (Nat.ne_of_gt (by linarith)) (by linarith [r.isLt, d.isLt]) v hv⟩⟩ :
+        wgNrArg wg fc ⟨1 + 3 * r.val + d.val, by linarith [r.isLt, d.isLt]⟩
+          (Nat.ne_of_gt (by linarith)) (by linarith [r.isLt, d.isLt]) ⟨v, hv⟩⟩ :
         Σ j : Fin 23, wg.W_glob j) ∈ probeDomainFc wg fc := by
     unfold probeDomainFc
-    exact Finset.mem_union_left _ (Finset.mem_union_right _
+    refine Finset.mem_union_left _ (Finset.mem_union_right _
       (Finset.mem_image.mpr ⟨(⟨3 * r.val + d.val, by linarith [r.isLt, d.isLt]⟩, ⟨v, hv⟩),
-        Finset.mem_univ _,
-        sigma_wg_ext (Fin.ext (Nat.add_assoc 1 (3 * r.val) d.val).symm) rfl⟩))
-  have hp22 : (⟨j22Fin, x22⟩ : Σ j : Fin 23, wg.W_glob j) ∈ probeDomainFc wg fc := by
+        Finset.mem_univ _, ?_⟩))
+    exact sigma_wg_ext (Fin.ext (Nat.add_assoc 1 (3 * r.val) d.val).symm) rfl
+  have hp22 : wgW22Sigma wg fc ⟨u, hu⟩ ∈ probeDomainFc wg fc := by
     unfold probeDomainFc
     exact Finset.mem_union_right _ (Finset.mem_image.mpr ⟨⟨u, hu⟩, Finset.mem_attach _ _, rfl⟩)
   dsimp only [hashFromRestr]
@@ -1129,14 +1120,10 @@ private theorem sum_card_le_nMax_of_le_cubbySize {U n_max : ℕ}
   calc (∑ fc, #(A fc))
       ≤ ∑ _ : Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max),
           cubbySize n_max := Finset.sum_le_sum fun fc _ => hA_card fc
-    _ = SuccinctWhp.numBucketsWhp n_max * (cubbiesPerFac n_max * cubbySize n_max) := by
+    _ = SuccinctWhp.numBucketsWhp n_max * cubbiesPerFac n_max * cubbySize n_max := by
         rw [Finset.sum_const, Finset.card_univ, Fintype.card_prod, Fintype.card_fin,
           Fintype.card_fin, smul_eq_mul, mul_assoc]
-    _ ≤ SuccinctWhp.numBucketsWhp n_max * (n_max / SuccinctWhp.numBucketsWhp n_max) := by
-        refine Nat.mul_le_mul_left _ ?_
-        dsimp only [cubbiesPerFac]
-        exact (Nat.div_mul_le_self _ _).trans (Nat.sub_le _ _)
-    _ ≤ n_max := Nat.mul_div_le _ _
+    _ ≤ n_max := numFac_mul_cubbies_mul_cubbySize_le n_max
 
 private structure SnapOpsCtx (c U n_max : ℕ) (s0 s1 : SingleKickSeed c U n_max) where
   /-- Per-cubby surviving active key sets. -/
@@ -1276,11 +1263,8 @@ private theorem snapCubby_dens_abs_le {c U k n_max : ℕ} (hth : kickThreshold c
     (div_pos (mul_pos (mul_pos (by norm_num) (Nat.cast_pos.mpr (by omega)))
       (Nat.cast_pos.mpr hM_n_pos)) hM_cap_pos)
   have hpow_m : 2 * ((1 : ℝ) / 2) ^ mConc c n_max ≤
-      1 / (256 * (n_max : ℝ) ^ (SuccinctWhp.cEff c + 4)) := by
-    refine (two_mul_half_pow_mConc_le hth).trans (one_div_le_one_div_of_le (by positivity) ?_)
-    have hn1 : (1 : ℝ) ≤ n_max := by exact_mod_cast (by omega : 1 ≤ n_max)
-    gcongr
-    omega
+      1 / (256 * (n_max : ℝ) ^ (SuccinctWhp.cEff c + 4)) :=
+    (two_mul_half_pow_mConc_le hth).trans (inv_256_pow_five_le_four hth)
   exact hconc.trans ((mul_le_mul_of_nonneg_left
     (pow_le_pow_left₀ (by positivity) (conc_algebra_ratio hth hM_n_pos) _)
     (by norm_num)).trans hpow_m)
@@ -1400,9 +1384,7 @@ private noncomputable def mkProbeWGlob {c U n_max : ℕ} (hth : kickThreshold c 
     else if j.val < 22 then
       (Finset.univ : Finset ((Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max)) ×
           Fin (2 ^ (3 * Dynamic.logLogFactor n_max)))).image fun p =>
-        ⟨(p.1.1.val ||| (p.1.2.val <<< SuccinctWhp.bWhp n_max)) |||
-          (p.2.val <<< (SuccinctWhp.bWhp n_max + cubbyExp n_max + 1)),
-          nr_word_lt_w0Whp hkey p.2.isLt⟩
+        ⟨nrPackedWord p.1 p.2.val, nr_word_lt_w0Whp hkey p.2.isLt⟩
     else AllU.image toW0
   { W_glob := W_glob
     hth := hth
@@ -1603,7 +1585,7 @@ private theorem toOuterMeasure_snapshotProbeSum_gt_le_of_keyBits {c U k n_max : 
               (cubbyKickParams k n_max).snapshotProbeBound h (SOf (θ 0) (θ 1) fc x) x.val} ≤
       1 / (16 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3)) := by
   classical
-  let emb25 : Fin 25 ↪ Fin 32 := ⟨fun i => ⟨i.val, by omega⟩, fun _ _ h => Fin.ext (Fin.mk.inj h)⟩
+  let emb25 : Fin 25 ↪ Fin 32 := Fin.castLEEmb (by decide : 25 ≤ 32)
   let proj25 (θ : KickSeedPrefix c U n_max 32) := ((θ 0, θ 1), fun j => θ (probeIdxOf j))
   have hmap25 : (PMF.uniformOfFintype (KickSeedPrefix c U n_max 32)).map proj25 =
       PMF.uniformOfFintype _ := by
