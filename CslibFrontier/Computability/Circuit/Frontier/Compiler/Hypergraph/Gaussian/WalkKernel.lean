@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.C
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Metric
 public import Mathlib.Analysis.InnerProductSpace.PiL2
 import CslibFrontier.Foundations.Data.Finset.SumSubadd
-import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Adaptive Bipartite Walk-Maximum Kernel and Non-Backtracking Boundary-Mass Bounds
@@ -82,9 +81,9 @@ theorem stepWeight_nonneg (r : ℕ) {θ : ℝ} (hθ : 0 ≤ θ) (x y : BipNode c
 theorem stepWeight_le {r : ℕ} (hr : 2 ≤ r) {θ : ℝ} (hθ : 0 ≤ θ) (x y : BipNode c K₀) :
     stepWeight c K₀ r θ x y ≤ θ := by
   have hx : (1 : ℝ) ≤ √(bipBranch c K₀ r x : ℝ) :=
-    (le_sqrt zero_le_one (Nat.cast_nonneg _)).mpr (by cast_linarith [one_le_bipBranch c K₀ hr x])
+    one_le_sqrt.mpr (by exact_mod_cast one_le_bipBranch c K₀ hr x)
   have hy : (1 : ℝ) ≤ √(bipBranch c K₀ r y : ℝ) :=
-    (le_sqrt zero_le_one (Nat.cast_nonneg _)).mpr (by cast_linarith [one_le_bipBranch c K₀ hr y])
+    one_le_sqrt.mpr (by exact_mod_cast one_le_bipBranch c K₀ hr y)
   have hden : (1 : ℝ) ≤ √(√(bipBranch c K₀ r x : ℝ) * √(bipBranch c K₀ r y : ℝ)) :=
     (le_sqrt zero_le_one (by positivity)).mpr (by nlinarith)
   exact div_le_self hθ hden
@@ -390,7 +389,7 @@ theorem sum_sq_walkMax_strict_le {r : ℕ} (hr : 2 ≤ r) (hfan : c.FanInAtMost 
     exact Finset.mem_biUnion.mpr ⟨y, Finset.mem_filter.mpr ⟨Finset.mem_univ y, hadj⟩,
       Finset.mem_filter.mpr ⟨Finset.mem_univ z, hadj, hlt, heq⟩⟩
   have h1_br : (1 : ℝ) ≤ √(bipBranch c K₀ r x : ℝ) :=
-    (le_sqrt zero_le_one (Nat.cast_nonneg _)).mpr (by cast_linarith [one_le_bipBranch c K₀ hr x])
+    one_le_sqrt.mpr (by exact_mod_cast one_le_bipBranch c K₀ hr x)
   have hterm (y : BipNode c K₀) :
       ∑ z ∈ Fy y, walkMax c K₀ r θ (m + 1) x z ^ 2 ≤ θ ^ (2 * (m + 1)) := by
     calc ∑ z ∈ Fy y, walkMax c K₀ r θ (m + 1) x z ^ 2

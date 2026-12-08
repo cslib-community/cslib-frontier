@@ -976,8 +976,7 @@ private theorem abs_inter_sub_half_le {α : Type*} [Finite α] (R S : Set α) :
     |((R ∩ S).ncard : ℝ) - R.ncard / 2| ≤ R.ncard / 2 := by
   rw [abs_le]
   constructor <;>
-    cast_linarith [Set.ncard_le_ncard (Set.inter_subset_left (t := S)) (Set.toFinite R),
-      Nat.cast_nonneg (α := ℝ) (R ∩ S).ncard]
+    cast_linarith [Set.ncard_le_ncard (Set.inter_subset_left (t := S)) (Set.toFinite R)]
 
 /-- The bias of `S` on a disjoint union is at most the sum of the biases on the two parts. -/
 private theorem abs_inter_union_sub_half_le {α : Type*} [Finite α] {R₁ R₂ : Set α}
@@ -1109,17 +1108,9 @@ private theorem rectangleBias_of_pivot_blocks {n p s K₀ K : ℕ} {b₀ : ℝ}
     hK₀_le.trans (mul_le_mul_of_nonneg_left (by exact_mod_cast hA) hb₀.le)
   have hK₀B : (K₀ : ℝ) ≤ b₀ * B.ncard :=
     hK₀_le.trans (mul_le_mul_of_nonneg_left (by exact_mod_cast hB) hb₀.le)
-  have hrem₁ : ((A.ncard * K₀ : ℕ) : ℝ) ≤ b₀ * (A.ncard * B.ncard : ℕ) := by
-    push_cast
-    have := mul_le_mul_of_nonneg_left hK₀B (Nat.cast_nonneg (α := ℝ) A.ncard)
-    linarith
-  have hrem₂ : ((K₀ * B.ncard : ℕ) : ℝ) ≤ b₀ * (A.ncard * B.ncard : ℕ) := by
-    push_cast
-    have := mul_le_mul_of_nonneg_right hK₀A (Nat.cast_nonneg (α := ℝ) B.ncard)
-    linarith
   have hmain := bias_any A B
   rw [ncard_rectangle] at hmain ⊢
-  linarith
+  cast_nlinarith
 
 /-- **Quantitative `RectangleBias` for low-degree polynomials.** For every `p ≥ 1`, `n : ℕ`, and
 `b > 0`, let `s = ⌈(n + 2) / (b ^ 2 / 2)⌉₊ + 2` and
@@ -1541,7 +1532,7 @@ theorem exists_quartic_agreement_le_switched {β : ℝ} (hβ0 : 0 < β) (hβ_hal
           (c.innerSize : ℝ) ≤ (1 + 2 * π / (3 * arccos (5 / 6)) - ε) * n →
             agreement {x | f n x = 1} {x | c.eval I x 0 ∈ Acc} ≤
               1 / 2 + ((n : ℝ) + 1) ^ (-β) + Real.exp (-(γ * n)) := by
-  have hβ2 : β < (((2 : ℕ) : ℝ) - 1) / 2 := by push_cast; linarith
+  have hβ2 : β < (((2 : ℕ) : ℝ) - 1) / 2 := by cast_linarith
   obtain ⟨f, K, hf_deg, hbias, hlogK⟩ :=
     exists_lowDegree_rectangleBias_family (p := 2) le_rfl hβ0 hβ2
   refine ⟨f, by simpa using hf_deg, fun {ε} hε => ?_⟩

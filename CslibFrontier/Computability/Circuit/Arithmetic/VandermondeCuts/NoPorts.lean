@@ -388,8 +388,7 @@ theorem noPortsCutBound_of_noPortsSources {K : Type*} [Field K] (S : NoPortsSour
   -- At least one cut.
   obtain ⟨j0, -⟩ := hprice 0 (fun i => Infinite.natEmbedding K i)
     ((Infinite.natEmbedding K).injective.comp Fin.val_injective) 0 le_rfl fun _ _ => by simp
-  have hL : (1 : ℝ) ≤ L := Nat.one_le_cast.mpr j0.pos
-  have hq0 : 0 ≤ q := hq ▸ log_nonneg (by linarith)
+  have hq0 : 0 ≤ q := hq ▸ log_nonneg (by cast_linarith [j0.pos])
   have hqx : q ≤ x / 2 := by
     linarith [mul_le_mul_of_nonneg_left (one_le_pow₀ hy1 : 1 ≤ y ^ 5) hq0,
       mul_le_mul_of_nonneg_right hη2 hx0]
@@ -474,7 +473,8 @@ theorem noPortsCutBound_of_noPortsSources {K : Type*} [Field K] (S : NoPortsSour
           rw [div_le_iff₀ (by positivity)]
           linarith [mul_le_mul_of_nonneg_right hRT hT0.le]
       _ = exp (-1) / 2 := by
-          rw [neg_add, exp_add, exp_neg q, ← hq, exp_log (by positivity)]; field_simp
+          rw [neg_add, exp_add, exp_neg q, ← hq, exp_log (by cast_linarith [j0.pos])]
+          field_simp [Nat.cast_ne_zero.mpr j0.pos.ne']
       _ ≤ 1 / 4 := by linarith [exp_neg_one_lt_half]
   -- Choose the biases.
   have hρR (j i) : P.supplierNorm j i ^ 2 ≤ R2 := (hρ2 j i).trans_eq hR2

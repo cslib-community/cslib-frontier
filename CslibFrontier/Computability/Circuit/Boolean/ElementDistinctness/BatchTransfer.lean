@@ -88,7 +88,6 @@ private theorem absorb_boundary {h b C : ℕ} {a δ : ℝ} (hh : 6 ≤ h) (hb : 
     (hexp : a + ((C + 2 : ℕ) : ℝ) ≤ (b : ℝ) * δ) :
     (h : ℝ) ^ a * (((Nat.log 2 h + 1) ^ C : ℕ) + 6 * h / (h ^ b : ℕ)) ≤
       ((h ^ b : ℕ) : ℝ) ^ δ := by
-  have hhR : 6 ≤ (h : ℝ) := by exact_mod_cast hh
   have hl : h ≤ h ^ b := Nat.le_self_pow hb _
   have hℓ : 0 < ((h ^ b : ℕ) : ℝ) := by positivity
   have hfrac : 6 * (h : ℝ) / (h ^ b : ℕ) ≤ 6 :=
@@ -103,14 +102,14 @@ private theorem absorb_boundary {h b C : ℕ} {a δ : ℝ} (hh : 6 ≤ h) (hb : 
     _ ≤ (z : ℝ) + z :=
       add_le_add (by exact_mod_cast hlog) (hfrac.trans (by exact_mod_cast hh.trans hz))
     _ = 2 * z := by ring
-    _ ≤ (h : ℝ) * z := mul_le_mul_of_nonneg_right (by linarith) (Nat.cast_nonneg _)
+    _ ≤ (h : ℝ) * z := mul_le_mul_of_nonneg_right (by cast_linarith) (Nat.cast_nonneg _)
     _ = _ := by dsimp [z]; rw [Nat.cast_pow, pow_succ _ (C + 1), mul_comm]
   calc
     _ ≤ (h : ℝ) ^ a * (h : ℝ) ^ (C + 2) := mul_le_mul_of_nonneg_left hsum
       (Real.rpow_nonneg (Nat.cast_nonneg _) _)
     _ = (h : ℝ) ^ (a + ((C + 2 : ℕ) : ℝ)) := by
       rw [Real.rpow_add (by positivity), Real.rpow_natCast]
-    _ ≤ (h : ℝ) ^ ((b : ℝ) * δ) := Real.rpow_le_rpow_of_exponent_le (by linarith) hexp
+    _ ≤ (h : ℝ) ^ ((b : ℝ) * δ) := Real.rpow_le_rpow_of_exponent_le (by cast_linarith) hexp
     _ = _ := by rw [Real.rpow_natCast_mul (Nat.cast_nonneg _), Nat.cast_pow]
 
 open scoped Classical in

@@ -1223,10 +1223,9 @@ The grid is `⌈192 d ^ 2 log (100 T)⌉`; this drops the logarithm, which is at
 whose margin does not depend on `T`. -/
 theorem Params.figure1_grid_ge_sq (K : ℝ≥0) {T : ℕ} (hT : 1 ≤ T) :
     192 * (⌈150 * (K : ℝ)⌉₊ : ℝ) ^ 2 ≤ (Params.figure1 K T).grid := by
-  have hT' : (1 : ℝ) ≤ T := by exact_mod_cast hT
   have hlog : (1 : ℝ) ≤ Real.log (100 * T) := by
-    rw [Real.le_log_iff_exp_le (by positivity)]
-    nlinarith [Real.exp_one_lt_d9]
+    rw [Real.le_log_iff_exp_le (by cast_linarith)]
+    cast_linarith [Real.exp_one_lt_d9]
   exact (le_mul_of_one_le_right (by positivity) hlog).trans (figure1_grid_ge K T)
 
 /-- The verifier's sample count at `Params.figure1 K T` is at least `192 d ^ 2`, where

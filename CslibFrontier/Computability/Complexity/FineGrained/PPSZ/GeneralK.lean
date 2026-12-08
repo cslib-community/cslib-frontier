@@ -163,17 +163,15 @@ defines `μ_k` only for `k ≥ 2`; for `k ≤ 1` the value `mu k` is a junk valu
 noncomputable def mu (k : ℕ) : ℝ :=
   ∑' j : ℕ, 1 / (((j : ℝ) + 1) * ((j : ℝ) + 1 + 1 / ((k : ℝ) - 1)))
 
-private theorem two_le_cast (hk : 2 ≤ k) : (2 : ℝ) ≤ k := by exact_mod_cast hk
-
 private theorem one_div_cast_sub_one (hk : 2 ≤ k) : 1 / ((k : ℝ) - 1) = ((k - 1 : ℕ) : ℝ)⁻¹ := by
   rw [Nat.cast_sub (by omega), Nat.cast_one, one_div]
 
 private theorem exponent_pos (hk : 2 ≤ k) : 0 < 1 / ((k : ℝ) - 1) :=
-  one_div_pos.2 (by linarith [two_le_cast hk])
+  one_div_pos.2 (by cast_linarith)
 
 private theorem exponent_le_one (hk : 2 ≤ k) : 1 / ((k : ℝ) - 1) ≤ 1 := by
-  rw [div_le_one (by linarith [two_le_cast hk])]
-  linarith [two_le_cast hk]
+  rw [div_le_one (by cast_linarith)]
+  cast_linarith
 
 private theorem rpow_one_div_pow (hk : 2 ≤ k) (ht : 0 ≤ t) :
     (t ^ (1 / ((k : ℝ) - 1))) ^ (k - 1) = t := by
@@ -277,7 +275,7 @@ theorem S_lt (hk : 3 ≤ k) (ht : t ∈ Ico (0 : ℝ) 1) : S k t < ((k : ℝ) - 
       ⟨1, Finset.mem_range.2 (by omega), by rwa [pow_one]⟩).trans_eq
       (by simp [Nat.cast_sub (by omega : 1 ≤ k)])
   have := one_div_lt_one_div_of_lt (by linarith [one_le_geom_sum (k := k) (by omega) hu0]) hlt
-  have hk1 : (k : ℝ) - 1 ≠ 0 := by linarith [two_le_cast (k := k) (by omega)]
+  have hk1 : (k : ℝ) - 1 ≠ 0 := by cast_linarith
   rw [show ((k : ℝ) - 2) / ((k : ℝ) - 1) = 1 - 1 / ((k : ℝ) - 1) by field_simp; ring]
   linarith [one_sub_S (k := k) (by omega) ht]
 
@@ -346,7 +344,7 @@ theorem R_lt_one (hk : 3 ≤ k) (hr0 : 0 ≤ r) (hr : r < ((k : ℝ) - 2) / ((k 
       (Real.continuousAt_rpow_const 1 a (Or.inl one_ne_zero))
   have hP1 : ∑ i ∈ Finset.range (k - 1), ((1 : ℝ) ^ a) ^ i = (k : ℝ) - 1 := by
     simp [Real.one_rpow, Nat.cast_sub (by omega : 1 ≤ k)]
-  have hk1 : (k : ℝ) - 1 ≠ 0 := by linarith [two_le_cast hk2]
+  have hk1 : (k : ℝ) - 1 ≠ 0 := by cast_linarith
   have hlim : Tendsto (fun t : ℝ => 1 - 1 / ∑ i ∈ Finset.range (k - 1), (t ^ a) ^ i) (𝓝 1)
       (𝓝 (((k : ℝ) - 2) / ((k : ℝ) - 1))) := by
     have h := (tendsto_const_nhds (x := (1 : ℝ))).div hP.tendsto (by rw [hP1]; exact hk1)
@@ -519,7 +517,7 @@ theorem summable_mu (hk : 2 ≤ k) :
 `1 - S k t = (1 - t ^ (1 / (k - 1))) / (1 - t)`, whose integral is computed term by term. -/
 theorem integral_one_sub_S (hk : 2 ≤ k) :
     ∫ t in (0 : ℝ)..1, (1 - S k t) = mu k / ((k : ℝ) - 1) := by
-  have hk1 : (k : ℝ) - 1 ≠ 0 := by linarith [two_le_cast hk]
+  have hk1 : (k : ℝ) - 1 ≠ 0 := by cast_linarith
   have hG : ∫ t in (0 : ℝ)..1, (1 - t ^ (1 / ((k : ℝ) - 1))) / (1 - t) =
       mu k / ((k : ℝ) - 1) := by
     rw [mu, (hasSum_mu_aux hk).tsum_eq, div_div, one_div_mul_cancel hk1, div_one]
@@ -541,7 +539,7 @@ here. -/
 theorem mu_div_eq_tsum (hk : 2 ≤ k) :
     mu k / ((k : ℝ) - 1) =
       ∑' j : ℕ, 1 / (((j : ℝ) + 1) * (((k : ℝ) - 1) * ((j : ℝ) + 1) + 1)) := by
-  have hk1 : (k : ℝ) - 1 ≠ 0 := by linarith [two_le_cast hk]
+  have hk1 : (k : ℝ) - 1 ≠ 0 := by cast_linarith
   rw [mu, ← tsum_div_const]
   refine tsum_congr fun j => ?_
   rw [div_div]

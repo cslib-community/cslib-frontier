@@ -385,14 +385,14 @@ theorem noPortsDictionaryBound_of_dictionarySources {K : Type*} [Field K]
   choose g hg using hcover
   -- The parameters of the grid.
   have hlogn : log 2 ≤ log (d * ((2 * p : ℕ) : ℝ)) :=
-    log_le_log (by norm_num) (by cast_nlinarith [show 1 ≤ 2 * p by omega])
+    log_le_log (by norm_num) (by cast_nlinarith)
   have hM1 : 1 ≤ 100 * log (d * ((2 * p : ℕ) : ℝ)) := by
     have := Real.one_sub_inv_le_log_of_pos (show (0 : ℝ) < 2 by norm_num)
     norm_num at this
     linarith
   have hMm : 100 * log (d * ((2 * p : ℕ) : ℝ)) ≤ 200 * m := by
     have : log (d * ((2 * p : ℕ) : ℝ)) ≤ log ((2 * d) * (2 * d)) :=
-      log_le_log (by cast_nlinarith [show 1 ≤ 2 * p by omega]) (by cast_nlinarith)
+      log_le_log (by exact_mod_cast hcols) (by cast_nlinarith)
     have h2 : log ((2 * (d : ℝ)) * (2 * d)) = 2 * m := by
       rw [log_mul (by positivity) (by positivity), hmdef]; ring
     linarith

@@ -228,8 +228,8 @@ private theorem lem_means_telescope (hN : CrossingLength N) (hh : IsHomogeneous 
     have h3 := lem_means_convex hN hh (i • (a - b)) (a + b) M hM
     rw [hh] at h3
     have h4 : 2 * ((i : ℝ) * N (a - b)) / M ≤ 2 * R * N (a - b) / M :=
-      div_le_div_of_nonneg_right (by
-        nlinarith [hN.nonneg (a - b), (Nat.cast_le (α := ℝ)).mpr (Finset.mem_range.1 hi).le]) hM'.le
+      div_le_div_of_nonneg_right
+        (by cast_nlinarith [hN.nonneg (a - b), Finset.mem_range.1 hi]) hM'.le
     simp only [meansPt]
     linarith
   have h5 := Finset.sum_le_sum h2

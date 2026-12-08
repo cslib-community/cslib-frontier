@@ -310,8 +310,7 @@ private theorem eventually_log_of_noPorts (h : NoPortsCutBound K) :
     by_contra! hcon
     linarith [hn A hA hf, mul_le_mul_of_nonneg_left hcon hlogpos.le]
   exact hbig.le.trans <| log_le_log (by positivity) <| by
-    have : (1 : ℝ) ≤ (n : ℝ) ^ 2 := one_le_pow₀ (by exact_mod_cast hn1)
-    cast_nlinarith
+    cast_nlinarith [Nat.one_le_pow 2 n hn1]
 
 /-! ### The main theorem -/
 
