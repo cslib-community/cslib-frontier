@@ -401,23 +401,16 @@ private theorem dfsLoop_prefix {N w : ℕ} (adj : Fin N → List (Fin N))
       intro idx d F₀ vis x hidx hes hk hcons hregs hcsr hvis hp hfc hstk0 hstk1 hstk2
       simp only [List.length_cons] at hidx
       have hv_eq : (adj u)[idx]'(by omega) = v := by
-        have h0 := hes 0 (by simp)
-        simpa only [Nat.add_zero, List.getElem_cons_zero] using h0
-      have hes' : ∀ q (hq : q < es'.length), (adj u)[idx + 1 + q]'(by omega) = es'[q] := by
-        intro q hq
-        have h := hes (q + 1) (Nat.succ_lt_succ hq)
-        simp only [show idx + 1 + q = idx + (q + 1) by omega]
-        simpa only [List.getElem_cons_succ] using h
+        simpa only [Nat.add_zero, List.getElem_cons_zero] using hes 0 (Nat.zero_lt_succ _)
+      have hes' : ∀ q (hq : q < es'.length), (adj u)[idx + 1 + q]'(by omega) = es'[q] :=
+        fun q hq => by
+          simpa only [show idx + 1 + q = idx + (q + 1) by omega, List.getElem_cons_succ] using
+            hes (q + 1) (Nat.succ_lt_succ hq)
       by_cases hmem : v ∈ vis
       · -- Case 1: `v ∈ vis`
-        have hvisit_v : visit adj k v ⟨vis, []⟩ = ⟨vis, []⟩ := by
-          cases k
-          exacts [rfl, visit_of_mem hmem]
-        have hfold_eq : foldEmpty adj k (v :: es') vis = foldEmpty adj k es' vis := by
-          rw [foldEmpty_cons, hvisit_v]
-          simp
-        dsimp only
-        rw [hfold_eq]
+        have hvisit_v : visit adj k v ⟨vis, []⟩ = ⟨vis, []⟩ :=
+          match k with | 0 => rfl | _ + 1 => visit_of_mem hmem
+        simp only [foldEmpty_cons, hvisit_v, List.append_nil]
         obtain ⟨x₁, hx₁, hx₁_r, hx₁_csr, hx₁_vis, hx₁_p, hx₁_fc, hx₁_s0, hx₁_s1, hx₁_s2, hx₁_out,
           hx₁_fr⟩ :=
           dfsStepBody_skip adj offAddr edgeAddr visAddr finAddr stkAddr Mc
@@ -433,54 +426,36 @@ private theorem dfsLoop_prefix {N w : ℕ} (adj : Fin N → List (Fin N))
         lia
       · -- Case 2: `v ∉ vis`
         have hcard_lt : vis.card < N := by simpa using Finset.card_lt_univ_of_notMem hmem
-        rcases k with _ | k'
-        · omega
+        obtain ⟨k', rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : k ≠ 0)
         set vis₁ := insert v vis
         have hcard_vis₁ : vis₁.card = vis.card + 1 := Finset.card_insert_of_notMem hmem
-        have hcard_vis₁_le : vis₁.card ≤ N := by simpa using Finset.card_le_univ vis₁
-        have hk' : N - vis₁.card ≤ k' := by omega
         have hcons_child : F₀ + (d + 1) + 1 + (N - vis₁.card) ≤ N := by omega
         obtain ⟨x₁, hx₁, hx₁_r, hx₁_csr, hx₁_vis, hx₁_p, hx₁_fc, hx₁_d0, hx₁_d1,
           hx₁_d2, hx₁_c0, hx₁_c1, hx₁_c2, hx₁_out, hx₁_fr⟩ :=
           dfsStepBody_push adj offAddr edgeAddr visAddr finAddr stkAddr Mc
             hdisj1 hdisj2 hdisj3 hdisj4 hmc hfit u v idx d F₀ vis (by omega) hv_eq hmem
             hcons_child hregs hcsr hvis hp hfc hstk0 hstk1 hstk2
-        obtain ⟨s₁, hs₁_def⟩ : ∃ s₁, visit adj (k' + 1) v ⟨vis, []⟩ = s₁ := ⟨_, rfl⟩
-        obtain ⟨s_child, hsc_def⟩ : ∃ s_child, foldEmpty adj k' (adj v) vis₁ = s_child := ⟨_, rfl⟩
-        have hs₁_eq : s₁ = ⟨s_child.visited, v :: s_child.finished⟩ := by
-          rw [← hs₁_def, ← hsc_def]
-          exact visit_eq_foldEmpty hmem
-        obtain ⟨s₂, hs₂_def⟩ : ∃ s₂, foldEmpty adj (k' + 1) es' s₁.visited = s₂ := ⟨_, rfl⟩
-        have hfold_cons : foldEmpty adj (k' + 1) (v :: es') vis =
-            ⟨s₂.visited, s₂.finished ++ s₁.finished⟩ := by
-          rw [← hs₂_def, ← hs₁_def]
-          exact foldEmpty_cons adj (k' + 1) v es' vis
-        have hcard_s₁ : s₁.visited.card = vis.card + s₁.finished.length := by
-          rw [← hs₁_def]
-          exact card_visit_nil adj (k' + 1) v vis
+        dsimp only
+        rw [foldEmpty_cons]
+        set s_child := foldEmpty adj k' (adj v) vis₁
+        set s₁ := visit adj (k' + 1) v ⟨vis, []⟩
+        have hs₁_eq : s₁ = ⟨s_child.visited, v :: s_child.finished⟩ := visit_eq_foldEmpty hmem
+        have hcard_s₁ : s₁.visited.card = vis.card + s₁.finished.length :=
+          card_visit_nil adj (k' + 1) v vis
         have hcard_s₁_le : s₁.visited.card ≤ N := by
           simpa only [Fintype.card_fin] using Finset.card_le_univ s₁.visited
-        have hlen_s₁ : s₁.finished.length = s_child.finished.length + 1 := by
-          rw [hs₁_eq]
-          rfl
-        have hk_s₁ : N - s₁.visited.card ≤ k' + 1 := by omega
-        have hcons_after : (F₀ + s₁.finished.length) + d + 1 + (N - s₁.visited.card) ≤ N := by
-          omega
-        dsimp only
-        rw [hfold_cons]
+        have hlen_s₁ : s₁.finished.length = s_child.finished.length + 1 :=
+          congrArg (fun s => s.finished.length) hs₁_eq
         obtain ⟨y₁, child, hr, hc, hv, depth, count, fin, outside, regs⟩ :=
           ih_k k' (Nat.lt_succ_self k') v (adj v) 0 (d + 1) F₀ vis₁ x₁ (Nat.zero_add _)
-            (by simp) hk' hcons_child hx₁_r hx₁_csr hx₁_vis hx₁_p hx₁_fc hx₁_c0 hx₁_c1 hx₁_c2
-        rw [hsc_def] at child hv count fin outside
+            (by simp) (by omega) hcons_child hx₁_r hx₁_csr hx₁_vis hx₁_p hx₁_fc hx₁_c0 hx₁_c1 hx₁_c2
         have hfin : FinAt s₁.finished.reverse (finAddr + F₀) y₁.mem := by
-          rw [hs₁_eq, List.reverse_cons]
-          exact fin
+          rwa [hs₁_eq, List.reverse_cons]
         obtain ⟨y₂, siblings, hr', hc', hv', depth', count', fin', outside', regs'⟩ :=
           ih_es (idx + 1) d (F₀ + s₁.finished.length) s₁.visited y₁ (by lia) hes'
-            hk_s₁ hcons_after hr hc (hs₁_eq ▸ hv) depth (by lia)
+            (by omega) (by omega) hr hc (hs₁_eq ▸ hv) depth (by lia)
             ((outside _ (by lia)).trans hx₁_d0) ((outside _ (by lia)).trans hx₁_d1)
             ((outside _ (by lia)).trans hx₁_d2)
-        rw [hs₂_def] at siblings hv' count' fin' outside'
         have run := (LoopPrefix.single (hregs.active hp) hx₁).trans (child.trans siblings)
         refine ⟨y₂, run.mono ?_,
           hr', hc', hv', depth', ?_, ?_, fun a ha => ?_,
@@ -493,7 +468,7 @@ private theorem dfsLoop_prefix {N w : ℕ} (adj : Fin N → List (Fin N))
           lia
         · rw [List.reverse_append, List.append_assoc]
           refine FinAt.append (fun q hq => (outside' _ ?_).trans (hfin q hq)) ?_
-          · simp only [List.length_reverse] at hq
+          · have := List.length_reverse (as := s₁.finished)
             lia
           · rwa [List.length_reverse, Nat.add_assoc]
         · simp only [List.length_append] at ha

@@ -21,9 +21,13 @@ public section
 
 namespace Cslib.WordRAM
 
-/-- Execute a straight-line frontier-bounded fragment. Supply register and memory facts in brackets.
-Loads and stores produce address bounds. Register-only instructions use `wram_exec`. A final
-`simp`, `fits` and `lia` pass reduces the postcondition, cost and any outstanding bounds. -/
+/-- `wram_exec bounded [...]` executes a straight-line frontier-bounded fragment. Supply register
+and memory facts in brackets. Loads and stores produce address bounds. Register-only instructions
+use `wram_exec`. A final `simp`, `fits` and `lia` pass reduces the postcondition, cost and any
+outstanding bounds. -/
+tactic_extension wramExec
+
+@[tactic_alt wramExec]
 macro "wram_exec " &"bounded" "[" args:Lean.Parser.Tactic.simpLemma,* "]" : tactic =>
   `(tactic| (
     -- For a specified output, make equality with it the postcondition.

@@ -464,38 +464,32 @@ private theorem evalTree {w top B : ℕ} (cs : List (List ℕ)) (x : Data 21) {p
     have inWords : Reads x.mem pos (l.flatten ++ r.flatten) := flat.symm ▸ input
     let p := splitState x k
     let xL := p.set count (k / 2)
-    have getL {i : Fin 21} (h1 : i ≠ count) (h2 : i ≠ later) (h3 : i ≠ tmp) :
-        xL.regs i = x.regs i := by
-      simp [xL, p, splitState, h1, h2, h3]
+    have getL {i : Fin 21} (h : i ≠ count ∧ i ≠ later ∧ i ≠ tmp) : xL.regs i = x.regs i := by
+      simp [xL, p, splitState, h.1, h.2.1, h.2.2]
     have lcfg : Constants B xL :=
-      ⟨(getL (by decide) (by decide) (by decide)).trans cfg.chunk_eq,
-        (getL (by decide) (by decide) (by decide)).trans cfg.one_eq,
-        (getL (by decide) (by decide) (by decide)).trans cfg.two_eq⟩
+      ⟨(getL (by decide)).trans cfg.chunk_eq, (getL (by decide)).trans cfg.one_eq,
+        (getL (by decide)).trans cfg.two_eq⟩
     obtain ⟨left, tL, dL, evL, boundL, depthL, bl⟩ := evalTree l xL (by lia) lcfg
-      (by simp [xL, hl]) ((getL (by decide) (by decide) (by decide)).trans hs)
-      ((getL (by decide) (by decide) (by decide)).trans ha)
-      ((getL (by decide) (by decide) (by decide)).trans hf)
-      lsizes inWords.left hsep (by lia) hfit
+      (by simp [xL, hl]) ((getL (by decide)).trans hs) ((getL (by decide)).trans ha)
+      ((getL (by decide)).trans hf) lsizes inWords.left hsep (by lia) hfit
     let q := resumeLeft p left
     let xR := q.set count (k - k / 2)
-    have getR {i : Fin 21} (hi : ∀ j, saved j ≠ i) (hc : i ≠ count) (hl : i ≠ leftp) :
+    have getR {i : Fin 21} (h : (∀ j, saved j ≠ i) ∧ i ≠ count ∧ i ≠ leftp) :
         xR.regs i = left.regs i :=
-      (Data.set_regs_of_ne hc _).trans ((Data.set_regs_of_ne hl _).trans (restore_other _ _ _ hi))
+      (Data.set_regs_of_ne h.2.1 _).trans
+        ((Data.set_regs_of_ne h.2.2 _).trans (restore_other _ _ _ h.1))
     have rcfg : Constants B xR :=
-      ⟨(getR (by decide) (by decide) (by decide)).trans bl.constants.chunk_eq,
-        (getR (by decide) (by decide) (by decide)).trans bl.constants.one_eq,
-        (getR (by decide) (by decide) (by decide)).trans bl.constants.two_eq⟩
+      ⟨(getR (by decide)).trans bl.constants.chunk_eq, (getR (by decide)).trans bl.constants.one_eq,
+        (getR (by decide)).trans bl.constants.two_eq⟩
     have rmem : xR.mem = left.mem := restore_mem saved p left
     have htotal := sizes.total_le
     have llen := lsizes.total_le
     have rinput : Reads xR.mem (pos + l.flatten.length) r.flatten := inWords.right fun i hi => by
       rw [List.length_append] at hi
-      rw [rmem]
-      exact bl.preserved i (Or.inl (by lia))
+      exact (congrFun rmem _).trans (bl.preserved i (Or.inl (by lia)))
     obtain ⟨right, tR, dR, evR, boundR, depthR, br⟩ := evalTree r xR (by lia) rcfg
-      (by simp [xR, hr]) ((getR (by decide) (by decide) (by decide)).trans bl.source)
-      ((getR (by decide) (by decide) (by decide)).trans bl.remaining)
-      ((getR (by decide) (by decide) (by decide)).trans bl.frontier)
+      (by simp [xR, hr]) ((getR (by decide)).trans bl.source)
+      ((getR (by decide)).trans bl.remaining) ((getR (by decide)).trans bl.frontier)
       rsizes rinput (by lia) (by lia) hfit
     let z := restore saved q right
     have getZ {i : Fin 21} (hi : ∀ j, saved j ≠ i) : z.regs i = right.regs i :=
@@ -507,21 +501,16 @@ private theorem evalTree {w top B : ℕ} (cs : List (List ℕ)) (x : Data 21) {p
       rw [zm, br.preserved i (Or.inl hi), rmem]).mono
       (show free + words l ≤ free + words l + words r by lia)
     have htree : fold cs = mkNode (fold l) (fold r) := fold_halves hk
-    have hheight (u : List (List ℕ)) : (fold u).height = Nat.clog 2 u.length := height_foldChunks u
     have hright : (fold r).height ≤ r.length :=
-      (hheight r).trans_le (Nat.clog_le_of_le_pow Nat.lt_two_pow_self.le)
+      (height_foldChunks r).trans_le (Nat.clog_le_of_le_pow Nat.lt_two_pow_self.le)
     have hwords : free + (cs.flatten.length + 7 * k - 5) ≤ top := hspace
     obtain ⟨y, jrun, constants, yF, yn, yl, yh, enc, keep⟩ := join_exec z (fold l) (fold r)
       (restoreConstants _ _ br.constants) ((getZ (by decide)).trans br.frontier) zp
       (getZ (by decide)) ((getZ (by decide)).trans br.height) ((getZ (by decide)).trans br.length)
       leftTree (zm.symm ▸ br.encoded) (nonempty_fold (by lia)) (nonempty_fold (by lia))
-      (by
-        rw [hheight, hheight]
-        exact Nat.clog_mono_right _ (by lia))
-      (by
-        rw [length_fold, length_fold, lengths]
-        lia)
-      (by lia) (by lia) hfit
+      ((height_foldChunks l).trans_le
+        ((Nat.clog_mono_right 2 (by lia)).trans_eq (height_foldChunks r).symm))
+      (length_fold l ▸ length_fold r ▸ (by lia)) (by lia) (by lia) hfit
     have ev := node_control hc cfg.one_eq cfg.two_eq hk (hfit.of_le (by lia)) evL evR jrun
     have fEnd : free + words cs = free + words l + words r + 5 := by lia
     refine ⟨y, _, _, ev, by lia, ?_,
@@ -529,23 +518,18 @@ private theorem evalTree {w top B : ℕ} (cs : List (List ℕ)) (x : Data 21) {p
         htree.symm ▸ fEnd.symm ▸ yn.symm ▸ enc, fun d hd => ?_⟩⟩
     · have dmax : max (Nat.clog 2 l.length + 1) (Nat.clog 2 r.length + 1) = Nat.clog 2 k := by
         rw [max_eq_right (Nat.add_le_add_right (Nat.clog_mono_right 2 (by lia)) 1),
-          Nat.clog_of_two_le (by decide) hk, hr]
-        congr 2
-        lia
-      rw [← dmax]
-      exact max_le_max (Nat.add_le_add_right depthL 1) (Nat.add_le_add_right depthR 1)
-    · have hs' := (jrun.regs_eq (reg := src) (by decide)).trans ((getZ (by decide)).trans br.source)
-      lia
-    · have hr' := (jrun.regs_eq (reg := remn) (by decide)).trans
-        ((getZ (by decide)).trans br.remaining)
-      lia
+          Nat.clog_of_two_le (by decide) hk, hr, show k - k / 2 = (k + 2 - 1) / 2 by lia]
+      exact dmax ▸ max_le_max (Nat.add_le_add_right depthL 1) (Nat.add_le_add_right depthR 1)
+    · exact ((jrun.regs_eq (reg := src) (by decide)).trans
+        ((getZ (by decide)).trans br.source)).trans (by lia)
+    · exact ((jrun.regs_eq (reg := remn) (by decide)).trans
+        ((getZ (by decide)).trans br.remaining)).trans (by lia)
     · rw [keep d (by lia), zm, br.preserved d (by lia), rmem, bl.preserved d (by lia)]
       rfl
 termination_by cs.length
 decreasing_by
-  all_goals
-    dsimp [k] at *
-    lia
+  all_goals dsimp [l, r, k] at *
+  all_goals lia
 
 /-- The recursive source ranges over the actual chunks, writes their balanced fold and modifies
 only the words between its initial and final allocation frontiers. -/
