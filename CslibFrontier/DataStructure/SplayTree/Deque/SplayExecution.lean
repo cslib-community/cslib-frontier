@@ -35,7 +35,7 @@ the path-based execution directly to `SplayTree.splayMin`/`SplayTree.splayMax` v
 ## Main results
 
 * `Cslib.DataStructure.SplayTree.Deque.stampedRun_cost`: total path length of a stamped run
-  equals `cost (shape t) (rows.map Prod.fst)`.
+  equals `cost (shape t) (rows.map KeyedOp.op)`.
 * `Cslib.DataStructure.SplayTree.Deque.stampedStep_local`: every legal labeled row satisfies
   `LocalStep`.
 * `Cslib.DataStructure.SplayTree.Deque.dequeRotations_eq_rotations`,
@@ -180,16 +180,16 @@ theorem cost_append_le (t : BinaryTree Unit) (xs ys : List DequeOp) :
 
 /-- Execute a keyed deque sequence as stamped steps starting at timestamp `now`. -/
 @[expose] def stampedRun (now : ℕ) (t : BinaryTree (Entry α)) :
-    List (DequeOp × α) → List (Visit (Entry α))
+    List (KeyedOp α) → List (Visit (Entry α))
   | [] => []
-  | (op, key) :: rows =>
+  | ⟨op, key⟩ :: rows =>
     let v := stampedStep op key now t
     v :: stampedRun (now + 1) v.tree rows
 
 /-- Total visited-path length along a stamped run equals `cost` on the tree shape. -/
-theorem stampedRun_cost (now : ℕ) (t : BinaryTree (Entry α)) (rows : List (DequeOp × α)) :
+theorem stampedRun_cost (now : ℕ) (t : BinaryTree (Entry α)) (rows : List (KeyedOp α)) :
     ((stampedRun now t rows).map fun v => v.path.length).sum =
-      cost (shape t) (rows.map Prod.fst) := by
+      cost (shape t) (rows.map KeyedOp.op) := by
   induction rows generalizing now t with
   | nil => rfl
   | cons row rows ih =>
@@ -199,7 +199,7 @@ theorem stampedRun_cost (now : ℕ) (t : BinaryTree (Entry α)) (rows : List (De
     have hp := congrArg (fun v => v.path.length) h
     have ht := congrArg Visit.tree h
     simp only [Visit.map, List.length_map, Function.comp_def] at hp ht
-    exact congrArg₂ (· + ·) hp (congrArg (fun u => cost u (rows.map Prod.fst)) ht)
+    exact congrArg₂ (· + ·) hp (congrArg (fun u => cost u (rows.map KeyedOp.op)) ht)
 
 private theorem MinSpine.key_inorder_stamped (s : MinSpine (Entry α)) (now : ℕ) :
     (inorder s.before).map Entry.key =
@@ -614,17 +614,17 @@ theorem dequeCost_eq_cost (t : BinaryTree Unit) (ops : List DequeOp) :
 
 /-- Total edge rotations executed by `dequeStep` (`SplayTree.splayMin`/`splayMax`) on a keyed
 `BinaryTree α`. -/
-@[expose] def keyedDequeRotations (t : BinaryTree α) : List (DequeOp × α) → ℕ
+@[expose] def keyedDequeRotations (t : BinaryTree α) : List (KeyedOp α) → ℕ
   | [] => 0
-  | (op, key) :: ops =>
+  | ⟨op, key⟩ :: ops =>
     let res := dequeStep op key t
     res.1 + keyedDequeRotations res.2 ops
 
 /-- Total search-path cost executed via `SplayTree.splayMin`/`splayMax` on a keyed
 `BinaryTree α`. -/
-@[expose] def keyedDequeCost (t : BinaryTree α) : List (DequeOp × α) → ℕ
+@[expose] def keyedDequeCost (t : BinaryTree α) : List (KeyedOp α) → ℕ
   | [] => 0
-  | (op, key) :: ops =>
+  | ⟨op, key⟩ :: ops =>
     let res := dequeStep op key t
     dequeStepCost op t + keyedDequeCost res.2 ops
 
@@ -664,8 +664,8 @@ private theorem shape_dequeStepCost (op : DequeOp) (t : BinaryTree α) :
       first | exact congrArg (· + 1) h1 | exact congrArg (· + 1) h2
 
 /-- Keyed `keyedDequeRotations` depends only on the tree shape and operation words. -/
-theorem keyedDequeRotations_eq (t : BinaryTree α) (ops : List (DequeOp × α)) :
-    keyedDequeRotations t ops = dequeRotations (shape t) (ops.map Prod.fst) := by
+theorem keyedDequeRotations_eq (t : BinaryTree α) (ops : List (KeyedOp α)) :
+    keyedDequeRotations t ops = dequeRotations (shape t) (ops.map KeyedOp.op) := by
   induction ops generalizing t with
   | nil => rfl
   | cons o ops ih =>
@@ -677,8 +677,8 @@ theorem keyedDequeRotations_eq (t : BinaryTree α) (ops : List (DequeOp × α)) 
     rw [h1, ih, h2]
 
 /-- Keyed `keyedDequeCost` depends only on the tree shape and operation words. -/
-theorem keyedDequeCost_eq (t : BinaryTree α) (ops : List (DequeOp × α)) :
-    keyedDequeCost t ops = dequeCost (shape t) (ops.map Prod.fst) := by
+theorem keyedDequeCost_eq (t : BinaryTree α) (ops : List (KeyedOp α)) :
+    keyedDequeCost t ops = dequeCost (shape t) (ops.map KeyedOp.op) := by
   induction ops generalizing t with
   | nil => rfl
   | cons o ops ih =>

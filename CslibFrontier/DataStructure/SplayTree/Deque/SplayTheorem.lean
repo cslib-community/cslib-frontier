@@ -36,7 +36,7 @@ and `Abstract.splay_deque_rotations_linear` at lines 449–452; bridged directly
   for `dequeRotations t ops` (defined via `SplayTree.splayMin` and `SplayTree.splayMax`).
 * `Cslib.DataStructure.SplayTree.Deque.exists_keyed_splay_dequeCost_linear`,
   `Cslib.DataStructure.SplayTree.Deque.exists_keyed_splay_dequeRotations_linear`: keyed versions
-  on any `t : BinaryTree α` under `Legal t.numNodes (ops.map Prod.fst)`.
+  on any `t : BinaryTree α` under `Legal t.numNodes (ops.map KeyedOp.op)`.
 -/
 
 public section
@@ -55,7 +55,7 @@ private theorem records_for_labels {n : ℕ} (c : DateColumns n)
       MarkedRow.Certified past t (potential u) records ∧
       (records.map fun r => c.address r.request) = rs.map LifetimeRow.raw ∧
       (records.map fun r => r.marks.card).sum =
-        ((stampedRun t u (rs.map fun r => (r.op, r.key))).map fun v => v.path.length).sum := by
+        ((stampedRun t u (rs.map fun r => ⟨r.op, r.key⟩)).map fun v => v.path.length).sum := by
   induction h generalizing t u past with
   | nil => exact ⟨[], trivial, rfl, rfl⟩
   | @cons r tail hd ht ih =>
@@ -164,27 +164,27 @@ private theorem numNodes_shape {α : Type*} (t : BinaryTree α) :
 /-- Keyed linear search-path cost bound for `SplayTree.splayMin`/`SplayTree.splayMax` deque
 execution on any `t : BinaryTree α` whose operation sequence satisfies `Legal`. -/
 theorem exists_keyed_splay_dequeCost_linear :
-    ∃ C : ℕ, ∀ {α : Type*} (t : BinaryTree α) (ops : List (DequeOp × α)),
-      Legal t.numNodes (ops.map Prod.fst) →
+    ∃ C : ℕ, ∀ {α : Type*} (t : BinaryTree α) (ops : List (KeyedOp α)),
+      Legal t.numNodes (ops.map KeyedOp.op) →
       keyedDequeCost t ops ≤ C * (t.numNodes + ops.length) := by
   obtain ⟨C, hC⟩ := exists_splay_dequeCost_linear
   refine ⟨C, fun t ops hl => ?_⟩
   rw [keyedDequeCost_eq]
   have hshape := numNodes_shape t
-  have hlegal : Legal (shape t).numNodes (ops.map Prod.fst) := hshape ▸ hl
-  simpa only [hshape, List.length_map] using hC (shape t) (ops.map Prod.fst) hlegal
+  have hlegal : Legal (shape t).numNodes (ops.map KeyedOp.op) := hshape ▸ hl
+  simpa only [hshape, List.length_map] using hC (shape t) (ops.map KeyedOp.op) hlegal
 
 /-- Keyed linear rotation bound for `SplayTree.splayMin`/`SplayTree.splayMax` deque execution on
 any `t : BinaryTree α` whose operation sequence satisfies `Legal`. -/
 theorem exists_keyed_splay_dequeRotations_linear :
-    ∃ C : ℕ, ∀ {α : Type*} (t : BinaryTree α) (ops : List (DequeOp × α)),
-      Legal t.numNodes (ops.map Prod.fst) →
+    ∃ C : ℕ, ∀ {α : Type*} (t : BinaryTree α) (ops : List (KeyedOp α)),
+      Legal t.numNodes (ops.map KeyedOp.op) →
       keyedDequeRotations t ops ≤ C * (t.numNodes + ops.length) := by
   obtain ⟨C, hC⟩ := exists_splay_dequeRotations_linear
   refine ⟨C, fun t ops hl => ?_⟩
   rw [keyedDequeRotations_eq]
   have hshape := numNodes_shape t
-  have hlegal : Legal (shape t).numNodes (ops.map Prod.fst) := hshape ▸ hl
-  simpa only [hshape, List.length_map] using hC (shape t) (ops.map Prod.fst) hlegal
+  have hlegal : Legal (shape t).numNodes (ops.map KeyedOp.op) := hshape ▸ hl
+  simpa only [hshape, List.length_map] using hC (shape t) (ops.map KeyedOp.op) hlegal
 
 end Cslib.DataStructure.SplayTree.Deque

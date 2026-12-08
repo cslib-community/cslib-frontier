@@ -250,20 +250,15 @@ register_result "splay-bst-deque-linear" where
     exists_keyed_splay_dequeCost_linear,
     exists_keyed_splay_dequeRotations_linear
   ]
-  review := .agentReviewed
-  reviewNote := "Non-author automated review posted on PR #12483 \
-    (https://github.com/cslib-community/cslib-frontier/pull/12483#issuecomment-7513855161) \
-    checked Abstract.lean at cec89367d5137bf8334b522171bdb377db2ac8cf (definitions lines \
-    24–66 and 232–305, results lines 444–452) against the headline statements at e9ac0a7bc4 \
-    (preserved verbatim)."
+  review := .recorded
   scope := "There exists a uniform constant C : ℕ such that for any initial tree shape \
     t : BinaryTree Unit and any legal sequence ops : List DequeOp (Legal t.numNodes ops), \
     dequeCost t ops ≤ C * (t.numNodes + ops.length) and dequeRotations t ops ≤ C * \
     (t.numNodes + ops.length), with keyed versions keyedDequeCost t ops and \
-    keyedDequeRotations t ops ≤ C * (t.numNodes + ops.length) for any t : BinaryTree α \
-    satisfying Legal t.numNodes (ops.map Prod.fst). Execution is defined directly via \
-    SplayTree.splayMin and SplayTree.splayMax; extends the source's shape-only bounds to \
-    arbitrary keyed trees."
+    keyedDequeRotations t ops ≤ C * (t.numNodes + ops.length) for any t : BinaryTree α and \
+    ops : List (KeyedOp α) satisfying Legal t.numNodes (ops.map KeyedOp.op). Execution is \
+    defined directly via SplayTree.splayMin and SplayTree.splayMax; extends the source's \
+    shape-only bounds to arbitrary keyed trees."
 
 open Cslib.DataStructure.SplayTree.Deque.Greedy in
 register_result "greedy-bst-deque-linear" where
@@ -280,15 +275,10 @@ register_result "greedy-bst-deque-linear" where
     exists_greedy_dequeCost_linear,
     exists_greedy_dequeCost_fromTree_linear
   ]
-  review := .agentReviewed
-  reviewNote := "Non-author automated review posted on PR #12483 \
-    (https://github.com/cslib-community/cslib-frontier/pull/12483#issuecomment-7511895097) \
-    checked Abstract.lean at cec89367d5137bf8334b522171bdb377db2ac8cf (definitions lines \
-    24–66, 160–203, 261–352, result lines 454–459) against the headline statements at \
-    1be6fec777."
+  review := .recorded
   scope := "There exists a uniform constant C : ℕ such that for all n : ℕ, any initial key \
     set s : Finset (Fin n), any starting tree t : BinaryTree (Fin s.card), and any \
-    Physical.Legal s ops : List (KeyedOp n), Greedy.dequeCost s (treeHistory s t) ops ≤ \
+    Physical.Legal s ops : List (KeyedOp (Fin n)), Greedy.dequeCost s (treeHistory s t) ops ≤ \
     C * (s.card + ops.length), and more generally Greedy.dequeCost s H ops ≤ \
     C * (s.card + ops.length) for any nonpositive initial history H : History n. The latter \
     covers the larger abstract nonpositive-history row process where s governs Physical.Legal \

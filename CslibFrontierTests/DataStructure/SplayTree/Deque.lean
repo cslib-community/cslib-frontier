@@ -56,10 +56,10 @@ private def sampleInitTree : BinaryTree (Fin 3) :=
   .node 0 .nil (.node 1 .nil (.node 2 .nil .nil))
 
 /-- Concrete keyed deque sequence popping both extremes and reinserting key `0`. -/
-private def sampleGreedyOps : List (Greedy.KeyedOp 3) :=
-  [ (.popMin, 0)
-  , (.popMax, 2)
-  , (.pushMin, 0)
+private def sampleGreedyOps : List (KeyedOp (Fin 3)) :=
+  [ ⟨.popMin, 0⟩
+  , ⟨.popMax, 2⟩
+  , ⟨.pushMin, 0⟩
   ]
 
 private theorem sampleTreeHistory_eq :
@@ -70,23 +70,23 @@ private theorem sampleTreeHistory_eq :
   simp only [Greedy.treeHistory, f, hord]
   exact Finset.image_id
 
-private instance instDecidableAllowedFin {n : ℕ} (s : Finset (Fin n)) (o : DequeOp × Fin n) :
+private instance instDecidableAllowedFin {n : ℕ} (s : Finset (Fin n)) (o : KeyedOp (Fin n)) :
     Decidable (Physical.Allowed s o) :=
   decidable_of_iff
-    ((o.2 ∈ s ↔ o.1.isPush = false) ∧
-      (o.1.isMin = true → ∀ z ∈ Physical.live s o, o.2 ≤ z) ∧
-      (o.1.isMin = false → ∀ z ∈ Physical.live s o, z ≤ o.2))
+    ((o.key ∈ s ↔ o.op.isPush = false) ∧
+      (o.op.isMin = true → ∀ z ∈ Physical.live s o, o.key ≤ z) ∧
+      (o.op.isMin = false → ∀ z ∈ Physical.live s o, z ≤ o.key))
     ⟨fun ⟨a, b, c⟩ => ⟨a, b, c⟩, fun ⟨a, b, c⟩ => ⟨a, b, c⟩⟩
 
 private def decidableLegalFin {n : ℕ} :
-    ∀ (s : Finset (Fin n)) (ops : List (DequeOp × Fin n)), Decidable (Physical.Legal s ops)
+    ∀ (s : Finset (Fin n)) (ops : List (KeyedOp (Fin n))), Decidable (Physical.Legal s ops)
   | _, [] => isTrue trivial
   | s, o :: ops =>
     let _ := decidableLegalFin (Physical.next s o) ops
     inferInstanceAs (Decidable (Physical.Allowed s o ∧ Physical.Legal (Physical.next s o) ops))
 
 private instance instDecidableLegalFin {n : ℕ} (s : Finset (Fin n))
-    (ops : List (DequeOp × Fin n)) : Decidable (Physical.Legal s ops) :=
+    (ops : List (KeyedOp (Fin n))) : Decidable (Physical.Legal s ops) :=
   decidableLegalFin s ops
 
 /-! ### `pattern24315` concrete evaluation -/
@@ -113,10 +113,10 @@ example :
     dequeCost sampleShape sampleOps = 11 ∧
     dequeRotations sampleShape sampleOps = rotations sampleShape sampleOps ∧
     dequeCost sampleShape sampleOps = cost sampleShape sampleOps ∧
-    keyedDequeRotations sampleRightTree (sampleOps.map fun op => (op, 99)) = 3 ∧
-    keyedDequeCost sampleRightTree (sampleOps.map fun op => (op, 99)) = 11 ∧
-    keyedDequeRotations sampleLeftTree (sampleOps.map fun op => (op, 99)) = 5 ∧
-    keyedDequeCost sampleLeftTree (sampleOps.map fun op => (op, 99)) = 13 :=
+    keyedDequeRotations sampleRightTree (sampleOps.map fun op => ⟨op, 99⟩) = 3 ∧
+    keyedDequeCost sampleRightTree (sampleOps.map fun op => ⟨op, 99⟩) = 11 ∧
+    keyedDequeRotations sampleLeftTree (sampleOps.map fun op => ⟨op, 99⟩) = 5 ∧
+    keyedDequeCost sampleLeftTree (sampleOps.map fun op => ⟨op, 99⟩) = 13 :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-! ### Concrete keyed Greedy deque through `Greedy.treeHistory` -/

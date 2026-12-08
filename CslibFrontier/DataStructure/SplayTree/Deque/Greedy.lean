@@ -52,7 +52,6 @@ or full key coverage, and arbitrary nonpositive initial histories `H`, with comp
 
 ## Main definitions
 
-* `Cslib.DataStructure.SplayTree.Deque.Greedy.KeyedOp`: paired `DequeOp` and physical key `Fin n`.
 * `Cslib.DataStructure.SplayTree.Deque.Greedy.treeHistory`: nonpositive initial-tree point stack
   embedded onto `s : Finset (Fin n)` for any `t : BinaryTree (Fin s.card)`.
 * `Cslib.DataStructure.SplayTree.Deque.Greedy.row`, `past`, `touches`, `dequeCost`: computable
@@ -72,9 +71,6 @@ namespace Cslib.DataStructure.SplayTree.Deque.Greedy
 
 open Cslib.DataStructure.SplayTree.Geometry
 open Cslib.DataStructure.SplayTree.Deque.Physical
-
-/-- One deque operation paired with the physical key being pushed or popped. -/
-abbrev KeyedOp (n : ℕ) := DequeOp × Fin n
 
 /-- Embed the nonpositive common-floor history `Geometry.initialStack t` onto the ordered key
 subset `s : Finset (Fin n)` for an arbitrary `t : BinaryTree (Fin s.card)`. This matches the
@@ -98,14 +94,14 @@ section Execution
 variable {n : ℕ}
 
 /-- Touch set added by ordinary geometric Greedy on row `i` from history `G` and request `a`. -/
-@[expose] def row (s : Finset (Fin n)) (ops : List (KeyedOp n))
+@[expose] def row (s : Finset (Fin n)) (ops : List (KeyedOp (Fin n)))
     (i : ℕ) (G : History n) (a : Fin n) : Finset (Fin n) :=
   insert a (Finset.univ.filter fun x =>
     ((columnRows G x).filter fun d =>
       Survives s ops a d i ∧ Survives s ops x d i ∧
         historyRectangleEmpty G (i + 1) a x d).Nonempty)
 
-private theorem mem_row {s : Finset (Fin n)} {ops : List (KeyedOp n)} {i : ℕ}
+private theorem mem_row {s : Finset (Fin n)} {ops : List (KeyedOp (Fin n))} {i : ℕ}
     {G : History n} {a x : Fin n} :
     x ∈ row s ops i G a ↔ x = a ∨ ∃ d : ℤ,
       Survives s ops a d i ∧ Survives s ops x d i ∧ historyRectangleEmpty G (i + 1) a x d := by
@@ -121,25 +117,25 @@ private theorem mem_row {s : Finset (Fin n)} {ops : List (KeyedOp n)} {i : ℕ}
     · exact .inr ⟨d, ⟨x, d, ⟨he.1, rfl⟩, rfl⟩, ha, hx, he⟩
 
 /-- Accumulated history through the first `i` deque updates starting from `H`. -/
-@[expose] def past (s : Finset (Fin n)) (H : History n) (ops : List (KeyedOp n)) :
+@[expose] def past (s : Finset (Fin n)) (H : History n) (ops : List (KeyedOp (Fin n))) :
     ℕ → History n
   | 0 => H
   | i + 1 =>
     let G := past s H ops i
-    if hi : i < ops.length then addRow G (row s ops i G ops[i].2) (i + 1) else G
+    if hi : i < ops.length then addRow G (row s ops i G ops[i].key) (i + 1) else G
 
 /-- Columns touched by geometric Greedy at operation index `i`. -/
-@[expose] def touches (s : Finset (Fin n)) (H : History n) (ops : List (KeyedOp n))
+@[expose] def touches (s : Finset (Fin n)) (H : History n) (ops : List (KeyedOp (Fin n)))
     (i : Fin ops.length) : Finset (Fin n) :=
-  row s ops i (past s H ops i) ops[i].2
+  row s ops i (past s H ops i) ops[i].key
 
 /-- Total positive-row point count added by geometric Greedy across `ops`. -/
-@[expose] def dequeCost (s : Finset (Fin n)) (H : History n) (ops : List (KeyedOp n)) : ℕ :=
+@[expose] def dequeCost (s : Finset (Fin n)) (H : History n) (ops : List (KeyedOp (Fin n))) : ℕ :=
   ∑ i : Fin ops.length, (touches s H ops i).card
 
-variable {s : Finset (Fin n)} {H : History n} {ops : List (KeyedOp n)}
+variable {s : Finset (Fin n)} {H : History n} {ops : List (KeyedOp (Fin n))}
 
-private theorem raw_mem (i : Fin ops.length) : ops[i].2 ∈ touches s H ops i :=
+private theorem raw_mem (i : Fin ops.length) : ops[i].key ∈ touches s H ops i :=
   mem_row.mpr (.inl rfl)
 
 private theorem live (i : Fin ops.length) :
@@ -174,7 +170,7 @@ private theorem mem_past (k : ℕ) (p : Point n) :
       apply or_congr_right
       exact exists_congr fun i => and_congr_left fun _ => by have := i.isLt; omega
 
-private theorem row_append (ys : List (KeyedOp n)) {i : ℕ} (hi : i ≤ ops.length)
+private theorem row_append (ys : List (KeyedOp (Fin n))) {i : ℕ} (hi : i ≤ ops.length)
     (G : History n) (a : Fin n) : row s (ops ++ ys) i G a = row s ops i G a := by
   have same (x : Fin n) (d : ℤ) :
       Survives s (ops ++ ys) x d i ↔ Survives s ops x d i := by
@@ -186,7 +182,7 @@ private theorem row_append (ys : List (KeyedOp n)) {i : ℕ} (hi : i ≤ ops.len
   ext x
   simp only [mem_row, same]
 
-private theorem past_append (ys : List (KeyedOp n)) (i : ℕ) (hi : i ≤ ops.length) :
+private theorem past_append (ys : List (KeyedOp (Fin n))) (i : ℕ) (hi : i ≤ ops.length) :
     past s H (ops ++ ys) i = past s H ops i := by
   induction i with
   | zero => rfl
@@ -196,12 +192,12 @@ private theorem past_append (ys : List (KeyedOp n)) (i : ℕ) (hi : i ≤ ops.le
     simp only [past, hk, hk', ↓reduceDIte, ih hk.le, List.getElem_append_left hk,
       row_append ys hk.le]
 
-private theorem touches_append (ys : List (KeyedOp n)) (i : Fin ops.length) :
+private theorem touches_append (ys : List (KeyedOp (Fin n))) (i : Fin ops.length) :
     touches s H (ops ++ ys) ⟨i, by simp; omega⟩ = touches s H ops i := by
-  change row s (ops ++ ys) i _ (ops ++ ys)[i.val].2 = row s ops i _ ops[i.val].2
+  change row s (ops ++ ys) i _ (ops ++ ys)[i.val].key = row s ops i _ ops[i.val].key
   rw [past_append ys i i.isLt.le, List.getElem_append_left i.isLt, row_append ys i.isLt.le]
 
-private theorem dequeCost_le_append (ys : List (KeyedOp n)) :
+private theorem dequeCost_le_append (ys : List (KeyedOp (Fin n))) :
     dequeCost s H ops ≤ dequeCost s H (ops ++ ys) := by
   unfold dequeCost
   let e : Fin ops.length ↪ Fin (ops ++ ys).length :=
@@ -219,27 +215,27 @@ end Execution
 
 section Snapshot
 
-private def encIndex {n : ℕ} {s : Finset (Fin n)} {ops : List (KeyedOp n)}
+private def encIndex {n : ℕ} {s : Finset (Fin n)} {ops : List (KeyedOp (Fin n))}
     {u : Finset ℤ} {rs : List LifetimeRow} (L : Lift s ops u rs) (i : Fin rs.length) :
     Fin ops.length :=
   Fin.cast L.length_eq.symm i
 
-private def encMarks {n : ℕ} {s : Finset (Fin n)} {ops : List (KeyedOp n)}
+private def encMarks {n : ℕ} {s : Finset (Fin n)} {ops : List (KeyedOp (Fin n))}
     {u : Finset ℤ} {rs : List LifetimeRow} (L : Lift s ops u rs) (H : History n)
     (i : Fin rs.length) : Finset (Fin n) :=
   touches s H ops (encIndex L i)
 
-private theorem encLive {n : ℕ} {s : Finset (Fin n)} {ops : List (KeyedOp n)}
+private theorem encLive {n : ℕ} {s : Finset (Fin n)} {ops : List (KeyedOp (Fin n))}
     {u : Finset ℤ} {rs : List LifetimeRow} (L : Lift s ops u rs) (H : History n)
     (i : Fin rs.length) : encMarks L H i ⊆ L.activeKeys i :=
   live (encIndex L i)
 
-private theorem encRaw {n : ℕ} {s : Finset (Fin n)} {ops : List (KeyedOp n)}
+private theorem encRaw {n : ℕ} {s : Finset (Fin n)} {ops : List (KeyedOp (Fin n))}
     {u : Finset ℤ} {rs : List LifetimeRow} (L : Lift s ops u rs) (H : History n)
-    (i : Fin rs.length) : (L.atOp i).2 ∈ encMarks L H i :=
+    (i : Fin rs.length) : (L.atOp i).key ∈ encMarks L H i :=
   raw_mem (encIndex L i)
 
-private theorem previous_mem {n : ℕ} {s : Finset (Fin n)} {ops : List (KeyedOp n)}
+private theorem previous_mem {n : ℕ} {s : Finset (Fin n)} {ops : List (KeyedOp (Fin n))}
     {u : Finset ℤ} {rs : List LifetimeRow} (L : Lift s ops u rs) (H : History n)
     (hH : ∀ p ∈ H, p.2 ≤ 0) (i : Fin rs.length) {x : Fin n} {d : ℤ}
     (hd : 0 < d) (ht : d < Lift.time i) :
@@ -256,10 +252,10 @@ private theorem previous_mem {n : ℕ} {s : Finset (Fin n)} {ops : List (KeyedOp
     · exact ((not_le.mpr hd) (hH (x, d) h)).elim
     · exact ⟨Fin.cast L.length_eq j, hx, hr⟩
 
-private theorem compare_heights {n : ℕ} {s : Finset (Fin n)} {ops : List (KeyedOp n)}
+private theorem compare_heights {n : ℕ} {s : Finset (Fin n)} {ops : List (KeyedOp (Fin n))}
     {u : Finset ℤ} {rs : List LifetimeRow} (L : Lift s ops u rs) (H : History n)
     (hH : ∀ p ∈ H, p.2 ≤ 0) (i : Fin rs.length) {x : Fin n} (hm : x ∈ encMarks L H i)
-    (hn : x ≠ (L.atOp i).2) (z : Fin n) (hz : keyBetween (L.atOp i).2 x z) (hne : z ≠ x) :
+    (hn : x ≠ (L.atOp i).key) (z : Fin n) (hz : keyBetween (L.atOp i).key x z) (hne : z ≠ x) :
     let d := fun k => colHeightBelow (Lift.physicalGrid (encMarks L H)) k (Lift.time i)
     d z ≤ d x ∧ (0 < d x → d z < d x) := by
   let d := fun k => colHeightBelow (Lift.physicalGrid (encMarks L H)) k (Lift.time i)
@@ -283,16 +279,16 @@ private theorem compare_heights {n : ℕ} {s : Finset (Fin n)} {ops : List (Keye
   · have hz0 := le_of_not_gt hp
     exact ⟨hz0.trans (colHeightBelow_nonneg ..), fun hx => hz0.trans_lt hx⟩
 
-private theorem grid_endpoint_eq {n : ℕ} {s : Finset (Fin n)} {ops : List (KeyedOp n)}
+private theorem grid_endpoint_eq {n : ℕ} {s : Finset (Fin n)} {ops : List (KeyedOp (Fin n))}
     {u : Finset ℤ} {rs : List LifetimeRow} (L : Lift s ops u rs) (H : History n)
-    {i : Fin rs.length} {w : encMarks L H i} (hw : w.val = (L.atOp i).2) :
+    {i : Fin rs.length} {w : encMarks L H i} (hw : w.val = (L.atOp i).key) :
     L.column i ⟨w.val, encLive L H i w.property⟩ = L.labeled.accesses[i.val]'(by simp) := by
   have he : (⟨w.val, encLive L H i w.property⟩ : L.activeKeys i) =
-      ⟨(L.atOp i).2, Finset.mem_insert_self ..⟩ := Subtype.ext hw
+      ⟨(L.atOp i).key, Finset.mem_insert_self ..⟩ := Subtype.ext hw
   exact (congrArg (L.column i) he).trans
     ((L.column_endpoint i).trans (L.labeled.getElem_accesses i.val (by simp)).symm)
 
-private theorem weaklyVisible_grid {n : ℕ} {s : Finset (Fin n)} {ops : List (KeyedOp n)}
+private theorem weaklyVisible_grid {n : ℕ} {s : Finset (Fin n)} {ops : List (KeyedOp (Fin n))}
     {u : Finset ℤ} {rs : List LifetimeRow} (L : Lift s ops u rs) (H : History n)
     (hH : ∀ p ∈ H, p.2 ≤ 0) :
     WeaklyVisible L.labeled.accesses (L.grid (encMarks L H) (encLive L H)) := by
@@ -300,7 +296,7 @@ private theorem weaklyVisible_grid {n : ℕ} {s : Finset (Fin n)} {ops : List (K
   obtain ⟨i, w, hx, ht⟩ := L.mem_grid.mp hp
   refine ⟨i.val, by simp, by simpa [Lift.time] using ht, fun hne => ?_⟩
   let x : L.activeKeys i := ⟨w.val, encLive L H i w.property⟩
-  have hne' : w.val ≠ (L.atOp i).2 := fun h => hne (hx.trans (grid_endpoint_eq L H h))
+  have hne' : w.val ≠ (L.atOp i).key := fun h => hne (hx.trans (grid_endpoint_eq L H h))
   rw [L.labeled.getElem_accesses i.val (by simp), hx, ht]
   apply L.weakRecord (encLive L H) (encRaw L H) i x hne'
   intro y _ hbetween
@@ -309,7 +305,7 @@ private theorem weaklyVisible_grid {n : ℕ} {s : Finset (Fin n)} {ops : List (K
   · exact (compare_heights L H hH i w.property hne' y hbetween hy).1
 
 private theorem isStrictlyVisible_of_mem_grid {n : ℕ} {s : Finset (Fin n)}
-    {ops : List (KeyedOp n)} {u : Finset ℤ} {rs : List LifetimeRow} (L : Lift s ops u rs)
+    {ops : List (KeyedOp (Fin n))} {u : Finset ℤ} {rs : List LifetimeRow} (L : Lift s ops u rs)
     (H : History n) (hH : ∀ p ∈ H, p.2 ≤ 0) {p : Point rs.length}
     (hp : p ∈ L.grid (encMarks L H) (encLive L H))
     (hraw : p ∉ initialGrid L.labeled.accesses)
@@ -317,7 +313,7 @@ private theorem isStrictlyVisible_of_mem_grid {n : ℕ} {s : Finset (Fin n)}
     IsStrictlyVisible L.labeled.accesses (L.grid (encMarks L H) (encLive L H)) p := by
   obtain ⟨i, w, hx, ht⟩ := L.mem_grid.mp hp
   let x : L.activeKeys i := ⟨w.val, encLive L H i w.property⟩
-  have hne : w.val ≠ (L.atOp i).2 := fun h =>
+  have hne : w.val ≠ (L.atOp i).key := fun h =>
     hraw (mem_initialGrid_iff.mpr
       ⟨i.val, by simp, Prod.ext (hx.trans (grid_endpoint_eq L H h))
         (by simpa [Lift.time] using ht)⟩)
@@ -330,7 +326,7 @@ private theorem isStrictlyVisible_of_mem_grid {n : ℕ} {s : Finset (Fin n)}
   intro y _ hbetween hy
   exact (compare_heights L H hH i w.property hne y hbetween hy).2 hpos
 
-private theorem card_le_profile {n : ℕ} {s : Finset (Fin n)} {ops : List (KeyedOp n)}
+private theorem card_le_profile {n : ℕ} {s : Finset (Fin n)} {ops : List (KeyedOp (Fin n))}
     {u : Finset ℤ} {rs : List LifetimeRow} (L : Lift s ops u rs) (H : History n)
     (hH : ∀ p ∈ H, p.2 ≤ 0) :
     let G := L.grid (encMarks L H) (encLive L H)
@@ -346,7 +342,7 @@ private theorem card_le_profile {n : ℕ} {s : Finset (Fin n)} {ops : List (Keye
   dsimp only [G] at hgrid hrep ⊢
   omega
 
-private theorem card_eq_dequeCost {n : ℕ} {s : Finset (Fin n)} {ops : List (KeyedOp n)}
+private theorem card_eq_dequeCost {n : ℕ} {s : Finset (Fin n)} {ops : List (KeyedOp (Fin n))}
     {u : Finset ℤ} {rs : List LifetimeRow} (L : Lift s ops u rs) (H : History n) :
     (L.grid (encMarks L H) (encLive L H)).card = dequeCost s H ops := by
   rw [L.grid_card, dequeCost, List.sum_ofFn]
@@ -360,7 +356,7 @@ end Snapshot
 the larger abstract nonpositive-history row process (`∀ p ∈ H, p.2 ≤ 0`) in which `Physical.Legal`
 and `Physical.Survives` depend on the separate live key set `s` rather than `H`. -/
 theorem exists_greedy_dequeCost_linear :
-    ∃ C : ℕ, ∀ {n : ℕ} (s : Finset (Fin n)) (H : History n) (ops : List (KeyedOp n)),
+    ∃ C : ℕ, ∀ {n : ℕ} (s : Finset (Fin n)) (H : History n) (ops : List (KeyedOp (Fin n))),
       (∀ p ∈ H, p.2 ≤ 0) → Physical.Legal s ops →
       dequeCost s H ops ≤ C * (s.card + ops.length) := by
   obtain ⟨C, hC⟩ := exists_card_le_mul_length_of_mul_profile_budget_of_length_eq 5 3
@@ -373,8 +369,8 @@ theorem exists_greedy_dequeCost_linear :
   rw [card_eq_dequeCost, L.labeled.length_accesses, ← L.length_eq] at hp
   have hlen := congrArg List.length (Physical.shape_drain hl)
   simp only [List.length_map, length_drain hl.shape] at hlen
-  have hi : pushCount (ops.map Prod.fst) ≤ ops.length := by
-    simpa [pushCount] using List.countP_le_length (p := DequeOp.isPush) (l := ops.map Prod.fst)
+  have hi : pushCount (ops.map KeyedOp.op) ≤ ops.length := by
+    simpa [pushCount] using List.countP_le_length (p := DequeOp.isPush) (l := ops.map KeyedOp.op)
   calc
     dequeCost s H ops ≤ dequeCost s H (Physical.drain s ops) := dequeCost_le_append _
     _ ≤ C * (Physical.drain s ops).length := hp
@@ -389,7 +385,7 @@ including unsuccessful searches; depth `0` for `.nil`), allowing arbitrary legal
 deletions, and reinsertions of physical keys. -/
 theorem exists_greedy_dequeCost_fromTree_linear :
     ∃ C : ℕ, ∀ {n : ℕ} (s : Finset (Fin n)) (t : BinaryTree (Fin s.card))
-      (ops : List (KeyedOp n)), Physical.Legal s ops →
+      (ops : List (KeyedOp (Fin n))), Physical.Legal s ops →
       dequeCost s (treeHistory s t) ops ≤ C * (s.card + ops.length) := by
   obtain ⟨C, hC⟩ := exists_greedy_dequeCost_linear
   exact ⟨C, fun s t ops hl => hC s _ ops (treeHistory_nonpositive s t) hl⟩

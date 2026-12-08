@@ -51,18 +51,18 @@ open Cslib.DataStructure.SplayTree.Geometry
 variable {n : ℕ}
 
 /-- Witness pairing a physical deque trace with a synchronized signed `Labeled` trace. -/
-structure Lift (s : Finset (Fin n)) (ops : List (DequeOp × Fin n)) (u : Finset ℤ)
+structure Lift (s : Finset (Fin n)) (ops : List (KeyedOp (Fin n))) (u : Finset ℤ)
     (rs : List LifetimeRow) : Prop where
   /-- Valid signed lifetime trace. -/
   labeled : Labeled u rs
   /-- Order-isomorphic synchronization with the physical execution. -/
-  same : Synchronized s ops u (rs.map fun r => (r.op, r.key))
+  same : Synchronized s ops u (rs.map fun r => ⟨r.op, r.key⟩)
 
 namespace Lift
 
 section Grid
 
-variable {s : Finset (Fin n)} {ops : List (DequeOp × Fin n)} {u : Finset ℤ}
+variable {s : Finset (Fin n)} {ops : List (KeyedOp (Fin n))} {u : Finset ℤ}
 variable {rs : List LifetimeRow} (L : Lift s ops u rs)
 
 include L in
@@ -71,7 +71,7 @@ theorem length_eq : ops.length = rs.length := by
   simpa using L.same.length_eq
 
 /-- Physical operation at row `i`. -/
-@[expose] def atOp (i : Fin rs.length) : DequeOp × Fin n :=
+@[expose] def atOp (i : Fin rs.length) : KeyedOp (Fin n) :=
   ops[i.val]'(L.length_eq.symm ▸ i.isLt)
 
 /-- Physical keys active during operation `i`. -/
@@ -80,8 +80,8 @@ theorem length_eq : ops.length = rs.length := by
 
 include L in
 private theorem targetLive (i : Fin rs.length) :
-    live (before u (rs.map fun r => (r.op, r.key)) i)
-      ((rs.map fun r => (r.op, r.key))[i.val]'(by simp)) = rs[i].live := by
+    live (before u (rs.map fun r => ⟨r.op, r.key⟩) i)
+      ((rs.map fun r => ⟨r.op, r.key⟩)[i.val]'(by simp)) = rs[i].live := by
   rw [before_of_labeled L.labeled i i.isLt, List.getElem_map]
   rfl
 
@@ -91,7 +91,7 @@ noncomputable def label (i : Fin rs.length) : L.activeKeys i ≃o rs[i].live :=
     (Set.orderIsoOfEq _ _ (congrArg (fun F : Finset ℤ => (F : Set ℤ)) (L.targetLive i)))
 
 private theorem label_endpoint (i : Fin rs.length) :
-    (L.label i ⟨(L.atOp i).2, Finset.mem_insert_self ..⟩).val = rs[i].key :=
+    (L.label i ⟨(L.atOp i).key, Finset.mem_insert_self ..⟩).val = rs[i].key :=
   (L.same.endpoint i (L.length_eq.symm ▸ i.isLt)).trans (by simp)
 
 /-- Split-column index in `Fin rs.length` assigned to active physical key `x` at row `i`. -/
@@ -106,7 +106,7 @@ private theorem column_injective (i : Fin rs.length) : Function.Injective (L.col
 
 /-- `L.column i` sends the physical endpoint of row `i` to `L.labeled.request i`. -/
 theorem column_endpoint (i : Fin rs.length) :
-    L.column i ⟨(L.atOp i).2, Finset.mem_insert_self ..⟩ = L.labeled.request i := by
+    L.column i ⟨(L.atOp i).key, Finset.mem_insert_self ..⟩ = L.labeled.request i := by
   simp only [column, L.label_endpoint, DateColumns.RowEncoding.column_endpoint,
     Labeled.rowEncoding_request]
 
@@ -160,7 +160,7 @@ end Grid
 
 section Dates
 
-variable {s : Finset (Fin n)} {ops : List (DequeOp × Fin n)} {u : Finset ℤ}
+variable {s : Finset (Fin n)} {ops : List (KeyedOp (Fin n))} {u : Finset ℤ}
 variable {rs : List LifetimeRow} (L : Lift s ops u rs)
 
 /-- 1-indexed integer timestamp of row `i`. -/
@@ -186,16 +186,16 @@ private theorem physical_of_fits {i j : Fin rs.length} (hij : i < j) (x : L.acti
     ∃ y : before s ops j, y.val = x.val ∧ (L.same.stateEquiv j y).val = (L.label i x).val := by
   let o := L.same.rowEquiv i (L.length_eq.symm ▸ i.isLt)
   let lj := (L.label i x).val
-  have surv : Survives u (rs.map fun r => (r.op, r.key)) lj (time i) j := by
+  have surv : Survives u (rs.map fun r => ⟨r.op, r.key⟩) lj (time i) j := by
     refine ⟨by unfold time; exact_mod_cast Nat.add_lt_add_right hij 1, ?_⟩
     intro k hkj hlo
     rw [before_of_labeled L.labeled k (lt_of_le_of_lt hkj j.isLt)]
     apply L.labeled.before_of_live i k (by unfold time at hlo; omega) (by omega)
       (L.label i x).property
     exact hf.mono (by omega)
-  have hj' : j.val < (rs.map fun r => (r.op, r.key)).length := by simp
+  have hj' : j.val < (rs.map fun r => KeyedOp.mk r.op r.key).length := by simp
   let w := L.same.stateEquiv j
-  let v : before u (rs.map fun r => (r.op, r.key)) j := ⟨lj, surv.2 j le_rfl surv.1⟩
+  let v : before u (rs.map fun r => ⟨r.op, r.key⟩) j := ⟨lj, surv.2 j le_rfl surv.1⟩
   let y := w.symm v
   refine ⟨y, ?_, congrArg Subtype.val (w.apply_symm_apply v)⟩
   have hcont := L.same.symm.row_to_upper (x := lj) hij hj' le_rfl surv (o x).property
@@ -227,7 +227,7 @@ theorem mem_physicalGrid (X : Fin rs.length → Finset (Fin n)) (p : Point n) :
     exact ⟨i, i.isLt, hx, by simpa [time, add_comm] using ht⟩
 
 variable {X : Fin rs.length → Finset (Fin n)} (hX : ∀ i, X i ⊆ L.activeKeys i)
-variable (hraw : ∀ i, (L.atOp i).2 ∈ X i)
+variable (hraw : ∀ i, (L.atOp i).key ∈ X i)
 
 private theorem point_of_fits {z : Fin rs.length} {t : ℤ} {j : Fin rs.length} (ht : t < time j)
     (hmem : (z, t) ∈ L.grid X hX)
@@ -306,7 +306,7 @@ private theorem label_before (j : Fin rs.length) (y : before s ops j) :
   L.same.agrees_before j (L.length_eq.symm ▸ j.isLt) y.property
 
 private theorem address_nonraw (j : Fin rs.length) (x : L.activeKeys j)
-    (hn : x.val ≠ (L.atOp j).2) :
+    (hn : x.val ≠ (L.atOp j).key) :
     L.labeled.dateColumns.address (L.column j x) = coreAddress rs (L.label j x).val := by
   apply (L.labeled.rowEncoding j).address_of_ne (L.label j x).property
   rw [← L.label_endpoint]
@@ -314,7 +314,7 @@ private theorem address_nonraw (j : Fin rs.length) (x : L.activeKeys j)
 
 include hraw in
 /-- Previous contact date on any non-request active column equals its physical date. -/
-theorem height_nonraw (j : Fin rs.length) (x : L.activeKeys j) (hn : x.val ≠ (L.atOp j).2) :
+theorem height_nonraw (j : Fin rs.length) (x : L.activeKeys j) (hn : x.val ≠ (L.atOp j).key) :
     colHeightBelow (L.grid X hX) (L.column j x) (time j) =
       colHeightBelow (physicalGrid X) x.val (time j) := by
   let y : before s ops j := ⟨x.val, (Finset.mem_insert.mp x.property).resolve_left hn⟩
@@ -322,14 +322,14 @@ theorem height_nonraw (j : Fin rs.length) (x : L.activeKeys j) (hn : x.val ≠ (
   rw [L.label_before, L.address_nonraw j x hn]
 
 include hraw in
-private theorem ray (j : Fin rs.length) (x : L.activeKeys j) (hn : x.val ≠ (L.atOp j).2)
+private theorem ray (j : Fin rs.length) (x : L.activeKeys j) (hn : x.val ≠ (L.atOp j).key)
     {z : Fin rs.length} (hz : keyBetween (L.labeled.request j) (L.column j x) z)
     (hp : 0 < colHeightBelow (L.grid X hX) z (time j)) :
-    ∃ w : before s ops j, keyBetween (L.atOp j).2 x.val w.val ∧
+    ∃ w : before s ops j, keyBetween (L.atOp j).key x.val w.val ∧
       colHeightBelow (L.grid X hX) z (time j) = colHeightBelow (physicalGrid X) w.val (time j) ∧
       (z ≠ L.column j x → w.val ≠ x.val) := by
   let c := L.labeled.dateColumns
-  let a : L.activeKeys j := ⟨(L.atOp j).2, Finset.mem_insert_self ..⟩
+  let a : L.activeKeys j := ⟨(L.atOp j).key, Finset.mem_insert_self ..⟩
   have ha : c.address (L.labeled.request j) / 2 = rs[j].key :=
     (L.labeled.rowEncoding j).request_key
   have hx := L.address_nonraw j x hn
@@ -363,8 +363,8 @@ private theorem ray (j : Fin rs.length) (x : L.activeKeys j) (hn : x.val ≠ (L.
 
 include hraw in
 /-- Physical weak previous-date dominance transfers to `WeakPreviousRecord` on the lifted grid. -/
-theorem weakRecord (j : Fin rs.length) (x : L.activeKeys j) (hn : x.val ≠ (L.atOp j).2)
-    (hw : ∀ w ∈ before s ops j, keyBetween (L.atOp j).2 x.val w →
+theorem weakRecord (j : Fin rs.length) (x : L.activeKeys j) (hn : x.val ≠ (L.atOp j).key)
+    (hw : ∀ w ∈ before s ops j, keyBetween (L.atOp j).key x.val w →
       colHeightBelow (physicalGrid X) w (time j) ≤
         colHeightBelow (physicalGrid X) x.val (time j)) :
     WeakPreviousRecord (L.grid X hX) (L.labeled.request j) (L.column j x) (time j) := by
@@ -378,9 +378,9 @@ theorem weakRecord (j : Fin rs.length) (x : L.activeKeys j) (hn : x.val ≠ (L.a
 include hraw in
 /-- Physical strict previous-date dominance transfers to `StrictPreviousRecord` on the lifted
 grid. -/
-theorem strictRecord (j : Fin rs.length) (x : L.activeKeys j) (hn : x.val ≠ (L.atOp j).2)
+theorem strictRecord (j : Fin rs.length) (x : L.activeKeys j) (hn : x.val ≠ (L.atOp j).key)
     (hp : 0 < colHeightBelow (physicalGrid X) x.val (time j))
-    (hw : ∀ w ∈ before s ops j, keyBetween (L.atOp j).2 x.val w → w ≠ x.val →
+    (hw : ∀ w ∈ before s ops j, keyBetween (L.atOp j).key x.val w → w ≠ x.val →
       colHeightBelow (physicalGrid X) w (time j) <
         colHeightBelow (physicalGrid X) x.val (time j)) :
     StrictPreviousRecord (L.grid X hX) (L.labeled.request j) (L.column j x) (time j) := by

@@ -48,48 +48,48 @@ section State
 variable {α : Type*} [DecidableEq α]
 
 /-- Keys active during a single operation `o` on live set `s`. -/
-@[expose] def live (s : Finset α) (o : DequeOp × α) : Finset α :=
-  insert o.2 s
+@[expose] def live (s : Finset α) (o : KeyedOp α) : Finset α :=
+  insert o.key s
 
 /-- Live set after executing `o` on `s`. -/
-@[expose] def next (s : Finset α) (o : DequeOp × α) : Finset α :=
-  if o.1.isPush then insert o.2 s else s.erase o.2
+@[expose] def next (s : Finset α) (o : KeyedOp α) : Finset α :=
+  if o.op.isPush then insert o.key s else s.erase o.key
 
-private theorem next_subset_live (s : Finset α) (o : DequeOp × α) : next s o ⊆ live s o := by
+private theorem next_subset_live (s : Finset α) (o : KeyedOp α) : next s o ⊆ live s o := by
   unfold next live
   split
   · exact Finset.Subset.rfl
   · exact (Finset.erase_subset ..).trans (Finset.subset_insert ..)
 
-private theorem mem_next_of_ne {s : Finset α} {o : DequeOp × α} {x : α} (hne : x ≠ o.2) :
+private theorem mem_next_of_ne {s : Finset α} {o : KeyedOp α} {x : α} (hne : x ≠ o.key) :
     x ∈ next s o ↔ x ∈ s := by
   unfold next
   split <;> simp [hne]
 
 /-- Endpoint legality conditions for physical operation `o` on live set `s`. -/
-structure Allowed {α : Type*} [LE α] [DecidableEq α] (s : Finset α) (o : DequeOp × α) : Prop where
+structure Allowed {α : Type*} [LE α] [DecidableEq α] (s : Finset α) (o : KeyedOp α) : Prop where
   /-- Pushes introduce a key outside `s`; pops remove a key already in `s`. -/
-  membership : o.2 ∈ s ↔ o.1.isPush = false
+  membership : o.key ∈ s ↔ o.op.isPush = false
   /-- Minimum-end operations act on the least element of `live s o`. -/
-  min_le : o.1.isMin = true → ∀ z ∈ live s o, o.2 ≤ z
+  min_le : o.op.isMin = true → ∀ z ∈ live s o, o.key ≤ z
   /-- Maximum-end operations act on the greatest element of `live s o`. -/
-  le_max : o.1.isMin = false → ∀ z ∈ live s o, z ≤ o.2
+  le_max : o.op.isMin = false → ∀ z ∈ live s o, z ≤ o.key
 
 /-- Legality of a keyed physical deque sequence starting from live set `s`. -/
-@[expose] def Legal [LE α] (s : Finset α) : List (DequeOp × α) → Prop
+@[expose] def Legal [LE α] (s : Finset α) : List (KeyedOp α) → Prop
   | [] => True
   | o :: ops => Allowed s o ∧ Legal (next s o) ops
 
 /-- Live set immediately before operation index `i`. -/
-@[expose] def before (s : Finset α) (ops : List (DequeOp × α)) (i : ℕ) : Finset α :=
+@[expose] def before (s : Finset α) (ops : List (KeyedOp α)) (i : ℕ) : Finset α :=
   (ops.take i).foldl next s
 
-private theorem before_cons_succ (s : Finset α) (o : DequeOp × α)
-    (ops : List (DequeOp × α)) (i : ℕ) :
+private theorem before_cons_succ (s : Finset α) (o : KeyedOp α)
+    (ops : List (KeyedOp α)) (i : ℕ) :
     before s (o :: ops) (i + 1) = before (next s o) ops i :=
   rfl
 
-private theorem before_succ (s : Finset α) (ops : List (DequeOp × α)) (i : ℕ)
+private theorem before_succ (s : Finset α) (ops : List (KeyedOp α)) (i : ℕ)
     (hi : i < ops.length) :
     before s ops (i + 1) = next (before s ops i) ops[i] := by
   induction ops generalizing s i with
@@ -99,7 +99,7 @@ private theorem before_succ (s : Finset α) (ops : List (DequeOp × α)) (i : �
     | zero => rfl
     | succ i => exact ih _ _ (by simpa using hi)
 
-private theorem Legal.allowed [LE α] {s : Finset α} {ops : List (DequeOp × α)} (h : Legal s ops)
+private theorem Legal.allowed [LE α] {s : Finset α} {ops : List (KeyedOp α)} (h : Legal s ops)
     (i : ℕ) (hi : i < ops.length) : Allowed (before s ops i) ops[i] := by
   induction ops generalizing s i with
   | nil => simp at hi
@@ -108,28 +108,28 @@ private theorem Legal.allowed [LE α] {s : Finset α} {ops : List (DequeOp × α
     | zero => exact h.1
     | succ i => exact ih h.2 i (by simpa using hi)
 
-private theorem Allowed.card_next [LE α] {s : Finset α} {o : DequeOp × α} (h : Allowed s o) :
-    (next s o).card = o.1.nextCount s.card := by
-  cases hp : o.1.isPush with
+private theorem Allowed.card_next [LE α] {s : Finset α} {o : KeyedOp α} (h : Allowed s o) :
+    (next s o).card = o.op.nextCount s.card := by
+  cases hp : o.op.isPush with
   | false => simp [next, DequeOp.nextCount, hp, Finset.card_erase_of_mem (h.membership.mpr hp)]
   | true =>
-    have hn : o.2 ∉ s := fun he => by simpa [hp] using h.membership.mp he
+    have hn : o.key ∉ s := fun he => by simpa [hp] using h.membership.mp he
     simp [next, DequeOp.nextCount, hp, hn]
 
 /-- Forget keys in a legally executed physical trace to obtain `Deque.Legal` on shapes. -/
-theorem Legal.shape [LE α] {s : Finset α} {ops : List (DequeOp × α)} (h : Legal s ops) :
-    Deque.Legal s.card (ops.map Prod.fst) := by
+theorem Legal.shape [LE α] {s : Finset α} {ops : List (KeyedOp α)} (h : Legal s ops) :
+    Deque.Legal s.card (ops.map KeyedOp.op) := by
   induction ops generalizing s with
   | nil => trivial
   | cons o ops ih =>
     refine ⟨?_, h.1.card_next ▸ ih h.2⟩
-    cases hp : o.1.isPush with
+    cases hp : o.op.isPush with
     | true => exact Or.inl rfl
     | false => exact Or.inr (Finset.card_pos.mpr ⟨_, h.1.membership.mpr hp⟩)
 
-private theorem Legal.card_before [LE α] {s : Finset α} {ops : List (DequeOp × α)} (h : Legal s ops)
+private theorem Legal.card_before [LE α] {s : Finset α} {ops : List (KeyedOp α)} (h : Legal s ops)
     (i : ℕ) :
-    (before s ops i).card = finalCount s.card ((ops.take i).map Prod.fst) := by
+    (before s ops i).card = finalCount s.card ((ops.take i).map KeyedOp.op) := by
   induction ops generalizing s i with
   | nil => simp [before, finalCount]
   | cons o ops ih =>
@@ -141,53 +141,53 @@ private theorem Legal.card_before [LE α] {s : Finset α} {ops : List (DequeOp �
       exact ih h.2 _
 
 /-- Concatenation preserves physical legality across the intermediate live set. -/
-theorem legal_append [LE α] {s : Finset α} {xs ys : List (DequeOp × α)} :
+theorem legal_append [LE α] {s : Finset α} {xs ys : List (KeyedOp α)} :
     Legal s (xs ++ ys) ↔ Legal s xs ∧ Legal (xs.foldl next s) ys := by
   induction xs generalizing s with
   | nil => simp [Legal]
   | cons o xs ih => simp [Legal, ih, and_assoc]
 
-private theorem Allowed.card_live [LE α] {s : Finset α} {o : DequeOp × α} (h : Allowed s o) :
-    (live s o).card = if o.1.isPush then s.card + 1 else s.card := by
-  cases hp : o.1.isPush with
+private theorem Allowed.card_live [LE α] {s : Finset α} {o : KeyedOp α} (h : Allowed s o) :
+    (live s o).card = if o.op.isPush then s.card + 1 else s.card := by
+  cases hp : o.op.isPush with
   | true =>
-    have hn : o.2 ∉ s := fun he => by simpa [hp] using h.membership.mp he
+    have hn : o.key ∉ s := fun he => by simpa [hp] using h.membership.mp he
     simp [live, hn]
   | false => simp [live, h.membership.mpr hp]
 
-private theorem Allowed.before_mem [LE α] {s : Finset α} {o : DequeOp × α} (h : Allowed s o)
-    (x : live s o) : x.val ∈ s ↔ x.val ≠ o.2 ∨ o.1.isPush = false := by
+private theorem Allowed.before_mem [LE α] {s : Finset α} {o : KeyedOp α} (h : Allowed s o)
+    (x : live s o) : x.val ∈ s ↔ x.val ≠ o.key ∨ o.op.isPush = false := by
   obtain he | hx := Finset.mem_insert.mp x.property
   · simp [he, h.membership]
   · refine iff_of_true hx ?_
-    by_cases he : x.val = o.2
+    by_cases he : x.val = o.key
     · exact Or.inr (h.membership.mp (he ▸ hx))
     · exact Or.inl he
 
-private theorem next_mem {s : Finset α} {o : DequeOp × α} (x : live s o) :
-    x.val ∈ next s o ↔ x.val ≠ o.2 ∨ o.1.isPush = true := by
-  cases hp : o.1.isPush with
-  | true => simp [next, hp, show x.val ∈ insert o.2 s from x.property]
+private theorem next_mem {s : Finset α} {o : KeyedOp α} (x : live s o) :
+    x.val ∈ next s o ↔ x.val ≠ o.key ∨ o.op.isPush = true := by
+  cases hp : o.op.isPush with
+  | true => simp [next, hp, show x.val ∈ insert o.key s from x.property]
   | false =>
     simp only [next, hp, Bool.false_eq_true, ↓reduceIte, Finset.mem_erase, ne_eq, or_false]
     have hx := Finset.mem_insert.mp x.property
     grind
 
 /-- Continuous presence of key `x` at all states in `(lo, j + 1]`. -/
-@[expose] def Survives (s : Finset α) (ops : List (DequeOp × α)) (x : α) (lo : ℤ) (j : ℕ) :
+@[expose] def Survives (s : Finset α) (ops : List (KeyedOp α)) (x : α) (lo : ℤ) (j : ℕ) :
     Prop :=
   lo < (j : ℤ) + 1 ∧ ∀ k ≤ j, lo < (k : ℤ) + 1 → x ∈ before s ops k
 
 /-- Decidability of `Physical.Survives` on decidable live sets. -/
-instance instDecidableSurvives (s : Finset α) (ops : List (DequeOp × α))
+instance instDecidableSurvives (s : Finset α) (ops : List (KeyedOp α))
     (x : α) (lo : ℤ) (j : ℕ) : Decidable (Survives s ops x lo j) :=
   inferInstanceAs
     (Decidable (lo < (j : ℤ) + 1 ∧ ∀ k ≤ j, lo < (k : ℤ) + 1 → x ∈ before s ops k))
 
 /-- Uninterrupted absence of updates to `x` preserves membership backwards across `(lo, j + 1]`. -/
-theorem survives_of_no_update {s : Finset α} {ops : List (DequeOp × α)} {x : α}
+theorem survives_of_no_update {s : Finset α} {ops : List (KeyedOp α)} {x : α}
     (j : Fin ops.length) (lo : ℤ) (hlt : lo < (j.val : ℤ) + 1) (hx : x ∈ before s ops j)
-    (hno : ∀ k (hk : k < j.val), lo < (k : ℤ) + 1 → (ops[k]'(by omega)).2 ≠ x) :
+    (hno : ∀ k (hk : k < j.val), lo < (k : ℤ) + 1 → (ops[k]'(by omega)).key ≠ x) :
     Survives s ops x lo j := by
   refine ⟨hlt, fun k hkj hk => ?_⟩
   induction hkj using Nat.decreasingInduction with
@@ -203,7 +203,7 @@ section Drain
 variable {α : Type*} [LinearOrder α]
 
 private theorem drain_sorted (s : Finset α) :
-    Legal s ((s.sort (· ≤ ·)).map fun k => (DequeOp.popMin, k)) := by
+    Legal s ((s.sort (· ≤ ·)).map fun k => ⟨DequeOp.popMin, k⟩) := by
   generalize hxs : s.sort (· ≤ ·) = xs
   have hset : s = xs.toFinset := by simp [← hxs]
   have sorted : xs.Pairwise (· < ·) := by
@@ -224,29 +224,29 @@ private theorem drain_sorted (s : Finset α) :
     · simpa [next, DequeOp.isPush, hn] using ih hrest
 
 /-- Drain all surviving physical keys in increasing order using `popMin`. -/
-@[expose] def drain (s : Finset α) (ops : List (DequeOp × α)) : List (DequeOp × α) :=
-  ops ++ ((ops.foldl next s).sort (· ≤ ·)).map fun k => (.popMin, k)
+@[expose] def drain (s : Finset α) (ops : List (KeyedOp α)) : List (KeyedOp α) :=
+  ops ++ ((ops.foldl next s).sort (· ≤ ·)).map fun k => ⟨.popMin, k⟩
 
-private theorem Legal.drain {s : Finset α} {ops : List (DequeOp × α)} (h : Legal s ops) :
+private theorem Legal.drain {s : Finset α} {ops : List (KeyedOp α)} (h : Legal s ops) :
     Legal s (Physical.drain s ops) :=
   legal_append.mpr ⟨h, drain_sorted _⟩
 
 /-- Forgetting physical keys turns `Physical.drain` into `Deque.drain`. -/
-theorem shape_drain {s : Finset α} {ops : List (DequeOp × α)} (h : Legal s ops) :
-    (drain s ops).map Prod.fst = Deque.drain s.card (ops.map Prod.fst) := by
+theorem shape_drain {s : Finset α} {ops : List (KeyedOp α)} (h : Legal s ops) :
+    (drain s ops).map KeyedOp.op = Deque.drain s.card (ops.map KeyedOp.op) := by
   have hc := h.card_before ops.length
   simp only [before, List.take_length] at hc
   simp [drain, Deque.drain, Function.comp_def, hc]
 
 private theorem of_labeled {s : Finset ℤ} {rs : List LifetimeRow} (h : Labeled s rs) :
-    Legal s (rs.map fun r => (r.op, r.key)) := by
+    Legal s (rs.map fun r => ⟨r.op, r.key⟩) := by
   induction h with
   | nil => trivial
   | cons v _ ih => exact ⟨⟨v.membership, v.min_le, v.le_max⟩, ih⟩
 
 /-- Live set before row `i` of a `Labeled` execution equals `rs[i].before`. -/
 theorem before_of_labeled {s : Finset ℤ} {rs : List LifetimeRow} (h : Labeled s rs)
-    (i : ℕ) (hi : i < rs.length) : before s (rs.map fun r => (r.op, r.key)) i = rs[i].before := by
+    (i : ℕ) (hi : i < rs.length) : before s (rs.map fun r => ⟨r.op, r.key⟩) i = rs[i].before := by
   induction h generalizing i with
   | nil => simp at hi
   | cons v _ ih =>
@@ -254,10 +254,10 @@ theorem before_of_labeled {s : Finset ℤ} {rs : List LifetimeRow} (h : Labeled 
     | zero => rfl
     | succ i => exact ih _ (by simpa using hi)
 
-private theorem Legal.exists_labeled_drain {s : Finset α} {ops : List (DequeOp × α)}
+private theorem Legal.exists_labeled_drain {s : Finset α} {ops : List (KeyedOp α)}
     (h : Legal s ops) :
     ∃ u rs, Labeled u rs ∧ u.card = s.card ∧
-      rs.map LifetimeRow.op = (Physical.drain s ops).map Prod.fst := by
+      rs.map LifetimeRow.op = (Physical.drain s ops).map KeyedOp.op := by
   rw [shape_drain h]
   exact Deque.exists_labeled_drain h.shape
 
@@ -291,15 +291,15 @@ private theorem agrees_subsets {α β : Type*} [LinearOrder α] [LinearOrder β]
 
 private theorem Allowed.endpoint {α β : Type*} [PartialOrder α] [PartialOrder β]
     [DecidableEq α] [DecidableEq β]
-    {s : Finset α} {t : Finset β} {o : DequeOp × α} {p : DequeOp × β}
-    (hs : Allowed s o) (ht : Allowed t p) (hop : o.1 = p.1)
+    {s : Finset α} {t : Finset β} {o : KeyedOp α} {p : KeyedOp β}
+    (hs : Allowed s o) (ht : Allowed t p) (hop : o.op = p.op)
     (f : live s o ≃o live t p) :
-    (f ⟨o.2, Finset.mem_insert_self ..⟩).val = p.2 := by
-  let x : live s o := ⟨o.2, Finset.mem_insert_self ..⟩
-  let y : live t p := ⟨p.2, Finset.mem_insert_self ..⟩
+    (f ⟨o.key, Finset.mem_insert_self ..⟩).val = p.key := by
+  let x : live s o := ⟨o.key, Finset.mem_insert_self ..⟩
+  let y : live t p := ⟨p.key, Finset.mem_insert_self ..⟩
   change (f x).val = y.val
   apply Subtype.ext_iff.mp
-  cases hm : o.1.isMin with
+  cases hm : o.op.isMin with
   | true =>
     apply le_antisymm
     · have hx : x ≤ f.symm y := hs.min_le hm _ (f.symm y).property
@@ -313,14 +313,14 @@ private theorem Allowed.endpoint {α β : Type*} [PartialOrder α] [PartialOrder
 
 private theorem Allowed.eq_endpoint_iff {α β : Type*} [PartialOrder α] [PartialOrder β]
     [DecidableEq α] [DecidableEq β]
-    {s : Finset α} {t : Finset β} {o : DequeOp × α} {p : DequeOp × β}
-    (hs : Allowed s o) (ht : Allowed t p) (hop : o.1 = p.1) (f : live s o ≃o live t p)
-    (x : live s o) : x.val = o.2 ↔ (f x).val = p.2 := by
+    {s : Finset α} {t : Finset β} {o : KeyedOp α} {p : KeyedOp β}
+    (hs : Allowed s o) (ht : Allowed t p) (hop : o.op = p.op) (f : live s o ≃o live t p)
+    (x : live s o) : x.val = o.key ↔ (f x).val = p.key := by
   rw [← hs.endpoint ht hop f, ← Subtype.ext_iff, f.injective.eq_iff, Subtype.ext_iff]
 
 private theorem Allowed.agrees_before {α β : Type*} [LinearOrder α] [LinearOrder β]
-    {s : Finset α} {t : Finset β} {o : DequeOp × α} {p : DequeOp × β}
-    (hs : Allowed s o) (ht : Allowed t p) (hop : o.1 = p.1)
+    {s : Finset α} {t : Finset β} {o : KeyedOp α} {p : KeyedOp β}
+    (hs : Allowed s o) (ht : Allowed t p) (hop : o.op = p.op)
     (f : live s o ≃o live t p) (g : s ≃o t) (x : s) :
     (g x).val = (f ⟨x, Finset.mem_insert_of_mem x.property⟩).val := by
   apply agrees_subsets f g (Finset.subset_insert ..) (Finset.subset_insert ..)
@@ -335,8 +335,8 @@ section Synchronized
 variable {α β : Type*} [LinearOrder α] [LinearOrder β]
 
 /-- Two legal realizations of the same `DequeOp` word on possibly unrelated key universes. -/
-structure Synchronized (s : Finset α) (ops : List (DequeOp × α)) (t : Finset β)
-    (ps : List (DequeOp × β)) : Prop where
+structure Synchronized (s : Finset α) (ops : List (KeyedOp α)) (t : Finset β)
+    (ps : List (KeyedOp β)) : Prop where
   /-- Left execution is physically legal. -/
   left : Legal s ops
   /-- Right execution is physically legal. -/
@@ -344,11 +344,11 @@ structure Synchronized (s : Finset α) (ops : List (DequeOp × α)) (t : Finset 
   /-- Initial live sets have equal cardinality. -/
   size : s.card = t.card
   /-- Underlying `DequeOp` words coincide. -/
-  shape : ops.map Prod.fst = ps.map Prod.fst
+  shape : ops.map KeyedOp.op = ps.map KeyedOp.op
 
 namespace Synchronized
 
-variable {s : Finset α} {ops : List (DequeOp × α)} {t : Finset β} {ps : List (DequeOp × β)}
+variable {s : Finset α} {ops : List (KeyedOp α)} {t : Finset β} {ps : List (KeyedOp β)}
 variable (h : Synchronized s ops t ps)
 
 include h in
@@ -357,7 +357,7 @@ theorem length_eq : ops.length = ps.length := by
   simpa using congrArg List.length h.shape
 
 private theorem shapeAt (i : ℕ) (hi : i < ops.length) :
-    ops[i].1 = (ps[i]'(h.length_eq ▸ hi)).1 := by
+    ops[i].op = (ps[i]'(h.length_eq ▸ hi)).op := by
   have eq := congrArg (fun w => w[i]?) h.shape
   simpa [List.getElem?_eq_getElem (l := ops) hi,
     List.getElem?_eq_getElem (l := ps) (h.length_eq ▸ hi)] using eq
@@ -378,8 +378,8 @@ noncomputable def rowEquiv (i : ℕ) (hi : i < ops.length) :
 
 /-- `rowEquiv i` maps the active endpoint of `ops[i]` to the active endpoint of `ps[i]`. -/
 theorem endpoint (i : ℕ) (hi : i < ops.length) :
-    (h.rowEquiv i hi ⟨ops[i].2, Finset.mem_insert_self ..⟩).val =
-      (ps[i]'(h.length_eq ▸ hi)).2 :=
+    (h.rowEquiv i hi ⟨ops[i].key, Finset.mem_insert_self ..⟩).val =
+      (ps[i]'(h.length_eq ▸ hi)).key :=
   (h.left.allowed i hi).endpoint (h.right.allowed i _) (h.shapeAt i hi) (h.rowEquiv i hi)
 
 /-- `stateEquiv i` agrees with `rowEquiv i` on keys present before operation `i`. -/
@@ -436,9 +436,9 @@ protected theorem symm : Synchronized t ps s ops :=
 end Synchronized
 
 /-- Drain a legal physical run and pair it with a signed `Labeled` trace. -/
-theorem Legal.exists_synchronized {s : Finset α} {ops : List (DequeOp × α)} (h : Legal s ops) :
+theorem Legal.exists_synchronized {s : Finset α} {ops : List (KeyedOp α)} (h : Legal s ops) :
     ∃ u rs, Labeled u rs ∧
-      Synchronized s (Physical.drain s ops) u (rs.map fun r => (r.op, r.key)) := by
+      Synchronized s (Physical.drain s ops) u (rs.map fun r => ⟨r.op, r.key⟩) := by
   obtain ⟨u, rs, ht, hc, hm⟩ := h.exists_labeled_drain
   refine ⟨u, rs, ht, h.drain, of_labeled ht, hc.symm, ?_⟩
   simpa [List.map_map, Function.comp_def] using hm.symm

@@ -24,8 +24,8 @@ histories (`LifetimeRow`, `EndpointData`, `Labeled`), and the geometric address 
 
 ## Main definitions
 
-* `Cslib.DataStructure.SplayTree.Deque.DequeOp`, `Legal`, `finalCount`, `pushCount`, `drain`:
-  deque operation syntax, size-based legality, and draining suffix.
+* `Cslib.DataStructure.SplayTree.Deque.DequeOp`, `KeyedOp`, `Legal`, `finalCount`, `pushCount`,
+  `drain`: deque operation syntax, keyed commands, size-based legality, and draining suffix.
 * `Cslib.DataStructure.SplayTree.Deque.LifetimeRow`, `Fits`, `EndpointData`, `Labeled`:
   signed lifetime labeling by remaining rows at deletion.
 * `Cslib.DataStructure.SplayTree.Deque.addresses`, `coreAddress`, `Labeled.book`,
@@ -78,6 +78,14 @@ namespace DequeOp
   if op.isPush then n + 1 else n - 1
 
 end DequeOp
+
+/-- A physical deque operation paired with its key. -/
+structure KeyedOp (α : Type*) where
+  /-- The endpoint operation (`pushMin`, `pushMax`, `popMin`, or `popMax`). -/
+  op : DequeOp
+  /-- The physical key being pushed or popped. -/
+  key : α
+  deriving Repr, DecidableEq
 
 /-- Legality of a deque operation sequence starting from `n` live elements: pops never occur on
 an empty deque. -/
