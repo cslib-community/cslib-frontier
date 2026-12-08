@@ -158,10 +158,18 @@ import check_security_premises as csp  # noqa: E402
 import lean_outputs as lo  # noqa: E402
 
 BASELINE = ROOT / "scripts/reduction_witnesses_baseline.json"
-# A change to the checker or its baseline covers every module, so that its own CI run shows
-# whether the whole library still matches.
-CHECKER_FILES = frozenset({csp.TOOL, "scripts/check_reduction_witnesses.py",
-                           "scripts/reduction_witnesses_baseline.json"})
+# A change to the checker, its imported helpers, or its baseline covers every module, so that its
+# own CI run shows whether the whole library still matches.
+CHECKER_FILES = frozenset({
+    csp.TOOL,
+    "scripts/check_reduction_witnesses.py",
+    "scripts/reduction_witnesses_baseline.json",
+    "scripts/check_security_premises.py",
+    "scripts/check_hardness_assumptions.py",
+    "scripts/check_encoding_readability.py",
+    "scripts/check_changed_files.py",
+    "scripts/lean_outputs.py",
+})
 UPDATE = "python3 scripts/check_reduction_witnesses.py --update-baseline"
 RULE = "AGENTS.md, Security theorems"
 KINDS = ("gap", "via_certified_program", "exempt")
@@ -292,10 +300,29 @@ def uncertified(reductions: dict[str, Reduction]) -> dict[str, Reduction]:
     return {name: r for name, r in reductions.items() if not r.certificate}
 
 
+CONTROL_DELIMITERS = ("\t", "\n", "\r")
+
+
+def _valid_serialized_token(value: object) -> bool:
+    """Whether `value` is a non-empty string safe to embed in tab-separated stdin lines."""
+    return (isinstance(value, str) and bool(value.strip())
+            and not any(ch in value for ch in CONTROL_DELIMITERS))
+
+
+def _valid_module_path(value: object) -> bool:
+    """Whether `value` is a clean `.lean` source path safe to serialize to `SecurityPremises.lean`."""
+    return (_valid_serialized_token(value)
+            and value == value.strip()
+            and value.endswith(".lean")
+            and bool(value.removesuffix(".lean").strip()))
+
+
 def valid_entry(value: object) -> bool:
-    """Whether a baseline value has the fields of its kind, the optional ones aside, as strings,
-    a `via_certified_program` entry names its four declarations, and an entry scoped to one
-    instance has `"scope": "instance"` with its consumers, an object from names to `TAGS`."""
+    """Whether a baseline value has the fields of its kind, the optional ones aside, as strings
+    with a non-empty `.lean` module path and no tab/newline delimiter characters in fields
+    serialized to `SecurityPremises.lean`, a `via_certified_program` entry names its four
+    declarations, and an entry scoped to one instance has `"scope": "instance"` with its
+    consumers, an object from names to `TAGS`."""
     if not isinstance(value, dict) or value.get("kind") not in KINDS:
         return False
     fields = set(FIELDS[value["kind"]])
@@ -303,15 +330,18 @@ def valid_entry(value: object) -> bool:
     return (fields - OPTIONAL <= set(value) <= fields
             and (SCOPE in value) == (CONSUMERS in value)
             and all(isinstance(v, str) for f, v in value.items() if f != CONSUMERS)
-            and all(value[f].strip() for f in (*VIA_FIELDS, EQUALITY_MODULE) if f in value)
+            and _valid_module_path(value["module"])
+            and (EQUALITY_MODULE not in value or _valid_module_path(value[EQUALITY_MODULE]))
+            and all(_valid_serialized_token(value[f]) for f in VIA_FIELDS if f in value)
             and value.get(SCOPE, INSTANCE) == INSTANCE
             and isinstance(consumers, dict)
-            and all(isinstance(n, str) and n.strip() and t in TAGS for n, t in consumers.items()))
+            and all(_valid_serialized_token(n) and t in TAGS for n, t in consumers.items()))
 
 
 def load_baseline(path: Path) -> dict[str, dict]:
     data = json.loads(path.read_text(encoding="utf-8"))
-    if not (isinstance(data, dict) and all(valid_entry(v) for v in data.values())):
+    if not (isinstance(data, dict)
+            and all(_valid_serialized_token(k) and valid_entry(v) for k, v in data.items())):
         sys.exit(f"{path}: expected a JSON object from reduction names to "
                  '{"module": path, "kind": "gap" or "exempt", "why": justification} or '
                  f'{{"module": path, "kind": "{VIA}", "program": declaration, '
