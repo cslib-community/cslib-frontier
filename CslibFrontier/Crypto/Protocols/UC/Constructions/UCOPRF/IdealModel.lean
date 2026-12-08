@@ -11,8 +11,10 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.Model
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.Sim
 import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Function-Table Ideal Execution Model for Hashed-DH (`2HashDH`) UC OPRF
@@ -485,29 +487,22 @@ private theorem simSyncBlinded_keep (F : DecodablePrimeOrderGroupFamily)
     CoreInv F d c₁ ∧ c₁.key = c.key ∧ f₁ = f := by
   unfold simSyncBlinded at h
   by_cases h1 : (1 : Fin 2) ∈ C
-  · simp only [h1, ↓reduceIte, ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff,
-      Prod.mk.injEq] at h
-    rcases h with ⟨rfl, rfl⟩
+  · supp_cases h [h1, runWith_norm]
     exact ⟨hc, rfl, rfl⟩
   · simp only [h1, ↓reduceIte] at h
     split_ifs at h
     · cases hb : c.simBlinded with
       | some _ =>
-        rw [hb, ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at h
-        rcases h with ⟨rfl, rfl⟩
+        supp_cases h [hb, runWith_norm]
         exact ⟨hc, rfl, rfl⟩
       | none =>
-        rw [hb, ProbOracleComp.runWith_sample_bind] at h
-        simp only [ProbOracleComp.runWith_pure, PMF.mem_support_bind_iff,
-          PMF.mem_support_pure_iff, Prod.mk.injEq] at h
-        rcases h with ⟨⟨r, w⟩, -, rfl, rfl⟩
+        supp_cases h [hb, runWith_norm] with ⟨⟨r, w⟩, -, rfl, rfl⟩
         rcases hc with ⟨hcd, hh1, -⟩
         refine ⟨⟨hcd, hh1, fun sc msg heq => ?_⟩, rfl, rfl⟩
         cases heq
         subst hcd
         exact ⟨r, rfl⟩
-    · rw [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at h
-      rcases h with ⟨rfl, rfl⟩
+    · supp_cases h [runWith_norm]
       exact ⟨⟨hc.1, hc.2.1, fun _ _ heq => by cases heq⟩, rfl, rfl⟩
 
 private theorem simEnsureH1_keep (F : DecodablePrimeOrderGroupFamily)
@@ -521,15 +516,10 @@ private theorem simEnsureH1_keep (F : DecodablePrimeOrderGroupFamily)
   unfold simEnsureH1 at h
   cases hl : c.h1Trapdoor.lookup x with
   | some sc₀ =>
-    rw [hl, ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at h
-    cases h
+    supp_cases h [hl, runWith_norm]
     exact ⟨hh1 x sc hl, ⟨hcd, hh1, hsb⟩, rfl, rfl⟩
   | none =>
-    rw [hl, ProbOracleComp.runWith_sample_bind] at h
-    simp only [ProbOracleComp.runWith_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at h
-    rcases h with ⟨⟨t, _⟩, -, heq⟩
-    cases heq
+    supp_cases h [hl, runWith_norm] with ⟨⟨t, _⟩, -, ⟨rfl, rfl⟩, rfl⟩
     subst hcd
     refine ⟨⟨t, rfl⟩, ⟨rfl, fun x' sc' hlu => ?_, hsb⟩, rfl, rfl⟩
     rw [List.lookup_cons] at hlu
@@ -897,10 +887,7 @@ private theorem simSampleH2_keep (F : DecodablePrimeOrderGroupFamily)
     (h : ((v, c'), f') ∈ (ProbOracleComp.runWith (foprfNetHandler F gen outBits κ C)
       (simSampleH2 F outBits κ x u c) f).support) :
     CoreInv F d c' ∧ c'.key = c.key ∧ FStateInv F κ C d f' := by
-  simp only [simSampleH2, ProbOracleComp.runWith_sample_bind, ProbOracleComp.runWith_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at h
-  rcases h with ⟨_, -, heq⟩
-  cases heq
+  supp_cases h [simSampleH2, runWith_norm]
   exact ⟨hc, rfl, hf⟩
 
 private theorem simHandleRO_hashOut_corruptServer_keep (F : DecodablePrimeOrderGroupFamily)
@@ -913,17 +900,11 @@ private theorem simHandleRO_hashOut_corruptServer_keep (F : DecodablePrimeOrderG
       (simHandleRO F outBits κ C (.hashOut x u) c) f).support) :
     CoreInv F d c' ∧ c'.key = c.key ∧ FStateInv F κ C d f' := by
   by_cases he : F.isElem (c.desc, u) = true
-  · rw [simHandleRO_hashOut_corruptServer F outBits κ h01 hlk he,
-      ProbOracleComp.runWith_bind, PMF.mem_support_bind_iff] at h
-    rcases h with ⟨⟨⟨_, c₁⟩, f₁⟩, hm₁, hm₂⟩
+  · supp_cases h [simHandleRO_hashOut_corruptServer F outBits κ h01 hlk he, runWith_norm,
+        foprfNetHandler_inr]
+      with ⟨⟨⟨_, c₁⟩, f₁⟩, hm₁, ⟨r, f₂⟩, ⟨⟨r₀, f₂'⟩, hbk', rfl, rfl⟩, hm₃⟩
     obtain ⟨-, hc₁, hk₁, hf1⟩ := simEnsureH1_keep F gen outBits κ C d x c f hc hm₁
     subst hf1
-    rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, foprfNetHandler_inr,
-      PMF.mem_support_bind_iff] at hm₂
-    rcases hm₂ with ⟨⟨r, f₂⟩, hbk, hm₃⟩
-    rw [PMF.mem_support_map_iff] at hbk
-    rcases hbk with ⟨⟨r₀, f₂'⟩, hbk', heq⟩
-    cases heq
     have hf₂ := foprfOnBackdoor_fstate_inv F outBits κ C d _ f₁ hf hbk'
     cases r₀ with
     | status _ =>
@@ -935,8 +916,7 @@ private theorem simHandleRO_hashOut_corruptServer_keep (F : DecodablePrimeOrderG
         simpa only [simSampleH2, hk₁] using
           simSampleH2_keep F gen outBits κ C d x u c₁ f₂' hc₁ hf₂ hm₃
       | some _ =>
-        rw [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hm₃
-        cases hm₃
+        supp_cases hm₃ [runWith_norm]
         exact ⟨hc₁, hk₁, hf₂⟩
   · have hnf : F.isElem (c.desc, u) = false := Bool.eq_false_iff.mpr he
     rw [simHandleRO_hashOut_corruptServer_notElem F outBits κ h01 hlk hnf] at h
@@ -951,19 +931,14 @@ private theorem simHandleRO_hashOut_corruptClient_keep (F : DecodablePrimeOrderG
     (h : ((v, c'), f') ∈ (ProbOracleComp.runWith (foprfNetHandler F gen outBits κ C)
       (simHandleRO F outBits κ C (.hashOut x u) c) f).support) :
     CoreInv F d c' ∧ c'.key = c.key ∧ FStateInv F κ C d f' := by
-  rw [simHandleRO_hashOut_corruptClient F outBits κ h10 hlk,
-    ProbOracleComp.runWith_bind, PMF.mem_support_bind_iff] at h
-  rcases h with ⟨⟨⟨_, c₁⟩, f₁⟩, hm₁, hm₂⟩
+  supp_cases h [simHandleRO_hashOut_corruptClient F outBits κ h10 hlk, runWith_norm]
+    with ⟨⟨⟨_, c₁⟩, f₁⟩, hm₁, hm₂⟩
   obtain ⟨-, hc₁, hk₁, hf1⟩ := simEnsureH1_keep F gen outBits κ C d x c f hc hm₁
   subst hf1
   dsimp only at hm₂
   split_ifs at hm₂
-  · rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-      foprfNetHandler_inl_of_mem F gen outBits κ C h10.2, PMF.mem_support_bind_iff] at hm₂
-    rcases hm₂ with ⟨⟨r, f₂⟩, hin, hm₃⟩
-    rw [PMF.mem_support_map_iff] at hin
-    rcases hin with ⟨⟨r₀, f₂'⟩, hin', heq⟩
-    cases heq
+  · supp_cases hm₂ [runWith_norm, foprfNetHandler_inl_of_mem F gen outBits κ C h10.2]
+      with ⟨⟨r, f₂⟩, ⟨⟨r₀, f₂'⟩, hin', rfl, rfl⟩, hm₃⟩
     have hf₂ := foprfOnInput_fstate_inv F outBits κ C d 1 (.eval x) f₁ hf hin'
     cases r₀ with
     | none =>
@@ -975,8 +950,7 @@ private theorem simHandleRO_hashOut_corruptClient_keep (F : DecodablePrimeOrderG
         simpa only [simSampleH2, hk₁] using
           simSampleH2_keep F gen outBits κ C d x u c₁ f₂' hc₁ hf₂ hm₃
       | value _ =>
-        rw [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hm₃
-        cases hm₃
+        supp_cases hm₃ [runWith_norm]
         exact ⟨hc₁, hk₁, hf₂⟩
   · simpa only [simSampleH2, hk₁] using simSampleH2_keep F gen outBits κ C d x u c₁ f₁ hc₁ hf hm₂
 
@@ -992,9 +966,7 @@ private theorem simHandleRO_keep (F : DecodablePrimeOrderGroupFamily)
   | hashOut x u =>
     cases hlk : c.h2Cache.lookup (x, u) with
     | some _ =>
-      rw [simHandleRO_hashOut_of_some F outBits κ C hlk, ProbOracleComp.runWith_pure,
-        PMF.mem_support_pure_iff] at h
-      cases h
+      supp_cases h [simHandleRO_hashOut_of_some F outBits κ C hlk, runWith_norm]
       exact ⟨hc, rfl, hf⟩
     | none =>
       by_cases h01 : (0 : Fin 2) ∈ C ∧ (1 : Fin 2) ∉ C
@@ -1006,24 +978,14 @@ private theorem simHandleRO_keep (F : DecodablePrimeOrderGroupFamily)
   | hashGroup d' x =>
     rw [simHandleRO_hashGroup] at h
     split_ifs at h
-    · rw [ProbOracleComp.runWith_bind] at h
-      simp only [ProbOracleComp.runWith_pure, PMF.mem_support_bind_iff,
-        PMF.mem_support_pure_iff] at h
-      rcases h with ⟨⟨⟨_, c₁⟩, f₁⟩, hm, heq⟩
-      cases heq
+    · supp_cases h [runWith_norm] with ⟨⟨⟨_, c₁⟩, f₁⟩, hm, ⟨-, rfl⟩, rfl⟩
       obtain ⟨-, hc₁, hk₁, hf1⟩ := simEnsureH1_keep F gen outBits κ C d x c f hc hm
       subst hf1
       exact ⟨hc₁, hk₁, hf⟩
     · dsimp only at h
-      cases hlk : c.h1Other.lookup (.hashGroup d' x) <;> rw [hlk] at h
-      · simp only [ProbOracleComp.runWith_sample_bind, ProbOracleComp.runWith_pure,
-          PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at h
-        rcases h with ⟨_, -, heq⟩
-        cases heq
-        exact ⟨hc, rfl, hf⟩
-      · simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at h
-        cases h
-        exact ⟨hc, rfl, hf⟩
+      cases hlk : c.h1Other.lookup (.hashGroup d' x) <;>
+        · supp_cases h [hlk, runWith_norm]
+          exact ⟨hc, rfl, hf⟩
 
 private theorem simHandleNet_keep (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) (outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc)
@@ -1036,39 +998,28 @@ private theorem simHandleNet_keep (F : DecodablePrimeOrderGroupFamily)
   unfold simHandleNet at h
   cases netQ with
   | readParams | readBlinded | readResponse =>
-    rw [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at h
-    cases h
+    supp_cases h [runWith_norm]
     exact ⟨hc, rfl, hf⟩
   | deliverToServer _ =>
     dsimp only at h
-    split_ifs at h <;> (
-      rw [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at h
-      cases h
-      exact ⟨hc, rfl, hf⟩)
+    split_ifs at h <;>
+      · supp_cases h [runWith_norm]
+        exact ⟨hc, rfl, hf⟩
   | deliverToClient b =>
     dsimp only at h
     cases hb : c.simBlinded with
     | none =>
-      rw [hb, ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at h
-      cases h
+      supp_cases h [hb, runWith_norm]
       exact ⟨hc, rfl, hf⟩
     | some _ =>
       rw [hb] at h
       dsimp only at h
       by_cases hcond : allowDeliverToClient F C c.desc c.simResp b = true
-      · simp only [hcond, ↓reduceIte, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-          foprfNetHandler_inr, PMF.mem_support_bind_iff] at h
-        rcases h with ⟨⟨_, f₃⟩, hbk, hret⟩
-        rw [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hret
-        cases hret
-        rw [PMF.mem_support_map_iff] at hbk
-        rcases hbk with ⟨⟨_, f₃'⟩, hbk', heq⟩
-        cases heq
+      · supp_cases h [hcond, runWith_norm, foprfNetHandler_inr]
+          with ⟨⟨_, f₃⟩, ⟨⟨_, f₃'⟩, hbk', -, rfl⟩, ⟨-, rfl⟩, rfl⟩
         exact ⟨⟨hc.1, hc.2.1, fun _ _ heq => by cases heq⟩, rfl,
           foprfOnBackdoor_fstate_inv F outBits κ C d _ f hf hbk'⟩
-      · simp only [hcond, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure,
-          PMF.mem_support_pure_iff] at h
-        cases h
+      · supp_cases h [hcond, Bool.false_eq_true, runWith_norm]
         exact ⟨hc, rfl, hf⟩
 
 private theorem ideal_step_core_inner {R : Type} (F : DecodablePrimeOrderGroupFamily)
@@ -1239,25 +1190,15 @@ private theorem ideal_keep_core {R : Type} (F : DecodablePrimeOrderGroupFamily)
       (simWithCore F C fallback kSim sim) f).map (Equiv.prodAssoc _ _ _)).support) :
     IdealInv F κ C d w.2 := by
   obtain ⟨hsecS, hfInv, hcore⟩ := hst
-  rw [PMF.mem_support_map_iff] at hw
-  rcases hw with ⟨⟨⟨_, sim'⟩, f'⟩, hw', rfl⟩
-  rw [runWith_simWithCore] at hw'
-  simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure, PMF.mem_support_bind_iff,
-    PMF.mem_support_pure_iff] at hw'
-  rcases hw' with ⟨⟨c₀, f₀⟩, hc₀, ⟨c₁, f₁⟩, hc₁, ⟨⟨_, c₂⟩, f₂⟩, hc₂, heq⟩
-  cases heq
+  supp_cases hw [runWith_simWithCore, runWith_norm]
+    with ⟨⟨⟨_, sim'⟩, f'⟩, ⟨⟨c₀, f₀⟩, hc₀, ⟨c₁, f₁⟩, hc₁, ⟨⟨_, c₂⟩, f₂⟩, hc₂, ⟨rfl, rfl⟩, rfl⟩, rfl⟩
   have ⟨hci₀, hf₀⟩ : CoreInv F d c₀ ∧ f₀ = f := by
     cases hsc0 : sim.core with
     | some c =>
-      rw [simInitCore, hsc0, ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hc₀
-      cases hc₀
+      supp_cases hc₀ [simInitCore, hsc0, runWith_norm]
       exact ⟨hcore c₀ hsc0, rfl⟩
     | none =>
-      rw [simInitCore, hsc0, ProbOracleComp.runWith_sample_bind] at hc₀
-      simp only [ProbOracleComp.runWith_pure, PMF.mem_support_bind_iff,
-        PMF.mem_support_pure_iff] at hc₀
-      rcases hc₀ with ⟨_, -, heq⟩
-      cases heq
+      supp_cases hc₀ [simInitCore, hsc0, runWith_norm]
       refine ⟨⟨hfInv.2.1, ?_, ?_⟩, rfl⟩ <;> (intro _ _ h; cases h)
   subst hf₀
   obtain ⟨hci₁, -, hf1⟩ := simSyncBlinded_keep F gen outBits κ C d c₀ f₀ hci₀ hc₁
@@ -1276,10 +1217,7 @@ private theorem ideal_keep_ro {R : Type} (F : DecodablePrimeOrderGroupFamily)
         return (wrap v, c')) sim) f).map (Equiv.prodAssoc _ _ _)).support) :
     IdealInv F κ C d y.2 := by
   refine ideal_keep_core F gen outBits κ C d fb _ (fun c f₁ hc₁ hf₁ r hr => ?_) sim f hst y hy
-  rw [ProbOracleComp.runWith_bind, PMF.mem_support_bind_iff] at hr
-  rcases hr with ⟨⟨⟨_, c₂⟩, f₂⟩, hm, heq⟩
-  rw [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at heq
-  cases heq
+  supp_cases hr [runWith_norm] with ⟨⟨⟨_, c₂⟩, f₂⟩, hm, rfl⟩
   rw [hst.1] at hm
   obtain ⟨hc₂, -, hf₂⟩ := simHandleRO_keep F gen outBits κ C d roQ c f₁ hf₁ hc₁ hm
   exact ⟨hc₂, hf₂⟩
@@ -1294,24 +1232,17 @@ private theorem ideal_keep (F : DecodablePrimeOrderGroupFamily) (gen : ℕ → P
   rcases st with ⟨sim, f⟩
   rcases q with ⟨i, x⟩ | (⟨i, x⟩ | (netQ | (⟨i, roQ⟩ | roQ)))
   · by_cases hi : i ∈ C
-    · rw [oprfIdealHandler_inl_of_mem F gen outBits κ C hi, PMF.mem_support_pure_iff] at hy
-      rw [hy]
+    · supp_cases hy [oprfIdealHandler_inl_of_mem F gen outBits κ C hi]
       exact hst
-    · rw [oprfIdealHandler_inl_of_notMem F gen outBits κ C hi, PMF.mem_support_map_iff] at hy
-      rcases hy with ⟨⟨_, f'⟩, hf', rfl⟩
+    · supp_cases hy [oprfIdealHandler_inl_of_notMem F gen outBits κ C hi]
+        with ⟨⟨_, f'⟩, hf', rfl⟩
       exact ⟨hst.1, foprfOnInput_fstate_inv F outBits κ C d i x f hst.2.1 hf', hst.2.2⟩
-  · rw [oprfIdealHandler_inr] at hy
-    simp only [oprfSimHandle, ProbOracleComp.runWith_pure, PMF.pure_map,
-      PMF.mem_support_pure_iff] at hy
-    rw [hy]
+  · supp_cases hy [oprfIdealHandler_inr, oprfSimHandle, runWith_norm]
     exact hst
   · rw [oprfIdealHandler_inr] at hy
     dsimp only [oprfSimHandle] at hy
     refine ideal_keep_core F gen outBits κ C d _ _ (fun c f₁ hc₁ hf₁ r hr => ?_) sim f hst y hy
-    rw [ProbOracleComp.runWith_bind, PMF.mem_support_bind_iff] at hr
-    rcases hr with ⟨⟨⟨_, c₂⟩, f₂⟩, hm, heq⟩
-    rw [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at heq
-    cases heq
+    supp_cases hr [runWith_norm] with ⟨⟨⟨_, c₂⟩, f₂⟩, hm, rfl⟩
     obtain ⟨hc₂, -, hf₂⟩ := simHandleNet_keep F gen outBits κ C d netQ c f₁ hf₁ hc₁ hm
     exact ⟨hc₂, hf₂⟩
   · rw [oprfIdealHandler_inr] at hy
@@ -1320,9 +1251,7 @@ private theorem ideal_keep (F : DecodablePrimeOrderGroupFamily) (gen : ℕ → P
     · simp only [hi, ↓reduceIte] at hy
       exact ideal_keep_ro F gen outBits κ C d roQ (.inr (.inr (.inl none)))
         (fun v => .inr (.inr (.inl (some v)))) sim f hst y hy
-    · simp only [hi, ↓reduceIte, ProbOracleComp.runWith_pure, PMF.pure_map,
-        PMF.mem_support_pure_iff] at hy
-      rw [hy]
+    · supp_cases hy [hi, runWith_norm]
       exact hst
   · rw [oprfIdealHandler_inr] at hy
     dsimp only [oprfSimHandle] at hy
@@ -1354,10 +1283,7 @@ private theorem ideal_step_ro (F : DecodablePrimeOrderGroupFamily) (gen : ℕ �
       funext r
       simp [ProbOracleComp.runWith_pure])
     (fun c f₁ hc₁ hf₁ r hr => by
-      rw [ProbOracleComp.runWith_bind, PMF.mem_support_bind_iff] at hr
-      rcases hr with ⟨⟨⟨_, c₂⟩, f₂⟩, hm, heq⟩
-      rw [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at heq
-      cases heq
+      supp_cases hr [runWith_norm] with ⟨⟨⟨_, c₂⟩, f₂⟩, hm, rfl⟩
       rw [hsecS] at hm
       exact (simHandleRO_keep F gen outBits κ C d roQ c f₁ hf₁ hc₁ hm).2.1)
     sim f hst
@@ -1393,10 +1319,7 @@ private theorem ideal_step (F : DecodablePrimeOrderGroupFamily) (gen : ℕ → P
         funext r
         simp [ProbOracleComp.runWith_pure])
       (fun c f₁ hc₁ hf₁ r hr => by
-        rw [ProbOracleComp.runWith_bind, PMF.mem_support_bind_iff] at hr
-        rcases hr with ⟨⟨⟨_, c₂⟩, f₂⟩, hm, heq⟩
-        rw [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at heq
-        cases heq
+        supp_cases hr [runWith_norm] with ⟨⟨⟨_, c₂⟩, f₂⟩, hm, rfl⟩
         exact (simHandleNet_keep F gen outBits κ C d netQ c f₁ hf₁ hc₁ hm).2.1)
       sim f hst
     simpa only [idealFnKeyHandler, idealFnHandler, PMF.map_bind, PMF.map_comp] using hres
