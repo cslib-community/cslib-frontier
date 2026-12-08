@@ -32,6 +32,8 @@ every shared oracle. Storage growth is controlled by the client's size bound, no
 * `IsTidyOraclePPTOn.iterate_spec`: certify a bounded loop and its final
   supported invariant.
 * `IsTidyOraclePPTOn.iterateWith_spec`: the step may capture the input.
+* `ComputesTidilyInTimeOn.iterate_to_zero`: a countdown loop at an explicit clock, the counter
+  in the state.
 
 ## References
 
@@ -246,6 +248,74 @@ theorem iterateWith_of_bounded_growth {initial : α → σ} {count : α → ℕ}
     exact hstate.trans (Nat.add_le_add_left (Nat.mul_le_mul_right _ hi) _)
 
 end IsTidyOraclePPTOn
+
+/-- **A countdown loop at an explicit clock.** If one machine tidily computes `step` within
+`tStep x` steps, another tidily writes `[]` when the counter `remaining x` is `0` and `[true]`
+otherwise within `tTest x` steps, each supported transition decreases a positive counter by one,
+and an invariant bounds `2 * tTest x + tStep x` by `tRound a` and the encoded state by `L a` on
+every reachable state, then one machine tidily performs all `remaining a` rounds within
+`(remaining a + 1) * (tRound a + 10 * L a + 33) + 8 * L a + 17` steps. The test counts twice
+because in the last round the tester also writes the empty word that stops the loop. The counter
+is part of the state, in the client's own encoding. A state encoding is nonempty so that a blank
+output can stop the machine. -/
+theorem ComputesTidilyInTimeOn.iterate_to_zero {σ Operation : Type} [DecidableEq Operation]
+    {enc : σ ↪ List Bool} {step : σ → FunctionOracleComp Operation σ} {remaining : σ → ℕ}
+    {tTest tStep tRound L : σ → ℕ}
+    (hstep : ComputesTidilyInTimeOn enc enc tStep step) (hne : ∀ a, enc a ≠ [])
+    (htest : ComputesTidilyInTimeOn enc encBits tTest
+      (fun x => (pure (if remaining x = 0 then [] else [true]) :
+        FunctionOracleComp Operation (List Bool))))
+    (hdec : ∀ a, 0 < remaining a → ∀ b ∈ OracleComp.support (step a),
+      remaining b + 1 = remaining a)
+    (inv : σ → ℕ → σ → Prop) (hbase : ∀ a, inv a 0 a)
+    (hpreserve : ∀ a i x, i < remaining a → inv a i x →
+      ∀ y ∈ OracleComp.support (step x), inv a (i + 1) y)
+    (htime : ∀ a i x, i ≤ remaining a → inv a i x → 2 * tTest x + tStep x ≤ tRound a)
+    (hbound : ∀ a i x, i ≤ remaining a → inv a i x → (enc x).length ≤ L a) :
+    ComputesTidilyInTimeOn enc enc
+      (fun a => (remaining a + 1) * (tRound a + 10 * L a + 33) + 8 * L a + 17)
+      (fun a => OracleComp.iterate (remaining a) step a) := by
+  classical
+  obtain ⟨hops, _, _, _, M, hM⟩ := hstep
+  obtain ⟨_, _, _, _, T, hT⟩ := htest
+  refine ⟨hops, _, _, inferInstance, (itePTM T M T).iterateWhile true, fun a => ?_⟩
+  let test (x : σ) : List Bool := if remaining x = 0 then [] else [true]
+  have hT' (x : σ) : T.ComputesTidily (enc x) (tTest x) (pure (test x)) := by
+    simpa only [encBits, Function.Embedding.coe_refl, id_map] using hT x
+  let program (w : List Bool) : FunctionOracleComp Operation (List Bool) :=
+    Function.extend enc (fun x => enc <$> step x) (fun _ => pure []) w
+  have hprog (x : σ) : program (enc x) = enc <$> step x :=
+    enc.injective.extend_apply _ _ x
+  let active (n : ℕ) (w : List Bool) := ∃ x, w = enc x ∧
+    remaining x + n = remaining a ∧ inv a n x
+  have hround (x : σ) (n : ℕ) (hn : n ≤ remaining a) (hx : inv a n x) :
+      (itePTM T M T).ComputesTidily (enc x) (tRound a + 10)
+        (if test x = [] then pure [] else enc <$> step x) := by
+    have h := ComputesTidily.ite (hT' x) (fun _ => hM x) (fun hw => by simpa [hw] using hT' x)
+    have ht := htime a n x hn hx
+    refine h.mono ?_
+    by_cases hz : remaining x = 0 <;> simp [test, hz] <;> omega
+  have hlo := ComputesTidily.iterateWhile (tm := itePTM T M T) true (step := program) active
+    (r := remaining a) (t := tRound a + 10) (L := L a) (w₀ := enc a)
+    ⟨a, rfl, by omega, hbase a⟩ (by
+      rintro n hn _ ⟨x, rfl, hr, hx⟩
+      have hpos : remaining x ≠ 0 := by omega
+      simpa only [hprog, test, hpos, ↓reduceIte, reduceCtorEq] using hround x n hn.le hx) (by
+      rintro n hn _ ⟨x, rfl, hr, hx⟩ _ oracle s s' w hw
+      rw [hprog] at hw
+      obtain ⟨y, hy, rfl⟩ :=
+        OracleComp.mem_supportWith_map_iff.mp (ProbOracleComp.mem_support_of_mem oracle hw)
+      have hd := hdec x (by omega) y hy
+      exact ⟨⟨y, rfl, by omega, hpreserve a n x hn hx y hy⟩, hne y⟩) (by
+      rintro _ ⟨x, rfl, hr, hx⟩
+      have hz : remaining x = 0 := by omega
+      simpa only [test, hz, ↓reduceIte] using hround x _ le_rfl hx) (by
+      rintro n hn _ ⟨x, rfl, _, hx⟩
+      exact hbound a n x hn hx)
+  rw [OracleComp.iterate_map (remaining a) step program enc hprog a] at hlo
+  refine hlo.mono (le_of_eq ?_)
+  ring
+
 
 /-- If each supported transition decreases a positive counter by one, one native
 word machine performs all the rounds in time linear in their number and polynomial in
