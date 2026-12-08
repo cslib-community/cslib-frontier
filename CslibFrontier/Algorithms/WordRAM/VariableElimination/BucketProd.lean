@@ -233,7 +233,7 @@ theorem evalBucketProd_realizes :
   realize [evalScopeIdx_realizes]
   · exact h.2.2.1
   · obtain ⟨hdom, ha, h1, hout, bucket, B, maxScope, hblen, hbf, hmax, hdomPow, hcapB, hB⟩ := h
-    refine iterationSafe_of_stepInv _ _ w d
+    refine iterationSafe_of_stepInv _ _ w _
       (fun j st t => t = s ∧ ∃ rem, rem.length = j ∧ HoldsFactorList st.curDesc rem s ∧
         (∀ f ∈ rem, f.scope.length ≤ maxScope) ∧ st.prod * (rem.map capFactor).prod ≤ B)
       (fun j st t ⟨ht, rem, hrem_len, hrem_holds, hrem_max, hprod_le⟩ => ?_)
