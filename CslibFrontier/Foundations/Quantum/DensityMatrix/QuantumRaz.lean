@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.ClassicalQuantumMarginal
 public import CslibFrontier.Probability.Product
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonal
 import CslibFrontier.Foundations.Quantum.DensityMatrix.ClassicalQuantumConditioning
 
 /-!
@@ -105,11 +106,11 @@ private theorem reindex_classicalQuantumState {Z : Type*} [DecidableEq Z] (e : X
     (p : PMF X) (ρ : X → Matrix ι ι ℂ) :
     reindex (Equiv.prodCongr (Equiv.refl ι) e) (Equiv.prodCongr (Equiv.refl ι) e)
       (classicalQuantumState p ρ) = classicalQuantumState (p.map e) (ρ ∘ e.symm) := by
-  ext ⟨i, z⟩ ⟨j, z'⟩
-  simp only [reindex_apply, submatrix_apply, classicalQuantumState, Equiv.prodCongr_symm,
-    Equiv.prodCongr_apply, Prod.map_fst, Prod.map_snd, Equiv.refl_symm, Equiv.refl_apply,
-    blockDiagonal_apply, Function.comp_apply,
-    map_equiv_apply, e.symm.injective.eq_iff]
+  rw [classicalQuantumState, reindex_blockDiagonal, classicalQuantumState]
+  congr 1
+  funext z
+  rw [Function.comp_apply, Function.comp_apply, map_equiv_apply]
+
 
 universe u
 

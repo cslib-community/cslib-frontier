@@ -47,9 +47,9 @@ private theorem covolume_skew : ZLattice.covolume skewLattice = 2 := by
   rw [ZLattice.covolume_eq_det_mul_measureReal skewLattice volume skewBasisInt
     (EuclideanSpace.basisFun (Fin 2) ℝ).toBasis]
   rw [measureReal_congr (ZSpan.fundamentalDomain_ae_parallelepiped _ volume)]
-  have hv : volume.real (parallelepiped (EuclideanSpace.basisFun (Fin 2) ℝ)) = 1 := by
+  have hv : volume.real (parallelepiped ℝ (EuclideanSpace.basisFun (Fin 2) ℝ)) = 1 := by
     rw [measureReal_def, OrthonormalBasis.volume_parallelepiped, ENNReal.toReal_one]
-  change |_| * volume.real (parallelepiped (EuclideanSpace.basisFun (Fin 2) ℝ)) = 2
+  change |_| * volume.real (parallelepiped ℝ (EuclideanSpace.basisFun (Fin 2) ℝ)) = 2
   rw [hv]
   norm_num [skewBasisInt, skewBasis, shear, Basis.det_apply, Matrix.det_fin_two,
     Function.comp_def, Basis.toMatrix_apply, EuclideanSpace.basisFun_repr,

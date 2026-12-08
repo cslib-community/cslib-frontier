@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.Beaver
 public import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
 public import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Foundations.Data.Code.ReedSolomon
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformBound
 
 /-!

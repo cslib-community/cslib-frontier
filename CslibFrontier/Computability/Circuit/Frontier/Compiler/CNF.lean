@@ -129,8 +129,8 @@ def circuitSem {σ : Signature} {m : ℕ} (I : Interpretation σ Bool)
 
 /-- One backward reachability step on a gate `(g, j)`: if gate wire `n + j` is already marked
 reachable, prepend its argument wires `g.2`. -/
-def reachStep {σ : Signature} (n : ℕ) (seen : List ℕ) (gj : (σ.Op × List ℕ) × ℕ) : List ℕ :=
-  if seen.any (· == n + gj.2) then gj.1.2 ++ seen else seen
+def reachStep {σ : Signature} (n : ℕ) (seen : List ℕ) : (σ.Op × List ℕ) × ℕ → List ℕ
+  | (g, j) => if seen.any (· == n + j) then g.2 ++ seen else seen
 
 /-- Backward pass computing the list of reachable wire numbers from a serialized circuit `(gates,
 outputs)` on `n` inputs. -/
@@ -149,7 +149,7 @@ def toCSPCode {σ : Signature} (m n : ℕ) (code : List (σ.Op × List ℕ) × L
   let reach := reachWiresCode n code
   let gCons : CSP (CircuitRel σ m) ℕ :=
     (code.1.zipIdx.filter fun gj => reach.any (· == n + gj.2)).map
-      fun gj => ⟨Sum.inl gj.1.1, (n + gj.2) :: gj.1.2⟩
+      fun ((op, args), j) => ⟨Sum.inl op, (n + j) :: args⟩
   let outCons : CSP (CircuitRel σ m) ℕ :=
     (List.finRange m).map fun o => ⟨Sum.inr o, [code.2.getD o.val 0]⟩
   gCons ++ outCons
@@ -202,8 +202,8 @@ private theorem eval_gateConstraint_eq_true_iff {σ : Signature} {m : ℕ}
 private theorem mem_foldl_reachStep_of_mem {σ : Signature} (n : ℕ)
     (l : List ((σ.Op × List ℕ) × ℕ)) (seen : List ℕ) {i : ℕ} (hi : i ∈ seen) :
     i ∈ l.foldl (reachStep n) seen := by
-  refine l.foldlRecOn (motive := fun seen => i ∈ seen) _ hi fun seen h gj _ => ?_
-  unfold reachStep
+  refine l.foldlRecOn (motive := fun seen => i ∈ seen) _ hi fun seen h ⟨_, _⟩ _ => ?_
+  dsimp only [reachStep]
   split_ifs
   · exact List.mem_append_right _ h
   · exact h
@@ -238,7 +238,7 @@ private theorem mem_reachWiresCode_iff {σ : Signature} {n m : ℕ} (c : Circuit
       apply ih _ (fun gj' hgj' => hl gj' (List.mem_cons_of_mem _ hgj'))
       obtain ⟨j, rfl⟩ := hl gj (List.mem_cons_self ..)
       intro x hx
-      unfold reachStep at hx
+      dsimp only [reachStep] at hx
       split_ifs at hx with hany
       · rcases List.mem_append.mp hx with harg | hprev
         · simp only [List.any_eq_true, beq_iff_eq] at hany

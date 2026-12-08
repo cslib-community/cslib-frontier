@@ -68,7 +68,7 @@ theorem Game.advantage_bind_sampleModNat_fin_le (width M : ℕ) [NeZero M] (k : 
     simp only [Function.comp_def, ZMod.val_natCast,
       Nat.mod_eq_of_lt (Nat.mod_lt x.val (NeZero.pos M))]
   rw [← NNReal.coe_le_coe, hmod, Probability.PMF.uniformOfFintype_fin_bind,
-    Game.advantage_eq_nndist, coe_nndist]
+    Game.advantage_eq_nnDist, coe_nnDist]
   exact (PMF.dist_bind_le
     ((ProbComp.eval (sampleModNat width M)).map (Nat.cast : ℕ → ZMod M))
     (PMF.uniformOfFintype (ZMod M)) (fun r : ZMod M => k r.val)).trans

@@ -76,16 +76,15 @@ def zigzagTowerFamily (H : RotationMap B D) (e : B ≃ (Fin 2 → D × D))
 
 variable [Fintype B] [Fintype D] [Nonempty D]
 
-/-- A tower with expansion at most `c ≤ 1` gives expansion at most
-`1 - (1-c)²/(16*b²)` on every vertex count after contraction and laziness. -/
+/-- A tower with expansion at most `c` gives expansion at most
+`1 - (1-c)/(2*b)` on every vertex count after contraction and laziness. -/
 theorem spectralExpansion_zigzagTowerFamily_le (H : RotationMap B D)
     (e : B ≃ (Fin 2 → D × D)) (numbering : B ≃ Fin b) (hb : 1 < b)
     {c : ℝ} (hc : c ^ 2 + H.spectralExpansion + H.spectralExpansion ^ 2 ≤ c)
-    (hc1 : c ≤ 1) (n : ℕ) :
+    (n : ℕ) :
     (zigzagTowerFamily H e numbering hb n).spectralExpansion ≤
-      1 - (1 - c) ^ 2 / (16 * b ^ 2) := by
+      1 - (1 - c) / (2 * b) := by
   have hc0 : 0 ≤ c := by nlinarith [H.spectralExpansion_nonneg, sq_nonneg c]
-  have hgap : 0 ≤ 1 - c := sub_nonneg.mpr hc1
   unfold zigzagTowerFamily
   split
   · rename_i hn
@@ -101,7 +100,7 @@ theorem spectralExpansion_zigzagTowerFamily_le (H : RotationMap B D)
     have : Subsingleton (Fin n) := Fin.subsingleton_iff_le_one.mpr (by lia)
     rw [spectralExpansion_eq_zero_of_subsingleton]
     apply sub_nonneg.mpr
-    apply (div_le_iff₀ (by positivity : 0 < (16 : ℝ) * b ^ 2)).mpr
+    apply (div_le_iff₀ (by positivity : 0 < (2 : ℝ) * b)).mpr
     cast_nlinarith [hb]
 
 end Cslib.RotationMap

@@ -8,18 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
--- `import all`: reads private planar sector helpers from `PlanarGeometry` and private Gaussian
--- block-sample measures and symmetries from `SampleSpace`.
-import all CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.PlanarGeometry
-import all CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.SampleSpace
-import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.EdgeScores
-import CslibFrontier.Foundations.MeasureTheory.Constructions.BorelSpace.Order
+public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.EdgeScores
+public import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.PlanarGeometry
+public import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.SampleSpace
+public import CslibFrontier.Foundations.Probability.WeightedSecondMoment
+public import Mathlib.MeasureTheory.Constructions.Pi
 import CslibFrontier.Foundations.Probability.Gaussian.ConvexCap
 import CslibFrontier.Foundations.Probability.Gaussian.OffMedian
-import CslibFrontier.Foundations.Probability.WeightedSecondMoment
-import Mathlib.MeasureTheory.Constructions.Pi
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.IntervalCases
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -30,8 +26,7 @@ bichromatic cut events (`cutPairEvent`, `cutAnyEvent`), establishing local ball 
 `1 / 3` vertex and cut marginals under `Z₃` symmetry.
 -/
 
--- This proof-only companion is intentionally private; sibling ThreeWayCut modules use import all.
-set_option linter.privateModule false
+public section
 
 open MeasureTheory ProbabilityTheory Real Set
 open scoped RealInnerProductSpace
@@ -42,22 +37,17 @@ namespace Cslib.Circuits.Frontier.TensorRank
 
 open Cslib.Circuits.Frontier.Gaussian Cslib.Circuits.Frontier.Multigraph
 
-attribute [local instance]
-  instIsProbabilityMeasure_gauss2
-  instIsProbabilityMeasure_gaussTie
-  instIsProbabilityMeasure_blockMeasure
-
 section QuotientColoring
 
 variable {W F : Type*} [Fintype W] [Finite F]
 
 /-- The `2`D Gaussian edge vector `(edgeScore Q q R g₁ e, edgeScore Q q R g₂ e)` of an edge `e`. -/
-private noncomputable def edgeVec2 (Q : Multigraph W F) (q : ℝ) (R : ℕ)
+@[expose] noncomputable def edgeVec2 (Q : Multigraph W F) (q : ℝ) (R : ℕ)
     (ω : W → BlockSample) (e : F) : ℝ × ℝ :=
-  (edgeScore Q q R (fun B => (ω B).1.1) e, edgeScore Q q R (fun B => (ω B).1.2) e)
+  (edgeScore Q q R (fun B => (ω B).coord1) e, edgeScore Q q R (fun B => (ω B).coord2) e)
 
 omit [Finite F] in
-private theorem measurable_edgeVec2 (Q : Multigraph W F) (q : ℝ) (R : ℕ) (e : F) :
+theorem measurable_edgeVec2 (Q : Multigraph W F) (q : ℝ) (R : ℕ) (e : F) :
     Measurable fun ω : W → BlockSample => edgeVec2 Q q R ω e := by
   exact ((measurable_edgeScore q R e).comp (by fun_prop)).prodMk
     ((measurable_edgeScore q R e).comp (by fun_prop))
@@ -68,11 +58,11 @@ private theorem edgeVec2_congr {Q : Multigraph W F} {q : ℝ} {R : ℕ} {B : W} 
     (h : ∀ z ∈ closedBall Q.toSimpleGraph B (R + 1), ω z = ω' z) :
     edgeVec2 Q q R ω e = edgeVec2 Q q R ω' e := by
   ext
-  · exact edgeScore_congr he fun z hz => congrArg (fun s => s.1.1) (h z hz)
-  · exact edgeScore_congr he fun z hz => congrArg (fun s => s.1.2) (h z hz)
+  · exact edgeScore_congr he fun z hz => congrArg BlockSample.coord1 (h z hz)
+  · exact edgeScore_congr he fun z hz => congrArg BlockSample.coord2 (h z hz)
 
 omit [Finite F] in
-private theorem dot2_edgeVec2 (Q : Multigraph W F) (q : ℝ) (R : ℕ) (u : ℝ × ℝ)
+theorem dot2_edgeVec2 (Q : Multigraph W F) (q : ℝ) (R : ℕ) (u : ℝ × ℝ)
     (ω : W → BlockSample) (e : F) :
     dot2 u (edgeVec2 Q q R ω e) = edgeScore Q q R (fun B => dot2 u (ω B).1) e := by
   dsimp [dot2, edgeVec2, edgeScore]
@@ -90,7 +80,7 @@ private theorem edgeVec2_rotSample (Q : Multigraph W F) (q : ℝ) (R : ℕ)
   exact Prod.ext h1.symm h2.symm
 
 omit [Finite F] in
-private theorem edgeVec2_negSample (Q : Multigraph W F) (q : ℝ) (R : ℕ)
+theorem edgeVec2_negSample (Q : Multigraph W F) (q : ℝ) (R : ℕ)
     (ω : W → BlockSample) (e : F) :
     edgeVec2 Q q R (fun B => negSample (ω B)) e = neg2 (edgeVec2 Q q R ω e) := by
   have h1 := dot2_edgeVec2 Q q R (-1, 0) ω e
@@ -99,16 +89,11 @@ private theorem edgeVec2_negSample (Q : Multigraph W F) (q : ℝ) (R : ℕ)
     at h1 h2 ⊢
   exact Prod.ext h1.symm h2.symm
 
-private theorem toFinset_eq_of_fintype {α : Type*} (S : Set α) (i₁ : Fintype S) [i₂ : Fintype S] :
-    @Set.toFinset α S i₁ = @Set.toFinset α S i₂ := by
-  ext x
-  rw [@Set.mem_toFinset _ _ i₁, @Set.mem_toFinset _ _ i₂]
-
 open Classical in
 /-- Number of incident edges at `B` falling into open sector `c`. -/
-private noncomputable def secCount (Q : Multigraph W F) (q : ℝ) (R : ℕ)
+@[expose] noncomputable def secCount (Q : Multigraph W F) (q : ℝ) (R : ℕ)
     (ω : W → BlockSample) (B : W) (c : Fin 3) : ℕ :=
-  ((@Set.toFinset F (Q.incidenceSet B) (Fintype.ofFinite _)).filter fun e =>
+  ((Q.incidenceSet B).toFinite.toFinset.filter fun e =>
     inOpenSector c (edgeVec2 Q q R ω e)).card
 
 private theorem secCount_rotSample (Q : Multigraph W F) (q : ℝ) (R : ℕ)
@@ -162,7 +147,7 @@ private theorem beats_trans {Q : Multigraph W F} {q : ℝ} {R : ℕ}
 open Classical in
 /-- Block sector color: chooses the unique winner under `beats` (with deterministic fallback on
 measure-zero ties). -/
-private noncomputable def blockColor (Q : Multigraph W F) (q : ℝ) (R : ℕ)
+noncomputable def blockColor (Q : Multigraph W F) (q : ℝ) (R : ℕ)
     (ω : W → BlockSample) (B : W) : Fin 3 :=
   if beats Q q R ω B 0 1 ∧ beats Q q R ω B 0 2 then 0
   else if beats Q q R ω B 1 2 then 1
@@ -197,7 +182,7 @@ private theorem blockColor_eq_iff_of_injective {Q : Multigraph W F} {q : ℝ} {R
     · rw [ite_eq_right fun h => beats_asymm (hall 0 (by decide)) h.2,
         ite_eq_right (beats_asymm (hall 1 (by decide)))]
 
-private theorem blockColor_of_strict_majority {Q : Multigraph W F} {q : ℝ} {R : ℕ}
+theorem blockColor_of_strict_majority {Q : Multigraph W F} {q : ℝ} {R : ℕ}
     {ω : W → BlockSample} {B : W} (hinj : Function.Injective (ω B).2) {c : Fin 3}
     (hmaj : ∀ c' : Fin 3, c' ≠ c → secCount Q q R ω B c' < secCount Q q R ω B c) :
     blockColor Q q R ω B = c :=
@@ -218,7 +203,7 @@ private theorem blockColor_rotSample {Q : Multigraph W F} {q : ℝ} {R : ℕ}
 
 
 omit [Finite F] in
-private theorem measurableSet_inOpenSector_edgeVec2 (Q : Multigraph W F) (q : ℝ) (R : ℕ)
+theorem measurableSet_inOpenSector_edgeVec2 (Q : Multigraph W F) (q : ℝ) (R : ℕ)
     (e : F) (c : Fin 3) :
     MeasurableSet {ω : W → BlockSample | inOpenSector c (edgeVec2 Q q R ω e)} := by
   dsimp [inOpenSector]
@@ -238,7 +223,7 @@ private theorem measurable_secCount (Q : Multigraph W F) (q : ℝ) (R : ℕ) (B 
         if inOpenSector c (edgeVec2 Q q R ω e) then 1 else 0 := by
     funext ω
     unfold secCount
-    rw [toFinset_eq_of_fintype (Q.incidenceSet B) _]
+    rw [Set.toFinite_toFinset]
     exact Finset.card_filter (fun e => inOpenSector c (edgeVec2 Q q R ω e))
       (Q.incidenceSet B).toFinset
   rw [hfn]
@@ -255,7 +240,7 @@ private theorem measurableSet_beats (Q : Multigraph W F) (q : ℝ) (R : ℕ) (B 
         ((measurable_pi_apply c').comp ((measurable_snd).comp (measurable_pi_apply B)))
         ((measurable_pi_apply c).comp ((measurable_snd).comp (measurable_pi_apply B)))))
 
-private theorem measurableSet_blockColor_eq (Q : Multigraph W F) (q : ℝ) (R : ℕ)
+theorem measurableSet_blockColor_eq (Q : Multigraph W F) (q : ℝ) (R : ℕ)
     (B : W) (c : Fin 3) :
     MeasurableSet {ω : W → BlockSample | blockColor Q q R ω B = c} :=
   (Measurable.ite ((measurableSet_beats Q q R B 0 1).inter (measurableSet_beats Q q R B 0 2))
@@ -263,13 +248,13 @@ private theorem measurableSet_blockColor_eq (Q : Multigraph W F) (q : ℝ) (R : 
         measurable_const) : Measurable fun ω => blockColor Q q R ω B)
     (measurableSet_singleton c)
 
-private theorem dependsOn_blockColor (Q : Multigraph W F) (q : ℝ) (R : ℕ) (B : W) :
+theorem dependsOn_blockColor (Q : Multigraph W F) (q : ℝ) (R : ℕ) (B : W) :
     DependsOn (fun ω => blockColor Q q R ω B) (closedBall Q.toSimpleGraph B (R + 1)) := by
   intro ω₁ ω₂ h12
   have hsec (c : Fin 3) : secCount Q q R ω₁ B c = secCount Q q R ω₂ B c := by
     classical
     refine congrArg Finset.card (Finset.filter_congr fun e he => ?_)
-    rw [edgeVec2_congr ((@Set.mem_toFinset _ _ (Fintype.ofFinite _)).mp he) h12]
+    rw [edgeVec2_congr ((Q.incidenceSet B).toFinite.mem_toFinset.mp he) h12]
   have hbeats (c c' : Fin 3) : beats Q q R ω₁ B c c' ↔ beats Q q R ω₂ B c c' := by
     rw [beats, beats, hsec, hsec, h12 B (by simp [closedBall])]
   dsimp only [blockColor]
@@ -277,7 +262,7 @@ private theorem dependsOn_blockColor (Q : Multigraph W F) (q : ℝ) (R : ℕ) (B
 
 /-- At any block `B`, the event `{ω | ¬Function.Injective (ω B).2}` has measure zero under
 `Measure.pi (fun _ => blockMeasure)`. -/
-private theorem measureReal_not_injective_tie_zero (B : W) :
+theorem measureReal_not_injective_tie_zero (B : W) :
     (Measure.pi fun _ : W => blockMeasure).real
       {ω : W → BlockSample | ¬Function.Injective (ω B).2} = 0 := by
   have hmp_eval : MeasurePreserving (fun ω : W → BlockSample => (ω B).2)
@@ -314,7 +299,7 @@ private theorem measureReal_eq_third_of_cyclic {Ω : Type*} [MeasurableSpace Ω]
 
 /-- **Exact `1 / 3` marginal.** By `Z₃`-symmetry (`rotSample`), every block `B` lands in each color
 `c : Fin 3` with probability `1 / 3`. -/
-private theorem measureReal_blockColor_eq_one_third (Q : Multigraph W F) (q : ℝ) (R : ℕ)
+theorem measureReal_blockColor_eq_one_third (Q : Multigraph W F) (q : ℝ) (R : ℕ)
     (B : W) (c : Fin 3) :
     (Measure.pi fun _ : W => blockMeasure).real
       {ω | blockColor Q q R ω B = c} = 1 / 3 := by
@@ -335,24 +320,24 @@ private theorem measureReal_blockColor_eq_one_third (Q : Multigraph W F) (q : �
   simp [blockColor_rotSample (not_not.mp hω)]
 
 /-- Event that quotient edge `e` crosses between color `c` and color `c + 1`. -/
-private def cutPairEvent (Q : Multigraph W F) (q : ℝ) (R : ℕ) (c : Fin 3) (e : F) :
+@[expose] def cutPairEvent (Q : Multigraph W F) (q : ℝ) (R : ℕ) (c : Fin 3) (e : F) :
     Set (W → BlockSample) :=
   {ω | (blockColor Q q R ω (Q.src e) = c ∧ blockColor Q q R ω (Q.tgt e) = c + 1) ∨
     (blockColor Q q R ω (Q.src e) = c + 1 ∧ blockColor Q q R ω (Q.tgt e) = c)}
 
 /-- Event that quotient edge `e` is bichromatic (`blockColor (src e) ≠ blockColor (tgt e)`). -/
-private def cutAnyEvent (Q : Multigraph W F) (q : ℝ) (R : ℕ) (e : F) :
+@[expose] def cutAnyEvent (Q : Multigraph W F) (q : ℝ) (R : ℕ) (e : F) :
     Set (W → BlockSample) :=
   {ω | blockColor Q q R ω (Q.src e) ≠ blockColor Q q R ω (Q.tgt e)}
 
-private theorem measurableSet_cutPairEvent (Q : Multigraph W F) (q : ℝ) (R : ℕ)
+theorem measurableSet_cutPairEvent (Q : Multigraph W F) (q : ℝ) (R : ℕ)
     (c : Fin 3) (e : F) : MeasurableSet (cutPairEvent Q q R c e) :=
   ((measurableSet_blockColor_eq Q q R (Q.src e) c).inter
       (measurableSet_blockColor_eq Q q R (Q.tgt e) (c + 1))).union
     ((measurableSet_blockColor_eq Q q R (Q.src e) (c + 1)).inter
       (measurableSet_blockColor_eq Q q R (Q.tgt e) c))
 
-private theorem dependsOn_cutPairEvent (Q : Multigraph W F) (q : ℝ) (R : ℕ)
+theorem dependsOn_cutPairEvent (Q : Multigraph W F) (q : ℝ) (R : ℕ)
     (c : Fin 3) (e : F) :
     DependsOn (· ∈ cutPairEvent Q q R c e)
       (closedBall Q.toSimpleGraph (Q.src e) (R + 2)) := by
@@ -373,14 +358,14 @@ private theorem iUnion_cutPairEvent_eq_cutAnyEvent (Q : Multigraph W F) (q : ℝ
   generalize blockColor Q q R ω (Q.tgt e) = b
   fin_cases a <;> fin_cases b <;> decide
 
-private theorem measurableSet_cutAnyEvent (Q : Multigraph W F) (q : ℝ) (R : ℕ) (e : F) :
+theorem measurableSet_cutAnyEvent (Q : Multigraph W F) (q : ℝ) (R : ℕ) (e : F) :
     MeasurableSet (cutAnyEvent Q q R e) := by
   rw [← iUnion_cutPairEvent_eq_cutAnyEvent Q q R e]
   exact .iUnion fun c => measurableSet_cutPairEvent Q q R c e
 
 /-- **Exact `1 / 3` cut symmetry.** Each unordered color pair `{c, c + 1}` receives `1 / 3` of the
 bichromatic probability of every edge `e`. -/
-private theorem measureReal_cutPairEvent_eq_third (Q : Multigraph W F) (q : ℝ) (R : ℕ)
+theorem measureReal_cutPairEvent_eq_third (Q : Multigraph W F) (q : ℝ) (R : ℕ)
     (c : Fin 3) (e : F) :
     (Measure.pi fun _ : W => blockMeasure).real (cutPairEvent Q q R c e) =
       1 / 3 * (Measure.pi fun _ : W => blockMeasure).real (cutAnyEvent Q q R e) := by
@@ -404,7 +389,7 @@ private theorem measureReal_cutPairEvent_eq_third (Q : Multigraph W F) (q : ℝ)
   simp [cutPairEvent, blockColor_rotSample (not_not.mp h1), blockColor_rotSample (not_not.mp h2)]
 
 omit [Finite F] in
-private theorem measure_dot2_edgeVec2_eq_zero {Q : Multigraph W F} {q : ℝ} {R : ℕ} {e : F}
+theorem measure_dot2_edgeVec2_eq_zero {Q : Multigraph W F} {q : ℝ} {R : ℕ} {e : F}
     (hunit : ‖edgeVector Q q R e‖ = 1) (c : Fin 3) :
     (Measure.pi fun _ : W => blockMeasure)
       {ω : W → BlockSample | dot2 (normVec c) (edgeVec2 Q q R ω e) = 0} = 0 := by

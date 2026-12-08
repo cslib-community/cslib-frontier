@@ -64,10 +64,10 @@ example : StatisticallyIndistinguishable
       simpa using PMF.dist_map_natCast_uniformOfFintype_le_div (2 ^ n) 3)).map ZMod.val⟩
 
 /-- Definition 3.6 as printed: the statistical distance of that pair is negligible. -/
-example : Negligible fun n => nndist
+example : Negligible fun n => nnDist
     ((PMF.uniformOfFintype (Fin (2 ^ n))).map fun x => (x.val : ZMod 3))
     (PMF.uniformOfFintype (ZMod 3)) :=
-  statisticallyIndistinguishable_iff_negligible_nndist.mp
+  statisticallyIndistinguishable_iff_negligible_nnDist.mp
     statisticallyIndistinguishable_natCast_zmod_three
 
 /-- Theorem 3.11 for that pair: every family of tests has negligible advantage. -/

@@ -7,11 +7,9 @@ Authors: Matthew Doty
 module
 -- upstream: local-only (tests)
 
--- `import all`: the kernel evaluates `stepTop` and `runTop`, the propagator `Inst.propagate` with
--- its private `Inst.emit`, `Inst.forward`, `Inst.backAll`, `Inst.remAll`, …, and the Boolean
--- emitter's partial sums, whose bodies are not exposed.
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.KnapsackDP
+import CslibFrontier.Logics.Propositional.PseudoBoolean.KnapsackDP
+-- `import all`: the kernel evaluates `Inst.propagate` and its private helpers (`Inst.emit`,
+-- `Inst.forward`, `Inst.backAll`, `Inst.remAll`, …), whose bodies are not exposed.
 import all CslibFrontier.Logics.Propositional.PseudoBoolean.KnapsackTrick
 import CslibFrontier.Logics.Propositional.PseudoBoolean.KnapsackTrickProof
 

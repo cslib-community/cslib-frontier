@@ -20,7 +20,9 @@ import all CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Kernel
 import all CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelIterateWhile
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelOnWords
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTapes.Run
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.InputFromTape
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.MarkWork.ExtendTapes
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.OutputToTape
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Sequential
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WhileCond
@@ -244,7 +246,7 @@ private theorem not_halts_extendTapes {k' : ℕ} {tm : MultiTapeTM k Symbol Stat
   have hinit : (tm.extendTapes e).initCfg x =
       embed e (tm.initCfg x) (fun _ _ => none) (fun _ => 0) :=
     (embed_eq_of_forall_embed e (tm.initCfg x) (fun _ => rfl) (fun _ => rfl)).symm
-  exact h ⟨t, by rwa [hinit, ← embedHom_apply tm, runFrom_map, embedHom_apply] at hhalt⟩
+  exact h ⟨t, by rwa [hinit, runFrom_embed] at hhalt⟩
 
 private theorem not_halted_outputToTape {tm : MultiTapeTM k Symbol State}
     {x : List Symbol} (h : ¬tm.Halts x) (t : ℕ) :
@@ -282,19 +284,8 @@ private theorem not_halts_comp_of_right {k₁ k₂ : ℕ} {S₁ S₂ : Type*}
   have huFlag : (markFlag K (some mark)).runFrom
       (wordsCfg x (some (markFlag K (some mark)).q₀) (Function.update (fun _ => []) A w) []) 2 =
       inCfg mark (wordsCfg w (none : Option MarkWorkState) (fun _ : Fin K => []) []) x := by
-    have hrun := runFrom_markWork (Symbol := Symbol) (input := x) (some mark) 1 (tapeOfList []) [] 0
-    rw [markFlag, extendTapes_q₀, runFrom_tapeEmb]
-    have hone : oneTapeCfg (Fin.natAdd K 1)
-        (wordsCfg x (some (markWork Symbol (some mark)).q₀)
-          (Function.update (fun _ => []) A w) []) =
-        ⟨some (markWork Symbol (some mark)).q₀, 1, fun _ => tapeOfList [], fun _ => 0, []⟩ := by
-      have hne : Fin.natAdd K 1 ≠ A := by simp [A, Fin.ext_iff]
-      simp [oneTapeCfg, wordsCfg, Function.update_of_ne hne]
-    rw [hone, hrun, embed_tapeEmb, ← hA, wordsCfg_append_words, inCfg_wordsCfg]
-    refine Cfg.ext rfl rfl ?_ ?_ rfl
-    · simpa using update_append_flag (fun _ : Fin K => tapeOfList ([] : List Symbol))
-        (tapeOfList w) (tapeOfList []) (Function.update (fun _ => none) (-1) (some mark))
-    · funext l; simp [Function.update_apply]
+    rw [← hA, wordsCfg_append_words, markFlag, runFrom_markWork_tapeEmb _ _ _ rfl, inCfg_wordsCfg]
+    simp [update_append_flag]
   let tm2e := tm₂.extendTapes (Fin.castLEEmb (le_max_right k₁ k₂))
   have hinpDiv : ∀ u, ¬(tm2e.inputFromTape.runFrom
       ((inCfg mark (wordsCfg w (none : Option MarkWorkState) (fun _ : Fin K => []) []) x).withState

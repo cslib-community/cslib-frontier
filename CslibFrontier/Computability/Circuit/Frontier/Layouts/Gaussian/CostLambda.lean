@@ -677,20 +677,13 @@ theorem u2CubicPairBound_gaussian :
     refine ((measureReal_union_le _ _).trans (add_le_add ((measureReal_union_le _ _).trans
       (add_le_add ((measureReal_union_le _ _).trans (add_le_add h1 h2)) h3')) h4)).trans_eq ?_
     ring
-  have hWin_le (i : ℕ) (_ : i < K) : P_meas.real (deviation (winEv i) c) ≤ 3 / 2 * h * D / c ^ 2 :=
-    measureReal_deviation_edgeScoreEvent_le hloop h3 q R
-      (measurableSet_Ico : MeasurableSet (Ico (grid i) (grid i + δ))) hcpos
-  have hLo_le : P_meas.real (deviation (edgeScoreEvent G q R (· < -T)) c) ≤ 3 / 2 * h * D / c ^ 2 :=
-    measureReal_deviation_edgeScoreEvent_le hloop h3 q R
-      (measurableSet_Iio : MeasurableSet (Iio (-T))) hcpos
-  have hHi_le : P_meas.real (deviation (edgeScoreEvent G q R (T ≤ ·)) c) ≤ 3 / 2 * h * D / c ^ 2 :=
-    measureReal_deviation_edgeScoreEvent_le hloop h3 q R
-      (measurableSet_Ici : MeasurableSet (Ici T)) hcpos
-  have hsmall : K * ((11 / 2) * h * D / c ^ 2 + 3 / 2 * h * D / c ^ 2) +
-      3 / 2 * h * D / c ^ 2 + 3 / 2 * h * D / c ^ 2 < 1 := by
-    convert mul_div_mul_sq_lt_one hε.ne' hhpos hlarge using 1
-    dsimp only [c]; ring
-  obtain ⟨ω, hmid, hlo, hhi⟩ := exists_sample_of_grid_bounds hCost_le hWin_le hLo_le hHi_le hsmall
+  obtain ⟨ω, hmid, hlo, hhi⟩ := exists_sample_of_gaussian_grid_bounds
+    (T := T) (ε := ε) (K := K) (D := D) (C := 11 / 2) (costDev := badCost)
+    (edgeDev := fun s => deviation (edgeScoreEvent G q R (· ∈ s)) c)
+    (by norm_num) (by positivity) hε (by
+      convert hlarge using 1
+      ring) hCost_le
+    (fun hs => measureReal_deviation_edgeScoreEvent_le hloop h3 q R hs hcpos)
   have unit (e : E) : ‖edgeVector G q R e‖ = 1 :=
     norm_edgeVector hloop hdeg hq (by linarith only [hρ_lo]) hρ_ker e
   set lam := Real.logb 2 3 - 1
@@ -757,7 +750,7 @@ theorem u2CubicPairBound_gaussian :
       simp only [pairBothEvent, mem_ite_empty_right, mem_ofPred_eq]; rfl
     have hBc := hdev_lt hnm.1.2 fun e => by
       simp only [pairBothEvent, mem_ite_empty_right, mem_ofPred_eq]; rfl
-    have hW := ncard_lt_of_notMem_deviation hnm.2
+    have hW := ncard_lt_of_notMem_deviation (A := winEv i) hnm.2
     have hWmean : ∑ e, P_meas.real (winEv i e) ≤ 3 / 2 * h * (δ / √(2 * π)) := by
       refine (Finset.sum_le_sum fun e _ =>
         measureReal_window_le (unit e) (grid i) hδpos.le).trans_eq ?_

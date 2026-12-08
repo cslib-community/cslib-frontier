@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.Propagat
 import CslibFrontier.Computability.PCP.Approximation.UniqueGames.PropagationTime.Extend
 import CslibFrontier.Computability.PCP.Approximation.UniqueGames.PropagationTime.StartPrune
 import CslibFrontier.Computability.PCP.Approximation.UniqueGames.PropagationTime.Settle
-import all CslibFrontier.Computability.PCP.Approximation.UniqueGames.Propagation
+import Mathlib.Data.List.GetD
 
 /-!
 # Phase 3 symbolic execution: adjacency traversal, component exploration, and outer `stepsLoop`
@@ -203,7 +203,7 @@ private theorem scanCode_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (S : Sta
   rw [List.length_reverse] at hstk2
   have hrest_le : rest.length < slots g := by
     have hp := hS.pot_le
-    simp only [statePotential, hst, List.length_cons] at hp; omega
+    simp only [State.potential, hst, List.length_cons] at hp; omega
   set S1 : State (Fin L) := { S with stack := rest, comp := u :: S.comp }
   have hun : S1.unvisited = S.unvisited := rfl
   have hpop_raw : ∃ x1, ExecWithin w scanPop x x1 8 ∧
@@ -244,15 +244,11 @@ private theorem scanCode_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (S : Sta
         hS.comp_mem.append_one u⟩
   obtain ⟨y, ⟨t2, ht2, hex2⟩, hSy, hrem2, hidx2⟩ := visitListLoop_spec (w := w) g (adj g u) S1 x1
     hS1 (hcn1 ▸ (hS.bkt u hu_lt).frame le_rfl fun a _ ha => hfr_comp a (by wram_omega)) hw
-  rw [scan_cons (List.finRange L) g hst]
-  refine ⟨y, t1 + t2, hex1.seq hex2, ?_, hSy, hrem2.trans hrem1, hidx2.trans hidx1⟩
-  have hstep := foldl_visit_step (List.finRange L) (adj g u) (S := S1) (adj_bounds hS.len_table u)
-  have hw_pot := hstep.wpot (weightRAM g)
-  have hS1w : S1.wpot (weightRAM g) + weightRAM g u = S.wpot (weightRAM g) := by
-    simp only [State.wpot, hun, S1, hst, List.map_cons, List.sum_cons]; omega
-  unfold creditRAM weightRAM at hw_pot hS1w ⊢
-  dsimp only [S1] at hstep hw_pot hS1w ⊢
-  rw [hstep.comp]
+  refine ⟨y, t1 + t2, hex1.seq hex2, ?_,
+    by rwa [scan_cons (List.finRange L) g hst], hrem2.trans hrem1, hidx2.trans hidx1⟩
+  have hw_pot := wpot_scan_add_le (List.finRange L) g hS.len_table.ge hst (weightRAM g)
+  unfold creditRAM weightRAM at hw_pot ⊢
+  rw [comp_scan_cons (List.finRange L) g hst]
   simp only [List.length_cons, Nat.mul_succ]; omega
 
 private theorem exploreCode_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (S : State (Fin L))
@@ -322,8 +318,7 @@ private theorem exploreCode_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (S : 
       obtain ⟨z2, ts, hexs, hcred_s, hS2, hrem2, hidx2⟩ :=
         scanCode_spec (w := w) g S' z1 hS1 hst (by omega) hw
       have hcomp_next : (scan (List.finRange L) g S').comp.length = S'.comp.length + 1 := by
-        rw [scan_cons (List.finRange L) g hst, (foldl_visit_step (List.finRange L) (adj g u)
-          (S := { S' with stack := rest, comp := u :: S'.comp }) (adj_bounds hS'.len_table u)).comp]
+        rw [comp_scan_cons (List.finRange L) g hst]
         rfl
       obtain ⟨y, tl, hexl, hcred_l, hSy, hidxy⟩ :=
         ih (scan (List.finRange L) g S') z2 hS2 (hrem2.trans hrem1) (by omega)
@@ -416,10 +411,10 @@ theorem stepsLoop_spec {L w : ℕ} [NeZero L] (g : Graph (Fin L → Fin L)) (x :
       set Tscan := (scan (List.finRange L) g)^[slots g] (start S e.src)
       have hstk_end : Tscan.stack = [] :=
         iterate_scan_eq_nil (List.finRange L) g
-          (by simp only [start, List.length_set, hzT.len_table])
-          (potential_start hzT.len_table (hzT.len_table ▸ hs_lt))
+          (by simp only [start, List.length_set, hzT.len_table, le_refl])
+          (hzT.len_table ▸ potential_start (hzT.len_table ▸ hs_lt))
       have hcred_start : creditRAM g (start S e.src) ≤ creditRAM g S := by
-        have hun : (start S e.src).unvisited = _ := unvisited_push (hzT.len_table ▸ hs_lt) id
+        have hun : (start S e.src).unvisited = _ := unvisited_push S e.src id
         have hsum := Finset.sum_erase_add _ (weightRAM g)
           (mem_unvisited (hzT.len_table ▸ hs_lt) hgs)
         unfold creditRAM State.wpot

@@ -218,9 +218,10 @@ maximum degree are runtime words; the preparation phase is fixed by the extracti
     (mem : Memory.State) : Prop :=
   Fits w (d 1 + (9 * d 0 + 5)) ∧
     iterationSafe
-      (fun q : Unit × (ℕ × ℕ) => DataStructure.link (E := Memory.spec 0)
-        ((layout (d 0) (d 1)).methods 0) (scatterListStep (d 0 + 1) prep q.2))
-      (fun w q mem => scatterListStepSafe prep w ![d 0, d 1, q.2.1, q.2.2] mem)
+      (fun ((_, state) : Unit × (ℕ × ℕ)) => DataStructure.link (E := Memory.spec 0)
+        ((layout (d 0) (d 1)).methods 0) (scatterListStep (d 0 + 1) prep state))
+      (fun w ((_, (x, md)) : Unit × (ℕ × ℕ)) mem =>
+        scatterListStepSafe prep w ![d 0, d 1, x, md] mem)
       w () (d 2) (d 3, d 4) mem
 
 /-- The complete original list traversal. Each root's actual next-pointer query pays loop

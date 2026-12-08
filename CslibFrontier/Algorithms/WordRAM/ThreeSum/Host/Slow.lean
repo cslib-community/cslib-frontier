@@ -163,7 +163,7 @@ private theorem exec_loadTriple {w t F abp bcp acp free v₀ v₁ v₂ : ℕ}
       y.regs (word 0) = v₀ ∧ y.regs (word 1) = v₁ ∧ y.regs (word 2) = v₂ ∧
       y.regs positive = 0 ∧ y.regs negative = 0 ∧ y.mem = x.mem := by
   have hcell (a b : Fin t) : a.val * t + b.val < t * t := by
-    simpa only [Fin.coe_mkDivMod, Nat.mul_comm] using (Fin.mkDivMod a b).isLt
+    simpa only [Fin.coe_mkDivMod, Nat.mkDivMod_def, Nat.mul_comm] using (Fin.mkDivMod a b).isLt
   have := q.divNat.isLt; have := q.modNat.isLt
   have := q.modNat.divNat.isLt; have := q.modNat.modNat.isLt
   have := hcell q.divNat q.modNat.divNat

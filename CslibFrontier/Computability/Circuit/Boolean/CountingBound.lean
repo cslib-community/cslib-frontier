@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Cslib.Computability.Circuit.Boolean.Counting
 public import Mathlib.Data.Nat.Log
+public import CslibFrontier.Foundations.Data.Nat.Subexponential
 import CslibFrontier.Foundations.Data.Nat.Factorial
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -34,6 +35,8 @@ union bounds over small circuits need.
   `(computableFunctions n s).ncard ≤ 2 ^ computableFunctionsLogBound n s`.
 * `Cslib.Circuits.Boolean.computableFunctionsLogBound_le_poly`: the exponent is at most
   `(s + 1) (2 (n + s + 1) + 3)`.
+* `Cslib.Circuits.Boolean.subexponentiallyBounded_computableFunctionsLogBound`: the exponent
+  remains subexponential for a subexponential size threshold.
 * `Cslib.Circuits.Boolean.card_computableFunctions_two_pow_div_five_mul_le`: for `n ≥ 16`, at most
   `2 ^ (2 ^ n / 4)` functions have at most `2 ^ n / (5 n)` gates [AroraBarak07, Theorem 6.15].
 
@@ -97,6 +100,17 @@ theorem computableFunctionsLogBound_le_poly (n s : ℕ) :
     (Nat.clog_le_iff_le_pow (by decide)).mpr (Nat.lt_two_pow_self).le
   dsimp only [computableFunctionsLogBound]
   gcongr
+
+/-- The explicit circuit-counting exponent is subexponentially bounded whenever the
+circuit-size threshold is. A polynomial upper bound suffices here, so the ceiling logarithm in
+the counting exponent does not require a separate asymptotic estimate. -/
+theorem subexponentiallyBounded_computableFunctionsLogBound {s : ℕ → ℕ}
+    (hs : SubexponentiallyBounded s) :
+    SubexponentiallyBounded (fun n => computableFunctionsLogBound n (s n)) := by
+  exact ((hs.add (.const 1)).mul
+    (((SubexponentiallyBounded.const 2).mul
+      ((SubexponentiallyBounded.id.add hs).add (.const 1))).add (.const 3))).mono_of_le
+    fun n => computableFunctionsLogBound_le_poly n (s n)
 
 private theorem mul_sq_le_two_pow {n : ℕ} (hn : 16 ≤ n) : 64 * n ^ 2 ≤ 2 ^ n := by
   induction n, hn using Nat.le_induction with
