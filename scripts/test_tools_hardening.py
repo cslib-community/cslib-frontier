@@ -142,6 +142,46 @@ class MapsHardeningTests(unittest.TestCase):
         self.assertLess(_measure_ms(maps_common.strip_md_links, "[a" * 8192), MAX_16K_MS)
         self.assertLess(_measure_ms(maps_common.strip_md_links, "[a](" * 4096), MAX_16K_MS)
 
+    def test_common_line_index_namespaces_linear_and_accurate(self):
+        src = (
+            "namespace Cslib.Crypto\n"
+            "section Outer\n"
+            "noncomputable section\n"
+            "namespace Sub\n"
+            "def inside := 1\n"
+            "end Sub\n"
+            "def mid := 2\n"
+            "end\n"
+            "end Outer\n"
+            "def top := 3\n"
+            "end Cslib.Crypto\n"
+            "def root := 4\n"
+        )
+        lidx = maps_common.LineIndex(src, track_namespaces=True)
+        self.assertEqual(lidx.namespace_at(src.index("def inside")), "Cslib.Crypto.Sub")
+        self.assertEqual(lidx.namespace_at(src.index("def mid")), "Cslib.Crypto")
+        self.assertEqual(lidx.namespace_at(src.index("def top")), "Cslib.Crypto")
+        self.assertEqual(lidx.namespace_at(src.index("def root")), "")
+
+        # Repeated deeply nested namespaces and `noncomputable section` lines stay O(n).
+        self.assertLess(
+            _measure_ms(lambda s: maps_common.LineIndex(s, track_namespaces=True), "namespace A\n" * 1600),
+            MAX_16K_MS,
+        )
+        self.assertLess(
+            _measure_ms(lambda s: maps_common.LineIndex(s, track_namespaces=True), "noncomputable section\n" * 1000),
+            MAX_16K_MS,
+        )
+        dotted_end = ("namespace A\n" * 1000) + "end " + ".".join(["A"] * 1000) + "\ndef after := 0\n"
+        self.assertLess(
+            _measure_ms(lambda s: maps_common.LineIndex(s, track_namespaces=True), dotted_end),
+            MAX_16K_MS,
+        )
+        self.assertEqual(
+            maps_common.LineIndex(dotted_end, track_namespaces=True).namespace_at(dotted_end.index("def after")),
+            "",
+        )
+
     def test_blueprints_lean_links_accuracy_and_linear_time(self):
         note = (
             "Proved in [`Foo.lean`](../CslibFrontier/Crypto/Foo.lean#L10) and "
@@ -187,14 +227,26 @@ class VizParsersHardeningTests(unittest.TestCase):
             "Drill",
         )
         rows = viz_audits._parse_routine_inline(
-            "book", "§1, §2 (basic drill; see Theorem 2.1). Also routine:", 2, 10, "results/b.md"
+            "book", "§1(a), §2(b) (basic drill; see Theorem 2.1). Also routine:", 2, 10, "results/b.md"
         )
-        self.assertEqual([r.id for r in rows], ["Ex. 2 §1", "Ex. 2 §2"])
+        self.assertEqual([r.id for r in rows], ["Ex. 2 §1(a)", "Ex. 2 §2(b)"])
         self.assertEqual(rows[0].rationale, "basic drill; see Theorem 2.1")
+        ch_rows = viz_audits._parse_routine_inline(
+            "book", "2.1(1), 2.2(a) (chapter drill)", 2, 11, "results/b.md"
+        )
+        self.assertEqual([r.id for r in ch_rows], ["Ex. 2.1(1)", "Ex. 2.2(a)"])
 
         self.assertLess(_measure_ms(viz_audits._strip_md_links, "[a" * 8192), MAX_16K_MS)
         self.assertLess(
             _measure_ms(lambda s: viz_audits._parse_routine_inline("b", s, 1, 1, "x"), "§1 a" + " " * 16384 + "x"),
+            MAX_16K_MS,
+        )
+        self.assertLess(
+            _measure_ms(lambda s: viz_audits._parse_routine_inline("b", s, 1, 1, "x"), "§1(" * 4096),
+            MAX_16K_MS,
+        )
+        self.assertLess(
+            _measure_ms(lambda s: viz_audits._parse_routine_inline("b", s, 1, 1, "x"), "1.1(" * 4096),
             MAX_16K_MS,
         )
         self.assertLess(
@@ -365,6 +417,18 @@ class HistoryCensusAndStatsHardeningTests(unittest.TestCase):
         self.assertGreater(len(src), 20_000)
         info = viz_history.scan_blob(src)
         self.assertEqual(info.imports, ("CslibFrontier.Real.After20KB",))
+
+        # `--/` inside a block comment closes the block comment (never eaten as a `--` line comment).
+        self.assertEqual(viz_history.scan_blob(b"/- comment --/ def x := 1\n").code, 1)
+        self.assertEqual(viz_history.scan_blob(b"/- /- nested -/ still comment -/ def y := 2\n").code, 1)
+
+        # Inline / nested block-comment dense lines stay O(n).
+        for payload in (
+            b"/- " * 5500,
+            b"/- x -/ " * 2048,
+            b"/- " * 3200 + b"-/" * 3200,
+        ):
+            self.assertLess(_measure_ms(viz_history.scan_blob, payload), MAX_16K_MS)
 
     def test_history_blob_cache_missing_sha_and_atomic_save(self):
         with tempfile.TemporaryDirectory() as tmpdir:

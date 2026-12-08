@@ -396,44 +396,72 @@ def count_public_decls(text: str) -> tuple[int, int]:
 class LineIndex:
     """Fast character-offset to 1-based line-number and active Lean namespace lookup."""
 
-    __slots__ = ("_nl", "_ns_pos", "_ns_val")
+    __slots__ = ("_nl", "_ns_pos", "_ns_node", "_ns_nodes", "_ns_cache")
 
     def __init__(self, text: str, track_namespaces: bool = False) -> None:
         self._nl = [i for i, ch in enumerate(text) if ch == "\n"]
         self._ns_pos: list[int] = []
-        self._ns_val: list[str] = []
+        self._ns_node: list[int] = []
+        self._ns_nodes: list[tuple[int, str]] = [(-1, "")]
+        self._ns_cache: dict[int, str] = {0: ""}
         if track_namespaces:
-            stack: list[tuple[str, list[str]]] = []
+            stack: list[tuple[str, list[str], int]] = []
+            cur_node = 0
             for m in _NS_STMT_RE.finditer(text):
                 kw, arg = m.group(1), (m.group(2) or "").strip()
+                old_node = cur_node
                 if kw == "namespace" and arg:
                     segs = arg.split(".")
-                    stack.append(("ns", segs))
+                    new_node = len(self._ns_nodes)
+                    self._ns_nodes.append((cur_node, arg))
+                    stack.append(("ns", segs, cur_node))
+                    cur_node = new_node
                 elif kw == "section":
-                    stack.append(("sec", arg.split(".") if arg else []))
+                    stack.append(("sec", arg.split(".") if arg else [], cur_node))
                 elif kw == "end":
                     if not arg and stack:
-                        stack.pop()
+                        _, _, cur_node = stack.pop()
                     elif arg:
                         rem = arg.split(".")
-                        while stack and rem:
-                            kind, segs = stack[-1]
-                            if segs == rem[-len(segs):]:
-                                rem = rem[: -len(segs)]
-                                stack.pop()
+                        rem_len = len(rem)
+                        while stack and rem_len > 0:
+                            _, segs, _ = stack[-1]
+                            k = len(segs)
+                            if k and k <= rem_len and rem[rem_len - k : rem_len] == segs:
+                                rem_len -= k
+                                _, _, cur_node = stack.pop()
                             else:
-                                stack.pop()
+                                _, _, cur_node = stack.pop()
                                 break
-                cur = ".".join(seg for kind, segs in stack if kind == "ns" for seg in segs)
-                self._ns_pos.append(m.start())
-                self._ns_val.append(cur)
+                if cur_node != old_node:
+                    self._ns_pos.append(m.start())
+                    self._ns_node.append(cur_node)
 
     def line_at(self, pos: int) -> int:
         return bisect.bisect_left(self._nl, pos) + 1
 
     def namespace_at(self, pos: int) -> str:
         idx = bisect.bisect_right(self._ns_pos, pos) - 1
-        return self._ns_val[idx] if idx >= 0 else ""
+        if idx < 0:
+            return ""
+        node = self._ns_node[idx]
+        cached = self._ns_cache.get(node)
+        if cached is not None:
+            return cached
+        parts: list[str] = []
+        cur = node
+        while cur > 0:
+            anc = self._ns_cache.get(cur)
+            if anc is not None:
+                parts.append(anc)
+                break
+            parent, seg = self._ns_nodes[cur]
+            parts.append(seg)
+            cur = parent
+        parts.reverse()
+        res = ".".join(parts)
+        self._ns_cache[node] = res
+        return res
 
 
 def find_decl_line(text: str, short_or_qual: str) -> int | None:

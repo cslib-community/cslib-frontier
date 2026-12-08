@@ -145,35 +145,42 @@ def scan_blob(data: bytes) -> BlobInfo:
         parts: list[bytes] = []
         i = 0
         n = len(line)
+        next_open = -2
+        next_close = -2
+        next_line = -2
         while i < n:
             if depth:
-                j = line.find(b"-/", i)
-                k = line.find(b"/-", i)
-                if k != -1 and (j == -1 or k < j):
+                if next_close != -1 and next_close < i:
+                    next_close = line.find(b"-/", i)
+                if next_open != -1 and next_open < i:
+                    next_open = line.find(b"/-", i)
+                if next_open != -1 and (next_close == -1 or next_open < next_close):
                     depth += 1
-                    i = k + 2
-                elif j != -1:
+                    i = next_open + 2
+                elif next_close != -1:
                     depth -= 1
-                    i = j + 2
+                    i = next_close + 2
                 else:
                     break
             else:
-                k = line.find(b"/-", i)
-                c = line.find(b"--", i)
+                if next_open != -1 and next_open < i:
+                    next_open = line.find(b"/-", i)
+                if next_line != -1 and next_line < i:
+                    next_line = line.find(b"--", i)
                 end = n
-                if c != -1 and (k == -1 or c < k):
-                    end = c
-                elif k != -1:
-                    end = k
+                if next_line != -1 and (next_open == -1 or next_line < next_open):
+                    end = next_line
+                elif next_open != -1:
+                    end = next_open
                 seg = line[i:end]
                 if seg.strip():
                     has_code = True
                 if seg:
                     parts.append(seg)
-                if end == n or end == c:
+                if end == n or end == next_line:
                     break
                 depth = 1
-                i = k + 2
+                i = next_open + 2
         if has_code:
             code += 1
             prefix = b"" if (starts_outside and not line.startswith(b"/-")) else b" "

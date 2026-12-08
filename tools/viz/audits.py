@@ -693,12 +693,12 @@ def _parse_routine_inline(
     rows: list[Row] = []
     # Arora–Barak style starts with `§<n>`; Goldreich style starts with `<ch>.<n>`.
     if re.match(r"^§\s*\d", cleaned):
-        tok_re = re.compile(r"(?<!\w)§\s*(\d+(?:\([^)]+\))?(?:[a-z])?)")
+        tok_re = re.compile(r"(?<!\w)§\s*(\d+(?:\([^()\n]+\))?(?:[a-z])?)")
         is_section_style = True
     else:
         ch_esc = re.escape(str(chapter))
         tok_re = re.compile(
-            rf"(?<![\w.])({ch_esc}\.\d+(?:\([^)]+\))?)(?=\s|$|[.,;:—–\-(])"
+            rf"(?<![\w.])({ch_esc}\.\d+(?:\([^()\n]+\))?)(?=\s|$|[.,;:—–\-(])"
         )
         is_section_style = False
 
