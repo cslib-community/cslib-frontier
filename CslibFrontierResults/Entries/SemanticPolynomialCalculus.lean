@@ -9,6 +9,7 @@ import CslibFrontierResults.Registry
 import CslibFrontier.Logics.Propositional.Algebraic.BitPigeonhole
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.PseudoReduction
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Semantic
+import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.SigmaPiSigmaRestriction
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.SigmaPiSigmaSize
 
 /-! # Collected results: semantic polynomial calculus and pseudo-reduction operators -/
@@ -119,8 +120,11 @@ register_result "semantic-sigma-pi-sigma-size-from-rank" where
   ]
   theorems := [
     Cslib.Logic.PL.SemanticPC.finrank_range_le_two_mul_choose_mul_ncard_productTerms,
-    Cslib.Logic.PL.SemanticPC.finrank_range_le_ncard_productTerms_mul,
-    Cslib.Logic.PL.SemanticPC.exists_annihilator_of_le_rank
+    Cslib.Logic.PL.SemanticPC.finrank_range_le_ncard_productTerms_mul
+  ]
+  corollaries := [
+    Cslib.Logic.PL.SemanticPC.exists_annihilator_of_le_rank,
+    Cslib.Logic.PL.SemanticPC.exists_annihilator_of_two_mul_choose_lt
   ]
   reviewNote := "Not yet checked against the source by a non-author. The authoring agent read \
     the listed pages. The source is a preprint that is not peer reviewed."
@@ -135,6 +139,7 @@ register_result "semantic-sigma-pi-sigma-size-from-rank" where
     degree at most k) ≤ 2 C(n − r, k) times its size. The source also assumes 1 ≤ k, r ≤ n, \
     which is not needed. A second form replaces 2 C(n − r, k) by the number of sets of at most k \
     of n − r coordinates, takes any degree B ≥ 3(k + max(d₀, r)), and relates none of these to \
-    n. Lemma 4.7 is the first form of the source's lemma; its form for 3k ≤ n − r follows with \
-    sum_range_choose_le_two_mul_choose and is not stated separately. Not claimed: Theorem 4.5 \
-    and Corollary 4.6 (bounded bottom degree) and the applications of Sections 6 and 7."
+    n. Both forms of Lemma 4.7 are listed under corollaries: they are stated over any space of \
+    functions of degree at most k (the source takes all of them) and for functions computed by \
+    product terms of rank at least r. Not claimed: Theorem 4.5 and Corollary 4.6 (bounded \
+    bottom degree) and the applications of Sections 6 and 7."

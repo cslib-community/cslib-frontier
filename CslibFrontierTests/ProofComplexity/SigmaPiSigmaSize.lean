@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Olivia Daniels. All rights reserved.
+Copyright (c) 2026 Josh Liebow-Feeser, Olivia Daniels. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Olivia Daniels
+Authors: Josh Liebow-Feeser, Olivia Daniels
 -/
 
 module
@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Dimension
 import CslibFrontier.Foundations.Data.Nat.Choose.Sum
+import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.SigmaPiSigmaRestriction
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.SigmaPiSigmaSize
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Tactic.FinCases
@@ -19,7 +20,8 @@ import Mathlib.Tactic.FinCases
 The axioms `x = 0` and `x + 1 = 0` have a three-line semantic `ΣΠΣ` refutation with two distinct
 product terms. Two product terms computing one function count once. The annihilator lemma applies
 to the term `x₀` on two variables with the identity on the affine functions, whose rank `3` exceeds
-the cost `2` of one term of rank `1`.
+the cost `2` of one term of rank `1`. Its second form applies to a term of rank at least `3` on six
+variables, where the rank `7` exceeds `2 C(3, 1) = 6`.
 -/
 
 set_option linter.privateModule false
@@ -104,8 +106,22 @@ example (T : PiSigma (Fin 2)) (hT : 1 ≤ T.rank) :
     exact (finrank_lowDegree (K := ZMod 2) 1).trans (by decide)
   have hcost : #{U : Finset (Fin (Fintype.card (Fin 2) - 1)) | #U ≤ 1} = 2 := by decide
   obtain ⟨f, hf, hann⟩ := exists_annihilator_of_le_rank (r := 1) {T.eval}
-    (fun g hg => ⟨T, (mem_singleton.1 hg).symm, hT⟩) LinearMap.id
+    (fun g hg => ⟨T, (mem_singleton.1 hg).symm, hT⟩) le_rfl LinearMap.id
     (by rw [card_singleton, hcost, hrank]; decide)
+  exact ⟨f, hf, hann _ (mem_singleton_self _)⟩
+
+/-- The second form of the annihilator lemma: on six variables the affine functions have dimension
+`7`, more than twice `C(6 - 3, 1)`. -/
+example (T : PiSigma (Fin 6)) (hT : 3 ≤ T.rank) :
+    ∃ f : lowDegree (ZMod 2) (Fin 6) 1, f ≠ 0 ∧ T.eval * (f : (Fin 6 → Bool) → ZMod 2) = 0 := by
+  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+  have hrank : finrank (ZMod 2) (LinearMap.range
+      (LinearMap.id : lowDegree (ZMod 2) (Fin 6) 1 →ₗ[ZMod 2] _)) = 7 := by
+    rw [LinearMap.range_id, finrank_top]
+    exact (finrank_lowDegree (K := ZMod 2) 1).trans (by decide)
+  obtain ⟨f, hf, hann⟩ := exists_annihilator_of_two_mul_choose_lt (r := 3) (k := 1) (by decide)
+    {T.eval} (fun g hg => ⟨T, (mem_singleton.1 hg).symm, hT⟩) le_rfl LinearMap.id
+    (by rw [card_singleton, hrank]; decide)
   exact ⟨f, hf, hann _ (mem_singleton_self _)⟩
 
 /-- The bound on partial binomial sums at `n = 6`, `d = 2`: `1 + 6 + 15 ≤ 2 · 15`. -/

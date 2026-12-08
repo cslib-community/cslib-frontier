@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Olivia Daniels. All rights reserved.
+Copyright (c) 2026 Josh Liebow-Feeser, Olivia Daniels. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Olivia Daniels
+Authors: Josh Liebow-Feeser, Olivia Daniels
 -/
 
 module
@@ -51,7 +51,6 @@ The bound is proved with the number of sets of at most `k` of `n - r` coordinate
 
 ## Main results
 
-* `Cslib.Logic.PL.SemanticPC.exists_annihilator_of_le_rank`: Lemma 4.7.
 * `Cslib.Logic.PL.SemanticPC.finrank_range_le_ncard_productTerms_mul`,
   `Cslib.Logic.PL.SemanticPC.finrank_range_le_two_mul_choose_mul_ncard_productTerms`:
   Theorem 4.4.
@@ -60,7 +59,7 @@ The bound is proved with the number of sets of at most `k` of `n - r` coordinate
 
 * [Y. Alekseev, S. Gryaznov, D. Itsykson, T. Pitassi, R. Robere, I. Tzameret, *Hard Instances for
   Strong Semantic Proof Systems*][AlekseevGryaznovItsyksonPitassiRobereTzameret2026],
-  Lemma 4.7 and Theorem 4.4.
+  Theorem 4.4.
 -/
 
 public section
@@ -85,62 +84,6 @@ theorem finite_productTerms {ι : Type*} [Finite ι] (π : ι → SigmaPiSigma V
   refine (h.image PiSigma.eval).subset fun g hg => ?_
   obtain ⟨-, i, T, hT, rfl⟩ := hg
   exact ⟨T, Set.mem_iUnion.2 ⟨i, hT⟩, rfl⟩
-
-/-- The rank of a linear map into a finite product is at most the sum of the ranks of its
-components. -/
-private theorem finrank_range_pi_le {K M : Type*} [Field K] [AddCommGroup M] [Module K M]
-    [Module.Finite K M] {ι N : Type*} [Fintype ι] [AddCommGroup N] [Module K N]
-    (g : ι → M →ₗ[K] N) :
-    finrank K (LinearMap.range (LinearMap.pi g)) ≤
-      ∑ i, finrank K (LinearMap.range (g i)) := by
-  have hmem (x : LinearMap.range (LinearMap.pi g)) (i : ι) :
-      x.val i ∈ LinearMap.range (g i) := by
-    obtain ⟨m, hm⟩ := x.property
-    exact ⟨m, congrFun hm i⟩
-  let φ : LinearMap.range (LinearMap.pi g) →ₗ[K] ∀ i, LinearMap.range (g i) :=
-    { toFun := fun x i => ⟨x.val i, hmem x i⟩
-      map_add' := fun _ _ => rfl
-      map_smul' := fun _ _ => rfl }
-  have hφ : Function.Injective φ := fun x y h =>
-    Subtype.ext (funext fun i => congrArg Subtype.val (congrFun h i))
-  exact (LinearMap.finrank_le_finrank_of_injective hφ).trans_eq (finrank_pi_fintype K)
-
-/-- **Lemma 4.7** of [AlekseevGryaznovItsyksonPitassiRobereTzameret2026]. Let `S` be a finite set
-of functions computed by `ΠΣ` circuits of rank at least `r` on `n` variables, and `L` a linear map
-on the functions of degree at most `k` whose rank exceeds `|S|` times the number of sets of at most
-`k` of `n - r` coordinates. Then some `f` of degree at most `k` with `L f ≠ 0` annihilates every
-function in `S`. -/
-theorem exists_annihilator_of_le_rank [Fintype V] {k r : ℕ} (S : Finset ((V → Bool) → ZMod 2))
-    (hS : ∀ g ∈ S, ∃ T : PiSigma V, T.eval = g ∧ r ≤ T.rank)
-    (L : lowDegree (ZMod 2) V k →ₗ[ZMod 2] W)
-    (h : #S * #{U : Finset (Fin (Fintype.card V - r)) | #U ≤ k} <
-      finrank (ZMod 2) (LinearMap.range L)) :
-    ∃ f : lowDegree (ZMod 2) V k, L f ≠ 0 ∧ ∀ g ∈ S, g * (f : (V → Bool) → ZMod 2) = 0 := by
-  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
-  let φ (g : S) : lowDegree (ZMod 2) V k →ₗ[ZMod 2] (V → Bool) → ZMod 2 :=
-    (LinearMap.mulLeft (ZMod 2) g.val).comp (lowDegree (ZMod 2) V k).subtype
-  -- each function costs at most the number of sets of coordinates
-  have hcost (g : S) : finrank (ZMod 2) (LinearMap.range (φ g)) ≤
-      #{U : Finset (Fin (Fintype.card V - r)) | #U ≤ k} := by
-    obtain ⟨T, hT, hr⟩ := hS g.val g.property
-    have hrange : LinearMap.range (φ g) =
-        (lowDegree (ZMod 2) V k).map (LinearMap.mulLeft (ZMod 2) T.eval) := by
-      rw [LinearMap.range_comp, Submodule.range_subtype, hT]
-    rw [hrange]
-    exact (T.finrank_map_mulLeft_lowDegree_le k).trans
-      (card_filter_card_le_mono (Nat.sub_le_sub_left hr _) k)
-  have hrank : finrank (ZMod 2) (LinearMap.range (LinearMap.pi φ)) ≤
-      #S * #{U : Finset (Fin (Fintype.card V - r)) | #U ≤ k} :=
-    (finrank_range_pi_le φ).trans <| (sum_le_sum fun g _ => hcost g).trans_eq <| by
-      rw [sum_const, card_univ, Fintype.card_coe, smul_eq_mul]
-  -- the common annihilators are not all in the kernel of `L`
-  have hker : ¬LinearMap.ker (LinearMap.pi φ) ≤ LinearMap.ker L := fun hle => by
-    have h₁ := (LinearMap.pi φ).finrank_range_add_finrank_ker
-    have h₂ := L.finrank_range_add_finrank_ker
-    have h₃ := Submodule.finrank_mono hle
-    omega
-  obtain ⟨f, hf, hLf⟩ := not_le_iff_exists_mem_notMem.1 hker
-  exact ⟨f, hLf, fun g hg => congrFun (LinearMap.mem_ker.1 hf) ⟨g, hg⟩⟩
 
 /-- A function that annihilates every product term of large rank brings a `ΣΠΣ` circuit down to
 low degree. -/
@@ -215,7 +158,7 @@ theorem finrank_range_le_ncard_productTerms_mul [Fintype V] {F : Set ((V → Boo
     rw [Set.ncard_eq_toFinset_card _ hfin]
     exact card_filter_le _ _
   obtain ⟨f, hRf, hann⟩ := exists_annihilator_of_le_rank S
-    (fun g hg => (mem_filter.1 hg).2)
+    (fun g hg => (mem_filter.1 hg).2) le_rfl
     (R ∘ₗ Submodule.inclusion (lowDegree_mono (show k ≤ B by omega)))
     ((Nat.mul_le_mul_right _ hS).trans_lt (not_le.1 hlt))
   have hlines (j : Fin t) : f.val * (π j).eval ∈ lowDegree (ZMod 2) V (k + r) := by
