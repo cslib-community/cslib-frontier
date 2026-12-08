@@ -54,7 +54,7 @@ with `ddhWithKey_controlWithin` for key-attached setups (`F.withKey`).
   `ddhWithKey_controlWithin`.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.PrimeOrderGroupFamily
 
@@ -77,7 +77,7 @@ structure CramerShoupControlResources where
 
 /-- Concrete admissibility predicate for a 1CCA adversary relative to explicit reduction
 finite-control resources `CramerShoupControlResources`. -/
-def WithinCramerShoupControlResources
+@[expose] def WithinCramerShoupControlResources
     (hasAD : Bool) {Msg AD : Type} (encodeMsg : F.Desc × Msg → List Bool)
     (encodeAD : F.Desc × AD → List Bool) (setup : ℕ → PMF F.Desc)
     (H : F.Desc × List Bool → List Bool) (isElem : F.Desc × List Bool → Bool)
@@ -91,14 +91,14 @@ def WithinCramerShoupControlResources
 
 /-- Explicit concrete ideal-game 1CCA bound from `εDDH`, `εCR`, order bound `m n`, and query caps
 `(r.q1, r.q2)` (after [BonehShoup2023], equation (12.19)). -/
-noncomputable def cramerShoupMsgConcreteBound (εDDH εCR : ℕ → ControlProfile → ℝ≥0)
+@[expose] noncomputable def cramerShoupMsgConcreteBound (εDDH εCR : ℕ → ControlProfile → ℝ≥0)
     (m : ℕ → ℕ) (n : ℕ) (r : CramerShoupControlResources) : ℝ≥0 :=
   2 * εDDH n r.ddh + 2 * εCR n r.collision +
     ((2 * r.q1 + 2 * r.q2 + 2 : ℕ) : ℝ≥0) / (m n : ℝ≥0) + 42 / 2 ^ n
 
 /-- Explicit concrete native-game 1CCA bound accounting for the `16 / 2 ^ n` key-generation and
 encryption sampling loss alongside `cramerShoupMsgConcreteBound`. -/
-noncomputable def cramerShoupConcreteBound (εDDH εCR : ℕ → ControlProfile → ℝ≥0)
+@[expose] noncomputable def cramerShoupConcreteBound (εDDH εCR : ℕ → ControlProfile → ℝ≥0)
     (m : ℕ → ℕ) (n : ℕ) (r : CramerShoupControlResources) : ℝ≥0 :=
   2 * εDDH n r.ddh + 2 * εCR n r.collision +
     ((2 * r.q1 + 2 * r.q2 + 2 : ℕ) : ℝ≥0) / (m n : ℝ≥0) + 58 / 2 ^ n

@@ -27,21 +27,17 @@ exported declarations) exercising:
   `WithinCramerShoupControlResources` witness (`q1 = 0`, `q2 = 0`, polynomially bounded `ddh` and
   `collision` profiles via `isPPT_cramerShoupMsgToDDHDistinguisher`,
   `isPPTOn_cramerShoupMsgToCollisionFinder`, and `exists_withinControlProfile_of_isPPTOn`).
-* Resource-dependent decaying error surfaces `controlDecaySurface` and `stageBudgetDecaySurface`,
-  vanishing on polynomially bounded profiles while reaching `≥ 1` whenever a caller's profile or
-  budget allows exponential `2 ^ n` resources.
-* Concrete `< 1` regime evaluations:
-  * textbook Goldwasser–Micali (`indcpaControlWithin_textbookGoldwasserMicali`,
-    `indcpaControlWithin_upTo_textbookGoldwasserMicali`) on `gmScaleGen` (matching `(127, 131)`
-    through `n = 6` and growing thereafter), reaching advantage `≤ 7 / 16 < 1` for `n ≥ n₀`;
-  * Paillier (`indcpaControlWithin_paillier`, `indcpaControlWithin_upTo_paillier`) on
-    `paillierScaleGen` (matching the 7-bit balanced pair `(113, 127)` through `n = 7` and growing
-    thereafter), reaching advantage `≤ 21 / 64 < 1` for `n ≥ n₀`;
-  * Multiplicative Cramer–Shoup (`indcca2ControlWithin_cramerShoup_of_reduction_le`,
-    `indcca2ControlWithin_cramerShoup_of_baseDDH_reduction_le`) on `schnorrScaleDesc` (matching
-    `(359, 179)` through `n = 8` and growing order `≥ 2 ^ n` thereafter) with keyed hash
-    `csTestHash`, `SchnorrGroup.isElem`, and checked witness `csFirstBitAdv`, reaching advantage
-    `≤ 1 / 4 + 2 / 179 + 29 / 128 < 1` for `n ≥ n₀`.
+* Generator/group-order scaling checks on `gmScaleGen` (matching `(127, 131)` through `n = 6`),
+  `paillierScaleGen` (matching the 7-bit balanced pair `(113, 127)` through `n = 7`), and
+  `schnorrScaleDesc` (matching `(359, 179)` through `n = 8` and `≥ 2 ^ n` thereafter), plus their
+  concrete `< 1` statistical tails (`3 / 16`, `5 / 64`, `2 / 179 + 29 / 128`).
+* Abstract-`{ε}` finite-control `< 1` regime evaluations (`≤ 7 / 16 < 1`, `≤ 21 / 64 < 1`, and
+  `≤ 1 / 4 + 2 / 179 + 29 / 128 < 1` for `n ≥ n₀`) over abstract setups/generators and
+  polynomially negligible `{ε}`, covering both `ControlProfile` and input-covering
+  `StageControlBudgets` transfers (`indcpaControlWithin_textbookGoldwasserMicali`,
+  `indcpaControlWithin_upTo_textbookGoldwasserMicali`, `indcpaControlWithin_paillier`,
+  `indcpaControlWithin_upTo_paillier`, `indcca2ControlWithin_cramerShoup_of_reduction_le`, and
+  `indcca2ControlWithin_cramerShoup_of_baseDDH_reduction_le`).
 * Finite-control `#5285` non-vacuity: zero-state rejections across `ComputesInControlTimeOn`,
   `WithinQRControl`, `WithinDCRControl`, `WithinDDHControl`, `WithinCollisionControl`, and
   `WithinStageControl`, plus concrete refutation of `WithinQRControl` security at `1 / 2` on a fixed
@@ -49,7 +45,7 @@ exported declarations) exercising:
 * Asymptotic recovery smoke checks (`indcpa_textbookGoldwasserMicali_of_controlWithin`,
   `quadraticResiduosityHard_of_controlWithin`, `indcpaOn_paillier_of_controlWithin`,
   `dcr_of_controlWithin`, `ddh_of_controlWithin`, `collisionResistantForOn_of_controlWithin`)
-  against `controlDecaySurface`.
+  against abstract polynomially negligible `{ε}`.
 -/
 
 set_option linter.privateModule false
@@ -59,47 +55,10 @@ namespace CslibFrontierTests.Crypto.ConcretePkeSuite
 open Cslib Cslib.Crypto Cslib.Probability Cslib.Probability.ControlTime Turing.MultiTapeTM
 open scoped NNReal
 
-/-! ### Shared numeric, modulus, and resource-surface fixtures -/
+/-! ### Shared numeric and modulus-scaling fixtures -/
 
 private theorem size_eq_seven {m : ℕ} (h₁ : 2 ^ 6 ≤ m) (h₂ : m < 2 ^ 7) : m.size = 7 :=
   le_antisymm (Nat.size_le.mpr h₂) (Nat.lt_size.mpr h₁)
-
-/-- Resource-dependent finite-control error surface growing linearly in `(tapes, states, profile n)`
-and decaying exponentially in `n`. -/
-private noncomputable def controlDecaySurface (n : ℕ) (b : ControlProfile) : ℝ≥0 :=
-  ((b.tapes + b.states + b.profile n : ℕ) : ℝ≥0) / 2 ^ n
-
-private theorem negligible_controlDecaySurface (b : ControlProfile)
-    (hb : PolynomiallyBounded b.profile) :
-    Negligible (fun n => controlDecaySurface n b) :=
-  ((PolynomiallyBounded.const (b.tapes + b.states)).add hb).negligible_div_two_pow
-
-/-- Scalar budget counterpart to `controlDecaySurface`. -/
-private noncomputable def stageBudgetDecaySurface (n : ℕ) (b : StageControlBudget) : ℝ≥0 :=
-  ((b.tapes + b.states + b.steps : ℕ) : ℝ≥0) / 2 ^ n
-
-private theorem negligible_stageBudgetDecaySurface {tapes states : ℕ} {steps : ℕ → ℕ}
-    (hsteps : PolynomiallyBounded steps) :
-    Negligible (fun n => stageBudgetDecaySurface n ⟨tapes, states, steps n⟩) :=
-  ((PolynomiallyBounded.const (tapes + states)).add hsteps).negligible_div_two_pow
-
-private theorem one_le_controlDecaySurface {n : ℕ} {b : ControlProfile}
-    (h : 2 ^ n ≤ b.tapes + b.states + b.profile n) :
-    (1 : ℝ≥0) ≤ controlDecaySurface n b := by
-  have hcast : ((2 ^ n : ℕ) : ℝ≥0) ≤ ((b.tapes + b.states + b.profile n : ℕ) : ℝ≥0) :=
-    Nat.cast_le.mpr h
-  have hpos : (0 : ℝ≥0) < (2 : ℝ≥0) ^ n := pow_pos (by norm_num) n
-  rw [controlDecaySurface, le_div_iff₀ hpos, one_mul]
-  simpa using hcast
-
-private theorem one_le_stageBudgetDecaySurface {n : ℕ} {b : StageControlBudget}
-    (h : 2 ^ n ≤ b.tapes + b.states + b.steps) :
-    (1 : ℝ≥0) ≤ stageBudgetDecaySurface n b := by
-  have hcast : ((2 ^ n : ℕ) : ℝ≥0) ≤ ((b.tapes + b.states + b.steps : ℕ) : ℝ≥0) :=
-    Nat.cast_le.mpr h
-  have hpos : (0 : ℝ≥0) < (2 : ℝ≥0) ^ n := pow_pos (by norm_num) n
-  rw [stageBudgetDecaySurface, le_div_iff₀ hpos, one_mul]
-  simpa using hcast
 
 private theorem eventually_le_one_div_of_negligible {ε : ℕ → ℝ≥0} (hε : Negligible ε)
     {k : ℕ} (hk : 0 < k) : ∃ N : ℕ, ∀ n ≥ N, ε n ≤ 1 / (k : ℝ≥0) := by
@@ -246,13 +205,17 @@ private theorem firstBitAdv_stageControl {Msg : Type} (encMsg : Msg ↪ List Boo
         ∃ (makeBudget : ℕ → Encryption.StageControlBudgets),
           (∀ n, (makeBudget n).choose.tapes ≠ (makeBudget n).guess.tapes ∧
             (makeBudget n).choose.states ≠ (makeBudget n).guess.states ∧
+            (makeBudget n).choose.tapes = (makeBudget 0).choose.tapes ∧
+            (makeBudget n).guess.tapes = (makeBudget 0).guess.tapes ∧
+            (makeBudget n).choose.states = (makeBudget 0).choose.states ∧
+            (makeBudget n).guess.states = (makeBudget 0).guess.states ∧
             Encryption.WithinStageControlUpTo encMsg
               (fun k => gluePoly c d (maxLen k))
               (fun k tC => Encryption.stageGuessControlLen c d tC (maxLen k))
               n (makeBudget n) (firstBitAdv m₀ m₁)) ∧
-          ∀ kGlue sGlue, Negligible fun n => stageBudgetDecaySurface n
+          ∀ kGlue sGlue, PolynomiallyBounded fun n =>
             (Encryption.twoStageWrapperControlBudget kGlue sGlue c d (makeBudget n)
-              (maxLen n)) := by
+              (maxLen n)).steps := by
   have hchoose : ComputableInPolyTime
       (fun _ : ℕ × List Bool => ((m₀, m₁), ([] : List Bool)))
       (encProd encUnary encBits) (Encryption.encChoiceOut encMsg) :=
@@ -280,6 +243,7 @@ private theorem firstBitAdv_stageControl {Msg : Type} (encMsg : Msg ↪ List Boo
         gluePoly c₂ d₂ (Encryption.stageGuessControlLen c d bc.steps (maxLen n))⟩
     ⟨bc, bg⟩
   refine ⟨makeBudget, fun n => ⟨by dsimp [makeBudget]; omega, by dsimp [makeBudget]; omega,
+    rfl, rfl, rfl, rfl,
     ⟨gluePoly c₁ d₁, fun m hm => gluePoly_mono le_rfl le_rfl hm, hc₁⟩,
     ⟨gluePoly c₂ d₂, fun m hm => gluePoly_mono le_rfl le_rfl hm, hc₂'⟩⟩, fun kGlue sGlue => ?_⟩
   have hgm : PolynomiallyBounded (fun n => gluePoly c d (maxLen n)) :=
@@ -319,8 +283,7 @@ private theorem firstBitAdv_stageControl {Msg : Type} (encMsg : Msg ↪ List Boo
     simp only [Encryption.twoStageWrapperControlBudget, Encryption.twoStageWrapperSteps, seqTime]
     exact (((PolynomiallyBounded.const 2).mul hs12).add
       ((polynomiallyBounded_gluePoly c d).comp hs12)).add (.const 4)
-  simpa [Encryption.twoStageWrapperControlBudget, makeBudget] using
-    negligible_stageBudgetDecaySurface hwrap
+  exact hwrap
 
 /-! ### Checked `WithinCramerShoupControlResources` witness -/
 
@@ -410,241 +373,406 @@ private theorem csFirstBitAdv_withinCramerShoup
     · exact (hwC1 n).mono (by dsimp [r, combineControlProfile]; omega)
         (by dsimp [r, combineControlProfile]; omega) fun _ => by simp [r, combineControlProfile]
 
-/-! ### Concrete `< 1` regime evaluations -/
+/-! ### Scaling fixture checks and abstract-`{ε}` `< 1` regime evaluations -/
 
-/-- Textbook Goldwasser–Micali concrete `< 1` regime evaluation along `controlDecaySurface` and
-`stageBudgetDecaySurface` on `gmScaleGen` (`(127, 131)` through `n = 6`), obtaining advantage
-`≤ 7 / 16 < 1` for all `n ≥ n₀` (`n₀ ≥ 6`) on ciphertext-reading `gmFirstBitAdv`. -/
-private theorem gm_concrete_lt_one {maxLen : ℕ → ℕ} (hmax : PolynomiallyBounded maxLen)
+/-- Concrete scaling-generator checks (`gmScaleGen`, `paillierScaleGen`, `schnorrScaleDesc`) and
+exact `< 1` statistical tails (`n ≥ 6`, `n ≥ 7`, `n ≥ 8`). -/
+private theorem scale_fixtures_tails_lt_one
+    {bigGen : ℕ → ProbComp BalancedModulus.Desc}
+    (hbigP : ∀ k > 7, ∀ d ∈ (ProbComp.eval (bigGen k)).support, k ≤ d.p.size ∧ k ≤ d.q.size)
+    {bigD : ℕ → schnorrGroups.Desc}
+    (hbigD : ∀ k > 8, 2 ^ k ≤ schnorrGroups.order (bigD k)) :
+    (∀ k, ∀ d ∈ (ProbComp.eval (gmScaleGen k)).support, k ≤ d.p.size ∧ k ≤ d.q.size) ∧
+      (∀ k, ∀ d ∈ (ProbComp.eval (paillierScaleGen bigGen k)).support,
+        k ≤ d.p.size ∧ k ≤ d.q.size) ∧
+      (∀ k, 0 < schnorrScaleOrder k ∧
+        schnorrScaleOrder k ≤ schnorrGroups.order (schnorrScaleDesc bigD k)) ∧
+      (∀ n ≥ 6, (12 : ℝ≥0) / 2 ^ n ≤ 3 / 16 ∧ (3 / 16 : ℝ≥0) < 1) ∧
+      (∀ n ≥ 7, (10 : ℝ≥0) / 2 ^ n ≤ 5 / 64 ∧ (5 / 64 : ℝ≥0) < 1) ∧
+      (∀ n ≥ 8, (2 : ℝ≥0) / schnorrScaleOrder n + 58 / 2 ^ n ≤ 2 / 179 + 29 / 128 ∧
+        (2 : ℝ≥0) / 179 + 29 / 128 < 1) := by
+  refine ⟨gmScaleGen_size, paillierScaleGen_size hbigP,
+    fun k => ⟨schnorrScaleOrder_pos k, schnorrScaleOrder_le hbigD k⟩, ?_, ?_, ?_⟩
+  · intro n hn
+    have hpow : (2 ^ 6 : ℝ≥0) ≤ 2 ^ n := pow_le_pow_right₀ (by norm_num) hn
+    refine ⟨?_, by norm_num⟩
+    calc (12 : ℝ≥0) / 2 ^ n ≤ 12 / 2 ^ 6 := div_le_div_of_nonneg_left (by norm_num)
+          (by norm_num) hpow
+      _ = 3 / 16 := by norm_num
+  · intro n hn
+    have hpow : (2 ^ 7 : ℝ≥0) ≤ 2 ^ n := pow_le_pow_right₀ (by norm_num) hn
+    refine ⟨?_, by norm_num⟩
+    calc (10 : ℝ≥0) / 2 ^ n ≤ 10 / 2 ^ 7 := div_le_div_of_nonneg_left (by norm_num)
+          (by norm_num) hpow
+      _ = 5 / 64 := by norm_num
+  · intro n hn
+    have hpow : (2 ^ 8 : ℝ≥0) ≤ 2 ^ n := pow_le_pow_right₀ (by norm_num) hn
+    have hge : (179 : ℝ≥0) ≤ (schnorrScaleOrder n : ℝ≥0) :=
+      Nat.cast_le.mpr (schnorrScaleOrder_ge_179 n)
+    have h1 : (2 : ℝ≥0) / (schnorrScaleOrder n : ℝ≥0) ≤ 2 / 179 :=
+      div_le_div_of_nonneg_left (by norm_num) (by norm_num) hge
+    have h2 : (58 : ℝ≥0) / 2 ^ n ≤ 29 / 128 := by
+      calc (58 : ℝ≥0) / 2 ^ n ≤ 58 / 2 ^ 8 := div_le_div_of_nonneg_left (by norm_num)
+            (by norm_num) hpow
+        _ = 29 / 128 := by norm_num
+    exact ⟨add_le_add h1 h2, by norm_num⟩
+
+/-- Textbook Goldwasser–Micali finite-control `< 1` evaluation (`≤ 7 / 16 < 1` for `n ≥ n₀ ≥ 6`)
+for ciphertext-reading `gmFirstBitAdv` under an abstract negligible `{ε}`. -/
+private theorem gm_concrete_lt_one {gen : ℕ → ProbComp ModulusDesc}
+    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
+    {ε : ℕ → ControlProfile → ℝ≥0}
+    (hneg : ∀ b : ControlProfile, PolynomiallyBounded b.profile → Negligible (fun n => ε n b))
     (hQR : Game.IndistinguishableWithin
-      (fun D k => qrRealGame (fun j => ProbComp.eval (gmScaleGen j)) D k)
-      (fun D k => qrIdealGame (fun j => ProbComp.eval (gmScaleGen j)) D k)
-      GoldwasserMicali.WithinQRControl controlDecaySurface)
-    (hQRUpTo : Game.IndistinguishableWithin
-      (fun D k => qrRealGame (fun j => ProbComp.eval (gmScaleGen j)) D k)
-      (fun D k => qrIdealGame (fun j => ProbComp.eval (gmScaleGen j)) D k)
-      (fun k b D => WithinControlProfileUpTo encQRInput encBool maxLen k b
-        fun x => D x.1 x.2)
-      stageBudgetDecaySurface) :
+      (fun D k => qrRealGame (fun j => ProbComp.eval (gen j)) D k)
+      (fun D k => qrIdealGame (fun j => ProbComp.eval (gen j)) D k)
+      GoldwasserMicali.WithinQRControl ε) :
     ∃ n₀ ≥ 6, ∀ n ≥ n₀,
       Encryption.advantage
-          (Encryption.game (GoldwasserMicali.textbookKeyGen gmScaleGen)
+          (Encryption.game (GoldwasserMicali.textbookKeyGen gen)
             GoldwasserMicali.encrypt gmFirstBitAdv) n ≤ 7 / 16 ∧
         (7 / 16 : ℝ≥0) < 1 := by
   obtain ⟨k₁, s₁, c₁, d₁, hprof⟩ :=
-    GoldwasserMicali.indcpaControlWithin_textbookGoldwasserMicali gmScaleGen_size hQR
-  obtain ⟨k₂, s₂, c₂, d₂, hup⟩ :=
-    GoldwasserMicali.indcpaControlWithin_upTo_textbookGoldwasserMicali gmScaleGen_size hQRUpTo
-  obtain ⟨B, hbC, hbG, -, -, hB, hmake⟩ := firstBitAdv_stageControl encBool false true
-  obtain ⟨makeBudget, hBud, hnegBud⟩ := hmake c₂ d₂ hmax
-  have hnegProf : Negligible fun n => controlDecaySurface n
-      (Encryption.twoStageWrapperControlProfile k₁ s₁ c₁ d₁ B) :=
-    negligible_controlDecaySurface _ (Encryption.polynomiallyBounded_twoStageWrapperSteps hbC hbG)
-  obtain ⟨N₁, hN₁⟩ := eventually_le_one_div_of_negligible hnegProf (k := 8) (by decide)
-  obtain ⟨N₂, hN₂⟩ := eventually_le_one_div_of_negligible (hnegBud k₂ s₂) (k := 8) (by decide)
-  refine ⟨max 6 (max N₁ N₂), le_max_left _ _, fun n hn => ?_⟩
-  have hn6 : 6 ≤ n := (le_max_left 6 (max N₁ N₂)).trans hn
-  have hle₁ := hprof n B gmFirstBitAdv (hB n)
-  have hle₂ := hup n (makeBudget n) gmFirstBitAdv (hBud n).2.2
+    GoldwasserMicali.indcpaControlWithin_textbookGoldwasserMicali hsize hQR
+  obtain ⟨B, hbC, hbG, -, -, hB, -⟩ := firstBitAdv_stageControl encBool false true
+  have hnegProf : Negligible fun n =>
+      ε n (Encryption.twoStageWrapperControlProfile k₁ s₁ c₁ d₁ B) :=
+    hneg _ (Encryption.polynomiallyBounded_twoStageWrapperSteps hbC hbG)
+  obtain ⟨N, hN⟩ := eventually_le_one_div_of_negligible hnegProf (k := 8) (by decide)
+  refine ⟨max 6 N, le_max_left _ _, fun n hn => ?_⟩
+  have hn6 : 6 ≤ n := (le_max_left 6 N).trans hn
+  have hle := hprof n B gmFirstBitAdv (hB n)
+  have hε := hN n ((le_max_right 6 N).trans hn)
   have h12 : (12 : ℝ≥0) / 2 ^ n ≤ 3 / 16 := by
     have hpow : (2 ^ 6 : ℝ≥0) ≤ 2 ^ n := pow_le_pow_right₀ (by norm_num) hn6
     calc (12 : ℝ≥0) / 2 ^ n ≤ 12 / 2 ^ 6 := div_le_div_of_nonneg_left (by norm_num)
           (by norm_num) hpow
       _ = 3 / 16 := by norm_num
-  have hbound₁ : 2 * controlDecaySurface n
-      (Encryption.twoStageWrapperControlProfile k₁ s₁ c₁ d₁ B) + 12 / 2 ^ n ≤ 7 / 16 := by
-    have hε := hN₁ n ((le_max_left N₁ N₂).trans ((le_max_right 6 _).trans hn))
-    have hhalf : 2 * controlDecaySurface n
-        (Encryption.twoStageWrapperControlProfile k₁ s₁ c₁ d₁ B) ≤ 1 / 4 := by
+  have hbound : 2 * ε n (Encryption.twoStageWrapperControlProfile k₁ s₁ c₁ d₁ B) +
+      12 / 2 ^ n ≤ 7 / 16 := by
+    have hhalf : 2 * ε n (Encryption.twoStageWrapperControlProfile k₁ s₁ c₁ d₁ B) ≤ 1 / 4 := by
       calc _ ≤ 2 * (1 / (8 : ℝ≥0)) := mul_le_mul_of_nonneg_left hε zero_le
         _ = 1 / 4 := by norm_num
     calc _ ≤ 1 / 4 + 3 / 16 := add_le_add hhalf h12
       _ = 7 / 16 := by norm_num
-  have hbound₂ : 2 * stageBudgetDecaySurface n
+  exact ⟨hle.trans hbound, by norm_num⟩
+
+/-- Length-capped scalar Goldwasser–Micali `< 1` evaluation (`≤ 7 / 16 < 1` for `n ≥ n₀ ≥ 6`)
+under an abstract negligible `{ε}` and input-covering `maxLen`. -/
+private theorem gm_upTo_concrete_lt_one {gen : ℕ → ProbComp ModulusDesc}
+    {maxLen : ℕ → ℕ} (hmax : PolynomiallyBounded maxLen)
+    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
+    (_hcover : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, ∀ y < d.modulus,
+      (encQRInput (n, d.modulus, y)).length ≤ maxLen n)
+    {ε : ℕ → StageControlBudget → ℝ≥0}
+    (hneg : ∀ tapes states (steps : ℕ → ℕ), PolynomiallyBounded steps →
+      Negligible (fun n => ε n ⟨tapes, states, steps n⟩))
+    (hQRUpTo : Game.IndistinguishableWithin
+      (fun D k => qrRealGame (fun j => ProbComp.eval (gen j)) D k)
+      (fun D k => qrIdealGame (fun j => ProbComp.eval (gen j)) D k)
+      (fun k b D => WithinControlProfileUpTo encQRInput encBool maxLen k b
+        fun x => D x.1 x.2)
+      ε) :
+    ∃ n₀ ≥ 6, ∀ n ≥ n₀,
+      Encryption.advantage
+          (Encryption.game (GoldwasserMicali.textbookKeyGen gen)
+            GoldwasserMicali.encrypt gmFirstBitAdv) n ≤ 7 / 16 ∧
+        (7 / 16 : ℝ≥0) < 1 := by
+  obtain ⟨k₂, s₂, c₂, d₂, hup⟩ :=
+    GoldwasserMicali.indcpaControlWithin_upTo_textbookGoldwasserMicali hsize hQRUpTo
+  obtain ⟨-, -, -, -, -, -, hmake⟩ := firstBitAdv_stageControl encBool false true
+  obtain ⟨makeBudget, hBud, hpolyBud⟩ := hmake c₂ d₂ hmax
+  have hnegBud : Negligible fun n =>
+      ε n (Encryption.twoStageWrapperControlBudget k₂ s₂ c₂ d₂ (makeBudget n) (maxLen n)) := by
+    have hEq :
+        (fun n => ε n
+          (Encryption.twoStageWrapperControlBudget k₂ s₂ c₂ d₂ (makeBudget n) (maxLen n))) =
+        fun n => ε n
+          ⟨(makeBudget 0).choose.tapes + (makeBudget 0).guess.tapes + k₂,
+            (makeBudget 0).choose.states + (makeBudget 0).guess.states + s₂,
+            (Encryption.twoStageWrapperControlBudget k₂ s₂ c₂ d₂ (makeBudget n)
+              (maxLen n)).steps⟩ := by
+      funext n
+      exact congrArg (ε n) (by
+        simp only [Encryption.twoStageWrapperControlBudget, (hBud n).2.2.1, (hBud n).2.2.2.1,
+          (hBud n).2.2.2.2.1, (hBud n).2.2.2.2.2.1])
+    rw [hEq]
+    exact hneg ((makeBudget 0).choose.tapes + (makeBudget 0).guess.tapes + k₂)
+      ((makeBudget 0).choose.states + (makeBudget 0).guess.states + s₂) _ (hpolyBud k₂ s₂)
+  obtain ⟨N, hN⟩ := eventually_le_one_div_of_negligible hnegBud (k := 8) (by decide)
+  refine ⟨max 6 N, le_max_left _ _, fun n hn => ?_⟩
+  have hn6 : 6 ≤ n := (le_max_left 6 N).trans hn
+  have hle := hup n (makeBudget n) gmFirstBitAdv (hBud n).2.2.2.2.2.2
+  have hε := hN n ((le_max_right 6 N).trans hn)
+  have h12 : (12 : ℝ≥0) / 2 ^ n ≤ 3 / 16 := by
+    have hpow : (2 ^ 6 : ℝ≥0) ≤ 2 ^ n := pow_le_pow_right₀ (by norm_num) hn6
+    calc (12 : ℝ≥0) / 2 ^ n ≤ 12 / 2 ^ 6 := div_le_div_of_nonneg_left (by norm_num)
+          (by norm_num) hpow
+      _ = 3 / 16 := by norm_num
+  have hbound : 2 * ε n
       (Encryption.twoStageWrapperControlBudget k₂ s₂ c₂ d₂ (makeBudget n) (maxLen n)) +
       12 / 2 ^ n ≤ 7 / 16 := by
-    have hε := hN₂ n ((le_max_right N₁ N₂).trans ((le_max_right 6 _).trans hn))
-    have hhalf : 2 * stageBudgetDecaySurface n
+    have hhalf : 2 * ε n
         (Encryption.twoStageWrapperControlBudget k₂ s₂ c₂ d₂ (makeBudget n) (maxLen n)) ≤
         1 / 4 := by
       calc _ ≤ 2 * (1 / (8 : ℝ≥0)) := mul_le_mul_of_nonneg_left hε zero_le
         _ = 1 / 4 := by norm_num
     calc _ ≤ 1 / 4 + 3 / 16 := add_le_add hhalf h12
       _ = 7 / 16 := by norm_num
-  have _ := hle₂.trans hbound₂
-  exact ⟨hle₁.trans hbound₁, by norm_num⟩
+  exact ⟨hle.trans hbound, by norm_num⟩
 
-/-- Paillier concrete `< 1` regime evaluation along `controlDecaySurface` and
-`stageBudgetDecaySurface` on `paillierScaleGen bigGen` (matching `d113_127` through `n = 7`),
-obtaining advantage `≤ 21 / 64 < 1` for all `n ≥ n₀` (`n₀ ≥ 7`) on `paillierFirstBitAdv`. -/
-private theorem paillier_concrete_lt_one {bigGen : ℕ → ProbComp BalancedModulus.Desc}
-    {maxLen : ℕ → ℕ} (hmax : PolynomiallyBounded maxLen)
-    (hbig : ∀ k > 7, ∀ d ∈ (ProbComp.eval (bigGen k)).support, k ≤ d.p.size ∧ k ≤ d.q.size)
+/-- Paillier finite-control `< 1` evaluation (`≤ 21 / 64 < 1` for `n ≥ n₀ ≥ 7`) for
+`paillierFirstBitAdv` under an abstract negligible `{ε}`. -/
+private theorem paillier_concrete_lt_one {gen : ℕ → ProbComp BalancedModulus.Desc}
+    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
+    {ε : ℕ → ControlProfile → ℝ≥0}
+    (hneg : ∀ b : ControlProfile, PolynomiallyBounded b.profile → Negligible (fun n => ε n b))
     (hDCR : Game.IndistinguishableWithin
-      (dcrRealGame fun k => ProbComp.eval (paillierScaleGen bigGen k))
-      (dcrRandomGame fun k => ProbComp.eval (paillierScaleGen bigGen k))
-      Paillier.WithinDCRControl controlDecaySurface)
-    (hDCRUpTo : Game.IndistinguishableWithin
-      (dcrRealGame fun k => ProbComp.eval (paillierScaleGen bigGen k))
-      (dcrRandomGame fun k => ProbComp.eval (paillierScaleGen bigGen k))
-      (fun k b D => WithinControlProfileUpTo encModulusChallengeInput encBool maxLen k b
-        fun x => D x.1 x.2)
-      stageBudgetDecaySurface) :
+      (dcrRealGame fun k => ProbComp.eval (gen k))
+      (dcrRandomGame fun k => ProbComp.eval (gen k))
+      Paillier.WithinDCRControl ε) :
     ∃ n₀ ≥ 7, ∀ n ≥ n₀,
       Encryption.advantage
-          (Encryption.gameOn Paillier.validMessages (Paillier.keyGen (paillierScaleGen bigGen))
+          (Encryption.gameOn Paillier.validMessages (Paillier.keyGen gen)
             Paillier.encrypt paillierFirstBitAdv) n ≤ 21 / 64 ∧
         (21 / 64 : ℝ≥0) < 1 := by
-  have hsize := paillierScaleGen_size hbig
   obtain ⟨k₁, s₁, c₁, d₁, hprof⟩ := Paillier.indcpaControlWithin_paillier hsize hDCR
-  obtain ⟨k₂, s₂, c₂, d₂, hup⟩ := Paillier.indcpaControlWithin_upTo_paillier hsize hDCRUpTo
-  obtain ⟨B, hbC, hbG, -, -, hB, hmake⟩ := firstBitAdv_stageControl encNat 0 1
-  obtain ⟨makeBudget, hBud, hnegBud⟩ := hmake c₂ d₂ hmax
-  have hnegProf : Negligible fun n => controlDecaySurface n
-      (Encryption.twoStageWrapperControlProfile k₁ s₁ c₁ d₁ B) :=
-    negligible_controlDecaySurface _ (Encryption.polynomiallyBounded_twoStageWrapperSteps hbC hbG)
-  obtain ⟨N₁, hN₁⟩ := eventually_le_one_div_of_negligible hnegProf (k := 8) (by decide)
-  obtain ⟨N₂, hN₂⟩ := eventually_le_one_div_of_negligible (hnegBud k₂ s₂) (k := 8) (by decide)
-  refine ⟨max 7 (max N₁ N₂), le_max_left _ _, fun n hn => ?_⟩
-  have hn7 : 7 ≤ n := (le_max_left 7 (max N₁ N₂)).trans hn
-  have hle₁ := hprof n B paillierFirstBitAdv (hB n)
-  have hle₂ := hup n (makeBudget n) paillierFirstBitAdv (hBud n).2.2
+  obtain ⟨B, hbC, hbG, -, -, hB, -⟩ := firstBitAdv_stageControl encNat 0 1
+  have hnegProf : Negligible fun n =>
+      ε n (Encryption.twoStageWrapperControlProfile k₁ s₁ c₁ d₁ B) :=
+    hneg _ (Encryption.polynomiallyBounded_twoStageWrapperSteps hbC hbG)
+  obtain ⟨N, hN⟩ := eventually_le_one_div_of_negligible hnegProf (k := 8) (by decide)
+  refine ⟨max 7 N, le_max_left _ _, fun n hn => ?_⟩
+  have hn7 : 7 ≤ n := (le_max_left 7 N).trans hn
+  have hle := hprof n B paillierFirstBitAdv (hB n)
+  have hε := hN n ((le_max_right 7 N).trans hn)
   have h10 : (10 : ℝ≥0) / 2 ^ n ≤ 5 / 64 := by
     have hpow : (2 ^ 7 : ℝ≥0) ≤ 2 ^ n := pow_le_pow_right₀ (by norm_num) hn7
     calc (10 : ℝ≥0) / 2 ^ n ≤ 10 / 2 ^ 7 := div_le_div_of_nonneg_left (by norm_num)
           (by norm_num) hpow
       _ = 5 / 64 := by norm_num
-  have hbound₁ : 2 * controlDecaySurface n
-      (Encryption.twoStageWrapperControlProfile k₁ s₁ c₁ d₁ B) + 10 / 2 ^ n ≤ 21 / 64 := by
-    have hε := hN₁ n ((le_max_left N₁ N₂).trans ((le_max_right 7 _).trans hn))
-    have hhalf : 2 * controlDecaySurface n
-        (Encryption.twoStageWrapperControlProfile k₁ s₁ c₁ d₁ B) ≤ 1 / 4 := by
+  have hbound : 2 * ε n (Encryption.twoStageWrapperControlProfile k₁ s₁ c₁ d₁ B) +
+      10 / 2 ^ n ≤ 21 / 64 := by
+    have hhalf : 2 * ε n (Encryption.twoStageWrapperControlProfile k₁ s₁ c₁ d₁ B) ≤ 1 / 4 := by
       calc _ ≤ 2 * (1 / (8 : ℝ≥0)) := mul_le_mul_of_nonneg_left hε zero_le
         _ = 1 / 4 := by norm_num
     calc _ ≤ 1 / 4 + 5 / 64 := add_le_add hhalf h10
       _ = 21 / 64 := by norm_num
-  have hbound₂ : 2 * stageBudgetDecaySurface n
+  exact ⟨hle.trans hbound, by norm_num⟩
+
+/-- Length-capped scalar Paillier `< 1` evaluation (`≤ 21 / 64 < 1` for `n ≥ n₀ ≥ 7`) under an
+abstract negligible `{ε}` and input-covering `maxLen`. -/
+private theorem paillier_upTo_concrete_lt_one {gen : ℕ → ProbComp BalancedModulus.Desc}
+    {maxLen : ℕ → ℕ} (hmax : PolynomiallyBounded maxLen)
+    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
+    (_hcover : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, ∀ y < d.modulus ^ 2,
+      (encModulusChallengeInput (n, d.modulus, y)).length ≤ maxLen n)
+    {ε : ℕ → StageControlBudget → ℝ≥0}
+    (hneg : ∀ tapes states (steps : ℕ → ℕ), PolynomiallyBounded steps →
+      Negligible (fun n => ε n ⟨tapes, states, steps n⟩))
+    (hDCRUpTo : Game.IndistinguishableWithin
+      (dcrRealGame fun k => ProbComp.eval (gen k))
+      (dcrRandomGame fun k => ProbComp.eval (gen k))
+      (fun k b D => WithinControlProfileUpTo encModulusChallengeInput encBool maxLen k b
+        fun x => D x.1 x.2)
+      ε) :
+    ∃ n₀ ≥ 7, ∀ n ≥ n₀,
+      Encryption.advantage
+          (Encryption.gameOn Paillier.validMessages (Paillier.keyGen gen)
+            Paillier.encrypt paillierFirstBitAdv) n ≤ 21 / 64 ∧
+        (21 / 64 : ℝ≥0) < 1 := by
+  obtain ⟨k₂, s₂, c₂, d₂, hup⟩ := Paillier.indcpaControlWithin_upTo_paillier hsize hDCRUpTo
+  obtain ⟨-, -, -, -, -, -, hmake⟩ := firstBitAdv_stageControl encNat 0 1
+  obtain ⟨makeBudget, hBud, hpolyBud⟩ := hmake c₂ d₂ hmax
+  have hnegBud : Negligible fun n =>
+      ε n (Encryption.twoStageWrapperControlBudget k₂ s₂ c₂ d₂ (makeBudget n) (maxLen n)) := by
+    have hEq :
+        (fun n => ε n
+          (Encryption.twoStageWrapperControlBudget k₂ s₂ c₂ d₂ (makeBudget n) (maxLen n))) =
+        fun n => ε n
+          ⟨(makeBudget 0).choose.tapes + (makeBudget 0).guess.tapes + k₂,
+            (makeBudget 0).choose.states + (makeBudget 0).guess.states + s₂,
+            (Encryption.twoStageWrapperControlBudget k₂ s₂ c₂ d₂ (makeBudget n)
+              (maxLen n)).steps⟩ := by
+      funext n
+      exact congrArg (ε n) (by
+        simp only [Encryption.twoStageWrapperControlBudget, (hBud n).2.2.1, (hBud n).2.2.2.1,
+          (hBud n).2.2.2.2.1, (hBud n).2.2.2.2.2.1])
+    rw [hEq]
+    exact hneg ((makeBudget 0).choose.tapes + (makeBudget 0).guess.tapes + k₂)
+      ((makeBudget 0).choose.states + (makeBudget 0).guess.states + s₂) _ (hpolyBud k₂ s₂)
+  obtain ⟨N, hN⟩ := eventually_le_one_div_of_negligible hnegBud (k := 8) (by decide)
+  refine ⟨max 7 N, le_max_left _ _, fun n hn => ?_⟩
+  have hn7 : 7 ≤ n := (le_max_left 7 N).trans hn
+  have hle := hup n (makeBudget n) paillierFirstBitAdv (hBud n).2.2.2.2.2.2
+  have hε := hN n ((le_max_right 7 N).trans hn)
+  have h10 : (10 : ℝ≥0) / 2 ^ n ≤ 5 / 64 := by
+    have hpow : (2 ^ 7 : ℝ≥0) ≤ 2 ^ n := pow_le_pow_right₀ (by norm_num) hn7
+    calc (10 : ℝ≥0) / 2 ^ n ≤ 10 / 2 ^ 7 := div_le_div_of_nonneg_left (by norm_num)
+          (by norm_num) hpow
+      _ = 5 / 64 := by norm_num
+  have hbound : 2 * ε n
       (Encryption.twoStageWrapperControlBudget k₂ s₂ c₂ d₂ (makeBudget n) (maxLen n)) +
       10 / 2 ^ n ≤ 21 / 64 := by
-    have hε := hN₂ n ((le_max_right N₁ N₂).trans ((le_max_right 7 _).trans hn))
-    have hhalf : 2 * stageBudgetDecaySurface n
+    have hhalf : 2 * ε n
         (Encryption.twoStageWrapperControlBudget k₂ s₂ c₂ d₂ (makeBudget n) (maxLen n)) ≤
         1 / 4 := by
       calc _ ≤ 2 * (1 / (8 : ℝ≥0)) := mul_le_mul_of_nonneg_left hε zero_le
         _ = 1 / 4 := by norm_num
     calc _ ≤ 1 / 4 + 5 / 64 := add_le_add hhalf h10
       _ = 21 / 64 := by norm_num
-  have _ := hle₂.trans hbound₂
-  exact ⟨hle₁.trans hbound₁, by norm_num⟩
+  exact ⟨hle.trans hbound, by norm_num⟩
 
-/-- Cramer–Shoup concrete `< 1` regime evaluation along `controlDecaySurface` on
-`schnorrScaleDesc bigD` (matching `d359` through `n = 8` and growing order `≥ 2 ^ n` thereafter),
-with explicit keyed hash `csTestHash`, `SchnorrGroup.isElem`, and checked witness `csFirstBitAdv`,
-exercising both `of_reduction_le` and `of_baseDDH_reduction_le`. -/
-private theorem cramerShoup_concrete_lt_one {bigD : ℕ → schnorrGroups.Desc}
-    (hbig : ∀ k > 8, 2 ^ k ≤ schnorrGroups.order (bigD k))
-    (hDDH : Game.IndistinguishableWithin
-      (schnorrGroups.ddhRealGame fun n => PMF.pure (schnorrScaleDesc bigD n))
-      (schnorrGroups.ddhRandomGame fun n => PMF.pure (schnorrScaleDesc bigD n))
-      (PrimeOrderGroupFamily.WithinDDHControl schnorrGroups) controlDecaySurface)
+/-- Cramer–Shoup finite-control `< 1` evaluation
+(`indcca2ControlWithin_cramerShoup_of_reduction_le`)
+over an abstract group family schedule `d` (`179 ≤ m n ≤ order (d n)`), keyed hash `csTestHash`,
+`SchnorrGroup.isElem`, checked witness `csFirstBitAdv`, and abstract negligible `{εDDH, εCR}`. -/
+private theorem cramerShoup_concrete_lt_one {d : ℕ → schnorrGroups.Desc}
+    {m : ℕ → ℕ} (hm0 : ∀ n, 0 < m n) (hm179 : ∀ n, 179 ≤ m n)
+    (hm : ∀ n, m n ≤ schnorrGroups.order (d n))
+    {εDDH εCR : ℕ → ControlProfile → ℝ≥0}
+    (hnegDDH : ∀ b : ControlProfile, PolynomiallyBounded b.profile →
+      Negligible (fun n => εDDH n b))
+    (hnegCR : ∀ b : ControlProfile, PolynomiallyBounded b.profile →
+      Negligible (fun n => εCR n b))
     (hDDHWithKey : Game.IndistinguishableWithin
-      (schnorrGroups.withKey.ddhRealGame
-        (schnorrGroups.withKeySetup (fun n => PMF.pure (schnorrScaleDesc bigD n)) id))
+      (schnorrGroups.withKey.ddhRealGame (schnorrGroups.withKeySetup (fun n => PMF.pure (d n)) id))
       (schnorrGroups.withKey.ddhRandomGame
-        (schnorrGroups.withKeySetup (fun n => PMF.pure (schnorrScaleDesc bigD n)) id))
-      (PrimeOrderGroupFamily.WithinDDHControl schnorrGroups.withKey) controlDecaySurface)
+        (schnorrGroups.withKeySetup (fun n => PMF.pure (d n)) id))
+      (PrimeOrderGroupFamily.WithinDDHControl schnorrGroups.withKey) εDDH)
     (hCR : Game.SuccWithin
-      (collisionGameFor
-        (schnorrGroups.withKeySetup (fun n => PMF.pure (schnorrScaleDesc bigD n)) id)
+      (collisionGameFor (schnorrGroups.withKeySetup (fun n => PMF.pure (d n)) id)
         (schnorrGroups.withKey.cramerShoupHashMod csTestHash)
         fun _ => schnorrGroups.withKey.isCramerShoupHashInput false
           (schnorrGroups.isElemWithKey SchnorrGroup.isElem))
-      (WithinCollisionControl schnorrGroups.withKey.encDesc) controlDecaySurface) :
+      (WithinCollisionControl schnorrGroups.withKey.encDesc) εCR) :
     ∃ n₀ ≥ 8, ∀ n ≥ n₀,
       Game.advantage
           (ProbComp.eval (Encryption.cca2GameOn
-            (schnorrGroups.cramerShoupValid SchnorrGroup.isElem (schnorrScaleDesc bigD))
-            encBits (schnorrGroups.cramerShoupKeyGenProb (schnorrScaleDesc bigD) id)
-            (schnorrGroups.cramerShoupEncryptProb csTestHash (schnorrScaleDesc bigD))
-            (schnorrGroups.cramerShoupDecryptOpt csTestHash SchnorrGroup.isElem
-              (schnorrScaleDesc bigD))
+            (schnorrGroups.cramerShoupValid SchnorrGroup.isElem d)
+            encBits (schnorrGroups.cramerShoupKeyGenProb d id)
+            (schnorrGroups.cramerShoupEncryptProb csTestHash d)
+            (schnorrGroups.cramerShoupDecryptOpt csTestHash SchnorrGroup.isElem d)
             csFirstBitAdv false n))
           (ProbComp.eval (Encryption.cca2GameOn
-            (schnorrGroups.cramerShoupValid SchnorrGroup.isElem (schnorrScaleDesc bigD))
-            encBits (schnorrGroups.cramerShoupKeyGenProb (schnorrScaleDesc bigD) id)
-            (schnorrGroups.cramerShoupEncryptProb csTestHash (schnorrScaleDesc bigD))
-            (schnorrGroups.cramerShoupDecryptOpt csTestHash SchnorrGroup.isElem
-              (schnorrScaleDesc bigD))
+            (schnorrGroups.cramerShoupValid SchnorrGroup.isElem d)
+            encBits (schnorrGroups.cramerShoupKeyGenProb d id)
+            (schnorrGroups.cramerShoupEncryptProb csTestHash d)
+            (schnorrGroups.cramerShoupDecryptOpt csTestHash SchnorrGroup.isElem d)
             csFirstBitAdv true n)) ≤
           (1 : ℝ≥0) / 4 + 2 / 179 + 29 / 128 ∧
         (1 : ℝ≥0) / 4 + 2 / 179 + 29 / 128 < 1 := by
-  have hkeyLen : ComputableInPolyTime (id : ℕ → ℕ) encUnary encUnary :=
-    ComputableInPolyTime.of_eq fun _ => rfl
-  have hm := schnorrScaleOrder_le hbig
   have hdirect := schnorrGroups.indcca2ControlWithin_cramerShoup_of_reduction_le
-    SchnorrGroup.isElem_eq_true_iff (schnorrScaleDesc bigD) id hDDHWithKey hCR
-    schnorrScaleOrder_pos hm
-  obtain ⟨kGlue, sGlue, c, dGlue, hbase⟩ :=
-    schnorrGroups.indcca2ControlWithin_cramerShoup_of_baseDDH_reduction_le
-      SchnorrGroup.isElem_eq_true_iff (schnorrScaleDesc bigD) hkeyLen hDDH hCR
-      schnorrScaleOrder_pos hm
+    SchnorrGroup.isElem_eq_true_iff d id hDDHWithKey hCR hm0 hm
   obtain ⟨r, hq1, hq2, hrDDH, hrCR, hWithin⟩ :=
     csFirstBitAdv_withinCramerShoup computableInPolyTime_csTestHash
-  have hnegDDH : Negligible fun n => controlDecaySurface n r.ddh :=
-    negligible_controlDecaySurface _ hrDDH
-  have hnegCR : Negligible fun n => controlDecaySurface n r.collision :=
-    negligible_controlDecaySurface _ hrCR
-  have hnegBase : Negligible fun n => controlDecaySurface n
-      (PrimeOrderGroupFamily.ddhSampleKeyControlProfile kGlue sGlue c dGlue r.ddh) :=
-    negligible_controlDecaySurface _
-      (PrimeOrderGroupFamily.polynomiallyBounded_ddhSampleKeySteps hrDDH)
-  obtain ⟨N₁, hN₁⟩ := eventually_le_one_div_of_negligible hnegDDH (k := 16) (by decide)
-  obtain ⟨N₂, hN₂⟩ := eventually_le_one_div_of_negligible hnegCR (k := 16) (by decide)
-  obtain ⟨N₃, hN₃⟩ := eventually_le_one_div_of_negligible hnegBase (k := 16) (by decide)
-  refine ⟨max 8 (max N₁ (max N₂ N₃)), le_max_left _ _, fun n hn => ?_⟩
+  have hnegDDH' : Negligible fun n => εDDH n r.ddh := hnegDDH _ hrDDH
+  have hnegCR' : Negligible fun n => εCR n r.collision := hnegCR _ hrCR
+  obtain ⟨N₁, hN₁⟩ := eventually_le_one_div_of_negligible hnegDDH' (k := 16) (by decide)
+  obtain ⟨N₂, hN₂⟩ := eventually_le_one_div_of_negligible hnegCR' (k := 16) (by decide)
+  refine ⟨max 8 (max N₁ N₂), le_max_left _ _, fun n hn => ?_⟩
   have hn8 : 8 ≤ n := (le_max_left 8 _).trans hn
   have hnN₁ : N₁ ≤ n := (le_max_left _ _).trans ((le_max_right 8 _).trans hn)
-  have hnN₂ : N₂ ≤ n :=
-    (le_max_left _ _).trans ((le_max_right _ _).trans ((le_max_right 8 _).trans hn))
-  have hnN₃ : N₃ ≤ n :=
-    (le_max_right _ _).trans ((le_max_right _ _).trans ((le_max_right 8 _).trans hn))
-  have hA := hWithin
-    (schnorrGroups.withKeySetup (fun n => PMF.pure (schnorrScaleDesc bigD n)) id) n
-  have hle₁ := hdirect n r csFirstBitAdv hA
-  have hle₂ := hbase n r csFirstBitAdv hA
-  have hmDiv : ((2 * r.q1 + 2 * r.q2 + 2 : ℕ) : ℝ≥0) / (schnorrScaleOrder n : ℝ≥0) ≤ 2 / 179 := by
+  have hnN₂ : N₂ ≤ n := (le_max_right _ _).trans ((le_max_right 8 _).trans hn)
+  have hA := hWithin (schnorrGroups.withKeySetup (fun n => PMF.pure (d n)) id) n
+  have hle := hdirect n r csFirstBitAdv hA
+  have hmDiv : ((2 * r.q1 + 2 * r.q2 + 2 : ℕ) : ℝ≥0) / (m n : ℝ≥0) ≤ 2 / 179 := by
     simp only [hq1, hq2]
-    have hge : (179 : ℝ≥0) ≤ (schnorrScaleOrder n : ℝ≥0) :=
-      Nat.cast_le.mpr (schnorrScaleOrder_ge_179 n)
-    calc ((2 * 0 + 2 * 0 + 2 : ℕ) : ℝ≥0) / (schnorrScaleOrder n : ℝ≥0)
-        = (2 : ℝ≥0) / (schnorrScaleOrder n : ℝ≥0) := by norm_num
+    have hge : (179 : ℝ≥0) ≤ (m n : ℝ≥0) := Nat.cast_le.mpr (hm179 n)
+    calc ((2 * 0 + 2 * 0 + 2 : ℕ) : ℝ≥0) / (m n : ℝ≥0)
+        = (2 : ℝ≥0) / (m n : ℝ≥0) := by norm_num
       _ ≤ 2 / 179 := div_le_div_of_nonneg_left (by norm_num) (by norm_num) hge
   have h58 : (58 : ℝ≥0) / 2 ^ n ≤ 29 / 128 := by
     have hpow : (2 ^ 8 : ℝ≥0) ≤ 2 ^ n := pow_le_pow_right₀ (by norm_num) hn8
     calc (58 : ℝ≥0) / 2 ^ n ≤ 58 / 2 ^ 8 := div_le_div_of_nonneg_left (by norm_num)
           (by norm_num) hpow
       _ = 29 / 128 := by norm_num
-  have hCRle : controlDecaySurface n r.collision ≤ 1 / (16 : ℝ≥0) := by simpa using hN₂ n hnN₂
-  have hbound₁ : PrimeOrderGroupFamily.cramerShoupConcreteBound
-      controlDecaySurface controlDecaySurface schnorrScaleOrder n r ≤
+  have hCRle : εCR n r.collision ≤ 1 / (16 : ℝ≥0) := by simpa using hN₂ n hnN₂
+  have hDle : εDDH n r.ddh ≤ 1 / (16 : ℝ≥0) := by simpa using hN₁ n hnN₁
+  have hbound : PrimeOrderGroupFamily.cramerShoupConcreteBound εDDH εCR m n r ≤
       1 / 4 + 2 / 179 + 29 / 128 := by
-    have hDle : controlDecaySurface n r.ddh ≤ 1 / (16 : ℝ≥0) := by simpa using hN₁ n hnN₁
     dsimp only [PrimeOrderGroupFamily.cramerShoupConcreteBound]
     calc _ ≤ 2 * (1 / (16 : ℝ≥0)) + 2 * (1 / (16 : ℝ≥0)) + 2 / 179 + 29 / 128 := by gcongr
       _ = 1 / 4 + 2 / 179 + 29 / 128 := by norm_num
-  have hbound₂ : PrimeOrderGroupFamily.cramerShoupConcreteBound
-      (fun n B => controlDecaySurface n
-        (PrimeOrderGroupFamily.ddhSampleKeyControlProfile kGlue sGlue c dGlue B))
-      controlDecaySurface schnorrScaleOrder n r ≤
-      1 / 4 + 2 / 179 + 29 / 128 := by
-    have hDle : controlDecaySurface n
-        (PrimeOrderGroupFamily.ddhSampleKeyControlProfile kGlue sGlue c dGlue r.ddh) ≤
-        1 / (16 : ℝ≥0) := by simpa using hN₃ n hnN₃
+  exact ⟨hle.trans hbound, by norm_num⟩
+
+/-- Cramer–Shoup finite-control `< 1` evaluation
+(`indcca2ControlWithin_cramerShoup_of_baseDDH_reduction_le`) from base-group DDH over an abstract
+group family schedule `d` (`179 ≤ m n ≤ order (d n)`) and abstract negligible `{εDDH, εCR}`. -/
+private theorem cramerShoup_baseDDH_concrete_lt_one {d : ℕ → schnorrGroups.Desc}
+    {m : ℕ → ℕ} (hm0 : ∀ n, 0 < m n) (hm179 : ∀ n, 179 ≤ m n)
+    (hm : ∀ n, m n ≤ schnorrGroups.order (d n))
+    {εDDH εCR : ℕ → ControlProfile → ℝ≥0}
+    (hnegDDH : ∀ b : ControlProfile, PolynomiallyBounded b.profile →
+      Negligible (fun n => εDDH n b))
+    (hnegCR : ∀ b : ControlProfile, PolynomiallyBounded b.profile →
+      Negligible (fun n => εCR n b))
+    (hDDH : Game.IndistinguishableWithin (schnorrGroups.ddhRealGame fun n => PMF.pure (d n))
+      (schnorrGroups.ddhRandomGame fun n => PMF.pure (d n))
+      (PrimeOrderGroupFamily.WithinDDHControl schnorrGroups) εDDH)
+    (hCR : Game.SuccWithin
+      (collisionGameFor (schnorrGroups.withKeySetup (fun n => PMF.pure (d n)) id)
+        (schnorrGroups.withKey.cramerShoupHashMod csTestHash)
+        fun _ => schnorrGroups.withKey.isCramerShoupHashInput false
+          (schnorrGroups.isElemWithKey SchnorrGroup.isElem))
+      (WithinCollisionControl schnorrGroups.withKey.encDesc) εCR) :
+    ∃ n₀ ≥ 8, ∀ n ≥ n₀,
+      Game.advantage
+          (ProbComp.eval (Encryption.cca2GameOn
+            (schnorrGroups.cramerShoupValid SchnorrGroup.isElem d)
+            encBits (schnorrGroups.cramerShoupKeyGenProb d id)
+            (schnorrGroups.cramerShoupEncryptProb csTestHash d)
+            (schnorrGroups.cramerShoupDecryptOpt csTestHash SchnorrGroup.isElem d)
+            csFirstBitAdv false n))
+          (ProbComp.eval (Encryption.cca2GameOn
+            (schnorrGroups.cramerShoupValid SchnorrGroup.isElem d)
+            encBits (schnorrGroups.cramerShoupKeyGenProb d id)
+            (schnorrGroups.cramerShoupEncryptProb csTestHash d)
+            (schnorrGroups.cramerShoupDecryptOpt csTestHash SchnorrGroup.isElem d)
+            csFirstBitAdv true n)) ≤
+          (1 : ℝ≥0) / 4 + 2 / 179 + 29 / 128 ∧
+        (1 : ℝ≥0) / 4 + 2 / 179 + 29 / 128 < 1 := by
+  have hkeyLen : ComputableInPolyTime (id : ℕ → ℕ) encUnary encUnary :=
+    ComputableInPolyTime.of_eq fun _ => rfl
+  obtain ⟨kGlue, sGlue, c, dGlue, hbase⟩ :=
+    schnorrGroups.indcca2ControlWithin_cramerShoup_of_baseDDH_reduction_le
+      SchnorrGroup.isElem_eq_true_iff d hkeyLen hDDH hCR hm0 hm
+  obtain ⟨r, hq1, hq2, hrDDH, hrCR, hWithin⟩ :=
+    csFirstBitAdv_withinCramerShoup computableInPolyTime_csTestHash
+  have hnegBase : Negligible fun n =>
+      εDDH n (PrimeOrderGroupFamily.ddhSampleKeyControlProfile kGlue sGlue c dGlue r.ddh) :=
+    hnegDDH _ (PrimeOrderGroupFamily.polynomiallyBounded_ddhSampleKeySteps hrDDH)
+  have hnegCR' : Negligible fun n => εCR n r.collision := hnegCR _ hrCR
+  obtain ⟨N₁, hN₁⟩ := eventually_le_one_div_of_negligible hnegBase (k := 16) (by decide)
+  obtain ⟨N₂, hN₂⟩ := eventually_le_one_div_of_negligible hnegCR' (k := 16) (by decide)
+  refine ⟨max 8 (max N₁ N₂), le_max_left _ _, fun n hn => ?_⟩
+  have hn8 : 8 ≤ n := (le_max_left 8 _).trans hn
+  have hnN₁ : N₁ ≤ n := (le_max_left _ _).trans ((le_max_right 8 _).trans hn)
+  have hnN₂ : N₂ ≤ n := (le_max_right _ _).trans ((le_max_right 8 _).trans hn)
+  have hA := hWithin (schnorrGroups.withKeySetup (fun n => PMF.pure (d n)) id) n
+  have hle := hbase n r csFirstBitAdv hA
+  have hmDiv : ((2 * r.q1 + 2 * r.q2 + 2 : ℕ) : ℝ≥0) / (m n : ℝ≥0) ≤ 2 / 179 := by
+    simp only [hq1, hq2]
+    have hge : (179 : ℝ≥0) ≤ (m n : ℝ≥0) := Nat.cast_le.mpr (hm179 n)
+    calc ((2 * 0 + 2 * 0 + 2 : ℕ) : ℝ≥0) / (m n : ℝ≥0)
+        = (2 : ℝ≥0) / (m n : ℝ≥0) := by norm_num
+      _ ≤ 2 / 179 := div_le_div_of_nonneg_left (by norm_num) (by norm_num) hge
+  have h58 : (58 : ℝ≥0) / 2 ^ n ≤ 29 / 128 := by
+    have hpow : (2 ^ 8 : ℝ≥0) ≤ 2 ^ n := pow_le_pow_right₀ (by norm_num) hn8
+    calc (58 : ℝ≥0) / 2 ^ n ≤ 58 / 2 ^ 8 := div_le_div_of_nonneg_left (by norm_num)
+          (by norm_num) hpow
+      _ = 29 / 128 := by norm_num
+  have hCRle : εCR n r.collision ≤ 1 / (16 : ℝ≥0) := by simpa using hN₂ n hnN₂
+  have hDle :
+      εDDH n (PrimeOrderGroupFamily.ddhSampleKeyControlProfile kGlue sGlue c dGlue r.ddh) ≤
+        1 / (16 : ℝ≥0) := by simpa using hN₁ n hnN₁
+  have hbound : PrimeOrderGroupFamily.cramerShoupConcreteBound
+      (fun n B => εDDH n (PrimeOrderGroupFamily.ddhSampleKeyControlProfile kGlue sGlue c dGlue B))
+      εCR m n r ≤ 1 / 4 + 2 / 179 + 29 / 128 := by
     dsimp only [PrimeOrderGroupFamily.cramerShoupConcreteBound]
     calc _ ≤ 2 * (1 / (16 : ℝ≥0)) + 2 * (1 / (16 : ℝ≥0)) + 2 / 179 + 29 / 128 := by gcongr
       _ = 1 / 4 + 2 / 179 + 29 / 128 := by norm_num
-  have _ := hle₂.trans hbound₂
-  exact ⟨hle₁.trans hbound₁, by norm_num⟩
+  exact ⟨hle.trans hbound, by norm_num⟩
 
 /-! ### Finite-control `#5285` non-vacuity and sharp refutation -/
 
@@ -657,17 +785,13 @@ private theorem zero_states_nonvacuity
     (n : ℕ) (Dqr : ℕ → ℕ × ℕ → ProbComp Bool) (Ddcr : ℕ → ℕ × ℕ → ProbComp Bool)
     (Dddh : schnorrGroups.DDHDistinguisher) (finder : CollisionFinderFor Param)
     (B : Encryption.StageControlProfile) (hB : B.choose.states = 0)
-    (adv : Encryption.Adversary)
-    {bLarge : ControlProfile} (hlarge : 2 ^ 6 ≤ bLarge.tapes + bLarge.states + bLarge.profile 6)
-    {sb : StageControlBudget} (hbigB : 2 ^ 7 ≤ sb.tapes + sb.states + sb.steps) :
+    (adv : Encryption.Adversary) :
     ¬ ComputesInControlTimeOn input output b.tapes 0 t prog ∧
       ¬ GoldwasserMicali.WithinQRControl n b Dqr ∧
       ¬ Paillier.WithinDCRControl n b Ddcr ∧
       ¬ PrimeOrderGroupFamily.WithinDDHControl schnorrGroups n b Dddh ∧
       ¬ WithinCollisionControl encParam n b finder ∧
-      ¬ Encryption.WithinStageControl encBool n B adv ∧
-      (1 : ℝ≥0) ≤ controlDecaySurface 6 bLarge ∧
-      (1 : ℝ≥0) ≤ stageBudgetDecaySurface 7 sb :=
+      ¬ Encryption.WithinStageControl encBool n B adv :=
   ⟨not_computesInControlTimeOn_zero_states,
     fun h => by rw [GoldwasserMicali.WithinQRControl, WithinControlProfile, hb] at h
                 exact not_computesInControlTimeOn_zero_states h,
@@ -678,9 +802,7 @@ private theorem zero_states_nonvacuity
     fun h => by rw [WithinCollisionControl, WithinControlProfile, hb] at h
                 exact not_computesInControlTimeOn_zero_states h,
     fun ⟨h, _⟩ => by rw [WithinControlProfile, hB] at h
-                     exact not_computesInControlTimeOn_zero_states h,
-    one_le_controlDecaySurface hlarge,
-    one_le_stageBudgetDecaySurface hbigB⟩
+                     exact not_computesInControlTimeOn_zero_states h⟩
 
 /-- Fixed modulus `d127` breaks finite-control `WithinQRControl` security at threshold `1 / 2` via
 `factorToQR` and `Game.IndistinguishableWithin.not_of_lt`. -/
@@ -709,7 +831,7 @@ private theorem qrControlWithin_not_indistinguishableWithin_half :
   rw [hsucc]
   norm_num
 
-/-! ### Asymptotic recovery smoke checks along `controlDecaySurface` -/
+/-! ### Asymptotic recovery smoke checks along abstract `{ε}` -/
 
 private theorem asymptotic_recovery_smoke_checks
     {genGm : ℕ → ProbComp ModulusDesc}
@@ -718,19 +840,28 @@ private theorem asymptotic_recovery_smoke_checks
     {Param : Type} {Digest : Param → Type} [∀ d, DecidableEq (Digest d)]
     {encParam : Param ↪ List Bool} {setupCR : ℕ → PMF Param}
     {H : (d : Param) → List Bool → Digest d} {valid : ℕ → Param → List Bool → Bool}
+    {εQR εDCR εDDH εCR : ℕ → ControlProfile → ℝ≥0}
+    (hnegQR : ∀ b : ControlProfile, PolynomiallyBounded b.profile →
+      Negligible (fun n => εQR n b))
+    (hnegDCR : ∀ b : ControlProfile, PolynomiallyBounded b.profile →
+      Negligible (fun n => εDCR n b))
+    (hnegDDH : ∀ b : ControlProfile, PolynomiallyBounded b.profile →
+      Negligible (fun n => εDDH n b))
+    (hnegCR : ∀ b : ControlProfile, PolynomiallyBounded b.profile →
+      Negligible (fun n => εCR n b))
     (hsizeGm : ∀ n, ∀ d ∈ (ProbComp.eval (genGm n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
     (hQR : Game.IndistinguishableWithin (qrRealGame fun k => ProbComp.eval (genGm k))
       (qrIdealGame fun k => ProbComp.eval (genGm k))
-      GoldwasserMicali.WithinQRControl controlDecaySurface)
+      GoldwasserMicali.WithinQRControl εQR)
     (hsizeP : ∀ n, ∀ d ∈ (ProbComp.eval (genPaillier n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
     (hDCR : Game.IndistinguishableWithin (dcrRealGame fun n => ProbComp.eval (genPaillier n))
       (dcrRandomGame fun n => ProbComp.eval (genPaillier n))
-      Paillier.WithinDCRControl controlDecaySurface)
+      Paillier.WithinDCRControl εDCR)
     (hDDH : Game.IndistinguishableWithin (schnorrGroups.ddhRealGame setupGroup)
       (schnorrGroups.ddhRandomGame setupGroup)
-      (PrimeOrderGroupFamily.WithinDDHControl schnorrGroups) controlDecaySurface)
+      (PrimeOrderGroupFamily.WithinDDHControl schnorrGroups) εDDH)
     (hCR : Game.SuccWithin (collisionGameFor setupCR H valid)
-      (WithinCollisionControl encParam) controlDecaySurface) :
+      (WithinCollisionControl encParam) εCR) :
     Encryption.INDCPA (GoldwasserMicali.textbookKeyGen genGm) GoldwasserMicali.encrypt ∧
       QuadraticResiduosityHard (fun k => ProbComp.eval (genGm k)) ∧
       Encryption.INDCPAOn Paillier.validMessages encNat (Paillier.keyGen genPaillier)
@@ -738,13 +869,11 @@ private theorem asymptotic_recovery_smoke_checks
       DCR (fun n => ProbComp.eval (genPaillier n)) ∧
       schnorrGroups.DDH setupGroup ∧
       CollisionResistantForOn encParam setupCR H valid :=
-  ⟨GoldwasserMicali.indcpa_textbookGoldwasserMicali_of_controlWithin hsizeGm hQR
-      negligible_controlDecaySurface,
-    GoldwasserMicali.quadraticResiduosityHard_of_controlWithin hQR
-      negligible_controlDecaySurface,
-    Paillier.indcpaOn_paillier_of_controlWithin hsizeP hDCR negligible_controlDecaySurface,
-    Paillier.dcr_of_controlWithin hDCR negligible_controlDecaySurface,
-    PrimeOrderGroupFamily.ddh_of_controlWithin hDDH negligible_controlDecaySurface,
-    collisionResistantForOn_of_controlWithin hCR negligible_controlDecaySurface⟩
+  ⟨GoldwasserMicali.indcpa_textbookGoldwasserMicali_of_controlWithin hsizeGm hQR hnegQR,
+    GoldwasserMicali.quadraticResiduosityHard_of_controlWithin hQR hnegQR,
+    Paillier.indcpaOn_paillier_of_controlWithin hsizeP hDCR hnegDCR,
+    Paillier.dcr_of_controlWithin hDCR hnegDCR,
+    PrimeOrderGroupFamily.ddh_of_controlWithin hDDH hnegDDH,
+    collisionResistantForOn_of_controlWithin hCR hnegCR⟩
 
 end CslibFrontierTests.Crypto.ConcretePkeSuite

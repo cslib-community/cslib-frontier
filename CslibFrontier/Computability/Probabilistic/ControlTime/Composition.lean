@@ -15,7 +15,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Run
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Composition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ExtendTapes
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.OutputPrefix
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.QueryTake
 import CslibFrontier.Computability.Probabilistic.PPT.Clock
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Probability.PMF.Bind

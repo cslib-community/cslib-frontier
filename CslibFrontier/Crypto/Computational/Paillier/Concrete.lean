@@ -56,7 +56,7 @@ strict-PPT asymptotic security (`dcr_of_controlWithin`, `indcpaOn_paillier_of_co
   Definition 15.10 and Theorem 15.13.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.Paillier
 
