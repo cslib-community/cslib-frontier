@@ -9,14 +9,15 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.State
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.LeafStep
+public import CslibFrontier.Computability.WordRAM.LoopPrefix
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 
 /-!
 # Base case of the actual native Strassen traversal induction
 
 A ready scalar frame executes its real native leaf iteration and returns to the parent or
-finishes the root. The continuation form accounts for the enclosing native loop overhead;
-the final root theorem closes it with the proved zero active flag and the charged loop exit.
+finishes the root. Its loop prefix charges the guard, body and back-jump. The root theorem
+uses the resulting zero active flag to charge the final loop exit.
 All arithmetic and frame fits follow from original scalar/pointer envelopes.
 -/
 
@@ -37,8 +38,7 @@ theorem exec_ready_zero {w p A B a b out scratch frames frame : ℕ}
     (hmag : GenericRAM.Signed.Fits w (magnitudeBound p A B 0 : ℤ))
     (haddr : Fits (w + 2) (addressBound frames frame 0)) :
     ∃ y, NodeResult p 0 out scratch frames frame u v x y ∧
-      ∀ z T, ExecWithin (w + 2) controller y z T →
-        ExecWithin (w + 2) controller x z (traceBudget p 0 + T) := by
+      LoopPrefix (w + 2) (.lt Reg.zero Reg.active) step x y (traceBudget p 0) := by
   have hs : scratch + p ≤ frames := by simpa only [pow_zero, Nat.one_mul] using hl.scratch_before
   have ha : a + p ≤ scratch := by simpa only [pow_zero, Nat.one_mul] using hl.left_before
   have hb : b + p ≤ scratch := by simpa only [pow_zero, Nat.one_mul] using hl.right_before
@@ -64,7 +64,7 @@ theorem exec_ready_zero {w p A B a b out scratch frames frame : ℕ}
   refine ⟨y, ⟨?_, fun q hq => outside q ?_, by regs_frame, by regs_frame, by regs_frame,
     by simpa only [hx.frames_eq, hx.frame_eq] using hyframe,
     by simpa only [hx.frames_eq, hx.frame_eq, hx.active_eq] using hyactive,
-    by regs_frame, by regs_frame, by regs_frame, by regs_frame⟩, fun z T hz => ?_⟩
+    by regs_frame, by regs_frame, by regs_frame, by regs_frame⟩, ?_⟩
   · simpa only [hx.output_eq, pow_zero, Nat.one_mul,
       Cslib.Algorithms.MatrixMultiplication.Strassen.multiply] using values
   · have hno : ¬(out ≤ q ∧ q < out + p) := fun h =>
@@ -72,6 +72,6 @@ theorem exec_ready_zero {w p A B a b out scratch frames frame : ℕ}
     rw [hx.output_eq]; omega
   · have hc : (Cond.lt Reg.zero Reg.active).Holds x := by
       simp only [Cond.holds_lt, hx.zero_eq, hx.active_eq]; decide
-    exact (ExecWithin.loop_iter hc hy hz).mono (by simp only [traceBudget]; omega)
+    exact (LoopPrefix.single hc hy).mono (by simp only [traceBudget]; lia)
 
 end Cslib.Algorithms.WordRAM.Strassen

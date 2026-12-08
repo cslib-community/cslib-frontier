@@ -15,6 +15,11 @@ namespace CslibFrontierTests.PCPWrappedDeBruijnColoringInstance
 
 open Cslib.PCP
 
+-- The two fixed slots precede the asymmetric little-endian correction word 1010.
+example : (wrappedDeBruijnQueryIndex (.inr (.inr ![1, 0, 1, 0]))).val = 7 := by
+  rw [wrappedDeBruijnQueryIndex_correction]
+  decide
+
 -- With one-bit words and one layer, the zero edge at the zero word is a loop, so the
 -- predicate "differ from the zero successor" has no coloring.
 example : ¬ (⟨0, 0, fun _ c => c 1 ≠ c 0⟩ : WrappedDeBruijnColoringInstance Bool).Satisfiable := by

@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 public import CslibFrontier.Crypto.Computational.NaorReingold.Security
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction
@@ -637,8 +638,8 @@ private theorem uniformOfFintype_map_lowBits_randomFunction {r M : ℕ} (hM : M 
     ⟨fun j => BitString.ofList r (Cslib.BitString.lowBits r j.val), fun a b h => by
       ext
       exact Cslib.BitString.lowBits_injective_of_lt (a.isLt.trans_le hM) (b.isLt.trans_le hM)
-        (by simpa [BitString.ofFn_ofList (Cslib.BitString.length_lowBits r _)] using
-          congrArg List.ofFn h)⟩
+        (BitString.ofList_injOn r (BitString.length_lowBits r a.val)
+          (BitString.length_lowBits r b.val) h)⟩
   have hpref := Cslib.BitString.uniformOfFintype_map_readPrefixes x (fun _ => 1) (fun _ => le_rfl)
   simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_one] at hpref
   refine Eq.trans ?_ hpref

@@ -15,6 +15,7 @@ import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Boruvka
 import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.PathMaxima
 import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Certificate.Accounting
 import CslibFrontier.Algorithms.Lean.Query.FreeM.Tabulate
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Minimum spanning forests with a linear number of comparisons (Theorem 4.1)
@@ -363,11 +364,9 @@ theorem countQueries_linearMsf_le : ∃ D : ℝ, ∀ {V E W : Type} [DecidableEq
   subst hn
   rw [linearMsf, FreeM.countQueries_bind]
   set r := (boruvka ends S k).eval (LEQuery.keyOracle w) with hr
-  have hB : ((boruvka ends S k).countQueries (LEQuery.keyOracle w) : ℝ) ≤ 2 * k * #S := by
-    exact_mod_cast countQueries_boruvka_le ends S k (LEQuery.keyOracle w)
   split
   · simp only [FreeM.countQueries_pure, add_zero]
-    nlinarith [abs_nonneg C', Nat.cast_nonneg (α := ℝ) #S]
+    cast_nlinarith [countQueries_boruvka_le ends S k (LEQuery.keyOracle w), abs_nonneg C']
   · next hne =>
     set ends' := Sym2.map r.proj ∘ ends
     set msfSub := fun (ends'' : E → Sym2 V) (S' : Finset E) =>
@@ -411,24 +410,18 @@ theorem countQueries_linearMsf_le : ∃ D : ℝ, ∀ {V E W : Type} [DecidableEq
       have hle : (#S' : ℝ) ≤ tot :=
         (List.single_le_sum (by simp) _ (List.mem_map_of_mem (f := fun S' => (#S' : ℝ)) hS')).trans
           (List.single_le_sum (by simp [hsz]) _ (List.mem_map_of_mem (f := sz) hcl))
-      have h' : #S' < #S := Nat.cast_lt (α := ℝ).1 (by
-        linarith [Nat.cast_nonneg (α := ℝ) #F, Nat.cast_nonneg (α := ℝ) #U])
+      have h' : #S' < #S := Nat.cast_lt (α := ℝ).1 (by cast_linarith only [hle, htot_le, hpos])
       simpa only [msfSub, h', ↓reduceDIte] using ih _ h' cl.ends S' rfl
-    have hFU : (#(F ∪ U) : ℝ) ≤ #F + #U := by exact_mod_cast card_union_le F U
-    have hfin : #(F ∪ U) < #S := Nat.cast_lt (α := ℝ).1 (by linarith)
+    have hfin : #(F ∪ U) < #S := Nat.cast_lt (α := ℝ).1 (by
+      cast_linarith only [card_union_le F U, htot_le, htot0, hpos])
     have hfinM : ((msfSub ends' (F ∪ U)).countQueries (LEQuery.keyOracle w) : ℝ) ≤
         2 * c * #(F ∪ U) := by
       simpa only [msfSub, hfin, ↓reduceDIte] using ih _ hfin ends' (F ∪ U) rfl
-    have hun : ((unsupportedEdges ends' F r.rest).countQueries (LEQuery.keyOracle w) : ℝ) ≤
-        16 * #F + 6 * #r.rest := by
-      exact_mod_cast countQueries_unsupportedEdges_le (w := w) hF r.rest
     simp only [FreeM.countQueries_bind, FreeM.countQueries_pure, add_zero]
     rw [eval_unsupportedEdges hw hF]
-    push_cast
-    refine (add_le_add hB (add_le_add (hcost.trans (add_le_add le_rfl hcalls))
-      (add_le_add hun hfinM))).trans ?_
-    nlinarith [le_abs_self C', abs_nonneg C', Nat.cast_nonneg (α := ℝ) #r.rest,
-      mul_le_mul_of_nonneg_left hFU hc, mul_le_mul_of_nonneg_left htot_le hc]
+    cast_nlinarith only [countQueries_boruvka_le ends S k (LEQuery.keyOracle w),
+      countQueries_unsupportedEdges_le (w := w) hF r.rest, card_union_le F U,
+      hcost, hcalls, hfinM, hρ, hF', htot_le, hc, le_abs_self C', abs_nonneg C']
 
 /-! ### Theorem 4.1 -/
 

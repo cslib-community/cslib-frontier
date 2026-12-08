@@ -1445,6 +1445,21 @@ theorem whp_nodeOwned_outside {c U V w n_max base sIdx a : ℕ} (hth : whpThresh
   intro hmem
   rcases hmem with (⟨_, _⟩ | ⟨_, _⟩) | ⟨_, _⟩ <;> omega
 
+theorem whp_ownedSet_outside {c U V w n_max base sIdx a : ℕ}
+    (hth : whpThreshold c ≤ n_max)
+    (ha : a < base + offBktMeta c U V w n_max ∨
+      (base + offFbStart c U V w n_max ≤ a ∧ a < base + offBtMeta c U V w n_max) ∨
+      base + offTrieChild0 c U V w n_max ≤ a) :
+    a ∉ (whpBTreeSliceRef (mkWhpCoreParams c U V w n_max) base sIdx).ownedSet
+      (whpBTreePoolBounds n_max) := by
+  have hoff := largeOffsetChain c U V w n_max
+  simp only [BTreeSliceRef.ownedSet, BTreeSliceRef.hdrOwnedSet, BTreeSliceRef.nodeOwnedSet,
+    BTreeSliceRef.seg, whpBTreeSliceRef, whpBTreePoolBounds, wp_large_offBktMeta hth,
+    wp_large_offBtMeta hth, wp_large_offBtKeys hth, wp_large_offBtVals hth,
+    wp_large_globalPtrBits hth, wp_large_nodeMetaBits hth, wp_large_keysWordBits hth,
+    wp_large_valsWordBits hth, wp_large_w hth, Set.mem_union, Set.mem_Ico]
+  omega
+
 theorem whp_other_slice_memRep {c U V w n_max base sIdx sIdx' bd : ℕ}
     {sl₂ : BTreeSlice} {m₁ m₂ : ℕ → ℕ}
     (henv : WhpLargeEnv c U V w n_max w base) (hsIdx' : sIdx' < 3 * numBucketsWhp n_max)

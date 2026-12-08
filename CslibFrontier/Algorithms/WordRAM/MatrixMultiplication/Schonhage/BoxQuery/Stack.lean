@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery.Program
-public import CslibFrontier.Computability.WordRAM.WordStack
 
 /-!
 # Actual five-word query-stack operations
@@ -50,14 +49,6 @@ theorem writeTask_frame (F n k c u e p : ℕ) (μ : ℕ → ℕ) (q : ℕ)
 
 instance (i : Fin registers) : Decidable (PushLocal i) :=
   inferInstanceAs (Decidable (WordStack.PushLocal Reg.top Reg.cursor i))
-
-/-- Source field registers of `push`. -/
-abbrev pushFields : Fin 5 → Fin registers :=
-  ![Reg.depth, Reg.childCode, Reg.childUsed, Reg.childStars, Reg.childPower]
-
-/-- Target field registers of `pop`. -/
-abbrev popFields : Fin 5 → Fin registers :=
-  ![Reg.depth, Reg.code, Reg.used, Reg.stars, Reg.power]
 
 /-- A push preserves every register outside `PushLocal`. -/
 theorem push_preserves (i : Fin registers) : ¬PushLocal i → push.Preserves i :=

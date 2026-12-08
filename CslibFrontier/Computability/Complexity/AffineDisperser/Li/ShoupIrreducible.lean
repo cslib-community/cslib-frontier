@@ -792,7 +792,7 @@ private theorem shoupMinPolyMatrix_mulVec_zero_iff {K L : Type*} [Field K] [Fiel
       (rowsToZModMatrix (q * m) (q + 1) (shoupMinPolyMatrix q m pows) *ᵥ v) idx =
         d ⟨idx.val / m, Nat.div_lt_of_lt_mul (mul_comm q m ▸ idx.isLt)⟩
           ⟨idx.val % m, Nat.mod_lt _ hm0⟩ := fun idx => by
-    simp only [Matrix.mulVec, dotProduct, rowsToZModMatrix, bitsToZModVec]
+    simp only [Matrix.mulVec, dotProduct, rowsToZModMatrix, BitString.bitsToZMod]
     refine Finset.sum_congr rfl fun c _ => ?_
     have hc : c.val < pows.length := by
       rw [hpows_len]

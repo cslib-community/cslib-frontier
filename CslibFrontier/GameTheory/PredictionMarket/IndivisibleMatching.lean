@@ -29,9 +29,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
 import CslibFrontier.Foundations.Data.Nat.Radix.Unique
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.List.GetD
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
@@ -1098,8 +1098,7 @@ private theorem sigmaTwoOrders_S_eq {m : ℕ} (hm : 1 ≤ m) :
       omega
     rw [hstep, Fin.sum_univ_castSucc]
     simp only [Fin.val_castSucc, Fin.val_last]
-    push_cast
-    linarith
+    cast_linarith
 
 /-- Canonical acceptance indicator for bit vector `u : Fin m → Bool`: accepts `orderM`, `orderC`,
 and for each `j` the literal order `sigmaLitOrder j !(u j)` (i.e., `p ≠ u j`). -/
@@ -1277,9 +1276,8 @@ private theorem sigmaTwoOrders_mem_iff {m : ℕ} (hm : 1 ≤ m) {φ : CNF ℕ}
             if ω (Nat.pair 1 j.val) ≠ uFn j then (3 ^ (j.val + 1) : ℝ) else 0)
           (fun j _ => by split_ifs <;> positivity) (mem_univ j₀)
         simp only [hj₀, ne_eq, not_false_eq_true, ↓reduceIte] at hle
-        have h3pow : (3 : ℝ) ≤ (3 ^ (j₀.val + 1) : ℝ) := by
-          exact_mod_cast Nat.pow_le_pow_right (n := 3) (by decide) (show 1 ≤ j₀.val + 1 by omega)
-        cases φ.eval ω <;> simp only [↓reduceIte, Bool.false_eq_true] <;> linarith
+        cases φ.eval ω <;> simp only [↓reduceIte, Bool.false_eq_true] <;>
+          cast_linarith [Nat.pow_le_pow_right (n := 3) (by decide) (show 1 ≤ j₀.val + 1 by omega)]
 
 private theorem computableInPolyTime_sigmaTwoOrders :
     ComputableInPolyTime (fun p : ℕ × CNF ℕ => sigmaTwoOrders p.1 p.2)

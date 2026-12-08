@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Control.Monad.Memoize
 -- Reads unexposed target-sampling and binding-reduction bodies (`lookupOrSampleTarget`,
 -- `detCommitmentBindingReduction`, `saltedCommitmentBindingReduction`, `romFindBindingCollision`)
 -- from the unmodified typed `HashAndSign.lean` module.
+import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import all CslibFrontier.Crypto.Protocols.UOV.HashAndSign
 -- Reads internal `Basic.lean` bounded-word, cache-splitting, length-bound, and
 -- `computableInPolyTime_wordCheck_comp` helpers.
@@ -1506,8 +1507,7 @@ private theorem lookup_map_bitStringInvCache (tLen bound : ℕ)
       have h2 : (BitString.ofList tLen yWord == BitString.ofList tLen k) = false := by
         rw [beq_eq_false_iff_ne]
         intro hof
-        have hfn := congrArg List.ofFn hof
-        rw [BitString.ofFn_ofList hy, BitString.ofFn_ofList hkLen] at hfn
+        have hfn := BitString.ofList_injOn tLen hy hkLen hof
         exact heq hfn.symm
       rw [h1, h2]
       exact ih htl

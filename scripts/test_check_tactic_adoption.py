@@ -48,13 +48,170 @@ class RuleTests(unittest.TestCase):
         )
         self.assertEqual(rules("CslibFrontier/Crypto/Foo.lean", HEADER + two_calls), [])
 
-        # Importing PolyTime, PPT, or RealizePPT suppresses.
+        # Merely importing PolyTime, PPT, or RealizePPT without invoking `polytime`/`ppt`/`realize_ppt`
+        # does NOT suppress `polytime-bypass` (PR #11229 regression).
         with_pt = HEADER + "import CslibFrontier.Tactic.PolyTime\n\n" + body
         with_ppt = HEADER + "import CslibFrontier.Tactic.PPT\n\n" + body
-        with_rppt = HEADER + "public import CslibFrontier.Tactic.RealizePPT\n\n" + body
-        self.assertEqual(rules("CslibFrontier/Crypto/Foo.lean", with_pt), [])
-        self.assertEqual(rules("CslibFrontier/Crypto/Foo.lean", with_ppt), [])
-        self.assertEqual(rules("CslibFrontier/Crypto/Foo.lean", with_rppt), [])
+        with_rppt = HEADER + "import CslibFrontier.Tactic.RealizePPT\n\n" + body
+        for src in (with_pt, with_ppt, with_rppt):
+            hits = cta.scan_file("CslibFrontier/Crypto/Foo.lean", src)
+            self.assertEqual([h.rule for h in hits], ["polytime-bypass"])
+            self.assertIn("never invoked", hits[0].message)
+
+        # Invoking `polytime`, `ppt`, or `realize_ppt` in tactic position suppresses (including
+        # `case`/`next` arms and first or later `first | ...` branches).
+        for call_snippet in (
+            "theorem q : True := by polytime\n",
+            "theorem q : True := by\n  · ppt [h]\n",
+            "theorem q : True := by\n  intro x; realize_ppt\n",
+            "theorem q : True := by\n  cases x <;> polytime\n",
+            "theorem q : True := by\n  case h => polytime\n",
+            "theorem q : True := by\n  · case h => polytime\n",
+            "theorem q : True := by\n  next => polytime\n",
+            "theorem q : True := by\n  next x => ppt [h]\n",
+            "theorem q : True := by\n  first | polytime | trivial\n",
+            "theorem q : True := by\n  first | rfl | polytime\n",
+            "theorem q : True := by\n  first\n  | rfl\n  | polytime\n",
+        ):
+            with self.subTest(call_snippet=call_snippet.splitlines()[-1]):
+                self.assertEqual(rules("CslibFrontier/Crypto/Foo.lean", with_pt + call_snippet), [])
+
+        # Non-tactic occurrences (`section polytime`, field `ppt : ...` / `ppt := ...`, term-mode
+        # `| ppt => ppt`, lambda `fun ppt => ppt` inside a proof) must NOT suppress `polytime-bypass`.
+        non_tactic_mentions = (
+            "section polytime\n"
+            "structure S where\n"
+            "  ppt : Nat\n"
+            "def mkS : S where\n"
+            "  ppt := 0\n"
+            "def matchPpt (x : Nat) : Nat := match x with | ppt => ppt\n"
+            "theorem lambdaPpt : True := by\n"
+            "  have _ := fun ppt : Nat => ppt\n"
+            "  trivial\n"
+            "end polytime\n"
+        )
+        self.assertEqual(
+            rules("CslibFrontier/Crypto/Foo.lean", HEADER + non_tactic_mentions + body),
+            ["polytime-bypass"],
+        )
+
+        # `open ComputableInPolyTime` (command-local `open ... in` and persistent `open`) with
+        # unqualified `unary_add'`/`unary_mul'`/`fst`/`snd` and dot `.comp`/`.prod` (PR #12395).
+        open_local = (
+            "theorem amp : True := by\n"
+            "  open ComputableInPolyTime in\n"
+            "  have hw : ComputableInPolyTime w encUnary encUnary := unary_add' id' (const 1)\n"
+            "  have hk : ComputableInPolyTime k encUnary encUnary :=\n"
+            "    unary_mul' (unary_mul' (const 2) (hq.comp hw)) hw\n"
+            "  have h1 := fst encUnary encBits\n"
+            "  have h2 := snd encUnary encBits\n"
+            "  trivial\n"
+        )
+        self.assertEqual(
+            rules("CslibFrontier/Crypto/Amplification.lean", HEADER + open_local),
+            ["polytime-bypass"],
+        )
+
+        open_persistent = (
+            "namespace Demo\n"
+            "open ComputableInPolyTime\n"
+            "theorem mcsp : ComputableInPolyTime f encIn encBool := by\n"
+            "  have h1 := hT.comp (fst _ _).fst'.fst'\n"
+            "  exact (snd _ _).prod h1\n"
+            "end Demo\n"
+        )
+        self.assertEqual(
+            rules("CslibFrontier/Computability/MCSP/Demo.lean", HEADER + open_persistent),
+            ["polytime-bypass"],
+        )
+
+        # Dot-notation `.fst'`/`.snd'`/`.unary_add'`/`.unary_mul'` inside a `ComputableInPolyTime`
+        # command triggers even WITHOUT `open ComputableInPolyTime` (`MCSP/HardnessConsequences`).
+        dot_primed_no_open = (
+            "theorem mcsp_bound : ComputableInPolyTime g encUnary encUnary := by\n"
+            "  have hm : ComputableInPolyTime m encUnary encUnary :=\n"
+            "    (hc c_R).unary_add' ((hf.unary_add' (hc 2)).unary_mul' (hc d_R))\n"
+            "  exact hm\n"
+        )
+        self.assertEqual(
+            rules("CslibFrontier/Computability/MCSP/Demo.lean", HEADER + dot_primed_no_open),
+            ["polytime-bypass"],
+        )
+
+        # Negative cases: `ComputableInLogSpace`/`ComputableInSpace` commands, capitalized
+        # qualifiers (`Function.comp`, `Finset.prod`), local `prod` binders, and closed namespaces.
+        space_not_poly = (
+            "open ComputableInLogSpace\n"
+            "theorem sp : ComputableInLogSpace f encIn encUnary :=\n"
+            "  (hc 1).unary_add' ((hf.unary_add' (hc 2)).unary_mul' (hc 3))\n"
+        )
+        mixed_space_and_poly = (
+            "open ComputableInPolyTime\n"
+            "theorem mixed (h : ComputableInPolyTime f enc enc) :\n"
+            "    ComputableInSpace g enc enc :=\n"
+            "  (h.fst').snd'.unary_add' (fst enc enc)\n"
+        )
+        non_poly_dot_and_binders = (
+            "open ComputableInPolyTime\n"
+            "theorem ok (h : ComputableInPolyTime f enc enc) : True := by\n"
+            "  have h1 := Function.comp g f\n"
+            "  have h2 := Finset.prod s g\n"
+            "  have h3 := Finsupp.prod u g\n"
+            "  have h4 := List.foldl (fun prod el => prod + el) 0 xs\n"
+            "  trivial\n"
+        )
+        closed_open_ns = (
+            "namespace Inner\n"
+            "open ComputableInPolyTime\n"
+            "end Inner\n"
+            "theorem after_ns (h : ComputableInPolyTime f enc enc) : True := by\n"
+            "  have a := fst p\n"
+            "  have b := snd p\n"
+            "  have c := fst q\n"
+            "  trivial\n"
+        )
+        # Command-local top-level `open ... ComputableInPolyTime in` (multi-line or single-line)
+        # must NOT leak into subsequent commands in the same section/file.
+        local_open_multiline_no_leak = (
+            "open ComputableInPolyTime in\n"
+            "theorem first_local (h : ComputableInPolyTime f enc enc) : True := by\n"
+            "  have _ := fst enc enc\n"
+            "  trivial\n"
+            "theorem second_unrelated (h : ComputableInPolyTime f enc enc) : True := by\n"
+            "  have a := s.prod g\n"
+            "  have b := t.prod g\n"
+            "  have c := u.comp v\n"
+            "  trivial\n"
+        )
+        local_open_inline_no_leak = (
+            "open ComputableInPolyTime in theorem first_inline (h : ComputableInPolyTime f enc enc) : True := by\n"
+            "  have _ := snd enc enc\n"
+            "  trivial\n"
+            "theorem second_inline (h : ComputableInPolyTime f enc enc) : True := by\n"
+            "  have a := fst p\n"
+            "  have b := snd p\n"
+            "  have c := s.prod g\n"
+            "  trivial\n"
+        )
+        # Under persistent `open ComputableInPolyTime`, statement-side `.prod`/`.comp` (e.g.
+        # `List.prod` or `Polynomial.comp` before `:=`) must NOT count as manual proof combinators.
+        stmt_side_dot_comp_prod = (
+            "open ComputableInPolyTime\n"
+            "theorem stmt_only (p q r : Polynomial ℕ) (xs : List ℕ) :\n"
+            "    ComputableInPolyTime (fun _ => (p.comp q).eval (xs.prod + (q.comp r).eval 0)) enc enc := by\n"
+            "  exact h_already_proved\n"
+        )
+        for label, src in (
+            ("space_not_poly", space_not_poly),
+            ("mixed_space_and_poly", mixed_space_and_poly),
+            ("non_poly_dot_and_binders", non_poly_dot_and_binders),
+            ("closed_open_ns", closed_open_ns),
+            ("local_open_multiline_no_leak", local_open_multiline_no_leak),
+            ("local_open_inline_no_leak", local_open_inline_no_leak),
+            ("stmt_side_dot_comp_prod", stmt_side_dot_comp_prod),
+        ):
+            with self.subTest(label=label):
+                self.assertEqual(rules("CslibFrontier/Crypto/Foo.lean", HEADER + src), [])
 
         # Self-exempt directories and transitive import closure of PolyTime/RealizePPT.
         for exempt_path in (
@@ -535,6 +692,438 @@ class RuleTests(unittest.TestCase):
         hits2 = cta.scan_file("CslibFrontier/Foundations/A.lean", no_pub_sec)
         self.assertEqual(len(hits2), 1)
         self.assertIn("explicit_pub", hits2[0].message)
+
+    def test_long_inline_def_by(self) -> None:
+        tactics_15 = "".join(f"    have h{i} : True := trivial\n" for i in range(14)) + "    trivial\n"
+        tactics_30 = "".join(f"    have h{i} : True := trivial\n" for i in range(29)) + "    trivial\n"
+        tactics_29 = "".join(f"    have h{i} : True := trivial\n" for i in range(28)) + "    trivial\n"
+
+        # 1. `def ... where` with two 15-line `by` fields (= 30 lines) triggers.
+        where_def = (
+            "def longWhere : MyStruct where\n"
+            "  val := 0\n"
+            "  proof1 := by\n"
+            + tactics_15
+            + "  proof2 := by\n"
+            + tactics_15
+        )
+        hits = cta.scan_file("CslibFrontier/Area/A.lean", HEADER + where_def)
+        self.assertEqual([h.rule for h in hits], ["long-inline-def-by"])
+        self.assertIn("def longWhere", hits[0].message)
+        self.assertIn("private theorem", hits[0].message)
+        self.assertIn("proof_lengths.py", hits[0].message)
+
+        # 2. `def ... := ⟨..., by ...⟩` where tactic body indents less than `else 0, by` (`ctrlGate` layout).
+        ctrl_gate_like = (
+            "private noncomputable def ctrlGateLike (x : Nat) : Subtype (fun _ : Nat => True) :=\n"
+            "  ⟨if x = 0 then\n"
+            "      0\n"
+            "    else 1, by\n"
+            + "".join(f"    have h{i} : True := trivial\n" for i in range(29))
+            + "    trivial⟩\n"
+        )
+        hits_cg = cta.scan_file("CslibFrontier/Area/A.lean", HEADER + ctrl_gate_like)
+        self.assertEqual([h.rule for h in hits_cg], ["long-inline-def-by"])
+        self.assertIn("def ctrlGateLike", hits_cg[0].message)
+
+        # 3. Named and anonymous `instance` (including `:= by` and `where`) trigger.
+        inst_named = (
+            "instance instBig : Nonempty Nat := by\n"
+            + "".join(f"  have h{i} : True := trivial\n" for i in range(29))
+            + "  exact ⟨0⟩\n"
+        )
+        inst_anon = (
+            "instance : MyStruct where\n"
+            "  proof := by\n"
+            + tactics_30
+        )
+        hits_named = cta.scan_file("CslibFrontier/Area/A.lean", HEADER + inst_named)
+        hits_anon = cta.scan_file("CslibFrontier/Area/A.lean", HEADER + inst_anon)
+        self.assertEqual([h.rule for h in hits_named], ["long-inline-def-by"])
+        self.assertIn("instance instBig", hits_named[0].message)
+        self.assertEqual([h.rule for h in hits_anon], ["long-inline-def-by"])
+        self.assertIn("`instance`", hits_anon[0].message)
+
+        # 4. Prefix-wrapped `open Classical in` def triggers.
+        prefixed = (
+            "open Classical in\n"
+            "noncomputable def prefixedDef : MyStruct where\n"
+            "  proof := by\n"
+            + tactics_30
+        )
+        self.assertEqual(rules("CslibFrontier/Area/A.lean", HEADER + prefixed), ["long-inline-def-by"])
+
+        # 5. Top-level `def ... := by` is flagged ONLY by `tactic-mode-def` (Rule 7), not Rule 10.
+        top_tactic_def = (
+            "def topTac : Nat := by\n"
+            + "".join(f"  have h{i} : True := trivial\n" for i in range(30))
+            + "  exact 0\n"
+        )
+        self.assertEqual(rules("CslibFrontier/Area/A.lean", HEADER + top_tactic_def), ["tactic-mode-def"])
+
+        # 6. Exclusions: `meta def`, `meta section`, `termination_by`, `decreasing_by`, < 30 lines,
+        # many 1-3 line `by omega` fields, default tactic binder in signature, comments/strings.
+        meta_def = (
+            "meta def m : MyStruct where\n"
+            "  proof := by\n"
+            + tactics_30
+        )
+        meta_sec = (
+            "public meta section\n"
+            "def inMetaSec : MyStruct where\n"
+            "  proof := by\n"
+            + tactics_30
+            + "end\n"
+        )
+        rec_term = (
+            "def recTerm (n : Nat) : Nat :=\n"
+            "  if h : n = 0 then 0 else recTerm (n - 1)\n"
+            "termination_by n\n"
+            "decreasing_by\n"
+            + tactics_30
+        )
+        rec_dec = (
+            "def recDec (n : Nat) : Subtype (fun _ : Nat => True) :=\n"
+            "  ⟨0, by\n"
+            + tactics_30
+            + "  ⟩\n"
+            "decreasing_by omega\n"
+        )
+        under_threshold = (
+            "def under30 : MyStruct where\n"
+            "  proof := by\n"
+            + tactics_29
+        )
+        many_short_fields = (
+            "def shortFields : BigStruct where\n"
+            + "".join(
+                f"  f{i} := by\n    have a : True := trivial\n    have b : True := trivial\n    trivial\n"
+                for i in range(15)
+            )
+        )
+        many_inline_omega = (
+            "def inlineOmegas (n : Nat) (hn : 40 < n) : List (Fin n) :=\n"
+            "  [" + ",\n   ".join(f"⟨{i}, by omega⟩" for i in range(35)) + "]\n"
+        )
+        default_sig_by = (
+            "def sigBy (h : True := by\n"
+            + tactics_30
+            + ") : Nat := 0\n"
+        )
+        by_in_ident_and_comments = (
+            "def by_helper : MyStruct where\n"
+            "  -- by\n"
+            + "".join(f"  -- line {i}\n" for i in range(35))
+            + '  s := "by\\n' + "\\n".join(f"line {i}" for i in range(35)) + '"\n'
+            + "  val := by_helper_val\n"
+        )
+        for label, src in (
+            ("meta_def", meta_def),
+            ("meta_sec", meta_sec),
+            ("rec_term", rec_term),
+            ("rec_dec", rec_dec),
+            ("under_threshold", under_threshold),
+            ("many_short_fields", many_short_fields),
+            ("many_inline_omega", many_inline_omega),
+            ("default_sig_by", default_sig_by),
+            ("by_in_ident_and_comments", by_in_ident_and_comments),
+        ):
+            with self.subTest(label=label):
+                self.assertEqual(rules("CslibFrontier/Area/A.lean", HEADER + src), [])
+
+        # 7. `changed_ranges`: touching only an unrelated term field does not trigger, whereas
+        # touching a line inside a long `by` block does.
+        full_where = HEADER + where_def
+        val_line = next(i for i, ln in enumerate(full_where.splitlines(), 1) if "val := 0" in ln)
+        by_body_line = next(i for i, ln in enumerate(full_where.splitlines(), 1) if "have h5" in ln)
+        self.assertEqual(rules("CslibFrontier/Area/A.lean", full_where, [(val_line, val_line)]), [])
+        self.assertEqual(
+            rules("CslibFrontier/Area/A.lean", full_where, [(by_body_line, by_body_line)]),
+            ["long-inline-def-by"],
+        )
+
+    def test_junk_boundary_lemma(self) -> None:
+        log_real = (
+            "theorem pac_bound (n : Nat) (h : Real.log n ≤ 1) : True := by\n"
+            "  simp only [Real.log_zero] at h\n"
+            "  trivial\n"
+        )
+        log_unqual = (
+            "theorem regret_le_log (T : Nat) : 0 ≤ 1 + log T := by\n"
+            "  simp only [log_zero]\n"
+            "  trivial\n"
+        )
+        logb_real = (
+            "lemma parse_bound (k n : Nat) : Real.logb k n ≤ n := by\n"
+            "  have h := Real.logb_zero\n"
+            "  trivial\n"
+        )
+        div_thm = (
+            "theorem ratio_bound (a d : ℝ) : a / d ≤ 1 := by\n"
+            "  rw [div_zero]\n"
+            "  norm_num\n"
+        )
+        nat_div_thm = (
+            "theorem nat_ratio_bound (a d : ℕ) : a / d ≤ a := by\n"
+            "  rw [Nat.div_zero]\n"
+            "  omega\n"
+        )
+        prefixed_thm = (
+            "open Real in\n"
+            "theorem prefixed_log (n : Nat) : Real.log n ≤ n := by\n"
+            "  simp [Real.log_zero]\n"
+        )
+        both_thm = (
+            "theorem log_and_div (x d : ℝ) : Real.log x / d ≤ 1 := by\n"
+            "  rw [Real.log_zero, div_zero]\n"
+            "  norm_num\n"
+        )
+        # Substrings (`both`, `nonzero`, `nonempty`, `nonZero`, `nonEmpty`, `bootstrap`,
+        # `subtotal`, `vanilla`) must NOT be exempted by `zero`/`empty`/`bot`/`nil`.
+        substring_pos_cases = [
+            ("both_substr", "theorem regret_bound_both (a d : ℝ) : a / d ≤ 1 := by rw [div_zero]\n", "`div_zero`"),
+            ("nonzero_substr", "theorem nonzero_bound (x : ℝ) : Real.log x ≤ 1 := by rw [Real.log_zero]\n", "`Real.log_zero`"),
+            ("nonempty_substr", "theorem nonempty_bound (x : ℝ) : Real.log x ≤ 1 := by rw [Real.log_zero]\n", "`Real.log_zero`"),
+            ("nonZero_camel", "theorem nonZero_bound (a d : ℝ) : a / d ≤ 1 := by rw [div_zero]\n", "`div_zero`"),
+            ("nonEmpty_camel", "theorem nonEmpty_bound (x : ℝ) : Real.log x ≤ 1 := by rw [Real.log_zero]\n", "`Real.log_zero`"),
+            ("bootstrap_substr", "theorem bootstrap_le (a d : ℝ) : a / d ≤ 1 := by rw [div_zero]\n", "`div_zero`"),
+            ("subtotal_substr", "theorem subtotal_le (a d : ℝ) : a / d ≤ 1 := by rw [div_zero]\n", "`div_zero`"),
+            ("vanilla_substr", "theorem vanilla_le (x : ℝ) : Real.log x ≤ 1 := by rw [Real.log_zero]\n", "`Real.log_zero`"),
+        ]
+        for label, src, expected_tok in (
+            ("log_real", log_real, "`Real.log_zero`"),
+            ("log_unqual", log_unqual, "`log_zero`"),
+            ("logb_real", logb_real, "`Real.logb_zero`"),
+            ("div_thm", div_thm, "`div_zero`"),
+            ("nat_div_thm", nat_div_thm, "`Nat.div_zero`"),
+            ("prefixed_thm", prefixed_thm, "`Real.log_zero`"),
+            *substring_pos_cases,
+        ):
+            with self.subTest(label=label):
+                hits = cta.scan_file("CslibFrontier/Area/A.lean", HEADER + src)
+                self.assertEqual([h.rule for h in hits], ["junk-boundary-lemma"])
+                self.assertIn(expected_tok, hits[0].message)
+                self.assertIn("policy/statements.md", hits[0].message)
+
+        # Combined log_zero + div_zero emits a single finding mentioning both.
+        both_hits = cta.scan_file("CslibFrontier/Area/A.lean", HEADER + both_thm)
+        self.assertEqual([h.rule for h in both_hits], ["junk-boundary-lemma"])
+        self.assertIn("`Real.log_zero` and `div_zero`", both_hits[0].message)
+
+        # Exclusions: private, standalone zero/empty/bot/nil word segments, extended-real
+        # `ENNReal.div_zero`/`EReal.div_zero`/`WithTop.div_zero` (`a / 0 = ⊤`), missing statement
+        # trigger, Nat.log, slash only in comment, or invocation only in comment.
+        neg_cases = [
+            ("private_thm", "private " + log_real),
+            ("name_zero", "theorem log_at_zero (x : ℝ) : Real.log x ≤ 0 := by rw [Real.log_zero]\n"),
+            ("name_Zero", "theorem fooZero (a d : ℝ) : a / d = 0 := by rw [div_zero]\n"),
+            ("name_empty", "theorem bar_empty (x : ℝ) : Real.log x = 0 := by rw [Real.log_zero]\n"),
+            ("name_bot", "theorem eq_bot (a d : ℝ) : a / d = 0 := by rw [div_zero]\n"),
+            ("name_nil", "theorem nil_logb (x : ℝ) : Real.logb 2 x = 0 := by rw [Real.logb_zero]\n"),
+            ("ennreal_div_zero", "theorem chi_sq (p q : ℝ≥0∞) : p / q ≤ ⊤ := by rw [ENNReal.div_zero hp]; exact le_rfl\n"),
+            ("ereal_div_zero", "theorem ereal_ratio (p q : EReal) : p / q = ⊤ := by rw [EReal.div_zero hp]\n"),
+            ("withtop_div_zero", "theorem wt_ratio (p q : WithTop ℝ) : p / q = ⊤ := by rw [WithTop.div_zero]\n"),
+            ("no_log_in_stmt", "theorem aux_log (n : Nat) : n = n := by have := Real.log_zero; rfl\n"),
+            ("nat_log_only", "theorem nat_log_bound (n : Nat) : Nat.log 2 n ≤ n := by have := Real.log_zero; omega\n"),
+            ("no_slash_in_stmt", "theorem no_div /- a / b -/ (a : ℝ) : a = a := by have := div_zero; rfl\n"),
+            ("comment_only", "theorem ok_log (x : ℝ) : Real.log x = Real.log x := by\n  -- Real.log_zero\n  rfl\n"),
+        ]
+        for label, src in neg_cases:
+            with self.subTest(label=label):
+                self.assertEqual(rules("CslibFrontier/Area/A.lean", HEADER + src), [])
+
+        # Module file without `public section`: bare theorem is private, explicit `public` triggers.
+        no_pub_sec = (
+            "module\n"
+            "public import CslibFrontier.Init\n"
+            "theorem implicit_priv (a d : ℝ) : a / d = 0 := by rw [div_zero]\n"
+            "public theorem explicit_pub (a d : ℝ) : a / d = 0 := by rw [div_zero]\n"
+        )
+        hits_mod = cta.scan_file("CslibFrontier/Area/A.lean", no_pub_sec)
+        self.assertEqual(len(hits_mod), 1)
+        self.assertIn("explicit_pub", hits_mod[0].message)
+
+        # `changed_ranges`: modifying an unrelated line does not fire; modifying statement or
+        # `div_zero` line fires.
+        multiline_div = HEADER + (
+            "theorem ratio_bound (a d : ℝ) : a / d ≤ 1 := by\n"
+            "  have h0 : True := trivial\n"
+            "  rw [div_zero]\n"
+            "  norm_num\n"
+        )
+        h0_line = next(i for i, ln in enumerate(multiline_div.splitlines(), 1) if "have h0" in ln)
+        div_line = next(i for i, ln in enumerate(multiline_div.splitlines(), 1) if "rw [div_zero]" in ln)
+        stmt_line = next(i for i, ln in enumerate(multiline_div.splitlines(), 1) if "ratio_bound" in ln)
+        self.assertEqual(rules("CslibFrontier/Area/A.lean", multiline_div, [(h0_line, h0_line)]), [])
+        self.assertEqual(
+            rules("CslibFrontier/Area/A.lean", multiline_div, [(div_line, div_line)]),
+            ["junk-boundary-lemma"],
+        )
+        self.assertEqual(
+            rules("CslibFrontier/Area/A.lean", multiline_div, [(stmt_line, stmt_line)]),
+            ["junk-boundary-lemma"],
+        )
+
+    def test_public_tactic_import(self) -> None:
+        tactics = (
+            "DeriveFintype",
+            "Linarith",
+            "Ring",
+            "Omega",
+            "NormNum",
+            "Positivity",
+            "FieldSimp",
+            "IntervalCases",
+            "FinCases",
+            "SplitIfs",
+        )
+        all_pub = (
+            "module\n"
+            "-- upstream: candidate\n"
+            + "".join(f"public import Mathlib.Tactic.{t}\n" for t in tactics)
+            + "public section\ntheorem t : True := trivial\n"
+        )
+        hits = cta.scan_file("CslibFrontier/Area/A.lean", all_pub)
+        self.assertEqual([h.rule for h in hits], ["public-tactic-import"] * len(tactics))
+        for hit, tac in zip(hits, tactics):
+            self.assertIn(f"Mathlib.Tactic.{tac}", hit.message)
+            self.assertIn("policy/build-and-files.md", hit.message)
+            if tac == "DeriveFintype":
+                self.assertIn("public import Mathlib.Data.Fintype.Defs", hit.message)
+            else:
+                self.assertNotIn("Mathlib.Data.Fintype.Defs", hit.message)
+
+        # Pure-proof `CslibFrontier.Tactic.*` modules are also flagged, with `.Init` hints where
+        # a companion `.Init` module exists.
+        cslib_all_pub = (
+            "module\n"
+            "-- upstream: candidate\n"
+            + "".join(
+                f"public import CslibFrontier.Tactic.{t}\n"
+                for t in cta._CSLIB_PURE_PROOF_TACTICS
+            )
+            + "public section\ntheorem t : True := trivial\n"
+        )
+        cslib_hits = cta.scan_file("CslibFrontier/Area/A.lean", cslib_all_pub)
+        self.assertEqual(
+            [h.rule for h in cslib_hits],
+            ["public-tactic-import"] * len(cta._CSLIB_PURE_PROOF_TACTICS),
+        )
+        for hit, tac in zip(cslib_hits, cta._CSLIB_PURE_PROOF_TACTICS):
+            mod = f"CslibFrontier.Tactic.{tac}"
+            self.assertIn(mod, hit.message)
+            self.assertIn("policy/build-and-files.md", hit.message)
+            init_mod = cta._CSLIB_TACTIC_INIT_COMPANION.get(mod)
+            if init_mod is not None:
+                self.assertIn(f"public import {init_mod}", hit.message)
+            else:
+                self.assertNotIn(".Init`", hit.message)
+
+        # Every allowlisted `CslibFrontier.Tactic.*` module exists on disk and none is an `.Init`
+        # or attribute-defining module.
+        repo_tactic_dir = cta.ROOT / "CslibFrontier" / "Tactic"
+        if repo_tactic_dir.is_dir():
+            for tac in cta._CSLIB_PURE_PROOF_TACTICS:
+                self.assertFalse(tac.endswith(".Init"), tac)
+                self.assertNotEqual(tac, "PositivityLemma")
+                mod_file = repo_tactic_dir / (tac.replace(".", "/") + ".lean")
+                self.assertTrue(mod_file.is_file(), f"Missing tactic module for allowlist entry: {tac}")
+            for init_mod in cta._CSLIB_TACTIC_INIT_COMPANION.values():
+                init_file = cta.ROOT / (init_mod.replace(".", "/") + ".lean")
+                self.assertTrue(init_file.is_file(), f"Missing .Init companion: {init_mod}")
+
+        # Exempt inside `CslibFrontier/Tactic/` or any `/Tactic/` subdirectory.
+        self.assertEqual(rules("CslibFrontier/Tactic/Foo.lean", all_pub), [])
+        self.assertEqual(rules("CslibFrontier/Area/Tactic/Foo.lean", all_pub), [])
+        self.assertEqual(rules("CslibFrontier/Tactic/Foo.lean", cslib_all_pub), [])
+
+        # Exempt in tactic/simproc-defining files outside `/Tactic/` (e.g., `WordRAM/SymbolicExec`,
+        # `WordRAM/Notation`, `Circuit/Simps`), while `local syntax` does NOT exempt.
+        for tactic_def_tail in (
+            'syntax (name := myTac) "my_tac" : tactic\n',
+            "elab_rules : tactic | `(tactic| foo) => pure ()\n",
+            "scoped elab_rules : tactic | `(tactic| foo) => pure ()\n",
+            "simproc [my_simps] mySimproc (f _) := fun _ => return .continue\n",
+        ):
+            with self.subTest(tactic_def=tactic_def_tail.splitlines()[0]):
+                tactic_file = (
+                    "module\n"
+                    "public import CslibFrontier.Tactic.WramOmega\n"
+                    "public import CslibFrontier.Tactic.Fits\n"
+                    "public section\n"
+                    + tactic_def_tail
+                )
+                self.assertEqual(rules("CslibFrontier/Computability/WordRAM/Custom.lean", tactic_file), [])
+        local_tactic_file = (
+            "module\n"
+            "public import CslibFrontier.Tactic.WramOmega\n"
+            "public section\n"
+            'local syntax (name := myLocalTac) "my_local_tac" : tactic\n'
+        )
+        self.assertEqual(
+            rules("CslibFrontier/Computability/WordRAM/Custom.lean", local_tactic_file),
+            ["public-tactic-import"],
+        )
+
+        # Plain import, `public meta import`, unlisted tactic, `.Init` attribute modules,
+        # `PositivityLemma`, internal meta helpers, schema/codec commands, comments, and `-- shake: keep`.
+        clean = (
+            "module\n"
+            "import Mathlib.Tactic.Linarith\n"
+            "import CslibFrontier.Tactic.LinarithCast\n"
+            "import CslibFrontier.Tactic.PolyTime\n"
+            "public meta import Mathlib.Tactic.Ring\n"
+            "public meta import CslibFrontier.Tactic.WramOmega\n"
+            "public import Mathlib.Tactic.Common\n"
+            "public import Mathlib.Tactic.Ring.Basic\n"
+            "public import CslibFrontier.Tactic.CircuitBound.Init\n"
+            "public import CslibFrontier.Tactic.ENNRealToReal.Init\n"
+            "public import CslibFrontier.Tactic.FOOperator.Init\n"
+            "public import CslibFrontier.Tactic.FinIndex.Init\n"
+            "public import CslibFrontier.Tactic.FirstOrder.Init\n"
+            "public import CslibFrontier.Tactic.LogSpace.Init\n"
+            "public import CslibFrontier.Tactic.PPT.Init\n"
+            "public import CslibFrontier.Tactic.PolyTime.Init\n"
+            "public import CslibFrontier.Tactic.SuppCases.Init\n"
+            "public import CslibFrontier.Tactic.ValidProg.Init\n"
+            "public import CslibFrontier.Tactic.WramOmega.Init\n"
+            "public import CslibFrontier.Tactic.PositivityLemma\n"
+            "public import CslibFrontier.Tactic.BindChain\n"
+            "public import CslibFrontier.Tactic.CertificatePreparation\n"
+            "public import CslibFrontier.Tactic.FailureNote\n"
+            "public import CslibFrontier.Tactic.KernelExplain\n"
+            "public import CslibFrontier.Tactic.WramOmega.Prove\n"
+            "public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.EncStructure\n"
+            "public import CslibFrontier.Computability.WordRAM.Encoding.WordEncStructure\n"
+            "public import CslibFrontier.Crypto.Protocols.UC.PortCodec\n"
+            "public import Mathlib.Tactic.Linarith  -- shake: keep\n"
+            "public import CslibFrontier.Tactic.FinsetCard  -- shake: keep\n"
+            "-- public import Mathlib.Tactic.Omega\n"
+            "-- public import CslibFrontier.Tactic.EncLen\n"
+            "public section\n"
+            'def s : String := "public import Mathlib.Tactic.NormNum"\n'
+            'def s2 : String := "public import CslibFrontier.Tactic.LinarithCast"\n'
+        )
+        self.assertEqual(rules("CslibFrontier/Area/A.lean", clean), [])
+
+        # `-- shake: keep-all` suppresses the whole file.
+        keep_all = (
+            "module -- shake: keep-all\n"
+            "public import Mathlib.Tactic.Linarith\n"
+            "public import Mathlib.Tactic.Ring\n"
+        )
+        self.assertEqual(rules("CslibFrontier/Area/A.lean", keep_all), [])
+
+        # `changed_ranges`: only newly added/modified `public import` lines trigger.
+        two_pub = (
+            "module\n"
+            "public import Mathlib.Tactic.Linarith\n"
+            "public import Mathlib.Tactic.Ring\n"
+        )
+        range_hits = cta.scan_file("CslibFrontier/Area/A.lean", two_pub, [(3, 3)])
+        self.assertEqual(len(range_hits), 1)
+        self.assertEqual(range_hits[0].line, 3)
+        self.assertIn("Mathlib.Tactic.Ring", range_hits[0].message)
 
     def test_comments_and_strings_are_masked(self) -> None:
         code = (

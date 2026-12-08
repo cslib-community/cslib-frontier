@@ -47,8 +47,8 @@ theorem exec_stage_finish {w p k A B a b out scratch frames frame : ℕ}
   obtain ⟨y, hy, hm, hframe, hactive, hr⟩ := exec_pop s sh.frameWidth_eq
     (by rw [sh.frame_eq]; exact haddr.of_le (by unfold addressBound; omega))
   have he' : ExecWithin (w + 2) (stage 7) x y (26 * (4 ^ k * p) + 13) := by
-    simpa [receiveBudget] using (exec_stage_return 6 hs hy).mono (show receiveBudget 6
-      (4 ^ k * p) + 3 ≤ 26 * (4 ^ k * p) + 13 by norm_num [receiveBudget])
+    change ExecWithin _ (.seq (returnedUpdates 6 (outputQuarters 6)) pop) _ _ _
+    exact (hs.seq hy).mono (by norm_num [receiveBudget])
   refine ⟨y, he', fun i hi => ?_, fun d hd => ?_, by regs_frame, by regs_frame, by regs_frame,
     by simpa only [sh.frames_eq, sh.frame_eq] using hframe,
     by simpa only [sh.frames_eq, sh.frame_eq, sh.active_eq] using hactive,

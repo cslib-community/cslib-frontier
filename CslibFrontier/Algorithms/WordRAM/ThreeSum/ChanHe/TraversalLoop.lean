@@ -37,7 +37,7 @@ open Cslib.Algorithms.ThreeSum.ChanHe (Node)
 
 /-- Every actual live loop header admits a native body execution with the same finite program. -/
 theorem transition {a : Arena} {w : ℕ} {target : List Node}
-    (ha : a.Separated) (hw : a.Ready w) (h2 : Fits (w + 2) 2)
+    (ha : a.Separated) (hw : a.Ready w)
     (hcap : Fits (w + 2) (a.stack + a.capacity)) (s : Cursor) (x : Data 128)
     (h : s.Invariant a w target x) (hc : (Cond.lt zero (registers WordStack.len)).Holds x) :
     ∃ (s' : Cursor) (y : Data 128),
@@ -49,9 +49,9 @@ theorem transition {a : Arena} {w : ℕ} {target : List Node}
   | cons e es =>
     by_cases hs : e.fuel = 0 ∨ (e.data 0).length = 0 ∨
         (e.data 1).length = 0 ∨ (e.data 2).length = 0
-    · obtain ⟨y, hy, hi, hd⟩ := skip_transition e es ns x ha h2 hcap h hs
+    · obtain ⟨y, hy, hi, hd⟩ := skip_transition e es ns x ha hcap h hs
       exact ⟨⟨es, ns⟩, y, hy.mono (by omega), hi, hd⟩
-    · apply live_transition e es ns x ha hw h2 hcap h
+    · apply live_transition e es ns x ha hw hcap h
       · intro he
         exact hs (Or.inl he)
       · intro j
@@ -63,7 +63,7 @@ theorem transition {a : Arena} {w : ℕ} {target : List Node}
 /-- Execute the complete actual native loop. Every call and fit is discharged by `transition`;
 the final emitted list equals the entire target, with exact pointer and packed-array readback. -/
 theorem loop_exec {a : Arena} {w : ℕ} {target : List Node}
-    (ha : a.Separated) (hw : a.Ready w) (h2 : Fits (w + 2) 2)
+    (ha : a.Separated) (hw : a.Ready w)
     (hcap : Fits (w + 2) (a.stack + a.capacity)) (s : Cursor) (x : Data 128)
     (h : s.Invariant a w target x) :
     ∃ (ns : List (ℕ × Node)) (y : Data 128),
@@ -71,7 +71,7 @@ theorem loop_exec {a : Arena} {w : ℕ} {target : List Node}
       (Cursor.mk [] ns).Invariant a w target y ∧ ns.map Prod.snd = target := by
   obtain ⟨s', y, he, hi, hexit⟩ := ExecWithin.loop_invariant_state
     (fun s x => s.Invariant a w target x) Cursor.work
-    (transition ha hw h2 hcap) h
+    (transition ha hw hcap) h
   obtain ⟨hp, hout⟩ := hi.finished hexit
   refine ⟨s'.emitted, y, ?_, ?_, hout⟩
   · simpa only [loop, Nat.add_assoc, Nat.reduceAdd] using he

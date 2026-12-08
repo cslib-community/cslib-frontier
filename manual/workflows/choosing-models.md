@@ -18,6 +18,48 @@ Module names in this table follow `CslibFrontier.`; open the linked client for i
 
 Adapt the client's contract to your types. A failed bridge usually means a missing implementation, encoding or resource hypothesis.
 
+### Write a recursive Word-RAM procedure
+
+Import `CslibFrontier.Computability.WordRAM.Procedure.Notation` and
+`CslibFrontier.Computability.WordRAM.Procedure.Compile`. Open `Cslib.WordRAM` and
+`Cslib.WordRAM.Procedure`. In a `proc[…]` body, write ordinary `ram` statements and
+`return`. Use `call [argument setup]; continuation` when the caller has more work to do.
+Use `recur [argument setup]` to restart in the current frame.
+
+Choose a bank `saved : Fin k ↪ Fin r` of registers to preserve. A call saves them before
+argument setup. On return, these registers recover their caller values. The other registers
+and the client heap carry the child's results. The compiler assigns every continuation its
+own return label. For example, the [Fibonacci procedure](../../CslibFrontier/Algorithms/WordRAM/Recursive/Fibonacci.lean)
+saves the original argument and the first child's answer across its second call.
+
+Prove `body.Eval w base saved body x y work depth` by induction on the algorithm.
+Native fragments use `ExecBounded w base`, which permits reads and writes below the stack
+base. The call rule adds the work of both the child and its continuation. Its depth bound
+takes the maximum of the child's depth plus one and the continuation's depth. The
+[in-place reversal](../../CslibFrontier/Algorithms/WordRAM/Recursive/Reverse.lean) uses zero
+saved frames, including on long arrays.
+
+Use `Body.Eval.execWithin` for the compiled code fragment (charging `root.overhead k * work + 10`
+instructions) or `Body.Eval.executes` for a program that halts with its scalar result (charging
+`root.overhead k * work + 11`). The fragment theorem recovers the client registers
+and heap below the stack. Its `Ready.high` field preserves the caller’s original memory from
+`base + depth * (k + 1)` onward. Supply a register holding the stack base and prove that the
+frame width, largest runtime label, and one-past-stack address fit the word width. A frame
+uses one word per saved register plus one for the return label. The dispatcher scans a finite
+table of return sites, so instruction overhead per unit of source work depends on the
+procedure and its saved bank. [Compiler bound](../../CslibFrontier/Computability/WordRAM/Procedure/Compile.lean)
+and [flat program size bound](../../CslibFrontier/Computability/WordRAM/Procedure/Size.lean).
+
+For an algorithm with an instruction-count contract, prove `Body.EvalNative` with the same
+evaluation rules. Each embedded fragment contributes its native budget once. Calls, returns and
+dispatch contribute their own costs. `Body.EvalNative.execWithin` then adds ten instructions for
+setup and entry. The [rope builder](../../CslibFrontier/DataStructure/Rope/WordRAM/OfList.lean)
+uses this rule to charge for each copied word and each suspended call separately.
+
+A native controller that needs a custom frame layout can compose its
+actual guarded loop iterations with `LoopPrefix.trans` and close the final guard with
+`LoopPrefix.finish`. [Native loop prefixes](../../CslibFrontier/Computability/WordRAM/LoopPrefix.lean)
+
 ## Write the contract before the proof
 
 Record the input and output types; their encodings; the measured input size; the time, workspace, gate or query bound; and what is fixed before the input varies. Model domain objects, problem instances, certificates, configurations, and multi-field algorithm states or contexts as documented `structure`s with named fields rather than tuple `abbrev`s or bare product sets (`Set (A × B × C)`), keeping plain `Prod` (`×`) for generic binary combinators and uncurried multi-argument inputs such as `Instance × List Bool → Bool`. For native computation, an encoding has type `α ↪ List Bool`: injectivity is part of the data. Reuse `encBits`, `encBool`, binary `encNat`, unary `encUnary`, `encProd` and `encList` before defining another representation. Encode a dependent pair `Σ i, β i` with `encSigma encI enc`, the framed index followed by the second component under the encoding `enc i` that the index selects; when that family is uniform, `enc i = e ∘ code i`, `ComputableInPolyTime.sigmaView` reads the value as the plain pair `(i, code i b)` under `encProd encI e` ([dependent pairs](../../CslibFrontier/Computability/Machines/Turing/MultiTape/Encodings/Sigma.lean)). A new embedding needs an injectivity proof and size lemmas suitable for the intended bound. [Encoding length lemmas](../../CslibFrontier/Computability/Machines/Turing/MultiTape/Encodings/Length.lean) and [pair lengths](../../CslibFrontier/Computability/Machines/Turing/MultiTape/Encodings/Pair.lean) show where framing overhead enters. To read a component back out of an `encProd` word in a proof, rewrite with `undelimit_encProd` and `dropDelimited_encProd`, or with their `encBits` forms `undelimit_encProd_encBits` and `dropDelimited_encProd_encBits` ([pair projections](../../CslibFrontier/Computability/Machines/Turing/MultiTape/Encodings/Pair/Projections.lean)), rather than proving the step inline.

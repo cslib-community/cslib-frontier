@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.Layout
+public import CslibFrontier.Computability.WordRAM.Realization.Absorb
 public import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
-public import CslibFrontier.Computability.WordRAM.Realization.WhileAbsorb
 import CslibFrontier.Tactic.Realize
 import Mathlib.Tactic.Linarith
 
@@ -57,18 +57,6 @@ abbrev LoopAccArgs.idx (d : ℕ × (ℕ × ℕ)) : ℕ := d.2.1
 /-- Current accumulator or carry encoded in a `(n, (idx, acc))` step-argument tuple. -/
 abbrev LoopAccArgs.acc (d : ℕ × (ℕ × ℕ)) : ℕ := d.2.2
 
-/-- Frame lemma along an indexed iteration preserving the first state coordinate. -/
-theorem preservesAt_iterate_fst {a : ℕ} {δ β : Type}
-    {body : δ × (ℕ × β) → Memory.Prog (ℕ × β)} {d : δ}
-    {m : ℕ} (b₀ : β) (hstep : ∀ i < m, ∀ b, PreservesAt a (body (d, (i, b))) ∧
-      ∀ s, ((Memory.spec 0).clientResult s (body (d, (i, b)))).1 = i + 1) :
-    PreservesAt a (iterate body d m (0, b₀)) := fun s =>
-  (iterate_fst_inv body d m (fun _ _ t => t.mem a = s.mem a)
-    (fun i hi b t hmem =>
-      let ⟨hp, hr⟩ := hstep i hi b
-      ⟨hr t, (hp t).trans hmem⟩)
-    b₀ s rfl).2
-
 /-! ### Array fill and copy helpers -/
 
 /-- Single step of `copyRange`: copy `src + i` to `dst + i` and increment `i`. -/
@@ -106,7 +94,7 @@ theorem copyRange_realizes :
   change Realizes .exact (fun d : (ℕ × ℕ) × ℕ => do let _ ← iterate copyStep d.1 d.2 0; pure ())
     _ _ _ _
   realize [copyStep_realizes]
-  refine iterationSafe_of_stepInv _ _ w d
+  refine iterationSafe_of_stepInv _ _ w _
     (fun rem (idx : ℕ) _ => idx + rem = d.2 ∧ Fits w (d.1.1 + d.2) ∧ Fits w (d.1.2 + d.2))
     ?_ ⟨Nat.zero_add _, h.1, h.2⟩
   intro rem idx t ⟨hsum, hf1, hf2⟩
@@ -128,26 +116,6 @@ theorem memReady_write {w n : ℕ} {s : Memory.State} (hs : MemReady w n s) (a v
   by_cases hb : b = a
   · subst hb; simpa using hv
   · rw [Function.update_of_ne hb]; exact hs.1.mem_fits b
-
-theorem memoryCost_boundedWhile_le_of {δ σ : Type}
-    (guard : δ → σ → Prop) [∀ d a, Decidable (guard d a)]
-    (body : δ × σ → Memory.Prog σ) (c : ℕ) (d : δ)
-    (hstep : ∀ a s, guard d a → memoryCost (body (d, a)) s ≤ c)
-    (m : ℕ) (a : σ) (s : Memory.State) :
-    memoryCost (boundedWhile guard body d m a) s ≤ c * m := by
-  induction m generalizing a s with
-  | zero => simp [boundedWhile]
-  | succ m ih =>
-    unfold boundedWhile
-    by_cases hg : guard d a
-    · rw [ite_eq_left hg, memoryCost_bind']
-      have h1 := hstep a s hg
-      have h2 := ih ((Memory.spec 0).clientResult s (body (d, a)))
-        ((Memory.spec 0).clientState s (body (d, a)))
-      rw [Nat.mul_succ]
-      omega
-    · rw [ite_eq_right hg]
-      simp
 
 theorem validHistory_copyRange {w n : ℕ} {d : (ℕ × ℕ) × ℕ} {s : Memory.State}
     (hs : MemReady w n s) (hsrc : let ((src, _), len) := d; src + len ≤ octWorkspace n)

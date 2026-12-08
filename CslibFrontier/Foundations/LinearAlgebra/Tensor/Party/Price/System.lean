@@ -58,7 +58,8 @@ finite set. The functionals are normalized on unit tensors whenever the rate is 
 The price at `z` is `δ(A) log φ_z` for the set `A` of occupied sites. Prices of nonzero arrays
 agree after grouping legs or adding one-dimensional slots. The rate of two points is their
 distance, and the empty set has rate `0`. -/
-structure SpectralSpace (K : Type) [Field K] (X : Type*) [PseudoMetricSpace X] [DecidableEq X] where
+structure SpectralSpace (K : Type*) [Field K] (X : Type*) [PseudoMetricSpace X]
+    [DecidableEq X] where
   /-- The spectral point on the tensors over a finite family of points. -/
   point : ∀ {I : Type} [Fintype I] [DecidableEq I], (I → X) → SpectralPoint K I
   /-- The rate `δ(A)` of a finite set of points. -/
@@ -80,7 +81,7 @@ structure SpectralSpace (K : Type) [Field K] (X : Type*) [PseudoMetricSpace X] [
 
 namespace SpectralSpace
 
-variable {K : Type} [Field K] {X : Type*} [PseudoMetricSpace X] [DecidableEq X]
+variable {K : Type*} [Field K] {X : Type*} [PseudoMetricSpace X] [DecidableEq X]
   (S : SpectralSpace K X)
 
 omit [PseudoMetricSpace X] in

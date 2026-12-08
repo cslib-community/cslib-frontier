@@ -179,7 +179,7 @@ private noncomputable def partyStep (F : PrimeOrderGroupFamily) (desc : F.Desc) 
     { sent := g.sent || commitNow C iq g.sent
       opened := g.opened || openNow C iq g.sent g.opened
       msg := if commitNow C iq g.sent then
-          dualModeCommit F desc (clampCRS (elemLenBound F desc) crs) (commitBit iq.2) r
+          dualModeCommit F desc (clampCRS (F.elemLenBound desc) crs) (commitBit iq.2) r
         else g.msg
       opening := if commitNow C iq g.sent then { bit := commitBit iq.2, rand := r }
         else g.opening
@@ -245,14 +245,14 @@ private noncomputable def netReplyOf (F : PrimeOrderGroupFamily) (desc : F.Desc)
     Fin 7 → RoutedNetR CommitmentOutput CRSCommitFullNetR
   | 0 => .inl none
   | 1 => .inr (.inl (.commitMsg (if g.sent then
-      some ⟨clampWord (elemLenBound F desc) g.msg.c₁, clampWord (elemLenBound F desc) g.msg.c₂⟩
+      some ⟨clampWord (F.elemLenBound desc) g.msg.c₁, clampWord (F.elemLenBound desc) g.msg.c₂⟩
       else none)))
   | 2 => .inr (.inl (.openMsg (if g.opened then
       some ⟨g.opening.bit, g.opening.rand % F.order desc⟩ else none)))
   | 3 => .inr (.inl .ack)
   | 4 => .inr (.inl .ack)
-  | 5 => .inr (.inr (.inl (if i ∈ C then some (clampCRS (elemLenBound F desc) crs) else none)))
-  | 6 => .inr (.inr (.inr (clampCRS (elemLenBound F desc) crs)))
+  | 5 => .inr (.inr (.inl (if i ∈ C then some (clampCRS (F.elemLenBound desc) crs) else none)))
+  | 6 => .inr (.inr (.inr (clampCRS (F.elemLenBound desc) crs)))
 
 /-- Whether a network request of kind `k` makes the honest receiver record the delivered
 commitment `c`. -/
@@ -268,7 +268,7 @@ private noncomputable def deliverOpenNow (F : PrimeOrderGroupFamily) (desc : F.D
     Bool :=
   decide (k = 4) && decide ((1 : Fin 2) ∉ C) && g.got &&
     (decide ((0 : Fin 2) ∈ C) || (g.opened && o == g.opening)) &&
-    dualModeVerify F desc (clampCRS (elemLenBound F desc) crs) g.recMsg o
+    dualModeVerify F desc (clampCRS (F.elemLenBound desc) crs) g.recMsg o
 
 /-- One activation on the network port, on flat records: the reply word and the next record. -/
 private noncomputable def netStep (F : PrimeOrderGroupFamily) (desc : F.Desc) (crs : CRSTriple)
@@ -319,7 +319,7 @@ private theorem map_fixedCRSStep_net (F : PrimeOrderGroupFamily) (desc : F.Desc)
     · simp [*]
     · rcases rs with _ | c' | _
       · simp [*]
-      · cases hv : dualModeVerify F desc (clampCRS (elemLenBound F desc) crs) c' o <;>
+      · cases hv : dualModeVerify F desc (clampCRS (F.elemLenBound desc) crs) c' o <;>
           by_cases h0 : (0 : Fin 2) ∈ C <;> rcases cs with _ | ⟨c₀, o₀⟩ | ⟨c₀, o₀⟩ <;>
           solve
           | simp [*]
@@ -476,9 +476,9 @@ private theorem computable_netStep (F : PrimeOrderGroupFamily) (C : Finset (Fin 
 /-- Every reply to a network request carries only clamped words and reduced exponents. -/
 private theorem crsCommitReplyFits_netReplyOf (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (crs : CRSTriple) (C : Finset (Fin 2)) (g : FixedCRSFlat) (i : Fin 2) (k : Fin 7) :
-    CRSCommitReplyFits (elemLenBound F desc) (encNat (F.order desc)).length
+    CRSCommitReplyFits (F.elemLenBound desc) (encNat (F.order desc)).length
       (netReplyOf F desc crs C g i k) := by
-  have hcrs := length_clampCRS_le (elemLenBound F desc) crs
+  have hcrs := length_clampCRS_le (F.elemLenBound desc) crs
   match k with
   | 0 => trivial
   | 1 =>
@@ -505,7 +505,7 @@ the length of the binary word of the group order. -/
 private theorem length_flatStep_fst_le (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (crs : CRSTriple) (C : Finset (Fin 2)) (q : CRSExecQ) (g : FixedCRSFlat) (r : ℕ) :
     (flatStep F desc crs C q g r).1.length ≤
-      5 * elemLenBound F desc + (encNat (F.order desc)).length + 8 := by
+      5 * F.elemLenBound desc + (encNat (F.order desc)).length + 8 := by
   rcases q with iq | nq
   · exact (length_fcomPartyPort_reply_le _).trans (by omega)
   · exact length_crsCommitRealNetPort_reply_le (crsCommitReplyFits_netReplyOf F desc crs C g _ _)
@@ -521,7 +521,7 @@ a bound `K` on commitments, twice the binary word of the group order, twice the 
 commitment, and a constant. -/
 private theorem length_enc_flatStep_snd_le (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (crs : CRSTriple) (C : Finset (Fin 2)) (q : CRSExecQ) (g : FixedCRSFlat) (r : ℕ) {K : ℕ}
-    (hK : ∀ b, (encCRSCommitMsg (dualModeCommit F desc (clampCRS (elemLenBound F desc) crs) b
+    (hK : ∀ b, (encCRSCommitMsg (dualModeCommit F desc (clampCRS (F.elemLenBound desc) crs) b
       (r % F.order desc))).length ≤ K) :
     (encFixedCRSFlat (flatStep F desc crs C q g (r % F.order desc)).2).length ≤
       (encFixedCRSFlat g).length + 2 * K + 2 * (encNat (F.order desc)).length +
@@ -567,30 +567,30 @@ the clamped triple produces encoded group elements fitting in `3 * elemLenBound 
 private theorem length_encCRSCommitMsg_dualModeCommit_ddhCRS_le (F : PrimeOrderGroupFamily)
     (x : F.DDHInput) (b : Bool) (r : ℕ) :
     (encCRSCommitMsg (dualModeCommit F x.groupParameters
-      (clampCRS (elemLenBound F x.groupParameters) (ddhCRS F x)) b r)).length ≤
-      3 * elemLenBound F x.groupParameters + 1 := by
-  have hcl : clampCRS (elemLenBound F x.groupParameters) (ddhCRS F x) = ddhCRS F x := by
-    simp only [clampCRS, ddhCRS, clampWord_of_le (length_encode_le_elemLenBound F _ _)]
+      (clampCRS (F.elemLenBound x.groupParameters) (ddhCRS F x)) b r)).length ≤
+      3 * F.elemLenBound x.groupParameters + 1 := by
+  have hcl : clampCRS (F.elemLenBound x.groupParameters) (ddhCRS F x) = ddhCRS F x := by
+    simp only [clampCRS, ddhCRS, clampWord_of_le (F.length_encode_le_elemLenBound _ _)]
   rw [hcl]
   have h1 : (dualModeCommit F x.groupParameters (ddhCRS F x) b r).c₁.length ≤
-      elemLenBound F x.groupParameters := by
+      F.elemLenBound x.groupParameters := by
     cases b <;> simp only [dualModeCommit, ddhCRS, Bool.false_eq_true, ↓reduceIte,
-      F.smul_encode, F.add_encode] <;> exact length_encode_le_elemLenBound F _ _
+      F.smul_encode, F.add_encode] <;> exact F.length_encode_le_elemLenBound _ _
   have h2 : (dualModeCommit F x.groupParameters (ddhCRS F x) b r).c₂.length ≤
-      elemLenBound F x.groupParameters := by
+      F.elemLenBound x.groupParameters := by
     cases b <;> simp only [dualModeCommit, ddhCRS, Bool.false_eq_true, ↓reduceIte,
-      F.smul_encode, F.add_encode] <;> exact length_encode_le_elemLenBound F _ _
+      F.smul_encode, F.add_encode] <;> exact F.length_encode_le_elemLenBound _ _
   rw [length_encCRSCommitMsg]
   omega
 
 /-- Reply-length bound for `fixedCRSOracle` at a DDH input `x`. -/
 private noncomputable def ddhReplyBound (F : PrimeOrderGroupFamily) (x : F.DDHInput) : ℕ :=
-  5 * elemLenBound F x.groupParameters + (encNat (F.order x.groupParameters)).length + 8
+  5 * F.elemLenBound x.groupParameters + (encNat (F.order x.groupParameters)).length + 8
 
 /-- Resource allowance for `fixedCRSOracle` on a DDH input `x` and request word `req`. -/
 private noncomputable def ddhResources (F : PrimeOrderGroupFamily) (x : F.DDHInput)
     (req : List Bool) : ℕ :=
-  6 * elemLenBound F x.groupParameters +
+  6 * F.elemLenBound x.groupParameters +
     2 * (encNat (F.order x.groupParameters)).length + 2 * req.length + 10
 
 /-- Stateful word oracle answering `crsExecWire` queries for `fixedCRSMachine` on `FixedCRSFlat`
@@ -765,8 +765,8 @@ theorem isPPT_fixedCRSRun (F : PrimeOrderGroupFamily) (C : Finset (Fin 2))
       pairEnc F.encDesc :=
     F.encDDHInput_groupParameters_polyTime (ComputableInPolyTime.fst F.encDDHInput encBits)
   have hB : ComputableInPolyTime (fun a : F.DDHInput × List Bool =>
-      elemLenBound F a.1.groupParameters) pairEnc encUnary :=
-    computableInPolyTime_elemLenBound F hdesc
+      F.elemLenBound a.1.groupParameters) pairEnc encUnary :=
+    F.computableInPolyTime_elemLenBound hdesc
   have hqLen : ComputableInPolyTime (fun a : F.DDHInput × List Bool =>
       (encNat (F.order a.1.groupParameters)).length) pairEnc encUnary :=
     (ComputableInPolyTime.encoding_length encNat).comp

@@ -15,6 +15,7 @@ public import CslibFrontier.Probability.MarkovChain.HittingTime
 public import CslibFrontier.Probability.MarkovChain.Spectral
 public import Mathlib.Combinatorics.SimpleGraph.Metric
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 
 /-!
@@ -523,8 +524,7 @@ theorem conductance_randomWalk [Nonempty V] :
     refine G.le_edgeExpansion_iff.2 fun S hS => ?_
     have hhalf : ∑ x ∈ S, (PMF.uniformOfFintype V x).toReal ≤ 1 / 2 := by
       rw [hmass, div_le_iff₀ hcard]
-      have hSR : (2 : ℝ) * #S ≤ Fintype.card V := by exact_mod_cast hS
-      linarith
+      cast_linarith only [hS]
     have hmul := G.randomWalk.conductance_mul_le (PMF.uniformOfFintype V) hhalf
     rw [hmass, hflow,
       le_div_iff₀ (by positivity : (0 : ℝ) < Fintype.card V * Fintype.card D)] at hmul

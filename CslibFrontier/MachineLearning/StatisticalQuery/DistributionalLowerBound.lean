@@ -16,8 +16,8 @@ import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Simplex
 import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Probability.StatisticalDistance.Event
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -702,13 +702,7 @@ private theorem DetMVStatAlg.card_refBadSet_le {X : Type*} [Fintype X] [Decidabl
     have h1 := card_queryBadSet_le hκ hd1 h𝒟₀ne hsd h
     have h2 := DetMVStatAlg.card_refBadSet_le hκ hd1 h𝒟₀ne hsd
       (next (fun ℓ ↦ mvstatProb L D h {ℓ}))
-    have hcast : ((queryBadSet 𝒟₀ D κ h ∪
-          (next (fun ℓ ↦ mvstatProb L D h {ℓ})).refBadSet 𝒟₀ D κ).card : ℝ) ≤
-        ((queryBadSet 𝒟₀ D κ h).card : ℝ) +
-          (((next (fun ℓ ↦ mvstatProb L D h {ℓ})).refBadSet 𝒟₀ D κ).card : ℝ) := by
-      exact_mod_cast hunion
-    push_cast
-    linarith
+    cast_linarith
 
 private theorem DetMVStatAlg.run_eq_ref_of_notMem_refBadSet {X : Type*} [Fintype X]
     [DecidableEq (PMF X)] {L : ℕ} (𝒟₀ : Finset (PMF X)) (D D' : PMF X) (κ : ℝ) :
@@ -1116,13 +1110,11 @@ private theorem DetOneMStatAlg.avg_hitsBad_prob_le {X : Type*} [Fintype X] [Deci
         (∑ D' ∈ 𝒟₀, if D' ∈ queryBadSet 𝒟₀ D κ h then (1 : ℝ) else 0) / (𝒟₀.card : ℝ) ≤
           (L : ℝ) / (d : ℝ) := by
       rw [Finset.sum_ite_mem, Finset.sum_const, nsmul_eq_mul, mul_one, div_le_iff₀ hD0pos]
-      have hcard_le : ((𝒟₀ ∩ queryBadSet 𝒟₀ D κ h).card : ℝ) ≤
-          ((queryBadSet 𝒟₀ D κ h).card : ℝ) := by
-        exact_mod_cast Finset.card_le_card Finset.inter_subset_right
       have hqb := card_queryBadSet_le hκ hd1 h𝒟₀ne hsd h
       have hmul : (L : ℝ) / (d : ℝ) * (𝒟₀.card : ℝ) = (L : ℝ) * ((𝒟₀.card : ℝ) / (d : ℝ)) := by
         ring
-      linarith
+      cast_linarith [Finset.card_le_card
+        (Finset.inter_subset_right (s₁ := 𝒟₀) (s₂ := queryBadSet 𝒟₀ D κ h))]
     have hih_avg :
         (∑ D' ∈ 𝒟₀, ∑ ℓ : Fin L, mvstatProb L D h {ℓ} *
           ∑ z : Fin m → Fin L,
@@ -1243,12 +1235,9 @@ private theorem DetOneMStatAlg.avg_acceptProb_sub_le {X : Type*} [Fintype X] {L 
     simpa only [law, bad, transcriptLaw, toOuterMeasure_apply_toReal, Set.mem_ofPred_eq,
       ofRealWeights_toReal] using DetOneMStatAlg.avg_hitsBad_prob_le hκ hd1 h𝒟₀ne hsd alg
   · -- When `(1 / 2) * L * κ² > 1` and `m ≥ 1`, `2 * √(m * L * κ²) > 2 > 1 ≥ |acc D' - acc D|`.
-    have hm1 : (1 : ℝ) ≤ (m : ℝ) := by
-      have : 1 ≤ m := Nat.pos_of_ne_zero hm0
-      exact_mod_cast this
     have hbig : 1 < (m : ℝ) * (L : ℝ) * κ ^ 2 := by
       have hgt : 1 < (1 / 2 : ℝ) * (L : ℝ) * κ ^ 2 := lt_of_not_ge hsmall
-      nlinarith
+      cast_nlinarith [Nat.pos_of_ne_zero hm0]
     have hsqrt_gt1 : 1 ≤ Real.sqrt ((m : ℝ) * (L : ℝ) * κ ^ 2) :=
       Real.one_le_sqrt.mpr hbig.le
     have hle1 : (∑ D' ∈ 𝒟₀, |alg.acceptProb D' - alg.acceptProb D|) / (𝒟₀.card : ℝ) ≤ 1 := by

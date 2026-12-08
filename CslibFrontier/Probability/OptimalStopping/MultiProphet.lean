@@ -16,8 +16,8 @@ import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.Product
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecificLimits.Basic
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -140,10 +140,9 @@ theorem magicianGamma_lt_one (k : ℕ) : magicianGamma k < 1 := by
 theorem one_half_lt_magicianGamma {k : ℕ} (hk : 2 ≤ k) :
     (1 / 2 : ℝ) < magicianGamma k := by
   unfold magicianGamma
-  have hk' : (2 : ℝ) ≤ k := by exact_mod_cast hk
   have hsqrt : (2 : ℝ) < Real.sqrt ((k : ℝ) + 3) := by
     rw [Real.lt_sqrt (by norm_num)]
-    linarith
+    cast_linarith only [hk]
   have hdiv : 1 / Real.sqrt ((k : ℝ) + 3) < 1 / 2 :=
     one_div_lt_one_div_of_lt (by norm_num) hsqrt
   linarith
@@ -290,15 +289,14 @@ private theorem exists_qSpline_params {k : ℕ} (hk : 2 ≤ k) :
       (1 - a) + a ^ 2 / (4 * R) ≤ 1 - magicianGamma k ∧
       qSpline R (a * k - ((k : ℝ) - 1)) ≤ 1 - magicianGamma k := by
   set s : ℝ := Real.sqrt ((k : ℝ) + 3) with hs_def
-  have hk_real : (2 : ℝ) ≤ k := by exact_mod_cast hk
   have hs_sq : s ^ 2 = (k : ℝ) + 3 := Real.sq_sqrt (by positivity)
-  have hs_ge_sq : (5 : ℝ) ≤ s ^ 2 := by linarith
+  have hs_ge_sq : (5 : ℝ) ≤ s ^ 2 := by cast_linarith only [hk, hs_sq]
   have hs_pos : 0 < s := Real.sqrt_pos.mpr (by positivity)
   have hs_gt2 : (2 : ℝ) < s := by
-    rw [hs_def, Real.lt_sqrt (by norm_num)]; linarith
+    rw [hs_def, Real.lt_sqrt (by norm_num)]; cast_linarith only [hk]
   have hs_sub1 : 0 < s - 1 := by linarith
   have hs_ge223 : (223 / 100 : ℝ) ≤ s := by
-    rw [hs_def, Real.le_sqrt (by norm_num) (by positivity)]; linarith
+    rw [hs_def, Real.le_sqrt (by norm_num) (by positivity)]; cast_linarith only [hk]
   set γ : ℝ := magicianGamma k with hγ_def
   have hγ_eq : γ = 1 - 1 / s := rfl
   set a : ℝ := 1 - 1 / (2 * s) - 1 / (2 * s ^ 2) with ha_def

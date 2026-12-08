@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Crypto.Computational.CBCMAC
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.EncryptedCBC
 
 /-!
 # Collected results: Computational PRF and MAC security for CBC-MAC
@@ -108,3 +109,20 @@ register_result "length-prepended-cbc-mac-prf-and-mac" where
     bounded; the asymptotic proofs derive L(n) < 2^n eventually from polynomial boundedness of L. \
     lengthPrependedBlockMAC packages any fixed unary polytime block-count schedule k (including \
     k n = 0) as a verified-correct MACScheme with SUFCMA security (and EUFCMA via .eufCma)."
+
+register_result "encrypted-cbc-prf" where
+  title := "Encrypted CBC from a length-preserving pseudorandom function"
+  topic := "cryptography"
+  sources := [
+    { paper := BonehShoup2023, theorem := "Theorem 6.6",
+      locator := "v0.6, §6.5.1.1, printed p. 234, equation (6.19) and Figure 6.5a on p. 233" }
+  ]
+  theorems := [
+    Cslib.Crypto.PseudorandomFunction.ecbc_indistinguishable,
+    Cslib.Crypto.PRF.advantage_ecbc_le
+  ]
+  scope := "The base PRF uses n-bit keys, inputs and outputs. The real game applies it to the \
+    CBC digest under an independent key. The ideal game is a lazy random function. Uniform \
+    strict oracle-PPT tests may query zero to ℓ n whole blocks, for a unary polynomial-time \
+    cap ℓ. Both games give the empty word on malformed queries. The concrete bound uses the \
+    exact unordered-pair count in the digest-collision term of (6.19)."

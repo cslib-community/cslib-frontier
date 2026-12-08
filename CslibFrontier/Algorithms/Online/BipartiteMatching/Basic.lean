@@ -13,6 +13,7 @@ public import Cslib.Probability.PMF
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Probability.Minimax
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Online bipartite matching: model, greedy `1/2`-competitiveness, and deterministic hardness
@@ -677,10 +678,7 @@ theorem not_det_competitive_of_gt_half {c : ℝ} (hc : (1 / 2 : ℝ) < c) (b : �
   have hbk : b < (2 * c - 1) * (k : ℝ) := by
     have := (div_lt_iff₀ hpos).mp hk
     linarith
-  have hle' : ((A.runMatching arrivals).card : ℝ) ≤ (k : ℝ) := by exact_mod_cast hle
-  have hcard' : (M.card : ℝ) = 2 * (k : ℝ) := by exact_mod_cast hcard
-  have hmul : c * (M.card : ℝ) = 2 * c * (k : ℝ) := by rw [hcard']; ring
-  linarith
+  cast_nlinarith [hle, hcard, hbk]
 
 end DeterministicLowerBound
 
