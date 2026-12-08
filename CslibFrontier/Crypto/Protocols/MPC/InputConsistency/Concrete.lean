@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.InputConsistency
+import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.ENNRealToNNReal
 import Mathlib.Algebra.Field.ZMod
 
 /-!
@@ -176,10 +178,7 @@ theorem vecLinearCombCheck_succWithin {Resource : Type*}
     · simp only [h0, ↓reduceIte, ProbComp.eval_pure, PMF.pure_apply, Bool.true_eq_false, zero_le]
     · simp only [h0, ↓reduceIte]
       exact (eval_vecLinearCombCheckGame_eq (x n) h0 pair.2).le
-  have htop : (q n : ℝ≥0∞)⁻¹ ≠ ⊤ :=
-    ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr (Fact.out : Nat.Prime (q n)).ne_zero)
-  simpa only [Game.succProbability, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast] using
-    ENNReal.toNNReal_mono htop hle
+  ennreal_to_nnreal [Game.succProbability] using hle
 
 /-- Constant vector-tampering adversary setting `δ j = 1` at `j.val = 0` (`δ_t = 0`). -/
 @[expose] def vecLinearCombConstCheatAdv (q k : ℕ → ℕ) :
@@ -197,12 +196,9 @@ theorem succProbability_vecLinearCombCheckAdvGame_const (q k : ℕ → ℕ)
     intro h0
     have hval := congrFun h0 ⟨0, hk⟩
     simp only [Pi.zero_apply, ↓reduceIte, one_ne_zero] at hval
-  have heval : (vecLinearCombCheckAdvGame q k x (vecLinearCombConstCheatAdv q k) n) true =
-      (q n : ℝ≥0∞)⁻¹ := by
-    simp only [vecLinearCombCheckAdvGame, vecLinearCombConstCheatAdv, ProbComp.eval_bind,
-      ProbComp.eval_pure, PMF.pure_bind, hne, ↓reduceIte]
-    exact eval_vecLinearCombCheckGame_eq (x n) hne 0
-  rw [Game.succProbability, heval, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
+  ennreal_to_nnreal [Game.succProbability, vecLinearCombCheckAdvGame, vecLinearCombConstCheatAdv,
+    ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, hne, ↓reduceIte] using
+    eval_vecLinearCombCheckGame_eq (x n) hne 0
 
 /-! ### 3. Batched SPDZ scalar-MAC check (`Game.SuccWithin` and two-factor sharpness) -/
 
@@ -231,11 +227,7 @@ theorem vecBatchMacCheck_succWithin {Resource : Type*}
     · simp only [h0, ↓reduceIte, ProbComp.eval_pure, PMF.pure_apply, Bool.true_eq_false, zero_le]
     · simp only [h0, ↓reduceIte, eval_vecBatchMacCheckGame]
       exact SPDZ.eval_macCheckSoundnessGame_le h0 _
-  have htop : (2 : ℝ≥0∞) / (q n : ℝ≥0∞) ≠ ⊤ :=
-    ENNReal.div_ne_top ENNReal.ofNat_ne_top
-      (Nat.cast_ne_zero.mpr (Fact.out : Nat.Prime (q n)).ne_zero)
-  simpa only [Game.succProbability, ENNReal.toNNReal_div, ENNReal.toNNReal_ofNat,
-    ENNReal.toNNReal_natCast] using ENNReal.toNNReal_mono htop hle
+  ennreal_to_nnreal [Game.succProbability] using hle
 
 private theorem eval_macCheckSoundness_coordZero {q k : ℕ} [Fact (Nat.Prime q)] (hk : 0 < k) :
     (ProbComp.eval (SPDZ.macCheckSoundnessGame q k
@@ -297,12 +289,7 @@ theorem succProbability_vecBatchMacCheckAdvGame_const (q k : ℕ → ℕ)
   apply NNReal.eq
   have hqpos : 1 ≤ q n := (Fact.out : Nat.Prime (q n)).pos
   have hq2 : 1 ≤ 2 * q n := by omega
-  rw [ENNReal.toNNReal_add (ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr (by omega)))
-    (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) (ENNReal.mul_ne_top
-      (ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr (by omega)))
-      (ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr (by omega)))))]
-  rw [ENNReal.toNNReal_mul, ENNReal.toNNReal_mul, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast,
-    ENNReal.toNNReal_natCast]
+  ennreal_to_nnreal
   simp only [NNReal.coe_add, NNReal.coe_inv, NNReal.coe_natCast, NNReal.coe_mul, NNReal.coe_div,
     NNReal.coe_pow]
   rw [Nat.cast_sub hqpos, Nat.cast_sub hq2]

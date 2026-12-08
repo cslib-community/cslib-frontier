@@ -11,13 +11,13 @@ public import CslibFrontier.Init
 public import CslibFrontier.GameTheory.Strategic.Correlated
 public import Mathlib.Topology.Algebra.InfiniteSum.Basic
 public import Mathlib.Topology.MetricSpace.Basic
+import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Analysis.SpecificLimits.Basic
-import Mathlib.Logic.Equiv.Fin.Basic
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -898,10 +898,6 @@ theorem symmetricIDSSpec_isMixedNash_and_correlated_strict_improvement
     rw [InterdependentSecuritySpec.contagionProb, symmetricIDSSpec_noContagionProb, hcard_other i s]
     dsimp only [symmetricIDSSpec]
     cases s i <;> cases s (1 - i) <;> simp <;> ring
-  have hexp_fin2 : ∀ F : (Fin 2 → Bool) → ℝ,
-      (∑ s : Fin 2 → Bool, F s) = ∑ b0 : Bool, ∑ b1 : Bool, F ![b0, b1] := fun F =>
-    (Fintype.sum_equiv (finTwoArrowEquiv Bool).symm (fun u : Bool × Bool => F ![u.1, u.2]) F
-      fun _ => rfl).symm.trans (Fintype.sum_prod_type fun u : Bool × Bool => F ![u.1, u.2])
   have hc_eq : c = p * L - (1 - θ) * (p ^ 2 * q * L) := by
     dsimp only [θ]
     field_simp [hden.ne']
@@ -909,11 +905,11 @@ theorem symmetricIDSSpec_isMixedNash_and_correlated_strict_improvement
   -- Evaluate `deviationCost mix i b` for `b = true` and `b = false`.
   have hdev : ∀ (i : Fin 2) (b : Bool),
       G.deviationCost mix i b = c + (1 - θ) * p * q * L := fun i b => by
-    rw [CostGame.deviationCost_def, hexp_fin2]
+    rw [CostGame.deviationCost_def]
     cases b <;> fin_cases i <;>
-      simp only [Fin.zero_eta, Fin.mk_one, Fintype.sum_bool, productWeight_def,
-        Fin.prod_univ_two, hcost_eval, mix, Fin.isValue, update_self, hsub0, hsub1,
-        update_of_ne h10_ne, update_of_ne h01_ne, Matrix.cons_val_zero, Matrix.cons_val_one,
+      simp only [Fin.sum_univ_cons_bool, Fintype.sum_unique, Fin.zero_eta, Fin.mk_one,
+        productWeight_def, Fin.prod_univ_two, hcost_eval, mix, Fin.isValue, update_self,
+        hsub0, hsub1, update_of_ne h10_ne, update_of_ne h01_ne, Fin.cons_zero, Fin.cons_one,
         ↓reduceIte, Bool.false_eq_true, hc_eq] <;>
       ring
   have hMixed_wf : ∀ i, IsMixedStrategy (mix i) := fun _ =>

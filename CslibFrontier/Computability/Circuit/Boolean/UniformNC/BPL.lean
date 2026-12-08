@@ -13,8 +13,7 @@ public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized
 import CslibFrontier.Computability.Circuit.Boolean.UniformNC.IntegerMatrixPowering
 import CslibFrontier.Computability.Circuit.Boolean.UniformNC.MatrixSquaring
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.CompactMatrix
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
+import CslibFrontier.Tactic.Space
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.FairCoin
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.RadixRounds
@@ -346,9 +345,7 @@ private theorem countBit_inSpace {α : Type} {encIn : α ↪ List Bool} {Bs : α
     (hcnt : ComputableInSpace cnt encIn encNat Bs)
     (hb : ComputableInSpace b encIn encNat Bs) :
     ComputableInSpace (fun x => countBit (cnt x) (b x)) encIn encBool Bs := by
-  have h0 := budget_natEq (budget_natMod hcnt (budget_const 2)) (budget_const 1)
-  have h1 := budget_natEq (budget_natDiv hcnt (budget_const 2)) (budget_const 1)
-  simpa only [countBit, decide_eq_true_eq] using budget_ite (budget_natEq hb (budget_const 0)) h0 h1
+  space [countBit]
 
 private theorem bplBaseBitGate_inSpace {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
     {n u v b : α → ℕ}
@@ -357,14 +354,11 @@ private theorem bplBaseBitGate_inSpace {α : Type} {encIn : α ↪ List Bool} {B
     ComputableInSpace (fun x => bplBaseBitGate M c (n x) (u x) (v x) (b x))
       encIn encGate Bs := by
   have hB := radix_budget (radixExponent State c) hn
-  have hq := queryIndex_budget (k := k) hB hu
-  have he0 := countBit_inSpace (coinCountWithSymbol_budget M hB hn hu hv
-    (budget_const (encB := encOption encBool) (some false))) hb
-  have he1 := countBit_inSpace (coinCountWithSymbol_budget M hB hn hu hv
-    (budget_const (encB := encOption encBool) (some true))) hb
-  have heNone := countBit_inSpace (coinCountWithSymbol_budget M hB hn hu hv
-    (budget_const (encB := encOption encBool) none)) hb
-  exact inputQueryGate_inSpace hn hq he0 he1 heNone
+  have hcnt (o : Option Bool) :=
+    countBit_inSpace (coinCountWithSymbol_budget M hB hn hu hv (by space : ComputableInSpace
+      (fun _ => o) encIn (encOption encBool) Bs)) hb
+  exact inputQueryGate_inSpace hn (queryIndex_budget (k := k) hB hu) (hcnt (some false))
+    (hcnt (some true)) (hcnt none)
 
 private theorem computableInLogSpace_bplCircuit :
     Circuit.IsLogspaceUniform encOp (bplCircuit M c d) := by
@@ -372,8 +366,8 @@ private theorem computableInLogSpace_bplCircuit :
   have hi := snd' encStepIn_pair_inSpace
   have hB := radix_budget (radixExponent State c) hn
   have hV := vertexBound_budget (k := k) hB
-  have hT := budget_natMul (budget_const 2)
-    (budget_natPow (budget_natMul (budget_const 2) (budget_natAdd hn (budget_const 1))) d)
+  have hT : ComputableInSpace (fun p => polyClock d p.1.2.1) WriterSpec.encStepIn encNat
+      fun p => wBudget p.1 := by space [polyClock]
   have hstart := startID_budget M.toNTM hB
   have hrem := budget_natSub hi (budget_const 2)
   have hpair := budget_natDiv hrem (budget_const 2)

@@ -14,6 +14,7 @@ public import CslibFrontier.Probability.Product
 public import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -338,11 +339,8 @@ theorem abs_sub_uniformPerm_forgetful_le {β γ : Type}
   refine hdiff.trans ?_
   have hbad := toOuterMeasure_bad_forgetfulWithBad_le hQ (fun _ => [])
   simp only [List.length_nil, Finset.sum_const_zero, mul_zero, zero_add] at hbad
-  have htop : ((Q.choose 2 : ℕ) : ℝ≥0∞) * (Fintype.card Block : ℝ≥0∞)⁻¹ ≠ ⊤ :=
-    ENNReal.mul_ne_top (ENNReal.natCast_ne_top _)
-      (ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr Fintype.card_ne_zero))
-  simpa only [ENNReal.toReal_mul, ENNReal.toReal_natCast, ENNReal.toReal_inv] using
-    ENNReal.toReal_mono htop hbad
+  have hne : (Fintype.card Block : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+  ennreal_to_real using hbad
 
 end Finite
 

@@ -15,6 +15,8 @@ public import Mathlib.Data.Nat.Bitwise
 public import Mathlib.Order.Interval.Set.Basic
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
+import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.Ring
 
 /-!
@@ -54,9 +56,10 @@ write programs over `ℕ → ℕ`.
 
 ## Main results
 
-* `div_add_packedWords_le`, `ceil_div_add_le`, `packedWords_add_le`, `mul_le_w_mul_packedWords`,
-  `div_add_mul_packedWords_le`, `sum_mul_packedWords_le`, `packedWords_sum_le_of_disj`:
-  ceiling-division subadditivity and disjoint-segment bounds for `packedWords`.
+* `packedWords_mono`, `div_add_packedWords_le`, `ceil_div_add_le`, `packedWords_add_le`,
+  `mul_le_w_mul_packedWords`, `div_add_mul_packedWords_le`, `sum_mul_packedWords_le`,
+  `packedWords_sum_le_of_disj`: monotonicity, ceiling-division subadditivity, and disjoint-segment
+  bounds for `packedWords`.
 * `pred_mul_self_lt_two_pow`, `mod_mul_lt_two_pow`: `(w - 1) * w < 2 ^ w` and
   `(idx % w) * k < 2 ^ w` for all `w ≥ 1` and `k ≤ w`.
 * `wordOffset_eq_mul_div`, `bitOffset_eq_mul_mod`: equivalence of the overflow-free formula with
@@ -84,6 +87,14 @@ The `+ 2` slack ensures that for every `idx < N`, both `wordOffset k w idx` and
 def packedWords (N k w : ℕ) : ℕ :=
   (N * k + w - 1) / w + 2
 
+/-- `packedWords` is monotone in both entry count `N` and entry bit width `k`. -/
+theorem packedWords_mono {N₁ N₂ k₁ k₂ w : ℕ} (hN : N₁ ≤ N₂) (hk : k₁ ≤ k₂) :
+    packedWords N₁ k₁ w ≤ packedWords N₂ k₂ w := by
+  unfold packedWords
+  exact Nat.add_le_add_right
+    (Nat.div_le_div_right (Nat.sub_le_sub_right
+      (Nat.add_le_add_right (Nat.mul_le_mul hN hk) w) 1)) 2
+
 /-- Adding an auxiliary bit-packed array `packedWords N_aux k_aux w` to an existing word bound
 `((B + w - 1) / w) + C₀` increases the bit numerator to `B + N_aux * k_aux` and the additive word
 constant by at most `3`. -/
@@ -93,15 +104,8 @@ theorem div_add_packedWords_le (B C₀ N_aux k_aux w : ℕ) :
   unfold packedWords
   rcases Nat.eq_zero_or_pos w with rfl | hw
   · simp
-  · have h1 := Nat.div_add_mod (B + w - 1) w
-    have h2 := Nat.div_add_mod (N_aux * k_aux + w - 1) w
-    have h3 := Nat.div_add_mod (B + N_aux * k_aux + w - 1) w
-    have hm3 := Nat.mod_lt (B + N_aux * k_aux + w - 1) hw
-    have hlt := (Nat.mul_lt_mul_left hw).mp (by
-      rw [Nat.left_distrib, Nat.left_distrib, Nat.mul_two]; omega :
-      w * ((B + w - 1) / w + (N_aux * k_aux + w - 1) / w) <
-        w * ((B + N_aux * k_aux + w - 1) / w + 2))
-    omega
+  · stride_omega [Nat.mul_add w ((B + w - 1) / w) ((N_aux * k_aux + w - 1) / w),
+      Nat.mul_add w ((B + N_aux * k_aux + w - 1) / w) 2]
 
 /-- Ceiling-division subadditivity for two bit counts, derived from `div_add_packedWords_le`. -/
 theorem ceil_div_add_le (A B w : ℕ) :
@@ -121,11 +125,8 @@ theorem packedWords_add_le (N₁ k₁ N₂ k₂ w : ℕ) :
 /-- Total packed bits `N * k` never exceed `w * packedWords N k w` when `0 < w`. -/
 theorem mul_le_w_mul_packedWords (N k w : ℕ) (hw : 0 < w) :
     N * k ≤ w * packedWords N k w := by
-  unfold packedWords
-  rw [Nat.mul_add]
-  have hmod := Nat.mod_lt (N * k + w - 1) hw
-  have hdiv := Nat.div_add_mod (N * k + w - 1) w
-  omega
+  rw [packedWords, Nat.mul_add]
+  stride_omega
 
 /-- Adding `c` copies of `packedWords N_aux k_aux w` increases the bit numerator to
 `B + (c * N_aux) * k_aux` and the additive word constant by at most `3 * c`. -/
@@ -234,8 +235,7 @@ theorem wordOffset_mul_add_bitOffset {k w idx : ℕ} :
 theorem wordOffset_add_one_lt_packedWords {N k w idx : ℕ} (hw : 0 < w) (hidx : idx < N) :
     wordOffset k w idx + 1 < packedWords N k w := by
   rw [wordOffset_eq_mul_div hw, packedWords]
-  have := Nat.div_le_div_right (c := w)
-    (show idx * k ≤ N * k + w - 1 by have := Nat.mul_le_mul_right k hidx.le; omega)
+  have := Nat.div_le_div_right (c := w) (show idx * k ≤ N * k + w - 1 by stride_omega)
   omega
 
 /-- For every `idx < N`, `wordOffset k w idx < packedWords N k w`. -/
@@ -248,21 +248,23 @@ theorem lowWidth_add_highWidth (k w idx : ℕ) :
     lowWidth k w idx + highWidth k w idx = k :=
   Nat.add_sub_of_le (Nat.min_le_left _ _)
 
+attribute [local wram_arith] lowWidth highWidth
+
 /-- `bitOffset k w idx + lowWidth k w idx ≤ w` whenever `0 < w`. -/
 theorem bitOffset_add_lowWidth_le {k w idx : ℕ} (hw : 0 < w) :
     bitOffset k w idx + lowWidth k w idx ≤ w := by
-  have := bitOffset_lt (k := k) (idx := idx) hw; dsimp only [lowWidth]; omega
+  stride_omega [bitOffset_lt (k := k) (idx := idx) hw]
 
 /-- Whenever `highWidth k w idx > 0` and `0 < w`, `bitOffset k w idx + lowWidth k w idx = w`. -/
 theorem bitOffset_add_lowWidth_eq_of_highWidth_pos {k w idx : ℕ} (hw : 0 < w)
     (hh : 0 < highWidth k w idx) :
     bitOffset k w idx + lowWidth k w idx = w := by
-  have := bitOffset_lt (k := k) (idx := idx) hw; dsimp only [highWidth, lowWidth] at *; omega
+  stride_omega [bitOffset_lt (k := k) (idx := idx) hw]
 
 /-- Whenever `k ≤ w`, `highWidth k w idx < w` for `w > 0`. -/
 theorem highWidth_lt {k w idx : ℕ} (hw : 0 < w) (hkw : k ≤ w) :
     highWidth k w idx < w := by
-  have := bitOffset_lt (k := k) (idx := idx) hw; dsimp only [highWidth, lowWidth]; omega
+  stride_omega [bitOffset_lt (k := k) (idx := idx) hw]
 
 /-! ## Section 2: Bitwise shift/mask algebra and disjoint-interval non-interference -/
 
@@ -364,9 +366,8 @@ theorem readBitSlice_writeBitSlice_self (base wOff bOff k w : ℕ) (mem : ℕ �
     (hval : val < 2 ^ k) :
     readBitSlice base wOff bOff k w (writeBitSlice base wOff bOff k w mem val) = val := by
   dsimp only [readBitSlice, writeBitSlice]
-  rw [Function.update_of_ne (by omega : base + wOff ≠ base + wOff + 1),
-    Function.update_self, Function.update_self,
-    extract_xor_shiftLeft_self _ _ _ (Nat.and_two_pow_sub_one_lt _ _),
+  update_simp
+  rw [extract_xor_shiftLeft_self _ _ _ (Nat.and_two_pow_sub_one_lt _ _),
     extract_xor_shiftLeft_self _ _ _ (Nat.and_two_pow_sub_one_lt _ _)]
   exact low_xor_high_shiftLeft (by rwa [Nat.add_sub_of_le (Nat.min_le_left _ _)])
 
@@ -446,21 +447,16 @@ theorem testBit_readBitSlice {base wOff bOff k w : ℕ} (hb : bOff < w) (hkw : k
   have hw : 0 < w := lt_of_le_of_lt (Nat.zero_le _) hb
   unfold readBitSlice
   set k₀ := min k (w - bOff)
-  have hdivMod (q r : ℕ) (hr : r < w) (heq : wOff * w + bOff + j = r + w * q) :
-      (wOff * w + bOff + j) / w = q ∧ (wOff * w + bOff + j) % w = r := by
-    rw [heq, Nat.add_mul_div_left _ _ hw, Nat.div_eq_of_lt hr, zero_add,
-      Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hr]
-    exact ⟨rfl, rfl⟩
   rw [Nat.testBit_xor, Nat.testBit_and, Nat.testBit_two_pow_sub_one, Nat.testBit_shiftRight,
     Nat.testBit_shiftLeft, Nat.testBit_and, Nat.testBit_two_pow_sub_one, Nat.shiftRight_zero]
   by_cases hjk₀ : j < k₀
-  · have hk₀_le : k₀ ≤ w - bOff := Nat.min_le_right k (w - bOff)
-    obtain ⟨hd, hm⟩ := hdivMod wOff (bOff + j) (by omega) (by rw [Nat.mul_comm wOff w]; omega)
-    simp [hjk₀, not_le.mpr hjk₀, hd, hm]
-  · have hk₀_eq : k₀ = w - bOff := Nat.min_eq_right (by omega)
-    obtain ⟨hd, hm⟩ := hdivMod (wOff + 1) (j - k₀) (by omega)
-      (by rw [Nat.mul_add, Nat.mul_one, Nat.mul_comm wOff w]; omega)
-    rw [hd, hm]
+  · have hdm : (wOff * w + bOff + j) / w = wOff ∧ (wOff * w + bOff + j) % w = bOff + j := by
+      rw [Nat.add_assoc]; exact ⟨by stride_omega, by stride_omega⟩
+    simp [hjk₀, not_le.mpr hjk₀, hdm.1, hdm.2]
+  · have hdm : (wOff * w + bOff + j) / w = wOff + 1 ∧ (wOff * w + bOff + j) % w = j - k₀ := by
+      rw [show wOff * w + bOff + j = (wOff + 1) * w + (j - k₀) by rw [Nat.add_one_mul]; omega]
+      exact ⟨by stride_omega, by stride_omega⟩
+    rw [hdm.1, hdm.2]
     simp [hjk₀, not_lt.mp hjk₀, show j - k₀ < k - k₀ by omega, Nat.add_assoc]
 
 /-- Writing a bit slice at `(base + wOff, bOff)` leaves every address other than `base + wOff`
@@ -468,8 +464,7 @@ and `base + wOff + 1` unchanged. -/
 theorem writeBitSlice_outside {base wOff bOff k w : ℕ} {mem : ℕ → ℕ} {val addr : ℕ}
     (h0 : addr ≠ base + wOff) (h1 : addr ≠ base + wOff + 1) :
     writeBitSlice base wOff bOff k w mem val addr = mem addr := by
-  dsimp only [writeBitSlice]
-  rw [Function.update_of_ne h1, Function.update_of_ne h0]
+  update_simp [writeBitSlice]
 
 /-- Read the `k`-bit entry at index `idx` from bit-packed array at `base` on a `w`-bit machine. -/
 @[expose]
@@ -506,9 +501,7 @@ theorem readPacked_writePacked_of_ne {base k w : ℕ} (hw : 0 < w) (mem : ℕ �
       readPacked base k w mem idx' := by
   refine readBitSlice_writeBitSlice_of_disjoint (bitOffset_lt hw) (bitOffset_lt hw) ?_ mem val
   rw [wordOffset_mul_add_bitOffset, wordOffset_mul_add_bitOffset]
-  rcases lt_or_gt_of_ne hne with hlt | hgt
-  · exact Or.inr (Nat.add_one_mul idx' k ▸ Nat.mul_le_mul_right k hlt)
-  · exact Or.inl (Nat.add_one_mul idx k ▸ Nat.mul_le_mul_right k hgt)
+  rcases lt_or_gt_of_ne hne with hlt | hgt <;> [right; left] <;> stride_omega
 
 /-- A packed write updates the bounded logical array and preserves its zero padding. -/
 theorem readPacked_writePacked_bounded {base N k w idx val : ℕ}
@@ -777,9 +770,9 @@ theorem offsetSetupCode_execWithin {base offset N k w idx : ℕ} {x : Data 10}
       x₁.regs 8 = w ∧
       x₁.regs 9 = k := by
   have hlt1 := wordOffset_add_one_lt_packedWords (N := N) (k := k) hw hidx
-  have hfit_div_mul : Fits w ((idx / w) * k) :=
-    (hfit_end.of_le (by omega : wordOffset k w idx ≤ base + offset + packedWords N k w)).of_le
-      (Nat.le_add_right _ _)
+  have hfit_div_mul : Fits w ((idx / w) * k) := by
+    have : (idx / w) * k ≤ wordOffset k w idx := Nat.le_add_right _ _
+    fits
   have hfit_mod_mul : Fits w ((idx % w) * k) := mod_mul_lt_two_pow hw hkw idx
   have hbOff_lt := bitOffset_lt (k := k) (idx := idx) hw
   have hwo : (idx / w) * k + ((idx % w) * k) / w = wordOffset k w idx := rfl

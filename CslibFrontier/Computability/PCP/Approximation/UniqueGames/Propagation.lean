@@ -280,14 +280,14 @@ private def Settled (S : State α) (e : Edge (α → α)) : Prop :=
     ∀ a, S.cand a = true → e.constraint (f a) = h a
 
 /-- The unvisited slots. -/
-private def unvisited (S : State α) : Finset ℕ :=
+@[expose] def unvisited (S : State α) : Finset ℕ :=
   (Finset.range S.table.length).filter fun v => (S.get v).isNone
 
 /-- The termination measure of the search: unvisited slots plus stack entries. -/
-private def potential (S : State α) : ℕ := S.unvisited.card + S.stack.length
+@[expose] def potential (S : State α) : ℕ := S.unvisited.card + S.stack.length
 
 /-- A weighted potential: the weights of the unvisited slots and of the stack entries. -/
-private def wpot (S : State α) (w : ℕ → ℕ) : ℕ := ∑ v ∈ S.unvisited, w v + (S.stack.map w).sum
+@[expose] def wpot (S : State α) (w : ℕ → ℕ) : ℕ := ∑ v ∈ S.unvisited, w v + (S.stack.map w).sum
 
 /-- With unit weights the weighted potential is the potential. -/
 private theorem wpot_one (S : State α) : S.wpot (fun _ => 1) = S.potential := by
@@ -313,10 +313,6 @@ private structure Step (S T : State α) : Prop where
   comp : T.comp = S.comp
   /-- No weighted potential increases. -/
   wpot : ∀ w, T.wpot w ≤ S.wpot w
-
-/-- The potential does not increase along a `Step`. -/
-private theorem Step.potential_le {S T : State α} (h : Step S T) : T.potential ≤ S.potential := by
-  simpa only [State.wpot_one] using h.wpot fun _ => 1
 
 /-- `Step` is reflexive. -/
 private theorem Step.refl (S : State α) : Step S S :=
@@ -362,20 +358,31 @@ private theorem length_push (S : State α) (w : ℕ) (f : α → α) :
     (push S w f).table.length = S.table.length :=
   List.length_set
 
-/-- `push` visits its slot. -/
-private theorem unvisited_push {S : State α} {w : ℕ} (hw : w < S.table.length) (f : α → α) :
+/-- `push` removes its slot from `unvisited`. -/
+theorem unvisited_push (S : State α) (w : ℕ) (f : α → α) :
     (push S w f).unvisited = S.unvisited.erase w := by
   ext v
   simp only [State.unvisited, Finset.mem_filter, Finset.mem_range, Finset.mem_erase,
     length_push]
   rcases eq_or_ne w v with rfl | hv
-  · simp [get_push_self hw]
+  · by_cases hw : w < S.table.length
+    · simp [get_push_self hw]
+    · simp [hw]
   · simp [get_push_ne S hv, Ne.symm hv]
 
 /-- An unvisited slot in range is in `unvisited`. -/
-private theorem mem_unvisited {S : State α} {w : ℕ} (hw : w < S.table.length)
+theorem mem_unvisited {S : State α} {w : ℕ} (hw : w < S.table.length)
     (hnone : S.get w = none) : w ∈ S.unvisited := by
   simp [State.unvisited, hw, hnone]
+
+/-- Pushing an unvisited slot in range preserves the potential. -/
+theorem potential_push {S : State α} {w : ℕ} (hw : w < S.table.length)
+    (hnone : S.get w = none) (f : α → α) : (push S w f).potential = S.potential := by
+  have hmem := mem_unvisited hw hnone
+  have hpos : 0 < S.unvisited.card := Finset.card_pos.mpr ⟨w, hmem⟩
+  rw [State.potential, unvisited_push, Finset.card_erase_of_mem hmem]
+  simp only [State.potential, push, List.length_cons]
+  omega
 
 /-- Pushing an unvisited slot in range is a `Step`. -/
 private theorem step_push {S : State α} {w : ℕ} (hw : w < S.table.length) (hnone : S.get w = none)
@@ -394,7 +401,7 @@ private theorem step_push {S : State α} {w : ℕ} (hw : w < S.table.length) (hn
   comp := rfl
   wpot w' := by
     have h := Finset.sum_erase_add _ w' (mem_unvisited hw hnone)
-    rw [State.wpot, unvisited_push hw f]
+    rw [State.wpot, unvisited_push S w f]
     simp only [State.wpot, push, List.map_cons, List.sum_cons]; omega
 
 end Basic
@@ -414,6 +421,12 @@ private theorem prune_eq (S : State α) (e : Edge (α → α)) :
 
 private theorem get_prune (S : State α) (e : Edge (α → α)) (v : ℕ) :
     (prune S e).get v = S.get v := by
+  obtain ⟨_, hp⟩ := prune_eq S e
+  rw [hp]; rfl
+
+/-- Pruning preserves the potential. -/
+theorem potential_prune (S : State α) (e : Edge (α → α)) :
+    (prune S e).potential = S.potential := by
   obtain ⟨_, hp⟩ := prune_eq S e
   rw [hp]; rfl
 
@@ -589,6 +602,14 @@ private theorem foldl_visit_get (labels : List α) (l : List (Edge (α → α)))
   l.foldlRecOn (motive := fun T : State α => T.get v = some f) _ hv fun _ hT e _ =>
     get_visit labels e hT
 
+/-- Visiting a list of edges keeps the processed component list unchanged. -/
+private theorem foldl_visit_comp (labels : List α) (l : List (Edge (α → α))) (S : State α) :
+    (l.foldl (visit labels) S).comp = S.comp :=
+  l.foldlRecOn (motive := fun T : State α => T.comp = S.comp) _ rfl fun T hT e _ => by
+    obtain ⟨_, hp⟩ := prune_eq (extend labels T e) e
+    have hext : (extend labels T e).comp = T.comp := by unfold extend; split <;> rfl
+    exact (congrArg State.comp hp).trans (hext.trans hT)
+
 end Visit
 
 /-! ## Scanning the stack -/
@@ -604,16 +625,22 @@ private theorem mem_adj {g : Graph (α → α)} {v : ℕ} {e : Edge (α → α)}
   simp [adj, incident]
 
 /-- Scanning an empty stack does nothing. -/
-private theorem scan_nil (labels : List α) (g : Graph (α → α)) {S : State α} (h : S.stack = []) :
+theorem scan_nil (labels : List α) (g : Graph (α → α)) {S : State α} (h : S.stack = []) :
     scan labels g S = S := by
   unfold scan; rw [h]
 
 /-- Scanning pops the top slot and visits its incident edges. -/
-private theorem scan_cons (labels : List α) (g : Graph (α → α)) {S : State α} {u : ℕ}
+theorem scan_cons (labels : List α) (g : Graph (α → α)) {S : State α} {u : ℕ}
     {rest : List ℕ} (h : S.stack = u :: rest) :
     scan labels g S =
       (adj g u).foldl (visit labels) { S with stack := rest, comp := u :: S.comp } := by
   unfold scan; rw [h]
+
+/-- Scanning a non-empty stack prepends the popped slot to `comp`. -/
+theorem comp_scan_cons (labels : List α) (g : Graph (α → α)) {S : State α} {u : ℕ}
+    {rest : List ℕ} (h : S.stack = u :: rest) :
+    (scan labels g S).comp = u :: S.comp := by
+  rw [scan_cons labels g h, foldl_visit_comp]
 
 /-- Scanning keeps the number of slots. -/
 theorem length_scan (labels : List α) (g : Graph (α → α)) (S : State α) :
@@ -641,25 +668,35 @@ private theorem get_iterate_scan (labels : List α) (g : Graph (α → α)) (k :
   | succ k ih => rw [Function.iterate_succ_apply']; exact get_scan labels g ih
 
 omit [DecidableEq α] in
-/-- With `slots g` slots, the incident edges of any slot have endpoints in range. -/
-private theorem adj_bounds {g : Graph (α → α)} {S : State α} (hlen : S.table.length = slots g)
-    (u : ℕ) : ∀ e ∈ adj g u, e.src < S.table.length ∧ e.dst < S.table.length := fun e he => by
-  rw [hlen]
-  exact ⟨src_lt_slots (mem_adj.1 he).1, dst_lt_slots (mem_adj.1 he).1⟩
+/-- With at least `slots g` slots, the incident edges of any slot have endpoints in range. -/
+private theorem adj_bounds {g : Graph (α → α)} {S : State α} (hlen : slots g ≤ S.table.length)
+    (u : ℕ) : ∀ e ∈ adj g u, e.src < S.table.length ∧ e.dst < S.table.length := fun _ he =>
+  ⟨(src_lt_slots (mem_adj.1 he).1).trans_le hlen,
+    (dst_lt_slots (mem_adj.1 he).1).trans_le hlen⟩
+
+/-- Scanning a non-empty stack decreases every weighted potential by at least the popped slot's
+weight. -/
+theorem wpot_scan_add_le (labels : List α) (g : Graph (α → α)) {S : State α} {u : ℕ}
+    {rest : List ℕ} (hlen : slots g ≤ S.table.length) (h : S.stack = u :: rest) (w : ℕ → ℕ) :
+    (scan labels g S).wpot w + w u ≤ S.wpot w := by
+  rw [scan_cons labels g h]
+  have hw := (foldl_visit_step labels (adj g u)
+    (S := { S with stack := rest, comp := u :: S.comp }) (adj_bounds hlen u)).wpot w
+  change _ ≤ ∑ v ∈ S.unvisited, w v + (rest.map w).sum at hw
+  have hS : S.wpot w = ∑ v ∈ S.unvisited, w v + (w u + (rest.map w).sum) := by
+    rw [State.wpot, h, List.map_cons, List.sum_cons]
+  omega
 
 private theorem potential_scan (labels : List α) (g : Graph (α → α)) {S : State α}
-    (hlen : S.table.length = slots g) (hne : S.stack ≠ []) :
+    (hlen : slots g ≤ S.table.length) (hne : S.stack ≠ []) :
     (scan labels g S).potential < S.potential := by
   obtain ⟨u, rest, hst⟩ := List.exists_cons_of_ne_nil hne
-  rw [scan_cons labels g hst]
-  have h := foldl_visit_step labels (adj g u)
-    (S := { S with stack := rest, comp := u :: S.comp }) (adj_bounds hlen u)
-  refine lt_of_le_of_lt h.potential_le ?_
-  change S.unvisited.card + rest.length < S.unvisited.card + S.stack.length
-  rw [hst, List.length_cons]; omega
+  have h := wpot_scan_add_le labels g hlen hst fun _ => 1
+  simp only [State.wpot_one] at h
+  omega
 
 private theorem iterate_scan_stack (labels : List α) (g : Graph (α → α)) {S : State α}
-    (hlen : S.table.length = slots g) (k : ℕ) :
+    (hlen : slots g ≤ S.table.length) (k : ℕ) :
     ((scan labels g)^[k] S).stack = [] ∨ ((scan labels g)^[k] S).potential + k ≤ S.potential := by
   induction k with
   | zero => exact Or.inr le_rfl
@@ -669,13 +706,13 @@ private theorem iterate_scan_stack (labels : List α) (g : Graph (α → α)) {S
     · left; rw [scan_nil labels g hne]; exact hne
     · right
       have hk := ih.resolve_left hne
-      have := potential_scan labels g (by rw [length_iterate_scan, hlen]) hne
+      have := potential_scan labels g (by rw [length_iterate_scan]; exact hlen) hne
       omega
 
 omit [DecidableEq α] in
-private theorem potential_start {g : Graph (α → α)} {S : State α}
-    (hlen : S.table.length = slots g) {s : ℕ} (hs : s < S.table.length) :
-    (start S s).potential ≤ slots g := by
+/-- Starting a component at an in-range slot gives potential at most `S.table.length`. -/
+theorem potential_start {S : State α} {s : ℕ} (hs : s < S.table.length) :
+    (start S s).potential ≤ S.table.length := by
   have hself : (start S s).get s = some id := List.getD_set_self hs
   have hsub : (start S s).unvisited ⊆ (Finset.range S.table.length).erase s := by
     intro v hv
@@ -690,12 +727,13 @@ private theorem potential_start {g : Graph (α → α)} {S : State α}
   unfold State.potential
   omega
 
-private theorem iterate_scan_eq_nil (labels : List α) (g : Graph (α → α)) {S : State α}
-    (hlen : S.table.length = slots g) (hs : S.potential ≤ slots g) :
-    ((scan labels g)^[slots g] S).stack = [] := by
-  rcases iterate_scan_stack labels g hlen (slots g) with h | h
+/-- Iterating `scan` at least `S.potential` times empties the stack. -/
+theorem iterate_scan_eq_nil (labels : List α) (g : Graph (α → α)) {S : State α}
+    (hlen : slots g ≤ S.table.length) {k : ℕ} (hk : S.potential ≤ k) :
+    ((scan labels g)^[k] S).stack = [] := by
+  rcases iterate_scan_stack labels g hlen k with h | h
   · exact h
-  · have h0 : ((scan labels g)^[slots g] S).potential = 0 := by omega
+  · have h0 : ((scan labels g)^[k] S).potential = 0 := by omega
     exact List.length_eq_zero_iff.1 (by unfold State.potential at h0; omega)
 
 /-- The invariant of one component's search from the seed `s`, started on the state `S0`. -/
@@ -718,7 +756,7 @@ private theorem inv_scan {labels : List α} (hlabels : ∀ a, a ∈ labels) {g :
     rw [scan_cons labels g hst]
     set S1 : State α := { S with stack := rest, comp := u :: S.comp } with hS1
     have hb : ∀ e ∈ adj g u, e.src < S1.table.length ∧ e.dst < S1.table.length :=
-      adj_bounds h.length u
+      adj_bounds h.length.ge u
     have hstep := foldl_visit_step labels (adj g u) hb
     have hu : (S1.get u).isSome := h.stack u (by simp [hst])
     have hsem : SemInv τ s S1 := ⟨h.sem.val, h.sem.cand⟩
@@ -857,7 +895,7 @@ private theorem settle_isSome [Inhabited α] (labels : List α) (S : State α) (
 
 omit [DecidableEq α] in
 /-- Settling keeps the unvisited slots. -/
-private theorem unvisited_settle [Inhabited α] (labels : List α) (S : State α) :
+theorem unvisited_settle [Inhabited α] (labels : List α) (S : State α) :
     (settle labels S).unvisited = S.unvisited := by
   ext v
   simp only [State.unvisited, Finset.mem_filter, Finset.mem_range, settle_length,
@@ -936,7 +974,7 @@ private theorem step_good [Inhabited α] {labels : List α} (hlabels : ∀ a, a 
     have hlt : e.src < S.table.length := h.length ▸ src_lt_slots he
     have hinv := inv_iterate_scan hlabels hinj h.sat (inv_start h hlt hs) (slots g)
     have hnil := iterate_scan_eq_nil labels g (S := start S e.src)
-      (by simp [start, h.length]) (potential_start h.length hlt)
+      (by simp [start, h.length]) (h.length ▸ potential_start hlt)
     exact ⟨_, good_settle hlabels h hinv hnil⟩
 
 private theorem get_step [Inhabited α] (labels : List α) (g : Graph (α → α)) {S : State α}

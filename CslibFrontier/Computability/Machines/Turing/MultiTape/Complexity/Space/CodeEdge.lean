@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Cas
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Configuration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Decode
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FiniteCases
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.OptionMatch
 
 /-!
@@ -178,12 +179,9 @@ theorem computableInO_codeEdge :
         r).length + 1) ^ 2) := by
     refine ((ntm.computableInO_viewStepB).comp ((ComputableInO.fst _ _).snd'.prod
       (ComputableInO.snd _ _))).mono 3 (fun r => ?_) fun r => ?_ <;>
-    · have h := length_le_encProd_right (encProd encBits encBits)
-        (encFiniteCfg (k := k) (State := State)) r.1
-      have hle : (encProd encFiniteCfg encFiniteCfg (r.1.2, r.2)).length + 1 ≤
+    · have hle : (encProd encFiniteCfg encFiniteCfg (r.1.2, r.2)).length + 1 ≤
           (encProd (encProd (encProd encBits encBits) encFiniteCfg) encFiniteCfg r).length + 1 := by
-        simp only [length_encProd (p := (r.1.2, r.2)), length_encProd (p := r)]
-        omega
+        enc_len
       nlinarith [Nat.pow_le_pow_left hle 2]
   have hstep := elim_decodeView
     (code := fun q : (List Bool × List Bool) × FiniteCfg k Bool State => q.1.2)
@@ -200,8 +198,7 @@ theorem computableInO_codeEdge :
     refine (ComputableInO.ite hhead hacc hstep).mono 6 (fun q => ?_) fun q => ?_ <;>
     · have ho : (encBits q.2.output).length ≤
           (encProd (encProd encBits encBits) encFiniteCfg q).length := by
-        simp only [length_encProd, encFiniteCfg_apply]
-        omega
+        enc_len [encFiniteCfg_apply]
       have hm := Nat.mul_le_mul (Nat.add_le_add_right ho 1) (Nat.add_le_add_right ho 2)
       simp only [Function.comp_apply, length_encProd (p := (q.2.output, [true])), htrue]
       split_ifs <;> nlinarith

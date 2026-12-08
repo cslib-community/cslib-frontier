@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.Header
 import CslibFrontier.Foundations.Data.List.GetD
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.IntervalCases
 
@@ -69,20 +70,12 @@ theorem rawTotal_le {n A : ℕ} (values : List ℤ)
 /-- Scalar stores do not change the caller prefix. -/
 theorem headerMemory_below (mem : ℕ → ℕ) (b n D g p q : ℕ) (hq : q < b) :
     headerMemory mem b n D g p q = mem q := by
-  simp only [headerMemory, Function.update_of_ne (by omega : q ≠ b + 4),
-    Function.update_of_ne (by omega : q ≠ b + 3),
-    Function.update_of_ne (by omega : q ≠ b + 2),
-    Function.update_of_ne (by omega : q ≠ b + 1),
-    Function.update_of_ne (by omega : q ≠ b)]
+  update_simp [headerMemory]
 
 /-- The scalar header writes exactly five cells. -/
 theorem headerMemory_outside (mem : ℕ → ℕ) (b n D g p q : ℕ)
     (hq : q < b ∨ b + 5 ≤ q) : headerMemory mem b n D g p q = mem q := by
-  simp only [headerMemory, Function.update_of_ne (by omega : q ≠ b + 4),
-    Function.update_of_ne (by omega : q ≠ b + 3),
-    Function.update_of_ne (by omega : q ≠ b + 2),
-    Function.update_of_ne (by omega : q ≠ b + 1),
-    Function.update_of_ne (by omega : q ≠ b)]
+  update_simp [headerMemory]
 
 /-- Memory after the actual five header stores and three square copies. -/
 @[expose] def copyMemory (mem : ℕ → ℕ) (b n D g p ab bc ac : ℕ) : ℕ → ℕ :=

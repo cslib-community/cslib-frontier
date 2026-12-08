@@ -64,6 +64,8 @@ class BranchHead(unittest.TestCase):
             self.assertEqual(endpoint, f"repos/o/r/git/ref/heads/{BRANCH}")
             if isinstance(outcome, Exception):
                 raise outcome
+            if isinstance(outcome, list):
+                return outcome
             return {"object": {"sha": outcome}}
         with mock.patch.object(sweep, "gh", gh):
             return sweep.branch_head("o/r", BRANCH)
@@ -73,6 +75,23 @@ class BranchHead(unittest.TestCase):
         self.assertIsNone(self.head(NOT_FOUND))
         with self.assertRaises(subprocess.CalledProcessError):
             self.head(SERVER_ERROR)
+
+    def test_prefix_list_http_200_means_missing(self):
+        self.assertIsNone(self.head([]))
+        self.assertIsNone(self.head([
+            {"ref": f"refs/heads/{BRANCH}x", "object": {"sha": "ccc"}},
+            {"ref": f"refs/heads/{BRANCH}/sub", "object": {"sha": "ddd"}},
+        ]))
+        self.assertEqual(
+            self.head([
+                {"ref": f"refs/heads/{BRANCH}x", "object": {"sha": "ccc"}},
+                {"ref": f"refs/heads/{BRANCH}", "object": {"sha": "aaa"}},
+            ]),
+            "aaa",
+        )
+        for bad in (["not-a-dict"], [{"object": {"sha": "ccc"}}]):
+            with self.subTest(bad=bad), self.assertRaises(TypeError):
+                self.head(bad)
 
 
 class Main(unittest.TestCase):
@@ -92,6 +111,8 @@ class Main(unittest.TestCase):
             if endpoint == f"repos/o/r/git/ref/heads/{BRANCH}":
                 if isinstance(ref, Exception):
                     raise ref
+                if isinstance(ref, list):
+                    return ref
                 return {"ref": "refs/heads/" + BRANCH, "object": {"sha": ref}}
             if cancel_error:
                 raise cancel_error
@@ -120,6 +141,15 @@ class Main(unittest.TestCase):
                 self.assertEqual(posts, [("POST", "repos/o/r/actions/runs/7/cancel")])
                 self.assertIn(f"cancelled 7 in_progress since 2026-11-13T05:58:05Z {BRANCH} ({seen})",
                               output)
+
+    def test_prefix_list_response_cancels_stale_run(self):
+        prefix_refs = [{"ref": "refs/heads/" + BRANCH + "x", "object": {"sha": "ccc"}}]
+        output, posts = self.main("--apply", ref=prefix_refs)
+        self.assertEqual(posts, [("POST", "repos/o/r/actions/runs/7/cancel")])
+        self.assertIn(
+            f"cancelled 7 in_progress since 2026-11-13T05:58:05Z {BRANCH} (branch missing)",
+            output,
+        )
 
     def test_branch_still_live_on_a_fresh_read_is_kept(self):
         output, posts = self.main("--apply", ref="aaa")

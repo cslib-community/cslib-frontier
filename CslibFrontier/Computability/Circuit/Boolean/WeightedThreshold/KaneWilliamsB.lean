@@ -17,6 +17,7 @@ import CslibFrontier.Foundations.Data.Finset.Markov
 import CslibFrontier.Probability.SmallBias.Correlation
 import CslibFrontier.Probability.SmallBias.Powering
 import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # The Kane–Williams depth-three function: gate, wire and correlation bounds
@@ -445,12 +446,12 @@ theorem card_eval_eq_kaneWilliamsB_le_of_unforced_mean_le (hℓ : 0 < ℓ)
         kaneWilliamsB r ℓ (embedUpdate (kaneWilliamsLiveVar n k ℓ σ) w u)} : ℝ) ≤
       2 ^ k * ((1 + γ) / 2) + 2 ^ k * (if kaneWilliamsMessage n k ℓ w ∈ bad then 1 else 0) +
         2 ^ k * (if Q < U σ w then 1 else 0) := by
-    have hle : (#{u : BitString k | f (embedUpdate (kaneWilliamsLiveVar n k ℓ σ) w u) =
-        kaneWilliamsB r ℓ (embedUpdate (kaneWilliamsLiveVar n k ℓ σ) w u)} : ℝ) ≤ 2 ^ k := by
-      exact_mod_cast (card_le_univ _).trans_eq (by simp)
+    have hle : #{u : BitString k | f (embedUpdate (kaneWilliamsLiveVar n k ℓ σ) w u) =
+        kaneWilliamsB r ℓ (embedUpdate (kaneWilliamsLiveVar n k ℓ σ) w u)} ≤ 2 ^ k :=
+      (card_le_univ _).trans_eq (by simp)
     have hγ2 : 0 ≤ 2 ^ k * ((1 + γ) / 2) := by positivity
     split_ifs with hb hq hq
-    any_goals linarith only [hle, hγ2, h2k]
+    any_goals cast_linarith [hle, hγ2, h2k]
     have hh : IsDepthTwoOverWeights (W σ) Q
         fun u => f (embedUpdate (kaneWilliamsLiveVar n k ℓ σ) w u) :=
       (hU σ w).mono (not_lt.mp hq)
@@ -724,9 +725,8 @@ private theorem discriminator_condition (hp : 1 ≤ p) {t : ℕ} (ht : 4 * t ≤
     calc a ≤ (1 / 2) ^ 3 := pow_le_pow_of_le_one (by norm_num) (by norm_num) (by omega)
       _ = 1 / 8 := by norm_num
   have hta : (t : ℝ) * a ≤ 1 / 4 := by
-    have hcast : (4 : ℝ) * t ≤ 2 ^ (3 * p) := by exact_mod_cast ht
     rw [ha, one_div_pow, ← div_eq_mul_one_div, div_le_iff₀ (by positivity)]
-    linarith only [hcast]
+    cast_linarith
   have h7 : (1 / 2 : ℝ) ^ (7 * p) ≤ a ^ 2 := by
     rw [ha, ← pow_mul]; exact pow_le_pow_of_le_one (by norm_num) (by norm_num) (by omega)
   have hb1 : ((t : ℝ) + 1) * (1 / 2) ^ (7 * p) ≤ ((t : ℝ) + 1) * a ^ 2 := by gcongr
@@ -756,10 +756,9 @@ private theorem exists_survivorBudget {R : ℕ} (hR : R ≤ n) :
 /-- For `0 < ℓ ≤ 2 ^ p`, `ℓ √ℓ ≤ 2 ^ (3 p)`. -/
 private theorem mul_sqrt_le_two_pow (hℓ : 0 < ℓ) (hℓp : ℓ ≤ 2 ^ p) :
     (ℓ : ℝ) * Real.sqrt ℓ ≤ 2 ^ (3 * p) := by
-  have hℓ1 : (1 : ℝ) ≤ ℓ := by exact_mod_cast hℓ
   have hℓ' : (ℓ : ℝ) ≤ 2 ^ p := by exact_mod_cast hℓp
   have hsℓ : Real.sqrt ℓ ≤ ℓ :=
-    Real.sqrt_le_iff.mpr ⟨by linarith, by nlinarith⟩
+    Real.sqrt_le_iff.mpr ⟨by positivity, by cast_nlinarith⟩
   calc (ℓ : ℝ) * Real.sqrt ℓ ≤ 2 ^ p * 2 ^ p :=
         mul_le_mul hℓ' (hsℓ.trans hℓ') (Real.sqrt_nonneg _) (by positivity)
     _ ≤ 2 ^ (3 * p) := by
@@ -785,7 +784,6 @@ private theorem le_mul_of_one_le_survivor (hp : 1 ≤ p) (hn : n ≤ 2 ^ p) (h�
         ((((2 ^ (16 * p) + 1) * (M + 1)) ^ Q * (2 ^ (16 * p) + 1) ^ (Q + 16 * p + 1) : ℕ) : ℝ) /
           ((((1 / 2 : ℝ) ^ (3 * p)) ^ 2 - (1 / 2) ^ (7 * p)) * 2 ^ n) + σ Q) :
     A * (n - (272 * p ^ 2 + 54 * p + 3)) ≤ 304 * p * X := by
-  have hp1 : (1 : ℝ) ≤ p := by exact_mod_cast hp
   have hX0 : 0 ≤ X := (Nat.cast_nonneg M).trans hMX
   -- the bound is trivial for short messages
   by_cases hnR : n < 272 * p ^ 2 + 54 * p + 3
@@ -796,7 +794,7 @@ private theorem le_mul_of_one_le_survivor (hp : 1 ≤ p) (hn : n ≤ 2 ^ p) (h�
   by_cases hM : 2 ^ (4 * p) < M + 1
   · exact (mul_le_of_two_pow_lt_succ hn hA (sub_nonneg.mpr (by exact_mod_cast hnR))
       (sub_le_self _ (by positivity)) hM hMX).trans
-      (le_mul_of_one_le_left hX0 (by linarith only [hp1]))
+      (le_mul_of_one_le_left hX0 (by cast_linarith))
   push Not at hM
   -- choose the survivor budget `Q` as large as the counting allows
   obtain ⟨Q, hQ1, hQ2⟩ := exists_survivorBudget (p := p) hnR
@@ -810,7 +808,7 @@ private theorem le_mul_of_one_le_survivor (hp : 1 ≤ p) (hn : n ≤ 2 ^ p) (h�
     _ = (36 * p + 2) * ((Q + 1 : ℝ) * A) := by ring
     _ ≤ (36 * p + 2) * (8 * X) := mul_le_mul_of_nonneg_left hB (by positivity)
     _ = (288 * p + 16) * X := by ring
-    _ ≤ 304 * p * X := mul_le_mul_of_nonneg_right (by linarith only [hp1]) hX0
+    _ ≤ 304 * p * X := mul_le_mul_of_nonneg_right (by cast_linarith) hX0
 
 /-- The arithmetic shared by the concrete average-case gate and wire bounds, with `M`, `X`, `A`
 and `σ` as in `le_mul_of_one_le_survivor`: if `C ≤ 2 ^ N`, and `C` is at most `2 ^ N` times
@@ -827,7 +825,6 @@ private theorem le_of_le_survivor (hp : 1 ≤ p) (hn : n ≤ 2 ^ p) (hℓp : ℓ
     C ≤ 2 ^ N *
       (1 / 2 + (1 / 2) ^ (3 * p) + 152 * p * X / (A * (n - (272 * p ^ 2 + 57 * p + 3)))) := by
   set D : ℝ := (n : ℝ) - (272 * p ^ 2 + 57 * p + 3) with hDdef
-  have hp1 : (1 : ℝ) ≤ p := by exact_mod_cast hp
   have hX0 : 0 ≤ X := (Nat.cast_nonneg M).trans hMX
   have hD : 0 < D := sub_pos.mpr (by exact_mod_cast hnR)
   have hAD : 0 < A * D := mul_pos hA0 hD
@@ -836,7 +833,7 @@ private theorem le_of_le_survivor (hp : 1 ≤ p) (hn : n ≤ 2 ^ p) (hℓp : ℓ
   · -- a measure above `2 ^ (4 p)` makes the bound trivial
     have hterm : 1 ≤ 152 * p * X / (A * D) := (le_div_iff₀ hAD).mpr <| (one_mul _).trans_le <|
       (mul_le_of_two_pow_lt_succ hn hA hD.le (sub_le_self _ (by positivity)) hM hMX).trans
-        (le_mul_of_one_le_left hX0 (by linarith only [hp1]))
+        (le_mul_of_one_le_left hX0 (by cast_linarith))
     exact hC.trans (le_mul_of_one_le_right (by positivity) (by linarith only [h3, hterm]))
   push Not at hM
   obtain ⟨Q, hQ1, hQ2⟩ := exists_survivorBudget (p := p) hnR.le
@@ -853,7 +850,7 @@ private theorem le_of_le_survivor (hp : 1 ≤ p) (hn : n ≤ 2 ^ p) (hℓp : ℓ
           mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left hQ2 hA0.le) (by positivity)
       _ = (144 * p + 8) * (X * (A * (Q + 1))) := by ring
       _ ≤ 152 * p * (X * (A * (Q + 1))) :=
-          mul_le_mul_of_nonneg_right (by linarith only [hp1]) (mul_nonneg hX0 hQA.le)
+          mul_le_mul_of_nonneg_right (by cast_linarith) (mul_nonneg hX0 hQA.le)
       _ = 152 * p * X * (A * (Q + 1)) := by ring
   refine (hmain hM Q).trans (mul_le_mul_of_nonneg_left ?_ (by positivity))
   linarith only [hCT, hγ, hsurv]

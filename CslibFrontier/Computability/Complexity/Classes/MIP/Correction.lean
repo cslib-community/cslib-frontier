@@ -13,11 +13,11 @@ public import CslibFrontier.Languages.Probabilistic.UniformNat.ModIndex
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.UniformNat.ModIndex
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Recovering an oracle value by checking a random affine line
@@ -124,14 +124,7 @@ private theorem linePoint_polyTime {α : Type} {enc : α ↪ List Bool} {p n t :
     (hx : ComputableInPolyTime point enc (encList encUnary))
     (hv : ComputableInPolyTime direction enc (encList encUnary)) :
     ComputableInPolyTime (fun a => linePoint (p a) (n a) (t a) (point a) (direction a))
-      enc (encList encUnary) := by
-  unfold linePoint
-  apply ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp hn)
-  have hpar := ComputableInPolyTime.fst enc encUnary
-  have hj := ComputableInPolyTime.snd enc encUnary
-  have hxj := ComputableInPolyTime.listGetDWithInput (hx.comp hpar) hj 0
-  have hvj := ComputableInPolyTime.listGetDWithInput (hv.comp hpar) hj 0
-  exact (hxj.unary_add' ((ht.comp hpar).unary_mul' hvj)).unary_mod' (hp.comp hpar)
+      enc (encList encUnary) := by polytime [linePoint]
 
 private theorem verdict_polyTime {α : Type} {enc : α ↪ List Bool} {p n : α → ℕ}
     {word : α → List Bool} {reads : α → List ℕ} (hp : ComputableInPolyTime p enc encUnary)
@@ -141,15 +134,14 @@ private theorem verdict_polyTime {α : Type} {enc : α ↪ List Bool} {p n : α 
       enc (encSilentOption encUnary) := by
   have hnorm : ComputableInPolyTime (fun a => (reads a).map fun r => min (p a) (r % p a))
       enc (encList encUnary) := by
-    apply ComputableInPolyTime.mapWithInput hr
-    have hpar := hp.comp (ComputableInPolyTime.fst enc encNat)
-    exact hpar.binary_min_unary' ((ComputableInPolyTime.snd _ _).binary_mod'
-      (ComputableInPolyTime.unary_to_binary.comp hpar))
-  exact (computableInPolyTime_checkLineReply hp hn hw hnorm).ite
-    ((ComputableInPolyTime.optionSome encUnary).comp
-      (ComputableInPolyTime.evalCoeffListMod_unary hp (.const 0)
-        (computableInPolyTime_decodeReply hp hn hw)))
-    (.const none)
+    refine ComputableInPolyTime.mapWithInput hr
+      (ComputableInPolyTime.binary_min_unary' (by polytime)
+        ((ComputableInPolyTime.snd _ _).binary_mod'
+          (ComputableInPolyTime.unary_to_binary.comp (by polytime))))
+  have _ := computableInPolyTime_checkLineReply hp hn hw hnorm
+  have _ := ComputableInPolyTime.evalCoeffListMod_unary hp (.const 0)
+    (computableInPolyTime_decodeReply hp hn hw)
+  polytime [verdict]
 
 /-- The supplied-direction correction verifier is strict polynomial time for unary field
 parameters and coordinate lists, including all its individual bit queries. -/
@@ -165,28 +157,18 @@ theorem isOraclePPTOn_correctAt {α : Type} {enc : α ↪ List Bool} {p n : α �
   have hkeys : ComputableInPolyTime (fun a => pointKeys (p a) (n a) (point a) (direction a))
       enc (encList encBits) := by
     unfold pointKeys
-    apply ComputableInPolyTime.mapWithInput
-      (ComputableInPolyTime.range.comp (hn.unary_add' (.const 1)))
-    have hpar := ComputableInPolyTime.fst enc encUnary
-    exact .bitsCons (.const _) (.encoding_comp (linePoint_polyTime (hp.comp hpar) (hn.comp hpar)
-      ((ComputableInPolyTime.snd enc encUnary).unary_add' (.const 1))
-      (hx.comp hpar) (hv.comp hpar)))
+    refine ComputableInPolyTime.mapWithInput (by polytime)
+      (.bitsCons (.const _) (.encoding_comp (linePoint_polyTime (by polytime) (by polytime)
+        (by polytime) (by polytime) (by polytime))))
   have hwidth := ComputableInPolyTime.binary_size.comp
     (ComputableInPolyTime.unary_to_binary.comp hp)
   unfold correctAt
   apply (ProofWord.isOraclePPTOn_readBits hkey (computableInPolyTime_replyLimit hp hn)).bind_with
-  let e := encProd enc encBits
-  have hpar := ComputableInPolyTime.fst enc encBits
-  have hctx := ComputableInPolyTime.fst e (encList encNat)
-  have hpost : ComputableInPolyTime (fun z : (α × List Bool) × List ℕ =>
-      verdict (p z.1.1) (n z.1.1) z.1.2 z.2) (encProd e (encList encNat))
-        (encSilentOption encUnary) :=
-    verdict_polyTime (hp.comp (hpar.comp hctx)) (hn.comp (hpar.comp hctx))
-      ((ComputableInPolyTime.snd enc encBits).comp hctx) (.snd _ _)
   simpa only [bind_pure_comp, Function.comp_apply] using
-    (ProofWord.isOraclePPTOn_readValues (hkeys.comp hpar) (hwidth.comp hpar)).map_with
+    (ProofWord.isOraclePPTOn_readValues (hkeys.comp (.fst _ _))
+      (hwidth.comp (.fst _ _))).map_with
       (f := fun q values => verdict (p q.1) (n q.1) q.2 values)
-      hpost
+      (verdict_polyTime (by polytime) (by polytime) (by polytime) (by polytime))
 
 /-- The bounded-coin correction verifier is strict oracle polynomial time on unary moduli,
 dimensions, precision parameters and point coordinates. -/
@@ -196,13 +178,13 @@ theorem isOraclePPTOn_correctPoint {α : Type} {enc : α ↪ List Bool} {p n pre
     (hx : ComputableInPolyTime point enc (encList encUnary)) :
     IsOraclePPTOn enc (encSilentOption encUnary)
       (fun a => correctPoint (p a) (n a) (precision a) (point a)) := by
-  have hnsize := ComputableInPolyTime.binary_size.comp
-    (ComputableInPolyTime.unary_to_binary.comp hn)
-  have hpsize := ComputableInPolyTime.binary_size.comp
-    (ComputableInPolyTime.unary_to_binary.comp hp)
-  have hdir := (isPPTOn_sampleModIndex ((hnsize.unary_add' hpsize).unary_add' hq) hp).replicate hn
+  have hbits : ComputableInPolyTime (fun a => (n a).size + (p a).size + precision a)
+      enc encUnary := by
+    have _ := ComputableInPolyTime.binary_size.comp (ComputableInPolyTime.unary_to_binary.comp hn)
+    have _ := ComputableInPolyTime.binary_size.comp (ComputableInPolyTime.unary_to_binary.comp hp)
+    polytime
+  have hdir := (isPPTOn_sampleModIndex hbits hp).replicate hn
   exact hdir.isOraclePPTOn.bind_with (second := fun a v => correctAt (p a) (n a) (point a) v)
-    (isOraclePPTOn_correctAt (hp.comp (.fst _ _)) (hn.comp (.fst _ _))
-      (hx.comp (.fst _ _)) (.snd _ _))
+    (isOraclePPTOn_correctAt (by polytime) (by polytime) (by polytime) (by polytime))
 
 end Cslib.Complexity.MIP

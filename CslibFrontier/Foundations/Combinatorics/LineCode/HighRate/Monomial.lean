@@ -13,9 +13,9 @@ public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Algebra.Polynomial.Degree.Defs
 public import Mathlib.Data.Fintype.Card
 import CslibFrontier.Foundations.FieldTheory.Finite.UnitSum
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.CharP.Lemmas
 import Mathlib.Algebra.Polynomial.BigOperators
-import Mathlib.Algebra.Polynomial.Degree.Lemmas
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.FieldTheory.Finite.Polynomial
 
@@ -75,14 +75,8 @@ theorem sum_prod_add_mul_pow_eq_zero [CharP K 2] {ι : Type*} [Fintype ι] {r s 
       mul_pow, ← pow_mul, ← pow_add, ← hK, FiniteField.pow_card]
     ring
   have hdeg : P.natDegree ≤ ∑ i, (2 ^ r * (e i % 2 ^ s) + e i / 2 ^ s) := by
-    refine (natDegree_prod_le _ _).trans (Finset.sum_le_sum fun i _ => ?_)
-    refine natDegree_mul_le.trans (add_le_add ?_ ?_)
-    · refine (natDegree_pow_le_of_le _ ?_).trans (mul_comm _ _).le
-      rw [natDegree_C_add]
-      exact natDegree_C_mul_X_pow_le _ _
-    · refine (natDegree_pow_le_of_le _ ?_).trans (mul_one _).le
-      rw [natDegree_C_add]
-      exact (natDegree_C_mul_le _ _).trans natDegree_X_le
+    nat_degree
+    exact Finset.sum_le_sum fun _ _ => le_of_eq (by ring)
   rw [← hbij.sum_comp]
   simp only [hP]
   exact FiniteField.sum_eval_eq_zero_of_natDegree_lt (hdeg.trans_lt he)

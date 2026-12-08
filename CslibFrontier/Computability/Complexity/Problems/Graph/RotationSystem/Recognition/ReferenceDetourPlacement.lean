@@ -16,7 +16,6 @@ import CslibFrontier.Foundations.Geometry.Polygonal.RouteInterior
 import Mathlib.Analysis.Complex.Norm
 import Mathlib.Tactic.Choose
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -53,10 +52,10 @@ private def placed (p : Route) (flip : Bool) (z : ℂ) : Route :=
   (if flip then p.reverse else p).translate z
 
 private def contactIndex (p : Route) (flip : Bool) (z : ℂ) :
-    Fin (placed p flip z).segments := by
-  cases flip
-  · exact 0
-  · exact (0 : Fin p.segments).rev
+    Fin (placed p flip z).segments :=
+  match flip with
+  | false => 0
+  | true => (0 : Fin p.segments).rev
 
 private def contactTime (flip : Bool) (t : ℝ) : ℝ := if flip then 1 - t else t
 

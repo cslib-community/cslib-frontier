@@ -17,8 +17,8 @@ public import Mathlib.Data.Fintype.Perm
 public import Mathlib.Data.Fintype.Prod
 import CslibFrontier.Foundations.GroupTheory.Perm.Last
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Data.Fin.Rev
 import Mathlib.Data.Fin.Tuple.Sort
@@ -884,17 +884,14 @@ private theorem uniformOfFintype_map_eq_bind_permOfMin {m : ℕ} {β : Type}
       (Cslib.Probability.PMF.uniformOfFintype (Fin (m + 1))).bind fun idx =>
         (Cslib.Probability.PMF.uniformOfFintype (Equiv.Perm (Fin m))).map fun τ =>
           F (permOfMin idx τ) := by
-  have hbij : Function.Bijective fun p : Fin (m + 1) × Equiv.Perm (Fin m) => permOfMin p.1 p.2 := by
-    rw [Fintype.bijective_iff_injective_and_card]
-    refine ⟨fun ⟨idx₁, τ₁⟩ ⟨idx₂, τ₂⟩ h => ?_, by simp [Fintype.card_perm, Nat.factorial_succ]⟩
+  relabel_uniform (fun p : Fin (m + 1) × Equiv.Perm (Fin m) => permOfMin p.1 p.2)
+  · rintro ⟨idx₁, τ₁⟩ ⟨idx₂, τ₂⟩ h
     simp only at h
     obtain rfl : idx₁ = idx₂ :=
       (permOfMin idx₂ τ₂).injective (by rw [permOfMin_self, ← h, permOfMin_self])
     exact Prod.ext rfl (Equiv.ext fun j => Fin.succ_injective _ (by
       simpa using DFunLike.congr_fun h (idx₁.succAbove j)))
-  rw [← Cslib.Probability.PMF.uniformOfFintype_map_equiv (Equiv.ofBijective _ hbij), PMF.map_comp,
-    Cslib.Probability.PMF.uniformOfFintype_bind_map]
-  rfl
+  · simp [Fintype.card_perm, Nat.factorial_succ]
 
 /-- The relative order of the values of a tuple `u`: `rank u i` is the position of `u i` once
 the values of `u` are sorted. -/
@@ -1076,10 +1073,8 @@ theorem randQuickSort_eq_map_priority {n : ℕ}
   have hlen : xs.length = n := by simpa using hxs.length_eq
   let idxToRank : Fin xs.length ≃ Fin n :=
     hnd.getEquivOfForallMemList xs fun k => hxs.symm.subset (List.mem_finRange k)
-  rw [randQuickSort_eq_map_indexPriority oracle xs hnd,
-    ← Cslib.Probability.PMF.uniformOfFintype_map_equiv
-      (Equiv.equivCongr idxToRank.symm (finCongr hlen.symm)), PMF.map_comp]
-  congr 1; funext π
+  rw [randQuickSort_eq_map_indexPriority oracle xs hnd]
+  relabel_uniform (Equiv.equivCongr idxToRank.symm (finCongr hlen.symm)) with π
   refine congrArg _ (quickSortByPriority_congr_order xs fun x hx y hy => ?_)
   obtain ⟨i, rfl⟩ := List.mem_iff_get.mp hx
   obtain ⟨j, rfl⟩ := List.mem_iff_get.mp hy
@@ -1281,8 +1276,7 @@ private theorem randQuickSort_map_of_oracle_eq {α β : Type}
     set xs := a :: tl
     rw [randQuickSort_cons, List.map_cons, randQuickSort_cons, PMF.map_bind]
     let eIdx : Fin xs.length ≃ Fin (f a :: tl.map f).length := finCongr (by simp [xs])
-    rw [← Cslib.Probability.PMF.uniformOfFintype_map_equiv eIdx, PMF.bind_map]
-    congr 1; funext idx
+    relabel_uniform eIdx with idx
     set p := xs[idx]
     set rest := xs.eraseIdx idx
     set lo := rest.filter (fun x => oracle₁ (.le x p))
@@ -1314,8 +1308,7 @@ private theorem randQuickSort_map_of_oracle_eq {α β : Type}
       fun x hx y hy =>
       hagree x (hrest_sub.subset (List.mem_filter.mp hx).1)
         y (hrest_sub.subset (List.mem_filter.mp hy).1)
-    simp only [Function.comp_apply, hp_eq, hrest_eq, hlo_eq, hhi_eq, ← hih_lo, ← hih_hi,
-      PMF.map_bind, PMF.bind_map, PMF.pure_map]
+    simp only [hp_eq, hrest_eq, hlo_eq, hhi_eq, ← hih_lo, ← hih_hi, PMF.bind_map]
     congr 1; funext rLo
     congr 1; funext rHi
     simp [List.map_map, Function.comp_def]

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime.Step
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.FixedPrime.Potential
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Callable.Bounds
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Complete traversal of the actual prepared catalogue
@@ -218,11 +219,9 @@ theorem exec_traverse {w m n g p A : ℕ} (values : List ℤ)
   obtain ⟨y, hy, hIy, hcy⟩ := ExecWithin.loop_potential Inv Φ body sInv
   have hbudget : 5 + (Φ s + 2) ≤
       (∑ idx ∈ I, charge idx) + C * (falsePositiveCount wAB wBC wAC p + 1) + 7 := by
-    dsimp only [Φ, remainingCharge]
-    simp only [si, sf, Finset.range_zero, Finset.sum_empty, Nat.sub_zero]
-    have := Nat.mul_le_mul_left C (Nat.add_le_add_right hF 1)
+    simp only [Φ, remainingCharge, si, sf, Finset.range_zero, Finset.sum_empty, Nat.sub_zero]
     rw [sum_eq charge]
-    omega
+    stride_omega
   refine ⟨y, (hs.seq hy).mono hbudget, hIy.flag,
     hIy.scans_failed.trans (Nat.add_le_add_right ((sum_prefix_le F hIy.index_le).trans hF) _),
     ⟨fun hf => let ⟨ha, hb, hc, hw⟩ := hIy.witness hf; ⟨⟨_, ha⟩, ⟨_, hb⟩, ⟨_, hc⟩, hw⟩, ?_⟩,

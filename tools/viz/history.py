@@ -18,8 +18,11 @@ import dataclasses
 import datetime as dt
 import hashlib
 import json
+import os
 import re
 import subprocess
+import tempfile
+import threading
 from collections import Counter
 from pathlib import Path
 from typing import Iterator
@@ -134,41 +137,63 @@ def scan_blob(data: bytes) -> BlobInfo:
     code = 0
     depth = 0
     code_lines: list[bytes] = []
+    uncommented_lines: list[bytes] = []
     for raw in data.split(b"\n"):
         line = raw
+        starts_outside = depth == 0
         has_code = False
+        parts: list[bytes] = []
         i = 0
         n = len(line)
+        next_open = -2
+        next_close = -2
+        next_line = -2
         while i < n:
             if depth:
-                j = line.find(b"-/", i)
-                k = line.find(b"/-", i)
-                if k != -1 and (j == -1 or k < j):
+                if next_close != -1 and next_close < i:
+                    next_close = line.find(b"-/", i)
+                if next_open != -1 and next_open < i:
+                    next_open = line.find(b"/-", i)
+                if next_open != -1 and (next_close == -1 or next_open < next_close):
                     depth += 1
-                    i = k + 2
-                elif j != -1:
+                    i = next_open + 2
+                elif next_close != -1:
                     depth -= 1
-                    i = j + 2
+                    i = next_close + 2
                 else:
                     break
             else:
-                k = line.find(b"/-", i)
-                c = line.find(b"--", i)
+                if next_open != -1 and next_open < i:
+                    next_open = line.find(b"/-", i)
+                if next_line != -1 and next_line < i:
+                    next_line = line.find(b"--", i)
                 end = n
-                if c != -1 and (k == -1 or c < k):
-                    end = c
-                elif k != -1:
-                    end = k
-                if line[i:end].strip():
+                if next_line != -1 and (next_open == -1 or next_line < next_open):
+                    end = next_line
+                elif next_open != -1:
+                    end = next_open
+                seg = line[i:end]
+                if seg.strip():
                     has_code = True
-                if end == n or end == c:
+                if seg:
+                    parts.append(seg)
+                if end == n or end == next_line:
                     break
                 depth = 1
-                i = k + 2
+                i = next_open + 2
         if has_code:
             code += 1
-            code_lines.append(raw)
-    imports = tuple(normalize_module(m.decode()) for m in _IMPORT_RE.findall(data[:20000]))
+            prefix = b"" if (starts_outside and not line.startswith(b"/-")) else b" "
+            cleaned_line = prefix + b" ".join(parts)
+            uncommented_lines.append(cleaned_line)
+            if starts_outside:
+                code_lines.append(cleaned_line)
+    # Scan comment-stripped source across the entire file so comments cannot inject fake imports
+    # and large files (such as `CslibFrontier.lean`) do not lose imports past 20 KB.
+    imports = tuple(
+        normalize_module(m.decode())
+        for m in _IMPORT_RE.findall(b"\n".join(uncommented_lines))
+    )
     # Headers are matched on lines that start outside a comment, so prose is never counted.
     decls = Counter(m.decode() for m in _DECL_RE.findall(b"\n".join(code_lines)))
     return BlobInfo(lines, code, imports, dict(decls))
@@ -258,30 +283,77 @@ class BlobCache:
         proc = subprocess.Popen(["git", "-C", str(repo), "cat-file", "--batch"],
                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         assert proc.stdin and proc.stdout
-        import threading
 
         def feed():
-            for s in missing:
-                proc.stdin.write(s.encode() + b"\n")
-            proc.stdin.close()
+            try:
+                for s in missing:
+                    proc.stdin.write(s.encode() + b"\n")
+            except OSError:
+                pass
+            finally:
+                try:
+                    proc.stdin.close()
+                except OSError:
+                    pass
 
-        threading.Thread(target=feed, daemon=True).start()
-        for _ in missing:
-            header = proc.stdout.readline().split()
-            size = int(header[2])
-            body = proc.stdout.read(size)
-            proc.stdout.read(1)
-            self.data[header[0].decode()] = scan_blob(body)
-        proc.stdout.close()
-        proc.wait()
+        feeder = threading.Thread(target=feed, daemon=True)
+        feeder.start()
+        try:
+            for _ in missing:
+                raw_header = proc.stdout.readline()
+                header = raw_header.split()
+                if len(header) < 3 or header[1] != b"blob":
+                    detail = raw_header.decode("utf-8", "replace").strip() or "unexpected EOF"
+                    raise RuntimeError(f"git cat-file --batch failed to read blob: {detail}")
+                try:
+                    size = int(header[2])
+                except ValueError as e:
+                    detail = raw_header.decode("utf-8", "replace").strip()
+                    raise RuntimeError(f"git cat-file --batch returned invalid size: {detail}") from e
+                body = proc.stdout.read(size)
+                if len(body) != size:
+                    raise RuntimeError(
+                        f"git cat-file --batch returned truncated blob {header[0].decode('utf-8', 'replace')}"
+                    )
+                proc.stdout.read(1)
+                self.data[header[0].decode()] = scan_blob(body)
+            proc.stdout.close()
+            rc = proc.wait()
+            feeder.join(timeout=5)
+            if rc != 0:
+                raise RuntimeError(f"git cat-file --batch exited with status {rc}")
+        finally:
+            try:
+                proc.stdout.close()
+            except OSError:
+                pass
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
+            feeder.join(timeout=5)
         self.save()
 
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"fingerprint": self.fingerprint,
-                                   "blobs": {k: v.to_json() for k, v in self.data.items()}}))
-        tmp.replace(self.path)
+        payload = json.dumps({"fingerprint": self.fingerprint,
+                              "blobs": {k: v.to_json() for k, v in self.data.items()}})
+        tmp_path: Path | None = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="w",
+                encoding="utf-8",
+                dir=self.path.parent,
+                prefix=f".{self.path.name}.",
+                suffix=".tmp",
+                delete=False,
+            ) as fh:
+                tmp_path = Path(fh.name)
+                fh.write(payload)
+            os.replace(tmp_path, self.path)
+            tmp_path = None
+        finally:
+            if tmp_path is not None:
+                tmp_path.unlink(missing_ok=True)
 
     def __getitem__(self, sha: str) -> BlobInfo:
         return self.data[sha]

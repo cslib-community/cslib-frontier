@@ -15,12 +15,7 @@ public import CslibFrontier.Crypto.Computational.MAC
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.MultiKey
 public import CslibFrontier.Crypto.Primitives.AggregateMAC
 public import CslibFrontier.Foundations.Data.BitString.List.Operations
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Fixed-width XOR aggregate MACs: word-level algorithms and completeness
@@ -227,20 +222,7 @@ theorem computableInPolyTime_aggMacVerifyWith {γ α : Type} {encIn : γ ↪ Lis
     (hattempt : ComputableInPolyTime attempt encIn (encAggMacForgery encα)) :
     ComputableInPolyTime
       (fun a => aggMacVerifyWith (msgOf a) (tagOf a) (n a) (attempt a)) encIn encBool := by
-  unfold aggMacVerifyWith
-  have hbatch : ComputableInPolyTime (fun a => (attempt a).batch) encIn (encList encα) := by
-    fun_prop
-  have hall : ComputableInPolyTime
-      (fun a => (attempt a).batch.all (fun e => (msgOf a e).length == n a)) encIn encBool := by
-    apply ComputableInPolyTime.allWithInput hbatch
-    have hwidth : ComputableInPolyTime (fun p : γ × α => n p.1) (encProd encIn encα) encUnary :=
-      hn.comp (.fst _ _)
-    fun_prop
-  have htags : ComputableInPolyTime (fun a => (attempt a).batch.map (tagOf a)) encIn
-      (encList encBits) :=
-    ComputableInPolyTime.mapWithInput hbatch htag
-  have hxor := ComputableInPolyTime.bitsXorWithInput (width := n) hn htags
-  fun_prop
+  realize_ppt [aggMacVerifyWith]
 
 /-- `aggMacVerifyWord` is computable in deterministic polynomial time when `family` is. -/
 @[program_certificate]
@@ -270,15 +252,9 @@ theorem computableInPolyTime_aggMacMultiTagWord {γ : Type} {encIn : γ ↪ List
     (hentry : ComputableInPolyTime entry encIn (encMultiAggEntry t)) :
     ComputableInPolyTime
       (fun a => aggMacMultiTagWord family (n a) (keys a) (entry a)) encIn encBits := by
-  unfold aggMacMultiTagWord
-  have hsender : ComputableInPolyTime (fun a => (entry a).key) encIn (encFinEnum (Fin t)) := by
-    fun_prop
-  have hi : ComputableInPolyTime (fun a => ((entry a).key : ℕ)) encIn encUnary :=
-    (ComputableInPolyTime.of_finite (encIn := encFinEnum (Fin t)) (encOut := encUnary)
-      Fin.val).comp hsender
-  have hkey : ComputableInPolyTime (fun a => keyBlock (n a) (entry a).key (keys a)) encIn encBits :=
-    (hkeys.bitsDropWithInput (hi.unary_mul' hn)).bitsTakeWithInput hn
-  exact computableInPolyTime_prfOracle_comp hfamily hn hkey (by fun_prop)
+  have _ := ComputableInPolyTime.of_finite (encIn := encFinEnum (Fin t)) (encOut := encUnary)
+    Fin.val
+  exact computableInPolyTime_prfOracle_comp hfamily hn (by realize_ppt [keyBlock]) (by realize_ppt)
 
 /-- `aggMacMultiVerifyWord` is computable in deterministic polynomial time when `family` is. -/
 @[program_certificate]
@@ -308,19 +284,15 @@ theorem computableInPolyTime_hasOddFreshEntry {γ α : Type} [DecidableEq α]
     (hbatch : ComputableInPolyTime batch encIn (encList encA)) :
     ComputableInPolyTime (fun a => hasOddFreshEntry (queried a) (batch a)) encIn encBool := by
   unfold hasOddFreshEntry
-  apply ComputableInPolyTime.anyWithInput hbatch
-  have hf : ComputableInPolyTime (fun q : γ × α => decide (q.2 ∉ queried q.1))
+  refine ComputableInPolyTime.anyWithInput hbatch ?_
+  have _ : ComputableInPolyTime (fun q : γ × α => decide (q.2 ∈ queried q.1))
       (encProd encIn encA) encBool :=
-    ComputableInPolyTime.decide_not
-      (ComputableInPolyTime.decide_mem (hqueried.comp (.fst _ _)) (.snd _ _))
-  have hc : ComputableInPolyTime
+    ComputableInPolyTime.decide_mem (by realize_ppt) (by realize_ppt)
+  have _ : ComputableInPolyTime
       (fun q : γ × α => (batch q.1).countP (fun x => decide (x = q.2)))
       (encProd encIn encA) encUnary :=
-    ComputableInPolyTime.countPWithInput (hbatch.comp (.fst _ _))
-      (ComputableInPolyTime.decide_eq' (.snd _ _)
-        ((ComputableInPolyTime.snd encIn encA).comp (.fst _ _)))
-  exact ComputableInPolyTime.bool_and.comp (hf.prod (ComputableInPolyTime.decide_eq'
-    (ComputableInPolyTime.unary_mod' hc (.const 2)) (.const 1)))
+    ComputableInPolyTime.countPWithInput (by realize_ppt) (by realize_ppt)
+  realize_ppt
 
 /-! ### Completeness and correspondence with `Primitives.AggregateMAC` -/
 

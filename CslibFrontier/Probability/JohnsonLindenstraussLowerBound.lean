@@ -15,9 +15,9 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Probability.JohnsonLindenstrauss.Packing
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -311,8 +311,7 @@ private theorem log_sixteen_mul_div_pos {d₀ s : ℕ} (hs : 0 < (s : ℝ))
 private theorem one_lt_one_eighty_mul_sq {s : ℕ} {ε : ℝ} (hs4 : 4 ≤ s) (hε0 : 0 < ε)
     (hseps_hi : 1 / (144 * ε ^ 2) < (s : ℝ) + 1) :
     1 < 180 * (s : ℝ) * ε ^ 2 := by
-  have hs_ge4 : (4 : ℝ) ≤ s := by exact_mod_cast hs4
-  have h54 : 1 / (144 * ε ^ 2) < (5 / 4 : ℝ) * s := by linarith
+  have h54 : 1 / (144 * ε ^ 2) < (5 / 4 : ℝ) * s := by cast_linarith only [hs4, hseps_hi]
   have h1 := (div_lt_iff₀ (by positivity : (0 : ℝ) < 144 * ε ^ 2)).mp h54
   linarith
 
@@ -330,7 +329,6 @@ private theorem log_packing_bound_le {d₀ k s : ℕ} {ε r : ℝ}
       (4 * (d₀ : ℝ) / s) ^ (s / 4) * ((Real.sqrt 2 + r) / r) ^ k) ≤
       (68 / 80 : ℝ) * (s : ℝ) * Real.log ((d₀ : ℝ) / s) := by
   have hs_pos : (0 : ℝ) < s := by exact_mod_cast (by omega : 0 < s)
-  have hs_ge4 : (4 : ℝ) ≤ s := by exact_mod_cast hs4
   have hk_pos : (0 : ℝ) < k := Nat.cast_pos.mpr hk
   have hratio_ge : Real.exp 12 ≤ (d₀ : ℝ) / s := (le_div_iff₀ hs_pos).mpr hd₀
   set L : ℝ := Real.log ((d₀ : ℝ) / s) with hL_def
@@ -343,8 +341,7 @@ private theorem log_packing_bound_le {d₀ k s : ℕ} {ε r : ℝ}
   have hlog16_le : Real.log 16 ≤ 4 := by
     have h16 : (16 : ℝ) = 2 ^ (4 : ℕ) := by norm_num
     rw [h16, Real.log_pow]
-    push_cast
-    linarith
+    cast_linarith only [hlog2]
   have hlog16d : Real.log (16 * (d₀ : ℝ) / s) ≤ 2 * L := by
     have hrew : 16 * (d₀ : ℝ) / s = 16 * ((d₀ : ℝ) / s) := by ring
     rw [hrew, Real.log_mul (by norm_num) (lt_of_lt_of_le (Real.exp_pos 12) hratio_ge).ne']
@@ -432,13 +429,9 @@ private theorem log_packing_bound_le {d₀ k s : ℕ} {ε r : ℝ}
     have hrew : 4 * (d₀ : ℝ) / s = 2 ^ (2 : ℕ) * ((d₀ : ℝ) / s) := by ring
     rw [hrew, Real.log_mul (by norm_num) (lt_of_lt_of_le (Real.exp_pos 12) hratio_ge).ne',
       Real.log_pow]
-    push_cast
-    linarith
+    cast_linarith only [hlog2]
   have h1 : (((s + s / 4 : ℕ) : ℝ)) * Real.log 2 ≤ (5 / 4 : ℝ) * s := by
-    have hcast : ((s + s / 4 : ℕ) : ℝ) ≤ (5 / 4 : ℝ) * s := by
-      push_cast; linarith
-    have hnn : 0 ≤ ((s + s / 4 : ℕ) : ℝ) := Nat.cast_nonneg _
-    nlinarith
+    cast_nlinarith only [hsdiv4_le, hlog2]
   have h2 : ((s / 4 : ℕ) : ℝ) * Real.log (4 * (d₀ : ℝ) / s) ≤ (s : ℝ) / 4 * (2 + L) := by
     have hnn : 0 ≤ Real.log (4 * (d₀ : ℝ) / s) := by
       have hge1 : (1 : ℝ) ≤ 4 * (d₀ : ℝ) / s := by
@@ -451,7 +444,7 @@ private theorem log_packing_bound_le {d₀ k s : ℕ} {ε r : ℝ}
   have h3 : (s : ℝ) ≤ (s : ℝ) * L / 12 := by
     have := mul_le_mul_of_nonneg_left hL_ge hs_pos.le
     linarith
-  linarith
+  cast_linarith only [hs4, hlog2, h1, h2, h3, hk_term]
 
 /-- Core tuple-counting theorem: under the parameter conditions of Larsen–Nelson, there exists a
 tuple `S : Fin m → Finset (Fin d₀)` of `s`-subsets whose `hardPointSet` admits **no**
@@ -636,9 +629,7 @@ theorem exists_points_le_dim_of_forall_norm_sq_mem_Icc_param
   have hlog10_pos : 0 < Real.log (10 / ε) := Real.log_pos (by linarith)
   have hd₀_ge4 : 4 ≤ d₀ := by
     have : (4 : ℝ) ≤ (d₀ : ℝ) := by
-      have h1 : (1 : ℝ) ≤ Real.exp 12 := Real.one_le_exp (by norm_num)
-      have h4 : (4 : ℝ) ≤ s := by exact_mod_cast hs4
-      nlinarith
+      cast_nlinarith only [hs4, hd₀, Real.one_le_exp (by norm_num : (0 : ℝ) ≤ 12)]
     exact_mod_cast this
   have hd₀_pos : 0 < d₀ := by omega
   have hn_ge4 : 4 ≤ n := by omega
@@ -653,9 +644,7 @@ theorem exists_points_le_dim_of_forall_norm_sq_mem_Icc_param
         field_simp
       linarith
     have hm_lb : (n : ℝ) / 100 ≤ (m : ℝ) := by
-      have : n ≤ 3 * m := by omega
-      have : (n : ℝ) ≤ 3 * (m : ℝ) := by exact_mod_cast this
-      linarith
+      cast_linarith only [show n ≤ 3 * m by omega]
     exact hprod.trans hm_lb
   set L : ℝ := Real.log ((d₀ : ℝ) / s) with hL_def
   have hL_ge : (12 : ℝ) ≤ L := by
@@ -710,9 +699,7 @@ theorem exists_points_le_dim_of_forall_norm_sq_mem_Icc_param
       refine hno (fun x => padEuclidean k₀ (f x)) fun p₁ p₂ => ?_
       simpa only [norm_padEuclidean_sub hle] using hf p₁ p₂
     have hk_ge : (s : ℝ) * L / 10000 ≤ (k : ℝ) := by
-      have hlt : (s : ℝ) * L / 10000 < (k₀ : ℝ) + 1 := Nat.lt_floor_add_one _
-      have hnat : (k₀ : ℝ) + 1 ≤ (k : ℝ) := by exact_mod_cast hk_gt
-      linarith
+      cast_linarith only [Nat.lt_floor_add_one ((s : ℝ) * L / 10000), hk_gt]
     exact hthresh.trans hk_ge
 
 /-- **Larsen–Nelson optimal nonlinear Johnson–Lindenstrauss lower bound (`Ω(ε⁻² log (ε² n))` form)**

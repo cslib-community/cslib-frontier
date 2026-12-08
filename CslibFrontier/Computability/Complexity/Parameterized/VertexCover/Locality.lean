@@ -14,11 +14,11 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Nat.Sqrt
 import CslibFrontier.Computability.Circuit.Boolean.Unbounded.SmallThreshold
 import CslibFrontier.Computability.Complexity.Parameterized.VertexCover.BussKernel
-import CslibFrontier.Computability.Circuit.CompositionDepth
-import CslibFrontier.Computability.Circuit.MapOp
 import CslibFrontier.Computability.Circuit.Pi
+import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Circuit.Simulation
 import CslibFrontier.Foundations.Data.List.EraseDups
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Real.Sqrt
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Data.List.GetD
@@ -508,11 +508,6 @@ private theorem size_layer {m p : ℕ} (f : Fin p → Formula Unbounded.signatur
     (layer f).size = ∑ j, (f j).size := by
   simp [layer]
 
-private theorem depth_layer_le {m p D : ℕ} (f : Fin p → Formula Unbounded.signature m)
-    (h : ∀ j, (f j).depth ≤ D) : (layer f).depth ≤ D :=
-  (Circuit.depth_append_le _ _).trans (max_le (by simp)
-    (Circuit.depth_pi_le _ fun j => (Formula.depth_toCircuit_le _).trans (h j)))
-
 /-- The three layers: high degrees, active vertices, and ranks. -/
 private noncomputable def prefixCircuit (n κ g L : ℕ) : Circuit Unbounded.signature (edgeCount n)
     (edgeCount n + n + n + n * (κ * (κ + 1))) :=
@@ -791,18 +786,21 @@ private theorem depthWith_kernelCircuit_le (n κ g L : ℕ) :
       exact (congrArg (Formula.depthWith _) (Fin.append_right _ _ r)).trans_le
         (depthWith_mapOp_toExt _ hw _).le
 
+@[local circuit_bound]
 private theorem depth_activeF_le {n N : ℕ} (e : ∀ u v : Fin n, u ≠ v → Fin N) (α : Fin n → Fin N)
     (v : Fin n) : (activeF e α v).depth ≤ 4 := by
   refine depth_gate_le _ _ (Fin.forall_fin_two.2 ⟨(depth_not_le (D := 0) le_rfl).trans (by omega),
     depth_orOver_le (D := 2) fun u _ => depth_gate_le _ _ (Fin.forall_fin_two.2
       ⟨depth_not_le (D := 0) le_rfl, Nat.zero_le _⟩)⟩)
 
+@[local circuit_bound]
 private theorem depth_selF_le {n N : ℕ} (g L : ℕ) (γ : Fin n → Fin N) (v : Fin n) (i : ℕ) :
     (selF g L γ v i).depth ≤ 2 * L + 4 := by
   refine depth_gate_le _ _ (Fin.forall_fin_succ.2 ⟨Nat.zero_le _, Fin.forall_fin_two.2
     ⟨(depth_smallThreshold_le _ _ _ _).trans (by omega),
       depth_not_le (depth_smallThreshold_le _ _ _ _)⟩⟩)
 
+@[local circuit_bound]
 private theorem depth_outputF_le {n N : ℕ} (κ g L : ℕ) (e : ∀ u v : Fin n, u ≠ v → Fin N)
     (α γ : Fin n → Fin N) (sel : Fin n → Fin (κ * (κ + 1)) → Fin N) :
     (outputF κ g L e α γ sel).depth ≤ 2 * L + 5 := by
@@ -826,15 +824,9 @@ private theorem depth_outputF_le {n N : ℕ} (κ g L : ℕ) (e : ∀ u v : Fin n
 
 private theorem depth_kernelCircuit_le (n κ g L : ℕ) :
     (kernelCircuit n κ g L).depth ≤ 6 * L + 15 := by
-  have hprefix : (prefixCircuit n κ g L).depth ≤ 2 * L + 4 + (4 + (2 * L + 2)) :=
-    (Circuit.depth_comp_le _ _).trans (Nat.add_le_add
-      (depth_layer_le _ fun _ => depth_selF_le _ _ _ _ _)
-      ((Circuit.depth_comp_le _ _).trans (Nat.add_le_add
-        (depth_layer_le _ fun _ => depth_activeF_le _ _ _)
-        (depth_layer_le _ fun _ => depth_smallThreshold_le _ _ _ _))))
-  refine (Circuit.depth_comp_le _ _).trans ((Nat.add_le_add
-    ((Formula.depth_toCircuit_le _).trans (depth_outputF_le _ _ _ _ _ _ _))
-    ((Circuit.depth_mapOp _).trans_le hprefix)).trans (by omega))
+  have : ∀ v : Fin n, (highF κ g L (fun _ _ h => edgeWire h) v).depth ≤ 2 * L + 2 :=
+    fun _ => depth_smallThreshold_le _ _ _ _
+  circuit_bound [kernelCircuit, prefixCircuit, layer]
 
 /-- The number of gates of a threshold of the circuit. -/
 private theorem size_threshold_le {n N s g L t : ℕ} {ι : Type*} [Fintype ι]
@@ -1167,10 +1159,7 @@ private theorem eventually_polylogBound_le (C : ℕ) {δ : ℝ} (hδ : 0 < δ) :
   filter_upwards [tendsto_natCast_atTop_atTop.eventually hlog, eventually_ge_atTop 484]
     with ℓ hℓ h484
   have hsqrt : (Nat.sqrt ℓ + 22 : ℝ) ≤ 2 * √ℓ := by
-    have h22 : 22 ≤ Nat.sqrt ℓ := Nat.le_sqrt.2 (by omega)
-    have h1 : (Nat.sqrt ℓ : ℝ) ≤ √ℓ := Real.nat_sqrt_le_real_sqrt
-    have h2 : (22 : ℝ) ≤ Nat.sqrt ℓ := by exact_mod_cast h22
-    linarith
+    cast_linarith [Nat.le_sqrt.2 (by omega : 22 * 22 ≤ ℓ), Real.nat_sqrt_le_real_sqrt (a := ℓ)]
   have hlogℓ : Real.log ℓ ≤ δ * Real.log 2 / (2 * K) * √ℓ := by
     rwa [Real.norm_of_nonneg (Real.log_natCast_nonneg ℓ),
       Real.norm_of_nonneg (Real.rpow_nonneg (Nat.cast_nonneg ℓ) _), ← Real.sqrt_eq_rpow] at hℓ

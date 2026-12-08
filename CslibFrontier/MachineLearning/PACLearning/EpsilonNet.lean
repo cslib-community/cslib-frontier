@@ -15,6 +15,7 @@ import CslibFrontier.Probability.Chernoff
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.Product.MapMeasure
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Probability.ProbabilityMassFunction.Constructions
@@ -217,8 +218,7 @@ theorem le_of_vcSampleSize_le {d m : ℕ} {ε δ N : ℝ} (hε : 0 < ε) (hε1 :
           Real.log_mul two_ne_zero (by positivity),
           Real.log_mul (Real.exp_pos _).ne' (by positivity), Real.log_exp, Real.log_pow,
           Real.log_mul hδ.ne' (by positivity), Real.log_rpow two_pos]
-        push_cast at hm ⊢
-        linarith [Real.log_two_gt_d9]
+        cast_linarith [Real.log_two_gt_d9]
     _ ≤ δ * 2 ^ ⌈ε * m / 2⌉₊ := by
         gcongr
         calc (2 : ℝ) ^ (ε * m / 2) ≤ (2 : ℝ) ^ (⌈ε * m / 2⌉₊ : ℝ) :=

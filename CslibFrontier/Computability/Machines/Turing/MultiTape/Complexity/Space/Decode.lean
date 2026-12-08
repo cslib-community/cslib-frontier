@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Configuration
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelTransducer
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Decoding finite configurations
@@ -147,8 +148,7 @@ theorem length_stackStep_le (state : Option Bool × StackTape Bool) (bit : Bool)
   rcases state with ⟨_ | symbol, tape⟩
   · simp [stackStep, encSilentOption_some, encBool_apply]
   · simp only [stackStep, length_encProd, encStackTape_apply, StackTape.cons_toList]
-    split_ifs <;> cases bit <;>
-      simp [encSilentOption_some, encBool_apply, encList_cons] <;> omega
+    split_ifs <;> enc_len
 
 /-! ### Two-sided tapes and configurations -/
 
@@ -225,8 +225,7 @@ theorem decodeState_length_encFinite (state : Option State) :
   have hlt := (Fintype.equivFin (Option State) state).isLt
   rw [decodeState, Equiv.symm_apply_eq]
   ext
-  simp only [encFinite, Function.Embedding.coeFn_mk, encUnary_apply, List.length_replicate]
-  omega
+  enc_len [encFinite, Function.Embedding.coeFn_mk]
 
 /-- **Decode a finite configuration** from any word, inverting `encFiniteCfg`. -/
 noncomputable def decodeFiniteCfg (word : List Bool) : FiniteCfg k Bool State where

@@ -12,6 +12,7 @@ public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Order.Fin.Basic
 public import Mathlib.Order.Hom.Basic
+import CslibFrontier.Tactic.FinIndex
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fin.Tuple.Basic
 import Mathlib.Data.Finset.Sort
@@ -204,10 +205,7 @@ private theorem card_columnLeft_add_card_columnRight {α : Type*} {c : ℕ}
     Finset.disjoint_left.mpr fun _ hxl hxr => by
       obtain ⟨y, _, hy⟩ := Finset.mem_image.mp hxl
       obtain ⟨z, _, hz⟩ := Finset.mem_image.mp hxr
-      have hval := congrArg Fin.val (hy.trans hz.symm)
-      have := y.isLt
-      simp only [Fin.val_castAdd, Fin.val_natAdd] at hval
-      omega
+      fin_index
   rw [heq, Finset.card_union_of_disjoint hdis,
     Finset.card_image_of_injective _ (Fin.strictMono_castAdd c).injective,
     Finset.card_image_of_injective _ (Fin.strictMono_natAdd c).injective]

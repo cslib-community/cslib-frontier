@@ -14,11 +14,12 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.PolyTime.JetArray
 public import CslibFrontier.Foundations.Data.Polynomial.StagedJetArithmetic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.Fold
 import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Data.List.GetD
@@ -321,13 +322,7 @@ theorem rowEntry_extractCoordNodeJets_eq_taylor {J ℓ : ℕ} {K : Type*} [CommR
     (hnodeJets : ComputableInPolyTime nodeJets encIn (encList encIntTable)) :
     ComputableInPolyTime (fun x => extractCoordNodeJets (J x) (u x) (nodeJets x))
       encIn encIntTable := by
-  have h1 := ComputableInPolyTime.fst (encProd encIn encUnary) encUnary
-  have hget :=
-    (ComputableInPolyTime.listGetD (encA := encIntTable) []).comp
-      ((hnodeJets.comp h1.fst').prod h1.snd')
-  exact computableInPolyTime_tabulateTable
-    ((ComputableInPolyTime.length_list encIntTable).comp hnodeJets) hJ
-    (computableInPolyTime_rowEntry hget (.snd (encProd encIn encUnary) encUnary) (hu.comp h1.fst'))
+  polytime [extractCoordNodeJets]
 
 @[fun_prop] theorem computableInPolyTime_extractAllCoordNodeJets {α : Type} {encIn : α ↪ List Bool}
     {J ℓ : α → ℕ} {nodeJets : α → List JetRows}
@@ -335,10 +330,7 @@ theorem rowEntry_extractCoordNodeJets_eq_taylor {J ℓ : ℕ} {K : Type*} [CommR
     (hnodeJets : ComputableInPolyTime nodeJets encIn (encList encIntTable)) :
     ComputableInPolyTime (fun x => extractAllCoordNodeJets (J x) (ℓ x) (nodeJets x))
       encIn (encList encIntTable) := by
-  have hfst := ComputableInPolyTime.fst encIn encUnary
-  exact ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp hℓ)
-    (computableInPolyTime_extractCoordNodeJets (hJ.comp hfst) (.snd encIn encUnary)
-      (hnodeJets.comp hfst))
+  polytime [extractAllCoordNodeJets]
 
 /-- Truncated `r`-fold product in `ℤ[V]/(V^ℓ)[z]/(z^J)` from `constJet J ℓ 1`
 ([OpenAI, *The Exponential Time Hypothesis is False*][OpenAI2026ETH], eq. (3.11) and Appendix B.2,
@@ -422,12 +414,7 @@ theorem size_natAbs_rowEntry_prodJet_le {J ℓ b : ℕ} {factors : List JetRows}
     ComputableInPolyTime (fun x => prodJet (J x) (ℓ x) (factors x)) encIn encIntTable := by
   let Lf : α → ℕ := fun x => (encList encIntTable (factors x)).length
   let B : α → ℕ := fun x => J x * (2 * (ℓ x * (2 * (1 + Lf x * (Lf x + J x * ℓ x)) + 3)) + 1)
-  have hJ_pb := hJ.polyBounded; have hℓ_pb := hℓ.polyBounded
-  have hLf_pb := hfactors.polyBounded_length
-  have hB : PolyBounded (fun x => (encIn x).length) B :=
-    hJ_pb.mul (((PolyBounded.const 2).mul (hℓ_pb.mul (((PolyBounded.const 2).mul
-      ((PolyBounded.const 1).add (hLf_pb.mul (hLf_pb.add (hJ_pb.mul hℓ_pb))))).add
-        (.const 3)))).add (.const 1))
+  have hB : PolyBounded (fun x => (encIn x).length) B := by growth_poly
   refine ComputableInPolyTime.foldlWith
     (par := fun x => (J x, ℓ x)) (step := fun p acc A => convJet p.1 p.2 acc A)
     (hJ.prod hℓ) hfactors (computableInPolyTime_constJet hJ hℓ (.const 1)) convJet_polytime hB
@@ -522,11 +509,8 @@ def HasPolySpace {α β : Type} {ei : α ↪ List Bool} {eo : β ↪ List Bool}
 theorem polyBounded_length_of_hasPolySpace {α β : Type} {ei : α ↪ List Bool}
     {eo : β ↪ List Bool} {f : α → β} {c : NativeCertificate f ei eo} (hc : HasPolySpace c) :
     PolyBounded (fun a => (ei a).length) (fun a => (eo (f a)).length) := by
-  obtain ⟨c₀, d₀, hs⟩ := hc.exists_le
   obtain ⟨k, _, hl⟩ := c.computes
-  refine .of_forall_le (k * (c₀ + 1)) d₀ fun a => (hl a).trans ?_
-  have h1 := Nat.one_le_pow d₀ ((ei a).length + 1) (Nat.succ_pos _)
-  exact (Nat.mul_le_mul_left k (Nat.add_le_add (hs a) h1)).trans_eq (by ring)
+  growth_poly [hl]
 theorem hasPolySpace_comp {α β γ : Type} {ei : α ↪ List Bool} {em : β ↪ List Bool}
     {eo : γ ↪ List Bool} {f : α → β} {g : β → γ} {d : NativeCertificate g em eo}
     {c : NativeCertificate f ei em} (hd : HasPolySpace d) (hc : HasPolySpace c) :
@@ -553,16 +537,6 @@ private theorem computableInPolySpace_of_inO {α β : Type} {ei : α ↪ List Bo
     Nat.mul_le_mul_left k (Nat.add_le_add_right (hPb x) 1)
   exact ⟨_, b, by dsimp only [b]; fun_prop, htm.mono (fun _ => le_rfl) hk,
     fun x => (hl x).trans (hk x)⟩
-private theorem pb_aff {ι : Type} {sz f g : ι → ℕ} (a b c : ℕ)
-    (hf : PolyBounded sz f) (hg : PolyBounded sz g) :
-    PolyBounded sz (fun x => a * f x + b * g x + c) :=
-  (((PolyBounded.const a).mul hf).add ((PolyBounded.const b).mul hg)).add (.const c)
-private theorem polyBounded_jetEncBound {ι : Type} {sz J ℓ K M : ι → ℕ}
-    (hJ : PolyBounded sz J) (hℓ : PolyBounded sz ℓ) (hK : PolyBounded sz K)
-    (hM : PolyBounded sz M) :
-    PolyBounded sz (fun x => J x * (2 * (ℓ x * (2 * (K x + M x) + 3)) + 1)) :=
-  hJ.mul (((PolyBounded.const 2).mul (hℓ.mul
-    (((PolyBounded.const 2).mul (hK.add hM)).add (.const 3)))).add (.const 1))
 theorem exists_natAbs_rowEntry_le_two_pow {ι γ : Type} {sz : ι → ℕ}
     {encΓ : γ ↪ List Bool} {f : γ → JetRows} {L : ι → ℕ}
     (hf : PolyBounded (fun y => (encΓ y).length) (fun y => (encIntTable (f y)).length))
@@ -570,8 +544,7 @@ theorem exists_natAbs_rowEntry_le_two_pow {ι γ : Type} {sz : ι → ℕ}
     ∃ M : ι → ℕ, PolyBounded sz M ∧
       ∀ x y, (encΓ y).length ≤ L x → ∀ j u, (rowEntry (f y) j u).natAbs ≤ 2 ^ M x := by
   obtain ⟨c, d, hle⟩ := hf.exists_le
-  refine ⟨fun x => c * (L x + 1) ^ d, NativeCertificate.polyBounded_pow_of_polyBounded hL c d,
-    fun x y hy j u => ?_⟩
+  refine ⟨fun x => c * (L x + 1) ^ d, by growth_poly, fun x y hy j u => ?_⟩
   have hout := (hle y).trans
     (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (Nat.add_le_add_right hy 1) d))
   exact (Nat.size_le.mp ((size_natAbs_rowEntry_le_length_encJetRows (f y) j u).trans hout)).le
@@ -591,13 +564,9 @@ theorem computableInO_snd_indexFold {ι β : Type} {encIn : ι ↪ List Bool}
     ∃ P : ι → ℕ, PolyBounded (fun x => (encIn x).length) P ∧
       ComputableInO (fun x => (IndexFold.run body (count x) (initial x)).2) encIn encB
         (fun x => (count x + 1) * (R x + P x)) P := by
-  have hcnt_pb := (cn.polyTime hcn).polyBounded_length
   let S_st : ι → ℕ := fun x => 2 * (encNat (count x)).length + 1 + B x
-  have hSst_pb := (((PolyBounded.const 2).mul hcnt_pb).add (.const 1)).add hB_pb
   obtain ⟨cs, ds, hcs⟩ := hcb.exists_le
   let Q : ι → ℕ := fun x => cs * (S_st x + 1) ^ ds
-  have hQ_pb := NativeCertificate.polyBounded_pow_of_polyBounded hSst_pb cs ds
-  have hsq_pb := NativeCertificate.polyBounded_pow_of_polyBounded hcnt_pb 1 2
   have hloop := IndexFold.computableInO cn ci cb (fun x => R x + P_cb x) Q B
     (fun x j hj => hR x j hj (IndexFold.length_run_le body (initial x) hj (hB x j hj)))
     (fun x j hj => (hcs _).trans (Nat.mul_le_mul_left cs (Nat.pow_le_pow_left
@@ -607,11 +576,7 @@ theorem computableInO_snd_indexFold {ι β : Type} {encIn : ι ↪ List Bool}
   let P : ι → ℕ := fun x => cn.time x + cn.space x + (encIn x).length + ci.time x + ci.space x +
     2 * S_st x + 2 * (1 * ((encNat (count x)).length + 1) ^ 2) + P_cb x + Q x +
     2 * (encNat (count x)).length + 1
-  have hP_pb : PolyBounded (fun x => (encIn x).length) P :=
-    ((((((((((hcn.1.add hcn.2).add .self).add hci.1).add hci.2).add
-      ((PolyBounded.const 2).mul hSst_pb)).add ((PolyBounded.const 2).mul hsq_pb)).add
-      hP_cb).add hQ_pb).add ((PolyBounded.const 2).mul hcnt_pb)).add (.const 1))
-  refine ⟨P, hP_pb, (NativeCertificate.snd cLoop).computes.mono_le (fun x => ?_) (fun x => ?_)⟩
+  refine ⟨P, by growth_poly, cLoop.snd.computes.mono_le (fun x => ?_) (fun x => ?_)⟩
   · refine (Nat.add_le_add (Nat.le_mul_of_pos_left _ (Nat.succ_pos (count x))) le_rfl).trans ?_
     rw [← Nat.mul_add]; exact Nat.mul_le_mul_left (count x + 1) (by dsimp only [S_st, P]; omega)
   · dsimp only [NativeCertificate.snd_space, cLoop, S_st, P]; omega
@@ -643,8 +608,7 @@ theorem prepareAccumEval_polyTime :
     ComputableInPolyTime
       (fun ((w, ((_, ctx), _)) : ω × (((ℕ × ℕ) × α) × JetRows)) => (ctx, w))
       (encProd encΩ (encJetAccum encCtx)) (encProd encCtx encΩ) := by
-  exact (ComputableInPolyTime.snd encΩ (encJetAccum encCtx)).fst'.snd'.prod
-    (.fst encΩ (encJetAccum encCtx))
+  polytime [encJetAccum]
 /-- Polynomial-time combinator predicate for encoded accumulator updates. -/
 abbrev CombPoly (combine : (ℕ × ℕ) → JetRows → ρ → JetRows) (encΡ : ρ ↪ List Bool) : Prop :=
   ComputableInPolyTime
@@ -656,10 +620,9 @@ theorem applyAccumCombine_polyTime (combine : (ℕ × ℕ) → JetRows → ρ �
     ComputableInPolyTime
       (fun (((_, ((dims, _), acc)), y) : (ω × (((ℕ × ℕ) × α) × JetRows)) × ρ) =>
         combine dims acc y)
-      (encProd (encProd encΩ (encJetAccum encCtx)) encΡ) encIntTable := by
-  have h1 := (ComputableInPolyTime.fst (encProd encΩ (encJetAccum encCtx)) encΡ).snd'
-  exact hcomb.comp
-    ((h1.fst'.fst'.prod h1.snd').prod (.snd (encProd encΩ (encJetAccum encCtx)) encΡ))
+      (encProd (encProd encΩ (encJetAccum encCtx)) encΡ) encIntTable :=
+  hcomb.comp (g := fun p : (ω × (((ℕ × ℕ) × α) × JetRows)) × ρ => ((p.1.2.1.1, p.1.2.2), p.2))
+    (by polytime [encJetAccum, encJetWithDims])
 
 /-- Generic single-step `NativeCertificate` updating the `JetRows` accumulator component. -/
 noncomputable def accumStepBodyCertificate (combine : (ℕ × ℕ) → JetRows → ρ → JetRows)
@@ -710,9 +673,8 @@ private theorem exists_accumStepBodyCertificate_time_le (combine : (ℕ × ℕ) 
     hasPolySpace_prod .self (hasPolySpace_comp hceval hcPrep.2)
   have hover_pb : PolyBounded (fun st => (encProd encΩ (encJetAccum encCtx) st).length)
       (fun st => 2 * (encProd encΩ (encJetAccum encCtx) st).length + cPrep.time st +
-        cComb.time (st, cb_eval (st.2.1.2, st.1))) :=
-    (((PolyBounded.const 2).mul .self).add hcPrep.1).add
-      (hcComb.1.comp (polyBounded_length_of_hasPolySpace hcArg_sp))
+        cComb.time (st, cb_eval (st.2.1.2, st.1))) := by
+    growth_poly [polyBounded_length_of_hasPolySpace hcArg_sp]
   obtain ⟨c_b, d_b, hle⟩ := hover_pb.exists_le
   refine ⟨c_b, d_b, fun (w, (dims, ctx), acc) => ?_⟩
   have h := hle (w, (dims, ctx), acc)
@@ -859,16 +821,13 @@ private theorem groupJetSum_run_inO {J ℓ d : ι → ℕ} {ctx : ι → α}
     ∃ P : ι → ℕ, PolyBounded (fun x => (encIn x).length) P ∧
       ComputableInO (fun x => streamGroupJetSum evalGroupProd (J x) (ℓ x) (d x) (ctx x))
         encIn encIntTable (fun x => (2 ^ d x + 1) * (R x + P x)) P := by
-  have hJ_pb := hJ.polyBounded; have hℓ_pb := hℓ.polyBounded
-  have hd_pb := hd.polyBounded; have hctx_pb := hctx.polyBounded_length
   obtain ⟨M_bits, hM_pb, hM_le⟩ := exists_natAbs_rowEntry_le_two_pow
-    (polyBounded_length_of_hasPolySpace hcprod_sp) (pb_aff 2 3 2 hctx_pb hd_pb)
+    (polyBounded_length_of_hasPolySpace hcprod_sp)
+    (L := fun x => 2 * (encCtx (ctx x)).length + 3 * d x + 2) (by growth_poly)
   let B_acc : ι → ℕ := fun x => J x * (2 * (ℓ x * (2 * ((d x + 1) + (M_bits x + 1)) + 3)) + 1)
-  have hBacc_pb := polyBounded_jetEncBound hJ_pb hℓ_pb (hd_pb.add (.const 1)) (hM_pb.add (.const 1))
   let B_inner : ι → ℕ := fun x =>
     (10 * d x + 8 * J x + 0) + (4 * ℓ x + 2 * (encCtx (ctx x)).length + 8) + B_acc x
-  have hBinner_pb : PolyBounded (fun x => (encIn x).length) B_inner :=
-    ((pb_aff 10 8 0 hd_pb hJ_pb).add (pb_aff 4 2 8 hℓ_pb hctx_pb)).add hBacc_pb
+  have hBinner_pb : PolyBounded (fun x => (encIn x).length) B_inner := by growth_poly
   have hB : ∀ x j, j ≤ 2 ^ d x → (encProd encUnary (encJetAccum encCtx)
       (BooleanFold.runPrefix (groupSumBody evalGroupProd) (d x) j
         (((J x, ℓ x), ctx x), zeroJet (J x) (ℓ x))).2).length ≤ B_inner x := fun x j hj => by
@@ -877,9 +836,7 @@ private theorem groupJetSum_run_inO {J ℓ d : ι → ℕ} {ctx : ι → α}
           B_acc x := by
       have h := length_encJetRows_streamGroupJetSumPrefix_le evalGroupProd
         (J := J x) (ℓ := ℓ x) (M_group := 2 ^ M_bits x) (ctx x) hj fun word hw j' _ u' _ =>
-          hM_le x (ctx x, (d x, word)) (by
-            simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply, hw]
-            omega) j' u'
+          hM_le x (ctx x, (d x, word)) (by enc_len [hw]) j' u'
       rwa [Nat.size_pow] at h
     have hw := BooleanFold.prefix_width (groupSumBody evalGroupProd) (d x) j
       (((J x, ℓ x), ctx x), zeroJet (J x, ℓ x).1 (J x, ℓ x).2)
@@ -891,13 +848,11 @@ private theorem groupJetSum_run_inO {J ℓ d : ι → ℕ} {ctx : ι → α}
           streamGroupJetSumPrefix evalGroupProd (J x) (ℓ x) (d x) j (ctx x))) :=
       Prod.ext hw (Prod.ext hf rfl)
     rw [hpair]; dsimp only [B_inner, B_acc] at hacc_len ⊢
-    simp only [length_encProd, encUnary_apply, List.length_replicate]; omega
+    enc_len
   have hcd := NativeCertificate.ofPolyTime_isPolynomial hd
   have hclk_poly := NativeCertificate.comp_isPolynomial BooleanFold.clock (.ofPolyTime hd)
     ⟨.self, .self⟩ hcd
-  have hcnt_pb := ((BooleanFold.clock.comp (.ofPolyTime hd)).polyTime hclk_poly).polyBounded_length
   let S_st : ι → ℕ := fun x => 2 * (encNat (2 ^ d x)).length + 1 + B_inner x
-  have hSst_pb := (((PolyBounded.const 2).mul hcnt_pb).add (.const 1)).add hBinner_pb
   have hvisit_sp : HasPolySpace (BooleanFold.visitCertificate (groupSumBodyCertificate cprod)) :=
     hasPolySpace_prod .self (hasPolySpace_comp (hasPolySpace_accumStepBodyCertificate
       (fun p acc y => addJet p.1 p.2 acc y) combineGroupAdd_polyTime hcprod_sp)
@@ -910,8 +865,8 @@ private theorem groupJetSum_run_inO {J ℓ d : ι → ℕ} {ctx : ι → α}
     (NativeCertificate.prod_isPolynomial _ _ hcd (initJetStateCertificate_isPolynomial
       (NativeCertificate.ofPolyTime_isPolynomial hJ) (NativeCertificate.ofPolyTime_isPolynomial hℓ)
       (NativeCertificate.ofPolyTime_isPolynomial hctx)))
-    hvisit_sp hBinner_pb hB R (fun x => ct * (S_st x + 1) ^ dt)
-    (NativeCertificate.polyBounded_pow_of_polyBounded hSst_pb ct dt) fun x j hj hst_len =>
+    hvisit_sp hBinner_pb hB R (fun x => ct * (S_st x + 1) ^ dt) (by growth_poly)
+    fun x j hj hst_len =>
       (hR x j hj).trans (Nat.add_le_add_left
         (Nat.mul_le_mul_left ct (Nat.pow_le_pow_left (Nat.add_le_add_right hst_len 1) dt)) _)
   exact ⟨P, hP_pb, (NativeCertificate.snd (NativeCertificate.snd
@@ -1076,10 +1031,7 @@ theorem combineOuterRound_polyTime :
       (fun ((((J, ℓ), acc), wy) : ((ℕ × ℕ) × JetRows) × (ℤ × List JetRows)) =>
         combineOuterRound J ℓ acc wy)
       (encProd encJetWithDims encRoundOutput) encIntTable := by
-  have h1 := ComputableInPolyTime.fst encJetWithDims encRoundOutput
-  have h2 := ComputableInPolyTime.snd encJetWithDims encRoundOutput
-  exact computableInPolyTime_addJet h1.fst'.fst' h1.fst'.snd' h1.snd'
-    (computableInPolyTime_weightedProdJet h1.fst'.fst' h1.fst'.snd' h2.fst' h2.snd')
+  polytime [combineOuterRound, encJetWithDims, encRoundOutput]
 
 /-- Single-step `IndexFold` body certificate for `streamOuterJetAccum`. -/
 noncomputable abbrev outerAccumBodyCertificate {evalRound : α × ℕ → ℤ × List JetRows}
@@ -1119,23 +1071,17 @@ theorem computableInO_outerJetAccumCertificate {J ℓ T_rounds : ι → ℕ} {ct
   have h1 := ComputableInPolyTime.fst (encProd encUnary encUnary) encRoundOutput
   have h2 := ComputableInPolyTime.snd (encProd encUnary encUnary) encRoundOutput
   have hwp_pt := computableInPolyTime_weightedProdJet h1.fst' h1.snd' h2.fst' h2.snd'
-  have hJ_pb := (cJ.polyTime hcJ).polyBounded; have hℓ_pb := (cℓ.polyTime hcℓ).polyBounded
-  have hT_pb := (cT.polyTime hcT).polyBounded_length
-  have hctx_pb := (cctx.polyTime hcctx).polyBounded_length
   obtain ⟨co, do_, hout_le⟩ := (polyBounded_length_of_hasPolySpace hcround_space).exists_le
   let inRoundLen : ι → ℕ := fun x =>
     2 * (encCtx (ctx x)).length + 1 * (encNat (T_rounds x)).length + 1
   let R_out : ι → ℕ := fun x => co * (inRoundLen x + 1) ^ do_
-  have hRout_pb := NativeCertificate.polyBounded_pow_of_polyBounded
-    (pb_aff 2 1 1 hctx_pb hT_pb) co do_
   obtain ⟨M_bits, hM_pb, hM_le⟩ := exists_natAbs_rowEntry_le_two_pow hwp_pt.polyBounded_length
-    ((pb_aff 4 2 3 hJ_pb hℓ_pb).add hRout_pb)
+    (L := fun x => (4 * J x + 2 * ℓ x + 3) + R_out x) (by growth_poly)
   let B_acc : ι → ℕ := fun x =>
     J x * (2 * (ℓ x * (2 * ((encNat (T_rounds x)).length + (M_bits x + 1)) + 3)) + 1)
-  have hBacc_pb := polyBounded_jetEncBound hJ_pb hℓ_pb hT_pb (hM_pb.add (.const 1))
   let B_state : ι → ℕ := fun x =>
     (8 * J x + 4 * ℓ x + 0) + (2 * (encCtx (ctx x)).length + 1 * B_acc x + 7)
-  have hBstate_pb := (pb_aff 8 4 0 hJ_pb hℓ_pb).add (pb_aff 2 1 7 hctx_pb hBacc_pb)
+  have hBstate_pb : PolyBounded (fun x => (encIn x).length) B_state := by growth_poly
   let runO (x : ι) (j : ℕ) := IndexFold.run (outerAccumBody evalRound) j
     (((J x, ℓ x), ctx x), zeroJet (J x) (ℓ x))
   have hB : ∀ x j, j ≤ T_rounds x → (encJetAccum encCtx (runO x j).2).length ≤ B_state x :=
@@ -1148,12 +1094,10 @@ theorem computableInO_outerJetAccumCertificate {J ℓ T_rounds : ι → ℕ} {ct
             hM_le x ((J x, ℓ x), evalRound (ctx x, idx)) (by
               have hrin : (encProd encCtx encNat (ctx x, idx)).length ≤ inRoundLen x := by
                 have := length_encNat_mono hlt.le
-                simp only [inRoundLen, length_encProd]; omega
+                enc_len [inRoundLen]
               have hr := (hout_le (ctx x, idx)).trans
                 (Nat.mul_le_mul_left co (Nat.pow_le_pow_left (Nat.add_le_add_right hrin 1) do_))
-              dsimp only [inRoundLen, R_out] at hr ⊢
-              simp only [length_encProd, encUnary_apply, List.length_replicate] at hr ⊢
-              omega) j' u'
+              enc_len [inRoundLen, R_out] at hr ⊢) j' u'
         rwa [Nat.size_pow] at h
       have hf := congrArg Prod.fst
         (streamOuterJetAccumRunPrefix_snd_foldl evalRound (J x) (ℓ x) j (ctx x))
@@ -1161,9 +1105,8 @@ theorem computableInO_outerJetAccumCertificate {J ℓ T_rounds : ι → ℕ} {ct
           (((J x, ℓ x), ctx x), streamOuterJetAccumPrefix evalRound (J x) (ℓ x) j (ctx x)) :=
         Prod.ext hf rfl
       rw [hpar]; dsimp only [B_state, B_acc] at hacc_len ⊢
-      simp only [length_encProd, encUnary_apply, List.length_replicate]; omega
+      enc_len
   let S_st : ι → ℕ := fun x => 2 * (encNat (T_rounds x)).length + 1 + B_state x
-  have hSst_pb := (((PolyBounded.const 2).mul hT_pb).add (.const 1)).add hBstate_pb
   obtain ⟨c_b, d_b, hbody_t⟩ := exists_accumStepBodyCertificate_time_le
     (fun p acc wy => combineOuterRound p.1 p.2 acc wy) combineOuterRound_polyTime hcround_space
   obtain ⟨P, hP_pb, hcomp⟩ := computableInO_snd_indexFold cT
@@ -1171,8 +1114,8 @@ theorem computableInO_outerJetAccumCertificate {J ℓ T_rounds : ι → ℕ} {ct
     (initJetStateCertificate_isPolynomial hcJ hcℓ hcctx)
     (hasPolySpace_accumStepBodyCertificate
       (fun p acc wy => combineOuterRound p.1 p.2 acc wy) combineOuterRound_polyTime hcround_space)
-    hBstate_pb hB R_round (fun x => c_b * (S_st x + 1) ^ d_b)
-    (NativeCertificate.polyBounded_pow_of_polyBounded hSst_pb c_b d_b) fun x j hj hst_len => by
+    hBstate_pb hB R_round (fun x => c_b * (S_st x + 1) ^ d_b) (by growth_poly)
+    fun x j hj hst_len => by
       have hidx : (runO x j).1 = j := IndexFold.run_index _ _ _
       have hpar : (runO x j).2.1 = ((J x, ℓ x), ctx x) :=
         congrArg Prod.fst (streamOuterJetAccumRunPrefix_snd_foldl evalRound (J x) (ℓ x) j (ctx x))
@@ -1195,9 +1138,7 @@ theorem computableInO_streamOuterJetAccum {J ℓ T_rounds : ι → ℕ} {ctx : �
   obtain ⟨ct, dt, ht_le⟩ := hcround.1.exists_le
   let inRoundLen : ι → ℕ := fun x =>
     2 * (encCtx (ctx x)).length + 1 * (encNat (T_rounds x)).length + 1
-  have hinRound_pb := pb_aff 2 1 1 hctx.polyBounded_length hT.polyBounded_length
   let R_round : ι → ℕ := fun x => ct * (inRoundLen x + 1) ^ dt
-  have hR_pb := NativeCertificate.polyBounded_pow_of_polyBounded hinRound_pb ct dt
   obtain ⟨P, hP_pb, hcomp⟩ := computableInO_outerJetAccumCertificate
     (.ofPolyTime hJ) (.ofPolyTime hℓ) (.ofPolyTime hT) (.ofPolyTime hctx) (.ofPolyTime hround)
     (NativeCertificate.ofPolyTime_isPolynomial hJ) (NativeCertificate.ofPolyTime_isPolynomial hℓ)
@@ -1205,10 +1146,10 @@ theorem computableInO_streamOuterJetAccum {J ℓ T_rounds : ι → ℕ} {ctx : �
     hcround.2 R_round fun x idx hidx => by
       have hrin : (encProd encCtx encNat (ctx x, idx)).length ≤ inRoundLen x := by
         have := length_encNat_mono hidx
-        simp only [inRoundLen, length_encProd]; omega
+        enc_len [inRoundLen]
       exact (ht_le (ctx x, idx)).trans
         (Nat.mul_le_mul_left ct (Nat.pow_le_pow_left (Nat.add_le_add_right hrin 1) dt))
-  exact ⟨fun x => R_round x + P x, hR_pb.add hP_pb,
+  exact ⟨fun x => R_round x + P x, by growth_poly,
     hcomp.mono_le (fun _ => le_rfl) fun _ => Nat.le_add_left _ _⟩
 
 /-- Plain `ComputableInPolySpace` guarantee for `streamOuterJetAccum` when `evalRound` is

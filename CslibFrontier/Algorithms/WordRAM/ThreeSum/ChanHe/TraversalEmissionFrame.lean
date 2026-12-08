@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalInvariant
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalEmission
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Retained memory and pending children after a native emission
@@ -32,7 +33,8 @@ These memory-frame and representation proofs are original.
 
 namespace Cslib.Algorithms.WordRAM.ThreeSum.ChanHe.Traversal
 
-open Cslib.WordRAM
+open Cslib.WordRAM NodePacking
+attribute [local wram_arith] Layout.packed Layout.endpoint Layout.hist Layout.scratch
 
 /-- An actual emission preserves each old-prefix cell except its one explicit table store. -/
 theorem Emission.prefix_preserved {Q : Finset ℕ} {Λ : ℕ} {e : Entry}
@@ -139,8 +141,7 @@ theorem Emission.children_ends_packed {Q : Finset ℕ} {Λ : ℕ} {e : Entry}
     (hend : ∀ j, e.source j + (e.data j).length ≤ x.regs heap) :
     ∀ d ∈ h.children, ∀ k, d.source k + (d.data k).length ≤ (recordLayout x h.M).packed := by
   have hpacked : x.regs heap ≤ (recordLayout x h.M).packed := by
-    dsimp only [recordLayout, NodePacking.Layout.packed]
-    omega
+    dsimp only [recordLayout]; stride_omega
   have heavyEnd (j : Fin 3) :
       (recordLayout x h.M).heavy j + (h.lists j).length ≤ (recordLayout x h.M).packed :=
     calc (recordLayout x h.M).heavy j + (h.lists j).length
@@ -163,8 +164,7 @@ theorem Emission.children_ends {Q : Finset ℕ} {Λ : ℕ} {e : Entry}
   intro d hd k
   apply (h.children_ends_packed hl hend d hd k).trans
   rw [h.heap_eq]
-  dsimp only [NodePacking.Layout.endpoint, NodePacking.Layout.hist, NodePacking.Layout.scratch]
-  omega
+  stride_omega
 
 /-- Every new heavy child begins above the reserved stack/table gap. -/
 theorem Emission.children_around {Q : Finset ℕ} {Λ : ℕ} {e : Entry}
@@ -230,8 +230,7 @@ theorem Emission.output {Q : Finset ℕ} {Λ : ℕ} {e : Entry} {x y : Data 128}
   have hN : x.regs groups = a.N := hc.2.2.2.1
   have ht : x.regs outputs = a.table := hc.2.2.2.2.2.2.1
   have hpacked : x.regs heap ≤ (recordLayout x h.M).packed := by
-    dsimp only [recordLayout, NodePacking.Layout.packed]
-    omega
+    dsimp only [recordLayout]; stride_omega
   have hbefore : StoredNodes a.U a.N a.table ns h.before := by
     apply hs.congr
     · intro p _ hp
@@ -319,7 +318,6 @@ theorem Emission.worklist_step {a : Arena} {e : Entry} {es : List Entry} {p q : 
   · have halloc := allocation_le p a.n a.m a.N em.M
       (fun j => (hl.2.2 j).trans_le ((hvalid e (by simp)).length_le j))
       hc.2.2.2.1.le (by simpa only [hc.1] using em.upper)
-    have hd := Nat.mul_le_mul_right (allocationSize a.n a.m a.N) hdec
-    rw [Nat.add_mul, Nat.one_mul] at hd; omega
+    stride_omega
 
 end Cslib.Algorithms.WordRAM.ThreeSum.ChanHe.Traversal

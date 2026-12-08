@@ -2156,6 +2156,180 @@ register_result "uses-one" where
             self.assertEqual(chosen_src, "registry_blame")
             self.assertEqual(chosen_sha, c_skew)
 
+    def test_private_meta_and_all_imports_do_not_truncate(self):
+        """Module-system import modifiers must not silently drop later imports."""
+        src = """module
+-- header comment
+private import CslibFrontier.Alpha
+public import CslibFrontier.Beta
+meta import CslibFrontier.Gamma
+public meta import CslibFrontier.Delta
+private meta import CslibFrontier.Epsilon
+import all CslibFrontier.Zeta
+private import all CslibFrontier.Eta
+public meta import all CslibFrontier.Theta
+private meta import all
+  CslibFrontier.Iota
+import CslibFrontier.Kappa
+
+private def helper : Nat := 1
+public meta def afterImports : Nat := 2
+"""
+        expected = (
+            "CslibFrontier.Alpha",
+            "CslibFrontier.Beta",
+            "CslibFrontier.Gamma",
+            "CslibFrontier.Delta",
+            "CslibFrontier.Epsilon",
+            "CslibFrontier.Zeta",
+            "CslibFrontier.Eta",
+            "CslibFrontier.Theta",
+            "CslibFrontier.Iota",
+            "CslibFrontier.Kappa",
+        )
+        self.assertEqual(ap._extract_module_imports(src), expected)
+        pm = ap.parse_lean_source("CslibFrontier.Demo", "CslibFrontier/Demo.lean", src)
+        self.assertEqual(pm.imports, expected)
+
+        # Ensure `private def` / `public def` / `meta def` after imports stops scanning cleanly.
+        trailing = """module
+private import CslibFrontier.One
+private def stopHere : Nat := 0
+-- import CslibFrontier.Ghost
+"""
+        self.assertEqual(ap._extract_module_imports(trailing), ("CslibFrontier.One",))
+
+        # Ensure `_scan_imports` (both git-grep and filesystem fallback) discovers `private import`.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "CslibFrontier").mkdir(parents=True)
+            (root / "CslibFrontier" / "A.lean").write_text("module\ndef x := 1\n", encoding="utf-8")
+            (root / "CslibFrontier" / "B.lean").write_text(
+                "module\nprivate import CslibFrontier.A\nprivate meta import all CslibFrontier.C\n",
+                encoding="utf-8",
+            )
+            idx = ap.AssuranceContext(root)
+            self.assertEqual(
+                idx._scan_imports("CslibFrontier"),
+                [
+                    ("CslibFrontier/B.lean", "CslibFrontier.A"),
+                    ("CslibFrontier/B.lean", "CslibFrontier.C"),
+                ],
+            )
+            self._git(root, "init", "-q")
+            self._git(root, "add", "-A")
+            idx_git = ap.AssuranceContext(root)
+            self.assertEqual(
+                idx_git._scan_imports("CslibFrontier"),
+                [
+                    ("CslibFrontier/B.lean", "CslibFrontier.A"),
+                    ("CslibFrontier/B.lean", "CslibFrontier.C"),
+                ],
+            )
+
+    def test_private_import_dependency_closure_in_meaning_hash(self):
+        """A definition imported after `private import` stays in the meaning-hash closure."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "CslibFrontier" / "Demo").mkdir(parents=True)
+            (root / "CslibFrontier" / "Demo" / "Hidden.lean").write_text(
+                "module\nnamespace Cslib.Demo\ndef secretConst : Nat := 1\nend Cslib.Demo\n",
+                encoding="utf-8",
+            )
+            after_path = root / "CslibFrontier" / "Demo" / "After.lean"
+            after_path.write_text(
+                "module\nnamespace Cslib.Demo\ndef mySpec (n : Nat) : Prop := n > 0\nend Cslib.Demo\n",
+                encoding="utf-8",
+            )
+            (root / "CslibFrontier" / "Demo" / "Main.lean").write_text(
+                "module\n"
+                "private import CslibFrontier.Demo.Hidden\n"
+                "public import CslibFrontier.Demo.After\n"
+                "namespace Cslib.Demo\n"
+                "theorem main_thm (n : Nat) : mySpec n := by sorry\n"
+                "end Cslib.Demo\n",
+                encoding="utf-8",
+            )
+            entry = {
+                "id": "priv-imp-demo",
+                "module": "CslibFrontier.Demo.Main",
+                "theorems": ["Cslib.Demo.main_thm"],
+            }
+            rec1 = ap.compute_entry_meaning_hash(entry, None, {}, root)
+            self.assertIn("Cslib.Demo.mySpec", rec1["deps"])
+
+            # Mutating `mySpec` imported AFTER `private import` MUST change `meaning_hash`.
+            after_path.write_text(
+                "module\nnamespace Cslib.Demo\ndef mySpec (n : Nat) : Prop := n > 1\nend Cslib.Demo\n",
+                encoding="utf-8",
+            )
+            rec2 = ap.compute_entry_meaning_hash(entry, None, {}, root)
+            self.assertNotEqual(rec1["meaning_hash"], rec2["meaning_hash"])
+
+    def test_parse_registry_entry_from_text_handles_import_modifiers_and_primes(self):
+        """`_parse_registry_entry_from_text` reuses `_IMPORT_RE` for all import modifiers."""
+        reg_multi = """module
+-- private import CslibFrontier.Demo.CommentedOut
+import Cslib.Init
+private import CslibFrontier.Demo.Primed'
+public meta import all CslibFrontier.Demo.MetaMod
+private meta import CslibFrontier.Demo.PrivMeta
+private import CslibFrontier.Demo.Primed'
+
+register_result "demo-multi" where
+  theorems := [Cslib.Demo.thm1]
+"""
+        entry = ap._parse_registry_entry_from_text(
+            reg_multi, "CslibFrontierResults/Demo.lean", "demo-multi"
+        )
+        self.assertIsNotNone(entry)
+        self.assertEqual(
+            entry["candidate_modules"],
+            [
+                "CslibFrontier.Demo.Primed'",
+                "CslibFrontier.Demo.MetaMod",
+                "CslibFrontier.Demo.PrivMeta",
+            ],
+        )
+        self.assertEqual(entry["module"], "")
+        self.assertEqual(entry["theorems"], ["Cslib.Demo.thm1"])
+
+        reg_single = """module
+private meta import all CslibFrontier.Demo.Only'
+
+register_result "demo-single" where
+  theorems := [Cslib.Demo.thm2]
+"""
+        single = ap._parse_registry_entry_from_text(
+            reg_single, "CslibFrontierResults/Demo.lean", "demo-single"
+        )
+        self.assertIsNotNone(single)
+        self.assertEqual(single["module"], "CslibFrontier.Demo.Only'")
+        self.assertEqual(single["candidate_modules"], ["CslibFrontier.Demo.Only'"])
+
+    def test_parse_bib_fields_escaped_backslashes_and_edge_cases(self):
+        """Quoted BibTeX values track escape parity and handle unclosed delimiters."""
+        body = (
+            '  title = "Ends with backslash\\\\",\n'
+            '  year  = "2026",\n'
+            '  note  = "Has \\"quote\\" and four slashes \\\\\\\\",\n'
+            '  extra = "Three slashes before quote \\\\\\" still inside",\n'
+            '  empty = "",\n'
+            '  bare  = 2025,\n'
+        )
+        parsed = ap._parse_bib_fields(body)
+        self.assertEqual(parsed["title"], r"Ends with backslash\\")
+        self.assertEqual(parsed["year"], "2026")
+        self.assertEqual(parsed["note"], r'Has \"quote\" and four slashes \\\\')
+        self.assertEqual(parsed["extra"], r'Three slashes before quote \\\" still inside')
+        self.assertEqual(parsed["empty"], "")
+        self.assertEqual(parsed["bare"], "2025")
+
+        # Unclosed quotes, trailing backslash, and unclosed braces terminate cleanly.
+        self.assertEqual(ap._parse_bib_fields('title = "unclosed'), {"title": "unclosed"})
+        self.assertEqual(ap._parse_bib_fields('title = "trailing\\'), {"title": "trailing\\"})
+        self.assertEqual(ap._parse_bib_fields("title = {unclosed {nested"), {"title": "unclosed {nested"})
+
 
 if __name__ == "__main__":
     unittest.main()

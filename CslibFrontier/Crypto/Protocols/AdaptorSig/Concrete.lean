@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Languages.Probabilistic.Oracle.Lipschitz
+import CslibFrontier.Tactic.Negligible
 
 /-!
 # Concrete security bounds and attacks for Schnorr adaptor signatures
@@ -175,8 +176,7 @@ theorem adaptMultiGame_indistinguishable [NeZero q] (ν₁ ν₂ : ℕ → PMF (
       (fun adv => ∃ Q : ℕ → ℕ, PolynomiallyBounded Q ∧ ∀ n, Game.WithinQueries n (Q n) adv) := by
   refine (adaptMultiGame_indistinguishableWithin ν₁ ν₂ g H sk δ₁ δ₂ h₁ h₂).indistinguishable
     PolynomiallyBounded (fun _ ⟨Q, hQ, hw⟩ => ⟨Q, hQ, Filter.Eventually.of_forall hw⟩)
-    fun Q hQ => ?_
-  simpa only [mul_comm, Pi.add_apply] using (hneg₁.add hneg₂).polynomiallyBounded_mul hQ
+    fun Q hQ => by negligible
 
 end Games
 

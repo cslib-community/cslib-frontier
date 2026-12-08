@@ -13,6 +13,7 @@ import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Game.Statistical
 import CslibFrontier.Probability.Hellinger
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # Adaptive key-seed prediction and the signed ML-DSA forgery bound
@@ -88,11 +89,11 @@ private theorem mean_keySeed_hit {C : QuantumSigningForger} {α V : Type} [Zero 
     ∑ seed, ((PMF.uniformOfFintype (FixedBytes 32)) seed).toReal *
       (hit prog (H.withKeySeedExpansion s seed out) H sign d log tape j true).toReal ≤
         1 / 2 ^ 256 := by
-  simpa only [PMF.bind_apply_toReal, ENNReal.toReal_inv, ENNReal.toReal_pow, ENNReal.toReal_ofNat,
-    one_div] using ENNReal.toReal_mono (by simp)
-      (hit_mean_le (PMF.uniformOfFintype (FixedBytes 32))
-        (fun seed => H.withKeySeedExpansion s seed out) H prog sign d log tape j
-        fun a => changed_keySeed_le C s H out a)
+  have h := hit_mean_le (PMF.uniformOfFintype (FixedBytes 32))
+    (fun seed => H.withKeySeedExpansion s seed out) H prog sign d log tape j
+    fun a => changed_keySeed_le C s H out a
+  rw [← PMF.bind_apply_toReal, one_div]
+  ennreal_to_real using h
 
 private theorem scored_bound {C : QuantumSigningForger} {α : Type} {prog : Program C α} {j : ℕ}
     (cost : OracleComp.IsCostBounded (fun q => (isXofQuery q).toNat) prog j)
@@ -189,11 +190,8 @@ private theorem fixed_observations_le (C : QuantumSigningForger) (s : Level) (H 
       prob_signingSeedCandidates_le (C := C) (sv.map RowSigner.hash) addr
   have href : ‖amps (fun _ => ref)‖ ≤ √(2 / 2 ^ 256) := by
     rw [← sq_le_sq₀ (norm_nonneg _) (Real.sqrt_nonneg _), norm_amps_sq, PMF.bind_const,
-      Real.sq_sqrt (by positivity)]
-    simpa only [ENNReal.toReal_mul, ENNReal.toReal_ofNat, ENNReal.toReal_inv,
-      ENNReal.toReal_pow, div_eq_mul_inv] using
-        ENNReal.toReal_mono (ENNReal.mul_ne_top (by simp)
-          (ENNReal.inv_ne_top.mpr (by positivity))) hmass
+      Real.sq_sqrt (by positivity), div_eq_mul_inv]
+    ennreal_to_real using hmass
   have bound : ‖amps game‖ ≤ √(2 / 2 ^ 256) + j * (2 / 2 ^ 128) := by
     calc
       _ ≤ ‖amps game - amps (fun _ => ref)‖ + ‖amps (fun _ => ref)‖ := by
@@ -201,8 +199,8 @@ private theorem fixed_observations_le (C : QuantumSigningForger) (s : Level) (H 
       _ ≤ _ := (add_le_add (amps_bind_le seeds _ _ (by positivity) fun K =>
         observations_bound C s H (Fin.append p K) sv rows j (test K)) href).trans_eq (add_comm ..)
   change (seeds.bind game) true ≤ _
-  rw [ENNReal.le_ofReal_iff_toReal_le ((seeds.bind game).apply_ne_top true) (sq_nonneg _),
-    ← norm_amps_sq]
+  ennreal_to_real
+  rw [← norm_amps_sq]
   exact pow_le_pow_left₀ (norm_nonneg _) bound 2
 
 /-- Predict the 32-byte signing seed with adaptive signatures generated from independent private

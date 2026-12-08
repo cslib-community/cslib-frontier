@@ -53,7 +53,8 @@ positive constant).
   `Cslib.Crypto.Negligible.polynomiallyBounded_div`, `Cslib.Crypto.Negligible.div_of_inv`,
   `Cslib.Crypto.Negligible.const_div`, `Cslib.Crypto.Negligible.inv_mul_left`,
   `Cslib.Crypto.Negligible.inv_mul_right`, `Cslib.Crypto.Negligible.inv_pow_add_const`,
-  `Cslib.Crypto.Negligible.pow`, `Cslib.Crypto.Negligible.comp_polynomiallyLowerBounded`,
+  `Cslib.Crypto.Negligible.pow`, `Cslib.Crypto.Negligible.max`,
+  `Cslib.Crypto.Negligible.comp_polynomiallyLowerBounded`,
   `Cslib.Crypto.Negligible.shift_left`, `Cslib.Crypto.Negligible.mul_param_left`,
   `Cslib.Crypto.Negligible.mul_param_right`, `Cslib.Crypto.Negligible.sum_range_const`,
   `Cslib.Crypto.Negligible.sum_range_of_le`: pointwise closure rules for `Negligible`.
@@ -349,6 +350,12 @@ theorem Negligible.pow {ε : ℕ → ℝ≥0} (hε : Negligible ε) {k : ℕ} (h
   induction m with
   | zero => simpa only [pow_one] using hε
   | succ m ih => simpa only [pow_succ] using (ih (Nat.succ_pos m)).mul_fun hε
+
+/-- Pointwise maxima of negligible functions are negligible. -/
+@[fun_prop]
+theorem Negligible.max {ε δ : ℕ → ℝ≥0} (hε : Negligible ε) (hδ : Negligible δ) :
+    Negligible (fun n => max (ε n) (δ n)) :=
+  negligible_of_le (hε.add hδ) fun _ => max_le (le_add_right le_rfl) (le_add_left le_rfl)
 
 /-- Shifting the security parameter by a left-hand additive constant preserves negligibility. -/
 theorem Negligible.shift_left {ε : ℕ → ℝ≥0} (hε : Negligible ε) (c : ℕ) :

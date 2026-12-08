@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Co
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Space
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Option
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -244,9 +245,7 @@ theorem finiteCfg_output : ComputableInO (FiniteCfg.output (k := k) (State := St
 
 private theorem length_fields_le (cfg : FiniteCfg k Bool State) :
     cfg.input.length + cfg.inputPos.val + cfg.output.length ≤ (encFiniteCfg cfg).length := by
-  simp only [encFiniteCfg_apply, length_encProd, encBits_apply, encUnary_apply,
-    List.length_replicate]
-  omega
+  enc_len [encFiniteCfg_apply]
 
 /-- The clamped native move of the unary input head, within quadratic time and linear space:
 moving right compares the position with the input length. -/

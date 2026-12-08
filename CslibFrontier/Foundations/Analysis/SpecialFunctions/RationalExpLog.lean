@@ -9,6 +9,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Rat.Rounding
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Rational enclosures of the exponential and the logarithm
@@ -48,10 +49,9 @@ theorem exp_le_expUpper {D : ℕ} (hD : 0 < D) (r : ℕ) {y : ℚ} (hy : y < 2 ^
   induction r generalizing y with
   | zero =>
     rw [pow_zero] at hy
-    have hy' : (y : ℝ) < 1 := by exact_mod_cast hy
     simp only [expUpper]
     push_cast
-    rw [le_div_iff₀ (by linarith)]
+    rw [le_div_iff₀ (by cast_linarith)]
     calc exp y * (1 - y) ≤ exp y * exp (-y) := by
           gcongr; linarith [add_one_le_exp (-(y : ℝ))]
       _ = 1 := by rw [← exp_add, add_neg_cancel, exp_zero]

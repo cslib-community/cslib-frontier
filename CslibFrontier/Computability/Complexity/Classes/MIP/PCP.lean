@@ -12,9 +12,9 @@ public import CslibFrontier.Computability.Complexity.Classes.PCP.Oracle
 import CslibFrontier.Computability.Complexity.Classes.MIP.ArithmeticRound
 import CslibFrontier.Computability.Complexity.Classes.MIP.AxisSoundness
 import CslibFrontier.Computability.Complexity.Classes.MIP.HonestProof
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Prime
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Polynomial-randomness, polynomial-query proofs for NEXP
@@ -60,24 +60,14 @@ private theorem isOraclePPTOn_decoderRound :
     encSuccinct3CNF_labelBits_polyTime ComputableInPolyTime.id'
   have hp : ComputableInPolyTime prime encSuccinct3CNF encUnary :=
     ComputableInPolyTime.unary_bertrandPrime Succinct3CNFInstance.computableInPolyTime_fieldBound
-  have hprec : ComputableInPolyTime precision encSuccinct3CNF encUnary :=
-    ComputableInPolyTime.binary_size.comp (ComputableInPolyTime.unary_to_binary.comp
-      (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const 4)
-        (computableInPolyTime_axisGapDenominator.comp hL)))
-  have hguard := ComputableInPolyTime.bool_and' Succinct3CNFInstance.computableInPolyTime_valid
-    (ComputableInPolyTime.unary_lt' (ComputableInPolyTime.const 0) hL)
-  have halg := isOraclePPTOn_arithmeticRound (ComputableInPolyTime.id' (encIn := encSuccinct3CNF))
+  have hprec : ComputableInPolyTime precision encSuccinct3CNF encUnary := by
+    have _ := computableInPolyTime_axisGapDenominator
+    realize_ppt [precision]
+  have _ := isOraclePPTOn_axisRound hL hp hprec
+  have _ := isOraclePPTOn_arithmeticRound (ComputableInPolyTime.id' (encIn := encSuccinct3CNF))
     (p := prime) (precision := precision) hp hprec
-  have hnext : IsOraclePPTOn (encProd encSuccinct3CNF encBool) encBool (fun q =>
-      if q.2 then arithmeticRound q.1 (prime q.1) (precision q.1) else pure false) :=
-    IsOraclePPTOn.cond (ComputableInPolyTime.snd encSuccinct3CNF encBool)
-      (halg.preprocess (ComputableInPolyTime.fst encSuccinct3CNF encBool))
-      (ComputableInPolyTime.const false).isOraclePPTOn
-  unfold decoderRound
-  exact IsOraclePPTOn.cond hguard
-    ((isOraclePPTOn_axisRound hL hp hprec).bind_with
-      (second := fun x ok => if ok then arithmeticRound x (prime x) (precision x) else pure false)
-      hnext) (ComputableInPolyTime.const false).isOraclePPTOn
+  have _ := Succinct3CNFInstance.computableInPolyTime_valid
+  realize_ppt [decoderRound]
 
 /-- Positive-label-width succinct 3-SAT has a strict polynomial-time proof-oracle verifier with
 perfect completeness and soundness error at most one half, including on malformed decoders. -/
@@ -120,14 +110,10 @@ theorem positiveLabelSuccinct3SAT_mem_PCPPoly :
       apply axisAnd_accept_le π hq
       intro A hA hnear
       have hprime : 0 < prime x := hp.pos
-      have hreal := ENNReal.ofReal_le_ofReal (arithmeticError_le_half hfield hnear)
-      simp (disch := positivity) only [ENNReal.ofReal_add, ENNReal.ofReal_mul,
-        ENNReal.ofReal_div_of_pos, ENNReal.ofReal_pow, ENNReal.ofReal_natCast,
-        ENNReal.ofReal_one, ENNReal.ofReal_ofNat] at hreal
-      have h := (acceptProb_arithmeticRound_le π c hc hunsat hA hsmall (precision x)).trans hreal
+      have h := acceptProb_arithmeticRound_le π c hc hunsat hA hsmall (precision x)
       unfold acceptProb at h
-      simpa only [ENNReal.toReal_div, ENNReal.toReal_one, ENNReal.toReal_ofNat] using
-        ENNReal.toReal_mono (by norm_num) h
+      ennreal_to_real at h
+      exact h.trans (arithmeticError_le_half hfield hnear)
     · change (((Prover.ofProof π).run (decoderRound x) ()).map Prod.fst) true ≤ _
       simp [decoderRound, hvalid, Prover.run_pure]
 

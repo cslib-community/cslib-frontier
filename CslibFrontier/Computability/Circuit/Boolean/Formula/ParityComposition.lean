@@ -348,7 +348,7 @@ private theorem half_formulaSize_le_rpExpect_blockCompose_parity {m k : ℕ} {p 
     ∃ j : Fin m, ρ.free ∩ BitString.blockBits k j = ∅
   let good := badᶜ
   have hsum1 : rpProb p good + rpProb p bad = 1 :=
-    (sum_compl_add_sum bad (rpWeight p)).trans (sum_rpWeight_eq_one p)
+    (sum_compl_add_sum bad (rpWeight p)).trans (sum_rpWeight p)
   have hgood_prob : (1 / 2 : ℝ) ≤ rpProb p good := by linarith
   have hgood_lb : ∀ ρ ∈ good,
       (formulaSize f : ℝ) ≤ (formulaSize ((f ⋄ parity k) ∘ ρ.fill) : ℝ) := by

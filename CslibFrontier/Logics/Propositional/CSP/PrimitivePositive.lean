@@ -71,14 +71,14 @@ private abbrev Column := R → Bool
 private def Scope := {c : (r : Rel) × (Fin (arity r) → Column R) //
   ∀ t : R, sem c.1 (List.ofFn fun i => c.2 i t) = true}
 
+open Classical in
 /-- The finite canonical conjunction, with columns as variables. -/
-private noncomputable def body [Fintype Rel] : CSP Rel (Column R) := by
-  classical
+private noncomputable def body [Fintype Rel] : CSP Rel (Column R) :=
   let _ : Fintype R := Fintype.ofFinite R
   let _ : Fintype (Scope arity sem R) :=
     inferInstanceAs (Fintype {c : (r : Rel) × (Fin (arity r) → Column R) //
       ∀ t : R, sem c.1 (List.ofFn fun i => c.2 i t) = true})
-  exact (Finset.univ.toList : List (Scope arity sem R)).map fun c =>
+  (Finset.univ.toList : List (Scope arity sem R)).map fun c =>
     ⟨c.val.1, List.ofFn c.val.2⟩
 
 /-- All scopes of the canonical conjunction have exact declared arity. -/
@@ -124,11 +124,10 @@ theorem exists_ppGadget_of_polymorphisms [Finite Rel]
   have hcol : Function.Injective col := fun i j hij => by_contra fun h =>
     (hsep i j h).elim fun a ⟨ha, hneq⟩ => hneq (congrFun hij ⟨a, ha⟩)
   let e := Fintype.equivFin C
-  let port : C → Fin n ⊕ Fin (Fintype.card C) := fun c =>
-    if h : ∃ i, col i = c then Sum.inl h.choose else Sum.inr (e c)
-  have port_col (i : Fin n) : port (col i) = Sum.inl i := by
-    have h : ∃ j, col j = col i := ⟨i, rfl⟩
-    simp only [port, h, ↓reduceDIte, hcol h.choose_spec]
+  let port : C → Fin n ⊕ Fin (Fintype.card C) :=
+    Function.extend col Sum.inl (fun c => Sum.inr (e c))
+  have port_col (i : Fin n) : port (col i) = Sum.inl i :=
+    hcol.extend_apply Sum.inl _ i
   let F := CanonicalPP.body arity sem R
   refine ⟨⟨Fintype.card C, F.relabel port, ?_, ?_⟩⟩
   · intro c hc
@@ -142,10 +141,10 @@ theorem exists_ppGadget_of_polymorphisms [Finite Rel]
       have heq : (Sum.elim a (fun i => (e.symm i) ⟨a, ha⟩)) ∘ port =
           fun c : C => c ⟨a, ha⟩ := by
         funext c
-        simp only [Function.comp_apply, port]
-        split_ifs with h
-        · exact congrArg (fun c : C => c ⟨a, ha⟩) h.choose_spec
-        · simp
+        by_cases h : ∃ i, col i = c
+        · obtain ⟨i, rfl⟩ := h
+          simp only [Function.comp_apply, port_col, Sum.elim_inl, col]
+        · simp [Function.comp_apply, port, Function.extend_apply' _ _ _ h]
       rw [heq]
       exact CanonicalPP.eval_body_projection arity sem R ⟨a, ha⟩
     · rintro ⟨b, hb⟩

@@ -12,6 +12,7 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.Eras
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.UnifFinZMod
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Beaver–Haber erasing adaptive DH-OTP channel: pre-sampling kernel
@@ -192,9 +193,7 @@ private theorem μPre_bind_mid {q : ℕ} [NeZero q] {α : Type} (st : BHMidState
     (f g : BHPreState q → PMF α) (h : ∀ a b z : ZMod q, f ⟨a, b, z, st⟩ = g ⟨a, b, z, st⟩) :
     (μPre q st).bind f = (μPre q st).bind g := by
   refine PMF.bind_congr_on_support _ _ _ fun ps hps => ?_
-  dsimp only [μPre] at hps; simp only [PMF.mem_support_bind_iff] at hps
-  obtain ⟨a, _, b, _, z, _, hp⟩ := hps
-  obtain rfl := (PMF.mem_support_pure_iff _ _).mp hp
+  supp_cases hps [μPre] with ⟨a, -, b, -, z, -, rfl⟩
   exact h a b z
 
 private theorem μPre_pure_step (q : ℕ) [NeZero q] {α : Type} (s s' : BHMidState) (r : α)
@@ -234,8 +233,8 @@ private theorem bhMidInv_finish (F : DecodablePrimeOrderGroupFamily) (desc : F.D
     (bhMidFinish_flags_keep F desc useRand st y hy).1.symm.trans he
   cases h : bhFinishArgs F desc st.inner with
   | none =>
-    simp only [bhMidFinishSender, h] at hy
-    obtain rfl := mem_support_closeEval_pure.mp hy; exact hI hest
+    supp_cases hy [bhMidFinishSender, h, closeEval_pure]
+    exact hI hest
   | some p =>
     rcases p with ⟨_, _, _⟩
     obtain ⟨hss, _, _, _, hM, hB, _, _⟩ := bhFinishArgs_some_props F desc h
@@ -243,15 +242,12 @@ private theorem bhMidInv_finish (F : DecodablePrimeOrderGroupFamily) (desc : F.D
     by_cases hc : (0 : Fin 2) ∉ st.inner.corrupted ∧ (1 : Fin 2) ∉ st.inner.corrupted
     · cases useRand with
       | true =>
-        simp only [hc, and_self, not_false_eq_true, ↓reduceIte, closeEval_bind,
-          PMF.mem_support_bind_iff] at hy
-        obtain ⟨_, _, hy'⟩ := hy; obtain rfl := mem_support_closeEval_pure.mp hy'
-        exact bhMidInv_finish_sent hI hest hM hB he
+        supp_cases hy [hc, closeEval_bind, closeEval_pure]
+        exact bhMidInv_finish_sent hI hest hM hB hest
       | false =>
-        simp only [hc, and_self, not_false_eq_true, ↓reduceIte, Bool.false_eq_true] at hy
-        obtain rfl := mem_support_closeEval_pure.mp hy
-        exact bhMidInv_finish_sent hI hest hM hB he
-    · simp only [hc, ↓reduceIte] at hy; obtain rfl := mem_support_closeEval_pure.mp hy
+        supp_cases hy [hc, Bool.false_eq_true, closeEval_pure]
+        exact bhMidInv_finish_sent hI hest hM hB hest
+    · supp_cases hy [hc, closeEval_pure]
       obtain ⟨h0, _, _, _, hZ⟩ := hI hest
       cases hbh : st.bothHonestAtSend with
       | false => exact absurd ⟨(h0 hbh).1 ▸ Finset.notMem_empty 0,
@@ -292,18 +288,14 @@ private theorem bhMidInv_keep_net (F : DecodablePrimeOrderGroupFamily) (desc : F
       · obtain rfl := mem_support_closeEval_pure.mp hp; exact hI
       · by_cases hact : (st.inner.recvActive && decide ((1 : Fin 2) ∉ st.inner.corrupted) &&
             st.inner.pubB.isNone) = true
-        · simp only [hact, ↓reduceIte, closeEval_bind, PMF.mem_support_bind_iff] at hp
-          obtain ⟨s₂, hs₂, hp'⟩ := hp; obtain rfl := mem_support_closeEval_pure.mp hp'
-          dsimp only [bhRecvDerive] at hs₂; rw [closeEval_bind, PMF.mem_support_bind_iff] at hs₂
-          obtain ⟨_, _, hs₂'⟩ := hs₂; obtain rfl := mem_support_closeEval_pure.mp hs₂'
+        · supp_cases hp [hact, closeEval_bind, closeEval_pure, bhRecvDerive]
           exact fun _ => ⟨hbh0, fun h => by cases hp : st.inner.pubA <;> simp [hp] at hAp h, hAs,
             fun h => by simp at h, fun h => ⟨(hbh1 h).1, hAp, rfl⟩⟩
-        · simp only [hact, Bool.false_eq_true, ↓reduceIte] at hp
-          obtain rfl := mem_support_closeEval_pure.mp hp
+        · supp_cases hp [hact, Bool.false_eq_true, closeEval_pure]
           exact fun _ => ⟨hbh0, fun h => by cases hp : st.inner.pubA <;> simp [hp] at hAp h, hAs,
             hB0, fun h => ⟨(hbh1 h).1, hAp, (hbh1 h).2.2⟩⟩
-    · simp only [hc, Bool.false_eq_true, ↓reduceIte] at hp
-      obtain rfl := mem_support_closeEval_pure.mp hp; exact hI
+    · supp_cases hp [hc, Bool.false_eq_true, closeEval_pure]
+      exact hI
 
 private theorem bhMidInv_keep_inl (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (useRand : Bool) (i : Fin 2) (u : SmtInput) (st : BHMidState) (hef : st.earlyCorrupt = false)
@@ -322,22 +314,18 @@ private theorem bhMidInv_keep_inl (F : DecodablePrimeOrderGroupFamily) (desc : F
       · refine bhMidInv_finish F desc useRand _ ?_ x.2 hy
         exact fun _ => ⟨hbh0, (fun h => by simp at h), (fun _ _ => rfl), hB0,
           fun h => ⟨(hbh1 h).1, rfl, (hbh1 h).2.2⟩⟩
-    · simp only [hi, hi0, ↓reduceIte, closeEval_bind, PMF.mem_support_bind_iff] at hx
-      obtain ⟨p, hp, hx'⟩ := hx; obtain rfl := mem_support_closeEval_pure.mp hx'
+    · supp_cases hx [hi, hi0, closeEval_bind, closeEval_pure] with ⟨p, hp, rfl⟩
       dsimp only [bhRecvStep] at hp; by_cases hpb : st.inner.pubB.isNone = true
       · simp only [hpb, ↓reduceIte] at hp
         cases hda : st.inner.deliveredA.bind (F.decode desc) <;> simp only [hda] at hp
         · obtain rfl := mem_support_closeEval_pure.mp hp; exact fun _ => hI hef
-        · rw [closeEval_bind, PMF.mem_support_bind_iff] at hp
-          obtain ⟨s₂, hs₂, hp'⟩ := hp; obtain rfl := mem_support_closeEval_pure.mp hp'
-          dsimp only [bhRecvDerive] at hs₂; rw [closeEval_bind, PMF.mem_support_bind_iff] at hs₂
-          obtain ⟨_, _, hs₂'⟩ := hs₂; obtain rfl := mem_support_closeEval_pure.mp hs₂'
+        · supp_cases hp [closeEval_bind, closeEval_pure, bhRecvDerive]
           have hAp : st.inner.pubA.isSome = true := by
             cases ha : st.inner.pubA <;> [simp [(hA0 (by simp [ha])).2.1] at hda; rfl]
           exact fun _ => ⟨hbh0, fun h => by cases hp : st.inner.pubA <;> simp [hp] at hAp h, hAs,
             fun h => by simp at h, fun h => ⟨(hbh1 h).1, hAp, rfl⟩⟩
-      · simp only [hpb, Bool.false_eq_true, ↓reduceIte] at hp
-        obtain rfl := mem_support_closeEval_pure.mp hp; exact fun _ => hI hef
+      · supp_cases hp [hpb, Bool.false_eq_true, closeEval_pure]
+        exact fun _ => hI hef
 
 /-- `BHMidInv` is preserved by every activation of `bhMidHandle`. -/
 theorem bhMidInv_keep (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
@@ -359,8 +347,7 @@ theorem bhMidInv_keep (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
       obtain ⟨hss, _, hBp⟩ := hbh1 hbt
       simp only [hi, ↓reduceIte] at hx
       by_cases hi0 : i = 0 <;>
-        simp only [hi0, ↓reduceIte, closeEval_bind, PMF.mem_support_bind_iff] at hx <;>
-        (obtain ⟨p, hp, hx'⟩ := hx; obtain rfl := mem_support_closeEval_pure.mp hx')
+        supp_cases hx [hi0, closeEval_bind, closeEval_pure] with ⟨p, hp, rfl⟩
       · cases u <;> simp only [bhSenderStep, bhFinishSender, hss, Bool.not_true, Bool.and_false,
           Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hp <;>
           (obtain rfl := mem_support_closeEval_pure.mp hp; exact fun _ => hI hef)
@@ -384,8 +371,7 @@ theorem bhMidInv_keep (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
       fun _ h => by split_ifs at h <;> simp [hss] at h,
       fun h => by split_ifs at h <;> simp [hBn] at h,
       fun _ => by split_ifs <;> exact ⟨hss, hAp, hBp⟩⟩
-  · rw [bhMidHandle, closeEval_bind, PMF.mem_support_bind_iff] at hx
-    obtain ⟨p, hp, hx'⟩ := hx; obtain rfl := mem_support_closeEval_pure.mp hx'
+  · supp_cases hx [bhMidHandle, closeEval_bind, closeEval_pure] with ⟨p, hp, rfl⟩
     exact bhMidInv_keep_net F desc nq st hef hI p hp
 
 private theorem μPre_finish_step (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
@@ -530,9 +516,8 @@ private theorem μPre_step_inl_party (F : DecodablePrimeOrderGroupFamily) (desc 
               simp only [hef, hi, hi0, hpb, hda, Bool.false_eq_true, ↓reduceIte, closeEval_pure]
               cases st; dsimp only at hef; subst hef; rfl
           · refine PMF.bind_congr_on_support _ _ _ fun s₂ hs₂ => ?_
-            dsimp only [bhRecvDerive] at hs₂
-            rw [closeEval_bind, PMF.mem_support_bind_iff] at hs₂
-            obtain ⟨_, _, h'⟩ := hs₂; obtain rfl := mem_support_closeEval_pure.mp h'; rfl
+            supp_cases hs₂ [bhRecvDerive, closeEval_bind, closeEval_pure]
+            rfl
       · simp only [hpb, Bool.false_eq_true, ↓reduceIte, closeEval_bind, closeEval_pure,
           PMF.pure_bind]
         refine (μPre_bind_mid st _ (fun ps => PMF.pure (st.inner.delivered,

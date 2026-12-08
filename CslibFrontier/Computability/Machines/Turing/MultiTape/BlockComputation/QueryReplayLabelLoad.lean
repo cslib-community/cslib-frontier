@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayLoad
 public import
   CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.Encoding.NativeChecked
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeOptionPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Bounds
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Tactic.Space
 
 /-!
 # Native loading from a checked block label
@@ -32,17 +32,27 @@ open MultiTapeTM MultiTapeTM.ComputableInSpace
 variable {k s : ℕ} {Q : Type}
 
 /-- Original input length, block width, signed origin parts and an actual serialized label. -/
-abbrev Args := ℕ × ℕ × (ℕ × ℕ) × List Bool
+structure Args where
+  /-- Original input length. -/
+  inputLength : ℕ
+  /-- Block width. -/
+  blockWidth : ℕ
+  /-- Signed input-origin parts `(positive, negative)`. -/
+  origins : ℕ × ℕ
+  /-- Raw serialized block label word. -/
+  word : List Bool
+  deriving DecidableEq
 
-/-- Binary numeric metadata and the raw label word, without a copy of the original input. -/
-abbrev encArgs : Args ↪ List Bool :=
-  encProd encNat (encProd encNat (encProd (encProd encNat encNat) encBits))
+/-- Encoding of `Args` as `(inputLength, (blockWidth, (origins, word)))`: framed binary
+`inputLength`, framed binary `blockWidth`, framed binary origin pair `(positive, negative)`, and
+the raw label word (`encBits`), without a copy of the original input. -/
+enc_structure encArgs : Args where
+  inputLength : encNat, blockWidth : encNat, origins : (encProd encNat encNat), word : encBits
 
 /-- Validate the serialized block label and initialize a replay only from accepted data. -/
-@[expose] noncomputable def load (e : Q ≃ Fin s) : Args → Option (Config k Q) :=
-  fun (N, b, origins, word) =>
-    (Encoding.NativeChecked.parse e (b, word)).map fun raw =>
-      QueryReplay.Load.load (N, b, origins, raw)
+@[expose] noncomputable def load (e : Q ≃ Fin s) (a : Args) : Option (Config k Q) :=
+  (Encoding.NativeChecked.parse e (a.blockWidth, a.word)).map fun raw =>
+    QueryReplay.Load.load (a.inputLength, a.blockWidth, a.origins, raw)
 
 variable [Finite Q]
 
@@ -53,23 +63,14 @@ theorem load_inSpace (e : Q ≃ Fin s) :
       (fun a => (encArgs a).length) := by
   classical
   let empty : RawResult k Q := (none, fun _ => 0, .empty, fun _ => [])
-  have hN := fst encNat (encProd encNat (encProd (encProd encNat encNat) encBits))
-  have hrest := snd encNat (encProd encNat (encProd (encProd encNat encNat) encBits))
-  have hb := hrest.fst'
-  have horigins := hrest.snd'.fst'
-  have hword := hrest.snd'.snd'
-  have hp := budget_comp_linear (Encoding.NativeChecked.parse_inSpace (k := k) e)
-    (budget_prod hb hword)
-  have hraw := budget_optionGetD empty hp
-  have hargs := budget_prod hN (budget_prod hb (budget_prod horigins hraw))
-  have hload := budget_comp_linear (QueryReplay.Load.load_inSpace (k := k) (Q := Q)) hargs
-  have hsome := budget_comp_linear
-    (of_inO (ComputableInDegree.optionSome (enc₁ := (encConfig (k := k) (Q := Q)))
-      (enc := encSilentOption (encConfig (k := k) (Q := Q)))).inO_one) hload
-  refine (budget_ite (budget_optionIsSome hp) hsome
-    (budget_const (encB := encSilentOption (encConfig (k := k) (Q := Q))) none)).of_enc_eq ?_
-  intro a
-  rcases a with ⟨N, b, origins, word⟩
+  have := Encoding.NativeChecked.parse_inSpace (k := k) e
+  have := QueryReplay.Load.load_inSpace (k := k) (Q := Q)
+  refine (by space : ComputableInSpace (fun a : Args =>
+      let p := Encoding.NativeChecked.parse e (a.blockWidth, a.word)
+      if p.isSome then some (QueryReplay.Load.load (a.inputLength, a.blockWidth, a.origins,
+        p.getD empty)) else none) encArgs (encSilentOption (encConfig (k := k) (Q := Q)))
+      fun a => (encArgs a).length).of_enc_eq ?_
+  rintro ⟨N, b, origins, word⟩
   cases h : Encoding.NativeChecked.parse (k := k) e (b, word) <;>
     simp [load, h, empty]
 

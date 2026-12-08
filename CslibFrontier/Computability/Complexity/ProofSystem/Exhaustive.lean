@@ -8,13 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.ProofSystem
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Foundations.Data.BitString.Enumeration
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Exhaustive proof systems for `coNP` sets
@@ -71,24 +66,13 @@ private def exhaustiveAccepts (D : Decoder enc) (p : Polynomial ℕ) (V : α × 
 private theorem computableInPolyTime_exhaustiveAccepts (D : Decoder enc)
     (hV : ComputableInPolyTime V (encProd enc encBits) encBool) :
     ComputableInPolyTime (exhaustiveAccepts D p V) encBits encBool := by
-  have hi : ComputableInPolyTime (verifierInstance D) encBits enc :=
-    D.computableInPolyTime.comp undelimit
-  have hlen : ComputableInPolyTime (certLength D p) encBits encUnary :=
-    (unary_eval p).comp ((encoding_length enc).comp hi)
-  have hlog : ComputableInPolyTime (fun π : List Bool => Nat.log 2 π.length) encBits encUnary :=
-    ComputableInPolyTime.unary_log_two.comp length_bits
-  have henum : ComputableInPolyTime
+  have _ : ComputableInPolyTime
       (fun π => BitString.enumList (min (certLength D p π) (Nat.log 2 π.length)))
       encBits (encList encBits) :=
-    bitsEnumList_of_le_mul_log (c := 1) (unary_min' hlen hlog) fun π => by
+    bitsEnumList_of_le_mul_log (c := 1) (by polytime [certLength, verifierInstance]) fun π => by
       simp only [encBits_apply, one_mul]
       exact (min_le_right _ _).trans (Nat.le_succ _)
-  have htest : ComputableInPolyTime
-      (fun q : List Bool × List Bool => !V (verifierInstance D q.1, q.2))
-      (encProd encBits encBits) encBool :=
-    bool_not.comp (hV.comp ((hi.comp (fst _ _)).prod (snd _ _)))
-  exact bool_and' (ComputableInPolyTime.unary_le' hlen hlog)
-    (allWithInput henum htest)
+  polytime [exhaustiveAccepts, certLength, verifierInstance]
 
 /-- Soundness of the check: an accepted word presents a member of `L`. -/
 private theorem mem_of_exhaustiveAccepts (D : Decoder enc) (hVL : IsVerifier enc p V Lᶜ)

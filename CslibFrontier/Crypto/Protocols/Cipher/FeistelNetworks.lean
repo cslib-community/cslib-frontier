@@ -15,9 +15,9 @@ import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Product
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Nat.Factorial.Cast
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -655,8 +655,7 @@ theorem eval_feistel2_feistel2CPAAttack (f₁ f₂ : G → G) (l₀ l₁ r₀ : 
 
 private lemma card_sq_sub_one_ne_zero {H : Type} [Fintype H] (hH : 2 ≤ Fintype.card H) :
     (Fintype.card H : ℝ) ^ 2 - 1 ≠ 0 := by
-  have hN : (2 : ℝ) ≤ Fintype.card H := by exact_mod_cast hH
-  nlinarith
+  cast_nlinarith
 
 /-- Against `idealPermGame`, when `l₀ ≠ l₁` and `2 ≤ Fintype.card G`, `feistel2CPAAttack l₀ l₁ r₀`
 accepts with probability at most `|G| / (|G| ^ 2 - 1)` (original bound). -/
@@ -809,11 +808,10 @@ theorem idealStrongGame_feistel3CCAAttack_true_le_inv_card_sub_one [Nonempty G]
             (by simpa [neg_sub] using congrArg Neg.neg (eq_sub_of_add_eq hπ.symm)) rfl⟩⟩⟩
         simp only [S, Finset.mem_product, Finset.mem_erase, Finset.mem_univ, and_true]
         exact ⟨hcy, fun h : c = x => hq (π x) (by rw [← hπc, h])⟩).trans_eq ?_
-  have hN : (2 : ℝ) ≤ Fintype.card G := by exact_mod_cast hG
   have hN0 : (Fintype.card G : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  have hN1 : (Fintype.card G : ℝ) - 1 ≠ 0 := by linarith
+  have hN1 : (Fintype.card G : ℝ) - 1 ≠ 0 := by cast_linarith
   have hM1 := card_sq_sub_one_ne_zero hG
-  have hM2r : (Fintype.card G : ℝ) ^ 2 - 2 ≠ 0 := by nlinarith
+  have hM2r : (Fintype.card G : ℝ) ^ 2 - 2 ≠ 0 := by cast_nlinarith
   rw [Finset.card_univ, Nat.cast_descFactorial_two ℝ _,
     cast_descFactorial_three (by rw [Fintype.card_prod]; nlinarith)]
   simp only [S, Finset.card_product, Finset.card_univ, Nat.cast_mul, card_erase_erase hxy,

@@ -104,7 +104,7 @@ example :
 example :
     bhSepCheck schnorrDecodableGroups d23 false [] [] []
       { current := { current := .receiver none none, tape := none }, history := none } = false := by
-  simp only [bhSepCheck, bhExtractFirstCoin]
+  simp only [bhSepCheck, bhSepCheckElem, bhExtractFirstCoin]
   cases schnorrDecodableGroups.decode d23 [] <;> rfl
 
 -- Concrete DH exclusivity witness on `d23`: for the actual honest transcript `(A, B, c)` produced
@@ -129,9 +129,9 @@ private theorem bhSepCheck_honestStateC_exclusivity (F : DecodablePrimeOrderGrou
         F.generator desc) := fun h => by
     rw [smul_smul, smul_smul, mul_comm] at h
     exact F.generator_ne_zero desc (add_right_cancel (h.symm.trans (zero_add _).symm))
-  simp only [bhSepCheck, bhExtractFirstCoin, wA, wB, wC, st, bhHonestStateC, Option.getD_some,
-    r, rep, F.decode_encode, ↓reduceIte, Bool.false_eq_true, zero_add, decide_eq_true_eq,
-    decide_eq_false_iff_not, not_and]
+  simp only [bhSepCheck, bhSepCheckElem, bhExtractFirstCoin, wA, wB, wC, st, bhHonestStateC,
+    Option.getD_some, r, rep, F.decode_encode, ↓reduceIte, Bool.false_eq_true, zero_add,
+    decide_eq_true_eq, decide_eq_false_iff_not, not_and]
   exact ⟨⟨trivial, by rw [smul_smul, smul_smul, mul_comm]⟩, fun _ => hne⟩
 
 example :

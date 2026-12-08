@@ -11,12 +11,12 @@ public import CslibFrontier.GameTheory.Congestion.Polynomial
 public import CslibFrontier.GameTheory.Congestion.Weighted
 public import CslibFrontier.GameTheory.Strategic.SinkEquilibrium
 public import CslibFrontier.GameTheory.Strategic.SmoothHierarchy
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.Ring.Pow
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -287,8 +287,7 @@ private theorem pow_add_sub_le_mul {a b : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) :
       mul_le_mul_of_nonneg_left hba (by positivity)
     have hid : (b + a) ^ (j + 2) - b ^ (j + 2) =
         a * (b + a) ^ (j + 1) + b * ((b + a) ^ (j + 1) - b ^ (j + 1)) := by ring
-    push_cast
-    nlinarith
+    cast_nlinarith
 
 private theorem mul_pow_le_pow_add_sub {u w : ℝ} (hu : 0 ≤ u) (hw : 0 ≤ w) (j : ℕ) :
     w * (u + w) ^ j ≤ (u + w) ^ (j + 1) - u ^ (j + 1) := by
@@ -338,12 +337,12 @@ theorem hasBoundedUnilateralExternality_of_hasPolynomialLatencies {d : ℕ}
       simp only [s', hupd, ha_mem, hs_mem, ↓reduceIte]; ring
     simp only [ha_mem, hs_mem, ↓reduceIte, sub_zero, hload_eq, hl, mul_sum, ← sum_sub_distrib]
     refine sum_le_sum fun j hj => ?_
-    have hjd : (j : ℝ) ≤ d := Nat.cast_le.2 (Nat.lt_succ_iff.1 (mem_range.1 hj))
     have hmon := pow_add_sub_le_mul hwi hls j
     have hstep : (W.load s e + W.weight i) ^ (j + 1) - W.load s e ^ (j + 1) ≤
         ((d : ℝ) + 1) * W.weight i * (W.load s e + W.weight i) ^ j :=
       hmon.trans (mul_le_mul_of_nonneg_right
-        (mul_le_mul_of_nonneg_right (by linarith) hwi) (pow_nonneg (by linarith) j))
+        (mul_le_mul_of_nonneg_right (by cast_linarith only [Nat.lt_succ_iff.1 (mem_range.1 hj)])
+          hwi) (pow_nonneg (by linarith) j))
     have hscaled := mul_le_mul_of_nonneg_left hstep (hc e j)
     calc (W.load s e + W.weight i) * (c e j * (W.load s e + W.weight i) ^ j) -
           W.load s e * (c e j * W.load s e ^ j)
@@ -402,10 +401,9 @@ theorem mul_add_pow_le_sinkSmooth {j d : ℕ} (hjd : j ≤ d) {x z : ℝ} (hx : 
       have := one_add_mul_le_pow (a := -u) (by linarith) j
       simpa [sub_eq_add_neg, mul_neg] using this
     have hju : (j : ℝ) * u ≤ 1 / 4 := by
-      have hj_le : (j : ℝ) ≤ (d : ℝ) + 1 := by exact_mod_cast (hjd.trans (Nat.le_succ d))
       dsimp only [u]
       rw [mul_one_div, div_le_div_iff₀ (by positivity) (by norm_num)]
-      linarith
+      cast_linarith only [hjd]
     have hpow_lb : (1 / 2 : ℝ) ≤ (1 - u) ^ j := by linarith
     have h1pu_pow : (1 + u) ^ j ≤ 2 := by
       calc (1 + u) ^ j

@@ -13,7 +13,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.BijectiveSubmatrixRobust
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Components
 import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
-import CslibFrontier.Foundations.Data.Set.Card
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Frontier lower bounds for quantum circuits
@@ -213,13 +213,12 @@ private theorem finite_bisection_supply_demand {V_fin E_fin : Type}
         G.edgeCut_eq_empty_iff.mpr fun e' => not_iff_not.mpr (G.edgeCut_eq_empty_iff.mp hQ e')
       have hsum_m : {j | leaf j ∈ Qset}.ncard + {j | leaf j ∈ Qsetᶜ}.ncard = m :=
         (ncard_add_ncard_compl {j | leaf j ∈ Qset}).trans (by simp)
-      linarith [hsmall_side Qsetᶜ hQc_cut (by omega),
-        (Nat.cast_add _ _).symm.trans (congrArg (Nat.cast (R := ℝ)) hsum_m)]
+      cast_linarith [hsmall_side Qsetᶜ hQc_cut (by omega)]
   set W := G.component (lay.symm ⟨t, ht_lt⟩)
   have hW_cut : G.edgeCut W = ∅ := G.edgeCut_component _
   obtain ⟨hfront_W, hfront_le⟩ := hlay t ht_lt
-  have hdiv : (m : ℝ) ≤ 2 * ((m / 2 : ℕ) : ℝ) + 1 := mod_cast (show m ≤ 2 * (m / 2) + 1 by omega)
-  have hm_div2_lb : (m : ℝ) / 2 - 1 ≤ ((m / 2 : ℕ) : ℝ) := by linarith
+  have hm_div2_lb : (m : ℝ) / 2 - 1 ≤ ((m / 2 : ℕ) : ℝ) := by
+    cast_linarith [show m ≤ 2 * (m / 2) + 1 by omega]
   have hm_div2_ub : ((m / 2 : ℕ) : ℝ) ≤ (m : ℝ) / 2 := Nat.cast_div_le
   have hW_large : (m : ℝ) - (slack + e_defic) ≤ ({j | leaf j ∈ W}.ncard : ℝ) := by
     refine (hclosed_dich W hW_cut).resolve_left fun hWs => ?_
@@ -228,12 +227,9 @@ private theorem finite_bisection_supply_demand {V_fin E_fin : Type}
     have hB_sub : {j | leaf j ∈ Bset} ⊆ {j | leaf j ∈ lay.initial t} := fun _ hj => hj.1
     have hinit_sub : {j | leaf j ∈ lay.initial t} ⊆ {j | leaf j ∈ Bset} ∪ {j | leaf j ∈ W} :=
       fun j hj => (em (leaf j ∈ W)).elim Or.inr fun hjW => Or.inl ⟨hj, hjW⟩
-    have hB_le : ({j | leaf j ∈ Bset}.ncard : ℝ) ≤ ((m / 2 : ℕ) : ℝ) := by
-      exact_mod_cast (ncard_le_ncard hB_sub (toFinite _)).trans_eq hXt
-    have hB_ge : ((m / 2 : ℕ) : ℝ) ≤
-        ({j | leaf j ∈ Bset}.ncard : ℝ) + ({j | leaf j ∈ W}.ncard : ℝ) := by
-      exact_mod_cast hXt ▸ (ncard_le_ncard hinit_sub (toFinite _)).trans (ncard_union_le _ _)
-    rcases hclosed_dich Bset hB_cut with hBs | hBl <;> linarith
+    rcases hclosed_dich Bset hB_cut with hBs | hBl <;>
+      cast_linarith [(ncard_le_ncard hB_sub (toFinite _)).trans_eq hXt,
+        hXt ▸ (ncard_le_ncard hinit_sub (toFinite _)).trans (ncard_union_le _ _)]
   have hw_ρ_le : w_r * (G.cycleRankOn W : ℝ) ≤ w_r * ((s : ℝ) + 1) - m + (slack + e_defic) := by
     linarith [hρ_comp W hW_cut (G.ncard_component_le_ncard_touching_add_one _)]
   have hw_front_le : w_r * ((G.frontier lay t).ncard : ℝ) ≤
@@ -335,15 +331,14 @@ private theorem eventually_compiledQuantumNet_contradiction {d : ℕ} {A : ℝ} 
   set η : ℝ := min A (A * ε₀ / (4 * Bcoef))
   have hη : 0 < η := lt_min hA (by positivity)
   obtain ⟨C_lay, hC_lay⟩ := hlayout.exists_layout_componentwise hη
-  set defic : ℕ → ℕ := fun n => 4 * (2 * Nat.sqrt n + 1) + 6
-  have herr_o : (fun n : ℕ => (w_r + 2 * c_edge * A) * (defic n : ℝ) +
+  have herr_o : (fun n : ℕ => (w_r + 2 * c_edge * A) *
+      ((4 * (2 * Nat.sqrt n + 1) + 6 : ℕ) : ℝ) +
       (w_r + c_edge * (2 * A * w_r + w_r * |C_lay|))) =o[atTop] fun n => (n : ℝ) :=
     (isLittleO_sqrt_defic.const_mul_left _).add (isLittleO_const_id_atTop _).natCast_atTop
   filter_upwards [herr_o.eventually_le_mul (show (0 : ℝ) < w_r * c_edge * A * ε₀ / 4 by positivity),
     isLittleO_sqrt_defic.eventually_le_mul (by norm_num : (0 : ℝ) < 1 / 16),
     eventually_ge_atTop 24] with n herrn hdef_n hn24
   have hn24_r : (24 : ℝ) ≤ n := mod_cast hn24
-  have hdn : 4 * (defic n : ℝ) + 4 ≤ 1 / 2 * n := by dsimp only [defic]; linarith
   refine ⟨hn24, fun {_ _ _ C} net leaf hsize_orig hcr_bound hρ_comp => ?_⟩
   have hsize : (twoQubitCount C : ℝ) ≤ (1 + w_r / (2 * c_edge * A) - ε₀) * n :=
     hsize_orig.trans (mul_le_mul_of_nonneg_right
@@ -357,20 +352,18 @@ private theorem eventually_compiledQuantumNet_contradiction {d : ℕ} {A : ℝ} 
   have hn_nn : (0 : ℝ) ≤ n := Nat.cast_nonneg n
   have hm_pos : 1 ≤ m_fn n := mod_cast
     (one_le_mul_of_one_le_of_one_le hw_ge_one (by linarith)).trans_eq (hm_eq n).symm
-  have he_add_le : (c_slack : ℝ) + (e_fn n : ℝ) ≤ (defic n : ℝ) := mod_cast he_le n
   have hfin := finite_bisection_supply_demand (w_r := w_r) (e_defic := (e_fn n : ℝ)) net.G lay
     (by positivity) (fun t ht => hlay t ht t le_rfl (by omega)) hm_pos hw_pos_r leaf hc_edge
     (hbis_M n) hcr_bound hρ_r
-    (by rw [hm_eq n]; linarith [mul_le_mul_of_nonneg_right hw_ge_one hn_nn,
+    (by rw [hm_eq n]; cast_linarith [he_le n, mul_le_mul_of_nonneg_right hw_ge_one hn_nn,
       mul_le_mul_of_nonneg_right hγ_le hn_nn])
   have h4B : 0 < 4 * Bcoef := by positivity
-  have hwA_nn : 0 ≤ w_r + 2 * c_edge * A := by positivity
   exact step_contradiction_of_supply_demand (C_lay := C_lay) (w_r := w_r) (c_edge := c_edge)
     (γ_coeff := γ_coeff) (sub_err := (c_slack : ℝ) + (e_fn n : ℝ))
     hA hη (min_le_left _ _) hw_ge_one hc_edge hε₀ hn24_r (Nat.cast_nonneg _)
     hγ_nn (by positivity) hsize net.card_V_le
     (by linarith [(le_div_iff₀ h4B).mp (min_le_right A (A * ε₀ / (4 * Bcoef)))]) hγ_bound
-    (by linarith [mul_le_mul_of_nonneg_left he_add_le hwA_nn, herrn])
+    (by cast_nlinarith [he_le n, herrn, mul_pos hc_edge hA])
     (by rw [hm_eq n] at hfin; linarith)
 
 private theorem switched_coeff_eq (k c_sw : ℝ) (hk : k ≠ 0)
@@ -410,7 +403,7 @@ private theorem eventually_hardMatrix_contradiction {d : ℕ} {A : ℝ} (hA : 0 
       False := by
   have hev := eventually_compiledQuantumNet_contradiction hA hlayout (w_nat := 1)
     (c_slack := c_slack) le_rfl (c_edge := c_edge) (ε := ε) (γ_coeff := γ_coeff)
-    hc_edge hε hγ_nn (by push_cast; exact hγ_le) (by push_cast; linarith)
+    hc_edge hε hγ_nn (by push_cast; exact hγ_le) (by cast_linarith)
     (fun n => n) (fun n => by simp)
     (fun n => 2 * (2 * Nat.sqrt (n / 2) + 1) + 1)
     (fun n => by have := Nat.sqrt_le_sqrt (Nat.div_le_self n 2); omega)
@@ -464,8 +457,7 @@ private theorem eventually_hardMatrix_sq_le_of_layoutBound {d : ℕ}
     rw [Real.rpow_add two_pos, Real.rpow_add two_pos, Real.rpow_natCast,
       show (2 : ℝ) ^ (2 : ℝ) = 4 by norm_num]
     exact (mul_lt_mul_of_pos_right hgt (by positivity)).trans_le (hcut_le P)
-  push_cast
-  linarith [(Real.rpow_lt_rpow_left_iff one_lt_two).mp hlt]
+  cast_linarith [(Real.rpow_lt_rpow_left_iff one_lt_two).mp hlt]
 
 /-! #### 1. `BQP` single-qubit measurement correlation decay (`1.893993 n` / `1.75 n`) -/
 

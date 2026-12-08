@@ -12,10 +12,8 @@ public import CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Efficient
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Partial
 import CslibFrontier.Foundations.Data.BitString.List.Rows
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Tactic.OptionMatch
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Output-simulatable garbling and token-checked output decoding
@@ -177,26 +175,8 @@ theorem tokenDecode_polyTime {tag : ℕ → List Bool → List Bool}
     (htag : ComputableInPolyTime (fun (k, tok) => tag k tok) (encProd encUnary encBits) encBits) :
     ComputableInPolyTime (fun (d, Y) => tokenDecode tag d Y) (encProd encBits encBits)
       (encSilentOption encBits) := by
-  have := tokenDecInfoDecoder.computable
-  unfold tokenDecode tokenDecodeCheck
-  option_match_to_elim
-  refine ComputableInPolyTime.optionElimWithInput (by polytime) (by polytime) ?_
-  refine ComputableInPolyTime.ite (by polytime)
-    (ComputableInPolyTime.ite (by polytime) (by polytime) (by polytime)) ?_
-  have hpaired : ComputableInPolyTime
-      (fun a : (List Bool × List Bool) × ℕ × ℕ × List (List Bool × List Bool) =>
-        a.2.2.2.zip (BitString.listRows a.2.2.2.length a.2.2.1 a.1.2))
-      (encProd (encProd encBits encBits) encTokenDecInfo)
-      (encList (encProd (encProd encBits encBits) encBits)) :=
-    (ComputableInPolyTime.zip (encProd encBits encBits) encBits).comp
-      (by polytime : ComputableInPolyTime
-        (fun a : (List Bool × List Bool) × ℕ × ℕ × List (List Bool × List Bool) =>
-          (a.2.2.2, BitString.listRows a.2.2.2.length a.2.2.1 a.1.2)) _ _)
-  refine ComputableInPolyTime.ite_decide
-    (ComputableInPolyTime.decide_and (by polytime) (ComputableInPolyTime.decide_and
-      (ComputableInPolyTime.decide_eq' (encB := encUnary) (by polytime) (by polytime))
-      (ComputableInPolyTime.allWithInput hpaired (by polytime))))
-    (by polytime) (by polytime)
+  have _ := tokenDecInfoDecoder.computable
+  realize_ppt [tokenDecode, tokenDecodeCheck]
 
 /-- Deterministic output reverser for raw-token decoding (`spec.tag = fun _ => id`): decodes the
 wire-token pairs `(tok₀, tok₁)` from `d` and concatenates the `y`-selected tokens. -/
@@ -207,17 +187,8 @@ private def tokenReverse (d y : List Bool) : List Bool :=
 
 private theorem tokenReverse_polyTime :
     ComputableInPolyTime (fun (d, y) => tokenReverse d y) (encProd encBits encBits) encBits := by
-  have := tokenDecInfoDecoder.computable
-  unfold tokenReverse
-  option_match_to_elim
-  refine ComputableInPolyTime.optionElimWithInput (by polytime) (by polytime) ?_
-  refine ComputableInPolyTime.flatMapToBitsWithInput
-    (enc := encProd (encProd encBits encBits) encBool) ?_ (by polytime)
-  have hy : ComputableInPolyTime
-      (fun p : (List Bool × List Bool) × ℕ × ℕ × List (List Bool × List Bool) => p.1.2)
-      (encProd (encProd encBits encBits) encTokenDecInfo) (encList encBool) :=
-    (bits_encList_polyTime encBool).1.comp (by fun_prop)
-  polytime
+  have _ := tokenDecInfoDecoder.computable
+  realize_ppt [tokenReverse]
 
 /-- Replace a garbling scheme's decoding algorithm with token-checked output decoding: `fn`,
 `encInfo`, `encode`, and `evalGarbled` are unchanged, while `decInfo` stores the tagged per-wire
@@ -606,15 +577,8 @@ theorem Scheme.IsEfficient.withTokenDecoding {Fn : Type} {G : Scheme Fn}
   outLen := heff.outLen
   coins := heff.coins
   gb := by
-    have hdec : ComputableInPolyTime
-        (fun a : ℕ × Fn × List Bool => encTokenDecInfo (a.1, spec.tokenLen a.1 a.2.1,
-          (spec.tokens a.1 a.2.1 a.2.2).map fun p => (spec.tag a.1 p.1, spec.tag a.1 p.2)))
-        (encProd encUnary (encProd encFn encBits)) encBits :=
-      (by polytime : ComputableInPolyTime (fun a : ℕ × Fn × List Bool =>
-        (a.1, spec.tokenLen a.1 a.2.1,
-          (spec.tokens a.1 a.2.1 a.2.2).map fun p => (spec.tag a.1 p.1, spec.tag a.1 p.2)))
-        (encProd encUnary (encProd encFn encBits)) encTokenDecInfo).of_enc_eq fun _ => rfl
-    polytime [Scheme.withTokenDecoding]
+    have _ := heff.gb
+    realize_ppt [Scheme.withTokenDecoding]
   encode := heff.encode
   evalGarbled := heff.evalGarbled
   decode := tokenDecode_polyTime htag
@@ -852,14 +816,14 @@ private theorem outputTokenSpec_tokens_polyTime (family : List Bool → List Boo
           (labelOf p.1 (p.2.1.1 + p.2.1.2.2.length) p.2.2 v pm,
            labelOf p.1 (p.2.1.1 + p.2.1.2.2.length) p.2.2 v (!pm)))
       (encProd encUnary (encProd encCircuitData encBits)) (encList (encProd encBits encBits)) := by
-    polytime
+    realize_ppt
   have hdata : ComputableInPolyTime
       (fun p : ℕ × ValidCircuit × List Bool =>
         (p.1, (p.2.1.val.n, p.2.1.val.m, p.2.1.val.gateList), p.2.2))
       (encProd encUnary (encProd encValidCircuit encBits))
       (encProd encUnary (encProd encCircuitData encBits)) := by
-    refine ComputableInPolyTime.prod (by fun_prop)
-      ((circuitData_polyTime.comp (by fun_prop)).prod (by fun_prop))
+    have _ := circuitData_polyTime
+    realize_ppt
   rw [heq]
   exact hbody.comp hdata
 
@@ -869,8 +833,8 @@ theorem withTokenDecoding_isEfficient {family : List Bool → List Bool → List
     (hf : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
       (encProd encBits encBits) encBits) :
     ((scheme family).withTokenDecoding (outputTokenSpec family)).IsEfficient encValidCircuit :=
-  (scheme_isEfficient hf).withTokenDecoding (by polytime [outputTokenSpec])
-    (outputTokenSpec_tokens_polyTime family) (by polytime [outputTokenSpec])
+  (scheme_isEfficient hf).withTokenDecoding (by realize_ppt [outputTokenSpec])
+    (outputTokenSpec_tokens_polyTime family) (by realize_ppt [outputTokenSpec])
 
 /-- A minimal valid two-input, one-output, one-gate circuit used to witness output-simulatability
 failure and bit-flipping forgeries against `PointPermute.decodeWord`. -/
@@ -963,11 +927,11 @@ theorem isPPT_flipForger {family : List Bool → List Bool → List Bool}
       (encProd encBits encBits) encBits) :
     TwoStage.IsPPT encUnit (encQuery ValidCircuit encValidCircuit) encObvView encBits
       encUnit (fun _ => flipForger family) where
-  choose := by ppt [flipForger]
+  choose := by realize_ppt [flipForger]
   guess := by
-    have : ComputableInPolyTime (fun p : List Bool × List Bool => evalWord family p.1 p.2)
+    have _ : ComputableInPolyTime (fun p : List Bool × List Bool => evalWord family p.1 p.2)
         (encProd encBits encBits) encBits := (scheme_isEfficient hf).evalGarbled
-    ppt [flipForger]
+    realize_ppt [flipForger]
 
 private theorem length_evalWord_oneGateCircuit (family : List Bool → List Bool → List Bool)
     (k : ℕ) (coins : List Bool) :

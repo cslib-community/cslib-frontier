@@ -25,9 +25,11 @@ namespace CslibFrontierTests.QueryReplayAccess
 
 open Turing MultiTapeTM MultiTapePTM.BlockComputation.QueryReplay
 
-example : QueryMachine.InputLength.machine.run [] 1 = (0, true) := rfl
-example : QueryMachine.InputLength.machine.run [false, true, false] 4 = (3, true) := rfl
-example : QueryMachine.InputLength.machine.run [false, true, false] 10 = (3, true) := rfl
+example : QueryMachine.InputLength.machine.run [] 1 = ⟨0, true⟩ := rfl
+example : QueryMachine.InputLength.machine.run [false, true, false] 4 = ⟨3, true⟩ := rfl
+example : QueryMachine.InputLength.machine.run [false, true, false] 10 = ⟨3, true⟩ := rfl
+example (s : QueryMachine.InputLength.State) :
+    QueryMachine.InputLength.encState s = encProd encNat encBool (s.index, s.halted) := rfl
 example (w : List Bool) :
     (QueryMachine.InputLength.encState
       (QueryMachine.InputLength.machine.run w (w.length + 100))).length ≤

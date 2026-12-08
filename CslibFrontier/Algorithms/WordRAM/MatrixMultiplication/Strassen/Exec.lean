@@ -19,8 +19,7 @@ coefficient arrays with numerical separation and fits. No layout, multiplication
 or time certificate is an algorithm argument. The result agrees with the existing finite
 Strassen recursion, whose separate correctness theorem identifies cyclic-ring matrix product.
 
-This caller-safe kernel does not yet compose CountPrime matrix preparation, coefficient
-extraction, initialized original-weight input, or its final original-input width envelope.
+The CountPrime product uses this kernel on its prepared coefficient arrays.
 -/
 
 public section
@@ -61,13 +60,13 @@ theorem exec {w p k A B a b out scratch : ℕ} (x : Data 64) (u v : ℕ → ℤ)
     ⟨hp, ha, hb, ho, Nat.le_refl _, Nat.le_refl _, hdisjA, hdisjB⟩
   have smem (d : ℕ) (hd : d < frames ∨ frames + 7 ≤ d) : s.mem d = x.mem d :=
     setupFrame d (by simpa only [ready'.frame_eq] using hd)
-  obtain ⟨y, result, continuation⟩ := exec_ready k s u v ready' layout hu hv
+  obtain ⟨y, result, runNode⟩ := exec_ready k s u v ready' layout hu hv
     (by intro i hi; rw [smem _ (Or.inl (by omega))]; exact hleft i hi)
     (by intro i hi; rw [smem _ (Or.inl (by omega))]; exact hright i hi) hmag haddr
   have hexit : ¬(Cond.lt Reg.zero Reg.active).Holds y := by
     simp [Cond.holds_lt, result.zero_eq, result.active_eq]
   have he : ExecWithin (w + 2) program x y (traceBudget p k + 4 * k + 32) :=
-    (setupRun.seq (continuation y 2 (ExecWithin.loop_exit hexit))).mono (by rw [hkr]; omega)
+    (setupRun.seq (runNode.finish hexit)).mono (by rw [hkr]; omega)
   refine ⟨y, he, { result with outside := fun d hd => (result.outside d hd).trans (smem d ?_) }⟩
   have : ¬(frames ≤ d ∧ d < frames + 7 * (k + 1)) := fun h => hd (Or.inr (Or.inr h))
   omega

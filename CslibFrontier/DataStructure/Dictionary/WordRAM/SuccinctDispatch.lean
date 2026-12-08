@@ -10,6 +10,8 @@ module
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctHash
 public import CslibFrontier.DataStructure.WordRAM.Randomized.StateTransition
 import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.Fits
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Register Wiring and Per-Operation Native Dispatch for the Succinct Dictionary
@@ -70,7 +72,7 @@ open Finset
 
 /-- Combined parameter-free scratch register bank size for the five `Realizes` certificates used in
 operation dispatch. -/
-@[expose]
+@[expose, local wram_arith]
 noncomputable def scratchSuccinct : ℕ :=
   max (1 + realizes_extractQuotGen.scratchSize + 1)
     (max (2 + realizes_queryWithHashGen.scratchSize + 1)
@@ -81,7 +83,7 @@ noncomputable def scratchSuccinct : ℕ :=
 /-- Parameter-free total register count `292 + scratchSuccinct` for the succinct dictionary
 subroutine (`0..239` for `ReducedKWise`, `240..255` for fixed control/input/output registers,
 `256..291` for the 36 runtime `DictParams` registers `paramReg`, and `292..` for scratch). -/
-@[expose]
+@[expose, local wram_arith]
 noncomputable def rSuccinct : ℕ :=
   292 + scratchSuccinct
 
@@ -119,7 +121,7 @@ theorem update_sReg (f : Fin rSuccinct → ℕ)
 
 /-- Combined parameter-free exchange factor `≥ 1` dominating the five `Realizes.factor`
 constants. -/
-@[expose]
+@[expose, local wram_arith]
 noncomputable def opFactor : ℕ :=
   max 1
     (max realizes_extractQuotGen.factor
@@ -131,30 +133,18 @@ noncomputable def opFactor : ℕ :=
 theorem one_le_opFactor : 1 ≤ opFactor :=
   le_max_left _ _
 
-theorem factor_extractQuot_le :
-    realizes_extractQuotGen.factor ≤ opFactor := by
-  unfold opFactor; omega
-
-theorem factor_queryWithHash_le :
-    realizes_queryWithHashGen.factor ≤ opFactor := by
-  unfold opFactor; omega
-
-theorem factor_insertWithHash_le :
-    realizes_insertWithHashGen.factor ≤ opFactor := by
-  unfold opFactor; omega
-
+theorem factor_extractQuot_le : realizes_extractQuotGen.factor ≤ opFactor := by wram_omega
+theorem factor_queryWithHash_le : realizes_queryWithHashGen.factor ≤ opFactor := by wram_omega
+theorem factor_insertWithHash_le : realizes_insertWithHashGen.factor ≤ opFactor := by wram_omega
 theorem factor_deletePrepWithHash_le :
-    realizes_deletePrepWithHashGen.factor ≤ opFactor := by
-  unfold opFactor; omega
-
+    realizes_deletePrepWithHashGen.factor ≤ opFactor := by wram_omega
 theorem factor_deleteFinishWithHash_le :
-    realizes_deleteFinishWithHashGen.factor ≤ opFactor := by
-  unfold opFactor; omega
+    realizes_deleteFinishWithHashGen.factor ≤ opFactor := by wram_omega
 
 /-- Embed a `ReducedKWise` register `i : Fin 240` into `Fin rSuccinct`. -/
 @[expose]
 noncomputable def coreReg : Fin 240 → Fin rSuccinct :=
-  Fin.castLE (by dsimp only [rSuccinct]; omega)
+  Fin.castLE (by wram_omega)
 
 theorem coreReg_injective : Function.Injective coreReg :=
   Fin.castLE_injective _
@@ -266,7 +256,7 @@ theorem val_srcExtD (i : Fin 1) : (srcExtD i).val = 245 := by
 noncomputable def tmpExt
     (j : Fin (1 + realizes_extractQuotGen.scratchSize + 1)) : Fin rSuccinct :=
   if j.val = 0 then hashKeyReg
-  else ⟨292 + j.val, by have := j.isLt; dsimp only [rSuccinct, scratchSuccinct]; omega⟩
+  else ⟨292 + j.val, by have := j.isLt; wram_omega⟩
 
 @[simp]
 theorem val_tmpExt (j : Fin (1 + realizes_extractQuotGen.scratchSize + 1)) :
@@ -301,7 +291,7 @@ noncomputable def tmpQry
     (j : Fin (2 + realizes_queryWithHashGen.scratchSize + 1)) : Fin rSuccinct :=
   if j.val = 0 then resTagReg
   else if j.val = 1 then resValReg
-  else ⟨292 + j.val, by have := j.isLt; dsimp only [rSuccinct, scratchSuccinct]; omega⟩
+  else ⟨292 + j.val, by have := j.isLt; wram_omega⟩
 
 @[simp]
 theorem val_tmpQry (j : Fin (2 + realizes_queryWithHashGen.scratchSize + 1)) :
@@ -335,7 +325,7 @@ theorem val_srcInsD (i : Fin 4) :
 @[expose]
 noncomputable def tmpIns
     (j : Fin (0 + realizes_insertWithHashGen.scratchSize + 1)) : Fin rSuccinct :=
-  ⟨292 + j.val, by have := j.isLt; dsimp only [rSuccinct, scratchSuccinct]; omega⟩
+  ⟨292 + j.val, by have := j.isLt; wram_omega⟩
 
 @[simp]
 theorem val_tmpIns (j : Fin (0 + realizes_insertWithHashGen.scratchSize + 1)) :
@@ -371,7 +361,7 @@ noncomputable def tmpDelPrep
   else if j.val = 1 then jDelReg
   else if j.val = 2 then physDelReg
   else if j.val = 3 then hashKeyReg
-  else ⟨292 + j.val, by have := j.isLt; dsimp only [rSuccinct, scratchSuccinct]; omega⟩
+  else ⟨292 + j.val, by have := j.isLt; wram_omega⟩
 
 @[simp]
 theorem val_tmpDelPrep (j : Fin (4 + realizes_deletePrepWithHashGen.scratchSize + 1)) :
@@ -418,7 +408,7 @@ theorem val_srcDelFinD (i : Fin 7) :
 @[expose]
 noncomputable def tmpDelFin
     (j : Fin (0 + realizes_deleteFinishWithHashGen.scratchSize + 1)) : Fin rSuccinct :=
-  ⟨292 + j.val, by have := j.isLt; dsimp only [rSuccinct, scratchSuccinct]; omega⟩
+  ⟨292 + j.val, by have := j.isLt; wram_omega⟩
 
 @[simp]
 theorem val_tmpDelFin (j : Fin (0 + realizes_deleteFinishWithHashGen.scratchSize + 1)) :
@@ -793,8 +783,7 @@ theorem modifies_footprint_of_table {U V w n_max base : ℕ} {mem₁ mem₂ : �
     Modifies (Block.mk base (space U V w n_max)).footprint mem₁ mem₂ := by
   intro a ha
   rw [Block.mem_footprint, Block.Owns] at ha
-  dsimp only [offQuot] at ha hout
-  exact hout a fun ⟨h1, h2⟩ => ha ⟨by omega, h2⟩
+  exact hout a fun ⟨h1, h2⟩ => ha ⟨by wram_omega, h2⟩
 
 /-! ## Section 6: `loadParamsCode` and common prefix execution helpers -/
 
@@ -819,11 +808,12 @@ theorem fits_mkDictParams {U V w n_max base : ℕ}
   let h_space := hashSpace U w n_max
   have henv : DictEnvGen w (mkDictParams U V w n_max h_space) base :=
     dictEnvGen_mk ⟨hw, hnU, hU, hV⟩ hfit
-  have hspace : Fits w (totalSpace U V w n_max h_space) := hfit.of_le (Nat.le_add_left _ _)
+  have hfit_sp := hfit
+  dsimp only [space, totalSpace, offGM, offLM, offVal, offQuot, valBits] at hfit_sp
   have hw_fit : Fits w w := Nat.lt_two_pow_self
   have hmax_fit : Fits w (max n_max 1) := max_n_one_lt_two_pow_w hw hnU hU
-  have hb_mask := fits_bucketBits_and_mask henv hw hnU hU
-  have hslab_fit : Fits w (slabSize n_max) := hmax_fit.of_le (slabSize_le_max_n_one n_max)
+  obtain ⟨hbm1, hbm2⟩ := fits_bucketBits_and_mask henv hw hnU hU
+  have hslab_fit : Fits w (slabSize n_max) := by fits [slabSize_le_max_n_one n_max]
   obtain ⟨h2s, hdir, htail, hgd, hgp, hgo, hgm⟩ :
       Fits w (2 * slabSize n_max) ∧ Fits w (dirSlabsPerBucket n_max) ∧
       Fits w (tailCapPerBucket n_max) ∧ Fits w (gmSlabDirBase n_max) ∧
@@ -844,42 +834,25 @@ theorem fits_mkDictParams {U V w n_max base : ℕ}
           (Nat.mul_le_mul_left ((slabScale n_max) ^ 2) (two_le_slabScale n_max))
         linarith
       have hlen := gmSlabMetaBase_add_eq_globalMetaLen hb_pos
-      unfold gmSlabMetaBase gmTailOwnerBase gmTailPtrBase at hlen
-      refine ⟨hmax_fit.of_le ((h2slab.trans (numBuckets_mul_slabScale_cubed_le hb_pos)).trans
-          (le_max_left _ _)),
+      refine ⟨by fits [h2slab, numBuckets_mul_slabScale_cubed_le hb_pos],
         hgm (dirSlabsPerBucket_le_globalMetaLen hb_pos),
         hgm (tailCapPerBucket_le_globalMetaLen hb_pos),
-        hgm (by omega),
-        hgm (by simp only [gmTailPtrBase]; omega),
-        hgm (by simp only [gmTailOwnerBase, gmTailPtrBase]; omega),
-        hgm (by simp only [gmSlabMetaBase, gmTailOwnerBase, gmTailPtrBase]; omega)⟩
-  have hmicro_fit : Fits w (numMicroPerBucket n_max) :=
-    hmax_fit.of_le ((totalMicroBuckets_eq_mul n_max ▸
-      Nat.le_mul_of_pos_left _ (numBuckets_pos n_max)).trans (totalMicroBuckets_le n_max))
-  have hU_fit : Fits w U := hU
-  have hoffQ : Fits w (offQuot h_space) :=
-    hspace.of_le (by unfold totalSpace offGM offLM offVal offQuot; omega)
-  have hoffV : Fits w (offVal U w n_max h_space) :=
-    hspace.of_le (by unfold totalSpace offGM offLM offVal; omega)
-  have hoffGM : Fits w (offGM U V w n_max h_space) :=
-    hspace.of_le (by unfold totalSpace; omega)
-  have hoffLM (c : ℕ) (hc : c ≤ 8) : Fits w (offLMSub U V w n_max h_space c) :=
-    hspace.of_le (by
-      have := Nat.mul_le_mul_right (lmSubWords n_max w) hc
-      unfold totalSpace offGM offLMSub offLM
-      omega)
-  rcases i with ⟨_ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ |
-    _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | k, hi⟩
-  exacts [hw_fit, hU_fit.of_le hnU, hU_fit.of_le (show n_max - 1 ≤ U by omega), hoffQ,
-    hw_fit.of_le (quotientBits_le_of_le_pow (le_of_lt hU)), hoffV,
-    hw_fit.of_le (Nat.clog_le_of_le_pow hV), hoffLM 0 (by decide), hoffLM 1 (by decide),
-    hoffLM 2 (by decide), hoffLM 3 (by decide), hoffLM 4 (by decide), hoffLM 5 (by decide),
-    hoffLM 6 (by decide), hoffLM 7 (by decide), hoffLM 8 (by decide),
-    hw_fit.of_le (effBucketPosBits_le_of_lt_pow hnU hU), hoffGM,
-    hw_fit.of_le (globalPtrBits_le_of_lt_pow hnU hU), hb_mask.1, hb_mask.2, hslab_fit,
-    hslab_fit.of_le (Nat.sub_le _ _), h2s, hdir, hdir.of_le (Nat.sub_le _ _), htail, hgd, hgp,
-    hgo, hgm, hmicro_fit, hU_fit.of_le ((Nat.min_le_left _ _).trans hnU), hU_fit, hV_fit, hoffQ,
-    by omega]
+        hgm (by wram_omega),
+        hgm (by wram_omega),
+        hgm (by wram_omega),
+        hgm (by wram_omega)⟩
+  have hmicro_fit : Fits w (numMicroPerBucket n_max) := by
+    fits [totalMicroBuckets_eq_mul n_max ▸ Nat.le_mul_of_pos_left _ (numBuckets_pos n_max),
+      totalMicroBuckets_le n_max]
+  have hq_le := quotientBits_le_of_le_pow (n := n_max) (le_of_lt hU)
+  have hv_le := Nat.clog_le_of_le_pow hV
+  have he_le := effBucketPosBits_le_of_lt_pow hnU hU
+  have hg_le := globalPtrBits_le_of_lt_pow hnU hU
+  have hmin := Nat.min_le_left n_max (effBucketCap n_max)
+  fin_cases i
+  all_goals
+    simp only [mkDictParams, valBits, offGM, offLMSub, offLM, offVal, offQuot]
+    fits
 
 /-- Any register below `256` is disjoint from the `paramReg` block `[256, 292)`. -/
 private theorem ne_paramReg_of_lt {r : Fin rSuccinct} (hr : r.val < 256) (j : Fin 36) :
@@ -989,7 +962,7 @@ private theorem exec_hashEvalCode {U V w n_max base : ℕ}
       ∀ i : Fin 292, 240 ≤ i.val →
         y.regs (sReg i) = x.regs (sReg i) := by
   have hfit_hash : Fits w (base + hashSpace U w n_max) :=
-    hfit.of_le (by unfold space totalSpace offGM offLM offVal offQuot; omega)
+    hfit.of_le (by wram_omega)
   obtain ⟨y_core, hex_core, hymem, hy0, hy2⟩ := ReducedKWise.evalCode_execWithin
     (qBits_pos U n_max) (qBits_le_of_le_pow hwf.1 (le_of_lt hwf.2.2.1))
     (two_pow_quotientBits_le_two_pow_qBits U n_max)

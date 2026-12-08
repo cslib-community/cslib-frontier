@@ -12,6 +12,7 @@ public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.Counti
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 /-!
@@ -103,8 +104,7 @@ theorem countingPowerBudget_quotient_le {d : ℕ} (hd : 1 ≤ d) (n : ℕ) :
           n / (countingPowerBudget d n : ℝ) * (2 * countingPowerBudget d n) :=
         mul_le_mul_of_nonneg_left (countingPowerBudget_bounds hd n).1 (by positivity)
       _ ≤ 2 * (n + 1 : ℝ) := by field_simp; linarith
-  push_cast
-  linarith [Real.one_le_rpow (x := (n + 1 : ℝ)) (le_add_of_nonneg_left (Nat.cast_nonneg n))
+  cast_linarith [Real.one_le_rpow (x := (n + 1 : ℝ)) (le_add_of_nonneg_left (Nat.cast_nonneg n))
     (sub_nonneg.mpr (inv_le_one_of_one_le₀ (Nat.one_le_cast.mpr hd)))]
 
 private theorem countingThresholdBase_powerBudget_le {k : ℕ} (hk : 2 ≤ k) :
@@ -175,8 +175,7 @@ theorem exists_countingPowerBudget_clauseBound_le {k : ℕ} (hk : 2 ≤ k) :
         _ = _ := by ring
     _ ≤ _ := by
       rw [Real.rpow_add hx, Real.rpow_one]
-      push_cast
-      linarith
+      cast_linarith
 
 /-- The normalized disjoint leaf list simultaneously has a power-saving count bound and a
 polynomial clause bound. Exact model counts use the original declared variable set. -/

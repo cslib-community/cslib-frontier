@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.SSP.ParFinLazy
 public import CslibFrontier.Crypto.Protocols.UC.MultiSession
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Dynamic-SID multi-session universal composition
@@ -791,37 +792,27 @@ private theorem eval_run_lazy_eq_eager {ιE : Type} {E : ιE → Type} {τ σ α
     | query_bind q cont ih =>
       intro s
       rcases q with k | e
-      · simp only [PFunctor.FreeM.bind_eq_bind, Machine.runFrom_bind]
-        have hqL : M_lazy.runFrom (OracleComp.query (Sum.inl k)) (embedNone s) =
-            (fun a => (a, embedNone s)) <$> ProbOracleComp.sample (ProbComp.unifFin k) := by
-          rw [← ProbOracleComp.sample_unifFin, Machine.runFrom_sample]
-        have hqE : ∀ t, M_eager.runFrom (OracleComp.query (Sum.inl k)) (mkEager (t, s)) =
-            (fun a => (a, mkEager (t, s))) <$> ProbOracleComp.sample (ProbComp.unifFin k) :=
-          fun t => by rw [← ProbOracleComp.sample_unifFin, Machine.runFrom_sample]
-        simp only [hqL, hqE, bind_map_left, map_bind, Machine.closeEval_bind,
-          Machine.closeEval_sample]
-        rw [PMF.bind_comm]
-        exact congrArg _ (funext fun a => ih a s)
-      · have hqL : M_lazy.runFrom (OracleComp.query (.inr e)) (embedNone s) =
-            (M_lazy.handle e).run (embedNone s) :=
-          Machine.runFrom_call M_lazy (.inr e) (embedNone s)
-        have hqE : ∀ t, M_eager.runFrom (OracleComp.query (.inr e)) (mkEager (t, s)) =
-            (M_eager.handle e).run (mkEager (t, s)) :=
-          fun t => Machine.runFrom_call M_eager (.inr e) (mkEager (t, s))
-        simp only [PFunctor.FreeM.bind_eq_bind, Machine.runFrom_bind, hqL, hqE]
+      · simp only [PFunctor.FreeM.bind_eq_bind, Machine.runFrom_bind,
+          ← ProbOracleComp.sample_unifFin, Machine.runFrom_sample, bind_map_left, map_bind,
+          Machine.closeEval_bind, Machine.closeEval_sample]
+        pmf_swap with a
+        exact ih a s
+      · simp only [PFunctor.FreeM.bind_eq_bind, Machine.runFrom_bind,
+          Machine.runFrom_call M_lazy (.inr e), Machine.runFrom_call M_eager (.inr e),
+          Machine.handler]
         rcases hnone e s with ⟨step, hL, hE⟩ | htrig
         · simp only [hL, hE, bind_map_left, map_bind, Machine.closeEval_bind]
-          rw [PMF.bind_comm]
-          exact congrArg _ (funext fun x => ih x.1 x.2)
+          pmf_swap with x
+          exact ih x.1 x.2
         · simp only [htrig, bind_assoc, bind_map_left, map_bind, Machine.closeEval_bind,
             Machine.closeEval_sample]
-          refine congrArg _ (funext fun t => congrArg _ (funext fun x => ?_))
+          pmf_swap with t x
           dsimp only [Prod.map, id_eq]
           rw [Machine.runFrom_map_state M_lazy M_eager toLazy hsome, Functor.map_map]
           rfl
   change Machine.closeEval (M_lazy.link prog) = Machine.closeEval (M_eager.link prog)
   simp only [Machine.link, Machine.closeEval_bind, Machine.closeEval_sample, hinitL, hinitE,
-    PMF.bind_map, PMF.bind_bind]
+    pmf_norm]
   exact congrArg _ (funext fun s => hrun prog s)
 
 /-- Parallel `SSP.parFin` preserves distributional equivalence of component machines. -/
@@ -875,7 +866,7 @@ theorem eval_exec_composeDyn_dynHybridSim_eq_parFin {SID : Type} [DecidableEq SI
     refine eval_run_lazy_eq_eager (lazyInit (corruptRouter C (φ κ C))) (corruptRouter C (φ κ C))
       (corruptRouter C (φ κ C)).init (pure ()) (fun _ => none) Prod.fst some
       (by simp [lazyInit])
-      (by simp only [ProbComp.eval_pure, PMF.pure_bind]; exact (PMF.map_id _).symm)
+      (by simp only [pmf_norm]; exact (PMF.map_id _).symm)
       (fun q sE => by dsimp only [lazyInit, StateT.run]; simp only [pure_bind]; rfl)
       (fun q _ => Or.inr (by dsimp only [lazyInit, StateT.run]; rfl)) _
   · refine eval_run_lazy_eq_eager
@@ -883,14 +874,10 @@ theorem eval_exec_composeDyn_dynHybridSim_eq_parFin {SID : Type} [DecidableEq SI
         (corruptRouter C (φ κ C)))
       (execMachine φ S κ C) (S κ C).init (corruptRouter C (φ κ C)).init
       (fun sφ => (none, sφ)) _root_.id (fun x => (some x.1, x.2))
+      (by simp only [Machine.comp, liftAdversary, Machine.liftRight, lazyInit, pmf_norm, PMF.map])
       (by
-        simp only [Machine.comp, liftAdversary, Machine.liftRight, lazyInit, ProbComp.eval_bind,
-          ProbComp.eval_pure, PMF.pure_bind]
-        rfl)
-      (by
-        simp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, ProbComp.eval_bind,
-          ProbComp.eval_pure]
-        rfl)
+        simp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, pmf_norm,
+          PMF.map, id_eq])
       (fun q ⟨sS, sφ⟩ => by
         rcases q with p | e
         · erw [liftRight_comp_handle_inl (lazyInit (S κ C)),

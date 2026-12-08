@@ -14,8 +14,8 @@ public import Mathlib.Data.Fintype.Card
 import CslibFrontier.Foundations.Combinatorics.BinomialTail
 import CslibFrontier.Foundations.Combinatorics.Hypergeometric.Hoeffding
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -70,10 +70,8 @@ theorem hypergeometric_lower_tail_lt {α : Type*} [Fintype α] [DecidableEq α]
   set M := B.card
   have hM_le : (M : ℝ) / (q : ℝ) ≤ 1 - p := by
     have hq_pos : (0 : ℝ) < q := Nat.cast_pos.mpr hq
-    have hsum : (M : ℝ) + (A.card : ℝ) = (q : ℝ) := by
-      exact_mod_cast (by dsimp only [M, q]; finset_card : M + A.card = q)
     rw [div_le_iff₀ hq_pos]
-    linarith
+    cast_linarith [show M + A.card = q by dsimp only [M, q]; finset_card]
   set s : ℝ := 4 * t
   have hs_pos : 0 < s := by positivity
   set u : ℝ := 1 - p
@@ -87,10 +85,9 @@ theorem hypergeometric_lower_tail_lt {α : Type*} [Fintype α] [DecidableEq α]
       have hcardS₁ : S₁.card = r := (Finset.mem_powersetCard.mp hS₁.1).2
       have hpart : (S₁ ∩ A).card + (S₁ ∩ B).card = r := by finset_card
       have hY_gt : (u + t) * (r : ℝ) < ((S₁ ∩ B).card : ℝ) := by
-        have hpartR : ((S₁ ∩ A).card : ℝ) + ((S₁ ∩ B).card : ℝ) = (r : ℝ) := by exact_mod_cast hpart
         have hlt := hS₁.2
         dsimp only [u]
-        linarith
+        cast_linarith
       exact Real.exp_lt_exp.mpr (mul_lt_mul_of_pos_left hY_gt hs_pos)
     refine hbad_lt.trans_le (Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset _ _) ?_)
     intro S₁ _ _

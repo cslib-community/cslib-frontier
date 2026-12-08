@@ -10,12 +10,9 @@ module
 public import CslibFrontier.Crypto.Computational.CompositeResiduosity
 public import CslibFrontier.Crypto.Computational.Paillier.Security
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Crypto.Computational.ModulusGeneration
@@ -27,6 +24,7 @@ import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.StatisticalDistance.Filter
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Nat.Size
 import Mathlib.Tactic.NormNum.Prime
 
@@ -148,44 +146,29 @@ private theorem coe_nativeModulusErr (n : ℕ) :
 private theorem computableInPolyTime_isBalancedModulusPair :
     ComputableInPolyTime (fun pq : ℕ × ℕ => isBalancedModulusPair pq.fst pq.snd)
       (encProd encNat encNat) encBool := by
-  have hfst := ComputableInPolyTime.fst encNat encNat
-  have hsnd := ComputableInPolyTime.snd encNat encNat
-  have h2p := ComputableInPolyTime.binary_lt' (.const 2) hfst
-  have h2q := ComputableInPolyTime.binary_lt' (.const 2) hsnd
-  have hne := ComputableInPolyTime.bool_not.comp (ComputableInPolyTime.decide_eq' hfst hsnd)
-  have hsize := ComputableInPolyTime.unary_decide_eq
-    ((ComputableInPolyTime.encoding_length encNat).comp hfst)
-    ((ComputableInPolyTime.encoding_length encNat).comp hsnd)
-  have hcomb := ComputableInPolyTime.bool_and' h2p
-    (ComputableInPolyTime.bool_and' h2q (ComputableInPolyTime.bool_and' hne hsize))
-  refine hcomb.of_enc_eq fun pq => ?_
-  simp only [isBalancedModulusPair, Bool.decide_and, decide_not, encNat_apply,
-    Nat.size_eq_bits_len, Function.comp_apply]
+  have hne : ComputableInPolyTime (fun pq : ℕ × ℕ => decide (pq.1 ≠ pq.2))
+      (encProd encNat encNat) encBool :=
+    ComputableInPolyTime.decide_not
+      (ComputableInPolyTime.decide_eq' (.fst encNat encNat) (.snd encNat encNat))
+  polytime [isBalancedModulusPair]
 
 /-- Postprocessing `genModulus` into a candidate pair is computable in polynomial time. -/
 private theorem computableInPolyTime_pairOfGenModulusOut :
     ComputableInPolyTime pairOfGenModulusOut
       (encSilentOption (encProd encNat (encProd encNat encNat))) (encProd encNat encNat) := by
   let EOut := encSilentOption (encProd encNat (encProd encNat encNat))
-  have hpair :
-      ComputableInPolyTime (fun t : Option (ℕ × ℕ × ℕ) × (ℕ × ℕ × ℕ) => t.snd.snd)
-        (encProd EOut (encProd encNat (encProd encNat encNat))) (encProd encNat encNat) :=
-    (ComputableInPolyTime.snd encNat (encProd encNat encNat)).comp
-      (ComputableInPolyTime.snd EOut (encProd encNat (encProd encNat encNat)))
+  have hbal := computableInPolyTime_isBalancedModulusPair
   have hcond : ComputableInPolyTime
       (fun t : Option (ℕ × ℕ × ℕ) × (ℕ × ℕ × ℕ) =>
         if isBalancedModulusPair t.snd.snd.fst t.snd.snd.snd then t.snd.snd else balancedFallback)
-      (encProd EOut (encProd encNat (encProd encNat encNat))) (encProd encNat encNat) :=
-    ComputableInPolyTime.ite (computableInPolyTime_isBalancedModulusPair.comp hpair)
-      hpair (.const balancedFallback)
+      (encProd EOut (encProd encNat (encProd encNat encNat))) (encProd encNat encNat) := by
+    polytime
   have helim := ComputableInPolyTime.optionElimWithInput
     (body := fun _ (x : ℕ × ℕ × ℕ) =>
       if isBalancedModulusPair x.snd.fst x.snd.snd then x.snd else balancedFallback)
     (ComputableInPolyTime.id' (encIn := EOut)) (.const balancedFallback) hcond
   refine helim.of_enc_eq fun out => ?_
-  cases out with
-  | none => rfl
-  | some t => rfl
+  cases out <;> rfl
 
 /-- `genBalancedModulus` is uniform strict PPT in `n`. -/
 theorem isPPTOn_genBalancedModulus :
@@ -196,13 +179,7 @@ theorem isPPTOn_genBalancedModulus :
 
 private theorem computableInPolyTime_keyPairOfFactors :
     ComputableInPolyTime keyPairOfFactors (encProd encNat encNat) (encProd encBits encBits) := by
-  have hp := ComputableInPolyTime.fst encNat encNat
-  have hq := ComputableInPolyTime.snd encNat encNat
-  have hN := ComputableInPolyTime.binary_mul' hp hq
-  have ht := ComputableInPolyTime.binary_mul'
-    (ComputableInPolyTime.binary_sub' hp (.const 1))
-    (ComputableInPolyTime.binary_sub' hq (.const 1))
-  exact (hN.encoding_comp.prod (hN.prod ht).encoding_comp).of_enc_eq fun ⟨_, _⟩ => rfl
+  polytime [keyPairOfFactors]
 
 /-- `nativeKeyGen` is uniform strict PPT in `n`. -/
 theorem isPPTOn_nativeKeyGen :

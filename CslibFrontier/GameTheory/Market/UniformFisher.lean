@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Algorithms.Lean.Query.BinarySearch
 public import CslibFrontier.GameTheory.Market.BalancedFlow
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Rat.Lemmas
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -1122,8 +1122,7 @@ theorem findCriticalPriceProgram_spec {M : UniformFisherMarket I G}
         _ ≤ mTot := by exact_mod_cast hp₀_le
         _ < hi / D2 := by
           rw [lt_div_iff₀ hD2_real, show hi = D2 * mTot + 1 from rfl]
-          push_cast
-          linarith
+          cast_linarith
   obtain ⟨hrec_val, hrec_den⟩ := recoverRat_spec hq₀_pos hq₀_le hlo_bracket hhi_bracket
   have heval_eq : xQ = recoverRat aTot (kHi - 1) := by
     simp only [xQ, findCriticalPriceProgram, FreeM.eval_bind, eval_lowerBoundBy, FreeM.eval_pure]

@@ -370,13 +370,12 @@ theorem mulAddLoop_spec {a Bd : ℕ} (haB : a ≤ Bd) (hf : Fits w (2 * Bd)) (ds
     have hmem : m (x.regs bBase + pre.length) = d := by simpa using hh'.get pre.length (by simp)
     set t := d * a + c with ht
     refine ⟨by omega, ?_⟩
-    wram_exec [mulAddBody, hi', hmem, ha, hc', hone, ← ht, Nat.shiftRight_eq_div_pow, Nat.pow_one,
+    wram_exec * [mulAddBody, hi', hmem, hc', ← ht, Nat.shiftRight_eq_div_pow, Nat.pow_one,
       Nat.and_one_is_mod]
     wram_simp
     refine ⟨pre ++ [t % 2], t / 2, by omega, fun d' hd' => hds' d' (by simp [hd']), by simp,
-      by simp; omega, rfl, by simpa using holdsList_update (v := t % 2) hh', fun b hb => ?_, ?_, ?_⟩
-    · wram_simp
-      exact hm' b hb
+      by simp; omega, rfl, by simpa using holdsList_update (v := t % 2) hh',
+      fun b hb => by wram_simp [hm' b hb], ?_, ?_⟩
     · rw [← hrem₁]; simp [mulAddPass, ht]
     · rw [← hrem₂]; simp [mulAddPass, ht]
   case post =>
@@ -412,12 +411,10 @@ theorem carryLoop_spec (cy : ℕ) (ds : List ℕ) (x : Data 24) (hz : x.regs zer
     have hlen : (Nat.digits 2 cy).length = pre.length + (rest.length + 1) := by
       rw [← hpre]; simp
     refine ⟨by omega, ?_⟩
-    wram_exec [carryBody, hl', hone, Nat.and_one_is_mod, Nat.shiftRight_eq_div_pow, Nat.pow_one]
+    wram_exec * [carryBody, hl', Nat.and_one_is_mod, Nat.shiftRight_eq_div_pow, Nat.pow_one]
     wram_simp
-    refine ⟨pre ++ [v carry % 2], by simpa using hpre, hrest, by omega, by simp; omega,
-      by simpa using hh'.append_one (v carry % 2), fun b hb => ?_⟩
-    wram_simp
-    exact hm' b hb
+    exact ⟨pre ++ [v carry % 2], by simpa using hpre, hrest, by omega, by simp; omega,
+      by simpa using hh'.append_one (v carry % 2), fun b hb => by wram_simp [hm' b hb]⟩
   case post =>
     rintro v m ⟨pre, hpre, -, -, hl', hh', hm'⟩
     simp only [List.append_nil] at hpre
@@ -440,7 +437,7 @@ theorem mulAdd_spec {a cy Bd : ℕ} {ds : List ℕ} {x : Data 24} (hz : x.regs z
     simp [mulAddDigits]
   have hcarry := mulAddPass_carry_le hds haB hcB (cy := cy)
   refine WP.exists_execWithin ?_
-  wram_exec [mulAdd, hz]
+  wram_exec * [mulAdd]
   wram_call (mulAddLoop_spec haB hf ds _ cy ..) framed with v₂ m₂ ⟨hh₂, hc₂, hm₂⟩
   wram_call (carryLoop_spec (mulAddPass a cy ds).2 (mulAddPass a cy ds).1 _ ..) framed
     [hl, length_mulAddPass] with v₃ m₃ ⟨hh₃, hl₃, hm₃⟩
@@ -489,14 +486,13 @@ theorem divLoop_spec {d : ℕ} (hd : 0 < d) (hfd : Fits w (2 * d)) (ds : List �
     have := Nat.div_le_self t d
     have := Nat.mod_le t d
     refine ⟨by omega, ?_⟩
-    wram_exec [divBody, hi', hone, hmem, hr', hdv, ← ht, Nat.add_sub_cancel]
+    wram_exec * [divBody, hi', hmem, hr', ← ht, Nat.add_sub_cancel]
     wram_simp
     refine ⟨t / d :: qs, t % d, Nat.mod_lt _ hd, fun b' h => hb' b' (by simp [h]), by simp; omega,
-      rfl, by simpa using holdsList_update (v := t / d) hh', fun a ha => ?_, ?_⟩
-    · wram_simp
-      exact hm' a ha
-    · rw [← hrem, List.reverse_cons, divDigits_append_singleton, show 2 * r + b = t by omega]
-      simp
+      rfl, by simpa using holdsList_update (v := t / d) hh',
+      fun a ha => by wram_simp [hm' a ha], ?_⟩
+    rw [← hrem, List.reverse_cons, divDigits_append_singleton, show 2 * r + b = t by omega]
+    simp
   case post =>
     rintro v m ⟨qs, r, -, -, -, hlen, -, hh', hm', hrem⟩
     simp only [List.reverse_nil, divDigits, List.nil_append] at hh' hrem
@@ -512,7 +508,7 @@ theorem divFloor_spec {d : ℕ} {ds : List ℕ} {x : Data 24} (hd : 0 < d) (hfd 
       HoldsList (x.regs bBase) (divDigits d 0 ds).1 y.mem ∧
       ∀ b, b < x.regs bBase → y.mem b = x.mem b := by
   refine WP.exists_execWithin ?_
-  wram_exec [divFloor, hl, hz]
+  wram_exec * [divFloor]
   wram_call (divLoop_spec hd hfd ds _ ..) framed with v m ⟨hyh, hym⟩
   exact ⟨by omega, hyh, hym⟩
 
@@ -557,13 +553,13 @@ theorem decLoop_spec : ∀ (ds pre : List ℕ) (x : Data 24),
       have hupd : HoldsList (x.regs bBase) (pre ++ [1] ++ ds)
           (Function.update x.mem (x.regs bBase + pre.length) 1) := by
         simpa using holdsList_update (v := 1) hh
-      wram_exec [hi, hmem, hz, hone]
+      wram_exec *
       wram_call (decLoop_spec ds (pre ++ [1]) _ ..) framed
         [List.length_append, List.length_singleton] with v m ⟨hyh, hyf, hym⟩
       refine ⟨by simp [decSteps]; omega, by simpa [decDigits] using hyh, by simp [hyf],
         fun b hb => ?_⟩
       rw [hym b hb]; wram_simp
-    · wram_exec [hi, hmem, hz, hone, hl]
+    · wram_exec *
       refine WP.of_execWithin (ExecWithin.loop_exit (by wram_simp [Cond.holds_lt, hl]))
         ⟨by simp [decSteps, h0], ?_, by wram_simp; simp [h0], fun b hb => by wram_simp⟩
       simpa [decDigits, h0] using holdsList_update (v := 0) hh
@@ -578,7 +574,7 @@ theorem decCounter_spec {ds : List ℕ} {x : Data 24} (hz : x.regs zero = 0)
       y.regs found = (if ∀ d ∈ ds, d = 0 then 0 else 1) ∧
       ∀ b, b < x.regs bBase → y.mem b = x.mem b := by
   refine WP.exists_execWithin ?_
-  wram_exec [decCounter, hz]
+  wram_exec * [decCounter]
   wram_call (decLoop_spec ds [] _ ..) framed [List.length_nil, List.nil_append, Nat.zero_add]
     with v m ⟨hyh, hyf, hym⟩
   exact ⟨by omega, hyh, hyf, hym⟩

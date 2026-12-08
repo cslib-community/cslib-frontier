@@ -14,13 +14,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pa
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 import CslibFrontier.Crypto.Primitives.Hash.Keccak.Circuit
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Uniform polynomial-time certificates for SHA3-512 and SHAKE256
@@ -59,7 +54,6 @@ public section
 namespace Cslib.Crypto.Keccak
 
 open Cslib Turing.MultiTapeTM
-open Turing.MultiTapeTM.ComputableInPolyTime
 
 /-- A byte as its eight FIPS 202 bits, least significant bit first. -/
 @[expose] def encByteLE : Fin 256 ↪ List Bool where
@@ -82,33 +76,27 @@ abbrev encSpongeView (layout : SpongeLayout) : SpongeView layout ↪ List Bool :
   encProd (encBitString (64 * layout.rateLanes))
     (encBitString (64 * layout.capacityLanes))
 
-private theorem computableInPolyTime_bytesToBitsLE :
+@[local fun_prop] private theorem computableInPolyTime_bytesToBitsLE :
     ComputableInPolyTime bytesToBitsLE encByteStringLE encBits :=
-  flatMapToBitsWithInput (id' (encIn := encByteStringLE))
-    ((snd encByteStringLE encByteLE).of_enc_eq fun _ => rfl)
+  ComputableInPolyTime.flatMapToBitsWithInput .id'
+    ((ComputableInPolyTime.snd encByteStringLE encByteLE).of_enc_eq fun _ => rfl)
 
-private theorem computableInPolyTime_pad10star1 (rate : ℕ) :
-    ComputableInPolyTime (pad10star1 rate) encUnary encBits := by
-  fun_prop [pad10star1]
-
-private theorem computableInPolyTime_toBlocks (rate : ℕ) :
+@[local fun_prop] private theorem computableInPolyTime_toBlocks (rate : ℕ) :
     ComputableInPolyTime (BitString.toBlocks rate) encBits
       (encList (encBitString rate)) := by
   have hraw : ComputableInPolyTime
-      (fun p : (List Bool × ℕ) =>
-        (List.range rate).map fun i => p.1.getD (p.2 * rate + i) false)
+      (fun p : List Bool × ℕ => (List.range rate).map fun i => p.1.getD (p.2 * rate + i) false)
       (encProd encBits encUnary) encBits :=
-    mapToBitsWithInput (range.comp (const rate)) (by fun_prop)
-  have hblock : ComputableInPolyTime
-      (fun p : (List Bool × ℕ) =>
-        fun i : Fin rate => p.1.getD (p.2 * rate + i) false)
+    ComputableInPolyTime.mapToBitsWithInput (by realize_ppt) (by realize_ppt)
+  have _ : ComputableInPolyTime
+      (fun p : List Bool × ℕ => fun i : Fin rate => p.1.getD (p.2 * rate + i) false)
       (encProd encBits encUnary) (encBitString rate) :=
     hraw.of_enc_eq fun _ => by simp [encBitString, List.map_range_eq_ofFn]
-  exact (mapWithInput
-    (f := fun bits b => fun i : Fin rate => bits.getD (b * rate + i) false)
-    (list := fun bits : List Bool => List.range (bits.length / rate))
-    (range.comp ((unary_div_const rate).comp length_bits)) hblock).of_enc_eq fun bits => by
-      rw [BitString.toBlocks_eq_map_range]
+  exact (by realize_ppt : ComputableInPolyTime
+      (fun bits : List Bool => (List.range (bits.length / rate)).map fun b =>
+        fun i : Fin rate => bits.getD (b * rate + i) false)
+      encBits (encList (encBitString rate))).of_enc_eq fun bits => by
+    rw [BitString.toBlocks_eq_map_range]
 
 private theorem computableInPolyTime_keccakP1600Bits : ComputableInPolyTime
     (fun bits : BitString 1600 => stateBits (keccakP1600Rounds24 (stateOfBits bits)))
@@ -121,53 +109,47 @@ private theorem computableInPolyTime_keccakP1600Bits : ComputableInPolyTime
 split as the exact flat state consumed by the retained circuit and converting the result back. -/
 theorem computableInPolyTime_keccakP1600Rounds24View (layout : SpongeLayout) :
     ComputableInPolyTime (keccakP1600Rounds24View layout)
-      (encSpongeView layout) (encSpongeView layout) :=
-  ((of_finite fun bits : BitString 1600 => toSpongeView layout (stateOfBits bits) :
-      ComputableInPolyTime _ (encBitString 1600) (encSpongeView layout)).comp
-    (computableInPolyTime_keccakP1600Bits.comp
-      (of_finite fun state : SpongeView layout => stateBits (ofSpongeView layout state) :
-        ComputableInPolyTime _ (encSpongeView layout) (encBitString 1600)))).of_enc_eq
-    fun state => by
-      simp only [Function.comp_apply, keccakP1600Rounds24View, stateOfBits_stateBits]
+      (encSpongeView layout) (encSpongeView layout) := by
+  have h₁ : ComputableInPolyTime (fun bits => toSpongeView layout (stateOfBits bits))
+      (encBitString 1600) (encSpongeView layout) := .of_finite _
+  have h₂ : ComputableInPolyTime (fun state => stateBits (ofSpongeView layout state))
+      (encSpongeView layout) (encBitString 1600) := .of_finite _
+  exact (h₁.comp (computableInPolyTime_keccakP1600Bits.comp h₂)).of_enc_eq fun _ => by
+    simp only [Function.comp_apply, keccakP1600Rounds24View, stateOfBits_stateBits]
 
-private theorem computableInPolyTime_absorb (layout : SpongeLayout) :
+@[local fun_prop] private theorem computableInPolyTime_absorb (layout : SpongeLayout) :
     ComputableInPolyTime
       (Sponge.absorb (keccakP1600Rounds24View layout))
       (encList (encBitString (64 * layout.rateLanes))) (encSpongeView layout) := by
-  have hpreprocess : ComputableInPolyTime
-      (fun p : SpongeView layout × BitString (64 * layout.rateLanes) =>
-        (p.1.1 + p.2, p.1.2))
-      (encProd (encSpongeView layout) (encBitString (64 * layout.rateLanes)))
-      (encSpongeView layout) := by
-    let encStep := encProd (encSpongeView layout)
-      (encBitString (64 * layout.rateLanes))
-    have hstate := fst (encSpongeView layout) (encBitString (64 * layout.rateLanes))
-    have hrateList : ComputableInPolyTime
-        (fun p : SpongeView layout × BitString (64 * layout.rateLanes) => List.ofFn p.1.1)
-        encStep encBits := hstate.fst'.of_enc_eq fun _ => rfl
-    have hblockList : ComputableInPolyTime
-        (fun p : SpongeView layout × BitString (64 * layout.rateLanes) => List.ofFn p.2)
-        encStep encBits :=
-      (snd (encSpongeView layout) (encBitString (64 * layout.rateLanes))).of_enc_eq fun _ => rfl
-    have hsumList := bitsZipWithInput Bool.xor hrateList hblockList
-    have hsum : ComputableInPolyTime
-        (fun p : SpongeView layout × BitString (64 * layout.rateLanes) => p.1.1 + p.2)
-        encStep (encBitString (64 * layout.rateLanes)) :=
-      hsumList.of_enc_eq fun p => Cslib.BitString.ofFn_add p.1.1 p.2
-    exact hsum.prod hstate.snd'
-  exact foldl_of_bounded_growth (id' (encIn := encList (encBitString (64 * layout.rateLanes))))
-    (const (0 : SpongeView layout))
-    ((computableInPolyTime_keccakP1600Rounds24View layout).comp hpreprocess) (growth := 0)
-    fun _ _ => by simp [encSpongeView]
+  let encStep := encProd (encSpongeView layout) (encBitString (64 * layout.rateLanes))
+  have hrate : ComputableInPolyTime
+      (fun p : SpongeView layout × BitString (64 * layout.rateLanes) => List.ofFn p.1.1)
+      encStep encBits :=
+    (by realize_ppt : ComputableInPolyTime (fun p => p.1.1) encStep
+      (encBitString (64 * layout.rateLanes))).of_enc_eq fun _ => rfl
+  have hblock : ComputableInPolyTime
+      (fun p : SpongeView layout × BitString (64 * layout.rateLanes) => List.ofFn p.2)
+      encStep encBits :=
+    (by realize_ppt : ComputableInPolyTime (fun p => p.2) encStep
+      (encBitString (64 * layout.rateLanes))).of_enc_eq fun _ => rfl
+  have _ : ComputableInPolyTime
+      (fun p : SpongeView layout × BitString (64 * layout.rateLanes) => p.1.1 + p.2)
+      encStep (encBitString (64 * layout.rateLanes)) :=
+    (ComputableInPolyTime.bitsZipWithInput Bool.xor hrate hblock).of_enc_eq fun p =>
+      Cslib.BitString.ofFn_add p.1.1 p.2
+  have _ := computableInPolyTime_keccakP1600Rounds24View layout
+  exact ComputableInPolyTime.foldl_of_bounded_growth
+    (encA := encBitString (64 * layout.rateLanes)) (by realize_ppt) (by realize_ppt)
+    (by realize_ppt) (growth := 0) fun _ _ => by simp [encSpongeView]
 
-private theorem computableInPolyTime_iteratePermutation (layout : SpongeLayout) :
+@[local fun_prop] private theorem computableInPolyTime_iteratePermutation (layout : SpongeLayout) :
     ComputableInPolyTime
       (fun p : SpongeView layout × ℕ =>
         (keccakP1600Rounds24View layout)^[p.2] p.1)
       (encProd (encSpongeView layout) encUnary) (encSpongeView layout) :=
-  iterate_of_bounded_growth (snd (encSpongeView layout) encUnary)
-    (fst (encSpongeView layout) encUnary) (computableInPolyTime_keccakP1600Rounds24View layout)
-    (growth := 0) fun _ => by simp [encSpongeView]
+  ComputableInPolyTime.iterate_of_bounded_growth (by realize_ppt) (by realize_ppt)
+    (computableInPolyTime_keccakP1600Rounds24View layout) (growth := 0) fun _ => by
+      simp [encSpongeView]
 
 private theorem squeeze_eq_map_range {R C O : Type*} (P : R × C → R × C)
     (out : R × C → O) (count : ℕ) (state : R × C) :
@@ -180,55 +162,27 @@ private theorem squeeze_eq_map_range {R C O : Type*} (P : R × C → R × C)
     refine List.ext_getElem (by simp) fun i _ _ => ?_
     cases i <;> simp [← Function.iterate_succ_apply, Function.iterate_succ_apply']
 
-private theorem computableInPolyTime_squeezeRates (layout : SpongeLayout) :
+@[local fun_prop] private theorem computableInPolyTime_squeezeRates (layout : SpongeLayout) :
     ComputableInPolyTime
       (fun p : SpongeView layout × ℕ =>
         Sponge.squeeze (keccakP1600Rounds24View layout) Prod.fst p.2 p.1)
       (encProd (encSpongeView layout) encUnary)
-      (encList (encBitString (64 * layout.rateLanes))) := by
-  have hiterInput : ComputableInPolyTime
-      (fun p : (SpongeView layout × ℕ) × ℕ => (p.1.1, p.2))
-      (encProd (encProd (encSpongeView layout) encUnary) encUnary)
-      (encProd (encSpongeView layout) encUnary) :=
-    ((fst (encSpongeView layout) encUnary).comp
-      (fst (encProd (encSpongeView layout) encUnary) encUnary)).prod
-    (snd (encProd (encSpongeView layout) encUnary) encUnary)
-  have hbody : ComputableInPolyTime
-      (fun p : (SpongeView layout × ℕ) × ℕ =>
-        ((keccakP1600Rounds24View layout)^[p.2] p.1.1).1)
-      (encProd (encProd (encSpongeView layout) encUnary) encUnary)
-      (encBitString (64 * layout.rateLanes)) :=
-    (fst (encBitString (64 * layout.rateLanes))
-      (encBitString (64 * layout.capacityLanes))).comp
-      ((computableInPolyTime_iteratePermutation layout).comp hiterInput)
-  exact (mapWithInput
-    (f := fun p : SpongeView layout × ℕ => fun i =>
-      ((keccakP1600Rounds24View layout)^[i] p.1).1)
-    (list := fun p : SpongeView layout × ℕ => List.range p.2)
-    (range.comp (snd (encSpongeView layout) encUnary)) hbody).of_enc_eq fun _ => by
-      rw [squeeze_eq_map_range]
+      (encList (encBitString (64 * layout.rateLanes))) :=
+  (by realize_ppt : ComputableInPolyTime
+      (fun p : SpongeView layout × ℕ => (List.range p.2).map fun i =>
+        ((keccakP1600Rounds24View layout)^[i] p.1).1)
+      (encProd (encSpongeView layout) encUnary)
+      (encList (encBitString (64 * layout.rateLanes)))).of_enc_eq fun _ => by
+    rw [squeeze_eq_map_range]
 
-private theorem computableInPolyTime_hashBlocks (layout : SpongeLayout) :
-    ComputableInPolyTime
-      (fun p : List (BitString (64 * layout.rateLanes)) × ℕ =>
-        Sponge.hashBlocks (keccakP1600Rounds24View layout) Prod.fst p.2 p.1)
-      (encProd (encList (encBitString (64 * layout.rateLanes))) encUnary)
-      (encList (encBitString (64 * layout.rateLanes))) := by
-  exact (computableInPolyTime_squeezeRates layout).comp
-    (((computableInPolyTime_absorb layout).comp
-      (fst (encList (encBitString (64 * layout.rateLanes))) encUnary)).prod
-    (snd (encList (encBitString (64 * layout.rateLanes))) encUnary))
-
-private theorem computableInPolyTime_squeezeBytesFor (layout : SpongeLayout) :
+@[local fun_prop] private theorem computableInPolyTime_squeezeBytesFor (layout : SpongeLayout) :
     ComputableInPolyTime
       (fun p : List (BitString (64 * layout.rateLanes)) × ℕ =>
         squeezeBytesFor layout p.1 p.2)
       (encProd (encList (encBitString (64 * layout.rateLanes))) encUnary)
       encByteStringLE :=
-  flatMapWithInput (computableInPolyTime_hashBlocks layout)
-    ((ComputableInPolyTime.of_finite (rateBytesFor layout)).comp
-      (snd (encProd (encList (encBitString (64 * layout.rateLanes))) encUnary)
-        (encBitString (64 * layout.rateLanes))))
+  ComputableInPolyTime.flatMapWithInput (by realize_ppt [Sponge.hashBlocks])
+    ((ComputableInPolyTime.of_finite (rateBytesFor layout)).comp (by realize_ppt))
 
 /-- For every fixed Keccak-p[1600] lane split and suffix, the executable byte sponge is uniformly
 polynomial-time in the framed input bytes and the unary requested output length. -/
@@ -237,53 +191,18 @@ polynomial-time in the framed input bytes and the unary requested output length.
     ComputableInPolyTime
       (fun p : List (Fin 256) × ℕ => byteSponge layout suffix p.1 p.2)
       encByteXofInput encByteStringLE := by
-  let rate := 64 * layout.rateLanes
-  let rateBytes := 8 * layout.rateLanes
-  have hsuffixed : ComputableInPolyTime
-      (fun p : List (Fin 256) × ℕ => bytesToBitsLE p.1 ++ suffix)
-      encByteXofInput encBits :=
-    bitsAppend (computableInPolyTime_bytesToBitsLE.comp (fst encByteStringLE encUnary))
-      (const suffix)
-  have hpadded : ComputableInPolyTime
-      (fun p : List (Fin 256) × ℕ =>
-        let suffixed := bytesToBitsLE p.1 ++ suffix
-        suffixed ++ pad10star1 rate suffixed.length)
-      encByteXofInput encBits :=
-    bitsAppend hsuffixed
-      ((computableInPolyTime_pad10star1 rate).comp (length_bits.comp hsuffixed))
-  have hblocks : ComputableInPolyTime
-      (fun p : List (Fin 256) × ℕ =>
-        let suffixed := bytesToBitsLE p.1 ++ suffix
-        BitString.toBlocks rate (suffixed ++ pad10star1 rate suffixed.length))
-      encByteXofInput (encList (encBitString rate)) :=
-    (computableInPolyTime_toBlocks rate).comp hpadded
-  have houtput : ComputableInPolyTime (fun p : List (Fin 256) × ℕ => p.2)
-      encByteXofInput encUnary := snd encByteStringLE encUnary
-  have hblockCount : ComputableInPolyTime
-      (fun p : List (Fin 256) × ℕ => p.2 ⌈/⌉ rateBytes)
+  have _ : ComputableInPolyTime
+      (fun p : List (Fin 256) × ℕ => p.2 ⌈/⌉ (8 * layout.rateLanes))
       encByteXofInput encUnary :=
-    ((unary_div_const rateBytes).comp
-      (unary_sub' (unary_add' houtput (const rateBytes)) (const 1))).of_enc_eq fun _ => by
-      congr 1
-  have hsqueezed : ComputableInPolyTime
-      (fun p : List (Fin 256) × ℕ =>
-        let suffixed := bytesToBitsLE p.1 ++ suffix
-        let padded := suffixed ++ pad10star1 rate suffixed.length
-        squeezeBytesFor layout (BitString.toBlocks rate padded) (p.2 ⌈/⌉ rateBytes))
-      encByteXofInput encByteStringLE :=
-    (computableInPolyTime_squeezeBytesFor layout).comp (hblocks.prod hblockCount)
-  simpa only [byteSponge, bitSponge, rate, rateBytes] using
-    Turing.MultiTapeTM.ComputableInPolyTime.listTakeWithInput hsqueezed houtput
+    (by realize_ppt : ComputableInPolyTime
+        (fun p : List (Fin 256) × ℕ => (p.2 + 8 * layout.rateLanes - 1) / (8 * layout.rateLanes))
+        encByteXofInput encUnary).of_enc_eq fun _ => rfl
+  realize_ppt [byteSponge, bitSponge, pad10star1]
 
 /-- SHA3-512 is uniformly polynomial-time in its framed little-endian input bytes. -/
 @[fun_prop] theorem computableInPolyTime_sha3512 :
     ComputableInPolyTime sha3512 encByteStringLE encByteStringLE := by
-  change ComputableInPolyTime
-    (fun input => byteSponge sha3512Layout [false, true] input 64)
-    encByteStringLE encByteStringLE
-  simpa only [Function.comp_def] using
-    (computableInPolyTime_byteSponge sha3512Layout [false, true]).comp
-      ((id' (encIn := encByteStringLE)).prod (const 64))
+  realize_ppt [sha3512]
 
 /-- SHAKE256 is uniformly polynomial-time when the requested number of output bytes is unary. -/
 @[fun_prop] theorem computableInPolyTime_shake256 :

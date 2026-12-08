@@ -15,6 +15,7 @@ public import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Computability.Circuit.Balanced
 import CslibFrontier.Computability.Circuit.Monotone.Spira
 import CslibFrontier.Computability.Circuit.Pi
+import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Circuit.Unfolding
 import CslibFrontier.Computability.Communication.Discrepancy
 import CslibFrontier.Computability.Communication.Lifting.BitStringLifting
@@ -596,13 +597,7 @@ private theorem eval_and3Circuit {n : ℕ} (a₁ a₂ a₃ : Fin n) (x : BitStri
 
 private theorem depth_and3Circuit_le {n : ℕ} (a₁ a₂ a₃ : Fin n) :
     (and3Circuit a₁ a₂ a₃).depth ≤ 2 := by
-  refine (Circuit.depth_comp_le _ _).trans ?_
-  have h1 : (and2Circuit (n := 1 + 1) (Fin.castAdd 1 0) (Fin.natAdd 1 0)).depth = 1 :=
-    Circuit.depth_oneGate _ _
-  have h2 : ((and2Circuit a₁ a₂).append (Circuit.wiring signature fun _ : Fin 1 => a₃)).depth ≤ 1 :=
-    (Circuit.depth_append_le _ _).trans
-      (max_le (Circuit.depth_oneGate _ _).le (by simp only [Circuit.depth_wiring, Nat.zero_le]))
-  omega
+  circuit_bound [and3Circuit, and2Circuit]
 
 private def levelIdx {w b : ℕ} (j : ℕ) (hj : j < w) (a : BitString b) : Fin (w * 2 ^ b) :=
   ⟨j * 2 ^ b + (BitString.equivFin b a).val, by
@@ -758,16 +753,11 @@ private theorem pyramidLevelsCircuit_spec (h b : ℕ) :
         _ = (h - k) * (3 * 8 ^ b) := by
             have h8 : 2 ^ b * 4 ^ b = 8 ^ b := by rw [← mul_pow]; rfl
             nlinarith
-    have hstep_d : (pyramidStepCircuit h b k hk).depth ≤ 2 * b + 2 := by
-      refine (Circuit.depth_append_le _ _).trans
-        (max_le (by simp only [Circuit.depth_wiring, Nat.zero_le]) ?_)
-      exact Circuit.depth_pi_le _ fun p => depth_pyramidNodeCircuit_le h b k _ _ _
     refine ⟨?_, ?_, ?_, ?_⟩
     · rw [pyramidLevelsCircuit, Circuit.size_comp, Finset.sum_range_succ, Nat.add_mul]
       exact Nat.add_le_add hs hstep_s
-    · refine (Circuit.depth_comp_le _ _).trans ?_
-      rw [Nat.succ_mul]
-      omega
+    · have := depth_pyramidNodeCircuit_le h b k
+      circuit_bound [pyramidLevelsCircuit, pyramidStepCircuit]
     · intro x i
       simp only [pyramidLevelsCircuit, Circuit.eval_comp, pyramidStepCircuit, Circuit.eval_append,
         Fin.append_left, Circuit.eval_wiring, Function.comp_apply, hevL]

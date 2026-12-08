@@ -8,9 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.LWE.Module
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.GameHop
 import Mathlib.Tactic.Abel
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -692,8 +691,6 @@ theorem advantage_realEncryptionView_msg_le {k n q : ℕ} [NeZero q]
         ((uniformEncryptionView k n q).bind D) +
       Game.advantage ((realEncryptionView k n q noise m₁).bind D)
         ((uniformEncryptionView k n q).bind D) := by
-  simpa only [Game.advantage_comm ((uniformEncryptionView k n q).bind D)] using
-    Game.advantage_triangle ((realEncryptionView k n q noise m₀).bind D)
-      ((uniformEncryptionView k n q).bind D) ((realEncryptionView k n q noise m₁).bind D)
+  game_trans ((uniformEncryptionView k n q).bind D) using [le_rfl, le_rfl]
 
 end Cslib.Crypto

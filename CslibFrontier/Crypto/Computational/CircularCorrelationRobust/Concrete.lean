@@ -11,7 +11,8 @@ public import CslibFrontier.Crypto.Computational.CircularCorrelationRobust
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Concrete distinguishing attacks on circular correlation robustness
@@ -107,8 +108,7 @@ private theorem succProbability_uniformOfFintype_pair_bool_xor_eq {α β : Type}
     simp_rw [Function.comp_def, hxor]
     simpa only [Fintype.card_bool, Nat.cast_ofNat] using
       Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true (xor (e a₀).2 target)
-  rw [Game.succProbability, hprob, ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat]
-  norm_num
+  ennreal_to_nnreal [Game.succProbability, hprob, one_div]
 
 namespace Garbling.CCR
 
@@ -172,8 +172,7 @@ theorem advantage_smallKeyAttack_ge {Key L T M : Type} [AddCommGroup L] [AddComm
       rw [PMF.map, Function.comp_def, Probability.PMF.bind_pure_decide_apply_true,
         Probability.PMF.toOuterMeasure_uniformOfFintype]
       simp only [Set.mem_ofPred_eq, Finset.mem_coe]
-    rw [Game.succProbability, hideal, hprob, ENNReal.toNNReal_mul, ENNReal.toNNReal_natCast,
-      ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast, ← div_eq_mul_inv]
+    ennreal_to_nnreal [Game.succProbability, hideal, hprob, ← div_eq_mul_inv]
     refine div_le_div_of_nonneg_right ((Nat.cast_le (α := ℝ≥0)).mpr ?_) zero_le
     have hfilt : Finset.univ.filter (· ∈ (S : Set M)) = S := by
       ext a
@@ -257,7 +256,7 @@ theorem advantage_sepAttack_eq {Key L T M : Type} [AddCommGroup L] [AddCommGroup
         idealFreshGame, sepAttack]
       simp only [ProbOracleComp.run_bind, ProbOracleComp.run_query, ProbOracleComp.run_pure,
         ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
-    rw [Game.succProbability, heval, hprob, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast, one_div]
+    ennreal_to_nnreal [Game.succProbability, heval, hprob, one_div]
   rw [advantage, PRF.advantage, hreal, Game.advantage_pure_true_left, Game.failProbability_eq,
     hideal]
 
@@ -380,42 +379,7 @@ theorem isQueryBounded_twoQuerySepXorDistinguisher (expectedDiff : ℕ → Bool)
 theorem isOraclePPT_twoQuerySepXorDistinguisher {expectedDiff : ℕ → Bool}
     (hexp : ComputableInPolyTime expectedDiff encUnary encBool) :
     IsOraclePPT encBool (twoQuerySepXorDistinguisher expectedDiff) := by
-  have hcond : ComputableInPolyTime (fun p : ℕ × List Bool => decide (p.1 = 0))
-      (encProd encUnary encBits) encBool := by polytime
-  have hyes : IsOraclePPTOn (encProd encUnary encBits) encBool (fun _ => pure false) :=
-    (ComputableInPolyTime.const (α := ℕ × List Bool) false).isOraclePPTOn (Operation := Unit)
-  have hreq₀ : ComputableInPolyTime
-      (fun p : ℕ × List Bool => List.replicate (2 * p.1 + 3) false)
-      (encProd encUnary encBits) encBits := by polytime
-  have hreq₁ : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × List Bool =>
-        List.replicate (p.1.1 + 2) false ++ [true] ++ List.replicate p.1.1 false)
-      (encProd (encProd encUnary encBits) encBits) encBits := by polytime
-  have hq₀ := IsOraclePPTOn.query_take (Operation := Unit) () hreq₀ (ComputableInPolyTime.const 1)
-  have hq₁ := IsOraclePPTOn.query_take (Operation := Unit) () hreq₁ (ComputableInPolyTime.const 1)
-  have hout : ComputableInPolyTime
-      (fun p : ((ℕ × List Bool) × List Bool) × List Bool =>
-        xor (p.1.2.headD false) (p.2.headD false) == expectedDiff p.1.1.1)
-      (encProd (encProd (encProd encUnary encBits) encBits) encBits) encBool := by
-    have he : ComputableInPolyTime
-        (fun p : ((ℕ × List Bool) × List Bool) × List Bool => expectedDiff p.1.1.1)
-        (encProd (encProd (encProd encUnary encBits) encBits) encBits) encBool :=
-      hexp.comp (by polytime)
-    polytime
-  have hno : IsOraclePPTOn (Operation := Unit) (encProd encUnary encBits) encBool
-      (fun p : ℕ × List Bool => do
-        let r₀ ← List.take 1 <$>
-          ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-            ((), List.replicate (2 * p.1 + 3) false)
-        let r₁ ← List.take 1 <$>
-          ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-            ((), List.replicate (p.1 + 2) false ++ [true] ++ List.replicate p.1 false)
-        return (xor (r₀.headD false) (r₁.headD false) == expectedDiff p.1)) :=
-    hq₀.bind_with (hq₁.bind_with hout.isOraclePPTOn)
-  refine (IsOraclePPTOn.cond hcond hyes hno).congr fun p _ _ _ => ?_
-  by_cases hk0 : p.1 = 0
-  · simp only [twoQuerySepXorDistinguisher, hk0, decide_true, ↓reduceIte]
-  · simp only [twoQuerySepXorDistinguisher, hk0, decide_false, Bool.false_eq_true, ↓reduceIte]
+  realize_ppt [twoQuerySepXorDistinguisher]
 
 private def ccrZeroQuery (k : ℕ) : CCR.Query (BitString (k + 1) × Bool) (BitString k) :=
   ⟨(0, false), 0, false⟩

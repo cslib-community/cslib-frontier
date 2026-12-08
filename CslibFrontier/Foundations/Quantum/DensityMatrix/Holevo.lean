@@ -327,14 +327,17 @@ private noncomputable def eigenvaluePMF {ρ : Matrix ι ι ℂ} (hρ : IsDensity
     rw [← ENNReal.ofReal_sum_of_nonneg (fun i _ => hρ.posSemidef.eigenvalues_nonneg i), hsum,
       ENNReal.ofReal_one]
 
+private theorem eigenvaluePMF_apply_toReal {ρ : Matrix ι ι ℂ} (hρ : IsDensityMatrix ρ) (i : ι) :
+    (eigenvaluePMF hρ i).toReal = hρ.posSemidef.isHermitian.eigenvalues i :=
+  ENNReal.toReal_ofReal (hρ.posSemidef.eigenvalues_nonneg i)
+
 private theorem vonNeumannEntropy_eq_entropy_eigenvaluePMF {ρ : Matrix ι ι ℂ}
     (hρ : IsDensityMatrix ρ) :
     vonNeumannEntropy ρ = entropy (eigenvaluePMF hρ) := by
   rw [vonNeumannEntropy_eq_sum_eigenvalues hρ.posSemidef.isHermitian, entropy_eq_sum]
   congr 1
   refine sum_congr rfl fun i _ => ?_
-  rw [eigenvaluePMF, PMF.ofFintype_apply,
-    ENNReal.toReal_ofReal (hρ.posSemidef.eigenvalues_nonneg i)]
+  rw [eigenvaluePMF_apply_toReal]
 
 /-- Von Neumann entropy of a density matrix is nonnegative. -/
 theorem vonNeumannEntropy_nonneg {ρ : Matrix ι ι ℂ} (hρ : IsDensityMatrix ρ) :
@@ -414,10 +417,7 @@ theorem vonNeumannEntropy_kronecker {ρ : Matrix ι ι ℂ} {σ : Matrix κ κ �
   rw [← entropy_prod (eigenvaluePMF hρ) (eigenvaluePMF hσ), entropy_eq_sum]
   congr 1
   refine sum_congr rfl fun ⟨i, k⟩ _ => ?_
-  rw [bind_map_prodMk_apply, ENNReal.toReal_mul, eigenvaluePMF, eigenvaluePMF,
-    PMF.ofFintype_apply, PMF.ofFintype_apply,
-    ENNReal.toReal_ofReal (hρ.posSemidef.eigenvalues_nonneg i),
-    ENNReal.toReal_ofReal (hσ.posSemidef.eigenvalues_nonneg k)]
+  simp only [bind_map_prodMk_apply, ENNReal.toReal_mul, eigenvaluePMF_apply_toReal]
 
 private theorem vonNeumannEntropy_transpose {ρ : Matrix ι ι ℂ} (hρ : ρ.IsHermitian) :
     vonNeumannEntropy ρᵀ = vonNeumannEntropy ρ := by
@@ -974,12 +974,9 @@ theorem mutualInfo_measureDensity_le_holevoInformation [Fintype X] [Fintype Y]
     ext y₁ y₂
     by_cases hy : y₁ = y₂
     · subst hy
-      rw [Matrix.sum_apply, diagonal_apply_eq, PMF.bind_apply, tsum_fintype,
-        ENNReal.toReal_sum
-          (fun x _ => ENNReal.mul_ne_top (p.apply_ne_top x) ((q x).apply_ne_top _))]
+      rw [Matrix.sum_apply, diagonal_apply_eq, bind_apply_toReal]
       push_cast
-      refine sum_congr rfl fun x _ => ?_
-      simp [Complex.real_smul, ENNReal.toReal_mul, hq_toReal]
+      exact sum_congr rfl fun x _ => by simp [Complex.real_smul, hq_toReal]
     · simp [hy]
   have hmut : mutualInfo joint =
       entropy (joint.map Prod.fst) + entropy (joint.map Prod.snd) - entropy joint := by

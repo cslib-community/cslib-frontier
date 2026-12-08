@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.Monomial
 import CslibFrontier.Computability.WordRAM.Record
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Actual native padded coefficient-matrix cell
@@ -68,13 +69,11 @@ theorem exec_matrixStep {w n p k source destination table i : ℕ}
   have hclt : i % 2 ^ k < 2 ^ k := Nat.mod_lt i hpos
   have hzlt : Nat.Morton.index (i / 2 ^ k) (i % 2 ^ k) < 4 ^ k :=
     Nat.Morton.index_lt hrlt hclt
-  have hmul := Nat.mul_le_mul_right p (Nat.succ_le_of_lt hzlt)
-  rw [Nat.succ_mul] at hmul
   refine WP.exists_execWithin_preserves (fun j hj => matrixStep_preserves transpose j hj) ?_
   wram_exec [matrixStep, hindex, hN]
   wram_call (exec_morton (k := k) _ (by wram_simp [h2]) (by wram_simp; exact hrlt)
     (by wram_simp; exact hclt) (by wram_simp [ht]; exact htable)
-    (by wram_simp [ht]; exact hw.of_le (by omega))) with s ⟨sm, spos, sr⟩
+    (by wram_simp [ht]; fits)) with s ⟨sm, spos, sr⟩
   wram_simp at sm spos
   have smod : s.regs Reg.modulus = p := by regs_frame
   have sdst : s.regs Reg.destination = destination := by regs_frame
@@ -84,14 +83,14 @@ theorem exec_matrixStep {w n p k source destination table i : ℕ}
   have trow : s.regs Reg.row = i / 2 ^ k := by regs_frame
   have tcol : s.regs Reg.column = i % 2 ^ k := by regs_frame
   wram_call (exec_matrixResidue transpose _
-    (by wram_simp [tsrc, tside, smod]; exact hw.of_le (by omega))) with r ⟨rm, key, rr⟩
+    (by wram_simp [tsrc, tside, smod]; fits)) with r ⟨rm, key, rr⟩
   wram_simp [tsrc, tside, smod, trow, tcol, sm] at rm key
   have rblock : r.regs Reg.block =
       destination + Nat.Morton.index (i / 2 ^ k) (i % 2 ^ k) * p := by regs_frame
   have rmod : r.regs Reg.modulus = p := by regs_frame
   refine WP.seq ?_
   wram_call (exec_writeCoefficients r (by regs_frame) (by regs_frame) (by regs_frame)
-    (by rw [rblock, rmod]; exact hw.of_le (by omega))) with s' ⟨values, memory, regs⟩
+    (by rw [rblock, rmod]; unfold Fits at hw ⊢; stride_omega)) with s' ⟨values, memory, regs⟩
   have s'index : s'.regs Reg.index = i := by regs_frame
   have s'one : s'.regs Reg.one = 1 := by regs_frame
   wram_exec [s'index, s'one]

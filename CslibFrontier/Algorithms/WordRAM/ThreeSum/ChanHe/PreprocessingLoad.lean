@@ -43,11 +43,6 @@ theorem loadRoot_exec {w U f t : ℕ} {l : Frontend.Layout} {rs : List (ℕ × �
     (houtput : Frontend.Output l U rs x.mem) :
     ∃ y, Exec w loadRoot x y 14 ∧ (entry l U f rs t).Loaded y ∧ y.mem = x.mem ∧
       ∀ i : Fin 128, (i.val < 64 ∨ 71 ≤ i.val) → i ≠ address → y.regs i = x.regs i := by
-  have ha' (k : ℕ) (hk : k ≤ 5) : Fits w (l.descriptors + (t * 6 + k)) :=
-    hfit.of_le (by omega)
-  have hbase : Fits w (l.descriptors + t * 6) := by
-    simpa only [Nat.add_zero] using ha' 0 (by decide)
-  have hmul : Fits w (t * 6) := hfit.of_le (by omega)
   have hF : Fits w f := hf ▸ hx.1 levels
   have hread (j : Fin 3) := houtput (3 * t + j.val) (entry_slot ht j)
   have h₀ := hread 0
@@ -59,10 +54,7 @@ theorem loadRoot_exec {w U f t : ℕ} {l : Frontend.Layout} {rs : List (ℕ × �
   simp only [Fin.val_zero, Fin.val_one, Fin.val_two, ha₀, ha₁, ha₂] at h₀ h₁ h₂
   obtain ⟨y, he, hy⟩ :
       ∃ y, Exec w loadRoot x y 14 ∧ (entry l U f rs t).Loaded y ∧ y.mem = x.mem := by
-    refine WP.Exact.exists_exec ?_
-    wram_exec [loadRoot, hc, hd, hf, hs, ho, hmul, hbase, hF, hx.2, Nat.add_assoc,
-      ha' 1 (by decide), ha' 2 (by decide), ha' 3 (by decide), ha' 4 (by decide),
-      ha' 5 (by decide)]
+    wram_exec [loadRoot, hc, hd, hf, hs, ho, hF, hx.2, Nat.add_assoc]
     refine ⟨⟨by wram_simp [entry], fun j => ?_, fun j => ?_⟩, by wram_simp⟩
     · fin_cases j <;>
         (wram_simp [entry, Traversal.arraySource, Traversal.slot, Nat.add_assoc];

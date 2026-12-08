@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Crypto.Computational.IndexedSignature
 public import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
@@ -16,8 +17,10 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -440,11 +443,8 @@ theorem succProbability_indexedEufCmaGame_double_le {S : IndexedSignatureScheme}
     · simp
     · rcases out with ⟨⟨_ | _ | u, msg, σ⟩, signed⟩ <;>
         simp [doubleKeyDecoder.decode_enc, -encProd_apply, -Cslib.Encoding.encProd_apply]
-  have hne : (2 : ℝ≥0∞) *
-      (ProbComp.eval (S.indexedEufCmaGame (S.doubleForger bound adversary) n)) true ≠ ⊤ :=
-    ENNReal.mul_ne_top ENNReal.ofNat_ne_top (PMF.apply_ne_top _ _)
-  simpa only [Game.succProbability, ENNReal.toNNReal_mul, ENNReal.toNNReal_ofNat] using
-    ENNReal.toNNReal_mono hne (htwo ▸ hgame.trans (add_le_add (hslot false) (hslot true)))
+  ennreal_to_nnreal [Game.succProbability] using
+    htwo ▸ hgame.trans (add_le_add (hslot false) (hslot true))
 
 /-! ### Strict oracle-PPT efficiency of `doubleForger` -/
 
@@ -453,11 +453,23 @@ private abbrev DoubleCaller := (ℕ × Bool) × (List Bool × List Bool)
 private noncomputable abbrev encDoubleCaller : DoubleCaller ↪ List Bool :=
   encProd (encProd encUnary encBool) (encProd encBits encBits)
 
-private abbrev DoubleHandlerIn :=
-  DoubleCaller × ((Unit × List Bool) × List (ℕ × List Bool))
+/-- Input bundle for one `doubleHandler` oracle call: caller data, query word, and signed log. -/
+private structure DoubleHandlerIn where
+  /-- Fixed caller data `((n, slot), (plantedPk, otherSk))`. -/
+  caller : DoubleCaller
+  /-- Incoming unit port and encoded request word. -/
+  request : Unit × List Bool
+  /-- Current log of `(index, message)` signing queries. -/
+  log : List (ℕ × List Bool)
 
-private noncomputable abbrev encDoubleHandlerIn : DoubleHandlerIn ↪ List Bool :=
-  encHandlerCall encDoubleCaller (encFinEnum Unit) (encList (encProd encUnary encBits))
+noncomputable section
+
+/-- Encoding of `DoubleHandlerIn`, encoding `(caller, request, log)` in field order as
+`encHandlerCall encDoubleCaller (encFinEnum Unit) (encList (encProd encUnary encBits))`. -/
+private enc_structure encDoubleHandlerIn : DoubleHandlerIn where
+  caller : encDoubleCaller,
+  request : (encProd (encFinEnum Unit) encBits),
+  log : (encList (encProd encUnary encBits))
 
 private theorem isOraclePPTOn_doubleHandler (S : IndexedSignatureScheme) {bound : ℕ → ℕ → ℕ}
     (hboundPoly : ComputableInPolyTime (fun p : ℕ × ℕ => bound p.1 p.2)
@@ -465,16 +477,17 @@ private theorem isOraclePPTOn_doubleHandler (S : IndexedSignatureScheme) {bound 
     IsOraclePPTOn encDoubleHandlerIn
       (encProd encBits (encList (encProd encUnary encBits)))
       (fun pair : DoubleHandlerIn =>
-        S.doubleHandler pair.1.1.2 pair.1.2.2 bound pair.1.1.1 pair.2.1 pair.2.2) := by
+        S.doubleHandler pair.caller.1.2 pair.caller.2.2 bound pair.caller.1.1
+          pair.request pair.log) := by
   have hdec := requestDecoder.computableInPolyTime
   have hfreshDec : ComputableInPolyTime
       (fun pair : DoubleHandlerIn =>
-        decide ((requestDecoder.decode pair.2.1.2).1 < 2 ∧
-          (requestDecoder.decode pair.2.1.2).1 ∉ pair.2.2.map Prod.fst))
+        decide ((requestDecoder.decode pair.request.2).1 < 2 ∧
+          (requestDecoder.decode pair.request.2).1 ∉ pair.log.map Prod.fst))
       encDoubleHandlerIn encBool := by
     convert (?_ : ComputableInPolyTime (fun pair : DoubleHandlerIn =>
-      decide ((requestDecoder.decode pair.2.1.2).1 < 2) &&
-        !(pair.2.2.any fun e => (requestDecoder.decode pair.2.1.2).1 == e.1))
+      decide ((requestDecoder.decode pair.request.2).1 < 2) &&
+        !(pair.log.any fun e => (requestDecoder.decode pair.request.2).1 == e.1))
       encDoubleHandlerIn encBool) using 1
     · funext pair
       rw [Bool.eq_iff_iff]
@@ -483,12 +496,12 @@ private theorem isOraclePPTOn_doubleHandler (S : IndexedSignatureScheme) {bound 
     · polytime
   have hslotDec : ComputableInPolyTime
       (fun pair : DoubleHandlerIn =>
-        decide ((requestDecoder.decode pair.2.1.2).1 = pair.1.1.2.toNat))
+        decide ((requestDecoder.decode pair.request.2).1 = pair.caller.1.2.toNat))
       encDoubleHandlerIn encBool := by
     convert (by polytime : ComputableInPolyTime (fun p : DoubleHandlerIn =>
-        (requestDecoder.decode p.2.1.2).1 == if p.1.1.2 then 1 else 0)
+        (requestDecoder.decode p.request.2).1 == if p.caller.1.2 then 1 else 0)
       encDoubleHandlerIn encBool) using 1
-    exact funext fun p => Bool.eq_iff_iff.mpr (by cases p.1.1.2 <;> simp)
+    exact funext fun p => Bool.eq_iff_iff.mpr (by cases p.caller.1.2 <;> simp)
   ppt [doubleHandler]
 
 /-- `S.doubleForger bound adversary` is uniformly strict oracle PPT for every strict oracle-PPT
@@ -513,7 +526,11 @@ theorem isOraclePPT_doubleForger (S : IndexedSignatureScheme) {bound : ℕ → �
       (prepare := fun caller : DoubleCaller => (caller.1.1, caller.2.1))
       (initial := fun _ => ([] : List (ℕ × List Bool)))
       (growth := fun _ w => 2 * w.length + 12)
-      (by fun_prop) (isOraclePPTOn_doubleHandler S hboundPoly) (.const [])
+      (by fun_prop)
+      ((isOraclePPTOn_doubleHandler S hboundPoly).preprocess
+        (prepare := fun p : DoubleCaller × ((Unit × List Bool) × List (ℕ × List Bool)) =>
+          ⟨p.1, p.2.1, p.2.2⟩) (by polytime [encHandlerCall]))
+      (.const [])
       (fun _ _ => True) (fun _ => trivial) (by growth_poly) ?_
     intro caller request signed _ result hresult
     have hmsg : (requestDecoder.decode request.2).2.length ≤ request.2.length :=
@@ -533,6 +550,8 @@ theorem isOraclePPT_doubleForger (S : IndexedSignatureScheme) {bound : ℕ → �
       exact ⟨trivial, Nat.le_add_right _ _⟩
   ppt [doubleForger, doubleForgerAt, doublePlantPk]
 
+end
+
 /-! ### Security preservation -/
 
 /-- If `S` is indexed EUF-CMA secure with `∀ n, 1 ≤ S.capacity n`, then so is the capacity-`2`
@@ -547,10 +566,9 @@ theorem IndexedEUFCMA.double {S : IndexedSignatureScheme} (hS : S.IndexedEUFCMA)
     (S.double hcap).IndexedEUFCMA := by
   obtain ⟨bound, hboundPoly, hbound⟩ := S.exists_sign_length_bound
   refine IndexedEUFCMA.of_negligible fun adversary hadversary => ?_
-  refine negligible_of_le
-    ((hS.negligible (S.doubleForger bound adversary)
-      (isOraclePPT_doubleForger S hboundPoly hadversary)).const_mul 2) fun n => ?_
-  simpa only [Pi.mul_apply] using succProbability_indexedEufCmaGame_double_le hcap
+  have _ := hS.negligible (S.doubleForger bound adversary)
+    (isOraclePPT_doubleForger S hboundPoly hadversary)
+  negligible using fun n => succProbability_indexedEufCmaGame_double_le hcap
     (fun keys hkeys => hbound n keys hkeys 0 (hcap n)) adversary
 
 end IndexedSignatureScheme

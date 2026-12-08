@@ -14,6 +14,7 @@ public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.PermMatching
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.SkewDeterminant
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MvPolynomial.CommRing
 
 /-!
@@ -113,11 +114,7 @@ theorem map_eval_tutteMatrix (r : Sym2 V → R) :
 /-- An entry of the Tutte matrix has total degree at most `1`. -/
 theorem totalDegree_tutteMatrix_le (i j : V) : (tutteMatrix (R := R) G i j).totalDegree ≤ 1 := by
   simp only [tutteMatrix, tutteEval_apply]
-  split_ifs
-  · exact (totalDegree_monomial_le _ _).trans (by simp)
-  · rw [totalDegree_neg]
-    exact (totalDegree_monomial_le _ _).trans (by simp)
-  · simp
+  split_ifs <;> total_degree
 
 variable [Fintype V]
 

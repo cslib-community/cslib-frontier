@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -144,7 +144,7 @@ theorem recurse_nat {f : ℕ → ℝ} {n a b c : ℕ} {d : ℝ}
   have ha1 : (1 : ℝ) ≤ a := by exact_mod_cast ha
   have hb1 : (1 : ℝ) ≤ b := by exact_mod_cast hb
   have hc1 : (1 : ℝ) ≤ c := by exact_mod_cast hc
-  have ha_pos : (0 : ℝ) < a := by linarith
+  have ha_pos : (0 : ℝ) < a := by cast_linarith
   have hpow_nonneg : 0 ≤ (Real.logb 2 (n : ℝ)) ^ (2 * Real.logb 2 (2 * (a : ℝ))) :=
     Real.rpow_nonneg (Real.logb_nonneg (by norm_num) (by exact_mod_cast hn)) _
   set D : ℝ := 16 * (c : ℝ) * (b : ℝ) * (a : ℝ) ^ 4 +
@@ -263,8 +263,7 @@ theorem recurse_nat {f : ℕ → ℝ} {n a b c : ℕ} {d : ℝ}
     ((Nat.mul_le_mul_right _ hkK.le).trans (recurseSeq_factor a t).le) (hind t ht1 hm)
   have hsqrt : Real.sqrt n / 2 ≤ Real.sqrt ((k * recurseSeq a t : ℕ) : ℝ) := by
     rw [Real.le_sqrt (by positivity) (by positivity), div_pow, Real.sq_sqrt (Nat.cast_nonneg _)]
-    have : (n : ℝ) ≤ 4 * ((k * recurseSeq a t : ℕ) : ℝ) := by exact_mod_cast hn4
-    linarith
+    cast_linarith
   -- Finally `(2a)^t ≤ (log₂ n)^{2 log₂ (2a)}` since `2^{2^t} ≤ c_t ≤ n`.
   have hpow_le := pow_le_logb_rpow (x := 2 * (a : ℝ)) (by linarith)
     ((two_pow_two_pow_le_recurseSeq ha t).trans hm)

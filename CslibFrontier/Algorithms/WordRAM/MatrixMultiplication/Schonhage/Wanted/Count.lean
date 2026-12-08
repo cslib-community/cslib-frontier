@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wa
 
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Complete native count pass for wanted positions
@@ -28,6 +29,8 @@ namespace Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted
 
 open Cslib.WordRAM
 open Cslib.Algorithms.MatrixMultiplication.Schonhage
+
+attribute [local wram_arith] countAddress tableAddress inputLimit
 
 /-- Actual dense initialization of tile counts. It touches no query or computed table. -/
 theorem exec_clearCounts {w L m N Q : ℕ} (x : Data 96) (hx : Parameters L m N Q x)
@@ -51,10 +54,7 @@ theorem exec_clearCounts {w L m N Q : ℕ} (x : Data 96) (hx : Parameters L m N 
     have hl := local_fits hfit
     have hend := memoryLimit_eq L m N Q
     have h10 := Nat.zero_le (10 ^ L)
-    have hfaddr : Fits w (countAddress L Q + z.regs index) := hl.of_le (by
-      unfold countAddress tableAddress inputLimit
-      dsimp [T] at hn
-      omega)
+    have hfaddr : Fits w (countAddress L Q + z.regs index) := hl.of_le (by wram_omega)
     have hnext : Fits w (z.regs index + 1) := hl.of_le (by dsimp [T] at hn; omega)
     refine WP.exists_execWithin ?_
     dsimp only [body]
@@ -104,10 +104,7 @@ theorem exec_countQueries {w L m N Q : ℕ} (hm : m ≤ L) (pairs : ℕ → ℕ 
       z hz.1 rfl (hz.2.1 _ hn) hz.2.2.1 hfit
     refine ⟨u, he, ⟨hu, ?_, hcounts, fun a ha => (hf a ha).trans (hz.2.2.2 a ha)⟩, hidx⟩
     intro i hi
-    have ha : 5 + 2 * i + 1 < countAddress L Q := by
-      have h2 := Nat.zero_le (2 ^ L)
-      unfold countAddress tableAddress inputLimit
-      omega
+    have ha : 5 + 2 * i + 1 < countAddress L Q := by wram_omega
     rw [hf _ (Or.inl (by omega)), hf _ (Or.inl ha)]
     exact hz.2.1 i hi
   refine WP.exists_execWithin ?_

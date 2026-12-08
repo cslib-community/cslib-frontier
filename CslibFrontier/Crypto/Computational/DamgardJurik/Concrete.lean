@@ -15,6 +15,8 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -224,10 +226,8 @@ theorem djCpaAdvantage_le_sDcrAdvantage (n s : ℕ → ℕ) [∀ k, NeZero (n k)
       Game.advantage (sDcrRealGame n s (djCpaToSDcr n s true adv) k)
         (sDcrRandomGame n s (djCpaToSDcr n s true adv) k) := by
   rw [← eval_sDcrRealGame_djCpaToSDcr n s false adv k,
-    ← eval_sDcrRealGame_djCpaToSDcr n s true adv k]
-  refine (Game.advantage_triangle _
-    (sDcrRandomGame n s (djCpaToSDcr n s false adv) k) _).trans_eq ?_
-  rw [eval_sDcrRandomGame_djCpaToSDcr, Game.advantage_comm (sDcrRandomGame n s _ k)]
+    ← eval_sDcrRealGame_djCpaToSDcr n s true adv k, ← eval_sDcrRandomGame_djCpaToSDcr]
+  game_trans [sDcrRandomGame n s (djCpaToSDcr n s false adv) k] using [le_rfl, le_rfl]
 
 /-! ### `s = 1` bridge to `CompositeResiduosity.Finite` -/
 
@@ -349,15 +349,12 @@ theorem one_sub_inv_le_advantage_sDcr_totient (n s d : ℕ → ℕ) [∀ k, NeZe
     exact card_pow_eq_one_mul_le hdn
   have houter :
       sDcrRandomGame n s (totientSDcrDistinguisher n s d) k true ≤
-        (((n k ^ s k : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
+        (1 : ℕ) / ((n k ^ s k : ℕ) : ℝ≥0∞) := by
     rw [sDcrRandomGame]
     simp only [totientSDcrDistinguisher, ProbComp.eval_bind, ProbComp.eval_uniform,
-      ProbComp.eval_pure]
-    rw [Cslib.Probability.PMF.bind_pure_decide_apply_true]
-    refine (Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_le_div hns_pos hle).trans_eq ?_
-    rw [Nat.cast_one, one_div, ← ENNReal.coe_natCast (n k ^ s k), Nat.cast_pow,
-      ← ENNReal.coe_inv (pow_ne_zero _ (Nat.cast_ne_zero.mpr (NeZero.ne (n k))))]
-  exact (ENNReal.toNNReal_mono ENNReal.coe_ne_top houter).trans_eq (ENNReal.toNNReal_coe _)
+      ProbComp.eval_pure, Cslib.Probability.PMF.bind_pure_decide_apply_true]
+    exact Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_le_div hns_pos hle
+  ennreal_to_nnreal [Game.succProbability, Nat.cast_one, Nat.cast_pow, one_div] using houter
 
 /-! ### Unconditional `1`-query IND-CCA2 homomorphic malleability attack -/
 

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.ChoiceTime
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.ZeroChoiceTime
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Supported resource bounds for the original modular choice
@@ -31,21 +32,18 @@ open Turing.MultiTapeTM
 /-- Bound the entire native primitive metadata without any adversary tape or saved state. -/
 theorem ModLeveledPrimitiveParameters.length_le_resourceSize (m : ModLeveledPrimitiveParameters)
     (K L : ℕ) : (encModLeveledPrimitiveParameters m).length ≤ 8 * m.resourceSize K L := by
-  simp only [resourceSize, encModLeveledPrimitiveParameters_apply,
-    encModLeveledPrimitiveParametersFields, length_encProd, encUnary_apply, List.length_replicate]
-  omega
+  enc_len [resourceSize, encModLeveledPrimitiveParameters_apply,
+    encModLeveledPrimitiveParametersFields]
 
 namespace ModLeveledGameParameters
 
 /-- Three raw bit blocks and primitive metadata have size bounded by the primitive parameters. -/
 theorem length_selectorInput_le (x : ChoiceInput) (K L : ℕ) :
     (encModLeveledSelectorInput (selectorInput x)).length ≤
-      32 * x.1.primitive.resourceSize K L := by
-  have h := x.1.primitive.length_le_resourceSize K L
-  simp only [selectorInput, encModLeveledSelectorInput, length_encProd, encBits_apply,
-    List.length_take, List.length_drop]
-  dsimp only [ModLeveledPrimitiveParameters.resourceSize] at *
-  omega
+      32 * x.parameters.primitive.resourceSize K L := by
+  have h := x.parameters.primitive.length_le_resourceSize K L
+  enc_len [selectorInput, encModLeveledSelectorInput_apply, encModLeveledSelectorInputFields,
+    List.length_take, List.length_drop, ModLeveledPrimitiveParameters.resourceSize] at *
 
 /-- The linear raw-game overhead includes the paid unary allocations as well as the tape. -/
 theorem length_replay_le (m : ModLeveledPrimitiveParameters) (qCh qGu K L : ℕ)
@@ -54,41 +52,36 @@ theorem length_replay_le (m : ModLeveledPrimitiveParameters) (qCh qGu K L : ℕ)
     (encModLeveledReplay (prepare m qCh qGu, tape)).length ≤
       64 * (m.resourceSize K L + tape.length) := by
   have hm := m.length_le_resourceSize K L
-  simp only [encModLeveledReplay, length_encProd, encModLeveledGameParameters_apply,
-    encModLeveledGameParametersFields, prepare, encUnary_apply, encBits_apply,
-    List.length_replicate]
   unfold modLeveledGameCoinBudget leveledGuessCoinBudget modLeveledChooseCoinBudget at htape
-  unfold modLeveledChooseCoinBudget
-  dsimp only [ModLeveledPrimitiveParameters.resourceSize] at hm ⊢
-  omega
+  enc_len [encModLeveledReplay, encModLeveledGameParameters_apply,
+    encModLeveledGameParametersFields, prepare, modLeveledChooseCoinBudget,
+    ModLeveledPrimitiveParameters.resourceSize] at hm ⊢
 
 /-- A supported positive-depth link receives a full seed for every native key callback.
 The size presented to the polynomial overhead depends only on the displayed primitive sizes. -/
 theorem linkJob_bounds_of_allocated
     (x : ChoiceInput) (K L : ℕ) (evalK : ℕ → List Bool → List Bool × List Bool)
     (H : ℕ × List Bool → ℕ) (R : ℕ)
-    (hD : 0 < x.1.primitive.depth) (hpk : (ChoiceInput.targetKey x).length ≤ K)
-    (hlen : 3 * x.1.primitive.indexCoins + x.1.primitive.depth * x.1.primitive.keyCoins ≤
-      (ChoiceInput.tape x).length)
-    (hkey : ∀ seed : List Bool, seed.length = x.1.primitive.keyCoins →
-      (evalK x.1.primitive.n seed).1.length ≤ K ∧
-      (evalK x.1.primitive.n seed).2.length ≤ x.1.primitive.capacity ∧
-      H (x.1.primitive.n, seed) ≤ R) :
+    (hD : 0 < x.parameters.primitive.depth) (hpk : x.targetKey.length ≤ K)
+    (hlen : 3 * x.parameters.primitive.indexCoins +
+      x.parameters.primitive.depth * x.parameters.primitive.keyCoins ≤ x.tape.length)
+    (hkey : ∀ seed : List Bool, seed.length = x.parameters.primitive.keyCoins →
+      (evalK x.parameters.primitive.n seed).1.length ≤ K ∧
+      (evalK x.parameters.primitive.n seed).2.length ≤ x.parameters.primitive.capacity ∧
+      H (x.parameters.primitive.n, seed) ≤ R) :
     let j := linkJob x
-    let s := x.1.primitive.resourceSize K L
-    j.linkSeeds.length = x.1.primitive.depth ∧
-      listMax (fun w => H (x.1.primitive.n, w)) j.linkSeeds ≤ R ∧
+    let s := x.parameters.primitive.resourceSize K L
+    j.linkSeeds.length = x.parameters.primitive.depth ∧
+      listMax (fun w => H (x.parameters.primitive.n, w)) j.linkSeeds ≤ R ∧
       (encModLeveledChoiceJob j).length +
-        listMax (fun w => (encProd encBits encBits (evalK x.1.primitive.n w)).length)
+        listMax (fun w => (encProd encBits encBits (evalK x.parameters.primitive.n w)).length)
           j.linkSeeds ≤ 32 * (s+1)^2 := by
-  let m := x.1.primitive
+  let m := x.parameters.primitive
   let j := linkJob x
   let s := m.resourceSize K L
   have hseed : j.seed.length = 2*m.indexCoins + m.depth*m.keyCoins := by
-    dsimp only [j, linkJob, m, ChoiceInput.tape, Function.comp_apply]
+    dsimp only [j, linkJob, m]
     simp only [List.length_take, List.length_drop]
-    change 3 * x.1.primitive.indexCoins + x.1.primitive.depth * x.1.primitive.keyCoins ≤
-      x.2.2.length at hlen
     omega
   have hw (w) (hw : w ∈ j.linkSeeds) : w.length = m.keyCoins :=
     ModLeveledChoiceJob.length_of_mem_linkSeeds hD hseed.ge hw
@@ -99,22 +92,18 @@ theorem linkJob_bounds_of_allocated
     apply listMax_le
     intro w h
     obtain ⟨h₁,h₂,_⟩ := hf w h
-    simp only [length_encProd, encBits_apply, m]
-    omega
+    enc_len [m]
   have hm := m.length_le_resourceSize K L
   have hmul : m.depth*m.keyCoins ≤ (s+1)*(s+1) := by
     apply Nat.mul_le_mul <;> dsimp only [s, ModLeveledPrimitiveParameters.resourceSize] <;> omega
   change (encModLeveledChoiceJob j).length + _ ≤ 32*(s+1)^2
   simp only [encModLeveledChoiceJob_apply, encModLeveledChoiceJobFields, length_encProd,
     encBits_apply]
-  change 2*(encModLeveledPrimitiveParameters m).length + 1 + (2*x.2.1.length + 1 + j.seed.length)
-    + _ ≤ _
+  change 2*(encModLeveledPrimitiveParameters m).length + 1 +
+    (2*x.targetKey.length + 1 + j.seed.length) + _ ≤ _
   rw [hseed, pow_two]
   have hs : s+1 ≤ (s+1)*(s+1) := Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
-  simp only [length_encProd, encBits_apply] at hK
-  dsimp only [j, m, s, ModLeveledPrimitiveParameters.resourceSize, ChoiceInput.targetKey,
-    ChoiceInput.tape, Function.comp_apply] at *
-  omega
+  enc_len [j, m, s, ModLeveledPrimitiveParameters.resourceSize] at *
 
 /-- Branchwise native costs of the original choice. With `time = false` each key or encryption
 routine contributes its peak workspace, independently of the number of rows. -/
@@ -129,11 +118,10 @@ routine contributes its peak workspace, independently of the number of rows. -/
       (if time then j.linkSeeds.length + 1 else 1) * listMax (fun t => K (j.primitive.n, t))
         j.linkSeeds
   let z := fun a : ChoiceInput =>
-    let (_, pk, tape) := a
-    let j := a.1.zeroChoiceJob pk tape
+    let j := a.parameters.zeroChoiceJob a.targetKey a.tape
     let keys := j.zeroKeys evalK
     let overhead := (encModLeveledChoiceReplay a).length + R (j.zeroSize evalK evalE)
-    let arg := a.1.zeroChoiceArg evalK evalE pk tape
+    let arg := a.parameters.zeroChoiceArg evalK evalE a.targetKey a.tape
     overhead + (if time then (j.primitive.depth + 1) * j.zeroKeyMax K +
       (j.primitive.depth + 1) * (j.zeroWidth keys + 1) * j.zeroLinkMax keys E + A arg
       else max (j.zeroKeyMax K) (max (j.zeroLinkMax keys E) (A arg)))
@@ -155,7 +143,8 @@ theorem exists_choiceCost :
     ComputableInO (fun a => evalE a.1 a.2) encBitEncryptionSeed encBits TE SE →
     ComputableInO (fun a => evalCh a.1 a.2) encChooseCoinsInput
       (Encryption.encChoiceOut encBool) TC SC →
-    ComputableInO (fun x : ChoiceInput => x.1.choose evalK evalE evalCh x.2.1 x.2.2)
+    ComputableInO (fun x : ChoiceInput =>
+        x.parameters.choose evalK evalE evalCh x.targetKey x.tape)
       encModLeveledChoiceReplay (Encryption.encChoiceOut encBool)
       (choiceCost P Q R true evalK evalE TK TE TC)
       (choiceCost P Q R false evalK evalE SK SE SC) := by
@@ -174,7 +163,7 @@ theorem exists_choiceCost :
 /-- The original tagged choice dispatches to a link only with positive depth and capacity. -/
 theorem positive_of_selectorTag {x : ChoiceInput}
     (hx : (selectorTag (selectorInput x)).1 = false) :
-    0 < x.1.primitive.depth ∧ 0 < x.1.primitive.capacity := by
+    0 < x.parameters.primitive.depth ∧ 0 < x.parameters.primitive.capacity := by
   by_contra h
   simp [selectorTag, selectorInput, h] at hx
 

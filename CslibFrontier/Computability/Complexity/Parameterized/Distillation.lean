@@ -11,13 +11,11 @@ public import CslibFrontier.Computability.Complexity.Classes.NP.Advice
 public import CslibFrontier.Computability.Complexity.Classes.PH.Yap
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Foundations.Combinatorics.TupleCover
 import CslibFrontier.Foundations.Data.BitString.ShortWords
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Tactic.PolyTime
 import Cslib.Foundations.Data.Polynomial.Monotone
 import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Data.Finset.Preimage
@@ -165,7 +163,7 @@ theorem IsPolyEquivalence.comap {encC : β ↪ List Bool} {r : β × β → Bool
   obtain ⟨q, hq⟩ := hg.polyBounded_length.exists_polynomial
   refine ⟨⟨fun a => hr.equivalence.refl _, fun h => hr.equivalence.symm h,
     fun h h' => hr.equivalence.trans h h'⟩,
-    hr.polyTime.comp ((hg.comp (fst enc enc)).prod (hg.comp (snd enc enc))),
+    by polytime,
     fun n => c (q.eval n), by fun_prop, fun n => ?_⟩
   obtain ⟨T, hTc, hTr⟩ := hT (q.eval n)
   -- the classes met by images of instances up to length `n`, each with a chosen preimage
@@ -323,18 +321,7 @@ theorem compl_mem_NPPoly_of_orCompression (D : Decoder enc) {r : α × α → Bo
       decide ((encList enc p.2).length ≤ Q.eval (enc p.1.2).length)
   have hcheck : ComputableInPolyTime check (encProd (encProd encBits enc) (encList enc))
       encBool := by
-    have hx : ComputableInPolyTime (fun p : (List Bool × α) × List α => p.1.2)
-        (encProd (encProd encBits enc) (encList enc)) enc := (fst _ _).snd'
-    have hl : ComputableInPolyTime (fun p : (List Bool × α) × List α => p.2)
-        (encProd (encProd encBits enc) (encList enc)) (encList enc) := snd _ _
-    have hw : ComputableInPolyTime (fun p : (List Bool × α) × List α => p.1.1)
-        (encProd (encProd encBits enc) (encList enc)) encBits := (fst _ _).fst'
-    refine bool_and' (bool_and' (bool_and' (decide_mem hl hx) ?_) ?_) ?_
-    · exact allWithInput hl (hr.polyTime.comp ((hx.comp (fst _ enc)).prod (snd _ enc)))
-    · exact decide_mem (D'.computableInPolyTime.comp hw)
-        (of_enc_eq (hf.comp hl) fun _ => rfl)
-    · exact unary_le' ((encoding_length (encList enc)).comp hl)
-        ((unary_eval Q).comp ((encoding_length enc).comp hx))
+    polytime [check]
   have hNP : {x : List Bool × α | ∃ l, check (x, l) = true} ∈ NP (encProd encBits enc) := by
     refine mem_NP_of_witness (p := Q) (R := fun x l => check (x, l) = true) (Decoder.list D) hcheck
       (fun _ _ => Iff.rfl) fun x l hl => ⟨l, hl, ?_⟩

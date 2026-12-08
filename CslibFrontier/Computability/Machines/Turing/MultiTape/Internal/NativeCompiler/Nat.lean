@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Na
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.Codec
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Reverse
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DecoderWordMachines
+-- Needed to unfold the unexposed body of `Turing.MultiTapeTM.reverseInput` in `toTM_reverseInput`.
 import all CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelReverse
 
 /-!
@@ -64,7 +65,7 @@ namespace Turing.MultiTapeTM.Internal.NativeCompiler
 digits, and reversing it back. The retained composition computes `ofBits`, including on empty and
 noncanonical input words. -/
 @[expose] def bitsToNat :
-    NativeCompiler ofBits encBits encNat := by
+    NativeCompiler ofBits encBits encNat :=
   let reverseBits : NativeCompiler List.reverse encBits encBits :=
     { tapeCount := 0
       State := Bool
@@ -80,7 +81,7 @@ noncanonical input words. -/
     ofTransducer dropFalsesT Universal.eBit fun word => by
       change dropFalsesT.run false word = word.dropWhile (!·)
       exact dropFalsesT_run word
-  exact (reverseBits.comp (dropLeadingFalses.comp reverseBits)).ofOutputEq fun word => by
+  (reverseBits.comp (dropLeadingFalses.comp reverseBits)).ofOutputEq fun word => by
     rw [encNat_apply, bits_ofBits]
     rfl
 

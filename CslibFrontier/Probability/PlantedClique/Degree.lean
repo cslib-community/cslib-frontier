@@ -11,9 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Probability.PlantedClique.Model
 public import Mathlib.Analysis.SpecialFunctions.Exp
 import CslibFrontier.Probability.BitString.Rademacher.Tail
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.NNRat.BigOperators
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 
 /-!
 # Degrees into a planted clique
@@ -175,9 +175,7 @@ theorem dens_exists_outside_degree_gt_le {n : ℕ} (S : Finset (Fin n)) (hS : 0 
         (1 / 2 + (1 / 8 : ℝ)) * S.card < (S.filter ((sample S ω).Adj v)).card := by
     constructor
     · intro h
-      have hr : 5 * (S.card : ℝ) < 8 * (S.filter ((sample S ω).Adj v)).card := by
-        exact_mod_cast h
-      linarith
+      cast_linarith only [h]
     · intro h
       have hr : 5 * (S.card : ℝ) < 8 * (S.filter ((sample S ω).Adj v)).card := by
         linarith

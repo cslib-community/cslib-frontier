@@ -9,6 +9,9 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Transducer
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.UnaryDivision
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.LinearPrimitives
 
 /-!
@@ -29,6 +32,10 @@ entries of an `encList`-encoded word in one pass (`frameCountT_run_encList`), co
 
 * `Turing.MultiTapeTM.ComputableInO.listLengthUnary`: linear time and charged space for
   `List.length` from `encList enc` to `encUnary`.
+* `Turing.MultiTapeTM.ComputableInO.listLengthBin`: linear time and charged space for
+  `List.length` from `encList enc` to `encNat`.
+* `Turing.MultiTapeTM.ComputableInO.bitsLengthDivConst`: linear time and charged space for
+  dividing the bit-length of a raw bitstring by a positive constant `k` (`encBits` to `encUnary`).
 -/
 
 public section
@@ -71,5 +78,22 @@ theorem listLengthUnary {α : Type} (enc : α ↪ List Bool) :
       (fun l => (encList enc l).length) (fun l => (encList enc l).length) :=
   (ComputableInDegree.of_transducer frameCountT fun l =>
     (frameCountT_run_encList enc l).symm).inO_one
+
+/-- Computing `List.length` in binary (`encNat`) runs in linear time and space `O(|encList enc l|)`,
+composing `listLengthUnary` with `unaryToNat`. -/
+theorem listLengthBin {α : Type} (enc : α ↪ List Bool) :
+    ComputableInO (List.length (α := α)) (encList enc) encNat
+      (fun l => (encList enc l).length) (fun l => (encList enc l).length) :=
+  (unaryToNat.comp (listLengthUnary enc)).mono 2
+    (fun l => by have := length_le_length_encList enc l; omega)
+    (fun l => by have := length_le_length_encList enc l; omega)
+
+/-- Dividing a bitstring's length by a positive constant `k` (`encBits → encUnary`) runs in linear
+time and space, composing `lengthUnary` with `computableInO_unary_div_const`. -/
+theorem bitsLengthDivConst {k : ℕ} (hk : 0 < k) :
+    ComputableInO (fun w : List Bool => w.length / k) encBits encUnary
+      (fun w => w.length) (fun w => w.length) :=
+  ((computableInO_unary_div_const hk).comp lengthUnary).mono 2
+    (fun _ => by omega) (fun _ => by omega)
 
 end Turing.MultiTapeTM.ComputableInO

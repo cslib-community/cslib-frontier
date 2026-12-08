@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.Algebra.BigOperators.Intervals
 import CslibFrontier.Foundations.Analysis.MarkovBrothersInequality
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Analysis.Calculus.Deriv.Polynomial
 import Mathlib.Analysis.Calculus.MeanValue
@@ -329,9 +330,7 @@ theorem abs_eval_le_coarse_of_forall_nat {d N : ℕ} {p : ℝ[X]} (hp : p.natDeg
   have hnode_le : ∀ i ≤ d, i * N / d ≤ N := fun i hi => by
     have hmul : i * N ≤ d * N := Nat.mul_le_mul_right N hi
     exact (Nat.div_le_iff_le_mul_add_pred hd).2 (by nlinarith)
-  have hdeg : p.degree < #(range (d + 1)) := by
-    rw [card_range]
-    exact lt_of_le_of_lt degree_le_natDegree (WithBot.coe_lt_coe.2 (Nat.lt_succ_of_le hp))
+  have hdeg : p.degree < #(range (d + 1)) := by nat_degree
   rw [Lagrange.eval_eq_sum_eval_basis_mul_eval (quasiEquispaced_nodes_injOn hd hN) hdeg x]
   have htri : |∑ j ∈ range (d + 1), (Lagrange.basis (range (d + 1)) nodes j).eval x *
       p.eval (nodes j)| ≤
@@ -527,16 +526,7 @@ theorem abs_eval_le_two_mul_of_forall_nat_interior {d N : ℕ} {p : ℝ[X]} (hp 
     ring
   set W : ℝ[X] := (1 - C (4 / 9 : ℝ) * (X - C t₀) ^ 2) ^ (26 * d)
   set Q : ℝ[X] := p.comp L * W
-  have hP_deg : (p.comp L).natDegree ≤ d :=
-    (natDegree_comp_le.trans (Nat.mul_le_mul_left _ natDegree_linear_le)).trans (by omega)
-  have hW_deg : W.natDegree ≤ 52 * d := by
-    have h1 : (X - C t₀ : ℝ[X]).natDegree ≤ 1 := (natDegree_sub_le _ _).trans (by simp)
-    have h2 : (C (4 / 9 : ℝ) * (X - C t₀) ^ 2).natDegree ≤ 2 :=
-      (natDegree_C_mul_le _ _).trans (natDegree_pow_le.trans (by omega))
-    have h3 : (1 - C (4 / 9 : ℝ) * (X - C t₀) ^ 2).natDegree ≤ 2 :=
-      (natDegree_sub_le _ _).trans (by simp [h2])
-    exact natDegree_pow_le.trans (by nlinarith)
-  have hQ_deg : Q.natDegree ≤ 53 * d := natDegree_mul_le.trans (by omega)
+  have hQ_deg : Q.natDegree ≤ 53 * d := by nat_degree
   obtain ⟨tstar, htstar, hmax⟩ := exists_max_abs_eval_Icc Q (by norm_num : (-1 : ℝ) ≤ 1)
   have hQ_grid : ∀ k ≤ N, |Q.eval ((2 * (k : ℝ) - N) / N)| ≤ B := fun k hkN => by
     set tk : ℝ := (2 * (k : ℝ) - N) / N

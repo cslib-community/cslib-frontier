@@ -48,9 +48,9 @@ variable {Ω V : Type*} [Fintype Ω] [Fintype V]
 
 /-- A finite weighted tail selected by each row event. -/
 @[expose] noncomputable def eventTail (m : ℕ) (Θ : ℕ → Ω → V → Prop)
-    (w : ℕ → ℝ) (β : ℕ → Ω → V → ℝ) (σ : Ω) (x : V) : ℝ := by
-  classical
-  exact ∑ j ∈ range m, if Θ j σ x then ∑ i ∈ Ico j m, w i * β i σ x else 0
+    (w : ℕ → ℝ) (β : ℕ → Ω → V → ℝ) (σ : Ω) (x : V) : ℝ :=
+  open scoped Classical in
+  ∑ j ∈ range m, if Θ j σ x then ∑ i ∈ Ico j m, w i * β i σ x else 0
 
 omit [Fintype Ω] [Fintype V] in
 private theorem eventTail_eq (m : ℕ) (Θ : ℕ → Ω → V → Prop) [∀ j σ x, Decidable (Θ j σ x)]

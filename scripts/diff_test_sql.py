@@ -175,8 +175,12 @@ def tag_sqlite_cell(cell: Any, col_type: SqlType) -> TaggedCell:
 
 
 def bag_from_json_rows(rows: list[list[Any]], col_types: list[SqlType]) -> Bag:
+    if not isinstance(rows, list):
+        raise ValueError(f"expected list of rows, got {type(rows).__name__}")
     bag: Bag = Counter()
     for row in rows:
+        if not isinstance(row, list):
+            raise ValueError(f"expected row list, got {type(row).__name__}")
         if len(row) != len(col_types):
             raise ValueError(f"row length {len(row)} != schema length {len(col_types)}")
         bag[tuple(tag_json_cell(c, t) for c, t in zip(row, col_types))] += 1
@@ -184,13 +188,21 @@ def bag_from_json_rows(rows: list[list[Any]], col_types: list[SqlType]) -> Bag:
 
 
 def bag_from_json_bag_field(entries: list[dict[str, Any]], col_types: list[SqlType]) -> Bag:
+    if not isinstance(entries, list):
+        raise ValueError(f"expected list of bag entries, got {type(entries).__name__}")
     bag: Bag = Counter()
     for entry in entries:
-        tagged = tuple(tag_json_cell(c, t) for c, t in zip(entry["row"], col_types))
+        if not isinstance(entry, dict):
+            raise ValueError(f"expected bag entry dict, got {type(entry).__name__}")
+        row = entry["row"]
+        if not isinstance(row, list) or len(row) != len(col_types):
+            got = len(row) if isinstance(row, list) else type(row).__name__
+            raise ValueError(f"bag row length {got} != schema length {len(col_types)}")
+        tagged = tuple(tag_json_cell(c, t) for c, t in zip(row, col_types))
         if tagged in bag:
             raise ValueError(f"duplicate row entry in sql_eval `bag` output: {tagged!r}")
         count = entry["count"]
-        if not isinstance(count, int) or count <= 0:
+        if isinstance(count, bool) or not isinstance(count, int) or count <= 0:
             raise ValueError(f"invalid bag multiplicity {count!r}")
         bag[tagged] = count
     return bag
@@ -507,12 +519,23 @@ def execute_sqlite(
             tname = quote_ident("tbl_" + tbl["name"])
             cur.execute(f"CREATE TABLE {tname} ({col_defs}) STRICT")
             rows = tbl.get("rows", [])
+            if not isinstance(rows, (list, tuple)):
+                raise ValueError(
+                    f"table {tbl['name']!r} expected rows list, got {type(rows).__name__}"
+                )
             if rows:
                 placeholders = ", ".join("?" for _ in cols)
-                params = [
-                    tuple(_sqlite_param(cell, col["type"]) for cell, col in zip(r, cols))
-                    for r in rows
-                ]
+                params = []
+                for r in rows:
+                    if not isinstance(r, (list, tuple)):
+                        raise ValueError(
+                            f"table {tbl['name']!r} expected row list, got {type(r).__name__}"
+                        )
+                    if len(r) != len(cols):
+                        raise ValueError(
+                            f"table {tbl['name']!r} row length {len(r)} != column count {len(cols)}"
+                        )
+                    params.append(tuple(_sqlite_param(cell, col["type"]) for cell, col in zip(r, cols)))
                 cur.executemany(f"INSERT INTO {tname} VALUES ({placeholders})", params)
         cur.execute(sql)
         return cur.fetchall()
@@ -521,6 +544,14 @@ def execute_sqlite(
 
 
 # --- `sql_eval` subprocess interface -------------------------------------------------------------
+
+
+def _decode_err_text(raw: str | bytes | None) -> str:
+    if raw is None:
+        return ""
+    if isinstance(raw, bytes):
+        return raw.decode("utf-8", errors="replace")
+    return raw
 
 
 def invoke_sql_eval(
@@ -540,10 +571,48 @@ def invoke_sql_eval(
     if allow_ill_typed:
         cmd.append("--allow-ill-typed")
     payload = json.dumps(spec, ensure_ascii=False, separators=(",", ":"))
-    proc = subprocess.run(
-        cmd, input=payload, capture_output=True, text=True, timeout=timeout, check=False
-    )
-    out = json.loads(proc.stdout) if proc.stdout.strip() else {}
+    try:
+        proc = subprocess.run(
+            cmd,
+            input=payload,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        return (
+            -1,
+            {"status": "error", "error": "timeout", "detail": f"sql_eval timed out after {timeout}s"},
+            _decode_err_text(exc.stderr),
+        )
+    if not proc.stdout.strip():
+        return proc.returncode, {}, proc.stderr
+    try:
+        out = json.loads(proc.stdout)
+    except json.JSONDecodeError as exc:
+        return (
+            -1,
+            {
+                "status": "error",
+                "error": "invalidJson",
+                "detail": str(exc),
+                "stdout": proc.stdout,
+            },
+            proc.stderr,
+        )
+    if not isinstance(out, dict):
+        return (
+            -1,
+            {
+                "status": "error",
+                "error": "invalidJson",
+                "detail": f"expected JSON object, got {type(out).__name__}",
+            },
+            proc.stderr,
+        )
     return proc.returncode, out, proc.stderr
 
 
@@ -566,9 +635,19 @@ def invoke_sql_eval_batch(
     payload = (
         "\n".join(json.dumps(s, ensure_ascii=False, separators=(",", ":")) for s in specs) + "\n"
     )
-    proc = subprocess.run(
-        cmd, input=payload, capture_output=True, text=True, timeout=timeout, check=False
-    )
+    try:
+        proc = subprocess.run(
+            cmd,
+            input=payload,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError(f"sql_eval --batch timed out after {timeout}s") from exc
     if proc.returncode != 0:
         raise RuntimeError(
             f"sql_eval --batch failed (exit {proc.returncode}): {proc.stderr.strip()}"
@@ -578,9 +657,32 @@ def invoke_sql_eval_batch(
         raise RuntimeError(f"sql_eval --batch returned {len(lines)} lines for {len(specs)} specs")
     results: list[tuple[int, dict[str, Any]]] = []
     for ln in lines:
-        obj = json.loads(ln)
-        exit_code = int(obj.get("exitCode", 0 if obj.get("status") == "ok" else 1))
-        results.append((exit_code, obj))
+        try:
+            obj = json.loads(ln)
+        except json.JSONDecodeError as exc:
+            results.append(
+                (-1, {"status": "error", "error": "invalidJson", "detail": str(exc), "raw": ln})
+            )
+            continue
+        if not isinstance(obj, dict):
+            results.append(
+                (
+                    -1,
+                    {
+                        "status": "error",
+                        "error": "invalidJson",
+                        "detail": f"expected JSON object, got {type(obj).__name__}",
+                    },
+                )
+            )
+            continue
+        raw_code = obj.get("exitCode", 0 if obj.get("status") == "ok" else 1)
+        if isinstance(raw_code, bool) or not isinstance(raw_code, int):
+            results.append(
+                (-1, {"status": "error", "error": "invalidExitCode", "detail": repr(raw_code)})
+            )
+            continue
+        results.append((raw_code, obj))
     return results
 
 
@@ -1636,32 +1738,45 @@ def verify_one_result(case: DiffCase, code: int, out: dict[str, Any]) -> tuple[b
 
     Returns `(was_rewritten, equijoins_checked, error_or_none)`.
     """
+    if not isinstance(out, dict):
+        return False, 0, f"{case.name}: expected JSON object from sql_eval, got {type(out).__name__}"
     if code != 0 or out.get("status") != "ok":
         return False, 0, f"{case.name}: sql_eval failed (code={code}): {out}"
-    if not out.get("wellTyped"):
+    if out.get("wellTyped") is not True:
         return False, 0, f"{case.name}: expected wellTyped=true, got {out}"
 
-    col_types = [c["type"] for c in out["schema"]]
-    lean_bag = bag_from_json_rows(out["rows"], col_types)
-    reported_bag = bag_from_json_bag_field(out["bag"], col_types)
+    try:
+        schema = out["schema"]
+        if not isinstance(schema, list) or not all(isinstance(c, dict) for c in schema):
+            raise ValueError(f"expected list of column dicts in `schema`, got {schema!r}")
+        col_types = [c["type"] for c in schema]
+        lean_bag = bag_from_json_rows(out["rows"], col_types)
+        reported_bag = bag_from_json_bag_field(out["bag"], col_types)
+    except (KeyError, TypeError, ValueError) as exc:
+        return False, 0, f"{case.name}: invalid sql_eval output: {exc}"
     if lean_bag != reported_bag:
         return False, 0, f"{case.name}: sql_eval `rows` vs `bag` mismatch"
 
     simp = out.get("simplified")
-    if simp is None:
-        return False, 0, f"{case.name}: missing `simplified` section"
-    if simp.get("status") != "ok" or not simp.get("matchesRaw"):
+    if not isinstance(simp, dict):
+        return False, 0, f"{case.name}: missing or non-object `simplified` section: {simp!r}"
+    if simp.get("status") != "ok" or simp.get("matchesRaw") is not True:
         return False, 0, f"{case.name}: simplified evaluation diverged from raw: {simp}"
     changed = simp.get("changed")
     if not isinstance(changed, bool):
         return False, 0, f"{case.name}: missing boolean `simplified.changed`: {simp}"
-    simp_bag = bag_from_json_rows(simp["rows"], col_types)
+    try:
+        simp_bag = bag_from_json_rows(simp["rows"], col_types)
+    except (KeyError, TypeError, ValueError) as exc:
+        return False, 0, f"{case.name}: invalid simplified sql_eval output: {exc}"
     if simp_bag != lean_bag:
         return False, 0, f"{case.name}: simplified bag != raw bag"
 
     equijoins = out.get("equijoinSizes", [])
+    if not isinstance(equijoins, list):
+        return changed, 0, f"{case.name}: invalid `equijoinSizes` (expected list): {equijoins!r}"
     for ej in equijoins:
-        if not ej.get("matchesJoinRows"):
+        if not isinstance(ej, dict) or ej.get("matchesJoinRows") is not True:
             return changed, len(equijoins), f"{case.name}: joinSize mismatch: {ej}"
 
     try:
@@ -1716,28 +1831,49 @@ def run_suite(
     report.random_diff = len(rnd)
     report.total_diff = len(all_cases)
 
+    evals: list[tuple[int, dict[str, Any]]] | None = None
     if use_batch and all_cases:
-        evals = invoke_sql_eval_batch(sql_eval_bin, [c.spec for c in all_cases])
+        try:
+            evals = invoke_sql_eval_batch(sql_eval_bin, [c.spec for c in all_cases])
+        except (RuntimeError, subprocess.TimeoutExpired, json.JSONDecodeError) as exc:
+            report.failures.append(f"batch: {exc}")
     else:
-        evals = [invoke_sql_eval(sql_eval_bin, c.spec)[:2] for c in all_cases]
+        evals = []
+        for c in all_cases:
+            try:
+                code, out, _ = invoke_sql_eval(sql_eval_bin, c.spec)
+            except (subprocess.TimeoutExpired, json.JSONDecodeError) as exc:
+                evals.append((-1, {"status": "error", "error": str(exc)}))
+            else:
+                evals.append((code, out))
 
-    for case, (code, out) in zip(all_cases, evals):
-        rewritten, n_eq, err = verify_one_result(case, code, out)
-        if rewritten:
-            report.simplifier_rewrites += 1
-        report.equijoin_checks += n_eq
-        if err is not None:
-            report.failures.append(err)
+    if evals is not None:
+        for case, (code, out) in zip(all_cases, evals):
+            rewritten, n_eq, err = verify_one_result(case, code, out)
+            if rewritten:
+                report.simplifier_rewrites += 1
+            report.equijoin_checks += n_eq
+            if err is not None:
+                report.failures.append(err)
 
     for bc in boundary_cases():
         report.boundary_checks += 1
-        code, out, stderr = invoke_sql_eval(
-            sql_eval_bin, bc.spec, allow_ill_typed=bc.allow_ill_typed
-        )
+        try:
+            code, out, stderr = invoke_sql_eval(
+                sql_eval_bin, bc.spec, allow_ill_typed=bc.allow_ill_typed
+            )
+        except (subprocess.TimeoutExpired, json.JSONDecodeError) as exc:
+            report.failures.append(f"boundary/{bc.name}: invocation error: {exc}")
+            continue
         if code != bc.expect_code:
             report.failures.append(
                 f"boundary/{bc.name}: exit {code} != {bc.expect_code} "
                 f"(out={out}, err={stderr.strip()})"
+            )
+            continue
+        if not isinstance(out, dict):
+            report.failures.append(
+                f"boundary/{bc.name}: expected JSON object, got {type(out).__name__}"
             )
             continue
         if bc.expect_status and out.get("status") != bc.expect_status:
@@ -1748,10 +1884,16 @@ def run_suite(
             report.failures.append(
                 f"boundary/{bc.name}: error {out.get('error')!r} != {bc.expect_error!r}"
             )
-        if bc.expect_row_count is not None and out.get("rowCount") != bc.expect_row_count:
-            report.failures.append(
-                f"boundary/{bc.name}: rowCount {out.get('rowCount')!r} != {bc.expect_row_count!r}"
-            )
+        if bc.expect_row_count is not None:
+            row_count = out.get("rowCount")
+            if (
+                isinstance(row_count, bool)
+                or not isinstance(row_count, int)
+                or row_count != bc.expect_row_count
+            ):
+                report.failures.append(
+                    f"boundary/{bc.name}: rowCount {row_count!r} != {bc.expect_row_count!r}"
+                )
         if bc.expect_value is not _UNSET and (
             "value" not in out or out["value"] != bc.expect_value
             or type(out["value"]) is not type(bc.expect_value)
@@ -1760,7 +1902,7 @@ def run_suite(
                 f"boundary/{bc.name}: value {out.get('value')!r} != {bc.expect_value!r}"
             )
         simp = out.get("simplified")
-        if simp is not None and not simp.get("matchesRaw", False):
+        if simp is not None and (not isinstance(simp, dict) or simp.get("matchesRaw") is not True):
             report.failures.append(f"boundary/{bc.name}: simplifier changed evaluation: {out}")
         if bc.sqlite_sql is not None and bc.expect_sqlite_rows is not None:
             conn = sqlite3.connect(":memory:")

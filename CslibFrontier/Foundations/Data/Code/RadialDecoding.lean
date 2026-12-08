@@ -54,7 +54,7 @@ namespace Cslib.BitString
 open scoped ENNReal
 open Cslib.Probability
 
-variable {ι M : Type} [Fintype ι]
+variable {ι M : Type*} [Fintype ι]
 
 /-- The noise mass depends only on its Hamming weight. This does not assert independence of
 individual noise coordinates. -/
@@ -64,10 +64,8 @@ individual noise coordinates. -/
 /-- Independently draw a message and a noise vector, returning the received word together with
 its transmitted message. The first marginal is the received-word law. -/
 noncomputable def additiveNoiseJoint (E : M → ι → Bool) (prior : PMF M)
-    (ν : PMF (ι → Bool)) : PMF ((ι → Bool) × M) := do
-  let m ← prior
-  let e ← ν
-  pure (E m + e, m)
+    (ν : PMF (ι → Bool)) : PMF ((ι → Bool) × M) :=
+  prior.bind fun m => ν.map fun e => (E m + e, m)
 
 omit [Fintype ι] in
 /-- The joint mass factors as prior times the mass of the unique compatible noise vector. -/

@@ -26,6 +26,7 @@ import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.SuppCases
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.LinearAlgebra.FreeModule.Finite.CardQuotient
@@ -1411,15 +1412,11 @@ theorem idealIncGDDStep_support_mem_intLattice {n m q : ℕ} [NeZero q]
     {v : EuclideanSpace ℝ (Fin n)}
     (hv : v ∈ (idealIncGDDStep B S hB β r hβ hr t F).support) :
     v ∈ intLattice B := by
-  unfold idealIncGDDStep at hv
-  split_ifs at hv
-  · simp only [PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hv
-    obtain ⟨_, _, CY, _, V, _, z, _, rfl⟩ := hv
-    exact Submodule.sub_mem _
+  supp_cases hv [idealIncGDDStep] with ⟨_, _, CY, _, V, z, _, rfl⟩ | ⟨_, rfl⟩
+  · exact Submodule.sub_mem _
       (combineOutput_mem_intLattice B S hS hSB q (NeZero.pos q) V (fun i => (CY i).1) z)
       (Submodule.sum_mem _ fun i _ => Submodule.smul_mem _ (z i) (CY i).2.property)
-  · rw [PMF.support_pure, Set.mem_singleton_iff] at hv
-    exact hv ▸ (intLattice B).zero_mem
+  · exact (intLattice B).zero_mem
 
 private theorem eps_le_small {m : ℕ} {ε : ℝ}
     (hε : ε ≤ 1 / (400 * max 1 (Real.sqrt m))) : ε ≤ 1 / 400 :=

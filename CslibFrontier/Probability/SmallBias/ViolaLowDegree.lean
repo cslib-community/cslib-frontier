@@ -149,10 +149,6 @@ section ViolaProof
 
 variable {ι : Type*}
 
-private theorem signVal_bitEquiv_add (a b : ZMod 2) :
-    signVal (bitEquiv (a + b)) = signVal (bitEquiv a) * signVal (bitEquiv b) := by
-  rw [map_add, Bool.add_eq_xor, signVal_xor]
-
 private theorem signVal_bitEquiv_sq (a : ZMod 2) : signVal (bitEquiv a) ^ 2 = 1 := by
   rw [sq, signVal_mul_self]
 

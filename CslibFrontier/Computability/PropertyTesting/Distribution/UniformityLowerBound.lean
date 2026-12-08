@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.PropertyTesting.Distribution.Basic
 public import CslibFrontier.Probability.Collision
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Series
 
 /-!
@@ -261,7 +262,6 @@ theorem two_mul_le_of_isTester_uniform_prod [NeZero m] {k : ℕ}
     {T : (Fin k → Fin m × Bool) → PMF Bool} {δ : ℝ}
     (hT : IsTester T {uniformOfFintype (Fin m × Bool)} δ) (hδ : δ ≤ 1 / 2) :
     (2 * m : ℝ) ≤ 52 * k ^ 2 * δ ^ 4 := by
-  have hm : (0 : ℝ) < m := Nat.cast_pos.mpr (NeZero.pos m)
   rcases le_or_gt δ 0 with hδ0 | hδ0
   · linarith [hT.accept _ (Set.mem_singleton _),
       hT.reject (uniformOfFintype (Fin m × Bool)) fun q hq => by
@@ -282,7 +282,7 @@ theorem two_mul_le_of_isTester_uniform_prod [NeZero m] {k : ℕ}
       rw [le_div_iff₀ (by linarith)] at h7
       linarith
     · linarith
-  rw [hx, le_div_iff₀ (by positivity)] at hx4
+  rw [hx, le_div_iff₀ (by cast_linarith [NeZero.pos m])] at hx4
   nlinarith
 
 end Paninski
@@ -304,8 +304,7 @@ theorem card_le_of_isTester_uniform [Nonempty α] (hα : Even (Fintype.card α))
   have h :=
     two_mul_le_of_isTester_uniform_prod (hT.comp_equiv_uniform (Fintype.equivOfCardEq hcard)) hδ
   rw [hm]
-  push_cast
-  linarith
+  cast_linarith
 
 /-- **Birthday lower bound**: distinguishing uniform from distributions at distance `1 / 2` (such as
 uniform distributions on half of the domain) requires `4 n ≤ 13 k²` samples. -/

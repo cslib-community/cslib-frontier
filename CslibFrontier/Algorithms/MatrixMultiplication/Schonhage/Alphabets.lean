@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.LinearAlgebra.Matrix.Notation
-public import Mathlib.Tactic.DeriveFintype
+import Mathlib.Tactic.DeriveFintype
 
 /-!
 # The alphabets and coefficient forms of Schönhage's tensor

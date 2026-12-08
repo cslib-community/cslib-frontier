@@ -18,6 +18,7 @@ import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Foundations.Data.Polynomial.RingLagrange
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.UniformBound
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.Polynomial.Div
 import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.Data.Fintype.Pi
@@ -349,14 +350,11 @@ theorem exists_poly_of_deepQuotientWord_agree {F ι : Type*} [Field F] {α : ι 
   obtain ⟨q, hq_deg, rfl⟩ := mem_reedSolomon.mp hv
   let p : F[X] := (Polynomial.X - Polynomial.C z) * q + Polynomial.C y
   have hp_deg : p.degree < (k + 1 : ℕ) := by
-    refine (degree_add_le _ _).trans_lt (max_lt ?_ ?_)
-    · rcases eq_or_ne q 0 with rfl | hq0
-      · simp only [mul_zero, degree_zero]
-        exact WithBot.bot_lt_coe _
-      · rw [degree_mul, degree_X_sub_C, degree_eq_natDegree hq0]
-        have hlt : q.natDegree < k := (natDegree_lt_iff_degree_lt hq0).mpr hq_deg
-        exact_mod_cast (by omega : 1 + q.natDegree < k + 1)
-    · exact degree_C_le.trans_lt (WithBot.coe_lt_coe.mpr (Nat.zero_lt_succ k))
+    rcases eq_or_ne q 0 with rfl | hq0
+    · simp only [p, mul_zero, zero_add]
+      nat_degree
+    · have _ := (natDegree_lt_iff_degree_lt hq0).mpr hq_deg
+      nat_degree
   have hp_eval_z : p.eval z = y := by
     simp only [p, eval_add, eval_mul, eval_sub, eval_X, eval_C, sub_self, zero_mul, zero_add]
   refine ⟨p, hp_deg, hp_eval_z, fun s hs => ?_⟩
@@ -725,17 +723,7 @@ theorem natDegree_evalMaskPoly_le (sys : DeepALISystem F w M c_num q_extra)
   have hcomp_le (u : Fin M) :
       ((P (sys.maskCol u)).comp
         (Polynomial.C (sys.maskShift u) * Polynomial.X)).natDegree ≤ sys.params.dim 0 := by
-    refine (natDegree_comp_le).trans ?_
-    have hlin : (Polynomial.C (sys.maskShift u) * Polynomial.X).natDegree ≤ 1 :=
-      (natDegree_C_mul_le _ _).trans (by simp only [natDegree_X, le_rfl])
-    have hPu : (P (sys.maskCol u)).natDegree ≤ sys.params.dim 0 := by
-      rcases eq_or_ne (P (sys.maskCol u)) 0 with h0 | h0
-      · simp only [h0, natDegree_zero, Nat.zero_le]
-      · exact Nat.lt_succ_iff.mp ((natDegree_lt_iff_degree_lt h0).mpr (hP (sys.maskCol u)))
-    calc (P (sys.maskCol u)).natDegree *
-          (Polynomial.C (sys.maskShift u) * Polynomial.X).natDegree
-        ≤ sys.params.dim 0 * 1 := Nat.mul_le_mul hPu hlin
-      _ = sys.params.dim 0 := mul_one _
+    nat_degree
   rw [evalMaskPoly, MvPolynomial.eval₂_eq]
   refine Polynomial.natDegree_sum_le_of_forall_le _ _ fun μ hμ => ?_
   refine (Polynomial.natDegree_C_mul_le _ _).trans ((Polynomial.natDegree_prod_le _ _).trans ?_)
@@ -900,21 +888,16 @@ private lemma degree_honestCombinedQuot_lt {F : Type} [Field F] {w M c_num q_ext
     (hP : sys.IsValidWitness P) (β : Fin c_num → F) :
     (honestCombinedQuot sys P β).degree <
       ((q_extra + 1) * (sys.params.dim 0 + 1) : ℕ) := by
-  refine (degree_sum_le _ _).trans_lt ?_
-  rw [Finset.sup_lt_iff (WithBot.bot_lt_coe _)]
-  intro m _
-  refine (degree_mul_le _ _).trans_lt (lt_of_le_of_lt (add_le_of_nonpos_left degree_C_le) ?_)
-  let Q_m := sys.evalMaskPoly m P /ₘ sys.zerofier m
-  rcases eq_or_ne Q_m 0 with h0 | h0
-  · simp only [Q_m] at h0
-    rw [h0, degree_zero]
-    exact WithBot.bot_lt_coe _
-  · have hm := sys.hzerofier_monic m
-    have hle_deg : (sys.zerofier m).natDegree ≤ (sys.evalMaskPoly m P).natDegree :=
-      natDegree_le_natDegree (not_lt.mp ((divByMonic_eq_zero_iff hm).not.mp h0))
-    have hbound := (sys.natDegree_evalMaskPoly_le m hP.1).trans_lt (sys.hquot_deg m)
-    rw [degree_eq_natDegree h0, natDegree_divByMonic _ hm, Nat.cast_lt]
+  have hpos : 0 < (q_extra + 1) * (sys.params.dim 0 + 1) :=
+    Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)
+  have hterm (m : Fin c_num) :
+      (sys.evalMaskPoly m P /ₘ sys.zerofier m).natDegree <
+        (q_extra + 1) * (sys.params.dim 0 + 1) := by
+    rw [natDegree_divByMonic _ (sys.hzerofier_monic m)]
+    have := (sys.natDegree_evalMaskPoly_le m hP.1).trans_lt (sys.hquot_deg m)
     omega
+  unfold honestCombinedQuot
+  nat_degree
 
 /-- **Honest DEEP-ALI prover** given any polynomial tuple `P : Fin w → F[X]`: commits the coset
 evaluations of `P`, commits the `(q_extra + 1)` degree-`(k + 1)` chunks of `honestCombinedQuot`,
@@ -1086,8 +1069,7 @@ theorem exists_polys_of_batchStmt_mem_proximityLang {F : Type} [Field F] [Fintyp
         simpa only [DeepALISystem.batchStmt, Fin.addCases_left] using h
   let Q_poly : Fin (q_extra + 1) → F[X] :=
     Fin.cases hQ0.choose fun j => (hQsucc j).choose
-  let P : Fin w → F[X] := fun i =>
-    if hi : ∃ u : Fin M, sys.maskCol u = i then (hmask hi.choose).choose else 0
+  let P : Fin w → F[X] := Function.extend sys.maskCol (fun u => (hmask u).choose) 0
   have hQ_deg : ∀ j : Fin (q_extra + 1), (Q_poly j).degree < (sys.params.dim 0 + 1 : ℕ) :=
     Fin.cases hQ0.choose_spec.1 fun j => (hQsucc j).choose_spec.1
   have hQ_eval : ∀ j : Fin (q_extra + 1), (Q_poly j).eval z = op.quotVals j :=
@@ -1095,39 +1077,32 @@ theorem exists_polys_of_batchStmt_mem_proximityLang {F : Type} [Field F] [Fintyp
   have hQ_ag : ∀ (j : Fin (q_extra + 1)) (s : Fin (2 ^ sys.params.d)), s ∈ D' →
       Q_orc j s = (Q_poly j).eval (sys.evalDom s) :=
     Fin.cases hQ0.choose_spec.2.2 fun j => (hQsucc j).choose_spec.2.2
+  have hP_factors : Function.FactorsThrough (fun u => (hmask u).choose) sys.maskCol :=
+    fun u₁ u₂ hcol => eq_of_degree_lt_of_eval_eq_on sys.evalDom_injective
+      (hinterp_card.trans hD'_card) (hmask u₁).choose_spec.1 (hmask u₂).choose_spec.1
+      fun s hs => ((hmask u₁).choose_spec.2.2 s hs).symm.trans <|
+        (congrArg (fun c => T c s) hcol).trans ((hmask u₂).choose_spec.2.2 s hs)
+  have hP_mask_eq : ∀ u : Fin M, P (sys.maskCol u) = (hmask u).choose :=
+    fun u => hP_factors.extend_apply 0 u
   have hP_deg : ∀ i : Fin w, (P i).degree < (sys.params.dim 0 + 1 : ℕ) := fun i => by
-    dsimp only [P]
-    split_ifs with hi
-    · exact (hmask hi.choose).choose_spec.1
-    · rw [degree_zero]
+    by_cases hi : ∃ u : Fin M, sys.maskCol u = i
+    · obtain ⟨u, rfl⟩ := hi
+      rw [hP_mask_eq u]
+      exact (hmask u).choose_spec.1
+    · rw [show P i = 0 from Function.extend_apply' _ _ _ hi, degree_zero]
       exact WithBot.bot_lt_coe _
-  have hP_mask_eq : ∀ u : Fin M, P (sys.maskCol u) = (hmask u).choose := fun u => by
-    have hi : ∃ u' : Fin M, sys.maskCol u' = sys.maskCol u := ⟨u, rfl⟩
-    have hP_def : P (sys.maskCol u) = (hmask hi.choose).choose := dite_eq_left hi
-    rw [hP_def]
-    refine eq_of_degree_lt_of_eval_eq_on sys.evalDom_injective
-      (hinterp_card.trans hD'_card) (hmask hi.choose).choose_spec.1 (hmask u).choose_spec.1
-      fun s hs => ?_
-    have h₁ := (hmask hi.choose).choose_spec.2.2 s hs
-    have h₂ := (hmask u).choose_spec.2.2 s hs
-    have hcol : T (sys.maskCol hi.choose) s = T (sys.maskCol u) s :=
-      congrArg (fun c => T c s) hi.choose_spec
-    exact h₁.symm.trans (hcol.trans h₂)
   refine ⟨P, Q_poly, ?_, ?_, hP_deg, hQ_deg,
     fun u => by rw [hP_mask_eq u]; exact (hmask u).choose_spec.2.1, hQ_eval⟩
   · rw [Fintype.mem_piFinset]
     intro i
-    dsimp only [traceColCandList, P]
-    split_ifs with hi
-    · rw [mem_agreePolyList]
-      refine ⟨(hmask hi.choose).choose_spec.1, hD'_card.trans (Finset.card_le_card fun s hs => ?_)⟩
-      rw [Finset.mem_filter]
-      refine ⟨Finset.mem_univ s, ?_⟩
-      have h := (hmask hi.choose).choose_spec.2.2 s hs
-      have hcol : T (sys.maskCol hi.choose) s = T i s :=
-        congrArg (fun c => T c s) hi.choose_spec
-      exact h.symm.trans hcol
-    · exact Finset.mem_singleton_self 0
+    dsimp only [traceColCandList]
+    by_cases hi : ∃ u : Fin M, sys.maskCol u = i
+    · obtain ⟨u, rfl⟩ := hi
+      rw [ite_eq_left ⟨u, rfl⟩, hP_mask_eq u, mem_agreePolyList]
+      exact ⟨(hmask u).choose_spec.1, hD'_card.trans (Finset.card_le_card fun s hs =>
+        Finset.mem_filter.mpr ⟨Finset.mem_univ s, ((hmask u).choose_spec.2.2 s hs).symm⟩)⟩
+    · rw [ite_eq_right hi, show P i = 0 from Function.extend_apply' _ _ _ hi]
+      exact Finset.mem_singleton_self 0
   · rw [Fintype.mem_piFinset]
     intro j
     rw [mem_agreePolyList]
@@ -1153,11 +1128,6 @@ private noncomputable def linkNumerator {F : Type} [Field F] {w M c_num q_extra 
 private noncomputable def assembleQuotPoly {F : Type} [Field F] {q_extra : ℕ} (k : ℕ)
     (Q_poly : Fin (q_extra + 1) → F[X]) : F[X] :=
   ∑ j : Fin (q_extra + 1), Polynomial.X ^ (j.val * (k + 1)) * Q_poly j
-
-private lemma monic_zerofierProd {F : Type} [Field F] {w M c_num q_extra : ℕ}
-    (sys : DeepALISystem F w M c_num q_extra) :
-    (zerofierProd sys).Monic :=
-  monic_prod_of_monic _ _ fun m _ => sys.hzerofier_monic m
 
 private lemma monic_zerofierCofactor {F : Type} [Field F] {w M c_num q_extra : ℕ}
     (sys : DeepALISystem F w M c_num q_extra) (m : Fin c_num) :
@@ -1253,41 +1223,25 @@ private lemma natDegree_linkDiff_le {F : Type} [Field F] {w M c_num q_extra : �
     natDegree_prod_of_monic _ _ fun m _ => sys.hzerofier_monic m
   have hpos_chunks : 1 ≤ (q_extra + 1) * (sys.params.dim 0 + 1) :=
     Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)
-  refine (natDegree_sub_le _ _).trans (max_le ?_ ?_)
+  rw [DeepALISystem.linkDegBound, ← hZprod_deg]
+  nat_degree
   · refine natDegree_sum_le_of_forall_le _ _ fun m _ => ?_
     have hcof_deg : (sys.zerofier m).natDegree + (zerofierCofactor sys m).natDegree =
         (zerofierProd sys).natDegree := by
       rw [← zerofier_mul_cofactor sys m,
         (sys.hzerofier_monic m).natDegree_mul (monic_zerofierCofactor sys m)]
-    have hA_deg : (Polynomial.C (β m) * sys.evalMaskPoly m P).natDegree ≤
-        constraintDegBound (sys.constraintPoly m) (sys.params.dim 0) :=
-      (natDegree_C_mul_le _ _).trans (sys.natDegree_evalMaskPoly_le m hP)
+    have hA_deg := sys.natDegree_evalMaskPoly_le m hP
     have hlt := sys.hquot_deg m
-    refine (natDegree_mul_le).trans ?_
-    rw [DeepALISystem.linkDegBound, ← hZprod_deg]
-    omega
+    nat_degree
   · have hQ_sum_deg : (assembleQuotPoly (sys.params.dim 0) Q_poly).natDegree ≤
         (q_extra + 1) * (sys.params.dim 0 + 1) - 1 := by
       refine natDegree_sum_le_of_forall_le _ _ fun j _ => ?_
-      rcases eq_or_ne (Q_poly j) 0 with h0 | h0
-      · simp only [h0, mul_zero, natDegree_zero, Nat.zero_le]
-      · have hQj : (Q_poly j).natDegree < sys.params.dim 0 + 1 :=
-          (natDegree_lt_iff_degree_lt h0).mpr (hQ j)
-        have hj1 : (j.val + 1) * (sys.params.dim 0 + 1) ≤
-            (q_extra + 1) * (sys.params.dim 0 + 1) :=
-          Nat.mul_le_mul_right _ j.isLt
-        have hlt_j : j.val * (sys.params.dim 0 + 1) + (Q_poly j).natDegree <
-            (q_extra + 1) * (sys.params.dim 0 + 1) := by
-          calc j.val * (sys.params.dim 0 + 1) + (Q_poly j).natDegree
-              < j.val * (sys.params.dim 0 + 1) + (sys.params.dim 0 + 1) :=
-                Nat.add_lt_add_left hQj _
-            _ = (j.val + 1) * (sys.params.dim 0 + 1) := by ring
-            _ ≤ (q_extra + 1) * (sys.params.dim 0 + 1) := hj1
-        refine (natDegree_mul_le).trans ?_
-        rw [natDegree_X_pow]
-        omega
-    refine (natDegree_mul_le).trans ?_
-    rw [DeepALISystem.linkDegBound, ← hZprod_deg]
+      have _ : (j.val + 1) * (sys.params.dim 0 + 1) ≤ (q_extra + 1) * (sys.params.dim 0 + 1) :=
+        Nat.mul_le_mul_right _ j.isLt
+      have _ : (j.val + 1) * (sys.params.dim 0 + 1) =
+          j.val * (sys.params.dim 0 + 1) + (sys.params.dim 0 + 1) := by ring
+      have _ := hQ j
+      nat_degree
     omega
 
 private lemma eval_linkDiff_eq_zero_of_linkCheck {F : Type} [Field F] [DecidableEq F]

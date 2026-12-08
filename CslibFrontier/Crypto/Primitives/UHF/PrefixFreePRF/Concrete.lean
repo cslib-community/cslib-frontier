@@ -206,7 +206,9 @@ theorem hashThenPRFWord_multiQuery_indistinguishableWithin_of_reduction_within
       TargetWithin
       (fun n r => ε_prf n (mapPrf n r) + ε_uhf n (mapUhf n r)) := by
   intro n r A hw
-  refine (advantage_hashThenPRFWord_le_add_multiQuery valid H F hH hF A n).trans ?_
+  refine (advantage_hashThenPRFWord_le_add_multiQuery valid H F n (hH n)
+    (fun key hashKey msg hk hh hv =>
+      hk ▸ (hF key _ (hk.symm ▸ hH n hashKey msg hh hv)).le) A).trans ?_
   exact add_le_add (hPRF n (mapPrf n r) _ (hwithinPrf n r A hw))
     (hUHF n (mapUhf n r) _ (hwithinUhf n r A hw))
 
@@ -251,7 +253,9 @@ theorem hashThenPRFWord_collision_indistinguishableWithin_of_reduction_within
       TargetWithin
       (fun n r => ε_prf n (mapPrf n r) + ((q n r : ℝ≥0) ^ 2 / 2) * ε_uhf n (mapUhf n r)) := by
   intro n r A hw
-  refine (advantage_hashThenPRFWord_le_add_collision valid H F hH hF A n (q n r)
+  refine (advantage_hashThenPRFWord_le_add_collision valid H F n (hH n)
+    (fun key hashKey msg hk hh hv =>
+      hk ▸ (hF key _ (hk.symm ▸ hH n hashKey msg hh hv)).le) A (q n r)
     (hq n r A hw)).trans ?_
   refine add_le_add (hPRF n (mapPrf n r) _ (hwithinPrf n r A hw)) ?_
   exact mul_le_mul_of_nonneg_left (hUHF n (mapUhf n r) _ (hwithinUhf n r A hw)) (by positivity)
@@ -305,7 +309,9 @@ theorem hashThenPRFWord_universalHash_indistinguishableWithin_of_reduction_withi
       subst d
       exact hUHF n)
     (fun _ _ ms hms => length_le_of_mem_support_hashThenPRFWordIdealQueries (hq n r A hw) hms)
-  refine (advantage_hashThenPRFWord_le_add_multiQuery valid H F hH hF A n).trans ?_
+  refine (advantage_hashThenPRFWord_le_add_multiQuery valid H F n (hH n)
+    (fun key hashKey msg hk hh hv =>
+      hk ▸ (hF key _ (hk.symm ▸ hH n hashKey msg hh hv)).le) A).trans ?_
   exact add_le_add (hPRF n (mapPrf n r) _ (hwithinPrf n r A hw)) hcoll
 
 end PRF
@@ -423,11 +429,9 @@ private theorem advantage_pureTrue_prfIdealGameOn_twoQuery_eq
       ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, hstep₀, hstep₁, PMF.bind_map,
       PMF.map_bind, PMF.pure_map, Function.comp_def]
     rfl
-  have hprob := uniformList_pair_eq_apply_true (outLen n)
-  rw [hreal, hideal, ← NNReal.coe_inj, Game.coe_advantage_pure_true_left,
-    hprob, ENNReal.toReal_inv, ENNReal.toReal_pow, ENNReal.toReal_ofNat,
-    NNReal.coe_sub (inv_le_one_of_one_le₀ (one_le_pow₀ (by norm_num))), NNReal.coe_one,
-    NNReal.coe_inv, NNReal.coe_pow, NNReal.coe_ofNat]
+  rw [hreal, hideal, Game.advantage_pure_true_left, Game.failProbability_eq, Game.succProbability,
+    uniformList_pair_eq_apply_true]
+  simp [ENNReal.toNNReal_ofNat]
 
 /-- **Two-query hash-then-PRF break on arbitrary colliding pairs**: if `H n key m₀ = H n key m₁`
 for every `keyLen n`-bit hash key, then `hashThenPRFWordRealGame` answers both `m₀` and `m₁`

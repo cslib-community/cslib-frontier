@@ -7,6 +7,7 @@ Authors: Anthropic, PBC, Erik Demaine
 module
 -- upstream: candidate
 
+public import CslibFrontier.Algorithms.MatrixMultiplication.Strassen.Phases
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.CyclicConvolution.Program
 public import CslibFrontier.Computability.WordRAM.Signed.ArrayArithmetic.Program
 public import CslibFrontier.Computability.WordRAM.Copy
@@ -230,16 +231,23 @@ end Reg
   | 5 => prepare 6 2 0 (-1) 0 1 1
   | 6 => prepare 7 1 3 (-1) 2 3 1
 
-/-- Execute the corresponding returned-child accumulation and prepare the next product. -/
-@[expose] def stage : Fin 8 → Code .standard 64
-  | 0 => .seq clear (prepareChild 0)
-  | 1 => .seq (accumulate 0 false) (.seq (accumulate 3 false) (prepareChild 1))
-  | 2 => .seq (accumulate 2 false) (.seq (accumulate 3 true) (prepareChild 2))
-  | 3 => .seq (accumulate 1 false) (.seq (accumulate 3 false) (prepareChild 3))
-  | 4 => .seq (accumulate 0 false) (.seq (accumulate 2 false) (prepareChild 4))
-  | 5 => .seq (accumulate 0 true) (.seq (accumulate 1 false) (prepareChild 5))
-  | 6 => .seq (accumulate 3 false) (prepareChild 6)
-  | 7 => .seq (accumulate 0 false) pop
+/-- Output quadrants which use this child product, in address order. The list is computed
+when constructing the fixed program. -/
+@[expose] def outputQuarters (phase : Fin 7) : List (Fin 4) :=
+  (List.finRange 4).filter fun q =>
+    Cslib.Algorithms.MatrixMultiplication.Strassen.contribution phase q != 0
+
+/-- Emit one signed accumulation loop per contributing output quadrant. -/
+@[expose] def returnedUpdates (phase : Fin 7) (quarters : List (Fin 4)) : Code .standard 64 :=
+  quarters.foldr (fun q next => .seq (accumulate q.val
+    (decide (Cslib.Algorithms.MatrixMultiplication.Strassen.contribution phase q < 0))) next) .skip
+
+/-- The initial stage clears the output. Each return applies the child's output contributions
+and enters the next child or pops the finished parent. -/
+@[expose] def stage : Fin 8 → Code .standard 64 :=
+  Fin.cases (.seq clear (prepareChild 0)) fun phase =>
+    .seq (returnedUpdates phase (outputQuarters phase))
+      (Fin.lastCases pop (fun i => prepareChild i.succ) phase)
 
 /-- Static seven-way branch chain reads the phase stored by the actual push. -/
 @[expose] def dispatch : Code .standard 64 := ram[

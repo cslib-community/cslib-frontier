@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.NodeDesc
 import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.Radix
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -191,19 +192,12 @@ private theorem joinFillProg_realizes :
   have hrv_le : t.mem (d.rTblPtr + (Memory.spec 0).clientResult t
       (radixProjProg ⟨d.q, d.lBagPtr, d.lBagLen, m, 0, 0, 0, d.rBagPtr, d.rBagLen⟩)) ≤ rCap :=
     hr_t.get _ (hr_len ▸ hmr_lt) ▸ hr_le _ (List.getElem_mem _)
-  have hfit_mul : Fits w (t.mem (d.lTblPtr + m) * t.mem (d.rTblPtr +
-      (Memory.spec 0).clientResult t
-        (radixProjProg ⟨d.q, d.lBagPtr, d.lBagLen, m, 0, 0, 0, d.rBagPtr, d.rBagLen⟩))) :=
-    hfit_prod.of_le (Nat.mul_le_mul hlv_le hrv_le)
   obtain ⟨hst_ev, hres_ev⟩ := joinFillStep_eval d m t
   refine ⟨?_, Nat.le_of_succ_le hj_le, ?_, ?_, ?_⟩
   · dsimp only [joinFillStep]
     rw [radixProjProg_state]
-    exact ⟨hfit_lTbl.of_le (by omega),
-      ⟨hq_pos, h1, hfit_q, hfit_tbl.of_le (by omega), hfit_lBag, hfit_rBag, hfit_rPow⟩,
-      hfit_rTbl.of_le (by omega),
-      ⟨hfit_tbl.of_le (by omega), hfit_mul⟩,
-      hfit_tbl.of_le (by omega)⟩
+    exact ⟨by fits, ⟨hq_pos, h1, hfit_q, by fits, hfit_lBag, hfit_rBag, hfit_rPow⟩,
+      by fits, ⟨by fits, by fits⟩, by fits⟩
   · rw [hres_ev]; omega
   · rw [hst_ev]
     exact holdsIn_write_outside hl_t (.inr (by rw [hl_len]; omega))
@@ -300,10 +294,9 @@ theorem joinNodeProg_spec {w F_lo : ℕ} (counting : Bool) (a : JoinNodeArgs)
           hmod_fill.2 x (by have := hleft.bag_holds.1; dsimp only; omega)
             (by have := hleft.bag_holds.1; region_omega)⟩
     refine (writeDescProg_framed (w := w) ⟨a.dCur, lBagPtr, lBagLen, s.frontier, lTblLen⟩
-      (by dsimp only; omega)
-      (hfit_peak.of_le (by have := hleft.bag_holds.1; dsimp only [lBagPtr]; omega))
-      (hfit_peak.of_le (by have := hleft.bag_holds.1; dsimp only [lBagLen]; omega))
-      (hfit_peak.of_le (Nat.le_add_right _ _)) (hfit_peak.of_le (Nat.le_add_left _ _))).weaken
+      (by dsimp only; omega) (by dsimp only; fits [hleft.bag_holds.1])
+      (by dsimp only; fits [hleft.bag_holds.1]) (by dsimp only; fits)
+      (by dsimp only [lTblLen, lBagLen]; fits)).weaken
       (by region_omega) fun _ sEnd ⟨hfr_wd, hm0, hm1, hm2, hm3⟩ hmod_wd => ?_
     dsimp only at hfr_wd hm0 hm1 hm2 hm3
     have hframe_wd : FrameOutsideRange a.dCur (a.dCur + 4) s₂ sEnd :=
@@ -334,22 +327,15 @@ theorem joinNodeProg_realizes :
     obtain ⟨hq, _, hfit_q, hdL, hdR, hdCur, hrest⟩ := h
   all_goals try first
     | exact hq
-    | exact hfit_q
-    | exact hdCur
-    | exact hdL.of_le (by omega)
-    | exact hdR.of_le (by omega)
+    | fits
   all_goals
     obtain ⟨F_lo, counting, left, right, cs, vars, hl, hr, hfit_rPow, hfit_peak, hfit_cap⟩ := hrest
     try rw [hl.bag_len]
     try rw [hl.tbl_len]
     try rw [hr.bag_len]
-  all_goals try first
-    | exact hfit_rPow
-    | exact hfit_peak.of_le (by
-        have := hl.bag_holds.1; have := hr.bag_holds.1
-        have := length_dpInstTree counting d.q cs vars left ▸ hl.tbl_holds.1
-        have := length_dpInstTree counting d.q cs vars right ▸ hr.tbl_holds.1
-        omega)
+  all_goals try fits [hl.bag_holds.1, hr.bag_holds.1,
+    length_dpInstTree counting d.q cs vars left ▸ hl.tbl_holds.1,
+    length_dpInstTree counting d.q cs vars right ▸ hr.tbl_holds.1]
   let lTblLen := d.q ^ (bagList left).length
   let s₁ := (Memory.spec 0).clientState s (Memory.allocDirty lTblLen)
   have hp₁ : PreservesBelow s.frontier s s₁ := preservesBelow_allocDirty s lTblLen

@@ -26,6 +26,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Prime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Complexity.AffineDisperser.PolyTime
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Polynomial-Time Certificates for Shoup's Irreducible Polynomial Construction
@@ -211,9 +212,7 @@ theorem computableInPolyTime_polyTrim : ComputableInPolyTime polyTrim encBits en
       (by fun_prop : ComputableInPolyTime (fun p : List Bool => (p.length, p.length))
         encBits (encProd encUnary encUnary)).polyBounded_length fun p i _ => ?_
     have hb := foldl_trimStep_bounds (p.take i) 0 0 le_rfl
-    simp only [length_encProd, encUnary_apply, List.length_replicate, List.length_take,
-      Nat.zero_add] at hb ⊢
-    omega
+    enc_len [List.length_take, Nat.zero_add] at hb ⊢
   convert bitsTakeWithInput id' ((snd encUnary encUnary).comp hfold) using 1
   exact funext polyTrim_eq_take
 
@@ -304,7 +303,7 @@ private theorem polyTime_polyDivMod :
     (fun _ _ _ _ hst => length_polyDivModStep_le _ _ _ hst.1 hst.2)
     (by fun_prop : ComputableInPolyTime (fun p : List Bool × List Bool => 3 * p.1.length + 1)
       (encProd encBits encBits) encUnary).polyBounded
-    fun _ _ _ _ hst => by simp only [length_encProd, encBits_apply]; omega).1
+    fun _ _ _ _ hst => by enc_len).1
 
 /-- `polyMod` is computable in polynomial time. -/
 theorem computableInPolyTime_polyMod :
@@ -343,7 +342,7 @@ theorem computableInPolyTime_polyGcd :
     (by fun_prop : ComputableInPolyTime
       (fun p : List Bool × List Bool => 3 * max p.1.length p.2.length + 1)
       (encProd encBits encBits) encUnary).polyBounded
-    fun _ _ _ _ hst => by simp only [length_encProd, encBits_apply]; omega).1
+    fun _ _ _ _ hst => by enc_len).1
 
 /-- `polyComposePow` is computable in polynomial time. -/
 theorem computableInPolyTime_polyComposePow :
@@ -762,7 +761,7 @@ private theorem polyTime_shoupBetaBounded :
     fun p _ st _ hinv => by
       have h1 := length_encList_le_mul encBits hinv.1 hinv.2.2.1
       have h2 := length_encList_le_mul encBits hinv.2.1 hinv.2.2.2
-      rw [length_encProd]; omega).1
+      enc_len).1
 
 end ShoupBetaSection
 
@@ -833,7 +832,7 @@ private theorem polyTime_shoupPowersBounded :
         (b := p.1.1 * (2 * (p.1.2.length + 1) + 1)) fun u hu =>
           length_encList_le_mul encBits (hinv.2.2.1 u hu).1 (hinv.2.2.1 u hu).2
       have hl2 := length_encList_le_mul encBits hinv.2.1 hinv.2.2.2
-      rw [length_encProd]; omega).1
+      enc_len).1
 
 end ShoupPowersSection
 

@@ -1028,6 +1028,90 @@ class HandoffTests(unittest.TestCase):
         _, calls, _, _ = self.ranged(env={"GITHUB_TOKEN": "other"}, fetch=lambda: 1)
         self.assertEqual(calls[1][4], "other")
 
+    def test_ranged_download_cleans_up_leftover_directories_without_following_symlinks(self):
+        destination = self.base / "ranged-dir-cleanup"
+        destination.mkdir()
+        external = self.base / "external-target"
+        external.mkdir()
+        sentinel = external / "keep.txt"
+        sentinel.write_text("untouched")
+
+        def api(_endpoint):
+            return {"artifacts": [{"name": "lean-build-x", "id": 9}]}
+
+        def fail_with_dir(_repo, _aid, target, _limits, *, token, seconds):
+            nested = target / "partial-dir" / "sub"
+            nested.mkdir(parents=True)
+            (nested / "chunk").write_bytes(b"abc")
+            (target / "ext-link").symlink_to(external)
+            (target / "build.tar.gz").write_bytes(b"partial")
+            raise OSError("interrupted")
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            reason = handoff.ranged_download(
+                "o/r", 7, "lean-build-x", destination, {"GH_TOKEN": "secret"},
+                api=api, fetch=fail_with_dir,
+            )
+        self.assertEqual(reason, "interrupted")
+        self.assertEqual(list(destination.iterdir()), [])
+        self.assertTrue(sentinel.is_file())
+        self.assertEqual(sentinel.read_text(), "untouched")
+
+    def test_source_context_rejects_dot_segment_repositories_and_allows_dot_github(self):
+        for bad_repo in ("../..", "./.", "../repo", "owner/..", "owner/.", "./repo"):
+            with self.subTest(repository=bad_repo), \
+                    self.assertRaisesRegex(handoff.Rejected, "Invalid repository"):
+                handoff.source_context(self.root, {**self.env, "GITHUB_REPOSITORY": bad_repo},
+                                       "merge_group")
+        ctx = handoff.source_context(self.root, {**self.env, "GITHUB_REPOSITORY": "owner/.github"},
+                                     "merge_group")
+        self.assertEqual(ctx["repository"], "owner/.github")
+
+    def test_open_gzip_tar_reader_separates_pigz_options_from_dash_prefixed_archive(self):
+        self.pack()
+        raw = (self.output / "build.tar.gz").read_bytes()
+        dash_dir = self.base / "dash-archive"
+        dash_dir.mkdir()
+        dash_name = "-handoff.tar.gz"
+        (dash_dir / dash_name).write_bytes(raw)
+        with patch.object(handoff.shutil, "which", return_value="/usr/bin/pigz"), \
+                patch.object(handoff.subprocess, "Popen") as popen:
+            proc = popen.return_value
+            proc.stdout = io.BytesIO(gzip.decompress(raw))
+            proc.stderr = io.BytesIO(b"")
+            proc.wait.return_value = 0
+            proc.poll.return_value = 0
+            with handoff.open_gzip_tar_reader(Path(dash_name)) as bundle:
+                mocked_names = [member.name for member in bundle]
+        self.assertEqual(popen.call_args.args[0], ["/usr/bin/pigz", "-d", "-c", "--", dash_name])
+        self.assertIn(".lake/build/lib/lean/Example.olean", mocked_names)
+        if shutil.which("pigz"):
+            old_cwd = os.getcwd()
+            os.chdir(dash_dir)
+            try:
+                with handoff.open_gzip_tar_reader(Path(dash_name)) as bundle:
+                    real_names = [member.name for member in bundle]
+            finally:
+                os.chdir(old_cwd)
+            self.assertIn(".lake/build/lib/lean/Example.olean", real_names)
+
+        # Heavy stderr (>64 KiB pipe buffer) while streaming tar bytes must never deadlock.
+        fake_pigz = self.base / "fake_pigz.py"
+        fake_pigz.write_text(
+            f"#!{sys.executable}\n"
+            "import gzip, sys\n"
+            "sys.stderr.buffer.write(b'W' * (128 * 1024))\n"
+            "sys.stderr.buffer.flush()\n"
+            "with gzip.open(sys.argv[-1], 'rb') as f:\n"
+            "    sys.stdout.buffer.write(f.read())\n"
+            "sys.stdout.buffer.flush()\n"
+        )
+        fake_pigz.chmod(0o755)
+        with patch.object(handoff.shutil, "which", return_value=str(fake_pigz)):
+            with handoff.open_gzip_tar_reader(self.output / "build.tar.gz") as bundle:
+                heavy_names = [member.name for member in bundle]
+        self.assertIn(".lake/build/lib/lean/Example.olean", heavy_names)
+
     def test_download_falls_back_to_gh_with_the_rest_of_the_handoff_budget(self):
         clock = iter((1000.0, 1100.5))
         with patch.object(handoff, "gh_download_artifact") as download, \

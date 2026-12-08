@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.LinearAlgebra.HermitianLDL
 public import CslibFrontier.Languages.Electrical.PolarEnclosure
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Scattering checks with margins on enclosed data
@@ -253,48 +254,63 @@ def witness2 (h11 h22 : ℚ) (h12 : ℚi) : List ℚi :=
   else if 0 < h11 then [-h12, ⟨h11, 0⟩]
   else [((h22 + 1) / (2 * QuadraticAlgebra.norm h12)) • -h12, 1]
 
+private theorem twoPort_le_sound (c : ℚ) (C : Matrix (Fin 2) (Fin 2) ℚi)
+    (h : decide (0 ≤ c - (columnGram C).first ∧ 0 ≤ c - (columnGram C).second ∧
+      QuadraticAlgebra.norm (columnGram C).cross ≤
+        (c - (columnGram C).first) * (c - (columnGram C).second)) = true)
+    (v : Fin 2 → ℂ) :
+    ‖WithLp.toLp 2 (C.map toComplex *ᵥ v)‖ ^ 2 ≤ c * ‖WithLp.toLp 2 v‖ ^ 2 := by
+  obtain ⟨h1, h2, h3⟩ := of_decide_eq_true h
+  obtain ⟨e1, e2, e3⟩ := cast_columnGram C
+  have h1' : (0 : ℝ) ≤ c - ((columnGram C).first : ℝ) := by exact_mod_cast h1
+  have h2' : (0 : ℝ) ≤ c - ((columnGram C).second : ℝ) := by exact_mod_cast h2
+  have h3' : ‖-toComplex (columnGram C).cross‖ ^ 2 ≤
+      (c - ((columnGram C).first : ℝ)) * (c - ((columnGram C).second : ℝ)) := by
+    rw [norm_neg, Complex.sq_norm, normSq_toComplex]
+    exact_mod_cast h3
+  have q := quad_nonneg (v 0) (v 1) _ h1' h2' h3'
+  rw [sq_norm_mulVec_two, sq_norm_two]
+  simp only [map_apply]
+  rw [e1, e2, e3] at q
+  have : (starRingEnd ℂ (v 0) * -(starRingEnd ℂ (toComplex (C 0 0)) * toComplex (C 0 1) +
+      starRingEnd ℂ (toComplex (C 1 0)) * toComplex (C 1 1)) * v 1).re =
+      -(starRingEnd ℂ (v 0) * (starRingEnd ℂ (toComplex (C 0 0)) * toComplex (C 0 1) +
+      starRingEnd ℂ (toComplex (C 1 0)) * toComplex (C 1 1)) * v 1).re := by
+    rw [← neg_re]
+    ring_nf
+  rw [this] at q
+  nlinarith
+
+private theorem twoPort_ge_sound (c : ℚ) (C : Matrix (Fin 2) (Fin 2) ℚi)
+    (h : decide (0 ≤ (columnGram C).first - c ∧ 0 ≤ (columnGram C).second - c ∧
+      QuadraticAlgebra.norm (columnGram C).cross ≤
+        ((columnGram C).first - c) * ((columnGram C).second - c)) = true)
+    (v : Fin 2 → ℂ) :
+    c * ‖WithLp.toLp 2 v‖ ^ 2 ≤ ‖WithLp.toLp 2 (C.map toComplex *ᵥ v)‖ ^ 2 := by
+  obtain ⟨h1, h2, h3⟩ := of_decide_eq_true h
+  obtain ⟨e1, e2, e3⟩ := cast_columnGram C
+  have h1' : (0 : ℝ) ≤ ((columnGram C).first : ℝ) - c := by exact_mod_cast h1
+  have h2' : (0 : ℝ) ≤ ((columnGram C).second : ℝ) - c := by exact_mod_cast h2
+  have h3' : ‖toComplex (columnGram C).cross‖ ^ 2 ≤
+      (((columnGram C).first : ℝ) - c) * (((columnGram C).second : ℝ) - c) := by
+    rw [Complex.sq_norm, normSq_toComplex]
+    exact_mod_cast h3
+  have q := quad_nonneg (v 0) (v 1) _ h1' h2' h3'
+  rw [sq_norm_mulVec_two, sq_norm_two]
+  simp only [map_apply]
+  rw [e1, e2, e3] at q
+  nlinarith
+
 /-- The `2 × 2` oracle, by the closed form for `c 1 - Cᴴ C ⪰ 0` and `Cᴴ C - c 1 ⪰ 0`. -/
 def GainOracle.twoPort : GainOracle 2 where
   le c C := decide (0 ≤ c - (columnGram C).first ∧ 0 ≤ c - (columnGram C).second ∧
     QuadraticAlgebra.norm (columnGram C).cross ≤
       (c - (columnGram C).first) * (c - (columnGram C).second))
-  le_sound c C h v := by
-    obtain ⟨h1, h2, h3⟩ := of_decide_eq_true h
-    obtain ⟨e1, e2, e3⟩ := cast_columnGram C
-    have h1' : (0 : ℝ) ≤ c - ((columnGram C).first : ℝ) := by exact_mod_cast h1
-    have h2' : (0 : ℝ) ≤ c - ((columnGram C).second : ℝ) := by exact_mod_cast h2
-    have h3' : ‖-toComplex (columnGram C).cross‖ ^ 2 ≤
-        (c - ((columnGram C).first : ℝ)) * (c - ((columnGram C).second : ℝ)) := by
-      rw [norm_neg, Complex.sq_norm, normSq_toComplex]
-      exact_mod_cast h3
-    have q := quad_nonneg (v 0) (v 1) _ h1' h2' h3'
-    rw [sq_norm_mulVec_two, sq_norm_two]
-    simp only [map_apply]
-    rw [e1, e2, e3] at q
-    have : (starRingEnd ℂ (v 0) * -(starRingEnd ℂ (toComplex (C 0 0)) * toComplex (C 0 1) +
-        starRingEnd ℂ (toComplex (C 1 0)) * toComplex (C 1 1)) * v 1).re =
-        -(starRingEnd ℂ (v 0) * (starRingEnd ℂ (toComplex (C 0 0)) * toComplex (C 0 1) +
-        starRingEnd ℂ (toComplex (C 1 0)) * toComplex (C 1 1)) * v 1).re := by
-      rw [← neg_re]; ring_nf
-    rw [this] at q
-    nlinarith
+  le_sound c C h v := by exact twoPort_le_sound c C h v
   ge c C := decide (0 ≤ (columnGram C).first - c ∧ 0 ≤ (columnGram C).second - c ∧
     QuadraticAlgebra.norm (columnGram C).cross ≤
       ((columnGram C).first - c) * ((columnGram C).second - c))
-  ge_sound c C h v := by
-    obtain ⟨h1, h2, h3⟩ := of_decide_eq_true h
-    obtain ⟨e1, e2, e3⟩ := cast_columnGram C
-    have h1' : (0 : ℝ) ≤ ((columnGram C).first : ℝ) - c := by exact_mod_cast h1
-    have h2' : (0 : ℝ) ≤ ((columnGram C).second : ℝ) - c := by exact_mod_cast h2
-    have h3' : ‖toComplex (columnGram C).cross‖ ^ 2 ≤
-        (((columnGram C).first : ℝ) - c) * (((columnGram C).second : ℝ) - c) := by
-      rw [Complex.sq_norm, normSq_toComplex]
-      exact_mod_cast h3
-    have q := quad_nonneg (v 0) (v 1) _ h1' h2' h3'
-    rw [sq_norm_mulVec_two, sq_norm_two]
-    simp only [map_apply]
-    rw [e1, e2, e3] at q
-    nlinarith
+  ge_sound c C h v := by exact twoPort_ge_sound c C h v
   witnessLe c C :=
     witness2 (c - (columnGram C).first) (c - (columnGram C).second) (-(columnGram C).cross)
   witnessGe c C :=
@@ -371,12 +387,11 @@ theorem norm_mulVec_le_of_gainLeMargin {O : GainOracle n} {g : ℚ}
   split_ifs at h with h1 h2
   · obtain ⟨hδ, hO⟩ := h1
     have hC := O.le_sound _ _ hO v
-    have hδ' : ((RatDisk.spread E : ℚ) : ℝ) ≤ g := by exact_mod_cast hδ
     have hCv : ‖WithLp.toLp 2 ((E.map RatDisk.center).map toComplex *ᵥ v)‖ ≤
         (g - RatDisk.spread E) * ‖WithLp.toLp 2 v‖ := by
-      refine (sq_le_sq₀ (norm_nonneg _) (mul_nonneg (by linarith) (norm_nonneg _))).1 ?_
-      push_cast at hC
-      nlinarith
+      refine (sq_le_sq₀ (norm_nonneg _)
+        (mul_nonneg (by cast_linarith only [hδ]) (norm_nonneg _))).1 ?_
+      cast_nlinarith only [hC]
     have := (near_of_contains hE v).1
     nlinarith
 
@@ -391,7 +406,6 @@ theorem lt_norm_mulVec_of_gainLeMargin {O : GainOracle n} {g : ℚ} {v : List �
   cases h
   obtain ⟨hg, hw⟩ := h2
   have hδ := spread_nonneg hE
-  have hg' : (0 : ℝ) ≤ g := by exact_mod_cast hg
   set x := ⇑toComplex ∘ gaussVec (n := n) (O.witnessLe ((g + RatDisk.spread E) ^ 2)
     (E.map RatDisk.center))
   have hw' : ((g + RatDisk.spread E : ℚ) : ℝ) ^ 2 * ‖WithLp.toLp 2 x‖ ^ 2 <
@@ -403,9 +417,9 @@ theorem lt_norm_mulVec_of_gainLeMargin {O : GainOracle n} {g : ℚ} {v : List �
     exact this
   have hCv : (g + RatDisk.spread E : ℝ) * ‖WithLp.toLp 2 x‖ <
       ‖WithLp.toLp 2 ((E.map RatDisk.center).map toComplex *ᵥ x)‖ := by
-    refine (sq_lt_sq₀ (mul_nonneg (by linarith) (norm_nonneg _)) (norm_nonneg _)).1 ?_
-    push_cast at hw'
-    nlinarith
+    refine (sq_lt_sq₀
+      (mul_nonneg (by cast_linarith only [hg, hδ]) (norm_nonneg _)) (norm_nonneg _)).1 ?_
+    cast_nlinarith only [hw']
   have := (near_of_contains hE x).2
   nlinarith
 
@@ -418,12 +432,11 @@ theorem le_norm_mulVec_of_gainGeMargin {O : GainOracle n} {g : ℚ}
   · obtain ⟨hg, hO⟩ := h1
     have hC := O.ge_sound _ _ hO v
     have hδ := spread_nonneg hE
-    have hg' : (0 : ℝ) ≤ g := by exact_mod_cast hg
     have hCv : (g + RatDisk.spread E) * ‖WithLp.toLp 2 v‖ ≤
         ‖WithLp.toLp 2 ((E.map RatDisk.center).map toComplex *ᵥ v)‖ := by
-      refine (sq_le_sq₀ (mul_nonneg (by linarith) (norm_nonneg _)) (norm_nonneg _)).1 ?_
-      push_cast at hC
-      nlinarith
+      refine (sq_le_sq₀
+        (mul_nonneg (by cast_linarith only [hg, hδ]) (norm_nonneg _)) (norm_nonneg _)).1 ?_
+      cast_nlinarith only [hC]
     have := (near_of_contains hE v).2
     nlinarith
 
@@ -436,7 +449,6 @@ theorem norm_mulVec_lt_of_gainGeMargin {O : GainOracle n} {g : ℚ} {v : List �
   split_ifs at h with h1 h2
   cases h
   obtain ⟨hδg, hw⟩ := h2
-  have hδg' : ((RatDisk.spread E : ℚ) : ℝ) ≤ g := by exact_mod_cast hδg
   set x := ⇑toComplex ∘ gaussVec (n := n) (O.witnessGe ((g - RatDisk.spread E) ^ 2)
     (E.map RatDisk.center))
   have hw' : ‖WithLp.toLp 2 ((E.map RatDisk.center).map toComplex *ᵥ x)‖ ^ 2 <
@@ -448,9 +460,9 @@ theorem norm_mulVec_lt_of_gainGeMargin {O : GainOracle n} {g : ℚ} {v : List �
     exact this
   have hCv : ‖WithLp.toLp 2 ((E.map RatDisk.center).map toComplex *ᵥ x)‖ <
       (g - RatDisk.spread E : ℝ) * ‖WithLp.toLp 2 x‖ := by
-    refine (sq_lt_sq₀ (norm_nonneg _) (mul_nonneg (by linarith) (norm_nonneg _))).1 ?_
-    push_cast at hw'
-    nlinarith
+    refine (sq_lt_sq₀ (norm_nonneg _)
+      (mul_nonneg (by cast_linarith only [hδg]) (norm_nonneg _))).1 ?_
+    cast_nlinarith only [hw']
   have := (near_of_contains hE x).1
   nlinarith
 
@@ -532,10 +544,9 @@ theorem norm_sub_le_of_reciprocityPair {ε : ℚ} {i j : Fin n} (hij : (E i j).C
   split_ifs at h with h1
   obtain ⟨hρ, hd⟩ := h1
   have hn := norm_center_sub (E := E) i j
-  have hρ' : (((E i j).radius + (E j i).radius : ℚ) : ℝ) ≤ ε := by exact_mod_cast hρ
   have hd' : ‖toComplex (E i j).center - toComplex (E j i).center‖ ≤
       ε - (((E i j).radius + (E j i).radius : ℚ) : ℝ) := by
-    refine (sq_le_sq₀ (norm_nonneg _) (by linarith)).1 ?_
+    refine (sq_le_sq₀ (norm_nonneg _) (by cast_linarith only [hρ])).1 ?_
     rw [hn]
     exact_mod_cast hd
   linarith [(norm_pair_near hij hji).1]
@@ -549,13 +560,10 @@ theorem lt_norm_sub_of_reciprocityPair {ε : ℚ} {i j : Fin n} (hij : (E i j).C
   split_ifs at h with h1 h2
   obtain ⟨hε, hd⟩ := h2
   have hn := norm_center_sub (E := E) i j
-  have hρ : (0 : ℝ) ≤ (((E i j).radius + (E j i).radius : ℚ) : ℝ) := by
-    push_cast
-    linarith [hij.radius_nonneg, hji.radius_nonneg]
-  have hε' : (0 : ℝ) ≤ ε := by exact_mod_cast hε
   have hd' : (ε : ℝ) + (((E i j).radius + (E j i).radius : ℚ) : ℝ) <
       ‖toComplex (E i j).center - toComplex (E j i).center‖ := by
-    refine (sq_lt_sq₀ (by linarith) (norm_nonneg _)).1 ?_
+    refine (sq_lt_sq₀ (by cast_linarith only [hε, hij.radius_nonneg, hji.radius_nonneg])
+      (norm_nonneg _)).1 ?_
     rw [hn]
     exact_mod_cast hd
   linarith [(norm_pair_near hij hji).2]

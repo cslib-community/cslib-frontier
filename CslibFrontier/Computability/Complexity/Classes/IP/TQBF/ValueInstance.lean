@@ -106,13 +106,6 @@ structure ValueInstance where
   /-- The index of the bit of the value that the instance asks for. -/
   bit : ℕ
 
-/-- The length of a list encoding whose elements all have encodings of length `k`: the formula
-`length_encList` with equal summands. -/
-theorem length_encList_of_forall {α : Type} (enc : α ↪ List Bool) (l : List α) {k : ℕ}
-    (h : ∀ a ∈ l, (enc a).length = k) : (encList enc l).length = l.length * (2 * k + 1) := by
-  rw [length_encList, List.map_congr_left fun a ha => by rw [h a ha], List.map_const',
-    List.sum_replicate, smul_eq_mul]
-
 /-! ### Validity -/
 
 /-- **Validity of an instance for a formula `e`**: the tokens of the input are those of `e`, the

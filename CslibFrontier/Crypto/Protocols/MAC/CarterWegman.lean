@@ -12,15 +12,9 @@ public import CslibFrontier.Crypto.Encoding
 public import CslibFrontier.Foundations.Data.BitString.List.Operations
 public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 public import CslibFrontier.Probability.HashFamily
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Sampling
+import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Crypto.Game.Forgery
 import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Simulation
 import CslibFrontier.Probability.HashFamily.UniformOffset
@@ -31,6 +25,7 @@ import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Carter–Wegman message authentication codes from Δ-universal hashing
@@ -284,9 +279,8 @@ because each `(k, r, m)` admits a unique valid tag. -/
 theorem oneTimeStrongGame_eq_oneTimeGame (seed : PMF K) (hash : K → M → Y)
     (forger : OneTimeForger M Y) :
     oneTimeStrongGame seed hash forger = oneTimeGame seed hash forger := by
-  simp only [oneTimeStrongGame, oneTimeForgeExperiment, oneTimeGame, PMF.monad_bind_eq_bind,
-    PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.bind_map, Function.comp_def, PMF.pure_bind,
-    freshPair, List.mem_singleton, decide_ne_pair_and_verify_eq]
+  simp only [oneTimeStrongGame, oneTimeForgeExperiment, oneTimeGame, pmf_norm, freshPair,
+    List.mem_singleton, decide_ne_pair_and_verify_eq]
 
 /-- The queried message `m`, uniform tag `t`, and candidate forgery `p = (m', t')` can be sampled
 independently of the hash key `k`, which is drawn last to test
@@ -822,9 +816,7 @@ theorem isOraclePPT_prfPadDistinguisher
         ProbOracleComp.sample (test n (BitString.ofList n reply))) := by
     funext n _; simp [prfPadDistinguisher, BitString.ofList_take]
   rw [heq]
-  exact ((IsOraclePPTOn.query_take () (by fun_prop) (by fun_prop)).bind_with
-    ((htest.preprocess (prepare := fun p : (ℕ × List Bool) × List Bool => (p.1.1, p.2))
-      (by fun_prop)).isOraclePPTOn)).isOraclePPT
+  realize_ppt
 
 /-- Input `(1ⁿ, m, t)` of the forgery program of `wordProbPadTest`: the security parameter `n` in
 unary, then the queried message and its tag as bit words. The parameter and the message are
@@ -891,12 +883,7 @@ theorem isPPTOn_wordProbPadTest
       BitString.listXor_pair, BitString.listRow_zero, _root_.decide_not,
       Bool.beq_eq_decide_eq, List.ofFn_injective.eq_iff]
   rw [heq]
-  exact (hseed.preprocess (by fun_prop)).bind_with
-    ((hquery.preprocess (by fun_prop)).bind_with
-      ((hforge.preprocess
-        (prepare := fun q : ((ℕ × List Bool) × List Bool) × List Bool =>
-          (q.1.1.1, q.2, BitString.listXor q.1.1.1 [hash q.1.1.1 q.1.2 q.2, q.1.1.2]))
-        (by fun_prop)).bind_with (ComputableInPolyTime.isPPTOn (by fun_prop))))
+  realize_ppt
 
 /-- `prfPadDistinguisher (wordProbPadTest seed hash query forge)` is uniformly strict oracle-PPT
 (`IsOraclePPT encBool`) for any uniform polynomial-time / strict-PPT family `(seed, hash, query,
@@ -947,7 +934,7 @@ private theorem padDistinguisher_word_eq_bitString {msgLen : ℕ → ℕ}
   have hpl : p.1.length = msgLen n := hf m hml _ p hp
   have hpof : List.ofFn (BitString.ofList (msgLen n) p.1) = p.1 := BitString.ofFn_ofList hpl
   have hne : (BitString.ofList (msgLen n) p.1 = BitString.ofList (msgLen n) m) ↔ p.1 = m :=
-    ⟨fun h => by simpa [hpof, hof] using congrArg List.ofFn h, fun h => by rw [h]⟩
+    ⟨BitString.ofList_injOn (msgLen n) hpl hml, congrArg (BitString.ofList (msgLen n))⟩
   simp [verify, hpof, hne]
 
 /-- **Quantitative fixed-width PRF-pad one-time EUF-CMA bound via `wordProbPadTest`** for the
@@ -1204,9 +1191,7 @@ noncomputable def carterWegmanKeyGen (seed : ℕ → ProbComp (List Bool)) (n : 
 theorem isPPTOn_carterWegmanKeyGen {seed : ℕ → ProbComp (List Bool)}
     (hseed : IsPPTOn encUnary encBits seed) :
     IsPPTOn encUnary encBits (carterWegmanKeyGen seed) := by
-  refine hseed.bind_with ((ComputableInPolyTime.sampleList (by fun_prop)).bind_with ?_)
-  apply ComputableInPolyTime.isPPTOn
-  fun_prop
+  realize_ppt [carterWegmanKeyGen]
 
 /-- Caller context encoding `((n, aux), k)` for `prfLogDistinguisher`, pairing the distinguisher's
 `(n, aux)` input with the sampled hash key `k`. -/
@@ -1280,10 +1265,7 @@ theorem isOraclePPT_prfLogDistinguisher {Entry Out : Type}
     intro ⟨np, k⟩ request log _ result hresult
     obtain ⟨h1, h2⟩ := hpreserve np k request log result hresult
     exact ⟨trivial, h1, h2⟩
-  exact (((hseed.preprocess (ComputableInPolyTime.fst _ _)).isOraclePPTOn).bind_with
-    (hrun.bind_with
-      ((IsOraclePPTOn.query_take () (hcand.comp (ComputableInPolyTime.snd _ _))
-        (by fun_prop)).map_with haccept))).isOraclePPT
+  realize_ppt [prfLogDistinguisher]
 
 /-- Real-game simulation for `prfLogDistinguisher`: when `prfKey` has length `n`, if interpreting
 `prfOracle family n prfKey` into each `logHandler n k` step agrees in `ProbComp.eval` with

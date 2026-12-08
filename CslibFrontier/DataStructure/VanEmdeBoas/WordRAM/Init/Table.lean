@@ -10,7 +10,7 @@ module
 public import CslibFrontier.DataStructure.VanEmdeBoas.WordRAM.Model
 public import CslibFrontier.DataStructure.VanEmdeBoas.WordRAM.Program
 public import CslibFrontier.Computability.WordRAM.Compile
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -152,7 +152,7 @@ private theorem sizeStep_fits {w d k : ℕ} (hk : k < d) (hspan : Fits w (span d
   have hu_le : universeSize k * universeSize k ≤ span (k + 1) := universeSize_le_span (k + 1)
   have huk_le : universeSize k + 1 ≤ universeSize k * universeSize k := by
     have := two_le_universeSize k; nlinarith
-  exact ⟨hspan_eq, hspan.of_le (by omega), hspan.of_le (by omega), hspan.of_le (by omega)⟩
+  exact ⟨hspan_eq, by fits, by fits, by fits⟩
 
 /-- `sizeLoop` advances `(q, t, high)` from `(universeSize k, span k, k)` to
 `(universeSize d, span d, d)` in `8 * (d - k) + 2` instructions without modifying memory. -/
@@ -175,7 +175,6 @@ theorem sizeLoop_spec {w d : ℕ} (rem : ℕ) {k : ℕ} {s : Data 32} (hk : k + 
   | succ rem ih =>
     have hk_lt : k < d := by omega
     obtain ⟨hspan_eq, hf1, hf3, hf4⟩ := sizeStep_fits hk_lt hspan
-    have hf5 : Fits w (k + 1) := hd.of_le (by omega)
     have hstep : ∃ s₁, ExecWithin w sizeBody s s₁ 6 ∧
         s₁.regs zero = 0 ∧ s₁.regs one = 1 ∧ s₁.regs two = 2 ∧
         s₁.regs three = 3 ∧ s₁.regs four = 4 ∧ s₁.regs five = 5 ∧
@@ -183,7 +182,7 @@ theorem sizeLoop_spec {w d : ℕ} (rem : ℕ) {k : ℕ} {s : Data 32} (hk : k + 
         s₁.regs q = universeSize (k + 1) ∧ s₁.regs t = span (k + 1) ∧
         s₁.regs high = k + 1 ∧ s₁.mem = s.mem := by
       apply WP.exists_execWithin
-      wram_exec [sizeBody, h1, h5, hq, ht, hhigh]
+      wram_exec * [sizeBody]
       exact ⟨by wram_simp [h0], by wram_simp [h1], by wram_simp [h2],
         by wram_simp [h3], by wram_simp [h4], by wram_simp [h5],
         by wram_simp, by wram_simp [hdepth], by wram_simp [universeSize_succ],
@@ -235,9 +234,8 @@ theorem tableLoop_spec {w base d : ℕ} (rem : ℕ) {k : ℕ} {s : Data 32} (hk 
       hpay, htbl, hstk, hsp, hinv, fun _ _ => rfl⟩
   | succ rem ih =>
     have hk_lt : k < d := by omega
-    obtain ⟨hspan_eq, hf1, hf3, hf4⟩ := sizeStep_fits hk_lt (ha.of_le (by omega))
+    obtain ⟨hspan_eq, hf1, hf3, hf4⟩ := sizeStep_fits (w := w) hk_lt (by fits)
     let sp₀ := base + span d + 2 * (k + 1)
-    have hf_sp2 : Fits w (sp₀ + 1 + 1) := ha.of_le (by dsimp only [sp₀]; omega)
     rcases (show ∃ s₁, ExecWithin w tableBody s s₁ 10 ∧
         s₁.regs zero = 0 ∧ s₁.regs one = 1 ∧ s₁.regs two = 2 ∧
         s₁.regs three = 3 ∧ s₁.regs four = 4 ∧ s₁.regs five = 5 ∧
@@ -250,7 +248,7 @@ theorem tableLoop_spec {w base d : ℕ} (rem : ℕ) {k : ℕ} {s : Data 32} (hk 
         TableInv (base + span d) (k + 1) s₁.mem ∧
         (∀ a, a ≠ sp₀ → a ≠ sp₀ + 1 → s₁.mem a = s.mem a) by
       apply WP.exists_execWithin
-      wram_exec [tableBody, h1, h5, hsp, hq, ht, hhigh]
+      wram_exec * [tableBody]
       refine ⟨by wram_simp [h0], by wram_simp [h1], by wram_simp [h2],
         by wram_simp [h3], by wram_simp [h4], by wram_simp [h5],
         by wram_simp [hroot], by wram_simp [hdepth], by wram_simp [hpay],

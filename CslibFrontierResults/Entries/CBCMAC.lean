@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Crypto.Computational.CBCMAC
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.EncryptedCBC
 
 /-!
 # Collected results: Computational PRF and MAC security for CBC-MAC
@@ -29,18 +30,20 @@ register_result "cbc-mac-prefix-free-prf" where
     queries of another length answered by the empty word (Attack Game 4.2 and Definition 4.2, \
     pp. 132–133; K = X = Y = {0,1}^n, so |X| = 2^n is super-poly). For any unary \
     polynomial-time block-count cap ℓ : ℕ → ℕ, cbcMacFamily F computes Figure 6.3a's zero-IV \
-    CBC-MAC on nonempty whole-block messages of 1 to ℓ n blocks (cbcBlockValid ℓ). \
-    PrefixFreePseudorandomFunctionOn (cbcBlockValid ℓ) id (cbcMacFamily F) proves \
+    CBC-MAC on nonempty whole-block messages of 1 to ℓ n blocks (nonemptyBlockWordValid id ℓ). \
+    PrefixFreePseudorandomFunctionOn (nonemptyBlockWordValid id ℓ) id (cbcMacFamily F) proves \
     indistinguishability of prfRealGameOn (uniform n-bit key) and prfIdealGameOn (lazy uniform \
-    n-bit table on cbcBlockValid ℓ, answering malformed words with [] in both worlds) against \
-    uniform strict oracle-PPT distinguishers satisfying IsPrefixFreeOn (cbcBlockValid ℓ n) n \
+    n-bit table on nonemptyBlockWordValid id ℓ, answering malformed words with [] in both worlds) \
+    against \
+    uniform strict oracle-PPT distinguishers satisfying IsPrefixFreeOn \
+    (nonemptyBlockWordValid id ℓ n) n \
     (Definition 4.5, p. 152: against any deterministic oracle mapping valid queries to n-bit \
     words and invalid queries to [], no valid query in a run is a proper prefix of another; \
     repeated identical valid queries are permitted). The reduction cbcMacToPrfDistinguisher is \
     certified oracle PPT (isOraclePPT_cbcMacToPrfDistinguisher). Concrete bound: \
     advantage_cbcMac_le gives Adv ≤ PRFadv[cbcMacToPrfDistinguisher ℓ A, F] + Q² ℓ(n)² / (2 * 2^n) \
     at parameter n for any distinguisher making at most Q queries and satisfying \
-    IsPrefixFreeOn (cbcBlockValid ℓ n) n, using equation (6.7)'s (Q ℓ)² / (2 |X|) \
+    IsPrefixFreeOn (nonemptyBlockWordValid id ℓ n) n, using equation (6.7)'s (Q ℓ)² / (2 |X|) \
     collision constant from abs_cbcUniformFunctionSuccess_sub_cbcIdealSuccess_le."
 
 register_result "cbc-mac-fixed-block-prf-and-mac" where
@@ -92,12 +95,16 @@ register_result "length-prepended-cbc-mac-prf-and-mac" where
     PseudorandomFunction F (K = X = Y = {0,1}^n) and unary polynomial-time block-count cap \
     L : ℕ → ℕ, lengthPrependedCbcMacFamily F prepends the n-bit little-endian binary block count \
     BitString.lowBits n (msg.length / n) (prependLengthWord, matching blockCountBlock) and \
-    evaluates basic zero-IV CBC-MAC on whole-block messages of 0 to L n blocks (lpBlockValid L, \
+    evaluates basic zero-IV CBC-MAC on whole-block messages of 0 to L n blocks \
+    (boundedBlockWordValid id L, \
     empty message included, giving 1 to L n + 1 blocks after prepending). Against uniform strict \
     oracle-PPT adversaries, prfOn_lengthPrependedCbcMac proves \
-    PseudorandomFunctionOn (lpBlockValid L) id, and macSufCmaOn_lengthPrependedCbcMac proves \
-    MACSUFCMAOn (lpBlockValid L) (equivalent to MACEUFCMAOn by macSufCmaOn_iff_macEufCmaOn; \
-    Attack Game 6.1 and Definition 6.2, pp. 218–219; malformed queries outside lpBlockValid L \
+    PseudorandomFunctionOn (boundedBlockWordValid id L) id, and \
+    macSufCmaOn_lengthPrependedCbcMac proves \
+    MACSUFCMAOn (boundedBlockWordValid id L) (equivalent to MACEUFCMAOn \
+    by macSufCmaOn_iff_macEufCmaOn; \
+    Attack Game 6.1 and Definition 6.2, pp. 218–219; malformed queries outside \
+    boundedBlockWordValid id L \
     receive [] without tagging or recording, and invalid candidate messages never verify). The \
     reductions lengthPrependedToPrfDistinguisher and lengthPrependedMacToPrfDistinguisher are \
     certified oracle PPT. Concrete bounds: advantage_lengthPrependedCbcMac_le gives \
@@ -108,3 +115,20 @@ register_result "length-prepended-cbc-mac-prf-and-mac" where
     bounded; the asymptotic proofs derive L(n) < 2^n eventually from polynomial boundedness of L. \
     lengthPrependedBlockMAC packages any fixed unary polytime block-count schedule k (including \
     k n = 0) as a verified-correct MACScheme with SUFCMA security (and EUFCMA via .eufCma)."
+
+register_result "encrypted-cbc-prf" where
+  title := "Encrypted CBC from a length-preserving pseudorandom function"
+  topic := "cryptography"
+  sources := [
+    { paper := BonehShoup2023, theorem := "Theorem 6.6",
+      locator := "v0.6, §6.5.1.1, printed p. 234, equation (6.19) and Figure 6.5a on p. 233" }
+  ]
+  theorems := [
+    Cslib.Crypto.PseudorandomFunction.ecbc_indistinguishable,
+    Cslib.Crypto.PRF.advantage_ecbc_le
+  ]
+  scope := "The base PRF uses n-bit keys, inputs and outputs. The real game applies it to the \
+    CBC digest under an independent key. The ideal game is a lazy random function. Uniform \
+    strict oracle-PPT tests may query zero to ℓ n whole blocks, for a unary polynomial-time \
+    cap ℓ. Both games give the empty word on malformed queries. The concrete bound uses the \
+    exact unordered-pair count in the digest-collision term of (6.19)."

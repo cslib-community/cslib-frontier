@@ -22,11 +22,13 @@ import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Tactic.ENNRealToNNReal
 import Mathlib.Data.List.GetD
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Equivalence between one-way functions and one-time digital signatures, and necessity for EUF-CMA
@@ -313,13 +315,9 @@ theorem lamportVerify_lamportSign (f : List Bool → List Bool) (n : ℕ)
     (msg : List Bool) (hmsg : msg.length = n)
     (sig : List Bool) (hsig : sig ∈ (ProbComp.eval (lamportSign keys.2 msg)).support) :
     lamportVerify f keys.1 msg sig = true := by
-  simp only [lamportKeyGen, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hkeys
-  obtain ⟨skWords, hskWords, rfl⟩ := hkeys
+  supp_cases hkeys [lamportKeyGen] with ⟨skWords, hskWords, rfl⟩
   obtain ⟨hskLen, hskElem⟩ := (ProbComp.mem_support_replicate_iff _ _ _).mp hskWords
-  simp only [lamportSign, frames_encList_bits, hskLen, hmsg, beq_self_eq_true, ↓reduceIte,
-    ProbComp.eval_pure, PMF.mem_support_pure_iff] at hsig
-  subst hsig
+  supp_cases hsig [lamportSign, frames_encList_bits, hskLen, hmsg, beq_self_eq_true, ↓reduceIte]
   simp only [lamportVerify, frames_encList_bits, List.length_map, List.length_range, hskLen, hmsg,
     beq_self_eq_true, Bool.true_and, List.all_eq_true, List.mem_range, Bool.and_eq_true,
     beq_iff_eq]
@@ -678,10 +676,7 @@ theorem succProbability_eufOneTimeGame_lamport_le {f : List Bool → List Bool}
         htrial_eq
     have hpos : (0 : ℝ≥0) < dyadicSize (2 * n) := by exact_mod_cast dyadicSize_pos (2 * n)
     rw [hinv_eq, Game.succProbability_uniform, Fintype.card_fin, mul_div_cancel₀ _ hpos.ne']
-    have hsum_ne_top : (∑ j : Fin (dyadicSize (2 * n)), (trial j.val) true) ≠ ⊤ :=
-      ne_of_lt (ENNReal.sum_lt_top.mpr fun j _ => (PMF.apply_ne_top _ _).lt_top)
-    have hmono := ENNReal.toNNReal_mono hsum_ne_top htotal_ennreal
-    rwa [ENNReal.toNNReal_sum fun j _ => PMF.apply_ne_top _ _] at hmono
+    ennreal_to_nnreal [Game.succProbability] using htotal_ennreal
   · obtain rfl : n = 0 := by omega
     have hinv0 :
         ProbComp.eval (inversionGameOn f valid (lamportInverter f hf adversary) 0) =

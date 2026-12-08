@@ -20,6 +20,7 @@ import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
 
 /-!
@@ -185,9 +186,7 @@ private theorem toPbsSignatureWord_mem_pbsSampleSignerCoins (F : PrimeOrderGroup
       ⟨scW.u, scW.s, scW.d,
         ((ofBits (List.ofFn c) + (F.order d - ofBits scW.s % F.order d)) %
           F.order d).bits⟩ := by
-  simp only [pbsSampleSignerCoins, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hsc
-  obtain ⟨u, _, s, _, dv, _, rfl⟩ := hsc
+  supp_cases hsc [pbsSampleSignerCoins] with ⟨u, -, s, -, dv, -, rfl⟩
   have hsub : ((F.challengeEmbedding d hm c - (s : ZMod (F.order d))).val).bits =
       ((ofBits (List.ofFn c) + (F.order d - s % F.order d)) % F.order d).bits := by
     have hmod : (ofBits (List.ofFn c) + (F.order d - s % F.order d)) % F.order d =
@@ -376,8 +375,7 @@ private theorem isPPTOn_pbsForkRun {k : ℕ} {Control : Type} [Finite Control]
     (fun caller state => PbsForkInvariant caller.banks state) (fun _ _ => by simp)
     (by fun_prop) ?_
   intro caller request state hstate result hresult
-  simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hresult
-  subst hresult
+  supp_cases hresult
   obtain ⟨hinv, hreply, hgrowth⟩ :=
     forkInvariant_pbsForkStep caller.banks request state hstate
   have hbanks : (encPbsForkBanks caller.banks).length ≤

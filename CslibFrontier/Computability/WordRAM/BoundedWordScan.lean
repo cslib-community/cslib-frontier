@@ -8,9 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.CopySum
-import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.ExactNotation
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -100,32 +99,23 @@ theorem bound_exec {w base count limit : ℕ} (x₀ : Data 8)
       y.regs src = base ∧ y.regs len = count ∧ y.regs cap = limit ∧
       y.regs verdict = (decide (∀ j < count, x₀.mem (base + j) ≤ limit)).toNat := by
   let mem := x₀.mem
-  wram_exec [boundCode]
+  wram_exec * [boundCode]
   let P (j : ℕ) (y : Data 8) : Prop :=
-    y.regs src = base ∧ y.regs len = count ∧ y.regs one = 1 ∧
-    y.regs cap = limit ∧ y.mem = mem ∧
-    y.regs verdict = (decide (∀ i < j, mem (base + i) ≤ limit)).toNat
-  refine WP.of_spec (ExecWithin.loop_count (N := count) (T := 5) P
-    (fun _ hy => hy.2.1) ?_ ?_ ?_) ?_
-  · rintro y ⟨hs, hl, ho, hc, hm, hv⟩ hi
-    have hall : (∀ i < y.regs idx + 1, mem (base + i) ≤ limit) ↔
-        (∀ i < y.regs idx, mem (base + i) ≤ limit) ∧
-          mem (base + y.regs idx) ≤ limit := Nat.forall_lt_succ_right
-    have hread : y.mem (base + y.regs idx) = mem (base + y.regs idx) := congrFun hm _
-    by_cases hbad : limit < mem (base + y.regs idx)
-    · wram_exec [hs, ho, hc, hread, hbad]
-      dsimp only [P]
-      wram_simp [hs, hl, ho, hc, hm, hall, Nat.not_le_of_gt hbad]
+    y.mem = mem ∧ y.regs verdict = (decide (∀ i < j, mem (base + i) ≤ limit)).toNat
+  refine WP.loop_count (N := count) (T := 5) P (by decide)
+    (by wram_simp [hl₀]) (by wram_simp [Nat.zero_le])
+    ⟨rfl, by wram_simp; rfl⟩ (fun k hk v m hidx ⟨hm, hv⟩ => ?_) fun v m _ ⟨hm, hv⟩ => ?_
+  · wram_simp at hidx hm hv
+    have hall : (∀ i < k + 1, mem (base + i) ≤ limit) ↔
+        (∀ i < k, mem (base + i) ≤ limit) ∧ mem (base + k) ≤ limit := Nat.forall_lt_succ_right
+    have hread : m (base + k) = mem (base + k) := congrFun hm _
+    by_cases hbad : limit < mem (base + k) <;>
+      wram_exec * [hs₀, hc₀, hidx, hread, hbad]
+    · wram_simp [P, hm, hall, Nat.not_le_of_gt hbad]
       simp
-    · wram_exec [hs, ho, hc, hread, hbad]
-      dsimp only [P]
-      wram_simp [hs, hl, ho, hc, hm, hv, hall, Nat.le_of_not_gt hbad]
-  · wram_simp [Nat.zero_le]
-  · dsimp only [P]
-    wram_simp [hs₀, hl₀, hc₀, mem]
-    rfl
-  · rintro y ⟨⟨hs, hl, _, hc, hm, hv⟩, _⟩
-    exact ⟨by wram_simp; omega, hm, hs, hl, hc, hv⟩
+    · wram_simp [P, hm, hv, hall, Nat.le_of_not_gt hbad]
+  · wram_simp [hs₀, hl₀, hc₀] at hm hv ⊢
+    exact ⟨by omega, hm, hv⟩
 
 /-- Starting with arbitrary scratch registers, the scan preserves its input interval and
 returns the remaining budget as well as the acceptance bit. The scan resets `verdict` to `1`
@@ -138,44 +128,34 @@ theorem sum_exec_remaining {w base count limit : ℕ} (x₀ : Data 8)
       y.regs cap = limit - wordSum x₀.mem base count ∧
       y.regs verdict = (decide (wordSum x₀.mem base count ≤ limit)).toNat := by
   let mem := x₀.mem
-  wram_exec [sumCode]
+  wram_exec * [sumCode]
   let P (j : ℕ) (y : Data 8) : Prop :=
-    y.regs src = base ∧ y.regs len = count ∧ y.regs one = 1 ∧
     y.mem = mem ∧ y.regs cap = limit - wordSum mem base j ∧
     y.regs verdict = (decide (wordSum mem base j ≤ limit)).toNat
-  refine WP.of_spec (ExecWithin.loop_count (N := count) (T := 6) P
-    (fun _ hy => hy.2.1) ?_ ?_ ?_) ?_
-  · rintro y ⟨hs, hl, ho, hm, hc, hv⟩ hi
-    let j := y.regs idx
-    let x := mem (base + j)
-    have hj : y.regs idx = j := rfl
-    have hread : y.mem (base + j) = x := congrFun hm _
-    have hsum : wordSum mem base (j + 1) = wordSum mem base j + x := by
+  refine WP.loop_count (N := count) (T := 6) P (by decide)
+    (by wram_simp [hl₀]) (by wram_simp [Nat.zero_le])
+    ⟨rfl, by wram_simp [hc₀, wordSum, Finset.sum_range_zero, Nat.sub_zero],
+      by wram_simp [wordSum, Finset.sum_range_zero]; rfl⟩
+    (fun k hk v m hidx ⟨hm, hc, hv⟩ => ?_) fun v m _ ⟨hm, hc, hv⟩ => ?_
+  · wram_simp at hidx hm hc hv
+    let x := mem (base + k)
+    have hread : m (base + k) = x := congrFun hm _
+    have hsum : wordSum mem base (k + 1) = wordSum mem base k + x := by
       rw [wordSum, Finset.sum_range_succ, ← wordSum]
-    by_cases hbad : limit - wordSum mem base j < x
-    · have hNo : ¬ wordSum mem base (j + 1) ≤ limit := by rw [hsum]; omega
-      have hZero : limit - wordSum mem base (j + 1) = 0 := by omega
-      wram_exec [hs, ho, hc, hread, hj, hbad]
-      dsimp only [P]
-      wram_simp [hs, hl, ho, hm, hj, hZero, hNo]
+    by_cases hbad : limit - wordSum mem base k < x
+    · have hNo : ¬ wordSum mem base (k + 1) ≤ limit := by omega
+      have hZero : limit - wordSum mem base (k + 1) = 0 := by omega
+      wram_exec * [hs₀, hc, hidx, hread, hbad]
+      wram_simp [P, hm, hZero, hNo]
       simp
-    · have hLe : x ≤ limit - wordSum mem base j := Nat.le_of_not_gt hbad
-      have hFit : Fits w (limit - wordSum mem base j - x) := hLimit.of_le
-        ((Nat.sub_le _ _).trans (Nat.sub_le _ _))
-      have hAdd : wordSum mem base (j + 1) ≤ limit ↔ wordSum mem base j ≤ limit := by
-        rw [hsum]
-        omega
-      have hSub : limit - wordSum mem base j - x = limit - wordSum mem base (j + 1) := by
+    · have hLe : x ≤ limit - wordSum mem base k := Nat.le_of_not_gt hbad
+      have hAdd : wordSum mem base (k + 1) ≤ limit ↔ wordSum mem base k ≤ limit := by omega
+      have hSub : limit - wordSum mem base k - x = limit - wordSum mem base (k + 1) := by
         rw [hsum, Nat.sub_sub]
-      wram_exec [hs, ho, hc, hread, hj, hbad, hLe, hFit]
-      dsimp only [P]
-      wram_simp [hs, hl, ho, hm, hv, hj, hSub, hAdd]
-  · wram_simp [Nat.zero_le]
-  · dsimp only [P, wordSum]
-    wram_simp [hs₀, hl₀, hc₀, Finset.sum_range_zero, Nat.sub_zero, Nat.zero_le, mem]
-    rfl
-  · rintro y ⟨⟨hs, hl, _, hm, hc, hv⟩, _⟩
-    exact ⟨by wram_simp; omega, hm, hs, hl, hc, hv⟩
+      wram_exec * [hs₀, hc, hidx, hread, hbad, hLe]
+      wram_simp [P, hm, hv, hSub, hAdd]
+  · wram_simp [hs₀, hl₀] at hm hc hv ⊢
+    exact ⟨by omega, hm, hc, hv⟩
 
 end Cslib.WordRAM.BoundedWordScan
 

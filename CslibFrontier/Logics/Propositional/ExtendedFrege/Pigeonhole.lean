@@ -144,10 +144,7 @@ private theorem imps_append (as bs : List (Formula V)) (R : Formula V) :
   | nil => rfl
   | cons a as ih => simp [imps_cons, ih]
 
-private theorem size_var (v : V) : (var v).size = 1 := rfl
 private theorem size_imp (φ ψ : Formula V) : (imp φ ψ).size = φ.size + ψ.size + 1 := rfl
-private theorem size_neg (φ : Formula V) : (Proposition.neg φ).size = φ.size + 2 := rfl
-private theorem size_bot : (⊥ : Formula V).size = 1 := rfl
 
 private theorem size_imps_le {Δ : List (Formula V)} {R : Formula V} {B : ℕ}
     (hΔ : ∀ δ ∈ Δ, δ.size ≤ B) : (imps Δ R).size ≤ Δ.length * (B + 1) + R.size := by
