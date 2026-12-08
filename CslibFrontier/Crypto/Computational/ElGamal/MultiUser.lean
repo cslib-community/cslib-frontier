@@ -32,6 +32,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.IID
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -2215,35 +2216,7 @@ private theorem runWith_adaptiveMultiDDH_random_swap_prep (users challenges : �
         (cont (reply (F.encode d (b • F.generator d)) w2)) (cnt + 1)).map Prod.fst).symm
   rw [hshift]
   simp only [← ih _ (cnt + 1)]
-  have hsw1 : ∀ b : ZMod (F.order d),
-      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun c =>
-        (PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → ZMod (F.order d))).bind
-          fun β => (PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) →
-            ZMod (F.order d))).bind fun γ =>
-            (ProbOracleComp.runWith (fun req st =>
-              ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit
-                ⟨n, d, randDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β γ⟩
-                req st))
-              (cont (reply (F.encode d (b • F.generator d))
-                (F.add (d, F.encode d (c • F.generator d), msg))))
-              (cnt + 1)).map Prod.fst) =
-      (PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → ZMod (F.order d))).bind
-        fun β => (PMF.uniformOfFintype (ZMod (F.order d))).bind fun c =>
-          (PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → ZMod (F.order d))).bind
-            fun γ =>
-            (ProbOracleComp.runWith (fun req st =>
-              ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit
-                ⟨n, d, randDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β γ⟩
-                req st))
-              (cont (reply (F.encode d (b • F.generator d))
-                (F.add (d, F.encode d (c • F.generator d), msg))))
-              (cnt + 1)).map Prod.fst :=
-    fun _ => PMF.bind_comm _ _ _
-  simp only [hsw1]
-  rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod (F.order d)))
-    (PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → ZMod (F.order d)))]
-  congr 1; funext β; congr 1; funext b
-  exact PMF.bind_comm _ _ _
+  pmf_swap
 
 private theorem randDDHBlocks_runWith_update (users challenges : ℕ → ℕ)
     (bit : Bool) (n : ℕ) (d : F.Desc) (α : Fin (users n) → ZMod (F.order d))
@@ -2398,24 +2371,8 @@ private theorem runWith_adaptiveMultiDDH_random_eq (users challenges : ℕ → �
   | sample_bind m cont ih =>
     intro cnt
     simp only [ProbOracleComp.runWith_sample_bind, PMF.map_bind]
-    have hsw : ∀ β : Fin (users n) × Fin (challenges n) → ZMod (F.order d),
-        ((PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → ZMod (F.order d))).bind
-          fun γ => (ProbComp.eval (ProbComp.unifFin m)).bind fun a =>
-            (ProbOracleComp.runWith (fun req st =>
-              ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit
-                ⟨n, d, randDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β γ⟩
-                req st)) (cont a) cnt).map Prod.fst) =
-        (ProbComp.eval (ProbComp.unifFin m)).bind fun a =>
-          (PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → ZMod (F.order d))).bind
-            fun γ => (ProbOracleComp.runWith (fun req st =>
-              ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit
-                ⟨n, d, randDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β γ⟩
-                req st)) (cont a) cnt).map Prod.fst :=
-      fun _ => PMF.bind_comm _ _ _
-    simp only [hsw]
-    rw [PMF.bind_comm (PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → ZMod (F.order d)))
-      (ProbComp.eval (ProbComp.unifFin m))]
-    congr 1; funext a; exact ih a cnt
+    simp only [← ih _ cnt]
+    pmf_swap
   | query_bind q cont ih =>
     intro cnt
     by_cases hcnt : cnt < challenges n
