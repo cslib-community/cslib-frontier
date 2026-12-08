@@ -87,7 +87,7 @@ open Cslib.DataStructure.Dictionary.KickTree
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.HashFamily.WordRAM
 
-attribute [local wram_arith] cubbyExp
+attribute [local wram_arith] cubbyExp bChunk
 
 /-- Faithful 5-word register encoding of `EncodedKey`:
 * word `0`: `fac` (facility index),
@@ -1883,21 +1883,15 @@ theorem evalAuxKeyProg_spec {c U w k n_max base : ℕ} {θ : KickSeedPrefix c U 
   unfold evalAuxKey
   congr 1
   · exact evalSingleSeed_and_mask ((cubbyCapBits_le_cubbyExp k n_max).trans (by wram_omega))
-  · exact evalSingleSeed_and_mask (by
-      unfold cubbyExp
-      omega)
-  · exact evalSingleSeed_and_mask (by
-      unfold bChunk SuccinctWhp.bCharWhp
-      omega)
+  · exact evalSingleSeed_and_mask (by wram_omega)
+  · exact evalSingleSeed_and_mask (by wram_omega)
 
 private theorem evalSeed2_and_mask {c U w n_max : ℕ} (g : KickGeom U w n_max)
     (θ : KickSeedPrefix c U n_max 32) (inPre : ℕ) :
     evalSingleSeed c U n_max 2 θ 0 inPre (SuccinctWhp.bCharWhp n_max) &&&
       (cubbySize n_max - 1) = evalSingleSeed c U n_max 2 θ 0 inPre (cubbyExp n_max) := by
   have h640 := g.h640
-  exact evalSingleSeed_and_mask (by
-    unfold cubbyExp
-    omega)
+  exact evalSingleSeed_and_mask (by wram_omega)
 
 /-- Read-only `Memory.FramedTriple` specification (empty frame `∅`, admissibility, unchanged state,
 memory charge `28 * singleEvalCost c`, and exact pure refinement against `encodeKey`) for

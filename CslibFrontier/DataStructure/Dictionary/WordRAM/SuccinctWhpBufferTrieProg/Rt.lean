@@ -98,7 +98,7 @@ namespace BufRt
 variable (rt : BufRt)
 
 /-- Entry count `maxNodes * powBChar` of the child-pointer array. -/
-@[local wram_arith] abbrev childEntries := rt.maxNodes * rt.powBChar
+abbrev childEntries := rt.maxNodes * rt.powBChar
 /-- Entry count `6 * maxNodes` of the per-node metadata array. -/
 @[local wram_arith] abbrev metaEntries := 6 * rt.maxNodes
 /-- Entry count `6 * qEp + 6` of the item-log and dirty-buckets array. -/

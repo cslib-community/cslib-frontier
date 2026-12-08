@@ -32,10 +32,10 @@ open Cslib.WordRAM.Realization
 open Cslib.WordRAM.Realization.Signed
 
 attribute [local client_simps] StateTransitionSpec.clientState
-attribute [local wram_arith] wsSize curAdjBase curCostBase curParentBase
   StateTransitionSpec.runClient_pure'
   runClient_read runClient_write runClient_allocDirty runClient_ite
   prog_clientState_ite
+attribute [local wram_arith] wsSize curAdjBase curCostBase
 
 @[local client_simps] private theorem local_fst_snd_signedNegProg (w : ℕ)
     (s : Memory.State) (u : ℕ) :
@@ -274,14 +274,14 @@ private theorem fillSuperRootRowProg_spec {w n ws : ℕ} (xFin : Fin (n + 1))
         fun u v => ?_, fun u v => ?_, fun y0 hy0 => ?_⟩
       · unfold superRootRowStep
         dsimp only [ra]
-        refine validHistory_read_bind (by wram_omega) ?_
+        refine validHistory_read_bind (by omega) ?_
         by_cases hx_n : xFin.val < n
         · simp only [hx_n, ↓reduceIte]
           by_cases hy_n : y < n
           · simp only [hy_n, ↓reduceIte]
             have hcell_in := List.mul_add_lt_sq hy_n hx_n
-            refine validHistory_read_bind (by wram_omega) <|
-              validHistory_read_bind (by wram_omega) ?_
+            refine validHistory_read_bind (by omega) <|
+              validHistory_read_bind (by omega) ?_
             refine validHistory_bind_step (validHistory_signedNegProg w _ _) ?_
             rw [clientState_signedNegProg, hw_yx hy_n hx_n, clientResult_signedNegProg]
             refine hwr _ _

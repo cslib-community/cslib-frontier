@@ -31,10 +31,10 @@ open Cslib.WordRAM.Realization
 open Cslib.WordRAM.Realization.Signed
 
 attribute [local client_simps] StateTransitionSpec.clientState
-attribute [local wram_arith] wsSize curAdjBase curCostBase
   StateTransitionSpec.runClient_pure'
   runClient_read runClient_write runClient_allocDirty runClient_ite
   prog_clientState_ite
+attribute [local wram_arith] wsSize curAdjBase curCostBase
 
 private structure TransposeRowArgs where
   n : ℕ
@@ -161,8 +161,8 @@ private theorem fillTransposeRowProg_spec {w n ws : ℕ} (uFin : Fin n)
       · unfold transposeRowStep
         dsimp only [ra]
         valid_prog
-        · wram_omega
-        · wram_omega
+        · omega
+        · omega
         · wram_omega
         · rw [ha_cu]
           split_ifs <;> first | exact h1 | exact fits_zero w
