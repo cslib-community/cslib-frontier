@@ -17,6 +17,7 @@ import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Shared Bucket-Sizing, Two-Seed Conditioning, and `sPref` Helpers for `k`-Kick Trees
@@ -52,6 +53,9 @@ open Cslib.DataStructure.HashFamily.WordRAM
 open Cslib.Probability
 open Finset
 open scoped BigOperators ENNReal
+
+attribute [local wram_arith] qTabKick SuccinctWhp.qTabWhp SuccinctWhp.cEff SuccinctWhp.bWhp
+  cubbyExp fullQuotBits bucketIndexBits
 
 /-- Per-bucket router capacity `4 * Dynamic.logLogFactor n_max + 4`. -/
 @[expose] def bktCapKick (n_max : ℕ) : ℕ :=
@@ -129,9 +133,7 @@ theorem bktTableCells_le_choose (m : ℕ) :
 /-- Above `kickThreshold c`, `4 * (SuccinctWhp.cEff c + 8) ≤ slabScale n_max`. -/
 theorem cEff_add_le_slabScale {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     4 * (SuccinctWhp.cEff c + 8) ≤ slabScale n_max := by
-  have hQ : 8 * (SuccinctWhp.cEff c + 8) ≤ qTabKick c := by
-    unfold qTabKick SuccinctWhp.qTabWhp SuccinctWhp.cEff
-    omega
+  have hQ : 8 * (SuccinctWhp.cEff c + 8) ≤ qTabKick c := by wram_omega
   have hbm : qTabKick c ≤ bMinKick c := by
     rw [bMinKick_eq]
     have hq1 : 1 ≤ qTabKick c := by omega
@@ -208,8 +210,7 @@ theorem inPre01Seed_lt {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
         u.val >>> Nat.log 2 n_max := by
       rw [← Nat.shiftRight_add, ← Nat.shiftRight_add]
       congr 1
-      unfold SuccinctWhp.bWhp cubbyExp
-      omega
+      wram_omega
     rw [hsh, Nat.shiftRight_eq_div_pow]
     by_cases hm : Nat.log 2 n_max ≤ keyBits U
     · refine Nat.div_lt_of_lt_mul ?_
@@ -226,8 +227,7 @@ theorem inPre01Seed_lt {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
         SuccinctWhp.bWhp n_max + cubbyExp n_max + 2))
   have hq_exp :
       keyBits U - Nat.log 2 n_max + (SuccinctWhp.bWhp n_max + cubbyExp n_max + 2) ≤ keyBits U := by
-    unfold SuccinctWhp.bWhp cubbyExp at hkey ⊢
-    omega
+    wram_omega
   have hq_sh := (Nat.shiftLeft_lt hquot_lt).trans_le (Nat.pow_le_pow_right two_pos hq_exp)
   have hcomb1 :
       ((facOfSeed0 hs5 s0 u ||| (cLoc01Seed hs5 s0 s1 u <<< SuccinctWhp.bWhp n_max)) |||
@@ -722,8 +722,7 @@ theorem keyBits_lt_log_of_lt {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
   have h640 := bCharWhp_ge_mul_ell hth
   have h4b : 4 * SuccinctWhp.bCharWhp n_max ≤ Nat.log 2 n_max := Nat.mul_div_le _ 4
   have hell := sixtyFive_le_logLogFactor hth
-  unfold SuccinctWhp.bWhp cubbyExp at hkey
-  omega
+  wram_omega
 
 /-- In the tiny-universe edge case `keyBits U < bWhp + cubbyExp + 2`, `sPrefLoad ≤ 2`. -/
 theorem sPrefLoad_le_two_of_lt_keyBits {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
@@ -736,9 +735,7 @@ theorem sPrefLoad_le_two_of_lt_keyBits {c U n_max : ℕ} (hth : kickThreshold c 
   have hquot0 : ∀ u : Fin U, (encodeKey c U n_max θ u).quot = 0 := by
     intro u
     have hq := (valid_encodeKey hth θ u).2.2.2.2
-    have hfb : fullQuotBits U n_max = 0 := by
-      unfold fullQuotBits bucketIndexBits
-      omega
+    have hfb : fullQuotBits U n_max = 0 := by wram_omega
     rw [hfb, pow_zero] at hq
     omega
   let g (u : Fin U) : Fin 2 := ⟨(encodeKey c U n_max θ u).bWrap, (valid_encodeKey hth θ u).2.2.1⟩
