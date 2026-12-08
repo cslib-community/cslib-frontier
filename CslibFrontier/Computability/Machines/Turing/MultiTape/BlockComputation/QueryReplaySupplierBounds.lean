@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplaySupplierCorrect
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayProviderLabelsCorrect
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Every-clock storage bound for the checked gate supplier
@@ -57,18 +58,16 @@ theorem length_runFrom_prepareWords_le (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin
   | none =>
     rw [prepareWords_eq_of_combined_none e w.length b σ i words hc,
       CheckedGate.runFrom_inl]
-    simp only [CheckedGate.encState, encSum_inl, List.length_cons, encBits_apply]
-    omega
+    enc_len [CheckedGate.encState]
   | some raw =>
     have hcanonical := Providers.Labels.canonical_of_combine_some e b ports
       words.previous words.providers raw hc
     rw [prepareWords_eq_of_combined_some e w.length b σ i words raw hc,
       horigin, CheckedGate.runFrom_inr]
-    simp only [CheckedGate.encState, encSum_inr, List.length_cons]
     have hbound := Gate.length_runFrom_load_le M e w b positive negative
       (ScheduleRead.fullrow k (σ, i)) raw hcanonical
       (fun _ => (positive : ℤ) - negative) rfl t
-    omega
+    enc_len [CheckedGate.encState]
 
 /-- Native supplier storage is bounded at every clock, including rejected assignments and
 clocks after halting. The extra label-width term pays for the rejection branch. -/
