@@ -357,27 +357,22 @@ def check_new_tests(root: Path, added: list[str]) -> list[str]:
 
 # --- Section-level `@[expose]` ------------------------------------------------------------------
 
-# A section header carrying the `expose` scope attribute, after masking.
-EXPOSE_SECTION = re.compile(
-    r"^[ \t]*@\[expose\][ \t]+(?:(?:public|noncomputable|meta)[ \t]+)*section\b"
-    r"(?:[ \t]+(\S+))?",
-    re.M)
-_SCOPE_ATTRS = r"(?:@\[[^\]\n]*\][ \t]*)*"
-_SCOPE_MODS = (
-    r"(?:(?:public|private|protected|noncomputable|partial|unsafe|nonrec|scoped|local|"
-    r"meta)[ \t]+)*"
-)
-_NAMESPACE_CMD = re.compile(r"^[ \t]*namespace[ \t]+(\S+)")
-_SECTION_CMD = re.compile(rf"^[ \t]*{_SCOPE_ATTRS}{_SCOPE_MODS}section\b(?:[ \t]+(\S+))?")
-_MUTUAL_CMD = re.compile(rf"^[ \t]*{_SCOPE_ATTRS}{_SCOPE_MODS}mutual\b")
-_END_CMD = re.compile(r"^[ \t]*end\b(?:[ \t]+(\S+))?")
+_SCOPE_NAME = r"(?:[^ \t«\n]|«[^»\n]*»)+"
+_EXPOSE_ATTR = re.compile(r"(?<![\w'!?])expose(?![\w'!?])")
+_NAMESPACE_CMD = re.compile(rf"^namespace(?![\w'!?])[ \t]+({_SCOPE_NAME})")
+_SECTION_CMD = re.compile(rf"^section(?![\w'!?])(?:[ \t]+({_SCOPE_NAME}))?")
+_MUTUAL_CMD = re.compile(r"^mutual(?![\w'!?])")
+_END_CMD = re.compile(rf"^end(?![\w'!?])(?:[ \t]+({_SCOPE_NAME}))?")
 _PREFIX_CMD = re.compile(
-    r"^(?:open(?:[ \t]+scoped)?|set_option|attribute|universe|variable)\b")
-_IN_KEYWORD = re.compile(r"(?<![\w'!?«.`])in(?![\w'!?»])")
-_TRAILING_IN = re.compile(r"(?<![\w'!?«.`])in$")
+    r"^(?:open(?:[ \t]+scoped)?|set_option|attribute|universe|variable|include|omit)(?![\w'!?])")
+_RESERVED_PREFIX_CMD = re.compile(
+    r"^(?:open(?:[ \t]+scoped)?|set_option|attribute|universe|variable)(?![\w'!?])")
+_IN_OR_BRACKET = re.compile(r"[([{⟨⦃)\]}⟩⦄]|(?<![\w'!?«.`])in(?![\w'!?»])")
+_LEADING_IN = re.compile(r"^in(?![\w'!?»])")
 _MODIFIER_HEAD = re.compile(
     r"^(public|private|protected|noncomputable|partial|unsafe|nonrec|scoped|local|meta)\b[ \t]*")
 _CMD_HEAD = re.compile(r"^([#A-Za-z_][\w']*)")
+_DERIVING_INSTANCE = re.compile(r"^deriving[ \t]+instance\b")
 
 # Top-level (or `mutual`-level) non-private commands that declare, or may generate, a public
 # definition (or derived instance) that could read an enclosing `@[expose]` section attribute.
@@ -394,34 +389,125 @@ DEFINING_COMMANDS = frozenset({
     "mk_iff_of_inductive_prop",
 })
 
+# Reserved/command-only heads that cannot start a proof or term continuation line; used to break
+# out of `decl_base_indent` when an indented command follows a `theorem`/`lemma`/etc.
+_UNAMBIGUOUS_COMMAND_HEADS = frozenset({
+    "namespace", "section", "mutual", "end",
+    "theorem", "lemma", "example", "axiom",
+    "def", "abbrev", "instance", "opaque", "structure", "class", "inductive", "coinductive",
+    "irreducible_def", "notation", "local_notation", "infix", "infixl", "infixr",
+    "macro", "macro_rules", "syntax", "elab", "elab_rules",
+    "initialize", "builtin_initialize", "simproc", "dsimproc",
+    "register_option", "register_simp_attr", "register_label_attr",
+    "initialize_simps_projections", "unif_hint",
+    "run_cmd", "run_elab", "run_meta", "#eval",
+    "enc_structure", "dec_structure", "dec_inductive", "port_equiv",
+    "mk_iff_of_inductive_prop",
+})
 
-def _strip_command_header(line: str) -> tuple[set[str], str]:
+
+def _split_scope_name(name: str) -> list[str]:
+    """Split a dotted Lean scope name on `.` outside `«…»` guillemet escapes."""
+    parts: list[str] = []
+    start, in_guillemet = 0, False
+    for idx, ch in enumerate(name):
+        if ch == "«":
+            in_guillemet = True
+        elif ch == "»":
+            in_guillemet = False
+        elif ch == "." and not in_guillemet:
+            parts.append(name[start:idx])
+            start = idx + 1
+    parts.append(name[start:])
+    return [p for p in parts if p]
+
+
+def _consume_attr_block(s: str, pos: int, depth: int) -> tuple[int, int, bool]:
+    """Advance from `pos` through a `@[...]` attribute block starting at bracket `depth >= 1`.
+    Returns `(new_pos, new_depth, saw_expose)` where `saw_expose` is True if `expose` appeared
+    at top-level attribute depth 1."""
+    top_chunks: list[str] = []
+    n = len(s)
+    while pos < n and depth > 0:
+        ch = s[pos]
+        if ch == "[":
+            depth += 1
+        elif ch == "]":
+            depth -= 1
+            if depth == 0:
+                pos += 1
+                break
+        elif depth == 1:
+            top_chunks.append(ch)
+        pos += 1
+    return pos, depth, bool(_EXPOSE_ATTR.search("".join(top_chunks)))
+
+
+def _find_top_level_in(s: str) -> tuple[int, int] | None:
+    """Find the first standalone `in` keyword in `s` outside `()`, `[]`, `{}`, `⟨⟩`, `⦃⦄`."""
+    depth = 0
+    for m in _IN_OR_BRACKET.finditer(s):
+        tok = m.group(0)
+        if tok in "([{⟨⦃":
+            depth += 1
+        elif tok in ")]}⟩⦄":
+            depth = max(0, depth - 1)
+        elif depth == 0:
+            return m.start(), m.end()
+    return None
+
+
+def _strip_command_header(
+    line: str,
+) -> tuple[set[str], str, bool, int, bool]:
     """Strip leading `@[...]` attributes (handling nested brackets), same-line
-    `open/set_option/... in` prefixes, and declaration modifiers from a masked command line,
-    returning `(modifiers, remaining)`."""
+    `open/set_option/... in` prefixes, and declaration modifiers from a masked command line.
+    Returns `(modifiers, remaining, saw_expose, unclosed_attr_depth, started_unclosed_prefix)`."""
     rest = line
+    saw_expose = False
     while True:
         prev = rest
         while rest.startswith("@["):
-            depth, pos = 1, 2
-            while pos < len(rest) and depth:
-                depth += (rest[pos] == "[") - (rest[pos] == "]")
-                pos += 1
-            if depth:
-                break
+            pos, depth, exp = _consume_attr_block(rest, 2, 1)
+            saw_expose = saw_expose or exp
+            if depth > 0:
+                return set(), "", saw_expose, depth, False
             rest = rest[pos:].lstrip()
         while _PREFIX_CMD.match(rest):
-            m_in = _IN_KEYWORD.search(rest)
-            if not m_in:
-                break
-            rest = rest[m_in.end():].lstrip()
+            in_span = _find_top_level_in(rest)
+            if in_span is None:
+                return set(), "", saw_expose, 0, True
+            rest = rest[in_span[1]:].lstrip()
         if rest == prev:
             break
     mods: set[str] = set()
     while m_mod := _MODIFIER_HEAD.match(rest):
         mods.add(m_mod.group(1))
         rest = rest[m_mod.end():]
-    return mods, rest
+    return mods, rest, saw_expose, 0, False
+
+
+def _starts_unambiguous_command(stripped: str) -> bool:
+    """Whether an indented masked line begins an unmistakable Lean command (never a proof or term
+    continuation), so it should break out of an enclosing declaration's `decl_base_indent`."""
+    if stripped.startswith("@["):
+        return True
+    _, rest, _, unclosed_attr, unclosed_prefix = _strip_command_header(stripped)
+    if unclosed_attr:
+        return True
+    if unclosed_prefix:
+        return bool(_RESERVED_PREFIX_CMD.match(stripped))
+    if not rest:
+        return False
+    head_m = _CMD_HEAD.match(rest)
+    if not head_m:
+        return False
+    head = head_m.group(1)
+    return (
+        head in _UNAMBIGUOUS_COMMAND_HEADS
+        or head.startswith("declare_")
+        or bool(_DERIVING_INSTANCE.match(rest))
+    )
 
 
 def noop_expose_sections(text: str) -> list[int]:
@@ -431,42 +517,95 @@ def noop_expose_sections(text: str) -> list[int]:
     `theorem`, `lemma`, `example`, `private` declaration, `meta import`, or declarations outside
     the section. Comments and string literals are ignored."""
     syntax = masks(text)[1]
-    if not EXPOSE_SECTION.search(syntax):
+    if "expose" not in syntax or "section" not in syntax:
         return []
     # Each stack item is `[is_expose, start_line, has_defining]`.
     stack: list[list[int | bool]] = []
     noop_lines: list[int] = []
     decl_base_indent: int | None = None
+    attr_depth = 0
+    pending_expose = False
+    pending_expose_line = 0
+    pending_in_indent: int | None = None
 
     for lineno, raw in enumerate(syntax.splitlines(), 1):
         stripped = raw.strip()
         if not stripped:
             continue
         indent = len(raw) - len(raw.lstrip())
+        rest = stripped
+
+        # 1. Continue a multiline `@[...` attribute block.
+        if attr_depth > 0:
+            pos, attr_depth, exp = _consume_attr_block(rest, 0, attr_depth)
+            if exp:
+                pending_expose = True
+                pending_expose_line = lineno
+            if attr_depth > 0:
+                continue
+            rest = rest[pos:].lstrip()
+            if not rest:
+                continue
+        # 2. Continue a multiline `open`/`set_option`/`attribute`/`universe`/`variable`/`include`/
+        #    `omit` prefix awaiting `in`, unless a new command starts or indentation drops back.
+        elif pending_in_indent is not None:
+            if indent <= pending_in_indent and not _LEADING_IN.match(rest):
+                pending_in_indent = None
+            else:
+                in_span = _find_top_level_in(rest)
+                if in_span is not None:
+                    pending_in_indent = None
+                    rest = rest[in_span[1]:].lstrip()
+                    if not rest:
+                        continue
+                elif _starts_unambiguous_command(rest):
+                    pending_in_indent = None
+                else:
+                    continue
+
+        # 3. Skip proof/term continuation lines indented deeper than their declaration, except
+        #    when the line itself starts an unmistakable nested/indented Lean command.
         if decl_base_indent is not None:
-            if indent > decl_base_indent:
+            if indent > decl_base_indent and not _starts_unambiguous_command(rest):
                 continue
             decl_base_indent = None
 
-        if m := EXPOSE_SECTION.match(raw):
-            parts = m.group(1).split(".") if m.group(1) else [""]
+        mods, rest, saw_expose, unclosed_attr, started_prefix = _strip_command_header(rest)
+        if saw_expose:
+            pending_expose = True
+            pending_expose_line = lineno
+        if unclosed_attr:
+            attr_depth = unclosed_attr
+            continue
+        if started_prefix:
+            pending_expose = False
+            pending_in_indent = indent
+            continue
+        if not rest:
+            continue
+
+        # 4. Dispatch scope commands after header stripping so `open ... in mutual`,
+        #    `open ... in @[expose] public section`, and multiline `@[...]` headers work.
+        if m := _SECTION_CMD.match(rest):
+            is_expose = pending_expose
+            start_line = pending_expose_line if is_expose else lineno
+            pending_expose = False
+            parts = _split_scope_name(m.group(1)) if m.group(1) else [""]
             for idx, _ in enumerate(parts):
-                stack.append([idx == 0, lineno, False])
+                stack.append([is_expose and idx == 0, start_line, False])
             continue
-        if m := _NAMESPACE_CMD.match(raw):
-            for _ in m.group(1).split("."):
+        if m := _NAMESPACE_CMD.match(rest):
+            pending_expose = False
+            for _ in _split_scope_name(m.group(1)):
                 stack.append([False, lineno, False])
             continue
-        if m := _SECTION_CMD.match(raw):
-            parts = m.group(1).split(".") if m.group(1) else [""]
-            for _ in parts:
-                stack.append([False, lineno, False])
-            continue
-        if _MUTUAL_CMD.match(raw):
+        if _MUTUAL_CMD.match(rest):
+            pending_expose = False
             stack.append([False, lineno, False])
             continue
-        if m := _END_CMD.match(raw):
-            count = len(m.group(1).split(".")) if m.group(1) else 1
+        if m := _END_CMD.match(rest):
+            pending_expose = False
+            count = len(_split_scope_name(m.group(1))) if m.group(1) else 1
             for _ in range(count):
                 if stack:
                     is_expose, start_line, has_def = stack.pop()
@@ -474,12 +613,7 @@ def noop_expose_sections(text: str) -> list[int]:
                         noop_lines.append(int(start_line))
             continue
 
-        if _TRAILING_IN.search(stripped):
-            continue
-
-        mods, rest = _strip_command_header(stripped)
-        if not rest:
-            continue
+        pending_expose = False
         head_m = _CMD_HEAD.match(rest)
         if not head_m:
             continue

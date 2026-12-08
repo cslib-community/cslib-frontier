@@ -287,6 +287,64 @@ class ExposeSectionTests(unittest.TestCase):
         )
         self.assertEqual(c.noop_expose_sections(text), [9, 19])
 
+    def test_prefix_commands_indented_decls_and_multiline_headers_in_expose_sections(self) -> None:
+        valid_cases = (
+            ("open in mutual before def",
+             "@[expose] public section\nopen Nat in mutual\n  theorem t : True := trivial\nend\n"
+             "def f : Nat := 1\nend\n"),
+            ("set_option in section before def",
+             "@[expose] public section\nset_option pp.all true in section\n"
+             "  theorem t : True := trivial\nend\ndef f : Nat := 1\nend\n"),
+            ("indented namespace after theorem",
+             "@[expose] public section\ntheorem t : True := trivial\n  namespace Inner\n"
+             "    def f : Nat := 1\n  end Inner\nend\n"),
+            ("indented def after theorem",
+             "@[expose] public section\ntheorem t : True := trivial\n  def f : Nat := 1\nend\n"),
+            ("indented mutual after theorem",
+             "@[expose] public section\ntheorem t : True := trivial\n  mutual\n"
+             "    def f : Nat := 1\n  end\nend\n"),
+            ("multiline attr with def on closing line",
+             "@[expose] public section\n@[simp,\n  inline] def f : Nat := 1\nend\n"),
+            ("multiline open in with def on in line",
+             "@[expose] public section\nopen Nat\n  List in def f : Nat := 1\nend\n"),
+            ("indented multiline open in after theorem",
+             "@[expose] public section\ntheorem t : True := trivial\n  open Nat\n"
+             "    List in def f : Nat := 1\nend\n"),
+            ("guillemet section name",
+             "@[expose] public section\nsection «Foo.»\ntheorem t : True := trivial\n"
+             "end «Foo.»\ndef f : Nat := 1\nend\n"),
+        )
+        for label, body in valid_cases:
+            with self.subTest(label=label):
+                self.assertEqual(c.noop_expose_sections(self.HEADER + body), [])
+
+        # Symmetrically, `open ... in @[expose] public section` and multiline `@[expose]` without
+        # definitions must still be caught, and proof continuations like `prefix` must not hide it.
+        noop_cases = (
+            ("open in expose section",
+             "open Nat in @[expose] public section\ntheorem t : True := trivial\nend\n", [6]),
+            ("multiline expose attr",
+             "@[simp,\n  expose] public section\ntheorem t : True := trivial\nend\n", [7]),
+            ("theorem continuation starting with prefix",
+             "@[expose] public section\ntheorem t (prefix : List Nat) :\n"
+             "    prefix ++ [] = prefix := by\n  simp\nend\n", [6]),
+        )
+        for label, body, expected in noop_cases:
+            with self.subTest(label=label):
+                self.assertEqual(c.noop_expose_sections(self.HEADER + body), expected)
+
+        # Linear-time safety on adversarial multiline attributes, prefixes, and guillemets.
+        adversarial = (
+            "@[expose] public section\n"
+            + "@[" + "[" * 2000 + "\n"
+            + "open " + "Nat " * 1000 + "\n"
+            + "section " + "«" * 2000 + "\n"
+            + "theorem t : True := trivial\nend\n"
+        )
+        t0 = time.monotonic()
+        c.noop_expose_sections(adversarial)
+        self.assertLess(time.monotonic() - t0, 0.5)
+
     def test_comments_strings_and_identifiers_are_not_definitions(self) -> None:
         body = ("/-- See `def f`, an `instance`. -/\ntheorem foo_def : True := trivial\n"
                 "-- def g := 1\ntheorem t : \"def\" = \"def\" := rfl\n"

@@ -188,6 +188,7 @@ class CheckPrNamesTests(unittest.TestCase):
             "scripts/check_demo.py",
             "DEMO_CONST = 1\n\n"
             "class Proof:\n"
+            "    HEADER = 'demo'\n"
             "    removed: bool = False\n"
             "    def note(self):\n"
             "        pass\n\n"
@@ -211,6 +212,8 @@ class CheckPrNamesTests(unittest.TestCase):
             "changed_files",
             "check_demo.DEMO_CONST",
             "Proof",
+            "Proof.HEADER",
+            "check_demo.Proof.HEADER",
             "Proof.note",
             "Proof.removed",
             "check_demo.Proof.note",
@@ -222,6 +225,7 @@ class CheckPrNamesTests(unittest.TestCase):
         invalid = [
             "check_demo.missing_fn",
             "Proof.Line",
+            "Line.HEADER",
             "check_demo.other_fn",
             "Proof.other_method",
             "Proof.changed_files",
@@ -287,6 +291,32 @@ class CheckPrNamesTests(unittest.TestCase):
             {},
         )
         self.assertEqual(list(self.check("`A.B.g` `C.top_decl`")), ["A.B.g", "C.top_decl"])
+
+    def test_guillemet_sections_and_open_in_mutual_preserve_namespace_stack(self) -> None:
+        self.write(
+            "CslibFrontier/Demo/GuillemetScope.lean",
+            "namespace A.B\n"
+            "section «Foo.»\n"
+            "def x1 : Nat := 1\n"
+            "end «Foo.»\n"
+            "section «!.!»\n"
+            "def x2 : Nat := 2\n"
+            "end «!.!»\n"
+            "section Foo'\n"
+            "def x3 : Nat := 3\n"
+            "end Foo'\n"
+            "open Nat in mutual\n"
+            "  def m1 : Nat := 4\n"
+            "  def m2 : Nat := 5\n"
+            "end\n"
+            "def y : Nat := 6\n"
+            "end A.B\n",
+        )
+        self.assertEqual(
+            self.check("`A.B.x1` `A.B.x2` `A.B.x3` `A.B.m1` `A.B.m2` `A.B.y`"),
+            {},
+        )
+        self.assertEqual(list(self.check("`A.y`")), ["A.y"])
 
     def test_python_search_matches_ripgrep(self) -> None:
         text = "`Cslib.Demo.Pair.first` `nonceSignOracle` `Color.red`"

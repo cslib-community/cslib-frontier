@@ -154,9 +154,14 @@ DECL = re.compile(
     rf"^\s*{ATTRS}{MODIFIERS}(theorem|lemma|def|abbrev|instance|axiom|opaque|irreducible_def|"
     rf"class\s+inductive|structure|class|inductive|coinductive|alias)\s+(.*)$")
 ENC_STRUCTURE = re.compile(rf"^\s*{ATTRS}{MODIFIERS}enc_structure(?:\s+(.*))?$")
-NAMESPACE = re.compile(r"^\s*namespace\s+(\S+)")
-SECTION = re.compile(rf"^\s*{ATTRS}{MODIFIERS}(?:(section)(?:[ \t]+(\S+))?|mutual)\b")
-END = re.compile(r"^\s*end\b\s*(\S*)")
+SCOPE_NAME = r"(?:[^ \t«\n]|«[^»\n]*»)+"
+PREFIX_CMD = re.compile(
+    r"^(?:open(?:[ \t]+scoped)?|set_option|attribute|universe|variable|include|omit)(?![\w'!?])")
+IN_OR_BRACKET = re.compile(r"[([{⟨⦃)\]}⟩⦄]|(?<![\w'!?«.`])in(?![\w'!?»])")
+NAMESPACE = re.compile(rf"^\s*namespace(?![\w'!?])\s+({SCOPE_NAME})")
+SECTION = re.compile(
+    rf"^\s*{ATTRS}{MODIFIERS}(?:(section)(?![\w'!?])(?:[ \t]+({SCOPE_NAME}))?|mutual(?![\w'!?]))")
+END = re.compile(rf"^\s*end(?![\w'!?])(?:[ \t]+({SCOPE_NAME}))?")
 TO_ADDITIVE = re.compile(r"to_additive\b((?:\s*\([^)]*\))*)\s+(?:existing\s+)?([^\s\"\]\[,()]+)")
 SYNTAX_KEYWORD = re.compile(r"^\s*" + ATTRS + MODIFIERS +
                             r"(?:syntax|macro|elab|elab_rules|macro_rules)\b.*?\"([\w!?']+)")
@@ -200,6 +205,44 @@ class Declarations:
 def first_ident(rest: str) -> str | None:
     match = re.match(IDENT, rest.strip())
     return match.group(0) if match else None
+
+
+def _split_scope_name(name: str) -> list[str]:
+    """Split a dotted Lean scope name on `.` outside `«…»` guillemet escapes."""
+    parts: list[str] = []
+    start, in_guillemet = 0, False
+    for idx, ch in enumerate(name):
+        if ch == "«":
+            in_guillemet = True
+        elif ch == "»":
+            in_guillemet = False
+        elif ch == "." and not in_guillemet:
+            parts.append(name[start:idx])
+            start = idx + 1
+    parts.append(name[start:])
+    return [p for p in parts if p]
+
+
+def _strip_in_prefixes(line: str) -> str:
+    """Strip same-line `open`/`set_option`/`attribute`/`universe`/`variable`/`include`/`omit ... in`
+    command prefixes from a masked line (ignoring `in` inside brackets)."""
+    rest = line.lstrip()
+    while PREFIX_CMD.match(rest):
+        depth = 0
+        found_end: int | None = None
+        for m in IN_OR_BRACKET.finditer(rest):
+            tok = m.group(0)
+            if tok in "([{⟨⦃":
+                depth += 1
+            elif tok in ")]}⟩⦄":
+                depth = max(0, depth - 1)
+            elif depth == 0:
+                found_end = m.end()
+                break
+        if found_end is None:
+            break
+        rest = rest[found_end:].lstrip()
+    return rest
 
 
 def parse_source(text: str, decls: Declarations) -> None:
@@ -264,9 +307,10 @@ def parse_source(text: str, decls: Declarations) -> None:
             continue
         # Respect the member/body context above before recognizing a command. Generated names
         # need its header, including when only a companion name was searched.
-        encoding = ENC_STRUCTURE.match(line)
+        cmd_line = _strip_in_prefixes(line)
+        encoding = ENC_STRUCTURE.match(cmd_line)
         if awaiting_encoder or encoding:
-            rest = line if awaiting_encoder else encoding.group(1) or ""
+            rest = cmd_line if awaiting_encoder else encoding.group(1) or ""
             name = first_ident(rest)
             awaiting_encoder = name is None
             member_of, member_indent, awaiting_where = None, None, False
@@ -274,24 +318,24 @@ def parse_source(text: str, decls: Declarations) -> None:
                 for suffix in ("", "Fields", "_apply"):
                     decls.add(full(name + suffix))
             continue
-        if m := NAMESPACE.match(line):
-            for part in m.group(1).split("."):
+        if m := NAMESPACE.match(cmd_line):
+            for part in _split_scope_name(m.group(1)):
                 stack.append(part)
             continue
-        if m := SECTION.match(line):
+        if m := SECTION.match(cmd_line):
             if m.group(1) and m.group(2):
-                for _ in m.group(2).split("."):
+                for _ in _split_scope_name(m.group(2)):
                     stack.append("")
             else:
                 stack.append("")
             continue
-        if m := END.match(line):
-            count = len(m.group(1).split(".")) if m.group(1) else 1
+        if m := END.match(cmd_line):
+            count = len(_split_scope_name(m.group(1))) if m.group(1) else 1
             for _ in range(count):
                 if stack:
                     stack.pop()
             continue
-        m = DECL.match(line)
+        m = DECL.match(cmd_line)
         if not m:
             continue
         kind, rest = m.group(1), m.group(2)
@@ -573,6 +617,17 @@ def python_names(root: Path) -> set[str]:
             continue
 
         def walk(body: list[ast.stmt], class_prefix: tuple[str, ...] = ()) -> None:
+            def add_attr(attr: str) -> None:
+                if class_prefix:
+                    for k in range(len(class_prefix)):
+                        names.add(".".join((*class_prefix[k:], attr)))
+                    full_cls = ".".join(class_prefix)
+                    for ms in mod_suffixes:
+                        names.add(f"{ms}.{full_cls}.{attr}")
+                else:
+                    for ms in mod_suffixes:
+                        names.add(f"{ms}.{attr}")
+
             for node in body:
                 if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                     names.add(node.name)
@@ -595,21 +650,11 @@ def python_names(root: Path) -> set[str]:
                         names.add(f"{ms}.{full_cls}")
                     walk(node.body, new_prefix)
                 elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
-                    attr = node.target.id
-                    if class_prefix:
-                        for k in range(len(class_prefix)):
-                            names.add(".".join((*class_prefix[k:], attr)))
-                        full_cls = ".".join(class_prefix)
-                        for ms in mod_suffixes:
-                            names.add(f"{ms}.{full_cls}.{attr}")
-                    else:
-                        for ms in mod_suffixes:
-                            names.add(f"{ms}.{attr}")
-                elif isinstance(node, ast.Assign) and not class_prefix:
+                    add_attr(node.target.id)
+                elif isinstance(node, ast.Assign):
                     for target in node.targets:
                         if isinstance(target, ast.Name):
-                            for ms in mod_suffixes:
-                                names.add(f"{ms}.{target.id}")
+                            add_attr(target.id)
 
         walk(tree.body)
     return names
