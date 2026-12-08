@@ -55,17 +55,18 @@ hypotheses of the relaxed form are finitely many rational checks
 (`Cslib.Probability.abs_measureReal_pi_ditherMixture_sub_le_of_diag`), which is at most the
 `gaussian_floor` bound `√(N a² / (4 σ²))` (`Cslib.Probability.sqrt_one_sub_exp_neg_le_sqrt`).
 
-**Where the dither helps, and where it does not.** A coupling that pairs `t` with a `t'` such
-that `D t' = D t + m₀ - m₁` pays nothing on those pairs: for an `L`-level uniform dither with step
-equal to the leakage `a`, the cyclic coupling costs only its one wrap-around pair, of mass `1/L`,
-so the per-trace term is at most `1/L` instead of about `a² / (8 σ²)`
-(`CslibFrontierTests/Probability/DitherMixture` has the instance). When the leakage is much smaller
-than both the dither step and `σ`, as after strong attenuation, this bound gains nothing: off the
-diagonal a pair costs at least about `(step - a)² / (8 σ²) > a² / (8 σ²)`, and if every pair in
-the coupling's support is small compared with `σ`, `1 - exp (-x) ≈ x` turns the bound back into
-`E_π ‖·‖² / (8 σ²) ≥ a² / (8 σ²)`, the floor's value. Gaining there needs the Fisher information of
-the smoothed law `μ ∗ 𝓝(0, σ²)` (the stretch goal of milestone 3 of #10769), which is not done
-here.
+**Where the dither helps, and where it does not.** A coupling that pairs `t` with a `t'` such that
+`D t' = D t + m₀ - m₁` pays nothing on those pairs: for an `L`-level uniform dither with step equal
+to the leakage `a`, the cyclic coupling costs only its one wrap-around pair, of mass `1/L`, so the
+per-trace term is at most `1/L` instead of about `a² / (8 σ²)`
+(`CslibFrontierTests/Probability/DitherMixture` has the instance). When the leakage is small
+compared with the dither step, as after strong attenuation, this bound gains nothing over the
+diagonal coupling: for a one-sample dither on a grid of step `δ` and leakage `|a| ≤ δ / 2`, every
+pair has `|a + d - d'| ≥ |a|` (diagonal pairs exactly `|a|`, the others at least `δ - |a|`), and the
+cost `1 - exp (-x² / (8 σ²))` of a pair increases with `|x|`, so no coupling does better than the
+diagonal one, whose bound is the floor's up to `1 - exp (-x) ≤ x`. Gaining there needs the Fisher
+information of the smoothed law `μ ∗ 𝓝(0, σ²)` (the stretch goal of milestone 3 of #10769), which is
+not done here.
 
 The tests are deterministic, non-adaptive tests on the whole record, as in
 `Probability/Distinguishing`; the mean traces are fixed in advance.
