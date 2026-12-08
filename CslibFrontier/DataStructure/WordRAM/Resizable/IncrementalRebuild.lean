@@ -747,9 +747,7 @@ private theorem Valid.staged_disjoint {st : PagePairState} (hv : st.Valid)
     (∀ p, st.totalPages * st.pageSize ≤ p → p < st.totalPages * st.pageSize + 7 * st.pageSize →
       p % (8 * st.pageSize) ≠ ((st.totalPages - 1) * st.pageSize + u) % (8 * st.pageSize)) := by
   have hB := hv.pageSize_pos
-  have hQ_pos : 0 < st.totalPages := by
-    unfold totalPages
-    cases s <;> omega
+  have hQ_pos : 0 < st.totalPages := by cases s <;> wram_omega
   have hQB : (st.totalPages - 1) * st.pageSize + st.pageSize = st.totalPages * st.pageSize := by
     rw [← Nat.add_one_mul, Nat.sub_add_cancel hQ_pos]
   refine ⟨fun t ht heq => ?_, fun p hplo hphi_p heq => ?_⟩
@@ -1760,10 +1758,8 @@ private theorem tickOne_demoteSwap_commit {st : PagePairState} {slack : ℕ} {s 
       rw [hpo_sw s (st.fullPages s - 1) (by omega), ite_eq_left rfl]
     · dsimp only [swapPhysPages]
       omega
-    · have hphi_le := hd.phi_le
-      unfold phi dev at hphi_le
-      dsimp only [swapPhysPages]
-      cases s <;> omega
+    · dsimp only [swapPhysPages]
+      cases s <;> wram_omega [hd.phi_le]
   refine ⟨⟨hv₁, hd.pageSize_ge, hjv₁, by omega, ?_, ?_⟩, rfl, rfl, fun side idx _ => ?_⟩
   · rw [ite_eq_right (by rintro ⟨⟩)]
     change 16 * st.phi + (st.pageSize + 1 - 0) ≤ 28 * st.pageSize + (slack - 1)

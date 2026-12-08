@@ -38,7 +38,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Tabulation
-import CslibFrontier.Tactic.WramOmega
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
@@ -46,6 +45,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.HaltsAt
 import Mathlib.Data.Nat.Bits
 import CslibFrontier.Tactic.LogSpace
 import CslibFrontier.Tactic.Space
+import CslibFrontier.Tactic.WramOmega
 import Mathlib.Data.Nat.Size
 
 /-!

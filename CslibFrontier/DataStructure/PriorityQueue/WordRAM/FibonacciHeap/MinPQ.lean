@@ -464,15 +464,14 @@ theorem owns_free_addr {n_max base idx : ℕ} (hidx : idx < n_max) :
 
 theorem notMem_fib_footprint_of_ge {n_max base a : ℕ} (ha : base + FibonacciHeap.space n_max ≤ a) :
     a ∉ (Block.mk base (FibonacciHeap.space n_max)).footprint := by
-  rw [Block.mem_footprint, Block.Owns]
-  dsimp only
-  omega
+  rw [Block.mem_footprint]
+  wram_omega
 
 theorem fib_footprint_subset {n_max base : ℕ} :
     (Block.mk base (FibonacciHeap.space n_max)).footprint ⊆
       (Block.mk base (space n_max)).footprint := by
   intro a ha
-  rw [Block.mem_footprint, Block.Owns] at ha ⊢
+  rw [Block.mem_footprint] at ha ⊢
   wram_omega
 
 theorem modifies_of_fib {n_max base : ℕ} {m₁ m₂ : ℕ → ℕ}

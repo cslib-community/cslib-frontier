@@ -844,9 +844,9 @@ theorem realizes_scanCircleNext :
     subst hew
     have hft := scanCircleLoopProg_ft hv hrnd hpa
     have := hv.uLeaf_add_nLeaf_lt_pow
-    dsimp only [Fits] at *
     first
       | omega
+      | wram_omega
       | exact hft.1
 
 /-- `scanCircleNextProg` leaves memory state unchanged. -/
@@ -1497,21 +1497,11 @@ private theorem elemTabRep_of_act_disjoint {X : ℕ} {env : MinimapScanEnv}
       readBitsAt env.elem.base.ctx.env.streamBase off width env.elem.base.ctx.env.w t.mem =
         readBitsAt env.elem.base.ctx.env.streamBase off width env.elem.base.ctx.env.w s.mem) :
     ElemTabRep env.elem t.mem := fun si' r' => by
-  have ha_disj := hv.elem_act_disjoint
   have hsi : si'.val < env.elem.base.chooseUn := by
     rw [hv.chooseUn_eq]
     exact si'.isLt
   obtain ⟨_, hhi, hend⟩ := env.elem.elemEntry_bounds hsi r'.isLt
-  have hle : env.elem.elemOff ≤
-      env.elem.elemOff + (si'.val * env.elem.base.ctx.env.nLeaf + r'.val) * env.elem.idBits :=
-    Nat.le_add_right _ _
-  rw [hdisj _ _ (by
-    dsimp only [DisjointIntervals, MinimapScanEnv.actEndBit] at ha_disj
-    rcases ha_disj with hle | hle
-    · left
-      omega
-    · right
-      omega)]
+  rw [hdisj _ _ (by wram_omega [hv.elem_act_disjoint])]
   exact helem si' r'
 
 private theorem setActBallsLoopProg_ft {X subIdx : ℕ} {env : MinimapScanEnv} {s : Memory.State}

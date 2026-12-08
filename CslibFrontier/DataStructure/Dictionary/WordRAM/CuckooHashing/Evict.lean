@@ -264,7 +264,7 @@ private theorem extractSeed_congr_of_block_footprint {base c_exp n_max U : ℕ} 
     extractSeed (hashBase base) c_exp n_max U (tableBits n_max) mem' =
       extractSeed (hashBase base) c_exp n_max U (tableBits n_max) mem :=
   extractSeed_congr_of_footprint fun a ha1 ha2 =>
-    hmem a (by simp only [Block.mem_footprint, Block.Owns]; wram_omega)
+    hmem a (by simp only [Block.mem_footprint]; wram_omega)
 
 theorem RepWithKeys.supported {w base c_exp n_max U V : ℕ} {ks : List (Fin U)}
     {s : Dictionary.State U} {x x' : Data 19}
@@ -1555,11 +1555,9 @@ theorem probeKeySteps_le {c_exp n_max U : ℕ}
 
 /-- `O(c_exp⁴) = O_{c_exp}(1)` worst-case step bound for `queryCode c_exp n_max`, independent of
 `n_max` and `U` whenever `U ≤ max n_max 4 ^ c_exp`. -/
-@[expose]
+@[expose, local wram_arith]
 def queryStepsBound (c_exp : ℕ) : ℕ :=
   2 * (evalHashBound c_exp + 36) + 31
-
-attribute [local wram_arith] queryStepsBound
 
 theorem querySteps_le {c_exp n_max U : ℕ}
     (hU : U ≤ max n_max 4 ^ c_exp) :

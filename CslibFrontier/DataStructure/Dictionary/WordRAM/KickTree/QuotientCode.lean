@@ -686,10 +686,7 @@ private theorem cubbyExp_le_seven_iterLog_two {c n_max : ℕ} (hth : kickThresho
     refine (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr ?_
     rw [Nat.pow_succ]
     omega
-  unfold cubbyExp
-  have h63 : 63 ≤ Nat.iterLog 2 n_max := by omega
-  have hle : Nat.iterLog 2 n_max ≤ max (Nat.iterLog 2 n_max) 1 := le_max_left _ _
-  exact ⟨h63, by omega⟩
+  exact ⟨by omega, by wram_omega [le_max_left (Nat.iterLog 2 n_max) 1]⟩
 
 /-- Large-regime iterated-log cubby bridge:
 `max (Nat.iterLog (cubbyKickDepth k + 1) (cubbySize n_max)) 1 ≤`

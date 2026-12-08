@@ -261,8 +261,8 @@ private theorem realizesBounded_compAppendTailReadGM :
     rcases d with ⟨⟨cp, metaBase⟩, b⟩
     obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hb_pos, hb, htail, hr_lt⟩ := h
     have hr_idx_lt : gmRIdx b < globalMetaLen N := gmRIdx_lt hb_pos hb
-    have hr_eq : 4 + (b + b + b) + 1 = gmRIdx b := by unfold gmRIdx; omega
-    have h1_lt : 1 < globalMetaLen N := by unfold globalMetaLen; omega
+    have hr_eq : 4 + (b + b + b) + 1 = gmRIdx b := by wram_omega
+    have h1_lt : 1 < globalMetaLen N := by wram_omega
     simp only [hr_eq, StateTransitionSpec.clientState, runClient_state_readCompGMGenProg] at *)
   all_goals try exact ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, by simp only [cpN_mk]; omega⟩
   all_goals exact fits_of_le_globalMetaLen_comp hb_pos hw hnU hU (by wram_omega)

@@ -369,9 +369,9 @@ theorem topoCode_spec (G : Graph) {w : ℕ} (hfit : Fits w G.wordBound) :
     (fun hn0 => List.eq_nil_of_length_eq_zero
       (by simp [topoWords, length_topologicalSort_finRange, hn0]))
     fun hN s ⟨hs_mem, _, hs_n, hs_r, _, _, _, hs_ord, _⟩ => ?_
-  set O := kOrdAddr 3 G.n G.m with hO_def
+  set O := kOrdAddr 3 G.n G.m
   set P := O + G.n with hP_def
-  have hP_fit : Fits w (P + G.n + 1) := hfit.of_le (by rw [hP_def, hO_def]; wram_omega)
+  have hP_fit : Fits w (P + G.n + 1) := by wram_omega
   have hlen : (topoWords G).length = G.n := by simp [topoWords, length_topologicalSort_finRange]
   refine WP.exists_execWithin ?_
   wram_call (forwardDFSCode_spec hN G.adj 3 G.m le_rfl (fits_top G hfit) hs_r hs_n
@@ -407,8 +407,8 @@ theorem sccCode_spec (G : Graph) {w : ℕ} (hfit : Fits w G.wordBound) :
     fun hN s ⟨hs_mem, _, hs_n, hs_r, hs_cur, hs_roff, hs_redge, hs_ord, hs_comp⟩ => ?_
   set C := kCompAddr 3 G.n G.m with hC_def
   set P := C - 1 with hP_def
-  have hC : C = P + 1 := by rw [hP_def, hC_def]; wram_omega
-  have hP_fit : Fits w (P + G.n + 1) := hfit.of_le (by rw [hP_def, hC_def]; wram_omega)
+  have hC : C = P + 1 := by wram_omega
+  have hP_fit : Fits w (P + G.n + 1) := by wram_omega
   have hlen : (sccWords G).length = G.n := by simp [sccWords]
   refine WP.exists_execWithin ?_
   wram_call (sccIndexCode_spec hN G.adj 3 G.m le_rfl (fits_top G hfit) hs_r hs_n hs_cur hs_roff

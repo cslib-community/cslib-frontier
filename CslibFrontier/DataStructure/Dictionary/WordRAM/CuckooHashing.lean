@@ -586,9 +586,7 @@ private theorem resampleAtBaseSteps_le_mul (c_exp n_max : ℕ) :
             (DoubleTabulation.provableC c_exp)
             (DoubleTabulation.provableD c_exp)
             (DoubleTabulation.provableB n_max) + 4 + 4
-      _ ≤ 10 * (S * 2 ^ DoubleTabulation.provableB n_max) + 63 := by
-          dsimp only [S]
-          wram_omega
+      _ ≤ 10 * (S * 2 ^ DoubleTabulation.provableB n_max) + 63 := by wram_omega
       _ ≤ 10 * (S * (8 * D)) + 63 * D := by omega
       _ = (80 * S + 63) * D := by ring
       _ ≤ rf * D := Nat.mul_le_mul_right D hfac
