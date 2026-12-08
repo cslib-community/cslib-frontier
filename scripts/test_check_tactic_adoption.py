@@ -3037,15 +3037,39 @@ class RuleTests(unittest.TestCase):
             ["stride-omega-bypass"],
         )
 
-        # Pattern B: variable-divisor div/mod reconstruction paired with div/mod support.
+        # Pattern B: variable-divisor div/mod reconstruction paired with div/mod support
+        # or forward closing tactic-level `omega`.
         p_divmod = (
             "theorem t (h : r < s) : (a * s + r) / s = a := by\n"
             "  rw [Nat.mul_comm, Nat.mul_add_div hs, Nat.div_eq_of_lt h, Nat.add_zero]\n"
         )
-        self.assertEqual(
-            rules("CslibFrontier/Algorithms/WordRAM/A.lean", HEADER + p_divmod),
-            ["stride-omega-bypass"],
+        p_divmod_om = (
+            "theorem t (r₁ r₂ k : ℕ) : r₁ = r₂ := by\n"
+            "  have h1 := Nat.div_add_mod r₁ (k + 1)\n"
+            "  have h2 := Nat.div_add_mod r₂ (k + 1)\n"
+            "  omega\n"
         )
+        p_divmod_same_om = (
+            "theorem t (u C : ℕ) : u = u := by\n"
+            "  have h1 := Nat.div_add_mod u C; omega\n"
+        )
+        p_shared_op = (
+            "theorem t : True := by\n"
+            "  have hmul : s * (v + 1) ≤ s * p := Nat.mul_le_mul_left s (by omega)\n"
+            "  have hstep : s * (v + 1) = s * v + s := Nat.mul_succ s v\n"
+            "  trivial\n"
+        )
+        for pos_name, pos_src in (
+            ("divmod_sup", p_divmod),
+            ("divmod_om", p_divmod_om),
+            ("divmod_same_om", p_divmod_same_om),
+            ("shared_op_a1", p_shared_op),
+        ):
+            self.assertEqual(
+                rules("CslibFrontier/Algorithms/WordRAM/A.lean", HEADER + pos_src),
+                ["stride-omega-bypass"],
+                pos_name,
+            )
 
         # Negative controls: non-WordRAM path, `nlinarith`/`ring`/`Nat.clog`/`Nat.pow_le_pow*`/`ℝ`,
         # bare two-sided `Nat.mul_le_mul`, `^` on mul/have line, `fits` on line, inline/multiline
@@ -3116,6 +3140,111 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(
             rules("CslibFrontier/Algorithms/WordRAM/A.lean", nested_stride_om, [(10, 10)]), []
         )
+
+        # Cross-goal pairing (`refine`, unbulleted `constructor`, `exact`) and sibling tuple fields
+        # must not pair Patterns A1, A2, or B (changed-line and full-file regressions).
+        pack_a2 = HEADER + (
+            "theorem relevantFactUnrelatedOmega (a b k n : ℕ) (hab : a ≤ b) (P : Prop)\n"  # 8
+            "    (pack : a * k ≤ b * k → n < n + 2 → P) : P := by\n"                      # 9
+            "  have hm := Nat.mul_le_mul_right k hab\n"                                    # 10
+            "  refine pack hm ?_\n"                                                        # 11
+            "  omega\n"                                                                    # 12
+        )
+        self.assertEqual(rules("CslibFrontier/Algorithms/WordRAM/A.lean", pack_a2, [(12, 12)]), [])
+        self.assertEqual(rules("CslibFrontier/Algorithms/WordRAM/A.lean", pack_a2), [])
+
+        pack_a1 = HEADER + (
+            "theorem relevantFactUnrelatedSuccMul (a b k n : ℕ) (hab : a ≤ b) (P : Prop)\n"  # 8
+            "    (pack : a * k ≤ b * k → (n + 1) * 3 = n * 3 + 3 → P) : P := by\n"          # 9
+            "  have hm := Nat.mul_le_mul_right k hab\n"                                      # 10
+            "  refine pack hm ?_\n"                                                          # 11
+            "  exact Nat.succ_mul n 3\n"                                                     # 12
+        )
+        self.assertEqual(rules("CslibFrontier/Algorithms/WordRAM/A.lean", pack_a1, [(12, 12)]), [])
+        self.assertEqual(rules("CslibFrontier/Algorithms/WordRAM/A.lean", pack_a1), [])
+
+        indep_a1 = HEADER + (
+            "theorem indepHaveA1 (a b k n : ℕ) (hab : a ≤ b) : True := by\n"  # 8
+            "  have hm := Nat.mul_le_mul_right k hab\n"                        # 9
+            "  have hs := Nat.succ_mul n 3\n"                                  # 10
+            "  trivial\n"                                                      # 11
+        )
+        self.assertEqual(rules("CslibFrontier/Algorithms/WordRAM/A.lean", indep_a1, [(10, 10)]), [])
+        self.assertEqual(rules("CslibFrontier/Algorithms/WordRAM/A.lean", indep_a1), [])
+
+        tuple_fields_a1 = HEADER + (
+            "theorem tupleFields : True := by\n"                                              # 8
+            "  refine ⟨h1, ⟨h2,\n"                                                            # 9
+            "    (Nat.mul_le_mul_left _ hcap0).trans hcap1,\n"                                # 10
+            "    hfit.of_le (by rw [Nat.add_one_mul]; omega)⟩, by omega⟩\n"                   # 11
+        )
+        self.assertEqual(
+            rules("CslibFrontier/Algorithms/WordRAM/A.lean", tuple_fields_a1, [(11, 11)]), []
+        )
+        self.assertEqual(rules("CslibFrontier/Algorithms/WordRAM/A.lean", tuple_fields_a1), [])
+
+        unbulleted_ctor = HEADER + (
+            "theorem ctorCrossGoal (hab : a ≤ b) : a * k ≤ b * k ∧ n < n + 2 := by\n"  # 8
+            "  have hm := Nat.mul_le_mul_right k hab\n"                                 # 9
+            "  constructor\n"                                                           # 10
+            "  exact hm\n"                                                              # 11
+            "  omega\n"                                                                 # 12
+        )
+        self.assertEqual(
+            rules("CslibFrontier/Algorithms/WordRAM/A.lean", unbulleted_ctor, [(12, 12)]), []
+        )
+        self.assertEqual(rules("CslibFrontier/Algorithms/WordRAM/A.lean", unbulleted_ctor), [])
+
+        pack_b = HEADER + (
+            "theorem divModCrossRefine (a s n : ℕ) (P : Prop)\n"                  # 8
+            "    (pack : s * (a / s) + a % s = a → n < n + 2 → P) : P := by\n"    # 9
+            "  have hd := Nat.div_add_mod a s\n"                                  # 10
+            "  refine pack hd ?_\n"                                               # 11
+            "  omega\n"                                                           # 12
+        )
+        self.assertEqual(rules("CslibFrontier/Algorithms/WordRAM/A.lean", pack_b, [(12, 12)]), [])
+        self.assertEqual(rules("CslibFrontier/Algorithms/WordRAM/A.lean", pack_b), [])
+
+        # Pattern B (`divmod`) must not pair with nested `have ... := by omega`, inline
+        # `(by omega)`, or backward `omega`.
+        divmod_nested_om = HEADER + (
+            "theorem t (a s n : ℕ) : True := by\n"        # 8
+            "  have hd := Nat.div_add_mod a s\n"          # 9
+            "  have unrelated : n < n + 2 := by omega\n"  # 10
+            "  trivial\n"                                 # 11
+        )
+        self.assertEqual(
+            rules("CslibFrontier/Algorithms/WordRAM/A.lean", divmod_nested_om, [(10, 10)]), []
+        )
+        self.assertEqual(rules("CslibFrontier/Algorithms/WordRAM/A.lean", divmod_nested_om), [])
+
+        divmod_backward_om = HEADER + (
+            "theorem t (u r C : ℕ) : u = u := by\n"
+            "  have hsub : r < C := by omega\n"
+            "  have hdiv := Nat.div_add_mod u C\n"
+            "  linarith\n"
+        )
+        self.assertEqual(rules("CslibFrontier/Algorithms/WordRAM/A.lean", divmod_backward_om), [])
+
+        divmod_inline_om = HEADER + (
+            "theorem t (h : a ≤ b) : True := by\n"
+            "  have hgt := (Nat.le_div_iff_mul_le hpos).mpr h\n"
+            "  exact ⟨by simp; omega⟩\n"
+        )
+        self.assertEqual(rules("CslibFrontier/Algorithms/WordRAM/A.lean", divmod_inline_om), [])
+
+        # Same-line `; omega` must reject depth-0 `have`/`by`/goal-changing tactics before `; omega`.
+        same_line_have_by = HEADER + (
+            "theorem t (hab : a ≤ b) : True := by\n"
+            "  have hm := Nat.mul_le_mul_right k hab; have h2 : n < n + 2 := by simp; omega\n"
+            "  trivial\n"
+        )
+        same_line_refine = HEADER + (
+            "theorem t (hab : a ≤ b) : P := by\n"
+            "  have hm := Nat.mul_le_mul_right k hab; refine pack hm ?_; omega\n"
+        )
+        self.assertEqual(rules("CslibFrontier/Algorithms/WordRAM/A.lean", same_line_have_by), [])
+        self.assertEqual(rules("CslibFrontier/Algorithms/WordRAM/A.lean", same_line_refine), [])
         neg_sibling = (
             "theorem t : True ∧ True := by\n"
             "  constructor\n"

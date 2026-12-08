@@ -117,11 +117,13 @@ Detected rules:
 23. `stride-omega-bypass`: in `WordRAM` theorem/lemma bodies not invoking `stride_omega` (outside
     the `StrideOmega` closure and `CslibFrontier/Tactic/`, excluding `nlinarith`/`ring`/`Nat.clog`/
     `Nat.log`/`Nat.pow_{add,clog,log,le_pow*,lt_pow*}`/`Real`/`ℝ`), manual single-sided strided
-    product arithmetic (`Nat.mul_{le,lt}_mul_{left,right,of_pos_left,of_pos_right}` paired
-    in-branch with `Nat.{succ_mul,mul_succ,add_one_mul,mul_add_one}`, or a `have` without `^`
-    followed in-branch by a closing `omega`) or variable-divisor `div`/`mod` reconstruction
+    product arithmetic (`Nat.mul_{le,lt}_mul_{left,right,of_pos_left,of_pos_right}` paired on the
+    same goal—without crossing goal-selection/splitting tactics or tuple separators—and linked to
+    `Nat.{succ_mul,mul_succ,add_one_mul,mul_add_one}`, or a `have` without `^` followed on the same
+    goal by a closing tactic-level `omega`) or variable-divisor `div`/`mod` reconstruction
     (`Nat.{div_add_mod,mul_add_div,add_mul_div_*,mul_add_mod,div_lt_of_lt_mul,lt_div_iff_mul_lt,
-    le_div_iff_mul_le}`) paired in-branch with `div`/`mod` support or `omega`.
+    le_div_iff_mul_le}`) paired on the same goal with `div`/`mod` support or a forward closing
+    tactic-level `omega`.
 24. `growth-poly-bypass`: >= 2 `PolyBounded.*` combinator calls (or 1 paired in-branch with a
     lowercase/expression dot-notation `.{add,mul,pow,mono,max,comp}` call) in a theorem/lemma body
     outside the `growth_poly` closure, `.../ResourceBounds/Polynomial/`, and
@@ -860,11 +862,45 @@ _STRIDE_DIVMOD_RE = re.compile(
     r"div_lt_of_lt_mul|lt_div_iff_mul_lt|le_div_iff_mul_le)(?![A-Za-z0-9_'])"
 )
 _STRIDE_DIVMOD_SUP_RE = re.compile(
-    r"\b(?:Nat\.div_eq_of_lt|Nat\.mod_lt|Nat\.mul_comm|mul_comm|omega)(?![A-Za-z0-9_'])"
+    r"\b(?:Nat\.div_eq_of_lt|Nat\.mod_lt|Nat\.mul_comm|mul_comm)(?![A-Za-z0-9_'])"
 )
 _STRIDE_CLOSING_SEMI_OMEGA_RE = re.compile(r"(?:;|<;>)[ \t]*omega(?![A-Za-z0-9_'])[ \t]*$")
 _STRIDE_SAME_LINE_OMEGA_RE = re.compile(r"(?:;|<;>)[ \t]*(?:·[ \t]*)?omega(?![A-Za-z0-9_'])")
 _STRIDE_HAVE_RE = re.compile(r"(?<![A-Za-z0-9_'])have(?![A-Za-z0-9_'])")
+_STRIDE_GOAL_STEP_NAMES = (
+    r"refine'|refine|constructor|constructors|exact|apply|eapply|cases|rcases|induction|"
+    r"split_ifs|split|left|right|use|exists|ext|funext|focus|all_goals|any_goals|swap|"
+    r"rotate_left|rotate_right|pick_goal|case|next|by_cases|by_contra|exfalso|suffices|"
+    r"wram_exec|wram_call|trivial|rfl|assumption|contradiction|decide|omega|linarith|"
+    r"nlinarith|norm_num|ring|simpa"
+)
+_STRIDE_GOAL_BOUNDARY_RE = re.compile(
+    rf"^[ \t]*(?:·[ \t]*)?(?:{_STRIDE_GOAL_STEP_NAMES})(?![A-Za-z0-9_'])"
+)
+_STRIDE_INLINE_GOAL_BOUNDARY_RE = re.compile(
+    rf"(?:;|<;>)[ \t]*(?:·[ \t]*)?(?:{_STRIDE_GOAL_STEP_NAMES})(?![A-Za-z0-9_'])"
+)
+_STRIDE_HAVE_BINDER_RE = re.compile(
+    r"(?<![A-Za-z0-9_'])have[ \t]+(?:([A-Za-z_][A-Za-z0-9_']*)[ \t]*(?::|:=|\(|\{)|(?::|:=))"
+)
+_STRIDE_GOAL_RW_RE = re.compile(
+    r"^[ \t]*(?:·[ \t]*)?(?:rw|erw|simp(?:\s+only)?|dsimp(?:\s+only)?|simpa(?:\s+only)?)"
+    r"(?![A-Za-z0-9_'])"
+)
+_STRIDE_AT_RE = re.compile(r"(?<![A-Za-z0-9_'])at(?![A-Za-z0-9_'])")
+_STRIDE_IDENT_RE = re.compile(r"\b[A-Za-z][A-Za-z0-9_']*\b")
+_STRIDE_OPERAND_STOPWORDS = frozenset({
+    "Nat", "Fin", "Int", "Bool", "Prop", "True", "False", "Type", "Unit",
+    "have", "let", "set", "by", "rw", "erw", "simp", "only", "dsimp", "simpa",
+    "using", "exact", "apply", "refine", "at", "this", "from", "show", "fun",
+    "omega", "linarith", "nlinarith", "norm_num", "ring", "decide", "rfl", "trivial",
+    "mul_le_mul_left", "mul_le_mul_right", "mul_le_mul_of_pos_left", "mul_le_mul_of_pos_right",
+    "mul_lt_mul_left", "mul_lt_mul_right", "mul_lt_mul_of_pos_left", "mul_lt_mul_of_pos_right",
+    "succ_mul", "mul_succ", "add_one_mul", "mul_add_one", "mul_comm", "add_comm",
+    "succ_le_of_lt", "le_of_lt", "lt_of_lt_of_le", "le_trans", "trans", "symm",
+    "mp", "mpr", "val", "isLt", "of_le", "of_lt", "succ", "zero", "one", "add", "mul",
+    "sub", "div", "mod", "le", "lt", "eq", "ne", "pos", "succ_pos", "zero_le",
+})
 
 # Rule 24: growth-poly-bypass
 _GP_IMPORT_RE = re.compile(
@@ -999,7 +1035,7 @@ def _is_closing_omega_line(line: str) -> bool:
     """Return True if `line` is a standalone `omega` or top-level tactic ending with `; omega`."""
     if _STANDALONE_OMEGA_RE.match(line):
         return True
-    if _STRIDE_HAVE_RE.search(line):
+    if _STRIDE_HAVE_RE.search(line) or _STRIDE_GOAL_BOUNDARY_RE.match(line):
         return False
     m = _STRIDE_CLOSING_SEMI_OMEGA_RE.search(line)
     if m is None:
@@ -1007,6 +1043,8 @@ def _is_closing_omega_line(line: str) -> bool:
     prefix = line[:m.start()]
     depths = _bracket_depths(prefix)
     if any(depths[bm.start()] == 0 for bm in _BY_TOKEN_RE.finditer(prefix)):
+        return False
+    if any(depths[gm.start()] == 0 for gm in _STRIDE_INLINE_GOAL_BOUNDARY_RE.finditer(prefix)):
         return False
     depth = 0
     for ch in prefix:
@@ -1019,18 +1057,167 @@ def _is_closing_omega_line(line: str) -> bool:
     return depth == 0
 
 
-def _has_same_line_closing_omega(tail: str) -> bool:
-    """Return True if `tail` has a top-level `; omega` / `<;> omega` (not inside `(...)`)."""
+def _has_same_line_closing_omega(line: str, match_col_end: int) -> bool:
+    """Return True if `line[match_col_end:]` has a top-level `; omega` / `<;> omega` on the same goal.
+
+    Rejects matches inside brackets or across a depth-0 `by`, `have`, comma, or goal-changing
+    tactic on the same line.
+    """
+    if _STRIDE_GOAL_BOUNDARY_RE.match(line):
+        return False
+    init_stack: list[str] = []
+    for ch in line[:match_col_end]:
+        if ch in "([⟨{":
+            init_stack.append(ch)
+        elif ch in ")]⟩}":
+            if not init_stack:
+                return False
+            init_stack.pop()
+    tail = line[match_col_end:]
     for m in _STRIDE_SAME_LINE_OMEGA_RE.finditer(tail):
-        depth = 0
-        for ch in tail[:m.start()]:
+        prefix = tail[:m.start()]
+        stack = list(init_stack)
+        depths: list[int] = []
+        ok = True
+        for ch in prefix:
+            depths.append(len(stack))
             if ch in "([⟨{":
-                depth += 1
+                stack.append(ch)
             elif ch in ")]⟩}":
-                depth = max(0, depth - 1)
-        if depth == 0:
-            return True
+                if not stack:
+                    ok = False
+                    break
+                stack.pop()
+            elif ch == "," and len(stack) == 0:
+                ok = False
+                break
+        if not ok or len(stack) != 0:
+            continue
+        if any(depths[bm.start()] == 0 for bm in _BY_TOKEN_RE.finditer(prefix)):
+            continue
+        if any(depths[hm.start()] == 0 for hm in _STRIDE_HAVE_RE.finditer(prefix)):
+            continue
+        if any(depths[gm.start()] == 0 for gm in _STRIDE_INLINE_GOAL_BOUNDARY_RE.finditer(prefix)):
+            continue
+        return True
     return False
+
+
+def _stride_same_goal_within(
+    tb_body: str,
+    syntax_lines: list[str],
+    ln_a: int,
+    pos_a: int,
+    ln_b: int,
+    pos_b: int,
+    max_dist: int,
+) -> bool:
+    """Whether two `stride-omega-bypass` matches lie on the same goal within `max_dist` lines.
+
+    Extends `_same_branch_within(..., stop_on_calc=True)` by rejecting intervening
+    goal-selection/splitting/closing tactics (`refine`, `constructor`, `exact`, etc.) and
+    separating top-level or tuple-field commas (outside `[...]`).
+    """
+    if not _same_branch_within(syntax_lines, ln_a, ln_b, max_dist, stop_on_calc=True):
+        return False
+    if (ln_a, pos_a) <= (ln_b, pos_b):
+        lo, p_lo, hi, p_hi = ln_a, pos_a, ln_b, pos_b
+    else:
+        lo, p_lo, hi, p_hi = ln_b, pos_b, ln_a, pos_a
+    # Track exact bracket nesting from start of theorem body up to `p_lo`, then scan `p_lo..p_hi`.
+    stack: list[str] = []
+    for ch in tb_body[:p_lo]:
+        if ch in "([⟨{":
+            stack.append(ch)
+        elif ch in ")]⟩}":
+            if stack:
+                stack.pop()
+    base_depth = len(stack)
+    span = tb_body[p_lo:p_hi]
+    at_outer_level: list[bool] = []
+    for ch in span:
+        outer = len(stack) <= base_depth
+        at_outer_level.append(outer)
+        if ch in "([⟨{":
+            stack.append(ch)
+        elif ch in ")]⟩}":
+            if stack:
+                stack.pop()
+            if len(stack) < base_depth:
+                base_depth = len(stack)
+        elif ch == "," and outer and (not stack or stack[-1] != "["):
+            return False
+    for gm in _STRIDE_INLINE_GOAL_BOUNDARY_RE.finditer(span):
+        if at_outer_level[gm.start()]:
+            return False
+    if lo < hi:
+        # If `lo` (or the statement head of which `lo` is a continuation) is a goal-closing or
+        # goal-splitting tactic and `hi` is not indented as a continuation of that statement, they
+        # are on different goals (e.g. `exact ...` or `refine\n  pack (...) ?_` then `omega`).
+        stmt_head = lo
+        blk_ind = _tactic_block_indent(syntax_lines, lo)
+        while stmt_head > 1 and _indent_of(syntax_lines[stmt_head - 1]) > blk_ind:
+            stmt_head -= 1
+            while stmt_head > 1 and not syntax_lines[stmt_head - 1].strip():
+                stmt_head -= 1
+        if (
+            _STRIDE_GOAL_BOUNDARY_RE.match(syntax_lines[stmt_head - 1])
+            and _indent_of(syntax_lines[hi - 1]) <= _indent_of(syntax_lines[stmt_head - 1])
+        ):
+            return False
+        for mid in range(lo + 1, hi):
+            if _STRIDE_GOAL_BOUNDARY_RE.match(syntax_lines[mid - 1]):
+                return False
+    return True
+
+
+def _stride_extract_operands(stmt: str) -> set[str]:
+    """Extract non-trivial operand identifiers from a `stride-omega-bypass` line/statement."""
+    cleaned = _STRIDE_HAVE_BINDER_RE.sub("have ", stmt, count=1)
+    return {
+        tok
+        for tok in _STRIDE_IDENT_RE.findall(cleaned)
+        if tok not in _STRIDE_OPERAND_STOPWORDS
+    }
+
+
+def _stride_a1_linked(
+    syntax_lines: list[str],
+    mln: int,
+    sln: int,
+    has_have_same: bool,
+    has_have_prev: bool,
+) -> bool:
+    """Return True if Pattern A1 (`mul_le_mul_*` and `succ_mul`/`mul_succ`) are linked."""
+    if mln == sln:
+        return True
+    lo, hi = (mln, sln) if mln < sln else (sln, mln)
+    ind_lo = _indent_of(syntax_lines[lo - 1])
+    if all(
+        syntax_lines[k - 1].strip() and _indent_of(syntax_lines[k - 1]) > ind_lo
+        for k in range(lo + 1, hi + 1)
+    ) and not any(
+        _BY_TOKEN_RE.search(syntax_lines[k - 1]) for k in range(lo, hi)
+    ):
+        return True
+    s_line = syntax_lines[sln - 1]
+    if has_have_same or has_have_prev:
+        have_line = syntax_lines[mln - 1] if has_have_same else syntax_lines[mln - 2]
+        hm = _STRIDE_HAVE_BINDER_RE.search(have_line)
+        if hm is not None:
+            hname = hm.group(1) or "this"
+            if hname != "_" and re.search(
+                rf"(?<![A-Za-z0-9_']){re.escape(hname)}(?![A-Za-z0-9_'])", s_line
+            ):
+                return True
+    if _STRIDE_GOAL_RW_RE.match(s_line) and not _STRIDE_AT_RE.search(s_line):
+        return True
+    m_stmt = (
+        syntax_lines[mln - 2] + "\n" + syntax_lines[mln - 1]
+        if has_have_prev
+        else syntax_lines[mln - 1]
+    )
+    return bool(_stride_extract_operands(m_stmt) & _stride_extract_operands(s_line))
 
 
 # --- Data types & helpers -----------------------------------------------------------------------
@@ -4301,44 +4488,36 @@ def scan_file(
                         and not _STRIDE_EXCL_RE.search(decl_syntax)
                     ):
                         mul_hits = [
-                            (_line_of(starts, body_abs + m.start()), m.end())
+                            (_line_of(starts, body_abs + m.start()), m.start(), m.end())
                             for m in _STRIDE_MUL_RE.finditer(tb_body)
                         ]
-                        succ_lines = [
-                            _line_of(starts, body_abs + m.start())
+                        succ_hits = [
+                            (_line_of(starts, body_abs + m.start()), m.start())
                             for m in _STRIDE_SUCC_MUL_RE.finditer(tb_body)
                         ]
-                        dm_lines = [
-                            _line_of(starts, body_abs + m.start())
+                        dm_hits = [
+                            (_line_of(starts, body_abs + m.start()), m.start(), m.end())
                             for m in _STRIDE_DIVMOD_RE.finditer(tb_body)
                         ]
-                        dm_sup_lines = [
-                            _line_of(starts, body_abs + m.start())
+                        dm_sup_hits = [
+                            (_line_of(starts, body_abs + m.start()), m.start())
                             for m in _STRIDE_DIVMOD_SUP_RE.finditer(tb_body)
                         ]
-                        closing_om_lines = [
-                            body_first_line + b_idx
+                        closing_om_hits = [
+                            (
+                                body_first_line + b_idx,
+                                max(0, starts[body_first_line + b_idx - 1] - body_abs)
+                                + max(0, ln_txt.rfind("omega")),
+                            )
                             for b_idx, ln_txt in enumerate(body_lines)
                             if "omega" in ln_txt and _is_closing_omega_line(ln_txt)
                         ]
                         st_hit_ln: int | None = None
                         st_kind = ""
-                        for mln, mend in mul_hits:
+                        for mln, mstart, mend in mul_hits:
                             m_line = syntax_lines[mln - 1]
                             if _FITS_TACTIC_CALL_RE.search(m_line):
                                 continue
-                            near_succ = [
-                                sln for sln in succ_lines
-                                if _same_branch_within(
-                                    syntax_lines, mln, sln, 4, stop_on_calc=True
-                                )
-                            ]
-                            if near_succ and any(
-                                _line_in_ranges(ln, changed_ranges) for ln in (mln, *near_succ)
-                            ):
-                                st_hit_ln = mln
-                                st_kind = "strided product monotonicity + `succ_mul`/`mul_succ`"
-                                break
                             has_have_same = bool(_STRIDE_HAVE_RE.search(m_line))
                             has_have_prev = (
                                 not has_have_same
@@ -4348,19 +4527,34 @@ def scan_file(
                                     syntax_lines, mln - 1, mln, 1, stop_on_calc=True
                                 )
                             )
+                            near_succ = [
+                                sln for sln, sstart in succ_hits
+                                if _stride_same_goal_within(
+                                    tb_body, syntax_lines, mln, mstart, sln, sstart, 4
+                                )
+                                and _stride_a1_linked(
+                                    syntax_lines, mln, sln, has_have_same, has_have_prev
+                                )
+                            ]
+                            if near_succ and any(
+                                _line_in_ranges(ln, changed_ranges) for ln in (mln, *near_succ)
+                            ):
+                                st_hit_ln = mln
+                                st_kind = "strided product monotonicity + `succ_mul`/`mul_succ`"
+                                break
                             has_pow_on_have = "^" in m_line or (
                                 has_have_prev and "^" in syntax_lines[mln - 2]
                             )
                             if (has_have_same or has_have_prev) and not has_pow_on_have:
                                 near_om = [
-                                    oln for oln in closing_om_lines
+                                    oln for oln, opos in closing_om_hits
                                     if oln > mln
-                                    and _same_branch_within(
-                                        syntax_lines, mln, oln, 3, stop_on_calc=True
+                                    and _stride_same_goal_within(
+                                        tb_body, syntax_lines, mln, mstart, oln, opos, 3
                                     )
                                 ]
-                                same_line_tail = tb_body[mend:].split("\n", 1)[0]
-                                has_same_om = _has_same_line_closing_omega(same_line_tail)
+                                m_col_end = body_abs + mend - starts[mln - 1]
+                                has_same_om = _has_same_line_closing_omega(m_line, m_col_end)
                                 if (
                                     near_om
                                     and any(
@@ -4373,20 +4567,35 @@ def scan_file(
                                     st_hit_ln = mln
                                     st_kind = "strided product `have` + `omega`"
                                     break
-                        if st_hit_ln is None and dm_lines:
-                            for dln in dm_lines:
+                        if st_hit_ln is None and dm_hits:
+                            for dln, dstart, dend in dm_hits:
                                 d_line = syntax_lines[dln - 1]
                                 if "^" in d_line or _FITS_TACTIC_CALL_RE.search(d_line):
                                     continue
                                 near_dm_sup = [
-                                    sln for sln in dm_sup_lines
-                                    if _same_branch_within(
-                                        syntax_lines, dln, sln, 5, stop_on_calc=True
+                                    sln for sln, sstart in dm_sup_hits
+                                    if _stride_same_goal_within(
+                                        tb_body, syntax_lines, dln, dstart, sln, sstart, 5
                                     )
                                 ]
-                                if near_dm_sup and any(
-                                    _line_in_ranges(ln, changed_ranges)
-                                    for ln in (dln, *near_dm_sup)
+                                near_dm_om = [
+                                    oln for oln, opos in closing_om_hits
+                                    if oln > dln
+                                    and _stride_same_goal_within(
+                                        tb_body, syntax_lines, dln, dstart, oln, opos, 5
+                                    )
+                                ]
+                                d_col_end = body_abs + dend - starts[dln - 1]
+                                has_same_dm_om = _has_same_line_closing_omega(d_line, d_col_end)
+                                dm_partners = (*near_dm_sup, *near_dm_om)
+                                if (
+                                    dm_partners
+                                    and any(
+                                        _line_in_ranges(ln, changed_ranges)
+                                        for ln in (dln, *dm_partners)
+                                    )
+                                ) or (
+                                    has_same_dm_om and _line_in_ranges(dln, changed_ranges)
                                 ):
                                     st_hit_ln = dln
                                     st_kind = "variable-divisor `div`/`mod` arithmetic"
