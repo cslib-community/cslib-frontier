@@ -7,7 +7,7 @@ Authors: Erik Demaine, OpenAI
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Converse
 import CslibFrontier.Foundations.Geometry.Polygonal.NoncrossingOrder
 import Lean.Util.CollectAxioms
-import Batteries.Tactic.Lint
+import Batteries.Linter
 
 /-!
 Stored-declaration audit of every new library module in the finite polygonal converse.
@@ -17,7 +17,7 @@ are checked on the same complete module list. Imported dependencies and executab
 regression-test scaffolding are outside this scoped audit.
 -/
 
-open Lean Elab Command Batteries.Tactic.Lint in
+open Lean Elab Command Batteries.Linter in
 run_cmd do
   let env := (← getEnv).setExporting false
   let targets : List Name :=

@@ -163,14 +163,13 @@ theorem computableInPolyTime_polyMulLinear {γ : Type} {encIn : γ ↪ List Bool
       (.binary_mod' (by polytime) (by polytime)) hq hzip
   simpa only [polyMulLinear] using hzero.ite_decide (ComputableInPolyTime.const []) hmap
 
-/-- Iterated `polyMulLinear` over a computed list `cs` starting from a `< q`-bounded list `init`
-is computable in polynomial time. -/
+/-- Iterated `polyMulLinear` over a computed list `cs` starting from `init` is computable in
+polynomial time. -/
 theorem computableInPolyTime_foldl_polyMulLinear {γ : Type} {encIn : γ ↪ List Bool}
     {q : γ → ℕ} {cs init : γ → List ℕ}
     (hq : ComputableInPolyTime q encIn encNat)
     (hcs : ComputableInPolyTime cs encIn (encList encNat))
-    (hinit : ComputableInPolyTime init encIn (encList encNat))
-    (hinit_lt : ∀ a, ∀ x ∈ init a, x < q a) :
+    (hinit : ComputableInPolyTime init encIn (encList encNat)) :
     ComputableInPolyTime
       (fun a => (cs a).foldl (fun acc c => polyMulLinear (q a) c acc) (init a))
       encIn (encList encNat) := by
@@ -185,20 +184,30 @@ theorem computableInPolyTime_foldl_polyMulLinear {γ : Type} {encIn : γ ↪ Lis
   have hinitPoly : PolyBounded (fun a => (encIn a).length) fun a => (init a).length :=
     hinit.polyBounded_length.mono fun a => length_le_length_encList encNat (init a)
   have hSize : PolyBounded (fun a => (encIn a).length)
-      fun a => ((init a).length + (cs a).length) * (2 * (encNat (q a)).length + 1) :=
-    (hinitPoly.add hcsPoly).mul (((PolyBounded.const 2).mul hqPoly).add (.const 1))
+      fun a => (encList encNat (init a)).length +
+        ((init a).length + (cs a).length) * (2 * (encNat (q a)).length + 1) :=
+    hinit.polyBounded_length.add ((hinitPoly.add hcsPoly).mul
+      (((PolyBounded.const 2).mul hqPoly).add (.const 1)))
   exact (ComputableInPolyTime.foldlWith_spec
     (step := fun q acc c => polyMulLinear q c acc) hq hcs hinit hstep
-    (fun a pre acc => acc.length ≤ (init a).length + pre.length ∧ ∀ x ∈ acc, x < q a)
-    (fun a => ⟨Nat.le_add_right _ _, hinit_lt a⟩)
-    (fun a pre acc c _ ⟨hlen, _⟩ => by
+    (fun a pre acc =>
+      (pre = [] ∧ acc = init a) ∨
+        (acc.length ≤ (init a).length + pre.length ∧ ∀ x ∈ acc, x < q a))
+    (fun a => Or.inl ⟨rfl, rfl⟩)
+    (fun a pre acc c _ hinv => by
+      have hlen : acc.length ≤ (init a).length + pre.length := by
+        rcases hinv with ⟨rfl, rfl⟩ | ⟨hlen, _⟩
+        · exact Nat.le_add_right _ _
+        · exact hlen
       have hlen' := length_polyMulLinear_le (q a) c acc
       simp only [List.length_append, List.length_singleton]
-      exact ⟨by omega, fun x hx => mem_polyMulLinear_lt hx⟩)
+      exact Or.inr ⟨by omega, fun x hx => mem_polyMulLinear_lt hx⟩)
     hSize
-    fun a pre acc hpre ⟨hlen, hlt⟩ =>
-      length_encList_le_mul encNat (hlen.trans (Nat.add_le_add_left hpre.length_le _))
-        fun x hx => length_encNat_mono (hlt x hx).le).1
+    fun a pre acc hpre hinv => by
+      rcases hinv with ⟨_, rfl⟩ | ⟨hlen, hlt⟩
+      · exact Nat.le_add_right _ _
+      · exact (length_encList_le_mul encNat (hlen.trans (Nat.add_le_add_left hpre.length_le _))
+          fun x hx => length_encNat_mono (hlt x hx).le).trans (Nat.le_add_left _ _)).1
 
 /-- Evaluate a little-endian polynomial `coeffs` in `F.Carrier d` from a table `powersWords` of
 encoded generator powers `[g₀, x • g₀, …]`, clamping intermediate lengths above `cap`. -/

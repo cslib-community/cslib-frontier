@@ -102,7 +102,7 @@ public section
 
 namespace Turing.MultiTapePTM
 
-open Cslib.Circuits.Frontier MultiTapeNTM.ChoiceTable
+open Cslib.Circuits.Frontier
 
 variable {k q : ℕ} {State : Type}
 
@@ -585,7 +585,7 @@ theorem contraction_blockNetwork [Fintype State] (hq : 0 < q) :
     · have hσ' := (forall_intervalHolds_trueLetters_iff y).mp hall
       rw [ite_eq_left hall, one_mul, hlast, acceptWeight]
       refine if_congr ?_ rfl rfl
-      rw [Cfg.blockControl, OutputTrack.ofWord_eq_accept_iff, runClosedCoins_eq, hσ']
+      rw [Cfg.blockControl, OutputSummary.ofList_eq_accept_iff, runClosedCoins_eq, hσ']
       exact (and_iff_left rfl).symm
     · have hσ' := fun h => hall ((forall_intervalHolds_trueLetters_iff y).mpr h)
       rw [ite_eq_right hall, zero_mul]

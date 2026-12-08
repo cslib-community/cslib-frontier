@@ -307,7 +307,8 @@ theorem spaceBound_answerStep (g : List Bool → Bool) {inputSize steps : ℕ}
     exacts [h.step _ _ _, h.receive _ _ _ (by simp)]
 
 omit [Finite Control] [Fintype Operation] in
-private theorem spaceBound_iterate_answerStep (g : List Bool → Bool) (input : List Bool) (i : ℕ) :
+/-- Iterated `answerStep` against a one-bit oracle satisfies `FiniteConfig.SpaceBound`. -/
+theorem spaceBound_iterate_answerStep (g : List Bool → Bool) (input : List Bool) (i : ℕ) :
     FiniteConfig.SpaceBound input.length i 1
       ((machine.answerStep fun q => [g q.2])^[i] (FiniteConfig.init machine.initial input)) := by
   induction i with

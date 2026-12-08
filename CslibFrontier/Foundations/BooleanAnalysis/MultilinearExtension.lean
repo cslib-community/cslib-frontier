@@ -31,6 +31,7 @@ Its total degree is at most the dimension.
 * `Cslib.BitString.eval_multilinearExtension`: the extension agrees with the function on the cube.
 * `Cslib.BitString.eval_multilinearExtension_eq_sum`: the extension at any point, in the indicator
   basis.
+* `Cslib.BitString.eval_multilinearExtension_fin_succ`: splitting off the first variable.
 * `Cslib.BitString.totalDegree_multilinearExtension_le`: its total degree is at most the
   dimension.
 * `Cslib.BitString.indicatorPoly_mem_restrictDegree`,
@@ -89,6 +90,19 @@ indicator polynomials. -/
 theorem eval_multilinearExtension_eq_sum [Fintype ι] [DecidableEq ι] (g : (ι → Bool) → R)
     (z : ι → R) : eval z (multilinearExtension g) = ∑ a, g a * eval z (indicatorPoly a) := by
   simp [multilinearExtension]
+
+/-- **Splitting off the first variable**: the multilinear extension in `n + 1` variables is the
+combination, with weights `1 - y 0` and `y 0`, of the multilinear extensions of the two halves of
+the function. -/
+theorem eval_multilinearExtension_fin_succ {n : ℕ} (g : (Fin (n + 1) → Bool) → R)
+    (y : Fin (n + 1) → R) :
+    eval y (multilinearExtension g) =
+      (1 - y 0) * eval (Fin.tail y) (multilinearExtension fun z => g (Fin.cons false z)) +
+        y 0 * eval (Fin.tail y) (multilinearExtension fun z => g (Fin.cons true z)) := by
+  simp only [eval_multilinearExtension_eq_sum, eval_indicatorPoly_apply]
+  rw [← (Fin.consEquiv fun _ : Fin (n + 1) => Bool).sum_comp, Fintype.sum_prod_type,
+    Fintype.sum_bool, add_comm]
+  simp [Fin.prod_univ_succ, Finset.mul_sum, Fin.tail, mul_left_comm]
 
 /-- The multilinear extension agrees with the function on the cube. -/
 theorem eval_multilinearExtension [Fintype ι] [DecidableEq ι] (g : (ι → Bool) → R)

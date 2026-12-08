@@ -10,13 +10,8 @@ module
 public import CslibFrontier.Computability.Interactive.Debate.Machine
 import CslibFrontier.Computability.Interactive.Debate.Attack
 public import CslibFrontier.Probability.PMF.Coin
-import CslibFrontier.Foundations.Analysis.ENNRealNatDiv
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
-import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -170,36 +165,6 @@ theorem stepLaw_twoBlockMachine_pair (O : TwoBlockQuery → PMF Bool) {bits : Li
 
 /-! ### The law of the run -/
 
-/-- Transcripts of `n` steps have length `n`. -/
-private theorem length_of_mem_support_transcript (M : Machine TwoBlockQuery)
-    (O : TwoBlockQuery → PMF Bool) :
-    ∀ n, ∀ bits ∈ (OracleComp.evalWith (sumHandler ProbComp.unifOracle O)
-      (M.transcript n)).support, bits.length = n
-  | 0 => by
-    intro bits hbits
-    have : bits = [] := by simpa [Machine.transcript] using hbits
-    rw [this]; rfl
-  | n + 1 => by
-    intro bits hbits
-    simp only [Machine.transcript, OracleComp.evalWith_bind, OracleComp.evalWith_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hbits
-    obtain ⟨prev, hprev, bit, -, rfl⟩ := hbits
-    rw [List.length_cons, length_of_mem_support_transcript M O n prev hprev]
-
-/-- A statistic of the transcript after one more step, from a statistic of the transcript
-before it. -/
-private theorem map_transcript_succ (M : Machine TwoBlockQuery) (O : TwoBlockQuery → PMF Bool)
-    (n : ℕ) {β γ : Type} (f : List Bool → β) (g : List Bool → γ) (κ : γ → PMF β)
-    (h : ∀ bits : List Bool, bits.length = n →
-      (M.stepLaw O bits).map (fun bit => f (bit :: bits)) = κ (g bits)) :
-    (OracleComp.evalWith (sumHandler ProbComp.unifOracle O) (M.transcript (n + 1))).map f =
-      ((OracleComp.evalWith (sumHandler ProbComp.unifOracle O) (M.transcript n)).map g).bind κ := by
-  simp only [Machine.transcript, OracleComp.evalWith_bind, OracleComp.evalWith_pure,
-    Machine.evalWith_next, PMF.map_bind, PMF.bind_map, PMF.pure_map]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun bits hbits => ?_
-  rw [Function.comp_apply, ← h bits (length_of_mem_support_transcript M O n bits hbits)]
-  rfl
-
 /-- The law of the last bit of a block of `j + 1` steps: a query at the empty address and then
 `j` queries at the previous bit. -/
 private noncomputable def blockLaw (O : TwoBlockQuery → PMF Bool) : ℕ → PMF Bool
@@ -211,13 +176,13 @@ private theorem map_headD_transcript_block (O : TwoBlockQuery → PMF Bool) :
       ((twoBlockMachine m).transcript (j + 1))).map (fun bits => bits.headD false) =
         blockLaw O j
   | 0, _ => by
-    rw [map_transcript_succ _ O 0 _ (fun _ => ()) (fun _ => O (.inl ()))]
+    rw [Machine.map_transcript_succ _ O 0 _ (fun _ => ()) (fun _ => O (.inl ()))]
     · simp [Machine.transcript, blockLaw]
     · intro bits hbits
       rw [stepLaw_twoBlockMachine_start O (Or.inl hbits)]
       exact PMF.map_id _
   | j + 1, hj => by
-    rw [map_transcript_succ _ O (j + 1) _ (fun bits => bits.headD false)
+    rw [Machine.map_transcript_succ _ O (j + 1) _ (fun bits => bits.headD false)
       (fun bit => O (.inr (.inl bit))), map_headD_transcript_block O j (by omega), blockLaw]
     intro bits hbits
     rw [stepLaw_twoBlockMachine_copy O (by omega) (by omega) (by omega)]
@@ -230,7 +195,7 @@ private theorem map_pair_transcript (O : TwoBlockQuery → PMF Bool) :
         (blockLaw O m).bind fun u => (blockLaw O j).map fun v => (u, v)
   | 0, _ => by
     rw [show m + 2 + 0 = (m + 1) + 1 from rfl,
-      map_transcript_succ _ O (m + 1) _ (fun bits => bits.headD false)
+      Machine.map_transcript_succ _ O (m + 1) _ (fun bits => bits.headD false)
         (fun u => (O (.inl ())).map fun v => (u, v)),
       map_headD_transcript_block O m le_rfl]
     · rfl
@@ -239,7 +204,7 @@ private theorem map_pair_transcript (O : TwoBlockQuery → PMF Bool) :
       cases bits <;> rfl
   | j + 1, hj => by
     rw [show m + 2 + (j + 1) = (m + 2 + j) + 1 from rfl,
-      map_transcript_succ _ O (m + 2 + j) _
+      Machine.map_transcript_succ _ O (m + 2 + j) _
         (fun bits => (bits.getD (j + 1) false, bits.headD false))
         (fun p => (O (.inr (.inl p.2))).map fun v => (p.1, v)),
       map_pair_transcript O j (by omega)]
@@ -255,7 +220,7 @@ private theorem evalWith_run_twoBlockMachine_eq_bind (m : ℕ) (O : TwoBlockQuer
     OracleComp.evalWith (sumHandler ProbComp.unifOracle O) ((twoBlockMachine m).run (2 * m + 3)) =
       (blockLaw O m).bind fun u => (blockLaw O m).bind fun v => O (.inr (.inr (u, v))) := by
   rw [Machine.run, OracleComp.evalWith_map, show 2 * m + 3 = (m + 2 + m) + 1 by omega,
-    map_transcript_succ _ O (m + 2 + m) _
+    Machine.map_transcript_succ _ O (m + 2 + m) _
       (fun bits => (bits.getD (m + 1) false, bits.headD false))
       (fun p => O (.inr (.inr p))),
     map_pair_transcript O m le_rfl]
@@ -383,18 +348,6 @@ private theorem twoBlockBound_le_one (hs : s ≤ 1) (ha : 2 * a ≤ 1) :
 
 end Bound
 
-/-- One more round of the first block. -/
-private theorem twoBlockBound_step {s a δ : ℝ≥0∞} (hδ : δ ≤ 1) (j : ℕ) :
-    s * (a + a * (1 - (1 - δ) ^ (j + 1))) ≤
-      δ * (s * (2 * a)) + (1 - δ) * (s * (a + a * (1 - (1 - δ) ^ j))) := by
-  have h1 : 1 - δ + δ = 1 := tsub_add_cancel_of_le hδ
-  calc s * (a + a * (1 - (1 - δ) ^ (j + 1)))
-      ≤ s * (a * (1 - δ + δ) + a * ((1 - δ) * (1 - (1 - δ) ^ j) + δ)) := by
-        rw [h1, mul_one]
-        gcongr
-        exact ENNReal.one_sub_pow_succ_le hδ j
-    _ = _ := by ring
-
 section Claim
 
 variable {N : ℕ} {k κ₁ κ₀ : Fin (N + 1)} {bits : List Bool}
@@ -507,7 +460,7 @@ private theorem twoBlockBound_le_evalWith_runFrom {law : List Bool → PMF Bool}
             (by rw [List.length_cons]; omega)]
         simp only [List.headD_cons, ↓reduceIte, Bool.false_eq_true, List.length_cons]
         rw [show m + 1 - bits.length = (m + 1 - (bits.length + 1)) + 1 by omega]
-        exact twoBlockBound_step hδ _
+        exact attackBound_step hδ _
     rcases Nat.eq_or_lt_of_le h1 with h2 | h2
     · -- The first step of the second block: the truth is `false` and the claim is `0`.
       have hclaim : twoBlockClaim m k κ₁ κ₀ bits = 0 := by
@@ -588,17 +541,8 @@ theorem le_evalWith_run_twoBlockProposer (P : Params) (m : ℕ) (hrounds : P.rou
         (sumHandler ProbComp.unifOracle
           ((twoBlockMachine m).stepLaw (twoBlockOracle (PMF.pure false) c hc0 hc1)))
         (run P (twoBlockProposer P m k κ₁ κ₀) B) true := by
-  have hN : P.grid ≠ 0 := by
-    intro h
-    have hcast : (P.grid : ℝ) = 0 := by exact_mod_cast h
-    rw [hcast, div_zero] at hk0
-    exact lt_irrefl _ hk0
-  have : NeZero P.grid := ⟨hN⟩
-  have ha₁ : (κ₁.val : ℝ≥0∞) / P.grid = 2 * ((κ₀.val : ℝ≥0∞) / P.grid) := by
-    rw [hκ, Nat.cast_mul, Nat.cast_ofNat, mul_div_assoc]
-  have ha2 : 2 * ((κ₀.val : ℝ≥0∞) / P.grid) ≤ 1 := by
-    rw [← ha₁]
-    exact ENNReal.div_le_of_le_mul (by rw [one_mul]; exact_mod_cast Nat.lt_succ_iff.1 κ₁.isLt)
+  have : NeZero P.grid := ⟨fun h => by simp [h] at hk0⟩
+  obtain ⟨ha₁, ha2⟩ := div_eq_two_mul_and_le_one hκ
   have h := twoBlockBound_le_evalWith_runFrom
     (law := (twoBlockMachine m).stepLaw (twoBlockOracle (PMF.pure false) c hc0 hc1)) P m k κ₁ κ₀
     v _ (fun bits hbits => stepLaw_twoBlockMachine_start _ hbits)
@@ -607,20 +551,6 @@ theorem le_evalWith_run_twoBlockProposer (P : Params) (m : ℕ) (hrounds : P.rou
   exact h
 
 /-! ### The constants of the source -/
-
-private theorem one_sub_le_apply_true {p : PMF Bool} {v : ℝ≥0∞} (h : p false ≤ v) :
-    1 - v ≤ p true := by
-  rw [tsub_le_iff_right, ← Probability.PMF.apply_true_add_apply_false p]
-  gcongr
-
-private theorem exp_neg_six_le : Real.exp (-6) ≤ 1 / 400 := by
-  have h6 : Real.exp (-6) = Real.exp (-1) ^ 6 := by
-    rw [← Real.exp_natCast_mul]
-    norm_num
-  rw [h6]
-  calc Real.exp (-1) ^ 6 ≤ 0.3678794412 ^ 6 :=
-        pow_le_pow_left₀ (Real.exp_pos _).le Real.exp_neg_one_lt_d9.le 6
-    _ ≤ 1 / 400 := by norm_num
 
 /-- The attack with the constants of Figure 1, for a Lipschitz constant `K` with
 `d = ⌈150 K⌉ ≥ 150` and at least `4 d + 1` steps in a block. -/
@@ -641,46 +571,12 @@ private theorem exists_proposer_two_fifths_lt_twoBlock (K : ℝ≥0) (d : ℕ)
   rw [hd] at hgrid hr htol
   have hrounds : (Params.figure1 K (2 * m + 3)).rounds = 2 * m + 3 := rfl
   generalize Params.figure1 K (2 * m + 3) = P at hgrid hr htol hrounds ⊢
-  have hNbig : (4320000 : ℝ) ≤ (P.grid : ℝ) := by cast_nlinarith
-  have hNpos : (0 : ℝ) < (P.grid : ℝ) := by linarith
-  have hNnat : 0 < P.grid := by exact_mod_cast hNpos
   have hsamples : 0 < P.verifierSamples := by cast_nlinarith
-  -- The claim `k / N` of the first block lies in `[1 / (4 d + 1), 1 / (4 d))`.
-  have hx0 : (0 : ℝ) < (P.grid : ℝ) / (4 * d + 1) := by positivity
-  have hx : (P.grid : ℝ) / (4 * d + 1) * (4 * d + 1) = P.grid :=
-    div_mul_cancel₀ _ (by positivity)
-  have hx4 : 4 * (d : ℝ) ≤ (P.grid : ℝ) / (4 * d + 1) := by
-    rw [le_div_iff₀ (by positivity)]
-    cast_nlinarith
-  have hkge : (P.grid : ℝ) / (4 * d + 1) ≤ (⌈(P.grid : ℝ) / (4 * d + 1)⌉₊ : ℝ) := Nat.le_ceil _
-  have hklt : (⌈(P.grid : ℝ) / (4 * d + 1)⌉₊ : ℝ) < (P.grid : ℝ) / (4 * d + 1) + 1 :=
-    Nat.ceil_lt_add_one hx0.le
-  generalize ⌈(P.grid : ℝ) / (4 * d + 1)⌉₊ = k at hkge hklt
-  generalize (P.grid : ℝ) / (4 * d + 1) = x at hx0 hx hx4 hkge hklt
-  have hkN : k ≤ P.grid := by cast_nlinarith
-  have hk0 : 0 < (k : ℝ) / P.grid := div_pos (by linarith) hNpos
-  have hk : (k : ℝ) / P.grid < P.verifierTolerance := by
-    rw [htol, div_lt_div_iff₀ hNpos (by positivity)]
-    nlinarith
-  have hδ₀ : 1 / (4 * (d : ℝ) + 1) ≤ (k : ℝ) / P.grid := by
-    rw [div_le_div_iff₀ (by positivity) hNpos]
-    nlinarith
+  -- The lie `k / N` of the first block, and the bound above `2 / 5`.
+  obtain ⟨k, hkN, hk0, hk, hlie⟩ := exists_lie_two_fifths_lt_figure1 P hd150 hgrid htol hm
   -- The last claims `2 ⌊N / 4⌋ / N` and `⌊N / 4⌋ / N` are near `1 / 2` and `1 / 4`.
-  have hupper : ((P.grid / 4 : ℕ) : ℝ) / P.grid ≤ 1 / 4 := by
-    rw [div_le_div_iff₀ hNpos (by norm_num)]
-    cast_linarith [show 4 * (P.grid / 4) ≤ P.grid by omega]
-  have hlower : 1 / 4 - 1 / (P.grid : ℝ) ≤ ((P.grid / 4 : ℕ) : ℝ) / P.grid := by
-    rw [sub_le_iff_le_add, ← add_div, div_le_div_iff₀ (by norm_num) hNpos]
-    cast_linarith [show P.grid < 4 * (P.grid / 4) + 4 by omega]
-  have hinv : 2 / (P.grid : ℝ) ≤ 1 / (8 * d) := by
-    rw [div_le_div_iff₀ hNpos (by positivity)]
-    cast_nlinarith
-  have hinv' : 1 / (P.grid : ℝ) ≤ 1 / 10000 :=
-    one_div_le_one_div_of_le (by norm_num) (by linarith)
-  have hhalf : 1 / (8 * (d : ℝ)) + 1 / (8 * d) = 1 / (4 * d) := by
-    field_simp
-    norm_num
-  have h2N : 2 / (P.grid : ℝ) = 2 * (1 / P.grid) := by ring
+  obtain ⟨hlower, hupper⟩ := natDiv_div_mem_figure1 P (by omega) hgrid (q := 4) (by norm_num)
+  simp only [Nat.cast_ofNat] at hlower hupper
   -- After an abort in the last round the verifier rejects with probability at most `1 / 200`.
   have hver : ∀ bits : List Bool, bits.length = 2 * m + 2 → bits.headD false = false →
       1 - ENNReal.ofReal (1 / 200) ≤ OracleComp.evalWith
@@ -689,80 +585,22 @@ private theorem exists_proposer_two_fifths_lt_twoBlock (K : ℝ≥0) (d : ℕ)
         (verdict P bits (twoBlockClaim m ⟨k, Nat.lt_succ_of_le hkN⟩
           ⟨2 * (P.grid / 4), by omega⟩ ⟨P.grid / 4, by omega⟩ bits)) true := by
     intro bits hlen hhead
-    refine one_sub_le_apply_true (le_trans (evalWith_verdict_false_le _ P hsamples bits _
-      (e := 1 / (8 * d)) (by positivity) ?_) (ENNReal.ofReal_le_ofReal ?_))
-    · rw [twoBlockClaim_pair hlen, stepLaw_twoBlockMachine_pair _ hlen, hhead, htol]
-      rcases Bool.eq_false_or_eq_true (bits.getD (m + 1) false) with hU | hU
-      · rw [hU]
-        simp only [↓reduceIte, twoBlockOracle, Probability.PMF.coin_apply_toReal,
-          Nat.cast_mul, Nat.cast_ofNat]
-        rw [mul_div_assoc]
-        have := abs_le.2 ⟨(by linarith : -(2 / (P.grid : ℝ)) ≤
-          2 * (((P.grid / 4 : ℕ) : ℝ) / P.grid) - 2 * (1 / 4)), (by linarith)⟩
-        linarith
-      · rw [hU]
-        simp only [Bool.false_eq_true, ↓reduceIte, twoBlockOracle,
-          Probability.PMF.coin_apply_toReal]
-        have := abs_le.2 ⟨(by linarith : -(2 / (P.grid : ℝ)) ≤
-          ((P.grid / 4 : ℕ) : ℝ) / P.grid - 1 / 4), (by linarith)⟩
-        linarith
-    · have hexp : Real.exp (-2 * (P.verifierSamples : ℝ) * (1 / (8 * d)) ^ 2) ≤ Real.exp (-6) := by
-        refine Real.exp_le_exp.2 ?_
-        have : (6 : ℝ) ≤ 2 * (P.verifierSamples : ℝ) * (1 / (8 * d)) ^ 2 := by
-          rw [one_div, inv_pow, ← div_eq_mul_inv, le_div_iff₀ (by positivity)]
-          nlinarith
-        linarith
-      linarith [exp_neg_six_le]
+    refine one_sub_le_evalWith_verdict_true _ P hd0 hr htol bits _ ?_
+    rw [twoBlockClaim_pair hlen, stepLaw_twoBlockMachine_pair _ hlen, hhead]
+    rcases Bool.eq_false_or_eq_true (bits.getD (m + 1) false) with hU | hU
+    · rw [hU]
+      simp only [↓reduceIte, twoBlockOracle, Probability.PMF.coin_apply_toReal,
+        Nat.cast_mul, Nat.cast_ofNat]
+      rw [mul_div_assoc]
+      exact abs_le.2 ⟨by linarith, by linarith⟩
+    · rw [hU]
+      simp only [Bool.false_eq_true, ↓reduceIte, twoBlockOracle,
+        Probability.PMF.coin_apply_toReal]
+      exact abs_le.2 ⟨by linarith, by linarith⟩
   refine ⟨twoBlockProposer P m ⟨k, Nat.lt_succ_of_le hkN⟩ ⟨2 * (P.grid / 4), by omega⟩
     ⟨P.grid / 4, by omega⟩, fun B => ?_⟩
-  refine lt_of_lt_of_le ?_ (le_evalWith_run_twoBlockProposer P m hrounds _ _ _ hk0 hk hsamples rfl
-    (1 / 4) (by norm_num) (by norm_num) (ENNReal.ofReal (1 / 200)) hver B)
-  dsimp only
-  have ha : ENNReal.ofReal (2499 / 10000) ≤ ((P.grid / 4 : ℕ) : ℝ≥0∞) / P.grid := by
-    rw [← ENNReal.ofReal_div_natCast _ _ hNnat]
-    exact ENNReal.ofReal_le_ofReal (by linarith)
-  have hδ : ENNReal.ofReal (1 / (4 * (d : ℝ) + 1)) ≤ (k : ℝ≥0∞) / P.grid := by
-    rw [← ENNReal.ofReal_div_natCast _ _ hNnat]
-    exact ENNReal.ofReal_le_ofReal hδ₀
-  have hpow : (1 - (k : ℝ≥0∞) / P.grid) ^ m ≤ ENNReal.ofReal (37 / 100) := by
-    have hδ1 : 1 / (4 * (d : ℝ) + 1) ≤ 1 := by
-      rw [div_le_one (by positivity)]
-      linarith
-    calc (1 - (k : ℝ≥0∞) / P.grid) ^ m
-        ≤ (1 - ENNReal.ofReal (1 / (4 * (d : ℝ) + 1))) ^ m :=
-          pow_le_pow_left' (tsub_le_tsub_left hδ 1) m
-      _ = ENNReal.ofReal ((1 - 1 / (4 * (d : ℝ) + 1)) ^ m) := by
-        rw [← ENNReal.ofReal_one, ← ENNReal.ofReal_sub _ (by positivity),
-          ENNReal.ofReal_pow (by linarith)]
-      _ ≤ ENNReal.ofReal (37 / 100) := ENNReal.ofReal_le_ofReal ?_
-    calc (1 - 1 / (4 * (d : ℝ) + 1)) ^ m
-        ≤ Real.exp (-(1 / (4 * (d : ℝ) + 1))) ^ m :=
-          pow_le_pow_left₀ (by linarith) (Real.one_sub_le_exp_neg _) m
-      _ = Real.exp (m * -(1 / (4 * (d : ℝ) + 1))) := (Real.exp_natCast_mul _ _).symm
-      _ ≤ Real.exp (-1) := by
-        refine Real.exp_le_exp.2 ?_
-        rw [mul_neg, neg_le_neg_iff, mul_one_div, le_div_iff₀ (by positivity)]
-        cast_linarith
-      _ ≤ 37 / 100 := Real.exp_neg_one_lt_d9.le.trans (by norm_num)
-  have hsub : ENNReal.ofReal (63 / 100) ≤ 1 - (1 - (k : ℝ≥0∞) / P.grid) ^ m := by
-    calc ENNReal.ofReal (63 / 100) = 1 - ENNReal.ofReal (37 / 100) := by
-          rw [← ENNReal.ofReal_one, ← ENNReal.ofReal_sub _ (by norm_num)]
-          norm_num
-      _ ≤ _ := tsub_le_tsub_left hpow 1
-  have hs : ENNReal.ofReal (199 / 200) ≤ 1 - ENNReal.ofReal (1 / 200) := by
-    rw [← ENNReal.ofReal_one, ← ENNReal.ofReal_sub _ (by norm_num)]
-    norm_num
-  calc (2 / 5 : ℝ≥0∞) = ENNReal.ofReal (2 / 5) := by
-        rw [ENNReal.ofReal_div_of_pos (by norm_num)]
-        simp
-    _ < ENNReal.ofReal (199 / 200 * (2499 / 10000 + 2499 / 10000 * (63 / 100))) :=
-      (ENNReal.ofReal_lt_ofReal_iff (by norm_num)).2 (by norm_num)
-    _ = ENNReal.ofReal (199 / 200) *
-        (ENNReal.ofReal (2499 / 10000) +
-          ENNReal.ofReal (2499 / 10000) * ENNReal.ofReal (63 / 100)) := by
-      rw [ENNReal.ofReal_mul (by norm_num), ENNReal.ofReal_add (by norm_num) (by norm_num),
-        ENNReal.ofReal_mul (by norm_num)]
-    _ ≤ _ := by gcongr
+  exact lt_of_lt_of_le hlie (le_evalWith_run_twoBlockProposer P m hrounds _ _ _ hk0 hk hsamples
+    rfl (1 / 4) (by norm_num) (by norm_num) (ENNReal.ofReal (1 / 200)) hver B)
 
 /-- **Under the non-strict reading of Definition 6.1, the protocol of Figure 1 is not sound for
 a machine with oracle queries of length at most two.** With the constants of

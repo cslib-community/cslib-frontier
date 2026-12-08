@@ -46,12 +46,12 @@ private abbrev eStepWithLookupInput : StepWithLookupInput ↪ List Bool :=
 
 /-- Retained deterministic transition table projection. -/
 private noncomputable def descTable :
-    NativeCompiler Desc.table eDesc (encList (encProd eKey eAct)) := by
+    NativeCompiler Desc.table eDesc (encList (encProd eKey eAct)) :=
   let tail := (second encUnary eDescTail₂).ofInputEq
     (encIn := eDesc)
     (fun description : Desc => (description.tapes, description.q₀, description.table))
     fun _ => rfl
-  exact (second encUnary (encList (encProd eKey eAct))).comp tail
+  (second encUnary (encList (encProd eKey eAct))).comp tail
 
 /-- Retained deterministic configuration-state projection. -/
 private noncomputable def cfgState : NativeCompiler SCfg.state eCfg eSym :=
@@ -81,13 +81,13 @@ private noncomputable def stepWithKeyCompiler :
       (fun input : StepWithInput =>
         let (_description, cfg, symbol) := input
         ⟨cfg.state.getD 0, symbol, cfg.workTapes.map Tape.read⟩)
-      eStepWithInput eKey := by
+      eStepWithInput eKey :=
   let tail := second eDesc (encProd eCfg eSym)
   let cfg := (first eCfg eSym).comp tail
   let symbol := (second eCfg eSym).comp tail
   let state := (optionGetD 0 encUnary).comp (cfgState.comp cfg)
   let work := reads.comp (cfgWorkTapes.comp cfg)
-  exact state.pair (symbol.pair work) |>.ofOutputEq fun _ => rfl
+  (state.pair (symbol.pair work)).ofOutputEq fun _ => rfl
 
 /-- Retained first-match table lookup on the `stepWith` layout. -/
 noncomputable def stepWithLookupCompiler :
@@ -96,10 +96,10 @@ noncomputable def stepWithLookupCompiler :
         let (description, cfg, symbol) := input
         firstMatch (description.table,
           ⟨cfg.state.getD 0, symbol, cfg.workTapes.map Tape.read⟩))
-      (encProd eDesc (encProd eCfg eSym)) (encSilentOption eAct) := by
+      (encProd eDesc (encProd eCfg eSym)) (encSilentOption eAct) :=
   let description := first eDesc (encProd eCfg eSym)
   let table := descTable.comp description
-  exact (firstMatchCompiler eKey eAct).comp (table.pair stepWithKeyCompiler)
+  (firstMatchCompiler eKey eAct).comp (table.pair stepWithKeyCompiler)
 
 /-- Apply one retained deterministic action on a supplied input-head symbol. -/
 private noncomputable def actApplyWithCompiler :
@@ -109,7 +109,7 @@ private noncomputable def actApplyWithCompiler :
         ⟨action.state,
           Universal.moveInput cfg.inputPos symbol action.inputTape,
           Turing.MultiTapeTM.Universal.applyTapes cfg.workTapes action.workTapes⟩)
-      (encProd eAct (encProd eCfg eSym)) eCfg := by
+      (encProd eAct (encProd eCfg eSym)) eCfg :=
   let action := first eAct (encProd eCfg eSym)
   let cfgSymbol := second eAct (encProd eCfg eSym)
   let cfg := (first eCfg eSym).comp cfgSymbol
@@ -120,7 +120,7 @@ private noncomputable def actApplyWithCompiler :
     (position.pair (symbol.pair (actInputMove.comp action)))
   let movedWork := applyTapes.comp
     ((cfgWorkTapes.comp cfg).pair (actWorkActions.comp action))
-  exact state.pair (movedInput.pair movedWork) |>.ofOutputEq fun _ => rfl
+  (state.pair (movedInput.pair movedWork)).ofOutputEq fun _ => rfl
 
 /-- Interpret a captured deterministic lookup result without rescanning the table. -/
 private def stepWithFromLookup : StepWithLookupInput → SCfg × Option ℕ
@@ -135,7 +135,7 @@ private def stepWithFromLookup : StepWithLookupInput → SCfg × Option ℕ
 
 /-- Retained post-lookup deterministic action/missing-transition stage. -/
 private noncomputable def stepWithFromLookupCompiler :
-    NativeCompiler stepWithFromLookup eStepWithLookupInput (encProd eCfg eSym) := by
+    NativeCompiler stepWithFromLookup eStepWithLookupInput (encProd eCfg eSym) :=
   let original := first eStepWithInput (encSilentOption eAct)
   let lookup := second eStepWithInput (encSilentOption eAct)
   let originalTail := (second eDesc (encProd eCfg eSym)).comp original
@@ -148,14 +148,16 @@ private noncomputable def stepWithFromLookupCompiler :
   let successful := applied.pair output
   let haltedState := const eStepWithLookupInput eSym none
   let haltedCfg : NativeCompiler
-      (fun input : StepWithLookupInput => { input.1.2.1 with state := none })
+      (fun input : StepWithLookupInput =>
+        let ((_, cfg, _), _) := input
+        { cfg with state := none })
       eStepWithLookupInput eCfg :=
     (haltedState.pair ((cfgInputPos.comp cfg).pair (cfgWorkTapes.comp cfg))).ofOutputEq
-      fun _ => rfl
+      fun ((_, _, _), _) => rfl
   let missing := haltedCfg.pair (const eStepWithLookupInput eSym none)
-  refine (ite hasAction successful missing).ofOutputEq ?_
-  rintro ⟨⟨_, _, _⟩, lookup⟩
-  cases lookup <;> rfl
+  (ite hasAction successful missing).ofOutputEq fun input => by
+    rcases input with ⟨⟨_, _, _⟩, lookup⟩
+    cases lookup <;> rfl
 
 /-- Retained active deterministic step with exactly one captured lookup result. -/
 private noncomputable def stepWithActiveCompiler :
@@ -176,20 +178,20 @@ noncomputable def stepWithCompiler :
       (fun input : Desc × (SCfg × Option ℕ) =>
         let (description, cfg, symbol) := input
         Universal.stepWith description cfg symbol)
-      (encProd eDesc (encProd eCfg eSym)) (encProd eCfg eSym) := by
+      (encProd eDesc (encProd eCfg eSym)) (encProd eCfg eSym) :=
   let tail := second eDesc (encProd eCfg eSym)
   let cfg := (first eCfg eSym).comp tail
   let hasState := (optionIsSomeTest encUnary).comp (cfgState.comp cfg)
   let halted := cfg.pair (const eStepWithInput eSym none)
-  refine (ite hasState stepWithActiveCompiler halted).ofOutputEq ?_
-  rintro ⟨description, cfg, symbol⟩
-  cases hstate : cfg.state with
-  | none => simp [Universal.stepWith, hstate]
-  | some state =>
-      generalize hlookup : description.table.find?
-        (·.1 = ⟨state, symbol, cfg.workTapes.map Tape.read⟩) = lookup
-      cases lookup <;>
-        simp [Universal.stepWith, stepWithFromLookup, hstate, firstMatch, hlookup]
+  (ite hasState stepWithActiveCompiler halted).ofOutputEq fun input => by
+    rcases input with ⟨description, cfg, symbol⟩
+    cases hstate : cfg.state with
+    | none => simp [Universal.stepWith, hstate]
+    | some state =>
+        generalize hlookup : description.table.find?
+          (·.1 = ⟨state, symbol, cfg.workTapes.map Tape.read⟩) = lookup
+        cases lookup <;>
+          simp [Universal.stepWith, stepWithFromLookup, hstate, firstMatch, hlookup]
 
 /-- Retained complete deterministic step. Input-symbol lookup is executed before the retained
 `stepWith` controller. -/
@@ -198,14 +200,14 @@ noncomputable def stepCompiler :
       (fun input : Desc × (List ℕ × SCfg) =>
         let (description, word, cfg) := input
         Universal.step description word cfg)
-      (encProd eDesc (encProd (encList encUnary) eCfg)) (encProd eCfg eSym) := by
+      (encProd eDesc (encProd (encList encUnary) eCfg)) (encProd eCfg eSym) :=
   let description := first eDesc (encProd (encList encUnary) eCfg)
   let tail := second eDesc (encProd (encList encUnary) eCfg)
   let word := (first (encList encUnary) eCfg).comp tail
   let cfg := (second (encList encUnary) eCfg).comp tail
   let symbol := inputSymbol.comp (word.pair (cfgInputPos.comp cfg))
-  refine (stepWithCompiler.comp (description.pair (cfg.pair symbol))).ofOutputEq ?_
-  intro input
-  exact congrArg (encProd eCfg eSym) (Universal.step_eq_stepWith input.1 input.2.1 input.2.2)
+  (stepWithCompiler.comp (description.pair (cfg.pair symbol))).ofOutputEq
+    fun (description, word, cfg) =>
+      congrArg (encProd eCfg eSym) (Universal.step_eq_stepWith description word cfg)
 
 end Turing.MultiTapeTM.Internal.NativeCompiler

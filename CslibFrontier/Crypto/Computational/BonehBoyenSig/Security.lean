@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Computational.Pairing.Decodable
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
+import CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleNonzeroExp
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Foundations.Data.ZMod.NatCast
@@ -650,9 +651,8 @@ private theorem evalPowers_polyDivLinear_powers (P : PairingGroupFamily) (d : P.
         (qsdhPowers P d deg x) =
       P.G₀.encode d (Polynomial.evalCoeffList x
         ((polyDivLinear (P.G₀.order d) m f).1.map Nat.cast) • P.G₀.generator d) := by
-  have hpos : 0 < P.G₀.order d := (P.G₀.prime_order d).pos
   have hdiv_len : (polyDivLinear (P.G₀.order d) m f).1.length ≤ deg + 1 :=
-    (polyDivLinear_quot_length_le hpos f).trans hf_len
+    (polyDivLinear_quot_length_le f).trans hf_len
   exact P.G₀.evalPowers_eq_encode (P.G₀.elemLenBound d) d (P.G₀.length_encode_le_elemLenBound d)
     (polyDivLinear (P.G₀.order d) m f).1 (qsdhPowers P d deg x) x (P.G₀.generator d)
     (by simpa using hdiv_len) fun i hi => getElem_qsdhPowers P d deg x _

@@ -49,7 +49,9 @@ work registers hold two counters at most `n`, one bit, and the output bits appen
   the Toeplitz hash.
 * `Cslib.Probability.toeplitzHashNat_lt`, `Cslib.Probability.toeplitzHashNat_lt_two_pow_size`: the
   packed hash has at most `n` bits, and no more bits than the seed word.
-* `Cslib.Probability.computableInSpace_toeplitzHashNat`: the packed hash in linear space.
+* `Cslib.Probability.computableInSpace_toeplitzHashNat`,
+  `Cslib.Probability.budget_toeplitzHashNat`: the packed hash in linear space and its
+  budget-preserving `fun_prop` rule.
 
 ## References
 
@@ -209,14 +211,6 @@ private def BitQuery.partialBit (q : BitQuery) (j : ℕ) : Bool :=
     (q.args.z.testBit (q.args.o + (q.args.n + q.args.n - 1) + q.i))
 
 @[local fun_prop]
-private theorem budget_testBit {α : Type} {enc : α ↪ List Bool} {S a b : α → ℕ}
-    (ha : ComputableInSpace a enc encNat S) (hb : ComputableInSpace b enc encNat S) :
-    ComputableInSpace (fun x => (a x).testBit (b x)) enc encBool S :=
-  ComputableInSpace.budget_comp_lin (f := fun x => (a x, b x))
-    (g := fun q : ℕ × ℕ => q.1.testBit q.2) ComputableInSpace.natTestBit
-    (ComputableInSpace.linear_mul 32) (ComputableInSpace.budget_prod ha hb)
-
-@[local fun_prop]
 private theorem budget_boolXor {α : Type} {enc : α ↪ List Bool} {S : α → ℕ} {a b : α → Bool}
     (ha : ComputableInSpace a enc encBool S) (hb : ComputableInSpace b enc encBool S) :
     ComputableInSpace (fun x => a x ^^ b x) enc encBool S :=
@@ -314,5 +308,16 @@ theorem computableInSpace_toeplitzHashNat :
     have := encToeplitzHashArgs_z_length_le q
     simp only [length_encProd, encHashReg_apply, encHashRegFields]
     omega
+
+/-- The packed Toeplitz hash `toeplitzHashNat n z o x` within the caller's budget. -/
+@[fun_prop]
+theorem budget_toeplitzHashNat {α : Type} {enc : α ↪ List Bool} {S n z o x : α → ℕ}
+    (hn : ComputableInSpace n enc encNat S) (hz : ComputableInSpace z enc encNat S)
+    (ho : ComputableInSpace o enc encNat S) (hx : ComputableInSpace x enc encNat S) :
+    ComputableInSpace (fun a => toeplitzHashNat (n a) (z a) (o a) (x a)) enc encNat S :=
+  ComputableInSpace.budget_comp_linear
+    (f := fun a => (⟨n a, z a, o a, x a⟩ : ToeplitzHashArgs))
+    (g := fun q : ToeplitzHashArgs => toeplitzHashNat q.n q.z q.o q.x)
+    computableInSpace_toeplitzHashNat (encToeplitzHashArgs_mk_budget hn hz ho hx)
 
 end Cslib.Probability

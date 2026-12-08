@@ -7,11 +7,12 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly
 public import CslibFrontier.Crypto.Computational.Pairing
+public import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Tactic.PolyTime
 
@@ -170,13 +171,24 @@ theorem polyDivLinear_rem_lt {q m : ℕ} (hq : 0 < q) (cs : List ℕ) :
   (polyDivLinear_foldl_inv (m := m) hq cs.reverse [] 0 (fun _ hx => by simp at hx) hq).2.1
 
 /-- Quotient length of `polyDivLinear q m cs` is at most `cs.length`. -/
-theorem polyDivLinear_quot_length_le {q m : ℕ} (hq : 0 < q) (cs : List ℕ) :
+theorem polyDivLinear_quot_length_le {q m : ℕ} (cs : List ℕ) :
     (polyDivLinear q m cs).1.length ≤ cs.length := by
-  unfold polyDivLinear
-  have hi := (polyDivLinear_foldl_inv (m := m) hq cs.reverse [] 0
-    (fun _ hx => by simp at hx) hq).2.2
-  simp only [List.length_nil, Nat.zero_add, List.length_reverse] at hi
-  exact hi.le
+  rcases Nat.eq_zero_or_pos q with rfl | hq
+  · unfold polyDivLinear
+    have hstep : ∀ (xs : List ℕ) (st : List ℕ × ℕ),
+        (xs.foldl (polyDivLinearStep (0, m)) st).1.length ≤ st.1.length := by
+      intro xs
+      induction xs with
+      | nil => intro st; exact le_rfl
+      | cons x xs ih =>
+        intro st
+        exact (ih ([], 0)).trans (Nat.zero_le _)
+    exact Nat.le_trans (hstep cs.reverse ([], 0)) (Nat.zero_le _)
+  · unfold polyDivLinear
+    have hi := (polyDivLinear_foldl_inv (m := m) hq cs.reverse [] 0
+      (fun _ hx => by simp at hx) hq).2.2
+    simp only [List.length_nil, Nat.zero_add, List.length_reverse] at hi
+    exact hi.le
 
 /-- When `q` is prime, `(β : ZMod q) ≠ 0`, and `-m` differs modulo `q` from every root in `msgs`,
 dividing `polyProd q β msgs` by `(X + m)` leaves a nonzero remainder coprime to `q`. -/
@@ -231,12 +243,7 @@ theorem computableInPolyTime_polyProd {γ : Type} {encIn : γ ↪ List Bool}
   have hinit : ComputableInPolyTime
       (fun a => if q a = 0 then ([] : List ℕ) else [β a % q a]) encIn (encList encNat) :=
     hzero.ite_decide (ComputableInPolyTime.const []) hmod
-  exact PrimeOrderGroupFamily.computableInPolyTime_foldl_polyMulLinear hq
-    hmsgs hinit fun a x hx => by
-      split_ifs at hx with hq0
-      · simp at hx
-      · rcases List.mem_singleton.mp hx with rfl
-        exact Nat.mod_lt (β a) (Nat.pos_of_ne_zero hq0)
+  exact PrimeOrderGroupFamily.computableInPolyTime_foldl_polyMulLinear hq hmsgs hinit
 
 private theorem computableInPolyTime_polyDivLinear_aux :
     ComputableInPolyTime (fun p : (ℕ × ℕ) × List ℕ => polyDivLinear p.1.1 p.1.2 p.2)

@@ -14,6 +14,7 @@ public import CslibFrontier.Crypto.Computational.RSAUnitInversion
 public import Mathlib.Data.Nat.Dist
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 
@@ -318,10 +319,8 @@ theorem succProbability_collisionGameFor_rsaHash_le_rsaUnitInversionGame (gen : 
       Game.succProbability (rsaUnitInversionGame gen (rsaHashToRSA A) n) := by
   refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_
   rw [rsaUnitInversionGame_eq]
-  dsimp only [collisionGameFor, Game.withSetup, collisionExperiment, rsaHashSetup,
-    rsaHashToRSA, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_map,
-    PMF.bind_bind, PMF.pure_bind, PMF.bind_map, Function.comp_def]
+  dsimp only [collisionGameFor, Game.withSetup, collisionExperiment, rsaHashSetup, rsaHashToRSA]
+  simp only [pmf_norm]
   refine PMF.bind_apply_mono_on_support (gen n) true fun desc hdesc => ?_
   have hinj := (rsaEval_bijective_fin desc).injective
   have hchal (x : (ZMod desc.modulus)ˣ) :

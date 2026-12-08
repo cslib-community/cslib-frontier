@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.AcceptCount
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Blocks
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.ChoiceTable
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.OutputSummary
 public import Mathlib.Data.ZMod.Defs
 import Mathlib.Data.ZMod.Basic
 import Mathlib.Logic.Equiv.Fin.Basic
@@ -28,7 +28,7 @@ Fix a block length `b > 0`. A configuration of a fair-coin table over `Bool` is 
 
 * its *block indices* `Turing.Cfg.blockIndex`: the block `p / b` of every head;
 * its *control record* `Turing.Cfg.blockControl`: its state, the offset `p mod b` of every head
-  in its block, and the track (`Turing.MultiTapeNTM.ChoiceTable.OutputTrack`) of its output;
+  in its block, and the track (`Turing.OutputSummary`) of its output;
 * its *window contents* `Turing.Cfg.windowContents`: the contents of the three blocks
   `J - 1, J, J + 1` around given block indices `J` on every work tape.
 
@@ -80,7 +80,6 @@ public section
 
 namespace Turing
 
-open MultiTapeNTM.ChoiceTable
 
 variable {k : ℕ} {Symbol State : Type}
 
@@ -116,13 +115,13 @@ variable (b : ℕ) [NeZero b] {input : List Bool}
 /-- A *control record* with blocks of length `b`: a state, the offset of every head in its block,
 and the track of the output. -/
 abbrev BlockControl (k : ℕ) (State : Type) (b : ℕ) :=
-  Option State × (Option (Fin k) → ZMod b) × OutputTrack
+  Option State × (Option (Fin k) → ZMod b) × OutputSummary
 
 /-- The control record of a configuration: its state, the offset `p mod b` of every head, and the
 track of its output. -/
 @[expose] def Cfg.blockControl (c : Cfg k Bool State input) :
     BlockControl k State b :=
-  (c.state, fun head => (c.headPos head : ZMod b), OutputTrack.ofWord c.output)
+  (c.state, fun head => (c.headPos head : ZMod b), OutputSummary.ofList c.output)
 
 omit [NeZero b] in
 /-- The start configuration has its initial state, zero head offsets and empty output. -/
@@ -155,7 +154,7 @@ output with the track of `c`. -/
   inputPos := inputPosOfCoord input (b * J none + (c.2.1 none).val)
   workTapes := windowCell b J w
   workTapePos h := b * J (some h) + (c.2.1 (some h)).val
-  output := c.2.2.toWord
+  output := c.2.2.toList
 
 variable {b}
 
@@ -167,10 +166,10 @@ private theorem mul_ediv_add_val_intCast (p : ℤ) :
 
 omit [NeZero b] in
 /-- The embedded configuration has the output track of its record. -/
-@[simp] theorem ofWord_output_embedCfg (J : Option (Fin k) → ℤ) (c : BlockControl k State b)
+@[simp] theorem ofList_output_embedCfg (J : Option (Fin k) → ℤ) (c : BlockControl k State b)
     (w : Fin k → Fin 3 → ZMod b → Option Bool) :
-    OutputTrack.ofWord (embedCfg (input := input) b J c w).output = c.2.2 :=
-  OutputTrack.ofWord_toWord _
+    OutputSummary.ofList (embedCfg (input := input) b J c w).output = c.2.2 :=
+  OutputSummary.ofList_toList _
 
 /-- The cells of the window entries lie in the three blocks around the block index. -/
 private theorem mem_blockWindow_of_window {c : Cfg k Bool State input} (h : Fin k) (d : Fin 3)
@@ -290,10 +289,10 @@ theorem intervalStep_view_iff (c : Cfg k Bool State input) {coins : List Bool}
       (agreeOn_embedCfg_view c).symm (coins := coins)
   replace hagree := hagree.symm
   -- The two replays have the same state, heads, output track and window contents.
-  have htrack : OutputTrack.ofWord (machine.stepCoins coins e).output =
-      OutputTrack.ofWord (machine.stepCoins coins c).output := by
+  have htrack : OutputSummary.ofList (machine.stepCoins coins e).output =
+      OutputSummary.ofList (machine.stepCoins coins c).output := by
     rw [hword, hword']
-    exact OutputTrack.ofWord_append_eq_of_eq (ofWord_output_embedCfg _ _ _) word
+    exact OutputSummary.ofList_append_eq_of_eq (ofList_output_embedCfg _ _ _) word
   have hcontrol : (machine.stepCoins coins e).blockControl b =
       (machine.stepCoins coins c).blockControl b := by
     rw [Cfg.blockControl, Cfg.blockControl, hagree.state_eq, hagree.headPos_eq, htrack]

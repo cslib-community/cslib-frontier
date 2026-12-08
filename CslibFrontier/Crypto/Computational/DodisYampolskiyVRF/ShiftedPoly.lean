@@ -6,12 +6,15 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Computational.DiscreteLog
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffList
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+public import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly
 import CslibFrontier.Foundations.Data.ZMod.NatCast
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Shifted Linear Polynomials for `q`-DBDHI
@@ -145,43 +148,13 @@ private lemma computableInPolyTime_shiftedRoots {γ : Type} {encIn : γ ↪ List
     ComputableInPolyTime
       (fun a => shiftedRoots (q a) (bound a) (xGuess a) (skipSecond a))
       encIn (encList encNat) := by
-  have hp : ComputableInPolyTime
-      (fun p : γ × ℕ => decide (p.2 ≠ xGuess p.1) && match skipSecond p.1 with
-        | none => true
-        | some x => decide (p.2 ≠ x))
-      (encProd encIn encUnary) encBool := by
-    have heq : (fun p : γ × ℕ =>
-        decide (p.2 ≠ xGuess p.1) && match skipSecond p.1 with
-          | none => true
-          | some x => decide (p.2 ≠ x)) =
-        fun p : γ × ℕ =>
-          !(decide (p.2 = xGuess p.1)) &&
-            (!(skipSecond p.1).isSome || !(decide (p.2 = (skipSecond p.1).getD 0))) := by
-      ext ⟨a, j⟩
-      cases skipSecond a <;> simp
-    rw [heq]
-    polytime
-  have hfilt := ComputableInPolyTime.filterWithInput
-    (test := fun a j => decide (j ≠ xGuess a) && match skipSecond a with
-      | none => true
-      | some x => decide (j ≠ x))
-    (ComputableInPolyTime.range.comp hbound) hp
-  have hq_fst := hq.comp (ComputableInPolyTime.fst encIn encUnary)
-  have hx_fst := ComputableInPolyTime.unary_to_binary.comp
-    (hxGuess.comp (ComputableInPolyTime.fst encIn encUnary))
-  have hj_snd := ComputableInPolyTime.unary_to_binary.comp
-    (ComputableInPolyTime.snd encIn encUnary)
-  have hmapBody : ComputableInPolyTime
-      (fun p : γ × ℕ => (p.2 + q p.1 - xGuess p.1 % q p.1) % q p.1)
-      (encProd encIn encUnary) encNat :=
-    .binary_mod' (.binary_sub' (.binary_add' hj_snd hq_fst) (.binary_mod' hx_fst hq_fst)) hq_fst
-  exact ComputableInPolyTime.mapWith hmapBody ComputableInPolyTime.id' hfilt
+  realize_ppt [shiftedRoots]
 
 /-- Computing the shifted linear-factor product polynomial `shiftedLinearPoly` runs in
 polynomial time. -/
 theorem computableInPolyTime_shiftedLinearPoly {γ : Type} {encIn : γ ↪ List Bool}
     {q bound xGuess : γ → ℕ} {skipSecond : γ → Option ℕ}
-    (hq_pos : ∀ a, 0 < q a)
+    (_hq_pos : ∀ a, 0 < q a)
     (hq : ComputableInPolyTime q encIn encNat)
     (hbound : ComputableInPolyTime bound encIn encUnary)
     (hxGuess : ComputableInPolyTime xGuess encIn encUnary)
@@ -189,14 +162,9 @@ theorem computableInPolyTime_shiftedLinearPoly {γ : Type} {encIn : γ ↪ List 
     ComputableInPolyTime
       (fun a => shiftedLinearPoly (q a) (bound a) (xGuess a) (skipSecond a))
       encIn (encList encNat) := by
-  have hinit : ComputableInPolyTime (fun a => ([1 % q a] : List ℕ)) encIn (encList encNat) :=
-    (ComputableInPolyTime.cons encNat).comp
-      ((ComputableInPolyTime.binary_mod' (ComputableInPolyTime.const 1) hq).prod
-        (ComputableInPolyTime.const []))
+  have hinit : ComputableInPolyTime (fun a => ([1 % q a] : List ℕ)) encIn (encList encNat) := by
+    realize_ppt
   exact computableInPolyTime_foldl_polyMulLinear hq
     (computableInPolyTime_shiftedRoots hq hbound hxGuess hskip) hinit
-    fun a x hx => by
-      rcases List.mem_singleton.mp hx with rfl
-      exact Nat.mod_lt 1 (hq_pos a)
 
 end Cslib.Crypto.DodisYampolskiyVRF
