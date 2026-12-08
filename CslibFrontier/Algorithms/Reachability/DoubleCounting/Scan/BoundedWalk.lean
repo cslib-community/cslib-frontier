@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Bounded same-input walk
@@ -434,8 +435,7 @@ theorem length_run_le (encCallee : τ ↪ List Bool) (calleeBound : ℕ)
     have hreg := hregisters r hr
     change (false :: encProd (encRegisters N) NondeterministicChoice.encState
       (r, (C).run input bits)).length ≤ _
-    simp only [List.length_cons, length_encProd]
-    omega
+    enc_len
   | call r v ticks s =>
     obtain ⟨hr, t, ht, rfl⟩ := hreach
     have hreg := hregisters r hr
@@ -445,8 +445,7 @@ theorem length_run_le (encCallee : τ ↪ List Bool) (calleeBound : ℕ)
     change (true :: false :: encProd (encRegisters N)
       (encProd (encVertex N) (encProd encNat encCallee))
       (r, v, ticks, edge.runFrom input (start r.current v) t)).length ≤ _
-    simp only [List.length_cons, length_encProd]
-    omega
+    enc_len
   | done answer =>
     cases answer with
     | none => simp [encState, encOfEquiv, stateView]

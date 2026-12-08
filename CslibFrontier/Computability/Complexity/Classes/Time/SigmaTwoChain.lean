@@ -849,8 +849,7 @@ theorem mem_SigmaTwoTIME_of_chain_of_mem_NTIME {π σ : Type} {eP : π ↪ List 
             simp [List.length_flatten]
           rw [hclock, Nat.mul_comm 16, Nat.mul_assoc]
           refine Nat.mul_le_mul_left _ ?_
-          simp only [length_encProd, encBits_apply]
-          omega)
+          enc_len)
         simpa only [encProd_apply, encBits_apply, hVy, encBool_apply] using h
       refine Bool.false_ne_true ((refuteTest_eq_false_iff.mpr ?_).symm.trans htest)
       dsimp only
@@ -864,8 +863,7 @@ theorem mem_SigmaTwoTIME_of_chain_of_mem_NTIME {π σ : Type} {eP : π ↪ List 
       fun u v hu _ _ _ ⟨r, hR⟩ => ?_⟩
     · have : D * t (enc a).length + D + 2 ≤ (C + D + 2) * t (enc a).length + (C + D + 2) := by
         nlinarith
-      simp only [length_encProd, encBits_apply, List.length_nil]
-      omega
+      enc_len
     obtain ⟨h8, h4⟩ := hthreshold ((threshold_mono (by omega)).trans hu)
     dsimp only at hR ⊢
     set f := fun s => next (P a, s) with hf

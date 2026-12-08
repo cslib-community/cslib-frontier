@@ -898,7 +898,7 @@ theorem computableInO_radixSortLSB {α γ : Type} {encα : α ↪ List Bool}
       rw [(perm_radixStep k 0 (L x)).length_eq]
       omega)
     (fun x k hk => by obtain ⟨_, hlen2, hpow⟩ := hiter_parts x k hk; omega)
-    (fun x k hk => by obtain ⟨hk1, hlen2, _⟩ := hiter_parts x k hk; rw [length_encProd]; omega)
+    (fun x k hk => by obtain ⟨h1, h2, _⟩ := hiter_parts x k hk; enc_len [encState, encRadixList])
   refine ⟨d, (ComputableInO.snd' hit).weaken ⟨9, fun x => ?_⟩ ⟨4, fun x => ?_⟩⟩
   · set q := (encNat (b x)).length + M x + 1
     have hd2 : 2 ≤ d := le_max_right dp 2
@@ -1689,12 +1689,9 @@ private theorem computableInO_tagQueriesFrom {α : Type} (encα : α ↪ List Bo
           rw [length_encNat_eq_size]
           have := List.snd_lt_of_mem_zipIdx hzip
           exact Nat.size_le_size (by omega)
-        rw [length_encProd]
         have hpay_le := length_encGatherPayload_le encα ⟨true, idx, default, pos⟩
-        have hbits_le : (encBits (true :: Nat.bits idx)).length = (encNat idx).length + 1 := by
-          simp [encBits_apply, encNat_apply]
-        dsimp only at hpay_le ⊢
-        omega
+        dsimp only at hpay_le
+        enc_len [← encNat_apply]
       have hlen := (length_encList_le (encProd encBits (encGatherPayload α encα)) _ hmem).trans_eq
         (by rw [length_tagQueriesFrom])
       have hmul : 2 * (4 * M + Q.length.size + 2 * cDef + 10) + 1 ≤
@@ -1905,7 +1902,7 @@ private theorem computableInO_gatherScan {α : Type} (encα : α ↪ List Bool) 
           · have hf := (hfield_le it').2.1
             have hm := le_listMax (f := fun p => (encItem p).length) hit'
             rw [hr2]; omega
-        rw [length_encProd]; omega
+        enc_len at hpos ⊢
       have hlen := (length_encList_le (encProd encBits encα) _ hmem).trans
         (Nat.mul_le_mul_right _ hl)
       have hmul : 2 * (3 * M + cDef + 1) + 1 ≤ (6 + 2 * cDef + 4) * (M + 1) := by nlinarith

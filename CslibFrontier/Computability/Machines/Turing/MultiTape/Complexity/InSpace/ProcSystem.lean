@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Context
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Systems of procedures
@@ -274,8 +275,7 @@ private theorem par_regs_space (hF : encF = P.encFrame) :
     ((P.reqs_space encF hF).comp' (.fst _ encA)) (.of_le fun _ => le_rfl) (.of_le fun x => ?_)
   obtain ⟨⟨⟨⟨⟨q, z⟩, o⟩, l⟩, s⟩, a⟩ := x
   have h := hF ▸ P.length_req_le q z
-  simp only [length_encProd]
-  omega
+  enc_len
 
 /-- The answer of a leaf, next to the registers. -/
 private theorem leaf_regs_space (hF : encF = P.encFrame) :
@@ -298,8 +298,7 @@ private theorem leaf_regs_space (hF : encF = P.encFrame) :
     (.of_le fun _ => le_rfl) (.of_le fun x => ?_)
   obtain ⟨⟨⟨⟨⟨q, z⟩, o⟩, l⟩, s⟩, a⟩ := x
   have h := hF ▸ P.length_req_le q z
-  simp only [length_encProd]
-  omega
+  enc_len
 
 end Regs
 
