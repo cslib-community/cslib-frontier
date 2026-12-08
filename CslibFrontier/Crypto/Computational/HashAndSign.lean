@@ -22,6 +22,7 @@ import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # The Hash-and-Sign Paradigm from Collision-Resistant Hashing
@@ -152,9 +153,7 @@ theorem mem_support_keyGen {n : ℕ} {keys : List Bool × List Bool}
     ∃ keys₀ ∈ (ProbComp.eval (S.keyGen n)).support,
       ∃ s : List Bool, s.length = n ∧
         keys = (encProd encBits encBits (keys₀.1, s), encProd encBits encBits (keys₀.2, s)) := by
-  simp only [keyGen, ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hkeys
-  rcases hkeys with ⟨keys₀, hkeys₀, s, hs, rfl⟩
+  supp_cases hkeys [keyGen, BitString.eval_sampleList] with ⟨keys₀, hkeys₀, s, hs, rfl⟩
   exact ⟨keys₀, hkeys₀, s, BitString.length_of_mem_support_uniformList hs, rfl⟩
 
 /-- Correctness of Construction 13.3: for any length-preserving hash family (`|H s msg| = |s|`),
@@ -323,10 +322,7 @@ theorem isOraclePPT_baseForger
     (fun _ _ => True) (fun _ => trivial) (by realize_ppt)
     (fun c request state _ result hresult => by
       cases state
-      dsimp only [hashSigningHandler] at hresult
-      rw [bind_pure_comp] at hresult
-      obtain ⟨sig, hsig, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
-      obtain ⟨raw, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hsig
+      supp_cases hresult [hashSigningHandler] with ⟨_, ⟨raw, -, rfl⟩, rfl⟩
       exact ⟨trivial, List.length_take_le _ _, Nat.le_add_right _ _⟩)
   realize_ppt [baseForger]
 
