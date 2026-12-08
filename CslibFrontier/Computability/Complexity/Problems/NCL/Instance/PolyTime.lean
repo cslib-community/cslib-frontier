@@ -48,17 +48,6 @@ theorem computableInPolyTime_checkEdge {α : Type} {input : α ↪ List Bool}
   unfold checkEdge
   fun_prop
 
-private theorem computableInPolyTime_portList :
-    ComputableInPolyTime (fun g : AndOrGraph => g.vertices.flatMap Vertex.ports)
-      encAndOrGraph (encWeightedPorts encNat) := by
-  fun_prop
-
-private theorem computableInPolyTime_index :
-    ComputableInPolyTime (fun p : AndOrGraph × ℕ =>
-      if p.2 < p.1.edgeCount then checkEdge (p.1.vertices.flatMap Vertex.ports) p.2 else true)
-      (encProd encAndOrGraph encUnary) encBool := by
-  polytime
-
 /-- The complete incidence scan is polynomial-time in explicit graph data. -/
 @[fun_prop]
 theorem computableInPolyTime_checkIncidences :
