@@ -700,16 +700,15 @@ theorem isMixedNash_iff_component_treeNash {M : GraphicalGame ι S} (hA : M.grap
   rw [(M.componentGame C).isApproxNash_zero_iff,
     (M.componentGame C).isTreeNashOutput_iff_isMixedNash (M.isTree_componentGame hA C) (rootOf C)]
 
+open Classical in
 /-- Noncomputable profile assembled by applying `treeNash` independently on each connected tree
 component of `M.graph`. -/
 noncomputable def acyclicNash (M : GraphicalGame ι S) (hA : M.graph.IsAcyclic)
-    [∀ i, Nonempty (S i)] : ∀ i, S i → ℝ := by
-  classical
-  exact fun i =>
-    let C := M.graph.connectedComponentMk i
-    let rC : C.supp := ⟨C.nonempty_supp.some, C.nonempty_supp.some_mem⟩
-    (M.componentGame C).treeNash (M.isTree_componentGame hA C) rC
-      ⟨i, (SimpleGraph.ConnectedComponent.mem_supp_iff C i).mpr rfl⟩
+    [∀ i, Nonempty (S i)] : ∀ i, S i → ℝ := fun i =>
+  let C := M.graph.connectedComponentMk i
+  let rC : C.supp := ⟨C.nonempty_supp.some, C.nonempty_supp.some_mem⟩
+  (M.componentGame C).treeNash (M.isTree_componentGame hA C) rC
+    ⟨i, (SimpleGraph.ConnectedComponent.mem_supp_iff C i).mpr rfl⟩
 
 /-- **Soundness of `acyclicNash`**: on any finite acyclic graphical game with nonempty action sets,
 `M.acyclicNash hA` is an exact mixed Nash equilibrium of `M.toCostGame`. -/

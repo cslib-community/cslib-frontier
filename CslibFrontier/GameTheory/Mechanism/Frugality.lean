@@ -1409,12 +1409,12 @@ section SpanningTree
 
 variable {V : Type*}
 
+open Classical in
 /-- The feasible family of spanning trees of a finite simple graph `G`, represented as subsets of
 its edge set `G.edgeSet` ([HartlineKarlin2007], Example 13.51, p. 351; Exercise 13.12, p. 361). -/
 @[expose] noncomputable def spanningTreeFamily (G : SimpleGraph V) [Fintype G.edgeSet] :
-    Finset (Finset G.edgeSet) := by
-  classical
-  exact Finset.univ.filter fun S => (G.edgeSubgraph S).IsTree
+    Finset (Finset G.edgeSet) :=
+  Finset.univ.filter fun S => (G.edgeSubgraph S).IsTree
 
 theorem mem_spanningTreeFamily_iff {G : SimpleGraph V} [Fintype G.edgeSet]
     (S : Finset G.edgeSet) :
@@ -1423,10 +1423,10 @@ theorem mem_spanningTreeFamily_iff {G : SimpleGraph V} [Fintype G.edgeSet]
   simp only [spanningTreeFamily, Finset.mem_filter, Finset.mem_univ, true_and,
     SimpleGraph.IsSpanningTree, SimpleGraph.edgeSubgraph_le, true_and]
 
+open Classical in
 private noncomputable def edgeFinsetOfSubgraph {G H : SimpleGraph V} [Fintype G.edgeSet] :
-    Finset G.edgeSet := by
-  classical
-  exact Finset.univ.filter fun e : G.edgeSet => e.val ∈ H.edgeSet
+    Finset G.edgeSet :=
+  Finset.univ.filter fun e : G.edgeSet => e.val ∈ H.edgeSet
 
 private theorem edgeSubgraph_edgeFinsetOfSubgraph {G H : SimpleGraph V} (hHG : H ≤ G)
     [Fintype G.edgeSet] :

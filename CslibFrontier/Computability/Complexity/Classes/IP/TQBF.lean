@@ -488,14 +488,13 @@ theorem honestReplyAt_congr {F : Type} [CommRing F] (D : ℕ) {e : ArithQBF ℕ}
       ArithQBF.restrict_congr e v fun w hw => h w (List.mem_cons_of_mem v hw)]
   | _ => rfl
 
-open Classical in
 /-- The reply of the honest prover to a message of the machine on `ψ`: the encoding of the honest
 reply to the query of the protocol that the message encodes. -/
 noncomputable def honestWord (ψ : QBF ℕ) (message : List Bool) : List Bool :=
-  if h : ∃ q : QueryAt (ZMod (loopInput ψ).modulus), queryMessage (loopInput ψ) q = message then
-    encodeReply ((loopInput ψ).modulus)
-      ((honestReplyAt (loopInput ψ).degree h.choose.formula h.choose.point).map ZMod.val)
-  else []
+  Function.extend (queryMessage (loopInput ψ))
+    (fun q => encodeReply (loopInput ψ).modulus
+      ((honestReplyAt (loopInput ψ).degree q.formula q.point).map ZMod.val))
+    (fun _ => []) message
 
 /-- The honest prover on `ψ`, which keeps no state. -/
 noncomputable def honestProver (ψ : QBF ℕ) : Prover Unit :=
@@ -538,7 +537,7 @@ on words which do not encode an arithmetized subformula. -/
 theorem length_honestWord_le (msg : List Bool) :
     (honestWord ψ msg).length ≤ replyLimit (loopInput ψ).modulus (loopInput ψ).degree := by
   classical
-  unfold honestWord
+  unfold honestWord Function.extend
   split
   · apply length_encodeReply_le
     · intro a ha
@@ -564,7 +563,9 @@ private theorem decodeTyped_honestWord (e : ArithQBF ℕ) (rest : List (ArithQBF
   have hdec : decodeTyped (loopInput ψ) (honestWord ψ (queryMessage (loopInput ψ) ⟨e, rest, r⟩)) =
       ((List.range ((loopInput ψ).degree + 1)).map fun i =>
         ((honestReplyAt (loopInput ψ).degree e r).map ZMod.val).getD i 0).map Nat.cast := by
-    rw [honestWord, dite_eq_left hex, hreply, decodeTyped, decodeReply_encodeReply]
+    classical
+    rw [honestWord, Function.extend_def, dite_eq_left hex, hreply, decodeTyped,
+      decodeReply_encodeReply]
     · exact fun _ ha => Exists.elim (List.mem_map.1 ha) fun b hb => hb.2 ▸ ZMod.val_lt b
     · simpa only [List.length_map] using hlen
   exact ⟨by rw [hdec, List.length_map, List.length_map, List.length_range],
