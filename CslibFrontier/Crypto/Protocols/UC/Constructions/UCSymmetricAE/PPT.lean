@@ -13,8 +13,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Crypto.Protocols.UC.PortCodec
 import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
-import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Strict-PPT and Reply-Bound Certificates for the UC Symmetric AE Simulator
@@ -81,17 +81,15 @@ private theorem aeSimOf_mOpt_state_eq (E : SymmetricCipher) (keyBound : ℕ → 
     y.2 = k := by
   cases mOpt with
   | none =>
-    simp only [ProbOracleComp.simulate_pure] at hy
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy; rfl
+    supp_cases hy [ProbOracleComp.simulate_pure]
+    rfl
   | some m =>
     split_ifs at hy with hk
-    · simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample,
-        ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure] at hy
-      obtain ⟨_, _, hy'⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
-      obtain ⟨_, _, hy''⟩ := OracleComp.mem_supportWith_bind_iff.mp hy'
-      obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy''; rfl
-    · simp only [ProbOracleComp.simulate_pure] at hy
-      obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy; rfl
+    · supp_cases hy [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample,
+        ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure]
+      rfl
+    · supp_cases hy [ProbOracleComp.simulate_pure]
+      rfl
 
 private theorem aeSimOf_state_eq (E : SymmetricCipher) (keyBound : ℕ → ℕ)
     (p : PPTParam 2) (q : RoutedNetQ 2 AEInput AENetQ) (k : List Bool)
@@ -102,42 +100,35 @@ private theorem aeSimOf_state_eq (E : SymmetricCipher) (keyBound : ℕ → ℕ)
     y.2 = k := by
   cases q with
   | inl pi =>
-    dsimp only [aeSimOf, StateT.run] at hy
-    simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-      ProbOracleComp.simulate_query] at hy
-    obtain ⟨r, _, hy'⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
+    supp_cases hy [aeSimOf, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+      ProbOracleComp.simulate_query] with ⟨r, -, hy'⟩
     cases r <;>
-      · simp only [ProbOracleComp.simulate_pure] at hy'
-        obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy'; rfl
+      · supp_cases hy' [ProbOracleComp.simulate_pure]
+        rfl
   | inr nq => cases nq with
     | deliverSend =>
-      dsimp only [aeSimOf, StateT.run] at hy
-      simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-        ProbOracleComp.simulate_query] at hy
-      obtain ⟨r, _, hy'⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
+      supp_cases hy [aeSimOf, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+        ProbOracleComp.simulate_query] with ⟨r, -, hy'⟩
       cases r with
       | inl _ =>
-        simp only [ProbOracleComp.simulate_pure] at hy'
-        obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy'; rfl
+        supp_cases hy' [ProbOracleComp.simulate_pure]
+        rfl
       | inr br => cases br with
         | ack =>
-          simp only [ProbOracleComp.simulate_pure] at hy'
-          obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy'; rfl
+          supp_cases hy' [ProbOracleComp.simulate_pure]
+          rfl
         | pendingSend po => cases po with
           | none =>
-            simp only [ProbOracleComp.simulate_pure] at hy'
-            obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy'; rfl
+            supp_cases hy' [ProbOracleComp.simulate_pure]
+            rfl
           | some bp => exact aeSimOf_mOpt_state_eq E keyBound p k _ hy'
     | deliverRecv _ =>
-      dsimp only [aeSimOf, StateT.run] at hy
-      simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-        ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure] at hy
-      obtain ⟨_, _, hy'⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
-      obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy'; rfl
+      supp_cases hy [aeSimOf, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+        ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure]
+      rfl
     | getKey =>
-      dsimp only [aeSimOf, StateT.run] at hy
-      simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure] at hy
-      obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy; rfl
+      supp_cases hy [aeSimOf, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
+      rfl
 
 private abbrev SimCall : Type :=
   PPTParam 2 × ((WordInterface.net aeRealNetPort).Channel × List Bool) × List Bool
@@ -317,9 +308,7 @@ private theorem aeSimOf_isPPT (E : SymmetricCipher) (keyBound : ℕ → ℕ)
     preserve := ?_ }⟩
   intro p request k result hres
   rcases request with ⟨⟨⟩, req⟩
-  dsimp only [wordHandle] at hres
-  rw [OracleComp.mem_supportWith_map_iff] at hres
-  obtain ⟨y, hy, rfl⟩ := hres
+  supp_cases hres [wordHandle] with ⟨y, hy, rfl⟩
   have hEq := aeSimOf_state_eq E keyBound p (aeRealNetPort.queryDecoder.decode req) k hy
   simp [hEq]
 
@@ -354,18 +343,14 @@ private theorem aeSimOf_deliverSend_mOpt_reply_le (E : SymmetricCipher) (keyBoun
       encSilentOption_none, List.length_cons, List.length_nil]; omega
   cases mOpt with
   | none =>
-    simp only [ProbOracleComp.simulate_pure] at hx
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx; exact hnone
+    supp_cases hx [ProbOracleComp.simulate_pure]
+    exact hnone
   | some m =>
     have hmlen : m.length = p.secParam := hm m rfl
     split_ifs at hx with hk
-    · simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample,
-        ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure] at hx
-      obtain ⟨c, hc, hx'⟩ := OracleComp.mem_supportWith_bind_iff.mp hx
-      obtain ⟨_, _, hx''⟩ := OracleComp.mem_supportWith_bind_iff.mp hx'
-      obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx''
-      change c ∈ OracleComp.support (ProbOracleComp.sample (E.encrypt p.secParam k m)) at hc
-      rw [ProbOracleComp.support_sample] at hc
+    · supp_cases hx [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample,
+        ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure, ProbOracleComp.support_sample]
+        with ⟨c, hc, -, -, rfl⟩
       have hclen := hce (p.secParam, k, m) c hc
       simp only [encBits_apply, length_encProd, encUnary_apply, List.length_replicate,
         hmlen] at hclen
@@ -374,8 +359,8 @@ private theorem aeSimOf_deliverSend_mOpt_reply_le (E : SymmetricCipher) (keyBoun
         hclen.trans (Nat.mul_le_mul_left ce (Nat.pow_le_pow_left (by omega) de))
       simp only [WordInterface.net, aeRealNetPort, WordPort.sum, aeNetPort, encSum_inr,
         encSilentOption_some, encBits_apply, List.length_cons]; omega
-    · simp only [ProbOracleComp.simulate_pure] at hx
-      obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx; exact hnone
+    · supp_cases hx [ProbOracleComp.simulate_pure]
+      exact hnone
 
 private theorem aeSimOf_deliverSend_reply_le (E : SymmetricCipher) (keyBound : ℕ → ℕ)
     (ce de : ℕ)
@@ -392,22 +377,20 @@ private theorem aeSimOf_deliverSend_reply_le (E : SymmetricCipher) (keyBound : �
       B := by
     simp only [WordInterface.net, aeRealNetPort, WordPort.sum, aeNetPort, encSum_inr,
       encSilentOption_none, List.length_cons, List.length_nil]; omega
-  dsimp only [aeSimOf, StateT.run] at hx
-  simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-    ProbOracleComp.simulate_query] at hx
-  obtain ⟨r, _, hx'⟩ := OracleComp.mem_supportWith_bind_iff.mp hx
+  supp_cases hx [aeSimOf, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+    ProbOracleComp.simulate_query] with ⟨r, -, hx'⟩
   cases r with
   | inl _ =>
-    simp only [ProbOracleComp.simulate_pure] at hx'
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx'; exact hnone
+    supp_cases hx' [ProbOracleComp.simulate_pure]
+    exact hnone
   | inr br => cases br with
     | ack =>
-      simp only [ProbOracleComp.simulate_pure] at hx'
-      obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx'; exact hnone
+      supp_cases hx' [ProbOracleComp.simulate_pure]
+      exact hnone
     | pendingSend po => cases po with
       | none =>
-        simp only [ProbOracleComp.simulate_pure] at hx'
-        obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx'; exact hnone
+        supp_cases hx' [ProbOracleComp.simulate_pure]
+        exact hnone
       | some bp =>
         refine aeSimOf_deliverSend_mOpt_reply_le E keyBound ce de hce p k B hB _ ?_ x hx'
         intro m hm
@@ -440,40 +423,30 @@ private theorem aeSimOf_reply_le (E : SymmetricCipher) (keyBound : ℕ → ℕ)
         keyBound p.secParam + 4 := by
   cases q with
   | inl pi =>
-    dsimp only [aeSimOf, StateT.run] at hx
-    simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-      ProbOracleComp.simulate_query, WordInterface.lowerQuery, WordInterface.net] at hx
-    obtain ⟨r, hr, hx'⟩ := OracleComp.mem_supportWith_bind_iff.mp hx
-    obtain ⟨t, ht, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
-    obtain ⟨w, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp ht
+    supp_cases hx [aeSimOf, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+      ProbOracleComp.simulate_query, WordInterface.lowerQuery, WordInterface.net]
+      with ⟨r, ⟨_, ⟨w, -, rfl⟩, rfl⟩, hx'⟩
     cases hr' : aeIdealNetPort.replyDecoder.decode (List.take p.replyBound w) with
     | inl o =>
-      simp only [hr', ProbOracleComp.simulate_pure] at hx'
-      obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx'
+      supp_cases hx' [hr', ProbOracleComp.simulate_pure]
       have h1 := hbTake p (.inl pi) w
       dsimp only [WordInterface.net] at h1; rw [hr'] at h1
       simp only [WordInterface.net, aeIdealNetPort, aeRealNetPort, WordPort.sum,
         encSum_inl, List.length_cons] at h1 ⊢; omega
     | inr _ =>
-      simp only [hr', ProbOracleComp.simulate_pure] at hx'
-      obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx'
+      supp_cases hx' [hr', ProbOracleComp.simulate_pure]
       simp only [WordInterface.net, aeRealNetPort, WordPort.sum, aePartyPort, WordPort.party,
         encSum_inl, encSilentOption_none, List.length_cons, List.length_nil]; omega
   | inr nq => cases nq with
     | deliverSend =>
       exact aeSimOf_deliverSend_reply_le E keyBound ce de hce p k _ (by omega) x hx
     | deliverRecv _ =>
-      dsimp only [aeSimOf, StateT.run] at hx
-      simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-        ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure] at hx
-      obtain ⟨_, _, hx'⟩ := OracleComp.mem_supportWith_bind_iff.mp hx
-      obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx'
+      supp_cases hx [aeSimOf, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+        ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure]
       simp only [WordInterface.net, aeRealNetPort, WordPort.sum, aeNetPort, encSum_inr,
         encSilentOption_none, List.length_cons, List.length_nil]; omega
     | getKey =>
-      dsimp only [aeSimOf, StateT.run] at hx
-      simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure] at hx
-      obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx
+      supp_cases hx [aeSimOf, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
       simp only [WordInterface.net, aeRealNetPort, WordPort.sum, aeNetPort, encSum_inr,
         List.length_cons]
       split_ifs with h

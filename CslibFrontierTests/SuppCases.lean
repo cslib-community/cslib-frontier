@@ -223,6 +223,35 @@ example (μ : PMF ℕ) (x : ℕ) : x ∈ (μ.map (2 * ·)).support → Even x :=
   supp_cases h [ν]
   exact even_two_mul _
 
+/-! ### Semireducible type synonyms -/
+
+private def NatAlias := ℕ
+private noncomputable def aliasPure (n : ℕ) : PMF NatAlias := (PMF.pure n : PMF ℕ)
+private def aliasProg (n : ℕ) : ProbComp NatAlias := (pure n : ProbComp ℕ)
+
+-- Membership across a semireducible type synonym reduces both directly and with a pattern.
+example (x : NatAlias) (n : ℕ) (h : x ∈ (PMF.pure n).support) : x = n := by
+  supp_cases h
+  rfl
+
+example (x : NatAlias) (n : ℕ) (h : x ∈ (@PMF.pure NatAlias n).support) : x = n := by
+  supp_cases h
+  rfl
+
+example (x : NatAlias) (p : PMF ℕ) (f : ℕ → PMF ℕ) (h : x ∈ (p.bind f).support) :
+    ∃ a ∈ p.support, x ∈ (f a).support := by
+  supp_cases h with ⟨a, ha, hx⟩
+  exact ⟨a, ha, hx⟩
+
+-- Unfolding a definition that changes the support's element type across a synonym re-normalizes.
+example (x : NatAlias) (n : ℕ) (h : x ∈ (aliasPure n).support) : x = n := by
+  supp_cases h [aliasPure]
+  rfl
+
+example (x : NatAlias) (n : ℕ) (h : x ∈ OracleComp.support (aliasProg n)) : x = n := by
+  supp_cases h [aliasProg]
+  rfl
+
 /-! ### `supp_norm` on its own -/
 
 example (μ : PMF ℕ) (ν : ℕ → PMF ℕ) (x : ℕ) :
@@ -256,5 +285,16 @@ error: supp_cases: the simp set `supp_norm` does not apply to `h`. If the distri
 #guard_msgs in
 example (p : ProbComp ℕ) (x : ℕ) (h : x ∈ (double p).support) : Even x := by
   supp_cases h
+
+-- Rewriting an argument without reducing the outer support fails before `rcases` runs.
+private def idProg (p : ProbComp ℕ) : ProbComp ℕ := p
+
+/--
+error: supp_cases: `supp_norm` did not reduce the support membership `h` before applying `with`:
+  x ∈ OracleComp.support (double p)
+-/
+#guard_msgs in
+example (p : ProbComp ℕ) (x : ℕ) (h : x ∈ (double (idProg p)).support) : Even x := by
+  supp_cases h [idProg] with ⟨a, ha⟩
 
 end CslibFrontierTests.SuppCases
